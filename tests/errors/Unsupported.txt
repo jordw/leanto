@@ -1,12 +1,10 @@
-Examples/Unsupported.lean:27:1: error: library function `Except.pure` is not supported yet
+Examples/Unsupported.lean:27:1: error: type class instance `Except.instMonad` is used as a value: type classes are not supported yet (plan.md §8)
   in `Examples.Unsupported.checkAll`
 Examples/Unsupported.lean:9:1: error: type class arguments (`BEq`) are not supported yet
   in `Examples.Unsupported.countEq`
-Examples/Unsupported.lean:19:1: error: type `Fin` is not supported yet
+Examples/Unsupported.lean:19:1: error: type depends on a value (dependent types are not supported)
   in `Examples.Unsupported.finVal`
-Examples/Unsupported.lean:13:1: error: library function `List.find?` is not supported yet
-  in `Examples.Unsupported.findPrice`
 Examples/Unsupported.lean:35:1: error: `Option` of `Option Nat` is not supported yet: generated code represents `none` as `null`, so the nesting would collapse
   in `Examples.Unsupported.nested`
-Examples/Unsupported.lean:22:1: error: library function `instAddNat` is not supported yet
+Examples/Unsupported.lean:22:1: error: type class instance `instAddNat` is used as a value: type classes are not supported yet (plan.md §8)
   in `Examples.Unsupported.totals`

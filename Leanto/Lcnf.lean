@@ -47,15 +47,20 @@ def earlyPasses : Array Pass := #[
   pullFunDecls,
   reduceJpArity ]
 
-/-- LCNF for `declName` at `stage` (`none` if no stored decl exists). -/
-def getDecl? (stage : Stage) (declName : Name) : CompilerM (Option (Decl .pure)) := do
+/-- LCNF for `declName` at `stage` (`none` if no stored decl exists).
+`native` are functions leanto maps to native operations: their `@[csimp]`
+replacements (`List.length` → `List.lengthTR`) are switched off so calls keep
+the original name. Other replacements stay: some make noncomputable
+definitions executable (`and` → `Bool.Internal.and`), and the rest give
+library code tail-recursive implementations to translate. -/
+def getDecl? (stage : Stage) (declName : Name) (native : NameSet := {}) :
+    CompilerM (Option (Decl .pure)) := do
   match stage with
   | .stored => getBaseDecl? declName
   | .fresh => return some (← toDecl declName)
   | .early =>
-    -- `toLCNF` applies `@[csimp]` replacements (`List.length` → `List.lengthTR`);
-    -- leanto maps the originals to native ops, so switch them off.
-    modifyEnv (CSimp.ext.modifyState · fun _ => {})
+    modifyEnv (CSimp.ext.modifyState · fun st =>
+      { st with map := (st.map.toList.filter (!native.contains ·.1)).toSMap })
     let decls := markRecDecls #[← toDecl declName]
     let decls ← earlyPasses.foldlM (fun ds p => runBasePass p ds) decls
     return decls[0]?

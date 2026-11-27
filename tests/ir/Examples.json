@@ -82,6 +82,396 @@
           "k": "return"}],
         "binds": {}}]}]}]},
  {"types":
+  [{"params": [],
+    "name": "Examples.Lib.Order",
+    "k": "struct",
+    "fields":
+    [{"ty": "string", "name": "id"},
+     {"ty": "nat", "name": "cents"},
+     {"ty": "bool", "name": "paid"}]}],
+  "module": "Examples.Lib",
+  "fns":
+  [{"typeParams": [],
+    "source": {"line": 13, "file": "Examples/Lib.lean", "col": 1},
+    "ret": "nat",
+    "params":
+    [{"ty":
+      {"of": {"name": "Examples.Lib.Order", "k": "named", "args": []},
+       "k": "list"},
+      "name": "os"}],
+    "name": "Examples.Lib.unpaidTotal",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "list_foldl",
+       "k": "prim",
+       "args":
+       [{"ret": "nat",
+         "params":
+         [{"ty": "nat", "name": "acc"},
+          {"ty": {"name": "Examples.Lib.Order", "k": "named", "args": []},
+           "name": "o"}],
+         "k": "lambda",
+         "body":
+         [{"value":
+           {"op": "nat_add",
+            "k": "prim",
+            "args":
+            [{"name": "acc", "k": "var"},
+             {"of": {"name": "o", "k": "var"},
+              "k": "field",
+              "field": "cents"}]},
+           "k": "return"}]},
+        {"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+        {"op": "list_filter",
+         "k": "prim",
+         "args":
+         [{"ret": "bool",
+           "params":
+           [{"ty": {"name": "Examples.Lib.Order", "k": "named", "args": []},
+             "name": "o2"}],
+           "k": "lambda",
+           "body":
+           [{"value":
+             {"op": "bool_not",
+              "k": "prim",
+              "args":
+              [{"of": {"name": "o2", "k": "var"},
+                "k": "field",
+                "field": "paid"}]},
+             "k": "return"}]},
+          {"name": "os", "k": "var"}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 17, "file": "Examples/Lib.lean", "col": 1},
+    "ret": "bool",
+    "params":
+    [{"ty":
+      {"of": {"name": "Examples.Lib.Order", "k": "named", "args": []},
+       "k": "list"},
+      "name": "os"}],
+    "name": "Examples.Lib.allPaid",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "bool_and",
+       "k": "prim",
+       "args":
+       [{"op": "bool_not",
+         "k": "prim",
+         "args":
+         [{"op": "list_is_empty",
+           "k": "prim",
+           "args": [{"name": "os", "k": "var"}]}]},
+        {"op": "list_all",
+         "k": "prim",
+         "args":
+         [{"name": "os", "k": "var"},
+          {"ret": "bool",
+           "params":
+           [{"ty": {"name": "Examples.Lib.Order", "k": "named", "args": []},
+             "name": "x"}],
+           "k": "lambda",
+           "body":
+           [{"value":
+             {"of": {"name": "x", "k": "var"}, "k": "field", "field": "paid"},
+             "k": "return"}]}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 19, "file": "Examples/Lib.lean", "col": 1},
+    "ret": "nat",
+    "params":
+    [{"ty":
+      {"of": {"name": "Examples.Lib.Order", "k": "named", "args": []},
+       "k": "list"},
+      "name": "os"},
+     {"ty": "string", "name": "id"}],
+    "name": "Examples.Lib.centsOf",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "list_find",
+       "k": "prim",
+       "args":
+       [{"ret": "bool",
+         "params":
+         [{"ty": {"name": "Examples.Lib.Order", "k": "named", "args": []},
+           "name": "o"}],
+         "k": "lambda",
+         "body":
+         [{"value":
+           {"op": "string_eq",
+            "k": "prim",
+            "args":
+            [{"of": {"name": "o", "k": "var"}, "k": "field", "field": "id"},
+             {"name": "id", "k": "var"}]},
+           "k": "return"}]},
+        {"name": "os", "k": "var"}]},
+      "ty":
+      {"of": {"name": "Examples.Lib.Order", "k": "named", "args": []},
+       "k": "option"},
+      "name": "x3",
+      "k": "let"},
+     {"ty":
+      {"of": {"name": "Examples.Lib.Order", "k": "named", "args": []},
+       "k": "option"},
+      "scrut": {"name": "x3", "k": "var"},
+      "k": "match",
+      "default": null,
+      "arms":
+      [{"ctor": "none",
+        "body":
+        [{"value": {"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+          "k": "return"}],
+        "binds": {}},
+       {"ctor": "some",
+        "body":
+        [{"value":
+          {"of": {"name": "val", "k": "var"}, "k": "field", "field": "cents"},
+          "k": "return"}],
+        "binds": {"val": "val"}}]}]},
+   {"typeParams": [],
+    "source": {"line": 25, "file": "Examples/Lib.lean", "col": 1},
+    "ret": "string",
+    "params":
+    [{"ty":
+      {"of": {"name": "Examples.Lib.Order", "k": "named", "args": []},
+       "k": "list"},
+      "name": "os"}],
+    "name": "Examples.Lib.firstId",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "option_map",
+       "k": "prim",
+       "args":
+       [{"ret": "string",
+         "params":
+         [{"ty": {"name": "Examples.Lib.Order", "k": "named", "args": []},
+           "name": "x"}],
+         "k": "lambda",
+         "body":
+         [{"value":
+           {"of": {"name": "x", "k": "var"}, "k": "field", "field": "id"},
+           "k": "return"}]},
+        {"op": "list_head",
+         "k": "prim",
+         "args": [{"name": "os", "k": "var"}]}]},
+      "ty": {"of": "string", "k": "option"},
+      "name": "x4",
+      "k": "let"},
+     {"ty": {"of": "string", "k": "option"},
+      "scrut": {"name": "x4", "k": "var"},
+      "k": "match",
+      "default": null,
+      "arms":
+      [{"ctor": "none",
+        "body":
+        [{"value": {"lit": {"value": "none", "k": "str"}, "k": "lit"},
+          "k": "return"}],
+        "binds": {}},
+       {"ctor": "some",
+        "body": [{"value": {"name": "val", "k": "var"}, "k": "return"}],
+        "binds": {"val": "val"}}]}]},
+   {"typeParams": [],
+    "source": {"line": 28, "file": "Examples/Lib.lean", "col": 1},
+    "ret": {"of": "nat", "k": "option"},
+    "params":
+    [{"ty":
+      {"of": {"name": "Examples.Lib.Order", "k": "named", "args": []},
+       "k": "list"},
+      "name": "os"}],
+    "name": "Examples.Lib.lastCents",
+    "exported": true,
+    "body":
+    [{"value":
+      {"k": "call",
+       "fn": "Option.bind",
+       "args":
+       [{"op": "list_last", "k": "prim", "args": [{"name": "os", "k": "var"}]},
+        {"ret": {"of": "nat", "k": "option"},
+         "params":
+         [{"ty": {"name": "Examples.Lib.Order", "k": "named", "args": []},
+           "name": "o"}],
+         "k": "lambda",
+         "body":
+         [{"then":
+           [{"value":
+             {"op": "option_some",
+              "k": "prim",
+              "args":
+              [{"of": {"name": "o", "k": "var"},
+                "k": "field",
+                "field": "cents"}]},
+             "k": "return"}],
+           "k": "if",
+           "else":
+           [{"value": {"op": "option_none", "k": "prim", "args": []},
+             "k": "return"}],
+           "cond":
+           {"of": {"name": "o", "k": "var"},
+            "k": "field",
+            "field": "paid"}}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 33, "file": "Examples/Lib.lean", "col": 1},
+    "ret": {"of": "nat", "k": "list"},
+    "params":
+    [{"ty": {"of": "nat", "k": "list"}, "name": "xs"},
+     {"ty": {"of": "nat", "k": "list"}, "name": "ys"}],
+    "name": "Examples.Lib.pairSums",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "list_zip_with",
+       "k": "prim",
+       "args":
+       [{"ret": "nat",
+         "params": [{"ty": "nat", "name": "x1"}, {"ty": "nat", "name": "x2"}],
+         "k": "lambda",
+         "body":
+         [{"value":
+           {"op": "nat_add",
+            "k": "prim",
+            "args": [{"name": "x1", "k": "var"}, {"name": "x2", "k": "var"}]},
+           "k": "return"}]},
+        {"name": "xs", "k": "var"},
+        {"name": "ys", "k": "var"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 35, "file": "Examples/Lib.lean", "col": 1},
+    "ret":
+    {"snd":
+     {"of": {"name": "Examples.Lib.Order", "k": "named", "args": []},
+      "k": "list"},
+     "k": "prod",
+     "fst":
+     {"of": {"name": "Examples.Lib.Order", "k": "named", "args": []},
+      "k": "list"}},
+    "params":
+    [{"ty":
+      {"of": {"name": "Examples.Lib.Order", "k": "named", "args": []},
+       "k": "list"},
+      "name": "os"}],
+    "name": "Examples.Lib.split",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "list_partition",
+       "k": "prim",
+       "args":
+       [{"ret": "bool",
+         "params":
+         [{"ty": {"name": "Examples.Lib.Order", "k": "named", "args": []},
+           "name": "x"}],
+         "k": "lambda",
+         "body":
+         [{"value":
+           {"of": {"name": "x", "k": "var"}, "k": "field", "field": "paid"},
+           "k": "return"}]},
+        {"name": "os", "k": "var"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 37, "file": "Examples/Lib.lean", "col": 1},
+    "ret": "string",
+    "params": [{"ty": "nat", "name": "n"}],
+    "name": "Examples.Lib.label",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "string_append",
+       "k": "prim",
+       "args":
+       [{"lit": {"value": "#", "k": "str"}, "k": "lit"},
+        {"op": "nat_repr", "k": "prim", "args": [{"name": "n", "k": "var"}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 39, "file": "Examples/Lib.lean", "col": 1},
+    "ret": "nat",
+    "params": [{"ty": "nat", "name": "n"}],
+    "name": "Examples.Lib.twice",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "nat_mul",
+       "k": "prim",
+       "args":
+       [{"lit": {"value": "2", "k": "nat"}, "k": "lit"},
+        {"name": "n", "k": "var"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 41, "file": "Examples/Lib.lean", "col": 1},
+    "ret": {"of": "nat", "k": "list"},
+    "params": [{"ty": {"of": "nat", "k": "list"}, "name": "xs"}],
+    "name": "Examples.Lib.doubled",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "list_map",
+       "k": "prim",
+       "args":
+       [{"ret": "nat",
+         "params": [{"ty": "nat", "name": "n"}],
+         "k": "lambda",
+         "body":
+         [{"value":
+           {"k": "call",
+            "fn": "Examples.Lib.twice",
+            "args": [{"name": "n", "k": "var"}]},
+           "k": "return"}]},
+        {"name": "xs", "k": "var"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 44, "file": "Examples/Lib.lean", "col": 1},
+    "ret": "nat",
+    "params": [{"ty": "nat", "name": "k"}, {"ty": "nat", "name": "x"}],
+    "name": "Examples.Lib.adder",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "nat_add",
+       "k": "prim",
+       "args": [{"name": "x", "k": "var"}, {"name": "k", "k": "var"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 46, "file": "Examples/Lib.lean", "col": 1},
+    "ret": {"of": "nat", "k": "list"},
+    "params": [{"ty": {"of": "nat", "k": "list"}, "name": "xs"}],
+    "name": "Examples.Lib.addOneTo",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "list_map",
+       "k": "prim",
+       "args":
+       [{"ret": "nat",
+         "params": [{"ty": "nat", "name": "a"}],
+         "k": "lambda",
+         "body":
+         [{"value":
+           {"k": "call",
+            "fn": "Examples.Lib.adder",
+            "args":
+            [{"lit": {"value": "1", "k": "nat"}, "k": "lit"},
+             {"name": "a", "k": "var"}]},
+           "k": "return"}]},
+        {"name": "xs", "k": "var"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 47, "file": "Examples/Lib.lean", "col": 1},
+    "ret": "nat",
+    "params": [],
+    "name": "Examples.Lib.three",
+    "exported": true,
+    "body":
+    [{"value":
+      {"k": "call",
+       "fn": "Examples.Lib.adder",
+       "args":
+       [{"lit": {"value": "1", "k": "nat"}, "k": "lit"},
+        {"lit": {"value": "2", "k": "nat"}, "k": "lit"}]},
+      "k": "return"}]}]},
+ {"types":
   [{"params": ["a"],
     "name": "Examples.Spike.Pair",
     "k": "struct",
@@ -270,9 +660,11 @@
             "k": "prim",
             "args": [{"name": "x2", "k": "var"}, {"name": "head", "k": "var"}]},
            "i":
-           {"op": "index_succ",
+           {"op": "index_add",
             "k": "prim",
-            "args": [{"name": "i", "k": "var"}]}},
+            "args":
+            [{"name": "i", "k": "var"},
+             {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}},
           "k": "assign"},
          {"k": "continue"}],
         "cond":
@@ -471,9 +863,11 @@
          {"then":
           [{"targets":
             {"i":
-             {"op": "index_succ",
+             {"op": "index_add",
               "k": "prim",
-              "args": [{"name": "i", "k": "var"}]}},
+              "args":
+              [{"name": "i", "k": "var"},
+               {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}},
             "k": "assign"},
            {"k": "continue"}],
           "k": "if",
@@ -543,4 +937,163 @@
                  "k": "return"}]},
               {"name": "x3", "k": "var"}]}]},
           "k": "return"}],
-        "binds": {"tail": "tail", "head": "head"}}]}]}]}]
+        "binds": {"tail": "tail", "head": "head"}}]}]},
+   {"typeParams": [],
+    "source": {"line": 79, "file": "Examples/Spike.lean", "col": 1},
+    "ret": "nat",
+    "params":
+    [{"ty": {"of": "nat", "k": "list"}, "name": "x"},
+     {"ty": "nat", "name": "x2"}],
+    "name": "Examples.Spike.pairProducts",
+    "exported": true,
+    "body":
+    [{"value": {"op": "index_zero", "k": "prim", "args": []},
+      "ty": "index",
+      "name": "i",
+      "k": "var"},
+     {"k": "loop",
+      "body":
+      [{"then": [{"value": {"name": "x2", "k": "var"}, "k": "return"}],
+        "k": "if",
+        "else":
+        [{"value":
+          {"op": "list_at",
+           "k": "prim",
+           "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]},
+          "ty": "nat",
+          "name": "head",
+          "k": "let"},
+         {"then": [{"value": {"name": "x2", "k": "var"}, "k": "return"}],
+          "k": "if",
+          "else":
+          [{"value":
+            {"op": "list_at",
+             "k": "prim",
+             "args":
+             [{"name": "x", "k": "var"},
+              {"op": "index_add",
+               "k": "prim",
+               "args":
+               [{"name": "i", "k": "var"},
+                {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}]},
+            "ty": "nat",
+            "name": "head2",
+            "k": "let"},
+           {"targets":
+            {"x2":
+             {"op": "nat_add",
+              "k": "prim",
+              "args":
+              [{"name": "x2", "k": "var"},
+               {"op": "nat_mul",
+                "k": "prim",
+                "args":
+                [{"name": "head", "k": "var"},
+                 {"name": "head2", "k": "var"}]}]},
+             "i":
+             {"op": "index_add",
+              "k": "prim",
+              "args":
+              [{"name": "i", "k": "var"},
+               {"lit": {"value": "2", "k": "nat"}, "k": "lit"}]}},
+            "k": "assign"},
+           {"k": "continue"}],
+          "cond":
+          {"op": "list_done",
+           "k": "prim",
+           "args":
+           [{"name": "x", "k": "var"},
+            {"op": "index_add",
+             "k": "prim",
+             "args":
+             [{"name": "i", "k": "var"},
+              {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}]}}],
+        "cond":
+        {"op": "list_done",
+         "k": "prim",
+         "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]}}]}]},
+   {"typeParams": [],
+    "source": {"line": 84, "file": "Examples/Spike.lean", "col": 1},
+    "ret": "nat",
+    "params":
+    [{"ty": "nat", "name": "d"},
+     {"ty": {"of": "nat", "k": "list"}, "name": "x"}],
+    "name": "Examples.Spike.lastOr",
+    "exported": true,
+    "body":
+    [{"value": {"op": "index_zero", "k": "prim", "args": []},
+      "ty": "index",
+      "name": "i",
+      "k": "var"},
+     {"k": "loop",
+      "body":
+      [{"then": [{"value": {"name": "d", "k": "var"}, "k": "return"}],
+        "k": "if",
+        "else":
+        [{"value":
+          {"op": "list_at",
+           "k": "prim",
+           "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]},
+          "ty": "nat",
+          "name": "head",
+          "k": "let"},
+         {"then": [{"value": {"name": "head", "k": "var"}, "k": "return"}],
+          "k": "if",
+          "else":
+          [{"targets":
+            {"i":
+             {"op": "index_add",
+              "k": "prim",
+              "args":
+              [{"name": "i", "k": "var"},
+               {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}},
+            "k": "assign"},
+           {"k": "continue"}],
+          "cond":
+          {"op": "list_done",
+           "k": "prim",
+           "args":
+           [{"name": "x", "k": "var"},
+            {"op": "index_add",
+             "k": "prim",
+             "args":
+             [{"name": "i", "k": "var"},
+              {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}]}}],
+        "cond":
+        {"op": "list_done",
+         "k": "prim",
+         "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]}}]}]}]},
+ {"types": [],
+  "module": "Init.Data.Option.Basic",
+  "fns":
+  [{"typeParams": ["a", "b"],
+    "source": {"line": 100, "file": "Init/Data/Option/Basic.lean", "col": 1},
+    "ret": {"of": {"name": "b", "k": "var"}, "k": "option"},
+    "params":
+    [{"ty": {"of": {"name": "a", "k": "var"}, "k": "option"}, "name": "x"},
+     {"ty":
+      {"ret": {"of": {"name": "b", "k": "var"}, "k": "option"},
+       "k": "fn",
+       "args": [{"name": "a", "k": "var"}]},
+      "name": "x2"}],
+    "name": "Option.bind",
+    "exported": false,
+    "body":
+    [{"ty": {"of": {"name": "a", "k": "var"}, "k": "option"},
+      "scrut": {"name": "x", "k": "var"},
+      "k": "match",
+      "default": null,
+      "arms":
+      [{"ctor": "none",
+        "body":
+        [{"value": {"op": "option_none", "k": "prim", "args": []},
+          "k": "return"}],
+        "binds": {}},
+       {"ctor": "some",
+        "body":
+        [{"value":
+          {"k": "apply",
+           "fn": {"name": "x2", "k": "var"},
+           "args": [{"name": "val", "k": "var"}]},
+          "k": "return"}],
+        "binds": {"val": "val"}}]}]}]}]

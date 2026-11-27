@@ -150,3 +150,40 @@ export function adders(x: readonly bigint[], x2: bigint, x3: ReadonlyArray<((a0:
     return adders(tail, x2 + 1n, [(y: bigint): bigint => y + head + x2, ...x3]);
   }
 }
+
+/** Lean: `Examples.Spike.pairProducts` (Examples/Spike.lean:79) */
+export function pairProducts(x: readonly bigint[], x2: bigint): bigint {
+  let i: number = 0;
+  while (true) {
+    if (i >= x.length) {
+      return x2;
+    } else {
+      const head: bigint = x[i]!;
+      if (i + 1 >= x.length) {
+        return x2;
+      } else {
+        const head2: bigint = x[i + 1]!;
+        [i, x2] = [i + 2, x2 + head * head2];
+        continue;
+      }
+    }
+  }
+}
+
+/** Lean: `Examples.Spike.lastOr` (Examples/Spike.lean:84) */
+export function lastOr(d: bigint, x: readonly bigint[]): bigint {
+  let i: number = 0;
+  while (true) {
+    if (i >= x.length) {
+      return d;
+    } else {
+      const head: bigint = x[i]!;
+      if (i + 1 >= x.length) {
+        return head;
+      } else {
+        i = i + 1;
+        continue;
+      }
+    }
+  }
+}

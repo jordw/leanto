@@ -33,13 +33,41 @@ def prims : List (Name × String) := [
   (``String.append, "string_append"), (``String.length, "string_length"),
   (``String.decEq, "string_eq"), (``instDecidableEqString, "string_eq"),
   (``and, "bool_and"), (``or, "bool_or"), (``not, "bool_not"),
+  (``Bool.Internal.and, "bool_and"), (``Bool.Internal.or, "bool_or"), (``Bool.Internal.not, "bool_not"),
   (``instDecidableEqBool, "bool_eq"), (``Bool.decEq, "bool_eq"),
   (``List.foldl, "list_foldl"), (``List.map, "list_map"), (``List.length, "list_length"),
   (``List.reverse, "list_reverse"), (``List.append, "list_append"),
-  (``Array.push, "array_push"), (``Array.size, "array_size")
+  (``List.filter, "list_filter"), (``List.any, "list_any"), (``List.all, "list_all"),
+  (``List.find?, "list_find"), (``List.isEmpty, "list_is_empty"), (``List.head?, "list_head"),
+  (``List.take, "list_take"), (``List.drop, "list_dropn"), (``List.zip, "list_zip"),
+  (``List.replicate, "list_replicate"), (``List.getLast?, "list_last"),
+  (``List.zipWith, "list_zip_with"), (``List.partition, "list_partition"),
+  (``Option.map, "option_map"), (``Option.getD, "option_get_d"),
+  (``Option.isSome, "option_is_some"), (``Option.isNone, "option_is_none"),
+  (``Nat.repr, "nat_repr"), (``Nat.reprFast, "nat_repr"),
+  -- `List` and `Array` share a representation (an immutable array), so the
+  -- conversions are identities. The tail-recursive (`@[csimp]`) library
+  -- implementations use these.
+  (``Array.push, "array_push"), (``Array.size, "array_size"),
+  (``Array.mkEmpty, "array_empty"), (``Array.emptyWithCapacity, "array_empty"),
+  (``Array.empty, "array_empty"),
+  (``Array.toList, "array_to_list"), (``List.toArray, "array_to_list"),
+  (``Array.toListAppend, "list_append"), (``List.toArrayAux, "array_to_list_aux"),
+  (``Array.getInternal, "array_get")
 ]
 
 def primOf? (n : Name) : Option String := prims.lookup n
+
+/-- Primitives that build an `Option` of a type argument: instantiating one
+with a nullable type would collapse `some none` to `none`. -/
+def optionPrims : List String := ["list_find", "list_head", "list_last", "option_map"]
+
+/-- Effectful types, rejected in exported code (§3.6). -/
+def effectTypes : List Name :=
+  [``IO.RealWorld, ``EStateM, ``EIO, ``BaseIO, ``ST, ``Task, ``IO.Ref, ``ST.Ref]
+
+/-- Runtime-internal types that only Lean's own fast paths use. -/
+def internalTypes : List Name := [``ByteArray, ``FloatArray, ``USize, ``Thunk]
 
 /-! ## Errors -/
 
@@ -47,12 +75,17 @@ structure LowerError where
   decl : Name
   msg : String
   loc : Option SourceLoc
+  /-- For an error inside a library function: the calls that led to it,
+  nearest first, ending at a user declaration. -/
+  via : List Name := []
 
 def LowerError.render (e : LowerError) : String :=
   let where_ := match e.loc with
     | some l => s!"{l.file}:{l.line}:{l.col}: "
     | none => ""
-  s!"{where_}error: {e.msg}\n  in `{e.decl}`"
+  let via := if e.via.isEmpty then "" else
+    s!", needed by {" ← ".intercalate (e.via.map (s!"`{·}`"))}"
+  s!"{where_}error: {e.msg}\n  in `{e.decl}`{via}"
 
 /-- The source file and position of `n`, if known. -/
 def sourceLoc? (n : Name) : CoreM (Option SourceLoc) := do
@@ -80,6 +113,8 @@ structure State where
   typeOrder : Array Name := #[]
   fnQueue : Array Name := #[]
   fnSeen : NameSet := {}
+  /-- The first function that called each queued one (for error chains). -/
+  usedBy : NameMap Name := {}
   fns : Array FnDecl := #[]
   errors : Array LowerError := #[]
 
@@ -137,7 +172,7 @@ partial def lowerTy (fvars : Std.HashMap FVarId String) (bvars : List String) (e
     | none => throwError "unexpected type `{e}`"
   | .fvar id => match fvars[id]? with
     | some n => return .var n
-    | none => throwError "type depends on a value: `{e}`"
+    | none => throwError "type depends on a value (dependent types are not supported)"
   | .forallE .. =>
     let mut e := e
     let mut bvs := bvars
@@ -153,6 +188,7 @@ partial def lowerTy (fvars : Std.HashMap FVarId String) (bvars : List String) (e
   | _ =>
     let fn := e.getAppFn
     let as := e.getAppArgs
+    if fn.isSort then throwError "types as values (`{e}`) are not supported"
     let some n := fn.constName? | throwError "unsupported type `{e}`"
     match n, as with
     | ``Nat, #[] => return .nat
@@ -178,8 +214,10 @@ partial def lowerTy (fvars : Std.HashMap FVarId String) (bvars : List String) (e
     | ``Float, _ | ``Float32, _ => throwError "`Float` is not supported: use `Int` cents or fixed-point"
     | n, as =>
       let env ← getEnv
-      unless isUserModule env n do
-        throwError "type `{n}` is not supported yet"
+      if effectTypes.contains n then
+        throwError "`{n}` is not allowed in exported code: effects (`IO`, `ST`, …) stay in the host app (plan.md §3.6–3.7)"
+      if internalTypes.contains n then
+        throwError "`{n}` (a Lean runtime type) is not supported"
       let some (.inductInfo _) := env.find? n | throwError "unsupported type `{e}`"
       ensureType n
       return .named n (← as.toList.mapM go)
@@ -321,9 +359,10 @@ def lowerParams (ps : Array (Param .pure)) : FnM (List String × List (String ×
       vps := vps.push (← bind p.fvarId p.binderName t, t)
   return (tps.toList, vps.toList)
 
-def ensureFn (n : Name) : M Unit := do
+def ensureFn (n : Name) (usedBy : Option Name := none) : M Unit := do
   unless (← get).fnSeen.contains n do
-    modify fun s => { s with fnSeen := s.fnSeen.insert n, fnQueue := s.fnQueue.push n }
+    modify fun s => { s with fnSeen := s.fnSeen.insert n, fnQueue := s.fnQueue.push n,
+                             usedBy := match usedBy with | some u => s.usedBy.insert n u | none => s.usedBy }
 
 def typeInfo (n : Name) : FnM TypeInfo := do
   lowerTy.ensureType n
@@ -350,11 +389,17 @@ def lowerConst (n : Name) (args : Array (Arg .pure)) : FnM IR.Expr := do
   | ``Except.ok => prim "except_ok"
   | ``Except.error => prim "except_error"
   | _ => do
-  if let some op := primOf? n then return .prim op vargs
+  if let some op := primOf? n then
+    if optionPrims.contains op then
+      for a in args do
+        if let .type t _ := a then
+          if nullable t then
+            throwError "`{n}` with type argument `{t}` is not supported yet: the resulting `Option` would collapse (`some none = none`)"
+    return .prim op vargs
+  if isExtern env n then
+    throwError "`{n}` is implemented natively in Lean (`@[extern]`) and has no leanto primitive yet"
   match env.find? n with
   | some (.ctorInfo cv) =>
-    unless isUserModule env cv.induct do
-      throwError "constructor `{n}` is not supported yet"
     let info ← typeInfo cv.induct
     let some (_, fields) := info.ctors.find? (·.1 == n) | throwError "internal: ctor `{n}`"
     -- positional args after the type's parameters, matched with field names
@@ -369,18 +414,33 @@ def lowerConst (n : Name) (args : Array (Arg .pure)) : FnM IR.Expr := do
         | _ => throwError "internal: constructor argument"
     return .construct cv.induct (localBase (Name.mkSimple n.getString!)) named.toList
   | some (.defnInfo _) | some (.opaqueInfo _) =>
-    unless isUserModule env n do
-      throwError "library function `{n}` is not supported yet"
+    if Meta.isInstanceCore env n then
+      throwError "type class instance `{n}` is used as a value: type classes are not supported yet (plan.md §8)"
     let some ci := env.find? n | unreachable!
-    let arity := ci.type.getForallBinderNames.length
-    unless args.size == arity do
-      throwError "partial or over-application of `{n}` is not supported yet ({args.size} of {arity} arguments)"
+    let lcnfType ← Meta.MetaM.run' (toLCNFType ci.type)
+    let arity := lcnfType.getForallBinderNames.length
     for a in args do
       if let .type t _ := a then
         if nullable t then
           throwError "calling `{n}` with type argument `{t}` is not supported yet: an `Option` inside generic code could collapse (`some none = none`)"
-    ensureFn n
-    return .call n vargs
+    ensureFn n (← read).self
+    if args.size == arity then return .call n vargs
+    if args.size > arity then
+      -- the result is a function, applied to the rest
+      let first ← valueArgs (args.extract 0 arity)
+      return .apply (.call n first) (← valueArgs (args.extract arity args.size))
+    -- partial application: a lambda over the remaining parameters
+    let mut rest ← LCNF.instantiateForall lcnfType (args.map (·.toExpr))
+    let mut ps := #[]
+    while true do
+      match rest with
+      | .forallE b d body _ =>
+        if !d.isErased then
+          ps := ps.push (← fresh b, ← ty d)
+        rest := body
+      | _ => break
+    let ret ← ty rest
+    return .lambda ps.toList ret [.return_ (.call n (vargs ++ ps.toList.map (.var ·.1)))]
   | some (.inductInfo _) => throwError "types as values are not supported: `{n}`"
   | _ => throwError "`{n}` is not supported"
 
@@ -577,7 +637,11 @@ end
 
 /-- Lower one function from its `early` LCNF. -/
 def lowerFn (n : Name) (exported : Bool) : M FnDecl := do
-  let some decl ← CompilerM.run (Leanto.Lcnf.getDecl? .early n) | throwError "no LCNF for `{n}`"
+  -- noncomputable library defs (`and`, `not`) need their `@[csimp]` replacement
+  let env ← getEnv
+  let native := prims.foldl (init := ({} : NameSet)) fun s (p, _) =>
+    if isNoncomputable env p then s else s.insert p
+  let some decl ← CompilerM.run (Leanto.Lcnf.getDecl? .early n native) | throwError "no LCNF for `{n}`"
   let .code code := decl.value | throwError "`{n}` is implemented natively (`@[extern]`); not supported"
   if decl.safe == false then throwError "`unsafe` and `partial` definitions are not supported"
   let go : FnM FnDecl := do
@@ -585,7 +649,7 @@ def lowerFn (n : Name) (exported : Bool) : M FnDecl := do
     let ret ← ty (← LCNF.instantiateForall decl.type (decl.params.map (mkFVar ·.fvarId)))
     let body ← withReader (fun c => { c with selfParams := vps.map (·.1) }) (lowerCode code)
     let st ← get
-    let body := Leanto.IR.inlineTemps st.temps body
+    let body := Leanto.IR.inlineTemps st.temps (Leanto.IR.simpBool (Leanto.IR.inlineTemps st.temps body))
     let body := if st.loops then Leanto.IR.cursorize vps st.used [Stmt.loop body] else body
     return { name := n, typeParams := tps, params := vps, ret, body, source := ← sourceLoc? n, exported }
   let f ← go.run { self := n, selfParams := [] } |>.run' {}
@@ -625,9 +689,16 @@ def lowerAll : CoreM (Array IR.Module × Array LowerError) := do
         let f ← lowerFn n (tagged.contains n)
         modify fun s => { s with fns := s.fns.push f }
       catch e =>
-        let loc ← sourceLoc? n
         let msg ← e.toMessageData.toString
-        modify fun s => { s with errors := s.errors.push { decl := n, msg, loc } }
+        -- inside library code, point at the user declaration that needed it
+        let mut via := #[]
+        let mut cur := n
+        while !isUserModule env cur do
+          let some u := (← get).usedBy.find? cur | break
+          via := via.push u
+          cur := u
+        let loc ← sourceLoc? cur
+        modify fun s => { s with errors := s.errors.push { decl := n, msg, loc, via := via.toList } }
   let ((), s) ← go.run {}
   -- source order within each module
   let line (n : Name) : CoreM Nat := do

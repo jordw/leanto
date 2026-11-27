@@ -470,9 +470,29 @@ a `CLAUDE.md` snippet for host repos.
   - Type classes (`BEq`, `Ord`, arithmetic) are rejected; instances arrive as
     dictionary arguments (`instAddNat`), so `List.sum` and `==` on user types
     are out. Specialise the fixed set from §3.6.
-  - Library functions are mapped one by one (`Lower.prims`); anything else is
-    "not supported yet" (`List.find?`, `Except.pure`). Next: translate bodies
-    of non-extern library defs, keeping the native mapping for common ones.
+  - ~~Library functions are mapped one by one~~ (2026-11-27) library
+    definitions without a native mapping are translated like user code, into
+    files that mirror their Lean module (`Init/Data/Option/Basic.ts`). Errors
+    inside library code point at the user declaration that needed it
+    (`in Nat.reprFast, needed by Examples.Lib.label`). Common `List`/`Option`
+    functions map to native operations (`Lower.prims`); `@[extern]` functions
+    without a primitive are located errors.
+  - **Correction to the spike: do not switch off all `@[csimp]`.** In v4.36,
+    `&&`, `||` and `!` are `noncomputable` (`Bool.and := Bool.rec …`) and only
+    executable through `@[csimp]` replacements. `Lcnf.getDecl?` now removes
+    only the replacements of functions leanto maps natively (and never those
+    of noncomputable ones). The other replacements stay, so library fallback
+    translates the tail-recursive (`…TR`) implementations, which are
+    stack-safe.
+  - **Accumulators are O(n²) on immutable arrays.** Lean's tail-recursive
+    library code builds results with `acc.push x` or `x :: acc` then
+    `reverse`; Lean does both in place when the array is unshared. On
+    immutable JS arrays each step copies. Native mappings avoid it for the
+    common functions (`partition`, `zipWith`, …); translated library code and
+    user loops still hit it. Fix with a linearity pass: when a loop variable
+    is only ever replaced by `push`/`cons` of itself, copy it once on loop
+    entry and mutate it in place (the generated code stays immutable at its
+    boundary).
   - No structural equality for TS values yet (§3.4), no `Int`/`UIntN`
     primitives, no partial application, no mutual recursion.
   - A union field named `tag` would clash with the discriminant.

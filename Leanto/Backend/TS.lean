@@ -27,6 +27,8 @@ structure Symbol where
 structure Ctx where
   /-- Module being printed. -/
   module : Name
+  /-- Indentation of the statement being printed (for lambda bodies). -/
+  ind : Nat := 0
   symbols : Std.HashMap Name Symbol
   types : Std.HashMap Name TypeDecl
 
@@ -150,14 +152,20 @@ partial def exprP : IR.Expr → PM (String × Nat)
       let b := if b.startsWith "{" then s!"({b})" else b
       return (s!"{head} {b}", 2)
     | _ =>
-      let lines ← block body 1
-      return (s!"{head} \{\n{lines}}", 2)
+      let ind := (← read).ind
+      let lines ← block body (ind + 1)
+      return (s!"{head} \{\n{lines}{String.join (List.replicate ind "  ")}}", 2)
   | .prim op as => prim op as
 
 /-- An object literal field, shortened to `n` when the value is `n`. -/
 partial def field (n : String) (e : IR.Expr) : PM String := do
   let v ← expr e 1
   return if v == n then n else s!"{n}: {v}"
+
+/-- An index literal (`number`, not `bigint`). -/
+partial def primIndex : IR.Expr → PM String
+  | .lit (.nat k) => return toString k
+  | e => return s!"Number({← expr e 1})"
 
 partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   if let some (_, o, p) := binOps.find? (·.1 == op) then
@@ -179,10 +187,32 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "list_cons", [h, t] => return (s!"[{← expr h 1}, ...{← expr t 19}]", 20)
   | "array_push", [a, x] => return (s!"[...{← expr a 19}, {← expr x 1}]", 20)
   | "index_zero", [] => return ("0", 20)
-  | "index_succ", [i] => return (s!"{← expr i 11} + 1", 11)
+  | "index_add", [i, k] => return (s!"{← expr i 11} + {← primIndex k}", 11)
   | "list_done", [xs, i] => return (s!"{← expr i 10} >= {← expr xs 19}.length", 9)
   | "list_at", [xs, i] => return (s!"{← expr xs 19}[{← expr i 0}]!", 19)
   | "list_drop", [xs, i] => return (s!"{← expr xs 19}.slice({← expr i 1})", 19)
+  | "list_filter", [p, xs] => return (s!"{← expr xs 19}.filter({← expr p 1})", 19)
+  | "list_any", [xs, p] => return (s!"{← expr xs 19}.some({← expr p 1})", 19)
+  | "list_all", [xs, p] => return (s!"{← expr xs 19}.every({← expr p 1})", 19)
+  | "list_find", [p, xs] => return (s!"{← expr xs 19}.find({← expr p 1}) ?? null", 4)
+  | "list_is_empty", [xs] => return (s!"{← expr xs 19}.length === 0", 8)
+  | "list_head", [xs] => return (s!"{← expr xs 19}[0] ?? null", 4)
+  | "list_last", [xs] => return (s!"{← expr xs 19}.at(-1) ?? null", 4)
+  | "list_zip_with", [f, xs, ys] => return (s!"{← rt "zipWith"}({← args [f, xs, ys]})", 19)
+  | "list_partition", [p, xs] => return (s!"{← rt "partition"}({← args [p, xs]})", 19)
+  | "list_take", [n, xs] => return (s!"{← expr xs 19}.slice(0, Number({← expr n 1}))", 19)
+  | "list_dropn", [n, xs] => return (s!"{← expr xs 19}.slice(Number({← expr n 1}))", 19)
+  | "list_zip", [xs, ys] => return (s!"{← rt "zip"}({← args [xs, ys]})", 19)
+  | "list_replicate", [n, a] => return (s!"{← rt "replicate"}({← args [n, a]})", 19)
+  | "option_map", [f, o] => return (s!"{← rt "optionMap"}({← args [f, o]})", 19)
+  | "option_get_d", [o, d] => return (s!"{← expr o 5} ?? {← expr d 5}", 4)
+  | "option_is_some", [o] => return (s!"{← expr o 9} !== null", 8)
+  | "option_is_none", [o] => return (s!"{← expr o 9} === null", 8)
+  | "array_empty", _ => return ("[]", 20)
+  | "array_to_list", [xs] => exprP xs
+  | "array_to_list_aux", [xs, acc] => return (s!"[...{← expr acc 19}, ...{← expr xs 19}]", 20)
+  | "array_get", [xs, i] => return (s!"{← expr xs 19}[Number({← expr i 1})]!", 19)
+  | "nat_repr", [n] => return (s!"String({← expr n 1})", 19)
   | "option_none", [] => return ("null", 20)
   | "option_some", [x] => exprP x
   | "prod_mk", [a, b] => return (s!"[{← args [a, b]}] as const", 2)
@@ -200,7 +230,7 @@ partial def block (b : List Stmt) (ind : Nat) : PM String := do
     out := out ++ (← stmt s ind)
   return out
 
-partial def stmt (s : Stmt) (ind : Nat) : PM String := do
+partial def stmt (s : Stmt) (ind : Nat) : PM String := withReader ({ · with ind }) do
   let pad := String.join (List.replicate ind "  ")
   match s with
   | .let_ n t e =>
@@ -311,7 +341,8 @@ def fnDecl (f : FnDecl) : PM String := do
   let src := match f.source with
     | some l => s!" ({l.file}:{l.line})"
     | none => ""
-  let exp := if f.exported then "export " else ""
+  -- every function is exported: other generated modules may call it
+  let exp := "export "
   return s!"/** Lean: `{f.name}`{src} */\n{exp}function {name}{typeParams f.typeParams}({", ".intercalate ps}): {← ty f.ret} \{\n{← block f.body 1}}\n"
 
 /-- Print one module. -/

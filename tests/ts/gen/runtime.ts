@@ -28,6 +28,40 @@ export function strLength(s: string): bigint {
   return n;
 }
 
+/** `List.zip`: pairs up to the shorter length. */
+export function zip<A, B>(xs: readonly A[], ys: readonly B[]): readonly (readonly [A, B])[] {
+  const n = Math.min(xs.length, ys.length);
+  const out: (readonly [A, B])[] = [];
+  for (let i = 0; i < n; i++) out.push([xs[i]!, ys[i]!] as const);
+  return out;
+}
+
+/** `List.zipWith f xs ys`: up to the shorter length. */
+export function zipWith<A, B, C>(f: (a: A, b: B) => C, xs: readonly A[], ys: readonly B[]): readonly C[] {
+  const n = Math.min(xs.length, ys.length);
+  const out: C[] = [];
+  for (let i = 0; i < n; i++) out.push(f(xs[i]!, ys[i]!));
+  return out;
+}
+
+/** `List.partition p xs`: (elements satisfying `p`, the rest), order kept. */
+export function partition<A>(p: (a: A) => boolean, xs: readonly A[]): readonly [readonly A[], readonly A[]] {
+  const yes: A[] = [];
+  const no: A[] = [];
+  for (const x of xs) (p(x) ? yes : no).push(x);
+  return [yes, no] as const;
+}
+
+/** `List.replicate n a`. */
+export function replicate<A>(n: bigint, a: A): readonly A[] {
+  return Array.from({ length: Number(n) }, () => a);
+}
+
+/** `Option.map`. `A` and `B` are never nullable (leanto rejects nested `Option`). */
+export function optionMap<A, B>(f: (a: A) => B, o: A | null): B | null {
+  return o === null ? null : f(o);
+}
+
 /** Code that Lean proved unreachable. */
 export function unreachable(): never {
   throw new Error("leanto: unreachable code was reached");

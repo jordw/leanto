@@ -186,7 +186,9 @@ partial def countStmt (scope : Option (Std.HashSet String)) (m : Std.HashMap Str
   | .declare .. | .continue_ | .unreachable_ => m
   | .assign ts => ts.foldl (fun m (_, e) => countExpr scope m e) m
   | .match_ s _ arms d =>
-    let m := arms.foldl (fun m arm => match arm with | .mk _ _ b => countBlock scope m b) (countExpr scope m s)
+    -- a scrutinee is read again by each arm's bindings: never inline into it
+    let m := countExpr scope (countExpr scope m s) s
+    let m := arms.foldl (fun m arm => match arm with | .mk _ _ b => countBlock scope m b) m
     match d with | some b => countBlock scope m b | none => m
   | .if_ c t e => countBlock scope (countBlock scope (countExpr scope m c) t) e
   | .loop b => countBlock (some (boundIn b)) m b
@@ -237,11 +239,43 @@ partial def substBlock (inl : Std.HashSet String) (s : Std.HashMap String Expr) 
     st :: substBlock inl s rest
 end
 
-/-- Inline the temporaries in `temps` that are used exactly once. -/
+/-- Temporaries bound to a literal (free to duplicate). -/
+partial def literalLets (b : List Stmt) (acc : Std.HashSet String := {}) : Std.HashSet String :=
+  b.foldl (init := acc) fun acc st => match st with
+    | .let_ n _ (.lit _) => acc.insert n
+    | .let_ _ _ (.lambda _ _ b) => literalLets b acc
+    | .match_ _ _ arms d =>
+      let acc := arms.foldl (fun a arm => match arm with | .mk _ _ b => literalLets b a) acc
+      match d with | some b => literalLets b acc | none => acc
+    | .if_ _ t e => literalLets e (literalLets t acc)
+    | .loop b => literalLets b acc
+    | _ => acc
+
+/-- Inline the temporaries in `temps` that are used exactly once, or bound to
+a literal. -/
 def inlineTemps (temps : Std.HashSet String) (body : List Stmt) : List Stmt :=
   let counts := countBlock none {} body
-  let inl := temps.fold (init := {}) fun acc n => if counts.getD n 0 == 1 then acc.insert n else acc
+  let lits := literalLets body
+  let inl := temps.fold (init := {}) fun acc n =>
+    if counts.getD n 0 == 1 || lits.contains n then acc.insert n else acc
   substBlock inl {} body
+
+/-- Boolean shapes that LCNF produces from `&&`, `||` (macro-inlined into
+`match`) and `if c then true else false`, turned back into operators. Runs
+between two `inlineTemps` passes. -/
+partial def simpBool (b : List Stmt) : List Stmt :=
+  b.map fun st => match st with
+    | .if_ c t e =>
+      match c, simpBool t, simpBool e with
+      | .var x, [.return_ r], [.return_ (.var y)] => if x == y then .return_ (.prim "bool_and" [c, r]) else .if_ c [.return_ r] [.return_ (.var y)]
+      | .var x, [.return_ (.var y)], [.return_ r] => if x == y then .return_ (.prim "bool_or" [c, r]) else .if_ c [.return_ (.var y)] [.return_ r]
+      | _, [.return_ (.lit (.bool true))], [.return_ (.lit (.bool false))] => .return_ c
+      | _, [.return_ (.lit (.bool false))], [.return_ (.lit (.bool true))] => .return_ (.prim "bool_not" [c])
+      | _, t, e => .if_ c t e
+    | .match_ sc ty arms d => .match_ sc ty (arms.map fun | .mk c bs b => .mk c bs (simpBool b)) (d.map simpBool)
+    | .loop b => .loop (simpBool b)
+    | .let_ n t (.lambda ps r lb) => .let_ n t (.lambda ps r (simpBool lb))
+    | st => st
 
 /-! ## Generic traversals -/
 
@@ -293,73 +327,85 @@ end
 A self-recursive function over a list (`| x :: xs, acc => go xs (acc + x)`)
 becomes a loop that matches its list parameter and rebinds it to the tail.
 With arrays, binding the tail copies it, so the loop would be O(n²). For
-each such parameter `cursorize` keeps the array and adds an index: the match
-tests `i ≥ length`, the head is the element at `i`, and passing the tail back
-increments `i`. A tail used any other way is materialised (`list_drop`), as is
-the parameter itself.
+each such parameter `p`, `cursorize` keeps the array and adds an index `i`.
+The parameter is the list from `i`; a tail bound by matching it is the list
+from `i + 1`, the tail of that from `i + 2`, and so on. A match on any of them
+tests the length and reads the element at its offset; passing one back as `p`
+advances `i`. A list used any other way is materialised (`list_drop`).
 
-Primitives introduced: `index_zero`, `index_succ i`, `list_done xs i`,
+Primitives introduced: `index_zero`, `index_add i k`, `list_done xs i`,
 `list_at xs i`, `list_drop xs i`. -/
 
-/-- Tail names bound by matches on `p` in `b`. -/
-partial def tailsOf (p : String) (b : List Stmt) : List String :=
-  b.foldl (init := []) fun acc st => match st with
+/-- Lists derived from `p` by matching, with their offsets from `p`'s cursor
+(`p` itself is 0). Names are unique within a function, so one pass suffices
+when matches are visited outside-in. -/
+partial def offsetsOf (p : String) (b : List Stmt) (acc : Std.HashMap String Nat) : Std.HashMap String Nat :=
+  b.foldl (init := acc) fun acc st => match st with
     | .match_ (.var x) (.list _) arms d =>
-      let here := if x == p then arms.filterMap fun
-          | .mk "cons" bs _ => bs.lookup "tail"
-          | _ => none
-        else []
-      let nested := arms.foldl (fun a arm => match arm with | .mk _ _ b => a ++ tailsOf p b) []
-      acc ++ here ++ nested ++ (d.map (tailsOf p)).getD []
+      let acc := match acc[x]? with
+        | some k => arms.foldl (init := acc) fun acc arm => match arm with
+          | .mk "cons" bs _ => match bs.lookup "tail" with
+            | some t => acc.insert t (k + 1)
+            | none => acc
+          | _ => acc
+        | none => acc
+      let acc := arms.foldl (fun a arm => match arm with | .mk _ _ b => offsetsOf p b a) acc
+      match d with | some b => offsetsOf p b acc | none => acc
     | .match_ _ _ arms d =>
-      acc ++ arms.foldl (fun a arm => match arm with | .mk _ _ b => a ++ tailsOf p b) [] ++ (d.map (tailsOf p)).getD []
-    | .if_ _ t e => acc ++ tailsOf p t ++ tailsOf p e
-    | .loop b => acc ++ tailsOf p b
+      let acc := arms.foldl (fun a arm => match arm with | .mk _ _ b => offsetsOf p b a) acc
+      match d with | some b => offsetsOf p b acc | none => acc
+    | .if_ _ t e => offsetsOf p e (offsetsOf p t acc)
+    | .loop b => offsetsOf p b acc
     | _ => acc
 
-partial def passesTail (p : String) (tails : List String) (b : List Stmt) : Bool :=
+/-- Does some `assign` pass a derived list (offset > 0) back as `p`? -/
+partial def advances (p : String) (offs : Std.HashMap String Nat) (b : List Stmt) : Bool :=
   b.any fun st => match st with
-    | .assign ts => ts.any fun (n, e) => n == p && match e with | .var v => tails.contains v | _ => false
-    | .match_ _ _ arms d => arms.any (fun | .mk _ _ b => passesTail p tails b) || (d.map (passesTail p tails)).getD false
-    | .if_ _ t e => passesTail p tails t || passesTail p tails e
-    | .loop b => passesTail p tails b
+    | .assign ts => ts.any fun (n, e) => n == p && match e with
+      | .var v => (offs[v]?.getD 0) > 0
+      | _ => false
+    | .match_ _ _ arms d => arms.any (fun | .mk _ _ b => advances p offs b) || (d.map (advances p offs)).getD false
+    | .if_ _ t e => advances p offs t || advances p offs e
+    | .loop b => advances p offs b
     | _ => false
 
 /-- Rewrite list parameter `p` (element type `t`) with cursor `i`. -/
-partial def cursorBlock (p i : String) (t : Ty) (tails : List String) (b : List Stmt) : List Stmt :=
-  let tailExpr := Expr.prim "list_drop" [.var p, .prim "index_succ" [.var i]]
+partial def cursorBlock (p i : String) (t : Ty) (offs : Std.HashMap String Nat) (b : List Stmt) : List Stmt :=
+  let idx (k : Nat) : Expr := if k == 0 then .var i else .prim "index_add" [.var i, .lit (.nat k)]
   let fix (e : Expr) : Expr :=
-    -- other uses of `p` and of its tails become real (copied) lists
-    let m : Std.HashMap String Expr := tails.foldl (fun m l => m.insert l tailExpr) {}
-    substExpr {} (m.insert p (.prim "list_drop" [.var p, .var i])) e
+    -- any other use of a derived list materialises it
+    substExpr {} (offs.fold (init := {}) fun m v k => m.insert v (.prim "list_drop" [.var p, idx k])) e
+  let go := cursorBlock p i t offs
   b.map fun st => match st with
     | .match_ (.var x) (.list et) arms d =>
-      if x != p then .match_ (.var x) (.list et) (arms.map fun | .mk c bs b => .mk c bs (cursorBlock p i t tails b))
-        (d.map (cursorBlock p i t tails)) else
-      let arm (c : String) : List (String × String) × List Stmt :=
-        match arms.find? (fun | .mk n _ _ => n == c) with
-        | some (.mk _ bs b) => (bs, b)
-        | none => ([], d.getD [.unreachable_])
-      let (_, nilB) := arm "nil"
-      let (bs, consB) := arm "cons"
-      let consB := cursorBlock p i t tails consB
-      let used := countBlock none {} consB
-      let head := match bs.lookup "head" with
-        | some h => if used.contains h then [Stmt.let_ h t (.prim "list_at" [.var p, .var i])] else []
-        | none => []
-      .if_ (.prim "list_done" [.var p, .var i]) (cursorBlock p i t tails nilB) (head ++ consB)
+      match offs[x]? with
+      | none => .match_ (.var x) (.list et) (arms.map fun | .mk c bs b => .mk c bs (go b)) (d.map go)
+      | some k =>
+        let arm (c : String) : List (String × String) × List Stmt :=
+          match arms.find? (fun | .mk n _ _ => n == c) with
+          | some (.mk _ bs b) => (bs, b)
+          | none => ([], d.getD [.unreachable_])
+        let (_, nilB) := arm "nil"
+        let (bs, consB) := arm "cons"
+        let consB := go consB
+        let used := countBlock none {} consB
+        let head := match bs.lookup "head" with
+          | some h => if used.contains h then [Stmt.let_ h t (.prim "list_at" [.var p, idx k])] else []
+          | none => []
+        .if_ (.prim "list_done" [.var p, idx k]) (go nilB) (head ++ consB)
     | .assign ts =>
       .assign (ts.foldr (init := []) fun (n, e) acc =>
         if n == p then
           match e with
-          | .var v => if tails.contains v then (i, .prim "index_succ" [.var i]) :: acc
-                      else (p, fix e) :: (i, .prim "index_zero" []) :: acc
+          | .var v => match offs[v]? with
+            | some 0 => acc
+            | some k => (i, idx k) :: acc
+            | none => (p, fix e) :: (i, .prim "index_zero" []) :: acc
           | _ => (p, fix e) :: (i, .prim "index_zero" []) :: acc
         else (n, fix e) :: acc)
-    | .match_ sc ty arms d => .match_ (fix sc) ty (arms.map fun | .mk c bs b => .mk c bs (cursorBlock p i t tails b))
-        (d.map (cursorBlock p i t tails))
-    | .if_ c th el => .if_ (fix c) (cursorBlock p i t tails th) (cursorBlock p i t tails el)
-    | .loop b => .loop (cursorBlock p i t tails b)
+    | .match_ sc ty arms d => .match_ (fix sc) ty (arms.map fun | .mk c bs b => .mk c bs (go b)) (d.map go)
+    | .if_ c th el => .if_ (fix c) (go th) (go el)
+    | .loop b => .loop (go b)
     | st => mapStmt fix st
 
 /-- Add list cursors to a loop function (see above). `used` are names already
@@ -372,16 +418,16 @@ def cursorize (params : List (String × Ty)) (used : Std.HashSet String) (body :
   let mut inits := #[]
   for (p, ty) in params do
     let .list t := ty | continue
-    let tails := tailsOf p b
-    if tails.isEmpty || !passesTail p tails b then continue
-    if captured.contains p || tails.any captured.contains then continue
+    let offs := offsetsOf p b (({} : Std.HashMap String Nat).insert p 0)
+    if !advances p offs b then continue
+    if offs.toList.any (captured.contains ·.1) then continue
     let mut i := "i"
     let mut k := 2
     while used.contains i || reserved.contains i do
       i := s!"i{k}"
       k := k + 1
     used := used.insert i
-    b := cursorBlock p i t tails b
+    b := cursorBlock p i t offs b
     inits := inits.push (Stmt.var_ i .index (.prim "index_zero" []))
   return inits.toList ++ [.loop b]
 

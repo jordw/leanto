@@ -76,4 +76,15 @@ stays recursive. -/
   | [], _, acc => acc
   | x :: xs, k, acc => adders xs (k + 1) ((fun y => y + x + k) :: acc)
 
+/-- Matches two elements deep and passes the tail of the tail back. -/
+@[leanto] def pairProducts : List Nat → Nat → Nat
+  | x :: y :: rest, acc => pairProducts rest (acc + x * y)
+  | _, acc => acc
+
+/-- Matches the tail to find the last element. -/
+@[leanto] def lastOr (d : Nat) : List Nat → Nat
+  | [] => d
+  | [x] => x
+  | _ :: xs => lastOr d xs
+
 end Examples.Spike
