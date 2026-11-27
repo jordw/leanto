@@ -198,9 +198,15 @@ All backends are written **in Lean** so there is one toolchain.
   `brecOn`/`WellFounded` terms, which are painful to recover.
 - Lean's `IR` (λRC) is untyped and full of RC/boxing instructions.
 - LCNF (the new compiler's intermediate form) has already compiled `match`
-  into `cases`, lambda-lifted where needed, and still carries types. It is the
-  right input. Use the **base** phase (before monomorphisation/specialisation
-  makes names unreadable) unless a spike shows otherwise.
+  into `cases`, and still carries types. It is the right input.
+- **Decided by the M0 spike (§8): we do not read the LCNF that Lean stores.**
+  `baseExt` is saved after `implemented_by` replacement and `specialize`, so
+  it contains `List.foldl._at_…spec_0`, `Array.foldlMUnsafe`, `USize`. leanto
+  runs `toDecl` itself, with `@[csimp]` switched off, followed by the first
+  base passes (`pullInstances`, `cse`, `simp {inlineDefs := false}`,
+  `findJoinPoints`, `pullFunDecls`, `reduceJpArity`): `Leanto/Lcnf.lean`,
+  `leanto dump-lcnf`. The result keeps `List.foldl f 0 items` with `f` a local
+  lambda, calls user functions by name, and resolves `+` to `Nat.add`.
 
 ### 3.2 Core IR (sketch; refine in M0)
 
@@ -250,6 +256,13 @@ Rules:
 - Recursion is lowered to loops where possible (self tail calls at minimum).
 - Names are kept as Lean `Name`s in the IR; each backend applies its own
   casing and reserved-word escaping.
+- Lowering from LCNF (shapes in §8): `x # i` → `field` (name from the
+  kernel `StructureInfo`); `cases` on a structure → `let`s of fields;
+  `cases` on `Bool` → `if_`; `Decidable` is a `Bool` (`d # 0` is the
+  identity); `⊥` → an unreachable runtime error; `jp`/`goto` → a local block
+  or function; local `fun` → `lambda`; `@C.mk ty… args` → `construct`;
+  `.type` args and type params are dropped from values and turned into `Ty`
+  generics; `lcErased`/`◾` params and args (proofs, `Prop`) are dropped.
 
 ### 3.3 Type mapping
 
@@ -335,6 +348,7 @@ workflows) is outside the model; interpreters must lock/transaction.
 lakefile.toml, lean-toolchain     Lake project, Lean v4.36.0
 Leanto.lean, Leanto/              the library
   Attr.lean                       @[leanto] tag attribute + exportedDecls
+  Lcnf.lean                       LCNF input (toDecl + early passes), dump-lcnf
   (planned) Collect.lean          decl + dependency collection
   (planned) Check.lean            subset checks → located errors
   (planned) IR.lean, IR/Json.lean Core IR + JSON serialisation
@@ -410,7 +424,9 @@ a `CLAUDE.md` snippet for host repos.
   package names for compatible tools; don't imply official status or adapt the
   Lean logo.
 - First backends: TypeScript, Ruby, Python, together, sharing one Core IR.
-- Input is LCNF base phase (pending the M0 spike).
+- Input is LCNF base phase, produced on demand by leanto (`toDecl` without
+  `@[csimp]`, then early base passes with no inlining of definitions), not
+  the stored `baseExt` decls (M0 spike, 2026-11-27; §8).
 - Backends written in Lean; Core IR has a JSON form for debugging.
 - Big integers everywhere; JSON encodes them as strings.
 - Dev toolchain runs in Docker.
@@ -426,7 +442,105 @@ a `CLAUDE.md` snippet for host repos.
 - Build vs contribute: leanfran's emitters walk the IR after RC insertion, so
   readable output would mean a new frontend there too. For now we build our
   own; revisit if leanfran grows an LCNF-based path.
-- (M0 spike) How to get LCNF for imported decls in v4.36.0. *Record answer here.*
+- **M0 spike: LCNF input (2026-11-27, Lean v4.36.0).** Evidence:
+  `bin/dev lake exe leanto dump-lcnf Examples [--stage stored|fresh|early] [Decl…]`
+  over `Examples/Billing.lean` and `Examples/Spike.lean`.
+  - **Load the environment with extensions.** `importModules … (loadExts := true)`
+    after `enableInitializersExecution` (so `main` is `unsafe`). Without it,
+    matcher info, instances and `@[csimp]` are missing and every pass silently
+    does less (`match_1` stays a call, `instHAdd # 0` stays unresolved).
+    Default `level := .private` loads every body, including from `module` files.
+  - **Three stages compared** (`Leanto/Lcnf.lean`):
+    - `stored`: `getBaseDecl? n` (= `getDeclCore? env baseExt n`). Saved after
+      `implemented_by` replacement and `specialize`:
+      `subtotal` calls `List.foldl._at_.Examples.Billing.subtotal.spec_0`, and
+      `Array.foldl` becomes `Array.foldlMUnsafe.fold.0` over `USize`. Some
+      decls have none (`Nat.repr`, `String.toList`: `implemented_by` targets
+      are not compiled). **Not usable.**
+    - `fresh`: `toDecl n` in `CompilerM.run (phase := .base)`. Matchers are
+      already inlined as `cases` (that happens in `toLCNF`), but `+` is still
+      `instHAdd # 0` applied, and literals are `instOfNatNat 3 # 0`.
+    - `early` (**chosen**): `modifyEnv (CSimp.ext.modifyState · fun _ => {})`,
+      then `markRecDecls #[← toDecl n]`, then the passes `pullInstances`,
+      `cse (shouldElimFunDecls := false)`, `simp { inlineDefs := false }`,
+      `findJoinPoints`, `pullFunDecls`, `reduceJpArity`, each run by
+      pattern-matching `{ phase := .base, phaseOut := .base, run, .. } : Pass`
+      inside `withPhase .base`. Do not run `init` (it writes to `baseExt`).
+      With the default `simp` (`inlineDefs := true`), small user functions are
+      inlined (`quad` loses its calls to `double`), so we turn it off; instance
+      projections are still resolved (`inlineProjInst?` does not depend on it).
+      Without disabling `@[csimp]`, `toLCNF` rewrites `List.length` to
+      `List.lengthTR` and `List.mergeSort` to `mergeSortTR₂`.
+  - **Samples (`early`, `pp.funBinderTypes`/`letVarTypes`/`explicit`):**
+    ```
+    def Examples.Billing.subtotal (items : List Examples.Billing.LineItem) : Nat :=
+      fun _f.34 (acc : Nat) (i : Examples.Billing.LineItem) : Nat :=
+        let _x.35 : Nat := i # 1;
+        let _x.36 : Nat := i # 2;
+        let _x.37 : Nat := Nat.mul _x.35 _x.36;
+        let _x.38 : Nat := Nat.add acc _x.37;
+        return _x.38;
+      let _x.39 : Nat := 0;
+      let _x.40 : Nat := @List.foldl Nat Examples.Billing.LineItem _f.34 _x.39 items;
+      return _x.40
+
+    def Examples.Spike.firstOr (α : Type) (xs : List α) (d : α) : α :=
+      cases xs : α
+      | List.nil =>
+        return d
+      | List.cons (head.13 : α) (tail.14 : List α) =>
+        return head.13
+    ```
+  - **Types survive well.** Every param, let and `cases` result is typed with
+    real Lean types (`List Examples.Billing.LineItem`, `Except String Nat`,
+    `Prod Nat (Array Nat)`), type params are explicit params (`(α : Type)`),
+    and type args are explicit `.type` args (`@List.foldl Nat LineItem …`).
+    What is erased: **proofs and `Prop`** (`(h : lcErased)`, args `◾`; a proof field stays in its ctor slot as `◾`:
+    `PosNat.mk _x.6 ◾`),
+    **dependent indices** (`Fin n` → `Fin lcAny`, `Decidable p` →
+    `Decidable lcErased`, `Subtype p` → `Subtype lcErased`), and `OfNat Nat
+    lcAny`. Lambdas' params are typed. Extern decls have params from type
+    binders with loose bvars (`Array.push (a : Array #0)`), so use
+    `ConstantInfo.type` for them.
+    **Kernel types are needed for:** structure field names
+    (`getStructureInfo`; LCNF projections are `x # i`), ctor field names and
+    types for type decls (`InductiveVal`/`ConstructorVal`; `cases` alts carry
+    binder names like `head.13`, and these are field names), the source names
+    of params (equation-compiled defs get `x.28`; kernel binders are no better,
+    so generate `x1…`), dependent indices like `Fin n`, and
+    deciding which `lcErased` fields to drop from type decls.
+  - **Representation:**
+    - `cases x : T | Ctor (f : τ) … => code | _ => code`: one alt per ctor with
+      typed field binders; works the same for enums (`Tier`), unions
+      (`Shape.rect w h`), `Bool` (`if` becomes `cases` on `Nat.decLt a b # 0`),
+      `Option`, `List`, and single-ctor structures (`cases val : … | Prod.mk fst snd`).
+    - Ctors: `let x : Pair α := @Pair.mk α a b` (type params as `.type` args).
+      Literals: `let x : Nat := 3`, `"small"` (`LitValue.nat`/`.str`).
+      Projections: `let x : Nat := p # 0` (`LetValue.proj` with struct name + index).
+    - Join points: `jp _jp.97 (_y.98 : Nat) : Nat := …` and `goto _jp.97 x`
+      (`joinPt`); `simp` inlines small ones into the branches (`classify`).
+      `⊥` (`Code.unreach`) for impossible branches (`safeHead`).
+    - Self tail recursion is a plain call followed by `return` (`sumAcc`); the
+      decl is not marked as a loop. Core IR lowering must find it.
+    - Type classes are passed as dictionaries: `countEq (inst : BEq α)` uses
+      `inst # 0` applied. Concrete instances at call sites appear as values
+      (`List.sum Nat instAddNat (Zero.ofOfNat0 Nat (instOfNatNat 0))`).
+      `if x == y` with `inlineDefs := false` yields
+      `Bool.decEq (x == y) true # 0`, a pattern to simplify when lowering.
+    - Do-blocks (`checkAll`) are `Except.bind`/`List.forIn'.loop` calls with
+      `Monad`/`MonadExceptOf` dictionaries and `ForInStep`; M3 must recognise them.
+  - **Imported decls (`Init`):** bodies are available through both `toDecl`
+    and `baseExt` for ordinary defs (`List.foldl`, `List.find?`,
+    `Option.map`, `List.reverse`). `@[extern]` decls (`String.length`,
+    `Nat.add/sub/mul`, `Nat.decLt`, `String.append`, `Array.push`,
+    `String.decEq`) have `value := .extern`, and those are exactly the runtime
+    primitives. Nothing came back opaque with `level := .private`. With
+    `--stage stored`, `implemented_by` decls have no entry. leanto should map
+    library functions (`List.foldl`, `List.map`, `List.length`, …) to native
+    ops by name, and translate bodies only for user code and the fallback.
+  - Open: `simp {inlineDefs := false}` also keeps `@[inline]` library helpers
+    (`Except.bind`, `bne`) as calls. If that gets in the way in M3, add a
+    leanto pass that inlines a chosen set of library decls.
 - Lists: plain arrays (simple interop, O(n) `x :: xs` matching) vs a persistent
   linked list in the runtime. Current plan: arrays, lower common shapes to
   native ops, revisit if needed.

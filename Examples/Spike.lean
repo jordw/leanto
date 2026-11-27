@@ -50,6 +50,8 @@ namespace Examples.Spike
   val : Nat
   pos : val > 0
 
+@[leanto] def PosNat.one : PosNat := ⟨1, by decide⟩
+
 @[leanto] def PosNat.pred (p : PosNat) : Nat := p.val - 1
 
 /-- A `Prop` argument and a dependent use. -/
