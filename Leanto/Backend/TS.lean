@@ -85,7 +85,8 @@ partial def ty : Ty → PM String
   | .nat | .int | .uint _ => return "bigint"
   | .bool => return "boolean"
   | .string => return "string"
-  | .unit => return "null"
+  | .unit => return "undefined"
+  | .index => return "number"
   | .list t | .array t => do
     let s ← ty t
     return if atomic s then s!"readonly {s}[]" else s!"ReadonlyArray<{s}>"
@@ -127,7 +128,7 @@ partial def exprP : IR.Expr → PM (String × Nat)
   | .lit (.nat n) => return (s!"{n}n", 20)
   | .lit (.str s) => return (jsonString s, 20)
   | .lit (.bool b) => return (toString b, 20)
-  | .lit .unit => return ("null", 20)
+  | .lit .unit => return ("undefined", 20)
   | .call f as => return (s!"{← useSymbol f}({← args as})", 19)
   | .apply f as => return (s!"{← expr f 19}({← args as})", 19)
   | .field e f => return (s!"{← expr e 19}.{f}", 19)
@@ -177,6 +178,11 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "list_nil", [] => return ("[]", 20)
   | "list_cons", [h, t] => return (s!"[{← expr h 1}, ...{← expr t 19}]", 20)
   | "array_push", [a, x] => return (s!"[...{← expr a 19}, {← expr x 1}]", 20)
+  | "index_zero", [] => return ("0", 20)
+  | "index_succ", [i] => return (s!"{← expr i 11} + 1", 11)
+  | "list_done", [xs, i] => return (s!"{← expr i 10} >= {← expr xs 19}.length", 9)
+  | "list_at", [xs, i] => return (s!"{← expr xs 19}[{← expr i 0}]!", 19)
+  | "list_drop", [xs, i] => return (s!"{← expr xs 19}.slice({← expr i 1})", 19)
   | "option_none", [] => return ("null", 20)
   | "option_some", [x] => exprP x
   | "prod_mk", [a, b] => return (s!"[{← args [a, b]}] as const", 2)
@@ -201,6 +207,7 @@ partial def stmt (s : Stmt) (ind : Nat) : PM String := do
     let annot ← if needsAnnot e then (do pure s!": {← ty t}") else pure ""
     return s!"{pad}const {n}{annot} = {← expr e 1};\n"
   | .declare n t => return s!"{pad}let {n}: {← ty t};\n"
+  | .var_ n t e => return s!"{pad}let {n}: {← ty t} = {← expr e 1};\n"
   | .assign [(n, e)] => return s!"{pad}{n} = {← expr e 1};\n"
   | .assign ts =>
     return s!"{pad}[{", ".intercalate (ts.map (·.1))}] = [{← args (ts.map (·.2))}];\n"
@@ -274,7 +281,7 @@ partial def terminates (b : List Stmt) : Bool :=
   | _ => false
 
 partial def needsAnnot : IR.Expr → Bool
-  | .prim "list_nil" _ | .prim "option_none" _ | .prim "except_ok" _ | .prim "except_error" _ => true
+  | .prim "list_at" _ | .prim "list_nil" _ | .prim "option_none" _ | .prim "except_ok" _ | .prim "except_error" _ => true
   | .construct .. => true
   | _ => false
 end

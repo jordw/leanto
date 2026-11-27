@@ -122,6 +122,11 @@ def isUserModule (env : Environment) (n : Name) : Bool :=
 
 /-! ## Types -/
 
+/-- Types whose values may be `null`/`undefined` in generated code, so that
+wrapping them in `Option` would collapse (`some none = none`). -/
+def nullable (e : Expr) : Bool :=
+  e.isAppOf ``Option || e.isConstOf ``Unit || e.isAppOf ``PUnit
+
 /-- Lower an LCNF type. `bvars` names the type parameters bound outside it
 (innermost first); `fvars` names type parameters introduced as fvars. -/
 partial def lowerTy (fvars : Std.HashMap FVarId String) (bvars : List String) (e : Expr) : M Ty := do
@@ -162,7 +167,10 @@ partial def lowerTy (fvars : Std.HashMap FVarId String) (bvars : List String) (e
     | ``UInt64, #[] => return .uint 64
     | ``List, #[a] => return .list (← go a)
     | ``Array, #[a] => return .array (← go a)
-    | ``Option, #[a] => return .option (← go a)
+    | ``Option, #[a] =>
+      if nullable a then
+        throwError "`Option` of `{a}` is not supported yet: generated code represents `none` as `null`, so the nesting would collapse"
+      return .option (← go a)
     | ``Except, #[x, a] => return .except (← go x) (← go a)
     | ``Prod, #[a, b] => return .prod (← go a) (← go b)
     | ``lcErased, _ => throwError "proofs and propositions have no runtime type"
@@ -237,6 +245,8 @@ structure FnCtx where
   /-- Value parameters of `self`, for self tail calls. -/
   selfParams : List String
   inLambda : Bool := false
+  /-- Keep self tail calls as calls (a lambda captures a parameter). -/
+  noLoop : Bool := false
 
 structure FnState where
   names : Std.HashMap FVarId String := {}
@@ -365,6 +375,10 @@ def lowerConst (n : Name) (args : Array (Arg .pure)) : FnM IR.Expr := do
     let arity := ci.type.getForallBinderNames.length
     unless args.size == arity do
       throwError "partial or over-application of `{n}` is not supported yet ({args.size} of {arity} arguments)"
+    for a in args do
+      if let .type t _ := a then
+        if nullable t then
+          throwError "calling `{n}` with type argument `{t}` is not supported yet: an `Option` inside generic code could collapse (`some none = none`)"
     ensureFn n
     return .call n vargs
   | some (.inductInfo _) => throwError "types as values are not supported: `{n}`"
@@ -379,7 +393,7 @@ partial def lowerCode (c : Code .pure) : FnM (List Stmt) := do
     if let .const f _ args _ := decl.value then
       if let .return r := k then
         let ctx ← read
-        if f == ctx.self && r == decl.fvarId && !ctx.inLambda then
+        if f == ctx.self && r == decl.fvarId && !ctx.inLambda && !ctx.noLoop then
           let vargs ← valueArgs args
           if vargs.length == ctx.selfParams.length then
             modify fun s => { s with loops := true }
@@ -571,10 +585,17 @@ def lowerFn (n : Name) (exported : Bool) : M FnDecl := do
     let ret ← ty (← LCNF.instantiateForall decl.type (decl.params.map (mkFVar ·.fvarId)))
     let body ← withReader (fun c => { c with selfParams := vps.map (·.1) }) (lowerCode code)
     let st ← get
-    let body := if st.loops then [Stmt.loop body] else body
-    return { name := n, typeParams := tps, params := vps, ret, body := Leanto.IR.inlineTemps st.temps body,
-             source := ← sourceLoc? n, exported }
-  go.run { self := n, selfParams := [] } |>.run' {}
+    let body := Leanto.IR.inlineTemps st.temps body
+    let body := if st.loops then Leanto.IR.cursorize vps st.used [Stmt.loop body] else body
+    return { name := n, typeParams := tps, params := vps, ret, body, source := ← sourceLoc? n, exported }
+  let f ← go.run { self := n, selfParams := [] } |>.run' {}
+  -- A loop rebinds its parameters, so a lambda that captures one would see
+  -- later values: keep such functions recursive.
+  let captured := Leanto.IR.lambdaRefsBlock false {} f.body
+  if f.params.any (captured.contains ·.1) && f.body.any (· matches .loop _ | .var_ ..) then
+    go.run { self := n, selfParams := [], noLoop := true } |>.run' {}
+  else
+    return f
 
 /-- The module that defines `n`. -/
 def moduleOf (env : Environment) (n : Name) : Name :=

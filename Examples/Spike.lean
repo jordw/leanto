@@ -64,4 +64,16 @@ namespace Examples.Spike
 @[leanto] def double (n : Nat) : Nat := n + n
 @[leanto] def quad (n : Nat) : Nat := double (double n)
 
+/-- Recursion over a list that also returns a tail: a cursor loop that
+materialises the tail only where it escapes. -/
+@[leanto] def dropSmall : List Nat → List Nat
+  | [] => []
+  | x :: xs => if x < 10 then dropSmall xs else x :: xs
+
+/-- A lambda captures a parameter that a loop would rebind (`k`), so this
+stays recursive. -/
+@[leanto] def adders : List Nat → Nat → List (Nat → Nat) → List (Nat → Nat)
+  | [], _, acc => acc
+  | x :: xs, k, acc => adders xs (k + 1) ((fun y => y + x + k) :: acc)
+
 end Examples.Spike

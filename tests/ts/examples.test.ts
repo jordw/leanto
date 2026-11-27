@@ -6,7 +6,8 @@ import assert from "node:assert/strict";
 
 import { subtotal, tierPct, type LineItem } from "./gen/Examples/Billing.ts";
 import {
-  area, classify, firstOr, joinPt, PosNat_pred, quad, safeHead, stdOps, sumAcc, swap,
+  adders, area, classify, dropSmall, firstOr, joinPt, PosNat_pred, quad, safeHead, stdOps,
+  sumAcc, swap,
 } from "./gen/Examples/Spike.ts";
 
 test("subtotal sums unit price times quantity", () => {
@@ -47,9 +48,17 @@ test("polymorphic functions and structures", () => {
   assert.equal(safeHead(["only"]), "only");
 });
 
-test("self tail recursion runs as a loop", () => {
-  const xs = Array.from({ length: 5000 }, (_, i) => BigInt(i));
-  assert.equal(sumAcc(xs, 0n), 4999n * 5000n / 2n);
+test("self tail recursion over a list runs as a loop in linear time", () => {
+  // 10^6 elements: a loop that copied the tail each step would never finish
+  const xs = Array.from({ length: 1_000_000 }, (_, i) => BigInt(i));
+  assert.equal(sumAcc(xs, 0n), 999_999n * 1_000_000n / 2n);
+  assert.deepEqual(dropSmall([1n, 2n, 30n, 4n]), [30n, 4n]);
+  assert.deepEqual(dropSmall([1n, 2n]), []);
+});
+
+test("a lambda capturing a parameter sees the value of its own iteration", () => {
+  // adders [1, 2] 10 [] = [fun y => y + 2 + 11, fun y => y + 1 + 10]
+  assert.deepEqual(adders([1n, 2n], 10n, []).map((f) => f(0n)), [13n, 11n]);
 });
 
 test("join points and user calls", () => {

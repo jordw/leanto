@@ -457,11 +457,16 @@ a `CLAUDE.md` snippet for host repos.
 ## 8. Findings and open questions
 - **After M0 (2026-11-27): known gaps in the TS path**, roughly in the order
   they will bite:
-  - `cases` on a `List` binds `tail` as `xs.slice(1)`: self-recursion over a
-    list is O(n²). Lower `x :: xs` recursion to an index (or reach for native
-    ops) before M2's long-list vectors.
-  - Nested `Option` is printed as `T | null | null` (collapses). Box it (§3.3)
-    or reject it until then.
+  - ~~Self-recursion over a list is O(n²)~~ fixed: `IR.cursorize` turns a
+    loop over a list parameter into an index loop and copies a tail only where
+    it escapes. Loops whose parameters are captured by a lambda stay
+    recursive (a loop would rebind them under the closure). Non-tail
+    recursion over lists (`x :: f xs`) still copies; it also needs a stack-safe
+    lowering (M3).
+  - Nested `Option` is rejected (`Option (Option _)`, `Option Unit`, and
+    instantiating a user generic function with an `Option` type), so nothing
+    collapses silently. Boxing (§3.3) would lift the restriction. `Unit` is
+    `undefined` in TS.
   - Type classes (`BEq`, `Ord`, arithmetic) are rejected; instances arrive as
     dictionary arguments (`instAddNat`), so `List.sum` and `==` on user types
     are out. Specialise the fixed set from §3.6.

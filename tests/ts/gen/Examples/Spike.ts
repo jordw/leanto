@@ -60,13 +60,13 @@ export function pairFst(p: Pair<bigint>): bigint {
 
 /** Lean: `Examples.Spike.sumAcc` (Examples/Spike.lean:34) */
 export function sumAcc(x: readonly bigint[], x2: bigint): bigint {
+  let i: number = 0;
   while (true) {
-    if (x.length === 0) {
+    if (i >= x.length) {
       return x2;
     } else {
-      const head = x[0] as bigint;
-      const tail = x.slice(1);
-      [x, x2] = [tail, x2 + head];
+      const head: bigint = x[i]!;
+      [i, x2] = [i + 1, x2 + head];
       continue;
     }
   }
@@ -120,4 +120,33 @@ export function double(n: bigint): bigint {
 /** Lean: `Examples.Spike.quad` (Examples/Spike.lean:65) */
 export function quad(n: bigint): bigint {
   return double(double(n));
+}
+
+/** Lean: `Examples.Spike.dropSmall` (Examples/Spike.lean:67) */
+export function dropSmall(x: readonly bigint[]): readonly bigint[] {
+  let i: number = 0;
+  while (true) {
+    if (i >= x.length) {
+      return x.slice(i);
+    } else {
+      const head: bigint = x[i]!;
+      if (head < 10n) {
+        i = i + 1;
+        continue;
+      } else {
+        return x.slice(i);
+      }
+    }
+  }
+}
+
+/** Lean: `Examples.Spike.adders` (Examples/Spike.lean:73) */
+export function adders(x: readonly bigint[], x2: bigint, x3: ReadonlyArray<((a0: bigint) => bigint)>): ReadonlyArray<((a0: bigint) => bigint)> {
+  if (x.length === 0) {
+    return x3;
+  } else {
+    const head = x[0] as bigint;
+    const tail = x.slice(1);
+    return adders(tail, x2 + 1n, [(y: bigint): bigint => y + head + x2, ...x3]);
+  }
 }

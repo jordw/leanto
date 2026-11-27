@@ -32,4 +32,10 @@ namespace Examples.Unsupported
     acc := acc + x
   return acc
 
+/-- Nested `Option` would collapse to `null`. -/
+@[leanto] def nested (o : Option (Option Nat)) : Nat :=
+  match o with
+  | some (some n) => n
+  | _ => 0
+
 end Examples.Unsupported

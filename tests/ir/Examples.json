@@ -248,28 +248,37 @@
     "name": "Examples.Spike.sumAcc",
     "exported": true,
     "body":
-    [{"k": "loop",
+    [{"value": {"op": "index_zero", "k": "prim", "args": []},
+      "ty": "index",
+      "name": "i",
+      "k": "var"},
+     {"k": "loop",
       "body":
-      [{"ty": {"of": "nat", "k": "list"},
-        "scrut": {"name": "x", "k": "var"},
-        "k": "match",
-        "default": null,
-        "arms":
-        [{"ctor": "nil",
-          "body": [{"value": {"name": "x2", "k": "var"}, "k": "return"}],
-          "binds": {}},
-         {"ctor": "cons",
-          "body":
-          [{"targets":
-            {"x2":
-             {"op": "nat_add",
-              "k": "prim",
-              "args":
-              [{"name": "x2", "k": "var"}, {"name": "head", "k": "var"}]},
-             "x": {"name": "tail", "k": "var"}},
-            "k": "assign"},
-           {"k": "continue"}],
-          "binds": {"tail": "tail", "head": "head"}}]}]}]},
+      [{"then": [{"value": {"name": "x2", "k": "var"}, "k": "return"}],
+        "k": "if",
+        "else":
+        [{"value":
+          {"op": "list_at",
+           "k": "prim",
+           "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]},
+          "ty": "nat",
+          "name": "head",
+          "k": "let"},
+         {"targets":
+          {"x2":
+           {"op": "nat_add",
+            "k": "prim",
+            "args": [{"name": "x2", "k": "var"}, {"name": "head", "k": "var"}]},
+           "i":
+           {"op": "index_succ",
+            "k": "prim",
+            "args": [{"name": "i", "k": "var"}]}},
+          "k": "assign"},
+         {"k": "continue"}],
+        "cond":
+        {"op": "list_done",
+         "k": "prim",
+         "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]}}]}]},
    {"typeParams": [],
     "source": {"line": 39, "file": "Examples/Spike.lean", "col": 1},
     "ret": "string",
@@ -430,4 +439,108 @@
        [{"k": "call",
          "fn": "Examples.Spike.double",
          "args": [{"name": "n", "k": "var"}]}]},
-      "k": "return"}]}]}]
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 67, "file": "Examples/Spike.lean", "col": 1},
+    "ret": {"of": "nat", "k": "list"},
+    "params": [{"ty": {"of": "nat", "k": "list"}, "name": "x"}],
+    "name": "Examples.Spike.dropSmall",
+    "exported": true,
+    "body":
+    [{"value": {"op": "index_zero", "k": "prim", "args": []},
+      "ty": "index",
+      "name": "i",
+      "k": "var"},
+     {"k": "loop",
+      "body":
+      [{"then":
+        [{"value":
+          {"op": "list_drop",
+           "k": "prim",
+           "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]},
+          "k": "return"}],
+        "k": "if",
+        "else":
+        [{"value":
+          {"op": "list_at",
+           "k": "prim",
+           "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]},
+          "ty": "nat",
+          "name": "head",
+          "k": "let"},
+         {"then":
+          [{"targets":
+            {"i":
+             {"op": "index_succ",
+              "k": "prim",
+              "args": [{"name": "i", "k": "var"}]}},
+            "k": "assign"},
+           {"k": "continue"}],
+          "k": "if",
+          "else":
+          [{"value":
+            {"op": "list_drop",
+             "k": "prim",
+             "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]},
+            "k": "return"}],
+          "cond":
+          {"op": "nat_lt",
+           "k": "prim",
+           "args":
+           [{"name": "head", "k": "var"},
+            {"lit": {"value": "10", "k": "nat"}, "k": "lit"}]}}],
+        "cond":
+        {"op": "list_done",
+         "k": "prim",
+         "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]}}]}]},
+   {"typeParams": [],
+    "source": {"line": 73, "file": "Examples/Spike.lean", "col": 1},
+    "ret": {"of": {"ret": "nat", "k": "fn", "args": ["nat"]}, "k": "list"},
+    "params":
+    [{"ty": {"of": "nat", "k": "list"}, "name": "x"},
+     {"ty": "nat", "name": "x2"},
+     {"ty": {"of": {"ret": "nat", "k": "fn", "args": ["nat"]}, "k": "list"},
+      "name": "x3"}],
+    "name": "Examples.Spike.adders",
+    "exported": true,
+    "body":
+    [{"ty": {"of": "nat", "k": "list"},
+      "scrut": {"name": "x", "k": "var"},
+      "k": "match",
+      "default": null,
+      "arms":
+      [{"ctor": "nil",
+        "body": [{"value": {"name": "x3", "k": "var"}, "k": "return"}],
+        "binds": {}},
+       {"ctor": "cons",
+        "body":
+        [{"value":
+          {"k": "call",
+           "fn": "Examples.Spike.adders",
+           "args":
+           [{"name": "tail", "k": "var"},
+            {"op": "nat_add",
+             "k": "prim",
+             "args":
+             [{"name": "x2", "k": "var"},
+              {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
+            {"op": "list_cons",
+             "k": "prim",
+             "args":
+             [{"ret": "nat",
+               "params": [{"ty": "nat", "name": "y"}],
+               "k": "lambda",
+               "body":
+               [{"value":
+                 {"op": "nat_add",
+                  "k": "prim",
+                  "args":
+                  [{"op": "nat_add",
+                    "k": "prim",
+                    "args":
+                    [{"name": "y", "k": "var"}, {"name": "head", "k": "var"}]},
+                   {"name": "x2", "k": "var"}]},
+                 "k": "return"}]},
+              {"name": "x3", "k": "var"}]}]},
+          "k": "return"}],
+        "binds": {"tail": "tail", "head": "head"}}]}]}]}]
