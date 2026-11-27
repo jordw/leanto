@@ -71,4 +71,21 @@ namespace Examples.Spike
 /-- Dependent type: `Fin n`. -/
 @[leanto] def finVal {n : Nat} (i : Fin n) : Nat := i.val + n
 
+/-- Calls to small user functions: do they survive or get inlined? -/
+@[leanto] def double (n : Nat) : Nat := n + n
+@[leanto] def quad (n : Nat) : Nat := double (double n)
+
+/-- `xs.map f |>.sum`, `x :: xs` construction, and a `String` literal. -/
+@[leanto] def totals (items : List Nat) : Nat × List Nat :=
+  let ys := items.map double
+  (ys.sum, 0 :: ys)
+
+/-- `Except` do-block with `for`/`let mut`/`throw` (M3 preview). -/
+@[leanto] def checkAll (xs : List Nat) : Except String Nat := do
+  let mut acc := 0
+  for x in xs do
+    if x == 0 then throw "zero"
+    acc := acc + x
+  return acc
+
 end Examples.Spike
