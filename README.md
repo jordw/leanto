@@ -12,6 +12,8 @@ review the specs.
 
 > Status: early. Nothing generates code yet.
 
+See [plan.md](plan.md) for the architecture, decisions and milestones.
+
 ## Development
 
 The Lean toolchain runs in Docker, so nothing needs installing on the host:
