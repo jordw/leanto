@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Run a command inside the leanto dev container, e.g.
+#   bin/dev lake build
+#   bin/dev lake exe leanto list Examples.Billing
+set -euo pipefail
+root="$(cd "$(dirname "$0")/.." && pwd)"
+image=leanto-dev
+
+if ! docker image inspect "$image" >/dev/null 2>&1; then
+  docker build -q -t "$image" "$root/docker" >/dev/null
+fi
+
+tty=()
+[ -t 0 ] && [ -t 1 ] && tty=(-it)
+
+exec docker run --rm ${tty[@]+"${tty[@]}"} \
+  -v "$root":/work \
+  -v leanto-elan-toolchains:/elan/toolchains \
+  "$image" "$@"

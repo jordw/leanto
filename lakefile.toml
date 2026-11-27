@@ -1,0 +1,14 @@
+name = "leanto"
+version = "0.1.0"
+defaultTargets = ["Leanto", "Examples", "leanto"]
+
+[[lean_lib]]
+name = "Leanto"
+
+[[lean_lib]]
+name = "Examples"
+
+[[lean_exe]]
+name = "leanto"
+root = "Main"
+supportInterpreter = true
