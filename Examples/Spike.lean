@@ -41,4 +41,34 @@ namespace Examples.Spike
   let k := if n > 10 then "big" else "small"
   k ++ s
 
+/-- Type class argument. -/
+@[leanto] def countEq {α : Type} [BEq α] (x : α) (xs : List α) : Nat :=
+  xs.foldl (fun n y => if x == y then n + 1 else n) 0
+
+/-- A structure with a proof field (erased). -/
+@[leanto] structure PosNat where
+  val : Nat
+  pos : val > 0
+
+@[leanto] def PosNat.pred (p : PosNat) : Nat := p.val - 1
+
+/-- A `Prop` argument and a dependent use. -/
+@[leanto] def safeHead {α : Type} (xs : List α) (h : xs ≠ []) : α :=
+  match xs, h with
+  | x :: _, _ => x
+
+/-- Higher-order, `Option`, `Except`. -/
+@[leanto] def findPrice (items : List (String × Nat)) (sku : String) : Except String Nat :=
+  match items.find? (fun p => p.1 == sku) with
+  | some (_, c) => .ok c
+  | none => .error s!"unknown sku {sku}"
+
+/-- A shared continuation large enough to stay a join point. -/
+@[leanto] def joinPt (b : Bool) (x y : Nat) : Nat :=
+  let z := if b then x + 1 else y * 2
+  z * z + z * x + y * z + x * y * z
+
+/-- Dependent type: `Fin n`. -/
+@[leanto] def finVal {n : Nat} (i : Fin n) : Nat := i.val + n
+
 end Examples.Spike

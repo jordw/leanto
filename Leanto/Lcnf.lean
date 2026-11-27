@@ -56,7 +56,8 @@ def getDecl? (stage : Stage) (declName : Name) : CompilerM (Option (Decl .pure))
 
 /-- Pretty-print a decl with binder and let types. -/
 def ppTyped (decl : Decl .pure) : CompilerM Format :=
-  withOptions (fun o => o |>.set `pp.funBinderTypes true |>.set `pp.letVarTypes true) do
+  withOptions (fun o => o |>.set `pp.funBinderTypes true |>.set `pp.letVarTypes true
+      |>.set `pp.explicit true) do
     ppDecl (← decl.internalize)
 
 /-- Print LCNF for every `@[leanto]` definition in the environment, plus `extra` decls. -/
