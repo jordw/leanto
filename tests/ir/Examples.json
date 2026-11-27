@@ -90,6 +90,32 @@
   "fns":
   [{"typeParams": [],
     "source": {"line": 10, "file": "Examples/Classes.lean", "col": 12},
+    "ret": "bool",
+    "params":
+    [{"ty": {"name": "Examples.Classes.Money", "k": "named", "args": []},
+      "name": "x"},
+     {"ty": {"name": "Examples.Classes.Money", "k": "named", "args": []},
+      "name": "x2"}],
+    "name": "Examples.Classes.instBEqMoney.beq",
+    "exported": false,
+    "body":
+    [{"value":
+      {"of": {"name": "x", "k": "var"}, "k": "field", "field": "cents"},
+      "ty": "nat",
+      "name": "cents",
+      "k": "let"},
+     {"value":
+      {"of": {"name": "x2", "k": "var"}, "k": "field", "field": "cents"},
+      "ty": "nat",
+      "name": "cents2",
+      "k": "let"},
+     {"value":
+      {"op": "nat_eq",
+       "k": "prim",
+       "args": [{"name": "cents", "k": "var"}, {"name": "cents2", "k": "var"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 10, "file": "Examples/Classes.lean", "col": 12},
     "ret":
     {"name": "BEq",
      "k": "named",
@@ -117,32 +143,6 @@
             "fn": "Examples.Classes.instBEqMoney.beq",
             "args": [{"name": "x", "k": "var"}, {"name": "x2", "k": "var"}]},
            "k": "return"}]}}},
-      "k": "return"}]},
-   {"typeParams": [],
-    "source": {"line": 10, "file": "Examples/Classes.lean", "col": 12},
-    "ret": "bool",
-    "params":
-    [{"ty": {"name": "Examples.Classes.Money", "k": "named", "args": []},
-      "name": "x"},
-     {"ty": {"name": "Examples.Classes.Money", "k": "named", "args": []},
-      "name": "x2"}],
-    "name": "Examples.Classes.instBEqMoney.beq",
-    "exported": false,
-    "body":
-    [{"value":
-      {"of": {"name": "x", "k": "var"}, "k": "field", "field": "cents"},
-      "ty": "nat",
-      "name": "cents",
-      "k": "let"},
-     {"value":
-      {"of": {"name": "x2", "k": "var"}, "k": "field", "field": "cents"},
-      "ty": "nat",
-      "name": "cents2",
-      "k": "let"},
-     {"value":
-      {"op": "nat_eq",
-       "k": "prim",
-       "args": [{"name": "cents", "k": "var"}, {"name": "cents2", "k": "var"}]},
       "k": "return"}]},
    {"typeParams": [],
     "source": {"line": 12, "file": "Examples/Classes.lean", "col": 1},
@@ -751,6 +751,254 @@
        "args":
        [{"lit": {"value": "1", "k": "nat"}, "k": "lit"},
         {"lit": {"value": "2", "k": "nat"}, "k": "lit"}]},
+      "k": "return"}]}]},
+ {"types": [],
+  "module": "Examples.Numbers",
+  "fns":
+  [{"typeParams": [],
+    "source": {"line": 7, "file": "Examples/Numbers.lean", "col": 1},
+    "ret": {"snd": "int", "k": "prod", "fst": "int"},
+    "params": [{"ty": "int", "name": "a"}, {"ty": "int", "name": "b"}],
+    "name": "Examples.Numbers.divMod",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "prod_mk",
+       "k": "prim",
+       "args":
+       [{"op": "int_div",
+         "k": "prim",
+         "args": [{"name": "a", "k": "var"}, {"name": "b", "k": "var"}]},
+        {"op": "int_mod",
+         "k": "prim",
+         "args": [{"name": "a", "k": "var"}, {"name": "b", "k": "var"}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 10, "file": "Examples/Numbers.lean", "col": 1},
+    "ret": "int",
+    "params": [{"ty": "int", "name": "a"}, {"ty": "int", "name": "b"}],
+    "name": "Examples.Numbers.intOps",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "int_sub",
+       "k": "prim",
+       "args":
+       [{"op": "int_add",
+         "k": "prim",
+         "args":
+         [{"op": "int_neg", "k": "prim", "args": [{"name": "a", "k": "var"}]},
+          {"op": "int_mul",
+           "k": "prim",
+           "args":
+           [{"name": "b", "k": "var"},
+            {"op": "int_of_nat",
+             "k": "prim",
+             "args": [{"lit": {"value": "2", "k": "nat"}, "k": "lit"}]}]}]},
+        {"op": "int_sub",
+         "k": "prim",
+         "args": [{"name": "a", "k": "var"}, {"name": "b", "k": "var"}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 12, "file": "Examples/Numbers.lean", "col": 1},
+    "ret": "nat",
+    "params": [{"ty": "int", "name": "a"}],
+    "name": "Examples.Numbers.clampToNat",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "int_to_nat", "k": "prim", "args": [{"name": "a", "k": "var"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 14, "file": "Examples/Numbers.lean", "col": 1},
+    "ret": "nat",
+    "params": [{"ty": "nat", "name": "a"}, {"ty": "nat", "name": "b"}],
+    "name": "Examples.Numbers.absDiff",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "int_nat_abs",
+       "k": "prim",
+       "args":
+       [{"op": "int_sub",
+         "k": "prim",
+         "args":
+         [{"op": "int_of_nat",
+           "k": "prim",
+           "args": [{"name": "a", "k": "var"}]},
+          {"op": "int_of_nat",
+           "k": "prim",
+           "args": [{"name": "b", "k": "var"}]}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 16, "file": "Examples/Numbers.lean", "col": 1},
+    "ret": "bool",
+    "params": [{"ty": "int", "name": "a"}],
+    "name": "Examples.Numbers.isNeg",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "int_lt",
+       "k": "prim",
+       "args":
+       [{"name": "a", "k": "var"},
+        {"op": "int_of_nat",
+         "k": "prim",
+         "args": [{"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 18, "file": "Examples/Numbers.lean", "col": 1},
+    "ret": "int",
+    "params": [{"ty": "int", "name": "x"}],
+    "name": "Examples.Numbers.sign",
+    "exported": true,
+    "body":
+    [{"then":
+      [{"value": {"name": "x", "k": "var"},
+        "ty": "nat",
+        "name": "a",
+        "k": "let"},
+       {"then":
+        [{"value":
+          {"op": "int_of_nat",
+           "k": "prim",
+           "args": [{"lit": {"value": "0", "k": "nat"}, "k": "lit"}]},
+          "k": "return"}],
+        "k": "if",
+        "else":
+        [{"value":
+          {"op": "int_of_nat",
+           "k": "prim",
+           "args": [{"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
+          "k": "return"}],
+        "cond":
+        {"op": "nat_eq",
+         "k": "prim",
+         "args":
+         [{"name": "a", "k": "var"},
+          {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}}],
+      "k": "if",
+      "else":
+      [{"value":
+        {"op": "int_neg",
+         "k": "prim",
+         "args":
+         [{"op": "int_of_nat",
+           "k": "prim",
+           "args": [{"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}]},
+        "k": "return"}],
+      "cond":
+      {"op": "int_le",
+       "k": "prim",
+       "args":
+       [{"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+        {"name": "x", "k": "var"}]}}]},
+   {"typeParams": [],
+    "source": {"line": 23, "file": "Examples/Numbers.lean", "col": 1},
+    "ret": {"k": "uint", "bits": 64},
+    "params":
+    [{"ty": {"k": "uint", "bits": 64}, "name": "a"},
+     {"ty": {"k": "uint", "bits": 64}, "name": "b"}],
+    "name": "Examples.Numbers.wrap64",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "uint64_add",
+       "k": "prim",
+       "args":
+       [{"op": "uint64_mul",
+         "k": "prim",
+         "args": [{"name": "a", "k": "var"}, {"name": "b", "k": "var"}]},
+        {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 26, "file": "Examples/Numbers.lean", "col": 1},
+    "ret": {"k": "uint", "bits": 8},
+    "params":
+    [{"ty": {"k": "uint", "bits": 8}, "name": "a"},
+     {"ty": {"k": "uint", "bits": 8}, "name": "b"}],
+    "name": "Examples.Numbers.wrap8",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "uint8_sub",
+       "k": "prim",
+       "args": [{"name": "a", "k": "var"}, {"name": "b", "k": "var"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 28, "file": "Examples/Numbers.lean", "col": 1},
+    "ret": {"k": "uint", "bits": 32},
+    "params": [{"ty": {"k": "uint", "bits": 32}, "name": "a"}],
+    "name": "Examples.Numbers.mix",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "uint32_xor",
+       "k": "prim",
+       "args":
+       [{"op": "uint32_shl",
+         "k": "prim",
+         "args":
+         [{"name": "a", "k": "var"},
+          {"lit": {"value": "5", "k": "nat"}, "k": "lit"}]},
+        {"op": "uint32_and",
+         "k": "prim",
+         "args":
+         [{"op": "uint32_shr",
+           "k": "prim",
+           "args":
+           [{"name": "a", "k": "var"},
+            {"lit": {"value": "3", "k": "nat"}, "k": "lit"}]},
+          {"lit": {"value": "65535", "k": "nat"}, "k": "lit"}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 30, "file": "Examples/Numbers.lean", "col": 1},
+    "ret": "nat",
+    "params": [{"ty": {"k": "uint", "bits": 8}, "name": "a"}],
+    "name": "Examples.Numbers.u8ToNat",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "nat_add",
+       "k": "prim",
+       "args":
+       [{"op": "uint8_to_nat",
+         "k": "prim",
+         "args": [{"name": "a", "k": "var"}]},
+        {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 32, "file": "Examples/Numbers.lean", "col": 1},
+    "ret": {"k": "uint", "bits": 16},
+    "params": [{"ty": "nat", "name": "n"}],
+    "name": "Examples.Numbers.natToU16",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "uint16_of_nat", "k": "prim", "args": [{"name": "n", "k": "var"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 34, "file": "Examples/Numbers.lean", "col": 1},
+    "ret":
+    {"snd": {"k": "uint", "bits": 32},
+     "k": "prod",
+     "fst": {"k": "uint", "bits": 32}},
+    "params":
+    [{"ty": {"k": "uint", "bits": 32}, "name": "a"},
+     {"ty": {"k": "uint", "bits": 32}, "name": "b"}],
+    "name": "Examples.Numbers.udiv",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "prod_mk",
+       "k": "prim",
+       "args":
+       [{"op": "uint32_div",
+         "k": "prim",
+         "args": [{"name": "a", "k": "var"}, {"name": "b", "k": "var"}]},
+        {"op": "uint32_mod",
+         "k": "prim",
+         "args": [{"name": "a", "k": "var"}, {"name": "b", "k": "var"}]}]},
       "k": "return"}]}]},
  {"types":
   [{"params": ["a"],

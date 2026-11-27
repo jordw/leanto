@@ -21,6 +21,33 @@ export function natMod(a: bigint, b: bigint): bigint {
   return b === 0n ? a : a % b;
 }
 
+/** `Int` division is Euclidean (`Int.ediv`): the remainder is never
+negative. Division by zero is zero. */
+export function intDiv(a: bigint, b: bigint): bigint {
+  if (b === 0n) return 0n;
+  const q = a / b; // truncates toward zero
+  if (a % b >= 0n) return q;
+  return b > 0n ? q - 1n : q + 1n;
+}
+
+/** `Int` modulo (`Int.emod`): in `[0, |b|)`; modulo zero is the dividend. */
+export function intMod(a: bigint, b: bigint): bigint {
+  if (b === 0n) return a;
+  const r = a % b; // has the sign of a
+  if (r >= 0n) return r;
+  return b > 0n ? r + b : r - b;
+}
+
+/** `Int.toNat`: negative values become 0. */
+export function intToNat(a: bigint): bigint {
+  return a < 0n ? 0n : a;
+}
+
+/** `Int.natAbs`. */
+export function intNatAbs(a: bigint): bigint {
+  return a < 0n ? -a : a;
+}
+
 /** `String.length` counts Unicode code points, not UTF-16 units. */
 export function strLength(s: string): bigint {
   let n = 0n;

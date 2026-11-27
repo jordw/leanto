@@ -56,7 +56,34 @@ def prims : List (Name × String) := [
   (``Array.getInternal, "array_get")
 ]
 
-def primOf? (n : Name) : Option String := prims.lookup n
+/-- `Int` primitives (arbitrary precision; `/` and `%` are Euclidean). -/
+def intPrims : List (Name × String) := [
+  (``Int.add, "int_add"), (``Int.sub, "int_sub"), (``Int.mul, "int_mul"), (``Int.neg, "int_neg"),
+  (``Int.ediv, "int_div"), (``Int.emod, "int_mod"), (``Int.ofNat, "int_of_nat"),
+  (``Int.toNat, "int_to_nat"), (``Int.natAbs, "int_nat_abs"),
+  (``Int.decEq, "int_eq"), (`Int.instDecidableEq, "int_eq"), (``Int.decLt, "int_lt"),
+  (``Int.decLe, "int_le")]
+
+/-- Fixed-width unsigned primitives, `uint<bits>_<op>`; results wrap. -/
+def uintPrims : List (Name × String) := Id.run do
+  let mut out := #[]
+  for (ty, bits) in [(`UInt8, 8), (`UInt16, 16), (`UInt32, 32), (`UInt64, 64)] do
+    for (op, p) in [("add", "add"), ("sub", "sub"), ("mul", "mul"), ("div", "div"), ("mod", "mod"),
+        ("land", "and"), ("lor", "or"), ("xor", "xor"), ("shiftLeft", "shl"), ("shiftRight", "shr"),
+        ("complement", "not"), ("decEq", "eq"), ("decLt", "lt"), ("decLe", "le"), ("toNat", "to_nat"),
+        ("ofNat", "of_nat")] do
+      out := out.push (ty ++ Name.mkSimple op, s!"uint{bits}_{p}")
+    out := out.push (`Nat ++ Name.mkSimple s!"to{ty}", s!"uint{bits}_of_nat")
+    out := out.push (Name.mkSimple s!"instDecidableEq{ty}", s!"uint{bits}_eq")
+  return out.toList
+
+/-- Casts along an equation (identities at run time), with the index of the
+value argument they return. -/
+def casts : List (Name × Nat) :=
+  [(``Eq.ndrec, 1), (``Eq.rec, 1), (``Eq.ndrec_symm, 1), (``Eq.mpr, 0), (``Eq.mp, 0), (``cast, 0)]
+
+def primOf? (n : Name) : Option String :=
+  prims.lookup n <|> intPrims.lookup n <|> uintPrims.lookup n
 
 /-- Library functions with a type class argument that map to a primitive when
 instantiated at one of the given builtin types. Their instance arguments are
@@ -427,6 +454,9 @@ def lowerConst (n : Name) (args : Array (Arg .pure)) : FnM IR.Expr := do
   | ``Except.error => prim "except_error"
   | _ => do
   if let some op := typedPrimOf? n args then return .prim op vargs
+  if let some i := casts.lookup n then
+    let some v := vargs[i]? | throwError "internal: cast `{n}`"
+    return v
   if let some op := primOf? n then
     if optionPrims.contains op then
       for a in args do
@@ -537,7 +567,11 @@ partial def lowerLetValue (v : LetValue .pure) : FnM IR.Expr := do
   match v with
   | .lit (.nat n) => return .lit (.nat n)
   | .lit (.str s) => return .lit (.str s)
-  | .lit _ => throwError "fixed-width literals are not supported yet"
+  | .lit (.uint8 v) => return .lit (.nat v.toNat)
+  | .lit (.uint16 v) => return .lit (.nat v.toNat)
+  | .lit (.uint32 v) => return .lit (.nat v.toNat)
+  | .lit (.uint64 v) => return .lit (.nat v.toNat)
+  | .lit _ => throwError "`USize` literals are not supported"
   | .const n _ args _ => lowerConst n args
   | .fvar f args => return .apply (← varOf f) (← valueArgs args)
   | .proj tn i s _ =>
@@ -608,6 +642,19 @@ partial def lowerCases (cs : Cases .pure) : FnM (List Stmt) := do
         pure (.let_ n .nat (.prim "nat_sub" [d, .lit (.nat 1)]) :: (← lowerCode k))
       | none => branch ``Nat.succ
     return [.if_ (.prim "nat_eq" [d, .lit (.nat 0)]) zero succ]
+  | ``Int =>
+    -- `Int.ofNat n` for `d ≥ 0`, `Int.negSucc n` (= -n-1) below zero
+    let side (c : Name) (val : IR.Expr) : FnM (List Stmt) := do
+      match findAlt c with
+      | some (ps, k) =>
+        let p := ps[0]!
+        let n ← bind p.fvarId p.binderName .nat
+        let body ← lowerCode k
+        return if (IR.countBlock none {} body).contains n then .let_ n .nat val :: body else body
+      | none => branch c
+    let nonNeg ← side ``Int.ofNat d
+    let neg ← side ``Int.negSucc (.prim "int_sub" [.prim "int_neg" [d], .lit (.nat 1)])
+    return [.if_ (.prim "int_le" [.lit (.nat 0), d]) nonNeg neg]
   | ``Prod =>
     let some (ps, k) := findAlt ``Prod.mk | return (← branch ``Prod.mk)
     let mut out := #[]
@@ -719,7 +766,7 @@ def droppableInsts (code : Code .pure) : CoreM (Std.HashSet FVarId) := do
 def lowerFn (n : Name) (exported : Bool) : M FnDecl := do
   -- noncomputable library defs (`and`, `not`) need their `@[csimp]` replacement
   let env ← getEnv
-  let native := prims.foldl (init := ({} : NameSet)) fun s (p, _) =>
+  let native := (prims ++ intPrims ++ uintPrims).foldl (init := ({} : NameSet)) fun s (p, _) =>
     if isNoncomputable env p then s else s.insert p
   let some decl ← CompilerM.run (Leanto.Lcnf.getDecl? .early n native) | throwError "no LCNF for `{n}`"
   let .code code := decl.value | throwError "`{n}` is implemented natively (`@[extern]`); not supported"

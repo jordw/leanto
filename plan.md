@@ -502,8 +502,12 @@ a `CLAUDE.md` snippet for host repos.
     is only ever replaced by `push`/`cons` of itself, copy it once on loop
     entry and mutate it in place (the generated code stays immutable at its
     boundary).
-  - No structural equality for TS values yet (§3.4), no `Int`/`UIntN`
-    primitives, no partial application, no mutual recursion.
+  - `Int` (Euclidean `/`, `%`) and `UInt8`–`UInt64` (wrapping via
+    `BigInt.asUintN`, shifts modulo the width) are done (2026-11-27), checked
+    against `#eval`. In TS every integer type is `bigint`, so the width is not
+    visible in signatures. Partial application is done. Still missing:
+    `IntN`, `USize`, structural equality on TS values for the host (§3.4),
+    mutual recursion.
   - A union field named `tag` would clash with the discriminant.
   - Param names of equation-compiled defs are `x`, `x2` (LCNF and kernel
     both say `x.N`); recovering pattern variable names would read better.

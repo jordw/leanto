@@ -111,6 +111,8 @@ def binOps : List (String × String × Nat) := [
   ("nat_add", "+", 11), ("nat_mul", "*", 12), ("string_append", "+", 11),
   ("nat_eq", "===", 8), ("string_eq", "===", 8), ("bool_eq", "===", 8),
   ("nat_lt", "<", 9), ("nat_le", "<=", 9),
+  ("int_add", "+", 11), ("int_sub", "-", 11), ("int_mul", "*", 12),
+  ("int_eq", "===", 8), ("int_lt", "<", 9), ("int_le", "<=", 9),
   ("bool_and", "&&", 4), ("bool_or", "||", 3)]
 
 def paren (p : Nat) (min : Nat) (s : String) : String := if p < min then s!"({s})" else s
@@ -162,6 +164,43 @@ partial def field (n : String) (e : IR.Expr) : PM String := do
   let v ← expr e 1
   return if v == n then n else s!"{n}: {v}"
 
+/-- A shift amount modulo the width (folded for literals). -/
+partial def shiftBy (b : IR.Expr) (bits : Nat) : PM String := do
+  match b with
+  | .lit (.nat k) => return s!"{k % bits}n"
+  | _ => return s!"({← expr b 12} % {bits}n)"
+
+/-- `uint<bits>_<op>`: `bigint` arithmetic wrapped with `BigInt.asUintN`. -/
+partial def uintPrim (op : String) (as : List IR.Expr) : PM (Option (String × Nat)) := do
+  let rest := (op.drop 4).toString
+  let some (bitsStr, name) := (match rest.splitOn "_" with
+    | b :: n => some (b, "_".intercalate n)
+    | _ => none) | return none
+  let some bits := bitsStr.toNat? | return none
+  let wrap (e : String) := s!"BigInt.asUintN({bits}, {e})"
+  let bin (o : String) (p : Nat) : PM String := match as with
+    | [a, b] => return s!"{← expr a p} {o} {← expr b (p + 1)}"
+    | _ => return "?"
+  match name, as with
+  | "add", _ => return some (wrap (← bin "+" 11), 19)
+  | "sub", _ => return some (wrap (← bin "-" 11), 19)
+  | "mul", _ => return some (wrap (← bin "*" 12), 19)
+  | "div", [a, b] => return some (s!"{← rt "natDiv"}({← args [a, b]})", 19)
+  | "mod", [a, b] => return some (s!"{← rt "natMod"}({← args [a, b]})", 19)
+  | "and", _ => return some (← bin "&" 7, 7)
+  | "or", _ => return some (← bin "|" 5, 5)
+  | "xor", _ => return some (← bin "^" 6, 6)
+  -- Lean shifts by the amount modulo the width
+  | "shl", [a, b] => return some (wrap s!"{← expr a 10} << {← shiftBy b bits}", 19)
+  | "shr", [a, b] => return some (s!"{← expr a 10} >> {← shiftBy b bits}", 10)
+  | "not", [a] => return some (wrap s!"~{← expr a 15}", 19)
+  | "eq", _ => return some (← bin "===" 8, 8)
+  | "lt", _ => return some (← bin "<" 9, 9)
+  | "le", _ => return some (← bin "<=" 9, 9)
+  | "to_nat", [a] => return some (← exprP a)
+  | "of_nat", [a] => return some (wrap (← expr a 1), 19)
+  | _, _ => return none
+
 /-- An index literal (`number`, not `bigint`). -/
 partial def primIndex : IR.Expr → PM String
   | .lit (.nat k) => return toString k
@@ -172,8 +211,17 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
     if let [a, b] := as then
       -- left-associative: the right operand needs strictly higher precedence
       return (s!"{← expr a p} {o} {← expr b (p + 1)}", p)
+  -- fixed width: `uint<bits>_<op>`
+  if op.startsWith "uint" then
+    if let some r ← uintPrim op as then return r
   match op, as with
   | "bool_not", [a] => return (s!"!{← expr a 15}", 15)
+  | "int_neg", [a] => return (s!"-{← expr a 15}", 15)
+  | "int_div", [a, b] => return (s!"{← rt "intDiv"}({← args [a, b]})", 19)
+  | "int_mod", [a, b] => return (s!"{← rt "intMod"}({← args [a, b]})", 19)
+  | "int_of_nat", [a] => exprP a
+  | "int_to_nat", [a] => return (s!"{← rt "intToNat"}({← expr a 1})", 19)
+  | "int_nat_abs", [a] => return (s!"{← rt "intNatAbs"}({← expr a 1})", 19)
   | "nat_sub", [a, b] => return (s!"{← rt "natSub"}({← args [a, b]})", 19)
   | "nat_div", [a, b] => return (s!"{← rt "natDiv"}({← args [a, b]})", 19)
   | "nat_mod", [a, b] => return (s!"{← rt "natMod"}({← args [a, b]})", 19)
