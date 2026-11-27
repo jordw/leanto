@@ -11,9 +11,9 @@ looks the way it does. In short:
   compiler. It is taken *after* `implemented_by` replacement and
   `specialize`, so it mentions `…_spec_N`/`_redArg`-style helpers.
 * `fresh`: `toDecl` run on demand (kernel `Expr` → LCNF), no passes.
-* `early`: `fresh` plus a few cleanup passes that keep calls to library
-  functions intact (no inlining of defs, no `implemented_by`, no
-  specialisation). This is the input leanto uses.
+* `early`: `toDecl` without `@[csimp]` replacement, plus the base passes up
+  to (not including) `implemented_by` replacement and specialisation. Calls
+  to library functions stay intact. This is the input leanto uses.
 -/
 
 namespace Leanto.Lcnf
@@ -50,6 +50,9 @@ def getDecl? (stage : Stage) (declName : Name) : CompilerM (Option (Decl .pure))
   | .stored => getBaseDecl? declName
   | .fresh => return some (← toDecl declName)
   | .early =>
+    -- `toLCNF` applies `@[csimp]` replacements (`List.length` → `List.lengthTR`);
+    -- leanto maps the originals to native ops, so switch them off.
+    modifyEnv (CSimp.ext.modifyState · fun _ => {})
     let decls := markRecDecls #[← toDecl declName]
     let decls ← earlyPasses.foldlM (fun ds p => runBasePass p ds) decls
     return decls[0]?
