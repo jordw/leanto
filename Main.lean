@@ -8,9 +8,12 @@ def usage : String :=
        leanto dump-lcnf <Module> [--stage stored|fresh|early] [Decl...]
                                                   print LCNF of @[leanto] defs (and extra decls)"
 
+/-- Import `mod` with environment extensions loaded: without `loadExts`, matcher
+info, instances and other extension state are missing, and the LCNF passes
+silently do less (e.g. `match_1` is not inlined into `cases`). -/
 def loadEnv (mod : Name) : IO Environment := do
   initSearchPath (← findSysroot)
-  importModules #[{ module := mod }] {} (trustLevel := 1024)
+  importModules #[{ module := mod }] {} (trustLevel := 1024) (loadExts := true)
 
 def runCore (env : Environment) (x : CoreM α) : IO α := do
   let (a, _) ← x.toIO { fileName := "<leanto>", fileMap := default } { env }
@@ -25,7 +28,7 @@ def dumpLcnf (mod : Name) (args : List String) : IO UInt32 := do
   runCore env <| Leanto.Lcnf.dump stage (names.toArray.map String.toName)
   return 0
 
-def main : List String → IO UInt32
+def run : List String → IO UInt32
   | ["list", mod] => do
     let env ← loadEnv mod.toName
     for n in Leanto.exportedDecls env do
@@ -35,3 +38,7 @@ def main : List String → IO UInt32
   | _ => do
     IO.eprintln usage
     return 2
+
+unsafe def main (args : List String) : IO UInt32 := do
+  enableInitializersExecution
+  run args

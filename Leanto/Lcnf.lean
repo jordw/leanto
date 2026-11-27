@@ -39,7 +39,7 @@ def runBasePass (p : Pass) (decls : Array (Decl .pure)) : CompilerM (Array (Decl
 def earlyPasses : Array Pass := #[
   pullInstances,
   cse (shouldElimFunDecls := false),
-  simp { inlineDefs := false },
+  simp,
   findJoinPoints,
   pullFunDecls,
   reduceJpArity ]
