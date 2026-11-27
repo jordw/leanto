@@ -32,6 +32,89 @@ The name: it's a shed propped against your app, and it's Lean *to* TS, Lean
 - Performance parity with native Lean.
 - Being a company or a product. It's an open-source tool.
 
+### Positioning against prior art (surveyed 2026-11-27)
+
+The idea of proving code in one language and shipping it in another is not
+new. leanto's claim rests on three things together that no existing tool
+combines: **(1) output a reviewer can read**, **(2) Ruby**, and **(3) a
+repo workflow where agents write the logic and the proofs while humans own
+the specs.** Everything else (bigint semantics, JSON codecs, testing against
+Lean) also exists elsewhere and is table stakes.
+
+| Tool | Source → targets | Output | Notes |
+|---|---|---|---|
+| **leanfran** ([conao3/lean-leanfran](https://github.com/conao3/lean-leanfran)) | Lean 4 → Rust, Python, TS, Clojure, PHP, Go, C | λRC IR transliterated: `l_Mod_fn___redArg(x_1)`, `lean_dec(x_7)`, tag-number `switch`, block dispatch loops; a typed pydantic/TS wrapper on top | **Closest competitor.** Started 2026-06, ~580 commits (most in 2026-11), v0.7.0, on PyPI/npm/crates. Lean embedded as strings in host files; theorems sit next to code. Backends tested against Lean's C backend. Also translates host functions *into* Lean for checking. Has no Ruby, but a Ruby backend is one agent task (`docs/add-language.md`). |
+| lean-ts, lean-py (same author) | Lean 4 → TS / Python | as above | Merged into leanfran. |
+| lean2js, LeanReact, Emscripten ports | Lean 4 → JS/wasm | runtime-level JS | Goal is running Lean (even the frontend) in browsers, not app logic. |
+| Ansatz | Lean 4 → JVM | interprets packaged Lean IR | Runtime dependency; first-order boundary only. |
+| **Dafny** | Dafny → C#, Java, JS, Go, Python, Rust | readable-ish Rust; other targets reportedly hard to read; `_dafny` runtime | **Strongest proof the concept works in production**: AWS's Cryptographic Material Providers Library ships Java/.NET/Python/Rust/Go from one verified Dafny source. SMT-based auto-active verification. No Ruby, no TS types. |
+| Cedar (AWS) | Lean model + hand-written Rust | n/a | Different pattern: prove the Lean model, then differentially test a hand-written implementation against it on millions of inputs. That works, but it takes two implementations and a dedicated team. leanto automates away the second one. |
+| provable-ruby | Ruby subset → Lean | n/a | Opposite direction: Ruby is the source of truth and a trusted translator turns it into Lean. Early (9 commits). |
+| Rocq extraction, Isabelle codegen, F\*/KaRaMeL | → OCaml/Haskell/SML/Scala; F\* → C | KaRaMeL aims for readable C | Not aimed at app languages. KaRaMeL (HACL\*) is a precedent for "readable output matters to adopters". |
+| Agda, Idris 2 JS backends | → JS | runtime-level | General compilers, not for embedding into host apps. |
+| Leanstral, Aristotle, CLEVER-style agent results | Lean proving agents | n/a | Not competitors. They are why agent-written Lean is now practical, and they back leanto's premise. |
+
+**What leanto has to be better at, concretely:**
+
+1. **A better compiler, measurably.** leanfran converts the compiled
+   form after reference counting was inserted, so its output emulates
+   Lean's runtime: constructor objects, `lean_inc`/`lean_dec`, tag numbers,
+   and a conversion step at every call between host values and Lean values.
+   leanto starts from LCNF base phase and emits code over **native host
+   values**. Concretely:
+   - **No conversion at the boundary.** Generated functions take and return
+     the same frozen dataclasses, TS interfaces, and Ruby `Data` objects the
+     app uses, which pass straight into ActiveRecord, JSON, and type checkers.
+     leanfran converts arguments and results on every call, at a cost that
+     grows with value size (its docs: 0.84 ms per call for 100 items), and
+     offers a "handles" API to work around it.
+   - **A small runtime**: only the primitives in §3.4, with no emulated heap,
+     reference counting or constructor layout.
+   - **Native collection operations** instead of copies of specialised stdlib
+     code (`List.foldl___at___…_spec__0`).
+   - **Stable diffs in committed code.** Names come from Lean source rather
+     than compiler-generated `_redArg`/`spec__N`, and a toolchain bump should
+     not rewrite every generated file.
+   - **Types all the way through**, so `tsc`/`pyright` check the generated
+     internals and `match` exhaustiveness, not only a wrapper.
+   - **Agent-grade diagnostics.** Out-of-subset code is rejected at the user's
+     source location, with a suggested fix, before code generation, rather
+     than failing later on a missing extern.
+   Readability comes along with these, but it is not the selling point.
+   **The cost is a harder lowering and more translation risk.** Pay it with
+   per-function conformance vectors (M2) plus differential testing against
+   native Lean, as leanfran does.
+2. **Ruby, done well.** No Lean or Dafny tool targets Ruby, and Rails is
+   where business logic with many rules (billing, refunds, entitlements)
+   lives. This lead is real but thin: it lasts only as long as nobody adds a
+   Ruby backend elsewhere.
+3. **A workflow, not only a compiler.** Lean lives in its own Lake project
+   (no Lean strings in host files). `Specs/` are human-owned and covered by
+   CODEOWNERS, proofs are kept separate, and PR summaries report proof tiers
+   with `#print axioms`/`sorry` checks. Effects stay outside Lean (`Step`, M4)
+   instead of IO externs, and incidents can be replayed. leanfran checks that
+   proofs compile but has nothing that keeps a human in charge of what is
+   claimed.
+4. **Conformance per user function, inside the host's own test suite**
+   (vitest/pytest/Minitest), not only conformance of the generator against
+   Lean's C backend.
+
+**How to know the compiler is actually better** (measure on
+`Examples/Billing` and later examples, against leanfran at the same
+inputs):
+- the cost of one call as input size grows, in Python and TS;
+- generated lines of code and runtime size;
+- the size of the diff in generated files after a Lean toolchain bump;
+- conformance: zero divergences from native Lean on the shared vectors.
+
+**What would make leanto's compiler pointless:** leanfran grows a path from
+LCNF to native values (that means a new frontend; all its emitters walk the
+IR after RC insertion), or the numbers above don't show a real gap.
+
+**What to borrow:** leanfran's differential testing against Lean's native
+backend, its marshalling of invariants in proof fields into runtime checks
+at the boundary, and Dafny's handling of the runtime library.
+
 ## 2. How it is used (target experience)
 
 In a host repo:
@@ -332,8 +415,17 @@ a `CLAUDE.md` snippet for host repos.
 - Big integers everywhere; JSON encodes them as strings.
 - Dev toolchain runs in Docker.
 - Repo is private for now; no license chosen yet.
+- Positioning (2026-11-27): build our own compiler. Its edge over leanfran is
+  native host values (no per-call conversion, no emulated Lean heap), stable
+  diffs, typed output and located diagnostics; readability is a side effect,
+  not the pitch. Plus Ruby and the spec/proof workflow (see §1, "Positioning").
 
 ## 8. Findings and open questions
+- Benchmark harness against leanfran (per-call cost, LOC, toolchain-bump
+  diff size): set it up once M2 can run `Examples.Billing` end to end.
+- Build vs contribute: leanfran's emitters walk the IR after RC insertion, so
+  readable output would mean a new frontend there too. For now we build our
+  own; revisit if leanfran grows an LCNF-based path.
 - (M0 spike) How to get LCNF for imported decls in v4.36.0. *Record answer here.*
 - Lists: plain arrays (simple interop, O(n) `x :: xs` matching) vs a persistent
   linked list in the runtime. Current plan: arrays, lower common shapes to
