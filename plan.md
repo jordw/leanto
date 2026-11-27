@@ -423,7 +423,10 @@ a `CLAUDE.md` snippet for host repos.
   `leanto-rb`, `leanto-py`. Lean FRO's trademark policy allows "Lean" in
   package names for compatible tools; don't imply official status or adapt the
   Lean logo.
-- First backends: TypeScript, Ruby, Python, together, sharing one Core IR.
+- First backends: TypeScript, Ruby, Python, sharing one Core IR. **TypeScript
+  goes first, end to end** (2026-11-27); the Core IR still respects Python's
+  constraints (statement-only `match`, single-expression lambdas) so the
+  other two can follow without IR changes.
 - Input is LCNF base phase, produced on demand by leanto (`toDecl` without
   `@[csimp]`, then early base passes with no inlining of definitions), not
   the stored `baseExt` decls (M0 spike, 2026-11-27; §8).
