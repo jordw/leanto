@@ -467,9 +467,18 @@ a `CLAUDE.md` snippet for host repos.
     instantiating a user generic function with an `Option` type), so nothing
     collapses silently. Boxing (§3.3) would lift the restriction. `Unit` is
     `undefined` in TS.
-  - Type classes (`BEq`, `Ord`, arithmetic) are rejected; instances arrive as
-    dictionary arguments (`instAddNat`), so `List.sum` and `==` on user types
-    are out. Specialise the fixed set from §3.6.
+  - **Type classes (2026-11-27): dictionary passing.** A class is a
+    structure and an instance a definition returning one, so both translate
+    like any other code: `countEq [BEq α]` takes a `BEq<A>` dictionary,
+    derived `BEq` becomes an ordinary function. On concrete builtin types
+    Lean's own `simp` already resolves most instances (`max`, `compare`,
+    `==` on `Nat`), and `Lower.typedPrims` maps the rest natively
+    (`List.sum` on `Nat`, `List.contains` on `String`); the instance `let`s
+    feeding them are dropped by a pre-scan, since some (`OfNat Nat n`) have
+    no runtime type. Open: classes over type constructors (`Monad m`) need
+    higher-kinded types (TS can't express them: handle do-blocks in M3
+    instead); `OfNat α n` in generic code; exported generic functions make
+    TS callers pass dictionaries (fine, but document it).
   - ~~Library functions are mapped one by one~~ (2026-11-27) library
     definitions without a native mapping are translated like user code, into
     files that mirror their Lean module (`Init/Data/Option/Basic.ts`). Errors

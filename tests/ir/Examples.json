@@ -83,6 +83,287 @@
         "binds": {}}]}]}]},
  {"types":
   [{"params": [],
+    "name": "Examples.Classes.Money",
+    "k": "struct",
+    "fields": [{"ty": "nat", "name": "cents"}]}],
+  "module": "Examples.Classes",
+  "fns":
+  [{"typeParams": [],
+    "source": {"line": 10, "file": "Examples/Classes.lean", "col": 12},
+    "ret":
+    {"name": "BEq",
+     "k": "named",
+     "args": [{"name": "Examples.Classes.Money", "k": "named", "args": []}]},
+    "params": [],
+    "name": "Examples.Classes.instBEqMoney",
+    "exported": false,
+    "body":
+    [{"value":
+      {"ty": "BEq",
+       "k": "construct",
+       "ctor": "mk",
+       "args":
+       {"beq":
+        {"ret": "bool",
+         "params":
+         [{"ty": {"name": "Examples.Classes.Money", "k": "named", "args": []},
+           "name": "x"},
+          {"ty": {"name": "Examples.Classes.Money", "k": "named", "args": []},
+           "name": "x2"}],
+         "k": "lambda",
+         "body":
+         [{"value":
+           {"k": "call",
+            "fn": "Examples.Classes.instBEqMoney.beq",
+            "args": [{"name": "x", "k": "var"}, {"name": "x2", "k": "var"}]},
+           "k": "return"}]}}},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 10, "file": "Examples/Classes.lean", "col": 12},
+    "ret": "bool",
+    "params":
+    [{"ty": {"name": "Examples.Classes.Money", "k": "named", "args": []},
+      "name": "x"},
+     {"ty": {"name": "Examples.Classes.Money", "k": "named", "args": []},
+      "name": "x2"}],
+    "name": "Examples.Classes.instBEqMoney.beq",
+    "exported": false,
+    "body":
+    [{"value":
+      {"of": {"name": "x", "k": "var"}, "k": "field", "field": "cents"},
+      "ty": "nat",
+      "name": "cents",
+      "k": "let"},
+     {"value":
+      {"of": {"name": "x2", "k": "var"}, "k": "field", "field": "cents"},
+      "ty": "nat",
+      "name": "cents2",
+      "k": "let"},
+     {"value":
+      {"op": "nat_eq",
+       "k": "prim",
+       "args": [{"name": "cents", "k": "var"}, {"name": "cents2", "k": "var"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 12, "file": "Examples/Classes.lean", "col": 1},
+    "ret": "bool",
+    "params":
+    [{"ty": {"name": "Examples.Classes.Money", "k": "named", "args": []},
+      "name": "a"},
+     {"ty": {"name": "Examples.Classes.Money", "k": "named", "args": []},
+      "name": "b"}],
+    "name": "Examples.Classes.sameAmount",
+    "exported": true,
+    "body":
+    [{"value":
+      {"k": "call",
+       "fn": "Examples.Classes.instBEqMoney.beq",
+       "args": [{"name": "a", "k": "var"}, {"name": "b", "k": "var"}]},
+      "k": "return"}]},
+   {"typeParams": ["a"],
+    "source": {"line": 15, "file": "Examples/Classes.lean", "col": 1},
+    "ret": "nat",
+    "params":
+    [{"ty": {"name": "BEq", "k": "named", "args": [{"name": "a", "k": "var"}]},
+      "name": "inst"},
+     {"ty": {"name": "a", "k": "var"}, "name": "x"},
+     {"ty": {"of": {"name": "a", "k": "var"}, "k": "list"}, "name": "xs"}],
+    "name": "Examples.Classes.countEq",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "list_foldl",
+       "k": "prim",
+       "args":
+       [{"ret": "nat",
+         "params":
+         [{"ty": "nat", "name": "n"},
+          {"ty": {"name": "a", "k": "var"}, "name": "y"}],
+         "k": "lambda",
+         "body":
+         [{"then":
+           [{"value":
+             {"op": "nat_add",
+              "k": "prim",
+              "args":
+              [{"name": "n", "k": "var"},
+               {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
+             "k": "return"}],
+           "k": "if",
+           "else": [{"value": {"name": "n", "k": "var"}, "k": "return"}],
+           "cond":
+           {"k": "apply",
+            "fn":
+            {"of": {"name": "inst", "k": "var"}, "k": "field", "field": "beq"},
+            "args": [{"name": "x", "k": "var"}, {"name": "y", "k": "var"}]}}]},
+        {"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+        {"name": "xs", "k": "var"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 19, "file": "Examples/Classes.lean", "col": 1},
+    "ret": "nat",
+    "params":
+    [{"ty": {"name": "Examples.Classes.Money", "k": "named", "args": []},
+      "name": "m"},
+     {"ty":
+      {"of": {"name": "Examples.Classes.Money", "k": "named", "args": []},
+       "k": "list"},
+      "name": "ms"}],
+    "name": "Examples.Classes.countMoney",
+    "exported": true,
+    "body":
+    [{"value":
+      {"k": "call",
+       "fn": "Examples.Classes.countEq",
+       "args":
+       [{"k": "call", "fn": "Examples.Classes.instBEqMoney", "args": []},
+        {"name": "m", "k": "var"},
+        {"name": "ms", "k": "var"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 21, "file": "Examples/Classes.lean", "col": 1},
+    "ret": "nat",
+    "params":
+    [{"ty": "nat", "name": "n"},
+     {"ty": {"of": "nat", "k": "list"}, "name": "ns"}],
+    "name": "Examples.Classes.countNat",
+    "exported": true,
+    "body":
+    [{"value":
+      {"k": "call",
+       "fn": "Examples.Classes.countEq",
+       "args":
+       [{"k": "call",
+         "fn": "instBEqOfDecidableEq",
+         "args":
+         [{"ret": "bool",
+           "params": [{"ty": "nat", "name": "a"}, {"ty": "nat", "name": "b"}],
+           "k": "lambda",
+           "body":
+           [{"value":
+             {"op": "nat_eq",
+              "k": "prim",
+              "args": [{"name": "a", "k": "var"}, {"name": "b", "k": "var"}]},
+             "k": "return"}]}]},
+        {"name": "n", "k": "var"},
+        {"name": "ns", "k": "var"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 23, "file": "Examples/Classes.lean", "col": 1},
+    "ret": "nat",
+    "params": [{"ty": {"of": "nat", "k": "list"}, "name": "xs"}],
+    "name": "Examples.Classes.total",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "list_sum", "k": "prim", "args": [{"name": "xs", "k": "var"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 26, "file": "Examples/Classes.lean", "col": 1},
+    "ret": "nat",
+    "params": [{"ty": "nat", "name": "a"}, {"ty": "nat", "name": "b"}],
+    "name": "Examples.Classes.larger",
+    "exported": true,
+    "body":
+    [{"then": [{"value": {"name": "b", "k": "var"}, "k": "return"}],
+      "k": "if",
+      "else": [{"value": {"name": "a", "k": "var"}, "k": "return"}],
+      "cond":
+      {"op": "nat_le",
+       "k": "prim",
+       "args": [{"name": "a", "k": "var"}, {"name": "b", "k": "var"}]}}]},
+   {"typeParams": [],
+    "source": {"line": 28, "file": "Examples/Classes.lean", "col": 1},
+    "ret": {"name": "Ordering", "k": "named", "args": []},
+    "params": [{"ty": "nat", "name": "a"}, {"ty": "nat", "name": "b"}],
+    "name": "Examples.Classes.order",
+    "exported": true,
+    "body":
+    [{"then":
+      [{"value": {"ty": "Ordering", "k": "construct", "ctor": "lt", "args": {}},
+        "k": "return"}],
+      "k": "if",
+      "else":
+      [{"then":
+        [{"value":
+          {"ty": "Ordering", "k": "construct", "ctor": "eq", "args": {}},
+          "k": "return"}],
+        "k": "if",
+        "else":
+        [{"value":
+          {"ty": "Ordering", "k": "construct", "ctor": "gt", "args": {}},
+          "k": "return"}],
+        "cond":
+        {"op": "nat_eq",
+         "k": "prim",
+         "args": [{"name": "a", "k": "var"}, {"name": "b", "k": "var"}]}}],
+      "cond":
+      {"op": "nat_lt",
+       "k": "prim",
+       "args": [{"name": "a", "k": "var"}, {"name": "b", "k": "var"}]}}]},
+   {"typeParams": [],
+    "source": {"line": 30, "file": "Examples/Classes.lean", "col": 1},
+    "ret": "bool",
+    "params":
+    [{"ty": {"of": "string", "k": "list"}, "name": "skus"},
+     {"ty": "string", "name": "s"}],
+    "name": "Examples.Classes.hasSku",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "list_contains",
+       "k": "prim",
+       "args": [{"name": "skus", "k": "var"}, {"name": "s", "k": "var"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 32, "file": "Examples/Classes.lean", "col": 1},
+    "ret": "nat",
+    "params": [{"ty": "nat", "name": "n"}],
+    "name": "Examples.Classes.double",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "nat_add",
+       "k": "prim",
+       "args": [{"name": "n", "k": "var"}, {"name": "n", "k": "var"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 34, "file": "Examples/Classes.lean", "col": 1},
+    "ret": {"snd": {"of": "nat", "k": "list"}, "k": "prod", "fst": "nat"},
+    "params": [{"ty": {"of": "nat", "k": "list"}, "name": "items"}],
+    "name": "Examples.Classes.totals",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "list_map",
+       "k": "prim",
+       "args":
+       [{"ret": "nat",
+         "params": [{"ty": "nat", "name": "n"}],
+         "k": "lambda",
+         "body":
+         [{"value":
+           {"k": "call",
+            "fn": "Examples.Classes.double",
+            "args": [{"name": "n", "k": "var"}]},
+           "k": "return"}]},
+        {"name": "items", "k": "var"}]},
+      "ty": {"of": "nat", "k": "list"},
+      "name": "ys",
+      "k": "let"},
+     {"value":
+      {"op": "prod_mk",
+       "k": "prim",
+       "args":
+       [{"op": "list_sum", "k": "prim", "args": [{"name": "ys", "k": "var"}]},
+        {"op": "list_cons",
+         "k": "prim",
+         "args":
+         [{"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+          {"name": "ys", "k": "var"}]}]},
+      "k": "return"}]}]},
+ {"types":
+  [{"params": [],
     "name": "Examples.Lib.Order",
     "k": "struct",
     "fields":
@@ -1063,6 +1344,48 @@
         {"op": "list_done",
          "k": "prim",
          "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]}}]}]}]},
+ {"types":
+  [{"params": ["a"],
+    "name": "BEq",
+    "k": "struct",
+    "fields":
+    [{"ty":
+      {"ret": "bool",
+       "k": "fn",
+       "args": [{"name": "a", "k": "var"}, {"name": "a", "k": "var"}]},
+      "name": "beq"}]}],
+  "module": "Init.Prelude",
+  "fns":
+  [{"typeParams": ["a"],
+    "source": {"line": 1300, "file": "Init/Prelude.lean", "col": 1},
+    "ret": {"name": "BEq", "k": "named", "args": [{"name": "a", "k": "var"}]},
+    "params":
+    [{"ty":
+      {"ret": "bool",
+       "k": "fn",
+       "args": [{"name": "a", "k": "var"}, {"name": "a", "k": "var"}]},
+      "name": "inst"}],
+    "name": "instBEqOfDecidableEq",
+    "exported": false,
+    "body":
+    [{"value":
+      {"ty": "BEq",
+       "k": "construct",
+       "ctor": "mk",
+       "args":
+       {"beq":
+        {"ret": "bool",
+         "params":
+         [{"ty": {"name": "a", "k": "var"}, "name": "a2"},
+          {"ty": {"name": "a", "k": "var"}, "name": "b"}],
+         "k": "lambda",
+         "body":
+         [{"value":
+           {"k": "apply",
+            "fn": {"name": "inst", "k": "var"},
+            "args": [{"name": "a2", "k": "var"}, {"name": "b", "k": "var"}]},
+           "k": "return"}]}}},
+      "k": "return"}]}]},
  {"types": [],
   "module": "Init.Data.Option.Basic",
   "fns":
@@ -1096,4 +1419,7 @@
            "fn": {"name": "x2", "k": "var"},
            "args": [{"name": "val", "k": "var"}]},
           "k": "return"}],
-        "binds": {"val": "val"}}]}]}]}]
+        "binds": {"val": "val"}}]}]}]},
+ {"types": [{"name": "Ordering", "k": "enum", "ctors": ["lt", "eq", "gt"]}],
+  "module": "Init.Data.Ord.Basic",
+  "fns": []}]

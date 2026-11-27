@@ -58,6 +58,22 @@ def prims : List (Name × String) := [
 
 def primOf? (n : Name) : Option String := prims.lookup n
 
+/-- Library functions with a type class argument that map to a primitive when
+instantiated at one of the given builtin types. Their instance arguments are
+dropped. -/
+def typedPrims : List (Name × List Name × String) := [
+  (``List.sum, [``Nat, ``Int], "list_sum"),
+  (``List.contains, [``Nat, ``Int, ``String, ``Bool], "list_contains"),
+  (``List.elem, [``Nat, ``Int, ``String, ``Bool], "list_elem")
+]
+
+/-- The typed primitive for `n` applied to `args`, if any. -/
+def typedPrimOf? (n : Name) (args : Array (Arg .pure)) : Option String := do
+  let (_, tys, op) ← typedPrims.find? (·.1 == n)
+  let .type t _ ← args[0]? | none
+  let some c := t.constName? | none
+  if tys.contains c then some op else none
+
 /-- Primitives that build an `Option` of a type argument: instantiating one
 with a nullable type would collapse `some none` to `none`. -/
 def optionPrims : List String := ["list_find", "list_head", "list_last", "option_map"]
@@ -353,8 +369,6 @@ def lowerParams (ps : Array (Param .pure)) : FnM (List String × List (String ×
     else if p.type.isErased then
       modify fun s => { s with erased := s.erased.insert p.fvarId }
     else
-      if let some cls ← isClass? p.type then
-        throwError "type class arguments (`{cls}`) are not supported yet"
       let t ← ty p.type
       vps := vps.push (← bind p.fvarId p.binderName t, t)
   return (tps.toList, vps.toList)
@@ -369,6 +383,29 @@ def typeInfo (n : Name) : FnM TypeInfo := do
   match (← getThe State).types[n]? with
   | some i => return i
   | none => throwError "internal: no type info for `{n}`"
+
+/-- Apply `n` (of LCNF type `lcnfType`) to `args`, building the full
+application with `mk`. Fewer arguments than parameters give a lambda over the
+rest (eta expansion); more give an application of the result. -/
+def applyConst (n : Name) (args : Array (Arg .pure)) (mk : List IR.Expr → IR.Expr) : FnM IR.Expr := do
+  let some ci := (← getEnv).find? n | throwError "`{n}` not found"
+  let lcnfType ← Meta.MetaM.run' (toLCNFType ci.type)
+  let arity := lcnfType.getForallBinderNames.length
+  if args.size == arity then return mk (← valueArgs args)
+  if args.size > arity then
+    let first ← valueArgs (args.extract 0 arity)
+    return .apply (mk first) (← valueArgs (args.extract arity args.size))
+  let mut rest ← LCNF.instantiateForall lcnfType (args.map (·.toExpr))
+  let mut ps := #[]
+  while true do
+    match rest with
+    | .forallE b d body _ =>
+      if !d.isErased then
+        ps := ps.push (← fresh b, ← ty d)
+      rest := body
+    | _ => break
+  let ret ← ty rest
+  return .lambda ps.toList ret [.return_ (mk ((← valueArgs args) ++ ps.toList.map (.var ·.1)))]
 
 /-- Lower a constant application `n args`. -/
 def lowerConst (n : Name) (args : Array (Arg .pure)) : FnM IR.Expr := do
@@ -389,13 +426,14 @@ def lowerConst (n : Name) (args : Array (Arg .pure)) : FnM IR.Expr := do
   | ``Except.ok => prim "except_ok"
   | ``Except.error => prim "except_error"
   | _ => do
+  if let some op := typedPrimOf? n args then return .prim op vargs
   if let some op := primOf? n then
     if optionPrims.contains op then
       for a in args do
         if let .type t _ := a then
           if nullable t then
             throwError "`{n}` with type argument `{t}` is not supported yet: the resulting `Option` would collapse (`some none = none`)"
-    return .prim op vargs
+    return ← applyConst n args (.prim op)
   if isExtern env n then
     throwError "`{n}` is implemented natively in Lean (`@[extern]`) and has no leanto primitive yet"
   match env.find? n with
@@ -414,33 +452,12 @@ def lowerConst (n : Name) (args : Array (Arg .pure)) : FnM IR.Expr := do
         | _ => throwError "internal: constructor argument"
     return .construct cv.induct (localBase (Name.mkSimple n.getString!)) named.toList
   | some (.defnInfo _) | some (.opaqueInfo _) =>
-    if Meta.isInstanceCore env n then
-      throwError "type class instance `{n}` is used as a value: type classes are not supported yet (plan.md §8)"
-    let some ci := env.find? n | unreachable!
-    let lcnfType ← Meta.MetaM.run' (toLCNFType ci.type)
-    let arity := lcnfType.getForallBinderNames.length
     for a in args do
       if let .type t _ := a then
         if nullable t then
           throwError "calling `{n}` with type argument `{t}` is not supported yet: an `Option` inside generic code could collapse (`some none = none`)"
     ensureFn n (← read).self
-    if args.size == arity then return .call n vargs
-    if args.size > arity then
-      -- the result is a function, applied to the rest
-      let first ← valueArgs (args.extract 0 arity)
-      return .apply (.call n first) (← valueArgs (args.extract arity args.size))
-    -- partial application: a lambda over the remaining parameters
-    let mut rest ← LCNF.instantiateForall lcnfType (args.map (·.toExpr))
-    let mut ps := #[]
-    while true do
-      match rest with
-      | .forallE b d body _ =>
-        if !d.isErased then
-          ps := ps.push (← fresh b, ← ty d)
-        rest := body
-      | _ => break
-    let ret ← ty rest
-    return .lambda ps.toList ret [.return_ (.call n (vargs ++ ps.toList.map (.var ·.1)))]
+    applyConst n args (.call n)
   | some (.inductInfo _) => throwError "types as values are not supported: `{n}`"
   | _ => throwError "`{n}` is not supported"
 
@@ -460,6 +477,7 @@ partial def lowerCode (c : Code .pure) : FnM (List Stmt) := do
             let targets := (ctx.selfParams.zip vargs).filter fun (p, e) =>
               match e with | .var v => v != p | _ => true
             return [.assign targets, .continue_]
+    if (← get).erased.contains decl.fvarId then return (← lowerCode k)
     match decl.value with
     | .erased =>
       modify fun s => { s with erased := s.erased.insert decl.fvarId }
@@ -635,6 +653,68 @@ partial def lowerCases (cs : Cases .pure) : FnM (List Stmt) := do
 
 end
 
+/-! ## Instance arguments of typed primitives
+
+Instance arguments are built by `let`s before the call that uses them
+(`let i := instOfNatNat 0; let z := Zero.ofOfNat0 Nat i; List.sum Nat … z xs`).
+When every use of such a `let` is an instance argument of a typed primitive,
+or another such `let`, it is dropped: some (`OfNat Nat n`) have no runtime
+type at all. -/
+
+structure InstScan where
+  /-- `let`s whose type is a type class, with the variables their value uses. -/
+  classLets : Std.HashMap FVarId (Array FVarId) := {}
+  /-- Variables used other than as droppable instance arguments. -/
+  uses : Std.HashSet FVarId := {}
+
+partial def scanInsts (c : Code .pure) : StateRefT InstScan CoreM Unit := do
+  let fvarsOf (args : Array (Arg .pure)) : Array FVarId :=
+    args.filterMap fun | .fvar id => some id | _ => none
+  let use (ids : Array FVarId) : StateRefT InstScan CoreM Unit :=
+    modify fun s => { s with uses := ids.foldl (·.insert ·) s.uses }
+  match c with
+  | .let decl k =>
+    let deps : Array FVarId := match decl.value with
+      | .const _ _ args _ => fvarsOf args
+      | .fvar f args => #[f] ++ fvarsOf args
+      | .proj _ _ s _ => #[s]
+      | _ => #[]
+    if (← isClass? decl.type).isSome then
+      modify fun s => { s with classLets := s.classLets.insert decl.fvarId deps }
+    else
+      match decl.value with
+      | .const n _ args _ =>
+        if (typedPrimOf? n args).isSome then
+          -- instance arguments are not uses; the others are
+          let cls := (← get).classLets
+          use (deps.filter (!cls.contains ·))
+        else use deps
+      | _ => use deps
+    scanInsts k
+  | .fun decl k _ | .jp decl k => scanInsts decl.value; scanInsts k
+  | .jmp f args => use (#[f] ++ fvarsOf args)
+  | .cases cs =>
+    use #[cs.discr]
+    for alt in cs.alts do scanInsts alt.getCode
+  | .return x => use #[x]
+  | _ => pure ()
+
+/-- Instance `let`s of `code` that can be dropped. -/
+def droppableInsts (code : Code .pure) : CoreM (Std.HashSet FVarId) := do
+  let ((), s) ← (scanInsts code).run {}
+  -- a class `let` that is needed makes its dependencies needed
+  let mut needed := s.uses
+  let mut changed := true
+  while changed do
+    changed := false
+    for (v, deps) in s.classLets.toList do
+      if needed.contains v then
+        for d in deps do
+          unless needed.contains d do
+            needed := needed.insert d
+            changed := true
+  return s.classLets.fold (init := {}) fun acc v _ => if needed.contains v then acc else acc.insert v
+
 /-- Lower one function from its `early` LCNF. -/
 def lowerFn (n : Name) (exported : Bool) : M FnDecl := do
   -- noncomputable library defs (`and`, `not`) need their `@[csimp]` replacement
@@ -644,7 +724,9 @@ def lowerFn (n : Name) (exported : Bool) : M FnDecl := do
   let some decl ← CompilerM.run (Leanto.Lcnf.getDecl? .early n native) | throwError "no LCNF for `{n}`"
   let .code code := decl.value | throwError "`{n}` is implemented natively (`@[extern]`); not supported"
   if decl.safe == false then throwError "`unsafe` and `partial` definitions are not supported"
+  let dropped ← droppableInsts code
   let go : FnM FnDecl := do
+    modify fun s => { s with erased := dropped.fold (·.insert ·) s.erased }
     let (tps, vps) ← lowerParams decl.params
     let ret ← ty (← LCNF.instantiateForall decl.type (decl.params.map (mkFVar ·.fvarId)))
     let body ← withReader (fun c => { c with selfParams := vps.map (·.1) }) (lowerCode code)
