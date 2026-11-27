@@ -1,0 +1,339 @@
+import Lean
+import Leanto.IR
+
+/-!
+# TypeScript backend
+
+Prints Core IR as TypeScript over native values (plan.md §3.3):
+structures are `readonly` interfaces built with object literals, enum-like
+inductives are string-literal unions, other inductives are unions tagged by
+`tag`, `Nat`/`Int` are `bigint`, `List`/`Array` are `readonly T[]`. One `.ts`
+file per Lean module, plus `runtime.ts` at the output root.
+-/
+
+namespace Leanto.Backend.TS
+
+open Lean (Name)
+open Leanto.IR
+
+def runtimeSource : String := include_str "../../runtime/ts/runtime.ts"
+
+/-- Where each generated declaration lives and how it is called. -/
+structure Symbol where
+  module : Name
+  ident : String
+  isType : Bool
+
+structure Ctx where
+  /-- Module being printed. -/
+  module : Name
+  symbols : Std.HashMap Name Symbol
+  types : Std.HashMap Name TypeDecl
+
+structure St where
+  imports : Std.HashMap Name (Array String) := {}
+  usesRt : Bool := false
+
+abbrev PM := ReaderT Ctx (StateM St)
+
+/-! ## Names -/
+
+def sanitize (s : String) : String :=
+  String.ofList (s.toList.map fun c => if c.isAlphanum || c == '_' then c else '_')
+
+/-- TS identifier of a declaration of module `mod`: the name relative to the
+module's namespace, components joined by `_` (`Examples.Spike.PosNat.one` →
+`PosNat_one`). -/
+def declIdent (mod n : Name) : String :=
+  let rel := if mod.isPrefixOf n && n != mod then n.replacePrefix mod .anonymous else n
+  let parts := rel.components.map fun c => sanitize c.toString
+  let s := "_".intercalate parts
+  if Leanto.IR.reserved.contains s then s ++ "_" else s
+
+def typeVar (n : String) : String := n.capitalize
+
+/-- The TS file of a Lean module, relative to the output root. -/
+def modulePath (m : Name) : String :=
+  "/".intercalate (m.components.map (·.toString)) ++ ".ts"
+
+/-- Relative import path from module `fromM` to the file `toPath` (root-relative). -/
+def relImport (fromM : Name) (toPath : String) : String :=
+  let depth := fromM.components.length - 1
+  let up := if depth == 0 then "./" else String.join (List.replicate depth "../")
+  up ++ toPath
+
+def useSymbol (n : Name) : PM String := do
+  let ctx ← read
+  match ctx.symbols[n]? with
+  | some s =>
+    if s.module != ctx.module then
+      let entry := if s.isType then "type " ++ s.ident else s.ident
+      let ids := (← get).imports.getD s.module #[]
+      modify fun st => { st with imports := st.imports.insert s.module (ids.push entry) }
+    return s.ident
+  | none => return declIdent ctx.module n
+
+def rt (f : String) : PM String := do
+  modify fun st => { st with usesRt := true }
+  return s!"rt.{f}"
+
+/-! ## Types -/
+
+partial def atomic (t : String) : Bool := !(t.any fun c => c == ' ')
+
+partial def ty : Ty → PM String
+  | .nat | .int | .uint _ => return "bigint"
+  | .bool => return "boolean"
+  | .string => return "string"
+  | .unit => return "null"
+  | .list t | .array t => do
+    let s ← ty t
+    return if atomic s then s!"readonly {s}[]" else s!"ReadonlyArray<{s}>"
+  | .option t => return s!"{← ty t} | null"
+  | .except e a => return s!"{← rt "Except"}<{← ty e}, {← ty a}>"
+  | .prod a b => return s!"readonly [{← ty a}, {← ty b}]"
+  | .fn as r => do
+    let ps ← as.mapIdxM fun i a => return s!"a{i}: {← ty a}"
+    return s!"(({", ".intercalate ps}) => {← ty r})"
+  | .named n [] => useSymbol n
+  | .named n as => return s!"{← useSymbol n}<{", ".intercalate (← as.mapM ty)}>"
+  | .var n => return typeVar n
+
+/-! ## Expressions -/
+
+def jsonString (s : String) : String := (Lean.Json.str s).compress
+
+/-- Binary operators: (TS operator, precedence). -/
+def binOps : List (String × String × Nat) := [
+  ("nat_add", "+", 11), ("nat_mul", "*", 12), ("string_append", "+", 11),
+  ("nat_eq", "===", 8), ("string_eq", "===", 8), ("bool_eq", "===", 8),
+  ("nat_lt", "<", 9), ("nat_le", "<=", 9),
+  ("bool_and", "&&", 4), ("bool_or", "||", 3)]
+
+def paren (p : Nat) (min : Nat) (s : String) : String := if p < min then s!"({s})" else s
+
+mutual
+/-- Print `e`; the result binds at least as tightly as `prec` (20 = atom). -/
+partial def expr (e : IR.Expr) (prec : Nat := 0) : PM String := do
+  let (s, p) ← exprP e
+  return paren p prec s
+
+partial def args (as : List IR.Expr) : PM String := do
+  return ", ".intercalate (← as.mapM (expr · 1))
+
+/-- Print `e` with its precedence. -/
+partial def exprP : IR.Expr → PM (String × Nat)
+  | .var n => return (n, 20)
+  | .lit (.nat n) => return (s!"{n}n", 20)
+  | .lit (.str s) => return (jsonString s, 20)
+  | .lit (.bool b) => return (toString b, 20)
+  | .lit .unit => return ("null", 20)
+  | .call f as => return (s!"{← useSymbol f}({← args as})", 19)
+  | .apply f as => return (s!"{← expr f 19}({← args as})", 19)
+  | .field e f => return (s!"{← expr e 19}.{f}", 19)
+  | .construct t c fs => do
+    match (← read).types[t]? with
+    | some (.enum ..) => return (jsonString c, 20)
+    | some (.union ..) =>
+      let fs ← fs.mapM fun (n, e) => field n e
+      return (s!"\{ {", ".intercalate (s!"tag: {jsonString c}" :: fs)} }", 20)
+    | _ =>
+      let fs ← fs.mapM fun (n, e) => field n e
+      return (if fs.isEmpty then "{}" else s!"\{ {", ".intercalate fs} }", 20)
+  | .lambda ps r body => do
+    let ps ← ps.mapM fun (n, t) => return s!"{n}: {← ty t}"
+    let head := s!"({", ".intercalate ps}): {← ty r} =>"
+    match body with
+    | [.return_ e] =>
+      let b ← expr e 2
+      let b := if b.startsWith "{" then s!"({b})" else b
+      return (s!"{head} {b}", 2)
+    | _ =>
+      let lines ← block body 1
+      return (s!"{head} \{\n{lines}}", 2)
+  | .prim op as => prim op as
+
+/-- An object literal field, shortened to `n` when the value is `n`. -/
+partial def field (n : String) (e : IR.Expr) : PM String := do
+  let v ← expr e 1
+  return if v == n then n else s!"{n}: {v}"
+
+partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
+  if let some (_, o, p) := binOps.find? (·.1 == op) then
+    if let [a, b] := as then
+      -- left-associative: the right operand needs strictly higher precedence
+      return (s!"{← expr a p} {o} {← expr b (p + 1)}", p)
+  match op, as with
+  | "bool_not", [a] => return (s!"!{← expr a 15}", 15)
+  | "nat_sub", [a, b] => return (s!"{← rt "natSub"}({← args [a, b]})", 19)
+  | "nat_div", [a, b] => return (s!"{← rt "natDiv"}({← args [a, b]})", 19)
+  | "nat_mod", [a, b] => return (s!"{← rt "natMod"}({← args [a, b]})", 19)
+  | "string_length", [s] => return (s!"{← rt "strLength"}({← expr s 1})", 19)
+  | "list_foldl", [f, init, xs] => return (s!"{← expr xs 19}.reduce({← args [f, init]})", 19)
+  | "list_map", [f, xs] => return (s!"{← expr xs 19}.map({← expr f 1})", 19)
+  | "list_length", [xs] | "array_size", [xs] => return (s!"BigInt({← expr xs 19}.length)", 19)
+  | "list_reverse", [xs] => return (s!"[...{← expr xs 19}].reverse()", 19)
+  | "list_append", [a, b] => return (s!"[...{← expr a 19}, ...{← expr b 19}]", 20)
+  | "list_nil", [] => return ("[]", 20)
+  | "list_cons", [h, t] => return (s!"[{← expr h 1}, ...{← expr t 19}]", 20)
+  | "array_push", [a, x] => return (s!"[...{← expr a 19}, {← expr x 1}]", 20)
+  | "option_none", [] => return ("null", 20)
+  | "option_some", [x] => exprP x
+  | "prod_mk", [a, b] => return (s!"[{← args [a, b]}] as const", 2)
+  | "prod_fst", [p] => return (s!"{← expr p 19}[0]", 19)
+  | "prod_snd", [p] => return (s!"{← expr p 19}[1]", 19)
+  | "except_ok", [x] => return (s!"\{ ok: {← expr x 1} }", 20)
+  | "except_error", [x] => return (s!"\{ error: {← expr x 1} }", 20)
+  | op, as => return (s!"{← rt op}({← args as})", 19)
+
+-- Statements
+
+partial def block (b : List Stmt) (ind : Nat) : PM String := do
+  let mut out := ""
+  for s in b do
+    out := out ++ (← stmt s ind)
+  return out
+
+partial def stmt (s : Stmt) (ind : Nat) : PM String := do
+  let pad := String.join (List.replicate ind "  ")
+  match s with
+  | .let_ n t e =>
+    let annot ← if needsAnnot e then (do pure s!": {← ty t}") else pure ""
+    return s!"{pad}const {n}{annot} = {← expr e 1};\n"
+  | .declare n t => return s!"{pad}let {n}: {← ty t};\n"
+  | .assign [(n, e)] => return s!"{pad}{n} = {← expr e 1};\n"
+  | .assign ts =>
+    return s!"{pad}[{", ".intercalate (ts.map (·.1))}] = [{← args (ts.map (·.2))}];\n"
+  | .continue_ => return s!"{pad}continue;\n"
+  | .return_ e => return s!"{pad}return {← expr e 0};\n"
+  | .unreachable_ => return s!"{pad}return {← rt "unreachable"}();\n"
+  | .loop b => return s!"{pad}while (true) \{\n{← block b (ind + 1)}{pad}}\n"
+  | .if_ c t e => return s!"{pad}{← ifChain c t e ind}\n"
+  | .match_ d t arms dflt => matchStmt d t arms dflt ind
+
+partial def ifChain (c : IR.Expr) (t e : List Stmt) (ind : Nat) : PM String := do
+  let pad := String.join (List.replicate ind "  ")
+  let head := s!"if ({← expr c 0}) \{\n{← block t (ind + 1)}{pad}}"
+  match e with
+  | [.if_ c2 t2 e2] => return s!"{head} else {← ifChain c2 t2 e2 ind}"
+  | _ => return s!"{head} else \{\n{← block e (ind + 1)}{pad}}"
+
+/-- Bindings of an arm's fields that its body uses. -/
+partial def binds (scrut : String) (bs : List (String × String)) (body : List Stmt)
+    (access : String → PM String := fun f => pure s!"{scrut}.{f}") (ind : Nat) : PM String := do
+  let pad := String.join (List.replicate ind "  ")
+  let counts := countBlock none {} body
+  let mut out := ""
+  for (f, l) in bs do
+    if counts.contains l then
+      out := out ++ s!"{pad}const {l} = {← access f};\n"
+  return out
+
+partial def armOf (arms : List Arm) (dflt : Option (List Stmt)) (c : String) :
+    List (String × String) × List Stmt :=
+  match arms.find? (fun | .mk n _ _ => n == c) with
+  | some (.mk _ bs b) => (bs, b)
+  | none => ([], dflt.getD [.unreachable_])
+
+partial def matchStmt (d : IR.Expr) (t : Ty) (arms : List Arm) (dflt : Option (List Stmt)) (ind : Nat) :
+    PM String := do
+  let pad := String.join (List.replicate ind "  ")
+  let pad1 := pad ++ "  "
+  let x ← expr d 19
+  let twoWay (cond : String) (a b : String) (accessA accessB : String → PM String) := do
+    let (bsA, bodyA) := armOf arms dflt a
+    let (bsB, bodyB) := armOf arms dflt b
+    return s!"{pad}if ({cond}) \{\n{← binds x bsA bodyA accessA (ind + 1)}{← block bodyA (ind + 1)}{pad}} else \{\n{← binds x bsB bodyB accessB (ind + 1)}{← block bodyB (ind + 1)}{pad}}\n"
+  match t with
+  | .list et =>
+    let et ← ty et
+    twoWay s!"{x}.length === 0" "nil" "cons" (fun _ => pure "")
+      (fun f => pure (if f == "head" then s!"{x}[0] as {et}" else s!"{x}.slice(1)"))
+  | .option _ => twoWay s!"{x} === null" "none" "some" (fun _ => pure "") (fun _ => pure x)
+  | .except .. => twoWay s!"\"ok\" in {x}" "ok" "error" (fun f => pure s!"{x}.{f}") (fun f => pure s!"{x}.{f}")
+  | .named n _ =>
+    let isEnum := match (← read).types[n]? with | some (.enum ..) => true | _ => false
+    let tag := if isEnum then x else s!"{x}.tag"
+    let mut out := s!"{pad}switch ({tag}) \{\n"
+    for .mk c bs b in arms do
+      out := out ++ s!"{pad1}case {jsonString c}: \{\n{← binds x bs b (ind := ind + 2)}{← block b (ind + 2)}"
+      out := out ++ (if terminates b then "" else s!"{pad1}  break;\n") ++ s!"{pad1}}\n"
+    if let some b := dflt then
+      out := out ++ s!"{pad1}default: \{\n{← block b (ind + 2)}"
+      out := out ++ (if terminates b then "" else s!"{pad1}  break;\n") ++ s!"{pad1}}\n"
+    return out ++ s!"{pad}}\n"
+  | _ => return s!"{pad}{← rt "unreachable"}(); // unsupported match\n"
+
+/-- Does control never fall off the end of `b`? -/
+partial def terminates (b : List Stmt) : Bool :=
+  match b.getLast? with
+  | some (.return_ _) | some .continue_ | some .unreachable_ => true
+  | some (.if_ _ t e) => terminates t && terminates e
+  | some (.match_ _ _ arms d) =>
+    arms.all (fun | .mk _ _ b => terminates b) && (d.map terminates).getD true
+  | _ => false
+
+partial def needsAnnot : IR.Expr → Bool
+  | .prim "list_nil" _ | .prim "option_none" _ | .prim "except_ok" _ | .prim "except_error" _ => true
+  | .construct .. => true
+  | _ => false
+end
+
+/-! ## Declarations -/
+
+def typeParams (ps : List String) : String :=
+  if ps.isEmpty then "" else s!"<{", ".intercalate (ps.map typeVar)}>"
+
+def typeDecl (d : TypeDecl) : PM String := do
+  let name ← useSymbol d.name
+  let fields (fs : List Field) : PM (List String) := fs.mapM fun f => return s!"readonly {f.name}: {← ty f.ty}"
+  match d with
+  | .struct _ ps fs =>
+    let lines ← fields fs
+    return s!"export interface {name}{typeParams ps} \{\n{String.join (lines.map (s!"  {·};\n"))}}\n"
+  | .enum _ cs => return s!"export type {name} = {" | ".intercalate (cs.map jsonString)};\n"
+  | .union _ ps cs =>
+    let alts ← cs.mapM fun c => do
+      let fs ← fields c.fields
+      return s!"  | \{ {"; ".intercalate (s!"readonly tag: {jsonString c.name}" :: fs)} }"
+    return s!"export type {name}{typeParams ps} =\n{"\n".intercalate alts};\n"
+
+def fnDecl (f : FnDecl) : PM String := do
+  let name ← useSymbol f.name
+  let ps ← f.params.mapM fun (n, t) => return s!"{n}: {← ty t}"
+  let src := match f.source with
+    | some l => s!" ({l.file}:{l.line})"
+    | none => ""
+  let exp := if f.exported then "export " else ""
+  return s!"/** Lean: `{f.name}`{src} */\n{exp}function {name}{typeParams f.typeParams}({", ".intercalate ps}): {← ty f.ret} \{\n{← block f.body 1}}\n"
+
+/-- Print one module. -/
+def printModule (m : Module) (symbols : Std.HashMap Name Symbol) (types : Std.HashMap Name TypeDecl) : String :=
+  let body : PM String := do
+    let ts ← m.types.mapM typeDecl
+    let fs ← m.fns.mapM fnDecl
+    return "\n".intercalate (ts ++ fs)
+  let (body, st) := (body.run { module := m.name, symbols, types }).run {}
+  let rtImport := if st.usesRt then [s!"import * as rt from \"{relImport m.name "runtime.ts"}\";"] else []
+  let imports := st.imports.toList.toArray.qsort (fun a b => a.1.lt b.1) |>.toList.map fun (mod, ids) =>
+    let key (i : String) := if i.startsWith "type " then i.drop 5 |>.toString else i
+    let ids := ids.toList.eraseDups.toArray.qsort (fun a b => key a < key b) |>.toList
+    s!"import \{ {", ".intercalate ids} } from \"{relImport m.name (modulePath mod)}\";"
+  let header := s!"// @generated by leanto from `{m.name}`. Do not edit.\n"
+  let imps := rtImport ++ imports
+  header ++ (if imps.isEmpty then "" else "\n".intercalate imps ++ "\n") ++ "\n" ++ body
+
+/-- All generated files: (root-relative path, contents). -/
+def generate (mods : Array Module) : Array (String × String) := Id.run do
+  let mut symbols : Std.HashMap Name Symbol := {}
+  let mut types : Std.HashMap Name TypeDecl := {}
+  for m in mods do
+    for t in m.types do
+      symbols := symbols.insert t.name { module := m.name, ident := declIdent m.name t.name, isType := true }
+      types := types.insert t.name t
+    for f in m.fns do
+      symbols := symbols.insert f.name { module := m.name, ident := declIdent m.name f.name, isType := false }
+  let files := mods.map fun m => (modulePath m.name, printModule m symbols types)
+  return files.push ("runtime.ts", runtimeSource)
+
+end Leanto.Backend.TS

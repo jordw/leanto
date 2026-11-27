@@ -6,7 +6,9 @@ open Lean
 def usage : String :=
   "usage: leanto list <Module>                       list declarations tagged @[leanto]
        leanto dump-lcnf <Module> [--stage stored|fresh|early] [Decl...]
-                                                  print LCNF of @[leanto] defs (and extra decls)"
+                                                  print LCNF of @[leanto] defs (and extra decls)
+       leanto dump-ir <Module>                    print Core IR as JSON
+       leanto gen <Module> --to ts --out <dir>    generate TypeScript into <dir>"
 
 /-- Import `mod` with environment extensions loaded: without `loadExts`, matcher
 info, instances and other extension state are missing, and the LCNF passes
@@ -28,6 +30,27 @@ def dumpLcnf (mod : Name) (args : List String) : IO UInt32 := do
   runCore env <| Leanto.Lcnf.dump stage (names.toArray.map String.toName)
   return 0
 
+/-- Lower everything reachable from the `@[leanto]` decls of `mod`; print errors. -/
+def lowerModule (mod : Name) : IO (Option (Array Leanto.IR.Module)) := do
+  let env ← loadEnv mod
+  let (mods, errors) ← runCore env Leanto.Lower.lowerAll
+  for e in errors do IO.eprintln e.render
+  return if errors.isEmpty then some mods else none
+
+def dumpIr (mod : Name) : IO UInt32 := do
+  let some mods ← lowerModule mod | return 1
+  IO.println (Lean.toJson mods).pretty
+  return 0
+
+def gen (mod : Name) (out : System.FilePath) : IO UInt32 := do
+  let some mods ← lowerModule mod | return 1
+  for (path, contents) in Leanto.Backend.TS.generate mods do
+    let file := out / path
+    if let some dir := file.parent then IO.FS.createDirAll dir
+    IO.FS.writeFile file contents
+    IO.println s!"wrote {file}"
+  return 0
+
 def run : List String → IO UInt32
   | ["list", mod] => do
     let env ← loadEnv mod.toName
@@ -35,6 +58,8 @@ def run : List String → IO UInt32
       IO.println n
     return 0
   | "dump-lcnf" :: mod :: rest => dumpLcnf mod.toName rest
+  | ["dump-ir", mod] => dumpIr mod.toName
+  | ["gen", mod, "--to", "ts", "--out", out] => gen mod.toName out
   | _ => do
     IO.eprintln usage
     return 2

@@ -349,16 +349,19 @@ lakefile.toml, lean-toolchain     Lake project, Lean v4.36.0
 Leanto.lean, Leanto/              the library
   Attr.lean                       @[leanto] tag attribute + exportedDecls
   Lcnf.lean                       LCNF input (toDecl + early passes), dump-lcnf
-  (planned) Collect.lean          decl + dependency collection
-  (planned) Check.lean            subset checks → located errors
-  (planned) IR.lean, IR/Json.lean Core IR + JSON serialisation
-  (planned) Lower.lean            LCNF → Core IR
-  (planned) Backend/{TS,Ruby,Python}.lean
-Main.lean                         `leanto` CLI
-Examples/                         sample domain code used by tests
-runtime/{ts,rb,py}/ (planned)     runtime helpers per language
-tests/ (planned)                  IR snapshots, conformance runners
-docker/Dockerfile, bin/dev        dev environment (elan in Docker)
+  IR.lean                         Core IR, JSON, single-use temp inlining
+  Lower.lean                      LCNF → Core IR: collects dependencies,
+                                  checks the subset, located errors
+  Backend/TS.lean                 Core IR → TypeScript
+  (planned) Backend/{Ruby,Python}.lean
+Main.lean                         `leanto` CLI: list, dump-lcnf, dump-ir, gen
+Examples/                         sample code: Billing, Spike (supported),
+                                  Unsupported (expected errors)
+runtime/ts/runtime.ts             TS runtime (embedded in the binary)
+tests/ir, tests/errors            snapshots: Core IR, located errors
+tests/ts/gen, tests/ts/*.test.ts  snapshot of generated TS; node:test tests
+docker/Dockerfile, bin/dev        dev environment (elan, Node 24, tsc)
+bin/test [--update]               build, snapshots, tsc (strict), node tests
 ```
 
 ## 5. Development workflow
@@ -366,17 +369,29 @@ docker/Dockerfile, bin/dev        dev environment (elan in Docker)
 - Everything runs through Docker; nothing is installed on the host:
   `bin/dev lake build`, `bin/dev lake exe leanto list Examples.Billing`.
   The toolchain is cached in the `leanto-elan-toolchains` volume.
-- When adding Node/Ruby/Python test runners, add them to the dev image (or a
-  sibling image) rather than requiring host installs.
+- `bin/test` runs every check; `bin/test --update` rewrites the snapshots
+  (review the diff, it is the change in generated code).
+- `bin/dev` runs as the host user. When adding Ruby/Python test runners, add
+  them to the dev image (or a sibling image) rather than requiring host
+  installs.
 - Keep commits small and buildable. `lake build` must pass on every commit.
 - Lean compiler internals (LCNF APIs) change between releases. Pin the
   toolchain; when bumping it, re-run snapshots and fix breakage in one commit.
 
 ## 6. Milestones
 
-### M0: frontend spike + Core IR (current)
+### M0: frontend spike + Core IR (done 2026-11-27)
 Done when `leanto dump-ir Examples.Billing` prints stable JSON IR for every
 `@[leanto]` decl in `Examples/Billing.lean`, checked by snapshot tests.
+
+Status: done for `Examples/Billing.lean` and `Examples/Spike.lean`, and
+further than planned: a TypeScript backend (`leanto gen <Module> --to ts
+--out <dir>`) whose output passes `tsc` with the strictest settings and
+node:test behaviour tests. Supported today: structures (generic too),
+enums, tagged unions, `Nat`/`String`/`Bool`/`List`/`Array`/`Prod`, `match`,
+`if`, join points (variables assigned in each branch, then fall-through),
+closures, self tail calls (loops), calls between user functions, proofs and
+`Prop` arguments erased. Gaps found on the way are in §8 ("After M0").
 
 Tasks:
 1. **Spike: obtain LCNF for a tagged decl.** Find the v4.36.0 API for getting a
@@ -440,6 +455,24 @@ a `CLAUDE.md` snippet for host repos.
   not the pitch. Plus Ruby and the spec/proof workflow (see §1, "Positioning").
 
 ## 8. Findings and open questions
+- **After M0 (2026-11-27): known gaps in the TS path**, roughly in the order
+  they will bite:
+  - `cases` on a `List` binds `tail` as `xs.slice(1)`: self-recursion over a
+    list is O(n²). Lower `x :: xs` recursion to an index (or reach for native
+    ops) before M2's long-list vectors.
+  - Nested `Option` is printed as `T | null | null` (collapses). Box it (§3.3)
+    or reject it until then.
+  - Type classes (`BEq`, `Ord`, arithmetic) are rejected; instances arrive as
+    dictionary arguments (`instAddNat`), so `List.sum` and `==` on user types
+    are out. Specialise the fixed set from §3.6.
+  - Library functions are mapped one by one (`Lower.prims`); anything else is
+    "not supported yet" (`List.find?`, `Except.pure`). Next: translate bodies
+    of non-extern library defs, keeping the native mapping for common ones.
+  - No structural equality for TS values yet (§3.4), no `Int`/`UIntN`
+    primitives, no partial application, no mutual recursion.
+  - A union field named `tag` would clash with the discriminant.
+  - Param names of equation-compiled defs are `x`, `x2` (LCNF and kernel
+    both say `x.N`); recovering pattern variable names would read better.
 - Benchmark harness against leanfran (per-call cost, LOC, toolchain-bump
   diff size): set it up once M2 can run `Examples.Billing` end to end.
 - Build vs contribute: leanfran's emitters walk the IR after RC insertion, so

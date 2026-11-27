@@ -7,6 +7,7 @@ name = "Leanto"
 
 [[lean_lib]]
 name = "Examples"
+roots = ["Examples", "Examples.Unsupported"]
 
 [[lean_exe]]
 name = "leanto"

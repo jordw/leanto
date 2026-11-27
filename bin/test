@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# Run leanto's checks inside the dev container:
+#   1. lake build
+#   2. snapshots: Core IR (tests/ir), located errors (tests/errors) and
+#      generated TypeScript (tests/ts/gen) must match what is committed
+#   3. tsc (strict) over the generated code and the TS tests
+#   4. the TS behaviour tests (node --test)
+# `bin/test --update` rewrites the snapshots instead of comparing them.
+set -euo pipefail
+root="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$root"
+update=false
+[ "${1:-}" = "--update" ] && update=true
+
+dev() { "$root/bin/dev" "$@"; }
+
+echo "== lake build"
+dev lake build 2>&1 | grep -v '^✔' || true
+dev lake build >/dev/null
+
+tmp="$(mktemp -d "$root/.lake/test.XXXXXX")"
+trap 'rm -rf "$tmp"' EXIT
+rel="${tmp#"$root"/}"
+
+echo "== snapshots"
+dev lake exe leanto dump-ir Examples > "$tmp/Examples.json"
+dev lake exe leanto dump-ir Examples.Unsupported > /dev/null 2> "$tmp/Unsupported.txt" || true
+dev lake exe leanto gen Examples --to ts --out "$rel/gen" > /dev/null
+
+failed=false
+check() { # check <actual> <snapshot>
+  if $update; then
+    rm -rf "$2"; mkdir -p "$(dirname "$2")"; cp -r "$1" "$2"
+  elif ! diff -ru "$2" "$1"; then
+    failed=true
+  fi
+}
+check "$tmp/Examples.json" tests/ir/Examples.json
+check "$tmp/Unsupported.txt" tests/errors/Unsupported.txt
+check "$tmp/gen" tests/ts/gen
+if $failed; then
+  echo "snapshots differ (bin/test --update rewrites them)" >&2
+  exit 1
+fi
+
+echo "== tsc"
+dev tsc -p tests/ts/tsconfig.json
+
+echo "== node --test"
+dev node --test "tests/ts/*.test.ts"
+echo "all checks passed"

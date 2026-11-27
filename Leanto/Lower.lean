@@ -1,0 +1,628 @@
+import Lean
+import Leanto.Attr
+import Leanto.IR
+import Leanto.Lcnf
+
+/-!
+# LCNF → Core IR
+
+Lowers the `early` LCNF of `Leanto.Lcnf` (plan.md §3.1, §8) to `Leanto.IR`.
+Starting from the `@[leanto]` declarations, it follows calls into other user
+functions and the types they mention, so the result is closed apart from the
+runtime primitives in `prims`.
+
+Anything outside the supported subset is an error located at the declaration
+that contains it (`LowerError`). All errors are collected, not just the first.
+-/
+
+namespace Leanto.Lower
+
+open Lean Compiler LCNF
+open Leanto.IR (Ty Stmt Arm Field Ctor TypeDecl FnDecl SourceLoc)
+
+/-! ## Runtime primitives -/
+
+/-- Library functions that map to a runtime primitive. Arguments are the
+function's value arguments, in order (type arguments and proofs dropped). -/
+def prims : List (Name × String) := [
+  (``Nat.add, "nat_add"), (``Nat.sub, "nat_sub"), (``Nat.mul, "nat_mul"),
+  (``Nat.div, "nat_div"), (``Nat.mod, "nat_mod"),
+  (``Nat.decEq, "nat_eq"), (``Nat.beq, "nat_eq"), (``Nat.decLt, "nat_lt"),
+  (``Nat.decLe, "nat_le"), (``Nat.blt, "nat_lt"), (``Nat.ble, "nat_le"),
+  (``instDecidableEqNat, "nat_eq"),
+  (``String.append, "string_append"), (``String.length, "string_length"),
+  (``String.decEq, "string_eq"), (``instDecidableEqString, "string_eq"),
+  (``and, "bool_and"), (``or, "bool_or"), (``not, "bool_not"),
+  (``instDecidableEqBool, "bool_eq"), (``Bool.decEq, "bool_eq"),
+  (``List.foldl, "list_foldl"), (``List.map, "list_map"), (``List.length, "list_length"),
+  (``List.reverse, "list_reverse"), (``List.append, "list_append"),
+  (``Array.push, "array_push"), (``Array.size, "array_size")
+]
+
+def primOf? (n : Name) : Option String := prims.lookup n
+
+/-! ## Errors -/
+
+structure LowerError where
+  decl : Name
+  msg : String
+  loc : Option SourceLoc
+
+def LowerError.render (e : LowerError) : String :=
+  let where_ := match e.loc with
+    | some l => s!"{l.file}:{l.line}:{l.col}: "
+    | none => ""
+  s!"{where_}error: {e.msg}\n  in `{e.decl}`"
+
+/-- The source file and position of `n`, if known. -/
+def sourceLoc? (n : Name) : CoreM (Option SourceLoc) := do
+  let env ← getEnv
+  let some ranges ← findDeclarationRanges? n | return none
+  let some idx := env.getModuleIdxFor? n | return none
+  let mod := env.header.moduleNames[idx.toNat]!
+  let file := mod.components.foldl (fun acc c => if acc.isEmpty then c.toString else acc ++ "/" ++ c.toString) ""
+  return some { file := file ++ ".lean", line := ranges.range.pos.line, col := ranges.range.pos.column + 1 }
+
+/-! ## State -/
+
+/-- What leanto knows about a user inductive type. -/
+structure TypeInfo where
+  decl : TypeDecl
+  numParams : Nat
+  /-- Per constructor (full name): its fields, `none` for a proof field. -/
+  ctors : List (Name × List (Option String))
+  isStruct : Bool
+  isEnum : Bool
+  deriving Inhabited
+
+structure State where
+  types : Std.HashMap Name TypeInfo := {}
+  typeOrder : Array Name := #[]
+  fnQueue : Array Name := #[]
+  fnSeen : NameSet := {}
+  fns : Array FnDecl := #[]
+  errors : Array LowerError := #[]
+
+abbrev M := StateRefT State CoreM
+
+/-! ## Names -/
+
+/-- Greek letters (usual for type parameters) to Latin ones. -/
+def greek : List (Char × Char) :=
+  [('α', 'a'), ('β', 'b'), ('γ', 'c'), ('δ', 'd'), ('ε', 'e'), ('σ', 's'), ('τ', 't'),
+   ('ι', 'i'), ('κ', 'k'), ('μ', 'm'), ('ν', 'n'), ('ρ', 'r'), ('ω', 'w')]
+
+/-- A readable local name from an LCNF binder (`head.13` → `head`, `_x.35` → `x`). -/
+def localBase (n : Name) : String :=
+  let n := n.eraseMacroScopes
+  let n := match n with | .num p _ => p | n => n
+  let s := match n with | .str _ s => s | _ => "x"
+  let cs := s.toList.dropWhile (· == '_')
+  let cs := cs.map fun c => match greek.lookup c with
+    | some l => l
+    | none => if c.isAlphanum then c else '_'
+  let cs := match cs with
+    | [] => ['x']
+    | c :: _ => if c.isDigit then 'x' :: cs else cs
+  String.ofList cs
+
+def isTempBinder (n : Name) : Bool :=
+  let n := n.eraseMacroScopes
+  let n := match n with | .num p _ => p | n => n
+  match n with
+  | .str _ s => s.startsWith "_"
+  | _ => true
+
+def isUserModule (env : Environment) (n : Name) : Bool :=
+  match env.getModuleIdxFor? n with
+  | none => true
+  | some idx =>
+    let root := env.header.moduleNames[idx.toNat]!.getRoot
+    !(root == `Init || root == `Std || root == `Lean || root == `Lake)
+
+/-! ## Types -/
+
+/-- Lower an LCNF type. `bvars` names the type parameters bound outside it
+(innermost first); `fvars` names type parameters introduced as fvars. -/
+partial def lowerTy (fvars : Std.HashMap FVarId String) (bvars : List String) (e : Expr) : M Ty := do
+  let go := lowerTy fvars bvars
+  match e with
+  | .bvar i => match bvars[i]? with
+    | some n => return .var n
+    | none => throwError "unexpected type `{e}`"
+  | .fvar id => match fvars[id]? with
+    | some n => return .var n
+    | none => throwError "type depends on a value: `{e}`"
+  | .forallE .. =>
+    let mut e := e
+    let mut bvs := bvars
+    let mut acc := #[]
+    while true do
+      match e with
+      | .forallE _ d b _ =>
+        acc := acc.push (← lowerTy fvars bvs d)
+        bvs := "_" :: bvs
+        e := b
+      | _ => break
+    return .fn acc.toList (← lowerTy fvars bvs e)
+  | _ =>
+    let fn := e.getAppFn
+    let as := e.getAppArgs
+    let some n := fn.constName? | throwError "unsupported type `{e}`"
+    match n, as with
+    | ``Nat, #[] => return .nat
+    | ``Int, #[] => return .int
+    | ``Bool, #[] => return .bool
+    | ``Decidable, #[_] => return .bool
+    | ``String, #[] => return .string
+    | ``Unit, #[] | ``PUnit, _ => return .unit
+    | ``UInt8, #[] => return .uint 8
+    | ``UInt16, #[] => return .uint 16
+    | ``UInt32, #[] => return .uint 32
+    | ``UInt64, #[] => return .uint 64
+    | ``List, #[a] => return .list (← go a)
+    | ``Array, #[a] => return .array (← go a)
+    | ``Option, #[a] => return .option (← go a)
+    | ``Except, #[x, a] => return .except (← go x) (← go a)
+    | ``Prod, #[a, b] => return .prod (← go a) (← go b)
+    | ``lcErased, _ => throwError "proofs and propositions have no runtime type"
+    | ``lcAny, _ => throwError "type depends on a value (dependent types are not supported)"
+    | ``Float, _ | ``Float32, _ => throwError "`Float` is not supported: use `Int` cents or fixed-point"
+    | n, as =>
+      let env ← getEnv
+      unless isUserModule env n do
+        throwError "type `{n}` is not supported yet"
+      let some (.inductInfo _) := env.find? n | throwError "unsupported type `{e}`"
+      ensureType n
+      return .named n (← as.toList.mapM go)
+where
+  /-- Lower the declaration of user type `n` once. -/
+  ensureType (n : Name) : M Unit := do
+    if (← get).types.contains n then return
+    let env ← getEnv
+    let some (.inductInfo iv) := env.find? n | throwError "`{n}` is not an inductive type"
+    if iv.numIndices > 0 then throwError "indexed inductive types are not supported: `{n}`"
+    if iv.all.length > 1 || iv.isNested then
+      throwError "mutual and nested inductive types are not supported yet: `{n}`"
+    -- reserve the name (recursive types refer to themselves)
+    modify fun s => { s with types := s.types.insert n default }
+    let mut params : List String := []
+    let mut ctors : List (Name × List (Option String)) := []
+    let mut irCtors : List Ctor := []
+    for c in iv.ctors do
+      let some (.ctorInfo cv) := env.find? c | throwError "constructor `{c}` not found"
+      let ty ← Meta.MetaM.run' (toLCNFType cv.type)
+      let (ps, fields) ← ctorFields cv.numParams ty
+      params := ps
+      ctors := ctors ++ [(c, fields.map (·.map (·.name)))]
+      irCtors := irCtors ++ [{ name := localBase (Name.mkSimple c.getString!), fields := fields.filterMap id }]
+    let isStruct := isStructure env n
+    let isEnum := !isStruct && params.isEmpty && irCtors.all (·.fields.isEmpty)
+    let decl :=
+      if isStruct then .struct n params (irCtors.head!.fields)
+      else if isEnum then .enum n (irCtors.map (·.name))
+      else .union n params irCtors
+    modify fun s => { s with
+      types := s.types.insert n { decl, numParams := iv.numParams, ctors, isStruct, isEnum }
+      typeOrder := s.typeOrder.push n }
+  /-- Type parameter names and fields (`none` = proof) of a constructor type. -/
+  ctorFields (numParams : Nat) (ty : Expr) : M (List String × List (Option Field)) := do
+    let mut bvs : List String := []
+    let mut ps : List String := []
+    let mut fields : List (Option Field) := []
+    let mut e := ty
+    let mut i := 0
+    while true do
+      match e with
+      | .forallE b d body _ =>
+        if i < numParams then
+          let p := localBase b
+          ps := ps ++ [p]
+          bvs := p :: bvs
+        else if d.isErased then
+          fields := fields ++ [none]
+          bvs := "_" :: bvs
+        else
+          fields := fields ++ [some { name := localBase b, ty := ← lowerTy {} bvs d }]
+          bvs := "_" :: bvs
+        e := body
+        i := i + 1
+      | _ => break
+    return (ps, fields)
+
+/-! ## Functions -/
+
+structure FnCtx where
+  self : Name
+  /-- Value parameters of `self`, for self tail calls. -/
+  selfParams : List String
+  inLambda : Bool := false
+
+structure FnState where
+  names : Std.HashMap FVarId String := {}
+  tys : Std.HashMap FVarId Ty := {}
+  used : Std.HashSet String := {}
+  erased : Std.HashSet FVarId := {}
+  tyVars : Std.HashMap FVarId String := {}
+  /-- Enclosing join points, innermost first. -/
+  jps : List FVarId := []
+  jpParams : Std.HashMap FVarId (List String) := {}
+  /-- Locals named after compiler temporaries (candidates for inlining). -/
+  temps : Std.HashSet String := {}
+  loops : Bool := false
+
+abbrev FnM := ReaderT FnCtx (StateRefT FnState M)
+
+def fresh (binder : Name) : FnM String := do
+  let base := localBase binder
+  let used := (← get).used
+  let mut n := base
+  let mut k := 2
+  while used.contains n || Leanto.IR.reserved.contains n do
+    n := s!"{base}{k}"
+    k := k + 1
+  modify fun s => { s with used := s.used.insert n }
+  return n
+
+def bind (id : FVarId) (binder : Name) (ty : Ty) : FnM String := do
+  let n ← fresh binder
+  modify fun s => { s with names := s.names.insert id n, tys := s.tys.insert id ty,
+                           temps := if isTempBinder binder then s.temps.insert n else s.temps }
+  return n
+
+def varOf (id : FVarId) : FnM IR.Expr := do
+  match (← get).names[id]? with
+  | some n => return .var n
+  | none => throwError "internal: unbound variable"
+
+def tyOf (id : FVarId) : FnM Ty := do
+  match (← get).tys[id]? with
+  | some t => return t
+  | none => throwError "internal: untyped variable"
+
+def ty (e : Expr) : FnM Ty := do
+  lowerTy (← get).tyVars [] e
+
+/-- Value arguments: drop type arguments, erased arguments and erased variables. -/
+def valueArgs (args : Array (Arg .pure)) : FnM (List IR.Expr) := do
+  let mut out := #[]
+  for a in args do
+    match a with
+    | .fvar id => unless (← get).erased.contains id do out := out.push (← varOf id)
+    | _ => pure ()
+  return out.toList
+
+/-- Classify parameters into type parameters (bound as type variables), erased
+ones and value parameters. -/
+def lowerParams (ps : Array (Param .pure)) : FnM (List String × List (String × Ty)) := do
+  let mut tps := #[]
+  let mut vps := #[]
+  for p in ps do
+    if p.type.isSort || (p.type.isForall && p.type.getForallBody.isSort) then
+      let n ← fresh p.binderName
+      modify fun s => { s with tyVars := s.tyVars.insert p.fvarId n }
+      tps := tps.push n
+    else if p.type.isErased then
+      modify fun s => { s with erased := s.erased.insert p.fvarId }
+    else
+      if let some cls ← isClass? p.type then
+        throwError "type class arguments (`{cls}`) are not supported yet"
+      let t ← ty p.type
+      vps := vps.push (← bind p.fvarId p.binderName t, t)
+  return (tps.toList, vps.toList)
+
+def ensureFn (n : Name) : M Unit := do
+  unless (← get).fnSeen.contains n do
+    modify fun s => { s with fnSeen := s.fnSeen.insert n, fnQueue := s.fnQueue.push n }
+
+def typeInfo (n : Name) : FnM TypeInfo := do
+  lowerTy.ensureType n
+  match (← getThe State).types[n]? with
+  | some i => return i
+  | none => throwError "internal: no type info for `{n}`"
+
+/-- Lower a constant application `n args`. -/
+def lowerConst (n : Name) (args : Array (Arg .pure)) : FnM IR.Expr := do
+  let env ← getEnv
+  let vargs ← valueArgs args
+  let prim (op : String) : FnM IR.Expr := pure (.prim op vargs)
+  match n with
+  | ``Bool.true => return .lit (.bool true)
+  | ``Bool.false => return .lit (.bool false)
+  | ``Unit.unit | ``PUnit.unit => return .lit .unit
+  | ``Nat.zero => return .lit (.nat 0)
+  | ``Nat.succ => return .prim "nat_add" (vargs ++ [.lit (.nat 1)])
+  | ``List.nil => prim "list_nil"
+  | ``List.cons => prim "list_cons"
+  | ``Option.none => prim "option_none"
+  | ``Option.some => prim "option_some"
+  | ``Prod.mk => prim "prod_mk"
+  | ``Except.ok => prim "except_ok"
+  | ``Except.error => prim "except_error"
+  | _ => do
+  if let some op := primOf? n then return .prim op vargs
+  match env.find? n with
+  | some (.ctorInfo cv) =>
+    unless isUserModule env cv.induct do
+      throwError "constructor `{n}` is not supported yet"
+    let info ← typeInfo cv.induct
+    let some (_, fields) := info.ctors.find? (·.1 == n) | throwError "internal: ctor `{n}`"
+    -- positional args after the type's parameters, matched with field names
+    let fieldArgs := args.toList.drop cv.numParams
+    unless fieldArgs.length == fields.length do
+      throwError "partial application of constructor `{n}` is not supported yet"
+    let mut named := #[]
+    for (a, f) in fieldArgs.zip fields do
+      if let some f := f then
+        match a with
+        | .fvar id => named := named.push (f, ← varOf id)
+        | _ => throwError "internal: constructor argument"
+    return .construct cv.induct (localBase (Name.mkSimple n.getString!)) named.toList
+  | some (.defnInfo _) | some (.opaqueInfo _) =>
+    unless isUserModule env n do
+      throwError "library function `{n}` is not supported yet"
+    let some ci := env.find? n | unreachable!
+    let arity := ci.type.getForallBinderNames.length
+    unless args.size == arity do
+      throwError "partial or over-application of `{n}` is not supported yet ({args.size} of {arity} arguments)"
+    ensureFn n
+    return .call n vargs
+  | some (.inductInfo _) => throwError "types as values are not supported: `{n}`"
+  | _ => throwError "`{n}` is not supported"
+
+mutual
+
+partial def lowerCode (c : Code .pure) : FnM (List Stmt) := do
+  match c with
+  | .let decl k =>
+    -- self tail call: `let r := self args; return r`
+    if let .const f _ args _ := decl.value then
+      if let .return r := k then
+        let ctx ← read
+        if f == ctx.self && r == decl.fvarId && !ctx.inLambda then
+          let vargs ← valueArgs args
+          if vargs.length == ctx.selfParams.length then
+            modify fun s => { s with loops := true }
+            let targets := (ctx.selfParams.zip vargs).filter fun (p, e) =>
+              match e with | .var v => v != p | _ => true
+            return [.assign targets, .continue_]
+    match decl.value with
+    | .erased =>
+      modify fun s => { s with erased := s.erased.insert decl.fvarId }
+      lowerCode k
+    | .proj ``Decidable _ s _ =>
+      -- `Decidable` is a `Bool` at run time: `d # 0` is `d`
+      modify fun st => { st with names := st.names.insert decl.fvarId (st.names[s]?.getD "?"),
+                                 tys := st.tys.insert decl.fvarId .bool }
+      lowerCode k
+    | v =>
+      if decl.type.isErased then
+        modify fun s => { s with erased := s.erased.insert decl.fvarId }
+        return (← lowerCode k)
+      let e ← lowerLetValue v
+      let t ← ty decl.type
+      let n ← bind decl.fvarId decl.binderName t
+      return .let_ n t e :: (← lowerCode k)
+  | .fun decl k _ =>
+    let t ← ty (← LCNF.instantiateForall decl.type (decl.params.map (mkFVar ·.fvarId)))
+    let lam ← lowerLambda decl.params decl.value t
+    let n ← bind decl.fvarId decl.binderName (.fn (lam.1.map (·.2)) t)
+    return .let_ n (.fn (lam.1.map (·.2)) t) (.lambda lam.1 t lam.2) :: (← lowerCode k)
+  | .jp decl k =>
+    -- A join point becomes variables assigned by each `goto` followed by its
+    -- body: control falls through to it (plan.md §3.2).
+    let mut declares := #[]
+    let mut ps := #[]
+    for p in decl.params do
+      if p.type.isErased then
+        modify fun s => { s with erased := s.erased.insert p.fvarId }
+      else
+        let t ← ty p.type
+        let n ← bind p.fvarId p.binderName t
+        declares := declares.push (Stmt.declare n t)
+        ps := ps.push n
+    modify fun s => { s with jps := decl.fvarId :: s.jps, jpParams := s.jpParams.insert decl.fvarId ps.toList }
+    let kStmts ← lowerCode k
+    modify fun s => { s with jps := s.jps.drop 1 }
+    let body ← lowerCode decl.value
+    return declares.toList ++ kStmts ++ body
+  | .jmp f args =>
+    let st ← get
+    unless st.jps.head? == some f do
+      throwError "unsupported join point: a jump past an enclosing join point"
+    let ps := st.jpParams[f]?.getD []
+    let vargs ← valueArgs args
+    let targets := (ps.zip vargs).filter fun (p, e) => match e with | .var v => v != p | _ => true
+    return if targets.isEmpty then [] else [.assign targets]
+  | .cases cs => lowerCases cs
+  | .return id =>
+    if (← get).erased.contains id then return [.return_ (.lit .unit)]
+    return [.return_ (← varOf id)]
+  | .unreach _ => return [.unreachable_]
+  | _ => throwError "internal: impure code"
+
+partial def lowerLetValue (v : LetValue .pure) : FnM IR.Expr := do
+  match v with
+  | .lit (.nat n) => return .lit (.nat n)
+  | .lit (.str s) => return .lit (.str s)
+  | .lit _ => throwError "fixed-width literals are not supported yet"
+  | .const n _ args _ => lowerConst n args
+  | .fvar f args => return .apply (← varOf f) (← valueArgs args)
+  | .proj tn i s _ =>
+    let x ← varOf s
+    if tn == ``Prod then
+      return .prim (if i == 0 then "prod_fst" else "prod_snd") [x]
+    let info ← typeInfo tn
+    let some (_, fields) := info.ctors.head? | throwError "internal: projection of `{tn}`"
+    let some (some f) := fields[i]? | throwError "internal: projection {i} of `{tn}`"
+    return .field x f
+  | .erased => throwError "internal: erased value"
+  | _ => throwError "internal: impure value"
+
+partial def lowerLambda (ps : Array (Param .pure)) (body : Code .pure) (_ret : Ty) :
+    FnM (List (String × Ty) × List Stmt) := do
+  let (tps, vps) ← lowerParams ps
+  unless tps.isEmpty do throwError "polymorphic local functions are not supported"
+  let saved := (← get).jps
+  modify fun s => { s with jps := [] }
+  let b ← withReader (fun c => { c with inLambda := true }) (lowerCode body)
+  modify fun s => { s with jps := saved }
+  return (vps, b)
+
+/-- Bind an alternative's fields; returns `(field, local)` pairs. -/
+partial def bindAltParams (params : Array (Param .pure)) (fields : List (Option String)) :
+    FnM (List (String × String)) := do
+  let mut out := #[]
+  for (p, f) in params.toList.zip fields do
+    match f with
+    | none => modify fun s => { s with erased := s.erased.insert p.fvarId }
+    | some f =>
+      if p.type.isErased then
+        modify fun s => { s with erased := s.erased.insert p.fvarId }
+      else
+        out := out.push (f, ← bind p.fvarId p.binderName (← ty p.type))
+  return out.toList
+
+partial def lowerCases (cs : Cases .pure) : FnM (List Stmt) := do
+  let d ← varOf cs.discr
+  let alts := cs.alts
+  let findAlt (c : Name) : Option (Array (Param .pure) × Code .pure) :=
+    alts.findSome? fun | .alt n ps k _ => if n == c then some (ps, k) else none | _ => none
+  let default? : Option (Code .pure) :=
+    alts.findSome? fun | .default k => some k | _ => none
+  let branch (c : Name) : FnM (List Stmt) := do
+    match findAlt c, default? with
+    | some (ps, k), _ =>
+      for p in ps do modify fun s => { s with erased := s.erased.insert p.fvarId }
+      lowerCode k
+    | none, some k => lowerCode k
+    | none, none => return [.unreachable_]
+  let fieldsOf (c : Name) (fields : List (Option String)) : FnM (List (String × String) × List Stmt) := do
+    match findAlt c with
+    | some (ps, k) => return (← bindAltParams ps fields, ← lowerCode k)
+    | none => match default? with
+      | some k => return ([], ← lowerCode k)
+      | none => return ([], [.unreachable_])
+  match cs.typeName with
+  | ``Bool => return [.if_ d (← branch ``Bool.true) (← branch ``Bool.false)]
+  | ``Decidable => return [.if_ d (← branch ``Decidable.isTrue) (← branch ``Decidable.isFalse)]
+  | ``Unit | ``PUnit => branch ``PUnit.unit
+  | ``Nat =>
+    let zero ← branch ``Nat.zero
+    let succ ← match findAlt ``Nat.succ with
+      | some (ps, k) =>
+        let p := ps[0]!
+        let n ← bind p.fvarId p.binderName .nat
+        pure (.let_ n .nat (.prim "nat_sub" [d, .lit (.nat 1)]) :: (← lowerCode k))
+      | none => branch ``Nat.succ
+    return [.if_ (.prim "nat_eq" [d, .lit (.nat 0)]) zero succ]
+  | ``Prod =>
+    let some (ps, k) := findAlt ``Prod.mk | return (← branch ``Prod.mk)
+    let mut out := #[]
+    for (p, op) in ps.toList.zip ["prod_fst", "prod_snd"] do
+      let t ← ty p.type
+      out := out.push (Stmt.let_ (← bind p.fvarId p.binderName t) t (.prim op [d]))
+    return out.toList ++ (← lowerCode k)
+  | ``List | ``Option | ``Except =>
+    let ctors : List (Name × List (Option String)) := match cs.typeName with
+      | ``List => [(``List.nil, []), (``List.cons, [some "head", some "tail"])]
+      | ``Option => [(``Option.none, []), (``Option.some, [some "val"])]
+      | _ => [(``Except.error, [some "error"]), (``Except.ok, [some "ok"])]
+    let mut arms := #[]
+    for (c, fs) in ctors do
+      let (binds, body) ← fieldsOf c fs
+      arms := arms.push (Arm.mk (c.getString!) binds body)
+    return [.match_ d (← tyOf cs.discr) arms.toList none]
+  | tn =>
+    let info ← typeInfo tn
+    if info.isStruct then
+      let (c, fields) := info.ctors.head!
+      let some (ps, k) := findAlt c | return (← branch c)
+      let mut out := #[]
+      for (p, f) in ps.toList.zip fields do
+        match f with
+        | some f =>
+          if p.type.isErased then
+            modify fun s => { s with erased := s.erased.insert p.fvarId }
+          else
+            let t ← ty p.type
+            out := out.push (Stmt.let_ (← bind p.fvarId p.binderName t) t (.field d f))
+        | none => modify fun s => { s with erased := s.erased.insert p.fvarId }
+      return out.toList ++ (← lowerCode k)
+    let mut arms := #[]
+    for (c, fs) in info.ctors do
+      if (findAlt c).isSome then
+        let (binds, body) ← fieldsOf c fs
+        arms := arms.push (Arm.mk (localBase (Name.mkSimple c.getString!)) binds body)
+    let dflt ← match default? with
+      | some k => some <$> lowerCode k
+      | none => pure none
+    return [.match_ d (← tyOf cs.discr) arms.toList dflt]
+
+end
+
+/-- Lower one function from its `early` LCNF. -/
+def lowerFn (n : Name) (exported : Bool) : M FnDecl := do
+  let some decl ← CompilerM.run (Leanto.Lcnf.getDecl? .early n) | throwError "no LCNF for `{n}`"
+  let .code code := decl.value | throwError "`{n}` is implemented natively (`@[extern]`); not supported"
+  if decl.safe == false then throwError "`unsafe` and `partial` definitions are not supported"
+  let go : FnM FnDecl := do
+    let (tps, vps) ← lowerParams decl.params
+    let ret ← ty (← LCNF.instantiateForall decl.type (decl.params.map (mkFVar ·.fvarId)))
+    let body ← withReader (fun c => { c with selfParams := vps.map (·.1) }) (lowerCode code)
+    let st ← get
+    let body := if st.loops then [Stmt.loop body] else body
+    return { name := n, typeParams := tps, params := vps, ret, body := Leanto.IR.inlineTemps st.temps body,
+             source := ← sourceLoc? n, exported }
+  go.run { self := n, selfParams := [] } |>.run' {}
+
+/-- The module that defines `n`. -/
+def moduleOf (env : Environment) (n : Name) : Name :=
+  match env.getModuleIdxFor? n with
+  | some idx => env.header.moduleNames[idx.toNat]!
+  | none => env.mainModule
+
+/-- Lower every `@[leanto]` declaration of `env` and everything it uses,
+grouped by the Lean module that defines it (modules sorted by name). -/
+def lowerAll : CoreM (Array IR.Module × Array LowerError) := do
+  let env ← getEnv
+  let tagged := Leanto.exportedDecls env
+  let go : M Unit := do
+    for n in tagged do
+      match env.find? n with
+      | some (.inductInfo _) =>
+        try lowerTy.ensureType n
+        catch e =>
+          let msg ← e.toMessageData.toString
+          modify fun s => { s with errors := s.errors.push { decl := n, msg, loc := none } }
+      | _ => ensureFn n
+    let mut i := 0
+    while i < (← get).fnQueue.size do
+      let n := (← get).fnQueue[i]!
+      i := i + 1
+      try
+        let f ← lowerFn n (tagged.contains n)
+        modify fun s => { s with fns := s.fns.push f }
+      catch e =>
+        let loc ← sourceLoc? n
+        let msg ← e.toMessageData.toString
+        modify fun s => { s with errors := s.errors.push { decl := n, msg, loc } }
+  let ((), s) ← go.run {}
+  -- source order within each module
+  let line (n : Name) : CoreM Nat := do
+    return (← findDeclarationRanges? n).map (·.range.pos.line) |>.getD 0
+  let types ← s.typeOrder.mapM fun n => return (← line n, n)
+  let types := types.qsort (fun a b => a.1 < b.1) |>.filterMap fun (_, n) => s.types[n]?.map (·.decl)
+  let fns ← s.fns.mapM fun f => return (← line f.name, f)
+  let fns := fns.qsort (fun a b => a.1 < b.1) |>.map (·.2)
+  let s := { s with fns }
+  let mods := (types.map (moduleOf env ·.name) ++ s.fns.map (moduleOf env ·.name)).toList.eraseDups
+  let mods := mods.toArray.qsort Name.lt
+  let modules := mods.map fun m =>
+    { name := m, types := (types.filter (moduleOf env ·.name == m)).toList,
+      fns := (s.fns.filter (moduleOf env ·.name == m)).toList : IR.Module }
+  let errors ← s.errors.mapM fun e => do
+    if e.loc.isSome then return e else return { e with loc := (← sourceLoc? e.decl) }
+  return (modules, errors)
+
+end Leanto.Lower
