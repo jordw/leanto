@@ -11,9 +11,11 @@ looks the way it does. In short:
   compiler. It is taken *after* `implemented_by` replacement and
   `specialize`, so it mentions `…_spec_N`/`_redArg`-style helpers.
 * `fresh`: `toDecl` run on demand (kernel `Expr` → LCNF), no passes.
-* `early`: `toDecl` without `@[csimp]` replacement, plus the base passes up
-  to (not including) `implemented_by` replacement and specialisation. Calls
-  to library functions stay intact. This is the input leanto uses.
+* `early`: `toDecl` without `@[csimp]` replacement, then the first base
+  passes with definition inlining off and without `implemented_by`
+  replacement or specialisation. Matchers become `cases`, instance
+  projections resolve (`Nat.add`), and calls to user and library functions
+  keep their source names. This is the input leanto uses.
 -/
 
 namespace Leanto.Lcnf
@@ -35,7 +37,8 @@ def runBasePass (p : Pass) (decls : Array (Decl .pure)) : CompilerM (Array (Decl
   | { phase := .base, phaseOut := .base, run, .. } => withPhase .base (run decls)
   | _ => throwError "pass {p.name} is not a base-phase pass"
 
-/-- Early base passes: no definition inlining, no `implemented_by`, no specialisation. -/
+/-- The first passes of `builtinPassManager.basePasses`, minus `init` (which
+saves to `baseExt`); simp without definition inlining. -/
 def earlyPasses : Array Pass := #[
   pullInstances,
   cse (shouldElimFunDecls := false),
@@ -71,10 +74,12 @@ def dump (stage : Stage) (extra : Array Name := #[]) : CoreM Unit := do
     | some (.defnInfo _) | some (.opaqueInfo _) => true
     | _ => false
   for n in tagged ++ extra do
-    let out ← CompilerM.run do
-      match ← getDecl? stage n with
-      | some d => ppTyped d
-      | none => pure f!"-- {n}: no {repr stage} decl"
+    let out ← try
+        CompilerM.run do
+          match ← getDecl? stage n with
+          | some d => ppTyped d
+          | none => pure f!"-- {n}: no {repr stage} decl"
+      catch e => pure f!"-- {n}: error: {← e.toMessageData.toString}"
     IO.println s!"{out}\n"
 
 end Leanto.Lcnf
