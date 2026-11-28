@@ -390,6 +390,11 @@ docker/Dockerfile, bin/dev        dev environment (elan, Node 24, tsc, Ruby 3.4,
                                   CPython 3.12.16 + pytest + pyright)
 corpus/, bin/corpus               VERINA corpus (vendored, Lean lib `Corpus`) and
                                   the measurement: results.json, REPORT.md
+Explore/                          bounded exhaustive explorer (§5): Core.lean
+                                  (generic BFS + queries), Paxos.lean,
+                                  PaxosMutant.lean, Raft.lean, Main.lean
+                                  (`lake exe explore`); tests/explore/run.sh
+                                  and its snapshot tests/explore/explore.txt
 bin/test [--update]               build, snapshots, tsc (strict), node tests,
                                   ruby -wc (no warnings), Minitest, Java
                                   snapshots, javac -Xlint:all -Werror, JUnit,
@@ -424,6 +429,34 @@ bin/test [--update]               build, snapshots, tsc (strict), node tests,
 - `leanto gen <Module> --to ts|rb|py|java|go --out <dir>`. A new backend ports every
   `tests/ts/*.test.ts` with the same expected values and replays the shared
   vectors in `tests/vectors/`; `bin/test` runs all of them.
+- **Exploring models** (`Explore/`, not imported by `Examples`): a bounded
+  exhaustive explorer, Alloy's small-scope idea for Lean state machines. It
+  enumerates every reachable state of a model (BFS, compiled, 64-bit
+  fingerprints as in TLC, or `--exact`) and answers with the SHORTEST run.
+  It finds bugs and distinguishing scenarios; it never proves anything.
+  ```
+  bin/dev lake exe explore list                       # models, properties
+  bin/dev lake exe explore paxos --nodes 2 violates agreement
+  bin/dev lake exe explore paxos witness someDecided
+  bin/dev lake exe explore paxos differ agreement stableAgreement
+  bin/dev lake exe explore paxos-own-value --nodes 2 violates agreement
+  bin/dev lake exe explore paxos --nodes 2 scenario "n0 proposes v0" "deliver n0→n1 prepare 1.0"
+  bin/dev lake exe explore raft --requests 1 --heartbeats 1 violates stateMachineSafety
+  ```
+  Bounds: `--nodes --proposers --timeouts` (Paxos), `--nodes --timeouts
+  --heartbeats --requests --restarts` (Raft); search limits `--depth`,
+  `--max-states`; `--json` for tools. The last line says whether every
+  reachable state was explored or a limit cut the search; time and
+  states/s go to stderr. A model is `Explore.Model` (initial states, enabled
+  events, step, printers, optional `canon` for symmetry); properties are
+  `Property.ofState`/`ofStep` run invariants. Models are built on the
+  protocol's own `step`. Speed: 100-170k states/s for Paxos and ~35k for
+  Raft, at ~200 bytes per state; 3 GB holds about 10M Paxos states.
+  Reach: Paxos 2 nodes × 2 proposers: 49,696 states, complete in 0.6 s.
+  3 nodes × 1 proposer × 1 timeout: 11.3M states, complete. 3 × 2, no
+  timeouts: depth 18 (8.7M states, 86 s) is the practical limit. Raft 3
+  nodes: 3 timeouts complete (206k), or 2 timeouts + 1 heartbeat + 1
+  request complete (75k); 3 + 1 + 1 doesn't finish in 5 minutes.
 - Keep commits small and buildable. `lake build` must pass on every commit.
 - Lean compiler internals (LCNF APIs) change between releases. Pin the
   toolchain; when bumping it, re-run snapshots and fix breakage in one commit.
@@ -721,7 +754,14 @@ a `CLAUDE.md` snippet for host repos.
   value was voted by a quorum, and the vote history only grows), so a
   stronger `Spec.stableAgreement` over whole executions should be cheap.
   This is the kind of gap spec review is for; worth turning into a checklist
-  item for M5's PR spec summaries.
+  item for M5's PR spec summaries. **Explored (2026-11-28):** `explore
+  paxos --nodes 2 differ agreement stableAgreement` (every reachable state)
+  finds no run that satisfies one and not the other. On the mutants, runs
+  violate agreement without breaking stability, and never the reverse. The
+  reason: a node's `chosen` changes only through `decided w` from a node
+  holding `w`, so the first change of any node's value happens in a state
+  that already disagrees. For this `step`, `Spec.agreement` implies
+  stability. The gap is in the spec, not in this protocol.
 - **North star: distributed protocols (2026-11-28).** `Examples/Paxos.lean`
   is single-decree Paxos written as idiomatic Lean (not shaped to leanto),
   plus a seeded cluster simulator, also in Lean. leanto generates both; the

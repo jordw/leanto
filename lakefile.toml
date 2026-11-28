@@ -1,6 +1,6 @@
 name = "leanto"
 version = "0.1.0"
-defaultTargets = ["Leanto", "Examples", "Specs", "Proofs", "leanto"]
+defaultTargets = ["Leanto", "Examples", "Specs", "Proofs", "leanto", "Explore", "explore"]
 
 [[lean_lib]]
 name = "Leanto"
@@ -29,3 +29,13 @@ supportInterpreter = true
 name = "Corpus"
 srcDir = "corpus"
 globs = ["Corpus.+"]
+
+# Bounded exhaustive explorer (plan.md §5): Explore.Core is the generic
+# library, Explore.<Model> the models, `lake exe explore` the command line.
+[[lean_lib]]
+name = "Explore"
+globs = ["Explore.+"]
+
+[[lean_exe]]
+name = "explore"
+root = "Explore.Main"
