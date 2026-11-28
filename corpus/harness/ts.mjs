@@ -1,6 +1,6 @@
 // Corpus harness for generated TypeScript: node ts.mjs <generated .ts file> <job.json>
 // The job gives the Lean function name, its IR parameter/result types and the
-// cases (arguments and Lean's result, JSON as in plan.md §3.5). Prints one JSON
+// cases (arguments and Lean's result, JSON as in docs/design.md §3.5). Prints one JSON
 // array: per case {"got": <result encoded as JSON>} or {"error": "<message>"}.
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";

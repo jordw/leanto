@@ -5,7 +5,7 @@ import Leanto.Backend.TS
 /-!
 # Java backend
 
-Prints Core IR as Java 25 over native values (plan.md §3.3), mirroring the
+Prints Core IR as Java 25 over native values (docs/design.md §3.3), mirroring the
 TypeScript printer. One Java class per Lean module (`Examples.Billing` →
 `examples/Billing.java`, class `examples.Billing`) holding the functions as
 static methods and the types as nested types: structures are records, enum-like

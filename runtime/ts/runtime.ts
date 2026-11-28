@@ -1,7 +1,7 @@
 // leanto runtime for TypeScript. Copied next to generated code by `leanto gen`.
 //
 // Only the operations whose JavaScript behaviour differs from Lean's live here
-// (plan.md §3.4); everything else prints as a native operator or method.
+// (docs/design.md §3.4); everything else prints as a native operator or method.
 
 /** Lean's `Except ε α`, with the same shape as its JSON encoding. */
 export type Except<E, A> = { readonly ok: A } | { readonly error: E };

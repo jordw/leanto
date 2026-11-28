@@ -5,7 +5,7 @@ import Leanto.Backend.TS
 /-!
 # Go backend
 
-Prints Core IR as a Go module (plan.md §3.3): `go.mod` at the output root,
+Prints Core IR as a Go module (docs/design.md §3.3): `go.mod` at the output root,
 one package per Lean module (`examples/billing/billing.go`), and the runtime
 package `rt` (`runtime/go/rt/rt.go`).
 

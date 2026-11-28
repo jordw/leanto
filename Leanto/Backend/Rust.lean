@@ -6,7 +6,7 @@ import Leanto.Backend.Ruby
 /-!
 # Rust backend
 
-Prints Core IR as a Cargo crate over native values (plan.md §3.3):
+Prints Core IR as a Cargo crate over native values (docs/design.md §3.3):
 structures are `pub struct`s, enum-like inductives `pub enum`s (`Copy`),
 other inductives enums with struct variants, `Nat`/`Int` are `rt::Nat`/
 `rt::Int`, `List`/`Array` are `rt::List` (an `Arc`'d deque, copy-on-write),

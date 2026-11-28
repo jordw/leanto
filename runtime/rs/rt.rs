@@ -1,6 +1,6 @@
 //! leanto runtime for Rust. Copied to `src/rt.rs` by `leanto gen --to rs`.
 //!
-//! The types generated code is written in, with Lean's semantics (plan.md
+//! The types generated code is written in, with Lean's semantics (docs/design.md
 //! §3.4):
 //! - [`Nat`] and [`Int`]: arbitrary precision, stored as a `u64`/`i64` until
 //!   a result overflows, then as a shared big integer. `Nat` subtraction

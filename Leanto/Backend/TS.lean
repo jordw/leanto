@@ -4,7 +4,7 @@ import Leanto.IR
 /-!
 # TypeScript backend
 
-Prints Core IR as TypeScript over native values (plan.md §3.3):
+Prints Core IR as TypeScript over native values (docs/design.md §3.3):
 structures are `readonly` interfaces built with object literals, enum-like
 inductives are string-literal unions, other inductives are unions tagged by
 `tag`, `Nat`/`Int` are `bigint`, `List`/`Array` are `readonly T[]`. One `.ts`

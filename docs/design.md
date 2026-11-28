@@ -1,0 +1,607 @@
+# leanto: design
+
+How leanto works and why, as built today (2026-11-28). It is written so an
+agent picking up the project can start without the conversations that
+produced it. Read it before changing anything, and update it when a decision
+changes. What was learned on the way (spikes, backend notes, measurements,
+open questions) is the dated log in [findings.md](findings.md).
+
+## 1. What leanto is
+
+A code generator for the Lean programming language. Developers (mostly AI
+agents) write an application's logic in Lean 4, state and prove properties
+about it, and leanto generates **readable TypeScript, Ruby, Python, Java, Go
+and Rust** that behaves exactly like the Lean code. The host app (Rails, a TS
+frontend, a Python service, a JVM or Go service) becomes a thin imperative
+shell around the generated code.
+
+The name: it's a shed propped against your app, and it's Lean *to* TS, Lean
+*to* Ruby, Lean *to* Python. TypeScript, Ruby and Python were the first
+targets; Java, Go and Rust followed on the same Core IR without IR changes.
+
+### What exists today
+
+- **Six backends** (`leanto gen <Module> --to ts|rb|py|java|go|rs`) from one
+  Core IR, each with a small runtime, output that passes the language's
+  strictest checker (tsc strict, `ruby -wc`, pyright strict, javac
+  `-Xlint:all -Werror`, gofmt/go vet/staticcheck, cargo clippy `-D
+  warnings`), and a test suite in that language replaying the same expected
+  values and Lean-computed vectors (§4, §5).
+- **Showcase programs** (`Examples/`): Billing, single-decree Paxos and Raft
+  in idiomatic Lean; the generated Paxos and Raft clusters reproduce 240 and
+  180 Lean runs exactly in every language.
+- **Specs and proofs** for Paxos (agreement) and Raft (election safety) in
+  `Specs/` and `Proofs/`, with an axiom check (`Proofs/Axioms.lean`: no
+  `sorry`, only Lean's standard axioms).
+- **A bounded exhaustive explorer** (`leanto explore`, §5): BFS over the
+  reachable states of a Lean state machine, shortest counterexamples and
+  witnesses; models for Paxos and Raft and mutants that it must catch.
+- **A measurement corpus** (`corpus/`, `bin/corpus`): 170 VERINA tasks run
+  through every backend against Lean's own results (findings.md).
+- **A demo** (`demo/raft`): a browser page running the generated TS Raft.
+
+### Goals
+- Lean is the single source of truth for domain logic; generated code is
+  committed and never hand-edited.
+- Generated code has **exactly** Lean's semantics for the supported subset,
+  enforced by shared conformance tests.
+- Output is idiomatic enough to read in a stack trace and review in a PR.
+- The agent gets fast, precise feedback: unsupported constructs are rejected
+  at elaboration time with a source location and a suggested fix.
+- The host app has no runtime dependency on Lean.
+
+### Non-goals (for now)
+- Compiling all of Lean, `IO`, `Task`, or the Lean compiler itself.
+- Mathlib support (too heavy; core Lean tactics `omega`, `decide`, `simp`,
+  `grind` cover business logic).
+- Performance parity with native Lean.
+- Being a company or a product. It's an open-source tool.
+
+### Positioning against prior art (surveyed 2026-11-27)
+
+The idea of proving code in one language and shipping it in another is not
+new. leanto's claim rests on three things together that no existing tool
+combines: **(1) output a reviewer can read**, **(2) Ruby**, and **(3) a
+repo workflow where agents write the logic and the proofs while humans own
+the specs.** Everything else (bigint semantics, JSON codecs, testing against
+Lean) also exists elsewhere and is table stakes.
+
+| Tool | Source → targets | Output | Notes |
+|---|---|---|---|
+| **leanfran** ([conao3/lean-leanfran](https://github.com/conao3/lean-leanfran)) | Lean 4 → Rust, Python, TS, Clojure, PHP, Go, C | λRC IR transliterated: `l_Mod_fn___redArg(x_1)`, `lean_dec(x_7)`, tag-number `switch`, block dispatch loops; a typed pydantic/TS wrapper on top | **Closest competitor.** Started 2026-06, ~580 commits (most in 2026-11), v0.7.0, on PyPI/npm/crates. Lean embedded as strings in host files; theorems sit next to code. Backends tested against Lean's C backend. Also translates host functions *into* Lean for checking. Has no Ruby, but a Ruby backend is one agent task (`docs/add-language.md`). |
+| lean-ts, lean-py (same author) | Lean 4 → TS / Python | as above | Merged into leanfran. |
+| lean2js, LeanReact, Emscripten ports | Lean 4 → JS/wasm | runtime-level JS | Goal is running Lean (even the frontend) in browsers, not app logic. |
+| Ansatz | Lean 4 → JVM | interprets packaged Lean IR | Runtime dependency; first-order boundary only. |
+| **Dafny** | Dafny → C#, Java, JS, Go, Python, Rust | readable-ish Rust; other targets reportedly hard to read; `_dafny` runtime | **Strongest proof the concept works in production**: AWS's Cryptographic Material Providers Library ships Java/.NET/Python/Rust/Go from one verified Dafny source. SMT-based auto-active verification. No Ruby, no TS types. |
+| Cedar (AWS) | Lean model + hand-written Rust | n/a | Different pattern: prove the Lean model, then differentially test a hand-written implementation against it on millions of inputs. That works, but it takes two implementations and a dedicated team. leanto automates away the second one. |
+| provable-ruby | Ruby subset → Lean | n/a | Opposite direction: Ruby is the source of truth and a trusted translator turns it into Lean. Early (9 commits). |
+| Rocq extraction, Isabelle codegen, F\*/KaRaMeL | → OCaml/Haskell/SML/Scala; F\* → C | KaRaMeL aims for readable C | Not aimed at app languages. KaRaMeL (HACL\*) is a precedent for "readable output matters to adopters". |
+| Agda, Idris 2 JS backends | → JS | runtime-level | General compilers, not for embedding into host apps. |
+| Leanstral, Aristotle, CLEVER-style agent results | Lean proving agents | n/a | Not competitors. They are why agent-written Lean is now practical, and they back leanto's premise. |
+
+**What leanto has to be better at, concretely:**
+
+1. **A better compiler, measurably.** leanfran converts the compiled
+   form after reference counting was inserted, so its output emulates
+   Lean's runtime: constructor objects, `lean_inc`/`lean_dec`, tag numbers,
+   and a conversion step at every call between host values and Lean values.
+   leanto starts from LCNF base phase and emits code over **native host
+   values**. Concretely:
+   - **No conversion at the boundary.** Generated functions take and return
+     the same frozen dataclasses, TS interfaces, and Ruby `Data` objects the
+     app uses, which pass straight into ActiveRecord, JSON, and type checkers.
+     leanfran converts arguments and results on every call, at a cost that
+     grows with value size (its docs: 0.84 ms per call for 100 items), and
+     offers a "handles" API to work around it.
+   - **A small runtime**: only the primitives in §3.4, with no emulated heap,
+     reference counting or constructor layout.
+   - **Native collection operations** instead of copies of specialised stdlib
+     code (`List.foldl___at___…_spec__0`).
+   - **Stable diffs in committed code.** Names come from Lean source rather
+     than compiler-generated `_redArg`/`spec__N`, and a toolchain bump should
+     not rewrite every generated file.
+   - **Types all the way through**, so `tsc`/`pyright` check the generated
+     internals and `match` exhaustiveness, not only a wrapper.
+   - **Agent-grade diagnostics.** Out-of-subset code is rejected at the user's
+     source location, with a suggested fix, before code generation, rather
+     than failing later on a missing extern.
+   Readability comes along with these, but it is not the selling point.
+   **The cost is a harder lowering and more translation risk.** Pay it with
+   per-function conformance vectors (M2) plus differential testing against
+   native Lean, as leanfran does.
+2. **Ruby, done well.** No Lean or Dafny tool targets Ruby, and Rails is
+   where business logic with many rules (billing, refunds, entitlements)
+   lives. This lead is real but thin: it lasts only as long as nobody adds a
+   Ruby backend elsewhere.
+3. **A workflow, not only a compiler.** Lean lives in its own Lake project
+   (no Lean strings in host files). `Specs/` are human-owned and covered by
+   CODEOWNERS, proofs are kept separate, and PR summaries report proof tiers
+   with `#print axioms`/`sorry` checks. Effects stay outside Lean (`Step`, M4)
+   instead of IO externs, and incidents can be replayed. leanfran checks that
+   proofs compile but has nothing that keeps a human in charge of what is
+   claimed.
+4. **Conformance per user function, inside the host's own test suite**
+   (vitest/pytest/Minitest), not only conformance of the generator against
+   Lean's C backend.
+
+**How to know the compiler is actually better** (measure on
+`Examples/Billing` and later examples, against leanfran at the same
+inputs):
+- the cost of one call as input size grows, in Python and TS;
+- generated lines of code and runtime size;
+- the size of the diff in generated files after a Lean toolchain bump;
+- conformance: zero divergences from native Lean on the shared vectors.
+
+**What would make leanto's compiler pointless:** leanfran grows a path from
+LCNF to native values (that means a new frontend; all its emitters walk the
+IR after RC insertion), or the numbers above don't show a real gap.
+
+**What to borrow:** leanfran's differential testing against Lean's native
+backend, its marshalling of invariants in proof fields into runtime checks
+at the boundary, and Dafny's handling of the runtime library.
+
+## 2. How it is used (target experience)
+
+In a host repo:
+
+```
+my-app/
+  logic/                         # the Lean project
+    lakefile.toml
+    Billing/Types.lean           # data                      (agent)
+    Billing/Refund.lean          # implementation            (agent)
+    Specs/Refund.lean            # properties as Prop defs   (human-owned, CODEOWNERS)
+    Proofs/Refund.lean           # proofs of Specs           (agent)
+  app/logic/generated/*.rb       # @generated, committed
+  app/javascript/logic/*.ts      # @generated, committed
+  app/logic/adapters/*.rb        # ActiveRecord <-> logic structs (generated later, M5)
+  bin/logic                      # wraps leanto in Docker
+```
+
+```lean
+@[leanto] structure LineItem where
+  sku : String
+  unitCents : Nat
+  qty : Nat
+
+@[leanto] def subtotal (items : List LineItem) : Nat :=
+  items.foldl (fun acc i => acc + i.unitCents * i.qty) 0
+```
+
+```
+leanto gen --to ts --to rb --to py
+```
+
+Specs are `Prop` definitions; proofs are separate theorems. CI checks that
+every `Spec.*` has a matching theorem and that none depend on `sorry` or
+custom axioms. Humans review specs; Lean checks proofs; conformance tests
+check the generator.
+
+```lean
+-- Specs/Refund.lean (human-owned)
+def Spec.refundsBounded : Prop := ∀ p prior req r,
+  approve p prior req = .ok r → totalRefunded (r :: prior) ≤ p.amountCents
+
+-- Proofs/Refund.lean (agent)
+theorem refundsBounded : Spec.refundsBounded := by ...
+```
+
+Proof tiers, reported per spec in PR summaries:
+
+| Tier | Meaning |
+|---|---|
+| typed | compiles under the export rules |
+| tested | checked by property tests / vectors, not proven |
+| proven | a theorem proves the `Spec.*` |
+
+## 3. Architecture
+
+```
+Lean source (@[leanto] decls)
+   │
+   │  Frontend (Lean, written once)
+   │   1. collect @[leanto] decls + their transitive dependencies
+   │   2. obtain LCNF for each (typed, after match/recursion compilation)
+   │   3. check the export subset; reject with located errors
+   │   4. lower LCNF → Core IR
+   ▼
+Core IR (language-neutral, typed, statement-oriented)
+   │   - serialisable to JSON (`leanto dump-ir`) for debugging and snapshots
+   │
+   ├── TS backend      → printer + runtime/ts
+   ├── Ruby backend    → printer + runtime/rb
+   ├── Python backend  → printer + runtime/py
+   ├── Java backend    → printer + runtime/java
+   ├── Go backend      → printer + runtime/go
+   └── Rust backend    → printer + runtime/rs (ownership analysis: moves at
+   │                     last use, clones before)
+   │
+Conformance vectors (JSON, produced by evaluating the real Lean code)
+   └── replayed by node:test / Minitest / pytest / JUnit / go test /
+       cargo test against each backend
+```
+
+All backends are written **in Lean** so there is one toolchain.
+
+### 3.1 Why LCNF, not Expr or IR
+- Raw `Expr` encodes `match` and recursion as auxiliary matchers and
+  `brecOn`/`WellFounded` terms, which are painful to recover.
+- Lean's `IR` (λRC) is untyped and full of RC/boxing instructions.
+- LCNF (the new compiler's intermediate form) has already compiled `match`
+  into `cases`, and still carries types. It is the right input.
+- **Decided by the M0 spike (findings.md): we do not read the LCNF that Lean stores.**
+  `baseExt` is saved after `implemented_by` replacement and `specialize`, so
+  it contains `List.foldl._at_…spec_0`, `Array.foldlMUnsafe`, `USize`. leanto
+  runs `toDecl` itself, with `@[csimp]` switched off, followed by the first
+  base passes (`pullInstances`, `cse`, `simp {inlineDefs := false}`,
+  `findJoinPoints`, `pullFunDecls`, `reduceJpArity`): `Leanto/Lcnf.lean`,
+  `leanto dump-lcnf`. The result keeps `List.foldl f 0 items` with `f` a local
+  lambda, calls user functions by name, and resolves `+` to `Nat.add`.
+
+### 3.2 Core IR (the original sketch; `Leanto/IR.lean` is the real one)
+
+```lean
+inductive Ty
+  | nat | int | bool | string | unit
+  | uint (bits : Nat)                -- UInt8/16/32/64, wraparound semantics
+  | list (t : Ty) | array (t : Ty) | option (t : Ty)
+  | except (e a : Ty)
+  | fn (args : List Ty) (ret : Ty)
+  | named (n : Name) (args : List Ty) -- user structures/inductives
+  | var (n : Name)                    -- type parameters
+
+structure Field where (name : String) (ty : Ty)
+structure Ctor  where (name : String) (fields : List Field)
+
+inductive TypeDecl
+  | struct (n : Name) (params : List Name) (fields : List Field)
+  | enum   (n : Name) (ctors : List String)             -- no fields anywhere
+  | union  (n : Name) (params : List Name) (ctors : List Ctor)
+
+-- Statement-oriented: Python has single-expression lambdas and statement-only
+-- match, so everything is lowered to blocks that all three can print.
+inductive Expr        -- pure, side-effect free, cheap
+  | var (n : String) | lit (l : Lit)
+  | call (f : Name) (args : List Expr)        -- user fn or runtime prim
+  | field (e : Expr) (f : String)
+  | construct (ty : Name) (ctor : String) (args : List Expr)
+  | lambda (params : List (String × Ty)) (body : Block)
+
+inductive Stmt
+  | let_ (n : String) (ty : Ty) (e : Expr)
+  | match_ (scrut : Expr) (arms : List Arm) (default : Option Block)
+  | if_ (c : Expr) (t e : Block)
+  | loop (body : Block) | break_ | continue_ | assign (n : String) (e : Expr)
+  | return_ (e : Expr)
+
+structure FnDecl where
+  name : Name; params : List (String × Ty); ret : Ty; body : Block
+  source : SourceLoc; proven : List Name   -- for doc comments
+```
+
+Rules:
+- Every arithmetic op is a `call` to a named runtime primitive
+  (`nat_sub`, `int_ediv`, …), never a raw operator. Backends decide whether a
+  primitive prints as an operator (e.g. `nat_add` → `+`) or a helper call.
+- Recursion is lowered to loops where possible (self tail calls at minimum).
+- Names are kept as Lean `Name`s in the IR; each backend applies its own
+  casing and reserved-word escaping.
+- Lowering from LCNF (shapes in findings.md): `x # i` → `field` (name from the
+  kernel `StructureInfo`); `cases` on a structure → `let`s of fields;
+  `cases` on `Bool` → `if_`; `Decidable` is a `Bool` (`d # 0` is the
+  identity); `⊥` → an unreachable runtime error; `jp`/`goto` → a local block
+  or function; local `fun` → `lambda`; `@C.mk ty… args` → `construct`;
+  `.type` args and type params are dropped from values and turned into `Ty`
+  generics; `lcErased`/`◾` params and args (proofs, `Prop`) are dropped.
+
+### 3.3 Type mapping
+
+| Lean | TypeScript | Python | Ruby | Java | Go | Rust |
+|---|---|---|---|---|---|---|
+| `structure` | `interface` (readonly) + constructor fn | `@dataclass(frozen=True, slots=True)` | `Data.define` | nested `record` | struct (value semantics), keyed literals | `pub struct` (snake_case `pub` fields) |
+| enum-like `inductive` | `"a" \| "b"` | `Literal["a","b"]` | symbols | nested `enum` | named `string` type + one constant per ctor | `pub enum` (`Copy`) |
+| tagged union | `{ tag: "x", ... }` | frozen dataclass per ctor + `type T = A \| B` alias | `Data` class per ctor in a module | `sealed interface` + one `record` per ctor | sealed interface (unexported marker method) + struct per ctor, type switch | `pub enum` with struct variants; recursive fields `Box`ed |
+| `Nat` / `Int` | `bigint` | `int` | `Integer` | `BigInteger` | `rt.Nat` / `rt.Int`: immutable, `uint64`/`int64` fast path, big values as bytes in a string (`==` works) | `rt::Nat` / `rt::Int` (`u64`/`i64`, promoted to `num-bigint`) |
+| `UInt64` etc. | `bigint` + masking | `int` + masking | `Integer` + masking | `long` + masking (`UInt64`: bit pattern, unsigned ops) | `uint8`…`uint64` (native wrap; shifts `% N`; `rt.UDiv`/`UMod` for ÷0) | `u64` etc., `wrapping_*`, shifts modulo width |
+| `Bool` / `String` | `boolean` / `string` | `bool` / `str` | `true/false` / `String` | `boolean` / `String` (length in code points) | `bool` / `string` (`rt.StrLength` counts runes) | `bool` / `String` |
+| `Option α` | `α \| null` (boxed if nested) | `α \| None` (nested rejected, as in TS) | `nil` (boxed if nested) | `Optional<A>` (nests without boxing) | `rt.Option[T]` (a struct: nesting never collapses) | `Option<A>` (nesting is fine) |
+| `Prod α β` | `readonly [A, B]` | `tuple[A, B]` | 2-element `Array` | `leanto.rt.Pair<A, B>` | `rt.Pair[A, B]` | `(A, B)` |
+| `Except ε α` | `rt.Result` | `rt.Except[E, A]` = `rt.Ok \| rt.Err` dataclasses | `Rt::Ok \| Rt::Err` | `leanto.rt.Result<E, A>` (sealed: `Ok`/`Err`) | `rt.Except[E, A]` | `Result<A, E>` |
+| `List` / `Array` | `readonly T[]` | `tuple[T, ...]` | frozen `Array` | immutable `java.util.List` | `[]T`, never written through (`rt.Push` clips first) | `rt::List<T>` (`Arc<VecDeque>`, copy-on-write) |
+| `Std.HashMap` | `rt.HashMap` | `Mapping` over a fresh `dict` per update | frozen `Hash` | immutable `java.util.Map` | `rt.HashMap[K, V]` (copy on update) | `rt::Map<K, V>` (`Arc<BTreeMap>`) |
+| `match` | `switch` on tag | `match` / `case Circle(r=r)` (`if xs`/`is None` for List/Option) | `case/when` on the `Data` class | exhaustive pattern `switch` (record patterns) | `switch x := x.(type)` / `if x.IsNone()` | `match` |
+| function values | arrow functions | `Callable` | lambdas | `java.util.function.Function` / `leanto.rt.Fn3`… | `func` values | `Arc<dyn Fn>`; plain closures for `map`/`fold`/… |
+
+### 3.4 Semantics that must be preserved (runtime primitives)
+
+These are where naive translations silently diverge. Each runtime implements
+them, and conformance vectors must include cases that exercise them: they are
+`Fixtures/Semantics.lean`, whose Lean results (`tests/vectors/semantics.json`,
+~7000 cases) every language replays.
+
+- **`Nat` subtraction truncates at 0**: `3 - 5 = 0`.
+- **Division by zero returns 0** (`Nat` and `Int`, `/` and `%`). JS, Python and
+  Ruby all throw.
+- **`Int` `/` and `%` are Euclidean** (`Int.ediv`/`Int.emod`; remainder never
+  negative). JS truncates; Python and Ruby floor. All three differ on some
+  negative inputs.
+- **`UIntN` wraps** modulo 2^N.
+- **`String.length` counts Unicode code points.** JS `.length` counts UTF-16
+  units; use a helper. Python/Ruby match. Avoid exporting `String.Pos`-based
+  operations (UTF-8 byte offsets) until there's a plan.
+- **Nested `Option`** must not collapse: `some none ≠ none`.
+- **Structural equality**: Python dataclasses and Ruby `Data` have it; TS needs
+  generated `equals`/`hash`.
+- **Recursion depth**: Python's default limit is 1000. Lower recursion to loops
+  or native `map`/`filter`/`reduce`; never rely on deep recursion.
+
+### 3.5 JSON encoding (shared by the vectors; codecs are not generated yet, M1)
+- `Nat`/`Int`/`UIntN` → JSON **strings** of decimal digits (no float loss).
+- Structures → objects keyed by Lean field names (camelCase as written).
+- Enums → strings. Unions → `{"tag": "<ctor>", ...fields}`.
+- `Option` → `null` for `none`; nested options box the inner value as
+  `{"some": ...}`.
+- `Except` → `{"ok": value}` / `{"error": value}`.
+
+### 3.6 Export subset and rejected constructs
+
+Allowed (grows by milestone): structures, inductives (non-indexed, no
+dependent fields), `Nat`/`Int`/`Bool`/`String`/`UIntN`, `List`/`Array`/
+`Option`/`Except`, `let`, `match`, `if`, closures, a fixed set of type
+classes (`BEq`, `Ord`, `Hashable`, arithmetic), total recursion, `Id`/`Except`
+do-blocks with `let mut`/`for`/`return`/`break`.
+
+Always rejected in exported code and its dependencies, with a located error:
+`partial`, `unsafe`, `@[extern]`, `@[implemented_by]`, `panic!`, `dbg_trace`,
+`IO`, `ST`, `Float` (money must be `Int` cents or fixed-point), `sorry`.
+Proofs and `Prop`-typed arguments are erased.
+
+### 3.7 Effects (M4): workflows as data
+
+Most app behaviour is workflows that interleave logic and IO. Lean code never
+performs effects; it returns a `Step` value describing the next request and a
+continuation. Each host app writes one small interpreter per effect set.
+
+```lean
+inductive Step (α : Type) where
+  | done        : α → Step α
+  | fail        : AppError → Step α
+  | loadPayment : PaymentId → (Option Payment → Step α) → Step α
+  | charge      : PaymentId → Nat → (ChargeResult → Step α) → Step α
+```
+
+`Step` is a monad so `do` notation works. Specs can quantify over every
+possible response sequence ("charges at most once"). Generated continuations
+are named inner functions (Python can't do multi-statement lambdas). The
+interpreter loops, so stack depth stays flat. Concurrency (races between two
+workflows) is outside the model; interpreters must lock/transaction.
+
+## 4. Repository layout (this repo)
+
+```
+lakefile.toml, lean-toolchain     Lake project, Lean v4.36.0
+Leanto.lean, Leanto/              the library
+  Attr.lean                       @[leanto] tag attribute + exportedDecls
+  Lcnf.lean                       LCNF input (toDecl + early passes), dump-lcnf
+  IR.lean                         Core IR, JSON, temp inlining, name
+                                  disambiguation for renaming backends
+  Lower.lean                      LCNF → Core IR: collects dependencies,
+                                  checks the subset, located errors
+  Backend/TS.lean                 Core IR → TypeScript
+  Backend/Ruby.lean               Core IR → Ruby (mirrors TS.lean)
+  Backend/Python.lean             Core IR → typed Python 3.12 (a package)
+  Backend/Java.lean               Core IR → Java 25 (mirrors TS.lean)
+  Backend/Go.lean                 Core IR → Go (type-directed; gofmt's spacing)
+  Backend/Rust.lean               Core IR → a Cargo crate; ownership analysis
+  Explore/Core.lean               the bounded exhaustive explorer (§5),
+                                  namespace Leanto.Explore
+Main.lean                         `leanto` CLI: list, dump-lcnf, dump-ir, gen,
+                                  explore
+Examples/                         showcase programs: Billing, Paxos, Raft;
+  Explore/                        explorer models: Paxos, PaxosMutant, Raft
+Fixtures.lean, Fixtures/          test inputs (Lean lib Fixtures): Spike, Lib,
+                                  Classes, Numbers, Collections, Regress
+                                  (corpus regressions), Semantics (§3.4 edge
+                                  cases and special code shapes), Unsupported
+                                  (expected errors). The root `Fixtures`
+                                  imports Examples and every fixture except
+                                  Unsupported: it is the one generation root
+Specs/, Proofs/                   specs (human-owned) and proofs for Paxos and
+                                  Raft; Proofs/Axioms.lean checks the axioms
+runtime/{ts,rb,py,java,go,rs}/    runtimes (embedded in the binary)
+tests/ir, tests/errors            snapshots: Core IR of Fixtures, located errors
+                                  of Fixtures.Unsupported
+tests/vectors/*.lean → *.json     conformance vectors computed by Lean (Paxos,
+                                  Raft runs; Semantics), shared by every
+                                  language's tests
+tests/<lang>/gen                  snapshot of `leanto gen Fixtures --to <lang>`
+                                  (Examples/… and Fixtures/… inside), and the
+                                  language's tests next to it:
+  tests/ts/*.test.ts              node:test
+  tests/rb/*_test.rb              Minitest
+  tests/py/*_test.py              pytest (pyright strict)
+  tests/java/*Test.java           JUnit 5 (Json.java reads vectors)
+  tests/go/*_test.go              go test, module leanto.test (replace → ./gen)
+  tests/rs/tests/*.rs             cargo test; tests/rs is a workspace holding
+                                  the generated crate `fixtures` (serde_json
+                                  only in the tests, for the vectors)
+tests/explore                     run.sh (explorer verdicts) and its snapshot
+corpus/, bin/corpus               VERINA corpus (vendored, Apache-2.0, Lean lib
+                                  `Corpus`) and the measurement: results.json,
+                                  REPORT.md (corpus/README.md)
+demo/raft                         Raft Cluster Console: a page running the
+                                  generated tests/ts/gen/Examples/Raft.ts
+                                  (demo/raft/build)
+docker/Dockerfile, bin/dev        dev environment (elan, Node 24, tsc, Ruby 3.4,
+                                  Temurin JDK 25, JUnit 5 console launcher,
+                                  Go 1.27.4 + staticcheck 2026.2.2,
+                                  CPython 3.12.16 + pytest + pyright,
+                                  Rust 1.99 + clippy)
+bin/test [--update]               build, snapshots, explorer checks, every
+                                  language's checker and tests
+docs/design.md, docs/findings.md  this file; the dated findings log
+```
+
+## 5. Development workflow
+
+- Everything runs through Docker; nothing is installed on the host:
+  `bin/dev lake build`, `bin/dev lake exe leanto list Examples.Billing`.
+  The toolchain is cached in the `leanto-elan-toolchains` volume.
+- `bin/test` runs every check; `bin/test --update` rewrites the snapshots
+  (review the diff, it is the change in generated code).
+- `bin/dev` runs as the host user. Test runners live in the dev image
+  (Node + tsc, Ruby 3.4 + Minitest, CPython 3.12.16 + pytest + pyright, Go,
+  JDK 25 + JUnit, Rust 1.99 + clippy, all pinned); nothing is installed on the host.
+- `leanto gen <Module> --to go --out <dir> [--module <path>]` writes a Go
+  module (`go.mod` saying `go 1.23`, default path `leanto.gen`): one package
+  per Lean module (`examples/paxos`), runtime package `rt`. bin/test runs
+  `gofmt -l`, `go vet`, `staticcheck -checks all`, `go build` on it, then
+  `go test` in tests/go. The image compiles the standard library into its
+  GOCACHE, so a fresh container does not rebuild it (`GOPROXY=off`,
+  `GOTOOLCHAIN=local`: nothing is downloaded at test time).
+- Java: Temurin JDK 25 and the JUnit 5 console launcher are in the dev
+  image (pinned, checksummed). bin/test runs `javac --release 25 -Xlint:all
+  -Werror` over the generated code and the tests, then JUnit. Each `gen`
+  root writes only the library code it reaches, so a second root would
+  need its own output tree and compilation, never the same directory; that
+  is why every test input hangs off the one root `Fixtures`.
+- Python: `leanto gen <Module> --to py --out <dir>` writes a package; import
+  it as e.g. `gen.examples.billing`, `gen.fixtures.spike`.
+- Rust: `leanto gen <Module> --to rs --out <dir>` writes a Cargo crate
+  (`Cargo.toml`, `src/lib.rs` with one module per Lean module, `src/rt.rs`).
+  Rust builds go to `.lake/rs-target`; the crates.io registry is cached in the
+  `leanto-cargo-registry` volume, and `tests/rs/Cargo.lock` pins the
+  dependencies.
+- `leanto gen <Module> --to ts|rb|py|java|go|rs --out <dir>`. A new backend ports every
+  `tests/ts/*.test.ts` with the same expected values and replays the shared
+  vectors in `tests/vectors/`; `bin/test` runs all of them.
+- **Exploring models** (`leanto explore`; library `Leanto/Explore/Core.lean`,
+  models `Examples/Explore/`, not imported by `Examples`): a bounded
+  exhaustive explorer, Alloy's small-scope idea for Lean state machines. It
+  enumerates every reachable state of a model (BFS, compiled, 64-bit
+  fingerprints as in TLC, or `--exact`) and answers with the SHORTEST run.
+  It finds bugs and distinguishing scenarios; it never proves anything.
+  ```
+  bin/dev lake exe leanto explore list                       # models, properties
+  bin/dev lake exe leanto explore paxos --nodes 2 violates agreement
+  bin/dev lake exe leanto explore paxos witness someDecided
+  bin/dev lake exe leanto explore paxos differ agreement stableAgreement
+  bin/dev lake exe leanto explore paxos-own-value --nodes 2 violates agreement
+  bin/dev lake exe leanto explore paxos --nodes 2 scenario "n0 proposes v0" "deliver n0→n1 prepare 1.0"
+  bin/dev lake exe leanto explore raft --requests 1 --heartbeats 1 violates stateMachineSafety
+  ```
+  Bounds: `--nodes --proposers --timeouts` (Paxos), `--nodes --timeouts
+  --heartbeats --requests --restarts` (Raft); search limits `--depth`,
+  `--max-states`; `--json` for tools. The last line says whether every
+  reachable state was explored or a limit cut the search; time and
+  states/s go to stderr. A model is `Leanto.Explore.Model` (initial states, enabled
+  events, step, printers, optional `canon` for symmetry); properties are
+  `Property.ofState`/`ofStep` run invariants. Models are built on the
+  protocol's own `step`. Speed: 100-170k states/s for Paxos and ~35k for
+  Raft, at ~200 bytes per state; 3 GB holds about 10M Paxos states.
+  Reach: Paxos 2 nodes × 2 proposers: 49,696 states, complete in 0.6 s.
+  3 nodes × 1 proposer × 1 timeout: 11.3M states, complete. 3 × 2, no
+  timeouts: depth 18 (8.7M states, 86 s) is the practical limit. Raft 3
+  nodes: 3 timeouts complete (206k), or 2 timeouts + 1 heartbeat + 1
+  request complete (75k); 3 + 1 + 1 doesn't finish in 5 minutes.
+- Keep commits small and buildable. `lake build` must pass on every commit.
+- Lean compiler internals (LCNF APIs) change between releases. Pin the
+  toolchain; when bumping it, re-run snapshots and fix breakage in one commit.
+
+## 6. Milestones
+
+Status on 2026-11-28. The milestones were planned for TS, Ruby and Python;
+Java, Go and Rust were added on the way and are at the same level as the
+first three.
+
+| Milestone | Status |
+|---|---|
+| M0 frontend + Core IR | **done** (2026-11-27) |
+| M1 types + JSON codecs | **types done** in all six languages; **JSON codecs not done** (tests decode vectors by hand) |
+| M2 pure functions + conformance | **mostly done**: pure functions, runtimes for §3.4, Lean-computed vectors (Paxos, Raft, Semantics) replayed in all six languages, differential corpus (VERINA). **Not done**: `leanto vectors` (vectors from random inputs per exported function) |
+| M3 `Except`/`Id` do-blocks | **done, first cut**: `let mut`, `for`, early `return`, `Except` lowered to loops/results (findings.md, "Do-blocks") |
+| M4 `Step` workflows | **not started** |
+| M5 the agent loop | **partly**: Specs/Proofs for Paxos and Raft and the axiom check exist; no Specs↔Proofs pairing check, adapters, schema check, `leanto replay`, PR summaries |
+| (new) explorer | **done**: `leanto explore`, Paxos and Raft models, mutants |
+
+### M0: frontend spike + Core IR (done 2026-11-27)
+Done when `leanto dump-ir Examples.Billing` prints stable JSON IR for every
+`@[leanto]` decl in `Examples/Billing.lean`, checked by snapshot tests.
+
+Status: done for `Examples/Billing.lean` and `Examples/Spike.lean` (now
+`Fixtures/Spike.lean`), and
+further than planned: a TypeScript backend (`leanto gen <Module> --to ts
+--out <dir>`) whose output passes `tsc` with the strictest settings and
+node:test behaviour tests. Supported today: structures (generic too),
+enums, tagged unions, `Nat`/`String`/`Bool`/`List`/`Array`/`Prod`, `match`,
+`if`, join points (variables assigned in each branch, then fall-through),
+closures, self tail calls (loops), calls between user functions, proofs and
+`Prop` arguments erased. Gaps found on the way are in findings.md ("After M0").
+
+Tasks:
+1. **Spike: obtain LCNF for a tagged decl.** Find the v4.36.0 API for getting a
+   base-phase LCNF `Decl` for a definition, including ones from imported
+   modules. Look in `src/Lean/Compiler/LCNF/` (e.g. `toDecl`, the base/mono
+   decl environment extensions, `CompilerM`, `PassManager`). Stored LCNF may
+   only exist for some decls; if so, run `toDecl` plus the needed early passes
+   on demand inside `CoreM` (`Lean.Core.CoreM.toIO`). Write findings into this
+   file (findings.md) before building on them.
+2. Define `Leanto.IR` (types, decls, exprs, stmts) with `ToJson`.
+3. Lower types: structures, enum-like inductives, tagged unions, the base types
+   in §3.3. Use the kernel `InductiveVal`/`ConstructorVal` for type decls.
+4. Lower functions for a tiny subset: params, `let`, `cases` → `match_`,
+   literals, calls, field projection, `Nat` arithmetic → runtime prims.
+5. Located errors for anything outside the subset (decl name + source range).
+6. `leanto dump-ir <Module>` CLI command; snapshot tests under `tests/ir/`
+   (compare output to committed `.json`; a `--update` flag rewrites them).
+
+### M1: types + JSON codecs in TS, Ruby, Python
+Lean-generated sample values round-trip through all three codecs. Type checkers
+(`tsc --noEmit`, `pyright`) are clean on generated output.
+
+### M2: pure functions + conformance
+`leanto vectors` evaluates exported functions in Lean on random inputs (Plausible
+or a hand-written generator) and writes JSON; vitest/pytest/Minitest runners
+replay them. Runtime primitives from §3.4 implemented and covered, including
+negative division and nested options.
+
+### M3: `Except` and `Id` do-blocks
+`let mut`, `for`, `while`, `break`, `continue`, early `return` lowered to loops.
+No recursion-limit failures on long lists.
+
+### M4: `Step` workflows
+A refund workflow example runs end to end in all three languages with sample
+interpreters; trace-based vectors (given these responses, expect these requests).
+
+### M5: the agent loop
+`Specs/` ↔ `Proofs/` check, `#print axioms` check, generated adapters + schema
+check against `db/schema.rb`, `leanto replay <incident.json>`, PR spec summary,
+a `CLAUDE.md` snippet for host repos.
+
+## 7. Decisions log
+- Name: **leanto** (Lean *to* X). Packages planned: `leanto`, `leanto-ts`,
+  `leanto-rb`, `leanto-py`. Lean FRO's trademark policy allows "Lean" in
+  package names for compatible tools; don't imply official status or adapt the
+  Lean logo.
+- Six backends share one Core IR (2026-11-28: TS, Ruby, Python, Java, Go,
+  Rust); a backend that renames identifiers calls `IR.disambiguate` and
+  `FnDecl.uniqueLocals` (findings.md, "Corpus bugs fixed").
+- First backends: TypeScript, Ruby, Python, sharing one Core IR. **TypeScript
+  goes first, end to end** (2026-11-27); the Core IR still respects Python's
+  constraints (statement-only `match`, single-expression lambdas) so the
+  other two can follow without IR changes.
+- Input is LCNF base phase, produced on demand by leanto (`toDecl` without
+  `@[csimp]`, then early base passes with no inlining of definitions), not
+  the stored `baseExt` decls (M0 spike, 2026-11-27; findings.md).
+- Backends written in Lean; Core IR has a JSON form for debugging.
+- Big integers everywhere; JSON encodes them as strings.
+- Dev toolchain runs in Docker.
+- License: MIT (2026-11-28). The vendored corpus keeps its own Apache-2.0
+  license (corpus/README.md).
+- Layout (2026-11-28): `Examples/` holds only showcase programs; every test
+  input is in `Fixtures/`, generated from one root into `tests/<lang>/gen`;
+  the explorer is part of the library and the `leanto` CLI.
+- Positioning (2026-11-27): build our own compiler. Its edge over leanfran is
+  native host values (no per-call conversion, no emulated Lean heap), stable
+  diffs, typed output and located diagnostics; readability is a side effect,
+  not the pitch. Plus Ruby and the spec/proof workflow (see §1, "Positioning").

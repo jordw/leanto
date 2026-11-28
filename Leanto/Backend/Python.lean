@@ -6,7 +6,7 @@ import Leanto.Backend.Ruby
 /-!
 # Python backend
 
-Prints Core IR as typed Python 3.12 over native values (plan.md §3.3),
+Prints Core IR as typed Python 3.12 over native values (docs/design.md §3.3),
 mirroring the TypeScript and Ruby printers: structures are
 `@dataclass(frozen=True, slots=True)` classes built with keywords, enum-like
 inductives are `Literal["a", "b"]` aliases over strings, other inductives are

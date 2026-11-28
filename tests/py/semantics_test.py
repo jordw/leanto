@@ -1,0 +1,102 @@
+"""Semantics every runtime must preserve (Fixtures/Semantics.lean, docs/design.md
+§3.4; port of tests/ts/semantics.test.ts): Nat truncating subtraction, division
+by zero, Euclidean Int division, UIntN wrapping and shifts modulo the width,
+String.length in code points, an enum switch into a join point, simultaneous
+assignment, closures in loops. Replays every case of
+tests/vectors/semantics.json, whose expected values Lean computed
+(tests/vectors/Semantics.lean)."""
+
+import json
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+from gen.fixtures import semantics as S
+
+CASES: list[dict[str, Any]] = json.loads((Path(__file__).parent / "../vectors/semantics.json").read_text())
+
+
+def nat(v: Any) -> int:
+    return int(v)
+
+
+def nats(v: Any) -> tuple[int, ...]:
+    return tuple(int(s) for s in v)
+
+
+def enc(v: Any) -> Any:
+    """Encodes a generated value back into the vectors' JSON form."""
+    if isinstance(v, bool) or isinstance(v, str):
+        return v
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, tuple | list):
+        return [enc(x) for x in v]  # pyright: ignore[reportUnknownVariableType]
+    raise TypeError(f"cannot encode {v!r}")
+
+
+def flat(t: Any, width: int) -> list[Any]:
+    """Flattens a right-nested `A × B × …` of `width` components."""
+    out: list[Any] = []
+    for _ in range(width - 1):
+        out.append(enc(t[0]))
+        t = t[1]
+    out.append(enc(t))
+    return out
+
+
+FNS: dict[str, Callable[[list[Any]], Any]] = {
+    "natArith": lambda a: flat(S.nat_arith(nat(a[0]), nat(a[1])), 5),
+    "natCmp": lambda a: flat(S.nat_cmp(nat(a[0]), nat(a[1])), 4),
+    "natShifts": lambda a: flat(S.nat_shifts(nat(a[0]), nat(a[1])), 2),
+    "intArith": lambda a: flat(S.int_arith(nat(a[0]), nat(a[1])), 5),
+    "intCmp": lambda a: flat(S.int_cmp(nat(a[0]), nat(a[1])), 2),
+    "intUnary": lambda a: flat(S.int_unary(nat(a[0])), 3),
+    "u8Arith": lambda a: flat(S.u8_arith(nat(a[0]), nat(a[1])), 5),
+    "u8Bits": lambda a: flat(S.u8_bits(nat(a[0]), nat(a[1])), 5),
+    "u8Cmp": lambda a: flat(S.u8_cmp(nat(a[0]), nat(a[1])), 2),
+    "u8Unary": lambda a: flat(S.u8_unary(nat(a[0])), 2),
+    "u8OfNat": lambda a: enc(S.u8_of_nat(nat(a[0]))),
+    "u16Arith": lambda a: flat(S.u16_arith(nat(a[0]), nat(a[1])), 5),
+    "u16Bits": lambda a: flat(S.u16_bits(nat(a[0]), nat(a[1])), 5),
+    "u16Cmp": lambda a: flat(S.u16_cmp(nat(a[0]), nat(a[1])), 2),
+    "u16Unary": lambda a: flat(S.u16_unary(nat(a[0])), 2),
+    "u16OfNat": lambda a: enc(S.u16_of_nat(nat(a[0]))),
+    "u32Arith": lambda a: flat(S.u32_arith(nat(a[0]), nat(a[1])), 5),
+    "u32Bits": lambda a: flat(S.u32_bits(nat(a[0]), nat(a[1])), 5),
+    "u32Cmp": lambda a: flat(S.u32_cmp(nat(a[0]), nat(a[1])), 2),
+    "u32Unary": lambda a: flat(S.u32_unary(nat(a[0])), 2),
+    "u32OfNat": lambda a: enc(S.u32_of_nat(nat(a[0]))),
+    "u64Arith": lambda a: flat(S.u64_arith(nat(a[0]), nat(a[1])), 5),
+    "u64Bits": lambda a: flat(S.u64_bits(nat(a[0]), nat(a[1])), 5),
+    "u64Cmp": lambda a: flat(S.u64_cmp(nat(a[0]), nat(a[1])), 2),
+    "u64Unary": lambda a: flat(S.u64_unary(nat(a[0])), 2),
+    "u64OfNat": lambda a: enc(S.u64_of_nat(nat(a[0]))),
+    "u64PairsEq": lambda a: enc(S.u64_pairs_eq(nats(a[0]), nats(a[1]))),
+    "strLen": lambda a: enc(S.str_len(a[0])),
+    "pick": lambda a: enc(S.pick(a[0], nat(a[1]))),
+    "swapLoop": lambda a: flat(S.swap_loop(nat(a[0]), nat(a[1]), nat(a[2])), 2),
+    "captureLoop": lambda a: enc(S.capture_loop(nats(a[0]))),
+    "closures": lambda a: enc(S.closures(nats(a[0]))),
+    "selfRefs": lambda a: enc(S.self_refs(nats(a[0]))),
+    "adders": lambda a: enc(S.adders(nats(a[0]), nat(a[1]))),
+    "pickers": lambda a: enc(S.pickers(nats(a[0]), nat(a[1]))),
+}
+
+
+def test_every_vector_matches_lean() -> None:
+    failures: list[str] = []
+    for c in CASES:
+        f = FNS.get(c["fn"])
+        if f is None:
+            failures.append(f"unknown fn {c['fn']}")
+            continue
+        try:
+            actual = f(c["args"])
+        except Exception as e:  # noqa: BLE001 - reported as a failure
+            actual = f"raised {e!r}"
+        if actual != c["result"]:
+            failures.append(f"{c['fn']}({json.dumps(c['args'])}): expected {json.dumps(c['result'])}, "
+                            f"got {json.dumps(actual)}")
+    assert failures == []
+    assert len(CASES) > 7000

@@ -1,10 +1,11 @@
 # corpus/: measuring leanto on existing Lean programs
 
 A corpus of small Lean 4 programs written by others, used to measure how much
-real Lean leanto lowers, and whether the generated TypeScript, Ruby, Java, Go
-and Python reproduce Lean's results and pass the checkers bin/test runs (tsc
-strict, ruby -wc, javac -Xlint:all -Werror, gofmt/go vet/staticcheck,
-pyright --strict; a checker failure counts as a failure, kind `check`). Results: [REPORT.md](REPORT.md) (generated) and
+real Lean leanto lowers, and whether the generated TypeScript, Ruby, Python,
+Java, Go and Rust reproduce Lean's results and pass the checkers bin/test runs
+(tsc strict, ruby -wc, pyright --strict, javac -Xlint:all -Werror,
+gofmt/go vet/staticcheck, cargo clippy -D warnings; a checker failure counts
+as a failure, kind `check`). Results: [REPORT.md](REPORT.md) (generated) and
 [results.json](results.json). Run with `bin/corpus` (not part of `bin/test`).
 
 ## Source
@@ -39,7 +40,7 @@ specs and proofs do), so few tasks were lost to it.
   `Corpus` (lakefile.toml, `srcDir = "corpus"`). Not a default target and not
   imported by `Examples.lean`, so `lake build`, `bin/test` and the snapshots
   are unaffected. `lake build Corpus` builds it.
-- `Corpus/Enc.lean`: JSON encoding of arguments and results (plan.md §3.5).
+- `Corpus/Enc.lean`: JSON encoding of arguments and results (docs/design.md §3.5).
 - `vectors/<id>.lean` → `vectors/<id>.json`: Lean's own results on every
   test.json input (`{"args", "result"}` per case), like tests/vectors.
 - `harness/`: one harness per language. Each finds the generated function by

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Measure leanto on the vendored corpus (corpus/README.md). Not part of
-# bin/test: it takes ~11 minutes on 2 cores. Steps, all in the dev container:
+# bin/test: it takes ~30 minutes on 2 cores. Steps, all in the dev container:
 #   1. lake build (leanto) and lake build Corpus (the vendored tasks)
 #   2. corpus/run.mjs: per function, Lean's results (corpus/vectors/*.json),
 #      dump-ir (lowered or not, and why), then generated TS, Ruby, Java, Go,

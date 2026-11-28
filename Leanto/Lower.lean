@@ -6,7 +6,7 @@ import Leanto.Lcnf
 /-!
 # LCNF → Core IR
 
-Lowers the `early` LCNF of `Leanto.Lcnf` (plan.md §3.1, §8) to `Leanto.IR`.
+Lowers the `early` LCNF of `Leanto.Lcnf` (docs/design.md §3.1, docs/findings.md) to `Leanto.IR`.
 Starting from the `@[leanto]` declarations, it follows calls into other user
 functions and the types they mention, so the result is closed apart from the
 runtime primitives in `prims`.
@@ -336,7 +336,7 @@ partial def lowerTy (fvars : Std.HashMap FVarId String) (bvars : List String) (e
     | n, as =>
       let env ← getEnv
       if effectTypes.contains n then
-        throwError "`{n}` is not allowed in exported code: effects (`IO`, `ST`, …) stay in the host app (plan.md §3.6–3.7)"
+        throwError "`{n}` is not allowed in exported code: effects (`IO`, `ST`, …) stay in the host app (docs/design.md §3.6–3.7)"
       if internalTypes.contains n then
         throwError "`{n}` (a Lean runtime type) is not supported"
       let some (.inductInfo _) := env.find? n | throwError "unsupported type `{e}`"
@@ -548,7 +548,7 @@ def lowerConst (n : Name) (args : Array (Arg .pure)) : FnM IR.Expr := do
   | ``Except.error => prim "except_error"
   | ``Array.mk => prim "array_to_list"
   | ``Std.HashMap.mk => return .prim "map_empty" []
-  -- `Decidable` is a `Bool` at run time (plan.md §3.2): never build the
+  -- `Decidable` is a `Bool` at run time (docs/design.md §3.2): never build the
   -- structure (`Decidable.intro b proof` is `b`)
   | ``Decidable.isTrue => return .lit (.bool true)
   | ``Decidable.isFalse => return .lit (.bool false)
@@ -674,7 +674,7 @@ partial def lowerCode (c : Code .pure) : FnM (List Stmt) := do
       modify fun s => { s with jpFns := s.jpFns.insert decl.fvarId n }
       return .let_ n fnTy (.lambda lam.1 t lam.2) :: (← lowerCode k)
     -- A join point becomes variables assigned by each `goto` followed by its
-    -- body: control falls through to it (plan.md §3.2).
+    -- body: control falls through to it (docs/design.md §3.2).
     let mut declares := #[]
     let mut ps := #[]
     for p in decl.params do

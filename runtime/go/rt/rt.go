@@ -5,7 +5,7 @@
 //
 // It holds Lean's number types (Nat, Int), the generic containers the
 // generated code is typed with (Option, Except, Pair, HashMap), and the
-// operations whose Go behaviour differs from Lean's (plan.md §3.4).
+// operations whose Go behaviour differs from Lean's (docs/design.md §3.4).
 //
 // Every value is immutable. Slices are shared freely, so no function here
 // writes to a slice it did not allocate itself: appends start from

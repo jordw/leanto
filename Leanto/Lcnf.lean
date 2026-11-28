@@ -4,7 +4,7 @@ import Leanto.Attr
 /-!
 # Obtaining LCNF for exported declarations
 
-leanto's frontend input. See plan.md §8 ("LCNF input") for why each stage
+leanto's frontend input. See docs/findings.md ("LCNF input") for why each stage
 looks the way it does. In short:
 
 * `stored`: the base-phase `Decl` persisted in `baseExt` by the real

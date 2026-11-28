@@ -1,7 +1,7 @@
 import Lean.Data.Json
 import Std.Data.HashMap
 
-/-! JSON encoding of corpus arguments and results, following plan.md §3.5:
+/-! JSON encoding of corpus arguments and results, following docs/design.md §3.5:
 integers as decimal strings, tuples as arrays, `Option` as `null`/value
 (a nested option boxes its inner value as `{"some": …}`), `Char` as a
 one-character string. Used only by the corpus vectors (corpus/vectors), never

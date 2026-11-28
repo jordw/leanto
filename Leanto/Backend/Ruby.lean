@@ -5,7 +5,7 @@ import Leanto.Backend.TS
 /-!
 # Ruby backend
 
-Prints Core IR as Ruby over native values (plan.md §3.3), mirroring the
+Prints Core IR as Ruby over native values (docs/design.md §3.3), mirroring the
 TypeScript printer: structures are `Data.define` classes built with keywords,
 enum-like inductives are symbols, other inductives are a module holding one
 `Data` class per constructor, `Option` is `nil`, `Except` is

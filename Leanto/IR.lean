@@ -5,7 +5,7 @@ import Std.Data.HashSet
 /-!
 # Core IR
 
-leanto's language-neutral intermediate form (plan.md §3.2). Typed and
+leanto's language-neutral intermediate form (docs/design.md §3.2). Typed and
 statement-oriented, so every backend (TypeScript first, then Ruby and Python,
 which has statement-only `match` and single-expression lambdas) can print it
 directly. Every operation on builtin types is a `prim` with a stable name; each
