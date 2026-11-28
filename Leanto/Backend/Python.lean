@@ -67,7 +67,7 @@ def builtins : List String := [
 
 /-- Names every generated module may import at its top. -/
 def moduleLevel : List String := [
-  "rt", "functools", "dataclass", "replace", "Literal", "Callable", "annotations"]
+  "rt", "functools", "dataclass", "replace", "Literal", "Callable", "Mapping", "annotations"]
 
 def escape (s : String) : String :=
   if keywords.contains s || builtins.contains s || moduleLevel.contains s then s ++ "_" else s
@@ -75,7 +75,7 @@ def escape (s : String) : String :=
 /-- A function or local: `unitCents` → `unit_cents` (as in Ruby). -/
 def snakeId (n : String) : String :=
   let s := Ruby.snake (TS.sanitize n)
-  escape (if s.isEmpty then "x" else if (s.get 0).isDigit then "n" ++ s else s)
+  escape (if s.isEmpty then "x" else if s.front.isDigit then "n" ++ s else s)
 
 /-- A dataclass field: only keywords need escaping. -/
 def member (n : String) : String :=
@@ -180,6 +180,7 @@ partial def ty : Ty → PM String
   | .option t => return s!"{← ty t} | None"
   | .except e a => return s!"{← rt "Except"}[{← ty e}, {← ty a}]"
   | .prod a b => return s!"tuple[{← ty a}, {← ty b}]"
+  | .map k v => return s!"{← useStd "Mapping"}[{← ty k}, {← ty v}]"
   | .fn as r => return s!"{← useStd "Callable"}[[{", ".intercalate (← as.mapM ty)}], {← ty r}]"
   | .named n [] => useSymbol n
   | .named n as => return s!"{← useSymbol n}[{", ".intercalate (← as.mapM ty)}]"
@@ -193,6 +194,7 @@ partial def substTy (s : List (String × Ty)) : Ty → Ty
   | .option t => .option (substTy s t)
   | .except e a => .except (substTy s e) (substTy s a)
   | .prod a b => .prod (substTy s a) (substTy s b)
+  | .map k v => .map (substTy s k) (substTy s v)
   | .fn as r => .fn (as.map (substTy s)) (substTy s r)
   | .named n as => .named n (as.map (substTy s))
   | t => t
@@ -201,7 +203,7 @@ partial def substTy (s : List (String × Ty)) : Ty → Ty
 partial def tyVars : Ty → List String
   | .var n => [n]
   | .list t | .array t | .option t => tyVars t
-  | .except a b | .prod a b => tyVars a ++ tyVars b
+  | .except a b | .prod a b | .map a b => tyVars a ++ tyVars b
   | .fn as r => as.flatMap tyVars ++ tyVars r
   | .named _ as => as.flatMap tyVars
   | _ => []
@@ -296,28 +298,45 @@ partial def fnValue (ps : List (String × Ty)) (ret : Ty) (body : List Stmt) : P
   let captures := (countBlock none {} body).toList.any fun (n, _) =>
     ctx.loopBound.contains n && !ps.any (·.1 == n)
   match body with
+  -- `fun x y => f x y` is `f`
+  | [.return_ (.call f as)] =>
+    let isParam (p : String × Ty) (a : IR.Expr) : Bool := match a with | .var v => v == p.1 | _ => false
+    if !ps.isEmpty && as.length == ps.length && (ps.zip as).all (fun (p, a) => isParam p a) then
+      return (← useSymbol f, 17)
+  | _ => pure ()
+  match body with
   | [.return_ e] =>
     if !captures then
-      let ps ← ps.mapM fun (n, t) => do addLocal n t; localId n
-      let head := if ps.isEmpty then "lambda" else s!"lambda {", ".intercalate ps}"
-      return (s!"{head}: {← expr e 1}", 1)
+      let r ← noHoist do
+        let ps ← ps.mapM fun (n, t) => do addLocal n t; localId n
+        let head := if ps.isEmpty then "lambda" else s!"lambda {", ".intercalate ps}"
+        return s!"{head}: {← expr e 1}"
+      if let some l := r then return (l, 1)
   | _ => pure ()
   let name ← freshFn
   let d ← defText name ps ret body
   modify fun st => { st with pending := st.pending.push d }
   return (name, 17)
 
+/-- Run `act` unless it needs a local `def` (which could not see the names
+bound inside the expression being printed, such as lambda parameters). -/
+partial def noHoist (act : PM α) : PM (Option α) := do
+  let s0 ← get
+  let r ← act
+  if (← get).pending.size > s0.pending.size then
+    set s0
+    return none
+  return some r
+
 /-- `f` as a one-element comprehension: `some (x, body)` when `f` is a
 one-parameter lambda literal with a one-expression body. -/
 partial def elemLambda (f : IR.Expr) (prec : Nat) : PM (Option (String × String)) := do
   match f with
   | .lambda [(p, t)] _ [.return_ e] =>
-    let ctx ← read
-    if (countExpr none {} e).toList.any (fun (n, _) => ctx.loopBound.contains n && n != p) then
-      -- captured loop state is fine here: a comprehension runs immediately
-      pure ()
-    addLocal p t
-    return some (← localId p, ← expr e prec)
+    noHoist do
+      addLocal p t
+      let x ← if (countExpr none {} e).contains p then localId p else pure "_"
+      return (x, ← expr e prec)
   | _ => return none
 
 partial def exprP : IR.Expr → PM (String × Nat)
@@ -417,11 +436,27 @@ partial def uintPrim (op : String) (as : List IR.Expr) : PM (Option (String × N
 /-- `tuple(body for x in xs)`-style helpers over a one-parameter lambda
 literal, else `whole (f, xs)` over the function value. -/
 partial def overElems (f xs : IR.Expr) (bodyPrec : Nat)
-    (lit : String → String → String → String) (whole : String → String → String) : PM String := do
-  let xsS ← expr xs 3
+    (lit : String → String → String → String) (whole : String → String → String)
+    (range : Option (IR.Expr × IR.Expr) := none) : PM String := do
+  let xsS ← match range with
+    | some (a, b) => rangeOf xs a b
+    | none => expr xs 3
   match ← elemLambda f bodyPrec with
   | some (x, b) => return lit x b xsS
-  | none => return whole (← expr f 1) (← expr xs 1)
+  | none => return whole (← expr f 1) xsS
+
+/-- `start`/`stop` arguments that cover the whole array `xs`. -/
+partial def fullRange (xs a b : IR.Expr) : Bool :=
+  match a, b with
+  | .lit (.nat 0), .prim "array_size" [ys] => (Expr.toJson xs).compress == (Expr.toJson ys).compress
+  | _, _ => false
+
+/-- `xs[start:stop]` (Python clamps `stop` to the size and an empty range is
+empty, as Lean's `Array` functions do), or `xs` for the whole array. -/
+partial def rangeOf (xs a b : IR.Expr) : PM String := do
+  if fullRange xs a b then return ← expr xs 3
+  let lo ← match a with | .lit (.nat 0) => pure "" | _ => expr a 1
+  return s!"{← expr xs 16}[{lo}:{← expr b 1}]"
 
 partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   if let some (_, o, p, isCmp) := binOps.find? (·.1 == op) then
@@ -468,11 +503,13 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "list_find", [p, xs] =>
     return (← overElems p xs 3 (fun x b xs => s!"next(({x} for {x} in {xs} if {b}), None)")
       (fun p xs => s!"next(filter({p}, {xs}), None)"), 16)
-  | "list_zip_with", [f@(.lambda [(a, ta), (b, tb)] _ [.return_ e]), xs, ys] =>
-    if (countExpr none {} e).toList.any (fun (n, _) => (n == a || n == b) && false) then
-      return (s!"tuple(map({← expr f 1}, {← args [xs, ys]}))", 16)
-    addLocal a ta; addLocal b tb
-    return (s!"tuple({← expr e 2} for {← localId a}, {← localId b} in zip({← args [xs, ys]}))", 16)
+  | "list_zip_with", [.lambda [(a, ta), (b, tb)] _ [.return_ e], xs, ys] =>
+    let r ← noHoist do
+      addLocal a ta; addLocal b tb
+      return s!"tuple({← expr e 2} for {← localId a}, {← localId b} in zip({← args [xs, ys]}))"
+    match r with
+    | some r => return (r, 16)
+    | none => return (s!"tuple(map({← args [as[0]!, xs, ys]}))", 16)
   | "list_zip_with", [f, xs, ys] => return (s!"tuple(map({← args [f, xs, ys]}))", 16)
   | "list_length", [xs] | "array_size", [xs] => return (s!"len({← expr xs 1})", 16)
   | "list_reverse", [xs] => return (s!"{← expr xs 16}[::-1]", 16)
@@ -514,6 +551,36 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "array_to_list_aux", [xs, acc] => return (s!"{← expr acc 11} + {← expr xs 12}", 11)
   | "array_get", [xs, i] => return (s!"{← expr xs 16}[{← expr i 1}]", 16)
   | "nat_repr", [n] => return (s!"str({← expr n 1})", 16)
+  | "array_all", [xs, p, a, b] =>
+    return (← overElems p xs 2 (fun x b xs => s!"all({b} for {x} in {xs})")
+      (fun p xs => s!"all(map({p}, {xs}))") (some (a, b)), 16)
+  | "array_any", [xs, p, a, b] =>
+    return (← overElems p xs 2 (fun x b xs => s!"any({b} for {x} in {xs})")
+      (fun p xs => s!"any(map({p}, {xs}))") (some (a, b)), 16)
+  | "array_filter", [p, xs, a, b] =>
+    return (← overElems p xs 3 (fun x b xs => s!"tuple({x} for {x} in {xs} if {b})")
+      (fun p xs => s!"tuple(filter({p}, {xs}))") (some (a, b)), 16)
+  | "array_foldl", [f, init, xs, a, b] =>
+    let fS ← expr f 1
+    return (s!"{← useStd "functools"}.reduce({fS}, {← rangeOf xs a b}, {← expr init 1})", 16)
+  | "array_extract", [xs, a, b] =>
+    if fullRange xs a b then exprP xs else return (← rangeOf xs a b, 16)
+  | "array_erase_idx_bang", [xs, i] => return (s!"{← rt "array_erase_idx_bang"}({← args [xs, i]})", 16)
+  | "array_modify", [xs, i, f] => return (s!"{← rt "array_modify"}({← args [xs, i, f]})", 16)
+  | "array_get_d", [xs, i, d] => return (s!"{← rt "array_get_d"}({← args [xs, i, d]})", 16)
+  | "list_merge_sort", [xs, le] => return (s!"{← rt "merge_sort"}({← args [xs, le]})", 16)
+  | "map_empty", [] => return ("{}", 17)
+  | "map_insert", [m, k, v] => return (s!"{← rt "map_insert"}({← args [m, k, v]})", 16)
+  | "map_insert_if_new", [m, k, v] => return (s!"{← rt "map_insert_if_new"}({← args [m, k, v]})", 16)
+  | "map_get", [m, k] => return (s!"{← expr m 16}.get({← expr k 1})", 16)
+  | "map_get_present", [m, k] => return (s!"{← expr m 16}[{← expr k 1}]", 16)
+  | "map_get_d", [m, k, d] => return (s!"{← rt "map_get_d"}({← args [m, k, d]})", 16)
+  | "map_contains", [m, k] => return (s!"{← expr k 7} in {← expr m 7}", 6)
+  | "map_erase", [m, k] => return (s!"{← rt "map_erase"}({← args [m, k]})", 16)
+  | "map_size", [m] => return (s!"len({← expr m 1})", 16)
+  | "map_is_empty", [m] => return (s!"len({← expr m 1}) == 0", 6)
+  | "map_alter", [m, k, f] => return (s!"{← rt "map_alter"}({← args [m, k, f]})", 16)
+  | "map_modify", [m, k, f] => return (s!"{← rt "map_modify"}({← args [m, k, f]})", 16)
   | "option_none", [] => return ("None", 17)
   | "option_some", [x] => exprP x
   | "prod_mk", [a, b] => return (s!"({← args [a, b]})", 17)
@@ -545,7 +612,7 @@ partial def stmt (s : Stmt) (ind : Nat) : PM String := withReader ({ · with ind
 would be too narrow)? -/
 partial def needsAnnot : IR.Expr → Bool
   | .prim "list_nil" _ | .prim "array_empty" _ | .prim "option_none" _ | .prim "except_ok" _
-  | .prim "except_error" _ | .lit .unit => true
+  | .prim "except_error" _ | .prim "map_empty" _ | .lit .unit => true
   | .construct .. => true
   | _ => false
 
@@ -624,10 +691,10 @@ partial def matchStmt (d : IR.Expr) (t : Ty) (arms : List Arm) (dflt : Option (L
       (tyA tyB : String → Ty) : PM String := do
     let (bsA, bodyA) := armOf arms dflt a
     let (bsB, bodyB) := armOf arms dflt b
-    let partA := if bodyA.isEmpty then "" else
-      s!"{← binds bsA bodyA accessA tyA (ind + 1)}{← block bodyA (ind + 1)}"
-    let partB := if bodyB.isEmpty then "" else
-      s!"{← binds bsB bodyB accessB tyB (ind + 1)}{← block bodyB (ind + 1)}"
+    let partA ← if bodyA.isEmpty then pure "" else
+      pure s!"{← binds bsA bodyA accessA tyA (ind + 1)}{← block bodyA (ind + 1)}"
+    let partB ← if bodyB.isEmpty then pure "" else
+      pure s!"{← binds bsB bodyB accessB tyB (ind + 1)}{← block bodyB (ind + 1)}"
     if partA.isEmpty && partB.isEmpty then return ""
     if partA.isEmpty then return s!"{pad}if {notCond}:\n{partB}"
     if partB.isEmpty then return s!"{pad}if {cond}:\n{partA}"
@@ -653,12 +720,12 @@ partial def matchStmt (d : IR.Expr) (t : Ty) (arms : List Arm) (dflt : Option (L
   | .named n targs =>
     let decl := (← read).types[n]?
     let isEnum := match decl with | some (.enum ..) => true | _ => false
-    let (tparams, ctors) := match decl with
-      | some (.union _ ps cs) => (ps, cs.map (·.name))
+    let (tparams, ctors) : List String × List String := match decl with
+      | some (.union _ ps cs) => (ps, cs.map Ctor.name)
       | some (.enum _ cs) => ([], cs)
       | _ => ([], [])
     let ctorFields (c : String) : List Field := match decl with
-      | some (.union _ _ cs) => (cs.find? (·.name == c)).map (·.fields) |>.getD []
+      | some (.union _ _ cs) => (cs.find? (fun (k : Ctor) => k.name == c)).map (·.fields) |>.getD []
       | _ => []
     if arms.isEmpty then
       return ← block (dflt.getD [.unreachable_]) ind
@@ -668,7 +735,7 @@ partial def matchStmt (d : IR.Expr) (t : Ty) (arms : List Arm) (dflt : Option (L
       let pat ← if isEnum then pure (strLit c) else do
         let cls ← useSymbol (n ++ Name.mkSimple c)
         let counts := countBlock none {} b
-        let fty (f : String) : Ty := ((ctorFields c).find? (·.name == f)).map (substTy sub ·.ty) |>.getD .unit
+        let fty (f : String) : Ty := ((ctorFields c).find? (fun (x : Field) => x.name == f)).map (fun (x : Field) => substTy sub x.ty) |>.getD .unit
         let kws ← bs.filterMapM fun (f, l) => do
           if counts.contains l then
             addLocal l (fty f)
@@ -745,7 +812,7 @@ def relFrom (fromPath : String) (dirs : Std.HashSet String) (toM : Name) : Strin
     | [] => (dots, "")
 
 def printModule (m : Module) (symbols : Std.HashMap Name Symbol) (types : Std.HashMap Name TypeDecl)
-    (dirs : Std.HashSet String) : String :=
+    (dirs : Std.HashSet String) : String := Id.run do
   let path := modulePath dirs m.name
   let body : PM String := do
     let ts ← m.types.mapM typeDecl
@@ -777,7 +844,8 @@ def printModule (m : Module) (symbols : Std.HashMap Name Symbol) (types : Std.Ha
   -- imports
   let mut stdLines : Array String := #[]
   if st.std.contains "functools" then stdLines := stdLines.push "import functools"
-  if st.std.contains "Callable" then stdLines := stdLines.push "from collections.abc import Callable"
+  let abcs := ["Callable", "Mapping"].filter st.std.contains
+  if !abcs.isEmpty then stdLines := stdLines.push s!"from collections.abc import {", ".intercalate abcs}"
   let dcs := ["dataclass", "replace"].filter st.std.contains
   if !dcs.isEmpty then stdLines := stdLines.push s!"from dataclasses import {", ".intercalate dcs}"
   if st.std.contains "Literal" then stdLines := stdLines.push "from typing import Literal"

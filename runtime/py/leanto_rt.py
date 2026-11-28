@@ -8,7 +8,7 @@ Python's int is arbitrary precision, like Lean's Nat and Int.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import NoReturn, Protocol
 
@@ -120,6 +120,79 @@ def option_map[A, B](f: Callable[[A], B], o: A | None) -> B | None:
 def get_d[A](o: A | None, d: A) -> A:
     """`Option.getD`."""
     return d if o is None else o
+
+
+# `Std.HashMap` with keys of a builtin type (compared by value) is a
+# `Mapping` over a `dict`. Every update returns a new dict; the argument is
+# never modified. Operations whose result depends on iteration order are not
+# mapped (Lean's order is its hash order).
+
+
+def map_insert[K, V](m: Mapping[K, V], k: K, v: V) -> Mapping[K, V]:
+    return {**m, k: v}
+
+
+def map_insert_if_new[K, V](m: Mapping[K, V], k: K, v: V) -> Mapping[K, V]:
+    return m if k in m else map_insert(m, k, v)
+
+
+def map_get_d[K, V](m: Mapping[K, V], k: K, d: V) -> V:
+    """`m.getD k d`; correct for any value, including `None`."""
+    return m[k] if k in m else d
+
+
+def map_erase[K, V](m: Mapping[K, V], k: K) -> Mapping[K, V]:
+    if k not in m:
+        return m
+    out = dict(m)
+    del out[k]
+    return out
+
+
+def map_alter[K, V](m: Mapping[K, V], k: K, f: Callable[[V | None], V | None]) -> Mapping[K, V]:
+    """`m.alter k f`. Values are never `None` (leanto rejects nested `Option`)."""
+    v = f(m.get(k))
+    return map_erase(m, k) if v is None else map_insert(m, k, v)
+
+
+def map_modify[K, V](m: Mapping[K, V], k: K, f: Callable[[V], V]) -> Mapping[K, V]:
+    return map_insert(m, k, f(m[k])) if k in m else m
+
+
+def array_erase_idx_bang[A](xs: tuple[A, ...], i: int) -> tuple[A, ...]:
+    """`Array.eraseIdx!`: out of range, Lean panics and returns `default` (`#[]`)."""
+    return erase_idx(xs, i) if i < len(xs) else ()
+
+
+def array_modify[A](xs: tuple[A, ...], i: int, f: Callable[[A], A]) -> tuple[A, ...]:
+    """`Array.modify`: out of range leaves the array unchanged."""
+    return xs if i >= len(xs) else xs[:i] + (f(xs[i]),) + xs[i + 1 :]
+
+
+def array_get_d[A](xs: tuple[A, ...], i: int, d: A) -> A:
+    return xs[i] if i < len(xs) else d
+
+
+def merge_sort[A](xs: tuple[A, ...], le: Callable[[A, A], bool]) -> tuple[A, ...]:
+    """`List.mergeSort`, the same algorithm as Lean's (so the result is the
+    same even when `le` is not a total preorder): split after `(n + 1) / 2`,
+    merge taking from the left when `le x y`. Stable. Recursion depth is
+    log2 of the length."""
+    if len(xs) < 2:
+        return xs
+    mid = (len(xs) + 1) // 2
+    left = merge_sort(xs[:mid], le)
+    right = merge_sort(xs[mid:], le)
+    out: list[A] = []
+    i = j = 0
+    while i < len(left) and j < len(right):
+        if le(left[i], right[j]):
+            out.append(left[i])
+            i += 1
+        else:
+            out.append(right[j])
+            j += 1
+    return (*out, *left[i:], *right[j:])
 
 
 def unreachable() -> NoReturn:
