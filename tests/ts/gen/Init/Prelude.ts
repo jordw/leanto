@@ -8,6 +8,16 @@ export interface BEq<A> {
   readonly beq: ((a0: A, a1: A) => boolean);
 }
 
+/** Lean: `instInhabitedBool.default` */
+export function instInhabitedBool_default(): boolean {
+  return false;
+}
+
+/** Lean: `instInhabitedBool` (Init/Prelude.lean:904) */
+export function instInhabitedBool(): Inhabited<boolean> {
+  return { default: instInhabitedBool_default() };
+}
+
 /** Lean: `instBEqOfDecidableEq` (Init/Prelude.lean:1300) */
 export function instBEqOfDecidableEq<A>(inst: ((a0: A, a1: A) => boolean)): BEq<A> {
   return { beq: (a2: A, b: A): boolean => inst(a2, b) };
