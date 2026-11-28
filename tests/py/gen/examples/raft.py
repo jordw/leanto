@@ -629,7 +629,7 @@ def cluster_init(cfg: Config, seed: int) -> Cluster:
 
 def cluster_request(c: Cluster, start: int) -> Cluster:
     """Lean: `Examples.Raft.Cluster.request` (Examples/Raft.lean:294)."""
-    x = inst_inhabited_node()
+    x: Inhabited[Node] = inst_inhabited_node()
     x2 = c.nodes
     n = len(x2)
     x10 = next((k for k in tuple(range(n)) if inst_b_eq_role_beq(rt.get_bang(x, x2, rt.nat_mod(start + k, n)).role, "leader")), None)
@@ -649,7 +649,7 @@ def cluster_heartbeat(c: Cluster) -> Cluster:
 
 def cluster_tick(cfg: Config, c: Cluster) -> Cluster:
     """Lean: `Examples.Raft.Cluster.tick` (Examples/Raft.lean:309)."""
-    x4 = inst_inhabited_bool()
+    x4: Inhabited[bool] = inst_inhabited_bool()
     s1 = next_seed(c.seed)
     s2 = next_seed(s1)
     s3 = next_seed(s2)

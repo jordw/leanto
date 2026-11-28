@@ -550,4 +550,97 @@ instance : ToJson FnDecl where
 instance : ToJson Module where
   toJson m := Json.mkObj [("module", m.name.toString), ("types", toJson m.types), ("fns", toJson m.fns)]
 
+/-! ## Names that collide after a backend's renaming
+
+A backend that renames identifiers (Ruby and Python snake_case them) can map
+two distinct IR names to one (`N` and `n`, `aB` and `a_b`). These helpers
+rename so that the backend's mapping stays injective. -/
+
+/-- Pick, for each name in order, itself if `conv` of it is still free, or
+else `name2`, `name3`, … (the first whose `conv` is free and which is not
+itself one of `names`). Earlier names keep theirs. -/
+def disambiguate (conv : String → String) (names : List String) (taken : Std.HashSet String := {}) :
+    Std.HashMap String String := Id.run do
+  let all : Std.HashSet String := names.foldl (·.insert ·) {}
+  let mut out : Std.HashMap String String := {}
+  let mut used := taken
+  for n in names do
+    if out.contains n then continue
+    let mut r := n
+    let mut k := 2
+    while used.contains (conv r) || (r != n && all.contains r) do
+      r := s!"{n}{k}"
+      k := k + 1
+    used := used.insert (conv r)
+    out := out.insert n r
+  return out
+
+mutual
+/-- Local names bound in a block (lambdas included), in order of binding. -/
+partial def localsOfBlock (acc : Array String) : List Stmt → Array String
+  | [] => acc
+  | st :: rest => localsOfBlock (localsOfStmt acc st) rest
+
+partial def localsOfStmt (acc : Array String) : Stmt → Array String
+  | .let_ n _ e | .var_ n _ e => localsOfExpr (acc.push n) e
+  | .declare n _ => acc.push n
+  | .assign ts => ts.foldl (fun a (_, e) => localsOfExpr a e) acc
+  | .match_ s _ arms d =>
+    let acc := arms.foldl (fun a arm => match arm with
+      | .mk _ bs b => localsOfBlock (bs.foldl (fun a (_, l) => a.push l) a) b) (localsOfExpr acc s)
+    match d with | some b => localsOfBlock acc b | none => acc
+  | .if_ c t e => localsOfBlock (localsOfBlock (localsOfExpr acc c) t) e
+  | .loop b => localsOfBlock acc b
+  | .return_ e => localsOfExpr acc e
+  | _ => acc
+
+partial def localsOfExpr (acc : Array String) : Expr → Array String
+  | .lambda ps _ b => localsOfBlock (ps.foldl (fun a (n, _) => a.push n) acc) b
+  | .call _ as | .prim _ as => as.foldl localsOfExpr acc
+  | .apply f as => as.foldl localsOfExpr (localsOfExpr acc f)
+  | .field e _ => localsOfExpr acc e
+  | .construct _ _ as => as.foldl (fun a (_, e) => localsOfExpr a e) acc
+  | _ => acc
+end
+
+mutual
+/-- Rename every local (binding and use) by `r`. Lowering makes the locals of a
+function unique, so a uniform renaming needs no scoping. -/
+partial def renameBlock (r : String → String) (b : List Stmt) : List Stmt := b.map (renameStmt r)
+
+partial def renameStmt (r : String → String) : Stmt → Stmt
+  | .let_ n t e => .let_ (r n) t (renameExpr r e)
+  | .var_ n t e => .var_ (r n) t (renameExpr r e)
+  | .declare n t => .declare (r n) t
+  | .assign ts => .assign (ts.map fun (n, e) => (r n, renameExpr r e))
+  | .match_ s t arms d => .match_ (renameExpr r s) t
+      (arms.map fun | .mk c bs b => .mk c (bs.map fun (f, l) => (f, r l)) (renameBlock r b))
+      (d.map (renameBlock r))
+  | .if_ c t e => .if_ (renameExpr r c) (renameBlock r t) (renameBlock r e)
+  | .loop b => .loop (renameBlock r b)
+  | .return_ e => .return_ (renameExpr r e)
+  | st => st
+
+partial def renameExpr (r : String → String) : Expr → Expr
+  | .var n => .var (r n)
+  | .lambda ps t b => .lambda (ps.map fun (n, ty) => (r n, ty)) t (renameBlock r b)
+  | .call f as => .call f (as.map (renameExpr r))
+  | .prim op as => .prim op (as.map (renameExpr r))
+  | .apply f as => .apply (renameExpr r f) (as.map (renameExpr r))
+  | .field e f => .field (renameExpr r e) f
+  | .construct t c as => .construct t c (as.map fun (n, e) => (n, renameExpr r e))
+  | e => e
+end
+
+/-- Rename the parameters and locals of `f` so that `conv` (a backend's
+renaming of locals) maps no two of them to one name. Parameters come first,
+so they keep their names. -/
+def FnDecl.uniqueLocals (conv : String → String) (f : FnDecl) : FnDecl :=
+  let names := localsOfBlock (f.params.map (·.1)).toArray f.body
+  let m := disambiguate conv names.toList
+  if names.all (fun n => m[n]? == some n) then f else
+  let r (n : String) : String := m.getD n n
+  { f with params := f.params.map fun (n, t) => (r n, t), body := renameBlock r f.body }
+
+
 end Leanto.IR

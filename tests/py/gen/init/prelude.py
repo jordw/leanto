@@ -25,6 +25,71 @@ def inst_inhabited_bool() -> Inhabited[bool]:
     return Inhabited(default=inst_inhabited_bool_default())
 
 
+def dec_eq[A](inst: Callable[[A, A], bool], a2: A, b: A) -> bool:
+    """Lean: `decEq` (Init/Prelude.lean:1209)."""
+    return inst(a2, b)
+
+
 def inst_b_eq_of_decidable_eq[A](inst: Callable[[A, A], bool]) -> BEq[A]:
     """Lean: `instBEqOfDecidableEq` (Init/Prelude.lean:1300)."""
     return BEq(beq=lambda a2, b: inst(a2, b))
+
+
+def inst_inhabited_nat() -> Inhabited[int]:
+    """Lean: `instInhabitedNat` (Init/Prelude.lean:1373)."""
+    return Inhabited(default=0)
+
+
+def inst_inhabited_list[A]() -> Inhabited[tuple[A, ...]]:  # pyright: ignore[reportInvalidTypeVarUse]
+    """Lean: `instInhabitedList` (Init/Prelude.lean:3125)."""
+    return Inhabited(default=())
+
+
+def list_beq[A](inst: BEq[A], x: tuple[A, ...], x2: tuple[A, ...]) -> bool:
+    """Lean: `List.beq` (Init/Prelude.lean:3128)."""
+    i: int = 0
+    i2: int = 0
+    while True:
+        if i >= len(x):
+            if i2 >= len(x2):
+                return True
+            else:
+                return False
+        else:
+            head2 = x[i]
+            if i2 >= len(x2):
+                return False
+            else:
+                head3 = x2[i2]
+                x7 = inst.beq(head2, head3)
+                if x7:
+                    i, i2 = i + 1, i2 + 1
+                    continue
+                else:
+                    return x7
+
+
+def list_has_dec_eq[A](d: Callable[[A, A], bool], a2: tuple[A, ...], b: tuple[A, ...]) -> bool:
+    """Lean: `List.hasDecEq` (Init/Prelude.lean:3139)."""
+    return list_beq(inst_b_eq_of_decidable_eq(d), a2, b)
+
+
+def inst_decidable_eq_list[A](inst: Callable[[A, A], bool], xs: tuple[A, ...], ys: tuple[A, ...]) -> bool:
+    """Lean: `instDecidableEqList` (Init/Prelude.lean:3155)."""
+    if len(xs) == 0:
+        if len(ys) == 0:
+            return True
+        else:
+            return False
+    else:
+        head2 = xs[0]
+        tail2 = xs[1:]
+        if len(ys) == 0:
+            return False
+        else:
+            head3 = ys[0]
+            tail3 = ys[1:]
+            if dec_eq(inst, head2, head3):
+                return list_has_dec_eq(inst, tail2, tail3)
+            else:
+                return False

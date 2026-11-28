@@ -11,31 +11,31 @@ require_relative "../init/data/range/basic"
 
 module Examples
   module Raft
-    Entry = Data.define(:term, :cmd)
+    Entry = ::Data.define(:term, :cmd)
 
     module Msg
-      RequestVote = Data.define(:term, :last_index, :last_term)
-      Vote = Data.define(:term, :granted)
-      AppendEntries = Data.define(:term, :prev_index, :prev_term, :entries, :commit)
-      AppendReply = Data.define(:term, :success, :index)
+      RequestVote = ::Data.define(:term, :last_index, :last_term)
+      Vote = ::Data.define(:term, :granted)
+      AppendEntries = ::Data.define(:term, :prev_index, :prev_term, :entries, :commit)
+      AppendReply = ::Data.define(:term, :success, :index)
     end
 
-    Packet = Data.define(:src, :dst, :msg)
+    Packet = ::Data.define(:src, :dst, :msg)
 
     Role = %i[follower candidate leader].freeze
 
-    Node = Data.define(:id, :peers, :current_term, :voted_for, :log, :role, :commit_index, :leader, :heard, :votes, :next_index, :match_index)
+    Node = ::Data.define(:id, :peers, :current_term, :voted_for, :log, :role, :commit_index, :leader, :heard, :votes, :next_index, :match_index)
 
     module Event
-      ElectionTimeout = Data.define
-      Heartbeat = Data.define
-      ClientRequest = Data.define(:cmd)
-      Recv = Data.define(:p)
+      ElectionTimeout = ::Data.define
+      Heartbeat = ::Data.define
+      ClientRequest = ::Data.define(:cmd)
+      Recv = ::Data.define(:p)
     end
 
-    Config = Data.define(:size, :timeout_pct, :heartbeat_pct, :client_pct, :crash_pct, :partition_pct, :drop_pct, :dup_pct)
+    Config = ::Data.define(:size, :timeout_pct, :heartbeat_pct, :client_pct, :crash_pct, :partition_pct, :drop_pct, :dup_pct)
 
-    Cluster = Data.define(:nodes, :inflight, :seed, :side, :heal_at, :steps, :delivered, :dropped, :duplicated, :crashes, :partitions, :requests, :elections, :committed, :safe, :complete)
+    Cluster = ::Data.define(:nodes, :inflight, :seed, :side, :heal_at, :steps, :delivered, :dropped, :duplicated, :crashes, :partitions, :requests, :elections, :committed, :safe, :complete)
 
     module_function
 

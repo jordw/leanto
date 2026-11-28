@@ -26,6 +26,29 @@ module Init
         def list_append_tr(as2, bs)
           list_reverse_aux(as2.reverse, bs)
         end
+
+        # Lean: `List.findIdx?` (Init/Data/List/Basic.lean:1717)
+        def list_find_idx_(p, l)
+          list_find_idx__go(p, l, 0)
+        end
+
+        # Lean: `List.findIdx?.go` (Init/Data/List/Basic.lean:1730)
+        def list_find_idx__go(p, a2, a3)
+          i = 0
+          while true
+            if i >= a2.length
+              return nil
+            else
+              head = a2[i]
+              if p.(head)
+                return a3
+              else
+                i, a3 = i + 1, a3 + 1
+                next
+              end
+            end
+          end
+        end
       end
     end
   end

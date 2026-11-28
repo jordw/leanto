@@ -656,7 +656,7 @@ export function Cluster_init(cfg: Config, seed: bigint): Cluster {
 
 /** Lean: `Examples.Raft.Cluster.request` (Examples/Raft.lean:294) */
 export function Cluster_request(c: Cluster, start: bigint): Cluster {
-  const x = instInhabitedNode();
+  const x: Inhabited<Node> = instInhabitedNode();
   const x2 = c.nodes;
   const n = BigInt(x2.length);
   const x10 = rt.range(n).find((k: bigint): boolean => instBEqRole_beq(rt.getBang(x, x2, rt.natMod(start + k, n)).role, "leader")) ?? null;
@@ -677,7 +677,7 @@ export function Cluster_heartbeat(c: Cluster): Cluster {
 
 /** Lean: `Examples.Raft.Cluster.tick` (Examples/Raft.lean:309) */
 export function Cluster_tick(cfg: Config, c: Cluster): Cluster {
-  const x4 = instInhabitedBool();
+  const x4: Inhabited<boolean> = instInhabitedBool();
   const s1 = nextSeed(c.seed);
   const s2 = nextSeed(s1);
   const s3 = nextSeed(s2);

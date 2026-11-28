@@ -451,6 +451,9 @@ partial def terminates (b : List Stmt) : Bool :=
 partial def needsAnnot : IR.Expr → Bool
   | .prim "list_at" _ | .prim "list_nil" _ | .prim "map_empty" _ | .prim "option_none" _ | .prim "except_ok" _ | .prim "except_error" _ => true
   | .construct .. => true
+  -- a generic function with no arguments (`Array.instInhabited`): only the
+  -- annotation instantiates it
+  | .call _ [] => true
   | _ => false
 end
 

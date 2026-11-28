@@ -554,6 +554,8 @@ def typeDecl (d : TypeDecl) (ind : Nat) : PM String := do
     return s!"{pad}module {name}\n{String.join lines}{pad}end\n"
 
 def fnDecl (f : FnDecl) (ind : Nat) : PM String := do
+  -- `N` and `n` are both `n` in Ruby
+  let f := f.uniqueLocals localId
   modify fun st => { st with locals := {} }
   let pad := padOf ind
   let name ← useSymbol f.name
@@ -571,16 +573,14 @@ def fnDecl (f : FnDecl) (ind : Nat) : PM String := do
 def printModule (m : Module) (symbols : Std.HashMap Name Symbol) (types : Std.HashMap Name TypeDecl) : String :=
   let comps := m.name.components.map (constName ·.toString)
   let depth := comps.length
-  let shadowsData := comps.contains "Data" || m.types.any fun t =>
-    (symbols[t.name]?.map (·.ident == "Data")).getD false || match t with
-      | .union _ _ cs => cs.any (ctorConst ·.name == "Data")
-      | _ => false
   let body : PM String := do
     let ts ← m.types.mapM (typeDecl · depth)
     let fs ← m.fns.mapM (fnDecl · depth)
     let mf := if fs.isEmpty then [] else [s!"{padOf depth}module_function\n"]
     return "\n".intercalate (ts ++ mf ++ fs)
-  let dataConst := if shadowsData then "::Data" else "Data"
+  -- always `::Data`: inside `module Init`, a generated `Init::Data` module
+  -- (from `Init.Data.*`, loaded first or not) would shadow the class
+  let dataConst := "::Data"
   let ctx : Ctx := { module := m.name, symbols, types, dataConst }
   let (body, st) := (body.run ctx).run {}
   let rtReq := if st.usesRt then [relRequire m.name "runtime.rb"] else []
@@ -599,8 +599,13 @@ def generate (mods : Array Module) : Array (String × String) := Id.run do
     for t in m.types do
       symbols := symbols.insert t.name { module := m.name, ident := constName (TS.declIdent m.name t.name), isType := true }
       types := types.insert t.name t
+    -- `CountBelow` and `countBelow` are both `count_below`: number one of
+    -- them, exported (`@[leanto]`) functions keeping their names first
+    let order := m.fns.filter (·.exported) ++ m.fns.filter (!·.exported)
+    let ids := IR.disambiguate methodName (order.map (TS.declIdent m.name ·.name))
     for f in m.fns do
-      symbols := symbols.insert f.name { module := m.name, ident := methodName (TS.declIdent m.name f.name), isType := false }
+      let id := TS.declIdent m.name f.name
+      symbols := symbols.insert f.name { module := m.name, ident := methodName (ids.getD id id), isType := false }
   let files := mods.map fun m => (modulePath m.name, printModule m symbols types)
   return files.push ("runtime.rb", runtimeSource)
 

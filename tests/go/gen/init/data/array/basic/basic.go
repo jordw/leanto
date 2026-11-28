@@ -4,8 +4,14 @@
 package basic
 
 import (
+	"leanto.gen/init/prelude"
 	"leanto.gen/rt"
 )
+
+// ArrayInstInhabited is Lean's `Array.instInhabited` (Init/Data/Array/Basic.lean:301).
+func ArrayInstInhabited[A any]() prelude.Inhabited[[]A] {
+	return prelude.Inhabited[[]A]{Default: nil}
+}
 
 // ArrayIsEqvAux is Lean's `Array.isEqvAux` (Init/Data/Array/Basic.lean:318).
 func ArrayIsEqvAux[A any](xs []A, ys []A, p func(A, A) bool, x rt.Nat) bool {

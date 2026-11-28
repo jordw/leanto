@@ -9331,6 +9331,702 @@
        [{"of": {"name": "c", "k": "var"}, "k": "field", "field": "elections"}]},
       "k": "return"}]}]},
  {"types":
+  [{"params": [],
+    "name": "Examples.Regress.Pt",
+    "k": "struct",
+    "fields": [{"ty": "nat", "name": "x"}, {"ty": "int", "name": "y"}]}],
+  "module": "Examples.Regress",
+  "fns":
+  [{"typeParams": [],
+    "source": {"line": 27, "file": "Examples/Regress.lean", "col": 1},
+    "ret": "bool",
+    "params": [{"ty": "int", "name": "n"}],
+    "name": "Examples.Regress.isOdd",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "bool_not",
+       "k": "prim",
+       "args":
+       [{"op": "int_eq",
+         "k": "prim",
+         "args":
+         [{"op": "int_mod",
+           "k": "prim",
+           "args":
+           [{"name": "n", "k": "var"},
+            {"op": "int_of_nat",
+             "k": "prim",
+             "args": [{"lit": {"value": "2", "k": "nat"}, "k": "lit"}]}]},
+          {"op": "int_of_nat",
+           "k": "prim",
+           "args": [{"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 29, "file": "Examples/Regress.lean", "col": 1},
+    "ret": "bool",
+    "params": [{"ty": "nat", "name": "a"}, {"ty": "nat", "name": "b"}],
+    "name": "Examples.Regress.notBelow",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "bool_not",
+       "k": "prim",
+       "args":
+       [{"op": "nat_lt",
+         "k": "prim",
+         "args": [{"name": "a", "k": "var"}, {"name": "b", "k": "var"}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 31, "file": "Examples/Regress.lean", "col": 1},
+    "ret": "bool",
+    "params": [{"ty": "string", "name": "a"}, {"ty": "string", "name": "b"}],
+    "name": "Examples.Regress.differ",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "bool_not",
+       "k": "prim",
+       "args":
+       [{"op": "string_eq",
+         "k": "prim",
+         "args": [{"name": "a", "k": "var"}, {"name": "b", "k": "var"}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 33, "file": "Examples/Regress.lean", "col": 1},
+    "ret": "bool",
+    "params": [{"ty": "int", "name": "n"}],
+    "name": "Examples.Regress.isPow2",
+    "exported": true,
+    "body":
+    [{"then":
+      [{"value": {"lit": {"value": false, "k": "bool"}, "k": "lit"},
+        "k": "return"}],
+      "k": "if",
+      "else":
+      [{"value":
+        {"k": "call",
+         "fn": "Examples.Regress.isPow2.aux",
+         "args":
+         [{"name": "n", "k": "var"},
+          {"op": "int_nat_abs",
+           "k": "prim",
+           "args": [{"name": "n", "k": "var"}]}]},
+        "k": "return"}],
+      "cond":
+      {"op": "int_le",
+       "k": "prim",
+       "args":
+       [{"name": "n", "k": "var"},
+        {"op": "int_of_nat",
+         "k": "prim",
+         "args": [{"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}]}}]},
+   {"typeParams": [],
+    "source": {"line": 37, "file": "Examples/Regress.lean", "col": 13},
+    "ret": "bool",
+    "params": [{"ty": "int", "name": "m"}, {"ty": "nat", "name": "fuel"}],
+    "name": "Examples.Regress.isPow2.aux",
+    "exported": false,
+    "body":
+    [{"k": "loop",
+      "body":
+      [{"then":
+        [{"value": {"lit": {"value": false, "k": "bool"}, "k": "lit"},
+          "k": "return"}],
+        "k": "if",
+        "else":
+        [{"value":
+          {"op": "int_eq",
+           "k": "prim",
+           "args":
+           [{"name": "m", "k": "var"},
+            {"op": "int_of_nat",
+             "k": "prim",
+             "args": [{"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}]},
+          "ty": "bool",
+          "name": "x6",
+          "k": "let"},
+         {"then": [{"value": {"name": "x6", "k": "var"}, "k": "return"}],
+          "k": "if",
+          "else":
+          [{"value":
+            {"op": "int_of_nat",
+             "k": "prim",
+             "args": [{"lit": {"value": "2", "k": "nat"}, "k": "lit"}]},
+            "ty": "int",
+            "name": "x8",
+            "k": "let"},
+           {"then": [{"value": {"name": "x6", "k": "var"}, "k": "return"}],
+            "k": "if",
+            "else":
+            [{"targets":
+              {"m":
+               {"op": "int_div",
+                "k": "prim",
+                "args":
+                [{"name": "m", "k": "var"}, {"name": "x8", "k": "var"}]},
+               "fuel":
+               {"op": "nat_sub",
+                "k": "prim",
+                "args":
+                [{"name": "fuel", "k": "var"},
+                 {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}},
+              "k": "assign"},
+             {"k": "continue"}],
+            "cond":
+            {"op": "bool_not",
+             "k": "prim",
+             "args":
+             [{"op": "int_eq",
+               "k": "prim",
+               "args":
+               [{"op": "int_mod",
+                 "k": "prim",
+                 "args":
+                 [{"name": "m", "k": "var"}, {"name": "x8", "k": "var"}]},
+                {"op": "int_of_nat",
+                 "k": "prim",
+                 "args":
+                 [{"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}]}]}}],
+          "cond": {"name": "x6", "k": "var"}}],
+        "cond":
+        {"op": "nat_eq",
+         "k": "prim",
+         "args":
+         [{"name": "fuel", "k": "var"},
+          {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}}]}]},
+   {"typeParams": [],
+    "source": {"line": 44, "file": "Examples/Regress.lean", "col": 1},
+    "ret": {"of": "nat", "k": "option"},
+    "params": [{"ty": {"of": "int", "k": "list"}, "name": "xs"}],
+    "name": "Examples.Regress.firstOdd",
+    "exported": true,
+    "body":
+    [{"value":
+      {"k": "call",
+       "fn": "List.findIdx?",
+       "args":
+       [{"ret": "bool",
+         "params": [{"ty": "int", "name": "n"}],
+         "k": "lambda",
+         "body":
+         [{"value":
+           {"k": "call",
+            "fn": "Examples.Regress.isOdd",
+            "args": [{"name": "n", "k": "var"}]},
+           "k": "return"}]},
+        {"name": "xs", "k": "var"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 52, "file": "Examples/Regress.lean", "col": 12},
+    "ret": "bool",
+    "params":
+    [{"ty": {"name": "Examples.Regress.Pt", "k": "named", "args": []},
+      "name": "x"},
+     {"ty": {"name": "Examples.Regress.Pt", "k": "named", "args": []},
+      "name": "x2"}],
+    "name": "Examples.Regress.instDecidableEqPt",
+    "exported": false,
+    "body":
+    [{"value":
+      {"k": "call",
+       "fn": "Examples.Regress.instDecidableEqPt.decEq",
+       "args": [{"name": "x", "k": "var"}, {"name": "x2", "k": "var"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 52, "file": "Examples/Regress.lean", "col": 12},
+    "ret": "bool",
+    "params":
+    [{"ty": {"name": "Examples.Regress.Pt", "k": "named", "args": []},
+      "name": "x"},
+     {"ty": {"name": "Examples.Regress.Pt", "k": "named", "args": []},
+      "name": "x2"}],
+    "name": "Examples.Regress.instDecidableEqPt.decEq",
+    "exported": false,
+    "body":
+    [{"value": {"of": {"name": "x", "k": "var"}, "k": "field", "field": "x"},
+      "ty": "nat",
+      "name": "x3",
+      "k": "let"},
+     {"value": {"of": {"name": "x", "k": "var"}, "k": "field", "field": "y"},
+      "ty": "int",
+      "name": "y",
+      "k": "let"},
+     {"value": {"of": {"name": "x2", "k": "var"}, "k": "field", "field": "x"},
+      "ty": "nat",
+      "name": "x4",
+      "k": "let"},
+     {"value": {"of": {"name": "x2", "k": "var"}, "k": "field", "field": "y"},
+      "ty": "int",
+      "name": "y2",
+      "k": "let"},
+     {"then":
+      [{"value":
+        {"op": "int_eq",
+         "k": "prim",
+         "args": [{"name": "y", "k": "var"}, {"name": "y2", "k": "var"}]},
+        "k": "return"}],
+      "k": "if",
+      "else":
+      [{"value": {"lit": {"value": false, "k": "bool"}, "k": "lit"},
+        "k": "return"}],
+      "cond":
+      {"op": "nat_eq",
+       "k": "prim",
+       "args": [{"name": "x3", "k": "var"}, {"name": "x4", "k": "var"}]}}]},
+   {"typeParams": [],
+    "source": {"line": 54, "file": "Examples/Regress.lean", "col": 1},
+    "ret": "bool",
+    "params":
+    [{"ty": {"of": "int", "k": "list"}, "name": "a"},
+     {"ty": {"of": "int", "k": "list"}, "name": "b"}],
+    "name": "Examples.Regress.sameList",
+    "exported": true,
+    "body":
+    [{"value":
+      {"k": "call",
+       "fn": "instDecidableEqList",
+       "args":
+       [{"ret": "bool",
+         "params": [{"ty": "int", "name": "a2"}, {"ty": "int", "name": "b2"}],
+         "k": "lambda",
+         "body":
+         [{"value":
+           {"op": "int_eq",
+            "k": "prim",
+            "args": [{"name": "a2", "k": "var"}, {"name": "b2", "k": "var"}]},
+           "k": "return"}]},
+        {"name": "a", "k": "var"},
+        {"name": "b", "k": "var"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 56, "file": "Examples/Regress.lean", "col": 1},
+    "ret": "bool",
+    "params":
+    [{"ty":
+      {"of": {"name": "Examples.Regress.Pt", "k": "named", "args": []},
+       "k": "list"},
+      "name": "a"},
+     {"ty":
+      {"of": {"name": "Examples.Regress.Pt", "k": "named", "args": []},
+       "k": "list"},
+      "name": "b"}],
+    "name": "Examples.Regress.samePts",
+    "exported": true,
+    "body":
+    [{"value":
+      {"k": "call",
+       "fn": "instDecidableEqList",
+       "args":
+       [{"ret": "bool",
+         "params":
+         [{"ty": {"name": "Examples.Regress.Pt", "k": "named", "args": []},
+           "name": "a2"},
+          {"ty": {"name": "Examples.Regress.Pt", "k": "named", "args": []},
+           "name": "b2"}],
+         "k": "lambda",
+         "body":
+         [{"value":
+           {"k": "call",
+            "fn": "Examples.Regress.instDecidableEqPt",
+            "args": [{"name": "a2", "k": "var"}, {"name": "b2", "k": "var"}]},
+           "k": "return"}]},
+        {"name": "a", "k": "var"},
+        {"name": "b", "k": "var"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 58, "file": "Examples/Regress.lean", "col": 1},
+    "ret": "bool",
+    "params":
+    [{"ty": {"of": {"of": "nat", "k": "list"}, "k": "list"}, "name": "a"},
+     {"ty": {"of": {"of": "nat", "k": "list"}, "k": "list"}, "name": "b"}],
+    "name": "Examples.Regress.sameNested",
+    "exported": true,
+    "body":
+    [{"value":
+      {"k": "call",
+       "fn": "instDecidableEqList",
+       "args":
+       [{"ret": "bool",
+         "params":
+         [{"ty": {"of": "nat", "k": "list"}, "name": "a2"},
+          {"ty": {"of": "nat", "k": "list"}, "name": "b2"}],
+         "k": "lambda",
+         "body":
+         [{"value":
+           {"k": "call",
+            "fn": "instDecidableEqList",
+            "args":
+            [{"ret": "bool",
+              "params":
+              [{"ty": "nat", "name": "a3"}, {"ty": "nat", "name": "b3"}],
+              "k": "lambda",
+              "body":
+              [{"value":
+                {"op": "nat_eq",
+                 "k": "prim",
+                 "args":
+                 [{"name": "a3", "k": "var"}, {"name": "b3", "k": "var"}]},
+                "k": "return"}]},
+             {"name": "a2", "k": "var"},
+             {"name": "b2", "k": "var"}]},
+           "k": "return"}]},
+        {"name": "a", "k": "var"},
+        {"name": "b", "k": "var"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 60, "file": "Examples/Regress.lean", "col": 1},
+    "ret": "bool",
+    "params":
+    [{"ty": {"of": "int", "k": "list"}, "name": "sub"},
+     {"ty": {"of": "int", "k": "list"}, "name": "main"}],
+    "name": "Examples.Regress.isSublist",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "list_length", "k": "prim", "args": [{"name": "sub", "k": "var"}]},
+      "ty": "nat",
+      "name": "n",
+      "k": "let"},
+     {"value":
+      {"k": "call",
+       "fn": "Examples.Regress.isSublist.check",
+       "args":
+       [{"name": "sub", "k": "var"},
+        {"name": "main", "k": "var"},
+        {"name": "n", "k": "var"},
+        {"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+        {"op": "nat_add",
+         "k": "prim",
+         "args":
+         [{"op": "list_length",
+           "k": "prim",
+           "args": [{"name": "main", "k": "var"}]},
+          {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 63, "file": "Examples/Regress.lean", "col": 11},
+    "ret": "bool",
+    "params":
+    [{"ty": {"of": "int", "k": "list"}, "name": "sub"},
+     {"ty": {"of": "int", "k": "list"}, "name": "main"},
+     {"ty": "nat", "name": "n"},
+     {"ty": "nat", "name": "i"},
+     {"ty": "nat", "name": "fuel"}],
+    "name": "Examples.Regress.isSublist.check",
+    "exported": false,
+    "body":
+    [{"k": "loop",
+      "body":
+      [{"then":
+        [{"value": {"lit": {"value": false, "k": "bool"}, "k": "lit"},
+          "k": "return"}],
+        "k": "if",
+        "else":
+        [{"value":
+          {"op": "nat_sub",
+           "k": "prim",
+           "args":
+           [{"name": "fuel", "k": "var"},
+            {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
+          "ty": "nat",
+          "name": "n2",
+          "k": "let"},
+         {"then":
+          [{"value": {"lit": {"value": false, "k": "bool"}, "k": "lit"},
+            "k": "return"}],
+          "k": "if",
+          "else":
+          [{"value":
+            {"k": "call",
+             "fn": "instDecidableEqList",
+             "args":
+             [{"ret": "bool",
+               "params":
+               [{"ty": "int", "name": "a"}, {"ty": "int", "name": "b"}],
+               "k": "lambda",
+               "body":
+               [{"value":
+                 {"op": "int_eq",
+                  "k": "prim",
+                  "args":
+                  [{"name": "a", "k": "var"}, {"name": "b", "k": "var"}]},
+                 "k": "return"}]},
+              {"name": "sub", "k": "var"},
+              {"op": "list_take",
+               "k": "prim",
+               "args":
+               [{"name": "n", "k": "var"},
+                {"op": "list_dropn",
+                 "k": "prim",
+                 "args":
+                 [{"name": "i", "k": "var"}, {"name": "main", "k": "var"}]}]}]},
+            "ty": "bool",
+            "name": "x9",
+            "k": "let"},
+           {"then": [{"value": {"name": "x9", "k": "var"}, "k": "return"}],
+            "k": "if",
+            "else":
+            [{"targets":
+              {"i":
+               {"op": "nat_add",
+                "k": "prim",
+                "args":
+                [{"name": "i", "k": "var"},
+                 {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
+               "fuel": {"name": "n2", "k": "var"}},
+              "k": "assign"},
+             {"k": "continue"}],
+            "cond": {"name": "x9", "k": "var"}}],
+          "cond":
+          {"op": "nat_lt",
+           "k": "prim",
+           "args":
+           [{"op": "list_length",
+             "k": "prim",
+             "args": [{"name": "main", "k": "var"}]},
+            {"op": "nat_add",
+             "k": "prim",
+             "args":
+             [{"name": "i", "k": "var"}, {"name": "n", "k": "var"}]}]}}],
+        "cond":
+        {"op": "nat_eq",
+         "k": "prim",
+         "args":
+         [{"name": "fuel", "k": "var"},
+          {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}}]}]},
+   {"typeParams": [],
+    "source": {"line": 74, "file": "Examples/Regress.lean", "col": 1},
+    "ret": "nat",
+    "params":
+    [{"ty": {"of": "int", "k": "array"}, "name": "xs"},
+     {"ty": "int", "name": "t"}],
+    "name": "Examples.Regress.countBelow",
+    "exported": false,
+    "body":
+    [{"value":
+      {"op": "array_foldl",
+       "k": "prim",
+       "args":
+       [{"ret": "nat",
+         "params": [{"ty": "nat", "name": "acc"}, {"ty": "int", "name": "x"}],
+         "k": "lambda",
+         "body":
+         [{"then":
+           [{"value":
+             {"op": "nat_add",
+              "k": "prim",
+              "args":
+              [{"name": "acc", "k": "var"},
+               {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
+             "k": "return"}],
+           "k": "if",
+           "else": [{"value": {"name": "acc", "k": "var"}, "k": "return"}],
+           "cond":
+           {"op": "int_lt",
+            "k": "prim",
+            "args": [{"name": "x", "k": "var"}, {"name": "t", "k": "var"}]}}]},
+        {"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+        {"name": "xs", "k": "var"},
+        {"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+        {"op": "array_size",
+         "k": "prim",
+         "args": [{"name": "xs", "k": "var"}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 77, "file": "Examples/Regress.lean", "col": 1},
+    "ret": "nat",
+    "params":
+    [{"ty": {"of": "int", "k": "array"}, "name": "xs"},
+     {"ty": "int", "name": "t"}],
+    "name": "Examples.Regress.CountBelow",
+    "exported": true,
+    "body":
+    [{"value":
+      {"k": "call",
+       "fn": "Examples.Regress.countBelow",
+       "args": [{"name": "xs", "k": "var"}, {"name": "t", "k": "var"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 79, "file": "Examples/Regress.lean", "col": 1},
+    "ret": "nat",
+    "params": [{"ty": "nat", "name": "N"}],
+    "name": "Examples.Regress.SquareRoot",
+    "exported": true,
+    "body":
+    [{"value":
+      {"k": "call",
+       "fn": "Examples.Regress.SquareRoot.loop",
+       "args":
+       [{"name": "N", "k": "var"},
+        {"op": "nat_add",
+         "k": "prim",
+         "args":
+         [{"name": "N", "k": "var"},
+          {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
+        {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 81, "file": "Examples/Regress.lean", "col": 11},
+    "ret": "nat",
+    "params":
+    [{"ty": "nat", "name": "N"},
+     {"ty": "nat", "name": "a"},
+     {"ty": "nat", "name": "a2"}],
+    "name": "Examples.Regress.SquareRoot.loop",
+    "exported": false,
+    "body":
+    [{"k": "loop",
+      "body":
+      [{"then": [{"value": {"name": "a2", "k": "var"}, "k": "return"}],
+        "k": "if",
+        "else":
+        [{"value":
+          {"op": "nat_sub",
+           "k": "prim",
+           "args":
+           [{"name": "a", "k": "var"},
+            {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
+          "ty": "nat",
+          "name": "n",
+          "k": "let"},
+         {"value":
+          {"op": "nat_add",
+           "k": "prim",
+           "args":
+           [{"name": "a2", "k": "var"},
+            {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
+          "ty": "nat",
+          "name": "x2",
+          "k": "let"},
+         {"then":
+          [{"targets":
+            {"a2": {"name": "x2", "k": "var"}, "a": {"name": "n", "k": "var"}},
+            "k": "assign"},
+           {"k": "continue"}],
+          "k": "if",
+          "else": [{"value": {"name": "a2", "k": "var"}, "k": "return"}],
+          "cond":
+          {"op": "nat_le",
+           "k": "prim",
+           "args":
+           [{"op": "nat_mul",
+             "k": "prim",
+             "args": [{"name": "x2", "k": "var"}, {"name": "x2", "k": "var"}]},
+            {"name": "N", "k": "var"}]}}],
+        "cond":
+        {"op": "nat_eq",
+         "k": "prim",
+         "args":
+         [{"name": "a", "k": "var"},
+          {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}}]}]},
+   {"typeParams": [],
+    "source": {"line": 86, "file": "Examples/Regress.lean", "col": 1},
+    "ret": "nat",
+    "params": [{"ty": "nat", "name": "aB"}, {"ty": "nat", "name": "a_b"}],
+    "name": "Examples.Regress.caseParams",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "nat_add",
+       "k": "prim",
+       "args":
+       [{"op": "nat_mul",
+         "k": "prim",
+         "args":
+         [{"name": "aB", "k": "var"},
+          {"lit": {"value": "10", "k": "nat"}, "k": "lit"}]},
+        {"name": "a_b", "k": "var"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 91, "file": "Examples/Regress.lean", "col": 1},
+    "ret": {"of": {"of": "nat", "k": "array"}, "k": "array"},
+    "params":
+    [{"ty": {"of": {"of": "nat", "k": "array"}, "k": "array"}, "name": "a"},
+     {"ty": "nat", "name": "i"},
+     {"ty": "nat", "name": "j"},
+     {"ty": "nat", "name": "v"}],
+    "name": "Examples.Regress.setCell",
+    "exported": true,
+    "body":
+    [{"value": {"k": "call", "fn": "Array.instInhabited", "args": []},
+      "ty":
+      {"name": "Inhabited",
+       "k": "named",
+       "args": [{"of": "nat", "k": "array"}]},
+      "name": "x",
+      "k": "let"},
+     {"value":
+      {"op": "array_set",
+       "k": "prim",
+       "args":
+       [{"name": "a", "k": "var"},
+        {"name": "i", "k": "var"},
+        {"op": "array_set",
+         "k": "prim",
+         "args":
+         [{"op": "list_get_bang",
+           "k": "prim",
+           "args":
+           [{"name": "x", "k": "var"},
+            {"name": "a", "k": "var"},
+            {"name": "i", "k": "var"}]},
+          {"name": "j", "k": "var"},
+          {"name": "v", "k": "var"}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 94, "file": "Examples/Regress.lean", "col": 1},
+    "ret": "nat",
+    "params":
+    [{"ty": {"of": {"of": "nat", "k": "array"}, "k": "array"}, "name": "a"},
+     {"ty": "nat", "name": "i"},
+     {"ty": "nat", "name": "j"}],
+    "name": "Examples.Regress.cell",
+    "exported": true,
+    "body":
+    [{"value": {"k": "call", "fn": "Array.instInhabited", "args": []},
+      "ty":
+      {"name": "Inhabited",
+       "k": "named",
+       "args": [{"of": "nat", "k": "array"}]},
+      "name": "x2",
+      "k": "let"},
+     {"value":
+      {"op": "list_get_bang",
+       "k": "prim",
+       "args":
+       [{"k": "call", "fn": "instInhabitedNat", "args": []},
+        {"op": "list_get_bang",
+         "k": "prim",
+         "args":
+         [{"name": "x2", "k": "var"},
+          {"name": "a", "k": "var"},
+          {"name": "i", "k": "var"}]},
+        {"name": "j", "k": "var"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 96, "file": "Examples/Regress.lean", "col": 1},
+    "ret": {"of": "int", "k": "list"},
+    "params":
+    [{"ty": {"of": {"of": "int", "k": "list"}, "k": "list"}, "name": "a"},
+     {"ty": "nat", "name": "i"}],
+    "name": "Examples.Regress.row",
+    "exported": true,
+    "body":
+    [{"value": {"k": "call", "fn": "instInhabitedList", "args": []},
+      "ty":
+      {"name": "Inhabited", "k": "named", "args": [{"of": "int", "k": "list"}]},
+      "name": "x",
+      "k": "let"},
+     {"value":
+      {"op": "list_get_bang",
+       "k": "prim",
+       "args":
+       [{"name": "x", "k": "var"},
+        {"name": "a", "k": "var"},
+        {"name": "i", "k": "var"}]},
+      "k": "return"}]}]},
+ {"types":
   [{"params": ["a"],
     "name": "Examples.Spike.Pair",
     "k": "struct",
@@ -10053,6 +10749,25 @@
         {"k": "call", "fn": "instInhabitedBool.default", "args": []}}},
       "k": "return"}]},
    {"typeParams": ["a"],
+    "source": {"line": 1209, "file": "Init/Prelude.lean", "col": 1},
+    "ret": "bool",
+    "params":
+    [{"ty":
+      {"ret": "bool",
+       "k": "fn",
+       "args": [{"name": "a", "k": "var"}, {"name": "a", "k": "var"}]},
+      "name": "inst"},
+     {"ty": {"name": "a", "k": "var"}, "name": "a2"},
+     {"ty": {"name": "a", "k": "var"}, "name": "b"}],
+    "name": "decEq",
+    "exported": false,
+    "body":
+    [{"value":
+      {"k": "apply",
+       "fn": {"name": "inst", "k": "var"},
+       "args": [{"name": "a2", "k": "var"}, {"name": "b", "k": "var"}]},
+      "k": "return"}]},
+   {"typeParams": ["a"],
     "source": {"line": 1300, "file": "Init/Prelude.lean", "col": 1},
     "ret": {"name": "BEq", "k": "named", "args": [{"name": "a", "k": "var"}]},
     "params":
@@ -10081,11 +10796,243 @@
             "fn": {"name": "inst", "k": "var"},
             "args": [{"name": "a2", "k": "var"}, {"name": "b", "k": "var"}]},
            "k": "return"}]}}},
-      "k": "return"}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 1373, "file": "Init/Prelude.lean", "col": 1},
+    "ret": {"name": "Inhabited", "k": "named", "args": ["nat"]},
+    "params": [],
+    "name": "instInhabitedNat",
+    "exported": false,
+    "body":
+    [{"value":
+      {"ty": "Inhabited",
+       "k": "construct",
+       "ctor": "mk",
+       "args": {"default": {"lit": {"value": "0", "k": "nat"}, "k": "lit"}}},
+      "k": "return"}]},
+   {"typeParams": ["a"],
+    "source": {"line": 3125, "file": "Init/Prelude.lean", "col": 1},
+    "ret":
+    {"name": "Inhabited",
+     "k": "named",
+     "args": [{"of": {"name": "a", "k": "var"}, "k": "list"}]},
+    "params": [],
+    "name": "instInhabitedList",
+    "exported": false,
+    "body":
+    [{"value":
+      {"ty": "Inhabited",
+       "k": "construct",
+       "ctor": "mk",
+       "args": {"default": {"op": "list_nil", "k": "prim", "args": []}}},
+      "k": "return"}]},
+   {"typeParams": ["a"],
+    "source": {"line": 3128, "file": "Init/Prelude.lean", "col": 1},
+    "ret": "bool",
+    "params":
+    [{"ty": {"name": "BEq", "k": "named", "args": [{"name": "a", "k": "var"}]},
+      "name": "inst"},
+     {"ty": {"of": {"name": "a", "k": "var"}, "k": "list"}, "name": "x"},
+     {"ty": {"of": {"name": "a", "k": "var"}, "k": "list"}, "name": "x2"}],
+    "name": "List.beq",
+    "exported": false,
+    "body":
+    [{"value": {"op": "index_zero", "k": "prim", "args": []},
+      "ty": "index",
+      "name": "i",
+      "k": "var"},
+     {"value": {"op": "index_zero", "k": "prim", "args": []},
+      "ty": "index",
+      "name": "i2",
+      "k": "var"},
+     {"k": "loop",
+      "body":
+      [{"then":
+        [{"then":
+          [{"value": {"lit": {"value": true, "k": "bool"}, "k": "lit"},
+            "k": "return"}],
+          "k": "if",
+          "else":
+          [{"value": {"lit": {"value": false, "k": "bool"}, "k": "lit"},
+            "k": "return"}],
+          "cond":
+          {"op": "list_done",
+           "k": "prim",
+           "args": [{"name": "x2", "k": "var"}, {"name": "i2", "k": "var"}]}}],
+        "k": "if",
+        "else":
+        [{"value":
+          {"op": "list_at",
+           "k": "prim",
+           "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]},
+          "ty": {"name": "a", "k": "var"},
+          "name": "head2",
+          "k": "let"},
+         {"then":
+          [{"value": {"lit": {"value": false, "k": "bool"}, "k": "lit"},
+            "k": "return"}],
+          "k": "if",
+          "else":
+          [{"value":
+            {"op": "list_at",
+             "k": "prim",
+             "args": [{"name": "x2", "k": "var"}, {"name": "i2", "k": "var"}]},
+            "ty": {"name": "a", "k": "var"},
+            "name": "head3",
+            "k": "let"},
+           {"value":
+            {"k": "apply",
+             "fn":
+             {"of": {"name": "inst", "k": "var"}, "k": "field", "field": "beq"},
+             "args":
+             [{"name": "head2", "k": "var"}, {"name": "head3", "k": "var"}]},
+            "ty": "bool",
+            "name": "x7",
+            "k": "let"},
+           {"then":
+            [{"targets":
+              {"i2":
+               {"op": "index_add",
+                "k": "prim",
+                "args":
+                [{"name": "i2", "k": "var"},
+                 {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
+               "i":
+               {"op": "index_add",
+                "k": "prim",
+                "args":
+                [{"name": "i", "k": "var"},
+                 {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}},
+              "k": "assign"},
+             {"k": "continue"}],
+            "k": "if",
+            "else": [{"value": {"name": "x7", "k": "var"}, "k": "return"}],
+            "cond": {"name": "x7", "k": "var"}}],
+          "cond":
+          {"op": "list_done",
+           "k": "prim",
+           "args": [{"name": "x2", "k": "var"}, {"name": "i2", "k": "var"}]}}],
+        "cond":
+        {"op": "list_done",
+         "k": "prim",
+         "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]}}]}]},
+   {"typeParams": ["a"],
+    "source": {"line": 3139, "file": "Init/Prelude.lean", "col": 1},
+    "ret": "bool",
+    "params":
+    [{"ty":
+      {"ret": "bool",
+       "k": "fn",
+       "args": [{"name": "a", "k": "var"}, {"name": "a", "k": "var"}]},
+      "name": "d"},
+     {"ty": {"of": {"name": "a", "k": "var"}, "k": "list"}, "name": "a2"},
+     {"ty": {"of": {"name": "a", "k": "var"}, "k": "list"}, "name": "b"}],
+    "name": "List.hasDecEq",
+    "exported": false,
+    "body":
+    [{"value":
+      {"k": "call",
+       "fn": "List.beq",
+       "args":
+       [{"k": "call",
+         "fn": "instBEqOfDecidableEq",
+         "args": [{"name": "d", "k": "var"}]},
+        {"name": "a2", "k": "var"},
+        {"name": "b", "k": "var"}]},
+      "k": "return"}]},
+   {"typeParams": ["a"],
+    "source": {"line": 3155, "file": "Init/Prelude.lean", "col": 1},
+    "ret": "bool",
+    "params":
+    [{"ty":
+      {"ret": "bool",
+       "k": "fn",
+       "args": [{"name": "a", "k": "var"}, {"name": "a", "k": "var"}]},
+      "name": "inst"},
+     {"ty": {"of": {"name": "a", "k": "var"}, "k": "list"}, "name": "xs"},
+     {"ty": {"of": {"name": "a", "k": "var"}, "k": "list"}, "name": "ys"}],
+    "name": "instDecidableEqList",
+    "exported": false,
+    "body":
+    [{"ty": {"of": {"name": "a", "k": "var"}, "k": "list"},
+      "scrut": {"name": "xs", "k": "var"},
+      "k": "match",
+      "default": null,
+      "arms":
+      [{"ctor": "nil",
+        "body":
+        [{"ty": {"of": {"name": "a", "k": "var"}, "k": "list"},
+          "scrut": {"name": "ys", "k": "var"},
+          "k": "match",
+          "default": null,
+          "arms":
+          [{"ctor": "nil",
+            "body":
+            [{"value": {"lit": {"value": true, "k": "bool"}, "k": "lit"},
+              "k": "return"}],
+            "binds": {}},
+           {"ctor": "cons",
+            "body":
+            [{"value": {"lit": {"value": false, "k": "bool"}, "k": "lit"},
+              "k": "return"}],
+            "binds": {"tail": "tail", "head": "head"}}]}],
+        "binds": {}},
+       {"ctor": "cons",
+        "body":
+        [{"ty": {"of": {"name": "a", "k": "var"}, "k": "list"},
+          "scrut": {"name": "ys", "k": "var"},
+          "k": "match",
+          "default": null,
+          "arms":
+          [{"ctor": "nil",
+            "body":
+            [{"value": {"lit": {"value": false, "k": "bool"}, "k": "lit"},
+              "k": "return"}],
+            "binds": {}},
+           {"ctor": "cons",
+            "body":
+            [{"then":
+              [{"value":
+                {"k": "call",
+                 "fn": "List.hasDecEq",
+                 "args":
+                 [{"name": "inst", "k": "var"},
+                  {"name": "tail2", "k": "var"},
+                  {"name": "tail3", "k": "var"}]},
+                "k": "return"}],
+              "k": "if",
+              "else":
+              [{"value": {"lit": {"value": false, "k": "bool"}, "k": "lit"},
+                "k": "return"}],
+              "cond":
+              {"k": "call",
+               "fn": "decEq",
+               "args":
+               [{"name": "inst", "k": "var"},
+                {"name": "head2", "k": "var"},
+                {"name": "head3", "k": "var"}]}}],
+            "binds": {"tail": "tail3", "head": "head3"}}]}],
+        "binds": {"tail": "tail2", "head": "head2"}}]}]}]},
  {"types": [],
   "module": "Init.Data.Array.Basic",
   "fns":
   [{"typeParams": ["a"],
+    "source": {"line": 301, "file": "Init/Data/Array/Basic.lean", "col": 1},
+    "ret":
+    {"name": "Inhabited",
+     "k": "named",
+     "args": [{"of": {"name": "a", "k": "var"}, "k": "array"}]},
+    "params": [],
+    "name": "Array.instInhabited",
+    "exported": false,
+    "body":
+    [{"value":
+      {"ty": "Inhabited",
+       "k": "construct",
+       "ctor": "mk",
+       "args": {"default": {"op": "array_empty", "k": "prim", "args": []}}},
+      "k": "return"}]},
+   {"typeParams": ["a"],
     "source": {"line": 318, "file": "Init/Data/Array/Basic.lean", "col": 1},
     "ret": "bool",
     "params":
@@ -10203,7 +11150,86 @@
          "k": "prim",
          "args": [{"name": "as2", "k": "var"}]},
         {"name": "bs", "k": "var"}]},
-      "k": "return"}]}]},
+      "k": "return"}]},
+   {"typeParams": ["a"],
+    "source": {"line": 1717, "file": "Init/Data/List/Basic.lean", "col": 1},
+    "ret": {"of": "nat", "k": "option"},
+    "params":
+    [{"ty": {"ret": "bool", "k": "fn", "args": [{"name": "a", "k": "var"}]},
+      "name": "p"},
+     {"ty": {"of": {"name": "a", "k": "var"}, "k": "list"}, "name": "l"}],
+    "name": "List.findIdx?",
+    "exported": false,
+    "body":
+    [{"value":
+      {"k": "call",
+       "fn": "List.findIdx?.go",
+       "args":
+       [{"name": "p", "k": "var"},
+        {"name": "l", "k": "var"},
+        {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]},
+      "k": "return"}]},
+   {"typeParams": ["a"],
+    "source": {"line": 1730, "file": "Init/Data/List/Basic.lean", "col": 3},
+    "ret": {"of": "nat", "k": "option"},
+    "params":
+    [{"ty": {"ret": "bool", "k": "fn", "args": [{"name": "a", "k": "var"}]},
+      "name": "p"},
+     {"ty": {"of": {"name": "a", "k": "var"}, "k": "list"}, "name": "a2"},
+     {"ty": "nat", "name": "a3"}],
+    "name": "List.findIdx?.go",
+    "exported": false,
+    "body":
+    [{"value": {"op": "index_zero", "k": "prim", "args": []},
+      "ty": "index",
+      "name": "i",
+      "k": "var"},
+     {"k": "loop",
+      "body":
+      [{"then":
+        [{"value": {"op": "option_none", "k": "prim", "args": []},
+          "k": "return"}],
+        "k": "if",
+        "else":
+        [{"value":
+          {"op": "list_at",
+           "k": "prim",
+           "args": [{"name": "a2", "k": "var"}, {"name": "i", "k": "var"}]},
+          "ty": {"name": "a", "k": "var"},
+          "name": "head",
+          "k": "let"},
+         {"then":
+          [{"value":
+            {"op": "option_some",
+             "k": "prim",
+             "args": [{"name": "a3", "k": "var"}]},
+            "k": "return"}],
+          "k": "if",
+          "else":
+          [{"targets":
+            {"i":
+             {"op": "index_add",
+              "k": "prim",
+              "args":
+              [{"name": "i", "k": "var"},
+               {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
+             "a3":
+             {"op": "nat_add",
+              "k": "prim",
+              "args":
+              [{"name": "a3", "k": "var"},
+               {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}},
+            "k": "assign"},
+           {"k": "continue"}],
+          "cond":
+          {"k": "apply",
+           "fn": {"name": "p", "k": "var"},
+           "args": [{"name": "head", "k": "var"}]}}],
+        "cond":
+        {"op": "list_done",
+         "k": "prim",
+         "args":
+         [{"name": "a2", "k": "var"}, {"name": "i", "k": "var"}]}}]}]}]},
  {"types": [],
   "module": "Init.Data.List.BasicAux",
   "fns":

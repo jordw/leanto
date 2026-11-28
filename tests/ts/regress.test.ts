@@ -1,0 +1,54 @@
+// Regressions found by the VERINA corpus (Examples/Regress.lean,
+// corpus/REPORT.md). Expected values are Lean's own (`#eval`).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+
+import {
+  caseParams, cell, CountBelow, countBelow, differ, firstOdd, isOdd, isPow2, isSublist, notBelow, row,
+  sameList, sameNested, samePts, setCell, SquareRoot,
+} from "./gen/Examples/Regress.ts";
+
+test("Decidable is a Bool: ≠, ¬, decide (≠)", () => {
+  assert.deepEqual([isOdd(3n), isOdd(-3n), isOdd(4n), isOdd(0n)], [true, true, false, false]);
+  assert.deepEqual([notBelow(1n, 2n), notBelow(2n, 2n), notBelow(3n, 2n)], [false, true, true]);
+  assert.deepEqual([differ("a", "b"), differ("a", "a")], [true, false]);
+  assert.deepEqual([16n, 8n, 6n, 1n, 0n, -4n].map(isPow2), [true, true, false, true, false, false]);
+  assert.deepEqual([firstOdd([2n, 4n, -3n, 5n]), firstOdd([2n, 4n]), firstOdd([])], [2n, null, null]);
+});
+
+test("= on lists (instDecidableEqList), of structures and of lists", () => {
+  assert.deepEqual(
+    [sameList([1n, 2n], [1n, 2n]), sameList([1n, 2n], [1n, 3n]), sameList([], []), sameList([1n], []),
+      sameList([1n, 2n], [1n])],
+    [true, false, true, false, false]);
+  assert.deepEqual(
+    [samePts([{ x: 1n, y: -1n }, { x: 2n, y: 2n }], [{ x: 1n, y: -1n }, { x: 2n, y: 2n }]),
+      samePts([{ x: 1n, y: -1n }], [{ x: 1n, y: 1n }]), samePts([], [{ x: 0n, y: 0n }])],
+    [true, false, false]);
+  assert.deepEqual(
+    [sameNested([[1n], [2n, 3n]], [[1n], [2n, 3n]]), sameNested([[1n], [2n, 3n]], [[1n], [2n]]),
+      sameNested([[]], [[]])],
+    [true, false, true]);
+  const main = [3n, 1n, 2n, 4n];
+  assert.deepEqual(
+    [isSublist([1n, 2n], main), isSublist([2n, 3n], main), isSublist([3n, 1n], main), isSublist([4n], main),
+      isSublist([5n], main), isSublist([], []), isSublist([1n, 2n, 3n], [1n, 2n])],
+    [true, false, true, true, false, true, false]);
+});
+
+test("names that differ only in case", () => {
+  assert.deepEqual([CountBelow([1n, 2n, 3n, 4n, 5n], 3n), CountBelow([], 10n), CountBelow([-1n, 0n, 1n], 0n)],
+    [2n, 0n, 1n]);
+  assert.equal(countBelow([1n, 2n, 3n, 4n, 5n], 3n), 2n);
+  assert.deepEqual([16n, 26n, 0n, 1n, 15n, 99n].map(SquareRoot), [4n, 5n, 0n, 1n, 3n, 9n]);
+  assert.equal(caseParams(1n, 2n), 12n);
+});
+
+test("xs[i]! on arrays of arrays (the default is an empty array)", () => {
+  assert.deepEqual(setCell([[1n, 2n], [3n, 4n]], 1n, 0n, 9n), [[1n, 2n], [9n, 4n]]);
+  assert.deepEqual(setCell([[1n, 2n], [3n, 4n]], 5n, 0n, 9n), [[1n, 2n], [3n, 4n]]);
+  assert.deepEqual([cell([[1n, 2n], [3n, 4n]], 1n, 1n), cell([[1n, 2n], [3n, 4n]], 2n, 0n),
+    cell([[1n, 2n], [3n, 4n]], 0n, 7n)], [4n, 0n, 0n]);
+  assert.deepEqual([row([[1n, -2n], [3n]], 0n), row([[1n, -2n], [3n]], 1n), row([[1n, -2n], [3n]], 2n)],
+    [[1n, -2n], [3n], []]);
+});

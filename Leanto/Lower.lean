@@ -42,6 +42,8 @@ def prims : List (Name × String) := [
   (``and, "bool_and"), (``or, "bool_or"), (``not, "bool_not"),
   (``Bool.Internal.and, "bool_and"), (``Bool.Internal.or, "bool_or"), (``Bool.Internal.not, "bool_not"),
   (``instDecidableEqBool, "bool_eq"), (``Bool.decEq, "bool_eq"),
+  -- `Decidable` is a `Bool` at run time
+  (``instDecidableNot, "bool_not"), (``instDecidableAnd, "bool_and"), (``instDecidableOr, "bool_or"),
   (``List.foldl, "list_foldl"), (``List.map, "list_map"), (``List.length, "list_length"),
   (``List.reverse, "list_reverse"), (``List.append, "list_append"),
   (``List.filter, "list_filter"), (``List.any, "list_any"), (``List.all, "list_all"),
@@ -100,7 +102,7 @@ def uintPrims : List (Name × String) := Id.run do
 value argument they return. -/
 def casts : List (Name × Nat) :=
   [(``Eq.ndrec, 1), (``Eq.rec, 1), (``Eq.ndrec_symm, 1), (``Eq.mpr, 0), (``Eq.mp, 0), (``cast, 0),
-   (``id, 0)]
+   (``id, 0), (``Decidable.decide, 0)]
 
 def primOf? (n : Name) : Option String :=
   prims.lookup n <|> intPrims.lookup n <|> uintPrims.lookup n
@@ -546,6 +548,13 @@ def lowerConst (n : Name) (args : Array (Arg .pure)) : FnM IR.Expr := do
   | ``Except.error => prim "except_error"
   | ``Array.mk => prim "array_to_list"
   | ``Std.HashMap.mk => return .prim "map_empty" []
+  -- `Decidable` is a `Bool` at run time (plan.md §3.2): never build the
+  -- structure (`Decidable.intro b proof` is `b`)
+  | ``Decidable.isTrue => return .lit (.bool true)
+  | ``Decidable.isFalse => return .lit (.bool false)
+  | ``Decidable.intro =>
+    let some b := vargs.head? | throwError "partial application of `Decidable.intro` is not supported"
+    return b
   | _ => do
   if let some op := typedPrimOf? n args then return .prim op vargs
   if let some i := casts.lookup n then
@@ -644,6 +653,11 @@ partial def lowerCode (c : Code .pure) : FnM (List Stmt) := do
       -- an empty map has no element type of its own: keep the typed `let`
       if e matches .prim "map_empty" _ then
         modify fun s => { s with temps := s.temps.erase n }
+      -- likewise a generic call with no value arguments (an instance such as
+      -- `Array.instInhabited`): only the `let` says how it is instantiated
+      if let .const _ _ args _ := v then
+        if e matches .call _ [] && args.any (· matches .type ..) then
+          modify fun s => { s with temps := s.temps.erase n }
       return .let_ n t e :: (← lowerCode k)
   | .fun decl k _ =>
     let t ← ty (← LCNF.instantiateForall decl.type (decl.params.map (mkFVar ·.fvarId)))
@@ -762,7 +776,19 @@ partial def lowerCases (cs : Cases .pure) : FnM (List Stmt) := do
       | none => return ([], [.unreachable_])
   match cs.typeName with
   | ``Bool => return [.if_ d (← branch ``Bool.true) (← branch ``Bool.false)]
-  | ``Decidable => return [.if_ d (← branch ``Decidable.isTrue) (← branch ``Decidable.isFalse)]
+  | ``Decidable =>
+    -- `Decidable` is a structure `⟨decide, proof⟩`, a `Bool` at run time:
+    -- its `decide` field is the value itself
+    match findAlt ``Decidable.intro with
+    | some (ps, k) =>
+      for p in ps do
+        if p.type.isErased then
+          modify fun s => { s with erased := s.erased.insert p.fvarId }
+        else
+          modify fun s => { s with names := s.names.insert p.fvarId (s.names[cs.discr]?.getD "?"),
+                                   tys := s.tys.insert p.fvarId .bool }
+      lowerCode k
+    | none => branch ``Decidable.intro
   | ``Unit | ``PUnit => branch ``PUnit.unit
   | ``Nat =>
     let zero ← branch ``Nat.zero
