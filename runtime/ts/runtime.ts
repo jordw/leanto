@@ -89,6 +89,55 @@ export function optionMap<A, B>(f: (a: A) => B, o: A | null): B | null {
   return o === null ? null : f(o);
 }
 
+export function max(a: bigint, b: bigint): bigint {
+  return a < b ? b : a;
+}
+
+export function min(a: bigint, b: bigint): bigint {
+  return a < b ? a : b;
+}
+
+/** `List.filterMap`. `B` is never nullable (leanto rejects nested `Option`). */
+export function filterMap<A, B>(f: (a: A) => B | null, xs: readonly A[]): readonly B[] {
+  const out: B[] = [];
+  for (const x of xs) {
+    const y = f(x);
+    if (y !== null) out.push(y);
+  }
+  return out;
+}
+
+/** `List.eraseIdx`: out of range leaves the list unchanged. */
+export function eraseIdx<A>(xs: readonly A[], i: bigint): readonly A[] {
+  if (i >= BigInt(xs.length)) return xs;
+  const out = xs.slice();
+  out.splice(Number(i), 1);
+  return out;
+}
+
+/** `List.range n` = `[0, …, n-1]`. */
+export function range(n: bigint): readonly bigint[] {
+  return Array.from({ length: Number(n) }, (_, i) => BigInt(i));
+}
+
+export function headD<A>(xs: readonly A[], d: A): A {
+  return xs.length > 0 ? xs[0]! : d;
+}
+
+/** `xs[i]!`: out of range, Lean panics (a message, then continues) and returns
+`default`; here it returns `default`. */
+export function getBang<A>(inst: { readonly default: A }, xs: readonly A[], i: bigint): A {
+  return i < BigInt(xs.length) ? xs[Number(i)]! : inst.default;
+}
+
+/** `Array.set!`: out of range leaves the array unchanged. */
+export function arraySet<A>(xs: readonly A[], i: bigint, v: A): readonly A[] {
+  if (i >= BigInt(xs.length)) return xs;
+  const out = xs.slice();
+  out[Number(i)] = v;
+  return out;
+}
+
 /** Code that Lean proved unreachable. */
 export function unreachable(): never {
   throw new Error("leanto: unreachable code was reached");

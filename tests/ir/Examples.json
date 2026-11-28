@@ -1001,6 +1001,2674 @@
          "args": [{"name": "a", "k": "var"}, {"name": "b", "k": "var"}]}]},
       "k": "return"}]}]},
  {"types":
+  [{"params": [],
+    "name": "Examples.Paxos.Ballot",
+    "k": "struct",
+    "fields": [{"ty": "nat", "name": "round"}, {"ty": "nat", "name": "node"}]},
+   {"params": [],
+    "name": "Examples.Paxos.Msg",
+    "k": "union",
+    "ctors":
+    [{"name": "prepare",
+      "fields":
+      [{"ty": {"name": "Examples.Paxos.Ballot", "k": "named", "args": []},
+        "name": "b"}]},
+     {"name": "promise",
+      "fields":
+      [{"ty": {"name": "Examples.Paxos.Ballot", "k": "named", "args": []},
+        "name": "b"},
+       {"ty":
+        {"of":
+         {"snd": "string",
+          "k": "prod",
+          "fst": {"name": "Examples.Paxos.Ballot", "k": "named", "args": []}},
+         "k": "option"},
+        "name": "accepted"}]},
+     {"name": "nack",
+      "fields":
+      [{"ty": {"name": "Examples.Paxos.Ballot", "k": "named", "args": []},
+        "name": "b"},
+       {"ty": {"name": "Examples.Paxos.Ballot", "k": "named", "args": []},
+        "name": "promised"}]},
+     {"name": "accept",
+      "fields":
+      [{"ty": {"name": "Examples.Paxos.Ballot", "k": "named", "args": []},
+        "name": "b"},
+       {"ty": "string", "name": "v"}]},
+     {"name": "accepted",
+      "fields":
+      [{"ty": {"name": "Examples.Paxos.Ballot", "k": "named", "args": []},
+        "name": "b"}]},
+     {"name": "decided", "fields": [{"ty": "string", "name": "v"}]}]},
+   {"params": [],
+    "name": "Examples.Paxos.Packet",
+    "k": "struct",
+    "fields":
+    [{"ty": "nat", "name": "src"},
+     {"ty": "nat", "name": "dst"},
+     {"ty": {"name": "Examples.Paxos.Msg", "k": "named", "args": []},
+      "name": "msg"}]},
+   {"params": [],
+    "name": "Examples.Paxos.Phase",
+    "k": "union",
+    "ctors":
+    [{"name": "idle", "fields": []},
+     {"name": "preparing", "fields": []},
+     {"name": "accepting", "fields": [{"ty": "string", "name": "v"}]},
+     {"name": "done", "fields": []}]},
+   {"params": [],
+    "name": "Examples.Paxos.Node",
+    "k": "struct",
+    "fields":
+    [{"ty": "nat", "name": "id"},
+     {"ty": {"of": "nat", "k": "list"}, "name": "peers"},
+     {"ty":
+      {"of": {"name": "Examples.Paxos.Ballot", "k": "named", "args": []},
+       "k": "option"},
+      "name": "promised"},
+     {"ty":
+      {"of":
+       {"snd": "string",
+        "k": "prod",
+        "fst": {"name": "Examples.Paxos.Ballot", "k": "named", "args": []}},
+       "k": "option"},
+      "name": "accepted"},
+     {"ty": {"name": "Examples.Paxos.Ballot", "k": "named", "args": []},
+      "name": "ballot"},
+     {"ty": {"of": "string", "k": "option"}, "name": "proposal"},
+     {"ty": {"name": "Examples.Paxos.Phase", "k": "named", "args": []},
+      "name": "phase"},
+     {"ty":
+      {"of":
+       {"snd":
+        {"of":
+         {"snd": "string",
+          "k": "prod",
+          "fst": {"name": "Examples.Paxos.Ballot", "k": "named", "args": []}},
+         "k": "option"},
+        "k": "prod",
+        "fst": "nat"},
+       "k": "list"},
+      "name": "promises"},
+     {"ty": {"of": "nat", "k": "list"}, "name": "acks"},
+     {"ty": "nat", "name": "maxRound"},
+     {"ty": {"of": "string", "k": "option"}, "name": "chosen"}]},
+   {"params": [],
+    "name": "Examples.Paxos.Event",
+    "k": "union",
+    "ctors":
+    [{"name": "propose", "fields": [{"ty": "string", "name": "v"}]},
+     {"name": "timeout", "fields": []},
+     {"name": "recv",
+      "fields":
+      [{"ty": {"name": "Examples.Paxos.Packet", "k": "named", "args": []},
+        "name": "p"}]}]},
+   {"params": [],
+    "name": "Examples.Paxos.Cluster",
+    "k": "struct",
+    "fields":
+    [{"ty":
+      {"of": {"name": "Examples.Paxos.Node", "k": "named", "args": []},
+       "k": "array"},
+      "name": "nodes"},
+     {"ty":
+      {"of": {"name": "Examples.Paxos.Packet", "k": "named", "args": []},
+       "k": "list"},
+      "name": "inflight"},
+     {"ty": {"k": "uint", "bits": 64}, "name": "seed"},
+     {"ty": "nat", "name": "steps"},
+     {"ty": "nat", "name": "delivered"},
+     {"ty": "nat", "name": "dropped"}]},
+   {"params": [],
+    "name": "Examples.Paxos.Config",
+    "k": "struct",
+    "fields":
+    [{"ty": "nat", "name": "size"},
+     {"ty": "nat", "name": "dropPct"},
+     {"ty": "nat", "name": "timeoutPct"}]}],
+  "module": "Examples.Paxos",
+  "fns":
+  [{"typeParams": [],
+    "source": {"line": 200, "file": "Examples/Paxos.lean", "col": 1},
+    "ret": {"name": "Examples.Paxos.Cluster", "k": "named", "args": []},
+    "params":
+    [{"ty": {"of": "nat", "k": "list"}, "name": "as2"},
+     {"ty": {"of": "nat", "k": "list"}, "name": "as_"},
+     {"ty": {"name": "Examples.Paxos.Cluster", "k": "named", "args": []},
+      "name": "b"}],
+    "name": "List.forIn'.loop._at_.Examples.Paxos.Cluster.init.spec_1",
+    "exported": false,
+    "body":
+    [{"value": {"op": "index_zero", "k": "prim", "args": []},
+      "ty": "index",
+      "name": "i",
+      "k": "var"},
+     {"k": "loop",
+      "body":
+      [{"then": [{"value": {"name": "b", "k": "var"}, "k": "return"}],
+        "k": "if",
+        "else":
+        [{"value":
+          {"op": "list_at",
+           "k": "prim",
+           "args": [{"name": "as_", "k": "var"}, {"name": "i", "k": "var"}]},
+          "ty": "nat",
+          "name": "head",
+          "k": "let"},
+         {"targets":
+          {"i":
+           {"op": "index_add",
+            "k": "prim",
+            "args":
+            [{"name": "i", "k": "var"},
+             {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
+           "b":
+           {"k": "call",
+            "fn": "Examples.Paxos.Cluster.apply",
+            "args":
+            [{"name": "b", "k": "var"},
+             {"name": "head", "k": "var"},
+             {"ty": "Examples.Paxos.Event",
+              "k": "construct",
+              "ctor": "propose",
+              "args":
+              {"v":
+               {"op": "string_append",
+                "k": "prim",
+                "args":
+                [{"lit": {"value": "v", "k": "str"}, "k": "lit"},
+                 {"op": "nat_repr",
+                  "k": "prim",
+                  "args": [{"name": "head", "k": "var"}]}]}}}]}},
+          "k": "assign"},
+         {"k": "continue"}],
+        "cond":
+        {"op": "list_done",
+         "k": "prim",
+         "args": [{"name": "as_", "k": "var"}, {"name": "i", "k": "var"}]}}]}]},
+   {"typeParams": [],
+    "source": null,
+    "ret": {"name": "Examples.Paxos.Ballot", "k": "named", "args": []},
+    "params": [],
+    "name": "Examples.Paxos.instInhabitedBallot.default",
+    "exported": false,
+    "body":
+    [{"value":
+      {"ty": "Examples.Paxos.Ballot",
+       "k": "construct",
+       "ctor": "mk",
+       "args":
+       {"round": {"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+        "node": {"lit": {"value": "0", "k": "nat"}, "k": "lit"}}},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 200, "file": "Examples/Paxos.lean", "col": 1},
+    "ret":
+    {"of": {"name": "Examples.Paxos.Node", "k": "named", "args": []},
+     "k": "list"},
+    "params":
+    [{"ty": {"of": "nat", "k": "list"}, "name": "ids"},
+     {"ty": {"of": "nat", "k": "list"}, "name": "a"},
+     {"ty":
+      {"of": {"name": "Examples.Paxos.Node", "k": "named", "args": []},
+       "k": "list"},
+      "name": "a2"}],
+    "name": "List.mapTR.loop._at_.Examples.Paxos.Cluster.init.spec_0",
+    "exported": false,
+    "body":
+    [{"value": {"op": "index_zero", "k": "prim", "args": []},
+      "ty": "index",
+      "name": "i",
+      "k": "var"},
+     {"k": "loop",
+      "body":
+      [{"then":
+        [{"value":
+          {"op": "list_reverse",
+           "k": "prim",
+           "args": [{"name": "a2", "k": "var"}]},
+          "k": "return"}],
+        "k": "if",
+        "else":
+        [{"value":
+          {"op": "list_at",
+           "k": "prim",
+           "args": [{"name": "a", "k": "var"}, {"name": "i", "k": "var"}]},
+          "ty": "nat",
+          "name": "head",
+          "k": "let"},
+         {"targets":
+          {"i":
+           {"op": "index_add",
+            "k": "prim",
+            "args":
+            [{"name": "i", "k": "var"},
+             {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
+           "a2":
+           {"op": "list_cons",
+            "k": "prim",
+            "args":
+            [{"k": "call",
+              "fn": "Examples.Paxos.Node.init",
+              "args":
+              [{"name": "head", "k": "var"}, {"name": "ids", "k": "var"}]},
+             {"name": "a2", "k": "var"}]}},
+          "k": "assign"},
+         {"k": "continue"}],
+        "cond":
+        {"op": "list_done",
+         "k": "prim",
+         "args": [{"name": "a", "k": "var"}, {"name": "i", "k": "var"}]}}]}]},
+   {"typeParams": [],
+    "source": null,
+    "ret": {"name": "Examples.Paxos.Packet", "k": "named", "args": []},
+    "params": [],
+    "name": "Examples.Paxos.instInhabitedPacket.default",
+    "exported": false,
+    "body":
+    [{"value":
+      {"ty": "Examples.Paxos.Packet",
+       "k": "construct",
+       "ctor": "mk",
+       "args":
+       {"src": {"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+        "msg":
+        {"k": "call",
+         "fn": "Examples.Paxos.instInhabitedMsg.default",
+         "args": []},
+        "dst": {"lit": {"value": "0", "k": "nat"}, "k": "lit"}}},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": null,
+    "ret": {"name": "Examples.Paxos.Msg", "k": "named", "args": []},
+    "params": [],
+    "name": "Examples.Paxos.instInhabitedMsg.default",
+    "exported": false,
+    "body":
+    [{"value":
+      {"ty": "Examples.Paxos.Msg",
+       "k": "construct",
+       "ctor": "prepare",
+       "args":
+       {"b":
+        {"k": "call",
+         "fn": "Examples.Paxos.instInhabitedBallot.default",
+         "args": []}}},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 29, "file": "Examples/Paxos.lean", "col": 12},
+    "ret": "bool",
+    "params":
+    [{"ty": {"name": "Examples.Paxos.Ballot", "k": "named", "args": []},
+      "name": "x"},
+     {"ty": {"name": "Examples.Paxos.Ballot", "k": "named", "args": []},
+      "name": "x2"}],
+    "name": "Examples.Paxos.instBEqBallot.beq",
+    "exported": false,
+    "body":
+    [{"value":
+      {"of": {"name": "x", "k": "var"}, "k": "field", "field": "round"},
+      "ty": "nat",
+      "name": "round",
+      "k": "let"},
+     {"value": {"of": {"name": "x", "k": "var"}, "k": "field", "field": "node"},
+      "ty": "nat",
+      "name": "node",
+      "k": "let"},
+     {"value":
+      {"of": {"name": "x2", "k": "var"}, "k": "field", "field": "round"},
+      "ty": "nat",
+      "name": "round2",
+      "k": "let"},
+     {"value":
+      {"of": {"name": "x2", "k": "var"}, "k": "field", "field": "node"},
+      "ty": "nat",
+      "name": "node2",
+      "k": "let"},
+     {"value":
+      {"op": "bool_and",
+       "k": "prim",
+       "args":
+       [{"op": "nat_eq",
+         "k": "prim",
+         "args":
+         [{"name": "round", "k": "var"}, {"name": "round2", "k": "var"}]},
+        {"op": "nat_eq",
+         "k": "prim",
+         "args":
+         [{"name": "node", "k": "var"}, {"name": "node2", "k": "var"}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 31, "file": "Examples/Paxos.lean", "col": 1},
+    "ret": "bool",
+    "params":
+    [{"ty": {"name": "Examples.Paxos.Ballot", "k": "named", "args": []},
+      "name": "a"},
+     {"ty": {"name": "Examples.Paxos.Ballot", "k": "named", "args": []},
+      "name": "b"}],
+    "name": "Examples.Paxos.Ballot.lt",
+    "exported": false,
+    "body":
+    [{"value":
+      {"op": "nat_lt",
+       "k": "prim",
+       "args":
+       [{"of": {"name": "a", "k": "var"}, "k": "field", "field": "round"},
+        {"of": {"name": "b", "k": "var"}, "k": "field", "field": "round"}]},
+      "ty": "bool",
+      "name": "x3",
+      "k": "let"},
+     {"then": [{"value": {"name": "x3", "k": "var"}, "k": "return"}],
+      "k": "if",
+      "else":
+      [{"value":
+        {"op": "bool_and",
+         "k": "prim",
+         "args":
+         [{"op": "nat_eq",
+           "k": "prim",
+           "args":
+           [{"of": {"name": "a", "k": "var"}, "k": "field", "field": "round"},
+            {"of": {"name": "b", "k": "var"}, "k": "field", "field": "round"}]},
+          {"op": "nat_lt",
+           "k": "prim",
+           "args":
+           [{"of": {"name": "a", "k": "var"}, "k": "field", "field": "node"},
+            {"of": {"name": "b", "k": "var"},
+             "k": "field",
+             "field": "node"}]}]},
+        "k": "return"}],
+      "cond": {"name": "x3", "k": "var"}}]},
+   {"typeParams": [],
+    "source": {"line": 34, "file": "Examples/Paxos.lean", "col": 1},
+    "ret": "bool",
+    "params":
+    [{"ty": {"name": "Examples.Paxos.Ballot", "k": "named", "args": []},
+      "name": "a"},
+     {"ty": {"name": "Examples.Paxos.Ballot", "k": "named", "args": []},
+      "name": "b"}],
+    "name": "Examples.Paxos.Ballot.le",
+    "exported": false,
+    "body":
+    [{"value":
+      {"op": "bool_or",
+       "k": "prim",
+       "args":
+       [{"k": "call",
+         "fn": "Examples.Paxos.instBEqBallot.beq",
+         "args": [{"name": "a", "k": "var"}, {"name": "b", "k": "var"}]},
+        {"k": "call",
+         "fn": "Examples.Paxos.Ballot.lt",
+         "args": [{"name": "a", "k": "var"}, {"name": "b", "k": "var"}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 51, "file": "Examples/Paxos.lean", "col": 18},
+    "ret":
+    {"name": "Inhabited",
+     "k": "named",
+     "args": [{"name": "Examples.Paxos.Packet", "k": "named", "args": []}]},
+    "params": [],
+    "name": "Examples.Paxos.instInhabitedPacket",
+    "exported": false,
+    "body":
+    [{"value":
+      {"ty": "Inhabited",
+       "k": "construct",
+       "ctor": "mk",
+       "args":
+       {"default":
+        {"k": "call",
+         "fn": "Examples.Paxos.instInhabitedPacket.default",
+         "args": []}}},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 58, "file": "Examples/Paxos.lean", "col": 18},
+    "ret": "bool",
+    "params":
+    [{"ty": {"name": "Examples.Paxos.Phase", "k": "named", "args": []},
+      "name": "x"},
+     {"ty": {"name": "Examples.Paxos.Phase", "k": "named", "args": []},
+      "name": "x2"}],
+    "name": "Examples.Paxos.instBEqPhase.beq",
+    "exported": false,
+    "body":
+    [{"ty": {"name": "Examples.Paxos.Phase", "k": "named", "args": []},
+      "scrut": {"name": "x", "k": "var"},
+      "k": "match",
+      "default": null,
+      "arms":
+      [{"ctor": "idle",
+        "body":
+        [{"ty": {"name": "Examples.Paxos.Phase", "k": "named", "args": []},
+          "scrut": {"name": "x2", "k": "var"},
+          "k": "match",
+          "default":
+          [{"value": {"lit": {"value": false, "k": "bool"}, "k": "lit"},
+            "k": "return"}],
+          "arms":
+          [{"ctor": "idle",
+            "body":
+            [{"value": {"lit": {"value": true, "k": "bool"}, "k": "lit"},
+              "k": "return"}],
+            "binds": {}}]}],
+        "binds": {}},
+       {"ctor": "preparing",
+        "body":
+        [{"ty": {"name": "Examples.Paxos.Phase", "k": "named", "args": []},
+          "scrut": {"name": "x2", "k": "var"},
+          "k": "match",
+          "default":
+          [{"value": {"lit": {"value": false, "k": "bool"}, "k": "lit"},
+            "k": "return"}],
+          "arms":
+          [{"ctor": "preparing",
+            "body":
+            [{"value": {"lit": {"value": true, "k": "bool"}, "k": "lit"},
+              "k": "return"}],
+            "binds": {}}]}],
+        "binds": {}},
+       {"ctor": "accepting",
+        "body":
+        [{"ty": {"name": "Examples.Paxos.Phase", "k": "named", "args": []},
+          "scrut": {"name": "x2", "k": "var"},
+          "k": "match",
+          "default":
+          [{"value": {"lit": {"value": false, "k": "bool"}, "k": "lit"},
+            "k": "return"}],
+          "arms":
+          [{"ctor": "accepting",
+            "body":
+            [{"value":
+              {"op": "string_eq",
+               "k": "prim",
+               "args": [{"name": "v", "k": "var"}, {"name": "v2", "k": "var"}]},
+              "k": "return"}],
+            "binds": {"v": "v2"}}]}],
+        "binds": {"v": "v"}},
+       {"ctor": "done",
+        "body":
+        [{"ty": {"name": "Examples.Paxos.Phase", "k": "named", "args": []},
+          "scrut": {"name": "x2", "k": "var"},
+          "k": "match",
+          "default":
+          [{"value": {"lit": {"value": false, "k": "bool"}, "k": "lit"},
+            "k": "return"}],
+          "arms":
+          [{"ctor": "done",
+            "body":
+            [{"value": {"lit": {"value": true, "k": "bool"}, "k": "lit"},
+              "k": "return"}],
+            "binds": {}}]}],
+        "binds": {}}]}]},
+   {"typeParams": [],
+    "source": {"line": 58, "file": "Examples/Paxos.lean", "col": 18},
+    "ret":
+    {"name": "BEq",
+     "k": "named",
+     "args": [{"name": "Examples.Paxos.Phase", "k": "named", "args": []}]},
+    "params": [],
+    "name": "Examples.Paxos.instBEqPhase",
+    "exported": false,
+    "body":
+    [{"value":
+      {"ty": "BEq",
+       "k": "construct",
+       "ctor": "mk",
+       "args":
+       {"beq":
+        {"ret": "bool",
+         "params":
+         [{"ty": {"name": "Examples.Paxos.Phase", "k": "named", "args": []},
+           "name": "x"},
+          {"ty": {"name": "Examples.Paxos.Phase", "k": "named", "args": []},
+           "name": "x2"}],
+         "k": "lambda",
+         "body":
+         [{"value":
+           {"k": "call",
+            "fn": "Examples.Paxos.instBEqPhase.beq",
+            "args": [{"name": "x", "k": "var"}, {"name": "x2", "k": "var"}]},
+           "k": "return"}]}}},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 83, "file": "Examples/Paxos.lean", "col": 1},
+    "ret": {"name": "Examples.Paxos.Node", "k": "named", "args": []},
+    "params":
+    [{"ty": "nat", "name": "id"},
+     {"ty": {"of": "nat", "k": "list"}, "name": "peers"}],
+    "name": "Examples.Paxos.Node.init",
+    "exported": true,
+    "body":
+    [{"value": {"op": "option_none", "k": "prim", "args": []},
+      "ty": {"of": "string", "k": "option"},
+      "name": "x5",
+      "k": "let"},
+     {"value":
+      {"ty": "Examples.Paxos.Node",
+       "k": "construct",
+       "ctor": "mk",
+       "args":
+       {"proposal": {"name": "x5", "k": "var"},
+        "promises": {"op": "list_nil", "k": "prim", "args": []},
+        "promised": {"op": "option_none", "k": "prim", "args": []},
+        "phase":
+        {"ty": "Examples.Paxos.Phase",
+         "k": "construct",
+         "ctor": "idle",
+         "args": {}},
+        "peers": {"name": "peers", "k": "var"},
+        "maxRound": {"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+        "id": {"name": "id", "k": "var"},
+        "chosen": {"name": "x5", "k": "var"},
+        "ballot":
+        {"ty": "Examples.Paxos.Ballot",
+         "k": "construct",
+         "ctor": "mk",
+         "args":
+         {"round": {"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+          "node": {"name": "id", "k": "var"}}},
+        "acks": {"op": "list_nil", "k": "prim", "args": []},
+        "accepted": {"op": "option_none", "k": "prim", "args": []}}},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 85, "file": "Examples/Paxos.lean", "col": 1},
+    "ret": "nat",
+    "params":
+    [{"ty": {"name": "Examples.Paxos.Node", "k": "named", "args": []},
+      "name": "n"}],
+    "name": "Examples.Paxos.quorum",
+    "exported": false,
+    "body":
+    [{"value":
+      {"op": "nat_add",
+       "k": "prim",
+       "args":
+       [{"op": "nat_shr",
+         "k": "prim",
+         "args":
+         [{"op": "list_length",
+           "k": "prim",
+           "args":
+           [{"of": {"name": "n", "k": "var"}, "k": "field", "field": "peers"}]},
+          {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
+        {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 87, "file": "Examples/Paxos.lean", "col": 1},
+    "ret":
+    {"of": {"name": "Examples.Paxos.Packet", "k": "named", "args": []},
+     "k": "list"},
+    "params":
+    [{"ty": {"name": "Examples.Paxos.Node", "k": "named", "args": []},
+      "name": "n"},
+     {"ty": {"name": "Examples.Paxos.Msg", "k": "named", "args": []},
+      "name": "m"}],
+    "name": "Examples.Paxos.broadcast",
+    "exported": false,
+    "body":
+    [{"value":
+      {"op": "list_map",
+       "k": "prim",
+       "args":
+       [{"ret": {"name": "Examples.Paxos.Packet", "k": "named", "args": []},
+         "params": [{"ty": "nat", "name": "dst"}],
+         "k": "lambda",
+         "body":
+         [{"value":
+           {"ty": "Examples.Paxos.Packet",
+            "k": "construct",
+            "ctor": "mk",
+            "args":
+            {"src":
+             {"of": {"name": "n", "k": "var"}, "k": "field", "field": "id"},
+             "msg": {"name": "m", "k": "var"},
+             "dst": {"name": "dst", "k": "var"}}},
+           "k": "return"}]},
+        {"of": {"name": "n", "k": "var"}, "k": "field", "field": "peers"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 90, "file": "Examples/Paxos.lean", "col": 1},
+    "ret":
+    {"of": {"name": "Examples.Paxos.Packet", "k": "named", "args": []},
+     "k": "list"},
+    "params":
+    [{"ty": {"name": "Examples.Paxos.Node", "k": "named", "args": []},
+      "name": "n"},
+     {"ty": "nat", "name": "dst"},
+     {"ty": {"name": "Examples.Paxos.Msg", "k": "named", "args": []},
+      "name": "m"}],
+    "name": "Examples.Paxos.reply",
+    "exported": false,
+    "body":
+    [{"value":
+      {"op": "list_cons",
+       "k": "prim",
+       "args":
+       [{"ty": "Examples.Paxos.Packet",
+         "k": "construct",
+         "ctor": "mk",
+         "args":
+         {"src": {"of": {"name": "n", "k": "var"}, "k": "field", "field": "id"},
+          "msg": {"name": "m", "k": "var"},
+          "dst": {"name": "dst", "k": "var"}}},
+        {"op": "list_nil", "k": "prim", "args": []}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 92, "file": "Examples/Paxos.lean", "col": 1},
+    "ret": "string",
+    "params":
+    [{"ty": "string", "name": "own"},
+     {"ty":
+      {"of":
+       {"snd":
+        {"of":
+         {"snd": "string",
+          "k": "prod",
+          "fst": {"name": "Examples.Paxos.Ballot", "k": "named", "args": []}},
+         "k": "option"},
+        "k": "prod",
+        "fst": "nat"},
+       "k": "list"},
+      "name": "promises"}],
+    "name": "Examples.Paxos.pickValue",
+    "exported": false,
+    "body":
+    [{"value":
+      {"op": "list_foldl",
+       "k": "prim",
+       "args":
+       [{"ret":
+         {"of":
+          {"snd": "string",
+           "k": "prod",
+           "fst": {"name": "Examples.Paxos.Ballot", "k": "named", "args": []}},
+          "k": "option"},
+         "params":
+         [{"ty":
+           {"of":
+            {"snd": "string",
+             "k": "prod",
+             "fst":
+             {"name": "Examples.Paxos.Ballot", "k": "named", "args": []}},
+            "k": "option"},
+           "name": "best"},
+          {"ty":
+           {"snd":
+            {"of":
+             {"snd": "string",
+              "k": "prod",
+              "fst":
+              {"name": "Examples.Paxos.Ballot", "k": "named", "args": []}},
+             "k": "option"},
+            "k": "prod",
+            "fst": "nat"},
+           "name": "x"}],
+         "k": "lambda",
+         "body":
+         [{"value":
+           {"op": "prod_snd", "k": "prim", "args": [{"name": "x", "k": "var"}]},
+           "ty":
+           {"of":
+            {"snd": "string",
+             "k": "prod",
+             "fst":
+             {"name": "Examples.Paxos.Ballot", "k": "named", "args": []}},
+            "k": "option"},
+           "name": "snd",
+           "k": "let"},
+          {"ty":
+           {"of":
+            {"snd": "string",
+             "k": "prod",
+             "fst":
+             {"name": "Examples.Paxos.Ballot", "k": "named", "args": []}},
+            "k": "option"},
+           "scrut": {"name": "best", "k": "var"},
+           "k": "match",
+           "default": null,
+           "arms":
+           [{"ctor": "none",
+             "body": [{"value": {"name": "snd", "k": "var"}, "k": "return"}],
+             "binds": {}},
+            {"ctor": "some",
+             "body":
+             [{"ty":
+               {"of":
+                {"snd": "string",
+                 "k": "prod",
+                 "fst":
+                 {"name": "Examples.Paxos.Ballot", "k": "named", "args": []}},
+                "k": "option"},
+               "scrut": {"name": "snd", "k": "var"},
+               "k": "match",
+               "default": null,
+               "arms":
+               [{"ctor": "none",
+                 "body":
+                 [{"value": {"name": "best", "k": "var"}, "k": "return"}],
+                 "binds": {}},
+                {"ctor": "some",
+                 "body":
+                 [{"then":
+                   [{"value": {"name": "snd", "k": "var"}, "k": "return"}],
+                   "k": "if",
+                   "else":
+                   [{"value": {"name": "best", "k": "var"}, "k": "return"}],
+                   "cond":
+                   {"k": "call",
+                    "fn": "Examples.Paxos.Ballot.lt",
+                    "args":
+                    [{"op": "prod_fst",
+                      "k": "prim",
+                      "args": [{"name": "val", "k": "var"}]},
+                     {"op": "prod_fst",
+                      "k": "prim",
+                      "args": [{"name": "val2", "k": "var"}]}]}}],
+                 "binds": {"val": "val2"}}]}],
+             "binds": {"val": "val"}}]}]},
+        {"op": "option_none", "k": "prim", "args": []},
+        {"name": "promises", "k": "var"}]},
+      "ty":
+      {"of":
+       {"snd": "string",
+        "k": "prod",
+        "fst": {"name": "Examples.Paxos.Ballot", "k": "named", "args": []}},
+       "k": "option"},
+      "name": "best2",
+      "k": "let"},
+     {"ty":
+      {"of":
+       {"snd": "string",
+        "k": "prod",
+        "fst": {"name": "Examples.Paxos.Ballot", "k": "named", "args": []}},
+       "k": "option"},
+      "scrut": {"name": "best2", "k": "var"},
+      "k": "match",
+      "default": null,
+      "arms":
+      [{"ctor": "none",
+        "body": [{"value": {"name": "own", "k": "var"}, "k": "return"}],
+        "binds": {}},
+       {"ctor": "some",
+        "body":
+        [{"value":
+          {"op": "prod_snd",
+           "k": "prim",
+           "args": [{"name": "val3", "k": "var"}]},
+          "ty": "string",
+          "name": "snd2",
+          "k": "let"},
+         {"value": {"name": "snd2", "k": "var"}, "k": "return"}],
+        "binds": {"val": "val3"}}]}]},
+   {"typeParams": [],
+    "source": {"line": 104, "file": "Examples/Paxos.lean", "col": 1},
+    "ret":
+    {"snd":
+     {"of": {"name": "Examples.Paxos.Packet", "k": "named", "args": []},
+      "k": "list"},
+     "k": "prod",
+     "fst": {"name": "Examples.Paxos.Node", "k": "named", "args": []}},
+    "params":
+    [{"ty": {"name": "Examples.Paxos.Node", "k": "named", "args": []},
+      "name": "n"}],
+    "name": "Examples.Paxos.startRound",
+    "exported": false,
+    "body":
+    [{"value":
+      {"ret":
+       {"snd":
+        {"of": {"name": "Examples.Paxos.Packet", "k": "named", "args": []},
+         "k": "list"},
+        "k": "prod",
+        "fst": {"name": "Examples.Paxos.Node", "k": "named", "args": []}},
+       "params": [],
+       "k": "lambda",
+       "body":
+       [{"value":
+         {"op": "prod_mk",
+          "k": "prim",
+          "args":
+          [{"name": "n", "k": "var"},
+           {"op": "list_nil", "k": "prim", "args": []}]},
+         "k": "return"}]},
+      "ty":
+      {"ret":
+       {"snd":
+        {"of": {"name": "Examples.Paxos.Packet", "k": "named", "args": []},
+         "k": "list"},
+        "k": "prod",
+        "fst": {"name": "Examples.Paxos.Node", "k": "named", "args": []}},
+       "k": "fn",
+       "args": []},
+      "name": "jp",
+      "k": "let"},
+     {"ty": "nat", "name": "y", "k": "declare"},
+     {"value":
+      {"of": {"name": "n", "k": "var"}, "k": "field", "field": "proposal"},
+      "ty": {"of": "string", "k": "option"},
+      "name": "x3",
+      "k": "let"},
+     {"ty": {"of": "string", "k": "option"},
+      "scrut": {"name": "x3", "k": "var"},
+      "k": "match",
+      "default": null,
+      "arms":
+      [{"ctor": "none",
+        "body":
+        [{"value": {"k": "apply", "fn": {"name": "jp", "k": "var"}, "args": []},
+          "k": "return"}],
+        "binds": {}},
+       {"ctor": "some",
+        "body":
+        [{"value":
+          {"of": {"name": "n", "k": "var"}, "k": "field", "field": "chosen"},
+          "ty": {"of": "string", "k": "option"},
+          "name": "x5",
+          "k": "let"},
+         {"ty": {"of": "string", "k": "option"},
+          "scrut": {"name": "x5", "k": "var"},
+          "k": "match",
+          "default": null,
+          "arms":
+          [{"ctor": "none",
+            "body":
+            [{"value":
+              {"of":
+               {"of": {"name": "n", "k": "var"},
+                "k": "field",
+                "field": "ballot"},
+               "k": "field",
+               "field": "round"},
+              "ty": "nat",
+              "name": "x7",
+              "k": "let"},
+             {"value":
+              {"of": {"name": "n", "k": "var"},
+               "k": "field",
+               "field": "maxRound"},
+              "ty": "nat",
+              "name": "x8",
+              "k": "let"},
+             {"then":
+              [{"targets": {"y": {"name": "x8", "k": "var"}}, "k": "assign"}],
+              "k": "if",
+              "else":
+              [{"targets": {"y": {"name": "x7", "k": "var"}}, "k": "assign"}],
+              "cond":
+              {"op": "nat_le",
+               "k": "prim",
+               "args":
+               [{"name": "x7", "k": "var"}, {"name": "x8", "k": "var"}]}}],
+            "binds": {}},
+           {"ctor": "some",
+            "body":
+            [{"value":
+              {"k": "apply", "fn": {"name": "jp", "k": "var"}, "args": []},
+              "k": "return"}],
+            "binds": {}}]}],
+        "binds": {"val": "val"}}]},
+     {"value":
+      {"op": "nat_add",
+       "k": "prim",
+       "args":
+       [{"name": "y", "k": "var"},
+        {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
+      "ty": "nat",
+      "name": "round",
+      "k": "let"},
+     {"value": {"of": {"name": "n", "k": "var"}, "k": "field", "field": "id"},
+      "ty": "nat",
+      "name": "x11",
+      "k": "let"},
+     {"value":
+      {"ty": "Examples.Paxos.Ballot",
+       "k": "construct",
+       "ctor": "mk",
+       "args":
+       {"round": {"name": "round", "k": "var"},
+        "node": {"name": "x11", "k": "var"}}},
+      "ty": {"name": "Examples.Paxos.Ballot", "k": "named", "args": []},
+      "name": "b",
+      "k": "let"},
+     {"value":
+      {"op": "prod_mk",
+       "k": "prim",
+       "args":
+       [{"ty": "Examples.Paxos.Node",
+         "k": "construct",
+         "ctor": "mk",
+         "args":
+         {"proposal":
+          {"of": {"name": "n", "k": "var"}, "k": "field", "field": "proposal"},
+          "promises": {"op": "list_nil", "k": "prim", "args": []},
+          "promised":
+          {"of": {"name": "n", "k": "var"}, "k": "field", "field": "promised"},
+          "phase":
+          {"ty": "Examples.Paxos.Phase",
+           "k": "construct",
+           "ctor": "preparing",
+           "args": {}},
+          "peers":
+          {"of": {"name": "n", "k": "var"}, "k": "field", "field": "peers"},
+          "maxRound": {"name": "round", "k": "var"},
+          "id": {"name": "x11", "k": "var"},
+          "chosen":
+          {"of": {"name": "n", "k": "var"}, "k": "field", "field": "chosen"},
+          "ballot": {"name": "b", "k": "var"},
+          "acks": {"op": "list_nil", "k": "prim", "args": []},
+          "accepted":
+          {"of": {"name": "n", "k": "var"},
+           "k": "field",
+           "field": "accepted"}}},
+        {"k": "call",
+         "fn": "Examples.Paxos.broadcast",
+         "args":
+         [{"name": "n", "k": "var"},
+          {"ty": "Examples.Paxos.Msg",
+           "k": "construct",
+           "ctor": "prepare",
+           "args": {"b": {"name": "b", "k": "var"}}}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 114, "file": "Examples/Paxos.lean", "col": 1},
+    "ret":
+    {"snd":
+     {"of": {"name": "Examples.Paxos.Packet", "k": "named", "args": []},
+      "k": "list"},
+     "k": "prod",
+     "fst": {"name": "Examples.Paxos.Node", "k": "named", "args": []}},
+    "params":
+    [{"ty": {"name": "Examples.Paxos.Node", "k": "named", "args": []},
+      "name": "n"},
+     {"ty": "nat", "name": "src"},
+     {"ty": {"name": "Examples.Paxos.Ballot", "k": "named", "args": []},
+      "name": "b"}],
+    "name": "Examples.Paxos.onPrepare",
+    "exported": false,
+    "body":
+    [{"value":
+      {"of": {"name": "n", "k": "var"}, "k": "field", "field": "promised"},
+      "ty":
+      {"of": {"name": "Examples.Paxos.Ballot", "k": "named", "args": []},
+       "k": "option"},
+      "name": "x",
+      "k": "let"},
+     {"ty":
+      {"of": {"name": "Examples.Paxos.Ballot", "k": "named", "args": []},
+       "k": "option"},
+      "scrut": {"name": "x", "k": "var"},
+      "k": "match",
+      "default": null,
+      "arms":
+      [{"ctor": "none",
+        "body":
+        [{"value":
+          {"of": {"name": "n", "k": "var"}, "k": "field", "field": "accepted"},
+          "ty":
+          {"of":
+           {"snd": "string",
+            "k": "prod",
+            "fst": {"name": "Examples.Paxos.Ballot", "k": "named", "args": []}},
+           "k": "option"},
+          "name": "x5",
+          "k": "let"},
+         {"value":
+          {"op": "prod_mk",
+           "k": "prim",
+           "args":
+           [{"ty": "Examples.Paxos.Node",
+             "k": "construct",
+             "ctor": "mk",
+             "args":
+             {"proposal":
+              {"of": {"name": "n", "k": "var"},
+               "k": "field",
+               "field": "proposal"},
+              "promises":
+              {"of": {"name": "n", "k": "var"},
+               "k": "field",
+               "field": "promises"},
+              "promised":
+              {"op": "option_some",
+               "k": "prim",
+               "args": [{"name": "b", "k": "var"}]},
+              "phase":
+              {"of": {"name": "n", "k": "var"}, "k": "field", "field": "phase"},
+              "peers":
+              {"of": {"name": "n", "k": "var"}, "k": "field", "field": "peers"},
+              "maxRound":
+              {"of": {"name": "n", "k": "var"},
+               "k": "field",
+               "field": "maxRound"},
+              "id":
+              {"of": {"name": "n", "k": "var"}, "k": "field", "field": "id"},
+              "chosen":
+              {"of": {"name": "n", "k": "var"},
+               "k": "field",
+               "field": "chosen"},
+              "ballot":
+              {"of": {"name": "n", "k": "var"},
+               "k": "field",
+               "field": "ballot"},
+              "acks":
+              {"of": {"name": "n", "k": "var"}, "k": "field", "field": "acks"},
+              "accepted": {"name": "x5", "k": "var"}}},
+            {"k": "call",
+             "fn": "Examples.Paxos.reply",
+             "args":
+             [{"name": "n", "k": "var"},
+              {"name": "src", "k": "var"},
+              {"ty": "Examples.Paxos.Msg",
+               "k": "construct",
+               "ctor": "promise",
+               "args":
+               {"b": {"name": "b", "k": "var"},
+                "accepted": {"name": "x5", "k": "var"}}}]}]},
+          "k": "return"}],
+        "binds": {}},
+       {"ctor": "some",
+        "body":
+        [{"then":
+          [{"value":
+            {"of": {"name": "n", "k": "var"},
+             "k": "field",
+             "field": "accepted"},
+            "ty":
+            {"of":
+             {"snd": "string",
+              "k": "prod",
+              "fst":
+              {"name": "Examples.Paxos.Ballot", "k": "named", "args": []}},
+             "k": "option"},
+            "name": "x23",
+            "k": "let"},
+           {"value":
+            {"op": "prod_mk",
+             "k": "prim",
+             "args":
+             [{"ty": "Examples.Paxos.Node",
+               "k": "construct",
+               "ctor": "mk",
+               "args":
+               {"proposal":
+                {"of": {"name": "n", "k": "var"},
+                 "k": "field",
+                 "field": "proposal"},
+                "promises":
+                {"of": {"name": "n", "k": "var"},
+                 "k": "field",
+                 "field": "promises"},
+                "promised":
+                {"op": "option_some",
+                 "k": "prim",
+                 "args": [{"name": "b", "k": "var"}]},
+                "phase":
+                {"of": {"name": "n", "k": "var"},
+                 "k": "field",
+                 "field": "phase"},
+                "peers":
+                {"of": {"name": "n", "k": "var"},
+                 "k": "field",
+                 "field": "peers"},
+                "maxRound":
+                {"of": {"name": "n", "k": "var"},
+                 "k": "field",
+                 "field": "maxRound"},
+                "id":
+                {"of": {"name": "n", "k": "var"}, "k": "field", "field": "id"},
+                "chosen":
+                {"of": {"name": "n", "k": "var"},
+                 "k": "field",
+                 "field": "chosen"},
+                "ballot":
+                {"of": {"name": "n", "k": "var"},
+                 "k": "field",
+                 "field": "ballot"},
+                "acks":
+                {"of": {"name": "n", "k": "var"},
+                 "k": "field",
+                 "field": "acks"},
+                "accepted": {"name": "x23", "k": "var"}}},
+              {"k": "call",
+               "fn": "Examples.Paxos.reply",
+               "args":
+               [{"name": "n", "k": "var"},
+                {"name": "src", "k": "var"},
+                {"ty": "Examples.Paxos.Msg",
+                 "k": "construct",
+                 "ctor": "promise",
+                 "args":
+                 {"b": {"name": "b", "k": "var"},
+                  "accepted": {"name": "x23", "k": "var"}}}]}]},
+            "k": "return"}],
+          "k": "if",
+          "else":
+          [{"value":
+            {"op": "prod_mk",
+             "k": "prim",
+             "args":
+             [{"name": "n", "k": "var"},
+              {"k": "call",
+               "fn": "Examples.Paxos.reply",
+               "args":
+               [{"name": "n", "k": "var"},
+                {"name": "src", "k": "var"},
+                {"ty": "Examples.Paxos.Msg",
+                 "k": "construct",
+                 "ctor": "nack",
+                 "args":
+                 {"promised": {"name": "val", "k": "var"},
+                  "b": {"name": "b", "k": "var"}}}]}]},
+            "k": "return"}],
+          "cond":
+          {"k": "call",
+           "fn": "Examples.Paxos.Ballot.lt",
+           "args": [{"name": "val", "k": "var"}, {"name": "b", "k": "var"}]}}],
+        "binds": {"val": "val"}}]}]},
+   {"typeParams": [],
+    "source": {"line": 121, "file": "Examples/Paxos.lean", "col": 1},
+    "ret":
+    {"snd":
+     {"of": {"name": "Examples.Paxos.Packet", "k": "named", "args": []},
+      "k": "list"},
+     "k": "prod",
+     "fst": {"name": "Examples.Paxos.Node", "k": "named", "args": []}},
+    "params":
+    [{"ty": {"name": "Examples.Paxos.Node", "k": "named", "args": []},
+      "name": "n"},
+     {"ty": "nat", "name": "src"},
+     {"ty": {"name": "Examples.Paxos.Ballot", "k": "named", "args": []},
+      "name": "b"},
+     {"ty":
+      {"of":
+       {"snd": "string",
+        "k": "prod",
+        "fst": {"name": "Examples.Paxos.Ballot", "k": "named", "args": []}},
+       "k": "option"},
+      "name": "acc"}],
+    "name": "Examples.Paxos.onPromise",
+    "exported": false,
+    "body":
+    [{"value":
+      {"of": {"name": "n", "k": "var"}, "k": "field", "field": "phase"},
+      "ty": {"name": "Examples.Paxos.Phase", "k": "named", "args": []},
+      "name": "x5",
+      "k": "let"},
+     {"ty": "bool", "name": "y", "k": "declare"},
+     {"ty": "bool", "name": "y2", "k": "declare"},
+     {"value":
+      {"k": "call",
+       "fn": "bne",
+       "args":
+       [{"k": "call", "fn": "Examples.Paxos.instBEqPhase", "args": []},
+        {"name": "x5", "k": "var"},
+        {"ty": "Examples.Paxos.Phase",
+         "k": "construct",
+         "ctor": "preparing",
+         "args": {}}]},
+      "ty": "bool",
+      "name": "x7",
+      "k": "let"},
+     {"then": [{"targets": {"y2": {"name": "x7", "k": "var"}}, "k": "assign"}],
+      "k": "if",
+      "else":
+      [{"targets":
+        {"y2":
+         {"op": "bool_not",
+          "k": "prim",
+          "args":
+          [{"k": "call",
+            "fn": "Examples.Paxos.instBEqBallot.beq",
+            "args":
+            [{"name": "b", "k": "var"},
+             {"of": {"name": "n", "k": "var"},
+              "k": "field",
+              "field": "ballot"}]}]}},
+        "k": "assign"}],
+      "cond": {"name": "x7", "k": "var"}},
+     {"then": [{"targets": {"y": {"name": "y2", "k": "var"}}, "k": "assign"}],
+      "k": "if",
+      "else":
+      [{"targets":
+        {"y":
+         {"op": "list_any",
+          "k": "prim",
+          "args":
+          [{"of": {"name": "n", "k": "var"}, "k": "field", "field": "promises"},
+           {"ret": "bool",
+            "params":
+            [{"ty":
+              {"snd":
+               {"of":
+                {"snd": "string",
+                 "k": "prod",
+                 "fst":
+                 {"name": "Examples.Paxos.Ballot", "k": "named", "args": []}},
+                "k": "option"},
+               "k": "prod",
+               "fst": "nat"},
+              "name": "x"}],
+            "k": "lambda",
+            "body":
+            [{"value":
+              {"op": "nat_eq",
+               "k": "prim",
+               "args":
+               [{"op": "prod_fst",
+                 "k": "prim",
+                 "args": [{"name": "x", "k": "var"}]},
+                {"name": "src", "k": "var"}]},
+              "k": "return"}]}]}},
+        "k": "assign"}],
+      "cond": {"name": "y2", "k": "var"}},
+     {"then":
+      [{"value":
+        {"op": "prod_mk",
+         "k": "prim",
+         "args":
+         [{"name": "n", "k": "var"},
+          {"op": "list_nil", "k": "prim", "args": []}]},
+        "k": "return"}],
+      "k": "if",
+      "else":
+      [{"value":
+        {"op": "list_cons",
+         "k": "prim",
+         "args":
+         [{"op": "prod_mk",
+           "k": "prim",
+           "args": [{"name": "src", "k": "var"}, {"name": "acc", "k": "var"}]},
+          {"of": {"name": "n", "k": "var"},
+           "k": "field",
+           "field": "promises"}]},
+        "ty":
+        {"of":
+         {"snd":
+          {"of":
+           {"snd": "string",
+            "k": "prod",
+            "fst": {"name": "Examples.Paxos.Ballot", "k": "named", "args": []}},
+           "k": "option"},
+          "k": "prod",
+          "fst": "nat"},
+         "k": "list"},
+        "name": "promises",
+        "k": "let"},
+       {"then":
+        [{"value":
+          {"op": "prod_mk",
+           "k": "prim",
+           "args":
+           [{"ty": "Examples.Paxos.Node",
+             "k": "construct",
+             "ctor": "mk",
+             "args":
+             {"proposal":
+              {"of": {"name": "n", "k": "var"},
+               "k": "field",
+               "field": "proposal"},
+              "promises": {"name": "promises", "k": "var"},
+              "promised":
+              {"of": {"name": "n", "k": "var"},
+               "k": "field",
+               "field": "promised"},
+              "phase": {"name": "x5", "k": "var"},
+              "peers":
+              {"of": {"name": "n", "k": "var"}, "k": "field", "field": "peers"},
+              "maxRound":
+              {"of": {"name": "n", "k": "var"},
+               "k": "field",
+               "field": "maxRound"},
+              "id":
+              {"of": {"name": "n", "k": "var"}, "k": "field", "field": "id"},
+              "chosen":
+              {"of": {"name": "n", "k": "var"},
+               "k": "field",
+               "field": "chosen"},
+              "ballot":
+              {"of": {"name": "n", "k": "var"},
+               "k": "field",
+               "field": "ballot"},
+              "acks":
+              {"of": {"name": "n", "k": "var"}, "k": "field", "field": "acks"},
+              "accepted":
+              {"of": {"name": "n", "k": "var"},
+               "k": "field",
+               "field": "accepted"}}},
+            {"op": "list_nil", "k": "prim", "args": []}]},
+          "k": "return"}],
+        "k": "if",
+        "else":
+        [{"value":
+          {"of": {"name": "n", "k": "var"}, "k": "field", "field": "proposal"},
+          "ty": {"of": "string", "k": "option"},
+          "name": "x34",
+          "k": "let"},
+         {"ty": "string", "name": "y3", "k": "declare"},
+         {"ty": {"of": "string", "k": "option"},
+          "scrut": {"name": "x34", "k": "var"},
+          "k": "match",
+          "default": null,
+          "arms":
+          [{"ctor": "none",
+            "body":
+            [{"targets": {"y3": {"lit": {"value": "", "k": "str"}, "k": "lit"}},
+              "k": "assign"}],
+            "binds": {}},
+           {"ctor": "some",
+            "body":
+            [{"targets": {"y3": {"name": "val", "k": "var"}}, "k": "assign"}],
+            "binds": {"val": "val"}}]},
+         {"value":
+          {"k": "call",
+           "fn": "Examples.Paxos.pickValue",
+           "args":
+           [{"name": "y3", "k": "var"}, {"name": "promises", "k": "var"}]},
+          "ty": "string",
+          "name": "v",
+          "k": "let"},
+         {"value":
+          {"op": "prod_mk",
+           "k": "prim",
+           "args":
+           [{"ty": "Examples.Paxos.Node",
+             "k": "construct",
+             "ctor": "mk",
+             "args":
+             {"proposal": {"name": "x34", "k": "var"},
+              "promises": {"name": "promises", "k": "var"},
+              "promised":
+              {"of": {"name": "n", "k": "var"},
+               "k": "field",
+               "field": "promised"},
+              "phase":
+              {"ty": "Examples.Paxos.Phase",
+               "k": "construct",
+               "ctor": "accepting",
+               "args": {"v": {"name": "v", "k": "var"}}},
+              "peers":
+              {"of": {"name": "n", "k": "var"}, "k": "field", "field": "peers"},
+              "maxRound":
+              {"of": {"name": "n", "k": "var"},
+               "k": "field",
+               "field": "maxRound"},
+              "id":
+              {"of": {"name": "n", "k": "var"}, "k": "field", "field": "id"},
+              "chosen":
+              {"of": {"name": "n", "k": "var"},
+               "k": "field",
+               "field": "chosen"},
+              "ballot":
+              {"of": {"name": "n", "k": "var"},
+               "k": "field",
+               "field": "ballot"},
+              "acks":
+              {"of": {"name": "n", "k": "var"}, "k": "field", "field": "acks"},
+              "accepted":
+              {"of": {"name": "n", "k": "var"},
+               "k": "field",
+               "field": "accepted"}}},
+            {"k": "call",
+             "fn": "Examples.Paxos.broadcast",
+             "args":
+             [{"name": "n", "k": "var"},
+              {"ty": "Examples.Paxos.Msg",
+               "k": "construct",
+               "ctor": "accept",
+               "args":
+               {"v": {"name": "v", "k": "var"},
+                "b": {"name": "b", "k": "var"}}}]}]},
+          "k": "return"}],
+        "cond":
+        {"op": "nat_lt",
+         "k": "prim",
+         "args":
+         [{"op": "list_length",
+           "k": "prim",
+           "args": [{"name": "promises", "k": "var"}]},
+          {"k": "call",
+           "fn": "Examples.Paxos.quorum",
+           "args": [{"name": "n", "k": "var"}]}]}}],
+      "cond": {"name": "y", "k": "var"}}]},
+   {"typeParams": [],
+    "source": {"line": 131, "file": "Examples/Paxos.lean", "col": 1},
+    "ret":
+    {"snd":
+     {"of": {"name": "Examples.Paxos.Packet", "k": "named", "args": []},
+      "k": "list"},
+     "k": "prod",
+     "fst": {"name": "Examples.Paxos.Node", "k": "named", "args": []}},
+    "params":
+    [{"ty": {"name": "Examples.Paxos.Node", "k": "named", "args": []},
+      "name": "n"},
+     {"ty": "nat", "name": "src"},
+     {"ty": {"name": "Examples.Paxos.Ballot", "k": "named", "args": []},
+      "name": "b"},
+     {"ty": "string", "name": "v"}],
+    "name": "Examples.Paxos.onAccept",
+    "exported": false,
+    "body":
+    [{"value":
+      {"of": {"name": "n", "k": "var"}, "k": "field", "field": "promised"},
+      "ty":
+      {"of": {"name": "Examples.Paxos.Ballot", "k": "named", "args": []},
+       "k": "option"},
+      "name": "x",
+      "k": "let"},
+     {"ty": "bool", "name": "y", "k": "declare"},
+     {"ty":
+      {"of": {"name": "Examples.Paxos.Ballot", "k": "named", "args": []},
+       "k": "option"},
+      "scrut": {"name": "x", "k": "var"},
+      "k": "match",
+      "default": null,
+      "arms":
+      [{"ctor": "none",
+        "body":
+        [{"targets": {"y": {"lit": {"value": true, "k": "bool"}, "k": "lit"}},
+          "k": "assign"}],
+        "binds": {}},
+       {"ctor": "some",
+        "body":
+        [{"targets":
+          {"y":
+           {"k": "call",
+            "fn": "Examples.Paxos.Ballot.le",
+            "args": [{"name": "val", "k": "var"}, {"name": "b", "k": "var"}]}},
+          "k": "assign"}],
+        "binds": {"val": "val"}}]},
+     {"then":
+      [{"value":
+        {"op": "prod_mk",
+         "k": "prim",
+         "args":
+         [{"ty": "Examples.Paxos.Node",
+           "k": "construct",
+           "ctor": "mk",
+           "args":
+           {"proposal":
+            {"of": {"name": "n", "k": "var"},
+             "k": "field",
+             "field": "proposal"},
+            "promises":
+            {"of": {"name": "n", "k": "var"},
+             "k": "field",
+             "field": "promises"},
+            "promised":
+            {"op": "option_some",
+             "k": "prim",
+             "args": [{"name": "b", "k": "var"}]},
+            "phase":
+            {"of": {"name": "n", "k": "var"}, "k": "field", "field": "phase"},
+            "peers":
+            {"of": {"name": "n", "k": "var"}, "k": "field", "field": "peers"},
+            "maxRound":
+            {"of": {"name": "n", "k": "var"},
+             "k": "field",
+             "field": "maxRound"},
+            "id":
+            {"of": {"name": "n", "k": "var"}, "k": "field", "field": "id"},
+            "chosen":
+            {"of": {"name": "n", "k": "var"}, "k": "field", "field": "chosen"},
+            "ballot":
+            {"of": {"name": "n", "k": "var"}, "k": "field", "field": "ballot"},
+            "acks":
+            {"of": {"name": "n", "k": "var"}, "k": "field", "field": "acks"},
+            "accepted":
+            {"op": "option_some",
+             "k": "prim",
+             "args":
+             [{"op": "prod_mk",
+               "k": "prim",
+               "args":
+               [{"name": "b", "k": "var"}, {"name": "v", "k": "var"}]}]}}},
+          {"k": "call",
+           "fn": "Examples.Paxos.reply",
+           "args":
+           [{"name": "n", "k": "var"},
+            {"name": "src", "k": "var"},
+            {"ty": "Examples.Paxos.Msg",
+             "k": "construct",
+             "ctor": "accepted",
+             "args": {"b": {"name": "b", "k": "var"}}}]}]},
+        "k": "return"}],
+      "k": "if",
+      "else":
+      [{"ty":
+        {"of": {"name": "Examples.Paxos.Ballot", "k": "named", "args": []},
+         "k": "option"},
+        "scrut": {"name": "x", "k": "var"},
+        "k": "match",
+        "default": null,
+        "arms":
+        [{"ctor": "none",
+          "body":
+          [{"value":
+            {"op": "prod_mk",
+             "k": "prim",
+             "args":
+             [{"name": "n", "k": "var"},
+              {"op": "list_nil", "k": "prim", "args": []}]},
+            "k": "return"}],
+          "binds": {}},
+         {"ctor": "some",
+          "body":
+          [{"value":
+            {"op": "prod_mk",
+             "k": "prim",
+             "args":
+             [{"name": "n", "k": "var"},
+              {"k": "call",
+               "fn": "Examples.Paxos.reply",
+               "args":
+               [{"name": "n", "k": "var"},
+                {"name": "src", "k": "var"},
+                {"ty": "Examples.Paxos.Msg",
+                 "k": "construct",
+                 "ctor": "nack",
+                 "args":
+                 {"promised": {"name": "val2", "k": "var"},
+                  "b": {"name": "b", "k": "var"}}}]}]},
+            "k": "return"}],
+          "binds": {"val": "val2"}}]}],
+      "cond": {"name": "y", "k": "var"}}]},
+   {"typeParams": [],
+    "source": {"line": 141, "file": "Examples/Paxos.lean", "col": 1},
+    "ret":
+    {"snd":
+     {"of": {"name": "Examples.Paxos.Packet", "k": "named", "args": []},
+      "k": "list"},
+     "k": "prod",
+     "fst": {"name": "Examples.Paxos.Node", "k": "named", "args": []}},
+    "params":
+    [{"ty": {"name": "Examples.Paxos.Node", "k": "named", "args": []},
+      "name": "n"},
+     {"ty": "nat", "name": "src"},
+     {"ty": {"name": "Examples.Paxos.Ballot", "k": "named", "args": []},
+      "name": "b"}],
+    "name": "Examples.Paxos.onAccepted",
+    "exported": false,
+    "body":
+    [{"value":
+      {"of": {"name": "n", "k": "var"}, "k": "field", "field": "phase"},
+      "ty": {"name": "Examples.Paxos.Phase", "k": "named", "args": []},
+      "name": "x",
+      "k": "let"},
+     {"ty": {"name": "Examples.Paxos.Phase", "k": "named", "args": []},
+      "scrut": {"name": "x", "k": "var"},
+      "k": "match",
+      "default":
+      [{"value":
+        {"op": "prod_mk",
+         "k": "prim",
+         "args":
+         [{"name": "n", "k": "var"},
+          {"op": "list_nil", "k": "prim", "args": []}]},
+        "k": "return"}],
+      "arms":
+      [{"ctor": "accepting",
+        "body":
+        [{"value":
+          {"of": {"name": "n", "k": "var"}, "k": "field", "field": "ballot"},
+          "ty": {"name": "Examples.Paxos.Ballot", "k": "named", "args": []},
+          "name": "x2",
+          "k": "let"},
+         {"ty": "bool", "name": "y", "k": "declare"},
+         {"value":
+          {"op": "bool_not",
+           "k": "prim",
+           "args":
+           [{"k": "call",
+             "fn": "Examples.Paxos.instBEqBallot.beq",
+             "args": [{"name": "b", "k": "var"}, {"name": "x2", "k": "var"}]}]},
+          "ty": "bool",
+          "name": "x4",
+          "k": "let"},
+         {"then":
+          [{"targets": {"y": {"name": "x4", "k": "var"}}, "k": "assign"}],
+          "k": "if",
+          "else":
+          [{"targets":
+            {"y":
+             {"op": "list_contains",
+              "k": "prim",
+              "args":
+              [{"of": {"name": "n", "k": "var"}, "k": "field", "field": "acks"},
+               {"name": "src", "k": "var"}]}},
+            "k": "assign"}],
+          "cond": {"name": "x4", "k": "var"}},
+         {"then":
+          [{"value":
+            {"op": "prod_mk",
+             "k": "prim",
+             "args":
+             [{"name": "n", "k": "var"},
+              {"op": "list_nil", "k": "prim", "args": []}]},
+            "k": "return"}],
+          "k": "if",
+          "else":
+          [{"value":
+            {"op": "list_cons",
+             "k": "prim",
+             "args":
+             [{"name": "src", "k": "var"},
+              {"of": {"name": "n", "k": "var"},
+               "k": "field",
+               "field": "acks"}]},
+            "ty": {"of": "nat", "k": "list"},
+            "name": "acks",
+            "k": "let"},
+           {"then":
+            [{"value":
+              {"op": "prod_mk",
+               "k": "prim",
+               "args":
+               [{"ty": "Examples.Paxos.Node",
+                 "k": "construct",
+                 "ctor": "mk",
+                 "args":
+                 {"proposal":
+                  {"of": {"name": "n", "k": "var"},
+                   "k": "field",
+                   "field": "proposal"},
+                  "promises":
+                  {"of": {"name": "n", "k": "var"},
+                   "k": "field",
+                   "field": "promises"},
+                  "promised":
+                  {"of": {"name": "n", "k": "var"},
+                   "k": "field",
+                   "field": "promised"},
+                  "phase":
+                  {"of": {"name": "n", "k": "var"},
+                   "k": "field",
+                   "field": "phase"},
+                  "peers":
+                  {"of": {"name": "n", "k": "var"},
+                   "k": "field",
+                   "field": "peers"},
+                  "maxRound":
+                  {"of": {"name": "n", "k": "var"},
+                   "k": "field",
+                   "field": "maxRound"},
+                  "id":
+                  {"of": {"name": "n", "k": "var"},
+                   "k": "field",
+                   "field": "id"},
+                  "chosen":
+                  {"of": {"name": "n", "k": "var"},
+                   "k": "field",
+                   "field": "chosen"},
+                  "ballot": {"name": "x2", "k": "var"},
+                  "acks": {"name": "acks", "k": "var"},
+                  "accepted":
+                  {"of": {"name": "n", "k": "var"},
+                   "k": "field",
+                   "field": "accepted"}}},
+                {"op": "list_nil", "k": "prim", "args": []}]},
+              "k": "return"}],
+            "k": "if",
+            "else":
+            [{"value":
+              {"op": "prod_mk",
+               "k": "prim",
+               "args":
+               [{"ty": "Examples.Paxos.Node",
+                 "k": "construct",
+                 "ctor": "mk",
+                 "args":
+                 {"proposal":
+                  {"of": {"name": "n", "k": "var"},
+                   "k": "field",
+                   "field": "proposal"},
+                  "promises":
+                  {"of": {"name": "n", "k": "var"},
+                   "k": "field",
+                   "field": "promises"},
+                  "promised":
+                  {"of": {"name": "n", "k": "var"},
+                   "k": "field",
+                   "field": "promised"},
+                  "phase":
+                  {"ty": "Examples.Paxos.Phase",
+                   "k": "construct",
+                   "ctor": "done",
+                   "args": {}},
+                  "peers":
+                  {"of": {"name": "n", "k": "var"},
+                   "k": "field",
+                   "field": "peers"},
+                  "maxRound":
+                  {"of": {"name": "n", "k": "var"},
+                   "k": "field",
+                   "field": "maxRound"},
+                  "id":
+                  {"of": {"name": "n", "k": "var"},
+                   "k": "field",
+                   "field": "id"},
+                  "chosen":
+                  {"op": "option_some",
+                   "k": "prim",
+                   "args": [{"name": "v", "k": "var"}]},
+                  "ballot": {"name": "x2", "k": "var"},
+                  "acks": {"name": "acks", "k": "var"},
+                  "accepted":
+                  {"of": {"name": "n", "k": "var"},
+                   "k": "field",
+                   "field": "accepted"}}},
+                {"k": "call",
+                 "fn": "Examples.Paxos.broadcast",
+                 "args":
+                 [{"name": "n", "k": "var"},
+                  {"ty": "Examples.Paxos.Msg",
+                   "k": "construct",
+                   "ctor": "decided",
+                   "args": {"v": {"name": "v", "k": "var"}}}]}]},
+              "k": "return"}],
+            "cond":
+            {"op": "nat_lt",
+             "k": "prim",
+             "args":
+             [{"op": "list_length",
+               "k": "prim",
+               "args": [{"name": "acks", "k": "var"}]},
+              {"k": "call",
+               "fn": "Examples.Paxos.quorum",
+               "args": [{"name": "n", "k": "var"}]}]}}],
+          "cond": {"name": "y", "k": "var"}}],
+        "binds": {"v": "v"}}]}]},
+   {"typeParams": [],
+    "source": {"line": 151, "file": "Examples/Paxos.lean", "col": 1},
+    "ret": {"name": "Examples.Paxos.Node", "k": "named", "args": []},
+    "params":
+    [{"ty": {"name": "Examples.Paxos.Node", "k": "named", "args": []},
+      "name": "n"},
+     {"ty": {"name": "Examples.Paxos.Ballot", "k": "named", "args": []},
+      "name": "b"},
+     {"ty": {"name": "Examples.Paxos.Ballot", "k": "named", "args": []},
+      "name": "promised"}],
+    "name": "Examples.Paxos.onNack",
+    "exported": false,
+    "body":
+    [{"value":
+      {"of": {"name": "n", "k": "var"}, "k": "field", "field": "ballot"},
+      "ty": {"name": "Examples.Paxos.Ballot", "k": "named", "args": []},
+      "name": "x",
+      "k": "let"},
+     {"then":
+      [{"ty": "nat", "name": "y", "k": "declare"},
+       {"value":
+        {"of": {"name": "n", "k": "var"}, "k": "field", "field": "maxRound"},
+        "ty": "nat",
+        "name": "x13",
+        "k": "let"},
+       {"value":
+        {"of": {"name": "promised", "k": "var"},
+         "k": "field",
+         "field": "round"},
+        "ty": "nat",
+        "name": "x14",
+        "k": "let"},
+       {"then":
+        [{"targets": {"y": {"name": "x14", "k": "var"}}, "k": "assign"}],
+        "k": "if",
+        "else":
+        [{"targets": {"y": {"name": "x13", "k": "var"}}, "k": "assign"}],
+        "cond":
+        {"op": "nat_le",
+         "k": "prim",
+         "args": [{"name": "x13", "k": "var"}, {"name": "x14", "k": "var"}]}},
+       {"value":
+        {"ty": "Examples.Paxos.Node",
+         "k": "construct",
+         "ctor": "mk",
+         "args":
+         {"proposal":
+          {"of": {"name": "n", "k": "var"}, "k": "field", "field": "proposal"},
+          "promises":
+          {"of": {"name": "n", "k": "var"}, "k": "field", "field": "promises"},
+          "promised":
+          {"of": {"name": "n", "k": "var"}, "k": "field", "field": "promised"},
+          "phase":
+          {"of": {"name": "n", "k": "var"}, "k": "field", "field": "phase"},
+          "peers":
+          {"of": {"name": "n", "k": "var"}, "k": "field", "field": "peers"},
+          "maxRound": {"name": "y", "k": "var"},
+          "id": {"of": {"name": "n", "k": "var"}, "k": "field", "field": "id"},
+          "chosen":
+          {"of": {"name": "n", "k": "var"}, "k": "field", "field": "chosen"},
+          "ballot": {"name": "x", "k": "var"},
+          "acks":
+          {"of": {"name": "n", "k": "var"}, "k": "field", "field": "acks"},
+          "accepted":
+          {"of": {"name": "n", "k": "var"},
+           "k": "field",
+           "field": "accepted"}}},
+        "k": "return"}],
+      "k": "if",
+      "else": [{"value": {"name": "n", "k": "var"}, "k": "return"}],
+      "cond":
+      {"k": "call",
+       "fn": "Examples.Paxos.instBEqBallot.beq",
+       "args": [{"name": "b", "k": "var"}, {"name": "x", "k": "var"}]}}]},
+   {"typeParams": [],
+    "source": {"line": 154, "file": "Examples/Paxos.lean", "col": 1},
+    "ret":
+    {"snd":
+     {"of": {"name": "Examples.Paxos.Packet", "k": "named", "args": []},
+      "k": "list"},
+     "k": "prod",
+     "fst": {"name": "Examples.Paxos.Node", "k": "named", "args": []}},
+    "params":
+    [{"ty": {"name": "Examples.Paxos.Node", "k": "named", "args": []},
+      "name": "n"},
+     {"ty": {"name": "Examples.Paxos.Event", "k": "named", "args": []},
+      "name": "x"}],
+    "name": "Examples.Paxos.step",
+    "exported": true,
+    "body":
+    [{"ty": {"name": "Examples.Paxos.Event", "k": "named", "args": []},
+      "scrut": {"name": "x", "k": "var"},
+      "k": "match",
+      "default": null,
+      "arms":
+      [{"ctor": "propose",
+        "body":
+        [{"value":
+          {"of": {"name": "n", "k": "var"}, "k": "field", "field": "chosen"},
+          "ty": {"of": "string", "k": "option"},
+          "name": "x2",
+          "k": "let"},
+         {"then":
+          [{"value":
+            {"op": "prod_mk",
+             "k": "prim",
+             "args":
+             [{"name": "n", "k": "var"},
+              {"op": "list_nil", "k": "prim", "args": []}]},
+            "k": "return"}],
+          "k": "if",
+          "else":
+          [{"value":
+            {"k": "call",
+             "fn": "Examples.Paxos.startRound",
+             "args":
+             [{"ty": "Examples.Paxos.Node",
+               "k": "construct",
+               "ctor": "mk",
+               "args":
+               {"proposal":
+                {"op": "option_some",
+                 "k": "prim",
+                 "args": [{"name": "v", "k": "var"}]},
+                "promises":
+                {"of": {"name": "n", "k": "var"},
+                 "k": "field",
+                 "field": "promises"},
+                "promised":
+                {"of": {"name": "n", "k": "var"},
+                 "k": "field",
+                 "field": "promised"},
+                "phase":
+                {"of": {"name": "n", "k": "var"},
+                 "k": "field",
+                 "field": "phase"},
+                "peers":
+                {"of": {"name": "n", "k": "var"},
+                 "k": "field",
+                 "field": "peers"},
+                "maxRound":
+                {"of": {"name": "n", "k": "var"},
+                 "k": "field",
+                 "field": "maxRound"},
+                "id":
+                {"of": {"name": "n", "k": "var"}, "k": "field", "field": "id"},
+                "chosen": {"name": "x2", "k": "var"},
+                "ballot":
+                {"of": {"name": "n", "k": "var"},
+                 "k": "field",
+                 "field": "ballot"},
+                "acks":
+                {"of": {"name": "n", "k": "var"},
+                 "k": "field",
+                 "field": "acks"},
+                "accepted":
+                {"of": {"name": "n", "k": "var"},
+                 "k": "field",
+                 "field": "accepted"}}}]},
+            "k": "return"}],
+          "cond":
+          {"op": "option_is_some",
+           "k": "prim",
+           "args": [{"name": "x2", "k": "var"}]}}],
+        "binds": {"v": "v"}},
+       {"ctor": "timeout",
+        "body":
+        [{"value":
+          {"of": {"name": "n", "k": "var"}, "k": "field", "field": "phase"},
+          "ty": {"name": "Examples.Paxos.Phase", "k": "named", "args": []},
+          "name": "x20",
+          "k": "let"},
+         {"ty": {"name": "Examples.Paxos.Phase", "k": "named", "args": []},
+          "scrut": {"name": "x20", "k": "var"},
+          "k": "match",
+          "default":
+          [{"value":
+            {"op": "prod_mk",
+             "k": "prim",
+             "args":
+             [{"name": "n", "k": "var"},
+              {"op": "list_nil", "k": "prim", "args": []}]},
+            "k": "return"}],
+          "arms":
+          [{"ctor": "preparing",
+            "body":
+            [{"value":
+              {"k": "call",
+               "fn": "Examples.Paxos.startRound",
+               "args": [{"name": "n", "k": "var"}]},
+              "k": "return"}],
+            "binds": {}},
+           {"ctor": "accepting",
+            "body":
+            [{"value":
+              {"k": "call",
+               "fn": "Examples.Paxos.startRound",
+               "args": [{"name": "n", "k": "var"}]},
+              "k": "return"}],
+            "binds": {"v": "v2"}}]}],
+        "binds": {}},
+       {"ctor": "recv",
+        "body":
+        [{"value":
+          {"of": {"name": "p", "k": "var"}, "k": "field", "field": "src"},
+          "ty": "nat",
+          "name": "src",
+          "k": "let"},
+         {"value":
+          {"of": {"name": "p", "k": "var"}, "k": "field", "field": "msg"},
+          "ty": {"name": "Examples.Paxos.Msg", "k": "named", "args": []},
+          "name": "msg",
+          "k": "let"},
+         {"ty": {"name": "Examples.Paxos.Msg", "k": "named", "args": []},
+          "scrut": {"name": "msg", "k": "var"},
+          "k": "match",
+          "default": null,
+          "arms":
+          [{"ctor": "prepare",
+            "body":
+            [{"value":
+              {"k": "call",
+               "fn": "Examples.Paxos.onPrepare",
+               "args":
+               [{"name": "n", "k": "var"},
+                {"name": "src", "k": "var"},
+                {"name": "b", "k": "var"}]},
+              "k": "return"}],
+            "binds": {"b": "b"}},
+           {"ctor": "promise",
+            "body":
+            [{"value":
+              {"k": "call",
+               "fn": "Examples.Paxos.onPromise",
+               "args":
+               [{"name": "n", "k": "var"},
+                {"name": "src", "k": "var"},
+                {"name": "b2", "k": "var"},
+                {"name": "accepted", "k": "var"}]},
+              "k": "return"}],
+            "binds": {"b": "b2", "accepted": "accepted"}},
+           {"ctor": "nack",
+            "body":
+            [{"value":
+              {"op": "prod_mk",
+               "k": "prim",
+               "args":
+               [{"k": "call",
+                 "fn": "Examples.Paxos.onNack",
+                 "args":
+                 [{"name": "n", "k": "var"},
+                  {"name": "b3", "k": "var"},
+                  {"name": "promised", "k": "var"}]},
+                {"op": "list_nil", "k": "prim", "args": []}]},
+              "k": "return"}],
+            "binds": {"promised": "promised", "b": "b3"}},
+           {"ctor": "accept",
+            "body":
+            [{"value":
+              {"k": "call",
+               "fn": "Examples.Paxos.onAccept",
+               "args":
+               [{"name": "n", "k": "var"},
+                {"name": "src", "k": "var"},
+                {"name": "b4", "k": "var"},
+                {"name": "v3", "k": "var"}]},
+              "k": "return"}],
+            "binds": {"v": "v3", "b": "b4"}},
+           {"ctor": "accepted",
+            "body":
+            [{"value":
+              {"k": "call",
+               "fn": "Examples.Paxos.onAccepted",
+               "args":
+               [{"name": "n", "k": "var"},
+                {"name": "src", "k": "var"},
+                {"name": "b5", "k": "var"}]},
+              "k": "return"}],
+            "binds": {"b": "b5"}},
+           {"ctor": "decided",
+            "body":
+            [{"value":
+              {"op": "prod_mk",
+               "k": "prim",
+               "args":
+               [{"ty": "Examples.Paxos.Node",
+                 "k": "construct",
+                 "ctor": "mk",
+                 "args":
+                 {"proposal":
+                  {"of": {"name": "n", "k": "var"},
+                   "k": "field",
+                   "field": "proposal"},
+                  "promises":
+                  {"of": {"name": "n", "k": "var"},
+                   "k": "field",
+                   "field": "promises"},
+                  "promised":
+                  {"of": {"name": "n", "k": "var"},
+                   "k": "field",
+                   "field": "promised"},
+                  "phase":
+                  {"ty": "Examples.Paxos.Phase",
+                   "k": "construct",
+                   "ctor": "done",
+                   "args": {}},
+                  "peers":
+                  {"of": {"name": "n", "k": "var"},
+                   "k": "field",
+                   "field": "peers"},
+                  "maxRound":
+                  {"of": {"name": "n", "k": "var"},
+                   "k": "field",
+                   "field": "maxRound"},
+                  "id":
+                  {"of": {"name": "n", "k": "var"},
+                   "k": "field",
+                   "field": "id"},
+                  "chosen":
+                  {"op": "option_some",
+                   "k": "prim",
+                   "args": [{"name": "v4", "k": "var"}]},
+                  "ballot":
+                  {"of": {"name": "n", "k": "var"},
+                   "k": "field",
+                   "field": "ballot"},
+                  "acks":
+                  {"of": {"name": "n", "k": "var"},
+                   "k": "field",
+                   "field": "acks"},
+                  "accepted":
+                  {"of": {"name": "n", "k": "var"},
+                   "k": "field",
+                   "field": "accepted"}}},
+                {"op": "list_nil", "k": "prim", "args": []}]},
+              "k": "return"}],
+            "binds": {"v": "v4"}}]}],
+        "binds": {"p": "p"}}]}]},
+   {"typeParams": [],
+    "source": {"line": 173, "file": "Examples/Paxos.lean", "col": 1},
+    "ret": {"k": "uint", "bits": 64},
+    "params": [{"ty": {"k": "uint", "bits": 64}, "name": "s"}],
+    "name": "Examples.Paxos.nextSeed",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "uint64_add",
+       "k": "prim",
+       "args":
+       [{"op": "uint64_mul",
+         "k": "prim",
+         "args":
+         [{"name": "s", "k": "var"},
+          {"lit": {"value": "6364136223846793005", "k": "nat"}, "k": "lit"}]},
+        {"lit": {"value": "1442695040888963407", "k": "nat"}, "k": "lit"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 193, "file": "Examples/Paxos.lean", "col": 1},
+    "ret": {"name": "Examples.Paxos.Cluster", "k": "named", "args": []},
+    "params":
+    [{"ty": {"name": "Examples.Paxos.Cluster", "k": "named", "args": []},
+      "name": "c"},
+     {"ty": "nat", "name": "i"},
+     {"ty": {"name": "Examples.Paxos.Event", "k": "named", "args": []},
+      "name": "e"}],
+    "name": "Examples.Paxos.Cluster.apply",
+    "exported": false,
+    "body":
+    [{"value":
+      {"of": {"name": "c", "k": "var"}, "k": "field", "field": "nodes"},
+      "ty":
+      {"of": {"name": "Examples.Paxos.Node", "k": "named", "args": []},
+       "k": "array"},
+      "name": "x",
+      "k": "let"},
+     {"then":
+      [{"value":
+        {"k": "call",
+         "fn": "Examples.Paxos.step",
+         "args":
+         [{"op": "array_get",
+           "k": "prim",
+           "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]},
+          {"name": "e", "k": "var"}]},
+        "ty":
+        {"snd":
+         {"of": {"name": "Examples.Paxos.Packet", "k": "named", "args": []},
+          "k": "list"},
+         "k": "prod",
+         "fst": {"name": "Examples.Paxos.Node", "k": "named", "args": []}},
+        "name": "x5",
+        "k": "let"},
+       {"value":
+        {"op": "prod_fst", "k": "prim", "args": [{"name": "x5", "k": "var"}]},
+        "ty": {"name": "Examples.Paxos.Node", "k": "named", "args": []},
+        "name": "fst",
+        "k": "let"},
+       {"value":
+        {"op": "prod_snd", "k": "prim", "args": [{"name": "x5", "k": "var"}]},
+        "ty":
+        {"of": {"name": "Examples.Paxos.Packet", "k": "named", "args": []},
+         "k": "list"},
+        "name": "snd",
+        "k": "let"},
+       {"value":
+        {"ty": "Examples.Paxos.Cluster",
+         "k": "construct",
+         "ctor": "mk",
+         "args":
+         {"steps":
+          {"of": {"name": "c", "k": "var"}, "k": "field", "field": "steps"},
+          "seed":
+          {"of": {"name": "c", "k": "var"}, "k": "field", "field": "seed"},
+          "nodes":
+          {"op": "array_set",
+           "k": "prim",
+           "args":
+           [{"of": {"name": "c", "k": "var"}, "k": "field", "field": "nodes"},
+            {"name": "i", "k": "var"},
+            {"name": "fst", "k": "var"}]},
+          "inflight":
+          {"k": "call",
+           "fn": "List.appendTR",
+           "args":
+           [{"of": {"name": "c", "k": "var"},
+             "k": "field",
+             "field": "inflight"},
+            {"name": "snd", "k": "var"}]},
+          "dropped":
+          {"of": {"name": "c", "k": "var"}, "k": "field", "field": "dropped"},
+          "delivered":
+          {"of": {"name": "c", "k": "var"},
+           "k": "field",
+           "field": "delivered"}}},
+        "k": "return"}],
+      "k": "if",
+      "else": [{"value": {"name": "c", "k": "var"}, "k": "return"}],
+      "cond":
+      {"op": "nat_lt",
+       "k": "prim",
+       "args":
+       [{"name": "i", "k": "var"},
+        {"op": "array_size",
+         "k": "prim",
+         "args": [{"name": "x", "k": "var"}]}]}}]},
+   {"typeParams": [],
+    "source": {"line": 200, "file": "Examples/Paxos.lean", "col": 1},
+    "ret": {"name": "Examples.Paxos.Cluster", "k": "named", "args": []},
+    "params":
+    [{"ty": {"name": "Examples.Paxos.Config", "k": "named", "args": []},
+      "name": "cfg"},
+     {"ty": {"k": "uint", "bits": 64}, "name": "seed"}],
+    "name": "Examples.Paxos.Cluster.init",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "list_range",
+       "k": "prim",
+       "args":
+       [{"of": {"name": "cfg", "k": "var"}, "k": "field", "field": "size"}]},
+      "ty": {"of": "nat", "k": "list"},
+      "name": "ids",
+      "k": "let"},
+     {"value":
+      {"ty": "Examples.Paxos.Cluster",
+       "k": "construct",
+       "ctor": "mk",
+       "args":
+       {"steps": {"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+        "seed": {"name": "seed", "k": "var"},
+        "nodes":
+        {"op": "array_to_list",
+         "k": "prim",
+         "args":
+         [{"k": "call",
+           "fn": "List.mapTR.loop._at_.Examples.Paxos.Cluster.init.spec_0",
+           "args":
+           [{"name": "ids", "k": "var"},
+            {"name": "ids", "k": "var"},
+            {"op": "list_nil", "k": "prim", "args": []}]}]},
+        "inflight": {"op": "list_nil", "k": "prim", "args": []},
+        "dropped": {"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+        "delivered": {"lit": {"value": "0", "k": "nat"}, "k": "lit"}}},
+      "ty": {"name": "Examples.Paxos.Cluster", "k": "named", "args": []},
+      "name": "c",
+      "k": "let"},
+     {"value":
+      {"k": "call",
+       "fn": "List.forIn'.loop._at_.Examples.Paxos.Cluster.init.spec_1",
+       "args":
+       [{"name": "ids", "k": "var"},
+        {"name": "ids", "k": "var"},
+        {"name": "c", "k": "var"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 208, "file": "Examples/Paxos.lean", "col": 1},
+    "ret": {"name": "Examples.Paxos.Cluster", "k": "named", "args": []},
+    "params":
+    [{"ty": {"name": "Examples.Paxos.Config", "k": "named", "args": []},
+      "name": "cfg"},
+     {"ty": {"name": "Examples.Paxos.Cluster", "k": "named", "args": []},
+      "name": "c"}],
+    "name": "Examples.Paxos.Cluster.tick",
+    "exported": true,
+    "body":
+    [{"value":
+      {"k": "call",
+       "fn": "Examples.Paxos.nextSeed",
+       "args":
+       [{"of": {"name": "c", "k": "var"}, "k": "field", "field": "seed"}]},
+      "ty": {"k": "uint", "bits": 64},
+      "name": "s1",
+      "k": "let"},
+     {"value":
+      {"k": "call",
+       "fn": "Examples.Paxos.nextSeed",
+       "args": [{"name": "s1", "k": "var"}]},
+      "ty": {"k": "uint", "bits": 64},
+      "name": "s2",
+      "k": "let"},
+     {"value":
+      {"op": "uint64_to_nat",
+       "k": "prim",
+       "args":
+       [{"op": "uint64_shr",
+         "k": "prim",
+         "args":
+         [{"name": "s1", "k": "var"},
+          {"lit": {"value": "33", "k": "nat"}, "k": "lit"}]}]},
+      "ty": "nat",
+      "name": "r1",
+      "k": "let"},
+     {"value":
+      {"op": "uint64_to_nat",
+       "k": "prim",
+       "args":
+       [{"op": "uint64_shr",
+         "k": "prim",
+         "args":
+         [{"name": "s2", "k": "var"},
+          {"lit": {"value": "33", "k": "nat"}, "k": "lit"}]}]},
+      "ty": "nat",
+      "name": "r2",
+      "k": "let"},
+     {"value":
+      {"of": {"name": "c", "k": "var"}, "k": "field", "field": "nodes"},
+      "ty":
+      {"of": {"name": "Examples.Paxos.Node", "k": "named", "args": []},
+       "k": "array"},
+      "name": "x6",
+      "k": "let"},
+     {"value":
+      {"of": {"name": "c", "k": "var"}, "k": "field", "field": "inflight"},
+      "ty":
+      {"of": {"name": "Examples.Paxos.Packet", "k": "named", "args": []},
+       "k": "list"},
+      "name": "x7",
+      "k": "let"},
+     {"value":
+      {"op": "nat_add",
+       "k": "prim",
+       "args":
+       [{"of": {"name": "c", "k": "var"}, "k": "field", "field": "steps"},
+        {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
+      "ty": "nat",
+      "name": "x10",
+      "k": "let"},
+     {"value":
+      {"of": {"name": "c", "k": "var"}, "k": "field", "field": "delivered"},
+      "ty": "nat",
+      "name": "x11",
+      "k": "let"},
+     {"value":
+      {"of": {"name": "c", "k": "var"}, "k": "field", "field": "dropped"},
+      "ty": "nat",
+      "name": "x12",
+      "k": "let"},
+     {"value":
+      {"ty": "Examples.Paxos.Cluster",
+       "k": "construct",
+       "ctor": "mk",
+       "args":
+       {"steps": {"name": "x10", "k": "var"},
+        "seed": {"name": "s2", "k": "var"},
+        "nodes": {"name": "x6", "k": "var"},
+        "inflight": {"name": "x7", "k": "var"},
+        "dropped": {"name": "x12", "k": "var"},
+        "delivered": {"name": "x11", "k": "var"}}},
+      "ty": {"name": "Examples.Paxos.Cluster", "k": "named", "args": []},
+      "name": "c2",
+      "k": "let"},
+     {"ty": "bool", "name": "y", "k": "declare"},
+     {"value":
+      {"op": "list_is_empty",
+       "k": "prim",
+       "args": [{"name": "x7", "k": "var"}]},
+      "ty": "bool",
+      "name": "x13",
+      "k": "let"},
+     {"then": [{"targets": {"y": {"name": "x13", "k": "var"}}, "k": "assign"}],
+      "k": "if",
+      "else":
+      [{"targets":
+        {"y":
+         {"op": "nat_lt",
+          "k": "prim",
+          "args":
+          [{"op": "nat_mod",
+            "k": "prim",
+            "args":
+            [{"name": "r1", "k": "var"},
+             {"lit": {"value": "100", "k": "nat"}, "k": "lit"}]},
+           {"of": {"name": "cfg", "k": "var"},
+            "k": "field",
+            "field": "timeoutPct"}]}},
+        "k": "assign"}],
+      "cond": {"name": "x13", "k": "var"}},
+     {"then":
+      [{"value":
+        {"k": "call",
+         "fn": "Examples.Paxos.Cluster.apply",
+         "args":
+         [{"name": "c2", "k": "var"},
+          {"op": "nat_mod",
+           "k": "prim",
+           "args":
+           [{"name": "r2", "k": "var"},
+            {"of": {"name": "cfg", "k": "var"},
+             "k": "field",
+             "field": "size"}]},
+          {"ty": "Examples.Paxos.Event",
+           "k": "construct",
+           "ctor": "timeout",
+           "args": {}}]},
+        "k": "return"}],
+      "k": "if",
+      "else":
+      [{"value":
+        {"op": "nat_mod",
+         "k": "prim",
+         "args":
+         [{"name": "r2", "k": "var"},
+          {"op": "list_length",
+           "k": "prim",
+           "args": [{"name": "x7", "k": "var"}]}]},
+        "ty": "nat",
+        "name": "i",
+        "k": "let"},
+       {"value":
+        {"op": "list_get_bang",
+         "k": "prim",
+         "args":
+         [{"k": "call", "fn": "Examples.Paxos.instInhabitedPacket", "args": []},
+          {"name": "x7", "k": "var"},
+          {"name": "i", "k": "var"}]},
+        "ty": {"name": "Examples.Paxos.Packet", "k": "named", "args": []},
+        "name": "p",
+        "k": "let"},
+       {"value":
+        {"op": "list_erase_idx",
+         "k": "prim",
+         "args": [{"name": "x7", "k": "var"}, {"name": "i", "k": "var"}]},
+        "ty":
+        {"of": {"name": "Examples.Paxos.Packet", "k": "named", "args": []},
+         "k": "list"},
+        "name": "x25",
+        "k": "let"},
+       {"value":
+        {"ty": "Examples.Paxos.Cluster",
+         "k": "construct",
+         "ctor": "mk",
+         "args":
+         {"steps": {"name": "x10", "k": "var"},
+          "seed": {"name": "s2", "k": "var"},
+          "nodes": {"name": "x6", "k": "var"},
+          "inflight": {"name": "x25", "k": "var"},
+          "dropped": {"name": "x12", "k": "var"},
+          "delivered": {"name": "x11", "k": "var"}}},
+        "ty": {"name": "Examples.Paxos.Cluster", "k": "named", "args": []},
+        "name": "c3",
+        "k": "let"},
+       {"then":
+        [{"value":
+          {"ty": "Examples.Paxos.Cluster",
+           "k": "construct",
+           "ctor": "mk",
+           "args":
+           {"steps": {"name": "x10", "k": "var"},
+            "seed": {"name": "s2", "k": "var"},
+            "nodes": {"name": "x6", "k": "var"},
+            "inflight": {"name": "x25", "k": "var"},
+            "dropped":
+            {"op": "nat_add",
+             "k": "prim",
+             "args":
+             [{"name": "x12", "k": "var"},
+              {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
+            "delivered": {"name": "x11", "k": "var"}}},
+          "k": "return"}],
+        "k": "if",
+        "else":
+        [{"value":
+          {"k": "call",
+           "fn": "Examples.Paxos.Cluster.apply",
+           "args":
+           [{"name": "c3", "k": "var"},
+            {"of": {"name": "p", "k": "var"}, "k": "field", "field": "dst"},
+            {"ty": "Examples.Paxos.Event",
+             "k": "construct",
+             "ctor": "recv",
+             "args": {"p": {"name": "p", "k": "var"}}}]},
+          "ty": {"name": "Examples.Paxos.Cluster", "k": "named", "args": []},
+          "name": "x36",
+          "k": "let"},
+         {"value":
+          {"ty": "Examples.Paxos.Cluster",
+           "k": "construct",
+           "ctor": "mk",
+           "args":
+           {"steps":
+            {"of": {"name": "x36", "k": "var"}, "k": "field", "field": "steps"},
+            "seed":
+            {"of": {"name": "x36", "k": "var"}, "k": "field", "field": "seed"},
+            "nodes":
+            {"of": {"name": "x36", "k": "var"}, "k": "field", "field": "nodes"},
+            "inflight":
+            {"of": {"name": "x36", "k": "var"},
+             "k": "field",
+             "field": "inflight"},
+            "dropped":
+            {"of": {"name": "x36", "k": "var"},
+             "k": "field",
+             "field": "dropped"},
+            "delivered":
+            {"op": "nat_add",
+             "k": "prim",
+             "args":
+             [{"name": "x11", "k": "var"},
+              {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}}},
+          "k": "return"}],
+        "cond":
+        {"op": "nat_lt",
+         "k": "prim",
+         "args":
+         [{"op": "nat_mod",
+           "k": "prim",
+           "args":
+           [{"name": "r1", "k": "var"},
+            {"lit": {"value": "100", "k": "nat"}, "k": "lit"}]},
+          {"op": "nat_add",
+           "k": "prim",
+           "args":
+           [{"of": {"name": "cfg", "k": "var"},
+             "k": "field",
+             "field": "timeoutPct"},
+            {"of": {"name": "cfg", "k": "var"},
+             "k": "field",
+             "field": "dropPct"}]}]}}],
+      "cond": {"name": "y", "k": "var"}}]},
+   {"typeParams": [],
+    "source": {"line": 224, "file": "Examples/Paxos.lean", "col": 1},
+    "ret": {"name": "Examples.Paxos.Cluster", "k": "named", "args": []},
+    "params":
+    [{"ty": {"name": "Examples.Paxos.Config", "k": "named", "args": []},
+      "name": "cfg"},
+     {"ty": {"name": "Examples.Paxos.Cluster", "k": "named", "args": []},
+      "name": "c"},
+     {"ty": "nat", "name": "x"}],
+    "name": "Examples.Paxos.Cluster.run",
+    "exported": true,
+    "body":
+    [{"k": "loop",
+      "body":
+      [{"then": [{"value": {"name": "c", "k": "var"}, "k": "return"}],
+        "k": "if",
+        "else":
+        [{"value":
+          {"op": "nat_sub",
+           "k": "prim",
+           "args":
+           [{"name": "x", "k": "var"},
+            {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
+          "ty": "nat",
+          "name": "n",
+          "k": "let"},
+         {"targets":
+          {"x": {"name": "n", "k": "var"},
+           "c":
+           {"k": "call",
+            "fn": "Examples.Paxos.Cluster.tick",
+            "args": [{"name": "cfg", "k": "var"}, {"name": "c", "k": "var"}]}},
+          "k": "assign"},
+         {"k": "continue"}],
+        "cond":
+        {"op": "nat_eq",
+         "k": "prim",
+         "args":
+         [{"name": "x", "k": "var"},
+          {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}}]}]},
+   {"typeParams": [],
+    "source": {"line": 228, "file": "Examples/Paxos.lean", "col": 1},
+    "ret": {"of": {"of": "string", "k": "option"}, "k": "list"},
+    "params":
+    [{"ty": {"name": "Examples.Paxos.Cluster", "k": "named", "args": []},
+      "name": "c"}],
+    "name": "Examples.Paxos.Cluster.chosen",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "list_map",
+       "k": "prim",
+       "args":
+       [{"ret": {"of": "string", "k": "option"},
+         "params":
+         [{"ty": {"name": "Examples.Paxos.Node", "k": "named", "args": []},
+           "name": "x"}],
+         "k": "lambda",
+         "body":
+         [{"value":
+           {"of": {"name": "x", "k": "var"}, "k": "field", "field": "chosen"},
+           "k": "return"}]},
+        {"op": "array_to_list",
+         "k": "prim",
+         "args":
+         [{"of": {"name": "c", "k": "var"}, "k": "field", "field": "nodes"}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 231, "file": "Examples/Paxos.lean", "col": 1},
+    "ret": "bool",
+    "params":
+    [{"ty": {"name": "Examples.Paxos.Cluster", "k": "named", "args": []},
+      "name": "c"}],
+    "name": "Examples.Paxos.Cluster.agrees",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "list_filter_map",
+       "k": "prim",
+       "args":
+       [{"ret": {"of": "string", "k": "option"},
+         "params": [{"ty": {"of": "string", "k": "option"}, "name": "a"}],
+         "k": "lambda",
+         "body": [{"value": {"name": "a", "k": "var"}, "k": "return"}]},
+        {"k": "call",
+         "fn": "Examples.Paxos.Cluster.chosen",
+         "args": [{"name": "c", "k": "var"}]}]},
+      "ty": {"of": "string", "k": "list"},
+      "name": "vs",
+      "k": "let"},
+     {"value":
+      {"op": "list_all",
+       "k": "prim",
+       "args":
+       [{"name": "vs", "k": "var"},
+        {"ret": "bool",
+         "params": [{"ty": "string", "name": "x3"}],
+         "k": "lambda",
+         "body":
+         [{"value":
+           {"op": "string_eq",
+            "k": "prim",
+            "args":
+            [{"name": "x3", "k": "var"},
+             {"op": "list_head_d",
+              "k": "prim",
+              "args":
+              [{"name": "vs", "k": "var"},
+               {"lit": {"value": "", "k": "str"}, "k": "lit"}]}]},
+           "k": "return"}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 236, "file": "Examples/Paxos.lean", "col": 1},
+    "ret": {"name": "Examples.Paxos.Cluster", "k": "named", "args": []},
+    "params":
+    [{"ty": {"name": "Examples.Paxos.Config", "k": "named", "args": []},
+      "name": "cfg"},
+     {"ty": {"k": "uint", "bits": 64}, "name": "seed"},
+     {"ty": "nat", "name": "steps"}],
+    "name": "Examples.Paxos.simulate",
+    "exported": true,
+    "body":
+    [{"value":
+      {"k": "call",
+       "fn": "Examples.Paxos.Cluster.run",
+       "args":
+       [{"name": "cfg", "k": "var"},
+        {"k": "call",
+         "fn": "Examples.Paxos.Cluster.init",
+         "args": [{"name": "cfg", "k": "var"}, {"name": "seed", "k": "var"}]},
+        {"name": "steps", "k": "var"}]},
+      "k": "return"}]}]},
+ {"types":
   [{"params": ["a"],
     "name": "Examples.Spike.Pair",
     "k": "struct",
@@ -1592,8 +4260,35 @@
         {"op": "list_done",
          "k": "prim",
          "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]}}]}]}]},
+ {"types": [],
+  "module": "Init.Core",
+  "fns":
+  [{"typeParams": ["a"],
+    "source": {"line": 763, "file": "Init/Core.lean", "col": 1},
+    "ret": "bool",
+    "params":
+    [{"ty": {"name": "BEq", "k": "named", "args": [{"name": "a", "k": "var"}]},
+      "name": "inst"},
+     {"ty": {"name": "a", "k": "var"}, "name": "a2"},
+     {"ty": {"name": "a", "k": "var"}, "name": "b"}],
+    "name": "bne",
+    "exported": false,
+    "body":
+    [{"value":
+      {"op": "bool_not",
+       "k": "prim",
+       "args":
+       [{"k": "apply",
+         "fn":
+         {"of": {"name": "inst", "k": "var"}, "k": "field", "field": "beq"},
+         "args": [{"name": "a2", "k": "var"}, {"name": "b", "k": "var"}]}]},
+      "k": "return"}]}]},
  {"types":
   [{"params": ["a"],
+    "name": "Inhabited",
+    "k": "struct",
+    "fields": [{"ty": {"name": "a", "k": "var"}, "name": "default"}]},
+   {"params": ["a"],
     "name": "BEq",
     "k": "struct",
     "fields":
@@ -1633,6 +4328,69 @@
             "fn": {"name": "inst", "k": "var"},
             "args": [{"name": "a2", "k": "var"}, {"name": "b", "k": "var"}]},
            "k": "return"}]}}},
+      "k": "return"}]}]},
+ {"types": [],
+  "module": "Init.Data.List.Basic",
+  "fns":
+  [{"typeParams": ["a"],
+    "source": {"line": 545, "file": "Init/Data/List/Basic.lean", "col": 1},
+    "ret": {"of": {"name": "a", "k": "var"}, "k": "list"},
+    "params":
+    [{"ty": {"of": {"name": "a", "k": "var"}, "k": "list"}, "name": "x"},
+     {"ty": {"of": {"name": "a", "k": "var"}, "k": "list"}, "name": "x2"}],
+    "name": "List.reverseAux",
+    "exported": false,
+    "body":
+    [{"value": {"op": "index_zero", "k": "prim", "args": []},
+      "ty": "index",
+      "name": "i",
+      "k": "var"},
+     {"k": "loop",
+      "body":
+      [{"then": [{"value": {"name": "x2", "k": "var"}, "k": "return"}],
+        "k": "if",
+        "else":
+        [{"value":
+          {"op": "list_at",
+           "k": "prim",
+           "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]},
+          "ty": {"name": "a", "k": "var"},
+          "name": "head",
+          "k": "let"},
+         {"targets":
+          {"x2":
+           {"op": "list_cons",
+            "k": "prim",
+            "args": [{"name": "head", "k": "var"}, {"name": "x2", "k": "var"}]},
+           "i":
+           {"op": "index_add",
+            "k": "prim",
+            "args":
+            [{"name": "i", "k": "var"},
+             {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}},
+          "k": "assign"},
+         {"k": "continue"}],
+        "cond":
+        {"op": "list_done",
+         "k": "prim",
+         "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]}}]}]},
+   {"typeParams": ["a"],
+    "source": {"line": 579, "file": "Init/Data/List/Basic.lean", "col": 1},
+    "ret": {"of": {"name": "a", "k": "var"}, "k": "list"},
+    "params":
+    [{"ty": {"of": {"name": "a", "k": "var"}, "k": "list"}, "name": "as2"},
+     {"ty": {"of": {"name": "a", "k": "var"}, "k": "list"}, "name": "bs"}],
+    "name": "List.appendTR",
+    "exported": false,
+    "body":
+    [{"value":
+      {"k": "call",
+       "fn": "List.reverseAux",
+       "args":
+       [{"op": "list_reverse",
+         "k": "prim",
+         "args": [{"name": "as2", "k": "var"}]},
+        {"name": "bs", "k": "var"}]},
       "k": "return"}]}]},
  {"types": [],
   "module": "Init.Data.Option.Basic",

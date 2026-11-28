@@ -30,7 +30,14 @@ def prims : List (Name × String) := [
   (``Nat.decEq, "nat_eq"), (``Nat.beq, "nat_eq"), (``Nat.decLt, "nat_lt"),
   (``Nat.decLe, "nat_le"), (``Nat.blt, "nat_lt"), (``Nat.ble, "nat_le"),
   (``instDecidableEqNat, "nat_eq"),
-  (``String.append, "string_append"), (``String.length, "string_length"),
+  (``String.append, "string_append"), (``String.Internal.append, "string_append"),
+  (``String.length, "string_length"),
+  (``Nat.shiftRight, "nat_shr"), (``Nat.shiftLeft, "nat_shl"),
+  (``Nat.max, "nat_max"), (``Nat.min, "nat_min"),
+  (``List.filterMap, "list_filter_map"), (``List.filterMapTR, "list_filter_map"), (``List.eraseIdx, "list_erase_idx"),
+  (``List.range, "list_range"), (``List.headD, "list_head_d"),
+  (``List.get!Internal, "list_get_bang"), (``Array.get!Internal, "list_get_bang"),
+  (``Array.set!, "array_set"), (``Array.setIfInBounds, "array_set"),
   (``String.decEq, "string_eq"), (``instDecidableEqString, "string_eq"),
   (``and, "bool_and"), (``or, "bool_or"), (``not, "bool_not"),
   (``Bool.Internal.and, "bool_and"), (``Bool.Internal.or, "bool_or"), (``Bool.Internal.not, "bool_not"),
@@ -80,7 +87,8 @@ def uintPrims : List (Name × String) := Id.run do
 /-- Casts along an equation (identities at run time), with the index of the
 value argument they return. -/
 def casts : List (Name × Nat) :=
-  [(``Eq.ndrec, 1), (``Eq.rec, 1), (``Eq.ndrec_symm, 1), (``Eq.mpr, 0), (``Eq.mp, 0), (``cast, 0)]
+  [(``Eq.ndrec, 1), (``Eq.rec, 1), (``Eq.ndrec_symm, 1), (``Eq.mpr, 0), (``Eq.mp, 0), (``cast, 0),
+   (``id, 0)]
 
 def primOf? (n : Name) : Option String :=
   prims.lookup n <|> intPrims.lookup n <|> uintPrims.lookup n
@@ -130,9 +138,19 @@ def LowerError.render (e : LowerError) : String :=
     s!", needed by {" ← ".intercalate (e.via.map (s!"`{·}`"))}"
   s!"{where_}error: {e.msg}\n  in `{e.decl}`{via}"
 
+/-- For a compiler specialisation `f._at_.g.spec_N` (a decl that exists only
+in the stored LCNF), the function `g` it was made for. -/
+def specTarget? (n : Name) : Option Name := do
+  let cs := n.components
+  let i ← cs.findIdx? (· == `_at_)
+  let rest := (cs.drop (i + 1)).dropLast
+  guard !rest.isEmpty
+  return rest.foldl (· ++ ·) .anonymous
+
 /-- The source file and position of `n`, if known. -/
-def sourceLoc? (n : Name) : CoreM (Option SourceLoc) := do
+partial def sourceLoc? (n : Name) : CoreM (Option SourceLoc) := do
   let env ← getEnv
+  if let some g := specTarget? n then return ← sourceLoc? g
   let some ranges ← findDeclarationRanges? n | return none
   let some idx := env.getModuleIdxFor? n | return none
   let mod := env.header.moduleNames[idx.toNat]!
@@ -338,11 +356,23 @@ structure FnState where
   /-- Enclosing join points, innermost first. -/
   jps : List FVarId := []
   jpParams : Std.HashMap FVarId (List String) := {}
+  /-- Join points lowered as local functions, by name. -/
+  jpFns : Std.HashMap FVarId String := {}
   /-- Locals named after compiler temporaries (candidates for inlining). -/
   temps : Std.HashSet String := {}
   loops : Bool := false
 
 abbrev FnM := ReaderT FnCtx (StateRefT FnState M)
+
+/-- Does `k` jump to join point `t` from inside the continuation of a join
+point nested in it? Falling through to `t` would then run the nested one's
+body first, so `t` must become a local function. -/
+partial def jumpsPast (t : FVarId) (inner : Bool) : Code .pure → Bool
+  | .let _ k | .fun _ k _ => jumpsPast t inner k
+  | .jp d k => jumpsPast t inner d.value || jumpsPast t true k
+  | .jmp f _ => f == t && inner
+  | .cases cs => cs.alts.any (jumpsPast t inner ·.getCode)
+  | _ => false
 
 def fresh (binder : Name) : FnM String := do
   let base := localBase binder
@@ -414,9 +444,13 @@ def typeInfo (n : Name) : FnM TypeInfo := do
 /-- Apply `n` (of LCNF type `lcnfType`) to `args`, building the full
 application with `mk`. Fewer arguments than parameters give a lambda over the
 rest (eta expansion); more give an application of the result. -/
-def applyConst (n : Name) (args : Array (Arg .pure)) (mk : List IR.Expr → IR.Expr) : FnM IR.Expr := do
-  let some ci := (← getEnv).find? n | throwError "`{n}` not found"
-  let lcnfType ← Meta.MetaM.run' (toLCNFType ci.type)
+def applyConst (n : Name) (args : Array (Arg .pure)) (mk : List IR.Expr → IR.Expr)
+    (lcnfType? : Option Expr := none) : FnM IR.Expr := do
+  let lcnfType ← match lcnfType? with
+    | some t => pure t
+    | none =>
+      let some ci := (← getEnv).find? n | throwError "`{n}` not found"
+      Meta.MetaM.run' (toLCNFType ci.type)
   let arity := lcnfType.getForallBinderNames.length
   if args.size == arity then return mk (← valueArgs args)
   if args.size > arity then
@@ -452,11 +486,11 @@ def lowerConst (n : Name) (args : Array (Arg .pure)) : FnM IR.Expr := do
   | ``Prod.mk => prim "prod_mk"
   | ``Except.ok => prim "except_ok"
   | ``Except.error => prim "except_error"
+  | ``Array.mk => prim "array_to_list"
   | _ => do
   if let some op := typedPrimOf? n args then return .prim op vargs
   if let some i := casts.lookup n then
-    let some v := vargs[i]? | throwError "internal: cast `{n}`"
-    return v
+    return ← applyConst n args fun vs => vs[i]?.getD (.lit .unit)
   if let some op := primOf? n then
     if optionPrims.contains op then
       for a in args do
@@ -489,6 +523,11 @@ def lowerConst (n : Name) (args : Array (Arg .pure)) : FnM IR.Expr := do
     ensureFn n (← read).self
     applyConst n args (.call n)
   | some (.inductInfo _) => throwError "types as values are not supported: `{n}`"
+  | none =>
+    -- a compiler specialisation, only in the stored LCNF (do-blocks)
+    let some d := getDeclCore? env baseExt n | throwError "`{n}` is not supported"
+    ensureFn n (← read).self
+    applyConst n args (.call n) (some d.type)
   | _ => throwError "`{n}` is not supported"
 
 mutual
@@ -531,6 +570,14 @@ partial def lowerCode (c : Code .pure) : FnM (List Stmt) := do
     let n ← bind decl.fvarId decl.binderName (.fn (lam.1.map (·.2)) t)
     return .let_ n (.fn (lam.1.map (·.2)) t) (.lambda lam.1 t lam.2) :: (← lowerCode k)
   | .jp decl k =>
+    if jumpsPast decl.fvarId false k then
+      -- a local function, called by each `goto`
+      let t ← ty (← LCNF.instantiateForall decl.type (decl.params.map (mkFVar ·.fvarId)))
+      let lam ← lowerLambda decl.params decl.value t
+      let fnTy := Ty.fn (lam.1.map (·.2)) t
+      let n ← bind decl.fvarId decl.binderName fnTy
+      modify fun s => { s with jpFns := s.jpFns.insert decl.fvarId n }
+      return .let_ n fnTy (.lambda lam.1 t lam.2) :: (← lowerCode k)
     -- A join point becomes variables assigned by each `goto` followed by its
     -- body: control falls through to it (plan.md §3.2).
     let mut declares := #[]
@@ -550,6 +597,8 @@ partial def lowerCode (c : Code .pure) : FnM (List Stmt) := do
     return declares.toList ++ kStmts ++ body
   | .jmp f args =>
     let st ← get
+    if let some n := st.jpFns[f]? then
+      return [.return_ (.apply (.var n) (← valueArgs args))]
     unless st.jps.head? == some f do
       throwError "unsupported join point: a jump past an enclosing join point"
     let ps := st.jpParams[f]?.getD []
@@ -576,6 +625,7 @@ partial def lowerLetValue (v : LetValue .pure) : FnM IR.Expr := do
   | .fvar f args => return .apply (← varOf f) (← valueArgs args)
   | .proj tn i s _ =>
     let x ← varOf s
+    if tn == ``Array then return x
     if tn == ``Prod then
       return .prim (if i == 0 then "prod_fst" else "prod_snd") [x]
     let info ← typeInfo tn
@@ -655,6 +705,12 @@ partial def lowerCases (cs : Cases .pure) : FnM (List Stmt) := do
     let nonNeg ← side ``Int.ofNat d
     let neg ← side ``Int.negSucc (.prim "int_sub" [.prim "int_neg" [d], .lit (.nat 1)])
     return [.if_ (.prim "int_le" [.lit (.nat 0), d]) nonNeg neg]
+  | ``Array =>
+    -- an `Array` is its `List` at run time
+    let some (ps, k) := findAlt ``Array.mk | return (← branch ``Array.mk)
+    let p := ps[0]!
+    let t ← ty p.type
+    return .let_ (← bind p.fvarId p.binderName t) t d :: (← lowerCode k)
   | ``Prod =>
     let some (ps, k) := findAlt ``Prod.mk | return (← branch ``Prod.mk)
     let mut out := #[]
@@ -762,13 +818,13 @@ def droppableInsts (code : Code .pure) : CoreM (Std.HashSet FVarId) := do
             changed := true
   return s.classLets.fold (init := {}) fun acc v _ => if needed.contains v then acc else acc.insert v
 
-/-- Lower one function from its `early` LCNF. -/
-def lowerFn (n : Name) (exported : Bool) : M FnDecl := do
+/-- Lower one function from LCNF at `stage`. -/
+def lowerFnAt (stage : Leanto.Lcnf.Stage) (n : Name) (exported : Bool) : M FnDecl := do
   -- noncomputable library defs (`and`, `not`) need their `@[csimp]` replacement
   let env ← getEnv
   let native := (prims ++ intPrims ++ uintPrims).foldl (init := ({} : NameSet)) fun s (p, _) =>
     if isNoncomputable env p then s else s.insert p
-  let some decl ← CompilerM.run (Leanto.Lcnf.getDecl? .early n native) | throwError "no LCNF for `{n}`"
+  let some decl ← CompilerM.run (Leanto.Lcnf.getDecl? stage n native) | throwError "no LCNF for `{n}`"
   let .code code := decl.value | throwError "`{n}` is implemented natively (`@[extern]`); not supported"
   if decl.safe == false then throwError "`unsafe` and `partial` definitions are not supported"
   let dropped ← droppableInsts code
@@ -779,6 +835,7 @@ def lowerFn (n : Name) (exported : Bool) : M FnDecl := do
     let body ← withReader (fun c => { c with selfParams := vps.map (·.1) }) (lowerCode code)
     let st ← get
     let body := Leanto.IR.inlineTemps st.temps (Leanto.IR.simpBool (Leanto.IR.inlineTemps st.temps body))
+    let body := Leanto.IR.dropDead body
     let body := if st.loops then Leanto.IR.cursorize vps st.used [Stmt.loop body] else body
     return { name := n, typeParams := tps, params := vps, ret, body, source := ← sourceLoc? n, exported }
   let f ← go.run { self := n, selfParams := [] } |>.run' {}
@@ -790,11 +847,29 @@ def lowerFn (n : Name) (exported : Bool) : M FnDecl := do
   else
     return f
 
+/-- Lower one function. The `early` LCNF keeps calls readable; when it fails
+to lower (do-blocks: monad dictionaries over `Type → Type`), fall back to the
+LCNF Lean stored after its own inlining and specialisation, where `bind`,
+`pure` and `forIn` are gone. Compiler specialisations exist only there. -/
+def lowerFn (n : Name) (exported : Bool) : M FnDecl := do
+  if ((← getEnv).find? n).isNone then return ← lowerFnAt .stored n exported
+  let saved ← get
+  try lowerFnAt .early n exported
+  catch e =>
+    set saved
+    try lowerFnAt .stored n exported
+    catch _ =>
+      set saved
+      throw e
+
 /-- The module that defines `n`. -/
-def moduleOf (env : Environment) (n : Name) : Name :=
-  match env.getModuleIdxFor? n with
-  | some idx => env.header.moduleNames[idx.toNat]!
-  | none => env.mainModule
+partial def moduleOf (env : Environment) (n : Name) : Name :=
+  match specTarget? n with
+  | some g => moduleOf env g
+  | none =>
+    match env.getModuleIdxFor? n with
+    | some idx => env.header.moduleNames[idx.toNat]!
+    | none => env.mainModule
 
 /-- Lower every `@[leanto]` declaration of `env` and everything it uses,
 grouped by the Lean module that defines it (modules sorted by name). -/

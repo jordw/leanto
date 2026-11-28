@@ -1,8 +1,4 @@
-Examples/Unsupported.lean:17:1: error: types as values (`Type u`) are not supported
-  in `Examples.Unsupported.checkAll`
 Examples/Unsupported.lean:14:1: error: type depends on a value (dependent types are not supported)
   in `Examples.Unsupported.finVal`
 Examples/Unsupported.lean:25:1: error: `Option` of `Option Nat` is not supported yet: generated code represents `none` as `null`, so the nesting would collapse
   in `Examples.Unsupported.nested`
-Examples/Unsupported.lean:17:1: error: type depends on a value (dependent types are not supported)
-  in `Except.instMonad`, needed by `Examples.Unsupported.checkAll`

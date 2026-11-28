@@ -455,6 +455,23 @@ a `CLAUDE.md` snippet for host repos.
   not the pitch. Plus Ruby and the spec/proof workflow (see §1, "Positioning").
 
 ## 8. Findings and open questions
+- **North star: distributed protocols (2026-11-28).** `Examples/Paxos.lean`
+  is single-decree Paxos written as idiomatic Lean (not shaped to leanto),
+  plus a seeded cluster simulator, also in Lean. leanto generates both; the
+  generated cluster reproduces 240 Lean runs exactly (decided values, message
+  counts, final RNG state, ballots) and agreement holds on 500 more seeds.
+  Next: prove agreement in Lean (the whole loop: spec, proof, generated code,
+  vectors), then Raft as the coverage stress test.
+- **Do-blocks (M3, first cut):** when the `early` LCNF of a declaration fails
+  to lower (monad dictionaries over `Type → Type`), `Lower.lowerFn` falls
+  back to the LCNF Lean stored after its own inlining and specialisation.
+  There `bind`/`pure`/`forIn` are gone and loops are specialisations
+  `f._at_.g.spec_N` (stored LCNF only); TS names them `g_fLoop`
+  (`Cluster_init_forInLoop`). The stored stage has `implemented_by`
+  replacements applied, so it can hit Lean's unsafe fast paths; it is a
+  fallback, not the default.
+- **Join points jumped to from inside another join point** become local
+  functions (`const jp = (…) => …; return jp(…)`); the rest fall through.
 - **After M0 (2026-11-27): known gaps in the TS path**, roughly in the order
   they will bite:
   - ~~Self-recursion over a list is O(n²)~~ fixed: `IR.cursorize` turns a

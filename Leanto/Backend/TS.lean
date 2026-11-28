@@ -46,7 +46,19 @@ def sanitize (s : String) : String :=
 /-- TS identifier of a declaration of module `mod`: the name relative to the
 module's namespace, components joined by `_` (`Examples.Spike.PosNat.one` →
 `PosNat_one`). -/
-def declIdent (mod n : Name) : String :=
+partial def declIdent (mod n : Name) : String :=
+  -- a compiler specialisation `f._at_.g.spec_N`: name it after `g` and `f`
+  -- (`List.forIn'.loop._at_.M.Cluster.init.spec_1` → `Cluster_init_forInLoop`)
+  let cs := n.components
+  match cs.findIdx? (· == `_at_) with
+  | some i =>
+    let f := (cs.take i).drop 1 |>.map fun c => String.ofList (c.toString.toList.filter Char.isAlphanum)
+    let f := match f with
+      | [] => "spec"
+      | c :: rest => c ++ String.join (rest.map String.capitalize)
+    let g := ((cs.drop (i + 1)).dropLast).foldl (· ++ ·) .anonymous
+    s!"{declIdent mod g}_{f}"
+  | none =>
   let rel := if mod.isPrefixOf n && n != mod then n.replacePrefix mod .anonymous else n
   let parts := rel.components.map fun c => sanitize c.toString
   let s := "_".intercalate parts
@@ -143,10 +155,31 @@ partial def exprP : IR.Expr → PM (String × Nat)
       let fs ← fs.mapM fun (n, e) => field n e
       return (s!"\{ {", ".intercalate (s!"tag: {jsonString c}" :: fs)} }", 20)
     | _ =>
-      let fs ← fs.mapM fun (n, e) => field n e
-      return (if fs.isEmpty then "{}" else s!"\{ {", ".intercalate fs} }", 20)
+      -- `{ x with f := v }` copies most fields of `x`: print `{ ...x, f: v }`
+      let copied (x : String) : List String := fs.filterMap fun (n, e) =>
+        match e with | .field (.var y) f => if y == x && f == n then some n else none | _ => none
+      let bases := fs.filterMap fun (_, e) => match e with | .field (.var y) _ => some y | _ => none
+      let best := bases.eraseDups.foldl (init := none) fun best x =>
+        let k := (copied x).length
+        match best with
+        | some (_, kb) => if k > kb then some (x, k) else best
+        | none => some (x, k)
+      match best with
+      | some (x, k) =>
+        if k >= 2 && 2 * k >= fs.length then
+          let rest := fs.filter fun (n, e) => !(match e with
+            | .field (.var y) f => y == x && f == n | _ => false)
+          let rest ← rest.mapM fun (n, e) => field n e
+          return (s!"\{ {", ".intercalate (s!"...{x}" :: rest)} }", 20)
+        else
+          let fs ← fs.mapM fun (n, e) => field n e
+          return (s!"\{ {", ".intercalate fs} }", 20)
+      | none =>
+        let fs ← fs.mapM fun (n, e) => field n e
+        return (if fs.isEmpty then "{}" else s!"\{ {", ".intercalate fs} }", 20)
   | .lambda ps r body => do
-    let ps ← ps.mapM fun (n, t) => return s!"{n}: {← ty t}"
+    let used := countBlock none {} body
+    let ps ← ps.mapM fun (n, t) => return s!"{if used.contains n then n else "_" ++ n}: {← ty t}"
     let head := s!"({", ".intercalate ps}): {← ty r} =>"
     match body with
     | [.return_ e] =>
@@ -239,6 +272,16 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "list_done", [xs, i] => return (s!"{← expr i 10} >= {← expr xs 19}.length", 9)
   | "list_at", [xs, i] => return (s!"{← expr xs 19}[{← expr i 0}]!", 19)
   | "list_drop", [xs, i] => return (s!"{← expr xs 19}.slice({← expr i 1})", 19)
+  | "nat_shr", [a, b] => return (s!"{← expr a 10} >> {← expr b 11}", 10)
+  | "nat_shl", [a, b] => return (s!"{← expr a 10} << {← expr b 11}", 10)
+  | "nat_max", [a, b] => return (s!"{← rt "max"}({← args [a, b]})", 19)
+  | "nat_min", [a, b] => return (s!"{← rt "min"}({← args [a, b]})", 19)
+  | "list_filter_map", [f, xs] => return (s!"{← rt "filterMap"}({← args [f, xs]})", 19)
+  | "list_erase_idx", [xs, i] => return (s!"{← rt "eraseIdx"}({← args [xs, i]})", 19)
+  | "list_range", [n] => return (s!"{← rt "range"}({← expr n 1})", 19)
+  | "list_head_d", [xs, d] => return (s!"{← rt "headD"}({← args [xs, d]})", 19)
+  | "list_get_bang", [inst, xs, i] => return (s!"{← rt "getBang"}({← args [inst, xs, i]})", 19)
+  | "array_set", [xs, i, v] => return (s!"{← rt "arraySet"}({← args [xs, i, v]})", 19)
   | "list_sum", [xs] => return (s!"{← expr xs 19}.reduce((a, b) => a + b, 0n)", 19)
   | "list_contains", [xs, x] => return (s!"{← expr xs 19}.includes({← expr x 1})", 19)
   | "list_elem", [x, xs] => return (s!"{← expr xs 19}.includes({← expr x 1})", 19)
@@ -388,7 +431,9 @@ def typeDecl (d : TypeDecl) : PM String := do
 
 def fnDecl (f : FnDecl) : PM String := do
   let name ← useSymbol f.name
-  let ps ← f.params.mapM fun (n, t) => return s!"{n}: {← ty t}"
+  -- unused parameters are `_`-prefixed (`noUnusedParameters`)
+  let used := countBlock none {} f.body
+  let ps ← f.params.mapM fun (n, t) => return s!"{if used.contains n then n else "_" ++ n}: {← ty t}"
   let src := match f.source with
     | some l => s!" ({l.file}:{l.line})"
     | none => ""

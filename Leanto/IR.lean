@@ -260,6 +260,42 @@ def inlineTemps (temps : Std.HashSet String) (body : List Stmt) : List Stmt :=
     if counts.getD n 0 == 1 || lits.contains n then acc.insert n else acc
   substBlock inl {} body
 
+mutual
+partial def dropDeadBlock (counts : Std.HashMap String Nat) : List Stmt → List Stmt
+  | [] => []
+  | .let_ n t e :: rest =>
+    if counts.contains n then .let_ n t (dropDeadExpr counts e) :: dropDeadBlock counts rest
+    else dropDeadBlock counts rest
+  | st :: rest =>
+    let go := dropDeadBlock counts
+    let goE := dropDeadExpr counts
+    let st := match st with
+      | .match_ sc ty arms d => .match_ sc ty (arms.map fun | .mk c bs b => .mk c bs (go b)) (d.map go)
+      | .if_ c t e => .if_ c (go t) (go e)
+      | .loop b => .loop (go b)
+      | .var_ n t e => .var_ n t (goE e)
+      | .assign ts => .assign (ts.map fun (n, e) => (n, goE e))
+      | .return_ e => .return_ (goE e)
+      | st => st
+    st :: go rest
+
+partial def dropDeadExpr (counts : Std.HashMap String Nat) : Expr → Expr
+  | .lambda ps r b => .lambda ps r (dropDeadBlock counts b)
+  | .call f as => .call f (as.map (dropDeadExpr counts))
+  | .prim op as => .prim op (as.map (dropDeadExpr counts))
+  | .apply f as => .apply (dropDeadExpr counts f) (as.map (dropDeadExpr counts))
+  | .construct t c as => .construct t c (as.map fun (n, e) => (n, dropDeadExpr counts e))
+  | .field e f => .field (dropDeadExpr counts e) f
+  | e => e
+end
+
+/-- Drop `let`s whose variable is never used (every IR expression is pure),
+until none are left. -/
+partial def dropDead (body : List Stmt) : List Stmt :=
+  let counts := countBlock none {} body
+  let body' := dropDeadBlock counts body
+  if (countBlock none {} body').size == counts.size then body' else dropDead body'
+
 /-- Boolean shapes that LCNF produces from `&&`, `||` (macro-inlined into
 `match`) and `if c then true else false`, turned back into operators. Runs
 between two `inlineTemps` passes. -/

@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Run leanto's checks inside the dev container:
 #   1. lake build
-#   2. snapshots: Core IR (tests/ir), located errors (tests/errors) and
-#      generated TypeScript (tests/ts/gen) must match what is committed
+#   2. snapshots: Core IR (tests/ir), located errors (tests/errors),
+#      generated TypeScript (tests/ts/gen) and conformance vectors computed
+#      by Lean (tests/vectors → tests/ts/vectors) must match what is committed
 #   3. tsc (strict) over the generated code and the TS tests
 #   4. the TS behaviour tests (node --test)
 # `bin/test --update` rewrites the snapshots instead of comparing them.
@@ -26,6 +27,12 @@ echo "== snapshots"
 dev lake exe leanto dump-ir Examples > "$tmp/Examples.json"
 dev lake exe leanto dump-ir Examples.Unsupported > /dev/null 2> "$tmp/Unsupported.txt" || true
 dev lake exe leanto gen Examples --to ts --out "$rel/gen" > /dev/null
+# conformance vectors: Lean's own runs, which the generated code must match
+for v in tests/vectors/*.lean; do
+  name="$(basename "$v" .lean | tr '[:upper:]' '[:lower:]')"
+  mkdir -p "$tmp/vectors"
+  dev lake env lean --run "$v" > "$tmp/vectors/$name.json"
+done
 
 failed=false
 check() { # check <actual> <snapshot>
@@ -38,6 +45,7 @@ check() { # check <actual> <snapshot>
 check "$tmp/Examples.json" tests/ir/Examples.json
 check "$tmp/Unsupported.txt" tests/errors/Unsupported.txt
 check "$tmp/gen" tests/ts/gen
+check "$tmp/vectors" tests/ts/vectors
 if $failed; then
   echo "snapshots differ (bin/test --update rewrites them)" >&2
   exit 1
