@@ -1,0 +1,112 @@
+// The semantics every runtime must preserve (docs/design.md §3.4;
+// Fixtures/Semantics.lean), replayed from tests/vectors/semantics.json, whose
+// expected values Lean computed (tests/vectors/Semantics.lean): Nat truncating
+// subtraction, division and modulo by zero, Euclidean Int division, UIntN
+// wrapping and shifts modulo the width, unsigned UInt64 above 2^63 (on
+// `long`), String.length in code points, and Java-specific shapes (boxed `==`,
+// an enum `switch` into a join point, simultaneous assignment, closures built
+// in loops).
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import fixtures.Semantics;
+import java.io.IOException;
+import java.math.BigInteger;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import leanto.rt.Pair;
+import org.junit.jupiter.api.Test;
+
+class SemanticsTest {
+  static BigInteger big(Object s) {
+    return new BigInteger((String) s);
+  }
+
+  static long u(Object s) {
+    return Long.parseUnsignedLong((String) s);
+  }
+
+  static List<BigInteger> bigs(Object xs) {
+    return ((List<?>) xs).stream().map(SemanticsTest::big).toList();
+  }
+
+  static List<Long> us(Object xs) {
+    return ((List<?>) xs).stream().map(SemanticsTest::u).toList();
+  }
+
+  /** A result as the vectors encode it: a right-nested Pair is a flat array. */
+  static Object json(Object v) {
+    if (v instanceof Pair<?, ?> p) {
+      List<Object> out = new ArrayList<>();
+      out.add(json(p.fst()));
+      Object rest = json(p.snd());
+      if (p.snd() instanceof Pair<?, ?>) out.addAll((List<?>) rest);
+      else out.add(rest);
+      return out;
+    }
+    if (v instanceof List<?> xs) return xs.stream().map(SemanticsTest::json).toList();
+    if (v instanceof Long l) return Long.toUnsignedString(l);
+    if (v instanceof BigInteger n) return n.toString();
+    return v;
+  }
+
+  static Object run(String fn, List<?> a) {
+    return switch (fn) {
+      case "natArith" -> Semantics.natArith(big(a.get(0)), big(a.get(1)));
+      case "natCmp" -> Semantics.natCmp(big(a.get(0)), big(a.get(1)));
+      case "natShifts" -> Semantics.natShifts(big(a.get(0)), big(a.get(1)));
+      case "intArith" -> Semantics.intArith(big(a.get(0)), big(a.get(1)));
+      case "intCmp" -> Semantics.intCmp(big(a.get(0)), big(a.get(1)));
+      case "intUnary" -> Semantics.intUnary(big(a.get(0)));
+      case "u8Arith" -> Semantics.u8Arith(u(a.get(0)), u(a.get(1)));
+      case "u8Bits" -> Semantics.u8Bits(u(a.get(0)), u(a.get(1)));
+      case "u8Cmp" -> Semantics.u8Cmp(u(a.get(0)), u(a.get(1)));
+      case "u8Unary" -> Semantics.u8Unary(u(a.get(0)));
+      case "u8OfNat" -> Semantics.u8OfNat(big(a.get(0)));
+      case "u16Arith" -> Semantics.u16Arith(u(a.get(0)), u(a.get(1)));
+      case "u16Bits" -> Semantics.u16Bits(u(a.get(0)), u(a.get(1)));
+      case "u16Cmp" -> Semantics.u16Cmp(u(a.get(0)), u(a.get(1)));
+      case "u16Unary" -> Semantics.u16Unary(u(a.get(0)));
+      case "u16OfNat" -> Semantics.u16OfNat(big(a.get(0)));
+      case "u32Arith" -> Semantics.u32Arith(u(a.get(0)), u(a.get(1)));
+      case "u32Bits" -> Semantics.u32Bits(u(a.get(0)), u(a.get(1)));
+      case "u32Cmp" -> Semantics.u32Cmp(u(a.get(0)), u(a.get(1)));
+      case "u32Unary" -> Semantics.u32Unary(u(a.get(0)));
+      case "u32OfNat" -> Semantics.u32OfNat(big(a.get(0)));
+      case "u64Arith" -> Semantics.u64Arith(u(a.get(0)), u(a.get(1)));
+      case "u64Bits" -> Semantics.u64Bits(u(a.get(0)), u(a.get(1)));
+      case "u64Cmp" -> Semantics.u64Cmp(u(a.get(0)), u(a.get(1)));
+      case "u64Unary" -> Semantics.u64Unary(u(a.get(0)));
+      case "u64OfNat" -> Semantics.u64OfNat(big(a.get(0)));
+      case "u64PairsEq" -> Semantics.u64PairsEq(us(a.get(0)), us(a.get(1)));
+      case "strLen" -> Semantics.strLen((String) a.get(0));
+      case "pick" -> Semantics.pick(Semantics.Color.valueOf((String) a.get(0)), big(a.get(1)));
+      case "swapLoop" -> Semantics.swapLoop(big(a.get(0)), big(a.get(1)), big(a.get(2)));
+      case "captureLoop" -> Semantics.captureLoop(bigs(a.get(0)));
+      case "closures" -> Semantics.closures(bigs(a.get(0)));
+      case "selfRefs" -> Semantics.selfRefs(bigs(a.get(0)));
+      case "adders" -> Semantics.adders(bigs(a.get(0)), big(a.get(1)));
+      case "pickers" -> Semantics.pickers(bigs(a.get(0)), big(a.get(1)));
+      default -> throw new IllegalArgumentException("unknown fn " + fn);
+    };
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
+  void everyCaseMatchesLean() throws IOException {
+    List<Map<String, Object>> cases =
+        (List<Map<String, Object>>) Json.parse(Files.readString(Path.of("tests/vectors/semantics.json")));
+    assertTrue(cases.size() > 7000, cases.size() + " cases");
+    List<String> failures = new ArrayList<>();
+    for (Map<String, Object> c : cases) {
+      String fn = (String) c.get("fn");
+      List<?> args = (List<?>) c.get("args");
+      Object got = json(run(fn, args));
+      if (!c.get("result").equals(got)) failures.add(fn + " " + args + ": got " + got + ", want " + c.get("result"));
+    }
+    assertEquals(List.of(), failures);
+  }
+}

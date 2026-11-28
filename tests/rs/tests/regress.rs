@@ -26,7 +26,10 @@ fn grid(rows: &[&[u64]]) -> List<List<Nat>> {
 
 #[test]
 fn decidable_is_a_bool() {
-    let odd: Vec<bool> = [3, -3, 4, 0].iter().map(|&v| is_odd(Int::from(v))).collect();
+    let odd: Vec<bool> = [3, -3, 4, 0]
+        .iter()
+        .map(|&v| is_odd(Int::from(v)))
+        .collect();
     assert_eq!(odd, [true, true, false, false]);
     assert_eq!(
         [
@@ -38,7 +41,10 @@ fn decidable_is_a_bool() {
     );
     assert!(differ("a".to_string(), "b".to_string()));
     assert!(!differ("a".to_string(), "a".to_string()));
-    let pow2: Vec<bool> = [16, 8, 6, 1, 0, -4].iter().map(|&v| is_pow2(Int::from(v))).collect();
+    let pow2: Vec<bool> = [16, 8, 6, 1, 0, -4]
+        .iter()
+        .map(|&v| is_pow2(Int::from(v)))
+        .collect();
     assert_eq!(pow2, [true, true, false, true, false, false]);
     assert_eq!(first_odd(ints(&[2, 4, -3, 5])), Some(Nat::from(2u64)));
     assert_eq!(first_odd(ints(&[2, 4])), None);
@@ -73,13 +79,31 @@ fn eq_on_lists() {
 fn names_that_collide_in_snake_case() {
     // `CountBelow`/`countBelow`, `N`/`n`, `aB`/`a_b`: the exported function
     // and the parameter keep their names
-    assert_eq!(count_below(ints(&[1, 2, 3, 4, 5]), Int::from(3)), Nat::from(2u64));
+    assert_eq!(
+        count_below(ints(&[1, 2, 3, 4, 5]), Int::from(3)),
+        Nat::from(2u64)
+    );
     assert_eq!(count_below(List::new(), Int::from(10)), Nat::from(0u64));
-    assert_eq!(count_below(ints(&[-1, 0, 1]), Int::from(0)), Nat::from(1u64));
-    assert_eq!(count_below2(ints(&[1, 2, 3, 4, 5]), Int::from(3)), Nat::from(2u64));
-    let roots: Vec<Nat> = [16u64, 26, 0, 1, 15, 99].iter().map(|&v| square_root(Nat::from(v))).collect();
-    assert_eq!(roots, nats(&[4, 5, 0, 1, 3, 9]).into_iter().collect::<Vec<_>>());
-    assert_eq!(case_params(Nat::from(1u64), Nat::from(2u64)), Nat::from(12u64));
+    assert_eq!(
+        count_below(ints(&[-1, 0, 1]), Int::from(0)),
+        Nat::from(1u64)
+    );
+    assert_eq!(
+        count_below2(ints(&[1, 2, 3, 4, 5]), Int::from(3)),
+        Nat::from(2u64)
+    );
+    let roots: Vec<Nat> = [16u64, 26, 0, 1, 15, 99]
+        .iter()
+        .map(|&v| square_root(Nat::from(v)))
+        .collect();
+    assert_eq!(
+        roots,
+        nats(&[4, 5, 0, 1, 3, 9]).into_iter().collect::<Vec<_>>()
+    );
+    assert_eq!(
+        case_params(Nat::from(1u64), Nat::from(2u64)),
+        Nat::from(12u64)
+    );
 }
 
 #[test]
