@@ -206,6 +206,7 @@ fn run(f: &str, a: &[Value]) -> Option<Value> {
         "idxOps" => sem::idx_ops(list(a, 0, int)).json(),
         "setAlgebra" => sem::set_algebra(list(a, 0, int), list(a, 1, int)).json(),
         "mapAlgebra" => sem::map_algebra(pairs(a, 0), pairs(a, 1)).json(),
+        "orderFree" => sem::order_free(list(a, 0, int), strs_nats(a, 1)).json(),
         "valueKeys" => sem::value_keys(pairs(a, 0), strs_nats(a, 1)).json(),
         _ => return None,
     };

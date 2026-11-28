@@ -1050,6 +1050,34 @@ func (h HashMap[K, V]) InsertMany(kvs []Pair[K, V]) HashMap[K, V] {
 	return HashMap[K, V]{m: out}
 }
 
+// Keys lists the keys in Go's (random) order: only used where Lean's order
+// cannot matter.
+func (h HashMap[K, V]) Keys() []K {
+	out := make([]K, 0, len(h.m))
+	for k := range h.m {
+		out = append(out, k)
+	}
+	return out
+}
+
+// ToList lists the entries in Go's order (see Keys).
+func (h HashMap[K, V]) ToList() []Pair[K, V] {
+	out := make([]Pair[K, V], 0, len(h.m))
+	for k, v := range h.m {
+		out = append(out, Pair[K, V]{Fst: k, Snd: v})
+	}
+	return out
+}
+
+// Values lists the values in Go's order (see Keys).
+func (h HashMap[K, V]) Values() []V {
+	out := make([]V, 0, len(h.m))
+	for _, v := range h.m {
+		out = append(out, v)
+	}
+	return out
+}
+
 // MapOfList is HashMap.ofList: on a repeated key, the last value.
 func MapOfList[K comparable, V any](kvs []Pair[K, V]) HashMap[K, V] {
 	return HashMap[K, V]{}.InsertMany(kvs)

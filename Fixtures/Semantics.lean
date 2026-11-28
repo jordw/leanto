@@ -238,6 +238,21 @@ below are built afresh, and equal points are inserted twice. -/
    pts.size, (pairs ∪ pairs2).size, qs.map (m.getD · 0) ++ [suits.getD .hearts 0, suits.getD .spades 0],
    pairs2 == pairs, (pts.filter (·.x > 0)).size)
 
+/-! ### Iteration whose order cannot matter
+
+`toList`, `keys`, `values` whose result only reaches `HashSet.ofList`,
+`length`, `any`, `all` or `contains`, possibly through `map` and `filter`. -/
+
+@[leanto] def orderFree (xs : List Int) (ps : List (String × Nat)) :
+    Nat × Bool × Bool × List Bool × Nat × Nat × Bool :=
+  let s := Std.HashSet.ofList xs
+  let m : Std.HashMap String Nat := Std.HashMap.ofList ps
+  let doubled := Std.HashSet.ofList (s.toList.map (· * 2))
+  let big := Std.HashSet.ofList ((m.toList.filter (·.2 > 1)).map (·.1))
+  (s.toList.length, s.toList.any (· > 3), m.values.all (· > 0),
+   (xs ++ [0, 2, 4, 8]).map doubled.contains, big.size, (Std.HashSet.ofList m.keys).size,
+   m.keys.contains "b")
+
 /-! ## Library functions mapped natively
 
 Written over `Id` monads (`Array.mapIdxM`) or with `Type u` arguments

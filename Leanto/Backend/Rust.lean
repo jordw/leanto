@@ -795,6 +795,15 @@ partial def primTy (op : String) (as : List Expr) : PM (Option Ty) := do
     | some (.prod k v) => return some (.map k v)
     | _ => return none
   | "set_of_list", [xs] => return (← elem xs).map (.map · .unit)
+  | "map_keys", [m] => match ← typeOf m with
+    | some (.map k _) => return some (.list k)
+    | _ => return none
+  | "map_to_list", [m] => match ← typeOf m with
+    | some (.map k v) => return some (.list (.prod k v))
+    | _ => return none
+  | "map_values", [m] => match ← typeOf m with
+    | some (.map _ v) => return some (.list v)
+    | _ => return none
   | "map_get", [m, _] => match ← typeOf m with
     | some (.map _ v) => return some (.option v)
     | _ => return none
@@ -1409,6 +1418,9 @@ partial def primP (op : String) (as : List Expr) (exp : Option Ty) : PM (String 
   | "set_of_list", [xs] => return (s!"{← useRt "Map"}::new().set_insert_many({← v xs})", 19)
   | "set_insert_many", [m, xs] => return (s!"{← recv m}.set_insert_many({← v xs})", 19)
   | "set_eq", [a, b] => return (s!"{← pl a 10} == {← pl b 10}", 9)
+  | "map_keys", [m] => return (s!"{← pl m}.key_list()", 19)
+  | "map_to_list", [m] => return (s!"{← pl m}.to_list()", 19)
+  | "map_values", [m] => return (s!"{← pl m}.value_list()", 19)
   | op, _ => return (s!"compile_error!(\"leanto: no Rust mapping for {op}\")", 19)
 
 -- Statements

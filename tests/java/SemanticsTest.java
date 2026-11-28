@@ -132,6 +132,8 @@ class SemanticsTest {
       case "idxOps" -> Semantics.idxOps(bigs(a.get(0)));
       case "setAlgebra" -> Semantics.setAlgebra(bigs(a.get(0)), bigs(a.get(1)));
       case "mapAlgebra" -> Semantics.mapAlgebra(pairs(a.get(0)), pairs(a.get(1)));
+      case "orderFree" -> Semantics.orderFree(bigs(a.get(0)), ((List<?>) a.get(1)).stream()
+          .map(p -> new Pair<>((String) ((List<?>) p).get(0), big(((List<?>) p).get(1)))).toList());
       case "valueKeys" -> Semantics.valueKeys(pairs(a.get(0)), ((List<?>) a.get(1)).stream()
           .map(p -> new Pair<>((String) ((List<?>) p).get(0), big(((List<?>) p).get(1)))).toList());
       default -> throw new IllegalArgumentException("unknown fn " + fn);

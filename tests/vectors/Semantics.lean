@@ -220,6 +220,11 @@ def cases : List Json := Id.run do
     let ps' (p : String × Nat) : Json := tup [.str p.1, n p.2]
     out := out.push (case "valueKeys" [tup (ps.map pr), tup (qs.map ps')]
       (tup [tup (cs.map .bool), n np, n nu, tup (gs.map n), .bool eq, n nf]))
+  for (xs, ps) in [([], []), ([1, 2, 2, 5], [("a", 1), ("b", 2), ("a", 3)]), ([-4, 4], [("", 0)]),
+      ([2 ^ 70, 3], [("b", 5), ("c", 2), ("d", 1)])] do
+    let (len, an, al, ds, nb, nk, hb) := orderFree xs ps
+    out := out.push (case "orderFree" [tup (xs.map i), tup (ps.map fun (k, v) => tup [.str k, n v])]
+      (tup [n len, .bool an, .bool al, tup (ds.map .bool), n nb, n nk, .bool hb]))
   for s in strings do
     let (k, a) := distinctChars s
     out := out.push (case "distinctChars" [.str s] (tup [n k, .bool a]))

@@ -169,6 +169,13 @@ module Leanto
 
     def set_eq(a, b) = a.size == b.size && a.each_key.all? { |k| b.key?(k) }
 
+    # The entries in Ruby's order: only used where Lean's order cannot matter.
+    def map_keys(m) = m.keys.freeze
+
+    def map_to_list(m) = m.to_a.freeze
+
+    def map_values(m) = m.values.freeze
+
     # `Array` functions with a `start`/`stop` range: `stop` is clamped to the
     # size, and an empty range does nothing.
     def array_range(xs, start, stop) = start < [stop, xs.length].min ? xs[start...[stop, xs.length].min] : []

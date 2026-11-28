@@ -529,6 +529,9 @@ partial def synthPrim (ctx : Ctx) (op : String) (as : List IR.Expr) : Option Ty 
   | "map_all" | "map_any" | "set_all" | "set_any" | "set_eq" => some .bool
   | "map_of_list" => match elemOf (arg 0) with | some (.prod k v) => some (.map k v) | _ => none
   | "set_of_list" => (elemOf (arg 0)).map (.map · .unit)
+  | "map_keys" => match arg 0 with | some (.map k _) => some (.list k) | _ => none
+  | "map_to_list" => match arg 0 with | some (.map k v) => some (.list (.prod k v)) | _ => none
+  | "map_values" => match arg 0 with | some (.map _ v) => some (.list v) | _ => none
   | "map_get" => match arg 0 with | some (.map _ v) => some (.option v) | _ => none
   | "map_get_present" | "map_get_d" => match arg 0 with | some (.map _ v) => some v | _ => none
   | "go_value" => match arg 0 with | some (.option t) | some (.except _ t) => some t | _ => none
@@ -1009,6 +1012,9 @@ partial def prim (op : String) (as : List IR.Expr) (exp : Option Ty) (exact : Bo
       | "map_all" | "map_any" =>
         meth (if op == "map_all" then "All" else "Any") [do return .fn [← kt, ← vt] .bool]
       | "map_insert_many" => meth "InsertMany" [do return .list (.prod (← kt) (← vt))]
+      | "map_keys" => meth "Keys" []
+      | "map_to_list" => meth "ToList" []
+      | "map_values" => meth "Values" []
       | _ => fallback
     else fallback
   | _, _ => fallback

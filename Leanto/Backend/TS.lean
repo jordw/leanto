@@ -410,6 +410,10 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "set_of_list", [xs] => return (s!"{← rt "setOfList"}({← expr xs 1})", 19)
   | "set_insert_many", [m, xs] => return (s!"{← rt "setInsertMany"}({← args [m, xs]})", 19)
   | "set_eq", [a, b] => return (s!"{← rt "setEq"}({← args [a, b]})", 19)
+  -- entries in the host's order, only where Lean's order cannot matter
+  | "map_keys", [m] => return (s!"[...{← expr m 19}.keys()]", 20)
+  | "map_to_list", [m] => return (s!"[...{← expr m 19}.entries()]", 20)
+  | "map_values", [m] => return (s!"[...{← expr m 19}.values()]", 20)
   | "option_none", [] => return ("null", 20)
   | "option_some", [x] => exprP x
   | "prod_mk", [a, b] => return (s!"[{← args [a, b]}] as const", 2)

@@ -613,6 +613,9 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "set_any", [m, f] => return (s!"{← rt "set_any"}({← args [m, f]})", 16)
   | "set_of_list", [xs] => return (s!"{← rt "set_of_list"}({← expr xs 1})", 16)
   | "set_insert_many", [m, xs] => return (s!"{← rt "set_insert_many"}({← args [m, xs]})", 16)
+  | "map_keys", [m] => return (s!"tuple({← expr m 1})", 16)
+  | "map_to_list", [m] => return (s!"tuple({← expr m 16}.items())", 16)
+  | "map_values", [m] => return (s!"tuple({← expr m 16}.values())", 16)
   | "set_eq", [a, b] => return (s!"{← expr a 16}.keys() == {← expr b 16}.keys()", 6)
   | "option_none", [] => return ("None", 17)
   | "option_some", [x] => exprP x

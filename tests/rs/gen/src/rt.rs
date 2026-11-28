@@ -1252,6 +1252,21 @@ impl<K: Ord + Clone, V: Clone> Map<K, V> {
         self.iter().any(|(k, v)| f(k.clone(), v.clone()))
     }
 
+    /// The keys (in key order): only used where Lean's order cannot matter.
+    pub fn key_list(&self) -> List<K> {
+        self.keys().cloned().collect()
+    }
+
+    /// The entries (see `key_list`).
+    pub fn to_list(&self) -> List<(K, V)> {
+        self.iter().map(|(k, v)| (k.clone(), v.clone())).collect()
+    }
+
+    /// The values (see `key_list`).
+    pub fn value_list(&self) -> List<V> {
+        self.values().cloned().collect()
+    }
+
     /// `m.insertMany kvs` (and `HashMap.ofList`): on a repeated key, the last value.
     pub fn insert_many(mut self, kvs: List<(K, V)>) -> Map<K, V> {
         if !kvs.is_empty() {

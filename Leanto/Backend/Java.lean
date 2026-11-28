@@ -609,6 +609,9 @@ partial def prim (op : String) (as : List IR.Expr) (ty : Option Ty) : PM (String
   | "set_of_list", [xs] => call "setOfList" [xs]
   | "set_insert_many", [m, xs] => call "setInsertMany" [m, xs]
   | "set_eq", [a, b] => call "setEq" [a, b]
+  | "map_keys", [m] => call "mapKeys" [m]
+  | "map_to_list", [m] => call "mapToList" [m]
+  | "map_values", [m] => call "mapValues" [m]
   -- Option, Prod, Except
   | "option_map", [f, o] => method o "map" [f]
   | "option_get_d", [o, d] => method o "orElse" [d] [.unit, ty.getD .nat]

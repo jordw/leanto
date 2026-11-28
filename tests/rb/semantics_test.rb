@@ -104,6 +104,7 @@ class SemanticsTest < Minitest::Test
     "idxOps" => ->(a) { flat(S.idx_ops(nats(a[0])), 4) },
     "setAlgebra" => ->(a) { flat(S.set_algebra(nats(a[0]), nats(a[1])), 6) },
     "mapAlgebra" => ->(a) { flat(S.map_algebra(pairs(a[0]), pairs(a[1])), 3) },
+    "orderFree" => ->(a) { flat(S.order_free(nats(a[0]), a[1].map { |k, x| [k, nat(x)] }), 7) },
     "valueKeys" => ->(a) { flat(S.value_keys(pairs(a[0]), a[1].map { |k, x| [k, nat(x)] }), 6) }
   }.freeze
 

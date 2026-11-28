@@ -242,6 +242,73 @@ def mapOrdered : List Name := [``Std.HashMap.toList, ``Std.HashMap.toArray, ``St
   ``Std.HashMap.foldM, ``Std.HashMap.keys, ``Std.HashMap.keysArray, ``Std.HashMap.values,
   ``Std.HashMap.valuesArray, ``Std.HashMap.forM, ``Std.HashMap.forIn, ``Std.HashMap.partition]
 
+/-- Iteration over a table in Lean's order, as primitives that list the
+entries in the host's order. Allowed only where the order cannot matter:
+see `orderFreeLets`. -/
+def iterOps : List (Name × String) := [
+  (``Std.HashSet.toList, "map_keys"), (``Std.HashMap.keys, "map_keys"),
+  (``Std.HashMap.toList, "map_to_list"), (``Std.HashMap.values, "map_values")]
+
+/-- List functions whose result, taken as a multiset, does not depend on the
+order of the input list's elements. -/
+def orderBlindMaps : List Name := [``List.map, ``List.mapTR, ``List.filter, ``List.filterTR,
+  ``List.filterMap, ``List.filterMapTR]
+
+/-- Consumers whose result does not depend on the order of a list. -/
+def orderBlindSinks : List Name := [``Std.HashSet.ofList, ``Std.HashSet.insertMany, ``List.length,
+  ``List.any, ``List.all, ``List.contains, ``List.elem, ``List.isEmpty]
+
+/-- The `let`s of `iterOps` in `code` whose result only flows, through
+`orderBlindMaps`, into `orderBlindSinks` (as data, not as a function): those
+can list the entries in any order. `HashSet.ofList (s.toList.map f)` is
+allowed; `s.toList` returned, matched on or folded is not. -/
+partial def orderFreeLets (code : Code .pure) : Std.HashSet FVarId := Id.run do
+  -- every `let x := c args`, and every variable used other than as an argument of one
+  let mut lets : Array (FVarId × Name × Array FVarId) := #[]
+  let mut other : Std.HashSet FVarId := {}
+  let mut todo : List (Code .pure) := [code]
+  while !todo.isEmpty do
+    let c := todo.head!
+    todo := todo.tail
+    match c with
+    | .let decl k =>
+      match decl.value with
+      | .const n _ args _ =>
+        lets := lets.push (decl.fvarId, n, args.filterMap fun | .fvar x => some x | _ => none)
+      | .fvar f args =>
+        other := (args.filterMap fun | .fvar x => some x | _ => none).foldl (·.insert ·) (other.insert f)
+      | .proj _ _ x _ => other := other.insert x
+      | _ => pure ()
+      todo := k :: todo
+    | .fun decl k | .jp decl k => todo := decl.value :: k :: todo
+    | .jmp _ args => other := (args.filterMap fun | .fvar x => some x | _ => none).foldl (·.insert ·) other
+    | .cases cs =>
+      other := other.insert cs.discr
+      todo := cs.alts.toList.map (·.getCode) ++ todo
+    | .return x => other := other.insert x
+    | _ => pure ()
+  -- the roots, and the variables derived from each through `orderBlindMaps`
+  let mut root : Std.HashMap FVarId FVarId := {}
+  for (x, n, _) in lets do
+    if (iterOps.lookup n).isSome then root := root.insert x x
+  let mut changed := true
+  while changed do
+    changed := false
+    for (x, n, args) in lets do
+      if orderBlindMaps.contains n && !root.contains x then
+        if let some r := args.findSome? (root[·]?) then
+          root := root.insert x r
+          changed := true
+  -- a root fails when anything derived from it is used another way
+  let mut bad : Std.HashSet FVarId := {}
+  for (x, r) in root.toList do
+    if other.contains x then bad := bad.insert r
+  for (_, n, args) in lets do
+    unless orderBlindMaps.contains n || orderBlindSinks.contains n do
+      for a in args do
+        if let some r := root[a]? then bad := bad.insert r
+  return root.fold (init := {}) fun acc x r => if x == r && !bad.contains r then acc.insert x else acc
+
 /-- Types that only exist inside Lean's hash table implementation. A `let` of
 one of them feeds `Std.HashMap.mk`, which only appears where `{}` (or
 `emptyWithCapacity`) was inlined: the whole construction is the empty map. -/
@@ -558,6 +625,8 @@ structure FnState where
   arguments of the `String.splitOnAux s sep 0 0 0 []` that `splitOn`
   inlines to in a do-block's stored LCNF. -/
   zeros : Std.HashSet FVarId := {}
+  /-- `let`s of `iterOps` whose order cannot matter (`orderFreeLets`). -/
+  orderFree : Std.HashSet FVarId := {}
   zeroPos : Std.HashSet FVarId := {}
   nils : Std.HashSet FVarId := {}
 
@@ -774,7 +843,7 @@ def lowerConst (n : Name) (args : Array (Arg .pure)) : FnM IR.Expr := do
     return ← tablePrim n args op withUnit
   if (`Std.HashSet).isPrefixOf n then
     if setOrdered.contains n then
-      throwError "`{n}` is not supported: its result depends on the order of the set's elements, which comes from Lean's hash table layout. Keep a list of the elements alongside the set instead"
+      throwError "`{n}` is not supported: its result depends on the order of the set's elements, which comes from Lean's hash table layout. Keep a list of the elements alongside the set instead, or only use the list in ways that ignore its order (`HashSet.ofList (s.toList.map f)`, `length`, `any`, `all`, `contains`)"
     throwError "`{n}` has no native mapping yet; supported on `Std.HashSet`: `insert`, `contains`/`∈`, `erase`, `size`, `isEmpty`, `emptyWithCapacity`/`\{}`, `∪`, `∩`, `\\`, `filter`, `all`, `any`, `==`, `ofList`, `ofArray`, `insertMany`"
   -- a compiler specialisation of a mapped map operation (`Raw₀.contains._at_
   -- ….spec_2`, in the stored LCNF of do-blocks): the instances are fixed, and
@@ -787,7 +856,7 @@ def lowerConst (n : Name) (args : Array (Arg .pure)) : FnM IR.Expr := do
       unless isValueKey (← getEnv) k do
         throwError "`{n}` on keys of type `{k}` is not supported yet: generated maps compare keys by value, so keys must be `Nat`, `Int`, `String`, `Char`, `Bool`, `UIntN`, or pairs, structures and enums of those"
     if mapOrdered.contains n then
-      throwError "`{n}` is not supported: its result depends on the order of the map's entries, which comes from Lean's hash table layout. Iterate over a list of the keys instead (e.g. `peers.map (m.getD · d)`)"
+      throwError "`{n}` is not supported: its result depends on the order of the map's entries, which comes from Lean's hash table layout. Iterate over a list of the keys instead (e.g. `peers.map (m.getD · d)`), or only use the list in ways that ignore its order (`HashSet.ofList (m.keys.map f)`, `length`, `any`, `all`, `contains`)"
     throwError "`{n}` has no native mapping yet; supported on `Std.HashMap`: `insert`, `get?`/`m[k]?`, `getD`, `contains`/`∈`, `erase`, `size`, `isEmpty`, `insertIfNew`, `alter`, `modify`, `∪`, `∩`, `\\`, `filter`, `all`, `any`, `ofList`, `ofArray`, `insertMany`"
   if isExtern env n then
     throwError "`{n}` is implemented natively in Lean (`@[extern]`) and has no leanto primitive yet"
@@ -841,12 +910,21 @@ partial def lowerCode (c : Code .pure) : FnM (List Stmt) := do
     match decl.value with
     | .lit (.nat 0) => modify fun s => { s with zeros := s.zeros.insert decl.fvarId }
     | .const ``List.nil _ _ _ => modify fun s => { s with nils := s.nils.insert decl.fvarId }
-    | .const ``String.Pos.Raw.mk _ #[.fvar z] _ =>
-      if (← get).zeros.contains z then
-        -- only ever an argument of `splitOnAux`, which drops it
-        modify fun s => { s with zeroPos := s.zeroPos.insert decl.fvarId,
-                                 erased := s.erased.insert decl.fvarId }
-        return (← lowerCode k)
+    | .const c _ args _ =>
+      -- iteration whose order cannot matter: the host's order will do
+      if let some op := iterOps.lookup c then
+        if (← get).orderFree.contains decl.fvarId then
+          let some (.fvar m) := args.toList.reverse.head? | throwError "partial application of `{c}`"
+          let t ← ty decl.type
+          let n ← bind decl.fvarId decl.binderName t
+          return .let_ n t (.prim op [← varOf m]) :: (← lowerCode k)
+      if c == ``String.Pos.Raw.mk then
+        if let #[.fvar z] := args then
+          if (← get).zeros.contains z then
+            -- only ever an argument of `splitOnAux`, which drops it
+            modify fun s => { s with zeroPos := s.zeroPos.insert decl.fvarId,
+                                     erased := s.erased.insert decl.fvarId }
+            return (← lowerCode k)
     | _ => pure ()
     match decl.value with
     | .erased =>
@@ -1208,7 +1286,7 @@ def lowerFnAt (stage : Leanto.Lcnf.Stage) (n : Name) (exported : Bool) : M FnDec
   if decl.safe == false then throwError "`unsafe` and `partial` definitions are not supported"
   let dropped ← droppableInsts code
   let go : FnM FnDecl := do
-    modify fun s => { s with erased := dropped.fold (·.insert ·) s.erased }
+    modify fun s => { s with erased := dropped.fold (·.insert ·) s.erased, orderFree := orderFreeLets code }
     let (tps, vps) ← lowerParams decl.params
     let ret ← ty (← LCNF.instantiateForall decl.type (decl.params.map (mkFVar ·.fvarId)))
     let body ← withReader (fun c => { c with selfParams := vps.map (·.1) }) (lowerCode code)

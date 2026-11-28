@@ -539,6 +539,23 @@ public final class Rt {
     return Collections.unmodifiableMap(out);
   }
 
+  // The entries in the JDK's order: only used where Lean's order cannot matter.
+
+  /** `m.keys`, `s.toList`. */
+  public static <K, V> List<K> mapKeys(Map<K, V> m) {
+    return List.copyOf(m.keySet());
+  }
+
+  /** `m.toList`. */
+  public static <K, V> List<Pair<K, V>> mapToList(Map<K, V> m) {
+    return m.entrySet().stream().map(e -> new Pair<>(e.getKey(), e.getValue())).toList();
+  }
+
+  /** `m.values`. */
+  public static <K, V> List<V> mapValues(Map<K, V> m) {
+    return List.copyOf(m.values());
+  }
+
   /** `s₁ == s₂` on sets: the same elements. */
   public static <K> boolean setEq(Map<K, Unit> a, Map<K, Unit> b) {
     return a.keySet().equals(b.keySet());
