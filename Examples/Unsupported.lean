@@ -1,4 +1,5 @@
 import Leanto
+import Std.Data.HashMap
 
 /-! Constructs leanto does not support yet. `tests/errors/` snapshots the
 located errors they produce. -/
@@ -27,5 +28,15 @@ namespace Examples.Unsupported
   match o with
   | some (some n) => n
   | _ => 0
+
+/-- The order of a hash map's entries comes from Lean's bucket layout. -/
+@[leanto] def mapEntries (m : Std.HashMap Nat Nat) : List (Nat × Nat) := m.toList
+
+structure Key where
+  a : Nat
+  deriving BEq, Hashable
+
+/-- Generated maps compare keys by value: only builtin key types. -/
+@[leanto] def keyed (m : Std.HashMap Key Nat) : Nat := m.size
 
 end Examples.Unsupported

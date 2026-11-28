@@ -19,6 +19,14 @@ update=false
 
 dev() { "$root/bin/dev" "$@"; }
 
+# The backends embed runtime/*/ with include_str, which Lake's content hashes
+# don't track: rebuild them whenever a runtime file changes.
+sum="$(find runtime -type f | sort | xargs cat | cksum)"
+if [ "$(cat .lake/runtime.cksum 2>/dev/null)" != "$sum" ]; then
+  rm -rf .lake/build/lib/lean/Leanto/Backend .lake/build/ir/Leanto/Backend .lake/build/bin
+  mkdir -p .lake && echo "$sum" > .lake/runtime.cksum
+fi
+
 echo "== lake build"
 dev lake build 2>&1 | grep -v '^✔' || true
 dev lake build >/dev/null

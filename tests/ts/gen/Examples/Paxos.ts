@@ -63,6 +63,21 @@ export interface Config {
   readonly timeoutPct: bigint;
 }
 
+/** Lean: `Examples.Paxos.instInhabitedBallot.default` */
+export function instInhabitedBallot_default(): Ballot {
+  return { round: 0n, node: 0n };
+}
+
+/** Lean: `Examples.Paxos.instInhabitedMsg.default` */
+export function instInhabitedMsg_default(): Msg {
+  return { tag: "prepare", b: instInhabitedBallot_default() };
+}
+
+/** Lean: `Examples.Paxos.instInhabitedPacket.default` */
+export function instInhabitedPacket_default(): Packet {
+  return { src: 0n, dst: 0n, msg: instInhabitedMsg_default() };
+}
+
 /** Lean: `List.forIn'.loop._at_.Examples.Paxos.Cluster.init.spec_1` (Examples/Paxos.lean:200) */
 export function Cluster_init_forInLoop(_as2: readonly bigint[], as_: readonly bigint[], b: Cluster): Cluster {
   let i: number = 0;
@@ -77,11 +92,6 @@ export function Cluster_init_forInLoop(_as2: readonly bigint[], as_: readonly bi
   }
 }
 
-/** Lean: `Examples.Paxos.instInhabitedBallot.default` */
-export function instInhabitedBallot_default(): Ballot {
-  return { round: 0n, node: 0n };
-}
-
 /** Lean: `List.mapTR.loop._at_.Examples.Paxos.Cluster.init.spec_0` (Examples/Paxos.lean:200) */
 export function Cluster_init_mapTRLoop(ids: readonly bigint[], a: readonly bigint[], a2: readonly Node[]): readonly Node[] {
   let i: number = 0;
@@ -94,16 +104,6 @@ export function Cluster_init_mapTRLoop(ids: readonly bigint[], a: readonly bigin
       continue;
     }
   }
-}
-
-/** Lean: `Examples.Paxos.instInhabitedPacket.default` */
-export function instInhabitedPacket_default(): Packet {
-  return { src: 0n, dst: 0n, msg: instInhabitedMsg_default() };
-}
-
-/** Lean: `Examples.Paxos.instInhabitedMsg.default` */
-export function instInhabitedMsg_default(): Msg {
-  return { tag: "prepare", b: instInhabitedBallot_default() };
 }
 
 /** Lean: `Examples.Paxos.instBEqBallot.beq` (Examples/Paxos.lean:29) */
@@ -133,6 +133,11 @@ export function Ballot_le(a: Ballot, b: Ballot): boolean {
 /** Lean: `Examples.Paxos.instInhabitedPacket` (Examples/Paxos.lean:51) */
 export function instInhabitedPacket(): Inhabited<Packet> {
   return { default: instInhabitedPacket_default() };
+}
+
+/** Lean: `Examples.Paxos.instBEqPhase` (Examples/Paxos.lean:58) */
+export function instBEqPhase(): BEq<Phase> {
+  return { beq: (x: Phase, x2: Phase): boolean => instBEqPhase_beq(x, x2) };
 }
 
 /** Lean: `Examples.Paxos.instBEqPhase.beq` (Examples/Paxos.lean:58) */
@@ -181,11 +186,6 @@ export function instBEqPhase_beq(x: Phase, x2: Phase): boolean {
       }
     }
   }
-}
-
-/** Lean: `Examples.Paxos.instBEqPhase` (Examples/Paxos.lean:58) */
-export function instBEqPhase(): BEq<Phase> {
-  return { beq: (x: Phase, x2: Phase): boolean => instBEqPhase_beq(x, x2) };
 }
 
 /** Lean: `Examples.Paxos.Node.init` (Examples/Paxos.lean:83) */
