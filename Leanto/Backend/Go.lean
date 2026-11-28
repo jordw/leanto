@@ -485,6 +485,7 @@ partial def synthPrim (ctx : Ctx) (op : String) (as : List IR.Expr) : Option Ty 
   | "string_of_list" | "string_push" | "string_singleton" => some .string
   | "string_split_on" => some (.list .string)
   | "panic" => arg 1
+  | "nat_pow" | "nat_land" | "nat_lor" | "nat_xor"
   | "nat_add" | "nat_sub" | "nat_mul" | "nat_div" | "nat_mod" | "nat_shr" | "nat_shl" | "nat_max"
   | "nat_min" | "string_length" | "list_length" | "array_size" | "int_to_nat" | "int_nat_abs"
   | "map_size" => some .nat
@@ -792,7 +793,8 @@ partial def prim (op : String) (as : List IR.Expr) (exp : Option Ty) (exact : Bo
     if let some r ← uintPrim op as then return r
   let natM : List (String × String) := [("nat_add", "Add"), ("nat_sub", "Sub"), ("nat_mul", "Mul"),
     ("nat_div", "Div"), ("nat_mod", "Mod"), ("nat_lt", "Lt"), ("nat_le", "Le"), ("nat_shr", "Shr"),
-    ("nat_shl", "Shl"), ("nat_max", "Max"), ("nat_min", "Min")]
+    ("nat_shl", "Shl"), ("nat_max", "Max"), ("nat_min", "Min"), ("nat_pow", "Pow"), ("nat_land", "And"),
+    ("nat_lor", "Or"), ("nat_xor", "Xor")]
   let intM : List (String × String) := [("int_add", "Add"), ("int_sub", "Sub"), ("int_mul", "Mul"),
     ("int_div", "Div"), ("int_mod", "Mod"), ("int_lt", "Lt"), ("int_le", "Le")]
   if let some (_, m) := natM.find? (·.1 == op) then

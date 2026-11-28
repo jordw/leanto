@@ -510,6 +510,11 @@ partial def prim (op : String) (as : List IR.Expr) (ty : Option Ty) : PM (String
   | "nat_shr", [a, .lit (.nat k)] => return (s!"{← expr a 19 n}.shiftRight({k})", 19)
   | "nat_shl", [a, .lit (.nat k)] => return (s!"{← expr a 19 n}.shiftLeft({k})", 19)
   | "nat_shr", [a, b] => call "shiftRight" [a, b] [.nat, .nat]
+  | "nat_pow", [a, .lit (.nat k)] => return (s!"{← expr a 19 n}.pow({k})", 19)
+  | "nat_pow", [a, b] => return (s!"{← expr a 19 n}.pow({← expr b 19 n}.intValueExact())", 19)
+  | "nat_land", [a, b] => method a "and" [b] [.nat, .nat]
+  | "nat_lor", [a, b] => method a "or" [b] [.nat, .nat]
+  | "nat_xor", [a, b] => method a "xor" [b] [.nat, .nat]
   | "nat_shl", [a, b] => call "shiftLeft" [a, b] [.nat, .nat]
   | "nat_repr", [a] => method a "toString" [] [.nat]
   -- lists

@@ -68,6 +68,8 @@ class SemanticsTest {
       case "natArith" -> Semantics.natArith(big(a.get(0)), big(a.get(1)));
       case "natCmp" -> Semantics.natCmp(big(a.get(0)), big(a.get(1)));
       case "natShifts" -> Semantics.natShifts(big(a.get(0)), big(a.get(1)));
+      case "natBits" -> Semantics.natBits(big(a.get(0)), big(a.get(1)));
+      case "natPow" -> Semantics.natPow(big(a.get(0)), big(a.get(1)));
       case "intArith" -> Semantics.intArith(big(a.get(0)), big(a.get(1)));
       case "intCmp" -> Semantics.intCmp(big(a.get(0)), big(a.get(1)));
       case "intUnary" -> Semantics.intUnary(big(a.get(0)));

@@ -46,6 +46,8 @@ const fns: Record<string, (a: Json[]) => Json> = {
   natArith: (a) => flat(S.natArith(nat(a[0]), nat(a[1])), 5),
   natCmp: (a) => flat(S.natCmp(nat(a[0]), nat(a[1])), 4),
   natShifts: (a) => flat(S.natShifts(nat(a[0]), nat(a[1])), 2),
+  natBits: (a) => flat(S.natBits(nat(a[0]), nat(a[1])), 3),
+  natPow: (a) => flat(S.natPow(nat(a[0]), nat(a[1])), 2),
   intArith: (a) => flat(S.intArith(nat(a[0]), nat(a[1])), 5),
   intCmp: (a) => flat(S.intCmp(nat(a[0]), nat(a[1])), 2),
   intUnary: (a) => flat(S.intUnary(nat(a[0])), 3),

@@ -368,6 +368,11 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "nat_sub", [a, b] => return (s!"{← rt "nat_sub"}({← args [a, b]})", 19)
   | "nat_div", [a, b] => return (s!"{← rt "nat_div"}({← args [a, b]})", 19)
   | "nat_mod", [a, b] => return (s!"{← rt "nat_mod"}({← args [a, b]})", 19)
+  -- `**` binds tighter than unary minus; bitwise operands are parenthesised
+  | "nat_pow", [a, b] => return (s!"{← expr a 19} ** {← expr b 18}", 18)
+  | "nat_land", [a, b] => return (s!"{← bitOperand a} & {← bitOperand b}", 12)
+  | "nat_lor", [a, b] => return (s!"{← bitOperand a} | {← bitOperand b}", 11)
+  | "nat_xor", [a, b] => return (s!"{← bitOperand a} ^ {← bitOperand b}", 11)
   | "string_length", [s] => return (s!"{← expr s 19}.length", 19)
   | "char_to_nat", [c] | "char_val", [c] => return (s!"{← expr c 19}.ord", 19)
   | "string_to_list", [s] => return (s!"{← expr s 19}.chars", 19)

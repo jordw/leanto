@@ -1,6 +1,6 @@
 {
  "corpus": "VERINA (sunblaze-ucb/verina@66b3ce5)",
- "leanto": "9c391f4",
+ "leanto": "7eaa6fd",
  "seconds": 1438,
  "jobs": 2,
  "excluded": [
@@ -211,41 +211,49 @@
    "name": "binaryToDecimal",
    "upstream": "ok",
    "tests": 6,
-   "lowered": false,
-   "errors": [
-    {
-     "loc": "Corpus/Verina/verina_advanced_7.lean:27:11",
-     "msg": "`Nat.pow` is implemented natively in Lean (`@[extern]`) and has no leanto primitive yet",
-     "in": "binaryToDecimal.helper"
-    }
-   ],
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "nat",
+      "k": "list"
+     }
+    ],
+    "ret": "nat"
+   },
    "langs": {
     "ts": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 6,
+     "ms": 116
     },
     "rb": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 6,
+     "ms": 74
     },
     "java": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 6,
+     "ms": 63
     },
     "go": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 6,
+     "ms": 3
     },
     "py": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 6,
+     "ms": 30
     },
     "rs": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 6,
+     "ms": 3
     }
    },
-   "ms": 1897
+   "ms": 27445
   },
   {
    "id": "verina_advanced_8",
@@ -740,41 +748,46 @@
    "name": "isArmstrong",
    "upstream": "ok",
    "tests": 6,
-   "lowered": false,
-   "errors": [
-    {
-     "loc": "Corpus/Verina/verina_advanced_18.lean:26:11",
-     "msg": "`Nat.pow` is implemented natively in Lean (`@[extern]`) and has no leanto primitive yet",
-     "in": "sumPowers.go"
-    }
-   ],
+   "lowered": true,
+   "sig": {
+    "params": [
+     "nat"
+    ],
+    "ret": "bool"
+   },
    "langs": {
     "ts": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 6,
+     "ms": 108
     },
     "rb": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 6,
+     "ms": 60
     },
     "java": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 6,
+     "ms": 113
     },
     "go": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 6,
+     "ms": 4
     },
     "py": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 6,
+     "ms": 45
     },
     "rs": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 6,
+     "ms": 11
     }
    },
-   "ms": 1707
+   "ms": 27059
   },
   {
    "id": "verina_advanced_19",
@@ -1834,41 +1847,49 @@
    "name": "maxStrength",
    "upstream": "ok",
    "tests": 5,
-   "lowered": false,
-   "errors": [
-    {
-     "loc": "Corpus/Verina/verina_advanced_43.lean:25:1",
-     "msg": "`Nat.land` is implemented natively in Lean (`@[extern]`) and has no leanto primitive yet",
-     "in": "maxStrength"
-    }
-   ],
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "list"
+     }
+    ],
+    "ret": "int"
+   },
    "langs": {
     "ts": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 5,
+     "ms": 133
     },
     "rb": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 5,
+     "ms": 64
     },
     "java": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 5,
+     "ms": 86
     },
     "go": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 5,
+     "ms": 3
     },
     "py": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 5,
+     "ms": 56
     },
     "rs": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 5,
+     "ms": 3
     }
    },
-   "ms": 1918
+   "ms": 24393
   },
   {
    "id": "verina_advanced_45",
@@ -5504,41 +5525,46 @@
    "name": "sumOfFourthPowerOfOddNumbers",
    "upstream": "ok",
    "tests": 6,
-   "lowered": false,
-   "errors": [
-    {
-     "loc": "Corpus/Verina/verina_basic_43.lean:26:1",
-     "msg": "`Nat.pow` is implemented natively in Lean (`@[extern]`) and has no leanto primitive yet",
-     "in": "sumOfFourthPowerOfOddNumbers"
-    }
-   ],
+   "lowered": true,
+   "sig": {
+    "params": [
+     "nat"
+    ],
+    "ret": "nat"
+   },
    "langs": {
     "ts": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 6,
+     "ms": 146
     },
     "rb": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 6,
+     "ms": 76
     },
     "java": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 6,
+     "ms": 119
     },
     "go": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 6,
+     "ms": 4
     },
     "py": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 6,
+     "ms": 46
     },
     "rs": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 6,
+     "ms": 2
     }
    },
-   "ms": 2228
+   "ms": 23580
   },
   {
    "id": "verina_basic_44",

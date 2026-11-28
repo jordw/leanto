@@ -49,6 +49,8 @@ FNS: dict[str, Callable[[list[Any]], Any]] = {
     "natArith": lambda a: flat(S.nat_arith(nat(a[0]), nat(a[1])), 5),
     "natCmp": lambda a: flat(S.nat_cmp(nat(a[0]), nat(a[1])), 4),
     "natShifts": lambda a: flat(S.nat_shifts(nat(a[0]), nat(a[1])), 2),
+    "natBits": lambda a: flat(S.nat_bits(nat(a[0]), nat(a[1])), 3),
+    "natPow": lambda a: flat(S.nat_pow(nat(a[0]), nat(a[1])), 2),
     "intArith": lambda a: flat(S.int_arith(nat(a[0]), nat(a[1])), 5),
     "intCmp": lambda a: flat(S.int_cmp(nat(a[0]), nat(a[1])), 2),
     "intUnary": lambda a: flat(S.int_unary(nat(a[0])), 3),

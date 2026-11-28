@@ -43,6 +43,8 @@ class SemanticsTest < Minitest::Test
     "natArith" => ->(a) { flat(S.nat_arith(nat(a[0]), nat(a[1])), 5) },
     "natCmp" => ->(a) { flat(S.nat_cmp(nat(a[0]), nat(a[1])), 4) },
     "natShifts" => ->(a) { flat(S.nat_shifts(nat(a[0]), nat(a[1])), 2) },
+    "natBits" => ->(a) { flat(S.nat_bits(nat(a[0]), nat(a[1])), 3) },
+    "natPow" => ->(a) { flat(S.nat_pow(nat(a[0]), nat(a[1])), 2) },
     "intArith" => ->(a) { flat(S.int_arith(nat(a[0]), nat(a[1])), 5) },
     "intCmp" => ->(a) { flat(S.int_cmp(nat(a[0]), nat(a[1])), 2) },
     "intUnary" => ->(a) { flat(S.int_unary(nat(a[0])), 3) },

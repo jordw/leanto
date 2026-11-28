@@ -65,6 +65,12 @@ def cases : List Json := Id.run do
     for k in natShiftAmounts do
       let (r, l) := natShifts a k
       out := out.push (case "natShifts" [n a, n k] (tup [n r, n l]))
+    for b in nats do
+      let (x, y, z) := natBits a b
+      out := out.push (case "natBits" [n a, n b] (tup [n x, n y, n z]))
+    for k in [0, 1, 2, 3, 7, 64, 65] do
+      let (p, q) := natPow a k
+      out := out.push (case "natPow" [n a, n k] (tup [n p, n q]))
   for a in ints do
     let (ng, tn, ab) := intUnary a
     out := out.push (case "intUnary" [i a] (tup [i ng, n tn, n ab]))

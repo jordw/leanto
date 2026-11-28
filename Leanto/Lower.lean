@@ -34,6 +34,7 @@ def prims : List (Name × String) := [
   (``String.length, "string_length"),
   (``Nat.shiftRight, "nat_shr"), (``Nat.shiftLeft, "nat_shl"),
   (``Nat.max, "nat_max"), (``Nat.min, "nat_min"),
+  (``Nat.pow, "nat_pow"), (``Nat.land, "nat_land"), (``Nat.lor, "nat_lor"), (``Nat.xor, "nat_xor"),
   (``List.filterMap, "list_filter_map"), (``List.filterMapTR, "list_filter_map"), (``List.eraseIdx, "list_erase_idx"),
   (``List.range, "list_range"), (``List.headD, "list_head_d"),
   (``List.get!Internal, "list_get_bang"), (``Array.get!Internal, "list_get_bang"),

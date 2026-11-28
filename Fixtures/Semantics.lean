@@ -34,6 +34,11 @@ namespace Fixtures.Semantics
 
 @[leanto] def natShifts (a k : Nat) : Nat × Nat := (a >>> k, a <<< k)
 
+@[leanto] def natBits (a b : Nat) : Nat × Nat × Nat := (a &&& b, a ||| b, a ^^^ b)
+
+/-- `0 ^ 0 = 1`; values past 64 bits. -/
+@[leanto] def natPow (a k : Nat) : Nat × Nat := (a ^ k, 2 ^ k * a ^ 2 + 1)
+
 @[leanto] def intArith (a b : Int) : Int × Int × Int × Int × Int := (a + b, a - b, a * b, a / b, a % b)
 
 @[leanto] def intCmp (a b : Int) : Bool × Bool := (a < b, a ≤ b)

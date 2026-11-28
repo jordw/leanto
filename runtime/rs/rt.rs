@@ -18,7 +18,7 @@
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, VecDeque};
 use std::fmt;
-use std::ops::{Add, Deref, Div, Mul, Neg, Rem, Shl, Shr, Sub};
+use std::ops::{Add, BitAnd, BitOr, BitXor, Deref, Div, Mul, Neg, Rem, Shl, Shr, Sub};
 use std::str::FromStr;
 use std::sync::Arc;
 
@@ -270,6 +270,46 @@ fn nat_shr(a: &Nat, b: &Nat) -> Nat {
     }
 }
 
+fn nat_and(a: &Nat, b: &Nat) -> Nat {
+    if let (N::Small(x), N::Small(y)) = (&a.0, &b.0) {
+        return Nat(N::Small(x & y));
+    }
+    Nat::of_big(a.to_big() & b.to_big())
+}
+
+fn nat_or(a: &Nat, b: &Nat) -> Nat {
+    if let (N::Small(x), N::Small(y)) = (&a.0, &b.0) {
+        return Nat(N::Small(x | y));
+    }
+    Nat::of_big(a.to_big() | b.to_big())
+}
+
+fn nat_xor(a: &Nat, b: &Nat) -> Nat {
+    if let (N::Small(x), N::Small(y)) = (&a.0, &b.0) {
+        return Nat(N::Small(x ^ y));
+    }
+    Nat::of_big(a.to_big() ^ b.to_big())
+}
+
+impl Nat {
+    /// `Nat.pow`: `0 ^ 0 = 1`.
+    pub fn pow(&self, e: &Nat) -> Nat {
+        if let N::Small(x) = &self.0
+            && *x <= 1
+        {
+            return if *e == 0 { Nat::from(1) } else { self.clone() };
+        }
+        let e = u32::try_from(e.to_u64().expect("leanto: exponent out of range"))
+            .expect("leanto: exponent out of range");
+        if let N::Small(x) = &self.0
+            && let Some(z) = x.checked_pow(e)
+        {
+            return Nat(N::Small(z));
+        }
+        Nat::of_big(self.to_big().pow(e))
+    }
+}
+
 /// `impl Op<R> for L` for owned and borrowed operands, through `f(&L, &R)`.
 macro_rules! binop {
     ($ty:ty, $tr:ident, $m:ident, $f:ident, $lit:ty) => {
@@ -331,6 +371,9 @@ binop!(Nat, Div, div, nat_div, u64);
 binop!(Nat, Rem, rem, nat_rem, u64);
 binop!(Nat, Shl, shl, nat_shl, u64);
 binop!(Nat, Shr, shr, nat_shr, u64);
+binop!(Nat, BitAnd, bitand, nat_and, u64);
+binop!(Nat, BitOr, bitor, nat_or, u64);
+binop!(Nat, BitXor, bitxor, nat_xor, u64);
 
 // ---------------------------------------------------------------------------
 // Int

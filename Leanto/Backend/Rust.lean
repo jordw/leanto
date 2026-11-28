@@ -792,7 +792,8 @@ partial def primTy (op : String) (as : List Expr) : PM (Option Ty) := do
     | some (.map _ v) => return some v
     | _ => return none
   | "nat_add", _ | "nat_sub", _ | "nat_mul", _ | "nat_div", _ | "nat_mod", _ | "nat_shl", _
-  | "nat_shr", _ | "nat_max", _ | "nat_min", _ => return some .nat
+  | "nat_shr", _ | "nat_max", _ | "nat_min", _
+  | "nat_pow", _ | "nat_land", _ | "nat_lor", _ | "nat_xor", _ => return some .nat
   | "int_add", _ | "int_sub", _ | "int_mul", _ | "int_div", _ | "int_mod", _ | "int_neg", _ =>
     return some .int
   | "list_nil", _ | "array_empty", _ | "map_empty", _ | "option_none", _ | "except_ok", _
@@ -1192,6 +1193,10 @@ partial def primP (op : String) (as : List Expr) (exp : Option Ty) : PM (String 
   | "nat_div", [a, b] => arith "/" 15 .nat a b
   | "nat_mod", [a, b] => arith "%" 15 .nat a b
   | "nat_shr", [a, b] => arith ">>" 13 .nat a b
+  | "nat_land", [a, b] => arith "&" 12 .nat a b
+  | "nat_xor", [a, b] => arith "^" 11 .nat a b
+  | "nat_lor", [a, b] => arith "|" 10 .nat a b
+  | "nat_pow", [a, b] => return (s!"{← v a Ty.nat 19}.pow({← rf b (some .nat)})", 19)
   | "nat_shl", [a, b] => arith "<<" 13 .nat a b
   | "nat_eq", [a, b] => cmpOp "==" (some .nat) a b
   | "nat_lt", [a, b] => cmpOp "<" (some .nat) a b

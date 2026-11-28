@@ -148,6 +148,10 @@ func semRun(fn string, a []any) (res any, ok bool) {
 		return semantics.NatCmp(nat(0), nat(1)), true
 	case "natShifts":
 		return semantics.NatShifts(nat(0), nat(1)), true
+	case "natBits":
+		return semantics.NatBits(nat(0), nat(1)), true
+	case "natPow":
+		return semantics.NatPow(nat(0), nat(1)), true
 	case "intArith":
 		return semantics.IntArith(in(0), in(1)), true
 	case "intCmp":

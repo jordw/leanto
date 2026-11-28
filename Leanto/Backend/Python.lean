@@ -491,6 +491,12 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "nat_div", [a, b] => return (s!"{← rt "nat_div"}({← args [a, b]})", 16)
   | "nat_mod", [a, b] => return (s!"{← rt "nat_mod"}({← args [a, b]})", 16)
   -- Python strings are sequences of code points, like Lean's
+  -- `**` binds tighter than unary minus on its left; bitwise operands are
+  -- parenthesised unless unary or tighter
+  | "nat_pow", [a, b] => return (s!"{← expr a 15} ** {← expr b 13}", 14)
+  | "nat_land", [a, b] => return (s!"{← bitOperand a} & {← bitOperand b}", 9)
+  | "nat_xor", [a, b] => return (s!"{← bitOperand a} ^ {← bitOperand b}", 8)
+  | "nat_lor", [a, b] => return (s!"{← bitOperand a} | {← bitOperand b}", 7)
   | "string_length", [s] => return (s!"len({← expr s 1})", 16)
   | "char_to_nat", [c] | "char_val", [c] => return (s!"ord({← expr c 1})", 16)
   | "string_to_list", [s] => return (s!"tuple({← expr s 1})", 16)

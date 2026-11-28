@@ -113,6 +113,8 @@ fn run(f: &str, a: &[Value]) -> Option<Value> {
         "natArith" => sem::nat_arith(n(0), n(1)).json(),
         "natCmp" => sem::nat_cmp(n(0), n(1)).json(),
         "natShifts" => sem::nat_shifts(n(0), n(1)).json(),
+        "natBits" => sem::nat_bits(n(0), n(1)).json(),
+        "natPow" => sem::nat_pow(n(0), n(1)).json(),
         "intArith" => sem::int_arith(z(0), z(1)).json(),
         "intCmp" => sem::int_cmp(z(0), z(1)).json(),
         "intUnary" => sem::int_unary(z(0)).json(),

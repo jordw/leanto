@@ -228,6 +228,42 @@ func (n Nat) Shr(m Nat) Nat {
 	return NatFromBig(new(big.Int).Rsh(n.Big(), uint(m.small)))
 }
 
+// Pow is n^m (0^0 = 1).
+func (n Nat) Pow(m Nat) Nat {
+	e, ok := m.Uint64()
+	if !ok {
+		if n.small <= 1 && n.big == "" {
+			return n
+		}
+		panic("rt: Nat.Pow: exponent too large")
+	}
+	return NatFromBig(new(big.Int).Exp(n.Big(), new(big.Int).SetUint64(e), nil))
+}
+
+// And is Nat.land (bitwise and).
+func (n Nat) And(m Nat) Nat {
+	if n.big == "" && m.big == "" {
+		return Nat{small: n.small & m.small}
+	}
+	return NatFromBig(new(big.Int).And(n.Big(), m.Big()))
+}
+
+// Or is Nat.lor (bitwise or).
+func (n Nat) Or(m Nat) Nat {
+	if n.big == "" && m.big == "" {
+		return Nat{small: n.small | m.small}
+	}
+	return NatFromBig(new(big.Int).Or(n.Big(), m.Big()))
+}
+
+// Xor is Nat.xor (bitwise exclusive or).
+func (n Nat) Xor(m Nat) Nat {
+	if n.big == "" && m.big == "" {
+		return Nat{small: n.small ^ m.small}
+	}
+	return NatFromBig(new(big.Int).Xor(n.Big(), m.Big()))
+}
+
 // ToInt is Lean's Int.ofNat.
 func (n Nat) ToInt() Int {
 	if n.big == "" && n.small <= math.MaxInt64 {

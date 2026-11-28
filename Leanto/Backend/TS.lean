@@ -319,6 +319,11 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "list_done", [xs, i] => return (s!"{← expr i 10} >= {← expr xs 19}.length", 9)
   | "list_at", [xs, i] => return (s!"{← expr xs 19}[{← expr i 0}]!", 19)
   | "list_drop", [xs, i] => return (s!"{← expr xs 19}.slice({← expr i 1})", 19)
+  -- `**` is right-associative, and a unary operand on its left is a syntax error
+  | "nat_pow", [a, b] => return (s!"{← expr a 16} ** {← expr b 14}", 14)
+  | "nat_land", [a, b] => return (s!"{← expr a 7} & {← expr b 8}", 7)
+  | "nat_xor", [a, b] => return (s!"{← expr a 6} ^ {← expr b 7}", 6)
+  | "nat_lor", [a, b] => return (s!"{← expr a 5} | {← expr b 6}", 5)
   | "nat_shr", [a, b] => return (s!"{← expr a 10} >> {← expr b 11}", 10)
   | "nat_shl", [a, b] => return (s!"{← expr a 10} << {← expr b 11}", 10)
   | "nat_max", [a, b] => return (s!"{← rt "max"}({← args [a, b]})", 19)
