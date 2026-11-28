@@ -1,7 +1,8 @@
-# Dev image for leanto: elan, plus Node and TypeScript for the TS backend's
-# checks. The Lean toolchain named in lean-toolchain is downloaded on first use
-# into the elan volume.
-FROM debian:bookworm-slim
+# Dev image for leanto: elan, plus the host languages the backends target:
+# Node + TypeScript, and Ruby (the base image: Debian bookworm with Ruby 3.4,
+# which has `Data.define` and Minitest). The Lean toolchain named in
+# lean-toolchain is downloaded on first use into the elan volume.
+FROM ruby:3.4.7-slim-bookworm
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates curl git xz-utils \
