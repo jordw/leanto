@@ -10,16 +10,16 @@ module Examples
 
     module_function
 
+    # Lean: `Examples.Classes.instBEqMoney` (Examples/Classes.lean:10)
+    def inst_b_eq_money
+      Init::Prelude::BEq.new(beq: ->(x, x2) { inst_b_eq_money_beq(x, x2) })
+    end
+
     # Lean: `Examples.Classes.instBEqMoney.beq` (Examples/Classes.lean:10)
     def inst_b_eq_money_beq(x, x2)
       cents = x.cents
       cents2 = x2.cents
       cents == cents2
-    end
-
-    # Lean: `Examples.Classes.instBEqMoney` (Examples/Classes.lean:10)
-    def inst_b_eq_money
-      Init::Prelude::BEq.new(beq: ->(x, x2) { inst_b_eq_money_beq(x, x2) })
     end
 
     # Lean: `Examples.Classes.sameAmount` (Examples/Classes.lean:12)

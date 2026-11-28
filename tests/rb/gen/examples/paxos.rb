@@ -43,6 +43,21 @@ module Examples
 
     module_function
 
+    # Lean: `Examples.Paxos.instInhabitedBallot.default`
+    def inst_inhabited_ballot_default
+      Ballot.new(round: 0, node: 0)
+    end
+
+    # Lean: `Examples.Paxos.instInhabitedMsg.default`
+    def inst_inhabited_msg_default
+      Msg::Prepare.new(b: inst_inhabited_ballot_default())
+    end
+
+    # Lean: `Examples.Paxos.instInhabitedPacket.default`
+    def inst_inhabited_packet_default
+      Packet.new(src: 0, dst: 0, msg: inst_inhabited_msg_default())
+    end
+
     # Lean: `List.forIn'.loop._at_.Examples.Paxos.Cluster.init.spec_1` (Examples/Paxos.lean:200)
     def cluster_init_for_in_loop(_as2, as_, b)
       i = 0
@@ -57,11 +72,6 @@ module Examples
       end
     end
 
-    # Lean: `Examples.Paxos.instInhabitedBallot.default`
-    def inst_inhabited_ballot_default
-      Ballot.new(round: 0, node: 0)
-    end
-
     # Lean: `List.mapTR.loop._at_.Examples.Paxos.Cluster.init.spec_0` (Examples/Paxos.lean:200)
     def cluster_init_map_tr_loop(ids, a, a2)
       i = 0
@@ -74,16 +84,6 @@ module Examples
           next
         end
       end
-    end
-
-    # Lean: `Examples.Paxos.instInhabitedPacket.default`
-    def inst_inhabited_packet_default
-      Packet.new(src: 0, dst: 0, msg: inst_inhabited_msg_default())
-    end
-
-    # Lean: `Examples.Paxos.instInhabitedMsg.default`
-    def inst_inhabited_msg_default
-      Msg::Prepare.new(b: inst_inhabited_ballot_default())
     end
 
     # Lean: `Examples.Paxos.instBEqBallot.beq` (Examples/Paxos.lean:29)
@@ -113,6 +113,11 @@ module Examples
     # Lean: `Examples.Paxos.instInhabitedPacket` (Examples/Paxos.lean:51)
     def inst_inhabited_packet
       Init::Prelude::Inhabited.new(default: inst_inhabited_packet_default())
+    end
+
+    # Lean: `Examples.Paxos.instBEqPhase` (Examples/Paxos.lean:58)
+    def inst_b_eq_phase
+      Init::Prelude::BEq.new(beq: ->(x, x2) { inst_b_eq_phase_beq(x, x2) })
     end
 
     # Lean: `Examples.Paxos.instBEqPhase.beq` (Examples/Paxos.lean:58)
@@ -149,11 +154,6 @@ module Examples
           false
         end
       end
-    end
-
-    # Lean: `Examples.Paxos.instBEqPhase` (Examples/Paxos.lean:58)
-    def inst_b_eq_phase
-      Init::Prelude::BEq.new(beq: ->(x, x2) { inst_b_eq_phase_beq(x, x2) })
     end
 
     # Lean: `Examples.Paxos.Node.init` (Examples/Paxos.lean:83)

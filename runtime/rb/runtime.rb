@@ -78,6 +78,88 @@ module Leanto
 
     def get_d(o, d) = o.nil? ? d : o
 
+    # `Std.HashMap` with keys of a builtin type (compared by value). Every
+    # update returns a new Hash; the argument is never modified. Operations
+    # whose result depends on iteration order are not mapped (Lean's order is
+    # its hash order).
+    def map_empty = {}.freeze
+
+    def map_insert(m, k, v) = m.merge(k => v).freeze
+
+    def map_insert_if_new(m, k, v) = m.key?(k) ? m : map_insert(m, k, v)
+
+    def map_get(m, k) = m[k]
+
+    def map_get_present(m, k) = m.fetch(k)
+
+    # `m.getD k d`; correct for any value, including nil.
+    def map_get_d(m, k, d) = m.key?(k) ? m[k] : d
+
+    def map_contains(m, k) = m.key?(k)
+
+    def map_erase(m, k) = m.key?(k) ? m.except(k).freeze : m
+
+    def map_size(m) = m.size
+
+    def map_is_empty(m) = m.empty?
+
+    # `m.alter k f`. Values are never nil (leanto rejects nested `Option`).
+    def map_alter(m, k, f)
+      v = f.(m[k])
+      v.nil? ? map_erase(m, k) : map_insert(m, k, v)
+    end
+
+    def map_modify(m, k, f) = m.key?(k) ? map_insert(m, k, f.(m[k])) : m
+
+    # `Array` functions with a `start`/`stop` range: `stop` is clamped to the
+    # size, and an empty range does nothing.
+    def array_range(xs, start, stop) = start < [stop, xs.length].min ? xs[start...[stop, xs.length].min] : []
+
+    def array_foldl(f, init, xs, start, stop) = array_range(xs, start, stop).reduce(init) { |acc, x| f.(acc, x) }
+
+    def array_any(xs, p, start, stop) = array_range(xs, start, stop).any? { |x| p.(x) }
+
+    def array_all(xs, p, start, stop) = array_range(xs, start, stop).all? { |x| p.(x) }
+
+    def array_filter(p, xs, start, stop) = array_range(xs, start, stop).select { |x| p.(x) }
+
+    def array_extract(xs, start, stop) = array_range(xs, start, stop)
+
+    # `Array.eraseIdx!`: out of range, Lean panics and returns `default` (#[]).
+    def array_erase_idx_bang(xs, i) = i < xs.length ? erase_idx(xs, i) : []
+
+    # `Array.modify`: out of range leaves the array unchanged.
+    def array_modify(xs, i, f)
+      return xs if i >= xs.length
+
+      xs.dup.tap { |out| out[i] = f.(xs[i]) }
+    end
+
+    def array_get_d(xs, i, d) = i < xs.length ? xs[i] : d
+
+    # `List.mergeSort`, the same algorithm as Lean's (so the result is the
+    # same even when `le` is not a total preorder): split after `(n + 1) / 2`,
+    # merge taking from the left when `le x y`. Stable.
+    def list_merge_sort(xs, le)
+      return xs if xs.length < 2
+
+      mid = (xs.length + 1) / 2
+      l = list_merge_sort(xs[0...mid], le)
+      r = list_merge_sort(xs[mid..], le)
+      out = []
+      i = j = 0
+      while i < l.length && j < r.length
+        if le.(l[i], r[j])
+          out << l[i]
+          i += 1
+        else
+          out << r[j]
+          j += 1
+        end
+      end
+      out.concat(l[i..]).concat(r[j..])
+    end
+
     # Code that Lean proved unreachable.
     def unreachable = raise("leanto: unreachable code was reached")
   end
