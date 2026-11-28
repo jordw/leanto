@@ -1,0 +1,7586 @@
+{
+ "corpus": "VERINA (sunblaze-ucb/verina@66b3ce5)",
+ "leanto": null,
+ "seconds": 18,
+ "excluded": [
+  {
+   "id": "verina_advanced_2",
+   "name": "LongestCommonSubsequence",
+   "error": "corpus/Corpus/Verina/verina_advanced_2.lean:32:18: error(lean.unknownIdentifier): Unknown constant `Array.mkArray`\ncorpus/Corpus/Verina/verina_advanced_2.lean:39:16: error(lean.invalidField): Invalid field notation: Type of\n  dp\nis not known; cannot resolve field `set!`\n\ncorpus/Corpus/Verina/verina_advanced_2.lean:42:16: error(lean.invalidField): Invalid field notation: Type of\n  dp\nis not known; cannot resolve field `set!`\n"
+  },
+  {
+   "id": "verina_advanced_3",
+   "name": "LongestCommonSubsequence",
+   "error": "corpus/Corpus/Verina/verina_advanced_3.lean:32:18: error(lean.unknownIdentifier): Unknown constant `Array.mkArray`\ncorpus/Corpus/Verina/verina_advanced_3.lean:39:16: error(lean.invalidField): Invalid field notation: Type of\n  dp\nis not known; cannot resolve field `set!`\n\ncorpus/Corpus/Verina/verina_advanced_3.lean:42:16: error(lean.invalidField): Invalid field notation: Type of\n  dp\nis not known; cannot resolve field `set!`\n"
+  },
+  {
+   "id": "verina_advanced_4",
+   "name": "LongestIncreasingSubsequence",
+   "error": "corpus/Corpus/Verina/verina_advanced_4.lean:30:18: error(lean.unknownIdentifier): Unknown constant `Array.mkArray`"
+  },
+  {
+   "id": "verina_advanced_6",
+   "name": "allVowels",
+   "error": "corpus/Corpus/Verina/verina_advanced_6.lean:14:4: error(lean.invalidField): Invalid field `data`: The environment does not contain `String.data`, so it is not possible to project the field `data` from an expression\n  s\nof type `String`"
+  },
+  {
+   "id": "verina_advanced_25",
+   "name": "lengthOfLIS",
+   "error": "corpus/Corpus/Verina/verina_advanced_25.lean:32:32: error(lean.unknownIdentifier): Unknown constant `Array.mkArray`"
+  },
+  {
+   "id": "verina_advanced_27",
+   "name": "longestCommonSubsequence",
+   "error": "corpus/Corpus/Verina/verina_advanced_27.lean:22:4: error(lean.invalidField): Invalid field `data`: The environment does not contain `String.data`, so it is not possible to project the field `data` from an expression\n  s\nof type `String`"
+  },
+  {
+   "id": "verina_advanced_44",
+   "name": "maxSubarraySumDivisibleByK",
+   "error": "corpus/Corpus/Verina/verina_advanced_44.lean:32:28: error(lean.unknownIdentifier): Unknown constant `Array.mkArray`\ncorpus/Corpus/Verina/verina_advanced_44.lean:34:22: error(lean.invalidField): Invalid field notation: Type of\n  prefixSums\nis not known; cannot resolve field `set!`\n"
+  },
+  {
+   "id": "verina_advanced_59",
+   "name": "palindromeIgnoreNonAlnum",
+   "error": "corpus/Corpus/Verina/verina_advanced_59.lean:28:6: error(lean.invalidField): Invalid field `data`: The environment does not contain `String.data`, so it is not possible to project the field `data` from an expression\n  s\nof type `String`"
+  },
+  {
+   "id": "verina_advanced_67",
+   "name": "runLengthEncode",
+   "error": "corpus/Corpus/Verina/verina_advanced_67.lean:27:17: error(lean.invalidField): Invalid field `data`: The environment does not contain `String.data`, so it is not possible to project the field `data` from an expression\n  s\nof type `String`"
+  },
+  {
+   "id": "verina_advanced_68",
+   "name": "runLengthEncoder",
+   "error": "corpus/Corpus/Verina/verina_advanced_68.lean:28:47: error(lean.invalidField): Invalid field `data`: The environment does not contain `String.data`, so it is not possible to project the field `data` from an expression\n  s\nof type `String`"
+  },
+  {
+   "id": "verina_advanced_71",
+   "name": "shortestBeautifulSubstring",
+   "error": "corpus/Corpus/Verina/verina_advanced_71.lean:36:17: error(lean.invalidField): Invalid field `data`: The environment does not contain `String.data`, so it is not possible to project the field `data` from an expression\n  s\nof type `String`"
+  },
+  {
+   "id": "verina_basic_20",
+   "name": "uniqueProduct",
+   "error": "corpus/Corpus/Verina/verina_basic_20.lean:37:9: error(lean.unknownIdentifier): Unknown constant `Std.HashSet.empty`"
+  },
+  {
+   "id": "verina_basic_27",
+   "name": "findFirstRepeatedChar",
+   "error": "corpus/Corpus/Verina/verina_basic_27.lean:39:9: error(lean.unknownIdentifier): Unknown constant `Std.HashSet.empty`"
+  },
+  {
+   "id": "verina_basic_61",
+   "name": "allDigits",
+   "error": "corpus/Corpus/Verina/verina_basic_61.lean:32:18: error: Invalid field notation: Function `String.Iterator.curr` does not have a usable parameter of type `String.Iterator` for which to substitute `it`\n\nNote: Such a parameter must be explicit, or implicit with a unique name, to be used by field notation\ncorpus/Corpus/Verina/verina_basic_61.lean:35:13: error: Invalid field notation: Function `String.Iterator.next` does not have a usable parameter of type `String.Iterator` for which to substitute `it`\n\nNote: Such a parameter must be explicit, or implicit with a unique name, to be used by field notation\ncorpus/Corpus/Verina/verina_basic_61.lean:28:10: error: fail to show termination for\n  allDigits.loop\nwith errors\nfailed to infer structural recursion:"
+  },
+  {
+   "id": "verina_basic_64",
+   "name": "insert",
+   "error": "corpus/Corpus/Verina/verina_basic_64.lean:27:16: error(lean.unknownIdentifier): Unknown constant `Array.mkArray`\ncorpus/Corpus/Verina/verina_basic_64.lean:51:19: error: ambiguous identifier ``insert`, possible interpretations: [Insert.insert, insert]"
+  },
+  {
+   "id": "verina_basic_83",
+   "name": "concat",
+   "error": "corpus/Corpus/Verina/verina_basic_83.lean:34:10: error(lean.unknownIdentifier): Unknown constant `Array.mkArray`"
+  },
+  {
+   "id": "verina_basic_86",
+   "name": "rotate",
+   "error": "corpus/Corpus/Verina/verina_basic_86.lean:21:4: error: Tactic `simp` failed with a nested error:\nmaximum recursion depth has been reached\nuse `set_option maxRecDepth <num>` to increase limit\nuse `set_option diagnostics true` to get diagnostic information\ncorpus/Corpus/Verina/verina_basic_86.lean:36:12: error(lean.unknownIdentifier): Unknown constant `Array.mkArray`\ncorpus/Corpus/Verina/verina_basic_86.lean:37:2: error(lean.unknownIdentifier): Unknown identifier `rotateAux`"
+  },
+  {
+   "id": "verina_basic_105",
+   "name": "arrayProduct",
+   "error": "corpus/Corpus/Verina/verina_basic_105.lean:35:11: error(lean.unknownIdentifier): Unknown constant `Array.mkArray`"
+  },
+  {
+   "id": "verina_basic_106",
+   "name": "arraySum",
+   "error": "corpus/Corpus/Verina/verina_basic_106.lean:31:13: error(lean.unknownIdentifier): Unknown constant `Array.mkArray`"
+  }
+ ],
+ "functions": [
+  {
+   "id": "verina_advanced_1",
+   "name": "FindSingleNumber",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "list"
+     }
+    ],
+    "ret": "int"
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 105
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 68
+    },
+    "java": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 148
+    },
+    "go": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 3
+    }
+   },
+   "ms": 10079
+  },
+  {
+   "id": "verina_advanced_5",
+   "name": "addTwoNumbers",
+   "upstream": "ok",
+   "tests": 4,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "nat",
+      "k": "list"
+     },
+     {
+      "of": "nat",
+      "k": "list"
+     }
+    ],
+    "ret": {
+     "of": "nat",
+     "k": "list"
+    }
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 4,
+     "ms": 352
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 4,
+     "ms": 68
+    },
+    "java": {
+     "status": "pass",
+     "cases": 4,
+     "ms": 81
+    },
+    "go": {
+     "status": "pass",
+     "cases": 4,
+     "ms": 4
+    }
+   },
+   "ms": 10337
+  },
+  {
+   "id": "verina_advanced_7",
+   "name": "binaryToDecimal",
+   "upstream": "ok",
+   "tests": 6,
+   "lowered": false,
+   "errors": [
+    {
+     "loc": "Corpus/Verina/verina_advanced_7.lean:27:11",
+     "msg": "`Nat.pow` is implemented natively in Lean (`@[extern]`) and has no leanto primitive yet",
+     "in": "binaryToDecimal.helper"
+    }
+   ],
+   "langs": {
+    "ts": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rb": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "java": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "go": {
+     "status": "skip",
+     "reason": "not lowered"
+    }
+   },
+   "ms": 2119
+  },
+  {
+   "id": "verina_advanced_8",
+   "name": "canCompleteCircuit",
+   "upstream": "ok",
+   "tests": 7,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "list"
+     },
+     {
+      "of": "int",
+      "k": "list"
+     }
+    ],
+    "ret": "int"
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 7,
+     "ms": 179
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 7,
+     "ms": 91
+    },
+    "java": {
+     "status": "pass",
+     "cases": 7,
+     "ms": 106
+    },
+    "go": {
+     "status": "pass",
+     "cases": 7,
+     "ms": 9
+    }
+   },
+   "ms": 12158
+  },
+  {
+   "id": "verina_advanced_9",
+   "name": "countSumDivisibleBy",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     "nat",
+     "nat"
+    ],
+    "ret": "nat"
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 182
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 108
+    },
+    "java": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 129
+    },
+    "go": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 6
+    }
+   },
+   "ms": 11637
+  },
+  {
+   "id": "verina_advanced_10",
+   "name": "findExponents",
+   "upstream": "precond-stripped",
+   "tests": 6,
+   "vectorsError": "corpus/vectors/verina_advanced_10.lean:8:29: error(lean.synthInstanceFailed): failed to synthesize instance of type class\n  OfScientific Nat\n\nHint: Type class instance resolution failures can be inspected with the `set_option trace.Meta.synthInstance true` command.\ncorpus/vectors/verina_advanced_10.lean:8:122: error(lean.synthInstanceFailed): failed to synthesize instance of type class\n  OfScientific Nat\n\nHint: Type class instance resolution failures can be inspected with the `set_option trace.Meta.synthInstance true` command.\n",
+   "lowered": true,
+   "langs": {
+    "ts": {
+     "status": "skip",
+     "reason": "no Lean results (vectors did not run)"
+    },
+    "rb": {
+     "status": "skip",
+     "reason": "no Lean results (vectors did not run)"
+    },
+    "java": {
+     "status": "skip",
+     "reason": "no Lean results (vectors did not run)"
+    },
+    "go": {
+     "status": "skip",
+     "reason": "no Lean results (vectors did not run)"
+    }
+   },
+   "ms": 2321
+  },
+  {
+   "id": "verina_advanced_11",
+   "name": "findMajorityElement",
+   "upstream": "ok",
+   "tests": 7,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "list"
+     }
+    ],
+    "ret": "int"
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 7,
+     "ms": 92
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 7,
+     "ms": 69
+    },
+    "java": {
+     "status": "pass",
+     "cases": 7,
+     "ms": 106
+    },
+    "go": {
+     "status": "pass",
+     "cases": 7,
+     "ms": 3
+    }
+   },
+   "ms": 11014
+  },
+  {
+   "id": "verina_advanced_12",
+   "name": "firstDuplicate",
+   "upstream": "ok",
+   "tests": 8,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "list"
+     }
+    ],
+    "ret": {
+     "of": "int",
+     "k": "option"
+    }
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 8,
+     "ms": 90
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 8,
+     "ms": 76
+    },
+    "java": {
+     "status": "pass",
+     "cases": 8,
+     "ms": 66
+    },
+    "go": {
+     "status": "pass",
+     "cases": 8,
+     "ms": 3
+    }
+   },
+   "ms": 10771
+  },
+  {
+   "id": "verina_advanced_13",
+   "name": "hasChordIntersection",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     "nat",
+     {
+      "of": {
+       "of": "nat",
+       "k": "list"
+      },
+      "k": "list"
+     }
+    ],
+    "ret": "bool"
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 150
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 108
+    },
+    "java": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 174
+    },
+    "go": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 3
+    }
+   },
+   "ms": 10648
+  },
+  {
+   "id": "verina_advanced_14",
+   "name": "ifPowerOfFour",
+   "upstream": "ok",
+   "tests": 13,
+   "lowered": true,
+   "sig": {
+    "params": [
+     "nat"
+    ],
+    "ret": "bool"
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 13,
+     "ms": 138
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 13,
+     "ms": 94
+    },
+    "java": {
+     "status": "pass",
+     "cases": 13,
+     "ms": 61
+    },
+    "go": {
+     "status": "pass",
+     "cases": 13,
+     "ms": 3
+    }
+   },
+   "ms": 10282
+  },
+  {
+   "id": "verina_advanced_15",
+   "name": "increasingTriplet",
+   "upstream": "ok",
+   "tests": 7,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "list"
+     }
+    ],
+    "ret": "bool"
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 7,
+     "ms": 85
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 7,
+     "ms": 67
+    },
+    "java": {
+     "status": "pass",
+     "cases": 7,
+     "ms": 86
+    },
+    "go": {
+     "status": "pass",
+     "cases": 7,
+     "ms": 3
+    }
+   },
+   "ms": 9417
+  },
+  {
+   "id": "verina_advanced_16",
+   "name": "insertionSort",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "list"
+     }
+    ],
+    "ret": {
+     "of": "int",
+     "k": "list"
+    }
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 81
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 77
+    },
+    "java": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 74
+    },
+    "go": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 3
+    }
+   },
+   "ms": 9599
+  },
+  {
+   "id": "verina_advanced_17",
+   "name": "insertionSort",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "list"
+     }
+    ],
+    "ret": {
+     "of": "int",
+     "k": "list"
+    }
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 86
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 62
+    },
+    "java": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 79
+    },
+    "go": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 10
+    }
+   },
+   "ms": 9134
+  },
+  {
+   "id": "verina_advanced_18",
+   "name": "isArmstrong",
+   "upstream": "ok",
+   "tests": 6,
+   "lowered": false,
+   "errors": [
+    {
+     "loc": "Corpus/Verina/verina_advanced_18.lean:26:11",
+     "msg": "`Nat.pow` is implemented natively in Lean (`@[extern]`) and has no leanto primitive yet",
+     "in": "sumPowers.go"
+    }
+   ],
+   "langs": {
+    "ts": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rb": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "java": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "go": {
+     "status": "skip",
+     "reason": "not lowered"
+    }
+   },
+   "ms": 1944
+  },
+  {
+   "id": "verina_advanced_19",
+   "name": "isCleanPalindrome",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": false,
+   "errors": [
+    {
+     "loc": "Corpus/Verina/verina_advanced_19.lean:28:1",
+     "msg": "unsupported type `(fun type => type) _fvar.611`",
+     "in": "String.toListImpl",
+     "via": [
+      "normalizeString"
+     ]
+    },
+    {
+     "loc": "Corpus/Verina/verina_advanced_19.lean:28:1",
+     "msg": "types as values (`Type u`) are not supported",
+     "in": "Array.foldr",
+     "via": [
+      "List.foldrTR",
+      "normalizeString"
+     ]
+    },
+    {
+     "loc": "Corpus/Verina/verina_advanced_19.lean:20:1",
+     "msg": "`Char.ofNatAux` is implemented natively in Lean (`@[extern]`) and has no leanto primitive yet",
+     "in": "Char.ofNat",
+     "via": [
+      "toLower"
+     ]
+    }
+   ],
+   "langs": {
+    "ts": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rb": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "java": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "go": {
+     "status": "skip",
+     "reason": "not lowered"
+    }
+   },
+   "ms": 1877
+  },
+  {
+   "id": "verina_advanced_20",
+   "name": "isItEight",
+   "upstream": "ok",
+   "tests": 10,
+   "lowered": true,
+   "sig": {
+    "params": [
+     "int"
+    ],
+    "ret": "bool"
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 10,
+     "ms": 179
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 10,
+     "ms": 80
+    },
+    "java": {
+     "status": "pass",
+     "cases": 10,
+     "ms": 85
+    },
+    "go": {
+     "status": "pass",
+     "cases": 10,
+     "ms": 14
+    }
+   },
+   "ms": 9438
+  },
+  {
+   "id": "verina_advanced_21",
+   "name": "isPalindrome",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": false,
+   "errors": [
+    {
+     "loc": "Corpus/Verina/verina_advanced_21.lean:25:1",
+     "msg": "unsupported type `(fun type => type) _fvar.214`",
+     "in": "String.toListImpl",
+     "via": [
+      "isPalindrome"
+     ]
+    }
+   ],
+   "langs": {
+    "ts": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rb": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "java": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "go": {
+     "status": "skip",
+     "reason": "not lowered"
+    }
+   },
+   "ms": 2336
+  },
+  {
+   "id": "verina_advanced_22",
+   "name": "isPeakValley",
+   "upstream": "ok",
+   "tests": 6,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "list"
+     }
+    ],
+    "ret": "bool"
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 6,
+     "ms": 107
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 6,
+     "ms": 95
+    },
+    "java": {
+     "status": "pass",
+     "cases": 6,
+     "ms": 76
+    },
+    "go": {
+     "status": "pass",
+     "cases": 6,
+     "ms": 12
+    }
+   },
+   "ms": 11220
+  },
+  {
+   "id": "verina_advanced_23",
+   "name": "isPowerOfTwo",
+   "upstream": "ok",
+   "tests": 7,
+   "lowered": true,
+   "sig": {
+    "params": [
+     "int"
+    ],
+    "ret": "bool"
+   },
+   "langs": {
+    "ts": {
+     "status": "fail",
+     "kind": "mismatch",
+     "cases": 7,
+     "failed": 2,
+     "bad": [
+      {
+       "case": 1,
+       "args": [
+        "16"
+       ],
+       "lean": true,
+       "host": false
+      },
+      {
+       "case": 5,
+       "args": [
+        "8"
+       ],
+       "lean": true,
+       "host": false
+      }
+     ],
+     "ms": 193
+    },
+    "rb": {
+     "status": "fail",
+     "kind": "mismatch",
+     "cases": 7,
+     "failed": 2,
+     "bad": [
+      {
+       "case": 1,
+       "args": [
+        "16"
+       ],
+       "lean": true,
+       "host": false
+      },
+      {
+       "case": 5,
+       "args": [
+        "8"
+       ],
+       "lean": true,
+       "host": false
+      }
+     ],
+     "ms": 76
+    },
+    "java": {
+     "status": "fail",
+     "kind": "build",
+     "detail": "/work/.lake/corpus/verina_advanced_23/java/init/Prelude.java:13: error: incompatible types: cannot infer type arguments for Decidable<>\n    return new Decidable<>(!dp);\n                        ^\n    reason: no instance(s) of type variable(s) P exist so that Decidable<P> conforms to boolean\n  where P is a type-variable:\n    P extends Object declared in record Decidable\n1 error\n"
+    },
+    "go": {
+     "status": "fail",
+     "kind": "build",
+     "detail": "# leanto.gen/init/prelude\ninit/prelude/prelude.go:13:9: cannot use Decidable[P]{…} (value of struct type Decidable[P]) as bool value in return statement\n"
+    }
+   },
+   "ms": 10829
+  },
+  {
+   "id": "verina_advanced_24",
+   "name": "lengthOfLIS",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "list"
+     }
+    ],
+    "ret": "int"
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 112
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 73
+    },
+    "java": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 84
+    },
+    "go": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 5
+    }
+   },
+   "ms": 9805
+  },
+  {
+   "id": "verina_advanced_26",
+   "name": "letterCombinations",
+   "upstream": "ok",
+   "tests": 7,
+   "lowered": false,
+   "errors": [
+    {
+     "loc": "Corpus/Verina/verina_advanced_26.lean:34:1",
+     "msg": "unsupported type `(fun type => type) _fvar.1015`",
+     "in": "String.toListImpl",
+     "via": [
+      "letterCombinations"
+     ]
+    },
+    {
+     "loc": "Corpus/Verina/verina_advanced_26.lean:7:1",
+     "msg": "`Char.ofNatAux` is implemented natively in Lean (`@[extern]`) and has no leanto primitive yet",
+     "in": "Char.ofNat",
+     "via": [
+      "digitToLetters"
+     ]
+    },
+    {
+     "loc": "Corpus/Verina/verina_advanced_26.lean:41:5",
+     "msg": "`String.push` is implemented natively in Lean (`@[extern]`) and has no leanto primitive yet",
+     "in": "String.singleton",
+     "via": [
+      "letterCombinations.go"
+     ]
+    }
+   ],
+   "langs": {
+    "ts": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rb": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "java": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "go": {
+     "status": "skip",
+     "reason": "not lowered"
+    }
+   },
+   "ms": 2088
+  },
+  {
+   "id": "verina_advanced_28",
+   "name": "longestConsecutive",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": false,
+   "errors": [
+    {
+     "loc": "Corpus/Verina/verina_advanced_28.lean:26:1",
+     "msg": "types as values (`Prop`) are not supported",
+     "in": "longestConsecutive"
+    }
+   ],
+   "langs": {
+    "ts": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rb": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "java": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "go": {
+     "status": "skip",
+     "reason": "not lowered"
+    }
+   },
+   "ms": 1949
+  },
+  {
+   "id": "verina_advanced_29",
+   "name": "longestGoodSubarray",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": false,
+   "errors": [
+    {
+     "loc": "Corpus/Verina/verina_advanced_29.lean:25:1",
+     "msg": "`Std.DHashMap.Internal.Raw₀.Const.getD._at_._private.Lean.Meta.Tactic.BVDecide.Prover.Cegar.Function.0.Lean.Meta.Tactic.BVDecide.Cegar.checkUf.evalArgs.spec_0` has no native mapping yet; supported on `Std.HashMap`: `insert`, `get?`/`m[k]?`, `getD`, `contains`/`∈`, `erase`, `size`, `isEmpty`, `insertIfNew`, `alter`, `modify`",
+     "in": "_private.Init.Data.Range.Basic.0.Std.Legacy.Range.forIn'.loop._at_.longestGoodSubarray.spec_4"
+    }
+   ],
+   "langs": {
+    "ts": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rb": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "java": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "go": {
+     "status": "skip",
+     "reason": "not lowered"
+    }
+   },
+   "ms": 2902
+  },
+  {
+   "id": "verina_advanced_30",
+   "name": "longestIncreasingStreak",
+   "upstream": "ok",
+   "tests": 6,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "list"
+     }
+    ],
+    "ret": "nat"
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 6,
+     "ms": 93
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 6,
+     "ms": 66
+    },
+    "java": {
+     "status": "pass",
+     "cases": 6,
+     "ms": 124
+    },
+    "go": {
+     "status": "pass",
+     "cases": 6,
+     "ms": 4
+    }
+   },
+   "ms": 9946
+  },
+  {
+   "id": "verina_advanced_31",
+   "name": "longestIncreasingSubseqLength",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "list"
+     }
+    ],
+    "ret": "nat"
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 97
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 68
+    },
+    "java": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 136
+    },
+    "go": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 7
+    }
+   },
+   "ms": 10244
+  },
+  {
+   "id": "verina_advanced_32",
+   "name": "longestIncreasingSubsequence",
+   "upstream": "ok",
+   "tests": 8,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "list"
+     }
+    ],
+    "ret": "nat"
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 8,
+     "ms": 112
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 8,
+     "ms": 67
+    },
+    "java": {
+     "status": "pass",
+     "cases": 8,
+     "ms": 89
+    },
+    "go": {
+     "status": "pass",
+     "cases": 8,
+     "ms": 4
+    }
+   },
+   "ms": 10543
+  },
+  {
+   "id": "verina_advanced_33",
+   "name": "longestIncreasingSubsequence",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": false,
+   "errors": [
+    {
+     "loc": "Corpus/Verina/verina_advanced_33.lean:35:11",
+     "msg": "`panicCore` is implemented natively in Lean (`@[extern]`) and has no leanto primitive yet",
+     "in": "panic",
+     "via": [
+      "panicWithPosWithDecl",
+      "Option.get!",
+      "longestIncreasingSubsequence.helper"
+     ]
+    }
+   ],
+   "langs": {
+    "ts": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rb": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "java": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "go": {
+     "status": "skip",
+     "reason": "not lowered"
+    }
+   },
+   "ms": 2327
+  },
+  {
+   "id": "verina_advanced_34",
+   "name": "longestIncreasingSubsequence",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": false,
+   "errors": [
+    {
+     "loc": "Corpus/Verina/verina_advanced_34.lean:36:1",
+     "msg": "`panicCore` is implemented natively in Lean (`@[extern]`) and has no leanto primitive yet",
+     "in": "panic",
+     "via": [
+      "panicWithPosWithDecl",
+      "List.head!",
+      "longestIncreasingSubsequence"
+     ]
+    }
+   ],
+   "langs": {
+    "ts": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rb": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "java": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "go": {
+     "status": "skip",
+     "reason": "not lowered"
+    }
+   },
+   "ms": 2538
+  },
+  {
+   "id": "verina_advanced_35",
+   "name": "majorityElement",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": false,
+   "errors": [
+    {
+     "loc": "Corpus/Verina/verina_advanced_35.lean:25:1",
+     "msg": "types as values (`Prop`) are not supported",
+     "in": "majorityElement"
+    }
+   ],
+   "langs": {
+    "ts": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rb": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "java": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "go": {
+     "status": "skip",
+     "reason": "not lowered"
+    }
+   },
+   "ms": 2879
+  },
+  {
+   "id": "verina_advanced_36",
+   "name": "majorityElement",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "nat",
+      "k": "list"
+     }
+    ],
+    "ret": "nat"
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 234
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 71
+    },
+    "java": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 174
+    },
+    "go": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 17
+    }
+   },
+   "ms": 10718
+  },
+  {
+   "id": "verina_advanced_37",
+   "name": "majorityElement",
+   "upstream": "ok",
+   "tests": 10,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "list"
+     }
+    ],
+    "ret": "int"
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 10,
+     "ms": 101
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 10,
+     "ms": 161
+    },
+    "java": {
+     "status": "pass",
+     "cases": 10,
+     "ms": 80
+    },
+    "go": {
+     "status": "pass",
+     "cases": 10,
+     "ms": 4
+    }
+   },
+   "ms": 10889
+  },
+  {
+   "id": "verina_advanced_38",
+   "name": "maxCoverageAfterRemovingOne",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": {
+       "snd": "nat",
+       "k": "prod",
+       "fst": "nat"
+      },
+      "k": "list"
+     }
+    ],
+    "ret": "nat"
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 151
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 67
+    },
+    "java": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 131
+    },
+    "go": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 3
+    }
+   },
+   "ms": 10252
+  },
+  {
+   "id": "verina_advanced_39",
+   "name": "maxOfList",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "nat",
+      "k": "list"
+     }
+    ],
+    "ret": "nat"
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 90
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 75
+    },
+    "java": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 72
+    },
+    "go": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 3
+    }
+   },
+   "ms": 9465
+  },
+  {
+   "id": "verina_advanced_40",
+   "name": "maxOfList",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "nat",
+      "k": "list"
+     }
+    ],
+    "ret": "nat"
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 136
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 68
+    },
+    "java": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 233
+    },
+    "go": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 6
+    }
+   },
+   "ms": 10787
+  },
+  {
+   "id": "verina_advanced_41",
+   "name": "maxOfThree",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     "int",
+     "int",
+     "int"
+    ],
+    "ret": "int"
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 87
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 80
+    },
+    "java": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 81
+    },
+    "go": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 7
+    }
+   },
+   "ms": 10611
+  },
+  {
+   "id": "verina_advanced_42",
+   "name": "maxProfit",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "nat",
+      "k": "list"
+     }
+    ],
+    "ret": "nat"
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 229
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 84
+    },
+    "java": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 97
+    },
+    "go": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 9
+    }
+   },
+   "ms": 11570
+  },
+  {
+   "id": "verina_advanced_43",
+   "name": "maxStrength",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": false,
+   "errors": [
+    {
+     "loc": "Corpus/Verina/verina_advanced_43.lean:25:1",
+     "msg": "`Nat.land` is implemented natively in Lean (`@[extern]`) and has no leanto primitive yet",
+     "in": "maxStrength"
+    }
+   ],
+   "langs": {
+    "ts": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rb": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "java": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "go": {
+     "status": "skip",
+     "reason": "not lowered"
+    }
+   },
+   "ms": 2355
+  },
+  {
+   "id": "verina_advanced_45",
+   "name": "maxSubarraySum",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "list"
+     }
+    ],
+    "ret": "int"
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 140
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 94
+    },
+    "java": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 128
+    },
+    "go": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 5
+    }
+   },
+   "ms": 11633
+  },
+  {
+   "id": "verina_advanced_46",
+   "name": "maxSubarraySum",
+   "upstream": "ok",
+   "tests": 8,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "list"
+     }
+    ],
+    "ret": "int"
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 8,
+     "ms": 168
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 8,
+     "ms": 105
+    },
+    "java": {
+     "status": "pass",
+     "cases": 8,
+     "ms": 78
+    },
+    "go": {
+     "status": "pass",
+     "cases": 8,
+     "ms": 23
+    }
+   },
+   "ms": 11600
+  },
+  {
+   "id": "verina_advanced_47",
+   "name": "mergeIntervals",
+   "upstream": "ok",
+   "tests": 7,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": {
+       "snd": "int",
+       "k": "prod",
+       "fst": "int"
+      },
+      "k": "list"
+     }
+    ],
+    "ret": {
+     "of": {
+      "snd": "int",
+      "k": "prod",
+      "fst": "int"
+     },
+     "k": "list"
+    }
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 7,
+     "ms": 101
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 7,
+     "ms": 192
+    },
+    "java": {
+     "status": "pass",
+     "cases": 7,
+     "ms": 124
+    },
+    "go": {
+     "status": "pass",
+     "cases": 7,
+     "ms": 21
+    }
+   },
+   "ms": 11952
+  },
+  {
+   "id": "verina_advanced_48",
+   "name": "mergeSort",
+   "upstream": "ok",
+   "tests": 8,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "list"
+     }
+    ],
+    "ret": {
+     "of": "int",
+     "k": "list"
+    }
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 8,
+     "ms": 107
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 8,
+     "ms": 83
+    },
+    "java": {
+     "status": "pass",
+     "cases": 8,
+     "ms": 110
+    },
+    "go": {
+     "status": "pass",
+     "cases": 8,
+     "ms": 17
+    }
+   },
+   "ms": 12959
+  },
+  {
+   "id": "verina_advanced_49",
+   "name": "mergeSortedLists",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "list"
+     },
+     {
+      "of": "int",
+      "k": "list"
+     }
+    ],
+    "ret": {
+     "of": "int",
+     "k": "list"
+    }
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 103
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 97
+    },
+    "java": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 80
+    },
+    "go": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 3
+    }
+   },
+   "ms": 12057
+  },
+  {
+   "id": "verina_advanced_50",
+   "name": "mergeSorted",
+   "upstream": "ok",
+   "tests": 8,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "nat",
+      "k": "array"
+     },
+     {
+      "of": "nat",
+      "k": "array"
+     }
+    ],
+    "ret": {
+     "of": "nat",
+     "k": "array"
+    }
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 8,
+     "ms": 220
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 8,
+     "ms": 94
+    },
+    "java": {
+     "status": "pass",
+     "cases": 8,
+     "ms": 150
+    },
+    "go": {
+     "status": "pass",
+     "cases": 8,
+     "ms": 9
+    }
+   },
+   "ms": 12264
+  },
+  {
+   "id": "verina_advanced_51",
+   "name": "mergeSorted",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "list"
+     },
+     {
+      "of": "int",
+      "k": "list"
+     }
+    ],
+    "ret": {
+     "of": "int",
+     "k": "list"
+    }
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 116
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 117
+    },
+    "java": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 128
+    },
+    "go": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 5
+    }
+   },
+   "ms": 12377
+  },
+  {
+   "id": "verina_advanced_52",
+   "name": "minOperations",
+   "upstream": "ok",
+   "tests": 8,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "nat",
+      "k": "list"
+     },
+     "nat"
+    ],
+    "ret": "nat"
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 8,
+     "ms": 135
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 8,
+     "ms": 98
+    },
+    "java": {
+     "status": "pass",
+     "cases": 8,
+     "ms": 91
+    },
+    "go": {
+     "status": "pass",
+     "cases": 8,
+     "ms": 4
+    }
+   },
+   "ms": 12462
+  },
+  {
+   "id": "verina_advanced_53",
+   "name": "minimumRightShifts",
+   "upstream": "ok",
+   "tests": 8,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "list"
+     }
+    ],
+    "ret": "int"
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 8,
+     "ms": 126
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 8,
+     "ms": 99
+    },
+    "java": {
+     "status": "pass",
+     "cases": 8,
+     "ms": 85
+    },
+    "go": {
+     "status": "pass",
+     "cases": 8,
+     "ms": 4
+    }
+   },
+   "ms": 11759
+  },
+  {
+   "id": "verina_advanced_54",
+   "name": "missingNumber",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "nat",
+      "k": "list"
+     }
+    ],
+    "ret": "nat"
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 151
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 75
+    },
+    "java": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 131
+    },
+    "go": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 6
+    }
+   },
+   "ms": 10418
+  },
+  {
+   "id": "verina_advanced_55",
+   "name": "mostFrequent",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": false,
+   "errors": [
+    {
+     "loc": "Corpus/Verina/verina_advanced_55.lean:30:1",
+     "msg": "types as values (`Prop`) are not supported",
+     "in": "getMaxFrequency"
+    },
+    {
+     "loc": "Corpus/Verina/verina_advanced_55.lean:37:1",
+     "msg": "types as values (`Prop`) are not supported",
+     "in": "getCandidates"
+    },
+    {
+     "loc": "Corpus/Verina/verina_advanced_55.lean:22:1",
+     "msg": "`Std.DHashMap.Internal.Raw₀.Const.getD._at_.countMap.spec_0` has no native mapping yet; supported on `Std.HashMap`: `insert`, `get?`/`m[k]?`, `getD`, `contains`/`∈`, `erase`, `size`, `isEmpty`, `insertIfNew`, `alter`, `modify`",
+     "in": "List.foldl._at_.countMap.spec_2"
+    }
+   ],
+   "langs": {
+    "ts": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rb": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "java": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "go": {
+     "status": "skip",
+     "reason": "not lowered"
+    }
+   },
+   "ms": 2074
+  },
+  {
+   "id": "verina_advanced_56",
+   "name": "moveZeroes",
+   "upstream": "ok",
+   "tests": 9,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "list"
+     }
+    ],
+    "ret": {
+     "of": "int",
+     "k": "list"
+    }
+   },
+   "langs": {
+    "ts": {
+     "status": "fail",
+     "kind": "mismatch",
+     "cases": 9,
+     "failed": 7,
+     "bad": [
+      {
+       "case": 0,
+       "args": [
+        [
+         "0",
+         "1",
+         "0",
+         "3",
+         "12"
+        ]
+       ],
+       "lean": [
+        "1",
+        "3",
+        "12",
+        "0",
+        "0"
+       ],
+       "host": [
+        "0",
+        "1",
+        "0",
+        "3",
+        "12",
+        "0",
+        "0"
+       ]
+      },
+      {
+       "case": 1,
+       "args": [
+        [
+         "0",
+         "0",
+         "1"
+        ]
+       ],
+       "lean": [
+        "1",
+        "0",
+        "0"
+       ],
+       "host": [
+        "0",
+        "0",
+        "1",
+        "0",
+        "0"
+       ]
+      },
+      {
+       "case": 3,
+       "args": [
+        [
+         "0",
+         "0",
+         "0"
+        ]
+       ],
+       "lean": [
+        "0",
+        "0",
+        "0"
+       ],
+       "host": [
+        "0",
+        "0",
+        "0",
+        "0",
+        "0",
+        "0"
+       ]
+      },
+      {
+       "case": 5,
+       "args": [
+        [
+         "4",
+         "0",
+         "5",
+         "0",
+         "6"
+        ]
+       ],
+       "lean": [
+        "4",
+        "5",
+        "6",
+        "0",
+        "0"
+       ],
+       "host": [
+        "4",
+        "0",
+        "5",
+        "0",
+        "6",
+        "0",
+        "0"
+       ]
+      },
+      {
+       "case": 6,
+       "args": [
+        [
+         "0",
+         "1"
+        ]
+       ],
+       "lean": [
+        "1",
+        "0"
+       ],
+       "host": [
+        "0",
+        "1",
+        "0"
+       ]
+      }
+     ],
+     "ms": 101
+    },
+    "rb": {
+     "status": "fail",
+     "kind": "mismatch",
+     "cases": 9,
+     "failed": 7,
+     "bad": [
+      {
+       "case": 0,
+       "args": [
+        [
+         "0",
+         "1",
+         "0",
+         "3",
+         "12"
+        ]
+       ],
+       "lean": [
+        "1",
+        "3",
+        "12",
+        "0",
+        "0"
+       ],
+       "host": [
+        "0",
+        "1",
+        "0",
+        "3",
+        "12",
+        "0",
+        "0"
+       ]
+      },
+      {
+       "case": 1,
+       "args": [
+        [
+         "0",
+         "0",
+         "1"
+        ]
+       ],
+       "lean": [
+        "1",
+        "0",
+        "0"
+       ],
+       "host": [
+        "0",
+        "0",
+        "1",
+        "0",
+        "0"
+       ]
+      },
+      {
+       "case": 3,
+       "args": [
+        [
+         "0",
+         "0",
+         "0"
+        ]
+       ],
+       "lean": [
+        "0",
+        "0",
+        "0"
+       ],
+       "host": [
+        "0",
+        "0",
+        "0",
+        "0",
+        "0",
+        "0"
+       ]
+      },
+      {
+       "case": 5,
+       "args": [
+        [
+         "4",
+         "0",
+         "5",
+         "0",
+         "6"
+        ]
+       ],
+       "lean": [
+        "4",
+        "5",
+        "6",
+        "0",
+        "0"
+       ],
+       "host": [
+        "4",
+        "0",
+        "5",
+        "0",
+        "6",
+        "0",
+        "0"
+       ]
+      },
+      {
+       "case": 6,
+       "args": [
+        [
+         "0",
+         "1"
+        ]
+       ],
+       "lean": [
+        "1",
+        "0"
+       ],
+       "host": [
+        "0",
+        "1",
+        "0"
+       ]
+      }
+     ],
+     "ms": 70
+    },
+    "java": {
+     "status": "fail",
+     "kind": "build",
+     "detail": "/work/.lake/corpus/verina_advanced_56/java/init/Prelude.java:13: error: incompatible types: cannot infer type arguments for Decidable<>\n    return new Decidable<>(!dp);\n                        ^\n    reason: no instance(s) of type variable(s) P exist so that Decidable<P> conforms to boolean\n  where P is a type-variable:\n    P extends Object declared in record Decidable\n1 error\n"
+    },
+    "go": {
+     "status": "fail",
+     "kind": "build",
+     "detail": "# leanto.gen/init/prelude\ninit/prelude/prelude.go:13:9: cannot use Decidable[P]{…} (value of struct type Decidable[P]) as bool value in return statement\n"
+    }
+   },
+   "ms": 9430
+  },
+  {
+   "id": "verina_advanced_57",
+   "name": "nextGreaterElement",
+   "upstream": "ok",
+   "tests": 7,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "list"
+     },
+     {
+      "of": "int",
+      "k": "list"
+     }
+    ],
+    "ret": {
+     "of": "int",
+     "k": "list"
+    }
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 7,
+     "ms": 129
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 7,
+     "ms": 71
+    },
+    "java": {
+     "status": "pass",
+     "cases": 7,
+     "ms": 90
+    },
+    "go": {
+     "status": "pass",
+     "cases": 7,
+     "ms": 3
+    }
+   },
+   "ms": 10397
+  },
+  {
+   "id": "verina_advanced_58",
+   "name": "nthUglyNumber",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     "nat"
+    ],
+    "ret": "nat"
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 155
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 86
+    },
+    "java": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 151
+    },
+    "go": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 4
+    }
+   },
+   "ms": 11923
+  },
+  {
+   "id": "verina_advanced_60",
+   "name": "partitionEvensOdds",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "nat",
+      "k": "list"
+     }
+    ],
+    "ret": {
+     "snd": {
+      "of": "nat",
+      "k": "list"
+     },
+     "k": "prod",
+     "fst": {
+      "of": "nat",
+      "k": "list"
+     }
+    }
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 167
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 74
+    },
+    "java": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 91
+    },
+    "go": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 3
+    }
+   },
+   "ms": 11585
+  },
+  {
+   "id": "verina_advanced_61",
+   "name": "productExceptSelf",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": false,
+   "errors": [
+    {
+     "loc": "Corpus/Verina/verina_advanced_61.lean:23:1",
+     "msg": "`panicCore` is implemented natively in Lean (`@[extern]`) and has no leanto primitive yet",
+     "in": "panic",
+     "via": [
+      "panicWithPosWithDecl",
+      "List.getLast!",
+      "computepref"
+     ]
+    }
+   ],
+   "langs": {
+    "ts": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rb": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "java": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "go": {
+     "status": "skip",
+     "reason": "not lowered"
+    }
+   },
+   "ms": 2149
+  },
+  {
+   "id": "verina_advanced_62",
+   "name": "rain",
+   "upstream": "ok",
+   "tests": 6,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "list"
+     }
+    ],
+    "ret": "int"
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 6,
+     "ms": 180
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 6,
+     "ms": 91
+    },
+    "java": {
+     "status": "pass",
+     "cases": 6,
+     "ms": 118
+    },
+    "go": {
+     "status": "pass",
+     "cases": 6,
+     "ms": 19
+    }
+   },
+   "ms": 10529
+  },
+  {
+   "id": "verina_advanced_63",
+   "name": "removeDuplicates",
+   "upstream": "ok",
+   "tests": 11,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "list"
+     }
+    ],
+    "ret": "nat"
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 11,
+     "ms": 118
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 11,
+     "ms": 72
+    },
+    "java": {
+     "status": "pass",
+     "cases": 11,
+     "ms": 87
+    },
+    "go": {
+     "status": "pass",
+     "cases": 11,
+     "ms": 4
+    }
+   },
+   "ms": 10245
+  },
+  {
+   "id": "verina_advanced_64",
+   "name": "removeElement",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "nat",
+      "k": "list"
+     },
+     "nat"
+    ],
+    "ret": {
+     "of": "nat",
+     "k": "list"
+    }
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 92
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 72
+    },
+    "java": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 89
+    },
+    "go": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 15
+    }
+   },
+   "ms": 10924
+  },
+  {
+   "id": "verina_advanced_65",
+   "name": "reverseString",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": false,
+   "errors": [
+    {
+     "loc": "Corpus/Verina/verina_advanced_65.lean:25:1",
+     "msg": "`String.mk` is implemented natively in Lean (`@[extern]`) and has no leanto primitive yet",
+     "in": "reverseString"
+    }
+   ],
+   "langs": {
+    "ts": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rb": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "java": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "go": {
+     "status": "skip",
+     "reason": "not lowered"
+    }
+   },
+   "ms": 2322
+  },
+  {
+   "id": "verina_advanced_66",
+   "name": "reverseWords",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": false,
+   "errors": [
+    {
+     "loc": "Corpus/Verina/verina_advanced_66.lean:25:1",
+     "msg": "`String.Pos.Raw.atEnd` is implemented natively in Lean (`@[extern]`) and has no leanto primitive yet",
+     "in": "String.splitOnAux",
+     "via": [
+      "String.splitOn",
+      "reverseWords"
+     ]
+    }
+   ],
+   "langs": {
+    "ts": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rb": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "java": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "go": {
+     "status": "skip",
+     "reason": "not lowered"
+    }
+   },
+   "ms": 2991
+  },
+  {
+   "id": "verina_advanced_69",
+   "name": "searchInsert",
+   "upstream": "ok",
+   "tests": 7,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "list"
+     },
+     "int"
+    ],
+    "ret": "nat"
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 7,
+     "ms": 145
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 7,
+     "ms": 87
+    },
+    "java": {
+     "status": "pass",
+     "cases": 7,
+     "ms": 168
+    },
+    "go": {
+     "status": "pass",
+     "cases": 7,
+     "ms": 9
+    }
+   },
+   "ms": 11745
+  },
+  {
+   "id": "verina_advanced_70",
+   "name": "semiOrderedPermutation",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "list"
+     }
+    ],
+    "ret": "int"
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 165
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 80
+    },
+    "java": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 143
+    },
+    "go": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 5
+    }
+   },
+   "ms": 12061
+  },
+  {
+   "id": "verina_advanced_72",
+   "name": "singleDigitPrimeFactor",
+   "upstream": "ok",
+   "tests": 7,
+   "lowered": true,
+   "sig": {
+    "params": [
+     "nat"
+    ],
+    "ret": "nat"
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 7,
+     "ms": 153
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 7,
+     "ms": 105
+    },
+    "java": {
+     "status": "pass",
+     "cases": 7,
+     "ms": 155
+    },
+    "go": {
+     "status": "pass",
+     "cases": 7,
+     "ms": 6
+    }
+   },
+   "ms": 11586
+  },
+  {
+   "id": "verina_advanced_73",
+   "name": "smallestMissing",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "nat",
+      "k": "list"
+     }
+    ],
+    "ret": "nat"
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 99
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 110
+    },
+    "java": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 92
+    },
+    "go": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 6
+    }
+   },
+   "ms": 11711
+  },
+  {
+   "id": "verina_advanced_74",
+   "name": "solution",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": false,
+   "errors": [
+    {
+     "loc": "Corpus/Verina/verina_advanced_74.lean:25:1",
+     "msg": "`Std.HashMap` with keys of type `#2` is not supported yet: generated maps compare keys by value, so keys must be `Nat`, `Int`, `String`, `Bool` or `UIntN`",
+     "in": "List.foldl._at_.solution.spec_1"
+    }
+   ],
+   "langs": {
+    "ts": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rb": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "java": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "go": {
+     "status": "skip",
+     "reason": "not lowered"
+    }
+   },
+   "ms": 2227
+  },
+  {
+   "id": "verina_advanced_75",
+   "name": "task_code",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "list"
+     }
+    ],
+    "ret": "int"
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 95
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 71
+    },
+    "java": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 237
+    },
+    "go": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 13
+    }
+   },
+   "ms": 11688
+  },
+  {
+   "id": "verina_advanced_76",
+   "name": "topKFrequent",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "list"
+     },
+     "nat"
+    ],
+    "ret": {
+     "of": "int",
+     "k": "list"
+    }
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 97
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 73
+    },
+    "java": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 158
+    },
+    "go": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 8
+    }
+   },
+   "ms": 12029
+  },
+  {
+   "id": "verina_advanced_77",
+   "name": "trapRainWater",
+   "upstream": "ok",
+   "tests": 6,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "nat",
+      "k": "list"
+     }
+    ],
+    "ret": "nat"
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 6,
+     "ms": 160
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 6,
+     "ms": 90
+    },
+    "java": {
+     "status": "pass",
+     "cases": 6,
+     "ms": 119
+    },
+    "go": {
+     "status": "pass",
+     "cases": 6,
+     "ms": 3
+    }
+   },
+   "ms": 12684
+  },
+  {
+   "id": "verina_advanced_78",
+   "name": "twoSum",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": false,
+   "errors": [
+    {
+     "loc": "Corpus/Verina/verina_advanced_78.lean:30:1",
+     "msg": "`panicCore` is implemented natively in Lean (`@[extern]`) and has no leanto primitive yet",
+     "in": "panic",
+     "via": [
+      "panicWithPosWithDecl",
+      "twoSumAux"
+     ]
+    }
+   ],
+   "langs": {
+    "ts": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rb": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "java": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "go": {
+     "status": "skip",
+     "reason": "not lowered"
+    }
+   },
+   "ms": 2656
+  },
+  {
+   "id": "verina_advanced_79",
+   "name": "twoSum",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "list"
+     },
+     "int"
+    ],
+    "ret": {
+     "of": {
+      "snd": "nat",
+      "k": "prod",
+      "fst": "nat"
+     },
+     "k": "option"
+    }
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 88
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 82
+    },
+    "java": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 141
+    },
+    "go": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 4
+    }
+   },
+   "ms": 10837
+  },
+  {
+   "id": "verina_advanced_80",
+   "name": "twoSum",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "array"
+     },
+     "int"
+    ],
+    "ret": {
+     "of": "nat",
+     "k": "array"
+    }
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 150
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 100
+    },
+    "java": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 81
+    },
+    "go": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 6
+    }
+   },
+   "ms": 10835
+  },
+  {
+   "id": "verina_advanced_81",
+   "name": "uniqueSorted",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "list"
+     }
+    ],
+    "ret": {
+     "of": "int",
+     "k": "list"
+    }
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 101
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 70
+    },
+    "java": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 90
+    },
+    "go": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 4
+    }
+   },
+   "ms": 10350
+  },
+  {
+   "id": "verina_basic_1",
+   "name": "hasOppositeSign",
+   "upstream": "ok",
+   "tests": 11,
+   "lowered": true,
+   "sig": {
+    "params": [
+     "int",
+     "int"
+    ],
+    "ret": "bool"
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 11,
+     "ms": 113
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 11,
+     "ms": 72
+    },
+    "java": {
+     "status": "pass",
+     "cases": 11,
+     "ms": 101
+    },
+    "go": {
+     "status": "pass",
+     "cases": 11,
+     "ms": 3
+    }
+   },
+   "ms": 11293
+  },
+  {
+   "id": "verina_basic_2",
+   "name": "findSmallest",
+   "upstream": "ok",
+   "tests": 8,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "nat",
+      "k": "array"
+     }
+    ],
+    "ret": {
+     "of": "nat",
+     "k": "option"
+    }
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 8,
+     "ms": 98
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 8,
+     "ms": 102
+    },
+    "java": {
+     "status": "pass",
+     "cases": 8,
+     "ms": 110
+    },
+    "go": {
+     "status": "pass",
+     "cases": 8,
+     "ms": 5
+    }
+   },
+   "ms": 11616
+  },
+  {
+   "id": "verina_basic_3",
+   "name": "isDivisibleBy11",
+   "upstream": "ok",
+   "tests": 12,
+   "lowered": true,
+   "sig": {
+    "params": [
+     "int"
+    ],
+    "ret": "bool"
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 12,
+     "ms": 155
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 12,
+     "ms": 92
+    },
+    "java": {
+     "status": "pass",
+     "cases": 12,
+     "ms": 102
+    },
+    "go": {
+     "status": "pass",
+     "cases": 12,
+     "ms": 6
+    }
+   },
+   "ms": 10584
+  },
+  {
+   "id": "verina_basic_4",
+   "name": "kthElement",
+   "upstream": "ok",
+   "tests": 10,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "array"
+     },
+     "nat"
+    ],
+    "ret": "int"
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 10,
+     "ms": 133
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 10,
+     "ms": 77
+    },
+    "java": {
+     "status": "pass",
+     "cases": 10,
+     "ms": 102
+    },
+    "go": {
+     "status": "pass",
+     "cases": 10,
+     "ms": 4
+    }
+   },
+   "ms": 10739
+  },
+  {
+   "id": "verina_basic_5",
+   "name": "multiply",
+   "upstream": "ok",
+   "tests": 7,
+   "lowered": true,
+   "sig": {
+    "params": [
+     "int",
+     "int"
+    ],
+    "ret": "int"
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 7,
+     "ms": 101
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 7,
+     "ms": 70
+    },
+    "java": {
+     "status": "pass",
+     "cases": 7,
+     "ms": 154
+    },
+    "go": {
+     "status": "pass",
+     "cases": 7,
+     "ms": 20
+    }
+   },
+   "ms": 10301
+  },
+  {
+   "id": "verina_basic_6",
+   "name": "minOfThree",
+   "upstream": "ok",
+   "tests": 9,
+   "lowered": true,
+   "sig": {
+    "params": [
+     "int",
+     "int",
+     "int"
+    ],
+    "ret": "int"
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 9,
+     "ms": 85
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 9,
+     "ms": 86
+    },
+    "java": {
+     "status": "pass",
+     "cases": 9,
+     "ms": 82
+    },
+    "go": {
+     "status": "pass",
+     "cases": 9,
+     "ms": 7
+    }
+   },
+   "ms": 10636
+  },
+  {
+   "id": "verina_basic_7",
+   "name": "sumOfSquaresOfFirstNOddNumbers",
+   "upstream": "ok",
+   "tests": 7,
+   "lowered": true,
+   "sig": {
+    "params": [
+     "nat"
+    ],
+    "ret": "nat"
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 7,
+     "ms": 191
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 7,
+     "ms": 99
+    },
+    "java": {
+     "status": "pass",
+     "cases": 7,
+     "ms": 142
+    },
+    "go": {
+     "status": "pass",
+     "cases": 7,
+     "ms": 18
+    }
+   },
+   "ms": 11569
+  },
+  {
+   "id": "verina_basic_8",
+   "name": "myMin",
+   "upstream": "ok",
+   "tests": 8,
+   "lowered": true,
+   "sig": {
+    "params": [
+     "int",
+     "int"
+    ],
+    "ret": "int"
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 8,
+     "ms": 111
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 8,
+     "ms": 117
+    },
+    "java": {
+     "status": "pass",
+     "cases": 8,
+     "ms": 83
+    },
+    "go": {
+     "status": "pass",
+     "cases": 8,
+     "ms": 4
+    }
+   },
+   "ms": 11346
+  },
+  {
+   "id": "verina_basic_9",
+   "name": "hasCommonElement",
+   "upstream": "ok",
+   "tests": 8,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "array"
+     },
+     {
+      "of": "int",
+      "k": "array"
+     }
+    ],
+    "ret": "bool"
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 8,
+     "ms": 91
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 8,
+     "ms": 130
+    },
+    "java": {
+     "status": "pass",
+     "cases": 8,
+     "ms": 108
+    },
+    "go": {
+     "status": "pass",
+     "cases": 8,
+     "ms": 3
+    }
+   },
+   "ms": 10553
+  },
+  {
+   "id": "verina_basic_10",
+   "name": "isGreater",
+   "upstream": "ok",
+   "tests": 7,
+   "lowered": true,
+   "sig": {
+    "params": [
+     "int",
+     {
+      "of": "int",
+      "k": "array"
+     }
+    ],
+    "ret": "bool"
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 7,
+     "ms": 106
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 7,
+     "ms": 128
+    },
+    "java": {
+     "status": "pass",
+     "cases": 7,
+     "ms": 94
+    },
+    "go": {
+     "status": "pass",
+     "cases": 7,
+     "ms": 4
+    }
+   },
+   "ms": 10984
+  },
+  {
+   "id": "verina_basic_11",
+   "name": "lastDigit",
+   "upstream": "ok",
+   "tests": 8,
+   "lowered": true,
+   "sig": {
+    "params": [
+     "nat"
+    ],
+    "ret": "nat"
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 8,
+     "ms": 170
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 8,
+     "ms": 85
+    },
+    "java": {
+     "status": "pass",
+     "cases": 8,
+     "ms": 147
+    },
+    "go": {
+     "status": "pass",
+     "cases": 8,
+     "ms": 10
+    }
+   },
+   "ms": 11599
+  },
+  {
+   "id": "verina_basic_12",
+   "name": "cubeSurfaceArea",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     "nat"
+    ],
+    "ret": "nat"
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 100
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 72
+    },
+    "java": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 120
+    },
+    "go": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 4
+    }
+   },
+   "ms": 11394
+  },
+  {
+   "id": "verina_basic_13",
+   "name": "cubeElements",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "array"
+     }
+    ],
+    "ret": {
+     "of": "int",
+     "k": "array"
+    }
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 117
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 95
+    },
+    "java": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 126
+    },
+    "go": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 5
+    }
+   },
+   "ms": 12850
+  },
+  {
+   "id": "verina_basic_14",
+   "name": "containsZ",
+   "upstream": "ok",
+   "tests": 9,
+   "lowered": false,
+   "errors": [
+    {
+     "loc": "Corpus/Verina/verina_basic_14.lean:26:1",
+     "msg": "`Char.ofNatAux` is implemented natively in Lean (`@[extern]`) and has no leanto primitive yet",
+     "in": "Char.ofNat",
+     "via": [
+      "containsZ"
+     ]
+    },
+    {
+     "loc": "Corpus/Verina/verina_basic_14.lean:26:1",
+     "msg": "unsupported type `(fun type => type) _fvar.307`",
+     "in": "String.toListImpl",
+     "via": [
+      "containsZ"
+     ]
+    }
+   ],
+   "langs": {
+    "ts": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rb": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "java": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "go": {
+     "status": "skip",
+     "reason": "not lowered"
+    }
+   },
+   "ms": 3236
+  },
+  {
+   "id": "verina_basic_15",
+   "name": "containsConsecutiveNumbers",
+   "upstream": "ok",
+   "tests": 8,
+   "lowered": false,
+   "errors": [
+    {
+     "loc": "Corpus/Verina/verina_basic_15.lean:26:1",
+     "msg": "types as values (`Type u`) are not supported",
+     "in": "Array.mapIdx",
+     "via": [
+      "containsConsecutiveNumbers"
+     ]
+    }
+   ],
+   "langs": {
+    "ts": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rb": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "java": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "go": {
+     "status": "skip",
+     "reason": "not lowered"
+    }
+   },
+   "ms": 3081
+  },
+  {
+   "id": "verina_basic_16",
+   "name": "replaceChars",
+   "upstream": "ok",
+   "tests": 7,
+   "lowered": false,
+   "errors": [
+    {
+     "loc": "Corpus/Verina/verina_basic_16.lean:26:1",
+     "msg": "`String.mk` is implemented natively in Lean (`@[extern]`) and has no leanto primitive yet",
+     "in": "replaceChars"
+    }
+   ],
+   "langs": {
+    "ts": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rb": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "java": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "go": {
+     "status": "skip",
+     "reason": "not lowered"
+    }
+   },
+   "ms": 3027
+  },
+  {
+   "id": "verina_basic_17",
+   "name": "toLowercase",
+   "upstream": "ok",
+   "tests": 6,
+   "lowered": false,
+   "errors": [
+    {
+     "loc": "Corpus/Verina/verina_basic_17.lean:30:1",
+     "msg": "`String.mk` is implemented natively in Lean (`@[extern]`) and has no leanto primitive yet",
+     "in": "toLowercase"
+    }
+   ],
+   "langs": {
+    "ts": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rb": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "java": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "go": {
+     "status": "skip",
+     "reason": "not lowered"
+    }
+   },
+   "ms": 2562
+  },
+  {
+   "id": "verina_basic_18",
+   "name": "sumOfDigits",
+   "upstream": "ok",
+   "tests": 6,
+   "lowered": true,
+   "sig": {
+    "params": [
+     "nat"
+    ],
+    "ret": "nat"
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 6,
+     "ms": 167
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 6,
+     "ms": 161
+    },
+    "java": {
+     "status": "pass",
+     "cases": 6,
+     "ms": 116
+    },
+    "go": {
+     "status": "pass",
+     "cases": 6,
+     "ms": 17
+    }
+   },
+   "ms": 12819
+  },
+  {
+   "id": "verina_basic_19",
+   "name": "isSorted",
+   "upstream": "ok",
+   "tests": 7,
+   "lowered": false,
+   "errors": [
+    {
+     "loc": "Corpus/Verina/verina_basic_19.lean:26:1",
+     "msg": "types as values (`Type u`) are not supported",
+     "in": "Array.mapIdx",
+     "via": [
+      "isSorted"
+     ]
+    }
+   ],
+   "langs": {
+    "ts": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rb": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "java": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "go": {
+     "status": "skip",
+     "reason": "not lowered"
+    }
+   },
+   "ms": 2475
+  },
+  {
+   "id": "verina_basic_21",
+   "name": "isSublist",
+   "upstream": "ok",
+   "tests": 8,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "list"
+     },
+     {
+      "of": "int",
+      "k": "list"
+     }
+    ],
+    "ret": "bool"
+   },
+   "langs": {
+    "ts": {
+     "status": "fail",
+     "kind": "mismatch",
+     "cases": 8,
+     "failed": 7,
+     "bad": [
+      {
+       "case": 0,
+       "args": [
+        [
+         "1",
+         "2"
+        ],
+        [
+         "3",
+         "1",
+         "2",
+         "4"
+        ]
+       ],
+       "lean": true,
+       "error": "Error: leanto: unreachable code was reached |     at Module.unreachable (file:///work/.lake/corpus/verina_basic_21/ts/runtime.ts:247:9) |     at instDecidableEqList (file:///work/.lake/corpus/verina_basic_21/ts/Init/Prelude.ts:40:19)"
+      },
+      {
+       "case": 1,
+       "args": [
+        [
+         "2",
+         "3"
+        ],
+        [
+         "3",
+         "1",
+         "2",
+         "4"
+        ]
+       ],
+       "lean": false,
+       "error": "Error: leanto: unreachable code was reached |     at Module.unreachable (file:///work/.lake/corpus/verina_basic_21/ts/runtime.ts:247:9) |     at instDecidableEqList (file:///work/.lake/corpus/verina_basic_21/ts/Init/Prelude.ts:40:19)"
+      },
+      {
+       "case": 2,
+       "args": [
+        [
+         "3",
+         "1"
+        ],
+        [
+         "3",
+         "1",
+         "2",
+         "4"
+        ]
+       ],
+       "lean": true,
+       "error": "Error: leanto: unreachable code was reached |     at Module.unreachable (file:///work/.lake/corpus/verina_basic_21/ts/runtime.ts:247:9) |     at instDecidableEqList (file:///work/.lake/corpus/verina_basic_21/ts/Init/Prelude.ts:38:19)"
+      },
+      {
+       "case": 3,
+       "args": [
+        [
+         "4"
+        ],
+        [
+         "3",
+         "1",
+         "2",
+         "4"
+        ]
+       ],
+       "lean": true,
+       "error": "Error: leanto: unreachable code was reached |     at Module.unreachable (file:///work/.lake/corpus/verina_basic_21/ts/runtime.ts:247:9) |     at instDecidableEqList (file:///work/.lake/corpus/verina_basic_21/ts/Init/Prelude.ts:40:19)"
+      },
+      {
+       "case": 4,
+       "args": [
+        [
+         "5"
+        ],
+        [
+         "3",
+         "1",
+         "2",
+         "4"
+        ]
+       ],
+       "lean": false,
+       "error": "Error: leanto: unreachable code was reached |     at Module.unreachable (file:///work/.lake/corpus/verina_basic_21/ts/runtime.ts:247:9) |     at instDecidableEqList (file:///work/.lake/corpus/verina_basic_21/ts/Init/Prelude.ts:40:19)"
+      }
+     ],
+     "ms": 187
+    },
+    "rb": {
+     "status": "fail",
+     "kind": "crash",
+     "cases": 8,
+     "failed": 7,
+     "bad": [
+      {
+       "case": 0,
+       "args": [
+        [
+         "1",
+         "2"
+        ],
+        [
+         "3",
+         "1",
+         "2",
+         "4"
+        ]
+       ],
+       "lean": true,
+       "error": "RuntimeError: leanto: unreachable code was reached | /work/.lake/corpus/verina_basic_21/rb/runtime.rb:164:in 'Leanto::Rt.unreachable' | /work/.lake/corpus/verina_basic_21/rb/init/prelude.rb:45:in 'Init::Prelude.inst_decidable_eq_list'"
+      },
+      {
+       "case": 1,
+       "args": [
+        [
+         "2",
+         "3"
+        ],
+        [
+         "3",
+         "1",
+         "2",
+         "4"
+        ]
+       ],
+       "lean": false,
+       "error": "RuntimeError: leanto: unreachable code was reached | /work/.lake/corpus/verina_basic_21/rb/runtime.rb:164:in 'Leanto::Rt.unreachable' | /work/.lake/corpus/verina_basic_21/rb/init/prelude.rb:45:in 'Init::Prelude.inst_decidable_eq_list'"
+      },
+      {
+       "case": 2,
+       "args": [
+        [
+         "3",
+         "1"
+        ],
+        [
+         "3",
+         "1",
+         "2",
+         "4"
+        ]
+       ],
+       "lean": true,
+       "error": "RuntimeError: leanto: unreachable code was reached | /work/.lake/corpus/verina_basic_21/rb/runtime.rb:164:in 'Leanto::Rt.unreachable' | /work/.lake/corpus/verina_basic_21/rb/init/prelude.rb:43:in 'Init::Prelude.inst_decidable_eq_list'"
+      },
+      {
+       "case": 3,
+       "args": [
+        [
+         "4"
+        ],
+        [
+         "3",
+         "1",
+         "2",
+         "4"
+        ]
+       ],
+       "lean": true,
+       "error": "RuntimeError: leanto: unreachable code was reached | /work/.lake/corpus/verina_basic_21/rb/runtime.rb:164:in 'Leanto::Rt.unreachable' | /work/.lake/corpus/verina_basic_21/rb/init/prelude.rb:45:in 'Init::Prelude.inst_decidable_eq_list'"
+      },
+      {
+       "case": 4,
+       "args": [
+        [
+         "5"
+        ],
+        [
+         "3",
+         "1",
+         "2",
+         "4"
+        ]
+       ],
+       "lean": false,
+       "error": "RuntimeError: leanto: unreachable code was reached | /work/.lake/corpus/verina_basic_21/rb/runtime.rb:164:in 'Leanto::Rt.unreachable' | /work/.lake/corpus/verina_basic_21/rb/init/prelude.rb:45:in 'Init::Prelude.inst_decidable_eq_list'"
+      }
+     ],
+     "ms": 103
+    },
+    "java": {
+     "status": "fail",
+     "kind": "build",
+     "detail": "/work/.lake/corpus/verina_basic_21/java/init/Prelude.java:17: error: incompatible types: cannot infer type arguments for Decidable<>\n    return new Decidable<>(false);\n                        ^\n    reason: no instance(s) of type variable(s) P exist so that Decidable<P> conforms to boolean\n  where P is a type-variable:\n    P extends Object declared in record Decidable\n/work/.lake/corpus/verina_basic_21/java/init/Prelude.java:22: error: incompatible types: cannot infer type arguments for Decidable<>\n    return new Decidable<>(true);\n                        ^\n    reason: no instance(s) of type variable(s) P exist so that Decidable<P> conforms to boolean\n  where P is a type-variable:\n    P extends Object declared in record Decidable\n2 errors\n"
+    },
+    "go": {
+     "status": "fail",
+     "kind": "build",
+     "detail": "# leanto.gen/init/prelude\ninit/prelude/prelude.go:17:9: cannot use Decidable[P]{…} (value of struct type Decidable[P]) as bool value in return statement\ninit/prelude/prelude.go:22:9: cannot use Decidable[P]{…} (value of struct type Decidable[P]) as bool value in return statement\ninit/prelude/prelude.go:34:26: in call to DecidableIsTrue, cannot infer P (declared at init/prelude/prelude.go:21:22)\ninit/prelude/prelude.go:36:26: in call to DecidableIsFalse, cannot infer P (declared at init/prelude/prelude.go:16:23)\ninit/prelude/prelude.go:40:26: in call to DecidableIsFalse, cannot infer P (declared at init/prelude/prelude.go:16:23)\n"
+    }
+   },
+   "ms": 12630
+  },
+  {
+   "id": "verina_basic_22",
+   "name": "dissimilarElements",
+   "upstream": "ok",
+   "tests": 8,
+   "lowered": false,
+   "errors": [
+    {
+     "loc": "Corpus/Verina/verina_basic_22.lean:26:1",
+     "msg": "types as values (`Prop`) are not supported",
+     "in": "dissimilarElements"
+    }
+   ],
+   "langs": {
+    "ts": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rb": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "java": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "go": {
+     "status": "skip",
+     "reason": "not lowered"
+    }
+   },
+   "ms": 3493
+  },
+  {
+   "id": "verina_basic_23",
+   "name": "differenceMinMax",
+   "upstream": "ok",
+   "tests": 6,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "array"
+     }
+    ],
+    "ret": "int"
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 6,
+     "ms": 245
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 6,
+     "ms": 83
+    },
+    "java": {
+     "status": "pass",
+     "cases": 6,
+     "ms": 101
+    },
+    "go": {
+     "status": "pass",
+     "cases": 6,
+     "ms": 3
+    }
+   },
+   "ms": 12871
+  },
+  {
+   "id": "verina_basic_24",
+   "name": "firstEvenOddDifference",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "array"
+     }
+    ],
+    "ret": "int"
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 238
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 98
+    },
+    "java": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 143
+    },
+    "go": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 7
+    }
+   },
+   "ms": 12324
+  },
+  {
+   "id": "verina_basic_25",
+   "name": "sumAndAverage",
+   "upstream": "ok",
+   "tests": 4,
+   "vectorsError": "corpus/vectors/verina_basic_25.lean:7:40: error(lean.synthInstanceFailed): failed to synthesize instance of type class\n  Corpus.Enc (Int × Float)\n\nHint: Type class instance resolution failures can be inspected with the `set_option trace.Meta.synthInstance true` command.\ncorpus/vectors/verina_basic_25.lean:8:40: error(lean.synthInstanceFailed): failed to synthesize instance of type class\n  Corpus.Enc (Int × Float)\n\nHint: Type class instance resolution failures can be inspected with the `set_option trace.Meta.synthInstance true` command.\ncorpus/vectors/verina_basic_25.lean:9:41: error(lean.synthInstanceFailed): failed to synthesize instance of type class\n  Corpus.Enc (Int × Float)\n\nHint: Type class instance resolution failures can be inspected with the `set_option trace.Meta.synthInstance tr…",
+   "lowered": false,
+   "errors": [
+    {
+     "loc": "Corpus/Verina/verina_basic_25.lean:52:1",
+     "msg": "`Float` is not supported: use `Int` cents or fixed-point",
+     "in": "sumAndAverage"
+    }
+   ],
+   "langs": {
+    "ts": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rb": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "java": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "go": {
+     "status": "skip",
+     "reason": "not lowered"
+    }
+   },
+   "ms": 2406
+  },
+  {
+   "id": "verina_basic_26",
+   "name": "isEven",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     "int"
+    ],
+    "ret": "bool"
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 240
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 261
+    },
+    "java": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 180
+    },
+    "go": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 12
+    }
+   },
+   "ms": 12676
+  },
+  {
+   "id": "verina_basic_28",
+   "name": "isPrime",
+   "upstream": "ok",
+   "tests": 8,
+   "lowered": true,
+   "sig": {
+    "params": [
+     "nat"
+    ],
+    "ret": "bool"
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 8,
+     "ms": 254
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 8,
+     "ms": 82
+    },
+    "java": {
+     "status": "pass",
+     "cases": 8,
+     "ms": 155
+    },
+    "go": {
+     "status": "pass",
+     "cases": 8,
+     "ms": 15
+    }
+   },
+   "ms": 13179
+  },
+  {
+   "id": "verina_basic_29",
+   "name": "removeElement",
+   "upstream": "ok",
+   "tests": 4,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "array"
+     },
+     "nat"
+    ],
+    "ret": {
+     "of": "int",
+     "k": "array"
+    }
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 4,
+     "ms": 187
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 4,
+     "ms": 72
+    },
+    "java": {
+     "status": "pass",
+     "cases": 4,
+     "ms": 118
+    },
+    "go": {
+     "status": "pass",
+     "cases": 4,
+     "ms": 4
+    }
+   },
+   "ms": 12472
+  },
+  {
+   "id": "verina_basic_30",
+   "name": "elementWiseModulo",
+   "upstream": "ok",
+   "tests": 3,
+   "lowered": false,
+   "errors": [
+    {
+     "loc": "Corpus/Verina/verina_basic_30.lean:27:1",
+     "msg": "types as values (`Type u`) are not supported",
+     "in": "Array.mapIdx",
+     "via": [
+      "elementWiseModulo"
+     ]
+    }
+   ],
+   "langs": {
+    "ts": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rb": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "java": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "go": {
+     "status": "skip",
+     "reason": "not lowered"
+    }
+   },
+   "ms": 2982
+  },
+  {
+   "id": "verina_basic_31",
+   "name": "toUppercase",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": false,
+   "errors": [
+    {
+     "loc": "Corpus/Verina/verina_basic_31.lean:30:1",
+     "msg": "`String.mk` is implemented natively in Lean (`@[extern]`) and has no leanto primitive yet",
+     "in": "toUppercase"
+    }
+   ],
+   "langs": {
+    "ts": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rb": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "java": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "go": {
+     "status": "skip",
+     "reason": "not lowered"
+    }
+   },
+   "ms": 3207
+  },
+  {
+   "id": "verina_basic_32",
+   "name": "swapFirstAndLast",
+   "upstream": "ok",
+   "tests": 4,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "array"
+     }
+    ],
+    "ret": {
+     "of": "int",
+     "k": "array"
+    }
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 4,
+     "ms": 164
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 4,
+     "ms": 126
+    },
+    "java": {
+     "status": "pass",
+     "cases": 4,
+     "ms": 111
+    },
+    "go": {
+     "status": "pass",
+     "cases": 4,
+     "ms": 4
+    }
+   },
+   "ms": 13321
+  },
+  {
+   "id": "verina_basic_33",
+   "name": "smallestMissingNumber",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "nat",
+      "k": "list"
+     }
+    ],
+    "ret": "nat"
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 134
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 120
+    },
+    "java": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 149
+    },
+    "go": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 6
+    }
+   },
+   "ms": 13232
+  },
+  {
+   "id": "verina_basic_34",
+   "name": "findEvenNumbers",
+   "upstream": "ok",
+   "tests": 6,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "array"
+     }
+    ],
+    "ret": {
+     "of": "int",
+     "k": "array"
+    }
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 6,
+     "ms": 184
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 6,
+     "ms": 87
+    },
+    "java": {
+     "status": "pass",
+     "cases": 6,
+     "ms": 126
+    },
+    "go": {
+     "status": "pass",
+     "cases": 6,
+     "ms": 15
+    }
+   },
+   "ms": 13015
+  },
+  {
+   "id": "verina_basic_35",
+   "name": "MoveZeroesToEnd",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "array"
+     }
+    ],
+    "ret": {
+     "of": "int",
+     "k": "array"
+    }
+   },
+   "langs": {
+    "ts": {
+     "status": "fail",
+     "kind": "mismatch",
+     "cases": 5,
+     "failed": 3,
+     "bad": [
+      {
+       "case": 0,
+       "args": [
+        [
+         "0",
+         "1",
+         "0",
+         "3",
+         "12"
+        ]
+       ],
+       "lean": [
+        "1",
+        "3",
+        "12",
+        "0",
+        "0"
+       ],
+       "host": [
+        "0",
+        "1",
+        "0",
+        "3",
+        "12",
+        "0",
+        "0"
+       ]
+      },
+      {
+       "case": 1,
+       "args": [
+        [
+         "0",
+         "0",
+         "1"
+        ]
+       ],
+       "lean": [
+        "1",
+        "0",
+        "0"
+       ],
+       "host": [
+        "0",
+        "0",
+        "1",
+        "0",
+        "0"
+       ]
+      },
+      {
+       "case": 3,
+       "args": [
+        [
+         "0",
+         "0",
+         "0"
+        ]
+       ],
+       "lean": [
+        "0",
+        "0",
+        "0"
+       ],
+       "host": [
+        "0",
+        "0",
+        "0",
+        "0",
+        "0",
+        "0"
+       ]
+      }
+     ],
+     "ms": 144
+    },
+    "rb": {
+     "status": "fail",
+     "kind": "mismatch",
+     "cases": 5,
+     "failed": 3,
+     "bad": [
+      {
+       "case": 0,
+       "args": [
+        [
+         "0",
+         "1",
+         "0",
+         "3",
+         "12"
+        ]
+       ],
+       "lean": [
+        "1",
+        "3",
+        "12",
+        "0",
+        "0"
+       ],
+       "host": [
+        "0",
+        "1",
+        "0",
+        "3",
+        "12",
+        "0",
+        "0"
+       ]
+      },
+      {
+       "case": 1,
+       "args": [
+        [
+         "0",
+         "0",
+         "1"
+        ]
+       ],
+       "lean": [
+        "1",
+        "0",
+        "0"
+       ],
+       "host": [
+        "0",
+        "0",
+        "1",
+        "0",
+        "0"
+       ]
+      },
+      {
+       "case": 3,
+       "args": [
+        [
+         "0",
+         "0",
+         "0"
+        ]
+       ],
+       "lean": [
+        "0",
+        "0",
+        "0"
+       ],
+       "host": [
+        "0",
+        "0",
+        "0",
+        "0",
+        "0",
+        "0"
+       ]
+      }
+     ],
+     "ms": 98
+    },
+    "java": {
+     "status": "fail",
+     "kind": "build",
+     "detail": "/work/.lake/corpus/verina_basic_35/java/init/Prelude.java:13: error: incompatible types: cannot infer type arguments for Decidable<>\n    return new Decidable<>(!dp);\n                        ^\n    reason: no instance(s) of type variable(s) P exist so that Decidable<P> conforms to boolean\n  where P is a type-variable:\n    P extends Object declared in record Decidable\n1 error\n"
+    },
+    "go": {
+     "status": "fail",
+     "kind": "build",
+     "detail": "# leanto.gen/init/prelude\ninit/prelude/prelude.go:13:9: cannot use Decidable[P]{…} (value of struct type Decidable[P]) as bool value in return statement\n"
+    }
+   },
+   "ms": 12010
+  },
+  {
+   "id": "verina_basic_36",
+   "name": "replaceWithColon",
+   "upstream": "ok",
+   "tests": 4,
+   "lowered": false,
+   "errors": [
+    {
+     "loc": "Corpus/Verina/verina_basic_36.lean:30:1",
+     "msg": "`String.mk` is implemented natively in Lean (`@[extern]`) and has no leanto primitive yet",
+     "in": "replaceWithColon"
+    }
+   ],
+   "langs": {
+    "ts": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rb": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "java": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "go": {
+     "status": "skip",
+     "reason": "not lowered"
+    }
+   },
+   "ms": 3197
+  },
+  {
+   "id": "verina_basic_37",
+   "name": "findFirstOccurrence",
+   "upstream": "ok",
+   "tests": 6,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "array"
+     },
+     "int"
+    ],
+    "ret": "int"
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 6,
+     "ms": 157
+    },
+    "rb": {
+     "status": "fail",
+     "kind": "load",
+     "detail": "exit 1: /work/.lake/corpus/verina_basic_37/rb/init/prelude.rb:7:in '<module:Prelude>': undefined method 'define' for module Init::Data (NoMethodError)\n\n    Inhabited = Data.define(:default)\n                    ^^^^^^^\n\tfrom /work/.lake/corpus/verina_basic_37/rb/init/prelude.rb:6:in '<module:Init>'\n\tfrom /work/.lake/corpus/verina_basic_37/rb/init/prelude.rb:5:in '<top (required)>'\n\tfrom /work/.lake/corpus/verina_basic_37/rb/init/data/int/basic.rb:5:in 'Kernel#require_relative'\n\tfrom /work/.lake/corpus/verina_basic_37/rb/init/data/int/basic.rb:5:in '<top (required)>'\n\tfrom /work/.lake/corpus/verina_basic_37/rb/corpus/verina/verina_basic_37.rb:7:in 'Kernel#require_relative'\n\tfrom /work/.lake/corpus/verina_basic_37/rb/corpus/verina/verina_basic_37.rb:7:in '<top (required)>'\n\tfrom <internal:/usr/local/lib/ruby/3.4.0/rubygems/core_ext/kernel_require.rb>:136:in 'Kernel#require'\n\tfrom <internal:/usr/local/lib/ruby/3.4.0/rubygems/core_ext/kernel_require.rb>:136:in 'Kernel#require'\n\tfrom /work/corpus/harness/rb.rb:26:in '<main>'\n"
+    },
+    "java": {
+     "status": "pass",
+     "cases": 6,
+     "ms": 88
+    },
+    "go": {
+     "status": "pass",
+     "cases": 6,
+     "ms": 9
+    }
+   },
+   "ms": 10119
+  },
+  {
+   "id": "verina_basic_38",
+   "name": "allCharactersSame",
+   "upstream": "ok",
+   "tests": 6,
+   "lowered": false,
+   "errors": [
+    {
+     "loc": "Corpus/Verina/verina_basic_38.lean:26:1",
+     "msg": "unsupported type `(fun type => type) _fvar.136`",
+     "in": "String.toListImpl",
+     "via": [
+      "allCharactersSame"
+     ]
+    }
+   ],
+   "langs": {
+    "ts": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rb": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "java": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "go": {
+     "status": "skip",
+     "reason": "not lowered"
+    }
+   },
+   "ms": 2660
+  },
+  {
+   "id": "verina_basic_39",
+   "name": "rotateRight",
+   "upstream": "ok",
+   "tests": 4,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "list"
+     },
+     "nat"
+    ],
+    "ret": {
+     "of": "int",
+     "k": "list"
+    }
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 4,
+     "ms": 205
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 4,
+     "ms": 127
+    },
+    "java": {
+     "status": "pass",
+     "cases": 4,
+     "ms": 135
+    },
+    "go": {
+     "status": "pass",
+     "cases": 4,
+     "ms": 4
+    }
+   },
+   "ms": 14366
+  },
+  {
+   "id": "verina_basic_40",
+   "name": "secondSmallest",
+   "upstream": "ok",
+   "tests": 6,
+   "lowered": false,
+   "errors": [
+    {
+     "loc": "Corpus/Verina/verina_basic_40.lean:22:1",
+     "msg": "`panicCore` is implemented natively in Lean (`@[extern]`) and has no leanto primitive yet",
+     "in": "panic",
+     "via": [
+      "panicWithPosWithDecl",
+      "secondSmallestAux"
+     ]
+    }
+   ],
+   "langs": {
+    "ts": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rb": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "java": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "go": {
+     "status": "skip",
+     "reason": "not lowered"
+    }
+   },
+   "ms": 2929
+  },
+  {
+   "id": "verina_basic_41",
+   "name": "hasOnlyOneDistinctElement",
+   "upstream": "ok",
+   "tests": 6,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "array"
+     }
+    ],
+    "ret": "bool"
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 6,
+     "ms": 172
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 6,
+     "ms": 84
+    },
+    "java": {
+     "status": "pass",
+     "cases": 6,
+     "ms": 112
+    },
+    "go": {
+     "status": "pass",
+     "cases": 6,
+     "ms": 3
+    }
+   },
+   "ms": 11523
+  },
+  {
+   "id": "verina_basic_42",
+   "name": "countDigits",
+   "upstream": "ok",
+   "tests": 7,
+   "lowered": false,
+   "errors": [
+    {
+     "loc": "Corpus/Verina/verina_basic_42.lean:27:1",
+     "msg": "unsupported type `(fun type => type) _fvar.161`",
+     "in": "String.toListImpl",
+     "via": [
+      "countDigits"
+     ]
+    },
+    {
+     "loc": "Corpus/Verina/verina_basic_42.lean:7:1",
+     "msg": "`Char.ofNatAux` is implemented natively in Lean (`@[extern]`) and has no leanto primitive yet",
+     "in": "Char.ofNat",
+     "via": [
+      "isDigit"
+     ]
+    }
+   ],
+   "langs": {
+    "ts": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rb": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "java": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "go": {
+     "status": "skip",
+     "reason": "not lowered"
+    }
+   },
+   "ms": 2322
+  },
+  {
+   "id": "verina_basic_43",
+   "name": "sumOfFourthPowerOfOddNumbers",
+   "upstream": "ok",
+   "tests": 6,
+   "lowered": false,
+   "errors": [
+    {
+     "loc": "Corpus/Verina/verina_basic_43.lean:26:1",
+     "msg": "`Nat.pow` is implemented natively in Lean (`@[extern]`) and has no leanto primitive yet",
+     "in": "sumOfFourthPowerOfOddNumbers"
+    }
+   ],
+   "langs": {
+    "ts": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rb": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "java": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "go": {
+     "status": "skip",
+     "reason": "not lowered"
+    }
+   },
+   "ms": 2300
+  },
+  {
+   "id": "verina_basic_44",
+   "name": "isOddAtIndexOdd",
+   "upstream": "ok",
+   "tests": 7,
+   "lowered": false,
+   "errors": [
+    {
+     "loc": "Corpus/Verina/verina_basic_44.lean:27:1",
+     "msg": "types as values (`Type u`) are not supported",
+     "in": "Array.mapIdx",
+     "via": [
+      "isOddAtIndexOdd"
+     ]
+    }
+   ],
+   "langs": {
+    "ts": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rb": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "java": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "go": {
+     "status": "skip",
+     "reason": "not lowered"
+    }
+   },
+   "ms": 2379
+  },
+  {
+   "id": "verina_basic_45",
+   "name": "findProduct",
+   "upstream": "ok",
+   "tests": 3,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "list"
+     }
+    ],
+    "ret": "int"
+   },
+   "langs": {
+    "ts": {
+     "status": "fail",
+     "kind": "mismatch",
+     "cases": 3,
+     "failed": 2,
+     "bad": [
+      {
+       "case": 0,
+       "args": [
+        [
+         "2",
+         "3",
+         "4",
+         "5"
+        ]
+       ],
+       "lean": "6",
+       "host": "4"
+      },
+      {
+       "case": 1,
+       "args": [
+        [
+         "2",
+         "4",
+         "3",
+         "6"
+        ]
+       ],
+       "lean": "6",
+       "host": "4"
+      }
+     ],
+     "ms": 189
+    },
+    "rb": {
+     "status": "fail",
+     "kind": "mismatch",
+     "cases": 3,
+     "failed": 2,
+     "bad": [
+      {
+       "case": 0,
+       "args": [
+        [
+         "2",
+         "3",
+         "4",
+         "5"
+        ]
+       ],
+       "lean": "6",
+       "host": "4"
+      },
+      {
+       "case": 1,
+       "args": [
+        [
+         "2",
+         "4",
+         "3",
+         "6"
+        ]
+       ],
+       "lean": "6",
+       "host": "4"
+      }
+     ],
+     "ms": 121
+    },
+    "java": {
+     "status": "fail",
+     "kind": "build",
+     "detail": "/work/.lake/corpus/verina_basic_45/java/init/Prelude.java:16: error: incompatible types: cannot infer type arguments for Decidable<>\n    return new Decidable<>(!dp);\n                        ^\n    reason: no instance(s) of type variable(s) P exist so that Decidable<P> conforms to boolean\n  where P is a type-variable:\n    P extends Object declared in record Decidable\n1 error\n"
+    },
+    "go": {
+     "status": "fail",
+     "kind": "build",
+     "detail": "# leanto.gen/init/prelude\ninit/prelude/prelude.go:18:9: cannot use Decidable[P]{…} (value of struct type Decidable[P]) as bool value in return statement\n"
+    }
+   },
+   "ms": 11756
+  },
+  {
+   "id": "verina_basic_46",
+   "name": "lastPosition",
+   "upstream": "ok",
+   "tests": 7,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "array"
+     },
+     "int"
+    ],
+    "ret": "int"
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 7,
+     "ms": 166
+    },
+    "rb": {
+     "status": "fail",
+     "kind": "load",
+     "detail": "exit 1: /work/.lake/corpus/verina_basic_46/rb/init/prelude.rb:7:in '<module:Prelude>': undefined method 'define' for module Init::Data (NoMethodError)\n\n    Inhabited = Data.define(:default)\n                    ^^^^^^^\n\tfrom /work/.lake/corpus/verina_basic_46/rb/init/prelude.rb:6:in '<module:Init>'\n\tfrom /work/.lake/corpus/verina_basic_46/rb/init/prelude.rb:5:in '<top (required)>'\n\tfrom /work/.lake/corpus/verina_basic_46/rb/init/data/int/basic.rb:5:in 'Kernel#require_relative'\n\tfrom /work/.lake/corpus/verina_basic_46/rb/init/data/int/basic.rb:5:in '<top (required)>'\n\tfrom /work/.lake/corpus/verina_basic_46/rb/corpus/verina/verina_basic_46.rb:7:in 'Kernel#require_relative'\n\tfrom /work/.lake/corpus/verina_basic_46/rb/corpus/verina/verina_basic_46.rb:7:in '<top (required)>'\n\tfrom <internal:/usr/local/lib/ruby/3.4.0/rubygems/core_ext/kernel_require.rb>:136:in 'Kernel#require'\n\tfrom <internal:/usr/local/lib/ruby/3.4.0/rubygems/core_ext/kernel_require.rb>:136:in 'Kernel#require'\n\tfrom /work/corpus/harness/rb.rb:26:in '<main>'\n"
+    },
+    "java": {
+     "status": "pass",
+     "cases": 7,
+     "ms": 89
+    },
+    "go": {
+     "status": "pass",
+     "cases": 7,
+     "ms": 3
+    }
+   },
+   "ms": 10311
+  },
+  {
+   "id": "verina_basic_47",
+   "name": "arraySum",
+   "upstream": "ok",
+   "tests": 4,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "array"
+     }
+    ],
+    "ret": "int"
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 4,
+     "ms": 126
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 4,
+     "ms": 88
+    },
+    "java": {
+     "status": "pass",
+     "cases": 4,
+     "ms": 87
+    },
+    "go": {
+     "status": "pass",
+     "cases": 4,
+     "ms": 3
+    }
+   },
+   "ms": 11991
+  },
+  {
+   "id": "verina_basic_48",
+   "name": "isPerfectSquare",
+   "upstream": "ok",
+   "tests": 10,
+   "lowered": true,
+   "sig": {
+    "params": [
+     "nat"
+    ],
+    "ret": "bool"
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 10,
+     "ms": 155
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 10,
+     "ms": 113
+    },
+    "java": {
+     "status": "pass",
+     "cases": 10,
+     "ms": 72
+    },
+    "go": {
+     "status": "pass",
+     "cases": 10,
+     "ms": 3
+    }
+   },
+   "ms": 8185
+  },
+  {
+   "id": "verina_basic_49",
+   "name": "findFirstOdd",
+   "upstream": "ok",
+   "tests": 6,
+   "lowered": false,
+   "errors": [
+    {
+     "loc": "Corpus/Verina/verina_basic_49.lean:27:1",
+     "msg": "types as values (`Type u`) are not supported",
+     "in": "Array.foldr",
+     "via": [
+      "List.zipIdxTR",
+      "findFirstOdd"
+     ]
+    }
+   ],
+   "langs": {
+    "ts": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rb": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "java": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "go": {
+     "status": "skip",
+     "reason": "not lowered"
+    }
+   },
+   "ms": 2841
+  },
+  {
+   "id": "verina_basic_50",
+   "name": "Abs",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     "int"
+    ],
+    "ret": "int"
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 108
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 75
+    },
+    "java": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 110
+    },
+    "go": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 4
+    }
+   },
+   "ms": 12479
+  },
+  {
+   "id": "verina_basic_51",
+   "name": "BinarySearch",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "array"
+     },
+     "int"
+    ],
+    "ret": "nat"
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 175
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 95
+    },
+    "java": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 174
+    },
+    "go": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 9
+    }
+   },
+   "ms": 12191
+  },
+  {
+   "id": "verina_basic_52",
+   "name": "BubbleSort",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "array"
+     }
+    ],
+    "ret": {
+     "of": "int",
+     "k": "array"
+    }
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 194
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 129
+    },
+    "java": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 194
+    },
+    "go": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 12
+    }
+   },
+   "ms": 13445
+  },
+  {
+   "id": "verina_basic_53",
+   "name": "CalSum",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     "nat"
+    ],
+    "ret": "nat"
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 191
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 120
+    },
+    "java": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 79
+    },
+    "go": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 8
+    }
+   },
+   "ms": 12807
+  },
+  {
+   "id": "verina_basic_54",
+   "name": "CanyonSearch",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "array"
+     },
+     {
+      "of": "int",
+      "k": "array"
+     }
+    ],
+    "ret": "nat"
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 177
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 74
+    },
+    "java": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 196
+    },
+    "go": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 3
+    }
+   },
+   "ms": 12399
+  },
+  {
+   "id": "verina_basic_55",
+   "name": "Compare",
+   "upstream": "ok",
+   "tests": 2,
+   "lowered": true,
+   "sig": {
+    "params": [
+     "int",
+     "int"
+    ],
+    "ret": "bool"
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 2,
+     "ms": 91
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 2,
+     "ms": 73
+    },
+    "java": {
+     "status": "pass",
+     "cases": 2,
+     "ms": 95
+    },
+    "go": {
+     "status": "pass",
+     "cases": 2,
+     "ms": 4
+    }
+   },
+   "ms": 11369
+  },
+  {
+   "id": "verina_basic_56",
+   "name": "copy",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "array"
+     },
+     "nat",
+     {
+      "of": "int",
+      "k": "array"
+     },
+     "nat",
+     "nat"
+    ],
+    "ret": {
+     "of": "int",
+     "k": "array"
+    }
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 183
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 153
+    },
+    "java": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 148
+    },
+    "go": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 6
+    }
+   },
+   "ms": 12819
+  },
+  {
+   "id": "verina_basic_57",
+   "name": "CountLessThan",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "array"
+     },
+     "int"
+    ],
+    "ret": "nat"
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 237
+    },
+    "rb": {
+     "status": "fail",
+     "kind": "crash",
+     "cases": 5,
+     "failed": 5,
+     "bad": [
+      {
+       "case": 0,
+       "args": [
+        [
+         "1",
+         "2",
+         "3",
+         "4",
+         "5"
+        ],
+        "3"
+       ],
+       "lean": "2",
+       "error": "SystemStackError: stack level too deep | /work/.lake/corpus/verina_basic_57/rb/corpus/verina/verina_basic_57.rb:37:in 'Corpus::Verina::Verina_basic_57.count_less_than' | /work/.lake/corpus/verina_basic_57/rb/corpus/verina/verina_basic_57.rb:37:in 'Corpus::Verina::Verina_basic_57.count_less_than'"
+      },
+      {
+       "case": 1,
+       "args": [
+        [],
+        "10"
+       ],
+       "lean": "0",
+       "error": "SystemStackError: stack level too deep | /work/.lake/corpus/verina_basic_57/rb/corpus/verina/verina_basic_57.rb:37:in 'Corpus::Verina::Verina_basic_57.count_less_than' | /work/.lake/corpus/verina_basic_57/rb/corpus/verina/verina_basic_57.rb:37:in 'Corpus::Verina::Verina_basic_57.count_less_than'"
+      },
+      {
+       "case": 2,
+       "args": [
+        [
+         "-1",
+         "0",
+         "1"
+        ],
+        "0"
+       ],
+       "lean": "1",
+       "error": "SystemStackError: stack level too deep | /work/.lake/corpus/verina_basic_57/rb/corpus/verina/verina_basic_57.rb:37:in 'Corpus::Verina::Verina_basic_57.count_less_than' | /work/.lake/corpus/verina_basic_57/rb/corpus/verina/verina_basic_57.rb:37:in 'Corpus::Verina::Verina_basic_57.count_less_than'"
+      },
+      {
+       "case": 3,
+       "args": [
+        [
+         "5",
+         "6",
+         "7",
+         "2",
+         "1"
+        ],
+        "5"
+       ],
+       "lean": "2",
+       "error": "SystemStackError: stack level too deep | /work/.lake/corpus/verina_basic_57/rb/corpus/verina/verina_basic_57.rb:37:in 'Corpus::Verina::Verina_basic_57.count_less_than' | /work/.lake/corpus/verina_basic_57/rb/corpus/verina/verina_basic_57.rb:37:in 'Corpus::Verina::Verina_basic_57.count_less_than'"
+      },
+      {
+       "case": 4,
+       "args": [
+        [
+         "3",
+         "3",
+         "3",
+         "3"
+        ],
+        "3"
+       ],
+       "lean": "0",
+       "error": "SystemStackError: stack level too deep | /work/.lake/corpus/verina_basic_57/rb/corpus/verina/verina_basic_57.rb:37:in 'Corpus::Verina::Verina_basic_57.count_less_than' | /work/.lake/corpus/verina_basic_57/rb/corpus/verina/verina_basic_57.rb:37:in 'Corpus::Verina::Verina_basic_57.count_less_than'"
+      }
+     ],
+     "ms": 192
+    },
+    "java": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 205
+    },
+    "go": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 3
+    }
+   },
+   "ms": 12131
+  },
+  {
+   "id": "verina_basic_58",
+   "name": "double_array_elements",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "array"
+     }
+    ],
+    "ret": {
+     "of": "int",
+     "k": "array"
+    }
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 180
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 84
+    },
+    "java": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 191
+    },
+    "go": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 6
+    }
+   },
+   "ms": 11774
+  },
+  {
+   "id": "verina_basic_59",
+   "name": "DoubleQuadruple",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     "int"
+    ],
+    "ret": {
+     "snd": "int",
+     "k": "prod",
+     "fst": "int"
+    }
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 105
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 95
+    },
+    "java": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 82
+    },
+    "go": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 4
+    }
+   },
+   "ms": 11617
+  },
+  {
+   "id": "verina_basic_60",
+   "name": "FindEvenNumbers",
+   "upstream": "ok",
+   "tests": 7,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "array"
+     }
+    ],
+    "ret": {
+     "of": "int",
+     "k": "array"
+    }
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 7,
+     "ms": 149
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 7,
+     "ms": 74
+    },
+    "java": {
+     "status": "pass",
+     "cases": 7,
+     "ms": 250
+    },
+    "go": {
+     "status": "pass",
+     "cases": 7,
+     "ms": 6
+    }
+   },
+   "ms": 11817
+  },
+  {
+   "id": "verina_basic_62",
+   "name": "Find",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "array"
+     },
+     "int"
+    ],
+    "ret": "int"
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 157
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 76
+    },
+    "java": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 172
+    },
+    "go": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 5
+    }
+   },
+   "ms": 11731
+  },
+  {
+   "id": "verina_basic_63",
+   "name": "has_close_elements",
+   "upstream": "ok",
+   "tests": 5,
+   "vectorsError": "corpus/vectors/verina_basic_63.lean:7:17: error(lean.synthInstanceFailed): failed to synthesize instance of type class\n  Corpus.Enc (List Float)\n\nHint: Type class instance resolution failures can be inspected with the `set_option trace.Meta.synthInstance true` command.\ncorpus/vectors/verina_basic_63.lean:7:60: error(lean.synthInstanceFailed): failed to synthesize instance of type class\n  Corpus.Enc Float\n\nHint: Type class instance resolution failures can be inspected with the `set_option trace.Meta.synthInstance true` command.\ncorpus/vectors/verina_basic_63.lean:8:17: error(lean.synthInstanceFailed): failed to synthesize instance of type class\n  Corpus.Enc (List Float)\n\nHint: Type class instance resolution failures can be inspected with the `set_option trace.Meta.synthInstance true` comman…",
+   "lowered": false,
+   "errors": [
+    {
+     "loc": "Corpus/Verina/verina_basic_63.lean:53:1",
+     "msg": "`Float` is not supported: use `Int` cents or fixed-point",
+     "in": "has_close_elements"
+    }
+   ],
+   "langs": {
+    "ts": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rb": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "java": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "go": {
+     "status": "skip",
+     "reason": "not lowered"
+    }
+   },
+   "ms": 2560
+  },
+  {
+   "id": "verina_basic_65",
+   "name": "SquareRoot",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     "nat"
+    ],
+    "ret": "nat"
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 159
+    },
+    "rb": {
+     "status": "fail",
+     "kind": "mismatch",
+     "cases": 5,
+     "failed": 2,
+     "bad": [
+      {
+       "case": 3,
+       "args": [
+        "16"
+       ],
+       "lean": "4",
+       "host": "3"
+      },
+      {
+       "case": 4,
+       "args": [
+        "26"
+       ],
+       "lean": "5",
+       "host": "4"
+      }
+     ],
+     "ms": 69
+    },
+    "java": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 109
+    },
+    "go": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 5
+    }
+   },
+   "ms": 11799
+  },
+  {
+   "id": "verina_basic_66",
+   "name": "ComputeIsEven",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     "int"
+    ],
+    "ret": "bool"
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 151
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 76
+    },
+    "java": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 136
+    },
+    "go": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 4
+    }
+   },
+   "ms": 10988
+  },
+  {
+   "id": "verina_basic_67",
+   "name": "IsPalindrome",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": {
+       "name": "Char",
+       "k": "named",
+       "args": []
+      },
+      "k": "list"
+     }
+    ],
+    "ret": "bool"
+   },
+   "langs": {
+    "ts": {
+     "status": "skip",
+     "reason": "harness: Char (lowered as the structure `Char`; no host representation to build)"
+    },
+    "rb": {
+     "status": "skip",
+     "reason": "harness: Char (lowered as the structure `Char`; no host representation to build)"
+    },
+    "java": {
+     "status": "skip",
+     "reason": "harness: Char (lowered as the structure `Char`; no host representation to build)"
+    },
+    "go": {
+     "status": "skip",
+     "reason": "harness: Char (lowered as the structure `Char`; no host representation to build)"
+    }
+   },
+   "ms": 2014
+  },
+  {
+   "id": "verina_basic_68",
+   "name": "LinearSearch",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "array"
+     },
+     "int"
+    ],
+    "ret": "nat"
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 162
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 81
+    },
+    "java": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 201
+    },
+    "go": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 4
+    }
+   },
+   "ms": 11901
+  },
+  {
+   "id": "verina_basic_69",
+   "name": "LinearSearch",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "array"
+     },
+     "int"
+    ],
+    "ret": "nat"
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 174
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 77
+    },
+    "java": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 126
+    },
+    "go": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 11
+    }
+   },
+   "ms": 11626
+  },
+  {
+   "id": "verina_basic_70",
+   "name": "LinearSearch3",
+   "upstream": "ok",
+   "tests": 5,
+   "vectorsError": "corpus/vectors/verina_basic_70.lean:7:57: error(lean.synthInstanceFailed): failed to synthesize instance of type class\n  Corpus.Enc (Int → Bool)\n\nHint: Type class instance resolution failures can be inspected with the `set_option trace.Meta.synthInstance true` command.\ncorpus/vectors/verina_basic_70.lean:8:61: error(lean.synthInstanceFailed): failed to synthesize instance of type class\n  Corpus.Enc (Int → Bool)\n\nHint: Type class instance resolution failures can be inspected with the `set_option trace.Meta.synthInstance true` command.\ncorpus/vectors/verina_basic_70.lean:9:57: error(lean.synthInstanceFailed): failed to synthesize instance of type class\n  Corpus.Enc (Int → Bool)\n\nHint: Type class instance resolution failures can be inspected with the `set_option trace.Meta.synthInstance true`…",
+   "lowered": true,
+   "langs": {
+    "ts": {
+     "status": "skip",
+     "reason": "no Lean results (vectors did not run)"
+    },
+    "rb": {
+     "status": "skip",
+     "reason": "no Lean results (vectors did not run)"
+    },
+    "java": {
+     "status": "skip",
+     "reason": "no Lean results (vectors did not run)"
+    },
+    "go": {
+     "status": "skip",
+     "reason": "no Lean results (vectors did not run)"
+    }
+   },
+   "ms": 2695
+  },
+  {
+   "id": "verina_basic_71",
+   "name": "LongestCommonPrefix",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": {
+       "name": "Char",
+       "k": "named",
+       "args": []
+      },
+      "k": "list"
+     },
+     {
+      "of": {
+       "name": "Char",
+       "k": "named",
+       "args": []
+      },
+      "k": "list"
+     }
+    ],
+    "ret": {
+     "of": {
+      "name": "Char",
+      "k": "named",
+      "args": []
+     },
+     "k": "list"
+    }
+   },
+   "langs": {
+    "ts": {
+     "status": "skip",
+     "reason": "harness: user type Char"
+    },
+    "rb": {
+     "status": "skip",
+     "reason": "harness: user type Char"
+    },
+    "java": {
+     "status": "skip",
+     "reason": "harness: user type Char"
+    },
+    "go": {
+     "status": "skip",
+     "reason": "harness: user type Char"
+    }
+   },
+   "ms": 2434
+  },
+  {
+   "id": "verina_basic_72",
+   "name": "append",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "array"
+     },
+     "int"
+    ],
+    "ret": {
+     "of": "int",
+     "k": "array"
+    }
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 213
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 79
+    },
+    "java": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 111
+    },
+    "go": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 4
+    }
+   },
+   "ms": 11995
+  },
+  {
+   "id": "verina_basic_73",
+   "name": "Match",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": false,
+   "errors": [
+    {
+     "loc": "Corpus/Verina/verina_basic_73.lean:25:1",
+     "msg": "unsupported type `(fun type => type) _fvar.87`",
+     "in": "String.toListImpl",
+     "via": [
+      "Match"
+     ]
+    },
+    {
+     "loc": "Corpus/Verina/verina_basic_73.lean:29:11",
+     "msg": "`Char.ofNatAux` is implemented natively in Lean (`@[extern]`) and has no leanto primitive yet",
+     "in": "Char.ofNat",
+     "via": [
+      "Match.loop"
+     ]
+    }
+   ],
+   "langs": {
+    "ts": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rb": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "java": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "go": {
+     "status": "skip",
+     "reason": "not lowered"
+    }
+   },
+   "ms": 2396
+  },
+  {
+   "id": "verina_basic_74",
+   "name": "maxArray",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "array"
+     }
+    ],
+    "ret": "int"
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 308
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 84
+    },
+    "java": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 84
+    },
+    "go": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 5
+    }
+   },
+   "ms": 11597
+  },
+  {
+   "id": "verina_basic_75",
+   "name": "minArray",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "array"
+     }
+    ],
+    "ret": "int"
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 148
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 79
+    },
+    "java": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 105
+    },
+    "go": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 14
+    }
+   },
+   "ms": 10394
+  },
+  {
+   "id": "verina_basic_76",
+   "name": "myMin",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     "int",
+     "int"
+    ],
+    "ret": "int"
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 105
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 151
+    },
+    "java": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 96
+    },
+    "go": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 4
+    }
+   },
+   "ms": 10974
+  },
+  {
+   "id": "verina_basic_77",
+   "name": "modify_array_element",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": {
+       "of": "nat",
+       "k": "array"
+      },
+      "k": "array"
+     },
+     "nat",
+     "nat",
+     "nat"
+    ],
+    "ret": {
+     "of": {
+      "of": "nat",
+      "k": "array"
+     },
+     "k": "array"
+    }
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 157
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 73
+    },
+    "java": {
+     "status": "fail",
+     "kind": "build",
+     "detail": "/work/.lake/corpus/verina_basic_77/java/corpus/verina/Verina_basic_77.java:20: error: method getBang in class Rt cannot be applied to given types;\n    List<BigInteger> inner = Rt.getBang(arr, index1, Basic.Array_instInhabited().default_());\n                               ^\n  required: List<A>,BigInteger,A\n  found:    List<List<BigInteger>>,BigInteger,List<Object>\n  reason: inference variable A has incompatible bounds\n    equality constraints: List<BigInteger>\n    lower bounds: List<Object>\n  where A is a type-variable:\n    A extends Object declared in method <A>getBang(List<A>,BigInteger,A)\n1 error\n"
+    },
+    "go": {
+     "status": "fail",
+     "kind": "build",
+     "detail": "# leanto.gen/corpus/verina/verina_basic_77\ncorpus/verina/verina_basic_77/verina_basic_77.go:18:57: undefined: A\n"
+    }
+   },
+   "ms": 10147
+  },
+  {
+   "id": "verina_basic_78",
+   "name": "MultipleReturns",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     "int",
+     "int"
+    ],
+    "ret": {
+     "snd": "int",
+     "k": "prod",
+     "fst": "int"
+    }
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 88
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 84
+    },
+    "java": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 89
+    },
+    "go": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 4
+    }
+   },
+   "ms": 9910
+  },
+  {
+   "id": "verina_basic_79",
+   "name": "onlineMax",
+   "upstream": "ok",
+   "tests": 7,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "array"
+     },
+     "nat"
+    ],
+    "ret": {
+     "snd": "nat",
+     "k": "prod",
+     "fst": "int"
+    }
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 7,
+     "ms": 163
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 7,
+     "ms": 90
+    },
+    "java": {
+     "status": "pass",
+     "cases": 7,
+     "ms": 109
+    },
+    "go": {
+     "status": "pass",
+     "cases": 7,
+     "ms": 4
+    }
+   },
+   "ms": 11168
+  },
+  {
+   "id": "verina_basic_80",
+   "name": "only_once",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "array"
+     },
+     "int"
+    ],
+    "ret": "bool"
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 91
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 94
+    },
+    "java": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 100
+    },
+    "go": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 3
+    }
+   },
+   "ms": 10789
+  },
+  {
+   "id": "verina_basic_81",
+   "name": "DivisionFunction",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     "nat",
+     "nat"
+    ],
+    "ret": {
+     "snd": "int",
+     "k": "prod",
+     "fst": "int"
+    }
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 140
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 71
+    },
+    "java": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 76
+    },
+    "go": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 3
+    }
+   },
+   "ms": 9504
+  },
+  {
+   "id": "verina_basic_82",
+   "name": "remove_front",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": false,
+   "errors": [
+    {
+     "loc": "Corpus/Verina/verina_basic_82.lean:29:1",
+     "msg": "`panicCore` is implemented natively in Lean (`@[extern]`) and has no leanto primitive yet",
+     "in": "panic",
+     "via": [
+      "remove_front"
+     ]
+    }
+   ],
+   "langs": {
+    "ts": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rb": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "java": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "go": {
+     "status": "skip",
+     "reason": "not lowered"
+    }
+   },
+   "ms": 2049
+  },
+  {
+   "id": "verina_basic_84",
+   "name": "replace",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "array"
+     },
+     "int"
+    ],
+    "ret": {
+     "of": "int",
+     "k": "array"
+    }
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 140
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 70
+    },
+    "java": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 132
+    },
+    "go": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 4
+    }
+   },
+   "ms": 10966
+  },
+  {
+   "id": "verina_basic_85",
+   "name": "reverse",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "array"
+     }
+    ],
+    "ret": {
+     "of": "int",
+     "k": "array"
+    }
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 208
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 81
+    },
+    "java": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 71
+    },
+    "go": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 8
+    }
+   },
+   "ms": 10816
+  },
+  {
+   "id": "verina_basic_87",
+   "name": "SelectionSort",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "array"
+     }
+    ],
+    "ret": {
+     "of": "int",
+     "k": "array"
+    }
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 147
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 72
+    },
+    "java": {
+     "status": "fail",
+     "kind": "build",
+     "detail": "/work/.lake/corpus/verina_basic_87/java/init/Prelude.java:16: error: incompatible types: cannot infer type arguments for Decidable<>\n    return new Decidable<>(!dp);\n                        ^\n    reason: no instance(s) of type variable(s) P exist so that Decidable<P> conforms to boolean\n  where P is a type-variable:\n    P extends Object declared in record Decidable\n1 error\n"
+    },
+    "go": {
+     "status": "fail",
+     "kind": "build",
+     "detail": "# leanto.gen/init/prelude\ninit/prelude/prelude.go:18:9: cannot use Decidable[P]{…} (value of struct type Decidable[P]) as bool value in return statement\n"
+    }
+   },
+   "ms": 9711
+  },
+  {
+   "id": "verina_basic_88",
+   "name": "ToArray",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "list"
+     }
+    ],
+    "ret": {
+     "of": "int",
+     "k": "array"
+    }
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 97
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 70
+    },
+    "java": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 118
+    },
+    "go": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 5
+    }
+   },
+   "ms": 9834
+  },
+  {
+   "id": "verina_basic_89",
+   "name": "SetToSeq",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "list"
+     }
+    ],
+    "ret": {
+     "of": "int",
+     "k": "list"
+    }
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 115
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 86
+    },
+    "java": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 122
+    },
+    "go": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 4
+    }
+   },
+   "ms": 10911
+  },
+  {
+   "id": "verina_basic_90",
+   "name": "SlopeSearch",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": {
+       "of": "int",
+       "k": "array"
+      },
+      "k": "array"
+     },
+     "int"
+    ],
+    "ret": {
+     "snd": "int",
+     "k": "prod",
+     "fst": "int"
+    }
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 191
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 88
+    },
+    "java": {
+     "status": "fail",
+     "kind": "build",
+     "detail": "/work/.lake/corpus/verina_basic_90/java/corpus/verina/Verina_basic_90.java:15: error: method getBang in class Rt cannot be applied to given types;\n    return Rt.getBang(Rt.getBang(a, i.max(BigInteger.ZERO), init.data.array.Basic.Array_instInhabited().default_()), j.max(BigInteger.ZERO), init.data.int_.Basic.Int_instInhabited().default_());\n                        ^\n  required: List<A>,BigInteger,A\n  found:    List<List<BigInteger>>,BigInteger,List<Object>\n  reason: inference variable A has incompatible bounds\n    equality constraints: List<BigInteger>\n    lower bounds: List<Object>\n  where A is a type-variable:\n    A extends Object declared in method <A>getBang(List<A>,BigInteger,A)\n/work/.lake/corpus/verina_basic_90/java/corpus/verina/Verina_basic_90.java:23: error: method getBang in class Rt cannot be applied to given types;\n      y = BigInteger.valueOf(Rt.getBang(a, BigInteger.ZERO, init.data.array.Basic.Array_instInhabited().default_()).size());\n                               ^\n  required: List<A>,BigInteger,A\n  found:    List<List<BigInteger>>,BigInteger,List<Object>\n  reason: inference variable A has incompatible bounds\n    equality constraints: List<BigInteger>\n    lower bounds: List<Object>\n  where A is a type-variable:\n    A extends Object declared in method <A>getBang(List<A>,BigInteger,A)\n2 errors\n"
+    },
+    "go": {
+     "status": "fail",
+     "kind": "build",
+     "detail": "# leanto.gen/corpus/verina/verina_basic_90\ncorpus/verina/verina_basic_90/verina_basic_90.go:14:64: undefined: A\ncorpus/verina/verina_basic_90/verina_basic_90.go:22:63: undefined: A\n"
+    }
+   },
+   "ms": 10008
+  },
+  {
+   "id": "verina_basic_91",
+   "name": "Swap",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     "int",
+     "int"
+    ],
+    "ret": {
+     "snd": "int",
+     "k": "prod",
+     "fst": "int"
+    }
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 103
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 72
+    },
+    "java": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 81
+    },
+    "go": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 4
+    }
+   },
+   "ms": 10324
+  },
+  {
+   "id": "verina_basic_92",
+   "name": "SwapArithmetic",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     "int",
+     "int"
+    ],
+    "ret": {
+     "snd": "int",
+     "k": "prod",
+     "fst": "int"
+    }
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 165
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 71
+    },
+    "java": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 155
+    },
+    "go": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 5
+    }
+   },
+   "ms": 10760
+  },
+  {
+   "id": "verina_basic_93",
+   "name": "SwapBitvectors",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "k": "uint",
+      "bits": 8
+     },
+     {
+      "k": "uint",
+      "bits": 8
+     }
+    ],
+    "ret": {
+     "snd": {
+      "k": "uint",
+      "bits": 8
+     },
+     "k": "prod",
+     "fst": {
+      "k": "uint",
+      "bits": 8
+     }
+    }
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 97
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 66
+    },
+    "java": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 90
+    },
+    "go": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 4
+    }
+   },
+   "ms": 10132
+  },
+  {
+   "id": "verina_basic_94",
+   "name": "iter_copy",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "array"
+     }
+    ],
+    "ret": {
+     "of": "int",
+     "k": "array"
+    }
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 91
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 68
+    },
+    "java": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 73
+    },
+    "go": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 6
+    }
+   },
+   "ms": 10306
+  },
+  {
+   "id": "verina_basic_95",
+   "name": "swap",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "array"
+     },
+     "int",
+     "int"
+    ],
+    "ret": {
+     "of": "int",
+     "k": "array"
+    }
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 145
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 184
+    },
+    "java": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 112
+    },
+    "go": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 7
+    }
+   },
+   "ms": 10870
+  },
+  {
+   "id": "verina_basic_96",
+   "name": "SwapSimultaneous",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     "int",
+     "int"
+    ],
+    "ret": {
+     "snd": "int",
+     "k": "prod",
+     "fst": "int"
+    }
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 121
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 72
+    },
+    "java": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 79
+    },
+    "go": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 6
+    }
+   },
+   "ms": 10099
+  },
+  {
+   "id": "verina_basic_97",
+   "name": "TestArrayElements",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "array"
+     },
+     "nat"
+    ],
+    "ret": {
+     "of": "int",
+     "k": "array"
+    }
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 144
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 80
+    },
+    "java": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 105
+    },
+    "go": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 3
+    }
+   },
+   "ms": 10472
+  },
+  {
+   "id": "verina_basic_98",
+   "name": "Triple",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     "int"
+    ],
+    "ret": "int"
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 91
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 82
+    },
+    "java": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 79
+    },
+    "go": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 3
+    }
+   },
+   "ms": 10067
+  },
+  {
+   "id": "verina_basic_99",
+   "name": "Triple",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     "int"
+    ],
+    "ret": "int"
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 146
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 72
+    },
+    "java": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 71
+    },
+    "go": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 9
+    }
+   },
+   "ms": 9935
+  },
+  {
+   "id": "verina_basic_100",
+   "name": "Triple",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     "int"
+    ],
+    "ret": "int"
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 86
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 110
+    },
+    "java": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 80
+    },
+    "go": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 3
+    }
+   },
+   "ms": 9990
+  },
+  {
+   "id": "verina_basic_101",
+   "name": "Triple",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     "int"
+    ],
+    "ret": "int"
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 95
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 80
+    },
+    "java": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 95
+    },
+    "go": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 3
+    }
+   },
+   "ms": 10143
+  },
+  {
+   "id": "verina_basic_102",
+   "name": "twoSum",
+   "upstream": "ok",
+   "tests": 7,
+   "lowered": false,
+   "errors": [
+    {
+     "loc": "Corpus/Verina/verina_basic_102.lean:25:1",
+     "msg": "`panicCore` is implemented natively in Lean (`@[extern]`) and has no leanto primitive yet",
+     "in": "panic",
+     "via": [
+      "twoSum"
+     ]
+    }
+   ],
+   "langs": {
+    "ts": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rb": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "java": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "go": {
+     "status": "skip",
+     "reason": "not lowered"
+    }
+   },
+   "ms": 2320
+  },
+  {
+   "id": "verina_basic_103",
+   "name": "UpdateElements",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "array"
+     }
+    ],
+    "ret": {
+     "of": "int",
+     "k": "array"
+    }
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 148
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 69
+    },
+    "java": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 85
+    },
+    "go": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 4
+    }
+   },
+   "ms": 9715
+  },
+  {
+   "id": "verina_basic_104",
+   "name": "update_map",
+   "upstream": "ok",
+   "tests": 5,
+   "vectorsError": "corpus/vectors/verina_basic_104.lean:7:17: error(lean.synthInstanceFailed): failed to synthesize instance of type class\n  Corpus.Enc (Map Int Int)\n\nHint: Type class instance resolution failures can be inspected with the `set_option trace.Meta.synthInstance true` command.\ncorpus/vectors/verina_basic_104.lean:7:66: error(lean.synthInstanceFailed): failed to synthesize instance of type class\n  Corpus.Enc (Map Int Int)\n\nHint: Type class instance resolution failures can be inspected with the `set_option trace.Meta.synthInstance true` command.\ncorpus/vectors/verina_basic_104.lean:7:116: error(lean.synthInstanceFailed): failed to synthesize instance of type class\n  Corpus.Enc (Map Int Int)\n\nHint: Type class instance resolution failures can be inspected with the `set_option trace.Meta.synthInstanc…",
+   "lowered": false,
+   "errors": [
+    {
+     "loc": "Corpus/Verina/verina_basic_104.lean:42:1",
+     "msg": "type depends on a value (dependent types are not supported)",
+     "in": "update_map"
+    }
+   ],
+   "langs": {
+    "ts": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rb": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "java": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "go": {
+     "status": "skip",
+     "reason": "not lowered"
+    }
+   },
+   "ms": 2374
+  },
+  {
+   "id": "verina_basic_107",
+   "name": "ComputeAvg",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     "int",
+     "int"
+    ],
+    "ret": "int"
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 148
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 64
+    },
+    "java": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 84
+    },
+    "go": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 6
+    }
+   },
+   "ms": 9920
+  },
+  {
+   "id": "verina_basic_108",
+   "name": "below_zero",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "list"
+     }
+    ],
+    "ret": {
+     "snd": "bool",
+     "k": "prod",
+     "fst": {
+      "of": "int",
+      "k": "array"
+     }
+    }
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 101
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 69
+    },
+    "java": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 83
+    },
+    "go": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 5
+    }
+   },
+   "ms": 9197
+  }
+ ]
+}

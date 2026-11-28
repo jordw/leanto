@@ -1,0 +1,1 @@
+[{"args":["8"],"result":true},{"args":["98"],"result":true},{"args":["1224"],"result":true},{"args":["73"],"result":false},{"args":["208"],"result":true},{"args":["0"],"result":true},{"args":["-123456780"],"result":true},{"args":["1"],"result":false},{"args":["-9999"],"result":false},{"args":["-123453"],"result":false}]

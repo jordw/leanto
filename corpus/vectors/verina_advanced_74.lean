@@ -4,9 +4,9 @@ import Corpus.Enc
 set_option warn.sorry false
 def main : IO Unit :=
   IO.println (Lean.Json.arr #[
-    Corpus.case [Corpus.enc ([1] : List Nat)] (Corpus.enc (solution ([1] : List Nat) (by sorry) : Nat)),
-    Corpus.case [Corpus.enc ([1, 1, 1] : List Nat)] (Corpus.enc (solution ([1, 1, 1] : List Nat) (by sorry) : Nat)),
-    Corpus.case [Corpus.enc ([1, 2, 1] : List Nat)] (Corpus.enc (solution ([1, 2, 1] : List Nat) (by sorry) : Nat)),
-    Corpus.case [Corpus.enc ([1, 2, 3, 4] : List Nat)] (Corpus.enc (solution ([1, 2, 3, 4] : List Nat) (by sorry) : Nat)),
-    Corpus.case [Corpus.enc ([1, 2, 2, 3, 1] : List Nat)] (Corpus.enc (solution ([1, 2, 2, 3, 1] : List Nat) (by sorry) : Nat))
+    Corpus.case [Corpus.enc ([1] : List Nat)] (Corpus.enc (solution ([1] : List Nat) : Nat)),
+    Corpus.case [Corpus.enc ([1, 1, 1] : List Nat)] (Corpus.enc (solution ([1, 1, 1] : List Nat) : Nat)),
+    Corpus.case [Corpus.enc ([1, 2, 1] : List Nat)] (Corpus.enc (solution ([1, 2, 1] : List Nat) : Nat)),
+    Corpus.case [Corpus.enc ([1, 2, 3, 4] : List Nat)] (Corpus.enc (solution ([1, 2, 3, 4] : List Nat) : Nat)),
+    Corpus.case [Corpus.enc ([1, 2, 2, 3, 1] : List Nat)] (Corpus.enc (solution ([1, 2, 2, 3, 1] : List Nat) : Nat))
   ]).compress

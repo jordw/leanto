@@ -40,7 +40,7 @@ function unsupported(t, inOption = false) {
     case "list": case "array": return unsupported(t.of);
     case "option": return inOption ? "nested Option" : unsupported(t.of, true);
     case "prod": return unsupported(t.fst) ?? unsupported(t.snd);
-    case "named": return `user type ${t.name}`;
+    case "named": return t.name === "Char" ? "Char (lowered as the structure `Char`; no host representation to build)" : `user type ${t.name}`;
     default: return k(t);
   }
 }
@@ -147,7 +147,9 @@ func call(args []any) any {
   if (r.code === "timeout") return { status: "fail", kind: "timeout", detail: `no result within ${TIMEOUT / 1000} s` };
   let out;
   try { out = JSON.parse(r.stdout.trim().split("\n").pop()); } catch {
-    return { status: "fail", kind: "harness", detail: clip(`exit ${r.code}: ${r.stderr || r.stdout}`) };
+    // the generated code itself failed to load (the error is in a generated file)
+    const kind = (r.stderr || "").includes(`${dir}/`) ? "load" : "harness";
+    return { status: "fail", kind, detail: clip(`exit ${r.code}: ${r.stderr || r.stdout}`) };
   }
   if (out.fatal) return { status: "fail", kind: "harness", detail: out.fatal };
   const bad = [];
@@ -234,14 +236,16 @@ await Promise.all(Array.from({ length: jobs }, async () => {
 const order = (a, b) => a.id.localeCompare(b.id, "en", { numeric: true });
 results.sort(order);
 let all = results;
+let seconds = Math.round((Date.now() - t0) / 1000);
 if (only && existsSync(`${root}corpus/results.json`)) {
-  // merge into the previous full run
+  // merge into the previous full run (whose duration is kept)
   const prev = JSON.parse(readFileSync(`${root}corpus/results.json`, "utf8"));
   all = [...prev.functions.filter((r) => !only.includes(r.id)), ...results].sort(order);
+  seconds = prev.seconds;
 }
 const excluded = manifest.filter((e) => e.status === "excluded").map(({ id, name, error }) => ({ id, name, error }));
 writeFileSync(`${root}corpus/results.json`, JSON.stringify({
   corpus: "VERINA (sunblaze-ucb/verina@66b3ce5)", leanto: process.env.LEANTO_COMMIT ?? null,
-  seconds: Math.round((Date.now() - t0) / 1000), excluded, functions: all,
+  seconds, jobs, excluded, functions: all,
 }, null, 1) + "\n");
 console.log(`measured ${results.length} functions in ${Math.round((Date.now() - t0) / 1000)} s`);

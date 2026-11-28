@@ -1,0 +1,1 @@
+[{"args":["the sky is blue"],"result":"blue is sky the"},{"args":["  hello world  "],"result":"world hello"},{"args":["a good   example"],"result":"example good a"},{"args":["  Bob    Loves  Alice   "],"result":"Alice Loves Bob"},{"args":["this lab is interesting"],"result":"interesting is lab this"}]

@@ -1,0 +1,81 @@
+# corpus/: measuring leanto on existing Lean programs
+
+A corpus of small Lean 4 programs written by others, used to measure how much
+real Lean leanto lowers, and whether the generated TypeScript, Ruby, Java and
+Go reproduce Lean's results. Results: [REPORT.md](REPORT.md) (generated) and
+[results.json](results.json). Run with `bin/corpus` (not part of `bin/test`).
+
+## Source
+
+**VERINA** (Verifiable Code Generation Arena), Ye et al. 2025,
+<https://github.com/sunblaze-ucb/verina>, commit
+`66b3ce5014edafb20cb26b87c681e7f31847249f` (2026-08-16), directory
+`datasets/verina/`. **License: Apache-2.0** (upstream/LICENSE).
+
+Why VERINA: 189 tasks (verina_basic_1…108, verina_advanced_1…81), each with a
+reference implementation in Lean 4 (not only a spec), a signature in
+task.json and test inputs in test.json; Apache-2.0 allows vendoring. Its
+functions are typical small programs (lists, arrays, integers, strings,
+`Id.run do` loops, `HashMap`), ported from Dafny benchmarks, LeetCode and
+HumanEval-style problems. The alternatives were worse fits: CLEVER (HumanEval
+in Lean) ships specs and few reference implementations; FVAPPS mostly has
+`sorry` bodies; no other set of Lean 4 programs had tests and a license.
+
+VERINA targets Lean v4.18 with Mathlib imported; leanto pins v4.36.0 and has
+no Mathlib. In practice the *implementations* barely use Mathlib (only
+specs and proofs do), so few tasks were lost to it.
+
+## Layout
+
+- `upstream/<id>/{task.lean,task.json,test.json}`, `upstream/LICENSE`: the
+  upstream files, unmodified.
+- `vendor.mjs`: the mechanical transformation below (`bin/dev node
+  corpus/vendor.mjs`); writes `Corpus/Verina/<id>.lean`,
+  `vectors/<id>.lean` and `manifest.json` (per task: status, what was
+  stripped, build error if excluded).
+- `Corpus/Verina/<id>.lean`: module `Corpus.Verina.<id>`, in the Lean library
+  `Corpus` (lakefile.toml, `srcDir = "corpus"`). Not a default target and not
+  imported by `Examples.lean`, so `lake build`, `bin/test` and the snapshots
+  are unaffected. `lake build Corpus` builds it.
+- `Corpus/Enc.lean`: JSON encoding of arguments and results (plan.md §3.5).
+- `vectors/<id>.lean` → `vectors/<id>.json`: Lean's own results on every
+  test.json input (`{"args", "result"}` per case), like tests/vectors.
+- `harness/`: one harness per language. Each finds the generated function by
+  its `Lean: `name`` doc comment, builds the arguments from JSON by their IR
+  type (from `dump-ir`), calls it, and encodes the result. Types covered: the
+  ones the corpus's lowered functions use (`Nat`, `Int`, `UIntN`, `Bool`,
+  `String`, `List`, `Array`, `Option`, `Prod`); a function with any other
+  type is skipped and counted, never guessed.
+- `run.mjs` (per function: vectors, `dump-ir`, then `gen` + harness for each
+  language) → `results.json`; `report.mjs` → `REPORT.md`.
+
+## What was changed, mechanically (vendor.mjs)
+
+For every task:
+1. Everything from `-- !benchmark @start postcond_aux` to the end of the file
+   is dropped: the postcondition, its helpers, the correctness theorem and its
+   proof (these are what need Mathlib; leanto erases specs and proofs anyway).
+2. `import Mathlib…` lines are dropped (19 tasks had them) and
+   `import Leanto.Attr` is added.
+3. `attribute [leanto] <name>` is appended for the implementation (the
+   function named in task.json's signature). Helpers are not tagged: leanto
+   reaches them as dependencies, as it would in a user's code.
+4. If the result does not build, the precondition's body (and its
+   `precond_aux` helpers) is replaced by `True` and the build retried. This
+   was needed for 1 task (verina_advanced_10, whose precondition uses
+   `Nat.Prime` from Mathlib). Preconditions are `Prop` arguments that leanto
+   erases, so this does not change the code measured.
+5. If it still does not build, the task is **excluded**. 19 tasks were, all for
+   Lean API drift between v4.18 and v4.36 (not Mathlib):
+   `Array.mkArray` removed (10), `String.data` (6), `Std.HashSet.empty` (2),
+   `String.Iterator` field notation (1), and one where `simp` hits the
+   recursion limit while elaborating the code (verina_basic_86). Their errors
+   are in manifest.json and REPORT.md. They were not rewritten.
+
+Nothing else was edited: no implementation was changed to suit leanto.
+The vectors render each test input the way VERINA's own test generator does
+(`render_unit_test_value` in `src/verina/dataset/template.py`) and pass
+`(by sorry)` for the precondition, as VERINA's `#guard` tests do.
+
+Result: **170 of 189 tasks vendored** (169 unchanged apart from steps 1-3, 1
+with its precondition stripped).

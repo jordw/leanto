@@ -4,14 +4,14 @@ import Corpus.Enc
 set_option warn.sorry false
 def main : IO Unit :=
   IO.println (Lean.Json.arr #[
-    Corpus.case [Corpus.enc (0 : Nat)] (Corpus.enc (isPerfectSquare (0 : Nat) (by sorry) : Bool)),
-    Corpus.case [Corpus.enc (1 : Nat)] (Corpus.enc (isPerfectSquare (1 : Nat) (by sorry) : Bool)),
-    Corpus.case [Corpus.enc (4 : Nat)] (Corpus.enc (isPerfectSquare (4 : Nat) (by sorry) : Bool)),
-    Corpus.case [Corpus.enc (9 : Nat)] (Corpus.enc (isPerfectSquare (9 : Nat) (by sorry) : Bool)),
-    Corpus.case [Corpus.enc (2 : Nat)] (Corpus.enc (isPerfectSquare (2 : Nat) (by sorry) : Bool)),
-    Corpus.case [Corpus.enc (3 : Nat)] (Corpus.enc (isPerfectSquare (3 : Nat) (by sorry) : Bool)),
-    Corpus.case [Corpus.enc (10 : Nat)] (Corpus.enc (isPerfectSquare (10 : Nat) (by sorry) : Bool)),
-    Corpus.case [Corpus.enc (16 : Nat)] (Corpus.enc (isPerfectSquare (16 : Nat) (by sorry) : Bool)),
-    Corpus.case [Corpus.enc (25 : Nat)] (Corpus.enc (isPerfectSquare (25 : Nat) (by sorry) : Bool)),
-    Corpus.case [Corpus.enc (26 : Nat)] (Corpus.enc (isPerfectSquare (26 : Nat) (by sorry) : Bool))
+    Corpus.case [Corpus.enc (0 : Nat)] (Corpus.enc (isPerfectSquare (0 : Nat) : Bool)),
+    Corpus.case [Corpus.enc (1 : Nat)] (Corpus.enc (isPerfectSquare (1 : Nat) : Bool)),
+    Corpus.case [Corpus.enc (4 : Nat)] (Corpus.enc (isPerfectSquare (4 : Nat) : Bool)),
+    Corpus.case [Corpus.enc (9 : Nat)] (Corpus.enc (isPerfectSquare (9 : Nat) : Bool)),
+    Corpus.case [Corpus.enc (2 : Nat)] (Corpus.enc (isPerfectSquare (2 : Nat) : Bool)),
+    Corpus.case [Corpus.enc (3 : Nat)] (Corpus.enc (isPerfectSquare (3 : Nat) : Bool)),
+    Corpus.case [Corpus.enc (10 : Nat)] (Corpus.enc (isPerfectSquare (10 : Nat) : Bool)),
+    Corpus.case [Corpus.enc (16 : Nat)] (Corpus.enc (isPerfectSquare (16 : Nat) : Bool)),
+    Corpus.case [Corpus.enc (25 : Nat)] (Corpus.enc (isPerfectSquare (25 : Nat) : Bool)),
+    Corpus.case [Corpus.enc (26 : Nat)] (Corpus.enc (isPerfectSquare (26 : Nat) : Bool))
   ]).compress

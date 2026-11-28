@@ -80,12 +80,14 @@ async function lean(file) {
   }
 }
 
-function vectors(id, task, tests) {
+function vectors(id, task, tests, src) {
   const sig = task.signature;
   const lines = tests.map((t) => {
     const args = sig.parameters.map((p) => `(${render(p.param_type, t.input[p.param_name])} : ${p.param_type})`);
     const encs = args.map((a) => `Corpus.enc ${a}`);
-    const call = `${sig.name} ${args.join(" ")} (by sorry)`;
+    // the precondition argument, when the implementation takes one
+    const pre = new RegExp(`def ${sig.name}\\b[^\\n]*h_precond`).test(src) ? " (by sorry)" : "";
+    const call = `${sig.name} ${args.join(" ")}${pre}`;
     return `    Corpus.case [${encs.join(", ")}] (Corpus.enc (${call} : ${sig.return_type}))`;
   });
   return `import Corpus.Verina.${id}
@@ -124,7 +126,7 @@ async function worker() {
         .slice(0, 3).join("\n").replaceAll(root, "");
     }
     if (entry.status === "excluded") rmSync(file);
-    else writeFileSync(`${vecDir}/${id}.lean`, vectors(id, task, tests));
+    else writeFileSync(`${vecDir}/${id}.lean`, vectors(id, task, tests, src));
     manifest.push(entry);
     console.log(`${id}: ${entry.status}`);
   }
