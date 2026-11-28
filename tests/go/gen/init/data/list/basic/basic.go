@@ -39,6 +39,22 @@ func ListAppendTR[A any](as2 []A, bs []A) []A {
 	return ListReverseAux(rt.Reverse(as2), bs)
 }
 
+// ListDropWhile is Lean's `List.dropWhile` (Init/Data/List/Basic.lean:990).
+func ListDropWhile[A any](p func(A) bool, x []A) []A {
+	i := 0
+	for {
+		if i >= len(x) {
+			return x[i:]
+		}
+		head := x[i]
+		if p(head) {
+			i = i + 1
+			continue
+		}
+		return x[i:]
+	}
+}
+
 // ListFindIdx is Lean's `List.findIdx?` (Init/Data/List/Basic.lean:1717).
 func ListFindIdx[A any](p func(A) bool, l []A) rt.Option[rt.Nat] {
 	return ListFindIdxGo(p, l, rt.NatOf(0))

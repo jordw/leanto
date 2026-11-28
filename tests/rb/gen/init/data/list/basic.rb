@@ -47,6 +47,24 @@ module Init
           list_reverse_aux(as2.reverse, bs)
         end
 
+        # Lean: `List.dropWhile` (Init/Data/List/Basic.lean:990)
+        def list_drop_while(p, x)
+          i = 0
+          while true
+            if i >= x.length
+              return x.drop(i)
+            else
+              head = x[i]
+              if p.(head)
+                i = i + 1
+                next
+              else
+                return x.drop(i)
+              end
+            end
+          end
+        end
+
         # Lean: `List.findIdx?` (Init/Data/List/Basic.lean:1717)
         def list_find_idx_(p, l)
           list_find_idx__go(p, l, 0)

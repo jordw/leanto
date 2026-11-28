@@ -38,6 +38,21 @@ def list_append_tr[A](as2: tuple[A, ...], bs: tuple[A, ...]) -> tuple[A, ...]:
     return list_reverse_aux(as2[::-1], bs)
 
 
+def list_drop_while[A](p: Callable[[A], bool], x: tuple[A, ...]) -> tuple[A, ...]:
+    """Lean: `List.dropWhile` (Init/Data/List/Basic.lean:990)."""
+    i: int = 0
+    while True:
+        if i >= len(x):
+            return x[i:]
+        else:
+            head = x[i]
+            if p(head):
+                i = i + 1
+                continue
+            else:
+                return x[i:]
+
+
 def list_find_idx_[A](p: Callable[[A], bool], l: tuple[A, ...]) -> int | None:
     """Lean: `List.findIdx?` (Init/Data/List/Basic.lean:1717)."""
     return list_find_idx__go(p, l, 0)

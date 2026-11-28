@@ -492,6 +492,7 @@ partial def prim (op : String) (as : List IR.Expr) (ty : Option Ty) : PM (String
   | "char_to_nat", [c] => return (s!"{← bigInt}.valueOf({← expr c 1 (some .char)})", 19)
   | "char_val", [c] => return (s!"Integer.toUnsignedLong({← expr c 1 (some .char)})", 19)
   | "string_to_list", [s] => call "stringToList" [s]
+  | "string_to_utf8", [s] => call "stringToUtf8" [s]
   | "string_of_list", [cs] => call "stringOfList" [cs]
   | "string_push", [s, c] => return (s!"{← expr s 14} + Character.toString({← expr c 1 (some .char)})", 14)
   | "string_singleton", [c] => return (s!"Character.toString({← expr c 1 (some .char)})", 19)

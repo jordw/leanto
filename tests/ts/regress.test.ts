@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import {
   bumpA, caseParams, cell, CountBelow, countBelow, differ, doubles, firstOdd, fooBoth, foo_, foo_2, isOdd,
   isPow2, isSublist, labelOf, mkItem, narrow, negNeg, negNegLit, notBelow, payload, row, sameList, sameNested,
-  samePts, setCell, SquareRoot,
+  samePts, setCell, SquareRoot, utf8Sum, utf8Size, widths, foldU16,
 } from "./gen/Fixtures/Regress.ts";
 
 test("Decidable is a Bool: ≠, ¬, decide (≠)", () => {
@@ -74,4 +74,10 @@ test("a union field named tag is not the discriminant", () => {
 
 test("foo? and foo_ are distinct functions", () => {
   assert.deepEqual([foo_(3n), foo_2(3n), fooBoth(3n), doubles(1n, 2n)], [4n, 6n, 406n, 12n]);
+});
+
+test("UTF-8 bytes (ByteArray) and UInt width conversions", () => {
+  assert.deepEqual([utf8Sum("aé€𝄞"), utf8Size("aé€𝄞"), utf8Size("")], [1676n, 10n, 0n]);
+  assert.deepEqual(widths(0xFFFF_FF01n), [1n, 0x2_FFFF_FD03n]);
+  assert.equal(foldU16([200n, 255n, 1n]), 15427n);
 });

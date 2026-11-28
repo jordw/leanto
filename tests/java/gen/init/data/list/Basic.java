@@ -49,6 +49,24 @@ public final class Basic {
     return List_reverseAux(as2.reversed(), bs);
   }
 
+  /** Lean: `List.dropWhile` (Init/Data/List/Basic.lean:990) */
+  public static <A> List<A> List_dropWhile(Function<A, Boolean> p, List<A> x) {
+    int i = 0;
+    while (true) {
+      if (i >= x.size()) {
+        return x.subList(i, x.size());
+      } else {
+        A head = x.get(i);
+        if (p.apply(head)) {
+          i = i + 1;
+          continue;
+        } else {
+          return x.subList(i, x.size());
+        }
+      }
+    }
+  }
+
   /** Lean: `List.findIdx?` (Init/Data/List/Basic.lean:1717) */
   public static <A> Optional<BigInteger> List_findIdx_(Function<A, Boolean> p, List<A> l) {
     return List_findIdx__go(p, l, BigInteger.ZERO);

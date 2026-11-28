@@ -91,3 +91,9 @@ func TestReviewFindings(t *testing.T) {
 	eq(t, []rt.Nat{regress.Foo(n(3)), regress.Foo2(n(3)), regress.FooBoth(n(3)), regress.Doubles(n(1), n(2))},
 		nats(4, 6, 406, 12))
 }
+
+func TestUtf8BytesAndUIntWidthConversions(t *testing.T) {
+	eq(t, []rt.Nat{regress.Utf8Sum("aé€𝄞"), regress.Utf8Size("aé€𝄞"), regress.Utf8Size("")}, nats(1676, 10, 0))
+	eq(t, regress.Widths(0xFFFF_FF01), rt.Pair[uint8, uint64]{Fst: 1, Snd: 0x2_FFFF_FD03})
+	eq(t, regress.FoldU16([]uint8{200, 255, 1}), uint16(15427))
+}

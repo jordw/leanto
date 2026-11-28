@@ -81,6 +81,883 @@
         [{"value": {"lit": {"value": "15", "k": "nat"}, "k": "lit"},
           "k": "return"}],
         "binds": {}}]}]}]},
+ {"types": [],
+  "module": "Examples.FeatureFlags",
+  "fns":
+  [{"typeParams": [],
+    "source": {"line": 15, "file": "Examples/FeatureFlags.lean", "col": 1},
+    "ret": {"k": "uint", "bits": 32},
+    "params":
+    [{"ty": {"of": {"k": "uint", "bits": 8}, "k": "array"}, "name": "bytes"}],
+    "name": "Examples.FeatureFlags.fnv1a",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "array_foldl",
+       "k": "prim",
+       "args":
+       [{"ret": {"k": "uint", "bits": 32},
+         "params":
+         [{"ty": {"k": "uint", "bits": 32}, "name": "h"},
+          {"ty": {"k": "uint", "bits": 8}, "name": "b"}],
+         "k": "lambda",
+         "body":
+         [{"value":
+           {"op": "uint32_mul",
+            "k": "prim",
+            "args":
+            [{"op": "uint32_xor",
+              "k": "prim",
+              "args":
+              [{"name": "h", "k": "var"},
+               {"op": "uint32_of_nat",
+                "k": "prim",
+                "args":
+                [{"op": "uint8_to_nat",
+                  "k": "prim",
+                  "args": [{"name": "b", "k": "var"}]}]}]},
+             {"lit": {"value": "16777619", "k": "nat"}, "k": "lit"}]},
+           "k": "return"}]},
+        {"lit": {"value": "2166136261", "k": "nat"}, "k": "lit"},
+        {"name": "bytes", "k": "var"},
+        {"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+        {"op": "array_size",
+         "k": "prim",
+         "args": [{"name": "bytes", "k": "var"}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 19, "file": "Examples/FeatureFlags.lean", "col": 1},
+    "ret": "nat",
+    "params":
+    [{"ty": "string", "name": "flag"}, {"ty": "string", "name": "userId"}],
+    "name": "Examples.FeatureFlags.bucket",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "nat_mod",
+       "k": "prim",
+       "args":
+       [{"op": "uint32_to_nat",
+         "k": "prim",
+         "args":
+         [{"k": "call",
+           "fn": "Examples.FeatureFlags.fnv1a",
+           "args":
+           [{"op": "string_to_utf8",
+             "k": "prim",
+             "args":
+             [{"op": "string_append",
+               "k": "prim",
+               "args":
+               [{"op": "string_append",
+                 "k": "prim",
+                 "args":
+                 [{"name": "flag", "k": "var"},
+                  {"lit": {"value": ":", "k": "str"}, "k": "lit"}]},
+                {"name": "userId", "k": "var"}]}]}]}]},
+        {"lit": {"value": "100", "k": "nat"}, "k": "lit"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 23, "file": "Examples/FeatureFlags.lean", "col": 1},
+    "ret": "bool",
+    "params":
+    [{"ty": "string", "name": "flag"},
+     {"ty": "string", "name": "userId"},
+     {"ty": "nat", "name": "percent"}],
+    "name": "Examples.FeatureFlags.inRollout",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "nat_lt",
+       "k": "prim",
+       "args":
+       [{"k": "call",
+         "fn": "Examples.FeatureFlags.bucket",
+         "args":
+         [{"name": "flag", "k": "var"}, {"name": "userId", "k": "var"}]},
+        {"name": "percent", "k": "var"}]},
+      "k": "return"}]}]},
+ {"types": [],
+  "module": "Examples.Money",
+  "fns":
+  [{"typeParams": [],
+    "source": {"line": 21, "file": "Examples/Money.lean", "col": 1},
+    "ret": {"of": "char", "k": "list"},
+    "params": [{"ty": "nat", "name": "n"}],
+    "name": "Examples.Money.digits",
+    "exported": true,
+    "body":
+    [{"then":
+      [{"value":
+        {"op": "list_cons",
+         "k": "prim",
+         "args":
+         [{"op": "char_of_nat",
+           "k": "prim",
+           "args":
+           [{"op": "nat_add",
+             "k": "prim",
+             "args":
+             [{"lit": {"value": "48", "k": "nat"}, "k": "lit"},
+              {"name": "n", "k": "var"}]}]},
+          {"op": "list_nil", "k": "prim", "args": []}]},
+        "k": "return"}],
+      "k": "if",
+      "else":
+      [{"value":
+        {"k": "call",
+         "fn": "List.appendTR",
+         "args":
+         [{"k": "call",
+           "fn": "Examples.Money.digits",
+           "args":
+           [{"op": "nat_div",
+             "k": "prim",
+             "args":
+             [{"name": "n", "k": "var"},
+              {"lit": {"value": "10", "k": "nat"}, "k": "lit"}]}]},
+          {"op": "list_cons",
+           "k": "prim",
+           "args":
+           [{"op": "char_of_nat",
+             "k": "prim",
+             "args":
+             [{"op": "nat_add",
+               "k": "prim",
+               "args":
+               [{"lit": {"value": "48", "k": "nat"}, "k": "lit"},
+                {"op": "nat_mod",
+                 "k": "prim",
+                 "args":
+                 [{"name": "n", "k": "var"},
+                  {"lit": {"value": "10", "k": "nat"}, "k": "lit"}]}]}]},
+            {"op": "list_nil", "k": "prim", "args": []}]}]},
+        "k": "return"}],
+      "cond":
+      {"op": "nat_lt",
+       "k": "prim",
+       "args":
+       [{"name": "n", "k": "var"},
+        {"lit": {"value": "10", "k": "nat"}, "k": "lit"}]}}]},
+   {"typeParams": [],
+    "source": {"line": 26, "file": "Examples/Money.lean", "col": 1},
+    "ret": {"of": "char", "k": "list"},
+    "params": [{"ty": {"of": "char", "k": "list"}, "name": "ds"}],
+    "name": "Examples.Money.groupThousands",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "list_length", "k": "prim", "args": [{"name": "ds", "k": "var"}]},
+      "ty": "nat",
+      "name": "x",
+      "k": "let"},
+     {"then": [{"value": {"name": "ds", "k": "var"}, "k": "return"}],
+      "k": "if",
+      "else":
+      [{"value":
+        {"op": "nat_sub",
+         "k": "prim",
+         "args":
+         [{"name": "x", "k": "var"},
+          {"lit": {"value": "3", "k": "nat"}, "k": "lit"}]},
+        "ty": "nat",
+        "name": "x4",
+        "k": "let"},
+       {"value":
+        {"k": "call",
+         "fn": "List.appendTR",
+         "args":
+         [{"k": "call",
+           "fn": "Examples.Money.groupThousands",
+           "args":
+           [{"op": "list_take",
+             "k": "prim",
+             "args":
+             [{"name": "x4", "k": "var"}, {"name": "ds", "k": "var"}]}]},
+          {"op": "list_cons",
+           "k": "prim",
+           "args":
+           [{"lit": {"value": 44, "k": "char"}, "k": "lit"},
+            {"op": "list_dropn",
+             "k": "prim",
+             "args":
+             [{"name": "x4", "k": "var"}, {"name": "ds", "k": "var"}]}]}]},
+        "k": "return"}],
+      "cond":
+      {"op": "nat_le",
+       "k": "prim",
+       "args":
+       [{"name": "x", "k": "var"},
+        {"lit": {"value": "3", "k": "nat"}, "k": "lit"}]}}]},
+   {"typeParams": [],
+    "source": {"line": 32, "file": "Examples/Money.lean", "col": 1},
+    "ret": "string",
+    "params": [{"ty": "int", "name": "cents"}],
+    "name": "Examples.Money.format",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "int_nat_abs",
+       "k": "prim",
+       "args": [{"name": "cents", "k": "var"}]},
+      "ty": "nat",
+      "name": "n",
+      "k": "let"},
+     {"ty": "string", "name": "y", "k": "declare"},
+     {"then":
+      [{"targets": {"y": {"lit": {"value": "-", "k": "str"}, "k": "lit"}},
+        "k": "assign"}],
+      "k": "if",
+      "else":
+      [{"targets": {"y": {"lit": {"value": "", "k": "str"}, "k": "lit"}},
+        "k": "assign"}],
+      "cond":
+      {"op": "int_lt",
+       "k": "prim",
+       "args":
+       [{"name": "cents", "k": "var"},
+        {"op": "int_of_nat",
+         "k": "prim",
+         "args": [{"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}]}},
+     {"ty": {"of": "char", "k": "list"}, "name": "y2", "k": "declare"},
+     {"value":
+      {"op": "nat_mod",
+       "k": "prim",
+       "args":
+       [{"name": "n", "k": "var"},
+        {"lit": {"value": "100", "k": "nat"}, "k": "lit"}]},
+      "ty": "nat",
+      "name": "x7",
+      "k": "let"},
+     {"then":
+      [{"targets":
+        {"y2":
+         {"op": "list_cons",
+          "k": "prim",
+          "args":
+          [{"lit": {"value": 48, "k": "char"}, "k": "lit"},
+           {"k": "call",
+            "fn": "Examples.Money.digits",
+            "args": [{"name": "x7", "k": "var"}]}]}},
+        "k": "assign"}],
+      "k": "if",
+      "else":
+      [{"targets":
+        {"y2":
+         {"k": "call",
+          "fn": "Examples.Money.digits",
+          "args": [{"name": "x7", "k": "var"}]}},
+        "k": "assign"}],
+      "cond":
+      {"op": "nat_lt",
+       "k": "prim",
+       "args":
+       [{"name": "x7", "k": "var"},
+        {"lit": {"value": "10", "k": "nat"}, "k": "lit"}]}},
+     {"value":
+      {"op": "string_append",
+       "k": "prim",
+       "args":
+       [{"op": "string_append",
+         "k": "prim",
+         "args":
+         [{"name": "y", "k": "var"},
+          {"lit": {"value": "$", "k": "str"}, "k": "lit"}]},
+        {"op": "string_of_list",
+         "k": "prim",
+         "args":
+         [{"k": "call",
+           "fn": "List.appendTR",
+           "args":
+           [{"k": "call",
+             "fn": "Examples.Money.groupThousands",
+             "args":
+             [{"k": "call",
+               "fn": "Examples.Money.digits",
+               "args":
+               [{"op": "nat_div",
+                 "k": "prim",
+                 "args":
+                 [{"name": "n", "k": "var"},
+                  {"lit": {"value": "100", "k": "nat"}, "k": "lit"}]}]}]},
+            {"op": "list_cons",
+             "k": "prim",
+             "args":
+             [{"lit": {"value": 46, "k": "char"}, "k": "lit"},
+              {"name": "y2", "k": "var"}]}]}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 39, "file": "Examples/Money.lean", "col": 1},
+    "ret": "nat",
+    "params": [{"ty": {"of": "char", "k": "list"}, "name": "ds"}],
+    "name": "Examples.Money.digitsValue",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "list_foldl",
+       "k": "prim",
+       "args":
+       [{"ret": "nat",
+         "params": [{"ty": "nat", "name": "acc"}, {"ty": "char", "name": "c"}],
+         "k": "lambda",
+         "body":
+         [{"value":
+           {"op": "nat_add",
+            "k": "prim",
+            "args":
+            [{"op": "nat_mul",
+              "k": "prim",
+              "args":
+              [{"name": "acc", "k": "var"},
+               {"lit": {"value": "10", "k": "nat"}, "k": "lit"}]},
+             {"op": "nat_sub",
+              "k": "prim",
+              "args":
+              [{"op": "char_to_nat",
+                "k": "prim",
+                "args": [{"name": "c", "k": "var"}]},
+               {"lit": {"value": "48", "k": "nat"}, "k": "lit"}]}]},
+           "k": "return"}]},
+        {"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+        {"name": "ds", "k": "var"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 43, "file": "Examples/Money.lean", "col": 1},
+    "ret": "bool",
+    "params": [{"ty": {"of": "char", "k": "list"}, "name": "ds"}],
+    "name": "Examples.Money.canonical",
+    "exported": true,
+    "body":
+    [{"value":
+      {"ret": "bool",
+       "params":
+       [{"ty": "char", "name": "d"},
+        {"ty": {"of": "char", "k": "list"}, "name": "tail"}],
+       "k": "lambda",
+       "body":
+       [{"value":
+         {"op": "bool_and",
+          "k": "prim",
+          "args":
+          [{"k": "call",
+            "fn": "bne",
+            "args":
+            [{"k": "call",
+              "fn": "instBEqOfDecidableEq",
+              "args":
+              [{"ret": "bool",
+                "params":
+                [{"ty": "char", "name": "a"}, {"ty": "char", "name": "b"}],
+                "k": "lambda",
+                "body":
+                [{"value":
+                  {"op": "char_eq",
+                   "k": "prim",
+                   "args":
+                   [{"name": "a", "k": "var"}, {"name": "b", "k": "var"}]},
+                  "k": "return"}]}]},
+             {"name": "d", "k": "var"},
+             {"lit": {"value": 48, "k": "char"}, "k": "lit"}]},
+           {"op": "list_all",
+            "k": "prim",
+            "args":
+            [{"name": "ds", "k": "var"},
+             {"ret": "bool",
+              "params": [{"ty": "char", "name": "c"}],
+              "k": "lambda",
+              "body":
+              [{"value":
+                {"k": "call",
+                 "fn": "Char.isDigit",
+                 "args": [{"name": "c", "k": "var"}]},
+                "k": "return"}]}]}]},
+         "k": "return"}]},
+      "ty":
+      {"ret": "bool", "k": "fn", "args": ["char", {"of": "char", "k": "list"}]},
+      "name": "f",
+      "k": "let"},
+     {"ty": {"of": "char", "k": "list"},
+      "scrut": {"name": "ds", "k": "var"},
+      "k": "match",
+      "default": null,
+      "arms":
+      [{"ctor": "nil",
+        "body":
+        [{"value": {"lit": {"value": false, "k": "bool"}, "k": "lit"},
+          "k": "return"}],
+        "binds": {}},
+       {"ctor": "cons",
+        "body":
+        [{"value":
+          {"op": "char_eq",
+           "k": "prim",
+           "args":
+           [{"name": "head", "k": "var"},
+            {"lit": {"value": 48, "k": "char"}, "k": "lit"}]},
+          "ty": "bool",
+          "name": "x13",
+          "k": "let"},
+         {"then":
+          [{"ty": {"of": "char", "k": "list"},
+            "scrut": {"name": "tail2", "k": "var"},
+            "k": "match",
+            "default": null,
+            "arms":
+            [{"ctor": "nil",
+              "body": [{"value": {"name": "x13", "k": "var"}, "k": "return"}],
+              "binds": {}},
+             {"ctor": "cons",
+              "body":
+              [{"value":
+                {"k": "apply",
+                 "fn": {"name": "f", "k": "var"},
+                 "args":
+                 [{"lit": {"value": 48, "k": "char"}, "k": "lit"},
+                  {"name": "tail2", "k": "var"}]},
+                "k": "return"}],
+              "binds": {}}]}],
+          "k": "if",
+          "else":
+          [{"value":
+            {"k": "apply",
+             "fn": {"name": "f", "k": "var"},
+             "args":
+             [{"name": "head", "k": "var"}, {"name": "tail2", "k": "var"}]},
+            "k": "return"}],
+          "cond": {"name": "x13", "k": "var"}}],
+        "binds": {"tail": "tail2", "head": "head"}}]}]},
+   {"typeParams": [],
+    "source": {"line": 50, "file": "Examples/Money.lean", "col": 1},
+    "ret": {"of": "nat", "k": "option"},
+    "params": [{"ty": {"of": "char", "k": "list"}, "name": "cs"}],
+    "name": "Examples.Money.parseUnsigned",
+    "exported": true,
+    "body":
+    [{"value":
+      {"ret": "bool",
+       "params": [{"ty": "char", "name": "x7"}],
+       "k": "lambda",
+       "body":
+       [{"value":
+         {"k": "call",
+          "fn": "bne",
+          "args":
+          [{"k": "call",
+            "fn": "instBEqOfDecidableEq",
+            "args":
+            [{"ret": "bool",
+              "params":
+              [{"ty": "char", "name": "a2"}, {"ty": "char", "name": "b2"}],
+              "k": "lambda",
+              "body":
+              [{"value":
+                {"op": "char_eq",
+                 "k": "prim",
+                 "args":
+                 [{"name": "a2", "k": "var"}, {"name": "b2", "k": "var"}]},
+                "k": "return"}]}]},
+           {"name": "x7", "k": "var"},
+           {"lit": {"value": 46, "k": "char"}, "k": "lit"}]},
+         "k": "return"}]},
+      "ty": {"ret": "bool", "k": "fn", "args": ["char"]},
+      "name": "f2",
+      "k": "let"},
+     {"value":
+      {"k": "call",
+       "fn": "List.takeWhileTR",
+       "args": [{"name": "f2", "k": "var"}, {"name": "cs", "k": "var"}]},
+      "ty": {"of": "char", "k": "list"},
+      "name": "whole",
+      "k": "let"},
+     {"value":
+      {"k": "call",
+       "fn": "List.dropWhile",
+       "args": [{"name": "f2", "k": "var"}, {"name": "cs", "k": "var"}]},
+      "ty": {"of": "char", "k": "list"},
+      "name": "x13",
+      "k": "let"},
+     {"ty": {"of": "char", "k": "list"},
+      "scrut": {"name": "x13", "k": "var"},
+      "k": "match",
+      "default": null,
+      "arms":
+      [{"ctor": "nil",
+        "body":
+        [{"value": {"op": "option_none", "k": "prim", "args": []},
+          "k": "return"}],
+        "binds": {}},
+       {"ctor": "cons",
+        "body":
+        [{"value":
+          {"op": "char_eq",
+           "k": "prim",
+           "args":
+           [{"name": "head", "k": "var"},
+            {"lit": {"value": 46, "k": "char"}, "k": "lit"}]},
+          "ty": "bool",
+          "name": "x19",
+          "k": "let"},
+         {"then":
+          [{"ty": {"of": "char", "k": "list"},
+            "scrut": {"name": "tail", "k": "var"},
+            "k": "match",
+            "default": null,
+            "arms":
+            [{"ctor": "nil", "body": [], "binds": {}},
+             {"ctor": "cons",
+              "body":
+              [{"ty": {"of": "char", "k": "list"},
+                "scrut": {"name": "tail2", "k": "var"},
+                "k": "match",
+                "default": null,
+                "arms":
+                [{"ctor": "nil", "body": [], "binds": {}},
+                 {"ctor": "cons",
+                  "body":
+                  [{"ty": {"of": "char", "k": "list"},
+                    "scrut": {"name": "tail3", "k": "var"},
+                    "k": "match",
+                    "default": null,
+                    "arms":
+                    [{"ctor": "nil",
+                      "body":
+                      [{"value":
+                        {"op": "list_filter",
+                         "k": "prim",
+                         "args":
+                         [{"ret": "bool",
+                           "params": [{"ty": "char", "name": "x"}],
+                           "k": "lambda",
+                           "body":
+                           [{"value":
+                             {"k": "call",
+                              "fn": "bne",
+                              "args":
+                              [{"k": "call",
+                                "fn": "instBEqOfDecidableEq",
+                                "args":
+                                [{"ret": "bool",
+                                  "params":
+                                  [{"ty": "char", "name": "a"},
+                                   {"ty": "char", "name": "b"}],
+                                  "k": "lambda",
+                                  "body":
+                                  [{"value":
+                                    {"op": "char_eq",
+                                     "k": "prim",
+                                     "args":
+                                     [{"name": "a", "k": "var"},
+                                      {"name": "b", "k": "var"}]},
+                                    "k": "return"}]}]},
+                               {"name": "x", "k": "var"},
+                               {"lit": {"value": 44, "k": "char"},
+                                "k": "lit"}]},
+                             "k": "return"}]},
+                          {"name": "whole", "k": "var"}]},
+                        "ty": {"of": "char", "k": "list"},
+                        "name": "ds",
+                        "k": "let"},
+                       {"ty": "bool", "name": "y", "k": "declare"},
+                       {"ty": "bool", "name": "y2", "k": "declare"},
+                       {"ty": "bool", "name": "y3", "k": "declare"},
+                       {"value":
+                        {"k": "call",
+                         "fn": "Examples.Money.canonical",
+                         "args": [{"name": "ds", "k": "var"}]},
+                        "ty": "bool",
+                        "name": "x22",
+                        "k": "let"},
+                       {"then":
+                        [{"targets":
+                          {"y3":
+                           {"k": "call",
+                            "fn": "Char.isDigit",
+                            "args": [{"name": "head2", "k": "var"}]}},
+                          "k": "assign"}],
+                        "k": "if",
+                        "else":
+                        [{"targets": {"y3": {"name": "x22", "k": "var"}},
+                          "k": "assign"}],
+                        "cond": {"name": "x22", "k": "var"}},
+                       {"then":
+                        [{"targets":
+                          {"y2":
+                           {"k": "call",
+                            "fn": "Char.isDigit",
+                            "args": [{"name": "head3", "k": "var"}]}},
+                          "k": "assign"}],
+                        "k": "if",
+                        "else":
+                        [{"targets": {"y2": {"name": "y3", "k": "var"}},
+                          "k": "assign"}],
+                        "cond": {"name": "y3", "k": "var"}},
+                       {"then":
+                        [{"value":
+                          {"k": "call",
+                           "fn": "List.beq",
+                           "args":
+                           [{"k": "call",
+                             "fn": "instBEqOfDecidableEq",
+                             "args":
+                             [{"ret": "bool",
+                               "params":
+                               [{"ty": "char", "name": "a3"},
+                                {"ty": "char", "name": "b3"}],
+                               "k": "lambda",
+                               "body":
+                               [{"value":
+                                 {"op": "char_eq",
+                                  "k": "prim",
+                                  "args":
+                                  [{"name": "a3", "k": "var"},
+                                   {"name": "b3", "k": "var"}]},
+                                 "k": "return"}]}]},
+                            {"name": "whole", "k": "var"},
+                            {"name": "ds", "k": "var"}]},
+                          "ty": "bool",
+                          "name": "x27",
+                          "k": "let"},
+                         {"then":
+                          [{"targets": {"y": {"name": "x27", "k": "var"}},
+                            "k": "assign"}],
+                          "k": "if",
+                          "else":
+                          [{"targets":
+                            {"y":
+                             {"k": "call",
+                              "fn": "List.beq",
+                              "args":
+                              [{"k": "call",
+                                "fn": "instBEqOfDecidableEq",
+                                "args":
+                                [{"ret": "bool",
+                                  "params":
+                                  [{"ty": "char", "name": "a4"},
+                                   {"ty": "char", "name": "b4"}],
+                                  "k": "lambda",
+                                  "body":
+                                  [{"value":
+                                    {"op": "char_eq",
+                                     "k": "prim",
+                                     "args":
+                                     [{"name": "a4", "k": "var"},
+                                      {"name": "b4", "k": "var"}]},
+                                    "k": "return"}]}]},
+                               {"name": "whole", "k": "var"},
+                               {"k": "call",
+                                "fn": "Examples.Money.groupThousands",
+                                "args": [{"name": "ds", "k": "var"}]}]}},
+                            "k": "assign"}],
+                          "cond": {"name": "x27", "k": "var"}}],
+                        "k": "if",
+                        "else":
+                        [{"targets": {"y": {"name": "y2", "k": "var"}},
+                          "k": "assign"}],
+                        "cond": {"name": "y2", "k": "var"}},
+                       {"then":
+                        [{"value":
+                          {"op": "option_some",
+                           "k": "prim",
+                           "args":
+                           [{"op": "nat_add",
+                             "k": "prim",
+                             "args":
+                             [{"op": "nat_mul",
+                               "k": "prim",
+                               "args":
+                               [{"k": "call",
+                                 "fn": "Examples.Money.digitsValue",
+                                 "args": [{"name": "ds", "k": "var"}]},
+                                {"lit": {"value": "100", "k": "nat"},
+                                 "k": "lit"}]},
+                              {"k": "call",
+                               "fn": "Examples.Money.digitsValue",
+                               "args": [{"name": "tail", "k": "var"}]}]}]},
+                          "k": "return"}],
+                        "k": "if",
+                        "else":
+                        [{"value":
+                          {"op": "option_none", "k": "prim", "args": []},
+                          "k": "return"}],
+                        "cond":
+                        {"op": "bool_eq",
+                         "k": "prim",
+                         "args":
+                         [{"name": "y", "k": "var"},
+                          {"name": "x19", "k": "var"}]}}],
+                      "binds": {}},
+                     {"ctor": "cons", "body": [], "binds": {}}]}],
+                  "binds": {"tail": "tail3", "head": "head3"}}]}],
+              "binds": {"tail": "tail2", "head": "head2"}}]}],
+          "k": "if",
+          "else":
+          [{"value": {"op": "option_none", "k": "prim", "args": []},
+            "k": "return"}],
+          "cond": {"name": "x19", "k": "var"}},
+         {"value": {"op": "option_none", "k": "prim", "args": []},
+          "k": "return"}],
+        "binds": {"tail": "tail", "head": "head"}}]}]},
+   {"typeParams": [],
+    "source": {"line": 62, "file": "Examples/Money.lean", "col": 1},
+    "ret": {"of": "int", "k": "option"},
+    "params": [{"ty": "string", "name": "s"}],
+    "name": "Examples.Money.parse",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "string_to_list",
+       "k": "prim",
+       "args": [{"name": "s", "k": "var"}]},
+      "ty": {"of": "char", "k": "list"},
+      "name": "x4",
+      "k": "let"},
+     {"ty": {"of": "char", "k": "list"},
+      "scrut": {"name": "x4", "k": "var"},
+      "k": "match",
+      "default": null,
+      "arms":
+      [{"ctor": "nil",
+        "body":
+        [{"value": {"op": "option_none", "k": "prim", "args": []},
+          "k": "return"}],
+        "binds": {}},
+       {"ctor": "cons",
+        "body":
+        [{"value":
+          {"ret": {"of": "int", "k": "option"},
+           "params": [],
+           "k": "lambda",
+           "body":
+           [{"value": {"op": "option_none", "k": "prim", "args": []},
+             "k": "return"}]},
+          "ty": {"ret": {"of": "int", "k": "option"}, "k": "fn", "args": []},
+          "name": "jp",
+          "k": "let"},
+         {"then":
+          [{"ty": {"of": "char", "k": "list"},
+            "scrut": {"name": "tail", "k": "var"},
+            "k": "match",
+            "default": null,
+            "arms":
+            [{"ctor": "nil",
+              "body":
+              [{"value":
+                {"k": "apply", "fn": {"name": "jp", "k": "var"}, "args": []},
+                "k": "return"}],
+              "binds": {}},
+             {"ctor": "cons",
+              "body":
+              [{"ty": {"of": "int", "k": "option"},
+                "name": "y",
+                "k": "declare"},
+               {"value":
+                {"op": "char_eq",
+                 "k": "prim",
+                 "args":
+                 [{"name": "head2", "k": "var"},
+                  {"lit": {"value": 36, "k": "char"}, "k": "lit"}]},
+                "ty": "bool",
+                "name": "x18",
+                "k": "let"},
+               {"then":
+                [{"value":
+                  {"k": "call",
+                   "fn": "Examples.Money.parseUnsigned",
+                   "args": [{"name": "tail2", "k": "var"}]},
+                  "ty": {"of": "nat", "k": "option"},
+                  "name": "x19",
+                  "k": "let"},
+                 {"ty": {"of": "nat", "k": "option"},
+                  "scrut": {"name": "x19", "k": "var"},
+                  "k": "match",
+                  "default": null,
+                  "arms":
+                  [{"ctor": "none",
+                    "body":
+                    [{"targets":
+                      {"y": {"op": "option_none", "k": "prim", "args": []}},
+                      "k": "assign"}],
+                    "binds": {}},
+                   {"ctor": "some",
+                    "body":
+                    [{"then":
+                      [{"targets":
+                        {"y": {"op": "option_none", "k": "prim", "args": []}},
+                        "k": "assign"}],
+                      "k": "if",
+                      "else":
+                      [{"targets":
+                        {"y":
+                         {"op": "option_some",
+                          "k": "prim",
+                          "args":
+                          [{"op": "int_neg",
+                            "k": "prim",
+                            "args":
+                            [{"k": "call",
+                              "fn": "Nat.cast",
+                              "args":
+                              [{"k": "call",
+                                "fn": "instNatCastInt",
+                                "args": []},
+                               {"name": "val", "k": "var"}]}]}]}},
+                        "k": "assign"}],
+                      "cond":
+                      {"op": "bool_eq",
+                       "k": "prim",
+                       "args":
+                       [{"op": "nat_eq",
+                         "k": "prim",
+                         "args":
+                         [{"name": "val", "k": "var"},
+                          {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]},
+                        {"name": "x18", "k": "var"}]}}],
+                    "binds": {"val": "val"}}]}],
+                "k": "if",
+                "else":
+                [{"value":
+                  {"k": "apply", "fn": {"name": "jp", "k": "var"}, "args": []},
+                  "k": "return"}],
+                "cond": {"name": "x18", "k": "var"}},
+               {"value": {"name": "y", "k": "var"}, "k": "return"}],
+              "binds": {"tail": "tail2", "head": "head2"}}]}],
+          "k": "if",
+          "else":
+          [{"then":
+            [{"value":
+              {"op": "option_map",
+               "k": "prim",
+               "args":
+               [{"ret": "int",
+                 "params": [{"ty": "nat", "name": "x"}],
+                 "k": "lambda",
+                 "body":
+                 [{"value":
+                   {"op": "int_of_nat",
+                    "k": "prim",
+                    "args": [{"name": "x", "k": "var"}]},
+                   "k": "return"}]},
+                {"k": "call",
+                 "fn": "Examples.Money.parseUnsigned",
+                 "args": [{"name": "tail", "k": "var"}]}]},
+              "k": "return"}],
+            "k": "if",
+            "else":
+            [{"value": {"op": "option_none", "k": "prim", "args": []},
+              "k": "return"}],
+            "cond":
+            {"op": "char_eq",
+             "k": "prim",
+             "args":
+             [{"name": "head", "k": "var"},
+              {"lit": {"value": 36, "k": "char"}, "k": "lit"}]}}],
+          "cond":
+          {"op": "char_eq",
+           "k": "prim",
+           "args":
+           [{"name": "head", "k": "var"},
+            {"lit": {"value": 45, "k": "char"}, "k": "lit"}]}}],
+        "binds": {"tail": "tail", "head": "head"}}]}]}]},
  {"types":
   [{"params": [],
     "name": "Examples.Paxos.Ballot",
@@ -7803,6 +8680,678 @@
        "args":
        [{"of": {"name": "c", "k": "var"}, "k": "field", "field": "elections"}]},
       "k": "return"}]}]},
+ {"types": [],
+  "module": "Examples.Validators",
+  "fns":
+  [{"typeParams": [],
+    "source": {"line": 19, "file": "Examples/Validators.lean", "col": 1},
+    "ret": "nat",
+    "params": [{"ty": "char", "name": "c"}],
+    "name": "Examples.Validators.digitVal",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "nat_sub",
+       "k": "prim",
+       "args":
+       [{"op": "char_to_nat", "k": "prim", "args": [{"name": "c", "k": "var"}]},
+        {"op": "char_to_nat",
+         "k": "prim",
+         "args": [{"lit": {"value": 48, "k": "char"}, "k": "lit"}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 22, "file": "Examples/Validators.lean", "col": 1},
+    "ret": "char",
+    "params": [{"ty": "nat", "name": "d"}],
+    "name": "Examples.Validators.digitChar",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "char_of_nat",
+       "k": "prim",
+       "args":
+       [{"op": "nat_add",
+         "k": "prim",
+         "args":
+         [{"op": "char_to_nat",
+           "k": "prim",
+           "args": [{"lit": {"value": 48, "k": "char"}, "k": "lit"}]},
+          {"name": "d", "k": "var"}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 27, "file": "Examples/Validators.lean", "col": 1},
+    "ret": "nat",
+    "params": [{"ty": "nat", "name": "d"}],
+    "name": "Examples.Validators.luhnDouble",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "nat_mul",
+       "k": "prim",
+       "args":
+       [{"lit": {"value": "2", "k": "nat"}, "k": "lit"},
+        {"name": "d", "k": "var"}]},
+      "ty": "nat",
+      "name": "x3",
+      "k": "let"},
+     {"then":
+      [{"value":
+        {"op": "nat_sub",
+         "k": "prim",
+         "args":
+         [{"name": "x3", "k": "var"},
+          {"lit": {"value": "9", "k": "nat"}, "k": "lit"}]},
+        "k": "return"}],
+      "k": "if",
+      "else": [{"value": {"name": "x3", "k": "var"}, "k": "return"}],
+      "cond":
+      {"op": "nat_lt",
+       "k": "prim",
+       "args":
+       [{"lit": {"value": "9", "k": "nat"}, "k": "lit"},
+        {"name": "x3", "k": "var"}]}}]},
+   {"typeParams": [],
+    "source": {"line": 31, "file": "Examples/Validators.lean", "col": 1},
+    "ret": "nat",
+    "params":
+    [{"ty": {"of": "nat", "k": "list"}, "name": "x"},
+     {"ty": "bool", "name": "x2"}],
+    "name": "Examples.Validators.luhnSum",
+    "exported": true,
+    "body":
+    [{"ty": {"of": "nat", "k": "list"},
+      "scrut": {"name": "x", "k": "var"},
+      "k": "match",
+      "default": null,
+      "arms":
+      [{"ctor": "nil",
+        "body":
+        [{"value": {"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+          "k": "return"}],
+        "binds": {}},
+       {"ctor": "cons",
+        "body":
+        [{"ty": "nat", "name": "y", "k": "declare"},
+         {"then":
+          [{"targets":
+            {"y":
+             {"k": "call",
+              "fn": "Examples.Validators.luhnDouble",
+              "args": [{"name": "head", "k": "var"}]}},
+            "k": "assign"}],
+          "k": "if",
+          "else":
+          [{"targets": {"y": {"name": "head", "k": "var"}}, "k": "assign"}],
+          "cond": {"name": "x2", "k": "var"}},
+         {"value":
+          {"op": "nat_add",
+           "k": "prim",
+           "args":
+           [{"name": "y", "k": "var"},
+            {"k": "call",
+             "fn": "Examples.Validators.luhnSum",
+             "args":
+             [{"name": "tail", "k": "var"},
+              {"op": "bool_not",
+               "k": "prim",
+               "args": [{"name": "x2", "k": "var"}]}]}]},
+          "k": "return"}],
+        "binds": {"tail": "tail", "head": "head"}}]}]},
+   {"typeParams": [],
+    "source": {"line": 37, "file": "Examples/Validators.lean", "col": 1},
+    "ret": "bool",
+    "params": [{"ty": "string", "name": "s"}],
+    "name": "Examples.Validators.luhnValid",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "string_to_list",
+       "k": "prim",
+       "args": [{"name": "s", "k": "var"}]},
+      "ty": {"of": "char", "k": "list"},
+      "name": "cs",
+      "k": "let"},
+     {"value":
+      {"op": "bool_not",
+       "k": "prim",
+       "args":
+       [{"op": "list_is_empty",
+         "k": "prim",
+         "args": [{"name": "cs", "k": "var"}]}]},
+      "ty": "bool",
+      "name": "x2",
+      "k": "let"},
+     {"then":
+      [{"value":
+        {"op": "bool_and",
+         "k": "prim",
+         "args":
+         [{"op": "list_all",
+           "k": "prim",
+           "args":
+           [{"name": "cs", "k": "var"},
+            {"ret": "bool",
+             "params": [{"ty": "char", "name": "c"}],
+             "k": "lambda",
+             "body":
+             [{"value":
+               {"k": "call",
+                "fn": "Char.isDigit",
+                "args": [{"name": "c", "k": "var"}]},
+               "k": "return"}]}]},
+          {"op": "nat_eq",
+           "k": "prim",
+           "args":
+           [{"op": "nat_mod",
+             "k": "prim",
+             "args":
+             [{"k": "call",
+               "fn": "Examples.Validators.luhnSum",
+               "args":
+               [{"op": "list_map",
+                 "k": "prim",
+                 "args":
+                 [{"ret": "nat",
+                   "params": [{"ty": "char", "name": "c2"}],
+                   "k": "lambda",
+                   "body":
+                   [{"value":
+                     {"k": "call",
+                      "fn": "Examples.Validators.digitVal",
+                      "args": [{"name": "c2", "k": "var"}]},
+                     "k": "return"}]},
+                  {"op": "list_reverse",
+                   "k": "prim",
+                   "args": [{"name": "cs", "k": "var"}]}]},
+                {"lit": {"value": false, "k": "bool"}, "k": "lit"}]},
+              {"lit": {"value": "10", "k": "nat"}, "k": "lit"}]},
+            {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}]},
+        "k": "return"}],
+      "k": "if",
+      "else": [{"value": {"name": "x2", "k": "var"}, "k": "return"}],
+      "cond": {"name": "x2", "k": "var"}}]},
+   {"typeParams": [],
+    "source": {"line": 42, "file": "Examples/Validators.lean", "col": 1},
+    "ret": "char",
+    "params": [{"ty": "string", "name": "s"}],
+    "name": "Examples.Validators.luhnCheckDigit",
+    "exported": true,
+    "body":
+    [{"value":
+      {"k": "call",
+       "fn": "Examples.Validators.digitChar",
+       "args":
+       [{"op": "nat_mod",
+         "k": "prim",
+         "args":
+         [{"op": "nat_sub",
+           "k": "prim",
+           "args":
+           [{"lit": {"value": "10", "k": "nat"}, "k": "lit"},
+            {"op": "nat_mod",
+             "k": "prim",
+             "args":
+             [{"k": "call",
+               "fn": "Examples.Validators.luhnSum",
+               "args":
+               [{"op": "list_map",
+                 "k": "prim",
+                 "args":
+                 [{"ret": "nat",
+                   "params": [{"ty": "char", "name": "c"}],
+                   "k": "lambda",
+                   "body":
+                   [{"value":
+                     {"k": "call",
+                      "fn": "Examples.Validators.digitVal",
+                      "args": [{"name": "c", "k": "var"}]},
+                     "k": "return"}]},
+                  {"op": "list_reverse",
+                   "k": "prim",
+                   "args":
+                   [{"op": "string_to_list",
+                     "k": "prim",
+                     "args": [{"name": "s", "k": "var"}]}]}]},
+                {"lit": {"value": true, "k": "bool"}, "k": "lit"}]},
+              {"lit": {"value": "10", "k": "nat"}, "k": "lit"}]}]},
+          {"lit": {"value": "10", "k": "nat"}, "k": "lit"}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 48, "file": "Examples/Validators.lean", "col": 1},
+    "ret": "nat",
+    "params": [{"ty": "char", "name": "c"}],
+    "name": "Examples.Validators.ibanValue",
+    "exported": true,
+    "body":
+    [{"then":
+      [{"value":
+        {"k": "call",
+         "fn": "Examples.Validators.digitVal",
+         "args": [{"name": "c", "k": "var"}]},
+        "k": "return"}],
+      "k": "if",
+      "else":
+      [{"value":
+        {"op": "nat_add",
+         "k": "prim",
+         "args":
+         [{"op": "nat_sub",
+           "k": "prim",
+           "args":
+           [{"op": "char_to_nat",
+             "k": "prim",
+             "args": [{"name": "c", "k": "var"}]},
+            {"op": "char_to_nat",
+             "k": "prim",
+             "args": [{"lit": {"value": 65, "k": "char"}, "k": "lit"}]}]},
+          {"lit": {"value": "10", "k": "nat"}, "k": "lit"}]},
+        "k": "return"}],
+      "cond":
+      {"k": "call",
+       "fn": "Char.isDigit",
+       "args": [{"name": "c", "k": "var"}]}}]},
+   {"typeParams": [],
+    "source": {"line": 52, "file": "Examples/Validators.lean", "col": 1},
+    "ret": "nat",
+    "params": [{"ty": {"of": "char", "k": "list"}, "name": "cs"}],
+    "name": "Examples.Validators.mod97",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "list_foldl",
+       "k": "prim",
+       "args":
+       [{"ret": "nat",
+         "params": [{"ty": "nat", "name": "r"}, {"ty": "char", "name": "c"}],
+         "k": "lambda",
+         "body":
+         [{"then":
+           [{"value":
+             {"op": "nat_mod",
+              "k": "prim",
+              "args":
+              [{"op": "nat_add",
+                "k": "prim",
+                "args":
+                [{"op": "nat_mul",
+                  "k": "prim",
+                  "args":
+                  [{"name": "r", "k": "var"},
+                   {"lit": {"value": "10", "k": "nat"}, "k": "lit"}]},
+                 {"k": "call",
+                  "fn": "Examples.Validators.digitVal",
+                  "args": [{"name": "c", "k": "var"}]}]},
+               {"lit": {"value": "97", "k": "nat"}, "k": "lit"}]},
+             "k": "return"}],
+           "k": "if",
+           "else":
+           [{"value":
+             {"op": "nat_mod",
+              "k": "prim",
+              "args":
+              [{"op": "nat_add",
+                "k": "prim",
+                "args":
+                [{"op": "nat_mul",
+                  "k": "prim",
+                  "args":
+                  [{"name": "r", "k": "var"},
+                   {"lit": {"value": "100", "k": "nat"}, "k": "lit"}]},
+                 {"k": "call",
+                  "fn": "Examples.Validators.ibanValue",
+                  "args": [{"name": "c", "k": "var"}]}]},
+               {"lit": {"value": "97", "k": "nat"}, "k": "lit"}]},
+             "k": "return"}],
+           "cond":
+           {"k": "call",
+            "fn": "Char.isDigit",
+            "args": [{"name": "c", "k": "var"}]}}]},
+        {"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+        {"name": "cs", "k": "var"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 57, "file": "Examples/Validators.lean", "col": 1},
+    "ret": {"of": "char", "k": "list"},
+    "params": [{"ty": "string", "name": "s"}],
+    "name": "Examples.Validators.normalize",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "list_map",
+       "k": "prim",
+       "args":
+       [{"ret": "char",
+         "params": [{"ty": "char", "name": "c"}],
+         "k": "lambda",
+         "body":
+         [{"value":
+           {"k": "call",
+            "fn": "Char.toUpper",
+            "args": [{"name": "c", "k": "var"}]},
+           "k": "return"}]},
+        {"op": "list_filter",
+         "k": "prim",
+         "args":
+         [{"ret": "bool",
+           "params": [{"ty": "char", "name": "x"}],
+           "k": "lambda",
+           "body":
+           [{"value":
+             {"k": "call",
+              "fn": "bne",
+              "args":
+              [{"k": "call",
+                "fn": "instBEqOfDecidableEq",
+                "args":
+                [{"ret": "bool",
+                  "params":
+                  [{"ty": "char", "name": "a"}, {"ty": "char", "name": "b"}],
+                  "k": "lambda",
+                  "body":
+                  [{"value":
+                    {"op": "char_eq",
+                     "k": "prim",
+                     "args":
+                     [{"name": "a", "k": "var"}, {"name": "b", "k": "var"}]},
+                    "k": "return"}]}]},
+               {"name": "x", "k": "var"},
+               {"lit": {"value": 32, "k": "char"}, "k": "lit"}]},
+             "k": "return"}]},
+          {"op": "string_to_list",
+           "k": "prim",
+           "args": [{"name": "s", "k": "var"}]}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 61, "file": "Examples/Validators.lean", "col": 1},
+    "ret": "bool",
+    "params": [{"ty": "string", "name": "s"}],
+    "name": "Examples.Validators.ibanValid",
+    "exported": true,
+    "body":
+    [{"value":
+      {"k": "call",
+       "fn": "Examples.Validators.normalize",
+       "args": [{"name": "s", "k": "var"}]},
+      "ty": {"of": "char", "k": "list"},
+      "name": "x3",
+      "k": "let"},
+     {"ty": {"of": "char", "k": "list"},
+      "scrut": {"name": "x3", "k": "var"},
+      "k": "match",
+      "default": null,
+      "arms":
+      [{"ctor": "nil",
+        "body":
+        [{"value": {"lit": {"value": false, "k": "bool"}, "k": "lit"},
+          "k": "return"}],
+        "binds": {}},
+       {"ctor": "cons",
+        "body":
+        [{"ty": {"of": "char", "k": "list"},
+          "scrut": {"name": "tail", "k": "var"},
+          "k": "match",
+          "default": null,
+          "arms":
+          [{"ctor": "nil",
+            "body":
+            [{"value": {"lit": {"value": false, "k": "bool"}, "k": "lit"},
+              "k": "return"}],
+            "binds": {}},
+           {"ctor": "cons",
+            "body":
+            [{"ty": {"of": "char", "k": "list"},
+              "scrut": {"name": "tail2", "k": "var"},
+              "k": "match",
+              "default": null,
+              "arms":
+              [{"ctor": "nil",
+                "body":
+                [{"value": {"lit": {"value": false, "k": "bool"}, "k": "lit"},
+                  "k": "return"}],
+                "binds": {}},
+               {"ctor": "cons",
+                "body":
+                [{"ty": {"of": "char", "k": "list"},
+                  "scrut": {"name": "tail3", "k": "var"},
+                  "k": "match",
+                  "default": null,
+                  "arms":
+                  [{"ctor": "nil",
+                    "body":
+                    [{"value":
+                      {"lit": {"value": false, "k": "bool"}, "k": "lit"},
+                      "k": "return"}],
+                    "binds": {}},
+                   {"ctor": "cons",
+                    "body":
+                    [{"value":
+                      {"k": "call",
+                       "fn": "Char.isUpper",
+                       "args": [{"name": "head", "k": "var"}]},
+                      "ty": "bool",
+                      "name": "x8",
+                      "k": "let"},
+                     {"then":
+                      [{"value":
+                        {"k": "call",
+                         "fn": "Char.isUpper",
+                         "args": [{"name": "head2", "k": "var"}]},
+                        "ty": "bool",
+                        "name": "x9",
+                        "k": "let"},
+                       {"then":
+                        [{"value":
+                          {"k": "call",
+                           "fn": "Char.isDigit",
+                           "args": [{"name": "head3", "k": "var"}]},
+                          "ty": "bool",
+                          "name": "x10",
+                          "k": "let"},
+                         {"then":
+                          [{"value":
+                            {"k": "call",
+                             "fn": "Char.isDigit",
+                             "args": [{"name": "head4", "k": "var"}]},
+                            "ty": "bool",
+                            "name": "x11",
+                            "k": "let"},
+                           {"then":
+                            [{"value":
+                              {"op": "bool_not",
+                               "k": "prim",
+                               "args":
+                               [{"op": "list_is_empty",
+                                 "k": "prim",
+                                 "args": [{"name": "tail4", "k": "var"}]}]},
+                              "ty": "bool",
+                              "name": "x13",
+                              "k": "let"},
+                             {"then":
+                              [{"value":
+                                {"op": "nat_le",
+                                 "k": "prim",
+                                 "args":
+                                 [{"op": "list_length",
+                                   "k": "prim",
+                                   "args": [{"name": "tail4", "k": "var"}]},
+                                  {"lit": {"value": "30", "k": "nat"},
+                                   "k": "lit"}]},
+                                "ty": "bool",
+                                "name": "x16",
+                                "k": "let"},
+                               {"then":
+                                [{"value":
+                                  {"op": "bool_and",
+                                   "k": "prim",
+                                   "args":
+                                   [{"op": "list_all",
+                                     "k": "prim",
+                                     "args":
+                                     [{"name": "tail4", "k": "var"},
+                                      {"ret": "bool",
+                                       "params": [{"ty": "char", "name": "c"}],
+                                       "k": "lambda",
+                                       "body":
+                                       [{"value":
+                                         {"k": "call",
+                                          "fn": "Char.isDigit",
+                                          "args": [{"name": "c", "k": "var"}]},
+                                         "ty": "bool",
+                                         "name": "x",
+                                         "k": "let"},
+                                        {"then":
+                                         [{"value": {"name": "x", "k": "var"},
+                                           "k": "return"}],
+                                         "k": "if",
+                                         "else":
+                                         [{"value":
+                                           {"k": "call",
+                                            "fn": "Char.isUpper",
+                                            "args":
+                                            [{"name": "c", "k": "var"}]},
+                                           "k": "return"}],
+                                         "cond": {"name": "x", "k": "var"}}]}]},
+                                    {"op": "nat_eq",
+                                     "k": "prim",
+                                     "args":
+                                     [{"k": "call",
+                                       "fn": "Examples.Validators.mod97",
+                                       "args":
+                                       [{"k": "call",
+                                         "fn": "List.appendTR",
+                                         "args":
+                                         [{"name": "tail4", "k": "var"},
+                                          {"op": "list_cons",
+                                           "k": "prim",
+                                           "args":
+                                           [{"name": "head", "k": "var"},
+                                            {"op": "list_cons",
+                                             "k": "prim",
+                                             "args":
+                                             [{"name": "head2", "k": "var"},
+                                              {"op": "list_cons",
+                                               "k": "prim",
+                                               "args":
+                                               [{"name": "head3", "k": "var"},
+                                                {"op": "list_cons",
+                                                 "k": "prim",
+                                                 "args":
+                                                 [{"name": "head4", "k": "var"},
+                                                  {"op": "list_nil",
+                                                   "k": "prim",
+                                                   "args": []}]}]}]}]}]}]},
+                                      {"lit": {"value": "1", "k": "nat"},
+                                       "k": "lit"}]}]},
+                                  "k": "return"}],
+                                "k": "if",
+                                "else":
+                                [{"value": {"name": "x16", "k": "var"},
+                                  "k": "return"}],
+                                "cond": {"name": "x16", "k": "var"}}],
+                              "k": "if",
+                              "else":
+                              [{"value": {"name": "x13", "k": "var"},
+                                "k": "return"}],
+                              "cond": {"name": "x13", "k": "var"}}],
+                            "k": "if",
+                            "else":
+                            [{"value": {"name": "x11", "k": "var"},
+                              "k": "return"}],
+                            "cond": {"name": "x11", "k": "var"}}],
+                          "k": "if",
+                          "else":
+                          [{"value": {"name": "x10", "k": "var"},
+                            "k": "return"}],
+                          "cond": {"name": "x10", "k": "var"}}],
+                        "k": "if",
+                        "else":
+                        [{"value": {"name": "x9", "k": "var"}, "k": "return"}],
+                        "cond": {"name": "x9", "k": "var"}}],
+                      "k": "if",
+                      "else":
+                      [{"value": {"name": "x8", "k": "var"}, "k": "return"}],
+                      "cond": {"name": "x8", "k": "var"}}],
+                    "binds": {"tail": "tail4", "head": "head4"}}]}],
+                "binds": {"tail": "tail3", "head": "head3"}}]}],
+            "binds": {"tail": "tail2", "head": "head2"}}]}],
+        "binds": {"tail": "tail", "head": "head"}}]}]},
+   {"typeParams": [],
+    "source": {"line": 70, "file": "Examples/Validators.lean", "col": 1},
+    "ret": "string",
+    "params":
+    [{"ty": "string", "name": "country"}, {"ty": "string", "name": "bban"}],
+    "name": "Examples.Validators.ibanCheckDigits",
+    "exported": true,
+    "body":
+    [{"value": {"op": "list_nil", "k": "prim", "args": []},
+      "ty": {"of": "char", "k": "list"},
+      "name": "x6",
+      "k": "let"},
+     {"value":
+      {"k": "call",
+       "fn": "Examples.Validators.mod97",
+       "args":
+       [{"k": "call",
+         "fn": "List.appendTR",
+         "args":
+         [{"k": "call",
+           "fn": "List.appendTR",
+           "args":
+           [{"op": "string_to_list",
+             "k": "prim",
+             "args": [{"name": "bban", "k": "var"}]},
+            {"op": "string_to_list",
+             "k": "prim",
+             "args": [{"name": "country", "k": "var"}]}]},
+          {"op": "list_cons",
+           "k": "prim",
+           "args":
+           [{"lit": {"value": 48, "k": "char"}, "k": "lit"},
+            {"op": "list_cons",
+             "k": "prim",
+             "args":
+             [{"lit": {"value": 48, "k": "char"}, "k": "lit"},
+              {"name": "x6", "k": "var"}]}]}]}]},
+      "ty": "nat",
+      "name": "r",
+      "k": "let"},
+     {"value":
+      {"op": "nat_sub",
+       "k": "prim",
+       "args":
+       [{"lit": {"value": "98", "k": "nat"}, "k": "lit"},
+        {"name": "r", "k": "var"}]},
+      "ty": "nat",
+      "name": "d",
+      "k": "let"},
+     {"value":
+      {"op": "string_of_list",
+       "k": "prim",
+       "args":
+       [{"op": "list_cons",
+         "k": "prim",
+         "args":
+         [{"k": "call",
+           "fn": "Examples.Validators.digitChar",
+           "args":
+           [{"op": "nat_div",
+             "k": "prim",
+             "args":
+             [{"name": "d", "k": "var"},
+              {"lit": {"value": "10", "k": "nat"}, "k": "lit"}]}]},
+          {"op": "list_cons",
+           "k": "prim",
+           "args":
+           [{"k": "call",
+             "fn": "Examples.Validators.digitChar",
+             "args":
+             [{"op": "nat_mod",
+               "k": "prim",
+               "args":
+               [{"name": "d", "k": "var"},
+                {"lit": {"value": "10", "k": "nat"}, "k": "lit"}]}]},
+            {"name": "x6", "k": "var"}]}]}]},
+      "k": "return"}]}]},
  {"types":
   [{"params": [],
     "name": "Fixtures.Classes.Money",
@@ -10281,6 +11830,129 @@
          [{"name": "double", "k": "var"},
           {"lit": {"value": "10", "k": "nat"}, "k": "lit"}]},
         {"name": "double_", "k": "var"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 175, "file": "Fixtures/Regress.lean", "col": 1},
+    "ret": "nat",
+    "params": [{"ty": "string", "name": "s"}],
+    "name": "Fixtures.Regress.utf8Sum",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "string_to_utf8",
+       "k": "prim",
+       "args": [{"name": "s", "k": "var"}]},
+      "ty": {"of": {"k": "uint", "bits": 8}, "k": "array"},
+      "name": "x4",
+      "k": "let"},
+     {"value":
+      {"op": "array_foldl",
+       "k": "prim",
+       "args":
+       [{"ret": "nat",
+         "params":
+         [{"ty": "nat", "name": "acc"},
+          {"ty": {"k": "uint", "bits": 8}, "name": "b"}],
+         "k": "lambda",
+         "body":
+         [{"value":
+           {"op": "nat_add",
+            "k": "prim",
+            "args":
+            [{"name": "acc", "k": "var"},
+             {"op": "uint8_to_nat",
+              "k": "prim",
+              "args": [{"name": "b", "k": "var"}]}]},
+           "k": "return"}]},
+        {"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+        {"name": "x4", "k": "var"},
+        {"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+        {"op": "array_size",
+         "k": "prim",
+         "args": [{"name": "x4", "k": "var"}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 177, "file": "Fixtures/Regress.lean", "col": 1},
+    "ret": "nat",
+    "params": [{"ty": "string", "name": "s"}],
+    "name": "Fixtures.Regress.utf8Size",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "array_size",
+       "k": "prim",
+       "args":
+       [{"op": "string_to_utf8",
+         "k": "prim",
+         "args": [{"name": "s", "k": "var"}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 179, "file": "Fixtures/Regress.lean", "col": 1},
+    "ret":
+    {"snd": {"k": "uint", "bits": 64},
+     "k": "prod",
+     "fst": {"k": "uint", "bits": 8}},
+    "params": [{"ty": {"k": "uint", "bits": 32}, "name": "x"}],
+    "name": "Fixtures.Regress.widths",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "prod_mk",
+       "k": "prim",
+       "args":
+       [{"op": "uint8_of_nat",
+         "k": "prim",
+         "args":
+         [{"op": "uint32_to_nat",
+           "k": "prim",
+           "args": [{"name": "x", "k": "var"}]}]},
+        {"op": "uint64_mul",
+         "k": "prim",
+         "args":
+         [{"op": "uint64_of_nat",
+           "k": "prim",
+           "args":
+           [{"op": "uint32_to_nat",
+             "k": "prim",
+             "args": [{"name": "x", "k": "var"}]}]},
+          {"lit": {"value": "3", "k": "nat"}, "k": "lit"}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 181, "file": "Fixtures/Regress.lean", "col": 1},
+    "ret": {"k": "uint", "bits": 16},
+    "params":
+    [{"ty": {"of": {"k": "uint", "bits": 8}, "k": "list"}, "name": "xs"}],
+    "name": "Fixtures.Regress.foldU16",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "list_foldl",
+       "k": "prim",
+       "args":
+       [{"ret": {"k": "uint", "bits": 16},
+         "params":
+         [{"ty": {"k": "uint", "bits": 16}, "name": "h"},
+          {"ty": {"k": "uint", "bits": 8}, "name": "b"}],
+         "k": "lambda",
+         "body":
+         [{"value":
+           {"op": "uint16_add",
+            "k": "prim",
+            "args":
+            [{"op": "uint16_mul",
+              "k": "prim",
+              "args":
+              [{"name": "h", "k": "var"},
+               {"lit": {"value": "31", "k": "nat"}, "k": "lit"}]},
+             {"op": "uint16_of_nat",
+              "k": "prim",
+              "args":
+              [{"op": "uint8_to_nat",
+                "k": "prim",
+                "args": [{"name": "b", "k": "var"}]}]}]},
+           "k": "return"}]},
+        {"lit": {"value": "7", "k": "nat"}, "k": "lit"},
+        {"name": "xs", "k": "var"}]},
       "k": "return"}]}]},
  {"types":
   [{"name": "Fixtures.Semantics.Color",
@@ -14404,6 +16076,62 @@
         {"name": "bs", "k": "var"}]},
       "k": "return"}]},
    {"typeParams": ["a"],
+    "source": {"line": 990, "file": "Init/Data/List/Basic.lean", "col": 1},
+    "ret": {"of": {"name": "a", "k": "var"}, "k": "list"},
+    "params":
+    [{"ty": {"ret": "bool", "k": "fn", "args": [{"name": "a", "k": "var"}]},
+      "name": "p"},
+     {"ty": {"of": {"name": "a", "k": "var"}, "k": "list"}, "name": "x"}],
+    "name": "List.dropWhile",
+    "exported": false,
+    "body":
+    [{"value": {"op": "index_zero", "k": "prim", "args": []},
+      "ty": "index",
+      "name": "i",
+      "k": "var"},
+     {"k": "loop",
+      "body":
+      [{"then":
+        [{"value":
+          {"op": "list_drop",
+           "k": "prim",
+           "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]},
+          "k": "return"}],
+        "k": "if",
+        "else":
+        [{"value":
+          {"op": "list_at",
+           "k": "prim",
+           "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]},
+          "ty": {"name": "a", "k": "var"},
+          "name": "head",
+          "k": "let"},
+         {"then":
+          [{"targets":
+            {"i":
+             {"op": "index_add",
+              "k": "prim",
+              "args":
+              [{"name": "i", "k": "var"},
+               {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}},
+            "k": "assign"},
+           {"k": "continue"}],
+          "k": "if",
+          "else":
+          [{"value":
+            {"op": "list_drop",
+             "k": "prim",
+             "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]},
+            "k": "return"}],
+          "cond":
+          {"k": "apply",
+           "fn": {"name": "p", "k": "var"},
+           "args": [{"name": "head", "k": "var"}]}}],
+        "cond":
+        {"op": "list_done",
+         "k": "prim",
+         "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]}}]}]},
+   {"typeParams": ["a"],
     "source": {"line": 1717, "file": "Init/Data/List/Basic.lean", "col": 1},
     "ret": {"of": "nat", "k": "option"},
     "params":
@@ -14586,6 +16314,89 @@
        {"ctor": "cons",
         "body": [{"value": {"name": "head", "k": "var"}, "k": "return"}],
         "binds": {"tail": "tail", "head": "head"}}]}]}]},
+ {"types": [],
+  "module": "Init.Data.List.Impl",
+  "fns":
+  [{"typeParams": ["a"],
+    "source": {"line": 224, "file": "Init/Data/List/Impl.lean", "col": 1},
+    "ret": {"of": {"name": "a", "k": "var"}, "k": "list"},
+    "params":
+    [{"ty": {"ret": "bool", "k": "fn", "args": [{"name": "a", "k": "var"}]},
+      "name": "p"},
+     {"ty": {"of": {"name": "a", "k": "var"}, "k": "list"}, "name": "l"}],
+    "name": "List.takeWhileTR",
+    "exported": false,
+    "body":
+    [{"value":
+      {"k": "call",
+       "fn": "_private.Init.Data.List.Impl.0.List.takeWhileTR.go",
+       "args":
+       [{"name": "p", "k": "var"},
+        {"name": "l", "k": "var"},
+        {"name": "l", "k": "var"},
+        {"op": "array_empty",
+         "k": "prim",
+         "args": [{"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}]},
+      "k": "return"}]},
+   {"typeParams": ["a"],
+    "source": {"line": 237, "file": "Init/Data/List/Impl.lean", "col": 17},
+    "ret": {"of": {"name": "a", "k": "var"}, "k": "list"},
+    "params":
+    [{"ty": {"ret": "bool", "k": "fn", "args": [{"name": "a", "k": "var"}]},
+      "name": "p"},
+     {"ty": {"of": {"name": "a", "k": "var"}, "k": "list"}, "name": "l"},
+     {"ty": {"of": {"name": "a", "k": "var"}, "k": "list"}, "name": "a2"},
+     {"ty": {"of": {"name": "a", "k": "var"}, "k": "array"}, "name": "a3"}],
+    "name": "_private.Init.Data.List.Impl.0.List.takeWhileTR.go",
+    "exported": false,
+    "body":
+    [{"value": {"op": "index_zero", "k": "prim", "args": []},
+      "ty": "index",
+      "name": "i",
+      "k": "var"},
+     {"k": "loop",
+      "body":
+      [{"then": [{"value": {"name": "l", "k": "var"}, "k": "return"}],
+        "k": "if",
+        "else":
+        [{"value":
+          {"op": "list_at",
+           "k": "prim",
+           "args": [{"name": "a2", "k": "var"}, {"name": "i", "k": "var"}]},
+          "ty": {"name": "a", "k": "var"},
+          "name": "head",
+          "k": "let"},
+         {"then":
+          [{"targets":
+            {"i":
+             {"op": "index_add",
+              "k": "prim",
+              "args":
+              [{"name": "i", "k": "var"},
+               {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
+             "a3":
+             {"op": "array_push",
+              "k": "prim",
+              "args":
+              [{"name": "a3", "k": "var"}, {"name": "head", "k": "var"}]}},
+            "k": "assign"},
+           {"k": "continue"}],
+          "k": "if",
+          "else":
+          [{"value":
+            {"op": "array_to_list",
+             "k": "prim",
+             "args": [{"name": "a3", "k": "var"}]},
+            "k": "return"}],
+          "cond":
+          {"k": "apply",
+           "fn": {"name": "p", "k": "var"},
+           "args": [{"name": "head", "k": "var"}]}}],
+        "cond":
+        {"op": "list_done",
+         "k": "prim",
+         "args":
+         [{"name": "a2", "k": "var"}, {"name": "i", "k": "var"}]}}]}]}]},
  {"types": [],
   "module": "Init.Data.Option.Basic",
   "fns":

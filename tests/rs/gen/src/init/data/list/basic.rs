@@ -40,6 +40,24 @@ pub fn list_append_tr<A: Clone>(as2: List<A>, bs: List<A>) -> List<A> {
     list_reverse_aux(as2.reverse(), bs)
 }
 
+/// Lean: `List.dropWhile` (Init/Data/List/Basic.lean:990)
+pub fn list_drop_while<A: Clone + 'static>(p: Arc<dyn Fn(A) -> bool>, x: List<A>) -> List<A> {
+    let mut i = 0;
+    loop {
+        if i >= x.len() {
+            return x.skip(i);
+        } else {
+            let head = x[i].clone();
+            if p(head) {
+                i += 1;
+                continue;
+            } else {
+                return x.skip(i);
+            }
+        }
+    }
+}
+
 /// Lean: `List.findIdx?` (Init/Data/List/Basic.lean:1717)
 pub fn list_find_idx_<A: Clone + 'static>(p: Arc<dyn Fn(A) -> bool>, l: List<A>) -> Option<Nat> {
     list_find_idx_go(p, l, Nat::from(0))

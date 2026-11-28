@@ -166,4 +166,22 @@ def countBelow (xs : Array Int) (t : Int) : Nat :=
 
 #guard fooBoth 3 = 406 && doubles 1 2 = 12
 
+/-! ### 11. UTF-8 bytes and `UInt` width conversions (Examples.FeatureFlags)
+
+`ByteArray` is an `Array UInt8` and `String.toUTF8` the string's bytes;
+`UInt8.toUInt32` and friends go through `Nat` (narrowing wraps). Rust
+typed a fold's literal initial value as `Nat` whatever the fold's type. -/
+
+@[leanto] def utf8Sum (s : String) : Nat := s.toUTF8.foldl (fun acc b => acc + b.toNat) 0
+
+@[leanto] def utf8Size (s : String) : Nat := s.toUTF8.size
+
+@[leanto] def widths (x : UInt32) : UInt8 × UInt64 := (x.toUInt8, x.toUInt64 * 3)
+
+@[leanto] def foldU16 (xs : List UInt8) : UInt16 := xs.foldl (fun h b => h * 31 + b.toUInt16) 7
+
+#guard (utf8Sum "aé€𝄞", utf8Size "aé€𝄞", utf8Size "") = (1676, 10, 0)
+#guard widths 0xFFFF_FF01 = (1, 0x2_FFFF_FD03)
+#guard foldU16 [200, 255, 1] = 15427
+
 end Fixtures.Regress

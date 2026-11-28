@@ -5,6 +5,7 @@ import init.Prelude;
 import java.math.BigInteger;
 import java.util.List;
 import java.util.Optional;
+import leanto.rt.Pair;
 import leanto.rt.Rt;
 
 /** Lean module `Fixtures.Regress`. */
@@ -269,5 +270,26 @@ public final class Regress {
   /** Lean: `Fixtures.Regress.doubles` (Fixtures/Regress.lean:165) */
   public static BigInteger doubles(BigInteger double_, BigInteger double_2) {
     return double_.multiply(BigInteger.TEN).add(double_2);
+  }
+
+  /** Lean: `Fixtures.Regress.utf8Sum` (Fixtures/Regress.lean:175) */
+  public static BigInteger utf8Sum(String s) {
+    List<Long> x4 = Rt.stringToUtf8(s);
+    return Rt.foldl(x4, BigInteger.ZERO, (BigInteger acc, Long b) -> acc.add(BigInteger.valueOf(b)));
+  }
+
+  /** Lean: `Fixtures.Regress.utf8Size` (Fixtures/Regress.lean:177) */
+  public static BigInteger utf8Size(String s) {
+    return BigInteger.valueOf(Rt.stringToUtf8(s).size());
+  }
+
+  /** Lean: `Fixtures.Regress.widths` (Fixtures/Regress.lean:179) */
+  public static Pair<Long, Long> widths(long x) {
+    return new Pair<>(BigInteger.valueOf(x).longValue() & 0xFFL, BigInteger.valueOf(x).longValue() * 3L);
+  }
+
+  /** Lean: `Fixtures.Regress.foldU16` (Fixtures/Regress.lean:181) */
+  public static long foldU16(List<Long> xs) {
+    return Rt.foldl(xs, 7L, (Long h, Long b) -> (((h * 31L) & 0xFFFFL) + (BigInteger.valueOf(b).longValue() & 0xFFFFL)) & 0xFFFFL);
   }
 }

@@ -91,7 +91,10 @@ def prims : List (Name × String) := [
   (``String.toListImpl, "string_to_list"), (``String.toList, "string_to_list"),
   (``String.mk, "string_of_list"), (``String.ofList, "string_of_list"),
   (``String.push, "string_push"), (``String.singleton, "string_singleton"),
-  (``String.splitOn, "string_split_on")
+  (``String.splitOn, "string_split_on"),
+  -- `ByteArray` is an `Array UInt8`; `toUTF8` is the string's UTF-8 bytes
+  (``String.toUTF8, "string_to_utf8"), (``String.toByteArray, "string_to_utf8"),
+  (``ByteArray.foldl, "array_foldl"), (``ByteArray.size, "array_size")
 ]
 
 /-- `Int` primitives (arbitrary precision; `/` and `%` are Euclidean). -/
@@ -120,6 +123,12 @@ value argument they return. -/
 def casts : List (Name × Nat) :=
   [(``Eq.ndrec, 1), (``Eq.rec, 1), (``Eq.ndrec_symm, 1), (``Eq.mpr, 0), (``Eq.mp, 0), (``cast, 0),
    (``id, 0), (``Decidable.decide, 0)]
+
+/-- `UInt<a>.toUInt<b>` (`a ≠ b`) as `(a, b)`. -/
+def uintConv? (n : Name) : Option (Nat × Nat) :=
+  let ws := [8, 16, 32, 64]
+  ws.findSome? fun a => ws.findSome? fun b =>
+    if a != b && n == (Name.mkSimple s!"UInt{a}").str s!"toUInt{b}" then some (a, b) else none
 
 def primOf? (n : Name) : Option String :=
   prims.lookup n <|> intPrims.lookup n <|> uintPrims.lookup n
@@ -226,7 +235,7 @@ def effectTypes : List Name :=
   [``IO.RealWorld, ``EStateM, ``EIO, ``BaseIO, ``ST, ``Task, ``IO.Ref, ``ST.Ref]
 
 /-- Runtime-internal types that only Lean's own fast paths use. -/
-def internalTypes : List Name := [``ByteArray, ``FloatArray, ``USize, ``Thunk]
+def internalTypes : List Name := [``FloatArray, ``USize, ``Thunk]
 
 /-! ## Errors -/
 
@@ -380,6 +389,7 @@ partial def lowerTy (fvars : Std.HashMap FVarId String) (bvars : List String) (e
     | ``UInt64, #[] => return .uint 64
     | ``List, #[a] => return .list (← go a)
     | ``Array, #[a] => return .array (← go a)
+    | ``ByteArray, #[] => return .array (.uint 8)
     | ``Option, #[a] =>
       if nullable a then
         throwError "`Option` of `{a}` is not supported yet: generated code represents `none` as `null`, so the nesting would collapse"
@@ -647,6 +657,10 @@ def lowerConst (n : Name) (args : Array (Arg .pure)) : FnM IR.Expr := do
     return .prim op (← valueArgs keep)
   if let some i := casts.lookup n then
     return ← applyConst n args fun vs => vs[i]?.getD (.lit .unit)
+  -- `UInt8.toUInt32` and the other width conversions: through `Nat`
+  -- (widening keeps the value, narrowing wraps)
+  if let some (a, b) := uintConv? n then
+    return ← applyConst n args fun vs => .prim s!"uint{b}_of_nat" [.prim s!"uint{a}_to_nat" vs]
   if let some op := primOf? n then
     if optionPrims.contains op then
       for a in args do

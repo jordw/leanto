@@ -6,7 +6,7 @@ use fixtures::fixtures::regress::{
     Labeled, Narrow, Pt, Wide, bump_a, case_params, cell, count_below, count_below2, differ,
     doubles, first_odd, foo_, foo_2, foo_both, is_odd, is_pow2, is_sublist, label_of, mk_item,
     narrow, neg_neg, neg_neg_lit, not_below, payload, row, same_list, same_nested, same_pts,
-    set_cell, square_root,
+    set_cell, square_root, utf8_sum, utf8_size, widths, fold_u16,
 };
 use fixtures::rt::{Int, List, Nat};
 use leanto_rs_tests::nats;
@@ -147,4 +147,14 @@ fn review_findings() {
         vec![foo_(n(3)), foo_2(n(3)), foo_both(n(3)), doubles(n(1), n(2))],
         vec![n(4), n(6), n(406), n(12)]
     );
+}
+
+#[test]
+fn utf8_bytes_and_uint_width_conversions() {
+    assert_eq!(
+        vec![utf8_sum("aé€𝄞".into()), utf8_size("aé€𝄞".into()), utf8_size(String::new())],
+        vec![Nat::from(1676), Nat::from(10), Nat::from(0)]
+    );
+    assert_eq!(widths(0xFFFF_FF01), (1, 0x2_FFFF_FD03));
+    assert_eq!(fold_u16([200u8, 255, 1].into_iter().collect()), 15427);
 }

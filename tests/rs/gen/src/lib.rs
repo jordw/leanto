@@ -9,15 +9,19 @@
     clippy::collapsible_if,
     clippy::collapsible_else_if,
     clippy::needless_bool,
-    clippy::manual_range_contains
+    clippy::manual_range_contains,
+    clippy::redundant_closure
 )]
 
 pub mod rt;
 
 pub mod examples {
     pub mod billing;
+    pub mod feature_flags;
+    pub mod money;
     pub mod paxos;
     pub mod raft;
+    pub mod validators;
 }
 pub mod fixtures {
     pub mod classes;
@@ -44,6 +48,7 @@ pub mod init {
         pub mod list {
             pub mod basic;
             pub mod basic_aux;
+            pub mod impl_;
         }
         pub mod option {
             pub mod basic;

@@ -376,6 +376,7 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "string_length", [s] => return (s!"{← expr s 19}.length", 19)
   | "char_to_nat", [c] | "char_val", [c] => return (s!"{← expr c 19}.ord", 19)
   | "string_to_list", [s] => return (s!"{← expr s 19}.chars", 19)
+  | "string_to_utf8", [s] => return (s!"{← expr s 19}.bytes", 19)
   | "string_of_list", [cs] => return (s!"{← expr cs 19}.join", 19)
   | "string_singleton", [c] => exprP c
   | "list_foldl", [f, init, xs] => withFn (← expr xs 19) "reduce" [init] f

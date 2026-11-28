@@ -81,4 +81,11 @@ class RegressTest {
     assertEquals(List.of("x1", "?"), List.of(Regress.labelOf(Regress.mkItem("x")), Regress.labelOf(new Regress.Labeled.Blank())));
     assertEquals(T.ns(4, 6, 406, 12), List.of(Regress.foo_(T.n(3)), Regress.foo_2(T.n(3)), Regress.fooBoth(T.n(3)), Regress.doubles(T.n(1), T.n(2))));
   }
+
+  @Test
+  void utf8BytesAndUIntWidthConversions() {
+    assertEquals(T.ns(1676, 10, 0), List.of(Regress.utf8Sum("aé€𝄞"), Regress.utf8Size("aé€𝄞"), Regress.utf8Size("")));
+    assertEquals(new leanto.rt.Pair<>(1L, 0x2_FFFF_FD03L), Regress.widths(0xFFFF_FF01L));
+    assertEquals(15427L, Regress.foldU16(List.of(200L, 255L, 1L)));
+  }
 }

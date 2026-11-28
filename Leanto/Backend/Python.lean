@@ -500,6 +500,7 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "string_length", [s] => return (s!"len({← expr s 1})", 16)
   | "char_to_nat", [c] | "char_val", [c] => return (s!"ord({← expr c 1})", 16)
   | "string_to_list", [s] => return (s!"tuple({← expr s 1})", 16)
+  | "string_to_utf8", [s] => return (s!"tuple({← expr s 19}.encode())", 16)
   | "string_of_list", [cs] => return (s!"\"\".join({← expr cs 1})", 16)
   | "string_singleton", [c] => exprP c
   | "list_foldl", [f, init, xs] =>

@@ -650,6 +650,11 @@ pub fn str_chars(s: &str) -> List<char> {
     s.chars().collect()
 }
 
+/// `String.toUTF8`: the string's UTF-8 bytes.
+pub fn str_utf8(s: &str) -> List<u8> {
+    s.bytes().collect()
+}
+
 /// `String.push`.
 pub fn str_push(mut s: String, c: char) -> String {
     s.push(c);

@@ -482,6 +482,7 @@ partial def synthPrim (ctx : Ctx) (op : String) (as : List IR.Expr) : Option Ty 
   | "char_to_nat" => some .nat
   | "char_val" => some (.uint 32)
   | "string_to_list" => some (.list .char)
+  | "string_to_utf8" => some (.array (.uint 8))
   | "string_of_list" | "string_push" | "string_singleton" => some .string
   | "string_split_on" => some (.list .string)
   | "panic" => arg 1
@@ -832,6 +833,7 @@ partial def prim (op : String) (as : List IR.Expr) (exp : Option Ty) (exact : Bo
   | "char_to_nat", [v] => rtCall "NatOf" [.call (.atom "uint64") [← a v (some .char)]]
   | "char_val", [v] => return .call (.atom "uint32") [← a v (some .char)]
   | "string_to_list", [v] => return .call (.atom "[]rune") [← a v (some .string)]
+  | "string_to_utf8", [v] => return .call (.atom "[]uint8") [← a v (some .string)]
   | "string_of_list", [v] => return .call (.atom "string") [← a v (some (.list .char))]
   | "string_push", [l, r] => return bin "+" (← x l (some .string)) (.call (.atom "string") [← a r (some .char)])
   | "string_singleton", [v] => return .call (.atom "string") [← a v (some .char)]

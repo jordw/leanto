@@ -267,3 +267,24 @@ export function fooBoth(n: bigint): bigint {
 export function doubles(double: bigint, double_: bigint): bigint {
   return double * 10n + double_;
 }
+
+/** Lean: `Fixtures.Regress.utf8Sum` (Fixtures/Regress.lean:175) */
+export function utf8Sum(s: string): bigint {
+  const x4 = Array.from(new TextEncoder().encode(s), BigInt);
+  return x4.reduce((acc: bigint, b: bigint): bigint => acc + b, 0n);
+}
+
+/** Lean: `Fixtures.Regress.utf8Size` (Fixtures/Regress.lean:177) */
+export function utf8Size(s: string): bigint {
+  return BigInt(Array.from(new TextEncoder().encode(s), BigInt).length);
+}
+
+/** Lean: `Fixtures.Regress.widths` (Fixtures/Regress.lean:179) */
+export function widths(x: bigint): readonly [bigint, bigint] {
+  return [BigInt.asUintN(8, x), BigInt.asUintN(64, BigInt.asUintN(64, x) * 3n)] as const;
+}
+
+/** Lean: `Fixtures.Regress.foldU16` (Fixtures/Regress.lean:181) */
+export function foldU16(xs: readonly bigint[]): bigint {
+  return xs.reduce((h: bigint, b: bigint): bigint => BigInt.asUintN(16, BigInt.asUintN(16, h * 31n) + BigInt.asUintN(16, b)), 7n);
+}

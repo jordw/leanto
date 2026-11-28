@@ -54,3 +54,9 @@ def test_review_findings() -> None:
     assert R.bump_a(R.Wide(a=1, b=2, c=3)) == R.Wide(a=2, b=2, c=3)
     assert [R.label_of(R.mk_item("x")), R.label_of(R.Blank())] == ["x1", "?"]
     assert [R.foo_(3), R.foo_2(3), R.foo_both(3), R.doubles(1, 2)] == [4, 6, 406, 12]
+
+
+def test_utf8_bytes_and_uint_width_conversions() -> None:
+    assert [R.utf8_sum("aé€𝄞"), R.utf8_size("aé€𝄞"), R.utf8_size("")] == [1676, 10, 0]
+    assert R.widths(0xFFFF_FF01) == (1, 0x2_FFFF_FD03)
+    assert R.fold_u16((200, 255, 1)) == 15427

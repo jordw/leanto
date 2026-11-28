@@ -265,3 +265,24 @@ def foo_both(n: int) -> int:
 def doubles(double: int, double_: int) -> int:
     """Lean: `Fixtures.Regress.doubles` (Fixtures/Regress.lean:165)."""
     return double * 10 + double_
+
+
+def utf8_sum(s: str) -> int:
+    """Lean: `Fixtures.Regress.utf8Sum` (Fixtures/Regress.lean:175)."""
+    x4 = tuple((s).encode())
+    return functools.reduce(lambda acc, b: acc + b, x4, 0)
+
+
+def utf8_size(s: str) -> int:
+    """Lean: `Fixtures.Regress.utf8Size` (Fixtures/Regress.lean:177)."""
+    return len(tuple((s).encode()))
+
+
+def widths(x: int) -> tuple[int, int]:
+    """Lean: `Fixtures.Regress.widths` (Fixtures/Regress.lean:179)."""
+    return (x & 0xFF, ((x & 0xFFFF_FFFF_FFFF_FFFF) * 3) & 0xFFFF_FFFF_FFFF_FFFF)
+
+
+def fold_u16(xs: tuple[int, ...]) -> int:
+    """Lean: `Fixtures.Regress.foldU16` (Fixtures/Regress.lean:181)."""
+    return functools.reduce(lambda h, b: (((h * 31) & 0xFFFF) + (b & 0xFFFF)) & 0xFFFF, xs, 7)

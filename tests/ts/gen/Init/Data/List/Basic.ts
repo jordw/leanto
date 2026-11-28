@@ -38,6 +38,24 @@ export function List_appendTR<A>(as2: readonly A[], bs: readonly A[]): readonly 
   return List_reverseAux([...as2].reverse(), bs);
 }
 
+/** Lean: `List.dropWhile` (Init/Data/List/Basic.lean:990) */
+export function List_dropWhile<A>(p: ((a0: A) => boolean), x: readonly A[]): readonly A[] {
+  let i: number = 0;
+  while (true) {
+    if (i >= x.length) {
+      return x.slice(i);
+    } else {
+      const head: A = x[i]!;
+      if (p(head)) {
+        i = i + 1;
+        continue;
+      } else {
+        return x.slice(i);
+      }
+    }
+  }
+}
+
 /** Lean: `List.findIdx?` (Init/Data/List/Basic.lean:1717) */
 export function List_findIdx_<A>(p: ((a0: A) => boolean), l: readonly A[]): bigint | null {
   return List_findIdx__go(p, l, 0n);

@@ -263,5 +263,26 @@ module Fixtures
     def doubles(double, double_)
       double * 10 + double_
     end
+
+    # Lean: `Fixtures.Regress.utf8Sum` (Fixtures/Regress.lean:175)
+    def utf8_sum(s)
+      x4 = s.bytes
+      Leanto::Rt.array_foldl(->(acc, b) { acc + b }, 0, x4, 0, x4.length)
+    end
+
+    # Lean: `Fixtures.Regress.utf8Size` (Fixtures/Regress.lean:177)
+    def utf8_size(s)
+      s.bytes.length
+    end
+
+    # Lean: `Fixtures.Regress.widths` (Fixtures/Regress.lean:179)
+    def widths(x)
+      [x & 0xFF, ((x & 0xFFFF_FFFF_FFFF_FFFF) * 3) & 0xFFFF_FFFF_FFFF_FFFF]
+    end
+
+    # Lean: `Fixtures.Regress.foldU16` (Fixtures/Regress.lean:181)
+    def fold_u16(xs)
+      xs.reduce(7) { |h, b| (((h * 31) & 0xFFFF) + (b & 0xFFFF)) & 0xFFFF }
+    end
   end
 end

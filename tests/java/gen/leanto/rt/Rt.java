@@ -85,6 +85,13 @@ public final class Rt {
     return s.codePoints().boxed().toList();
   }
 
+  /** `String.toUTF8`: the string's UTF-8 bytes, as `UInt8` values. */
+  public static List<Long> stringToUtf8(String s) {
+    List<Long> out = new ArrayList<>();
+    for (byte b : s.getBytes(java.nio.charset.StandardCharsets.UTF_8)) out.add((long) (b & 0xff));
+    return Collections.unmodifiableList(out);
+  }
+
   /** `String.mk`/`String.ofList`. */
   public static String stringOfList(List<Integer> cs) {
     StringBuilder b = new StringBuilder();

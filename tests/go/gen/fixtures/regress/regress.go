@@ -291,3 +291,28 @@ func FooBoth(n rt.Nat) rt.Nat {
 func Doubles(double rt.Nat, double_ rt.Nat) rt.Nat {
 	return double.Mul(rt.NatOf(10)).Add(double_)
 }
+
+// Utf8Sum is Lean's `Fixtures.Regress.utf8Sum` (Fixtures/Regress.lean:175).
+func Utf8Sum(s string) rt.Nat {
+	x4 := []uint8(s)
+	return rt.Foldl(x4, rt.NatOf(0), func(acc rt.Nat, b uint8) rt.Nat {
+		return acc.Add(rt.NatOf(uint64(b)))
+	})
+}
+
+// Utf8Size is Lean's `Fixtures.Regress.utf8Size` (Fixtures/Regress.lean:177).
+func Utf8Size(s string) rt.Nat {
+	return rt.Len([]uint8(s))
+}
+
+// Widths is Lean's `Fixtures.Regress.widths` (Fixtures/Regress.lean:179).
+func Widths(x uint32) rt.Pair[uint8, uint64] {
+	return rt.PairOf(uint8(rt.NatOf(uint64(x)).Low64()), rt.NatOf(uint64(x)).Low64()*3)
+}
+
+// FoldU16 is Lean's `Fixtures.Regress.foldU16` (Fixtures/Regress.lean:181).
+func FoldU16(xs []uint8) uint16 {
+	return rt.Foldl(xs, uint16(7), func(h uint16, b uint8) uint16 {
+		return h*31 + uint16(rt.NatOf(uint64(b)).Low64())
+	})
+}
