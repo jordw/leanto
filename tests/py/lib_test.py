@@ -1,8 +1,8 @@
-"""Library coverage (Examples/Lib.lean; port of tests/ts/lib.test.ts): native
+"""Library coverage (Fixtures/Lib.lean; port of tests/ts/lib.test.ts): native
 mappings and library functions translated from their Lean definitions."""
 
-from gen.examples import lib as L
-from gen.examples import spike as S
+from gen.fixtures import lib as L
+from gen.fixtures import spike as S
 
 ORDERS = (
     L.Order(id="a", cents=100, paid=True),

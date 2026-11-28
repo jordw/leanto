@@ -1,8 +1,8 @@
-"""Regressions found by the VERINA corpus (Examples/Regress.lean,
+"""Regressions found by the VERINA corpus (Fixtures/Regress.lean,
 corpus/REPORT.md; port of tests/ts/regress.test.ts). Expected values are
 Lean's own (`#eval`)."""
 
-from gen.examples import regress as R
+from gen.fixtures import regress as R
 
 
 def pt(x: int, y: int) -> R.Pt:

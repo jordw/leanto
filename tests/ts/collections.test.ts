@@ -1,4 +1,4 @@
-// Std.HashMap and Array library functions (Examples/Collections.lean).
+// Std.HashMap and Array library functions (Fixtures/Collections.lean).
 // Expected values are Lean's own (`#eval`).
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import {
   allPos, anyBig, bump, countOf, dropAt, edit, evens, getOr, lastOf, lookup, lookupOr, ofPairs, slice,
   sortByKey, sortDesc, sortStrict, sumAll, sumRange, tally,
-} from "./gen/Examples/Collections.ts";
+} from "./gen/Fixtures/Collections.ts";
 
 test("HashMap: insert, getD, get? (m[k]?) on a native map", () => {
   assert.equal(countOf(["a", "b", "a", "c", "a"], "a"), 3n);

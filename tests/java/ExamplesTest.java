@@ -3,7 +3,7 @@
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import examples.Billing;
-import examples.Spike;
+import fixtures.Spike;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.List;

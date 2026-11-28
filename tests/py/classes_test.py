@@ -1,8 +1,8 @@
-"""Type classes (Examples/Classes.lean; port of tests/ts/classes.test.ts):
+"""Type classes (Fixtures/Classes.lean; port of tests/ts/classes.test.ts):
 dictionaries for user instances and generic functions, native code for
 builtin instances."""
 
-from gen.examples import classes as C
+from gen.fixtures import classes as C
 from gen.init.prelude import BEq
 
 

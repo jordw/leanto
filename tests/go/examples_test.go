@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"leanto.gen/examples/billing"
-	"leanto.gen/examples/spike"
+	"leanto.gen/fixtures/spike"
 	"leanto.gen/rt"
 )
 

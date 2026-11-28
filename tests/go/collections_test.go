@@ -1,11 +1,11 @@
-// Std.HashMap and Array library functions (Examples/Collections.lean; port of
+// Std.HashMap and Array library functions (Fixtures/Collections.lean; port of
 // tests/ts/collections.test.ts). Expected values are Lean's own (`#eval`).
 package tests
 
 import (
 	"testing"
 
-	"leanto.gen/examples/collections"
+	"leanto.gen/fixtures/collections"
 	"leanto.gen/rt"
 )
 

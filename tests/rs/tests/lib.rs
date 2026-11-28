@@ -1,13 +1,13 @@
-//! Library coverage (Examples/Lib.lean; port of tests/ts/lib.test.ts):
+//! Library coverage (Fixtures/Lib.lean; port of tests/ts/lib.test.ts):
 //! native mappings and library functions translated from their Lean
 //! definitions.
 
-use examples::examples::lib::{
+use fixtures::fixtures::lib::{
     Order, add_one_to, all_paid, cents_of, doubled, first_id, label, last_cents, pair_sums, split,
     three, unpaid_total,
 };
-use examples::examples::spike::{last_or, pair_products};
-use examples::rt::{List, Nat};
+use fixtures::fixtures::spike::{last_or, pair_products};
+use fixtures::rt::{List, Nat};
 use leanto_rs_tests::nats;
 
 fn order(id: &str, cents: u64, paid: bool) -> Order {

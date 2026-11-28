@@ -3,11 +3,11 @@
 //! own run of the same seed exactly (tests/vectors/raft.json, from
 //! tests/vectors/Raft.lean).
 
-use examples::examples::raft::{
+use fixtures::examples::raft::{
     Cluster, Config, cluster_election_safety, cluster_leader_completeness, cluster_leaders,
     cluster_log_matching, cluster_state_machine_safety, node_committed, simulate,
 };
-use examples::rt::Nat;
+use fixtures::rt::Nat;
 use leanto_rs_tests::{nat, s, vectors};
 use serde_json::{Value, json};
 

@@ -85,3 +85,21 @@ pub fn inst_decidable_eq_list<A: Clone + 'static>(inst: Arc<dyn Fn(A, A) -> bool
         }
     }
 }
+
+/// Lean: `List.lengthTRAux` (Init/Prelude.lean:3205)
+pub fn list_length_tr_aux<A: Clone>(x: List<A>, mut x2: Nat) -> Nat {
+    let mut i = 0;
+    loop {
+        if i >= x.len() {
+            return x2;
+        } else {
+            (i, x2) = (i + 1, x2 + 1);
+            continue;
+        }
+    }
+}
+
+/// Lean: `List.lengthTR` (Init/Prelude.lean:3210)
+pub fn list_length_tr<A: Clone>(as2: List<A>) -> Nat {
+    list_length_tr_aux(as2, Nat::from(0))
+}

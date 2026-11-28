@@ -1,6 +1,6 @@
 //! Helpers shared by the tests in `tests/`.
 
-use examples::rt::{Int, List, Nat};
+use fixtures::rt::{Int, List, Nat};
 use serde_json::Value;
 
 /// A `Nat` from decimal digits (the JSON encoding, plan.md §3.5).

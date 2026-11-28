@@ -1,12 +1,12 @@
-//! Regressions found by the VERINA corpus (Examples/Regress.lean,
+//! Regressions found by the VERINA corpus (Fixtures/Regress.lean,
 //! corpus/REPORT.md; port of tests/ts/regress.test.ts). Expected values are
 //! Lean's own (`#eval`).
 
-use examples::examples::regress::{
+use fixtures::fixtures::regress::{
     Pt, case_params, cell, count_below, count_below2, differ, first_odd, is_odd, is_pow2,
     is_sublist, not_below, row, same_list, same_nested, same_pts, set_cell, square_root,
 };
-use examples::rt::{Int, List, Nat};
+use fixtures::rt::{Int, List, Nat};
 use leanto_rs_tests::nats;
 
 fn ints(xs: &[i64]) -> List<Int> {

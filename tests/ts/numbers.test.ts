@@ -1,11 +1,11 @@
-// Int and fixed-width integers (Examples/Numbers.lean). Expected values are
+// Int and fixed-width integers (Fixtures/Numbers.lean). Expected values are
 // Lean's: `#eval (-7 : Int) / 2 = -4`, `(-7 : Int) % 2 = 1`, and so on.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import {
   absDiff, clampToNat, divMod, intOps, isNeg, mix, natToU16, sign, u8ToNat, udiv, wrap64, wrap8,
-} from "./gen/Examples/Numbers.ts";
+} from "./gen/Fixtures/Numbers.ts";
 
 test("Int / and % are Euclidean, and zero-safe", () => {
   assert.deepEqual(divMod(7n, 2n), [3n, 1n]);

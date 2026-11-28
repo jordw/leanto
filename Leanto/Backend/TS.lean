@@ -44,7 +44,7 @@ def sanitize (s : String) : String :=
   String.ofList (s.toList.map fun c => if c.isAlphanum || c == '_' then c else '_')
 
 /-- TS identifier of a declaration of module `mod`: the name relative to the
-module's namespace, components joined by `_` (`Examples.Spike.PosNat.one` →
+module's namespace, components joined by `_` (`Fixtures.Spike.PosNat.one` →
 `PosNat_one`). -/
 partial def declIdent (mod n : Name) : String :=
   -- a compiler specialisation `f._at_.g.spec_N`: name it after `g` and `f`

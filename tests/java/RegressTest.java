@@ -1,9 +1,9 @@
-// Regressions found by the VERINA corpus (Examples/Regress.lean,
+// Regressions found by the VERINA corpus (Fixtures/Regress.lean,
 // corpus/REPORT.md; port of tests/ts/regress.test.ts). Expected values are
 // Lean's own (`#eval`).
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import examples.Regress;
+import fixtures.Regress;
 import java.math.BigInteger;
 import java.util.List;
 import java.util.Optional;

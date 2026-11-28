@@ -1,7 +1,7 @@
-"""Std.HashMap and Array library functions (Examples/Collections.lean; port of
+"""Std.HashMap and Array library functions (Fixtures/Collections.lean; port of
 tests/ts/collections.test.ts). Expected values are Lean's own (`#eval`)."""
 
-from gen.examples import collections as C
+from gen.fixtures import collections as C
 
 
 def test_hash_map_insert_get_d_get_on_a_native_map() -> None:

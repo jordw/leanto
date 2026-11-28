@@ -1,121 +1,154 @@
-import Lean
+import Fixtures.Semantics
 
-/-! Conformance vectors for the semantics every runtime must preserve
-(plan.md §3.4), computed by Lean: `Nat` subtraction truncates, division and
-modulo by zero, Euclidean `Int` `/` and `%`, `UIntN` wrapping and shifts
-modulo the width, `String.length` in code points. Operands cross the
-64-bit boundaries where a runtime's fast path switches to big integers.
-JSON as in §3.5: integers are decimal strings. -/
+/-! Conformance vectors for `Fixtures.Semantics` (docs/design.md §3.4): Lean's
+own results on edge-case inputs. JSON as in §3.5: every integer a decimal
+string; a tuple (right-nested `Prod`) a flat array; an enum its constructor
+name. Each case is `{"fn", "args", "result"}`, one per line so diffs stay
+readable. Operands cross the 64-bit boundaries where a runtime's fast path
+switches to big integers. Every language's test suite replays this file. -/
 
-open Lean
+open Lean Fixtures.Semantics
 
-def str (n : Int) : Json := .str (toString n)
+def n (k : Nat) : Json := .str (toString k)
+def i (k : Int) : Json := .str (toString k)
+def tup (xs : List Json) : Json := .arr xs.toArray
+def case (fn : String) (args : List Json) (result : Json) : Json :=
+  Json.mkObj [("fn", .str fn), ("args", .arr args.toArray), ("result", result)]
 
-def case (op : String) (args : List Int) (r : Int) : Json :=
-  Json.mkObj [("op", .str op), ("args", .arr (args.map str).toArray), ("result", str r)]
+def dedup [BEq α] (xs : List α) : List α := xs.foldl (fun acc x => if acc.contains x then acc else acc ++ [x]) []
 
-def nats : List Nat :=
-  [0, 1, 3, 5, 7, 256, 2 ^ 32 - 1, 2 ^ 63, 2 ^ 64 - 2, 2 ^ 64 - 1, 2 ^ 64, 2 ^ 64 + 1, 2 ^ 128 + 7,
-   3 ^ 50]
+def nats : List Nat := dedup
+  [0, 1, 2, 3, 5, 7, 10, 17, 256, 12345, 2 ^ 32 - 1, 2 ^ 63, 2 ^ 64 - 2, 2 ^ 64 - 1, 2 ^ 64, 2 ^ 64 + 1,
+   2 ^ 64 + 5, 2 ^ 65 + 3, 2 ^ 70, 2 ^ 70 + 3, 2 ^ 100, 2 ^ 128 - 1, 2 ^ 128 + 7, 3 ^ 50, 10 ^ 30]
 
-def ints : List Int :=
-  [0, 1, -1, 2, -2, 7, -7, 2 ^ 62, 2 ^ 63 - 1, -(2 ^ 63), -(2 ^ 63) + 1, 2 ^ 63, -(2 ^ 63) - 1,
-   2 ^ 64 + 5, -(2 ^ 64) - 5, -(3 ^ 45)]
+def ints : List Int := dedup
+  [0, 1, -1, 2, -2, 3, -3, 5, -5, 6, -6, 7, -7, 10, -10, 36, 2 ^ 62, 2 ^ 63 - 1, -(2 ^ 63), -(2 ^ 63) + 1,
+   2 ^ 63, -(2 ^ 63) - 1, 2 ^ 64, 2 ^ 64 + 5, -(2 ^ 64) - 5, 2 ^ 65, -(3 ^ 45), 10 ^ 30, -(10 ^ 30) - 7]
 
-def natCases : List Json := Id.run do
-  let mut out := #[]
+def natShiftAmounts : List Nat := [0, 1, 3, 31, 63, 64, 65, 99, 100, 130]
+
+/-- Operands of `UInt<bits>`, as `Nat`s below `2^bits`. -/
+def uvals (bits : Nat) : List Nat := dedup (([0, 1, 2, 3, 5, 7, 9, 77, 128, 200, 255, 2 ^ (bits - 1),
+  2 ^ bits - 2, 2 ^ bits - 1] ++ (match bits with
+  | 32 => [2 ^ 31, 0x12345678, 0xFFFF_FFFF]
+  | 64 => [2 ^ 32, 6364136223846793005, 0xFFFF_FFFF_FFFF_FFF0, 0x8000_0000_0000_0000, 1000]
+  | _ => [])).map (· % 2 ^ bits))
+
+/-- Shift amounts: below, at and beyond the width. -/
+def shifts (bits : Nat) : List Nat := dedup [0, 1, 3, 4, 31, 32, 33, 40, 63, 64, 65, 130, 200, 255,
+  bits - 1, bits, bits + 1, 2 * bits + 3]
+
+def strings : List String := ["", "a", "abc", "é", "e\u0301", "👍é", "🇫🇷", "日本語",
+  "a\u0000b", "𝔸𝔹", "𝄞x", "a𝄞b"]
+
+def cases : List Json := Id.run do
+  let mut out : Array Json := #[]
   for a in nats do
     for b in nats do
-      out := out.push (case "nat_add" [a, b] ((a + b : Nat)))
-      out := out.push (case "nat_sub" [a, b] ((a - b : Nat)))
-      out := out.push (case "nat_mul" [a, b] ((a * b : Nat)))
-      out := out.push (case "nat_div" [a, b] ((a / b : Nat)))
-      out := out.push (case "nat_mod" [a, b] ((a % b : Nat)))
-      out := out.push (case "nat_lt" [a, b] (if a < b then 1 else 0))
-    for s in ([0, 1, 31, 63, 64, 65, 100] : List Nat) do
-      out := out.push (case "nat_shr" [a, s] ((a >>> s : Nat)))
-      out := out.push (case "nat_shl" [a, s] ((a <<< s : Nat)))
-  return out.toList
-
-def intCases : List Json := Id.run do
-  let mut out := #[]
+      let (s, d, p, q, r) := natArith a b
+      out := out.push (case "natArith" [n a, n b] (tup [n s, n d, n p, n q, n r]))
+      let (lt, le, mx, mn) := natCmp a b
+      out := out.push (case "natCmp" [n a, n b] (tup [.bool lt, .bool le, n mx, n mn]))
+    for k in natShiftAmounts do
+      let (r, l) := natShifts a k
+      out := out.push (case "natShifts" [n a, n k] (tup [n r, n l]))
   for a in ints do
-    out := out.push (case "int_neg" [a] (-a))
-    out := out.push (case "int_to_nat" [a] a.toNat)
-    out := out.push (case "int_nat_abs" [a] a.natAbs)
+    let (ng, tn, ab) := intUnary a
+    out := out.push (case "intUnary" [i a] (tup [i ng, n tn, n ab]))
     for b in ints do
-      out := out.push (case "int_add" [a, b] (a + b))
-      out := out.push (case "int_sub" [a, b] (a - b))
-      out := out.push (case "int_mul" [a, b] (a * b))
-      out := out.push (case "int_div" [a, b] (a / b))
-      out := out.push (case "int_mod" [a, b] (a % b))
-      out := out.push (case "int_lt" [a, b] (if a < b then 1 else 0))
+      let (s, d, p, q, r) := intArith a b
+      out := out.push (case "intArith" [i a, i b] (tup [i s, i d, i p, i q, i r]))
+      let (lt, le) := intCmp a b
+      out := out.push (case "intCmp" [i a, i b] (tup [.bool lt, .bool le]))
+  for a in uvals 8 do
+    let x := a.toUInt8
+    let (nt, tn) := u8Unary x
+    out := out.push (case "u8Unary" [n a] (tup [n nt.toNat, n tn]))
+    for b in uvals 8 do
+      let y := b.toUInt8
+      let (s, d, p, q, r) := u8Arith x y
+      out := out.push (case "u8Arith" [n a, n b] (tup [n s.toNat, n d.toNat, n p.toNat, n q.toNat, n r.toNat]))
+      let (c, o, e, l, h) := u8Bits x y
+      out := out.push (case "u8Bits" [n a, n b] (tup [n c.toNat, n o.toNat, n e.toNat, n l.toNat, n h.toNat]))
+      let (lt, le) := u8Cmp x y
+      out := out.push (case "u8Cmp" [n a, n b] (tup [.bool lt, .bool le]))
+    for k in shifts 8 do
+      let (c, o, e, l, h) := u8Bits x k.toUInt8
+      out := out.push (case "u8Bits" [n a, n k.toUInt8.toNat] (tup [n c.toNat, n o.toNat, n e.toNat, n l.toNat, n h.toNat]))
+  for k in nats do
+    out := out.push (case "u8OfNat" [n k] (n (u8OfNat k).toNat))
+  for a in uvals 16 do
+    let x := a.toUInt16
+    let (nt, tn) := u16Unary x
+    out := out.push (case "u16Unary" [n a] (tup [n nt.toNat, n tn]))
+    for b in uvals 16 do
+      let y := b.toUInt16
+      let (s, d, p, q, r) := u16Arith x y
+      out := out.push (case "u16Arith" [n a, n b] (tup [n s.toNat, n d.toNat, n p.toNat, n q.toNat, n r.toNat]))
+      let (c, o, e, l, h) := u16Bits x y
+      out := out.push (case "u16Bits" [n a, n b] (tup [n c.toNat, n o.toNat, n e.toNat, n l.toNat, n h.toNat]))
+      let (lt, le) := u16Cmp x y
+      out := out.push (case "u16Cmp" [n a, n b] (tup [.bool lt, .bool le]))
+    for k in shifts 16 do
+      let (c, o, e, l, h) := u16Bits x k.toUInt16
+      out := out.push (case "u16Bits" [n a, n k.toUInt16.toNat] (tup [n c.toNat, n o.toNat, n e.toNat, n l.toNat, n h.toNat]))
+  for k in nats do
+    out := out.push (case "u16OfNat" [n k] (n (u16OfNat k).toNat))
+  for a in uvals 32 do
+    let x := a.toUInt32
+    let (nt, tn) := u32Unary x
+    out := out.push (case "u32Unary" [n a] (tup [n nt.toNat, n tn]))
+    for b in uvals 32 do
+      let y := b.toUInt32
+      let (s, d, p, q, r) := u32Arith x y
+      out := out.push (case "u32Arith" [n a, n b] (tup [n s.toNat, n d.toNat, n p.toNat, n q.toNat, n r.toNat]))
+      let (c, o, e, l, h) := u32Bits x y
+      out := out.push (case "u32Bits" [n a, n b] (tup [n c.toNat, n o.toNat, n e.toNat, n l.toNat, n h.toNat]))
+      let (lt, le) := u32Cmp x y
+      out := out.push (case "u32Cmp" [n a, n b] (tup [.bool lt, .bool le]))
+    for k in shifts 32 do
+      let (c, o, e, l, h) := u32Bits x k.toUInt32
+      out := out.push (case "u32Bits" [n a, n k.toUInt32.toNat] (tup [n c.toNat, n o.toNat, n e.toNat, n l.toNat, n h.toNat]))
+  for k in nats do
+    out := out.push (case "u32OfNat" [n k] (n (u32OfNat k).toNat))
+  for a in uvals 64 do
+    let x := a.toUInt64
+    let (nt, tn) := u64Unary x
+    out := out.push (case "u64Unary" [n a] (tup [n nt.toNat, n tn]))
+    for b in uvals 64 do
+      let y := b.toUInt64
+      let (s, d, p, q, r) := u64Arith x y
+      out := out.push (case "u64Arith" [n a, n b] (tup [n s.toNat, n d.toNat, n p.toNat, n q.toNat, n r.toNat]))
+      let (c, o, e, l, h) := u64Bits x y
+      out := out.push (case "u64Bits" [n a, n b] (tup [n c.toNat, n o.toNat, n e.toNat, n l.toNat, n h.toNat]))
+      let (lt, le) := u64Cmp x y
+      out := out.push (case "u64Cmp" [n a, n b] (tup [.bool lt, .bool le]))
+    for k in shifts 64 do
+      let (c, o, e, l, h) := u64Bits x k.toUInt64
+      out := out.push (case "u64Bits" [n a, n k.toUInt64.toNat] (tup [n c.toNat, n o.toNat, n e.toNat, n l.toNat, n h.toNat]))
+  for k in nats do
+    out := out.push (case "u64OfNat" [n k] (n (u64OfNat k).toNat))
+  let big : UInt64 := 0xFFFF_FFFF_FFFF_FFF0
+  let half : UInt64 := 0x8000_0000_0000_0000
+  for (xs, ys) in [([1000, big, 5, half], [1000, big, 6, half]), ([], []), ([half], [half, 1])] do
+    out := out.push (case "u64PairsEq" [tup (xs.map (n ·.toNat)), tup (ys.map (n ·.toNat))]
+      (tup ((u64PairsEq xs ys).map .bool)))
+  for s in strings do
+    out := out.push (case "strLen" [.str s] (n (strLen s)))
+  for (c, name) in [(Color.red, "red"), (.green, "green"), (.blue, "blue")] do
+    for k in [0, 5, 2 ^ 64] do
+      out := out.push (case "pick" [.str name, n k] (n (pick c k)))
+  for k in [0, 1, 2, 5, 100] do
+    let (x, y) := swapLoop k 10 20
+    out := out.push (case "swapLoop" [n k, n 10, n 20] (tup [n x, n y]))
+  for xs in [[], [1, 2, 3], [5, 0, 7], [1, 5, 3], [2 ^ 64, 1]] do
+    out := out.push (case "captureLoop" [tup (xs.map n)] (n (captureLoop xs)))
+    out := out.push (case "closures" [tup (xs.map n)] (tup ((closures xs).map n)))
+    out := out.push (case "selfRefs" [tup (xs.map n)] (tup ((selfRefs xs).map n)))
+    for y in [0, 4, 10] do
+      out := out.push (case "adders" [tup (xs.map n), n y] (tup ((adders xs y).map n)))
+      out := out.push (case "pickers" [tup (xs.map n), n y] (tup ((pickers xs y).map n)))
   return out.toList
 
-/-- `UInt<bits>` operations; operands are `Nat`s reduced by `ofNat`. -/
-def uintCases (bits : Nat) (add sub mul div mod shl shr land lor xor : Nat → Nat → Nat)
-    (not ofNat : Nat → Nat) : List Json := Id.run do
-  let vals : List Nat := [0, 1, 3, 2 ^ (bits - 1), 2 ^ bits - 2, 2 ^ bits - 1, 77, 200]
-  let shifts : List Nat := [0, 1, 3, bits - 1, bits, bits + 1, 2 * bits + 3, 255]
-  let mut out := #[]
-  let op (n : String) := s!"uint{bits}_{n}"
-  for a in vals do
-    out := out.push (case (op "not") [a] (not a))
-    for b in vals do
-      out := out.push (case (op "add") [a, b] (add a b))
-      out := out.push (case (op "sub") [a, b] (sub a b))
-      out := out.push (case (op "mul") [a, b] (mul a b))
-      out := out.push (case (op "div") [a, b] (div a b))
-      out := out.push (case (op "mod") [a, b] (mod a b))
-      out := out.push (case (op "and") [a, b] (land a b))
-      out := out.push (case (op "or") [a, b] (lor a b))
-      out := out.push (case (op "xor") [a, b] (xor a b))
-    for s in shifts do
-      out := out.push (case (op "shl") [a, s % 2 ^ bits] (shl a s))
-      out := out.push (case (op "shr") [a, s % 2 ^ bits] (shr a s))
-  for n in nats do
-    out := out.push (case (op "of_nat") [n] (ofNat n))
-  return out.toList
-
-def u8 := uintCases 8
-  (fun a b => (a.toUInt8 + b.toUInt8).toNat) (fun a b => (a.toUInt8 - b.toUInt8).toNat)
-  (fun a b => (a.toUInt8 * b.toUInt8).toNat) (fun a b => (a.toUInt8 / b.toUInt8).toNat)
-  (fun a b => (a.toUInt8 % b.toUInt8).toNat) (fun a b => (a.toUInt8 <<< b.toUInt8).toNat)
-  (fun a b => (a.toUInt8 >>> b.toUInt8).toNat) (fun a b => (a.toUInt8 &&& b.toUInt8).toNat)
-  (fun a b => (a.toUInt8 ||| b.toUInt8).toNat) (fun a b => (a.toUInt8 ^^^ b.toUInt8).toNat)
-  (fun a => (~~~a.toUInt8).toNat) (fun a => a.toUInt8.toNat)
-
-def u16 := uintCases 16
-  (fun a b => (a.toUInt16 + b.toUInt16).toNat) (fun a b => (a.toUInt16 - b.toUInt16).toNat)
-  (fun a b => (a.toUInt16 * b.toUInt16).toNat) (fun a b => (a.toUInt16 / b.toUInt16).toNat)
-  (fun a b => (a.toUInt16 % b.toUInt16).toNat) (fun a b => (a.toUInt16 <<< b.toUInt16).toNat)
-  (fun a b => (a.toUInt16 >>> b.toUInt16).toNat) (fun a b => (a.toUInt16 &&& b.toUInt16).toNat)
-  (fun a b => (a.toUInt16 ||| b.toUInt16).toNat) (fun a b => (a.toUInt16 ^^^ b.toUInt16).toNat)
-  (fun a => (~~~a.toUInt16).toNat) (fun a => a.toUInt16.toNat)
-
-def u32 := uintCases 32
-  (fun a b => (a.toUInt32 + b.toUInt32).toNat) (fun a b => (a.toUInt32 - b.toUInt32).toNat)
-  (fun a b => (a.toUInt32 * b.toUInt32).toNat) (fun a b => (a.toUInt32 / b.toUInt32).toNat)
-  (fun a b => (a.toUInt32 % b.toUInt32).toNat) (fun a b => (a.toUInt32 <<< b.toUInt32).toNat)
-  (fun a b => (a.toUInt32 >>> b.toUInt32).toNat) (fun a b => (a.toUInt32 &&& b.toUInt32).toNat)
-  (fun a b => (a.toUInt32 ||| b.toUInt32).toNat) (fun a b => (a.toUInt32 ^^^ b.toUInt32).toNat)
-  (fun a => (~~~a.toUInt32).toNat) (fun a => a.toUInt32.toNat)
-
-def u64 := uintCases 64
-  (fun a b => (a.toUInt64 + b.toUInt64).toNat) (fun a b => (a.toUInt64 - b.toUInt64).toNat)
-  (fun a b => (a.toUInt64 * b.toUInt64).toNat) (fun a b => (a.toUInt64 / b.toUInt64).toNat)
-  (fun a b => (a.toUInt64 % b.toUInt64).toNat) (fun a b => (a.toUInt64 <<< b.toUInt64).toNat)
-  (fun a b => (a.toUInt64 >>> b.toUInt64).toNat) (fun a b => (a.toUInt64 &&& b.toUInt64).toNat)
-  (fun a b => (a.toUInt64 ||| b.toUInt64).toNat) (fun a b => (a.toUInt64 ^^^ b.toUInt64).toNat)
-  (fun a => (~~~a.toUInt64).toNat) (fun a => a.toUInt64.toNat)
-
-def strings : List String := ["", "abc", "é", "👍é", "日本語", "a\u0301", "𝄞x"]
-
-/-- One case per line, so that diffs stay readable. -/
-def jsonSection (name : String) (cases : List Json) : String :=
-  s!"\"{name}\": [\n" ++ ",\n".intercalate (cases.map (·.compress)) ++ "\n]"
-
-def main : IO Unit := do
-  let lens := strings.map fun s => Json.mkObj [("s", .str s), ("length", str s.length)]
-  IO.println ("{" ++ ",\n".intercalate [jsonSection "nat" natCases, jsonSection "int" intCases,
-    jsonSection "uint" (u8 ++ u16 ++ u32 ++ u64), jsonSection "stringLength" lens] ++ "}")
+def main : IO Unit :=
+  IO.println ("[\n" ++ ",\n".intercalate (cases.map (·.compress)) ++ "\n]")

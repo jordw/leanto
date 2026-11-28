@@ -1,8 +1,8 @@
-// Std.HashMap and Array library functions (Examples/Collections.lean; port of
+// Std.HashMap and Array library functions (Fixtures/Collections.lean; port of
 // tests/ts/collections.test.ts). Expected values are Lean's own (`#eval`).
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import examples.Collections;
+import fixtures.Collections;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.List;

@@ -1,11 +1,11 @@
-// Type classes (Examples/Classes.lean): dictionaries for user instances and
+// Type classes (Fixtures/Classes.lean): dictionaries for user instances and
 // generic functions, native code for builtin instances.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import {
   countEq, countMoney, countNat, hasSku, larger, order, sameAmount, total, totals,
-} from "./gen/Examples/Classes.ts";
+} from "./gen/Fixtures/Classes.ts";
 
 test("derived BEq on a structure", () => {
   assert.equal(sameAmount({ cents: 5n }, { cents: 5n }), true);

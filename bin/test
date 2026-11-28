@@ -10,16 +10,16 @@
 #   4. the TS behaviour tests (node --test)
 #   5. ruby -wc (syntax, no warnings) over the generated Ruby
 #   6. the Ruby behaviour tests (Minitest, with warnings on)
-#   7. Go: generated code (tests/go/gen, tests/go/edge/gen) is gofmt-clean
+#   7. Go: generated code (tests/go/gen) is gofmt-clean
 #      and passes go vet, staticcheck -checks all and go build; then the Go
 #      behaviour tests (go test in tests/go)
-#   8. Java: snapshots (tests/java/gen, tests/java/edge/gen), javac
+#   8. Java: snapshot (tests/java/gen), javac
 #      -Xlint:all -Werror, the JUnit 5 tests
 #   2b. explore: tests/explore/run.sh (Paxos and its mutants, bounded
 #      exhaustive exploration) must give the expected verdicts, and its
 #      output must match tests/explore/explore.txt
-#   9. Python: snapshots of the generated package (tests/py/gen, and
-#      tests/py/edge_gen from Examples.EdgeClosures), pyright --strict over them and
+#   9. Python: snapshot of the generated package (tests/py/gen),
+#      pyright --strict over it and
 #      the tests, every module imported with warnings as errors, pytest
 #  10. Rust: snapshot of the generated crate (tests/rs/gen), cargo clippy
 #      -D warnings over it and the tests, cargo test (tests/rs)
@@ -49,13 +49,14 @@ trap 'rm -rf "$tmp"' EXIT
 rel="${tmp#"$root"/}"
 
 echo "== snapshots"
-dev lake exe leanto dump-ir Examples > "$tmp/Examples.json"
-dev lake exe leanto dump-ir Examples.Unsupported > /dev/null 2> "$tmp/Unsupported.txt" || true
-dev lake exe leanto gen Examples --to ts --out "$rel/gen" > /dev/null
-dev lake exe leanto gen Examples --to rb --out "$rel/rbgen" > /dev/null
+# Every language is generated from one root, Fixtures (the test inputs and
+# the Examples), so each gets one tree: tests/<lang>/gen.
+dev lake exe leanto dump-ir Fixtures > "$tmp/Fixtures.json"
+dev lake exe leanto dump-ir Fixtures.Unsupported > /dev/null 2> "$tmp/Unsupported.txt" || true
+dev lake exe leanto gen Fixtures --to ts --out "$rel/gen" > /dev/null
+dev lake exe leanto gen Fixtures --to rb --out "$rel/rbgen" > /dev/null
 # --- go: generate ---
-dev lake exe leanto gen Examples --to go --out "$rel/gogen" > /dev/null
-dev lake exe leanto gen Examples.Edge --to go --out "$rel/goedge" --module leanto.edge > /dev/null
+dev lake exe leanto gen Fixtures --to go --out "$rel/gogen" > /dev/null
 # --- end go ---
 # conformance vectors: Lean's own runs, which the generated code must match
 for v in tests/vectors/*.lean; do
@@ -72,13 +73,12 @@ check() { # check <actual> <snapshot>
     failed=true
   fi
 }
-check "$tmp/Examples.json" tests/ir/Examples.json
+check "$tmp/Fixtures.json" tests/ir/Fixtures.json
 check "$tmp/Unsupported.txt" tests/errors/Unsupported.txt
 check "$tmp/gen" tests/ts/gen
 check "$tmp/rbgen" tests/rb/gen
 # --- go: snapshot ---
 check "$tmp/gogen" tests/go/gen
-check "$tmp/goedge" tests/go/edge/gen
 # --- end go ---
 # vectors sit next to their Lean generators, so compare file by file
 for v in "$tmp"/vectors/*.json; do
@@ -115,14 +115,14 @@ dev ruby -w -e 'ARGV.each { |f| require File.expand_path(f) }' tests/rb/*_test.r
 # (tests/rs, a workspace holding both) replays the same expectations and
 # vectors as the TS and Ruby tests. Build output stays in .lake/rs-target.
 echo "== rust: snapshot"
-dev lake exe leanto gen Examples --to rs --out "$rel/rsgen" > /dev/null
+dev lake exe leanto gen Fixtures --to rs --out "$rel/rsgen" > /dev/null
 check "$tmp/rsgen" tests/rs/gen
 # --- go ---
 echo "== gofmt, go vet, staticcheck, go build"
 # one container: the Go build cache lives only as long as it
-# (generated trees: Examples as module leanto.gen, Examples.Edge as leanto.edge)
+# (the generated tree is module leanto.gen)
 dev sh -c 'set -e
-  for d in "$1/gogen" "$1/goedge" /work/tests/go; do
+  for d in "$1/gogen" /work/tests/go; do
     cd "$d"; out="$(gofmt -l .)"; if [ -n "$out" ]; then echo "not gofmt-clean: $out"; exit 1; fi
     go vet ./... && staticcheck -checks all ./... && go build ./...
   done
@@ -130,28 +130,23 @@ dev sh -c 'set -e
   go test -count=1 ./...' sh "/work/$rel"
 # --- end go ---
 # --- java ---
-# Generated Java: snapshots (tests/java/gen from Examples, tests/java/edge/gen
-# from Examples.Edge: each root generates only the library code it reaches, so
-# they are separate trees), javac -Xlint:all -Werror over the generated code
-# and the tests, then the JUnit 5 tests (console launcher in the dev image).
-echo "== java snapshots"
-dev lake exe leanto gen Examples --to java --out "$rel/javagen" > /dev/null
-dev lake exe leanto gen Examples.Edge --to java --out "$rel/javaedge" > /dev/null
+# Generated Java: snapshot (tests/java/gen), javac -Xlint:all -Werror over the
+# generated code and the tests, then the JUnit 5 tests (console launcher in
+# the dev image).
+echo "== java snapshot"
+dev lake exe leanto gen Fixtures --to java --out "$rel/javagen" > /dev/null
 check "$tmp/javagen" tests/java/gen
-check "$tmp/javaedge" tests/java/edge/gen
 # --- python ---
-echo "== python: snapshots"
-dev lake exe leanto gen Examples --to py --out "$rel/pygen" > /dev/null
-dev lake exe leanto gen Examples.EdgeClosures --to py --out "$rel/pyedge" > /dev/null
+echo "== python: snapshot"
+dev lake exe leanto gen Fixtures --to py --out "$rel/pygen" > /dev/null
 check "$tmp/pygen" tests/py/gen
-check "$tmp/pyedge" tests/py/edge_gen
 if $failed; then
   echo "snapshots differ (bin/test --update rewrites them)" >&2
   exit 1
 fi
 rs() { dev env CARGO_TARGET_DIR=/work/.lake/rs-target RUSTFLAGS="-D warnings" sh -c "cd tests/rs && $1"; }
 echo "== rust: cargo clippy -D warnings (generated crate, tests)"
-rs "cargo clippy -q --locked -p examples -- -D warnings && cargo clippy -q --locked --tests -p leanto-rs-tests -- -D warnings"
+rs "cargo clippy -q --locked -p fixtures -- -D warnings && cargo clippy -q --locked --tests -p leanto-rs-tests -- -D warnings"
 echo "== rust: cargo test"
 rs "cargo test -q --locked"
 # --- end rust ---
@@ -160,19 +155,15 @@ echo "== javac -Xlint:all -Werror"
 dev sh -c 'set -e
   jc() { javac --release 25 -Xlint:all -Werror -encoding UTF-8 "$@"; }
   jc -d "$1/jout" $(find "$1/javagen" -name "*.java" | sort)
-  jc -cp "$1/jout:$JUNIT_JAR" -d "$1/jout" tests/java/*.java
-  jc -d "$1/jedge" $(find "$1/javaedge" -name "*.java" | sort)
-  jc -cp "$1/jedge:$JUNIT_JAR" -d "$1/jedge" tests/java/edge/*.java tests/java/Json.java tests/java/T.java' sh "$rel"
+  jc -cp "$1/jout:$JUNIT_JAR" -d "$1/jout" tests/java/*.java' sh "$rel"
 echo "== junit"
-for out in jout jedge; do
-  dev java -jar /opt/junit/junit-platform-console-standalone.jar execute --class-path "$rel/$out" \
-    --scan-class-path --fail-if-no-tests --disable-banner --disable-ansi-colors --details=summary
-done
+dev java -jar /opt/junit/junit-platform-console-standalone.jar execute --class-path "$rel/jout" \
+  --scan-class-path --fail-if-no-tests --disable-banner --disable-ansi-colors --details=summary
 # --- end java ---
 echo "== pyright --strict"
 dev pyright -p tests/py/pyrightconfig.json
 echo "== python -W error (import every generated module)"
-dev sh -c 'cd tests/py && find gen edge_gen -name "*.py" ! -name "__init__.py" | sed "s/\.py$//; s|/|.|g" | sort |
+dev sh -c 'cd tests/py && find gen -name "*.py" ! -name "__init__.py" | sed "s/\.py$//; s|/|.|g" | sort |
   python -W error -c "import importlib, sys; [importlib.import_module(m.strip()) for m in sys.stdin]"'
 echo "== pytest"
 dev sh -c 'cd tests/py && python -W error -m pytest -q -p no:cacheprovider .'

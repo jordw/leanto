@@ -1,4 +1,4 @@
-// Regressions found by the VERINA corpus (Examples/Regress.lean,
+// Regressions found by the VERINA corpus (Fixtures/Regress.lean,
 // corpus/REPORT.md). Expected values are Lean's own (`#eval`).
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import {
   caseParams, cell, CountBelow, countBelow, differ, firstOdd, isOdd, isPow2, isSublist, notBelow, row,
   sameList, sameNested, samePts, setCell, SquareRoot,
-} from "./gen/Examples/Regress.ts";
+} from "./gen/Fixtures/Regress.ts";
 
 test("Decidable is a Bool: ≠, ¬, decide (≠)", () => {
   assert.deepEqual([isOdd(3n), isOdd(-3n), isOdd(4n), isOdd(0n)], [true, true, false, false]);

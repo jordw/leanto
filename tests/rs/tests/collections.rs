@@ -1,11 +1,11 @@
-//! Std.HashMap and Array library functions (Examples/Collections.lean; port
+//! Std.HashMap and Array library functions (Fixtures/Collections.lean; port
 //! of tests/ts/collections.test.ts). Expected values are Lean's own (`#eval`).
 
-use examples::examples::collections::{
+use fixtures::fixtures::collections::{
     all_pos, any_big, bump, count_of, drop_at, edit, evens, get_or, last_of, lookup, lookup_or,
     of_pairs, slice, sort_by_key, sort_desc, sort_strict, sum_all, sum_range, tally,
 };
-use examples::rt::{List, Nat};
+use fixtures::rt::{List, Nat};
 use leanto_rs_tests::nats;
 
 fn n(x: u64) -> Nat {

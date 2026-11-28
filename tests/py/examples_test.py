@@ -4,7 +4,7 @@ same expected values: Lean's semantics)."""
 import typing
 
 from gen.examples import billing as B
-from gen.examples import spike as S
+from gen.fixtures import spike as S
 
 
 def test_subtotal_sums_unit_price_times_quantity() -> None:

@@ -1,12 +1,12 @@
-//! Int and fixed-width integers (Examples/Numbers.lean; port of
+//! Int and fixed-width integers (Fixtures/Numbers.lean; port of
 //! tests/ts/numbers.test.ts). Expected values are Lean's:
 //! `#eval (-7 : Int) / 2 = -4`, `(-7 : Int) % 2 = 1`, and so on.
 
-use examples::examples::numbers::{
+use fixtures::fixtures::numbers::{
     abs_diff, clamp_to_nat, div_mod, int_ops, is_neg, mix, nat_to_u16, sign, u8_to_nat, udiv,
     wrap8, wrap64,
 };
-use examples::rt::{Int, Nat};
+use fixtures::rt::{Int, Nat};
 
 fn i(n: i64) -> Int {
     Int::from(n)

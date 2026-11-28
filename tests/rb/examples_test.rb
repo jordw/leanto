@@ -4,11 +4,11 @@
 # same expected values: Lean's semantics).
 require "minitest/autorun"
 require_relative "gen/examples/billing"
-require_relative "gen/examples/spike"
+require_relative "gen/fixtures/spike"
 
 class ExamplesTest < Minitest::Test
   B = Examples::Billing
-  S = Examples::Spike
+  S = Fixtures::Spike
 
   def test_subtotal_sums_unit_price_times_quantity
     items = [B::LineItem.new(sku: "a", unit_cents: 250, qty: 2), B::LineItem.new(sku: "b", unit_cents: 99, qty: 3)]

@@ -1,13 +1,13 @@
 # frozen_string_literal: true
 
-# Type classes (Examples/Classes.lean; port of tests/ts/classes.test.ts):
+# Type classes (Fixtures/Classes.lean; port of tests/ts/classes.test.ts):
 # dictionaries for user instances and generic functions, native code for
 # builtin instances.
 require "minitest/autorun"
-require_relative "gen/examples/classes"
+require_relative "gen/fixtures/classes"
 
 class ClassesTest < Minitest::Test
-  C = Examples::Classes
+  C = Fixtures::Classes
 
   def test_derived_beq_on_a_structure
     assert_equal true, C.same_amount(C::Money.new(cents: 5), C::Money.new(cents: 5))

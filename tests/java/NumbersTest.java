@@ -1,9 +1,9 @@
-// Int and fixed-width integers (Examples/Numbers.lean; port of
+// Int and fixed-width integers (Fixtures/Numbers.lean; port of
 // tests/ts/numbers.test.ts). Expected values are Lean's:
 // `#eval (-7 : Int) / 2 = -4`, `(-7 : Int) % 2 = 1`, and so on.
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import examples.Numbers;
+import fixtures.Numbers;
 import java.util.List;
 import leanto.rt.Pair;
 import org.junit.jupiter.api.Test;

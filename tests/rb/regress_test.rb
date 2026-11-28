@@ -1,15 +1,15 @@
 # frozen_string_literal: true
 
-# Regressions found by the VERINA corpus (Examples/Regress.lean,
+# Regressions found by the VERINA corpus (Fixtures/Regress.lean,
 # corpus/REPORT.md; port of tests/ts/regress.test.ts). Expected values are
 # Lean's own (`#eval`).
 require "minitest/autorun"
 require "open3"
 require "rbconfig"
-require_relative "gen/examples/regress"
+require_relative "gen/fixtures/regress"
 
 class RegressTest < Minitest::Test
-  R = Examples::Regress
+  R = Fixtures::Regress
 
   def pt(x, y) = R::Pt.new(x: x, y: y)
 

@@ -1,9 +1,9 @@
-// Library coverage (Examples/Lib.lean; port of tests/ts/lib.test.ts): native
+// Library coverage (Fixtures/Lib.lean; port of tests/ts/lib.test.ts): native
 // mappings and library functions translated from their Lean definitions.
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import examples.Lib;
-import examples.Spike;
+import fixtures.Lib;
+import fixtures.Spike;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.List;

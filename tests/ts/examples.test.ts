@@ -8,7 +8,7 @@ import { subtotal, tierPct, type LineItem } from "./gen/Examples/Billing.ts";
 import {
   adders, area, classify, dropSmall, firstOr, joinPt, PosNat_pred, quad, safeHead, stdOps,
   sumAcc, swap,
-} from "./gen/Examples/Spike.ts";
+} from "./gen/Fixtures/Spike.ts";
 
 test("subtotal sums unit price times quantity", () => {
   const items: LineItem[] = [

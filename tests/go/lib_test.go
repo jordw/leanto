@@ -1,12 +1,12 @@
-// Library coverage (Examples/Lib.lean; port of tests/ts/lib.test.ts): native
+// Library coverage (Fixtures/Lib.lean; port of tests/ts/lib.test.ts): native
 // mappings and library functions translated from their Lean definitions.
 package tests
 
 import (
 	"testing"
 
-	"leanto.gen/examples/lib"
-	"leanto.gen/examples/spike"
+	"leanto.gen/fixtures/lib"
+	"leanto.gen/fixtures/spike"
 	"leanto.gen/rt"
 )
 

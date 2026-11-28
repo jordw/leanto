@@ -1,13 +1,21 @@
 name = "leanto"
 version = "0.1.0"
-defaultTargets = ["Leanto", "Examples", "Specs", "Proofs", "leanto", "Explore", "explore"]
+defaultTargets = ["Leanto", "Examples", "Fixtures", "Specs", "Proofs", "leanto"]
 
 [[lean_lib]]
 name = "Leanto"
 
+# Showcase programs (Billing, Paxos, Raft) and the explorer's models
+# (Examples.Explore.*, run by `leanto explore`).
 [[lean_lib]]
 name = "Examples"
-roots = ["Examples", "Examples.Unsupported", "Examples.Edge", "Examples.EdgeClosures"]
+globs = ["Examples", "Examples.+"]
+
+# Test inputs: the root `Fixtures` (generated into tests/<lang>/gen) imports
+# Examples and the fixtures; Fixtures.Unsupported holds expected errors.
+[[lean_lib]]
+name = "Fixtures"
+roots = ["Fixtures", "Fixtures.Unsupported"]
 
 [[lean_lib]]
 name = "Specs"
@@ -29,13 +37,3 @@ supportInterpreter = true
 name = "Corpus"
 srcDir = "corpus"
 globs = ["Corpus.+"]
-
-# Bounded exhaustive explorer (plan.md §5): Explore.Core is the generic
-# library, Explore.<Model> the models, `lake exe explore` the command line.
-[[lean_lib]]
-name = "Explore"
-globs = ["Explore.+"]
-
-[[lean_exe]]
-name = "explore"
-root = "Explore.Main"

@@ -1,9 +1,9 @@
-// Type classes (Examples/Classes.lean; port of tests/ts/classes.test.ts):
+// Type classes (Fixtures/Classes.lean; port of tests/ts/classes.test.ts):
 // dictionaries for user instances and generic functions, native code for
 // builtin instances.
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import examples.Classes;
+import fixtures.Classes;
 import init.Prelude;
 import init.data.ord.Basic;
 import java.util.List;

@@ -3,8 +3,8 @@
 //! must match Lean's own run of the same seed exactly (tests/vectors/paxos.json,
 //! from tests/vectors/Paxos.lean).
 
-use examples::examples::paxos::{Config, cluster_agrees, cluster_chosen, simulate};
-use examples::rt::Nat;
+use fixtures::examples::paxos::{Config, cluster_agrees, cluster_chosen, simulate};
+use fixtures::rt::Nat;
 use leanto_rs_tests::{nat, s, vectors};
 use serde_json::{Value, json};
 

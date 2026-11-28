@@ -1,12 +1,12 @@
 //! Behaviour of the generated Rust for Examples/ (port of
 //! tests/ts/examples.test.ts, same expected values).
 
-use examples::examples::billing::{LineItem, Tier, subtotal, tier_pct};
-use examples::examples::spike::{
+use fixtures::examples::billing::{LineItem, Tier, subtotal, tier_pct};
+use fixtures::fixtures::spike::{
     Pair, PosNat, Shape, adders, area, classify, drop_small, first_or, join_pt, pos_nat_pred, quad,
     safe_head, std_ops, sum_acc, swap,
 };
-use examples::rt::{List, Nat};
+use fixtures::rt::{List, Nat};
 use leanto_rs_tests::{nat, nats};
 
 fn item(sku: &str, unit_cents: Nat, qty: u64) -> LineItem {

@@ -1,8 +1,8 @@
-"""Int and fixed-width integers (Examples/Numbers.lean; port of
+"""Int and fixed-width integers (Fixtures/Numbers.lean; port of
 tests/ts/numbers.test.ts). Expected values are Lean's:
 `#eval (-7 : Int) / 2 = -4`, `(-7 : Int) % 2 = 1`, and so on."""
 
-from gen.examples import numbers as N
+from gen.fixtures import numbers as N
 
 
 def test_int_div_and_mod_are_euclidean_and_zero_safe() -> None:

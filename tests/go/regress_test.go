@@ -1,4 +1,4 @@
-// Regressions found by the VERINA corpus (Examples/Regress.lean,
+// Regressions found by the VERINA corpus (Fixtures/Regress.lean,
 // corpus/REPORT.md; port of tests/ts/regress.test.ts). Expected values are
 // Lean's own (`#eval`).
 package tests
@@ -6,7 +6,7 @@ package tests
 import (
 	"testing"
 
-	"leanto.gen/examples/regress"
+	"leanto.gen/fixtures/regress"
 	"leanto.gen/rt"
 )
 

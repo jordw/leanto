@@ -1,4 +1,4 @@
-// Library coverage (Examples/Lib.lean): native mappings and library
+// Library coverage (Fixtures/Lib.lean): native mappings and library
 // functions translated from their Lean definitions.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -6,8 +6,8 @@ import assert from "node:assert/strict";
 import {
   addOneTo, allPaid, centsOf, doubled, firstId, label, lastCents, pairSums, split, three,
   unpaidTotal, type Order,
-} from "./gen/Examples/Lib.ts";
-import { lastOr, pairProducts } from "./gen/Examples/Spike.ts";
+} from "./gen/Fixtures/Lib.ts";
+import { lastOr, pairProducts } from "./gen/Fixtures/Spike.ts";
 
 const orders: Order[] = [
   { id: "a", cents: 100n, paid: true },

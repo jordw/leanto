@@ -4,20 +4,20 @@
 # compares with tests/explore/explore.txt; timings and states/s go to stderr.
 # Each `q` also fails the run if a verdict changes, so `bin/test
 # --update` cannot quietly accept, say, a lost counterexample.
-# Bounds are small so this takes seconds; plan.md §5 has bigger ones.
+# Bounds are small so this takes seconds; docs/design.md §5 has bigger ones.
 set -eu
-explore=.lake/build/bin/explore
+leanto=.lake/build/bin/leanto
 status=0
 q() { # q <expected verdict prefix> <explore args...>
   want="$1"; shift
-  echo "\$ explore $*"
-  out="$("$explore" "$@")"
+  echo "\$ leanto explore $*"
+  out="$("$leanto" explore "$@")"
   echo "$out"
   echo
   verdict="$(echo "$out" | sed -n 2p)"
   case "$verdict" in
     "$want"*) ;;
-    *) echo "explore $*: expected '$want...', got '$verdict'" >&2; status=1 ;;
+    *) echo "leanto explore $*: expected '$want...', got '$verdict'" >&2; status=1 ;;
   esac
 }
 
@@ -29,7 +29,7 @@ q "no violation of agreement found" paxos --depth 12 violates agreement
 q "no violation of stableAgreement found" paxos --nodes 2 violates stableAgreement
 # Liveness sanity: the properties are not vacuous.
 q "WITNESS: someDecided holds after 9 steps" paxos witness someDecided
-# plan.md §8: within the bound, agreement and stableAgreement coincide on Paxos.
+# docs/findings.md: within the bound, agreement and stableAgreement coincide on Paxos.
 q "no difference between agreement and stableAgreement" paxos --nodes 2 differ agreement stableAgreement
 
 # Mutants: the explorer must find the bug, with a shortest run.
@@ -54,6 +54,6 @@ q "WITNESS: someCommitted holds after 6 steps" raft --requests 1 --heartbeats 1 
 q "VIOLATED: electionSafety fails after 6 steps" raft-forgetful-vote violates electionSafety
 
 # The JSON form (time zeroed).
-echo "\$ explore paxos --nodes 2 --json witness someDecided"
-"$explore" paxos --nodes 2 --json witness someDecided | sed 's/"ms":[0-9]*/"ms":0/'
+echo "\$ leanto explore paxos --nodes 2 --json witness someDecided"
+"$leanto" explore paxos --nodes 2 --json witness someDecided | sed 's/"ms":[0-9]*/"ms":0/'
 exit $status

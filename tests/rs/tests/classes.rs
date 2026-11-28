@@ -1,15 +1,15 @@
-//! Type classes (Examples/Classes.lean; port of tests/ts/classes.test.ts):
+//! Type classes (Fixtures/Classes.lean; port of tests/ts/classes.test.ts):
 //! dictionaries for user instances and generic functions, native code for
 //! builtin instances.
 
 use std::sync::Arc;
 
-use examples::examples::classes::{
+use fixtures::fixtures::classes::{
     Money, count_eq, count_money, count_nat, has_sku, larger, order, same_amount, total, totals,
 };
-use examples::init::data::ord::basic::Ordering;
-use examples::init::prelude::BEq;
-use examples::rt::{List, Nat};
+use fixtures::init::data::ord::basic::Ordering;
+use fixtures::init::prelude::BEq;
+use fixtures::rt::{List, Nat};
 use leanto_rs_tests::nats;
 
 fn money(c: u64) -> Money {

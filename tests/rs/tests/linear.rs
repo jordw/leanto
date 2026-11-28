@@ -4,8 +4,8 @@
 
 use std::time::{Duration, Instant};
 
-use examples::init::data::list::basic::list_append_tr;
-use examples::rt::{List, Nat};
+use fixtures::init::data::list::basic::list_append_tr;
+use fixtures::rt::{List, Nat};
 
 fn timed<T>(f: impl FnOnce() -> T) -> (T, Duration) {
     let t = Instant::now();

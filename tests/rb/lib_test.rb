@@ -1,14 +1,14 @@
 # frozen_string_literal: true
 
-# Library coverage (Examples/Lib.lean; port of tests/ts/lib.test.ts): native
+# Library coverage (Fixtures/Lib.lean; port of tests/ts/lib.test.ts): native
 # mappings and library functions translated from their Lean definitions.
 require "minitest/autorun"
-require_relative "gen/examples/lib"
-require_relative "gen/examples/spike"
+require_relative "gen/fixtures/lib"
+require_relative "gen/fixtures/spike"
 
 class LibTest < Minitest::Test
-  L = Examples::Lib
-  S = Examples::Spike
+  L = Fixtures::Lib
+  S = Fixtures::Spike
 
   ORDERS = [
     L::Order.new(id: "a", cents: 100, paid: true),
