@@ -1,35 +1,266 @@
 # leanto
 
-**Lean, to TypeScript. Lean, to Ruby. Lean, to Python.**
+**Write your logic in Lean. Prove what matters. Ship it as TypeScript, Ruby, Python, Java, Go or Rust.**
 
-leanto is a code generator for the Lean programming language. You write your
-app's logic in Lean, prove what matters about it, and leanto generates
-readable TypeScript, Ruby and Python that does exactly the same thing. Your app
-(Rails, a TS frontend, a Python service) becomes a thin shell around it.
+leanto is a code generator for [Lean 4](https://lean-lang.org). You write an
+application's domain logic in Lean (pricing rules, a state machine, a
+consensus protocol), state and prove the properties you care about, and
+leanto generates readable code in your app's language that behaves exactly
+like the Lean. Your app stays a thin shell around the generated code and has
+no runtime dependency on Lean.
 
-It is designed for repos where an agent writes most of the Lean and humans
-review the specs.
+It is built for repositories where an AI agent writes most of the Lean and
+the proofs, and humans review the specifications.
 
-> Status: early. Nothing generates code yet.
+> **Status: early, and moving fast.** It works on real programs (see
+> [How do we know it's correct?](#how-do-we-know-its-correct)), but there are
+> no packaged releases yet, the supported subset of Lean has gaps, and the
+> generator's internals depend on a pinned Lean version (v4.36.0).
 
-See [plan.md](plan.md) for the architecture, decisions and milestones.
+## What it looks like
 
-## Development
+```lean
+import Leanto
 
-The Lean toolchain runs in Docker, so nothing needs installing on the host:
+@[leanto] structure LineItem where
+  sku       : String
+  unitCents : Nat
+  qty       : Nat
+
+@[leanto] def subtotal (items : List LineItem) : Nat :=
+  items.foldl (fun acc i => acc + i.unitCents * i.qty) 0
+```
 
 ```sh
-bin/dev lake build
-bin/dev lake exe leanto list Examples.Billing
+leanto gen Examples.Billing --to ts --out gen/
 ```
+
+<table>
+<tr><th>TypeScript</th><th>Ruby</th></tr>
+<tr><td>
+
+```ts
+export interface LineItem {
+  readonly sku: string;
+  readonly unitCents: bigint;
+  readonly qty: bigint;
+}
+
+export function subtotal(items: readonly LineItem[]): bigint {
+  return items.reduce((acc: bigint, i: LineItem): bigint =>
+    acc + i.unitCents * i.qty, 0n);
+}
+```
+
+</td><td>
+
+```ruby
+LineItem = ::Data.define(:sku, :unit_cents, :qty)
+
+def subtotal(items)
+  items.reduce(0) { |acc, i| acc + i.unit_cents * i.qty }
+end
+```
+
+</td></tr>
+<tr><th>Python</th><th>Rust</th></tr>
+<tr><td>
+
+```python
+@dataclass(frozen=True, slots=True)
+class LineItem:
+    sku: str
+    unit_cents: int
+    qty: int
+
+def subtotal(items: tuple[LineItem, ...]) -> int:
+    return functools.reduce(
+        lambda acc, i: acc + i.unit_cents * i.qty, items, 0)
+```
+
+</td><td>
+
+```rust
+pub fn subtotal(items: List<LineItem>) -> Nat {
+    items.fold(Nat::from(0), |acc, i| acc + i.unit_cents * i.qty)
+}
+```
+
+</td></tr>
+</table>
+
+Go and Java output is in the same spirit (`rt.Foldl(items, rt.NatOf(0), …)`,
+`Rt.foldl(items, BigInteger.ZERO, …)`). The generated code works on your
+language's ordinary values (interfaces, `Data` objects, dataclasses, records,
+structs), so calling it is just a function call: nothing is converted or
+marshalled at the boundary.
+
+## Why
+
+- **Lean is the source of truth.** Domain logic lives in one place, written
+  in a language where you can *prove* things about it, not just test it.
+- **Exactly Lean's semantics.** Lean's `Nat` subtraction stops at zero,
+  division by zero is zero, `Int` division is Euclidean, `UInt64` wraps,
+  `String.length` counts code points. JavaScript, Ruby, Python, Java, Go and
+  Rust all disagree with Lean somewhere. leanto's small per-language runtimes
+  restore Lean's behaviour, and shared conformance tests check it.
+- **Readable, typed output.** Generated code passes each language's strictest
+  checker: `tsc --strict`, `ruby -wc`, `pyright --strict`,
+  `javac -Xlint:all -Werror`, `gofmt`/`go vet`/`staticcheck`,
+  `cargo clippy -D warnings`. It keeps your names, so it reads sensibly in a
+  stack trace and a PR.
+- **Built for agents.** Anything outside the supported subset is rejected with
+  a source location and a plain explanation, so an agent can fix it and move
+  on. Proofs give an unambiguous definition of "done".
+
+## How do we know it's correct?
+
+Proofs cover the Lean; leanto's job is to make sure translation adds no bugs.
+Four kinds of checks, all run by `bin/test` (except the corpus):
+
+1. **Conformance vectors.** Lean runs the programs itself and records the
+   results; every backend must reproduce them exactly. That includes 240
+   simulated [Paxos](Examples/Paxos.lean) runs, 180 [Raft](Examples/Raft.lean)
+   runs with crashes and network partitions, and 7,074 semantics edge cases
+   (values past 2⁶⁴, division by zero, signed division, wrapping, astral
+   characters), in all six languages.
+2. **A real-world corpus.** [`corpus/`](corpus/) runs 170 programs from the
+   [VERINA](https://github.com/sunblaze-ucb/verina) benchmark through every
+   backend against Lean's own outputs. Today 132 of 170 translate (78%), and
+   **all 128 that translate and can be run produce Lean's results in all six
+   languages**. The other 38 hit unsupported features
+   ([below](#what-doesnt-work-yet)). The corpus has already found, and we
+   fixed, five translation bugs.
+3. **Proofs.** [`Specs/`](Specs/) holds short, human-reviewable
+   specifications; [`Proofs/`](Proofs/) holds the proofs, checked on every
+   build for `sorry` and non-standard axioms:
+   - **Paxos agreement:** no two nodes ever choose different values, under
+     any message loss, duplication or reordering.
+   - **Raft election safety:** at most one leader per term in every
+     execution, including crash-restarts.
+4. **A model explorer.** `leanto explore` exhaustively searches the small
+   states of a Lean state machine and prints the *shortest* run that breaks
+   a property, or shows that two specs differ. It finds deliberately planted
+   bugs in Paxos and Raft in seconds. It never claims a proof; it's for the
+   cheap questions you want answered before writing one.
+
+## Try it
+
+You need Docker. Everything else (Lean, Node, Ruby, Python, the JDK, Go,
+Rust and their checkers) runs inside the dev image, so nothing is installed
+on your machine.
+
+```sh
+git clone <this repo> && cd leanto
+bin/dev lake build                                  # builds leanto and the examples
+bin/dev lake exe leanto list Examples.Billing       # what's tagged @[leanto]
+bin/dev lake exe leanto gen Examples.Billing --to ts --out out/ts
+bin/dev lake exe leanto gen Examples.Billing --to rb --out out/rb
+bin/test                                            # every check, in every language
+```
+
+`leanto gen <Module> --to ts|rb|py|java|go|rs --out <dir>` writes one file
+(or package) per Lean module plus a small runtime. Other commands:
+
+| Command | What it does |
+|---|---|
+| `leanto list <Module>` | the declarations tagged `@[leanto]` |
+| `leanto dump-ir <Module>` | the intermediate representation, as JSON |
+| `leanto explore <model> <query>` | bounded exploration of an example model (`leanto explore list`) |
+
+Tag the types and functions you want to export with `@[leanto]`; leanto
+follows their dependencies (your own functions and the parts of Lean's
+standard library they use) automatically.
+
+### The Raft demo
+
+[`demo/raft`](demo/raft) is a single web page running the generated
+TypeScript Raft: five nodes on a ring, packets in flight, and live safety
+checks. Click a node to crash it, time it out or partition it; deliver or
+drop packets by hand. Build it with `demo/raft/build out.html` and open the
+file in a browser. Every protocol decision and safety check on the page is
+generated code.
+
+## What doesn't work yet
+
+From the corpus, in order of how many programs each gap blocks:
+
+- **Strings and characters** beyond the basics (`String.toList`, `push`,
+  `splitOn`, `Char`): the biggest gap for business logic.
+- **`panic!` and the `!` accessors** (`get!`, `head!`, `xs[i]!` on some
+  types).
+- **`HashSet`, and `HashMap` operations that depend on iteration order.**
+- **Library functions taking `Type u` arguments** (`Array.mapIdx`, `foldr`).
+- **`Nat.pow`** and some bitwise operations.
+
+Also: nested and mutual inductive types (trees whose nodes hold lists of
+children), dependent types (`Fin n`, `Vector α n`), nested `Option` in
+TypeScript/Ruby/Python, deep non-tail recursion (host stack limits), and
+JSON codecs for passing values between processes. `Float`, `IO` and `partial`
+definitions are excluded on purpose: effects belong in your app.
+
+Performance: append-heavy loops can be quadratic in the garbage-collected
+targets (Rust's copy-on-write lists avoid this). The full list is in
+[`docs/findings.md`](docs/findings.md).
+
+## How it works
+
+```
+Lean source (@[leanto]) ─▶ LCNF (Lean's typed compiler IR) ─▶ Core IR ─▶ TS · Ruby · Python · Java · Go · Rust
+```
+
+leanto asks Lean's compiler for its early, still-typed intermediate form
+(LCNF), lowers it to a small statement-based IR (about twenty constructs),
+and prints that IR in each language. All of leanto, the backends included,
+is written in Lean. Design, decisions and the reasoning behind them are in
+[`docs/design.md`](docs/design.md); what was learned along the way is in
+[`docs/findings.md`](docs/findings.md).
+
+## Repository layout
+
+| Path | Contents |
+|---|---|
+| `Leanto/` | the compiler: `Lcnf.lean` (input), `IR.lean`, `Lower.lean`, `Backend/` (one file per language), `Explore/` (the explorer) |
+| `Main.lean` | the `leanto` command line |
+| `runtime/` | the small runtime each language's generated code uses |
+| `Examples/` | Billing, Paxos and Raft, plus explorer models (`Examples/Explore/`) |
+| `Specs/`, `Proofs/` | specifications and their proofs |
+| `Fixtures/` | test inputs, including the semantics edge cases and expected errors |
+| `tests/` | generated-code snapshots and each language's test suite; `tests/vectors/` computes the expected values with Lean |
+| `corpus/` | the VERINA measurement (`bin/corpus`, about 30 minutes) |
+| `demo/raft/` | the Raft demo page |
+| `bin/` | `dev` (run anything in the dev container), `test`, `corpus` |
+| `docs/` | design and findings |
+
+## Contributing
+
+The bar for every change is `bin/test`, which must pass twice in a row: it
+builds everything, compares generated code against committed snapshots
+(`bin/test --update` rewrites them; review the diff, since it *is* the change
+in generated code), runs every language's checker and tests, and replays the
+conformance vectors.
+
+- **Adding a language:** a backend is one file in `Leanto/Backend/` plus a
+  runtime in `runtime/<lang>/`. Port the tests in `tests/ts/`, replay
+  `tests/vectors/`, and add the language to `bin/test` and `bin/corpus`. The
+  Ruby backend (`Leanto/Backend/Ruby.lean`) is the shortest to read.
+- **Closing a gap:** pick one from `corpus/REPORT.md`, add a minimal case to
+  `Fixtures/`, fix it in `Leanto/Lower.lean` so every backend benefits, and
+  rerun `bin/corpus --only <task>`.
+- **Semantics:** never hand-write an expected value. Compute it with Lean
+  (see `tests/vectors/*.lean`).
 
 ## Roadmap
 
-| Milestone | Scope |
-|---|---|
-| M0 | `@[leanto]` attribute, LCNF → core IR for a tiny subset, `--dump-ir` snapshots |
-| M1 | Types and JSON codecs in TS, Ruby and Python |
-| M2 | Pure functions; shared conformance vectors in vitest, pytest, Minitest |
-| M3 | `Except` and `Id` do-blocks lowered to loops |
-| M4 | `Step` workflows (effects as data) with interpreters |
-| M5 | Spec/proof checks, axiom checks, schema checks, replay |
+- Close the corpus gaps above (strings and characters first).
+- JSON codecs, so generated types can cross process and language boundaries.
+- Effects as data (`Step` workflows), so multi-step workflows with I/O can be
+  written and proved in Lean while the app performs the I/O.
+- The agent loop: checks that every spec has a proof, spec summaries in PRs,
+  and replaying production incidents as tests.
+- Packaging: a `leanto` binary and per-language runtime packages.
+
+## License
+
+[MIT](LICENSE). The vendored VERINA corpus keeps its own license
+(Apache-2.0, see [`corpus/README.md`](corpus/README.md)).
