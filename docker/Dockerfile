@@ -42,3 +42,57 @@ RUN apt-get update \
  && mkdir -p /opt/cargo/registry \
  && chmod -R a+rwX /opt/cargo /opt/rustup
 # --- end rust ---
+# --- go toolchain ---
+# Go (the generated module says `go 1.23`; any newer toolchain builds it) and
+# staticcheck. GOTOOLCHAIN=local: never download another toolchain. The
+# standard library is compiled once into GOCACHE here, so `go vet`/`go test`
+# in a fresh container do not rebuild it.
+ENV PATH=/opt/go/bin:/opt/go-tools/bin:$PATH GOTOOLCHAIN=local GOFLAGS=-mod=mod \
+    GOCACHE=/opt/gocache GOPATH=/tmp/go GOPROXY=off
+ARG GO_VERSION=1.27.4
+ARG STATICCHECK_VERSION=2026.2.2
+RUN arch="$(dpkg --print-architecture)" \
+ && curl -sSfL "https://go.dev/dl/go${GO_VERSION}.linux-${arch}.tar.gz" | tar -xz -C /opt \
+ && GOPROXY=https://proxy.golang.org GOBIN=/opt/go-tools/bin GOPATH=/tmp/gobuild \
+    go install "honnef.co/go/tools/cmd/staticcheck@${STATICCHECK_VERSION}" \
+ && go build std && go vet std >/dev/null 2>&1; go test -c -o /dev/null testing >/dev/null 2>&1; \
+    rm -rf /tmp/gobuild && chmod -R a+rwX /opt/gocache
+# --- end go ---
+
+# --- java toolchain ---
+# Temurin JDK 25 (LTS) for javac/java, and the JUnit 5 console launcher (one
+# self-contained jar) for tests/java. Both pinned and checksummed.
+ARG JDK_VERSION=25.0.5_8
+ARG JDK_SHA256_AARCH64=bb5b2ded252f21c6090cf780b0a408ad0d83bbb557e702955643557f13231880
+ARG JDK_SHA256_X64=68982529869257d0ee6b824ec5aa270ff8b118bb438670da0b97ebdab178d7fb
+ARG JUNIT_VERSION=1.14.3
+ARG JUNIT_SHA256=909a20a8b173aca348fb7c1bb6dc8d9b234d3095c5b52b81699d742e14a7f61a
+ENV JAVA_HOME=/opt/jdk PATH=/opt/jdk/bin:$PATH JUNIT_JAR=/opt/junit/junit-platform-console-standalone.jar
+RUN arch="$(dpkg --print-architecture)"; case "$arch" in \
+      amd64) arch=x64; sum="$JDK_SHA256_X64";; arm64) arch=aarch64; sum="$JDK_SHA256_AARCH64";; esac; \
+    tag="jdk-$(echo "$JDK_VERSION" | tr _ +)"; \
+    curl -sSfL -o /tmp/jdk.tar.gz \
+      "https://github.com/adoptium/temurin25-binaries/releases/download/$(echo "$tag" | sed 's/+/%2B/')/OpenJDK25U-jdk_${arch}_linux_hotspot_${JDK_VERSION}.tar.gz" \
+ && echo "$sum  /tmp/jdk.tar.gz" | sha256sum -c - \
+ && mkdir -p /opt/jdk && tar -xzf /tmp/jdk.tar.gz -C /opt/jdk --strip-components=1 && rm /tmp/jdk.tar.gz \
+ && mkdir -p /opt/junit \
+ && curl -sSfL -o "$JUNIT_JAR" \
+      "https://repo1.maven.org/maven2/org/junit/platform/junit-platform-console-standalone/${JUNIT_VERSION}/junit-platform-console-standalone-${JUNIT_VERSION}.jar" \
+ && echo "$JUNIT_SHA256  $JUNIT_JAR" | sha256sum -c -
+# --- end java ---
+
+# --- python toolchain ---
+# CPython 3.12 (python-build-standalone; Debian bookworm only has 3.11),
+# pytest, and pyright (an npm package, run by the Node above).
+RUN arch="$(dpkg --print-architecture)"; case "$arch" in amd64) arch=x86_64;; arm64) arch=aarch64;; esac; \
+    mkdir -p /opt/python \
+ && curl -sSfL "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-${arch}-unknown-linux-gnu-install_only.tar.gz" \
+    | tar -xz -C /opt/python --strip-components=1 \
+ && /opt/python/bin/python3 -m pip install --no-cache-dir --disable-pip-version-check pytest==9.2.0 \
+ && ln -s /opt/python/bin/python3.12 /usr/local/bin/python3.12 \
+ && ln -s /opt/python/bin/python3.12 /usr/local/bin/python \
+ && ln -s /opt/python/bin/pytest /usr/local/bin/pytest \
+ && npm install -g --prefix /opt/node pyright@1.1.414 \
+ && npm cache clean --force \
+ && python --version && pytest --version && pyright --version
+# --- end python ---

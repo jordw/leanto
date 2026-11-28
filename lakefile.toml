@@ -7,7 +7,7 @@ name = "Leanto"
 
 [[lean_lib]]
 name = "Examples"
-roots = ["Examples", "Examples.Unsupported"]
+roots = ["Examples", "Examples.Unsupported", "Examples.Edge", "Examples.EdgeClosures"]
 
 [[lean_lib]]
 name = "Specs"
@@ -21,3 +21,11 @@ globs = ["Proofs.+"]
 name = "leanto"
 root = "Main"
 supportInterpreter = true
+
+# The measurement corpus (corpus/README.md): not a default target and not
+# imported by Examples, so `lake build` and the snapshots ignore it.
+# Build with `lake build Corpus`; bin/corpus runs it.
+[[lean_lib]]
+name = "Corpus"
+srcDir = "corpus"
+globs = ["Corpus.+"]

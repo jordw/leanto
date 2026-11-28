@@ -16,7 +16,7 @@ tty=()
 # Run as the host user so files written to the repo (.lake, generated code)
 # are not owned by root.
 exec docker run --rm ${tty[@]+"${tty[@]}"} \
-  --user "$(id -u):$(id -g)" -e HOME=/tmp \
+  --user "$(id -u):$(id -g)" -e HOME=/tmp -e PYTHONDONTWRITEBYTECODE=1 \
   -v "$root":/work \
   -v leanto-elan-toolchains:/elan/toolchains \
   -v leanto-cargo-registry:/opt/cargo/registry \

@@ -1,0 +1,1 @@
+[{"args":[[]],"result":true},{"args":[["a"]],"result":true},{"args":[["a","b","a"]],"result":true},{"args":[["a","b","c"]],"result":false},{"args":[["r","a","c","e","c","a","r"]],"result":true}]

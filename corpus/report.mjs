@@ -1,0 +1,180 @@
+// corpus/results.json -> corpus/REPORT.md (run by bin/corpus).
+// Error classes: each lowering error is put in one class by the rules below
+// (first match wins), from its message, the library function it is in, and,
+// for one message that does not name its cause, the task's source. A function
+// counts once per class that blocks it; "only blocker" counts functions whose
+// every error is in that class. Note: lowering stops at the first error in
+// each declaration, so fixing a class can expose errors behind it.
+import { readFileSync, writeFileSync } from "node:fs";
+
+const root = new URL("..", import.meta.url).pathname;
+const R = JSON.parse(readFileSync(`${root}corpus/results.json`, "utf8"));
+const LANGS = ["ts", "rb", "java", "go"];
+const LANG_NAME = { ts: "TypeScript", rb: "Ruby", java: "Java", go: "Go" };
+const src = (id) => readFileSync(`${root}corpus/Corpus/Verina/${id}.lean`, "utf8");
+
+const externName = (e) => e.msg.match(/^`([^`]+)` is implemented natively/)?.[1];
+const RULES = [
+  ["String/Char functions (`String.mk`, `String.push`, `Char.ofNat`, `String.toList`, positions)",
+    (e) => /^(String|Char|Substring)\./.test(externName(e) ?? "") || /String\.toListImpl/.test(e.in ?? "")
+      || /^(String|Char)\./.test(e.in ?? "")],
+  ["`panic!` and `!` accessors (`get!`, `head!`, `xs[i]!`: `panicCore` has no primitive)",
+    (e) => externName(e) === "panicCore"],
+  ["`Std.HashMap`/`HashSet` operations not mapped (`toList`, folds, `HashSet`, generic keys)",
+    (e, id) => /Std\.HashMap|DHashMap|HashSet/.test(e.msg)
+      || (/types as values \(`Prop`\)/.test(e.msg) && /HashSet|HashMap/.test(src(id)))],
+  ["library code with universe-polymorphic type arguments (`Array.mapIdx`, `Array.foldr`: types as values `Type u`)",
+    (e) => /types as values \(`Type u`\)/.test(e.msg)],
+  ["`Nat.pow` (`^`) has no primitive", (e) => externName(e) === "Nat.pow"],
+  ["bitwise `Nat` ops (`Nat.land`, …) have no primitive", (e) => /^Nat\.(land|lor|xor)$/.test(externName(e) ?? "")],
+  ["`Float`", (e) => /`Float` is not supported/.test(e.msg)],
+  ["structure with instance parameters (`structure Map (K V) [BEq K]`: dependent type)",
+    (e) => /type depends on a value/.test(e.msg)],
+  ["other `@[extern]` without primitive", (e) => !!externName(e)],
+  ["other", () => true],
+];
+const classOf = (e, id) => RULES.find(([, f]) => f(e, id))[0];
+
+const fns = R.functions;
+const vendored = fns.length;
+const upstreamTotal = vendored + R.excluded.length;
+const lowered = fns.filter((f) => f.lowered);
+const pct = (a, b) => (b ? `${((100 * a) / b).toFixed(1)}%` : "n/a");
+
+// --- histogram ---
+const byClass = new Map();
+for (const f of fns.filter((f) => !f.lowered)) {
+  const cs = [...new Set(f.errors.map((e) => classOf(e, f.id)))];
+  for (const c of cs) {
+    const s = byClass.get(c) ?? { fns: [], only: 0 };
+    s.fns.push(f.id);
+    if (cs.length === 1) s.only++;
+    byClass.set(c, s);
+  }
+}
+const hist = [...byClass.entries()].sort((a, b) => b[1].fns.length - a[1].fns.length || b[1].only - a[1].only);
+
+// --- unmapped library functions: the leaf (`@[extern]`/no mapping) and the
+// library function the user code called (last library name in the chain) ---
+const count = (m, k, id) => { const s = m.get(k) ?? new Set(); s.add(id); m.set(k, s); };
+const leaf = new Map(), entry = new Map();
+for (const f of fns.filter((f) => !f.lowered)) {
+  for (const e of f.errors) {
+    const ext = externName(e) ?? e.msg.match(/^`([^`]+)` has no native mapping/)?.[1];
+    if (ext) count(leaf, ext.replace(/\._at_\..*$/, " (specialised)"), f.id);
+    // the chain runs from the failing declaration to the user's; the library
+    // function the user code called is the one just before the first user name
+    // (specialisations `List.foldl._at_.f.spec_2` count as `List.foldl`)
+    const chain = [e.in, ...(e.via ?? [])].filter(Boolean).map((n) => n.replace(/^_private\.Init\.[\w.]*?\.0\./, "").replace(/\._at_\..*$/, ""));
+    const isLib = (n) => /^(List|Array|String|Char|Nat|Int|Option|Std|Substring|Id|Init|panic|panicWithPos|panicWithPosWithDecl|inst[A-Z]|Decidable)\b/.test(n);
+    const u = chain.findIndex((n) => !isLib(n));
+    let lib = u > 0 ? chain[u - 1] : u === 0 ? ext : chain.at(-1) ?? null;
+    if (lib && /^panic/.test(lib)) lib = "panic! / xs[i]! (inlined panic)";
+    if (lib) count(entry, lib.replace(/\._at_\..*$/, ""), f.id);
+  }
+}
+const top = (m) => [...m.entries()].map(([k, s]) => [k, s.size]).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+
+// --- behaviour ---
+const tally = (l) => {
+  const t = { pass: 0, fail: 0, skip: 0, kinds: {} };
+  for (const f of fns) {
+    const r = f.langs[l];
+    t[r.status]++;
+    if (r.status === "fail") t.kinds[r.kind] = (t.kinds[r.kind] ?? 0) + 1;
+  }
+  return t;
+};
+const T = Object.fromEntries(LANGS.map((l) => [l, tally(l)]));
+const ran = fns.filter((f) => f.lowered && LANGS.some((l) => f.langs[l].status !== "skip"));
+const skips = new Map();
+for (const f of fns.filter((f) => f.lowered && f.langs.ts.status === "skip")) count(skips, f.langs.ts.reason, f.id);
+
+const j = (x) => "`" + JSON.stringify(x) + "`";
+const L = [];
+L.push(`# leanto on VERINA: what translates and runs`, "");
+L.push(`Generated by \`bin/corpus\` (corpus/report.mjs) from corpus/results.json; do not edit.`);
+L.push(`Corpus: ${R.corpus}; leanto commit ${R.leanto ?? "?"}; run took ${R.seconds} s.`, "");
+L.push(`## Totals`, "");
+L.push(`| | functions | of vendored (${vendored}) | of upstream (${upstreamTotal}) |`, `|---|---|---|---|`);
+L.push(`| vendored (build on Lean v4.36.0, core/Std) | ${vendored} | | ${pct(vendored, upstreamTotal)} |`);
+L.push(`| **lowered** by leanto (\`dump-ir\` succeeds) | ${lowered.length} | **${pct(lowered.length, vendored)}** | ${pct(lowered.length, upstreamTotal)} |`);
+L.push(`| lowered and the harness can build their types | ${ran.length} | ${pct(ran.length, vendored)} | |`);
+for (const l of LANGS)
+  L.push(`| **${LANG_NAME[l]}: behaviour-correct** (all Lean results reproduced) | ${T[l].pass} | **${pct(T[l].pass, vendored)}** (${pct(T[l].pass, ran.length)} of those run) | ${pct(T[l].pass, upstreamTotal)} |`);
+L.push("");
+L.push(`Per language (pass / fail / skip, failures by kind):`, "");
+for (const l of LANGS) {
+  const k = Object.entries(T[l].kinds).map(([a, b]) => `${a} ${b}`).join(", ");
+  L.push(`- ${LANG_NAME[l]}: ${T[l].pass} / ${T[l].fail} / ${T[l].skip}${k ? ` (${k})` : ""}`);
+}
+const cases = fns.reduce((a, f) => a + (f.langs.ts.cases ?? 0), 0);
+L.push("", `Test inputs per function come from VERINA's test.json (${cases} cases over the functions run in TS); the expected outputs are Lean's own (corpus/vectors/*.json), not VERINA's.`);
+if (skips.size) {
+  L.push("", "Lowered but not run (harness cannot build the type; counted, not guessed):", "");
+  for (const [k, n] of top(skips)) L.push(`- ${k}: ${n} (${[...skips.get(k)].join(", ")})`);
+}
+const vecErr = fns.filter((f) => f.vectorsError);
+if (vecErr.length) {
+  L.push("", "Lean vectors did not run (a type with no JSON encoding: `Float`, a function, a user structure; or a VERINA test input that does not elaborate, e.g. `2.0` for a `Nat`):", "");
+  for (const f of vecErr) L.push(`- ${f.id} (\`${f.name}\`): ${f.vectorsError.split("\n").find((x) => /error/.test(x))?.trim() ?? ""}`);
+}
+
+L.push("", "## Behaviour mismatches (correctness bugs)", "");
+const bad = fns.flatMap((f) => LANGS.filter((l) => f.langs[l].status === "fail").map((l) => [f, l, f.langs[l]]));
+if (!bad.length) L.push("None: every function that lowered and ran reproduces Lean's result on every input, in every language.");
+else {
+  // root causes: hand-written in corpus/rootcauses.json after reading the generated code
+  const RC = JSON.parse(readFileSync(`${root}corpus/rootcauses.json`, "utf8"));
+  const causeOf = (id, l) => Object.keys(RC).filter((c) => c !== "_comment" && RC[c].tasks[id]?.includes(l));
+  L.push(`${new Set(bad.map(([f]) => f.id)).size} functions fail in at least one language (${bad.length} function × language failures). Root causes (from reading the generated code; corpus/rootcauses.json):`, "");
+  L.push("| root cause | failures | silent wrong result in | functions |", "|---|---|---|---|");
+  const rows = Object.keys(RC).filter((c) => c !== "_comment").map((c) => {
+    const xs = bad.filter(([f, l]) => causeOf(f.id, l).includes(c));
+    const silent = [...new Set(xs.filter(([, , r]) => r.kind === "mismatch" && r.bad.some((b) => "host" in b)).map(([, l]) => LANG_NAME[l]))];
+    return [c, xs, silent];
+  }).filter(([, xs]) => xs.length).sort((a, b) => b[1].length - a[1].length);
+  for (const [c, xs, silent] of rows)
+    L.push(`| ${RC[c].title} | ${xs.length} | ${silent.join(", ") || "-"} | ${[...new Set(xs.map(([f]) => f.id))].join(", ")} |`);
+  const un = bad.filter(([f, l]) => !causeOf(f.id, l).length);
+  if (un.length) L.push(`| **not yet analysed** | ${un.length} | | ${un.map(([f, l]) => `${f.id} (${l})`).join(", ")} |`);
+  L.push("");
+  for (const [c] of rows) L.push(`- **${RC[c].title}.** ${RC[c].explanation}`);
+  L.push("", "Every failure, with inputs (first 5 failing cases per function):", "");
+}
+for (const kind of ["mismatch", "crash", "timeout", "load", "build", "gen", "harness"]) {
+  const xs = bad.filter(([, , r]) => r.kind === kind);
+  if (!xs.length) continue;
+  L.push(`### ${kind} (${xs.length})`, "");
+  for (const [f, l, r] of xs) {
+    L.push(`- **${f.id}** \`${f.name}\` in ${LANG_NAME[l]}${r.failed ? `: ${r.failed} of ${r.cases} cases` : ""}`);
+    if (r.bad) for (const b of r.bad) {
+      L.push(`  - input ${j(b.args)}: Lean ${j(b.lean)}, ${LANG_NAME[l]} ${"host" in b ? j(b.host) : `raised \`${String(b.error).slice(0, 300)}\``}`);
+    } else L.push("  ```", ...String(r.detail).split("\n").slice(0, 12).map((x) => "  " + x), "  ```");
+  }
+  L.push("");
+}
+
+L.push("", `## Why functions do not lower (${vendored - lowered.length} of ${vendored})`, "");
+L.push("Ranked by the number of functions each class blocks (a function with errors in two classes counts in both; \"only blocker\": all of that function's errors are in this class).", "");
+L.push("| class | functions blocked | only blocker | tasks |", "|---|---|---|---|");
+for (const [c, s] of hist) L.push(`| ${c} | ${s.fns.length} | ${s.only} | ${s.fns.join(", ")} |`);
+L.push("", "### Unmapped library functions", "");
+L.push("Library functions the corpus code calls directly that do not lower (the name before the user declaration in the error's `needed by` chain), by functions blocked:", "");
+L.push("| library function | functions |", "|---|---|");
+for (const [k, n] of top(entry)) L.push(`| \`${k}\` | ${n} |`);
+L.push("", "Leaves: `@[extern]` functions without a primitive, and `Std.HashMap` operations without a mapping:", "");
+L.push("| function | functions |", "|---|---|");
+for (const [k, n] of top(leaf)) L.push(`| \`${k}\` | ${n} |`);
+
+L.push("", "### Every lowering error", "");
+for (const f of fns.filter((f) => !f.lowered)) {
+  L.push(`- **${f.id}** \`${f.name}\``);
+  for (const e of f.errors) L.push(`  - ${e.msg.split("\n")[0]}${e.in ? ` (in \`${e.in}\`${e.via ? `, needed by ${e.via.map((v) => `\`${v}\``).join(" ← ")}` : ""})` : ""}`);
+}
+
+L.push("", `## Excluded from the corpus (${R.excluded.length} of ${upstreamTotal}: do not build on Lean v4.36.0 core/Std)`, "");
+for (const e of R.excluded) L.push(`- ${e.id} (\`${e.name}\`): ${e.error.split("\n")[0].replace(/^\S+: /, "")}`);
+writeFileSync(`${root}corpus/REPORT.md`, L.join("\n") + "\n");
+console.log(`wrote corpus/REPORT.md: lowered ${lowered.length}/${vendored}; ` +
+  LANGS.map((l) => `${l} ${T[l].pass}`).join(", "));

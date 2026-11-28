@@ -266,21 +266,21 @@ Rules:
 
 ### 3.3 Type mapping
 
-| Lean | TypeScript | Python | Ruby | Rust |
-|---|---|---|---|---|
-| `structure` | `interface` (readonly) + constructor fn | `@dataclass(frozen=True, slots=True)` | `Data.define` | `pub struct` (snake_case `pub` fields) |
-| enum-like `inductive` | `"a" \| "b"` | `Literal["a","b"]` | symbols | `pub enum` (`Copy`) |
-| tagged union | `{ tag: "x", ... }` | frozen dataclass per ctor + `Union` alias | `Data` class per ctor in a module | `pub enum` with struct variants; recursive fields `Box`ed |
-| `Nat` / `Int` | `bigint` | `int` | `Integer` | `rt::Nat` / `rt::Int` (`u64`/`i64`, promoted to `num-bigint`) |
-| `UInt64` etc. | `bigint` + masking | `int` + masking | `Integer` + masking | `u64` etc., `wrapping_*`, shifts modulo width |
-| `Bool` / `String` | `boolean` / `string` | `bool` / `str` | `true/false` / `String` | `bool` / `String` |
-| `Option α` | `α \| null` (boxed if nested) | `α \| None` (boxed if nested) | `nil` (boxed if nested) | `Option<A>` (nesting is fine) |
-| `Prod α β` | `readonly [A, B]` | `tuple[A, B]` | 2-element `Array` | `(A, B)` |
-| `Except ε α` | `rt.Result` | `rt.Ok \| rt.Err` | `Rt::Ok \| Rt::Err` | `Result<A, E>` |
-| `List` / `Array` | `readonly T[]` | `tuple[T, ...]` | frozen `Array` | `rt::List<T>` (`Arc<VecDeque>`, copy-on-write) |
-| `HashMap` (later) | `rt.HashMap` | frozen `dict` view | frozen `Hash` | `rt::Map<K, V>` (`Arc<BTreeMap>`) |
-| `match` | `switch` on tag | `match` | `case/when` on the `Data` class | `match` |
-| function values | arrow functions | `Callable` | lambdas | `Arc<dyn Fn>`; plain closures for `map`/`fold`/… |
+| Lean | TypeScript | Python | Ruby | Java | Go | Rust |
+|---|---|---|---|---|---|---|
+| `structure` | `interface` (readonly) + constructor fn | `@dataclass(frozen=True, slots=True)` | `Data.define` | nested `record` | struct (value semantics), keyed literals | `pub struct` (snake_case `pub` fields) |
+| enum-like `inductive` | `"a" \| "b"` | `Literal["a","b"]` | symbols | nested `enum` | named `string` type + one constant per ctor | `pub enum` (`Copy`) |
+| tagged union | `{ tag: "x", ... }` | frozen dataclass per ctor + `type T = A \| B` alias | `Data` class per ctor in a module | `sealed interface` + one `record` per ctor | sealed interface (unexported marker method) + struct per ctor, type switch | `pub enum` with struct variants; recursive fields `Box`ed |
+| `Nat` / `Int` | `bigint` | `int` | `Integer` | `BigInteger` | `rt.Nat` / `rt.Int`: immutable, `uint64`/`int64` fast path, big values as bytes in a string (`==` works) | `rt::Nat` / `rt::Int` (`u64`/`i64`, promoted to `num-bigint`) |
+| `UInt64` etc. | `bigint` + masking | `int` + masking | `Integer` + masking | `long` + masking (`UInt64`: bit pattern, unsigned ops) | `uint8`…`uint64` (native wrap; shifts `% N`; `rt.UDiv`/`UMod` for ÷0) | `u64` etc., `wrapping_*`, shifts modulo width |
+| `Bool` / `String` | `boolean` / `string` | `bool` / `str` | `true/false` / `String` | `boolean` / `String` (length in code points) | `bool` / `string` (`rt.StrLength` counts runes) | `bool` / `String` |
+| `Option α` | `α \| null` (boxed if nested) | `α \| None` (nested rejected, as in TS) | `nil` (boxed if nested) | `Optional<A>` (nests without boxing) | `rt.Option[T]` (a struct: nesting never collapses) | `Option<A>` (nesting is fine) |
+| `Prod α β` | `readonly [A, B]` | `tuple[A, B]` | 2-element `Array` | `leanto.rt.Pair<A, B>` | `rt.Pair[A, B]` | `(A, B)` |
+| `Except ε α` | `rt.Result` | `rt.Except[E, A]` = `rt.Ok \| rt.Err` dataclasses | `Rt::Ok \| Rt::Err` | `leanto.rt.Result<E, A>` (sealed: `Ok`/`Err`) | `rt.Except[E, A]` | `Result<A, E>` |
+| `List` / `Array` | `readonly T[]` | `tuple[T, ...]` | frozen `Array` | immutable `java.util.List` | `[]T`, never written through (`rt.Push` clips first) | `rt::List<T>` (`Arc<VecDeque>`, copy-on-write) |
+| `Std.HashMap` | `rt.HashMap` | `Mapping` over a fresh `dict` per update | frozen `Hash` | immutable `java.util.Map` | `rt.HashMap[K, V]` (copy on update) | `rt::Map<K, V>` (`Arc<BTreeMap>`) |
+| `match` | `switch` on tag | `match` / `case Circle(r=r)` (`if xs`/`is None` for List/Option) | `case/when` on the `Data` class | exhaustive pattern `switch` (record patterns) | `switch x := x.(type)` / `if x.IsNone()` | `match` |
+| function values | arrow functions | `Callable` | lambdas | `java.util.function.Function` / `leanto.rt.Fn3`… | `func` values | `Arc<dyn Fn>`; plain closures for `map`/`fold`/… |
 
 ### 3.4 Semantics that must be preserved (runtime primitives)
 
@@ -356,28 +356,53 @@ Leanto.lean, Leanto/              the library
                                   checks the subset, located errors
   Backend/TS.lean                 Core IR → TypeScript
   Backend/Ruby.lean               Core IR → Ruby (mirrors TS.lean)
+  Backend/Go.lean                 Core IR → Go (type-directed; gofmt's spacing)
+  Backend/Java.lean               Core IR → Java 25 (mirrors TS.lean)
+  Backend/Python.lean             Core IR → typed Python 3.12 (a package)
   Backend/Rust.lean               Core IR → a Cargo crate; ownership analysis
                                   (moves at last use, clones before)
-  (planned) Backend/Python.lean
 Main.lean                         `leanto` CLI: list, dump-lcnf, dump-ir, gen
 Examples/                         sample code: Billing, Spike (supported),
                                   Unsupported (expected errors)
-runtime/ts/runtime.ts, runtime/rb/runtime.rb, runtime/rs/rt.rs
+runtime/ts/runtime.ts, runtime/rb/runtime.rb, runtime/java/leanto/rt/*.java,
+runtime/go/rt/rt.go, runtime/rs/rt.rs
                                   runtimes (embedded in the binary)
 tests/ir, tests/errors            snapshots: Core IR, located errors
 tests/vectors/*.lean → *.json     conformance vectors computed by Lean, shared
                                   by every language's tests
 tests/ts/gen, tests/ts/*.test.ts  snapshot of generated TS; node:test tests
 tests/rb/gen, tests/rb/*_test.rb  snapshot of generated Ruby; Minitest tests
+tests/py/gen, tests/py/*_test.py  snapshot of the generated Python package; pytest
+tests/py/edge_gen                 Examples.EdgeClosures (Python-only edge cases), snapshot
                                   (ports of the TS tests, same expected values)
 tests/rs/gen, tests/rs/tests/*.rs snapshot of the generated crate; cargo tests
                                   (tests/rs is a workspace holding both;
                                   serde_json only there, for the vectors)
+tests/go/gen, tests/go/*_test.go  snapshot of the generated Go module; `go test`
+                                  module `leanto.test` (replace → ./gen); ports
+                                  of the TS tests, numberedges.json, and edge.json
+                                  (Examples.Edge as module leanto.edge, edge/gen)
+tests/java/gen, tests/java/*Test.java
+                                  snapshot of generated Java; JUnit 5 tests
+                                  (ports of the TS tests; Json.java reads vectors)
+Examples/Edge.lean, tests/java/edge/
+                                  edge cases (unsigned UInt64, shifts, division
+                                  by zero, code points, Java shapes), not in
+                                  `Examples`; Lean's results in tests/vectors/edge.json;
+                                  its Java snapshot in tests/java/edge/gen
 docker/Dockerfile, bin/dev        dev environment (elan, Node 24, tsc, Ruby 3.4,
+                                  Temurin JDK 25, JUnit 5 console launcher,
+                                  Go 1.27.4 + staticcheck 2026.2.2,
+                                  CPython 3.12.16 + pytest + pyright,
                                   Rust 1.99 + clippy)
+corpus/, bin/corpus               VERINA corpus (vendored, Lean lib `Corpus`) and
+                                  the measurement: results.json, REPORT.md
 bin/test [--update]               build, snapshots, tsc (strict), node tests,
-                                  ruby -wc (no warnings), Minitest, cargo
-                                  clippy -D warnings, cargo test
+                                  ruby -wc (no warnings), Minitest, Java
+                                  snapshots, javac -Xlint:all -Werror, JUnit,
+                                  gofmt/go vet/staticcheck, go test, pyright
+                                  --strict, python -W error imports, pytest,
+                                  cargo clippy -D warnings, cargo test
 ```
 
 ## 5. Development workflow
@@ -388,13 +413,28 @@ bin/test [--update]               build, snapshots, tsc (strict), node tests,
 - `bin/test` runs every check; `bin/test --update` rewrites the snapshots
   (review the diff, it is the change in generated code).
 - `bin/dev` runs as the host user. Test runners live in the dev image
-  (Node + tsc, Ruby 3.4 + Minitest); add Python's there too rather than
-  requiring host installs.
-- `leanto gen <Module> --to ts|rb|rs --out <dir>` (`rs` writes a Cargo crate:
-  `Cargo.toml`, `src/lib.rs` with one module per Lean module, `src/rt.rs`).
+  (Node + tsc, Ruby 3.4 + Minitest, CPython 3.12.16 + pytest + pyright, Go,
+  JDK 25 + JUnit, Rust 1.99 + clippy, all pinned); nothing is installed on the host.
+- `leanto gen <Module> --to go --out <dir> [--module <path>]` writes a Go
+  module (`go.mod` saying `go 1.23`, default path `leanto.gen`): one package
+  per Lean module (`examples/paxos`), runtime package `rt`. bin/test runs
+  `gofmt -l`, `go vet`, `staticcheck -checks all`, `go build` on it, then
+  `go test` in tests/go. The image compiles the standard library into its
+  GOCACHE, so a fresh container does not rebuild it (`GOPROXY=off`,
+  `GOTOOLCHAIN=local`: nothing is downloaded at test time).
+- Java: Temurin JDK 25 and the JUnit 5 console launcher are in the dev
+  image (pinned, checksummed). bin/test runs `javac --release 25 -Xlint:all
+  -Werror` over the generated code and the tests, then JUnit. Each `gen`
+  root writes only the library code it reaches, so a second root (Edge)
+  needs its own output tree and compilation, never the same directory.
+- Python: `leanto gen <Module> --to py --out <dir>` writes a package; import
+  it as e.g. `gen.examples.billing`.
+- Rust: `leanto gen <Module> --to rs --out <dir>` writes a Cargo crate
+  (`Cargo.toml`, `src/lib.rs` with one module per Lean module, `src/rt.rs`).
   Rust builds go to `.lake/rs-target`; the crates.io registry is cached in the
   `leanto-cargo-registry` volume, and `tests/rs/Cargo.lock` pins the
-  dependencies. A new backend ports every
+  dependencies.
+- `leanto gen <Module> --to ts|rb|py|java|go|rs --out <dir>`. A new backend ports every
   `tests/ts/*.test.ts` with the same expected values and replays the shared
   vectors in `tests/vectors/`; `bin/test` runs all of them.
 - Keep commits small and buildable. `lake build` must pass on every commit.
@@ -478,6 +518,170 @@ a `CLAUDE.md` snippet for host repos.
   not the pitch. Plus Ruby and the spec/proof workflow (see §1, "Positioning").
 
 ## 8. Findings and open questions
+- **Corpus measurement (2026-11-28): VERINA.** `bin/corpus` (not in
+  bin/test, ~11 min on 2 cores) runs leanto on 170 of VERINA's 189 Lean 4 tasks
+  (Apache-2.0, vendored in corpus/; 19 excluded for v4.18→v4.36 API drift,
+  none for Mathlib: only specs and proofs used it, and those are stripped).
+  Each implementation is tagged `@[leanto]` mechanically; Lean's own results
+  on VERINA's test inputs (761 cases) are replayed against the generated
+  code. Headline: **132/170 lower (77.6%)**; behaviour-correct on every input:
+  **TS 123 (72.4%), Ruby 119 (70.0%), Java 120 (70.6%), Go 120 (70.6%)** of
+  170 (93-96% of the 128 that lower and the harness can call). Details:
+  corpus/REPORT.md. **Correctness bugs found (12 functions, 5 causes):**
+  `Decidable.isTrue`/`instDecidableNot` translated as a structure while typed
+  `Bool` (TS/Ruby: every `≠` is truthy, silently wrong; Java/Go: compile
+  errors; 6 functions); `instDecidableEqList` lowers `=` on non-empty lists to
+  `unreachable`; Ruby snake_case collisions (`CountLessThan`/`countLessThan`
+  recurse forever; param `N` clobbered by local `n`: wrong result); Ruby
+  `Data.define` resolving to `Init::Data` (load-order dependent); Java/Go
+  `xs[i]!` on nested arrays (untyped `Inhabited` default). **Top 5 lowering
+  gaps** (functions blocked): String/Char functions (`String.toList`,
+  `String.mk`, `Char.ofNat`, positions) 13; `panic!`/`get!`/`head!`/`xs[i]!`
+  (`panicCore`) 7; `Std.HashMap`/`HashSet` beyond the mapped ops (`toList`,
+  `HashSet`) 6, whose error says "types as values (`Prop`)" without naming
+  the operation; library code with `Type u` arguments (`Array.mapIdx`,
+  `Array.foldr`) 6; `Nat.pow` 3. `Char` itself lowers as a structure over
+  `UInt32`, so even functions that lower cannot take or return chars natively.
+- **Go backend (2026-11-28).** `Backend/Go.lean` prints the same Core IR
+  with no IR or `Lower` changes; the output is gofmt-clean and passes
+  `go vet` and `staticcheck -checks all`, and reproduces every test,
+  including the 240 Paxos and 180 Raft runs (0.3 s and 0.5 s under
+  `go test`), `tests/vectors/edge.json`, and `tests/vectors/numberedges.json` (Lean's own results for
+  `Nat`/`Int`/`UIntN`/`String.length` on edge values, including values past
+  2^64). What did not map one to one:
+  - **Go needs types the IR leaves implicit.** `nil`, `[]T{}`, `rt.None[T]()`,
+    number literals (`rt.NatOf(3)`, `rt.IntOf(-1)`, `uint8(3)`), generic struct
+    literals (`Pair[A]{…}`) and union values passed to a generic function
+    (`Phase(PhaseDone{})`, or Go infers `PhaseDone`) all depend on the type.
+    The printer infers expression types (`synth`, from locals, signatures and
+    field types) and prints every expression against an expected type. A
+    generic call whose type parameter occurs only in the result gets explicit
+    type arguments.
+  - **`rt.Nat`/`rt.Int` keep big values as bytes in a string**, not a
+    `*big.Int`. Values are then immutable by construction (math/big never
+    shares a mutable value), and since every number has one representation, `==`
+    is value equality: `Nat` works as a map key, in `slices.Contains`, and in
+    structs compared with `==`. Arithmetic beyond 64 bits converts to math/big and
+    back.
+  - **gofmt spacing is not cosmetic for `gofmt -l`**: `i+1` inside an index or
+    a multi-argument call, `a + b` at the top. Expressions are a small Go AST
+    printed with go/printer's own `binaryExpr`/`cutoff` rules; struct fields
+    and `const` blocks are aligned the way tabwriter aligns them.
+  - `List.appendTR` (what `++` on lists becomes) conses onto a reversed copy
+    one element at a time, which is quadratic on slices: Paxos took 4 s in Go.
+    The printer emits `slices.Concat` for it instead (0.3 s), so this one
+    library function is mapped by the backend, not by `Lower.prims`. The
+    general fix is still the linearity pass in "Accumulators are O(n²)".
+  - Record updates (`{ n with promised := b }`) print as a copy and field
+    assignments before the statement (`node := n; node.Promised = …`), not
+    as a literal that lists all twelve fields.
+  - Go statements: an `if` whose `then` returns is followed by its `else`
+    unnested; a type switch binds the scrutinee only when an arm reads a
+    field; `default: panic(rt.ErrUnreachable)` makes switches terminating.
+  - **Closures in loops need nothing special**: locals declared in a Go loop
+    body are fresh each iteration (like JS `const`), and loops whose
+    parameters a lambda captures stay recursive (`Lower`). Go ≥ 1.22 also
+    makes `for` clause variables per iteration; the generated loops have none.
+    `Examples.Edge` (`closures`, `selfRefs`, `captureLoop`) checks it: all 71
+    of its vectors pass in Go.
+  - `Nat` matching on `Int` (`| .ofNat n =>`) binds the `Int` value under a
+    `Nat` type in the IR; Go converts with `.ToNat()` there.
+  - Names: exported MixedCaps from `TS.declIdent` (`Cluster_init_forInLoop`
+    → `ClusterInitForInLoop`, `id` → `ID`), deduplicated per package;
+    constructors are `TypeCtor` (`ShapeCircle`, `TierGold`); locals that hit
+    keywords, builtins or import aliases get a `_` (`range_`). Packages
+    whose names clash in one file are aliased by their path
+    (`rangebasic "leanto.gen/init/data/range/basic"`).
+  - Not done: a JSON codec, `IntN`/`USize`, mutual recursion; the generated
+    record-update temporaries could reuse a single-use local instead of
+    copying it.
+- **Java backend (2026-11-28).** `Backend/Java.lean` prints the same Core IR
+  (no IR or `Lower` changes) and passes every ported test: Paxos 240 runs +
+  500 seeds and Raft 180 runs + 200 seeds, ~3.5 s under JUnit. Shape: one
+  `final` class per Lean module (`examples.Billing`, `init.data.list.Basic`)
+  with static methods and *nested* types. Nested, not top-level, because
+  top-level public types need a file each, and two modules of one package
+  (`Examples.Spike.Pair`, `Examples.Classes.Pair`) would collide; nested
+  names also read like Lean's namespaces (`Spike.Shape.Circle`). Names come from
+  `TS.declIdent`, with Java keywords and `Object` method names
+  (`hashCode`, …) suffixed `_` (`double_`, `default_()`). Things that did not
+  map one to one:
+  - **Expressions are typed.** A literal is `BigInteger.valueOf(3)`, `3L` or
+    `3` depending on context, so the printer passes an expected type down
+    (from `let` types, parameter and field types, the primitive's operand
+    types). Every local gets its declared type (no `var`): `var` infers
+    `List<Object>` from `List.of()`.
+  - **Inference through method chains.** `xs.stream().map(f).toList()` infers
+    the element type from the lambda alone, so a lambda returning a union
+    constructor gives `List<Circle>`, not `List<Shape>`. Collection functions
+    are runtime helpers (`Rt.map(xs, f)`), which take the target type.
+  - **Boxing.** Generic code holds `Long`/`Boolean`; `==` on two `Long`s compares
+    references (wrong outside -128..127), so `UIntN` equality casts an
+    operand that may be boxed: `(long) a == (long) b`.
+  - **Enum `switch` statements are not checked for exhaustiveness**, and a
+    variable assigned in each arm is not definitely assigned after it. A match
+    whose arms are all `return e` becomes `return switch (x) { … }`
+    (checked); otherwise the statement ends with
+    `default -> throw Rt.unreachable()`. Unions use sealed interfaces, and
+    those switches are exhaustive with no `default`.
+  - **Effectively final captures.** The printer copies a reassigned local
+    into a fresh one before a statement whose lambdas capture it. Today's
+    lowering never produces such code (loops whose parameters a lambda
+    captures stay recursive, and each loop iteration's locals are fresh in
+    Java), so this path is a safeguard and no test reaches it.
+  - Simultaneous assignment uses a temporary only for a value that reads a
+    target assigned before it.
+  - `UInt64` is a `long` bit pattern: `Long.compareUnsigned`,
+    `Long.divideUnsigned`, `>>>`; `toNat` adds 2^64 when negative. Narrower
+    widths mask (`& 0xFFFF_FFFFL`), and shift by the amount `% bits`.
+  - Not done yet: a JSON codec, records' `with`-style updates (record
+    updates print the full constructor), checking that two Lean names never
+    escape to the same Java name.
+- **Python backend (2026-11-28).** `Backend/Python.lean` prints the same Core
+  IR with no IR or `Lower` changes. `pyright --strict` (1.1.414) reports zero
+  errors on the generated package and the tests; every module imports under
+  `python -W error`; pytest passes every port, including all 240 Paxos and 180
+  Raft runs (~10 s for the whole suite). Shape: the output directory is one
+  package (`__init__.py` everywhere, `py.typed`, `leanto_rt.py` at its root),
+  a module per Lean module (`init/data/list/basic.py`), relative imports
+  (`from ..init.prelude import BEq`; a name that would clash is imported
+  through its module instead), `from __future__ import annotations`, PEP 695
+  generics (`def first_or[A](xs: tuple[A, ...], d: A) -> A`), `dataclasses.
+  replace` for record updates of non-generic structures, a docstring per
+  function pointing at the Lean source. Things that did not map one to one:
+  - **Lambdas are one expression.** A multi-statement one becomes a local
+    `def _f(…)` printed before the statement that uses it (and `let f := fun
+    …` is always a `def`). A lambda that would need such a def is never
+    inlined into a comprehension or another lambda, since the def could not
+    see their parameters. `fun x y => f x y` prints as `f` (also because
+    pyright widens `Literal` arguments to `str` when it infers a lambda's
+    parameters from a generic dictionary like `BEq[Role]`).
+  - One-element lambdas passed to `map`/`filter`/`any`/`all`/`find` become
+    comprehensions (`tuple(twice(n) for n in xs)`, `next((o for o in os if
+    o.id == id_), None)`); folds are `functools.reduce`.
+  - **Closures capture variables**, and a `while` body is no scope: a function
+    created in a loop that captures the loop's per-iteration state is a `def`
+    binding it as a default argument (`def _f(y: int, x: int = x) -> int`).
+    Covered by `Examples/EdgeClosures.lean` (`addersOf`, `pickersOf`).
+  - **Python scoping:** assigning a name anywhere in a function makes it local
+    in all of it, so a local named like a module-level function, class or
+    import (or a builtin the code uses: `len`, `max`, `id`) gets a `_`. Union
+    constructor classes are module level; one that clashes with another type
+    or constructor is prefixed with its type (`ShapeEmpty`).
+  - Lists are `tuple`s: no list pattern in `match` (a `[h, *t]` pattern
+    binds a `list`), so List/Option matches are `if`s. `x :: xs` is
+    `(x, *xs)` (O(n), as in Ruby and TS).
+  - Precedence: comparisons chain in Python, so their operands are always
+    parenthesised unless tighter; `not` is looser than `==` (`not a == b`
+    prints `a != b`).
+  - **Recursion depth:** everything the examples exercise is a loop or a
+    native operation. What still recurses: functions kept recursive because a
+    lambda captures a parameter (`Spike.adders`) and non-tail recursion,
+    both at one Python frame per element (limit ~1000), and
+    `rt.merge_sort` (log2 n). An explicit-stack lowering (M3) would fix the
+    first two for every backend.
+  - Not done yet: a JSON codec, checking that two Lean names never
+    snake_case to the same Python name, and `Option` boxing.
 - **Rust backend (2026-11-28).** `Backend/Rust.lean` prints the same Core IR
   as a Cargo crate (edition 2024; deps num-bigint/-traits/-integer only) with
   no IR or `Lower` changes. The crate builds warning-free and passes `cargo

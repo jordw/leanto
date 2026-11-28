@@ -8,7 +8,10 @@ def usage : String :=
        leanto dump-lcnf <Module> [--stage stored|fresh|early] [Decl...]
                                                   print LCNF of @[leanto] defs (and extra decls)
        leanto dump-ir <Module>                    print Core IR as JSON
-       leanto gen <Module> --to ts|rb --out <dir> generate TypeScript or Ruby into <dir>
+       leanto gen <Module> --to ts|rb|py|java --out <dir>
+                                                  generate TypeScript, Ruby, Python or Java into <dir>
+       leanto gen <Module> --to go --out <dir> [--module <path>]
+                                                  generate a Go module (default path leanto.gen)
        leanto gen <Module> --to rs --out <dir>    generate a Rust crate into <dir>"
 
 /-- Import `mod` with environment extensions loaded: without `loadExts`, matcher
@@ -43,11 +46,14 @@ def dumpIr (mod : Name) : IO UInt32 := do
   IO.println (Lean.toJson mods).pretty
   return 0
 
-def gen (mod : Name) (lang : String) (out : System.FilePath) : IO UInt32 := do
+def gen (mod : Name) (lang : String) (out : System.FilePath) (goModule := "leanto.gen") : IO UInt32 := do
   let some mods ← lowerModule mod | return 1
   let files := match lang with
     | "rb" => Leanto.Backend.Ruby.generate mods
     | "rs" => Leanto.Backend.Rust.generate mod mods
+    | "py" => Leanto.Backend.Python.generate mods
+    | "go" => Leanto.Backend.Go.generate mods goModule
+    | "java" => Leanto.Backend.Java.generate mods
     | _ => Leanto.Backend.TS.generate mods
   for (path, contents) in files do
     let file := out / path
@@ -65,8 +71,9 @@ def run : List String → IO UInt32
   | "dump-lcnf" :: mod :: rest => dumpLcnf mod.toName rest
   | ["dump-ir", mod] => dumpIr mod.toName
   | ["gen", mod, "--to", lang, "--out", out] =>
-    if lang == "ts" || lang == "rb" || lang == "rs" then gen mod.toName lang out
+    if ["ts", "rb", "py", "go", "java", "rs"].contains lang then gen mod.toName lang out
     else do IO.eprintln usage; return 2
+  | ["gen", mod, "--to", "go", "--out", out, "--module", path] => gen mod.toName "go" out path
   | _ => do
     IO.eprintln usage
     return 2

@@ -1,0 +1,1 @@
+[{"args":["Hello, World!"],"result":"hello, world!"},{"args":["ABC"],"result":"abc"},{"args":["abc"],"result":"abc"},{"args":[""],"result":""},{"args":["1234!@"],"result":"1234!@"},{"args":["MixedCASE123"],"result":"mixedcase123"}]

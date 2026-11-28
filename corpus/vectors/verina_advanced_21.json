@@ -1,0 +1,1 @@
+[{"args":["racecar"],"result":true},{"args":["abba"],"result":true},{"args":["abc"],"result":false},{"args":[""],"result":true},{"args":["a"],"result":true}]
