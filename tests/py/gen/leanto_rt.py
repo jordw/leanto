@@ -107,6 +107,18 @@ def get_bang[A](inst: Inhabited[A], xs: tuple[A, ...], i: int) -> A:
     return xs[i] if i < len(xs) else inst.default
 
 
+def list_cons[A](x: A, xs: tuple[A, ...]) -> tuple[A, ...]:
+    """`x :: xs`. A function, not the literal `(x, *xs)`, whose inferred type
+    (a fixed-length tuple) pyright then widens through loops and folds to a
+    partially unknown one."""
+    return (x, *xs)
+
+
+def array_push[A](xs: tuple[A, ...], x: A) -> tuple[A, ...]:
+    """`xs.push x` (see `list_cons`)."""
+    return (*xs, x)
+
+
 def array_set[A](xs: tuple[A, ...], i: int, v: A) -> tuple[A, ...]:
     """`Array.set!`: out of range leaves the array unchanged."""
     return xs if i >= len(xs) else xs[:i] + (v,) + xs[i + 1 :]

@@ -6,3 +6,4 @@ import Examples.Numbers
 import Examples.Collections
 import Examples.Paxos
 import Examples.Raft
+import Examples.Regress

@@ -1,0 +1,98 @@
+//! Regressions found by the VERINA corpus (Examples/Regress.lean,
+//! corpus/REPORT.md; port of tests/ts/regress.test.ts). Expected values are
+//! Lean's own (`#eval`).
+
+use examples::examples::regress::{
+    Pt, case_params, cell, count_below, count_below2, differ, first_odd, is_odd, is_pow2,
+    is_sublist, not_below, row, same_list, same_nested, same_pts, set_cell, square_root,
+};
+use examples::rt::{Int, List, Nat};
+use leanto_rs_tests::nats;
+
+fn ints(xs: &[i64]) -> List<Int> {
+    xs.iter().map(|&x| Int::from(x)).collect()
+}
+
+fn pt(x: u64, y: i64) -> Pt {
+    Pt {
+        x: Nat::from(x),
+        y: Int::from(y),
+    }
+}
+
+fn grid(rows: &[&[u64]]) -> List<List<Nat>> {
+    rows.iter().map(|r| nats(r)).collect()
+}
+
+#[test]
+fn decidable_is_a_bool() {
+    let odd: Vec<bool> = [3, -3, 4, 0].iter().map(|&v| is_odd(Int::from(v))).collect();
+    assert_eq!(odd, [true, true, false, false]);
+    assert_eq!(
+        [
+            not_below(Nat::from(1u64), Nat::from(2u64)),
+            not_below(Nat::from(2u64), Nat::from(2u64)),
+            not_below(Nat::from(3u64), Nat::from(2u64)),
+        ],
+        [false, true, true]
+    );
+    assert!(differ("a".to_string(), "b".to_string()));
+    assert!(!differ("a".to_string(), "a".to_string()));
+    let pow2: Vec<bool> = [16, 8, 6, 1, 0, -4].iter().map(|&v| is_pow2(Int::from(v))).collect();
+    assert_eq!(pow2, [true, true, false, true, false, false]);
+    assert_eq!(first_odd(ints(&[2, 4, -3, 5])), Some(Nat::from(2u64)));
+    assert_eq!(first_odd(ints(&[2, 4])), None);
+    assert_eq!(first_odd(List::new()), None);
+}
+
+#[test]
+fn eq_on_lists() {
+    assert!(same_list(ints(&[1, 2]), ints(&[1, 2])));
+    assert!(!same_list(ints(&[1, 2]), ints(&[1, 3])));
+    assert!(same_list(List::new(), List::new()));
+    assert!(!same_list(ints(&[1]), List::new()));
+    assert!(!same_list(ints(&[1, 2]), ints(&[1])));
+    let pts = |xs: &[(u64, i64)]| -> List<Pt> { xs.iter().map(|&(x, y)| pt(x, y)).collect() };
+    assert!(same_pts(pts(&[(1, -1), (2, 2)]), pts(&[(1, -1), (2, 2)])));
+    assert!(!same_pts(pts(&[(1, -1)]), pts(&[(1, 1)])));
+    assert!(!same_pts(List::new(), pts(&[(0, 0)])));
+    assert!(same_nested(grid(&[&[1], &[2, 3]]), grid(&[&[1], &[2, 3]])));
+    assert!(!same_nested(grid(&[&[1], &[2, 3]]), grid(&[&[1], &[2]])));
+    assert!(same_nested(grid(&[&[]]), grid(&[&[]])));
+    let main = ints(&[3, 1, 2, 4]);
+    let sub: Vec<bool> = [&[1, 2][..], &[2, 3], &[3, 1], &[4], &[5]]
+        .iter()
+        .map(|s| is_sublist(ints(s), main.clone()))
+        .collect();
+    assert_eq!(sub, [true, false, true, true, false]);
+    assert!(is_sublist(List::new(), List::new()));
+    assert!(!is_sublist(ints(&[1, 2, 3]), ints(&[1, 2])));
+}
+
+#[test]
+fn names_that_collide_in_snake_case() {
+    // `CountBelow`/`countBelow`, `N`/`n`, `aB`/`a_b`: the exported function
+    // and the parameter keep their names
+    assert_eq!(count_below(ints(&[1, 2, 3, 4, 5]), Int::from(3)), Nat::from(2u64));
+    assert_eq!(count_below(List::new(), Int::from(10)), Nat::from(0u64));
+    assert_eq!(count_below(ints(&[-1, 0, 1]), Int::from(0)), Nat::from(1u64));
+    assert_eq!(count_below2(ints(&[1, 2, 3, 4, 5]), Int::from(3)), Nat::from(2u64));
+    let roots: Vec<Nat> = [16u64, 26, 0, 1, 15, 99].iter().map(|&v| square_root(Nat::from(v))).collect();
+    assert_eq!(roots, nats(&[4, 5, 0, 1, 3, 9]).into_iter().collect::<Vec<_>>());
+    assert_eq!(case_params(Nat::from(1u64), Nat::from(2u64)), Nat::from(12u64));
+}
+
+#[test]
+fn get_bang_on_arrays_of_arrays() {
+    let g = || grid(&[&[1, 2], &[3, 4]]);
+    let n = |v: u64| Nat::from(v);
+    assert_eq!(set_cell(g(), n(1), n(0), n(9)), grid(&[&[1, 2], &[9, 4]]));
+    assert_eq!(set_cell(g(), n(5), n(0), n(9)), g());
+    assert_eq!(cell(g(), n(1), n(1)), n(4));
+    assert_eq!(cell(g(), n(2), n(0)), n(0));
+    assert_eq!(cell(g(), n(0), n(7)), n(0));
+    let rs = List::from([ints(&[1, -2]), ints(&[3])]);
+    assert_eq!(row(rs.clone(), n(0)), ints(&[1, -2]));
+    assert_eq!(row(rs.clone(), n(1)), ints(&[3]));
+    assert_eq!(row(rs, n(2)), List::new());
+}

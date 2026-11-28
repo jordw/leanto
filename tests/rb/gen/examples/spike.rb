@@ -6,15 +6,15 @@ require_relative "../runtime"
 
 module Examples
   module Spike
-    Pair = Data.define(:fst, :snd)
+    Pair = ::Data.define(:fst, :snd)
 
     module Shape
-      Circle = Data.define(:r)
-      Rect = Data.define(:w, :h)
-      Empty = Data.define
+      Circle = ::Data.define(:r)
+      Rect = ::Data.define(:w, :h)
+      Empty = ::Data.define
     end
 
-    PosNat = Data.define(:val)
+    PosNat = ::Data.define(:val)
 
     module_function
 

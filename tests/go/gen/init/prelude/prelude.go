@@ -3,6 +3,10 @@
 // Package prelude is generated from the Lean module Init.Prelude.
 package prelude
 
+import (
+	"leanto.gen/rt"
+)
+
 // Inhabited is Lean's `Inhabited`.
 type Inhabited[A any] struct {
 	Default A
@@ -23,9 +27,75 @@ func InstInhabitedBool() Inhabited[bool] {
 	return Inhabited[bool]{Default: InstInhabitedBoolDefault()}
 }
 
+// DecEq is Lean's `decEq` (Init/Prelude.lean:1209).
+func DecEq[A any](inst func(A, A) bool, a2 A, b A) bool {
+	return inst(a2, b)
+}
+
 // InstBEqOfDecidableEq is Lean's `instBEqOfDecidableEq` (Init/Prelude.lean:1300).
 func InstBEqOfDecidableEq[A any](inst func(A, A) bool) BEq[A] {
 	return BEq[A]{Beq: func(a2 A, b A) bool {
 		return inst(a2, b)
 	}}
+}
+
+// InstInhabitedNat is Lean's `instInhabitedNat` (Init/Prelude.lean:1373).
+func InstInhabitedNat() Inhabited[rt.Nat] {
+	return Inhabited[rt.Nat]{Default: rt.NatOf(0)}
+}
+
+// InstInhabitedList is Lean's `instInhabitedList` (Init/Prelude.lean:3125).
+func InstInhabitedList[A any]() Inhabited[[]A] {
+	return Inhabited[[]A]{Default: nil}
+}
+
+// ListBeq is Lean's `List.beq` (Init/Prelude.lean:3128).
+func ListBeq[A any](inst BEq[A], x []A, x2 []A) bool {
+	i := 0
+	i2 := 0
+	for {
+		if i >= len(x) {
+			if i2 >= len(x2) {
+				return true
+			}
+			return false
+		}
+		head2 := x[i]
+		if i2 >= len(x2) {
+			return false
+		}
+		head3 := x2[i2]
+		x7 := inst.Beq(head2, head3)
+		if x7 {
+			i, i2 = i+1, i2+1
+			continue
+		}
+		return x7
+	}
+}
+
+// ListHasDecEq is Lean's `List.hasDecEq` (Init/Prelude.lean:3139).
+func ListHasDecEq[A any](d func(A, A) bool, a2 []A, b []A) bool {
+	return ListBeq(InstBEqOfDecidableEq(d), a2, b)
+}
+
+// InstDecidableEqList is Lean's `instDecidableEqList` (Init/Prelude.lean:3155).
+func InstDecidableEqList[A any](inst func(A, A) bool, xs []A, ys []A) bool {
+	if len(xs) == 0 {
+		if len(ys) == 0 {
+			return true
+		}
+		return false
+	}
+	head2 := xs[0]
+	tail2 := xs[1:]
+	if len(ys) == 0 {
+		return false
+	}
+	head3 := ys[0]
+	tail3 := ys[1:]
+	if DecEq(inst, head2, head3) {
+		return ListHasDecEq(inst, tail2, tail3)
+	}
+	return false
 }

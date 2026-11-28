@@ -18,3 +18,26 @@ export function List_reverseAux<A>(x: readonly A[], x2: readonly A[]): readonly 
 export function List_appendTR<A>(as2: readonly A[], bs: readonly A[]): readonly A[] {
   return List_reverseAux([...as2].reverse(), bs);
 }
+
+/** Lean: `List.findIdx?` (Init/Data/List/Basic.lean:1717) */
+export function List_findIdx_<A>(p: ((a0: A) => boolean), l: readonly A[]): bigint | null {
+  return List_findIdx__go(p, l, 0n);
+}
+
+/** Lean: `List.findIdx?.go` (Init/Data/List/Basic.lean:1730) */
+export function List_findIdx__go<A>(p: ((a0: A) => boolean), a2: readonly A[], a3: bigint): bigint | null {
+  let i: number = 0;
+  while (true) {
+    if (i >= a2.length) {
+      return null;
+    } else {
+      const head: A = a2[i]!;
+      if (p(head)) {
+        return a3;
+      } else {
+        [i, a3] = [i + 1, a3 + 1n];
+        continue;
+      }
+    }
+  }
+}

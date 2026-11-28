@@ -1313,7 +1313,8 @@ def assignNames (m : Module) (symbols : Std.HashMap Name Symbol) (ctors : Std.Ha
       let s := uniq used (tn ++ exportName c)
       used := used.insert s
       ctors := ctors.insert (t.name, c) s
-  for f in m.fns do
+  -- exported (`@[leanto]`) functions keep their names first
+  for f in m.fns.filter (·.exported) ++ m.fns.filter (!·.exported) do
     let s := uniq used (exportName (TS.declIdent m.name f.name))
     used := used.insert s
     symbols := symbols.insert f.name { module := m.name, ident := s }

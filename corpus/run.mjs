@@ -4,7 +4,10 @@
 //      write corpus/vectors/<id>.json;
 //   2. `leanto dump-ir Corpus.Verina.<id>`: lowered, or its errors;
 //   3. if it lowered and the harnesses can build its argument and result types
-//      (from the IR), generate TS, Ruby, Java, Go and Rust, run each language's
+//      (from the IR), generate TS, Ruby, Java, Go, Python and Rust, type-check the
+//      generated code with the checkers bin/test uses (tsc strict, ruby -wc,
+//      javac -Xlint:all -Werror, gofmt/go vet/staticcheck, pyright --strict,
+//      cargo clippy -D warnings; a checker failure is a failure, kind "check"), run each language's
 //      harness (corpus/harness/) on every case and compare with Lean's result.
 // Writes corpus/results.json; corpus/report.mjs turns it into REPORT.md.
 //   node corpus/run.mjs [--only id,id] [--jobs N]
@@ -18,7 +21,7 @@ const argv = process.argv.slice(2);
 const opt = (k) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : undefined; };
 const only = opt("--only")?.split(",");
 const jobs = Number(opt("--jobs") ?? cpus().length);
-const LANGS = ["ts", "rb", "java", "go", "rs"];
+const LANGS = ["ts", "rb", "java", "go", "py", "rs"];
 const TIMEOUT = 120_000;
 
 function sh(cmd, args, { cwd = root, timeout = TIMEOUT, env } = {}) {
@@ -137,9 +140,58 @@ function findFile(dir, pred) {
 const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const clip = (s, n = 1500) => (s.length > n ? s.slice(0, n) + "…" : s);
 
+// The checkers bin/test runs on generated code; null if clean, else the output.
+async function check(lang, dir) {
+  const fail = (r) => (r.code !== 0 ? clip(`${r.stdout}${r.stderr}`.trim() || `exit ${r.code}`) : null);
+  const files = (ext) => readdirSync(dir, { withFileTypes: true, recursive: true })
+    .filter((e) => e.isFile() && e.name.endsWith(ext)).map((e) => `${e.parentPath}/${e.name}`).sort();
+  if (lang === "ts") {
+    copyFileSync(`${root}tests/ts/tsconfig.json`, `${dir}/tsconfig.json`);
+    copyFileSync(`${root}tests/ts/package.json`, `${dir}/package.json`);
+    return fail(await sh("tsc", ["-p", `${dir}/tsconfig.json`]));
+  }
+  if (lang === "rb") {
+    // `ruby -wc` exits 0 on warnings: any output on stderr fails
+    for (const f of files(".rb")) {
+      const r = await sh("ruby", ["-wc", f]);
+      if (r.code !== 0 || r.stderr.trim()) return clip(r.stderr || `exit ${r.code}`);
+    }
+    return null;
+  }
+  if (lang === "java") {
+    return fail(await sh("javac", ["--release", "25", "-Xlint:all", "-Werror", "-encoding", "UTF-8",
+      "-d", `${dir}/checkout`, ...files(".java")]));
+  }
+  if (lang === "go") {
+    const f = await sh("gofmt", ["-l", "."], { cwd: dir });
+    if (f.code !== 0 || f.stdout.trim()) return clip(`not gofmt-clean: ${f.stdout}${f.stderr}`);
+    return fail(await sh("go", ["vet", "./..."], { cwd: dir }))
+      ?? fail(await sh("staticcheck", ["-checks", "all", "./..."], { cwd: dir }));
+  }
+  if (lang === "rs") {
+    copyFileSync(`${root}tests/rs/Cargo.lock`, `${dir}/Cargo.lock`);
+    const target = rsTargets.pop();
+    const r = await sh("cargo", ["clippy", "-q", "--offline", "--", "-D", "warnings"],
+      { cwd: dir, env: { ...process.env, CARGO_TARGET_DIR: target } });
+    rsTargets.push(target);
+    return fail(r);
+  }
+  copyFileSync(`${root}tests/py/pyrightconfig.json`, `${dir}/pyrightconfig.json`);
+  return fail(await sh("pyright", ["-p", `${dir}/pyrightconfig.json`]));
+}
+
 async function runLang(lang, id, dir, jobFile, job) {
   const g = await leanto("gen", `Corpus.Verina.${id}`, "--to", lang, "--out", dir);
   if (g.code !== 0) return { status: "fail", kind: "gen", detail: clip(g.stderr || g.stdout) };
+  const checked = await check(lang, dir);
+  const r = await runBehaviour(lang, id, dir, jobFile, job);
+  // a behaviour failure comes first; clean behaviour with a checker failure is a "check" failure
+  if (checked === null) return r;
+  if (r.status === "pass") return { status: "fail", kind: "check", detail: checked, cases: r.cases, ms: r.ms };
+  return { ...r, check: checked };
+}
+
+async function runBehaviour(lang, id, dir, jobFile, job) {
   const base = id.toLowerCase();
   let r;
   if (lang === "ts") {
@@ -201,6 +253,10 @@ fn main() {
     if (b.code !== 0) return { status: "fail", kind: "build", detail: clip(b.stderr || b.stdout) };
     copyFileSync(`${target}/release/corpus-harness`, `${h}/corpus.bin`);
     r = await sh(`${h}/corpus.bin`, [jobFile]);
+  } else if (lang === "py") {
+    const f = findFile(dir, (n, p) => n === `${base}.py` && p.includes("/corpus/"));
+    // warnings as errors, as bin/test imports every generated module
+    r = await sh("python", ["-W", "error", `${root}corpus/harness/py.py`, f, jobFile]);
   } else {
     const f = findFile(dir, (n, p) => n === `${base}.go` && p.includes("/corpus/"));
     const src = readFileSync(f, "utf8");

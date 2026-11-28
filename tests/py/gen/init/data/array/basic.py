@@ -4,6 +4,12 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from .... import leanto_rt as rt
+from ....init.prelude import Inhabited
+
+
+def array_inst_inhabited[A]() -> Inhabited[tuple[A, ...]]:  # pyright: ignore[reportInvalidTypeVarUse]
+    """Lean: `Array.instInhabited` (Init/Data/Array/Basic.lean:301)."""
+    return Inhabited(default=())
 
 
 def array_is_eqv_aux[A](xs: tuple[A, ...], ys: tuple[A, ...], p: Callable[[A, A], bool], x: int) -> bool:

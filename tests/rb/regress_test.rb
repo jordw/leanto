@@ -1,0 +1,67 @@
+# frozen_string_literal: true
+
+# Regressions found by the VERINA corpus (Examples/Regress.lean,
+# corpus/REPORT.md; port of tests/ts/regress.test.ts). Expected values are
+# Lean's own (`#eval`).
+require "minitest/autorun"
+require "open3"
+require "rbconfig"
+require_relative "gen/examples/regress"
+
+class RegressTest < Minitest::Test
+  R = Examples::Regress
+
+  def pt(x, y) = R::Pt.new(x: x, y: y)
+
+  def test_decidable_is_a_bool
+    assert_equal [true, true, false, false], [3, -3, 4, 0].map { R.is_odd(_1) }
+    assert_equal [false, true, true], [R.not_below(1, 2), R.not_below(2, 2), R.not_below(3, 2)]
+    assert_equal [true, false], [R.differ("a", "b"), R.differ("a", "a")]
+    assert_equal [true, true, false, true, false, false], [16, 8, 6, 1, 0, -4].map { R.is_pow2(_1) }
+    assert_equal [2, nil, nil], [R.first_odd([2, 4, -3, 5]), R.first_odd([2, 4]), R.first_odd([])]
+  end
+
+  def test_eq_on_lists
+    assert_equal [true, false, true, false, false],
+                 [R.same_list([1, 2], [1, 2]), R.same_list([1, 2], [1, 3]), R.same_list([], []),
+                  R.same_list([1], []), R.same_list([1, 2], [1])]
+    assert_equal [true, false, false],
+                 [R.same_pts([pt(1, -1), pt(2, 2)], [pt(1, -1), pt(2, 2)]),
+                  R.same_pts([pt(1, -1)], [pt(1, 1)]), R.same_pts([], [pt(0, 0)])]
+    assert_equal [true, false, true],
+                 [R.same_nested([[1], [2, 3]], [[1], [2, 3]]), R.same_nested([[1], [2, 3]], [[1], [2]]),
+                  R.same_nested([[]], [[]])]
+    main = [3, 1, 2, 4]
+    assert_equal [true, false, true, true, false, true, false],
+                 [R.is_sublist([1, 2], main), R.is_sublist([2, 3], main), R.is_sublist([3, 1], main),
+                  R.is_sublist([4], main), R.is_sublist([5], main), R.is_sublist([], []),
+                  R.is_sublist([1, 2, 3], [1, 2])]
+  end
+
+  # `CountBelow`/`countBelow`, `N`/`n` and `aB`/`a_b` are each one name in
+  # snake_case: the exported function and the parameter keep theirs
+  def test_names_that_collide_in_snake_case
+    assert_equal [2, 0, 1], [R.count_below([1, 2, 3, 4, 5], 3), R.count_below([], 10), R.count_below([-1, 0, 1], 0)]
+    assert_equal 2, R.count_below2([1, 2, 3, 4, 5], 3)
+    assert_equal [4, 5, 0, 1, 3, 9], [16, 26, 0, 1, 15, 99].map { R.square_root(_1) }
+    assert_equal 12, R.case_params(1, 2)
+  end
+
+  def test_get_bang_on_arrays_of_arrays
+    assert_equal [[1, 2], [9, 4]], R.set_cell([[1, 2], [3, 4]], 1, 0, 9)
+    assert_equal [[1, 2], [3, 4]], R.set_cell([[1, 2], [3, 4]], 5, 0, 9)
+    assert_equal [4, 0, 0], [R.cell([[1, 2], [3, 4]], 1, 1), R.cell([[1, 2], [3, 4]], 2, 0), R.cell([[1, 2], [3, 4]], 0, 7)]
+    assert_equal [[1, -2], [3], []], [0, 1, 2].map { R.row([[1, -2], [3]], _1) }
+  end
+
+  # init/prelude.rb (`module Init; module Prelude`) loads even when a module
+  # `Init::Data` (from init/data/*) exists first: it writes `::Data.define`
+  def test_data_define_with_init_data_loaded_first
+    prelude = File.expand_path("gen/init/prelude.rb", __dir__)
+    script = "module Init; module Data; end; end; require #{prelude.dump}; " \
+             "print Init::Prelude::Inhabited.new(default: 1).default"
+    out, err, status = Open3.capture3(RbConfig.ruby, "-w", "-e", script)
+    assert status.success?, err
+    assert_equal "1", out
+  end
+end

@@ -1,5 +1,5 @@
 {
-  "_comment": "Hand-written after reading the generated code of every failing function (corpus/report.mjs renders it). Keys: cause id -> {title, explanation, tasks: {id: [langs]}}. A run that finds a failure not listed here shows it as 'not yet analysed'.",
+  "_comment": "Hand-written after reading the generated code of every failing function (corpus/report.mjs renders it). Keys: cause id -> {title, explanation, tasks: {id: [langs]}}. A run that finds a failure not listed here shows it as 'not yet analysed'. All five causes below were fixed on 2026-11-28 (plan.md §8, Examples/Regress.lean); kept so a regression is recognised.",
   "decidable-struct": {
     "title": "`Decidable` built as a structure where the IR types it as `Bool`",
     "explanation": "Library fallback translates `Decidable.isTrue`/`isFalse` and `instDecidableNot` (reached through `≠`, `¬`, `decide` on a negation) into constructor code `{ decide: b }` (TS), `Decidable.new(…)` (Ruby), `new Decidable<>(b)` (Java), `Decidable[P]{…}` (Go), while their signatures and callers use `boolean`. In TS and Ruby the object is always truthy, so every `x ≠ y` is `true`: **silently wrong results**. Java and Go reject the code at compile time. Rust: `pub struct Decidable<P>` with an unused type parameter (E0392) and a struct where `bool` is expected: a build error, like Java/Go.",

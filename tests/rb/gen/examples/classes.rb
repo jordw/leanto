@@ -6,7 +6,7 @@ require_relative "../init/prelude"
 
 module Examples
   module Classes
-    Money = Data.define(:cents)
+    Money = ::Data.define(:cents)
 
     module_function
 

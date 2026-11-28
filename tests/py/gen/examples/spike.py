@@ -53,7 +53,7 @@ def swap[A](p: Pair[A]) -> Pair[A]:
 
 def std_ops(s: str, n: int, xs: tuple[int, ...], a: tuple[int, ...]) -> tuple[int, tuple[int, ...]]:
     """Lean: `Examples.Spike.stdOps` (Examples/Spike.lean:18)."""
-    return (len(s) + rt.nat_sub(n, 3) + len(xs), (*a, n))
+    return (len(s) + rt.nat_sub(n, 3) + len(xs), rt.array_push(a, n))
 
 
 def area(x: Shape) -> int:
@@ -153,7 +153,7 @@ def adders(x: tuple[int, ...], x2: int, x3: tuple[Callable[[int], int], ...]) ->
     else:
         head = x[0]
         tail = x[1:]
-        return adders(tail, x2 + 1, (lambda y: y + head + x2, *x3))
+        return adders(tail, x2 + 1, rt.list_cons(lambda y: y + head + x2, x3))
 
 
 def pair_products(x: tuple[int, ...], x2: int) -> int:

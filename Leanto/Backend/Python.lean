@@ -514,8 +514,9 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "list_length", [xs] | "array_size", [xs] => return (s!"len({← expr xs 1})", 16)
   | "list_reverse", [xs] => return (s!"{← expr xs 16}[::-1]", 16)
   | "list_nil", [] => return ("()", 17)
-  | "list_cons", [h, t] => return (s!"({← expr h 1}, *{← expr t 7})", 17)
-  | "array_push", [a, x] => return (s!"(*{← expr a 7}, {← expr x 1})", 17)
+  -- typed functions, not `(h, *t)`: see `list_cons` in runtime/py
+  | "list_cons", [h, t] => return (s!"{← rt "list_cons"}({← args [h, t]})", 16)
+  | "array_push", [a, x] => return (s!"{← rt "array_push"}({← args [a, x]})", 16)
   | "index_zero", [] => return ("0", 17)
   | "index_add", [i, k] => return (s!"{← expr i 11} + {← expr k 12}", 11)
   | "list_done", [xs, i] => return (s!"{← expr i 7} >= len({← expr xs 1})", 6)
@@ -613,6 +614,9 @@ would be too narrow)? -/
 partial def needsAnnot : IR.Expr → Bool
   | .prim "list_nil" _ | .prim "array_empty" _ | .prim "option_none" _ | .prim "except_ok" _
   | .prim "except_error" _ | .prim "map_empty" _ | .lit .unit => true
+  -- a generic function with no arguments (`Array.instInhabited`): only the
+  -- annotation instantiates it
+  | .call _ [] => true
   | _ => false
 
 partial def stmtCore (s : Stmt) (ind : Nat) : PM String := do
@@ -788,6 +792,9 @@ def typeDecl (d : TypeDecl) : PM (List String) := do
     return classes ++ [s!"type {name}{typeParams ps} = {" | ".intercalate alts}\n"]
 
 def fnDecl (f : FnDecl) : PM String := do
+  -- `N` and `n` are both `n` in Python
+  let globals := (← read).globals
+  let f := f.uniqueLocals fun n => let s := snakeId n; if globals.contains s then s ++ "_" else s
   let taken := (countBlock none {} f.body).fold (init := ({} : Std.HashSet String)) fun s n _ => s.insert (snakeId n)
   modify fun st => { st with locals := {}, taken }
   let name ← useSymbol f.name
@@ -799,7 +806,11 @@ def fnDecl (f : FnDecl) : PM String := do
     | none => ""
   let doc := s!"Lean: `{f.name}`{src}." |>.replace "\\" "\\\\" |>.replace "\"" "\\\""
   let body ← block f.body 1
-  return s!"def {name}{typeParams f.typeParams}({", ".intercalate ps}) -> {← ty f.ret}:\n    \"\"\"{doc}\"\"\"\n{body}"
+  -- a type parameter only in the result (`instInhabitedList : Inhabited (List α)`)
+  -- is instantiated by the caller's annotation; pyright flags it as unsolvable
+  let argVars := f.params.flatMap (tyVars ·.2)
+  let ignore := if f.typeParams.any (!argVars.contains ·) then "  # pyright: ignore[reportInvalidTypeVarUse]" else ""
+  return s!"def {name}{typeParams f.typeParams}({", ".intercalate ps}) -> {← ty f.ret}:{ignore}\n    \"\"\"{doc}\"\"\"\n{body}"
 
 /-- The file of a Lean module, relative to the output root. A module that
 also has submodules is its package's `__init__.py`. -/
@@ -899,8 +910,13 @@ def generate (mods : Array Module) : Array (String × String) := Id.run do
           let clash := typeIds.contains cid || (ctorNames.filter (· == cid)).length > 1
           let cid := if clash then className (tid ++ Ruby.constName c.name) else cid
           symbols := symbols.insert (n ++ Name.mkSimple c.name) { module := m.name, ident := cid, kind := .ctor }
+    -- `CountBelow` and `countBelow` are both `count_below`: number one of
+    -- them, exported (`@[leanto]`) functions keeping their names first
+    let order := m.fns.filter (·.exported) ++ m.fns.filter (!·.exported)
+    let ids := IR.disambiguate snakeId (order.map (TS.declIdent m.name ·.name))
     for f in m.fns do
-      symbols := symbols.insert f.name { module := m.name, ident := snakeId (TS.declIdent m.name f.name), kind := .fn }
+      let id := TS.declIdent m.name f.name
+      symbols := symbols.insert f.name { module := m.name, ident := snakeId (ids.getD id id), kind := .fn }
   -- every proper prefix of a module path is a package directory
   let mut dirs : Std.HashSet String := {}
   for m in mods do

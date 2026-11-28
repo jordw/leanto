@@ -6,7 +6,7 @@ module Examples
   module Billing
     Tier = %i[basic silver gold].freeze
 
-    LineItem = Data.define(:sku, :unit_cents, :qty)
+    LineItem = ::Data.define(:sku, :unit_cents, :qty)
 
     module_function
 

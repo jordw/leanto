@@ -488,9 +488,6 @@ structure Ctx where
   boxed : Std.HashSet String := {}
   env : Std.HashMap String Ty := {}
   localFns : VSet := {}
-  /-- This function's locals → their Rust identifiers (`localNames`): distinct
-  Lean names never share one (`N` and `n`). -/
-  locals : Std.HashMap String String := {}
   retTy : Ty := .unit
   ind : Nat := 0
 
@@ -524,26 +521,13 @@ def useSymbol (n : Name) : PM String := do
       return s.ident
   | none => return snakeId (TS.declIdent ctx.module n)
 
-def localId (n : String) : PM String := do
-  let ctx ← read
-  if let some id := ctx.locals[n]? then return id
+/-- A local's Rust identifier: snake_case, `_` appended if a function has it. -/
+def localIdent (fnIdents : Std.HashSet String) (n : String) : String :=
   let s := snakeId n
-  return if ctx.fnIdents.contains s then s ++ "_" else s
+  if fnIdents.contains s then s ++ "_" else s
 
-/-- Rust identifiers for a function's locals, one per Lean name: snake_case,
-`_` appended while it is taken (by a function or an earlier local). Names that
-are already snake_case go first, so `n` keeps `n` and `N` becomes `n_`. -/
-def localNames (fnIdents : Std.HashSet String) (names : List String) : Std.HashMap String String := Id.run do
-  let names := names.mergeSort (fun a b => (snakeId a == a && snakeId b != b) || ((snakeId a == a) == (snakeId b == b) && a ≤ b))
-  let mut used : Std.HashSet String := {}
-  let mut out : Std.HashMap String String := {}
-  for n in names do
-    if out.contains n then continue
-    let mut s := snakeId n
-    while used.contains s || fnIdents.contains s do s := s ++ "_"
-    used := used.insert s
-    out := out.insert n s
-  return out
+def localId (n : String) : PM String := do
+  return localIdent (← read).fnIdents n
 
 def member (f : String) : String := snakeId f
 
@@ -1645,14 +1629,15 @@ partial def hasLambda (b : List Stmt) : Bool :=
     | _ => false
 
 def fnDecl (f : FnDecl) : PM String := do
+  -- `N` and `n` are both `n` in Rust
+  let f := f.uniqueLocals (localIdent (← read).fnIdents)
   let body0 := mapExprs normE f.body
   let cl := localClosures body0
   let (_, body) := liveBlock { cl } body0 {} {}
   let env0 := f.params.foldl (fun m (n, t) => m.insert n t) {}
   let env ← collectEnv body env0
   let localFns := cl.fold (fun s n _ => s.insert n) {}
-  let locals := localNames (← read).fnIdents (env.toList.map (·.1) ++ cl.fold (fun l n _ => n :: l) [])
-  withReader ({ · with env, localFns, locals, retTy := f.ret }) do
+  withReader ({ · with env, localFns, retTy := f.ret }) do
     let name ← useSymbol f.name
     let used := countBlock none {} body
     let assigned := assignTargets body
@@ -1725,12 +1710,13 @@ def generate (root : Name) (mods : Array Module) : Array (String × String) := I
       for k in boxedFields t do boxed := boxed.insert k
       symbols := symbols.insert t.name { module := m.name, ident := camel (TS.declIdent m.name t.name), isType := true }
       types := types.insert t.name t
-    -- `CountLessThan` and `countLessThan` both snake_case to `count_less_than`
-    let mut modIdents : Std.HashSet String := {}
+    -- `CountLessThan` and `countLessThan` are both `count_less_than`: number
+    -- one of them, exported (`@[leanto]`) functions keeping their names first
+    let order := m.fns.filter (·.exported) ++ m.fns.filter (!·.exported)
+    let ids := IR.disambiguate snakeId (order.map (TS.declIdent m.name ·.name))
     for f in m.fns do
-      let mut id := snakeId (TS.declIdent m.name f.name)
-      while modIdents.contains id do id := id ++ "_"
-      modIdents := modIdents.insert id
+      let id := TS.declIdent m.name f.name
+      let id := snakeId (ids.getD id id)
       symbols := symbols.insert f.name { module := m.name, ident := id, isType := false }
       sigs := sigs.insert f.name f
       fnIdents := fnIdents.insert id

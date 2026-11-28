@@ -4,9 +4,9 @@
 
 module Init
   module Prelude
-    Inhabited = Data.define(:default)
+    Inhabited = ::Data.define(:default)
 
-    BEq = Data.define(:beq)
+    BEq = ::Data.define(:beq)
 
     module_function
 
@@ -20,9 +20,83 @@ module Init
       Inhabited.new(default: inst_inhabited_bool_default())
     end
 
+    # Lean: `decEq` (Init/Prelude.lean:1209)
+    def dec_eq(inst, a2, b)
+      inst.(a2, b)
+    end
+
     # Lean: `instBEqOfDecidableEq` (Init/Prelude.lean:1300)
     def inst_b_eq_of_decidable_eq(inst)
       BEq.new(beq: ->(a2, b) { inst.(a2, b) })
+    end
+
+    # Lean: `instInhabitedNat` (Init/Prelude.lean:1373)
+    def inst_inhabited_nat
+      Inhabited.new(default: 0)
+    end
+
+    # Lean: `instInhabitedList` (Init/Prelude.lean:3125)
+    def inst_inhabited_list
+      Inhabited.new(default: [])
+    end
+
+    # Lean: `List.beq` (Init/Prelude.lean:3128)
+    def list_beq(inst, x, x2)
+      i = 0
+      i2 = 0
+      while true
+        if i >= x.length
+          if i2 >= x2.length
+            return true
+          else
+            return false
+          end
+        else
+          head2 = x[i]
+          if i2 >= x2.length
+            return false
+          else
+            head3 = x2[i2]
+            x7 = inst.beq.(head2, head3)
+            if x7
+              i, i2 = i + 1, i2 + 1
+              next
+            else
+              return x7
+            end
+          end
+        end
+      end
+    end
+
+    # Lean: `List.hasDecEq` (Init/Prelude.lean:3139)
+    def list_has_dec_eq(d, a2, b)
+      list_beq(inst_b_eq_of_decidable_eq(d), a2, b)
+    end
+
+    # Lean: `instDecidableEqList` (Init/Prelude.lean:3155)
+    def inst_decidable_eq_list(inst, xs, ys)
+      if xs.empty?
+        if ys.empty?
+          true
+        else
+          false
+        end
+      else
+        head2 = xs[0]
+        tail2 = xs.drop(1)
+        if ys.empty?
+          false
+        else
+          head3 = ys[0]
+          tail3 = ys.drop(1)
+          if dec_eq(inst, head2, head3)
+            list_has_dec_eq(inst, tail2, tail3)
+          else
+            false
+          end
+        end
+      end
     end
   end
 end

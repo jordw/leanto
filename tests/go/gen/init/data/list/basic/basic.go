@@ -23,3 +23,23 @@ func ListReverseAux[A any](x []A, x2 []A) []A {
 func ListAppendTR[A any](as2 []A, bs []A) []A {
 	return ListReverseAux(rt.Reverse(as2), bs)
 }
+
+// ListFindIdx is Lean's `List.findIdx?` (Init/Data/List/Basic.lean:1717).
+func ListFindIdx[A any](p func(A) bool, l []A) rt.Option[rt.Nat] {
+	return ListFindIdxGo(p, l, rt.NatOf(0))
+}
+
+// ListFindIdxGo is Lean's `List.findIdx?.go` (Init/Data/List/Basic.lean:1730).
+func ListFindIdxGo[A any](p func(A) bool, a2 []A, a3 rt.Nat) rt.Option[rt.Nat] {
+	i := 0
+	for {
+		if i >= len(a2) {
+			return rt.None[rt.Nat]()
+		}
+		head := a2[i]
+		if p(head) {
+			return rt.Some(a3)
+		}
+		i, a3 = i+1, a3.Add(rt.NatOf(1))
+	}
+}

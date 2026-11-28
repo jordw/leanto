@@ -7,7 +7,7 @@ require_relative "../init/data/option/basic"
 
 module Examples
   module Lib
-    Order = Data.define(:id, :cents, :paid)
+    Order = ::Data.define(:id, :cents, :paid)
 
     module_function
 

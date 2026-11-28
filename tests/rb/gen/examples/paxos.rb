@@ -9,37 +9,37 @@ require_relative "../init/data/list/basic"
 
 module Examples
   module Paxos
-    Ballot = Data.define(:round, :node)
+    Ballot = ::Data.define(:round, :node)
 
     module Msg
-      Prepare = Data.define(:b)
-      Promise = Data.define(:b, :accepted)
-      Nack = Data.define(:b, :promised)
-      Accept = Data.define(:b, :v)
-      Accepted = Data.define(:b)
-      Decided = Data.define(:v)
+      Prepare = ::Data.define(:b)
+      Promise = ::Data.define(:b, :accepted)
+      Nack = ::Data.define(:b, :promised)
+      Accept = ::Data.define(:b, :v)
+      Accepted = ::Data.define(:b)
+      Decided = ::Data.define(:v)
     end
 
-    Packet = Data.define(:src, :dst, :msg)
+    Packet = ::Data.define(:src, :dst, :msg)
 
     module Phase
-      Idle = Data.define
-      Preparing = Data.define
-      Accepting = Data.define(:v)
-      Done = Data.define
+      Idle = ::Data.define
+      Preparing = ::Data.define
+      Accepting = ::Data.define(:v)
+      Done = ::Data.define
     end
 
-    Node = Data.define(:id, :peers, :promised, :accepted, :ballot, :proposal, :phase, :promises, :acks, :max_round, :chosen)
+    Node = ::Data.define(:id, :peers, :promised, :accepted, :ballot, :proposal, :phase, :promises, :acks, :max_round, :chosen)
 
     module Event
-      Propose = Data.define(:v)
-      Timeout = Data.define
-      Recv = Data.define(:p)
+      Propose = ::Data.define(:v)
+      Timeout = ::Data.define
+      Recv = ::Data.define(:p)
     end
 
-    Cluster = Data.define(:nodes, :inflight, :seed, :steps, :delivered, :dropped)
+    Cluster = ::Data.define(:nodes, :inflight, :seed, :steps, :delivered, :dropped)
 
-    Config = Data.define(:size, :drop_pct, :timeout_pct)
+    Config = ::Data.define(:size, :drop_pct, :timeout_pct)
 
     module_function
 

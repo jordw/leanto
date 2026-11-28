@@ -4,6 +4,7 @@ from __future__ import annotations
 import functools
 from dataclasses import dataclass
 
+from .. import leanto_rt as rt
 from ..init.data.ord.basic import Ordering
 from ..init.prelude import BEq, inst_b_eq_of_decidable_eq
 
@@ -86,4 +87,4 @@ def double(n: int) -> int:
 def totals(items: tuple[int, ...]) -> tuple[int, tuple[int, ...]]:
     """Lean: `Examples.Classes.totals` (Examples/Classes.lean:34)."""
     ys = tuple(double(n) for n in items)
-    return (sum(ys), (0, *ys))
+    return (sum(ys), rt.list_cons(0, ys))

@@ -1,8 +1,10 @@
 # corpus/: measuring leanto on existing Lean programs
 
 A corpus of small Lean 4 programs written by others, used to measure how much
-real Lean leanto lowers, and whether the generated TypeScript, Ruby, Java and
-Go reproduce Lean's results. Results: [REPORT.md](REPORT.md) (generated) and
+real Lean leanto lowers, and whether the generated TypeScript, Ruby, Java, Go
+and Python reproduce Lean's results and pass the checkers bin/test runs (tsc
+strict, ruby -wc, javac -Xlint:all -Werror, gofmt/go vet/staticcheck,
+pyright --strict; a checker failure counts as a failure, kind `check`). Results: [REPORT.md](REPORT.md) (generated) and
 [results.json](results.json). Run with `bin/corpus` (not part of `bin/test`).
 
 ## Source

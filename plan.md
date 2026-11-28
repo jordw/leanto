@@ -552,7 +552,7 @@ a `CLAUDE.md` snippet for host repos.
 
 ## 8. Findings and open questions
 - **Corpus measurement (2026-11-28): VERINA.** `bin/corpus` (not in
-  bin/test, ~11 min on 2 cores) runs leanto on 170 of VERINA's 189 Lean 4 tasks
+  bin/test; ~28 min on 2 cores with the checkers and Python) runs leanto on 170 of VERINA's 189 Lean 4 tasks
   (Apache-2.0, vendored in corpus/; 19 excluded for v4.18→v4.36 API drift,
   none for Mathlib: only specs and proofs used it, and those are stripped).
   Each implementation is tagged `@[leanto]` mechanically; Lean's own results
@@ -575,6 +575,24 @@ a `CLAUDE.md` snippet for host repos.
   the operation; library code with `Type u` arguments (`Array.mapIdx`,
   `Array.foldr`) 6; `Nat.pow` 3. `Char` itself lowers as a structure over
   `UInt32`, so even functions that lower cannot take or return chars natively.
+- **Corpus bugs fixed (2026-11-28).** All five, each with a minimal shape in
+  Examples/Regress.lean and tests in tests/{ts,rb,java,go,py}/regress*
+  (**Rust: add tests/rs for Examples.Regress too**). (1) `Decidable` is a
+  `Bool` in Lower: `isTrue`/`isFalse` are literals, `Decidable.intro b _` is
+  `b`, `instDecidableNot/And/Or` are bool prims. (2) Root cause of the
+  `instDecidableEqList` `unreachable`: in v4.36 `Decidable` is a structure
+  (`Decidable.intro decide proof`), so `cases` on it has one `intro` alt,
+  while lowerCases looked for `isTrue`/`isFalse`. (3) Backends that rename
+  (Ruby, Python) disambiguate with `IR.disambiguate` (module functions,
+  exported ones keep their names; Go now prefers exported too) and
+  `FnDecl.uniqueLocals` (params keep theirs); a new backend that renames
+  should call both. (4) Ruby always writes `::Data`. (5) A generic call with
+  no value arguments (`Array.instInhabited`) keeps its typed `let`, and
+  TS/Python annotate it. bin/corpus now runs bin/test's checkers on every
+  task (a checker failure is a failure, kind `check`) and covers Python;
+  the checkers found 3 more (pyright: `(x, *xs)` widened through loops;
+  now `rt.list_cons`). Rerun: **TS, Ruby, Java, Go, Python: 128/170 each**,
+  i.e. every function that lowers and that the harness can call (~28 min).
 - **Go backend (2026-11-28).** `Backend/Go.lean` prints the same Core IR
   with no IR or `Lower` changes; the output is gofmt-clean and passes
   `go vet` and `staticcheck -checks all`, and reproduces every test,

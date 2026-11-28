@@ -16,7 +16,7 @@ def adders_of(x: tuple[int, ...], x2: tuple[Callable[[int], int], ...]) -> tuple
             head = x[i]
             def _f(y: int, head: int = head) -> int:
                 return y + head
-            i, x2 = i + 1, (_f, *x2)
+            i, x2 = i + 1, rt.list_cons(_f, x2)
             continue
 
 
@@ -34,7 +34,7 @@ def pickers_of(x: tuple[int, ...], x2: tuple[Callable[[int], int], ...]) -> tupl
                     return k
                 else:
                     return y + k
-            i, x2 = i + 1, (_f, *x2)
+            i, x2 = i + 1, rt.list_cons(_f, x2)
             continue
 
 
