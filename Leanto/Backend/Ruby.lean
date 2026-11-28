@@ -40,15 +40,20 @@ def keywords : List String := [
   "or", "redo", "rescue", "retry", "return", "self", "super", "then", "true", "undef", "unless",
   "until", "when", "while", "yield", "__FILE__", "__LINE__", "__method__", "__ENCODING__"]
 
-/-- Methods of `Object`, `Module` and `Data` that a generated method or
-`Data` member must not replace. -/
-def objectMethods : List String := [
+/-- Public methods of `Object` and `Data` instances: a `Data` member must not
+replace them. -/
+def dataMethods : List String := [
   "hash", "with", "members", "to_h", "inspect", "to_s", "class", "then", "tap", "dup", "clone",
   "freeze", "frozen", "display", "send", "public_send", "method", "methods", "object_id",
   "itself", "extend", "instance_variables", "instance_variable_get", "instance_variable_set",
   "eql", "equal", "deconstruct", "deconstruct_keys", "initialize", "initialize_copy", "is_a",
   "kind_of", "instance_of", "respond_to", "singleton_class", "define_singleton_method",
   "enum_for", "to_enum", "yield_self", "instance_eval", "instance_exec", "__send__", "__id__",
+  "nil", "public_methods", "singleton_methods"]
+
+/-- Methods of `Module`, and `Kernel` methods generated code or Ruby itself
+calls on a module: a generated module function must not replace them. -/
+def moduleMethods : List String := dataMethods ++ [
   "name", "include", "prepend", "define_method", "instance_method", "const_get", "const_set",
   "const_defined", "constants", "ancestors", "module_function", "private", "public",
   "protected", "private_constant", "attr", "attr_reader", "attr_writer", "attr_accessor",
@@ -76,10 +81,15 @@ def localId (n : String) : String :=
   let s := snake n
   if keywords.contains s then s ++ "_" else s
 
-/-- A method name or a `Data` member. -/
+/-- A `Data` member. -/
 def member (n : String) : String :=
   let s := snake n
-  if keywords.contains s || objectMethods.contains s then s ++ "_" else s
+  if keywords.contains s || dataMethods.contains s then s ++ "_" else s
+
+/-- A module function. -/
+def methodName (n : String) : String :=
+  let s := snake n
+  if keywords.contains s || moduleMethods.contains s then s ++ "_" else s
 
 def constName (s : String) : String :=
   let s := TS.sanitize s
@@ -131,7 +141,7 @@ def useSymbol (n : Name) : PM String := do
       modify fun st => { st with requires := st.requires.insert s.module }
       return s!"{moduleConst s.module}{if s.isType then "::" else "."}{s.ident}"
     return s.ident
-  | none => return member (TS.declIdent ctx.module n)
+  | none => return methodName (TS.declIdent ctx.module n)
 
 def rt (f : String) : PM String := do
   modify fun st => { st with usesRt := true }
@@ -590,7 +600,7 @@ def generate (mods : Array Module) : Array (String × String) := Id.run do
       symbols := symbols.insert t.name { module := m.name, ident := constName (TS.declIdent m.name t.name), isType := true }
       types := types.insert t.name t
     for f in m.fns do
-      symbols := symbols.insert f.name { module := m.name, ident := member (TS.declIdent m.name f.name), isType := false }
+      symbols := symbols.insert f.name { module := m.name, ident := methodName (TS.declIdent m.name f.name), isType := false }
   let files := mods.map fun m => (modulePath m.name, printModule m symbols types)
   return files.push ("runtime.rb", runtimeSource)
 
