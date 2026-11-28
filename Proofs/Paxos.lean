@@ -31,7 +31,9 @@ theorem lt_iff {a b : Ballot} : a.lt b = true ↔ BLt a b := by
 theorem le_iff {a b : Ballot} : a.le b = true ↔ BLe a b := by
   simp [Ballot.le, BLe, beq_iff, lt_iff]
 
-macro "bo" : tactic => `(tactic| (simp only [BLt, BLe, ballot_ext] at *; omega))
+/-- Ballot order is linear arithmetic once unfolded (`NodeId` hides `Nat` from omega). -/
+macro "bo" : tactic =>
+  `(tactic| ((try simp only [BLt, BLe, ballot_ext, true_and, and_true] at *); (try dsimp only [NodeId] at *); omega))
 
 /-! ## Facts about the packets sent so far -/
 
@@ -244,5 +246,82 @@ theorem frame {P s} (h : Inv P s) {i : NodeId} {n' : Node} {out : List Packet}
     · simpa [hj] using hch v
     · simpa [hj] using h.chosen j v
   · exact h.safe
+
+
+/-! ## `pickValue` picks the highest accepted ballot -/
+
+def pickF (best : Option (Ballot × Value)) (x : NodeId × Option (Ballot × Value)) :
+    Option (Ballot × Value) :=
+  match best, x.2 with
+  | none, a => a
+  | some b, some a => if b.1.lt a.1 then some a else some b
+  | some b, none => some b
+
+theorem pickValue_eq (own : Value) (L) :
+    pickValue own L = (match L.foldl pickF none with | some (_, v) => v | none => own) := by
+  unfold pickValue; rfl
+
+theorem pickF_none {best x} : pickF best x = none → best = none ∧ x.2 = none := by
+  unfold pickF; rcases best with _ | b <;> rcases x with ⟨_, _ | a⟩ <;> simp
+  split <;> simp
+
+theorem pickF_some {best x d} (hd : pickF best x = some d) :
+    (best = some d ∨ x.2 = some d) ∧ (∀ c, best = some c → BLe c.1 d.1) ∧
+      ∀ c, x.2 = some c → BLe c.1 d.1 := by
+  unfold pickF at hd
+  rcases best with _ | b <;> rcases x with ⟨_, _ | a⟩ <;> simp at hd ⊢
+  · subst hd; simp [BLe]
+  · subst hd; simp [BLe]
+  · split at hd <;> rename_i hl <;> simp at hd <;> subst hd
+    · rw [lt_iff] at hl; simp [BLe, hl]
+    · rw [lt_iff] at hl; simp only [BLe, true_or]
+      bo
+
+theorem fold_spec : ∀ (L : List (NodeId × Option (Ballot × Value))) (init),
+    (L.foldl pickF init = none → init = none ∧ ∀ y ∈ L, y.2 = none) ∧
+    ∀ x, L.foldl pickF init = some x → (init = some x ∨ ∃ y ∈ L, y.2 = some x) ∧
+      (∀ c, init = some c → BLe c.1 x.1) ∧ ∀ y ∈ L, ∀ c, y.2 = some c → BLe c.1 x.1
+  | [], init => by
+    refine ⟨fun h => by simp_all, fun x hx => ?_⟩
+    simp only [List.foldl_nil] at hx; subst hx; simp [BLe]
+  | y :: L, init => by
+    obtain ⟨ih1, ih2⟩ := fold_spec L (pickF init y)
+    simp only [List.foldl_cons, List.mem_cons, forall_eq_or_imp, exists_eq_or_imp]
+    constructor
+    · intro hn
+      obtain ⟨h1, h2⟩ := ih1 hn
+      exact ⟨(pickF_none h1).1, (pickF_none h1).2, h2⟩
+    · intro x hx
+      obtain ⟨h1, h2, h3⟩ := ih2 x hx
+      have tr : ∀ a b c : Ballot, BLe a b → BLe b c → BLe a c := by intro a b c h1 h2; bo
+      refine ⟨?_, ?_, ?_, h3⟩
+      · rcases h1 with h1 | h1
+        · rcases (pickF_some h1).1 with h | h
+          · exact .inl h
+          · exact .inr (.inl h)
+        · exact .inr (.inr h1)
+      · intro c hc
+        cases hp : pickF init y with
+        | none => simp [(pickF_none hp).1] at hc
+        | some d => exact tr _ _ _ ((pickF_some hp).2.1 c hc) (h2 d hp)
+      · intro c hc
+        cases hp : pickF init y with
+        | none => simp [(pickF_none hp).2] at hc
+        | some d => exact tr _ _ _ ((pickF_some hp).2.2 c hc) (h2 d hp)
+
+theorem pickValue_max {own : Value} {L : List (NodeId × Option (Ballot × Value))} {y c}
+    (hy : y ∈ L) (hc : y.2 = some c) :
+    ∃ x ∈ L, ∃ bx, x.2 = some (bx, pickValue own L) ∧
+      ∀ y ∈ L, ∀ c, y.2 = some c → BLe c.1 bx := by
+  obtain ⟨h1, h2⟩ := fold_spec L none
+  rw [pickValue_eq]
+  cases hf : L.foldl pickF none with
+  | none => simp [(h1 hf).2 y hy] at hc
+  | some r =>
+    obtain ⟨h3, -, h4⟩ := h2 r hf
+    rcases h3 with h3 | ⟨x, hx, hx2⟩
+    · simp at h3
+    · refine ⟨x, hx, r.1, ?_, h4⟩
+      rw [hx2]
 
 end Examples.Paxos.Proof
