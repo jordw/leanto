@@ -123,6 +123,17 @@ func semRun(fn string, a []any) (res any, ok bool) {
 		return semantics.PanicTail(natList(0)), true
 	case "panicChar":
 		return semantics.PanicChar(str(0)), true
+	case "setOps":
+		ints := func(i int) []rt.Int {
+			out := []rt.Int{}
+			for _, s := range a[i].([]any) {
+				out = append(out, rt.IntFromString(s.(string)))
+			}
+			return out
+		}
+		return semantics.SetOps(ints(0), ints(1)), true
+	case "distinctChars":
+		return semantics.DistinctChars(str(0)), true
 	case "natArith":
 		return semantics.NatArith(nat(0), nat(1)), true
 	case "natCmp":

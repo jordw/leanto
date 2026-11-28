@@ -310,6 +310,7 @@ Rules:
 | `Except ε α` | `rt.Result` | `rt.Except[E, A]` = `rt.Ok \| rt.Err` dataclasses | `Rt::Ok \| Rt::Err` | `leanto.rt.Result<E, A>` (sealed: `Ok`/`Err`) | `rt.Except[E, A]` | `Result<A, E>` |
 | `List` / `Array` | `readonly T[]` | `tuple[T, ...]` | frozen `Array` | immutable `java.util.List` | `[]T`, never written through (`rt.Push` clips first) | `rt::List<T>` (`Arc<VecDeque>`, copy-on-write) |
 | `Std.HashMap` | `rt.HashMap` | `Mapping` over a fresh `dict` per update | frozen `Hash` | immutable `java.util.Map` | `rt.HashMap[K, V]` (copy on update) | `rt::Map<K, V>` (`Arc<BTreeMap>`) |
+| `Std.HashSet α` | the map type of `α` to `Unit` (`ReadonlyMap<A, undefined>`, …): `insert`, `contains`, `erase`, `size`, `isEmpty` are the map primitives | `Mapping[A, None]` | frozen `Hash` to `nil` | `Map<A, Unit>` | `rt.HashMap[A, rt.Unit]` | `rt::Map<A, ()>` |
 | `match` | `switch` on tag | `match` / `case Circle(r=r)` (`if xs`/`is None` for List/Option) | `case/when` on the `Data` class | exhaustive pattern `switch` (record patterns) | `switch x := x.(type)` / `if x.IsNone()` | `match` |
 | function values | arrow functions | `Callable` | lambdas | `java.util.function.Function` / `leanto.rt.Fn3`… | `func` values | `Arc<dyn Fn>`; plain closures for `map`/`fold`/… |
 
@@ -346,6 +347,20 @@ them, and conformance vectors must include cases that exercise them: they are
   `[]` and treats `" "` as awk-style whitespace, so its runtime wraps it;
   Java's `split` takes a regex and drops trailing empties, so its runtime
   scans with `indexOf`).
+- **Hash map and set iteration order is not reproduced.** `toList`, `fold`,
+  `keys`, `forIn` and the like on `Std.HashMap`/`HashSet` are rejected with
+  an error naming the operation: Lean's order comes from its bucket layout,
+  which depends on the hash functions (a MurmurHash variant for strings) and
+  on the whole insertion/erasure/resize history, so reproducing it would mean
+  emulating Lean's hash table in all six runtimes instead of using host maps.
+  Measured on the corpus (2026-11-28): this blocks 4 functions (verina
+  advanced_29/35/55, basic_22), all of which use the order in an
+  order-independent way (`any`, a max fold, `find?` of a unique element,
+  `mergeSort` afterwards) that a checker cannot tell from an
+  order-dependent one. Order-independent operations are supported; in
+  do-blocks they reach the stored LCNF as `Raw₀.insertIfNew`/`contains`
+  specialisations wrapped in `HashSet.mk`/`HashMap.mk`/`DHashMap.mk`, which
+  Lower sees through (only `Raw.mk` is a fresh, empty table).
 - **Nested `Option`** must not collapse: `some none ≠ none`.
 - **Structural equality**: Python dataclasses and Ruby `Data` have it; TS needs
   generated `equals`/`hash`.

@@ -1,4 +1,5 @@
 import Leanto
+import Std.Data.HashSet
 
 /-!
 # Semantics every runtime must preserve (docs/design.md §3.4)
@@ -151,6 +152,23 @@ the generated code does the same (the message goes to stderr). -/
   match s.toList with
   | [] => panic "no first character"
   | c :: _ => c
+
+/-! ## `Std.HashSet`
+
+A map to `Unit` in the generated code: membership, size and removal, never
+the order of the elements. -/
+
+@[leanto] def setOps (xs ys : List Int) : Nat × Bool × List Bool :=
+  let s := xs.foldl (fun s x => s.insert x) (Std.HashSet.emptyWithCapacity : Std.HashSet Int)
+  let t := ys.foldl (fun s y => s.erase y) s
+  (t.size, t.isEmpty, (xs ++ ys).map fun x => t.contains x)
+
+/-- A do-block (lowered from Lean's specialised LCNF), over `Char`s. -/
+@[leanto] def distinctChars (s : String) : Nat × Bool := Id.run do
+  let mut seen : Std.HashSet Char := {}
+  for c in s.toList do
+    seen := seen.insert c
+  return (seen.size, seen.contains 'a')
 
 /-! ## Code shapes -/
 

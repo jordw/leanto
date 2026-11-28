@@ -143,7 +143,24 @@ def mapPrims : List (Name × String) := [
   (``Std.DHashMap.Internal.Raw₀.Const.get?, "map_get"),
   (``Std.DHashMap.Internal.Raw₀.Const.get, "map_get_present"),
   (``Std.DHashMap.Internal.Raw₀.Const.getD, "map_get_d"),
-  (``Std.DHashMap.Internal.Raw₀.contains, "map_contains")]
+  (``Std.DHashMap.Internal.Raw₀.contains, "map_contains"),
+  -- what `HashSet.insert`/`erase` and `HashMap.insert` inline to in a do-block
+  (``Std.DHashMap.Internal.Raw₀.insertIfNew, "map_insert_if_new"),
+  (``Std.DHashMap.Internal.Raw₀.insert, "map_insert"), (``Std.DHashMap.Internal.Raw₀.erase, "map_erase")]
+
+/-- `Std.HashSet α` is a map from `α` to `Unit` (`Ty.map α .unit`): its
+operations that do not depend on the order of the elements map onto the map
+primitives, `(set operation, map primitive, takes an element to insert)`. -/
+def setPrims : List (Name × String × Bool) := [
+  (``Std.HashSet.insert, "map_insert", true), (``Std.HashSet.contains, "map_contains", false),
+  (``Std.HashSet.erase, "map_erase", false), (``Std.HashSet.size, "map_size", false),
+  (``Std.HashSet.isEmpty, "map_is_empty", false),
+  (``Std.HashSet.emptyWithCapacity, "map_empty", false)]
+
+/-- `Std.HashSet` operations rejected because their result depends on the
+order of the elements. -/
+def setOrdered : List Name := [``Std.HashSet.toList, ``Std.HashSet.toArray, ``Std.HashSet.fold,
+  ``Std.HashSet.foldM, ``Std.HashSet.forM, ``Std.HashSet.forIn, ``Std.HashSet.partition]
 
 /-- `Std.HashMap` operations rejected because their result depends on the
 order of the entries. -/
@@ -158,6 +175,22 @@ def isHashMapInternal (ty : Expr) : Bool :=
   (ty.find? fun e => match e.constName? with
     | some n => (`Std.DHashMap).isPrefixOf n
     | none => false).isSome
+
+/-- A `Std.HashMap`/`HashSet` operation or hash table internal: all of them
+drop their instance arguments, or are rejected with an error naming them. -/
+def isHashOp (n : Name) : Bool :=
+  (`Std.HashMap).isPrefixOf n || (`Std.HashSet).isPrefixOf n || (`Std.DHashMap).isPrefixOf n
+
+/-- The key and value types of a hash table internal type (`DHashMap.Raw α
+fun _ => β`, a `Subtype` of one). -/
+partial def internalMapArgs? (ty : Expr) : Option (Expr × Expr) := do
+  let as := ty.getAppArgs
+  let n ← ty.getAppFn.constName?
+  if n == ``Subtype then return ← internalMapArgs? (← as[0]?)
+  guard ((`Std.DHashMap).isPrefixOf n && as.size ≥ 2)
+  match as[1]! with
+  | .lam _ _ b _ => if b.hasLooseBVars then none else some (as[0]!, b)
+  | _ => none
 
 /-- Library functions with a type class argument that map to a primitive when
 instantiated at one of the given builtin types. Their instance arguments are
@@ -215,6 +248,13 @@ def specTarget? (n : Name) : Option Name := do
   let rest := (cs.drop (i + 1)).dropLast
   guard !rest.isEmpty
   return rest.foldl (· ++ ·) .anonymous
+
+/-- For a compiler specialisation `f._at_.g.spec_N`, the function `f`. -/
+def specBase? (n : Name) : Option Name := do
+  let cs := n.components
+  let i ← cs.findIdx? (· == `_at_)
+  guard (i > 0)
+  return (cs.take i).foldl (· ++ ·) .anonymous
 
 /-- The source file and position of `n`, if known. -/
 partial def sourceLoc? (n : Name) : CoreM (Option SourceLoc) := do
@@ -340,6 +380,10 @@ partial def lowerTy (fvars : Std.HashMap FVarId String) (bvars : List String) (e
       return .option (← go a)
     | ``Except, #[x, a] => return .except (← go x) (← go a)
     | ``Prod, #[a, b] => return .prod (← go a) (← go b)
+    | ``Std.HashSet, #[k, _, _] =>
+      unless k.getAppFn.constName?.any mapKeyTypes.contains do
+        throwError "`Std.HashSet` of `{k}` is not supported yet: generated sets compare elements by value, so they must be `Nat`, `Int`, `String`, `Char`, `Bool` or `UIntN`"
+      return .map (← go k) .unit
     | ``Std.HashMap, #[k, v, _, _] =>
       unless k.getAppFn.constName?.any mapKeyTypes.contains do
         throwError "`Std.HashMap` with keys of type `{k}` is not supported yet: generated maps compare keys by value, so keys must be `Nat`, `Int`, `String`, `Char`, `Bool` or `UIntN`"
@@ -562,7 +606,13 @@ def lowerConst (n : Name) (args : Array (Arg .pure)) : FnM IR.Expr := do
   | ``Except.error => prim "except_error"
   | ``Array.mk => prim "array_to_list"
   | ``Char.mk => return .prim "char_of_nat" [.prim "uint32_to_nat" vargs]
-  | ``Std.HashMap.mk => return .prim "map_empty" []
+  -- a hash table's wrappers are the table itself (`HashSet.mk m`,
+  -- `HashMap.mk m` from inlined operations); a fresh table is the empty map
+  | ``Std.DHashMap.Raw.mk => return .prim "map_empty" []
+  | ``Std.HashMap.mk | ``Std.HashSet.mk =>
+    let i := if n == ``Std.HashMap.mk then 4 else 3
+    let some (Arg.fvar id) := args[i]? | throwError "partial application of `{n}` is not supported"
+    varOf id
   -- `panic!`, `get!`, `xs[i]!`: Lean prints the message and goes on with
   -- `default` (docs/design.md §3.4)
   | ``panicCore =>
@@ -598,6 +648,34 @@ def lowerConst (n : Name) (args : Array (Arg .pure)) : FnM IR.Expr := do
           if nullable t then
             throwError "`{n}` with type argument `{t}` is not supported yet: the resulting `Option` would collapse (`some none = none`)"
     return ← applyConst n args (.prim op)
+  if let some (_, op, withUnit) := setPrims.find? (·.1 == n) then
+    let key := args[0]?.bind fun | .type t _ => some t | _ => none
+    if let some k := key then
+      unless k.getAppFn.constName?.any mapKeyTypes.contains do
+        throwError "`{n}` on elements of type `{k}` is not supported yet: generated sets compare elements by value, so they must be `Nat`, `Int`, `String`, `Char`, `Bool` or `UIntN`"
+    -- the value arguments after the instances: the set, then the element
+    -- (`emptyWithCapacity`'s capacity is dropped)
+    if op == "map_empty" then return .prim op []
+    let some ci := env.find? n | throwError "`{n}` not found"
+    let mut keep := #[]
+    let mut ty := ci.type
+    for a in args do
+      match ty with
+      | .forallE _ _ b bi =>
+        if !bi.isInstImplicit then keep := keep.push a
+        ty := b
+      | _ => keep := keep.push a
+    let vs ← valueArgs keep
+    return .prim op (if withUnit then vs ++ [.lit .unit] else vs)
+  if (`Std.HashSet).isPrefixOf n then
+    if setOrdered.contains n then
+      throwError "`{n}` is not supported: its result depends on the order of the set's elements, which comes from Lean's hash table layout. Keep a list of the elements alongside the set instead"
+    throwError "`{n}` has no native mapping yet; supported on `Std.HashSet`: `insert`, `contains`/`∈`, `erase`, `size`, `isEmpty`, `emptyWithCapacity`/`\{}`"
+  -- a compiler specialisation of a mapped map operation (`Raw₀.contains._at_
+  -- ….spec_2`, in the stored LCNF of do-blocks): the instances are fixed, and
+  -- the map's type was checked where it was lowered
+  if let some base := specBase? n then
+    if let some op := mapPrims.lookup base then return .prim op vargs
   if (`Std.HashMap).isPrefixOf n || (`Std.DHashMap).isPrefixOf n then
     let key := args[0]?.bind fun | .type t _ => some t | _ => none
     if let some k := key then
@@ -667,20 +745,43 @@ partial def lowerCode (c : Code .pure) : FnM (List Stmt) := do
     | v =>
       -- the inside of a map (`m.inner`, `⟨m.inner.inner, _⟩`) is the map
       if isHashMapInternal decl.type then
+        let at? (args : Array (Arg .pure)) (i : Nat) : Option FVarId :=
+          match args[i]? with | some (.fvar id) => some id | _ => none
         let src? : Option FVarId := match v with
           | .proj _ 0 s _ => some s
-          | .const ``Subtype.mk _ args _ => args.findSome? fun | .fvar id => some id | _ => none
+          | .const ``Subtype.mk _ args _ => at? args 2
+          | .const ``Std.DHashMap.mk _ args _ => at? args 4
           | _ => none
         if let some s := src? then
           if let some n := (← get).names[s]? then
             modify fun st => { st with names := st.names.insert decl.fvarId n,
                                        tys := st.tys.insert decl.fvarId (st.tys[s]?.getD .unit) }
             return (← lowerCode k)
+        -- a fresh table, or the result of a (specialised) map operation on one
+        if let some (kt, vt) := internalMapArgs? decl.type then
+          let e ← lowerLetValue v
+          let t := Ty.map (← ty kt) (← ty vt)
+          let n ← bind decl.fvarId decl.binderName t
+          if e matches .prim "map_empty" _ then
+            modify fun s => { s with temps := s.temps.erase n }
+          return .let_ n t e :: (← lowerCode k)
       if decl.type.isErased then
         modify fun s => { s with erased := s.erased.insert decl.fvarId }
         return (← lowerCode k)
+      -- `HashMap.mk m`, `HashSet.mk m`: another name for the table `m`
+      if let .const c _ args _ := v then
+        if c == ``Std.HashMap.mk || c == ``Std.HashSet.mk then
+          if let some (Arg.fvar s) := args[if c == ``Std.HashMap.mk then 4 else 3]? then
+            if let some n := (← get).names[s]? then
+              modify fun st => { st with names := st.names.insert decl.fvarId n,
+                                         tys := st.tys.insert decl.fvarId (st.tys[s]?.getD .unit) }
+              return (← lowerCode k)
       let e ← lowerLetValue v
-      let t ← ty decl.type
+      -- name the operation whose result has the unsupported type
+      let t ← try ty decl.type catch err =>
+        match v with
+        | .const n .. => throwError "{err.toMessageData} (the result of `{n}`)"
+        | _ => throw err
       let n ← bind decl.fvarId decl.binderName t
       -- an empty map has no element type of its own: keep the typed `let`
       if e matches .prim "map_empty" _ then
@@ -754,6 +855,9 @@ partial def lowerLetValue (v : LetValue .pure) : FnM IR.Expr := do
     let x ← varOf s
     if tn == ``Array then return x
     if tn == ``Char then return .prim "char_val" [x]
+    if tn == ``Std.HashSet then return x
+    -- `m.size`, inlined to the size field of the raw table
+    if tn == ``Std.DHashMap.Raw && i == 0 then return .prim "map_size" [x]
     if tn == ``Prod then
       return .prim (if i == 0 then "prod_fst" else "prod_snd") [x]
     let info ← typeInfo tn
@@ -927,14 +1031,22 @@ partial def scanInsts (c : Code .pure) : StateRefT InstScan CoreM Unit := do
       | .proj _ _ s _ => #[s]
       | _ => #[]
     let isInst := (← isClass? decl.type).isSome
+    -- a fresh table (`Raw.mk 0 (Array.replicate …)`) needs none of its
+    -- arguments; the wrappers around a table need it but not their instances
+    let insts := (← get).instLets
+    let deps := match decl.value with
+      | .const ``Std.DHashMap.Raw.mk .. => #[]
+      | .const n .. => if isHashOp n then deps.filter (!insts.contains ·) else deps
+      | _ => deps
     if isInst || isHashMapInternal decl.type then
       modify fun s => { s with classLets := s.classLets.insert decl.fvarId deps,
                                instLets := if isInst then s.instLets.insert decl.fvarId else s.instLets }
     else
       match decl.value with
-      | .const ``Std.HashMap.mk _ _ _ => pure ()
       | .const n _ args _ =>
-        if (typedPrimOf? n args).isSome then
+        -- (every `Std.HashMap`/`HashSet` operation drops them, or is rejected
+        -- with an error that names it)
+        if (typedPrimOf? n args).isSome || isHashOp n then
           -- instance arguments are not uses; the others are
           let insts := (← get).instLets
           use (deps.filter (!insts.contains ·))
@@ -994,20 +1106,45 @@ def lowerFnAt (stage : Leanto.Lcnf.Stage) (n : Name) (exported : Bool) : M FnDec
   else
     return f
 
+/-- An order-dependent `HashMap`/`HashSet` operation that the source of `n`
+(for a compiler specialisation `f._at_.g.spec_N`: of `g`) calls. -/
+def orderedOpIn? (n : Name) : CoreM (Option Name) := do
+  let some v := ((← getEnv).find? ((specTarget? n).getD n)).bind (·.value?) | return none
+  return v.getUsedConstants.find? fun c => mapOrdered.contains c || setOrdered.contains c
+
+/-- When `n` fails to lower and calls an order-dependent map or set operation,
+that operation is the reason, whatever internal shape it inlined to. -/
+def orderedOpError (n : Name) (e : Exception) : M α := do
+  let already := ((← e.toMessageData.toString).splitOn "depends on the order").length > 1
+  if let some op ← orderedOpIn? n then
+    if already then throw e
+    throwError "`{op}` is not supported: its result depends on the order of the entries, which comes from Lean's hash table layout (not reproduced by the generated code). Keep a list of the keys alongside the map or set instead"
+  throw e
+
 /-- Lower one function. The `early` LCNF keeps calls readable; when it fails
 to lower (do-blocks: monad dictionaries over `Type → Type`), fall back to the
 LCNF Lean stored after its own inlining and specialisation, where `bind`,
 `pure` and `forIn` are gone. Compiler specialisations exist only there. -/
 def lowerFn (n : Name) (exported : Bool) : M FnDecl := do
-  if ((← getEnv).find? n).isNone then return ← lowerFnAt .stored n exported
+  if ((← getEnv).find? n).isNone then
+    let saved ← get
+    try return ← lowerFnAt .stored n exported
+    catch e => set saved; orderedOpError n e
   let saved ← get
   try lowerFnAt .early n exported
   catch e =>
     set saved
     try lowerFnAt .stored n exported
-    catch _ =>
+    catch e2 =>
       set saved
-      throw e
+      -- the early LCNF still has monad and order instances (`Id.instMonad`,
+      -- `instLinearOrderPackage`), which do not lower; the stored one's error
+      -- then names the operation that actually blocks
+      let m ← e.toMessageData.toString
+      let m2 ← e2.toMessageData.toString
+      if (m.splitOn "types as values").length > 1 && (m2.splitOn "types as values").length == 1 then
+        orderedOpError n e2
+      orderedOpError n e
 
 /-- The module that defines `n`. -/
 partial def moduleOf (env : Environment) (n : Name) : Name :=

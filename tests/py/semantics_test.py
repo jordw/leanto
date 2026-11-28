@@ -101,6 +101,8 @@ FNS: dict[str, Callable[[list[Any]], Any]] = {
     "panicStr": lambda a: enc(S.panic_str(nat(a[0]))),
     "panicTail": lambda a: enc(S.panic_tail(nats(a[0]))),
     "panicChar": lambda a: enc(S.panic_char(a[0])),
+    "setOps": lambda a: flat(S.set_ops(nats(a[0]), nats(a[1])), 3),
+    "distinctChars": lambda a: flat(S.distinct_chars(a[0]), 2),
 }
 
 

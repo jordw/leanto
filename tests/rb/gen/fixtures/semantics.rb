@@ -8,6 +8,7 @@ require_relative "../init/prelude"
 require_relative "../init/util"
 require_relative "../init/data/char/basic"
 require_relative "../init/data/int/basic"
+require_relative "../init/data/list/basic"
 require_relative "../init/data/list/basic_aux"
 require_relative "../init/data/option/basic_aux"
 require_relative "../init/data/string/bootstrap"
@@ -18,7 +19,7 @@ module Fixtures
 
     module_function
 
-    # Lean: `List.foldl._at_.Fixtures.Semantics.captureLoop.spec_1` (Fixtures/Semantics.lean:173)
+    # Lean: `List.foldl._at_.Fixtures.Semantics.captureLoop.spec_1` (Fixtures/Semantics.lean:191)
     def capture_loop_foldl(x, x2)
       i = 0
       while true
@@ -32,7 +33,7 @@ module Fixtures
       end
     end
 
-    # Lean: `List.forIn'.loop._at_.Fixtures.Semantics.captureLoop.spec_2` (Fixtures/Semantics.lean:173)
+    # Lean: `List.forIn'.loop._at_.Fixtures.Semantics.captureLoop.spec_2` (Fixtures/Semantics.lean:191)
     def capture_loop_for_in_loop(xs, _as2, as_, b)
       i = 0
       while true
@@ -46,7 +47,7 @@ module Fixtures
       end
     end
 
-    # Lean: `List.forIn'.loop._at_.Fixtures.Semantics.closures.spec_0` (Fixtures/Semantics.lean:180)
+    # Lean: `List.forIn'.loop._at_.Fixtures.Semantics.closures.spec_0` (Fixtures/Semantics.lean:198)
     def closures_for_in_loop(_as2, as_, b)
       i = 0
       loop do
@@ -61,7 +62,21 @@ module Fixtures
       end
     end
 
-    # Lean: `List.forIn'.loop._at_.Fixtures.Semantics.selfRefs.spec_1` (Fixtures/Semantics.lean:189)
+    # Lean: `List.forIn'.loop._at_.Fixtures.Semantics.distinctChars.spec_1` (Fixtures/Semantics.lean:166)
+    def distinct_chars_for_in_loop(_as2, as_, b)
+      i = 0
+      while true
+        if i >= as_.length
+          return b
+        else
+          head = as_[i]
+          i, b = i + 1, Leanto::Rt.map_insert_if_new(b, head, nil)
+          next
+        end
+      end
+    end
+
+    # Lean: `List.forIn'.loop._at_.Fixtures.Semantics.selfRefs.spec_1` (Fixtures/Semantics.lean:207)
     def self_refs_for_in_loop(as2, as_, b)
       if as_.empty?
         b
@@ -72,7 +87,7 @@ module Fixtures
       end
     end
 
-    # Lean: `List.mapTR.loop._at_.Fixtures.Semantics.captureLoop.spec_0` (Fixtures/Semantics.lean:173)
+    # Lean: `List.mapTR.loop._at_.Fixtures.Semantics.captureLoop.spec_0` (Fixtures/Semantics.lean:191)
     def capture_loop_map_tr_loop(y, a, a2, a3)
       i = 0
       while true
@@ -86,7 +101,7 @@ module Fixtures
       end
     end
 
-    # Lean: `List.mapTR.loop._at_.Fixtures.Semantics.closures.spec_1` (Fixtures/Semantics.lean:180)
+    # Lean: `List.mapTR.loop._at_.Fixtures.Semantics.closures.spec_1` (Fixtures/Semantics.lean:198)
     def closures_map_tr_loop(a, a2)
       i = 0
       while true
@@ -100,7 +115,7 @@ module Fixtures
       end
     end
 
-    # Lean: `List.mapTR.loop._at_.Fixtures.Semantics.selfRefs.spec_0` (Fixtures/Semantics.lean:189)
+    # Lean: `List.mapTR.loop._at_.Fixtures.Semantics.selfRefs.spec_0` (Fixtures/Semantics.lean:207)
     def self_refs_map_tr_loop(a, a2)
       i = 0
       while true
@@ -114,12 +129,12 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Semantics.natArith` (Fixtures/Semantics.lean:30)
+    # Lean: `Fixtures.Semantics.natArith` (Fixtures/Semantics.lean:31)
     def nat_arith(a, b)
       [a + b, [Leanto::Rt.nat_sub(a, b), [a * b, [Leanto::Rt.nat_div(a, b), Leanto::Rt.nat_mod(a, b)]]]]
     end
 
-    # Lean: `Fixtures.Semantics.natCmp` (Fixtures/Semantics.lean:32)
+    # Lean: `Fixtures.Semantics.natCmp` (Fixtures/Semantics.lean:33)
     def nat_cmp(a, b)
       if a <= b
         y = b
@@ -134,162 +149,162 @@ module Fixtures
       [a < b, [a <= b, [y, y2]]]
     end
 
-    # Lean: `Fixtures.Semantics.natShifts` (Fixtures/Semantics.lean:34)
+    # Lean: `Fixtures.Semantics.natShifts` (Fixtures/Semantics.lean:35)
     def nat_shifts(a, k)
       [a >> k, a << k]
     end
 
-    # Lean: `Fixtures.Semantics.intArith` (Fixtures/Semantics.lean:36)
+    # Lean: `Fixtures.Semantics.intArith` (Fixtures/Semantics.lean:37)
     def int_arith(a, b)
       [a + b, [a - b, [a * b, [Leanto::Rt.int_div(a, b), Leanto::Rt.int_mod(a, b)]]]]
     end
 
-    # Lean: `Fixtures.Semantics.intCmp` (Fixtures/Semantics.lean:38)
+    # Lean: `Fixtures.Semantics.intCmp` (Fixtures/Semantics.lean:39)
     def int_cmp(a, b)
       [a < b, a <= b]
     end
 
-    # Lean: `Fixtures.Semantics.intUnary` (Fixtures/Semantics.lean:40)
+    # Lean: `Fixtures.Semantics.intUnary` (Fixtures/Semantics.lean:41)
     def int_unary(a)
       [-a, [Leanto::Rt.int_to_nat(a), a.abs]]
     end
 
-    # Lean: `Fixtures.Semantics.u8Arith` (Fixtures/Semantics.lean:44)
+    # Lean: `Fixtures.Semantics.u8Arith` (Fixtures/Semantics.lean:45)
     def u8_arith(a, b)
       [(a + b) & 0xFF, [(a - b) & 0xFF, [(a * b) & 0xFF, [Leanto::Rt.nat_div(a, b), Leanto::Rt.nat_mod(a, b)]]]]
     end
 
-    # Lean: `Fixtures.Semantics.u8Bits` (Fixtures/Semantics.lean:46)
+    # Lean: `Fixtures.Semantics.u8Bits` (Fixtures/Semantics.lean:47)
     def u8_bits(a, b)
       [a & b, [a | b, [a ^ b, [(a << (b % 8)) & 0xFF, a >> (b % 8)]]]]
     end
 
-    # Lean: `Fixtures.Semantics.u8Cmp` (Fixtures/Semantics.lean:49)
+    # Lean: `Fixtures.Semantics.u8Cmp` (Fixtures/Semantics.lean:50)
     def u8_cmp(a, b)
       [a < b, a <= b]
     end
 
-    # Lean: `Fixtures.Semantics.u8Unary` (Fixtures/Semantics.lean:51)
+    # Lean: `Fixtures.Semantics.u8Unary` (Fixtures/Semantics.lean:52)
     def u8_unary(a)
       [~a & 0xFF, a]
     end
 
-    # Lean: `Fixtures.Semantics.u8OfNat` (Fixtures/Semantics.lean:53)
+    # Lean: `Fixtures.Semantics.u8OfNat` (Fixtures/Semantics.lean:54)
     def u8_of_nat(n)
       n & 0xFF
     end
 
-    # Lean: `Fixtures.Semantics.u16Arith` (Fixtures/Semantics.lean:55)
+    # Lean: `Fixtures.Semantics.u16Arith` (Fixtures/Semantics.lean:56)
     def u16_arith(a, b)
       [(a + b) & 0xFFFF, [(a - b) & 0xFFFF, [(a * b) & 0xFFFF, [Leanto::Rt.nat_div(a, b), Leanto::Rt.nat_mod(a, b)]]]]
     end
 
-    # Lean: `Fixtures.Semantics.u16Bits` (Fixtures/Semantics.lean:57)
+    # Lean: `Fixtures.Semantics.u16Bits` (Fixtures/Semantics.lean:58)
     def u16_bits(a, b)
       [a & b, [a | b, [a ^ b, [(a << (b % 16)) & 0xFFFF, a >> (b % 16)]]]]
     end
 
-    # Lean: `Fixtures.Semantics.u16Cmp` (Fixtures/Semantics.lean:60)
+    # Lean: `Fixtures.Semantics.u16Cmp` (Fixtures/Semantics.lean:61)
     def u16_cmp(a, b)
       [a < b, a <= b]
     end
 
-    # Lean: `Fixtures.Semantics.u16Unary` (Fixtures/Semantics.lean:62)
+    # Lean: `Fixtures.Semantics.u16Unary` (Fixtures/Semantics.lean:63)
     def u16_unary(a)
       [~a & 0xFFFF, a]
     end
 
-    # Lean: `Fixtures.Semantics.u16OfNat` (Fixtures/Semantics.lean:64)
+    # Lean: `Fixtures.Semantics.u16OfNat` (Fixtures/Semantics.lean:65)
     def u16_of_nat(n)
       n & 0xFFFF
     end
 
-    # Lean: `Fixtures.Semantics.u32Arith` (Fixtures/Semantics.lean:66)
+    # Lean: `Fixtures.Semantics.u32Arith` (Fixtures/Semantics.lean:67)
     def u32_arith(a, b)
       [(a + b) & 0xFFFF_FFFF, [(a - b) & 0xFFFF_FFFF, [(a * b) & 0xFFFF_FFFF, [Leanto::Rt.nat_div(a, b), Leanto::Rt.nat_mod(a, b)]]]]
     end
 
-    # Lean: `Fixtures.Semantics.u32Bits` (Fixtures/Semantics.lean:68)
+    # Lean: `Fixtures.Semantics.u32Bits` (Fixtures/Semantics.lean:69)
     def u32_bits(a, b)
       [a & b, [a | b, [a ^ b, [(a << (b % 32)) & 0xFFFF_FFFF, a >> (b % 32)]]]]
     end
 
-    # Lean: `Fixtures.Semantics.u32Cmp` (Fixtures/Semantics.lean:71)
+    # Lean: `Fixtures.Semantics.u32Cmp` (Fixtures/Semantics.lean:72)
     def u32_cmp(a, b)
       [a < b, a <= b]
     end
 
-    # Lean: `Fixtures.Semantics.u32Unary` (Fixtures/Semantics.lean:73)
+    # Lean: `Fixtures.Semantics.u32Unary` (Fixtures/Semantics.lean:74)
     def u32_unary(a)
       [~a & 0xFFFF_FFFF, a]
     end
 
-    # Lean: `Fixtures.Semantics.u32OfNat` (Fixtures/Semantics.lean:75)
+    # Lean: `Fixtures.Semantics.u32OfNat` (Fixtures/Semantics.lean:76)
     def u32_of_nat(n)
       n & 0xFFFF_FFFF
     end
 
-    # Lean: `Fixtures.Semantics.u64Arith` (Fixtures/Semantics.lean:77)
+    # Lean: `Fixtures.Semantics.u64Arith` (Fixtures/Semantics.lean:78)
     def u64_arith(a, b)
       [(a + b) & 0xFFFF_FFFF_FFFF_FFFF, [(a - b) & 0xFFFF_FFFF_FFFF_FFFF, [(a * b) & 0xFFFF_FFFF_FFFF_FFFF, [Leanto::Rt.nat_div(a, b), Leanto::Rt.nat_mod(a, b)]]]]
     end
 
-    # Lean: `Fixtures.Semantics.u64Bits` (Fixtures/Semantics.lean:79)
+    # Lean: `Fixtures.Semantics.u64Bits` (Fixtures/Semantics.lean:80)
     def u64_bits(a, b)
       [a & b, [a | b, [a ^ b, [(a << (b % 64)) & 0xFFFF_FFFF_FFFF_FFFF, a >> (b % 64)]]]]
     end
 
-    # Lean: `Fixtures.Semantics.u64Cmp` (Fixtures/Semantics.lean:82)
+    # Lean: `Fixtures.Semantics.u64Cmp` (Fixtures/Semantics.lean:83)
     def u64_cmp(a, b)
       [a < b, a <= b]
     end
 
-    # Lean: `Fixtures.Semantics.u64Unary` (Fixtures/Semantics.lean:84)
+    # Lean: `Fixtures.Semantics.u64Unary` (Fixtures/Semantics.lean:85)
     def u64_unary(a)
       [~a & 0xFFFF_FFFF_FFFF_FFFF, a]
     end
 
-    # Lean: `Fixtures.Semantics.u64OfNat` (Fixtures/Semantics.lean:86)
+    # Lean: `Fixtures.Semantics.u64OfNat` (Fixtures/Semantics.lean:87)
     def u64_of_nat(n)
       n & 0xFFFF_FFFF_FFFF_FFFF
     end
 
-    # Lean: `Fixtures.Semantics.u64PairsEq` (Fixtures/Semantics.lean:88)
+    # Lean: `Fixtures.Semantics.u64PairsEq` (Fixtures/Semantics.lean:89)
     def u64_pairs_eq(xs, ys)
       Leanto::Rt.zip_with(->(a, b) { a == b }, xs, ys)
     end
 
-    # Lean: `Fixtures.Semantics.strLen` (Fixtures/Semantics.lean:93)
+    # Lean: `Fixtures.Semantics.strLen` (Fixtures/Semantics.lean:94)
     def str_len(s)
       s.length
     end
 
-    # Lean: `Fixtures.Semantics.strChars` (Fixtures/Semantics.lean:101)
+    # Lean: `Fixtures.Semantics.strChars` (Fixtures/Semantics.lean:102)
     def str_chars(s)
       s.chars
     end
 
-    # Lean: `Fixtures.Semantics.strOfChars` (Fixtures/Semantics.lean:103)
+    # Lean: `Fixtures.Semantics.strOfChars` (Fixtures/Semantics.lean:104)
     def str_of_chars(cs)
       cs.join
     end
 
-    # Lean: `Fixtures.Semantics.charCode` (Fixtures/Semantics.lean:105)
+    # Lean: `Fixtures.Semantics.charCode` (Fixtures/Semantics.lean:106)
     def char_code(c)
       c.ord
     end
 
-    # Lean: `Fixtures.Semantics.charOfNat` (Fixtures/Semantics.lean:107)
+    # Lean: `Fixtures.Semantics.charOfNat` (Fixtures/Semantics.lean:108)
     def char_of_nat(n)
       Leanto::Rt.char_of_nat(n)
     end
 
-    # Lean: `Fixtures.Semantics.charCmp` (Fixtures/Semantics.lean:110)
+    # Lean: `Fixtures.Semantics.charCmp` (Fixtures/Semantics.lean:111)
     def char_cmp(a, b)
       [a < b, [a <= b, a == b]]
     end
 
-    # Lean: `Fixtures.Semantics.charVsLits` (Fixtures/Semantics.lean:112)
+    # Lean: `Fixtures.Semantics.charVsLits` (Fixtures/Semantics.lean:113)
     def char_vs_lits(c)
       x3 = "0" <= c
       if x3
@@ -300,75 +315,75 @@ module Fixtures
       [y, [c < "", "𝄞" <= c]]
     end
 
-    # Lean: `Fixtures.Semantics.charClass` (Fixtures/Semantics.lean:116)
+    # Lean: `Fixtures.Semantics.charClass` (Fixtures/Semantics.lean:117)
     def char_class(c)
       [Init::Data::Char::Basic.char_is_digit(c), [Init::Data::Char::Basic.char_is_alpha(c), [Init::Data::Char::Basic.char_is_upper(c), [Init::Data::Char::Basic.char_is_lower(c), [Init::Data::Char::Basic.char_is_whitespace(c), Init::Data::Char::Basic.char_is_alphanum(c)]]]]]
     end
 
-    # Lean: `Fixtures.Semantics.charCase` (Fixtures/Semantics.lean:119)
+    # Lean: `Fixtures.Semantics.charCase` (Fixtures/Semantics.lean:120)
     def char_case(c)
       [Init::Data::Char::Basic.char_to_upper(c), [Init::Data::Char::Basic.char_to_lower(c), c.ord]]
     end
 
-    # Lean: `Fixtures.Semantics.strPush` (Fixtures/Semantics.lean:122)
+    # Lean: `Fixtures.Semantics.strPush` (Fixtures/Semantics.lean:123)
     def str_push(s, c)
       [s + c, c]
     end
 
-    # Lean: `Fixtures.Semantics.strSplitOn` (Fixtures/Semantics.lean:124)
+    # Lean: `Fixtures.Semantics.strSplitOn` (Fixtures/Semantics.lean:125)
     def str_split_on(s, sep)
       Leanto::Rt.string_split_on(s, sep)
     end
 
-    # Lean: `Fixtures.Semantics.strUpper` (Fixtures/Semantics.lean:126)
+    # Lean: `Fixtures.Semantics.strUpper` (Fixtures/Semantics.lean:127)
     def str_upper(s)
       s.chars.map { |c| Init::Data::Char::Basic.char_to_upper(c) }.join
     end
 
-    # Lean: `Fixtures.Semantics.charsOps` (Fixtures/Semantics.lean:128)
+    # Lean: `Fixtures.Semantics.charsOps` (Fixtures/Semantics.lean:129)
     def chars_ops(s, c)
       cs = s.chars
       x2 = Init::Prelude.inst_b_eq_of_decidable_eq(->(a, b) { a == b })
       [cs.include?(c), [Init::Prelude.list_beq(x2, cs, cs.reverse), cs.select { |x3| Init::Core.bne(x2, x3, c) }]]
     end
 
-    # Lean: `Fixtures.Semantics.bangs` (Fixtures/Semantics.lean:138)
+    # Lean: `Fixtures.Semantics.bangs` (Fixtures/Semantics.lean:139)
     def bangs(xs, i)
       x = Init::Prelude.inst_inhabited_nat()
       [Leanto::Rt.get_bang(x, xs, i), [Init::Data::List::BasicAux.list_head_(x, xs), Init::Data::List::BasicAux.list_get_last_(x, xs)]]
     end
 
-    # Lean: `Fixtures.Semantics.arrBang` (Fixtures/Semantics.lean:140)
+    # Lean: `Fixtures.Semantics.arrBang` (Fixtures/Semantics.lean:141)
     def arr_bang(a, i)
       Leanto::Rt.get_bang(Init::Data::String::Bootstrap.string_inst_inhabited(), a, i)
     end
 
-    # Lean: `Fixtures.Semantics.optBang` (Fixtures/Semantics.lean:142)
+    # Lean: `Fixtures.Semantics.optBang` (Fixtures/Semantics.lean:143)
     def opt_bang(o)
       Init::Data::Option::BasicAux.option_get_(Init::Data::Int::Basic.int_inst_inhabited(), o)
     end
 
-    # Lean: `Fixtures.Semantics.panicStr` (Fixtures/Semantics.lean:144)
+    # Lean: `Fixtures.Semantics.panicStr` (Fixtures/Semantics.lean:145)
     def panic_str(n)
       if n == 0
-        Init::Util.panic_with_pos_with_decl(Init::Data::String::Bootstrap.string_inst_inhabited(), "Fixtures.Semantics", "Fixtures.Semantics.panicStr", 144, 59, "zero")
+        Init::Util.panic_with_pos_with_decl(Init::Data::String::Bootstrap.string_inst_inhabited(), "Fixtures.Semantics", "Fixtures.Semantics.panicStr", 145, 59, "zero")
       else
         n.to_s
       end
     end
 
-    # Lean: `Fixtures.Semantics.panicTail` (Fixtures/Semantics.lean:146)
+    # Lean: `Fixtures.Semantics.panicTail` (Fixtures/Semantics.lean:147)
     def panic_tail(x)
       x2 = Init::Prelude.inst_inhabited_list()
       if x.empty?
-        Init::Util.panic_with_pos_with_decl(x2, "Fixtures.Semantics", "Fixtures.Semantics.panicTail", 147, 10, "empty")
+        Init::Util.panic_with_pos_with_decl(x2, "Fixtures.Semantics", "Fixtures.Semantics.panicTail", 148, 10, "empty")
       else
         tail = x.drop(1)
         tail
       end
     end
 
-    # Lean: `Fixtures.Semantics.panicChar` (Fixtures/Semantics.lean:150)
+    # Lean: `Fixtures.Semantics.panicChar` (Fixtures/Semantics.lean:151)
     def panic_char(s)
       x2 = s.chars
       if x2.empty?
@@ -379,7 +394,23 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Semantics.pick` (Fixtures/Semantics.lean:160)
+    # Lean: `Fixtures.Semantics.setOps` (Fixtures/Semantics.lean:161)
+    def set_ops(xs, ys)
+      x5 = Leanto::Rt.map_empty()
+      s3 = xs.reduce(x5) { |s, x| Leanto::Rt.map_insert(s, x, nil) }
+      t = ys.reduce(s3) { |s2, y| Leanto::Rt.map_erase(s2, y) }
+      [Leanto::Rt.map_size(t), [Leanto::Rt.map_is_empty(t), Init::Data::List::Basic.list_append_tr(xs, ys).map { |x6| Leanto::Rt.map_contains(t, x6) }]]
+    end
+
+    # Lean: `Fixtures.Semantics.distinctChars` (Fixtures/Semantics.lean:166)
+    def distinct_chars(s)
+      x4 = Leanto::Rt.map_empty()
+      x5 = s.chars
+      x7 = distinct_chars_for_in_loop(x5, x5, x4)
+      [Leanto::Rt.map_size(x7), Leanto::Rt.map_contains(x7, "a")]
+    end
+
+    # Lean: `Fixtures.Semantics.pick` (Fixtures/Semantics.lean:178)
     def pick(c, n)
       case c
       when :red
@@ -392,7 +423,7 @@ module Fixtures
       y * y + y
     end
 
-    # Lean: `Fixtures.Semantics.swapLoop` (Fixtures/Semantics.lean:168)
+    # Lean: `Fixtures.Semantics.swapLoop` (Fixtures/Semantics.lean:186)
     def swap_loop(x, x2, x3)
       while true
         if x == 0
@@ -405,26 +436,26 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Semantics.captureLoop` (Fixtures/Semantics.lean:173)
+    # Lean: `Fixtures.Semantics.captureLoop` (Fixtures/Semantics.lean:191)
     def capture_loop(xs)
       acc = 1
       capture_loop_for_in_loop(xs, xs, xs, acc)
     end
 
-    # Lean: `Fixtures.Semantics.closures` (Fixtures/Semantics.lean:180)
+    # Lean: `Fixtures.Semantics.closures` (Fixtures/Semantics.lean:198)
     def closures(xs)
       acc = 0
       fs = []
       closures_map_tr_loop(closures_for_in_loop(xs, xs, [acc, fs])[1], [])
     end
 
-    # Lean: `Fixtures.Semantics.selfRefs` (Fixtures/Semantics.lean:189)
+    # Lean: `Fixtures.Semantics.selfRefs` (Fixtures/Semantics.lean:207)
     def self_refs(xs)
       fs = []
       closures_map_tr_loop(self_refs_for_in_loop(xs, xs, fs), [])
     end
 
-    # Lean: `Fixtures.Semantics.addersOf` (Fixtures/Semantics.lean:196)
+    # Lean: `Fixtures.Semantics.addersOf` (Fixtures/Semantics.lean:214)
     def adders_of(x, x2)
       i = 0
       loop do
@@ -438,7 +469,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Semantics.pickersOf` (Fixtures/Semantics.lean:202)
+    # Lean: `Fixtures.Semantics.pickersOf` (Fixtures/Semantics.lean:220)
     def pickers_of(x, x2)
       i = 0
       loop do
@@ -459,17 +490,17 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Semantics.applyAll` (Fixtures/Semantics.lean:209)
+    # Lean: `Fixtures.Semantics.applyAll` (Fixtures/Semantics.lean:227)
     def apply_all(fs, y)
       fs.map { |x| x.(y) }
     end
 
-    # Lean: `Fixtures.Semantics.adders` (Fixtures/Semantics.lean:211)
+    # Lean: `Fixtures.Semantics.adders` (Fixtures/Semantics.lean:229)
     def adders(xs, y)
       apply_all(adders_of(xs, []), y)
     end
 
-    # Lean: `Fixtures.Semantics.pickers` (Fixtures/Semantics.lean:214)
+    # Lean: `Fixtures.Semantics.pickers` (Fixtures/Semantics.lean:232)
     def pickers(xs, y)
       apply_all(pickers_of(xs, []), y)
     end

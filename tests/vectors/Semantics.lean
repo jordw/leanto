@@ -184,6 +184,12 @@ def cases : List Json := Id.run do
   out := out.push (case "optBang" [i (-4)] (i (optBang (some (-4)))))
   for s in ["", "xy", "𝄞"] do
     out := out.push (case "panicChar" [.str s] (ch (panicChar s)))
+  for (xs, ys) in [([], []), ([1, 2, 2, -3], [2]), ([5, 5], [5, 7]), ([0, 2 ^ 70, -(2 ^ 70)], [1])] do
+    let (sz, e, cs) := setOps xs ys
+    out := out.push (case "setOps" [tup (xs.map i), tup (ys.map i)] (tup [n sz, .bool e, tup (cs.map .bool)]))
+  for s in strings do
+    let (k, a) := distinctChars s
+    out := out.push (case "distinctChars" [.str s] (tup [n k, .bool a]))
   for s in splitStrings do
     for sep in seps do
       out := out.push (case "strSplitOn" [.str s, .str sep] (tup ((strSplitOn s sep).map .str)))

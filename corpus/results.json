@@ -1,6 +1,6 @@
 {
  "corpus": "VERINA (sunblaze-ucb/verina@66b3ce5)",
- "leanto": "35899de",
+ "leanto": "2e0552f",
  "seconds": 1438,
  "jobs": 2,
  "excluded": [
@@ -1111,41 +1111,49 @@
    "name": "longestConsecutive",
    "upstream": "ok",
    "tests": 5,
-   "lowered": false,
-   "errors": [
-    {
-     "loc": "Corpus/Verina/verina_advanced_28.lean:26:1",
-     "msg": "types as values (`Prop`) are not supported",
-     "in": "longestConsecutive"
-    }
-   ],
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "list"
+     }
+    ],
+    "ret": "nat"
+   },
    "langs": {
     "ts": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 5,
+     "ms": 116
     },
     "rb": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 5,
+     "ms": 66
     },
     "java": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 5,
+     "ms": 109
     },
     "go": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 5,
+     "ms": 11
     },
     "py": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 5,
+     "ms": 46
     },
     "rs": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 5,
+     "ms": 2
     }
    },
-   "ms": 2029
+   "ms": 24462
   },
   {
    "id": "verina_advanced_29",
@@ -1156,8 +1164,8 @@
    "errors": [
     {
      "loc": "Corpus/Verina/verina_advanced_29.lean:25:1",
-     "msg": "`Std.DHashMap.Internal.Raw₀.Const.getD._at_._private.Lean.Meta.Tactic.BVDecide.Prover.Cegar.Function.0.Lean.Meta.Tactic.BVDecide.Cegar.checkUf.evalArgs.spec_0` has no native mapping yet; supported on `Std.HashMap`: `insert`, `get?`/`m[k]?`, `getD`, `contains`/`∈`, `erase`, `size`, `isEmpty`, `insertIfNew`, `alter`, `modify`",
-     "in": "_private.Init.Data.Range.Basic.0.Std.Legacy.Range.forIn'.loop._at_.longestGoodSubarray.spec_4"
+     "msg": "`Std.HashMap.toList` is not supported: its result depends on the order of the entries, which comes from Lean's hash table layout (not reproduced by the generated code). Keep a list of the keys alongside the map or set instead",
+     "in": "List.forIn'.loop._at_.longestGoodSubarray.spec_3"
     }
    ],
    "langs": {
@@ -1186,7 +1194,7 @@
      "reason": "not lowered"
     }
    },
-   "ms": 1816
+   "ms": 1988
   },
   {
    "id": "verina_advanced_30",
@@ -1442,7 +1450,7 @@
    "errors": [
     {
      "loc": "Corpus/Verina/verina_advanced_35.lean:25:1",
-     "msg": "types as values (`Prop`) are not supported",
+     "msg": "`Std.HashMap.toList` is not supported: its result depends on the order of the entries, which comes from Lean's hash table layout (not reproduced by the generated code). Keep a list of the keys alongside the map or set instead",
      "in": "majorityElement"
     }
    ],
@@ -1472,7 +1480,7 @@
      "reason": "not lowered"
     }
    },
-   "ms": 1748
+   "ms": 1859
   },
   {
    "id": "verina_advanced_36",
@@ -2396,18 +2404,13 @@
    "errors": [
     {
      "loc": "Corpus/Verina/verina_advanced_55.lean:30:1",
-     "msg": "types as values (`Prop`) are not supported",
+     "msg": "`Std.HashMap.toList` is not supported: its result depends on the order of the map's entries, which comes from Lean's hash table layout. Iterate over a list of the keys instead (e.g. `peers.map (m.getD · d)`)",
      "in": "getMaxFrequency"
     },
     {
      "loc": "Corpus/Verina/verina_advanced_55.lean:37:1",
-     "msg": "types as values (`Prop`) are not supported",
+     "msg": "`Std.HashMap.toList` is not supported: its result depends on the order of the map's entries, which comes from Lean's hash table layout. Iterate over a list of the keys instead (e.g. `peers.map (m.getD · d)`)",
      "in": "getCandidates"
-    },
-    {
-     "loc": "Corpus/Verina/verina_advanced_55.lean:22:1",
-     "msg": "`Std.DHashMap.Internal.Raw₀.Const.getD._at_.countMap.spec_0` has no native mapping yet; supported on `Std.HashMap`: `insert`, `get?`/`m[k]?`, `getD`, `contains`/`∈`, `erase`, `size`, `isEmpty`, `insertIfNew`, `alter`, `modify`",
-     "in": "List.foldl._at_.countMap.spec_2"
     }
    ],
    "langs": {
@@ -2436,7 +2439,7 @@
      "reason": "not lowered"
     }
    },
-   "ms": 1835
+   "ms": 3352
   },
   {
    "id": "verina_advanced_56",
@@ -3145,41 +3148,49 @@
    "name": "solution",
    "upstream": "ok",
    "tests": 5,
-   "lowered": false,
-   "errors": [
-    {
-     "loc": "Corpus/Verina/verina_advanced_74.lean:25:1",
-     "msg": "`Std.HashMap` with keys of type `#2` is not supported yet: generated maps compare keys by value, so keys must be `Nat`, `Int`, `String`, `Bool` or `UIntN`",
-     "in": "List.foldl._at_.solution.spec_1"
-    }
-   ],
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "nat",
+      "k": "list"
+     }
+    ],
+    "ret": "nat"
+   },
    "langs": {
     "ts": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 5,
+     "ms": 138
     },
     "rb": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 5,
+     "ms": 59
     },
     "java": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 5,
+     "ms": 108
     },
     "go": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 5,
+     "ms": 5
     },
     "py": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 5,
+     "ms": 83
     },
     "rs": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 5,
+     "ms": 3
     }
    },
-   "ms": 1858
+   "ms": 19876
   },
   {
    "id": "verina_advanced_75",
@@ -4514,7 +4525,7 @@
    "errors": [
     {
      "loc": "Corpus/Verina/verina_basic_22.lean:26:1",
-     "msg": "types as values (`Prop`) are not supported",
+     "msg": "`Std.HashSet.toList` is not supported: its result depends on the order of the set's elements, which comes from Lean's hash table layout. Keep a list of the elements alongside the set instead",
      "in": "dissimilarElements"
     }
    ],
@@ -4544,7 +4555,7 @@
      "reason": "not lowered"
     }
    },
-   "ms": 2135
+   "ms": 2268
   },
   {
    "id": "verina_basic_23",

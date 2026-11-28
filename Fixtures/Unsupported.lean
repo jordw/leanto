@@ -1,4 +1,5 @@
 import Leanto
+import Std.Data.HashSet
 import Std.Data.HashMap
 
 /-! Constructs leanto does not support yet. `tests/errors/` snapshots the
@@ -31,6 +32,12 @@ namespace Fixtures.Unsupported
 
 /-- The order of a hash map's entries comes from Lean's bucket layout. -/
 @[leanto] def mapEntries (m : Std.HashMap Nat Nat) : List (Nat × Nat) := m.toList
+
+/-- Likewise the order of a hash set's elements, even through a do-block. -/
+@[leanto] def setElems (xs : List Nat) : List Nat := Id.run do
+  let mut s : Std.HashSet Nat := {}
+  for x in xs do s := s.insert x
+  return s.toList
 
 structure Key where
   a : Nat

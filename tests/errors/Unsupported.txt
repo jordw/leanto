@@ -1,8 +1,10 @@
-Fixtures/Unsupported.lean:15:1: error: type depends on a value (dependent types are not supported)
+Fixtures/Unsupported.lean:16:1: error: type depends on a value (dependent types are not supported)
   in `Fixtures.Unsupported.finVal`
-Fixtures/Unsupported.lean:39:1: error: `Std.HashMap` with keys of type `Fixtures.Unsupported.Key` is not supported yet: generated maps compare keys by value, so keys must be `Nat`, `Int`, `String`, `Char`, `Bool` or `UIntN`
+Fixtures/Unsupported.lean:46:1: error: `Std.HashMap` with keys of type `Fixtures.Unsupported.Key` is not supported yet: generated maps compare keys by value, so keys must be `Nat`, `Int`, `String`, `Char`, `Bool` or `UIntN`
   in `Fixtures.Unsupported.keyed`
-Fixtures/Unsupported.lean:32:1: error: `Std.HashMap.toList` is not supported: its result depends on the order of the map's entries, which comes from Lean's hash table layout. Iterate over a list of the keys instead (e.g. `peers.map (m.getD · d)`)
+Fixtures/Unsupported.lean:33:1: error: `Std.HashMap.toList` is not supported: its result depends on the order of the map's entries, which comes from Lean's hash table layout. Iterate over a list of the keys instead (e.g. `peers.map (m.getD · d)`)
   in `Fixtures.Unsupported.mapEntries`
-Fixtures/Unsupported.lean:26:1: error: `Option` of `Option Nat` is not supported yet: generated code represents `none` as `null`, so the nesting would collapse
+Fixtures/Unsupported.lean:27:1: error: `Option` of `Option Nat` is not supported yet: generated code represents `none` as `null`, so the nesting would collapse
   in `Fixtures.Unsupported.nested`
+Fixtures/Unsupported.lean:36:1: error: `Std.HashSet.toList` is not supported: its result depends on the order of the entries, which comes from Lean's hash table layout (not reproduced by the generated code). Keep a list of the keys alongside the map or set instead
+  in `Fixtures.Unsupported.setElems`

@@ -118,6 +118,8 @@ class SemanticsTest {
       case "panicStr" -> Semantics.panicStr(big(a.get(0)));
       case "panicTail" -> Semantics.panicTail(bigs(a.get(0)));
       case "panicChar" -> Semantics.panicChar((String) a.get(0));
+      case "setOps" -> Semantics.setOps(bigs(a.get(0)), bigs(a.get(1)));
+      case "distinctChars" -> Semantics.distinctChars((String) a.get(0));
       default -> throw new IllegalArgumentException("unknown fn " + fn);
     };
   }
