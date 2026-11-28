@@ -304,6 +304,7 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "string_of_list", [cs] => return (s!"{← expr cs 19}.join(\"\")", 19)
   | "string_push", [s, c] => return (s!"{← expr s 11} + {← expr c 12}", 11)
   | "string_singleton", [c] => exprP c
+  | "panic", [m, d] => return (s!"{← rt "panic"}({← args [m, d]})", 19)
   | "string_split_on", [s, sep] => return (s!"{← rt "splitOn"}({← args [s, sep]})", 19)
   | "list_foldl", [f, init, xs] => return (s!"{← expr xs 19}.reduce({← args [f, init]})", 19)
   | "list_map", [f, xs] => return (s!"{← expr xs 19}.map({← expr f 1})", 19)
@@ -496,7 +497,7 @@ partial def terminates (b : List Stmt) : Bool :=
   | _ => false
 
 partial def needsAnnot : IR.Expr → Bool
-  | .prim "list_at" _ | .prim "list_nil" _ | .prim "map_empty" _ | .prim "option_none" _ | .prim "except_ok" _ | .prim "except_error" _ => true
+  | .prim "list_at" _ | .prim "list_nil" _ | .prim "array_empty" _ | .prim "map_empty" _ | .prim "option_none" _ | .prim "except_ok" _ | .prim "except_error" _ => true
   | .construct .. => true
   -- a generic function with no arguments (`Array.instInhabited`): only the
   -- annotation instantiates it

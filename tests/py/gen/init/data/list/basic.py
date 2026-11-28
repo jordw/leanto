@@ -6,6 +6,21 @@ from collections.abc import Callable
 from .... import leanto_rt as rt
 
 
+def list_get_last[A](x: tuple[A, ...]) -> A:
+    """Lean: `List.getLast` (Init/Data/List/Basic.lean:296)."""
+    i: int = 0
+    while True:
+        if i >= len(x):
+            rt.unreachable()
+        else:
+            head = x[i]
+            if i + 1 >= len(x):
+                return head
+            else:
+                i = i + 1
+                continue
+
+
 def list_reverse_aux[A](x: tuple[A, ...], x2: tuple[A, ...]) -> tuple[A, ...]:
     """Lean: `List.reverseAux` (Init/Data/List/Basic.lean:545)."""
     i: int = 0

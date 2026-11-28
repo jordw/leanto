@@ -104,6 +104,25 @@ func semRun(fn string, a []any) (res any, ok bool) {
 		return semantics.CharClass(ch(0)), true
 	case "charCase":
 		return semantics.CharCase(ch(0)), true
+	case "bangs":
+		return semantics.Bangs(natList(0), nat(1)), true
+	case "arrBang":
+		strs := []string{}
+		for _, s := range a[0].([]any) {
+			strs = append(strs, s.(string))
+		}
+		return semantics.ArrBang(strs, nat(1)), true
+	case "optBang":
+		if a[0] == nil {
+			return semantics.OptBang(rt.None[rt.Int]()), true
+		}
+		return semantics.OptBang(rt.Some(in(0))), true
+	case "panicStr":
+		return semantics.PanicStr(nat(0)), true
+	case "panicTail":
+		return semantics.PanicTail(natList(0)), true
+	case "panicChar":
+		return semantics.PanicChar(str(0)), true
 	case "natArith":
 		return semantics.NatArith(nat(0), nat(1)), true
 	case "natCmp":

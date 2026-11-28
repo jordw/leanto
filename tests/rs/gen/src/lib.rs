@@ -37,12 +37,16 @@ pub mod init {
         pub mod char {
             pub mod basic;
         }
+        pub mod int {
+            pub mod basic;
+        }
         pub mod list {
             pub mod basic;
             pub mod basic_aux;
         }
         pub mod option {
             pub mod basic;
+            pub mod basic_aux;
         }
         pub mod ord {
             pub mod basic;
@@ -50,7 +54,11 @@ pub mod init {
         pub mod range {
             pub mod basic;
         }
+        pub mod string {
+            pub mod bootstrap;
+        }
     }
     pub mod get_elem;
     pub mod prelude;
+    pub mod util;
 }

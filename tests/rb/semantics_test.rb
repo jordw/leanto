@@ -87,7 +87,14 @@ class SemanticsTest < Minitest::Test
     "charCmp" => ->(a) { flat(S.char_cmp(a[0], a[1]), 3) },
     "charVsLits" => ->(a) { flat(S.char_vs_lits(a[0]), 3) },
     "charClass" => ->(a) { flat(S.char_class(a[0]), 6) },
-    "charCase" => ->(a) { flat(S.char_case(a[0]), 3) }
+    "charCase" => ->(a) { flat(S.char_case(a[0]), 3) },
+    # panics return the type's default
+    "bangs" => ->(a) { flat(S.bangs(nats(a[0]), nat(a[1])), 3) },
+    "arrBang" => ->(a) { enc(S.arr_bang(a[0], nat(a[1]))) },
+    "optBang" => ->(a) { enc(S.opt_bang(a[0].nil? ? nil : nat(a[0]))) },
+    "panicStr" => ->(a) { enc(S.panic_str(nat(a[0]))) },
+    "panicTail" => ->(a) { enc(S.panic_tail(nats(a[0]))) },
+    "panicChar" => ->(a) { enc(S.panic_char(a[0])) }
   }.freeze
 
   def test_every_vector_matches_lean

@@ -4,7 +4,10 @@
 package basicaux
 
 import (
+	"leanto.gen/init/data/list/basic"
 	"leanto.gen/init/getelem"
+	"leanto.gen/init/prelude"
+	"leanto.gen/init/util"
 	"leanto.gen/rt"
 )
 
@@ -16,4 +19,21 @@ func ListGetD[A any](as2 []A, i rt.Nat, fallback A) A {
 	}
 	val := x.Value()
 	return val
+}
+
+// ListGetLast is Lean's `List.getLast!` (Init/Data/List/BasicAux.lean:50).
+func ListGetLast[A any](inst prelude.Inhabited[A], x []A) A {
+	if len(x) == 0 {
+		return util.PanicWithPosWithDecl(inst, "Init.Data.List.BasicAux", "List.getLast!", rt.NatOf(64), rt.NatOf(13), "empty list")
+	}
+	return basic.ListGetLast(x)
+}
+
+// ListHead is Lean's `List.head!` (Init/Data/List/BasicAux.lean:71).
+func ListHead[A any](inst prelude.Inhabited[A], x []A) A {
+	if len(x) == 0 {
+		return util.PanicWithPosWithDecl(inst, "Init.Data.List.BasicAux", "List.head!", rt.NatOf(80), rt.NatOf(12), "empty list")
+	}
+	head := x[0]
+	return head
 }

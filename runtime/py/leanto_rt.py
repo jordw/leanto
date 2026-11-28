@@ -8,6 +8,8 @@ Python's int is arbitrary precision, like Lean's Nat and Int.
 
 from __future__ import annotations
 
+import sys
+
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import NoReturn, Protocol
@@ -64,6 +66,13 @@ def char_of_nat(n: int) -> str:
     """A `Char` is a `str` of one code point. `Char.ofNat`: `"\\0"` unless `n`
     is a Unicode scalar value (not a surrogate, at most U+10FFFF)."""
     return chr(n) if n < 0xD800 or 0xDFFF < n <= 0x10FFFF else "\0"
+
+
+def panic[A](msg: str, d: A) -> A:
+    """`panic!`, `get!`, `xs[i]!` out of range: like Lean, print the message
+    and go on with the type's `default`."""
+    print(msg, file=sys.stderr)
+    return d
 
 
 def string_split_on(s: str, sep: str) -> tuple[str, ...]:

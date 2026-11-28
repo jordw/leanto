@@ -77,6 +77,13 @@ export function splitOn(s: string, sep: string): readonly string[] {
   return sep === "" ? [s] : s.split(sep);
 }
 
+/** `panic!`, `get!`, `xs[i]!` out of range: like Lean, print the message and
+go on with the type's `default`. */
+export function panic<A>(msg: string, d: A): A {
+  console.error(msg);
+  return d;
+}
+
 /** `List.zip`: pairs up to the shorter length. */
 export function zip<A, B>(xs: readonly A[], ys: readonly B[]): readonly (readonly [A, B])[] {
   const n = Math.min(xs.length, ys.length);

@@ -821,9 +821,17 @@ def fnDecl (f : FnDecl) : PM String := do
   let doc := s!"Lean: `{f.name}`{src}." |>.replace "\\" "\\\\" |>.replace "\"" "\\\""
   let body ← block f.body 1
   -- a type parameter only in the result (`instInhabitedList : Inhabited (List α)`)
-  -- is instantiated by the caller's annotation; pyright flags it as unsolvable
+  -- is instantiated by the caller's annotation; pyright flags it as unsolvable,
+  -- and one that occurs once in the signature, not as a type argument
+  -- (`Option.decidableEqNone (o : Option α) : Bool`, `A | None`), as better
+  -- written `object`
   let argVars := f.params.flatMap (tyVars ·.2)
-  let ignore := if f.typeParams.any (!argVars.contains ·) then "  # pyright: ignore[reportInvalidTypeVarUse]" else ""
+  let sigVars := argVars ++ tyVars f.ret
+  let bare (v : String) : Bool := (f.params.map (·.2) ++ [f.ret]).any fun
+    | .var w | .option (.var w) => w == v
+    | _ => false
+  let once (v : String) : Bool := (sigVars.filter (· == v)).length == 1 && bare v
+  let ignore := if f.typeParams.any (fun v => !argVars.contains v || once v) then "  # pyright: ignore[reportInvalidTypeVarUse]" else ""
   return s!"def {name}{typeParams f.typeParams}({", ".intercalate ps}) -> {← ty f.ret}:{ignore}\n    \"\"\"{doc}\"\"\"\n{body}"
 
 /-- The file of a Lean module, relative to the output root. A module that

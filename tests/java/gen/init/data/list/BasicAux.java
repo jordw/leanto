@@ -2,6 +2,8 @@
 package init.data.list;
 
 import init.GetElem;
+import init.Prelude;
+import init.Util;
 import java.math.BigInteger;
 import java.util.List;
 import java.util.Optional;
@@ -18,6 +20,25 @@ public final class BasicAux {
     } else {
       A val = x.get();
       return val;
+    }
+  }
+
+  /** Lean: `List.getLast!` (Init/Data/List/BasicAux.lean:50) */
+  public static <A> A List_getLast_(Prelude.Inhabited<A> inst, List<A> x) {
+    if (x.isEmpty()) {
+      return Util.panicWithPosWithDecl(inst, "Init.Data.List.BasicAux", "List.getLast!", BigInteger.valueOf(64), BigInteger.valueOf(13), "empty list");
+    } else {
+      return Basic.List_getLast(x);
+    }
+  }
+
+  /** Lean: `List.head!` (Init/Data/List/BasicAux.lean:71) */
+  public static <A> A List_head_(Prelude.Inhabited<A> inst, List<A> x) {
+    if (x.isEmpty()) {
+      return Util.panicWithPosWithDecl(inst, "Init.Data.List.BasicAux", "List.head!", BigInteger.valueOf(80), BigInteger.valueOf(12), "empty list");
+    } else {
+      A head = x.getFirst();
+      return head;
     }
   }
 }

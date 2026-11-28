@@ -162,6 +162,12 @@ fn run(f: &str, a: &[Value]) -> Option<Value> {
         "charVsLits" => sem::char_vs_lits(ch(a, 0)).json(),
         "charClass" => sem::char_class(ch(a, 0)).json(),
         "charCase" => sem::char_case(ch(a, 0)).json(),
+        "bangs" => sem::bangs(nats(0), n(1)).json(),
+        "arrBang" => sem::arr_bang(list(a, 0, |x| x.to_string()), n(1)).json(),
+        "optBang" => sem::opt_bang(if a[0].is_null() { None } else { Some(z(0)) }).json(),
+        "panicStr" => sem::panic_str(n(0)).json(),
+        "panicTail" => sem::panic_tail(nats(0)).json(),
+        "panicChar" => sem::panic_char(arg(a, 0).to_string()).json(),
         _ => return None,
     };
     Some(r)

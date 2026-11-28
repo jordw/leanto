@@ -11,7 +11,7 @@ import { readFileSync } from "node:fs";
 import * as S from "./gen/Fixtures/Semantics.ts";
 
 /** A value as the vectors encode it: numbers as decimal strings, tuples flat. */
-type Json = string | boolean | Json[];
+type Json = string | boolean | null | Json[];
 
 interface Case { fn: string; args: Json[]; result: Json }
 
@@ -91,6 +91,13 @@ const fns: Record<string, (a: Json[]) => Json> = {
   charVsLits: (a) => flat(S.charVsLits(a[0] as string), 3),
   charClass: (a) => flat(S.charClass(a[0] as string), 6),
   charCase: (a) => flat(S.charCase(a[0] as string), 3),
+  // panics return the type's default
+  bangs: (a) => flat(S.bangs(nats(a[0]), nat(a[1])), 3),
+  arrBang: (a) => enc(S.arrBang(a[0] as string[], nat(a[1]))),
+  optBang: (a) => enc(S.optBang(a[0] === null ? null : nat(a[0]))),
+  panicStr: (a) => enc(S.panicStr(nat(a[0]))),
+  panicTail: (a) => enc(S.panicTail(nats(a[0]))),
+  panicChar: (a) => enc(S.panicChar(a[0] as string)),
 };
 
 test("every vector of tests/vectors/semantics.json matches Lean", () => {

@@ -563,6 +563,11 @@ def lowerConst (n : Name) (args : Array (Arg .pure)) : FnM IR.Expr := do
   | ``Array.mk => prim "array_to_list"
   | ``Char.mk => return .prim "char_of_nat" [.prim "uint32_to_nat" vargs]
   | ``Std.HashMap.mk => return .prim "map_empty" []
+  -- `panic!`, `get!`, `xs[i]!`: Lean prints the message and goes on with
+  -- `default` (docs/design.md §3.4)
+  | ``panicCore =>
+    let [inst, msg] := vargs | throwError "partial application of `panicCore` is not supported"
+    return .prim "panic" [msg, .field inst "default"]
   -- `Decidable` is a `Bool` at run time (docs/design.md §3.2): never build the
   -- structure (`Decidable.intro b proof` is `b`)
   | ``Decidable.isTrue => return .lit (.bool true)

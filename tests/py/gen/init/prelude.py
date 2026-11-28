@@ -4,6 +4,8 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from .. import leanto_rt as rt
+
 
 @dataclass(frozen=True, slots=True)
 class Inhabited[A]:
@@ -109,3 +111,8 @@ def list_length_tr_aux[A](x: tuple[A, ...], x2: int) -> int:
 def list_length_tr[A](as2: tuple[A, ...]) -> int:
     """Lean: `List.lengthTR` (Init/Prelude.lean:3210)."""
     return list_length_tr_aux(as2, 0)
+
+
+def panic[A](inst: Inhabited[A], msg: str) -> A:
+    """Lean: `panic` (Init/Prelude.lean:3859)."""
+    return rt.panic(msg, inst.default)

@@ -1,6 +1,6 @@
 {
  "corpus": "VERINA (sunblaze-ucb/verina@66b3ce5)",
- "leanto": "de1043f",
+ "leanto": "35899de",
  "seconds": 1438,
  "jobs": 2,
  "excluded": [
@@ -1340,92 +1340,98 @@
    "name": "longestIncreasingSubsequence",
    "upstream": "ok",
    "tests": 5,
-   "lowered": false,
-   "errors": [
-    {
-     "loc": "Corpus/Verina/verina_advanced_33.lean:35:11",
-     "msg": "`panicCore` is implemented natively in Lean (`@[extern]`) and has no leanto primitive yet",
-     "in": "panic",
-     "via": [
-      "panicWithPosWithDecl",
-      "Option.get!",
-      "longestIncreasingSubsequence.helper"
-     ]
-    }
-   ],
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "list"
+     }
+    ],
+    "ret": "nat"
+   },
    "langs": {
     "ts": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 5,
+     "ms": 126
     },
     "rb": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 5,
+     "ms": 62
     },
     "java": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 5,
+     "ms": 67
     },
     "go": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 5,
+     "ms": 3
     },
     "py": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 5,
+     "ms": 52
     },
     "rs": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 5,
+     "ms": 4
     }
    },
-   "ms": 1982
+   "ms": 25105
   },
   {
    "id": "verina_advanced_34",
    "name": "longestIncreasingSubsequence",
    "upstream": "ok",
    "tests": 5,
-   "lowered": false,
-   "errors": [
-    {
-     "loc": "Corpus/Verina/verina_advanced_34.lean:36:1",
-     "msg": "`panicCore` is implemented natively in Lean (`@[extern]`) and has no leanto primitive yet",
-     "in": "panic",
-     "via": [
-      "panicWithPosWithDecl",
-      "List.head!",
-      "longestIncreasingSubsequence"
-     ]
-    }
-   ],
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "list"
+     }
+    ],
+    "ret": "int"
+   },
    "langs": {
     "ts": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 5,
+     "ms": 112
     },
     "rb": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 5,
+     "ms": 64
     },
     "java": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 5,
+     "ms": 96
     },
     "go": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 5,
+     "ms": 3
     },
     "py": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 5,
+     "ms": 44
     },
     "rs": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 5,
+     "ms": 2
     }
    },
-   "ms": 1891
+   "ms": 25191
   },
   {
    "id": "verina_advanced_35",
@@ -2650,46 +2656,52 @@
    "name": "productExceptSelf",
    "upstream": "ok",
    "tests": 5,
-   "lowered": false,
-   "errors": [
-    {
-     "loc": "Corpus/Verina/verina_advanced_61.lean:23:1",
-     "msg": "`panicCore` is implemented natively in Lean (`@[extern]`) and has no leanto primitive yet",
-     "in": "panic",
-     "via": [
-      "panicWithPosWithDecl",
-      "List.getLast!",
-      "computepref"
-     ]
-    }
-   ],
-   "langs": {
-    "ts": {
-     "status": "skip",
-     "reason": "not lowered"
-    },
-    "rb": {
-     "status": "skip",
-     "reason": "not lowered"
-    },
-    "java": {
-     "status": "skip",
-     "reason": "not lowered"
-    },
-    "go": {
-     "status": "skip",
-     "reason": "not lowered"
-    },
-    "py": {
-     "status": "skip",
-     "reason": "not lowered"
-    },
-    "rs": {
-     "status": "skip",
-     "reason": "not lowered"
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "list"
+     }
+    ],
+    "ret": {
+     "of": "int",
+     "k": "list"
     }
    },
-   "ms": 2017
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 118
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 63
+    },
+    "java": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 82
+    },
+    "go": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 3
+    },
+    "py": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 43
+    },
+    "rs": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 3
+    }
+   },
+   "ms": 21337
   },
   {
    "id": "verina_advanced_62",
@@ -2904,37 +2916,35 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 97
+     "ms": 81
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 61
+     "ms": 55
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 64
+     "ms": 49
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 6
+     "ms": 3
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 52
+     "ms": 41
     },
     "rs": {
-     "status": "fail",
-     "kind": "check",
-     "detail": "error: comparison to empty slice\n  --> src/corpus/verina/verina_advanced_66.rs:21:16\n   |\n21 |             if head == \"\" {\n   |                ^^^^^^^^^^ help: using `is_empty` is clearer and more explicit: `head.is_empty()`\n   |\n   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#comparison_to_empty\n   = note: `-D clippy::comparison-to-empty` implied by `-D warnings`\n   = help: to override `-D warnings` add `#[allow(clippy::comparison_to_empty)]`\n\nerror: could not compile `corpus_verina_verina_advanced_66` (lib) due to 1 previous error",
+     "status": "pass",
      "cases": 5,
      "ms": 2
     }
    },
-   "ms": 21407
+   "ms": 15880
   },
   {
    "id": "verina_advanced_69",
@@ -3327,45 +3337,54 @@
    "name": "twoSum",
    "upstream": "ok",
    "tests": 5,
-   "lowered": false,
-   "errors": [
-    {
-     "loc": "Corpus/Verina/verina_advanced_78.lean:30:1",
-     "msg": "`panicCore` is implemented natively in Lean (`@[extern]`) and has no leanto primitive yet",
-     "in": "panic",
-     "via": [
-      "panicWithPosWithDecl",
-      "twoSumAux"
-     ]
-    }
-   ],
-   "langs": {
-    "ts": {
-     "status": "skip",
-     "reason": "not lowered"
-    },
-    "rb": {
-     "status": "skip",
-     "reason": "not lowered"
-    },
-    "java": {
-     "status": "skip",
-     "reason": "not lowered"
-    },
-    "go": {
-     "status": "skip",
-     "reason": "not lowered"
-    },
-    "py": {
-     "status": "skip",
-     "reason": "not lowered"
-    },
-    "rs": {
-     "status": "skip",
-     "reason": "not lowered"
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "list"
+     },
+     "int"
+    ],
+    "ret": {
+     "snd": "nat",
+     "k": "prod",
+     "fst": "nat"
     }
    },
-   "ms": 1911
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 99
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 57
+    },
+    "java": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 122
+    },
+    "go": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 3
+    },
+    "py": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 44
+    },
+    "rs": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 3
+    }
+   },
+   "ms": 21147
   },
   {
    "id": "verina_advanced_79",
@@ -5307,45 +5326,49 @@
    "name": "secondSmallest",
    "upstream": "ok",
    "tests": 6,
-   "lowered": false,
-   "errors": [
-    {
-     "loc": "Corpus/Verina/verina_basic_40.lean:22:1",
-     "msg": "`panicCore` is implemented natively in Lean (`@[extern]`) and has no leanto primitive yet",
-     "in": "panic",
-     "via": [
-      "panicWithPosWithDecl",
-      "secondSmallestAux"
-     ]
-    }
-   ],
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "array"
+     }
+    ],
+    "ret": "int"
+   },
    "langs": {
     "ts": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 6,
+     "ms": 100
     },
     "rb": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 6,
+     "ms": 67
     },
     "java": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 6,
+     "ms": 65
     },
     "go": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 6,
+     "ms": 2
     },
     "py": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 6,
+     "ms": 47
     },
     "rs": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 6,
+     "ms": 2
     }
    },
-   "ms": 2303
+   "ms": 20817
   },
   {
    "id": "verina_basic_41",
@@ -7264,44 +7287,52 @@
    "name": "remove_front",
    "upstream": "ok",
    "tests": 5,
-   "lowered": false,
-   "errors": [
-    {
-     "loc": "Corpus/Verina/verina_basic_82.lean:29:1",
-     "msg": "`panicCore` is implemented natively in Lean (`@[extern]`) and has no leanto primitive yet",
-     "in": "panic",
-     "via": [
-      "remove_front"
-     ]
-    }
-   ],
-   "langs": {
-    "ts": {
-     "status": "skip",
-     "reason": "not lowered"
-    },
-    "rb": {
-     "status": "skip",
-     "reason": "not lowered"
-    },
-    "java": {
-     "status": "skip",
-     "reason": "not lowered"
-    },
-    "go": {
-     "status": "skip",
-     "reason": "not lowered"
-    },
-    "py": {
-     "status": "skip",
-     "reason": "not lowered"
-    },
-    "rs": {
-     "status": "skip",
-     "reason": "not lowered"
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "array"
+     }
+    ],
+    "ret": {
+     "of": "int",
+     "k": "array"
     }
    },
-   "ms": 1731
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 122
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 58
+    },
+    "java": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 83
+    },
+    "go": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 3
+    },
+    "py": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 56
+    },
+    "rs": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 3
+    }
+   },
+   "ms": 20814
   },
   {
    "id": "verina_basic_84",
@@ -8185,44 +8216,54 @@
    "name": "twoSum",
    "upstream": "ok",
    "tests": 7,
-   "lowered": false,
-   "errors": [
-    {
-     "loc": "Corpus/Verina/verina_basic_102.lean:25:1",
-     "msg": "`panicCore` is implemented natively in Lean (`@[extern]`) and has no leanto primitive yet",
-     "in": "panic",
-     "via": [
-      "twoSum"
-     ]
-    }
-   ],
-   "langs": {
-    "ts": {
-     "status": "skip",
-     "reason": "not lowered"
-    },
-    "rb": {
-     "status": "skip",
-     "reason": "not lowered"
-    },
-    "java": {
-     "status": "skip",
-     "reason": "not lowered"
-    },
-    "go": {
-     "status": "skip",
-     "reason": "not lowered"
-    },
-    "py": {
-     "status": "skip",
-     "reason": "not lowered"
-    },
-    "rs": {
-     "status": "skip",
-     "reason": "not lowered"
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "array"
+     },
+     "int"
+    ],
+    "ret": {
+     "snd": "nat",
+     "k": "prod",
+     "fst": "nat"
     }
    },
-   "ms": 1935
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 7,
+     "ms": 86
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 7,
+     "ms": 57
+    },
+    "java": {
+     "status": "pass",
+     "cases": 7,
+     "ms": 56
+    },
+    "go": {
+     "status": "pass",
+     "cases": 7,
+     "ms": 2
+    },
+    "py": {
+     "status": "pass",
+     "cases": 7,
+     "ms": 42
+    },
+    "rs": {
+     "status": "pass",
+     "cases": 7,
+     "ms": 2
+    }
+   },
+   "ms": 14928
   },
   {
    "id": "verina_basic_103",

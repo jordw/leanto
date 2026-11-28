@@ -742,6 +742,7 @@ partial def primTy (op : String) (as : List Expr) : PM (Option Ty) := do
   | "string_to_list", _ => return some (.list .char)
   | "string_of_list", _ | "string_push", _ | "string_singleton", _ => return some .string
   | "string_split_on", _ => return some (.list .string)
+  | "panic", [_, d] => typeOf d
   | "int_to_nat", _ | "int_nat_abs", _ | "string_length", _ | "list_length", _ | "array_size", _
   | "map_size", _ => return some .nat
   | "int_of_nat", _ => return some .int
@@ -1238,6 +1239,9 @@ partial def primP (op : String) (as : List Expr) (exp : Option Ty) : PM (String 
     let _ ← useRt "self"
     return (s!"rt::str_push({← v s Ty.string}, {← v c Ty.char})", 19)
   | "string_singleton", [c] => return (s!"{← v c Ty.char 19}.to_string()", 19)
+  | "panic", [m, d] => do
+    let _ ← useRt "self"
+    return (s!"rt::panic({← rf m}, {← v d exp})", 19)
   | "string_split_on", [s, sep] => do
     let _ ← useRt "self"
     return (s!"rt::str_split_on({← rf s}, {← rf sep})", 19)

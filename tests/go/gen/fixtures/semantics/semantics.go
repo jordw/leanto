@@ -8,7 +8,12 @@ import (
 
 	"leanto.gen/init/core"
 	"leanto.gen/init/data/char/basic"
+	intbasic "leanto.gen/init/data/int/basic"
+	"leanto.gen/init/data/list/basicaux"
+	optionbasicaux "leanto.gen/init/data/option/basicaux"
+	"leanto.gen/init/data/string/bootstrap"
 	"leanto.gen/init/prelude"
+	"leanto.gen/init/util"
 	"leanto.gen/rt"
 )
 
@@ -21,7 +26,7 @@ const (
 	ColorBlue  Color = "blue"
 )
 
-// CaptureLoopFoldl is Lean's `List.foldl._at_.Fixtures.Semantics.captureLoop.spec_1` (Fixtures/Semantics.lean:151).
+// CaptureLoopFoldl is Lean's `List.foldl._at_.Fixtures.Semantics.captureLoop.spec_1` (Fixtures/Semantics.lean:173).
 func CaptureLoopFoldl(x rt.Nat, x2 []rt.Nat) rt.Nat {
 	i := 0
 	for {
@@ -33,7 +38,7 @@ func CaptureLoopFoldl(x rt.Nat, x2 []rt.Nat) rt.Nat {
 	}
 }
 
-// CaptureLoopForInLoop is Lean's `List.forIn'.loop._at_.Fixtures.Semantics.captureLoop.spec_2` (Fixtures/Semantics.lean:151).
+// CaptureLoopForInLoop is Lean's `List.forIn'.loop._at_.Fixtures.Semantics.captureLoop.spec_2` (Fixtures/Semantics.lean:173).
 func CaptureLoopForInLoop(xs []rt.Nat, as2 []rt.Nat, as_ []rt.Nat, b rt.Nat) rt.Nat {
 	i := 0
 	for {
@@ -45,7 +50,7 @@ func CaptureLoopForInLoop(xs []rt.Nat, as2 []rt.Nat, as_ []rt.Nat, b rt.Nat) rt.
 	}
 }
 
-// ClosuresForInLoop is Lean's `List.forIn'.loop._at_.Fixtures.Semantics.closures.spec_0` (Fixtures/Semantics.lean:158).
+// ClosuresForInLoop is Lean's `List.forIn'.loop._at_.Fixtures.Semantics.closures.spec_0` (Fixtures/Semantics.lean:180).
 func ClosuresForInLoop(as2 []rt.Nat, as_ []rt.Nat, b rt.Pair[rt.Nat, []func(rt.Nat) rt.Nat]) rt.Pair[rt.Nat, []func(rt.Nat) rt.Nat] {
 	i := 0
 	for {
@@ -60,7 +65,7 @@ func ClosuresForInLoop(as2 []rt.Nat, as_ []rt.Nat, b rt.Pair[rt.Nat, []func(rt.N
 	}
 }
 
-// SelfRefsForInLoop is Lean's `List.forIn'.loop._at_.Fixtures.Semantics.selfRefs.spec_1` (Fixtures/Semantics.lean:167).
+// SelfRefsForInLoop is Lean's `List.forIn'.loop._at_.Fixtures.Semantics.selfRefs.spec_1` (Fixtures/Semantics.lean:189).
 func SelfRefsForInLoop(as2 []rt.Nat, as_ []rt.Nat, b []func(rt.Nat) rt.Nat) []func(rt.Nat) rt.Nat {
 	if len(as_) == 0 {
 		return b
@@ -72,7 +77,7 @@ func SelfRefsForInLoop(as2 []rt.Nat, as_ []rt.Nat, b []func(rt.Nat) rt.Nat) []fu
 	}, b))
 }
 
-// CaptureLoopMapTRLoop is Lean's `List.mapTR.loop._at_.Fixtures.Semantics.captureLoop.spec_0` (Fixtures/Semantics.lean:151).
+// CaptureLoopMapTRLoop is Lean's `List.mapTR.loop._at_.Fixtures.Semantics.captureLoop.spec_0` (Fixtures/Semantics.lean:173).
 func CaptureLoopMapTRLoop(y rt.Nat, a rt.Nat, a2 []rt.Nat, a3 []rt.Nat) []rt.Nat {
 	i := 0
 	for {
@@ -84,7 +89,7 @@ func CaptureLoopMapTRLoop(y rt.Nat, a rt.Nat, a2 []rt.Nat, a3 []rt.Nat) []rt.Nat
 	}
 }
 
-// ClosuresMapTRLoop is Lean's `List.mapTR.loop._at_.Fixtures.Semantics.closures.spec_1` (Fixtures/Semantics.lean:158).
+// ClosuresMapTRLoop is Lean's `List.mapTR.loop._at_.Fixtures.Semantics.closures.spec_1` (Fixtures/Semantics.lean:180).
 func ClosuresMapTRLoop(a []func(rt.Nat) rt.Nat, a2 []rt.Nat) []rt.Nat {
 	i := 0
 	for {
@@ -96,7 +101,7 @@ func ClosuresMapTRLoop(a []func(rt.Nat) rt.Nat, a2 []rt.Nat) []rt.Nat {
 	}
 }
 
-// SelfRefsMapTRLoop is Lean's `List.mapTR.loop._at_.Fixtures.Semantics.selfRefs.spec_0` (Fixtures/Semantics.lean:167).
+// SelfRefsMapTRLoop is Lean's `List.mapTR.loop._at_.Fixtures.Semantics.selfRefs.spec_0` (Fixtures/Semantics.lean:189).
 func SelfRefsMapTRLoop(a []func(rt.Nat) rt.Nat, a2 []rt.Nat) []rt.Nat {
 	i := 0
 	for {
@@ -337,7 +342,51 @@ func CharsOps(s string, c rune) rt.Pair[bool, rt.Pair[bool, []rune]] {
 	})))
 }
 
-// Pick is Lean's `Fixtures.Semantics.pick` (Fixtures/Semantics.lean:138).
+// Bangs is Lean's `Fixtures.Semantics.bangs` (Fixtures/Semantics.lean:138).
+func Bangs(xs []rt.Nat, i rt.Nat) rt.Pair[rt.Nat, rt.Pair[rt.Nat, rt.Nat]] {
+	x := prelude.InstInhabitedNat()
+	return rt.PairOf(rt.GetD(xs, i, x.Default), rt.PairOf(basicaux.ListHead(x, xs), basicaux.ListGetLast(x, xs)))
+}
+
+// ArrBang is Lean's `Fixtures.Semantics.arrBang` (Fixtures/Semantics.lean:140).
+func ArrBang(a []string, i rt.Nat) string {
+	return rt.GetD(a, i, bootstrap.StringInstInhabited().Default)
+}
+
+// OptBang is Lean's `Fixtures.Semantics.optBang` (Fixtures/Semantics.lean:142).
+func OptBang(o rt.Option[rt.Int]) rt.Int {
+	return optionbasicaux.OptionGet(intbasic.IntInstInhabited(), o)
+}
+
+// PanicStr is Lean's `Fixtures.Semantics.panicStr` (Fixtures/Semantics.lean:144).
+func PanicStr(n rt.Nat) string {
+	if n.IsZero() {
+		return util.PanicWithPosWithDecl(bootstrap.StringInstInhabited(), "Fixtures.Semantics", "Fixtures.Semantics.panicStr", rt.NatOf(144), rt.NatOf(59), "zero")
+	}
+	return n.String()
+}
+
+// PanicTail is Lean's `Fixtures.Semantics.panicTail` (Fixtures/Semantics.lean:146).
+func PanicTail(x []rt.Nat) []rt.Nat {
+	x2 := prelude.InstInhabitedList[rt.Nat]()
+	if len(x) == 0 {
+		return util.PanicWithPosWithDecl(x2, "Fixtures.Semantics", "Fixtures.Semantics.panicTail", rt.NatOf(147), rt.NatOf(10), "empty")
+	}
+	tail := x[1:]
+	return tail
+}
+
+// PanicChar is Lean's `Fixtures.Semantics.panicChar` (Fixtures/Semantics.lean:150).
+func PanicChar(s string) rune {
+	x2 := []rune(s)
+	if len(x2) == 0 {
+		return prelude.Panic(basic.CharInstInhabited(), "no first character")
+	}
+	head := x2[0]
+	return head
+}
+
+// Pick is Lean's `Fixtures.Semantics.pick` (Fixtures/Semantics.lean:160).
 func Pick(c Color, n rt.Nat) rt.Nat {
 	var y rt.Nat
 	switch c {
@@ -353,7 +402,7 @@ func Pick(c Color, n rt.Nat) rt.Nat {
 	return y.Mul(y).Add(y)
 }
 
-// SwapLoop is Lean's `Fixtures.Semantics.swapLoop` (Fixtures/Semantics.lean:146).
+// SwapLoop is Lean's `Fixtures.Semantics.swapLoop` (Fixtures/Semantics.lean:168).
 func SwapLoop(x rt.Nat, x2 rt.Nat, x3 rt.Nat) rt.Pair[rt.Nat, rt.Nat] {
 	for {
 		if x.IsZero() {
@@ -364,26 +413,26 @@ func SwapLoop(x rt.Nat, x2 rt.Nat, x3 rt.Nat) rt.Pair[rt.Nat, rt.Nat] {
 	}
 }
 
-// CaptureLoop is Lean's `Fixtures.Semantics.captureLoop` (Fixtures/Semantics.lean:151).
+// CaptureLoop is Lean's `Fixtures.Semantics.captureLoop` (Fixtures/Semantics.lean:173).
 func CaptureLoop(xs []rt.Nat) rt.Nat {
 	acc := rt.NatOf(1)
 	return CaptureLoopForInLoop(xs, xs, xs, acc)
 }
 
-// Closures is Lean's `Fixtures.Semantics.closures` (Fixtures/Semantics.lean:158).
+// Closures is Lean's `Fixtures.Semantics.closures` (Fixtures/Semantics.lean:180).
 func Closures(xs []rt.Nat) []rt.Nat {
 	acc := rt.NatOf(0)
 	var fs []func(rt.Nat) rt.Nat
 	return ClosuresMapTRLoop(ClosuresForInLoop(xs, xs, rt.PairOf(acc, fs)).Snd, nil)
 }
 
-// SelfRefs is Lean's `Fixtures.Semantics.selfRefs` (Fixtures/Semantics.lean:167).
+// SelfRefs is Lean's `Fixtures.Semantics.selfRefs` (Fixtures/Semantics.lean:189).
 func SelfRefs(xs []rt.Nat) []rt.Nat {
 	var fs []func(rt.Nat) rt.Nat
 	return ClosuresMapTRLoop(SelfRefsForInLoop(xs, xs, fs), nil)
 }
 
-// AddersOf is Lean's `Fixtures.Semantics.addersOf` (Fixtures/Semantics.lean:174).
+// AddersOf is Lean's `Fixtures.Semantics.addersOf` (Fixtures/Semantics.lean:196).
 func AddersOf(x []rt.Nat, x2 []func(rt.Nat) rt.Nat) []func(rt.Nat) rt.Nat {
 	i := 0
 	for {
@@ -397,7 +446,7 @@ func AddersOf(x []rt.Nat, x2 []func(rt.Nat) rt.Nat) []func(rt.Nat) rt.Nat {
 	}
 }
 
-// PickersOf is Lean's `Fixtures.Semantics.pickersOf` (Fixtures/Semantics.lean:180).
+// PickersOf is Lean's `Fixtures.Semantics.pickersOf` (Fixtures/Semantics.lean:202).
 func PickersOf(x []rt.Nat, x2 []func(rt.Nat) rt.Nat) []func(rt.Nat) rt.Nat {
 	i := 0
 	for {
@@ -415,19 +464,19 @@ func PickersOf(x []rt.Nat, x2 []func(rt.Nat) rt.Nat) []func(rt.Nat) rt.Nat {
 	}
 }
 
-// ApplyAll is Lean's `Fixtures.Semantics.applyAll` (Fixtures/Semantics.lean:187).
+// ApplyAll is Lean's `Fixtures.Semantics.applyAll` (Fixtures/Semantics.lean:209).
 func ApplyAll(fs []func(rt.Nat) rt.Nat, y rt.Nat) []rt.Nat {
 	return rt.Map(fs, func(x func(rt.Nat) rt.Nat) rt.Nat {
 		return x(y)
 	})
 }
 
-// Adders is Lean's `Fixtures.Semantics.adders` (Fixtures/Semantics.lean:189).
+// Adders is Lean's `Fixtures.Semantics.adders` (Fixtures/Semantics.lean:211).
 func Adders(xs []rt.Nat, y rt.Nat) []rt.Nat {
 	return ApplyAll(AddersOf(xs, nil), y)
 }
 
-// Pickers is Lean's `Fixtures.Semantics.pickers` (Fixtures/Semantics.lean:192).
+// Pickers is Lean's `Fixtures.Semantics.pickers` (Fixtures/Semantics.lean:214).
 func Pickers(xs []rt.Nat, y rt.Nat) []rt.Nat {
 	return ApplyAll(PickersOf(xs, nil), y)
 }

@@ -595,6 +595,13 @@ pub fn char_of_nat(n: &Nat) -> char {
         .unwrap_or('\0')
 }
 
+/// `panic!`, `get!`, `xs[i]!` out of range: like Lean, print the message and
+/// go on with the type's `default`.
+pub fn panic<T>(msg: &str, d: T) -> T {
+    eprintln!("{msg}");
+    d
+}
+
 /// `String.toList`: the code points.
 pub fn str_chars(s: &str) -> List<char> {
     s.chars().collect()

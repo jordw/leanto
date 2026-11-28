@@ -112,6 +112,12 @@ class SemanticsTest {
       case "charVsLits" -> Semantics.charVsLits(cp(a.get(0)));
       case "charClass" -> Semantics.charClass(cp(a.get(0)));
       case "charCase" -> Semantics.charCase(cp(a.get(0)));
+      case "bangs" -> Semantics.bangs(bigs(a.get(0)), big(a.get(1)));
+      case "arrBang" -> Semantics.arrBang(((List<?>) a.get(0)).stream().map(x -> (String) x).toList(), big(a.get(1)));
+      case "optBang" -> Semantics.optBang(a.get(0) == null ? java.util.Optional.empty() : java.util.Optional.of(big(a.get(0))));
+      case "panicStr" -> Semantics.panicStr(big(a.get(0)));
+      case "panicTail" -> Semantics.panicTail(bigs(a.get(0)));
+      case "panicChar" -> Semantics.panicChar((String) a.get(0));
       default -> throw new IllegalArgumentException("unknown fn " + fn);
     };
   }

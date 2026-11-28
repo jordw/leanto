@@ -3,6 +3,24 @@
 use std::sync::Arc;
 use crate::rt::{List, Nat};
 
+/// Lean: `List.getLast` (Init/Data/List/Basic.lean:296)
+pub fn list_get_last<A: Clone>(x: List<A>) -> A {
+    let mut i = 0;
+    loop {
+        if i >= x.len() {
+            unreachable!();
+        } else {
+            let head = x[i].clone();
+            if i + 1 >= x.len() {
+                return head;
+            } else {
+                i += 1;
+                continue;
+            }
+        }
+    }
+}
+
 /// Lean: `List.reverseAux` (Init/Data/List/Basic.lean:545)
 pub fn list_reverse_aux<A: Clone>(x: List<A>, mut x2: List<A>) -> List<A> {
     let mut i = 0;

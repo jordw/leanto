@@ -2,6 +2,12 @@
 from __future__ import annotations
 
 from .... import leanto_rt as rt
+from ....init.prelude import Inhabited
+
+
+def char_inst_inhabited() -> Inhabited[str]:
+    """Lean: `Char.instInhabited` (Init/Data/Char/Basic.lean:90)."""
+    return Inhabited(default="A")
 
 
 def char_is_whitespace(c: str) -> bool:

@@ -4,8 +4,14 @@
 package basic
 
 import (
+	"leanto.gen/init/prelude"
 	"leanto.gen/rt"
 )
+
+// CharInstInhabited is Lean's `Char.instInhabited` (Init/Data/Char/Basic.lean:90).
+func CharInstInhabited() prelude.Inhabited[rune] {
+	return prelude.Inhabited[rune]{Default: 'A'}
+}
 
 // CharIsWhitespace is Lean's `Char.isWhitespace` (Init/Data/Char/Basic.lean:93).
 func CharIsWhitespace(c rune) bool {

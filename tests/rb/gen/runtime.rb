@@ -71,6 +71,13 @@ module Leanto
     # of whitespace).
     def string_split_on(s, sep) = sep.empty? || s.empty? ? [s] : s.split(Regexp.new(Regexp.escape(sep)), -1)
 
+    # `panic!`, `get!`, `xs[i]!` out of range: like Lean, print the message
+    # and go on with the type's `default`.
+    def panic(msg, dflt)
+      $stderr.puts(msg)
+      dflt
+    end
+
     def head_d(xs, d) = xs.empty? ? d : xs[0]
 
     # `xs[i]!`: out of range, Lean panics (a message, then continues) and

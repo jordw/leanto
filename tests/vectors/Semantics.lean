@@ -172,6 +172,18 @@ def cases : List Json := Id.run do
       out := out.push (case "charCmp" [ch c, ch d] (tup [.bool lt, .bool le, .bool eq]))
   for k in charNats do
     out := out.push (case "charOfNat" [n k] (ch (charOfNat k)))
+  for xs in [[], [7], [1, 2, 3]] do
+    for k in [0, 1, 2, 5] do
+      let (x, h, l) := bangs xs k
+      out := out.push (case "bangs" [tup (xs.map n), n k] (tup [n x, n h, n l]))
+    out := out.push (case "panicTail" [tup (xs.map n)] (tup ((panicTail xs).map n)))
+  for k in [0, 1, 3] do
+    out := out.push (case "arrBang" [tup (["a", "b"].map .str), n k] (.str (arrBang #["a", "b"] k)))
+    out := out.push (case "panicStr" [n k] (.str (panicStr k)))
+  out := out.push (case "optBang" [.null] (i (optBang none)))
+  out := out.push (case "optBang" [i (-4)] (i (optBang (some (-4)))))
+  for s in ["", "xy", "𝄞"] do
+    out := out.push (case "panicChar" [.str s] (ch (panicChar s)))
   for s in splitStrings do
     for sep in seps do
       out := out.push (case "strSplitOn" [.str s, .str sep] (tup ((strSplitOn s sep).map .str)))

@@ -7,6 +7,21 @@ import (
 	"leanto.gen/rt"
 )
 
+// ListGetLast is Lean's `List.getLast` (Init/Data/List/Basic.lean:296).
+func ListGetLast[A any](x []A) A {
+	i := 0
+	for {
+		if i >= len(x) {
+			panic(rt.ErrUnreachable)
+		}
+		head := x[i]
+		if i+1 >= len(x) {
+			return head
+		}
+		i = i + 1
+	}
+}
+
 // ListReverseAux is Lean's `List.reverseAux` (Init/Data/List/Basic.lean:545).
 func ListReverseAux[A any](x []A, x2 []A) []A {
 	i := 0

@@ -4,6 +4,7 @@ package init;
 import java.math.BigInteger;
 import java.util.List;
 import java.util.function.BiFunction;
+import leanto.rt.Rt;
 
 /** Lean module `Init.Prelude`. */
 public final class Prelude {
@@ -122,5 +123,10 @@ public final class Prelude {
   /** Lean: `List.lengthTR` (Init/Prelude.lean:3210) */
   public static <A> BigInteger List_lengthTR(List<A> as2) {
     return List_lengthTRAux(as2, BigInteger.ZERO);
+  }
+
+  /** Lean: `panic` (Init/Prelude.lean:3859) */
+  public static <A> A panic(Inhabited<A> inst, String msg) {
+    return Rt.panic(msg, inst.default_());
   }
 }

@@ -94,6 +94,13 @@ FNS: dict[str, Callable[[list[Any]], Any]] = {
     "charVsLits": lambda a: flat(S.char_vs_lits(a[0]), 3),
     "charClass": lambda a: flat(S.char_class(a[0]), 6),
     "charCase": lambda a: flat(S.char_case(a[0]), 3),
+    # panics return the type's default
+    "bangs": lambda a: flat(S.bangs(nats(a[0]), nat(a[1])), 3),
+    "arrBang": lambda a: enc(S.arr_bang(tuple(a[0]), nat(a[1]))),
+    "optBang": lambda a: enc(S.opt_bang(None if a[0] is None else nat(a[0]))),
+    "panicStr": lambda a: enc(S.panic_str(nat(a[0]))),
+    "panicTail": lambda a: enc(S.panic_tail(nats(a[0]))),
+    "panicChar": lambda a: enc(S.panic_char(a[0])),
 }
 
 

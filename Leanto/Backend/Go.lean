@@ -484,6 +484,7 @@ partial def synthPrim (ctx : Ctx) (op : String) (as : List IR.Expr) : Option Ty 
   | "string_to_list" => some (.list .char)
   | "string_of_list" | "string_push" | "string_singleton" => some .string
   | "string_split_on" => some (.list .string)
+  | "panic" => arg 1
   | "nat_add" | "nat_sub" | "nat_mul" | "nat_div" | "nat_mod" | "nat_shr" | "nat_shl" | "nat_max"
   | "nat_min" | "string_length" | "list_length" | "array_size" | "int_to_nat" | "int_nat_abs"
   | "map_size" => some .nat
@@ -830,6 +831,7 @@ partial def prim (op : String) (as : List IR.Expr) (exp : Option Ty) (exact : Bo
   | "string_push", [l, r] => return bin "+" (← x l (some .string)) (.call (.atom "string") [← a r (some .char)])
   | "string_singleton", [v] => return .call (.atom "string") [← a v (some .char)]
   | "string_split_on", [l, r] => rtCall "SplitOn" [← a l (some .string), ← a r (some .string)]
+  | "panic", [m, d] => rtCall "Panic" [← a m (some .string), ← x d (exp.orElse fun _ => s d)]
   | "nat_repr", [v] => return method (← x v (some .nat)) "String" []
   | "index_zero", [] => return .atom "0"
   | "index_add", [i, k] => return bin "+" (← a i (some .index)) (← a k (some .index))

@@ -18,6 +18,7 @@ import (
 	"math"
 	"math/big"
 	"math/bits"
+	"os"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -450,6 +451,13 @@ func CharOfNat(n Nat) rune {
 		return rune(v)
 	}
 	return 0
+}
+
+// Panic is what panic!, get! and xs[i]! out of range do: like Lean, print
+// the message and go on with the type's default.
+func Panic[T any](msg string, d T) T {
+	fmt.Fprintln(os.Stderr, msg)
+	return d
 }
 
 // SplitOn is Lean's String.splitOn: an empty separator gives [s]; otherwise

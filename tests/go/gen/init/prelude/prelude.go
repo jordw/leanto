@@ -115,3 +115,8 @@ func ListLengthTRAux[A any](x []A, x2 rt.Nat) rt.Nat {
 func ListLengthTR[A any](as2 []A) rt.Nat {
 	return ListLengthTRAux(as2, rt.NatOf(0))
 }
+
+// Panic is Lean's `panic` (Init/Prelude.lean:3859).
+func Panic[A any](inst Inhabited[A], msg string) A {
+	return rt.Panic(msg, inst.Default)
+}

@@ -6,15 +6,20 @@ from typing import Literal
 
 from .. import leanto_rt as rt
 from ..init.core import bne
-from ..init.data.char.basic import char_is_alpha, char_is_alphanum, char_is_digit, char_is_lower, char_is_upper, char_is_whitespace, char_to_lower, char_to_upper
-from ..init.prelude import BEq, inst_b_eq_of_decidable_eq, list_beq, list_length_tr
+from ..init.data.char.basic import char_inst_inhabited, char_is_alpha, char_is_alphanum, char_is_digit, char_is_lower, char_is_upper, char_is_whitespace, char_to_lower, char_to_upper
+from ..init.data.int.basic import int_inst_inhabited
+from ..init.data.list.basic_aux import list_get_last_, list_head_
+from ..init.data.option.basic_aux import option_get_
+from ..init.data.string.bootstrap import string_inst_inhabited
+from ..init.prelude import BEq, Inhabited, inst_b_eq_of_decidable_eq, inst_inhabited_list, inst_inhabited_nat, list_beq, list_length_tr, panic
+from ..init.util import panic_with_pos_with_decl
 
 
 type Color = Literal["red", "green", "blue"]
 
 
 def capture_loop_foldl(x: int, x2: tuple[int, ...]) -> int:
-    """Lean: `List.foldl._at_.Fixtures.Semantics.captureLoop.spec_1` (Fixtures/Semantics.lean:151)."""
+    """Lean: `List.foldl._at_.Fixtures.Semantics.captureLoop.spec_1` (Fixtures/Semantics.lean:173)."""
     i: int = 0
     while True:
         if i >= len(x2):
@@ -26,7 +31,7 @@ def capture_loop_foldl(x: int, x2: tuple[int, ...]) -> int:
 
 
 def capture_loop_for_in_loop(xs: tuple[int, ...], as2: tuple[int, ...], as_: tuple[int, ...], b: int) -> int:
-    """Lean: `List.forIn'.loop._at_.Fixtures.Semantics.captureLoop.spec_2` (Fixtures/Semantics.lean:151)."""
+    """Lean: `List.forIn'.loop._at_.Fixtures.Semantics.captureLoop.spec_2` (Fixtures/Semantics.lean:173)."""
     i: int = 0
     while True:
         if i >= len(as_):
@@ -38,7 +43,7 @@ def capture_loop_for_in_loop(xs: tuple[int, ...], as2: tuple[int, ...], as_: tup
 
 
 def closures_for_in_loop(as2: tuple[int, ...], as_: tuple[int, ...], b: tuple[int, tuple[Callable[[int], int], ...]]) -> tuple[int, tuple[Callable[[int], int], ...]]:
-    """Lean: `List.forIn'.loop._at_.Fixtures.Semantics.closures.spec_0` (Fixtures/Semantics.lean:158)."""
+    """Lean: `List.forIn'.loop._at_.Fixtures.Semantics.closures.spec_0` (Fixtures/Semantics.lean:180)."""
     i: int = 0
     while True:
         if i >= len(as_):
@@ -53,7 +58,7 @@ def closures_for_in_loop(as2: tuple[int, ...], as_: tuple[int, ...], b: tuple[in
 
 
 def self_refs_for_in_loop(as2: tuple[int, ...], as_: tuple[int, ...], b: tuple[Callable[[int], int], ...]) -> tuple[Callable[[int], int], ...]:
-    """Lean: `List.forIn'.loop._at_.Fixtures.Semantics.selfRefs.spec_1` (Fixtures/Semantics.lean:167)."""
+    """Lean: `List.forIn'.loop._at_.Fixtures.Semantics.selfRefs.spec_1` (Fixtures/Semantics.lean:189)."""
     if len(as_) == 0:
         return b
     else:
@@ -63,7 +68,7 @@ def self_refs_for_in_loop(as2: tuple[int, ...], as_: tuple[int, ...], b: tuple[C
 
 
 def capture_loop_map_tr_loop(y: int, a: int, a2: tuple[int, ...], a3: tuple[int, ...]) -> tuple[int, ...]:
-    """Lean: `List.mapTR.loop._at_.Fixtures.Semantics.captureLoop.spec_0` (Fixtures/Semantics.lean:151)."""
+    """Lean: `List.mapTR.loop._at_.Fixtures.Semantics.captureLoop.spec_0` (Fixtures/Semantics.lean:173)."""
     i: int = 0
     while True:
         if i >= len(a2):
@@ -75,7 +80,7 @@ def capture_loop_map_tr_loop(y: int, a: int, a2: tuple[int, ...], a3: tuple[int,
 
 
 def closures_map_tr_loop(a: tuple[Callable[[int], int], ...], a2: tuple[int, ...]) -> tuple[int, ...]:
-    """Lean: `List.mapTR.loop._at_.Fixtures.Semantics.closures.spec_1` (Fixtures/Semantics.lean:158)."""
+    """Lean: `List.mapTR.loop._at_.Fixtures.Semantics.closures.spec_1` (Fixtures/Semantics.lean:180)."""
     i: int = 0
     while True:
         if i >= len(a):
@@ -87,7 +92,7 @@ def closures_map_tr_loop(a: tuple[Callable[[int], int], ...], a2: tuple[int, ...
 
 
 def self_refs_map_tr_loop(a: tuple[Callable[[int], int], ...], a2: tuple[int, ...]) -> tuple[int, ...]:
-    """Lean: `List.mapTR.loop._at_.Fixtures.Semantics.selfRefs.spec_0` (Fixtures/Semantics.lean:167)."""
+    """Lean: `List.mapTR.loop._at_.Fixtures.Semantics.selfRefs.spec_0` (Fixtures/Semantics.lean:189)."""
     i: int = 0
     while True:
         if i >= len(a):
@@ -316,8 +321,52 @@ def chars_ops(s: str, c: str) -> tuple[bool, tuple[bool, tuple[str, ...]]]:
     return (c in cs, (list_beq(x2, cs, cs[::-1]), tuple(x3 for x3 in cs if bne(x2, x3, c))))
 
 
+def bangs(xs: tuple[int, ...], i: int) -> tuple[int, tuple[int, int]]:
+    """Lean: `Fixtures.Semantics.bangs` (Fixtures/Semantics.lean:138)."""
+    x: Inhabited[int] = inst_inhabited_nat()
+    return (rt.get_bang(x, xs, i), (list_head_(x, xs), list_get_last_(x, xs)))
+
+
+def arr_bang(a: tuple[str, ...], i: int) -> str:
+    """Lean: `Fixtures.Semantics.arrBang` (Fixtures/Semantics.lean:140)."""
+    return rt.get_bang(string_inst_inhabited(), a, i)
+
+
+def opt_bang(o: int | None) -> int:
+    """Lean: `Fixtures.Semantics.optBang` (Fixtures/Semantics.lean:142)."""
+    return option_get_(int_inst_inhabited(), o)
+
+
+def panic_str(n: int) -> str:
+    """Lean: `Fixtures.Semantics.panicStr` (Fixtures/Semantics.lean:144)."""
+    if n == 0:
+        return panic_with_pos_with_decl(string_inst_inhabited(), "Fixtures.Semantics", "Fixtures.Semantics.panicStr", 144, 59, "zero")
+    else:
+        return str(n)
+
+
+def panic_tail(x: tuple[int, ...]) -> tuple[int, ...]:
+    """Lean: `Fixtures.Semantics.panicTail` (Fixtures/Semantics.lean:146)."""
+    x2: Inhabited[tuple[int, ...]] = inst_inhabited_list()
+    if len(x) == 0:
+        return panic_with_pos_with_decl(x2, "Fixtures.Semantics", "Fixtures.Semantics.panicTail", 147, 10, "empty")
+    else:
+        tail = x[1:]
+        return tail
+
+
+def panic_char(s: str) -> str:
+    """Lean: `Fixtures.Semantics.panicChar` (Fixtures/Semantics.lean:150)."""
+    x2 = tuple(s)
+    if len(x2) == 0:
+        return panic(char_inst_inhabited(), "no first character")
+    else:
+        head = x2[0]
+        return head
+
+
 def pick(c: Color, n: int) -> int:
-    """Lean: `Fixtures.Semantics.pick` (Fixtures/Semantics.lean:138)."""
+    """Lean: `Fixtures.Semantics.pick` (Fixtures/Semantics.lean:160)."""
     y: int
     match c:
         case "red":
@@ -330,7 +379,7 @@ def pick(c: Color, n: int) -> int:
 
 
 def swap_loop(x: int, x2: int, x3: int) -> tuple[int, int]:
-    """Lean: `Fixtures.Semantics.swapLoop` (Fixtures/Semantics.lean:146)."""
+    """Lean: `Fixtures.Semantics.swapLoop` (Fixtures/Semantics.lean:168)."""
     while True:
         if x == 0:
             return (x2, x3)
@@ -341,26 +390,26 @@ def swap_loop(x: int, x2: int, x3: int) -> tuple[int, int]:
 
 
 def capture_loop(xs: tuple[int, ...]) -> int:
-    """Lean: `Fixtures.Semantics.captureLoop` (Fixtures/Semantics.lean:151)."""
+    """Lean: `Fixtures.Semantics.captureLoop` (Fixtures/Semantics.lean:173)."""
     acc = 1
     return capture_loop_for_in_loop(xs, xs, xs, acc)
 
 
 def closures(xs: tuple[int, ...]) -> tuple[int, ...]:
-    """Lean: `Fixtures.Semantics.closures` (Fixtures/Semantics.lean:158)."""
+    """Lean: `Fixtures.Semantics.closures` (Fixtures/Semantics.lean:180)."""
     acc = 0
     fs: tuple[Callable[[int], int], ...] = ()
     return closures_map_tr_loop(closures_for_in_loop(xs, xs, (acc, fs))[1], ())
 
 
 def self_refs(xs: tuple[int, ...]) -> tuple[int, ...]:
-    """Lean: `Fixtures.Semantics.selfRefs` (Fixtures/Semantics.lean:167)."""
+    """Lean: `Fixtures.Semantics.selfRefs` (Fixtures/Semantics.lean:189)."""
     fs: tuple[Callable[[int], int], ...] = ()
     return closures_map_tr_loop(self_refs_for_in_loop(xs, xs, fs), ())
 
 
 def adders_of(x: tuple[int, ...], x2: tuple[Callable[[int], int], ...]) -> tuple[Callable[[int], int], ...]:
-    """Lean: `Fixtures.Semantics.addersOf` (Fixtures/Semantics.lean:174)."""
+    """Lean: `Fixtures.Semantics.addersOf` (Fixtures/Semantics.lean:196)."""
     i: int = 0
     while True:
         if i >= len(x):
@@ -374,7 +423,7 @@ def adders_of(x: tuple[int, ...], x2: tuple[Callable[[int], int], ...]) -> tuple
 
 
 def pickers_of(x: tuple[int, ...], x2: tuple[Callable[[int], int], ...]) -> tuple[Callable[[int], int], ...]:
-    """Lean: `Fixtures.Semantics.pickersOf` (Fixtures/Semantics.lean:180)."""
+    """Lean: `Fixtures.Semantics.pickersOf` (Fixtures/Semantics.lean:202)."""
     i: int = 0
     while True:
         if i >= len(x):
@@ -392,15 +441,15 @@ def pickers_of(x: tuple[int, ...], x2: tuple[Callable[[int], int], ...]) -> tupl
 
 
 def apply_all(fs: tuple[Callable[[int], int], ...], y: int) -> tuple[int, ...]:
-    """Lean: `Fixtures.Semantics.applyAll` (Fixtures/Semantics.lean:187)."""
+    """Lean: `Fixtures.Semantics.applyAll` (Fixtures/Semantics.lean:209)."""
     return tuple(x(y) for x in fs)
 
 
 def adders(xs: tuple[int, ...], y: int) -> tuple[int, ...]:
-    """Lean: `Fixtures.Semantics.adders` (Fixtures/Semantics.lean:189)."""
+    """Lean: `Fixtures.Semantics.adders` (Fixtures/Semantics.lean:211)."""
     return apply_all(adders_of(xs, ()), y)
 
 
 def pickers(xs: tuple[int, ...], y: int) -> tuple[int, ...]:
-    """Lean: `Fixtures.Semantics.pickers` (Fixtures/Semantics.lean:192)."""
+    """Lean: `Fixtures.Semantics.pickers` (Fixtures/Semantics.lean:214)."""
     return apply_all(pickers_of(xs, ()), y)

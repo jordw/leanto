@@ -11,6 +11,24 @@ import leanto.rt.Rt;
 public final class Basic {
   private Basic() {}
 
+  /** Lean: `List.getLast` (Init/Data/List/Basic.lean:296) */
+  public static <A> A List_getLast(List<A> x) {
+    int i = 0;
+    while (true) {
+      if (i >= x.size()) {
+        throw Rt.unreachable();
+      } else {
+        A head = x.get(i);
+        if (i + 1 >= x.size()) {
+          return head;
+        } else {
+          i = i + 1;
+          continue;
+        }
+      }
+    }
+  }
+
   /** Lean: `List.reverseAux` (Init/Data/List/Basic.lean:545) */
   public static <A> List<A> List_reverseAux(List<A> x, List<A> x2) {
     int i = 0;

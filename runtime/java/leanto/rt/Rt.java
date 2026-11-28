@@ -106,6 +106,13 @@ public final class Rt {
     return Collections.unmodifiableList(out);
   }
 
+  /** `panic!`, `get!`, `xs[i]!` out of range: like Lean, print the message and
+   * go on with the type's `default`. */
+  public static <A> A panic(String msg, A dflt) {
+    System.err.println(msg);
+    return dflt;
+  }
+
   // UIntN (as long)
 
   /** `UInt8`..`UInt32` division: by zero is zero. */

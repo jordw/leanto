@@ -130,6 +130,28 @@ byte). Strings are mapped as whole-string operations, never through
   let cs := s.toList
   (cs.contains c, cs == cs.reverse, cs.filter (· != c))
 
+/-! ## `panic!` and the `!` accessors
+
+Lean prints the message and goes on with the type's `default` (`Inhabited`);
+the generated code does the same (the message goes to stderr). -/
+
+@[leanto] def bangs (xs : List Nat) (i : Nat) : Nat × Nat × Nat := (xs[i]!, xs.head!, xs.getLast!)
+
+@[leanto] def arrBang (a : Array String) (i : Nat) : String := a[i]!
+
+@[leanto] def optBang (o : Option Int) : Int := o.get!
+
+@[leanto] def panicStr (n : Nat) : String := if n = 0 then panic! "zero" else toString n
+
+@[leanto] def panicTail : List Nat → List Nat
+  | [] => panic! "empty"
+  | _ :: t => t
+
+@[leanto] def panicChar (s : String) : Char :=
+  match s.toList with
+  | [] => panic "no first character"
+  | c :: _ => c
+
 /-! ## Code shapes -/
 
 @[leanto] inductive Color where
