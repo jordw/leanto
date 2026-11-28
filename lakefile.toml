@@ -1,6 +1,6 @@
 name = "leanto"
 version = "0.1.0"
-defaultTargets = ["Leanto", "Examples", "leanto"]
+defaultTargets = ["Leanto", "Examples", "Specs", "Proofs", "leanto"]
 
 [[lean_lib]]
 name = "Leanto"
@@ -8,6 +8,14 @@ name = "Leanto"
 [[lean_lib]]
 name = "Examples"
 roots = ["Examples", "Examples.Unsupported"]
+
+[[lean_lib]]
+name = "Specs"
+globs = ["Specs.+"]
+
+[[lean_lib]]
+name = "Proofs"
+globs = ["Proofs.+"]
 
 [[lean_exe]]
 name = "leanto"
