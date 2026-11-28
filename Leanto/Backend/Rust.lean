@@ -1721,8 +1721,9 @@ def typeDecl (d : TypeDecl) : PM String := do
     | .union _ _ cs => cs.anyM fun c => c.fields.anyM fun f => containsFn [d.name] f.ty
     | .enum .. => pure false
   let derive := match d with
-    | .enum .. => "#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]"
-    | _ => if hasFn then "#[derive(Clone)]" else "#[derive(Clone, Debug, PartialEq, Eq, Hash)]"
+    -- `Ord` (any order) so that values can be keys of a `Map` (a `BTreeMap`)
+    | .enum .. => "#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]"
+    | _ => if hasFn then "#[derive(Clone)]" else "#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]"
   let fty (c : String) (f : Field) : PM String := do
     let t ← ty f.ty
     return if ← isBoxed d.name c f.name then s!"Box<{t}>" else t

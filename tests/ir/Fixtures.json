@@ -12849,13 +12849,20 @@
         {"name": "double_", "k": "var"}]},
       "k": "return"}]}]},
  {"types":
-  [{"name": "Fixtures.Semantics.Color",
+  [{"params": [],
+    "name": "Fixtures.Semantics.Pt",
+    "k": "struct",
+    "fields": [{"ty": "int", "name": "x"}, {"ty": "nat", "name": "y"}]},
+   {"name": "Fixtures.Semantics.Suit",
+    "k": "enum",
+    "ctors": ["hearts", "spades"]},
+   {"name": "Fixtures.Semantics.Color",
     "k": "enum",
     "ctors": ["red", "green", "blue"]}],
   "module": "Fixtures.Semantics",
   "fns":
   [{"typeParams": [],
-    "source": {"line": 243, "file": "Fixtures/Semantics.lean", "col": 1},
+    "source": {"line": 271, "file": "Fixtures/Semantics.lean", "col": 1},
     "ret": "nat",
     "params":
     [{"ty": "nat", "name": "x"},
@@ -12897,7 +12904,7 @@
          "k": "prim",
          "args": [{"name": "x2", "k": "var"}, {"name": "i", "k": "var"}]}}]}]},
    {"typeParams": [],
-    "source": {"line": 243, "file": "Fixtures/Semantics.lean", "col": 1},
+    "source": {"line": 271, "file": "Fixtures/Semantics.lean", "col": 1},
     "ret": "nat",
     "params":
     [{"ty": {"of": "nat", "k": "list"}, "name": "xs"},
@@ -12950,7 +12957,7 @@
          "k": "prim",
          "args": [{"name": "as_", "k": "var"}, {"name": "i", "k": "var"}]}}]}]},
    {"typeParams": [],
-    "source": {"line": 250, "file": "Fixtures/Semantics.lean", "col": 1},
+    "source": {"line": 278, "file": "Fixtures/Semantics.lean", "col": 1},
     "ret":
     {"snd": {"of": {"ret": "nat", "k": "fn", "args": ["nat"]}, "k": "list"},
      "k": "prod",
@@ -13079,7 +13086,7 @@
          "k": "prim",
          "args": [{"name": "as_", "k": "var"}, {"name": "i", "k": "var"}]}}]}]},
    {"typeParams": [],
-    "source": {"line": 259, "file": "Fixtures/Semantics.lean", "col": 1},
+    "source": {"line": 287, "file": "Fixtures/Semantics.lean", "col": 1},
     "ret": {"of": {"ret": "nat", "k": "fn", "args": ["nat"]}, "k": "list"},
     "params":
     [{"ty": {"of": "nat", "k": "list"}, "name": "as2"},
@@ -13135,7 +13142,7 @@
           "k": "return"}],
         "binds": {"tail": "tail", "head": "head"}}]}]},
    {"typeParams": [],
-    "source": {"line": 243, "file": "Fixtures/Semantics.lean", "col": 1},
+    "source": {"line": 271, "file": "Fixtures/Semantics.lean", "col": 1},
     "ret": {"of": "nat", "k": "list"},
     "params":
     [{"ty": "nat", "name": "y"},
@@ -13193,7 +13200,7 @@
          "k": "prim",
          "args": [{"name": "a2", "k": "var"}, {"name": "i", "k": "var"}]}}]}]},
    {"typeParams": [],
-    "source": {"line": 250, "file": "Fixtures/Semantics.lean", "col": 1},
+    "source": {"line": 278, "file": "Fixtures/Semantics.lean", "col": 1},
     "ret": {"of": "nat", "k": "list"},
     "params":
     [{"ty": {"of": {"ret": "nat", "k": "fn", "args": ["nat"]}, "k": "list"},
@@ -13245,7 +13252,7 @@
          "k": "prim",
          "args": [{"name": "a", "k": "var"}, {"name": "i", "k": "var"}]}}]}]},
    {"typeParams": [],
-    "source": {"line": 259, "file": "Fixtures/Semantics.lean", "col": 1},
+    "source": {"line": 287, "file": "Fixtures/Semantics.lean", "col": 1},
     "ret": {"of": "nat", "k": "list"},
     "params":
     [{"ty": {"of": {"ret": "nat", "k": "fn", "args": ["nat"]}, "k": "list"},
@@ -15344,7 +15351,411 @@
                "k": "return"}]}]}]}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 218, "file": "Fixtures/Semantics.lean", "col": 1},
+    "source": {"line": 227, "file": "Fixtures/Semantics.lean", "col": 1},
+    "ret":
+    {"snd":
+     {"snd":
+      {"snd":
+       {"snd": {"snd": "nat", "k": "prod", "fst": "bool"},
+        "k": "prod",
+        "fst": {"of": "nat", "k": "list"}},
+       "k": "prod",
+       "fst": "nat"},
+      "k": "prod",
+      "fst": "nat"},
+     "k": "prod",
+     "fst": {"of": "bool", "k": "list"}},
+    "params":
+    [{"ty": {"of": {"snd": "nat", "k": "prod", "fst": "int"}, "k": "list"},
+      "name": "ps"},
+     {"ty": {"of": {"snd": "nat", "k": "prod", "fst": "string"}, "k": "list"},
+      "name": "qs"}],
+    "name": "Fixtures.Semantics.valueKeys",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "set_of_list",
+       "k": "prim",
+       "args":
+       [{"op": "list_map",
+         "k": "prim",
+         "args":
+         [{"ret": {"name": "Fixtures.Semantics.Pt", "k": "named", "args": []},
+           "params":
+           [{"ty": {"snd": "nat", "k": "prod", "fst": "int"}, "name": "x"}],
+           "k": "lambda",
+           "body":
+           [{"value":
+             {"op": "prod_fst",
+              "k": "prim",
+              "args": [{"name": "x", "k": "var"}]},
+             "ty": "int",
+             "name": "fst",
+             "k": "let"},
+            {"value":
+             {"op": "prod_snd",
+              "k": "prim",
+              "args": [{"name": "x", "k": "var"}]},
+             "ty": "nat",
+             "name": "snd",
+             "k": "let"},
+            {"value":
+             {"ty": "Fixtures.Semantics.Pt",
+              "k": "construct",
+              "ctor": "mk",
+              "args":
+              {"y": {"name": "snd", "k": "var"},
+               "x": {"name": "fst", "k": "var"}}},
+             "k": "return"}]},
+          {"name": "ps", "k": "var"}]}]},
+      "ty":
+      {"value": "unit",
+       "key": {"name": "Fixtures.Semantics.Pt", "k": "named", "args": []},
+       "k": "map"},
+      "name": "pts",
+      "k": "let"},
+     {"value":
+      {"op": "set_of_list", "k": "prim", "args": [{"name": "qs", "k": "var"}]},
+      "ty":
+      {"value": "unit",
+       "key": {"snd": "nat", "k": "prod", "fst": "string"},
+       "k": "map"},
+      "name": "pairs",
+      "k": "let"},
+     {"value":
+      {"op": "map_erase",
+       "k": "prim",
+       "args":
+       [{"name": "pairs", "k": "var"},
+        {"op": "prod_mk",
+         "k": "prim",
+         "args":
+         [{"lit": {"value": "a", "k": "str"}, "k": "lit"},
+          {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}]},
+      "ty":
+      {"value": "unit",
+       "key": {"snd": "nat", "k": "prod", "fst": "string"},
+       "k": "map"},
+      "name": "pairs2",
+      "k": "let"},
+     {"value": {"op": "map_empty", "k": "prim", "args": []},
+      "ty":
+      {"value": "nat",
+       "key": {"snd": "nat", "k": "prod", "fst": "string"},
+       "k": "map"},
+      "name": "x22",
+      "k": "let"},
+     {"value":
+      {"op": "list_foldl",
+       "k": "prim",
+       "args":
+       [{"ret":
+         {"value": "nat",
+          "key": {"snd": "nat", "k": "prod", "fst": "string"},
+          "k": "map"},
+         "params":
+         [{"ty":
+           {"value": "nat",
+            "key": {"snd": "nat", "k": "prod", "fst": "string"},
+            "k": "map"},
+           "name": "m"},
+          {"ty": {"snd": "nat", "k": "prod", "fst": "string"}, "name": "q"}],
+         "k": "lambda",
+         "body":
+         [{"value":
+           {"op": "map_insert",
+            "k": "prim",
+            "args":
+            [{"name": "m", "k": "var"},
+             {"name": "q", "k": "var"},
+             {"op": "nat_add",
+              "k": "prim",
+              "args":
+              [{"op": "prod_snd",
+                "k": "prim",
+                "args": [{"name": "q", "k": "var"}]},
+               {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}]},
+           "k": "return"}]},
+        {"name": "x22", "k": "var"},
+        {"name": "qs", "k": "var"}]},
+      "ty":
+      {"value": "nat",
+       "key": {"snd": "nat", "k": "prod", "fst": "string"},
+       "k": "map"},
+      "name": "m2",
+      "k": "let"},
+     {"value":
+      {"op": "map_erase",
+       "k": "prim",
+       "args":
+       [{"name": "m2", "k": "var"},
+        {"op": "prod_mk",
+         "k": "prim",
+         "args":
+         [{"lit": {"value": "b", "k": "str"}, "k": "lit"},
+          {"lit": {"value": "2", "k": "nat"}, "k": "lit"}]}]},
+      "ty":
+      {"value": "nat",
+       "key": {"snd": "nat", "k": "prod", "fst": "string"},
+       "k": "map"},
+      "name": "m3",
+      "k": "let"},
+     {"value": {"op": "map_empty", "k": "prim", "args": []},
+      "ty":
+      {"value": "nat",
+       "key": {"name": "Fixtures.Semantics.Suit", "k": "named", "args": []},
+       "k": "map"},
+      "name": "x31",
+      "k": "let"},
+     {"value":
+      {"ty": "Fixtures.Semantics.Suit",
+       "k": "construct",
+       "ctor": "hearts",
+       "args": {}},
+      "ty": {"name": "Fixtures.Semantics.Suit", "k": "named", "args": []},
+      "name": "x32",
+      "k": "let"},
+     {"value":
+      {"ty": "Fixtures.Semantics.Suit",
+       "k": "construct",
+       "ctor": "spades",
+       "args": {}},
+      "ty": {"name": "Fixtures.Semantics.Suit", "k": "named", "args": []},
+      "name": "x34",
+      "k": "let"},
+     {"value":
+      {"op": "map_insert",
+       "k": "prim",
+       "args":
+       [{"op": "map_insert",
+         "k": "prim",
+         "args":
+         [{"name": "x31", "k": "var"},
+          {"name": "x32", "k": "var"},
+          {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
+        {"name": "x34", "k": "var"},
+        {"lit": {"value": "2", "k": "nat"}, "k": "lit"}]},
+      "ty":
+      {"value": "nat",
+       "key": {"name": "Fixtures.Semantics.Suit", "k": "named", "args": []},
+       "k": "map"},
+      "name": "suits",
+      "k": "let"},
+     {"value":
+      {"op": "map_insert",
+       "k": "prim",
+       "args":
+       [{"name": "suits", "k": "var"},
+        {"name": "x32", "k": "var"},
+        {"lit": {"value": "3", "k": "nat"}, "k": "lit"}]},
+      "ty":
+      {"value": "nat",
+       "key": {"name": "Fixtures.Semantics.Suit", "k": "named", "args": []},
+       "k": "map"},
+      "name": "suits2",
+      "k": "let"},
+     {"value":
+      {"op": "prod_mk",
+       "k": "prim",
+       "args":
+       [{"k": "call",
+         "fn": "List.appendTR",
+         "args":
+         [{"k": "call",
+           "fn": "List.appendTR",
+           "args":
+           [{"op": "list_map",
+             "k": "prim",
+             "args":
+             [{"ret": "bool",
+               "params":
+               [{"ty": {"snd": "nat", "k": "prod", "fst": "int"},
+                 "name": "x4"}],
+               "k": "lambda",
+               "body":
+               [{"value":
+                 {"op": "prod_fst",
+                  "k": "prim",
+                  "args": [{"name": "x4", "k": "var"}]},
+                 "ty": "int",
+                 "name": "fst2",
+                 "k": "let"},
+                {"value":
+                 {"op": "prod_snd",
+                  "k": "prim",
+                  "args": [{"name": "x4", "k": "var"}]},
+                 "ty": "nat",
+                 "name": "snd2",
+                 "k": "let"},
+                {"value":
+                 {"op": "map_contains",
+                  "k": "prim",
+                  "args":
+                  [{"name": "pts", "k": "var"},
+                   {"ty": "Fixtures.Semantics.Pt",
+                    "k": "construct",
+                    "ctor": "mk",
+                    "args":
+                    {"y": {"name": "snd2", "k": "var"},
+                     "x": {"name": "fst2", "k": "var"}}}]},
+                 "k": "return"}]},
+              {"name": "ps", "k": "var"}]},
+            {"op": "list_map",
+             "k": "prim",
+             "args":
+             [{"ret": "bool",
+               "params":
+               [{"ty": {"snd": "nat", "k": "prod", "fst": "int"},
+                 "name": "x13"}],
+               "k": "lambda",
+               "body":
+               [{"value":
+                 {"op": "prod_fst",
+                  "k": "prim",
+                  "args": [{"name": "x13", "k": "var"}]},
+                 "ty": "int",
+                 "name": "fst3",
+                 "k": "let"},
+                {"value":
+                 {"op": "prod_snd",
+                  "k": "prim",
+                  "args": [{"name": "x13", "k": "var"}]},
+                 "ty": "nat",
+                 "name": "snd3",
+                 "k": "let"},
+                {"value":
+                 {"op": "map_contains",
+                  "k": "prim",
+                  "args":
+                  [{"name": "pts", "k": "var"},
+                   {"ty": "Fixtures.Semantics.Pt",
+                    "k": "construct",
+                    "ctor": "mk",
+                    "args":
+                    {"y":
+                     {"op": "nat_add",
+                      "k": "prim",
+                      "args":
+                      [{"name": "snd3", "k": "var"},
+                       {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
+                     "x": {"name": "fst3", "k": "var"}}}]},
+                 "k": "return"}]},
+              {"name": "ps", "k": "var"}]}]},
+          {"op": "list_map",
+           "k": "prim",
+           "args":
+           [{"ret": "bool",
+             "params":
+             [{"ty": {"snd": "nat", "k": "prod", "fst": "string"},
+               "name": "x18"}],
+             "k": "lambda",
+             "body":
+             [{"value":
+               {"op": "map_contains",
+                "k": "prim",
+                "args":
+                [{"name": "pairs2", "k": "var"}, {"name": "x18", "k": "var"}]},
+               "k": "return"}]},
+            {"name": "qs", "k": "var"}]}]},
+        {"op": "prod_mk",
+         "k": "prim",
+         "args":
+         [{"op": "map_size",
+           "k": "prim",
+           "args": [{"name": "pts", "k": "var"}]},
+          {"op": "prod_mk",
+           "k": "prim",
+           "args":
+           [{"op": "map_size",
+             "k": "prim",
+             "args":
+             [{"op": "map_union",
+               "k": "prim",
+               "args":
+               [{"name": "pairs", "k": "var"},
+                {"name": "pairs2", "k": "var"}]}]},
+            {"op": "prod_mk",
+             "k": "prim",
+             "args":
+             [{"k": "call",
+               "fn": "List.appendTR",
+               "args":
+               [{"op": "list_map",
+                 "k": "prim",
+                 "args":
+                 [{"ret": "nat",
+                   "params":
+                   [{"ty": {"snd": "nat", "k": "prod", "fst": "string"},
+                     "name": "x26"}],
+                   "k": "lambda",
+                   "body":
+                   [{"value":
+                     {"op": "map_get_d",
+                      "k": "prim",
+                      "args":
+                      [{"name": "m3", "k": "var"},
+                       {"name": "x26", "k": "var"},
+                       {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]},
+                     "k": "return"}]},
+                  {"name": "qs", "k": "var"}]},
+                {"op": "list_cons",
+                 "k": "prim",
+                 "args":
+                 [{"op": "map_get_d",
+                   "k": "prim",
+                   "args":
+                   [{"name": "suits2", "k": "var"},
+                    {"name": "x32", "k": "var"},
+                    {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]},
+                  {"op": "list_cons",
+                   "k": "prim",
+                   "args":
+                   [{"op": "map_get_d",
+                     "k": "prim",
+                     "args":
+                     [{"name": "suits2", "k": "var"},
+                      {"name": "x34", "k": "var"},
+                      {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]},
+                    {"op": "list_nil", "k": "prim", "args": []}]}]}]},
+              {"op": "prod_mk",
+               "k": "prim",
+               "args":
+               [{"op": "set_eq",
+                 "k": "prim",
+                 "args":
+                 [{"name": "pairs2", "k": "var"},
+                  {"name": "pairs", "k": "var"}]},
+                {"op": "map_size",
+                 "k": "prim",
+                 "args":
+                 [{"op": "set_filter",
+                   "k": "prim",
+                   "args":
+                   [{"ret": "bool",
+                     "params":
+                     [{"ty":
+                       {"name": "Fixtures.Semantics.Pt",
+                        "k": "named",
+                        "args": []},
+                       "name": "x46"}],
+                     "k": "lambda",
+                     "body":
+                     [{"value":
+                       {"op": "int_lt",
+                        "k": "prim",
+                        "args":
+                        [{"op": "int_of_nat",
+                          "k": "prim",
+                          "args":
+                          [{"lit": {"value": "0", "k": "nat"}, "k": "lit"}]},
+                         {"of": {"name": "x46", "k": "var"},
+                          "k": "field",
+                          "field": "x"}]},
+                       "k": "return"}]},
+                    {"name": "pts", "k": "var"}]}]}]}]}]}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 246, "file": "Fixtures/Semantics.lean", "col": 1},
     "ret": {"snd": "nat", "k": "prod", "fst": {"of": "nat", "k": "list"}},
     "params": [{"ty": {"of": "nat", "k": "list"}, "name": "xs"}],
     "name": "Fixtures.Semantics.foldrOps",
@@ -15394,7 +15805,7 @@
           {"name": "xs", "k": "var"}]}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 222, "file": "Fixtures/Semantics.lean", "col": 1},
+    "source": {"line": 250, "file": "Fixtures/Semantics.lean", "col": 1},
     "ret":
     {"snd":
      {"snd":
@@ -15473,7 +15884,7 @@
               {"name": "x8", "k": "var"}]}]}]}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 230, "file": "Fixtures/Semantics.lean", "col": 1},
+    "source": {"line": 258, "file": "Fixtures/Semantics.lean", "col": 1},
     "ret": "nat",
     "params":
     [{"ty": {"name": "Fixtures.Semantics.Color", "k": "named", "args": []},
@@ -15531,7 +15942,7 @@
         {"name": "y", "k": "var"}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 238, "file": "Fixtures/Semantics.lean", "col": 1},
+    "source": {"line": 266, "file": "Fixtures/Semantics.lean", "col": 1},
     "ret": {"snd": "nat", "k": "prod", "fst": "nat"},
     "params":
     [{"ty": "nat", "name": "x"},
@@ -15577,7 +15988,7 @@
          [{"name": "x", "k": "var"},
           {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}}]}]},
    {"typeParams": [],
-    "source": {"line": 243, "file": "Fixtures/Semantics.lean", "col": 1},
+    "source": {"line": 271, "file": "Fixtures/Semantics.lean", "col": 1},
     "ret": "nat",
     "params": [{"ty": {"of": "nat", "k": "list"}, "name": "xs"}],
     "name": "Fixtures.Semantics.captureLoop",
@@ -15597,7 +16008,7 @@
         {"name": "acc", "k": "var"}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 250, "file": "Fixtures/Semantics.lean", "col": 1},
+    "source": {"line": 278, "file": "Fixtures/Semantics.lean", "col": 1},
     "ret": {"of": "nat", "k": "list"},
     "params": [{"ty": {"of": "nat", "k": "list"}, "name": "xs"}],
     "name": "Fixtures.Semantics.closures",
@@ -15630,7 +16041,7 @@
         {"op": "list_nil", "k": "prim", "args": []}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 259, "file": "Fixtures/Semantics.lean", "col": 1},
+    "source": {"line": 287, "file": "Fixtures/Semantics.lean", "col": 1},
     "ret": {"of": "nat", "k": "list"},
     "params": [{"ty": {"of": "nat", "k": "list"}, "name": "xs"}],
     "name": "Fixtures.Semantics.selfRefs",
@@ -15653,7 +16064,7 @@
         {"op": "list_nil", "k": "prim", "args": []}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 266, "file": "Fixtures/Semantics.lean", "col": 1},
+    "source": {"line": 294, "file": "Fixtures/Semantics.lean", "col": 1},
     "ret": {"of": {"ret": "nat", "k": "fn", "args": ["nat"]}, "k": "list"},
     "params":
     [{"ty": {"of": "nat", "k": "list"}, "name": "x"},
@@ -15707,7 +16118,7 @@
          "k": "prim",
          "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]}}]}]},
    {"typeParams": [],
-    "source": {"line": 272, "file": "Fixtures/Semantics.lean", "col": 1},
+    "source": {"line": 300, "file": "Fixtures/Semantics.lean", "col": 1},
     "ret": {"of": {"ret": "nat", "k": "fn", "args": ["nat"]}, "k": "list"},
     "params":
     [{"ty": {"of": "nat", "k": "list"}, "name": "x"},
@@ -15778,7 +16189,7 @@
          "k": "prim",
          "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]}}]}]},
    {"typeParams": [],
-    "source": {"line": 279, "file": "Fixtures/Semantics.lean", "col": 1},
+    "source": {"line": 307, "file": "Fixtures/Semantics.lean", "col": 1},
     "ret": {"of": "nat", "k": "list"},
     "params":
     [{"ty": {"of": {"ret": "nat", "k": "fn", "args": ["nat"]}, "k": "list"},
@@ -15804,7 +16215,7 @@
         {"name": "fs", "k": "var"}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 281, "file": "Fixtures/Semantics.lean", "col": 1},
+    "source": {"line": 309, "file": "Fixtures/Semantics.lean", "col": 1},
     "ret": {"of": "nat", "k": "list"},
     "params":
     [{"ty": {"of": "nat", "k": "list"}, "name": "xs"},
@@ -15824,7 +16235,7 @@
         {"name": "y", "k": "var"}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 284, "file": "Fixtures/Semantics.lean", "col": 1},
+    "source": {"line": 312, "file": "Fixtures/Semantics.lean", "col": 1},
     "ret": {"of": "nat", "k": "list"},
     "params":
     [{"ty": {"of": "nat", "k": "list"}, "name": "xs"},

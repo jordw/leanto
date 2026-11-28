@@ -4,7 +4,7 @@ use std::sync::Arc;
 use crate::rt::{List, Nat};
 use crate::init::data::option::basic::option_bind;
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Order {
     pub id: String,
     pub cents: Nat,

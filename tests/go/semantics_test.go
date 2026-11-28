@@ -139,7 +139,7 @@ func semRun(fn string, a []any) (res any, ok bool) {
 			return out
 		}
 		return semantics.SetOps(ints(0), ints(1)), true
-	case "setAlgebra", "mapAlgebra":
+	case "setAlgebra", "mapAlgebra", "valueKeys":
 		ints := func(i int) []rt.Int {
 			out := []rt.Int{}
 			for _, s := range a[i].([]any) {
@@ -154,6 +154,14 @@ func semRun(fn string, a []any) (res any, ok bool) {
 				out = append(out, rt.PairOf(rt.IntFromString(kv[0].(string)), rt.NatFromString(kv[1].(string))))
 			}
 			return out
+		}
+		if fn == "valueKeys" {
+			qs := []rt.Pair[string, rt.Nat]{}
+			for _, p := range a[1].([]any) {
+				kv := p.([]any)
+				qs = append(qs, rt.PairOf(kv[0].(string), rt.NatFromString(kv[1].(string))))
+			}
+			return semantics.ValueKeys(pairs(0), qs), true
 		}
 		if fn == "setAlgebra" {
 			return semantics.SetAlgebra(ints(0), ints(1)), true

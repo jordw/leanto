@@ -210,6 +210,34 @@ def observeMap (probe : List Int) (u : Std.HashMap Int Nat) : Nat × List (Optio
     observeMap probe (m.filter fun k v => k % 2 == 0 || v > 5), observeMap probe (n.insertMany xs.toArray)],
    m.all fun k v => k ≥ 0 && v > 0, m.any fun k v => n.get? k == some v)
 
+/-! ### Structures, pairs and enums as keys
+
+Compared by value in every target, whatever object holds them: the probes
+below are built afresh, and equal points are inserted twice. -/
+
+@[leanto] structure Pt where
+  x : Int
+  y : Nat
+  deriving BEq, Hashable
+
+@[leanto] inductive Suit where
+  | hearts | spades
+  deriving BEq, Hashable
+
+@[leanto] def valueKeys (ps : List (Int × Nat)) (qs : List (String × Nat)) :
+    List Bool × Nat × Nat × List Nat × Bool × Nat :=
+  let pts : Std.HashSet Pt := Std.HashSet.ofList (ps.map fun (x, y) => ⟨x, y⟩)
+  let pairs : Std.HashSet (String × Nat) := Std.HashSet.ofList qs
+  let pairs2 := pairs.erase ("a", 1)
+  let m : Std.HashMap (String × Nat) Nat := qs.foldl (fun m q => m.insert q (q.2 + 1)) {}
+  let m := m.erase ("b", 2)
+  let suits : Std.HashMap Suit Nat := (({} : Std.HashMap Suit Nat).insert .hearts 1).insert .spades 2
+  let suits := suits.insert .hearts 3
+  (ps.map (fun (x, y) => pts.contains ⟨x, y⟩) ++ ps.map (fun (x, y) => pts.contains ⟨x, y + 1⟩) ++
+     qs.map (pairs2.contains ·),
+   pts.size, (pairs ∪ pairs2).size, qs.map (m.getD · 0) ++ [suits.getD .hearts 0, suits.getD .spades 0],
+   pairs2 == pairs, (pts.filter (·.x > 0)).size)
+
 /-! ## Library functions mapped natively
 
 Written over `Id` monads (`Array.mapIdxM`) or with `Type u` arguments

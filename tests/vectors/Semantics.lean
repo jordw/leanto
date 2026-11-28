@@ -211,6 +211,15 @@ def cases : List Json := Id.run do
       tup [n p.1, tup (p.2.map fun | some v => n v | none => .null)]
     out := out.push (case "mapAlgebra" [tup (xs.map pr), tup (ys.map pr)]
       (tup [tup (obs.map o), .bool al, .bool an]))
+  let keyInputs : List (List (Int × Nat) × List (String × Nat)) := [([], []),
+    ([(1, 2), (1, 2), (-1, 2), (1, 3)], [("a", 1), ("a", 1), ("b", 2), ("a", 2), ("", 0)]),
+    ([(2 ^ 70, 2 ^ 70), (2 ^ 70, 2 ^ 70)], [("a", 1)]), ([(0, 0)], [("é", 2 ^ 64), ("b", 2)])]
+  for (ps, qs) in keyInputs do
+    let (cs, np, nu, gs, eq, nf) := valueKeys ps qs
+    let pr (p : Int × Nat) : Json := tup [i p.1, n p.2]
+    let ps' (p : String × Nat) : Json := tup [.str p.1, n p.2]
+    out := out.push (case "valueKeys" [tup (ps.map pr), tup (qs.map ps')]
+      (tup [tup (cs.map .bool), n np, n nu, tup (gs.map n), .bool eq, n nf]))
   for s in strings do
     let (k, a) := distinctChars s
     out := out.push (case "distinctChars" [.str s] (tup [n k, .bool a]))

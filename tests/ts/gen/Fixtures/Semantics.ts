@@ -11,9 +11,16 @@ import { List_getLast_, List_head_ } from "../Init/Data/List/BasicAux.ts";
 import { Option_get_ } from "../Init/Data/Option/BasicAux.ts";
 import { String_instInhabited } from "../Init/Data/String/Bootstrap.ts";
 
+export interface Pt {
+  readonly x: bigint;
+  readonly y: bigint;
+}
+
+export type Suit = "hearts" | "spades";
+
 export type Color = "red" | "green" | "blue";
 
-/** Lean: `List.foldl._at_.Fixtures.Semantics.captureLoop.spec_1` (Fixtures/Semantics.lean:243) */
+/** Lean: `List.foldl._at_.Fixtures.Semantics.captureLoop.spec_1` (Fixtures/Semantics.lean:271) */
 export function captureLoop_foldl(x: bigint, x2: readonly bigint[]): bigint {
   let i: number = 0;
   while (true) {
@@ -27,7 +34,7 @@ export function captureLoop_foldl(x: bigint, x2: readonly bigint[]): bigint {
   }
 }
 
-/** Lean: `List.forIn'.loop._at_.Fixtures.Semantics.captureLoop.spec_2` (Fixtures/Semantics.lean:243) */
+/** Lean: `List.forIn'.loop._at_.Fixtures.Semantics.captureLoop.spec_2` (Fixtures/Semantics.lean:271) */
 export function captureLoop_forInLoop(xs: readonly bigint[], _as2: readonly bigint[], as_: readonly bigint[], b: bigint): bigint {
   let i: number = 0;
   while (true) {
@@ -41,7 +48,7 @@ export function captureLoop_forInLoop(xs: readonly bigint[], _as2: readonly bigi
   }
 }
 
-/** Lean: `List.forIn'.loop._at_.Fixtures.Semantics.closures.spec_0` (Fixtures/Semantics.lean:250) */
+/** Lean: `List.forIn'.loop._at_.Fixtures.Semantics.closures.spec_0` (Fixtures/Semantics.lean:278) */
 export function closures_forInLoop(_as2: readonly bigint[], as_: readonly bigint[], b: readonly [bigint, ReadonlyArray<((a0: bigint) => bigint)>]): readonly [bigint, ReadonlyArray<((a0: bigint) => bigint)>] {
   let i: number = 0;
   while (true) {
@@ -70,7 +77,7 @@ export function distinctChars_forInLoop(_as2: readonly string[], as_: readonly s
   }
 }
 
-/** Lean: `List.forIn'.loop._at_.Fixtures.Semantics.selfRefs.spec_1` (Fixtures/Semantics.lean:259) */
+/** Lean: `List.forIn'.loop._at_.Fixtures.Semantics.selfRefs.spec_1` (Fixtures/Semantics.lean:287) */
 export function selfRefs_forInLoop(as2: readonly bigint[], as_: readonly bigint[], b: ReadonlyArray<((a0: bigint) => bigint)>): ReadonlyArray<((a0: bigint) => bigint)> {
   if (as_.length === 0) {
     return b;
@@ -81,7 +88,7 @@ export function selfRefs_forInLoop(as2: readonly bigint[], as_: readonly bigint[
   }
 }
 
-/** Lean: `List.mapTR.loop._at_.Fixtures.Semantics.captureLoop.spec_0` (Fixtures/Semantics.lean:243) */
+/** Lean: `List.mapTR.loop._at_.Fixtures.Semantics.captureLoop.spec_0` (Fixtures/Semantics.lean:271) */
 export function captureLoop_mapTRLoop(y: bigint, a: bigint, a2: readonly bigint[], a3: readonly bigint[]): readonly bigint[] {
   let i: number = 0;
   while (true) {
@@ -95,7 +102,7 @@ export function captureLoop_mapTRLoop(y: bigint, a: bigint, a2: readonly bigint[
   }
 }
 
-/** Lean: `List.mapTR.loop._at_.Fixtures.Semantics.closures.spec_1` (Fixtures/Semantics.lean:250) */
+/** Lean: `List.mapTR.loop._at_.Fixtures.Semantics.closures.spec_1` (Fixtures/Semantics.lean:278) */
 export function closures_mapTRLoop(a: ReadonlyArray<((a0: bigint) => bigint)>, a2: readonly bigint[]): readonly bigint[] {
   let i: number = 0;
   while (true) {
@@ -109,7 +116,7 @@ export function closures_mapTRLoop(a: ReadonlyArray<((a0: bigint) => bigint)>, a
   }
 }
 
-/** Lean: `List.mapTR.loop._at_.Fixtures.Semantics.selfRefs.spec_0` (Fixtures/Semantics.lean:259) */
+/** Lean: `List.mapTR.loop._at_.Fixtures.Semantics.selfRefs.spec_0` (Fixtures/Semantics.lean:287) */
 export function selfRefs_mapTRLoop(a: ReadonlyArray<((a0: bigint) => bigint)>, a2: readonly bigint[]): readonly bigint[] {
   let i: number = 0;
   while (true) {
@@ -464,19 +471,47 @@ export function mapAlgebra(xs: ReadonlyArray<readonly [bigint, bigint]>, ys: Rea
   }), rt.mapAny(m, (k: bigint, v: bigint): boolean => instBEqOption_beq(instBEqOfDecidableEq((a: bigint, b: bigint): boolean => a === b), n.get(k) ?? null, v))] as const] as const;
 }
 
-/** Lean: `Fixtures.Semantics.foldrOps` (Fixtures/Semantics.lean:218) */
+/** Lean: `Fixtures.Semantics.valueKeys` (Fixtures/Semantics.lean:227) */
+export function valueKeys(ps: ReadonlyArray<readonly [bigint, bigint]>, qs: ReadonlyArray<readonly [string, bigint]>): readonly [readonly boolean[], readonly [bigint, readonly [bigint, readonly [readonly bigint[], readonly [boolean, bigint]]]]] {
+  const pts = rt.setOfList(ps.map((x: readonly [bigint, bigint]): Pt => {
+    const fst = x[0];
+    const snd = x[1];
+    return { x: fst, y: snd };
+  }));
+  const pairs = rt.setOfList(qs);
+  const pairs2 = rt.mapErase(pairs, ["a", 1n] as const);
+  const x22: ReadonlyMap<readonly [string, bigint], bigint> = rt.mapEmpty();
+  const m2 = qs.reduce((m: ReadonlyMap<readonly [string, bigint], bigint>, q: readonly [string, bigint]): ReadonlyMap<readonly [string, bigint], bigint> => rt.mapInsert(m, q, q[1] + 1n), x22);
+  const m3 = rt.mapErase(m2, ["b", 2n] as const);
+  const x31: ReadonlyMap<Suit, bigint> = rt.mapEmpty();
+  const x32: Suit = "hearts";
+  const x34: Suit = "spades";
+  const suits = rt.mapInsert(rt.mapInsert(x31, x32, 1n), x34, 2n);
+  const suits2 = rt.mapInsert(suits, x32, 3n);
+  return [List_appendTR(List_appendTR(ps.map((x4: readonly [bigint, bigint]): boolean => {
+    const fst2 = x4[0];
+    const snd2 = x4[1];
+    return pts.has({ x: fst2, y: snd2 });
+  }), ps.map((x13: readonly [bigint, bigint]): boolean => {
+    const fst3 = x13[0];
+    const snd3 = x13[1];
+    return pts.has({ x: fst3, y: snd3 + 1n });
+  })), qs.map((x18: readonly [string, bigint]): boolean => pairs2.has(x18))), [BigInt(pts.size), [BigInt(rt.mapUnion(pairs, pairs2).size), [List_appendTR(qs.map((x26: readonly [string, bigint]): bigint => rt.mapGetD(m3, x26, 0n)), [rt.mapGetD(suits2, x32, 0n), rt.mapGetD(suits2, x34, 0n)]), [rt.setEq(pairs2, pairs), BigInt(rt.mapFilter((x46: Pt): boolean => 0n < x46.x, pts).size)] as const] as const] as const] as const] as const;
+}
+
+/** Lean: `Fixtures.Semantics.foldrOps` (Fixtures/Semantics.lean:246) */
 export function foldrOps(xs: readonly bigint[]): readonly [readonly bigint[], bigint] {
   return [rt.foldr((x: bigint, acc: readonly bigint[]): readonly bigint[] => List_appendTR(acc, [x]), [], xs), rt.foldr((x5: bigint, acc2: bigint): bigint => rt.natSub(x5, acc2), 0n, xs)] as const;
 }
 
-/** Lean: `Fixtures.Semantics.idxOps` (Fixtures/Semantics.lean:222) */
+/** Lean: `Fixtures.Semantics.idxOps` (Fixtures/Semantics.lean:250) */
 export function idxOps(a: readonly bigint[]): readonly [readonly bigint[], readonly [ReadonlyArray<readonly [bigint, bigint]>, readonly [ReadonlyArray<readonly [bigint, bigint]>, readonly bigint[]]]] {
   const x3: NatCast<bigint> = instNatCastInt();
   const x8 = a;
   return [rt.mapIdx((i2: bigint, x4: bigint): bigint => x4 * Nat_cast(x3, i2), a), [rt.zipIdx(x8, 0n), [rt.zipIdx(a, 5n), rt.mapIdx((i: bigint, _x: bigint): bigint => i * i, x8)] as const] as const] as const;
 }
 
-/** Lean: `Fixtures.Semantics.pick` (Fixtures/Semantics.lean:230) */
+/** Lean: `Fixtures.Semantics.pick` (Fixtures/Semantics.lean:258) */
 export function pick(c: Color, n: bigint): bigint {
   let y: bigint;
   switch (c) {
@@ -496,7 +531,7 @@ export function pick(c: Color, n: bigint): bigint {
   return y * y + y;
 }
 
-/** Lean: `Fixtures.Semantics.swapLoop` (Fixtures/Semantics.lean:238) */
+/** Lean: `Fixtures.Semantics.swapLoop` (Fixtures/Semantics.lean:266) */
 export function swapLoop(x: bigint, x2: bigint, x3: bigint): readonly [bigint, bigint] {
   while (true) {
     if (x === 0n) {
@@ -509,26 +544,26 @@ export function swapLoop(x: bigint, x2: bigint, x3: bigint): readonly [bigint, b
   }
 }
 
-/** Lean: `Fixtures.Semantics.captureLoop` (Fixtures/Semantics.lean:243) */
+/** Lean: `Fixtures.Semantics.captureLoop` (Fixtures/Semantics.lean:271) */
 export function captureLoop(xs: readonly bigint[]): bigint {
   const acc = 1n;
   return captureLoop_forInLoop(xs, xs, xs, acc);
 }
 
-/** Lean: `Fixtures.Semantics.closures` (Fixtures/Semantics.lean:250) */
+/** Lean: `Fixtures.Semantics.closures` (Fixtures/Semantics.lean:278) */
 export function closures(xs: readonly bigint[]): readonly bigint[] {
   const acc = 0n;
   const fs: ReadonlyArray<((a0: bigint) => bigint)> = [];
   return closures_mapTRLoop(closures_forInLoop(xs, xs, [acc, fs] as const)[1], []);
 }
 
-/** Lean: `Fixtures.Semantics.selfRefs` (Fixtures/Semantics.lean:259) */
+/** Lean: `Fixtures.Semantics.selfRefs` (Fixtures/Semantics.lean:287) */
 export function selfRefs(xs: readonly bigint[]): readonly bigint[] {
   const fs: ReadonlyArray<((a0: bigint) => bigint)> = [];
   return closures_mapTRLoop(selfRefs_forInLoop(xs, xs, fs), []);
 }
 
-/** Lean: `Fixtures.Semantics.addersOf` (Fixtures/Semantics.lean:266) */
+/** Lean: `Fixtures.Semantics.addersOf` (Fixtures/Semantics.lean:294) */
 export function addersOf(x: readonly bigint[], x2: ReadonlyArray<((a0: bigint) => bigint)>): ReadonlyArray<((a0: bigint) => bigint)> {
   let i: number = 0;
   while (true) {
@@ -542,7 +577,7 @@ export function addersOf(x: readonly bigint[], x2: ReadonlyArray<((a0: bigint) =
   }
 }
 
-/** Lean: `Fixtures.Semantics.pickersOf` (Fixtures/Semantics.lean:272) */
+/** Lean: `Fixtures.Semantics.pickersOf` (Fixtures/Semantics.lean:300) */
 export function pickersOf(x: readonly bigint[], x2: ReadonlyArray<((a0: bigint) => bigint)>): ReadonlyArray<((a0: bigint) => bigint)> {
   let i: number = 0;
   while (true) {
@@ -563,17 +598,17 @@ export function pickersOf(x: readonly bigint[], x2: ReadonlyArray<((a0: bigint) 
   }
 }
 
-/** Lean: `Fixtures.Semantics.applyAll` (Fixtures/Semantics.lean:279) */
+/** Lean: `Fixtures.Semantics.applyAll` (Fixtures/Semantics.lean:307) */
 export function applyAll(fs: ReadonlyArray<((a0: bigint) => bigint)>, y: bigint): readonly bigint[] {
   return fs.map((x: ((a0: bigint) => bigint)): bigint => x(y));
 }
 
-/** Lean: `Fixtures.Semantics.adders` (Fixtures/Semantics.lean:281) */
+/** Lean: `Fixtures.Semantics.adders` (Fixtures/Semantics.lean:309) */
 export function adders(xs: readonly bigint[], y: bigint): readonly bigint[] {
   return applyAll(addersOf(xs, []), y);
 }
 
-/** Lean: `Fixtures.Semantics.pickers` (Fixtures/Semantics.lean:284) */
+/** Lean: `Fixtures.Semantics.pickers` (Fixtures/Semantics.lean:312) */
 export function pickers(xs: readonly bigint[], y: bigint): readonly bigint[] {
   return applyAll(pickersOf(xs, []), y);
 }

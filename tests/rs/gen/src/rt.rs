@@ -714,6 +714,19 @@ impl<T: PartialEq> PartialEq for List<T> {
 
 impl<T: Eq> Eq for List<T> {}
 
+/// Lexicographic, for `Map` keys (Lean's order is not involved).
+impl<T: PartialOrd> PartialOrd for List<T> {
+    fn partial_cmp(&self, other: &List<T>) -> Option<std::cmp::Ordering> {
+        self.0.partial_cmp(&other.0)
+    }
+}
+
+impl<T: Ord> Ord for List<T> {
+    fn cmp(&self, other: &List<T>) -> std::cmp::Ordering {
+        self.0.cmp(&other.0)
+    }
+}
+
 impl<T: std::hash::Hash> std::hash::Hash for List<T> {
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
         self.0.hash(state)
@@ -1116,6 +1129,18 @@ impl<K: PartialEq, V: PartialEq> PartialEq for Map<K, V> {
 }
 
 impl<K: Eq, V: Eq> Eq for Map<K, V> {}
+
+impl<K: PartialOrd, V: PartialOrd> PartialOrd for Map<K, V> {
+    fn partial_cmp(&self, other: &Map<K, V>) -> Option<std::cmp::Ordering> {
+        self.0.partial_cmp(&other.0)
+    }
+}
+
+impl<K: Ord, V: Ord> Ord for Map<K, V> {
+    fn cmp(&self, other: &Map<K, V>) -> std::cmp::Ordering {
+        self.0.cmp(&other.0)
+    }
+}
 
 impl<K: std::hash::Hash, V: std::hash::Hash> std::hash::Hash for Map<K, V> {
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {

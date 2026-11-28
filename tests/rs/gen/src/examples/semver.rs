@@ -8,13 +8,13 @@ use crate::init::data::char::basic::{char_is_alphanum, char_is_digit};
 use crate::init::data::ord::basic::{Ordering, ordering_is_eq, ordering_is_ge, ordering_is_gt, ordering_is_le, ordering_is_lt};
 use crate::init::data::string::defs::string_intercalate;
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Ident {
     Num { n: Nat },
     Alnum { s: String },
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Version {
     pub major: Nat,
     pub minor: Nat,
@@ -23,7 +23,7 @@ pub struct Version {
     pub build: List<String>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Op {
     Lt,
     Le,
@@ -32,7 +32,7 @@ pub enum Op {
     Eq,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Comparator {
     pub op: Op,
     pub version: Version,

@@ -74,6 +74,18 @@ fn pairs(a: &[Value], i: usize) -> List<(Int, Nat)> {
         .collect()
 }
 
+/// `[[s, n], …]` as a list of `(String, Nat)` pairs.
+fn strs_nats(a: &[Value], i: usize) -> List<(String, Nat)> {
+    a[i].as_array()
+        .unwrap_or_else(|| panic!("argument {i} is not a list"))
+        .iter()
+        .map(|p| {
+            let kv = p.as_array().expect("a pair");
+            (kv[0].as_str().expect("a string").to_string(), nat(kv[1].as_str().expect("a value")))
+        })
+        .collect()
+}
+
 impl<T: ToJson> ToJson for List<T> {
     fn json(&self) -> Value {
         Value::Array(self.iter().map(ToJson::json).collect())
@@ -194,6 +206,7 @@ fn run(f: &str, a: &[Value]) -> Option<Value> {
         "idxOps" => sem::idx_ops(list(a, 0, int)).json(),
         "setAlgebra" => sem::set_algebra(list(a, 0, int), list(a, 1, int)).json(),
         "mapAlgebra" => sem::map_algebra(pairs(a, 0), pairs(a, 1)).json(),
+        "valueKeys" => sem::value_keys(pairs(a, 0), strs_nats(a, 1)).json(),
         _ => return None,
     };
     Some(r)

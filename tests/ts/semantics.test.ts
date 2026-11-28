@@ -109,6 +109,8 @@ const fns: Record<string, (a: Json[]) => Json> = {
   idxOps: (a) => flat(S.idxOps(nats(a[0])), 4),
   setAlgebra: (a) => flat(S.setAlgebra(nats(a[0]), nats(a[1])), 6),
   mapAlgebra: (a) => flat(S.mapAlgebra(pairs(a[0]), pairs(a[1])), 3),
+  valueKeys: (a) => flat(S.valueKeys(pairs(a[0]),
+    (a[1] as string[][]).map(([k, x]) => [k!, BigInt(x!)] as const)), 6),
 };
 
 test("every vector of tests/vectors/semantics.json matches Lean", () => {

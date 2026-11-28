@@ -139,6 +139,32 @@ reproduce. -/
 /-- Key types of a native map. -/
 def mapKeyTypes : List Name := [``Nat, ``Int, ``String, ``Char, ``Bool, ``UInt8, ``UInt16, ``UInt32, ``UInt64]
 
+/-- Can values of `k` be keys of a native map? The builtin key types, and
+pairs, structures and enums built from them: every target compares those by
+value (TS through `rt.ValueMap`, Rust through derived `Ord`). The map's
+`BEq` must then be structural equality, as `deriving BEq` gives (and `Hashable`
+is not used). -/
+partial def isValueKey (env : Environment) (k : Expr) (fuel : Nat := 8) : Bool :=
+  match fuel, k.getAppFn.constName? with
+  | 0, _ | _, none => false
+  | fuel + 1, some n =>
+    if mapKeyTypes.contains n then true
+    else if n == ``Prod then k.getAppArgs.all (isValueKey env · fuel)
+    else match env.find? n with
+      | some (.inductInfo iv) =>
+        !iv.isRec && iv.numIndices == 0 && iv.numParams == 0 && !iv.ctors.isEmpty &&
+        iv.ctors.all fun c => match env.find? c with
+          | some (.ctorInfo cv) =>
+            -- an enum constructor, or the one constructor of a structure
+            cv.numFields == 0 || (iv.ctors.length == 1 &&
+              (fieldTypes cv.type).all (isValueKey env · fuel))
+          | _ => false
+      | _ => false
+where
+  fieldTypes : Expr → List Expr
+    | .forallE _ d b _ => if b.hasLooseBVars then [mkConst `«dependent»] else d :: fieldTypes b
+    | _ => []
+
 /-- `Std.HashMap` operations with a native primitive. -/
 def mapPrims : List (Name × String) := [
   (``Std.HashMap.insert, "map_insert"), (``Std.HashMap.get?, "map_get"),
@@ -248,12 +274,13 @@ def typedPrims : List (Name × List Name × String) := [
   (``List.contains, [``Nat, ``Int, ``String, ``Char, ``Bool], "list_contains"),
   (``Array.contains, [``Nat, ``Int, ``String, ``Char, ``Bool], "list_contains"),
   (``List.elem, [``Nat, ``Int, ``String, ``Char, ``Bool], "list_elem")
-] ++ mapPrims.map fun (n, op) => (n, mapKeyTypes, op)
+] ++ mapPrims.map fun (n, op) => (n, [], op)  -- `[]`: any value key (`isValueKey`)
 
 /-- The typed primitive for `n` applied to `args`, if any. -/
-def typedPrimOf? (n : Name) (args : Array (Arg .pure)) : Option String := do
+def typedPrimOf? (env : Environment) (n : Name) (args : Array (Arg .pure)) : Option String := do
   let (_, tys, op) ← typedPrims.find? (·.1 == n)
   let .type t _ ← args[0]? | none
+  if tys.isEmpty then return ← if isValueKey env t then some op else none
   let some c := t.constName? | none
   if tys.contains c then some op else none
 
@@ -429,12 +456,12 @@ partial def lowerTy (fvars : Std.HashMap FVarId String) (bvars : List String) (e
     | ``Except, #[x, a] => return .except (← go x) (← go a)
     | ``Prod, #[a, b] => return .prod (← go a) (← go b)
     | ``Std.HashSet, #[k, _, _] =>
-      unless k.getAppFn.constName?.any mapKeyTypes.contains do
-        throwError "`Std.HashSet` of `{k}` is not supported yet: generated sets compare elements by value, so they must be `Nat`, `Int`, `String`, `Char`, `Bool` or `UIntN`"
+      unless isValueKey (← getEnv) k do
+        throwError "`Std.HashSet` of `{k}` is not supported yet: generated sets compare elements by value, so they must be `Nat`, `Int`, `String`, `Char`, `Bool`, `UIntN`, or pairs, structures and enums of those"
       return .map (← go k) .unit
     | ``Std.HashMap, #[k, v, _, _] =>
-      unless k.getAppFn.constName?.any mapKeyTypes.contains do
-        throwError "`Std.HashMap` with keys of type `{k}` is not supported yet: generated maps compare keys by value, so keys must be `Nat`, `Int`, `String`, `Char`, `Bool` or `UIntN`"
+      unless isValueKey (← getEnv) k do
+        throwError "`Std.HashMap` with keys of type `{k}` is not supported yet: generated maps compare keys by value, so keys must be `Nat`, `Int`, `String`, `Char`, `Bool`, `UIntN`, or pairs, structures and enums of those"
       return .map (← go k) (← go v)
     | ``lcErased, _ => throwError "proofs and propositions have no runtime type"
     | ``lcAny, _ => throwError "type depends on a value (dependent types are not supported)"
@@ -725,7 +752,7 @@ def lowerConst (n : Name) (args : Array (Arg .pure)) : FnM IR.Expr := do
     let some b := vargs.head? | throwError "partial application of `Decidable.intro` is not supported"
     return b
   | _ => do
-  if let some op := typedPrimOf? n args then
+  if let some op := typedPrimOf? env n args then
     return ← tablePrim n args op
   if let some i := casts.lookup n then
     return ← applyConst n args fun vs => vs[i]?.getD (.lit .unit)
@@ -739,8 +766,8 @@ def lowerConst (n : Name) (args : Array (Arg .pure)) : FnM IR.Expr := do
   if let some (_, op, withUnit) := setPrims.find? (·.1 == n) then
     let key := args[0]?.bind fun | .type t _ => some t | _ => none
     if let some k := key then
-      unless k.getAppFn.constName?.any mapKeyTypes.contains do
-        throwError "`{n}` on elements of type `{k}` is not supported yet: generated sets compare elements by value, so they must be `Nat`, `Int`, `String`, `Char`, `Bool` or `UIntN`"
+      unless isValueKey (← getEnv) k do
+        throwError "`{n}` on elements of type `{k}` is not supported yet: generated sets compare elements by value, so they must be `Nat`, `Int`, `String`, `Char`, `Bool`, `UIntN`, or pairs, structures and enums of those"
     -- the value arguments after the instances: the set, then the element
     -- (`emptyWithCapacity`'s capacity is dropped)
     if op == "map_empty" then return .prim op []
@@ -757,8 +784,8 @@ def lowerConst (n : Name) (args : Array (Arg .pure)) : FnM IR.Expr := do
   if (`Std.HashMap).isPrefixOf n || (`Std.DHashMap).isPrefixOf n then
     let key := args[0]?.bind fun | .type t _ => some t | _ => none
     if let some k := key then
-      unless k.getAppFn.constName?.any mapKeyTypes.contains do
-        throwError "`{n}` on keys of type `{k}` is not supported yet: generated maps compare keys by value, so keys must be `Nat`, `Int`, `String`, `Char`, `Bool` or `UIntN`"
+      unless isValueKey (← getEnv) k do
+        throwError "`{n}` on keys of type `{k}` is not supported yet: generated maps compare keys by value, so keys must be `Nat`, `Int`, `String`, `Char`, `Bool`, `UIntN`, or pairs, structures and enums of those"
     if mapOrdered.contains n then
       throwError "`{n}` is not supported: its result depends on the order of the map's entries, which comes from Lean's hash table layout. Iterate over a list of the keys instead (e.g. `peers.map (m.getD · d)`)"
     throwError "`{n}` has no native mapping yet; supported on `Std.HashMap`: `insert`, `get?`/`m[k]?`, `getD`, `contains`/`∈`, `erase`, `size`, `isEmpty`, `insertIfNew`, `alter`, `modify`, `∪`, `∩`, `\\`, `filter`, `all`, `any`, `ofList`, `ofArray`, `insertMany`"
@@ -1139,7 +1166,7 @@ partial def scanInsts (c : Code .pure) : StateRefT InstScan CoreM Unit := do
       | .const n _ args _ =>
         -- (every `Std.HashMap`/`HashSet` operation drops them, or is rejected
         -- with an error that names it)
-        if (typedPrimOf? n args).isSome || isHashOp n then
+        if (typedPrimOf? (← getEnv) n args).isSome || isHashOp n then
           -- instance arguments are not uses; the others are
           let insts := (← get).instLets
           use (deps.filter (!insts.contains ·))

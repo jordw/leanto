@@ -103,7 +103,8 @@ class SemanticsTest < Minitest::Test
     "foldrOps" => ->(a) { flat(S.foldr_ops(nats(a[0])), 2) },
     "idxOps" => ->(a) { flat(S.idx_ops(nats(a[0])), 4) },
     "setAlgebra" => ->(a) { flat(S.set_algebra(nats(a[0]), nats(a[1])), 6) },
-    "mapAlgebra" => ->(a) { flat(S.map_algebra(pairs(a[0]), pairs(a[1])), 3) }
+    "mapAlgebra" => ->(a) { flat(S.map_algebra(pairs(a[0]), pairs(a[1])), 3) },
+    "valueKeys" => ->(a) { flat(S.value_keys(pairs(a[0]), a[1].map { |k, x| [k, nat(x)] }), 6) }
   }.freeze
 
   def test_every_vector_matches_lean

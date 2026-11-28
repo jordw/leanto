@@ -113,6 +113,7 @@ FNS: dict[str, Callable[[list[Any]], Any]] = {
     "idxOps": lambda a: flat(S.idx_ops(nats(a[0])), 4),
     "setAlgebra": lambda a: flat(S.set_algebra(nats(a[0]), nats(a[1])), 6),
     "mapAlgebra": lambda a: flat(S.map_algebra(pairs(a[0]), pairs(a[1])), 3),
+    "valueKeys": lambda a: flat(S.value_keys(pairs(a[0]), tuple((k, int(x)) for k, x in a[1])), 6),
 }
 
 
