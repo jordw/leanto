@@ -20,7 +20,7 @@ const RULES = [
       || /^(String|Char)\./.test(e.in ?? "")],
   ["`panic!` and `!` accessors (`get!`, `head!`, `xs[i]!`: `panicCore` has no primitive)",
     (e) => externName(e) === "panicCore"],
-  ["`Std.HashMap`/`HashSet` operations not mapped (`toList`, folds, `HashSet`, generic keys)",
+  ["order-dependent `Std.HashMap`/`HashSet` operations (`toList`, folds: Lean's hash table order is not reproduced), or unmapped ones",
     (e, id) => /Std\.HashMap|DHashMap|HashSet/.test(e.msg)
       || (/types as values \(`Prop`\)/.test(e.msg) && /HashSet|HashMap/.test(src(id)))],
   ["library code with universe-polymorphic type arguments (`Array.mapIdx`, `Array.foldr`: types as values `Type u`)",

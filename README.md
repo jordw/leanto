@@ -121,14 +121,15 @@ Four kinds of checks, all run by `bin/test` (except the corpus):
 1. **Conformance vectors.** Lean runs the programs itself and records the
    results; every backend must reproduce them exactly. That includes 240
    simulated [Paxos](Examples/Paxos.lean) runs, 180 [Raft](Examples/Raft.lean)
-   runs with crashes and network partitions, and 7,074 semantics edge cases
+   runs with crashes and network partitions, and 8,769 semantics edge cases
    (values past 2⁶⁴, division by zero, signed division, wrapping, astral
    characters), in all six languages.
 2. **A real-world corpus.** [`corpus/`](corpus/) runs 170 programs from the
    [VERINA](https://github.com/sunblaze-ucb/verina) benchmark through every
-   backend against Lean's own outputs. Today 132 of 170 translate (78%), and
-   **all 128 that translate and can be run produce Lean's results in all six
-   languages**. The other 38 hit unsupported features
+   backend against Lean's own outputs. Today 163 of 170 translate (96%), and
+   **all 161 that translate and can be run produce Lean's results in all six
+   languages**. The other 7 hit unsupported features (2 more translate but
+   have no Lean results to compare against)
    ([below](#what-doesnt-work-yet)). The corpus has already found, and we
    fixed, five translation bugs.
 3. **Proofs.** [`Specs/`](Specs/) holds short, human-reviewable
@@ -183,15 +184,23 @@ generated code.
 
 ## What doesn't work yet
 
-From the corpus, in order of how many programs each gap blocks:
+From the corpus (7 of 170 programs do not translate):
 
-- **Strings and characters** beyond the basics (`String.toList`, `push`,
-  `splitOn`, `Char`): the biggest gap for business logic.
-- **`panic!` and the `!` accessors** (`get!`, `head!`, `xs[i]!` on some
-  types).
-- **`HashSet`, and `HashMap` operations that depend on iteration order.**
-- **Library functions taking `Type u` arguments** (`Array.mapIdx`, `foldr`).
-- **`Nat.pow`** and some bitwise operations.
+- **`HashMap`/`HashSet` operations that depend on iteration order**
+  (`toList`, `fold`, `keys`, `for` over a map): rejected with an error
+  naming the operation, because Lean's order comes from its hash table
+  layout and history, which host maps do not reproduce. Membership,
+  insertion, removal and size work. Keep a list of the keys alongside the
+  map instead (4 programs).
+- **`Float`** (2 programs; excluded on purpose, see below).
+- **Structures with instance parameters** (`structure Map (K V) [BEq K]`,
+  a dependent type; 1 program).
+
+Strings and characters are supported as whole-string operations
+(`toList`, `String.mk`, `push`, `splitOn`, `Char` as a code point in every
+language); functions on `String.Pos` (UTF-8 byte positions) are not mapped.
+`panic!` and the `!` accessors print Lean's message to stderr and return the
+type's `default`, as Lean does.
 
 Also: nested and mutual inductive types (trees whose nodes hold lists of
 children), dependent types (`Fin n`, `Vector α n`), nested `Option` in
@@ -252,7 +261,9 @@ conformance vectors.
 
 ## Roadmap
 
-- Close the corpus gaps above (strings and characters first).
+- Close the remaining corpus gaps: iteration over hash maps in Lean's order
+  (or a sorted-order alternative), and a general specialisation of
+  monadic library code to `Id` (today a few such functions are mapped natively).
 - JSON codecs, so generated types can cross process and language boundaries.
 - Effects as data (`Step` workflows), so multi-step workflows with I/O can be
   written and proved in Lean while the app performs the I/O.

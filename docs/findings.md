@@ -7,6 +7,71 @@ written: before 2026-11-28 the test inputs (Spike, Lib, Classes, Numbers,
 Collections, Regress, Edge, EdgeClosures, Unsupported) lived in `Examples/`
 and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
 
+- **Closing the corpus gaps (2026-11-28).** The five ranked gaps of the
+  VERINA run, one at a time, each with Lean-computed cases in
+  `tests/vectors/semantics.json` (now ~8,800) replayed in all six languages.
+  Corpus: **lowered 132 → 163 of 170; behaviour-correct 128 → 161 in each of
+  TS, Ruby, Python, Java, Go and Rust, 0 failures.**
+  - *Strings and characters* (13 functions + the 2 the harness could not
+    build): `Char` is `Ty.char`, a Unicode scalar value: a one-code-point
+    string in TS/Ruby/Python, an `int` code point in Java (`char` is a UTF-16
+    unit), `rune` in Go, `char` in Rust (design.md §3.3). JS compares strings
+    by UTF-16 units (U+E000–U+FFFF sort above astral characters), so TS
+    orders through `codePointAt` unless one side is a literal below U+D800.
+    `Char.ofNat` of a surrogate, past U+10FFFF or past 2^32 is `'\0'`
+    (checked). Whole-string operations only (`toList`, `mk`/`ofList`,
+    `push`, `singleton`, `splitOn`); `String.Pos` functions are not mapped
+    and the corpus did not need them (`splitOn` was the one user, through
+    `splitOnAux`'s byte positions). `splitOn`: Ruby's `split` drops trailing
+    empty parts, maps `""` to `[]` and splits `" "` on whitespace runs;
+    Java's takes a regex: both runtimes wrap it. Lean's `Char.isUpper`/
+    `toUpper` (ASCII only) are lowered from Lean's own definitions; `c.val`
+    comparisons and `Char.ofNat 65` fold into `Char` comparisons and
+    literals (`IR.peephole`). A typed primitive now drops instance arguments
+    even when the instance `let` is shared with another call.
+  - *`panic!` and the `!` accessors* (7): `panicCore` is a primitive that
+    prints the message (built by Lean's own `panicWithPosWithDecl`) to
+    stderr and returns the `Inhabited` default, as Lean does.
+  - *`HashSet` and `HashMap`* (2 of 6): `Std.HashSet α` is the map type
+    `α ↦ Unit`, so its order-independent operations reuse the map
+    primitives. Lean's iteration order (`toList`, `fold`, …) depends on its
+    hash functions (MurmurHash for strings) and the table's whole
+    insertion/erasure/resize history; reproducing it means emulating Lean's
+    table in six runtimes instead of host maps, so those stay rejected, now
+    with an error naming the operation even when it was inlined. That keeps
+    4 functions out (advanced_29/35/55, basic_22); all four use the order in
+    an order-independent way (`any`, a max fold, `find?` of the unique
+    majority, `mergeSort` afterwards). Found on the way, before it could
+    ship: in a do-block's stored LCNF `HashSet.insert` is
+    `HashSet.mk (HashMap.mk (DHashMap.mk (Raw₀.insertIfNew …)))`, and Lower
+    treated every `HashMap.mk` as `{}`, which would have printed an empty
+    map for each insert; Lower now sees through the wrappers and only
+    `Raw.mk` is a fresh table.
+  - *`Type u` arguments* (6): `Array.mapIdx` is `mapIdxM` over `Id`
+    (stored: `mapFinIdxMUnsafe` over `USize`) and `List.foldrTR` is
+    `Array.foldr` with universe-polymorphic arguments. A general fix would
+    specialise monadic library code to `Id` inside Lower; instead `foldr`,
+    `mapIdx` and `zipIdx` map natively (one runtime helper each).
+  - *`Nat.pow`, `land`, `lor`, `xor`* (4): primitives everywhere.
+  - Diagnostics: an error about a `let`'s type names the operation that
+    produced it (the old "types as values (`Prop`)" came from
+    `Int.instLinearOrderPackage` feeding `HashMap.toList`).
+  - New failures exposed behind the old first errors, all fixed: Rust
+    clippy `comparison_to_empty` (`s == ""` → `is_empty()`) and
+    `manual_range_contains` (Lean's own `'a' ≤ c ∧ c ≤ 'z'`, allowed); TS
+    `const xs = []` from `#[]` (now annotated); pyright on a type parameter
+    that occurs once, bare (`A | None`).
+  - A code review of the backends found six issues, fixed with cases in
+    Fixtures/Regress.lean: `-(-a)` printed `--a` (a JS pre-decrement:
+    `negNeg 5 = 4`); `Int` constructor matches bound the `Nat` payload to an
+    `Int` (Rust did not compile; Go special-cased it); TS spread a wider
+    structure in a record update; a union field `tag` clashed with TS's
+    discriminant (now `tag_`); `foo?`/`foo_` were one identifier in every
+    backend (`IR.declIdents` now keys by Lean name) and Java locals
+    `double`/`double_` collided; a dead `map_get` entry.
+  - Left: the 4 order-dependent map/set uses, `Float` (2, on purpose), a
+    structure with instance parameters (1, dependent type); 2 functions
+    lower but have no Lean results (their VERINA inputs do not elaborate).
 - **Layout, and the merged edge cases (2026-11-28).** `Examples/` now holds
   only Billing, Paxos, Raft and the explorer's models (`Examples/Explore/`);
   every test input moved to the Lean lib `Fixtures` (namespace `Fixtures.*`),
