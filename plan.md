@@ -266,20 +266,20 @@ Rules:
 
 ### 3.3 Type mapping
 
-| Lean | TypeScript | Python | Ruby | Go |
-|---|---|---|---|---|
-| `structure` | `interface` (readonly) + constructor fn | `@dataclass(frozen=True, slots=True)` | `Data.define` | struct (value semantics), keyed literals |
-| enum-like `inductive` | `"a" \| "b"` | `Literal["a","b"]` | symbols | named `string` type + one constant per ctor |
-| tagged union | `{ tag: "x", ... }` | frozen dataclass per ctor + `Union` alias | `Data` class per ctor in a module | sealed interface (unexported marker method) + struct per ctor, type switch |
-| `Nat` / `Int` | `bigint` | `int` | `Integer` | `rt.Nat` / `rt.Int`: immutable, `uint64`/`int64` fast path, big values as bytes in a string (`==` works) |
-| `UInt64` etc. | `bigint` + masking | `int` + masking | `Integer` + masking | `uint8`…`uint64` (native wrap; shifts `% N`; `rt.UDiv`/`UMod` for ÷0) |
-| `Bool` / `String` | `boolean` / `string` | `bool` / `str` | `true/false` / `String` | `bool` / `string` (`rt.StrLength` counts runes) |
-| `Option α` | `α \| null` (boxed if nested) | `α \| None` (boxed if nested) | `nil` (boxed if nested) | `rt.Option[T]` (a struct: nesting never collapses) |
-| `Prod α β` | `readonly [A, B]` | `tuple[A, B]` | 2-element `Array` | `rt.Pair[A, B]` |
-| `Except ε α` | `rt.Result` | `rt.Ok \| rt.Err` | `Rt::Ok \| Rt::Err` | `rt.Except[E, A]` |
-| `List` / `Array` | `readonly T[]` | `tuple[T, ...]` | frozen `Array` | `[]T`, never written through (`rt.Push` clips first) |
-| `Std.HashMap` | `rt.HashMap` | frozen `dict` view | frozen `Hash` | `rt.HashMap[K, V]` (copy on update) |
-| `match` | `switch` on tag | `match` | `case/when` on the `Data` class | `switch x := x.(type)` / `if x.IsNone()` |
+| Lean | TypeScript | Python | Ruby | Java | Go |
+|---|---|---|---|---|---|
+| `structure` | `interface` (readonly) + constructor fn | `@dataclass(frozen=True, slots=True)` | `Data.define` | nested `record` | struct (value semantics), keyed literals |
+| enum-like `inductive` | `"a" \| "b"` | `Literal["a","b"]` | symbols | nested `enum` | named `string` type + one constant per ctor |
+| tagged union | `{ tag: "x", ... }` | frozen dataclass per ctor + `Union` alias | `Data` class per ctor in a module | `sealed interface` + one `record` per ctor | sealed interface (unexported marker method) + struct per ctor, type switch |
+| `Nat` / `Int` | `bigint` | `int` | `Integer` | `BigInteger` | `rt.Nat` / `rt.Int`: immutable, `uint64`/`int64` fast path, big values as bytes in a string (`==` works) |
+| `UInt64` etc. | `bigint` + masking | `int` + masking | `Integer` + masking | `long` + masking (`UInt64`: bit pattern, unsigned ops) | `uint8`…`uint64` (native wrap; shifts `% N`; `rt.UDiv`/`UMod` for ÷0) |
+| `Bool` / `String` | `boolean` / `string` | `bool` / `str` | `true/false` / `String` | `boolean` / `String` (length in code points) | `bool` / `string` (`rt.StrLength` counts runes) |
+| `Option α` | `α \| null` (boxed if nested) | `α \| None` (boxed if nested) | `nil` (boxed if nested) | `Optional<A>` (nests without boxing) | `rt.Option[T]` (a struct: nesting never collapses) |
+| `Prod α β` | `readonly [A, B]` | `tuple[A, B]` | 2-element `Array` | `leanto.rt.Pair<A, B>` | `rt.Pair[A, B]` |
+| `Except ε α` | `rt.Result` | `rt.Ok \| rt.Err` | `Rt::Ok \| Rt::Err` | `leanto.rt.Result<E, A>` (sealed: `Ok`/`Err`) | `rt.Except[E, A]` |
+| `List` / `Array` | `readonly T[]` | `tuple[T, ...]` | frozen `Array` | immutable `java.util.List` | `[]T`, never written through (`rt.Push` clips first) |
+| `Std.HashMap` | `rt.HashMap` | frozen `dict` view | frozen `Hash` | immutable `java.util.Map` | `rt.HashMap[K, V]` (copy on update) |
+| `match` | `switch` on tag | `match` | `case/when` on the `Data` class | exhaustive pattern `switch` (record patterns) | `switch x := x.(type)` / `if x.IsNone()` |
 
 ### 3.4 Semantics that must be preserved (runtime primitives)
 
@@ -356,11 +356,13 @@ Leanto.lean, Leanto/              the library
   Backend/TS.lean                 Core IR → TypeScript
   Backend/Ruby.lean               Core IR → Ruby (mirrors TS.lean)
   Backend/Go.lean                 Core IR → Go (type-directed; gofmt's spacing)
+  Backend/Java.lean               Core IR → Java 25 (mirrors TS.lean)
   (planned) Backend/Python.lean
 Main.lean                         `leanto` CLI: list, dump-lcnf, dump-ir, gen
 Examples/                         sample code: Billing, Spike (supported),
                                   Unsupported (expected errors)
-runtime/ts/runtime.ts, runtime/rb/runtime.rb, runtime/go/rt/rt.go
+runtime/ts/runtime.ts, runtime/rb/runtime.rb, runtime/java/leanto/rt/*.java,
+runtime/go/rt/rt.go
                                   runtimes (embedded in the binary)
 tests/ir, tests/errors            snapshots: Core IR, located errors
 tests/vectors/*.lean → *.json     conformance vectors computed by Lean, shared
@@ -371,10 +373,21 @@ tests/rb/gen, tests/rb/*_test.rb  snapshot of generated Ruby; Minitest tests
 tests/go/gen, tests/go/*_test.go  snapshot of the generated Go module; `go test`
                                   module `leanto.test` (replace → ./gen); ports
                                   of the TS tests plus numberedges.json
+tests/java/gen, tests/java/*Test.java
+                                  snapshot of generated Java; JUnit 5 tests
+                                  (ports of the TS tests; Json.java reads vectors)
+Examples/Edge.lean, tests/java/edge/
+                                  edge cases (unsigned UInt64, shifts, division
+                                  by zero, code points, Java shapes), not in
+                                  `Examples`; Lean's results in tests/vectors/edge.json;
+                                  its Java snapshot in tests/java/edge/gen
 docker/Dockerfile, bin/dev        dev environment (elan, Node 24, tsc, Ruby 3.4,
+                                  Temurin JDK 25, JUnit 5 console launcher,
                                   Go 1.27.4 + staticcheck 2026.2.2)
 bin/test [--update]               build, snapshots, tsc (strict), node tests,
-                                  ruby -wc (no warnings), Minitest
+                                  ruby -wc (no warnings), Minitest, Java
+                                  snapshots, javac -Xlint:all -Werror, JUnit,
+                                  gofmt/go vet/staticcheck, go test
 ```
 
 ## 5. Development workflow
@@ -394,7 +407,12 @@ bin/test [--update]               build, snapshots, tsc (strict), node tests,
   `go test` in tests/go. The image compiles the standard library into its
   GOCACHE, so a fresh container does not rebuild it (`GOPROXY=off`,
   `GOTOOLCHAIN=local`: nothing is downloaded at test time).
-- `leanto gen <Module> --to ts|rb --out <dir>`. A new backend ports every
+- Java: Temurin JDK 25 and the JUnit 5 console launcher are in the dev
+  image (pinned, checksummed). bin/test runs `javac --release 25 -Xlint:all
+  -Werror` over the generated code and the tests, then JUnit. Each `gen`
+  root writes only the library code it reaches, so a second root (Edge)
+  needs its own output tree and compilation, never the same directory.
+- `leanto gen <Module> --to ts|rb|java|go --out <dir>`. A new backend ports every
   `tests/ts/*.test.ts` with the same expected values and replays the shared
   vectors in `tests/vectors/`; `bin/test` runs all of them.
 - Keep commits small and buildable. `lake build` must pass on every commit.
@@ -529,6 +547,48 @@ a `CLAUDE.md` snippet for host repos.
   - Not done: a JSON codec, `IntN`/`USize`, mutual recursion; the generated
     record-update temporaries could reuse a single-use local instead of
     copying it.
+- **Java backend (2026-11-28).** `Backend/Java.lean` prints the same Core IR
+  (no IR or `Lower` changes) and passes every ported test: Paxos 240 runs +
+  500 seeds and Raft 180 runs + 200 seeds, ~3.5 s under JUnit. Shape: one
+  `final` class per Lean module (`examples.Billing`, `init.data.list.Basic`)
+  with static methods and *nested* types. Nested, not top-level, because
+  top-level public types need a file each, and two modules of one package
+  (`Examples.Spike.Pair`, `Examples.Classes.Pair`) would collide; nested
+  names also read like Lean's namespaces (`Spike.Shape.Circle`). Names come from
+  `TS.declIdent`, with Java keywords and `Object` method names
+  (`hashCode`, …) suffixed `_` (`double_`, `default_()`). Things that did not
+  map one to one:
+  - **Expressions are typed.** A literal is `BigInteger.valueOf(3)`, `3L` or
+    `3` depending on context, so the printer passes an expected type down
+    (from `let` types, parameter and field types, the primitive's operand
+    types). Every local gets its declared type (no `var`): `var` infers
+    `List<Object>` from `List.of()`.
+  - **Inference through method chains.** `xs.stream().map(f).toList()` infers
+    the element type from the lambda alone, so a lambda returning a union
+    constructor gives `List<Circle>`, not `List<Shape>`. Collection functions
+    are runtime helpers (`Rt.map(xs, f)`), which take the target type.
+  - **Boxing.** Generic code holds `Long`/`Boolean`; `==` on two `Long`s compares
+    references (wrong outside -128..127), so `UIntN` equality casts an
+    operand that may be boxed: `(long) a == (long) b`.
+  - **Enum `switch` statements are not checked for exhaustiveness**, and a
+    variable assigned in each arm is not definitely assigned after it. A match
+    whose arms are all `return e` becomes `return switch (x) { … }`
+    (checked); otherwise the statement ends with
+    `default -> throw Rt.unreachable()`. Unions use sealed interfaces, and
+    those switches are exhaustive with no `default`.
+  - **Effectively final captures.** The printer copies a reassigned local
+    into a fresh one before a statement whose lambdas capture it. Today's
+    lowering never produces such code (loops whose parameters a lambda
+    captures stay recursive, and each loop iteration's locals are fresh in
+    Java), so this path is a safeguard and no test reaches it.
+  - Simultaneous assignment uses a temporary only for a value that reads a
+    target assigned before it.
+  - `UInt64` is a `long` bit pattern: `Long.compareUnsigned`,
+    `Long.divideUnsigned`, `>>>`; `toNat` adds 2^64 when negative. Narrower
+    widths mask (`& 0xFFFF_FFFFL`), and shift by the amount `% bits`.
+  - Not done yet: a JSON codec, records' `with`-style updates (record
+    updates print the full constructor), checking that two Lean names never
+    escape to the same Java name.
 - **Raft merged (2026-11-28).** Examples/Raft.lean (383 lines: election,
   replication, commit; crashes, partitions, duplicated packets) and its
   vectors (tests/vectors/raft.json, 180 runs, four safety checkers). Generated
