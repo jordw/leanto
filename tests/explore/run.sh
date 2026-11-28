@@ -1,8 +1,8 @@
 #!/bin/sh
 # The explorer's checks (run by bin/test inside the dev container, after
 # `lake build`). Prints every answer and trace to stdout, which bin/test
-# compares with tests/explore/paxos.txt; timings and states/s go to stderr.
-# Each `expect` also fails the run if a verdict changes, so `bin/test
+# compares with tests/explore/explore.txt; timings and states/s go to stderr.
+# Each `q` also fails the run if a verdict changes, so `bin/test
 # --update` cannot quietly accept, say, a lost counterexample.
 # Bounds are small so this takes seconds; plan.md §5 has bigger ones.
 set -eu
@@ -46,6 +46,12 @@ q "POSSIBLE" paxos --nodes 2 --proposers 1 scenario "n0 proposes v0" \
   "deliver n0→n0 accept 1.0 v0" "deliver n0→n0 accepted 1.0" \
   "deliver n0→n1 accept 1.0 v0" "deliver n1→n0 accepted 1.0"
 q "IMPOSSIBLE: step 2" paxos --nodes 2 scenario "n0 proposes v0" "deliver n0→n1 accept 1.0 v0"
+
+# Raft (3 nodes): every reachable state within the budgets.
+q "no violation of electionSafety found" raft violates electionSafety
+q "no violation of stateMachineSafety found" raft --requests 1 --heartbeats 1 violates stateMachineSafety
+q "WITNESS: someCommitted holds after 6 steps" raft --requests 1 --heartbeats 1 witness someCommitted
+q "VIOLATED: electionSafety fails after 6 steps" raft-forgetful-vote violates electionSafety
 
 # The JSON form (time zeroed).
 echo "\$ explore paxos --nodes 2 --json witness someDecided"
