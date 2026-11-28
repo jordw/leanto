@@ -1,7 +1,7 @@
 // leanto runtime for Java. Copied next to generated code by `leanto gen`.
 //
 // Only the operations whose Java behaviour differs from Lean's, or that the
-// JDK has no one-call form for, live here (plan.md §3.4); everything else
+// JDK has no one-call form for, live here (docs/design.md §3.4); everything else
 // prints as a native operator or method. `Nat` and `Int` are `BigInteger`;
 // `UInt8`..`UInt64` are `long` holding the unsigned value (for `UInt64`, its
 // bit pattern). Lists are immutable `java.util.List`s.

@@ -3,7 +3,7 @@
 # leanto runtime for Ruby. Copied next to generated code by `leanto gen`.
 #
 # Only the operations whose Ruby behaviour differs from Lean's live here
-# (plan.md §3.4); everything else prints as a native operator or method.
+# (docs/design.md §3.4); everything else prints as a native operator or method.
 # Ruby's Integer is arbitrary precision, like Lean's Nat and Int.
 module Leanto
   module Rt

@@ -2,7 +2,7 @@
 """leanto runtime for Python. Copied next to generated code by `leanto gen`.
 
 Only the operations whose Python behaviour differs from Lean's live here
-(plan.md §3.4); everything else prints as a native operator or builtin.
+(docs/design.md §3.4); everything else prints as a native operator or builtin.
 Python's int is arbitrary precision, like Lean's Nat and Int.
 """
 
