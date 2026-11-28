@@ -1,5 +1,6 @@
 import Lean
 import Proofs.Paxos
+import Proofs.Raft
 
 /-!
 # Axiom check
@@ -19,3 +20,4 @@ elab "#assert_standard_axioms " id:ident : command => do
     throwError "{n} depends on non-standard axioms: {bad.toList}"
 
 #assert_standard_axioms Examples.Paxos.agreement
+#assert_standard_axioms Examples.Raft.electionSafety
