@@ -10,6 +10,8 @@
 #   4. the TS behaviour tests (node --test)
 #   5. ruby -wc (syntax, no warnings) over the generated Ruby
 #   6. the Ruby behaviour tests (Minitest, with warnings on)
+#   7. Rust: snapshot of the generated crate (tests/rs/gen), cargo clippy
+#      -D warnings over it and the tests, cargo test (tests/rs)
 # `bin/test --update` rewrites the snapshots instead of comparing them.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -83,4 +85,23 @@ done; exit $status' sh "$rel/rbgen"
 
 echo "== minitest"
 dev ruby -w -e 'ARGV.each { |f| require File.expand_path(f) }' tests/rb/*_test.rb
+# --- rust ---
+# The generated crate (tests/rs/gen, a snapshot like tests/ts/gen) must build
+# with no warnings and pass `cargo clippy -D warnings`; the tests crate
+# (tests/rs, a workspace holding both) replays the same expectations and
+# vectors as the TS and Ruby tests. Build output stays in .lake/rs-target.
+echo "== rust: snapshot"
+dev lake exe leanto gen Examples --to rs --out "$rel/rsgen" > /dev/null
+check "$tmp/rsgen" tests/rs/gen
+if $failed; then
+  echo "snapshots differ (bin/test --update rewrites them)" >&2
+  exit 1
+fi
+rs() { dev env CARGO_TARGET_DIR=/work/.lake/rs-target RUSTFLAGS="-D warnings" sh -c "cd tests/rs && $1"; }
+echo "== rust: cargo clippy -D warnings (generated crate, tests)"
+rs "cargo clippy -q --locked -p examples -- -D warnings && cargo clippy -q --locked --tests -p leanto-rs-tests -- -D warnings"
+echo "== rust: cargo test"
+rs "cargo test -q --locked"
+# --- end rust ---
+
 echo "all checks passed"

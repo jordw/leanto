@@ -1,0 +1,22 @@
+# Behaviour tests for the generated Rust crate (tests/rs/gen, the snapshot of
+# `leanto gen Examples --to rs`). Ports of tests/ts/*.test.ts with the same
+# expected values; the Lean conformance vectors are read from tests/vectors.
+[workspace]
+members = [".", "gen"]
+resolver = "3"
+
+[package]
+name = "leanto-rs-tests"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+path = "lib.rs"
+
+[dependencies]
+examples = { path = "gen" }
+serde_json = "1"
+
+[profile.test]
+opt-level = 1

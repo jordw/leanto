@@ -19,4 +19,5 @@ exec docker run --rm ${tty[@]+"${tty[@]}"} \
   --user "$(id -u):$(id -g)" -e HOME=/tmp \
   -v "$root":/work \
   -v leanto-elan-toolchains:/elan/toolchains \
+  -v leanto-cargo-registry:/opt/cargo/registry \
   "$image" "$@"
