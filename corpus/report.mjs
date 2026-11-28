@@ -9,8 +9,8 @@ import { readFileSync, writeFileSync } from "node:fs";
 
 const root = new URL("..", import.meta.url).pathname;
 const R = JSON.parse(readFileSync(`${root}corpus/results.json`, "utf8"));
-const LANGS = ["ts", "rb", "java", "go"];
-const LANG_NAME = { ts: "TypeScript", rb: "Ruby", java: "Java", go: "Go" };
+const LANGS = ["ts", "rb", "java", "go", "rs"];
+const LANG_NAME = { ts: "TypeScript", rb: "Ruby", java: "Java", go: "Go", rs: "Rust" };
 const src = (id) => readFileSync(`${root}corpus/Corpus/Verina/${id}.lean`, "utf8");
 
 const externName = (e) => e.msg.match(/^`([^`]+)` is implemented natively/)?.[1];

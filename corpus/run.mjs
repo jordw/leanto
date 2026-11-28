@@ -4,7 +4,7 @@
 //      write corpus/vectors/<id>.json;
 //   2. `leanto dump-ir Corpus.Verina.<id>`: lowered, or its errors;
 //   3. if it lowered and the harnesses can build its argument and result types
-//      (from the IR), generate TS, Ruby, Java and Go, run each language's
+//      (from the IR), generate TS, Ruby, Java, Go and Rust, run each language's
 //      harness (corpus/harness/) on every case and compare with Lean's result.
 // Writes corpus/results.json; corpus/report.mjs turns it into REPORT.md.
 //   node corpus/run.mjs [--only id,id] [--jobs N]
@@ -18,13 +18,13 @@ const argv = process.argv.slice(2);
 const opt = (k) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : undefined; };
 const only = opt("--only")?.split(",");
 const jobs = Number(opt("--jobs") ?? cpus().length);
-const LANGS = ["ts", "rb", "java", "go"];
+const LANGS = ["ts", "rb", "java", "go", "rs"];
 const TIMEOUT = 120_000;
 
-function sh(cmd, args, { cwd = root, timeout = TIMEOUT } = {}) {
+function sh(cmd, args, { cwd = root, timeout = TIMEOUT, env } = {}) {
   return new Promise((resolve) => {
     const t0 = Date.now();
-    execFile(cmd, args, { cwd, timeout, maxBuffer: 1 << 28, killSignal: "SIGKILL" }, (err, stdout, stderr) => {
+    execFile(cmd, args, { cwd, env, timeout, maxBuffer: 1 << 28, killSignal: "SIGKILL" }, (err, stdout, stderr) => {
       resolve({ code: err ? (err.killed ? "timeout" : err.code ?? 1) : 0, stdout, stderr, ms: Date.now() - t0 });
     });
   });
@@ -84,6 +84,47 @@ function goEnc(t) { // a Go func(T) any
   }
 }
 
+// --- Rust: a harness crate per function, depending on the generated crate ---
+function rsTy(t) {
+  switch (k(t)) {
+    case "nat": return "Nat";
+    case "int": return "Int";
+    case "bool": return "bool";
+    case "string": return "String";
+    case "uint": return `u${t.bits}`;
+    case "list": case "array": return `List<${rsTy(t.of)}>`;
+    case "option": return `Option<${rsTy(t.of)}>`;
+    case "prod": return `(${rsTy(t.fst)}, ${rsTy(t.snd)})`;
+  }
+  throw new Error(`rust type ${JSON.stringify(t)}`);
+}
+function rsDec(t) { // a Rust Fn(&Value) -> T
+  switch (k(t)) {
+    case "nat": return "dec_nat";
+    case "int": return "dec_int";
+    case "bool": return "dec_bool";
+    case "string": return "dec_str";
+    case "uint": return `|j: &Value| dec_uint(j) as u${t.bits}`;
+    case "list": case "array": return `|j: &Value| dec_list(j, ${rsDec(t.of)})`;
+    case "option": return `|j: &Value| dec_opt(j, ${rsDec(t.of)})`;
+    case "prod": return `|j: &Value| dec_pair(j, ${rsDec(t.fst)}, ${rsDec(t.snd)})`;
+  }
+}
+function rsEnc(t) { // a Rust Fn(T) -> Value
+  switch (k(t)) {
+    case "nat": return "enc_nat";
+    case "int": return "enc_int";
+    case "bool": return "enc_bool";
+    case "string": return "enc_str";
+    case "uint": return `|x: u${t.bits}| enc_uint(x as u64)`;
+    case "list": case "array": return `|x: ${rsTy(t)}| enc_list(x, ${rsEnc(t.of)})`;
+    case "option": return `|x: ${rsTy(t)}| enc_opt(x, ${rsEnc(t.of)})`;
+    case "prod": return `|x: ${rsTy(t)}| enc_pair(x, ${rsEnc(t.fst)}, ${rsEnc(t.snd)})`;
+  }
+}
+// one cargo target dir per worker: the dependencies are built once per worker
+const rsTargets = Array.from({ length: jobs }, (_, i) => `${root}.lake/corpus-rs-target/${i}`);
+
 // find generated files (paths depend on the backend's naming)
 function findFile(dir, pred) {
   if (!existsSync(dir)) return null;
@@ -116,6 +157,50 @@ async function runLang(lang, id, dir, jobFile, job) {
       ...srcs, `${root}corpus/harness/Harness.java`]);
     if (c.code !== 0) return { status: "fail", kind: "build", detail: clip(c.stderr || c.stdout) };
     r = await sh("java", ["-cp", `${dir}/out`, "Harness", f, jobFile]);
+  } else if (lang === "rs") {
+    const f = findFile(dir, (n, p) => n === `${base}.rs` && p.includes("/src/corpus/"));
+    if (!f) return { status: "fail", kind: "harness", detail: `no generated module for ${id}` };
+    const src = readFileSync(f, "utf8");
+    const esc = job.fn.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const fnName = src.match(new RegExp("^/// Lean: `" + esc + "`[^\\n]*\\npub fn (\\w+)", "m"))?.[1];
+    if (!fnName) return { status: "fail", kind: "harness", detail: `no generated function for ${job.fn}` };
+    const crate = readFileSync(`${dir}/Cargo.toml`, "utf8").match(/^name = "([^"]+)"/m)[1];
+    const modPath = f.slice(`${dir}/src/`.length, -".rs".length).replaceAll("/", "::");
+    const h = `${dir}-harness`;
+    mkdirSync(`${h}/src`, { recursive: true });
+    writeFileSync(`${h}/Cargo.toml`, `[package]
+name = "corpus-harness"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+gen_crate = { package = "${crate}", path = "${dir}" }
+serde_json = "1"
+`);
+    copyFileSync(`${root}tests/rs/Cargo.lock`, `${h}/Cargo.lock`);
+    copyFileSync(`${root}corpus/harness/harness.rs.txt`, `${h}/src/harness.rs`);
+    const args = job.params.map((t, i) => `(${rsDec(t)})(&args[${i}])`).join(", ");
+    writeFileSync(`${h}/src/main.rs`, `#![allow(unused_imports, clippy::all)]
+mod harness;
+use gen_crate::rt::{Int, List, Nat};
+use harness::*;
+use serde_json::Value;
+
+fn call(args: &[Value]) -> Value {
+    (${rsEnc(job.ret)})(gen_crate::${modPath}::${fnName}(${args}))
+}
+
+fn main() {
+    run(call);
+}
+`);
+    const target = rsTargets.pop();
+    const b = await sh("cargo", ["build", "-q", "--offline", "--release"], { cwd: h, env: { ...process.env, CARGO_TARGET_DIR: target } });
+    rsTargets.push(target);
+    if (b.code !== 0) return { status: "fail", kind: "build", detail: clip(b.stderr || b.stdout) };
+    copyFileSync(`${target}/release/corpus-harness`, `${h}/corpus.bin`);
+    r = await sh(`${h}/corpus.bin`, [jobFile]);
   } else {
     const f = findFile(dir, (n, p) => n === `${base}.go` && p.includes("/corpus/"));
     const src = readFileSync(f, "utf8");
