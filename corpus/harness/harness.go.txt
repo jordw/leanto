@@ -1,0 +1,97 @@
+// Corpus harness helpers for generated Go, copied next to the main.go that
+// corpus/run.mjs writes for each function (package main of the generated
+// module). Same protocol as ts.mjs.
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"strconv"
+
+	"leanto.gen/rt"
+)
+
+type job struct {
+	Cases []struct {
+		Args []any `json:"args"`
+	} `json:"cases"`
+}
+
+func decNat(j any) rt.Nat { return rt.NatFromString(j.(string)) }
+func decInt(j any) rt.Int { return rt.IntFromString(j.(string)) }
+func decBool(j any) bool  { return j.(bool) }
+func decStr(j any) string { return j.(string) }
+func decUint(j any, bits int) uint64 {
+	n, err := strconv.ParseUint(j.(string), 10, bits)
+	if err != nil {
+		panic(err)
+	}
+	return n
+}
+func decList[T any](j any, f func(any) T) []T {
+	xs := j.([]any)
+	out := make([]T, len(xs))
+	for i, x := range xs {
+		out[i] = f(x)
+	}
+	return out
+}
+func decOpt[T any](j any, f func(any) T) rt.Option[T] {
+	if j == nil {
+		return rt.None[T]()
+	}
+	return rt.Some(f(j))
+}
+func decPair[A, B any](j any, fa func(any) A, fb func(any) B) rt.Pair[A, B] {
+	p := j.([]any)
+	return rt.PairOf(fa(p[0]), fb(p[1]))
+}
+
+func encNat(n rt.Nat) any        { return n.String() }
+func encInt(n rt.Int) any        { return n.String() }
+func encUint(n uint64) any       { return strconv.FormatUint(n, 10) }
+func encBool(b bool) any         { return b }
+func encStr(s string) any        { return s }
+func encList[T any](xs []T, f func(T) any) any {
+	out := make([]any, len(xs))
+	for i, x := range xs {
+		out[i] = f(x)
+	}
+	return out
+}
+func encOpt[T any](o rt.Option[T], f func(T) any) any {
+	if v, ok := o.Get(); ok {
+		return f(v)
+	}
+	return nil
+}
+func encPair[A, B any](p rt.Pair[A, B], fa func(A) any, fb func(B) any) any {
+	return []any{fa(p.Fst), fb(p.Snd)}
+}
+
+func runCase(args []any) (res map[string]any) {
+	defer func() {
+		if r := recover(); r != nil {
+			res = map[string]any{"error": fmt.Sprint("panic: ", r)}
+		}
+	}()
+	return map[string]any{"got": call(args)}
+}
+
+func main() {
+	data, err := os.ReadFile(os.Args[1])
+	if err != nil {
+		panic(err)
+	}
+	var j job
+	if err := json.Unmarshal(data, &j); err != nil {
+		panic(err)
+	}
+	out := make([]any, len(j.Cases))
+	for i, c := range j.Cases {
+		out[i] = runCase(c.Args)
+	}
+	b, _ := json.Marshal(out)
+	fmt.Println(string(b))
+}

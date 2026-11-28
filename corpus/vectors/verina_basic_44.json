@@ -1,0 +1,1 @@
+[{"args":[["1","2","3","4","5"]],"result":false},{"args":[["1","3","5","7","9"]],"result":true},{"args":[["2","4","6","8","10"]],"result":false},{"args":[[]],"result":true},{"args":[["7"]],"result":true},{"args":[["0","1","0","1"]],"result":true},{"args":[["0","2","4","6"]],"result":false}]

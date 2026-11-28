@@ -1,0 +1,251 @@
+// Measure leanto on the corpus (run by bin/corpus, inside the dev container).
+// For each vendored task (corpus/manifest.json):
+//   1. Lean's results on the task's test inputs: run corpus/vectors/<id>.lean,
+//      write corpus/vectors/<id>.json;
+//   2. `leanto dump-ir Corpus.Verina.<id>`: lowered, or its errors;
+//   3. if it lowered and the harnesses can build its argument and result types
+//      (from the IR), generate TS, Ruby, Java and Go, run each language's
+//      harness (corpus/harness/) on every case and compare with Lean's result.
+// Writes corpus/results.json; corpus/report.mjs turns it into REPORT.md.
+//   node corpus/run.mjs [--only id,id] [--jobs N]
+import { readFileSync, writeFileSync, mkdirSync, rmSync, existsSync, readdirSync, copyFileSync } from "node:fs";
+import { execFile } from "node:child_process";
+import { cpus } from "node:os";
+
+const root = new URL("..", import.meta.url).pathname;
+const work = `${root}.lake/corpus`;
+const argv = process.argv.slice(2);
+const opt = (k) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : undefined; };
+const only = opt("--only")?.split(",");
+const jobs = Number(opt("--jobs") ?? cpus().length);
+const LANGS = ["ts", "rb", "java", "go"];
+const TIMEOUT = 120_000;
+
+function sh(cmd, args, { cwd = root, timeout = TIMEOUT } = {}) {
+  return new Promise((resolve) => {
+    const t0 = Date.now();
+    execFile(cmd, args, { cwd, timeout, maxBuffer: 1 << 28, killSignal: "SIGKILL" }, (err, stdout, stderr) => {
+      resolve({ code: err ? (err.killed ? "timeout" : err.code ?? 1) : 0, stdout, stderr, ms: Date.now() - t0 });
+    });
+  });
+}
+const leanto = (...a) => sh("lake", ["env", `${root}.lake/build/bin/leanto`, ...a]);
+
+// --- types the harnesses can decode/encode (IR Ty JSON) ---
+const k = (t) => (typeof t === "string" ? t : t.k);
+function unsupported(t, inOption = false) {
+  switch (k(t)) {
+    case "nat": case "int": case "bool": case "string": return null;
+    case "uint": return [8, 16, 32, 64].includes(t.bits) ? null : `UInt${t.bits}`;
+    case "list": case "array": return unsupported(t.of);
+    case "option": return inOption ? "nested Option" : unsupported(t.of, true);
+    case "prod": return unsupported(t.fst) ?? unsupported(t.snd);
+    case "named": return t.name === "Char" ? "Char (lowered as the structure `Char`; no host representation to build)" : `user type ${t.name}`;
+    default: return k(t);
+  }
+}
+
+// --- Go: a main package per function ---
+function goTy(t) {
+  switch (k(t)) {
+    case "nat": return "rt.Nat";
+    case "int": return "rt.Int";
+    case "bool": return "bool";
+    case "string": return "string";
+    case "uint": return `uint${t.bits}`;
+    case "list": case "array": return `[]${goTy(t.of)}`;
+    case "option": return `rt.Option[${goTy(t.of)}]`;
+    case "prod": return `rt.Pair[${goTy(t.fst)}, ${goTy(t.snd)}]`;
+  }
+  throw new Error(`go type ${JSON.stringify(t)}`);
+}
+function goDec(t) { // a Go func(any) T
+  switch (k(t)) {
+    case "nat": return "decNat";
+    case "int": return "decInt";
+    case "bool": return "decBool";
+    case "string": return "decStr";
+    case "uint": return `func(j any) uint${t.bits} { return uint${t.bits}(decUint(j, ${t.bits})) }`;
+    case "list": case "array": return `func(j any) ${goTy(t)} { return decList(j, ${goDec(t.of)}) }`;
+    case "option": return `func(j any) ${goTy(t)} { return decOpt(j, ${goDec(t.of)}) }`;
+    case "prod": return `func(j any) ${goTy(t)} { return decPair(j, ${goDec(t.fst)}, ${goDec(t.snd)}) }`;
+  }
+}
+function goEnc(t) { // a Go func(T) any
+  switch (k(t)) {
+    case "nat": return "encNat";
+    case "int": return "encInt";
+    case "bool": return "encBool";
+    case "string": return "encStr";
+    case "uint": return `func(x uint${t.bits}) any { return encUint(uint64(x)) }`;
+    case "list": case "array": return `func(x ${goTy(t)}) any { return encList(x, ${goEnc(t.of)}) }`;
+    case "option": return `func(x ${goTy(t)}) any { return encOpt(x, ${goEnc(t.of)}) }`;
+    case "prod": return `func(x ${goTy(t)}) any { return encPair(x, ${goEnc(t.fst)}, ${goEnc(t.snd)}) }`;
+  }
+}
+
+// find generated files (paths depend on the backend's naming)
+function findFile(dir, pred) {
+  if (!existsSync(dir)) return null;
+  for (const e of readdirSync(dir, { withFileTypes: true, recursive: true })) {
+    if (e.isFile() && pred(e.name, `${e.parentPath}/${e.name}`)) return `${e.parentPath}/${e.name}`;
+  }
+  return null;
+}
+
+const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const clip = (s, n = 1500) => (s.length > n ? s.slice(0, n) + "…" : s);
+
+async function runLang(lang, id, dir, jobFile, job) {
+  const g = await leanto("gen", `Corpus.Verina.${id}`, "--to", lang, "--out", dir);
+  if (g.code !== 0) return { status: "fail", kind: "gen", detail: clip(g.stderr || g.stdout) };
+  const base = id.toLowerCase();
+  let r;
+  if (lang === "ts") {
+    const f = findFile(dir, (n) => n === `${id}.ts`);
+    r = await sh("node", [`${root}corpus/harness/ts.mjs`, f, jobFile]);
+  } else if (lang === "rb") {
+    const f = findFile(dir, (n, p) => n === `${base}.rb` && p.includes("/corpus/"));
+    r = await sh("ruby", [`${root}corpus/harness/rb.rb`, f, jobFile]);
+  } else if (lang === "java") {
+    const f = findFile(dir, (n, p) => n.toLowerCase() === `${base}.java` && p.includes("/corpus/"));
+    const srcs = [];
+    for (const e of readdirSync(dir, { withFileTypes: true, recursive: true }))
+      if (e.isFile() && e.name.endsWith(".java")) srcs.push(`${e.parentPath}/${e.name}`);
+    const c = await sh("javac", ["--release", "25", "-encoding", "UTF-8", "-nowarn", "-d", `${dir}/out`,
+      ...srcs, `${root}corpus/harness/Harness.java`]);
+    if (c.code !== 0) return { status: "fail", kind: "build", detail: clip(c.stderr || c.stdout) };
+    r = await sh("java", ["-cp", `${dir}/out`, "Harness", f, jobFile]);
+  } else {
+    const f = findFile(dir, (n, p) => n === `${base}.go` && p.includes("/corpus/"));
+    const src = readFileSync(f, "utf8");
+    const pkg = src.match(/^package (\w+)/m)[1];
+    const fnName = src.match(new RegExp("^// (\\w+) is Lean's `" + job.fn.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "`", "m"))?.[1];
+    if (!fnName) return { status: "fail", kind: "harness", detail: `no generated function for ${job.fn}` };
+    const imp = `leanto.gen/${f.slice(dir.length + 1, f.lastIndexOf("/"))}`;
+    mkdirSync(`${dir}/corpusmain`, { recursive: true });
+    copyFileSync(`${root}corpus/harness/harness.go.txt`, `${dir}/corpusmain/harness.go`);
+    const args = job.params.map((t, i) => `(${goDec(t)})(args[${i}])`).join(", ");
+    writeFileSync(`${dir}/corpusmain/main.go`, `package main
+
+import (
+	"leanto.gen/rt"
+	fn "${imp}"
+)
+
+var _ rt.Nat
+
+func call(args []any) any {
+	return (${goEnc(job.ret)})(fn.${fnName}(${args}))
+}
+`);
+    void pkg;
+    const b = await sh("go", ["build", "-o", `${dir}/corpus.bin`, "./corpusmain"], { cwd: dir });
+    if (b.code !== 0) return { status: "fail", kind: "build", detail: clip(b.stderr || b.stdout) };
+    r = await sh(`${dir}/corpus.bin`, [jobFile]);
+  }
+  if (r.code === "timeout") return { status: "fail", kind: "timeout", detail: `no result within ${TIMEOUT / 1000} s` };
+  let out;
+  try { out = JSON.parse(r.stdout.trim().split("\n").pop()); } catch {
+    // the generated code itself failed to load (the error is in a generated file)
+    const kind = (r.stderr || "").includes(`${dir}/`) ? "load" : "harness";
+    return { status: "fail", kind, detail: clip(`exit ${r.code}: ${r.stderr || r.stdout}`) };
+  }
+  if (out.fatal) return { status: "fail", kind: "harness", detail: out.fatal };
+  const bad = [];
+  job.cases.forEach((c, i) => {
+    const o = out[i];
+    if (o && "got" in o && eq(o.got, c.result)) return;
+    bad.push({ case: i, args: c.args, lean: c.result, ...(o && "got" in o ? { host: o.got } : { error: o?.error ?? "no output" }) });
+  });
+  const ms = r.ms;
+  if (!bad.length) return { status: "pass", cases: job.cases.length, ms };
+  const kind = bad.some((b) => "host" in b) ? "mismatch" : "crash";
+  return { status: "fail", kind, cases: job.cases.length, failed: bad.length, bad: bad.slice(0, 5), ms };
+}
+
+async function measure(entry) {
+  const { id, name } = entry;
+  const dir = `${work}/${id}`;
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true });
+  const t0 = Date.now();
+  const res = { id, name, upstream: entry.status, tests: entry.tests };
+  // 1. Lean's results
+  const v = await sh("lake", ["env", "lean", "--run", `corpus/vectors/${id}.lean`]);
+  let cases = null;
+  if (v.code === 0) {
+    cases = JSON.parse(v.stdout);
+    writeFileSync(`${root}corpus/vectors/${id}.json`, JSON.stringify(cases) + "\n");
+  } else {
+    res.vectorsError = clip(v.stderr || v.stdout, 800);
+  }
+  // 2. lowering
+  const ir = await leanto("dump-ir", `Corpus.Verina.${id}`);
+  res.lowered = ir.code === 0;
+  if (!res.lowered) {
+    res.errors = parseErrors(ir.stderr);
+    if (!res.errors.length) res.errors = [{ msg: clip(ir.stderr || ir.stdout || `exit ${ir.code}`, 800) }];
+  }
+  // 3. behaviour
+  const skip = (reason) => { res.langs = Object.fromEntries(LANGS.map((l) => [l, { status: "skip", reason }])); };
+  if (!res.lowered) skip("not lowered");
+  else if (!cases) skip("no Lean results (vectors did not run)");
+  else {
+    const mods = JSON.parse(ir.stdout);
+    const fn = mods.flatMap((m) => m.fns).find((f) => f.exported && f.name === name);
+    const why = !fn ? `no exported function ${name} in IR`
+      : fn.typeParams.length ? "generic function"
+      : [...fn.params.map((p) => p.ty), fn.ret].map((t) => unsupported(t)).find((x) => x);
+    if (fn) res.sig = { params: fn.params.map((p) => p.ty), ret: fn.ret };
+    if (why) skip(`harness: ${why}`);
+    else {
+      const job = { fn: name, params: res.sig.params, ret: res.sig.ret, cases };
+      const jobFile = `${dir}/job.json`;
+      writeFileSync(jobFile, JSON.stringify(job));
+      res.langs = {};
+      for (const l of LANGS) res.langs[l] = await runLang(l, id, `${dir}/${l}`, jobFile, job);
+    }
+  }
+  res.ms = Date.now() - t0;
+  const summary = LANGS.map((l) => `${l}:${res.langs[l].status}${res.langs[l].kind ? `(${res.langs[l].kind})` : ""}`).join(" ");
+  console.log(`${id} ${res.lowered ? "lowered" : "NOT lowered"} ${summary} ${(res.ms / 1000).toFixed(1)}s`);
+  return res;
+}
+
+// `file:line:col: error: msg\n  in `X`, needed by `Y` ← `Z``
+function parseErrors(stderr) {
+  const out = [];
+  for (const block of stderr.split(/\n(?=\S+:\d+:\d+: error)/)) {
+    const m = block.match(/^(\S+):(\d+):(\d+): error: ([\s\S]*?)(?:\n {2}in `([^`]*)`(?:, needed by (.*))?)?\s*$/);
+    if (!m) continue;
+    out.push({ loc: `${m[1]}:${m[2]}:${m[3]}`, msg: m[4].trim(), in: m[5], via: m[6]?.replaceAll("`", "").split(" ← ") });
+  }
+  return out;
+}
+
+const manifest = JSON.parse(readFileSync(`${root}corpus/manifest.json`, "utf8"));
+const todo = manifest.filter((e) => e.status !== "excluded" && (!only || only.includes(e.id)));
+const t0 = Date.now();
+mkdirSync(work, { recursive: true });
+const results = [];
+let next = 0;
+await Promise.all(Array.from({ length: jobs }, async () => {
+  while (next < todo.length) results.push(await measure(todo[next++]));
+}));
+const order = (a, b) => a.id.localeCompare(b.id, "en", { numeric: true });
+results.sort(order);
+let all = results;
+let seconds = Math.round((Date.now() - t0) / 1000);
+if (only && existsSync(`${root}corpus/results.json`)) {
+  // merge into the previous full run (whose duration is kept)
+  const prev = JSON.parse(readFileSync(`${root}corpus/results.json`, "utf8"));
+  all = [...prev.functions.filter((r) => !only.includes(r.id)), ...results].sort(order);
+  seconds = prev.seconds;
+}
+const excluded = manifest.filter((e) => e.status === "excluded").map(({ id, name, error }) => ({ id, name, error }));
+writeFileSync(`${root}corpus/results.json`, JSON.stringify({
+  corpus: "VERINA (sunblaze-ucb/verina@66b3ce5)", leanto: process.env.LEANTO_COMMIT ?? null,
+  seconds, jobs, excluded, functions: all,
+}, null, 1) + "\n");
+console.log(`measured ${results.length} functions in ${Math.round((Date.now() - t0) / 1000)} s`);

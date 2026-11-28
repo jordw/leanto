@@ -1,0 +1,3367 @@
+[
+  {
+    "id": "verina_advanced_1",
+    "name": "FindSingleNumber",
+    "params": [
+      {
+        "param_name": "nums",
+        "param_type": "List Int"
+      }
+    ],
+    "ret": "Int",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_advanced_2",
+    "name": "LongestCommonSubsequence",
+    "params": [
+      {
+        "param_name": "a",
+        "param_type": "Array Int"
+      },
+      {
+        "param_name": "b",
+        "param_type": "Array Int"
+      }
+    ],
+    "ret": "Int",
+    "tests": 5,
+    "status": "excluded",
+    "notes": [],
+    "error": "corpus/Corpus/Verina/verina_advanced_2.lean:32:18: error(lean.unknownIdentifier): Unknown constant `Array.mkArray`\ncorpus/Corpus/Verina/verina_advanced_2.lean:39:16: error(lean.invalidField): Invalid field notation: Type of\n  dp\nis not known; cannot resolve field `set!`\n\ncorpus/Corpus/Verina/verina_advanced_2.lean:42:16: error(lean.invalidField): Invalid field notation: Type of\n  dp\nis not known; cannot resolve field `set!`\n"
+  },
+  {
+    "id": "verina_advanced_3",
+    "name": "LongestCommonSubsequence",
+    "params": [
+      {
+        "param_name": "a",
+        "param_type": "Array Int"
+      },
+      {
+        "param_name": "b",
+        "param_type": "Array Int"
+      }
+    ],
+    "ret": "Int",
+    "tests": 5,
+    "status": "excluded",
+    "notes": [],
+    "error": "corpus/Corpus/Verina/verina_advanced_3.lean:32:18: error(lean.unknownIdentifier): Unknown constant `Array.mkArray`\ncorpus/Corpus/Verina/verina_advanced_3.lean:39:16: error(lean.invalidField): Invalid field notation: Type of\n  dp\nis not known; cannot resolve field `set!`\n\ncorpus/Corpus/Verina/verina_advanced_3.lean:42:16: error(lean.invalidField): Invalid field notation: Type of\n  dp\nis not known; cannot resolve field `set!`\n"
+  },
+  {
+    "id": "verina_advanced_4",
+    "name": "LongestIncreasingSubsequence",
+    "params": [
+      {
+        "param_name": "a",
+        "param_type": "Array Int"
+      }
+    ],
+    "ret": "Int",
+    "tests": 6,
+    "status": "excluded",
+    "notes": [],
+    "error": "corpus/Corpus/Verina/verina_advanced_4.lean:30:18: error(lean.unknownIdentifier): Unknown constant `Array.mkArray`"
+  },
+  {
+    "id": "verina_advanced_5",
+    "name": "addTwoNumbers",
+    "params": [
+      {
+        "param_name": "l1",
+        "param_type": "List Nat"
+      },
+      {
+        "param_name": "l2",
+        "param_type": "List Nat"
+      }
+    ],
+    "ret": "List Nat",
+    "tests": 4,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_advanced_6",
+    "name": "allVowels",
+    "params": [
+      {
+        "param_name": "s",
+        "param_type": "String"
+      }
+    ],
+    "ret": "Bool",
+    "tests": 6,
+    "status": "excluded",
+    "notes": [],
+    "error": "corpus/Corpus/Verina/verina_advanced_6.lean:14:4: error(lean.invalidField): Invalid field `data`: The environment does not contain `String.data`, so it is not possible to project the field `data` from an expression\n  s\nof type `String`"
+  },
+  {
+    "id": "verina_advanced_7",
+    "name": "binaryToDecimal",
+    "params": [
+      {
+        "param_name": "digits",
+        "param_type": "List Nat"
+      }
+    ],
+    "ret": "Nat",
+    "tests": 6,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_advanced_8",
+    "name": "canCompleteCircuit",
+    "params": [
+      {
+        "param_name": "gas",
+        "param_type": "List Int"
+      },
+      {
+        "param_name": "cost",
+        "param_type": "List Int"
+      }
+    ],
+    "ret": "Int",
+    "tests": 7,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_advanced_9",
+    "name": "countSumDivisibleBy",
+    "params": [
+      {
+        "param_name": "n",
+        "param_type": "Nat"
+      },
+      {
+        "param_name": "d",
+        "param_type": "Nat"
+      }
+    ],
+    "ret": "Nat",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_advanced_10",
+    "name": "findExponents",
+    "params": [
+      {
+        "param_name": "n",
+        "param_type": "Nat"
+      },
+      {
+        "param_name": "primes",
+        "param_type": "List Nat"
+      }
+    ],
+    "ret": "List (Nat × Nat)",
+    "tests": 6,
+    "status": "precond-stripped",
+    "notes": [
+      "postcondition and proof dropped",
+      "dropped import Mathlib.Data.Nat.Prime.Defs",
+      "precondition replaced by True (did not build without Mathlib)"
+    ]
+  },
+  {
+    "id": "verina_advanced_11",
+    "name": "findMajorityElement",
+    "params": [
+      {
+        "param_name": "lst",
+        "param_type": "List Int"
+      }
+    ],
+    "ret": "Int",
+    "tests": 7,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_advanced_12",
+    "name": "firstDuplicate",
+    "params": [
+      {
+        "param_name": "lst",
+        "param_type": "List Int"
+      }
+    ],
+    "ret": "Option Int",
+    "tests": 8,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_advanced_13",
+    "name": "hasChordIntersection",
+    "params": [
+      {
+        "param_name": "N",
+        "param_type": "Nat"
+      },
+      {
+        "param_name": "chords",
+        "param_type": "List (List Nat)"
+      }
+    ],
+    "ret": "Bool",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_advanced_14",
+    "name": "ifPowerOfFour",
+    "params": [
+      {
+        "param_name": "n",
+        "param_type": "Nat"
+      }
+    ],
+    "ret": "Bool",
+    "tests": 13,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_advanced_15",
+    "name": "increasingTriplet",
+    "params": [
+      {
+        "param_name": "nums",
+        "param_type": "List Int"
+      }
+    ],
+    "ret": "Bool",
+    "tests": 7,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_advanced_16",
+    "name": "insertionSort",
+    "params": [
+      {
+        "param_name": "xs",
+        "param_type": "List Int"
+      }
+    ],
+    "ret": "List Int",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_advanced_17",
+    "name": "insertionSort",
+    "params": [
+      {
+        "param_name": "l",
+        "param_type": "List Int"
+      }
+    ],
+    "ret": "List Int",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_advanced_18",
+    "name": "isArmstrong",
+    "params": [
+      {
+        "param_name": "n",
+        "param_type": "Nat"
+      }
+    ],
+    "ret": "Bool",
+    "tests": 6,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_advanced_19",
+    "name": "isCleanPalindrome",
+    "params": [
+      {
+        "param_name": "s",
+        "param_type": "String"
+      }
+    ],
+    "ret": "Bool",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_advanced_20",
+    "name": "isItEight",
+    "params": [
+      {
+        "param_name": "n",
+        "param_type": "Int"
+      }
+    ],
+    "ret": "Bool",
+    "tests": 10,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_advanced_21",
+    "name": "isPalindrome",
+    "params": [
+      {
+        "param_name": "s",
+        "param_type": "String"
+      }
+    ],
+    "ret": "Bool",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_advanced_22",
+    "name": "isPeakValley",
+    "params": [
+      {
+        "param_name": "lst",
+        "param_type": "List Int"
+      }
+    ],
+    "ret": "Bool",
+    "tests": 6,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_advanced_23",
+    "name": "isPowerOfTwo",
+    "params": [
+      {
+        "param_name": "n",
+        "param_type": "Int"
+      }
+    ],
+    "ret": "Bool",
+    "tests": 7,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_advanced_24",
+    "name": "lengthOfLIS",
+    "params": [
+      {
+        "param_name": "nums",
+        "param_type": "List Int"
+      }
+    ],
+    "ret": "Int",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_advanced_25",
+    "name": "lengthOfLIS",
+    "params": [
+      {
+        "param_name": "nums",
+        "param_type": "List Int"
+      }
+    ],
+    "ret": "Nat",
+    "tests": 9,
+    "status": "excluded",
+    "notes": [],
+    "error": "corpus/Corpus/Verina/verina_advanced_25.lean:32:32: error(lean.unknownIdentifier): Unknown constant `Array.mkArray`"
+  },
+  {
+    "id": "verina_advanced_26",
+    "name": "letterCombinations",
+    "params": [
+      {
+        "param_name": "digits",
+        "param_type": "String"
+      }
+    ],
+    "ret": "List String",
+    "tests": 7,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_advanced_27",
+    "name": "longestCommonSubsequence",
+    "params": [
+      {
+        "param_name": "s1",
+        "param_type": "String"
+      },
+      {
+        "param_name": "s2",
+        "param_type": "String"
+      }
+    ],
+    "ret": "String",
+    "tests": 5,
+    "status": "excluded",
+    "notes": [],
+    "error": "corpus/Corpus/Verina/verina_advanced_27.lean:22:4: error(lean.invalidField): Invalid field `data`: The environment does not contain `String.data`, so it is not possible to project the field `data` from an expression\n  s\nof type `String`"
+  },
+  {
+    "id": "verina_advanced_28",
+    "name": "longestConsecutive",
+    "params": [
+      {
+        "param_name": "nums",
+        "param_type": "List Int"
+      }
+    ],
+    "ret": "Nat",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped",
+      "dropped import Mathlib"
+    ]
+  },
+  {
+    "id": "verina_advanced_29",
+    "name": "longestGoodSubarray",
+    "params": [
+      {
+        "param_name": "nums",
+        "param_type": "List Nat"
+      },
+      {
+        "param_name": "k",
+        "param_type": "Nat"
+      }
+    ],
+    "ret": "Nat",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_advanced_30",
+    "name": "longestIncreasingStreak",
+    "params": [
+      {
+        "param_name": "nums",
+        "param_type": "List Int"
+      }
+    ],
+    "ret": "Nat",
+    "tests": 6,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_advanced_31",
+    "name": "longestIncreasingSubseqLength",
+    "params": [
+      {
+        "param_name": "xs",
+        "param_type": "List Int"
+      }
+    ],
+    "ret": "Nat",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped",
+      "dropped import Mathlib.Data.List.Basic"
+    ]
+  },
+  {
+    "id": "verina_advanced_32",
+    "name": "longestIncreasingSubsequence",
+    "params": [
+      {
+        "param_name": "numbers",
+        "param_type": "List Int"
+      }
+    ],
+    "ret": "Nat",
+    "tests": 8,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped",
+      "dropped import Mathlib"
+    ]
+  },
+  {
+    "id": "verina_advanced_33",
+    "name": "longestIncreasingSubsequence",
+    "params": [
+      {
+        "param_name": "nums",
+        "param_type": "List Int"
+      }
+    ],
+    "ret": "Nat",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped",
+      "dropped import Mathlib.Data.List.Basic"
+    ]
+  },
+  {
+    "id": "verina_advanced_34",
+    "name": "longestIncreasingSubsequence",
+    "params": [
+      {
+        "param_name": "nums",
+        "param_type": "List Int"
+      }
+    ],
+    "ret": "Int",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped",
+      "dropped import Mathlib.Data.List.Basic"
+    ]
+  },
+  {
+    "id": "verina_advanced_35",
+    "name": "majorityElement",
+    "params": [
+      {
+        "param_name": "nums",
+        "param_type": "List Int"
+      }
+    ],
+    "ret": "Int",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_advanced_36",
+    "name": "majorityElement",
+    "params": [
+      {
+        "param_name": "xs",
+        "param_type": "List Nat"
+      }
+    ],
+    "ret": "Nat",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_advanced_37",
+    "name": "majorityElement",
+    "params": [
+      {
+        "param_name": "nums",
+        "param_type": "List Int"
+      }
+    ],
+    "ret": "Int",
+    "tests": 10,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_advanced_38",
+    "name": "maxCoverageAfterRemovingOne",
+    "params": [
+      {
+        "param_name": "intervals",
+        "param_type": "List (Prod Nat Nat)"
+      }
+    ],
+    "ret": "Nat",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_advanced_39",
+    "name": "maxOfList",
+    "params": [
+      {
+        "param_name": "lst",
+        "param_type": "List Nat"
+      }
+    ],
+    "ret": "Nat",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_advanced_40",
+    "name": "maxOfList",
+    "params": [
+      {
+        "param_name": "lst",
+        "param_type": "List Nat"
+      }
+    ],
+    "ret": "Nat",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_advanced_41",
+    "name": "maxOfThree",
+    "params": [
+      {
+        "param_name": "a",
+        "param_type": "Int"
+      },
+      {
+        "param_name": "b",
+        "param_type": "Int"
+      },
+      {
+        "param_name": "c",
+        "param_type": "Int"
+      }
+    ],
+    "ret": "Int",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_advanced_42",
+    "name": "maxProfit",
+    "params": [
+      {
+        "param_name": "prices",
+        "param_type": "List Nat"
+      }
+    ],
+    "ret": "Nat",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_advanced_43",
+    "name": "maxStrength",
+    "params": [
+      {
+        "param_name": "nums",
+        "param_type": "List Int"
+      }
+    ],
+    "ret": "Int",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped",
+      "dropped import Mathlib"
+    ]
+  },
+  {
+    "id": "verina_advanced_44",
+    "name": "maxSubarraySumDivisibleByK",
+    "params": [
+      {
+        "param_name": "arr",
+        "param_type": "Array Int"
+      },
+      {
+        "param_name": "k",
+        "param_type": "Int"
+      }
+    ],
+    "ret": "Int",
+    "tests": 8,
+    "status": "excluded",
+    "notes": [],
+    "error": "corpus/Corpus/Verina/verina_advanced_44.lean:32:28: error(lean.unknownIdentifier): Unknown constant `Array.mkArray`\ncorpus/Corpus/Verina/verina_advanced_44.lean:34:22: error(lean.invalidField): Invalid field notation: Type of\n  prefixSums\nis not known; cannot resolve field `set!`\n"
+  },
+  {
+    "id": "verina_advanced_45",
+    "name": "maxSubarraySum",
+    "params": [
+      {
+        "param_name": "xs",
+        "param_type": "List Int"
+      }
+    ],
+    "ret": "Int",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_advanced_46",
+    "name": "maxSubarraySum",
+    "params": [
+      {
+        "param_name": "numbers",
+        "param_type": "List Int"
+      }
+    ],
+    "ret": "Int",
+    "tests": 8,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_advanced_47",
+    "name": "mergeIntervals",
+    "params": [
+      {
+        "param_name": "intervals",
+        "param_type": "List (Prod Int Int)"
+      }
+    ],
+    "ret": "List (Prod Int Int)",
+    "tests": 7,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_advanced_48",
+    "name": "mergeSort",
+    "params": [
+      {
+        "param_name": "list",
+        "param_type": "List Int"
+      }
+    ],
+    "ret": "List Int",
+    "tests": 8,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_advanced_49",
+    "name": "mergeSortedLists",
+    "params": [
+      {
+        "param_name": "arr1",
+        "param_type": "List Int"
+      },
+      {
+        "param_name": "arr2",
+        "param_type": "List Int"
+      }
+    ],
+    "ret": "List Int",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_advanced_50",
+    "name": "mergeSorted",
+    "params": [
+      {
+        "param_name": "a1",
+        "param_type": "Array Nat"
+      },
+      {
+        "param_name": "a2",
+        "param_type": "Array Nat"
+      }
+    ],
+    "ret": "Array Nat",
+    "tests": 8,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_advanced_51",
+    "name": "mergeSorted",
+    "params": [
+      {
+        "param_name": "a",
+        "param_type": "List Int"
+      },
+      {
+        "param_name": "b",
+        "param_type": "List Int"
+      }
+    ],
+    "ret": "List Int",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_advanced_52",
+    "name": "minOperations",
+    "params": [
+      {
+        "param_name": "nums",
+        "param_type": "List Nat"
+      },
+      {
+        "param_name": "k",
+        "param_type": "Nat"
+      }
+    ],
+    "ret": "Nat",
+    "tests": 8,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_advanced_53",
+    "name": "minimumRightShifts",
+    "params": [
+      {
+        "param_name": "nums",
+        "param_type": "List Int"
+      }
+    ],
+    "ret": "Int",
+    "tests": 8,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_advanced_54",
+    "name": "missingNumber",
+    "params": [
+      {
+        "param_name": "nums",
+        "param_type": "List Nat"
+      }
+    ],
+    "ret": "Nat",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_advanced_55",
+    "name": "mostFrequent",
+    "params": [
+      {
+        "param_name": "xs",
+        "param_type": "List Int"
+      }
+    ],
+    "ret": "Int",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_advanced_56",
+    "name": "moveZeroes",
+    "params": [
+      {
+        "param_name": "xs",
+        "param_type": "List Int"
+      }
+    ],
+    "ret": "List Int",
+    "tests": 9,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_advanced_57",
+    "name": "nextGreaterElement",
+    "params": [
+      {
+        "param_name": "nums1",
+        "param_type": "List Int"
+      },
+      {
+        "param_name": "nums2",
+        "param_type": "List Int"
+      }
+    ],
+    "ret": "List Int",
+    "tests": 7,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_advanced_58",
+    "name": "nthUglyNumber",
+    "params": [
+      {
+        "param_name": "n",
+        "param_type": "Nat"
+      }
+    ],
+    "ret": "Nat",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_advanced_59",
+    "name": "palindromeIgnoreNonAlnum",
+    "params": [
+      {
+        "param_name": "s",
+        "param_type": "String"
+      }
+    ],
+    "ret": "Bool",
+    "tests": 6,
+    "status": "excluded",
+    "notes": [],
+    "error": "corpus/Corpus/Verina/verina_advanced_59.lean:28:6: error(lean.invalidField): Invalid field `data`: The environment does not contain `String.data`, so it is not possible to project the field `data` from an expression\n  s\nof type `String`"
+  },
+  {
+    "id": "verina_advanced_60",
+    "name": "partitionEvensOdds",
+    "params": [
+      {
+        "param_name": "nums",
+        "param_type": "List Nat"
+      }
+    ],
+    "ret": "(List Nat × List Nat)",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_advanced_61",
+    "name": "productExceptSelf",
+    "params": [
+      {
+        "param_name": "nums",
+        "param_type": "List Int"
+      }
+    ],
+    "ret": "List Int",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_advanced_62",
+    "name": "rain",
+    "params": [
+      {
+        "param_name": "heights",
+        "param_type": "List (Int)"
+      }
+    ],
+    "ret": "Int",
+    "tests": 6,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_advanced_63",
+    "name": "removeDuplicates",
+    "params": [
+      {
+        "param_name": "nums",
+        "param_type": "List Int"
+      }
+    ],
+    "ret": "Nat",
+    "tests": 11,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_advanced_64",
+    "name": "removeElement",
+    "params": [
+      {
+        "param_name": "lst",
+        "param_type": "List Nat"
+      },
+      {
+        "param_name": "target",
+        "param_type": "Nat"
+      }
+    ],
+    "ret": "List Nat",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_advanced_65",
+    "name": "reverseString",
+    "params": [
+      {
+        "param_name": "s",
+        "param_type": "String"
+      }
+    ],
+    "ret": "String",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_advanced_66",
+    "name": "reverseWords",
+    "params": [
+      {
+        "param_name": "words_str",
+        "param_type": "String"
+      }
+    ],
+    "ret": "String",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_advanced_67",
+    "name": "runLengthEncode",
+    "params": [
+      {
+        "param_name": "s",
+        "param_type": "String"
+      }
+    ],
+    "ret": "List (Char × Nat)",
+    "tests": 5,
+    "status": "excluded",
+    "notes": [],
+    "error": "corpus/Corpus/Verina/verina_advanced_67.lean:27:17: error(lean.invalidField): Invalid field `data`: The environment does not contain `String.data`, so it is not possible to project the field `data` from an expression\n  s\nof type `String`"
+  },
+  {
+    "id": "verina_advanced_68",
+    "name": "runLengthEncoder",
+    "params": [
+      {
+        "param_name": "input",
+        "param_type": "String"
+      }
+    ],
+    "ret": "String",
+    "tests": 9,
+    "status": "excluded",
+    "notes": [],
+    "error": "corpus/Corpus/Verina/verina_advanced_68.lean:28:47: error(lean.invalidField): Invalid field `data`: The environment does not contain `String.data`, so it is not possible to project the field `data` from an expression\n  s\nof type `String`"
+  },
+  {
+    "id": "verina_advanced_69",
+    "name": "searchInsert",
+    "params": [
+      {
+        "param_name": "xs",
+        "param_type": "List Int"
+      },
+      {
+        "param_name": "target",
+        "param_type": "Int"
+      }
+    ],
+    "ret": "Nat",
+    "tests": 7,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_advanced_70",
+    "name": "semiOrderedPermutation",
+    "params": [
+      {
+        "param_name": "nums",
+        "param_type": "List Int"
+      }
+    ],
+    "ret": "Int",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_advanced_71",
+    "name": "shortestBeautifulSubstring",
+    "params": [
+      {
+        "param_name": "s",
+        "param_type": "String"
+      },
+      {
+        "param_name": "k",
+        "param_type": "Nat"
+      }
+    ],
+    "ret": "String",
+    "tests": 9,
+    "status": "excluded",
+    "notes": [],
+    "error": "corpus/Corpus/Verina/verina_advanced_71.lean:36:17: error(lean.invalidField): Invalid field `data`: The environment does not contain `String.data`, so it is not possible to project the field `data` from an expression\n  s\nof type `String`"
+  },
+  {
+    "id": "verina_advanced_72",
+    "name": "singleDigitPrimeFactor",
+    "params": [
+      {
+        "param_name": "n",
+        "param_type": "Nat"
+      }
+    ],
+    "ret": "Nat",
+    "tests": 7,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_advanced_73",
+    "name": "smallestMissing",
+    "params": [
+      {
+        "param_name": "l",
+        "param_type": "List Nat"
+      }
+    ],
+    "ret": "Nat",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_advanced_74",
+    "name": "solution",
+    "params": [
+      {
+        "param_name": "nums",
+        "param_type": "List Nat"
+      }
+    ],
+    "ret": "Nat",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_advanced_75",
+    "name": "task_code",
+    "params": [
+      {
+        "param_name": "sequence",
+        "param_type": "List Int"
+      }
+    ],
+    "ret": "Int",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_advanced_76",
+    "name": "topKFrequent",
+    "params": [
+      {
+        "param_name": "nums",
+        "param_type": "List Int"
+      },
+      {
+        "param_name": "k",
+        "param_type": "Nat"
+      }
+    ],
+    "ret": "List Int",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_advanced_77",
+    "name": "trapRainWater",
+    "params": [
+      {
+        "param_name": "height",
+        "param_type": "List Nat"
+      }
+    ],
+    "ret": "Nat",
+    "tests": 6,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_advanced_78",
+    "name": "twoSum",
+    "params": [
+      {
+        "param_name": "nums",
+        "param_type": "List Int"
+      },
+      {
+        "param_name": "target",
+        "param_type": "Int"
+      }
+    ],
+    "ret": "Prod Nat Nat",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_advanced_79",
+    "name": "twoSum",
+    "params": [
+      {
+        "param_name": "nums",
+        "param_type": "List Int"
+      },
+      {
+        "param_name": "target",
+        "param_type": "Int"
+      }
+    ],
+    "ret": "Option (Nat × Nat)",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_advanced_80",
+    "name": "twoSum",
+    "params": [
+      {
+        "param_name": "nums",
+        "param_type": "Array Int"
+      },
+      {
+        "param_name": "target",
+        "param_type": "Int"
+      }
+    ],
+    "ret": "Array Nat",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_advanced_81",
+    "name": "uniqueSorted",
+    "params": [
+      {
+        "param_name": "arr",
+        "param_type": "List Int"
+      }
+    ],
+    "ret": "List Int",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_1",
+    "name": "hasOppositeSign",
+    "params": [
+      {
+        "param_name": "a",
+        "param_type": "Int"
+      },
+      {
+        "param_name": "b",
+        "param_type": "Int"
+      }
+    ],
+    "ret": "Bool",
+    "tests": 11,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped",
+      "dropped import Mathlib"
+    ]
+  },
+  {
+    "id": "verina_basic_2",
+    "name": "findSmallest",
+    "params": [
+      {
+        "param_name": "s",
+        "param_type": "Array Nat"
+      }
+    ],
+    "ret": "Option Nat",
+    "tests": 8,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_3",
+    "name": "isDivisibleBy11",
+    "params": [
+      {
+        "param_name": "n",
+        "param_type": "Int"
+      }
+    ],
+    "ret": "Bool",
+    "tests": 12,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped",
+      "dropped import Mathlib"
+    ]
+  },
+  {
+    "id": "verina_basic_4",
+    "name": "kthElement",
+    "params": [
+      {
+        "param_name": "arr",
+        "param_type": "Array Int"
+      },
+      {
+        "param_name": "k",
+        "param_type": "Nat"
+      }
+    ],
+    "ret": "Int",
+    "tests": 10,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_5",
+    "name": "multiply",
+    "params": [
+      {
+        "param_name": "a",
+        "param_type": "Int"
+      },
+      {
+        "param_name": "b",
+        "param_type": "Int"
+      }
+    ],
+    "ret": "Int",
+    "tests": 7,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_6",
+    "name": "minOfThree",
+    "params": [
+      {
+        "param_name": "a",
+        "param_type": "Int"
+      },
+      {
+        "param_name": "b",
+        "param_type": "Int"
+      },
+      {
+        "param_name": "c",
+        "param_type": "Int"
+      }
+    ],
+    "ret": "Int",
+    "tests": 9,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped",
+      "dropped import Mathlib"
+    ]
+  },
+  {
+    "id": "verina_basic_7",
+    "name": "sumOfSquaresOfFirstNOddNumbers",
+    "params": [
+      {
+        "param_name": "n",
+        "param_type": "Nat"
+      }
+    ],
+    "ret": "Nat",
+    "tests": 7,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_8",
+    "name": "myMin",
+    "params": [
+      {
+        "param_name": "a",
+        "param_type": "Int"
+      },
+      {
+        "param_name": "b",
+        "param_type": "Int"
+      }
+    ],
+    "ret": "Int",
+    "tests": 8,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_9",
+    "name": "hasCommonElement",
+    "params": [
+      {
+        "param_name": "a",
+        "param_type": "Array Int"
+      },
+      {
+        "param_name": "b",
+        "param_type": "Array Int"
+      }
+    ],
+    "ret": "Bool",
+    "tests": 8,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_10",
+    "name": "isGreater",
+    "params": [
+      {
+        "param_name": "n",
+        "param_type": "Int"
+      },
+      {
+        "param_name": "a",
+        "param_type": "Array Int"
+      }
+    ],
+    "ret": "Bool",
+    "tests": 7,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_11",
+    "name": "lastDigit",
+    "params": [
+      {
+        "param_name": "n",
+        "param_type": "Nat"
+      }
+    ],
+    "ret": "Nat",
+    "tests": 8,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_12",
+    "name": "cubeSurfaceArea",
+    "params": [
+      {
+        "param_name": "size",
+        "param_type": "Nat"
+      }
+    ],
+    "ret": "Nat",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_13",
+    "name": "cubeElements",
+    "params": [
+      {
+        "param_name": "a",
+        "param_type": "Array Int"
+      }
+    ],
+    "ret": "Array Int",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_14",
+    "name": "containsZ",
+    "params": [
+      {
+        "param_name": "s",
+        "param_type": "String"
+      }
+    ],
+    "ret": "Bool",
+    "tests": 9,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_15",
+    "name": "containsConsecutiveNumbers",
+    "params": [
+      {
+        "param_name": "a",
+        "param_type": "Array Int"
+      }
+    ],
+    "ret": "Bool",
+    "tests": 8,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped",
+      "dropped import Mathlib"
+    ]
+  },
+  {
+    "id": "verina_basic_16",
+    "name": "replaceChars",
+    "params": [
+      {
+        "param_name": "s",
+        "param_type": "String"
+      },
+      {
+        "param_name": "oldChar",
+        "param_type": "Char"
+      },
+      {
+        "param_name": "newChar",
+        "param_type": "Char"
+      }
+    ],
+    "ret": "String",
+    "tests": 7,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_17",
+    "name": "toLowercase",
+    "params": [
+      {
+        "param_name": "s",
+        "param_type": "String"
+      }
+    ],
+    "ret": "String",
+    "tests": 6,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_18",
+    "name": "sumOfDigits",
+    "params": [
+      {
+        "param_name": "n",
+        "param_type": "Nat"
+      }
+    ],
+    "ret": "Nat",
+    "tests": 6,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_19",
+    "name": "isSorted",
+    "params": [
+      {
+        "param_name": "a",
+        "param_type": "Array Int"
+      }
+    ],
+    "ret": "Bool",
+    "tests": 7,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_20",
+    "name": "uniqueProduct",
+    "params": [
+      {
+        "param_name": "arr",
+        "param_type": "Array Int"
+      }
+    ],
+    "ret": "Int",
+    "tests": 7,
+    "status": "excluded",
+    "notes": [],
+    "error": "corpus/Corpus/Verina/verina_basic_20.lean:37:9: error(lean.unknownIdentifier): Unknown constant `Std.HashSet.empty`"
+  },
+  {
+    "id": "verina_basic_21",
+    "name": "isSublist",
+    "params": [
+      {
+        "param_name": "sub",
+        "param_type": "List Int"
+      },
+      {
+        "param_name": "main",
+        "param_type": "List Int"
+      }
+    ],
+    "ret": "Bool",
+    "tests": 8,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_22",
+    "name": "dissimilarElements",
+    "params": [
+      {
+        "param_name": "a",
+        "param_type": "Array Int"
+      },
+      {
+        "param_name": "b",
+        "param_type": "Array Int"
+      }
+    ],
+    "ret": "Array Int",
+    "tests": 8,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_23",
+    "name": "differenceMinMax",
+    "params": [
+      {
+        "param_name": "a",
+        "param_type": "Array Int"
+      }
+    ],
+    "ret": "Int",
+    "tests": 6,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_24",
+    "name": "firstEvenOddDifference",
+    "params": [
+      {
+        "param_name": "a",
+        "param_type": "Array Int"
+      }
+    ],
+    "ret": "Int",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_25",
+    "name": "sumAndAverage",
+    "params": [
+      {
+        "param_name": "n",
+        "param_type": "Nat"
+      }
+    ],
+    "ret": "Int × Float",
+    "tests": 4,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_26",
+    "name": "isEven",
+    "params": [
+      {
+        "param_name": "n",
+        "param_type": "Int"
+      }
+    ],
+    "ret": "Bool",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_27",
+    "name": "findFirstRepeatedChar",
+    "params": [
+      {
+        "param_name": "s",
+        "param_type": "String"
+      }
+    ],
+    "ret": "Option Char",
+    "tests": 6,
+    "status": "excluded",
+    "notes": [],
+    "error": "corpus/Corpus/Verina/verina_basic_27.lean:39:9: error(lean.unknownIdentifier): Unknown constant `Std.HashSet.empty`"
+  },
+  {
+    "id": "verina_basic_28",
+    "name": "isPrime",
+    "params": [
+      {
+        "param_name": "n",
+        "param_type": "Nat"
+      }
+    ],
+    "ret": "Bool",
+    "tests": 8,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_29",
+    "name": "removeElement",
+    "params": [
+      {
+        "param_name": "s",
+        "param_type": "Array Int"
+      },
+      {
+        "param_name": "k",
+        "param_type": "Nat"
+      }
+    ],
+    "ret": "Array Int",
+    "tests": 4,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_30",
+    "name": "elementWiseModulo",
+    "params": [
+      {
+        "param_name": "a",
+        "param_type": "Array Int"
+      },
+      {
+        "param_name": "b",
+        "param_type": "Array Int"
+      }
+    ],
+    "ret": "Array Int",
+    "tests": 3,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_31",
+    "name": "toUppercase",
+    "params": [
+      {
+        "param_name": "s",
+        "param_type": "String"
+      }
+    ],
+    "ret": "String",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_32",
+    "name": "swapFirstAndLast",
+    "params": [
+      {
+        "param_name": "a",
+        "param_type": "Array Int"
+      }
+    ],
+    "ret": "Array Int",
+    "tests": 4,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped",
+      "dropped import Mathlib"
+    ]
+  },
+  {
+    "id": "verina_basic_33",
+    "name": "smallestMissingNumber",
+    "params": [
+      {
+        "param_name": "s",
+        "param_type": "List Nat"
+      }
+    ],
+    "ret": "Nat",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_34",
+    "name": "findEvenNumbers",
+    "params": [
+      {
+        "param_name": "arr",
+        "param_type": "Array Int"
+      }
+    ],
+    "ret": "Array Int",
+    "tests": 6,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_35",
+    "name": "MoveZeroesToEnd",
+    "params": [
+      {
+        "param_name": "arr",
+        "param_type": "Array Int"
+      }
+    ],
+    "ret": "Array Int",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_36",
+    "name": "replaceWithColon",
+    "params": [
+      {
+        "param_name": "s",
+        "param_type": "String"
+      }
+    ],
+    "ret": "String",
+    "tests": 4,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_37",
+    "name": "findFirstOccurrence",
+    "params": [
+      {
+        "param_name": "arr",
+        "param_type": "Array Int"
+      },
+      {
+        "param_name": "target",
+        "param_type": "Int"
+      }
+    ],
+    "ret": "Int",
+    "tests": 6,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_38",
+    "name": "allCharactersSame",
+    "params": [
+      {
+        "param_name": "s",
+        "param_type": "String"
+      }
+    ],
+    "ret": "Bool",
+    "tests": 6,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_39",
+    "name": "rotateRight",
+    "params": [
+      {
+        "param_name": "l",
+        "param_type": "List Int"
+      },
+      {
+        "param_name": "n",
+        "param_type": "Nat"
+      }
+    ],
+    "ret": "List Int",
+    "tests": 4,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_40",
+    "name": "secondSmallest",
+    "params": [
+      {
+        "param_name": "s",
+        "param_type": "Array Int"
+      }
+    ],
+    "ret": "Int",
+    "tests": 6,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_41",
+    "name": "hasOnlyOneDistinctElement",
+    "params": [
+      {
+        "param_name": "a",
+        "param_type": "Array Int"
+      }
+    ],
+    "ret": "Bool",
+    "tests": 6,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_42",
+    "name": "countDigits",
+    "params": [
+      {
+        "param_name": "s",
+        "param_type": "String"
+      }
+    ],
+    "ret": "Nat",
+    "tests": 7,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_43",
+    "name": "sumOfFourthPowerOfOddNumbers",
+    "params": [
+      {
+        "param_name": "n",
+        "param_type": "Nat"
+      }
+    ],
+    "ret": "Nat",
+    "tests": 6,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_44",
+    "name": "isOddAtIndexOdd",
+    "params": [
+      {
+        "param_name": "a",
+        "param_type": "Array Int"
+      }
+    ],
+    "ret": "Bool",
+    "tests": 7,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_45",
+    "name": "findProduct",
+    "params": [
+      {
+        "param_name": "lst",
+        "param_type": "List Int"
+      }
+    ],
+    "ret": "Int",
+    "tests": 3,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_46",
+    "name": "lastPosition",
+    "params": [
+      {
+        "param_name": "arr",
+        "param_type": "Array Int"
+      },
+      {
+        "param_name": "elem",
+        "param_type": "Int"
+      }
+    ],
+    "ret": "Int",
+    "tests": 7,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_47",
+    "name": "arraySum",
+    "params": [
+      {
+        "param_name": "a",
+        "param_type": "Array Int"
+      }
+    ],
+    "ret": "Int",
+    "tests": 4,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_48",
+    "name": "isPerfectSquare",
+    "params": [
+      {
+        "param_name": "n",
+        "param_type": "Nat"
+      }
+    ],
+    "ret": "Bool",
+    "tests": 10,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped",
+      "dropped import Mathlib"
+    ]
+  },
+  {
+    "id": "verina_basic_49",
+    "name": "findFirstOdd",
+    "params": [
+      {
+        "param_name": "a",
+        "param_type": "Array Int"
+      }
+    ],
+    "ret": "Option Nat",
+    "tests": 6,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_50",
+    "name": "Abs",
+    "params": [
+      {
+        "param_name": "x",
+        "param_type": "Int"
+      }
+    ],
+    "ret": "Int",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped",
+      "dropped import Mathlib"
+    ]
+  },
+  {
+    "id": "verina_basic_51",
+    "name": "BinarySearch",
+    "params": [
+      {
+        "param_name": "a",
+        "param_type": "Array Int"
+      },
+      {
+        "param_name": "key",
+        "param_type": "Int"
+      }
+    ],
+    "ret": "Nat",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_52",
+    "name": "BubbleSort",
+    "params": [
+      {
+        "param_name": "a",
+        "param_type": "Array Int"
+      }
+    ],
+    "ret": "Array Int",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_53",
+    "name": "CalSum",
+    "params": [
+      {
+        "param_name": "N",
+        "param_type": "Nat"
+      }
+    ],
+    "ret": "Nat",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_54",
+    "name": "CanyonSearch",
+    "params": [
+      {
+        "param_name": "a",
+        "param_type": "Array Int"
+      },
+      {
+        "param_name": "b",
+        "param_type": "Array Int"
+      }
+    ],
+    "ret": "Nat",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_55",
+    "name": "Compare",
+    "params": [
+      {
+        "param_name": "a",
+        "param_type": "Int"
+      },
+      {
+        "param_name": "b",
+        "param_type": "Int"
+      }
+    ],
+    "ret": "Bool",
+    "tests": 2,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_56",
+    "name": "copy",
+    "params": [
+      {
+        "param_name": "src",
+        "param_type": "Array Int"
+      },
+      {
+        "param_name": "sStart",
+        "param_type": "Nat"
+      },
+      {
+        "param_name": "dest",
+        "param_type": "Array Int"
+      },
+      {
+        "param_name": "dStart",
+        "param_type": "Nat"
+      },
+      {
+        "param_name": "len",
+        "param_type": "Nat"
+      }
+    ],
+    "ret": "Array Int",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_57",
+    "name": "CountLessThan",
+    "params": [
+      {
+        "param_name": "numbers",
+        "param_type": "Array Int"
+      },
+      {
+        "param_name": "threshold",
+        "param_type": "Int"
+      }
+    ],
+    "ret": "Nat",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_58",
+    "name": "double_array_elements",
+    "params": [
+      {
+        "param_name": "s",
+        "param_type": "Array Int"
+      }
+    ],
+    "ret": "Array Int",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_59",
+    "name": "DoubleQuadruple",
+    "params": [
+      {
+        "param_name": "x",
+        "param_type": "Int"
+      }
+    ],
+    "ret": "(Int × Int)",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_60",
+    "name": "FindEvenNumbers",
+    "params": [
+      {
+        "param_name": "arr",
+        "param_type": "Array Int"
+      }
+    ],
+    "ret": "Array Int",
+    "tests": 7,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_61",
+    "name": "allDigits",
+    "params": [
+      {
+        "param_name": "s",
+        "param_type": "String"
+      }
+    ],
+    "ret": "Bool",
+    "tests": 5,
+    "status": "excluded",
+    "notes": [],
+    "error": "corpus/Corpus/Verina/verina_basic_61.lean:32:18: error: Invalid field notation: Function `String.Iterator.curr` does not have a usable parameter of type `String.Iterator` for which to substitute `it`\n\nNote: Such a parameter must be explicit, or implicit with a unique name, to be used by field notation\ncorpus/Corpus/Verina/verina_basic_61.lean:35:13: error: Invalid field notation: Function `String.Iterator.next` does not have a usable parameter of type `String.Iterator` for which to substitute `it`\n\nNote: Such a parameter must be explicit, or implicit with a unique name, to be used by field notation\ncorpus/Corpus/Verina/verina_basic_61.lean:28:10: error: fail to show termination for\n  allDigits.loop\nwith errors\nfailed to infer structural recursion:"
+  },
+  {
+    "id": "verina_basic_62",
+    "name": "Find",
+    "params": [
+      {
+        "param_name": "a",
+        "param_type": "Array Int"
+      },
+      {
+        "param_name": "key",
+        "param_type": "Int"
+      }
+    ],
+    "ret": "Int",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_63",
+    "name": "has_close_elements",
+    "params": [
+      {
+        "param_name": "numbers",
+        "param_type": "List Float"
+      },
+      {
+        "param_name": "threshold",
+        "param_type": "Float"
+      }
+    ],
+    "ret": "Bool",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_64",
+    "name": "insert",
+    "params": [
+      {
+        "param_name": "oline",
+        "param_type": "Array Char"
+      },
+      {
+        "param_name": "l",
+        "param_type": "Nat"
+      },
+      {
+        "param_name": "nl",
+        "param_type": "Array Char"
+      },
+      {
+        "param_name": "p",
+        "param_type": "Nat"
+      },
+      {
+        "param_name": "atPos",
+        "param_type": "Nat"
+      }
+    ],
+    "ret": "Array Char",
+    "tests": 5,
+    "status": "excluded",
+    "notes": [],
+    "error": "corpus/Corpus/Verina/verina_basic_64.lean:27:16: error(lean.unknownIdentifier): Unknown constant `Array.mkArray`\ncorpus/Corpus/Verina/verina_basic_64.lean:51:19: error: ambiguous identifier ``insert`, possible interpretations: [Insert.insert, insert]"
+  },
+  {
+    "id": "verina_basic_65",
+    "name": "SquareRoot",
+    "params": [
+      {
+        "param_name": "N",
+        "param_type": "Nat"
+      }
+    ],
+    "ret": "Nat",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_66",
+    "name": "ComputeIsEven",
+    "params": [
+      {
+        "param_name": "x",
+        "param_type": "Int"
+      }
+    ],
+    "ret": "Bool",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped",
+      "dropped import Mathlib"
+    ]
+  },
+  {
+    "id": "verina_basic_67",
+    "name": "IsPalindrome",
+    "params": [
+      {
+        "param_name": "x",
+        "param_type": "List Char"
+      }
+    ],
+    "ret": "Bool",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_68",
+    "name": "LinearSearch",
+    "params": [
+      {
+        "param_name": "a",
+        "param_type": "Array Int"
+      },
+      {
+        "param_name": "e",
+        "param_type": "Int"
+      }
+    ],
+    "ret": "Nat",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped",
+      "dropped import Mathlib"
+    ]
+  },
+  {
+    "id": "verina_basic_69",
+    "name": "LinearSearch",
+    "params": [
+      {
+        "param_name": "a",
+        "param_type": "Array Int"
+      },
+      {
+        "param_name": "e",
+        "param_type": "Int"
+      }
+    ],
+    "ret": "Nat",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_70",
+    "name": "LinearSearch3",
+    "params": [
+      {
+        "param_name": "a",
+        "param_type": "Array Int"
+      },
+      {
+        "param_name": "P",
+        "param_type": "Int -> Bool"
+      }
+    ],
+    "ret": "Nat",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_71",
+    "name": "LongestCommonPrefix",
+    "params": [
+      {
+        "param_name": "str1",
+        "param_type": "List Char"
+      },
+      {
+        "param_name": "str2",
+        "param_type": "List Char"
+      }
+    ],
+    "ret": "List Char",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_72",
+    "name": "append",
+    "params": [
+      {
+        "param_name": "a",
+        "param_type": "Array Int"
+      },
+      {
+        "param_name": "b",
+        "param_type": "Int"
+      }
+    ],
+    "ret": "Array Int",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_73",
+    "name": "Match",
+    "params": [
+      {
+        "param_name": "s",
+        "param_type": "String"
+      },
+      {
+        "param_name": "p",
+        "param_type": "String"
+      }
+    ],
+    "ret": "Bool",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_74",
+    "name": "maxArray",
+    "params": [
+      {
+        "param_name": "a",
+        "param_type": "Array Int"
+      }
+    ],
+    "ret": "Int",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_75",
+    "name": "minArray",
+    "params": [
+      {
+        "param_name": "a",
+        "param_type": "Array Int"
+      }
+    ],
+    "ret": "Int",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_76",
+    "name": "myMin",
+    "params": [
+      {
+        "param_name": "x",
+        "param_type": "Int"
+      },
+      {
+        "param_name": "y",
+        "param_type": "Int"
+      }
+    ],
+    "ret": "Int",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_77",
+    "name": "modify_array_element",
+    "params": [
+      {
+        "param_name": "arr",
+        "param_type": "Array (Array Nat)"
+      },
+      {
+        "param_name": "index1",
+        "param_type": "Nat"
+      },
+      {
+        "param_name": "index2",
+        "param_type": "Nat"
+      },
+      {
+        "param_name": "val",
+        "param_type": "Nat"
+      }
+    ],
+    "ret": "Array (Array Nat)",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_78",
+    "name": "MultipleReturns",
+    "params": [
+      {
+        "param_name": "x",
+        "param_type": "Int"
+      },
+      {
+        "param_name": "y",
+        "param_type": "Int"
+      }
+    ],
+    "ret": "(Int × Int)",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_79",
+    "name": "onlineMax",
+    "params": [
+      {
+        "param_name": "a",
+        "param_type": "Array Int"
+      },
+      {
+        "param_name": "x",
+        "param_type": "Nat"
+      }
+    ],
+    "ret": "Int × Nat",
+    "tests": 7,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_80",
+    "name": "only_once",
+    "params": [
+      {
+        "param_name": "a",
+        "param_type": "Array Int"
+      },
+      {
+        "param_name": "key",
+        "param_type": "Int"
+      }
+    ],
+    "ret": "Bool",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_81",
+    "name": "DivisionFunction",
+    "params": [
+      {
+        "param_name": "x",
+        "param_type": "Nat"
+      },
+      {
+        "param_name": "y",
+        "param_type": "Nat"
+      }
+    ],
+    "ret": "Int × Int",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped",
+      "dropped import Mathlib"
+    ]
+  },
+  {
+    "id": "verina_basic_82",
+    "name": "remove_front",
+    "params": [
+      {
+        "param_name": "a",
+        "param_type": "Array Int"
+      }
+    ],
+    "ret": "Array Int",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_83",
+    "name": "concat",
+    "params": [
+      {
+        "param_name": "a",
+        "param_type": "Array Int"
+      },
+      {
+        "param_name": "b",
+        "param_type": "Array Int"
+      }
+    ],
+    "ret": "Array Int",
+    "tests": 5,
+    "status": "excluded",
+    "notes": [],
+    "error": "corpus/Corpus/Verina/verina_basic_83.lean:34:10: error(lean.unknownIdentifier): Unknown constant `Array.mkArray`"
+  },
+  {
+    "id": "verina_basic_84",
+    "name": "replace",
+    "params": [
+      {
+        "param_name": "arr",
+        "param_type": "Array Int"
+      },
+      {
+        "param_name": "k",
+        "param_type": "Int"
+      }
+    ],
+    "ret": "Array Int",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_85",
+    "name": "reverse",
+    "params": [
+      {
+        "param_name": "a",
+        "param_type": "Array Int"
+      }
+    ],
+    "ret": "Array Int",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_86",
+    "name": "rotate",
+    "params": [
+      {
+        "param_name": "a",
+        "param_type": "Array Int"
+      },
+      {
+        "param_name": "offset",
+        "param_type": "Int"
+      }
+    ],
+    "ret": "Array Int",
+    "tests": 6,
+    "status": "excluded",
+    "notes": [],
+    "error": "corpus/Corpus/Verina/verina_basic_86.lean:21:4: error: Tactic `simp` failed with a nested error:\nmaximum recursion depth has been reached\nuse `set_option maxRecDepth <num>` to increase limit\nuse `set_option diagnostics true` to get diagnostic information\ncorpus/Corpus/Verina/verina_basic_86.lean:36:12: error(lean.unknownIdentifier): Unknown constant `Array.mkArray`\ncorpus/Corpus/Verina/verina_basic_86.lean:37:2: error(lean.unknownIdentifier): Unknown identifier `rotateAux`"
+  },
+  {
+    "id": "verina_basic_87",
+    "name": "SelectionSort",
+    "params": [
+      {
+        "param_name": "a",
+        "param_type": "Array Int"
+      }
+    ],
+    "ret": "Array Int",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_88",
+    "name": "ToArray",
+    "params": [
+      {
+        "param_name": "xs",
+        "param_type": "List Int"
+      }
+    ],
+    "ret": "Array Int",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_89",
+    "name": "SetToSeq",
+    "params": [
+      {
+        "param_name": "s",
+        "param_type": "List Int"
+      }
+    ],
+    "ret": "List Int",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_90",
+    "name": "SlopeSearch",
+    "params": [
+      {
+        "param_name": "a",
+        "param_type": "Array (Array Int)"
+      },
+      {
+        "param_name": "key",
+        "param_type": "Int"
+      }
+    ],
+    "ret": "(Int × Int)",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_91",
+    "name": "Swap",
+    "params": [
+      {
+        "param_name": "X",
+        "param_type": "Int"
+      },
+      {
+        "param_name": "Y",
+        "param_type": "Int"
+      }
+    ],
+    "ret": "Int × Int",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_92",
+    "name": "SwapArithmetic",
+    "params": [
+      {
+        "param_name": "X",
+        "param_type": "Int"
+      },
+      {
+        "param_name": "Y",
+        "param_type": "Int"
+      }
+    ],
+    "ret": "(Int × Int)",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_93",
+    "name": "SwapBitvectors",
+    "params": [
+      {
+        "param_name": "X",
+        "param_type": "UInt8"
+      },
+      {
+        "param_name": "Y",
+        "param_type": "UInt8"
+      }
+    ],
+    "ret": "UInt8 × UInt8",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_94",
+    "name": "iter_copy",
+    "params": [
+      {
+        "param_name": "s",
+        "param_type": "Array Int"
+      }
+    ],
+    "ret": "Array Int",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_95",
+    "name": "swap",
+    "params": [
+      {
+        "param_name": "arr",
+        "param_type": "Array Int"
+      },
+      {
+        "param_name": "i",
+        "param_type": "Int"
+      },
+      {
+        "param_name": "j",
+        "param_type": "Int"
+      }
+    ],
+    "ret": "Array Int",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_96",
+    "name": "SwapSimultaneous",
+    "params": [
+      {
+        "param_name": "X",
+        "param_type": "Int"
+      },
+      {
+        "param_name": "Y",
+        "param_type": "Int"
+      }
+    ],
+    "ret": "Int × Int",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_97",
+    "name": "TestArrayElements",
+    "params": [
+      {
+        "param_name": "a",
+        "param_type": "Array Int"
+      },
+      {
+        "param_name": "j",
+        "param_type": "Nat"
+      }
+    ],
+    "ret": "Array Int",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_98",
+    "name": "Triple",
+    "params": [
+      {
+        "param_name": "x",
+        "param_type": "Int"
+      }
+    ],
+    "ret": "Int",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_99",
+    "name": "Triple",
+    "params": [
+      {
+        "param_name": "x",
+        "param_type": "Int"
+      }
+    ],
+    "ret": "Int",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped",
+      "dropped import Mathlib"
+    ]
+  },
+  {
+    "id": "verina_basic_100",
+    "name": "Triple",
+    "params": [
+      {
+        "param_name": "x",
+        "param_type": "Int"
+      }
+    ],
+    "ret": "Int",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped",
+      "dropped import Mathlib"
+    ]
+  },
+  {
+    "id": "verina_basic_101",
+    "name": "Triple",
+    "params": [
+      {
+        "param_name": "x",
+        "param_type": "Int"
+      }
+    ],
+    "ret": "Int",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_102",
+    "name": "twoSum",
+    "params": [
+      {
+        "param_name": "nums",
+        "param_type": "Array Int"
+      },
+      {
+        "param_name": "target",
+        "param_type": "Int"
+      }
+    ],
+    "ret": "(Nat × Nat)",
+    "tests": 7,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_103",
+    "name": "UpdateElements",
+    "params": [
+      {
+        "param_name": "a",
+        "param_type": "Array Int"
+      }
+    ],
+    "ret": "Array Int",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_104",
+    "name": "update_map",
+    "params": [
+      {
+        "param_name": "m1",
+        "param_type": "Map Int Int"
+      },
+      {
+        "param_name": "m2",
+        "param_type": "Map Int Int"
+      }
+    ],
+    "ret": "Map Int Int",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_105",
+    "name": "arrayProduct",
+    "params": [
+      {
+        "param_name": "a",
+        "param_type": "Array Int"
+      },
+      {
+        "param_name": "b",
+        "param_type": "Array Int"
+      }
+    ],
+    "ret": "Array Int",
+    "tests": 5,
+    "status": "excluded",
+    "notes": [],
+    "error": "corpus/Corpus/Verina/verina_basic_105.lean:35:11: error(lean.unknownIdentifier): Unknown constant `Array.mkArray`"
+  },
+  {
+    "id": "verina_basic_106",
+    "name": "arraySum",
+    "params": [
+      {
+        "param_name": "a",
+        "param_type": "Array Int"
+      },
+      {
+        "param_name": "b",
+        "param_type": "Array Int"
+      }
+    ],
+    "ret": "Array Int",
+    "tests": 5,
+    "status": "excluded",
+    "notes": [],
+    "error": "corpus/Corpus/Verina/verina_basic_106.lean:31:13: error(lean.unknownIdentifier): Unknown constant `Array.mkArray`"
+  },
+  {
+    "id": "verina_basic_107",
+    "name": "ComputeAvg",
+    "params": [
+      {
+        "param_name": "a",
+        "param_type": "Int"
+      },
+      {
+        "param_name": "b",
+        "param_type": "Int"
+      }
+    ],
+    "ret": "Int",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  },
+  {
+    "id": "verina_basic_108",
+    "name": "below_zero",
+    "params": [
+      {
+        "param_name": "operations",
+        "param_type": "List Int"
+      }
+    ],
+    "ret": "(Array Int × Bool)",
+    "tests": 5,
+    "status": "ok",
+    "notes": [
+      "postcondition and proof dropped"
+    ]
+  }
+]
