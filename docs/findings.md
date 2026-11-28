@@ -33,7 +33,15 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
   Ruby and Python, squeeze `__` in identifiers (`List.findIdx?.go`), and
   print `if c { true } else { false }` and `match xs { [] => true, _ =>
   false }` as conditions (clippy `needless_bool`; the `Decidable`-as-`Bool`
-  fix produces them).
+  fix produces them). Corpus rerun with all six languages and Rust's
+  checker (`cargo clippy -D warnings`): the first run gave Rust 118/170
+  (10 `check` failures, behaviour correct): 3 unused `Nat` imports (a bare
+  literal registered the import; fixed) and 7 style lints on shapes that
+  mirror the user's Lean source (identical branches, `let x := e; x`, a
+  hand-written `Option.map`, nested `if`s), now allowed in the generated
+  lib.rs with correctness lints still on. Rerun (~24 min): **TS, Ruby,
+  Python, Java, Go, Rust: 128/170 each, 0 failures**, 42 skipped (38 not
+  lowered, 4 not runnable by the harness).
 - **Corpus measurement (2026-11-28): VERINA.** `bin/corpus` (not in
   bin/test; ~28 min on 2 cores with the checkers and Python) runs leanto on 170 of VERINA's 189 Lean 4 tasks
   (Apache-2.0, vendored in corpus/; 19 excluded for v4.18→v4.36 API drift,
