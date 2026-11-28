@@ -182,6 +182,61 @@ drop packets by hand. Build it with `demo/raft/build out.html` and open the
 file in a browser. Every protocol decision and safety check on the page is
 generated code.
 
+## Examples
+
+Besides Billing, [Paxos](Examples/Paxos.lean) and [Raft](Examples/Raft.lean)
+(above), each with Lean-computed vectors replayed in all six languages and
+specs proved in [`Proofs/`](Proofs/):
+
+### Semantic versioning
+
+[`Examples/Semver.lean`](Examples/Semver.lean): `Version.parse` (the semver
+2.0.0 grammar: no leading zeros, `-pre.release`, `+build`), `Version.compare`
+(precedence), `Version.toString`, and `satisfies range v` for npm-style
+ranges (`>=1.2.0 <2.0.0`, `^1.2.3`, `~1.2.3`, `=`, `||`; full versions only,
+no `1.x`; pre-releases compare by precedence, without npm's extra
+same-tuple rule). Vectors: 69 parses, 1,024 comparisons, 999 range checks.
+
+**Spec** ([`Specs/Semver.lean`](Specs/Semver.lean)): `compare` is a total
+preorder (`Std.TransCmp`) whose `.eq` is exactly equal major, minor, patch
+and pre-release, and a pre-release ranks below its release; numbers and
+identifiers print and parse back. (The whole-string parse/print round trip
+is stated but not proved: `String.splitOn` has no library lemmas. The
+vectors check it.)
+
+```python
+def comparator_test(c: Comparator, v: Version) -> bool:
+    o = version_compare(v, c.version)
+    x2 = c.op
+    match x2:
+        case "lt":
+            return ordering_is_lt(o)
+        case "le":
+            return ordering_is_le(o)
+        ...
+```
+
+### Observed-remove set (CRDT)
+
+[`Examples/ORSet.lean`](Examples/ORSet.lean): replicas of a set of strings
+that add and remove independently and merge states in any order. Each add
+carries a unique tag (replica id, counter); the state is two `Std.HashSet`s
+of `(element, tag)`: every add seen, and every add seen removed. Vectors:
+120 seeded runs of 1 to 4 replicas (2,964 adds, removes and merges); every
+language ends with Lean's element sets.
+
+**Spec** ([`Specs/ORSet.lean`](Specs/ORSet.lean)): `merge` is commutative,
+associative and idempotent up to set equality (and respected by every
+observation); an add survives any concurrent remove that had not seen its
+tag, while a remove deletes every add it had seen; and in every execution
+tags are unique, so add-wins holds between any two replicas.
+
+```rust
+pub fn state_merge(a: State, b: State) -> State {
+    State { adds: a.adds.union(&b.adds), removed: a.removed.union(&b.removed) }
+}
+```
+
 ## What doesn't work yet
 
 From the corpus (7 of 170 programs do not translate):
@@ -190,8 +245,12 @@ From the corpus (7 of 170 programs do not translate):
   (`toList`, `fold`, `keys`, `for` over a map): rejected with an error
   naming the operation, because Lean's order comes from its hash table
   layout and history, which host maps do not reproduce. Membership,
-  insertion, removal and size work. Keep a list of the keys alongside the
-  map instead (4 programs).
+  insertion, removal, size, `∪`, `∩`, `\`, `filter`, `all`, `any`, `==`,
+  `ofList` and `insertMany` work, keys can be pairs, structures and enums,
+  and `toList`/`keys`/`values` are allowed when the list only reaches
+  order-blind consumers (`HashSet.ofList (s.toList.map f)`, `any`,
+  `length`). Otherwise keep a list of the keys alongside the map (4
+  programs).
 - **`Float`** (2 programs; excluded on purpose, see below).
 - **Structures with instance parameters** (`structure Map (K V) [BEq K]`,
   a dependent type; 1 program).

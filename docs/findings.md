@@ -7,6 +7,61 @@ written: before 2026-11-28 the test inputs (Spike, Lib, Classes, Numbers,
 Collections, Regress, Edge, EdgeClosures, Unsupported) lived in `Examples/`
 and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
 
+- **Semver and OR-Set showcases, and the leanto work they needed
+  (2026-11-28).** Two new examples with Lean-computed vectors replayed in
+  all six languages and proofs (README "Examples"). Leanto fixes, each
+  general and with Fixtures cases:
+  - *Set algebra*: `HashSet`/`HashMap` `∪`, `∩`, `\`, `filter`, `all`,
+    `any`, set `==`, `ofList`/`ofArray`, `insertMany` (from a `List` or an
+    `Array`) are primitives in all six backends; `HashMap.union` keeps the
+    second map's value, `∩`/`\` the first's entries, `HashMap.ofList` the
+    last value (all checked against Lean). A partial application of a
+    typed or table primitive (`probe.map s.contains`) printed as a raw
+    `rt.map_contains(u)`; it is now eta-expanded.
+  - *Keys by value*: pairs, structures (no type parameters) and enums of key
+    types are valid keys. Ruby (`Data`), Python (frozen dataclasses,
+    tuples), Java (records) and Go (comparable structs: `rt.Nat` is a
+    comparable value) needed nothing. TS: `rt.ValueMap`, a `Map` subclass
+    keyed by a canonical string of the value, used as soon as a key is an
+    object (a plain `Map` keyed by an interface compares identity, so a
+    point inserted twice counted twice). Rust: `Map` is a `BTreeMap`, so
+    generated types now derive `PartialOrd, Ord`. Assumption, documented
+    in Lower: the key's `BEq` is structural (`deriving BEq`).
+  - *Iteration whose order cannot matter*: `HashSet.toList` and
+    `HashMap.keys/toList/values` lower to host-order lists when a dataflow
+    check (`Lower.orderFreeLets`) shows the list only reaches
+    `HashSet.ofList`/`insertMany`, `length`, `any`, `all`,
+    `contains`/`elem` or `isEmpty`, possibly through `map`/`filter`/
+    `filterMap`. `List.sum` is not a sink (a user `Add` need not commute).
+    The four corpus tasks still fail: they iterate inside loops (stored
+    LCNF, already inlined to folds), fold to a maximum or `find?`.
+  - *Strings*: no string ordering existed. `String.decidableLT` is
+    `string_lt` (code point order: JS and Java compare UTF-16 units, so
+    their runtimes walk code points; Ruby, Go and Rust compare UTF-8 bytes,
+    which is the same order), `String.decLE` is `¬ b < a`, and
+    `String.compare` (an `@[extern]` specified on UTF-8 bytes) is
+    redirected to `Leanto.Impl.stringCompare`, a Lean definition lowered
+    like library code: a small, general mechanism for externs.
+    `String.isEmpty` is `s == ""`.
+  - *Do-blocks*: the stored LCNF inlines `splitOn` to
+    `splitOnAux s sep 0 0 0 []`; Lower recognises exactly that call, also
+    when the compiler replaced the `[]` by a `cases` discriminant known to
+    be `[]` in that branch. A type parameter passed on as an fvar (stored
+    specialisations over `Type u`, from `List.flatten`) was an "unbound
+    variable".
+  - *Printing*: IR folds `"a" == "b"` on literals and `if` on a literal
+    (the inlined `splitOn` guard, which tsc rejects as a comparison with no
+    overlap); TS prints `[a, ...[b, ...[]]]` as `[a, b]` (enum literals in
+    nested spreads lost their contextual type); Rust prints
+    `match o { None => return None, Some(x) => … }` as `let x = o?;` and
+    passes `f.as_ref()` to `Option::map` (two clippy lints).
+  - Proofs: Std's `TransCmp`/`compareLex`/`List.compareLex` instances gave
+    semver precedence's total preorder almost for free; `HashSet` lemmas
+    (`mem_union_iff`, `mem_diff_iff`, `mem_filter`, `any_eq_true_iff_
+    exists_mem`, with `deriving ReflBEq, LawfulBEq` on `Tag`) gave the
+    CRDT laws. Not proved: semver's whole-string parse/print round trip
+    (`String.splitOn` works on byte positions and has no lemmas); the
+    vector generator checks it on every valid input instead.
 - **Closing the corpus gaps (2026-11-28).** The five ranked gaps of the
   VERINA run, one at a time, each with Lean-computed cases in
   `tests/vectors/semantics.json` (now ~8,800) replayed in all six languages.
