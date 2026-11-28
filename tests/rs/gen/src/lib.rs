@@ -34,6 +34,7 @@ pub mod init {
         pub mod array {
             pub mod basic;
         }
+        pub mod cast;
         pub mod char {
             pub mod basic;
         }

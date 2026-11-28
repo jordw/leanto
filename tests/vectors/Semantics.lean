@@ -190,6 +190,14 @@ def cases : List Json := Id.run do
   for s in strings do
     let (k, a) := distinctChars s
     out := out.push (case "distinctChars" [.str s] (tup [n k, .bool a]))
+  for xs in [[], [7], [1, 2, 3], [5, 3, 10, 1]] do
+    let (r, d) := foldrOps xs
+    out := out.push (case "foldrOps" [tup (xs.map n)] (tup [tup (r.map n), n d]))
+  for xs in [[], [-3], [4, -1, 2 ^ 70]] do
+    let (m, z, z5, sq) := idxOps xs.toArray
+    let pr (p : Int × Nat) : Json := tup [i p.1, n p.2]
+    out := out.push (case "idxOps" [tup (xs.map i)]
+      (tup [tup (m.toList.map i), tup (z.map pr), tup (z5.toList.map pr), tup (sq.map n)]))
   for s in splitStrings do
     for sep in seps do
       out := out.push (case "strSplitOn" [.str s, .str sep] (tup ((strSplitOn s sep).map .str)))

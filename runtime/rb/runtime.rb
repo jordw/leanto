@@ -78,6 +78,15 @@ module Leanto
       dflt
     end
 
+    # `List.foldr f init xs`: from the right, without recursion.
+    def list_foldr(f, init, xs) = xs.reverse_each.reduce(init) { |acc, x| f.(x, acc) }
+
+    # `List.mapIdx`/`Array.mapIdx`: `f` gets each element's index.
+    def list_map_idx(f, xs) = xs.each_with_index.map { |x, i| f.(i, x) }.freeze
+
+    # `List.zipIdx xs n`: each element with its index plus `n`.
+    def list_zip_idx(xs, n) = xs.each_with_index.map { |x, i| [x, i + n].freeze }.freeze
+
     def head_d(xs, d) = xs.empty? ? d : xs[0]
 
     # `xs[i]!`: out of range, Lean panics (a message, then continues) and

@@ -4,9 +4,17 @@
 package basic
 
 import (
+	"leanto.gen/init/data/cast"
 	"leanto.gen/init/prelude"
 	"leanto.gen/rt"
 )
+
+// InstNatCastInt is Lean's `instNatCastInt` (Init/Data/Int/Basic.lean:63).
+func InstNatCastInt() cast.NatCast[rt.Int] {
+	return cast.NatCast[rt.Int]{NatCast: func(n rt.Nat) rt.Int {
+		return n.ToInt()
+	}}
+}
 
 // IntInstInhabited is Lean's `Int.instInhabited` (Init/Data/Int/Basic.lean:76).
 func IntInstInhabited() prelude.Inhabited[rt.Int] {

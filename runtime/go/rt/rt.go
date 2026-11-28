@@ -664,6 +664,33 @@ func Zip[A, B any](xs []A, ys []B) []Pair[A, B] {
 	return out
 }
 
+// Foldr is List.foldr: from the right, without recursion.
+func Foldr[A, B any](xs []A, init B, f func(A, B) B) B {
+	acc := init
+	for i := len(xs) - 1; i >= 0; i-- {
+		acc = f(xs[i], acc)
+	}
+	return acc
+}
+
+// MapIdx is List.mapIdx and Array.mapIdx: f gets each element's index.
+func MapIdx[A, B any](xs []A, f func(Nat, A) B) []B {
+	out := make([]B, len(xs))
+	for i, x := range xs {
+		out[i] = f(NatOf(uint64(i)), x)
+	}
+	return out
+}
+
+// ZipIdx is List.zipIdx xs n: each element with its index plus n.
+func ZipIdx[A any](xs []A, n Nat) []Pair[A, Nat] {
+	out := make([]Pair[A, Nat], len(xs))
+	for i, x := range xs {
+		out[i] = Pair[A, Nat]{Fst: x, Snd: n.Add(NatOf(uint64(i)))}
+	}
+	return out
+}
+
 func ZipWith[A, B, C any](xs []A, ys []B, f func(A, B) C) []C {
 	n := min(len(xs), len(ys))
 	out := make([]C, n)

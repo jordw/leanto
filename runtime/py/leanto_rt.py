@@ -75,6 +75,24 @@ def panic[A](msg: str, d: A) -> A:
     return d
 
 
+def list_foldr[A, B](f: Callable[[A, B], B], init: B, xs: tuple[A, ...]) -> B:
+    """`List.foldr f init xs`: from the right, without recursion."""
+    acc = init
+    for x in reversed(xs):
+        acc = f(x, acc)
+    return acc
+
+
+def list_map_idx[A, B](f: Callable[[int, A], B], xs: tuple[A, ...]) -> tuple[B, ...]:
+    """`List.mapIdx`/`Array.mapIdx`: `f` gets each element's index."""
+    return tuple(f(i, x) for i, x in enumerate(xs))
+
+
+def list_zip_idx[A](xs: tuple[A, ...], n: int) -> tuple[tuple[A, int], ...]:
+    """`List.zipIdx xs n`: each element with its index plus `n`."""
+    return tuple((x, i + n) for i, x in enumerate(xs))
+
+
 def string_split_on(s: str, sep: str) -> tuple[str, ...]:
     """`String.splitOn`: an empty separator gives `(s,)`; otherwise the parts
     between the leftmost non-overlapping occurrences."""

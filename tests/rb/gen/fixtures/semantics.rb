@@ -6,6 +6,7 @@ require_relative "../runtime"
 require_relative "../init/core"
 require_relative "../init/prelude"
 require_relative "../init/util"
+require_relative "../init/data/cast"
 require_relative "../init/data/char/basic"
 require_relative "../init/data/int/basic"
 require_relative "../init/data/list/basic"
@@ -19,7 +20,7 @@ module Fixtures
 
     module_function
 
-    # Lean: `List.foldl._at_.Fixtures.Semantics.captureLoop.spec_1` (Fixtures/Semantics.lean:191)
+    # Lean: `List.foldl._at_.Fixtures.Semantics.captureLoop.spec_1` (Fixtures/Semantics.lean:203)
     def capture_loop_foldl(x, x2)
       i = 0
       while true
@@ -33,7 +34,7 @@ module Fixtures
       end
     end
 
-    # Lean: `List.forIn'.loop._at_.Fixtures.Semantics.captureLoop.spec_2` (Fixtures/Semantics.lean:191)
+    # Lean: `List.forIn'.loop._at_.Fixtures.Semantics.captureLoop.spec_2` (Fixtures/Semantics.lean:203)
     def capture_loop_for_in_loop(xs, _as2, as_, b)
       i = 0
       while true
@@ -47,7 +48,7 @@ module Fixtures
       end
     end
 
-    # Lean: `List.forIn'.loop._at_.Fixtures.Semantics.closures.spec_0` (Fixtures/Semantics.lean:198)
+    # Lean: `List.forIn'.loop._at_.Fixtures.Semantics.closures.spec_0` (Fixtures/Semantics.lean:210)
     def closures_for_in_loop(_as2, as_, b)
       i = 0
       loop do
@@ -76,7 +77,7 @@ module Fixtures
       end
     end
 
-    # Lean: `List.forIn'.loop._at_.Fixtures.Semantics.selfRefs.spec_1` (Fixtures/Semantics.lean:207)
+    # Lean: `List.forIn'.loop._at_.Fixtures.Semantics.selfRefs.spec_1` (Fixtures/Semantics.lean:219)
     def self_refs_for_in_loop(as2, as_, b)
       if as_.empty?
         b
@@ -87,7 +88,7 @@ module Fixtures
       end
     end
 
-    # Lean: `List.mapTR.loop._at_.Fixtures.Semantics.captureLoop.spec_0` (Fixtures/Semantics.lean:191)
+    # Lean: `List.mapTR.loop._at_.Fixtures.Semantics.captureLoop.spec_0` (Fixtures/Semantics.lean:203)
     def capture_loop_map_tr_loop(y, a, a2, a3)
       i = 0
       while true
@@ -101,7 +102,7 @@ module Fixtures
       end
     end
 
-    # Lean: `List.mapTR.loop._at_.Fixtures.Semantics.closures.spec_1` (Fixtures/Semantics.lean:198)
+    # Lean: `List.mapTR.loop._at_.Fixtures.Semantics.closures.spec_1` (Fixtures/Semantics.lean:210)
     def closures_map_tr_loop(a, a2)
       i = 0
       while true
@@ -115,7 +116,7 @@ module Fixtures
       end
     end
 
-    # Lean: `List.mapTR.loop._at_.Fixtures.Semantics.selfRefs.spec_0` (Fixtures/Semantics.lean:207)
+    # Lean: `List.mapTR.loop._at_.Fixtures.Semantics.selfRefs.spec_0` (Fixtures/Semantics.lean:219)
     def self_refs_map_tr_loop(a, a2)
       i = 0
       while true
@@ -410,7 +411,19 @@ module Fixtures
       [Leanto::Rt.map_size(x7), Leanto::Rt.map_contains(x7, "a")]
     end
 
-    # Lean: `Fixtures.Semantics.pick` (Fixtures/Semantics.lean:178)
+    # Lean: `Fixtures.Semantics.foldrOps` (Fixtures/Semantics.lean:178)
+    def foldr_ops(xs)
+      [Leanto::Rt.list_foldr(->(x, acc) { Init::Data::List::Basic.list_append_tr(acc, [x, *[]]) }, [], xs), Leanto::Rt.list_foldr(->(x5, acc2) { Leanto::Rt.nat_sub(x5, acc2) }, 0, xs)]
+    end
+
+    # Lean: `Fixtures.Semantics.idxOps` (Fixtures/Semantics.lean:182)
+    def idx_ops(a)
+      x3 = Init::Data::Int::Basic.inst_nat_cast_int()
+      x8 = a
+      [Leanto::Rt.list_map_idx(->(i2, x4) { x4 * Init::Data::Cast.nat_cast(x3, i2) }, a), [Leanto::Rt.list_zip_idx(x8, 0), [Leanto::Rt.list_zip_idx(a, 5), Leanto::Rt.list_map_idx(->(i, _x) { i * i }, x8)]]]
+    end
+
+    # Lean: `Fixtures.Semantics.pick` (Fixtures/Semantics.lean:190)
     def pick(c, n)
       case c
       when :red
@@ -423,7 +436,7 @@ module Fixtures
       y * y + y
     end
 
-    # Lean: `Fixtures.Semantics.swapLoop` (Fixtures/Semantics.lean:186)
+    # Lean: `Fixtures.Semantics.swapLoop` (Fixtures/Semantics.lean:198)
     def swap_loop(x, x2, x3)
       while true
         if x == 0
@@ -436,26 +449,26 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Semantics.captureLoop` (Fixtures/Semantics.lean:191)
+    # Lean: `Fixtures.Semantics.captureLoop` (Fixtures/Semantics.lean:203)
     def capture_loop(xs)
       acc = 1
       capture_loop_for_in_loop(xs, xs, xs, acc)
     end
 
-    # Lean: `Fixtures.Semantics.closures` (Fixtures/Semantics.lean:198)
+    # Lean: `Fixtures.Semantics.closures` (Fixtures/Semantics.lean:210)
     def closures(xs)
       acc = 0
       fs = []
       closures_map_tr_loop(closures_for_in_loop(xs, xs, [acc, fs])[1], [])
     end
 
-    # Lean: `Fixtures.Semantics.selfRefs` (Fixtures/Semantics.lean:207)
+    # Lean: `Fixtures.Semantics.selfRefs` (Fixtures/Semantics.lean:219)
     def self_refs(xs)
       fs = []
       closures_map_tr_loop(self_refs_for_in_loop(xs, xs, fs), [])
     end
 
-    # Lean: `Fixtures.Semantics.addersOf` (Fixtures/Semantics.lean:214)
+    # Lean: `Fixtures.Semantics.addersOf` (Fixtures/Semantics.lean:226)
     def adders_of(x, x2)
       i = 0
       loop do
@@ -469,7 +482,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Semantics.pickersOf` (Fixtures/Semantics.lean:220)
+    # Lean: `Fixtures.Semantics.pickersOf` (Fixtures/Semantics.lean:232)
     def pickers_of(x, x2)
       i = 0
       loop do
@@ -490,17 +503,17 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Semantics.applyAll` (Fixtures/Semantics.lean:227)
+    # Lean: `Fixtures.Semantics.applyAll` (Fixtures/Semantics.lean:239)
     def apply_all(fs, y)
       fs.map { |x| x.(y) }
     end
 
-    # Lean: `Fixtures.Semantics.adders` (Fixtures/Semantics.lean:229)
+    # Lean: `Fixtures.Semantics.adders` (Fixtures/Semantics.lean:241)
     def adders(xs, y)
       apply_all(adders_of(xs, []), y)
     end
 
-    # Lean: `Fixtures.Semantics.pickers` (Fixtures/Semantics.lean:232)
+    # Lean: `Fixtures.Semantics.pickers` (Fixtures/Semantics.lean:244)
     def pickers(xs, y)
       apply_all(pickers_of(xs, []), y)
     end

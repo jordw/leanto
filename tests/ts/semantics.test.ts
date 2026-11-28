@@ -100,6 +100,8 @@ const fns: Record<string, (a: Json[]) => Json> = {
   panicChar: (a) => enc(S.panicChar(a[0] as string)),
   setOps: (a) => flat(S.setOps(nats(a[0]), nats(a[1])), 3),
   distinctChars: (a) => flat(S.distinctChars(a[0] as string), 2),
+  foldrOps: (a) => flat(S.foldrOps(nats(a[0])), 2),
+  idxOps: (a) => flat(S.idxOps(nats(a[0])), 4),
 };
 
 test("every vector of tests/vectors/semantics.json matches Lean", () => {

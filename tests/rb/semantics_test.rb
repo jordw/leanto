@@ -96,7 +96,9 @@ class SemanticsTest < Minitest::Test
     "panicTail" => ->(a) { enc(S.panic_tail(nats(a[0]))) },
     "panicChar" => ->(a) { enc(S.panic_char(a[0])) },
     "setOps" => ->(a) { flat(S.set_ops(nats(a[0]), nats(a[1])), 3) },
-    "distinctChars" => ->(a) { flat(S.distinct_chars(a[0]), 2) }
+    "distinctChars" => ->(a) { flat(S.distinct_chars(a[0]), 2) },
+    "foldrOps" => ->(a) { flat(S.foldr_ops(nats(a[0])), 2) },
+    "idxOps" => ->(a) { flat(S.idx_ops(nats(a[0])), 4) }
   }.freeze
 
   def test_every_vector_matches_lean

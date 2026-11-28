@@ -826,6 +826,22 @@ impl<T: Clone> List<T> {
         self.into_iter().zip(ys).collect()
     }
 
+    /// `List.foldr f init xs`: from the right, without recursion.
+    pub fn foldr<B>(self, init: B, mut f: impl FnMut(T, B) -> B) -> B {
+        let xs: Vec<T> = self.into_iter().collect();
+        xs.into_iter().rev().fold(init, |acc, x| f(x, acc))
+    }
+
+    /// `List.mapIdx`/`Array.mapIdx`: `f` gets each element's index.
+    pub fn map_idx<U>(self, mut f: impl FnMut(Nat, T) -> U) -> List<U> {
+        self.into_iter().enumerate().map(|(i, x)| f(Nat::from_usize(i), x)).collect()
+    }
+
+    /// `List.zipIdx xs n`: each element with its index plus `n`.
+    pub fn zip_idx(self, n: &Nat) -> List<(T, Nat)> {
+        self.into_iter().enumerate().map(|(i, x)| (x, n.clone() + Nat::from_usize(i))).collect()
+    }
+
     /// `List.zipWith f xs ys`: up to the shorter length.
     pub fn zip_with<U: Clone, V>(self, ys: List<U>, mut f: impl FnMut(T, U) -> V) -> List<V> {
         self.into_iter().zip(ys).map(|(x, y)| f(x, y)).collect()

@@ -508,6 +508,9 @@ partial def synthPrim (ctx : Ctx) (op : String) (as : List IR.Expr) : Option Ty 
   | "list_find" => (elemOf (arg 1)).map .option
   | "list_head" | "list_last" => (elemOf (arg 0)).map .option
   | "list_zip_with" => (fnRet (arg 0)).map .list
+  | "list_foldr" => (arg 1).orElse fun _ => fnRet (arg 0)
+  | "list_map_idx" => (fnRet (arg 0)).map .list
+  | "list_zip_idx" => (elemOf (arg 0)).map fun t => .list (.prod t .nat)
   | "list_partition" => (arg 1).map fun t => .prod t t
   | "list_zip" => do return .list (.prod (← elemOf (arg 0)) (← elemOf (arg 1)))
   | "list_replicate" => (arg 1).map .list
@@ -887,6 +890,9 @@ partial def prim (op : String) (as : List IR.Expr) (exp : Option Ty) (exact : Bo
     let et := (elemOf (s xs)).orElse fun _ => exp
     rtCall "HeadD" [← x xs (et.map .list), ← x d et]
   | "list_zip_with", [f, l, r] => rtCall "ZipWith" [← x l, ← x r, ← x f]
+  | "list_foldr", [f, init, l] => rtCall "Foldr" [← x l, ← x init exp, ← x f]
+  | "list_map_idx", [f, l] => rtCall "MapIdx" [← x l, ← x f]
+  | "list_zip_idx", [l, k] => rtCall "ZipIdx" [← x l, ← a k (some .nat)]
   | "list_zip", [l, r] => rtCall "Zip" [← x l, ← x r]
   | "list_partition", [p, xs] => rtCall "Partition" [← x xs, ← x p]
   | "list_take", [n, xs] => rtCall "Take" [← x xs listT, ← a n (some .nat)]

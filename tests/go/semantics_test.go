@@ -134,6 +134,14 @@ func semRun(fn string, a []any) (res any, ok bool) {
 		return semantics.SetOps(ints(0), ints(1)), true
 	case "distinctChars":
 		return semantics.DistinctChars(str(0)), true
+	case "foldrOps":
+		return semantics.FoldrOps(natList(0)), true
+	case "idxOps":
+		ints := []rt.Int{}
+		for _, s := range a[0].([]any) {
+			ints = append(ints, rt.IntFromString(s.(string)))
+		}
+		return semantics.IdxOps(ints), true
 	case "natArith":
 		return semantics.NatArith(nat(0), nat(1)), true
 	case "natCmp":

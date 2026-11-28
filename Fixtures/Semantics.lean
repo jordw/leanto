@@ -170,6 +170,18 @@ the order of the elements. -/
     seen := seen.insert c
   return (seen.size, seen.contains 'a')
 
+/-! ## Library functions mapped natively
+
+Written over `Id` monads (`Array.mapIdxM`) or with `Type u` arguments
+(`Array.foldr`, behind `List.foldrTR`) in Lean's library. -/
+
+/-- Order-sensitive folds from the right (`Nat` subtraction truncates). -/
+@[leanto] def foldrOps (xs : List Nat) : List Nat × Nat :=
+  (xs.foldr (fun x acc => acc ++ [x]) [], xs.foldr (fun x acc => x - acc) 0)
+
+@[leanto] def idxOps (a : Array Int) : Array Int × List (Int × Nat) × Array (Int × Nat) × List Nat :=
+  (a.mapIdx (fun i x => x * i), a.toList.zipIdx, a.zipIdx 5, a.toList.mapIdx fun i _ => i * i)
+
 /-! ## Code shapes -/
 
 @[leanto] inductive Color where

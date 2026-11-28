@@ -75,6 +75,11 @@ def prims : List (Name × String) := [
   (``Array.replicate, "list_replicate"), (``Array.range, "list_range"),
   (``Array.getD, "array_get_d"),
   (``List.mergeSort, "list_merge_sort"),
+  -- written over `Id` monads (`mapIdxM`) or with `Type u` arguments
+  -- (`Array.foldr`) in the library: mapped natively
+  (``List.foldr, "list_foldr"), (``List.foldrTR, "list_foldr"),
+  (``Array.mapIdx, "list_map_idx"), (``List.mapIdx, "list_map_idx"),
+  (``List.zipIdx, "list_zip_idx"), (``List.zipIdxTR, "list_zip_idx"), (``Array.zipIdx, "list_zip_idx"),
   -- `Char` is a Unicode scalar value (docs/design.md §3.3); strings are
   -- mapped as whole-string operations, never through `String.Pos` (UTF-8
   -- byte offsets)

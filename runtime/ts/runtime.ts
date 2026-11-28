@@ -100,6 +100,23 @@ export function zipWith<A, B, C>(f: (a: A, b: B) => C, xs: readonly A[], ys: rea
   return out;
 }
 
+/** `List.foldr f init xs`: from the right, without recursion. */
+export function foldr<A, B>(f: (a: A, b: B) => B, init: B, xs: readonly A[]): B {
+  let acc = init;
+  for (let i = xs.length - 1; i >= 0; i--) acc = f(xs[i]!, acc);
+  return acc;
+}
+
+/** `List.mapIdx`/`Array.mapIdx`: `f` gets each element's index. */
+export function mapIdx<A, B>(f: (i: bigint, a: A) => B, xs: readonly A[]): readonly B[] {
+  return xs.map((x, i) => f(BigInt(i), x));
+}
+
+/** `List.zipIdx xs n`: each element with its index plus `n`. */
+export function zipIdx<A>(xs: readonly A[], n: bigint): readonly (readonly [A, bigint])[] {
+  return xs.map((x, i) => [x, BigInt(i) + n] as const);
+}
+
 /** `List.partition p xs`: (elements satisfying `p`, the rest), order kept. */
 export function partition<A>(p: (a: A) => boolean, xs: readonly A[]): readonly [readonly A[], readonly A[]] {
   const yes: A[] = [];

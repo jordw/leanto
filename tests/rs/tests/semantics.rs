@@ -170,6 +170,8 @@ fn run(f: &str, a: &[Value]) -> Option<Value> {
         "panicChar" => sem::panic_char(arg(a, 0).to_string()).json(),
         "setOps" => sem::set_ops(list(a, 0, int), list(a, 1, int)).json(),
         "distinctChars" => sem::distinct_chars(arg(a, 0).to_string()).json(),
+        "foldrOps" => sem::foldr_ops(nats(0)).json(),
+        "idxOps" => sem::idx_ops(list(a, 0, int)).json(),
         _ => return None,
     };
     Some(r)

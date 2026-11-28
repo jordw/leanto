@@ -761,6 +761,9 @@ partial def primTy (op : String) (as : List Expr) : PM (Option Ty) := do
     | some a, some b => return some (.list (.prod a b))
     | _, _ => return none
   | "list_zip_with", [f, _, _] => return (← retOf f).map .list
+  | "list_foldr", [_, init, _] => typeOf init
+  | "list_map_idx", [f, _] => return (← retOf f).map .list
+  | "list_zip_idx", [xs, _] => return (← elem xs).map fun t => .list (.prod t .nat)
   | "list_partition", [_, xs] => return (← typeOf xs).map fun t => .prod t t
   | "list_range", _ => return some (.list .nat)
   | "list_replicate", [_, a] => return (← typeOf a).map .list
@@ -1308,6 +1311,9 @@ partial def primP (op : String) (as : List Expr) (exp : Option Ty) : PM (String 
   | "list_partition", [p, xs] => return (s!"{← recv xs}.partition({← fnArg p})", 19)
   | "list_zip", [xs, ys] => return (s!"{← recv xs}.zip({← v ys})", 19)
   | "list_zip_with", [f, xs, ys] => return (s!"{← recv xs}.zip_with({← v ys}, {← fnArg f})", 19)
+  | "list_foldr", [f, init, xs] => return (s!"{← recv xs}.foldr({← v init exp}, {← fnArg f})", 19)
+  | "list_map_idx", [f, xs] => return (s!"{← recv xs}.map_idx({← fnArg f})", 19)
+  | "list_zip_idx", [xs, k] => return (s!"{← recv xs}.zip_idx({← rf k (some .nat)})", 19)
   | "list_take", [n, xs] => return (s!"{← recv xs}.take({← rf n Ty.nat})", 19)
   | "list_dropn", [n, xs] => return (s!"{← recv xs}.drop({← rf n Ty.nat})", 19)
   | "list_erase_idx", [xs, i] => return (s!"{← recv xs}.erase_idx({← rf i Ty.nat})", 19)

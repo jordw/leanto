@@ -1,6 +1,6 @@
 {
  "corpus": "VERINA (sunblaze-ucb/verina@66b3ce5)",
- "leanto": "2e0552f",
+ "leanto": "9c391f4",
  "seconds": 1438,
  "jobs": 2,
  "excluded": [
@@ -781,45 +781,46 @@
    "name": "isCleanPalindrome",
    "upstream": "ok",
    "tests": 5,
-   "lowered": false,
-   "errors": [
-    {
-     "loc": "Corpus/Verina/verina_advanced_19.lean:28:1",
-     "msg": "types as values (`Type u`) are not supported",
-     "in": "Array.foldr",
-     "via": [
-      "List.foldrTR",
-      "normalizeString"
-     ]
-    }
-   ],
+   "lowered": true,
+   "sig": {
+    "params": [
+     "string"
+    ],
+    "ret": "bool"
+   },
    "langs": {
     "ts": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 5,
+     "ms": 172
     },
     "rb": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 5,
+     "ms": 89
     },
     "java": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 5,
+     "ms": 83
     },
     "go": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 5,
+     "ms": 4
     },
     "py": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 5,
+     "ms": 43
     },
     "rs": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 5,
+     "ms": 2
     }
    },
-   "ms": 1711
+   "ms": 26272
   },
   {
    "id": "verina_advanced_20",
@@ -4240,44 +4241,49 @@
    "name": "containsConsecutiveNumbers",
    "upstream": "ok",
    "tests": 8,
-   "lowered": false,
-   "errors": [
-    {
-     "loc": "Corpus/Verina/verina_basic_15.lean:26:1",
-     "msg": "types as values (`Type u`) are not supported",
-     "in": "Array.mapIdx",
-     "via": [
-      "containsConsecutiveNumbers"
-     ]
-    }
-   ],
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "array"
+     }
+    ],
+    "ret": "bool"
+   },
    "langs": {
     "ts": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 8,
+     "ms": 114
     },
     "rb": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 8,
+     "ms": 81
     },
     "java": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 8,
+     "ms": 189
     },
     "go": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 8,
+     "ms": 2
     },
     "py": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 8,
+     "ms": 50
     },
     "rs": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 8,
+     "ms": 2
     }
    },
-   "ms": 2161
+   "ms": 26138
   },
   {
    "id": "verina_basic_16",
@@ -4424,44 +4430,49 @@
    "name": "isSorted",
    "upstream": "ok",
    "tests": 7,
-   "lowered": false,
-   "errors": [
-    {
-     "loc": "Corpus/Verina/verina_basic_19.lean:26:1",
-     "msg": "types as values (`Type u`) are not supported",
-     "in": "Array.mapIdx",
-     "via": [
-      "isSorted"
-     ]
-    }
-   ],
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "array"
+     }
+    ],
+    "ret": "bool"
+   },
    "langs": {
     "ts": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 7,
+     "ms": 108
     },
     "rb": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 7,
+     "ms": 61
     },
     "java": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 7,
+     "ms": 71
     },
     "go": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 7,
+     "ms": 5
     },
     "py": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 7,
+     "ms": 42
     },
     "rs": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 7,
+     "ms": 2
     }
    },
-   "ms": 1882
+   "ms": 21642
   },
   {
    "id": "verina_basic_21",
@@ -4847,44 +4858,56 @@
    "name": "elementWiseModulo",
    "upstream": "ok",
    "tests": 3,
-   "lowered": false,
-   "errors": [
-    {
-     "loc": "Corpus/Verina/verina_basic_30.lean:27:1",
-     "msg": "types as values (`Type u`) are not supported",
-     "in": "Array.mapIdx",
-     "via": [
-      "elementWiseModulo"
-     ]
-    }
-   ],
-   "langs": {
-    "ts": {
-     "status": "skip",
-     "reason": "not lowered"
-    },
-    "rb": {
-     "status": "skip",
-     "reason": "not lowered"
-    },
-    "java": {
-     "status": "skip",
-     "reason": "not lowered"
-    },
-    "go": {
-     "status": "skip",
-     "reason": "not lowered"
-    },
-    "py": {
-     "status": "skip",
-     "reason": "not lowered"
-    },
-    "rs": {
-     "status": "skip",
-     "reason": "not lowered"
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "array"
+     },
+     {
+      "of": "int",
+      "k": "array"
+     }
+    ],
+    "ret": {
+     "of": "int",
+     "k": "array"
     }
    },
-   "ms": 1894
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 3,
+     "ms": 117
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 3,
+     "ms": 57
+    },
+    "java": {
+     "status": "pass",
+     "cases": 3,
+     "ms": 130
+    },
+    "go": {
+     "status": "pass",
+     "cases": 3,
+     "ms": 3
+    },
+    "py": {
+     "status": "pass",
+     "cases": 3,
+     "ms": 54
+    },
+    "rs": {
+     "status": "pass",
+     "cases": 3,
+     "ms": 2
+    }
+   },
+   "ms": 21429
   },
   {
    "id": "verina_basic_31",
@@ -5522,44 +5545,49 @@
    "name": "isOddAtIndexOdd",
    "upstream": "ok",
    "tests": 7,
-   "lowered": false,
-   "errors": [
-    {
-     "loc": "Corpus/Verina/verina_basic_44.lean:27:1",
-     "msg": "types as values (`Type u`) are not supported",
-     "in": "Array.mapIdx",
-     "via": [
-      "isOddAtIndexOdd"
-     ]
-    }
-   ],
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "array"
+     }
+    ],
+    "ret": "bool"
+   },
    "langs": {
     "ts": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 7,
+     "ms": 152
     },
     "rb": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 7,
+     "ms": 67
     },
     "java": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 7,
+     "ms": 69
     },
     "go": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 7,
+     "ms": 4
     },
     "py": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 7,
+     "ms": 53
     },
     "rs": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 7,
+     "ms": 10
     }
    },
-   "ms": 2061
+   "ms": 22159
   },
   {
    "id": "verina_basic_45",
@@ -5760,45 +5788,52 @@
    "name": "findFirstOdd",
    "upstream": "ok",
    "tests": 6,
-   "lowered": false,
-   "errors": [
-    {
-     "loc": "Corpus/Verina/verina_basic_49.lean:27:1",
-     "msg": "types as values (`Type u`) are not supported",
-     "in": "Array.foldr",
-     "via": [
-      "List.zipIdxTR",
-      "findFirstOdd"
-     ]
-    }
-   ],
-   "langs": {
-    "ts": {
-     "status": "skip",
-     "reason": "not lowered"
-    },
-    "rb": {
-     "status": "skip",
-     "reason": "not lowered"
-    },
-    "java": {
-     "status": "skip",
-     "reason": "not lowered"
-    },
-    "go": {
-     "status": "skip",
-     "reason": "not lowered"
-    },
-    "py": {
-     "status": "skip",
-     "reason": "not lowered"
-    },
-    "rs": {
-     "status": "skip",
-     "reason": "not lowered"
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "int",
+      "k": "array"
+     }
+    ],
+    "ret": {
+     "of": "nat",
+     "k": "option"
     }
    },
-   "ms": 2039
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 6,
+     "ms": 126
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 6,
+     "ms": 81
+    },
+    "java": {
+     "status": "pass",
+     "cases": 6,
+     "ms": 113
+    },
+    "go": {
+     "status": "pass",
+     "cases": 6,
+     "ms": 3
+    },
+    "py": {
+     "status": "pass",
+     "cases": 6,
+     "ms": 63
+    },
+    "rs": {
+     "status": "pass",
+     "cases": 6,
+     "ms": 1
+    }
+   },
+   "ms": 22271
   },
   {
    "id": "verina_basic_50",

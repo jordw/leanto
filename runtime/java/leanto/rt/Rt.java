@@ -289,6 +289,27 @@ public final class Rt {
     return zipWith(xs, ys, Pair::new);
   }
 
+  /** `List.foldr f init xs`: from the right, without recursion. */
+  public static <A, B> B foldr(List<A> xs, B init, BiFunction<A, B, B> f) {
+    B acc = init;
+    for (int i = xs.size() - 1; i >= 0; i--) acc = f.apply(xs.get(i), acc);
+    return acc;
+  }
+
+  /** `List.mapIdx`/`Array.mapIdx`: `f` gets each element's index. */
+  public static <A, B> List<B> mapIdx(List<A> xs, BiFunction<BigInteger, A, B> f) {
+    List<B> out = new ArrayList<>(xs.size());
+    for (int i = 0; i < xs.size(); i++) out.add(f.apply(BigInteger.valueOf(i), xs.get(i)));
+    return Collections.unmodifiableList(out);
+  }
+
+  /** `List.zipIdx xs n`: each element with its index plus `n`. */
+  public static <A> List<Pair<A, BigInteger>> zipIdx(List<A> xs, BigInteger n) {
+    List<Pair<A, BigInteger>> out = new ArrayList<>(xs.size());
+    for (int i = 0; i < xs.size(); i++) out.add(new Pair<>(xs.get(i), n.add(BigInteger.valueOf(i))));
+    return Collections.unmodifiableList(out);
+  }
+
   /** `List.zipWith f xs ys`: up to the shorter length. */
   public static <A, B, C> List<C> zipWith(List<A> xs, List<B> ys, BiFunction<A, B, C> f) {
     int n = Math.min(xs.size(), ys.size());

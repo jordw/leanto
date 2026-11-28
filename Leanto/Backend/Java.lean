@@ -522,6 +522,9 @@ partial def prim (op : String) (as : List IR.Expr) (ty : Option Ty) : PM (String
   | "list_filter_map", [f, xs] => return (s!"{← rt "filterMap"}({← expr xs 1}, {← fnArg f})", 19)
   | "list_partition", [p, xs] => return (s!"{← rt "partition"}({← expr xs 1}, {← fnArg p})", 19)
   | "list_zip_with", [f, xs, ys] => return (s!"{← rt "zipWith"}({← args [xs, ys]}, {← fnArg f})", 19)
+  | "list_foldr", [f, init, xs] => return (s!"{← rt "foldr"}({← expr xs 1}, {← expr init 1 ty}, {← fnArg f})", 19)
+  | "list_map_idx", [f, xs] => return (s!"{← rt "mapIdx"}({← expr xs 1}, {← fnArg f})", 19)
+  | "list_zip_idx", [xs, k] => return (s!"{← rt "zipIdx"}({← expr xs 1}, {← expr k 1 n})", 19)
   | "list_zip", [xs, ys] => call "zip" [xs, ys]
   | "list_length", [xs] | "array_size", [xs] => return (s!"{← bigInt}.valueOf({← expr xs 19}.size())", 19)
   | "list_reverse", [xs] => method xs "reversed" []
