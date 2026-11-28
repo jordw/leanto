@@ -324,4 +324,64 @@ theorem pickValue_max {own : Value} {L : List (NodeId × Option (Ballot × Value
     · refine ⟨x, hx, r.1, ?_, h4⟩
       rw [hx2]
 
+
+/-! ## Steps that change nothing an acceptor or another proposer sees -/
+
+theorem mem_broadcast {n : Node} {m p} : p ∈ broadcast n m ↔ p.src = n.id ∧ p.dst ∈ n.peers ∧ p.msg = m := by
+  simp only [broadcast, List.mem_map]
+  constructor
+  · rintro ⟨d, hd, rfl⟩; exact ⟨rfl, hd, rfl⟩
+  · rintro ⟨h1, h2, h3⟩; exact ⟨p.dst, h2, by cases p; simp_all⟩
+
+theorem mem_reply {n : Node} {d m p} : p ∈ reply n d m ↔ p = ⟨n.id, d, m⟩ := by
+  simp [reply]
+
+theorem phase_beq {a b : Phase} : (a == b) = true ↔ a = b := by
+  cases a <;> cases b <;> simp [BEq.beq, instBEqPhase.beq]
+
+theorem prop_same {P s} (h : Inv P s) {i} {n' : Node} (hb : n'.ballot = (s.nodes i).ballot)
+    (hph : n'.phase = (s.nodes i).phase) : ∀ b v, Proposed s.sent b v → b.node = i → PropOk n' b v := by
+  intro b v hp hj
+  have := h.prop b v hp
+  rw [hj] at this
+  simpa [PropOk, hb, hph] using this
+
+/-- A step that only touches proposer bookkeeping invisible to the invariant. -/
+theorem inv_keep {P s} (h : Inv P s) {i : NodeId} {n' : Node} {out : List Packet}
+    (hout : ∀ p ∈ out, ∃ b q, p.msg = .nack b q)
+    (hid : n'.id = (s.nodes i).id) (hpe : n'.peers = (s.nodes i).peers)
+    (hb : n'.ballot = (s.nodes i).ballot) (hpr : n'.promised = (s.nodes i).promised)
+    (hac : n'.accepted = (s.nodes i).accepted) (hph : n'.phase = (s.nodes i).phase)
+    (hps : n'.promises = (s.nodes i).promises) (hak : n'.acks = (s.nodes i).acks)
+    (hch : n'.chosen = (s.nodes i).chosen) : Inv P (upd s i n' out) := by
+  obtain ⟨hid', hpe', hbn'⟩ := h.node i
+  refine frame h (fun p hp => .inr (hout p hp)) (hid.trans hid') (hpe.trans hpe') (hb ▸ hbn') hpr hac
+    (prop_same h hb hph) ?_ ?_ ?_
+  · rw [hps, hb]; exact h.promises i
+  · rw [hak, hb]; exact h.acks i
+  · rw [hch]; exact h.chosen i
+
+theorem inv_noop {P s} (h : Inv P s) (i : NodeId) : Inv P (upd s i (s.nodes i) []) :=
+  inv_keep h (by simp) rfl rfl rfl rfl rfl rfl rfl rfl rfl
+
+theorem inv_startRound {P s} (h : Inv P s) (i : NodeId) (x : Option Value) :
+    Inv P (upd s i (startRound { s.nodes i with proposal := x }).1
+      (startRound { s.nodes i with proposal := x }).2) := by
+  obtain ⟨hid, hpe, hbn⟩ := h.node i
+  unfold startRound
+  split
+  · refine frame h ?_ (by simpa using hid) (by simpa using hpe) (by simp [hid]) rfl rfl ?_
+      (by simp) (by simp) (fun v hv => h.chosen i v hv)
+    · intro p hp
+      rw [mem_broadcast] at hp
+      exact .inl ⟨_, hp.2.2, by simpa [hpe] using hp.2.1⟩
+    · intro b v hp hj
+      have := h.prop b v hp
+      rw [hj] at this
+      simp only [PropOk] at this ⊢
+      refine ⟨by omega, fun e => ?_⟩
+      have := congrArg Ballot.round e
+      simp at this; omega
+  · exact inv_keep h (by simp) rfl rfl rfl rfl rfl rfl rfl rfl rfl
+
 end Examples.Paxos.Proof
