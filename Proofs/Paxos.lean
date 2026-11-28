@@ -384,4 +384,155 @@ theorem inv_startRound {P s} (h : Inv P s) (i : NodeId) (x : Option Value) :
       simp at this; omega
   · exact inv_keep h (by simp) rfl rfl rfl rfl rfl rfl rfl rfl rfl
 
+
+/-! ## The four steps that matter -/
+
+/-- An acceptor promises `b`, reporting its last vote. -/
+theorem inv_promise {P s} (h : Inv P s) {src dst : NodeId} {b : Ballot}
+    (hp : (⟨src, dst, .prepare b⟩ : Packet) ∈ s.sent)
+    (hok : ∀ q, (s.nodes dst).promised = some q → BLt q b) :
+    Inv P (upd s dst { s.nodes dst with promised := some b }
+      (reply (s.nodes dst) src (.promise b (s.nodes dst).accepted))) := by
+  sorry
+
+/-- An acceptor votes for `(b, v)`. -/
+theorem inv_vote {P s} (h : Inv P s) {src dst : NodeId} {b : Ballot} {v : Value}
+    (hp : (⟨src, dst, .accept b v⟩ : Packet) ∈ s.sent)
+    (hok : ∀ q, (s.nodes dst).promised = some q → BLe q b) :
+    Inv P (upd s dst { s.nodes dst with promised := some b, accepted := some (b, v) }
+      (reply (s.nodes dst) src (.accepted b))) := by
+  sorry
+
+/-- A proposer with a quorum of promises proposes. -/
+theorem inv_propose {P s} (h : Inv P s) {i : NodeId} {own : Value}
+    {L : List (NodeId × Option (Ballot × Value))}
+    (hph : (s.nodes i).phase = .preparing) (hL : (L.map (·.1)).Nodup)
+    (hLs : ∀ x ∈ L, PromiseSent s.sent x.1 (s.nodes i).ballot x.2)
+    (hlen : quorum (s.nodes i) ≤ L.length) :
+    Inv P (upd s i { s.nodes i with promises := L, phase := .accepting (pickValue own L) }
+      (broadcast (s.nodes i) (.accept (s.nodes i).ballot (pickValue own L)))) := by
+  sorry
+
+/-- A proposer with a quorum of votes decides. -/
+theorem inv_decide {P s} (h : Inv P s) {i : NodeId} {v : Value} {A : List NodeId}
+    (hph : (s.nodes i).phase = .accepting v) (hA : A.Nodup)
+    (hAs : ∀ a ∈ A, Voted s.sent a (s.nodes i).ballot) (hlen : quorum (s.nodes i) ≤ A.length) :
+    Inv P (upd s i { s.nodes i with acks := A, phase := .done, chosen := some v }
+      (broadcast (s.nodes i) (.decided v))) := by
+  sorry
+
+/-! ## Every step preserves the invariant -/
+
+theorem inv_recv {P s} (h : Inv P s) {p : Packet} (hp : p ∈ s.sent) :
+    Inv P (s.apply p.dst (.recv p)) := by
+  rcases p with ⟨src, dst, msg⟩
+  obtain ⟨hid, hpe, hbn⟩ := h.node dst
+  rw [apply_eq]
+  cases msg with
+  | prepare b =>
+    simp only [step]; unfold onPrepare
+    split
+    · rename_i q hq
+      split
+      · rename_i hl
+        exact inv_promise h hp (fun q' hq' => by rw [hq] at hq'; cases hq'; exact lt_iff.1 hl)
+      · exact inv_keep h (by simp [mem_reply]) rfl rfl rfl rfl rfl rfl rfl rfl rfl
+    · rename_i hq
+      exact inv_promise h hp (fun q' hq' => by simp [hq] at hq')
+  | promise b acc =>
+    simp only [step]; unfold onPromise
+    split
+    · exact inv_noop h dst
+    · rename_i hc
+      simp only [Bool.or_eq_true, Bool.not_eq_true', not_or, Bool.not_eq_true, List.any_eq_false,
+        beq_iff_eq] at hc
+      obtain ⟨⟨hph, hb⟩, hnot⟩ := hc
+      have hb' : b = (s.nodes dst).ballot := by
+        simpa [beq_iff] using hb
+      have hL : (((src, acc) :: (s.nodes dst).promises).map (·.1)).Nodup := by
+        simp only [List.map_cons, List.nodup_cons, List.mem_map]
+        refine ⟨?_, (h.promises dst).1⟩
+        rintro ⟨x, hx, rfl⟩; exact hnot x hx rfl
+      have hLs : ∀ x ∈ (src, acc) :: (s.nodes dst).promises,
+          PromiseSent s.sent x.1 (s.nodes dst).ballot x.2 := by
+        intro x hx
+        rcases List.mem_cons.1 hx with rfl | hx
+        · exact Has_of_mem hp ⟨rfl, by simp [hb']⟩
+        · exact (h.promises dst).2 x hx
+      have hph' : (s.nodes dst).phase = .preparing := by
+        cases hq : (s.nodes dst).phase <;> simp_all [bne, phase_beq]
+      subst hb'
+      dsimp only
+      split
+      · refine frame h (by simp) hid hpe hbn rfl rfl (prop_same h rfl rfl) ⟨hL, hLs⟩
+          (h.acks dst) (h.chosen dst)
+      · rename_i hq
+        exact inv_propose h hph' hL hLs (by omega)
+  | nack b q =>
+    simp only [step]; unfold onNack
+    split
+    · exact inv_keep h (by simp) rfl rfl rfl rfl rfl rfl rfl rfl rfl
+    · exact inv_noop h dst
+  | accept b v =>
+    simp only [step]; unfold onAccept
+    cases hq : (s.nodes dst).promised with
+    | none =>
+      simp only [ite_true]
+      exact inv_vote h hp (by simp [hq])
+    | some q =>
+      simp only
+      split
+      · rename_i hok
+        exact inv_vote h hp (fun q' hq' => by rw [hq] at hq'; cases hq'; exact le_iff.1 hok)
+      · exact inv_keep h (by simp [mem_reply]) rfl rfl rfl rfl rfl rfl rfl rfl rfl
+  | accepted b =>
+    simp only [step]; unfold onAccepted
+    split
+    · rename_i v hph
+      split
+      · exact inv_noop h dst
+      · rename_i hc
+        simp only [Bool.or_eq_true, Bool.not_eq_true', not_or, Bool.not_eq_true,
+          List.contains_eq_any_beq, List.any_eq_false, beq_iff_eq] at hc
+        obtain ⟨hb, hnot⟩ := hc
+        have hb' : b = (s.nodes dst).ballot := by simpa [beq_iff] using hb
+        have hA : (src :: (s.nodes dst).acks).Nodup :=
+          List.nodup_cons.2 ⟨fun hm => hnot src hm rfl, (h.acks dst).1⟩
+        have hAs : ∀ a ∈ src :: (s.nodes dst).acks, Voted s.sent a (s.nodes dst).ballot := by
+          intro a ha
+          rcases List.mem_cons.1 ha with rfl | ha
+          · exact Has_of_mem hp ⟨rfl, by simp [hb']⟩
+          · exact (h.acks dst).2 a ha
+        dsimp only
+        split
+        · exact frame h (by simp) hid hpe hbn rfl rfl (prop_same h rfl rfl) (h.promises dst)
+            ⟨hA, hAs⟩ (h.chosen dst)
+        · exact inv_decide h hph hA hAs (by omega)
+    · exact inv_noop h dst
+  | decided v =>
+    simp only [step]
+    refine frame h (by simp) hid hpe hbn rfl rfl ?_ (h.promises dst) (h.acks dst) ?_
+    · intro b w hb hj
+      have := h.prop b w hb
+      rw [hj] at this
+      exact ⟨this.1, fun _ => ⟨by simp, by simp⟩⟩
+    · intro w hw
+      simp at hw; subst hw
+      exact h.decided _ (Has_of_mem hp rfl)
+
+theorem inv_step {P s s'} (h : Inv P s) (hs : Step s s') : Inv P s' := by
+  cases hs with
+  | propose i v =>
+    rw [apply_eq]; simp only [step]
+    split
+    · exact inv_noop h i
+    · exact inv_startRound h i (some v)
+  | timeout i =>
+    rw [apply_eq]; simp only [step]
+    split
+    · exact inv_startRound h i (s.nodes i).proposal
+    · exact inv_startRound h i (s.nodes i).proposal
+    · exact inv_noop h i
+  | deliver p hp => exact inv_recv h hp
+
 end Examples.Paxos.Proof
