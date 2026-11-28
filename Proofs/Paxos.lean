@@ -1,0 +1,248 @@
+import Specs.Paxos
+
+/-!
+# Proof: Paxos agreement
+
+`agreement : Spec.agreement`, by an inductive invariant `Inv` over the model in
+`Specs/Paxos.lean`. The packets sent so far are the history: a vote is an
+`accepted` packet, a proposal an `accept` packet. The safety core is the one
+from Ivy's Paxos proof: if `(b', v')` is proposed, then for any lower ballot
+`b` and other value `v`, every quorum has a member that has promised past `b`
+without voting `v` at `b`, so `(b, v)` can never gather a quorum.
+-/
+
+namespace Examples.Paxos.Proof
+open Examples.Paxos Examples.Paxos.Spec
+
+/-! ## Ballots -/
+
+def BLt (a b : Ballot) : Prop := a.round < b.round ∨ (a.round = b.round ∧ a.node < b.node)
+def BLe (a b : Ballot) : Prop := a = b ∨ BLt a b
+
+theorem ballot_ext {a b : Ballot} : a = b ↔ a.round = b.round ∧ a.node = b.node := by
+  cases a; cases b; simp
+
+theorem beq_iff {a b : Ballot} : (a == b) = true ↔ a = b := by
+  cases a; cases b; simp [BEq.beq, instBEqBallot.beq]
+
+theorem lt_iff {a b : Ballot} : a.lt b = true ↔ BLt a b := by
+  simp [Ballot.lt, BLt]
+
+theorem le_iff {a b : Ballot} : a.le b = true ↔ BLe a b := by
+  simp [Ballot.le, BLe, beq_iff, lt_iff]
+
+macro "bo" : tactic => `(tactic| (simp only [BLt, BLe, ballot_ext] at *; omega))
+
+/-! ## Facts about the packets sent so far -/
+
+def Has (l : List Packet) (q : Packet → Prop) : Prop := ∃ p ∈ l, q p
+
+theorem Has_append {l m : List Packet} {q} : Has (l ++ m) q ↔ Has l q ∨ Has m q := by
+  simp [Has, or_and_right, exists_or]
+theorem Has_mono {l m : List Packet} {q} (h : Has l q) : Has (l ++ m) q :=
+  Has_append.2 (.inl h)
+theorem Has_of_mem {l : List Packet} {q} {p} (h : p ∈ l) (hq : q p) : Has l q := ⟨p, h, hq⟩
+theorem Has_broadcast {n : Node} {m q} : Has (broadcast n m) q ↔ ∃ d ∈ n.peers, q ⟨n.id, d, m⟩ := by
+  simp only [Has, broadcast, List.mem_map]
+  constructor
+  · rintro ⟨_, ⟨d, hd, rfl⟩, hq⟩; exact ⟨d, hd, hq⟩
+  · rintro ⟨d, hd, hq⟩; exact ⟨_, ⟨d, hd, rfl⟩, hq⟩
+theorem Has_reply {n : Node} {d m q} : Has (reply n d m) q ↔ q ⟨n.id, d, m⟩ := by
+  simp [Has, reply]
+theorem Has_append_none {l m : List Packet} {q} (h : ∀ p ∈ m, ¬ q p) :
+    Has (l ++ m) q = Has l q := by
+  apply propext; rw [Has_append]; constructor
+  · rintro (h' | ⟨p, hp, hq⟩)
+    · exact h'
+    · exact absurd hq (h p hp)
+  · exact .inl
+
+/-- `(b, v)` was proposed: an `accept b v` packet was sent. -/
+def Proposed (l : List Packet) (b : Ballot) (v : Value) : Prop := Has l fun p => p.msg = .accept b v
+/-- `a` voted at `b`: it sent `accepted b`. -/
+def Voted (l : List Packet) (a : NodeId) (b : Ballot) : Prop :=
+  Has l fun p => p.src = a ∧ p.msg = .accepted b
+def PromiseSent (l : List Packet) (a : NodeId) (b : Ballot) (acc : Option (Ballot × Value)) : Prop :=
+  Has l fun p => p.src = a ∧ p.msg = .promise b acc
+def DecidedSent (l : List Packet) (v : Value) : Prop := Has l fun p => p.msg = .decided v
+
+def Quorum (P Q : List NodeId) : Prop := Q.Nodup ∧ (∀ a ∈ Q, a ∈ P) ∧ P.length / 2 + 1 ≤ Q.length
+
+/-- A quorum voted at `b`, and `b` proposed `v`. -/
+def Decided (P : List NodeId) (l : List Packet) (v : Value) : Prop :=
+  ∃ b Q, Quorum P Q ∧ Proposed l b v ∧ ∀ a ∈ Q, Voted l a b
+
+/-! ## Quorums intersect -/
+
+theorem length_le_of_subset : ∀ {l m : List NodeId}, l.Nodup → (∀ a ∈ l, a ∈ m) → l.length ≤ m.length
+  | [], _, _, _ => by simp
+  | a :: l, m, hn, hs => by
+    have ha : a ∈ m := hs a (by simp)
+    have hn' := List.nodup_cons.1 hn
+    have : l.length ≤ (m.erase a).length := by
+      apply length_le_of_subset hn'.2
+      intro x hx
+      have hxa : x ≠ a := fun e => hn'.1 (e ▸ hx)
+      exact (List.mem_erase_of_ne hxa).2 (hs x (by simp [hx]))
+    rw [List.length_erase_of_mem ha] at this
+    have : 0 < m.length := List.length_pos_of_mem ha
+    simp; omega
+
+theorem quorum_inter {P Q₁ Q₂ : List NodeId} (h₁ : Quorum P Q₁) (h₂ : Quorum P Q₂) :
+    ∃ a ∈ Q₁, a ∈ Q₂ := by
+  apply Classical.byContradiction
+  intro hne
+  have hd : (Q₁ ++ Q₂).Nodup := by
+    rw [List.nodup_append]
+    refine ⟨h₁.1, h₂.1, ?_⟩
+    intro a ha b hb e
+    exact hne ⟨a, ha, e ▸ hb⟩
+  have := length_le_of_subset hd (by
+    intro a ha
+    rcases List.mem_append.1 ha with ha | ha
+    · exact h₁.2.1 a ha
+    · exact h₂.2.1 a ha)
+  have := h₁.2.2; have := h₂.2.2
+  simp at *; omega
+
+
+/-! ## The invariant -/
+
+/-- Each node's promise. -/
+def pr (s : System) (a : NodeId) : Option Ballot := (s.nodes a).promised
+
+/-- `a` has promised a ballot above `b`, so it can never vote at `b`. -/
+def Left (pr : NodeId → Option Ballot) (a : NodeId) (b : Ballot) : Prop :=
+  ∃ p, pr a = some p ∧ BLt b p
+
+/-- No lower ballot can choose a value other than a proposed one. -/
+def Safe (P : List NodeId) (pr : NodeId → Option Ballot) (l : List Packet) : Prop :=
+  ∀ b' v', Proposed l b' v' → ∀ b v, BLt b b' → v ≠ v' → ∀ Q, Quorum P Q →
+    ∃ a ∈ Q, Left pr a b ∧ ¬ (Voted l a b ∧ Proposed l b v)
+
+/-- A promise reflects the acceptor's votes when it was sent. -/
+def PromOk (P : List NodeId) (pr : NodeId → Option Ballot) (l : List Packet) (a : NodeId)
+    (b' : Ballot) : Option (Ballot × Value) → Prop
+  | none => a ∈ P ∧ (∃ p, pr a = some p ∧ BLe b' p) ∧ ∀ b, BLt b b' → ¬ Voted l a b
+  | some (bm, vm) => a ∈ P ∧ (∃ p, pr a = some p ∧ BLe b' p) ∧
+      BLt bm b' ∧ Voted l a bm ∧ Proposed l bm vm ∧ ∀ b, BLt bm b → BLt b b' → ¬ Voted l a b
+
+/-- An acceptor's `accepted` is its highest vote, at or below its promise. -/
+def AccOk (pr : NodeId → Option Ballot) (l : List Packet) (a : NodeId) :
+    Option (Ballot × Value) → Prop
+  | none => ∀ b, ¬ Voted l a b
+  | some (bm, vm) => (∃ p, pr a = some p ∧ BLe bm p) ∧ Voted l a bm ∧ Proposed l bm vm ∧
+      ∀ b, Voted l a b → BLe b bm
+
+/-- A proposal at `b` is from `b.node`, and at its current ballot `b.node` has
+moved past phase 1 with value `v`. -/
+def PropOk (n : Node) (b : Ballot) (v : Value) : Prop :=
+  b.round ≤ n.ballot.round ∧
+    (b = n.ballot → n.phase ≠ .preparing ∧ ∀ w, n.phase = .accepting w → w = v)
+
+structure Inv (P : List NodeId) (s : System) : Prop where
+  node : ∀ i, (s.nodes i).id = i ∧ (s.nodes i).peers = P ∧ (s.nodes i).ballot.node = i
+  dst : ∀ p ∈ s.sent, (∀ b, p.msg = .prepare b → p.dst ∈ P) ∧ (∀ b v, p.msg = .accept b v → p.dst ∈ P)
+  voted : ∀ a b, Voted s.sent a b → a ∈ P ∧ ∃ v, Proposed s.sent b v
+  uniq : ∀ b v w, Proposed s.sent b v → Proposed s.sent b w → v = w
+  prop : ∀ b v, Proposed s.sent b v → PropOk (s.nodes b.node) b v
+  acc : ∀ a, AccOk (pr s) s.sent a (s.nodes a).accepted
+  prom : ∀ a b acc, PromiseSent s.sent a b acc → PromOk P (pr s) s.sent a b acc
+  promises : ∀ i, ((s.nodes i).promises.map (·.1)).Nodup ∧
+    ∀ x ∈ (s.nodes i).promises, PromiseSent s.sent x.1 (s.nodes i).ballot x.2
+  acks : ∀ i, (s.nodes i).acks.Nodup ∧ ∀ a ∈ (s.nodes i).acks, Voted s.sent a (s.nodes i).ballot
+  decided : ∀ v, DecidedSent s.sent v → Decided P s.sent v
+  chosen : ∀ i v, (s.nodes i).chosen = some v → Decided P s.sent v
+  safe : Safe P (pr s) s.sent
+
+theorem AccOk_congr {pr l m a acc} (eV : Voted l = Voted m) (eP : Proposed l = Proposed m) :
+    AccOk pr l a acc = AccOk pr m a acc := by
+  rcases acc with _ | ⟨bm, vm⟩ <;> simp only [AccOk, eV, eP]
+
+theorem PromOk_congr {P pr l m a b acc} (eV : Voted l = Voted m) (eP : Proposed l = Proposed m) :
+    PromOk P pr l a b acc = PromOk P pr m a b acc := by
+  rcases acc with _ | ⟨bm, vm⟩ <;> simp only [PromOk, eV, eP]
+
+theorem Safe_congr {P pr l m} (eV : Voted l = Voted m) (eP : Proposed l = Proposed m) :
+    Safe P pr l = Safe P pr m := by
+  simp only [Safe, eV, eP]
+
+/-! ## One step at one node -/
+
+def upd (s : System) (i : NodeId) (n : Node) (out : List Packet) : System :=
+  { nodes := fun j => if j = i then n else s.nodes j, sent := s.sent ++ out }
+
+theorem apply_eq (s : System) (i : NodeId) (e : Event) :
+    s.apply i e = upd s i (step (s.nodes i) e).1 (step (s.nodes i) e).2 := rfl
+
+@[simp] theorem upd_sent {s i n out} : (upd s i n out).sent = s.sent ++ out := rfl
+@[simp] theorem upd_nodes {s i n out j} :
+    (upd s i n out).nodes j = if j = i then n else s.nodes j := rfl
+
+theorem pr_upd {s : System} {i n out} (h : n.promised = (s.nodes i).promised) :
+    pr (upd s i n out) = pr s := by
+  funext j; simp only [pr, upd_nodes]; split <;> simp_all
+
+/-- Steps that send only `prepare` and `nack` packets and leave the acceptor alone. -/
+theorem frame {P s} (h : Inv P s) {i : NodeId} {n' : Node} {out : List Packet}
+    (hout : ∀ p ∈ out, (∃ b, p.msg = .prepare b ∧ p.dst ∈ P) ∨ ∃ b q, p.msg = .nack b q)
+    (hid : n'.id = i) (hpeers : n'.peers = P) (hbn : n'.ballot.node = i)
+    (hpr : n'.promised = (s.nodes i).promised) (hac : n'.accepted = (s.nodes i).accepted)
+    (hprop : ∀ b v, Proposed s.sent b v → b.node = i → PropOk n' b v)
+    (hps : (n'.promises.map (·.1)).Nodup ∧ ∀ x ∈ n'.promises, PromiseSent s.sent x.1 n'.ballot x.2)
+    (hacks : n'.acks.Nodup ∧ ∀ a ∈ n'.acks, Voted s.sent a n'.ballot)
+    (hch : ∀ v, n'.chosen = some v → Decided P s.sent v) :
+    Inv P (upd s i n' out) := by
+  have none_of : ∀ (q : Packet → Prop), (∀ p, q p → (∀ b, p.msg ≠ .prepare b) ∧ ∀ b c, p.msg ≠ .nack b c) →
+      ∀ p ∈ out, ¬ q p := by
+    intro q hq p hp hqp
+    rcases hout p hp with ⟨b, hb, _⟩ | ⟨b, c, hb⟩
+    · exact (hq p hqp).1 b hb
+    · exact (hq p hqp).2 b c hb
+  have eP : Proposed (s.sent ++ out) = Proposed s.sent := by
+    funext b v; exact Has_append_none (none_of _ (by intro p hp; simp [hp]))
+  have eV : Voted (s.sent ++ out) = Voted s.sent := by
+    funext a b; exact Has_append_none (none_of _ (by intro p hp; simp [hp.2]))
+  have eS : PromiseSent (s.sent ++ out) = PromiseSent s.sent := by
+    funext a b c; exact Has_append_none (none_of _ (by intro p hp; simp [hp.2]))
+  have eDS : DecidedSent (s.sent ++ out) = DecidedSent s.sent := by
+    funext v; exact Has_append_none (none_of _ (by intro p hp; simp [hp]))
+  have eD : Decided P (s.sent ++ out) = Decided P s.sent := by
+    funext v; simp only [Decided, eP, eV]
+  have hP := pr_upd (out := out) hpr
+  have eA := fun a acc => AccOk_congr (pr := pr s) (a := a) (acc := acc) eV eP
+  have eO := fun a b acc => PromOk_congr (P := P) (pr := pr s) (a := a) (b := b) (acc := acc) eV eP
+  have eF := Safe_congr (P := P) (pr := pr s) eV eP
+  constructor <;> (try simp only [upd_sent, eP, eV, eS, eDS, eD, hP, eA, eO, eF])
+  · intro j; by_cases hj : j = i
+    · simp [hj, hid, hpeers, hbn]
+    · simpa [hj] using h.node j
+  · intro p hp
+    rcases List.mem_append.1 hp with hp | hp
+    · exact h.dst p hp
+    · rcases hout p hp with ⟨b, hb, hd⟩ | ⟨b, c, hb⟩
+      · simp [hb, hd]
+      · simp [hb]
+  · exact h.voted
+  · exact h.uniq
+  · intro b v hb
+    by_cases hj : b.node = i
+    · simpa [hj] using hprop b v hb hj
+    · simpa [hj] using h.prop b v hb
+  · intro a; by_cases hj : a = i
+    · simpa [hj, hac] using h.acc i
+    · simpa [hj] using h.acc a
+  · exact h.prom
+  · intro j; by_cases hj : j = i
+    · simpa [hj] using hps
+    · simpa [hj] using h.promises j
+  · intro j; by_cases hj : j = i
+    · simpa [hj] using hacks
+    · simpa [hj] using h.acks j
+  · exact h.decided
+  · intro j v; by_cases hj : j = i
+    · simpa [hj] using hch v
+    · simpa [hj] using h.chosen j v
+  · exact h.safe
+
+end Examples.Paxos.Proof
