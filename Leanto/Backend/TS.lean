@@ -107,6 +107,7 @@ partial def ty : Ty → PM String
   | .option t => return s!"{← ty t} | null"
   | .except e a => return s!"{← rt "Except"}<{← ty e}, {← ty a}>"
   | .prod a b => return s!"readonly [{← ty a}, {← ty b}]"
+  | .map k v => return s!"ReadonlyMap<{← ty k}, {← ty v}>"
   | .fn as r => do
     let ps ← as.mapIdxM fun i a => return s!"a{i}: {← ty a}"
     return s!"(({", ".intercalate ps}) => {← ty r})"
@@ -307,6 +308,33 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "array_to_list_aux", [xs, acc] => return (s!"[...{← expr acc 19}, ...{← expr xs 19}]", 20)
   | "array_get", [xs, i] => return (s!"{← expr xs 19}[Number({← expr i 1})]!", 19)
   | "nat_repr", [n] => return (s!"String({← expr n 1})", 19)
+  | "array_all", [xs, f, a, b] => ranged "every" "arrayAll" [xs, f] xs a b
+  | "array_any", [xs, f, a, b] => ranged "some" "arrayAny" [xs, f] xs a b
+  | "array_filter", [f, xs, a, b] => ranged "filter" "arrayFilter" [f, xs] xs a b
+  | "array_foldl", [f, init, xs, a, b] =>
+    if fullRange xs a b then return (s!"{← expr xs 19}.reduce({← args [f, init]})", 19)
+    else return (s!"{← rt "arrayFoldl"}({← args [f, init, xs, a, b]})", 19)
+  | "array_extract", [xs, a, b] =>
+    if fullRange xs a b then exprP xs
+    else match a with
+      | .lit (.nat 0) => return (s!"{← expr xs 19}.slice(0, Number({← expr b 1}))", 19)
+      | _ => return (s!"{← expr xs 19}.slice(Number({← expr a 1}), Number({← expr b 1}))", 19)
+  | "array_erase_idx_bang", [xs, i] => return (s!"{← rt "eraseIdxBang"}({← args [xs, i]})", 19)
+  | "array_modify", [xs, i, f] => return (s!"{← rt "arrayModify"}({← args [xs, i, f]})", 19)
+  | "array_get_d", [xs, i, d] => return (s!"{← rt "arrayGetD"}({← args [xs, i, d]})", 19)
+  | "list_merge_sort", [xs, le] => return (s!"{← rt "mergeSort"}({← args [xs, le]})", 19)
+  | "map_empty", [] => return (s!"{← rt "mapEmpty"}()", 19)
+  | "map_insert", [m, k, v] => return (s!"{← rt "mapInsert"}({← args [m, k, v]})", 19)
+  | "map_insert_if_new", [m, k, v] => return (s!"{← rt "mapInsertIfNew"}({← args [m, k, v]})", 19)
+  | "map_get", [m, k] => return (s!"{← expr m 19}.get({← expr k 1}) ?? null", 4)
+  | "map_get_present", [m, k] => return (s!"{← expr m 19}.get({← expr k 1})!", 19)
+  | "map_get_d", [m, k, d] => return (s!"{← rt "mapGetD"}({← args [m, k, d]})", 19)
+  | "map_contains", [m, k] => return (s!"{← expr m 19}.has({← expr k 1})", 19)
+  | "map_erase", [m, k] => return (s!"{← rt "mapErase"}({← args [m, k]})", 19)
+  | "map_size", [m] => return (s!"BigInt({← expr m 19}.size)", 19)
+  | "map_is_empty", [m] => return (s!"{← expr m 19}.size === 0", 8)
+  | "map_alter", [m, k, f] => return (s!"{← rt "mapAlter"}({← args [m, k, f]})", 19)
+  | "map_modify", [m, k, f] => return (s!"{← rt "mapModify"}({← args [m, k, f]})", 19)
   | "option_none", [] => return ("null", 20)
   | "option_some", [x] => exprP x
   | "prod_mk", [a, b] => return (s!"[{← args [a, b]}] as const", 2)
@@ -315,6 +343,22 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "except_ok", [x] => return (s!"\{ ok: {← expr x 1} }", 20)
   | "except_error", [x] => return (s!"\{ error: {← expr x 1} }", 20)
   | op, as => return (s!"{← rt op}({← args as})", 19)
+
+/-- `start`/`stop` arguments that cover the whole array `xs`. -/
+partial def fullRange (xs a b : IR.Expr) : Bool :=
+  match a, b with
+  | .lit (.nat 0), .prim "array_size" [ys] => (Expr.toJson xs).compress == (Expr.toJson ys).compress
+  | _, _ => false
+
+/-- An `Array` function with `start`/`stop` arguments: the native method
+over the whole array, else a runtime helper. `margs` are the arguments
+without the range. -/
+partial def ranged (method helper : String) (margs : List IR.Expr) (xs a b : IR.Expr) :
+    PM (String × Nat) := do
+  if fullRange xs a b then
+    let rest := margs.filter fun e => (Expr.toJson e).compress != (Expr.toJson xs).compress
+    return (s!"{← expr xs 19}.{method}({← args rest})", 19)
+  return (s!"{← rt helper}({← args (margs ++ [a, b])})", 19)
 
 -- Statements
 
@@ -405,7 +449,7 @@ partial def terminates (b : List Stmt) : Bool :=
   | _ => false
 
 partial def needsAnnot : IR.Expr → Bool
-  | .prim "list_at" _ | .prim "list_nil" _ | .prim "option_none" _ | .prim "except_ok" _ | .prim "except_error" _ => true
+  | .prim "list_at" _ | .prim "list_nil" _ | .prim "map_empty" _ | .prim "option_none" _ | .prim "except_ok" _ | .prim "except_error" _ => true
   | .construct .. => true
   | _ => false
 end

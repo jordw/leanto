@@ -10,6 +10,16 @@ module Init
 
     module_function
 
+    # Lean: `instInhabitedBool.default`
+    def inst_inhabited_bool_default
+      false
+    end
+
+    # Lean: `instInhabitedBool` (Init/Prelude.lean:904)
+    def inst_inhabited_bool
+      Inhabited.new(default: inst_inhabited_bool_default())
+    end
+
     # Lean: `instBEqOfDecidableEq` (Init/Prelude.lean:1300)
     def inst_b_eq_of_decidable_eq(inst)
       BEq.new(beq: ->(a2, b) { inst.(a2, b) })

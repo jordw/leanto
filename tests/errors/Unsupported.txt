@@ -1,4 +1,8 @@
-Examples/Unsupported.lean:14:1: error: type depends on a value (dependent types are not supported)
+Examples/Unsupported.lean:15:1: error: type depends on a value (dependent types are not supported)
   in `Examples.Unsupported.finVal`
-Examples/Unsupported.lean:25:1: error: `Option` of `Option Nat` is not supported yet: generated code represents `none` as `null`, so the nesting would collapse
+Examples/Unsupported.lean:39:1: error: `Std.HashMap` with keys of type `Examples.Unsupported.Key` is not supported yet: generated maps compare keys by value, so keys must be `Nat`, `Int`, `String`, `Bool` or `UIntN`
+  in `Examples.Unsupported.keyed`
+Examples/Unsupported.lean:32:1: error: `Std.HashMap.toList` is not supported: its result depends on the order of the map's entries, which comes from Lean's hash table layout. Iterate over a list of the keys instead (e.g. `peers.map (m.getD · d)`)
+  in `Examples.Unsupported.mapEntries`
+Examples/Unsupported.lean:26:1: error: `Option` of `Option Nat` is not supported yet: generated code represents `none` as `null`, so the nesting would collapse
   in `Examples.Unsupported.nested`

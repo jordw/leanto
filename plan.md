@@ -466,6 +466,19 @@ a `CLAUDE.md` snippet for host repos.
   not the pitch. Plus Ruby and the spec/proof workflow (see §1, "Positioning").
 
 ## 8. Findings and open questions
+- **Raft merged (2026-11-28).** Examples/Raft.lean (383 lines: election,
+  replication, commit; crashes, partitions, duplicated packets) and its
+  vectors (tests/vectors/raft.json, 180 runs, four safety checkers). Generated
+  TS and Ruby both reproduce every run. The Raft agent's own report was lost
+  (its agent process ended mid-turn, `terminal_exited`; its pushed commits
+  were intact). Its unpushed work on an in-place linearity pass for the
+  accumulator problem is not in the tree: that problem is still open (§8).
+- **`include_str` is not tracked by Lake's hashes:** editing runtime/*/*
+  left the embedded copy stale. bin/test now deletes the backend build
+  outputs when a runtime file changes.
+- **Maps** (`Std.HashMap`, from the Raft work) are native: TS `ReadonlyMap`,
+  Ruby frozen `Hash`. Operations whose result depends on iteration order are
+  not mapped, since Lean's order is its hash order.
 - **Ruby backend (2026-11-28).** `Backend/Ruby.lean` prints the same Core IR
   as TS with no IR or `Lower` changes, and passes the same tests, including
   the 240 Paxos runs (~3.5 s under Minitest, vs ~0.3 s in node). Shape: one
