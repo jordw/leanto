@@ -11,7 +11,8 @@ def usage : String :=
        leanto gen <Module> --to ts|rb|py|java --out <dir>
                                                   generate TypeScript, Ruby, Python or Java into <dir>
        leanto gen <Module> --to go --out <dir> [--module <path>]
-                                                  generate a Go module (default path leanto.gen)"
+                                                  generate a Go module (default path leanto.gen)
+       leanto gen <Module> --to rs --out <dir>    generate a Rust crate into <dir>"
 
 /-- Import `mod` with environment extensions loaded: without `loadExts`, matcher
 info, instances and other extension state are missing, and the LCNF passes
@@ -49,6 +50,7 @@ def gen (mod : Name) (lang : String) (out : System.FilePath) (goModule := "leant
   let some mods ← lowerModule mod | return 1
   let files := match lang with
     | "rb" => Leanto.Backend.Ruby.generate mods
+    | "rs" => Leanto.Backend.Rust.generate mod mods
     | "py" => Leanto.Backend.Python.generate mods
     | "go" => Leanto.Backend.Go.generate mods goModule
     | "java" => Leanto.Backend.Java.generate mods
@@ -69,7 +71,7 @@ def run : List String → IO UInt32
   | "dump-lcnf" :: mod :: rest => dumpLcnf mod.toName rest
   | ["dump-ir", mod] => dumpIr mod.toName
   | ["gen", mod, "--to", lang, "--out", out] =>
-    if ["ts", "rb", "py", "go", "java"].contains lang then gen mod.toName lang out
+    if ["ts", "rb", "py", "go", "java", "rs"].contains lang then gen mod.toName lang out
     else do IO.eprintln usage; return 2
   | ["gen", mod, "--to", "go", "--out", out, "--module", path] => gen mod.toName "go" out path
   | _ => do
