@@ -44,3 +44,13 @@ def test_get_bang_on_arrays_of_arrays() -> None:
     assert R.set_cell(((1, 2), (3, 4)), 5, 0, 9) == ((1, 2), (3, 4))
     assert [R.cell(((1, 2), (3, 4)), 1, 1), R.cell(((1, 2), (3, 4)), 2, 0), R.cell(((1, 2), (3, 4)), 0, 7)] == [4, 0, 0]
     assert [R.row(((1, -2), (3,)), i) for i in (0, 1, 2)] == [(1, -2), (3,), ()]
+
+
+def test_review_findings() -> None:
+    """Found by a code review; the values are checked by `#guard` in Fixtures/Regress.lean."""
+    assert [R.neg_neg(5), R.neg_neg(-2), R.neg_neg_lit(2)] == [5, -2, 6]
+    assert [R.payload(v) for v in (0, 4, -1, -5)] == [1, 5, 0, 8]
+    assert R.narrow(R.Wide(a=1, b=2, c=3)) == R.Narrow(a=1, b=2)
+    assert R.bump_a(R.Wide(a=1, b=2, c=3)) == R.Wide(a=2, b=2, c=3)
+    assert [R.label_of(R.mk_item("x")), R.label_of(R.Blank())] == ["x1", "?"]
+    assert [R.foo_(3), R.foo_2(3), R.foo_both(3), R.doubles(1, 2)] == [4, 6, 406, 12]

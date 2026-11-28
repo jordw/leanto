@@ -36,7 +36,7 @@ module Fixtures
     # Lean: `Fixtures.Numbers.sign` (Fixtures/Numbers.lean:18)
     def sign(x)
       if 0 <= x
-        a = x
+        a = Leanto::Rt.int_to_nat(x)
         if a == 0
           0
         else

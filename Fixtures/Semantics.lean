@@ -92,6 +92,44 @@ namespace Fixtures.Semantics
 
 @[leanto] def strLen (s : String) : Nat := s.length
 
+/-! ## Characters
+
+`Char` is a Unicode scalar value (a code point, never a UTF-16 unit or a
+byte). Strings are mapped as whole-string operations, never through
+`String.Pos` (UTF-8 byte offsets). -/
+
+@[leanto] def strChars (s : String) : List Char := s.toList
+
+@[leanto] def strOfChars (cs : List Char) : String := String.mk cs
+
+@[leanto] def charCode (c : Char) : Nat := c.toNat
+
+/-- Not a scalar value (a surrogate, past U+10FFFF): `'\0'`. -/
+@[leanto] def charOfNat (n : Nat) : Char := Char.ofNat n
+
+@[leanto] def charCmp (a b : Char) : Bool × Bool × Bool := (a < b, a ≤ b, a == b)
+
+/-- Comparisons with literals: `'\uE000'` sorts below astral characters
+(UTF-16 compares them the other way round). -/
+@[leanto] def charVsLits (c : Char) : Bool × Bool × Bool := ('0' ≤ c ∧ c ≤ '9', c < '\uE000', '𝄞' ≤ c)
+
+@[leanto] def charClass (c : Char) : Bool × Bool × Bool × Bool × Bool × Bool :=
+  (c.isDigit, c.isAlpha, c.isUpper, c.isLower, c.isWhitespace, c.isAlphanum)
+
+/-- ASCII only, as in Lean (`'é'.toUpper = 'é'`). -/
+@[leanto] def charCase (c : Char) : Char × Char × Nat := (c.toUpper, c.toLower, c.val.toNat)
+
+@[leanto] def strPush (s : String) (c : Char) : String × String := (s.push c, String.singleton c)
+
+@[leanto] def strSplitOn (s sep : String) : List String := s.splitOn sep
+
+@[leanto] def strUpper (s : String) : String := String.mk (s.toList.map Char.toUpper)
+
+/-- Lists of characters: membership, equality, reversal. -/
+@[leanto] def charsOps (s : String) (c : Char) : Bool × Bool × List Char :=
+  let cs := s.toList
+  (cs.contains c, cs == cs.reverse, cs.filter (· != c))
+
 /-! ## Code shapes -/
 
 @[leanto] inductive Color where

@@ -22,6 +22,7 @@ func decNat(j any) rt.Nat { return rt.NatFromString(j.(string)) }
 func decInt(j any) rt.Int { return rt.IntFromString(j.(string)) }
 func decBool(j any) bool  { return j.(bool) }
 func decStr(j any) string { return j.(string) }
+func decChar(j any) rune  { return []rune(j.(string))[0] }
 func decUint(j any, bits int) uint64 {
 	n, err := strconv.ParseUint(j.(string), 10, bits)
 	if err != nil {
@@ -48,11 +49,12 @@ func decPair[A, B any](j any, fa func(any) A, fb func(any) B) rt.Pair[A, B] {
 	return rt.PairOf(fa(p[0]), fb(p[1]))
 }
 
-func encNat(n rt.Nat) any        { return n.String() }
-func encInt(n rt.Int) any        { return n.String() }
-func encUint(n uint64) any       { return strconv.FormatUint(n, 10) }
-func encBool(b bool) any         { return b }
-func encStr(s string) any        { return s }
+func encNat(n rt.Nat) any  { return n.String() }
+func encInt(n rt.Int) any  { return n.String() }
+func encUint(n uint64) any { return strconv.FormatUint(n, 10) }
+func encBool(b bool) any   { return b }
+func encStr(s string) any  { return s }
+func encChar(c rune) any   { return string(c) }
 func encList[T any](xs []T, f func(T) any) any {
 	out := make([]any, len(xs))
 	for i, x := range xs {

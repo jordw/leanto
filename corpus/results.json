@@ -1,6 +1,6 @@
 {
  "corpus": "VERINA (sunblaze-ucb/verina@66b3ce5)",
- "leanto": "df21a54",
+ "leanto": "de1043f",
  "seconds": 1438,
  "jobs": 2,
  "excluded": [
@@ -785,27 +785,11 @@
    "errors": [
     {
      "loc": "Corpus/Verina/verina_advanced_19.lean:28:1",
-     "msg": "unsupported type `(fun type => type) _fvar.603`",
-     "in": "String.toListImpl",
-     "via": [
-      "normalizeString"
-     ]
-    },
-    {
-     "loc": "Corpus/Verina/verina_advanced_19.lean:28:1",
      "msg": "types as values (`Type u`) are not supported",
      "in": "Array.foldr",
      "via": [
       "List.foldrTR",
       "normalizeString"
-     ]
-    },
-    {
-     "loc": "Corpus/Verina/verina_advanced_19.lean:20:1",
-     "msg": "`Char.ofNatAux` is implemented natively in Lean (`@[extern]`) and has no leanto primitive yet",
-     "in": "Char.ofNat",
-     "via": [
-      "toLower"
      ]
     }
    ],
@@ -835,7 +819,7 @@
      "reason": "not lowered"
     }
    },
-   "ms": 1846
+   "ms": 1711
   },
   {
    "id": "verina_advanced_20",
@@ -888,44 +872,46 @@
    "name": "isPalindrome",
    "upstream": "ok",
    "tests": 5,
-   "lowered": false,
-   "errors": [
-    {
-     "loc": "Corpus/Verina/verina_advanced_21.lean:25:1",
-     "msg": "unsupported type `(fun type => type) _fvar.214`",
-     "in": "String.toListImpl",
-     "via": [
-      "isPalindrome"
-     ]
-    }
-   ],
+   "lowered": true,
+   "sig": {
+    "params": [
+     "string"
+    ],
+    "ret": "bool"
+   },
    "langs": {
     "ts": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 5,
+     "ms": 145
     },
     "rb": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 5,
+     "ms": 84
     },
     "java": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 5,
+     "ms": 127
     },
     "go": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 5,
+     "ms": 2
     },
     "py": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 5,
+     "ms": 70
     },
     "rs": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 5,
+     "ms": 2
     }
    },
-   "ms": 1864
+   "ms": 38380
   },
   {
    "id": "verina_advanced_22",
@@ -1076,60 +1062,49 @@
    "name": "letterCombinations",
    "upstream": "ok",
    "tests": 7,
-   "lowered": false,
-   "errors": [
-    {
-     "loc": "Corpus/Verina/verina_advanced_26.lean:34:1",
-     "msg": "unsupported type `(fun type => type) _fvar.1005`",
-     "in": "String.toListImpl",
-     "via": [
-      "letterCombinations"
-     ]
-    },
-    {
-     "loc": "Corpus/Verina/verina_advanced_26.lean:7:1",
-     "msg": "`Char.ofNatAux` is implemented natively in Lean (`@[extern]`) and has no leanto primitive yet",
-     "in": "Char.ofNat",
-     "via": [
-      "digitToLetters"
-     ]
-    },
-    {
-     "loc": "Corpus/Verina/verina_advanced_26.lean:41:5",
-     "msg": "`String.push` is implemented natively in Lean (`@[extern]`) and has no leanto primitive yet",
-     "in": "String.singleton",
-     "via": [
-      "letterCombinations.go"
-     ]
-    }
-   ],
-   "langs": {
-    "ts": {
-     "status": "skip",
-     "reason": "not lowered"
-    },
-    "rb": {
-     "status": "skip",
-     "reason": "not lowered"
-    },
-    "java": {
-     "status": "skip",
-     "reason": "not lowered"
-    },
-    "go": {
-     "status": "skip",
-     "reason": "not lowered"
-    },
-    "py": {
-     "status": "skip",
-     "reason": "not lowered"
-    },
-    "rs": {
-     "status": "skip",
-     "reason": "not lowered"
+   "lowered": true,
+   "sig": {
+    "params": [
+     "string"
+    ],
+    "ret": {
+     "of": "string",
+     "k": "list"
     }
    },
-   "ms": 1973
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 7,
+     "ms": 96
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 7,
+     "ms": 58
+    },
+    "java": {
+     "status": "pass",
+     "cases": 7,
+     "ms": 80
+    },
+    "go": {
+     "status": "pass",
+     "cases": 7,
+     "ms": 3
+    },
+    "py": {
+     "status": "pass",
+     "cases": 7,
+     "ms": 45
+    },
+    "rs": {
+     "status": "pass",
+     "cases": 7,
+     "ms": 3
+    }
+   },
+   "ms": 37010
   },
   {
    "id": "verina_advanced_28",
@@ -2872,86 +2847,94 @@
    "name": "reverseString",
    "upstream": "ok",
    "tests": 5,
-   "lowered": false,
-   "errors": [
-    {
-     "loc": "Corpus/Verina/verina_advanced_65.lean:25:1",
-     "msg": "`String.mk` is implemented natively in Lean (`@[extern]`) and has no leanto primitive yet",
-     "in": "reverseString"
-    }
-   ],
+   "lowered": true,
+   "sig": {
+    "params": [
+     "string"
+    ],
+    "ret": "string"
+   },
    "langs": {
     "ts": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 5,
+     "ms": 125
     },
     "rb": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 5,
+     "ms": 65
     },
     "java": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 5,
+     "ms": 136
     },
     "go": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 5,
+     "ms": 2
     },
     "py": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 5,
+     "ms": 45
     },
     "rs": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 5,
+     "ms": 2
     }
    },
-   "ms": 1843
+   "ms": 21713
   },
   {
    "id": "verina_advanced_66",
    "name": "reverseWords",
    "upstream": "ok",
    "tests": 5,
-   "lowered": false,
-   "errors": [
-    {
-     "loc": "Corpus/Verina/verina_advanced_66.lean:25:1",
-     "msg": "`String.Pos.Raw.atEnd` is implemented natively in Lean (`@[extern]`) and has no leanto primitive yet",
-     "in": "String.splitOnAux",
-     "via": [
-      "String.splitOn",
-      "reverseWords"
-     ]
-    }
-   ],
+   "lowered": true,
+   "sig": {
+    "params": [
+     "string"
+    ],
+    "ret": "string"
+   },
    "langs": {
     "ts": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 5,
+     "ms": 97
     },
     "rb": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 5,
+     "ms": 61
     },
     "java": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 5,
+     "ms": 64
     },
     "go": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 5,
+     "ms": 6
     },
     "py": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 5,
+     "ms": 52
     },
     "rs": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "fail",
+     "kind": "check",
+     "detail": "error: comparison to empty slice\n  --> src/corpus/verina/verina_advanced_66.rs:21:16\n   |\n21 |             if head == \"\" {\n   |                ^^^^^^^^^^ help: using `is_empty` is clearer and more explicit: `head.is_empty()`\n   |\n   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#comparison_to_empty\n   = note: `-D clippy::comparison-to-empty` implied by `-D warnings`\n   = help: to override `-D warnings` add `#[allow(clippy::comparison_to_empty)]`\n\nerror: could not compile `corpus_verina_verina_advanced_66` (lib) due to 1 previous error",
+     "cases": 5,
+     "ms": 2
     }
    },
-   "ms": 2082
+   "ms": 21407
   },
   {
    "id": "verina_advanced_69",
@@ -4181,52 +4164,46 @@
    "name": "containsZ",
    "upstream": "ok",
    "tests": 9,
-   "lowered": false,
-   "errors": [
-    {
-     "loc": "Corpus/Verina/verina_basic_14.lean:26:1",
-     "msg": "`Char.ofNatAux` is implemented natively in Lean (`@[extern]`) and has no leanto primitive yet",
-     "in": "Char.ofNat",
-     "via": [
-      "containsZ"
-     ]
-    },
-    {
-     "loc": "Corpus/Verina/verina_basic_14.lean:26:1",
-     "msg": "unsupported type `(fun type => type) _fvar.307`",
-     "in": "String.toListImpl",
-     "via": [
-      "containsZ"
-     ]
-    }
-   ],
+   "lowered": true,
+   "sig": {
+    "params": [
+     "string"
+    ],
+    "ret": "bool"
+   },
    "langs": {
     "ts": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 9,
+     "ms": 96
     },
     "rb": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 9,
+     "ms": 63
     },
     "java": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 9,
+     "ms": 106
     },
     "go": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 9,
+     "ms": 10
     },
     "py": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 9,
+     "ms": 29
     },
     "rs": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 9,
+     "ms": 3
     }
    },
-   "ms": 2041
+   "ms": 20767
   },
   {
    "id": "verina_basic_15",
@@ -4277,82 +4254,94 @@
    "name": "replaceChars",
    "upstream": "ok",
    "tests": 7,
-   "lowered": false,
-   "errors": [
-    {
-     "loc": "Corpus/Verina/verina_basic_16.lean:26:1",
-     "msg": "`String.mk` is implemented natively in Lean (`@[extern]`) and has no leanto primitive yet",
-     "in": "replaceChars"
-    }
-   ],
+   "lowered": true,
+   "sig": {
+    "params": [
+     "string",
+     "char",
+     "char"
+    ],
+    "ret": "string"
+   },
    "langs": {
     "ts": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 7,
+     "ms": 83
     },
     "rb": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 7,
+     "ms": 63
     },
     "java": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 7,
+     "ms": 93
     },
     "go": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 7,
+     "ms": 4
     },
     "py": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 7,
+     "ms": 41
     },
     "rs": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 7,
+     "ms": 4
     }
    },
-   "ms": 1978
+   "ms": 20733
   },
   {
    "id": "verina_basic_17",
    "name": "toLowercase",
    "upstream": "ok",
    "tests": 6,
-   "lowered": false,
-   "errors": [
-    {
-     "loc": "Corpus/Verina/verina_basic_17.lean:30:1",
-     "msg": "`String.mk` is implemented natively in Lean (`@[extern]`) and has no leanto primitive yet",
-     "in": "toLowercase"
-    }
-   ],
+   "lowered": true,
+   "sig": {
+    "params": [
+     "string"
+    ],
+    "ret": "string"
+   },
    "langs": {
     "ts": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 6,
+     "ms": 110
     },
     "rb": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 6,
+     "ms": 81
     },
     "java": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 6,
+     "ms": 107
     },
     "go": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 6,
+     "ms": 10
     },
     "py": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 6,
+     "ms": 43
     },
     "rs": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 6,
+     "ms": 2
     }
    },
-   "ms": 1883
+   "ms": 20912
   },
   {
    "id": "verina_basic_18",
@@ -4872,41 +4861,46 @@
    "name": "toUppercase",
    "upstream": "ok",
    "tests": 5,
-   "lowered": false,
-   "errors": [
-    {
-     "loc": "Corpus/Verina/verina_basic_31.lean:30:1",
-     "msg": "`String.mk` is implemented natively in Lean (`@[extern]`) and has no leanto primitive yet",
-     "in": "toUppercase"
-    }
-   ],
+   "lowered": true,
+   "sig": {
+    "params": [
+     "string"
+    ],
+    "ret": "string"
+   },
    "langs": {
     "ts": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 5,
+     "ms": 98
     },
     "rb": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 5,
+     "ms": 80
     },
     "java": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 5,
+     "ms": 68
     },
     "go": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 5,
+     "ms": 3
     },
     "py": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 5,
+     "ms": 51
     },
     "rs": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 5,
+     "ms": 4
     }
    },
-   "ms": 1904
+   "ms": 20688
   },
   {
    "id": "verina_basic_32",
@@ -5118,41 +5112,46 @@
    "name": "replaceWithColon",
    "upstream": "ok",
    "tests": 4,
-   "lowered": false,
-   "errors": [
-    {
-     "loc": "Corpus/Verina/verina_basic_36.lean:30:1",
-     "msg": "`String.mk` is implemented natively in Lean (`@[extern]`) and has no leanto primitive yet",
-     "in": "replaceWithColon"
-    }
-   ],
+   "lowered": true,
+   "sig": {
+    "params": [
+     "string"
+    ],
+    "ret": "string"
+   },
    "langs": {
     "ts": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 4,
+     "ms": 87
     },
     "rb": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 4,
+     "ms": 58
     },
     "java": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 4,
+     "ms": 72
     },
     "go": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 4,
+     "ms": 2
     },
     "py": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 4,
+     "ms": 28
     },
     "rs": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 4,
+     "ms": 2
     }
    },
-   "ms": 2115
+   "ms": 20302
   },
   {
    "id": "verina_basic_37",
@@ -5209,44 +5208,46 @@
    "name": "allCharactersSame",
    "upstream": "ok",
    "tests": 6,
-   "lowered": false,
-   "errors": [
-    {
-     "loc": "Corpus/Verina/verina_basic_38.lean:26:1",
-     "msg": "unsupported type `(fun type => type) _fvar.136`",
-     "in": "String.toListImpl",
-     "via": [
-      "allCharactersSame"
-     ]
-    }
-   ],
+   "lowered": true,
+   "sig": {
+    "params": [
+     "string"
+    ],
+    "ret": "bool"
+   },
    "langs": {
     "ts": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 6,
+     "ms": 82
     },
     "rb": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 6,
+     "ms": 58
     },
     "java": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 6,
+     "ms": 99
     },
     "go": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 6,
+     "ms": 6
     },
     "py": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 6,
+     "ms": 34
     },
     "rs": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 6,
+     "ms": 4
     }
    },
-   "ms": 1910
+   "ms": 20201
   },
   {
    "id": "verina_basic_39",
@@ -5400,52 +5401,46 @@
    "name": "countDigits",
    "upstream": "ok",
    "tests": 7,
-   "lowered": false,
-   "errors": [
-    {
-     "loc": "Corpus/Verina/verina_basic_42.lean:27:1",
-     "msg": "unsupported type `(fun type => type) _fvar.161`",
-     "in": "String.toListImpl",
-     "via": [
-      "countDigits"
-     ]
-    },
-    {
-     "loc": "Corpus/Verina/verina_basic_42.lean:7:1",
-     "msg": "`Char.ofNatAux` is implemented natively in Lean (`@[extern]`) and has no leanto primitive yet",
-     "in": "Char.ofNat",
-     "via": [
-      "isDigit"
-     ]
-    }
-   ],
+   "lowered": true,
+   "sig": {
+    "params": [
+     "string"
+    ],
+    "ret": "nat"
+   },
    "langs": {
     "ts": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 7,
+     "ms": 108
     },
     "rb": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 7,
+     "ms": 59
     },
     "java": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 7,
+     "ms": 133
     },
     "go": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 7,
+     "ms": 3
     },
     "py": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 7,
+     "ms": 29
     },
     "rs": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 7,
+     "ms": 2
     }
    },
-   "ms": 1838
+   "ms": 20085
   },
   {
    "id": "verina_basic_43",
@@ -6521,11 +6516,7 @@
    "sig": {
     "params": [
      {
-      "of": {
-       "name": "Char",
-       "k": "named",
-       "args": []
-      },
+      "of": "char",
       "k": "list"
      }
     ],
@@ -6533,31 +6524,37 @@
    },
    "langs": {
     "ts": {
-     "status": "skip",
-     "reason": "harness: Char (lowered as the structure `Char`; no host representation to build)"
+     "status": "pass",
+     "cases": 5,
+     "ms": 129
     },
     "rb": {
-     "status": "skip",
-     "reason": "harness: Char (lowered as the structure `Char`; no host representation to build)"
+     "status": "pass",
+     "cases": 5,
+     "ms": 57
     },
     "java": {
-     "status": "skip",
-     "reason": "harness: Char (lowered as the structure `Char`; no host representation to build)"
+     "status": "pass",
+     "cases": 5,
+     "ms": 66
     },
     "go": {
-     "status": "skip",
-     "reason": "harness: Char (lowered as the structure `Char`; no host representation to build)"
+     "status": "pass",
+     "cases": 5,
+     "ms": 3
     },
     "py": {
-     "status": "skip",
-     "reason": "harness: Char (lowered as the structure `Char`; no host representation to build)"
+     "status": "pass",
+     "cases": 5,
+     "ms": 40
     },
     "rs": {
-     "status": "skip",
-     "reason": "harness: Char (lowered as the structure `Char`; no host representation to build)"
+     "status": "pass",
+     "cases": 5,
+     "ms": 2
     }
    },
-   "ms": 1873
+   "ms": 20801
   },
   {
    "id": "verina_basic_68",
@@ -6703,58 +6700,52 @@
    "sig": {
     "params": [
      {
-      "of": {
-       "name": "Char",
-       "k": "named",
-       "args": []
-      },
+      "of": "char",
       "k": "list"
      },
      {
-      "of": {
-       "name": "Char",
-       "k": "named",
-       "args": []
-      },
+      "of": "char",
       "k": "list"
      }
     ],
     "ret": {
-     "of": {
-      "name": "Char",
-      "k": "named",
-      "args": []
-     },
+     "of": "char",
      "k": "list"
     }
    },
    "langs": {
     "ts": {
-     "status": "skip",
-     "reason": "harness: Char (lowered as the structure `Char`; no host representation to build)"
+     "status": "pass",
+     "cases": 5,
+     "ms": 143
     },
     "rb": {
-     "status": "skip",
-     "reason": "harness: Char (lowered as the structure `Char`; no host representation to build)"
+     "status": "pass",
+     "cases": 5,
+     "ms": 57
     },
     "java": {
-     "status": "skip",
-     "reason": "harness: Char (lowered as the structure `Char`; no host representation to build)"
+     "status": "pass",
+     "cases": 5,
+     "ms": 166
     },
     "go": {
-     "status": "skip",
-     "reason": "harness: Char (lowered as the structure `Char`; no host representation to build)"
+     "status": "pass",
+     "cases": 5,
+     "ms": 2
     },
     "py": {
-     "status": "skip",
-     "reason": "harness: Char (lowered as the structure `Char`; no host representation to build)"
+     "status": "pass",
+     "cases": 5,
+     "ms": 57
     },
     "rs": {
-     "status": "skip",
-     "reason": "harness: Char (lowered as the structure `Char`; no host representation to build)"
+     "status": "pass",
+     "cases": 5,
+     "ms": 6
     }
    },
-   "ms": 1797
+   "ms": 21343
   },
   {
    "id": "verina_basic_72",
@@ -6814,52 +6805,47 @@
    "name": "Match",
    "upstream": "ok",
    "tests": 5,
-   "lowered": false,
-   "errors": [
-    {
-     "loc": "Corpus/Verina/verina_basic_73.lean:25:1",
-     "msg": "unsupported type `(fun type => type) _fvar.87`",
-     "in": "String.toListImpl",
-     "via": [
-      "Match"
-     ]
-    },
-    {
-     "loc": "Corpus/Verina/verina_basic_73.lean:29:11",
-     "msg": "`Char.ofNatAux` is implemented natively in Lean (`@[extern]`) and has no leanto primitive yet",
-     "in": "Char.ofNat",
-     "via": [
-      "Match.loop"
-     ]
-    }
-   ],
+   "lowered": true,
+   "sig": {
+    "params": [
+     "string",
+     "string"
+    ],
+    "ret": "bool"
+   },
    "langs": {
     "ts": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 5,
+     "ms": 117
     },
     "rb": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 5,
+     "ms": 57
     },
     "java": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 5,
+     "ms": 102
     },
     "go": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 5,
+     "ms": 3
     },
     "py": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 5,
+     "ms": 42
     },
     "rs": {
-     "status": "skip",
-     "reason": "not lowered"
+     "status": "pass",
+     "cases": 5,
+     "ms": 1
     }
    },
-   "ms": 1719
+   "ms": 20750
   },
   {
    "id": "verina_basic_74",

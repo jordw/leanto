@@ -25,6 +25,8 @@ func semJSON(v any) any {
 		return fmt.Sprint(x)
 	case bool, string:
 		return x
+	case rune: // a Char
+		return string(x)
 	}
 	rv := reflect.ValueOf(v)
 	if rv.Kind() == reflect.Slice {
@@ -68,7 +70,40 @@ func semRun(fn string, a []any) (res any, ok bool) {
 		}
 		return out
 	}
+	ch := func(i int) rune { return []rune(a[i].(string))[0] }
+	chList := func(i int) []rune {
+		out := []rune{}
+		for _, s := range a[i].([]any) {
+			out = append(out, []rune(s.(string))[0])
+		}
+		return out
+	}
+	str := func(i int) string { return a[i].(string) }
 	switch fn {
+	case "strChars":
+		return semantics.StrChars(str(0)), true
+	case "strOfChars":
+		return semantics.StrOfChars(chList(0)), true
+	case "strUpper":
+		return semantics.StrUpper(str(0)), true
+	case "strPush":
+		return semantics.StrPush(str(0), ch(1)), true
+	case "strSplitOn":
+		return semantics.StrSplitOn(str(0), str(1)), true
+	case "charsOps":
+		return semantics.CharsOps(str(0), ch(1)), true
+	case "charCode":
+		return semantics.CharCode(ch(0)), true
+	case "charOfNat":
+		return semantics.CharOfNat(nat(0)), true
+	case "charCmp":
+		return semantics.CharCmp(ch(0), ch(1)), true
+	case "charVsLits":
+		return semantics.CharVsLits(ch(0)), true
+	case "charClass":
+		return semantics.CharClass(ch(0)), true
+	case "charCase":
+		return semantics.CharCase(ch(0)), true
 	case "natArith":
 		return semantics.NatArith(nat(0), nat(1)), true
 	case "natCmp":

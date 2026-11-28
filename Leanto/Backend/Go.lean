@@ -126,6 +126,20 @@ def strLit (s : String) : String := Id.run do
         else c.toString
   return out ++ "\""
 
+/-- A rune literal: printable ASCII as itself, anything else escaped. -/
+def runeLit (c : Char) : String :=
+  let hex (w : Nat) : String :=
+    let h := String.ofList (Nat.toDigits 16 c.toNat)
+    String.ofList (List.replicate (w - h.length) '0') ++ h
+  match c with
+  | '\'' => "'\\''"
+  | '\\' => "'\\\\'"
+  | '\n' => "'\\n'"
+  | '\t' => "'\\t'"
+  | c =>
+    if c.toNat ≥ 32 && c.toNat < 127 then s!"'{c}'"
+    else if c.toNat < 0x10000 then "'\\u" ++ hex 4 ++ "'" else "'\\U" ++ hex 8 ++ "'"
+
 /-! ## A small Go expression AST, printed as gofmt prints it -/
 
 inductive GoE where
@@ -344,6 +358,7 @@ partial def ty : Ty → PM String
   | .int => return s!"{render (← rtE "Int")}"
   | .bool => return "bool"
   | .string => return "string"
+  | .char => return "rune"
   | .unit => return s!"{render (← rtE "Unit")}"
   | .uint b => return s!"uint{b}"
   | .index => return "int"
@@ -412,6 +427,7 @@ partial def synth (ctx : Ctx) : IR.Expr → Option Ty
   | .var n => ctx.locals[n]?
   | .lit (.nat _) => none
   | .lit (.str _) => some .string
+  | .lit (.char _) => some .char
   | .lit (.bool _) => some .bool
   | .lit .unit => some .unit
   | .call f as => do
@@ -460,7 +476,14 @@ partial def synthPrim (ctx : Ctx) (op : String) (as : List IR.Expr) : Option Ty 
   | "nat_eq" | "nat_lt" | "nat_le" | "int_eq" | "int_lt" | "int_le" | "string_eq" | "bool_eq"
   | "bool_and" | "bool_or" | "bool_not" | "list_done" | "list_contains" | "list_elem"
   | "list_any" | "list_all" | "list_is_empty" | "option_is_some" | "option_is_none"
-  | "array_all" | "array_any" | "map_contains" | "map_is_empty" | "go_is_error" => some .bool
+  | "array_all" | "array_any" | "map_contains" | "map_is_empty" | "go_is_error"
+  | "char_eq" | "char_lt" | "char_le" => some .bool
+  | "char_of_nat" => some .char
+  | "char_to_nat" => some .nat
+  | "char_val" => some (.uint 32)
+  | "string_to_list" => some (.list .char)
+  | "string_of_list" | "string_push" | "string_singleton" => some .string
+  | "string_split_on" => some (.list .string)
   | "nat_add" | "nat_sub" | "nat_mul" | "nat_div" | "nat_mod" | "nat_shr" | "nat_shl" | "nat_max"
   | "nat_min" | "string_length" | "list_length" | "array_size" | "int_to_nat" | "int_nat_abs"
   | "map_size" => some .nat
@@ -587,6 +610,7 @@ partial def gexpr (e : IR.Expr) (exp : Option Ty) (exact : Bool := false) : PM G
   | .var n => return .atom (← lname n)
   | .lit (.nat k) => natLit k exp exact
   | .lit (.str s) => return .atom (strLit s)
+  | .lit (.char c) => return .atom (runeLit c)
   | .lit (.bool b) => return .atom (toString b)
   | .lit .unit => return .composite (← ty .unit) []
   | .call f as => callE f as exp
@@ -795,6 +819,17 @@ partial def prim (op : String) (as : List IR.Expr) (exp : Option Ty) (exact : Bo
   | "int_nat_abs", [v] => return method (← x v (some .int)) "NatAbs" []
   | "string_append", [l, r] => return bin "+" (← x l (some .string)) (← x r (some .string))
   | "string_length", [v] => rtCall "StrLength" [← a v (some .string)]
+  | "char_eq", [l, r] => return bin "==" (← a l (some .char)) (← a r (some .char))
+  | "char_lt", [l, r] => return bin "<" (← a l (some .char)) (← a r (some .char))
+  | "char_le", [l, r] => return bin "<=" (← a l (some .char)) (← a r (some .char))
+  | "char_of_nat", [v] => rtCall "CharOfNat" [← x v (some .nat)]
+  | "char_to_nat", [v] => rtCall "NatOf" [.call (.atom "uint64") [← a v (some .char)]]
+  | "char_val", [v] => return .call (.atom "uint32") [← a v (some .char)]
+  | "string_to_list", [v] => return .call (.atom "[]rune") [← a v (some .string)]
+  | "string_of_list", [v] => return .call (.atom "string") [← a v (some (.list .char))]
+  | "string_push", [l, r] => return bin "+" (← x l (some .string)) (.call (.atom "string") [← a r (some .char)])
+  | "string_singleton", [v] => return .call (.atom "string") [← a v (some .char)]
+  | "string_split_on", [l, r] => rtCall "SplitOn" [← a l (some .string), ← a r (some .string)]
   | "nat_repr", [v] => return method (← x v (some .nat)) "String" []
   | "index_zero", [] => return .atom "0"
   | "index_add", [i, k] => return bin "+" (← a i (some .index)) (← a k (some .index))
@@ -960,9 +995,6 @@ partial def stmt (s : Stmt) (ind : Nat) : PM String := withReader ({ · with ind
     | .prim "list_nil" _ | .prim "array_empty" _ | .prim "map_empty" [] | .prim "option_none" [] =>
       return s!"{pad}var {← lname n} {← ty t}\n"
     | _ =>
-      -- `match i with | .ofNat n => …` binds the `Int` itself as a `Nat`
-      if t == .nat && synth (← read) e == some .int then
-        return s!"{pad}{← lname n} := {render (method (← gexpr e (some .int) true) "ToNat" [])}\n"
       -- `let n2 := { n with f := v }`: copy into `n2` itself
       let ctx ← read
       if let .construct ct _ fs := e then

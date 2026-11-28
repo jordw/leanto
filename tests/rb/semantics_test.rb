@@ -74,7 +74,20 @@ class SemanticsTest < Minitest::Test
     "closures" => ->(a) { enc(S.closures(nats(a[0]))) },
     "selfRefs" => ->(a) { enc(S.self_refs(nats(a[0]))) },
     "adders" => ->(a) { enc(S.adders(nats(a[0]), nat(a[1]))) },
-    "pickers" => ->(a) { enc(S.pickers(nats(a[0]), nat(a[1]))) }
+    "pickers" => ->(a) { enc(S.pickers(nats(a[0]), nat(a[1]))) },
+    # a `Char` is a string of one code point
+    "strChars" => ->(a) { enc(S.str_chars(a[0])) },
+    "strOfChars" => ->(a) { enc(S.str_of_chars(a[0])) },
+    "strUpper" => ->(a) { enc(S.str_upper(a[0])) },
+    "strPush" => ->(a) { flat(S.str_push(a[0], a[1]), 2) },
+    "strSplitOn" => ->(a) { enc(S.str_split_on(a[0], a[1])) },
+    "charsOps" => ->(a) { flat(S.chars_ops(a[0], a[1]), 3) },
+    "charCode" => ->(a) { enc(S.char_code(a[0])) },
+    "charOfNat" => ->(a) { enc(S.char_of_nat(nat(a[0]))) },
+    "charCmp" => ->(a) { flat(S.char_cmp(a[0], a[1]), 3) },
+    "charVsLits" => ->(a) { flat(S.char_vs_lits(a[0]), 3) },
+    "charClass" => ->(a) { flat(S.char_class(a[0]), 6) },
+    "charCase" => ->(a) { flat(S.char_case(a[0]), 3) }
   }.freeze
 
   def test_every_vector_matches_lean

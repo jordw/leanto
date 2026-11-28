@@ -16,22 +16,54 @@ type Pt struct {
 	Y rt.Int
 }
 
-// IsOdd is Lean's `Fixtures.Regress.isOdd` (Fixtures/Regress.lean:27).
+// Wide is Lean's `Fixtures.Regress.Wide`.
+type Wide struct {
+	A rt.Nat
+	B rt.Nat
+	C rt.Nat
+}
+
+// Narrow is Lean's `Fixtures.Regress.Narrow`.
+type Narrow struct {
+	A rt.Nat
+	B rt.Nat
+}
+
+// Labeled is Lean's `Fixtures.Regress.Labeled`.
+// It is one of the structs below, which implement it.
+type Labeled interface {
+	isLabeled()
+}
+
+// LabeledItem is `Fixtures.Regress.Labeled.item`.
+type LabeledItem struct {
+	Tag string
+	N   rt.Nat
+}
+
+func (LabeledItem) isLabeled() {}
+
+// LabeledBlank is `Fixtures.Regress.Labeled.blank`.
+type LabeledBlank struct{}
+
+func (LabeledBlank) isLabeled() {}
+
+// IsOdd is Lean's `Fixtures.Regress.isOdd` (Fixtures/Regress.lean:39).
 func IsOdd(n rt.Int) bool {
 	return n.Mod(rt.IntOf(2)) != rt.IntOf(0)
 }
 
-// NotBelow is Lean's `Fixtures.Regress.notBelow` (Fixtures/Regress.lean:29).
+// NotBelow is Lean's `Fixtures.Regress.notBelow` (Fixtures/Regress.lean:41).
 func NotBelow(a rt.Nat, b rt.Nat) bool {
 	return !a.Lt(b)
 }
 
-// Differ is Lean's `Fixtures.Regress.differ` (Fixtures/Regress.lean:31).
+// Differ is Lean's `Fixtures.Regress.differ` (Fixtures/Regress.lean:43).
 func Differ(a string, b string) bool {
 	return a != b
 }
 
-// IsPow2 is Lean's `Fixtures.Regress.isPow2` (Fixtures/Regress.lean:33).
+// IsPow2 is Lean's `Fixtures.Regress.isPow2` (Fixtures/Regress.lean:45).
 func IsPow2(n rt.Int) bool {
 	if n.Le(rt.IntOf(0)) {
 		return false
@@ -39,7 +71,7 @@ func IsPow2(n rt.Int) bool {
 	return IsPow2Aux(n, n.NatAbs())
 }
 
-// IsPow2Aux is Lean's `Fixtures.Regress.isPow2.aux` (Fixtures/Regress.lean:37).
+// IsPow2Aux is Lean's `Fixtures.Regress.isPow2.aux` (Fixtures/Regress.lean:49).
 func IsPow2Aux(m rt.Int, fuel rt.Nat) bool {
 	for {
 		if fuel.IsZero() {
@@ -57,19 +89,19 @@ func IsPow2Aux(m rt.Int, fuel rt.Nat) bool {
 	}
 }
 
-// FirstOdd is Lean's `Fixtures.Regress.firstOdd` (Fixtures/Regress.lean:44).
+// FirstOdd is Lean's `Fixtures.Regress.firstOdd` (Fixtures/Regress.lean:56).
 func FirstOdd(xs []rt.Int) rt.Option[rt.Nat] {
 	return listbasic.ListFindIdx(func(n rt.Int) bool {
 		return IsOdd(n)
 	}, xs)
 }
 
-// InstDecidableEqPt is Lean's `Fixtures.Regress.instDecidableEqPt` (Fixtures/Regress.lean:52).
+// InstDecidableEqPt is Lean's `Fixtures.Regress.instDecidableEqPt` (Fixtures/Regress.lean:64).
 func InstDecidableEqPt(x Pt, x2 Pt) bool {
 	return InstDecidableEqPtDecEq(x, x2)
 }
 
-// InstDecidableEqPtDecEq is Lean's `Fixtures.Regress.instDecidableEqPt.decEq` (Fixtures/Regress.lean:52).
+// InstDecidableEqPtDecEq is Lean's `Fixtures.Regress.instDecidableEqPt.decEq` (Fixtures/Regress.lean:64).
 func InstDecidableEqPtDecEq(x Pt, x2 Pt) bool {
 	x3 := x.X
 	y := x.Y
@@ -81,21 +113,21 @@ func InstDecidableEqPtDecEq(x Pt, x2 Pt) bool {
 	return false
 }
 
-// SameList is Lean's `Fixtures.Regress.sameList` (Fixtures/Regress.lean:54).
+// SameList is Lean's `Fixtures.Regress.sameList` (Fixtures/Regress.lean:66).
 func SameList(a []rt.Int, b []rt.Int) bool {
 	return prelude.InstDecidableEqList(func(a2 rt.Int, b2 rt.Int) bool {
 		return a2 == b2
 	}, a, b)
 }
 
-// SamePts is Lean's `Fixtures.Regress.samePts` (Fixtures/Regress.lean:56).
+// SamePts is Lean's `Fixtures.Regress.samePts` (Fixtures/Regress.lean:68).
 func SamePts(a []Pt, b []Pt) bool {
 	return prelude.InstDecidableEqList(func(a2 Pt, b2 Pt) bool {
 		return InstDecidableEqPt(a2, b2)
 	}, a, b)
 }
 
-// SameNested is Lean's `Fixtures.Regress.sameNested` (Fixtures/Regress.lean:58).
+// SameNested is Lean's `Fixtures.Regress.sameNested` (Fixtures/Regress.lean:70).
 func SameNested(a [][]rt.Nat, b [][]rt.Nat) bool {
 	return prelude.InstDecidableEqList(func(a2 []rt.Nat, b2 []rt.Nat) bool {
 		return prelude.InstDecidableEqList(func(a3 rt.Nat, b3 rt.Nat) bool {
@@ -104,13 +136,13 @@ func SameNested(a [][]rt.Nat, b [][]rt.Nat) bool {
 	}, a, b)
 }
 
-// IsSublist is Lean's `Fixtures.Regress.isSublist` (Fixtures/Regress.lean:60).
+// IsSublist is Lean's `Fixtures.Regress.isSublist` (Fixtures/Regress.lean:72).
 func IsSublist(sub []rt.Int, main []rt.Int) bool {
 	n := rt.Len(sub)
 	return IsSublistCheck(sub, main, n, rt.NatOf(0), rt.Len(main).Add(rt.NatOf(1)))
 }
 
-// IsSublistCheck is Lean's `Fixtures.Regress.isSublist.check` (Fixtures/Regress.lean:63).
+// IsSublistCheck is Lean's `Fixtures.Regress.isSublist.check` (Fixtures/Regress.lean:75).
 func IsSublistCheck(sub []rt.Int, main []rt.Int, n rt.Nat, i rt.Nat, fuel rt.Nat) bool {
 	for {
 		if fuel.IsZero() {
@@ -130,7 +162,7 @@ func IsSublistCheck(sub []rt.Int, main []rt.Int, n rt.Nat, i rt.Nat, fuel rt.Nat
 	}
 }
 
-// CountBelow2 is Lean's `Fixtures.Regress.countBelow` (Fixtures/Regress.lean:74).
+// CountBelow2 is Lean's `Fixtures.Regress.countBelow` (Fixtures/Regress.lean:86).
 func CountBelow2(xs []rt.Int, t rt.Int) rt.Nat {
 	return rt.Foldl(xs, rt.NatOf(0), func(acc rt.Nat, x rt.Int) rt.Nat {
 		if x.Lt(t) {
@@ -140,17 +172,17 @@ func CountBelow2(xs []rt.Int, t rt.Int) rt.Nat {
 	})
 }
 
-// CountBelow is Lean's `Fixtures.Regress.CountBelow` (Fixtures/Regress.lean:77).
+// CountBelow is Lean's `Fixtures.Regress.CountBelow` (Fixtures/Regress.lean:89).
 func CountBelow(xs []rt.Int, t rt.Int) rt.Nat {
 	return CountBelow2(xs, t)
 }
 
-// SquareRoot is Lean's `Fixtures.Regress.SquareRoot` (Fixtures/Regress.lean:79).
+// SquareRoot is Lean's `Fixtures.Regress.SquareRoot` (Fixtures/Regress.lean:91).
 func SquareRoot(n rt.Nat) rt.Nat {
 	return SquareRootLoop(n, n.Add(rt.NatOf(1)), rt.NatOf(0))
 }
 
-// SquareRootLoop is Lean's `Fixtures.Regress.SquareRoot.loop` (Fixtures/Regress.lean:81).
+// SquareRootLoop is Lean's `Fixtures.Regress.SquareRoot.loop` (Fixtures/Regress.lean:93).
 func SquareRootLoop(n rt.Nat, a rt.Nat, a2 rt.Nat) rt.Nat {
 	for {
 		if a.IsZero() {
@@ -166,25 +198,96 @@ func SquareRootLoop(n rt.Nat, a rt.Nat, a2 rt.Nat) rt.Nat {
 	}
 }
 
-// CaseParams is Lean's `Fixtures.Regress.caseParams` (Fixtures/Regress.lean:86).
+// CaseParams is Lean's `Fixtures.Regress.caseParams` (Fixtures/Regress.lean:98).
 func CaseParams(aB rt.Nat, a_b rt.Nat) rt.Nat {
 	return aB.Mul(rt.NatOf(10)).Add(a_b)
 }
 
-// SetCell is Lean's `Fixtures.Regress.setCell` (Fixtures/Regress.lean:91).
+// SetCell is Lean's `Fixtures.Regress.setCell` (Fixtures/Regress.lean:103).
 func SetCell(a [][]rt.Nat, i rt.Nat, j rt.Nat, v rt.Nat) [][]rt.Nat {
 	x := basic.ArrayInstInhabited[rt.Nat]()
 	return rt.Set(a, i, rt.Set(rt.GetD(a, i, x.Default), j, v))
 }
 
-// Cell is Lean's `Fixtures.Regress.cell` (Fixtures/Regress.lean:94).
+// Cell is Lean's `Fixtures.Regress.cell` (Fixtures/Regress.lean:106).
 func Cell(a [][]rt.Nat, i rt.Nat, j rt.Nat) rt.Nat {
 	x2 := basic.ArrayInstInhabited[rt.Nat]()
 	return rt.GetD(rt.GetD(a, i, x2.Default), j, prelude.InstInhabitedNat().Default)
 }
 
-// Row is Lean's `Fixtures.Regress.row` (Fixtures/Regress.lean:96).
+// Row is Lean's `Fixtures.Regress.row` (Fixtures/Regress.lean:108).
 func Row(a [][]rt.Int, i rt.Nat) []rt.Int {
 	x := prelude.InstInhabitedList[rt.Int]()
 	return rt.GetD(a, i, x.Default)
+}
+
+// NegNeg is Lean's `Fixtures.Regress.negNeg` (Fixtures/Regress.lean:112).
+func NegNeg(a rt.Int) rt.Int {
+	return a.Neg().Neg()
+}
+
+// NegNegLit is Lean's `Fixtures.Regress.negNegLit` (Fixtures/Regress.lean:114).
+func NegNegLit(a rt.Int) rt.Int {
+	return a.Mul(rt.IntOf(3).Neg().Neg())
+}
+
+// Payload is Lean's `Fixtures.Regress.payload` (Fixtures/Regress.lean:120).
+func Payload(x rt.Int) rt.Nat {
+	if x.Ge(rt.IntOf(0)) {
+		a := x.ToNat()
+		return a.Add(rt.NatOf(1))
+	}
+	a2 := x.Neg().Sub(rt.IntOf(1)).ToNat()
+	return a2.Mul(rt.NatOf(2))
+}
+
+// Narrow2 is Lean's `Fixtures.Regress.narrow` (Fixtures/Regress.lean:137).
+func Narrow2(w Wide) Narrow {
+	return Narrow{A: w.A, B: w.B}
+}
+
+// BumpA is Lean's `Fixtures.Regress.bumpA` (Fixtures/Regress.lean:139).
+func BumpA(w Wide) Wide {
+	wide := w
+	wide.A = w.A.Add(rt.NatOf(1))
+	return wide
+}
+
+// MkItem is Lean's `Fixtures.Regress.mkItem` (Fixtures/Regress.lean:149).
+func MkItem(s string) Labeled {
+	return LabeledItem{Tag: s, N: rt.NatOf(1)}
+}
+
+// LabelOf is Lean's `Fixtures.Regress.labelOf` (Fixtures/Regress.lean:151).
+func LabelOf(x Labeled) string {
+	switch x := x.(type) {
+	case LabeledItem:
+		tag := x.Tag
+		n := x.N
+		return tag + n.String()
+	case LabeledBlank:
+		return "?"
+	default:
+		panic(rt.ErrUnreachable)
+	}
+}
+
+// Foo is Lean's `Fixtures.Regress.foo?` (Fixtures/Regress.lean:159).
+func Foo(n rt.Nat) rt.Nat {
+	return n.Add(rt.NatOf(1))
+}
+
+// Foo2 is Lean's `Fixtures.Regress.foo_` (Fixtures/Regress.lean:161).
+func Foo2(n rt.Nat) rt.Nat {
+	return n.Mul(rt.NatOf(2))
+}
+
+// FooBoth is Lean's `Fixtures.Regress.fooBoth` (Fixtures/Regress.lean:163).
+func FooBoth(n rt.Nat) rt.Nat {
+	return Foo(n).Mul(rt.NatOf(100)).Add(Foo2(n))
+}
+
+// Doubles is Lean's `Fixtures.Regress.doubles` (Fixtures/Regress.lean:165).
+func Doubles(double rt.Nat, double_ rt.Nat) rt.Nat {
+	return double.Mul(rt.NatOf(10)).Add(double_)
 }

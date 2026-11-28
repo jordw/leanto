@@ -39,7 +39,7 @@ def dec(t, j):
     k = kind(t)
     if k in ("nat", "int", "uint"):
         return int(j)
-    if k in ("bool", "string"):
+    if k in ("bool", "string", "char"):
         return j
     if k == "unit":
         return None
@@ -65,6 +65,10 @@ def enc(t, v):
     if k == "string":
         if type(v) is not str:
             raise TypeError(f"expected str, got {v!r}")
+        return v
+    if k == "char":
+        if type(v) is not str or len(v) != 1:
+            raise TypeError(f"expected a one-character str, got {v!r}")
         return v
     if k == "unit":
         return None

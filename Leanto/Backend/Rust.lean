@@ -90,6 +90,16 @@ def strLit (s : String) : String := Id.run do
           s!"\\u\{{String.ofList (Nat.toDigits 16 c.toNat)}}" else c.toString
   return out ++ "\""
 
+/-- A `char` literal: printable ASCII as itself, anything else `'\u{…}'`. -/
+def charLit (c : Char) : String :=
+  match c with
+  | '\'' => "'\\''"
+  | '\\' => "'\\\\'"
+  | '\n' => "'\\n'"
+  | '\t' => "'\\t'"
+  | c => if c.toNat ≥ 32 && c.toNat < 127 then s!"'{c}'"
+    else s!"'\\u\{{String.ofList (Nat.toDigits 16 c.toNat)}}'"
+
 /-! ## Normalisation
 
 Shapes that print better in another form, rewritten before the ownership
@@ -612,6 +622,7 @@ partial def ty : Ty → PM String
   | .int => useRt "Int"
   | .bool => return "bool"
   | .string => return "String"
+  | .char => return "char"
   | .unit => return "()"
   | .uint b => return s!"u{b}"
   | .index => return "usize"
@@ -659,7 +670,7 @@ def bindTy (t : Ty) (c f : String) : PM Ty := do
   | _ => return .unit
 
 partial def isCopy : Ty → PM Bool
-  | .bool | .uint _ | .index | .unit => return true
+  | .bool | .uint _ | .index | .unit | .char => return true
   | .option t => isCopy t
   | .prod a b | .except a b => do return (← isCopy a) && (← isCopy b)
   | .named n _ => do
@@ -682,6 +693,7 @@ partial def typeOf (e : Expr) : PM (Option Ty) := do
   | .var n => return (← read).env[n]?
   | .lit (.nat _) => return some .nat
   | .lit (.str _) => return some .string
+  | .lit (.char _) => return some .char
   | .lit (.bool _) => return some .bool
   | .lit .unit => return some .unit
   | .field b f => match ← typeOf b with
@@ -722,7 +734,14 @@ partial def primTy (op : String) (as : List Expr) : PM (Option Ty) := do
   | "string_eq", _ | "bool_eq", _ | "bool_and", _ | "bool_or", _ | "bool_not", _
   | "list_any", _ | "list_all", _ | "list_contains", _ | "list_is_empty", _ | "list_done", _
   | "array_any", _ | "array_all", _ | "map_contains", _ | "map_is_empty", _
-  | "option_is_some", _ | "option_is_none", _ => return some .bool
+  | "option_is_some", _ | "option_is_none", _
+  | "char_eq", _ | "char_lt", _ | "char_le", _ => return some .bool
+  | "char_of_nat", _ => return some .char
+  | "char_to_nat", _ => return some .nat
+  | "char_val", _ => return some (.uint 32)
+  | "string_to_list", _ => return some (.list .char)
+  | "string_of_list", _ | "string_push", _ | "string_singleton", _ => return some .string
+  | "string_split_on", _ => return some (.list .string)
   | "int_to_nat", _ | "int_nat_abs", _ | "string_length", _ | "list_length", _ | "array_size", _
   | "map_size", _ => return some .nat
   | "int_of_nat", _ => return some .int
@@ -882,6 +901,9 @@ partial def litP (l : Lit) (m : Mode) (exp : Option Ty) : PM (String × Nat) := 
       | .opnd | .cmp => return (toString n, 20)
       | .ref => return (s!"&{t}::from({n})", 17)
       | _ => return (s!"{t}::from({n})", 19)
+  | .char c =>
+    let lit := charLit c
+    return if m == .ref then (s!"&{lit}", 17) else (lit, 20)
   | .str s =>
     match m with
     | .val => return (s!"String::from({strLit s})", 19)
@@ -1184,7 +1206,10 @@ partial def primP (op : String) (as : List Expr) (exp : Option Ty) : PM (String 
   | "int_neg", [.prim "int_of_nat" [.lit (.nat n)]] =>
     if n < 2 ^ 63 then return (s!"{← useRt "Int"}::from(-{n})", 19)
     return (s!"-{← v (.prim "int_of_nat" [.lit (.nat n)]) Ty.int 17}", 17)
-  | "int_neg", [a] => return (s!"-{← useE a .opnd Ty.int 17}", 17)
+  | "int_neg", [a] =>
+    -- `-(-a)`, not `--a` (clippy's `double_neg`)
+    let s ← useE a .opnd Ty.int 17
+    return (s!"-{if s.startsWith "-" then s!"({s})" else s}", 17)
   | "int_of_nat", [a] => return (s!"{← useRt "Int"}::from({← v a Ty.nat})", 19)
   | "int_to_nat", [a] => return (s!"{← pl a}.to_nat()", 19)
   | "int_nat_abs", [a] => return (s!"{← pl a}.nat_abs()", 19)
@@ -1193,7 +1218,29 @@ partial def primP (op : String) (as : List Expr) (exp : Option Ty) : PM (String 
       | .lit (.str s) => pure (strLit s)
       | _ => useE b .ref (some .string) 15
     return (s!"{← v a Ty.string 14} + {r}", 14)
+  -- clippy's `comparison_to_empty`
+  | "string_eq", [a, .lit (.str "")] | "string_eq", [.lit (.str ""), a] =>
+    return (s!"{← pl a}.is_empty()", 19)
   | "string_eq", [a, b] => cmpOp "==" (some .string) a b
+  | "char_eq", [a, b] => cmpOp "==" (some .char) a b
+  | "char_lt", [a, b] => cmpOp "<" (some .char) a b
+  | "char_le", [a, b] => cmpOp "<=" (some .char) a b
+  | "char_of_nat", [n] => do
+    let _ ← useRt "self"
+    return (s!"rt::char_of_nat({← rf n})", 19)
+  | "char_to_nat", [c] => return (s!"{← useRt "Nat"}::from(u64::from({← v c Ty.char}))", 19)
+  | "char_val", [c] => return (s!"u32::from({← v c Ty.char})", 19)
+  | "string_to_list", [s] => do
+    let _ ← useRt "self"
+    return (s!"rt::str_chars({← rf s})", 19)
+  | "string_of_list", [cs] => return (s!"{← pl cs}.iter().collect::<String>()", 19)
+  | "string_push", [s, c] => do
+    let _ ← useRt "self"
+    return (s!"rt::str_push({← v s Ty.string}, {← v c Ty.char})", 19)
+  | "string_singleton", [c] => return (s!"{← v c Ty.char 19}.to_string()", 19)
+  | "string_split_on", [s, sep] => do
+    let _ ← useRt "self"
+    return (s!"rt::str_split_on({← rf s}, {← rf sep})", 19)
   | "string_length", [s] => do
     let _ ← useRt "self"
     return (s!"rt::str_length({← rf s})", 19)
@@ -1204,7 +1251,11 @@ partial def primP (op : String) (as : List Expr) (exp : Option Ty) : PM (String 
     match eq with
     | "nat_eq" => cmpOp "!=" (some .nat) a b
     | "int_eq" => cmpOp "!=" (some .int) a b
-    | "string_eq" => cmpOp "!=" (some .string) a b
+    | "string_eq" =>
+      match a, b with
+      | e, .lit (.str "") | .lit (.str ""), e => return (s!"!{← pl e}.is_empty()", 17)
+      | _, _ => cmpOp "!=" (some .string) a b
+    | "char_eq" => cmpOp "!=" (some .char) a b
     | "bool_eq" => cmpOp "!=" (some .bool) a b
     | _ => return (s!"!{← v (.prim eq [a, b]) Ty.bool 17}", 17)
   | "bool_not", [a] => return (s!"!{← v a Ty.bool 17}", 17)
@@ -1780,10 +1831,9 @@ def generate (root : Name) (mods : Array Module) : Array (String × String) := I
     -- `CountLessThan` and `countLessThan` are both `count_less_than`: number
     -- one of them, exported (`@[leanto]`) functions keeping their names first
     let order := m.fns.filter (·.exported) ++ m.fns.filter (!·.exported)
-    let ids := IR.disambiguate snakeId (order.map (TS.declIdent m.name ·.name))
+    let ids := IR.declIdents (TS.declIdent m.name) snakeId (order.map (·.name))
     for f in m.fns do
-      let id := TS.declIdent m.name f.name
-      let id := snakeId (ids.getD id id)
+      let id := snakeId (ids.getD f.name (TS.declIdent m.name f.name))
       symbols := symbols.insert f.name { module := m.name, ident := id, isType := false }
       sigs := sigs.insert f.name f
       fnIdents := fnIdents.insert id
@@ -1798,9 +1848,10 @@ def generate (root : Name) (mods : Array Module) : Array (String × String) := I
   -- spell out every type (no aliases), closures are `Arc<dyn Fn>` (shared, not
   -- `Send`), and the rest mirror the shape of the user's Lean source (identical
   -- branches, `let x := e; x`, a hand-written `Option.map`, nested `if`s, `if c
-  -- then true else false`), found by the corpus. Correctness lints stay on.
+  -- then true else false`, `'a' ≤ c ∧ c ≤ 'z'` in Lean's own `Char.isLower`), found by
+  -- the corpus. Correctness lints stay on.
   let lib := s!"//! @generated by leanto from `{root}`. Do not edit.\n\n" ++
-    "#![allow(\n    clippy::type_complexity,\n    clippy::arc_with_non_send_sync,\n    clippy::if_same_then_else,\n    clippy::let_and_return,\n    clippy::manual_map,\n    clippy::collapsible_if,\n    clippy::collapsible_else_if,\n    clippy::needless_bool\n)]\n\npub mod rt;\n\n" ++
+    "#![allow(\n    clippy::type_complexity,\n    clippy::arc_with_non_send_sync,\n    clippy::if_same_then_else,\n    clippy::let_and_return,\n    clippy::manual_map,\n    clippy::collapsible_if,\n    clippy::collapsible_else_if,\n    clippy::needless_bool,\n    clippy::manual_range_contains\n)]\n\npub mod rt;\n\n" ++
     modTree (mods.toList.map (modPath ·.name)) 0
   let cargo := s!"# @generated by leanto from `{root}`. Do not edit.\n[package]\nname = \"{crate}\"\nversion = \"0.1.0\"\nedition = \"2024\"\npublish = false\n\n[dependencies]\nnum-bigint = \"0.5\"\nnum-integer = \"0.1\"\nnum-traits = \"0.2\"\n"
   return files ++ #[("src/lib.rs", lib), ("src/rt.rs", runtimeSource), ("Cargo.toml", cargo)]

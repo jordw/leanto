@@ -37,7 +37,7 @@ public final class Numbers {
   /** Lean: `Fixtures.Numbers.sign` (Fixtures/Numbers.lean:18) */
   public static BigInteger sign(BigInteger x) {
     if (BigInteger.ZERO.compareTo(x) <= 0) {
-      BigInteger a = x;
+      BigInteger a = x.max(BigInteger.ZERO);
       if (a.equals(BigInteger.ZERO)) {
         return BigInteger.ZERO;
       } else {

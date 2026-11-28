@@ -8,7 +8,8 @@
     clippy::manual_map,
     clippy::collapsible_if,
     clippy::collapsible_else_if,
-    clippy::needless_bool
+    clippy::needless_bool,
+    clippy::manual_range_contains
 )]
 
 pub mod rt;
@@ -31,6 +32,9 @@ pub mod init {
     pub mod core;
     pub mod data {
         pub mod array {
+            pub mod basic;
+        }
+        pub mod char {
             pub mod basic;
         }
         pub mod list {

@@ -188,7 +188,10 @@ parenthesised unless atomic (min 16), since few readers know these levels. -/
 def binOps : List (String × String × Nat × Bool) := [
   ("nat_add", "+", 14, false), ("nat_mul", "*", 15, false), ("string_append", "+", 14, false),
   ("nat_eq", "==", 9, true), ("string_eq", "==", 9, true), ("bool_eq", "==", 9, true),
-  ("int_eq", "==", 9, true),
+  ("int_eq", "==", 9, true), ("char_eq", "==", 9, true),
+  -- a `Char` is a string of one code point; Ruby compares strings by their
+  -- UTF-8 bytes, which orders them by code point
+  ("char_lt", "<", 10, true), ("char_le", "<=", 10, true), ("string_push", "+", 14, false),
   ("nat_lt", "<", 10, true), ("nat_le", "<=", 10, true),
   ("int_add", "+", 14, false), ("int_sub", "-", 14, false), ("int_mul", "*", 15, false),
   ("int_lt", "<", 10, true), ("int_le", "<=", 10, true),
@@ -247,6 +250,7 @@ partial def exprP : IR.Expr → PM (String × Nat)
   | .var n => return (localId n, 20)
   | .lit (.nat n) => return (toString n, 20)
   | .lit (.str s) => return (strLit s, 20)
+  | .lit (.char c) => return (strLit (String.singleton c), 20)
   | .lit (.bool b) => return (toString b, 20)
   | .lit .unit => return ("nil", 20)
   | .call f as => return (s!"{← useSymbol f}({← args as})", 19)
@@ -348,11 +352,14 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
     if let some r ← uintPrim op as then return r
   match op, as with
   | "bool_not", [.prim eq [a, b]] =>
-    if eq == "nat_eq" || eq == "string_eq" || eq == "bool_eq" || eq == "int_eq" then
+    if eq == "nat_eq" || eq == "string_eq" || eq == "bool_eq" || eq == "int_eq" || eq == "char_eq" then
       return (s!"{← expr a 10} != {← expr b 10}", 9)
     else return (s!"!{← expr (.prim eq [a, b]) 17}", 17)
   | "bool_not", [a] => return (s!"!{← expr a 17}", 17)
-  | "int_neg", [a] => return (s!"-{← expr a 16}", 16)
+  | "int_neg", [a] =>
+    -- `-(-a)`, not `--a`
+    let s ← expr a 16
+    return (s!"-{if s.startsWith "-" then s!"({s})" else s}", 16)
   | "int_div", [a, b] => return (s!"{← rt "int_div"}({← args [a, b]})", 19)
   | "int_mod", [a, b] => return (s!"{← rt "int_mod"}({← args [a, b]})", 19)
   | "int_of_nat", [a] => exprP a
@@ -362,6 +369,10 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "nat_div", [a, b] => return (s!"{← rt "nat_div"}({← args [a, b]})", 19)
   | "nat_mod", [a, b] => return (s!"{← rt "nat_mod"}({← args [a, b]})", 19)
   | "string_length", [s] => return (s!"{← expr s 19}.length", 19)
+  | "char_to_nat", [c] | "char_val", [c] => return (s!"{← expr c 19}.ord", 19)
+  | "string_to_list", [s] => return (s!"{← expr s 19}.chars", 19)
+  | "string_of_list", [cs] => return (s!"{← expr cs 19}.join", 19)
+  | "string_singleton", [c] => exprP c
   | "list_foldl", [f, init, xs] => withFn (← expr xs 19) "reduce" [init] f
   | "list_map", [f, xs] => withFn (← expr xs 19) "map" [] f
   | "list_length", [xs] | "array_size", [xs] => return (s!"{← expr xs 19}.length", 19)
@@ -602,10 +613,10 @@ def generate (mods : Array Module) : Array (String × String) := Id.run do
     -- `CountBelow` and `countBelow` are both `count_below`: number one of
     -- them, exported (`@[leanto]`) functions keeping their names first
     let order := m.fns.filter (·.exported) ++ m.fns.filter (!·.exported)
-    let ids := IR.disambiguate methodName (order.map (TS.declIdent m.name ·.name))
+    let ids := IR.declIdents (TS.declIdent m.name) methodName (order.map (·.name))
     for f in m.fns do
-      let id := TS.declIdent m.name f.name
-      symbols := symbols.insert f.name { module := m.name, ident := methodName (ids.getD id id), isType := false }
+      let id := ids.getD f.name (TS.declIdent m.name f.name)
+      symbols := symbols.insert f.name { module := m.name, ident := methodName id, isType := false }
   let files := mods.map fun m => (modulePath m.name, printModule m symbols types)
   return files.push ("runtime.rb", runtimeSource)
 

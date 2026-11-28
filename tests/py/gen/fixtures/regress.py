@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import functools
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from .. import leanto_rt as rt
 from ..init.data.array.basic import array_inst_inhabited
@@ -16,23 +16,50 @@ class Pt:
     y: int
 
 
+@dataclass(frozen=True, slots=True)
+class Wide:
+    a: int
+    b: int
+    c: int
+
+
+@dataclass(frozen=True, slots=True)
+class Narrow:
+    a: int
+    b: int
+
+
+@dataclass(frozen=True, slots=True)
+class Item:
+    tag: str
+    n: int
+
+
+@dataclass(frozen=True, slots=True)
+class Blank:
+    pass
+
+
+type Labeled = Item | Blank
+
+
 def is_odd(n: int) -> bool:
-    """Lean: `Fixtures.Regress.isOdd` (Fixtures/Regress.lean:27)."""
+    """Lean: `Fixtures.Regress.isOdd` (Fixtures/Regress.lean:39)."""
     return rt.int_mod(n, 2) != 0
 
 
 def not_below(a: int, b: int) -> bool:
-    """Lean: `Fixtures.Regress.notBelow` (Fixtures/Regress.lean:29)."""
+    """Lean: `Fixtures.Regress.notBelow` (Fixtures/Regress.lean:41)."""
     return not a < b
 
 
 def differ(a: str, b: str) -> bool:
-    """Lean: `Fixtures.Regress.differ` (Fixtures/Regress.lean:31)."""
+    """Lean: `Fixtures.Regress.differ` (Fixtures/Regress.lean:43)."""
     return a != b
 
 
 def is_pow2(n: int) -> bool:
-    """Lean: `Fixtures.Regress.isPow2` (Fixtures/Regress.lean:33)."""
+    """Lean: `Fixtures.Regress.isPow2` (Fixtures/Regress.lean:45)."""
     if n <= 0:
         return False
     else:
@@ -40,7 +67,7 @@ def is_pow2(n: int) -> bool:
 
 
 def is_pow2_aux(m: int, fuel: int) -> bool:
-    """Lean: `Fixtures.Regress.isPow2.aux` (Fixtures/Regress.lean:37)."""
+    """Lean: `Fixtures.Regress.isPow2.aux` (Fixtures/Regress.lean:49)."""
     while True:
         if fuel == 0:
             return False
@@ -58,17 +85,17 @@ def is_pow2_aux(m: int, fuel: int) -> bool:
 
 
 def first_odd(xs: tuple[int, ...]) -> int | None:
-    """Lean: `Fixtures.Regress.firstOdd` (Fixtures/Regress.lean:44)."""
+    """Lean: `Fixtures.Regress.firstOdd` (Fixtures/Regress.lean:56)."""
     return list_find_idx_(is_odd, xs)
 
 
 def inst_decidable_eq_pt(x: Pt, x2: Pt) -> bool:
-    """Lean: `Fixtures.Regress.instDecidableEqPt` (Fixtures/Regress.lean:52)."""
+    """Lean: `Fixtures.Regress.instDecidableEqPt` (Fixtures/Regress.lean:64)."""
     return inst_decidable_eq_pt_dec_eq(x, x2)
 
 
 def inst_decidable_eq_pt_dec_eq(x: Pt, x2: Pt) -> bool:
-    """Lean: `Fixtures.Regress.instDecidableEqPt.decEq` (Fixtures/Regress.lean:52)."""
+    """Lean: `Fixtures.Regress.instDecidableEqPt.decEq` (Fixtures/Regress.lean:64)."""
     x3 = x.x
     y = x.y
     x4 = x2.x
@@ -80,28 +107,28 @@ def inst_decidable_eq_pt_dec_eq(x: Pt, x2: Pt) -> bool:
 
 
 def same_list(a: tuple[int, ...], b: tuple[int, ...]) -> bool:
-    """Lean: `Fixtures.Regress.sameList` (Fixtures/Regress.lean:54)."""
+    """Lean: `Fixtures.Regress.sameList` (Fixtures/Regress.lean:66)."""
     return inst_decidable_eq_list(lambda a2, b2: a2 == b2, a, b)
 
 
 def same_pts(a: tuple[Pt, ...], b: tuple[Pt, ...]) -> bool:
-    """Lean: `Fixtures.Regress.samePts` (Fixtures/Regress.lean:56)."""
+    """Lean: `Fixtures.Regress.samePts` (Fixtures/Regress.lean:68)."""
     return inst_decidable_eq_list(inst_decidable_eq_pt, a, b)
 
 
 def same_nested(a: tuple[tuple[int, ...], ...], b: tuple[tuple[int, ...], ...]) -> bool:
-    """Lean: `Fixtures.Regress.sameNested` (Fixtures/Regress.lean:58)."""
+    """Lean: `Fixtures.Regress.sameNested` (Fixtures/Regress.lean:70)."""
     return inst_decidable_eq_list(lambda a2, b2: inst_decidable_eq_list(lambda a3, b3: a3 == b3, a2, b2), a, b)
 
 
 def is_sublist(sub: tuple[int, ...], main: tuple[int, ...]) -> bool:
-    """Lean: `Fixtures.Regress.isSublist` (Fixtures/Regress.lean:60)."""
+    """Lean: `Fixtures.Regress.isSublist` (Fixtures/Regress.lean:72)."""
     n = len(sub)
     return is_sublist_check(sub, main, n, 0, len(main) + 1)
 
 
 def is_sublist_check(sub: tuple[int, ...], main: tuple[int, ...], n: int, i: int, fuel: int) -> bool:
-    """Lean: `Fixtures.Regress.isSublist.check` (Fixtures/Regress.lean:63)."""
+    """Lean: `Fixtures.Regress.isSublist.check` (Fixtures/Regress.lean:75)."""
     while True:
         if fuel == 0:
             return False
@@ -119,7 +146,7 @@ def is_sublist_check(sub: tuple[int, ...], main: tuple[int, ...], n: int, i: int
 
 
 def count_below2(xs: tuple[int, ...], t: int) -> int:
-    """Lean: `Fixtures.Regress.countBelow` (Fixtures/Regress.lean:74)."""
+    """Lean: `Fixtures.Regress.countBelow` (Fixtures/Regress.lean:86)."""
     def _f(acc: int, x: int) -> int:
         if x < t:
             return acc + 1
@@ -129,17 +156,17 @@ def count_below2(xs: tuple[int, ...], t: int) -> int:
 
 
 def count_below(xs: tuple[int, ...], t: int) -> int:
-    """Lean: `Fixtures.Regress.CountBelow` (Fixtures/Regress.lean:77)."""
+    """Lean: `Fixtures.Regress.CountBelow` (Fixtures/Regress.lean:89)."""
     return count_below2(xs, t)
 
 
 def square_root(n: int) -> int:
-    """Lean: `Fixtures.Regress.SquareRoot` (Fixtures/Regress.lean:79)."""
+    """Lean: `Fixtures.Regress.SquareRoot` (Fixtures/Regress.lean:91)."""
     return square_root_loop(n, n + 1, 0)
 
 
 def square_root_loop(n: int, a: int, a2: int) -> int:
-    """Lean: `Fixtures.Regress.SquareRoot.loop` (Fixtures/Regress.lean:81)."""
+    """Lean: `Fixtures.Regress.SquareRoot.loop` (Fixtures/Regress.lean:93)."""
     while True:
         if a == 0:
             return a2
@@ -154,23 +181,87 @@ def square_root_loop(n: int, a: int, a2: int) -> int:
 
 
 def case_params(a_b: int, a_b2: int) -> int:
-    """Lean: `Fixtures.Regress.caseParams` (Fixtures/Regress.lean:86)."""
+    """Lean: `Fixtures.Regress.caseParams` (Fixtures/Regress.lean:98)."""
     return a_b * 10 + a_b2
 
 
 def set_cell(a: tuple[tuple[int, ...], ...], i: int, j: int, v: int) -> tuple[tuple[int, ...], ...]:
-    """Lean: `Fixtures.Regress.setCell` (Fixtures/Regress.lean:91)."""
+    """Lean: `Fixtures.Regress.setCell` (Fixtures/Regress.lean:103)."""
     x: Inhabited[tuple[int, ...]] = array_inst_inhabited()
     return rt.array_set(a, i, rt.array_set(rt.get_bang(x, a, i), j, v))
 
 
 def cell(a: tuple[tuple[int, ...], ...], i: int, j: int) -> int:
-    """Lean: `Fixtures.Regress.cell` (Fixtures/Regress.lean:94)."""
+    """Lean: `Fixtures.Regress.cell` (Fixtures/Regress.lean:106)."""
     x2: Inhabited[tuple[int, ...]] = array_inst_inhabited()
     return rt.get_bang(inst_inhabited_nat(), rt.get_bang(x2, a, i), j)
 
 
 def row(a: tuple[tuple[int, ...], ...], i: int) -> tuple[int, ...]:
-    """Lean: `Fixtures.Regress.row` (Fixtures/Regress.lean:96)."""
+    """Lean: `Fixtures.Regress.row` (Fixtures/Regress.lean:108)."""
     x: Inhabited[tuple[int, ...]] = inst_inhabited_list()
     return rt.get_bang(x, a, i)
+
+
+def neg_neg(a: int) -> int:
+    """Lean: `Fixtures.Regress.negNeg` (Fixtures/Regress.lean:112)."""
+    return -(-a)
+
+
+def neg_neg_lit(a: int) -> int:
+    """Lean: `Fixtures.Regress.negNegLit` (Fixtures/Regress.lean:114)."""
+    return a * -(-3)
+
+
+def payload(x: int) -> int:
+    """Lean: `Fixtures.Regress.payload` (Fixtures/Regress.lean:120)."""
+    if 0 <= x:
+        a = max(x, 0)
+        return a + 1
+    else:
+        a2 = max(-x - 1, 0)
+        return a2 * 2
+
+
+def narrow(w: Wide) -> Narrow:
+    """Lean: `Fixtures.Regress.narrow` (Fixtures/Regress.lean:137)."""
+    return Narrow(a=w.a, b=w.b)
+
+
+def bump_a(w: Wide) -> Wide:
+    """Lean: `Fixtures.Regress.bumpA` (Fixtures/Regress.lean:139)."""
+    return replace(w, a=w.a + 1)
+
+
+def mk_item(s: str) -> Labeled:
+    """Lean: `Fixtures.Regress.mkItem` (Fixtures/Regress.lean:149)."""
+    return Item(tag=s, n=1)
+
+
+def label_of(x: Labeled) -> str:
+    """Lean: `Fixtures.Regress.labelOf` (Fixtures/Regress.lean:151)."""
+    match x:
+        case Item(tag=tag, n=n):
+            return tag + str(n)
+        case Blank():
+            return "?"
+
+
+def foo_(n: int) -> int:
+    """Lean: `Fixtures.Regress.foo?` (Fixtures/Regress.lean:159)."""
+    return n + 1
+
+
+def foo_2(n: int) -> int:
+    """Lean: `Fixtures.Regress.foo_` (Fixtures/Regress.lean:161)."""
+    return n * 2
+
+
+def foo_both(n: int) -> int:
+    """Lean: `Fixtures.Regress.fooBoth` (Fixtures/Regress.lean:163)."""
+    return foo_(n) * 100 + foo_2(n)
+
+
+def doubles(double: int, double_: int) -> int:
+    """Lean: `Fixtures.Regress.doubles` (Fixtures/Regress.lean:165)."""
+    return double * 10 + double_

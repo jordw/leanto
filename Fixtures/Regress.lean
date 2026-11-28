@@ -18,6 +18,18 @@ every backend's snapshots and test suite cover it:
    `Init::Data` module (verina_basic_37): covered by the Ruby snapshot and test.
 5. `xs[i]!` on an array of arrays: the `Inhabited` default had no element
    type in Java and Go (verina_basic_77).
+
+Found by a code review (2026-11-28); each `#guard` below checks the value the
+tests in every language expect:
+
+6. `-(-a)` printed as `--a` (TS: a pre-decrement, so `negNeg 5 = 4`).
+7. A `match` on `Int`'s constructors bound the `Nat` payload to an `Int`
+   (Rust did not compile).
+8. A TS record update spread a wider structure (`{ ...w }`), copying its
+   extra fields.
+9. A union field named `tag` clashed with TS's discriminant.
+10. `foo?` and `foo_` (and Java locals `double`, `double_`) were one
+    identifier in TS and Java.
 -/
 
 namespace Fixtures.Regress
@@ -94,5 +106,64 @@ def countBelow (xs : Array Int) (t : Int) : Nat :=
 @[leanto] def cell (a : Array (Array Nat)) (i j : Nat) : Nat := a[i]![j]!
 
 @[leanto] def row (a : List (List Int)) (i : Nat) : List Int := a[i]!
+
+/-! ### 6. Unary minus on a negation -/
+
+@[leanto] def negNeg (a : Int) : Int := -(-a)
+
+@[leanto] def negNegLit (a : Int) : Int := a * -(-3)
+
+#guard negNeg 5 = 5 && negNeg (-2) = -2 && negNegLit 2 = 6
+
+/-! ### 7. `Int` constructors -/
+
+@[leanto] def payload : Int → Nat
+  | .ofNat n => n + 1
+  | .negSucc n => n * 2
+
+#guard (payload 0, payload 4, payload (-1), payload (-5)) = (1, 5, 0, 8)
+
+/-! ### 8. A narrower structure from a wider one -/
+
+@[leanto] structure Wide where
+  a : Nat
+  b : Nat
+  c : Nat
+
+@[leanto] structure Narrow where
+  a : Nat
+  b : Nat
+
+@[leanto] def narrow (w : Wide) : Narrow := { a := w.a, b := w.b }
+
+@[leanto] def bumpA (w : Wide) : Wide := { w with a := w.a + 1 }
+
+#guard let n := narrow ⟨1, 2, 3⟩; let w := bumpA ⟨1, 2, 3⟩; (n.a, n.b, w.a, w.b, w.c) = (1, 2, 2, 2, 3)
+
+/-! ### 9. A union field named `tag` -/
+
+@[leanto] inductive Labeled where
+  | item (tag : String) (n : Nat)
+  | blank
+
+@[leanto] def mkItem (s : String) : Labeled := .item s 1
+
+@[leanto] def labelOf : Labeled → String
+  | .item t n => t ++ toString n
+  | .blank => "?"
+
+#guard labelOf (mkItem "x") = "x1" && labelOf .blank = "?"
+
+/-! ### 10. Names that sanitize to the same identifier -/
+
+@[leanto] def foo? (n : Nat) : Nat := n + 1
+
+@[leanto] def foo_ (n : Nat) : Nat := n * 2
+
+@[leanto] def fooBoth (n : Nat) : Nat := foo? n * 100 + foo_ n
+
+@[leanto] def doubles (double double_ : Nat) : Nat := double * 10 + double_
+
+#guard fooBoth 3 = 406 && doubles 1 2 = 12
 
 end Fixtures.Regress

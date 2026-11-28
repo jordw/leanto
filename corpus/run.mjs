@@ -38,12 +38,12 @@ const leanto = (...a) => sh("lake", ["env", `${root}.lake/build/bin/leanto`, ...
 const k = (t) => (typeof t === "string" ? t : t.k);
 function unsupported(t, inOption = false) {
   switch (k(t)) {
-    case "nat": case "int": case "bool": case "string": return null;
+    case "nat": case "int": case "bool": case "string": case "char": return null;
     case "uint": return [8, 16, 32, 64].includes(t.bits) ? null : `UInt${t.bits}`;
     case "list": case "array": return unsupported(t.of);
     case "option": return inOption ? "nested Option" : unsupported(t.of, true);
     case "prod": return unsupported(t.fst) ?? unsupported(t.snd);
-    case "named": return t.name === "Char" ? "Char (lowered as the structure `Char`; no host representation to build)" : `user type ${t.name}`;
+    case "named": return `user type ${t.name}`;
     default: return k(t);
   }
 }
@@ -55,6 +55,7 @@ function goTy(t) {
     case "int": return "rt.Int";
     case "bool": return "bool";
     case "string": return "string";
+    case "char": return "rune";
     case "uint": return `uint${t.bits}`;
     case "list": case "array": return `[]${goTy(t.of)}`;
     case "option": return `rt.Option[${goTy(t.of)}]`;
@@ -68,6 +69,7 @@ function goDec(t) { // a Go func(any) T
     case "int": return "decInt";
     case "bool": return "decBool";
     case "string": return "decStr";
+    case "char": return "decChar";
     case "uint": return `func(j any) uint${t.bits} { return uint${t.bits}(decUint(j, ${t.bits})) }`;
     case "list": case "array": return `func(j any) ${goTy(t)} { return decList(j, ${goDec(t.of)}) }`;
     case "option": return `func(j any) ${goTy(t)} { return decOpt(j, ${goDec(t.of)}) }`;
@@ -80,6 +82,7 @@ function goEnc(t) { // a Go func(T) any
     case "int": return "encInt";
     case "bool": return "encBool";
     case "string": return "encStr";
+    case "char": return "encChar";
     case "uint": return `func(x uint${t.bits}) any { return encUint(uint64(x)) }`;
     case "list": case "array": return `func(x ${goTy(t)}) any { return encList(x, ${goEnc(t.of)}) }`;
     case "option": return `func(x ${goTy(t)}) any { return encOpt(x, ${goEnc(t.of)}) }`;
@@ -94,6 +97,7 @@ function rsTy(t) {
     case "int": return "Int";
     case "bool": return "bool";
     case "string": return "String";
+    case "char": return "char";
     case "uint": return `u${t.bits}`;
     case "list": case "array": return `List<${rsTy(t.of)}>`;
     case "option": return `Option<${rsTy(t.of)}>`;
@@ -107,6 +111,7 @@ function rsDec(t) { // a Rust Fn(&Value) -> T
     case "int": return "dec_int";
     case "bool": return "dec_bool";
     case "string": return "dec_str";
+    case "char": return "dec_char";
     case "uint": return `|j: &Value| dec_uint(j) as u${t.bits}`;
     case "list": case "array": return `|j: &Value| dec_list(j, ${rsDec(t.of)})`;
     case "option": return `|j: &Value| dec_opt(j, ${rsDec(t.of)})`;
@@ -119,6 +124,7 @@ function rsEnc(t) { // a Rust Fn(T) -> Value
     case "int": return "enc_int";
     case "bool": return "enc_bool";
     case "string": return "enc_str";
+    case "char": return "enc_char";
     case "uint": return `|x: u${t.bits}| enc_uint(x as u64)`;
     case "list": case "array": return `|x: ${rsTy(t)}| enc_list(x, ${rsEnc(t.of)})`;
     case "option": return `|x: ${rsTy(t)}| enc_opt(x, ${rsEnc(t.of)})`;

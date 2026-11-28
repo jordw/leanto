@@ -35,6 +35,8 @@ structure Ctx where
 structure St where
   imports : Std.HashMap Name (Array String) := {}
   usesRt : Bool := false
+  /-- Types of the locals of the function being printed (for record updates). -/
+  locals : Std.HashMap String Ty := {}
 
 abbrev PM := ReaderT Ctx (StateM St)
 
@@ -66,6 +68,11 @@ partial def declIdent (mod n : Name) : String :=
 
 def typeVar (n : String) : String := n.capitalize
 
+/-- The property of a field: `tag` is the discriminant of tagged unions, so a
+field of that name is `tag_` (in every structure and union, so that a field
+access needs no type). -/
+def fieldId (f : String) : String := if f == "tag" then "tag_" else f
+
 /-- The TS file of a Lean module, relative to the output root. -/
 def modulePath (m : Name) : String :=
   "/".intercalate (m.components.map (·.toString)) ++ ".ts"
@@ -87,6 +94,9 @@ def useSymbol (n : Name) : PM String := do
     return s.ident
   | none => return declIdent ctx.module n
 
+def addLocal (n : String) (t : Ty) : PM Unit :=
+  modify fun st => { st with locals := st.locals.insert n t }
+
 def rt (f : String) : PM String := do
   modify fun st => { st with usesRt := true }
   return s!"rt.{f}"
@@ -98,7 +108,7 @@ partial def atomic (t : String) : Bool := !(t.any fun c => c == ' ')
 partial def ty : Ty → PM String
   | .nat | .int | .uint _ => return "bigint"
   | .bool => return "boolean"
-  | .string => return "string"
+  | .string | .char => return "string"
   | .unit => return "undefined"
   | .index => return "number"
   | .list t | .array t => do
@@ -144,11 +154,12 @@ partial def exprP : IR.Expr → PM (String × Nat)
   | .var n => return (n, 20)
   | .lit (.nat n) => return (s!"{n}n", 20)
   | .lit (.str s) => return (jsonString s, 20)
+  | .lit (.char c) => return (jsonString (String.singleton c), 20)
   | .lit (.bool b) => return (toString b, 20)
   | .lit .unit => return ("undefined", 20)
   | .call f as => return (s!"{← useSymbol f}({← args as})", 19)
   | .apply f as => return (s!"{← expr f 19}({← args as})", 19)
-  | .field e f => return (s!"{← expr e 19}.{f}", 19)
+  | .field e f => return (s!"{← expr e 19}.{fieldId f}", 19)
   | .construct t c fs => do
     match (← read).types[t]? with
     | some (.enum ..) => return (jsonString c, 20)
@@ -159,7 +170,14 @@ partial def exprP : IR.Expr → PM (String × Nat)
       -- `{ x with f := v }` copies most fields of `x`: print `{ ...x, f: v }`
       let copied (x : String) : List String := fs.filterMap fun (n, e) =>
         match e with | .field (.var y) f => if y == x && f == n then some n else none | _ => none
-      let bases := fs.filterMap fun (_, e) => match e with | .field (.var y) _ => some y | _ => none
+      -- only a local of this very structure type: spreading a wider one would
+      -- copy its extra properties
+      let locals := (← get).locals
+      let bases := fs.filterMap fun (_, e) => match e with
+        | .field (.var y) _ => match locals[y]? with
+          | some (.named n _) => if n == t then some y else none
+          | _ => none
+        | _ => none
       let best := bases.eraseDups.foldl (init := none) fun best x =>
         let k := (copied x).length
         match best with
@@ -179,6 +197,7 @@ partial def exprP : IR.Expr → PM (String × Nat)
         let fs ← fs.mapM fun (n, e) => field n e
         return (if fs.isEmpty then "{}" else s!"\{ {", ".intercalate fs} }", 20)
   | .lambda ps r body => do
+    for (n, t) in ps do addLocal n t
     let used := countBlock none {} body
     let ps ← ps.mapM fun (n, t) => return s!"{if used.contains n then n else "_" ++ n}: {← ty t}"
     let head := s!"({", ".intercalate ps}): {← ty r} =>"
@@ -196,6 +215,7 @@ partial def exprP : IR.Expr → PM (String × Nat)
 /-- An object literal field, shortened to `n` when the value is `n`. -/
 partial def field (n : String) (e : IR.Expr) : PM String := do
   let v ← expr e 1
+  let n := fieldId n
   return if v == n then n else s!"{n}: {v}"
 
 /-- A shift amount modulo the width (folded for literals). -/
@@ -235,6 +255,15 @@ partial def uintPrim (op : String) (as : List IR.Expr) : PM (Option (String × N
   | "of_nat", [a] => return some (wrap (← expr a 1), 19)
   | _, _ => return none
 
+/-- The operand of a unary minus: `-(-a)`, never `--a` (in JS a
+pre-decrement). -/
+partial def negOpnd (s : String) : String := if s.startsWith "-" then s!"({s})" else s
+
+/-- A `Char` literal below the surrogates, which compares the same as UTF-16. -/
+partial def bmpLit : IR.Expr → Bool
+  | .lit (.char c) => c.toNat < 0xD800
+  | _ => false
+
 /-- An index literal (`number`, not `bigint`). -/
 partial def primIndex : IR.Expr → PM String
   | .lit (.nat k) => return toString k
@@ -250,7 +279,7 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
     if let some r ← uintPrim op as then return r
   match op, as with
   | "bool_not", [a] => return (s!"!{← expr a 15}", 15)
-  | "int_neg", [a] => return (s!"-{← expr a 15}", 15)
+  | "int_neg", [a] => return (s!"-{negOpnd (← expr a 15)}", 15)
   | "int_div", [a, b] => return (s!"{← rt "intDiv"}({← args [a, b]})", 19)
   | "int_mod", [a, b] => return (s!"{← rt "intMod"}({← args [a, b]})", 19)
   | "int_of_nat", [a] => exprP a
@@ -260,6 +289,22 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "nat_div", [a, b] => return (s!"{← rt "natDiv"}({← args [a, b]})", 19)
   | "nat_mod", [a, b] => return (s!"{← rt "natMod"}({← args [a, b]})", 19)
   | "string_length", [s] => return (s!"{← rt "strLength"}({← expr s 1})", 19)
+  -- a `Char` is a string of one code point
+  | "char_eq", [a, b] => return (s!"{← expr a 8} === {← expr b 9}", 8)
+  | "char_lt", [a, b] | "char_le", [a, b] =>
+    -- strings compare by UTF-16 units: the same order as code points only
+    -- when one side is below the surrogates (e.g. a literal `'a'`)
+    if bmpLit a || bmpLit b then
+      return (s!"{← expr a 9} {if op == "char_lt" then "<" else "<="} {← expr b 10}", 9)
+    else return (s!"{← rt (if op == "char_lt" then "charLt" else "charLe")}({← args [a, b]})", 19)
+  | "char_of_nat", [n] => return (s!"{← rt "charOfNat"}({← expr n 1})", 19)
+  | "char_to_nat", [c] => return (s!"BigInt({← expr c 19}.codePointAt(0)!)", 19)
+  | "char_val", [c] => return (s!"BigInt({← expr c 19}.codePointAt(0)!)", 19)
+  | "string_to_list", [s] => return (s!"[...{← expr s 19}]", 20)
+  | "string_of_list", [cs] => return (s!"{← expr cs 19}.join(\"\")", 19)
+  | "string_push", [s, c] => return (s!"{← expr s 11} + {← expr c 12}", 11)
+  | "string_singleton", [c] => exprP c
+  | "string_split_on", [s, sep] => return (s!"{← rt "splitOn"}({← args [s, sep]})", 19)
   | "list_foldl", [f, init, xs] => return (s!"{← expr xs 19}.reduce({← args [f, init]})", 19)
   | "list_map", [f, xs] => return (s!"{← expr xs 19}.map({← expr f 1})", 19)
   | "list_length", [xs] | "array_size", [xs] => return (s!"BigInt({← expr xs 19}.length)", 19)
@@ -373,9 +418,11 @@ partial def stmt (s : Stmt) (ind : Nat) : PM String := withReader ({ · with ind
   match s with
   | .let_ n t e =>
     let annot ← if needsAnnot e then (do pure s!": {← ty t}") else pure ""
-    return s!"{pad}const {n}{annot} = {← expr e 1};\n"
-  | .declare n t => return s!"{pad}let {n}: {← ty t};\n"
-  | .var_ n t e => return s!"{pad}let {n}: {← ty t} = {← expr e 1};\n"
+    let v ← expr e 1
+    addLocal n t
+    return s!"{pad}const {n}{annot} = {v};\n"
+  | .declare n t => addLocal n t; return s!"{pad}let {n}: {← ty t};\n"
+  | .var_ n t e => addLocal n t; return s!"{pad}let {n}: {← ty t} = {← expr e 1};\n"
   | .assign [(n, e)] => return s!"{pad}{n} = {← expr e 1};\n"
   | .assign ts =>
     return s!"{pad}[{", ".intercalate (ts.map (·.1))}] = [{← args (ts.map (·.2))}];\n"
@@ -395,7 +442,7 @@ partial def ifChain (c : IR.Expr) (t e : List Stmt) (ind : Nat) : PM String := d
 
 /-- Bindings of an arm's fields that its body uses. -/
 partial def binds (scrut : String) (bs : List (String × String)) (body : List Stmt)
-    (access : String → PM String := fun f => pure s!"{scrut}.{f}") (ind : Nat) : PM String := do
+    (access : String → PM String := fun f => pure s!"{scrut}.{fieldId f}") (ind : Nat) : PM String := do
   let pad := String.join (List.replicate ind "  ")
   let counts := countBlock none {} body
   let mut out := ""
@@ -464,7 +511,7 @@ def typeParams (ps : List String) : String :=
 
 def typeDecl (d : TypeDecl) : PM String := do
   let name ← useSymbol d.name
-  let fields (fs : List Field) : PM (List String) := fs.mapM fun f => return s!"readonly {f.name}: {← ty f.ty}"
+  let fields (fs : List Field) : PM (List String) := fs.mapM fun f => return s!"readonly {fieldId f.name}: {← ty f.ty}"
   match d with
   | .struct _ ps fs =>
     let lines ← fields fs
@@ -477,6 +524,10 @@ def typeDecl (d : TypeDecl) : PM String := do
     return s!"export type {name}{typeParams ps} =\n{"\n".intercalate alts};\n"
 
 def fnDecl (f : FnDecl) : PM String := do
+  -- locals print as they are (Lower already keeps them clear of keywords),
+  -- so this only guards against a future renaming
+  let f := f.uniqueLocals id
+  modify fun st => { st with locals := f.params.foldl (fun m (n, t) => m.insert n t) {} }
   let name ← useSymbol f.name
   -- unused parameters are `_`-prefixed (`noUnusedParameters`)
   let used := countBlock none {} f.body
@@ -512,8 +563,12 @@ def generate (mods : Array Module) : Array (String × String) := Id.run do
     for t in m.types do
       symbols := symbols.insert t.name { module := m.name, ident := declIdent m.name t.name, isType := true }
       types := types.insert t.name t
+    -- `foo?` and `foo_` are both `foo_`: number one of them, exported
+    -- (`@[leanto]`) functions keeping their names first
+    let order := m.fns.filter (·.exported) ++ m.fns.filter (!·.exported)
+    let ids := IR.declIdents (declIdent m.name) id (order.map (·.name))
     for f in m.fns do
-      symbols := symbols.insert f.name { module := m.name, ident := declIdent m.name f.name, isType := false }
+      symbols := symbols.insert f.name { module := m.name, ident := ids.getD f.name (declIdent m.name f.name), isType := false }
   let files := mods.map fun m => (modulePath m.name, printModule m symbols types)
   return files.push ("runtime.ts", runtimeSource)
 

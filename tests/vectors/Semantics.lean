@@ -41,6 +41,19 @@ def shifts (bits : Nat) : List Nat := dedup [0, 1, 3, 4, 31, 32, 33, 40, 63, 64,
 def strings : List String := ["", "a", "abc", "é", "e\u0301", "👍é", "🇫🇷", "日本語",
   "a\u0000b", "𝔸𝔹", "𝄞x", "a𝄞b"]
 
+def chars : List Char := ['a', 'A', 'z', 'Z', '0', '9', ' ', '\n', '\t', '?', 'é', '\u0301', 'ß',
+  '\uD7FF', '\uE000', '\uFFFF', '𐀀', '𝄞', '👍', Char.ofNat 0x10FFFF, '\u0000']
+
+def ch (c : Char) : Json := .str (String.singleton c)
+
+def charNats : List Nat := [0, 48, 65, 97, 233, 0xD7FF, 0xD800, 0xDBFF, 0xDC00, 0xDFFF, 0xE000, 0xFFFF,
+  0x10000, 0x1D11E, 0x10FFFF, 0x110000, 2 ^ 32 + 65, 2 ^ 64 + 65]
+
+def splitStrings : List String := ["", " ", "a", "a b  c ", " lead", "ababacabac", "aab", "abab", "aaa",
+  "é\u0301é", "x𝄞y𝄞", "𝄞𝄞", "日本語", "ab"]
+
+def seps : List String := ["", " ", "a", "ab", "aba", "aa", "b", "é", "\u0301", "𝄞", "abc", "ababacabac"]
+
 def cases : List Json := Id.run do
   let mut out : Array Json := #[]
   for a in nats do
@@ -135,6 +148,33 @@ def cases : List Json := Id.run do
       (tup ((u64PairsEq xs ys).map .bool)))
   for s in strings do
     out := out.push (case "strLen" [.str s] (n (strLen s)))
+    out := out.push (case "strChars" [.str s] (tup ((strChars s).map ch)))
+    out := out.push (case "strOfChars" [tup ((s.toList).map ch)] (.str (strOfChars s.toList)))
+    out := out.push (case "strUpper" [.str s] (.str (strUpper s)))
+    for c in ['a', 'é', '𝄞', '\u0000'] do
+      let (p, q) := strPush s c
+      out := out.push (case "strPush" [.str s, ch c] (tup [.str p, .str q]))
+      let (m, e, r) := charsOps s c
+      out := out.push (case "charsOps" [.str s, ch c] (tup [.bool m, .bool e, tup (r.map ch)]))
+  for s in ["abba", "abcba", "aé𝄞éa"] do
+    let (m, e, r) := charsOps s 'b'
+    out := out.push (case "charsOps" [.str s, ch 'b'] (tup [.bool m, .bool e, tup (r.map ch)]))
+  for c in chars do
+    out := out.push (case "charCode" [ch c] (n (charCode c)))
+    let (d, lt, ge) := charVsLits c
+    out := out.push (case "charVsLits" [ch c] (tup [.bool d, .bool lt, .bool ge]))
+    let (a, b, c', d', e, f) := charClass c
+    out := out.push (case "charClass" [ch c] (tup [.bool a, .bool b, .bool c', .bool d', .bool e, .bool f]))
+    let (u, l, v) := charCase c
+    out := out.push (case "charCase" [ch c] (tup [ch u, ch l, n v]))
+    for d in chars do
+      let (lt, le, eq) := charCmp c d
+      out := out.push (case "charCmp" [ch c, ch d] (tup [.bool lt, .bool le, .bool eq]))
+  for k in charNats do
+    out := out.push (case "charOfNat" [n k] (ch (charOfNat k)))
+  for s in splitStrings do
+    for sep in seps do
+      out := out.push (case "strSplitOn" [.str s, .str sep] (tup ((strSplitOn s sep).map .str)))
   for (c, name) in [(Color.red, "red"), (.green, "green"), (.blue, "blue")] do
     for k in [0, 5, 2 ^ 64] do
       out := out.push (case "pick" [.str name, n k] (n (pick c k)))

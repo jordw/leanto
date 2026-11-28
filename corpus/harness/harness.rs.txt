@@ -17,6 +17,9 @@ pub fn dec_bool(j: &Value) -> bool {
 pub fn dec_str(j: &Value) -> String {
     j.as_str().unwrap().to_string()
 }
+pub fn dec_char(j: &Value) -> char {
+    j.as_str().unwrap().chars().next().unwrap()
+}
 pub fn dec_uint(j: &Value) -> u64 {
     j.as_str().unwrap().parse().unwrap()
 }
@@ -45,6 +48,9 @@ pub fn enc_bool(b: bool) -> Value {
 }
 pub fn enc_str(s: String) -> Value {
     json!(s)
+}
+pub fn enc_char(c: char) -> Value {
+    json!(c.to_string())
 }
 pub fn enc_list<T: Clone>(xs: List<T>, f: impl Fn(T) -> Value) -> Value {
     Value::Array(xs.into_iter().map(f).collect())

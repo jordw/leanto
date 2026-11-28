@@ -1,6 +1,6 @@
 Fixtures/Unsupported.lean:15:1: error: type depends on a value (dependent types are not supported)
   in `Fixtures.Unsupported.finVal`
-Fixtures/Unsupported.lean:39:1: error: `Std.HashMap` with keys of type `Fixtures.Unsupported.Key` is not supported yet: generated maps compare keys by value, so keys must be `Nat`, `Int`, `String`, `Bool` or `UIntN`
+Fixtures/Unsupported.lean:39:1: error: `Std.HashMap` with keys of type `Fixtures.Unsupported.Key` is not supported yet: generated maps compare keys by value, so keys must be `Nat`, `Int`, `String`, `Char`, `Bool` or `UIntN`
   in `Fixtures.Unsupported.keyed`
 Fixtures/Unsupported.lean:32:1: error: `Std.HashMap.toList` is not supported: its result depends on the order of the map's entries, which comes from Lean's hash table layout. Iterate over a list of the keys instead (e.g. `peers.map (m.getD · d)`)
   in `Fixtures.Unsupported.mapEntries`

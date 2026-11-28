@@ -304,6 +304,7 @@ Rules:
 | `Nat` / `Int` | `bigint` | `int` | `Integer` | `BigInteger` | `rt.Nat` / `rt.Int`: immutable, `uint64`/`int64` fast path, big values as bytes in a string (`==` works) | `rt::Nat` / `rt::Int` (`u64`/`i64`, promoted to `num-bigint`) |
 | `UInt64` etc. | `bigint` + masking | `int` + masking | `Integer` + masking | `long` + masking (`UInt64`: bit pattern, unsigned ops) | `uint8`…`uint64` (native wrap; shifts `% N`; `rt.UDiv`/`UMod` for ÷0) | `u64` etc., `wrapping_*`, shifts modulo width |
 | `Bool` / `String` | `boolean` / `string` | `bool` / `str` | `true/false` / `String` | `boolean` / `String` (length in code points) | `bool` / `string` (`rt.StrLength` counts runes) | `bool` / `String` |
+| `Char` (a Unicode scalar value) | `string` of one code point; `<`/`<=` through `rt.charLt`/`charLe` (code points), native only against a literal below U+D800 | `str` of one code point (compares by code point) | `String` of one code point (UTF-8 byte order = code point order) | `int` code point (`Integer` boxed; `char` is a UTF-16 unit and cannot hold astral ones); literals `(int) 'a'`, `0x1D11E` | `rune` | `char` |
 | `Option α` | `α \| null` (boxed if nested) | `α \| None` (nested rejected, as in TS) | `nil` (boxed if nested) | `Optional<A>` (nests without boxing) | `rt.Option[T]` (a struct: nesting never collapses) | `Option<A>` (nesting is fine) |
 | `Prod α β` | `readonly [A, B]` | `tuple[A, B]` | 2-element `Array` | `leanto.rt.Pair<A, B>` | `rt.Pair[A, B]` | `(A, B)` |
 | `Except ε α` | `rt.Result` | `rt.Except[E, A]` = `rt.Ok \| rt.Err` dataclasses | `Rt::Ok \| Rt::Err` | `leanto.rt.Result<E, A>` (sealed: `Ok`/`Err`) | `rt.Except[E, A]` | `Result<A, E>` |
@@ -329,6 +330,22 @@ them, and conformance vectors must include cases that exercise them: they are
 - **`String.length` counts Unicode code points.** JS `.length` counts UTF-16
   units; use a helper. Python/Ruby match. Avoid exporting `String.Pos`-based
   operations (UTF-8 byte offsets) until there's a plan.
+- **`Char` is a code point** (`Ty.char`). `Char.ofNat n` is `'\0'` unless `n`
+  is a scalar value (a surrogate or anything past U+10FFFF, including values
+  past 2^32, gives `'\0'`). Ordering is by code point: JS compares strings by
+  UTF-16 units, which puts U+E000–U+FFFF above astral characters, so TS
+  compares through `codePointAt` unless one side is a literal below U+D800.
+  Lean's `Char.isUpper`/`toUpper`/… are ASCII-only: they are lowered from
+  Lean's own definitions, never mapped to the host's Unicode-aware ones.
+  `Char.ofNat 65` is a literal (`IR.peephole`), and comparisons through
+  `c.val` become `Char` comparisons.
+- **Strings are mapped as whole-string operations**, never through
+  `String.Pos`: `toList`/`mk`/`ofList`, `push`, `singleton`, `splitOn`.
+  `splitOn ""` is `[s]`; otherwise the leftmost non-overlapping occurrences
+  with empty parts kept (Ruby's `split` drops trailing empties, maps `""` to
+  `[]` and treats `" "` as awk-style whitespace, so its runtime wraps it;
+  Java's `split` takes a regex and drops trailing empties, so its runtime
+  scans with `indexOf`).
 - **Nested `Option`** must not collapse: `some none ≠ none`.
 - **Structural equality**: Python dataclasses and Ruby `Data` have it; TS needs
   generated `equals`/`hash`.

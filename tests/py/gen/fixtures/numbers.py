@@ -32,7 +32,7 @@ def is_neg(a: int) -> bool:
 def sign(x: int) -> int:
     """Lean: `Fixtures.Numbers.sign` (Fixtures/Numbers.lean:18)."""
     if 0 <= x:
-        a = x
+        a = max(x, 0)
         if a == 0:
             return 0
         else:

@@ -174,7 +174,7 @@ def padOf (ind : Nat) : String := String.join (List.replicate ind "    ")
 partial def ty : Ty → PM String
   | .nat | .int | .uint _ | .index => return "int"
   | .bool => return "bool"
-  | .string => return "str"
+  | .string | .char => return "str"
   | .unit => return "None"
   | .list t | .array t => return s!"tuple[{← ty t}, ...]"
   | .option t => return s!"{← ty t} | None"
@@ -238,6 +238,9 @@ def binOps : List (String × String × Nat × Bool) := [
   ("nat_eq", "==", 6, true), ("string_eq", "==", 6, true), ("bool_eq", "==", 6, true),
   ("int_eq", "==", 6, true),
   ("nat_lt", "<", 6, true), ("nat_le", "<=", 6, true),
+  -- a `Char` is a `str` of one code point; `str` compares by code points
+  ("char_eq", "==", 6, true), ("char_lt", "<", 6, true), ("char_le", "<=", 6, true),
+  ("string_push", "+", 11, false),
   ("int_add", "+", 11, false), ("int_sub", "-", 11, false), ("int_mul", "*", 12, false),
   ("int_lt", "<", 6, true), ("int_le", "<=", 6, true),
   ("bool_and", "and", 4, false), ("bool_or", "or", 3, false),
@@ -343,6 +346,7 @@ partial def exprP : IR.Expr → PM (String × Nat)
   | .var n => return (← localId n, 17)
   | .lit (.nat n) => return (toString n, 17)
   | .lit (.str s) => return (strLit s, 17)
+  | .lit (.char c) => return (strLit (String.singleton c), 17)
   | .lit (.bool b) => return (if b then "True" else "False", 17)
   | .lit .unit => return ("None", 17)
   | .call f as => return (s!"{← useSymbol f}({← args as})", 16)
@@ -470,11 +474,14 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
     if let some r ← uintPrim op as then return r
   match op, as with
   | "bool_not", [.prim eq [a, b]] =>
-    if eq == "nat_eq" || eq == "string_eq" || eq == "bool_eq" || eq == "int_eq" then
+    if eq == "nat_eq" || eq == "string_eq" || eq == "bool_eq" || eq == "int_eq" || eq == "char_eq" then
       return (s!"{← expr a 7} != {← expr b 7}", 6)
     else return (s!"not {← expr (.prim eq [a, b]) 5}", 5)
   | "bool_not", [a] => return (s!"not {← expr a 5}", 5)
-  | "int_neg", [a] => return (s!"-{← expr a 13}", 13)
+  | "int_neg", [a] =>
+    -- `-(-a)`, not `--a`
+    let s ← expr a 13
+    return (s!"-{if s.startsWith "-" then s!"({s})" else s}", 13)
   | "int_div", [a, b] => return (s!"{← rt "int_div"}({← args [a, b]})", 16)
   | "int_mod", [a, b] => return (s!"{← rt "int_mod"}({← args [a, b]})", 16)
   | "int_of_nat", [a] => exprP a
@@ -485,6 +492,10 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "nat_mod", [a, b] => return (s!"{← rt "nat_mod"}({← args [a, b]})", 16)
   -- Python strings are sequences of code points, like Lean's
   | "string_length", [s] => return (s!"len({← expr s 1})", 16)
+  | "char_to_nat", [c] | "char_val", [c] => return (s!"ord({← expr c 1})", 16)
+  | "string_to_list", [s] => return (s!"tuple({← expr s 1})", 16)
+  | "string_of_list", [cs] => return (s!"\"\".join({← expr cs 1})", 16)
+  | "string_singleton", [c] => exprP c
   | "list_foldl", [f, init, xs] =>
     let fS ← expr f 1
     return (s!"{← useStd "functools"}.reduce({fS}, {← expr xs 1}, {← expr init 1})", 16)
@@ -617,6 +628,9 @@ partial def needsAnnot : IR.Expr → Bool
   -- a generic function with no arguments (`Array.instInhabited`): only the
   -- annotation instantiates it
   | .call _ [] => true
+  -- likewise one applied only to lambdas (`instBEqOfDecidableEq (fun a b =>
+  -- a == b)`): pyright cannot infer their parameters
+  | .call _ as => as.all (· matches .lambda ..)
   | _ => false
 
 partial def stmtCore (s : Stmt) (ind : Nat) : PM String := do
@@ -913,10 +927,10 @@ def generate (mods : Array Module) : Array (String × String) := Id.run do
     -- `CountBelow` and `countBelow` are both `count_below`: number one of
     -- them, exported (`@[leanto]`) functions keeping their names first
     let order := m.fns.filter (·.exported) ++ m.fns.filter (!·.exported)
-    let ids := IR.disambiguate snakeId (order.map (TS.declIdent m.name ·.name))
+    let ids := IR.declIdents (TS.declIdent m.name) snakeId (order.map (·.name))
     for f in m.fns do
-      let id := TS.declIdent m.name f.name
-      symbols := symbols.insert f.name { module := m.name, ident := snakeId (ids.getD id id), kind := .fn }
+      let id := ids.getD f.name (TS.declIdent m.name f.name)
+      symbols := symbols.insert f.name { module := m.name, ident := snakeId id, kind := .fn }
   -- every proper prefix of a module path is a package directory
   let mut dirs : Std.HashSet String := {}
   for m in mods do

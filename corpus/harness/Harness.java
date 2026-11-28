@@ -84,6 +84,7 @@ public final class Harness {
       case "nat", "int": return new BigInteger((String) j);
       case "uint": return new BigInteger((String) j).longValue();
       case "bool", "string": return j;
+      case "char": return ((String) j).codePointAt(0);
       case "unit": return leanto.rt.Unit.UNIT;
       case "list", "array": {
         List<Object> xs = new ArrayList<>();
@@ -108,6 +109,7 @@ public final class Harness {
       }
       case "bool": return (Boolean) v;
       case "string": return (String) v;
+      case "char": return Character.toString((Integer) v);
       case "unit": return null;
       case "list", "array": {
         List<Object> xs = new ArrayList<>();

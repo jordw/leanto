@@ -33,6 +33,15 @@ class SemanticsTest {
     return ((List<?>) xs).stream().map(SemanticsTest::big).toList();
   }
 
+  /** A `Char` is a code point (`int`). */
+  static int cp(Object s) {
+    return ((String) s).codePointAt(0);
+  }
+
+  static List<Integer> cps(Object xs) {
+    return ((List<?>) xs).stream().map(SemanticsTest::cp).toList();
+  }
+
   static List<Long> us(Object xs) {
     return ((List<?>) xs).stream().map(SemanticsTest::u).toList();
   }
@@ -49,6 +58,7 @@ class SemanticsTest {
     }
     if (v instanceof List<?> xs) return xs.stream().map(SemanticsTest::json).toList();
     if (v instanceof Long l) return Long.toUnsignedString(l);
+    if (v instanceof Integer c) return Character.toString(c);
     if (v instanceof BigInteger n) return n.toString();
     return v;
   }
@@ -90,6 +100,18 @@ class SemanticsTest {
       case "selfRefs" -> Semantics.selfRefs(bigs(a.get(0)));
       case "adders" -> Semantics.adders(bigs(a.get(0)), big(a.get(1)));
       case "pickers" -> Semantics.pickers(bigs(a.get(0)), big(a.get(1)));
+      case "strChars" -> Semantics.strChars((String) a.get(0));
+      case "strOfChars" -> Semantics.strOfChars(cps(a.get(0)));
+      case "strUpper" -> Semantics.strUpper((String) a.get(0));
+      case "strPush" -> Semantics.strPush((String) a.get(0), cp(a.get(1)));
+      case "strSplitOn" -> Semantics.strSplitOn((String) a.get(0), (String) a.get(1));
+      case "charsOps" -> Semantics.charsOps((String) a.get(0), cp(a.get(1)));
+      case "charCode" -> Semantics.charCode(cp(a.get(0)));
+      case "charOfNat" -> Semantics.charOfNat(big(a.get(0)));
+      case "charCmp" -> Semantics.charCmp(cp(a.get(0)), cp(a.get(1)));
+      case "charVsLits" -> Semantics.charVsLits(cp(a.get(0)));
+      case "charClass" -> Semantics.charClass(cp(a.get(0)));
+      case "charCase" -> Semantics.charCase(cp(a.get(0)));
       default -> throw new IllegalArgumentException("unknown fn " + fn);
     };
   }

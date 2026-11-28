@@ -30,7 +30,7 @@ pub fn is_neg(a: Int) -> bool {
 /// Lean: `Fixtures.Numbers.sign` (Fixtures/Numbers.lean:18)
 pub fn sign(x: Int) -> Int {
     if 0 <= x {
-        let a = x;
+        let a = x.to_nat();
         if a == 0 { Int::from(0) } else { Int::from(1) }
     } else { Int::from(-1) }
 }

@@ -182,6 +182,8 @@ partial def jty (t : Ty) (boxed : Bool := false) : PM String := do
   | .uint _ => return if boxed then "Long" else "long"
   | .bool => return if boxed then "Boolean" else "boolean"
   | .index => return if boxed then "Integer" else "int"
+  -- a code point: Java's `char` is a UTF-16 unit and cannot hold astral ones
+  | .char => return if boxed then "Integer" else "int"
   | .string => jdk "String" "java.lang.String"
   | .unit => jdk "Unit" "leanto.rt.Unit"
   | .list t | .array t => return s!"{← listT}<{← jty t true}>"
@@ -233,6 +235,13 @@ def strLit (s : String) : String := Id.run do
           "\\u" ++ String.ofList (List.replicate (4 - h.length) '0') ++ h
         else c.toString
   return out ++ "\""
+
+/-- A code point: `(int) 'a'` for printable ASCII (the cast makes it box to
+`Integer`), else hexadecimal (`0x1D11E`). -/
+def charLit (c : Char) : String :=
+  if c.toNat ≥ 32 && c.toNat < 127 then
+    "(int) '" ++ (match c with | '\'' => "\\'" | '\\' => "\\\\" | c => c.toString) ++ "'"
+  else "0x" ++ (String.ofList (Nat.toDigits 16 c.toNat)).toUpper
 
 def hexDigits (n : Nat) : String := (String.ofList (Nat.toDigits 16 n)).toUpper
 
@@ -345,6 +354,7 @@ partial def exprP (e : IR.Expr) (ty : Option Ty) : PM (String × Nat) := do
     | some .index => return (toString n, 20)
     | _ => return (← bigLit n, 19)
   | .lit (.str s) => return (strLit s, 20)
+  | .lit (.char c) => return (charLit c, 17)
   | .lit (.bool b) => return (toString b, 20)
   | .lit .unit => return (s!"{← jdk "Unit" "leanto.rt.Unit"}.UNIT", 19)
   | .call f as =>
@@ -429,6 +439,14 @@ partial def uintPrim (bits : Nat) (name : String) (as : List IR.Expr) : PM (Opti
     else return some (s!"{← expr a 19 (some .nat)}.longValue() & {mask bits}", 8)
   | _, _ => return none
 
+/-- An operand of `==`/`<` on `Char`s: unboxed, literals bare (`'a'`). -/
+partial def charOpnd (e : IR.Expr) (eq : Bool) : PM String := do
+  match e with
+  | .lit (.char c) =>
+    let l := charLit c
+    return if l.startsWith "(int) " then (l.drop 6).toString else l
+  | _ => if eq then unboxed e "int" .char else expr e 11 (some .char)
+
 /-- `xs`, `start`, `stop` cover the whole array. -/
 partial def fullRange (xs a b : IR.Expr) : Bool :=
   match a, b with
@@ -466,6 +484,18 @@ partial def prim (op : String) (as : List IR.Expr) (ty : Option Ty) : PM (String
   | "bool_or", [a, b] => return (s!"{← expr a 4} || {← expr b 5}", 4)
   | "string_append", [a, b] => return (s!"{← expr a 14} + {← expr b 15}", 14)
   | "string_length", [s] => call "stringLength" [s]
+  -- an operand of a comparison promotes to `int`: a literal needs no cast
+  | "char_eq", [a, b] => return (s!"{← charOpnd a true} == {← charOpnd b true}", 9)
+  | "char_lt", [a, b] => return (s!"{← charOpnd a false} < {← charOpnd b false}", 10)
+  | "char_le", [a, b] => return (s!"{← charOpnd a false} <= {← charOpnd b false}", 10)
+  | "char_of_nat", [a] => call "charOfNat" [a] [.nat]
+  | "char_to_nat", [c] => return (s!"{← bigInt}.valueOf({← expr c 1 (some .char)})", 19)
+  | "char_val", [c] => return (s!"Integer.toUnsignedLong({← expr c 1 (some .char)})", 19)
+  | "string_to_list", [s] => call "stringToList" [s]
+  | "string_of_list", [cs] => call "stringOfList" [cs]
+  | "string_push", [s, c] => return (s!"{← expr s 14} + Character.toString({← expr c 1 (some .char)})", 14)
+  | "string_singleton", [c] => return (s!"Character.toString({← expr c 1 (some .char)})", 19)
+  | "string_split_on", [s, sep] => call "splitOn" [s, sep]
   | "nat_sub", [a, b] => call "natSub" [a, b] [.nat, .nat]
   | "nat_div", [a, b] => call "natDiv" [a, b] [.nat, .nat]
   | "nat_mod", [a, b] => call "natMod" [a, b] [.nat, .nat]
@@ -870,6 +900,8 @@ def typeDecl (d : TypeDecl) (ind : Nat) : PM String := do
     return s!"{doc}{pad}public sealed interface {name}{tp} \{\n{String.join lines}{pad}}\n"
 
 def fnDecl (f : FnDecl) (ind : Nat) : PM String := do
+  -- `double` (escaped to `double_`) and `double_` would be one Java local
+  let f := f.uniqueLocals localId
   let names := (allNames f.body).insertMany (f.params.map (·.1))
   modify fun st => { st with locals := {}, taken := names }
   let pad := padOf ind
@@ -919,8 +951,13 @@ def generate (mods : Array Module) : Array (String × String) := Id.run do
       let id := if id == cls then id ++ "_" else id
       symbols := symbols.insert t.name { module := m.name, ident := id, isType := true }
       types := types.insert t.name t
+    -- `foo?` and `foo_` are both `foo_`: number one of them, exported
+    -- (`@[leanto]`) functions keeping their names first
+    let order := m.fns.filter (·.exported) ++ m.fns.filter (!·.exported)
+    let ids := IR.declIdents (TS.declIdent m.name) escape (order.map (·.name))
     for f in m.fns do
-      symbols := symbols.insert f.name { module := m.name, ident := escape (TS.declIdent m.name f.name), isType := false }
+      let id := ids.getD f.name (TS.declIdent m.name f.name)
+      symbols := symbols.insert f.name { module := m.name, ident := escape id, isType := false }
       sigs := sigs.insert f.name (f.params.map (·.2), f.ret)
   let ctx0 : Ctx := { module := .anonymous, symbols, types, sigs }
   let files := mods.map fun m => (modulePath m.name, printModule m ctx0)

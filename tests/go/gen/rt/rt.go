@@ -19,6 +19,7 @@ import (
 	"math/big"
 	"math/bits"
 	"slices"
+	"strings"
 	"unicode/utf8"
 )
 
@@ -437,6 +438,28 @@ func UNat[T Unsigned](a T) Nat { return NatOf(uint64(a)) }
 
 // StrLength is Lean's String.length: Unicode code points, not bytes.
 func StrLength(s string) Nat { return NatOf(uint64(utf8.RuneCountInString(s))) }
+
+// CharOfNat is Lean's Char.ofNat: 0 unless n is a Unicode scalar value (not
+// a surrogate, at most U+10FFFF). A Char is a rune.
+func CharOfNat(n Nat) rune {
+	v, ok := n.Uint64()
+	if !ok {
+		return 0
+	}
+	if v < 0xD800 || (v > 0xDFFF && v <= 0x10FFFF) {
+		return rune(v)
+	}
+	return 0
+}
+
+// SplitOn is Lean's String.splitOn: an empty separator gives [s]; otherwise
+// the parts between the leftmost non-overlapping occurrences.
+func SplitOn(s, sep string) []string {
+	if sep == "" {
+		return []string{s}
+	}
+	return strings.Split(s, sep)
+}
 
 // Option is Lean's Option: a value or none. A struct (not a pointer), so
 // nested options stay distinct: Some(None[T]()) is not None.

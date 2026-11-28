@@ -61,6 +61,16 @@ module Leanto
       xs[0...i] + xs[(i + 1)..]
     end
 
+    # A `Char` is a string of one code point. `Char.ofNat`: `"\0"` unless `n`
+    # is a Unicode scalar value (not a surrogate, at most U+10FFFF).
+    def char_of_nat(n) = n < 0xD800 || (n > 0xDFFF && n <= 0x10FFFF) ? n.chr(Encoding::UTF_8) : "\0"
+
+    # `String.splitOn`: an empty separator gives `[s]`; trailing empty parts
+    # are kept (`split` with a negative limit, which still maps `""` to `[]`),
+    # and the separator is matched literally (`split(" ")` would split on runs
+    # of whitespace).
+    def string_split_on(s, sep) = sep.empty? || s.empty? ? [s] : s.split(Regexp.new(Regexp.escape(sep)), -1)
+
     def head_d(xs, d) = xs.empty? ? d : xs[0]
 
     # `xs[i]!`: out of range, Lean panics (a message, then continues) and

@@ -30,7 +30,7 @@ def kind(t) = t.is_a?(String) ? t : t["k"]
 def dec(t, j)
   case kind(t)
   when "nat", "int", "uint" then Integer(j, 10)
-  when "bool", "string" then j
+  when "bool", "string", "char" then j
   when "unit" then nil
   when "list", "array" then j.map { |x| dec(t["of"], x) }.freeze
   when "option" then j.nil? ? nil : dec(t["of"], j)
@@ -48,6 +48,9 @@ def enc(t, v)
     v
   when "string"
     raise "expected String, got #{v.inspect}" unless v.is_a?(String)
+    v
+  when "char"
+    raise "expected a one-character String, got #{v.inspect}" unless v.is_a?(String) && v.length == 1
     v
   when "unit" then nil
   when "list", "array" then v.map { |x| enc(t["of"], x) }

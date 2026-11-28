@@ -21,6 +21,8 @@ open Lean (Json ToJson toJson Name)
 
 inductive Ty where
   | nat | int | bool | string | unit
+  /-- A Unicode scalar value (code point), Lean's `Char`. -/
+  | char
   | uint (bits : Nat)
   | list (t : Ty) | array (t : Ty) | option (t : Ty)
   | except (e a : Ty)
@@ -39,6 +41,8 @@ inductive Ty where
 inductive Lit where
   | nat (n : Nat)
   | str (s : String)
+  /-- A valid `Char` (a Unicode scalar value). -/
+  | char (c : Char)
   | bool (b : Bool)
   | unit
   deriving Inhabited, BEq, Repr
@@ -206,6 +210,25 @@ def peephole : String → List Expr → Expr
   -- `if b` reaches LCNF as `Bool.decEq b true`
   | "bool_eq", [x, .lit (.bool true)] | "bool_eq", [.lit (.bool true), x] => x
   | "bool_eq", [x, .lit (.bool false)] | "bool_eq", [.lit (.bool false), x] => .prim "bool_not" [x]
+  -- `Char` literals reach LCNF as `Char.ofNat n`
+  | "char_of_nat", [.lit (.nat n)] =>
+    .lit (.char (Char.ofNat n))  -- `'\0'` when `n` is not a scalar value, as in Lean
+  | "char_val", [.lit (.char c)] => .lit (.nat c.toNat)
+  -- comparisons of `Char`s through their `UInt32` values (`==` on `Char`)
+  | "uint32_eq", [.prim "char_val" [a], .prim "char_val" [b]] => .prim "char_eq" [a, b]
+  | "uint32_lt", [.prim "char_val" [a], .prim "char_val" [b]] => .prim "char_lt" [a, b]
+  | "uint32_le", [.prim "char_val" [a], .prim "char_val" [b]] => .prim "char_le" [a, b]
+  -- `c.val ≤ 122` (`Char.isLower`) as `c ≤ 'z'`
+  | "uint32_eq", [.prim "char_val" [a], .lit (.nat n)] =>
+    if n.isValidChar then .prim "char_eq" [a, .lit (.char (Char.ofNat n))] else .prim "uint32_eq" [.prim "char_val" [a], .lit (.nat n)]
+  | "uint32_lt", [.prim "char_val" [a], .lit (.nat n)] =>
+    if n.isValidChar then .prim "char_lt" [a, .lit (.char (Char.ofNat n))] else .prim "uint32_lt" [.prim "char_val" [a], .lit (.nat n)]
+  | "uint32_le", [.prim "char_val" [a], .lit (.nat n)] =>
+    if n.isValidChar then .prim "char_le" [a, .lit (.char (Char.ofNat n))] else .prim "uint32_le" [.prim "char_val" [a], .lit (.nat n)]
+  | "uint32_lt", [.lit (.nat n), .prim "char_val" [b]] =>
+    if n.isValidChar then .prim "char_lt" [.lit (.char (Char.ofNat n)), b] else .prim "uint32_lt" [.lit (.nat n), .prim "char_val" [b]]
+  | "uint32_le", [.lit (.nat n), .prim "char_val" [b]] =>
+    if n.isValidChar then .prim "char_le" [.lit (.char (Char.ofNat n)), b] else .prim "uint32_le" [.lit (.nat n), .prim "char_val" [b]]
   | op, as => .prim op as
 
 mutual
@@ -476,6 +499,7 @@ private def obj (tag : String) (fields : List (String × Json)) : Json :=
 
 partial def Ty.toJson : Ty → Json
   | .nat => "nat" | .int => "int" | .bool => "bool" | .string => "string" | .unit => "unit"
+  | .char => "char"
   | .uint b => obj "uint" [("bits", b)]
   | .list t => obj "list" [("of", t.toJson)]
   | .array t => obj "array" [("of", t.toJson)]
@@ -494,6 +518,7 @@ instance : ToJson Lit where
   toJson
     | .nat n => obj "nat" [("value", toString n)]
     | .str s => obj "str" [("value", s)]
+    | .char c => obj "char" [("value", c.toNat)]
     | .bool b => obj "bool" [("value", b)]
     | .unit => obj "unit" []
 
@@ -570,6 +595,27 @@ def disambiguate (conv : String → String) (names : List String) (taken : Std.H
     let mut k := 2
     while used.contains (conv r) || (r != n && all.contains r) do
       r := s!"{n}{k}"
+      k := k + 1
+    used := used.insert (conv r)
+    out := out.insert n r
+  return out
+
+/-- Identifiers for the declarations `names`, in order: `ident n` unless
+`conv` of it is taken (by an earlier one, or by another's own identifier),
+else numbered. Keyed by Lean name, so two names that `ident` maps to the same
+string (`foo?` and `foo_` are both `foo_`) still get distinct identifiers. -/
+def declIdents (ident : Name → String) (conv : String → String) (names : List Name)
+    (taken : Std.HashSet String := {}) : Std.HashMap Name String := Id.run do
+  let all : Std.HashSet String := names.foldl (fun s n => s.insert (conv (ident n))) {}
+  let mut out : Std.HashMap Name String := {}
+  let mut used := taken
+  for n in names do
+    if out.contains n then continue
+    let base := ident n
+    let mut r := base
+    let mut k := 2
+    while used.contains (conv r) || (r != base && all.contains (conv r)) do
+      r := s!"{base}{k}"
       k := k + 1
     used := used.insert (conv r)
     out := out.insert n r

@@ -78,6 +78,19 @@ const fns: Record<string, (a: Json[]) => Json> = {
   selfRefs: (a) => enc(S.selfRefs(nats(a[0]))),
   adders: (a) => enc(S.adders(nats(a[0]), nat(a[1]))),
   pickers: (a) => enc(S.pickers(nats(a[0]), nat(a[1]))),
+  // a `Char` is a string of one code point
+  strChars: (a) => enc(S.strChars(a[0] as string)),
+  strOfChars: (a) => enc(S.strOfChars(a[0] as string[])),
+  strUpper: (a) => enc(S.strUpper(a[0] as string)),
+  strPush: (a) => flat(S.strPush(a[0] as string, a[1] as string), 2),
+  strSplitOn: (a) => enc(S.strSplitOn(a[0] as string, a[1] as string)),
+  charsOps: (a) => flat(S.charsOps(a[0] as string, a[1] as string), 3),
+  charCode: (a) => enc(S.charCode(a[0] as string)),
+  charOfNat: (a) => enc(S.charOfNat(nat(a[0]))),
+  charCmp: (a) => flat(S.charCmp(a[0] as string, a[1] as string), 3),
+  charVsLits: (a) => flat(S.charVsLits(a[0] as string), 3),
+  charClass: (a) => flat(S.charClass(a[0] as string), 6),
+  charCase: (a) => flat(S.charCase(a[0] as string), 3),
 };
 
 test("every vector of tests/vectors/semantics.json matches Lean", () => {

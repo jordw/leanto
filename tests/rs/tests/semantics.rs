@@ -39,6 +39,23 @@ impl ToJson for bool {
     }
 }
 
+impl ToJson for String {
+    fn json(&self) -> Value {
+        Value::String(self.clone())
+    }
+}
+
+/// A `Char` is a `char`; the vectors encode it as a one-character string.
+impl ToJson for char {
+    fn json(&self) -> Value {
+        Value::String(self.to_string())
+    }
+}
+
+fn ch(a: &[Value], i: usize) -> char {
+    arg(a, i).chars().next().expect("a character")
+}
+
 impl<T: ToJson> ToJson for List<T> {
     fn json(&self) -> Value {
         Value::Array(self.iter().map(ToJson::json).collect())
@@ -131,6 +148,20 @@ fn run(f: &str, a: &[Value]) -> Option<Value> {
         "selfRefs" => sem::self_refs(nats(0)).json(),
         "adders" => sem::adders(nats(0), n(1)).json(),
         "pickers" => sem::pickers(nats(0), n(1)).json(),
+        "strChars" => sem::str_chars(arg(a, 0).to_string()).json(),
+        "strOfChars" => {
+            sem::str_of_chars(list(a, 0, |x| x.chars().next().expect("a character"))).json()
+        }
+        "strUpper" => sem::str_upper(arg(a, 0).to_string()).json(),
+        "strPush" => sem::str_push(arg(a, 0).to_string(), ch(a, 1)).json(),
+        "strSplitOn" => sem::str_split_on(arg(a, 0).to_string(), arg(a, 1).to_string()).json(),
+        "charsOps" => sem::chars_ops(arg(a, 0).to_string(), ch(a, 1)).json(),
+        "charCode" => sem::char_code(ch(a, 0)).json(),
+        "charOfNat" => sem::char_of_nat(n(0)).json(),
+        "charCmp" => sem::char_cmp(ch(a, 0), ch(a, 1)).json(),
+        "charVsLits" => sem::char_vs_lits(ch(a, 0)).json(),
+        "charClass" => sem::char_class(ch(a, 0)).json(),
+        "charCase" => sem::char_case(ch(a, 0)).json(),
         _ => return None,
     };
     Some(r)

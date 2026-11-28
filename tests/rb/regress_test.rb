@@ -64,4 +64,14 @@ class RegressTest < Minitest::Test
     assert status.success?, err
     assert_equal "1", out
   end
+
+  # Found by a code review; the values are checked by `#guard` in Fixtures/Regress.lean.
+  def test_review_findings
+    assert_equal [5, -2, 6], [R.neg_neg(5), R.neg_neg(-2), R.neg_neg_lit(2)]
+    assert_equal [1, 5, 0, 8], [0, 4, -1, -5].map { R.payload(_1) }
+    assert_equal R::Narrow.new(a: 1, b: 2), R.narrow(R::Wide.new(a: 1, b: 2, c: 3))
+    assert_equal R::Wide.new(a: 2, b: 2, c: 3), R.bump_a(R::Wide.new(a: 1, b: 2, c: 3))
+    assert_equal %w[x1 ?], [R.label_of(R.mk_item("x")), R.label_of(R::Labeled::Blank.new)]
+    assert_equal [4, 6, 406, 12], [R.foo_(3), R.foo_2(3), R.foo_both(3), R.doubles(1, 2)]
+  end
 end

@@ -29,7 +29,7 @@ export function isNeg(a: bigint): boolean {
 /** Lean: `Fixtures.Numbers.sign` (Fixtures/Numbers.lean:18) */
 export function sign(x: bigint): bigint {
   if (0n <= x) {
-    const a = x;
+    const a = rt.intToNat(x);
     if (a === 0n) {
       return 0n;
     } else {

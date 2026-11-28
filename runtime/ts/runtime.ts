@@ -55,6 +55,28 @@ export function strLength(s: string): bigint {
   return n;
 }
 
+/** A `Char` is a string of one code point. `Char.ofNat`: `"\0"` unless `n`
+is a Unicode scalar value (not a surrogate, at most U+10FFFF). */
+export function charOfNat(n: bigint): string {
+  return (n < 0xD800n || (0xDFFFn < n && n <= 0x10FFFFn)) ? String.fromCodePoint(Number(n)) : "\0";
+}
+
+/** `<` on `Char` compares code points; `<` on JS strings compares UTF-16
+units, which orders U+E000–U+FFFF above astral characters. */
+export function charLt(a: string, b: string): boolean {
+  return a.codePointAt(0)! < b.codePointAt(0)!;
+}
+
+export function charLe(a: string, b: string): boolean {
+  return a.codePointAt(0)! <= b.codePointAt(0)!;
+}
+
+/** `String.splitOn`: an empty separator gives `[s]`; otherwise the leftmost
+non-overlapping occurrences, like `String.prototype.split`. */
+export function splitOn(s: string, sep: string): readonly string[] {
+  return sep === "" ? [s] : s.split(sep);
+}
+
 /** `List.zip`: pairs up to the shorter length. */
 export function zip<A, B>(xs: readonly A[], ys: readonly B[]): readonly (readonly [A, B])[] {
   const n = Math.min(xs.length, ys.length);

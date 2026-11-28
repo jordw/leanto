@@ -70,4 +70,15 @@ class RegressTest {
     assertEquals(List.of(T.ns(1, -2), T.ns(3), T.ns()),
         List.of(Regress.row(r, T.n(0)), Regress.row(r, T.n(1)), Regress.row(r, T.n(2))));
   }
+
+  /** Found by a code review; the values are checked by `#guard` in Fixtures/Regress.lean. */
+  @Test
+  void reviewFindings() {
+    assertEquals(T.ns(5, -2, 6), List.of(Regress.negNeg(T.n(5)), Regress.negNeg(T.n(-2)), Regress.negNegLit(T.n(2))));
+    assertEquals(T.ns(1, 5, 0, 8), T.ns(0, 4, -1, -5).stream().map(Regress::payload).toList());
+    assertEquals(new Regress.Narrow(T.n(1), T.n(2)), Regress.narrow(new Regress.Wide(T.n(1), T.n(2), T.n(3))));
+    assertEquals(new Regress.Wide(T.n(2), T.n(2), T.n(3)), Regress.bumpA(new Regress.Wide(T.n(1), T.n(2), T.n(3))));
+    assertEquals(List.of("x1", "?"), List.of(Regress.labelOf(Regress.mkItem("x")), Regress.labelOf(new Regress.Labeled.Blank())));
+    assertEquals(T.ns(4, 6, 406, 12), List.of(Regress.foo_(T.n(3)), Regress.foo_2(T.n(3)), Regress.fooBoth(T.n(3)), Regress.doubles(T.n(1), T.n(2))));
+  }
 }

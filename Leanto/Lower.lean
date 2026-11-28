@@ -74,7 +74,18 @@ def prims : List (Name × String) := [
   (``Array.eraseIdx, "list_erase_idx"), (``Array.eraseIdxIfInBounds, "list_erase_idx"),
   (``Array.replicate, "list_replicate"), (``Array.range, "list_range"),
   (``Array.getD, "array_get_d"),
-  (``List.mergeSort, "list_merge_sort")
+  (``List.mergeSort, "list_merge_sort"),
+  -- `Char` is a Unicode scalar value (docs/design.md §3.3); strings are
+  -- mapped as whole-string operations, never through `String.Pos` (UTF-8
+  -- byte offsets)
+  (``Char.ofNat, "char_of_nat"), (``Char.ofNatAux, "char_of_nat"), (``Char.toNat, "char_to_nat"),
+  (``Char.val, "char_val"),
+  (``Char.instDecidableLt, "char_lt"), (``Char.instDecidableLe, "char_le"),
+  (``instDecidableEqChar, "char_eq"),
+  (``String.toListImpl, "string_to_list"), (``String.toList, "string_to_list"),
+  (``String.mk, "string_of_list"), (``String.ofList, "string_of_list"),
+  (``String.push, "string_push"), (``String.singleton, "string_singleton"),
+  (``String.splitOn, "string_split_on")
 ]
 
 /-- `Int` primitives (arbitrary precision; `/` and `%` are Euclidean). -/
@@ -117,7 +128,7 @@ Lean's bucket layout and hash functions, which the generated code does not
 reproduce. -/
 
 /-- Key types of a native map. -/
-def mapKeyTypes : List Name := [``Nat, ``Int, ``String, ``Bool, ``UInt8, ``UInt16, ``UInt32, ``UInt64]
+def mapKeyTypes : List Name := [``Nat, ``Int, ``String, ``Char, ``Bool, ``UInt8, ``UInt16, ``UInt32, ``UInt64]
 
 /-- `Std.HashMap` operations with a native primitive. -/
 def mapPrims : List (Name × String) := [
@@ -153,9 +164,9 @@ instantiated at one of the given builtin types. Their instance arguments are
 dropped. -/
 def typedPrims : List (Name × List Name × String) := [
   (``List.sum, [``Nat, ``Int], "list_sum"),
-  (``List.contains, [``Nat, ``Int, ``String, ``Bool], "list_contains"),
-  (``Array.contains, [``Nat, ``Int, ``String, ``Bool], "list_contains"),
-  (``List.elem, [``Nat, ``Int, ``String, ``Bool], "list_elem")
+  (``List.contains, [``Nat, ``Int, ``String, ``Char, ``Bool], "list_contains"),
+  (``Array.contains, [``Nat, ``Int, ``String, ``Char, ``Bool], "list_contains"),
+  (``List.elem, [``Nat, ``Int, ``String, ``Char, ``Bool], "list_elem")
 ] ++ mapPrims.map fun (n, op) => (n, mapKeyTypes, op)
 
 /-- The typed primitive for `n` applied to `args`, if any. -/
@@ -166,8 +177,10 @@ def typedPrimOf? (n : Name) (args : Array (Arg .pure)) : Option String := do
   if tys.contains c then some op else none
 
 /-- Primitives that build an `Option` of a type argument: instantiating one
-with a nullable type would collapse `some none` to `none`. -/
-def optionPrims : List String := ["list_find", "list_head", "list_last", "option_map", "map_get"]
+with a nullable type would collapse `some none` to `none`. (`map_get`, a typed
+primitive, needs no entry: lowering the map's type rejects an `Option`
+value type, since the result type `Option (Option v)` does not lower.) -/
+def optionPrims : List String := ["list_find", "list_head", "list_last", "option_map"]
 
 /-- Effectful types, rejected in exported code (§3.6). -/
 def effectTypes : List Name :=
@@ -313,6 +326,7 @@ partial def lowerTy (fvars : Std.HashMap FVarId String) (bvars : List String) (e
     | ``Bool, #[] => return .bool
     | ``Decidable, #[_] => return .bool
     | ``String, #[] => return .string
+    | ``Char, #[] => return .char
     | ``Unit, #[] | ``PUnit, _ => return .unit
     | ``UInt8, #[] => return .uint 8
     | ``UInt16, #[] => return .uint 16
@@ -328,7 +342,7 @@ partial def lowerTy (fvars : Std.HashMap FVarId String) (bvars : List String) (e
     | ``Prod, #[a, b] => return .prod (← go a) (← go b)
     | ``Std.HashMap, #[k, v, _, _] =>
       unless k.getAppFn.constName?.any mapKeyTypes.contains do
-        throwError "`Std.HashMap` with keys of type `{k}` is not supported yet: generated maps compare keys by value, so keys must be `Nat`, `Int`, `String`, `Bool` or `UIntN`"
+        throwError "`Std.HashMap` with keys of type `{k}` is not supported yet: generated maps compare keys by value, so keys must be `Nat`, `Int`, `String`, `Char`, `Bool` or `UIntN`"
       return .map (← go k) (← go v)
     | ``lcErased, _ => throwError "proofs and propositions have no runtime type"
     | ``lcAny, _ => throwError "type depends on a value (dependent types are not supported)"
@@ -547,6 +561,7 @@ def lowerConst (n : Name) (args : Array (Arg .pure)) : FnM IR.Expr := do
   | ``Except.ok => prim "except_ok"
   | ``Except.error => prim "except_error"
   | ``Array.mk => prim "array_to_list"
+  | ``Char.mk => return .prim "char_of_nat" [.prim "uint32_to_nat" vargs]
   | ``Std.HashMap.mk => return .prim "map_empty" []
   -- `Decidable` is a `Bool` at run time (docs/design.md §3.2): never build the
   -- structure (`Decidable.intro b proof` is `b`)
@@ -556,7 +571,19 @@ def lowerConst (n : Name) (args : Array (Arg .pure)) : FnM IR.Expr := do
     let some b := vargs.head? | throwError "partial application of `Decidable.intro` is not supported"
     return b
   | _ => do
-  if let some op := typedPrimOf? n args then return .prim op vargs
+  if let some op := typedPrimOf? n args then
+    -- instance arguments are dropped, even when a `let` shared with other
+    -- calls keeps them alive
+    let some ci := env.find? n | return .prim op vargs
+    let mut keep := #[]
+    let mut ty := ci.type
+    for a in args do
+      match ty with
+      | .forallE _ _ b bi =>
+        if !bi.isInstImplicit then keep := keep.push a
+        ty := b
+      | _ => keep := keep.push a
+    return .prim op (← valueArgs keep)
   if let some i := casts.lookup n then
     return ← applyConst n args fun vs => vs[i]?.getD (.lit .unit)
   if let some op := primOf? n then
@@ -570,7 +597,7 @@ def lowerConst (n : Name) (args : Array (Arg .pure)) : FnM IR.Expr := do
     let key := args[0]?.bind fun | .type t _ => some t | _ => none
     if let some k := key then
       unless k.getAppFn.constName?.any mapKeyTypes.contains do
-        throwError "`{n}` on keys of type `{k}` is not supported yet: generated maps compare keys by value, so keys must be `Nat`, `Int`, `String`, `Bool` or `UIntN`"
+        throwError "`{n}` on keys of type `{k}` is not supported yet: generated maps compare keys by value, so keys must be `Nat`, `Int`, `String`, `Char`, `Bool` or `UIntN`"
     if mapOrdered.contains n then
       throwError "`{n}` is not supported: its result depends on the order of the map's entries, which comes from Lean's hash table layout. Iterate over a list of the keys instead (e.g. `peers.map (m.getD · d)`)"
     throwError "`{n}` has no native mapping yet; supported on `Std.HashMap`: `insert`, `get?`/`m[k]?`, `getD`, `contains`/`∈`, `erase`, `size`, `isEmpty`, `insertIfNew`, `alter`, `modify`"
@@ -721,6 +748,7 @@ partial def lowerLetValue (v : LetValue .pure) : FnM IR.Expr := do
   | .proj tn i s _ =>
     let x ← varOf s
     if tn == ``Array then return x
+    if tn == ``Char then return .prim "char_val" [x]
     if tn == ``Prod then
       return .prim (if i == 0 then "prod_fst" else "prod_snd") [x]
     let info ← typeInfo tn
@@ -809,8 +837,9 @@ partial def lowerCases (cs : Cases .pure) : FnM (List Stmt) := do
         let body ← lowerCode k
         return if (IR.countBlock none {} body).contains n then .let_ n .nat val :: body else body
       | none => branch c
-    let nonNeg ← side ``Int.ofNat d
-    let neg ← side ``Int.negSucc (.prim "int_sub" [.prim "int_neg" [d], .lit (.nat 1)])
+    -- the payload is a `Nat`: convert, so the IR stays well-typed
+    let nonNeg ← side ``Int.ofNat (.prim "int_to_nat" [d])
+    let neg ← side ``Int.negSucc (.prim "int_to_nat" [.prim "int_sub" [.prim "int_neg" [d], .lit (.nat 1)]])
     return [.if_ (.prim "int_le" [.lit (.nat 0), d]) nonNeg neg]
   | ``Array =>
     -- an `Array` is its `List` at run time

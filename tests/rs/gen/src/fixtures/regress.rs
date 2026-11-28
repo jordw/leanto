@@ -12,27 +12,46 @@ pub struct Pt {
     pub y: Int,
 }
 
-/// Lean: `Fixtures.Regress.isOdd` (Fixtures/Regress.lean:27)
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct Wide {
+    pub a: Nat,
+    pub b: Nat,
+    pub c: Nat,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct Narrow {
+    pub a: Nat,
+    pub b: Nat,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum Labeled {
+    Item { tag: String, n: Nat },
+    Blank,
+}
+
+/// Lean: `Fixtures.Regress.isOdd` (Fixtures/Regress.lean:39)
 pub fn is_odd(n: Int) -> bool {
     n % 2 != 0
 }
 
-/// Lean: `Fixtures.Regress.notBelow` (Fixtures/Regress.lean:29)
+/// Lean: `Fixtures.Regress.notBelow` (Fixtures/Regress.lean:41)
 pub fn not_below(a: Nat, b: Nat) -> bool {
     !(a < b)
 }
 
-/// Lean: `Fixtures.Regress.differ` (Fixtures/Regress.lean:31)
+/// Lean: `Fixtures.Regress.differ` (Fixtures/Regress.lean:43)
 pub fn differ(a: String, b: String) -> bool {
     a != b
 }
 
-/// Lean: `Fixtures.Regress.isPow2` (Fixtures/Regress.lean:33)
+/// Lean: `Fixtures.Regress.isPow2` (Fixtures/Regress.lean:45)
 pub fn is_pow2(n: Int) -> bool {
     if n <= 0 { false } else { is_pow2_aux(n.clone(), n.nat_abs()) }
 }
 
-/// Lean: `Fixtures.Regress.isPow2.aux` (Fixtures/Regress.lean:37)
+/// Lean: `Fixtures.Regress.isPow2.aux` (Fixtures/Regress.lean:49)
 pub fn is_pow2_aux(mut m: Int, mut fuel: Nat) -> bool {
     loop {
         if fuel == 0 {
@@ -54,17 +73,17 @@ pub fn is_pow2_aux(mut m: Int, mut fuel: Nat) -> bool {
     }
 }
 
-/// Lean: `Fixtures.Regress.firstOdd` (Fixtures/Regress.lean:44)
+/// Lean: `Fixtures.Regress.firstOdd` (Fixtures/Regress.lean:56)
 pub fn first_odd(xs: List<Int>) -> Option<Nat> {
     list_find_idx_(Arc::new(is_odd), xs)
 }
 
-/// Lean: `Fixtures.Regress.instDecidableEqPt` (Fixtures/Regress.lean:52)
+/// Lean: `Fixtures.Regress.instDecidableEqPt` (Fixtures/Regress.lean:64)
 pub fn inst_decidable_eq_pt(x: Pt, x2: Pt) -> bool {
     inst_decidable_eq_pt_dec_eq(x, x2)
 }
 
-/// Lean: `Fixtures.Regress.instDecidableEqPt.decEq` (Fixtures/Regress.lean:52)
+/// Lean: `Fixtures.Regress.instDecidableEqPt.decEq` (Fixtures/Regress.lean:64)
 pub fn inst_decidable_eq_pt_dec_eq(x: Pt, x2: Pt) -> bool {
     let x3 = x.x.clone();
     let y = x.y;
@@ -73,28 +92,28 @@ pub fn inst_decidable_eq_pt_dec_eq(x: Pt, x2: Pt) -> bool {
     if x3 == x4 { y == y2 } else { false }
 }
 
-/// Lean: `Fixtures.Regress.sameList` (Fixtures/Regress.lean:54)
+/// Lean: `Fixtures.Regress.sameList` (Fixtures/Regress.lean:66)
 pub fn same_list(a: List<Int>, b: List<Int>) -> bool {
     inst_decidable_eq_list(Arc::new(move |a2: Int, b2: Int| a2 == b2), a, b)
 }
 
-/// Lean: `Fixtures.Regress.samePts` (Fixtures/Regress.lean:56)
+/// Lean: `Fixtures.Regress.samePts` (Fixtures/Regress.lean:68)
 pub fn same_pts(a: List<Pt>, b: List<Pt>) -> bool {
     inst_decidable_eq_list(Arc::new(inst_decidable_eq_pt), a, b)
 }
 
-/// Lean: `Fixtures.Regress.sameNested` (Fixtures/Regress.lean:58)
+/// Lean: `Fixtures.Regress.sameNested` (Fixtures/Regress.lean:70)
 pub fn same_nested(a: List<List<Nat>>, b: List<List<Nat>>) -> bool {
     inst_decidable_eq_list(Arc::new(move |a2: List<Nat>, b2: List<Nat>| inst_decidable_eq_list(Arc::new(move |a3: Nat, b3: Nat| a3 == b3), a2, b2)), a, b)
 }
 
-/// Lean: `Fixtures.Regress.isSublist` (Fixtures/Regress.lean:60)
+/// Lean: `Fixtures.Regress.isSublist` (Fixtures/Regress.lean:72)
 pub fn is_sublist(sub: List<Int>, main: List<Int>) -> bool {
     let n = sub.length();
     is_sublist_check(sub, main.clone(), n, Nat::from(0), main.length() + 1)
 }
 
-/// Lean: `Fixtures.Regress.isSublist.check` (Fixtures/Regress.lean:63)
+/// Lean: `Fixtures.Regress.isSublist.check` (Fixtures/Regress.lean:75)
 pub fn is_sublist_check(sub: List<Int>, main: List<Int>, n: Nat, mut i: Nat, mut fuel: Nat) -> bool {
     loop {
         if fuel == 0 {
@@ -116,24 +135,24 @@ pub fn is_sublist_check(sub: List<Int>, main: List<Int>, n: Nat, mut i: Nat, mut
     }
 }
 
-/// Lean: `Fixtures.Regress.countBelow` (Fixtures/Regress.lean:74)
+/// Lean: `Fixtures.Regress.countBelow` (Fixtures/Regress.lean:86)
 pub fn count_below2(xs: List<Int>, t: Int) -> Nat {
     xs.fold(Nat::from(0), |acc, x| {
         if x < t { acc + 1 } else { acc }
     })
 }
 
-/// Lean: `Fixtures.Regress.CountBelow` (Fixtures/Regress.lean:77)
+/// Lean: `Fixtures.Regress.CountBelow` (Fixtures/Regress.lean:89)
 pub fn count_below(xs: List<Int>, t: Int) -> Nat {
     count_below2(xs, t)
 }
 
-/// Lean: `Fixtures.Regress.SquareRoot` (Fixtures/Regress.lean:79)
+/// Lean: `Fixtures.Regress.SquareRoot` (Fixtures/Regress.lean:91)
 pub fn square_root(n: Nat) -> Nat {
     square_root_loop(n.clone(), &n + 1, Nat::from(0))
 }
 
-/// Lean: `Fixtures.Regress.SquareRoot.loop` (Fixtures/Regress.lean:81)
+/// Lean: `Fixtures.Regress.SquareRoot.loop` (Fixtures/Regress.lean:93)
 pub fn square_root_loop(n: Nat, mut a: Nat, mut a2: Nat) -> Nat {
     loop {
         if a == 0 {
@@ -151,25 +170,89 @@ pub fn square_root_loop(n: Nat, mut a: Nat, mut a2: Nat) -> Nat {
     }
 }
 
-/// Lean: `Fixtures.Regress.caseParams` (Fixtures/Regress.lean:86)
+/// Lean: `Fixtures.Regress.caseParams` (Fixtures/Regress.lean:98)
 pub fn case_params(a_b: Nat, a_b2: Nat) -> Nat {
     a_b * 10 + a_b2
 }
 
-/// Lean: `Fixtures.Regress.setCell` (Fixtures/Regress.lean:91)
+/// Lean: `Fixtures.Regress.setCell` (Fixtures/Regress.lean:103)
 pub fn set_cell(a: List<List<Nat>>, i: Nat, j: Nat, v: Nat) -> List<List<Nat>> {
     let x = array_inst_inhabited();
     a.clone().set(&i, a.get_d(&i, x.default).set(&j, v))
 }
 
-/// Lean: `Fixtures.Regress.cell` (Fixtures/Regress.lean:94)
+/// Lean: `Fixtures.Regress.cell` (Fixtures/Regress.lean:106)
 pub fn cell(a: List<List<Nat>>, i: Nat, j: Nat) -> Nat {
     let x2 = array_inst_inhabited();
     a.get_d(&i, x2.default).get_d(&j, inst_inhabited_nat().default)
 }
 
-/// Lean: `Fixtures.Regress.row` (Fixtures/Regress.lean:96)
+/// Lean: `Fixtures.Regress.row` (Fixtures/Regress.lean:108)
 pub fn row(a: List<List<Int>>, i: Nat) -> List<Int> {
     let x = inst_inhabited_list();
     a.get_d(&i, x.default)
+}
+
+/// Lean: `Fixtures.Regress.negNeg` (Fixtures/Regress.lean:112)
+pub fn neg_neg(a: Int) -> Int {
+    -(-a)
+}
+
+/// Lean: `Fixtures.Regress.negNegLit` (Fixtures/Regress.lean:114)
+pub fn neg_neg_lit(a: Int) -> Int {
+    a * -Int::from(-3)
+}
+
+/// Lean: `Fixtures.Regress.payload` (Fixtures/Regress.lean:120)
+pub fn payload(x: Int) -> Nat {
+    if 0 <= x {
+        let a = x.to_nat();
+        a + 1
+    } else {
+        let a2 = (-x - 1).to_nat();
+        a2 * 2
+    }
+}
+
+/// Lean: `Fixtures.Regress.narrow` (Fixtures/Regress.lean:137)
+pub fn narrow(w: Wide) -> Narrow {
+    Narrow { a: w.a, b: w.b }
+}
+
+/// Lean: `Fixtures.Regress.bumpA` (Fixtures/Regress.lean:139)
+pub fn bump_a(w: Wide) -> Wide {
+    Wide { a: w.a + 1, ..w }
+}
+
+/// Lean: `Fixtures.Regress.mkItem` (Fixtures/Regress.lean:149)
+pub fn mk_item(s: String) -> Labeled {
+    Labeled::Item { tag: s, n: Nat::from(1) }
+}
+
+/// Lean: `Fixtures.Regress.labelOf` (Fixtures/Regress.lean:151)
+pub fn label_of(x: Labeled) -> String {
+    match x {
+        Labeled::Item { tag, n } => tag + &n.to_string(),
+        Labeled::Blank => String::from("?"),
+    }
+}
+
+/// Lean: `Fixtures.Regress.foo?` (Fixtures/Regress.lean:159)
+pub fn foo_(n: Nat) -> Nat {
+    n + 1
+}
+
+/// Lean: `Fixtures.Regress.foo_` (Fixtures/Regress.lean:161)
+pub fn foo_2(n: Nat) -> Nat {
+    n * 2
+}
+
+/// Lean: `Fixtures.Regress.fooBoth` (Fixtures/Regress.lean:163)
+pub fn foo_both(n: Nat) -> Nat {
+    foo_(n.clone()) * 100 + foo_2(n.clone())
+}
+
+/// Lean: `Fixtures.Regress.doubles` (Fixtures/Regress.lean:165)
+pub fn doubles(double_: Nat, double_2: Nat) -> Nat {
+    double_ * 10 + double_2
 }

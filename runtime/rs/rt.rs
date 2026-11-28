@@ -586,6 +586,35 @@ pub fn str_length(s: &str) -> Nat {
     Nat::from_usize(s.chars().count())
 }
 
+/// `Char.ofNat`: `'\0'` unless `n` is a Unicode scalar value (not a
+/// surrogate, at most U+10FFFF). A `Char` is a `char`.
+pub fn char_of_nat(n: &Nat) -> char {
+    n.to_u64()
+        .and_then(|v| u32::try_from(v).ok())
+        .and_then(char::from_u32)
+        .unwrap_or('\0')
+}
+
+/// `String.toList`: the code points.
+pub fn str_chars(s: &str) -> List<char> {
+    s.chars().collect()
+}
+
+/// `String.push`.
+pub fn str_push(mut s: String, c: char) -> String {
+    s.push(c);
+    s
+}
+
+/// `String.splitOn`: an empty separator gives `[s]`; otherwise the parts
+/// between the leftmost non-overlapping occurrences.
+pub fn str_split_on(s: &str, sep: &str) -> List<String> {
+    if sep.is_empty() {
+        return List::from(vec![s.to_string()]);
+    }
+    s.split(sep).map(String::from).collect()
+}
+
 // ---------------------------------------------------------------------------
 // List
 

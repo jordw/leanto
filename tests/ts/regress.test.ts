@@ -4,8 +4,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import {
-  caseParams, cell, CountBelow, countBelow, differ, firstOdd, isOdd, isPow2, isSublist, notBelow, row,
-  sameList, sameNested, samePts, setCell, SquareRoot,
+  bumpA, caseParams, cell, CountBelow, countBelow, differ, doubles, firstOdd, fooBoth, foo_, foo_2, isOdd,
+  isPow2, isSublist, labelOf, mkItem, narrow, negNeg, negNegLit, notBelow, payload, row, sameList, sameNested,
+  samePts, setCell, SquareRoot,
 } from "./gen/Fixtures/Regress.ts";
 
 test("Decidable is a Bool: ≠, ¬, decide (≠)", () => {
@@ -51,4 +52,26 @@ test("xs[i]! on arrays of arrays (the default is an empty array)", () => {
     cell([[1n, 2n], [3n, 4n]], 0n, 7n)], [4n, 0n, 0n]);
   assert.deepEqual([row([[1n, -2n], [3n]], 0n), row([[1n, -2n], [3n]], 1n), row([[1n, -2n], [3n]], 2n)],
     [[1n, -2n], [3n], []]);
+});
+
+// Found by a code review; the values are checked by `#guard` in Fixtures/Regress.lean.
+test("unary minus on a negation is not a pre-decrement", () => {
+  assert.deepEqual([negNeg(5n), negNeg(-2n), negNegLit(2n)], [5n, -2n, 6n]);
+});
+
+test("a match on Int's constructors binds a Nat", () => {
+  assert.deepEqual([payload(0n), payload(4n), payload(-1n), payload(-5n)], [1n, 5n, 0n, 8n]);
+});
+
+test("a narrower structure built from a wider one has only its own fields", () => {
+  assert.deepEqual(narrow({ a: 1n, b: 2n, c: 3n }), { a: 1n, b: 2n });
+  assert.deepEqual(bumpA({ a: 1n, b: 2n, c: 3n }), { a: 2n, b: 2n, c: 3n });
+});
+
+test("a union field named tag is not the discriminant", () => {
+  assert.deepEqual([labelOf(mkItem("x")), labelOf({ tag: "blank" })], ["x1", "?"]);
+});
+
+test("foo? and foo_ are distinct functions", () => {
+  assert.deepEqual([foo_(3n), foo_2(3n), fooBoth(3n), doubles(1n, 2n)], [4n, 6n, 406n, 12n]);
 });

@@ -60,6 +60,18 @@ def int_mod(a: int, b: int) -> int:
     return a if b == 0 else a % abs(b)
 
 
+def char_of_nat(n: int) -> str:
+    """A `Char` is a `str` of one code point. `Char.ofNat`: `"\\0"` unless `n`
+    is a Unicode scalar value (not a surrogate, at most U+10FFFF)."""
+    return chr(n) if n < 0xD800 or 0xDFFF < n <= 0x10FFFF else "\0"
+
+
+def string_split_on(s: str, sep: str) -> tuple[str, ...]:
+    """`String.splitOn`: an empty separator gives `(s,)`; otherwise the parts
+    between the leftmost non-overlapping occurrences."""
+    return (s,) if sep == "" else tuple(s.split(sep))
+
+
 def filter_map[A, B](f: Callable[[A], B | None], xs: tuple[A, ...]) -> tuple[B, ...]:
     """`List.filterMap`."""
     return tuple(y for x in xs if (y := f(x)) is not None)

@@ -18,7 +18,7 @@ const k = (t) => (typeof t === "string" ? t : t.k);
 function dec(t, j) {
   switch (k(t)) {
     case "nat": case "int": case "uint": return BigInt(j);
-    case "bool": case "string": return j;
+    case "bool": case "string": case "char": return j;
     case "unit": return undefined;
     case "list": case "array": return j.map((x) => dec(t.of, x));
     case "option": return j === null ? null : dec(t.of, j);
@@ -32,6 +32,9 @@ function enc(t, v) {
       if (typeof v !== "bigint") throw new Error(`expected bigint, got ${typeof v} ${String(v)}`);
       return v.toString();
     case "bool": case "string": return v;
+    case "char":
+      if (typeof v !== "string" || [...v].length !== 1) throw new Error(`expected a one-code-point string, got ${String(v)}`);
+      return v;
     case "unit": return null;
     case "list": case "array": return Array.from(v, (x) => enc(t.of, x));
     case "option": return v === null || v === undefined ? null : enc(t.of, v);

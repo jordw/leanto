@@ -71,6 +71,41 @@ public final class Rt {
     return BigInteger.valueOf(s.codePointCount(0, s.length()));
   }
 
+  // Char: a code point (`int`), never a UTF-16 `char`
+
+  /** `Char.ofNat`: 0 unless `n` is a Unicode scalar value (not a surrogate, at most U+10FFFF). */
+  public static int charOfNat(BigInteger n) {
+    if (n.bitLength() > 31) return 0;
+    int c = n.intValue();
+    return c < 0xD800 || (c > 0xDFFF && c <= 0x10FFFF) ? c : 0;
+  }
+
+  /** `String.toList`: the code points. */
+  public static List<Integer> stringToList(String s) {
+    return s.codePoints().boxed().toList();
+  }
+
+  /** `String.mk`/`String.ofList`. */
+  public static String stringOfList(List<Integer> cs) {
+    StringBuilder b = new StringBuilder();
+    for (int c : cs) b.appendCodePoint(c);
+    return b.toString();
+  }
+
+  /** `String.splitOn`: an empty separator gives `[s]`; otherwise the parts
+   * between the leftmost non-overlapping occurrences, empty ones included. */
+  public static List<String> splitOn(String s, String sep) {
+    if (sep.isEmpty()) return List.of(s);
+    List<String> out = new ArrayList<>();
+    int from = 0;
+    for (int i = s.indexOf(sep); i >= 0; i = s.indexOf(sep, from)) {
+      out.add(s.substring(from, i));
+      from = i + sep.length();
+    }
+    out.add(s.substring(from));
+    return Collections.unmodifiableList(out);
+  }
+
   // UIntN (as long)
 
   /** `UInt8`..`UInt32` division: by zero is zero. */

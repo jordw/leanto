@@ -3,8 +3,10 @@
 //! Lean's own (`#eval`).
 
 use fixtures::fixtures::regress::{
-    Pt, case_params, cell, count_below, count_below2, differ, first_odd, is_odd, is_pow2,
-    is_sublist, not_below, row, same_list, same_nested, same_pts, set_cell, square_root,
+    Labeled, Narrow, Pt, Wide, bump_a, case_params, cell, count_below, count_below2, differ,
+    doubles, first_odd, foo_, foo_2, foo_both, is_odd, is_pow2, is_sublist, label_of, mk_item,
+    narrow, neg_neg, neg_neg_lit, not_below, payload, row, same_list, same_nested, same_pts,
+    set_cell, square_root,
 };
 use fixtures::rt::{Int, List, Nat};
 use leanto_rs_tests::nats;
@@ -119,4 +121,30 @@ fn get_bang_on_arrays_of_arrays() {
     assert_eq!(row(rs.clone(), n(0)), ints(&[1, -2]));
     assert_eq!(row(rs.clone(), n(1)), ints(&[3]));
     assert_eq!(row(rs, n(2)), List::new());
+}
+
+/// Found by a code review; the values are checked by `#guard` in Fixtures/Regress.lean.
+#[test]
+fn review_findings() {
+    let z = Int::from;
+    assert_eq!(
+        vec![neg_neg(z(5)), neg_neg(z(-2)), neg_neg_lit(z(2))],
+        vec![z(5), z(-2), z(6)]
+    );
+    assert_eq!(
+        [0, 4, -1, -5].map(|v| payload(z(v))).to_vec(),
+        vec![Nat::from(1), Nat::from(5), Nat::from(0), Nat::from(8)]
+    );
+    let n = Nat::from;
+    let wide = || Wide { a: n(1), b: n(2), c: n(3) };
+    assert!(narrow(wide()) == Narrow { a: n(1), b: n(2) });
+    assert!(bump_a(wide()) == Wide { a: n(2), b: n(2), c: n(3) });
+    assert_eq!(
+        vec![label_of(mk_item("x".to_string())), label_of(Labeled::Blank)],
+        vec!["x1", "?"]
+    );
+    assert_eq!(
+        vec![foo_(n(3)), foo_2(n(3)), foo_both(n(3)), doubles(n(1), n(2))],
+        vec![n(4), n(6), n(406), n(12)]
+    );
 }

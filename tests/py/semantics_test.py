@@ -81,6 +81,19 @@ FNS: dict[str, Callable[[list[Any]], Any]] = {
     "selfRefs": lambda a: enc(S.self_refs(nats(a[0]))),
     "adders": lambda a: enc(S.adders(nats(a[0]), nat(a[1]))),
     "pickers": lambda a: enc(S.pickers(nats(a[0]), nat(a[1]))),
+    # a `Char` is a `str` of one code point
+    "strChars": lambda a: enc(S.str_chars(a[0])),
+    "strOfChars": lambda a: enc(S.str_of_chars(tuple(a[0]))),
+    "strUpper": lambda a: enc(S.str_upper(a[0])),
+    "strPush": lambda a: flat(S.str_push(a[0], a[1]), 2),
+    "strSplitOn": lambda a: enc(S.str_split_on(a[0], a[1])),
+    "charsOps": lambda a: flat(S.chars_ops(a[0], a[1]), 3),
+    "charCode": lambda a: enc(S.char_code(a[0])),
+    "charOfNat": lambda a: enc(S.char_of_nat(nat(a[0]))),
+    "charCmp": lambda a: flat(S.char_cmp(a[0], a[1]), 3),
+    "charVsLits": lambda a: flat(S.char_vs_lits(a[0]), 3),
+    "charClass": lambda a: flat(S.char_class(a[0]), 6),
+    "charCase": lambda a: flat(S.char_case(a[0]), 3),
 }
 
 
