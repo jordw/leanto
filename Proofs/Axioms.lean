@@ -1,6 +1,9 @@
 import Lean
 import Proofs.Paxos
 import Proofs.Raft
+import Proofs.FeatureFlags
+import Proofs.Money
+import Proofs.Validators
 
 /-!
 # Axiom check
@@ -21,3 +24,14 @@ elab "#assert_standard_axioms " id:ident : command => do
 
 #assert_standard_axioms Examples.Paxos.agreement
 #assert_standard_axioms Examples.Raft.electionSafety
+#assert_standard_axioms Examples.FeatureFlags.bucketBelow100
+#assert_standard_axioms Examples.FeatureFlags.monotone
+#assert_standard_axioms Examples.FeatureFlags.nobodyAtZero
+#assert_standard_axioms Examples.FeatureFlags.everybodyFrom100
+#assert_standard_axioms Examples.Money.parseExact
+#assert_standard_axioms Examples.Money.roundTrip
+#assert_standard_axioms Examples.Money.rejectsNoDigits
+#assert_standard_axioms Examples.Money.separatorsExact
+#assert_standard_axioms Examples.Validators.luhnCheckDigitValid
+#assert_standard_axioms Examples.Validators.luhnDetectsSubstitution
+#assert_standard_axioms Examples.Validators.ibanCheckDigitsValid
