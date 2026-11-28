@@ -23,3 +23,20 @@ RUN arch="$(dpkg --print-architecture)"; case "$arch" in amd64) arch=x64;; esac;
  && npm cache clean --force
 
 WORKDIR /work
+
+# --- go toolchain ---
+# Go (the generated module says `go 1.23`; any newer toolchain builds it) and
+# staticcheck. GOTOOLCHAIN=local: never download another toolchain. The
+# standard library is compiled once into GOCACHE here, so `go vet`/`go test`
+# in a fresh container do not rebuild it.
+ENV PATH=/opt/go/bin:/opt/go-tools/bin:$PATH GOTOOLCHAIN=local GOFLAGS=-mod=mod \
+    GOCACHE=/opt/gocache GOPATH=/tmp/go GOPROXY=off
+ARG GO_VERSION=1.27.4
+ARG STATICCHECK_VERSION=2026.2.2
+RUN arch="$(dpkg --print-architecture)" \
+ && curl -sSfL "https://go.dev/dl/go${GO_VERSION}.linux-${arch}.tar.gz" | tar -xz -C /opt \
+ && GOPROXY=https://proxy.golang.org GOBIN=/opt/go-tools/bin GOPATH=/tmp/gobuild \
+    go install "honnef.co/go/tools/cmd/staticcheck@${STATICCHECK_VERSION}" \
+ && go build std && go vet std >/dev/null 2>&1; go test -c -o /dev/null testing >/dev/null 2>&1; \
+    rm -rf /tmp/gobuild && chmod -R a+rwX /opt/gocache
+# --- end go ---

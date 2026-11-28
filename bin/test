@@ -10,6 +10,8 @@
 #   4. the TS behaviour tests (node --test)
 #   5. ruby -wc (syntax, no warnings) over the generated Ruby
 #   6. the Ruby behaviour tests (Minitest, with warnings on)
+#   7. Go: generated code (tests/go/gen) is gofmt-clean and passes go vet,
+#      staticcheck and go build; then the Go behaviour tests (go test)
 # `bin/test --update` rewrites the snapshots instead of comparing them.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -40,6 +42,9 @@ dev lake exe leanto dump-ir Examples > "$tmp/Examples.json"
 dev lake exe leanto dump-ir Examples.Unsupported > /dev/null 2> "$tmp/Unsupported.txt" || true
 dev lake exe leanto gen Examples --to ts --out "$rel/gen" > /dev/null
 dev lake exe leanto gen Examples --to rb --out "$rel/rbgen" > /dev/null
+# --- go: generate ---
+dev lake exe leanto gen Examples --to go --out "$rel/gogen" > /dev/null
+# --- end go ---
 # conformance vectors: Lean's own runs, which the generated code must match
 for v in tests/vectors/*.lean; do
   name="$(basename "$v" .lean | tr '[:upper:]' '[:lower:]')"
@@ -59,6 +64,9 @@ check "$tmp/Examples.json" tests/ir/Examples.json
 check "$tmp/Unsupported.txt" tests/errors/Unsupported.txt
 check "$tmp/gen" tests/ts/gen
 check "$tmp/rbgen" tests/rb/gen
+# --- go: snapshot ---
+check "$tmp/gogen" tests/go/gen
+# --- end go ---
 # vectors sit next to their Lean generators, so compare file by file
 for v in "$tmp"/vectors/*.json; do
   check "$v" "tests/vectors/$(basename "$v")"
@@ -83,4 +91,15 @@ done; exit $status' sh "$rel/rbgen"
 
 echo "== minitest"
 dev ruby -w -e 'ARGV.each { |f| require File.expand_path(f) }' tests/rb/*_test.rb
+# --- go ---
+echo "== gofmt, go vet, staticcheck, go build"
+# one container: the Go build cache lives only as long as it
+dev sh -c 'set -e
+  cd "$1"; out="$(gofmt -l .)"; if [ -n "$out" ]; then echo "not gofmt-clean: $out"; exit 1; fi
+  go vet ./... && staticcheck -checks all ./... && go build ./...
+  cd /work/tests/go; out="$(gofmt -l .)"; if [ -n "$out" ]; then echo "not gofmt-clean: $out"; exit 1; fi
+  go vet ./...
+  echo "== go test"
+  go test -count=1 ./...' sh "$rel/gogen"
+# --- end go ---
 echo "all checks passed"
