@@ -49,8 +49,13 @@ def reservedTypes : List String := [
 
 def escape (s : String) : String := if keywords.contains s then s ++ "_" else s
 
+/-- Runs of `_` as one (`findIdx?.go` is `find_idx_go`, not `find_idx__go`,
+which rustc's `non_snake_case` rejects); a trailing `_` stays. -/
+def squeeze (s : String) : String :=
+  String.ofList (s.toList.foldl (fun acc c => if c == '_' && acc.head? == some '_' then acc else c :: acc) []).reverse
+
 /-- A snake_case identifier: locals, fields, functions, modules. -/
-def snakeId (s : String) : String := escape (Ruby.snake (TS.sanitize s))
+def snakeId (s : String) : String := escape (squeeze (Ruby.snake (TS.sanitize s)))
 
 /-- An UpperCamelCase identifier: types and variants. -/
 def camel (s : String) : String :=
@@ -96,6 +101,7 @@ def fullRange (xs a b : Expr) : Bool :=
   | .lit (.nat 0), .prim "array_size" [ys] => (Expr.toJson xs).compress == (Expr.toJson ys).compress
   | _, _ => false
 
+mutual
 partial def normE : Expr → Expr
   | .prim op as =>
     let as := as.map normE
@@ -114,8 +120,33 @@ partial def normE : Expr → Expr
   | .apply f as => .apply (normE f) (as.map normE)
   | .field e f => .field (normE e) f
   | .construct t c as => .construct t c (as.map fun (n, e) => (n, normE e))
-  | .lambda ps r b => .lambda ps r (mapExprs normE b)
+  | .lambda ps r b => .lambda ps r (normB b)
   | e => e
+
+/-- `normE` on every expression, and `if c { return true } else { return false }`
+as `return c` (clippy's `needless_bool`; `Decidable` lowers to such `if`s). -/
+partial def normB (b : List Stmt) : List Stmt :=
+  b.map fun (st : Stmt) => match st with
+    | .if_ c t e =>
+      match normE c, normB t, normB e with
+      | c, [.return_ (.lit (.bool true))], [.return_ (.lit (.bool false))] => .return_ c
+      | c, [.return_ (.lit (.bool false))], [.return_ (.lit (.bool true))] => .return_ (.prim "bool_not" [c])
+      | c, t, e => .if_ c t e
+    | .match_ sc t arms d =>
+      let arms := arms.map fun (a : Arm) => match a with | .mk k bs b => Arm.mk k bs (normB b)
+      let d := d.map normB
+      let body (c : String) : Option (List Stmt) := match arms.find? (fun (a : Arm) => match a with | .mk k _ _ => k == c) with
+        | some (Arm.mk _ _ b) => some b | none => d
+      -- `match xs with | [] => true | _ => false`
+      match t, body "nil", body "cons" with
+      | .list _, some [.return_ (.lit (.bool true))], some [.return_ (.lit (.bool false))] =>
+        .return_ (.prim "list_is_empty" [normE sc])
+      | .list _, some [.return_ (.lit (.bool false))], some [.return_ (.lit (.bool true))] =>
+        .return_ (.prim "bool_not" [.prim "list_is_empty" [normE sc]])
+      | _, _, _ => .match_ (normE sc) t arms d
+    | .loop b => .loop (normB b)
+    | st => mapStmt normE st
+end
 
 /-! ## Ownership analysis
 
@@ -1631,7 +1662,7 @@ partial def hasLambda (b : List Stmt) : Bool :=
 def fnDecl (f : FnDecl) : PM String := do
   -- `N` and `n` are both `n` in Rust
   let f := f.uniqueLocals (localIdent (← read).fnIdents)
-  let body0 := mapExprs normE f.body
+  let body0 := normB f.body
   let cl := localClosures body0
   let (_, body) := liveBlock { cl } body0 {} {}
   let env0 := f.params.foldl (fun m (n, t) => m.insert n t) {}

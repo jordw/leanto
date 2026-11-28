@@ -2,6 +2,12 @@
 
 use std::sync::Arc;
 use crate::rt::{List, Nat};
+use crate::init::prelude::Inhabited;
+
+/// Lean: `Array.instInhabited` (Init/Data/Array/Basic.lean:301)
+pub fn array_inst_inhabited<A: Clone>() -> Inhabited<List<A>> {
+    Inhabited { default: List::new() }
+}
 
 /// Lean: `Array.isEqvAux` (Init/Data/Array/Basic.lean:318)
 pub fn array_is_eqv_aux<A: Clone + 'static>(xs: List<A>, ys: List<A>, p: Arc<dyn Fn(A, A) -> bool>, mut x: Nat) -> bool {

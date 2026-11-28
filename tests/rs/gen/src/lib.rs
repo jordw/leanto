@@ -10,6 +10,7 @@ pub mod examples {
     pub mod numbers;
     pub mod paxos;
     pub mod raft;
+    pub mod regress;
     pub mod spike;
 }
 pub mod init {
