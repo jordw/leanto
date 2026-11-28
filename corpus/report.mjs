@@ -116,7 +116,7 @@ if (skips.size) {
 }
 const vecErr = fns.filter((f) => f.vectorsError);
 if (vecErr.length) {
-  L.push("", "Lean could not encode the results (no JSON encoding for the type):", "");
+  L.push("", "Lean vectors did not run (a type with no JSON encoding: `Float`, a function, a user structure; or a VERINA test input that does not elaborate, e.g. `2.0` for a `Nat`):", "");
   for (const f of vecErr) L.push(`- ${f.id} (\`${f.name}\`): ${f.vectorsError.split("\n").find((x) => /error/.test(x))?.trim() ?? ""}`);
 }
 

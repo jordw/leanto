@@ -385,6 +385,8 @@ Examples/Edge.lean, tests/java/edge/
 docker/Dockerfile, bin/dev        dev environment (elan, Node 24, tsc, Ruby 3.4,
                                   Temurin JDK 25, JUnit 5 console launcher,
                                   Go 1.27.4 + staticcheck 2026.2.2)
+corpus/, bin/corpus               VERINA corpus (vendored, Lean lib `Corpus`) and
+                                  the measurement: results.json, REPORT.md
 bin/test [--update]               build, snapshots, tsc (strict), node tests,
                                   ruby -wc (no warnings), Minitest, Java
                                   snapshots, javac -Xlint:all -Werror, JUnit,
@@ -497,6 +499,30 @@ a `CLAUDE.md` snippet for host repos.
   not the pitch. Plus Ruby and the spec/proof workflow (see §1, "Positioning").
 
 ## 8. Findings and open questions
+- **Corpus measurement (2026-11-28): VERINA.** `bin/corpus` (not in
+  bin/test, ~11 min on 2 cores) runs leanto on 170 of VERINA's 189 Lean 4 tasks
+  (Apache-2.0, vendored in corpus/; 19 excluded for v4.18→v4.36 API drift,
+  none for Mathlib: only specs and proofs used it, and those are stripped).
+  Each implementation is tagged `@[leanto]` mechanically; Lean's own results
+  on VERINA's test inputs (761 cases) are replayed against the generated
+  code. Headline: **132/170 lower (77.6%)**; behaviour-correct on every input:
+  **TS 123 (72.4%), Ruby 119 (70.0%), Java 120 (70.6%), Go 120 (70.6%)** of
+  170 (93-96% of the 128 that lower and the harness can call). Details:
+  corpus/REPORT.md. **Correctness bugs found (12 functions, 5 causes):**
+  `Decidable.isTrue`/`instDecidableNot` translated as a structure while typed
+  `Bool` (TS/Ruby: every `≠` is truthy, silently wrong; Java/Go: compile
+  errors; 6 functions); `instDecidableEqList` lowers `=` on non-empty lists to
+  `unreachable`; Ruby snake_case collisions (`CountLessThan`/`countLessThan`
+  recurse forever; param `N` clobbered by local `n`: wrong result); Ruby
+  `Data.define` resolving to `Init::Data` (load-order dependent); Java/Go
+  `xs[i]!` on nested arrays (untyped `Inhabited` default). **Top 5 lowering
+  gaps** (functions blocked): String/Char functions (`String.toList`,
+  `String.mk`, `Char.ofNat`, positions) 13; `panic!`/`get!`/`head!`/`xs[i]!`
+  (`panicCore`) 7; `Std.HashMap`/`HashSet` beyond the mapped ops (`toList`,
+  `HashSet`) 6, whose error says "types as values (`Prop`)" without naming
+  the operation; library code with `Type u` arguments (`Array.mapIdx`,
+  `Array.foldr`) 6; `Nat.pow` 3. `Char` itself lowers as a structure over
+  `UInt32`, so even functions that lower cannot take or return chars natively.
 - **Go backend (2026-11-28).** `Backend/Go.lean` prints the same Core IR
   with no IR or `Lower` changes; the output is gofmt-clean and passes
   `go vet` and `staticcheck -checks all`, and reproduces every test,
