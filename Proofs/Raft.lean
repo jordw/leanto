@@ -581,3 +581,28 @@ theorem Examples.Raft.electionSafety : Examples.Raft.Spec.electionSafety := by
   obtain ⟨a, ha₁, ha₂⟩ := quorum_inter hQ₁ hQ₂
   exact h.uniq a t i j (hc₁ a ha₁) (hc₂ a ha₂)
 
+
+/-! ## The model is not vacuous
+
+A 3-node run that elects node 0 in term 1: its election timer fires, node 1
+receives the vote request and grants it, node 0 receives the vote. -/
+
+namespace Examples.Raft.Proof
+open Examples.Raft Examples.Raft.Spec
+
+def demo₁ : System := (System.init 3).apply 0 .electionTimeout
+def demo₂ : System := demo₁.apply 1 (.recv ⟨0, 1, .requestVote 1 0 0⟩)
+def demo₃ : System := demo₂.apply 0 (.recv ⟨1, 0, .vote 1 true⟩)
+
+/-- Unfolds the simulation steps of the demo run. -/
+macro "run_demo" : tactic => `(tactic| simp [demo₁, demo₂, demo₃, System.apply, System.update, System.init,
+  step, startElection, observeTerm, onRequestVote, onVote, becomeLeader_fields, newLeader, Msg.term, Node.init, others,
+  quorum, send, Node.lastIndex, Node.lastTerm, termAt, List.range_succ, role_beq, bne])
+
+example : Reachable 3 demo₃ ∧ demo₃.elected = [(1, 0)] := by
+  refine ⟨?_, by run_demo⟩
+  have r₁ : Reachable 3 demo₁ := .step .init (.electionTimeout _ 0 (by decide))
+  have r₂ : Reachable 3 demo₂ := .step r₁ (.deliver _ ⟨0, 1, .requestVote 1 0 0⟩ (by run_demo))
+  exact .step r₂ (.deliver _ ⟨1, 0, .vote 1 true⟩ (by run_demo))
+
+end Examples.Raft.Proof
