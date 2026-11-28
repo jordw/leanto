@@ -199,7 +199,7 @@ td button { padding: 2px 8px; font-size: 12px; }
 
   <footer class="foot">
     <span>Auto-play runs <code>Cluster.tick</code>, the seeded scheduler from the same Lean file, so a seed replays the same run. Manual actions step off that schedule. The scheduler and protocol are checked in CI against 180 runs computed by Lean itself, in TypeScript, Ruby, Python, Java and Go.</span>
-    <span>The Lean model has no proof yet for Raft; the four checks above are runtime checks over each run. (Paxos agreement, in the same repo, is proved.)</span>
+    <span>Election safety is proved in Lean for this model: in every execution of any cluster, with any loss, duplication or reordering of packets and crash-restarts that keep persistent state, at most one node becomes leader in a term (<code>Examples.Raft.electionSafety</code>, no <code>sorry</code>). The other three checks above are runtime checks over each run. (Paxos agreement, in the same repo, is also proved.)</span>
   </footer>
 </div>
 
