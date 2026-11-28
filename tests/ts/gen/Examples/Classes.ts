@@ -6,16 +6,16 @@ export interface Money {
   readonly cents: bigint;
 }
 
+/** Lean: `Examples.Classes.instBEqMoney` (Examples/Classes.lean:10) */
+export function instBEqMoney(): BEq<Money> {
+  return { beq: (x: Money, x2: Money): boolean => instBEqMoney_beq(x, x2) };
+}
+
 /** Lean: `Examples.Classes.instBEqMoney.beq` (Examples/Classes.lean:10) */
 export function instBEqMoney_beq(x: Money, x2: Money): boolean {
   const cents = x.cents;
   const cents2 = x2.cents;
   return cents === cents2;
-}
-
-/** Lean: `Examples.Classes.instBEqMoney` (Examples/Classes.lean:10) */
-export function instBEqMoney(): BEq<Money> {
-  return { beq: (x: Money, x2: Money): boolean => instBEqMoney_beq(x, x2) };
 }
 
 /** Lean: `Examples.Classes.sameAmount` (Examples/Classes.lean:12) */

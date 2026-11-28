@@ -908,9 +908,12 @@ def lowerAll : CoreM (Array IR.Module × Array LowerError) := do
   let line (n : Name) : CoreM Nat := do
     return (← findDeclarationRanges? n).map (·.range.pos.line) |>.getD 0
   let types ← s.typeOrder.mapM fun n => return (← line n, n)
-  let types := types.qsort (fun a b => a.1 < b.1) |>.filterMap fun (_, n) => s.types[n]?.map (·.decl)
+  -- ties (several declarations from one line, e.g. `deriving`) by name, so the
+  -- order does not depend on what else is being generated
+  let types := types.qsort (fun a b => a.1 < b.1 || (a.1 == b.1 && Name.lt a.2 b.2))
+    |>.filterMap fun (_, n) => s.types[n]?.map (·.decl)
   let fns ← s.fns.mapM fun f => return (← line f.name, f)
-  let fns := fns.qsort (fun a b => a.1 < b.1) |>.map (·.2)
+  let fns := fns.qsort (fun a b => a.1 < b.1 || (a.1 == b.1 && Name.lt a.2.name b.2.name)) |>.map (·.2)
   let s := { s with fns }
   let mods := (types.map (moduleOf env ·.name) ++ s.fns.map (moduleOf env ·.name)).toList.eraseDups
   let mods := mods.toArray.qsort Name.lt

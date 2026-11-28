@@ -90,32 +90,6 @@
   "fns":
   [{"typeParams": [],
     "source": {"line": 10, "file": "Examples/Classes.lean", "col": 12},
-    "ret": "bool",
-    "params":
-    [{"ty": {"name": "Examples.Classes.Money", "k": "named", "args": []},
-      "name": "x"},
-     {"ty": {"name": "Examples.Classes.Money", "k": "named", "args": []},
-      "name": "x2"}],
-    "name": "Examples.Classes.instBEqMoney.beq",
-    "exported": false,
-    "body":
-    [{"value":
-      {"of": {"name": "x", "k": "var"}, "k": "field", "field": "cents"},
-      "ty": "nat",
-      "name": "cents",
-      "k": "let"},
-     {"value":
-      {"of": {"name": "x2", "k": "var"}, "k": "field", "field": "cents"},
-      "ty": "nat",
-      "name": "cents2",
-      "k": "let"},
-     {"value":
-      {"op": "nat_eq",
-       "k": "prim",
-       "args": [{"name": "cents", "k": "var"}, {"name": "cents2", "k": "var"}]},
-      "k": "return"}]},
-   {"typeParams": [],
-    "source": {"line": 10, "file": "Examples/Classes.lean", "col": 12},
     "ret":
     {"name": "BEq",
      "k": "named",
@@ -143,6 +117,32 @@
             "fn": "Examples.Classes.instBEqMoney.beq",
             "args": [{"name": "x", "k": "var"}, {"name": "x2", "k": "var"}]},
            "k": "return"}]}}},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 10, "file": "Examples/Classes.lean", "col": 12},
+    "ret": "bool",
+    "params":
+    [{"ty": {"name": "Examples.Classes.Money", "k": "named", "args": []},
+      "name": "x"},
+     {"ty": {"name": "Examples.Classes.Money", "k": "named", "args": []},
+      "name": "x2"}],
+    "name": "Examples.Classes.instBEqMoney.beq",
+    "exported": false,
+    "body":
+    [{"value":
+      {"of": {"name": "x", "k": "var"}, "k": "field", "field": "cents"},
+      "ty": "nat",
+      "name": "cents",
+      "k": "let"},
+     {"value":
+      {"of": {"name": "x2", "k": "var"}, "k": "field", "field": "cents"},
+      "ty": "nat",
+      "name": "cents2",
+      "k": "let"},
+     {"value":
+      {"op": "nat_eq",
+       "k": "prim",
+       "args": [{"name": "cents", "k": "var"}, {"name": "cents2", "k": "var"}]},
       "k": "return"}]},
    {"typeParams": [],
     "source": {"line": 12, "file": "Examples/Classes.lean", "col": 1},
@@ -1129,6 +1129,57 @@
   "module": "Examples.Paxos",
   "fns":
   [{"typeParams": [],
+    "source": null,
+    "ret": {"name": "Examples.Paxos.Ballot", "k": "named", "args": []},
+    "params": [],
+    "name": "Examples.Paxos.instInhabitedBallot.default",
+    "exported": false,
+    "body":
+    [{"value":
+      {"ty": "Examples.Paxos.Ballot",
+       "k": "construct",
+       "ctor": "mk",
+       "args":
+       {"round": {"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+        "node": {"lit": {"value": "0", "k": "nat"}, "k": "lit"}}},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": null,
+    "ret": {"name": "Examples.Paxos.Msg", "k": "named", "args": []},
+    "params": [],
+    "name": "Examples.Paxos.instInhabitedMsg.default",
+    "exported": false,
+    "body":
+    [{"value":
+      {"ty": "Examples.Paxos.Msg",
+       "k": "construct",
+       "ctor": "prepare",
+       "args":
+       {"b":
+        {"k": "call",
+         "fn": "Examples.Paxos.instInhabitedBallot.default",
+         "args": []}}},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": null,
+    "ret": {"name": "Examples.Paxos.Packet", "k": "named", "args": []},
+    "params": [],
+    "name": "Examples.Paxos.instInhabitedPacket.default",
+    "exported": false,
+    "body":
+    [{"value":
+      {"ty": "Examples.Paxos.Packet",
+       "k": "construct",
+       "ctor": "mk",
+       "args":
+       {"src": {"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+        "msg":
+        {"k": "call",
+         "fn": "Examples.Paxos.instInhabitedMsg.default",
+         "args": []},
+        "dst": {"lit": {"value": "0", "k": "nat"}, "k": "lit"}}},
+      "k": "return"}]},
+   {"typeParams": [],
     "source": {"line": 200, "file": "Examples/Paxos.lean", "col": 1},
     "ret": {"name": "Examples.Paxos.Cluster", "k": "named", "args": []},
     "params":
@@ -1187,21 +1238,6 @@
          "k": "prim",
          "args": [{"name": "as_", "k": "var"}, {"name": "i", "k": "var"}]}}]}]},
    {"typeParams": [],
-    "source": null,
-    "ret": {"name": "Examples.Paxos.Ballot", "k": "named", "args": []},
-    "params": [],
-    "name": "Examples.Paxos.instInhabitedBallot.default",
-    "exported": false,
-    "body":
-    [{"value":
-      {"ty": "Examples.Paxos.Ballot",
-       "k": "construct",
-       "ctor": "mk",
-       "args":
-       {"round": {"lit": {"value": "0", "k": "nat"}, "k": "lit"},
-        "node": {"lit": {"value": "0", "k": "nat"}, "k": "lit"}}},
-      "k": "return"}]},
-   {"typeParams": [],
     "source": {"line": 200, "file": "Examples/Paxos.lean", "col": 1},
     "ret":
     {"of": {"name": "Examples.Paxos.Node", "k": "named", "args": []},
@@ -1259,42 +1295,6 @@
         {"op": "list_done",
          "k": "prim",
          "args": [{"name": "a", "k": "var"}, {"name": "i", "k": "var"}]}}]}]},
-   {"typeParams": [],
-    "source": null,
-    "ret": {"name": "Examples.Paxos.Packet", "k": "named", "args": []},
-    "params": [],
-    "name": "Examples.Paxos.instInhabitedPacket.default",
-    "exported": false,
-    "body":
-    [{"value":
-      {"ty": "Examples.Paxos.Packet",
-       "k": "construct",
-       "ctor": "mk",
-       "args":
-       {"src": {"lit": {"value": "0", "k": "nat"}, "k": "lit"},
-        "msg":
-        {"k": "call",
-         "fn": "Examples.Paxos.instInhabitedMsg.default",
-         "args": []},
-        "dst": {"lit": {"value": "0", "k": "nat"}, "k": "lit"}}},
-      "k": "return"}]},
-   {"typeParams": [],
-    "source": null,
-    "ret": {"name": "Examples.Paxos.Msg", "k": "named", "args": []},
-    "params": [],
-    "name": "Examples.Paxos.instInhabitedMsg.default",
-    "exported": false,
-    "body":
-    [{"value":
-      {"ty": "Examples.Paxos.Msg",
-       "k": "construct",
-       "ctor": "prepare",
-       "args":
-       {"b":
-        {"k": "call",
-         "fn": "Examples.Paxos.instInhabitedBallot.default",
-         "args": []}}},
-      "k": "return"}]},
    {"typeParams": [],
     "source": {"line": 29, "file": "Examples/Paxos.lean", "col": 12},
     "ret": "bool",
@@ -1423,6 +1423,36 @@
       "k": "return"}]},
    {"typeParams": [],
     "source": {"line": 58, "file": "Examples/Paxos.lean", "col": 18},
+    "ret":
+    {"name": "BEq",
+     "k": "named",
+     "args": [{"name": "Examples.Paxos.Phase", "k": "named", "args": []}]},
+    "params": [],
+    "name": "Examples.Paxos.instBEqPhase",
+    "exported": false,
+    "body":
+    [{"value":
+      {"ty": "BEq",
+       "k": "construct",
+       "ctor": "mk",
+       "args":
+       {"beq":
+        {"ret": "bool",
+         "params":
+         [{"ty": {"name": "Examples.Paxos.Phase", "k": "named", "args": []},
+           "name": "x"},
+          {"ty": {"name": "Examples.Paxos.Phase", "k": "named", "args": []},
+           "name": "x2"}],
+         "k": "lambda",
+         "body":
+         [{"value":
+           {"k": "call",
+            "fn": "Examples.Paxos.instBEqPhase.beq",
+            "args": [{"name": "x", "k": "var"}, {"name": "x2", "k": "var"}]},
+           "k": "return"}]}}},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 58, "file": "Examples/Paxos.lean", "col": 18},
     "ret": "bool",
     "params":
     [{"ty": {"name": "Examples.Paxos.Phase", "k": "named", "args": []},
@@ -1500,36 +1530,6 @@
               "k": "return"}],
             "binds": {}}]}],
         "binds": {}}]}]},
-   {"typeParams": [],
-    "source": {"line": 58, "file": "Examples/Paxos.lean", "col": 18},
-    "ret":
-    {"name": "BEq",
-     "k": "named",
-     "args": [{"name": "Examples.Paxos.Phase", "k": "named", "args": []}]},
-    "params": [],
-    "name": "Examples.Paxos.instBEqPhase",
-    "exported": false,
-    "body":
-    [{"value":
-      {"ty": "BEq",
-       "k": "construct",
-       "ctor": "mk",
-       "args":
-       {"beq":
-        {"ret": "bool",
-         "params":
-         [{"ty": {"name": "Examples.Paxos.Phase", "k": "named", "args": []},
-           "name": "x"},
-          {"ty": {"name": "Examples.Paxos.Phase", "k": "named", "args": []},
-           "name": "x2"}],
-         "k": "lambda",
-         "body":
-         [{"value":
-           {"k": "call",
-            "fn": "Examples.Paxos.instBEqPhase.beq",
-            "args": [{"name": "x", "k": "var"}, {"name": "x2", "k": "var"}]},
-           "k": "return"}]}}},
-      "k": "return"}]},
    {"typeParams": [],
     "source": {"line": 83, "file": "Examples/Paxos.lean", "col": 1},
     "ret": {"name": "Examples.Paxos.Node", "k": "named", "args": []},
