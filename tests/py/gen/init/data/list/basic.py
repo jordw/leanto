@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
+from .... import leanto_rt as rt
+
 
 def list_reverse_aux[A](x: tuple[A, ...], x2: tuple[A, ...]) -> tuple[A, ...]:
     """Lean: `List.reverseAux` (Init/Data/List/Basic.lean:545)."""
@@ -12,7 +14,7 @@ def list_reverse_aux[A](x: tuple[A, ...], x2: tuple[A, ...]) -> tuple[A, ...]:
             return x2
         else:
             head = x[i]
-            i, x2 = i + 1, (head, *x2)
+            i, x2 = i + 1, rt.list_cons(head, x2)
             continue
 
 

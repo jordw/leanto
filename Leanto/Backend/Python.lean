@@ -514,8 +514,9 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "list_length", [xs] | "array_size", [xs] => return (s!"len({← expr xs 1})", 16)
   | "list_reverse", [xs] => return (s!"{← expr xs 16}[::-1]", 16)
   | "list_nil", [] => return ("()", 17)
-  | "list_cons", [h, t] => return (s!"({← expr h 1}, *{← expr t 7})", 17)
-  | "array_push", [a, x] => return (s!"(*{← expr a 7}, {← expr x 1})", 17)
+  -- typed functions, not `(h, *t)`: see `list_cons` in runtime/py
+  | "list_cons", [h, t] => return (s!"{← rt "list_cons"}({← args [h, t]})", 16)
+  | "array_push", [a, x] => return (s!"{← rt "array_push"}({← args [a, x]})", 16)
   | "index_zero", [] => return ("0", 17)
   | "index_add", [i, k] => return (s!"{← expr i 11} + {← expr k 12}", 11)
   | "list_done", [xs, i] => return (s!"{← expr i 7} >= len({← expr xs 1})", 6)

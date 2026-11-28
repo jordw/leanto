@@ -167,7 +167,7 @@ def cluster_init_map_tr_loop(ids: tuple[int, ...], a: tuple[int, ...], a2: tuple
             return a2[::-1]
         else:
             head = a[i]
-            i, a2 = i + 1, (node_init(head, ids), *a2)
+            i, a2 = i + 1, rt.list_cons(node_init(head, ids), a2)
             continue
 
 
@@ -251,7 +251,7 @@ def broadcast(n: Node, m: Msg) -> tuple[Packet, ...]:
 
 def reply(n: Node, dst: int, m: Msg) -> tuple[Packet, ...]:
     """Lean: `Examples.Paxos.reply` (Examples/Paxos.lean:90)."""
-    return (Packet(src=n.id, dst=dst, msg=m), *())
+    return rt.list_cons(Packet(src=n.id, dst=dst, msg=m), ())
 
 
 def pick_value(own: str, promises: tuple[tuple[int, tuple[Ballot, str] | None], ...]) -> str:
@@ -336,7 +336,7 @@ def on_promise(n: Node, src: int, b: Ballot, acc: tuple[Ballot, str] | None) -> 
     if y:
         return (n, ())
     else:
-        promises = ((src, acc), *n.promises)
+        promises = rt.list_cons((src, acc), n.promises)
         if len(promises) < quorum(n):
             return (replace(n, phase=x5, promises=promises), ())
         else:
@@ -385,7 +385,7 @@ def on_accepted(n: Node, src: int, b: Ballot) -> tuple[Node, tuple[Packet, ...]]
             if y:
                 return (n, ())
             else:
-                acks = (src, *n.acks)
+                acks = rt.list_cons(src, n.acks)
                 if len(acks) < quorum(n):
                     return (replace(n, ballot=x2, acks=acks), ())
                 else:

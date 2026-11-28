@@ -172,10 +172,10 @@ def merge_entries_init_data_range_basic0_std_legacy_range_for_in_loop(entries: t
                 if b[x4].term == e.term:
                     a = b
                 else:
-                    log = (*b[:x4], e)
+                    log = rt.array_push(b[:x4], e)
                     a = log
             else:
-                log2 = (*b, e)
+                log2 = rt.array_push(b, e)
                 a = log2
             b, i = a, i + range_.step
             continue
@@ -301,7 +301,7 @@ def replicate(n: Node) -> tuple[Packet, ...]:
 def advance_commit(n: Node) -> Node:
     """Lean: `Examples.Raft.advanceCommit` (Examples/Raft.lean:125)."""
     x9 = n.peers
-    stored = rt.merge_sort((node_last_index(n), *tuple(rt.map_get_d(n.match_index, x3, 0) for x3 in x9)), lambda x1, x2: x2 <= x1)
+    stored = rt.merge_sort(rt.list_cons(node_last_index(n), tuple(rt.map_get_d(n.match_index, x3, 0) for x3 in x9)), lambda x1, x2: x2 <= x1)
     idx = list_get_d(stored, rt.nat_sub(quorum(n), 1), 0)
     y: bool
     x17 = n.commit_index < idx
@@ -329,7 +329,7 @@ def start_election(n: Node) -> tuple[Node, tuple[Packet, ...]]:
     x = n.id
     x2 = n.peers
     x5 = n.current_term + 1
-    x13 = (x, *())
+    x13 = rt.list_cons(x, ())
     n2 = Node(id=x, peers=x2, current_term=x5, voted_for=x, log=n.log, role="candidate", commit_index=n.commit_index, leader=None, heard=False, votes=x13, next_index=n.next_index, match_index=n.match_index)
     if quorum(n2) <= len(x13):
         return become_leader(n2)
@@ -379,9 +379,9 @@ def on_request_vote(n: Node, src: int, term: int, last_index: int, last_term: in
         y3 = y4
     x13 = y3
     if x13:
-        return (replace(n, current_term=x10, voted_for=src, heard=True), (send(n, src, Vote(term=x10, granted=True)), *()))
+        return (replace(n, current_term=x10, voted_for=src, heard=True), rt.list_cons(send(n, src, Vote(term=x10, granted=True)), ()))
     else:
-        return (n, (send(n, src, Vote(term=x10, granted=x13)), *()))
+        return (n, rt.list_cons(send(n, src, Vote(term=x10, granted=x13)), ()))
 
 
 def on_vote(n: Node, src: int, term: int, granted: bool) -> tuple[Node, tuple[Packet, ...]]:
@@ -404,7 +404,7 @@ def on_vote(n: Node, src: int, term: int, granted: bool) -> tuple[Node, tuple[Pa
     else:
         y = y2
     if y:
-        x21 = (src, *n.votes)
+        x21 = rt.list_cons(src, n.votes)
         n2 = replace(n, role=x, votes=x21)
         if quorum(n2) <= len(x21):
             return become_leader(n2)
@@ -424,7 +424,7 @@ def on_append_entries(n: Node, src: int, term: int, prev_index: int, prev_term: 
     x = n.current_term
     x2 = term < x
     if x2:
-        return (n, (send(n, src, AppendReply(term=x, success=False, index=0)), *()))
+        return (n, rt.list_cons(send(n, src, AppendReply(term=x, success=False, index=0)), ()))
     else:
         x10 = n.id
         x11 = n.peers
@@ -463,8 +463,8 @@ def on_append_entries(n: Node, src: int, term: int, prev_index: int, prev_term: 
             else:
                 y3 = x15
             n3 = Node(id=x10, peers=x11, current_term=x, voted_for=x12, log=merge_entries(x13, prev_index, entries), role=x14, commit_index=y3, leader=x16, heard=True, votes=x18, next_index=x19, match_index=x20)
-            return (n3, (send(n3, src, AppendReply(term=x, success=True, index=last)), *()))
-        return (n2, (send(n2, src, AppendReply(term=x, success=x2, index=y)), *()))
+            return (n3, rt.list_cons(send(n3, src, AppendReply(term=x, success=True, index=last)), ()))
+        return (n2, rt.list_cons(send(n2, src, AppendReply(term=x, success=x2, index=y)), ()))
 
 
 def on_append_reply(n: Node, src: int, term: int, success: bool, index: int) -> tuple[Node, tuple[Packet, ...]]:
@@ -512,7 +512,7 @@ def on_append_reply(n: Node, src: int, term: int, success: bool, index: int) -> 
         else:
             y4 = 1
         n3 = replace(n, role=x2, next_index=rt.map_insert(x39, src, y4))
-        return (n3, (append_for(n3, src), *()))
+        return (n3, rt.list_cons(append_for(n3, src), ()))
 
 
 def step(n: Node, x: Event) -> tuple[Node, tuple[Packet, ...]]:
@@ -538,7 +538,7 @@ def step(n: Node, x: Event) -> tuple[Node, tuple[Packet, ...]]:
                 return (n, ())
             else:
                 x44 = n.current_term
-                n2 = advance_commit(replace(n, current_term=x44, log=(*n.log, Entry(term=x44, cmd=cmd)), role=x35))
+                n2 = advance_commit(replace(n, current_term=x44, log=rt.array_push(n.log, Entry(term=x44, cmd=cmd)), role=x35))
                 return (n2, replicate(n2))
         case Recv(p=p):
             src = p.src
@@ -592,7 +592,7 @@ def cluster_observe(c: Cluster, before: Node, after: Node) -> Cluster:
             y3 = is_prefix(x32, after.log)
         else:
             y3 = x34
-        y2 = replace(c, elections=((after.current_term, after.id), *c.elections), committed=x32, complete=y3)
+        y2 = replace(c, elections=rt.list_cons((after.current_term, after.id), c.elections), committed=x32, complete=y3)
     else:
         y2 = c
     mine = node_committed(after)
