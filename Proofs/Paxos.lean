@@ -535,4 +535,36 @@ theorem inv_step {P s s'} (h : Inv P s) (hs : Step s s') : Inv P s' := by
     · exact inv_noop h i
   | deliver p hp => exact inv_recv h hp
 
+
+theorem inv_init (P : List NodeId) : Inv P (System.init P) := by
+  constructor <;> simp [System.init, Node.init, Voted, Proposed, PromiseSent, DecidedSent, Has, AccOk,
+    Safe, pr]
+
+theorem inv_reachable {s} (hs : Reachable s) : ∃ P, Inv P s := by
+  induction hs with
+  | init P => exact ⟨P, inv_init P⟩
+  | step _ hst ih => obtain ⟨P, h⟩ := ih; exact ⟨P, inv_step h hst⟩
+
+theorem decided_agree {P s} (h : Inv P s) {v w} (hv : Decided P s.sent v)
+    (hw : Decided P s.sent w) : v = w := by
+  have one : ∀ {b₁ b₂ v w Q₁}, BLt b₁ b₂ → Quorum P Q₁ → Proposed s.sent b₁ v →
+      (∀ a ∈ Q₁, Voted s.sent a b₁) → Proposed s.sent b₂ w → v = w := by
+    intro b₁ b₂ v w Q₁ hlt hQ hp hvs hp₂
+    apply Classical.byContradiction; intro hne
+    obtain ⟨a, ha, -, hna⟩ := h.safe b₂ w hp₂ b₁ v hlt hne Q₁ hQ
+    exact hna ⟨hvs a ha, hp⟩
+  obtain ⟨b₁, Q₁, hQ₁, hp₁, hv₁⟩ := hv
+  obtain ⟨b₂, Q₂, hQ₂, hp₂, hv₂⟩ := hw
+  have : b₁ = b₂ ∨ BLt b₁ b₂ ∨ BLt b₂ b₁ := by bo
+  rcases this with rfl | hlt | hlt
+  · exact h.uniq _ _ _ hp₁ hp₂
+  · exact one hlt hQ₁ hp₁ hv₁ hp₂
+  · exact (one hlt hQ₂ hp₂ hv₂ hp₁).symm
+
 end Examples.Paxos.Proof
+
+open Examples.Paxos.Proof in
+theorem Examples.Paxos.agreement : Examples.Paxos.Spec.agreement := by
+  intro s hs i j v w hv hw
+  obtain ⟨P, h⟩ := inv_reachable hs
+  exact decided_agree h (h.chosen i v hv) (h.chosen j w hw)
