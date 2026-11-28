@@ -185,9 +185,11 @@ theorem pr_upd {s : System} {i n out} (h : n.promised = (s.nodes i).promised) :
     pr (upd s i n out) = pr s := by
   funext j; simp only [pr, upd_nodes]; split <;> simp_all
 
-/-- Steps that send only `prepare` and `nack` packets and leave the acceptor alone. -/
+/-- Steps that send only `prepare`, `nack` and justified `decided` packets, and leave
+the acceptor alone. -/
 theorem frame {P s} (h : Inv P s) {i : NodeId} {n' : Node} {out : List Packet}
-    (hout : ∀ p ∈ out, (∃ b, p.msg = .prepare b ∧ p.dst ∈ P) ∨ ∃ b q, p.msg = .nack b q)
+    (hout : ∀ p ∈ out, (∃ b, p.msg = .prepare b ∧ p.dst ∈ P) ∨ (∃ b q, p.msg = .nack b q) ∨
+      ∃ v, p.msg = .decided v ∧ Decided P s.sent v)
     (hid : n'.id = i) (hpeers : n'.peers = P) (hbn : n'.ballot.node = i)
     (hpr : n'.promised = (s.nodes i).promised) (hac : n'.accepted = (s.nodes i).accepted)
     (hprop : ∀ b v, Proposed s.sent b v → b.node = i → PropOk n' b v)
@@ -195,35 +197,35 @@ theorem frame {P s} (h : Inv P s) {i : NodeId} {n' : Node} {out : List Packet}
     (hacks : n'.acks.Nodup ∧ ∀ a ∈ n'.acks, Voted s.sent a n'.ballot)
     (hch : ∀ v, n'.chosen = some v → Decided P s.sent v) :
     Inv P (upd s i n' out) := by
-  have none_of : ∀ (q : Packet → Prop), (∀ p, q p → (∀ b, p.msg ≠ .prepare b) ∧ ∀ b c, p.msg ≠ .nack b c) →
-      ∀ p ∈ out, ¬ q p := by
+  have none_of : ∀ (q : Packet → Prop), (∀ p, q p → (∀ b, p.msg ≠ .prepare b) ∧
+      (∀ b c, p.msg ≠ .nack b c) ∧ ∀ v, p.msg ≠ .decided v) → ∀ p ∈ out, ¬ q p := by
     intro q hq p hp hqp
-    rcases hout p hp with ⟨b, hb, _⟩ | ⟨b, c, hb⟩
+    rcases hout p hp with ⟨b, hb, _⟩ | ⟨b, c, hb⟩ | ⟨v, hb, _⟩
     · exact (hq p hqp).1 b hb
-    · exact (hq p hqp).2 b c hb
+    · exact (hq p hqp).2.1 b c hb
+    · exact (hq p hqp).2.2 v hb
   have eP : Proposed (s.sent ++ out) = Proposed s.sent := by
     funext b v; exact Has_append_none (none_of _ (by intro p hp; simp [hp]))
   have eV : Voted (s.sent ++ out) = Voted s.sent := by
     funext a b; exact Has_append_none (none_of _ (by intro p hp; simp [hp.2]))
   have eS : PromiseSent (s.sent ++ out) = PromiseSent s.sent := by
     funext a b c; exact Has_append_none (none_of _ (by intro p hp; simp [hp.2]))
-  have eDS : DecidedSent (s.sent ++ out) = DecidedSent s.sent := by
-    funext v; exact Has_append_none (none_of _ (by intro p hp; simp [hp]))
   have eD : Decided P (s.sent ++ out) = Decided P s.sent := by
     funext v; simp only [Decided, eP, eV]
   have hP := pr_upd (out := out) hpr
   have eA := fun a acc => AccOk_congr (pr := pr s) (a := a) (acc := acc) eV eP
   have eO := fun a b acc => PromOk_congr (P := P) (pr := pr s) (a := a) (b := b) (acc := acc) eV eP
   have eF := Safe_congr (P := P) (pr := pr s) eV eP
-  constructor <;> (try simp only [upd_sent, eP, eV, eS, eDS, eD, hP, eA, eO, eF])
+  constructor <;> (try simp only [upd_sent, eP, eV, eS, eD, hP, eA, eO, eF])
   · intro j; by_cases hj : j = i
     · simp [hj, hid, hpeers, hbn]
     · simpa [hj] using h.node j
   · intro p hp
     rcases List.mem_append.1 hp with hp | hp
     · exact h.dst p hp
-    · rcases hout p hp with ⟨b, hb, hd⟩ | ⟨b, c, hb⟩
+    · rcases hout p hp with ⟨b, hb, hd⟩ | ⟨b, c, hb⟩ | ⟨v, hb, _⟩
       · simp [hb, hd]
+      · simp [hb]
       · simp [hb]
   · exact h.voted
   · exact h.uniq
@@ -241,7 +243,13 @@ theorem frame {P s} (h : Inv P s) {i : NodeId} {n' : Node} {out : List Packet}
   · intro j; by_cases hj : j = i
     · simpa [hj] using hacks
     · simpa [hj] using h.acks j
-  · exact h.decided
+  · intro v hv
+    rcases Has_append.1 hv with hv | ⟨p, hp, hpv⟩
+    · exact h.decided v hv
+    · rcases hout p hp with ⟨b, hb, _⟩ | ⟨b, c, hb⟩ | ⟨w, hb, hw⟩
+      · simp [hb] at hpv
+      · simp [hb] at hpv
+      · rw [hb] at hpv; cases hpv; exact hw
   · intro j v; by_cases hj : j = i
     · simpa [hj] using hch v
     · simpa [hj] using h.chosen j v
@@ -355,7 +363,7 @@ theorem inv_keep {P s} (h : Inv P s) {i : NodeId} {n' : Node} {out : List Packet
     (hps : n'.promises = (s.nodes i).promises) (hak : n'.acks = (s.nodes i).acks)
     (hch : n'.chosen = (s.nodes i).chosen) : Inv P (upd s i n' out) := by
   obtain ⟨hid', hpe', hbn'⟩ := h.node i
-  refine frame h (fun p hp => .inr (hout p hp)) (hid.trans hid') (hpe.trans hpe') (hb ▸ hbn') hpr hac
+  refine frame h (fun p hp => .inr (.inl (hout p hp))) (hid.trans hid') (hpe.trans hpe') (hb ▸ hbn') hpr hac
     (prop_same h hb hph) ?_ ?_ ?_
   · rw [hps, hb]; exact h.promises i
   · rw [hak, hb]; exact h.acks i
@@ -419,7 +427,29 @@ theorem inv_decide {P s} (h : Inv P s) {i : NodeId} {v : Value} {A : List NodeId
     (hAs : ∀ a ∈ A, Voted s.sent a (s.nodes i).ballot) (hlen : quorum (s.nodes i) ≤ A.length) :
     Inv P (upd s i { s.nodes i with acks := A, phase := .done, chosen := some v }
       (broadcast (s.nodes i) (.decided v))) := by
-  sorry
+  obtain ⟨hid, hpe, hbn⟩ := h.node i
+  have hD : Decided P s.sent v := by
+    have hq : 0 < A.length := by unfold quorum at hlen; omega
+    obtain ⟨a, ha⟩ : ∃ a, a ∈ A := by
+      cases A with
+      | nil => simp at hq
+      | cons a _ => exact ⟨a, by simp⟩
+    obtain ⟨-, w, hw⟩ := h.voted a _ (hAs a ha)
+    have hpw := h.prop _ w hw
+    rw [hbn] at hpw
+    have := (hpw.2 rfl).2 v hph
+    subst this
+    refine ⟨_, A, ⟨hA, fun a ha => (h.voted a _ (hAs a ha)).1, ?_⟩, hw, hAs⟩
+    unfold quorum at hlen; rw [hpe] at hlen; exact hlen
+  refine frame h ?_ hid hpe hbn rfl rfl ?_ (h.promises i) ⟨hA, hAs⟩ (fun w hw => by
+    simp at hw; subst hw; exact hD)
+  · intro p hp
+    rw [mem_broadcast] at hp
+    exact .inr (.inr ⟨v, hp.2.2, hD⟩)
+  · intro b w hb hj
+    have := h.prop b w hb
+    rw [hj] at this
+    exact ⟨this.1, fun _ => ⟨by simp, by simp⟩⟩
 
 /-! ## Every step preserves the invariant -/
 
