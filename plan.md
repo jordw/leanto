@@ -460,8 +460,18 @@ a `CLAUDE.md` snippet for host repos.
   plus a seeded cluster simulator, also in Lean. leanto generates both; the
   generated cluster reproduces 240 Lean runs exactly (decided values, message
   counts, final RNG state, ballots) and agreement holds on 500 more seeds.
-  Next: prove agreement in Lean (the whole loop: spec, proof, generated code,
-  vectors), then Raft as the coverage stress test.
+  **Agreement is proved** (`Examples.Paxos.agreement : Spec.agreement`, no
+  `sorry`, axioms propext/Classical.choice/Quot.sound only, checked at build
+  time by `Proofs/Axioms.lean`). `Specs/Paxos.lean` (~50 lines) models a
+  cluster whose every transition is `Examples.Paxos.step`; the network is the
+  list of every packet ever sent, any of which may be delivered again at any
+  time, and any node may time out or be asked to propose. The only
+  assumption is that all nodes start as `Node.init i peers` with one shared
+  `peers` list (duplicates allowed). `Proofs/Paxos.lean` (~970 lines) uses
+  Ivy's inductive invariant: for each proposal `(b', v')` and lower `b`,
+  every quorum has a member that promised past `b` without voting `v ≠ v'`
+  at `b`. Lesson: `omega` does not see through `abbrev NodeId := Nat`;
+  `dsimp only [NodeId]` first. Next: Raft as the coverage stress test.
 - **Do-blocks (M3, first cut):** when the `early` LCNF of a declaration fails
   to lower (monad dictionaries over `Type → Type`), `Lower.lowerFn` falls
   back to the LCNF Lean stored after its own inlining and specialisation.

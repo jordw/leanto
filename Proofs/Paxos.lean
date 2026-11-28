@@ -524,9 +524,9 @@ theorem inv_promise {P s} (h : Inv P s) {src dst : NodeId} {b : Ballot}
         have := hall c hc₃; bo
   · intro j; by_cases hj : j = dst
     · subst hj
-      rw [show (upd s j _ _).nodes j = _ from if_pos rfl]
+      rw [show (upd s j _ _).nodes j = _ from ite_eq_left rfl]
       exact ⟨(h.promises j).1, fun x hx => Has_mono ((h.promises j).2 x hx)⟩
-    · rw [show (upd s dst _ _).nodes j = s.nodes j from if_neg hj]
+    · rw [show (upd s dst _ _).nodes j = s.nodes j from ite_eq_right hj]
       exact ⟨(h.promises j).1, fun x hx => Has_mono ((h.promises j).2 x hx)⟩
   · intro j; by_cases hj : j = dst
     · subst hj; simpa using h.acks j
@@ -606,7 +606,7 @@ theorem inv_vote {P s} (h : Inv P s) {src dst : NodeId} {b : Ballot} {v : Value}
   · intro a
     by_cases hj : a = dst
     · subst hj
-      simp only [upd_nodes, if_pos, AccOk]
+      simp only [upd_nodes, ite_eq_left, AccOk]
       refine ⟨⟨b, hpr', BLe_refl b⟩, (hV a b).2 (.inr ⟨rfl, rfl⟩),
         by first | exact hpv | (rw [eP]; exact hpv), fun c hc => ?_⟩
       rcases (hV a c).1 hc with hc | ⟨-, rfl⟩
@@ -620,7 +620,7 @@ theorem inv_vote {P s} (h : Inv P s) {src dst : NodeId} {b : Ballot} {v : Value}
           have := hok q hq; have := hall c hc; bo
       · exact BLe_refl _
     · have := h.acc a
-      rw [show (upd s dst _ out).nodes a = s.nodes a from if_neg hj]
+      rw [show (upd s dst _ out).nodes a = s.nodes a from ite_eq_right hj]
       apply AccOk_mono hm
       rcases hacc : (s.nodes a).accepted with _ | ⟨bm, vm⟩ <;> rw [hacc] at this <;>
         simp only [AccOk, hVa a hj, eP] at this ⊢ <;> exact this
@@ -644,17 +644,17 @@ theorem inv_vote {P s} (h : Inv P s) {src dst : NodeId} {b : Ballot} {v : Value}
     · rcases acc with _ | ⟨bm, vm⟩ <;> simp only [PromOk, hVa a hj, eP] at hpo ⊢ <;> exact hpo
   · intro j; by_cases hj : j = dst
     · subst hj
-      rw [show (upd s j _ _).nodes j = _ from if_pos rfl]
+      rw [show (upd s j _ _).nodes j = _ from ite_eq_left rfl]
       exact ⟨(h.promises j).1, fun x hx => by
         first | exact (h.promises j).2 x hx | (rw [eS]; exact (h.promises j).2 x hx)⟩
-    · rw [show (upd s dst _ _).nodes j = s.nodes j from if_neg hj]
+    · rw [show (upd s dst _ _).nodes j = s.nodes j from ite_eq_right hj]
       exact ⟨(h.promises j).1, fun x hx => by
         first | exact (h.promises j).2 x hx | (rw [eS]; exact (h.promises j).2 x hx)⟩
   · intro j; by_cases hj : j = dst
     · subst hj
-      rw [show (upd s j _ _).nodes j = _ from if_pos rfl]
+      rw [show (upd s j _ _).nodes j = _ from ite_eq_left rfl]
       exact ⟨(h.acks j).1, fun a ha => hVm _ _ ((h.acks j).2 a ha)⟩
-    · rw [show (upd s dst _ _).nodes j = s.nodes j from if_neg hj]
+    · rw [show (upd s dst _ _).nodes j = s.nodes j from ite_eq_right hj]
       exact ⟨(h.acks j).1, fun a ha => hVm _ _ ((h.acks j).2 a ha)⟩
   · exact fun w hw => hDm w (h.decided w hw)
   · intro j w hw; by_cases hj : j = dst
@@ -727,11 +727,11 @@ theorem inv_propose {P s} (h : Inv P s) {i : NodeId} {own : Value}
     · by_cases hj : c.node = i
       · have := h.prop c w hc
         rw [hj] at this ⊢
-        simp only [upd_nodes, if_pos, PropOk] at this ⊢
+        simp only [upd_nodes, ite_eq_left, PropOk] at this ⊢
         refine ⟨this.1, fun e => absurd (e ▸ hc) (hnoB w)⟩
       · simpa [hj] using h.prop c w hc
     · rw [hbn]
-      simp only [upd_nodes, if_pos, PropOk]
+      simp only [upd_nodes, ite_eq_left, PropOk]
       exact ⟨Nat.le_refl _, fun _ => ⟨by simp, fun w hw => by simp at hw; exact hw.symm⟩⟩
   · intro a
     apply AccOk_monoP eV.symm hPm
@@ -742,15 +742,15 @@ theorem inv_propose {P s} (h : Inv P s) {i : NodeId} {own : Value}
     exact PromOk_monoP eV.symm hPm (h.prom a c acc hs)
   · intro j; by_cases hj : j = i
     · subst hj
-      rw [show (upd s j _ _).nodes j = _ from if_pos rfl]
+      rw [show (upd s j _ _).nodes j = _ from ite_eq_left rfl]
       exact ⟨hL, hLs⟩
-    · rw [show (upd s i _ _).nodes j = s.nodes j from if_neg hj]
+    · rw [show (upd s i _ _).nodes j = s.nodes j from ite_eq_right hj]
       exact h.promises j
   · intro j; by_cases hj : j = i
     · subst hj
-      rw [show (upd s j _ _).nodes j = _ from if_pos rfl]
+      rw [show (upd s j _ _).nodes j = _ from ite_eq_left rfl]
       exact h.acks j
-    · rw [show (upd s i _ _).nodes j = s.nodes j from if_neg hj]
+    · rw [show (upd s i _ _).nodes j = s.nodes j from ite_eq_right hj]
       exact h.acks j
   · exact fun w hw => hDm w (h.decided w hw)
   · intro j w hw; by_cases hj : j = i
@@ -942,7 +942,7 @@ theorem inv_step {P s s'} (h : Inv P s) (hs : Step s s') : Inv P s' := by
 
 theorem inv_init (P : List NodeId) : Inv P (System.init P) := by
   constructor <;> simp [System.init, Node.init, Voted, Proposed, PromiseSent, DecidedSent, Has, AccOk,
-    Safe, pr]
+    Safe]
 
 theorem inv_reachable {s} (hs : Reachable s) : ∃ P, Inv P s := by
   induction hs with
