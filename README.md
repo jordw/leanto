@@ -182,6 +182,66 @@ drop packets by hand. Build it with `demo/raft/build out.html` and open the
 file in a browser. Every protocol decision and safety check on the page is
 generated code.
 
+## Examples
+
+Small programs with their specs proved in [`Specs/`](Specs/) and
+[`Proofs/`](Proofs/), and Lean-computed vectors replayed in all six languages.
+
+### Feature flags: percentage rollouts
+
+[`Examples/FeatureFlags.lean`](Examples/FeatureFlags.lean): a user's bucket
+for a flag is 32-bit FNV-1a over the UTF-8 bytes of `flag ++ ":" ++ userId`,
+modulo 100; `inRollout flag userId p` is `bucket < p`. **Proved:** buckets
+are below 100, raising `p` only adds users, 0% admits nobody and 100% or more
+admits everybody. **Tested:** all six languages put 1,326 flag/user pairs
+(ASCII, empty, every UTF-8 length) in Lean's buckets.
+
+```ts
+export function fnv1a(bytes: readonly bigint[]): bigint {
+  return bytes.reduce((h: bigint, b: bigint): bigint => BigInt.asUintN(32, (h ^ BigInt.asUintN(32, b)) * 16777619n), 2166136261n);
+}
+
+export function bucket(flag: string, userId: string): bigint {
+  return rt.natMod(fnv1a(Array.from(new TextEncoder().encode(flag + ":" + userId), BigInt)), 100n);
+}
+```
+
+### Money: formatting and parsing cents
+
+[`Examples/Money.lean`](Examples/Money.lean): `format : Int → String`
+(`-123456 ↦ "-$1,234.56"`, `5 ↦ "$0.05"`) and `parse : String → Option Int`.
+**Proved:** `parse s = some x` exactly when `s` is `format x` or `format x`
+without its separators, so `parse (format x) = some x` for every `x`, and
+strings without digits or with separators anywhere else are rejected (no
+leading zeros, no `"-$0.00"`).
+
+```python
+def format_(cents: int) -> str:
+    n = abs(cents)
+    ...
+    return y + "$" + "".join(list_append_tr(group_thousands(digits(rt.nat_div(n, 100))), rt.list_cons(".", y2)))
+```
+
+### Validators: Luhn and IBAN
+
+[`Examples/Validators.lean`](Examples/Validators.lean): `luhnValid`,
+`luhnCheckDigit`, `ibanValid` (spaces ignored, mod 97 over the rearranged
+string, letters as 10..35) and `ibanCheckDigits`. **Proved:** appending
+`luhnCheckDigit s` to digits `s` gives a valid number; changing any one
+character of a valid Luhn number makes it invalid; a country code, its
+`ibanCheckDigits` and a BBAN of 1–30 digits and capitals always validate.
+
+```rust
+pub fn luhn_sum(x: List<Nat>, x2: bool) -> Nat {
+    if x.is_empty() { Nat::from(0) } else {
+        let head = x[0].clone();
+        let tail = x.skip(1);
+        let y = if x2 { luhn_double(head) } else { head };
+        y + luhn_sum(tail, !x2)
+    }
+}
+```
+
 ## What doesn't work yet
 
 From the corpus (7 of 170 programs do not translate):
@@ -232,7 +292,7 @@ is written in Lean. Design, decisions and the reasoning behind them are in
 | `Leanto/` | the compiler: `Lcnf.lean` (input), `IR.lean`, `Lower.lean`, `Backend/` (one file per language), `Explore/` (the explorer) |
 | `Main.lean` | the `leanto` command line |
 | `runtime/` | the small runtime each language's generated code uses |
-| `Examples/` | Billing, Paxos and Raft, plus explorer models (`Examples/Explore/`) |
+| `Examples/` | Billing, Paxos, Raft, FeatureFlags, Money and Validators, plus explorer models (`Examples/Explore/`) |
 | `Specs/`, `Proofs/` | specifications and their proofs |
 | `Fixtures/` | test inputs, including the semantics edge cases and expected errors |
 | `tests/` | generated-code snapshots and each language's test suite; `tests/vectors/` computes the expected values with Lean |

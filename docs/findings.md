@@ -7,6 +7,37 @@ written: before 2026-11-28 the test inputs (Spike, Lib, Classes, Numbers,
 Collections, Regress, Edge, EdgeClosures, Unsupported) lived in `Examples/`
 and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
 
+- **Three small examples: FeatureFlags, Money, Validators (2026-11-28).**
+  Written as a Lean programmer would, specs in `Specs/`, proofs in
+  `Proofs/` (core tactics, no `sorry`), Lean-computed vectors replayed in
+  all six languages (1,326 rollout buckets; 346 format/parse round trips
+  and 63 parse cases; 110 Luhn, 81 IBAN and 50 check-digit cases).
+  - *leanto gaps hit, fixed generally* (Fixtures/Regress.lean §11, tested
+    in all six): `ByteArray` was rejected as a runtime type, so the idiomatic
+    `s.toUTF8.foldl` did not lower. It is now an `Array UInt8`, with a new
+    primitive `string_to_utf8` (TS `TextEncoder`, Ruby `bytes`, Python
+    `encode`, Java `getBytes(UTF_8)`, Go `[]uint8(s)`, Rust `bytes()`) and
+    `ByteArray.foldl`/`size` mapped to the array primitives. `UInt8.toUInt32`
+    and the other width conversions had no primitive; they lower through
+    `Nat` (`uint32_of_nat (uint8_to_nat b)`; narrowing wraps), correct but
+    wordy (`Nat::from(u64::from(b)).to_u32_wrapping()`): a direct widening
+    in each backend would read better. Rust typed a fold's literal initial
+    value as `Nat` whatever the fold's type (`fold(Nat::from(2166136261), …)`
+    over `u32` did not compile). Clippy's `redundant_closure` fires on a
+    Lean `(Int.ofNat ·)`; allowed like the other source-shaped lints.
+  - *Proof notes.* `Money.parse` validates separators by comparing the
+    input with `groupThousands` of its digits rather than with a hand-written
+    state machine; that keeps the code short and makes the exact
+    characterization (`parse s = some x ↔ s = format x ∨ s = format x
+    without ','`) provable. Its key step is that digits without leading
+    zeros are `digits` of their value (right-to-left induction; core has no
+    `List.reverseRecOn`). Core's `Char` lemmas suffice (`isDigit_iff_toNat`,
+    `toNat_inj`, `ofNat_toNat`); there is no `toNat_ofNat`, so the ten digit
+    characters are checked by cases. `if_pos`/`dif_neg` are deprecated in
+    v4.36; `simp [h]` after unfolding works instead.
+  - Not covered: IBAN lengths per country (not checked by `ibanValid`, by
+    choice); `luhnSum` is recursive, so a Luhn number of more than ~1000
+    digits would hit Python's recursion limit.
 - **Closing the corpus gaps (2026-11-28).** The five ranked gaps of the
   VERINA run, one at a time, each with Lean-computed cases in
   `tests/vectors/semantics.json` (now ~8,800) replayed in all six languages.
