@@ -1186,4 +1186,84 @@ impl<K: Ord + Clone, V: Clone> Map<K, V> {
             None => self,
         }
     }
+
+    /// `m₁ ∪ m₂`: on a key in both, the value from `o`.
+    pub fn union(mut self, o: &Map<K, V>) -> Map<K, V> {
+        if !o.is_empty() {
+            let m = Arc::make_mut(&mut self.0);
+            for (k, v) in o.iter() {
+                m.insert(k.clone(), v.clone());
+            }
+        }
+        self
+    }
+
+    /// `m₁ ∩ m₂`: the entries of `self` whose key is in `o`.
+    pub fn inter(self, o: &Map<K, V>) -> Map<K, V> {
+        self.filter(|k, _| o.contains_key(&k))
+    }
+
+    /// `m₁ \ m₂`: the entries of `self` whose key is not in `o`.
+    pub fn diff(self, o: &Map<K, V>) -> Map<K, V> {
+        self.filter(|k, _| !o.contains_key(&k))
+    }
+
+    /// `m.filter f`.
+    pub fn filter(mut self, mut f: impl FnMut(K, V) -> bool) -> Map<K, V> {
+        if self.iter().all(|(k, v)| f(k.clone(), v.clone())) {
+            return self;
+        }
+        Arc::make_mut(&mut self.0).retain(|k, v| f(k.clone(), v.clone()));
+        self
+    }
+
+    /// `m.all f`.
+    pub fn all(&self, mut f: impl FnMut(K, V) -> bool) -> bool {
+        self.iter().all(|(k, v)| f(k.clone(), v.clone()))
+    }
+
+    /// `m.any f`.
+    pub fn any(&self, mut f: impl FnMut(K, V) -> bool) -> bool {
+        self.iter().any(|(k, v)| f(k.clone(), v.clone()))
+    }
+
+    /// `m.insertMany kvs` (and `HashMap.ofList`): on a repeated key, the last value.
+    pub fn insert_many(mut self, kvs: List<(K, V)>) -> Map<K, V> {
+        if !kvs.is_empty() {
+            let m = Arc::make_mut(&mut self.0);
+            for (k, v) in kvs.into_iter() {
+                m.insert(k, v);
+            }
+        }
+        self
+    }
+}
+
+/// `Std.HashSet α` is a `Map<α, ()>`.
+impl<K: Ord + Clone> Map<K, ()> {
+    /// `s.filter p`.
+    pub fn set_filter(self, mut p: impl FnMut(K) -> bool) -> Map<K, ()> {
+        self.filter(|k, _| p(k))
+    }
+
+    /// `s.all p`.
+    pub fn set_all(&self, mut p: impl FnMut(K) -> bool) -> bool {
+        self.keys().all(|k| p(k.clone()))
+    }
+
+    /// `s.any p`.
+    pub fn set_any(&self, mut p: impl FnMut(K) -> bool) -> bool {
+        self.keys().any(|k| p(k.clone()))
+    }
+
+    /// `s.insertMany xs` (and `HashSet.ofList`).
+    pub fn set_insert_many(mut self, xs: List<K>) -> Map<K, ()> {
+        if !xs.is_empty() {
+            let m = Arc::make_mut(&mut self.0);
+            for x in xs.into_iter() {
+                m.insert(x, ());
+            }
+        }
+        self
+    }
 }

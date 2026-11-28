@@ -29,6 +29,13 @@ func semJSON(v any) any {
 		return string(x)
 	}
 	rv := reflect.ValueOf(v)
+	if rv.Kind() == reflect.Struct && strings.HasPrefix(rv.Type().Name(), "Option[") {
+		r := rv.MethodByName("Get").Call(nil)
+		if !r[1].Bool() {
+			return nil
+		}
+		return semJSON(r[0].Interface())
+	}
 	if rv.Kind() == reflect.Slice {
 		out := []any{}
 		for i := range rv.Len() {
@@ -132,6 +139,26 @@ func semRun(fn string, a []any) (res any, ok bool) {
 			return out
 		}
 		return semantics.SetOps(ints(0), ints(1)), true
+	case "setAlgebra", "mapAlgebra":
+		ints := func(i int) []rt.Int {
+			out := []rt.Int{}
+			for _, s := range a[i].([]any) {
+				out = append(out, rt.IntFromString(s.(string)))
+			}
+			return out
+		}
+		pairs := func(i int) []rt.Pair[rt.Int, rt.Nat] {
+			out := []rt.Pair[rt.Int, rt.Nat]{}
+			for _, p := range a[i].([]any) {
+				kv := p.([]any)
+				out = append(out, rt.PairOf(rt.IntFromString(kv[0].(string)), rt.NatFromString(kv[1].(string))))
+			}
+			return out
+		}
+		if fn == "setAlgebra" {
+			return semantics.SetAlgebra(ints(0), ints(1)), true
+		}
+		return semantics.MapAlgebra(pairs(0), pairs(1)), true
 	case "distinctChars":
 		return semantics.DistinctChars(str(0)), true
 	case "foldrOps":

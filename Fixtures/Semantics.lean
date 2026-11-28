@@ -175,6 +175,41 @@ the order of the elements. -/
     seen := seen.insert c
   return (seen.size, seen.contains 'a')
 
+/-! ## Set and map algebra
+
+The order-independent `Std.HashSet`/`HashMap` operations: union, intersection,
+difference, `filter`, `all`, `any`, `==`, `ofList` and `insertMany`. Results
+are read back through `contains`/`get?` on probe keys and `size`, never in
+the table's own order. -/
+
+/-- `(size, membership of each probe)`: a set observed without its order. -/
+def observe (probe : List Int) (u : Std.HashSet Int) : Nat × List Bool :=
+  (u.size, probe.map u.contains)
+
+@[leanto] def setAlgebra (xs ys : List Int) :
+    List (Nat × List Bool) × Bool × Bool × Bool × Bool × Bool :=
+  let s := Std.HashSet.ofList xs
+  let t : Std.HashSet Int := ({} : Std.HashSet Int).insertMany ys
+  let probe := xs ++ ys ++ [0, 1]
+  ([observe probe (s ∪ t), observe probe (s ∩ t), observe probe (s \ t),
+    observe probe (s.filter (· % 2 == 0)), observe probe (t.insertMany xs.toArray),
+    observe probe (Std.HashSet.ofArray ys.toArray)],
+   s.all (· > 0), s.any t.contains, s == t, (s ∪ t) == (t ∪ s), (s \ t).isEmpty)
+
+/-- `(size, value at each probe key)`: a map observed without its order. On a
+key in both maps, `∪` keeps the second map's value and `∩` the first's;
+`ofList` and `insertMany` keep the last value. -/
+def observeMap (probe : List Int) (u : Std.HashMap Int Nat) : Nat × List (Option Nat) :=
+  (u.size, probe.map u.get?)
+
+@[leanto] def mapAlgebra (xs ys : List (Int × Nat)) : List (Nat × List (Option Nat)) × Bool × Bool :=
+  let m := Std.HashMap.ofList xs
+  let n := ({} : Std.HashMap Int Nat).insertMany ys
+  let probe := xs.map (·.1) ++ ys.map (·.1) ++ [0, 1]
+  ([observeMap probe (m ∪ n), observeMap probe (m ∩ n), observeMap probe (m \ n),
+    observeMap probe (m.filter fun k v => k % 2 == 0 || v > 5), observeMap probe (n.insertMany xs.toArray)],
+   m.all fun k v => k ≥ 0 && v > 0, m.any fun k v => n.get? k == some v)
+
 /-! ## Library functions mapped natively
 
 Written over `Id` monads (`Array.mapIdxM`) or with `Type u` arguments

@@ -4,6 +4,22 @@ from __future__ import annotations
 from ..init.prelude import BEq
 
 
+def inst_b_eq_option_beq[A](inst: BEq[A], x: A | None, x2: A | None) -> bool:
+    """Lean: `instBEqOption.beq` (Init/Core.lean:19)."""
+    if x is None:
+        if x2 is None:
+            return True
+        else:
+            return False
+    else:
+        val2 = x
+        if x2 is None:
+            return False
+        else:
+            val3 = x2
+            return inst.beq(val2, val3)
+
+
 def bne[A](inst: BEq[A], a2: A, b: A) -> bool:
     """Lean: `bne` (Init/Core.lean:763)."""
     return not inst.beq(a2, b)

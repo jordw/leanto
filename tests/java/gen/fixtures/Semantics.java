@@ -24,7 +24,7 @@ public final class Semantics {
     red, green, blue
   }
 
-  /** Lean: `List.foldl._at_.Fixtures.Semantics.captureLoop.spec_1` (Fixtures/Semantics.lean:208) */
+  /** Lean: `List.foldl._at_.Fixtures.Semantics.captureLoop.spec_1` (Fixtures/Semantics.lean:243) */
   public static BigInteger captureLoop_foldl(BigInteger x, List<BigInteger> x2) {
     int i = 0;
     while (true) {
@@ -39,7 +39,7 @@ public final class Semantics {
     }
   }
 
-  /** Lean: `List.forIn'.loop._at_.Fixtures.Semantics.captureLoop.spec_2` (Fixtures/Semantics.lean:208) */
+  /** Lean: `List.forIn'.loop._at_.Fixtures.Semantics.captureLoop.spec_2` (Fixtures/Semantics.lean:243) */
   public static BigInteger captureLoop_forInLoop(List<BigInteger> xs, List<BigInteger> as2, List<BigInteger> as_, BigInteger b) {
     int i = 0;
     while (true) {
@@ -54,7 +54,7 @@ public final class Semantics {
     }
   }
 
-  /** Lean: `List.forIn'.loop._at_.Fixtures.Semantics.closures.spec_0` (Fixtures/Semantics.lean:215) */
+  /** Lean: `List.forIn'.loop._at_.Fixtures.Semantics.closures.spec_0` (Fixtures/Semantics.lean:250) */
   public static Pair<BigInteger, List<Function<BigInteger, BigInteger>>> closures_forInLoop(List<BigInteger> as2, List<BigInteger> as_, Pair<BigInteger, List<Function<BigInteger, BigInteger>>> b) {
     int i = 0;
     while (true) {
@@ -85,7 +85,7 @@ public final class Semantics {
     }
   }
 
-  /** Lean: `List.forIn'.loop._at_.Fixtures.Semantics.selfRefs.spec_1` (Fixtures/Semantics.lean:224) */
+  /** Lean: `List.forIn'.loop._at_.Fixtures.Semantics.selfRefs.spec_1` (Fixtures/Semantics.lean:259) */
   public static List<Function<BigInteger, BigInteger>> selfRefs_forInLoop(List<BigInteger> as2, List<BigInteger> as_, List<Function<BigInteger, BigInteger>> b) {
     if (as_.isEmpty()) {
       return b;
@@ -96,7 +96,7 @@ public final class Semantics {
     }
   }
 
-  /** Lean: `List.mapTR.loop._at_.Fixtures.Semantics.captureLoop.spec_0` (Fixtures/Semantics.lean:208) */
+  /** Lean: `List.mapTR.loop._at_.Fixtures.Semantics.captureLoop.spec_0` (Fixtures/Semantics.lean:243) */
   public static List<BigInteger> captureLoop_mapTRLoop(BigInteger y, BigInteger a, List<BigInteger> a2, List<BigInteger> a3) {
     int i = 0;
     while (true) {
@@ -111,7 +111,7 @@ public final class Semantics {
     }
   }
 
-  /** Lean: `List.mapTR.loop._at_.Fixtures.Semantics.closures.spec_1` (Fixtures/Semantics.lean:215) */
+  /** Lean: `List.mapTR.loop._at_.Fixtures.Semantics.closures.spec_1` (Fixtures/Semantics.lean:250) */
   public static List<BigInteger> closures_mapTRLoop(List<Function<BigInteger, BigInteger>> a, List<BigInteger> a2) {
     int i = 0;
     while (true) {
@@ -126,7 +126,7 @@ public final class Semantics {
     }
   }
 
-  /** Lean: `List.mapTR.loop._at_.Fixtures.Semantics.selfRefs.spec_0` (Fixtures/Semantics.lean:224) */
+  /** Lean: `List.mapTR.loop._at_.Fixtures.Semantics.selfRefs.spec_0` (Fixtures/Semantics.lean:259) */
   public static List<BigInteger> selfRefs_mapTRLoop(List<Function<BigInteger, BigInteger>> a, List<BigInteger> a2) {
     int i = 0;
     while (true) {
@@ -435,19 +435,66 @@ public final class Semantics {
     return new Pair<>(BigInteger.valueOf(x7.size()), x7.containsKey((int) 'a'));
   }
 
-  /** Lean: `Fixtures.Semantics.foldrOps` (Fixtures/Semantics.lean:183) */
+  /** Lean: `Fixtures.Semantics.observe` (Fixtures/Semantics.lean:185) */
+  public static Pair<BigInteger, List<Boolean>> observe(List<BigInteger> probe, Map<BigInteger, Unit> u) {
+    return new Pair<>(BigInteger.valueOf(u.size()), Rt.map(probe, (BigInteger a) -> u.containsKey(a)));
+  }
+
+  /** Lean: `Fixtures.Semantics.setAlgebra` (Fixtures/Semantics.lean:189) */
+  public static Pair<List<Pair<BigInteger, List<Boolean>>>, Pair<Boolean, Pair<Boolean, Pair<Boolean, Pair<Boolean, Boolean>>>>> setAlgebra(List<BigInteger> xs, List<BigInteger> ys) {
+    Map<BigInteger, Unit> s = Rt.setOfList(xs);
+    Map<BigInteger, Unit> x3 = Rt.mapEmpty();
+    Map<BigInteger, Unit> t = Rt.setInsertMany(x3, ys);
+    BigInteger x6 = BigInteger.ZERO;
+    List<BigInteger> probe = init.data.list.Basic.List_appendTR(init.data.list.Basic.List_appendTR(xs, ys), Rt.cons(x6, Rt.cons(BigInteger.ONE, List.of())));
+    Map<BigInteger, Unit> x19 = Rt.mapUnion(s, t);
+    Map<BigInteger, Unit> x23 = Rt.mapDiff(s, t);
+    return new Pair<>(Rt.cons(observe(probe, x19), Rt.cons(observe(probe, Rt.mapInter(s, t)), Rt.cons(observe(probe, x23), Rt.cons(observe(probe, Rt.setFilter((BigInteger x9) -> Rt.intMod(x9, BigInteger.TWO).equals(x6), s)), Rt.cons(observe(probe, Rt.setInsertMany(t, xs)), Rt.cons(observe(probe, Rt.setOfList(ys)), List.of())))))), new Pair<>(Rt.setAll(s, (BigInteger x7) -> x6.compareTo(x7) < 0), new Pair<>(Rt.setAny(s, (BigInteger a) -> t.containsKey(a)), new Pair<>(Rt.setEq(s, t), new Pair<>(Rt.setEq(x19, Rt.mapUnion(t, s)), x23.isEmpty())))));
+  }
+
+  /** Lean: `Fixtures.Semantics.observeMap` (Fixtures/Semantics.lean:199) */
+  public static Pair<BigInteger, List<Optional<BigInteger>>> observeMap(List<BigInteger> probe, Map<BigInteger, BigInteger> u) {
+    return new Pair<>(BigInteger.valueOf(u.size()), Rt.map(probe, (BigInteger a) -> Rt.mapGet(u, a)));
+  }
+
+  /** Lean: `Fixtures.Semantics.mapAlgebra` (Fixtures/Semantics.lean:205) */
+  public static Pair<List<Pair<BigInteger, List<Optional<BigInteger>>>>, Pair<Boolean, Boolean>> mapAlgebra(List<Pair<BigInteger, BigInteger>> xs, List<Pair<BigInteger, BigInteger>> ys) {
+    Function<Pair<BigInteger, BigInteger>, BigInteger> f = (Pair<BigInteger, BigInteger> x) -> x.fst();
+    Map<BigInteger, BigInteger> m = Rt.mapOfList(xs);
+    Map<BigInteger, BigInteger> x5 = Rt.mapEmpty();
+    Map<BigInteger, BigInteger> n = Rt.mapInsertMany(x5, ys);
+    BigInteger x15 = BigInteger.ZERO;
+    List<BigInteger> probe = init.data.list.Basic.List_appendTR(init.data.list.Basic.List_appendTR(Rt.map(xs, f), Rt.map(ys, f)), Rt.cons(x15, Rt.cons(BigInteger.ONE, List.of())));
+    return new Pair<>(Rt.cons(observeMap(probe, Rt.mapUnion(m, n)), Rt.cons(observeMap(probe, Rt.mapInter(m, n)), Rt.cons(observeMap(probe, Rt.mapDiff(m, n)), Rt.cons(observeMap(probe, Rt.mapFilter((BigInteger k3, BigInteger v3) -> {
+      boolean x21 = Rt.intMod(k3, BigInteger.TWO).equals(x15);
+      if (x21) {
+        return x21;
+      } else {
+        return BigInteger.valueOf(5).compareTo(v3) < 0;
+      }
+    }, m)), Rt.cons(observeMap(probe, Rt.mapInsertMany(n, xs)), List.of()))))), new Pair<>(Rt.mapAll(m, (BigInteger k2, BigInteger v2) -> {
+      boolean x16 = x15.compareTo(k2) <= 0;
+      if (x16) {
+        return BigInteger.ZERO.compareTo(v2) < 0;
+      } else {
+        return x16;
+      }
+    }), Rt.mapAny(m, (BigInteger k, BigInteger v) -> Core.instBEqOption_beq(Prelude.instBEqOfDecidableEq((BigInteger a, BigInteger b) -> a.equals(b)), Rt.mapGet(n, k), Optional.of(v)))));
+  }
+
+  /** Lean: `Fixtures.Semantics.foldrOps` (Fixtures/Semantics.lean:218) */
   public static Pair<List<BigInteger>, BigInteger> foldrOps(List<BigInteger> xs) {
     return new Pair<>(Rt.foldr(xs, List.of(), (BigInteger x, List<BigInteger> acc) -> init.data.list.Basic.List_appendTR(acc, Rt.cons(x, List.of()))), Rt.foldr(xs, BigInteger.ZERO, (BigInteger x5, BigInteger acc2) -> Rt.natSub(x5, acc2)));
   }
 
-  /** Lean: `Fixtures.Semantics.idxOps` (Fixtures/Semantics.lean:187) */
+  /** Lean: `Fixtures.Semantics.idxOps` (Fixtures/Semantics.lean:222) */
   public static Pair<List<BigInteger>, Pair<List<Pair<BigInteger, BigInteger>>, Pair<List<Pair<BigInteger, BigInteger>>, List<BigInteger>>>> idxOps(List<BigInteger> a) {
     Cast.NatCast<BigInteger> x3 = init.data.int_.Basic.instNatCastInt();
     List<BigInteger> x8 = a;
     return new Pair<>(Rt.mapIdx(a, (BigInteger i2, BigInteger x4) -> x4.multiply(Cast.Nat_cast(x3, i2))), new Pair<>(Rt.zipIdx(x8, BigInteger.ZERO), new Pair<>(Rt.zipIdx(a, BigInteger.valueOf(5)), Rt.mapIdx(x8, (BigInteger i, BigInteger x) -> i.multiply(i)))));
   }
 
-  /** Lean: `Fixtures.Semantics.pick` (Fixtures/Semantics.lean:195) */
+  /** Lean: `Fixtures.Semantics.pick` (Fixtures/Semantics.lean:230) */
   public static BigInteger pick(Color c, BigInteger n) {
     BigInteger y;
     switch (c) {
@@ -465,7 +512,7 @@ public final class Semantics {
     return y.multiply(y).add(y);
   }
 
-  /** Lean: `Fixtures.Semantics.swapLoop` (Fixtures/Semantics.lean:203) */
+  /** Lean: `Fixtures.Semantics.swapLoop` (Fixtures/Semantics.lean:238) */
   public static Pair<BigInteger, BigInteger> swapLoop(BigInteger x, BigInteger x2, BigInteger x3) {
     while (true) {
       if (x.equals(BigInteger.ZERO)) {
@@ -481,26 +528,26 @@ public final class Semantics {
     }
   }
 
-  /** Lean: `Fixtures.Semantics.captureLoop` (Fixtures/Semantics.lean:208) */
+  /** Lean: `Fixtures.Semantics.captureLoop` (Fixtures/Semantics.lean:243) */
   public static BigInteger captureLoop(List<BigInteger> xs) {
     BigInteger acc = BigInteger.ONE;
     return captureLoop_forInLoop(xs, xs, xs, acc);
   }
 
-  /** Lean: `Fixtures.Semantics.closures` (Fixtures/Semantics.lean:215) */
+  /** Lean: `Fixtures.Semantics.closures` (Fixtures/Semantics.lean:250) */
   public static List<BigInteger> closures(List<BigInteger> xs) {
     BigInteger acc = BigInteger.ZERO;
     List<Function<BigInteger, BigInteger>> fs = List.of();
     return closures_mapTRLoop(closures_forInLoop(xs, xs, new Pair<>(acc, fs)).snd(), List.of());
   }
 
-  /** Lean: `Fixtures.Semantics.selfRefs` (Fixtures/Semantics.lean:224) */
+  /** Lean: `Fixtures.Semantics.selfRefs` (Fixtures/Semantics.lean:259) */
   public static List<BigInteger> selfRefs(List<BigInteger> xs) {
     List<Function<BigInteger, BigInteger>> fs = List.of();
     return closures_mapTRLoop(selfRefs_forInLoop(xs, xs, fs), List.of());
   }
 
-  /** Lean: `Fixtures.Semantics.addersOf` (Fixtures/Semantics.lean:231) */
+  /** Lean: `Fixtures.Semantics.addersOf` (Fixtures/Semantics.lean:266) */
   public static List<Function<BigInteger, BigInteger>> addersOf(List<BigInteger> x, List<Function<BigInteger, BigInteger>> x2) {
     int i = 0;
     while (true) {
@@ -515,7 +562,7 @@ public final class Semantics {
     }
   }
 
-  /** Lean: `Fixtures.Semantics.pickersOf` (Fixtures/Semantics.lean:237) */
+  /** Lean: `Fixtures.Semantics.pickersOf` (Fixtures/Semantics.lean:272) */
   public static List<Function<BigInteger, BigInteger>> pickersOf(List<BigInteger> x, List<Function<BigInteger, BigInteger>> x2) {
     int i = 0;
     while (true) {
@@ -537,17 +584,17 @@ public final class Semantics {
     }
   }
 
-  /** Lean: `Fixtures.Semantics.applyAll` (Fixtures/Semantics.lean:244) */
+  /** Lean: `Fixtures.Semantics.applyAll` (Fixtures/Semantics.lean:279) */
   public static List<BigInteger> applyAll(List<Function<BigInteger, BigInteger>> fs, BigInteger y) {
     return Rt.map(fs, (Function<BigInteger, BigInteger> x) -> x.apply(y));
   }
 
-  /** Lean: `Fixtures.Semantics.adders` (Fixtures/Semantics.lean:246) */
+  /** Lean: `Fixtures.Semantics.adders` (Fixtures/Semantics.lean:281) */
   public static List<BigInteger> adders(List<BigInteger> xs, BigInteger y) {
     return applyAll(addersOf(xs, List.of()), y);
   }
 
-  /** Lean: `Fixtures.Semantics.pickers` (Fixtures/Semantics.lean:249) */
+  /** Lean: `Fixtures.Semantics.pickers` (Fixtures/Semantics.lean:284) */
   public static List<BigInteger> pickers(List<BigInteger> xs, BigInteger y) {
     return applyAll(pickersOf(xs, List.of()), y);
   }

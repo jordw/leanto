@@ -24,9 +24,13 @@ def nats(v: Any) -> tuple[int, ...]:
     return tuple(int(s) for s in v)
 
 
+def pairs(v: Any) -> tuple[tuple[int, int], ...]:
+    return tuple((int(k), int(x)) for k, x in v)
+
+
 def enc(v: Any) -> Any:
     """Encodes a generated value back into the vectors' JSON form."""
-    if isinstance(v, bool) or isinstance(v, str):
+    if v is None or isinstance(v, bool) or isinstance(v, str):
         return v
     if isinstance(v, int):
         return str(v)
@@ -107,6 +111,8 @@ FNS: dict[str, Callable[[list[Any]], Any]] = {
     "distinctChars": lambda a: flat(S.distinct_chars(a[0]), 2),
     "foldrOps": lambda a: flat(S.foldr_ops(nats(a[0])), 2),
     "idxOps": lambda a: flat(S.idx_ops(nats(a[0])), 4),
+    "setAlgebra": lambda a: flat(S.set_algebra(nats(a[0]), nats(a[1])), 6),
+    "mapAlgebra": lambda a: flat(S.map_algebra(pairs(a[0]), pairs(a[1])), 3),
 }
 
 

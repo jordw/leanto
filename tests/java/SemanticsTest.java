@@ -17,6 +17,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import leanto.rt.Pair;
 import org.junit.jupiter.api.Test;
 
@@ -31,6 +32,10 @@ class SemanticsTest {
 
   static List<BigInteger> bigs(Object xs) {
     return ((List<?>) xs).stream().map(SemanticsTest::big).toList();
+  }
+
+  static List<Pair<BigInteger, BigInteger>> pairs(Object xs) {
+    return ((List<?>) xs).stream().map(p -> new Pair<>(big(((List<?>) p).get(0)), big(((List<?>) p).get(1)))).toList();
   }
 
   /** A `Char` is a code point (`int`). */
@@ -57,6 +62,7 @@ class SemanticsTest {
       return out;
     }
     if (v instanceof List<?> xs) return xs.stream().map(SemanticsTest::json).toList();
+    if (v instanceof Optional<?> o) return o.map(SemanticsTest::json).orElse(null);
     if (v instanceof Long l) return Long.toUnsignedString(l);
     if (v instanceof Integer c) return Character.toString(c);
     if (v instanceof BigInteger n) return n.toString();
@@ -124,6 +130,8 @@ class SemanticsTest {
       case "distinctChars" -> Semantics.distinctChars((String) a.get(0));
       case "foldrOps" -> Semantics.foldrOps(bigs(a.get(0)));
       case "idxOps" -> Semantics.idxOps(bigs(a.get(0)));
+      case "setAlgebra" -> Semantics.setAlgebra(bigs(a.get(0)), bigs(a.get(1)));
+      case "mapAlgebra" -> Semantics.mapAlgebra(pairs(a.get(0)), pairs(a.get(1)));
       default -> throw new IllegalArgumentException("unknown fn " + fn);
     };
   }

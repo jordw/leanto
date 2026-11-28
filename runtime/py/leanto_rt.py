@@ -210,6 +210,67 @@ def map_modify[K, V](m: Mapping[K, V], k: K, f: Callable[[V], V]) -> Mapping[K, 
     return map_insert(m, k, f(m[k])) if k in m else m
 
 
+def map_union[K, V](a: Mapping[K, V], b: Mapping[K, V]) -> Mapping[K, V]:
+    """`m₁ ∪ m₂`: on a key in both, the value from `m₂`."""
+    return {**a, **b} if b else a
+
+
+def map_inter[K, V](a: Mapping[K, V], b: Mapping[K, V]) -> Mapping[K, V]:
+    """`m₁ ∩ m₂`: the entries of `m₁` whose key is in `m₂`."""
+    return {k: v for k, v in a.items() if k in b}
+
+
+def map_diff[K, V](a: Mapping[K, V], b: Mapping[K, V]) -> Mapping[K, V]:
+    """`m₁ \\ m₂`: the entries of `m₁` whose key is not in `m₂`."""
+    return {k: v for k, v in a.items() if k not in b}
+
+
+def map_filter[K, V](f: Callable[[K, V], bool], m: Mapping[K, V]) -> Mapping[K, V]:
+    return {k: v for k, v in m.items() if f(k, v)}
+
+
+def map_all[K, V](m: Mapping[K, V], f: Callable[[K, V], bool]) -> bool:
+    return all(f(k, v) for k, v in m.items())
+
+
+def map_any[K, V](m: Mapping[K, V], f: Callable[[K, V], bool]) -> bool:
+    return any(f(k, v) for k, v in m.items())
+
+
+def map_insert_many[K, V](m: Mapping[K, V], kvs: tuple[tuple[K, V], ...]) -> Mapping[K, V]:
+    """`HashMap.insertMany`/`ofList`: on a repeated key, the last value."""
+    return {**m, **dict(kvs)} if kvs else m
+
+
+def map_of_list[K, V](kvs: tuple[tuple[K, V], ...]) -> Mapping[K, V]:
+    return dict(kvs)
+
+
+def set_of_list[K](xs: tuple[K, ...]) -> Mapping[K, None]:
+    return {x: None for x in xs}
+
+
+def set_filter[K](p: Callable[[K], bool], m: Mapping[K, None]) -> Mapping[K, None]:
+    """`Std.HashSet α` is a mapping from `α` to `None`."""
+    return {k: None for k in m if p(k)}
+
+
+def set_all[K](m: Mapping[K, None], p: Callable[[K], bool]) -> bool:
+    return all(p(k) for k in m)
+
+
+def set_any[K](m: Mapping[K, None], p: Callable[[K], bool]) -> bool:
+    return any(p(k) for k in m)
+
+
+def set_insert_many[K](m: Mapping[K, None], xs: tuple[K, ...]) -> Mapping[K, None]:
+    return {**m, **{x: None for x in xs}} if xs else m
+
+
+def set_eq[K](a: Mapping[K, None], b: Mapping[K, None]) -> bool:
+    return a.keys() == b.keys()
+
+
 def array_erase_idx_bang[A](xs: tuple[A, ...], i: int) -> tuple[A, ...]:
     """`Array.eraseIdx!`: out of range, Lean panics and returns `default` (`#[]`)."""
     return erase_idx(xs, i) if i < len(xs) else ()

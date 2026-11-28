@@ -982,3 +982,123 @@ func (h HashMap[K, V]) Modify(k K, f func(V) V) HashMap[K, V] {
 	}
 	return h
 }
+
+// Union is m₁ ∪ m₂: on a key in both, the value from o.
+func (h HashMap[K, V]) Union(o HashMap[K, V]) HashMap[K, V] {
+	if len(o.m) == 0 {
+		return h
+	}
+	out := maps.Clone(h.m)
+	if out == nil {
+		out = make(map[K]V, len(o.m))
+	}
+	maps.Copy(out, o.m)
+	return HashMap[K, V]{m: out}
+}
+
+// Inter is m₁ ∩ m₂: the entries of h whose key is in o.
+func (h HashMap[K, V]) Inter(o HashMap[K, V]) HashMap[K, V] {
+	return h.Filter(func(k K, _ V) bool { return o.Contains(k) })
+}
+
+// Diff is m₁ \ m₂: the entries of h whose key is not in o.
+func (h HashMap[K, V]) Diff(o HashMap[K, V]) HashMap[K, V] {
+	return h.Filter(func(k K, _ V) bool { return !o.Contains(k) })
+}
+
+// Filter is m.filter f.
+func (h HashMap[K, V]) Filter(f func(K, V) bool) HashMap[K, V] {
+	out := make(map[K]V)
+	for k, v := range h.m {
+		if f(k, v) {
+			out[k] = v
+		}
+	}
+	return HashMap[K, V]{m: out}
+}
+
+// All is m.all f.
+func (h HashMap[K, V]) All(f func(K, V) bool) bool {
+	for k, v := range h.m {
+		if !f(k, v) {
+			return false
+		}
+	}
+	return true
+}
+
+// Any is m.any f.
+func (h HashMap[K, V]) Any(f func(K, V) bool) bool {
+	for k, v := range h.m {
+		if f(k, v) {
+			return true
+		}
+	}
+	return false
+}
+
+// InsertMany is m.insertMany kvs: on a repeated key, the last value.
+func (h HashMap[K, V]) InsertMany(kvs []Pair[K, V]) HashMap[K, V] {
+	if len(kvs) == 0 {
+		return h
+	}
+	out := make(map[K]V, len(h.m)+len(kvs))
+	maps.Copy(out, h.m)
+	for _, kv := range kvs {
+		out[kv.Fst] = kv.Snd
+	}
+	return HashMap[K, V]{m: out}
+}
+
+// MapOfList is HashMap.ofList: on a repeated key, the last value.
+func MapOfList[K comparable, V any](kvs []Pair[K, V]) HashMap[K, V] {
+	return HashMap[K, V]{}.InsertMany(kvs)
+}
+
+// A Std.HashSet is a HashMap to Unit.
+
+// SetFilter is s.filter p.
+func SetFilter[K comparable](s HashMap[K, Unit], p func(K) bool) HashMap[K, Unit] {
+	return s.Filter(func(k K, _ Unit) bool { return p(k) })
+}
+
+// SetAll is s.all p.
+func SetAll[K comparable](s HashMap[K, Unit], p func(K) bool) bool {
+	return s.All(func(k K, _ Unit) bool { return p(k) })
+}
+
+// SetAny is s.any p.
+func SetAny[K comparable](s HashMap[K, Unit], p func(K) bool) bool {
+	return s.Any(func(k K, _ Unit) bool { return p(k) })
+}
+
+// SetInsertMany is s.insertMany xs.
+func SetInsertMany[K comparable](s HashMap[K, Unit], xs []K) HashMap[K, Unit] {
+	if len(xs) == 0 {
+		return s
+	}
+	out := make(map[K]Unit, len(s.m)+len(xs))
+	maps.Copy(out, s.m)
+	for _, x := range xs {
+		out[x] = Unit{}
+	}
+	return HashMap[K, Unit]{m: out}
+}
+
+// SetOfList is HashSet.ofList xs.
+func SetOfList[K comparable](xs []K) HashMap[K, Unit] {
+	return SetInsertMany(HashMap[K, Unit]{}, xs)
+}
+
+// SetEq is s₁ == s₂ on sets: the same elements.
+func SetEq[K comparable](a, b HashMap[K, Unit]) bool {
+	if len(a.m) != len(b.m) {
+		return false
+	}
+	for k := range a.m {
+		if _, ok := b.m[k]; !ok {
+			return false
+		}
+	}
+	return true
+}

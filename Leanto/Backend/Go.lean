@@ -523,7 +523,12 @@ partial def synthPrim (ctx : Ctx) (op : String) (as : List IR.Expr) : Option Ty 
   | "prod_mk" => do return .prod (← arg 0) (← arg 1)
   | "prod_fst" => match arg 0 with | some (.prod a _) => some a | _ => none
   | "prod_snd" => match arg 0 with | some (.prod _ b) => some b | _ => none
-  | "map_insert" | "map_insert_if_new" | "map_erase" | "map_alter" | "map_modify" => arg 0
+  | "map_insert" | "map_insert_if_new" | "map_erase" | "map_alter" | "map_modify"
+  | "map_union" | "map_inter" | "map_diff" | "map_insert_many" | "set_insert_many" => arg 0
+  | "map_filter" | "set_filter" => arg 1
+  | "map_all" | "map_any" | "set_all" | "set_any" | "set_eq" => some .bool
+  | "map_of_list" => match elemOf (arg 0) with | some (.prod k v) => some (.map k v) | _ => none
+  | "set_of_list" => (elemOf (arg 0)).map (.map · .unit)
   | "map_get" => match arg 0 with | some (.map _ v) => some (.option v) | _ => none
   | "map_get_present" | "map_get_d" => match arg 0 with | some (.map _ v) => some v | _ => none
   | "go_value" => match arg 0 with | some (.option t) | some (.except _ t) => some t | _ => none
@@ -960,6 +965,24 @@ partial def prim (op : String) (as : List IR.Expr) (exp : Option Ty) (exact : Bo
     match exp with
     | some (.map k v) => return .call (.inst (← rtE "EmptyMap") [← ty k, ← ty v]) []
     | _ => return .call (← rtE "EmptyMap") []
+  | "map_filter", [f, m] | "set_filter", [f, m] =>
+    let mt := exp.orElse fun _ => s m
+    let ft : Option Ty := match mt with
+      | some (.map k v) => some (if op == "map_filter" then .fn [k, v] .bool else .fn [k] .bool)
+      | _ => none
+    if op == "map_filter" then return method (← gexpr m mt true) "Filter" [← x f ft]
+    else rtCall "SetFilter" [← x m mt, ← x f ft]
+  | "set_all", [m, f] | "set_any", [m, f] =>
+    let ft : Option Ty := match s m with | some (.map k _) => some (.fn [k] .bool) | _ => none
+    rtCall (if op == "set_all" then "SetAll" else "SetAny") [← x m (s m), ← x f ft]
+  | "set_eq", [l, r] => rtCall "SetEq" [← x l ((s l).orElse fun _ => s r), ← x r ((s r).orElse fun _ => s l)]
+  | "set_insert_many", [m, xs] =>
+    let mt := exp.orElse fun _ => s m
+    rtCall "SetInsertMany" [← x m mt, ← x xs (match mt with | some (.map k _) => some (.list k) | _ => s xs)]
+  | "set_of_list", [xs] =>
+    rtCall "SetOfList" [← x xs (match exp with | some (.map k _) => some (.list k) | _ => s xs)]
+  | "map_of_list", [xs] =>
+    rtCall "MapOfList" [← x xs (match exp with | some (.map k v) => some (.list (.prod k v)) | _ => s xs)]
   | _, m :: rest =>
     if op.startsWith "map_" then
       let mt := (s m).orElse fun _ => if op == "map_insert" || op == "map_erase" then exp else none
@@ -979,6 +1002,12 @@ partial def prim (op : String) (as : List IR.Expr) (exp : Option Ty) (exact : Bo
       | "map_is_empty" => meth "IsEmpty" []
       | "map_alter" => meth "Alter" [kt, (vt.map fun v => .fn [.option v] (.option v))]
       | "map_modify" => meth "Modify" [kt, (vt.map fun v => .fn [v] v)]
+      | "map_union" => meth "Union" [mt]
+      | "map_inter" => meth "Inter" [mt]
+      | "map_diff" => meth "Diff" [mt]
+      | "map_all" | "map_any" =>
+        meth (if op == "map_all" then "All" else "Any") [do return .fn [← kt, ← vt] .bool]
+      | "map_insert_many" => meth "InsertMany" [do return .list (.prod (← kt) (← vt))]
       | _ => fallback
     else fallback
   | _, _ => fallback

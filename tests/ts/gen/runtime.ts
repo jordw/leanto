@@ -229,6 +229,72 @@ export function mapModify<K, V>(m: ReadonlyMap<K, V>, k: K, f: (v: V) => V): Rea
   return m.has(k) ? mapInsert(m, k, f(m.get(k) as V)) : m;
 }
 
+/** `m₁ ∪ m₂`: on a key in both, the value from `m₂`. */
+export function mapUnion<K, V>(a: ReadonlyMap<K, V>, b: ReadonlyMap<K, V>): ReadonlyMap<K, V> {
+  if (b.size === 0) return a;
+  const out = new Map(a);
+  for (const [k, v] of b) out.set(k, v);
+  return out;
+}
+
+/** `m₁ ∩ m₂`: the entries of `m₁` whose key is in `m₂`. */
+export function mapInter<K, V>(a: ReadonlyMap<K, V>, b: ReadonlyMap<K, V>): ReadonlyMap<K, V> {
+  return mapFilter((k: K) => b.has(k), a);
+}
+
+/** `m₁ \ m₂`: the entries of `m₁` whose key is not in `m₂`. */
+export function mapDiff<K, V>(a: ReadonlyMap<K, V>, b: ReadonlyMap<K, V>): ReadonlyMap<K, V> {
+  return mapFilter((k: K) => !b.has(k), a);
+}
+
+/** `m.filter f` (and `HashSet.filter`, whose `f` ignores the `Unit` value). */
+export function mapFilter<K, V>(f: (k: K, v: V) => boolean, m: ReadonlyMap<K, V>): ReadonlyMap<K, V> {
+  const out = new Map<K, V>();
+  for (const [k, v] of m) if (f(k, v)) out.set(k, v);
+  return out;
+}
+
+export function mapAll<K, V>(m: ReadonlyMap<K, V>, f: (k: K, v: V) => boolean): boolean {
+  for (const [k, v] of m) if (!f(k, v)) return false;
+  return true;
+}
+
+export function mapAny<K, V>(m: ReadonlyMap<K, V>, f: (k: K, v: V) => boolean): boolean {
+  for (const [k, v] of m) if (f(k, v)) return true;
+  return false;
+}
+
+/** `HashMap.ofList`/`insertMany`: on a repeated key, the last value. */
+export function mapInsertMany<K, V>(m: ReadonlyMap<K, V>, kvs: readonly (readonly [K, V])[]): ReadonlyMap<K, V> {
+  if (kvs.length === 0) return m;
+  const out = new Map(m);
+  for (const [k, v] of kvs) out.set(k, v);
+  return out;
+}
+
+export function mapOfList<K, V>(kvs: readonly (readonly [K, V])[]): ReadonlyMap<K, V> {
+  return mapInsertMany(new Map<K, V>(), kvs);
+}
+
+export function setOfList<K>(xs: readonly K[]): ReadonlyMap<K, undefined> {
+  return setInsertMany(new Map<K, undefined>(), xs);
+}
+
+/** `HashSet.ofList`/`insertMany`. */
+export function setInsertMany<K>(m: ReadonlyMap<K, undefined>, xs: readonly K[]): ReadonlyMap<K, undefined> {
+  if (xs.length === 0) return m;
+  const out = new Map(m);
+  for (const x of xs) out.set(x, undefined);
+  return out;
+}
+
+/** `s₁ == s₂` on sets: the same elements. */
+export function setEq<K>(a: ReadonlyMap<K, undefined>, b: ReadonlyMap<K, undefined>): boolean {
+  if (a.size !== b.size) return false;
+  for (const k of a.keys()) if (!b.has(k)) return false;
+  return true;
+}
+
 // `Array` functions with a `start`/`stop` range: `stop` is clamped to the
 // size, and an empty range does nothing.
 

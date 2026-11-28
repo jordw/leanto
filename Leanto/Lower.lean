@@ -143,6 +143,13 @@ def mapPrims : List (Name × String) := [
   (``Std.HashMap.erase, "map_erase"), (``Std.HashMap.size, "map_size"),
   (``Std.HashMap.isEmpty, "map_is_empty"), (``Std.HashMap.insertIfNew, "map_insert_if_new"),
   (``Std.HashMap.alter, "map_alter"), (``Std.HashMap.modify, "map_modify"),
+  -- order-independent bulk operations (`∪` keeps `m₂`'s value, `∩` and `\`
+  -- keep `m₁`'s entries; `ofList`/`insertMany` keep the last value)
+  (``Std.HashMap.union, "map_union"), (``Std.HashMap.inter, "map_inter"),
+  (``Std.HashMap.diff, "map_diff"), (``Std.HashMap.filter, "map_filter"),
+  (``Std.HashMap.all, "map_all"), (``Std.HashMap.any, "map_any"),
+  (``Std.HashMap.ofList, "map_of_list"), (``Std.HashMap.ofArray, "map_of_list"),
+  (``Std.HashMap.insertMany, "map_insert_many"),
   -- what the `GetElem?` and `Membership` instances (`m[k]?`, `m[k]`, `k ∈ m`)
   -- inline to; their map argument is the map itself, seen through
   -- `HashMap.inner`, `DHashMap.inner` and a `Subtype`
@@ -161,7 +168,39 @@ def setPrims : List (Name × String × Bool) := [
   (``Std.HashSet.insert, "map_insert", true), (``Std.HashSet.contains, "map_contains", false),
   (``Std.HashSet.erase, "map_erase", false), (``Std.HashSet.size, "map_size", false),
   (``Std.HashSet.isEmpty, "map_is_empty", false),
-  (``Std.HashSet.emptyWithCapacity, "map_empty", false)]
+  (``Std.HashSet.emptyWithCapacity, "map_empty", false),
+  (``Std.HashSet.union, "map_union", false), (``Std.HashSet.inter, "map_inter", false),
+  (``Std.HashSet.diff, "map_diff", false), (``Std.HashSet.filter, "set_filter", false),
+  (``Std.HashSet.all, "set_all", false), (``Std.HashSet.any, "set_any", false),
+  (``Std.HashSet.beq, "set_eq", false), (``Std.HashSet.ofList, "set_of_list", false),
+  (``Std.HashSet.ofArray, "set_of_list", false), (``Std.HashSet.insertMany, "set_insert_many", false)]
+
+/-- Bulk insertions whose collection argument may be an `Array` (`ofArray`,
+`insertMany` at `ρ := Array _`): the primitives take a list, so the array
+is converted (a no-op in the targets where both are the same). -/
+def arrayArgOps : List String := ["map_of_list", "map_insert_many", "set_of_list", "set_insert_many"]
+
+/-- The collection type of an `insertMany` call, when it is neither a `List`
+nor an `Array` (inserting from another table depends on its order). -/
+def badCollection? (n : Name) (args : Array (Arg .pure)) : Option Expr :=
+  let rho := if n == ``Std.HashSet.insertMany then args[3]?
+    else if n == ``Std.HashMap.insertMany then args[4]? else none
+  match rho with
+  | some (Arg.type t _) => if t.isAppOf ``List || t.isAppOf ``Array then none else some t
+  | _ => none
+
+/-- `xs` as a list when the call has an `Array` collection argument. -/
+def listOfCollection (n : Name) (args : Array (Arg .pure)) (vs : List IR.Expr) : List IR.Expr :=
+  -- `ρ` of `HashSet.insertMany α _ _ ρ` and `HashMap.insertMany α β _ _ ρ`
+  let rho := if n == ``Std.HashSet.insertMany then args[3]?
+    else if n == ``Std.HashMap.insertMany then args[4]? else none
+  let isArray := n == ``Std.HashMap.ofArray || n == ``Std.HashSet.ofArray ||
+    (match rho with | some (Arg.type t _) => t.isAppOf ``Array | _ => false)
+  if isArray then
+    match vs.reverse with
+    | xs :: rest => (IR.Expr.prim "array_to_list" [xs] :: rest).reverse
+    | [] => vs
+  else vs
 
 /-- `Std.HashSet` operations rejected because their result depends on the
 order of the elements. -/
@@ -592,6 +631,29 @@ def applyConst (n : Name) (args : Array (Arg .pure)) (mk : List IR.Expr → IR.E
   let ret ← ty rest
   return .lambda ps.toList ret [.return_ (mk ((← valueArgs args) ++ ps.toList.map (.var ·.1)))]
 
+/-- A typed primitive or hash table operation `n args` as the primitive `op`.
+Instance arguments are dropped, even when a `let` shared with other calls
+keeps them alive; a partial application (`probe.map s.contains`) becomes a
+lambda; `withUnit` appends the `Unit` value of a set's map. -/
+def tablePrim (n : Name) (args : Array (Arg .pure)) (op : String) (withUnit := false) :
+    FnM IR.Expr := do
+  if let some t := badCollection? n args then
+    throwError "`{n}` from a `{t}` is not supported: only a `List` or an `Array` (inserting another table's elements depends on its order)"
+  let some ci := (← getEnv).find? n | return .prim op (← valueArgs args)
+  let mut insts := #[]
+  let mut ty := ci.type
+  for a in args do
+    match ty with
+    | .forallE _ _ b bi =>
+      if bi.isInstImplicit then insts := insts.push a
+      ty := b
+    | _ => pure ()
+  let instVs := (← valueArgs insts).filterMap fun | .var x => some x | _ => none
+  applyConst n args fun vs =>
+    let vs := vs.filter fun | .var x => !instVs.contains x | _ => true
+    let vs := if arrayArgOps.contains op then listOfCollection n args vs else vs
+    .prim op (if withUnit then vs ++ [.lit .unit] else vs)
+
 /-- Lower a constant application `n args`. -/
 def lowerConst (n : Name) (args : Array (Arg .pure)) : FnM IR.Expr := do
   let env ← getEnv
@@ -633,18 +695,7 @@ def lowerConst (n : Name) (args : Array (Arg .pure)) : FnM IR.Expr := do
     return b
   | _ => do
   if let some op := typedPrimOf? n args then
-    -- instance arguments are dropped, even when a `let` shared with other
-    -- calls keeps them alive
-    let some ci := env.find? n | return .prim op vargs
-    let mut keep := #[]
-    let mut ty := ci.type
-    for a in args do
-      match ty with
-      | .forallE _ _ b bi =>
-        if !bi.isInstImplicit then keep := keep.push a
-        ty := b
-      | _ => keep := keep.push a
-    return .prim op (← valueArgs keep)
+    return ← tablePrim n args op
   if let some i := casts.lookup n then
     return ← applyConst n args fun vs => vs[i]?.getD (.lit .unit)
   if let some op := primOf? n then
@@ -662,21 +713,11 @@ def lowerConst (n : Name) (args : Array (Arg .pure)) : FnM IR.Expr := do
     -- the value arguments after the instances: the set, then the element
     -- (`emptyWithCapacity`'s capacity is dropped)
     if op == "map_empty" then return .prim op []
-    let some ci := env.find? n | throwError "`{n}` not found"
-    let mut keep := #[]
-    let mut ty := ci.type
-    for a in args do
-      match ty with
-      | .forallE _ _ b bi =>
-        if !bi.isInstImplicit then keep := keep.push a
-        ty := b
-      | _ => keep := keep.push a
-    let vs ← valueArgs keep
-    return .prim op (if withUnit then vs ++ [.lit .unit] else vs)
+    return ← tablePrim n args op withUnit
   if (`Std.HashSet).isPrefixOf n then
     if setOrdered.contains n then
       throwError "`{n}` is not supported: its result depends on the order of the set's elements, which comes from Lean's hash table layout. Keep a list of the elements alongside the set instead"
-    throwError "`{n}` has no native mapping yet; supported on `Std.HashSet`: `insert`, `contains`/`∈`, `erase`, `size`, `isEmpty`, `emptyWithCapacity`/`\{}`"
+    throwError "`{n}` has no native mapping yet; supported on `Std.HashSet`: `insert`, `contains`/`∈`, `erase`, `size`, `isEmpty`, `emptyWithCapacity`/`\{}`, `∪`, `∩`, `\\`, `filter`, `all`, `any`, `==`, `ofList`, `ofArray`, `insertMany`"
   -- a compiler specialisation of a mapped map operation (`Raw₀.contains._at_
   -- ….spec_2`, in the stored LCNF of do-blocks): the instances are fixed, and
   -- the map's type was checked where it was lowered
@@ -689,7 +730,7 @@ def lowerConst (n : Name) (args : Array (Arg .pure)) : FnM IR.Expr := do
         throwError "`{n}` on keys of type `{k}` is not supported yet: generated maps compare keys by value, so keys must be `Nat`, `Int`, `String`, `Char`, `Bool` or `UIntN`"
     if mapOrdered.contains n then
       throwError "`{n}` is not supported: its result depends on the order of the map's entries, which comes from Lean's hash table layout. Iterate over a list of the keys instead (e.g. `peers.map (m.getD · d)`)"
-    throwError "`{n}` has no native mapping yet; supported on `Std.HashMap`: `insert`, `get?`/`m[k]?`, `getD`, `contains`/`∈`, `erase`, `size`, `isEmpty`, `insertIfNew`, `alter`, `modify`"
+    throwError "`{n}` has no native mapping yet; supported on `Std.HashMap`: `insert`, `get?`/`m[k]?`, `getD`, `contains`/`∈`, `erase`, `size`, `isEmpty`, `insertIfNew`, `alter`, `modify`, `∪`, `∩`, `\\`, `filter`, `all`, `any`, `ofList`, `ofArray`, `insertMany`"
   if isExtern env n then
     throwError "`{n}` is implemented natively in Lean (`@[extern]`) and has no leanto primitive yet"
   match env.find? n with

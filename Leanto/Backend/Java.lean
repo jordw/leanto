@@ -594,6 +594,20 @@ partial def prim (op : String) (as : List IR.Expr) (ty : Option Ty) : PM (String
   | "map_is_empty", [m] => method m "isEmpty" []
   | "map_alter", [m, k, f] => return (s!"{← rt "mapAlter"}({← args [m, k]}, {← fnArg f})", 19)
   | "map_modify", [m, k, f] => return (s!"{← rt "mapModify"}({← args [m, k]}, {← fnArg f})", 19)
+  | "map_union", [a, b] => call "mapUnion" [a, b]
+  | "map_inter", [a, b] => call "mapInter" [a, b]
+  | "map_diff", [a, b] => call "mapDiff" [a, b]
+  | "map_filter", [f, m] => return (s!"{← rt "mapFilter"}({← fnArg f}, {← expr m 1})", 19)
+  | "map_all", [m, f] => return (s!"{← rt "mapAll"}({← expr m 1}, {← fnArg f})", 19)
+  | "map_any", [m, f] => return (s!"{← rt "mapAny"}({← expr m 1}, {← fnArg f})", 19)
+  | "map_of_list", [xs] => call "mapOfList" [xs]
+  | "map_insert_many", [m, xs] => call "mapInsertMany" [m, xs]
+  | "set_filter", [f, m] => return (s!"{← rt "setFilter"}({← fnArg f}, {← expr m 1})", 19)
+  | "set_all", [m, f] => return (s!"{← rt "setAll"}({← expr m 1}, {← fnArg f})", 19)
+  | "set_any", [m, f] => return (s!"{← rt "setAny"}({← expr m 1}, {← fnArg f})", 19)
+  | "set_of_list", [xs] => call "setOfList" [xs]
+  | "set_insert_many", [m, xs] => call "setInsertMany" [m, xs]
+  | "set_eq", [a, b] => call "setEq" [a, b]
   -- Option, Prod, Except
   | "option_map", [f, o] => method o "map" [f]
   | "option_get_d", [o, d] => method o "orElse" [d] [.unit, ty.getD .nat]

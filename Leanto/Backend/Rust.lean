@@ -734,6 +734,7 @@ partial def primTy (op : String) (as : List Expr) : PM (Option Ty) := do
   | "string_eq", _ | "bool_eq", _ | "bool_and", _ | "bool_or", _ | "bool_not", _
   | "list_any", _ | "list_all", _ | "list_contains", _ | "list_is_empty", _ | "list_done", _
   | "array_any", _ | "array_all", _ | "map_contains", _ | "map_is_empty", _
+  | "map_all", _ | "map_any", _ | "set_all", _ | "set_any", _ | "set_eq", _
   | "option_is_some", _ | "option_is_none", _
   | "char_eq", _ | "char_lt", _ | "char_le", _ => return some .bool
   | "char_of_nat", _ => return some .char
@@ -785,6 +786,12 @@ partial def primTy (op : String) (as : List Expr) : PM (Option Ty) := do
   | "prod_snd", [p] => match ← typeOf p with
     | some (.prod _ b) => return some b
     | _ => return none
+  | "map_union", [m, _] | "map_inter", [m, _] | "map_diff", [m, _] | "map_insert_many", [m, _]
+  | "set_insert_many", [m, _] | "map_filter", [_, m] | "set_filter", [_, m] => typeOf m
+  | "map_of_list", [xs] => match ← elem xs with
+    | some (.prod k v) => return some (.map k v)
+    | _ => return none
+  | "set_of_list", [xs] => return (← elem xs).map (.map · .unit)
   | "map_get", [m, _] => match ← typeOf m with
     | some (.map _ v) => return some (.option v)
     | _ => return none
@@ -1378,6 +1385,20 @@ partial def primP (op : String) (as : List Expr) (exp : Option Ty) : PM (String 
   | "map_is_empty", [m] => return (s!"{← pl m}.is_empty()", 19)
   | "map_alter", [m, k, f] => return (s!"{← recv m}.alter({← v k}, {← fnArg f})", 19)
   | "map_modify", [m, k, f] => return (s!"{← recv m}.modify({← v k}, {← fnArg f})", 19)
+  | "map_union", [a, b] => return (s!"{← recv a}.union({← rf b})", 19)
+  | "map_inter", [a, b] => return (s!"{← recv a}.inter({← rf b})", 19)
+  | "map_diff", [a, b] => return (s!"{← recv a}.diff({← rf b})", 19)
+  | "map_filter", [f, m] => return (s!"{← recv m}.filter({← fnArg f})", 19)
+  | "map_all", [m, f] => return (s!"{← pl m}.all({← fnArg f})", 19)
+  | "map_any", [m, f] => return (s!"{← pl m}.any({← fnArg f})", 19)
+  | "map_of_list", [xs] => return (s!"{← useRt "Map"}::new().insert_many({← v xs})", 19)
+  | "map_insert_many", [m, xs] => return (s!"{← recv m}.insert_many({← v xs})", 19)
+  | "set_filter", [f, m] => return (s!"{← recv m}.set_filter({← fnArg f})", 19)
+  | "set_all", [m, f] => return (s!"{← pl m}.set_all({← fnArg f})", 19)
+  | "set_any", [m, f] => return (s!"{← pl m}.set_any({← fnArg f})", 19)
+  | "set_of_list", [xs] => return (s!"{← useRt "Map"}::new().set_insert_many({← v xs})", 19)
+  | "set_insert_many", [m, xs] => return (s!"{← recv m}.set_insert_many({← v xs})", 19)
+  | "set_eq", [a, b] => return (s!"{← pl a 10} == {← pl b 10}", 9)
   | op, _ => return (s!"compile_error!(\"leanto: no Rust mapping for {op}\")", 19)
 
 -- Statements

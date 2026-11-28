@@ -18,12 +18,13 @@ class SemanticsTest < Minitest::Test
 
   def self.nat(v) = Integer(v, 10)
   def self.nats(v) = v.map { nat(_1) }
+  def self.pairs(v) = v.map { |k, x| [nat(k), nat(x)] }
 
   # Encodes a generated value back into the vectors' JSON form.
   def self.enc(v)
     case v
     when Integer then v.to_s
-    when true, false, String then v
+    when true, false, nil, String then v
     when Array then v.map { enc(_1) }
     else raise ArgumentError, "cannot encode #{v.inspect}"
     end
@@ -100,7 +101,9 @@ class SemanticsTest < Minitest::Test
     "setOps" => ->(a) { flat(S.set_ops(nats(a[0]), nats(a[1])), 3) },
     "distinctChars" => ->(a) { flat(S.distinct_chars(a[0]), 2) },
     "foldrOps" => ->(a) { flat(S.foldr_ops(nats(a[0])), 2) },
-    "idxOps" => ->(a) { flat(S.idx_ops(nats(a[0])), 4) }
+    "idxOps" => ->(a) { flat(S.idx_ops(nats(a[0])), 4) },
+    "setAlgebra" => ->(a) { flat(S.set_algebra(nats(a[0]), nats(a[1])), 6) },
+    "mapAlgebra" => ->(a) { flat(S.map_algebra(pairs(a[0]), pairs(a[1])), 3) }
   }.freeze
 
   def test_every_vector_matches_lean

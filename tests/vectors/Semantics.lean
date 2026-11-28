@@ -193,6 +193,24 @@ def cases : List Json := Id.run do
   for (xs, ys) in [([], []), ([1, 2, 2, -3], [2]), ([5, 5], [5, 7]), ([0, 2 ^ 70, -(2 ^ 70)], [1])] do
     let (sz, e, cs) := setOps xs ys
     out := out.push (case "setOps" [tup (xs.map i), tup (ys.map i)] (tup [n sz, .bool e, tup (cs.map .bool)]))
+  let setInputs : List (List Int × List Int) := [([], []), ([1], []), ([], [2]), ([1, 2, 3], [2, 3, 4]),
+    ([2, 4], [2, 4]), ([4, 2, 2], [2, 4]), ([-1, 0, 5], [7, 9]), ([6, 8, -2], [8]),
+    ([2 ^ 70, -(2 ^ 70), 2 ^ 64], [2 ^ 64, 3]), ([1, 1, 1], [1])]
+  for (xs, ys) in setInputs do
+    let (obs, al, an, eq, comm, dEmpty) := setAlgebra xs ys
+    let o (p : Nat × List Bool) : Json := tup [n p.1, tup (p.2.map .bool)]
+    out := out.push (case "setAlgebra" [tup (xs.map i), tup (ys.map i)]
+      (tup [tup (obs.map o), .bool al, .bool an, .bool eq, .bool comm, .bool dEmpty]))
+  let mapInputs : List (List (Int × Nat) × List (Int × Nat)) := [([], []), ([(1, 1)], []),
+    ([], [(2, 9)]), ([(1, 10), (2, 20)], [(2, 21), (3, 30)]), ([(1, 1), (1, 2), (4, 0)], [(1, 3), (1, 4)]),
+    ([(-2, 6), (3, 1)], [(-2, 6)]), ([(2 ^ 70, 2 ^ 70), (5, 7)], [(2 ^ 70, 1), (6, 2 ^ 64)])]
+  for (xs, ys) in mapInputs do
+    let (obs, al, an) := mapAlgebra xs ys
+    let pr (p : Int × Nat) : Json := tup [i p.1, n p.2]
+    let o (p : Nat × List (Option Nat)) : Json :=
+      tup [n p.1, tup (p.2.map fun | some v => n v | none => .null)]
+    out := out.push (case "mapAlgebra" [tup (xs.map pr), tup (ys.map pr)]
+      (tup [tup (obs.map o), .bool al, .bool an]))
   for s in strings do
     let (k, a) := distinctChars s
     out := out.push (case "distinctChars" [.str s] (tup [n k, .bool a]))
