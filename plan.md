@@ -455,6 +455,13 @@ a `CLAUDE.md` snippet for host repos.
   not the pitch. Plus Ruby and the spec/proof workflow (see §1, "Positioning").
 
 ## 8. Findings and open questions
+- **Spec review note (Paxos):** `Spec.agreement` compares choices within one
+  state. It does not by itself say that a node never replaces a chosen value
+  with a different one later; the proof's invariant implies that (a chosen
+  value was voted by a quorum, and the vote history only grows), so a
+  stronger `Spec.stableAgreement` over whole executions should be cheap.
+  This is the kind of gap spec review is for; worth turning into a checklist
+  item for M5's PR spec summaries.
 - **North star: distributed protocols (2026-11-28).** `Examples/Paxos.lean`
   is single-decree Paxos written as idiomatic Lean (not shaped to leanto),
   plus a seeded cluster simulator, also in Lean. leanto generates both; the
