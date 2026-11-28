@@ -10,6 +10,8 @@
 #   4. the TS behaviour tests (node --test)
 #   5. ruby -wc (syntax, no warnings) over the generated Ruby
 #   6. the Ruby behaviour tests (Minitest, with warnings on)
+#   7. Java: snapshots (tests/java/gen, tests/java/edge/gen), javac
+#      -Xlint:all -Werror, the JUnit 5 tests
 # `bin/test --update` rewrites the snapshots instead of comparing them.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -83,4 +85,31 @@ done; exit $status' sh "$rel/rbgen"
 
 echo "== minitest"
 dev ruby -w -e 'ARGV.each { |f| require File.expand_path(f) }' tests/rb/*_test.rb
+# --- java ---
+# Generated Java: snapshots (tests/java/gen from Examples, tests/java/edge/gen
+# from Examples.Edge: each root generates only the library code it reaches, so
+# they are separate trees), javac -Xlint:all -Werror over the generated code
+# and the tests, then the JUnit 5 tests (console launcher in the dev image).
+echo "== java snapshots"
+dev lake exe leanto gen Examples --to java --out "$rel/javagen" > /dev/null
+dev lake exe leanto gen Examples.Edge --to java --out "$rel/javaedge" > /dev/null
+check "$tmp/javagen" tests/java/gen
+check "$tmp/javaedge" tests/java/edge/gen
+if $failed; then
+  echo "snapshots differ (bin/test --update rewrites them)" >&2
+  exit 1
+fi
+echo "== javac -Xlint:all -Werror"
+dev sh -c 'set -e
+  jc() { javac --release 25 -Xlint:all -Werror -encoding UTF-8 "$@"; }
+  jc -d "$1/jout" $(find "$1/javagen" -name "*.java" | sort)
+  jc -cp "$1/jout:$JUNIT_JAR" -d "$1/jout" tests/java/*.java
+  jc -d "$1/jedge" $(find "$1/javaedge" -name "*.java" | sort)
+  jc -cp "$1/jedge:$JUNIT_JAR" -d "$1/jedge" tests/java/edge/*.java tests/java/Json.java tests/java/T.java' sh "$rel"
+echo "== junit"
+for out in jout jedge; do
+  dev java -jar /opt/junit/junit-platform-console-standalone.jar execute --class-path "$rel/$out" \
+    --scan-class-path --fail-if-no-tests --disable-banner --disable-ansi-colors --details=summary
+done
+# --- end java ---
 echo "all checks passed"

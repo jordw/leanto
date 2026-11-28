@@ -651,27 +651,22 @@ partial def stmt (s : Stmt) (ind : Nat) : PM String := withReader ({ · with ind
     | .match_ d t arms dflt => matchStmt d t arms dflt ind
   return pre ++ body
 
-/-- Simultaneous assignment: in order, unless a value reads a target assigned
-before it, then through temporaries. -/
+/-- Simultaneous assignment. A value that reads a target assigned before it
+is computed into a temporary first; the rest are assigned in order. -/
 partial def assign (ts : List (String × IR.Expr)) (ind : Nat) : PM String := do
   let pad := padOf ind
   let tyOf (n : String) : PM Ty := do return (((← get).locals[n]?).map (·.1)).getD .unit
-  let reads (e : IR.Expr) : Std.HashMap String Nat := countExpr none {} e
-  let conflict := ts.zipIdx.any fun ((_, e), j) =>
-    let r := reads e
-    (ts.take j).any fun (n, _) => r.contains n
-  if !conflict then
-    let mut out := ""
-    for (n, e) in ts do
-      out := out ++ s!"{pad}{localId n} = {← expr e 1 (← tyOf n)};\n"
-    return out
   let mut temps := ""
   let mut sets := ""
-  for (n, e) in ts do
+  for ((n, e), j) in ts.zipIdx do
     let t ← tyOf n
-    let tmp ← fresh s!"{n}Next"
-    temps := temps ++ s!"{pad}{← jty t} {localId tmp} = {← expr e 1 t};\n"
-    sets := sets ++ s!"{pad}{localId n} = {localId tmp};\n"
+    let r := countExpr none {} e
+    if (ts.take j).any fun (m, _) => r.contains m then
+      let tmp ← fresh s!"{n}Next"
+      temps := temps ++ s!"{pad}{← jty t} {localId tmp} = {← expr e 1 t};\n"
+      sets := sets ++ s!"{pad}{localId n} = {localId tmp};\n"
+    else
+      sets := sets ++ s!"{pad}{localId n} = {← expr e 1 t};\n"
   return temps ++ sets
 
 partial def ifChain (c : IR.Expr) (t e : List Stmt) (ind : Nat) : PM String := do
