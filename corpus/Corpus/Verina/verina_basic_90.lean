@@ -1,0 +1,51 @@
+-- !benchmark @start import type=solution
+
+-- !benchmark @end import
+import Leanto.Attr
+
+-- !benchmark @start solution_aux
+@[reducible, simp]
+def get2d (a : Array (Array Int)) (i j : Int) : Int :=
+  (a[Int.toNat i]!)[Int.toNat j]!
+-- !benchmark @end solution_aux
+
+-- !benchmark @start precond_aux
+-- !benchmark @end precond_aux
+
+@[reducible, simp]
+def SlopeSearch_precond (a : Array (Array Int)) (key : Int) : Prop :=
+  -- !benchmark @start precond
+  a.size > 0 ∧
+  (a[0]!).size > 0 ∧  -- non-empty inner arrays
+  List.Pairwise (·.size = ·.size) a.toList ∧
+  a.all (fun x => List.Pairwise (· ≤ ·) x.toList) ∧
+  (List.range (a[0]!.size)).all (fun i =>
+    List.Pairwise (· ≤ ·) (a.map (fun x => x[i]!)).toList
+  )
+  -- !benchmark @end precond
+
+
+-- !benchmark @start code_aux
+
+-- !benchmark @end code_aux
+
+
+def SlopeSearch (a : Array (Array Int)) (key : Int) (h_precond : SlopeSearch_precond (a) (key)) : (Int × Int) :=
+  -- !benchmark @start code
+  let rows := a.size
+  let cols := if rows > 0 then (a[0]!).size else 0
+
+  let rec aux (m n : Int) (fuel : Nat) : (Int × Int) :=
+    if fuel = 0 then (-1, -1)
+    else if m ≥ Int.ofNat rows || n < 0 then (-1, -1)
+    else if get2d a m n = key then (m, n)
+    else if get2d a m n < key then
+      aux (m + 1) n (fuel - 1)
+    else
+      aux m (n - 1) (fuel - 1)
+
+  aux 0 (Int.ofNat (cols - 1)) (rows + cols)
+  -- !benchmark @end code
+
+-- added by corpus/vendor.mjs
+attribute [leanto] SlopeSearch
