@@ -25,6 +25,8 @@ inductive Ty where
   | list (t : Ty) | array (t : Ty) | option (t : Ty)
   | except (e a : Ty)
   | prod (a b : Ty)
+  /-- A finite map with keys of a builtin type (`Std.HashMap`). -/
+  | map (k v : Ty)
   | fn (args : List Ty) (ret : Ty)
   /-- A user structure or inductive, applied to type arguments. -/
   | named (n : Name) (args : List Ty)
@@ -480,6 +482,7 @@ partial def Ty.toJson : Ty → Json
   | .option t => obj "option" [("of", t.toJson)]
   | .except e a => obj "except" [("error", e.toJson), ("ok", a.toJson)]
   | .prod a b => obj "prod" [("fst", a.toJson), ("snd", b.toJson)]
+  | .map k v => obj "map" [("key", k.toJson), ("value", v.toJson)]
   | .fn as r => obj "fn" [("args", .arr (as.map Ty.toJson).toArray), ("ret", r.toJson)]
   | .named n as => obj "named" [("name", n.toString), ("args", .arr (as.map Ty.toJson).toArray)]
   | .var n => obj "var" [("name", n)]

@@ -362,6 +362,614 @@
          [{"lit": {"value": "0", "k": "nat"}, "k": "lit"},
           {"name": "ys", "k": "var"}]}]},
       "k": "return"}]}]},
+ {"types": [],
+  "module": "Examples.Collections",
+  "fns":
+  [{"typeParams": [],
+    "source": {"line": 17, "file": "Examples/Collections.lean", "col": 1},
+    "ret": {"value": "nat", "key": "string", "k": "map"},
+    "params": [{"ty": {"of": "string", "k": "list"}, "name": "xs"}],
+    "name": "Examples.Collections.tally",
+    "exported": true,
+    "body":
+    [{"value": {"op": "map_empty", "k": "prim", "args": []},
+      "ty": {"value": "nat", "key": "string", "k": "map"},
+      "name": "x9",
+      "k": "let"},
+     {"value":
+      {"op": "list_foldl",
+       "k": "prim",
+       "args":
+       [{"ret": {"value": "nat", "key": "string", "k": "map"},
+         "params":
+         [{"ty": {"value": "nat", "key": "string", "k": "map"}, "name": "m"},
+          {"ty": "string", "name": "x"}],
+         "k": "lambda",
+         "body":
+         [{"value":
+           {"op": "map_insert",
+            "k": "prim",
+            "args":
+            [{"name": "m", "k": "var"},
+             {"name": "x", "k": "var"},
+             {"op": "nat_add",
+              "k": "prim",
+              "args":
+              [{"op": "map_get_d",
+                "k": "prim",
+                "args":
+                [{"name": "m", "k": "var"},
+                 {"name": "x", "k": "var"},
+                 {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]},
+               {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}]},
+           "k": "return"}]},
+        {"name": "x9", "k": "var"},
+        {"name": "xs", "k": "var"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 20, "file": "Examples/Collections.lean", "col": 1},
+    "ret": "nat",
+    "params":
+    [{"ty": {"of": "string", "k": "list"}, "name": "xs"},
+     {"ty": "string", "name": "x"}],
+    "name": "Examples.Collections.countOf",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "map_get_d",
+       "k": "prim",
+       "args":
+       [{"k": "call",
+         "fn": "Examples.Collections.tally",
+         "args": [{"name": "xs", "k": "var"}]},
+        {"name": "x", "k": "var"},
+        {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 22, "file": "Examples/Collections.lean", "col": 1},
+    "ret": {"value": "nat", "key": "nat", "k": "map"},
+    "params":
+    [{"ty": {"of": {"snd": "nat", "k": "prod", "fst": "nat"}, "k": "list"},
+      "name": "ps"}],
+    "name": "Examples.Collections.ofPairs",
+    "exported": true,
+    "body":
+    [{"value": {"op": "map_empty", "k": "prim", "args": []},
+      "ty": {"value": "nat", "key": "nat", "k": "map"},
+      "name": "x7",
+      "k": "let"},
+     {"value":
+      {"op": "list_foldl",
+       "k": "prim",
+       "args":
+       [{"ret": {"value": "nat", "key": "nat", "k": "map"},
+         "params":
+         [{"ty": {"value": "nat", "key": "nat", "k": "map"}, "name": "m"},
+          {"ty": {"snd": "nat", "k": "prod", "fst": "nat"}, "name": "x"}],
+         "k": "lambda",
+         "body":
+         [{"value":
+           {"op": "prod_fst", "k": "prim", "args": [{"name": "x", "k": "var"}]},
+           "ty": "nat",
+           "name": "fst",
+           "k": "let"},
+          {"value":
+           {"op": "prod_snd", "k": "prim", "args": [{"name": "x", "k": "var"}]},
+           "ty": "nat",
+           "name": "snd",
+           "k": "let"},
+          {"value":
+           {"op": "map_insert",
+            "k": "prim",
+            "args":
+            [{"name": "m", "k": "var"},
+             {"name": "fst", "k": "var"},
+             {"name": "snd", "k": "var"}]},
+           "k": "return"}]},
+        {"name": "x7", "k": "var"},
+        {"name": "ps", "k": "var"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 25, "file": "Examples/Collections.lean", "col": 1},
+    "ret": {"of": "nat", "k": "option"},
+    "params":
+    [{"ty": {"value": "nat", "key": "nat", "k": "map"}, "name": "m"},
+     {"ty": "nat", "name": "k"}],
+    "name": "Examples.Collections.lookup",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "map_get",
+       "k": "prim",
+       "args": [{"name": "m", "k": "var"}, {"name": "k", "k": "var"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 27, "file": "Examples/Collections.lean", "col": 1},
+    "ret": "nat",
+    "params":
+    [{"ty": {"value": "nat", "key": "nat", "k": "map"}, "name": "m"},
+     {"ty": "nat", "name": "k"}],
+    "name": "Examples.Collections.lookupOr",
+    "exported": true,
+    "body":
+    [{"then":
+      [{"value":
+        {"op": "map_get_present",
+         "k": "prim",
+         "args": [{"name": "m", "k": "var"}, {"name": "k", "k": "var"}]},
+        "k": "return"}],
+      "k": "if",
+      "else":
+      [{"value": {"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+        "k": "return"}],
+      "cond":
+      {"op": "map_contains",
+       "k": "prim",
+       "args": [{"name": "m", "k": "var"}, {"name": "k", "k": "var"}]}}]},
+   {"typeParams": [],
+    "source": {"line": 30, "file": "Examples/Collections.lean", "col": 1},
+    "ret":
+    {"snd": {"snd": "nat", "k": "prod", "fst": "bool"},
+     "k": "prod",
+     "fst": "nat"},
+    "params": [{"ty": {"value": "nat", "key": "nat", "k": "map"}, "name": "m"}],
+    "name": "Examples.Collections.edit",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "map_alter",
+       "k": "prim",
+       "args":
+       [{"op": "map_alter",
+         "k": "prim",
+         "args":
+         [{"op": "map_modify",
+           "k": "prim",
+           "args":
+           [{"op": "map_insert_if_new",
+             "k": "prim",
+             "args":
+             [{"op": "map_insert_if_new",
+               "k": "prim",
+               "args":
+               [{"op": "map_erase",
+                 "k": "prim",
+                 "args":
+                 [{"name": "m", "k": "var"},
+                  {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
+                {"lit": {"value": "2", "k": "nat"}, "k": "lit"},
+                {"lit": {"value": "20", "k": "nat"}, "k": "lit"}]},
+              {"lit": {"value": "7", "k": "nat"}, "k": "lit"},
+              {"lit": {"value": "70", "k": "nat"}, "k": "lit"}]},
+            {"lit": {"value": "3", "k": "nat"}, "k": "lit"},
+            {"ret": "nat",
+             "params": [{"ty": "nat", "name": "x"}],
+             "k": "lambda",
+             "body":
+             [{"value":
+               {"op": "nat_mul",
+                "k": "prim",
+                "args":
+                [{"name": "x", "k": "var"},
+                 {"lit": {"value": "10", "k": "nat"}, "k": "lit"}]},
+               "k": "return"}]}]},
+          {"lit": {"value": "4", "k": "nat"}, "k": "lit"},
+          {"ret": {"of": "nat", "k": "option"},
+           "params": [{"ty": {"of": "nat", "k": "option"}, "name": "x8"}],
+           "k": "lambda",
+           "body":
+           [{"ty": {"of": "nat", "k": "option"},
+             "scrut": {"name": "x8", "k": "var"},
+             "k": "match",
+             "default": null,
+             "arms":
+             [{"ctor": "none",
+               "body": [{"value": {"name": "x8", "k": "var"}, "k": "return"}],
+               "binds": {}},
+              {"ctor": "some",
+               "body":
+               [{"value":
+                 {"op": "option_some",
+                  "k": "prim",
+                  "args":
+                  [{"op": "nat_add",
+                    "k": "prim",
+                    "args":
+                    [{"name": "val", "k": "var"},
+                     {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}]},
+                 "k": "return"}],
+               "binds": {"val": "val"}}]}]}]},
+        {"lit": {"value": "5", "k": "nat"}, "k": "lit"},
+        {"ret": {"of": "nat", "k": "option"},
+         "params": [{"ty": {"of": "nat", "k": "option"}, "name": "x4"}],
+         "k": "lambda",
+         "body":
+         [{"value": {"op": "option_none", "k": "prim", "args": []},
+           "k": "return"}]}]},
+      "ty": {"value": "nat", "key": "nat", "k": "map"},
+      "name": "m2",
+      "k": "let"},
+     {"ty": "bool", "name": "y", "k": "declare"},
+     {"value":
+      {"op": "map_contains",
+       "k": "prim",
+       "args":
+       [{"name": "m2", "k": "var"},
+        {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
+      "ty": "bool",
+      "name": "x24",
+      "k": "let"},
+     {"then": [{"targets": {"y": {"name": "x24", "k": "var"}}, "k": "assign"}],
+      "k": "if",
+      "else":
+      [{"targets":
+        {"y":
+         {"op": "map_is_empty",
+          "k": "prim",
+          "args": [{"name": "m2", "k": "var"}]}},
+        "k": "assign"}],
+      "cond": {"name": "x24", "k": "var"}},
+     {"value":
+      {"op": "prod_mk",
+       "k": "prim",
+       "args":
+       [{"op": "map_size", "k": "prim", "args": [{"name": "m2", "k": "var"}]},
+        {"op": "prod_mk",
+         "k": "prim",
+         "args":
+         [{"name": "y", "k": "var"},
+          {"op": "nat_add",
+           "k": "prim",
+           "args":
+           [{"op": "nat_add",
+             "k": "prim",
+             "args":
+             [{"op": "nat_add",
+               "k": "prim",
+               "args":
+               [{"op": "map_get_d",
+                 "k": "prim",
+                 "args":
+                 [{"name": "m2", "k": "var"},
+                  {"lit": {"value": "2", "k": "nat"}, "k": "lit"},
+                  {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]},
+                {"op": "map_get_d",
+                 "k": "prim",
+                 "args":
+                 [{"name": "m2", "k": "var"},
+                  {"lit": {"value": "7", "k": "nat"}, "k": "lit"},
+                  {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}]},
+              {"op": "map_get_d",
+               "k": "prim",
+               "args":
+               [{"name": "m2", "k": "var"},
+                {"lit": {"value": "3", "k": "nat"}, "k": "lit"},
+                {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}]},
+            {"op": "map_get_d",
+             "k": "prim",
+             "args":
+             [{"name": "m2", "k": "var"},
+              {"lit": {"value": "4", "k": "nat"}, "k": "lit"},
+              {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}]}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 36, "file": "Examples/Collections.lean", "col": 1},
+    "ret": "nat",
+    "params":
+    [{"ty": {"of": "nat", "k": "array"}, "name": "xs"},
+     {"ty": "nat", "name": "i"},
+     {"ty": "nat", "name": "j"}],
+    "name": "Examples.Collections.sumRange",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "array_foldl",
+       "k": "prim",
+       "args":
+       [{"ret": "nat",
+         "params": [{"ty": "nat", "name": "x1"}, {"ty": "nat", "name": "x2"}],
+         "k": "lambda",
+         "body":
+         [{"value":
+           {"op": "nat_add",
+            "k": "prim",
+            "args": [{"name": "x1", "k": "var"}, {"name": "x2", "k": "var"}]},
+           "k": "return"}]},
+        {"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+        {"name": "xs", "k": "var"},
+        {"name": "i", "k": "var"},
+        {"name": "j", "k": "var"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 37, "file": "Examples/Collections.lean", "col": 1},
+    "ret": "nat",
+    "params": [{"ty": {"of": "nat", "k": "array"}, "name": "xs"}],
+    "name": "Examples.Collections.sumAll",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "array_foldl",
+       "k": "prim",
+       "args":
+       [{"ret": "nat",
+         "params": [{"ty": "nat", "name": "x1"}, {"ty": "nat", "name": "x2"}],
+         "k": "lambda",
+         "body":
+         [{"value":
+           {"op": "nat_add",
+            "k": "prim",
+            "args": [{"name": "x1", "k": "var"}, {"name": "x2", "k": "var"}]},
+           "k": "return"}]},
+        {"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+        {"name": "xs", "k": "var"},
+        {"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+        {"op": "array_size",
+         "k": "prim",
+         "args": [{"name": "xs", "k": "var"}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 38, "file": "Examples/Collections.lean", "col": 1},
+    "ret": "bool",
+    "params":
+    [{"ty": {"of": "nat", "k": "array"}, "name": "xs"},
+     {"ty": "nat", "name": "i"},
+     {"ty": "nat", "name": "j"}],
+    "name": "Examples.Collections.allPos",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "array_all",
+       "k": "prim",
+       "args":
+       [{"name": "xs", "k": "var"},
+        {"ret": "bool",
+         "params": [{"ty": "nat", "name": "x"}],
+         "k": "lambda",
+         "body":
+         [{"value":
+           {"op": "nat_lt",
+            "k": "prim",
+            "args":
+            [{"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+             {"name": "x", "k": "var"}]},
+           "k": "return"}]},
+        {"name": "i", "k": "var"},
+        {"name": "j", "k": "var"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 39, "file": "Examples/Collections.lean", "col": 1},
+    "ret": "bool",
+    "params":
+    [{"ty": {"of": "nat", "k": "array"}, "name": "xs"},
+     {"ty": "nat", "name": "i"},
+     {"ty": "nat", "name": "j"}],
+    "name": "Examples.Collections.anyBig",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "array_any",
+       "k": "prim",
+       "args":
+       [{"name": "xs", "k": "var"},
+        {"ret": "bool",
+         "params": [{"ty": "nat", "name": "x"}],
+         "k": "lambda",
+         "body":
+         [{"value":
+           {"op": "nat_lt",
+            "k": "prim",
+            "args":
+            [{"lit": {"value": "9", "k": "nat"}, "k": "lit"},
+             {"name": "x", "k": "var"}]},
+           "k": "return"}]},
+        {"name": "i", "k": "var"},
+        {"name": "j", "k": "var"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 40, "file": "Examples/Collections.lean", "col": 1},
+    "ret": {"of": "nat", "k": "array"},
+    "params":
+    [{"ty": {"of": "nat", "k": "array"}, "name": "xs"},
+     {"ty": "nat", "name": "i"},
+     {"ty": "nat", "name": "j"}],
+    "name": "Examples.Collections.evens",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "array_filter",
+       "k": "prim",
+       "args":
+       [{"ret": "bool",
+         "params": [{"ty": "nat", "name": "x"}],
+         "k": "lambda",
+         "body":
+         [{"value":
+           {"op": "nat_eq",
+            "k": "prim",
+            "args":
+            [{"op": "nat_mod",
+              "k": "prim",
+              "args":
+              [{"name": "x", "k": "var"},
+               {"lit": {"value": "2", "k": "nat"}, "k": "lit"}]},
+             {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]},
+           "k": "return"}]},
+        {"name": "xs", "k": "var"},
+        {"name": "i", "k": "var"},
+        {"name": "j", "k": "var"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 41, "file": "Examples/Collections.lean", "col": 1},
+    "ret": {"of": "nat", "k": "array"},
+    "params":
+    [{"ty": {"of": "nat", "k": "array"}, "name": "xs"},
+     {"ty": "nat", "name": "i"},
+     {"ty": "nat", "name": "j"}],
+    "name": "Examples.Collections.slice",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "array_extract",
+       "k": "prim",
+       "args":
+       [{"name": "xs", "k": "var"},
+        {"name": "i", "k": "var"},
+        {"name": "j", "k": "var"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 42, "file": "Examples/Collections.lean", "col": 1},
+    "ret": {"of": "nat", "k": "array"},
+    "params":
+    [{"ty": {"of": "nat", "k": "array"}, "name": "xs"},
+     {"ty": "nat", "name": "i"}],
+    "name": "Examples.Collections.bump",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "array_modify",
+       "k": "prim",
+       "args":
+       [{"name": "xs", "k": "var"},
+        {"name": "i", "k": "var"},
+        {"ret": "nat",
+         "params": [{"ty": "nat", "name": "x"}],
+         "k": "lambda",
+         "body":
+         [{"value":
+           {"op": "nat_add",
+            "k": "prim",
+            "args":
+            [{"name": "x", "k": "var"},
+             {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
+           "k": "return"}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 43, "file": "Examples/Collections.lean", "col": 1},
+    "ret": {"of": "nat", "k": "array"},
+    "params":
+    [{"ty": {"of": "nat", "k": "array"}, "name": "xs"},
+     {"ty": "nat", "name": "i"}],
+    "name": "Examples.Collections.dropAt",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "array_erase_idx_bang",
+       "k": "prim",
+       "args": [{"name": "xs", "k": "var"}, {"name": "i", "k": "var"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 44, "file": "Examples/Collections.lean", "col": 1},
+    "ret": {"of": "nat", "k": "option"},
+    "params": [{"ty": {"of": "nat", "k": "array"}, "name": "xs"}],
+    "name": "Examples.Collections.lastOf",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "list_last", "k": "prim", "args": [{"name": "xs", "k": "var"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 45, "file": "Examples/Collections.lean", "col": 1},
+    "ret": "nat",
+    "params":
+    [{"ty": {"of": "nat", "k": "array"}, "name": "xs"},
+     {"ty": "nat", "name": "i"}],
+    "name": "Examples.Collections.getOr",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "array_get_d",
+       "k": "prim",
+       "args":
+       [{"name": "xs", "k": "var"},
+        {"name": "i", "k": "var"},
+        {"lit": {"value": "99", "k": "nat"}, "k": "lit"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 47, "file": "Examples/Collections.lean", "col": 1},
+    "ret": {"of": "nat", "k": "list"},
+    "params": [{"ty": {"of": "nat", "k": "list"}, "name": "xs"}],
+    "name": "Examples.Collections.sortDesc",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "list_merge_sort",
+       "k": "prim",
+       "args":
+       [{"name": "xs", "k": "var"},
+        {"ret": "bool",
+         "params": [{"ty": "nat", "name": "x1"}, {"ty": "nat", "name": "x2"}],
+         "k": "lambda",
+         "body":
+         [{"value":
+           {"op": "nat_le",
+            "k": "prim",
+            "args": [{"name": "x2", "k": "var"}, {"name": "x1", "k": "var"}]},
+           "k": "return"}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 48, "file": "Examples/Collections.lean", "col": 1},
+    "ret": {"of": {"snd": "string", "k": "prod", "fst": "nat"}, "k": "list"},
+    "params":
+    [{"ty": {"of": {"snd": "string", "k": "prod", "fst": "nat"}, "k": "list"},
+      "name": "xs"}],
+    "name": "Examples.Collections.sortByKey",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "list_merge_sort",
+       "k": "prim",
+       "args":
+       [{"name": "xs", "k": "var"},
+        {"ret": "bool",
+         "params":
+         [{"ty": {"snd": "string", "k": "prod", "fst": "nat"}, "name": "a"},
+          {"ty": {"snd": "string", "k": "prod", "fst": "nat"}, "name": "b"}],
+         "k": "lambda",
+         "body":
+         [{"value":
+           {"op": "nat_le",
+            "k": "prim",
+            "args":
+            [{"op": "prod_fst",
+              "k": "prim",
+              "args": [{"name": "a", "k": "var"}]},
+             {"op": "prod_fst",
+              "k": "prim",
+              "args": [{"name": "b", "k": "var"}]}]},
+           "k": "return"}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 51, "file": "Examples/Collections.lean", "col": 1},
+    "ret": {"of": {"snd": "string", "k": "prod", "fst": "nat"}, "k": "list"},
+    "params":
+    [{"ty": {"of": {"snd": "string", "k": "prod", "fst": "nat"}, "k": "list"},
+      "name": "xs"}],
+    "name": "Examples.Collections.sortStrict",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "list_merge_sort",
+       "k": "prim",
+       "args":
+       [{"name": "xs", "k": "var"},
+        {"ret": "bool",
+         "params":
+         [{"ty": {"snd": "string", "k": "prod", "fst": "nat"}, "name": "a"},
+          {"ty": {"snd": "string", "k": "prod", "fst": "nat"}, "name": "b"}],
+         "k": "lambda",
+         "body":
+         [{"value":
+           {"op": "nat_lt",
+            "k": "prim",
+            "args":
+            [{"op": "prod_fst",
+              "k": "prim",
+              "args": [{"name": "a", "k": "var"}]},
+             {"op": "prod_fst",
+              "k": "prim",
+              "args": [{"name": "b", "k": "var"}]}]},
+           "k": "return"}]}]},
+      "k": "return"}]}]},
  {"types":
   [{"params": [],
     "name": "Examples.Lib.Order",

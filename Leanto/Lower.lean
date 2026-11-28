@@ -60,7 +60,19 @@ def prims : List (Name × String) := [
   (``Array.empty, "array_empty"),
   (``Array.toList, "array_to_list"), (``List.toArray, "array_to_list"),
   (``Array.toListAppend, "list_append"), (``List.toArrayAux, "array_to_list_aux"),
-  (``Array.getInternal, "array_get")
+  (``Array.getInternal, "array_get"),
+  -- `Array` library functions are written over `Id` monads (`anyM`,
+  -- `foldlM`), so they get native mappings. Those with `start`/`stop`
+  -- arguments take them as the last two.
+  (``Array.map, "list_map"), (``Array.append, "list_append"), (``Array.isEmpty, "list_is_empty"),
+  (``Array.reverse, "list_reverse"), (``Array.back?, "list_last"),
+  (``Array.all, "array_all"), (``Array.any, "array_any"), (``Array.foldl, "array_foldl"),
+  (``Array.filter, "array_filter"), (``Array.extract, "array_extract"),
+  (``Array.modify, "array_modify"), (``Array.eraseIdx!, "array_erase_idx_bang"),
+  (``Array.eraseIdx, "list_erase_idx"), (``Array.eraseIdxIfInBounds, "list_erase_idx"),
+  (``Array.replicate, "list_replicate"), (``Array.range, "list_range"),
+  (``Array.getD, "array_get_d"),
+  (``List.mergeSort, "list_merge_sort")
 ]
 
 /-- `Int` primitives (arbitrary precision; `/` and `%` are Euclidean). -/
@@ -93,14 +105,56 @@ def casts : List (Name × Nat) :=
 def primOf? (n : Name) : Option String :=
   prims.lookup n <|> intPrims.lookup n <|> uintPrims.lookup n
 
+/-! ### `Std.HashMap`
+
+A `Std.HashMap` with a key of a builtin type is a native map (`ReadonlyMap`
+in TS), whose keys compare by value. Its `BEq`/`Hashable` instance arguments
+are dropped. Operations whose result depends on the order of the entries
+(`toList`, `fold`, `keys`, iteration) are rejected: that order comes from
+Lean's bucket layout and hash functions, which the generated code does not
+reproduce. -/
+
+/-- Key types of a native map. -/
+def mapKeyTypes : List Name := [``Nat, ``Int, ``String, ``Bool, ``UInt8, ``UInt16, ``UInt32, ``UInt64]
+
+/-- `Std.HashMap` operations with a native primitive. -/
+def mapPrims : List (Name × String) := [
+  (``Std.HashMap.insert, "map_insert"), (``Std.HashMap.get?, "map_get"),
+  (``Std.HashMap.getD, "map_get_d"), (``Std.HashMap.contains, "map_contains"),
+  (``Std.HashMap.erase, "map_erase"), (``Std.HashMap.size, "map_size"),
+  (``Std.HashMap.isEmpty, "map_is_empty"), (``Std.HashMap.insertIfNew, "map_insert_if_new"),
+  (``Std.HashMap.alter, "map_alter"), (``Std.HashMap.modify, "map_modify"),
+  -- what the `GetElem?` and `Membership` instances (`m[k]?`, `m[k]`, `k ∈ m`)
+  -- inline to; their map argument is the map itself, seen through
+  -- `HashMap.inner`, `DHashMap.inner` and a `Subtype`
+  (``Std.DHashMap.Internal.Raw₀.Const.get?, "map_get"),
+  (``Std.DHashMap.Internal.Raw₀.Const.get, "map_get_present"),
+  (``Std.DHashMap.Internal.Raw₀.Const.getD, "map_get_d"),
+  (``Std.DHashMap.Internal.Raw₀.contains, "map_contains")]
+
+/-- `Std.HashMap` operations rejected because their result depends on the
+order of the entries. -/
+def mapOrdered : List Name := [``Std.HashMap.toList, ``Std.HashMap.toArray, ``Std.HashMap.fold,
+  ``Std.HashMap.foldM, ``Std.HashMap.keys, ``Std.HashMap.keysArray, ``Std.HashMap.values,
+  ``Std.HashMap.valuesArray, ``Std.HashMap.forM, ``Std.HashMap.forIn, ``Std.HashMap.partition]
+
+/-- Types that only exist inside Lean's hash table implementation. A `let` of
+one of them feeds `Std.HashMap.mk`, which only appears where `{}` (or
+`emptyWithCapacity`) was inlined: the whole construction is the empty map. -/
+def isHashMapInternal (ty : Expr) : Bool :=
+  (ty.find? fun e => match e.constName? with
+    | some n => (`Std.DHashMap).isPrefixOf n
+    | none => false).isSome
+
 /-- Library functions with a type class argument that map to a primitive when
 instantiated at one of the given builtin types. Their instance arguments are
 dropped. -/
 def typedPrims : List (Name × List Name × String) := [
   (``List.sum, [``Nat, ``Int], "list_sum"),
   (``List.contains, [``Nat, ``Int, ``String, ``Bool], "list_contains"),
+  (``Array.contains, [``Nat, ``Int, ``String, ``Bool], "list_contains"),
   (``List.elem, [``Nat, ``Int, ``String, ``Bool], "list_elem")
-]
+] ++ mapPrims.map fun (n, op) => (n, mapKeyTypes, op)
 
 /-- The typed primitive for `n` applied to `args`, if any. -/
 def typedPrimOf? (n : Name) (args : Array (Arg .pure)) : Option String := do
@@ -111,7 +165,7 @@ def typedPrimOf? (n : Name) (args : Array (Arg .pure)) : Option String := do
 
 /-- Primitives that build an `Option` of a type argument: instantiating one
 with a nullable type would collapse `some none` to `none`. -/
-def optionPrims : List String := ["list_find", "list_head", "list_last", "option_map"]
+def optionPrims : List String := ["list_find", "list_head", "list_last", "option_map", "map_get"]
 
 /-- Effectful types, rejected in exported code (§3.6). -/
 def effectTypes : List Name :=
@@ -270,6 +324,10 @@ partial def lowerTy (fvars : Std.HashMap FVarId String) (bvars : List String) (e
       return .option (← go a)
     | ``Except, #[x, a] => return .except (← go x) (← go a)
     | ``Prod, #[a, b] => return .prod (← go a) (← go b)
+    | ``Std.HashMap, #[k, v, _, _] =>
+      unless k.getAppFn.constName?.any mapKeyTypes.contains do
+        throwError "`Std.HashMap` with keys of type `{k}` is not supported yet: generated maps compare keys by value, so keys must be `Nat`, `Int`, `String`, `Bool` or `UIntN`"
+      return .map (← go k) (← go v)
     | ``lcErased, _ => throwError "proofs and propositions have no runtime type"
     | ``lcAny, _ => throwError "type depends on a value (dependent types are not supported)"
     | ``Float, _ | ``Float32, _ => throwError "`Float` is not supported: use `Int` cents or fixed-point"
@@ -487,6 +545,7 @@ def lowerConst (n : Name) (args : Array (Arg .pure)) : FnM IR.Expr := do
   | ``Except.ok => prim "except_ok"
   | ``Except.error => prim "except_error"
   | ``Array.mk => prim "array_to_list"
+  | ``Std.HashMap.mk => return .prim "map_empty" []
   | _ => do
   if let some op := typedPrimOf? n args then return .prim op vargs
   if let some i := casts.lookup n then
@@ -498,6 +557,14 @@ def lowerConst (n : Name) (args : Array (Arg .pure)) : FnM IR.Expr := do
           if nullable t then
             throwError "`{n}` with type argument `{t}` is not supported yet: the resulting `Option` would collapse (`some none = none`)"
     return ← applyConst n args (.prim op)
+  if (`Std.HashMap).isPrefixOf n || (`Std.DHashMap).isPrefixOf n then
+    let key := args[0]?.bind fun | .type t _ => some t | _ => none
+    if let some k := key then
+      unless k.getAppFn.constName?.any mapKeyTypes.contains do
+        throwError "`{n}` on keys of type `{k}` is not supported yet: generated maps compare keys by value, so keys must be `Nat`, `Int`, `String`, `Bool` or `UIntN`"
+    if mapOrdered.contains n then
+      throwError "`{n}` is not supported: its result depends on the order of the map's entries, which comes from Lean's hash table layout. Iterate over a list of the keys instead (e.g. `peers.map (m.getD · d)`)"
+    throwError "`{n}` has no native mapping yet; supported on `Std.HashMap`: `insert`, `get?`/`m[k]?`, `getD`, `contains`/`∈`, `erase`, `size`, `isEmpty`, `insertIfNew`, `alter`, `modify`"
   if isExtern env n then
     throwError "`{n}` is implemented natively in Lean (`@[extern]`) and has no leanto primitive yet"
   match env.find? n with
@@ -557,12 +624,26 @@ partial def lowerCode (c : Code .pure) : FnM (List Stmt) := do
                                  tys := st.tys.insert decl.fvarId .bool }
       lowerCode k
     | v =>
+      -- the inside of a map (`m.inner`, `⟨m.inner.inner, _⟩`) is the map
+      if isHashMapInternal decl.type then
+        let src? : Option FVarId := match v with
+          | .proj _ 0 s _ => some s
+          | .const ``Subtype.mk _ args _ => args.findSome? fun | .fvar id => some id | _ => none
+          | _ => none
+        if let some s := src? then
+          if let some n := (← get).names[s]? then
+            modify fun st => { st with names := st.names.insert decl.fvarId n,
+                                       tys := st.tys.insert decl.fvarId (st.tys[s]?.getD .unit) }
+            return (← lowerCode k)
       if decl.type.isErased then
         modify fun s => { s with erased := s.erased.insert decl.fvarId }
         return (← lowerCode k)
       let e ← lowerLetValue v
       let t ← ty decl.type
       let n ← bind decl.fvarId decl.binderName t
+      -- an empty map has no element type of its own: keep the typed `let`
+      if e matches .prim "map_empty" _ then
+        modify fun s => { s with temps := s.temps.erase n }
       return .let_ n t e :: (← lowerCode k)
   | .fun decl k _ =>
     let t ← ty (← LCNF.instantiateForall decl.type (decl.params.map (mkFVar ·.fvarId)))
@@ -765,8 +846,11 @@ or another such `let`, it is dropped: some (`OfNat Nat n`) have no runtime
 type at all. -/
 
 structure InstScan where
-  /-- `let`s whose type is a type class, with the variables their value uses. -/
+  /-- `let`s whose type is a type class or a hash map internal, with the
+  variables their value uses. -/
   classLets : Std.HashMap FVarId (Array FVarId) := {}
+  /-- The type class ones. -/
+  instLets : Std.HashSet FVarId := {}
   /-- Variables used other than as droppable instance arguments. -/
   uses : Std.HashSet FVarId := {}
 
@@ -782,15 +866,18 @@ partial def scanInsts (c : Code .pure) : StateRefT InstScan CoreM Unit := do
       | .fvar f args => #[f] ++ fvarsOf args
       | .proj _ _ s _ => #[s]
       | _ => #[]
-    if (← isClass? decl.type).isSome then
-      modify fun s => { s with classLets := s.classLets.insert decl.fvarId deps }
+    let isInst := (← isClass? decl.type).isSome
+    if isInst || isHashMapInternal decl.type then
+      modify fun s => { s with classLets := s.classLets.insert decl.fvarId deps,
+                               instLets := if isInst then s.instLets.insert decl.fvarId else s.instLets }
     else
       match decl.value with
+      | .const ``Std.HashMap.mk _ _ _ => pure ()
       | .const n _ args _ =>
         if (typedPrimOf? n args).isSome then
           -- instance arguments are not uses; the others are
-          let cls := (← get).classLets
-          use (deps.filter (!cls.contains ·))
+          let insts := (← get).instLets
+          use (deps.filter (!insts.contains ·))
         else use deps
       | _ => use deps
     scanInsts k

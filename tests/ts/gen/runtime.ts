@@ -115,6 +115,12 @@ export function eraseIdx<A>(xs: readonly A[], i: bigint): readonly A[] {
   return out;
 }
 
+/** `Array.eraseIdx!`: out of range, Lean panics (a message, then continues)
+and returns `default`, the empty array; here it returns the empty array. */
+export function eraseIdxBang<A>(xs: readonly A[], i: bigint): readonly A[] {
+  return i < BigInt(xs.length) ? eraseIdx(xs, i) : [];
+}
+
 /** `List.range n` = `[0, …, n-1]`. */
 export function range(n: bigint): readonly bigint[] {
   return Array.from({ length: Number(n) }, (_, i) => BigInt(i));
@@ -135,6 +141,104 @@ export function arraySet<A>(xs: readonly A[], i: bigint, v: A): readonly A[] {
   if (i >= BigInt(xs.length)) return xs;
   const out = xs.slice();
   out[Number(i)] = v;
+  return out;
+}
+
+// `Std.HashMap` with keys of a builtin type (compared by value). Every update
+// returns a new map; the argument is never modified.
+
+export function mapEmpty<K, V>(): ReadonlyMap<K, V> {
+  return new Map<K, V>();
+}
+
+export function mapInsert<K, V>(m: ReadonlyMap<K, V>, k: K, v: V): ReadonlyMap<K, V> {
+  const out = new Map(m);
+  out.set(k, v);
+  return out;
+}
+
+export function mapInsertIfNew<K, V>(m: ReadonlyMap<K, V>, k: K, v: V): ReadonlyMap<K, V> {
+  return m.has(k) ? m : mapInsert(m, k, v);
+}
+
+/** `m.getD k d`; correct for any `V`, including nullable ones. */
+export function mapGetD<K, V>(m: ReadonlyMap<K, V>, k: K, d: V): V {
+  return m.has(k) ? (m.get(k) as V) : d;
+}
+
+export function mapErase<K, V>(m: ReadonlyMap<K, V>, k: K): ReadonlyMap<K, V> {
+  if (!m.has(k)) return m;
+  const out = new Map(m);
+  out.delete(k);
+  return out;
+}
+
+/** `m.alter k f`. `V` is never nullable (leanto rejects nested `Option`). */
+export function mapAlter<K, V>(m: ReadonlyMap<K, V>, k: K, f: (v: V | null) => V | null): ReadonlyMap<K, V> {
+  const v = f(m.has(k) ? (m.get(k) as V) : null);
+  return v === null ? mapErase(m, k) : mapInsert(m, k, v);
+}
+
+export function mapModify<K, V>(m: ReadonlyMap<K, V>, k: K, f: (v: V) => V): ReadonlyMap<K, V> {
+  return m.has(k) ? mapInsert(m, k, f(m.get(k) as V)) : m;
+}
+
+// `Array` functions with a `start`/`stop` range: `stop` is clamped to the
+// size, and an empty range does nothing.
+
+export function arrayFoldl<A, B>(f: (b: B, a: A) => B, init: B, xs: readonly A[], start: bigint, stop: bigint): B {
+  const end = Math.min(Number(stop), xs.length);
+  let acc = init;
+  for (let i = Number(start); i < end; i++) acc = f(acc, xs[i]!);
+  return acc;
+}
+
+export function arrayAny<A>(xs: readonly A[], p: (a: A) => boolean, start: bigint, stop: bigint): boolean {
+  const end = Math.min(Number(stop), xs.length);
+  for (let i = Number(start); i < end; i++) if (p(xs[i]!)) return true;
+  return false;
+}
+
+export function arrayAll<A>(xs: readonly A[], p: (a: A) => boolean, start: bigint, stop: bigint): boolean {
+  return !arrayAny(xs, (a) => !p(a), start, stop);
+}
+
+export function arrayFilter<A>(p: (a: A) => boolean, xs: readonly A[], start: bigint, stop: bigint): readonly A[] {
+  const end = Math.min(Number(stop), xs.length);
+  const out: A[] = [];
+  for (let i = Number(start); i < end; i++) if (p(xs[i]!)) out.push(xs[i]!);
+  return out;
+}
+
+/** `Array.modify`: out of range leaves the array unchanged. */
+export function arrayModify<A>(xs: readonly A[], i: bigint, f: (a: A) => A): readonly A[] {
+  if (i >= BigInt(xs.length)) return xs;
+  const out = xs.slice();
+  out[Number(i)] = f(xs[Number(i)]!);
+  return out;
+}
+
+export function arrayGetD<A>(xs: readonly A[], i: bigint, d: A): A {
+  return i < BigInt(xs.length) ? xs[Number(i)]! : d;
+}
+
+/** `List.mergeSort`, the same algorithm as Lean's (so the result is the same
+even when `le` is not a total preorder): split after `(n + 1) / 2`, merge
+taking from the left when `le x y`. Stable. */
+export function mergeSort<A>(xs: readonly A[], le: (a: A, b: A) => boolean): readonly A[] {
+  if (xs.length < 2) return xs;
+  const mid = Math.floor((xs.length + 1) / 2);
+  const l = mergeSort(xs.slice(0, mid), le);
+  const r = mergeSort(xs.slice(mid), le);
+  const out: A[] = [];
+  let i = 0;
+  let j = 0;
+  while (i < l.length && j < r.length) {
+    if (le(l[i]!, r[j]!)) out.push(l[i++]!);
+    else out.push(r[j++]!);
+  }
+  while (i < l.length) out.push(l[i++]!);
+  while (j < r.length) out.push(r[j++]!);
   return out;
 }
 
