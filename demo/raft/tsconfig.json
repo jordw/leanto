@@ -1,0 +1,10 @@
+{
+  // Compiles the committed generated TypeScript (tests/ts/gen) for Raft into
+  // one AMD file; demo/raft/build inlines it into the page with loader.js.
+  "compilerOptions": {
+    "target": "es2022", "module": "amd", "outFile": "../../.lake/demo/raft.amd.js",
+    "rewriteRelativeImportExtensions": true, "strict": true, "skipLibCheck": true,
+    "rootDir": "../../tests/ts/gen", "types": []
+  },
+  "files": ["../../tests/ts/gen/Examples/Raft.ts"]
+}

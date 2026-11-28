@@ -1,0 +1,513 @@
+<title>Raft Cluster Console</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: an operator's console. The ring is the instrument; panels beside it
+   read out what the generated code decided. Role colours are the only loud ink. */
+:root {
+  --bg: #f3f4f1;
+  --panel: #fbfbf9;
+  --ink: #1d2422;
+  --muted: #5c6763;
+  --rule: #d4d9d5;
+  --leader: #0f766e;
+  --candidate: #b45309;
+  --follower: #64748b;
+  --good: #15803d;
+  --bad: #b91c1c;
+  --vote: #b45309;
+  --append: #0f766e;
+  --reply: #5eaaa2;
+  --sideB: #e8e1f3;
+  --term-l: 46%;
+  --term-s: 42%;
+  --font-sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #121615; --panel: #181d1c; --ink: #e3e8e5; --muted: #95a39e; --rule: #2c3533;
+    --leader: #2dd4bf; --candidate: #f59e0b; --follower: #94a3b8; --good: #4ade80; --bad: #f87171;
+    --vote: #f59e0b; --append: #2dd4bf; --reply: #6aa9a2; --sideB: #2a2438; --term-l: 58%; --term-s: 45%;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #121615; --panel: #181d1c; --ink: #e3e8e5; --muted: #95a39e; --rule: #2c3533;
+  --leader: #2dd4bf; --candidate: #f59e0b; --follower: #94a3b8; --good: #4ade80; --bad: #f87171;
+  --vote: #f59e0b; --append: #2dd4bf; --reply: #6aa9a2; --sideB: #2a2438; --term-l: 58%; --term-s: 45%;
+  color-scheme: dark;
+}
+body {
+  background: var(--bg); color: var(--ink); font-family: var(--font-sans); font-size: 14px; line-height: 1.5;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 20px 40px;
+}
+.wrap { max-width: 1180px; margin: 0 auto; display: grid; gap: 18px; }
+header { display: grid; gap: 6px; }
+h1 { font-size: 1.55rem; font-weight: 700; letter-spacing: -0.01em; margin: 0; text-wrap: balance; }
+.lede { color: var(--muted); max-width: 70ch; margin: 0; }
+.lede code, .foot code { font-family: var(--font-mono); font-size: 0.92em; color: var(--ink); }
+.label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); font-weight: 600; }
+.mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+
+.top { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+@media (max-width: 860px) { .top { grid-template-columns: minmax(0, 1fr); } }
+.panel { background: var(--panel); border: 1px solid var(--rule); border-radius: 8px; padding: 14px; display: grid; gap: 12px; min-width: 0; }
+
+.ringbox { position: relative; }
+#ring { width: 100%; height: auto; display: block; max-width: 100%; aspect-ratio: 1; }
+#ring text { font-family: var(--font-mono); fill: var(--ink); }
+.node-g { cursor: pointer; outline: none; }
+.node-g:focus-visible .node-ring { stroke: var(--ink); stroke-width: 3; }
+.statusline { display: flex; flex-wrap: wrap; gap: 6px 16px; color: var(--muted); }
+.statusline b { color: var(--ink); font-weight: 600; }
+
+.popover { position: absolute; z-index: 5; background: var(--panel); border: 1px solid var(--rule); border-radius: 8px;
+  padding: 8px; display: grid; gap: 4px; min-width: 190px; box-shadow: 0 6px 24px rgb(0 0 0 / 0.18); }
+.popover .label { padding: 2px 6px; }
+
+.controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+button, select, input {
+  font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--rule); border-radius: 6px; padding: 6px 10px;
+}
+button { cursor: pointer; font-weight: 500; }
+button:hover { border-color: var(--muted); }
+button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--leader); outline-offset: 1px; }
+button.primary { background: var(--leader); border-color: var(--leader); color: var(--panel); }
+.popover button { text-align: left; background: transparent; border-color: transparent; }
+.popover button:hover { background: var(--bg); }
+input#seed { width: 9ch; font-family: var(--font-mono); }
+.field { display: flex; gap: 6px; align-items: center; color: var(--muted); }
+
+.checks { display: grid; gap: 6px; }
+.check { display: grid; grid-template-columns: 14px 1fr auto; gap: 10px; align-items: baseline; }
+.light { width: 10px; height: 10px; border-radius: 50%; background: var(--good); align-self: center; }
+.light.bad { background: var(--bad); }
+.check .what { color: var(--muted); font-size: 12.5px; }
+.check .state { font-family: var(--font-mono); font-size: 12px; color: var(--good); }
+.check .state.bad { color: var(--bad); }
+
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { font-family: var(--font-mono); font-size: 12px; border-radius: 999px; padding: 2px 8px; border: 1px solid; }
+
+.bottom { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+@media (max-width: 860px) { .bottom { grid-template-columns: minmax(0, 1fr); } }
+.logs { display: grid; gap: 8px; }
+.logrow { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: 10px; align-items: center; }
+.logwho { font-family: var(--font-mono); font-size: 12.5px; display: flex; gap: 6px; align-items: baseline; white-space: nowrap; }
+.cells { display: flex; gap: 2px; overflow-x: auto; padding-bottom: 2px; min-width: 0; }
+.cell { flex: 0 0 auto; width: 15px; height: 20px; border-radius: 2px; border: 1.5px solid; box-sizing: border-box; }
+.more { font-family: var(--font-mono); font-size: 11px; color: var(--muted); align-self: center; padding-right: 4px; }
+
+table { border-collapse: collapse; width: 100%; font-size: 12.5px; }
+th { text-align: left; font-weight: 600; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; padding: 4px 6px; border-bottom: 1px solid var(--rule); }
+td { padding: 4px 6px; border-bottom: 1px solid var(--rule); font-family: var(--font-mono); font-variant-numeric: tabular-nums; vertical-align: middle; }
+td button { padding: 2px 8px; font-size: 12px; }
+.tablebox { overflow-x: auto; }
+.feed { display: grid; gap: 3px; font-family: var(--font-mono); font-size: 12px; color: var(--muted); max-height: 15rem; overflow-y: auto; }
+.feed .ev b { color: var(--ink); font-weight: 500; }
+.feed .ev.note b { color: var(--leader); }
+.feed .ev.warn b { color: var(--candidate); }
+
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; vertical-align: 0; }
+.foot { color: var(--muted); font-size: 12.5px; max-width: 80ch; display: grid; gap: 6px; }
+.banner { border: 1px solid var(--bad); color: var(--bad); border-radius: 8px; padding: 8px 12px; font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <span class="label">leanto demo · generated from <span class="mono">Examples/Raft.lean</span></span>
+    <h1>Raft Cluster Console</h1>
+    <p class="lede">Five Raft nodes running the TypeScript that leanto generated from a Lean model. Every protocol decision on this page (votes, elections, log replication, commit) and every safety check is generated code. The page itself only schedules events and draws. Click a node to time it out, crash it or move it across a partition; deliver or drop packets by hand.</p>
+  </header>
+
+  <div id="banner" class="banner" hidden></div>
+
+  <div class="top">
+    <section class="panel ringbox" aria-label="Cluster">
+      <svg id="ring" viewBox="0 0 520 520" role="img" aria-label="Five Raft nodes on a ring, with packets in flight between them"></svg>
+      <div class="statusline mono" id="status"></div>
+      <div id="popover" class="popover" hidden></div>
+    </section>
+
+    <div style="display:grid; gap:18px; min-width:0">
+      <section class="panel" aria-label="Controls">
+        <div class="controls">
+          <button id="play" class="primary">Pause</button>
+          <button id="step">Step</button>
+          <label class="field" for="speed">Speed
+            <select id="speed">
+              <option value="2">2 steps/s</option>
+              <option value="6" selected>6 steps/s</option>
+              <option value="15">15 steps/s</option>
+              <option value="40">40 steps/s</option>
+            </select>
+          </label>
+        </div>
+        <div class="controls">
+          <label class="field" for="preset">Network
+            <select id="preset">
+              <option value="calm">Calm: no loss</option>
+              <option value="lossy" selected>Lossy: 10% drops, 5% duplicates</option>
+              <option value="chaos">Chaos: crashes and partitions</option>
+            </select>
+          </label>
+          <label class="field" for="seed">Seed <input id="seed" type="number" min="0" value="7"></label>
+          <button id="reset">Restart run</button>
+        </div>
+        <div class="controls">
+          <button id="request">Send client request</button>
+          <button id="heartbeat">Heartbeat from leaders</button>
+          <button id="heal">Heal partition</button>
+        </div>
+      </section>
+
+      <section class="panel" aria-label="Safety checks">
+        <span class="label">Safety checks (generated from the Lean checkers)</span>
+        <div class="checks" id="checks"></div>
+      </section>
+
+      <section class="panel" aria-label="Leaders by term">
+        <span class="label">Elections won, by term</span>
+        <div class="chips" id="leaders"></div>
+      </section>
+    </div>
+  </div>
+
+  <div class="bottom">
+    <section class="panel" aria-label="Logs">
+      <span class="label">Logs · filled = committed, outlined = not yet committed, colour = term</span>
+      <div class="logs" id="logs"></div>
+    </section>
+    <div style="display:grid; gap:18px; min-width:0">
+      <section class="panel" aria-label="Packets in flight">
+        <span class="label" id="inflightLabel">Packets in flight</span>
+        <div class="tablebox"><table>
+          <thead><tr><th>Route</th><th>Message</th><th></th></tr></thead>
+          <tbody id="inflight"></tbody>
+        </table></div>
+      </section>
+      <section class="panel" aria-label="Events">
+        <span class="label">What just happened</span>
+        <div class="feed" id="feed"></div>
+      </section>
+    </div>
+  </div>
+
+  <footer class="foot">
+    <span>Auto-play runs <code>Cluster.tick</code>, the seeded scheduler from the same Lean file, so a seed replays the same run. Manual actions step off that schedule. The scheduler and protocol are checked in CI against 180 runs computed by Lean itself, in TypeScript, Ruby, Python, Java and Go.</span>
+    <span>The Lean model has no proof yet for Raft; the four checks above are runtime checks over each run. (Paxos agreement, in the same repo, is proved.)</span>
+  </footer>
+</div>
+
+<script>/*LOADER*/</script>
+<script>/*BUNDLE*/</script>
+<script>
+(function () {
+  "use strict";
+  const R = amdRequire("Examples/Raft");
+  const PRESETS = {
+    calm:  { size: 5n, timeoutPct: 3n, heartbeatPct: 8n, clientPct: 6n, crashPct: 0n, partitionPct: 0n, dropPct: 0n, dupPct: 0n },
+    lossy: { size: 5n, timeoutPct: 3n, heartbeatPct: 8n, clientPct: 5n, crashPct: 0n, partitionPct: 0n, dropPct: 10n, dupPct: 5n },
+    chaos: { size: 5n, timeoutPct: 3n, heartbeatPct: 8n, clientPct: 5n, crashPct: 1n, partitionPct: 1n, dropPct: 10n, dupPct: 5n },
+  };
+  const N = 5, CX = 260, CY = 260, RAD = 185, NODE_R = 38;
+  const $ = (id) => document.getElementById(id);
+  const svgNS = "http://www.w3.org/2000/svg";
+  const num = (b) => Number(b);
+
+  let cfg = PRESETS.lossy, cluster, playing = true, timer = null, feed = [];
+  // packet object -> visual state; identity is the object reference (the generated code never copies packets)
+  let vis = new Map();
+  let ghosts = []; // packets leaving: { p, kind: "deliver" | "drop", t0, from }
+
+  function pos(i) {
+    const a = -Math.PI / 2 + (2 * Math.PI * i) / N;
+    return [CX + RAD * Math.cos(a), CY + RAD * Math.sin(a)];
+  }
+  function css(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+  function termColor(t) {
+    const h = (num(t) * 67 + 170) % 360;
+    return `hsl(${h} ${css("--term-s")} ${css("--term-l")})`;
+  }
+  function roleColor(r) { return css(r === "leader" ? "--leader" : r === "candidate" ? "--candidate" : "--follower"); }
+  function msgColor(m) {
+    if (m.tag === "requestVote") return css("--vote");
+    if (m.tag === "vote") return m.granted ? css("--good") : css("--follower");
+    if (m.tag === "appendEntries") return css("--append");
+    return css("--reply");
+  }
+  function describe(m) {
+    switch (m.tag) {
+      case "requestVote": return `RequestVote T${m.term} (last ${m.lastIndex}@T${m.lastTerm})`;
+      case "vote": return `Vote T${m.term} ${m.granted ? "granted" : "denied"}`;
+      case "appendEntries": return m.entries.length === 0
+        ? `Heartbeat T${m.term} (commit ${m.commit})`
+        : `AppendEntries T${m.term} +${m.entries.length} after ${m.prevIndex} (commit ${m.commit})`;
+      default: return `AppendReply T${m.term} ${m.success ? "ok" : "rejected"} @${m.index}`;
+    }
+  }
+  function partitioned(c) { return c.side.some((s) => s); }
+  function log(text, cls) {
+    feed.unshift({ text, cls, step: num(cluster.steps) });
+    if (feed.length > 40) feed.length = 40;
+  }
+
+  // ---- applying changes, and narrating them --------------------------------
+  function commitTo(next, how) {
+    const before = cluster;
+    const now = performance.now();
+    const after = new Set(next.inflight);
+    for (const p of before.inflight) {
+      if (!after.has(p)) {
+        const v = vis.get(p);
+        ghosts.push({ p, kind: next.delivered > before.delivered ? "deliver" : "drop", t0: now, from: v ? v.t : 0.6 });
+        vis.delete(p);
+      }
+    }
+    for (const p of next.inflight) if (!vis.has(p)) vis.set(p, { born: now, t: 0 });
+    narrate(before, next, how);
+    cluster = next;
+    render();
+  }
+  function narrate(a, b, how) {
+    if (how) log(how.text, how.cls);
+    if (b.dropped > a.dropped && !(how && how.dropped)) log("a packet was lost", "");
+    if (b.duplicated > a.duplicated) log("a packet was delivered and duplicated", "");
+    if (b.crashes > a.crashes) {
+      const i = b.nodes.findIndex((n, k) => n !== a.nodes[k]);
+      log(`<b>n${i} crashed and restarted</b> (keeps term, vote and log)`, "warn");
+    }
+    if (b.partitions > a.partitions) log(`<b>network partitioned</b> until step ${b.healAt}`, "warn");
+    if (partitioned(a) && !partitioned(b)) log("<b>partition healed</b>", "note");
+    for (let i = 0; i < N; i++) {
+      const x = a.nodes[i], y = b.nodes[i];
+      if (x === y) continue;
+      if (y.role === "candidate" && (x.role !== "candidate" || y.currentTerm !== x.currentTerm))
+        log(`<b>n${i} timed out</b> and asks for votes in term ${y.currentTerm}`, "warn");
+      if (y.role === "leader" && (x.role !== "leader" || y.currentTerm !== x.currentTerm))
+        log(`<b>n${i} won the election</b> for term ${y.currentTerm}`, "note");
+      if (y.commitIndex > x.commitIndex) log(`n${i} commits up to entry ${y.commitIndex}`, "");
+    }
+    if (b.requests > a.requests) log(`client request c${a.requests} accepted by the leader`, "");
+  }
+
+  // ---- actions -------------------------------------------------------------
+  function tick() { commitTo(R.Cluster_tick(cfg, cluster)); }
+  function timeoutNode(i) { commitTo(R.Cluster_apply(cluster, BigInt(i), { tag: "electionTimeout" }), { text: `you timed out n${i}`, cls: "" }); }
+  function crashNode(i) {
+    const nodes = cluster.nodes.map((n, k) => (k === i ? R.Node_restart(n) : n));
+    commitTo({ ...cluster, nodes, crashes: cluster.crashes + 1n });
+  }
+  function moveNode(i) {
+    const side = cluster.side.map((s, k) => (k === i ? !s : s));
+    commitTo({ ...cluster, side, healAt: 0n }, { text: `you moved n${i} to the ${side[i] ? "right" : "left"} side of the partition`, cls: "warn" });
+  }
+  function heal() {
+    if (!partitioned(cluster)) return;
+    commitTo({ ...cluster, side: cluster.side.map(() => false), healAt: 0n });
+  }
+  function request() {
+    const before = cluster.requests;
+    const next = R.Cluster_request(cluster, BigInt(Math.floor(Math.random() * N)));
+    if (next.requests === before) { log("no node believes it is leader: the request was lost", "warn"); render(); return; }
+    commitTo(next);
+  }
+  function heartbeat() { commitTo(R.Cluster_heartbeat(cluster), { text: "you asked every leader to send heartbeats", cls: "" }); }
+  function deliver(k, drop) {
+    const p = cluster.inflight[k];
+    const rest = cluster.inflight.filter((_, j) => j !== k);
+    const cut = cluster.side[num(p.src)] !== cluster.side[num(p.dst)];
+    if (drop || cut) {
+      commitTo({ ...cluster, inflight: rest, dropped: cluster.dropped + 1n },
+        { text: cut && !drop ? `n${p.src} → n${p.dst} cannot cross the partition: lost` : `you dropped ${describe(p.msg)} n${p.src} → n${p.dst}`, cls: "", dropped: true });
+    } else {
+      const next = R.Cluster_apply({ ...cluster, inflight: rest }, p.dst, { tag: "recv", p });
+      commitTo({ ...next, delivered: next.delivered + 1n }, { text: `you delivered ${describe(p.msg)} n${p.src} → n${p.dst}`, cls: "" });
+    }
+  }
+  function reset() {
+    const seed = BigInt(Math.max(0, Math.floor(Number($("seed").value) || 0)));
+    cfg = PRESETS[$("preset").value];
+    cluster = R.Cluster_init(cfg, seed);
+    vis = new Map(); ghosts = []; feed = [];
+    log(`new run: seed ${seed}, ${$("preset").selectedOptions[0].textContent.split(":")[0].toLowerCase()} network`, "note");
+    render();
+  }
+  function setPlaying(on) {
+    playing = on;
+    $("play").textContent = on ? "Pause" : "Play";
+    clearInterval(timer);
+    if (on) timer = setInterval(tick, 1000 / Number($("speed").value));
+  }
+
+  // ---- drawing ---------------------------------------------------------------
+  const ring = $("ring");
+  const layerSides = document.createElementNS(svgNS, "g");
+  const layerEdges = document.createElementNS(svgNS, "g");
+  const layerPackets = document.createElementNS(svgNS, "g");
+  const layerNodes = document.createElementNS(svgNS, "g");
+  ring.append(layerSides, layerEdges, layerPackets, layerNodes);
+
+  // faint chords between every pair: the network
+  for (let i = 0; i < N; i++) for (let j = i + 1; j < N; j++) {
+    const [x1, y1] = pos(i), [x2, y2] = pos(j);
+    const l = document.createElementNS(svgNS, "line");
+    Object.entries({ x1, y1, x2, y2 }).forEach(([k, v]) => l.setAttribute(k, v));
+    l.setAttribute("stroke", "var(--rule)"); l.setAttribute("stroke-width", "1");
+    layerEdges.append(l);
+  }
+  const nodeEls = [];
+  for (let i = 0; i < N; i++) {
+    const [x, y] = pos(i);
+    const g = document.createElementNS(svgNS, "g");
+    g.setAttribute("class", "node-g"); g.setAttribute("tabindex", "0"); g.setAttribute("role", "button");
+    g.innerHTML = `
+      <circle class="side-halo" cx="${x}" cy="${y}" r="${NODE_R + 12}" fill="var(--sideB)" opacity="0"></circle>
+      <circle class="node-ring" cx="${x}" cy="${y}" r="${NODE_R}" fill="var(--panel)" stroke-width="4"></circle>
+      <text x="${x}" y="${y - 8}" text-anchor="middle" font-size="17" font-weight="600">n${i}</text>
+      <text class="t-term" x="${x}" y="${y + 10}" text-anchor="middle" font-size="12"></text>
+      <text class="t-role" x="${x}" y="${y + NODE_R + 26}" text-anchor="middle" font-size="12"></text>
+      <circle class="crown" cx="${x + NODE_R * 0.72}" cy="${y - NODE_R * 0.72}" r="7" fill="var(--leader)" opacity="0"></circle>`;
+    g.addEventListener("click", (e) => openMenu(i, e));
+    g.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openMenu(i, e); } });
+    layerNodes.append(g);
+    nodeEls.push(g);
+  }
+
+  function openMenu(i, e) {
+    const pop = $("popover");
+    const n = cluster.nodes[i];
+    pop.innerHTML = `<span class="label">n${i} · ${n.role} · term ${n.currentTerm}</span>
+      <button data-a="timeout">Time out now (start an election)</button>
+      <button data-a="crash">Crash and restart</button>
+      <button data-a="move">Move across the partition</button>`;
+    const box = $("ring").getBoundingClientRect(), host = pop.parentElement.getBoundingClientRect();
+    const [x, y] = pos(i);
+    const sx = box.left - host.left + (x / 520) * box.width, sy = box.top - host.top + (y / 520) * box.height;
+    pop.style.left = Math.min(Math.max(8, sx - 95), host.width - 210) + "px";
+    pop.style.top = (sy + NODE_R * (box.width / 520) + 8) + "px";
+    pop.hidden = false;
+    pop.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
+      pop.hidden = true;
+      ({ timeout: timeoutNode, crash: crashNode, move: moveNode })[b.dataset.a](i);
+    }));
+    pop.querySelector("button").focus();
+    e.stopPropagation();
+  }
+  document.addEventListener("click", (e) => { if (!$("popover").contains(e.target)) $("popover").hidden = true; });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") $("popover").hidden = true; });
+
+  function render() {
+    const c = cluster;
+    // nodes
+    const part = partitioned(c);
+    for (let i = 0; i < N; i++) {
+      const n = c.nodes[i], g = nodeEls[i];
+      g.querySelector(".node-ring").setAttribute("stroke", roleColor(n.role));
+      g.querySelector(".t-term").textContent = `T${n.currentTerm} · ${n.log.length}`;
+      g.querySelector(".t-role").textContent = n.role;
+      g.querySelector(".t-role").setAttribute("fill", roleColor(n.role));
+      g.querySelector(".crown").setAttribute("opacity", n.role === "leader" ? "1" : "0");
+      g.querySelector(".side-halo").setAttribute("opacity", part && c.side[i] ? "1" : "0");
+      g.setAttribute("aria-label", `n${i}, ${n.role}, term ${n.currentTerm}, log length ${n.log.length}. Open actions.`);
+    }
+    // status
+    $("status").innerHTML = [
+      ["step", c.steps], ["delivered", c.delivered], ["lost", c.dropped], ["duplicated", c.duplicated],
+      ["crashes", c.crashes], ["partitions", c.partitions], ["requests", c.requests],
+    ].map(([k, v]) => `<span>${k} <b>${v}</b></span>`).join("") + (part ? `<span><b style="color:var(--candidate)">partitioned</b>${c.healAt > c.steps ? ` until step ${c.healAt}` : ""}</span>` : "");
+    // checks
+    const checks = [
+      ["Election safety", "at most one leader per term", R.Cluster_electionSafety(c)],
+      ["Log matching", "same index and term means identical prefixes", R.Cluster_logMatching(c)],
+      ["State machine safety", "committed logs never disagree", R.Cluster_stateMachineSafety(c)],
+      ["Leader completeness", "a new leader holds every committed entry", R.Cluster_leaderCompleteness(c)],
+    ];
+    $("checks").innerHTML = checks.map(([name, what, ok]) =>
+      `<div class="check"><span class="light${ok ? "" : " bad"}"></span><span><b>${name}</b><br><span class="what">${what}</span></span><span class="state${ok ? "" : " bad"}">${ok ? "holds" : "VIOLATED"}</span></div>`).join("");
+    const broken = checks.filter((x) => !x[2]).map((x) => x[0]);
+    $("banner").hidden = broken.length === 0;
+    $("banner").textContent = broken.length ? `Safety violated: ${broken.join(", ")}. The model has a bug, or the page drove it outside its assumptions.` : "";
+    // leaders
+    const ls = R.Cluster_leaders(c);
+    $("leaders").innerHTML = ls.length === 0 ? `<span class="what" style="color:var(--muted)">No leader elected yet.</span>` :
+      ls.map(([t, l]) => `<span class="chip" style="border-color:${termColor(t)};color:${termColor(t)}">T${t} → n${l}</span>`).join("");
+    // logs
+    const MAXC = 48;
+    $("logs").innerHTML = c.nodes.map((n, i) => {
+      const cells = n.log.map((e, k) => {
+        const col = termColor(e.term), filled = BigInt(k) < n.commitIndex;
+        return `<span class="cell" title="#${k + 1} ${e.cmd} (term ${e.term})${filled ? ", committed" : ""}" style="border-color:${col};background:${filled ? col : "transparent"}"></span>`;
+      });
+      const shown = cells.length > MAXC ? [`<span class="more">…${cells.length - MAXC}</span>`, ...cells.slice(-MAXC)] : cells;
+      return `<div class="logrow"><span class="logwho"><span style="color:${roleColor(n.role)}">n${i}</span><span style="color:var(--muted)">${n.commitIndex}/${n.log.length}</span></span><span class="cells">${shown.join("") || `<span class="more">empty</span>`}</span></div>`;
+    }).join("");
+    // in flight
+    $("inflightLabel").textContent = `Packets in flight (${c.inflight.length})`;
+    const rows = c.inflight.map((p, k) => [p, k]).slice(-14).reverse();
+    $("inflight").innerHTML = rows.map(([p, k]) => {
+      const cut = c.side[num(p.src)] !== c.side[num(p.dst)];
+      return `<tr><td>n${p.src} → n${p.dst}${cut ? " ✂" : ""}</td><td><span class="dot" style="background:${msgColor(p.msg)}"></span>${describe(p.msg)}</td>
+        <td style="white-space:nowrap"><button data-k="${k}" data-d="0">Deliver</button> <button data-k="${k}" data-d="1">Drop</button></td></tr>`;
+    }).join("") || `<tr><td colspan="3" style="color:var(--muted)">Nothing in flight.</td></tr>`;
+    $("inflight").querySelectorAll("button").forEach((b) => b.addEventListener("click", () => deliver(Number(b.dataset.k), b.dataset.d === "1")));
+    // feed
+    $("feed").innerHTML = feed.map((e) => `<div class="ev ${e.cls || ""}"><span>${String(e.step).padStart(4, " ")}</span> ${e.text}</div>`).join("");
+  }
+
+  // packets: drawn every frame from their visual state
+  function frame(now) {
+    const c = cluster;
+    const parts = [];
+    const pairCount = new Map();
+    const place = (p, t, extra) => {
+      const key = `${p.src}-${p.dst}`, k = pairCount.get(key) || 0; pairCount.set(key, k + 1);
+      const [x1, y1] = pos(num(p.src)), [x2, y2] = pos(num(p.dst));
+      const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy);
+      const ox = (-dy / len) * (k % 4) * 6, oy = (dx / len) * (k % 4) * 6;
+      const sx = x1 + (dx / len) * NODE_R, sy = y1 + (dy / len) * NODE_R, span = len - 2 * NODE_R;
+      const x = sx + (dx / len) * span * t + ox, y = sy + (dy / len) * span * t + oy;
+      const r = p.msg.tag === "appendEntries" && p.msg.entries.length > 0 ? 6 : 4.2;
+      parts.push(`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r}" fill="${msgColor(p.msg)}" ${extra || ""}></circle>`);
+    };
+    for (const p of c.inflight) {
+      const v = vis.get(p); if (!v) continue;
+      v.t = Math.min(0.62, ((now - v.born) / 420) * 0.62);
+      place(p, v.t);
+    }
+    ghosts = ghosts.filter((g) => now - g.t0 < 380);
+    for (const g of ghosts) {
+      const u = (now - g.t0) / 380;
+      if (g.kind === "deliver") place(g.p, g.from + (1 - g.from) * u);
+      else place(g.p, g.from, `opacity="${(1 - u).toFixed(2)}"`);
+    }
+    layerPackets.innerHTML = parts.join("");
+    requestAnimationFrame(frame);
+  }
+
+  // ---- wiring ----------------------------------------------------------------
+  $("play").addEventListener("click", () => setPlaying(!playing));
+  $("step").addEventListener("click", () => { setPlaying(false); tick(); });
+  $("speed").addEventListener("change", () => setPlaying(playing));
+  $("reset").addEventListener("click", reset);
+  $("preset").addEventListener("change", reset);
+  $("request").addEventListener("click", request);
+  $("heartbeat").addEventListener("click", heartbeat);
+  $("heal").addEventListener("click", heal);
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", render);
+  new MutationObserver(render).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+
+  reset();
+  // open in a realistic state: a leader already elected and a few entries committed
+  for (let i = 0; i < 160; i++) cluster = R.Cluster_tick(cfg, cluster);
+  feed = []; log(`seed 7, lossy network: fast-forwarded 160 steps so a leader is already in place`, "note");
+  vis = new Map(); const t0 = performance.now(); for (const p of cluster.inflight) vis.set(p, { born: t0 - 1000, t: 0.62 });
+  render();
+  setPlaying(true);
+  requestAnimationFrame(frame);
+})();
+</script>

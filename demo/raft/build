@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Build the Raft Cluster Console: compile the generated TypeScript for Raft
+# (tests/ts/gen, from Examples/Raft.lean) to one AMD file and inline it, with
+# a tiny loader, into demo/raft/page.html. Usage: demo/raft/build <out.html>
+set -euo pipefail
+root="$(cd "$(dirname "$0")/../.." && pwd)"
+out="${1:?usage: demo/raft/build <out.html>}"
+"$root/bin/dev" tsc -p demo/raft/tsconfig.json
+python3 - "$root" "$out" <<'PY'
+import sys, pathlib
+root, out = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
+page = (root / "demo/raft/page.html").read_text()
+loader = (root / "demo/raft/loader.js").read_text()
+bundle = (root / ".lake/demo/raft.amd.js").read_text()
+assert "</script" not in bundle and "</script" not in loader
+page = page.replace("/*LOADER*/", loader, 1).replace("/*BUNDLE*/", bundle, 1)
+out.write_text(page)
+print(f"wrote {out} ({len(page) // 1024} KB)")
+PY
