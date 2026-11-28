@@ -9,8 +9,8 @@ import { readFileSync, writeFileSync } from "node:fs";
 
 const root = new URL("..", import.meta.url).pathname;
 const R = JSON.parse(readFileSync(`${root}corpus/results.json`, "utf8"));
-const LANGS = ["ts", "rb", "java", "go"];
-const LANG_NAME = { ts: "TypeScript", rb: "Ruby", java: "Java", go: "Go" };
+const LANGS = ["ts", "rb", "java", "go", "py"];
+const LANG_NAME = { ts: "TypeScript", rb: "Ruby", java: "Java", go: "Go", py: "Python" };
 const src = (id) => readFileSync(`${root}corpus/Corpus/Verina/${id}.lean`, "utf8");
 
 const externName = (e) => e.msg.match(/^`([^`]+)` is implemented natively/)?.[1];
@@ -103,7 +103,7 @@ L.push(`| lowered and the harness can build their types | ${ran.length} | ${pct(
 for (const l of LANGS)
   L.push(`| **${LANG_NAME[l]}: behaviour-correct** (all Lean results reproduced) | ${T[l].pass} | **${pct(T[l].pass, vendored)}** (${pct(T[l].pass, ran.length)} of those run) | ${pct(T[l].pass, upstreamTotal)} |`);
 L.push("");
-L.push(`Per language (pass / fail / skip, failures by kind):`, "");
+L.push(`Per language (pass / fail / skip, failures by kind; \`check\`: Lean's results reproduced, but the generated code fails the checker bin/test runs: tsc strict, ruby -wc, javac -Xlint:all -Werror, gofmt/go vet/staticcheck, pyright --strict):`, "");
 for (const l of LANGS) {
   const k = Object.entries(T[l].kinds).map(([a, b]) => `${a} ${b}`).join(", ");
   L.push(`- ${LANG_NAME[l]}: ${T[l].pass} / ${T[l].fail} / ${T[l].skip}${k ? ` (${k})` : ""}`);
@@ -142,7 +142,7 @@ else {
   for (const [c] of rows) L.push(`- **${RC[c].title}.** ${RC[c].explanation}`);
   L.push("", "Every failure, with inputs (first 5 failing cases per function):", "");
 }
-for (const kind of ["mismatch", "crash", "timeout", "load", "build", "gen", "harness"]) {
+for (const kind of ["mismatch", "crash", "timeout", "load", "build", "check", "gen", "harness"]) {
   const xs = bad.filter(([, , r]) => r.kind === kind);
   if (!xs.length) continue;
   L.push(`### ${kind} (${xs.length})`, "");
@@ -151,6 +151,7 @@ for (const kind of ["mismatch", "crash", "timeout", "load", "build", "gen", "har
     if (r.bad) for (const b of r.bad) {
       L.push(`  - input ${j(b.args)}: Lean ${j(b.lean)}, ${LANG_NAME[l]} ${"host" in b ? j(b.host) : `raised \`${String(b.error).slice(0, 300)}\``}`);
     } else L.push("  ```", ...String(r.detail).split("\n").slice(0, 12).map((x) => "  " + x), "  ```");
+    if (r.check) L.push("  - the checker also fails:", "  ```", ...String(r.check).split("\n").slice(0, 8).map((x) => "  " + x), "  ```");
   }
   L.push("");
 }

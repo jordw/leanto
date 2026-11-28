@@ -3,8 +3,9 @@
 # bin/test: it takes ~11 minutes on 2 cores. Steps, all in the dev container:
 #   1. lake build (leanto) and lake build Corpus (the vendored tasks)
 #   2. corpus/run.mjs: per function, Lean's results (corpus/vectors/*.json),
-#      dump-ir (lowered or not, and why), then generated TS, Ruby, Java and Go
-#      run on the same inputs -> corpus/results.json
+#      dump-ir (lowered or not, and why), then generated TS, Ruby, Java, Go
+#      and Python, type-checked as in bin/test and run on the same inputs
+#      -> corpus/results.json
 #   3. corpus/report.mjs -> corpus/REPORT.md
 #   bin/corpus [--only id,id] [--jobs N]     (--only merges into results.json)
 #   bin/corpus --report                      (only step 3)
