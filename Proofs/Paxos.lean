@@ -429,6 +429,24 @@ theorem Safe_mono {P pr pr' l} (hm : PrMono pr pr') : Safe P pr l → Safe P pr'
   obtain ⟨a, ha, hl, hn⟩ := h b' v' hp b v hlt hne Q hQ
   exact ⟨a, ha, Left_mono hm hl, hn⟩
 
+theorem AccOk_monoP {pr l m a acc} (eV : Voted l = Voted m)
+    (hP : ∀ c w, Proposed l c w → Proposed m c w) : AccOk pr l a acc → AccOk pr m a acc := by
+  rcases acc with _ | ⟨bm, vm⟩ <;> simp only [AccOk, eV]
+  · exact id
+  · rintro ⟨h1, h2, h3, h4⟩; exact ⟨h1, h2, hP _ _ h3, h4⟩
+
+theorem PromOk_monoP {P pr l m a b acc} (eV : Voted l = Voted m)
+    (hP : ∀ c w, Proposed l c w → Proposed m c w) : PromOk P pr l a b acc → PromOk P pr m a b acc := by
+  rcases acc with _ | ⟨bm, vm⟩ <;> simp only [PromOk, eV]
+  · exact id
+  · rintro ⟨h1, h2, h3, h4, h5, h6⟩; exact ⟨h1, h2, h3, h4, hP _ _ h5, h6⟩
+
+theorem PromOk.mem {P pr l a b acc} (h : PromOk P pr l a b acc) : a ∈ P := by
+  rcases acc with _ | ⟨bm, vm⟩ <;> exact h.1
+
+theorem PromOk.prom {P pr l a b acc} (h : PromOk P pr l a b acc) : ∃ p, pr a = some p ∧ BLe b p := by
+  rcases acc with _ | ⟨bm, vm⟩ <;> exact h.2.1
+
 /-! ## The four steps that matter -/
 
 /-- An acceptor promises `b`, reporting its last vote. -/
@@ -659,7 +677,123 @@ theorem inv_propose {P s} (h : Inv P s) {i : NodeId} {own : Value}
     (hlen : quorum (s.nodes i) ≤ L.length) :
     Inv P (upd s i { s.nodes i with promises := L, phase := .accepting (pickValue own L) }
       (broadcast (s.nodes i) (.accept (s.nodes i).ballot (pickValue own L)))) := by
-  sorry
+  obtain ⟨hid, hpe, hbn⟩ := h.node i
+  -- nothing was proposed or voted at the ballot being proposed now
+  have hnoB : ∀ w, ¬ Proposed s.sent (s.nodes i).ballot w := by
+    intro w hw; have := h.prop _ w hw; rw [hbn] at this; exact (this.2 rfl).1 hph
+  have hnoV : ∀ a, ¬ Voted s.sent a (s.nodes i).ballot := fun a hv =>
+    let ⟨_, w, hw⟩ := h.voted a _ hv; hnoB w hw
+  generalize hout : broadcast (s.nodes i) (.accept (s.nodes i).ballot (pickValue own L)) = out
+  have hmem : ∀ p ∈ out, p.dst ∈ P ∧ p.msg = .accept (s.nodes i).ballot (pickValue own L) := by
+    intro p hp; rw [← hout, mem_broadcast] at hp; exact ⟨hpe ▸ hp.2.1, hp.2.2⟩
+  have none_of : ∀ (q : Packet → Prop), (∀ p, q p → ∀ c w, p.msg ≠ .accept c w) → ∀ p ∈ out, ¬ q p :=
+    fun q hq p hp hqp => hq p hqp _ _ (hmem p hp).2
+  have eV : Voted (s.sent ++ out) = Voted s.sent := by
+    funext a b; exact Has_append_none (none_of _ (by intro p hp; simp [hp.2]))
+  have eS : PromiseSent (s.sent ++ out) = PromiseSent s.sent := by
+    funext a b c; exact Has_append_none (none_of _ (by intro p hp; simp [hp.2]))
+  have eDS : DecidedSent (s.sent ++ out) = DecidedSent s.sent := by
+    funext v; exact Has_append_none (none_of _ (by intro p hp; simp [hp]))
+  have hP' : ∀ c w, Proposed (s.sent ++ out) c w →
+      Proposed s.sent c w ∨ (c = (s.nodes i).ballot ∧ w = pickValue own L) := by
+    intro c w hc
+    rcases Has_append.1 hc with hc | ⟨p, hp, hpc⟩
+    · exact .inl hc
+    · rw [(hmem p hp).2] at hpc; simp at hpc; exact .inr ⟨hpc.1.symm, hpc.2.symm⟩
+  have hPm : ∀ c w, Proposed s.sent c w → Proposed (s.sent ++ out) c w := fun _ _ => Has_mono
+  have hDm : ∀ w, Decided P s.sent w → Decided P (s.sent ++ out) w := by
+    rintro w ⟨c, Q, hQ, hp, hvs⟩; exact ⟨c, Q, hQ, hPm _ _ hp, fun a ha => eV ▸ hvs a ha⟩
+  have hpr := pr_upd (s := s) (i := i) (out := out)
+    (n := { s.nodes i with promises := L, phase := .accepting (pickValue own L) }) rfl
+  constructor <;> (try simp only [upd_sent, eV, eS, eDS, hpr])
+  · intro j; by_cases hj : j = i
+    · subst hj; simpa using h.node j
+    · simpa [hj] using h.node j
+  · intro p hp'
+    rcases List.mem_append.1 hp' with hp' | hp'
+    · exact h.dst p hp'
+    · simp [(hmem p hp').2, (hmem p hp').1]
+  · intro a c hv
+    obtain ⟨ha, w, hw⟩ := h.voted a c hv
+    exact ⟨ha, w, hPm _ _ hw⟩
+  · intro c w₁ w₂ h₁ h₂
+    rcases hP' c w₁ h₁ with h₁ | ⟨hc, rfl⟩ <;> rcases hP' c w₂ h₂ with h₂ | ⟨hc', rfl⟩
+    · exact h.uniq _ _ _ h₁ h₂
+    · exact absurd (hc' ▸ h₁) (hnoB _)
+    · exact absurd (hc ▸ h₂) (hnoB _)
+    · rfl
+  · intro c w hc
+    rcases hP' c w hc with hc | ⟨rfl, rfl⟩
+    · by_cases hj : c.node = i
+      · have := h.prop c w hc
+        rw [hj] at this ⊢
+        simp only [upd_nodes, if_pos, PropOk] at this ⊢
+        refine ⟨this.1, fun e => absurd (e ▸ hc) (hnoB w)⟩
+      · simpa [hj] using h.prop c w hc
+    · rw [hbn]
+      simp only [upd_nodes, if_pos, PropOk]
+      exact ⟨Nat.le_refl _, fun _ => ⟨by simp, fun w hw => by simp at hw; exact hw.symm⟩⟩
+  · intro a
+    apply AccOk_monoP eV.symm hPm
+    by_cases hj : a = i
+    · subst hj; simpa using h.acc a
+    · simpa [hj] using h.acc a
+  · intro a c acc hs
+    exact PromOk_monoP eV.symm hPm (h.prom a c acc hs)
+  · intro j; by_cases hj : j = i
+    · subst hj
+      rw [show (upd s j _ _).nodes j = _ from if_pos rfl]
+      exact ⟨hL, hLs⟩
+    · rw [show (upd s i _ _).nodes j = s.nodes j from if_neg hj]
+      exact h.promises j
+  · intro j; by_cases hj : j = i
+    · subst hj
+      rw [show (upd s j _ _).nodes j = _ from if_pos rfl]
+      exact h.acks j
+    · rw [show (upd s i _ _).nodes j = s.nodes j from if_neg hj]
+      exact h.acks j
+  · exact fun w hw => hDm w (h.decided w hw)
+  · intro j w hw; by_cases hj : j = i
+    · subst hj; exact hDm w (h.chosen j w (by simpa using hw))
+    · exact hDm w (h.chosen j w (by simpa [hj] using hw))
+  · intro b' w' hp' c w hlt hne Q hQ
+    suffices ∃ a ∈ Q, Left (pr s) a c ∧ ¬ (Voted s.sent a c ∧ Proposed s.sent c w) by
+      obtain ⟨a, ha, hl, hn⟩ := this
+      refine ⟨a, ha, hl, fun ⟨hv, hpc⟩ => ?_⟩
+      rw [eV] at hv
+      rcases hP' c w hpc with hpc | ⟨rfl, -⟩
+      · exact hn ⟨hv, hpc⟩
+      · exact hnoV a hv
+    rcases hP' b' w' hp' with hp' | ⟨rfl, rfl⟩
+    · exact h.safe b' w' hp' c w hlt hne Q hQ
+    · -- the core: the promise quorum meets `Q`
+      have hQL : Quorum P (L.map (·.1)) := by
+        refine ⟨hL, fun a ha => ?_, ?_⟩
+        · obtain ⟨x, hx, rfl⟩ := List.mem_map.1 ha
+          exact (h.prom _ _ _ (hLs x hx)).mem
+        · unfold quorum at hlen; rw [hpe] at hlen; simpa using hlen
+      obtain ⟨a, haQ, haL⟩ := quorum_inter hQ hQL
+      obtain ⟨x, hxL, rfl⟩ := List.mem_map.1 haL
+      have hpo := h.prom _ _ _ (hLs x hxL)
+      have hleft : Left (pr s) x.1 c :=
+        let ⟨q, hq, hle⟩ := hpo.prom; ⟨q, hq, BLt_of_lt_le hlt hle⟩
+      by_cases hvx : Voted s.sent x.1 c ∧ Proposed s.sent c w
+      · rcases hx2 : x.2 with _ | ⟨bm, vm⟩
+        · rw [hx2] at hpo; exact absurd hvx.1 (hpo.2.2 c hlt)
+        · rw [hx2] at hpo
+          obtain ⟨-, -, -, -, -, hgap⟩ := hpo
+          have hcbm : BLe c bm := by
+            apply Classical.byContradiction; intro hn
+            exact hgap c (by bo) hlt hvx.1
+          obtain ⟨y, hyL, bx, hy2, hmax⟩ := pickValue_max (own := own) hxL hx2
+          have hpy := h.prom _ _ _ (hLs y hyL)
+          rw [hy2] at hpy
+          obtain ⟨-, -, -, -, hpbx, -⟩ := hpy
+          have hcbx := BLe_trans hcbm (hmax x hxL _ hx2)
+          rcases (show c = bx ∨ BLt c bx by bo) with rfl | hcbx
+          · exact absurd (h.uniq _ _ _ hvx.2 hpbx) hne
+          · exact h.safe bx _ hpbx c w hcbx hne Q hQ
+      · exact ⟨x.1, haQ, hleft, hvx⟩
 
 /-- A proposer with a quorum of votes decides. -/
 theorem inv_decide {P s} (h : Inv P s) {i : NodeId} {v : Value} {A : List NodeId}
