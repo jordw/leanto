@@ -1,6 +1,7 @@
 import Lean
 import Leanto.Attr
 import Leanto.IR
+import Leanto.Impl
 import Leanto.Lcnf
 
 /-!
@@ -40,6 +41,8 @@ def prims : List (Name × String) := [
   (``List.get!Internal, "list_get_bang"), (``Array.get!Internal, "list_get_bang"),
   (``Array.set!, "array_set"), (``Array.setIfInBounds, "array_set"),
   (``String.decEq, "string_eq"), (``instDecidableEqString, "string_eq"),
+  -- lexicographic by code point
+  (``String.decidableLT, "string_lt"),
   (``and, "bool_and"), (``or, "bool_or"), (``not, "bool_not"),
   (``Bool.Internal.and, "bool_and"), (``Bool.Internal.or, "bool_or"), (``Bool.Internal.not, "bool_not"),
   (``instDecidableEqBool, "bool_eq"), (``Bool.decEq, "bool_eq"),
@@ -524,6 +527,12 @@ structure FnState where
   /-- Locals named after compiler temporaries (candidates for inlining). -/
   temps : Std.HashSet String := {}
   loops : Bool := false
+  /-- Lets of the literal `0`, of `String.Pos.Raw.mk 0` and of `[]`: the
+  arguments of the `String.splitOnAux s sep 0 0 0 []` that `splitOn`
+  inlines to in a do-block's stored LCNF. -/
+  zeros : Std.HashSet FVarId := {}
+  zeroPos : Std.HashSet FVarId := {}
+  nils : Std.HashSet FVarId := {}
 
 abbrev FnM := ReaderT FnCtx (StateRefT FnState M)
 
@@ -572,7 +581,11 @@ def valueArgs (args : Array (Arg .pure)) : FnM (List IR.Expr) := do
   let mut out := #[]
   for a in args do
     match a with
-    | .fvar id => unless (← get).erased.contains id do out := out.push (← varOf id)
+    | .fvar id =>
+      -- a type parameter passed on (`f α x` in a specialisation over `Type u`)
+      -- is a type argument, not a value
+      let st ← get
+      unless st.erased.contains id || st.tyVars.contains id do out := out.push (← varOf id)
     | _ => pure ()
   return out.toList
 
@@ -674,6 +687,24 @@ def lowerConst (n : Name) (args : Array (Arg .pure)) : FnM IR.Expr := do
   | ``Except.error => prim "except_error"
   | ``Array.mk => prim "array_to_list"
   | ``Char.mk => return .prim "char_of_nat" [.prim "uint32_to_nat" vargs]
+  -- `@[extern]` string functions whose Lean bodies work on UTF-8 bytes
+  | ``String.decLE => applyConst n args fun
+    | [a, b] => .prim "bool_not" [.prim "string_lt" [b, a]]
+    | vs => .prim "string_le" vs
+  | ``String.isEmpty => applyConst n args fun
+    | [a] => .prim "string_eq" [a, .lit (.str "")]
+    | vs => .prim "string_is_empty" vs
+  | ``String.splitOnAux =>
+    let st ← get
+    match args with
+    | #[.fvar str, .fvar sep, .fvar b, .fvar i, .fvar j, .fvar acc] =>
+      unless [b, i, j].all st.zeroPos.contains && st.nils.contains acc do
+        throwError "`String.splitOnAux` from a position other than the start is not supported (it works on UTF-8 byte positions)"
+      return .prim "string_split_on" [← varOf str, ← varOf sep]
+    | _ => throwError "`String.splitOnAux` is only supported as the start of `String.splitOn`"
+  | ``String.compare =>
+    ensureFn ``Leanto.Impl.stringCompare (← read).self
+    applyConst ``Leanto.Impl.stringCompare args (.call ``Leanto.Impl.stringCompare)
   -- a hash table's wrappers are the table itself (`HashSet.mk m`,
   -- `HashMap.mk m` from inlined operations); a fresh table is the empty map
   | ``Std.DHashMap.Raw.mk => return .prim "map_empty" []
@@ -780,6 +811,16 @@ partial def lowerCode (c : Code .pure) : FnM (List Stmt) := do
               match e with | .var v => v != p | _ => true
             return [.assign targets, .continue_]
     if (← get).erased.contains decl.fvarId then return (← lowerCode k)
+    match decl.value with
+    | .lit (.nat 0) => modify fun s => { s with zeros := s.zeros.insert decl.fvarId }
+    | .const ``List.nil _ _ _ => modify fun s => { s with nils := s.nils.insert decl.fvarId }
+    | .const ``String.Pos.Raw.mk _ #[.fvar z] _ =>
+      if (← get).zeros.contains z then
+        -- only ever an argument of `splitOnAux`, which drops it
+        modify fun s => { s with zeroPos := s.zeroPos.insert decl.fvarId,
+                                 erased := s.erased.insert decl.fvarId }
+        return (← lowerCode k)
+    | _ => pure ()
     match decl.value with
     | .erased =>
       modify fun s => { s with erased := s.erased.insert decl.fvarId }
@@ -1017,7 +1058,12 @@ partial def lowerCases (cs : Cases .pure) : FnM (List Stmt) := do
       | _ => [(``Except.error, [some "error"]), (``Except.ok, [some "ok"])]
     let mut arms := #[]
     for (c, fs) in ctors do
+      -- in the `[]` arm the compiler may use the discriminant for `[]`
+      -- (the accumulator of an inlined `splitOn`)
+      let isNil := c == ``List.nil && !(← get).nils.contains cs.discr
+      if isNil then modify fun s => { s with nils := s.nils.insert cs.discr }
       let (binds, body) ← fieldsOf c fs
+      if isNil then modify fun s => { s with nils := s.nils.erase cs.discr }
       arms := arms.push (Arm.mk (c.getString!) binds body)
     return [.match_ d (← tyOf cs.discr) arms.toList none]
   | tn =>

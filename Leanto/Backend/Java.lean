@@ -486,6 +486,7 @@ partial def prim (op : String) (as : List IR.Expr) (ty : Option Ty) : PM (String
   | "string_length", [s] => call "stringLength" [s]
   -- an operand of a comparison promotes to `int`: a literal needs no cast
   | "char_eq", [a, b] => return (s!"{← charOpnd a true} == {← charOpnd b true}", 9)
+  | "string_lt", [a, b] => return (s!"{← rt "stringLt"}({← args [a, b]})", 19)
   | "char_lt", [a, b] => return (s!"{← charOpnd a false} < {← charOpnd b false}", 10)
   | "char_le", [a, b] => return (s!"{← charOpnd a false} <= {← charOpnd b false}", 10)
   | "char_of_nat", [a] => call "charOfNat" [a] [.nat]

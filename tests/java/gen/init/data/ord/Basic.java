@@ -9,4 +9,44 @@ public final class Basic {
   public enum Ordering {
     lt, eq, gt
   }
+
+  /** Lean: `Ordering.isEq` (Init/Data/Ord/Basic.lean:103) */
+  public static boolean Ordering_isEq(Ordering x) {
+    return switch (x) {
+      case eq -> true;
+      default -> false;
+    };
+  }
+
+  /** Lean: `Ordering.isLE` (Init/Data/Ord/Basic.lean:119) */
+  public static boolean Ordering_isLE(Ordering x) {
+    return switch (x) {
+      case gt -> false;
+      default -> true;
+    };
+  }
+
+  /** Lean: `Ordering.isLT` (Init/Data/Ord/Basic.lean:127) */
+  public static boolean Ordering_isLT(Ordering x) {
+    return switch (x) {
+      case lt -> true;
+      default -> false;
+    };
+  }
+
+  /** Lean: `Ordering.isGT` (Init/Data/Ord/Basic.lean:135) */
+  public static boolean Ordering_isGT(Ordering x) {
+    return switch (x) {
+      case gt -> true;
+      default -> false;
+    };
+  }
+
+  /** Lean: `Ordering.isGE` (Init/Data/Ord/Basic.lean:143) */
+  public static boolean Ordering_isGE(Ordering x) {
+    return switch (x) {
+      case lt -> false;
+      default -> true;
+    };
+  }
 }

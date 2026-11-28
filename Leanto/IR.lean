@@ -229,6 +229,9 @@ def peephole : String → List Expr → Expr
     if n.isValidChar then .prim "char_lt" [.lit (.char (Char.ofNat n)), b] else .prim "uint32_lt" [.lit (.nat n), .prim "char_val" [b]]
   | "uint32_le", [.lit (.nat n), .prim "char_val" [b]] =>
     if n.isValidChar then .prim "char_le" [.lit (.char (Char.ofNat n)), b] else .prim "uint32_le" [.lit (.nat n), .prim "char_val" [b]]
+  -- the `sep == ""` guard of an inlined `String.splitOn "…"`
+  | "string_eq", [.lit (.str a), .lit (.str b)] => .lit (.bool (a == b))
+  | "bool_not", [.lit (.bool b)] => .lit (.bool !b)
   | op, as => .prim op as
 
 mutual
@@ -250,6 +253,12 @@ partial def substBlock (inl : Std.HashSet String) (s : Std.HashMap String Expr) 
     let e := substExpr inl s e
     if inl.contains n then substBlock inl (s.insert n e) rest
     else .let_ n t e :: substBlock inl s rest
+  | .if_ c t e :: rest =>
+    -- a condition that folded to a literal (`if "+" == ""`) keeps one branch
+    match substExpr inl s c with
+    | .lit (.bool true) => substBlock inl s (t ++ rest)
+    | .lit (.bool false) => substBlock inl s (e ++ rest)
+    | c => .if_ c (substBlock inl s t) (substBlock inl s e) :: substBlock inl s rest
   | st :: rest =>
     let st := match st with
       | .assign ts => .assign (ts.map fun (n, e) => (n, substExpr inl s e))

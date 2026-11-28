@@ -6,3 +6,28 @@ pub enum Ordering {
     Eq,
     Gt,
 }
+
+/// Lean: `Ordering.isEq` (Init/Data/Ord/Basic.lean:103)
+pub fn ordering_is_eq(x: Ordering) -> bool {
+    matches!(x, Ordering::Eq)
+}
+
+/// Lean: `Ordering.isLE` (Init/Data/Ord/Basic.lean:119)
+pub fn ordering_is_le(x: Ordering) -> bool {
+    !matches!(x, Ordering::Gt)
+}
+
+/// Lean: `Ordering.isLT` (Init/Data/Ord/Basic.lean:127)
+pub fn ordering_is_lt(x: Ordering) -> bool {
+    matches!(x, Ordering::Lt)
+}
+
+/// Lean: `Ordering.isGT` (Init/Data/Ord/Basic.lean:135)
+pub fn ordering_is_gt(x: Ordering) -> bool {
+    matches!(x, Ordering::Gt)
+}
+
+/// Lean: `Ordering.isGE` (Init/Data/Ord/Basic.lean:143)
+pub fn ordering_is_ge(x: Ordering) -> bool {
+    !matches!(x, Ordering::Lt)
+}

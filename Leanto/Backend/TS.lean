@@ -291,6 +291,7 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "string_length", [s] => return (s!"{← rt "strLength"}({← expr s 1})", 19)
   -- a `Char` is a string of one code point
   | "char_eq", [a, b] => return (s!"{← expr a 8} === {← expr b 9}", 8)
+  | "string_lt", [a, b] => return (s!"{← rt "stringLt"}({← args [a, b]})", 19)
   | "char_lt", [a, b] | "char_le", [a, b] =>
     -- strings compare by UTF-16 units: the same order as code points only
     -- when one side is below the surrogates (e.g. a literal `'a'`)
@@ -312,7 +313,16 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "list_reverse", [xs] => return (s!"[...{← expr xs 19}].reverse()", 19)
   | "list_append", [a, b] => return (s!"[...{← expr a 19}, ...{← expr b 19}]", 20)
   | "list_nil", [] => return ("[]", 20)
-  | "list_cons", [h, t] => return (s!"[{← expr h 1}, ...{← expr t 19}]", 20)
+  | "list_cons", [h, t] =>
+    -- `[a, ...[b, ...[]]]` as `[a, b]`, which also keeps the elements
+    -- contextually typed (enum literals stay literals)
+    let rec lit : IR.Expr → Option (List IR.Expr)
+      | .prim "list_nil" [] => some []
+      | .prim "list_cons" [x, xs] => (lit xs).map (x :: ·)
+      | _ => none
+    match lit t with
+    | some xs => return (s!"[{← args (h :: xs)}]", 20)
+    | none => return (s!"[{← expr h 1}, ...{← expr t 19}]", 20)
   | "array_push", [a, x] => return (s!"[...{← expr a 19}, {← expr x 1}]", 20)
   | "index_zero", [] => return ("0", 20)
   | "index_add", [i, k] => return (s!"{← expr i 11} + {← primIndex k}", 11)

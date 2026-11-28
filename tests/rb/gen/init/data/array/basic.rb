@@ -11,6 +11,20 @@ module Init
       module Basic
         module_function
 
+        # Lean: `List.foldl._at_.Array.appendList.spec_0` (Init/Data/Array/Basic.lean:1524)
+        def array_append_list_foldl(x, x2)
+          i = 0
+          while true
+            if i >= x2.length
+              return x
+            else
+              head = x2[i]
+              x, i = [*x, head], i + 1
+              next
+            end
+          end
+        end
+
         # Lean: `Array.instInhabited` (Init/Data/Array/Basic.lean:301)
         def array_inst_inhabited
           Init::Prelude::Inhabited.new(default: [])

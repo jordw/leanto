@@ -240,6 +240,7 @@ def binOps : List (String × String × Nat × Bool) := [
   ("nat_lt", "<", 6, true), ("nat_le", "<=", 6, true),
   -- a `Char` is a `str` of one code point; `str` compares by code points
   ("char_eq", "==", 6, true), ("char_lt", "<", 6, true), ("char_le", "<=", 6, true),
+  ("string_lt", "<", 6, true),
   ("string_push", "+", 11, false),
   ("int_add", "+", 11, false), ("int_sub", "-", 11, false), ("int_mul", "*", 12, false),
   ("int_lt", "<", 6, true), ("int_le", "<=", 6, true),

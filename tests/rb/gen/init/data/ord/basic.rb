@@ -7,6 +7,58 @@ module Init
     module Ord
       module Basic
         Ordering = %i[lt eq gt].freeze
+
+        module_function
+
+        # Lean: `Ordering.isEq` (Init/Data/Ord/Basic.lean:103)
+        def ordering_is_eq(x)
+          case x
+          when :eq
+            true
+          else
+            false
+          end
+        end
+
+        # Lean: `Ordering.isLE` (Init/Data/Ord/Basic.lean:119)
+        def ordering_is_le(x)
+          case x
+          when :gt
+            false
+          else
+            true
+          end
+        end
+
+        # Lean: `Ordering.isLT` (Init/Data/Ord/Basic.lean:127)
+        def ordering_is_lt(x)
+          case x
+          when :lt
+            true
+          else
+            false
+          end
+        end
+
+        # Lean: `Ordering.isGT` (Init/Data/Ord/Basic.lean:135)
+        def ordering_is_gt(x)
+          case x
+          when :gt
+            true
+          else
+            false
+          end
+        end
+
+        # Lean: `Ordering.isGE` (Init/Data/Ord/Basic.lean:143)
+        def ordering_is_ge(x)
+          case x
+          when :lt
+            false
+          else
+            true
+          end
+        end
       end
     end
   end

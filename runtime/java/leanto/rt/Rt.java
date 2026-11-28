@@ -544,6 +544,20 @@ public final class Rt {
     return a.keySet().equals(b.keySet());
   }
 
+  /** `s₁ < s₂`: lexicographic by code point ({@code compareTo} compares UTF-16 units). */
+  public static boolean stringLt(String a, String b) {
+    int i = 0;
+    int j = 0;
+    while (i < a.length() && j < b.length()) {
+      int x = a.codePointAt(i);
+      int y = b.codePointAt(j);
+      if (x != y) return x < y;
+      i += Character.charCount(x);
+      j += Character.charCount(y);
+    }
+    return i >= a.length() && j < b.length();
+  }
+
   /** Code that Lean proved unreachable: {@code throw Rt.unreachable();}. */
   public static IllegalStateException unreachable() {
     return new IllegalStateException("leanto: unreachable code was reached");

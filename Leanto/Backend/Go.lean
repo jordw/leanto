@@ -477,7 +477,7 @@ partial def synthPrim (ctx : Ctx) (op : String) (as : List IR.Expr) : Option Ty 
   | "bool_and" | "bool_or" | "bool_not" | "list_done" | "list_contains" | "list_elem"
   | "list_any" | "list_all" | "list_is_empty" | "option_is_some" | "option_is_none"
   | "array_all" | "array_any" | "map_contains" | "map_is_empty" | "go_is_error"
-  | "char_eq" | "char_lt" | "char_le" => some .bool
+  | "char_eq" | "char_lt" | "char_le" | "string_lt" => some .bool
   | "char_of_nat" => some .char
   | "char_to_nat" => some .nat
   | "char_val" => some (.uint 32)
@@ -832,6 +832,7 @@ partial def prim (op : String) (as : List IR.Expr) (exp : Option Ty) (exact : Bo
   | "string_length", [v] => rtCall "StrLength" [← a v (some .string)]
   | "char_eq", [l, r] => return bin "==" (← a l (some .char)) (← a r (some .char))
   | "char_lt", [l, r] => return bin "<" (← a l (some .char)) (← a r (some .char))
+  | "string_lt", [l, r] => return bin "<" (← a l (some .string)) (← a r (some .string))
   | "char_le", [l, r] => return bin "<=" (← a l (some .char)) (← a r (some .char))
   | "char_of_nat", [v] => rtCall "CharOfNat" [← x v (some .nat)]
   | "char_to_nat", [v] => rtCall "NatOf" [.call (.atom "uint64") [← a v (some .char)]]

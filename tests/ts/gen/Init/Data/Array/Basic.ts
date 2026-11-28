@@ -2,6 +2,20 @@
 import * as rt from "../../../runtime.ts";
 import { type Inhabited } from "../../../Init/Prelude.ts";
 
+/** Lean: `List.foldl._at_.Array.appendList.spec_0` (Init/Data/Array/Basic.lean:1524) */
+export function Array_appendList_foldl<A>(x: readonly A[], x2: readonly A[]): readonly A[] {
+  let i: number = 0;
+  while (true) {
+    if (i >= x2.length) {
+      return x;
+    } else {
+      const head: A = x2[i]!;
+      [x, i] = [[...x, head], i + 1];
+      continue;
+    }
+  }
+}
+
 /** Lean: `Array.instInhabited` (Init/Data/Array/Basic.lean:301) */
 export function Array_instInhabited<A>(): Inhabited<readonly A[]> {
   return { default: [] };

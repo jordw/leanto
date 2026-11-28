@@ -206,7 +206,7 @@ export function broadcast(n: Node, m: Msg): readonly Packet[] {
 
 /** Lean: `Examples.Paxos.reply` (Examples/Paxos.lean:90) */
 export function reply(n: Node, dst: bigint, m: Msg): readonly Packet[] {
-  return [{ src: n.id, dst, msg: m }, ...[]];
+  return [{ src: n.id, dst, msg: m }];
 }
 
 /** Lean: `Examples.Paxos.pickValue` (Examples/Paxos.lean:92) */

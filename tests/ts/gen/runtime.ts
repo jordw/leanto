@@ -71,6 +71,21 @@ export function charLe(a: string, b: string): boolean {
   return a.codePointAt(0)! <= b.codePointAt(0)!;
 }
 
+/** `s₁ < s₂`: lexicographic by code point (JS's `<` compares UTF-16 units,
+which puts U+E000–U+FFFF above astral characters). */
+export function stringLt(a: string, b: string): boolean {
+  let i = 0;
+  let j = 0;
+  while (i < a.length && j < b.length) {
+    const x = a.codePointAt(i)!;
+    const y = b.codePointAt(j)!;
+    if (x !== y) return x < y;
+    i += x > 0xffff ? 2 : 1;
+    j += y > 0xffff ? 2 : 1;
+  }
+  return i >= a.length && j < b.length;
+}
+
 /** `String.splitOn`: an empty separator gives `[s]`; otherwise the leftmost
 non-overlapping occurrences, like `String.prototype.split`. */
 export function splitOn(s: string, sep: string): readonly string[] {

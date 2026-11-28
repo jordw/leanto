@@ -5,3 +5,48 @@ from typing import Literal
 
 
 type Ordering = Literal["lt", "eq", "gt"]
+
+
+def ordering_is_eq(x: Ordering) -> bool:
+    """Lean: `Ordering.isEq` (Init/Data/Ord/Basic.lean:103)."""
+    match x:
+        case "eq":
+            return True
+        case _:
+            return False
+
+
+def ordering_is_le(x: Ordering) -> bool:
+    """Lean: `Ordering.isLE` (Init/Data/Ord/Basic.lean:119)."""
+    match x:
+        case "gt":
+            return False
+        case _:
+            return True
+
+
+def ordering_is_lt(x: Ordering) -> bool:
+    """Lean: `Ordering.isLT` (Init/Data/Ord/Basic.lean:127)."""
+    match x:
+        case "lt":
+            return True
+        case _:
+            return False
+
+
+def ordering_is_gt(x: Ordering) -> bool:
+    """Lean: `Ordering.isGT` (Init/Data/Ord/Basic.lean:135)."""
+    match x:
+        case "gt":
+            return True
+        case _:
+            return False
+
+
+def ordering_is_ge(x: Ordering) -> bool:
+    """Lean: `Ordering.isGE` (Init/Data/Ord/Basic.lean:143)."""
+    match x:
+        case "lt":
+            return False
+        case _:
+            return True

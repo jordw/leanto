@@ -428,10 +428,10 @@ export function setAlgebra(xs: readonly bigint[], ys: readonly bigint[]): readon
   const x3: ReadonlyMap<bigint, undefined> = rt.mapEmpty();
   const t = rt.setInsertMany(x3, ys);
   const x6 = 0n;
-  const probe = List_appendTR(List_appendTR(xs, ys), [x6, ...[1n, ...[]]]);
+  const probe = List_appendTR(List_appendTR(xs, ys), [x6, 1n]);
   const x19 = rt.mapUnion(s, t);
   const x23 = rt.mapDiff(s, t);
-  return [[observe(probe, x19), ...[observe(probe, rt.mapInter(s, t)), ...[observe(probe, x23), ...[observe(probe, rt.mapFilter((x9: bigint): boolean => rt.intMod(x9, 2n) === x6, s)), ...[observe(probe, rt.setInsertMany(t, xs)), ...[observe(probe, rt.setOfList(ys)), ...[]]]]]]], [rt.mapAll(s, (x7: bigint): boolean => x6 < x7), [rt.mapAny(s, (a: bigint): boolean => t.has(a)), [rt.setEq(s, t), [rt.setEq(x19, rt.mapUnion(t, s)), x23.size === 0] as const] as const] as const] as const] as const;
+  return [[observe(probe, x19), observe(probe, rt.mapInter(s, t)), observe(probe, x23), observe(probe, rt.mapFilter((x9: bigint): boolean => rt.intMod(x9, 2n) === x6, s)), observe(probe, rt.setInsertMany(t, xs)), observe(probe, rt.setOfList(ys))], [rt.mapAll(s, (x7: bigint): boolean => x6 < x7), [rt.mapAny(s, (a: bigint): boolean => t.has(a)), [rt.setEq(s, t), [rt.setEq(x19, rt.mapUnion(t, s)), x23.size === 0] as const] as const] as const] as const] as const;
 }
 
 /** Lean: `Fixtures.Semantics.observeMap` (Fixtures/Semantics.lean:199) */
@@ -446,15 +446,15 @@ export function mapAlgebra(xs: ReadonlyArray<readonly [bigint, bigint]>, ys: Rea
   const x5: ReadonlyMap<bigint, bigint> = rt.mapEmpty();
   const n = rt.mapInsertMany(x5, ys);
   const x15 = 0n;
-  const probe = List_appendTR(List_appendTR(xs.map(f), ys.map(f)), [x15, ...[1n, ...[]]]);
-  return [[observeMap(probe, rt.mapUnion(m, n)), ...[observeMap(probe, rt.mapInter(m, n)), ...[observeMap(probe, rt.mapDiff(m, n)), ...[observeMap(probe, rt.mapFilter((k3: bigint, v3: bigint): boolean => {
+  const probe = List_appendTR(List_appendTR(xs.map(f), ys.map(f)), [x15, 1n]);
+  return [[observeMap(probe, rt.mapUnion(m, n)), observeMap(probe, rt.mapInter(m, n)), observeMap(probe, rt.mapDiff(m, n)), observeMap(probe, rt.mapFilter((k3: bigint, v3: bigint): boolean => {
     const x21 = rt.intMod(k3, 2n) === x15;
     if (x21) {
       return x21;
     } else {
       return 5n < v3;
     }
-  }, m)), ...[observeMap(probe, rt.mapInsertMany(n, xs)), ...[]]]]]], [rt.mapAll(m, (k2: bigint, v2: bigint): boolean => {
+  }, m)), observeMap(probe, rt.mapInsertMany(n, xs))], [rt.mapAll(m, (k2: bigint, v2: bigint): boolean => {
     const x16 = x15 <= k2;
     if (x16) {
       return 0n < v2;
@@ -466,7 +466,7 @@ export function mapAlgebra(xs: ReadonlyArray<readonly [bigint, bigint]>, ys: Rea
 
 /** Lean: `Fixtures.Semantics.foldrOps` (Fixtures/Semantics.lean:218) */
 export function foldrOps(xs: readonly bigint[]): readonly [readonly bigint[], bigint] {
-  return [rt.foldr((x: bigint, acc: readonly bigint[]): readonly bigint[] => List_appendTR(acc, [x, ...[]]), [], xs), rt.foldr((x5: bigint, acc2: bigint): bigint => rt.natSub(x5, acc2), 0n, xs)] as const;
+  return [rt.foldr((x: bigint, acc: readonly bigint[]): readonly bigint[] => List_appendTR(acc, [x]), [], xs), rt.foldr((x5: bigint, acc2: bigint): bigint => rt.natSub(x5, acc2), 0n, xs)] as const;
 }
 
 /** Lean: `Fixtures.Semantics.idxOps` (Fixtures/Semantics.lean:222) */
