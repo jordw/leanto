@@ -393,6 +393,42 @@ theorem inv_startRound {P s} (h : Inv P s) (i : NodeId) (x : Option Value) :
   · exact inv_keep h (by simp) rfl rfl rfl rfl rfl rfl rfl rfl rfl
 
 
+/-! ## Promises only grow -/
+
+def PrMono (pr pr' : NodeId → Option Ballot) : Prop :=
+  ∀ a q, pr a = some q → ∃ q', pr' a = some q' ∧ BLe q q'
+
+theorem BLe_trans {a b c : Ballot} (h₁ : BLe a b) (h₂ : BLe b c) : BLe a c := by bo
+theorem BLt_of_lt_le {a b c : Ballot} (h₁ : BLt a b) (h₂ : BLe b c) : BLt a c := by bo
+theorem BLe_refl (a : Ballot) : BLe a a := .inl rfl
+
+theorem Left_mono {pr pr'} (hm : PrMono pr pr') {a b} : Left pr a b → Left pr' a b := by
+  rintro ⟨q, hq, hl⟩
+  obtain ⟨q', hq', hle⟩ := hm a q hq
+  exact ⟨q', hq', BLt_of_lt_le hl hle⟩
+
+theorem PromOk_mono {P pr pr' l a b acc} (hm : PrMono pr pr') :
+    PromOk P pr l a b acc → PromOk P pr' l a b acc := by
+  have key : (∃ p, pr a = some p ∧ BLe b p) → ∃ p, pr' a = some p ∧ BLe b p := by
+    rintro ⟨q, hq, hle⟩
+    obtain ⟨q', hq', hle'⟩ := hm a q hq
+    exact ⟨q', hq', BLe_trans hle hle'⟩
+  rcases acc with _ | ⟨bm, vm⟩
+  · rintro ⟨h1, h2, h3⟩; exact ⟨h1, key h2, h3⟩
+  · rintro ⟨h1, h2, h3⟩; exact ⟨h1, key h2, h3⟩
+
+theorem AccOk_mono {pr pr' l a acc} (hm : PrMono pr pr') : AccOk pr l a acc → AccOk pr' l a acc := by
+  rcases acc with _ | ⟨bm, vm⟩
+  · exact id
+  · rintro ⟨⟨q, hq, hle⟩, h2⟩
+    obtain ⟨q', hq', hle'⟩ := hm a q hq
+    exact ⟨⟨q', hq', BLe_trans hle hle'⟩, h2⟩
+
+theorem Safe_mono {P pr pr' l} (hm : PrMono pr pr') : Safe P pr l → Safe P pr' l := by
+  intro h b' v' hp b v hlt hne Q hQ
+  obtain ⟨a, ha, hl, hn⟩ := h b' v' hp b v hlt hne Q hQ
+  exact ⟨a, ha, Left_mono hm hl, hn⟩
+
 /-! ## The four steps that matter -/
 
 /-- An acceptor promises `b`, reporting its last vote. -/
@@ -401,7 +437,87 @@ theorem inv_promise {P s} (h : Inv P s) {src dst : NodeId} {b : Ballot}
     (hok : ∀ q, (s.nodes dst).promised = some q → BLt q b) :
     Inv P (upd s dst { s.nodes dst with promised := some b }
       (reply (s.nodes dst) src (.promise b (s.nodes dst).accepted))) := by
-  sorry
+  obtain ⟨hid, hpe, hbn⟩ := h.node dst
+  have hdP : dst ∈ P := (h.dst _ hp).1 b rfl
+  have hout : ∀ p ∈ reply (s.nodes dst) src (.promise b (s.nodes dst).accepted),
+      p.src = dst ∧ p.msg = .promise b (s.nodes dst).accepted := by
+    intro p hp; rw [mem_reply] at hp; subst hp; exact ⟨hid, rfl⟩
+  have none_of : ∀ (q : Packet → Prop), (∀ p, q p → ∀ b c, p.msg ≠ .promise b c) →
+      ∀ p ∈ reply (s.nodes dst) src (.promise b (s.nodes dst).accepted), ¬ q p :=
+    fun q hq p hp hqp => hq p hqp _ _ (hout p hp).2
+  have eP : Proposed (s.sent ++ reply (s.nodes dst) src (.promise b (s.nodes dst).accepted)) =
+      Proposed s.sent := by
+    funext b v; exact Has_append_none (none_of _ (by intro p hp; simp [hp]))
+  have eV : Voted (s.sent ++ reply (s.nodes dst) src (.promise b (s.nodes dst).accepted)) =
+      Voted s.sent := by
+    funext a b; exact Has_append_none (none_of _ (by intro p hp; simp [hp.2]))
+  have eDS : DecidedSent (s.sent ++ reply (s.nodes dst) src (.promise b (s.nodes dst).accepted)) =
+      DecidedSent s.sent := by
+    funext v; exact Has_append_none (none_of _ (by intro p hp; simp [hp]))
+  have eD : Decided P (s.sent ++ reply (s.nodes dst) src (.promise b (s.nodes dst).accepted)) =
+      Decided P s.sent := by
+    funext v; simp only [Decided, eP, eV]
+  have hm : PrMono (pr s) (pr (upd s dst { s.nodes dst with promised := some b }
+      (reply (s.nodes dst) src (.promise b (s.nodes dst).accepted)))) := by
+    intro a q hq
+    by_cases ha : a = dst
+    · subst ha; exact ⟨b, by simp [pr], .inr (hok q hq)⟩
+    · exact ⟨q, by simpa [pr, ha] using hq, BLe_refl q⟩
+  have eA := fun pr a acc => AccOk_congr (pr := pr) (a := a) (acc := acc) eV eP
+  have eO := fun pr a b acc => PromOk_congr (P := P) (pr := pr) (a := a) (b := b) (acc := acc) eV eP
+  have eF := fun pr => Safe_congr (P := P) (pr := pr) eV eP
+  constructor <;> (try simp only [upd_sent, eP, eV, eDS, eD, eA, eO, eF])
+  · intro j; by_cases hj : j = dst
+    · subst hj; simpa using h.node j
+    · simpa [hj] using h.node j
+  · intro p hp'
+    rcases List.mem_append.1 hp' with hp' | hp'
+    · exact h.dst p hp'
+    · simp [(hout p hp').2]
+  · exact h.voted
+  · exact h.uniq
+  · intro c v hc
+    by_cases hj : c.node = dst
+    · simpa [hj] using prop_same h (n' := { s.nodes dst with promised := some b }) rfl rfl c v hc hj
+    · simpa [hj] using h.prop c v hc
+  · intro a; apply AccOk_mono hm
+    by_cases hj : a = dst
+    · subst hj; simpa using h.acc a
+    · simpa [hj] using h.acc a
+  · intro a b' acc hs
+    rcases Has_append.1 hs with hs | ⟨p, hp', hpq⟩
+    · exact PromOk_mono hm (h.prom a b' acc hs)
+    · obtain ⟨h1, h2⟩ := hout p hp'
+      rw [hpq.1] at h1; rw [hpq.2] at h2
+      simp only [Msg.promise.injEq] at h2
+      rw [h2.1, h2.2]; subst h1
+      have hacc := h.acc a
+      cases hc : (s.nodes a).accepted with
+      | none =>
+        rw [hc] at hacc
+        exact ⟨hdP, ⟨b, by simp [pr], BLe_refl _⟩, fun c _ => hacc c⟩
+      | some x =>
+        rcases x with ⟨bm, vm⟩
+        rw [hc] at hacc
+        obtain ⟨⟨q, hq, hle⟩, hv, hpv, hall⟩ := hacc
+        have hlt : BLt bm b := by
+          have := hok q hq; bo
+        refine ⟨hdP, ⟨b, by simp [pr], BLe_refl _⟩, hlt, hv, hpv, fun c hc₁ _ hc₃ => ?_⟩
+        have := hall c hc₃; bo
+  · intro j; by_cases hj : j = dst
+    · subst hj
+      rw [show (upd s j _ _).nodes j = _ from if_pos rfl]
+      exact ⟨(h.promises j).1, fun x hx => Has_mono ((h.promises j).2 x hx)⟩
+    · rw [show (upd s dst _ _).nodes j = s.nodes j from if_neg hj]
+      exact ⟨(h.promises j).1, fun x hx => Has_mono ((h.promises j).2 x hx)⟩
+  · intro j; by_cases hj : j = dst
+    · subst hj; simpa using h.acks j
+    · simpa [hj] using h.acks j
+  · exact h.decided
+  · intro j v; by_cases hj : j = dst
+    · subst hj; simpa using h.chosen j v
+    · simpa [hj] using h.chosen j v
+  · exact Safe_mono hm h.safe
 
 /-- An acceptor votes for `(b, v)`. -/
 theorem inv_vote {P s} (h : Inv P s) {src dst : NodeId} {b : Ballot} {v : Value}
