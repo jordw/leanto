@@ -66,6 +66,10 @@ def main : IO Unit := do
   let parses := parseInputs.map fun s =>
     Json.mkObj [("input", .str s), ("result", match Version.parse s with
       | some v => versionJson v | none => .null)]
+  -- `Spec.parsePrint` (stated, not proved), checked on every input
+  for s in parseInputs do
+    if let some v := Version.parse s then
+      if v.toString != s then throw (IO.userError s!"{s} prints as {v.toString}")
   let vs := compareInputs.filterMap Version.parse
   if vs.length != compareInputs.length then throw (IO.userError "a compare input does not parse")
   let compares := compareInputs.flatMap fun a => compareInputs.map fun b =>

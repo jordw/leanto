@@ -1,6 +1,7 @@
 import Lean
 import Proofs.Paxos
 import Proofs.Raft
+import Proofs.Semver
 
 /-!
 # Axiom check
@@ -21,3 +22,11 @@ elab "#assert_standard_axioms " id:ident : command => do
 
 #assert_standard_axioms Examples.Paxos.agreement
 #assert_standard_axioms Examples.Raft.electionSafety
+#assert_standard_axioms Examples.Semver.totalPreorder
+#assert_standard_axioms Examples.Semver.reflexive
+#assert_standard_axioms Examples.Semver.antisymmetric
+#assert_standard_axioms Examples.Semver.transitive
+#assert_standard_axioms Examples.Semver.eqIffSamePrecedence
+#assert_standard_axioms Examples.Semver.prereleaseBelowRelease
+#assert_standard_axioms Examples.Semver.numRoundTrip
+#assert_standard_axioms Examples.Semver.identRoundTrip
