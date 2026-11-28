@@ -2,6 +2,7 @@ import Lean
 import Proofs.Paxos
 import Proofs.Raft
 import Proofs.Semver
+import Proofs.ORSet
 
 /-!
 # Axiom check
@@ -30,3 +31,13 @@ elab "#assert_standard_axioms " id:ident : command => do
 #assert_standard_axioms Examples.Semver.prereleaseBelowRelease
 #assert_standard_axioms Examples.Semver.numRoundTrip
 #assert_standard_axioms Examples.Semver.identRoundTrip
+#assert_standard_axioms Examples.ORSet.mergeComm
+#assert_standard_axioms Examples.ORSet.mergeAssoc
+#assert_standard_axioms Examples.ORSet.mergeIdem
+#assert_standard_axioms Examples.ORSet.mergeRespects
+#assert_standard_axioms Examples.ORSet.containsRespects
+#assert_standard_axioms Examples.ORSet.elementsIff
+#assert_standard_axioms Examples.ORSet.addWins
+#assert_standard_axioms Examples.ORSet.observedRemove
+#assert_standard_axioms Examples.ORSet.tagsFresh
+#assert_standard_axioms Examples.ORSet.addWinsInRuns
