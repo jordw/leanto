@@ -1,6 +1,6 @@
 // Single-decree Paxos (Examples/Paxos.lean): the protocol and its simulated
 // cluster are generated from Lean. Every run must match Lean's own run of the
-// same seed exactly (tests/ts/vectors/paxos.json, from tests/vectors/Paxos.lean).
+// same seed exactly (tests/vectors/paxos.json, from tests/vectors/Paxos.lean).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -14,7 +14,7 @@ interface Run {
 }
 
 const runs: Run[] = JSON.parse(
-  readFileSync(new URL("./vectors/paxos.json", import.meta.url), "utf8"));
+  readFileSync(new URL("../vectors/paxos.json", import.meta.url), "utf8"));
 
 test(`generated Paxos reproduces ${runs.length} Lean runs exactly`, () => {
   for (const r of runs) {
