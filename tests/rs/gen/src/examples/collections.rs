@@ -43,7 +43,13 @@ pub fn edit(m: Map<Nat, Nat>) -> (Nat, (bool, Nat)) {
     }).alter(Nat::from(5), |_x4| None);
     let x24 = m2.contains_key(&Nat::from(1));
     let y = if x24 { x24 } else { m2.is_empty() };
-    (m2.size(), (y, m2.get_d(&Nat::from(2), Nat::from(0)) + m2.get_d(&Nat::from(7), Nat::from(0)) + m2.get_d(&Nat::from(3), Nat::from(0)) + m2.get_d(&Nat::from(4), Nat::from(0))))
+    (
+        m2.size(),
+        (
+            y,
+            m2.get_d(&Nat::from(2), Nat::from(0)) + m2.get_d(&Nat::from(7), Nat::from(0)) + m2.get_d(&Nat::from(3), Nat::from(0)) + m2.get_d(&Nat::from(4), Nat::from(0)),
+        ),
+    )
 }
 
 /// Lean: `Examples.Collections.sumRange` (Examples/Collections.lean:36)

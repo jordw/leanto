@@ -25,7 +25,7 @@ RUN arch="$(dpkg --print-architecture)"; case "$arch" in amd64) arch=x64;; esac;
 WORKDIR /work
 
 # --- rust toolchain ---
-# Rust (stable, pinned) with clippy, for `leanto gen --to rs`. CARGO_HOME is
+# Rust (stable, pinned) with clippy and rustfmt, for `leanto gen --to rs`. CARGO_HOME is
 # shared and writable: bin/dev runs as the host user and keeps the crates.io
 # registry in the leanto-cargo-registry volume.
 ARG RUST_VERSION=1.99.0
@@ -36,7 +36,7 @@ RUN apt-get update \
  && arch="$(uname -m)" \
  && curl -sSfL "https://static.rust-lang.org/rustup/dist/${arch}-unknown-linux-gnu/rustup-init" -o /tmp/rustup-init \
  && chmod +x /tmp/rustup-init \
- && /tmp/rustup-init -y --no-modify-path --profile minimal --component clippy \
+ && /tmp/rustup-init -y --no-modify-path --profile minimal --component clippy,rustfmt \
     --default-toolchain "${RUST_VERSION}" \
  && rm /tmp/rustup-init \
  && mkdir -p /opt/cargo/registry \

@@ -3,10 +3,10 @@
 //! must match Lean's own run of the same seed exactly (tests/vectors/paxos.json,
 //! from tests/vectors/Paxos.lean).
 
-use examples::examples::paxos::{cluster_agrees, cluster_chosen, simulate, Config};
+use examples::examples::paxos::{Config, cluster_agrees, cluster_chosen, simulate};
 use examples::rt::Nat;
 use leanto_rs_tests::{nat, s, vectors};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 #[test]
 fn generated_paxos_reproduces_every_lean_run_exactly() {
@@ -14,7 +14,11 @@ fn generated_paxos_reproduces_every_lean_run_exactly() {
     let runs = runs.as_array().unwrap();
     assert_eq!(runs.len(), 240);
     for r in runs {
-        let cfg = Config { size: nat(s(r, "size")), drop_pct: nat(s(r, "dropPct")), timeout_pct: nat(s(r, "timeoutPct")) };
+        let cfg = Config {
+            size: nat(s(r, "size")),
+            drop_pct: nat(s(r, "dropPct")),
+            timeout_pct: nat(s(r, "timeoutPct")),
+        };
         let seed: u64 = s(r, "seed").parse().unwrap();
         let c = simulate(cfg, seed, nat(s(r, "steps")));
         let actual = json!({
@@ -33,15 +37,30 @@ fn generated_paxos_reproduces_every_lean_run_exactly() {
             .map(|k| (k.clone(), r[k].clone()))
             .collect::<serde_json::Map<_, _>>()
             .into();
-        assert_eq!(actual, expected, "size {} seed {} steps {}", s(r, "size"), s(r, "seed"), s(r, "steps"));
+        assert_eq!(
+            actual,
+            expected,
+            "size {} seed {} steps {}",
+            s(r, "size"),
+            s(r, "seed"),
+            s(r, "steps")
+        );
     }
 }
 
 #[test]
 fn agreement_holds_on_many_more_seeds_than_the_vectors_cover() {
     for seed in 0..500u64 {
-        let cfg = Config { size: Nat::from(5), drop_pct: Nat::from(20), timeout_pct: Nat::from(5) };
+        let cfg = Config {
+            size: Nat::from(5),
+            drop_pct: Nat::from(20),
+            timeout_pct: Nat::from(5),
+        };
         let c = simulate(cfg, seed, Nat::from(600));
-        assert!(cluster_agrees(c.clone()), "seed {seed}: {:?}", cluster_chosen(c));
+        assert!(
+            cluster_agrees(c.clone()),
+            "seed {seed}: {:?}",
+            cluster_chosen(c)
+        );
     }
 }

@@ -194,9 +194,10 @@ impl PartialOrd<Nat> for u64 {
 
 fn nat_add(a: &Nat, b: &Nat) -> Nat {
     if let (N::Small(x), N::Small(y)) = (&a.0, &b.0)
-        && let Some(z) = x.checked_add(*y) {
-            return Nat(N::Small(z));
-        }
+        && let Some(z) = x.checked_add(*y)
+    {
+        return Nat(N::Small(z));
+    }
     Nat::of_big(a.to_big() + b.to_big())
 }
 
@@ -213,9 +214,10 @@ fn nat_sub(a: &Nat, b: &Nat) -> Nat {
 
 fn nat_mul(a: &Nat, b: &Nat) -> Nat {
     if let (N::Small(x), N::Small(y)) = (&a.0, &b.0)
-        && let Some(z) = x.checked_mul(*y) {
-            return Nat(N::Small(z));
-        }
+        && let Some(z) = x.checked_mul(*y)
+    {
+        return Nat(N::Small(z));
+    }
     Nat::of_big(a.to_big() * b.to_big())
 }
 
@@ -247,9 +249,11 @@ fn nat_shl(a: &Nat, b: &Nat) -> Nat {
     }
     let s = b.to_usize().expect("leanto: shift amount out of range");
     if let N::Small(x) = &a.0
-        && s < 64 && x.leading_zeros() as usize >= s {
-            return Nat(N::Small(x << s));
-        }
+        && s < 64
+        && x.leading_zeros() as usize >= s
+    {
+        return Nat(N::Small(x << s));
+    }
     Nat::of_big(a.to_big() << s)
 }
 
@@ -484,25 +488,28 @@ impl PartialOrd<Int> for i64 {
 
 fn int_add(a: &Int, b: &Int) -> Int {
     if let (I::Small(x), I::Small(y)) = (&a.0, &b.0)
-        && let Some(z) = x.checked_add(*y) {
-            return Int(I::Small(z));
-        }
+        && let Some(z) = x.checked_add(*y)
+    {
+        return Int(I::Small(z));
+    }
     Int::of_big(a.to_big() + b.to_big())
 }
 
 fn int_sub(a: &Int, b: &Int) -> Int {
     if let (I::Small(x), I::Small(y)) = (&a.0, &b.0)
-        && let Some(z) = x.checked_sub(*y) {
-            return Int(I::Small(z));
-        }
+        && let Some(z) = x.checked_sub(*y)
+    {
+        return Int(I::Small(z));
+    }
     Int::of_big(a.to_big() - b.to_big())
 }
 
 fn int_mul(a: &Int, b: &Int) -> Int {
     if let (I::Small(x), I::Small(y)) = (&a.0, &b.0)
-        && let Some(z) = x.checked_mul(*y) {
-            return Int(I::Small(z));
-        }
+        && let Some(z) = x.checked_mul(*y)
+    {
+        return Int(I::Small(z));
+    }
     Int::of_big(a.to_big() * b.to_big())
 }
 
@@ -513,9 +520,10 @@ fn int_div(a: &Int, b: &Int) -> Int {
         return Int::ZERO;
     }
     if let (I::Small(x), I::Small(y)) = (&a.0, &b.0)
-        && let Some(q) = x.checked_div_euclid(*y) {
-            return Int(I::Small(q));
-        }
+        && let Some(q) = x.checked_div_euclid(*y)
+    {
+        return Int(I::Small(q));
+    }
     let (a, b) = (a.to_big(), b.to_big());
     let (q, r) = a.div_rem(&b);
     Int::of_big(if r.is_negative() {
@@ -532,9 +540,10 @@ fn int_rem(a: &Int, b: &Int) -> Int {
         return a.clone();
     }
     if let (I::Small(x), I::Small(y)) = (&a.0, &b.0)
-        && let Some(r) = x.checked_rem_euclid(*y) {
-            return Int(I::Small(r));
-        }
+        && let Some(r) = x.checked_rem_euclid(*y)
+    {
+        return Int(I::Small(r));
+    }
     let (a, b) = (a.to_big(), b.to_big());
     let r = &a % &b;
     Int::of_big(if r.is_negative() { r + b.abs() } else { r })
@@ -542,9 +551,10 @@ fn int_rem(a: &Int, b: &Int) -> Int {
 
 fn int_neg(a: &Int) -> Int {
     if let I::Small(x) = &a.0
-        && let Some(z) = x.checked_neg() {
-            return Int(I::Small(z));
-        }
+        && let Some(z) = x.checked_neg()
+    {
+        return Int(I::Small(z));
+    }
     Int::of_big(-a.to_big())
 }
 
@@ -1037,7 +1047,11 @@ impl<K: Ord + Clone, V: Clone> Map<K, V> {
     }
 
     pub fn insert_if_new(self, k: K, v: V) -> Map<K, V> {
-        if self.contains_key(&k) { self } else { self.insert(k, v) }
+        if self.contains_key(&k) {
+            self
+        } else {
+            self.insert(k, v)
+        }
     }
 
     pub fn erase(mut self, k: &K) -> Map<K, V> {

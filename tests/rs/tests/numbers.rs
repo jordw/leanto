@@ -4,7 +4,7 @@
 
 use examples::examples::numbers::{
     abs_diff, clamp_to_nat, div_mod, int_ops, is_neg, mix, nat_to_u16, sign, u8_to_nat, udiv,
-    wrap64, wrap8,
+    wrap8, wrap64,
 };
 use examples::rt::{Int, Nat};
 
@@ -39,7 +39,10 @@ fn uint_n_wraps_modulo_2_to_the_n() {
     assert_eq!(wrap64(1 << 63, 2), 1);
     assert_eq!(wrap64(u64::MAX, 1), 0);
     assert_eq!(wrap8(3, 5), 254);
-    assert_eq!(mix(0xFFFF_FFFF), (0xFFFF_FFFFu32 << 5) ^ ((0xFFFF_FFFF >> 3) & 0xFFFF));
+    assert_eq!(
+        mix(0xFFFF_FFFF),
+        (0xFFFF_FFFFu32 << 5) ^ ((0xFFFF_FFFF >> 3) & 0xFFFF)
+    );
     assert_eq!(u8_to_nat(255), Nat::from(256));
     assert_eq!(nat_to_u16(Nat::from(70_000)), (70_000 % 65_536) as u16);
     assert_eq!(udiv(7, 0), (0, 7));

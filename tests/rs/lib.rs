@@ -26,5 +26,7 @@ pub fn vectors(name: &str) -> Value {
 
 /// A JSON string field.
 pub fn s<'a>(v: &'a Value, key: &str) -> &'a str {
-    v[key].as_str().unwrap_or_else(|| panic!("missing string field {key}"))
+    v[key]
+        .as_str()
+        .unwrap_or_else(|| panic!("missing string field {key}"))
 }

@@ -26,15 +26,24 @@ fn keyed(xs: &[(u64, &str)]) -> List<(Nat, String)> {
 
 #[test]
 fn hash_map_insert_get_d_get_on_a_native_map() {
-    assert_eq!(count_of(strs(&["a", "b", "a", "c", "a"]), "a".to_string()), n(3));
+    assert_eq!(
+        count_of(strs(&["a", "b", "a", "c", "a"]), "a".to_string()),
+        n(3)
+    );
     assert_eq!(count_of(strs(&["a", "b"]), "z".to_string()), n(0));
-    assert_eq!(lookup(of_pairs(pairs(&[(1, 10), (2, 20), (1, 11)])), n(1)), Some(n(11)));
+    assert_eq!(
+        lookup(of_pairs(pairs(&[(1, 10), (2, 20), (1, 11)])), n(1)),
+        Some(n(11))
+    );
     assert_eq!(lookup(of_pairs(pairs(&[(1, 10)])), n(3)), None);
     assert_eq!(lookup_or(of_pairs(pairs(&[(1, 10)])), n(1)), n(10));
     assert_eq!(lookup_or(of_pairs(pairs(&[(1, 10)])), n(2)), n(0));
     // keys compare by value
     assert_eq!(tally(strs(&["x"])).get_opt(&"x".to_string()), Some(n(1)));
-    assert_eq!(of_pairs(pairs(&[(5, 1)])).get_opt(&"5".parse().unwrap()), Some(n(1)));
+    assert_eq!(
+        of_pairs(pairs(&[(5, 1)])).get_opt(&"5".parse().unwrap()),
+        Some(n(1))
+    );
 }
 
 #[test]
@@ -53,9 +62,19 @@ fn array_functions_with_start_stop_ranges() {
     assert_eq!(sum_range(nats(&[1, 2, 3, 4, 5]), n(2), n(99)), n(12));
     assert_eq!(sum_range(nats(&[1, 2, 3]), n(3), n(1)), n(0));
     assert_eq!(sum_all(nats(&[1, 2, 3])), n(6));
-    assert_eq!([all_pos(nats(&[0, 1, 2]), n(1), n(3)), all_pos(nats(&[0, 1, 2]), n(0), n(3))], [true, false]);
     assert_eq!(
-        [any_big(nats(&[10, 1, 2]), n(1), n(9)), any_big(nats(&[1, 10]), n(0), n(1)), any_big(nats(&[1, 10]), n(0), n(2))],
+        [
+            all_pos(nats(&[0, 1, 2]), n(1), n(3)),
+            all_pos(nats(&[0, 1, 2]), n(0), n(3))
+        ],
+        [true, false]
+    );
+    assert_eq!(
+        [
+            any_big(nats(&[10, 1, 2]), n(1), n(9)),
+            any_big(nats(&[1, 10]), n(0), n(1)),
+            any_big(nats(&[1, 10]), n(0), n(2))
+        ],
         [false, false, true]
     );
     assert_eq!(evens(nats(&[1, 2, 3, 4, 6]), n(1), n(4)), nats(&[2, 4]));
@@ -73,12 +92,18 @@ fn array_modify_erase_idx_bang_back_get_d() {
     assert_eq!(drop_at(nats(&[1, 2, 3]), n(7)), List::new());
     assert_eq!(last_of(nats(&[1, 2, 3])), Some(n(3)));
     assert_eq!(last_of(List::new()), None);
-    assert_eq!([get_or(nats(&[1]), n(0)), get_or(nats(&[1]), n(4))], [n(1), n(99)]);
+    assert_eq!(
+        [get_or(nats(&[1]), n(0)), get_or(nats(&[1]), n(4))],
+        [n(1), n(99)]
+    );
 }
 
 #[test]
 fn list_merge_sort_stable_and_leans_algorithm_for_orders_that_are_not_total() {
-    assert_eq!(sort_desc(nats(&[3, 1, 4, 1, 5, 9, 2, 6])), nats(&[9, 6, 5, 4, 3, 2, 1, 1]));
+    assert_eq!(
+        sort_desc(nats(&[3, 1, 4, 1, 5, 9, 2, 6])),
+        nats(&[9, 6, 5, 4, 3, 2, 1, 1])
+    );
     assert_eq!(
         sort_by_key(keyed(&[(2, "a"), (1, "b"), (2, "c"), (1, "d")])),
         keyed(&[(1, "b"), (1, "d"), (2, "a"), (2, "c")])

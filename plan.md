@@ -266,20 +266,21 @@ Rules:
 
 ### 3.3 Type mapping
 
-| Lean | TypeScript | Python | Ruby |
-|---|---|---|---|
-| `structure` | `interface` (readonly) + constructor fn | `@dataclass(frozen=True, slots=True)` | `Data.define` |
-| enum-like `inductive` | `"a" \| "b"` | `Literal["a","b"]` | symbols |
-| tagged union | `{ tag: "x", ... }` | frozen dataclass per ctor + `Union` alias | `Data` class per ctor in a module |
-| `Nat` / `Int` | `bigint` | `int` | `Integer` |
-| `UInt64` etc. | `bigint` + masking | `int` + masking | `Integer` + masking |
-| `Bool` / `String` | `boolean` / `string` | `bool` / `str` | `true/false` / `String` |
-| `Option α` | `α \| null` (boxed if nested) | `α \| None` (boxed if nested) | `nil` (boxed if nested) |
-| `Prod α β` | `readonly [A, B]` | `tuple[A, B]` | 2-element `Array` |
-| `Except ε α` | `rt.Result` | `rt.Ok \| rt.Err` | `Rt::Ok \| Rt::Err` |
-| `List` / `Array` | `readonly T[]` | `tuple[T, ...]` | frozen `Array` |
-| `HashMap` (later) | `rt.HashMap` | frozen `dict` view | frozen `Hash` |
-| `match` | `switch` on tag | `match` | `case/when` on the `Data` class |
+| Lean | TypeScript | Python | Ruby | Rust |
+|---|---|---|---|---|
+| `structure` | `interface` (readonly) + constructor fn | `@dataclass(frozen=True, slots=True)` | `Data.define` | `pub struct` (snake_case `pub` fields) |
+| enum-like `inductive` | `"a" \| "b"` | `Literal["a","b"]` | symbols | `pub enum` (`Copy`) |
+| tagged union | `{ tag: "x", ... }` | frozen dataclass per ctor + `Union` alias | `Data` class per ctor in a module | `pub enum` with struct variants; recursive fields `Box`ed |
+| `Nat` / `Int` | `bigint` | `int` | `Integer` | `rt::Nat` / `rt::Int` (`u64`/`i64`, promoted to `num-bigint`) |
+| `UInt64` etc. | `bigint` + masking | `int` + masking | `Integer` + masking | `u64` etc., `wrapping_*`, shifts modulo width |
+| `Bool` / `String` | `boolean` / `string` | `bool` / `str` | `true/false` / `String` | `bool` / `String` |
+| `Option α` | `α \| null` (boxed if nested) | `α \| None` (boxed if nested) | `nil` (boxed if nested) | `Option<A>` (nesting is fine) |
+| `Prod α β` | `readonly [A, B]` | `tuple[A, B]` | 2-element `Array` | `(A, B)` |
+| `Except ε α` | `rt.Result` | `rt.Ok \| rt.Err` | `Rt::Ok \| Rt::Err` | `Result<A, E>` |
+| `List` / `Array` | `readonly T[]` | `tuple[T, ...]` | frozen `Array` | `rt::List<T>` (`Arc<VecDeque>`, copy-on-write) |
+| `HashMap` (later) | `rt.HashMap` | frozen `dict` view | frozen `Hash` | `rt::Map<K, V>` (`Arc<BTreeMap>`) |
+| `match` | `switch` on tag | `match` | `case/when` on the `Data` class | `match` |
+| function values | arrow functions | `Callable` | lambdas | `Arc<dyn Fn>`; plain closures for `map`/`fold`/… |
 
 ### 3.4 Semantics that must be preserved (runtime primitives)
 
@@ -355,11 +356,13 @@ Leanto.lean, Leanto/              the library
                                   checks the subset, located errors
   Backend/TS.lean                 Core IR → TypeScript
   Backend/Ruby.lean               Core IR → Ruby (mirrors TS.lean)
+  Backend/Rust.lean               Core IR → a Cargo crate; ownership analysis
+                                  (moves at last use, clones before)
   (planned) Backend/Python.lean
 Main.lean                         `leanto` CLI: list, dump-lcnf, dump-ir, gen
 Examples/                         sample code: Billing, Spike (supported),
                                   Unsupported (expected errors)
-runtime/ts/runtime.ts, runtime/rb/runtime.rb
+runtime/ts/runtime.ts, runtime/rb/runtime.rb, runtime/rs/rt.rs
                                   runtimes (embedded in the binary)
 tests/ir, tests/errors            snapshots: Core IR, located errors
 tests/vectors/*.lean → *.json     conformance vectors computed by Lean, shared
@@ -367,9 +370,14 @@ tests/vectors/*.lean → *.json     conformance vectors computed by Lean, shared
 tests/ts/gen, tests/ts/*.test.ts  snapshot of generated TS; node:test tests
 tests/rb/gen, tests/rb/*_test.rb  snapshot of generated Ruby; Minitest tests
                                   (ports of the TS tests, same expected values)
-docker/Dockerfile, bin/dev        dev environment (elan, Node 24, tsc, Ruby 3.4)
+tests/rs/gen, tests/rs/tests/*.rs snapshot of the generated crate; cargo tests
+                                  (tests/rs is a workspace holding both;
+                                  serde_json only there, for the vectors)
+docker/Dockerfile, bin/dev        dev environment (elan, Node 24, tsc, Ruby 3.4,
+                                  Rust 1.99 + clippy)
 bin/test [--update]               build, snapshots, tsc (strict), node tests,
-                                  ruby -wc (no warnings), Minitest
+                                  ruby -wc (no warnings), Minitest, cargo
+                                  clippy -D warnings, cargo test
 ```
 
 ## 5. Development workflow
@@ -382,7 +390,11 @@ bin/test [--update]               build, snapshots, tsc (strict), node tests,
 - `bin/dev` runs as the host user. Test runners live in the dev image
   (Node + tsc, Ruby 3.4 + Minitest); add Python's there too rather than
   requiring host installs.
-- `leanto gen <Module> --to ts|rb --out <dir>`. A new backend ports every
+- `leanto gen <Module> --to ts|rb|rs --out <dir>` (`rs` writes a Cargo crate:
+  `Cargo.toml`, `src/lib.rs` with one module per Lean module, `src/rt.rs`).
+  Rust builds go to `.lake/rs-target`; the crates.io registry is cached in the
+  `leanto-cargo-registry` volume, and `tests/rs/Cargo.lock` pins the
+  dependencies. A new backend ports every
   `tests/ts/*.test.ts` with the same expected values and replays the shared
   vectors in `tests/vectors/`; `bin/test` runs all of them.
 - Keep commits small and buildable. `lake build` must pass on every commit.
@@ -466,6 +478,51 @@ a `CLAUDE.md` snippet for host repos.
   not the pitch. Plus Ruby and the spec/proof workflow (see §1, "Positioning").
 
 ## 8. Findings and open questions
+- **Rust backend (2026-11-28).** `Backend/Rust.lean` prints the same Core IR
+  as a Cargo crate (edition 2024; deps num-bigint/-traits/-integer only) with
+  no IR or `Lower` changes. The crate builds warning-free and passes `cargo
+  clippy -D warnings` with no `allow`s; tests/rs replays every TS test,
+  the 240 Paxos and 180 Raft runs (~0.7 s and ~0.9 s) and
+  `tests/vectors/semantics.json`, a new Lean-computed table of §3.4 edge cases
+  (Nat/Int operators across the 64-bit boundary, UIntN wrapping and shifts,
+  `String.length`), which the other backends can replay too.
+  - **Ownership: everything by value**, Lean's own convention. Functions
+    and closures take owned arguments; per statement, a liveness pass
+    (`liveBlock`) moves a variable or field path (`n.peers`, `p.0`) at its last
+    use and clones it at earlier ones (`&keep`); comparisons, `len`, lookups
+    borrow. Reads in value positions (call arguments, tuples) may move after
+    earlier clones of the same variable; reads inside struct literals may not
+    (`..base` is evaluated last). Borrowing parameters instead was rejected:
+    every update of a borrowed list would copy it, which defeats `rt::List`'s
+    in-place updates. Locals are dropped at the end of their scope, not at
+    last use, so a list also held by a dead local is still copied on update
+    (Lean frees it earlier); `drop` insertion would fix that.
+  - `rt::List` is `Arc<VecDeque<T>>`, not `Arc<Vec<T>>`: Lean's
+    tail-recursive library code builds lists with `x :: acc`, which is O(1)
+    at the front of a deque. With copy-on-write, §8's accumulator problem is
+    gone for this backend: a 10^6 push loop and `List.appendTR` over 10^6
+    elements run in linear time (tests/rs/tests/linear.rs).
+  - `rt::Map` is `Arc<BTreeMap>`: leanto exports no map iteration, and an
+    ordered map has `Eq`/`Hash`, so structures holding maps can derive them.
+  - Literals are bare where an operator impl takes them (`n - 1`, `x == 0`,
+    `3 * &r`; `Nat` implements the operators against `u64` both ways) and
+    `Nat::from(15)` elsewhere; big ones are `Nat::lit("…")`.
+  - Shapes printed specially to stay clippy-clean: join points become `let y =
+    if … { v } else { return …; };` (`needless_late_init`), `match`es
+    answering true/false become `matches!`, `match o { None => d, Some(x) => x
+    }` becomes `o.unwrap_or(d)`, `fun x => f x` is `f`, and the last statement
+    of a function or closure is its value (`needless_return`).
+  - Function values are `Arc<dyn Fn(A) -> B>` (`move` closures; captured
+    variables still needed are cloned into a block first). Closures passed
+    to `map`/`fold`/`filter`/… are plain closures that borrow; join points
+    turned into local functions are plain closures too.
+  - Types holding a function derive only `Clone`; enums derive `Copy`. Every
+    function type parameter is `Clone` (plus `'static` when closures are
+    involved).
+  - Not done: recursion through `Option`/`List` fields is rejected by the
+    frontend anyway (only direct self fields are boxed, tested by hand, no
+    example in the repo); mutual recursion; a JSON codec; `drop` at last use;
+    line breaking beyond struct literals and tuples (no rustfmt pass).
 - **Raft merged (2026-11-28).** Examples/Raft.lean (383 lines: election,
   replication, commit; crashes, partitions, duplicated packets) and its
   vectors (tests/vectors/raft.json, 180 runs, four safety checkers). Generated

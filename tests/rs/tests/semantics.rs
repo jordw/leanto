@@ -8,7 +8,12 @@ use leanto_rs_tests::{int, nat, s, vectors};
 use serde_json::Value;
 
 fn args(c: &Value) -> Vec<&str> {
-    c["args"].as_array().unwrap().iter().map(|a| a.as_str().unwrap()).collect()
+    c["args"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| a.as_str().unwrap())
+        .collect()
 }
 
 fn b(x: bool) -> Nat {
@@ -139,7 +144,12 @@ fn uint_n_operations_match_lean() {
 fn string_length_counts_code_points() {
     let v = vectors("semantics.json");
     for c in v["stringLength"].as_array().unwrap() {
-        assert_eq!(rt::str_length(s(c, "s")), nat(s(c, "length")), "{:?}", s(c, "s"));
+        assert_eq!(
+            rt::str_length(s(c, "s")),
+            nat(s(c, "length")),
+            "{:?}",
+            s(c, "s")
+        );
     }
 }
 

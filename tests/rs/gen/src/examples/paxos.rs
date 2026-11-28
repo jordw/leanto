@@ -173,7 +173,19 @@ pub fn inst_b_eq_phase_beq(x: Phase, x2: Phase) -> bool {
 /// Lean: `Examples.Paxos.Node.init` (Examples/Paxos.lean:83)
 pub fn node_init(id: Nat, peers: List<Nat>) -> Node {
     let x5: Option<String> = None;
-    Node { id: id.clone(), peers, promised: None, accepted: None, ballot: Ballot { round: Nat::from(0), node: id.clone() }, proposal: x5.clone(), phase: Phase::Idle, promises: List::new(), acks: List::new(), max_round: Nat::from(0), chosen: x5.clone() }
+    Node {
+        id: id.clone(),
+        peers,
+        promised: None,
+        accepted: None,
+        ballot: Ballot { round: Nat::from(0), node: id.clone() },
+        proposal: x5.clone(),
+        phase: Phase::Idle,
+        promises: List::new(),
+        acks: List::new(),
+        max_round: Nat::from(0),
+        chosen: x5.clone(),
+    }
 }
 
 /// Lean: `Examples.Paxos.quorum` (Examples/Paxos.lean:85)
@@ -234,7 +246,22 @@ pub fn start_round(n: Node) -> (Node, List<Packet>) {
     let round = y + 1;
     let x11 = n.id.clone();
     let b = Ballot { round: round.clone(), node: x11.clone() };
-    (Node { id: x11, peers: n.peers.clone(), promised: n.promised.clone(), accepted: n.accepted.clone(), ballot: b.clone(), proposal: n.proposal.clone(), phase: Phase::Preparing, promises: List::new(), acks: List::new(), max_round: round, chosen: n.chosen.clone() }, broadcast(n, Msg::Prepare { b: b.clone() }))
+    (
+        Node {
+            id: x11,
+            peers: n.peers.clone(),
+            promised: n.promised.clone(),
+            accepted: n.accepted.clone(),
+            ballot: b.clone(),
+            proposal: n.proposal.clone(),
+            phase: Phase::Preparing,
+            promises: List::new(),
+            acks: List::new(),
+            max_round: round,
+            chosen: n.chosen.clone(),
+        },
+        broadcast(n, Msg::Prepare { b: b.clone() }),
+    )
 }
 
 /// Lean: `Examples.Paxos.onPrepare` (Examples/Paxos.lean:114)
@@ -243,12 +270,18 @@ pub fn on_prepare(n: Node, src: Nat, b: Ballot) -> (Node, List<Packet>) {
     match x {
         None => {
             let x5 = n.accepted.clone();
-            (Node { promised: Some(b.clone()), accepted: x5.clone(), ..n.clone() }, reply(n, src, Msg::Promise { b: b.clone(), accepted: x5.clone() }))
+            (
+                Node { promised: Some(b.clone()), accepted: x5.clone(), ..n.clone() },
+                reply(n, src, Msg::Promise { b: b.clone(), accepted: x5.clone() }),
+            )
         }
         Some(val) => {
             if ballot_lt(val.clone(), b.clone()) {
                 let x23 = n.accepted.clone();
-                (Node { promised: Some(b.clone()), accepted: x23.clone(), ..n.clone() }, reply(n, src, Msg::Promise { b: b.clone(), accepted: x23.clone() }))
+                (
+                    Node { promised: Some(b.clone()), accepted: x23.clone(), ..n.clone() },
+                    reply(n, src, Msg::Promise { b: b.clone(), accepted: x23.clone() }),
+                )
             } else { (n.clone(), reply(n, src, Msg::Nack { b, promised: val })) }
         }
     }
@@ -266,7 +299,15 @@ pub fn on_promise(n: Node, src: Nat, b: Ballot, acc: Option<(Ballot, String)>) -
             let x34 = n.proposal.clone();
             let y3 = x34.clone().unwrap_or(String::from(""));
             let v = pick_value(y3, promises.clone());
-            (Node { proposal: x34, phase: Phase::Accepting { v: v.clone() }, promises, ..n.clone() }, broadcast(n, Msg::Accept { b, v: v.clone() }))
+            (
+                Node {
+                    proposal: x34,
+                    phase: Phase::Accepting { v: v.clone() },
+                    promises,
+                    ..n.clone()
+                },
+                broadcast(n, Msg::Accept { b, v: v.clone() }),
+            )
         }
     }
 }
@@ -279,7 +320,10 @@ pub fn on_accept(n: Node, src: Nat, b: Ballot, v: String) -> (Node, List<Packet>
         Some(val) => ballot_le(val, b.clone()),
     };
     if y {
-        (Node { promised: Some(b.clone()), accepted: Some((b.clone(), v)), ..n.clone() }, reply(n, src, Msg::Accepted { b: b.clone() }))
+        (
+            Node { promised: Some(b.clone()), accepted: Some((b.clone(), v)), ..n.clone() },
+            reply(n, src, Msg::Accepted { b: b.clone() }),
+        )
     } else {
         match x {
             None => (n, List::new()),
@@ -299,7 +343,16 @@ pub fn on_accepted(n: Node, src: Nat, b: Ballot) -> (Node, List<Packet>) {
             if y { (n, List::new()) } else {
                 let acks = List::cons(src, n.acks.clone());
                 if acks.length() < quorum(n.clone()) { (Node { ballot: x2, acks, ..n }, List::new()) } else {
-                    (Node { ballot: x2, phase: Phase::Done, acks, chosen: Some(v.clone()), ..n.clone() }, broadcast(n, Msg::Decided { v: v.clone() }))
+                    (
+                        Node {
+                            ballot: x2,
+                            phase: Phase::Done,
+                            acks,
+                            chosen: Some(v.clone()),
+                            ..n.clone()
+                        },
+                        broadcast(n, Msg::Decided { v: v.clone() }),
+                    )
                 }
             }
         }
@@ -367,7 +420,14 @@ pub fn cluster_apply(c: Cluster, i: Nat, e: Event) -> Cluster {
 /// Lean: `Examples.Paxos.Cluster.init` (Examples/Paxos.lean:200)
 pub fn cluster_init(cfg: Config, seed: u64) -> Cluster {
     let ids = List::range(&cfg.size);
-    let c = Cluster { nodes: cluster_init_map_tr_loop(ids.clone(), ids.clone(), List::new()), inflight: List::new(), seed, steps: Nat::from(0), delivered: Nat::from(0), dropped: Nat::from(0) };
+    let c = Cluster {
+        nodes: cluster_init_map_tr_loop(ids.clone(), ids.clone(), List::new()),
+        inflight: List::new(),
+        seed,
+        steps: Nat::from(0),
+        delivered: Nat::from(0),
+        dropped: Nat::from(0),
+    };
     cluster_init_for_in_loop(ids.clone(), ids, c)
 }
 
@@ -382,16 +442,37 @@ pub fn cluster_tick(cfg: Config, c: Cluster) -> Cluster {
     let x10 = &c.steps + 1;
     let x11 = c.delivered.clone();
     let x12 = c.dropped;
-    let c2 = Cluster { nodes: x6.clone(), inflight: x7.clone(), seed: s2, steps: x10.clone(), delivered: x11.clone(), dropped: x12.clone() };
+    let c2 = Cluster {
+        nodes: x6.clone(),
+        inflight: x7.clone(),
+        seed: s2,
+        steps: x10.clone(),
+        delivered: x11.clone(),
+        dropped: x12.clone(),
+    };
     let x13 = x7.is_empty();
     let y = if x13 { x13 } else { &r1 % 100 < cfg.timeout_pct };
     if y { cluster_apply(c2, r2 % cfg.size, Event::Timeout) } else {
         let i = r2 % x7.length();
         let p = x7.get_d(&i, inst_inhabited_packet().default);
         let x25 = x7.erase_idx(&i);
-        let c3 = Cluster { nodes: x6.clone(), inflight: x25.clone(), seed: s2, steps: x10.clone(), delivered: x11.clone(), dropped: x12.clone() };
+        let c3 = Cluster {
+            nodes: x6.clone(),
+            inflight: x25.clone(),
+            seed: s2,
+            steps: x10.clone(),
+            delivered: x11.clone(),
+            dropped: x12.clone(),
+        };
         if r1 % 100 < cfg.timeout_pct + cfg.drop_pct {
-            Cluster { nodes: x6, inflight: x25, seed: s2, steps: x10, delivered: x11, dropped: x12 + 1 }
+            Cluster {
+                nodes: x6,
+                inflight: x25,
+                seed: s2,
+                steps: x10,
+                delivered: x11,
+                dropped: x12 + 1,
+            }
         } else {
             let x36 = cluster_apply(c3, p.dst.clone(), Event::Recv { p: p.clone() });
             Cluster { delivered: x11 + 1, ..x36 }

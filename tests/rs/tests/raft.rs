@@ -4,16 +4,24 @@
 //! tests/vectors/Raft.lean).
 
 use examples::examples::raft::{
-    cluster_election_safety, cluster_leader_completeness, cluster_leaders, cluster_log_matching,
-    cluster_state_machine_safety, node_committed, simulate, Cluster, Config,
+    Cluster, Config, cluster_election_safety, cluster_leader_completeness, cluster_leaders,
+    cluster_log_matching, cluster_state_machine_safety, node_committed, simulate,
 };
 use examples::rt::Nat;
 use leanto_rs_tests::{nat, s, vectors};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 const INPUTS: [&str; 10] = [
-    "size", "timeoutPct", "heartbeatPct", "clientPct", "crashPct", "partitionPct", "dropPct",
-    "dupPct", "seed", "steps",
+    "size",
+    "timeoutPct",
+    "heartbeatPct",
+    "clientPct",
+    "crashPct",
+    "partitionPct",
+    "dropPct",
+    "dupPct",
+    "seed",
+    "steps",
 ];
 
 fn config_of(r: &Value) -> Config {
@@ -62,7 +70,14 @@ fn generated_raft_reproduces_every_lean_run_exactly() {
         for k in INPUTS {
             expected.remove(k);
         }
-        assert_eq!(summary(&c), Value::Object(expected), "size {} seed {} steps {}", s(r, "size"), s(r, "seed"), s(r, "steps"));
+        assert_eq!(
+            summary(&c),
+            Value::Object(expected),
+            "size {} seed {} steps {}",
+            s(r, "size"),
+            s(r, "seed"),
+            s(r, "steps")
+        );
     }
 }
 
@@ -82,13 +97,24 @@ fn runs_elect_leaders_commit_entries_and_stay_safe_on_more_seeds() {
         };
         let c = simulate(cfg, seed, Nat::from(800));
         let sm = summary(&c);
-        for k in ["electionSafety", "logMatching", "stateMachineSafety", "leaderCompleteness"] {
+        for k in [
+            "electionSafety",
+            "logMatching",
+            "stateMachineSafety",
+            "leaderCompleteness",
+        ] {
             assert_eq!(sm[k], json!(true), "seed {seed}: {k}");
         }
-        assert!(!sm["leaders"].as_array().unwrap().is_empty(), "seed {seed}: no leader");
+        assert!(
+            !sm["leaders"].as_array().unwrap().is_empty(),
+            "seed {seed}: no leader"
+        );
         if !c.committed.is_empty() {
             committed += 1;
         }
     }
-    assert!(committed >= 190, "only {committed} of 200 runs committed entries");
+    assert!(
+        committed >= 190,
+        "only {committed} of 200 runs committed entries"
+    );
 }

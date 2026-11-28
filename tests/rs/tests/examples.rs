@@ -1,16 +1,20 @@
 //! Behaviour of the generated Rust for Examples/ (port of
 //! tests/ts/examples.test.ts, same expected values).
 
-use examples::examples::billing::{subtotal, tier_pct, LineItem, Tier};
+use examples::examples::billing::{LineItem, Tier, subtotal, tier_pct};
 use examples::examples::spike::{
-    adders, area, classify, drop_small, first_or, join_pt, pos_nat_pred, quad, safe_head, std_ops,
-    sum_acc, swap, Pair, PosNat, Shape,
+    Pair, PosNat, Shape, adders, area, classify, drop_small, first_or, join_pt, pos_nat_pred, quad,
+    safe_head, std_ops, sum_acc, swap,
 };
 use examples::rt::{List, Nat};
 use leanto_rs_tests::{nat, nats};
 
 fn item(sku: &str, unit_cents: Nat, qty: u64) -> LineItem {
-    LineItem { sku: sku.to_string(), unit_cents, qty: Nat::from(qty) }
+    LineItem {
+        sku: sku.to_string(),
+        unit_cents,
+        qty: Nat::from(qty),
+    }
 }
 
 #[test]
@@ -22,12 +26,18 @@ fn subtotal_sums_unit_price_times_quantity() {
     let big = nat("1152921504606846976"); // 2^60
     assert_eq!(subtotal(List::from([item("x", big.clone(), 3)])), big * 3);
     let huge = nat("18446744073709551616"); // 2^64
-    assert_eq!(subtotal(List::from([item("x", huge, 3)])), nat("55340232221128654848"));
+    assert_eq!(
+        subtotal(List::from([item("x", huge, 3)])),
+        nat("55340232221128654848")
+    );
 }
 
 #[test]
 fn tier_pct_matches_each_enum_constructor() {
-    let pcts: Vec<Nat> = [Tier::Basic, Tier::Silver, Tier::Gold].into_iter().map(tier_pct).collect();
+    let pcts: Vec<Nat> = [Tier::Basic, Tier::Silver, Tier::Gold]
+        .into_iter()
+        .map(tier_pct)
+        .collect();
     assert_eq!(pcts, vec![Nat::from(0), Nat::from(5), Nat::from(15)]);
 }
 
@@ -52,17 +62,35 @@ fn string_length_counts_code_points() {
 #[test]
 fn tagged_unions() {
     assert_eq!(area(Shape::Circle { r: Nat::from(2) }), Nat::from(12));
-    assert_eq!(area(Shape::Rect { w: Nat::from(3), h: Nat::from(4) }), Nat::from(12));
+    assert_eq!(
+        area(Shape::Rect {
+            w: Nat::from(3),
+            h: Nat::from(4)
+        }),
+        Nat::from(12)
+    );
     assert_eq!(area(Shape::Empty), Nat::from(0));
 }
 
 #[test]
 fn polymorphic_functions_and_structures() {
     assert_eq!(first_or(List::<String>::new(), "d".to_string()), "d");
-    assert_eq!(first_or(List::from(["x".to_string(), "y".to_string()]), "d".to_string()), "x");
     assert_eq!(
-        swap(Pair { fst: Nat::from(1), snd: Nat::from(2) }),
-        Pair { fst: Nat::from(2), snd: Nat::from(1) }
+        first_or(
+            List::from(["x".to_string(), "y".to_string()]),
+            "d".to_string()
+        ),
+        "x"
+    );
+    assert_eq!(
+        swap(Pair {
+            fst: Nat::from(1),
+            snd: Nat::from(2)
+        }),
+        Pair {
+            fst: Nat::from(2),
+            snd: Nat::from(1)
+        }
     );
     assert_eq!(safe_head(List::from(["only".to_string()])), "only");
 }
@@ -71,7 +99,10 @@ fn polymorphic_functions_and_structures() {
 fn self_tail_recursion_over_a_list_runs_as_a_loop_in_linear_time() {
     // 10^6 elements: a loop that copied the tail each step would never finish
     let xs: List<Nat> = (0..1_000_000u64).map(Nat::from).collect();
-    assert_eq!(sum_acc(xs, Nat::from(0)), Nat::from(999_999 * 1_000_000 / 2));
+    assert_eq!(
+        sum_acc(xs, Nat::from(0)),
+        Nat::from(999_999 * 1_000_000 / 2)
+    );
     assert_eq!(drop_small(nats(&[1, 2, 30, 4])), nats(&[30, 4]));
     assert_eq!(drop_small(nats(&[1, 2])), List::new());
 }

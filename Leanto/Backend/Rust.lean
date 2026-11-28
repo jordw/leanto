@@ -483,6 +483,9 @@ structure Ctx where
   own : Std.HashSet String
   /-- Every function identifier: locals must not shadow them. -/
   fnIdents : Std.HashSet String
+  /-- Fields of a type that hold the type itself (`Box`ed): `T|ctor|field`,
+  `ctor` empty for structures. -/
+  boxed : Std.HashSet String := {}
   env : Std.HashMap String Ty := {}
   localFns : VSet := {}
   retTy : Ty := .unit
@@ -525,6 +528,18 @@ def localId (n : String) : PM String := do
 def member (f : String) : String := snakeId f
 
 def ctorName (c : String) : String := camel c
+
+def boxKey (t : Name) (c f : String) : String := s!"{t}|{c}|{f}"
+
+def isBoxed (t : Name) (c f : String) : PM Bool := return (← read).boxed.contains (boxKey t c f)
+
+/-- Fields whose type is the type itself: they are `Box`ed. -/
+def boxedFields (d : TypeDecl) : List String :=
+  let self (fty : Ty) : Bool := match fty with | .named n _ => n == d.name | _ => false
+  match d with
+  | .struct n _ fs => fs.filter (self ·.ty) |>.map (boxKey n "" ·.name)
+  | .union n _ cs => cs.flatMap fun c => c.fields.filter (self ·.ty) |>.map (boxKey n c.name ·.name)
+  | .enum .. => []
 
 /-! ## Types -/
 
@@ -771,7 +786,17 @@ partial def pathStr (e : Expr) : PM String := do
   match pathOf? e with
   | some (x, fs) =>
     let base ← localId x
-    return base ++ String.join (fs.map fun f => if f == "0" || f == "1" then "." ++ f else "." ++ member f)
+    let s := base ++ String.join (fs.map fun f => if f == "0" || f == "1" then "." ++ f else "." ++ member f)
+    -- a `Box`ed field reads through the box
+    let ctx ← read
+    let mut t := ctx.env[x]?
+    let mut boxed := false
+    for f in fs do
+      boxed := match t with
+        | some (.named n _) => ctx.boxed.contains (boxKey n "" f)
+        | _ => false
+      t := ← match t with | some ft => fieldTy ft f | none => pure none
+    return if boxed then s!"(*{s})" else s
   | none => return "?"
 
 partial def useP (e : Expr) (m : Mode) (exp : Option Ty) : PM (String × Nat) := do
@@ -881,9 +906,24 @@ partial def applyP (f : Expr) (as : List Expr) : PM (String × Nat) := do
   return (s!"{callee}({", ".intercalate args})", 19)
 
 /-- A field initialiser, shortened to `f` when the value is the local `f`. -/
-partial def fieldInit (n : String) (e : Expr) (t : Option Ty) : PM String := do
+partial def fieldInit (n : String) (e : Expr) (t : Option Ty) (boxed : Bool := false) : PM String := do
   let s ← argStr e t
+  let s := if boxed then s!"Box::new({s})" else s
   return if s == member n then s else s!"{member n}: {s}"
+
+/-- `T { a, b }`, one field per line when long. Field values are printed one
+level deeper. -/
+partial def structLit (head : String) (inits : List (PM String)) (base : Option String := none) :
+    PM (String × Nat) := do
+  let ind := (← read).ind
+  let inits ← withReader ({ · with ind := ind + 1 }) (inits.mapM id)
+  let parts := inits ++ (base.map (".." ++ ·)).toList
+  let one := s!"{head} \{ {", ".intercalate parts} }"
+  if (padOf ind).length + one.length <= 100 || parts.length < 2 then
+    return (one, 20)
+  let pad1 := padOf (ind + 1)
+  let lines := inits.map (s!"{pad1}{·},\n") ++ (base.map (s!"{pad1}..{·}\n")).toList
+  return (s!"{head} \{\n{String.join lines}{padOf ind}}", 20)
 
 partial def constructP (t : Name) (c : String) (fs : List (String × Expr)) (exp : Option Ty) :
     PM (String × Nat) := do
@@ -897,9 +937,9 @@ partial def constructP (t : Name) (c : String) (fs : List (String × Expr)) (exp
   | some (.union _ _ cs) =>
     let dfs := ((cs.find? (·.name == c)).map (·.fields)).getD []
     if dfs.isEmpty then return (s!"{tn}::{ctorName c}", 20)
-    let inits ← fs.mapM fun (n, e) =>
-      fieldInit n e ((dfs.find? (·.name == n)).map fun f => subst s f.ty)
-    return (s!"{tn}::{ctorName c} \{ {", ".intercalate inits} }", 20)
+    let inits := fs.map fun (n, e) => do
+      fieldInit n e ((dfs.find? (·.name == n)).map fun f => subst s f.ty) (← isBoxed t c n)
+    structLit s!"{tn}::{ctorName c}" inits
   | _ =>
     let dfs := match decl with | some (.struct _ _ fs) => fs | _ => []
     let fty (n : String) : Option Ty := (dfs.find? (·.name == n)).map fun f => subst s f.ty
@@ -932,15 +972,12 @@ partial def constructP (t : Name) (c : String) (fs : List (String × Expr)) (exp
         let xid ← localId x
         let base := if clean then xid else s!"{xid}.clone()"
         if rest.isEmpty then return (base, 19)
-        let inits ← rest.mapM fun (n, e) => fieldInit n e (fty n)
-        return (s!"{tn} \{ {", ".intercalate inits}, ..{base} }", 20)
+        structLit tn (rest.map fun (n, e) => do fieldInit n e (fty n) (← isBoxed t "" n)) (some base)
       else
-        let inits ← fs.mapM fun (n, e) => fieldInit n e (fty n)
-        return (s!"{tn} \{ {", ".intercalate inits} }", 20)
+        structLit tn (fs.map fun (n, e) => do fieldInit n e (fty n) (← isBoxed t "" n))
     | none =>
       if fs.isEmpty then return (s!"{tn} \{}", 20)
-      let inits ← fs.mapM fun (n, e) => fieldInit n e (fty n)
-      return (s!"{tn} \{ {", ".intercalate inits} }", 20)
+      structLit tn (fs.map fun (n, e) => do fieldInit n e (fty n) (← isBoxed t "" n))
 
 partial def paramName (n : String) (b : List Stmt) : PM String := do
   let used := countBlock none {} b
@@ -1202,7 +1239,13 @@ partial def primP (op : String) (as : List Expr) (exp : Option Ty) : PM (String 
   | "option_is_none", [o] => return (s!"{← pl o}.is_none()", 19)
   | "prod_mk", [a, b] =>
     let (ta, tb) := match exp with | some (.prod a b) => (some a, some b) | _ => (none, none)
-    return (s!"({← argStr a ta}, {← argStr b tb})", 20)
+    let ind := (← read).ind
+    let (sa, sb) ← withReader ({ · with ind := ind + 1 }) do pure (← argStr a ta, ← argStr b tb)
+    let one := s!"({sa}, {sb})"
+    -- long tuples (`(state, messages)`) one element per line
+    if (padOf ind).length + one.length <= 100 then return (one, 20)
+    let pad1 := padOf (ind + 1)
+    return (s!"(\n{pad1}{sa},\n{pad1}{sb},\n{padOf ind})", 20)
   | "prod_fst", [p] => return (s!"{← recv p}.0", 19)
   | "prod_snd", [p] => return (s!"{← recv p}.1", 19)
   | "except_ok", [x] =>
@@ -1491,7 +1534,13 @@ partial def matchExpr (d : Expr) (t : Ty) (arms : List Arm) (dflt : Option (List
     let scrut ← if anyBind then v d none 0 else pl d 0
     let mut out := s!"match {scrut} \{\n"
     for .mk c bs b in arms do
-      out := out ++ (← armStr (← pat c bs b) b ind m)
+      -- a `Box`ed field is unboxed where it is bound
+      let mut pre := ""
+      for (f, l) in usedBinds bs b do
+        if ← isBoxed n c f then
+          let lid ← localId l
+          pre := pre ++ s!"{padOf (ind + 2)}let {lid} = *{lid};\n"
+      out := out ++ (← armStr (← pat c bs b) b ind m pre)
     if let some b := dflt then
       out := out ++ (← armStr "_" b ind m)
     return out ++ s!"{pad}}"
@@ -1512,17 +1561,20 @@ def typeDecl (d : TypeDecl) : PM String := do
   let derive := match d with
     | .enum .. => "#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]"
     | _ => if hasFn then "#[derive(Clone)]" else "#[derive(Clone, Debug, PartialEq, Eq, Hash)]"
+  let fty (c : String) (f : Field) : PM String := do
+    let t ← ty f.ty
+    return if ← isBoxed d.name c f.name then s!"Box<{t}>" else t
   match d with
   | .struct _ ps fs =>
     if fs.isEmpty then return s!"{derive}\npub struct {name}{typeParams ps} \{}\n"
-    let lines ← fs.mapM fun f => do pure s!"    pub {member f.name}: {← ty f.ty},\n"
+    let lines ← fs.mapM fun f => do pure s!"    pub {member f.name}: {← fty "" f},\n"
     return s!"{derive}\npub struct {name}{typeParams ps} \{\n{String.join lines}}\n"
   | .enum _ cs =>
     return s!"{derive}\npub enum {name} \{\n{String.join (cs.map (s!"    {ctorName ·},\n"))}}\n"
   | .union _ ps cs =>
     let lines ← cs.mapM fun c => do
       if c.fields.isEmpty then return s!"    {ctorName c.name},\n"
-      let fs ← c.fields.mapM fun f => do pure s!"{member f.name}: {← ty f.ty}"
+      let fs ← c.fields.mapM fun f => do pure s!"{member f.name}: {← fty c.name f}"
       return s!"    {ctorName c.name} \{ {", ".intercalate fs} },\n"
     return s!"{derive}\npub enum {name}{typeParams ps} \{\n{String.join lines}}\n"
 
@@ -1646,8 +1698,10 @@ def generate (root : Name) (mods : Array Module) : Array (String × String) := I
   let mut types : Std.HashMap Name TypeDecl := {}
   let mut sigs : Std.HashMap Name FnDecl := {}
   let mut fnIdents : Std.HashSet String := {}
+  let mut boxed : Std.HashSet String := {}
   for m in mods do
     for t in m.types do
+      for k in boxedFields t do boxed := boxed.insert k
       symbols := symbols.insert t.name { module := m.name, ident := camel (TS.declIdent m.name t.name), isType := true }
       types := types.insert t.name t
     for f in m.fns do
@@ -1659,7 +1713,7 @@ def generate (root : Name) (mods : Array Module) : Array (String × String) := I
   for m in mods do
     let own : Std.HashSet String := (m.types.map (·.name) ++ m.fns.map (·.name)).foldl (init := {})
       fun s n => match symbols[n]? with | some sym => s.insert sym.ident | none => s
-    let ctx : Ctx := { module := m.name, symbols, types, sigs, own, fnIdents }
+    let ctx : Ctx := { module := m.name, symbols, types, sigs, own, fnIdents, boxed }
     files := files.push (modFile m.name, printModule m ctx)
   let crate := String.intercalate "_" (modPath root)
   let lib := s!"//! @generated by leanto from `{root}`. Do not edit.\n\npub mod rt;\n\n" ++
