@@ -10,7 +10,9 @@ package leanto.rt;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.BiFunction;
 import java.util.function.Function;
@@ -100,10 +102,42 @@ public final class Rt {
   // Lists
 
   /** `List.foldl f init xs`. */
-  public static <A, B> B foldl(BiFunction<B, A, B> f, B init, List<A> xs) {
+  public static <A, B> B foldl(List<A> xs, B init, BiFunction<B, A, B> f) {
     B acc = init;
     for (A x : xs) acc = f.apply(acc, x);
     return acc;
+  }
+
+  /** `List.map f xs`. */
+  public static <A, B> List<B> map(List<A> xs, Function<A, B> f) {
+    List<B> out = new ArrayList<>(xs.size());
+    for (A x : xs) out.add(f.apply(x));
+    return Collections.unmodifiableList(out);
+  }
+
+  /** `List.filter p xs`. */
+  public static <A> List<A> filter(List<A> xs, Function<A, Boolean> p) {
+    List<A> out = new ArrayList<>();
+    for (A x : xs) if (p.apply(x)) out.add(x);
+    return Collections.unmodifiableList(out);
+  }
+
+  /** `List.any xs p`. */
+  public static <A> boolean any(List<A> xs, Function<A, Boolean> p) {
+    for (A x : xs) if (p.apply(x)) return true;
+    return false;
+  }
+
+  /** `List.all xs p`. */
+  public static <A> boolean all(List<A> xs, Function<A, Boolean> p) {
+    for (A x : xs) if (!p.apply(x)) return false;
+    return true;
+  }
+
+  /** `List.find? p xs`. */
+  public static <A> Optional<A> find(List<A> xs, Function<A, Boolean> p) {
+    for (A x : xs) if (p.apply(x)) return Optional.of(x);
+    return Optional.empty();
   }
 
   /** `x :: xs`. */
@@ -133,7 +167,7 @@ public final class Rt {
   }
 
   /** `List.filterMap f xs`. */
-  public static <A, B> List<B> filterMap(Function<A, Optional<B>> f, List<A> xs) {
+  public static <A, B> List<B> filterMap(List<A> xs, Function<A, Optional<B>> f) {
     List<B> out = new ArrayList<>();
     for (A x : xs) f.apply(x).ifPresent(out::add);
     return Collections.unmodifiableList(out);
@@ -210,11 +244,11 @@ public final class Rt {
 
   /** `List.zip xs ys`: pairs up to the shorter length. */
   public static <A, B> List<Pair<A, B>> zip(List<A> xs, List<B> ys) {
-    return zipWith(Pair::new, xs, ys);
+    return zipWith(xs, ys, Pair::new);
   }
 
   /** `List.zipWith f xs ys`: up to the shorter length. */
-  public static <A, B, C> List<C> zipWith(BiFunction<A, B, C> f, List<A> xs, List<B> ys) {
+  public static <A, B, C> List<C> zipWith(List<A> xs, List<B> ys, BiFunction<A, B, C> f) {
     int n = Math.min(xs.size(), ys.size());
     List<C> out = new ArrayList<>(n);
     for (int i = 0; i < n; i++) out.add(f.apply(xs.get(i), ys.get(i)));
@@ -222,11 +256,142 @@ public final class Rt {
   }
 
   /** `List.partition p xs`: (elements satisfying `p`, the rest), order kept. */
-  public static <A> Pair<List<A>, List<A>> partition(Function<A, Boolean> p, List<A> xs) {
+  public static <A> Pair<List<A>, List<A>> partition(List<A> xs, Function<A, Boolean> p) {
     List<A> yes = new ArrayList<>();
     List<A> no = new ArrayList<>();
     for (A x : xs) (p.apply(x) ? yes : no).add(x);
     return new Pair<>(Collections.unmodifiableList(yes), Collections.unmodifiableList(no));
+  }
+
+  /** `Array.eraseIdx!`: out of range, Lean panics and returns `default`, the empty array. */
+  public static <A> List<A> eraseIdxBang(List<A> xs, BigInteger i) {
+    return i.compareTo(BigInteger.valueOf(xs.size())) < 0 ? eraseIdx(xs, i) : List.of();
+  }
+
+  // `Array` functions with a `start`/`stop` range: `stop` is clamped to the
+  // size, and an empty range does nothing.
+
+  private static int clampStop(List<?> xs, BigInteger stop) {
+    return stop.compareTo(BigInteger.valueOf(xs.size())) >= 0 ? xs.size() : stop.intValue();
+  }
+
+  /** `Array.foldl f init xs start stop`. */
+  public static <A, B> B arrayFoldl(BiFunction<B, A, B> f, B init, List<A> xs, BigInteger start, BigInteger stop) {
+    int end = clampStop(xs, stop);
+    B acc = init;
+    for (int i = clampStop(xs, start); i < end; i++) acc = f.apply(acc, xs.get(i));
+    return acc;
+  }
+
+  /** `Array.any xs p start stop`. */
+  public static <A> boolean arrayAny(List<A> xs, Function<A, Boolean> p, BigInteger start, BigInteger stop) {
+    int end = clampStop(xs, stop);
+    for (int i = clampStop(xs, start); i < end; i++) if (p.apply(xs.get(i))) return true;
+    return false;
+  }
+
+  /** `Array.all xs p start stop`. */
+  public static <A> boolean arrayAll(List<A> xs, Function<A, Boolean> p, BigInteger start, BigInteger stop) {
+    return !arrayAny(xs, a -> !p.apply(a), start, stop);
+  }
+
+  /** `Array.filter p xs start stop`. */
+  public static <A> List<A> arrayFilter(Function<A, Boolean> p, List<A> xs, BigInteger start, BigInteger stop) {
+    int end = clampStop(xs, stop);
+    List<A> out = new ArrayList<>();
+    for (int i = clampStop(xs, start); i < end; i++) if (p.apply(xs.get(i))) out.add(xs.get(i));
+    return Collections.unmodifiableList(out);
+  }
+
+  /** `Array.extract xs start stop`. */
+  public static <A> List<A> extract(List<A> xs, BigInteger start, BigInteger stop) {
+    int end = clampStop(xs, stop);
+    int from = clampStop(xs, start);
+    return from >= end ? List.of() : xs.subList(from, end);
+  }
+
+  /** `Array.modify xs i f`: out of range leaves the array unchanged. */
+  public static <A> List<A> arrayModify(List<A> xs, BigInteger i, Function<A, A> f) {
+    if (i.compareTo(BigInteger.valueOf(xs.size())) >= 0) return xs;
+    List<A> out = new ArrayList<>(xs);
+    out.set(i.intValue(), f.apply(xs.get(i.intValue())));
+    return Collections.unmodifiableList(out);
+  }
+
+  /** `xs.getD i d`. */
+  public static <A> A arrayGetD(List<A> xs, BigInteger i, A d) {
+    return i.compareTo(BigInteger.valueOf(xs.size())) < 0 ? xs.get(i.intValue()) : d;
+  }
+
+  /**
+   * `List.mergeSort xs le`, the same algorithm as Lean's (so the result is the
+   * same even when `le` is not a total preorder): split after `(n + 1) / 2`,
+   * merge taking from the left when `le x y`. Stable.
+   */
+  public static <A> List<A> mergeSort(List<A> xs, BiFunction<A, A, Boolean> le) {
+    if (xs.size() < 2) return xs;
+    int mid = (xs.size() + 1) / 2;
+    List<A> l = mergeSort(xs.subList(0, mid), le);
+    List<A> r = mergeSort(xs.subList(mid, xs.size()), le);
+    List<A> out = new ArrayList<>(xs.size());
+    int i = 0;
+    int j = 0;
+    while (i < l.size() && j < r.size()) {
+      if (le.apply(l.get(i), r.get(j))) out.add(l.get(i++));
+      else out.add(r.get(j++));
+    }
+    while (i < l.size()) out.add(l.get(i++));
+    while (j < r.size()) out.add(r.get(j++));
+    return Collections.unmodifiableList(out);
+  }
+
+  // `Std.HashMap` with keys of a builtin type (compared with `equals`). Every
+  // update returns a new unmodifiable map; the argument is never modified.
+
+  /** `HashMap.empty`. */
+  public static <K, V> Map<K, V> mapEmpty() {
+    return Map.of();
+  }
+
+  /** `m.insert k v`. */
+  public static <K, V> Map<K, V> mapInsert(Map<K, V> m, K k, V v) {
+    Map<K, V> out = new HashMap<>(m);
+    out.put(k, v);
+    return Collections.unmodifiableMap(out);
+  }
+
+  /** `m.insertIfNew k v`. */
+  public static <K, V> Map<K, V> mapInsertIfNew(Map<K, V> m, K k, V v) {
+    return m.containsKey(k) ? m : mapInsert(m, k, v);
+  }
+
+  /** `m[k]?`. */
+  public static <K, V> Optional<V> mapGet(Map<K, V> m, K k) {
+    return Optional.ofNullable(m.get(k));
+  }
+
+  /** `m.getD k d`. */
+  public static <K, V> V mapGetD(Map<K, V> m, K k, V d) {
+    return m.getOrDefault(k, d);
+  }
+
+  /** `m.erase k`. */
+  public static <K, V> Map<K, V> mapErase(Map<K, V> m, K k) {
+    if (!m.containsKey(k)) return m;
+    Map<K, V> out = new HashMap<>(m);
+    out.remove(k);
+    return Collections.unmodifiableMap(out);
+  }
+
+  /** `m.alter k f`. */
+  public static <K, V> Map<K, V> mapAlter(Map<K, V> m, K k, Function<Optional<V>, Optional<V>> f) {
+    Optional<V> v = f.apply(mapGet(m, k));
+    return v.isPresent() ? mapInsert(m, k, v.get()) : mapErase(m, k);
+  }
+
+  /** `m.modify k f`. */
+  public static <K, V> Map<K, V> mapModify(Map<K, V> m, K k, Function<V, V> f) {
+    return m.containsKey(k) ? mapInsert(m, k, f.apply(m.get(k))) : m;
   }
 
   /** Code that Lean proved unreachable: {@code throw Rt.unreachable();}. */
