@@ -271,6 +271,8 @@ structure Report where
   trace : Array Line := #[]
   stats : Stats
   limits : Limits
+  /-- Replaces the statistics line (scenarios search nothing). -/
+  summary : Option String := none
 
 def traceLines (m : Model S E) (t : Trace S E) (checks : S → Option (E × S) → List (String × Bool) := fun _ _ => []) :
     Array Line := Id.run do
@@ -308,7 +310,7 @@ def Report.render (r : Report) : String := Id.run do
       let cs := l.checks.map fun (n, b) => s!"{n} {if b then "holds" else "FAILS"}"
       out := out ++ s!"       [{", ".intercalate cs}]\n"
     k := k + 1
-  return out ++ statsLine r.stats r.limits ++ "\n"
+  return out ++ r.summary.getD (statsLine r.stats r.limits) ++ "\n"
 
 open Lean in
 def Report.toJson (r : Report) : Json :=
@@ -365,10 +367,14 @@ def differ (m : Model S E) (lim : Limits) (p q : Property S E) : IO Report := do
     | some a, none => some (a, p.name, q.name)
     | none, some b => some (b, q.name, p.name)
     | none, none => none
+  let dir (a b : Property S E) : Option (Trace S E) → Stats → String
+    | some t, _ => s!"  {a.name} but not {b.name}: a run of {t.length} steps"
+    | none, st => s!"  {a.name} but not {b.name}: none ({if st.complete then "all such runs explored" else "within the bound"})"
   let verdict := match pick with
     | some (t, yes, no) =>
-      s!"DIFFER: a run of {t.length} steps satisfies {yes} but violates {no} (shortest such run)"
+      s!"DIFFER: a run of {t.length} steps satisfies {yes} but violates {no} (shortest such run, shown)"
     | none => s!"no difference between {p.name} and {q.name} found: every explored run satisfying one satisfies the other"
+  let verdict := verdict ++ "\n" ++ dir p q t1 st1 ++ "\n" ++ dir q p t2 st2
   return { model := m.name, query := s!"differ {p.name} {q.name}", verdict, found := pick.isSome,
            trace := (pick.map (traceLines m ·.1)).getD #[], stats := st, limits := lim }
 
@@ -398,9 +404,8 @@ def scenario (m : Model S E) (lim : Limits) (props : List (Property S E)) (evs :
   return { model := m.name, query := s!"scenario ({evs.length} events)",
            verdict := failure.getD s!"POSSIBLE: all {evs.length} events ran", found := failure.isNone,
            trace := traceLines m t checks,
-           stats := { states := steps.size + 1, transitions := steps.size, depth := steps.size, complete := true,
-                      ms := t1 - t0 },
-           limits := lim }
+           stats := { states := steps.size + 1, transitions := steps.size, depth := steps.size, ms := t1 - t0 },
+           limits := lim, summary := s!"{steps.size} of {evs.length} events run" }
 
 /-- Explore everything within the bounds; report the statistics. -/
 def explore (m : Model S E) (lim : Limits) : IO Report := do

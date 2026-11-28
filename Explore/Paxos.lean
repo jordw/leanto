@@ -97,7 +97,8 @@ def events (cfg : Config) (s : State) : List Ev := Id.run do
       | .preparing | .accepting _ => evs := .timeout i :: evs
       | _ => pure ()
     if i < cfg.proposers && n.proposal.isNone && n.chosen.isNone then evs := .propose i :: evs
-  return evs ++ s.sent.map .deliver
+  -- oldest packets first (`sent` is newest first)
+  return evs ++ s.sent.foldl (fun acc p => .deliver p :: acc) []
 
 def step (stepFn : Node → Event → Node × List Packet) (s : State) : Ev → State
   | .propose i => s.apply stepFn i (.propose (ownValue i))
@@ -148,7 +149,7 @@ def showState (s : State) : List String := s.nodes.toList.map showNode
 
 /-- The packets an event sent (new to the network). -/
 def note (s : State) (_ : Ev) (s' : State) : String :=
-  let new := s'.sent.filter (!s.sent.contains ·)
+  let new := (s'.sent.take (s'.sent.length - s.sent.length)).reverse
   if new.isEmpty then "" else "sends " ++ ", ".intercalate (new.map fun p => s!"n{p.dst}: {showMsg p.msg}")
 
 def model (cfg : Config) (name := "paxos") (stepFn : Node → Event → Node × List Packet := Examples.Paxos.step) :

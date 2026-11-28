@@ -15,6 +15,9 @@
 #      behaviour tests (go test in tests/go)
 #   8. Java: snapshots (tests/java/gen, tests/java/edge/gen), javac
 #      -Xlint:all -Werror, the JUnit 5 tests
+#   2b. explore: tests/explore/run.sh (Paxos and its mutants, bounded
+#      exhaustive exploration) must give the expected verdicts, and its
+#      output must match tests/explore/paxos.txt
 #   9. Python: snapshots of the generated package (tests/py/gen, and
 #      tests/py/edge_gen from Examples.EdgeClosures), pyright --strict over them and
 #      the tests, every module imported with warnings as errors, pytest
@@ -79,6 +82,11 @@ check "$tmp/goedge" tests/go/edge/gen
 for v in "$tmp"/vectors/*.json; do
   check "$v" "tests/vectors/$(basename "$v")"
 done
+# --- explore ---
+echo "== explore (bounded exhaustive exploration: tests/explore/run.sh)"
+dev sh tests/explore/run.sh > "$tmp/explore.txt"
+check "$tmp/explore.txt" tests/explore/paxos.txt
+# --- end explore ---
 if $failed; then
   echo "snapshots differ (bin/test --update rewrites them)" >&2
   exit 1
