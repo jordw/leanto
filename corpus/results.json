@@ -1,6 +1,6 @@
 {
  "corpus": "VERINA (sunblaze-ucb/verina@66b3ce5)",
- "leanto": "6296438",
+ "leanto": "190e221",
  "seconds": 1815,
  "jobs": 2,
  "excluded": [
@@ -1208,7 +1208,7 @@
      "reason": "not lowered"
     }
    },
-   "ms": 1975
+   "ms": 2457
   },
   {
    "id": "verina_advanced_30",
@@ -1494,7 +1494,7 @@
      "reason": "not lowered"
     }
    },
-   "ms": 2362
+   "ms": 2315
   },
   {
    "id": "verina_advanced_36",
@@ -2461,7 +2461,7 @@
      "reason": "not lowered"
     }
    },
-   "ms": 1816
+   "ms": 1987
   },
   {
    "id": "verina_advanced_56",
@@ -4587,7 +4587,7 @@
      "reason": "not lowered"
     }
    },
-   "ms": 1961
+   "ms": 1949
   },
   {
    "id": "verina_basic_23",
