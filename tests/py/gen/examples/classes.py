@@ -4,8 +4,8 @@ from __future__ import annotations
 import functools
 from dataclasses import dataclass
 
-from ..init.prelude import BEq, inst_b_eq_of_decidable_eq
 from ..init.data.ord.basic import Ordering
+from ..init.prelude import BEq, inst_b_eq_of_decidable_eq
 
 
 @dataclass(frozen=True, slots=True)

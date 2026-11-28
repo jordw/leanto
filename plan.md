@@ -270,16 +270,16 @@ Rules:
 |---|---|---|---|
 | `structure` | `interface` (readonly) + constructor fn | `@dataclass(frozen=True, slots=True)` | `Data.define` |
 | enum-like `inductive` | `"a" \| "b"` | `Literal["a","b"]` | symbols |
-| tagged union | `{ tag: "x", ... }` | frozen dataclass per ctor + `Union` alias | `Data` class per ctor in a module |
+| tagged union | `{ tag: "x", ... }` | frozen dataclass per ctor + `type T = A \| B` alias | `Data` class per ctor in a module |
 | `Nat` / `Int` | `bigint` | `int` | `Integer` |
 | `UInt64` etc. | `bigint` + masking | `int` + masking | `Integer` + masking |
 | `Bool` / `String` | `boolean` / `string` | `bool` / `str` | `true/false` / `String` |
-| `Option α` | `α \| null` (boxed if nested) | `α \| None` (boxed if nested) | `nil` (boxed if nested) |
+| `Option α` | `α \| null` (boxed if nested) | `α \| None` (nested rejected, as in TS) | `nil` (boxed if nested) |
 | `Prod α β` | `readonly [A, B]` | `tuple[A, B]` | 2-element `Array` |
-| `Except ε α` | `rt.Result` | `rt.Ok \| rt.Err` | `Rt::Ok \| Rt::Err` |
+| `Except ε α` | `rt.Result` | `rt.Except[E, A]` = `rt.Ok \| rt.Err` dataclasses | `Rt::Ok \| Rt::Err` |
 | `List` / `Array` | `readonly T[]` | `tuple[T, ...]` | frozen `Array` |
-| `HashMap` (later) | `rt.HashMap` | frozen `dict` view | frozen `Hash` |
-| `match` | `switch` on tag | `match` | `case/when` on the `Data` class |
+| `Std.HashMap` | `ReadonlyMap` | `Mapping` over a fresh `dict` per update | frozen `Hash` |
+| `match` | `switch` on tag | `match` / `case Circle(r=r)` (`if xs`/`is None` for List/Option) | `case/when` on the `Data` class |
 
 ### 3.4 Semantics that must be preserved (runtime primitives)
 
@@ -355,7 +355,7 @@ Leanto.lean, Leanto/              the library
                                   checks the subset, located errors
   Backend/TS.lean                 Core IR → TypeScript
   Backend/Ruby.lean               Core IR → Ruby (mirrors TS.lean)
-  (planned) Backend/Python.lean
+  Backend/Python.lean             Core IR → typed Python 3.12 (a package)
 Main.lean                         `leanto` CLI: list, dump-lcnf, dump-ir, gen
 Examples/                         sample code: Billing, Spike (supported),
                                   Unsupported (expected errors)
@@ -366,10 +366,14 @@ tests/vectors/*.lean → *.json     conformance vectors computed by Lean, shared
                                   by every language's tests
 tests/ts/gen, tests/ts/*.test.ts  snapshot of generated TS; node:test tests
 tests/rb/gen, tests/rb/*_test.rb  snapshot of generated Ruby; Minitest tests
+tests/py/gen, tests/py/*_test.py  snapshot of the generated Python package; pytest
+tests/py/edge_gen                 Examples.Edge (Python-only edge cases), snapshot
                                   (ports of the TS tests, same expected values)
-docker/Dockerfile, bin/dev        dev environment (elan, Node 24, tsc, Ruby 3.4)
+docker/Dockerfile, bin/dev        dev environment (elan, Node 24, tsc, Ruby 3.4,
+                                  CPython 3.12, pytest, pyright)
 bin/test [--update]               build, snapshots, tsc (strict), node tests,
-                                  ruby -wc (no warnings), Minitest
+                                  ruby -wc (no warnings), Minitest, pyright
+                                  --strict, python -W error imports, pytest
 ```
 
 ## 5. Development workflow
@@ -380,9 +384,10 @@ bin/test [--update]               build, snapshots, tsc (strict), node tests,
 - `bin/test` runs every check; `bin/test --update` rewrites the snapshots
   (review the diff, it is the change in generated code).
 - `bin/dev` runs as the host user. Test runners live in the dev image
-  (Node + tsc, Ruby 3.4 + Minitest); add Python's there too rather than
-  requiring host installs.
-- `leanto gen <Module> --to ts|rb --out <dir>`. A new backend ports every
+  (Node + tsc, Ruby 3.4 + Minitest, CPython 3.12.16 + pytest + pyright,
+  all pinned); nothing is installed on the host.
+- `leanto gen <Module> --to ts|rb|py --out <dir>` (Python: `<dir>` is a
+  package; import it as e.g. `gen.examples.billing`). A new backend ports every
   `tests/ts/*.test.ts` with the same expected values and replays the shared
   vectors in `tests/vectors/`; `bin/test` runs all of them.
 - Keep commits small and buildable. `lake build` must pass on every commit.
@@ -466,6 +471,51 @@ a `CLAUDE.md` snippet for host repos.
   not the pitch. Plus Ruby and the spec/proof workflow (see §1, "Positioning").
 
 ## 8. Findings and open questions
+- **Python backend (2026-11-28).** `Backend/Python.lean` prints the same Core
+  IR with no IR or `Lower` changes. `pyright --strict` (1.1.414) reports zero
+  errors on the generated package and the tests; every module imports under
+  `python -W error`; pytest passes every port, including all 240 Paxos and 180
+  Raft runs (~10 s for the whole suite). Shape: the output directory is one
+  package (`__init__.py` everywhere, `py.typed`, `leanto_rt.py` at its root),
+  a module per Lean module (`init/data/list/basic.py`), relative imports
+  (`from ..init.prelude import BEq`; a name that would clash is imported
+  through its module instead), `from __future__ import annotations`, PEP 695
+  generics (`def first_or[A](xs: tuple[A, ...], d: A) -> A`), `dataclasses.
+  replace` for record updates of non-generic structures, a docstring per
+  function pointing at the Lean source. Things that did not map one to one:
+  - **Lambdas are one expression.** A multi-statement one becomes a local
+    `def _f(…)` printed before the statement that uses it (and `let f := fun
+    …` is always a `def`). A lambda that would need such a def is never
+    inlined into a comprehension or another lambda, since the def could not
+    see their parameters. `fun x y => f x y` prints as `f` (also because
+    pyright widens `Literal` arguments to `str` when it infers a lambda's
+    parameters from a generic dictionary like `BEq[Role]`).
+  - One-element lambdas passed to `map`/`filter`/`any`/`all`/`find` become
+    comprehensions (`tuple(twice(n) for n in xs)`, `next((o for o in os if
+    o.id == id_), None)`); folds are `functools.reduce`.
+  - **Closures capture variables**, and a `while` body is no scope: a function
+    created in a loop that captures the loop's per-iteration state is a `def`
+    binding it as a default argument (`def _f(y: int, x: int = x) -> int`).
+    Covered by `Examples/Edge.lean` (`addersOf`, `pickersOf`).
+  - **Python scoping:** assigning a name anywhere in a function makes it local
+    in all of it, so a local named like a module-level function, class or
+    import (or a builtin the code uses: `len`, `max`, `id`) gets a `_`. Union
+    constructor classes are module level; one that clashes with another type
+    or constructor is prefixed with its type (`ShapeEmpty`).
+  - Lists are `tuple`s: no list pattern in `match` (a `[h, *t]` pattern
+    binds a `list`), so List/Option matches are `if`s. `x :: xs` is
+    `(x, *xs)` (O(n), as in Ruby and TS).
+  - Precedence: comparisons chain in Python, so their operands are always
+    parenthesised unless tighter; `not` is looser than `==` (`not a == b`
+    prints `a != b`).
+  - **Recursion depth:** everything the examples exercise is a loop or a
+    native operation. What still recurses: functions kept recursive because a
+    lambda captures a parameter (`Spike.adders`) and non-tail recursion,
+    both at one Python frame per element (limit ~1000), and
+    `rt.merge_sort` (log2 n). An explicit-stack lowering (M3) would fix the
+    first two for every backend.
+  - Not done yet: a JSON codec, checking that two Lean names never
+    snake_case to the same Python name, and `Option` boxing.
 - **Raft merged (2026-11-28).** Examples/Raft.lean (383 lines: election,
   replication, commit; crashes, partitions, duplicated packets) and its
   vectors (tests/vectors/raft.json, 180 runs, four safety checkers). Generated

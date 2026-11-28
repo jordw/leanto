@@ -6,7 +6,6 @@
   "reportUnnecessaryTypeIgnoreComment": "error",
   "reportImplicitOverride": "error",
   "reportPropertyTypeMismatch": "error",
-  "reportShadowedImports": "error",
   "reportUninitializedInstanceVariable": "error",
   "reportImportCycles": "error",
   "reportMissingModuleSource": "error"

@@ -8,10 +8,10 @@ from typing import Literal
 
 from .. import leanto_rt as rt
 from ..init.core import bne
-from ..init.prelude import BEq, Inhabited, inst_b_eq_of_decidable_eq, inst_inhabited_bool
 from ..init.data.array.basic import array_is_eqv_aux
 from ..init.data.list.basic_aux import list_get_d
 from ..init.data.range.basic import Std_Legacy_Range
+from ..init.prelude import BEq, Inhabited, inst_b_eq_of_decidable_eq, inst_inhabited_bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -320,7 +320,7 @@ def become_leader(n: Node) -> tuple[Node, tuple[Packet, ...]]:
     x6 = n.id
     x7 = n.peers
     x21: Mapping[int, int] = {}
-    n2: Node = replace(n, id=x6, peers=x7, role="leader", leader=x6, next_index=functools.reduce(lambda m, p: rt.map_insert(m, p, node_last_index(n) + 1), x7, x21), match_index=functools.reduce(lambda m2, p2: rt.map_insert(m2, p2, 0), x7, x21))
+    n2 = replace(n, id=x6, peers=x7, role="leader", leader=x6, next_index=functools.reduce(lambda m, p: rt.map_insert(m, p, node_last_index(n) + 1), x7, x21), match_index=functools.reduce(lambda m2, p2: rt.map_insert(m2, p2, 0), x7, x21))
     return (advance_commit(n2), replicate(n2))
 
 
@@ -330,7 +330,7 @@ def start_election(n: Node) -> tuple[Node, tuple[Packet, ...]]:
     x2 = n.peers
     x5 = n.current_term + 1
     x13 = (x, *())
-    n2: Node = Node(id=x, peers=x2, current_term=x5, voted_for=x, log=n.log, role="candidate", commit_index=n.commit_index, leader=None, heard=False, votes=x13, next_index=n.next_index, match_index=n.match_index)
+    n2 = Node(id=x, peers=x2, current_term=x5, voted_for=x, log=n.log, role="candidate", commit_index=n.commit_index, leader=None, heard=False, votes=x13, next_index=n.next_index, match_index=n.match_index)
     if quorum(n2) <= len(x13):
         return become_leader(n2)
     else:
@@ -405,7 +405,7 @@ def on_vote(n: Node, src: int, term: int, granted: bool) -> tuple[Node, tuple[Pa
         y = y2
     if y:
         x21 = (src, *n.votes)
-        n2: Node = replace(n, role=x, votes=x21)
+        n2 = replace(n, role=x, votes=x21)
         if quorum(n2) <= len(x21):
             return become_leader(n2)
         else:
@@ -436,7 +436,7 @@ def on_append_entries(n: Node, src: int, term: int, prev_index: int, prev_term: 
         x18 = n.votes
         x19 = n.next_index
         x20 = n.match_index
-        n2: Node = Node(id=x10, peers=x11, current_term=x, voted_for=x12, log=x13, role=x14, commit_index=x15, leader=x16, heard=True, votes=x18, next_index=x19, match_index=x20)
+        n2 = Node(id=x10, peers=x11, current_term=x, voted_for=x12, log=x13, role=x14, commit_index=x15, leader=x16, heard=True, votes=x18, next_index=x19, match_index=x20)
         y: int
         x21 = node_last_index(n2)
         y2: bool
@@ -462,7 +462,7 @@ def on_append_entries(n: Node, src: int, term: int, prev_index: int, prev_term: 
                 y3 = y4
             else:
                 y3 = x15
-            n3: Node = Node(id=x10, peers=x11, current_term=x, voted_for=x12, log=merge_entries(x13, prev_index, entries), role=x14, commit_index=y3, leader=x16, heard=True, votes=x18, next_index=x19, match_index=x20)
+            n3 = Node(id=x10, peers=x11, current_term=x, voted_for=x12, log=merge_entries(x13, prev_index, entries), role=x14, commit_index=y3, leader=x16, heard=True, votes=x18, next_index=x19, match_index=x20)
             return (n3, (send(n3, src, AppendReply(term=x, success=True, index=last)), *()))
         return (n2, (send(n2, src, AppendReply(term=x, success=x2, index=y)), *()))
 
@@ -494,7 +494,7 @@ def on_append_reply(n: Node, src: int, term: int, success: bool, index: int) -> 
             y3 = index
         else:
             y3 = x32
-        n2: Node = replace(n, role=x2, next_index=rt.map_insert(x24, src, y2), match_index=rt.map_insert(x30, src, y3))
+        n2 = replace(n, role=x2, next_index=rt.map_insert(x24, src, y2), match_index=rt.map_insert(x30, src, y3))
         return (advance_commit(n2), ())
     else:
         x39 = n.next_index
@@ -511,7 +511,7 @@ def on_append_reply(n: Node, src: int, term: int, success: bool, index: int) -> 
             y4 = y5
         else:
             y4 = 1
-        n3: Node = replace(n, role=x2, next_index=rt.map_insert(x39, src, y4))
+        n3 = replace(n, role=x2, next_index=rt.map_insert(x39, src, y4))
         return (n3, (append_for(n3, src), *()))
 
 
@@ -671,7 +671,7 @@ def cluster_tick(cfg: Config, c: Cluster) -> Cluster:
     x30 = c.committed
     x31 = c.safe
     x32 = c.complete
-    c2: Cluster = Cluster(nodes=x12, inflight=x13, seed=s3, side=x14, heal_at=x15, steps=x22, delivered=x23, dropped=x24, duplicated=x25, crashes=x26, partitions=x27, requests=x28, elections=x29, committed=x30, safe=x31, complete=x32)
+    c2 = Cluster(nodes=x12, inflight=x13, seed=s3, side=x14, heal_at=x15, steps=x22, delivered=x23, dropped=x24, duplicated=x25, crashes=x26, partitions=x27, requests=x28, elections=x29, committed=x30, safe=x31, complete=x32)
     y: Cluster
     if x15 == x22:
         y = Cluster(nodes=x12, inflight=x13, seed=s3, side=tuple(False for _ in x14), heal_at=x15, steps=x22, delivered=x23, dropped=x24, duplicated=x25, crashes=x26, partitions=x27, requests=x28, elections=x29, committed=x30, safe=x31, complete=x32)

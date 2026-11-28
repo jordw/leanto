@@ -613,7 +613,6 @@ would be too narrow)? -/
 partial def needsAnnot : IR.Expr → Bool
   | .prim "list_nil" _ | .prim "array_empty" _ | .prim "option_none" _ | .prim "except_ok" _
   | .prim "except_error" _ | .prim "map_empty" _ | .lit .unit => true
-  | .construct .. => true
   | _ => false
 
 partial def stmtCore (s : Stmt) (ind : Nat) : PM String := do
@@ -626,7 +625,15 @@ partial def stmtCore (s : Stmt) (ind : Nat) : PM String := do
   | .let_ n t e =>
     let v ← expr e 1
     addLocal n t
-    let annot ← if needsAnnot e then (do pure s!": {← ty t}") else pure ""
+    -- an enum value would be inferred as `str`, a generic one with unknown arguments
+    let types := (← read).types
+    let wide := match e with
+      | .construct c _ _ => match types[c]? with
+        | some (.enum ..) => true
+        | some (.struct _ ps _) | some (.union _ ps _) => !ps.isEmpty
+        | none => false
+      | _ => false
+    let annot ← if needsAnnot e || wide then (do pure s!": {← ty t}") else pure ""
     return s!"{pad}{← localId n}{annot} = {v}\n"
   -- a join point parameter, assigned in each branch
   | .declare n t => do addLocal n t; return s!"{pad}{← localId n}: {← ty t}\n"
@@ -853,7 +860,7 @@ def printModule (m : Module) (symbols : Std.HashMap Name Symbol) (types : Std.Ha
   let mut localLines : Array String := #[]
   if st.usesRt then localLines := localLines.push s!"from {dots} import leanto_rt as rt"
   let usedMods := (st.external.toArray.filterMap (symbols[·]?.map (·.module))).toList.eraseDups
-  let usedMods := usedMods.toArray.qsort (fun a b => a.lt b) |>.toList
+  let usedMods := usedMods.toArray.qsort (fun a b => moduleParts a < moduleParts b) |>.toList
   for mod in usedMods do
     let (pkg, last) := relFrom path dirs mod
     let names := direct.filter (fun (n, s) => s.module == mod && st.external.contains n) |>.map (·.2.ident)

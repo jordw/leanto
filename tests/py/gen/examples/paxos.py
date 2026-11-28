@@ -6,8 +6,8 @@ from dataclasses import dataclass, replace
 
 from .. import leanto_rt as rt
 from ..init.core import bne
-from ..init.prelude import BEq, Inhabited
 from ..init.data.list.basic import list_append_tr
+from ..init.prelude import BEq, Inhabited
 
 
 @dataclass(frozen=True, slots=True)
@@ -300,7 +300,7 @@ def start_round(n: Node) -> tuple[Node, tuple[Packet, ...]]:
             return jp()
     round_ = y + 1
     x11 = n.id
-    b: Ballot = Ballot(round=round_, node=x11)
+    b = Ballot(round=round_, node=x11)
     return (Node(id=x11, peers=n.peers, promised=n.promised, accepted=n.accepted, ballot=b, proposal=n.proposal, phase=Preparing(), promises=(), acks=(), max_round=round_, chosen=n.chosen), broadcast(n, Prepare(b=b)))
 
 
@@ -466,7 +466,7 @@ def cluster_apply(c: Cluster, i: int, e: Event) -> Cluster:
 def cluster_init(cfg: Config, seed: int) -> Cluster:
     """Lean: `Examples.Paxos.Cluster.init` (Examples/Paxos.lean:200)."""
     ids = tuple(range(cfg.size))
-    c: Cluster = Cluster(nodes=cluster_init_map_tr_loop(ids, ids, ()), inflight=(), seed=seed, steps=0, delivered=0, dropped=0)
+    c = Cluster(nodes=cluster_init_map_tr_loop(ids, ids, ()), inflight=(), seed=seed, steps=0, delivered=0, dropped=0)
     return cluster_init_for_in_loop(ids, ids, c)
 
 
@@ -481,7 +481,7 @@ def cluster_tick(cfg: Config, c: Cluster) -> Cluster:
     x10 = c.steps + 1
     x11 = c.delivered
     x12 = c.dropped
-    c2: Cluster = Cluster(nodes=x6, inflight=x7, seed=s2, steps=x10, delivered=x11, dropped=x12)
+    c2 = Cluster(nodes=x6, inflight=x7, seed=s2, steps=x10, delivered=x11, dropped=x12)
     y: bool
     x13 = len(x7) == 0
     if x13:
@@ -494,7 +494,7 @@ def cluster_tick(cfg: Config, c: Cluster) -> Cluster:
         i = rt.nat_mod(r2, len(x7))
         p = rt.get_bang(inst_inhabited_packet(), x7, i)
         x25 = rt.erase_idx(x7, i)
-        c3: Cluster = Cluster(nodes=x6, inflight=x25, seed=s2, steps=x10, delivered=x11, dropped=x12)
+        c3 = Cluster(nodes=x6, inflight=x25, seed=s2, steps=x10, delivered=x11, dropped=x12)
         if rt.nat_mod(r1, 100) < cfg.timeout_pct + cfg.drop_pct:
             return Cluster(nodes=x6, inflight=x25, seed=s2, steps=x10, delivered=x11, dropped=x12 + 1)
         else:

@@ -7,7 +7,7 @@ name = "Leanto"
 
 [[lean_lib]]
 name = "Examples"
-roots = ["Examples", "Examples.Unsupported"]
+roots = ["Examples", "Examples.Unsupported", "Examples.Edge"]
 
 [[lean_lib]]
 name = "Specs"

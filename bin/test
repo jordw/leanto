@@ -10,6 +10,9 @@
 #   4. the TS behaviour tests (node --test)
 #   5. ruby -wc (syntax, no warnings) over the generated Ruby
 #   6. the Ruby behaviour tests (Minitest, with warnings on)
+#   7. Python: snapshots of the generated package (tests/py/gen, and
+#      tests/py/edge_gen from Examples.Edge), pyright --strict over them and
+#      the tests, every module imported with warnings as errors, pytest
 # `bin/test --update` rewrites the snapshots instead of comparing them.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -83,4 +86,22 @@ done; exit $status' sh "$rel/rbgen"
 
 echo "== minitest"
 dev ruby -w -e 'ARGV.each { |f| require File.expand_path(f) }' tests/rb/*_test.rb
+# --- python ---
+echo "== python: snapshots"
+dev lake exe leanto gen Examples --to py --out "$rel/pygen" > /dev/null
+dev lake exe leanto gen Examples.Edge --to py --out "$rel/pyedge" > /dev/null
+check "$tmp/pygen" tests/py/gen
+check "$tmp/pyedge" tests/py/edge_gen
+if $failed; then
+  echo "snapshots differ (bin/test --update rewrites them)" >&2
+  exit 1
+fi
+echo "== pyright --strict"
+dev pyright -p tests/py/pyrightconfig.json
+echo "== python -W error (import every generated module)"
+dev sh -c 'cd tests/py && find gen edge_gen -name "*.py" ! -name "__init__.py" | sed "s/\.py$//; s|/|.|g" | sort |
+  python -W error -c "import importlib, sys; [importlib.import_module(m.strip()) for m in sys.stdin]"'
+echo "== pytest"
+dev sh -c 'cd tests/py && python -W error -m pytest -q -p no:cacheprovider .'
+# --- end python ---
 echo "all checks passed"
