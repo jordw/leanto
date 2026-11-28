@@ -13,8 +13,11 @@
 #   7. Go: generated code (tests/go/gen, tests/go/edge/gen) is gofmt-clean
 #      and passes go vet, staticcheck -checks all and go build; then the Go
 #      behaviour tests (go test in tests/go)
-#   7. Java: snapshots (tests/java/gen, tests/java/edge/gen), javac
+#   8. Java: snapshots (tests/java/gen, tests/java/edge/gen), javac
 #      -Xlint:all -Werror, the JUnit 5 tests
+#   9. Python: snapshots of the generated package (tests/py/gen, and
+#      tests/py/edge_gen from Examples.EdgeClosures), pyright --strict over them and
+#      the tests, every module imported with warnings as errors, pytest
 # `bin/test --update` rewrites the snapshots instead of comparing them.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -118,6 +121,12 @@ dev lake exe leanto gen Examples --to java --out "$rel/javagen" > /dev/null
 dev lake exe leanto gen Examples.Edge --to java --out "$rel/javaedge" > /dev/null
 check "$tmp/javagen" tests/java/gen
 check "$tmp/javaedge" tests/java/edge/gen
+# --- python ---
+echo "== python: snapshots"
+dev lake exe leanto gen Examples --to py --out "$rel/pygen" > /dev/null
+dev lake exe leanto gen Examples.EdgeClosures --to py --out "$rel/pyedge" > /dev/null
+check "$tmp/pygen" tests/py/gen
+check "$tmp/pyedge" tests/py/edge_gen
 if $failed; then
   echo "snapshots differ (bin/test --update rewrites them)" >&2
   exit 1
@@ -135,4 +144,12 @@ for out in jout jedge; do
     --scan-class-path --fail-if-no-tests --disable-banner --disable-ansi-colors --details=summary
 done
 # --- end java ---
+echo "== pyright --strict"
+dev pyright -p tests/py/pyrightconfig.json
+echo "== python -W error (import every generated module)"
+dev sh -c 'cd tests/py && find gen edge_gen -name "*.py" ! -name "__init__.py" | sed "s/\.py$//; s|/|.|g" | sort |
+  python -W error -c "import importlib, sys; [importlib.import_module(m.strip()) for m in sys.stdin]"'
+echo "== pytest"
+dev sh -c 'cd tests/py && python -W error -m pytest -q -p no:cacheprovider .'
+# --- end python ---
 echo "all checks passed"

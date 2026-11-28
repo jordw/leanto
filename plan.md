@@ -270,16 +270,16 @@ Rules:
 |---|---|---|---|---|---|
 | `structure` | `interface` (readonly) + constructor fn | `@dataclass(frozen=True, slots=True)` | `Data.define` | nested `record` | struct (value semantics), keyed literals |
 | enum-like `inductive` | `"a" \| "b"` | `Literal["a","b"]` | symbols | nested `enum` | named `string` type + one constant per ctor |
-| tagged union | `{ tag: "x", ... }` | frozen dataclass per ctor + `Union` alias | `Data` class per ctor in a module | `sealed interface` + one `record` per ctor | sealed interface (unexported marker method) + struct per ctor, type switch |
+| tagged union | `{ tag: "x", ... }` | frozen dataclass per ctor + `type T = A \| B` alias | `Data` class per ctor in a module | `sealed interface` + one `record` per ctor | sealed interface (unexported marker method) + struct per ctor, type switch |
 | `Nat` / `Int` | `bigint` | `int` | `Integer` | `BigInteger` | `rt.Nat` / `rt.Int`: immutable, `uint64`/`int64` fast path, big values as bytes in a string (`==` works) |
 | `UInt64` etc. | `bigint` + masking | `int` + masking | `Integer` + masking | `long` + masking (`UInt64`: bit pattern, unsigned ops) | `uint8`…`uint64` (native wrap; shifts `% N`; `rt.UDiv`/`UMod` for ÷0) |
 | `Bool` / `String` | `boolean` / `string` | `bool` / `str` | `true/false` / `String` | `boolean` / `String` (length in code points) | `bool` / `string` (`rt.StrLength` counts runes) |
-| `Option α` | `α \| null` (boxed if nested) | `α \| None` (boxed if nested) | `nil` (boxed if nested) | `Optional<A>` (nests without boxing) | `rt.Option[T]` (a struct: nesting never collapses) |
+| `Option α` | `α \| null` (boxed if nested) | `α \| None` (nested rejected, as in TS) | `nil` (boxed if nested) | `Optional<A>` (nests without boxing) | `rt.Option[T]` (a struct: nesting never collapses) |
 | `Prod α β` | `readonly [A, B]` | `tuple[A, B]` | 2-element `Array` | `leanto.rt.Pair<A, B>` | `rt.Pair[A, B]` |
-| `Except ε α` | `rt.Result` | `rt.Ok \| rt.Err` | `Rt::Ok \| Rt::Err` | `leanto.rt.Result<E, A>` (sealed: `Ok`/`Err`) | `rt.Except[E, A]` |
+| `Except ε α` | `rt.Result` | `rt.Except[E, A]` = `rt.Ok \| rt.Err` dataclasses | `Rt::Ok \| Rt::Err` | `leanto.rt.Result<E, A>` (sealed: `Ok`/`Err`) | `rt.Except[E, A]` |
 | `List` / `Array` | `readonly T[]` | `tuple[T, ...]` | frozen `Array` | immutable `java.util.List` | `[]T`, never written through (`rt.Push` clips first) |
-| `Std.HashMap` | `rt.HashMap` | frozen `dict` view | frozen `Hash` | immutable `java.util.Map` | `rt.HashMap[K, V]` (copy on update) |
-| `match` | `switch` on tag | `match` | `case/when` on the `Data` class | exhaustive pattern `switch` (record patterns) | `switch x := x.(type)` / `if x.IsNone()` |
+| `Std.HashMap` | `rt.HashMap` | `Mapping` over a fresh `dict` per update | frozen `Hash` | immutable `java.util.Map` | `rt.HashMap[K, V]` (copy on update) |
+| `match` | `switch` on tag | `match` / `case Circle(r=r)` (`if xs`/`is None` for List/Option) | `case/when` on the `Data` class | exhaustive pattern `switch` (record patterns) | `switch x := x.(type)` / `if x.IsNone()` |
 
 ### 3.4 Semantics that must be preserved (runtime primitives)
 
@@ -357,7 +357,7 @@ Leanto.lean, Leanto/              the library
   Backend/Ruby.lean               Core IR → Ruby (mirrors TS.lean)
   Backend/Go.lean                 Core IR → Go (type-directed; gofmt's spacing)
   Backend/Java.lean               Core IR → Java 25 (mirrors TS.lean)
-  (planned) Backend/Python.lean
+  Backend/Python.lean             Core IR → typed Python 3.12 (a package)
 Main.lean                         `leanto` CLI: list, dump-lcnf, dump-ir, gen
 Examples/                         sample code: Billing, Spike (supported),
                                   Unsupported (expected errors)
@@ -369,6 +369,8 @@ tests/vectors/*.lean → *.json     conformance vectors computed by Lean, shared
                                   by every language's tests
 tests/ts/gen, tests/ts/*.test.ts  snapshot of generated TS; node:test tests
 tests/rb/gen, tests/rb/*_test.rb  snapshot of generated Ruby; Minitest tests
+tests/py/gen, tests/py/*_test.py  snapshot of the generated Python package; pytest
+tests/py/edge_gen                 Examples.EdgeClosures (Python-only edge cases), snapshot
                                   (ports of the TS tests, same expected values)
 tests/go/gen, tests/go/*_test.go  snapshot of the generated Go module; `go test`
                                   module `leanto.test` (replace → ./gen); ports
@@ -384,11 +386,13 @@ Examples/Edge.lean, tests/java/edge/
                                   its Java snapshot in tests/java/edge/gen
 docker/Dockerfile, bin/dev        dev environment (elan, Node 24, tsc, Ruby 3.4,
                                   Temurin JDK 25, JUnit 5 console launcher,
-                                  Go 1.27.4 + staticcheck 2026.2.2)
+                                  Go 1.27.4 + staticcheck 2026.2.2,
+                                  CPython 3.12.16 + pytest + pyright)
 bin/test [--update]               build, snapshots, tsc (strict), node tests,
                                   ruby -wc (no warnings), Minitest, Java
                                   snapshots, javac -Xlint:all -Werror, JUnit,
-                                  gofmt/go vet/staticcheck, go test
+                                  gofmt/go vet/staticcheck, go test, pyright
+                                  --strict, python -W error imports, pytest
 ```
 
 ## 5. Development workflow
@@ -399,8 +403,8 @@ bin/test [--update]               build, snapshots, tsc (strict), node tests,
 - `bin/test` runs every check; `bin/test --update` rewrites the snapshots
   (review the diff, it is the change in generated code).
 - `bin/dev` runs as the host user. Test runners live in the dev image
-  (Node + tsc, Ruby 3.4 + Minitest); add Python's there too rather than
-  requiring host installs.
+  (Node + tsc, Ruby 3.4 + Minitest, CPython 3.12.16 + pytest + pyright, Go,
+  JDK 25 + JUnit, all pinned); nothing is installed on the host.
 - `leanto gen <Module> --to go --out <dir> [--module <path>]` writes a Go
   module (`go.mod` saying `go 1.23`, default path `leanto.gen`): one package
   per Lean module (`examples/paxos`), runtime package `rt`. bin/test runs
@@ -413,7 +417,9 @@ bin/test [--update]               build, snapshots, tsc (strict), node tests,
   -Werror` over the generated code and the tests, then JUnit. Each `gen`
   root writes only the library code it reaches, so a second root (Edge)
   needs its own output tree and compilation, never the same directory.
-- `leanto gen <Module> --to ts|rb|java|go --out <dir>`. A new backend ports every
+- Python: `leanto gen <Module> --to py --out <dir>` writes a package; import
+  it as e.g. `gen.examples.billing`.
+- `leanto gen <Module> --to ts|rb|py|java|go --out <dir>`. A new backend ports every
   `tests/ts/*.test.ts` with the same expected values and replays the shared
   vectors in `tests/vectors/`; `bin/test` runs all of them.
 - Keep commits small and buildable. `lake build` must pass on every commit.
@@ -592,6 +598,51 @@ a `CLAUDE.md` snippet for host repos.
   - Not done yet: a JSON codec, records' `with`-style updates (record
     updates print the full constructor), checking that two Lean names never
     escape to the same Java name.
+- **Python backend (2026-11-28).** `Backend/Python.lean` prints the same Core
+  IR with no IR or `Lower` changes. `pyright --strict` (1.1.414) reports zero
+  errors on the generated package and the tests; every module imports under
+  `python -W error`; pytest passes every port, including all 240 Paxos and 180
+  Raft runs (~10 s for the whole suite). Shape: the output directory is one
+  package (`__init__.py` everywhere, `py.typed`, `leanto_rt.py` at its root),
+  a module per Lean module (`init/data/list/basic.py`), relative imports
+  (`from ..init.prelude import BEq`; a name that would clash is imported
+  through its module instead), `from __future__ import annotations`, PEP 695
+  generics (`def first_or[A](xs: tuple[A, ...], d: A) -> A`), `dataclasses.
+  replace` for record updates of non-generic structures, a docstring per
+  function pointing at the Lean source. Things that did not map one to one:
+  - **Lambdas are one expression.** A multi-statement one becomes a local
+    `def _f(…)` printed before the statement that uses it (and `let f := fun
+    …` is always a `def`). A lambda that would need such a def is never
+    inlined into a comprehension or another lambda, since the def could not
+    see their parameters. `fun x y => f x y` prints as `f` (also because
+    pyright widens `Literal` arguments to `str` when it infers a lambda's
+    parameters from a generic dictionary like `BEq[Role]`).
+  - One-element lambdas passed to `map`/`filter`/`any`/`all`/`find` become
+    comprehensions (`tuple(twice(n) for n in xs)`, `next((o for o in os if
+    o.id == id_), None)`); folds are `functools.reduce`.
+  - **Closures capture variables**, and a `while` body is no scope: a function
+    created in a loop that captures the loop's per-iteration state is a `def`
+    binding it as a default argument (`def _f(y: int, x: int = x) -> int`).
+    Covered by `Examples/EdgeClosures.lean` (`addersOf`, `pickersOf`).
+  - **Python scoping:** assigning a name anywhere in a function makes it local
+    in all of it, so a local named like a module-level function, class or
+    import (or a builtin the code uses: `len`, `max`, `id`) gets a `_`. Union
+    constructor classes are module level; one that clashes with another type
+    or constructor is prefixed with its type (`ShapeEmpty`).
+  - Lists are `tuple`s: no list pattern in `match` (a `[h, *t]` pattern
+    binds a `list`), so List/Option matches are `if`s. `x :: xs` is
+    `(x, *xs)` (O(n), as in Ruby and TS).
+  - Precedence: comparisons chain in Python, so their operands are always
+    parenthesised unless tighter; `not` is looser than `==` (`not a == b`
+    prints `a != b`).
+  - **Recursion depth:** everything the examples exercise is a loop or a
+    native operation. What still recurses: functions kept recursive because a
+    lambda captures a parameter (`Spike.adders`) and non-tail recursion,
+    both at one Python frame per element (limit ~1000), and
+    `rt.merge_sort` (log2 n). An explicit-stack lowering (M3) would fix the
+    first two for every backend.
+  - Not done yet: a JSON codec, checking that two Lean names never
+    snake_case to the same Python name, and `Option` boxing.
 - **Raft merged (2026-11-28).** Examples/Raft.lean (383 lines: election,
   replication, commit; crashes, partitions, duplicated packets) and its
   vectors (tests/vectors/raft.json, 180 runs, four safety checkers). Generated

@@ -8,10 +8,10 @@ def usage : String :=
        leanto dump-lcnf <Module> [--stage stored|fresh|early] [Decl...]
                                                   print LCNF of @[leanto] defs (and extra decls)
        leanto dump-ir <Module>                    print Core IR as JSON
-       leanto gen <Module> --to ts|rb --out <dir> generate TypeScript or Ruby into <dir>
+       leanto gen <Module> --to ts|rb|py|java --out <dir>
+                                                  generate TypeScript, Ruby, Python or Java into <dir>
        leanto gen <Module> --to go --out <dir> [--module <path>]
-                                                  generate a Go module (default path leanto.gen)
-       leanto gen <Module> --to java --out <dir>  generate Java into <dir>"
+                                                  generate a Go module (default path leanto.gen)"
 
 /-- Import `mod` with environment extensions loaded: without `loadExts`, matcher
 info, instances and other extension state are missing, and the LCNF passes
@@ -49,6 +49,7 @@ def gen (mod : Name) (lang : String) (out : System.FilePath) (goModule := "leant
   let some mods ← lowerModule mod | return 1
   let files := match lang with
     | "rb" => Leanto.Backend.Ruby.generate mods
+    | "py" => Leanto.Backend.Python.generate mods
     | "go" => Leanto.Backend.Go.generate mods goModule
     | "java" => Leanto.Backend.Java.generate mods
     | _ => Leanto.Backend.TS.generate mods
@@ -68,7 +69,7 @@ def run : List String → IO UInt32
   | "dump-lcnf" :: mod :: rest => dumpLcnf mod.toName rest
   | ["dump-ir", mod] => dumpIr mod.toName
   | ["gen", mod, "--to", lang, "--out", out] =>
-    if ["ts", "rb", "go", "java"].contains lang then gen mod.toName lang out
+    if ["ts", "rb", "py", "go", "java"].contains lang then gen mod.toName lang out
     else do IO.eprintln usage; return 2
   | ["gen", mod, "--to", "go", "--out", out, "--module", path] => gen mod.toName "go" out path
   | _ => do
