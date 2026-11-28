@@ -1,4 +1,5 @@
 import Explore.PaxosMutant
+import Explore.Raft
 
 /-!
 # `explore`: the command line
@@ -19,18 +20,29 @@ def paxosConfig (opts : List (String × Nat)) : Paxos.Config :=
   let get k d := (opts.lookup k).getD d
   { nodes := get "nodes" 3, proposers := get "proposers" 2, timeouts := get "timeouts" 0 }
 
+def raftConfig (opts : List (String × Nat)) : Raft.Config :=
+  let get k d := (opts.lookup k).getD d
+  { nodes := get "nodes" 3, timeouts := get "timeouts" 2, heartbeats := get "heartbeats" 0,
+    requests := get "requests" 0, restarts := get "restarts" 0 }
+
 def models (opts : List (String × Nat)) : List Packed :=
   let cfg := paxosConfig opts
+  let rcfg := raftConfig opts
   [ .of (Paxos.model cfg) "single-decree Paxos (Examples.Paxos.step)" Paxos.properties,
     .of (Paxos.model cfg "paxos-own-value" PaxosMutant.stepOwnValue)
       "mutant: the proposer ignores values reported in promises" Paxos.properties,
     .of (Paxos.model cfg "paxos-ignore-promise" PaxosMutant.stepIgnorePromise)
-      "mutant: acceptors accept ballots below their promise" Paxos.properties ]
+      "mutant: acceptors accept ballots below their promise" Paxos.properties,
+    .of (Raft.model rcfg) "Raft (Examples.Raft.step)" Raft.properties,
+    .of (Raft.model rcfg "raft-forgetful-vote" Raft.stepForgetful)
+      "mutant: a voter can vote twice in one term" Raft.properties ]
 
 def modelName (p : Packed) : String := (p.name.splitOn " ").head!
 
 def usage : String :=
-  "usage: explore <model> [--nodes N] [--proposers K] [--timeouts T] [--depth D] [--max-states M] [--exact] [--json] <query>
+  "usage: explore <model> [bounds] [--depth D] [--max-states M] [--exact] [--json] <query>
+  bounds: paxos*: --nodes N (3) --proposers K (2) --timeouts T (0)
+          raft*:  --nodes N (3) --timeouts T (2) --heartbeats H (0) --requests C (0) --restarts R (0)
   queries: explore | violates P | witness P | differ P Q | scenario EVENT... | list"
 
 /-- Split `--flag N` options (anywhere) and `--json` from the query words. -/
