@@ -525,8 +525,8 @@ a `CLAUDE.md` snippet for host repos.
   Each implementation is tagged `@[leanto]` mechanically; Lean's own results
   on VERINA's test inputs (761 cases) are replayed against the generated
   code. Headline: **132/170 lower (77.6%)**; behaviour-correct on every input:
-  **TS 123 (72.4%), Ruby 119 (70.0%), Java 120 (70.6%), Go 120 (70.6%)** of
-  170 (93-96% of the 128 that lower and the harness can call). Details:
+  **TS 123 (72.4%), Ruby 119 (70.0%), Java 120 (70.6%), Go 120 (70.6%),
+  Rust 122 (71.8%)** of 170 (93-96% of the 128 that lower and the harness can call). Details:
   corpus/REPORT.md. **Correctness bugs found (12 functions, 5 causes):**
   `Decidable.isTrue`/`instDecidableNot` translated as a structure while typed
   `Bool` (TS/Ruby: every `≠` is truthy, silently wrong; Java/Go: compile
@@ -727,6 +727,16 @@ a `CLAUDE.md` snippet for host repos.
     frontend anyway (only direct self fields are boxed, tested by hand, no
     example in the repo); mutual recursion; a JSON codec; `drop` at last use;
     line breaking beyond struct literals and tuples (no rustfmt pass).
+  - **Corpus (merged with main, 2026-11-28):** Rust is in bin/corpus (a harness
+    crate per function depending on the generated crate, one cargo target
+    dir per worker; the run grows from ~11 to ~14 min). 122/170
+    behaviour-correct; the 6 failures are the `Decidable`-as-structure bug
+    (build errors, like Java/Go). The run found two Rust naming collisions,
+    the same as Ruby's: param `N` shadowed by a local `n`, and
+    `CountLessThan`/`countLessThan` defined twice. Fixed in Rust.lean: each
+    function's locals get distinct identifiers (`localNames`: snake_case
+    names keep theirs, `N` becomes `n_`), and function identifiers are
+    deduplicated per module.
 - **Raft merged (2026-11-28).** Examples/Raft.lean (383 lines: election,
   replication, commit; crashes, partitions, duplicated packets) and its
   vectors (tests/vectors/raft.json, 180 runs, four safety checkers). Generated

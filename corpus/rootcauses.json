@@ -2,34 +2,45 @@
   "_comment": "Hand-written after reading the generated code of every failing function (corpus/report.mjs renders it). Keys: cause id -> {title, explanation, tasks: {id: [langs]}}. A run that finds a failure not listed here shows it as 'not yet analysed'.",
   "decidable-struct": {
     "title": "`Decidable` built as a structure where the IR types it as `Bool`",
-    "explanation": "Library fallback translates `Decidable.isTrue`/`isFalse` and `instDecidableNot` (reached through `≠`, `¬`, `decide` on a negation) into constructor code `{ decide: b }` (TS), `Decidable.new(…)` (Ruby), `new Decidable<>(b)` (Java), `Decidable[P]{…}` (Go), while their signatures and callers use `boolean`. In TS and Ruby the object is always truthy, so every `x ≠ y` is `true`: **silently wrong results**. Java and Go reject the code at compile time.",
+    "explanation": "Library fallback translates `Decidable.isTrue`/`isFalse` and `instDecidableNot` (reached through `≠`, `¬`, `decide` on a negation) into constructor code `{ decide: b }` (TS), `Decidable.new(…)` (Ruby), `new Decidable<>(b)` (Java), `Decidable[P]{…}` (Go), while their signatures and callers use `boolean`. In TS and Ruby the object is always truthy, so every `x ≠ y` is `true`: **silently wrong results**. Java and Go reject the code at compile time. Rust: `pub struct Decidable<P>` with an unused type parameter (E0392) and a struct where `bool` is expected: a build error, like Java/Go.",
     "tasks": {
-      "verina_advanced_23": ["ts", "rb", "java", "go"],
-      "verina_advanced_56": ["ts", "rb", "java", "go"],
-      "verina_basic_35": ["ts", "rb", "java", "go"],
-      "verina_basic_45": ["ts", "rb", "java", "go"],
-      "verina_basic_87": ["java", "go"],
-      "verina_basic_21": ["java", "go"]
+      "verina_advanced_23": ["ts", "rb", "java", "go", "rs"],
+      "verina_advanced_56": ["ts", "rb", "java", "go", "rs"],
+      "verina_basic_35": ["ts", "rb", "java", "go", "rs"],
+      "verina_basic_45": ["ts", "rb", "java", "go", "rs"],
+      "verina_basic_87": ["java", "go", "rs"],
+      "verina_basic_21": ["java", "go", "rs"]
     }
   },
   "decidable-eq-list-unreachable": {
     "title": "`instDecidableEqList` (`=` on lists) lowers its recursive case to `unreachable`",
     "explanation": "The translated library instance handles `[]` but both arms of the `cons`/`cons` case are `rt.unreachable()`, so comparing two non-empty lists with `=` (`sub = (main.drop i).take n`) throws. TS and Ruby raise at run time; Java and Go do not compile (see `decidable-struct`).",
-    "tasks": { "verina_basic_21": ["ts", "rb"] }
+    "tasks": {
+      "verina_basic_21": ["ts", "rb"]
+    }
   },
   "ruby-name-collision": {
     "title": "Ruby: two Lean names snake_case to one Ruby name",
-    "explanation": "`CountLessThan` and its helper `countLessThan` both become `count_less_than`; the second definition replaces the first and calls itself forever (`SystemStackError`). In `SquareRoot`, the parameter `N` becomes `n`, which a local `n` (from `bound+1` pattern) then overwrites, so the loop compares against the wrong bound: **silently wrong results** (`SquareRoot 16 = 3`). plan.md §8 lists the missing collision check as not done.",
-    "tasks": { "verina_basic_57": ["rb"], "verina_basic_65": ["rb"] }
+    "explanation": "`CountLessThan` and its helper `countLessThan` both become `count_less_than`; the second definition replaces the first and calls itself forever (`SystemStackError`). In `SquareRoot`, the parameter `N` becomes `n`, which a local `n` (from `bound+1` pattern) then overwrites, so the loop compares against the wrong bound: **silently wrong results** (`SquareRoot 16 = 3`). plan.md §8 lists the missing collision check as not done. The Rust backend had the same two collisions (fixed: locals and functions now get distinct identifiers per function / module).",
+    "tasks": {
+      "verina_basic_57": ["rb"],
+      "verina_basic_65": ["rb"]
+    }
   },
   "ruby-data-constant": {
     "title": "Ruby: `Data.define` resolves to the generated `Init::Data` module",
     "explanation": "init/prelude.rb (`module Init; module Prelude`) writes `Data.define`. When init/data/… is loaded first, `Init::Data` exists and Ruby's lexical lookup finds it instead of `::Data`, so the generated code fails to load (`undefined method 'define' for module Init::Data`). The backend only writes `::Data` in files whose own module path contains `Data`; it depends on load order.",
-    "tasks": { "verina_basic_37": ["rb"], "verina_basic_46": ["rb"] }
+    "tasks": {
+      "verina_basic_37": ["rb"],
+      "verina_basic_46": ["rb"]
+    }
   },
   "nested-getbang-default": {
     "title": "Java/Go: `xs[i]!` on an array of arrays: the `Inhabited` default has no element type",
     "explanation": "`a[i]!` with `a : Array (Array Int)` passes `Array.instInhabited.default` as the fallback. Java infers it as `List<Object>` (`Rt.getBang` then does not type-check); Go prints a type argument `A` that is not in scope (`undefined: A`). TS and Ruby are untyped there and pass.",
-    "tasks": { "verina_basic_77": ["java", "go"], "verina_basic_90": ["java", "go"] }
+    "tasks": {
+      "verina_basic_77": ["java", "go"],
+      "verina_basic_90": ["java", "go"]
+    }
   }
 }
