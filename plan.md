@@ -275,10 +275,11 @@ Rules:
 | `UInt64` etc. | `bigint` + masking | `int` + masking | `Integer` + masking |
 | `Bool` / `String` | `boolean` / `string` | `bool` / `str` | `true/false` / `String` |
 | `Option α` | `α \| null` (boxed if nested) | `α \| None` (boxed if nested) | `nil` (boxed if nested) |
+| `Prod α β` | `readonly [A, B]` | `tuple[A, B]` | 2-element `Array` |
 | `Except ε α` | `rt.Result` | `rt.Ok \| rt.Err` | `Rt::Ok \| Rt::Err` |
 | `List` / `Array` | `readonly T[]` | `tuple[T, ...]` | frozen `Array` |
 | `HashMap` (later) | `rt.HashMap` | frozen `dict` view | frozen `Hash` |
-| `match` | `switch` on tag | `match` | `case/in` |
+| `match` | `switch` on tag | `match` | `case/when` on the `Data` class |
 
 ### 3.4 Semantics that must be preserved (runtime primitives)
 
@@ -353,15 +354,22 @@ Leanto.lean, Leanto/              the library
   Lower.lean                      LCNF → Core IR: collects dependencies,
                                   checks the subset, located errors
   Backend/TS.lean                 Core IR → TypeScript
-  (planned) Backend/{Ruby,Python}.lean
+  Backend/Ruby.lean               Core IR → Ruby (mirrors TS.lean)
+  (planned) Backend/Python.lean
 Main.lean                         `leanto` CLI: list, dump-lcnf, dump-ir, gen
 Examples/                         sample code: Billing, Spike (supported),
                                   Unsupported (expected errors)
-runtime/ts/runtime.ts             TS runtime (embedded in the binary)
+runtime/ts/runtime.ts, runtime/rb/runtime.rb
+                                  runtimes (embedded in the binary)
 tests/ir, tests/errors            snapshots: Core IR, located errors
+tests/vectors/*.lean → *.json     conformance vectors computed by Lean, shared
+                                  by every language's tests
 tests/ts/gen, tests/ts/*.test.ts  snapshot of generated TS; node:test tests
-docker/Dockerfile, bin/dev        dev environment (elan, Node 24, tsc)
-bin/test [--update]               build, snapshots, tsc (strict), node tests
+tests/rb/gen, tests/rb/*_test.rb  snapshot of generated Ruby; Minitest tests
+                                  (ports of the TS tests, same expected values)
+docker/Dockerfile, bin/dev        dev environment (elan, Node 24, tsc, Ruby 3.4)
+bin/test [--update]               build, snapshots, tsc (strict), node tests,
+                                  ruby -wc (no warnings), Minitest
 ```
 
 ## 5. Development workflow
@@ -371,9 +379,12 @@ bin/test [--update]               build, snapshots, tsc (strict), node tests
   The toolchain is cached in the `leanto-elan-toolchains` volume.
 - `bin/test` runs every check; `bin/test --update` rewrites the snapshots
   (review the diff, it is the change in generated code).
-- `bin/dev` runs as the host user. When adding Ruby/Python test runners, add
-  them to the dev image (or a sibling image) rather than requiring host
-  installs.
+- `bin/dev` runs as the host user. Test runners live in the dev image
+  (Node + tsc, Ruby 3.4 + Minitest); add Python's there too rather than
+  requiring host installs.
+- `leanto gen <Module> --to ts|rb --out <dir>`. A new backend ports every
+  `tests/ts/*.test.ts` with the same expected values and replays the shared
+  vectors in `tests/vectors/`; `bin/test` runs all of them.
 - Keep commits small and buildable. `lake build` must pass on every commit.
 - Lean compiler internals (LCNF APIs) change between releases. Pin the
   toolchain; when bumping it, re-run snapshots and fix breakage in one commit.
@@ -455,6 +466,39 @@ a `CLAUDE.md` snippet for host repos.
   not the pitch. Plus Ruby and the spec/proof workflow (see §1, "Positioning").
 
 ## 8. Findings and open questions
+- **Ruby backend (2026-11-28).** `Backend/Ruby.lean` prints the same Core IR
+  as TS with no IR or `Lower` changes, and passes the same tests, including
+  the 240 Paxos runs (~3.5 s under Minitest, vs ~0.3 s in node). Shape: one
+  file per module (`examples/paxos.rb`, `require_relative` between them),
+  nested `module Examples; module Paxos` with `module_function` defs, names
+  snake_cased from `TS.declIdent` (`Cluster_init_forInLoop` →
+  `cluster_init_for_in_loop`, `instBEqMoney` → `inst_b_eq_money`);
+  `Data.define` structures with keyword construction and `n.with(f: v)` for
+  record updates (only when the base local has the same type: `.with` keeps
+  the receiver's class, unlike TS's structural `{ ...x }`); unions as a
+  module of `Data` classes; enums as symbols plus a `%i[...]` constant.
+  Things that did not map one to one:
+  - **`while` bodies are not scopes.** A lambda created in a loop that
+    captures a local of the body sees later iterations' values (JS `const`
+    is per iteration). Such loops print as `loop do … end`, whose block gives
+    each iteration fresh locals (`return`/`next` keep their meaning). The rest
+    stay `while true`.
+  - Only a single-expression lambda literal becomes a block
+    (`items.reduce(0) { |acc, i| … }`); a multi-statement one is passed as
+    `&->(…) { … }` so its `return` leaves the lambda, not the method.
+  - Inside `module Init; module Data`, `Data` is that module, so files whose
+    module path (or a type or constructor) is named `Data` use `::Data.define`.
+  - Members that clash with `Object`/`Data` methods (`hash`, `with`,
+    `members`, `to_h`, …) and module functions that clash with `Module`/
+    `Kernel` methods (`name`, `loop`, `p`, …) get a trailing `_`.
+  - Precedence: Ruby's own table; bitwise and shift operands are always
+    parenthesised, `==`/`<` are non-associative. UIntN masks with
+    `& 0xFFFF_FFFF_FFFF_FFFF`; shifts are taken modulo the width.
+  - Join point variables need no declaration: a local assigned in a branch
+    stays visible after the `if`.
+  - Not done yet: type information in the output (comments or RBS), a JSON
+    codec, and checking that two Lean names never snake_case to the same
+    Ruby name (`fooBar` and `foo_bar`).
 - **Spec review note (Paxos):** `Spec.agreement` compares choices within one
   state. It does not by itself say that a node never replaces a chosen value
   with a different one later; the proof's invariant implies that (a chosen
