@@ -1,0 +1,597 @@
+import Lean
+import Leanto.IR
+import Leanto.Backend.TS
+
+/-!
+# Ruby backend
+
+Prints Core IR as Ruby over native values (plan.md §3.3), mirroring the
+TypeScript printer: structures are `Data.define` classes built with keywords,
+enum-like inductives are symbols, other inductives are a module holding one
+`Data` class per constructor, `Option` is `nil`, `Except` is
+`Leanto::Rt::Ok`/`Err`, `Prod` is a two-element `Array`, `List`/`Array` are
+`Array`s, every integer type is `Integer`. One `.rb` file per Lean module
+(snake_case path, `require_relative` between them), plus `runtime.rb` at the
+output root.
+
+Ruby specifics the printer has to respect:
+- `return` inside a block returns from the enclosing method, so only a
+  single-expression lambda is printed as a block (`xs.map { |x| … }`);
+  anything else is a lambda passed with `&`.
+- A `while` body is not a scope: a lambda created in it that captures a local
+  of the body would see later iterations' values. Such loops are printed as
+  `loop do … end` instead, whose block gives each iteration fresh locals.
+- Operator precedence differs from JavaScript (bitwise binds tighter than
+  comparison; `==` is non-associative): see `binOps`.
+-/
+
+namespace Leanto.Backend.Ruby
+
+open Lean (Name)
+open Leanto.IR
+
+def runtimeSource : String := include_str "../../runtime/rb/runtime.rb"
+
+/-! ## Names -/
+
+def keywords : List String := [
+  "BEGIN", "END", "alias", "and", "begin", "break", "case", "class", "def", "defined", "do",
+  "else", "elsif", "end", "ensure", "false", "for", "if", "in", "module", "next", "nil", "not",
+  "or", "redo", "rescue", "retry", "return", "self", "super", "then", "true", "undef", "unless",
+  "until", "when", "while", "yield", "__FILE__", "__LINE__", "__method__", "__ENCODING__"]
+
+/-- Methods of `Object`, `Module` and `Data` that a generated method or
+`Data` member must not replace. -/
+def objectMethods : List String := [
+  "hash", "with", "members", "to_h", "inspect", "to_s", "class", "then", "tap", "dup", "clone",
+  "freeze", "frozen", "display", "send", "public_send", "method", "methods", "object_id",
+  "itself", "extend", "instance_variables", "instance_variable_get", "instance_variable_set",
+  "eql", "equal", "deconstruct", "deconstruct_keys", "initialize", "initialize_copy", "is_a",
+  "kind_of", "instance_of", "respond_to", "singleton_class", "define_singleton_method",
+  "enum_for", "to_enum", "yield_self", "instance_eval", "instance_exec", "__send__", "__id__",
+  "name", "include", "prepend", "define_method", "instance_method", "const_get", "const_set",
+  "const_defined", "constants", "ancestors", "module_function", "private", "public",
+  "protected", "private_constant", "attr", "attr_reader", "attr_writer", "attr_accessor",
+  "module_eval", "class_eval", "refine", "using", "autoload", "new", "allocate",
+  "require", "require_relative", "raise", "loop", "lambda", "proc", "puts", "print", "p",
+  "format", "sprintf", "binding", "catch", "throw", "block_given"]
+
+/-- `unitCents` → `unit_cents`, `instBEqMoney` → `inst_b_eq_money`,
+`Cluster_init_forInLoop` → `cluster_init_for_in_loop`. -/
+def snake (s : String) : String := Id.run do
+  let cs := s.toList.toArray
+  let mut out := ""
+  for i in [0:cs.size] do
+    let c := cs[i]!
+    if c.isUpper && i > 0 then
+      let prev := cs[i - 1]!
+      let nextLower := match cs[i + 1]? with | some n => n.isLower | none => false
+      if prev != '_' && (prev.isLower || prev.isDigit || (prev.isUpper && nextLower)) then
+        out := out.push '_'
+    out := out.push c.toLower
+  return out
+
+/-- A local variable. -/
+def localId (n : String) : String :=
+  let s := snake n
+  if keywords.contains s then s ++ "_" else s
+
+/-- A method name or a `Data` member. -/
+def member (n : String) : String :=
+  let s := snake n
+  if keywords.contains s || objectMethods.contains s then s ++ "_" else s
+
+def constName (s : String) : String :=
+  let s := TS.sanitize s
+  match s.toList with
+  | c :: rest => if c.isAlpha then String.ofList (c.toUpper :: rest) else "C" ++ s
+  | [] => "C"
+
+/-- The Ruby module of a Lean module (`Examples.Billing` → `Examples::Billing`). -/
+def moduleConst (m : Name) : String :=
+  "::".intercalate (m.components.map (constName ·.toString))
+
+/-- The file of a Lean module, relative to the output root. -/
+def modulePath (m : Name) : String :=
+  "/".intercalate (m.components.map (snake ∘ TS.sanitize ∘ (·.toString))) ++ ".rb"
+
+def relRequire (fromM : Name) (toPath : String) : String :=
+  let depth := fromM.components.length - 1
+  let p := String.ofList (toPath.toList.take (toPath.length - 3))
+  String.join (List.replicate depth "../") ++ p
+
+/-! ## Printer state -/
+
+structure Symbol where
+  module : Name
+  ident : String
+  isType : Bool
+
+structure Ctx where
+  module : Name
+  ind : Nat := 0
+  symbols : Std.HashMap Name Symbol
+  types : Std.HashMap Name TypeDecl
+  /-- `Data` or `::Data` (inside `module Init::Data`, `Data` is not the class). -/
+  dataConst : String := "Data"
+
+structure St where
+  requires : Std.HashSet Name := {}
+  usesRt : Bool := false
+  /-- Types of the locals of the function being printed (for record updates). -/
+  locals : Std.HashMap String Ty := {}
+
+abbrev PM := ReaderT Ctx (StateM St)
+
+def useSymbol (n : Name) : PM String := do
+  let ctx ← read
+  match ctx.symbols[n]? with
+  | some s =>
+    if s.module != ctx.module then
+      modify fun st => { st with requires := st.requires.insert s.module }
+      return s!"{moduleConst s.module}{if s.isType then "::" else "."}{s.ident}"
+    return s.ident
+  | none => return member (TS.declIdent ctx.module n)
+
+def rt (f : String) : PM String := do
+  modify fun st => { st with usesRt := true }
+  return s!"Leanto::Rt.{f}"
+
+def rtConst (c : String) : PM String := do
+  modify fun st => { st with usesRt := true }
+  return s!"Leanto::Rt::{c}"
+
+def addLocal (n : String) (t : Ty) : PM Unit :=
+  modify fun st => { st with locals := st.locals.insert n t }
+
+def ctorConst (c : String) : String := constName c
+
+/-! ## Expressions -/
+
+/-- A double-quoted literal; `#` is escaped so it never starts interpolation. -/
+def strLit (s : String) : String := Id.run do
+  let mut out := "\""
+  for c in s.toList do
+    out := out ++ match c with
+      | '"' => "\\\""
+      | '\\' => "\\\\"
+      | '#' => "\\#"
+      | '\n' => "\\n"
+      | '\t' => "\\t"
+      | '\r' => "\\r"
+      | c => if c.toNat < 32 || c.toNat == 127 then
+          s!"\\u\{{String.ofList (Nat.toDigits 16 c.toNat)}}" else c.toString
+  return out ++ "\""
+
+/-- `0xFF`, `0xFFFF`, `0xFFFF_FFFF`, `0xFFFF_FFFF_FFFF_FFFF`. -/
+def mask (bits : Nat) : String :=
+  let groups := List.replicate (bits / 16) "FFFF"
+  let rest := if bits % 16 == 8 then ["FF"] else []
+  "0x" ++ "_".intercalate (rest ++ groups)
+
+/- Ruby precedence, tightest first: atom 20, call 19, `!`/`~` 17, unary `-`
+16, `* / %` 15, `+ -` 14, `<< >>` 13, `&` 12, `| ^` 11, `< <= > >=` 10,
+`== !=` 9, `&&` 8, `||` 7, `?:` 5. Bitwise and shift operands are always
+parenthesised unless atomic (min 16), since few readers know these levels. -/
+
+/-- (op, Ruby operator, precedence, non-associative). -/
+def binOps : List (String × String × Nat × Bool) := [
+  ("nat_add", "+", 14, false), ("nat_mul", "*", 15, false), ("string_append", "+", 14, false),
+  ("nat_eq", "==", 9, true), ("string_eq", "==", 9, true), ("bool_eq", "==", 9, true),
+  ("int_eq", "==", 9, true),
+  ("nat_lt", "<", 10, true), ("nat_le", "<=", 10, true),
+  ("int_add", "+", 14, false), ("int_sub", "-", 14, false), ("int_mul", "*", 15, false),
+  ("int_lt", "<", 10, true), ("int_le", "<=", 10, true),
+  ("bool_and", "&&", 8, false), ("bool_or", "||", 7, false),
+  ("list_append", "+", 14, false), ("nat_shr", ">>", 13, true), ("nat_shl", "<<", 13, true)]
+
+def paren (p : Nat) (min : Nat) (s : String) : String := if p < min then s!"({s})" else s
+
+def padOf (ind : Nat) : String := String.join (List.replicate ind "  ")
+
+/-- Does a variable bound in this loop body appear inside a lambda in it? -/
+def capturesLoopLocal (b : List Stmt) : Bool :=
+  let bound := boundIn b
+  let refs := lambdaRefsBlock false {} b
+  refs.toList.any bound.contains
+
+mutual
+partial def expr (e : IR.Expr) (prec : Nat := 0) : PM String := do
+  let (s, p) ← exprP e
+  return paren p prec s
+
+partial def args (as : List IR.Expr) : PM String := do
+  return ", ".intercalate (← as.mapM (expr · 1))
+
+partial def lambdaParams (ps : List (String × Ty)) (body : List Stmt) : PM (List String) := do
+  let used := countBlock none {} body
+  ps.mapM fun (n, t) => do
+    addLocal n t
+    return if used.contains n then localId n else "_" ++ localId n
+
+/-- A lambda literal. -/
+partial def lambda (ps : List (String × Ty)) (body : List Stmt) : PM String := do
+  let ps ← lambdaParams ps body
+  let head := if ps.isEmpty then "->" else s!"->({", ".intercalate ps})"
+  match body with
+  | [.return_ e] => return s!"{head} \{ {← expr e 0} }"
+  | _ =>
+    let ind := (← read).ind
+    return s!"{head} \{\n{← block body (ind + 1) true}{padOf ind}}"
+
+/-- `recv.meth(extra) { |ps| e }` for a single-expression lambda literal,
+else `recv.meth(extra, &f)`. -/
+partial def withFn (recv : String) (meth : String) (extra : List IR.Expr) (f : IR.Expr)
+    (dot : String := ".") : PM (String × Nat) := do
+  let extraS ← extra.mapM (expr · 1)
+  match f with
+  | .lambda ps _ [.return_ e] =>
+    let ps ← lambdaParams ps [.return_ e]
+    let bps := if ps.isEmpty then "" else s!"|{", ".intercalate ps}| "
+    let call := if extraS.isEmpty then s!"{recv}{dot}{meth}" else s!"{recv}{dot}{meth}({", ".intercalate extraS})"
+    return (s!"{call} \{ {bps}{← expr e 0} }", 19)
+  | _ =>
+    return (s!"{recv}.{meth}({", ".intercalate (extraS ++ ["&" ++ (← expr f 19)])})", 19)
+
+partial def exprP : IR.Expr → PM (String × Nat)
+  | .var n => return (localId n, 20)
+  | .lit (.nat n) => return (toString n, 20)
+  | .lit (.str s) => return (strLit s, 20)
+  | .lit (.bool b) => return (toString b, 20)
+  | .lit .unit => return ("nil", 20)
+  | .call f as => return (s!"{← useSymbol f}({← args as})", 19)
+  | .apply f as => return (s!"{← expr f 19}.({← args as})", 19)
+  | .field e f => return (s!"{← expr e 19}.{member f}", 19)
+  | .construct t c fs => do
+    match (← read).types[t]? with
+    | some (.enum ..) => return (":" ++ localId c, 20)
+    | some (.union ..) =>
+      let cls := s!"{← useSymbol t}::{ctorConst c}"
+      if fs.isEmpty then return (s!"{cls}.new", 19)
+      return (s!"{cls}.new({← kwargs fs})", 19)
+    | _ =>
+      let cls ← useSymbol t
+      -- `{ x with f := v }` copies most fields of `x`: print `x.with(f: v)`
+      let locals : Std.HashMap String Ty := (← get).locals
+      let copied (x : String) : Nat := (fs.filter fun (n, e) =>
+        match e with | .field (.var y) f => y == x && f == n | _ => false).length
+      let bases := (fs.filterMap fun (_, e) => match e with | .field (.var y) _ => some y | _ => none).eraseDups
+      let bases := bases.filter fun x => match (locals.get? x : Option Ty) with
+        | some (Ty.named n _) => n == t
+        | _ => false
+      let best := bases.foldl (init := none) fun best x =>
+        let k := copied x
+        match best with
+        | some (_, kb) => if k > kb then some (x, k) else best
+        | none => some (x, k)
+      match best with
+      | some (x, k) =>
+        if k >= 2 && 2 * k >= fs.length then
+          let rest := fs.filter fun (n, e) => !(match e with
+            | .field (.var y) f => y == x && f == n | _ => false)
+          if rest.isEmpty then return (localId x, 20)
+          return (s!"{localId x}.with({← kwargs rest})", 19)
+        else return (s!"{cls}.new({← kwargs fs})", 19)
+      | none =>
+        if fs.isEmpty then return (s!"{cls}.new", 19)
+        return (s!"{cls}.new({← kwargs fs})", 19)
+  | .lambda ps _ body => return (← lambda ps body, 20)
+  | .prim op as => prim op as
+
+/-- Keyword arguments, shortened to `f:` when the value is the localId `f`. -/
+partial def kwargs (fs : List (String × IR.Expr)) : PM String := do
+  let fs ← fs.mapM fun (n, e) => do
+    let v ← expr e 1
+    let k := member n
+    return if v == k then s!"{k}:" else s!"{k}: {v}"
+  return ", ".intercalate fs
+
+partial def bitOperand (e : IR.Expr) : PM String := expr e 16
+
+/-- A shift amount modulo the width (folded for literals). -/
+partial def shiftBy (b : IR.Expr) (bits : Nat) : PM String := do
+  match b with
+  | .lit (.nat k) => return toString (k % bits)
+  | _ => return s!"({← expr b 16} % {bits})"
+
+/-- `uint<bits>_<op>`: `Integer` arithmetic masked to the width. -/
+partial def uintPrim (op : String) (as : List IR.Expr) : PM (Option (String × Nat)) := do
+  let rest := (op.drop 4).toString
+  let some (bitsStr, name) := (match rest.splitOn "_" with
+    | b :: n => some (b, "_".intercalate n)
+    | _ => none) | return none
+  let some bits := bitsStr.toNat? | return none
+  let wrap (e : String) : String := s!"({e}) & {mask bits}"
+  let bin (o : String) (p : Nat) : PM String := match as with
+    | [a, b] => return s!"{← expr a p} {o} {← expr b (p + 1)}"
+    | _ => return "?"
+  let bit (o : String) : PM String := match as with
+    | [a, b] => return s!"{← bitOperand a} {o} {← bitOperand b}"
+    | _ => return "?"
+  match name, as with
+  | "add", _ => return some (wrap (← bin "+" 14), 12)
+  | "sub", _ => return some (wrap (← bin "-" 14), 12)
+  | "mul", _ => return some (wrap (← bin "*" 15), 12)
+  | "div", [a, b] => return some (s!"{← rt "nat_div"}({← args [a, b]})", 19)
+  | "mod", [a, b] => return some (s!"{← rt "nat_mod"}({← args [a, b]})", 19)
+  | "and", _ => return some (← bit "&", 12)
+  | "or", _ => return some (← bit "|", 11)
+  | "xor", _ => return some (← bit "^", 11)
+  -- Lean shifts by the amount modulo the width
+  | "shl", [a, b] => return some (wrap s!"{← bitOperand a} << {← shiftBy b bits}", 12)
+  | "shr", [a, b] => return some (s!"{← bitOperand a} >> {← shiftBy b bits}", 13)
+  | "not", [a] => return some (s!"~{← expr a 17} & {mask bits}", 12)
+  | "eq", _ => return some (← bin "==" 10, 9)
+  | "lt", _ => return some (← bin "<" 11, 10)
+  | "le", _ => return some (← bin "<=" 11, 10)
+  | "to_nat", [a] => return some (← exprP a)
+  | "of_nat", [a] => return some (s!"{← bitOperand a} & {mask bits}", 12)
+  | _, _ => return none
+
+partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
+  if let some (_, o, p, nonAssoc) := binOps.find? (·.1 == op) then
+    if let [a, b] := as then
+      let p' := if o == ">>" || o == "<<" then 16 else p
+      let lp := if nonAssoc then p' + 1 else p'
+      return (s!"{← expr a (if o == ">>" || o == "<<" then 16 else lp)} {o} {← expr b (p' + 1)}", p)
+  if op.startsWith "uint" then
+    if let some r ← uintPrim op as then return r
+  match op, as with
+  | "bool_not", [.prim eq [a, b]] =>
+    if eq == "nat_eq" || eq == "string_eq" || eq == "bool_eq" || eq == "int_eq" then
+      return (s!"{← expr a 10} != {← expr b 10}", 9)
+    else return (s!"!{← expr (.prim eq [a, b]) 17}", 17)
+  | "bool_not", [a] => return (s!"!{← expr a 17}", 17)
+  | "int_neg", [a] => return (s!"-{← expr a 16}", 16)
+  | "int_div", [a, b] => return (s!"{← rt "int_div"}({← args [a, b]})", 19)
+  | "int_mod", [a, b] => return (s!"{← rt "int_mod"}({← args [a, b]})", 19)
+  | "int_of_nat", [a] => exprP a
+  | "int_to_nat", [a] => return (s!"{← rt "int_to_nat"}({← expr a 1})", 19)
+  | "int_nat_abs", [a] => return (s!"{← expr a 19}.abs", 19)
+  | "nat_sub", [a, b] => return (s!"{← rt "nat_sub"}({← args [a, b]})", 19)
+  | "nat_div", [a, b] => return (s!"{← rt "nat_div"}({← args [a, b]})", 19)
+  | "nat_mod", [a, b] => return (s!"{← rt "nat_mod"}({← args [a, b]})", 19)
+  | "string_length", [s] => return (s!"{← expr s 19}.length", 19)
+  | "list_foldl", [f, init, xs] => withFn (← expr xs 19) "reduce" [init] f
+  | "list_map", [f, xs] => withFn (← expr xs 19) "map" [] f
+  | "list_length", [xs] | "array_size", [xs] => return (s!"{← expr xs 19}.length", 19)
+  | "list_reverse", [xs] => return (s!"{← expr xs 19}.reverse", 19)
+  | "list_nil", [] => return ("[]", 20)
+  | "list_cons", [h, t] => return (s!"[{← expr h 1}, *{← expr t 19}]", 20)
+  | "array_push", [a, x] => return (s!"[*{← expr a 19}, {← expr x 1}]", 20)
+  | "index_zero", [] => return ("0", 20)
+  | "index_add", [i, k] => return (s!"{← expr i 14} + {← expr k 15}", 14)
+  | "list_done", [xs, i] => return (s!"{← expr i 11} >= {← expr xs 19}.length", 10)
+  | "list_at", [xs, i] => return (s!"{← expr xs 19}[{← expr i 0}]", 19)
+  | "list_drop", [xs, i] => return (s!"{← expr xs 19}.drop({← expr i 1})", 19)
+  | "nat_max", [a, b] => return (s!"[{← args [a, b]}].max", 19)
+  | "nat_min", [a, b] => return (s!"[{← args [a, b]}].min", 19)
+  | "list_filter_map", [f, xs] => return (s!"{← rt "filter_map"}({← args [f, xs]})", 19)
+  | "list_erase_idx", [xs, i] => return (s!"{← rt "erase_idx"}({← args [xs, i]})", 19)
+  | "list_range", [n] => return (s!"(0...{← expr n 14}).to_a", 19)
+  | "list_head_d", [xs, d] => return (s!"{← rt "head_d"}({← args [xs, d]})", 19)
+  | "list_get_bang", [inst, xs, i] => return (s!"{← rt "get_bang"}({← args [inst, xs, i]})", 19)
+  | "array_set", [xs, i, v] => return (s!"{← rt "array_set"}({← args [xs, i, v]})", 19)
+  | "list_sum", [xs] => return (s!"{← expr xs 19}.sum", 19)
+  | "list_contains", [xs, x] => return (s!"{← expr xs 19}.include?({← expr x 1})", 19)
+  | "list_elem", [x, xs] => return (s!"{← expr xs 19}.include?({← expr x 1})", 19)
+  | "list_filter", [p, xs] => withFn (← expr xs 19) "select" [] p
+  | "list_any", [xs, p] => withFn (← expr xs 19) "any?" [] p
+  | "list_all", [xs, p] => withFn (← expr xs 19) "all?" [] p
+  | "list_find", [p, xs] => withFn (← expr xs 19) "find" [] p
+  | "list_is_empty", [xs] => return (s!"{← expr xs 19}.empty?", 19)
+  | "list_head", [xs] => return (s!"{← expr xs 19}.first", 19)
+  | "list_last", [xs] => return (s!"{← expr xs 19}.last", 19)
+  | "list_zip_with", [f, xs, ys] => return (s!"{← rt "zip_with"}({← args [f, xs, ys]})", 19)
+  | "list_partition", [p, xs] => withFn (← expr xs 19) "partition" [] p
+  | "list_take", [n, xs] => return (s!"{← expr xs 19}.take({← expr n 1})", 19)
+  | "list_dropn", [n, xs] => return (s!"{← expr xs 19}.drop({← expr n 1})", 19)
+  | "list_zip", [xs, ys] => return (s!"{← rt "zip"}({← args [xs, ys]})", 19)
+  | "list_replicate", [n, a] => return (s!"Array.new({← args [n, a]})", 19)
+  -- `o&.then { … }`: nil stays nil
+  | "option_map", [f@(.lambda _ _ [.return_ _]), o] => withFn (← expr o 19) "then" [] f "&."
+  | "option_map", [f, o] => return (s!"{← rt "option_map"}({← args [f, o]})", 19)
+  | "option_get_d", [o@(.var _), d] => return (s!"{← expr o 19}.nil? ? {← expr d 6} : {← expr o 6}", 5)
+  | "option_get_d", [o, d] => return (s!"{← rt "get_d"}({← args [o, d]})", 19)
+  | "option_is_some", [o] => return (s!"!{← expr o 19}.nil?", 17)
+  | "option_is_none", [o] => return (s!"{← expr o 19}.nil?", 19)
+  | "array_empty", _ => return ("[]", 20)
+  | "array_to_list", [xs] => exprP xs
+  | "array_to_list_aux", [xs, acc] => return (s!"{← expr acc 14} + {← expr xs 15}", 14)
+  | "array_get", [xs, i] => return (s!"{← expr xs 19}[{← expr i 0}]", 19)
+  | "nat_repr", [n] => return (s!"{← expr n 19}.to_s", 19)
+  | "option_none", [] => return ("nil", 20)
+  | "option_some", [x] => exprP x
+  | "prod_mk", [a, b] => return (s!"[{← args [a, b]}]", 20)
+  | "prod_fst", [p] => return (s!"{← expr p 19}[0]", 19)
+  | "prod_snd", [p] => return (s!"{← expr p 19}[1]", 19)
+  | "except_ok", [x] => return (s!"{← rtConst "Ok"}.new({← expr x 1})", 19)
+  | "except_error", [x] => return (s!"{← rtConst "Err"}.new({← expr x 1})", 19)
+  | op, as => return (s!"{← rt op}({← args as})", 19)
+
+-- Statements
+
+/-- Print a block; `tail`: its value is the value of the enclosing method or
+lambda, so a final `return e` prints as `e`. -/
+partial def block (b : List Stmt) (ind : Nat) (tail : Bool := false) : PM String := do
+  let mut out := ""
+  let n := b.length
+  for (s, i) in b.zipIdx do
+    out := out ++ (← stmt s ind (tail && i + 1 == n))
+  return out
+
+partial def stmt (s : Stmt) (ind : Nat) (tail : Bool) : PM String := withReader ({ · with ind }) do
+  let pad := padOf ind
+  match s with
+  | .let_ n t e =>
+    let v ← expr e 1
+    addLocal n t
+    return s!"{pad}{localId n} = {v}\n"
+  -- a join point parameter: Ruby locals assigned in a branch stay visible after it
+  | .declare n t => do addLocal n t; return ""
+  | .var_ n t e =>
+    addLocal n t
+    return s!"{pad}{localId n} = {← expr e 1}\n"
+  | .assign [(n, e)] => return s!"{pad}{localId n} = {← expr e 1}\n"
+  | .assign ts =>
+    return s!"{pad}{", ".intercalate (ts.map (localId ·.1))} = {← args (ts.map (·.2))}\n"
+  | .continue_ => return s!"{pad}next\n"
+  | .return_ e =>
+    if tail then return s!"{pad}{← expr e 0}\n"
+    return s!"{pad}return {← expr e 0}\n"
+  | .unreachable_ => return s!"{pad}{← rt "unreachable"}\n"
+  | .loop b =>
+    if capturesLoopLocal b then
+      -- a block scope gives each iteration its own locals for the lambdas to capture
+      return s!"{pad}loop do\n{← block b (ind + 1)}{pad}end\n"
+    return s!"{pad}while true\n{← block b (ind + 1)}{pad}end\n"
+  | .if_ c t e => ifStmt c t e ind tail
+  | .match_ d t arms dflt => matchStmt d t arms dflt ind tail
+
+partial def ifStmt (c : IR.Expr) (t e : List Stmt) (ind : Nat) (tail : Bool) : PM String := do
+  let pad := padOf ind
+  let cs ← expr c 0
+  if t.isEmpty && e.isEmpty then return ""
+  if t.isEmpty then
+    return s!"{pad}unless {cs}\n{← block e (ind + 1) tail}{pad}end\n"
+  let mut out := s!"{pad}if {cs}\n{← block t (ind + 1) tail}"
+  let mut e := e
+  repeat
+    match e with
+    | [.if_ c2 t2 e2] =>
+      if t2.isEmpty then break
+      out := out ++ s!"{pad}elsif {← expr c2 0}\n{← block t2 (ind + 1) tail}"
+      e := e2
+    | _ => break
+  if !e.isEmpty then
+    out := out ++ s!"{pad}else\n{← block e (ind + 1) tail}"
+  return out ++ s!"{pad}end\n"
+
+/-- Bindings of an arm's fields that its body uses. -/
+partial def binds (bs : List (String × String)) (body : List Stmt) (access : String → PM String)
+    (fieldTy : String → Ty) (ind : Nat) : PM String := do
+  let pad := padOf ind
+  let counts := countBlock none {} body
+  let mut out := ""
+  for (f, l) in bs do
+    if counts.contains l then
+      addLocal l (fieldTy f)
+      out := out ++ s!"{pad}{localId l} = {← access f}\n"
+  return out
+
+partial def armOf (arms : List Arm) (dflt : Option (List Stmt)) (c : String) :
+    List (String × String) × List Stmt :=
+  match arms.find? (fun | .mk n _ _ => n == c) with
+  | some (.mk _ bs b) => (bs, b)
+  | none => ([], dflt.getD [.unreachable_])
+
+partial def matchStmt (d : IR.Expr) (t : Ty) (arms : List Arm) (dflt : Option (List Stmt))
+    (ind : Nat) (tail : Bool) : PM String := do
+  let pad := padOf ind
+  let x ← expr d 19
+  let twoWay (cond : String) (a b : String) (accessA accessB : String → PM String)
+      (tyA tyB : String → Ty) : PM String := do
+    let (bsA, bodyA) := armOf arms dflt a
+    let (bsB, bodyB) := armOf arms dflt b
+    let partA := s!"{← binds bsA bodyA accessA tyA (ind + 1)}{← block bodyA (ind + 1) tail}"
+    let partB := s!"{← binds bsB bodyB accessB tyB (ind + 1)}{← block bodyB (ind + 1) tail}"
+    if partA.isEmpty then return s!"{pad}unless {cond}\n{partB}{pad}end\n"
+    if partB.isEmpty then return s!"{pad}if {cond}\n{partA}{pad}end\n"
+    return s!"{pad}if {cond}\n{partA}{pad}else\n{partB}{pad}end\n"
+  let none' : String → Ty := fun _ => .unit
+  match t with
+  | .list et =>
+    twoWay s!"{x}.empty?" "nil" "cons" (fun _ => pure "")
+      (fun f => pure (if f == "head" then s!"{x}[0]" else s!"{x}.drop(1)")) none'
+      (fun f => if f == "head" then et else .list et)
+  | .option et => twoWay s!"{x}.nil?" "none" "some" (fun _ => pure "") (fun _ => pure x) none' (fun _ => et)
+  | .except e a =>
+    twoWay s!"{x}.is_a?({← rtConst "Ok"})" "ok" "error" (fun _ => pure s!"{x}.value")
+      (fun _ => pure s!"{x}.error") (fun _ => a) (fun _ => e)
+  | .named n _ =>
+    let decl := (← read).types[n]?
+    let isEnum := match decl with | some (.enum ..) => true | _ => false
+    let ctorFields (c : String) : List Field := match decl with
+      | some (.union _ _ cs) => (cs.find? (·.name == c)).map (·.fields) |>.getD []
+      | _ => []
+    if arms.isEmpty then
+      return ← block (dflt.getD [.unreachable_]) ind tail
+    let tyRef ← useSymbol n
+    let mut out := s!"{pad}case {x}\n"
+    for .mk c bs b in arms do
+      let pat := if isEnum then ":" ++ localId c else s!"{tyRef}::{ctorConst c}"
+      let fty (f : String) : Ty := ((ctorFields c).find? (·.name == f)).map (·.ty) |>.getD .unit
+      out := out ++ s!"{pad}when {pat}\n{← binds bs b (fun f => pure s!"{x}.{member f}") fty (ind + 1)}{← block b (ind + 1) tail}"
+    if let some b := dflt then
+      out := out ++ s!"{pad}else\n{← block b (ind + 1) tail}"
+    return out ++ s!"{pad}end\n"
+  | _ => return s!"{pad}{← rt "unreachable"} # unsupported match\n"
+end
+
+/-! ## Declarations -/
+
+def typeDecl (d : TypeDecl) (ind : Nat) : PM String := do
+  let pad := padOf ind
+  let name ← useSymbol d.name
+  let dc := (← read).dataConst
+  let define (fs : List Field) : String :=
+    if fs.isEmpty then s!"{dc}.define" else s!"{dc}.define({", ".intercalate (fs.map (":" ++ member ·.name))})"
+  match d with
+  | .struct _ _ fs => return s!"{pad}{name} = {define fs}\n"
+  | .enum _ cs => return s!"{pad}{name} = %i[{" ".intercalate (cs.map localId)}].freeze\n"
+  | .union _ _ cs =>
+    let lines := cs.map fun c => s!"{pad}  {ctorConst c.name} = {define c.fields}\n"
+    return s!"{pad}module {name}\n{String.join lines}{pad}end\n"
+
+def fnDecl (f : FnDecl) (ind : Nat) : PM String := do
+  modify fun st => { st with locals := {} }
+  let pad := padOf ind
+  let name ← useSymbol f.name
+  let used := countBlock none {} f.body
+  let ps ← f.params.mapM fun (n, t) => do
+    addLocal n t
+    return if used.contains n then localId n else "_" ++ localId n
+  let src := match f.source with
+    | some l => s!" ({l.file}:{l.line})"
+    | none => ""
+  let sig := if ps.isEmpty then name else s!"{name}({", ".intercalate ps})"
+  let body ← block f.body (ind + 1) true
+  return s!"{pad}# Lean: `{f.name}`{src}\n{pad}def {sig}\n{body}{pad}end\n"
+
+def printModule (m : Module) (symbols : Std.HashMap Name Symbol) (types : Std.HashMap Name TypeDecl) : String :=
+  let comps := m.name.components.map (constName ·.toString)
+  let depth := comps.length
+  let shadowsData := comps.contains "Data" || m.types.any fun t =>
+    (symbols[t.name]?.map (·.ident == "Data")).getD false || match t with
+      | .union _ _ cs => cs.any (ctorConst ·.name == "Data")
+      | _ => false
+  let body : PM String := do
+    let ts ← m.types.mapM (typeDecl · depth)
+    let fs ← m.fns.mapM (fnDecl · depth)
+    let mf := if fs.isEmpty then [] else [s!"{padOf depth}module_function\n"]
+    return "\n".intercalate (ts ++ mf ++ fs)
+  let dataConst := if shadowsData then "::Data" else "Data"
+  let ctx : Ctx := { module := m.name, symbols, types, dataConst }
+  let (body, st) := (body.run ctx).run {}
+  let rtReq := if st.usesRt then [relRequire m.name "runtime.rb"] else []
+  let reqs := st.requires.toArray.qsort (fun a b => a.lt b) |>.toList.map fun mod => relRequire m.name (modulePath mod)
+  let reqs := (rtReq ++ reqs).map fun r => s!"require_relative {strLit r}\n"
+  let opens := String.join (comps.mapIdx fun i c => s!"{padOf i}module {c}\n")
+  let closes := String.join ((List.range depth).reverse.map fun i => s!"{padOf i}end\n")
+  let header := s!"# frozen_string_literal: true\n\n# @generated by leanto from `{m.name}`. Do not edit.\n"
+  header ++ (if reqs.isEmpty then "" else "\n" ++ String.join reqs) ++ "\n" ++ opens ++ body ++ closes
+
+/-- All generated files: (root-relative path, contents). -/
+def generate (mods : Array Module) : Array (String × String) := Id.run do
+  let mut symbols : Std.HashMap Name Symbol := {}
+  let mut types : Std.HashMap Name TypeDecl := {}
+  for m in mods do
+    for t in m.types do
+      symbols := symbols.insert t.name { module := m.name, ident := constName (TS.declIdent m.name t.name), isType := true }
+      types := types.insert t.name t
+    for f in m.fns do
+      symbols := symbols.insert f.name { module := m.name, ident := member (TS.declIdent m.name f.name), isType := false }
+  let files := mods.map fun m => (modulePath m.name, printModule m symbols types)
+  return files.push ("runtime.rb", runtimeSource)
+
+end Leanto.Backend.Ruby
