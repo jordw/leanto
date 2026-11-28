@@ -372,7 +372,8 @@ tests/rb/gen, tests/rb/*_test.rb  snapshot of generated Ruby; Minitest tests
                                   (ports of the TS tests, same expected values)
 tests/go/gen, tests/go/*_test.go  snapshot of the generated Go module; `go test`
                                   module `leanto.test` (replace → ./gen); ports
-                                  of the TS tests plus numberedges.json
+                                  of the TS tests, numberedges.json, and edge.json
+                                  (Examples.Edge as module leanto.edge, edge/gen)
 tests/java/gen, tests/java/*Test.java
                                   snapshot of generated Java; JUnit 5 tests
                                   (ports of the TS tests; Json.java reads vectors)
@@ -500,7 +501,7 @@ a `CLAUDE.md` snippet for host repos.
   with no IR or `Lower` changes; the output is gofmt-clean and passes
   `go vet` and `staticcheck -checks all`, and reproduces every test,
   including the 240 Paxos and 180 Raft runs (0.3 s and 0.5 s under
-  `go test`) and `tests/vectors/numberedges.json` (Lean's own results for
+  `go test`), `tests/vectors/edge.json`, and `tests/vectors/numberedges.json` (Lean's own results for
   `Nat`/`Int`/`UIntN`/`String.length` on edge values, including values past
   2^64). What did not map one to one:
   - **Go needs types the IR leaves implicit.** `nil`, `[]T{}`, `rt.None[T]()`,
@@ -536,6 +537,8 @@ a `CLAUDE.md` snippet for host repos.
     body are fresh each iteration (like JS `const`), and loops whose
     parameters a lambda captures stay recursive (`Lower`). Go ≥ 1.22 also
     makes `for` clause variables per iteration; the generated loops have none.
+    `Examples.Edge` (`closures`, `selfRefs`, `captureLoop`) checks it: all 71
+    of its vectors pass in Go.
   - `Nat` matching on `Int` (`| .ofNat n =>`) binds the `Int` value under a
     `Nat` type in the IR; Go converts with `.ToNat()` there.
   - Names: exported MixedCaps from `TS.declIdent` (`Cluster_init_forInLoop`
