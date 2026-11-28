@@ -20,6 +20,5 @@ func ListGetInternal[A any](x []A, x2 rt.Nat) rt.Option[A] {
 		}
 		n := x2.Sub(rt.NatOf(1))
 		i, x2 = i+1, n
-		continue
 	}
 }

@@ -184,7 +184,6 @@ func ClusterInitForInLoop(as2 []rt.Nat, as_ []rt.Nat, b Cluster) Cluster {
 		}
 		head := as_[i]
 		i, b = i+1, ClusterApply(b, head, EventPropose{V: "v" + head.String()})
-		continue
 	}
 }
 
@@ -197,7 +196,6 @@ func ClusterInitMapTRLoop(ids []rt.Nat, a []rt.Nat, a2 []Node) []Node {
 		}
 		head := a[i]
 		i, a2 = i+1, rt.Cons(NodeInit(head, ids), a2)
-		continue
 	}
 }
 
@@ -294,7 +292,7 @@ func Broadcast(n Node, m Msg) []Packet {
 
 // Reply is Lean's `Examples.Paxos.reply` (Examples/Paxos.lean:90).
 func Reply(n Node, dst rt.Nat, m Msg) []Packet {
-	return rt.Cons(Packet{Src: n.ID, Dst: dst, Msg: m}, []Packet{})
+	return []Packet{{Src: n.ID, Dst: dst, Msg: m}}
 }
 
 // PickValue is Lean's `Examples.Paxos.pickValue` (Examples/Paxos.lean:92).
@@ -355,12 +353,18 @@ func OnPrepare(n Node, src rt.Nat, b Ballot) rt.Pair[Node, []Packet] {
 	x := n.Promised
 	if x.IsNone() {
 		x5 := n.Accepted
-		return rt.PairOf(Node{ID: n.ID, Peers: n.Peers, Promised: rt.Some(b), Accepted: x5, Ballot: n.Ballot, Proposal: n.Proposal, Phase: n.Phase, Promises: n.Promises, Acks: n.Acks, MaxRound: n.MaxRound, Chosen: n.Chosen}, Reply(n, src, MsgPromise{B: b, Accepted: x5}))
+		node := n
+		node.Promised = rt.Some(b)
+		node.Accepted = x5
+		return rt.PairOf(node, Reply(n, src, MsgPromise{B: b, Accepted: x5}))
 	}
 	val := x.Value()
 	if BallotLt(val, b) {
 		x23 := n.Accepted
-		return rt.PairOf(Node{ID: n.ID, Peers: n.Peers, Promised: rt.Some(b), Accepted: x23, Ballot: n.Ballot, Proposal: n.Proposal, Phase: n.Phase, Promises: n.Promises, Acks: n.Acks, MaxRound: n.MaxRound, Chosen: n.Chosen}, Reply(n, src, MsgPromise{B: b, Accepted: x23}))
+		node2 := n
+		node2.Promised = rt.Some(b)
+		node2.Accepted = x23
+		return rt.PairOf(node2, Reply(n, src, MsgPromise{B: b, Accepted: x23}))
 	}
 	return rt.PairOf(n, Reply(n, src, MsgNack{B: b, Promised: val}))
 }
@@ -388,7 +392,10 @@ func OnPromise(n Node, src rt.Nat, b Ballot, acc rt.Option[rt.Pair[Ballot, strin
 	}
 	promises := rt.Cons(rt.PairOf(src, acc), n.Promises)
 	if rt.Len(promises).Lt(Quorum(n)) {
-		return rt.PairOf(Node{ID: n.ID, Peers: n.Peers, Promised: n.Promised, Accepted: n.Accepted, Ballot: n.Ballot, Proposal: n.Proposal, Phase: x5, Promises: promises, Acks: n.Acks, MaxRound: n.MaxRound, Chosen: n.Chosen}, []Packet{})
+		node := n
+		node.Phase = x5
+		node.Promises = promises
+		return rt.PairOf(node, []Packet{})
 	}
 	x34 := n.Proposal
 	var y3 string
@@ -399,7 +406,11 @@ func OnPromise(n Node, src rt.Nat, b Ballot, acc rt.Option[rt.Pair[Ballot, strin
 		y3 = val
 	}
 	v := PickValue(y3, promises)
-	return rt.PairOf(Node{ID: n.ID, Peers: n.Peers, Promised: n.Promised, Accepted: n.Accepted, Ballot: n.Ballot, Proposal: x34, Phase: PhaseAccepting{V: v}, Promises: promises, Acks: n.Acks, MaxRound: n.MaxRound, Chosen: n.Chosen}, Broadcast(n, MsgAccept{B: b, V: v}))
+	node2 := n
+	node2.Proposal = x34
+	node2.Phase = PhaseAccepting{V: v}
+	node2.Promises = promises
+	return rt.PairOf(node2, Broadcast(n, MsgAccept{B: b, V: v}))
 }
 
 // OnAccept is Lean's `Examples.Paxos.onAccept` (Examples/Paxos.lean:131).
@@ -413,7 +424,10 @@ func OnAccept(n Node, src rt.Nat, b Ballot, v string) rt.Pair[Node, []Packet] {
 		y = BallotLe(val, b)
 	}
 	if y {
-		return rt.PairOf(Node{ID: n.ID, Peers: n.Peers, Promised: rt.Some(b), Accepted: rt.Some(rt.PairOf(b, v)), Ballot: n.Ballot, Proposal: n.Proposal, Phase: n.Phase, Promises: n.Promises, Acks: n.Acks, MaxRound: n.MaxRound, Chosen: n.Chosen}, Reply(n, src, MsgAccepted{B: b}))
+		node := n
+		node.Promised = rt.Some(b)
+		node.Accepted = rt.Some(rt.PairOf(b, v))
+		return rt.PairOf(node, Reply(n, src, MsgAccepted{B: b}))
 	}
 	if x.IsNone() {
 		return rt.PairOf(n, []Packet{})
@@ -441,9 +455,17 @@ func OnAccepted(n Node, src rt.Nat, b Ballot) rt.Pair[Node, []Packet] {
 		}
 		acks := rt.Cons(src, n.Acks)
 		if rt.Len(acks).Lt(Quorum(n)) {
-			return rt.PairOf(Node{ID: n.ID, Peers: n.Peers, Promised: n.Promised, Accepted: n.Accepted, Ballot: x2, Proposal: n.Proposal, Phase: n.Phase, Promises: n.Promises, Acks: acks, MaxRound: n.MaxRound, Chosen: n.Chosen}, []Packet{})
+			node := n
+			node.Ballot = x2
+			node.Acks = acks
+			return rt.PairOf(node, []Packet{})
 		}
-		return rt.PairOf(Node{ID: n.ID, Peers: n.Peers, Promised: n.Promised, Accepted: n.Accepted, Ballot: x2, Proposal: n.Proposal, Phase: PhaseDone{}, Promises: n.Promises, Acks: acks, MaxRound: n.MaxRound, Chosen: rt.Some(v)}, Broadcast(n, MsgDecided{V: v}))
+		node2 := n
+		node2.Ballot = x2
+		node2.Phase = PhaseDone{}
+		node2.Acks = acks
+		node2.Chosen = rt.Some(v)
+		return rt.PairOf(node2, Broadcast(n, MsgDecided{V: v}))
 	default:
 		return rt.PairOf(n, []Packet{})
 	}
@@ -461,7 +483,10 @@ func OnNack(n Node, b Ballot, promised Ballot) Node {
 		} else {
 			y = x13
 		}
-		return Node{ID: n.ID, Peers: n.Peers, Promised: n.Promised, Accepted: n.Accepted, Ballot: x, Proposal: n.Proposal, Phase: n.Phase, Promises: n.Promises, Acks: n.Acks, MaxRound: y, Chosen: n.Chosen}
+		node := n
+		node.Ballot = x
+		node.MaxRound = y
+		return node
 	}
 	return n
 }
@@ -475,7 +500,10 @@ func Step(n Node, x Event) rt.Pair[Node, []Packet] {
 		if x2.IsSome() {
 			return rt.PairOf(n, []Packet{})
 		}
-		return StartRound(Node{ID: n.ID, Peers: n.Peers, Promised: n.Promised, Accepted: n.Accepted, Ballot: n.Ballot, Proposal: rt.Some(v), Phase: n.Phase, Promises: n.Promises, Acks: n.Acks, MaxRound: n.MaxRound, Chosen: x2})
+		node := n
+		node.Proposal = rt.Some(v)
+		node.Chosen = x2
+		return StartRound(node)
 	case EventTimeout:
 		x20 := n.Phase
 		switch x20.(type) {
@@ -511,7 +539,10 @@ func Step(n Node, x Event) rt.Pair[Node, []Packet] {
 			return OnAccepted(n, src, b5)
 		case MsgDecided:
 			v4 := msg.V
-			return rt.PairOf(Node{ID: n.ID, Peers: n.Peers, Promised: n.Promised, Accepted: n.Accepted, Ballot: n.Ballot, Proposal: n.Proposal, Phase: PhaseDone{}, Promises: n.Promises, Acks: n.Acks, MaxRound: n.MaxRound, Chosen: rt.Some(v4)}, []Packet{})
+			node2 := n
+			node2.Phase = PhaseDone{}
+			node2.Chosen = rt.Some(v4)
+			return rt.PairOf(node2, []Packet{})
 		default:
 			panic(rt.ErrUnreachable)
 		}
@@ -532,7 +563,10 @@ func ClusterApply(c Cluster, i rt.Nat, e Event) Cluster {
 		x5 := Step(x[i.Int()], e)
 		fst := x5.Fst
 		snd := x5.Snd
-		return Cluster{Nodes: rt.Set(c.Nodes, i, fst), Inflight: slices.Concat(c.Inflight, snd), Seed: c.Seed, Steps: c.Steps, Delivered: c.Delivered, Dropped: c.Dropped}
+		cluster := c
+		cluster.Nodes = rt.Set(c.Nodes, i, fst)
+		cluster.Inflight = slices.Concat(c.Inflight, snd)
+		return cluster
 	}
 	return c
 }
@@ -574,7 +608,9 @@ func ClusterTick(cfg Config, c Cluster) Cluster {
 		return Cluster{Nodes: x6, Inflight: x25, Seed: s2, Steps: x10, Delivered: x11, Dropped: x12.Add(rt.NatOf(1))}
 	}
 	x36 := ClusterApply(c3, p.Dst, EventRecv{P: p})
-	return Cluster{Nodes: x36.Nodes, Inflight: x36.Inflight, Seed: x36.Seed, Steps: x36.Steps, Delivered: x11.Add(rt.NatOf(1)), Dropped: x36.Dropped}
+	cluster := x36
+	cluster.Delivered = x11.Add(rt.NatOf(1))
+	return cluster
 }
 
 // ClusterRun is Lean's `Examples.Paxos.Cluster.run` (Examples/Paxos.lean:224).
@@ -585,7 +621,6 @@ func ClusterRun(cfg Config, c Cluster, x rt.Nat) Cluster {
 		}
 		n := x.Sub(rt.NatOf(1))
 		c, x = ClusterTick(cfg, c), n
-		continue
 	}
 }
 

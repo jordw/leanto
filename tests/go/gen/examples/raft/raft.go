@@ -285,7 +285,11 @@ func NodeInit(id rt.Nat, peers []rt.Nat) Node {
 // NodeRestart is Lean's `Examples.Raft.Node.restart` (Examples/Raft.lean:96).
 func NodeRestart(n Node) Node {
 	x3 := NodeInit(n.ID, n.Peers)
-	return Node{ID: x3.ID, Peers: x3.Peers, CurrentTerm: n.CurrentTerm, VotedFor: n.VotedFor, Log: n.Log, Role: x3.Role, CommitIndex: x3.CommitIndex, Leader: x3.Leader, Heard: x3.Heard, Votes: x3.Votes, NextIndex: x3.NextIndex, MatchIndex: x3.MatchIndex}
+	node := x3
+	node.CurrentTerm = n.CurrentTerm
+	node.VotedFor = n.VotedFor
+	node.Log = n.Log
+	return node
 }
 
 // TermAt is Lean's `Examples.Raft.termAt` (Examples/Raft.lean:100).
@@ -357,7 +361,10 @@ func AdvanceCommit(n Node) Node {
 		y = x17
 	}
 	if y {
-		return Node{ID: n.ID, Peers: x9, CurrentTerm: n.CurrentTerm, VotedFor: n.VotedFor, Log: n.Log, Role: n.Role, CommitIndex: idx, Leader: n.Leader, Heard: n.Heard, Votes: n.Votes, NextIndex: n.NextIndex, MatchIndex: n.MatchIndex}
+		node := n
+		node.Peers = x9
+		node.CommitIndex = idx
+		return node
 	}
 	return n
 }
@@ -367,11 +374,17 @@ func BecomeLeader(n Node) rt.Pair[Node, []Packet] {
 	x6 := n.ID
 	x7 := n.Peers
 	var x21 rt.HashMap[rt.Nat, rt.Nat]
-	n2 := Node{ID: x6, Peers: x7, CurrentTerm: n.CurrentTerm, VotedFor: n.VotedFor, Log: n.Log, Role: RoleLeader, CommitIndex: n.CommitIndex, Leader: rt.Some(x6), Heard: n.Heard, Votes: n.Votes, NextIndex: rt.Foldl(x7, x21, func(m rt.HashMap[rt.Nat, rt.Nat], p rt.Nat) rt.HashMap[rt.Nat, rt.Nat] {
+	n2 := n
+	n2.ID = x6
+	n2.Peers = x7
+	n2.Role = RoleLeader
+	n2.Leader = rt.Some(x6)
+	n2.NextIndex = rt.Foldl(x7, x21, func(m rt.HashMap[rt.Nat, rt.Nat], p rt.Nat) rt.HashMap[rt.Nat, rt.Nat] {
 		return m.Insert(p, NodeLastIndex(n).Add(rt.NatOf(1)))
-	}), MatchIndex: rt.Foldl(x7, x21, func(m2 rt.HashMap[rt.Nat, rt.Nat], p2 rt.Nat) rt.HashMap[rt.Nat, rt.Nat] {
+	})
+	n2.MatchIndex = rt.Foldl(x7, x21, func(m2 rt.HashMap[rt.Nat, rt.Nat], p2 rt.Nat) rt.HashMap[rt.Nat, rt.Nat] {
 		return m2.Insert(p2, rt.NatOf(0))
-	})}
+	})
 	return rt.PairOf(AdvanceCommit(n2), Replicate(n2))
 }
 
@@ -380,7 +393,7 @@ func StartElection(n Node) rt.Pair[Node, []Packet] {
 	x := n.ID
 	x2 := n.Peers
 	x5 := n.CurrentTerm.Add(rt.NatOf(1))
-	x13 := rt.Cons(x, []rt.Nat{})
+	x13 := []rt.Nat{x}
 	n2 := Node{ID: x, Peers: x2, CurrentTerm: x5, VotedFor: rt.Some(x), Log: n.Log, Role: RoleCandidate, CommitIndex: n.CommitIndex, Leader: rt.None[rt.Nat](), Heard: false, Votes: x13, NextIndex: n.NextIndex, MatchIndex: n.MatchIndex}
 	if Quorum(n2).Le(rt.Len(x13)) {
 		return BecomeLeader(n2)
@@ -394,7 +407,13 @@ func StartElection(n Node) rt.Pair[Node, []Packet] {
 func ObserveTerm(n Node, t rt.Nat) Node {
 	if n.CurrentTerm.Lt(t) {
 		var x5 rt.Option[rt.Nat]
-		return Node{ID: n.ID, Peers: n.Peers, CurrentTerm: t, VotedFor: x5, Log: n.Log, Role: RoleFollower, CommitIndex: n.CommitIndex, Leader: x5, Heard: n.Heard, Votes: nil, NextIndex: n.NextIndex, MatchIndex: n.MatchIndex}
+		node := n
+		node.CurrentTerm = t
+		node.VotedFor = x5
+		node.Role = RoleFollower
+		node.Leader = x5
+		node.Votes = nil
+		return node
 	}
 	return n
 }
@@ -437,9 +456,13 @@ func OnRequestVote(n Node, src rt.Nat, term rt.Nat, lastIndex rt.Nat, lastTerm r
 	}
 	x13 := y3
 	if x13 {
-		return rt.PairOf(Node{ID: n.ID, Peers: n.Peers, CurrentTerm: x10, VotedFor: rt.Some(src), Log: n.Log, Role: n.Role, CommitIndex: n.CommitIndex, Leader: n.Leader, Heard: true, Votes: n.Votes, NextIndex: n.NextIndex, MatchIndex: n.MatchIndex}, rt.Cons(Send(n, src, MsgVote{Term: x10, Granted: true}), []Packet{}))
+		node := n
+		node.CurrentTerm = x10
+		node.VotedFor = rt.Some(src)
+		node.Heard = true
+		return rt.PairOf(node, []Packet{Send(n, src, MsgVote{Term: x10, Granted: true})})
 	}
-	return rt.PairOf(n, rt.Cons(Send(n, src, MsgVote{Term: x10, Granted: x13}), []Packet{}))
+	return rt.PairOf(n, []Packet{Send(n, src, MsgVote{Term: x10, Granted: x13})})
 }
 
 // OnVote is Lean's `Examples.Raft.onVote` (Examples/Raft.lean:162).
@@ -466,7 +489,9 @@ func OnVote(n Node, src rt.Nat, term rt.Nat, granted bool) rt.Pair[Node, []Packe
 	}
 	if y {
 		x21 := rt.Cons(src, n.Votes)
-		n2 := Node{ID: n.ID, Peers: n.Peers, CurrentTerm: n.CurrentTerm, VotedFor: n.VotedFor, Log: n.Log, Role: x, CommitIndex: n.CommitIndex, Leader: n.Leader, Heard: n.Heard, Votes: x21, NextIndex: n.NextIndex, MatchIndex: n.MatchIndex}
+		n2 := n
+		n2.Role = x
+		n2.Votes = x21
 		if Quorum(n2).Le(rt.Len(x21)) {
 			return BecomeLeader(n2)
 		}
@@ -485,7 +510,7 @@ func OnAppendEntries(n Node, src rt.Nat, term rt.Nat, prevIndex rt.Nat, prevTerm
 	x := n.CurrentTerm
 	x2 := term.Lt(x)
 	if x2 {
-		return rt.PairOf(n, rt.Cons(Send(n, src, MsgAppendReply{Term: x, Success: false, Index: rt.NatOf(0)}), []Packet{}))
+		return rt.PairOf(n, []Packet{Send(n, src, MsgAppendReply{Term: x, Success: false, Index: rt.NatOf(0)})})
 	}
 	x10 := n.ID
 	x11 := n.Peers
@@ -530,9 +555,9 @@ func OnAppendEntries(n Node, src rt.Nat, term rt.Nat, prevIndex rt.Nat, prevTerm
 			y3 = x15
 		}
 		n3 := Node{ID: x10, Peers: x11, CurrentTerm: x, VotedFor: x12, Log: MergeEntries(x13, prevIndex, entries), Role: x14, CommitIndex: y3, Leader: x16, Heard: true, Votes: x18, NextIndex: x19, MatchIndex: x20}
-		return rt.PairOf(n3, rt.Cons(Send(n3, src, MsgAppendReply{Term: x, Success: true, Index: last}), []Packet{}))
+		return rt.PairOf(n3, []Packet{Send(n3, src, MsgAppendReply{Term: x, Success: true, Index: last})})
 	}
-	return rt.PairOf(n2, rt.Cons(Send(n2, src, MsgAppendReply{Term: x, Success: x2, Index: y}), []Packet{}))
+	return rt.PairOf(n2, []Packet{Send(n2, src, MsgAppendReply{Term: x, Success: x2, Index: y})})
 }
 
 // OnAppendReply is Lean's `Examples.Raft.onAppendReply` (Examples/Raft.lean:192).
@@ -568,7 +593,10 @@ func OnAppendReply(n Node, src rt.Nat, term rt.Nat, success bool, index rt.Nat) 
 		} else {
 			y3 = x32
 		}
-		n2 := Node{ID: n.ID, Peers: n.Peers, CurrentTerm: n.CurrentTerm, VotedFor: n.VotedFor, Log: n.Log, Role: x2, CommitIndex: n.CommitIndex, Leader: n.Leader, Heard: n.Heard, Votes: n.Votes, NextIndex: x24.Insert(src, y2), MatchIndex: x30.Insert(src, y3)}
+		n2 := n
+		n2.Role = x2
+		n2.NextIndex = x24.Insert(src, y2)
+		n2.MatchIndex = x30.Insert(src, y3)
 		return rt.PairOf(AdvanceCommit(n2), []Packet{})
 	}
 	x39 := n.NextIndex
@@ -587,8 +615,10 @@ func OnAppendReply(n Node, src rt.Nat, term rt.Nat, success bool, index rt.Nat) 
 	} else {
 		y4 = rt.NatOf(1)
 	}
-	n3 := Node{ID: n.ID, Peers: n.Peers, CurrentTerm: n.CurrentTerm, VotedFor: n.VotedFor, Log: n.Log, Role: x2, CommitIndex: n.CommitIndex, Leader: n.Leader, Heard: n.Heard, Votes: n.Votes, NextIndex: x39.Insert(src, y4), MatchIndex: n.MatchIndex}
-	return rt.PairOf(n3, rt.Cons(AppendFor(n3, src), []Packet{}))
+	n3 := n
+	n3.Role = x2
+	n3.NextIndex = x39.Insert(src, y4)
+	return rt.PairOf(n3, []Packet{AppendFor(n3, src)})
 }
 
 // Step is Lean's `Examples.Raft.step` (Examples/Raft.lean:205).
@@ -601,7 +631,10 @@ func Step(n Node, x Event) rt.Pair[Node, []Packet] {
 			return rt.PairOf(n, []Packet{})
 		}
 		if n.Heard {
-			return rt.PairOf(Node{ID: n.ID, Peers: n.Peers, CurrentTerm: n.CurrentTerm, VotedFor: n.VotedFor, Log: n.Log, Role: x3, CommitIndex: n.CommitIndex, Leader: n.Leader, Heard: x7, Votes: n.Votes, NextIndex: n.NextIndex, MatchIndex: n.MatchIndex}, []Packet{})
+			node := n
+			node.Role = x3
+			node.Heard = x7
+			return rt.PairOf(node, []Packet{})
 		}
 		return StartElection(n)
 	case EventHeartbeat:
@@ -616,7 +649,11 @@ func Step(n Node, x Event) rt.Pair[Node, []Packet] {
 			return rt.PairOf(n, []Packet{})
 		}
 		x44 := n.CurrentTerm
-		n2 := AdvanceCommit(Node{ID: n.ID, Peers: n.Peers, CurrentTerm: x44, VotedFor: n.VotedFor, Log: rt.Push(n.Log, Entry{Term: x44, Cmd: cmd}), Role: x35, CommitIndex: n.CommitIndex, Leader: n.Leader, Heard: n.Heard, Votes: n.Votes, NextIndex: n.NextIndex, MatchIndex: n.MatchIndex})
+		node2 := n
+		node2.CurrentTerm = x44
+		node2.Log = rt.Push(n.Log, Entry{Term: x44, Cmd: cmd})
+		node2.Role = x35
+		n2 := AdvanceCommit(node2)
 		return rt.PairOf(n2, Replicate(n2))
 	case EventRecv:
 		p := x.P
@@ -697,7 +734,11 @@ func ClusterObserve(c Cluster, before Node, after Node) Cluster {
 		} else {
 			y3 = x34
 		}
-		y2 = Cluster{Nodes: c.Nodes, Inflight: c.Inflight, Seed: c.Seed, Side: c.Side, HealAt: c.HealAt, Steps: c.Steps, Delivered: c.Delivered, Dropped: c.Dropped, Duplicated: c.Duplicated, Crashes: c.Crashes, Partitions: c.Partitions, Requests: c.Requests, Elections: rt.Cons(rt.PairOf(after.CurrentTerm, after.ID), c.Elections), Committed: x32, Safe: c.Safe, Complete: y3}
+		cluster := c
+		cluster.Elections = rt.Cons(rt.PairOf(after.CurrentTerm, after.ID), c.Elections)
+		cluster.Committed = x32
+		cluster.Complete = y3
+		y2 = cluster
 	} else {
 		y2 = c
 	}
@@ -708,9 +749,14 @@ func ClusterObserve(c Cluster, before Node, after Node) Cluster {
 	}
 	x42 := IsPrefix(x38, mine)
 	if x42 {
-		return Cluster{Nodes: y2.Nodes, Inflight: y2.Inflight, Seed: y2.Seed, Side: y2.Side, HealAt: y2.HealAt, Steps: y2.Steps, Delivered: y2.Delivered, Dropped: y2.Dropped, Duplicated: y2.Duplicated, Crashes: y2.Crashes, Partitions: y2.Partitions, Requests: y2.Requests, Elections: y2.Elections, Committed: mine, Safe: y2.Safe, Complete: y2.Complete}
+		cluster2 := y2
+		cluster2.Committed = mine
+		return cluster2
 	}
-	return Cluster{Nodes: y2.Nodes, Inflight: y2.Inflight, Seed: y2.Seed, Side: y2.Side, HealAt: y2.HealAt, Steps: y2.Steps, Delivered: y2.Delivered, Dropped: y2.Dropped, Duplicated: y2.Duplicated, Crashes: y2.Crashes, Partitions: y2.Partitions, Requests: y2.Requests, Elections: y2.Elections, Committed: x38, Safe: x42, Complete: y2.Complete}
+	cluster3 := y2
+	cluster3.Committed = x38
+	cluster3.Safe = x42
+	return cluster3
 }
 
 // ClusterApply is Lean's `Examples.Raft.Cluster.apply` (Examples/Raft.lean:282).
@@ -722,7 +768,10 @@ func ClusterApply(c Cluster, i rt.Nat, e Event) Cluster {
 		fst := x5.Fst
 		snd := x5.Snd
 		x6 := ClusterObserve(c, x4, fst)
-		return Cluster{Nodes: rt.Set(c.Nodes, i, fst), Inflight: slices.Concat(c.Inflight, snd), Seed: x6.Seed, Side: x6.Side, HealAt: x6.HealAt, Steps: x6.Steps, Delivered: x6.Delivered, Dropped: x6.Dropped, Duplicated: x6.Duplicated, Crashes: x6.Crashes, Partitions: x6.Partitions, Requests: x6.Requests, Elections: x6.Elections, Committed: x6.Committed, Safe: x6.Safe, Complete: x6.Complete}
+		cluster := x6
+		cluster.Nodes = rt.Set(c.Nodes, i, fst)
+		cluster.Inflight = slices.Concat(c.Inflight, snd)
+		return cluster
 	}
 	return c
 }
@@ -755,7 +804,9 @@ func ClusterRequest(c Cluster, start rt.Nat) Cluster {
 	val := x10.Value()
 	x14 := c.Requests
 	x18 := ClusterApply(c, start.Add(val).Mod(n), EventClientRequest{Cmd: "c" + x14.String()})
-	return Cluster{Nodes: x18.Nodes, Inflight: x18.Inflight, Seed: x18.Seed, Side: x18.Side, HealAt: x18.HealAt, Steps: x18.Steps, Delivered: x18.Delivered, Dropped: x18.Dropped, Duplicated: x18.Duplicated, Crashes: x18.Crashes, Partitions: x18.Partitions, Requests: x14.Add(rt.NatOf(1)), Elections: x18.Elections, Committed: x18.Committed, Safe: x18.Safe, Complete: x18.Complete}
+	cluster := x18
+	cluster.Requests = x14.Add(rt.NatOf(1))
+	return cluster
 }
 
 // ClusterHeartbeat is Lean's `Examples.Raft.Cluster.heartbeat` (Examples/Raft.lean:303).
@@ -813,18 +864,26 @@ func ClusterTick(cfg Config, c Cluster) Cluster {
 		return ClusterRequest(y, r2)
 	}
 	if r1.Lt(t4) {
-		return Cluster{Nodes: rt.Modify(y.Nodes, node, func(n Node) Node {
+		cluster := y
+		cluster.Nodes = rt.Modify(y.Nodes, node, func(n Node) Node {
 			return NodeRestart(n)
-		}), Inflight: y.Inflight, Seed: y.Seed, Side: y.Side, HealAt: y.HealAt, Steps: y.Steps, Delivered: y.Delivered, Dropped: y.Dropped, Duplicated: y.Duplicated, Crashes: y.Crashes.Add(rt.NatOf(1)), Partitions: y.Partitions, Requests: y.Requests, Elections: y.Elections, Committed: y.Committed, Safe: y.Safe, Complete: y.Complete}
+		})
+		cluster.Crashes = y.Crashes.Add(rt.NatOf(1))
+		return cluster
 	}
 	if r1.Lt(t5) {
 		x72 := y.Steps
 		if x72.Lt(y.HealAt) {
 			return y
 		}
-		return Cluster{Nodes: y.Nodes, Inflight: y.Inflight, Seed: y.Seed, Side: rt.Map(rt.Range(x38), func(i rt.Nat) bool {
+		cluster2 := y
+		cluster2.Side = rt.Map(rt.Range(x38), func(i rt.Nat) bool {
 			return r3.Shr(i).Mod(rt.NatOf(2)) == rt.NatOf(1)
-		}), HealAt: x72.Add(rt.NatOf(20)).Add(r3.Mod(rt.NatOf(80))), Steps: x72, Delivered: y.Delivered, Dropped: y.Dropped, Duplicated: y.Duplicated, Crashes: y.Crashes, Partitions: y.Partitions.Add(rt.NatOf(1)), Requests: y.Requests, Elections: y.Elections, Committed: y.Committed, Safe: y.Safe, Complete: y.Complete}
+		})
+		cluster2.HealAt = x72.Add(rt.NatOf(20)).Add(r3.Mod(rt.NatOf(80)))
+		cluster2.Steps = x72
+		cluster2.Partitions = y.Partitions.Add(rt.NatOf(1))
+		return cluster2
 	}
 	x98 := y.Inflight
 	if len(x98) == 0 {
@@ -844,15 +903,26 @@ func ClusterTick(cfg Config, c Cluster) Cluster {
 		}), rt.GetD(x106, p.Src, x4.Default), rt.GetD(x106, p.Dst, x4.Default))
 	}
 	if y2 {
-		return Cluster{Nodes: y.Nodes, Inflight: rt.EraseIdxBang(x98, i2), Seed: y.Seed, Side: y.Side, HealAt: y.HealAt, Steps: y.Steps, Delivered: y.Delivered, Dropped: y.Dropped.Add(rt.NatOf(1)), Duplicated: y.Duplicated, Crashes: y.Crashes, Partitions: y.Partitions, Requests: y.Requests, Elections: y.Elections, Committed: y.Committed, Safe: y.Safe, Complete: y.Complete}
+		cluster3 := y
+		cluster3.Inflight = rt.EraseIdxBang(x98, i2)
+		cluster3.Dropped = y.Dropped.Add(rt.NatOf(1))
+		return cluster3
 	}
 	if r.Lt(x102.Add(cfg.DupPct)) {
 		x136 := ClusterApply(y, p.Dst, EventRecv{P: p})
-		return Cluster{Nodes: x136.Nodes, Inflight: x136.Inflight, Seed: x136.Seed, Side: x136.Side, HealAt: x136.HealAt, Steps: x136.Steps, Delivered: y.Delivered.Add(rt.NatOf(1)), Dropped: x136.Dropped, Duplicated: y.Duplicated.Add(rt.NatOf(1)), Crashes: x136.Crashes, Partitions: x136.Partitions, Requests: x136.Requests, Elections: x136.Elections, Committed: x136.Committed, Safe: x136.Safe, Complete: x136.Complete}
+		cluster4 := x136
+		cluster4.Delivered = y.Delivered.Add(rt.NatOf(1))
+		cluster4.Duplicated = y.Duplicated.Add(rt.NatOf(1))
+		return cluster4
 	}
 	x162 := y.Delivered
-	x175 := ClusterApply(Cluster{Nodes: y.Nodes, Inflight: rt.EraseIdxBang(x98, i2), Seed: y.Seed, Side: y.Side, HealAt: y.HealAt, Steps: y.Steps, Delivered: x162, Dropped: y.Dropped, Duplicated: y.Duplicated, Crashes: y.Crashes, Partitions: y.Partitions, Requests: y.Requests, Elections: y.Elections, Committed: y.Committed, Safe: y.Safe, Complete: y.Complete}, p.Dst, EventRecv{P: p})
-	return Cluster{Nodes: x175.Nodes, Inflight: x175.Inflight, Seed: x175.Seed, Side: x175.Side, HealAt: x175.HealAt, Steps: x175.Steps, Delivered: x162.Add(rt.NatOf(1)), Dropped: x175.Dropped, Duplicated: x175.Duplicated, Crashes: x175.Crashes, Partitions: x175.Partitions, Requests: x175.Requests, Elections: x175.Elections, Committed: x175.Committed, Safe: x175.Safe, Complete: x175.Complete}
+	cluster5 := y
+	cluster5.Inflight = rt.EraseIdxBang(x98, i2)
+	cluster5.Delivered = x162
+	x175 := ClusterApply(cluster5, p.Dst, EventRecv{P: p})
+	cluster6 := x175
+	cluster6.Delivered = x162.Add(rt.NatOf(1))
+	return cluster6
 }
 
 // ClusterRun is Lean's `Examples.Raft.Cluster.run` (Examples/Raft.lean:348).
@@ -863,7 +933,6 @@ func ClusterRun(cfg Config, c Cluster, x rt.Nat) Cluster {
 		}
 		n := x.Sub(rt.NatOf(1))
 		c, x = ClusterTick(cfg, c), n
-		continue
 	}
 }
 

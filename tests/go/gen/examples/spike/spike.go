@@ -94,7 +94,6 @@ func SumAcc(x []rt.Nat, x2 rt.Nat) rt.Nat {
 		}
 		head := x[i]
 		i, x2 = i+1, x2.Add(head)
-		continue
 	}
 }
 
@@ -187,7 +186,6 @@ func PairProducts(x []rt.Nat, x2 rt.Nat) rt.Nat {
 		}
 		head2 := x[i+1]
 		i, x2 = i+2, x2.Add(head.Mul(head2))
-		continue
 	}
 }
 
@@ -203,6 +201,5 @@ func LastOr(d rt.Nat, x []rt.Nat) rt.Nat {
 			return head
 		}
 		i = i + 1
-		continue
 	}
 }

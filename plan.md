@@ -266,20 +266,20 @@ Rules:
 
 ### 3.3 Type mapping
 
-| Lean | TypeScript | Python | Ruby |
-|---|---|---|---|
-| `structure` | `interface` (readonly) + constructor fn | `@dataclass(frozen=True, slots=True)` | `Data.define` |
-| enum-like `inductive` | `"a" \| "b"` | `Literal["a","b"]` | symbols |
-| tagged union | `{ tag: "x", ... }` | frozen dataclass per ctor + `Union` alias | `Data` class per ctor in a module |
-| `Nat` / `Int` | `bigint` | `int` | `Integer` |
-| `UInt64` etc. | `bigint` + masking | `int` + masking | `Integer` + masking |
-| `Bool` / `String` | `boolean` / `string` | `bool` / `str` | `true/false` / `String` |
-| `Option α` | `α \| null` (boxed if nested) | `α \| None` (boxed if nested) | `nil` (boxed if nested) |
-| `Prod α β` | `readonly [A, B]` | `tuple[A, B]` | 2-element `Array` |
-| `Except ε α` | `rt.Result` | `rt.Ok \| rt.Err` | `Rt::Ok \| Rt::Err` |
-| `List` / `Array` | `readonly T[]` | `tuple[T, ...]` | frozen `Array` |
-| `HashMap` (later) | `rt.HashMap` | frozen `dict` view | frozen `Hash` |
-| `match` | `switch` on tag | `match` | `case/when` on the `Data` class |
+| Lean | TypeScript | Python | Ruby | Go |
+|---|---|---|---|---|
+| `structure` | `interface` (readonly) + constructor fn | `@dataclass(frozen=True, slots=True)` | `Data.define` | struct (value semantics), keyed literals |
+| enum-like `inductive` | `"a" \| "b"` | `Literal["a","b"]` | symbols | named `string` type + one constant per ctor |
+| tagged union | `{ tag: "x", ... }` | frozen dataclass per ctor + `Union` alias | `Data` class per ctor in a module | sealed interface (unexported marker method) + struct per ctor, type switch |
+| `Nat` / `Int` | `bigint` | `int` | `Integer` | `rt.Nat` / `rt.Int`: immutable, `uint64`/`int64` fast path, big values as bytes in a string (`==` works) |
+| `UInt64` etc. | `bigint` + masking | `int` + masking | `Integer` + masking | `uint8`…`uint64` (native wrap; shifts `% N`; `rt.UDiv`/`UMod` for ÷0) |
+| `Bool` / `String` | `boolean` / `string` | `bool` / `str` | `true/false` / `String` | `bool` / `string` (`rt.StrLength` counts runes) |
+| `Option α` | `α \| null` (boxed if nested) | `α \| None` (boxed if nested) | `nil` (boxed if nested) | `rt.Option[T]` (a struct: nesting never collapses) |
+| `Prod α β` | `readonly [A, B]` | `tuple[A, B]` | 2-element `Array` | `rt.Pair[A, B]` |
+| `Except ε α` | `rt.Result` | `rt.Ok \| rt.Err` | `Rt::Ok \| Rt::Err` | `rt.Except[E, A]` |
+| `List` / `Array` | `readonly T[]` | `tuple[T, ...]` | frozen `Array` | `[]T`, never written through (`rt.Push` clips first) |
+| `Std.HashMap` | `rt.HashMap` | frozen `dict` view | frozen `Hash` | `rt.HashMap[K, V]` (copy on update) |
+| `match` | `switch` on tag | `match` | `case/when` on the `Data` class | `switch x := x.(type)` / `if x.IsNone()` |
 
 ### 3.4 Semantics that must be preserved (runtime primitives)
 
@@ -355,11 +355,12 @@ Leanto.lean, Leanto/              the library
                                   checks the subset, located errors
   Backend/TS.lean                 Core IR → TypeScript
   Backend/Ruby.lean               Core IR → Ruby (mirrors TS.lean)
+  Backend/Go.lean                 Core IR → Go (type-directed; gofmt's spacing)
   (planned) Backend/Python.lean
 Main.lean                         `leanto` CLI: list, dump-lcnf, dump-ir, gen
 Examples/                         sample code: Billing, Spike (supported),
                                   Unsupported (expected errors)
-runtime/ts/runtime.ts, runtime/rb/runtime.rb
+runtime/ts/runtime.ts, runtime/rb/runtime.rb, runtime/go/rt/rt.go
                                   runtimes (embedded in the binary)
 tests/ir, tests/errors            snapshots: Core IR, located errors
 tests/vectors/*.lean → *.json     conformance vectors computed by Lean, shared
@@ -367,7 +368,11 @@ tests/vectors/*.lean → *.json     conformance vectors computed by Lean, shared
 tests/ts/gen, tests/ts/*.test.ts  snapshot of generated TS; node:test tests
 tests/rb/gen, tests/rb/*_test.rb  snapshot of generated Ruby; Minitest tests
                                   (ports of the TS tests, same expected values)
-docker/Dockerfile, bin/dev        dev environment (elan, Node 24, tsc, Ruby 3.4)
+tests/go/gen, tests/go/*_test.go  snapshot of the generated Go module; `go test`
+                                  module `leanto.test` (replace → ./gen); ports
+                                  of the TS tests plus numberedges.json
+docker/Dockerfile, bin/dev        dev environment (elan, Node 24, tsc, Ruby 3.4,
+                                  Go 1.27.4 + staticcheck 2026.2.2)
 bin/test [--update]               build, snapshots, tsc (strict), node tests,
                                   ruby -wc (no warnings), Minitest
 ```
@@ -382,6 +387,13 @@ bin/test [--update]               build, snapshots, tsc (strict), node tests,
 - `bin/dev` runs as the host user. Test runners live in the dev image
   (Node + tsc, Ruby 3.4 + Minitest); add Python's there too rather than
   requiring host installs.
+- `leanto gen <Module> --to go --out <dir> [--module <path>]` writes a Go
+  module (`go.mod` saying `go 1.23`, default path `leanto.gen`): one package
+  per Lean module (`examples/paxos`), runtime package `rt`. bin/test runs
+  `gofmt -l`, `go vet`, `staticcheck -checks all`, `go build` on it, then
+  `go test` in tests/go. The image compiles the standard library into its
+  GOCACHE, so a fresh container does not rebuild it (`GOPROXY=off`,
+  `GOTOOLCHAIN=local`: nothing is downloaded at test time).
 - `leanto gen <Module> --to ts|rb --out <dir>`. A new backend ports every
   `tests/ts/*.test.ts` with the same expected values and replays the shared
   vectors in `tests/vectors/`; `bin/test` runs all of them.
@@ -466,6 +478,57 @@ a `CLAUDE.md` snippet for host repos.
   not the pitch. Plus Ruby and the spec/proof workflow (see §1, "Positioning").
 
 ## 8. Findings and open questions
+- **Go backend (2026-11-28).** `Backend/Go.lean` prints the same Core IR
+  with no IR or `Lower` changes; the output is gofmt-clean and passes
+  `go vet` and `staticcheck -checks all`, and reproduces every test,
+  including the 240 Paxos and 180 Raft runs (0.3 s and 0.5 s under
+  `go test`) and `tests/vectors/numberedges.json` (Lean's own results for
+  `Nat`/`Int`/`UIntN`/`String.length` on edge values, including values past
+  2^64). What did not map one to one:
+  - **Go needs types the IR leaves implicit.** `nil`, `[]T{}`, `rt.None[T]()`,
+    number literals (`rt.NatOf(3)`, `rt.IntOf(-1)`, `uint8(3)`), generic struct
+    literals (`Pair[A]{…}`) and union values passed to a generic function
+    (`Phase(PhaseDone{})`, or Go infers `PhaseDone`) all depend on the type.
+    The printer infers expression types (`synth`, from locals, signatures and
+    field types) and prints every expression against an expected type. A
+    generic call whose type parameter occurs only in the result gets explicit
+    type arguments.
+  - **`rt.Nat`/`rt.Int` keep big values as bytes in a string**, not a
+    `*big.Int`. Values are then immutable by construction (math/big never
+    shares a mutable value), and since every number has one representation, `==`
+    is value equality: `Nat` works as a map key, in `slices.Contains`, and in
+    structs compared with `==`. Arithmetic beyond 64 bits converts to math/big and
+    back.
+  - **gofmt spacing is not cosmetic for `gofmt -l`**: `i+1` inside an index or
+    a multi-argument call, `a + b` at the top. Expressions are a small Go AST
+    printed with go/printer's own `binaryExpr`/`cutoff` rules; struct fields
+    and `const` blocks are aligned the way tabwriter aligns them.
+  - `List.appendTR` (what `++` on lists becomes) conses onto a reversed copy
+    one element at a time, which is quadratic on slices: Paxos took 4 s in Go.
+    The printer emits `slices.Concat` for it instead (0.3 s), so this one
+    library function is mapped by the backend, not by `Lower.prims`. The
+    general fix is still the linearity pass in "Accumulators are O(n²)".
+  - Record updates (`{ n with promised := b }`) print as a copy and field
+    assignments before the statement (`node := n; node.Promised = …`), not
+    as a literal that lists all twelve fields.
+  - Go statements: an `if` whose `then` returns is followed by its `else`
+    unnested; a type switch binds the scrutinee only when an arm reads a
+    field; `default: panic(rt.ErrUnreachable)` makes switches terminating.
+  - **Closures in loops need nothing special**: locals declared in a Go loop
+    body are fresh each iteration (like JS `const`), and loops whose
+    parameters a lambda captures stay recursive (`Lower`). Go ≥ 1.22 also
+    makes `for` clause variables per iteration; the generated loops have none.
+  - `Nat` matching on `Int` (`| .ofNat n =>`) binds the `Int` value under a
+    `Nat` type in the IR; Go converts with `.ToNat()` there.
+  - Names: exported MixedCaps from `TS.declIdent` (`Cluster_init_forInLoop`
+    → `ClusterInitForInLoop`, `id` → `ID`), deduplicated per package;
+    constructors are `TypeCtor` (`ShapeCircle`, `TierGold`); locals that hit
+    keywords, builtins or import aliases get a `_` (`range_`). Packages
+    whose names clash in one file are aliased by their path
+    (`rangebasic "leanto.gen/init/data/range/basic"`).
+  - Not done: a JSON codec, `IntN`/`USize`, mutual recursion; the generated
+    record-update temporaries could reuse a single-use local instead of
+    copying it.
 - **Raft merged (2026-11-28).** Examples/Raft.lean (383 lines: election,
   replication, commit; crashes, partitions, duplicated packets) and its
   vectors (tests/vectors/raft.json, 180 runs, four safety checkers). Generated

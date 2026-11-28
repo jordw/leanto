@@ -16,7 +16,6 @@ func ListReverseAux[A any](x []A, x2 []A) []A {
 		}
 		head := x[i]
 		i, x2 = i+1, rt.Cons(head, x2)
-		continue
 	}
 }
 

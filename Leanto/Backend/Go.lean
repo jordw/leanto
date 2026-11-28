@@ -142,6 +142,8 @@ inductive GoE where
   | paren (x : GoE)
   /-- A keyed composite literal `T{K: v, …}`. -/
   | composite (ty : String) (elems : List (String × GoE))
+  /-- A slice literal `[]T{a, b}`. -/
+  | sliceLit (ty : String) (elems : List GoE)
   deriving Inhabited
 
 def precOf : String → Nat
@@ -231,6 +233,7 @@ partial def render1 (e : GoE) (prec1 depth : Nat) : String :=
   | .sliceFrom x lo => render1 x 7 1 ++ "[" ++ render1 lo 0 (depth + 1) ++ ":]"
   | .inst x tys => render1 x 7 1 ++ "[" ++ ", ".intercalate tys ++ "]"
   | .composite ty es => ty ++ "{" ++ ", ".intercalate (es.map fun (k, v) => k ++ ": " ++ render1 v 0 1) ++ "}"
+  | .sliceLit ty es => ty ++ "{" ++ ", ".intercalate (es.map (render1 · 0 1)) ++ "}"
 end
 
 def render (e : GoE) (depth : Nat := 1) : String := render1 e 0 depth
@@ -500,6 +503,60 @@ partial def synthPrim (ctx : Ctx) (op : String) (as : List IR.Expr) : Option Ty 
   | _ => none
 end
 
+/-! ## Record updates
+
+`{ n with promised := b }` arrives as a constructor call that copies most
+fields of `n`. In Go it prints as a copy and assignments,
+`node := n; node.Promised = b`, before the statement that uses it. -/
+
+/-- A record update: the base variable and the fields that change. -/
+def asUpdate (ctx : Ctx) (t : Name) (fs : List (String × IR.Expr)) :
+    Option (String × List (String × IR.Expr)) := do
+  let some (.struct ..) := ctx.types[t]? | none
+  let isCopy (x : String) : String × IR.Expr → Bool := fun (n, e) => match e with
+    | .field (.var y) f => y == x && f == n
+    | _ => false
+  let bases := (fs.filterMap fun (_, e) => match e with | .field (.var y) _ => some y | _ => none).eraseDups
+  let bases := bases.filter fun x => match (ctx.locals[x]? : Option Ty) with
+    | some (Ty.named n _) => n == t
+    | _ => false
+  let best := bases.foldl (init := none) fun best x =>
+    let k := (fs.filter (isCopy x)).length
+    match best with
+    | some (_, kb) => if k > kb then some (x, k) else best
+    | none => some (x, k)
+  let (x, k) ← best
+  if k ≥ 2 && 2 * k ≥ fs.length then some (x, fs.filter (!isCopy x ·)) else none
+
+def exprKey (e : IR.Expr) : String := (Expr.toJson e).compress
+
+/-- The first record update evaluated unconditionally by `e` (innermost
+first; not inside lambdas or the right of `&&`/`||`). -/
+partial def findUpdate (ctx : Ctx) (e : IR.Expr) : Option IR.Expr :=
+  match e with
+  | .construct t _ fs =>
+    (fs.findSome? fun (_, v) => findUpdate ctx v).orElse fun _ =>
+      match asUpdate ctx t fs with
+      | some (_, _ :: _) => some e
+      | _ => none
+  | .call _ as => as.findSome? (findUpdate ctx)
+  | .prim "bool_and" (l :: _) | .prim "bool_or" (l :: _) => findUpdate ctx l
+  | .prim _ as => as.findSome? (findUpdate ctx)
+  | .apply f as => (findUpdate ctx f).orElse fun _ => as.findSome? (findUpdate ctx)
+  | .field x _ => findUpdate ctx x
+  | _ => none
+
+/-- Replace every occurrence of `target` (by value) with `v`, outside lambdas. -/
+partial def replaceExpr (key : String) (v : IR.Expr) (e : IR.Expr) : IR.Expr :=
+  if exprKey e == key then v else
+  match e with
+  | .construct t c fs => .construct t c (fs.map fun (n, x) => (n, replaceExpr key v x))
+  | .call f as => .call f (as.map (replaceExpr key v))
+  | .prim op as => .prim op (as.map (replaceExpr key v))
+  | .apply f as => .apply (replaceExpr key v f) (as.map (replaceExpr key v))
+  | .field x f => .field (replaceExpr key v x) f
+  | e => e
+
 /-! ## Expressions -/
 
 /-- Does `fs` cover the whole of array `xs` (`0` to `xs.size`)? -/
@@ -509,6 +566,12 @@ def fullRange (xs a b : IR.Expr) : Bool :=
   | _, _ => false
 
 def maxU64 : Nat := 2 ^ 64
+
+/-- The elements of `a :: b :: []`. -/
+partial def consList : IR.Expr → Option (List IR.Expr)
+  | .prim "list_nil" _ => some []
+  | .prim "list_cons" [h, t] => (consList t).map (h :: ·)
+  | _ => none
 
 def isNatLit : IR.Expr → Bool
   | .lit (.nat _) => true
@@ -598,6 +661,8 @@ partial def construct (t : Name) (c : String) (fs : List (String × IR.Expr)) (e
     let v := GoE.composite ((← ctorOf t c) ++ ta) (← elems fds s)
     if exact then return .call (.atom ((← symbolOf t) ++ ta)) [v] else return v
   | some (.struct _ ps fds) =>
+    -- `{ x with }` copying every field is `x`
+    if let some (base, []) := asUpdate ctx t fs then return .atom (← lname base)
     let s := args ps fds
     return .composite ((← symbolOf t) ++ (← tyArgs ps s)) (← elems fds s)
   | none => return .composite (← symbolOf t) (← elems [] {})
@@ -744,7 +809,17 @@ partial def prim (op : String) (as : List IR.Expr) (exp : Option Ty) (exact : Bo
     | _, _ => return .atom "nil"
   | "list_cons", [h, t] =>
     let et := (elemOf exp).orElse fun _ => (s h).orElse fun _ => elemOf (s t)
-    rtCall "Cons" [← x h et, ← x t (et.map .list)]
+    -- `[a, b]` (conses ending in `[]`): a slice literal
+    match consList (.prim op as), et with
+    | some es, some et =>
+      let ets ← ty et
+      -- elements of the element type itself drop their type (as `gofmt -s` does)
+      let es ← es.mapM fun e => do
+        match ← a e (some et) with
+        | .composite t fs => return if t == ets then GoE.composite "" fs else .composite t fs
+        | g => return g
+      return .sliceLit s!"[]{ets}" es
+    | _, _ => rtCall "Cons" [← x h et, ← x t (et.map .list)]
   | "array_push", [xs, v] =>
     let et := (elemT xs).orElse fun _ => s v
     rtCall "Push" [← x xs (et.map .list), ← x v et]
@@ -888,20 +963,57 @@ partial def stmt (s : Stmt) (ind : Nat) : PM String := withReader ({ · with ind
       -- `match i with | .ofNat n => …` binds the `Int` itself as a `Nat`
       if t == .nat && synth (← read) e == some .int then
         return s!"{pad}{← lname n} := {render (method (← gexpr e (some .int) true) "ToNat" [])}\n"
-      return s!"{pad}{← lname n} := {render (← gexpr e (some t) true)}\n"
+      -- `let n2 := { n with f := v }`: copy into `n2` itself
+      let ctx ← read
+      if let .construct ct _ fs := e then
+        if let some (base, changed@(_ :: _)) := asUpdate ctx ct fs then
+          if fs.all fun (_, x) => (findUpdate ctx x).isNone then
+            let v ← lname n
+            let sets ← changed.mapM fun (f, x) => do
+              return s!"{pad}{v}.{exportName f} = {render (← gexpr x (fieldTy (← read).types t f))}\n"
+            return s!"{pad}{v} := {← lname base}\n" ++ String.join sets
+      withUpdates [e] ind fun es => do
+        return s!"{pad}{← lname n} := {render (← gexpr es[0]! (some t) true)}\n"
   | .declare n t => return s!"{pad}var {← lname n} {← ty t}\n"
   | .var_ n t e => return s!"{pad}{← lname n} := {render (← gexpr e (some t) true)}\n"
-  | .assign [(n, e)] => return s!"{pad}{← lname n} = {render (← gexpr e (← localTy n))}\n"
+  | .assign [(n, e)] =>
+    withUpdates [e] ind fun es => do
+      return s!"{pad}{← lname n} = {render (← gexpr es[0]! (← localTy n))}\n"
   | .assign ts =>
-    let lhs ← ts.mapM fun (n, _) => lname n
-    let rhs ← ts.mapM fun (n, e) => do return render (← gexpr e (← localTy n)) 2
-    return s!"{pad}{", ".intercalate lhs} = {", ".intercalate rhs}\n"
+    withUpdates (ts.map (·.2)) ind fun es => do
+      let lhs ← ts.mapM fun (n, _) => lname n
+      let rhs ← (ts.zip es).mapM fun ((n, _), e) => do return render (← gexpr e (← localTy n)) 2
+      return s!"{pad}{", ".intercalate lhs} = {", ".intercalate rhs}\n"
   | .continue_ => return s!"{pad}continue\n"
-  | .return_ e => return s!"{pad}return {render (← gexpr e (some (← read).ret))}\n"
+  | .return_ e =>
+    withUpdates [e] ind fun es => do
+      return s!"{pad}return {render (← gexpr es[0]! (some (← read).ret))}\n"
   | .unreachable_ => return s!"{pad}panic({render (← rtE "ErrUnreachable")})\n"
-  | .loop b => return s!"{pad}for \{\n{← block b (ind + 1)}{pad}}\n"
+  | .loop b =>
+    -- a `continue` at the very end of the body is implied
+    let b := dropTailContinue b
+    return s!"{pad}for \{\n{← block b (ind + 1)}{pad}}\n"
   | .if_ c t e => ifStmt c t e ind
   | .match_ d t arms dflt => matchStmt d t arms dflt ind
+
+/-- Print the record updates in `es` as a copy and assignments (see
+`findUpdate`), then the statement `k` makes of what is left. -/
+partial def withUpdates (es : List IR.Expr) (ind : Nat) (k : List IR.Expr → PM String) : PM String := do
+  let ctx ← read
+  match es.findSome? (findUpdate ctx) with
+  | some u@(.construct t _ fs) =>
+    let some (base, changed) := asUpdate ctx t fs | k es
+    let some bt := ctx.locals[base]? | k es
+    let tn := ((ctx.symbols[t]?).map (·.ident)).getD "x"
+    let v ← freshName (localBase tn [])
+    let pad := padOf ind
+    let head := s!"{pad}{v} := {← lname base}\n"
+    withLocal v bt do
+      let sets ← changed.mapM fun (n, e) => do
+        return s!"{pad}{v}.{exportName n} = {render (← gexpr e (fieldTy ctx.types bt n))}\n"
+      let rest ← withUpdates (es.map (replaceExpr (exprKey u) (.var v))) ind k
+      return head ++ String.join sets ++ rest
+  | _ => k es
 
 /-- `if`; when the `then` branch never falls through, the `else` branch
 follows the `if` instead of nesting (Go's early-return style). -/
@@ -929,6 +1041,15 @@ partial def elseChain (e : List Stmt) (ind : Nat) : PM String := do
 partial def negate : IR.Expr → IR.Expr
   | .prim "bool_not" [c] => c
   | c => .prim "bool_not" [c]
+
+/-- Drop a `continue` that ends a loop body, also at the end of the `else`
+of a final `if` whose `then` never falls through (that `else` is printed
+after the `if`). -/
+partial def dropTailContinue (b : List Stmt) : List Stmt :=
+  match b.getLast? with
+  | some .continue_ => b.dropLast
+  | some (.if_ c t e) => if terminates t && !e.isEmpty then b.dropLast ++ [.if_ c t (dropTailContinue e)] else b
+  | _ => b
 
 /-- Does control never fall off the end of `b`? -/
 partial def terminates (b : List Stmt) : Bool :=
@@ -1014,7 +1135,9 @@ partial def matchStmt (d : IR.Expr) (t : Ty) (arms : List Arm) (dflt : Option (L
 partial def freshName (base : String) : PM String := do
   let names := (← read).names
   let st ← get
-  let taken (s : String) := names.toList.any (·.2 == s) || st.freshUsed.contains s
+  let aliases := (← read).aliases
+  let taken (s : String) := names.toList.any (·.2 == s) || st.freshUsed.contains s ||
+    aliases.toList.any (·.2 == s) || ["rt", "slices"].contains s
   let mut s := base
   let mut k := 2
   while taken s do
@@ -1121,6 +1244,7 @@ def fnDecl (f : FnDecl) (aliasNames : List String) : PM String := do
   let ctx ← read
   let locals := collectLocals ctx.types f.body (Std.HashMap.ofList f.params)
   let names := localNames (f.params.map (·.1)) locals aliasNames
+  modify fun st => { st with freshUsed := [] }
   withReader (fun c => { c with locals, names, ret := f.ret }) do
     let name ← symbolOf f.name
     let ps ← f.params.mapM fun (n, t) => return s!"{← lname n} {← ty t}"
