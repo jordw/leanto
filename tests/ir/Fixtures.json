@@ -83,6 +83,542 @@
         "binds": {}}]}]}]},
  {"types":
   [{"params": [],
+    "name": "Examples.ORSet.Tag",
+    "k": "struct",
+    "fields":
+    [{"ty": "nat", "name": "replica"}, {"ty": "nat", "name": "counter"}]},
+   {"params": [],
+    "name": "Examples.ORSet.State",
+    "k": "struct",
+    "fields":
+    [{"ty":
+      {"value": "unit",
+       "key":
+       {"snd": {"name": "Examples.ORSet.Tag", "k": "named", "args": []},
+        "k": "prod",
+        "fst": "string"},
+       "k": "map"},
+      "name": "adds"},
+     {"ty":
+      {"value": "unit",
+       "key":
+       {"snd": {"name": "Examples.ORSet.Tag", "k": "named", "args": []},
+        "k": "prod",
+        "fst": "string"},
+       "k": "map"},
+      "name": "removed"}]},
+   {"params": [],
+    "name": "Examples.ORSet.Replica",
+    "k": "struct",
+    "fields":
+    [{"ty": "nat", "name": "id"},
+     {"ty": "nat", "name": "clock"},
+     {"ty": {"name": "Examples.ORSet.State", "k": "named", "args": []},
+      "name": "state"}]},
+   {"params": [],
+    "name": "Examples.ORSet.Op",
+    "k": "union",
+    "ctors":
+    [{"name": "add",
+      "fields":
+      [{"ty": "nat", "name": "replica"}, {"ty": "string", "name": "elem"}]},
+     {"name": "remove",
+      "fields":
+      [{"ty": "nat", "name": "replica"}, {"ty": "string", "name": "elem"}]},
+     {"name": "merge",
+      "fields":
+      [{"ty": "nat", "name": "dst"}, {"ty": "nat", "name": "src"}]}]}],
+  "module": "Examples.ORSet",
+  "fns":
+  [{"typeParams": [],
+    "source": {"line": 52, "file": "Examples/ORSet.lean", "col": 1},
+    "ret": {"name": "Examples.ORSet.State", "k": "named", "args": []},
+    "params":
+    [{"ty": {"name": "Examples.ORSet.State", "k": "named", "args": []},
+      "name": "s"},
+     {"ty": "string", "name": "e"}],
+    "name": "Examples.ORSet.State.remove",
+    "exported": true,
+    "body":
+    [{"value": {"of": {"name": "s", "k": "var"}, "k": "field", "field": "adds"},
+      "ty":
+      {"value": "unit",
+       "key":
+       {"snd": {"name": "Examples.ORSet.Tag", "k": "named", "args": []},
+        "k": "prod",
+        "fst": "string"},
+       "k": "map"},
+      "name": "x4",
+      "k": "let"},
+     {"value":
+      {"ty": "Examples.ORSet.State",
+       "k": "construct",
+       "ctor": "mk",
+       "args":
+       {"removed":
+        {"op": "map_union",
+         "k": "prim",
+         "args":
+         [{"of": {"name": "s", "k": "var"}, "k": "field", "field": "removed"},
+          {"op": "set_filter",
+           "k": "prim",
+           "args":
+           [{"ret": "bool",
+             "params":
+             [{"ty":
+               {"snd": {"name": "Examples.ORSet.Tag", "k": "named", "args": []},
+                "k": "prod",
+                "fst": "string"},
+               "name": "x"}],
+             "k": "lambda",
+             "body":
+             [{"value":
+               {"op": "string_eq",
+                "k": "prim",
+                "args":
+                [{"op": "prod_fst",
+                  "k": "prim",
+                  "args": [{"name": "x", "k": "var"}]},
+                 {"name": "e", "k": "var"}]},
+               "k": "return"}]},
+            {"name": "x4", "k": "var"}]}]},
+        "adds": {"name": "x4", "k": "var"}}},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 56, "file": "Examples/ORSet.lean", "col": 1},
+    "ret": {"name": "Examples.ORSet.State", "k": "named", "args": []},
+    "params":
+    [{"ty": {"name": "Examples.ORSet.State", "k": "named", "args": []},
+      "name": "a"},
+     {"ty": {"name": "Examples.ORSet.State", "k": "named", "args": []},
+      "name": "b"}],
+    "name": "Examples.ORSet.State.merge",
+    "exported": true,
+    "body":
+    [{"value":
+      {"ty": "Examples.ORSet.State",
+       "k": "construct",
+       "ctor": "mk",
+       "args":
+       {"removed":
+        {"op": "map_union",
+         "k": "prim",
+         "args":
+         [{"of": {"name": "a", "k": "var"}, "k": "field", "field": "removed"},
+          {"of": {"name": "b", "k": "var"}, "k": "field", "field": "removed"}]},
+        "adds":
+        {"op": "map_union",
+         "k": "prim",
+         "args":
+         [{"of": {"name": "a", "k": "var"}, "k": "field", "field": "adds"},
+          {"of": {"name": "b", "k": "var"}, "k": "field", "field": "adds"}]}}},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 59, "file": "Examples/ORSet.lean", "col": 1},
+    "ret": "bool",
+    "params":
+    [{"ty": {"name": "Examples.ORSet.State", "k": "named", "args": []},
+      "name": "s"},
+     {"ty": "string", "name": "e"}],
+    "name": "Examples.ORSet.State.contains",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "set_any",
+       "k": "prim",
+       "args":
+       [{"of": {"name": "s", "k": "var"}, "k": "field", "field": "adds"},
+        {"ret": "bool",
+         "params":
+         [{"ty":
+           {"snd": {"name": "Examples.ORSet.Tag", "k": "named", "args": []},
+            "k": "prod",
+            "fst": "string"},
+           "name": "x"}],
+         "k": "lambda",
+         "body":
+         [{"value":
+           {"op": "string_eq",
+            "k": "prim",
+            "args":
+            [{"op": "prod_fst",
+              "k": "prim",
+              "args": [{"name": "x", "k": "var"}]},
+             {"name": "e", "k": "var"}]},
+           "ty": "bool",
+           "name": "x3",
+           "k": "let"},
+          {"then":
+           [{"value":
+             {"op": "bool_not",
+              "k": "prim",
+              "args":
+              [{"op": "map_contains",
+                "k": "prim",
+                "args":
+                [{"of": {"name": "s", "k": "var"},
+                  "k": "field",
+                  "field": "removed"},
+                 {"name": "x", "k": "var"}]}]},
+             "k": "return"}],
+           "k": "if",
+           "else": [{"value": {"name": "x3", "k": "var"}, "k": "return"}],
+           "cond": {"name": "x3", "k": "var"}}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 63, "file": "Examples/ORSet.lean", "col": 1},
+    "ret": {"value": "unit", "key": "string", "k": "map"},
+    "params":
+    [{"ty": {"name": "Examples.ORSet.State", "k": "named", "args": []},
+      "name": "s"}],
+    "name": "Examples.ORSet.State.elements",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "set_of_list",
+       "k": "prim",
+       "args":
+       [{"op": "list_map",
+         "k": "prim",
+         "args":
+         [{"ret": "string",
+           "params":
+           [{"ty":
+             {"snd": {"name": "Examples.ORSet.Tag", "k": "named", "args": []},
+              "k": "prod",
+              "fst": "string"},
+             "name": "x"}],
+           "k": "lambda",
+           "body":
+           [{"value":
+             {"op": "prod_fst",
+              "k": "prim",
+              "args": [{"name": "x", "k": "var"}]},
+             "k": "return"}]},
+          {"op": "map_keys",
+           "k": "prim",
+           "args":
+           [{"op": "map_diff",
+             "k": "prim",
+             "args":
+             [{"of": {"name": "s", "k": "var"}, "k": "field", "field": "adds"},
+              {"of": {"name": "s", "k": "var"},
+               "k": "field",
+               "field": "removed"}]}]}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 66, "file": "Examples/ORSet.lean", "col": 1},
+    "ret": {"name": "Examples.ORSet.Replica", "k": "named", "args": []},
+    "params": [{"ty": "nat", "name": "id"}],
+    "name": "Examples.ORSet.Replica.init",
+    "exported": true,
+    "body":
+    [{"value": {"op": "map_empty", "k": "prim", "args": []},
+      "ty":
+      {"value": "unit",
+       "key":
+       {"snd": {"name": "Examples.ORSet.Tag", "k": "named", "args": []},
+        "k": "prod",
+        "fst": "string"},
+       "k": "map"},
+      "name": "x4",
+      "k": "let"},
+     {"value":
+      {"ty": "Examples.ORSet.Replica",
+       "k": "construct",
+       "ctor": "mk",
+       "args":
+       {"state":
+        {"ty": "Examples.ORSet.State",
+         "k": "construct",
+         "ctor": "mk",
+         "args":
+         {"removed": {"name": "x4", "k": "var"},
+          "adds": {"name": "x4", "k": "var"}}},
+        "id": {"name": "id", "k": "var"},
+        "clock": {"lit": {"value": "0", "k": "nat"}, "k": "lit"}}},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 68, "file": "Examples/ORSet.lean", "col": 1},
+    "ret": {"name": "Examples.ORSet.Replica", "k": "named", "args": []},
+    "params":
+    [{"ty": {"name": "Examples.ORSet.Replica", "k": "named", "args": []},
+      "name": "r"},
+     {"ty": "string", "name": "e"}],
+    "name": "Examples.ORSet.Replica.add",
+    "exported": true,
+    "body":
+    [{"value": {"of": {"name": "r", "k": "var"}, "k": "field", "field": "id"},
+      "ty": "nat",
+      "name": "x",
+      "k": "let"},
+     {"value":
+      {"of": {"name": "r", "k": "var"}, "k": "field", "field": "clock"},
+      "ty": "nat",
+      "name": "x2",
+      "k": "let"},
+     {"value":
+      {"of": {"name": "r", "k": "var"}, "k": "field", "field": "state"},
+      "ty": {"name": "Examples.ORSet.State", "k": "named", "args": []},
+      "name": "x5",
+      "k": "let"},
+     {"value":
+      {"ty": "Examples.ORSet.Replica",
+       "k": "construct",
+       "ctor": "mk",
+       "args":
+       {"state":
+        {"ty": "Examples.ORSet.State",
+         "k": "construct",
+         "ctor": "mk",
+         "args":
+         {"removed":
+          {"of": {"name": "x5", "k": "var"}, "k": "field", "field": "removed"},
+          "adds":
+          {"op": "map_insert",
+           "k": "prim",
+           "args":
+           [{"of": {"name": "x5", "k": "var"}, "k": "field", "field": "adds"},
+            {"op": "prod_mk",
+             "k": "prim",
+             "args":
+             [{"name": "e", "k": "var"},
+              {"ty": "Examples.ORSet.Tag",
+               "k": "construct",
+               "ctor": "mk",
+               "args":
+               {"replica": {"name": "x", "k": "var"},
+                "counter": {"name": "x2", "k": "var"}}}]},
+            {"lit": {"k": "unit"}, "k": "lit"}]}}},
+        "id": {"name": "x", "k": "var"},
+        "clock":
+        {"op": "nat_add",
+         "k": "prim",
+         "args":
+         [{"name": "x2", "k": "var"},
+          {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}}},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 72, "file": "Examples/ORSet.lean", "col": 1},
+    "ret": {"name": "Examples.ORSet.Replica", "k": "named", "args": []},
+    "params":
+    [{"ty": {"name": "Examples.ORSet.Replica", "k": "named", "args": []},
+      "name": "r"},
+     {"ty": "string", "name": "e"}],
+    "name": "Examples.ORSet.Replica.remove",
+    "exported": true,
+    "body":
+    [{"value":
+      {"ty": "Examples.ORSet.Replica",
+       "k": "construct",
+       "ctor": "mk",
+       "args":
+       {"state":
+        {"k": "call",
+         "fn": "Examples.ORSet.State.remove",
+         "args":
+         [{"of": {"name": "r", "k": "var"}, "k": "field", "field": "state"},
+          {"name": "e", "k": "var"}]},
+        "id": {"of": {"name": "r", "k": "var"}, "k": "field", "field": "id"},
+        "clock":
+        {"of": {"name": "r", "k": "var"}, "k": "field", "field": "clock"}}},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 75, "file": "Examples/ORSet.lean", "col": 1},
+    "ret": {"name": "Examples.ORSet.Replica", "k": "named", "args": []},
+    "params":
+    [{"ty": {"name": "Examples.ORSet.Replica", "k": "named", "args": []},
+      "name": "r"},
+     {"ty": {"name": "Examples.ORSet.State", "k": "named", "args": []},
+      "name": "s"}],
+    "name": "Examples.ORSet.Replica.merge",
+    "exported": true,
+    "body":
+    [{"value":
+      {"ty": "Examples.ORSet.Replica",
+       "k": "construct",
+       "ctor": "mk",
+       "args":
+       {"state":
+        {"k": "call",
+         "fn": "Examples.ORSet.State.merge",
+         "args":
+         [{"of": {"name": "r", "k": "var"}, "k": "field", "field": "state"},
+          {"name": "s", "k": "var"}]},
+        "id": {"of": {"name": "r", "k": "var"}, "k": "field", "field": "id"},
+        "clock":
+        {"of": {"name": "r", "k": "var"}, "k": "field", "field": "clock"}}},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 88, "file": "Examples/ORSet.lean", "col": 1},
+    "ret":
+    {"of": {"name": "Examples.ORSet.Replica", "k": "named", "args": []},
+     "k": "array"},
+    "params":
+    [{"ty":
+      {"of": {"name": "Examples.ORSet.Replica", "k": "named", "args": []},
+       "k": "array"},
+      "name": "rs"},
+     {"ty": {"name": "Examples.ORSet.Op", "k": "named", "args": []},
+      "name": "x"}],
+    "name": "Examples.ORSet.step",
+    "exported": true,
+    "body":
+    [{"ty": {"name": "Examples.ORSet.Op", "k": "named", "args": []},
+      "scrut": {"name": "x", "k": "var"},
+      "k": "match",
+      "default": null,
+      "arms":
+      [{"ctor": "add",
+        "body":
+        [{"value":
+          {"op": "array_modify",
+           "k": "prim",
+           "args":
+           [{"name": "rs", "k": "var"},
+            {"name": "replica", "k": "var"},
+            {"ret":
+             {"name": "Examples.ORSet.Replica", "k": "named", "args": []},
+             "params":
+             [{"ty":
+               {"name": "Examples.ORSet.Replica", "k": "named", "args": []},
+               "name": "x2"}],
+             "k": "lambda",
+             "body":
+             [{"value":
+               {"k": "call",
+                "fn": "Examples.ORSet.Replica.add",
+                "args":
+                [{"name": "x2", "k": "var"}, {"name": "elem", "k": "var"}]},
+               "k": "return"}]}]},
+          "k": "return"}],
+        "binds": {"replica": "replica", "elem": "elem"}},
+       {"ctor": "remove",
+        "body":
+        [{"value":
+          {"op": "array_modify",
+           "k": "prim",
+           "args":
+           [{"name": "rs", "k": "var"},
+            {"name": "replica2", "k": "var"},
+            {"ret":
+             {"name": "Examples.ORSet.Replica", "k": "named", "args": []},
+             "params":
+             [{"ty":
+               {"name": "Examples.ORSet.Replica", "k": "named", "args": []},
+               "name": "x5"}],
+             "k": "lambda",
+             "body":
+             [{"value":
+               {"k": "call",
+                "fn": "Examples.ORSet.Replica.remove",
+                "args":
+                [{"name": "x5", "k": "var"}, {"name": "elem2", "k": "var"}]},
+               "k": "return"}]}]},
+          "k": "return"}],
+        "binds": {"replica": "replica2", "elem": "elem2"}},
+       {"ctor": "merge",
+        "body":
+        [{"then":
+          [{"value":
+            {"op": "array_get",
+             "k": "prim",
+             "args": [{"name": "rs", "k": "var"}, {"name": "src", "k": "var"}]},
+            "ty": {"name": "Examples.ORSet.Replica", "k": "named", "args": []},
+            "name": "x10",
+            "k": "let"},
+           {"value":
+            {"op": "array_modify",
+             "k": "prim",
+             "args":
+             [{"name": "rs", "k": "var"},
+              {"name": "dst", "k": "var"},
+              {"ret":
+               {"name": "Examples.ORSet.Replica", "k": "named", "args": []},
+               "params":
+               [{"ty":
+                 {"name": "Examples.ORSet.Replica", "k": "named", "args": []},
+                 "name": "x11"}],
+               "k": "lambda",
+               "body":
+               [{"value":
+                 {"k": "call",
+                  "fn": "Examples.ORSet.Replica.merge",
+                  "args":
+                  [{"name": "x11", "k": "var"},
+                   {"of": {"name": "x10", "k": "var"},
+                    "k": "field",
+                    "field": "state"}]},
+                 "k": "return"}]}]},
+            "k": "return"}],
+          "k": "if",
+          "else": [{"value": {"name": "rs", "k": "var"}, "k": "return"}],
+          "cond":
+          {"op": "nat_lt",
+           "k": "prim",
+           "args":
+           [{"name": "src", "k": "var"},
+            {"op": "array_size",
+             "k": "prim",
+             "args": [{"name": "rs", "k": "var"}]}]}}],
+        "binds": {"src": "src", "dst": "dst"}}]}]},
+   {"typeParams": [],
+    "source": {"line": 95, "file": "Examples/ORSet.lean", "col": 1},
+    "ret":
+    {"of": {"name": "Examples.ORSet.Replica", "k": "named", "args": []},
+     "k": "array"},
+    "params":
+    [{"ty": "nat", "name": "n"},
+     {"ty":
+      {"of": {"name": "Examples.ORSet.Op", "k": "named", "args": []},
+       "k": "list"},
+      "name": "ops"}],
+    "name": "Examples.ORSet.run",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "list_foldl",
+       "k": "prim",
+       "args":
+       [{"ret":
+         {"of": {"name": "Examples.ORSet.Replica", "k": "named", "args": []},
+          "k": "array"},
+         "params":
+         [{"ty":
+           {"of": {"name": "Examples.ORSet.Replica", "k": "named", "args": []},
+            "k": "array"},
+           "name": "rs"},
+          {"ty": {"name": "Examples.ORSet.Op", "k": "named", "args": []},
+           "name": "a"}],
+         "k": "lambda",
+         "body":
+         [{"value":
+           {"k": "call",
+            "fn": "Examples.ORSet.step",
+            "args": [{"name": "rs", "k": "var"}, {"name": "a", "k": "var"}]},
+           "k": "return"}]},
+        {"op": "list_map",
+         "k": "prim",
+         "args":
+         [{"ret": {"name": "Examples.ORSet.Replica", "k": "named", "args": []},
+           "params": [{"ty": "nat", "name": "id"}],
+           "k": "lambda",
+           "body":
+           [{"value":
+             {"k": "call",
+              "fn": "Examples.ORSet.Replica.init",
+              "args": [{"name": "id", "k": "var"}]},
+             "k": "return"}]},
+          {"op": "array_to_list",
+           "k": "prim",
+           "args":
+           [{"op": "list_range",
+             "k": "prim",
+             "args": [{"name": "n", "k": "var"}]}]}]},
+        {"name": "ops", "k": "var"}]},
+      "k": "return"}]}]},
+ {"types":
+  [{"params": [],
     "name": "Examples.Paxos.Ballot",
     "k": "struct",
     "fields": [{"ty": "nat", "name": "round"}, {"ty": "nat", "name": "node"}]},
@@ -12862,7 +13398,7 @@
   "module": "Fixtures.Semantics",
   "fns":
   [{"typeParams": [],
-    "source": {"line": 271, "file": "Fixtures/Semantics.lean", "col": 1},
+    "source": {"line": 286, "file": "Fixtures/Semantics.lean", "col": 1},
     "ret": "nat",
     "params":
     [{"ty": "nat", "name": "x"},
@@ -12904,7 +13440,7 @@
          "k": "prim",
          "args": [{"name": "x2", "k": "var"}, {"name": "i", "k": "var"}]}}]}]},
    {"typeParams": [],
-    "source": {"line": 271, "file": "Fixtures/Semantics.lean", "col": 1},
+    "source": {"line": 286, "file": "Fixtures/Semantics.lean", "col": 1},
     "ret": "nat",
     "params":
     [{"ty": {"of": "nat", "k": "list"}, "name": "xs"},
@@ -12957,7 +13493,7 @@
          "k": "prim",
          "args": [{"name": "as_", "k": "var"}, {"name": "i", "k": "var"}]}}]}]},
    {"typeParams": [],
-    "source": {"line": 278, "file": "Fixtures/Semantics.lean", "col": 1},
+    "source": {"line": 293, "file": "Fixtures/Semantics.lean", "col": 1},
     "ret":
     {"snd": {"of": {"ret": "nat", "k": "fn", "args": ["nat"]}, "k": "list"},
      "k": "prod",
@@ -13086,7 +13622,7 @@
          "k": "prim",
          "args": [{"name": "as_", "k": "var"}, {"name": "i", "k": "var"}]}}]}]},
    {"typeParams": [],
-    "source": {"line": 287, "file": "Fixtures/Semantics.lean", "col": 1},
+    "source": {"line": 302, "file": "Fixtures/Semantics.lean", "col": 1},
     "ret": {"of": {"ret": "nat", "k": "fn", "args": ["nat"]}, "k": "list"},
     "params":
     [{"ty": {"of": "nat", "k": "list"}, "name": "as2"},
@@ -13142,7 +13678,7 @@
           "k": "return"}],
         "binds": {"tail": "tail", "head": "head"}}]}]},
    {"typeParams": [],
-    "source": {"line": 271, "file": "Fixtures/Semantics.lean", "col": 1},
+    "source": {"line": 286, "file": "Fixtures/Semantics.lean", "col": 1},
     "ret": {"of": "nat", "k": "list"},
     "params":
     [{"ty": "nat", "name": "y"},
@@ -13200,7 +13736,7 @@
          "k": "prim",
          "args": [{"name": "a2", "k": "var"}, {"name": "i", "k": "var"}]}}]}]},
    {"typeParams": [],
-    "source": {"line": 278, "file": "Fixtures/Semantics.lean", "col": 1},
+    "source": {"line": 293, "file": "Fixtures/Semantics.lean", "col": 1},
     "ret": {"of": "nat", "k": "list"},
     "params":
     [{"ty": {"of": {"ret": "nat", "k": "fn", "args": ["nat"]}, "k": "list"},
@@ -13252,7 +13788,7 @@
          "k": "prim",
          "args": [{"name": "a", "k": "var"}, {"name": "i", "k": "var"}]}}]}]},
    {"typeParams": [],
-    "source": {"line": 287, "file": "Fixtures/Semantics.lean", "col": 1},
+    "source": {"line": 302, "file": "Fixtures/Semantics.lean", "col": 1},
     "ret": {"of": "nat", "k": "list"},
     "params":
     [{"ty": {"of": {"ret": "nat", "k": "fn", "args": ["nat"]}, "k": "list"},
@@ -15756,6 +16292,236 @@
       "k": "return"}]},
    {"typeParams": [],
     "source": {"line": 246, "file": "Fixtures/Semantics.lean", "col": 1},
+    "ret":
+    {"snd":
+     {"snd":
+      {"snd":
+       {"snd":
+        {"snd": {"snd": "bool", "k": "prod", "fst": "nat"},
+         "k": "prod",
+         "fst": "nat"},
+        "k": "prod",
+        "fst": {"of": "bool", "k": "list"}},
+       "k": "prod",
+       "fst": "bool"},
+      "k": "prod",
+      "fst": "bool"},
+     "k": "prod",
+     "fst": "nat"},
+    "params":
+    [{"ty": {"of": "int", "k": "list"}, "name": "xs"},
+     {"ty": {"of": {"snd": "nat", "k": "prod", "fst": "string"}, "k": "list"},
+      "name": "ps"}],
+    "name": "Fixtures.Semantics.orderFree",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "set_of_list", "k": "prim", "args": [{"name": "xs", "k": "var"}]},
+      "ty": {"value": "unit", "key": "int", "k": "map"},
+      "name": "s",
+      "k": "let"},
+     {"value":
+      {"op": "map_of_list", "k": "prim", "args": [{"name": "ps", "k": "var"}]},
+      "ty": {"value": "nat", "key": "string", "k": "map"},
+      "name": "m",
+      "k": "let"},
+     {"value":
+      {"op": "map_keys", "k": "prim", "args": [{"name": "s", "k": "var"}]},
+      "ty": {"of": "int", "k": "list"},
+      "name": "x18",
+      "k": "let"},
+     {"value":
+      {"op": "set_of_list",
+       "k": "prim",
+       "args":
+       [{"op": "list_map",
+         "k": "prim",
+         "args":
+         [{"ret": "int",
+           "params": [{"ty": "int", "name": "x"}],
+           "k": "lambda",
+           "body":
+           [{"value":
+             {"op": "int_mul",
+              "k": "prim",
+              "args":
+              [{"name": "x", "k": "var"},
+               {"op": "int_of_nat",
+                "k": "prim",
+                "args": [{"lit": {"value": "2", "k": "nat"}, "k": "lit"}]}]},
+             "k": "return"}]},
+          {"name": "x18", "k": "var"}]}]},
+      "ty": {"value": "unit", "key": "int", "k": "map"},
+      "name": "doubled",
+      "k": "let"},
+     {"value":
+      {"op": "set_of_list",
+       "k": "prim",
+       "args":
+       [{"op": "list_map",
+         "k": "prim",
+         "args":
+         [{"ret": "string",
+           "params":
+           [{"ty": {"snd": "nat", "k": "prod", "fst": "string"}, "name": "x5"}],
+           "k": "lambda",
+           "body":
+           [{"value":
+             {"op": "prod_fst",
+              "k": "prim",
+              "args": [{"name": "x5", "k": "var"}]},
+             "k": "return"}]},
+          {"op": "list_filter",
+           "k": "prim",
+           "args":
+           [{"ret": "bool",
+             "params":
+             [{"ty": {"snd": "nat", "k": "prod", "fst": "string"},
+               "name": "x7"}],
+             "k": "lambda",
+             "body":
+             [{"value":
+               {"op": "nat_lt",
+                "k": "prim",
+                "args":
+                [{"lit": {"value": "1", "k": "nat"}, "k": "lit"},
+                 {"op": "prod_snd",
+                  "k": "prim",
+                  "args": [{"name": "x7", "k": "var"}]}]},
+               "k": "return"}]},
+            {"op": "map_to_list",
+             "k": "prim",
+             "args": [{"name": "m", "k": "var"}]}]}]}]},
+      "ty": {"value": "unit", "key": "string", "k": "map"},
+      "name": "big",
+      "k": "let"},
+     {"value":
+      {"op": "map_keys", "k": "prim", "args": [{"name": "m", "k": "var"}]},
+      "ty": {"of": "string", "k": "list"},
+      "name": "x44",
+      "k": "let"},
+     {"value":
+      {"op": "prod_mk",
+       "k": "prim",
+       "args":
+       [{"op": "list_length",
+         "k": "prim",
+         "args": [{"name": "x18", "k": "var"}]},
+        {"op": "prod_mk",
+         "k": "prim",
+         "args":
+         [{"op": "list_any",
+           "k": "prim",
+           "args":
+           [{"name": "x18", "k": "var"},
+            {"ret": "bool",
+             "params": [{"ty": "int", "name": "x11"}],
+             "k": "lambda",
+             "body":
+             [{"value":
+               {"op": "int_lt",
+                "k": "prim",
+                "args":
+                [{"op": "int_of_nat",
+                  "k": "prim",
+                  "args": [{"lit": {"value": "3", "k": "nat"}, "k": "lit"}]},
+                 {"name": "x11", "k": "var"}]},
+               "k": "return"}]}]},
+          {"op": "prod_mk",
+           "k": "prim",
+           "args":
+           [{"op": "list_all",
+             "k": "prim",
+             "args":
+             [{"op": "map_values",
+               "k": "prim",
+               "args": [{"name": "m", "k": "var"}]},
+              {"ret": "bool",
+               "params": [{"ty": "nat", "name": "x15"}],
+               "k": "lambda",
+               "body":
+               [{"value":
+                 {"op": "nat_lt",
+                  "k": "prim",
+                  "args":
+                  [{"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+                   {"name": "x15", "k": "var"}]},
+                 "k": "return"}]}]},
+            {"op": "prod_mk",
+             "k": "prim",
+             "args":
+             [{"op": "list_map",
+               "k": "prim",
+               "args":
+               [{"ret": "bool",
+                 "params": [{"ty": "int", "name": "a"}],
+                 "k": "lambda",
+                 "body":
+                 [{"value":
+                   {"op": "map_contains",
+                    "k": "prim",
+                    "args":
+                    [{"name": "doubled", "k": "var"},
+                     {"name": "a", "k": "var"}]},
+                   "k": "return"}]},
+                {"k": "call",
+                 "fn": "List.appendTR",
+                 "args":
+                 [{"name": "xs", "k": "var"},
+                  {"op": "list_cons",
+                   "k": "prim",
+                   "args":
+                   [{"op": "int_of_nat",
+                     "k": "prim",
+                     "args": [{"lit": {"value": "0", "k": "nat"}, "k": "lit"}]},
+                    {"op": "list_cons",
+                     "k": "prim",
+                     "args":
+                     [{"op": "int_of_nat",
+                       "k": "prim",
+                       "args":
+                       [{"lit": {"value": "2", "k": "nat"}, "k": "lit"}]},
+                      {"op": "list_cons",
+                       "k": "prim",
+                       "args":
+                       [{"op": "int_of_nat",
+                         "k": "prim",
+                         "args":
+                         [{"lit": {"value": "4", "k": "nat"}, "k": "lit"}]},
+                        {"op": "list_cons",
+                         "k": "prim",
+                         "args":
+                         [{"op": "int_of_nat",
+                           "k": "prim",
+                           "args":
+                           [{"lit": {"value": "8", "k": "nat"}, "k": "lit"}]},
+                          {"op": "list_nil",
+                           "k": "prim",
+                           "args": []}]}]}]}]}]}]},
+              {"op": "prod_mk",
+               "k": "prim",
+               "args":
+               [{"op": "map_size",
+                 "k": "prim",
+                 "args": [{"name": "big", "k": "var"}]},
+                {"op": "prod_mk",
+                 "k": "prim",
+                 "args":
+                 [{"op": "map_size",
+                   "k": "prim",
+                   "args":
+                   [{"op": "set_of_list",
+                     "k": "prim",
+                     "args": [{"name": "x44", "k": "var"}]}]},
+                  {"op": "list_contains",
+                   "k": "prim",
+                   "args":
+                   [{"name": "x44", "k": "var"},
+                    {"lit": {"value": "b", "k": "str"},
+                     "k": "lit"}]}]}]}]}]}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 261, "file": "Fixtures/Semantics.lean", "col": 1},
     "ret": {"snd": "nat", "k": "prod", "fst": {"of": "nat", "k": "list"}},
     "params": [{"ty": {"of": "nat", "k": "list"}, "name": "xs"}],
     "name": "Fixtures.Semantics.foldrOps",
@@ -15805,7 +16571,7 @@
           {"name": "xs", "k": "var"}]}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 250, "file": "Fixtures/Semantics.lean", "col": 1},
+    "source": {"line": 265, "file": "Fixtures/Semantics.lean", "col": 1},
     "ret":
     {"snd":
      {"snd":
@@ -15884,7 +16650,7 @@
               {"name": "x8", "k": "var"}]}]}]}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 258, "file": "Fixtures/Semantics.lean", "col": 1},
+    "source": {"line": 273, "file": "Fixtures/Semantics.lean", "col": 1},
     "ret": "nat",
     "params":
     [{"ty": {"name": "Fixtures.Semantics.Color", "k": "named", "args": []},
@@ -15942,7 +16708,7 @@
         {"name": "y", "k": "var"}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 266, "file": "Fixtures/Semantics.lean", "col": 1},
+    "source": {"line": 281, "file": "Fixtures/Semantics.lean", "col": 1},
     "ret": {"snd": "nat", "k": "prod", "fst": "nat"},
     "params":
     [{"ty": "nat", "name": "x"},
@@ -15988,7 +16754,7 @@
          [{"name": "x", "k": "var"},
           {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}}]}]},
    {"typeParams": [],
-    "source": {"line": 271, "file": "Fixtures/Semantics.lean", "col": 1},
+    "source": {"line": 286, "file": "Fixtures/Semantics.lean", "col": 1},
     "ret": "nat",
     "params": [{"ty": {"of": "nat", "k": "list"}, "name": "xs"}],
     "name": "Fixtures.Semantics.captureLoop",
@@ -16008,7 +16774,7 @@
         {"name": "acc", "k": "var"}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 278, "file": "Fixtures/Semantics.lean", "col": 1},
+    "source": {"line": 293, "file": "Fixtures/Semantics.lean", "col": 1},
     "ret": {"of": "nat", "k": "list"},
     "params": [{"ty": {"of": "nat", "k": "list"}, "name": "xs"}],
     "name": "Fixtures.Semantics.closures",
@@ -16041,7 +16807,7 @@
         {"op": "list_nil", "k": "prim", "args": []}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 287, "file": "Fixtures/Semantics.lean", "col": 1},
+    "source": {"line": 302, "file": "Fixtures/Semantics.lean", "col": 1},
     "ret": {"of": "nat", "k": "list"},
     "params": [{"ty": {"of": "nat", "k": "list"}, "name": "xs"}],
     "name": "Fixtures.Semantics.selfRefs",
@@ -16064,7 +16830,7 @@
         {"op": "list_nil", "k": "prim", "args": []}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 294, "file": "Fixtures/Semantics.lean", "col": 1},
+    "source": {"line": 309, "file": "Fixtures/Semantics.lean", "col": 1},
     "ret": {"of": {"ret": "nat", "k": "fn", "args": ["nat"]}, "k": "list"},
     "params":
     [{"ty": {"of": "nat", "k": "list"}, "name": "x"},
@@ -16118,7 +16884,7 @@
          "k": "prim",
          "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]}}]}]},
    {"typeParams": [],
-    "source": {"line": 300, "file": "Fixtures/Semantics.lean", "col": 1},
+    "source": {"line": 315, "file": "Fixtures/Semantics.lean", "col": 1},
     "ret": {"of": {"ret": "nat", "k": "fn", "args": ["nat"]}, "k": "list"},
     "params":
     [{"ty": {"of": "nat", "k": "list"}, "name": "x"},
@@ -16189,7 +16955,7 @@
          "k": "prim",
          "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]}}]}]},
    {"typeParams": [],
-    "source": {"line": 307, "file": "Fixtures/Semantics.lean", "col": 1},
+    "source": {"line": 322, "file": "Fixtures/Semantics.lean", "col": 1},
     "ret": {"of": "nat", "k": "list"},
     "params":
     [{"ty": {"of": {"ret": "nat", "k": "fn", "args": ["nat"]}, "k": "list"},
@@ -16215,7 +16981,7 @@
         {"name": "fs", "k": "var"}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 309, "file": "Fixtures/Semantics.lean", "col": 1},
+    "source": {"line": 324, "file": "Fixtures/Semantics.lean", "col": 1},
     "ret": {"of": "nat", "k": "list"},
     "params":
     [{"ty": {"of": "nat", "k": "list"}, "name": "xs"},
@@ -16235,7 +17001,7 @@
         {"name": "y", "k": "var"}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 312, "file": "Fixtures/Semantics.lean", "col": 1},
+    "source": {"line": 327, "file": "Fixtures/Semantics.lean", "col": 1},
     "ret": {"of": "nat", "k": "list"},
     "params":
     [{"ty": {"of": "nat", "k": "list"}, "name": "xs"},

@@ -159,6 +159,8 @@ partial def isValueKey (env : Environment) (k : Expr) (fuel : Nat := 8) : Bool :
             cv.numFields == 0 || (iv.ctors.length == 1 &&
               (fieldTypes cv.type).all (isValueKey env · fuel))
           | _ => false
+      -- an abbreviation (`abbrev ReplicaId := Nat`)
+      | some (.defnInfo dv) => k.getAppArgs.isEmpty && isValueKey env dv.value fuel
       | _ => false
 where
   fieldTypes : Expr → List Expr

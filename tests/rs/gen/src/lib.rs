@@ -16,6 +16,7 @@ pub mod rt;
 
 pub mod examples {
     pub mod billing;
+    pub mod or_set;
     pub mod paxos;
     pub mod raft;
     pub mod semver;
