@@ -709,6 +709,26 @@ a `CLAUDE.md` snippet for host repos.
   (its agent process ended mid-turn, `terminal_exited`; its pushed commits
   were intact). Its unpushed work on an in-place linearity pass for the
   accumulator problem is not in the tree: that problem is still open (§8).
+  **Election safety proved (2026-11-28):** `Examples.Raft.electionSafety :
+  Spec.electionSafety`, no `sorry`, standard axioms (checked in
+  Proofs/Axioms.lean). Specs/Raft.lean (~80 lines): a cluster of `size`
+  nodes `Node.init i (others size i)`; steps are election timeout,
+  heartbeat, client request and crash-restart (`Node.restart`: persistent
+  state survives, an assumption about the host's storage) at any member,
+  and delivery of any packet ever sent. `elected` is history: a step that
+  makes a node leader, or leader of a new term (`Cluster.observe`'s
+  condition), appends `(term, id)`; the property is that two entries of one
+  term name the same node. Proofs/Raft.lean (~600 lines, core tactics only):
+  a node's vote in term `t` (`CommitTo`: a granted `vote t` packet, or
+  itself when it won `t` or is a candidate/leader of `t`) is at most `t`
+  and, at its current term, its `votedFor`; so a node commits to one node
+  per term, ever. A candidate's `votes` all committed to it in its term, and
+  every election is backed by a quorum of commitments; quorums intersect.
+  Per-event node facts (`Good`) are proved once per handler and lifted to
+  the system by one `preserve` lemma; a 3-node run that elects a leader is
+  checked reachable, so the spec is not vacuous. No model bug found. Not
+  proved: log matching, leader completeness, state machine safety (still
+  runtime checks and explorer properties).
 - **`include_str` is not tracked by Lake's hashes:** editing runtime/*/*
   left the embedded copy stale. bin/test now deletes the backend build
   outputs when a runtime file changes.
