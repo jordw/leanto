@@ -1,0 +1,224 @@
+// JSON codecs (docs/design.md §3.5) against Lean's own encoding: every case
+// of tests/vectors/codecs.json (from tests/vectors/Codecs.lean, written by
+// `Leanto.EncodeJson`) is computed again here from its kind and args; the
+// generated codec must decode Lean's JSON to that value, and encode the
+// value to Lean's JSON text exactly. Then round trips over random values,
+// and decoders' errors on malformed input.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+import * as rt from "./gen/runtime.ts";
+import { TierCodec, LineItemCodec, decodeLineItem, encodeLineItem } from "./gen/Examples/Billing.codec.ts";
+import { run as orsetRun, type Op as OrOp } from "./gen/Examples/ORSet.ts";
+import { ReplicaCodec, StateCodec } from "./gen/Examples/ORSet.codec.ts";
+import * as paxos from "./gen/Examples/Paxos.ts";
+import * as paxosC from "./gen/Examples/Paxos.codec.ts";
+import * as raft from "./gen/Examples/Raft.ts";
+import * as raftC from "./gen/Examples/Raft.codec.ts";
+import { Version_parse } from "./gen/Examples/Semver.ts";
+import { VersionCodec } from "./gen/Examples/Semver.codec.ts";
+import { order } from "./gen/Fixtures/Classes.ts";
+import { MoneyCodec } from "./gen/Fixtures/Classes.codec.ts";
+import { split } from "./gen/Fixtures/Lib.ts";
+import { OrderCodec } from "./gen/Fixtures/Lib.codec.ts";
+import { bumpA, mkItem, narrow, widths } from "./gen/Fixtures/Regress.ts";
+import { LabeledCodec, NarrowCodec, PtCodec as RPtCodec, WideCodec } from "./gen/Fixtures/Regress.codec.ts";
+import { ColorCodec, PtCodec as SPtCodec, SuitCodec } from "./gen/Fixtures/Semantics.codec.ts";
+import { PosNat_one, swap } from "./gen/Fixtures/Spike.ts";
+import { PairCodec, PosNatCodec, ShapeCodec } from "./gen/Fixtures/Spike.codec.ts";
+import { OrderingCodec } from "./gen/Init/Data/Ord/Basic.codec.ts";
+
+interface Vector { kind: string; args: string[]; json: string }
+const vectors: Vector[] = JSON.parse(
+  readFileSync(new URL("../vectors/codecs.json", import.meta.url), "utf8"));
+
+/** A codec and a value of its type, the type forgotten. */
+interface Case { codec: rt.Codec<unknown>; value: unknown }
+function c<T>(codec: rt.Codec<T>, value: T): Case {
+  return { codec: codec as rt.Codec<unknown>, value };
+}
+
+/** Structural equality; maps compare as sets of entries (by this equality). */
+function same(a: unknown, b: unknown): boolean {
+  if (a instanceof Map && b instanceof Map) {
+    if (a.size !== b.size) return false;
+    for (const [k, v] of a) {
+      if (![...b].some(([k2, v2]) => same(k, k2) && same(v, v2))) return false;
+    }
+    return true;
+  }
+  if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((x, i) => same(x, b[i]));
+  if (typeof a === "object" && typeof b === "object" && a !== null && b !== null && !Array.isArray(a) && !Array.isArray(b)) {
+    const ka = Object.keys(a).sort(); const kb = Object.keys(b).sort();
+    return same(ka, kb) && ka.every((k) => same((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]));
+  }
+  return a === b;
+}
+
+const paxosCfgs: paxos.Config[] = [
+  { size: 3n, dropPct: 0n, timeoutPct: 2n }, { size: 5n, dropPct: 10n, timeoutPct: 5n },
+  { size: 7n, dropPct: 30n, timeoutPct: 10n }];
+const raftCfgs: raft.Config[] = [
+  { size: 3n, timeoutPct: 3n, heartbeatPct: 10n, clientPct: 8n, crashPct: 0n, partitionPct: 0n, dropPct: 0n, dupPct: 0n },
+  { size: 5n, timeoutPct: 3n, heartbeatPct: 8n, clientPct: 5n, crashPct: 1n, partitionPct: 1n, dropPct: 10n, dupPct: 5n }];
+const orsetOps: OrOp[] = [
+  { tag: "add", replica: 0n, elem: "a" }, { tag: "add", replica: 1n, elem: "b" }, { tag: "add", replica: 0n, elem: "𝄞" },
+  { tag: "remove", replica: 0n, elem: "a" }, { tag: "merge", dst: 1n, src: 0n }, { tag: "add", replica: 2n, elem: "é" },
+  { tag: "merge", dst: 2n, src: 1n }, { tag: "remove", replica: 2n, elem: "b" }, { tag: "add", replica: 1n, elem: "a" },
+  { tag: "merge", dst: 0n, src: 2n }];
+
+const paxosStep = rt.prodCodec(paxosC.NodeCodec, rt.listCodec(paxosC.PacketCodec));
+const raftStep = rt.prodCodec(raftC.NodeCodec, rt.listCodec(raftC.PacketCodec));
+const wide = { a: 1n, b: 2n, c: 3n };
+
+const kinds: Record<string, (args: string[]) => Case> = {
+  "paxos.simulate": ([i, seed, steps]) =>
+    c(paxosC.ClusterCodec, paxos.simulate(paxosCfgs[Number(i)]!, BigInt(seed!), BigInt(steps!))),
+  "raft.simulate": ([i, seed, steps]) =>
+    c(raftC.ClusterCodec, raft.simulate(raftCfgs[Number(i)]!, BigInt(seed!), BigInt(steps!))),
+  "paxos.step.propose": () => c(paxosStep, paxos.step(paxos.Node_init(1n, [0n, 2n]), { tag: "propose", v: "v\"1\"" })),
+  "paxos.step.timeout": () => c(paxosStep, paxos.step(paxos.Node_init(1n, [0n, 2n]), { tag: "timeout" })),
+  "raft.step.timeout": () => c(raftStep, raft.step(raft.Node_init(1n, [0n, 2n]), { tag: "electionTimeout" })),
+  "raft.step.request": () => c(raftStep, raft.step(raft.Node_init(1n, [0n, 2n]), { tag: "clientRequest", cmd: "set x" })),
+  "orset.run": ([k]) => c(rt.listCodec(ReplicaCodec), orsetRun(3n, orsetOps.slice(0, Number(k)))),
+  "semver.parse": ([s]) => c(rt.optionCodec(VersionCodec), Version_parse(s!)),
+  "billing.items": () => c(rt.listCodec(LineItemCodec), [
+    { sku: "a-1", unitCents: 250n, qty: 3n }, { sku: "", unitCents: 0n, qty: 18446744073709551616n }]),
+  "billing.tiers": () => c(rt.listCodec(TierCodec), ["basic", "silver", "gold"]),
+  "spike.pair": () => c(PairCodec(rt.stringCodec), swap({ fst: "x", snd: "y" })),
+  "spike.pairNat": () => c(PairCodec(rt.natCodec), swap({ fst: 1n, snd: 2n })),
+  "spike.shapes": () => c(rt.listCodec(ShapeCodec), [{ tag: "circle", r: 2n }, { tag: "rect", w: 3n, h: 4n }, { tag: "empty" }]),
+  "spike.posnat": () => c(PosNatCodec, PosNat_one()),
+  "regress.labeled": () => c(rt.listCodec(LabeledCodec), [mkItem("t"), { tag: "blank" }]),
+  "regress.wide": () => c(rt.prodCodec(NarrowCodec, WideCodec), [narrow(bumpA(wide)), bumpA(wide)]),
+  "regress.pt": () => c(rt.listCodec(RPtCodec), [{ x: 0n, y: -5n }, { x: 7n, y: 123456789012345678901234567890n }]),
+  "regress.widths": () => c(rt.prodCodec(rt.uintCodec(8), rt.uintCodec(64)), widths(4294967295n)),
+  "semantics.pt": () => c(SPtCodec, { x: -1n, y: 1n }),
+  "semantics.enums": () => c(rt.prodCodec(SuitCodec, rt.listCodec(ColorCodec)), ["spades", ["red", "blue"]]),
+  "lib.split": () => c(rt.prodCodec(rt.listCodec(OrderCodec), rt.listCodec(OrderCodec)), split([
+    { id: "o1", cents: 5n, paid: true }, { id: "o\n2", cents: 0n, paid: false }])),
+  "classes.money": () => c(rt.listCodec(MoneyCodec), [{ cents: 0n }, { cents: 12345n }]),
+  "classes.order": () => c(rt.listCodec(OrderingCodec), [order(1n, 2n), order(2n, 2n), order(3n, 2n)]),
+  "builtin.strings": () => c(rt.listCodec(rt.stringCodec),
+    ["", "\"quoted\" \\ back", "tab\tnl\ncr\rff\fbs\bnul\0us\x1f del\x7f", "é 𝄞   "]),
+  "builtin.chars": () => c(rt.listCodec(rt.charCodec), ["a", "\"", "\0", "é", "𝄞", "￿"]),
+  "builtin.except": () => c(rt.listCodec(rt.exceptCodec(rt.stringCodec, rt.natCodec)), [{ ok: 3n }, { error: "bad" }]),
+  "builtin.optionUnit": () => c(rt.listCodec(rt.optionCodec(rt.unitCodec)), [null, undefined]),
+  "builtin.options": () => c(rt.listCodec(rt.optionCodec(rt.natCodec)), [null, 0n]),
+  "builtin.uints": () => c(rt.prodCodec(rt.uintCodec(8), rt.prodCodec(rt.uintCodec(16), rt.prodCodec(rt.uintCodec(32), rt.uintCodec(64)))),
+    [255n, [65535n, [4294967295n, 18446744073709551615n]]]),
+  "builtin.ints": () => c(rt.listCodec(rt.intCodec), [0n, -1n, 1n, -18446744073709551617n]),
+  "builtin.map": () => c(rt.mapCodec(rt.prodCodec(rt.stringCodec, rt.natCodec), rt.boolCodec),
+    rt.mapOf<readonly [string, bigint], boolean>([[["b", 2n], true], [["a", 10n], false], [["a", 9n], true]])),
+  "builtin.set": () => c(rt.setCodec(rt.stringCodec), rt.setOfList(["z", "é", "𝄞", "", "a"])),
+  "builtin.unit": () => c(rt.unitCodec, undefined),
+};
+
+test(`codecs agree with Lean's encoding on ${vectors.length} values`, () => {
+  const seen = new Set<string>();
+  for (const v of vectors) {
+    const mk = kinds[v.kind];
+    assert.ok(mk, `no TS case for ${v.kind}`);
+    seen.add(v.kind);
+    const { codec, value } = mk(v.args);
+    const label = `${v.kind} ${v.args.join(" ")}`;
+    assert.ok(same(codec.decode(JSON.parse(v.json)), value), `${label}: decode(Lean's JSON) differs`);
+    assert.equal(JSON.stringify(codec.encode(value)), v.json, `${label}: encode differs`);
+  }
+  assert.deepEqual([...seen].sort(), Object.keys(kinds).sort(), "a TS case has no Lean vector");
+});
+
+test("decode ∘ encode is the identity on the Lean vectors' values, encode ∘ decode on their text", () => {
+  for (const v of vectors) {
+    const { codec, value } = kinds[v.kind]!(v.args);
+    const text = JSON.stringify(codec.encode(value));
+    assert.ok(same(codec.decode(JSON.parse(text)), value), v.kind);
+    assert.equal(JSON.stringify(codec.encode(codec.decode(JSON.parse(v.json)))), v.json, v.kind);
+  }
+});
+
+// Random values: a small seeded generator.
+let seed = 12345;
+function rand(n: number): number {
+  seed = (seed * 1103515245 + 12345) % 2147483648;
+  return seed % n;
+}
+const chars = ["a", "Z", "0", "\"", "\\", "\n", "\0", "é", "𝄞", " ", "", "￿"];
+const str = () => Array.from({ length: rand(5) }, () => chars[rand(chars.length)]!).join("");
+const big = () => [0n, 1n, 2n ** 64n - 1n, 2n ** 64n, 10n ** 30n, BigInt(rand(1000))][rand(6)]!;
+const list = <T>(f: () => T): T[] => Array.from({ length: rand(4) }, f);
+const ballot = (): paxos.Ballot => ({ round: big(), node: big() });
+const msg = (): paxos.Msg => [
+  (): paxos.Msg => ({ tag: "prepare", b: ballot() }),
+  (): paxos.Msg => ({ tag: "promise", b: ballot(), accepted: rand(2) ? null : [ballot(), str()] }),
+  (): paxos.Msg => ({ tag: "nack", b: ballot(), promised: ballot() }),
+  (): paxos.Msg => ({ tag: "decided", v: str() }),
+][rand(4)]!();
+
+test("random values round-trip and encode deterministically", () => {
+  const cases: (() => Case)[] = [
+    () => c(rt.listCodec(paxosC.PacketCodec), list(() => ({ src: big(), dst: big(), msg: msg() }))),
+    () => c(rt.listCodec(LineItemCodec), list(() => ({ sku: str(), unitCents: big(), qty: big() }))),
+    () => c(rt.listCodec(RPtCodec), list(() => ({ x: big(), y: rand(2) ? -big() : big() }))),
+    () => c(PairCodec(rt.optionCodec(rt.charCodec)), { fst: rand(2) ? null : "𝄞", snd: chars[rand(chars.length)]! }),
+    () => c(StateCodec, (() => {
+      const tags = list(() => [str(), { replica: big(), counter: big() }] as const);
+      return { adds: rt.setOfList(tags), removed: rt.setOfList(tags.slice(0, 1)) };
+    })()),
+    () => c(rt.mapCodec(rt.stringCodec, rt.listCodec(rt.intCodec)), rt.mapOf(list(() => [str(), list(() => -big())] as const))),
+  ];
+  for (let i = 0; i < 2000; i++) {
+    const { codec, value } = cases[i % cases.length]!();
+    const text = JSON.stringify(codec.encode(value));
+    const back = codec.decode(JSON.parse(text));
+    assert.ok(same(back, value), text);
+    assert.equal(JSON.stringify(codec.encode(back)), text);
+  }
+});
+
+test("maps and sets encode the same whatever their insertion order", () => {
+  const a = rt.mapOf<string, bigint>([["x", 1n], ["𝄞", 2n], ["", 3n]]);
+  const b = rt.mapOf<string, bigint>([["", 3n], ["x", 1n], ["𝄞", 2n]]);
+  const m = rt.mapCodec(rt.stringCodec, rt.natCodec);
+  assert.equal(JSON.stringify(m.encode(a)), JSON.stringify(m.encode(b)));
+  assert.equal(JSON.stringify(m.encode(a)), '[["x","1"],["","3"],["𝄞","2"]]');
+});
+
+test("encodeT/decodeT for types without parameters", () => {
+  const item = { sku: "a", unitCents: 1n, qty: 2n };
+  assert.deepEqual(encodeLineItem(item), { sku: "a", unitCents: "1", qty: "2" });
+  assert.deepEqual(decodeLineItem({ sku: "a", unitCents: "1", qty: "2", extra: 1 }), item);
+});
+
+test("decoders reject malformed input with the JSON path", () => {
+  const bad: [rt.Codec<unknown>, unknown, string][] = [
+    [LineItemCodec as rt.Codec<unknown>, { sku: "a", unitCents: 1, qty: "2" }, "$.unitCents: expected a Nat as a string of decimal digits, got the number 1"],
+    [LineItemCodec as rt.Codec<unknown>, { sku: "a", qty: "2" }, `$: missing field "unitCents"`],
+    [LineItemCodec as rt.Codec<unknown>, [], "$: expected a LineItem (an object), got an array"],
+    [rt.listCodec(LineItemCodec) as rt.Codec<unknown>, [{ sku: "a", unitCents: "1", qty: "-2" }], `$[0].qty: expected a Nat as a string of decimal digits, got the string "-2"`],
+    [rt.natCodec as rt.Codec<unknown>, "007", `$: expected a Nat as a string of decimal digits, got the string "007"`],
+    [rt.intCodec as rt.Codec<unknown>, "-0", `$: expected an Int as a string of decimal digits, got the string "-0"`],
+    [rt.uintCodec(8) as rt.Codec<unknown>, "256", "$: 256 is out of range for UInt8"],
+    [ShapeCodec as rt.Codec<unknown>, { tag: "square" }, `$.tag: expected a constructor of Shape ("circle", "rect", "empty"), got the string "square"`],
+    [ShapeCodec as rt.Codec<unknown>, { tag: "rect", w: "1" }, `$: missing field "h"`],
+    [TierCodec as rt.Codec<unknown>, "platinum", `$: expected a constructor of Tier ("basic", "silver", "gold"), got the string "platinum"`],
+    [rt.charCodec as rt.Codec<unknown>, "ab", `$: expected a Char (a string of one code point), got the string "ab"`],
+    [rt.charCodec as rt.Codec<unknown>, "\uD800", `$: expected a Char (a string of one code point), got the string "\\ud800"`],
+    [rt.stringCodec as rt.Codec<unknown>, "x\uDC00", "$: a string with a lone surrogate is not a Lean String"],
+    [rt.prodCodec(rt.natCodec, rt.natCodec) as rt.Codec<unknown>, ["1"], "$: expected a pair (an array of 2 elements), got an array"],
+    [rt.setCodec(rt.natCodec) as rt.Codec<unknown>, ["1", "1"], "$: duplicate element in a set"],
+    [rt.mapCodec(rt.natCodec, rt.boolCodec) as rt.Codec<unknown>, [["1", true], ["2"]], "$[1]: expected a [key, value] pair, got an array"],
+    [rt.exceptCodec(rt.stringCodec, rt.natCodec) as rt.Codec<unknown>, { okay: "1" }, `$: expected {"ok": ...} or {"error": ...}, got an object`],
+    [rt.optionCodec(rt.unitCodec) as rt.Codec<unknown>, {}, `$: missing field "some"`],
+    [paxosC.PacketCodec as rt.Codec<unknown>, { src: "0", dst: "1", msg: { tag: "promise", b: { round: "1", node: "x" }, accepted: null } },
+      `$.msg.b.node: expected a Nat as a string of decimal digits, got the string "x"`],
+  ];
+  for (const [codec, j, message] of bad) {
+    assert.throws(() => codec.decode(j), (e: unknown) => {
+      assert.ok(e instanceof rt.DecodeError);
+      assert.equal(e.message, message);
+      return true;
+    }, JSON.stringify(j));
+  }
+});

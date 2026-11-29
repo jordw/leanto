@@ -1,0 +1,19 @@
+{
+  // --ts-imports bare: extensionless specifiers, as a bundler (Vite,
+  // webpack, esbuild) or `tsc` with bundler resolution reads them.
+  "compilerOptions": {
+    "target": "es2022",
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "verbatimModuleSyntax": true,
+    "noEmit": true,
+    "types": ["node"],
+    "typeRoots": ["/opt/node/lib/node_modules/@types"]
+  },
+  "include": ["**/*.ts"]
+}

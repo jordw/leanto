@@ -9,7 +9,8 @@
 #      tests/vectors/*.json, shared by both languages) must match what is
 #      committed
 #   3. tsc (strict) over the generated code and the TS tests
-#   4. the TS behaviour tests (node --test)
+#   4. the TS behaviour tests (node --test); each --ts-imports style
+#      compiled with a matching tsconfig (tests/imports/run.sh)
 #   5. ruby -wc (syntax, no warnings) over the generated Ruby
 #   6. the Ruby behaviour tests (Minitest, with warnings on)
 #   7. Go: generated code (tests/go/gen) is gofmt-clean
@@ -110,6 +111,9 @@ dev tsc -p tests/ts/tsconfig.json
 
 echo "== node --test"
 dev node --test "tests/ts/*.test.ts"
+
+echo "== ts import styles (tests/imports/run.sh)"
+dev sh tests/imports/run.sh "$rel"
 
 echo "== ruby -wc"
 # `ruby -wc` exits 0 on warnings: fail on any output on stderr

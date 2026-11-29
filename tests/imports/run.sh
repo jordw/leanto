@@ -1,0 +1,29 @@
+#!/bin/sh
+# Check each `--ts-imports` style with a matching setup (run in the dev
+# container from the repo root by bin/test): `run.sh <scratch dir>`.
+#   ts   is tests/ts (allowImportingTsExtensions, node --test strips types)
+#   bare tsc --noEmit, moduleResolution bundler
+#   js   tsc emit with nodenext, then node runs the emitted JavaScript
+set -eu
+tmp="$1"
+here="$(dirname "$0")"
+for style in bare js; do
+  d="$tmp/imports-$style"
+  rm -rf "$d"; mkdir -p "$d"
+  lake exe leanto gen Fixtures --to ts --out "$d/gen" --ts-imports "$style" > /dev/null
+  if grep -rq 'from "[^"]*\.ts";' "$d/gen"; then echo "$style: a .ts specifier is left"; exit 1; fi
+  spec=""; [ "$style" = js ] && spec=".js"
+  sed "s/__SPEC__/$spec/" "$here/main.ts" > "$d/main.ts"
+  if [ "$style" = bare ]; then
+    cp "$here/bundler.tsconfig.json" "$d/tsconfig.json"
+    tsc -p "$d/tsconfig.json"
+    echo "bare: tsc --noEmit (bundler) ok"
+  else
+    cp "$here/node16.tsconfig.json" "$d/tsconfig.json"
+    echo '{ "type": "module" }' > "$d/package.json"
+    tsc -p "$d/tsconfig.json"
+    out="$(node "$d/out/main.js")"
+    [ "$out" = "subtotal 752" ] || { echo "js: node printed: $out"; exit 1; }
+    echo "js: tsc emit (nodenext) + node ok: $out"
+  fi
+done

@@ -1,0 +1,186 @@
+import Lean
+import Std.Data.HashMap
+import Std.Data.HashSet
+
+/-!
+# The JSON encoding, in Lean (docs/design.md §3.5)
+
+`Leanto.EncodeJson α` writes a value as JSON text, the encoding that the
+generated codecs read and write (TS: `<Module>.codec.ts`), character for
+character as `JSON.stringify` writes it: no whitespace, fields in
+declaration order, strings escaped as `JSON.stringify` does.
+
+```lean
+deriving instance Leanto.EncodeJson for LineItem   -- or `deriving Leanto.EncodeJson`
+#eval Leanto.encodeJson ({ sku := "a", unitCents := 250, qty := 3 } : LineItem)
+-- {"sku":"a","unitCents":"250","qty":"3"}
+```
+
+- `Nat`/`Int`/`UIntN` are strings of decimal digits; `Bool` is a boolean;
+  `String` and `Char` are strings; `Unit` is `null`.
+- A structure is an object keyed by its field names; an enum-like inductive
+  (no parameters, no constructor with a field) is its constructor's name;
+  any other inductive is `{"tag": "<ctor>", <fields>}`. Proof fields are
+  left out. A field named `tag` is written `tag_` (as in the generated TS).
+- `Option α` is `null` or the value, boxed as `{"some": v}` when `α`'s own
+  encoding can be `null` (`Unit`, `Option`).
+- `Except ε α` is `{"ok": v}` / `{"error": e}`; `α × β` a 2-element array;
+  `List`/`Array` arrays.
+- `Std.HashMap` is an array of `[key, value]` pairs and `Std.HashSet` an
+  array of elements, sorted by the JSON text of the key (code point order),
+  so equal maps give equal text. (Generated code represents `HashSet α` and
+  `HashMap α Unit` alike and encodes both as a set: in Lean, use `HashSet`.)
+
+This is what the TS codecs are tested against (tests/vectors/Codecs.lean).
+-/
+
+namespace Leanto
+
+class EncodeJson (α : Type u) where
+  encodeJson : α → String
+  /-- Whether the encoding can be `null`: an `Option` of `α` then boxes `some`. -/
+  nullable : Bool := false
+
+export EncodeJson (encodeJson)
+
+namespace EncodeJson
+
+def hex4 (n : Nat) : String :=
+  let ds := Nat.toDigits 16 n
+  String.ofList (List.replicate (4 - ds.length) '0' ++ ds)
+
+/-- A JSON string literal, escaped as `JSON.stringify` escapes it. -/
+def str (s : String) : String :=
+  "\"" ++ String.join (s.toList.map fun c =>
+    match c with
+    | '"' => "\\\"" | '\\' => "\\\\" | '\n' => "\\n" | '\r' => "\\r" | '\t' => "\\t"
+    | '\x08' => "\\b" | '\x0c' => "\\f"
+    | c => if c.toNat < 0x20 then "\\u" ++ hex4 c.toNat else c.toString) ++ "\""
+
+def arr (xs : List String) : String := "[" ++ ",".intercalate xs ++ "]"
+
+/-- `"key":value` pairs as an object. -/
+def obj (kvs : List (String × String)) : String :=
+  "{" ++ ",".intercalate (kvs.map fun (k, v) => str k ++ ":" ++ v) ++ "}"
+
+def sorted (xs : List (String × String)) : List (String × String) :=
+  (xs.toArray.qsort (fun a b => a.1 < b.1)).toList
+
+instance : EncodeJson Nat := ⟨fun n => str (toString n), false⟩
+instance : EncodeJson Int := ⟨fun n => str (toString n), false⟩
+instance : EncodeJson UInt8 := ⟨fun n => str (toString n.toNat), false⟩
+instance : EncodeJson UInt16 := ⟨fun n => str (toString n.toNat), false⟩
+instance : EncodeJson UInt32 := ⟨fun n => str (toString n.toNat), false⟩
+instance : EncodeJson UInt64 := ⟨fun n => str (toString n.toNat), false⟩
+instance : EncodeJson USize := ⟨fun n => str (toString n.toNat), false⟩
+instance : EncodeJson Bool := ⟨fun b => if b then "true" else "false", false⟩
+instance : EncodeJson String := ⟨str, false⟩
+instance : EncodeJson Char := ⟨fun c => str c.toString, false⟩
+instance : EncodeJson Unit := ⟨fun _ => "null", true⟩
+
+instance [EncodeJson α] : EncodeJson (List α) := ⟨fun xs => arr (xs.map encodeJson), false⟩
+instance [EncodeJson α] : EncodeJson (Array α) := ⟨fun xs => arr (xs.toList.map encodeJson), false⟩
+
+instance [inst : EncodeJson α] : EncodeJson (Option α) where
+  encodeJson
+    | none => "null"
+    | some a => if inst.nullable then obj [("some", encodeJson a)] else encodeJson a
+  nullable := true
+
+instance [EncodeJson ε] [EncodeJson α] : EncodeJson (Except ε α) :=
+  ⟨fun | .ok a => obj [("ok", encodeJson a)] | .error e => obj [("error", encodeJson e)], false⟩
+
+instance [EncodeJson α] [EncodeJson β] : EncodeJson (α × β) :=
+  ⟨fun (a, b) => arr [encodeJson a, encodeJson b], false⟩
+
+instance [BEq κ] [Hashable κ] [EncodeJson κ] [EncodeJson ν] : EncodeJson (Std.HashMap κ ν) :=
+  ⟨fun m => arr <| (sorted (m.toList.map fun (k, v) => (encodeJson k, encodeJson v))).map
+    fun (k, v) => arr [k, v], false⟩
+
+instance [BEq α] [Hashable α] [EncodeJson α] : EncodeJson (Std.HashSet α) :=
+  ⟨fun s => arr <| (sorted (s.toList.map fun a => (encodeJson a, ""))).map (·.1), false⟩
+
+end EncodeJson
+
+/-! ## `deriving Leanto.EncodeJson` -/
+
+namespace EncodeJson.Deriving
+
+open Lean Elab Command Term Meta Deriving
+
+/-- The JSON key of a field: `tag` is `tag_` (the discriminant of unions). -/
+def key (n : Name) : String :=
+  let s := n.eraseMacroScopes.toString
+  if s == "tag" then "tag_" else s
+
+def mkBody (ctx : Deriving.Context) (header : Header) (indVal : InductiveVal) : TermElabM Term := do
+  let auxFun := mkIdent ctx.auxFunNames[0]!
+  let isStruct := isStructure (← getEnv) indVal.name
+  -- fields that are not proofs, per constructor
+  let mut ctors : Array (Name × Array (Option (Ident × Name × Expr))) := #[]
+  for ctorName in indVal.ctors do
+    let ctorInfo ← getConstInfoCtor ctorName
+    let fs ← forallTelescopeReducing ctorInfo.type fun xs _ => do
+      let mut fs := #[]
+      for i in *...ctorInfo.numFields do
+        let x := xs[indVal.numParams + i]!
+        let d ← x.fvarId!.getDecl
+        if (← isProof x) || (← isType x) then fs := fs.push none
+        else fs := fs.push (some (mkIdent (← mkFreshUserName `a), d.userName, d.type))
+      return fs
+    ctors := ctors.push (ctorName, fs)
+  let isEnum := !isStruct && indVal.numParams == 0 && ctors.all (·.2.all (·.isNone))
+  let mut alts := #[]
+  for (ctorName, fs) in ctors do
+    let ctorStr := ctorName.eraseMacroScopes.getString!
+    let mut args := #[]
+    for _ in *...indVal.numParams do args := args.push (← `(_))
+    let mut parts : Array Term := #[]
+    for f in fs do
+      match f with
+      | none => args := args.push (← `(_))
+      | some (a, n, t) =>
+        args := args.push a
+        let v ← if t.isAppOf indVal.name then `($auxFun $a) else `(Leanto.encodeJson $a)
+        parts := parts.push (← `(($(quote (key n)), $v)))
+    let rhs ← if isEnum then `(Leanto.EncodeJson.str $(quote ctorStr))
+      else if isStruct then `(Leanto.EncodeJson.obj [$parts,*])
+      else `(Leanto.EncodeJson.obj (("tag", Leanto.EncodeJson.str $(quote ctorStr)) :: [$parts,*]))
+    let pat ← `(@$(mkIdent ctorName):ident $args:term*)
+    let mut pats := #[]
+    for _ in *...indVal.numIndices do pats := pats.push (← `(_))
+    pats := pats.push pat
+    alts := alts.push (← `(Lean.Parser.Term.matchAltExpr| | $[$pats],* => $rhs:term))
+  let discrs ← mkDiscrs header indVal
+  `(match $[$discrs],* with $alts:matchAlt*)
+
+open TSyntax.Compat in
+def mkInstance (declName : Name) : TermElabM (Array Command) := do
+  let ctx ← mkContext ``EncodeJson "encodeJson" declName
+  let indVal := ctx.typeInfos[0]!
+  let header ← mkHeader ``EncodeJson 1 indVal
+  let body ← mkBody ctx header indVal
+  let auxFun := mkIdent ctx.auxFunNames[0]!
+  let binders := header.binders
+  let fn ← if ctx.usePartial || indVal.isRec then
+      `(partial def $auxFun:ident $binders:bracketedBinder* : String := $body:term)
+    else `(def $auxFun:ident $binders:bracketedBinder* : String := $body:term)
+  let argNames ← mkInductArgNames indVal
+  let ibinders := (← mkImplicitBinders argNames) ++ (← mkInstImplicitBinders ``EncodeJson indVal argNames)
+  let indType ← mkInductiveApp indVal argNames
+  let inst ← `(instance $(mkIdent ctx.instName):ident $ibinders:implicitBinder* :
+      Leanto.EncodeJson $indType := { encodeJson := $auxFun })
+  return #[fn, inst]
+
+def handler (declNames : Array Name) : CommandElabM Bool := do
+  if declNames.size > 0 && (← declNames.allM isInductive) then
+    for n in declNames do
+      for cmd in ← liftTermElabM (mkInstance n) do elabCommand cmd
+    return true
+  return false
+
+initialize registerDerivingHandler ``EncodeJson handler
+
+end EncodeJson.Deriving
+
+end Leanto
