@@ -388,6 +388,22 @@ Always rejected in exported code and its dependencies, with a located error:
 `IO`, `ST`, `Float` (money must be `Int` cents or fixed-point), `sorry`.
 Proofs and `Prop`-typed arguments are erased.
 
+The errors come at elaboration time (`Leanto/Check.lean`): `@[leanto]` is
+applied after compilation (`applicationTime := .afterCompilation`, so the
+compiler's stored LCNF, which the do-block fallback needs, exists) and runs
+`Lower.lowerRoots` on the tagged declaration. Each `LowerError` is logged at
+the attribute with `leanto gen`'s message (`LowerError.body`; for a
+dependency, `needed by` names the tagged declaration). The tag is still
+added, so `leanto dump-ir` reports the same errors. Cost: an environment
+extension remembers the functions already lowered in the file, and the
+`@[leanto]` declarations of imported modules are skipped (checked when they
+were built), so each function is lowered once per module: 0.1–0.25 s per
+file on Examples/Paxos, Raft and Fixtures/Collections. Options:
+`leanto.check` (default true), `leanto.check.warn` (warnings, not errors).
+The hook is installed by importing `Leanto.Check` (so by `import Leanto`);
+a module importing only `Leanto.Attr`, like the corpus, gets the tag alone.
+`Fixtures/Unsupported.lean` checks the diagnostics with `#guard_msgs`.
+
 ### 3.7 Effects (M4): workflows as data
 
 Most app behaviour is workflows that interleave logic and IO. Lean code never
@@ -553,7 +569,7 @@ first three.
 | M2 pure functions + conformance | **mostly done**: pure functions, runtimes for §3.4, Lean-computed vectors (Paxos, Raft, Semantics) replayed in all six languages, differential corpus (VERINA). **Not done**: `leanto vectors` (vectors from random inputs per exported function) |
 | M3 `Except`/`Id` do-blocks | **done, first cut**: `let mut`, `for`, early `return`, `Except` lowered to loops/results (findings.md, "Do-blocks") |
 | M4 `Step` workflows | **not started** |
-| M5 the agent loop | **partly**: Specs/Proofs for Paxos and Raft and the axiom check exist; no Specs↔Proofs pairing check, adapters, schema check, `leanto replay`, PR summaries |
+| M5 the agent loop | **partly**: elaboration-time `@[leanto]` checks, Specs↔Proofs pairing (`leanto check`, also run by `lake build` in Proofs/Axioms.lean), PR summaries (`leanto summary`) done (2026-11-29); **not done**: adapters, schema check, `leanto replay`, the `CLAUDE.md` snippet, the typed/tested/proven tiers beyond "proved / tested only" |
 | (new) explorer | **done**: `leanto explore`, Paxos and Raft models, mutants |
 
 ### M0: frontend spike + Core IR (done 2026-11-27)
@@ -609,6 +625,29 @@ interpreters; trace-based vectors (given these responses, expect these requests)
 `Specs/` ↔ `Proofs/` check, `#print axioms` check, generated adapters + schema
 check against `db/schema.rb`, `leanto replay <incident.json>`, PR spec summary,
 a `CLAUDE.md` snippet for host repos.
+
+Status (2026-11-29), `Leanto/Specs.lean`, `Leanto/Summary.lean`:
+- A spec is a `def` of type `Prop` with a `Spec` namespace component, in a
+  spec module; its proof is any theorem whose type is exactly that constant.
+  `Prop`-valued functions (`Equiv a b`) are helpers, not specs.
+- `leanto check <Module|Dir>...` (`leanto check Specs Proofs`; a directory
+  means every module in it) lists each spec as proved, `sorry`, non-standard
+  axioms or missing, plus any theorem of the given modules that uses
+  `sorryAx` or a non-standard axiom; exit 1 on any problem. A spec checked
+  only by tests (the "tested" tier) is marked `@[leanto_unproved]`
+  (`Specs.Semver.parsePrint`): listed, not a failure. bin/test runs it.
+- `#leanto_check_specs Specs Proofs` runs the same check in
+  `Proofs/Axioms.lean`, replacing its hand-maintained
+  `#assert_standard_axioms` list. Both stay: the command keeps `lake build`
+  failing on a `sorry` (no extra step to forget), the CLI gives the
+  per-spec listing and the summary. Proof files must still be imported in
+  Proofs/Axioms.lean; `leanto check Specs Proofs` does not depend on that.
+- `leanto summary <Module|Dir>...`: Markdown for a PR description. Per spec
+  module, its heading and the sentences of its module doc that state
+  assumptions (a heuristic: paragraphs, list items or sentences mentioning
+  "assumption"); per spec, status, proof name, docstring, the statement
+  pretty-printed inside its namespace, and non-standard axioms (the
+  standard ones are listed once at the top).
 
 ## 7. Decisions log
 - Name: **leanto** (Lean *to* X). Packages planned: `leanto`, `leanto-ts`,
