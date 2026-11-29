@@ -96,3 +96,9 @@ RUN arch="$(dpkg --print-architecture)"; case "$arch" in amd64) arch=x86_64;; ar
  && npm cache clean --force \
  && python --version && pytest --version && pyright --version
 # --- end python ---
+
+# Mount points for bin/dev's volumes. A fresh named volume copies the
+# directory's ownership and mode from the image, so these must exist and be
+# writable by any UID (bin/dev runs as the host user; CI starts with no volumes).
+RUN mkdir -p /elan/toolchains /opt/cargo/registry \
+ && chmod a+rwX /elan/toolchains /opt/cargo/registry

@@ -298,8 +298,9 @@ output directory.
 file written next to the code, so there is no package to install. Files
 start with `@generated`; mark the directories as generated (e.g.
 `.gitattributes`: `app/logic/generated/** linguist-generated`) and never edit
-them by hand. `gen` overwrites files but does not delete them, so
-regenerate into an emptied directory, e.g. with a `bin/logic` script:
+them by hand. `gen` records what it wrote in `<out>/.leanto-files` (commit
+it too) and on the next run removes the files it wrote before but no longer
+generates; files it did not write are left alone. A `bin/logic` script:
 
 ```sh
 #!/bin/sh
@@ -307,7 +308,6 @@ regenerate into an emptied directory, e.g. with a `bin/logic` script:
 set -eu
 cd "$(dirname "$0")/../logic"
 lake build
-rm -rf ../app/logic/generated ../app/javascript/logic
 lake exe leanto gen Billing --to rb --out ../app/logic/generated
 lake exe leanto gen Billing --to ts --out ../app/javascript/logic
 ```
@@ -359,8 +359,8 @@ package in `lake-manifest.json`) and the toolchain (`LEAN_SYSROOT`, or `lean
 and refuses a project whose `lean-toolchain` names another Lean version.
 
 **Not yet:** no tags or published binaries; runtime packages (manifests are
-in `runtime/*/`, unpublished); one `--to` per run; `gen` does not remove stale
-files; JSON codecs for passing values between processes.
+in `runtime/*/`, unpublished); one `--to` per run; JSON codecs outside
+TypeScript.
 
 ## Examples
 
@@ -611,7 +611,7 @@ type's `default`, as Lean does.
 Also: nested and mutual inductive types (trees whose nodes hold lists of
 children), dependent types (`Fin n`, `Vector α n`), nested `Option` in
 TypeScript/Ruby/Python, deep non-tail recursion (host stack limits), and
-JSON codecs for passing values between processes. `Float`, `IO` and `partial`
+JSON codecs outside TypeScript. `Float`, `IO` and `partial`
 definitions are excluded on purpose: effects belong in your app.
 
 Performance: append-heavy loops can be quadratic in the garbage-collected
@@ -678,7 +678,8 @@ conformance vectors.
 - Close the remaining corpus gaps: iteration over hash maps in Lean's order
   (or a sorted-order alternative), and a general specialisation of
   monadic library code to `Id` (today a few such functions are mapped natively).
-- JSON codecs, so generated types can cross process and language boundaries.
+- JSON codecs in Ruby, Python, Java, Go and Rust (TypeScript has them), so
+  generated types can cross process and language boundaries.
 - Effects as data (`Step` workflows), so multi-step workflows with I/O can be
   written and proved in Lean while the app performs the I/O.
 - The agent loop: checks that every spec has a proof, spec summaries in PRs,

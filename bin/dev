@@ -4,9 +4,14 @@
 #   bin/dev lake exe leanto list Examples.Billing
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
-image=leanto-dev
+# The image is tagged with a checksum of docker/, so editing the Dockerfile
+# builds a new image instead of silently reusing a stale one.
+# LEANTO_DEV_IMAGE overrides it (CI builds the image itself).
+sum="$(find "$root/docker" -type f | LC_ALL=C sort | xargs cat | cksum | cut -d' ' -f1)"
+image="${LEANTO_DEV_IMAGE:-leanto-dev:$sum}"
 
 if ! docker image inspect "$image" >/dev/null 2>&1; then
+  echo "bin/dev: building $image (docker/ changed or first run; a few minutes)" >&2
   docker build -q -t "$image" "$root/docker" >/dev/null
 fi
 

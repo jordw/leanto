@@ -569,8 +569,14 @@ where
     if iv.numIndices > 0 then throwError "indexed inductive types are not supported: `{n}`"
     if iv.all.length > 1 || iv.isNested then
       throwError "mutual and nested inductive types are not supported yet: `{n}`"
-    -- reserve the name (recursive types refer to themselves)
+    -- reserve the name (recursive types refer to themselves); undone on error
     modify fun s => { s with types := s.types.insert n default }
+    try ensureTypeBody n iv
+    catch e =>
+      modify fun s => { s with types := s.types.erase n }
+      throw e
+  ensureTypeBody (n : Name) (iv : InductiveVal) : M Unit := do
+    let env ← getEnv
     let mut params : List String := []
     let mut ctors : List (Name × List (Option String)) := []
     let mut irCtors : List Ctor := []
@@ -578,9 +584,13 @@ where
       let some (.ctorInfo cv) := env.find? c | throwError "constructor `{c}` not found"
       let ty ← Meta.MetaM.run' (toLCNFType cv.type)
       let (ps, fields) ← ctorFields cv.numParams ty
+      checkDistinct s!"fields of `{if iv.ctors.length == 1 then n else c}`"
+        (fields.filterMap id |>.map fun (o, f) => (o, f.name))
       params := ps
-      ctors := ctors ++ [(c, fields.map (·.map (·.name)))]
-      irCtors := irCtors ++ [{ name := localBase (Name.mkSimple c.getString!), fields := fields.filterMap id }]
+      ctors := ctors ++ [(c, fields.map (·.map (·.2.name)))]
+      irCtors := irCtors ++ [{ name := localBase (Name.mkSimple c.getString!), fields := fields.filterMap (·.map (·.2)) }]
+    checkDistinct s!"constructors of `{n}`"
+      (iv.ctors.map fun c => (Name.mkSimple c.getString!, localBase (Name.mkSimple c.getString!)))
     let isStruct := isStructure env n
     let isEnum := !isStruct && params.isEmpty && irCtors.all (·.fields.isEmpty)
     let decl :=
@@ -590,11 +600,27 @@ where
     modify fun s => { s with
       types := s.types.insert n { decl, numParams := iv.numParams, ctors, isStruct, isEnum }
       typeOrder := s.typeOrder.push n }
-  /-- Type parameter names and fields (`none` = proof) of a constructor type. -/
-  ctorFields (numParams : Nat) (ty : Expr) : M (List String × List (Option Field)) := do
+  /-- Generated code names fields and constructors by `localBase` of their
+  Lean names, which is not injective (`a'` and `a_` are both `a_`), and the
+  backends then convert case (`fooBar` and `foo_bar` are both `foo_bar` in
+  Ruby, Python and Rust, `FooBar` in Go). Reject a type where two of them
+  would collide: equal once underscores are dropped and case is ignored. -/
+  checkDistinct (what : String) (names : List (Name × String)) : M Unit := do
+    let key (s : String) : String := String.ofList (s.toList.filter (· != '_') |>.map Char.toLower)
+    let mut seen : Std.HashMap String (Name × String) := {}
+    for (orig, ir) in names do
+      if let some (prev, prevIr) := seen[key ir]? then
+        if prevIr == ir then
+          throwError "{what}: `{prev}` and `{orig}` would both be named `{ir}` in generated code; rename one of them"
+        else
+          throwError "{what}: `{prev}` and `{orig}` differ only in case or underscores, which generated Ruby, Python, Rust and Go names do not keep apart; rename one of them"
+      seen := seen.insert (key ir) (orig, ir)
+  /-- Type parameter names and fields (`none` = proof, else the Lean name and
+  the field) of a constructor type. -/
+  ctorFields (numParams : Nat) (ty : Expr) : M (List String × List (Option (Name × Field))) := do
     let mut bvs : List String := []
     let mut ps : List String := []
-    let mut fields : List (Option Field) := []
+    let mut fields : List (Option (Name × Field)) := []
     let mut e := ty
     let mut i := 0
     while true do
@@ -608,7 +634,7 @@ where
           fields := fields ++ [none]
           bvs := "_" :: bvs
         else
-          fields := fields ++ [some { name := localBase b, ty := ← lowerTy {} bvs d }]
+          fields := fields ++ [some (b, { name := localBase b, ty := ← lowerTy {} bvs d })]
           bvs := "_" :: bvs
         e := body
         i := i + 1
@@ -680,6 +706,12 @@ def bind (id : FVarId) (binder : Name) (ty : Ty) : FnM String := do
 def varOf (id : FVarId) : FnM IR.Expr := do
   match (← get).names[id]? with
   | some n => return .var n
+  | none => throwError "internal: unbound variable"
+
+/-- The generated name of a bound variable. -/
+def nameOf (id : FVarId) : FnM String := do
+  match (← get).names[id]? with
+  | some n => return n
   | none => throwError "internal: unbound variable"
 
 def tyOf (id : FVarId) : FnM Ty := do
@@ -954,7 +986,8 @@ partial def lowerCode (c : Code .pure) : FnM (List Stmt) := do
       lowerCode k
     | .proj ``Decidable _ s _ =>
       -- `Decidable` is a `Bool` at run time: `d # 0` is `d`
-      modify fun st => { st with names := st.names.insert decl.fvarId (st.names[s]?.getD "?"),
+      let n ← nameOf s
+      modify fun st => { st with names := st.names.insert decl.fvarId n,
                                  tys := st.tys.insert decl.fvarId .bool }
       lowerCode k
     | v =>
@@ -969,8 +1002,9 @@ partial def lowerCode (c : Code .pure) : FnM (List Stmt) := do
           | _ => none
         if let some s := src? then
           if let some n := (← get).names[s]? then
+            let t ← tyOf s
             modify fun st => { st with names := st.names.insert decl.fvarId n,
-                                       tys := st.tys.insert decl.fvarId (st.tys[s]?.getD .unit) }
+                                       tys := st.tys.insert decl.fvarId t }
             return (← lowerCode k)
         -- a fresh table, or the result of a (specialised) map operation on one
         if let some (kt, vt) := internalMapArgs? decl.type then
@@ -988,8 +1022,9 @@ partial def lowerCode (c : Code .pure) : FnM (List Stmt) := do
         if c == ``Std.HashMap.mk || c == ``Std.HashSet.mk then
           if let some (Arg.fvar s) := args[if c == ``Std.HashMap.mk then 4 else 3]? then
             if let some n := (← get).names[s]? then
+              let t ← tyOf s
               modify fun st => { st with names := st.names.insert decl.fvarId n,
-                                         tys := st.tys.insert decl.fvarId (st.tys[s]?.getD .unit) }
+                                         tys := st.tys.insert decl.fvarId t }
               return (← lowerCode k)
       let e ← lowerLetValue v
       -- name the operation whose result has the unsupported type
@@ -1137,7 +1172,8 @@ partial def lowerCases (cs : Cases .pure) : FnM (List Stmt) := do
         if p.type.isErased then
           modify fun s => { s with erased := s.erased.insert p.fvarId }
         else
-          modify fun s => { s with names := s.names.insert p.fvarId (s.names[cs.discr]?.getD "?"),
+          let n ← nameOf cs.discr
+          modify fun s => { s with names := s.names.insert p.fvarId n,
                                    tys := s.tys.insert p.fvarId .bool }
       lowerCode k
     | none => branch ``Decidable.intro
