@@ -2,6 +2,7 @@ import Leanto.Attr
 import Leanto.Impl
 import Leanto.IR
 import Leanto.Lower
+import Leanto.Check
 import Leanto.Backend.TS
 import Leanto.Backend.Ruby
 import Leanto.Backend.Rust
