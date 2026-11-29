@@ -98,6 +98,37 @@ set_option leanto.check.warn true in
   | some (some s) => s.length
   | _ => 0
 
+/-- Field and constructor names that would collide in generated code. -/
+structure Primes where
+  a' : Nat
+  a_ : Nat
+
+/--
+error: fields of `Fixtures.Unsupported.Primes`: `a'` and `a_` would both be named `a_` in generated code; rename one of them
+  in `Fixtures.Unsupported.primesSum`
+-/
+#guard_msgs in
+@[leanto] def primesSum (p : Primes) : Nat := p.a' + 2 * p.a_
+
+inductive PrimeCtors where
+  | x' | x_
+
+/--
+error: constructors of `Fixtures.Unsupported.PrimeCtors`: `x'` and `x_` would both be named `x_` in generated code; rename one of them
+  in `Fixtures.Unsupported.isX`
+-/
+#guard_msgs in
+@[leanto] def isX (c : PrimeCtors) : Bool := match c with | .x' => true | .x_ => false
+
+/--
+error: fields of `Fixtures.Unsupported.CaseFields`: `fooBar` and `foo_bar` differ only in case or underscores, which generated Ruby, Python, Rust and Go names do not keep apart; rename one of them
+  in `Fixtures.Unsupported.CaseFields`
+-/
+#guard_msgs in
+@[leanto] structure CaseFields where
+  fooBar : Nat
+  foo_bar : Nat
+
 #guard_msgs in
 set_option leanto.check false in
 /-- `leanto.check false`: no check here (`leanto gen` still fails). -/

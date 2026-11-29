@@ -1,5 +1,9 @@
+Fixtures/Unsupported.lean:128:1: error: fields of `Fixtures.Unsupported.CaseFields`: `fooBar` and `foo_bar` differ only in case or underscores, which generated Ruby, Python, Rust and Go names do not keep apart; rename one of them
+  in `Fixtures.Unsupported.CaseFields`
 Fixtures/Unsupported.lean:22:1: error: type depends on a value (dependent types are not supported)
   in `Fixtures.Unsupported.finVal`
+Fixtures/Unsupported.lean:121:1: error: constructors of `Fixtures.Unsupported.PrimeCtors`: `x'` and `x_` would both be named `x_` in generated code; rename one of them
+  in `Fixtures.Unsupported.isX`
 Fixtures/Unsupported.lean:72:1: error: `Std.HashMap` with keys of type `Fixtures.Unsupported.Key` is not supported yet: generated maps compare keys by value, so keys must be `Nat`, `Int`, `String`, `Char`, `Bool`, `UIntN`, or pairs, structures and enums of those
   in `Fixtures.Unsupported.keyed`
 Fixtures/Unsupported.lean:49:1: error: `Std.HashMap.toList` is not supported: its result depends on the order of the map's entries, which comes from Lean's hash table layout. Iterate over a list of the keys instead (e.g. `peers.map (m.getD · d)`), or only use the list in ways that ignore its order (`HashSet.ofList (m.keys.map f)`, `length`, `any`, `all`, `contains`)
@@ -8,9 +12,11 @@ Fixtures/Unsupported.lean:38:1: error: `Option` of `Option Nat` is not supported
   in `Fixtures.Unsupported.nested`
 Fixtures/Unsupported.lean:95:1: error: `Option` of `Option String` is not supported yet: generated code represents `none` as `null`, so the nesting would collapse
   in `Fixtures.Unsupported.nestedWarn`
+Fixtures/Unsupported.lean:111:1: error: fields of `Fixtures.Unsupported.Primes`: `a'` and `a_` would both be named `a_` in generated code; rename one of them
+  in `Fixtures.Unsupported.primesSum`
 Fixtures/Unsupported.lean:57:1: error: `Std.HashSet.toList` is not supported: its result depends on the order of the entries, which comes from Lean's hash table layout (not reproduced by the generated code). Keep a list of the keys alongside the map or set instead
   in `Fixtures.Unsupported.setElems`
-Fixtures/Unsupported.lean:103:1: error: type depends on a value (dependent types are not supported)
+Fixtures/Unsupported.lean:134:1: error: type depends on a value (dependent types are not supported)
   in `Fixtures.Unsupported.unchecked`
 Fixtures/Unsupported.lean:76:1: error: `Std.HashMap.toList` is not supported: its result depends on the order of the map's entries, which comes from Lean's hash table layout. Iterate over a list of the keys instead (e.g. `peers.map (m.getD · d)`), or only use the list in ways that ignore its order (`HashSet.ofList (m.keys.map f)`, `length`, `any`, `all`, `contains`)
   in `Fixtures.Unsupported.entriesOf`
