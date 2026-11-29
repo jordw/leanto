@@ -490,3 +490,252 @@ export function toNumber(b: bigint): number {
   }
   return Number(b);
 }
+
+// ---------------------------------------------------------------------------
+// JSON codecs (docs/design.md §3.5). `leanto gen --to ts` writes a
+// `<Module>.codec.ts` next to each module with a `Codec` per type; these are
+// the codecs of the builtin types they are built from.
+
+/** A JSON value, as `JSON.parse` returns and `JSON.stringify` accepts. */
+export type Json = null | boolean | number | string | readonly Json[] | { readonly [key: string]: Json };
+
+/** Encodes values of `T` as JSON and decodes them back, validating. */
+export interface Codec<T> {
+  encode(v: T): Json;
+  /** Throws a `DecodeError` naming the JSON path (`$.items[2].qty`) of the
+  first malformed value. `path` is the path of `j` itself (default `$`). */
+  decode(j: unknown, path?: string): T;
+  /** Whether `encode` can give `null` (`Unit`, `Option`): an `Option` of
+  such a type boxes `some` as `{"some": ...}`. */
+  readonly nullable?: true;
+}
+
+/** Malformed JSON given to a decoder. */
+export class DecodeError extends Error {
+  /** JSON path of the malformed value, `$` being the whole document. */
+  readonly path: string;
+  constructor(path: string, message: string) {
+    super(`${path}: ${message}`);
+    this.name = "DecodeError";
+    this.path = path;
+  }
+}
+
+function describe(j: unknown): string {
+  if (j === undefined) return "nothing";
+  if (Array.isArray(j)) return "an array";
+  if (j === null) return "null";
+  if (typeof j === "string") return `the string ${JSON.stringify(j.length > 40 ? j.slice(0, 40) + "…" : j)}`;
+  if (typeof j === "object") return "an object";
+  return `the ${typeof j} ${String(j)}`;
+}
+
+function fail(path: string, expected: string, j: unknown): never {
+  throw new DecodeError(path, `expected ${expected}, got ${describe(j)}`);
+}
+
+/** `path` extended by an object key. */
+export function keyPath(path: string, key: string): string {
+  return /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(key) ? `${path}.${key}` : `${path}[${JSON.stringify(key)}]`;
+}
+
+function decodeBig(j: unknown, path: string, what: string, signed: boolean): bigint {
+  if (typeof j !== "string" || !(signed ? /^(0|-?[1-9][0-9]*)$/ : /^(0|[1-9][0-9]*)$/).test(j)) {
+    fail(path, `${what} as a string of decimal digits`, j);
+  }
+  return BigInt(j);
+}
+
+/** `Nat`: a string of decimal digits, `"0"` or without leading zeros. */
+export const natCodec: Codec<bigint> = {
+  encode: (v) => v.toString(),
+  decode: (j, path = "$") => decodeBig(j, path, "a Nat", false),
+};
+
+/** `Int`: a string of decimal digits with an optional `-` (never `"-0"`). */
+export const intCodec: Codec<bigint> = {
+  encode: (v) => v.toString(),
+  decode: (j, path = "$") => decodeBig(j, path, "an Int", true),
+};
+
+const uintCodecs = new Map<number, Codec<bigint>>();
+
+/** `UInt8`…`UInt64`, `USize`: like `Nat`, below `2^bits`. */
+export function uintCodec(bits: number): Codec<bigint> {
+  let c = uintCodecs.get(bits);
+  if (c === undefined) {
+    const bound = 1n << BigInt(bits);
+    c = {
+      encode: (v) => v.toString(),
+      decode: (j, path = "$") => {
+        const n = decodeBig(j, path, `a UInt${bits}`, false);
+        if (n >= bound) throw new DecodeError(path, `${n} is out of range for UInt${bits}`);
+        return n;
+      },
+    };
+    uintCodecs.set(bits, c);
+  }
+  return c;
+}
+
+export const boolCodec: Codec<boolean> = {
+  encode: (v) => v,
+  decode: (j, path = "$") => typeof j === "boolean" ? j : fail(path, "a boolean", j),
+};
+
+/** Lean strings are Unicode scalar values: a lone surrogate is rejected. */
+export const stringCodec: Codec<string> = {
+  encode: (v) => v,
+  decode: (j, path = "$") => {
+    if (typeof j !== "string") fail(path, "a string", j);
+    if (/[\uD800-\uDFFF]/u.test(j)) throw new DecodeError(path, "a string with a lone surrogate is not a Lean String");
+    return j;
+  },
+};
+
+/** `Char`: a string of exactly one code point (not a surrogate). */
+export const charCodec: Codec<string> = {
+  encode: (v) => v,
+  decode: (j, path = "$") => {
+    if (typeof j !== "string") fail(path, "a Char (a string of one code point)", j);
+    const cp = j.codePointAt(0);
+    if (cp === undefined || j.length !== (cp > 0xffff ? 2 : 1) || (cp >= 0xd800 && cp <= 0xdfff)) {
+      fail(path, "a Char (a string of one code point)", j);
+    }
+    return j;
+  },
+};
+
+/** `Unit`: `null`. */
+export const unitCodec: Codec<undefined> = {
+  encode: () => null,
+  decode: (j, path = "$") => j === null ? undefined : fail(path, "null (Unit)", j),
+  nullable: true,
+};
+
+/** `List α` / `Array α`: a JSON array. */
+export function listCodec<A>(a: Codec<A>): Codec<readonly A[]> {
+  return {
+    encode: (v) => v.map((x) => a.encode(x)),
+    decode: (j, path = "$") => {
+      if (!Array.isArray(j)) fail(path, "an array", j);
+      return j.map((x: unknown, i) => a.decode(x, `${path}[${i}]`));
+    },
+  };
+}
+
+/** `Option α`: `null` for `none`; `some v` is `v`, or `{"some": v}` when
+`v`'s own encoding can be `null` (`Option (Option α)`, `Option Unit`). */
+export function optionCodec<A>(a: Codec<A>): Codec<A | null> {
+  if (a.nullable) {
+    return {
+      encode: (v) => v === null ? null : { some: a.encode(v) },
+      decode: (j, path = "$") => {
+        if (j === null) return null;
+        const o = decodeObject(j, path, `null or {"some": ...}`);
+        return decodeField(o, path, "some", a);
+      },
+      nullable: true,
+    };
+  }
+  return {
+    encode: (v) => v === null ? null : a.encode(v),
+    decode: (j, path = "$") => j === null ? null : a.decode(j, path),
+    nullable: true,
+  };
+}
+
+/** `Except ε α`: `{"ok": v}` or `{"error": e}`. */
+export function exceptCodec<E, A>(e: Codec<E>, a: Codec<A>): Codec<Except<E, A>> {
+  return {
+    encode: (v) => "ok" in v ? { ok: a.encode(v.ok) } : { error: e.encode(v.error) },
+    decode: (j, path = "$") => {
+      const o = decodeObject(j, path, `{"ok": ...} or {"error": ...}`);
+      if (Object.hasOwn(o, "ok")) return { ok: a.decode(o["ok"], keyPath(path, "ok")) };
+      if (Object.hasOwn(o, "error")) return { error: e.decode(o["error"], keyPath(path, "error")) };
+      return fail(path, `{"ok": ...} or {"error": ...}`, j);
+    },
+  };
+}
+
+/** `α × β`: a 2-element array. */
+export function prodCodec<A, B>(a: Codec<A>, b: Codec<B>): Codec<readonly [A, B]> {
+  return {
+    encode: (v) => [a.encode(v[0]), b.encode(v[1])],
+    decode: (j, path = "$") => {
+      if (!Array.isArray(j) || j.length !== 2) fail(path, "a pair (an array of 2 elements)", j);
+      return [a.decode(j[0], `${path}[0]`), b.decode(j[1], `${path}[1]`)] as const;
+    },
+  };
+}
+
+/** Sort encoded entries by the JSON text of their keys, in code point
+order, so that equal maps encode to the same text whatever their history. */
+function sortByKey<T>(entries: T[], key: (t: T) => Json): T[] {
+  const keyed = entries.map((t) => [JSON.stringify(key(t)), t] as const);
+  keyed.sort((x, y) => stringLt(x[0], y[0]) ? -1 : stringLt(y[0], x[0]) ? 1 : 0);
+  return keyed.map((x) => x[1]);
+}
+
+/** `Std.HashMap κ ν`: an array of `[key, value]` pairs, sorted by the JSON
+text of the key (Lean's iteration order is not reproduced, §3.4). Duplicate
+keys are rejected. */
+export function mapCodec<K, V>(k: Codec<K>, v: Codec<V>): Codec<ReadonlyMap<K, V>> {
+  return {
+    encode: (m) => sortByKey([...m].map(([x, y]) => [k.encode(x), v.encode(y)] as const), (e) => e[0]),
+    decode: (j, path = "$") => {
+      if (!Array.isArray(j)) fail(path, "an array of [key, value] pairs", j);
+      const kvs = j.map((e: unknown, i) => {
+        const p = `${path}[${i}]`;
+        if (!Array.isArray(e) || e.length !== 2) fail(p, "a [key, value] pair", e);
+        return [k.decode(e[0], `${p}[0]`), v.decode(e[1], `${p}[1]`)] as const;
+      });
+      const m = mapOfList(kvs);
+      if (m.size !== kvs.length) throw new DecodeError(path, "duplicate key in a map");
+      return m;
+    },
+  };
+}
+
+/** `Std.HashSet α` (a map to `Unit`): an array of the elements, sorted by
+their JSON text. Duplicates are rejected. */
+export function setCodec<K>(k: Codec<K>): Codec<ReadonlyMap<K, undefined>> {
+  return {
+    encode: (m) => sortByKey([...m.keys()].map((x) => k.encode(x)), (e) => e),
+    decode: (j, path = "$") => {
+      if (!Array.isArray(j)) fail(path, "an array (a set)", j);
+      const xs = j.map((e: unknown, i) => k.decode(e, `${path}[${i}]`));
+      const m = setOfList(xs);
+      if (m.size !== xs.length) throw new DecodeError(path, "duplicate element in a set");
+      return m;
+    },
+  };
+}
+
+// Helpers for the generated codecs of structures and unions.
+
+/** `j` as a JSON object (not an array, not null). */
+export function decodeObject(j: unknown, path: string, expected = "an object"): { readonly [key: string]: unknown } {
+  if (typeof j !== "object" || j === null || Array.isArray(j)) fail(path, expected, j);
+  return j as { readonly [key: string]: unknown };
+}
+
+/** Field `key` of object `o` (at `path`), decoded; a missing field is an
+error. Fields the type does not have are ignored. */
+export function decodeField<T>(o: { readonly [key: string]: unknown }, path: string, key: string, c: Codec<T>): T {
+  if (!Object.hasOwn(o, key)) throw new DecodeError(path, `missing field "${key}"`);
+  return c.decode(o[key], keyPath(path, key));
+}
+
+/** The `"tag"` of a union value: one of `tags`. */
+export function decodeTag<const T extends readonly string[]>(o: { readonly [key: string]: unknown }, path: string, type: string, tags: T): T[number] {
+  const t = o["tag"];
+  if (typeof t === "string" && tags.includes(t)) return t;
+  return fail(keyPath(path, "tag"), `a constructor of ${type} (${tags.map((x) => JSON.stringify(x)).join(", ")})`, t);
+}
+
+/** A value of an enum-like inductive: one of the constructor names `tags`. */
+export function decodeEnum<const T extends readonly string[]>(j: unknown, path: string, type: string, tags: T): T[number] {
+  if (typeof j === "string" && tags.includes(j)) return j;
+  return fail(path, `a constructor of ${type} (${tags.map((x) => JSON.stringify(x)).join(", ")})`, j);
+}

@@ -380,12 +380,29 @@ serializing (`String(b)` keeps every digit). Pass `UInt8`…`UInt64`
 arguments in range (`0n ≤ v < 2n ** 64n` for `UInt64`): generated code wraps
 its own arithmetic the way Lean does, but takes its inputs as given.
 
-### JSON
+### JSON, when values leave the process
 
-Values never need to leave the process to be used. To store them or send
-them over the wire, the encoding is specified (docs/design.md §3.5: numbers
-as decimal strings, structures as objects, unions with a `"tag"`); generated
-encoders and validating decoders for every type are the next step (M1).
+Values never need to be serialized to call generated code. To store them or
+send them over the wire, `leanto gen --to ts` also writes a codec file next
+to each module with types (`--no-codecs` leaves them out), following
+[docs/design.md §3.5](docs/design.md): numbers as decimal strings,
+structures as objects, unions with a `"tag"`, maps as sorted `[key, value]`
+arrays.
+
+```ts
+import { LineItemCodec, decodeLineItem, encodeLineItem } from "./gen/Examples/Billing.codec.ts";
+import { PairCodec } from "./gen/Fixtures/Spike.codec.ts";
+import * as rt from "./gen/runtime.ts";
+
+const item = decodeLineItem(JSON.parse(body));   // throws rt.DecodeError: "$.qty: expected a Nat …"
+JSON.stringify(encodeLineItem(item));            // {"sku":"a","unitCents":"250","qty":"3"}
+const items = rt.listCodec(LineItemCodec);   // codecs compose: rt.optionCodec, rt.mapCodec, …
+const pair = PairCodec(rt.natCodec);   // a generic type takes its parameters' codecs
+```
+
+The same JSON comes out of Lean with `deriving Leanto.EncodeJson`
+(`Leanto.encodeJson v`), character for character: that is what the TS
+codecs are tested against.
 
 ## What doesn't work yet
 

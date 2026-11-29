@@ -367,13 +367,53 @@ them, and conformance vectors must include cases that exercise them: they are
 - **Recursion depth**: Python's default limit is 1000. Lower recursion to loops
   or native `map`/`filter`/`reduce`; never rely on deep recursion.
 
-### 3.5 JSON encoding (shared by the vectors; codecs are not generated yet, M1)
+### 3.5 JSON encoding (generated codecs: TS; the other languages are M1)
+
+One encoding, written by Lean (`Leanto.EncodeJson`, Leanto/Json.lean, with
+`deriving Leanto.EncodeJson`) and by the generated codecs, and read by the
+vectors:
+
 - `Nat`/`Int`/`UIntN` → JSON **strings** of decimal digits (no float loss).
-- Structures → objects keyed by Lean field names (camelCase as written).
-- Enums → strings. Unions → `{"tag": "<ctor>", ...fields}`.
-- `Option` → `null` for `none`; nested options box the inner value as
-  `{"some": ...}`.
+  Decoders take the canonical form only: no leading zeros, no `"-0"`, no
+  JSON numbers; `UIntN` below 2^N.
+- `Bool` → boolean; `String` → string (a lone surrogate is rejected);
+  `Char` → a string of one code point; `Unit` → `null`.
+- Structures → objects keyed by Lean field names (camelCase as written),
+  in declaration order; proof fields are left out.
+- Enums → strings. Unions → `{"tag": "<ctor>", ...fields}`. A field named
+  `tag` is written `tag_`, in structures and unions alike (as the TS
+  property is).
+- `Option` → `null` for `none`, the value for `some`; when the inner type's
+  encoding can itself be `null` (`Unit`, `Option`) `some` boxes it as
+  `{"some": ...}`. (Nested `Option` is rejected by Lower today, so in
+  practice only `Option Unit` boxes.)
 - `Except` → `{"ok": value}` / `{"error": value}`.
+- `List`/`Array` → arrays; `α × β` → a 2-element array (so `α × β × γ` is
+  `[a, [b, c]]`).
+- `Std.HashMap` → an array of `[key, value]` pairs; `Std.HashSet` → an
+  array of elements. Both are sorted by the JSON text of the key in code
+  point order, so equal maps give equal text in every language, whatever
+  their history. Decoders reject duplicate keys. Generated code represents
+  `HashMap α Unit` as a set, so it is encoded as one.
+- Text is what `JSON.stringify` writes: no whitespace, only `"`, `\` and
+  characters below U+0020 escaped (`\b \t \n \f \r`, else `\u00xx`).
+- Decoders ignore object fields the type does not have, and throw an error
+  naming the JSON path of the first malformed value (`$.items[2].qty:
+  expected a Nat as a string of decimal digits, got the number 3`).
+- Types with a function field (type class records such as `BEq`), and types
+  containing one, have no codec.
+
+**TS** (`leanto gen --to ts`, unless `--no-codecs`): `M.codec.ts` next to
+`M.ts` exports `TCodec: rt.Codec<T>` per type (`TCodec(cA, …)` for a
+generic one, from the codecs of its parameters), and `encodeT`/`decodeT`
+for a type without parameters; the runtime has the builtin codecs
+(`rt.natCodec`, `rt.listCodec(c)`, `rt.mapCodec(k, v)`, …), `rt.Json` and
+`rt.DecodeError`. Ground truth is Lean: tests/vectors/Codecs.lean writes 92
+values of the fixture and example types (Paxos and Raft clusters, steps,
+ORSet replicas, Semver, Billing, …) with the derived encoder;
+tests/ts/codec.test.ts checks that each decodes to the value TS computes
+and that TS encodes that value to the same text, then round-trips random
+values and checks decoder errors.
 
 ### 3.6 Export subset and rejected constructs
 
@@ -549,7 +589,7 @@ first three.
 | Milestone | Status |
 |---|---|
 | M0 frontend + Core IR | **done** (2026-11-27) |
-| M1 types + JSON codecs | **types done** in all six languages; **JSON codecs not done** (tests decode vectors by hand) |
+| M1 types + JSON codecs | **types done** in all six languages; **JSON codecs done in TS** (`M.codec.ts`, checked against Lean's `Leanto.EncodeJson`, §3.5); Ruby, Python, Java, Go, Rust codecs not done |
 | M2 pure functions + conformance | **mostly done**: pure functions, runtimes for §3.4, Lean-computed vectors (Paxos, Raft, Semantics) replayed in all six languages, differential corpus (VERINA). **Not done**: `leanto vectors` (vectors from random inputs per exported function) |
 | M3 `Except`/`Id` do-blocks | **done, first cut**: `let mut`, `for`, early `return`, `Except` lowered to loops/results (findings.md, "Do-blocks") |
 | M4 `Step` workflows | **not started** |

@@ -12,9 +12,10 @@ def usage : String :=
        leanto dump-ir <Module>                    print Core IR as JSON
        leanto gen <Module> --to ts|rb|py|java --out <dir>
                                                   generate TypeScript, Ruby, Python or Java into <dir>
-       leanto gen <Module> --to ts --out <dir> [--ts-imports ts|js|bare]
+       leanto gen <Module> --to ts --out <dir> [--ts-imports ts|js|bare] [--no-codecs]
                                                   import specifiers ending in .ts (default), .js
-                                                  (tsc emit, node16/nodenext) or bare (bundlers)
+                                                  (tsc emit, node16/nodenext) or bare (bundlers);
+                                                  --no-codecs skips the <Module>.codec.ts JSON codecs
        leanto gen <Module> --to go --out <dir> [--module <path>]
                                                   generate a Go module (default path leanto.gen)
        leanto gen <Module> --to rs --out <dir>    generate a Rust crate into <dir>
@@ -53,7 +54,7 @@ def dumpIr (mod : Name) : IO UInt32 := do
   return 0
 
 def gen (mod : Name) (lang : String) (out : System.FilePath) (goModule := "leanto.gen")
-    (tsImports : Leanto.Backend.TSImports.ImportStyle := .ts) : IO UInt32 := do
+    (tsImports : Leanto.Backend.TSImports.ImportStyle := .ts) (tsCodecs := true) : IO UInt32 := do
   let some mods ← lowerModule mod | return 1
   let files := match lang with
     | "rb" => Leanto.Backend.Ruby.generate mods
@@ -61,7 +62,7 @@ def gen (mod : Name) (lang : String) (out : System.FilePath) (goModule := "leant
     | "py" => Leanto.Backend.Python.generate mods
     | "go" => Leanto.Backend.Go.generate mods goModule
     | "java" => Leanto.Backend.Java.generate mods
-    | _ => Leanto.Backend.TSImports.generate mods tsImports
+    | _ => Leanto.Backend.TSCodec.generate mods tsImports tsCodecs
   for (path, contents) in files do
     let file := out / path
     if let some dir := file.parent then IO.FS.createDirAll dir
@@ -173,12 +174,13 @@ def run : List String → IO UInt32
     else do IO.eprintln usage; return 2
   | ["gen", mod, "--to", "go", "--out", out, "--module", path] => gen mod.toName "go" out path
   | "gen" :: mod :: "--to" :: "ts" :: "--out" :: out :: opts => do
-    let style := match opts with
+    let codecs := !opts.contains "--no-codecs"
+    let style := match opts.filter (· != "--no-codecs") with
       | [] => some .ts
       | ["--ts-imports", s] => Leanto.Backend.TSImports.ImportStyle.ofString? s
       | _ => none
     match style with
-    | some style => gen mod.toName "ts" out (tsImports := style)
+    | some style => gen mod.toName "ts" out (tsImports := style) (tsCodecs := codecs)
     | none => do IO.eprintln usage; return 2
   | "explore" :: rest => explore rest
   | _ => do
