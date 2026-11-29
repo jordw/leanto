@@ -570,7 +570,7 @@ docs/design.md, docs/findings.md  this file; the dated findings log
 - **The standalone binary** (`bin/release`): `.lake/build/bin/leanto`,
   stripped, statically linked except libc (~180 MB, 53 MB as .tar.gz), with
   the runtimes embedded. It needs the Lean toolchain installed (Init, Std
-  and Lean's .olean files: bundling them would add about a gigabyte, and the
+  and Lean's .olean files: bundling them would add about 2 GB, and the
   host needs the toolchain anyway to build its .olean files) and the host
   project built. The root is the current directory or `--root <dir>`; its
   search path is `<root>/.lake/build/lib/lean` plus that of every package in
