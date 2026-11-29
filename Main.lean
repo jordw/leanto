@@ -70,12 +70,32 @@ def gen (mod : Name) (lang : String) (out : System.FilePath) (goModule := "leant
     | "go" => Leanto.Backend.Go.generate mods goModule
     | "java" => Leanto.Backend.Java.generate mods
     | _ => Leanto.Backend.TSCodec.generate mods tsImports tsCodecs
+  -- `.leanto-files` in `out` lists what the previous run wrote: files it
+  -- listed that this run does not write are stale and removed. Files leanto
+  -- did not write are never touched.
+  let manifest := out / manifestName
+  let old ← if ← manifest.pathExists then IO.FS.lines manifest else pure #[]
+  let paths := files.map (·.1)
+  for p in old do
+    if p.isEmpty || paths.contains p || !safeRelative p then continue
+    let file := out / p
+    if ← file.pathExists then
+      IO.FS.removeFile file
+      IO.println s!"removed {file}"
   for (path, contents) in files do
     let file := out / path
     if let some dir := file.parent then IO.FS.createDirAll dir
     IO.FS.writeFile file contents
     IO.println s!"wrote {file}"
+  IO.FS.writeFile manifest <| String.join <|
+    (paths.qsort (· < ·)).toList.map (· ++ "\n")
   return 0
+where
+  manifestName := ".leanto-files"
+  /-- A path inside `out`: relative, no `..` (the manifest is a file in the
+  user's tree, so do not trust it to stay inside `out`). -/
+  safeRelative (p : String) : Bool :=
+    !p.startsWith "/" && !(p.splitOn "/").contains ".."
 
 /-! ## `leanto explore`: bounded exhaustive exploration of the example models
 
@@ -172,8 +192,9 @@ def explore (args : List String) : IO UInt32 := do
 
 /-- `Specs` names the module `Specs.lean` if it exists, plus every module in
 the directory `Specs/`. -/
-partial def expandModule (arg : String) : IO (Array Name) := do
-  let base : System.FilePath := (arg.replace "." "/")
+partial def expandModule (root : System.FilePath) (arg : String) : IO (Array Name) := do
+  let base : System.FilePath := root / (arg.replace "." "/")
+  let pre := root.toString ++ "/"
   let mut mods := #[]
   if ← (base.addExtension "lean").pathExists then mods := mods.push arg.toName
   if ← base.isDir then
@@ -181,14 +202,18 @@ partial def expandModule (arg : String) : IO (Array Name) := do
     for f in files.qsort (·.toString < ·.toString) do
       if f.extension == some "lean" then
         let rel := (f.withExtension "").toString
+        let rel := if rel.startsWith pre then (rel.drop pre.length).toString else rel
         mods := mods.push (rel.replace "/" ".").toName
-  if mods.isEmpty then throw <| IO.userError s!"no module or directory {arg}"
+  if mods.isEmpty then throw <| IO.userError s!"no module or directory {arg} in {root}"
   return mods
 
 def specReport (args : List String) : IO (Option (Environment × Leanto.Specs.Report)) := do
   if args.isEmpty then IO.eprintln usage; return none
-  let mods ← args.toArray.flatMapM expandModule
-  initSearchPath (← findSysroot)
+  -- the same project setup as `gen` (`--root`, toolchain check, search path)
+  let root? ← rootRef.get
+  let mods ← args.toArray.flatMapM (expandModule (root?.getD "."))
+  let (sysroot, sp) ← Leanto.Host.setup root?
+  initSearchPath sysroot sp
   let env ← importModules (mods.map ({ module := · })) {} (trustLevel := 1024) (loadExts := true)
   let r ← runCore env (Leanto.Specs.check mods.contains mods.contains)
   return some (env, r)
