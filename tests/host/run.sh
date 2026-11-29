@@ -15,6 +15,11 @@ if [ "${1:-}" = "--update" ]; then
   rm -rf gen && mkdir gen && cp -r "$out/ts" "$out/rb" gen/
 fi
 diff -ru gen "$out"
+# the leanto binary run outside Lake (as the release binary is), from
+# another directory: --root, lake-manifest.json, lean --print-prefix
+bin="$(pwd)/../../.lake/build/bin/leanto"
+(cd / && env -u LEAN_PATH -u LEAN_SYSROOT "$bin" --root "$OLDPWD" gen Shop --to rb --out "$OLDPWD/$out/bin-rb" > /dev/null)
+diff -ru gen/rb "$out/bin-rb"
 cd gen
 node --input-type=module -e '
   import assert from "node:assert/strict";
