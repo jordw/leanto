@@ -507,3 +507,38 @@ func Sum7(n rt.Nat) rt.Nat {
 		return n.Mul(a.Add(b).Add(c).Add(d).Add(e).Add(f)).Add(g)
 	})
 }
+
+// ConsAll is Lean's `Fixtures.Regress.consAll` (Fixtures/Regress.lean:307).
+func ConsAll(xss [][]rt.Nat) [][]rt.Nat {
+	return rt.Map(xss, func(tail []rt.Nat) []rt.Nat {
+		return rt.Cons(rt.NatOf(0), tail)
+	})
+}
+
+// PairAll is Lean's `Fixtures.Regress.pairAll` (Fixtures/Regress.lean:308).
+func PairAll(xs []rt.Nat) []rt.Pair[rt.Nat, rt.Nat] {
+	return rt.Map(xs, func(snd rt.Nat) rt.Pair[rt.Nat, rt.Nat] {
+		return rt.PairOf(rt.NatOf(1), snd)
+	})
+}
+
+// SuccAll is Lean's `Fixtures.Regress.succAll` (Fixtures/Regress.lean:309).
+func SuccAll(xs []rt.Nat) []rt.Nat {
+	return rt.Map(xs, func(n rt.Nat) rt.Nat {
+		return n.Add(rt.NatOf(1))
+	})
+}
+
+// SomeAll is Lean's `Fixtures.Regress.someAll` (Fixtures/Regress.lean:310).
+func SomeAll(xs []rt.Nat) []rt.Option[rt.Nat] {
+	return rt.Map(xs, func(val rt.Nat) rt.Option[rt.Nat] {
+		return rt.Some(val)
+	})
+}
+
+// OkAll is Lean's `Fixtures.Regress.okAll` (Fixtures/Regress.lean:311).
+func OkAll(xs []rt.Nat) []rt.Except[string, rt.Nat] {
+	return rt.Map(xs, func(a rt.Nat) rt.Except[string, rt.Nat] {
+		return rt.Ok[string](a)
+	})
+}

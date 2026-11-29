@@ -140,3 +140,9 @@ func TestHugeNatExponentsShiftsIndicesAndCodePoints(t *testing.T) {
 func TestFunctionOfSevenArguments(t *testing.T) {
 	eq(t, regress.Sum7(n(2)), n(49))
 }
+
+func TestBuiltinConstructorsAsFunctions(t *testing.T) {
+	eq(t, regress.ConsAll([][]rt.Nat{nats(), nats(1)}), [][]rt.Nat{nats(0), nats(0, 1)})
+	eq(t, regress.PairAll(nats(2, 3)), []rt.Pair[rt.Nat, rt.Nat]{{Fst: n(1), Snd: n(2)}, {Fst: n(1), Snd: n(3)}})
+	eq(t, regress.SuccAll(nats(0, 4)), nats(1, 5))
+}

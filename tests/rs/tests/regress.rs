@@ -8,7 +8,7 @@ use fixtures::fixtures::regress::{
     narrow, neg_neg, neg_neg_lit, not_below, payload, row, same_list, same_nested, same_pts,
     set_cell, square_root, utf8_sum, utf8_size, widths, fold_u16, swatches, dec_keys, doubled_has,
     big_elem, pow_e, shl_e, shr_e, lit_pow, lit_shl, lit_shr, char_e, list_get_d, list_set, list_erase, list_take,
-    list_drop, arr_get_d, arr_set, arr_take, arr_modify, u8_e, u16_e, u32_e, u64_e, sum7,
+    list_drop, arr_get_d, arr_set, arr_take, arr_modify, u8_e, u16_e, u32_e, u64_e, sum7, cons_all, pair_all, succ_all,
 };
 use fixtures::rt::{Int, List, Nat};
 use leanto_rs_tests::nats;
@@ -248,4 +248,14 @@ fn huge_nat_exponents_shifts_indices_and_code_points() {
 #[test]
 fn function_of_seven_arguments() {
     assert_eq!(sum7(Nat::from(2u64)), Nat::from(49u64));
+}
+
+#[test]
+fn builtin_constructors_as_functions() {
+    assert_eq!(cons_all([nats(&[]), nats(&[1])].into_iter().collect()), [nats(&[0]), nats(&[0, 1])].into_iter().collect());
+    assert_eq!(
+        pair_all(nats(&[2, 3])),
+        [(Nat::from(1u64), Nat::from(2u64)), (Nat::from(1u64), Nat::from(3u64))].into_iter().collect()
+    );
+    assert_eq!(succ_all(nats(&[0, 4])), nats(&[1, 5]));
 }

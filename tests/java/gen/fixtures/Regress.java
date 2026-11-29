@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Optional;
 import leanto.rt.Fn7;
 import leanto.rt.Pair;
+import leanto.rt.Result;
 import leanto.rt.Rt;
 
 /** Lean module `Fixtures.Regress`. */
@@ -462,5 +463,30 @@ public final class Regress {
   /** Lean: `Fixtures.Regress.sum7` (Fixtures/Regress.lean:297) */
   public static BigInteger sum7(BigInteger n) {
     return apply7((BigInteger a, BigInteger b, BigInteger c, BigInteger d, BigInteger e, BigInteger f, BigInteger g) -> n.multiply(a.add(b).add(c).add(d).add(e).add(f)).add(g));
+  }
+
+  /** Lean: `Fixtures.Regress.consAll` (Fixtures/Regress.lean:307) */
+  public static List<List<BigInteger>> consAll(List<List<BigInteger>> xss) {
+    return Rt.map(xss, (List<BigInteger> tail) -> Rt.cons(BigInteger.ZERO, tail));
+  }
+
+  /** Lean: `Fixtures.Regress.pairAll` (Fixtures/Regress.lean:308) */
+  public static List<Pair<BigInteger, BigInteger>> pairAll(List<BigInteger> xs) {
+    return Rt.map(xs, (BigInteger snd) -> new Pair<>(BigInteger.ONE, snd));
+  }
+
+  /** Lean: `Fixtures.Regress.succAll` (Fixtures/Regress.lean:309) */
+  public static List<BigInteger> succAll(List<BigInteger> xs) {
+    return Rt.map(xs, (BigInteger n) -> n.add(BigInteger.ONE));
+  }
+
+  /** Lean: `Fixtures.Regress.someAll` (Fixtures/Regress.lean:310) */
+  public static List<Optional<BigInteger>> someAll(List<BigInteger> xs) {
+    return Rt.map(xs, (BigInteger val) -> Optional.of(val));
+  }
+
+  /** Lean: `Fixtures.Regress.okAll` (Fixtures/Regress.lean:311) */
+  public static List<Result<String, BigInteger>> okAll(List<BigInteger> xs) {
+    return Rt.map(xs, (BigInteger a) -> new Result.Ok<>(a));
   }
 }

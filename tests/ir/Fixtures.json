@@ -15682,6 +15682,123 @@
                  {"name": "f", "k": "var"}]}]},
              {"name": "g", "k": "var"}]},
            "k": "return"}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 307, "file": "Fixtures/Regress.lean", "col": 1},
+    "ret": {"of": {"of": "nat", "k": "list"}, "k": "list"},
+    "params":
+    [{"ty": {"of": {"of": "nat", "k": "list"}, "k": "list"}, "name": "xss"}],
+    "name": "Fixtures.Regress.consAll",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "list_map",
+       "k": "prim",
+       "args":
+       [{"ret": {"of": "nat", "k": "list"},
+         "params": [{"ty": {"of": "nat", "k": "list"}, "name": "tail"}],
+         "k": "lambda",
+         "body":
+         [{"value":
+           {"op": "list_cons",
+            "k": "prim",
+            "args":
+            [{"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+             {"name": "tail", "k": "var"}]},
+           "k": "return"}]},
+        {"name": "xss", "k": "var"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 308, "file": "Fixtures/Regress.lean", "col": 1},
+    "ret": {"of": {"snd": "nat", "k": "prod", "fst": "nat"}, "k": "list"},
+    "params": [{"ty": {"of": "nat", "k": "list"}, "name": "xs"}],
+    "name": "Fixtures.Regress.pairAll",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "list_map",
+       "k": "prim",
+       "args":
+       [{"ret": {"snd": "nat", "k": "prod", "fst": "nat"},
+         "params": [{"ty": "nat", "name": "snd"}],
+         "k": "lambda",
+         "body":
+         [{"value":
+           {"op": "prod_mk",
+            "k": "prim",
+            "args":
+            [{"lit": {"value": "1", "k": "nat"}, "k": "lit"},
+             {"name": "snd", "k": "var"}]},
+           "k": "return"}]},
+        {"name": "xs", "k": "var"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 309, "file": "Fixtures/Regress.lean", "col": 1},
+    "ret": {"of": "nat", "k": "list"},
+    "params": [{"ty": {"of": "nat", "k": "list"}, "name": "xs"}],
+    "name": "Fixtures.Regress.succAll",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "list_map",
+       "k": "prim",
+       "args":
+       [{"ret": "nat",
+         "params": [{"ty": "nat", "name": "n"}],
+         "k": "lambda",
+         "body":
+         [{"value":
+           {"op": "nat_add",
+            "k": "prim",
+            "args":
+            [{"name": "n", "k": "var"},
+             {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
+           "k": "return"}]},
+        {"name": "xs", "k": "var"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 310, "file": "Fixtures/Regress.lean", "col": 1},
+    "ret": {"of": {"of": "nat", "k": "option"}, "k": "list"},
+    "params": [{"ty": {"of": "nat", "k": "list"}, "name": "xs"}],
+    "name": "Fixtures.Regress.someAll",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "list_map",
+       "k": "prim",
+       "args":
+       [{"ret": {"of": "nat", "k": "option"},
+         "params": [{"ty": "nat", "name": "val"}],
+         "k": "lambda",
+         "body":
+         [{"value":
+           {"op": "option_some",
+            "k": "prim",
+            "args": [{"name": "val", "k": "var"}]},
+           "k": "return"}]},
+        {"name": "xs", "k": "var"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 311, "file": "Fixtures/Regress.lean", "col": 1},
+    "ret": {"of": {"ok": "nat", "k": "except", "error": "string"}, "k": "list"},
+    "params": [{"ty": {"of": "nat", "k": "list"}, "name": "xs"}],
+    "name": "Fixtures.Regress.okAll",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "list_map",
+       "k": "prim",
+       "args":
+       [{"ret": {"ok": "nat", "k": "except", "error": "string"},
+         "params": [{"ty": "nat", "name": "a"}],
+         "k": "lambda",
+         "body":
+         [{"value":
+           {"op": "except_ok",
+            "k": "prim",
+            "args": [{"name": "a", "k": "var"}]},
+           "k": "return"}]},
+        {"name": "xs", "k": "var"}]},
       "k": "return"}]}]},
  {"types":
   [{"params": [],

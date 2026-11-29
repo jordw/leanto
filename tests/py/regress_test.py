@@ -94,3 +94,7 @@ def test_huge_nat_exponents_shifts_indices_and_code_points() -> None:
 
 def test_function_of_seven_arguments() -> None:
     assert R.sum7(2) == 49
+
+
+def test_builtin_constructors_as_functions() -> None:
+    assert [R.cons_all(((), (1,))), R.pair_all((2, 3)), R.succ_all((0, 4))] == [((0,), (0, 1)), ((1, 2), (1, 3)), (1, 5)]

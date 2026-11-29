@@ -449,4 +449,29 @@ pub fn sum7(n: Nat) -> Nat {
     apply7(Arc::new(move |a: Nat, b: Nat, c: Nat, d: Nat, e: Nat, f: Nat, g: Nat| &n * (a + b + c + d + e + f) + g))
 }
 
+/// Lean: `Fixtures.Regress.consAll` (Fixtures/Regress.lean:307)
+pub fn cons_all(xss: List<List<Nat>>) -> List<List<Nat>> {
+    xss.map(|tail| List::cons(Nat::from(0), tail))
+}
+
+/// Lean: `Fixtures.Regress.pairAll` (Fixtures/Regress.lean:308)
+pub fn pair_all(xs: List<Nat>) -> List<(Nat, Nat)> {
+    xs.map(|snd| (Nat::from(1), snd))
+}
+
+/// Lean: `Fixtures.Regress.succAll` (Fixtures/Regress.lean:309)
+pub fn succ_all(xs: List<Nat>) -> List<Nat> {
+    xs.map(|n| n + 1)
+}
+
+/// Lean: `Fixtures.Regress.someAll` (Fixtures/Regress.lean:310)
+pub fn some_all(xs: List<Nat>) -> List<Option<Nat>> {
+    xs.map(|val| Some(val))
+}
+
+/// Lean: `Fixtures.Regress.okAll` (Fixtures/Regress.lean:311)
+pub fn ok_all(xs: List<Nat>) -> List<Result<Nat, String>> {
+    xs.map(|a| Ok(a))
+}
+
 pub mod child;

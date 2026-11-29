@@ -298,4 +298,19 @@ Java's runtime stopped at `Fn6`; the interfaces past it are generated. -/
 
 #guard sum7 2 = 49
 
+/-! ### 17. Builtin constructors as functions
+
+`List.cons 0`, `Option.some`, `Prod.mk 1`, `Except.ok`, `Nat.succ` passed
+unapplied: lowered through the constructor's arity, so a partial
+application is a lambda (LCNF eta-expands these today). -/
+
+@[leanto] def consAll (xss : List (List Nat)) : List (List Nat) := xss.map (List.cons 0)
+@[leanto] def pairAll (xs : List Nat) : List (Nat × Nat) := xs.map (Prod.mk 1)
+@[leanto] def succAll (xs : List Nat) : List Nat := xs.map Nat.succ
+@[leanto] def someAll (xs : List Nat) : List (Option Nat) := xs.map Option.some
+@[leanto] def okAll (xs : List Nat) : List (Except String Nat) := xs.map Except.ok
+
+#guard (consAll [[], [1]], pairAll [2, 3], succAll [0, 4], someAll [5]) = ([[0], [0, 1]], [(1, 2), (1, 3)], [1, 5], [some 5])
+#guard (okAll [6]).map (·.toOption) = [some 6]
+
 end Fixtures.Regress

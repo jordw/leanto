@@ -8,7 +8,7 @@ import {
   isPow2, isSublist, labelOf, mkItem, narrow, negNeg, negNegLit, notBelow, payload, row, sameList, sameNested,
   samePts, setCell, SquareRoot, utf8Sum, utf8Size, widths, foldU16,
   swatches, decKeys, doubledHas, bigElem,
-  powE, shlE, shrE, litPow, litShl, litShr, charE, listGetD, listSet, listErase, listTake, listDrop, arrGetD, arrSet, arrTake, arrModify, u8E, u16E, u32E, u64E, sum7,
+  powE, shlE, shrE, litPow, litShl, litShr, charE, listGetD, listSet, listErase, listTake, listDrop, arrGetD, arrSet, arrTake, arrModify, u8E, u16E, u32E, u64E, sum7, consAll, pairAll, succAll,
 } from "./gen/Fixtures/Regress.ts";
 import { viaParent } from "./gen/Fixtures/Regress/Child.ts";
 
@@ -117,4 +117,8 @@ test("huge Nat exponents, shifts, indices and code points", () => {
 
 test("a function of seven arguments as a value", () => {
   assert.equal(sum7(2n), 49n);
+});
+
+test("builtin constructors as functions", () => {
+  assert.deepEqual([consAll([[], [1n]]), pairAll([2n, 3n]), succAll([0n, 4n])], [[[0n], [0n, 1n]], [[1n, 2n], [1n, 3n]], [1n, 5n]]);
 });

@@ -448,5 +448,30 @@ module Fixtures
     def sum7(n)
       apply7(->(a, b, c, d, e, f, g) { n * (a + b + c + d + e + f) + g })
     end
+
+    # Lean: `Fixtures.Regress.consAll` (Fixtures/Regress.lean:307)
+    def cons_all(xss)
+      xss.map { |tail| [0, *tail] }
+    end
+
+    # Lean: `Fixtures.Regress.pairAll` (Fixtures/Regress.lean:308)
+    def pair_all(xs)
+      xs.map { |snd| [1, snd] }
+    end
+
+    # Lean: `Fixtures.Regress.succAll` (Fixtures/Regress.lean:309)
+    def succ_all(xs)
+      xs.map { |n| n + 1 }
+    end
+
+    # Lean: `Fixtures.Regress.someAll` (Fixtures/Regress.lean:310)
+    def some_all(xs)
+      xs.map { |val| val }
+    end
+
+    # Lean: `Fixtures.Regress.okAll` (Fixtures/Regress.lean:311)
+    def ok_all(xs)
+      xs.map { |a| Leanto::Rt::Ok.new(a) }
+    end
   end
 end

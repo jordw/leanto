@@ -460,3 +460,28 @@ export function apply7(f: ((a0: bigint, a1: bigint, a2: bigint, a3: bigint, a4: 
 export function sum7(n: bigint): bigint {
   return apply7((a: bigint, b: bigint, c: bigint, d: bigint, e: bigint, f: bigint, g: bigint): bigint => n * (a + b + c + d + e + f) + g);
 }
+
+/** Lean: `Fixtures.Regress.consAll` (Fixtures/Regress.lean:307) */
+export function consAll(xss: ReadonlyArray<readonly bigint[]>): ReadonlyArray<readonly bigint[]> {
+  return xss.map((tail: readonly bigint[]): readonly bigint[] => [0n, ...tail]);
+}
+
+/** Lean: `Fixtures.Regress.pairAll` (Fixtures/Regress.lean:308) */
+export function pairAll(xs: readonly bigint[]): ReadonlyArray<readonly [bigint, bigint]> {
+  return xs.map((snd: bigint): readonly [bigint, bigint] => [1n, snd] as const);
+}
+
+/** Lean: `Fixtures.Regress.succAll` (Fixtures/Regress.lean:309) */
+export function succAll(xs: readonly bigint[]): readonly bigint[] {
+  return xs.map((n: bigint): bigint => n + 1n);
+}
+
+/** Lean: `Fixtures.Regress.someAll` (Fixtures/Regress.lean:310) */
+export function someAll(xs: readonly bigint[]): ReadonlyArray<bigint | null> {
+  return xs.map((val: bigint): bigint | null => val);
+}
+
+/** Lean: `Fixtures.Regress.okAll` (Fixtures/Regress.lean:311) */
+export function okAll(xs: readonly bigint[]): ReadonlyArray<rt.Except<string, bigint>> {
+  return xs.map((a: bigint): rt.Except<string, bigint> => ({ ok: a }));
+}

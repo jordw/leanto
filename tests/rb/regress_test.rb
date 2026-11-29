@@ -117,4 +117,8 @@ class RegressTest < Minitest::Test
   def test_function_of_seven_arguments
     assert_equal 49, R.sum7(2)
   end
+
+  def test_builtin_constructors_as_functions
+    assert_equal [[[0], [0, 1]], [[1, 2], [1, 3]], [1, 5]], [R.cons_all([[], [1]]), R.pair_all([2, 3]), R.succ_all([0, 4])]
+  end
 end

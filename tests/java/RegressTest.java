@@ -134,4 +134,11 @@ class RegressTest {
   void functionOfSevenArguments() {
     assertEquals(T.n(49), Regress.sum7(T.n(2)));
   }
+
+  @Test
+  void builtinConstructorsAsFunctions() {
+    assertEquals(List.of(T.ns(0), T.ns(0, 1)), Regress.consAll(List.of(T.ns(), T.ns(1))));
+    assertEquals(List.of(new leanto.rt.Pair<>(T.n(1), T.n(2)), new leanto.rt.Pair<>(T.n(1), T.n(3))), Regress.pairAll(T.ns(2, 3)));
+    assertEquals(T.ns(1, 5), Regress.succAll(T.ns(0, 4)));
+  }
 }

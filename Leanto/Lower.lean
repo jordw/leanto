@@ -886,22 +886,24 @@ def tablePrim (n : Name) (args : Array (Arg .pure)) (op : String) (withUnit := f
 def lowerConst (n : Name) (args : Array (Arg .pure)) : FnM IR.Expr := do
   let env ← getEnv
   let vargs ← valueArgs args
-  let prim (op : String) : FnM IR.Expr := pure (.prim op vargs)
   match n with
   | ``Bool.true => return .lit (.bool true)
   | ``Bool.false => return .lit (.bool false)
   | ``Unit.unit | ``PUnit.unit => return .lit .unit
   | ``Nat.zero => return .lit (.nat 0)
-  | ``Nat.succ => return .prim "nat_add" (vargs ++ [.lit (.nat 1)])
-  | ``List.nil => prim "list_nil"
-  | ``List.cons => prim "list_cons"
-  | ``Option.none => prim "option_none"
-  | ``Option.some => prim "option_some"
-  | ``Prod.mk => prim "prod_mk"
-  | ``Except.ok => prim "except_ok"
-  | ``Except.error => prim "except_error"
-  | ``Array.mk => prim "array_to_list"
-  | ``Char.mk => return .prim "char_of_nat" [.prim "uint32_to_nat" vargs]
+  -- builtin constructors: through `applyConst`, so that a partial application
+  -- (`xs.map (List.cons 0)`; LCNF eta-expands those, but nothing relies on
+  -- it) becomes a lambda instead of a primitive with too few arguments
+  | ``Nat.succ => applyConst n args fun vs => .prim "nat_add" (vs ++ [.lit (.nat 1)])
+  | ``List.nil => applyConst n args (.prim "list_nil")
+  | ``List.cons => applyConst n args (.prim "list_cons")
+  | ``Option.none => applyConst n args (.prim "option_none")
+  | ``Option.some => applyConst n args (.prim "option_some")
+  | ``Prod.mk => applyConst n args (.prim "prod_mk")
+  | ``Except.ok => applyConst n args (.prim "except_ok")
+  | ``Except.error => applyConst n args (.prim "except_error")
+  | ``Array.mk => applyConst n args (.prim "array_to_list")
+  | ``Char.mk => applyConst n args fun vs => .prim "char_of_nat" [.prim "uint32_to_nat" vs]
   -- `@[extern]` string functions whose Lean bodies work on UTF-8 bytes
   | ``String.decLE => applyConst n args fun
     | [a, b] => .prim "bool_not" [.prim "string_lt" [b, a]]

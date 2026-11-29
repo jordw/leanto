@@ -461,3 +461,28 @@ def apply7(f: Callable[[int, int, int, int, int, int, int], int]) -> int:
 def sum7(n: int) -> int:
     """Lean: `Fixtures.Regress.sum7` (Fixtures/Regress.lean:297)."""
     return apply7(lambda a, b, c, d, e, f, g: n * (a + b + c + d + e + f) + g)
+
+
+def cons_all(xss: tuple[tuple[int, ...], ...]) -> tuple[tuple[int, ...], ...]:
+    """Lean: `Fixtures.Regress.consAll` (Fixtures/Regress.lean:307)."""
+    return tuple(rt.list_cons(0, tail) for tail in xss)
+
+
+def pair_all(xs: tuple[int, ...]) -> tuple[tuple[int, int], ...]:
+    """Lean: `Fixtures.Regress.pairAll` (Fixtures/Regress.lean:308)."""
+    return tuple((1, snd) for snd in xs)
+
+
+def succ_all(xs: tuple[int, ...]) -> tuple[int, ...]:
+    """Lean: `Fixtures.Regress.succAll` (Fixtures/Regress.lean:309)."""
+    return tuple(n + 1 for n in xs)
+
+
+def some_all(xs: tuple[int, ...]) -> tuple[int | None, ...]:
+    """Lean: `Fixtures.Regress.someAll` (Fixtures/Regress.lean:310)."""
+    return tuple(val for val in xs)
+
+
+def ok_all(xs: tuple[int, ...]) -> tuple[rt.Except[str, int], ...]:
+    """Lean: `Fixtures.Regress.okAll` (Fixtures/Regress.lean:311)."""
+    return tuple(rt.Ok(a) for a in xs)
