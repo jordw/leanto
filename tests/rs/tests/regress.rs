@@ -177,3 +177,8 @@ fn review_2026_11_29() {
         [true, false, true, false]
     );
 }
+
+#[test]
+fn module_under_a_module_with_its_own_file() {
+    assert_eq!(fixtures::fixtures::regress::child::via_parent(Nat::from(3u64)), "p406");
+}

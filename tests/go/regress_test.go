@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"leanto.gen/fixtures/regress"
+	"leanto.gen/fixtures/regress/child"
 	"leanto.gen/rt"
 )
 
@@ -104,4 +105,8 @@ func TestReview20261129(t *testing.T) {
 		regress.DecKeys(nats(0, 1, 2, 3, 4, 5, 6))}, nats(6, 0, 6))
 	eq(t, []bool{regress.DoubledHas(nats(1, 2, 3), n(4)), regress.DoubledHas(nats(1, 2, 3), n(3)),
 		regress.BigElem(nats(1, 5), n(5)), regress.BigElem(nats(1, 5), n(1))}, []bool{true, false, true, false})
+}
+
+func TestModuleUnderAModuleWithItsOwnFile(t *testing.T) {
+	eq(t, child.ViaParent(n(3)), "p406")
 }

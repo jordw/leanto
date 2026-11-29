@@ -9,6 +9,7 @@ import {
   samePts, setCell, SquareRoot, utf8Sum, utf8Size, widths, foldU16,
   swatches, decKeys, doubledHas, bigElem,
 } from "./gen/Fixtures/Regress.ts";
+import { viaParent } from "./gen/Fixtures/Regress/Child.ts";
 
 test("Decidable is a Bool: ≠, ¬, decide (≠)", () => {
   assert.deepEqual([isOdd(3n), isOdd(-3n), isOdd(4n), isOdd(0n)], [true, true, false, false]);
@@ -88,4 +89,8 @@ test("keys with a derived BEq; host-order lists as a haystack (review 2026-11-29
     [6n, 0n, 6n]);
   assert.deepEqual([doubledHas([1n, 2n, 3n], 4n), doubledHas([1n, 2n, 3n], 3n), bigElem([1n, 5n], 5n), bigElem([1n, 5n], 1n)],
     [true, false, true, false]);
+});
+
+test("a module under a module with its own file", () => {
+  assert.equal(viaParent(3n), "p406");
 });

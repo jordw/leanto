@@ -20192,6 +20192,30 @@
       {"op": "string_lt",
        "k": "prim",
        "args": [{"name": "a", "k": "var"}, {"name": "b", "k": "var"}]}}]}]},
+ {"types": [],
+  "module": "Fixtures.Regress.Child",
+  "fns":
+  [{"typeParams": [],
+    "source": {"line": 10, "file": "Fixtures/Regress/Child.lean", "col": 1},
+    "ret": "string",
+    "params": [{"ty": "nat", "name": "n"}],
+    "name": "Fixtures.Regress.Child.viaParent",
+    "exported": true,
+    "body":
+    [{"value":
+      {"k": "call",
+       "fn": "Fixtures.Regress.labelOf",
+       "args":
+       [{"ty": "Fixtures.Regress.Labeled",
+         "k": "construct",
+         "ctor": "item",
+         "args":
+         {"tag": {"lit": {"value": "p", "k": "str"}, "k": "lit"},
+          "n":
+          {"k": "call",
+           "fn": "Fixtures.Regress.fooBoth",
+           "args": [{"name": "n", "k": "var"}]}}}]},
+      "k": "return"}]}]},
  {"types":
   [{"params": ["R"],
     "name": "NatCast",

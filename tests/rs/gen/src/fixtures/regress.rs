@@ -337,3 +337,5 @@ pub fn doubled_has(xs: List<Nat>, n: Nat) -> bool {
 pub fn big_elem(xs: List<Nat>, n: Nat) -> bool {
     Map::new().set_insert_many(xs).key_list().filter(|x| 2 < x).contains(&n)
 }
+
+pub mod child;

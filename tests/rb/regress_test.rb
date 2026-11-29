@@ -7,6 +7,7 @@ require "minitest/autorun"
 require "open3"
 require "rbconfig"
 require_relative "gen/fixtures/regress"
+require_relative "gen/fixtures/regress/child"
 
 class RegressTest < Minitest::Test
   R = Fixtures::Regress
@@ -86,5 +87,9 @@ class RegressTest < Minitest::Test
     assert_equal [6, 0, 6], [R.swatches([0, 1, 2, 3, 4, 5, 6, 7]), R.swatches([]), R.dec_keys([0, 1, 2, 3, 4, 5, 6])]
     assert_equal [true, false, true, false],
                  [R.doubled_has([1, 2, 3], 4), R.doubled_has([1, 2, 3], 3), R.big_elem([1, 5], 5), R.big_elem([1, 5], 1)]
+  end
+
+  def test_module_under_a_module_with_its_own_file
+    assert_equal "p406", Fixtures::Regress::Child.via_parent(3)
   end
 end

@@ -3,6 +3,7 @@ corpus/REPORT.md; port of tests/ts/regress.test.ts). Expected values are
 Lean's own (`#eval`)."""
 
 from gen.fixtures import regress as R
+from gen.fixtures.regress import child
 
 
 def pt(x: int, y: int) -> R.Pt:
@@ -67,3 +68,7 @@ def test_review_2026_11_29() -> None:
     assert [R.swatches((0, 1, 2, 3, 4, 5, 6, 7)), R.swatches(()), R.dec_keys((0, 1, 2, 3, 4, 5, 6))] == [6, 0, 6]
     assert [R.doubled_has((1, 2, 3), 4), R.doubled_has((1, 2, 3), 3), R.big_elem((1, 5), 5),
             R.big_elem((1, 5), 1)] == [True, False, True, False]
+
+
+def test_module_under_a_module_with_its_own_file() -> None:
+    assert child.via_parent(3) == "p406"

@@ -97,4 +97,9 @@ class RegressTest {
     assertEquals(List.of(true, false, true, false), List.of(Regress.doubledHas(T.ns(1, 2, 3), T.n(4)),
         Regress.doubledHas(T.ns(1, 2, 3), T.n(3)), Regress.bigElem(T.ns(1, 5), T.n(5)), Regress.bigElem(T.ns(1, 5), T.n(1))));
   }
+
+  @Test
+  void moduleUnderAModuleWithItsOwnFile() {
+    assertEquals("p406", fixtures.regress.Child.viaParent(T.n(3)));
+  }
 }

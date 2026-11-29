@@ -5,10 +5,10 @@ import functools
 from dataclasses import dataclass, replace
 from typing import Literal
 
-from .. import leanto_rt as rt
-from ..init.data.array.basic import array_inst_inhabited
-from ..init.data.list.basic import list_find_idx_
-from ..init.prelude import Inhabited, inst_decidable_eq_list, inst_inhabited_list, inst_inhabited_nat
+from ... import leanto_rt as rt
+from ...init.data.array.basic import array_inst_inhabited
+from ...init.data.list.basic import list_find_idx_
+from ...init.prelude import Inhabited, inst_decidable_eq_list, inst_inhabited_list, inst_inhabited_nat
 
 
 @dataclass(frozen=True, slots=True)
