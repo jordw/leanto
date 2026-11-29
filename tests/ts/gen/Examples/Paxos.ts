@@ -2,7 +2,6 @@
 import * as rt from "../runtime.ts";
 import { bne } from "../Init/Core.ts";
 import { type BEq, type Inhabited } from "../Init/Prelude.ts";
-import { List_appendTR } from "../Init/Data/List/Basic.ts";
 
 export interface Ballot {
   readonly round: bigint;
@@ -466,7 +465,7 @@ export function Cluster_apply(c: Cluster, i: bigint, e: Event): Cluster {
     const fst = x5[0];
     const snd = x5[1];
     const x6 = c.nodes;
-    return { ...c, nodes: rt.panicUnless(i < BigInt(x6.length), "Error: index out of bounds", rt.arraySet(x6, i, fst)), inflight: List_appendTR(c.inflight, snd) };
+    return { ...c, nodes: rt.panicUnless(i < BigInt(x6.length), "Error: index out of bounds", rt.arraySet(x6, i, fst)), inflight: [...c.inflight, ...snd] };
   } else {
     return c;
   }

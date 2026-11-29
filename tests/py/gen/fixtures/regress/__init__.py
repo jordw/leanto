@@ -114,6 +114,18 @@ class Cross:
     k: int
 
 
+def append_loop_for_in_loop(as2: tuple[tuple[int, ...], ...], as_: tuple[tuple[int, ...], ...], b: tuple[int, ...]) -> tuple[int, ...]:
+    """Lean: `List.forIn'.loop._at_.Fixtures.Regress.appendLoop.spec_0` (Fixtures/Regress.lean:413)."""
+    i: int = 0
+    while True:
+        if i >= len(as_):
+            return b
+        else:
+            head = as_[i]
+            i, b = i + 1, b + head
+            continue
+
+
 def is_odd(n: int) -> bool:
     """Lean: `Fixtures.Regress.isOdd` (Fixtures/Regress.lean:40)."""
     return rt.int_mod(n, 2) != 0
@@ -343,13 +355,13 @@ def doubles(double: int, double_: int) -> int:
 
 def utf8_sum(s: str) -> int:
     """Lean: `Fixtures.Regress.utf8Sum` (Fixtures/Regress.lean:176)."""
-    x4 = tuple((s).encode())
+    x4 = tuple(s.encode())
     return functools.reduce(lambda acc, b: acc + b, x4, 0)
 
 
 def utf8_size(s: str) -> int:
     """Lean: `Fixtures.Regress.utf8Size` (Fixtures/Regress.lean:178)."""
-    return len(tuple((s).encode()))
+    return len(tuple(s.encode()))
 
 
 def widths(x: int) -> tuple[int, int]:
@@ -598,3 +610,15 @@ def low_pt(n: int) -> Low_pt:
 def collide_all(n: int) -> int:
     """Lean: `Fixtures.Regress.collideAll` (Fixtures/Regress.lean:396)."""
     return shape_key(ShapeCircle(r=n)) + shape_key(ShapeDot()) + mark_key(MarkDot()) + mark_key(MarkCross(n=n)) + circle_r(Circle(r=n)) + pts(Point_2d(x=n), Point2d(y=n)) + low_pt(n).v + n
+
+
+def live_tag(adds: tuple[tuple[str, int], ...], removed: tuple[tuple[str, int], ...], e: str) -> bool:
+    """Lean: `Fixtures.Regress.liveTag` (Fixtures/Regress.lean:409)."""
+    r = rt.set_of_list(removed)
+    return rt.set_any(rt.set_of_list(adds), lambda x2: x2[0] == e and not x2 in r)
+
+
+def append_loop(xss: tuple[tuple[int, ...], ...]) -> tuple[int, ...]:
+    """Lean: `Fixtures.Regress.appendLoop` (Fixtures/Regress.lean:413)."""
+    out: tuple[int, ...] = ()
+    return append_loop_for_in_loop(xss, xss, out)

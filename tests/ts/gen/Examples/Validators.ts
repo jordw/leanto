@@ -3,7 +3,6 @@ import * as rt from "../runtime.ts";
 import { bne } from "../Init/Core.ts";
 import { instBEqOfDecidableEq } from "../Init/Prelude.ts";
 import { Char_isDigit, Char_isUpper, Char_toUpper } from "../Init/Data/Char/Basic.ts";
-import { List_appendTR } from "../Init/Data/List/Basic.ts";
 
 /** Lean: `Examples.Validators.digitVal` (Examples/Validators.lean:19) */
 export function digitVal(c: string): bigint {
@@ -118,14 +117,7 @@ export function ibanValid(s: string): boolean {
                   if (x13) {
                     const x16 = BigInt(tail4.length) <= 30n;
                     if (x16) {
-                      return tail4.every((c: string): boolean => {
-                        const x = Char_isDigit(c);
-                        if (x) {
-                          return x;
-                        } else {
-                          return Char_isUpper(c);
-                        }
-                      }) && mod97(List_appendTR(tail4, [head, head2, head3, head4])) === 1n;
+                      return tail4.every((c: string): boolean => Char_isDigit(c) || Char_isUpper(c)) && mod97([...tail4, ...[head, head2, head3, head4]]) === 1n;
                     } else {
                       return x16;
                     }
@@ -153,7 +145,7 @@ export function ibanValid(s: string): boolean {
 /** Lean: `Examples.Validators.ibanCheckDigits` (Examples/Validators.lean:70) */
 export function ibanCheckDigits(country: string, bban: string): string {
   const x6: readonly string[] = [];
-  const r = mod97(List_appendTR(List_appendTR([...bban], [...country]), ["0", ...["0", ...x6]]));
+  const r = mod97([...[...[...bban], ...[...country]], ...["0", ...["0", ...x6]]]);
   const d = rt.natSub(98n, r);
   return [digitChar(rt.natDiv(d, 10n)), ...[digitChar(rt.natMod(d, 10n)), ...x6]].join("");
 }

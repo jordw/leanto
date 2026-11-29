@@ -11,7 +11,6 @@ from ..init.core import bne, inst_b_eq_option_beq
 from ..init.data.cast import NatCast, nat_cast
 from ..init.data.char.basic import char_inst_inhabited, char_is_alpha, char_is_alphanum, char_is_digit, char_is_lower, char_is_upper, char_is_whitespace, char_to_lower, char_to_upper
 from ..init.data.int.basic import inst_nat_cast_int, int_inst_inhabited
-from ..init.data.list.basic import list_append_tr
 from ..init.data.list.basic_aux import list_get_last_, list_head_
 from ..init.data.option.basic_aux import option_get_
 from ..init.data.string.bootstrap import string_inst_inhabited
@@ -405,7 +404,7 @@ def set_ops(xs: tuple[int, ...], ys: tuple[int, ...]) -> tuple[int, tuple[bool, 
     x5: Mapping[int, None] = {}
     s3 = functools.reduce(lambda s, x: rt.map_insert(s, x, None), xs, x5)
     t = functools.reduce(lambda s2, y: rt.map_erase(s2, y), ys, s3)
-    return (len(t), (len(t) == 0, tuple(x6 in t for x6 in list_append_tr(xs, ys))))
+    return (len(t), (len(t) == 0, tuple(x6 in t for x6 in xs + ys)))
 
 
 def distinct_chars(s: str) -> tuple[int, bool]:
@@ -427,7 +426,7 @@ def set_algebra(xs: tuple[int, ...], ys: tuple[int, ...]) -> tuple[tuple[tuple[i
     x3: Mapping[int, None] = {}
     t = rt.set_insert_many(x3, ys)
     x6 = 0
-    probe = list_append_tr(list_append_tr(xs, ys), rt.list_cons(x6, rt.list_cons(1, ())))
+    probe = xs + ys + rt.list_cons(x6, rt.list_cons(1, ()))
     x19 = rt.map_union(s, t)
     x23 = rt.map_diff(s, t)
     return (rt.list_cons(observe(probe, x19), rt.list_cons(observe(probe, rt.map_inter(s, t)), rt.list_cons(observe(probe, x23), rt.list_cons(observe(probe, rt.set_filter(lambda x9: rt.int_mod(x9, 2) == x6, s)), rt.list_cons(observe(probe, rt.set_insert_many(t, xs)), rt.list_cons(observe(probe, rt.set_of_list(ys)), ())))))), (rt.set_all(s, lambda x7: x6 < x7), (rt.set_any(s, lambda a: a in t), (s.keys() == t.keys(), (x19.keys() == rt.map_union(t, s).keys(), len(x23) == 0)))))
@@ -446,20 +445,8 @@ def map_algebra(xs: tuple[tuple[int, int], ...], ys: tuple[tuple[int, int], ...]
     x5: Mapping[int, int] = {}
     n = rt.map_insert_many(x5, ys)
     x15 = 0
-    probe = list_append_tr(list_append_tr(tuple(map(f, xs)), tuple(map(f, ys))), rt.list_cons(x15, rt.list_cons(1, ())))
-    def _f(k3: int, v3: int) -> bool:
-        x21 = rt.int_mod(k3, 2) == x15
-        if x21:
-            return x21
-        else:
-            return 5 < v3
-    def _f2(k2: int, v2: int) -> bool:
-        x16 = x15 <= k2
-        if x16:
-            return 0 < v2
-        else:
-            return x16
-    return (rt.list_cons(observe_map(probe, rt.map_union(m, n)), rt.list_cons(observe_map(probe, rt.map_inter(m, n)), rt.list_cons(observe_map(probe, rt.map_diff(m, n)), rt.list_cons(observe_map(probe, rt.map_filter(_f, m)), rt.list_cons(observe_map(probe, rt.map_insert_many(n, xs)), ()))))), (rt.map_all(m, _f2), rt.map_any(m, lambda k, v: inst_b_eq_option_beq(inst_b_eq_of_decidable_eq(lambda a, b: a == b), n.get(k), v))))
+    probe = tuple(map(f, xs)) + tuple(map(f, ys)) + rt.list_cons(x15, rt.list_cons(1, ()))
+    return (rt.list_cons(observe_map(probe, rt.map_union(m, n)), rt.list_cons(observe_map(probe, rt.map_inter(m, n)), rt.list_cons(observe_map(probe, rt.map_diff(m, n)), rt.list_cons(observe_map(probe, rt.map_filter(lambda k3, v3: rt.int_mod(k3, 2) == x15 or 5 < v3, m)), rt.list_cons(observe_map(probe, rt.map_insert_many(n, xs)), ()))))), (rt.map_all(m, lambda k2, v2: x15 <= k2 and 0 < v2), rt.map_any(m, lambda k, v: inst_b_eq_option_beq(inst_b_eq_of_decidable_eq(lambda a, b: a == b), n.get(k), v))))
 
 
 def value_keys(ps: tuple[tuple[int, int], ...], qs: tuple[tuple[str, int], ...]) -> tuple[tuple[bool, ...], tuple[int, tuple[int, tuple[tuple[int, ...], tuple[bool, int]]]]]:
@@ -487,7 +474,7 @@ def value_keys(ps: tuple[tuple[int, int], ...], qs: tuple[tuple[str, int], ...])
         fst3 = x13[0]
         snd3 = x13[1]
         return Pt(x=fst3, y=snd3 + 1) in pts
-    return (list_append_tr(list_append_tr(tuple(map(_f2, ps)), tuple(map(_f3, ps))), tuple(x18 in pairs2 for x18 in qs)), (len(pts), (len(rt.map_union(pairs, pairs2)), (list_append_tr(tuple(rt.map_get_d(m3, x26, 0) for x26 in qs), rt.list_cons(rt.map_get_d(suits2, x32, 0), rt.list_cons(rt.map_get_d(suits2, x34, 0), ()))), (pairs2.keys() == pairs.keys(), len(rt.set_filter(lambda x46: 0 < x46.x, pts)))))))
+    return (tuple(map(_f2, ps)) + tuple(map(_f3, ps)) + tuple(x18 in pairs2 for x18 in qs), (len(pts), (len(rt.map_union(pairs, pairs2)), (tuple(rt.map_get_d(m3, x26, 0) for x26 in qs) + rt.list_cons(rt.map_get_d(suits2, x32, 0), rt.list_cons(rt.map_get_d(suits2, x34, 0), ())), (pairs2.keys() == pairs.keys(), len(rt.set_filter(lambda x46: 0 < x46.x, pts)))))))
 
 
 def order_free(xs: tuple[int, ...], ps: tuple[tuple[str, int], ...]) -> tuple[int, tuple[bool, tuple[bool, tuple[tuple[bool, ...], tuple[int, tuple[int, bool]]]]]]:
@@ -498,12 +485,12 @@ def order_free(xs: tuple[int, ...], ps: tuple[tuple[str, int], ...]) -> tuple[in
     doubled = rt.set_of_list(tuple(x * 2 for x in x18))
     big = rt.set_of_list(tuple(x5[0] for x5 in tuple(x7 for x7 in tuple(m.items()) if 1 < x7[1])))
     x44 = tuple(m)
-    return (len(x18), (any(3 < x11 for x11 in x18), (all(0 < x15 for x15 in tuple(m.values())), (tuple(a in doubled for a in list_append_tr(xs, rt.list_cons(0, rt.list_cons(2, rt.list_cons(4, rt.list_cons(8, ())))))), (len(big), (len(rt.set_of_list(x44)), "b" in x44))))))
+    return (len(x18), (any(3 < x11 for x11 in x18), (all(0 < x15 for x15 in tuple(m.values())), (tuple(a in doubled for a in xs + rt.list_cons(0, rt.list_cons(2, rt.list_cons(4, rt.list_cons(8, ()))))), (len(big), (len(rt.set_of_list(x44)), "b" in x44))))))
 
 
 def foldr_ops(xs: tuple[int, ...]) -> tuple[tuple[int, ...], int]:
     """Lean: `Fixtures.Semantics.foldrOps` (Fixtures/Semantics.lean:261)."""
-    return (rt.list_foldr(lambda x, acc: list_append_tr(acc, rt.list_cons(x, ())), (), xs), rt.list_foldr(lambda x5, acc2: rt.nat_sub(x5, acc2), 0, xs))
+    return (rt.list_foldr(lambda x, acc: acc + rt.list_cons(x, ()), (), xs), rt.list_foldr(lambda x5, acc2: rt.nat_sub(x5, acc2), 0, xs))
 
 
 def idx_ops(a: tuple[int, ...]) -> tuple[tuple[int, ...], tuple[tuple[tuple[int, int], ...], tuple[tuple[tuple[int, int], ...], tuple[int, ...]]]]:

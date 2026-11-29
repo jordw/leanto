@@ -757,11 +757,7 @@ def cluster_election_safety(c: Cluster) -> bool:
         def _f2(x3: tuple[int, int]) -> bool:
             fst2 = x3[0]
             snd2 = x3[1]
-            x6 = bne(inst_b_eq_of_decidable_eq(lambda a, b: a == b), fst, fst2)
-            if x6:
-                return x6
-            else:
-                return snd == snd2
+            return bne(inst_b_eq_of_decidable_eq(lambda a, b: a == b), fst, fst2) or snd == snd2
         return all(map(_f2, x))
     return all(map(_f, x))
 
@@ -780,13 +776,7 @@ def cluster_log_matching(c: Cluster) -> bool:
                 y = x10
             else:
                 y = x12
-            def _f3(i: int) -> bool:
-                x3 = 0 < i
-                if x3:
-                    return term_at(a.log, i) == term_at(b.log, i)
-                else:
-                    return x3
-            common = tuple(filter(_f3, tuple(range(y + 1))))
+            common = tuple(i for i in tuple(range(y + 1)) if 0 < i and term_at(a.log, i) == term_at(b.log, i))
             x17 = common[-1] if common else None
             if x17 is None:
                 return True
@@ -795,11 +785,7 @@ def cluster_log_matching(c: Cluster) -> bool:
                 x20 = x9[:val]
                 x21 = x11[:val]
                 x25 = len(x20)
-                x27 = x25 == len(x21)
-                if x27:
-                    return array_is_eqv_aux(x20, x21, inst_b_eq_entry_beq, x25)
-                else:
-                    return x27
+                return x25 == len(x21) and array_is_eqv_aux(x20, x21, inst_b_eq_entry_beq, x25)
         return all(map(_f2, x))
     return all(map(_f, x))
 
@@ -809,15 +795,7 @@ def cluster_state_machine_safety(c: Cluster) -> bool:
     x = c.safe
     if x:
         x2 = c.nodes
-        def _f(a: Node) -> bool:
-            def _f2(b: Node) -> bool:
-                x5 = is_prefix(node_committed(a), node_committed(b))
-                if x5:
-                    return x5
-                else:
-                    return is_prefix(node_committed(b), node_committed(a))
-            return all(map(_f2, x2))
-        return all(map(_f, x2))
+        return all(all(is_prefix(node_committed(a), node_committed(b)) or is_prefix(node_committed(b), node_committed(a)) for b in x2) for a in x2)
     else:
         return x
 

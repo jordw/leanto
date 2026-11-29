@@ -61,13 +61,7 @@ def state_merge(a: State, b: State) -> State:
 
 def state_contains(s: State, e: str) -> bool:
     """Lean: `Examples.ORSet.State.contains` (Examples/ORSet.lean:59)."""
-    def _f(x: tuple[str, Tag]) -> bool:
-        x3 = x[0] == e
-        if x3:
-            return not x in s.removed
-        else:
-            return x3
-    return rt.set_any(s.adds, _f)
+    return rt.set_any(s.adds, lambda x: x[0] == e and not x in s.removed)
 
 
 def state_elements(s: State) -> Mapping[str, None]:

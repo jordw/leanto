@@ -196,3 +196,11 @@ func TestBangAccessorsPrintLeansPanicMessage(t *testing.T) {
 func TestTypesAndConstructorsWhoseNamesCollide(t *testing.T) {
 	eq(t, regress.CollideAll(n(2)), n(36))
 }
+
+func TestAndInsideALambdaArgumentAppendInADoBlock(t *testing.T) {
+	sn := func(s string, k uint64) rt.Pair[string, rt.Nat] { return rt.Pair[string, rt.Nat]{Fst: s, Snd: n(k)} }
+	ps := func(xs ...rt.Pair[string, rt.Nat]) []rt.Pair[string, rt.Nat] { return xs }
+	eq(t, []bool{regress.LiveTag(ps(sn("a", 1), sn("b", 2)), ps(sn("a", 1)), "a"),
+		regress.LiveTag(ps(sn("a", 1), sn("a", 2)), ps(sn("a", 1)), "a")}, []bool{false, true})
+	eq(t, regress.AppendLoop([][]rt.Nat{nats(1), nats(), nats(2, 3)}), nats(1, 2, 3))
+}

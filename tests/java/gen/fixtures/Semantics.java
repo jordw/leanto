@@ -432,7 +432,7 @@ public final class Semantics {
     Map<BigInteger, Unit> x5 = Rt.mapEmpty();
     Map<BigInteger, Unit> s3 = Rt.foldl(xs, x5, (Map<BigInteger, Unit> s, BigInteger x) -> Rt.mapInsert(s, x, Unit.UNIT));
     Map<BigInteger, Unit> t = Rt.foldl(ys, s3, (Map<BigInteger, Unit> s2, BigInteger y) -> Rt.mapErase(s2, y));
-    return new Pair<>(BigInteger.valueOf(t.size()), new Pair<>(t.isEmpty(), Rt.map(init.data.list.Basic.List_appendTR(xs, ys), (BigInteger x6) -> t.containsKey(x6))));
+    return new Pair<>(BigInteger.valueOf(t.size()), new Pair<>(t.isEmpty(), Rt.map(Rt.append(xs, ys), (BigInteger x6) -> t.containsKey(x6))));
   }
 
   /** Lean: `Fixtures.Semantics.distinctChars` (Fixtures/Semantics.lean:171) */
@@ -454,7 +454,7 @@ public final class Semantics {
     Map<BigInteger, Unit> x3 = Rt.mapEmpty();
     Map<BigInteger, Unit> t = Rt.setInsertMany(x3, ys);
     BigInteger x6 = BigInteger.ZERO;
-    List<BigInteger> probe = init.data.list.Basic.List_appendTR(init.data.list.Basic.List_appendTR(xs, ys), Rt.cons(x6, Rt.cons(BigInteger.ONE, List.of())));
+    List<BigInteger> probe = Rt.append(Rt.append(xs, ys), Rt.cons(x6, Rt.cons(BigInteger.ONE, List.of())));
     Map<BigInteger, Unit> x19 = Rt.mapUnion(s, t);
     Map<BigInteger, Unit> x23 = Rt.mapDiff(s, t);
     return new Pair<>(Rt.cons(observe(probe, x19), Rt.cons(observe(probe, Rt.mapInter(s, t)), Rt.cons(observe(probe, x23), Rt.cons(observe(probe, Rt.setFilter((BigInteger x9) -> Rt.intMod(x9, BigInteger.TWO).equals(x6), s)), Rt.cons(observe(probe, Rt.setInsertMany(t, xs)), Rt.cons(observe(probe, Rt.setOfList(ys)), List.of())))))), new Pair<>(Rt.setAll(s, (BigInteger x7) -> x6.compareTo(x7) < 0), new Pair<>(Rt.setAny(s, (BigInteger a) -> t.containsKey(a)), new Pair<>(Rt.setEq(s, t), new Pair<>(Rt.setEq(x19, Rt.mapUnion(t, s)), x23.isEmpty())))));
@@ -472,22 +472,8 @@ public final class Semantics {
     Map<BigInteger, BigInteger> x5 = Rt.mapEmpty();
     Map<BigInteger, BigInteger> n = Rt.mapInsertMany(x5, ys);
     BigInteger x15 = BigInteger.ZERO;
-    List<BigInteger> probe = init.data.list.Basic.List_appendTR(init.data.list.Basic.List_appendTR(Rt.map(xs, f), Rt.map(ys, f)), Rt.cons(x15, Rt.cons(BigInteger.ONE, List.of())));
-    return new Pair<>(Rt.cons(observeMap(probe, Rt.mapUnion(m, n)), Rt.cons(observeMap(probe, Rt.mapInter(m, n)), Rt.cons(observeMap(probe, Rt.mapDiff(m, n)), Rt.cons(observeMap(probe, Rt.mapFilter((BigInteger k3, BigInteger v3) -> {
-      boolean x21 = Rt.intMod(k3, BigInteger.TWO).equals(x15);
-      if (x21) {
-        return x21;
-      } else {
-        return BigInteger.valueOf(5).compareTo(v3) < 0;
-      }
-    }, m)), Rt.cons(observeMap(probe, Rt.mapInsertMany(n, xs)), List.of()))))), new Pair<>(Rt.mapAll(m, (BigInteger k2, BigInteger v2) -> {
-      boolean x16 = x15.compareTo(k2) <= 0;
-      if (x16) {
-        return BigInteger.ZERO.compareTo(v2) < 0;
-      } else {
-        return x16;
-      }
-    }), Rt.mapAny(m, (BigInteger k, BigInteger v) -> Core.instBEqOption_beq(Prelude.instBEqOfDecidableEq((BigInteger a, BigInteger b) -> a.equals(b)), Rt.mapGet(n, k), Optional.of(v)))));
+    List<BigInteger> probe = Rt.append(Rt.append(Rt.map(xs, f), Rt.map(ys, f)), Rt.cons(x15, Rt.cons(BigInteger.ONE, List.of())));
+    return new Pair<>(Rt.cons(observeMap(probe, Rt.mapUnion(m, n)), Rt.cons(observeMap(probe, Rt.mapInter(m, n)), Rt.cons(observeMap(probe, Rt.mapDiff(m, n)), Rt.cons(observeMap(probe, Rt.mapFilter((BigInteger k3, BigInteger v3) -> Rt.intMod(k3, BigInteger.TWO).equals(x15) || BigInteger.valueOf(5).compareTo(v3) < 0, m)), Rt.cons(observeMap(probe, Rt.mapInsertMany(n, xs)), List.of()))))), new Pair<>(Rt.mapAll(m, (BigInteger k2, BigInteger v2) -> x15.compareTo(k2) <= 0 && BigInteger.ZERO.compareTo(v2) < 0), Rt.mapAny(m, (BigInteger k, BigInteger v) -> Core.instBEqOption_beq(Prelude.instBEqOfDecidableEq((BigInteger a, BigInteger b) -> a.equals(b)), Rt.mapGet(n, k), Optional.of(v)))));
   }
 
   /** Lean: `Fixtures.Semantics.valueKeys` (Fixtures/Semantics.lean:227) */
@@ -507,7 +493,7 @@ public final class Semantics {
     Suit x34 = Suit.spades;
     Map<Suit, BigInteger> suits = Rt.mapInsert(Rt.mapInsert(x31, x32, BigInteger.ONE), x34, BigInteger.TWO);
     Map<Suit, BigInteger> suits2 = Rt.mapInsert(suits, x32, BigInteger.valueOf(3));
-    return new Pair<>(init.data.list.Basic.List_appendTR(init.data.list.Basic.List_appendTR(Rt.map(ps, (Pair<BigInteger, BigInteger> x4) -> {
+    return new Pair<>(Rt.append(Rt.append(Rt.map(ps, (Pair<BigInteger, BigInteger> x4) -> {
       BigInteger fst2 = x4.fst();
       BigInteger snd2 = x4.snd();
       return pts.containsKey(new Pt(fst2, snd2));
@@ -515,7 +501,7 @@ public final class Semantics {
       BigInteger fst3 = x13.fst();
       BigInteger snd3 = x13.snd();
       return pts.containsKey(new Pt(fst3, snd3.add(BigInteger.ONE)));
-    })), Rt.map(qs, (Pair<String, BigInteger> x18) -> pairs2.containsKey(x18))), new Pair<>(BigInteger.valueOf(pts.size()), new Pair<>(BigInteger.valueOf(Rt.mapUnion(pairs, pairs2).size()), new Pair<>(init.data.list.Basic.List_appendTR(Rt.map(qs, (Pair<String, BigInteger> x26) -> Rt.mapGetD(m3, x26, BigInteger.ZERO)), Rt.cons(Rt.mapGetD(suits2, x32, BigInteger.ZERO), Rt.cons(Rt.mapGetD(suits2, x34, BigInteger.ZERO), List.of()))), new Pair<>(Rt.setEq(pairs2, pairs), BigInteger.valueOf(Rt.setFilter((Pt x46) -> BigInteger.ZERO.compareTo(x46.x()) < 0, pts).size()))))));
+    })), Rt.map(qs, (Pair<String, BigInteger> x18) -> pairs2.containsKey(x18))), new Pair<>(BigInteger.valueOf(pts.size()), new Pair<>(BigInteger.valueOf(Rt.mapUnion(pairs, pairs2).size()), new Pair<>(Rt.append(Rt.map(qs, (Pair<String, BigInteger> x26) -> Rt.mapGetD(m3, x26, BigInteger.ZERO)), Rt.cons(Rt.mapGetD(suits2, x32, BigInteger.ZERO), Rt.cons(Rt.mapGetD(suits2, x34, BigInteger.ZERO), List.of()))), new Pair<>(Rt.setEq(pairs2, pairs), BigInteger.valueOf(Rt.setFilter((Pt x46) -> BigInteger.ZERO.compareTo(x46.x()) < 0, pts).size()))))));
   }
 
   /** Lean: `Fixtures.Semantics.orderFree` (Fixtures/Semantics.lean:246) */
@@ -526,12 +512,12 @@ public final class Semantics {
     Map<BigInteger, Unit> doubled = Rt.setOfList(Rt.map(x18, (BigInteger x) -> x.multiply(BigInteger.TWO)));
     Map<String, Unit> big = Rt.setOfList(Rt.map(Rt.filter(Rt.mapToList(m), (Pair<String, BigInteger> x7) -> BigInteger.ONE.compareTo(x7.snd()) < 0), (Pair<String, BigInteger> x5) -> x5.fst()));
     List<String> x44 = Rt.mapKeys(m);
-    return new Pair<>(BigInteger.valueOf(x18.size()), new Pair<>(Rt.any(x18, (BigInteger x11) -> BigInteger.valueOf(3).compareTo(x11) < 0), new Pair<>(Rt.all(Rt.mapValues(m), (BigInteger x15) -> BigInteger.ZERO.compareTo(x15) < 0), new Pair<>(Rt.map(init.data.list.Basic.List_appendTR(xs, Rt.cons(BigInteger.ZERO, Rt.cons(BigInteger.TWO, Rt.cons(BigInteger.valueOf(4), Rt.cons(BigInteger.valueOf(8), List.of()))))), (BigInteger a) -> doubled.containsKey(a)), new Pair<>(BigInteger.valueOf(big.size()), new Pair<>(BigInteger.valueOf(Rt.setOfList(x44).size()), x44.contains("b")))))));
+    return new Pair<>(BigInteger.valueOf(x18.size()), new Pair<>(Rt.any(x18, (BigInteger x11) -> BigInteger.valueOf(3).compareTo(x11) < 0), new Pair<>(Rt.all(Rt.mapValues(m), (BigInteger x15) -> BigInteger.ZERO.compareTo(x15) < 0), new Pair<>(Rt.map(Rt.append(xs, Rt.cons(BigInteger.ZERO, Rt.cons(BigInteger.TWO, Rt.cons(BigInteger.valueOf(4), Rt.cons(BigInteger.valueOf(8), List.of()))))), (BigInteger a) -> doubled.containsKey(a)), new Pair<>(BigInteger.valueOf(big.size()), new Pair<>(BigInteger.valueOf(Rt.setOfList(x44).size()), x44.contains("b")))))));
   }
 
   /** Lean: `Fixtures.Semantics.foldrOps` (Fixtures/Semantics.lean:261) */
   public static Pair<List<BigInteger>, BigInteger> foldrOps(List<BigInteger> xs) {
-    return new Pair<>(Rt.foldr(xs, List.of(), (BigInteger x, List<BigInteger> acc) -> init.data.list.Basic.List_appendTR(acc, Rt.cons(x, List.of()))), Rt.foldr(xs, BigInteger.ZERO, (BigInteger x5, BigInteger acc2) -> Rt.natSub(x5, acc2)));
+    return new Pair<>(Rt.foldr(xs, List.of(), (BigInteger x, List<BigInteger> acc) -> Rt.append(acc, Rt.cons(x, List.of()))), Rt.foldr(xs, BigInteger.ZERO, (BigInteger x5, BigInteger acc2) -> Rt.natSub(x5, acc2)));
   }
 
   /** Lean: `Fixtures.Semantics.idxOps` (Fixtures/Semantics.lean:265) */

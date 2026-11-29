@@ -9,7 +9,8 @@ use fixtures::fixtures::regress::{
     set_cell, square_root, utf8_sum, utf8_size, widths, fold_u16, swatches, dec_keys, doubled_has,
     big_elem, pow_e, shl_e, shr_e, lit_pow, lit_shl, lit_shr, char_e, list_get_d, list_set, list_erase, list_take,
     list_drop, arr_get_d, arr_set, arr_take, arr_modify, u8_e, u16_e, u32_e, u64_e, sum7, cons_all, pair_all, succ_all,
-    bang_list, bang_arr, erase_bang, set_bang, collide_all,
+    bang_list, bang_arr, erase_bang, set_bang, collide_all, live_tag,
+    append_loop,
 };
 use fixtures::rt::{Int, List, Nat};
 use leanto_rs_tests::nats;
@@ -274,4 +275,14 @@ fn bang_accessors_out_of_range() {
 #[test]
 fn types_and_constructors_whose_names_collide() {
     assert_eq!(collide_all(Nat::from(2u64)), Nat::from(36u64));
+}
+
+#[test]
+fn and_inside_a_lambda_argument_append_in_a_do_block() {
+    let ps = |xs: &[(&str, u64)]| -> List<(String, Nat)> { xs.iter().map(|&(s, k)| (s.to_string(), Nat::from(k))).collect() };
+    assert_eq!(
+        [live_tag(ps(&[("a", 1), ("b", 2)]), ps(&[("a", 1)]), "a".to_string()), live_tag(ps(&[("a", 1), ("a", 2)]), ps(&[("a", 1)]), "a".to_string())],
+        [false, true]
+    );
+    assert_eq!(append_loop([nats(&[1]), nats(&[]), nats(&[2, 3])].into_iter().collect()), nats(&[1, 2, 3]));
 }

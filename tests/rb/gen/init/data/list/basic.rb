@@ -28,25 +28,6 @@ module Init
           end
         end
 
-        # Lean: `List.reverseAux` (Init/Data/List/Basic.lean:545)
-        def list_reverse_aux(x, x2)
-          i = 0
-          while true
-            if i >= x.length
-              return x2
-            else
-              head = x[i]
-              i, x2 = i + 1, [head, *x2]
-              next
-            end
-          end
-        end
-
-        # Lean: `List.appendTR` (Init/Data/List/Basic.lean:579)
-        def list_append_tr(as2, bs)
-          list_reverse_aux(as2.reverse, bs)
-        end
-
         # Lean: `List.dropWhile` (Init/Data/List/Basic.lean:990)
         def list_drop_while(p, x)
           i = 0

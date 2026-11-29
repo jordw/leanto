@@ -6,11 +6,13 @@ import init.data.list.BasicAux;
 import init.data.list.Impl;
 import java.math.BigInteger;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import leanto.rt.Fn7;
 import leanto.rt.Pair;
 import leanto.rt.Result;
 import leanto.rt.Rt;
+import leanto.rt.Unit;
 
 /** Lean module `Fixtures.Regress`. */
 public final class Regress {
@@ -68,6 +70,21 @@ public final class Regress {
 
   /** Lean: `Fixtures.Regress.Cross` */
   public record Cross(BigInteger k) {}
+
+  /** Lean: `List.forIn'.loop._at_.Fixtures.Regress.appendLoop.spec_0` (Fixtures/Regress.lean:413) */
+  public static List<BigInteger> appendLoop_forInLoop(List<List<BigInteger>> as2, List<List<BigInteger>> as_, List<BigInteger> b) {
+    int i = 0;
+    while (true) {
+      if (i >= as_.size()) {
+        return b;
+      } else {
+        List<BigInteger> head = as_.get(i);
+        i = i + 1;
+        b = Rt.append(b, head);
+        continue;
+      }
+    }
+  }
 
   /** Lean: `Fixtures.Regress.isOdd` (Fixtures/Regress.lean:40) */
   public static boolean isOdd(BigInteger n) {
@@ -582,5 +599,17 @@ public final class Regress {
   /** Lean: `Fixtures.Regress.collideAll` (Fixtures/Regress.lean:396) */
   public static BigInteger collideAll(BigInteger n) {
     return shapeKey(new Shape.Circle(n)).add(shapeKey(new Shape.Dot())).add(markKey(new Mark.Dot())).add(markKey(new Mark.Cross(n))).add(circleR(new Circle(n))).add(pts(new Point_2d(n), new Point2d(n))).add(lowPt(n).v()).add(n);
+  }
+
+  /** Lean: `Fixtures.Regress.liveTag` (Fixtures/Regress.lean:409) */
+  public static boolean liveTag(List<Pair<String, BigInteger>> adds, List<Pair<String, BigInteger>> removed, String e) {
+    Map<Pair<String, BigInteger>, Unit> r = Rt.setOfList(removed);
+    return Rt.setAny(Rt.setOfList(adds), (Pair<String, BigInteger> x2) -> x2.fst().equals(e) && !r.containsKey(x2));
+  }
+
+  /** Lean: `Fixtures.Regress.appendLoop` (Fixtures/Regress.lean:413) */
+  public static List<BigInteger> appendLoop(List<List<BigInteger>> xss) {
+    List<BigInteger> out = List.of();
+    return appendLoop_forInLoop(xss, xss, out);
   }
 }

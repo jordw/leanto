@@ -134,6 +134,18 @@ type Cross struct {
 	K rt.Nat
 }
 
+// AppendLoopForInLoop is Lean's `List.forIn'.loop._at_.Fixtures.Regress.appendLoop.spec_0` (Fixtures/Regress.lean:413).
+func AppendLoopForInLoop(as2 [][]rt.Nat, as_ [][]rt.Nat, b []rt.Nat) []rt.Nat {
+	i := 0
+	for {
+		if i >= len(as_) {
+			return b
+		}
+		head := as_[i]
+		i, b = i+1, slices.Concat(b, head)
+	}
+}
+
 // IsOdd is Lean's `Fixtures.Regress.isOdd` (Fixtures/Regress.lean:40).
 func IsOdd(n rt.Int) bool {
 	return n.Mod(rt.IntOf(2)) != rt.IntOf(0)
@@ -671,4 +683,18 @@ func LowPt2(n rt.Nat) LowPt {
 // CollideAll is Lean's `Fixtures.Regress.collideAll` (Fixtures/Regress.lean:396).
 func CollideAll(n rt.Nat) rt.Nat {
 	return ShapeKey(ShapeCircle{R: n}).Add(ShapeKey(ShapeDot{})).Add(MarkKey(MarkDot{})).Add(MarkKey(MarkCross{N: n})).Add(CircleR(Circle{R: n})).Add(Pts(Point2d{X: n}, Point2d2{Y: n})).Add(LowPt2(n).V).Add(n)
+}
+
+// LiveTag is Lean's `Fixtures.Regress.liveTag` (Fixtures/Regress.lean:409).
+func LiveTag(adds []rt.Pair[string, rt.Nat], removed []rt.Pair[string, rt.Nat], e string) bool {
+	r := rt.SetOfList(removed)
+	return rt.SetAny(rt.SetOfList(adds), func(x2 rt.Pair[string, rt.Nat]) bool {
+		return x2.Fst == e && !r.Contains(x2)
+	})
+}
+
+// AppendLoop is Lean's `Fixtures.Regress.appendLoop` (Fixtures/Regress.lean:413).
+func AppendLoop(xss [][]rt.Nat) []rt.Nat {
+	var out []rt.Nat
+	return AppendLoopForInLoop(xss, xss, out)
 }

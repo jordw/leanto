@@ -88,6 +88,20 @@ pub struct Cross {
     pub k: Nat,
 }
 
+/// Lean: `List.forIn'.loop._at_.Fixtures.Regress.appendLoop.spec_0` (Fixtures/Regress.lean:413)
+pub fn append_loop_for_in_loop(_as2: List<List<Nat>>, as_: List<List<Nat>>, mut b: List<Nat>) -> List<Nat> {
+    let mut i = 0;
+    loop {
+        if i >= as_.len() {
+            return b;
+        } else {
+            let head = as_[i].clone();
+            (i, b) = (i + 1, b.append(head));
+            continue;
+        }
+    }
+}
+
 /// Lean: `Fixtures.Regress.isOdd` (Fixtures/Regress.lean:40)
 pub fn is_odd(n: Int) -> bool {
     n % 2 != 0
@@ -568,6 +582,18 @@ pub fn low_pt(n: Nat) -> LowPt {
 /// Lean: `Fixtures.Regress.collideAll` (Fixtures/Regress.lean:396)
 pub fn collide_all(n: Nat) -> Nat {
     shape_key(Shape::Circle { r: n.clone() }) + shape_key(Shape::Dot) + mark_key(Mark::Dot) + mark_key(Mark::Cross { n: n.clone() }) + circle_r(Circle { r: n.clone() }) + pts(Point2d { x: n.clone() }, Point2d2 { y: n.clone() }) + low_pt(n.clone()).v + &n
+}
+
+/// Lean: `Fixtures.Regress.liveTag` (Fixtures/Regress.lean:409)
+pub fn live_tag(adds: List<(String, Nat)>, removed: List<(String, Nat)>, e: String) -> bool {
+    let r = Map::new().set_insert_many(removed);
+    Map::new().set_insert_many(adds).set_any(|x2| x2.0 == e && !r.contains_key(&x2))
+}
+
+/// Lean: `Fixtures.Regress.appendLoop` (Fixtures/Regress.lean:413)
+pub fn append_loop(xss: List<List<Nat>>) -> List<Nat> {
+    let out: List<Nat> = List::new();
+    append_loop_for_in_loop(xss.clone(), xss, out)
 }
 
 pub mod child;

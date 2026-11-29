@@ -35,14 +35,7 @@ export function State_merge(a: State, b: State): State {
 
 /** Lean: `Examples.ORSet.State.contains` (Examples/ORSet.lean:59) */
 export function State_contains(s: State, e: string): boolean {
-  return rt.mapAny(s.adds, (x: readonly [string, Tag]): boolean => {
-    const x3 = x[0] === e;
-    if (x3) {
-      return !s.removed.has(x);
-    } else {
-      return x3;
-    }
-  });
+  return rt.mapAny(s.adds, (x: readonly [string, Tag]): boolean => x[0] === e && !s.removed.has(x));
 }
 
 /** Lean: `Examples.ORSet.State.elements` (Examples/ORSet.lean:63) */

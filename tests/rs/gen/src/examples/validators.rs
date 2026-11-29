@@ -5,7 +5,6 @@ use crate::rt::{self, List, Nat};
 use crate::init::core::bne;
 use crate::init::prelude::inst_b_eq_of_decidable_eq;
 use crate::init::data::char::basic::{char_is_digit, char_is_upper, char_to_upper};
-use crate::init::data::list::basic::list_append_tr;
 
 /// Lean: `Examples.Validators.digitVal` (Examples/Validators.lean:19)
 pub fn digit_val(c: char) -> Nat {
@@ -91,10 +90,7 @@ pub fn iban_valid(s: String) -> bool {
                                     if x13 {
                                         let x16 = tail4.length() <= 30;
                                         if x16 {
-                                            tail4.all(|c| {
-                                                let x = char_is_digit(c);
-                                                if x { x } else { char_is_upper(c) }
-                                            }) && mod97(list_append_tr(tail4.clone(), List::cons(head, List::cons(head2, List::cons(head3, List::cons(head4, List::new())))))) == 1
+                                            tail4.all(|c| char_is_digit(c) || char_is_upper(c)) && mod97(tail4.clone().append(List::cons(head, List::cons(head2, List::cons(head3, List::cons(head4, List::new())))))) == 1
                                         } else { x16 }
                                     } else { x13 }
                                 } else { x11 }
@@ -110,7 +106,7 @@ pub fn iban_valid(s: String) -> bool {
 /// Lean: `Examples.Validators.ibanCheckDigits` (Examples/Validators.lean:70)
 pub fn iban_check_digits(country: String, bban: String) -> String {
     let x6: List<char> = List::new();
-    let r = mod97(list_append_tr(list_append_tr(rt::str_chars(&bban), rt::str_chars(&country)), List::cons('0', List::cons('0', x6.clone()))));
+    let r = mod97(rt::str_chars(&bban).append(rt::str_chars(&country)).append(List::cons('0', List::cons('0', x6.clone()))));
     let d = 98 - r;
     List::cons(digit_char(&d / 10), List::cons(digit_char(&d % 10), x6)).iter().collect::<String>()
 }

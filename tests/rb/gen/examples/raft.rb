@@ -718,12 +718,7 @@ module Examples
         x.all?(&->(x3) {
           fst2 = x3[0]
           snd2 = x3[1]
-          x6 = Init::Core.bne(Init::Prelude.inst_b_eq_of_decidable_eq(->(a, b) { a == b }), fst, fst2)
-          if x6
-            x6
-          else
-            snd == snd2
-          end
+          Init::Core.bne(Init::Prelude.inst_b_eq_of_decidable_eq(->(a, b) { a == b }), fst, fst2) || snd == snd2
         })
       })
     end
@@ -741,14 +736,7 @@ module Examples
         else
           y = x12
         end
-        common = (0...y + 1).to_a.select(&->(i) {
-          x3 = 0 < i
-          if x3
-            term_at(a.log, i) == term_at(b.log, i)
-          else
-            x3
-          end
-        })
+        common = (0...y + 1).to_a.select { |i| 0 < i && term_at(a.log, i) == term_at(b.log, i) }
         x17 = common.last
         if x17.nil?
           true
@@ -757,12 +745,7 @@ module Examples
           x20 = Leanto::Rt.array_extract(x9, 0, val)
           x21 = Leanto::Rt.array_extract(x11, 0, val)
           x25 = x20.length
-          x27 = x25 == x21.length
-          if x27
-            Init::Data::Array::Basic.array_is_eqv_aux(x20, x21, ->(x22, x23) { inst_b_eq_entry_beq(x22, x23) }, x25)
-          else
-            x27
-          end
+          x25 == x21.length && Init::Data::Array::Basic.array_is_eqv_aux(x20, x21, ->(x22, x23) { inst_b_eq_entry_beq(x22, x23) }, x25)
         end
       }, 0, x.length) }, 0, x.length)
     end
@@ -772,14 +755,7 @@ module Examples
       x = c.safe
       if x
         x2 = c.nodes
-        Leanto::Rt.array_all(x2, ->(a) { Leanto::Rt.array_all(x2, ->(b) {
-          x5 = is_prefix(node_committed(a), node_committed(b))
-          if x5
-            x5
-          else
-            is_prefix(node_committed(b), node_committed(a))
-          end
-        }, 0, x2.length) }, 0, x2.length)
+        Leanto::Rt.array_all(x2, ->(a) { Leanto::Rt.array_all(x2, ->(b) { is_prefix(node_committed(a), node_committed(b)) || is_prefix(node_committed(b), node_committed(a)) }, 0, x2.length) }, 0, x2.length)
       else
         x
       end

@@ -956,13 +956,9 @@ func ClusterElectionSafety(c Cluster) bool {
 		return rt.All(x, func(x3 rt.Pair[rt.Nat, rt.Nat]) bool {
 			fst2 := x3.Fst
 			snd2 := x3.Snd
-			x6 := core.Bne(prelude.InstBEqOfDecidableEq(func(a rt.Nat, b rt.Nat) bool {
+			return core.Bne(prelude.InstBEqOfDecidableEq(func(a rt.Nat, b rt.Nat) bool {
 				return a == b
-			}), fst, fst2)
-			if x6 {
-				return x6
-			}
-			return snd == snd2
+			}), fst, fst2) || snd == snd2
 		})
 	})
 }
@@ -983,11 +979,7 @@ func ClusterLogMatching(c Cluster) bool {
 				y = x12
 			}
 			common := rt.Filter(rt.Range(y.Add(rt.NatOf(1))), func(i rt.Nat) bool {
-				x3 := i.Gt(rt.NatOf(0))
-				if x3 {
-					return TermAt(a.Log, i) == TermAt(b.Log, i)
-				}
-				return x3
+				return i.Gt(rt.NatOf(0)) && TermAt(a.Log, i) == TermAt(b.Log, i)
 			})
 			x17 := rt.Last(common)
 			if x17.IsNone() {
@@ -997,13 +989,9 @@ func ClusterLogMatching(c Cluster) bool {
 			x20 := rt.Extract(x9, rt.NatOf(0), val)
 			x21 := rt.Extract(x11, rt.NatOf(0), val)
 			x25 := rt.Len(x20)
-			x27 := x25 == rt.Len(x21)
-			if x27 {
-				return basic.ArrayIsEqvAux(x20, x21, func(x22 Entry, x23 Entry) bool {
-					return InstBEqEntryBeq(x22, x23)
-				}, x25)
-			}
-			return x27
+			return x25 == rt.Len(x21) && basic.ArrayIsEqvAux(x20, x21, func(x22 Entry, x23 Entry) bool {
+				return InstBEqEntryBeq(x22, x23)
+			}, x25)
 		})
 	})
 }
@@ -1015,11 +1003,7 @@ func ClusterStateMachineSafety(c Cluster) bool {
 		x2 := c.Nodes
 		return rt.All(x2, func(a Node) bool {
 			return rt.All(x2, func(b Node) bool {
-				x5 := IsPrefix(NodeCommitted(a), NodeCommitted(b))
-				if x5 {
-					return x5
-				}
-				return IsPrefix(NodeCommitted(b), NodeCommitted(a))
+				return IsPrefix(NodeCommitted(a), NodeCommitted(b)) || IsPrefix(NodeCommitted(b), NodeCommitted(a))
 			})
 		})
 	}

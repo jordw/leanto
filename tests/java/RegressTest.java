@@ -180,4 +180,12 @@ class RegressTest {
   void typesAndConstructorsWhoseNamesCollide() {
     assertEquals(T.n(36), Regress.collideAll(T.n(2)));
   }
+
+  @Test
+  void andInsideALambdaArgumentAppendInADoBlock() {
+    var a1 = new leanto.rt.Pair<>("a", T.n(1));
+    assertEquals(List.of(false, true), List.of(Regress.liveTag(List.of(a1, new leanto.rt.Pair<>("b", T.n(2))), List.of(a1), "a"),
+        Regress.liveTag(List.of(a1, new leanto.rt.Pair<>("a", T.n(2))), List.of(a1), "a")));
+    assertEquals(T.ns(1, 2, 3), Regress.appendLoop(List.of(T.ns(1), T.ns(), T.ns(2, 3))));
+  }
 }

@@ -19,25 +19,6 @@ export function List_getLast<A>(x: readonly A[]): A {
   }
 }
 
-/** Lean: `List.reverseAux` (Init/Data/List/Basic.lean:545) */
-export function List_reverseAux<A>(x: readonly A[], x2: readonly A[]): readonly A[] {
-  let i: number = 0;
-  while (true) {
-    if (i >= x.length) {
-      return x2;
-    } else {
-      const head: A = x[i]!;
-      [i, x2] = [i + 1, [head, ...x2]];
-      continue;
-    }
-  }
-}
-
-/** Lean: `List.appendTR` (Init/Data/List/Basic.lean:579) */
-export function List_appendTR<A>(as2: readonly A[], bs: readonly A[]): readonly A[] {
-  return List_reverseAux([...as2].reverse(), bs);
-}
-
 /** Lean: `List.dropWhile` (Init/Data/List/Basic.lean:990) */
 export function List_dropWhile<A>(p: ((a0: A) => boolean), x: readonly A[]): readonly A[] {
   let i: number = 0;

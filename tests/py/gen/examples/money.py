@@ -8,7 +8,7 @@ from ..init.core import bne
 from ..init.data.cast import nat_cast
 from ..init.data.char.basic import char_is_digit
 from ..init.data.int.basic import inst_nat_cast_int
-from ..init.data.list.basic import list_append_tr, list_drop_while
+from ..init.data.list.basic import list_drop_while
 from ..init.data.list.impl import list_take_while_tr
 from ..init.prelude import inst_b_eq_of_decidable_eq, list_beq
 
@@ -18,7 +18,7 @@ def digits(n: int) -> tuple[str, ...]:
     if n < 10:
         return rt.list_cons(rt.char_of_nat(48 + n), ())
     else:
-        return list_append_tr(digits(rt.nat_div(n, 10)), rt.list_cons(rt.char_of_nat(48 + rt.nat_mod(n, 10)), ()))
+        return digits(rt.nat_div(n, 10)) + rt.list_cons(rt.char_of_nat(48 + rt.nat_mod(n, 10)), ())
 
 
 def group_thousands(ds: tuple[str, ...]) -> tuple[str, ...]:
@@ -28,7 +28,7 @@ def group_thousands(ds: tuple[str, ...]) -> tuple[str, ...]:
         return ds
     else:
         x4 = rt.nat_sub(x, 3)
-        return list_append_tr(group_thousands(ds[:x4]), rt.list_cons(",", ds[x4:]))
+        return group_thousands(ds[:x4]) + rt.list_cons(",", ds[x4:])
 
 
 def format_(cents: int) -> str:
@@ -45,7 +45,7 @@ def format_(cents: int) -> str:
         y2 = rt.list_cons("0", digits(x7))
     else:
         y2 = digits(x7)
-    return y + "$" + "".join(list_append_tr(group_thousands(digits(rt.nat_div(n, 100))), rt.list_cons(".", y2)))
+    return y + "$" + "".join(group_thousands(digits(rt.nat_div(n, 100))) + rt.list_cons(".", y2))
 
 
 def digits_value(ds: tuple[str, ...]) -> int:

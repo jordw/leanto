@@ -136,4 +136,9 @@ class RegressTest < Minitest::Test
   def test_types_and_constructors_whose_names_collide
     assert_equal 36, R.collide_all(2)
   end
+
+  def test_and_inside_a_lambda_argument_append_in_a_do_block
+    assert_equal [false, true], [R.live_tag([["a", 1], ["b", 2]], [["a", 1]], "a"), R.live_tag([["a", 1], ["a", 2]], [["a", 1]], "a")]
+    assert_equal [1, 2, 3], R.append_loop([[1], [], [2, 3]])
+  end
 end

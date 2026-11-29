@@ -22,7 +22,7 @@ public final class Money {
     if (n.compareTo(BigInteger.TEN) < 0) {
       return Rt.cons(Rt.charOfNat(BigInteger.valueOf(48).add(n)), List.of());
     } else {
-      return init.data.list.Basic.List_appendTR(digits(Rt.natDiv(n, BigInteger.TEN)), Rt.cons(Rt.charOfNat(BigInteger.valueOf(48).add(Rt.natMod(n, BigInteger.TEN))), List.of()));
+      return Rt.append(digits(Rt.natDiv(n, BigInteger.TEN)), Rt.cons(Rt.charOfNat(BigInteger.valueOf(48).add(Rt.natMod(n, BigInteger.TEN))), List.of()));
     }
   }
 
@@ -33,7 +33,7 @@ public final class Money {
       return ds;
     } else {
       BigInteger x4 = Rt.natSub(x, BigInteger.valueOf(3));
-      return init.data.list.Basic.List_appendTR(groupThousands(Rt.take(x4, ds)), Rt.cons((int) ',', Rt.drop(x4, ds)));
+      return Rt.append(groupThousands(Rt.take(x4, ds)), Rt.cons((int) ',', Rt.drop(x4, ds)));
     }
   }
 
@@ -53,7 +53,7 @@ public final class Money {
     } else {
       y2 = digits(x7);
     }
-    return y + "$" + Rt.stringOfList(init.data.list.Basic.List_appendTR(groupThousands(digits(Rt.natDiv(n, BigInteger.valueOf(100)))), Rt.cons((int) '.', y2)));
+    return y + "$" + Rt.stringOfList(Rt.append(groupThousands(digits(Rt.natDiv(n, BigInteger.valueOf(100)))), Rt.cons((int) '.', y2)));
   }
 
   /** Lean: `Examples.Money.digitsValue` (Examples/Money.lean:39) */

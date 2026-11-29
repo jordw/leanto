@@ -3,7 +3,6 @@ package examples;
 
 import init.Core;
 import init.Prelude;
-import init.data.list.Basic;
 import java.math.BigInteger;
 import java.util.List;
 import java.util.Optional;
@@ -446,7 +445,7 @@ public final class Paxos {
       Node fst = x5.fst();
       List<Packet> snd = x5.snd();
       List<Node> x6 = c.nodes();
-      return new Cluster(Rt.panicUnless(i.compareTo(BigInteger.valueOf(x6.size())) < 0, "Error: index out of bounds", Rt.set(x6, i, fst)), Basic.List_appendTR(c.inflight(), snd), c.seed(), c.steps(), c.delivered(), c.dropped());
+      return new Cluster(Rt.panicUnless(i.compareTo(BigInteger.valueOf(x6.size())) < 0, "Error: index out of bounds", Rt.set(x6, i, fst)), Rt.append(c.inflight(), snd), c.seed(), c.steps(), c.delivered(), c.dropped());
     } else {
       return c;
     }

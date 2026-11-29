@@ -50,6 +50,9 @@ def prims : List (Name × String) := [
   (``instDecidableNot, "bool_not"), (``instDecidableAnd, "bool_and"), (``instDecidableOr, "bool_or"),
   (``List.foldl, "list_foldl"), (``List.map, "list_map"), (``List.length, "list_length"),
   (``List.reverse, "list_reverse"), (``List.append, "list_append"),
+  -- what `++` on lists compiles to in the stored LCNF (do-blocks): consing
+  -- onto a reversed copy is quadratic on arrays
+  (``List.appendTR, "list_append"),
   (``List.filter, "list_filter"), (``List.any, "list_any"), (``List.all, "list_all"),
   (``List.find?, "list_find"), (``List.isEmpty, "list_is_empty"), (``List.head?, "list_head"),
   (``List.take, "list_take"), (``List.drop, "list_dropn"), (``List.zip, "list_zip"),

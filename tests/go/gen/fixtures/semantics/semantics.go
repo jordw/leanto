@@ -488,17 +488,9 @@ func MapAlgebra(xs []rt.Pair[rt.Int, rt.Nat], ys []rt.Pair[rt.Int, rt.Nat]) rt.P
 	x15 := rt.IntOf(0)
 	probe := slices.Concat(slices.Concat(rt.Map(xs, f), rt.Map(ys, f)), []rt.Int{x15, rt.IntOf(1)})
 	return rt.PairOf([]rt.Pair[rt.Nat, []rt.Option[rt.Nat]]{ObserveMap(probe, m.Union(n)), ObserveMap(probe, m.Inter(n)), ObserveMap(probe, m.Diff(n)), ObserveMap(probe, m.Filter(func(k3 rt.Int, v3 rt.Nat) bool {
-		x21 := k3.Mod(rt.IntOf(2)) == x15
-		if x21 {
-			return x21
-		}
-		return v3.Gt(rt.NatOf(5))
+		return k3.Mod(rt.IntOf(2)) == x15 || v3.Gt(rt.NatOf(5))
 	})), ObserveMap(probe, n.InsertMany(xs))}, rt.PairOf(m.All(func(k2 rt.Int, v2 rt.Nat) bool {
-		x16 := x15.Le(k2)
-		if x16 {
-			return v2.Gt(rt.NatOf(0))
-		}
-		return x16
+		return x15.Le(k2) && v2.Gt(rt.NatOf(0))
 	}), m.Any(func(k rt.Int, v rt.Nat) bool {
 		return core.InstBEqOptionBeq(prelude.InstBEqOfDecidableEq(func(a rt.Nat, b rt.Nat) bool {
 			return a == b

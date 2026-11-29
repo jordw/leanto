@@ -652,12 +652,6 @@ partial def natLit (k : Nat) (exp : Option Ty) (exact : Bool) : PM GoE := do
 
 partial def callE (f : Name) (as : List IR.Expr) (exp : Option Ty) : PM GoE := do
   let ctx ← read
-  -- `List.appendTR` (what `++` on lists compiles to) conses onto a reversed
-  -- copy one element at a time: quadratic on slices. Concatenate natively.
-  if f == `List.appendTR then
-    if let [l, r] := as then
-      let lt := exp.orElse fun _ => (synth ctx l).orElse fun _ => synth ctx r
-      return ← slicesCall "Concat" [← gexpr l lt true, ← gexpr r lt true]
   let fe := GoE.atom (← symbolOf f)
   match ctx.fns[f]? with
   | none => return .call fe (← as.mapM (gexpr · none))

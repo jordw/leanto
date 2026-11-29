@@ -9,7 +9,7 @@ import {
   samePts, setCell, SquareRoot, utf8Sum, utf8Size, widths, foldU16,
   swatches, decKeys, doubledHas, bigElem,
   powE, shlE, shrE, litPow, litShl, litShr, charE, listGetD, listSet, listErase, listTake, listDrop, arrGetD, arrSet, arrTake, arrModify, u8E, u16E, u32E, u64E, sum7, consAll, pairAll, succAll,
-  bangList, bangArr, eraseBang, setBang, collideAll,
+  bangList, bangArr, eraseBang, setBang, collideAll, liveTag, appendLoop,
 } from "./gen/Fixtures/Regress.ts";
 import { viaParent } from "./gen/Fixtures/Regress/Child.ts";
 
@@ -145,4 +145,9 @@ test("the ! accessors print Lean's panic message out of range", () => {
 
 test("types and constructors whose names collide after renaming", () => {
   assert.equal(collideAll(2n), 36n);
+});
+
+test("&& inside a lambda argument; ++ in a do-block", () => {
+  assert.deepEqual([liveTag([["a", 1n], ["b", 2n]], [["a", 1n]], "a"), liveTag([["a", 1n], ["a", 2n]], [["a", 1n]], "a")], [false, true]);
+  assert.deepEqual(appendLoop([[1n], [], [2n, 3n]]), [1n, 2n, 3n]);
 });

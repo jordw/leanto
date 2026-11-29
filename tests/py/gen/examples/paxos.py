@@ -6,7 +6,6 @@ from dataclasses import dataclass, replace
 
 from .. import leanto_rt as rt
 from ..init.core import bne
-from ..init.data.list.basic import list_append_tr
 from ..init.prelude import BEq, Inhabited
 
 
@@ -459,7 +458,7 @@ def cluster_apply(c: Cluster, i: int, e: Event) -> Cluster:
         fst = x5[0]
         snd = x5[1]
         x6 = c.nodes
-        return replace(c, nodes=rt.panic_unless(i < len(x6), "Error: index out of bounds", rt.array_set(x6, i, fst)), inflight=list_append_tr(c.inflight, snd))
+        return replace(c, nodes=rt.panic_unless(i < len(x6), "Error: index out of bounds", rt.array_set(x6, i, fst)), inflight=c.inflight + snd)
     else:
         return c
 

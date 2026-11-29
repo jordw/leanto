@@ -793,12 +793,7 @@ export function Cluster_electionSafety(c: Cluster): boolean {
     return x.every((x3: readonly [bigint, bigint]): boolean => {
       const fst2 = x3[0];
       const snd2 = x3[1];
-      const x6 = bne(instBEqOfDecidableEq((a: bigint, b: bigint): boolean => a === b), fst, fst2);
-      if (x6) {
-        return x6;
-      } else {
-        return snd === snd2;
-      }
+      return bne(instBEqOfDecidableEq((a: bigint, b: bigint): boolean => a === b), fst, fst2) || snd === snd2;
     });
   });
 }
@@ -817,14 +812,7 @@ export function Cluster_logMatching(c: Cluster): boolean {
     } else {
       y = x12;
     }
-    const common = rt.range(y + 1n).filter((i: bigint): boolean => {
-      const x3 = 0n < i;
-      if (x3) {
-        return termAt(a.log, i) === termAt(b.log, i);
-      } else {
-        return x3;
-      }
-    });
+    const common = rt.range(y + 1n).filter((i: bigint): boolean => 0n < i && termAt(a.log, i) === termAt(b.log, i));
     const x17 = common.at(-1) ?? null;
     if (x17 === null) {
       return true;
@@ -833,12 +821,7 @@ export function Cluster_logMatching(c: Cluster): boolean {
       const x20 = x9.slice(0, Number(val));
       const x21 = x11.slice(0, Number(val));
       const x25 = BigInt(x20.length);
-      const x27 = x25 === BigInt(x21.length);
-      if (x27) {
-        return Array_isEqvAux(x20, x21, (x22: Entry, x23: Entry): boolean => instBEqEntry_beq(x22, x23), x25);
-      } else {
-        return x27;
-      }
+      return x25 === BigInt(x21.length) && Array_isEqvAux(x20, x21, (x22: Entry, x23: Entry): boolean => instBEqEntry_beq(x22, x23), x25);
     }
   }));
 }
@@ -848,14 +831,7 @@ export function Cluster_stateMachineSafety(c: Cluster): boolean {
   const x = c.safe;
   if (x) {
     const x2 = c.nodes;
-    return x2.every((a: Node): boolean => x2.every((b: Node): boolean => {
-      const x5 = isPrefix(Node_committed(a), Node_committed(b));
-      if (x5) {
-        return x5;
-      } else {
-        return isPrefix(Node_committed(b), Node_committed(a));
-      }
-    }));
+    return x2.every((a: Node): boolean => x2.every((b: Node): boolean => isPrefix(Node_committed(a), Node_committed(b)) || isPrefix(Node_committed(b), Node_committed(a))));
   } else {
     return x;
   }

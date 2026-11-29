@@ -113,3 +113,9 @@ def test_bang_accessors_print_leans_panic_message(capsys: pytest.CaptureFixture[
 
 def test_types_and_constructors_whose_names_collide() -> None:
     assert R.collide_all(2) == 36
+
+
+def test_and_inside_a_lambda_argument_append_in_a_do_block() -> None:
+    assert [R.live_tag((("a", 1), ("b", 2)), (("a", 1),), "a"), R.live_tag((("a", 1), ("a", 2)), (("a", 1),), "a")] == \
+        [False, True]
+    assert R.append_loop(((1,), (), (2, 3))) == (1, 2, 3)

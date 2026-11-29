@@ -5,7 +5,7 @@ import { List_beq, instBEqOfDecidableEq } from "../Init/Prelude.ts";
 import { Nat_cast } from "../Init/Data/Cast.ts";
 import { Char_isDigit } from "../Init/Data/Char/Basic.ts";
 import { instNatCastInt } from "../Init/Data/Int/Basic.ts";
-import { List_appendTR, List_dropWhile } from "../Init/Data/List/Basic.ts";
+import { List_dropWhile } from "../Init/Data/List/Basic.ts";
 import { List_takeWhileTR } from "../Init/Data/List/Impl.ts";
 
 /** Lean: `Examples.Money.digits` (Examples/Money.lean:21) */
@@ -13,7 +13,7 @@ export function digits(n: bigint): readonly string[] {
   if (n < 10n) {
     return [rt.charOfNat(48n + n)];
   } else {
-    return List_appendTR(digits(rt.natDiv(n, 10n)), [rt.charOfNat(48n + rt.natMod(n, 10n))]);
+    return [...digits(rt.natDiv(n, 10n)), ...[rt.charOfNat(48n + rt.natMod(n, 10n))]];
   }
 }
 
@@ -24,7 +24,7 @@ export function groupThousands(ds: readonly string[]): readonly string[] {
     return ds;
   } else {
     const x4 = rt.natSub(x, 3n);
-    return List_appendTR(groupThousands(ds.slice(0, Number(x4))), [",", ...ds.slice(Number(x4))]);
+    return [...groupThousands(ds.slice(0, Number(x4))), ...[",", ...ds.slice(Number(x4))]];
   }
 }
 
@@ -44,7 +44,7 @@ export function format(cents: bigint): string {
   } else {
     y2 = digits(x7);
   }
-  return y + "$" + List_appendTR(groupThousands(digits(rt.natDiv(n, 100n))), [".", ...y2]).join("");
+  return y + "$" + [...groupThousands(digits(rt.natDiv(n, 100n))), ...[".", ...y2]].join("");
 }
 
 /** Lean: `Examples.Money.digitsValue` (Examples/Money.lean:39) */

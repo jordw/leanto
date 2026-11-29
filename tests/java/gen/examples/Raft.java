@@ -746,12 +746,7 @@ public final class Raft {
       return Rt.all(x, (Pair<BigInteger, BigInteger> x3) -> {
         BigInteger fst2 = x3.fst();
         BigInteger snd2 = x3.snd();
-        boolean x6 = Core.bne(Prelude.instBEqOfDecidableEq((BigInteger a, BigInteger b) -> a.equals(b)), fst, fst2);
-        if (x6) {
-          return x6;
-        } else {
-          return snd.equals(snd2);
-        }
+        return Core.bne(Prelude.instBEqOfDecidableEq((BigInteger a, BigInteger b) -> a.equals(b)), fst, fst2) || snd.equals(snd2);
       });
     });
   }
@@ -770,14 +765,7 @@ public final class Raft {
       } else {
         y = x12;
       }
-      List<BigInteger> common = Rt.filter(Rt.range(y.add(BigInteger.ONE)), (BigInteger i) -> {
-        boolean x3 = BigInteger.ZERO.compareTo(i) < 0;
-        if (x3) {
-          return termAt(a.log(), i).equals(termAt(b.log(), i));
-        } else {
-          return x3;
-        }
-      });
+      List<BigInteger> common = Rt.filter(Rt.range(y.add(BigInteger.ONE)), (BigInteger i) -> BigInteger.ZERO.compareTo(i) < 0 && termAt(a.log(), i).equals(termAt(b.log(), i)));
       Optional<BigInteger> x17 = Rt.last(common);
       if (x17.isEmpty()) {
         return true;
@@ -786,12 +774,7 @@ public final class Raft {
         List<Entry> x20 = Rt.extract(x9, BigInteger.ZERO, val);
         List<Entry> x21 = Rt.extract(x11, BigInteger.ZERO, val);
         BigInteger x25 = BigInteger.valueOf(x20.size());
-        boolean x27 = x25.equals(BigInteger.valueOf(x21.size()));
-        if (x27) {
-          return init.data.array.Basic.Array_isEqvAux(x20, x21, (Entry x22, Entry x23) -> instBEqEntry_beq(x22, x23), x25);
-        } else {
-          return x27;
-        }
+        return x25.equals(BigInteger.valueOf(x21.size())) && init.data.array.Basic.Array_isEqvAux(x20, x21, (Entry x22, Entry x23) -> instBEqEntry_beq(x22, x23), x25);
       }
     }));
   }
@@ -801,14 +784,7 @@ public final class Raft {
     boolean x = c.safe();
     if (x) {
       List<Node> x2 = c.nodes();
-      return Rt.all(x2, (Node a) -> Rt.all(x2, (Node b) -> {
-        boolean x5 = isPrefix(Node_committed(a), Node_committed(b));
-        if (x5) {
-          return x5;
-        } else {
-          return isPrefix(Node_committed(b), Node_committed(a));
-        }
-      }));
+      return Rt.all(x2, (Node a) -> Rt.all(x2, (Node b) -> isPrefix(Node_committed(a), Node_committed(b)) || isPrefix(Node_committed(b), Node_committed(a))));
     } else {
       return x;
     }

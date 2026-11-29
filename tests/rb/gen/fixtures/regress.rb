@@ -50,6 +50,20 @@ module Fixtures
 
     module_function
 
+    # Lean: `List.forIn'.loop._at_.Fixtures.Regress.appendLoop.spec_0` (Fixtures/Regress.lean:413)
+    def append_loop_for_in_loop(_as2, as_, b)
+      i = 0
+      while true
+        if i >= as_.length
+          return b
+        else
+          head = as_[i]
+          i, b = i + 1, b + head
+          next
+        end
+      end
+    end
+
     # Lean: `Fixtures.Regress.isOdd` (Fixtures/Regress.lean:40)
     def is_odd(n)
       Leanto::Rt.int_mod(n, 2) != 0
@@ -557,6 +571,18 @@ module Fixtures
     # Lean: `Fixtures.Regress.collideAll` (Fixtures/Regress.lean:396)
     def collide_all(n)
       shape_key(Shape::Circle.new(r: n)) + shape_key(Shape::Dot.new) + mark_key(Mark::Dot.new) + mark_key(Mark::Cross.new(n:)) + circle_r(Circle.new(r: n)) + pts(Point_2d.new(x: n), Point2d.new(y: n)) + low_pt(n).v + n
+    end
+
+    # Lean: `Fixtures.Regress.liveTag` (Fixtures/Regress.lean:409)
+    def live_tag(adds, removed, e)
+      r = Leanto::Rt.set_of_list(removed)
+      Leanto::Rt.set_any(Leanto::Rt.set_of_list(adds), ->(x2) { x2[0] == e && !Leanto::Rt.map_contains(r, x2) })
+    end
+
+    # Lean: `Fixtures.Regress.appendLoop` (Fixtures/Regress.lean:413)
+    def append_loop(xss)
+      out = []
+      append_loop_for_in_loop(xss, xss, out)
     end
   end
 end

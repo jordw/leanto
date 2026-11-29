@@ -20,7 +20,7 @@ module Examples
       if n < 10
         [Leanto::Rt.char_of_nat(48 + n), *[]]
       else
-        Init::Data::List::Basic.list_append_tr(digits(Leanto::Rt.nat_div(n, 10)), [Leanto::Rt.char_of_nat(48 + Leanto::Rt.nat_mod(n, 10)), *[]])
+        digits(Leanto::Rt.nat_div(n, 10)) + [Leanto::Rt.char_of_nat(48 + Leanto::Rt.nat_mod(n, 10)), *[]]
       end
     end
 
@@ -31,7 +31,7 @@ module Examples
         ds
       else
         x4 = Leanto::Rt.nat_sub(x, 3)
-        Init::Data::List::Basic.list_append_tr(group_thousands(Leanto::Rt.take(x4, ds)), [",", *Leanto::Rt.drop(x4, ds)])
+        group_thousands(Leanto::Rt.take(x4, ds)) + [",", *Leanto::Rt.drop(x4, ds)]
       end
     end
 
@@ -49,7 +49,7 @@ module Examples
       else
         y2 = digits(x7)
       end
-      y + "$" + Init::Data::List::Basic.list_append_tr(group_thousands(digits(Leanto::Rt.nat_div(n, 100))), [".", *y2]).join
+      y + "$" + (group_thousands(digits(Leanto::Rt.nat_div(n, 100))) + [".", *y2]).join
     end
 
     # Lean: `Examples.Money.digitsValue` (Examples/Money.lean:39)

@@ -3,6 +3,7 @@ package examples;
 
 import init.Core;
 import init.Prelude;
+import init.data.char_.Basic;
 import java.math.BigInteger;
 import java.util.List;
 import leanto.rt.Rt;
@@ -53,7 +54,7 @@ public final class Validators {
     List<Integer> cs = Rt.stringToList(s);
     boolean x2 = !cs.isEmpty();
     if (x2) {
-      return Rt.all(cs, (Integer c) -> init.data.char_.Basic.Char_isDigit(c)) && Rt.natMod(luhnSum(Rt.map(cs.reversed(), (Integer c2) -> digitVal(c2)), false), BigInteger.TEN).equals(BigInteger.ZERO);
+      return Rt.all(cs, (Integer c) -> Basic.Char_isDigit(c)) && Rt.natMod(luhnSum(Rt.map(cs.reversed(), (Integer c2) -> digitVal(c2)), false), BigInteger.TEN).equals(BigInteger.ZERO);
     } else {
       return x2;
     }
@@ -66,7 +67,7 @@ public final class Validators {
 
   /** Lean: `Examples.Validators.ibanValue` (Examples/Validators.lean:48) */
   public static BigInteger ibanValue(int c) {
-    if (init.data.char_.Basic.Char_isDigit(c)) {
+    if (Basic.Char_isDigit(c)) {
       return digitVal(c);
     } else {
       return Rt.natSub(BigInteger.valueOf(c), BigInteger.valueOf((int) 'A')).add(BigInteger.TEN);
@@ -76,7 +77,7 @@ public final class Validators {
   /** Lean: `Examples.Validators.mod97` (Examples/Validators.lean:52) */
   public static BigInteger mod97(List<Integer> cs) {
     return Rt.foldl(cs, BigInteger.ZERO, (BigInteger r, Integer c) -> {
-      if (init.data.char_.Basic.Char_isDigit(c)) {
+      if (Basic.Char_isDigit(c)) {
         return Rt.natMod(r.multiply(BigInteger.TEN).add(digitVal(c)), BigInteger.valueOf(97));
       } else {
         return Rt.natMod(r.multiply(BigInteger.valueOf(100)).add(ibanValue(c)), BigInteger.valueOf(97));
@@ -86,7 +87,7 @@ public final class Validators {
 
   /** Lean: `Examples.Validators.normalize` (Examples/Validators.lean:57) */
   public static List<Integer> normalize(String s) {
-    return Rt.map(Rt.filter(Rt.stringToList(s), (Integer x) -> Core.bne(Prelude.instBEqOfDecidableEq((Integer a, Integer b) -> (int) a == (int) b), x, (int) ' ')), (Integer c) -> init.data.char_.Basic.Char_toUpper(c));
+    return Rt.map(Rt.filter(Rt.stringToList(s), (Integer x) -> Core.bne(Prelude.instBEqOfDecidableEq((Integer a, Integer b) -> (int) a == (int) b), x, (int) ' ')), (Integer c) -> Basic.Char_toUpper(c));
   }
 
   /** Lean: `Examples.Validators.ibanValid` (Examples/Validators.lean:61) */
@@ -112,26 +113,19 @@ public final class Validators {
           } else {
             int head4 = tail3.getFirst();
             List<Integer> tail4 = tail3.subList(1, tail3.size());
-            boolean x8 = init.data.char_.Basic.Char_isUpper(head);
+            boolean x8 = Basic.Char_isUpper(head);
             if (x8) {
-              boolean x9 = init.data.char_.Basic.Char_isUpper(head2);
+              boolean x9 = Basic.Char_isUpper(head2);
               if (x9) {
-                boolean x10 = init.data.char_.Basic.Char_isDigit(head3);
+                boolean x10 = Basic.Char_isDigit(head3);
                 if (x10) {
-                  boolean x11 = init.data.char_.Basic.Char_isDigit(head4);
+                  boolean x11 = Basic.Char_isDigit(head4);
                   if (x11) {
                     boolean x13 = !tail4.isEmpty();
                     if (x13) {
                       boolean x16 = BigInteger.valueOf(tail4.size()).compareTo(BigInteger.valueOf(30)) <= 0;
                       if (x16) {
-                        return Rt.all(tail4, (Integer c) -> {
-                          boolean x = init.data.char_.Basic.Char_isDigit(c);
-                          if (x) {
-                            return x;
-                          } else {
-                            return init.data.char_.Basic.Char_isUpper(c);
-                          }
-                        }) && mod97(init.data.list.Basic.List_appendTR(tail4, Rt.cons(head, Rt.cons(head2, Rt.cons(head3, Rt.cons(head4, List.of())))))).equals(BigInteger.ONE);
+                        return Rt.all(tail4, (Integer c) -> Basic.Char_isDigit(c) || Basic.Char_isUpper(c)) && mod97(Rt.append(tail4, Rt.cons(head, Rt.cons(head2, Rt.cons(head3, Rt.cons(head4, List.of())))))).equals(BigInteger.ONE);
                       } else {
                         return x16;
                       }
@@ -159,7 +153,7 @@ public final class Validators {
   /** Lean: `Examples.Validators.ibanCheckDigits` (Examples/Validators.lean:70) */
   public static String ibanCheckDigits(String country, String bban) {
     List<Integer> x6 = List.of();
-    BigInteger r = mod97(init.data.list.Basic.List_appendTR(init.data.list.Basic.List_appendTR(Rt.stringToList(bban), Rt.stringToList(country)), Rt.cons((int) '0', Rt.cons((int) '0', x6))));
+    BigInteger r = mod97(Rt.append(Rt.append(Rt.stringToList(bban), Rt.stringToList(country)), Rt.cons((int) '0', Rt.cons((int) '0', x6))));
     BigInteger d = Rt.natSub(BigInteger.valueOf(98), r);
     return Rt.stringOfList(Rt.cons(digitChar(Rt.natDiv(d, BigInteger.TEN)), Rt.cons(digitChar(Rt.natMod(d, BigInteger.TEN)), x6)));
   }

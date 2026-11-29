@@ -67,6 +67,20 @@ export interface Cross {
   readonly k: bigint;
 }
 
+/** Lean: `List.forIn'.loop._at_.Fixtures.Regress.appendLoop.spec_0` (Fixtures/Regress.lean:413) */
+export function appendLoop_forInLoop(_as2: ReadonlyArray<readonly bigint[]>, as_: ReadonlyArray<readonly bigint[]>, b: readonly bigint[]): readonly bigint[] {
+  let i: number = 0;
+  while (true) {
+    if (i >= as_.length) {
+      return b;
+    } else {
+      const head: readonly bigint[] = as_[i]!;
+      [i, b] = [i + 1, [...b, ...head]];
+      continue;
+    }
+  }
+}
+
 /** Lean: `Fixtures.Regress.isOdd` (Fixtures/Regress.lean:40) */
 export function isOdd(n: bigint): boolean {
   return !(rt.intMod(n, 2n) === 0n);
@@ -581,4 +595,16 @@ export function lowPt(n: bigint): low_pt {
 /** Lean: `Fixtures.Regress.collideAll` (Fixtures/Regress.lean:396) */
 export function collideAll(n: bigint): bigint {
   return shapeKey({ tag: "circle", r: n }) + shapeKey({ tag: "dot" }) + markKey({ tag: "dot" }) + markKey({ tag: "cross", n }) + circleR({ r: n }) + pts({ x: n }, { y: n }) + lowPt(n).v + n;
+}
+
+/** Lean: `Fixtures.Regress.liveTag` (Fixtures/Regress.lean:409) */
+export function liveTag(adds: ReadonlyArray<readonly [string, bigint]>, removed: ReadonlyArray<readonly [string, bigint]>, e: string): boolean {
+  const r = rt.setOfList(removed);
+  return rt.mapAny(rt.setOfList(adds), (x2: readonly [string, bigint]): boolean => x2[0] === e && !r.has(x2));
+}
+
+/** Lean: `Fixtures.Regress.appendLoop` (Fixtures/Regress.lean:413) */
+export function appendLoop(xss: ReadonlyArray<readonly bigint[]>): readonly bigint[] {
+  const out: readonly bigint[] = [];
+  return appendLoop_forInLoop(xss, xss, out);
 }

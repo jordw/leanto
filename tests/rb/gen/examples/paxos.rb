@@ -5,7 +5,6 @@
 require_relative "../runtime"
 require_relative "../init/core"
 require_relative "../init/prelude"
-require_relative "../init/data/list/basic"
 
 module Examples
   module Paxos
@@ -413,7 +412,7 @@ module Examples
         fst = x5[0]
         snd = x5[1]
         x6 = c.nodes
-        c.with(nodes: Leanto::Rt.panic_unless(i < x6.length, "Error: index out of bounds", Leanto::Rt.array_set(x6, i, fst)), inflight: Init::Data::List::Basic.list_append_tr(c.inflight, snd))
+        c.with(nodes: Leanto::Rt.panic_unless(i < x6.length, "Error: index out of bounds", Leanto::Rt.array_set(x6, i, fst)), inflight: c.inflight + snd)
       else
         c
       end

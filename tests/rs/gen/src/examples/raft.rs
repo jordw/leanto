@@ -799,8 +799,7 @@ pub fn cluster_election_safety(c: Cluster) -> bool {
         x.all(|x3| {
             let fst2 = x3.0.clone();
             let snd2 = x3.1;
-            let x6 = bne(inst_b_eq_of_decidable_eq(Arc::new(move |a: Nat, b: Nat| a == b)), fst.clone(), fst2);
-            if x6 { x6 } else { snd == snd2 }
+            bne(inst_b_eq_of_decidable_eq(Arc::new(move |a: Nat, b: Nat| a == b)), fst.clone(), fst2) || snd == snd2
         })
     })
 }
@@ -814,12 +813,7 @@ pub fn cluster_log_matching(c: Cluster) -> bool {
         let x11 = b.log.clone();
         let x12 = x11.length();
         let y = if x10 <= x12 { x10 } else { x12 };
-        let common = List::range(&(y + 1)).filter(|i| {
-            let x3 = 0 < i;
-            if x3 {
-                term_at(a.log.clone(), i.clone()) == term_at(b.log.clone(), i.clone())
-            } else { x3 }
-        });
+        let common = List::range(&(y + 1)).filter(|i| 0 < i && term_at(a.log.clone(), i.clone()) == term_at(b.log.clone(), i.clone()));
         let x17 = common.last();
         match x17 {
             None => true,
@@ -827,10 +821,7 @@ pub fn cluster_log_matching(c: Cluster) -> bool {
                 let x20 = x9.extract(&Nat::from(0), &val);
                 let x21 = x11.extract(&Nat::from(0), &val);
                 let x25 = x20.length();
-                let x27 = x25 == x21.length();
-                if x27 {
-                    array_is_eqv_aux(x20, x21, Arc::new(inst_b_eq_entry_beq), x25)
-                } else { x27 }
+                x25 == x21.length() && array_is_eqv_aux(x20, x21.clone(), Arc::new(inst_b_eq_entry_beq), x25.clone())
             }
         }
     }))
@@ -841,10 +832,7 @@ pub fn cluster_state_machine_safety(c: Cluster) -> bool {
     let x = c.safe;
     if x {
         let x2 = c.nodes;
-        x2.all(|a| x2.all(|b| {
-            let x5 = is_prefix(node_committed(a.clone()), node_committed(b.clone()));
-            if x5 { x5 } else { is_prefix(node_committed(b), node_committed(a.clone())) }
-        }))
+        x2.all(|a| x2.all(|b| is_prefix(node_committed(a.clone()), node_committed(b.clone())) || is_prefix(node_committed(b.clone()), node_committed(a.clone()))))
     } else { x }
 }
 

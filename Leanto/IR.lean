@@ -401,22 +401,38 @@ partial def dropDead (body : List Stmt) : List Stmt :=
   let body' := dropDeadBlock counts body
   if (countBlock none {} body').size == counts.size then body' else dropDead body'
 
+mutual
 /-- Boolean shapes that LCNF produces from `&&`, `||` (macro-inlined into
 `match`) and `if c then true else false`, turned back into operators. Runs
 between two `inlineTemps` passes. -/
 partial def simpBool (b : List Stmt) : List Stmt :=
   b.map fun st => match st with
     | .if_ c t e =>
+      let c := simpBoolE c
       match c, simpBool t, simpBool e with
       | .var x, [.return_ r], [.return_ (.var y)] => if x == y then .return_ (.prim "bool_and" [c, r]) else .if_ c [.return_ r] [.return_ (.var y)]
       | .var x, [.return_ (.var y)], [.return_ r] => if x == y then .return_ (.prim "bool_or" [c, r]) else .if_ c [.return_ (.var y)] [.return_ r]
       | _, [.return_ (.lit (.bool true))], [.return_ (.lit (.bool false))] => .return_ c
       | _, [.return_ (.lit (.bool false))], [.return_ (.lit (.bool true))] => .return_ (.prim "bool_not" [c])
       | _, t, e => .if_ c t e
-    | .match_ sc ty arms d => .match_ sc ty (arms.map fun | .mk c bs b => .mk c bs (simpBool b)) (d.map simpBool)
+    | .match_ sc ty arms d => .match_ (simpBoolE sc) ty (arms.map fun | .mk c bs b => .mk c bs (simpBool b)) (d.map simpBool)
     | .loop b => .loop (simpBool b)
-    | .let_ n t (.lambda ps r lb) => .let_ n t (.lambda ps r (simpBool lb))
+    | .let_ n t e => .let_ n t (simpBoolE e)
+    | .var_ n t e => .var_ n t (simpBoolE e)
+    | .assign ts => .assign (ts.map fun (n, e) => (n, simpBoolE e))
+    | .return_ e => .return_ (simpBoolE e)
     | st => st
+
+/-- `simpBool` in the body of every lambda in `e` (`m.any fun x => …`). -/
+partial def simpBoolE : Expr → Expr
+  | .lambda ps r b => .lambda ps r (simpBool b)
+  | .call f as => .call f (as.map simpBoolE)
+  | .prim op as => .prim op (as.map simpBoolE)
+  | .apply f as => .apply (simpBoolE f) (as.map simpBoolE)
+  | .field e f => .field (simpBoolE e) f
+  | .construct t c as => .construct t c (as.map fun (n, e) => (n, simpBoolE e))
+  | e => e
+end
 
 /-! ## Generic traversals -/
 

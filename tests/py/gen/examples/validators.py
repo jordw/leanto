@@ -6,7 +6,6 @@ import functools
 from .. import leanto_rt as rt
 from ..init.core import bne
 from ..init.data.char.basic import char_is_digit, char_is_upper, char_to_upper
-from ..init.data.list.basic import list_append_tr
 from ..init.prelude import inst_b_eq_of_decidable_eq
 
 
@@ -117,13 +116,7 @@ def iban_valid(s: str) -> bool:
                                     if x13:
                                         x16 = len(tail4) <= 30
                                         if x16:
-                                            def _f(c: str) -> bool:
-                                                x = char_is_digit(c)
-                                                if x:
-                                                    return x
-                                                else:
-                                                    return char_is_upper(c)
-                                            return all(map(_f, tail4)) and mod97(list_append_tr(tail4, rt.list_cons(head, rt.list_cons(head2, rt.list_cons(head3, rt.list_cons(head4, ())))))) == 1
+                                            return all(char_is_digit(c) or char_is_upper(c) for c in tail4) and mod97(tail4 + rt.list_cons(head, rt.list_cons(head2, rt.list_cons(head3, rt.list_cons(head4, ()))))) == 1
                                         else:
                                             return x16
                                     else:
@@ -141,6 +134,6 @@ def iban_valid(s: str) -> bool:
 def iban_check_digits(country: str, bban: str) -> str:
     """Lean: `Examples.Validators.ibanCheckDigits` (Examples/Validators.lean:70)."""
     x6: tuple[str, ...] = ()
-    r = mod97(list_append_tr(list_append_tr(tuple(bban), tuple(country)), rt.list_cons("0", rt.list_cons("0", x6))))
+    r = mod97(tuple(bban) + tuple(country) + rt.list_cons("0", rt.list_cons("0", x6)))
     d = rt.nat_sub(98, r)
     return "".join(rt.list_cons(digit_char(rt.nat_div(d, 10)), rt.list_cons(digit_char(rt.nat_mod(d, 10)), x6)))

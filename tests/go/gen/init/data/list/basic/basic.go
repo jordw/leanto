@@ -22,23 +22,6 @@ func ListGetLast[A any](x []A) A {
 	}
 }
 
-// ListReverseAux is Lean's `List.reverseAux` (Init/Data/List/Basic.lean:545).
-func ListReverseAux[A any](x []A, x2 []A) []A {
-	i := 0
-	for {
-		if i >= len(x) {
-			return x2
-		}
-		head := x[i]
-		i, x2 = i+1, rt.Cons(head, x2)
-	}
-}
-
-// ListAppendTR is Lean's `List.appendTR` (Init/Data/List/Basic.lean:579).
-func ListAppendTR[A any](as2 []A, bs []A) []A {
-	return ListReverseAux(rt.Reverse(as2), bs)
-}
-
 // ListDropWhile is Lean's `List.dropWhile` (Init/Data/List/Basic.lean:990).
 func ListDropWhile[A any](p func(A) bool, x []A) []A {
 	i := 0

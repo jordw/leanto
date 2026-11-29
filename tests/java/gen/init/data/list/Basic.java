@@ -29,26 +29,6 @@ public final class Basic {
     }
   }
 
-  /** Lean: `List.reverseAux` (Init/Data/List/Basic.lean:545) */
-  public static <A> List<A> List_reverseAux(List<A> x, List<A> x2) {
-    int i = 0;
-    while (true) {
-      if (i >= x.size()) {
-        return x2;
-      } else {
-        A head = x.get(i);
-        i = i + 1;
-        x2 = Rt.cons(head, x2);
-        continue;
-      }
-    }
-  }
-
-  /** Lean: `List.appendTR` (Init/Data/List/Basic.lean:579) */
-  public static <A> List<A> List_appendTR(List<A> as2, List<A> bs) {
-    return List_reverseAux(as2.reversed(), bs);
-  }
-
   /** Lean: `List.dropWhile` (Init/Data/List/Basic.lean:990) */
   public static <A> List<A> List_dropWhile(Function<A, Boolean> p, List<A> x) {
     int i = 0;

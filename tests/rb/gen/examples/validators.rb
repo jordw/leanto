@@ -6,7 +6,6 @@ require_relative "../runtime"
 require_relative "../init/core"
 require_relative "../init/prelude"
 require_relative "../init/data/char/basic"
-require_relative "../init/data/list/basic"
 
 module Examples
   module Validators
@@ -124,14 +123,7 @@ module Examples
                       if x13
                         x16 = tail4.length <= 30
                         if x16
-                          tail4.all?(&->(c) {
-                            x = Init::Data::Char::Basic.char_is_digit(c)
-                            if x
-                              x
-                            else
-                              Init::Data::Char::Basic.char_is_upper(c)
-                            end
-                          }) && mod97(Init::Data::List::Basic.list_append_tr(tail4, [head, *[head2, *[head3, *[head4, *[]]]]])) == 1
+                          tail4.all? { |c| Init::Data::Char::Basic.char_is_digit(c) || Init::Data::Char::Basic.char_is_upper(c) } && mod97(tail4 + [head, *[head2, *[head3, *[head4, *[]]]]]) == 1
                         else
                           x16
                         end
@@ -159,7 +151,7 @@ module Examples
     # Lean: `Examples.Validators.ibanCheckDigits` (Examples/Validators.lean:70)
     def iban_check_digits(country, bban)
       x6 = []
-      r = mod97(Init::Data::List::Basic.list_append_tr(Init::Data::List::Basic.list_append_tr(bban.chars, country.chars), ["0", *["0", *x6]]))
+      r = mod97(bban.chars + country.chars + ["0", *["0", *x6]])
       d = Leanto::Rt.nat_sub(98, r)
       [digit_char(Leanto::Rt.nat_div(d, 10)), *[digit_char(Leanto::Rt.nat_mod(d, 10)), *x6]].join
     end

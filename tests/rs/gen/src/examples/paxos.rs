@@ -4,7 +4,6 @@ use std::sync::Arc;
 use crate::rt::{self, List, Nat};
 use crate::init::core::bne;
 use crate::init::prelude::{BEq, Inhabited};
-use crate::init::data::list::basic::list_append_tr;
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Ballot {
@@ -416,7 +415,7 @@ pub fn cluster_apply(c: Cluster, i: Nat, e: Event) -> Cluster {
         let x6 = c.nodes.clone();
         Cluster {
             nodes: rt::panic_unless(i < x6.length(), &String::from("Error: index out of bounds"), x6.clone().set(&i, fst)),
-            inflight: list_append_tr(c.inflight, snd),
+            inflight: c.inflight.append(snd),
             ..c
         }
     } else { c }
