@@ -447,3 +447,46 @@ export function mergeSort<A>(xs: readonly A[], le: (a: A, b: A) => boolean): rea
 export function unreachable(): never {
   throw new Error("leanto: unreachable code was reached");
 }
+
+// ---------------------------------------------------------------------------
+// Values at the boundary with app code. Generated code works on `bigint` for
+// `Nat`/`Int`/`UIntN`; these convert to and from the `number`s and strings an
+// app usually has, and throw instead of silently losing precision.
+
+/** A `Nat` from app input: a non-negative safe integer `number`, a
+non-negative `bigint`, or a string of decimal digits. Throws a `RangeError`
+on anything else (negative, fractional, `NaN`, above
+`Number.MAX_SAFE_INTEGER` as a `number`, malformed strings). */
+export function nat(n: number | bigint | string): bigint {
+  const b = int(n);
+  if (b < 0n) throw new RangeError(`leanto: expected a natural number, got ${String(n)}`);
+  return b;
+}
+
+/** An `Int` from app input: a safe integer `number`, a `bigint`, or a string
+of decimal digits with an optional `-`. Throws a `RangeError` otherwise. */
+export function int(n: number | bigint | string): bigint {
+  switch (typeof n) {
+    case "bigint": return n;
+    case "number":
+      if (!Number.isSafeInteger(n)) {
+        throw new RangeError(`leanto: expected a safe integer, got ${n} (pass a bigint or a string for larger values)`);
+      }
+      return BigInt(n);
+    case "string":
+      if (!/^-?[0-9]+$/.test(n)) throw new RangeError(`leanto: expected decimal digits, got ${JSON.stringify(n)}`);
+      return BigInt(n);
+    default:
+      throw new RangeError(`leanto: expected a number, bigint or string, got ${typeof n}`);
+  }
+}
+
+/** A `bigint` as a `number`, for app code (array indices, UI, JSON numbers).
+Throws a `RangeError` outside `±Number.MAX_SAFE_INTEGER`, where `Number(b)`
+would round. */
+export function toNumber(b: bigint): number {
+  if (b > BigInt(Number.MAX_SAFE_INTEGER) || b < -BigInt(Number.MAX_SAFE_INTEGER)) {
+    throw new RangeError(`leanto: ${b} is outside the safe integer range of number`);
+  }
+  return Number(b);
+}
