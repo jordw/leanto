@@ -413,6 +413,10 @@ workflows) is outside the model; interpreters must lock/transaction.
 ```
 lakefile.toml, lean-toolchain     Lake project, Lean v4.36.0
 Leanto.lean, Leanto/              the library
+  Host.lean                       the pinned Lean version (checked when
+                                  leanto is compiled and against a host's
+                                  lean-toolchain), finding a host project's
+                                  build output (--root, lake-manifest.json)
   Attr.lean                       @[leanto] tag attribute + exportedDecls
   Lcnf.lean                       LCNF input (toDecl + early passes), dump-lcnf
   IR.lean                         Core IR, JSON, temp inlining, name
@@ -440,7 +444,8 @@ Fixtures.lean, Fixtures/          test inputs (Lean lib Fixtures): Spike, Lib,
                                   Unsupported: it is the one generation root
 Specs/, Proofs/                   specs (human-owned) and proofs for Paxos and
                                   Raft; Proofs/Axioms.lean checks the axioms
-runtime/{ts,rb,py,java,go,rs}/    runtimes (embedded in the binary)
+runtime/{ts,rb,py,java,go,rs}/    runtimes (embedded in the binary), with
+                                  unpublished package manifests
 tests/ir, tests/errors            snapshots: Core IR of Fixtures, located errors
                                   of Fixtures.Unsupported
 tests/vectors/*.lean → *.json     conformance vectors computed by Lean (Paxos,
@@ -458,6 +463,10 @@ tests/<lang>/gen                  snapshot of `leanto gen Fixtures --to <lang>`
                                   the generated crate `fixtures` (serde_json
                                   only in the tests, for the vectors)
 tests/explore                     run.sh (explorer verdicts) and its snapshot
+tests/host                        a host Lean project requiring leanto by
+                                  path: run.sh builds it, regenerates TS and
+                                  Ruby (snapshot tests/host/gen), runs them,
+                                  and runs the binary outside Lake
 corpus/, bin/corpus               VERINA corpus (vendored, Apache-2.0, Lean lib
                                   `Corpus`) and the measurement: results.json,
                                   REPORT.md (corpus/README.md)
@@ -470,7 +479,8 @@ docker/Dockerfile, bin/dev        dev environment (elan, Node 24, tsc, Ruby 3.4,
                                   CPython 3.12.16 + pytest + pyright,
                                   Rust 1.99 + clippy)
 bin/test [--update]               build, snapshots, explorer checks, every
-                                  language's checker and tests
+                                  language's checker and tests, tests/host
+bin/release [--native]            dist/leanto-<version>-<os>-<arch>.tar.gz
 docs/design.md, docs/findings.md  this file; the dated findings log
 ```
 
@@ -536,6 +546,42 @@ docs/design.md, docs/findings.md  this file; the dated findings log
   timeouts: depth 18 (8.7M states, 86 s) is the practical limit. Raft 3
   nodes: 3 timeouts complete (206k), or 2 timeouts + 1 heartbeat + 1
   request complete (75k); 3 + 1 + 1 doesn't finish in 5 minutes.
+- **Using leanto from another repo** (README "Using leanto in your
+  project"): the host's Lean project requires leanto with Lake (`git` +
+  `rev`), pins `leanprover/lean4:v4.36.0`, imports `Leanto`, and runs `lake
+  exe leanto gen <Root> --to <lang> --out <dir>` from its directory. What
+  Lake builds for a dependent: `lake build` builds only the host's default
+  targets and the modules they import (leanto's `Leanto` library); leanto's
+  `defaultTargets` (Examples, Fixtures, Specs, Proofs) and `Corpus` are never
+  built for it. `lake exe leanto` builds `Main` and what it imports (the
+  library, plus the explorer models `Examples.Explore.*` with
+  `Examples.Paxos`/`Raft` and their `Specs`), about a minute cold. The
+  runtime is written next to the generated code (no package);
+  `runtime/*/` hold package manifests (package.json, gemspec, pyproject,
+  go.mod, Cargo.toml, pom) for when they are published, which would also
+  need `gen` to import the package instead of the copied file, registry
+  names and credentials, and a versioning rule tying runtime and generator
+  versions together. tests/host covers this in bin/test.
+- **Lean version**: leanto supports exactly the Lean it pins (LCNF APIs
+  change between releases). `Leanto/Host.lean` fails the build of a host
+  using another Lean with a message naming the version to pin, and the
+  binary refuses a project whose `lean-toolchain` names another version.
+  Bumping Lean bumps `Leanto.Host.leanVersion` with `lean-toolchain`.
+- **The standalone binary** (`bin/release`): `.lake/build/bin/leanto`,
+  stripped, statically linked except libc (~180 MB, 53 MB as .tar.gz), with
+  the runtimes embedded. It needs the Lean toolchain installed (Init, Std
+  and Lean's .olean files: bundling them would add about 2 GB, and the
+  host needs the toolchain anyway to build its .olean files) and the host
+  project built. The root is the current directory or `--root <dir>`; its
+  search path is `<root>/.lake/build/lib/lean` plus that of every package in
+  `<root>/lake-manifest.json` (a `path` package at its `dir`, a `git` one
+  under `packagesDir`), and the sysroot is `LEAN_SYSROOT` or `lean
+  --print-prefix` run in the root (so elan honours its lean-toolchain). The
+  host's `Leanto` .olean files must come from the same leanto version as the
+  binary (the `@[leanto]` attribute's state is read from them). Built in the
+  dev container it is `linux-<arch>`; `--native` builds with the machine's
+  own elan (macOS). `leanto --version` prints leanto's and Lean's versions;
+  `bin/release` checks the former against lakefile.toml.
 - Keep commits small and buildable. `lake build` must pass on every commit.
 - Lean compiler internals (LCNF APIs) change between releases. Pin the
   toolchain; when bumping it, re-run snapshots and fix breakage in one commit.

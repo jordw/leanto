@@ -6,7 +6,9 @@ import Examples.Explore.Raft
 open Lean
 
 def usage : String :=
-  "usage: leanto list <Module>                       list declarations tagged @[leanto]
+  "usage: leanto [--root <dir>] <command>            <dir>: the host Lean project (default: .)
+       leanto --version
+       leanto list <Module>                       list declarations tagged @[leanto]
        leanto dump-lcnf <Module> [--stage stored|fresh|early] [Decl...]
                                                   print LCNF of @[leanto] defs (and extra decls)
        leanto dump-ir <Module>                    print Core IR as JSON
@@ -20,8 +22,11 @@ def usage : String :=
 /-- Import `mod` with environment extensions loaded: without `loadExts`, matcher
 info, instances and other extension state are missing, and the LCNF passes
 silently do less (e.g. `match_1` is not inlined into `cases`). -/
+initialize rootRef : IO.Ref (Option System.FilePath) ← IO.mkRef none
+
 def loadEnv (mod : Name) : IO Environment := do
-  initSearchPath (← findSysroot)
+  let (sysroot, sp) ← Leanto.Host.setup (← rootRef.get)
+  initSearchPath sysroot sp
   importModules #[{ module := mod }] {} (trustLevel := 1024) (loadExts := true)
 
 def runCore (env : Environment) (x : CoreM α) : IO α := do
@@ -175,4 +180,8 @@ def run : List String → IO UInt32
 
 unsafe def main (args : List String) : IO UInt32 := do
   enableInitializersExecution
-  run args
+  match args with
+  | ["--version"] =>
+    IO.println s!"leanto {Leanto.Host.version} (Lean {Lean.versionString})"; return 0
+  | "--root" :: dir :: rest => rootRef.set (some dir); run rest
+  | _ => run args

@@ -1,0 +1,16 @@
+# A minimal host project: what a Lean project in another repo looks like
+# when it uses leanto (README "Using leanto in your project"). It requires
+# leanto by path so tests/host/run.sh needs no network; a real host uses
+#   [[require]]
+#   name = "leanto"
+#   git = "https://github.com/jordw/leanto.git"
+#   rev = "<tag or commit>"
+name = "shop"
+defaultTargets = ["Shop"]
+
+[[require]]
+name = "leanto"
+path = "../.."
+
+[[lean_lib]]
+name = "Shop"

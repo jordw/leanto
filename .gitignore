@@ -1,3 +1,6 @@
 /.lake/
 .DS_Store
 __pycache__/
+/tests/host/.lake/
+/dist/
+/runtime/rs/Cargo.lock
