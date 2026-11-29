@@ -397,12 +397,15 @@ dependency, `needed by` names the tagged declaration). The tag is still
 added, so `leanto dump-ir` reports the same errors. Cost: an environment
 extension remembers the functions already lowered in the file, and the
 `@[leanto]` declarations of imported modules are skipped (checked when they
-were built), so each function is lowered once per module: 0.1–0.25 s per
-file on Examples/Paxos, Raft and Fixtures/Collections. Options:
+were built), so each function is lowered once per module: 0.2–0.55 s per
+file on Examples/Paxos, Raft and Fixtures/Collections (1–1.5 s without). Options:
 `leanto.check` (default true), `leanto.check.warn` (warnings, not errors).
 The hook is installed by importing `Leanto.Check` (so by `import Leanto`);
 a module importing only `Leanto.Attr`, like the corpus, gets the tag alone.
 `Fixtures/Unsupported.lean` checks the diagnostics with `#guard_msgs`.
+The check runs under `withoutModifyingEnv` (keeping only its cache):
+`Lcnf.getDecl?` edits the `@[csimp]` table, which otherwise changed how
+later declarations compile (the IR snapshot caught it).
 
 ### 3.7 Effects (M4): workflows as data
 
