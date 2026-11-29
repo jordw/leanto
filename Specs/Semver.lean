@@ -63,6 +63,6 @@ def identRoundTrip : Prop :=
 /-- Whole strings: whatever parses prints back to the same string. (Stated,
 not proved: `String.splitOn` works on UTF-8 byte positions and has no lemmas
 in Lean's library. The conformance vectors check it on every valid input.) -/
-def parsePrint : Prop := ∀ s v, Version.parse s = some v → v.toString = s
+@[leanto_unproved] def parsePrint : Prop := ∀ s v, Version.parse s = some v → v.toString = s
 
 end Examples.Semver.Spec
