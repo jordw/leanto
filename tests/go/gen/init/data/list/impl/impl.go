@@ -4,8 +4,31 @@
 package impl
 
 import (
+	"slices"
+
 	"leanto.gen/rt"
 )
+
+// ListSetTR is Lean's `List.setTR` (Init/Data/List/Impl.lean:60).
+func ListSetTR[A any](l []A, n rt.Nat, a2 A) []A {
+	return PrivateInitDataListImpl0ListSetTRGo(l, a2, l, n, nil)
+}
+
+// PrivateInitDataListImpl0ListSetTRGo is Lean's `_private.Init.Data.List.Impl.0.List.setTR.go` (Init/Data/List/Impl.lean:73).
+func PrivateInitDataListImpl0ListSetTRGo[A any](l []A, a2 A, a3 []A, a4 rt.Nat, a5 []A) []A {
+	i := 0
+	for {
+		if i >= len(a3) {
+			return l
+		}
+		head := a3[i]
+		if a4.IsZero() {
+			return slices.Concat(a5, rt.Cons(a2, a3[i+1:]))
+		}
+		n := a4.Sub(rt.NatOf(1))
+		i, a4, a5 = i+1, n, rt.Push(a5, head)
+	}
+}
 
 // ListTakeWhileTR is Lean's `List.takeWhileTR` (Init/Data/List/Impl.lean:224).
 func ListTakeWhileTR[A any](p func(A) bool, l []A) []A {

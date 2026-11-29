@@ -8,6 +8,8 @@ import (
 
 	"leanto.gen/init/data/array/basic"
 	listbasic "leanto.gen/init/data/list/basic"
+	"leanto.gen/init/data/list/basicaux"
+	"leanto.gen/init/data/list/impl"
 	"leanto.gen/init/prelude"
 	"leanto.gen/rt"
 )
@@ -390,4 +392,118 @@ func BigElem(xs []rt.Nat, n rt.Nat) bool {
 	return slices.Contains(rt.Filter(rt.SetOfList(xs).Keys(), func(x rt.Nat) bool {
 		return x.Gt(rt.NatOf(2))
 	}), n)
+}
+
+// PowE is Lean's `Fixtures.Regress.powE` (Fixtures/Regress.lean:257).
+func PowE(a rt.Nat, b rt.Nat) rt.Nat {
+	return a.Pow(b)
+}
+
+// ShlE is Lean's `Fixtures.Regress.shlE` (Fixtures/Regress.lean:258).
+func ShlE(a rt.Nat, b rt.Nat) rt.Nat {
+	return a.Shl(b)
+}
+
+// ShrE is Lean's `Fixtures.Regress.shrE` (Fixtures/Regress.lean:259).
+func ShrE(a rt.Nat, b rt.Nat) rt.Nat {
+	return a.Shr(b)
+}
+
+// LitPow is Lean's `Fixtures.Regress.litPow` (Fixtures/Regress.lean:260).
+func LitPow(a rt.Nat) rt.Nat {
+	return a.Pow(rt.NatOf(4294967296))
+}
+
+// LitShl is Lean's `Fixtures.Regress.litShl` (Fixtures/Regress.lean:261).
+func LitShl(a rt.Nat) rt.Nat {
+	return a.Shl(rt.NatOf(4294967296))
+}
+
+// LitShr is Lean's `Fixtures.Regress.litShr` (Fixtures/Regress.lean:262).
+func LitShr(a rt.Nat) rt.Nat {
+	return a.Shr(rt.NatOf(4294967296))
+}
+
+// CharE is Lean's `Fixtures.Regress.charE` (Fixtures/Regress.lean:263).
+func CharE(n rt.Nat) rt.Nat {
+	return rt.NatOf(uint64(rt.CharOfNat(n)))
+}
+
+// ListGetD is Lean's `Fixtures.Regress.listGetD` (Fixtures/Regress.lean:264).
+func ListGetD(xs []rt.Nat, i rt.Nat) rt.Nat {
+	return basicaux.ListGetD(xs, i, rt.NatOf(7))
+}
+
+// ListSet is Lean's `Fixtures.Regress.listSet` (Fixtures/Regress.lean:265).
+func ListSet(xs []rt.Nat, i rt.Nat) []rt.Nat {
+	return impl.ListSetTR(xs, i, rt.NatOf(9))
+}
+
+// ListErase is Lean's `Fixtures.Regress.listErase` (Fixtures/Regress.lean:266).
+func ListErase(xs []rt.Nat, i rt.Nat) []rt.Nat {
+	return rt.EraseIdx(xs, i)
+}
+
+// ListTake is Lean's `Fixtures.Regress.listTake` (Fixtures/Regress.lean:267).
+func ListTake(xs []rt.Nat, i rt.Nat) []rt.Nat {
+	return rt.Take(xs, i)
+}
+
+// ListDrop is Lean's `Fixtures.Regress.listDrop` (Fixtures/Regress.lean:268).
+func ListDrop(xs []rt.Nat, i rt.Nat) []rt.Nat {
+	return rt.Drop(xs, i)
+}
+
+// ArrGetD is Lean's `Fixtures.Regress.arrGetD` (Fixtures/Regress.lean:269).
+func ArrGetD(xs []rt.Nat, i rt.Nat) rt.Nat {
+	return rt.GetD(xs, i, rt.NatOf(7))
+}
+
+// ArrSet is Lean's `Fixtures.Regress.arrSet` (Fixtures/Regress.lean:270).
+func ArrSet(xs []rt.Nat, i rt.Nat) []rt.Nat {
+	return rt.Set(xs, i, rt.NatOf(9))
+}
+
+// ArrTake is Lean's `Fixtures.Regress.arrTake` (Fixtures/Regress.lean:271).
+func ArrTake(xs []rt.Nat, i rt.Nat) []rt.Nat {
+	return rt.Extract(xs, rt.NatOf(0), i)
+}
+
+// ArrModify is Lean's `Fixtures.Regress.arrModify` (Fixtures/Regress.lean:272).
+func ArrModify(xs []rt.Nat, i rt.Nat) []rt.Nat {
+	return rt.Modify(xs, i, func(x rt.Nat) rt.Nat {
+		return x.Add(rt.NatOf(1))
+	})
+}
+
+// U8E is Lean's `Fixtures.Regress.u8E` (Fixtures/Regress.lean:273).
+func U8E(n rt.Nat) uint8 {
+	return uint8(n.Low64())
+}
+
+// U16E is Lean's `Fixtures.Regress.u16E` (Fixtures/Regress.lean:274).
+func U16E(n rt.Nat) uint16 {
+	return uint16(n.Low64())
+}
+
+// U32E is Lean's `Fixtures.Regress.u32E` (Fixtures/Regress.lean:275).
+func U32E(n rt.Nat) uint32 {
+	return uint32(n.Low64())
+}
+
+// U64E is Lean's `Fixtures.Regress.u64E` (Fixtures/Regress.lean:276).
+func U64E(n rt.Nat) uint64 {
+	return n.Low64()
+}
+
+// Apply7 is Lean's `Fixtures.Regress.apply7` (Fixtures/Regress.lean:295).
+func Apply7(f func(rt.Nat, rt.Nat, rt.Nat, rt.Nat, rt.Nat, rt.Nat, rt.Nat) rt.Nat) rt.Nat {
+	return f(rt.NatOf(1), rt.NatOf(2), rt.NatOf(3), rt.NatOf(4), rt.NatOf(5), rt.NatOf(6), rt.NatOf(7))
+}
+
+// Sum7 is Lean's `Fixtures.Regress.sum7` (Fixtures/Regress.lean:297).
+func Sum7(n rt.Nat) rt.Nat {
+	return Apply7(func(a rt.Nat, b rt.Nat, c rt.Nat, d rt.Nat, e rt.Nat, f rt.Nat, g rt.Nat) rt.Nat {
+		return n.Mul(a.Add(b).Add(c).Add(d).Add(e).Add(f)).Add(g)
+	})
 }

@@ -61,9 +61,26 @@ public final class Rt {
     return k.compareTo(INT_MAX) > 0 ? BigInteger.ZERO : a.shiftRight(k.intValue());
   }
 
-  /** `n <<< k` on `Nat`. */
+  /** `n <<< k` on `Nat`: `0 <<< k = 0` for any `k`; a result Lean could not
+  allocate either (more than 2^31 bits) is out of memory. */
   public static BigInteger shiftLeft(BigInteger a, BigInteger k) {
-    return a.shiftLeft(k.intValueExact());
+    if (a.signum() == 0) return a;
+    return a.shiftLeft(smallCount(k));
+  }
+
+  /** `a ^ b` on `Nat`: `0 ^ b` and `1 ^ b` for any `b`; otherwise as
+  `shiftLeft`. */
+  public static BigInteger natPow(BigInteger a, BigInteger b) {
+    if (b.signum() == 0) return BigInteger.ONE;
+    if (a.signum() == 0 || a.equals(BigInteger.ONE)) return a;
+    return a.pow(smallCount(b));
+  }
+
+  /** A count that makes a value of at least 2^k bits or elements: Lean runs out
+  of memory past an `int`, and so does the generated code. */
+  static int smallCount(BigInteger k) {
+    if (k.compareTo(INT_MAX) > 0) throw new OutOfMemoryError("leanto: a result of 2^" + k + " bits or elements");
+    return k.intValue();
   }
 
   /** `String.length` counts Unicode code points, not UTF-16 units. */
@@ -232,7 +249,7 @@ public final class Rt {
 
   /** `List.range n` = `[0, …, n-1]`. */
   public static List<BigInteger> range(BigInteger n) {
-    int k = n.intValueExact();
+    int k = smallCount(n);
     List<BigInteger> out = new ArrayList<>(k);
     for (int i = 0; i < k; i++) out.add(BigInteger.valueOf(i));
     return Collections.unmodifiableList(out);
@@ -240,7 +257,7 @@ public final class Rt {
 
   /** `List.replicate n a`. */
   public static <A> List<A> replicate(BigInteger n, A a) {
-    return Collections.nCopies(n.intValueExact(), a);
+    return Collections.nCopies(smallCount(n), a);
   }
 
   /** `List.headD xs d`. */

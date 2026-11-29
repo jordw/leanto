@@ -6,6 +6,8 @@ require_relative "../runtime"
 require_relative "../init/prelude"
 require_relative "../init/data/array/basic"
 require_relative "../init/data/list/basic"
+require_relative "../init/data/list/basic_aux"
+require_relative "../init/data/list/impl"
 
 module Fixtures
   module Regress
@@ -128,7 +130,7 @@ module Fixtures
           if main.length < i + n
             return false
           else
-            x9 = Init::Prelude.inst_decidable_eq_list(->(a, b) { a == b }, sub, main.drop(i).take(n))
+            x9 = Init::Prelude.inst_decidable_eq_list(->(a, b) { a == b }, sub, Leanto::Rt.take(n, Leanto::Rt.drop(i, main)))
             if x9
               return x9
             else
@@ -335,6 +337,116 @@ module Fixtures
     # Lean: `Fixtures.Regress.bigElem` (Fixtures/Regress.lean:226)
     def big_elem(xs, n)
       Leanto::Rt.map_keys(Leanto::Rt.set_of_list(xs)).select { |x| 2 < x }.include?(n)
+    end
+
+    # Lean: `Fixtures.Regress.powE` (Fixtures/Regress.lean:257)
+    def pow_e(a, b)
+      a ** b
+    end
+
+    # Lean: `Fixtures.Regress.shlE` (Fixtures/Regress.lean:258)
+    def shl_e(a, b)
+      a << b
+    end
+
+    # Lean: `Fixtures.Regress.shrE` (Fixtures/Regress.lean:259)
+    def shr_e(a, b)
+      a >> b
+    end
+
+    # Lean: `Fixtures.Regress.litPow` (Fixtures/Regress.lean:260)
+    def lit_pow(a)
+      a ** 4294967296
+    end
+
+    # Lean: `Fixtures.Regress.litShl` (Fixtures/Regress.lean:261)
+    def lit_shl(a)
+      a << 4294967296
+    end
+
+    # Lean: `Fixtures.Regress.litShr` (Fixtures/Regress.lean:262)
+    def lit_shr(a)
+      a >> 4294967296
+    end
+
+    # Lean: `Fixtures.Regress.charE` (Fixtures/Regress.lean:263)
+    def char_e(n)
+      Leanto::Rt.char_of_nat(n).ord
+    end
+
+    # Lean: `Fixtures.Regress.listGetD` (Fixtures/Regress.lean:264)
+    def list_get_d(xs, i)
+      Init::Data::List::BasicAux.list_get_d(xs, i, 7)
+    end
+
+    # Lean: `Fixtures.Regress.listSet` (Fixtures/Regress.lean:265)
+    def list_set(xs, i)
+      Init::Data::List::Impl.list_set_tr(xs, i, 9)
+    end
+
+    # Lean: `Fixtures.Regress.listErase` (Fixtures/Regress.lean:266)
+    def list_erase(xs, i)
+      Leanto::Rt.erase_idx(xs, i)
+    end
+
+    # Lean: `Fixtures.Regress.listTake` (Fixtures/Regress.lean:267)
+    def list_take(xs, i)
+      Leanto::Rt.take(i, xs)
+    end
+
+    # Lean: `Fixtures.Regress.listDrop` (Fixtures/Regress.lean:268)
+    def list_drop(xs, i)
+      Leanto::Rt.drop(i, xs)
+    end
+
+    # Lean: `Fixtures.Regress.arrGetD` (Fixtures/Regress.lean:269)
+    def arr_get_d(xs, i)
+      Leanto::Rt.array_get_d(xs, i, 7)
+    end
+
+    # Lean: `Fixtures.Regress.arrSet` (Fixtures/Regress.lean:270)
+    def arr_set(xs, i)
+      Leanto::Rt.array_set(xs, i, 9)
+    end
+
+    # Lean: `Fixtures.Regress.arrTake` (Fixtures/Regress.lean:271)
+    def arr_take(xs, i)
+      Leanto::Rt.array_extract(xs, 0, i)
+    end
+
+    # Lean: `Fixtures.Regress.arrModify` (Fixtures/Regress.lean:272)
+    def arr_modify(xs, i)
+      Leanto::Rt.array_modify(xs, i, ->(x) { x + 1 })
+    end
+
+    # Lean: `Fixtures.Regress.u8E` (Fixtures/Regress.lean:273)
+    def u8_e(n)
+      n & 0xFF
+    end
+
+    # Lean: `Fixtures.Regress.u16E` (Fixtures/Regress.lean:274)
+    def u16_e(n)
+      n & 0xFFFF
+    end
+
+    # Lean: `Fixtures.Regress.u32E` (Fixtures/Regress.lean:275)
+    def u32_e(n)
+      n & 0xFFFF_FFFF
+    end
+
+    # Lean: `Fixtures.Regress.u64E` (Fixtures/Regress.lean:276)
+    def u64_e(n)
+      n & 0xFFFF_FFFF_FFFF_FFFF
+    end
+
+    # Lean: `Fixtures.Regress.apply7` (Fixtures/Regress.lean:295)
+    def apply7(f)
+      f.(1, 2, 3, 4, 5, 6, 7)
+    end
+
+    # Lean: `Fixtures.Regress.sum7` (Fixtures/Regress.lean:297)
+    def sum7(n)
+      apply7(->(a, b, c, d, e, f, g) { n * (a + b + c + d + e + f) + g })
     end
   end
 end

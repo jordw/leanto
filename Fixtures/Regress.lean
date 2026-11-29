@@ -248,4 +248,54 @@ def negIfProbe (cond : Expr) : Bool :=
 open Leanto.IR in
 #guard negIfProbe (.prim "bool_and" [.var "a", .var "b"])
 
+/-! ### 15. Huge `Nat` arguments (code review, 2026-11-29)
+
+Exponents, shift amounts, indices and code points beyond a machine integer:
+the result is Lean's (`1 ^ 2^64 = 1`, `5 >>> 2^64 = 0`, an index past the end
+is out of bounds), not a narrowing error or a truncated value. -/
+
+@[leanto] def powE (a b : Nat) : Nat := a ^ b
+@[leanto] def shlE (a b : Nat) : Nat := a <<< b
+@[leanto] def shrE (a b : Nat) : Nat := a >>> b
+@[leanto] def litPow (a : Nat) : Nat := a ^ 4294967296
+@[leanto] def litShl (a : Nat) : Nat := a <<< 4294967296
+@[leanto] def litShr (a : Nat) : Nat := a >>> 4294967296
+@[leanto] def charE (n : Nat) : Nat := (Char.ofNat n).toNat
+@[leanto] def listGetD (xs : List Nat) (i : Nat) : Nat := xs.getD i 7
+@[leanto] def listSet (xs : List Nat) (i : Nat) : List Nat := xs.set i 9
+@[leanto] def listErase (xs : List Nat) (i : Nat) : List Nat := xs.eraseIdx i
+@[leanto] def listTake (xs : List Nat) (i : Nat) : List Nat := xs.take i
+@[leanto] def listDrop (xs : List Nat) (i : Nat) : List Nat := xs.drop i
+@[leanto] def arrGetD (xs : Array Nat) (i : Nat) : Nat := xs.getD i 7
+@[leanto] def arrSet (xs : Array Nat) (i : Nat) : Array Nat := xs.setIfInBounds i 9
+@[leanto] def arrTake (xs : Array Nat) (i : Nat) : Array Nat := xs.extract 0 i
+@[leanto] def arrModify (xs : Array Nat) (i : Nat) : Array Nat := xs.modify i (· + 1)
+@[leanto] def u8E (n : Nat) : UInt8 := n.toUInt8
+@[leanto] def u16E (n : Nat) : UInt16 := n.toUInt16
+@[leanto] def u32E (n : Nat) : UInt32 := n.toUInt32
+@[leanto] def u64E (n : Nat) : UInt64 := n.toUInt64
+
+#guard (powE 1 (2^64), powE 0 (2^64), powE 2 10, powE 0 0) = (1, 0, 1024, 1)
+#guard (shlE 0 (2^64), shlE 3 4, shrE 5 (2^64), shrE 5 (2^31), shrE (2^70) 64) = (0, 48, 0, 0, 64)
+#guard (litPow 1, litPow 0, litShl 0, litShr (2^40)) = (1, 0, 0, 0)
+#guard (charE (2^32 + 65), charE 65, charE 0xD800, charE 0x10FFFF, charE (2^64 + 0x41)) = (0, 65, 0, 0x10FFFF, 0)
+#guard [2^64, 2^32 + 1].all fun i => (listGetD [1, 2, 3] i, listSet [1, 2, 3] i, listErase [1, 2, 3] i,
+  listTake [1, 2, 3] i, listDrop [1, 2, 3] i) = (7, [1, 2, 3], [1, 2, 3], [1, 2, 3], [])
+#guard [2^64, 2^32 + 1].all fun i => (arrGetD #[1, 2, 3] i, arrSet #[1, 2, 3] i, arrTake #[1, 2, 3] i,
+  arrModify #[1, 2, 3] i) = (7, #[1, 2, 3], #[1, 2, 3], #[1, 2, 3])
+#guard (listGetD [1, 2, 3] 1, listSet [1, 2, 3] 1, listErase [1, 2, 3] 1, listTake [1, 2, 3] 1, listDrop [1, 2, 3] 1,
+  arrModify #[1, 2, 3] 1) = (2, [1, 9, 3], [1, 3], [1], [2, 3], #[1, 3, 3])
+#guard (u8E (2^64 + 2^32 + 2^16 + 2^8 + 3), u16E (2^64 + 2^32 + 2^16 + 2^8 + 3), u32E (2^64 + 2^32 + 2^16 + 2^8 + 3),
+  u64E (2^64 + 2^32 + 2^16 + 2^8 + 3)) = (3, 259, 65795, 4295033091)
+
+/-! ### 16. Functions of more than six arguments as values
+
+Java's runtime stopped at `Fn6`; the interfaces past it are generated. -/
+
+@[leanto] def apply7 (f : Nat → Nat → Nat → Nat → Nat → Nat → Nat → Nat) : Nat := f 1 2 3 4 5 6 7
+
+@[leanto] def sum7 (n : Nat) : Nat := apply7 fun a b c d e f g => n * (a + b + c + d + e + f) + g
+
+#guard sum7 2 = 49
+
 end Fixtures.Regress

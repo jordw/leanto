@@ -2,12 +2,15 @@
 from __future__ import annotations
 
 import functools
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from typing import Literal
 
 from ... import leanto_rt as rt
 from ...init.data.array.basic import array_inst_inhabited
 from ...init.data.list.basic import list_find_idx_
+from ...init.data.list import basic_aux as init_data_list_basic_aux
+from ...init.data.list.impl import list_set_tr
 from ...init.prelude import Inhabited, inst_decidable_eq_list, inst_inhabited_list, inst_inhabited_nat
 
 
@@ -348,3 +351,113 @@ def doubled_has(xs: tuple[int, ...], n: int) -> bool:
 def big_elem(xs: tuple[int, ...], n: int) -> bool:
     """Lean: `Fixtures.Regress.bigElem` (Fixtures/Regress.lean:226)."""
     return n in tuple(x for x in tuple(rt.set_of_list(xs)) if 2 < x)
+
+
+def pow_e(a: int, b: int) -> int:
+    """Lean: `Fixtures.Regress.powE` (Fixtures/Regress.lean:257)."""
+    return a ** b
+
+
+def shl_e(a: int, b: int) -> int:
+    """Lean: `Fixtures.Regress.shlE` (Fixtures/Regress.lean:258)."""
+    return a << b
+
+
+def shr_e(a: int, b: int) -> int:
+    """Lean: `Fixtures.Regress.shrE` (Fixtures/Regress.lean:259)."""
+    return a >> b
+
+
+def lit_pow(a: int) -> int:
+    """Lean: `Fixtures.Regress.litPow` (Fixtures/Regress.lean:260)."""
+    return a ** 4294967296
+
+
+def lit_shl(a: int) -> int:
+    """Lean: `Fixtures.Regress.litShl` (Fixtures/Regress.lean:261)."""
+    return a << 4294967296
+
+
+def lit_shr(a: int) -> int:
+    """Lean: `Fixtures.Regress.litShr` (Fixtures/Regress.lean:262)."""
+    return a >> 4294967296
+
+
+def char_e(n: int) -> int:
+    """Lean: `Fixtures.Regress.charE` (Fixtures/Regress.lean:263)."""
+    return ord(rt.char_of_nat(n))
+
+
+def list_get_d(xs: tuple[int, ...], i: int) -> int:
+    """Lean: `Fixtures.Regress.listGetD` (Fixtures/Regress.lean:264)."""
+    return init_data_list_basic_aux.list_get_d(xs, i, 7)
+
+
+def list_set(xs: tuple[int, ...], i: int) -> tuple[int, ...]:
+    """Lean: `Fixtures.Regress.listSet` (Fixtures/Regress.lean:265)."""
+    return list_set_tr(xs, i, 9)
+
+
+def list_erase(xs: tuple[int, ...], i: int) -> tuple[int, ...]:
+    """Lean: `Fixtures.Regress.listErase` (Fixtures/Regress.lean:266)."""
+    return rt.erase_idx(xs, i)
+
+
+def list_take(xs: tuple[int, ...], i: int) -> tuple[int, ...]:
+    """Lean: `Fixtures.Regress.listTake` (Fixtures/Regress.lean:267)."""
+    return xs[:i]
+
+
+def list_drop(xs: tuple[int, ...], i: int) -> tuple[int, ...]:
+    """Lean: `Fixtures.Regress.listDrop` (Fixtures/Regress.lean:268)."""
+    return xs[i:]
+
+
+def arr_get_d(xs: tuple[int, ...], i: int) -> int:
+    """Lean: `Fixtures.Regress.arrGetD` (Fixtures/Regress.lean:269)."""
+    return rt.array_get_d(xs, i, 7)
+
+
+def arr_set(xs: tuple[int, ...], i: int) -> tuple[int, ...]:
+    """Lean: `Fixtures.Regress.arrSet` (Fixtures/Regress.lean:270)."""
+    return rt.array_set(xs, i, 9)
+
+
+def arr_take(xs: tuple[int, ...], i: int) -> tuple[int, ...]:
+    """Lean: `Fixtures.Regress.arrTake` (Fixtures/Regress.lean:271)."""
+    return xs[:i]
+
+
+def arr_modify(xs: tuple[int, ...], i: int) -> tuple[int, ...]:
+    """Lean: `Fixtures.Regress.arrModify` (Fixtures/Regress.lean:272)."""
+    return rt.array_modify(xs, i, lambda x: x + 1)
+
+
+def u8_e(n: int) -> int:
+    """Lean: `Fixtures.Regress.u8E` (Fixtures/Regress.lean:273)."""
+    return n & 0xFF
+
+
+def u16_e(n: int) -> int:
+    """Lean: `Fixtures.Regress.u16E` (Fixtures/Regress.lean:274)."""
+    return n & 0xFFFF
+
+
+def u32_e(n: int) -> int:
+    """Lean: `Fixtures.Regress.u32E` (Fixtures/Regress.lean:275)."""
+    return n & 0xFFFF_FFFF
+
+
+def u64_e(n: int) -> int:
+    """Lean: `Fixtures.Regress.u64E` (Fixtures/Regress.lean:276)."""
+    return n & 0xFFFF_FFFF_FFFF_FFFF
+
+
+def apply7(f: Callable[[int, int, int, int, int, int, int], int]) -> int:
+    """Lean: `Fixtures.Regress.apply7` (Fixtures/Regress.lean:295)."""
+    return f(1, 2, 3, 4, 5, 6, 7)
+
+
+def sum7(n: int) -> int:
+    """Lean: `Fixtures.Regress.sum7` (Fixtures/Regress.lean:297)."""
+    return apply7(lambda a, b, c, d, e, f, g: n * (a + b + c + d + e + f) + g)

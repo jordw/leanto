@@ -110,3 +110,33 @@ func TestReview20261129(t *testing.T) {
 func TestModuleUnderAModuleWithItsOwnFile(t *testing.T) {
 	eq(t, child.ViaParent(n(3)), "p406")
 }
+
+func TestHugeNatExponentsShiftsIndicesAndCodePoints(t *testing.T) {
+	big := rt.NatFromString("18446744073709551616")
+	eq(t, []rt.Nat{regress.PowE(n(1), big), regress.PowE(n(0), big), regress.PowE(n(2), n(10)), regress.PowE(n(0), n(0))},
+		nats(1, 0, 1024, 1))
+	eq(t, []rt.Nat{regress.ShlE(n(0), big), regress.ShlE(n(3), n(4)), regress.ShrE(n(5), big), regress.ShrE(n(5), n(1<<31)),
+		regress.ShrE(rt.NatFromString("1180591620717411303424"), n(64))}, nats(0, 48, 0, 0, 64))
+	eq(t, []rt.Nat{regress.LitPow(n(1)), regress.LitPow(n(0)), regress.LitShl(n(0)), regress.LitShr(n(1 << 40))}, nats(1, 0, 0, 0))
+	eq(t, []rt.Nat{regress.CharE(n(1<<32 + 65)), regress.CharE(n(65)), regress.CharE(n(0xD800)), regress.CharE(n(0x10FFFF)),
+		regress.CharE(rt.NatFromString("18446744073709551681"))}, nats(0, 65, 0, 0x10FFFF, 0))
+	for _, i := range []rt.Nat{big, n(1<<32 + 1)} {
+		eq(t, regress.ListGetD(nats(1, 2, 3), i), n(7))
+		eq(t, [][]rt.Nat{regress.ListSet(nats(1, 2, 3), i), regress.ListErase(nats(1, 2, 3), i), regress.ListTake(nats(1, 2, 3), i),
+			regress.ListDrop(nats(1, 2, 3), i)}, [][]rt.Nat{nats(1, 2, 3), nats(1, 2, 3), nats(1, 2, 3), nats()})
+		eq(t, regress.ArrGetD(nats(1, 2, 3), i), n(7))
+		eq(t, [][]rt.Nat{regress.ArrSet(nats(1, 2, 3), i), regress.ArrTake(nats(1, 2, 3), i), regress.ArrModify(nats(1, 2, 3), i)},
+			[][]rt.Nat{nats(1, 2, 3), nats(1, 2, 3), nats(1, 2, 3)})
+	}
+	eq(t, regress.ListGetD(nats(1, 2, 3), n(1)), n(2))
+	eq(t, [][]rt.Nat{regress.ListSet(nats(1, 2, 3), n(1)), regress.ListErase(nats(1, 2, 3), n(1)), regress.ListTake(nats(1, 2, 3), n(1)),
+		regress.ListDrop(nats(1, 2, 3), n(1)), regress.ArrModify(nats(1, 2, 3), n(1))},
+		[][]rt.Nat{nats(1, 9, 3), nats(1, 3), nats(1), nats(2, 3), nats(1, 3, 3)})
+	u := rt.NatFromString("18446744078004584707")
+	eq(t, []uint64{uint64(regress.U8E(u)), uint64(regress.U16E(u)), uint64(regress.U32E(u)), regress.U64E(u)},
+		[]uint64{3, 259, 65795, 4295033091})
+}
+
+func TestFunctionOfSevenArguments(t *testing.T) {
+	eq(t, regress.Sum7(n(2)), n(49))
+}

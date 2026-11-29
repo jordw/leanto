@@ -54,6 +54,12 @@ module Leanto
 
     def zip_with(f, xs, ys) = xs.take(ys.length).each_with_index.map { |x, i| f.(x, ys[i]) }
 
+    # `List.take`/`drop`: a count past the end (even a bignum, which `Array#take`
+    # rejects) takes or drops everything.
+    def take(n, xs) = n >= xs.length ? xs : xs.take(n)
+
+    def drop(n, xs) = n >= xs.length ? [] : xs.drop(n)
+
     # `List.eraseIdx`: out of range leaves the list unchanged.
     def erase_idx(xs, i)
       return xs if i >= xs.length

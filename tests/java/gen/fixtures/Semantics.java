@@ -183,7 +183,7 @@ public final class Semantics {
 
   /** Lean: `Fixtures.Semantics.natPow` (Fixtures/Semantics.lean:39) */
   public static Pair<BigInteger, BigInteger> natPow(BigInteger a, BigInteger k) {
-    return new Pair<>(a.pow(k.intValueExact()), BigInteger.TWO.pow(k.intValueExact()).multiply(a.pow(2)).add(BigInteger.ONE));
+    return new Pair<>(Rt.natPow(a, k), Rt.natPow(BigInteger.TWO, k).multiply(a.pow(2)).add(BigInteger.ONE));
   }
 
   /** Lean: `Fixtures.Semantics.intArith` (Fixtures/Semantics.lean:42) */

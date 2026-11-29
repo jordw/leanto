@@ -5,6 +5,7 @@ use crate::rt::{self, Int, List, Map, Nat};
 use crate::init::prelude::{inst_decidable_eq_list, inst_inhabited_list, inst_inhabited_nat};
 use crate::init::data::array::basic::array_inst_inhabited;
 use crate::init::data::list::basic::list_find_idx_;
+use crate::init::data::list::impl_::list_set_tr;
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Pt {
@@ -336,6 +337,116 @@ pub fn doubled_has(xs: List<Nat>, n: Nat) -> bool {
 /// Lean: `Fixtures.Regress.bigElem` (Fixtures/Regress.lean:226)
 pub fn big_elem(xs: List<Nat>, n: Nat) -> bool {
     Map::new().set_insert_many(xs).key_list().filter(|x| 2 < x).contains(&n)
+}
+
+/// Lean: `Fixtures.Regress.powE` (Fixtures/Regress.lean:257)
+pub fn pow_e(a: Nat, b: Nat) -> Nat {
+    a.pow(&b)
+}
+
+/// Lean: `Fixtures.Regress.shlE` (Fixtures/Regress.lean:258)
+pub fn shl_e(a: Nat, b: Nat) -> Nat {
+    a << b
+}
+
+/// Lean: `Fixtures.Regress.shrE` (Fixtures/Regress.lean:259)
+pub fn shr_e(a: Nat, b: Nat) -> Nat {
+    a >> b
+}
+
+/// Lean: `Fixtures.Regress.litPow` (Fixtures/Regress.lean:260)
+pub fn lit_pow(a: Nat) -> Nat {
+    a.pow(&Nat::from(4294967296))
+}
+
+/// Lean: `Fixtures.Regress.litShl` (Fixtures/Regress.lean:261)
+pub fn lit_shl(a: Nat) -> Nat {
+    a << 4294967296
+}
+
+/// Lean: `Fixtures.Regress.litShr` (Fixtures/Regress.lean:262)
+pub fn lit_shr(a: Nat) -> Nat {
+    a >> 4294967296
+}
+
+/// Lean: `Fixtures.Regress.charE` (Fixtures/Regress.lean:263)
+pub fn char_e(n: Nat) -> Nat {
+    Nat::from(u64::from(rt::char_of_nat(&n)))
+}
+
+/// Lean: `Fixtures.Regress.listGetD` (Fixtures/Regress.lean:264)
+pub fn list_get_d(xs: List<Nat>, i: Nat) -> Nat {
+    crate::init::data::list::basic_aux::list_get_d(xs, i, Nat::from(7))
+}
+
+/// Lean: `Fixtures.Regress.listSet` (Fixtures/Regress.lean:265)
+pub fn list_set(xs: List<Nat>, i: Nat) -> List<Nat> {
+    list_set_tr(xs, i, Nat::from(9))
+}
+
+/// Lean: `Fixtures.Regress.listErase` (Fixtures/Regress.lean:266)
+pub fn list_erase(xs: List<Nat>, i: Nat) -> List<Nat> {
+    xs.erase_idx(&i)
+}
+
+/// Lean: `Fixtures.Regress.listTake` (Fixtures/Regress.lean:267)
+pub fn list_take(xs: List<Nat>, i: Nat) -> List<Nat> {
+    xs.take(&i)
+}
+
+/// Lean: `Fixtures.Regress.listDrop` (Fixtures/Regress.lean:268)
+pub fn list_drop(xs: List<Nat>, i: Nat) -> List<Nat> {
+    xs.drop(&i)
+}
+
+/// Lean: `Fixtures.Regress.arrGetD` (Fixtures/Regress.lean:269)
+pub fn arr_get_d(xs: List<Nat>, i: Nat) -> Nat {
+    xs.get_d(&i, Nat::from(7))
+}
+
+/// Lean: `Fixtures.Regress.arrSet` (Fixtures/Regress.lean:270)
+pub fn arr_set(xs: List<Nat>, i: Nat) -> List<Nat> {
+    xs.set(&i, Nat::from(9))
+}
+
+/// Lean: `Fixtures.Regress.arrTake` (Fixtures/Regress.lean:271)
+pub fn arr_take(xs: List<Nat>, i: Nat) -> List<Nat> {
+    xs.extract(&Nat::from(0), &i)
+}
+
+/// Lean: `Fixtures.Regress.arrModify` (Fixtures/Regress.lean:272)
+pub fn arr_modify(xs: List<Nat>, i: Nat) -> List<Nat> {
+    xs.modify(&i, |x| x + 1)
+}
+
+/// Lean: `Fixtures.Regress.u8E` (Fixtures/Regress.lean:273)
+pub fn u8_e(n: Nat) -> u8 {
+    n.to_u8_wrapping()
+}
+
+/// Lean: `Fixtures.Regress.u16E` (Fixtures/Regress.lean:274)
+pub fn u16_e(n: Nat) -> u16 {
+    n.to_u16_wrapping()
+}
+
+/// Lean: `Fixtures.Regress.u32E` (Fixtures/Regress.lean:275)
+pub fn u32_e(n: Nat) -> u32 {
+    n.to_u32_wrapping()
+}
+
+/// Lean: `Fixtures.Regress.u64E` (Fixtures/Regress.lean:276)
+pub fn u64_e(n: Nat) -> u64 {
+    n.to_u64_wrapping()
+}
+
+/// Lean: `Fixtures.Regress.apply7` (Fixtures/Regress.lean:295)
+pub fn apply7(f: Arc<dyn Fn(Nat, Nat, Nat, Nat, Nat, Nat, Nat) -> Nat>) -> Nat {
+    f(Nat::from(1), Nat::from(2), Nat::from(3), Nat::from(4), Nat::from(5), Nat::from(6), Nat::from(7))
+}
+
+/// Lean: `Fixtures.Regress.sum7` (Fixtures/Regress.lean:297)
+pub fn sum7(n: Nat) -> Nat {
+    apply7(Arc::new(move |a: Nat, b: Nat, c: Nat, d: Nat, e: Nat, f: Nat, g: Nat| &n * (a + b + c + d + e + f) + g))
 }
 
 pub mod child;

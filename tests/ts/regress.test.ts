@@ -8,6 +8,7 @@ import {
   isPow2, isSublist, labelOf, mkItem, narrow, negNeg, negNegLit, notBelow, payload, row, sameList, sameNested,
   samePts, setCell, SquareRoot, utf8Sum, utf8Size, widths, foldU16,
   swatches, decKeys, doubledHas, bigElem,
+  powE, shlE, shrE, litPow, litShl, litShr, charE, listGetD, listSet, listErase, listTake, listDrop, arrGetD, arrSet, arrTake, arrModify, u8E, u16E, u32E, u64E, sum7,
 } from "./gen/Fixtures/Regress.ts";
 import { viaParent } from "./gen/Fixtures/Regress/Child.ts";
 
@@ -93,4 +94,27 @@ test("keys with a derived BEq; host-order lists as a haystack (review 2026-11-29
 
 test("a module under a module with its own file", () => {
   assert.equal(viaParent(3n), "p406");
+});
+
+test("huge Nat exponents, shifts, indices and code points", () => {
+  const big = 2n ** 64n;
+  assert.deepEqual([powE(1n, big), powE(0n, big), powE(2n, 10n), powE(0n, 0n)], [1n, 0n, 1024n, 1n]);
+  assert.deepEqual([shlE(0n, big), shlE(3n, 4n), shrE(5n, big), shrE(5n, 2n ** 31n), shrE(2n ** 70n, 64n)], [0n, 48n, 0n, 0n, 64n]);
+  assert.deepEqual([litPow(1n), litPow(0n), litShl(0n), litShr(2n ** 40n)], [1n, 0n, 0n, 0n]);
+  assert.deepEqual([charE(2n ** 32n + 65n), charE(65n), charE(0xD800n), charE(0x10FFFFn), charE(big + 0x41n)],
+    [0n, 65n, 0n, 0x10FFFFn, 0n]);
+  for (const i of [big, 2n ** 32n + 1n]) {
+    assert.deepEqual([listGetD([1n, 2n, 3n], i), listSet([1n, 2n, 3n], i), listErase([1n, 2n, 3n], i), listTake([1n, 2n, 3n], i),
+      listDrop([1n, 2n, 3n], i)], [7n, [1n, 2n, 3n], [1n, 2n, 3n], [1n, 2n, 3n], []]);
+    assert.deepEqual([arrGetD([1n, 2n, 3n], i), arrSet([1n, 2n, 3n], i), arrTake([1n, 2n, 3n], i), arrModify([1n, 2n, 3n], i)],
+      [7n, [1n, 2n, 3n], [1n, 2n, 3n], [1n, 2n, 3n]]);
+  }
+  assert.deepEqual([listGetD([1n, 2n, 3n], 1n), listSet([1n, 2n, 3n], 1n), listErase([1n, 2n, 3n], 1n), listTake([1n, 2n, 3n], 1n),
+    listDrop([1n, 2n, 3n], 1n), arrModify([1n, 2n, 3n], 1n)], [2n, [1n, 9n, 3n], [1n, 3n], [1n], [2n, 3n], [1n, 3n, 3n]]);
+  const u = 18446744078004584707n;
+  assert.deepEqual([u8E(u), u16E(u), u32E(u), u64E(u)], [3n, 259n, 65795n, 4295033091n]);
+});
+
+test("a function of seven arguments as a value", () => {
+  assert.equal(sum7(2n), 49n);
 });

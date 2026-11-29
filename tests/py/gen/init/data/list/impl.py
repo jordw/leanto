@@ -6,6 +6,27 @@ from collections.abc import Callable
 from .... import leanto_rt as rt
 
 
+def list_set_tr[A](l: tuple[A, ...], n: int, a2: A) -> tuple[A, ...]:
+    """Lean: `List.setTR` (Init/Data/List/Impl.lean:60)."""
+    return _private_init_data_list_impl_0_list_set_tr_go(l, a2, l, n, ())
+
+
+def _private_init_data_list_impl_0_list_set_tr_go[A](l: tuple[A, ...], a2: A, a3: tuple[A, ...], a4: int, a5: tuple[A, ...]) -> tuple[A, ...]:
+    """Lean: `_private.Init.Data.List.Impl.0.List.setTR.go` (Init/Data/List/Impl.lean:73)."""
+    i: int = 0
+    while True:
+        if i >= len(a3):
+            return l
+        else:
+            head = a3[i]
+            if a4 == 0:
+                return a5 + rt.list_cons(a2, a3[i + 1:])
+            else:
+                n = rt.nat_sub(a4, 1)
+                i, a4, a5 = i + 1, n, rt.array_push(a5, head)
+                continue
+
+
 def list_take_while_tr[A](p: Callable[[A], bool], l: tuple[A, ...]) -> tuple[A, ...]:
     """Lean: `List.takeWhileTR` (Init/Data/List/Impl.lean:224)."""
     return _private_init_data_list_impl_0_list_take_while_tr_go(p, l, l, ())

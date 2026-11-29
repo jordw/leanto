@@ -92,4 +92,29 @@ class RegressTest < Minitest::Test
   def test_module_under_a_module_with_its_own_file
     assert_equal "p406", Fixtures::Regress::Child.via_parent(3)
   end
+
+  def test_huge_nat_exponents_shifts_indices_and_code_points
+    big = 2**64
+    assert_equal [1, 0, 1024, 1], [R.pow_e(1, big), R.pow_e(0, big), R.pow_e(2, 10), R.pow_e(0, 0)]
+    assert_equal [0, 48, 0, 0, 64], [R.shl_e(0, big), R.shl_e(3, 4), R.shr_e(5, big), R.shr_e(5, 2**31), R.shr_e(2**70, 64)]
+    assert_equal [1, 0, 0, 0], [R.lit_pow(1), R.lit_pow(0), R.lit_shl(0), R.lit_shr(2**40)]
+    assert_equal [0, 65, 0, 0x10FFFF, 0],
+                 [R.char_e(2**32 + 65), R.char_e(65), R.char_e(0xD800), R.char_e(0x10FFFF), R.char_e(big + 0x41)]
+    [big, 2**32 + 1].each do |i|
+      assert_equal [7, [1, 2, 3], [1, 2, 3], [1, 2, 3], []],
+                   [R.list_get_d([1, 2, 3], i), R.list_set([1, 2, 3], i), R.list_erase([1, 2, 3], i),
+                    R.list_take([1, 2, 3], i), R.list_drop([1, 2, 3], i)]
+      assert_equal [7, [1, 2, 3], [1, 2, 3], [1, 2, 3]],
+                   [R.arr_get_d([1, 2, 3], i), R.arr_set([1, 2, 3], i), R.arr_take([1, 2, 3], i), R.arr_modify([1, 2, 3], i)]
+    end
+    assert_equal [2, [1, 9, 3], [1, 3], [1], [2, 3], [1, 3, 3]],
+                 [R.list_get_d([1, 2, 3], 1), R.list_set([1, 2, 3], 1), R.list_erase([1, 2, 3], 1),
+                  R.list_take([1, 2, 3], 1), R.list_drop([1, 2, 3], 1), R.arr_modify([1, 2, 3], 1)]
+    u = 18446744078004584707
+    assert_equal [3, 259, 65_795, 4_295_033_091], [R.u8_e(u), R.u16_e(u), R.u32_e(u), R.u64_e(u)]
+  end
+
+  def test_function_of_seven_arguments
+    assert_equal 49, R.sum7(2)
+  end
 end

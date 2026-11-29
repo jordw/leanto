@@ -31,7 +31,7 @@ module Examples
         ds
       else
         x4 = Leanto::Rt.nat_sub(x, 3)
-        Init::Data::List::Basic.list_append_tr(group_thousands(ds.take(x4)), [",", *ds.drop(x4)])
+        Init::Data::List::Basic.list_append_tr(group_thousands(Leanto::Rt.take(x4, ds)), [",", *Leanto::Rt.drop(x4, ds)])
       end
     end
 
