@@ -23,6 +23,8 @@
 #      the tests, every module imported with warnings as errors, pytest
 #  10. Rust: snapshot of the generated crate (tests/rs/gen), cargo clippy
 #      -D warnings over it and the tests, cargo test (tests/rs)
+#  11. host: tests/host, a host Lean project requiring leanto by path,
+#      builds, regenerates TS and Ruby (snapshot tests/host/gen) and runs them
 # `bin/test --update` rewrites the snapshots instead of comparing them.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -168,4 +170,8 @@ dev sh -c 'cd tests/py && find gen -name "*.py" ! -name "__init__.py" | sed "s/\
 echo "== pytest"
 dev sh -c 'cd tests/py && python -W error -m pytest -q -p no:cacheprovider .'
 # --- end python ---
+# --- host ---
+echo "== host project (leanto as a Lake dependency: tests/host/run.sh)"
+if $update; then dev sh tests/host/run.sh --update; else dev sh tests/host/run.sh; fi
+# --- end host ---
 echo "all checks passed"
