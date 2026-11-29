@@ -17,7 +17,9 @@ def usage : String :=
        leanto gen <Module> --to go --out <dir> [--module <path>]
                                                   generate a Go module (default path leanto.gen)
        leanto gen <Module> --to rs --out <dir>    generate a Rust crate into <dir>
-       leanto explore <model> [bounds] <query>    explore an example model (leanto explore list)"
+       leanto explore <model> [bounds] <query>    explore an example model (leanto explore list)
+       leanto check <Module|Dir>...               every Spec.* has a proof without sorry or extra axioms
+       leanto summary <Module|Dir>...             Markdown summary of the specs, for a PR description"
 
 /-- Import `mod` with environment extensions loaded: without `loadExts`, matcher
 info, instances and other extension state are missing, and the LCNF passes
@@ -161,6 +163,41 @@ def explore (args : List String) : IO UInt32 := do
       IO.eprintln (timeLine r.stats)
       return 0
 
+/-! ## `leanto check` and `leanto summary`: Specs ↔ Proofs (Leanto/Specs.lean) -/
+
+/-- `Specs` names the module `Specs.lean` if it exists, plus every module in
+the directory `Specs/`. -/
+partial def expandModule (arg : String) : IO (Array Name) := do
+  let base : System.FilePath := (arg.replace "." "/")
+  let mut mods := #[]
+  if ← (base.addExtension "lean").pathExists then mods := mods.push arg.toName
+  if ← base.isDir then
+    let files ← base.walkDir
+    for f in files.qsort (·.toString < ·.toString) do
+      if f.extension == some "lean" then
+        let rel := (f.withExtension "").toString
+        mods := mods.push (rel.replace "/" ".").toName
+  if mods.isEmpty then throw <| IO.userError s!"no module or directory {arg}"
+  return mods
+
+def specReport (args : List String) : IO (Option (Environment × Leanto.Specs.Report)) := do
+  if args.isEmpty then IO.eprintln usage; return none
+  let mods ← args.toArray.flatMapM expandModule
+  initSearchPath (← findSysroot)
+  let env ← importModules (mods.map ({ module := · })) {} (trustLevel := 1024) (loadExts := true)
+  let r ← runCore env (Leanto.Specs.check mods.contains mods.contains)
+  return some (env, r)
+
+def checkSpecs (args : List String) : IO UInt32 := do
+  let some (_, r) ← specReport args | return 2
+  IO.print r.render
+  return if r.ok then 0 else 1
+
+def summary (args : List String) : IO UInt32 := do
+  let some (env, r) ← specReport args | return 2
+  IO.print (← runCore env (Leanto.Summary.render r).run')
+  return 0
+
 def run : List String → IO UInt32
   | ["list", mod] => do
     let env ← loadEnv mod.toName
@@ -174,6 +211,8 @@ def run : List String → IO UInt32
     else do IO.eprintln usage; return 2
   | ["gen", mod, "--to", "go", "--out", out, "--module", path] => gen mod.toName "go" out path
   | "explore" :: rest => explore rest
+  | "check" :: rest => checkSpecs rest
+  | "summary" :: rest => summary rest
   | _ => do
     IO.eprintln usage
     return 2

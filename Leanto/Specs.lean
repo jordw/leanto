@@ -1,0 +1,170 @@
+import Lean
+
+/-!
+# Specs ↔ Proofs (docs/design.md §2, M5)
+
+A *spec* is a definition of type `Prop` whose name has a `Spec` component
+(`Examples.Money.Spec.roundTrip`), in a spec module (`Specs/`). Its *proof*
+is a theorem whose type is exactly that constant
+(`theorem Examples.Money.roundTrip : Spec.roundTrip`).
+
+`check` pairs them and reports, per spec: proved (with the axioms the proof
+uses), `sorry` (the proof depends on `sorryAx`), non-standard axioms, or
+missing. A spec deliberately left unproved (checked by tests only, the
+"tested" tier) is marked `@[leanto_unproved]` in the spec file: it is listed,
+not an error. Theorems in the checked proof modules that use `sorryAx` or
+non-standard axioms are errors too.
+
+Used by `leanto check`, `leanto summary` and `#leanto_check_specs`
+(Proofs/Axioms.lean, so `lake build` fails on a `sorry`).
+-/
+
+namespace Leanto.Specs
+
+open Lean Elab Command
+
+initialize unprovedAttr : TagAttribute ←
+  registerTagAttribute `leanto_unproved
+    "a `Spec.*` that is deliberately not proved (checked by tests only); `leanto check` lists it without failing"
+
+def standardAxioms : List Name := [``propext, ``Classical.choice, ``Quot.sound]
+
+inductive Status
+  | proved
+  /-- Marked `@[leanto_unproved]` and no proof. -/
+  | unproved
+  | missing
+  | sorry
+  /-- The proof uses these axioms beyond the standard three (not `sorryAx`). -/
+  | badAxioms (axs : Array Name)
+  deriving Inhabited, BEq
+
+def Status.ok : Status → Bool
+  | .proved | .unproved => true
+  | _ => false
+
+def Status.label : Status → String
+  | .proved => "proved"
+  | .unproved => "not proved (tested only)"
+  | .missing => "missing"
+  | .sorry => "sorry"
+  | .badAxioms axs => s!"non-standard axioms: {", ".intercalate (axs.toList.map toString)}"
+
+structure SpecInfo where
+  name : Name
+  module : Name
+  proof : Option Name
+  axioms : Array Name
+  status : Status
+  deriving Inhabited
+
+structure Report where
+  specs : Array SpecInfo
+  /-- Theorems of the proof modules (not proofs of a spec) using `sorryAx` or
+  non-standard axioms, with those axioms. -/
+  badTheorems : Array (Name × Array Name)
+
+def Report.ok (r : Report) : Bool :=
+  r.specs.all (·.status.ok) && r.badTheorems.isEmpty
+
+def isSpecName (n : Name) : Bool :=
+  !n.isInternalDetail && n.components.dropLast.contains `Spec
+
+/-- The module that defines `n` (the main module for a local declaration). -/
+def moduleOf (env : Environment) (n : Name) : Name :=
+  match env.getModuleIdxFor? n with
+  | some idx => env.header.moduleNames[idx.toNat]!
+  | none => env.mainModule
+
+def statusOf (axs : Array Name) : Status :=
+  if axs.contains ``sorryAx then .sorry
+  else
+    let bad := axs.filter (· ∉ standardAxioms)
+    if bad.isEmpty then .proved else .badAxioms bad
+
+/-- Pair the specs of `specModule`s with theorems anywhere in the environment;
+check the axioms of those and of every theorem in `proofModule`s. -/
+def check (specModule proofModule : Name → Bool) : CoreM Report := do
+  let env ← getEnv
+  let mut specs : Array Name := #[]
+  let mut proofsOf : Std.HashMap Name (Array Name) := {}
+  let mut others : Array Name := #[]
+  for (n, ci) in env.constants.toList do
+    match ci with
+    | .defnInfo d =>
+      if isSpecName n && d.type.consumeMData == .sort .zero && specModule (moduleOf env n) then
+        specs := specs.push n
+    | .thmInfo t =>
+      if let .const s _ := t.type.consumeMData then
+        proofsOf := proofsOf.insert s ((proofsOf.getD s #[]).push n)
+      if !n.isInternalDetail && proofModule (moduleOf env n) then
+        others := others.push n
+    | _ => pure ()
+  specs := specs.qsort Name.lt
+  let mut infos := #[]
+  let mut proofs : NameSet := {}
+  for s in specs do
+    let candidates := (proofsOf.getD s #[]).qsort Name.lt
+    proofs := candidates.foldl (·.insert ·) proofs
+    -- several proofs: report the best one
+    let mut best : Option (Name × Array Name × Status) := none
+    for p in candidates do
+      let axs ← collectAxioms p
+      let st := statusOf axs
+      if best.isNone || (st.ok && !(best.map (·.2.2.ok)).getD false) then
+        best := some (p, axs, st)
+    let info : SpecInfo := match best with
+      | some (p, axs, st) => { name := s, module := moduleOf env s, proof := p, axioms := axs, status := st }
+      | none =>
+        { name := s, module := moduleOf env s, proof := none, axioms := #[],
+          status := if unprovedAttr.hasTag env s then .unproved else .missing }
+    infos := infos.push info
+  let mut bad := #[]
+  for t in others.qsort Name.lt do
+    unless proofs.contains t do
+      let axs ← collectAxioms t
+      let b := axs.filter (· ∉ standardAxioms)
+      unless b.isEmpty do bad := bad.push (t, b)
+  return { specs := infos, badTheorems := bad }
+
+/-- One line per problem (empty when the report is clean). -/
+def Report.problems (r : Report) : Array String := Id.run do
+  let mut out := #[]
+  for s in r.specs do
+    match s.status with
+    | .missing => out := out.push s!"{s.name}: no theorem has this spec as its type (or mark the spec @[leanto_unproved])"
+    | .sorry => out := out.push s!"{s.name}: its proof {s.proof.getD .anonymous} depends on sorryAx"
+    | .badAxioms axs => out := out.push s!"{s.name}: its proof {s.proof.getD .anonymous} depends on non-standard axioms: {axs.toList}"
+    | _ => pure ()
+  for (t, axs) in r.badTheorems do
+    out := out.push s!"{t}: depends on {if axs.contains ``sorryAx then "sorryAx" else s!"non-standard axioms: {axs.toList}"}"
+  return out
+
+/-- `leanto check`'s output: one line per spec, then the problems. -/
+def Report.render (r : Report) : String := Id.run do
+  let mut out := ""
+  for s in r.specs do
+    let proof := match s.proof with | some p => s!" ({p})" | none => ""
+    out := out ++ s!"{if s.status.ok then "ok  " else "FAIL"} {s.name}: {s.status.label}{proof}\n"
+  let count (p : Status → Bool) := (r.specs.filter (p ·.status)).size
+  out := out ++ s!"{r.specs.size} specs: {count (· == .proved)} proved, {count (· == .unproved)} not proved (tested only), " ++
+    s!"{count (· == .sorry)} sorry, {count (· matches .badAxioms _)} non-standard axioms, {count (· == .missing)} missing\n"
+  let probs := r.problems
+  unless probs.isEmpty do
+    out := out ++ s!"\n{probs.size} problem(s):\n" ++ "\n".intercalate (probs.toList.map ("  " ++ ·)) ++ "\n"
+  return out
+
+/-- Module names in `prefixes` (a name and everything under it). -/
+def underAny (prefixes : Array Name) (m : Name) : Bool :=
+  prefixes.any (·.isPrefixOf m)
+
+/-- `#leanto_check_specs Specs Proofs`: fail unless every spec of the imported
+modules under `Specs` has a proof and no proof (nor theorem of the modules
+under `Proofs`) uses `sorryAx` or a non-standard axiom. -/
+elab "#leanto_check_specs " specs:ident proofs:ident : command => do
+  let r ← liftCoreM <| check (underAny #[specs.getId]) (underAny #[proofs.getId])
+  let probs := r.problems
+  unless probs.isEmpty do
+    throwError "{"\n".intercalate probs.toList}"
+
+end Leanto.Specs

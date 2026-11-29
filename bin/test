@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Run leanto's checks inside the dev container:
-#   1. lake build
+#   1. lake build (which also runs the @[leanto] elaboration-time checks and
+#      Proofs/Axioms.lean), then `leanto check Specs Proofs` and
+#      `leanto summary Specs Proofs`
 #   2. snapshots: Core IR (tests/ir), located errors (tests/errors),
 #      generated TypeScript (tests/ts/gen) and Ruby (tests/rb/gen), and the
 #      conformance vectors computed by Lean (tests/vectors/*.lean →
@@ -45,6 +47,13 @@ fi
 echo "== lake build"
 dev lake build 2>&1 | grep -v '^✔' || true
 dev lake build >/dev/null
+
+# --- specs ---
+echo "== leanto check Specs Proofs (every spec proved, no sorry, standard axioms)"
+if out="$(dev lake exe leanto check Specs Proofs)"; then echo "$out" | tail -n 1
+else echo "$out"; exit 1; fi
+dev lake exe leanto summary Specs Proofs > /dev/null
+# --- end specs ---
 
 tmp="$(mktemp -d "$root/.lake/test.XXXXXX")"
 trap 'rm -rf "$tmp"' EXIT

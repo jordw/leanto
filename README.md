@@ -168,10 +168,24 @@ bin/test                                            # every check, in every lang
 | `leanto list <Module>` | the declarations tagged `@[leanto]` |
 | `leanto dump-ir <Module>` | the intermediate representation, as JSON |
 | `leanto explore <model> <query>` | bounded exploration of an example model (`leanto explore list`) |
+| `leanto check Specs Proofs` | every `Spec.*` has a proof, none uses `sorry` or a non-standard axiom (exit 1 otherwise) |
+| `leanto summary Specs Proofs` | the specs as Markdown for a PR description: statement, docstring, assumptions, proof status, axioms |
 
 Tag the types and functions you want to export with `@[leanto]`; leanto
 follows their dependencies (your own functions and the parts of Lean's
 standard library they use) automatically.
+
+`@[leanto]` also checks the declaration while Lean elaborates it, so an
+unsupported construct shows up as an error in your editor (and fails
+`lake build`) at the attribute, with the message `leanto gen` would give:
+
+```
+Fixtures/Unsupported.lean:39:2: error: `Option` of `Option Nat` is not supported yet: generated code represents `none` as `null`, so the nesting would collapse
+  in `Fixtures.Unsupported.nested`
+```
+
+`set_option leanto.check.warn true` reports warnings instead;
+`set_option leanto.check false` turns the check off.
 
 ### The Raft demo
 
@@ -535,6 +549,14 @@ conformance vectors.
 - **Closing a gap:** pick one from `corpus/REPORT.md`, add a minimal case to
   `Fixtures/`, fix it in `Leanto/Lower.lean` so every backend benefits, and
   rerun `bin/corpus --only <task>`.
+- **Specs and proofs:** a spec is a `def … : Prop` in a `Spec` namespace in
+  `Specs/`; its proof is a theorem in `Proofs/` whose type is exactly that
+  spec (import the new proof file in `Proofs/Axioms.lean`). `leanto check
+  Specs Proofs` must pass; a spec checked only by tests is marked
+  `@[leanto_unproved]`. Paste `leanto summary Specs Proofs` into the PR
+  description when specs change.
+- **Unsupported constructs:** add the case to `Fixtures/Unsupported.lean`
+  under `#guard_msgs`, with the error `@[leanto]` reports.
 - **Semantics:** never hand-write an expected value. Compute it with Lean
   (see `tests/vectors/*.lean`).
 

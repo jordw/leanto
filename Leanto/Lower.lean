@@ -385,13 +385,17 @@ structure LowerError where
   nearest first, ending at a user declaration. -/
   via : List Name := []
 
+/-- The message without its location: what `@[leanto]` reports in the editor. -/
+def LowerError.body (e : LowerError) : String :=
+  let via := if e.via.isEmpty then "" else
+    s!", needed by {" ← ".intercalate (e.via.map (s!"`{·}`"))}"
+  s!"{e.msg}\n  in `{e.decl}`{via}"
+
 def LowerError.render (e : LowerError) : String :=
   let where_ := match e.loc with
     | some l => s!"{l.file}:{l.line}:{l.col}: "
     | none => ""
-  let via := if e.via.isEmpty then "" else
-    s!", needed by {" ← ".intercalate (e.via.map (s!"`{·}`"))}"
-  s!"{where_}error: {e.msg}\n  in `{e.decl}`{via}"
+  s!"{where_}error: {e.body}"
 
 /-- For a compiler specialisation `f._at_.g.spec_N` (a decl that exists only
 in the stored LCNF), the function `g` it was made for. -/
@@ -440,6 +444,8 @@ structure State where
   usedBy : NameMap Name := {}
   fns : Array FnDecl := #[]
   errors : Array LowerError := #[]
+  /-- Functions not to lower (already checked elsewhere: `Leanto.Check`). -/
+  skip : Name → Bool := fun _ => false
 
 abbrev M := StateRefT State CoreM
 
@@ -715,7 +721,7 @@ def lowerParams (ps : Array (Param .pure)) : FnM (List String × List (String ×
   return (tps.toList, vps.toList)
 
 def ensureFn (n : Name) (usedBy : Option Name := none) : M Unit := do
-  unless (← get).fnSeen.contains n do
+  unless (← get).fnSeen.contains n || (← get).skip n do
     modify fun s => { s with fnSeen := s.fnSeen.insert n, fnQueue := s.fnQueue.push n,
                              usedBy := match usedBy with | some u => s.usedBy.insert n u | none => s.usedBy }
 
@@ -1369,38 +1375,47 @@ partial def moduleOf (env : Environment) (n : Name) : Name :=
     | some idx => env.header.moduleNames[idx.toNat]!
     | none => env.mainModule
 
+/-- An error's message on one line per paragraph (no wrapping at 120 columns). -/
+def errorText (e : Exception) : CoreM String := do
+  return (← e.toMessageData.format).pretty 100000
+
+/-- Lower `roots` (types and functions) and every function they reach, collecting
+errors in the state. Functions already in `fnSeen` are skipped. -/
+def lowerRoots (roots : Array Name) (exported : Name → Bool) : M Unit := do
+  let env ← getEnv
+  for n in roots do
+    match env.find? n with
+    | some (.inductInfo _) =>
+      try lowerTy.ensureType n
+      catch e =>
+        let msg ← errorText e
+        modify fun s => { s with errors := s.errors.push { decl := n, msg, loc := none } }
+    | _ => ensureFn n
+  let mut i := 0
+  while i < (← get).fnQueue.size do
+    let n := (← get).fnQueue[i]!
+    i := i + 1
+    try
+      let f ← lowerFn n (exported n)
+      modify fun s => { s with fns := s.fns.push f }
+    catch e =>
+      let msg ← errorText e
+      -- inside library code, point at the user declaration that needed it
+      let mut via := #[]
+      let mut cur := n
+      while !isUserModule env cur do
+        let some u := (← get).usedBy.find? cur | break
+        via := via.push u
+        cur := u
+      let loc ← sourceLoc? cur
+      modify fun s => { s with errors := s.errors.push { decl := n, msg, loc, via := via.toList } }
+
 /-- Lower every `@[leanto]` declaration of `env` and everything it uses,
 grouped by the Lean module that defines it (modules sorted by name). -/
 def lowerAll : CoreM (Array IR.Module × Array LowerError) := do
   let env ← getEnv
   let tagged := Leanto.exportedDecls env
-  let go : M Unit := do
-    for n in tagged do
-      match env.find? n with
-      | some (.inductInfo _) =>
-        try lowerTy.ensureType n
-        catch e =>
-          let msg ← e.toMessageData.toString
-          modify fun s => { s with errors := s.errors.push { decl := n, msg, loc := none } }
-      | _ => ensureFn n
-    let mut i := 0
-    while i < (← get).fnQueue.size do
-      let n := (← get).fnQueue[i]!
-      i := i + 1
-      try
-        let f ← lowerFn n (tagged.contains n)
-        modify fun s => { s with fns := s.fns.push f }
-      catch e =>
-        let msg ← e.toMessageData.toString
-        -- inside library code, point at the user declaration that needed it
-        let mut via := #[]
-        let mut cur := n
-        while !isUserModule env cur do
-          let some u := (← get).usedBy.find? cur | break
-          via := via.push u
-          cur := u
-        let loc ← sourceLoc? cur
-        modify fun s => { s with errors := s.errors.push { decl := n, msg, loc, via := via.toList } }
+  let go : M Unit := lowerRoots tagged tagged.contains
   let ((), s) ← go.run {}
   -- source order within each module
   let line (n : Name) : CoreM Nat := do
