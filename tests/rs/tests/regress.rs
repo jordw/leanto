@@ -6,7 +6,8 @@ use fixtures::fixtures::regress::{
     Labeled, Narrow, Pt, Wide, bump_a, case_params, cell, count_below, count_below2, differ,
     doubles, first_odd, foo_, foo_2, foo_both, is_odd, is_pow2, is_sublist, label_of, mk_item,
     narrow, neg_neg, neg_neg_lit, not_below, payload, row, same_list, same_nested, same_pts,
-    set_cell, square_root, utf8_sum, utf8_size, widths, fold_u16,
+    set_cell, square_root, utf8_sum, utf8_size, widths, fold_u16, swatches, dec_keys, doubled_has,
+    big_elem,
 };
 use fixtures::rt::{Int, List, Nat};
 use leanto_rs_tests::nats;
@@ -157,4 +158,22 @@ fn utf8_bytes_and_uint_width_conversions() {
     );
     assert_eq!(widths(0xFFFF_FF01), (1, 0x2_FFFF_FD03));
     assert_eq!(fold_u16([200u8, 255, 1].into_iter().collect()), 15427);
+}
+
+#[test]
+fn review_2026_11_29() {
+    // keys with a derived `BEq`; host-order lists as a haystack
+    assert_eq!(
+        [swatches(nats(&[0, 1, 2, 3, 4, 5, 6, 7])), swatches(nats(&[])), dec_keys(nats(&[0, 1, 2, 3, 4, 5, 6]))],
+        [Nat::from(6u64), Nat::from(0u64), Nat::from(6u64)]
+    );
+    assert_eq!(
+        [
+            doubled_has(nats(&[1, 2, 3]), Nat::from(4u64)),
+            doubled_has(nats(&[1, 2, 3]), Nat::from(3u64)),
+            big_elem(nats(&[1, 5]), Nat::from(5u64)),
+            big_elem(nats(&[1, 5]), Nat::from(1u64))
+        ],
+        [true, false, true, false]
+    );
 }

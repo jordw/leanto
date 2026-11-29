@@ -47,4 +47,26 @@ structure Key where
 structures and enums of them (not lists). -/
 @[leanto] def keyed (m : Std.HashMap Key Nat) : Nat := m.size
 
+/-- A hand-written `BEq` that ignores a field (like a semver build tag):
+generated sets compare keys field by field, so they would count `a` and `b`
+as two elements where Lean counts one. -/
+structure Release where
+  major : Nat
+  build : String
+  deriving Hashable
+
+instance : BEq Release := ⟨fun a b => a.major == b.major⟩
+
+@[leanto] def releases (xs : List Release) : Nat := (Std.HashSet.ofList xs).size
+
+/-- The same through an instance passed explicitly. -/
+@[leanto] def anyMajor (xs : List Nat) : Nat := (@Std.HashSet.ofList Nat ⟨fun _ _ => true⟩ _ xs).size
+
+/-- A set's elements as a list compared with other lists: `==` on lists
+depends on their order (only the haystack of `contains`/`elem` may be a list
+in host order). -/
+@[leanto] def seenAsList (xss : List (List Nat)) (s : Std.HashSet Nat) : Bool := xss.contains s.toList
+
+@[leanto] def elemAsList (xss : List (List Nat)) (s : Std.HashSet Nat) : Bool := List.elem s.toList xss
+
 end Fixtures.Unsupported

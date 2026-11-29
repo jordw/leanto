@@ -1,3 +1,7 @@
+Fixtures/Unsupported.lean:62:1: error: `Std.HashSet.ofList` with keys of type `Nat` is not supported: its `BEq` instance (a hand-written `BEq.mk …`) is not equality by value (generated maps and sets compare keys field by field, like `deriving BEq` or `deriving DecidableEq`). Derive the instance, or key the map by a value that keeps only the fields that matter
+  in `Fixtures.Unsupported.anyMajor`
+Fixtures/Unsupported.lean:70:1: error: `Std.HashSet.toList` is not supported: its result depends on the order of the set's elements, which comes from Lean's hash table layout. Keep a list of the elements alongside the set instead, or only use the list in ways that ignore its order (`HashSet.ofList (s.toList.map f)`, `length`, `any`, `all`, `contains`)
+  in `Fixtures.Unsupported.elemAsList`
 Fixtures/Unsupported.lean:16:1: error: type depends on a value (dependent types are not supported)
   in `Fixtures.Unsupported.finVal`
 Fixtures/Unsupported.lean:46:1: error: `Std.HashMap` with keys of type `Fixtures.Unsupported.Key` is not supported yet: generated maps compare keys by value, so keys must be `Nat`, `Int`, `String`, `Char`, `Bool`, `UIntN`, or pairs, structures and enums of those
@@ -6,5 +10,9 @@ Fixtures/Unsupported.lean:33:1: error: `Std.HashMap.toList` is not supported: it
   in `Fixtures.Unsupported.mapEntries`
 Fixtures/Unsupported.lean:27:1: error: `Option` of `Option Nat` is not supported yet: generated code represents `none` as `null`, so the nesting would collapse
   in `Fixtures.Unsupported.nested`
+Fixtures/Unsupported.lean:60:1: error: `Std.HashSet.ofList` with keys of type `Fixtures.Unsupported.Release` is not supported: its `BEq` instance `Fixtures.Unsupported.instBEqRelease` is not equality by value (generated maps and sets compare keys field by field, like `deriving BEq` or `deriving DecidableEq`). Derive the instance, or key the map by a value that keeps only the fields that matter
+  in `Fixtures.Unsupported.releases`
+Fixtures/Unsupported.lean:65:1: error: `Std.HashSet.toList` is not supported: its result depends on the order of the set's elements, which comes from Lean's hash table layout. Keep a list of the elements alongside the set instead, or only use the list in ways that ignore its order (`HashSet.ofList (s.toList.map f)`, `length`, `any`, `all`, `contains`)
+  in `Fixtures.Unsupported.seenAsList`
 Fixtures/Unsupported.lean:36:1: error: `Std.HashSet.toList` is not supported: its result depends on the order of the entries, which comes from Lean's hash table layout (not reproduced by the generated code). Keep a list of the keys alongside the map or set instead
   in `Fixtures.Unsupported.setElems`

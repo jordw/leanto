@@ -261,21 +261,27 @@ def iterOps : List (Name × String) := [
   (``Std.HashMap.toList, "map_to_list"), (``Std.HashMap.values, "map_values")]
 
 /-- List functions whose result, taken as a multiset, does not depend on the
-order of the input list's elements. -/
-def orderBlindMaps : List Name := [``List.map, ``List.mapTR, ``List.filter, ``List.filterTR,
-  ``List.filterMap, ``List.filterMapTR]
+order of the input list's elements, with the position of that list among
+their arguments (type arguments included). -/
+def orderBlindMaps : List (Name × Nat) := [(``List.map, 3), (``List.mapTR, 3), (``List.filter, 2),
+  (``List.filterTR, 2), (``List.filterMap, 3), (``List.filterMapTR, 3)]
 
-/-- Consumers whose result does not depend on the order of a list. -/
-def orderBlindSinks : List Name := [``Std.HashSet.ofList, ``Std.HashSet.insertMany, ``List.length,
-  ``List.any, ``List.all, ``List.contains, ``List.elem, ``List.isEmpty]
+/-- Consumers whose result does not depend on the order of the list at the
+given argument position (type arguments included). Only that position: the
+element of `List.contains`/`elem` is compared with `==`, which for a list
+depends on its order (`xss.contains s.toList`). -/
+def orderBlindSinks : List (Name × Nat) := [(``Std.HashSet.ofList, 3), (``Std.HashSet.insertMany, 6),
+  (``List.length, 1), (``List.any, 1), (``List.all, 1), (``List.contains, 2), (``List.elem, 3),
+  (``List.isEmpty, 1)]
 
-/-- The `let`s of `iterOps` in `code` whose result only flows, through
-`orderBlindMaps`, into `orderBlindSinks` (as data, not as a function): those
-can list the entries in any order. `HashSet.ofList (s.toList.map f)` is
-allowed; `s.toList` returned, matched on or folded is not. -/
+/-- The `let`s of `iterOps` in `code` whose result only flows, through the
+list argument of `orderBlindMaps`, into the list argument of
+`orderBlindSinks` (as data, not as a function): those can list the entries in
+any order. `HashSet.ofList (s.toList.map f)` is allowed; `s.toList`
+returned, matched on, folded or compared (`xss.contains s.toList`) is not. -/
 partial def orderFreeLets (code : Code .pure) : Std.HashSet FVarId := Id.run do
   -- every `let x := c args`, and every variable used other than as an argument of one
-  let mut lets : Array (FVarId × Name × Array FVarId) := #[]
+  let mut lets : Array (FVarId × Name × Array (Option FVarId)) := #[]
   let mut other : Std.HashSet FVarId := {}
   let mut todo : List (Code .pure) := [code]
   while !todo.isEmpty do
@@ -285,7 +291,7 @@ partial def orderFreeLets (code : Code .pure) : Std.HashSet FVarId := Id.run do
     | .let decl k =>
       match decl.value with
       | .const n _ args _ =>
-        lets := lets.push (decl.fvarId, n, args.filterMap fun | .fvar x => some x | _ => none)
+        lets := lets.push (decl.fvarId, n, args.map fun | .fvar x => some x | _ => none)
       | .fvar f args =>
         other := (args.filterMap fun | .fvar x => some x | _ => none).foldl (·.insert ·) (other.insert f)
       | .proj _ _ x _ => other := other.insert x
@@ -306,18 +312,20 @@ partial def orderFreeLets (code : Code .pure) : Std.HashSet FVarId := Id.run do
   while changed do
     changed := false
     for (x, n, args) in lets do
-      if orderBlindMaps.contains n && !root.contains x then
-        if let some r := args.findSome? (root[·]?) then
-          root := root.insert x r
-          changed := true
+      if let some i := orderBlindMaps.lookup n then
+        if !root.contains x then
+          if let some r := (args[i]?.join).bind (root[·]?) then
+            root := root.insert x r
+            changed := true
   -- a root fails when anything derived from it is used another way
   let mut bad : Std.HashSet FVarId := {}
   for (x, r) in root.toList do
     if other.contains x then bad := bad.insert r
   for (_, n, args) in lets do
-    unless orderBlindMaps.contains n || orderBlindSinks.contains n do
-      for a in args do
-        if let some r := root[a]? then bad := bad.insert r
+    let ok := (orderBlindMaps.lookup n).orElse fun _ => orderBlindSinks.lookup n
+    for a in args, i in [0:args.size] do
+      if let some r := a.bind (root[·]?) then
+        unless ok == some i do bad := bad.insert r
   return root.fold (init := {}) fun acc x r => if x == r && !bad.contains r then acc.insert x else acc
 
 /-- Types that only exist inside Lean's hash table implementation. A `let` of
@@ -478,6 +486,91 @@ def isUserModule (env : Environment) (n : Name) : Bool :=
     let root := env.header.moduleNames[idx.toNat]!.getRoot
     !(root == `Init || root == `Std || root == `Lean || root == `Lake)
 
+/-- Is `inst : BEq k` (`k` a key accepted by `isValueKey`) equality by
+value, which is how every generated map compares keys? If not, the instance
+to blame. A hand-written `BEq` that ignores a field (`a.major == b.major &&
+…` without `build`) would make Lean and the generated code disagree on which
+keys are the same.
+
+* `instBEqOfDecidableEq` (from `deriving DecidableEq`): it decides `=`.
+* A builtin key type (`Nat`, `String`, …): its library instance.
+* `Prod`: `instBEqProd`, with each component's instance checked.
+* A structure: `x == y` must be definitionally the field-wise comparison
+  `a₁ == b₁ && (a₂ == b₂ && …)` that `deriving BEq` builds, for symbolic
+  fields (so the check is sound: it holds for all values), with each field's
+  instance checked in turn.
+* An enum: `cᵢ == cⱼ` must reduce to `i = j` for every pair of constructors.
+
+Only `BEq` matters: `Hashable` only places keys in buckets, which changes
+the order of the entries (already rejected wherever it could be observed,
+see `orderFreeLets`), never which keys are equal. -/
+partial def nonValueBEq? (k inst : Expr) (fuel : Nat := 8) : MetaM (Option Expr) := do
+  let inst ← instantiateMVars inst
+  let env ← getEnv
+  let fuel' ← match fuel with | 0 => return some inst | f + 1 => pure f
+  let some c := inst.getAppFn.constName? |
+    -- a piece of a call's instance that is not a closed term (a projection
+    -- out of `String`'s order package): check the type's own instance
+    if inst.hasFVar && !k.hasFVar then
+      nonValueBEq? k (← Meta.synthInstance (← Meta.mkAppM ``BEq #[k])) fuel'
+    else return some inst
+  if c == ``instBEqOfDecidableEq then return none
+  let some kn := k.getAppFn.constName? | return some inst
+  if mapKeyTypes.contains kn then
+    -- (`BEq.mk f`: a hand-written instance, passed explicitly)
+    return if isUserModule env c || c == ``BEq.mk then some inst else none
+  if kn == ``Prod then
+    let #[a, b] := k.getAppArgs | return some inst
+    let #[_, _, ia, ib] := inst.getAppArgs | return some inst
+    unless c == ``instBEqProd do return some inst
+    if let some bad ← nonValueBEq? a ia fuel' then return some bad
+    return ← nonValueBEq? b ib fuel'
+  match env.find? kn with
+  | some (.defnInfo dv) =>
+    -- an abbreviation of a key type: the instance is the unfolded type's
+    nonValueBEq? (dv.value.instantiateLevelParams dv.levelParams k.getAppFn.constLevels!) inst fuel'
+  | some (.inductInfo iv) =>
+    let beq (x y : Expr) : MetaM Expr := Meta.mkAppOptM ``BEq.beq #[k, inst, x, y]
+    let us := k.getAppFn.constLevels!
+    try
+      if iv.ctors.length == 1 then
+        let ctor := iv.ctors.head!
+        let cv ← getConstInfoCtor ctor
+        let cty := cv.type.instantiateLevelParams cv.levelParams us
+        Meta.forallTelescope cty fun as _ => Meta.forallTelescope cty fun bs _ => do
+          let mut eqs := #[]
+          for a in as, b in bs do
+            let t ← Meta.inferType a
+            let i ← Meta.synthInstance (← Meta.mkAppM ``BEq #[t])
+            if let some bad ← nonValueBEq? t i fuel' then return some bad
+            eqs := eqs.push (← Meta.mkAppOptM ``BEq.beq #[t, i, a, b])
+          let rhs := match eqs.back? with
+            | none => mkConst ``Bool.true
+            | some last => eqs.pop.foldr (fun e acc => mkApp2 (mkConst ``and) e acc) last
+          let ok ← Meta.isDefEq (← beq (mkAppN (mkConst ctor us) as) (mkAppN (mkConst ctor us) bs)) rhs
+          return if ok then none else some inst
+      else
+        let cs := iv.ctors.toArray.map (mkConst · us)
+        for ci in cs, i in [0:cs.size] do
+          for cj in cs, j in [0:cs.size] do
+            unless ← Meta.isDefEq (← beq ci cj) (toExpr (i == j)) do return some inst
+        return none
+    catch _ => return some inst
+  | _ => return some inst
+
+/-- The error for a map or set keyed by `k` whose `BEq` instance `inst` is not
+equality by value, if it is not. -/
+def keyBEqError? (what : String) (k : Expr) (inst? : Option Expr := none) : MetaM (Option MessageData) := do
+  let inst ← match inst? with
+    | some i => pure i
+    | none =>
+      try Meta.synthInstance (← Meta.mkAppM ``BEq #[k])
+      catch _ => return none  -- no instance: nothing to compare with
+  let some bad ← nonValueBEq? k inst | return none
+  let bad := if bad.getAppFn.isConst && !bad.isAppOf ``BEq.mk then m!"`{bad}`"
+    else m!"(a hand-written `BEq.mk …`)"
+  return some m!"{what} with keys of type `{k}` is not supported: its `BEq` instance {bad} is not equality by value (generated maps and sets compare keys field by field, like `deriving BEq` or `deriving DecidableEq`). Derive the instance, or key the map by a value that keeps only the fields that matter"
+
 /-! ## Types -/
 
 /-- Types whose values may be `null`/`undefined` in generated code, so that
@@ -537,10 +630,12 @@ partial def lowerTy (fvars : Std.HashMap FVarId String) (bvars : List String) (e
     | ``Std.HashSet, #[k, _, _] =>
       unless isValueKey (← getEnv) k do
         throwError "`Std.HashSet` of `{k}` is not supported yet: generated sets compare elements by value, so they must be `Nat`, `Int`, `String`, `Char`, `Bool`, `UIntN`, or pairs, structures and enums of those"
+      if let some m ← Meta.MetaM.run' (keyBEqError? "`Std.HashSet`" k) then throwError m
       return .map (← go k) .unit
     | ``Std.HashMap, #[k, v, _, _] =>
       unless isValueKey (← getEnv) k do
         throwError "`Std.HashMap` with keys of type `{k}` is not supported yet: generated maps compare keys by value, so keys must be `Nat`, `Int`, `String`, `Char`, `Bool`, `UIntN`, or pairs, structures and enums of those"
+      if let some m ← Meta.MetaM.run' (keyBEqError? "`Std.HashMap`" k) then throwError m
       return .map (← go k) (← go v)
     | ``lcErased, _ => throwError "proofs and propositions have no runtime type"
     | ``lcAny, _ => throwError "type depends on a value (dependent types are not supported)"
@@ -641,6 +736,8 @@ structure FnState where
   orderFree : Std.HashSet FVarId := {}
   zeroPos : Std.HashSet FVarId := {}
   nils : Std.HashSet FVarId := {}
+  /-- The values of the `let`s of `BEq` instances (`beqLets`). -/
+  beqVals : Std.HashMap FVarId Expr := {}
 
 abbrev FnM := ReaderT FnCtx (StateRefT FnState M)
 
@@ -765,8 +862,18 @@ def tablePrim (n : Name) (args : Array (Arg .pure)) (op : String) (withUnit := f
   let mut ty := ci.type
   for a in args do
     match ty with
-    | .forallE _ _ b bi =>
+    | .forallE _ d b bi =>
       if bi.isInstImplicit then insts := insts.push a
+      -- the `BEq` instance the operation is given (a local one too, as a
+      -- `let`; one that is not a closed term is rejected unless it comes
+      -- from `deriving DecidableEq`)
+      if d.isAppOf ``BEq && !op.startsWith "list_" then
+        if let (Arg.fvar i, some (Arg.type k _)) := (a, args[0]?) then
+          if let some v := (← get).beqVals[i]? then
+            -- (a projection out of a bigger instance, e.g. of `Int`'s order
+            -- package, is left to the check on the map's type)
+            if !k.hasFVar && v.getAppFn.isConst then
+              if let some m ← Meta.MetaM.run' (keyBEqError? s!"`{n}`" k v) then throwError m
       ty := b
     | _ => pure ()
   let instVs := (← valueArgs insts).filterMap fun | .var x => some x | _ => none
@@ -1275,6 +1382,26 @@ partial def scanInsts (c : Code .pure) : StateRefT InstScan CoreM Unit := do
   | .return x => use #[x]
   | _ => pure ()
 
+/-- The values of the `let`s of `BEq` instances in `code`, with the instances
+they use substituted (`instBEqProd α β _x.1 _x.2`): `tablePrim` checks the
+instance a map operation is actually given (a local one, too). -/
+partial def beqLets (code : Code .pure) : Std.HashMap FVarId Expr := Id.run do
+  let mut m : Std.HashMap FVarId Expr := {}
+  let mut todo := [code]
+  while !todo.isEmpty do
+    let c := todo.head!
+    todo := todo.tail
+    match c with
+    | .let decl k =>
+      if decl.type.isAppOf ``BEq then
+        let v := decl.value.toExpr.replace fun e => if e.isFVar then m[e.fvarId!]? else none
+        m := m.insert decl.fvarId v
+      todo := k :: todo
+    | .fun decl k | .jp decl k => todo := decl.value :: k :: todo
+    | .cases cs => todo := cs.alts.toList.map (·.getCode) ++ todo
+    | _ => pure ()
+  return m
+
 /-- Instance `let`s of `code` that can be dropped. -/
 def droppableInsts (code : Code .pure) : CoreM (Std.HashSet FVarId) := do
   let ((), s) ← (scanInsts code).run {}
@@ -1302,7 +1429,8 @@ def lowerFnAt (stage : Leanto.Lcnf.Stage) (n : Name) (exported : Bool) : M FnDec
   if decl.safe == false then throwError "`unsafe` and `partial` definitions are not supported"
   let dropped ← droppableInsts code
   let go : FnM FnDecl := do
-    modify fun s => { s with erased := dropped.fold (·.insert ·) s.erased, orderFree := orderFreeLets code }
+    modify fun s => { s with erased := dropped.fold (·.insert ·) s.erased, orderFree := orderFreeLets code,
+                             beqVals := beqLets code }
     let (tps, vps) ← lowerParams decl.params
     let ret ← ty (← LCNF.instantiateForall decl.type (decl.params.map (mkFVar ·.fvarId)))
     let body ← withReader (fun c => { c with selfParams := vps.map (·.1) }) (lowerCode code)

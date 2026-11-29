@@ -14004,11 +14004,24 @@
     "ctors":
     [{"name": "item",
       "fields": [{"ty": "string", "name": "tag"}, {"ty": "nat", "name": "n"}]},
-     {"name": "blank", "fields": []}]}],
+     {"name": "blank", "fields": []}]},
+   {"name": "Fixtures.Regress.Shade", "k": "enum", "ctors": ["light", "dark"]},
+   {"params": [],
+    "name": "Fixtures.Regress.Swatch",
+    "k": "struct",
+    "fields":
+    [{"ty": "nat", "name": "n"},
+     {"ty": {"name": "Fixtures.Regress.Shade", "k": "named", "args": []},
+      "name": "shade"},
+     {"ty": {"snd": "nat", "k": "prod", "fst": "string"}, "name": "name"}]},
+   {"params": [],
+    "name": "Fixtures.Regress.DecKey",
+    "k": "struct",
+    "fields": [{"ty": "nat", "name": "n"}, {"ty": "string", "name": "s"}]}],
   "module": "Fixtures.Regress",
   "fns":
   [{"typeParams": [],
-    "source": {"line": 39, "file": "Fixtures/Regress.lean", "col": 1},
+    "source": {"line": 40, "file": "Fixtures/Regress.lean", "col": 1},
     "ret": "bool",
     "params": [{"ty": "int", "name": "n"}],
     "name": "Fixtures.Regress.isOdd",
@@ -14033,7 +14046,7 @@
            "args": [{"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}]}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 41, "file": "Fixtures/Regress.lean", "col": 1},
+    "source": {"line": 42, "file": "Fixtures/Regress.lean", "col": 1},
     "ret": "bool",
     "params": [{"ty": "nat", "name": "a"}, {"ty": "nat", "name": "b"}],
     "name": "Fixtures.Regress.notBelow",
@@ -14048,7 +14061,7 @@
          "args": [{"name": "a", "k": "var"}, {"name": "b", "k": "var"}]}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 43, "file": "Fixtures/Regress.lean", "col": 1},
+    "source": {"line": 44, "file": "Fixtures/Regress.lean", "col": 1},
     "ret": "bool",
     "params": [{"ty": "string", "name": "a"}, {"ty": "string", "name": "b"}],
     "name": "Fixtures.Regress.differ",
@@ -14063,7 +14076,7 @@
          "args": [{"name": "a", "k": "var"}, {"name": "b", "k": "var"}]}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 45, "file": "Fixtures/Regress.lean", "col": 1},
+    "source": {"line": 46, "file": "Fixtures/Regress.lean", "col": 1},
     "ret": "bool",
     "params": [{"ty": "int", "name": "n"}],
     "name": "Fixtures.Regress.isPow2",
@@ -14092,7 +14105,7 @@
          "k": "prim",
          "args": [{"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}]}}]},
    {"typeParams": [],
-    "source": {"line": 49, "file": "Fixtures/Regress.lean", "col": 13},
+    "source": {"line": 50, "file": "Fixtures/Regress.lean", "col": 13},
     "ret": "bool",
     "params": [{"ty": "int", "name": "m"}, {"ty": "nat", "name": "fuel"}],
     "name": "Fixtures.Regress.isPow2.aux",
@@ -14166,7 +14179,7 @@
          [{"name": "fuel", "k": "var"},
           {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}}]}]},
    {"typeParams": [],
-    "source": {"line": 56, "file": "Fixtures/Regress.lean", "col": 1},
+    "source": {"line": 57, "file": "Fixtures/Regress.lean", "col": 1},
     "ret": {"of": "nat", "k": "option"},
     "params": [{"ty": {"of": "int", "k": "list"}, "name": "xs"}],
     "name": "Fixtures.Regress.firstOdd",
@@ -14188,7 +14201,7 @@
         {"name": "xs", "k": "var"}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 64, "file": "Fixtures/Regress.lean", "col": 12},
+    "source": {"line": 65, "file": "Fixtures/Regress.lean", "col": 12},
     "ret": "bool",
     "params":
     [{"ty": {"name": "Fixtures.Regress.Pt", "k": "named", "args": []},
@@ -14204,7 +14217,7 @@
        "args": [{"name": "x", "k": "var"}, {"name": "x2", "k": "var"}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 64, "file": "Fixtures/Regress.lean", "col": 12},
+    "source": {"line": 65, "file": "Fixtures/Regress.lean", "col": 12},
     "ret": "bool",
     "params":
     [{"ty": {"name": "Fixtures.Regress.Pt", "k": "named", "args": []},
@@ -14245,7 +14258,7 @@
        "k": "prim",
        "args": [{"name": "x3", "k": "var"}, {"name": "x4", "k": "var"}]}}]},
    {"typeParams": [],
-    "source": {"line": 66, "file": "Fixtures/Regress.lean", "col": 1},
+    "source": {"line": 67, "file": "Fixtures/Regress.lean", "col": 1},
     "ret": "bool",
     "params":
     [{"ty": {"of": "int", "k": "list"}, "name": "a"},
@@ -14270,7 +14283,7 @@
         {"name": "b", "k": "var"}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 68, "file": "Fixtures/Regress.lean", "col": 1},
+    "source": {"line": 69, "file": "Fixtures/Regress.lean", "col": 1},
     "ret": "bool",
     "params":
     [{"ty":
@@ -14305,7 +14318,7 @@
         {"name": "b", "k": "var"}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 70, "file": "Fixtures/Regress.lean", "col": 1},
+    "source": {"line": 71, "file": "Fixtures/Regress.lean", "col": 1},
     "ret": "bool",
     "params":
     [{"ty": {"of": {"of": "nat", "k": "list"}, "k": "list"}, "name": "a"},
@@ -14345,7 +14358,7 @@
         {"name": "b", "k": "var"}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 72, "file": "Fixtures/Regress.lean", "col": 1},
+    "source": {"line": 73, "file": "Fixtures/Regress.lean", "col": 1},
     "ret": "bool",
     "params":
     [{"ty": {"of": "int", "k": "list"}, "name": "sub"},
@@ -14375,7 +14388,7 @@
           {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 75, "file": "Fixtures/Regress.lean", "col": 11},
+    "source": {"line": 76, "file": "Fixtures/Regress.lean", "col": 11},
     "ret": "bool",
     "params":
     [{"ty": {"of": "int", "k": "list"}, "name": "sub"},
@@ -14466,7 +14479,7 @@
          [{"name": "fuel", "k": "var"},
           {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}}]}]},
    {"typeParams": [],
-    "source": {"line": 86, "file": "Fixtures/Regress.lean", "col": 1},
+    "source": {"line": 87, "file": "Fixtures/Regress.lean", "col": 1},
     "ret": "nat",
     "params":
     [{"ty": {"of": "int", "k": "array"}, "name": "xs"},
@@ -14504,7 +14517,7 @@
          "args": [{"name": "xs", "k": "var"}]}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 89, "file": "Fixtures/Regress.lean", "col": 1},
+    "source": {"line": 90, "file": "Fixtures/Regress.lean", "col": 1},
     "ret": "nat",
     "params":
     [{"ty": {"of": "int", "k": "array"}, "name": "xs"},
@@ -14518,7 +14531,7 @@
        "args": [{"name": "xs", "k": "var"}, {"name": "t", "k": "var"}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 91, "file": "Fixtures/Regress.lean", "col": 1},
+    "source": {"line": 92, "file": "Fixtures/Regress.lean", "col": 1},
     "ret": "nat",
     "params": [{"ty": "nat", "name": "N"}],
     "name": "Fixtures.Regress.SquareRoot",
@@ -14537,7 +14550,7 @@
         {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 93, "file": "Fixtures/Regress.lean", "col": 11},
+    "source": {"line": 94, "file": "Fixtures/Regress.lean", "col": 11},
     "ret": "nat",
     "params":
     [{"ty": "nat", "name": "N"},
@@ -14591,7 +14604,7 @@
          [{"name": "a", "k": "var"},
           {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}}]}]},
    {"typeParams": [],
-    "source": {"line": 98, "file": "Fixtures/Regress.lean", "col": 1},
+    "source": {"line": 99, "file": "Fixtures/Regress.lean", "col": 1},
     "ret": "nat",
     "params": [{"ty": "nat", "name": "aB"}, {"ty": "nat", "name": "a_b"}],
     "name": "Fixtures.Regress.caseParams",
@@ -14609,7 +14622,7 @@
         {"name": "a_b", "k": "var"}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 103, "file": "Fixtures/Regress.lean", "col": 1},
+    "source": {"line": 104, "file": "Fixtures/Regress.lean", "col": 1},
     "ret": {"of": {"of": "nat", "k": "array"}, "k": "array"},
     "params":
     [{"ty": {"of": {"of": "nat", "k": "array"}, "k": "array"}, "name": "a"},
@@ -14645,7 +14658,7 @@
           {"name": "v", "k": "var"}]}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 106, "file": "Fixtures/Regress.lean", "col": 1},
+    "source": {"line": 107, "file": "Fixtures/Regress.lean", "col": 1},
     "ret": "nat",
     "params":
     [{"ty": {"of": {"of": "nat", "k": "array"}, "k": "array"}, "name": "a"},
@@ -14675,7 +14688,7 @@
         {"name": "j", "k": "var"}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 108, "file": "Fixtures/Regress.lean", "col": 1},
+    "source": {"line": 109, "file": "Fixtures/Regress.lean", "col": 1},
     "ret": {"of": "int", "k": "list"},
     "params":
     [{"ty": {"of": {"of": "int", "k": "list"}, "k": "list"}, "name": "a"},
@@ -14697,7 +14710,7 @@
         {"name": "i", "k": "var"}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 112, "file": "Fixtures/Regress.lean", "col": 1},
+    "source": {"line": 113, "file": "Fixtures/Regress.lean", "col": 1},
     "ret": "int",
     "params": [{"ty": "int", "name": "a"}],
     "name": "Fixtures.Regress.negNeg",
@@ -14710,7 +14723,7 @@
        [{"op": "int_neg", "k": "prim", "args": [{"name": "a", "k": "var"}]}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 114, "file": "Fixtures/Regress.lean", "col": 1},
+    "source": {"line": 115, "file": "Fixtures/Regress.lean", "col": 1},
     "ret": "int",
     "params": [{"ty": "int", "name": "a"}],
     "name": "Fixtures.Regress.negNegLit",
@@ -14732,7 +14745,7 @@
              "args": [{"lit": {"value": "3", "k": "nat"}, "k": "lit"}]}]}]}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 120, "file": "Fixtures/Regress.lean", "col": 1},
+    "source": {"line": 121, "file": "Fixtures/Regress.lean", "col": 1},
     "ret": "nat",
     "params": [{"ty": "int", "name": "x"}],
     "name": "Fixtures.Regress.payload",
@@ -14779,7 +14792,7 @@
        [{"lit": {"value": "0", "k": "nat"}, "k": "lit"},
         {"name": "x", "k": "var"}]}}]},
    {"typeParams": [],
-    "source": {"line": 137, "file": "Fixtures/Regress.lean", "col": 1},
+    "source": {"line": 138, "file": "Fixtures/Regress.lean", "col": 1},
     "ret": {"name": "Fixtures.Regress.Narrow", "k": "named", "args": []},
     "params":
     [{"ty": {"name": "Fixtures.Regress.Wide", "k": "named", "args": []},
@@ -14796,7 +14809,7 @@
         "a": {"of": {"name": "w", "k": "var"}, "k": "field", "field": "a"}}},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 139, "file": "Fixtures/Regress.lean", "col": 1},
+    "source": {"line": 140, "file": "Fixtures/Regress.lean", "col": 1},
     "ret": {"name": "Fixtures.Regress.Wide", "k": "named", "args": []},
     "params":
     [{"ty": {"name": "Fixtures.Regress.Wide", "k": "named", "args": []},
@@ -14819,7 +14832,7 @@
           {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}}},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 149, "file": "Fixtures/Regress.lean", "col": 1},
+    "source": {"line": 150, "file": "Fixtures/Regress.lean", "col": 1},
     "ret": {"name": "Fixtures.Regress.Labeled", "k": "named", "args": []},
     "params": [{"ty": "string", "name": "s"}],
     "name": "Fixtures.Regress.mkItem",
@@ -14834,7 +14847,7 @@
         "n": {"lit": {"value": "1", "k": "nat"}, "k": "lit"}}},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 151, "file": "Fixtures/Regress.lean", "col": 1},
+    "source": {"line": 152, "file": "Fixtures/Regress.lean", "col": 1},
     "ret": "string",
     "params":
     [{"ty": {"name": "Fixtures.Regress.Labeled", "k": "named", "args": []},
@@ -14865,7 +14878,7 @@
           "k": "return"}],
         "binds": {}}]}]},
    {"typeParams": [],
-    "source": {"line": 159, "file": "Fixtures/Regress.lean", "col": 1},
+    "source": {"line": 160, "file": "Fixtures/Regress.lean", "col": 1},
     "ret": "nat",
     "params": [{"ty": "nat", "name": "n"}],
     "name": "Fixtures.Regress.foo?",
@@ -14879,7 +14892,7 @@
         {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 161, "file": "Fixtures/Regress.lean", "col": 1},
+    "source": {"line": 162, "file": "Fixtures/Regress.lean", "col": 1},
     "ret": "nat",
     "params": [{"ty": "nat", "name": "n"}],
     "name": "Fixtures.Regress.foo_",
@@ -14893,7 +14906,7 @@
         {"lit": {"value": "2", "k": "nat"}, "k": "lit"}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 163, "file": "Fixtures/Regress.lean", "col": 1},
+    "source": {"line": 164, "file": "Fixtures/Regress.lean", "col": 1},
     "ret": "nat",
     "params": [{"ty": "nat", "name": "n"}],
     "name": "Fixtures.Regress.fooBoth",
@@ -14915,7 +14928,7 @@
          "args": [{"name": "n", "k": "var"}]}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 165, "file": "Fixtures/Regress.lean", "col": 1},
+    "source": {"line": 166, "file": "Fixtures/Regress.lean", "col": 1},
     "ret": "nat",
     "params":
     [{"ty": "nat", "name": "double"}, {"ty": "nat", "name": "double_"}],
@@ -14934,7 +14947,7 @@
         {"name": "double_", "k": "var"}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 175, "file": "Fixtures/Regress.lean", "col": 1},
+    "source": {"line": 176, "file": "Fixtures/Regress.lean", "col": 1},
     "ret": "nat",
     "params": [{"ty": "string", "name": "s"}],
     "name": "Fixtures.Regress.utf8Sum",
@@ -14974,7 +14987,7 @@
          "args": [{"name": "x4", "k": "var"}]}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 177, "file": "Fixtures/Regress.lean", "col": 1},
+    "source": {"line": 178, "file": "Fixtures/Regress.lean", "col": 1},
     "ret": "nat",
     "params": [{"ty": "string", "name": "s"}],
     "name": "Fixtures.Regress.utf8Size",
@@ -14989,7 +15002,7 @@
          "args": [{"name": "s", "k": "var"}]}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 179, "file": "Fixtures/Regress.lean", "col": 1},
+    "source": {"line": 180, "file": "Fixtures/Regress.lean", "col": 1},
     "ret":
     {"snd": {"k": "uint", "bits": 64},
      "k": "prod",
@@ -15020,7 +15033,7 @@
           {"lit": {"value": "3", "k": "nat"}, "k": "lit"}]}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 181, "file": "Fixtures/Regress.lean", "col": 1},
+    "source": {"line": 182, "file": "Fixtures/Regress.lean", "col": 1},
     "ret": {"k": "uint", "bits": 16},
     "params":
     [{"ty": {"of": {"k": "uint", "bits": 8}, "k": "list"}, "name": "xs"}],
@@ -15055,6 +15068,256 @@
            "k": "return"}]},
         {"lit": {"value": "7", "k": "nat"}, "k": "lit"},
         {"name": "xs", "k": "var"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 207, "file": "Fixtures/Regress.lean", "col": 12},
+    "ret": "bool",
+    "params":
+    [{"ty": {"name": "Fixtures.Regress.DecKey", "k": "named", "args": []},
+      "name": "x"},
+     {"ty": {"name": "Fixtures.Regress.DecKey", "k": "named", "args": []},
+      "name": "x2"}],
+    "name": "Fixtures.Regress.instDecidableEqDecKey",
+    "exported": false,
+    "body":
+    [{"value":
+      {"k": "call",
+       "fn": "Fixtures.Regress.instDecidableEqDecKey.decEq",
+       "args": [{"name": "x", "k": "var"}, {"name": "x2", "k": "var"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 207, "file": "Fixtures/Regress.lean", "col": 12},
+    "ret": "bool",
+    "params":
+    [{"ty": {"name": "Fixtures.Regress.DecKey", "k": "named", "args": []},
+      "name": "x"},
+     {"ty": {"name": "Fixtures.Regress.DecKey", "k": "named", "args": []},
+      "name": "x2"}],
+    "name": "Fixtures.Regress.instDecidableEqDecKey.decEq",
+    "exported": false,
+    "body":
+    [{"value": {"of": {"name": "x", "k": "var"}, "k": "field", "field": "n"},
+      "ty": "nat",
+      "name": "n",
+      "k": "let"},
+     {"value": {"of": {"name": "x", "k": "var"}, "k": "field", "field": "s"},
+      "ty": "string",
+      "name": "s",
+      "k": "let"},
+     {"value": {"of": {"name": "x2", "k": "var"}, "k": "field", "field": "n"},
+      "ty": "nat",
+      "name": "n2",
+      "k": "let"},
+     {"value": {"of": {"name": "x2", "k": "var"}, "k": "field", "field": "s"},
+      "ty": "string",
+      "name": "s2",
+      "k": "let"},
+     {"then":
+      [{"value":
+        {"op": "string_eq",
+         "k": "prim",
+         "args": [{"name": "s", "k": "var"}, {"name": "s2", "k": "var"}]},
+        "k": "return"}],
+      "k": "if",
+      "else":
+      [{"value": {"lit": {"value": false, "k": "bool"}, "k": "lit"},
+        "k": "return"}],
+      "cond":
+      {"op": "nat_eq",
+       "k": "prim",
+       "args": [{"name": "n", "k": "var"}, {"name": "n2", "k": "var"}]}}]},
+   {"typeParams": [],
+    "source": {"line": 209, "file": "Fixtures/Regress.lean", "col": 1},
+    "ret": "nat",
+    "params": [{"ty": {"of": "nat", "k": "list"}, "name": "ns"}],
+    "name": "Fixtures.Regress.swatches",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "map_size",
+       "k": "prim",
+       "args":
+       [{"op": "set_of_list",
+         "k": "prim",
+         "args":
+         [{"op": "list_map",
+           "k": "prim",
+           "args":
+           [{"ret":
+             {"name": "Fixtures.Regress.Swatch", "k": "named", "args": []},
+             "params": [{"ty": "nat", "name": "n"}],
+             "k": "lambda",
+             "body":
+             [{"value":
+               {"op": "nat_mod",
+                "k": "prim",
+                "args":
+                [{"name": "n", "k": "var"},
+                 {"lit": {"value": "3", "k": "nat"}, "k": "lit"}]},
+               "ty": "nat",
+               "name": "x2",
+               "k": "let"},
+              {"ty":
+               {"name": "Fixtures.Regress.Shade", "k": "named", "args": []},
+               "name": "y",
+               "k": "declare"},
+              {"then":
+               [{"targets":
+                 {"y":
+                  {"ty": "Fixtures.Regress.Shade",
+                   "k": "construct",
+                   "ctor": "light",
+                   "args": {}}},
+                 "k": "assign"}],
+               "k": "if",
+               "else":
+               [{"targets":
+                 {"y":
+                  {"ty": "Fixtures.Regress.Shade",
+                   "k": "construct",
+                   "ctor": "dark",
+                   "args": {}}},
+                 "k": "assign"}],
+               "cond":
+               {"op": "nat_eq",
+                "k": "prim",
+                "args":
+                [{"op": "nat_mod",
+                  "k": "prim",
+                  "args":
+                  [{"name": "n", "k": "var"},
+                   {"lit": {"value": "2", "k": "nat"}, "k": "lit"}]},
+                 {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}},
+              {"value":
+               {"ty": "Fixtures.Regress.Swatch",
+                "k": "construct",
+                "ctor": "mk",
+                "args":
+                {"shade": {"name": "y", "k": "var"},
+                 "name":
+                 {"op": "prod_mk",
+                  "k": "prim",
+                  "args":
+                  [{"lit": {"value": "x", "k": "str"}, "k": "lit"},
+                   {"name": "x2", "k": "var"}]},
+                 "n": {"name": "x2", "k": "var"}}},
+               "k": "return"}]},
+            {"name": "ns", "k": "var"}]}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 213, "file": "Fixtures/Regress.lean", "col": 1},
+    "ret": "nat",
+    "params": [{"ty": {"of": "nat", "k": "list"}, "name": "ns"}],
+    "name": "Fixtures.Regress.decKeys",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "map_size",
+       "k": "prim",
+       "args":
+       [{"op": "set_of_list",
+         "k": "prim",
+         "args":
+         [{"op": "list_map",
+           "k": "prim",
+           "args":
+           [{"ret":
+             {"name": "Fixtures.Regress.DecKey", "k": "named", "args": []},
+             "params": [{"ty": "nat", "name": "n"}],
+             "k": "lambda",
+             "body":
+             [{"value":
+               {"ty": "Fixtures.Regress.DecKey",
+                "k": "construct",
+                "ctor": "mk",
+                "args":
+                {"s":
+                 {"op": "nat_repr",
+                  "k": "prim",
+                  "args":
+                  [{"op": "nat_mod",
+                    "k": "prim",
+                    "args":
+                    [{"name": "n", "k": "var"},
+                     {"lit": {"value": "3", "k": "nat"}, "k": "lit"}]}]},
+                 "n":
+                 {"op": "nat_mod",
+                  "k": "prim",
+                  "args":
+                  [{"name": "n", "k": "var"},
+                   {"lit": {"value": "2", "k": "nat"}, "k": "lit"}]}}},
+               "k": "return"}]},
+            {"name": "ns", "k": "var"}]}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 223, "file": "Fixtures/Regress.lean", "col": 1},
+    "ret": "bool",
+    "params":
+    [{"ty": {"of": "nat", "k": "list"}, "name": "xs"},
+     {"ty": "nat", "name": "n"}],
+    "name": "Fixtures.Regress.doubledHas",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "list_contains",
+       "k": "prim",
+       "args":
+       [{"op": "list_map",
+         "k": "prim",
+         "args":
+         [{"ret": "nat",
+           "params": [{"ty": "nat", "name": "x"}],
+           "k": "lambda",
+           "body":
+           [{"value":
+             {"op": "nat_mul",
+              "k": "prim",
+              "args":
+              [{"name": "x", "k": "var"},
+               {"lit": {"value": "2", "k": "nat"}, "k": "lit"}]},
+             "k": "return"}]},
+          {"op": "map_keys",
+           "k": "prim",
+           "args":
+           [{"op": "set_of_list",
+             "k": "prim",
+             "args": [{"name": "xs", "k": "var"}]}]}]},
+        {"name": "n", "k": "var"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 226, "file": "Fixtures/Regress.lean", "col": 1},
+    "ret": "bool",
+    "params":
+    [{"ty": {"of": "nat", "k": "list"}, "name": "xs"},
+     {"ty": "nat", "name": "n"}],
+    "name": "Fixtures.Regress.bigElem",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "list_elem",
+       "k": "prim",
+       "args":
+       [{"name": "n", "k": "var"},
+        {"op": "list_filter",
+         "k": "prim",
+         "args":
+         [{"ret": "bool",
+           "params": [{"ty": "nat", "name": "x"}],
+           "k": "lambda",
+           "body":
+           [{"value":
+             {"op": "nat_lt",
+              "k": "prim",
+              "args":
+              [{"lit": {"value": "2", "k": "nat"}, "k": "lit"},
+               {"name": "x", "k": "var"}]},
+             "k": "return"}]},
+          {"op": "map_keys",
+           "k": "prim",
+           "args":
+           [{"op": "set_of_list",
+             "k": "prim",
+             "args": [{"name": "xs", "k": "var"}]}]}]}]},
       "k": "return"}]}]},
  {"types":
   [{"params": [],

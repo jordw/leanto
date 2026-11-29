@@ -1,4 +1,5 @@
 import Leanto
+import Std.Data.HashSet
 
 /-!
 # Regressions found by the VERINA corpus (corpus/REPORT.md)
@@ -183,5 +184,49 @@ typed a fold's literal initial value as `Nat` whatever the fold's type. -/
 #guard (utf8Sum "aé€𝄞", utf8Size "aé€𝄞", utf8Size "") = (1676, 10, 0)
 #guard widths 0xFFFF_FF01 = (1, 0x2_FFFF_FD03)
 #guard foldU16 [200, 255, 1] = 15427
+
+/-! ### 12. Keys whose `BEq` is equality by value (code review, 2026-11-29)
+
+A key's `BEq` must be field-wise equality: derived (`deriving BEq`, also
+through nested derived structures and enums) or `deriving DecidableEq`.
+A hand-written one is rejected (Fixtures/Unsupported.lean, `releases`). -/
+
+@[leanto] inductive Shade where
+  | light | dark
+  deriving BEq, Hashable
+
+@[leanto] structure Swatch where
+  n : Nat
+  shade : Shade
+  name : String × Nat
+  deriving BEq, Hashable
+
+@[leanto] structure DecKey where
+  n : Nat
+  s : String
+  deriving DecidableEq, Hashable
+
+@[leanto] def swatches (ns : List Nat) : Nat :=
+  (Std.HashSet.ofList (ns.map fun n =>
+    ({ n := n % 3, shade := if n % 2 == 0 then .light else .dark, name := ("x", n % 3) } : Swatch))).size
+
+@[leanto] def decKeys (ns : List Nat) : Nat :=
+  (Std.HashSet.ofList (ns.map fun n => ({ n := n % 2, s := toString (n % 3) } : DecKey))).size
+
+#guard (swatches [0, 1, 2, 3, 4, 5, 6, 7], swatches [], decKeys [0, 1, 2, 3, 4, 5, 6]) = (6, 0, 6)
+
+/-! ### 13. Host-order lists only as the haystack of `contains`/`elem`
+
+The element position compares lists, so `xss.contains s.toList` is
+rejected (Fixtures/Unsupported.lean, `seenAsList`); the haystack is fine. -/
+
+@[leanto] def doubledHas (xs : List Nat) (n : Nat) : Bool :=
+  ((Std.HashSet.ofList xs).toList.map (· * 2)).contains n
+
+@[leanto] def bigElem (xs : List Nat) (n : Nat) : Bool :=
+  List.elem n ((Std.HashSet.ofList xs).toList.filter (· > 2))
+
+#guard (doubledHas [1, 2, 3] 4, doubledHas [1, 2, 3] 3, bigElem [1, 5] 5, bigElem [1, 5] 1) =
+  (true, false, true, false)
 
 end Fixtures.Regress

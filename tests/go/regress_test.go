@@ -97,3 +97,11 @@ func TestUtf8BytesAndUIntWidthConversions(t *testing.T) {
 	eq(t, regress.Widths(0xFFFF_FF01), rt.Pair[uint8, uint64]{Fst: 1, Snd: 0x2_FFFF_FD03})
 	eq(t, regress.FoldU16([]uint8{200, 255, 1}), uint16(15427))
 }
+
+func TestReview20261129(t *testing.T) {
+	// keys with a derived BEq; host-order lists as a haystack
+	eq(t, []rt.Nat{regress.Swatches(nats(0, 1, 2, 3, 4, 5, 6, 7)), regress.Swatches(nats()),
+		regress.DecKeys(nats(0, 1, 2, 3, 4, 5, 6))}, nats(6, 0, 6))
+	eq(t, []bool{regress.DoubledHas(nats(1, 2, 3), n(4)), regress.DoubledHas(nats(1, 2, 3), n(3)),
+		regress.BigElem(nats(1, 5), n(5)), regress.BigElem(nats(1, 5), n(1))}, []bool{true, false, true, false})
+}

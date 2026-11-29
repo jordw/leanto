@@ -60,3 +60,10 @@ def test_utf8_bytes_and_uint_width_conversions() -> None:
     assert [R.utf8_sum("aé€𝄞"), R.utf8_size("aé€𝄞"), R.utf8_size("")] == [1676, 10, 0]
     assert R.widths(0xFFFF_FF01) == (1, 0x2_FFFF_FD03)
     assert R.fold_u16((200, 255, 1)) == 15427
+
+
+def test_review_2026_11_29() -> None:
+    """Keys with a derived `BEq`; host-order lists as a haystack."""
+    assert [R.swatches((0, 1, 2, 3, 4, 5, 6, 7)), R.swatches(()), R.dec_keys((0, 1, 2, 3, 4, 5, 6))] == [6, 0, 6]
+    assert [R.doubled_has((1, 2, 3), 4), R.doubled_has((1, 2, 3), 3), R.big_elem((1, 5), 5),
+            R.big_elem((1, 5), 1)] == [True, False, True, False]

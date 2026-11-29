@@ -80,4 +80,11 @@ class RegressTest < Minitest::Test
     assert_equal [1, 0x2_FFFF_FD03], R.widths(0xFFFF_FF01)
     assert_equal 15_427, R.fold_u16([200, 255, 1])
   end
+
+  def test_review_2026_11_29
+    # keys with a derived `BEq`; host-order lists as a haystack
+    assert_equal [6, 0, 6], [R.swatches([0, 1, 2, 3, 4, 5, 6, 7]), R.swatches([]), R.dec_keys([0, 1, 2, 3, 4, 5, 6])]
+    assert_equal [true, false, true, false],
+                 [R.doubled_has([1, 2, 3], 4), R.doubled_has([1, 2, 3], 3), R.big_elem([1, 5], 5), R.big_elem([1, 5], 1)]
+  end
 end

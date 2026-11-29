@@ -20,24 +20,30 @@ module Fixtures
       Blank = ::Data.define
     end
 
+    Shade = %i[light dark].freeze
+
+    Swatch = ::Data.define(:n, :shade, :name)
+
+    DecKey = ::Data.define(:n, :s)
+
     module_function
 
-    # Lean: `Fixtures.Regress.isOdd` (Fixtures/Regress.lean:39)
+    # Lean: `Fixtures.Regress.isOdd` (Fixtures/Regress.lean:40)
     def is_odd(n)
       Leanto::Rt.int_mod(n, 2) != 0
     end
 
-    # Lean: `Fixtures.Regress.notBelow` (Fixtures/Regress.lean:41)
+    # Lean: `Fixtures.Regress.notBelow` (Fixtures/Regress.lean:42)
     def not_below(a, b)
       !(a < b)
     end
 
-    # Lean: `Fixtures.Regress.differ` (Fixtures/Regress.lean:43)
+    # Lean: `Fixtures.Regress.differ` (Fixtures/Regress.lean:44)
     def differ(a, b)
       a != b
     end
 
-    # Lean: `Fixtures.Regress.isPow2` (Fixtures/Regress.lean:45)
+    # Lean: `Fixtures.Regress.isPow2` (Fixtures/Regress.lean:46)
     def is_pow2(n)
       if n <= 0
         false
@@ -46,7 +52,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Regress.isPow2.aux` (Fixtures/Regress.lean:49)
+    # Lean: `Fixtures.Regress.isPow2.aux` (Fixtures/Regress.lean:50)
     def is_pow2_aux(m, fuel)
       while true
         if fuel == 0
@@ -68,17 +74,17 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Regress.firstOdd` (Fixtures/Regress.lean:56)
+    # Lean: `Fixtures.Regress.firstOdd` (Fixtures/Regress.lean:57)
     def first_odd(xs)
       Init::Data::List::Basic.list_find_idx_(->(n) { is_odd(n) }, xs)
     end
 
-    # Lean: `Fixtures.Regress.instDecidableEqPt` (Fixtures/Regress.lean:64)
+    # Lean: `Fixtures.Regress.instDecidableEqPt` (Fixtures/Regress.lean:65)
     def inst_decidable_eq_pt(x, x2)
       inst_decidable_eq_pt_dec_eq(x, x2)
     end
 
-    # Lean: `Fixtures.Regress.instDecidableEqPt.decEq` (Fixtures/Regress.lean:64)
+    # Lean: `Fixtures.Regress.instDecidableEqPt.decEq` (Fixtures/Regress.lean:65)
     def inst_decidable_eq_pt_dec_eq(x, x2)
       x3 = x.x
       y = x.y
@@ -91,28 +97,28 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Regress.sameList` (Fixtures/Regress.lean:66)
+    # Lean: `Fixtures.Regress.sameList` (Fixtures/Regress.lean:67)
     def same_list(a, b)
       Init::Prelude.inst_decidable_eq_list(->(a2, b2) { a2 == b2 }, a, b)
     end
 
-    # Lean: `Fixtures.Regress.samePts` (Fixtures/Regress.lean:68)
+    # Lean: `Fixtures.Regress.samePts` (Fixtures/Regress.lean:69)
     def same_pts(a, b)
       Init::Prelude.inst_decidable_eq_list(->(a2, b2) { inst_decidable_eq_pt(a2, b2) }, a, b)
     end
 
-    # Lean: `Fixtures.Regress.sameNested` (Fixtures/Regress.lean:70)
+    # Lean: `Fixtures.Regress.sameNested` (Fixtures/Regress.lean:71)
     def same_nested(a, b)
       Init::Prelude.inst_decidable_eq_list(->(a2, b2) { Init::Prelude.inst_decidable_eq_list(->(a3, b3) { a3 == b3 }, a2, b2) }, a, b)
     end
 
-    # Lean: `Fixtures.Regress.isSublist` (Fixtures/Regress.lean:72)
+    # Lean: `Fixtures.Regress.isSublist` (Fixtures/Regress.lean:73)
     def is_sublist(sub, main)
       n = sub.length
       is_sublist_check(sub, main, n, 0, main.length + 1)
     end
 
-    # Lean: `Fixtures.Regress.isSublist.check` (Fixtures/Regress.lean:75)
+    # Lean: `Fixtures.Regress.isSublist.check` (Fixtures/Regress.lean:76)
     def is_sublist_check(sub, main, n, i, fuel)
       while true
         if fuel == 0
@@ -134,7 +140,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Regress.countBelow` (Fixtures/Regress.lean:86)
+    # Lean: `Fixtures.Regress.countBelow` (Fixtures/Regress.lean:87)
     def count_below2(xs, t)
       Leanto::Rt.array_foldl(->(acc, x) {
         if x < t
@@ -145,17 +151,17 @@ module Fixtures
       }, 0, xs, 0, xs.length)
     end
 
-    # Lean: `Fixtures.Regress.CountBelow` (Fixtures/Regress.lean:89)
+    # Lean: `Fixtures.Regress.CountBelow` (Fixtures/Regress.lean:90)
     def count_below(xs, t)
       count_below2(xs, t)
     end
 
-    # Lean: `Fixtures.Regress.SquareRoot` (Fixtures/Regress.lean:91)
+    # Lean: `Fixtures.Regress.SquareRoot` (Fixtures/Regress.lean:92)
     def square_root(n)
       square_root_loop(n, n + 1, 0)
     end
 
-    # Lean: `Fixtures.Regress.SquareRoot.loop` (Fixtures/Regress.lean:93)
+    # Lean: `Fixtures.Regress.SquareRoot.loop` (Fixtures/Regress.lean:94)
     def square_root_loop(n, a, a2)
       while true
         if a == 0
@@ -173,40 +179,40 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Regress.caseParams` (Fixtures/Regress.lean:98)
+    # Lean: `Fixtures.Regress.caseParams` (Fixtures/Regress.lean:99)
     def case_params(a_b, a_b2)
       a_b * 10 + a_b2
     end
 
-    # Lean: `Fixtures.Regress.setCell` (Fixtures/Regress.lean:103)
+    # Lean: `Fixtures.Regress.setCell` (Fixtures/Regress.lean:104)
     def set_cell(a, i, j, v)
       x = Init::Data::Array::Basic.array_inst_inhabited()
       Leanto::Rt.array_set(a, i, Leanto::Rt.array_set(Leanto::Rt.get_bang(x, a, i), j, v))
     end
 
-    # Lean: `Fixtures.Regress.cell` (Fixtures/Regress.lean:106)
+    # Lean: `Fixtures.Regress.cell` (Fixtures/Regress.lean:107)
     def cell(a, i, j)
       x2 = Init::Data::Array::Basic.array_inst_inhabited()
       Leanto::Rt.get_bang(Init::Prelude.inst_inhabited_nat(), Leanto::Rt.get_bang(x2, a, i), j)
     end
 
-    # Lean: `Fixtures.Regress.row` (Fixtures/Regress.lean:108)
+    # Lean: `Fixtures.Regress.row` (Fixtures/Regress.lean:109)
     def row(a, i)
       x = Init::Prelude.inst_inhabited_list()
       Leanto::Rt.get_bang(x, a, i)
     end
 
-    # Lean: `Fixtures.Regress.negNeg` (Fixtures/Regress.lean:112)
+    # Lean: `Fixtures.Regress.negNeg` (Fixtures/Regress.lean:113)
     def neg_neg(a)
       -(-a)
     end
 
-    # Lean: `Fixtures.Regress.negNegLit` (Fixtures/Regress.lean:114)
+    # Lean: `Fixtures.Regress.negNegLit` (Fixtures/Regress.lean:115)
     def neg_neg_lit(a)
       a * -(-3)
     end
 
-    # Lean: `Fixtures.Regress.payload` (Fixtures/Regress.lean:120)
+    # Lean: `Fixtures.Regress.payload` (Fixtures/Regress.lean:121)
     def payload(x)
       if 0 <= x
         a = Leanto::Rt.int_to_nat(x)
@@ -217,22 +223,22 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Regress.narrow` (Fixtures/Regress.lean:137)
+    # Lean: `Fixtures.Regress.narrow` (Fixtures/Regress.lean:138)
     def narrow(w)
       Narrow.new(a: w.a, b: w.b)
     end
 
-    # Lean: `Fixtures.Regress.bumpA` (Fixtures/Regress.lean:139)
+    # Lean: `Fixtures.Regress.bumpA` (Fixtures/Regress.lean:140)
     def bump_a(w)
       w.with(a: w.a + 1)
     end
 
-    # Lean: `Fixtures.Regress.mkItem` (Fixtures/Regress.lean:149)
+    # Lean: `Fixtures.Regress.mkItem` (Fixtures/Regress.lean:150)
     def mk_item(s)
       Labeled::Item.new(tag: s, n: 1)
     end
 
-    # Lean: `Fixtures.Regress.labelOf` (Fixtures/Regress.lean:151)
+    # Lean: `Fixtures.Regress.labelOf` (Fixtures/Regress.lean:152)
     def label_of(x)
       case x
       when Labeled::Item
@@ -244,45 +250,91 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Regress.foo?` (Fixtures/Regress.lean:159)
+    # Lean: `Fixtures.Regress.foo?` (Fixtures/Regress.lean:160)
     def foo_(n)
       n + 1
     end
 
-    # Lean: `Fixtures.Regress.foo_` (Fixtures/Regress.lean:161)
+    # Lean: `Fixtures.Regress.foo_` (Fixtures/Regress.lean:162)
     def foo_2(n)
       n * 2
     end
 
-    # Lean: `Fixtures.Regress.fooBoth` (Fixtures/Regress.lean:163)
+    # Lean: `Fixtures.Regress.fooBoth` (Fixtures/Regress.lean:164)
     def foo_both(n)
       foo_(n) * 100 + foo_2(n)
     end
 
-    # Lean: `Fixtures.Regress.doubles` (Fixtures/Regress.lean:165)
+    # Lean: `Fixtures.Regress.doubles` (Fixtures/Regress.lean:166)
     def doubles(double, double_)
       double * 10 + double_
     end
 
-    # Lean: `Fixtures.Regress.utf8Sum` (Fixtures/Regress.lean:175)
+    # Lean: `Fixtures.Regress.utf8Sum` (Fixtures/Regress.lean:176)
     def utf8_sum(s)
       x4 = s.bytes
       Leanto::Rt.array_foldl(->(acc, b) { acc + b }, 0, x4, 0, x4.length)
     end
 
-    # Lean: `Fixtures.Regress.utf8Size` (Fixtures/Regress.lean:177)
+    # Lean: `Fixtures.Regress.utf8Size` (Fixtures/Regress.lean:178)
     def utf8_size(s)
       s.bytes.length
     end
 
-    # Lean: `Fixtures.Regress.widths` (Fixtures/Regress.lean:179)
+    # Lean: `Fixtures.Regress.widths` (Fixtures/Regress.lean:180)
     def widths(x)
       [x & 0xFF, ((x & 0xFFFF_FFFF_FFFF_FFFF) * 3) & 0xFFFF_FFFF_FFFF_FFFF]
     end
 
-    # Lean: `Fixtures.Regress.foldU16` (Fixtures/Regress.lean:181)
+    # Lean: `Fixtures.Regress.foldU16` (Fixtures/Regress.lean:182)
     def fold_u16(xs)
       xs.reduce(7) { |h, b| (((h * 31) & 0xFFFF) + (b & 0xFFFF)) & 0xFFFF }
+    end
+
+    # Lean: `Fixtures.Regress.instDecidableEqDecKey` (Fixtures/Regress.lean:207)
+    def inst_decidable_eq_dec_key(x, x2)
+      inst_decidable_eq_dec_key_dec_eq(x, x2)
+    end
+
+    # Lean: `Fixtures.Regress.instDecidableEqDecKey.decEq` (Fixtures/Regress.lean:207)
+    def inst_decidable_eq_dec_key_dec_eq(x, x2)
+      n = x.n
+      s = x.s
+      n2 = x2.n
+      s2 = x2.s
+      if n == n2
+        s == s2
+      else
+        false
+      end
+    end
+
+    # Lean: `Fixtures.Regress.swatches` (Fixtures/Regress.lean:209)
+    def swatches(ns)
+      Leanto::Rt.map_size(Leanto::Rt.set_of_list(ns.map(&->(n) {
+        x2 = Leanto::Rt.nat_mod(n, 3)
+        if Leanto::Rt.nat_mod(n, 2) == 0
+          y = :light
+        else
+          y = :dark
+        end
+        Swatch.new(n: x2, shade: y, name: ["x", x2])
+      })))
+    end
+
+    # Lean: `Fixtures.Regress.decKeys` (Fixtures/Regress.lean:213)
+    def dec_keys(ns)
+      Leanto::Rt.map_size(Leanto::Rt.set_of_list(ns.map { |n| DecKey.new(n: Leanto::Rt.nat_mod(n, 2), s: Leanto::Rt.nat_mod(n, 3).to_s) }))
+    end
+
+    # Lean: `Fixtures.Regress.doubledHas` (Fixtures/Regress.lean:223)
+    def doubled_has(xs, n)
+      Leanto::Rt.map_keys(Leanto::Rt.set_of_list(xs)).map { |x| x * 2 }.include?(n)
+    end
+
+    # Lean: `Fixtures.Regress.bigElem` (Fixtures/Regress.lean:226)
+    def big_elem(xs, n)
+      Leanto::Rt.map_keys(Leanto::Rt.set_of_list(xs)).select { |x| 2 < x }.include?(n)
     end
   end
 end

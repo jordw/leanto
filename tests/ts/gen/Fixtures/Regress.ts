@@ -24,22 +24,35 @@ export type Labeled =
   | { readonly tag: "item"; readonly tag_: string; readonly n: bigint }
   | { readonly tag: "blank" };
 
-/** Lean: `Fixtures.Regress.isOdd` (Fixtures/Regress.lean:39) */
+export type Shade = "light" | "dark";
+
+export interface Swatch {
+  readonly n: bigint;
+  readonly shade: Shade;
+  readonly name: readonly [string, bigint];
+}
+
+export interface DecKey {
+  readonly n: bigint;
+  readonly s: string;
+}
+
+/** Lean: `Fixtures.Regress.isOdd` (Fixtures/Regress.lean:40) */
 export function isOdd(n: bigint): boolean {
   return !(rt.intMod(n, 2n) === 0n);
 }
 
-/** Lean: `Fixtures.Regress.notBelow` (Fixtures/Regress.lean:41) */
+/** Lean: `Fixtures.Regress.notBelow` (Fixtures/Regress.lean:42) */
 export function notBelow(a: bigint, b: bigint): boolean {
   return !(a < b);
 }
 
-/** Lean: `Fixtures.Regress.differ` (Fixtures/Regress.lean:43) */
+/** Lean: `Fixtures.Regress.differ` (Fixtures/Regress.lean:44) */
 export function differ(a: string, b: string): boolean {
   return !(a === b);
 }
 
-/** Lean: `Fixtures.Regress.isPow2` (Fixtures/Regress.lean:45) */
+/** Lean: `Fixtures.Regress.isPow2` (Fixtures/Regress.lean:46) */
 export function isPow2(n: bigint): boolean {
   if (n <= 0n) {
     return false;
@@ -48,7 +61,7 @@ export function isPow2(n: bigint): boolean {
   }
 }
 
-/** Lean: `Fixtures.Regress.isPow2.aux` (Fixtures/Regress.lean:49) */
+/** Lean: `Fixtures.Regress.isPow2.aux` (Fixtures/Regress.lean:50) */
 export function isPow2_aux(m: bigint, fuel: bigint): boolean {
   while (true) {
     if (fuel === 0n) {
@@ -70,17 +83,17 @@ export function isPow2_aux(m: bigint, fuel: bigint): boolean {
   }
 }
 
-/** Lean: `Fixtures.Regress.firstOdd` (Fixtures/Regress.lean:56) */
+/** Lean: `Fixtures.Regress.firstOdd` (Fixtures/Regress.lean:57) */
 export function firstOdd(xs: readonly bigint[]): bigint | null {
   return List_findIdx_((n: bigint): boolean => isOdd(n), xs);
 }
 
-/** Lean: `Fixtures.Regress.instDecidableEqPt` (Fixtures/Regress.lean:64) */
+/** Lean: `Fixtures.Regress.instDecidableEqPt` (Fixtures/Regress.lean:65) */
 export function instDecidableEqPt(x: Pt, x2: Pt): boolean {
   return instDecidableEqPt_decEq(x, x2);
 }
 
-/** Lean: `Fixtures.Regress.instDecidableEqPt.decEq` (Fixtures/Regress.lean:64) */
+/** Lean: `Fixtures.Regress.instDecidableEqPt.decEq` (Fixtures/Regress.lean:65) */
 export function instDecidableEqPt_decEq(x: Pt, x2: Pt): boolean {
   const x3 = x.x;
   const y = x.y;
@@ -93,28 +106,28 @@ export function instDecidableEqPt_decEq(x: Pt, x2: Pt): boolean {
   }
 }
 
-/** Lean: `Fixtures.Regress.sameList` (Fixtures/Regress.lean:66) */
+/** Lean: `Fixtures.Regress.sameList` (Fixtures/Regress.lean:67) */
 export function sameList(a: readonly bigint[], b: readonly bigint[]): boolean {
   return instDecidableEqList((a2: bigint, b2: bigint): boolean => a2 === b2, a, b);
 }
 
-/** Lean: `Fixtures.Regress.samePts` (Fixtures/Regress.lean:68) */
+/** Lean: `Fixtures.Regress.samePts` (Fixtures/Regress.lean:69) */
 export function samePts(a: readonly Pt[], b: readonly Pt[]): boolean {
   return instDecidableEqList((a2: Pt, b2: Pt): boolean => instDecidableEqPt(a2, b2), a, b);
 }
 
-/** Lean: `Fixtures.Regress.sameNested` (Fixtures/Regress.lean:70) */
+/** Lean: `Fixtures.Regress.sameNested` (Fixtures/Regress.lean:71) */
 export function sameNested(a: ReadonlyArray<readonly bigint[]>, b: ReadonlyArray<readonly bigint[]>): boolean {
   return instDecidableEqList((a2: readonly bigint[], b2: readonly bigint[]): boolean => instDecidableEqList((a3: bigint, b3: bigint): boolean => a3 === b3, a2, b2), a, b);
 }
 
-/** Lean: `Fixtures.Regress.isSublist` (Fixtures/Regress.lean:72) */
+/** Lean: `Fixtures.Regress.isSublist` (Fixtures/Regress.lean:73) */
 export function isSublist(sub: readonly bigint[], main: readonly bigint[]): boolean {
   const n = BigInt(sub.length);
   return isSublist_check(sub, main, n, 0n, BigInt(main.length) + 1n);
 }
 
-/** Lean: `Fixtures.Regress.isSublist.check` (Fixtures/Regress.lean:75) */
+/** Lean: `Fixtures.Regress.isSublist.check` (Fixtures/Regress.lean:76) */
 export function isSublist_check(sub: readonly bigint[], main: readonly bigint[], n: bigint, i: bigint, fuel: bigint): boolean {
   while (true) {
     if (fuel === 0n) {
@@ -136,7 +149,7 @@ export function isSublist_check(sub: readonly bigint[], main: readonly bigint[],
   }
 }
 
-/** Lean: `Fixtures.Regress.countBelow` (Fixtures/Regress.lean:86) */
+/** Lean: `Fixtures.Regress.countBelow` (Fixtures/Regress.lean:87) */
 export function countBelow(xs: readonly bigint[], t: bigint): bigint {
   return xs.reduce((acc: bigint, x: bigint): bigint => {
     if (x < t) {
@@ -147,17 +160,17 @@ export function countBelow(xs: readonly bigint[], t: bigint): bigint {
   }, 0n);
 }
 
-/** Lean: `Fixtures.Regress.CountBelow` (Fixtures/Regress.lean:89) */
+/** Lean: `Fixtures.Regress.CountBelow` (Fixtures/Regress.lean:90) */
 export function CountBelow(xs: readonly bigint[], t: bigint): bigint {
   return countBelow(xs, t);
 }
 
-/** Lean: `Fixtures.Regress.SquareRoot` (Fixtures/Regress.lean:91) */
+/** Lean: `Fixtures.Regress.SquareRoot` (Fixtures/Regress.lean:92) */
 export function SquareRoot(N: bigint): bigint {
   return SquareRoot_loop(N, N + 1n, 0n);
 }
 
-/** Lean: `Fixtures.Regress.SquareRoot.loop` (Fixtures/Regress.lean:93) */
+/** Lean: `Fixtures.Regress.SquareRoot.loop` (Fixtures/Regress.lean:94) */
 export function SquareRoot_loop(N: bigint, a: bigint, a2: bigint): bigint {
   while (true) {
     if (a === 0n) {
@@ -175,40 +188,40 @@ export function SquareRoot_loop(N: bigint, a: bigint, a2: bigint): bigint {
   }
 }
 
-/** Lean: `Fixtures.Regress.caseParams` (Fixtures/Regress.lean:98) */
+/** Lean: `Fixtures.Regress.caseParams` (Fixtures/Regress.lean:99) */
 export function caseParams(aB: bigint, a_b: bigint): bigint {
   return aB * 10n + a_b;
 }
 
-/** Lean: `Fixtures.Regress.setCell` (Fixtures/Regress.lean:103) */
+/** Lean: `Fixtures.Regress.setCell` (Fixtures/Regress.lean:104) */
 export function setCell(a: ReadonlyArray<readonly bigint[]>, i: bigint, j: bigint, v: bigint): ReadonlyArray<readonly bigint[]> {
   const x: Inhabited<readonly bigint[]> = Array_instInhabited();
   return rt.arraySet(a, i, rt.arraySet(rt.getBang(x, a, i), j, v));
 }
 
-/** Lean: `Fixtures.Regress.cell` (Fixtures/Regress.lean:106) */
+/** Lean: `Fixtures.Regress.cell` (Fixtures/Regress.lean:107) */
 export function cell(a: ReadonlyArray<readonly bigint[]>, i: bigint, j: bigint): bigint {
   const x2: Inhabited<readonly bigint[]> = Array_instInhabited();
   return rt.getBang(instInhabitedNat(), rt.getBang(x2, a, i), j);
 }
 
-/** Lean: `Fixtures.Regress.row` (Fixtures/Regress.lean:108) */
+/** Lean: `Fixtures.Regress.row` (Fixtures/Regress.lean:109) */
 export function row(a: ReadonlyArray<readonly bigint[]>, i: bigint): readonly bigint[] {
   const x: Inhabited<readonly bigint[]> = instInhabitedList();
   return rt.getBang(x, a, i);
 }
 
-/** Lean: `Fixtures.Regress.negNeg` (Fixtures/Regress.lean:112) */
+/** Lean: `Fixtures.Regress.negNeg` (Fixtures/Regress.lean:113) */
 export function negNeg(a: bigint): bigint {
   return -(-a);
 }
 
-/** Lean: `Fixtures.Regress.negNegLit` (Fixtures/Regress.lean:114) */
+/** Lean: `Fixtures.Regress.negNegLit` (Fixtures/Regress.lean:115) */
 export function negNegLit(a: bigint): bigint {
   return a * -(-3n);
 }
 
-/** Lean: `Fixtures.Regress.payload` (Fixtures/Regress.lean:120) */
+/** Lean: `Fixtures.Regress.payload` (Fixtures/Regress.lean:121) */
 export function payload(x: bigint): bigint {
   if (0n <= x) {
     const a = rt.intToNat(x);
@@ -219,22 +232,22 @@ export function payload(x: bigint): bigint {
   }
 }
 
-/** Lean: `Fixtures.Regress.narrow` (Fixtures/Regress.lean:137) */
+/** Lean: `Fixtures.Regress.narrow` (Fixtures/Regress.lean:138) */
 export function narrow(w: Wide): Narrow {
   return { a: w.a, b: w.b };
 }
 
-/** Lean: `Fixtures.Regress.bumpA` (Fixtures/Regress.lean:139) */
+/** Lean: `Fixtures.Regress.bumpA` (Fixtures/Regress.lean:140) */
 export function bumpA(w: Wide): Wide {
   return { ...w, a: w.a + 1n };
 }
 
-/** Lean: `Fixtures.Regress.mkItem` (Fixtures/Regress.lean:149) */
+/** Lean: `Fixtures.Regress.mkItem` (Fixtures/Regress.lean:150) */
 export function mkItem(s: string): Labeled {
   return { tag: "item", tag_: s, n: 1n };
 }
 
-/** Lean: `Fixtures.Regress.labelOf` (Fixtures/Regress.lean:151) */
+/** Lean: `Fixtures.Regress.labelOf` (Fixtures/Regress.lean:152) */
 export function labelOf(x: Labeled): string {
   switch (x.tag) {
     case "item": {
@@ -248,43 +261,90 @@ export function labelOf(x: Labeled): string {
   }
 }
 
-/** Lean: `Fixtures.Regress.foo?` (Fixtures/Regress.lean:159) */
+/** Lean: `Fixtures.Regress.foo?` (Fixtures/Regress.lean:160) */
 export function foo_(n: bigint): bigint {
   return n + 1n;
 }
 
-/** Lean: `Fixtures.Regress.foo_` (Fixtures/Regress.lean:161) */
+/** Lean: `Fixtures.Regress.foo_` (Fixtures/Regress.lean:162) */
 export function foo_2(n: bigint): bigint {
   return n * 2n;
 }
 
-/** Lean: `Fixtures.Regress.fooBoth` (Fixtures/Regress.lean:163) */
+/** Lean: `Fixtures.Regress.fooBoth` (Fixtures/Regress.lean:164) */
 export function fooBoth(n: bigint): bigint {
   return foo_(n) * 100n + foo_2(n);
 }
 
-/** Lean: `Fixtures.Regress.doubles` (Fixtures/Regress.lean:165) */
+/** Lean: `Fixtures.Regress.doubles` (Fixtures/Regress.lean:166) */
 export function doubles(double: bigint, double_: bigint): bigint {
   return double * 10n + double_;
 }
 
-/** Lean: `Fixtures.Regress.utf8Sum` (Fixtures/Regress.lean:175) */
+/** Lean: `Fixtures.Regress.utf8Sum` (Fixtures/Regress.lean:176) */
 export function utf8Sum(s: string): bigint {
   const x4 = Array.from(new TextEncoder().encode(s), BigInt);
   return x4.reduce((acc: bigint, b: bigint): bigint => acc + b, 0n);
 }
 
-/** Lean: `Fixtures.Regress.utf8Size` (Fixtures/Regress.lean:177) */
+/** Lean: `Fixtures.Regress.utf8Size` (Fixtures/Regress.lean:178) */
 export function utf8Size(s: string): bigint {
   return BigInt(Array.from(new TextEncoder().encode(s), BigInt).length);
 }
 
-/** Lean: `Fixtures.Regress.widths` (Fixtures/Regress.lean:179) */
+/** Lean: `Fixtures.Regress.widths` (Fixtures/Regress.lean:180) */
 export function widths(x: bigint): readonly [bigint, bigint] {
   return [BigInt.asUintN(8, x), BigInt.asUintN(64, BigInt.asUintN(64, x) * 3n)] as const;
 }
 
-/** Lean: `Fixtures.Regress.foldU16` (Fixtures/Regress.lean:181) */
+/** Lean: `Fixtures.Regress.foldU16` (Fixtures/Regress.lean:182) */
 export function foldU16(xs: readonly bigint[]): bigint {
   return xs.reduce((h: bigint, b: bigint): bigint => BigInt.asUintN(16, BigInt.asUintN(16, h * 31n) + BigInt.asUintN(16, b)), 7n);
+}
+
+/** Lean: `Fixtures.Regress.instDecidableEqDecKey` (Fixtures/Regress.lean:207) */
+export function instDecidableEqDecKey(x: DecKey, x2: DecKey): boolean {
+  return instDecidableEqDecKey_decEq(x, x2);
+}
+
+/** Lean: `Fixtures.Regress.instDecidableEqDecKey.decEq` (Fixtures/Regress.lean:207) */
+export function instDecidableEqDecKey_decEq(x: DecKey, x2: DecKey): boolean {
+  const n = x.n;
+  const s = x.s;
+  const n2 = x2.n;
+  const s2 = x2.s;
+  if (n === n2) {
+    return s === s2;
+  } else {
+    return false;
+  }
+}
+
+/** Lean: `Fixtures.Regress.swatches` (Fixtures/Regress.lean:209) */
+export function swatches(ns: readonly bigint[]): bigint {
+  return BigInt(rt.setOfList(ns.map((n: bigint): Swatch => {
+    const x2 = rt.natMod(n, 3n);
+    let y: Shade;
+    if (rt.natMod(n, 2n) === 0n) {
+      y = "light";
+    } else {
+      y = "dark";
+    }
+    return { n: x2, shade: y, name: ["x", x2] as const };
+  })).size);
+}
+
+/** Lean: `Fixtures.Regress.decKeys` (Fixtures/Regress.lean:213) */
+export function decKeys(ns: readonly bigint[]): bigint {
+  return BigInt(rt.setOfList(ns.map((n: bigint): DecKey => ({ n: rt.natMod(n, 2n), s: String(rt.natMod(n, 3n)) }))).size);
+}
+
+/** Lean: `Fixtures.Regress.doubledHas` (Fixtures/Regress.lean:223) */
+export function doubledHas(xs: readonly bigint[], n: bigint): boolean {
+  return [...rt.setOfList(xs).keys()].map((x: bigint): bigint => x * 2n).includes(n);
+}
+
+/** Lean: `Fixtures.Regress.bigElem` (Fixtures/Regress.lean:226) */
+export function bigElem(xs: readonly bigint[], n: bigint): boolean {
+  return [...rt.setOfList(xs).keys()].filter((x: bigint): boolean => 2n < x).includes(n);
 }

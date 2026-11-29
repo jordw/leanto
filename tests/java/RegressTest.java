@@ -88,4 +88,13 @@ class RegressTest {
     assertEquals(new leanto.rt.Pair<>(1L, 0x2_FFFF_FD03L), Regress.widths(0xFFFF_FF01L));
     assertEquals(15427L, Regress.foldU16(List.of(200L, 255L, 1L)));
   }
+
+  @Test
+  void review20261129() {
+    // keys with a derived BEq; host-order lists as a haystack
+    assertEquals(T.ns(6, 0, 6), List.of(Regress.swatches(T.ns(0, 1, 2, 3, 4, 5, 6, 7)), Regress.swatches(List.of()),
+        Regress.decKeys(T.ns(0, 1, 2, 3, 4, 5, 6))));
+    assertEquals(List.of(true, false, true, false), List.of(Regress.doubledHas(T.ns(1, 2, 3), T.n(4)),
+        Regress.doubledHas(T.ns(1, 2, 3), T.n(3)), Regress.bigElem(T.ns(1, 5), T.n(5)), Regress.bigElem(T.ns(1, 5), T.n(1))));
+  }
 }
