@@ -229,4 +229,23 @@ rejected (Fixtures/Unsupported.lean, `seenAsList`); the haystack is fine. -/
 #guard (doubledHas [1, 2, 3] 4, doubledHas [1, 2, 3] 3, bigElem [1, 5] 5, bigElem [1, 5] 1) =
   (true, false, true, false)
 
+/-! ### 14. A negated `if` condition in Rust
+
+An `if` statement with an empty `then` branch printed `if !a && b {`, which
+Rust reads as `(!a) && b`. No Lean source we found lowers to that shape
+(the IR passes fill or flip such branches), so the check is on the Rust
+backend's output for hand-built IR. -/
+
+open Leanto.IR in
+/-- `c := 0; if cond then {} else c := 1; return c` -/
+def negIfProbe (cond : Expr) : Bool :=
+  let body := [Stmt.var_ "c" .nat (.lit (.nat 0)), .if_ cond [] [.assign [("c", .lit (.nat 1))]],
+    .return_ (.var "c")]
+  let f := FnDecl.mk `Probe.f [] [("a", Ty.bool), ("b", Ty.bool)] Ty.nat body none true
+  let out := Leanto.Backend.Rust.generate `Probe #[Module.mk `Probe [] [f]]
+  out.any fun (_, s) => (s.splitOn "if !(a && b) {").length > 1
+
+open Leanto.IR in
+#guard negIfProbe (.prim "bool_and" [.var "a", .var "b"])
+
 end Fixtures.Regress

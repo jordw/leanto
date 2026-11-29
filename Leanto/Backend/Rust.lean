@@ -1548,7 +1548,7 @@ partial def stmt (s : Stmt) (ind : Nat) (m : BMode) (mutable : Bool := false) : 
 /-- An `if` or `match` statement as text starting at the current column. -/
 partial def stmtExpr (s : Stmt) (ind : Nat) (m : BMode) : PM String := withReader ({ · with ind }) do
   match s with
-  | .if_ c t e => ifExpr (← v c Ty.bool 0) t e ind m
+  | .if_ c t e => ifExpr (← v c Ty.bool 0) t e ind m (neg := some (← v (.prim "bool_not" [c]) Ty.bool 0))
   | .match_ d t arms dflt => matchExpr d t arms dflt ind m
   | .assign ts =>
     if let .value tgs := m then
@@ -1566,12 +1566,15 @@ partial def blockBody (b : List Stmt) (ind : Nat) (m : BMode) (pre : String := "
       if !s.contains '\n' && s.length <= 60 then return s!"\{ {s} }"
   return s!"\{\n{pre}{← block b (ind + 1) m}{padOf ind}}"
 
+/-- `neg` is `cond` negated; without it, `cond` must be a postfix
+expression (`x.is_none()`), so that `!cond` negates all of it. -/
 partial def ifExpr (cond : String) (t e : List Stmt) (ind : Nat) (m : BMode)
-    (tPre : String := "") (ePre : String := "") (eVal : Option String := none) : PM String := do
+    (tPre : String := "") (ePre : String := "") (eVal : Option String := none)
+    (neg : Option String := none) : PM String := do
   if let some ev := eVal then
     return s!"if {cond} {← blockBody t ind m tPre} else \{ {ev} }"
   if t.isEmpty && tPre.isEmpty && !e.isEmpty then
-    return s!"if !{paren 17 0 cond} {← blockBody e ind m ePre}"
+    return s!"if {neg.getD s!"!{cond}"} {← blockBody e ind m ePre}"
   let tb ← blockBody t ind m tPre
   if e.isEmpty && ePre.isEmpty then return s!"if {cond} {tb}"
   if ePre.isEmpty then
