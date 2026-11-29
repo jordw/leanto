@@ -4,8 +4,6 @@ use std::sync::Arc;
 
 /// Lean: `Option.bind` (Init/Data/Option/Basic.lean:100)
 pub fn option_bind<A: Clone + 'static, B: Clone + 'static>(x: Option<A>, x2: Arc<dyn Fn(A) -> Option<B>>) -> Option<B> {
-    match x {
-        None => None,
-        Some(val) => x2(val),
-    }
+    let val = x?;
+    x2(val)
 }

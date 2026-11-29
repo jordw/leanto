@@ -4,6 +4,20 @@ use std::sync::Arc;
 use crate::rt::{List, Nat};
 use crate::init::prelude::Inhabited;
 
+/// Lean: `List.foldl._at_.Array.appendList.spec_0` (Init/Data/Array/Basic.lean:1524)
+pub fn array_append_list_foldl<A: Clone>(mut x: List<A>, x2: List<A>) -> List<A> {
+    let mut i = 0;
+    loop {
+        if i >= x2.len() {
+            return x;
+        } else {
+            let head = x2[i].clone();
+            (x, i) = (x.push(head), i + 1);
+            continue;
+        }
+    }
+}
+
 /// Lean: `Array.instInhabited` (Init/Data/Array/Basic.lean:301)
 pub fn array_inst_inhabited<A: Clone>() -> Inhabited<List<A>> {
     Inhabited { default: List::new() }

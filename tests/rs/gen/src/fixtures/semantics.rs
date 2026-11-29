@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 use crate::rt::{self, Int, List, Map, Nat};
-use crate::init::core::bne;
+use crate::init::core::{bne, inst_b_eq_option_beq};
 use crate::init::prelude::{inst_b_eq_of_decidable_eq, inst_inhabited_list, inst_inhabited_nat, list_beq, list_length_tr, panic};
 use crate::init::util::panic_with_pos_with_decl;
 use crate::init::data::cast::nat_cast;
@@ -13,14 +13,26 @@ use crate::init::data::list::basic_aux::{list_get_last_, list_head_};
 use crate::init::data::option::basic_aux::option_get_;
 use crate::init::data::string::bootstrap::string_inst_inhabited;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Pt {
+    pub x: Int,
+    pub y: Nat,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Suit {
+    Hearts,
+    Spades,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Color {
     Red,
     Green,
     Blue,
 }
 
-/// Lean: `List.foldl._at_.Fixtures.Semantics.captureLoop.spec_1` (Fixtures/Semantics.lean:208)
+/// Lean: `List.foldl._at_.Fixtures.Semantics.captureLoop.spec_1` (Fixtures/Semantics.lean:286)
 pub fn capture_loop_foldl(mut x: Nat, x2: List<Nat>) -> Nat {
     let mut i = 0;
     loop {
@@ -34,7 +46,7 @@ pub fn capture_loop_foldl(mut x: Nat, x2: List<Nat>) -> Nat {
     }
 }
 
-/// Lean: `List.forIn'.loop._at_.Fixtures.Semantics.captureLoop.spec_2` (Fixtures/Semantics.lean:208)
+/// Lean: `List.forIn'.loop._at_.Fixtures.Semantics.captureLoop.spec_2` (Fixtures/Semantics.lean:286)
 pub fn capture_loop_for_in_loop(xs: List<Nat>, _as2: List<Nat>, as_: List<Nat>, mut b: Nat) -> Nat {
     let mut i = 0;
     loop {
@@ -48,7 +60,7 @@ pub fn capture_loop_for_in_loop(xs: List<Nat>, _as2: List<Nat>, as_: List<Nat>, 
     }
 }
 
-/// Lean: `List.forIn'.loop._at_.Fixtures.Semantics.closures.spec_0` (Fixtures/Semantics.lean:215)
+/// Lean: `List.forIn'.loop._at_.Fixtures.Semantics.closures.spec_0` (Fixtures/Semantics.lean:293)
 pub fn closures_for_in_loop(_as2: List<Nat>, as_: List<Nat>, mut b: (Nat, List<Arc<dyn Fn(Nat) -> Nat>>)) -> (Nat, List<Arc<dyn Fn(Nat) -> Nat>>) {
     let mut i = 0;
     loop {
@@ -80,7 +92,7 @@ pub fn distinct_chars_for_in_loop(_as2: List<char>, as_: List<char>, mut b: Map<
     }
 }
 
-/// Lean: `List.forIn'.loop._at_.Fixtures.Semantics.selfRefs.spec_1` (Fixtures/Semantics.lean:224)
+/// Lean: `List.forIn'.loop._at_.Fixtures.Semantics.selfRefs.spec_1` (Fixtures/Semantics.lean:302)
 pub fn self_refs_for_in_loop(_as2: List<Nat>, as_: List<Nat>, b: List<Arc<dyn Fn(Nat) -> Nat>>) -> List<Arc<dyn Fn(Nat) -> Nat>> {
     if as_.is_empty() { b } else {
         let head = as_[0].clone();
@@ -89,7 +101,7 @@ pub fn self_refs_for_in_loop(_as2: List<Nat>, as_: List<Nat>, b: List<Arc<dyn Fn
     }
 }
 
-/// Lean: `List.mapTR.loop._at_.Fixtures.Semantics.captureLoop.spec_0` (Fixtures/Semantics.lean:208)
+/// Lean: `List.mapTR.loop._at_.Fixtures.Semantics.captureLoop.spec_0` (Fixtures/Semantics.lean:286)
 pub fn capture_loop_map_tr_loop(y: Nat, a: Nat, a2: List<Nat>, mut a3: List<Nat>) -> List<Nat> {
     let mut i = 0;
     loop {
@@ -103,7 +115,7 @@ pub fn capture_loop_map_tr_loop(y: Nat, a: Nat, a2: List<Nat>, mut a3: List<Nat>
     }
 }
 
-/// Lean: `List.mapTR.loop._at_.Fixtures.Semantics.closures.spec_1` (Fixtures/Semantics.lean:215)
+/// Lean: `List.mapTR.loop._at_.Fixtures.Semantics.closures.spec_1` (Fixtures/Semantics.lean:293)
 pub fn closures_map_tr_loop(a: List<Arc<dyn Fn(Nat) -> Nat>>, mut a2: List<Nat>) -> List<Nat> {
     let mut i = 0;
     loop {
@@ -117,7 +129,7 @@ pub fn closures_map_tr_loop(a: List<Arc<dyn Fn(Nat) -> Nat>>, mut a2: List<Nat>)
     }
 }
 
-/// Lean: `List.mapTR.loop._at_.Fixtures.Semantics.selfRefs.spec_0` (Fixtures/Semantics.lean:224)
+/// Lean: `List.mapTR.loop._at_.Fixtures.Semantics.selfRefs.spec_0` (Fixtures/Semantics.lean:302)
 pub fn self_refs_map_tr_loop(a: List<Arc<dyn Fn(Nat) -> Nat>>, mut a2: List<Nat>) -> List<Nat> {
     let mut i = 0;
     loop {
@@ -444,7 +456,130 @@ pub fn distinct_chars(s: String) -> (Nat, bool) {
     (x7.size(), x7.contains_key(&'a'))
 }
 
-/// Lean: `Fixtures.Semantics.foldrOps` (Fixtures/Semantics.lean:183)
+/// Lean: `Fixtures.Semantics.observe` (Fixtures/Semantics.lean:185)
+pub fn observe(probe: List<Int>, u: Map<Int, ()>) -> (Nat, List<bool>) {
+    (u.size(), probe.map(|a| u.contains_key(&a)))
+}
+
+/// Lean: `Fixtures.Semantics.setAlgebra` (Fixtures/Semantics.lean:189)
+pub fn set_algebra(xs: List<Int>, ys: List<Int>) -> (List<(Nat, List<bool>)>, (bool, (bool, (bool, (bool, bool))))) {
+    let s = Map::new().set_insert_many(xs.clone());
+    let x3: Map<Int, ()> = Map::new();
+    let t = x3.set_insert_many(ys.clone());
+    let x6 = Int::from(0);
+    let probe = list_append_tr(list_append_tr(xs.clone(), ys.clone()), List::cons(x6.clone(), List::cons(Int::from(1), List::new())));
+    let x19 = s.clone().union(&t);
+    let x23 = s.clone().diff(&t);
+    (
+        List::cons(observe(probe.clone(), x19.clone()), List::cons(observe(probe.clone(), s.clone().inter(&t)), List::cons(observe(probe.clone(), x23.clone()), List::cons(observe(probe.clone(), s.clone().set_filter(|x9| x9 % 2 == x6)), List::cons(observe(probe.clone(), t.clone().set_insert_many(xs)), List::cons(observe(probe, Map::new().set_insert_many(ys)), List::new())))))),
+        (
+            s.set_all(|x7| x6 < x7),
+            (
+                s.set_any(|a| t.contains_key(&a)),
+                (s == t, (x19 == t.clone().union(&s), x23.is_empty())),
+            ),
+        ),
+    )
+}
+
+/// Lean: `Fixtures.Semantics.observeMap` (Fixtures/Semantics.lean:199)
+pub fn observe_map(probe: List<Int>, u: Map<Int, Nat>) -> (Nat, List<Option<Nat>>) {
+    (u.size(), probe.map(|a| u.get_opt(&a)))
+}
+
+/// Lean: `Fixtures.Semantics.mapAlgebra` (Fixtures/Semantics.lean:205)
+pub fn map_algebra(xs: List<(Int, Nat)>, ys: List<(Int, Nat)>) -> (List<(Nat, List<Option<Nat>>)>, (bool, bool)) {
+    let f = Arc::new(move |x: (Int, Nat)| x.0);
+    let m = Map::new().insert_many(xs.clone());
+    let x5: Map<Int, Nat> = Map::new();
+    let n = x5.insert_many(ys.clone());
+    let x15 = Int::from(0);
+    let probe = list_append_tr(list_append_tr(xs.clone().map(&*f), ys.map(&*f)), List::cons(x15.clone(), List::cons(Int::from(1), List::new())));
+    (
+        List::cons(observe_map(probe.clone(), m.clone().union(&n)), List::cons(observe_map(probe.clone(), m.clone().inter(&n)), List::cons(observe_map(probe.clone(), m.clone().diff(&n)), List::cons(observe_map(probe.clone(), m.clone().filter(|k3, v3| {
+            let x21 = k3 % 2 == x15;
+            if x21 { x21 } else { 5 < v3 }
+        })), List::cons(observe_map(probe, n.clone().insert_many(xs)), List::new()))))),
+        (
+            m.all(|k2, v2| {
+                let x16 = x15 <= k2;
+                if x16 { 0 < v2 } else { x16 }
+            }),
+            m.any(|k, v| inst_b_eq_option_beq(inst_b_eq_of_decidable_eq(Arc::new(move |a: Nat, b: Nat| a == b)), n.get_opt(&k), Some(v))),
+        ),
+    )
+}
+
+/// Lean: `Fixtures.Semantics.valueKeys` (Fixtures/Semantics.lean:227)
+pub fn value_keys(ps: List<(Int, Nat)>, qs: List<(String, Nat)>) -> (List<bool>, (Nat, (Nat, (List<Nat>, (bool, Nat))))) {
+    let pts = Map::new().set_insert_many(ps.clone().map(|x| {
+        let fst = x.0.clone();
+        let snd = x.1;
+        Pt { x: fst, y: snd }
+    }));
+    let pairs = Map::new().set_insert_many(qs.clone());
+    let pairs2 = pairs.clone().erase(&(String::from("a"), Nat::from(1)));
+    let x22: Map<(String, Nat), Nat> = Map::new();
+    let m2 = qs.clone().fold(x22, |m, q| m.insert(q.clone(), &q.1 + 1));
+    let m3 = m2.erase(&(String::from("b"), Nat::from(2)));
+    let x31: Map<Suit, Nat> = Map::new();
+    let x32 = Suit::Hearts;
+    let x34 = Suit::Spades;
+    let suits = x31.insert(x32, Nat::from(1)).insert(x34, Nat::from(2));
+    let suits2 = suits.insert(x32, Nat::from(3));
+    (
+        list_append_tr(list_append_tr(ps.clone().map(|x4| {
+            let fst2 = x4.0.clone();
+            let snd2 = x4.1;
+            pts.contains_key(&Pt { x: fst2, y: snd2 })
+        }), ps.clone().map(|x13| {
+            let fst3 = x13.0.clone();
+            let snd3 = x13.1;
+            pts.contains_key(&Pt { x: fst3, y: snd3 + 1 })
+        })), qs.clone().map(|x18| pairs2.contains_key(&x18))),
+        (
+            pts.size(),
+            (
+                pairs.clone().union(&pairs2).size(),
+                (
+                    list_append_tr(qs.clone().map(|x26| m3.get_d(&x26, Nat::from(0))), List::cons(suits2.get_d(&x32, Nat::from(0)), List::cons(suits2.get_d(&x34, Nat::from(0)), List::new()))),
+                    (pairs2 == pairs, pts.clone().set_filter(|x46| 0 < x46.x).size()),
+                ),
+            ),
+        ),
+    )
+}
+
+/// Lean: `Fixtures.Semantics.orderFree` (Fixtures/Semantics.lean:246)
+pub fn order_free(xs: List<Int>, ps: List<(String, Nat)>) -> (Nat, (bool, (bool, (List<bool>, (Nat, (Nat, bool)))))) {
+    let s = Map::new().set_insert_many(xs.clone());
+    let m = Map::new().insert_many(ps);
+    let x18 = s.key_list();
+    let doubled_ = Map::new().set_insert_many(x18.clone().map(|x| x * 2));
+    let big = Map::new().set_insert_many(m.to_list().filter(|x7| 1 < x7.1).map(|x5| x5.0));
+    let x44 = m.key_list();
+    (
+        x18.length(),
+        (
+            x18.any(|x11| 3 < x11),
+            (
+                m.value_list().all(|x15| 0 < x15),
+                (
+                    list_append_tr(xs, List::cons(Int::from(0), List::cons(Int::from(2), List::cons(Int::from(4), List::cons(Int::from(8), List::new()))))).map(|a| doubled_.contains_key(&a)),
+                    (
+                        big.size(),
+                        (
+                            Map::new().set_insert_many(x44.clone()).size(),
+                            x44.contains(&String::from("b")),
+                        ),
+                    ),
+                ),
+            ),
+        ),
+    )
+}
+
+/// Lean: `Fixtures.Semantics.foldrOps` (Fixtures/Semantics.lean:261)
 pub fn foldr_ops(xs: List<Nat>) -> (List<Nat>, Nat) {
     (
         xs.clone().foldr(List::new(), |x, acc| list_append_tr(acc, List::cons(x, List::new()))),
@@ -452,7 +587,7 @@ pub fn foldr_ops(xs: List<Nat>) -> (List<Nat>, Nat) {
     )
 }
 
-/// Lean: `Fixtures.Semantics.idxOps` (Fixtures/Semantics.lean:187)
+/// Lean: `Fixtures.Semantics.idxOps` (Fixtures/Semantics.lean:265)
 pub fn idx_ops(a: List<Int>) -> (List<Int>, (List<(Int, Nat)>, (List<(Int, Nat)>, List<Nat>))) {
     let x3 = inst_nat_cast_int();
     let x8 = a.clone();
@@ -465,7 +600,7 @@ pub fn idx_ops(a: List<Int>) -> (List<Int>, (List<(Int, Nat)>, (List<(Int, Nat)>
     )
 }
 
-/// Lean: `Fixtures.Semantics.pick` (Fixtures/Semantics.lean:195)
+/// Lean: `Fixtures.Semantics.pick` (Fixtures/Semantics.lean:273)
 pub fn pick(c: Color, n: Nat) -> Nat {
     let y = match c {
         Color::Red => n + 1,
@@ -475,7 +610,7 @@ pub fn pick(c: Color, n: Nat) -> Nat {
     &y * &y + &y
 }
 
-/// Lean: `Fixtures.Semantics.swapLoop` (Fixtures/Semantics.lean:203)
+/// Lean: `Fixtures.Semantics.swapLoop` (Fixtures/Semantics.lean:281)
 pub fn swap_loop(mut x: Nat, mut x2: Nat, mut x3: Nat) -> (Nat, Nat) {
     loop {
         if x == 0 {
@@ -488,26 +623,26 @@ pub fn swap_loop(mut x: Nat, mut x2: Nat, mut x3: Nat) -> (Nat, Nat) {
     }
 }
 
-/// Lean: `Fixtures.Semantics.captureLoop` (Fixtures/Semantics.lean:208)
+/// Lean: `Fixtures.Semantics.captureLoop` (Fixtures/Semantics.lean:286)
 pub fn capture_loop(xs: List<Nat>) -> Nat {
     let acc = Nat::from(1);
     capture_loop_for_in_loop(xs.clone(), xs.clone(), xs, acc)
 }
 
-/// Lean: `Fixtures.Semantics.closures` (Fixtures/Semantics.lean:215)
+/// Lean: `Fixtures.Semantics.closures` (Fixtures/Semantics.lean:293)
 pub fn closures(xs: List<Nat>) -> List<Nat> {
     let acc = Nat::from(0);
     let fs: List<Arc<dyn Fn(Nat) -> Nat>> = List::new();
     closures_map_tr_loop(closures_for_in_loop(xs.clone(), xs.clone(), (acc, fs)).1, List::new())
 }
 
-/// Lean: `Fixtures.Semantics.selfRefs` (Fixtures/Semantics.lean:224)
+/// Lean: `Fixtures.Semantics.selfRefs` (Fixtures/Semantics.lean:302)
 pub fn self_refs(xs: List<Nat>) -> List<Nat> {
     let fs: List<Arc<dyn Fn(Nat) -> Nat>> = List::new();
     closures_map_tr_loop(self_refs_for_in_loop(xs.clone(), xs, fs), List::new())
 }
 
-/// Lean: `Fixtures.Semantics.addersOf` (Fixtures/Semantics.lean:231)
+/// Lean: `Fixtures.Semantics.addersOf` (Fixtures/Semantics.lean:309)
 pub fn adders_of(x: List<Nat>, mut x2: List<Arc<dyn Fn(Nat) -> Nat>>) -> List<Arc<dyn Fn(Nat) -> Nat>> {
     let mut i = 0;
     loop {
@@ -521,7 +656,7 @@ pub fn adders_of(x: List<Nat>, mut x2: List<Arc<dyn Fn(Nat) -> Nat>>) -> List<Ar
     }
 }
 
-/// Lean: `Fixtures.Semantics.pickersOf` (Fixtures/Semantics.lean:237)
+/// Lean: `Fixtures.Semantics.pickersOf` (Fixtures/Semantics.lean:315)
 pub fn pickers_of(x: List<Nat>, mut x2: List<Arc<dyn Fn(Nat) -> Nat>>) -> List<Arc<dyn Fn(Nat) -> Nat>> {
     let mut i = 0;
     loop {
@@ -538,17 +673,17 @@ pub fn pickers_of(x: List<Nat>, mut x2: List<Arc<dyn Fn(Nat) -> Nat>>) -> List<A
     }
 }
 
-/// Lean: `Fixtures.Semantics.applyAll` (Fixtures/Semantics.lean:244)
+/// Lean: `Fixtures.Semantics.applyAll` (Fixtures/Semantics.lean:322)
 pub fn apply_all(fs: List<Arc<dyn Fn(Nat) -> Nat>>, y: Nat) -> List<Nat> {
     fs.map(|x| x(y.clone()))
 }
 
-/// Lean: `Fixtures.Semantics.adders` (Fixtures/Semantics.lean:246)
+/// Lean: `Fixtures.Semantics.adders` (Fixtures/Semantics.lean:324)
 pub fn adders(xs: List<Nat>, y: Nat) -> List<Nat> {
     apply_all(adders_of(xs, List::new()), y)
 }
 
-/// Lean: `Fixtures.Semantics.pickers` (Fixtures/Semantics.lean:249)
+/// Lean: `Fixtures.Semantics.pickers` (Fixtures/Semantics.lean:327)
 pub fn pickers(xs: List<Nat>, y: Nat) -> List<Nat> {
     apply_all(pickers_of(xs, List::new()), y)
 }

@@ -291,6 +291,7 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "string_length", [s] => return (s!"{← rt "strLength"}({← expr s 1})", 19)
   -- a `Char` is a string of one code point
   | "char_eq", [a, b] => return (s!"{← expr a 8} === {← expr b 9}", 8)
+  | "string_lt", [a, b] => return (s!"{← rt "stringLt"}({← args [a, b]})", 19)
   | "char_lt", [a, b] | "char_le", [a, b] =>
     -- strings compare by UTF-16 units: the same order as code points only
     -- when one side is below the surrogates (e.g. a literal `'a'`)
@@ -313,7 +314,16 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "list_reverse", [xs] => return (s!"[...{← expr xs 19}].reverse()", 19)
   | "list_append", [a, b] => return (s!"[...{← expr a 19}, ...{← expr b 19}]", 20)
   | "list_nil", [] => return ("[]", 20)
-  | "list_cons", [h, t] => return (s!"[{← expr h 1}, ...{← expr t 19}]", 20)
+  | "list_cons", [h, t] =>
+    -- `[a, ...[b, ...[]]]` as `[a, b]`, which also keeps the elements
+    -- contextually typed (enum literals stay literals)
+    let rec lit : IR.Expr → Option (List IR.Expr)
+      | .prim "list_nil" [] => some []
+      | .prim "list_cons" [x, xs] => (lit xs).map (x :: ·)
+      | _ => none
+    match lit t with
+    | some xs => return (s!"[{← args (h :: xs)}]", 20)
+    | none => return (s!"[{← expr h 1}, ...{← expr t 19}]", 20)
   | "array_push", [a, x] => return (s!"[...{← expr a 19}, {← expr x 1}]", 20)
   | "index_zero", [] => return ("0", 20)
   | "index_add", [i, k] => return (s!"{← expr i 11} + {← primIndex k}", 11)
@@ -390,6 +400,21 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "map_is_empty", [m] => return (s!"{← expr m 19}.size === 0", 8)
   | "map_alter", [m, k, f] => return (s!"{← rt "mapAlter"}({← args [m, k, f]})", 19)
   | "map_modify", [m, k, f] => return (s!"{← rt "mapModify"}({← args [m, k, f]})", 19)
+  | "map_union", [a, b] => return (s!"{← rt "mapUnion"}({← args [a, b]})", 19)
+  | "map_inter", [a, b] => return (s!"{← rt "mapInter"}({← args [a, b]})", 19)
+  | "map_diff", [a, b] => return (s!"{← rt "mapDiff"}({← args [a, b]})", 19)
+  | "map_filter", [f, m] | "set_filter", [f, m] => return (s!"{← rt "mapFilter"}({← args [f, m]})", 19)
+  | "map_all", [m, f] | "set_all", [m, f] => return (s!"{← rt "mapAll"}({← args [m, f]})", 19)
+  | "map_any", [m, f] | "set_any", [m, f] => return (s!"{← rt "mapAny"}({← args [m, f]})", 19)
+  | "map_of_list", [xs] => return (s!"{← rt "mapOfList"}({← expr xs 1})", 19)
+  | "map_insert_many", [m, xs] => return (s!"{← rt "mapInsertMany"}({← args [m, xs]})", 19)
+  | "set_of_list", [xs] => return (s!"{← rt "setOfList"}({← expr xs 1})", 19)
+  | "set_insert_many", [m, xs] => return (s!"{← rt "setInsertMany"}({← args [m, xs]})", 19)
+  | "set_eq", [a, b] => return (s!"{← rt "setEq"}({← args [a, b]})", 19)
+  -- entries in the host's order, only where Lean's order cannot matter
+  | "map_keys", [m] => return (s!"[...{← expr m 19}.keys()]", 20)
+  | "map_to_list", [m] => return (s!"[...{← expr m 19}.entries()]", 20)
+  | "map_values", [m] => return (s!"[...{← expr m 19}.values()]", 20)
   | "option_none", [] => return ("null", 20)
   | "option_some", [x] => exprP x
   | "prod_mk", [a, b] => return (s!"[{← args [a, b]}] as const", 2)

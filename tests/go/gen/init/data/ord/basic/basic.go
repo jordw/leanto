@@ -11,3 +11,53 @@ const (
 	OrderingEq Ordering = "eq"
 	OrderingGt Ordering = "gt"
 )
+
+// OrderingIsEq is Lean's `Ordering.isEq` (Init/Data/Ord/Basic.lean:103).
+func OrderingIsEq(x Ordering) bool {
+	switch x {
+	case OrderingEq:
+		return true
+	default:
+		return false
+	}
+}
+
+// OrderingIsLE is Lean's `Ordering.isLE` (Init/Data/Ord/Basic.lean:119).
+func OrderingIsLE(x Ordering) bool {
+	switch x {
+	case OrderingGt:
+		return false
+	default:
+		return true
+	}
+}
+
+// OrderingIsLT is Lean's `Ordering.isLT` (Init/Data/Ord/Basic.lean:127).
+func OrderingIsLT(x Ordering) bool {
+	switch x {
+	case OrderingLt:
+		return true
+	default:
+		return false
+	}
+}
+
+// OrderingIsGT is Lean's `Ordering.isGT` (Init/Data/Ord/Basic.lean:135).
+func OrderingIsGT(x Ordering) bool {
+	switch x {
+	case OrderingGt:
+		return true
+	default:
+		return false
+	}
+}
+
+// OrderingIsGE is Lean's `Ordering.isGE` (Init/Data/Ord/Basic.lean:143).
+func OrderingIsGE(x Ordering) bool {
+	switch x {
+	case OrderingLt:
+		return false
+	default:
+		return true
+	}
+}

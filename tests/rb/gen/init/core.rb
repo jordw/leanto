@@ -6,6 +6,25 @@ module Init
   module Core
     module_function
 
+    # Lean: `instBEqOption.beq` (Init/Core.lean:19)
+    def inst_b_eq_option_beq(inst, x, x2)
+      if x.nil?
+        if x2.nil?
+          true
+        else
+          false
+        end
+      else
+        val2 = x
+        if x2.nil?
+          false
+        else
+          val3 = x2
+          inst.beq.(val2, val3)
+        end
+      end
+    end
+
     # Lean: `bne` (Init/Core.lean:763)
     def bne(inst, a2, b)
       !inst.beq.(a2, b)

@@ -1,4 +1,5 @@
 import Leanto.Attr
+import Leanto.Impl
 import Leanto.IR
 import Leanto.Lower
 import Leanto.Backend.TS

@@ -40,10 +40,11 @@ namespace Fixtures.Unsupported
   return s.toList
 
 structure Key where
-  a : Nat
+  a : List Nat
   deriving BEq, Hashable
 
-/-- Generated maps compare keys by value: only builtin key types. -/
+/-- Generated maps compare keys by value: builtin key types, and pairs,
+structures and enums of them (not lists). -/
 @[leanto] def keyed (m : Std.HashMap Key Nat) : Nat := m.size
 
 end Fixtures.Unsupported

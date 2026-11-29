@@ -56,6 +56,36 @@ fn ch(a: &[Value], i: usize) -> char {
     arg(a, i).chars().next().expect("a character")
 }
 
+impl<T: ToJson> ToJson for Option<T> {
+    fn json(&self) -> Value {
+        self.as_ref().map_or(Value::Null, ToJson::json)
+    }
+}
+
+/// `[[k, v], …]` as a list of `(Int, Nat)` pairs.
+fn pairs(a: &[Value], i: usize) -> List<(Int, Nat)> {
+    a[i].as_array()
+        .unwrap_or_else(|| panic!("argument {i} is not a list"))
+        .iter()
+        .map(|p| {
+            let kv = p.as_array().expect("a pair");
+            (int(kv[0].as_str().expect("a key")), nat(kv[1].as_str().expect("a value")))
+        })
+        .collect()
+}
+
+/// `[[s, n], …]` as a list of `(String, Nat)` pairs.
+fn strs_nats(a: &[Value], i: usize) -> List<(String, Nat)> {
+    a[i].as_array()
+        .unwrap_or_else(|| panic!("argument {i} is not a list"))
+        .iter()
+        .map(|p| {
+            let kv = p.as_array().expect("a pair");
+            (kv[0].as_str().expect("a string").to_string(), nat(kv[1].as_str().expect("a value")))
+        })
+        .collect()
+}
+
 impl<T: ToJson> ToJson for List<T> {
     fn json(&self) -> Value {
         Value::Array(self.iter().map(ToJson::json).collect())
@@ -174,6 +204,10 @@ fn run(f: &str, a: &[Value]) -> Option<Value> {
         "distinctChars" => sem::distinct_chars(arg(a, 0).to_string()).json(),
         "foldrOps" => sem::foldr_ops(nats(0)).json(),
         "idxOps" => sem::idx_ops(list(a, 0, int)).json(),
+        "setAlgebra" => sem::set_algebra(list(a, 0, int), list(a, 1, int)).json(),
+        "mapAlgebra" => sem::map_algebra(pairs(a, 0), pairs(a, 1)).json(),
+        "orderFree" => sem::order_free(list(a, 0, int), strs_nats(a, 1)).json(),
+        "valueKeys" => sem::value_keys(pairs(a, 0), strs_nats(a, 1)).json(),
         _ => return None,
     };
     Some(r)

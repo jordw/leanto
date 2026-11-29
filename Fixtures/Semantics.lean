@@ -175,6 +175,84 @@ the order of the elements. -/
     seen := seen.insert c
   return (seen.size, seen.contains 'a')
 
+/-! ## Set and map algebra
+
+The order-independent `Std.HashSet`/`HashMap` operations: union, intersection,
+difference, `filter`, `all`, `any`, `==`, `ofList` and `insertMany`. Results
+are read back through `contains`/`get?` on probe keys and `size`, never in
+the table's own order. -/
+
+/-- `(size, membership of each probe)`: a set observed without its order. -/
+def observe (probe : List Int) (u : Std.HashSet Int) : Nat × List Bool :=
+  (u.size, probe.map u.contains)
+
+@[leanto] def setAlgebra (xs ys : List Int) :
+    List (Nat × List Bool) × Bool × Bool × Bool × Bool × Bool :=
+  let s := Std.HashSet.ofList xs
+  let t : Std.HashSet Int := ({} : Std.HashSet Int).insertMany ys
+  let probe := xs ++ ys ++ [0, 1]
+  ([observe probe (s ∪ t), observe probe (s ∩ t), observe probe (s \ t),
+    observe probe (s.filter (· % 2 == 0)), observe probe (t.insertMany xs.toArray),
+    observe probe (Std.HashSet.ofArray ys.toArray)],
+   s.all (· > 0), s.any t.contains, s == t, (s ∪ t) == (t ∪ s), (s \ t).isEmpty)
+
+/-- `(size, value at each probe key)`: a map observed without its order. On a
+key in both maps, `∪` keeps the second map's value and `∩` the first's;
+`ofList` and `insertMany` keep the last value. -/
+def observeMap (probe : List Int) (u : Std.HashMap Int Nat) : Nat × List (Option Nat) :=
+  (u.size, probe.map u.get?)
+
+@[leanto] def mapAlgebra (xs ys : List (Int × Nat)) : List (Nat × List (Option Nat)) × Bool × Bool :=
+  let m := Std.HashMap.ofList xs
+  let n := ({} : Std.HashMap Int Nat).insertMany ys
+  let probe := xs.map (·.1) ++ ys.map (·.1) ++ [0, 1]
+  ([observeMap probe (m ∪ n), observeMap probe (m ∩ n), observeMap probe (m \ n),
+    observeMap probe (m.filter fun k v => k % 2 == 0 || v > 5), observeMap probe (n.insertMany xs.toArray)],
+   m.all fun k v => k ≥ 0 && v > 0, m.any fun k v => n.get? k == some v)
+
+/-! ### Structures, pairs and enums as keys
+
+Compared by value in every target, whatever object holds them: the probes
+below are built afresh, and equal points are inserted twice. -/
+
+@[leanto] structure Pt where
+  x : Int
+  y : Nat
+  deriving BEq, Hashable
+
+@[leanto] inductive Suit where
+  | hearts | spades
+  deriving BEq, Hashable
+
+@[leanto] def valueKeys (ps : List (Int × Nat)) (qs : List (String × Nat)) :
+    List Bool × Nat × Nat × List Nat × Bool × Nat :=
+  let pts : Std.HashSet Pt := Std.HashSet.ofList (ps.map fun (x, y) => ⟨x, y⟩)
+  let pairs : Std.HashSet (String × Nat) := Std.HashSet.ofList qs
+  let pairs2 := pairs.erase ("a", 1)
+  let m : Std.HashMap (String × Nat) Nat := qs.foldl (fun m q => m.insert q (q.2 + 1)) {}
+  let m := m.erase ("b", 2)
+  let suits : Std.HashMap Suit Nat := (({} : Std.HashMap Suit Nat).insert .hearts 1).insert .spades 2
+  let suits := suits.insert .hearts 3
+  (ps.map (fun (x, y) => pts.contains ⟨x, y⟩) ++ ps.map (fun (x, y) => pts.contains ⟨x, y + 1⟩) ++
+     qs.map (pairs2.contains ·),
+   pts.size, (pairs ∪ pairs2).size, qs.map (m.getD · 0) ++ [suits.getD .hearts 0, suits.getD .spades 0],
+   pairs2 == pairs, (pts.filter (·.x > 0)).size)
+
+/-! ### Iteration whose order cannot matter
+
+`toList`, `keys`, `values` whose result only reaches `HashSet.ofList`,
+`length`, `any`, `all` or `contains`, possibly through `map` and `filter`. -/
+
+@[leanto] def orderFree (xs : List Int) (ps : List (String × Nat)) :
+    Nat × Bool × Bool × List Bool × Nat × Nat × Bool :=
+  let s := Std.HashSet.ofList xs
+  let m : Std.HashMap String Nat := Std.HashMap.ofList ps
+  let doubled := Std.HashSet.ofList (s.toList.map (· * 2))
+  let big := Std.HashSet.ofList ((m.toList.filter (·.2 > 1)).map (·.1))
+  (s.toList.length, s.toList.any (· > 3), m.values.all (· > 0),
+   (xs ++ [0, 2, 4, 8]).map doubled.contains, big.size, (Std.HashSet.ofList m.keys).size,
+   m.keys.contains "b")
+
 /-! ## Library functions mapped natively
 
 Written over `Id` monads (`Array.mapIdxM`) or with `Type u` arguments

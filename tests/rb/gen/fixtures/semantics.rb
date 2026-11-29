@@ -16,11 +16,15 @@ require_relative "../init/data/string/bootstrap"
 
 module Fixtures
   module Semantics
+    Pt = ::Data.define(:x, :y)
+
+    Suit = %i[hearts spades].freeze
+
     Color = %i[red green blue].freeze
 
     module_function
 
-    # Lean: `List.foldl._at_.Fixtures.Semantics.captureLoop.spec_1` (Fixtures/Semantics.lean:208)
+    # Lean: `List.foldl._at_.Fixtures.Semantics.captureLoop.spec_1` (Fixtures/Semantics.lean:286)
     def capture_loop_foldl(x, x2)
       i = 0
       while true
@@ -34,7 +38,7 @@ module Fixtures
       end
     end
 
-    # Lean: `List.forIn'.loop._at_.Fixtures.Semantics.captureLoop.spec_2` (Fixtures/Semantics.lean:208)
+    # Lean: `List.forIn'.loop._at_.Fixtures.Semantics.captureLoop.spec_2` (Fixtures/Semantics.lean:286)
     def capture_loop_for_in_loop(xs, _as2, as_, b)
       i = 0
       while true
@@ -48,7 +52,7 @@ module Fixtures
       end
     end
 
-    # Lean: `List.forIn'.loop._at_.Fixtures.Semantics.closures.spec_0` (Fixtures/Semantics.lean:215)
+    # Lean: `List.forIn'.loop._at_.Fixtures.Semantics.closures.spec_0` (Fixtures/Semantics.lean:293)
     def closures_for_in_loop(_as2, as_, b)
       i = 0
       loop do
@@ -77,7 +81,7 @@ module Fixtures
       end
     end
 
-    # Lean: `List.forIn'.loop._at_.Fixtures.Semantics.selfRefs.spec_1` (Fixtures/Semantics.lean:224)
+    # Lean: `List.forIn'.loop._at_.Fixtures.Semantics.selfRefs.spec_1` (Fixtures/Semantics.lean:302)
     def self_refs_for_in_loop(as2, as_, b)
       if as_.empty?
         b
@@ -88,7 +92,7 @@ module Fixtures
       end
     end
 
-    # Lean: `List.mapTR.loop._at_.Fixtures.Semantics.captureLoop.spec_0` (Fixtures/Semantics.lean:208)
+    # Lean: `List.mapTR.loop._at_.Fixtures.Semantics.captureLoop.spec_0` (Fixtures/Semantics.lean:286)
     def capture_loop_map_tr_loop(y, a, a2, a3)
       i = 0
       while true
@@ -102,7 +106,7 @@ module Fixtures
       end
     end
 
-    # Lean: `List.mapTR.loop._at_.Fixtures.Semantics.closures.spec_1` (Fixtures/Semantics.lean:215)
+    # Lean: `List.mapTR.loop._at_.Fixtures.Semantics.closures.spec_1` (Fixtures/Semantics.lean:293)
     def closures_map_tr_loop(a, a2)
       i = 0
       while true
@@ -116,7 +120,7 @@ module Fixtures
       end
     end
 
-    # Lean: `List.mapTR.loop._at_.Fixtures.Semantics.selfRefs.spec_0` (Fixtures/Semantics.lean:224)
+    # Lean: `List.mapTR.loop._at_.Fixtures.Semantics.selfRefs.spec_0` (Fixtures/Semantics.lean:302)
     def self_refs_map_tr_loop(a, a2)
       i = 0
       while true
@@ -421,19 +425,105 @@ module Fixtures
       [Leanto::Rt.map_size(x7), Leanto::Rt.map_contains(x7, "a")]
     end
 
-    # Lean: `Fixtures.Semantics.foldrOps` (Fixtures/Semantics.lean:183)
+    # Lean: `Fixtures.Semantics.observe` (Fixtures/Semantics.lean:185)
+    def observe(probe, u)
+      [Leanto::Rt.map_size(u), probe.map { |a| Leanto::Rt.map_contains(u, a) }]
+    end
+
+    # Lean: `Fixtures.Semantics.setAlgebra` (Fixtures/Semantics.lean:189)
+    def set_algebra(xs, ys)
+      s = Leanto::Rt.set_of_list(xs)
+      x3 = Leanto::Rt.map_empty()
+      t = Leanto::Rt.set_insert_many(x3, ys)
+      x6 = 0
+      probe = Init::Data::List::Basic.list_append_tr(Init::Data::List::Basic.list_append_tr(xs, ys), [x6, *[1, *[]]])
+      x19 = Leanto::Rt.map_union(s, t)
+      x23 = Leanto::Rt.map_diff(s, t)
+      [[observe(probe, x19), *[observe(probe, Leanto::Rt.map_inter(s, t)), *[observe(probe, x23), *[observe(probe, Leanto::Rt.set_filter(->(x9) { Leanto::Rt.int_mod(x9, 2) == x6 }, s)), *[observe(probe, Leanto::Rt.set_insert_many(t, xs)), *[observe(probe, Leanto::Rt.set_of_list(ys)), *[]]]]]]], [Leanto::Rt.set_all(s, ->(x7) { x6 < x7 }), [Leanto::Rt.set_any(s, ->(a) { Leanto::Rt.map_contains(t, a) }), [Leanto::Rt.set_eq(s, t), [Leanto::Rt.set_eq(x19, Leanto::Rt.map_union(t, s)), Leanto::Rt.map_is_empty(x23)]]]]]
+    end
+
+    # Lean: `Fixtures.Semantics.observeMap` (Fixtures/Semantics.lean:199)
+    def observe_map(probe, u)
+      [Leanto::Rt.map_size(u), probe.map { |a| Leanto::Rt.map_get(u, a) }]
+    end
+
+    # Lean: `Fixtures.Semantics.mapAlgebra` (Fixtures/Semantics.lean:205)
+    def map_algebra(xs, ys)
+      f = ->(x) { x[0] }
+      m = Leanto::Rt.map_of_list(xs)
+      x5 = Leanto::Rt.map_empty()
+      n = Leanto::Rt.map_insert_many(x5, ys)
+      x15 = 0
+      probe = Init::Data::List::Basic.list_append_tr(Init::Data::List::Basic.list_append_tr(xs.map(&f), ys.map(&f)), [x15, *[1, *[]]])
+      [[observe_map(probe, Leanto::Rt.map_union(m, n)), *[observe_map(probe, Leanto::Rt.map_inter(m, n)), *[observe_map(probe, Leanto::Rt.map_diff(m, n)), *[observe_map(probe, Leanto::Rt.map_filter(->(k3, v3) {
+        x21 = Leanto::Rt.int_mod(k3, 2) == x15
+        if x21
+          x21
+        else
+          5 < v3
+        end
+      }, m)), *[observe_map(probe, Leanto::Rt.map_insert_many(n, xs)), *[]]]]]], [Leanto::Rt.map_all(m, ->(k2, v2) {
+        x16 = x15 <= k2
+        if x16
+          0 < v2
+        else
+          x16
+        end
+      }), Leanto::Rt.map_any(m, ->(k, v) { Init::Core.inst_b_eq_option_beq(Init::Prelude.inst_b_eq_of_decidable_eq(->(a, b) { a == b }), Leanto::Rt.map_get(n, k), v) })]]
+    end
+
+    # Lean: `Fixtures.Semantics.valueKeys` (Fixtures/Semantics.lean:227)
+    def value_keys(ps, qs)
+      pts = Leanto::Rt.set_of_list(ps.map(&->(x) {
+        fst = x[0]
+        snd = x[1]
+        Pt.new(x: fst, y: snd)
+      }))
+      pairs = Leanto::Rt.set_of_list(qs)
+      pairs2 = Leanto::Rt.map_erase(pairs, ["a", 1])
+      x22 = Leanto::Rt.map_empty()
+      m2 = qs.reduce(x22) { |m, q| Leanto::Rt.map_insert(m, q, q[1] + 1) }
+      m3 = Leanto::Rt.map_erase(m2, ["b", 2])
+      x31 = Leanto::Rt.map_empty()
+      x32 = :hearts
+      x34 = :spades
+      suits = Leanto::Rt.map_insert(Leanto::Rt.map_insert(x31, x32, 1), x34, 2)
+      suits2 = Leanto::Rt.map_insert(suits, x32, 3)
+      [Init::Data::List::Basic.list_append_tr(Init::Data::List::Basic.list_append_tr(ps.map(&->(x4) {
+        fst2 = x4[0]
+        snd2 = x4[1]
+        Leanto::Rt.map_contains(pts, Pt.new(x: fst2, y: snd2))
+      }), ps.map(&->(x13) {
+        fst3 = x13[0]
+        snd3 = x13[1]
+        Leanto::Rt.map_contains(pts, Pt.new(x: fst3, y: snd3 + 1))
+      })), qs.map { |x18| Leanto::Rt.map_contains(pairs2, x18) }), [Leanto::Rt.map_size(pts), [Leanto::Rt.map_size(Leanto::Rt.map_union(pairs, pairs2)), [Init::Data::List::Basic.list_append_tr(qs.map { |x26| Leanto::Rt.map_get_d(m3, x26, 0) }, [Leanto::Rt.map_get_d(suits2, x32, 0), *[Leanto::Rt.map_get_d(suits2, x34, 0), *[]]]), [Leanto::Rt.set_eq(pairs2, pairs), Leanto::Rt.map_size(Leanto::Rt.set_filter(->(x46) { 0 < x46.x }, pts))]]]]]
+    end
+
+    # Lean: `Fixtures.Semantics.orderFree` (Fixtures/Semantics.lean:246)
+    def order_free(xs, ps)
+      s = Leanto::Rt.set_of_list(xs)
+      m = Leanto::Rt.map_of_list(ps)
+      x18 = Leanto::Rt.map_keys(s)
+      doubled = Leanto::Rt.set_of_list(x18.map { |x| x * 2 })
+      big = Leanto::Rt.set_of_list(Leanto::Rt.map_to_list(m).select { |x7| 1 < x7[1] }.map { |x5| x5[0] })
+      x44 = Leanto::Rt.map_keys(m)
+      [x18.length, [x18.any? { |x11| 3 < x11 }, [Leanto::Rt.map_values(m).all? { |x15| 0 < x15 }, [Init::Data::List::Basic.list_append_tr(xs, [0, *[2, *[4, *[8, *[]]]]]).map { |a| Leanto::Rt.map_contains(doubled, a) }, [Leanto::Rt.map_size(big), [Leanto::Rt.map_size(Leanto::Rt.set_of_list(x44)), x44.include?("b")]]]]]]
+    end
+
+    # Lean: `Fixtures.Semantics.foldrOps` (Fixtures/Semantics.lean:261)
     def foldr_ops(xs)
       [Leanto::Rt.list_foldr(->(x, acc) { Init::Data::List::Basic.list_append_tr(acc, [x, *[]]) }, [], xs), Leanto::Rt.list_foldr(->(x5, acc2) { Leanto::Rt.nat_sub(x5, acc2) }, 0, xs)]
     end
 
-    # Lean: `Fixtures.Semantics.idxOps` (Fixtures/Semantics.lean:187)
+    # Lean: `Fixtures.Semantics.idxOps` (Fixtures/Semantics.lean:265)
     def idx_ops(a)
       x3 = Init::Data::Int::Basic.inst_nat_cast_int()
       x8 = a
       [Leanto::Rt.list_map_idx(->(i2, x4) { x4 * Init::Data::Cast.nat_cast(x3, i2) }, a), [Leanto::Rt.list_zip_idx(x8, 0), [Leanto::Rt.list_zip_idx(a, 5), Leanto::Rt.list_map_idx(->(i, _x) { i * i }, x8)]]]
     end
 
-    # Lean: `Fixtures.Semantics.pick` (Fixtures/Semantics.lean:195)
+    # Lean: `Fixtures.Semantics.pick` (Fixtures/Semantics.lean:273)
     def pick(c, n)
       case c
       when :red
@@ -446,7 +536,7 @@ module Fixtures
       y * y + y
     end
 
-    # Lean: `Fixtures.Semantics.swapLoop` (Fixtures/Semantics.lean:203)
+    # Lean: `Fixtures.Semantics.swapLoop` (Fixtures/Semantics.lean:281)
     def swap_loop(x, x2, x3)
       while true
         if x == 0
@@ -459,26 +549,26 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Semantics.captureLoop` (Fixtures/Semantics.lean:208)
+    # Lean: `Fixtures.Semantics.captureLoop` (Fixtures/Semantics.lean:286)
     def capture_loop(xs)
       acc = 1
       capture_loop_for_in_loop(xs, xs, xs, acc)
     end
 
-    # Lean: `Fixtures.Semantics.closures` (Fixtures/Semantics.lean:215)
+    # Lean: `Fixtures.Semantics.closures` (Fixtures/Semantics.lean:293)
     def closures(xs)
       acc = 0
       fs = []
       closures_map_tr_loop(closures_for_in_loop(xs, xs, [acc, fs])[1], [])
     end
 
-    # Lean: `Fixtures.Semantics.selfRefs` (Fixtures/Semantics.lean:224)
+    # Lean: `Fixtures.Semantics.selfRefs` (Fixtures/Semantics.lean:302)
     def self_refs(xs)
       fs = []
       closures_map_tr_loop(self_refs_for_in_loop(xs, xs, fs), [])
     end
 
-    # Lean: `Fixtures.Semantics.addersOf` (Fixtures/Semantics.lean:231)
+    # Lean: `Fixtures.Semantics.addersOf` (Fixtures/Semantics.lean:309)
     def adders_of(x, x2)
       i = 0
       loop do
@@ -492,7 +582,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Semantics.pickersOf` (Fixtures/Semantics.lean:237)
+    # Lean: `Fixtures.Semantics.pickersOf` (Fixtures/Semantics.lean:315)
     def pickers_of(x, x2)
       i = 0
       loop do
@@ -513,17 +603,17 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Semantics.applyAll` (Fixtures/Semantics.lean:244)
+    # Lean: `Fixtures.Semantics.applyAll` (Fixtures/Semantics.lean:322)
     def apply_all(fs, y)
       fs.map { |x| x.(y) }
     end
 
-    # Lean: `Fixtures.Semantics.adders` (Fixtures/Semantics.lean:246)
+    # Lean: `Fixtures.Semantics.adders` (Fixtures/Semantics.lean:324)
     def adders(xs, y)
       apply_all(adders_of(xs, []), y)
     end
 
-    # Lean: `Fixtures.Semantics.pickers` (Fixtures/Semantics.lean:249)
+    # Lean: `Fixtures.Semantics.pickers` (Fixtures/Semantics.lean:327)
     def pickers(xs, y)
       apply_all(pickers_of(xs, []), y)
     end

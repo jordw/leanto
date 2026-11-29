@@ -8,6 +8,18 @@ import (
 	"leanto.gen/rt"
 )
 
+// ArrayAppendListFoldl is Lean's `List.foldl._at_.Array.appendList.spec_0` (Init/Data/Array/Basic.lean:1524).
+func ArrayAppendListFoldl[A any](x []A, x2 []A) []A {
+	i := 0
+	for {
+		if i >= len(x2) {
+			return x
+		}
+		head := x2[i]
+		x, i = rt.Push(x, head), i+1
+	}
+}
+
 // ArrayInstInhabited is Lean's `Array.instInhabited` (Init/Data/Array/Basic.lean:301).
 func ArrayInstInhabited[A any]() prelude.Inhabited[[]A] {
 	return prelude.Inhabited[[]A]{Default: nil}

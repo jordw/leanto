@@ -21,10 +21,13 @@ const cases: Case[] = JSON.parse(
 const nat = (v: Json | undefined): bigint => BigInt(v as string);
 const nats = (v: Json | undefined): bigint[] => (v as string[]).map((s) => BigInt(s));
 
+const pairs = (v: Json | undefined): (readonly [bigint, bigint])[] =>
+  (v as string[][]).map(([k, x]) => [BigInt(k!), BigInt(x!)] as const);
+
 /** Encodes a generated value back into the vectors' JSON form. */
 function enc(v: unknown): Json {
   if (typeof v === "bigint") return String(v);
-  if (typeof v === "boolean" || typeof v === "string") return v;
+  if (typeof v === "boolean" || typeof v === "string" || v === null) return v;
   if (Array.isArray(v)) return v.map(enc);
   throw new Error(`cannot encode ${String(v)}`);
 }
@@ -104,6 +107,12 @@ const fns: Record<string, (a: Json[]) => Json> = {
   distinctChars: (a) => flat(S.distinctChars(a[0] as string), 2),
   foldrOps: (a) => flat(S.foldrOps(nats(a[0])), 2),
   idxOps: (a) => flat(S.idxOps(nats(a[0])), 4),
+  setAlgebra: (a) => flat(S.setAlgebra(nats(a[0]), nats(a[1])), 6),
+  mapAlgebra: (a) => flat(S.mapAlgebra(pairs(a[0]), pairs(a[1])), 3),
+  orderFree: (a) => flat(S.orderFree(nats(a[0]),
+    (a[1] as string[][]).map(([k, x]) => [k!, BigInt(x!)] as const)), 7),
+  valueKeys: (a) => flat(S.valueKeys(pairs(a[0]),
+    (a[1] as string[][]).map(([k, x]) => [k!, BigInt(x!)] as const)), 6),
 };
 
 test("every vector of tests/vectors/semantics.json matches Lean", () => {

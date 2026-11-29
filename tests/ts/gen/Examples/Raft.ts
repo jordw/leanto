@@ -295,7 +295,7 @@ export function startElection(n: Node): readonly [Node, readonly Packet[]] {
   const x = n.id;
   const x2 = n.peers;
   const x5 = n.currentTerm + 1n;
-  const x13 = [x, ...[]];
+  const x13 = [x];
   const n2: Node = { id: x, peers: x2, currentTerm: x5, votedFor: x, log: n.log, role: "candidate", commitIndex: n.commitIndex, leader: null, heard: false, votes: x13, nextIndex: n.nextIndex, matchIndex: n.matchIndex };
   if (quorum(n2) <= BigInt(x13.length)) {
     return becomeLeader(n2);
@@ -352,9 +352,9 @@ export function onRequestVote(n: Node, src: bigint, term: bigint, lastIndex: big
   }
   const x13 = y3;
   if (x13) {
-    return [{ ...n, currentTerm: x10, votedFor: src, heard: true }, [send(n, src, { tag: "vote", term: x10, granted: true }), ...[]]] as const;
+    return [{ ...n, currentTerm: x10, votedFor: src, heard: true }, [send(n, src, { tag: "vote", term: x10, granted: true })]] as const;
   } else {
-    return [n, [send(n, src, { tag: "vote", term: x10, granted: x13 }), ...[]]] as const;
+    return [n, [send(n, src, { tag: "vote", term: x10, granted: x13 })]] as const;
   }
 }
 
@@ -403,7 +403,7 @@ export function onAppendEntries(n: Node, src: bigint, term: bigint, prevIndex: b
   const x = n.currentTerm;
   const x2 = term < x;
   if (x2) {
-    return [n, [send(n, src, { tag: "appendReply", term: x, success: false, index: 0n }), ...[]]] as const;
+    return [n, [send(n, src, { tag: "appendReply", term: x, success: false, index: 0n })]] as const;
   } else {
     const x10 = n.id;
     const x11 = n.peers;
@@ -446,9 +446,9 @@ export function onAppendEntries(n: Node, src: bigint, term: bigint, prevIndex: b
         y3 = x15;
       }
       const n3: Node = { id: x10, peers: x11, currentTerm: x, votedFor: x12, log: mergeEntries(x13, prevIndex, entries), role: x14, commitIndex: y3, leader: x16, heard: true, votes: x18, nextIndex: x19, matchIndex: x20 };
-      return [n3, [send(n3, src, { tag: "appendReply", term: x, success: true, index: last }), ...[]]] as const;
+      return [n3, [send(n3, src, { tag: "appendReply", term: x, success: true, index: last })]] as const;
     }
-    return [n2, [send(n2, src, { tag: "appendReply", term: x, success: x2, index: y }), ...[]]] as const;
+    return [n2, [send(n2, src, { tag: "appendReply", term: x, success: x2, index: y })]] as const;
   }
 }
 
@@ -502,7 +502,7 @@ export function onAppendReply(n: Node, src: bigint, term: bigint, success: boole
       y4 = 1n;
     }
     const n3: Node = { ...n, role: x2, nextIndex: rt.mapInsert(x39, src, y4) };
-    return [n3, [appendFor(n3, src), ...[]]] as const;
+    return [n3, [appendFor(n3, src)]] as const;
   }
 }
 

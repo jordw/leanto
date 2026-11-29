@@ -192,6 +192,7 @@ def binOps : List (String × String × Nat × Bool) := [
   -- a `Char` is a string of one code point; Ruby compares strings by their
   -- UTF-8 bytes, which orders them by code point
   ("char_lt", "<", 10, true), ("char_le", "<=", 10, true), ("string_push", "+", 14, false),
+  ("string_lt", "<", 10, true),
   ("nat_lt", "<", 10, true), ("nat_le", "<=", 10, true),
   ("int_add", "+", 14, false), ("int_sub", "-", 14, false), ("int_mul", "*", 15, false),
   ("int_lt", "<", 10, true), ("int_le", "<=", 10, true),

@@ -2,7 +2,7 @@
 
 use crate::rt::Nat;
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct StdLegacyRange {
     pub start: Nat,
     pub stop: Nat,

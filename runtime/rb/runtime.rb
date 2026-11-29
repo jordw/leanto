@@ -137,6 +137,45 @@ module Leanto
 
     def map_modify(m, k, f) = m.key?(k) ? map_insert(m, k, f.(m[k])) : m
 
+    # `m₁ ∪ m₂`: on a key in both, the value from `m₂`.
+    def map_union(a, b) = b.empty? ? a : a.merge(b).freeze
+
+    # `m₁ ∩ m₂` and `m₁ \ m₂`: the entries of `m₁` whose key is (not) in `m₂`.
+    def map_inter(a, b) = a.select { |k, _| b.key?(k) }.freeze
+
+    def map_diff(a, b) = a.reject { |k, _| b.key?(k) }.freeze
+
+    def map_filter(f, m) = m.select { |k, v| f.(k, v) }.freeze
+
+    def map_all(m, f) = m.all? { |k, v| f.(k, v) }
+
+    def map_any(m, f) = m.any? { |k, v| f.(k, v) }
+
+    # `HashMap.ofList`/`insertMany`: on a repeated key, the last value.
+    def map_of_list(kvs) = map_insert_many({}, kvs)
+
+    def map_insert_many(m, kvs) = kvs.empty? ? m : m.merge(kvs.to_h).freeze
+
+    # `Std.HashSet α` is a Hash from `α` to nil.
+    def set_filter(p, m) = m.select { |k, _| p.(k) }.freeze
+
+    def set_all(m, p) = m.each_key.all? { |k| p.(k) }
+
+    def set_any(m, p) = m.each_key.any? { |k| p.(k) }
+
+    def set_of_list(xs) = set_insert_many({}, xs)
+
+    def set_insert_many(m, xs) = xs.empty? ? m : m.merge(xs.to_h { |x| [x, nil] }).freeze
+
+    def set_eq(a, b) = a.size == b.size && a.each_key.all? { |k| b.key?(k) }
+
+    # The entries in Ruby's order: only used where Lean's order cannot matter.
+    def map_keys(m) = m.keys.freeze
+
+    def map_to_list(m) = m.to_a.freeze
+
+    def map_values(m) = m.values.freeze
+
     # `Array` functions with a `start`/`stop` range: `stop` is clamped to the
     # size, and an empty range does nothing.
     def array_range(xs, start, stop) = start < [stop, xs.length].min ? xs[start...[stop, xs.length].min] : []

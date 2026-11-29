@@ -8,13 +8,13 @@ use crate::init::data::array::basic::array_is_eqv_aux;
 use crate::init::data::list::basic_aux::list_get_d;
 use crate::init::data::range::basic::StdLegacyRange;
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Entry {
     pub term: Nat,
     pub cmd: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Msg {
     RequestVote { term: Nat, last_index: Nat, last_term: Nat },
     Vote { term: Nat, granted: bool },
@@ -22,21 +22,21 @@ pub enum Msg {
     AppendReply { term: Nat, success: bool, index: Nat },
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Packet {
     pub src: Nat,
     pub dst: Nat,
     pub msg: Msg,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Role {
     Follower,
     Candidate,
     Leader,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Node {
     pub id: Nat,
     pub peers: List<Nat>,
@@ -52,7 +52,7 @@ pub struct Node {
     pub match_index: Map<Nat, Nat>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Event {
     ElectionTimeout,
     Heartbeat,
@@ -60,7 +60,7 @@ pub enum Event {
     Recv { p: Packet },
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Config {
     pub size: Nat,
     pub timeout_pct: Nat,
@@ -72,7 +72,7 @@ pub struct Config {
     pub dup_pct: Nat,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Cluster {
     pub nodes: List<Node>,
     pub inflight: List<Packet>,

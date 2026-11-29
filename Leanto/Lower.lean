@@ -1,6 +1,7 @@
 import Lean
 import Leanto.Attr
 import Leanto.IR
+import Leanto.Impl
 import Leanto.Lcnf
 
 /-!
@@ -40,6 +41,8 @@ def prims : List (Name × String) := [
   (``List.get!Internal, "list_get_bang"), (``Array.get!Internal, "list_get_bang"),
   (``Array.set!, "array_set"), (``Array.setIfInBounds, "array_set"),
   (``String.decEq, "string_eq"), (``instDecidableEqString, "string_eq"),
+  -- lexicographic by code point
+  (``String.decidableLT, "string_lt"),
   (``and, "bool_and"), (``or, "bool_or"), (``not, "bool_not"),
   (``Bool.Internal.and, "bool_and"), (``Bool.Internal.or, "bool_or"), (``Bool.Internal.not, "bool_not"),
   (``instDecidableEqBool, "bool_eq"), (``Bool.decEq, "bool_eq"),
@@ -145,6 +148,34 @@ reproduce. -/
 /-- Key types of a native map. -/
 def mapKeyTypes : List Name := [``Nat, ``Int, ``String, ``Char, ``Bool, ``UInt8, ``UInt16, ``UInt32, ``UInt64]
 
+/-- Can values of `k` be keys of a native map? The builtin key types, and
+pairs, structures and enums built from them: every target compares those by
+value (TS through `rt.ValueMap`, Rust through derived `Ord`). The map's
+`BEq` must then be structural equality, as `deriving BEq` gives (and `Hashable`
+is not used). -/
+partial def isValueKey (env : Environment) (k : Expr) (fuel : Nat := 8) : Bool :=
+  match fuel, k.getAppFn.constName? with
+  | 0, _ | _, none => false
+  | fuel + 1, some n =>
+    if mapKeyTypes.contains n then true
+    else if n == ``Prod then k.getAppArgs.all (isValueKey env · fuel)
+    else match env.find? n with
+      | some (.inductInfo iv) =>
+        !iv.isRec && iv.numIndices == 0 && iv.numParams == 0 && !iv.ctors.isEmpty &&
+        iv.ctors.all fun c => match env.find? c with
+          | some (.ctorInfo cv) =>
+            -- an enum constructor, or the one constructor of a structure
+            cv.numFields == 0 || (iv.ctors.length == 1 &&
+              (fieldTypes cv.type).all (isValueKey env · fuel))
+          | _ => false
+      -- an abbreviation (`abbrev ReplicaId := Nat`)
+      | some (.defnInfo dv) => k.getAppArgs.isEmpty && isValueKey env dv.value fuel
+      | _ => false
+where
+  fieldTypes : Expr → List Expr
+    | .forallE _ d b _ => if b.hasLooseBVars then [mkConst `«dependent»] else d :: fieldTypes b
+    | _ => []
+
 /-- `Std.HashMap` operations with a native primitive. -/
 def mapPrims : List (Name × String) := [
   (``Std.HashMap.insert, "map_insert"), (``Std.HashMap.get?, "map_get"),
@@ -152,6 +183,13 @@ def mapPrims : List (Name × String) := [
   (``Std.HashMap.erase, "map_erase"), (``Std.HashMap.size, "map_size"),
   (``Std.HashMap.isEmpty, "map_is_empty"), (``Std.HashMap.insertIfNew, "map_insert_if_new"),
   (``Std.HashMap.alter, "map_alter"), (``Std.HashMap.modify, "map_modify"),
+  -- order-independent bulk operations (`∪` keeps `m₂`'s value, `∩` and `\`
+  -- keep `m₁`'s entries; `ofList`/`insertMany` keep the last value)
+  (``Std.HashMap.union, "map_union"), (``Std.HashMap.inter, "map_inter"),
+  (``Std.HashMap.diff, "map_diff"), (``Std.HashMap.filter, "map_filter"),
+  (``Std.HashMap.all, "map_all"), (``Std.HashMap.any, "map_any"),
+  (``Std.HashMap.ofList, "map_of_list"), (``Std.HashMap.ofArray, "map_of_list"),
+  (``Std.HashMap.insertMany, "map_insert_many"),
   -- what the `GetElem?` and `Membership` instances (`m[k]?`, `m[k]`, `k ∈ m`)
   -- inline to; their map argument is the map itself, seen through
   -- `HashMap.inner`, `DHashMap.inner` and a `Subtype`
@@ -170,7 +208,39 @@ def setPrims : List (Name × String × Bool) := [
   (``Std.HashSet.insert, "map_insert", true), (``Std.HashSet.contains, "map_contains", false),
   (``Std.HashSet.erase, "map_erase", false), (``Std.HashSet.size, "map_size", false),
   (``Std.HashSet.isEmpty, "map_is_empty", false),
-  (``Std.HashSet.emptyWithCapacity, "map_empty", false)]
+  (``Std.HashSet.emptyWithCapacity, "map_empty", false),
+  (``Std.HashSet.union, "map_union", false), (``Std.HashSet.inter, "map_inter", false),
+  (``Std.HashSet.diff, "map_diff", false), (``Std.HashSet.filter, "set_filter", false),
+  (``Std.HashSet.all, "set_all", false), (``Std.HashSet.any, "set_any", false),
+  (``Std.HashSet.beq, "set_eq", false), (``Std.HashSet.ofList, "set_of_list", false),
+  (``Std.HashSet.ofArray, "set_of_list", false), (``Std.HashSet.insertMany, "set_insert_many", false)]
+
+/-- Bulk insertions whose collection argument may be an `Array` (`ofArray`,
+`insertMany` at `ρ := Array _`): the primitives take a list, so the array
+is converted (a no-op in the targets where both are the same). -/
+def arrayArgOps : List String := ["map_of_list", "map_insert_many", "set_of_list", "set_insert_many"]
+
+/-- The collection type of an `insertMany` call, when it is neither a `List`
+nor an `Array` (inserting from another table depends on its order). -/
+def badCollection? (n : Name) (args : Array (Arg .pure)) : Option Expr :=
+  let rho := if n == ``Std.HashSet.insertMany then args[3]?
+    else if n == ``Std.HashMap.insertMany then args[4]? else none
+  match rho with
+  | some (Arg.type t _) => if t.isAppOf ``List || t.isAppOf ``Array then none else some t
+  | _ => none
+
+/-- `xs` as a list when the call has an `Array` collection argument. -/
+def listOfCollection (n : Name) (args : Array (Arg .pure)) (vs : List IR.Expr) : List IR.Expr :=
+  -- `ρ` of `HashSet.insertMany α _ _ ρ` and `HashMap.insertMany α β _ _ ρ`
+  let rho := if n == ``Std.HashSet.insertMany then args[3]?
+    else if n == ``Std.HashMap.insertMany then args[4]? else none
+  let isArray := n == ``Std.HashMap.ofArray || n == ``Std.HashSet.ofArray ||
+    (match rho with | some (Arg.type t _) => t.isAppOf ``Array | _ => false)
+  if isArray then
+    match vs.reverse with
+    | xs :: rest => (IR.Expr.prim "array_to_list" [xs] :: rest).reverse
+    | [] => vs
+  else vs
 
 /-- `Std.HashSet` operations rejected because their result depends on the
 order of the elements. -/
@@ -182,6 +252,73 @@ order of the entries. -/
 def mapOrdered : List Name := [``Std.HashMap.toList, ``Std.HashMap.toArray, ``Std.HashMap.fold,
   ``Std.HashMap.foldM, ``Std.HashMap.keys, ``Std.HashMap.keysArray, ``Std.HashMap.values,
   ``Std.HashMap.valuesArray, ``Std.HashMap.forM, ``Std.HashMap.forIn, ``Std.HashMap.partition]
+
+/-- Iteration over a table in Lean's order, as primitives that list the
+entries in the host's order. Allowed only where the order cannot matter:
+see `orderFreeLets`. -/
+def iterOps : List (Name × String) := [
+  (``Std.HashSet.toList, "map_keys"), (``Std.HashMap.keys, "map_keys"),
+  (``Std.HashMap.toList, "map_to_list"), (``Std.HashMap.values, "map_values")]
+
+/-- List functions whose result, taken as a multiset, does not depend on the
+order of the input list's elements. -/
+def orderBlindMaps : List Name := [``List.map, ``List.mapTR, ``List.filter, ``List.filterTR,
+  ``List.filterMap, ``List.filterMapTR]
+
+/-- Consumers whose result does not depend on the order of a list. -/
+def orderBlindSinks : List Name := [``Std.HashSet.ofList, ``Std.HashSet.insertMany, ``List.length,
+  ``List.any, ``List.all, ``List.contains, ``List.elem, ``List.isEmpty]
+
+/-- The `let`s of `iterOps` in `code` whose result only flows, through
+`orderBlindMaps`, into `orderBlindSinks` (as data, not as a function): those
+can list the entries in any order. `HashSet.ofList (s.toList.map f)` is
+allowed; `s.toList` returned, matched on or folded is not. -/
+partial def orderFreeLets (code : Code .pure) : Std.HashSet FVarId := Id.run do
+  -- every `let x := c args`, and every variable used other than as an argument of one
+  let mut lets : Array (FVarId × Name × Array FVarId) := #[]
+  let mut other : Std.HashSet FVarId := {}
+  let mut todo : List (Code .pure) := [code]
+  while !todo.isEmpty do
+    let c := todo.head!
+    todo := todo.tail
+    match c with
+    | .let decl k =>
+      match decl.value with
+      | .const n _ args _ =>
+        lets := lets.push (decl.fvarId, n, args.filterMap fun | .fvar x => some x | _ => none)
+      | .fvar f args =>
+        other := (args.filterMap fun | .fvar x => some x | _ => none).foldl (·.insert ·) (other.insert f)
+      | .proj _ _ x _ => other := other.insert x
+      | _ => pure ()
+      todo := k :: todo
+    | .fun decl k | .jp decl k => todo := decl.value :: k :: todo
+    | .jmp _ args => other := (args.filterMap fun | .fvar x => some x | _ => none).foldl (·.insert ·) other
+    | .cases cs =>
+      other := other.insert cs.discr
+      todo := cs.alts.toList.map (·.getCode) ++ todo
+    | .return x => other := other.insert x
+    | _ => pure ()
+  -- the roots, and the variables derived from each through `orderBlindMaps`
+  let mut root : Std.HashMap FVarId FVarId := {}
+  for (x, n, _) in lets do
+    if (iterOps.lookup n).isSome then root := root.insert x x
+  let mut changed := true
+  while changed do
+    changed := false
+    for (x, n, args) in lets do
+      if orderBlindMaps.contains n && !root.contains x then
+        if let some r := args.findSome? (root[·]?) then
+          root := root.insert x r
+          changed := true
+  -- a root fails when anything derived from it is used another way
+  let mut bad : Std.HashSet FVarId := {}
+  for (x, r) in root.toList do
+    if other.contains x then bad := bad.insert r
+  for (_, n, args) in lets do
+    unless orderBlindMaps.contains n || orderBlindSinks.contains n do
+      for a in args do
+        if let some r := root[a]? then bad := bad.insert r
+  return root.fold (init := {}) fun acc x r => if x == r && !bad.contains r then acc.insert x else acc
 
 /-- Types that only exist inside Lean's hash table implementation. A `let` of
 one of them feeds `Std.HashMap.mk`, which only appears where `{}` (or
@@ -215,12 +352,13 @@ def typedPrims : List (Name × List Name × String) := [
   (``List.contains, [``Nat, ``Int, ``String, ``Char, ``Bool], "list_contains"),
   (``Array.contains, [``Nat, ``Int, ``String, ``Char, ``Bool], "list_contains"),
   (``List.elem, [``Nat, ``Int, ``String, ``Char, ``Bool], "list_elem")
-] ++ mapPrims.map fun (n, op) => (n, mapKeyTypes, op)
+] ++ mapPrims.map fun (n, op) => (n, [], op)  -- `[]`: any value key (`isValueKey`)
 
 /-- The typed primitive for `n` applied to `args`, if any. -/
-def typedPrimOf? (n : Name) (args : Array (Arg .pure)) : Option String := do
+def typedPrimOf? (env : Environment) (n : Name) (args : Array (Arg .pure)) : Option String := do
   let (_, tys, op) ← typedPrims.find? (·.1 == n)
   let .type t _ ← args[0]? | none
+  if tys.isEmpty then return ← if isValueKey env t then some op else none
   let some c := t.constName? | none
   if tys.contains c then some op else none
 
@@ -397,12 +535,12 @@ partial def lowerTy (fvars : Std.HashMap FVarId String) (bvars : List String) (e
     | ``Except, #[x, a] => return .except (← go x) (← go a)
     | ``Prod, #[a, b] => return .prod (← go a) (← go b)
     | ``Std.HashSet, #[k, _, _] =>
-      unless k.getAppFn.constName?.any mapKeyTypes.contains do
-        throwError "`Std.HashSet` of `{k}` is not supported yet: generated sets compare elements by value, so they must be `Nat`, `Int`, `String`, `Char`, `Bool` or `UIntN`"
+      unless isValueKey (← getEnv) k do
+        throwError "`Std.HashSet` of `{k}` is not supported yet: generated sets compare elements by value, so they must be `Nat`, `Int`, `String`, `Char`, `Bool`, `UIntN`, or pairs, structures and enums of those"
       return .map (← go k) .unit
     | ``Std.HashMap, #[k, v, _, _] =>
-      unless k.getAppFn.constName?.any mapKeyTypes.contains do
-        throwError "`Std.HashMap` with keys of type `{k}` is not supported yet: generated maps compare keys by value, so keys must be `Nat`, `Int`, `String`, `Char`, `Bool` or `UIntN`"
+      unless isValueKey (← getEnv) k do
+        throwError "`Std.HashMap` with keys of type `{k}` is not supported yet: generated maps compare keys by value, so keys must be `Nat`, `Int`, `String`, `Char`, `Bool`, `UIntN`, or pairs, structures and enums of those"
       return .map (← go k) (← go v)
     | ``lcErased, _ => throwError "proofs and propositions have no runtime type"
     | ``lcAny, _ => throwError "type depends on a value (dependent types are not supported)"
@@ -495,6 +633,14 @@ structure FnState where
   /-- Locals named after compiler temporaries (candidates for inlining). -/
   temps : Std.HashSet String := {}
   loops : Bool := false
+  /-- Lets of the literal `0`, of `String.Pos.Raw.mk 0` and of `[]`: the
+  arguments of the `String.splitOnAux s sep 0 0 0 []` that `splitOn`
+  inlines to in a do-block's stored LCNF. -/
+  zeros : Std.HashSet FVarId := {}
+  /-- `let`s of `iterOps` whose order cannot matter (`orderFreeLets`). -/
+  orderFree : Std.HashSet FVarId := {}
+  zeroPos : Std.HashSet FVarId := {}
+  nils : Std.HashSet FVarId := {}
 
 abbrev FnM := ReaderT FnCtx (StateRefT FnState M)
 
@@ -543,7 +689,11 @@ def valueArgs (args : Array (Arg .pure)) : FnM (List IR.Expr) := do
   let mut out := #[]
   for a in args do
     match a with
-    | .fvar id => unless (← get).erased.contains id do out := out.push (← varOf id)
+    | .fvar id =>
+      -- a type parameter passed on (`f α x` in a specialisation over `Type u`)
+      -- is a type argument, not a value
+      let st ← get
+      unless st.erased.contains id || st.tyVars.contains id do out := out.push (← varOf id)
     | _ => pure ()
   return out.toList
 
@@ -602,6 +752,29 @@ def applyConst (n : Name) (args : Array (Arg .pure)) (mk : List IR.Expr → IR.E
   let ret ← ty rest
   return .lambda ps.toList ret [.return_ (mk ((← valueArgs args) ++ ps.toList.map (.var ·.1)))]
 
+/-- A typed primitive or hash table operation `n args` as the primitive `op`.
+Instance arguments are dropped, even when a `let` shared with other calls
+keeps them alive; a partial application (`probe.map s.contains`) becomes a
+lambda; `withUnit` appends the `Unit` value of a set's map. -/
+def tablePrim (n : Name) (args : Array (Arg .pure)) (op : String) (withUnit := false) :
+    FnM IR.Expr := do
+  if let some t := badCollection? n args then
+    throwError "`{n}` from a `{t}` is not supported: only a `List` or an `Array` (inserting another table's elements depends on its order)"
+  let some ci := (← getEnv).find? n | return .prim op (← valueArgs args)
+  let mut insts := #[]
+  let mut ty := ci.type
+  for a in args do
+    match ty with
+    | .forallE _ _ b bi =>
+      if bi.isInstImplicit then insts := insts.push a
+      ty := b
+    | _ => pure ()
+  let instVs := (← valueArgs insts).filterMap fun | .var x => some x | _ => none
+  applyConst n args fun vs =>
+    let vs := vs.filter fun | .var x => !instVs.contains x | _ => true
+    let vs := if arrayArgOps.contains op then listOfCollection n args vs else vs
+    .prim op (if withUnit then vs ++ [.lit .unit] else vs)
+
 /-- Lower a constant application `n args`. -/
 def lowerConst (n : Name) (args : Array (Arg .pure)) : FnM IR.Expr := do
   let env ← getEnv
@@ -622,6 +795,24 @@ def lowerConst (n : Name) (args : Array (Arg .pure)) : FnM IR.Expr := do
   | ``Except.error => prim "except_error"
   | ``Array.mk => prim "array_to_list"
   | ``Char.mk => return .prim "char_of_nat" [.prim "uint32_to_nat" vargs]
+  -- `@[extern]` string functions whose Lean bodies work on UTF-8 bytes
+  | ``String.decLE => applyConst n args fun
+    | [a, b] => .prim "bool_not" [.prim "string_lt" [b, a]]
+    | vs => .prim "string_le" vs
+  | ``String.isEmpty => applyConst n args fun
+    | [a] => .prim "string_eq" [a, .lit (.str "")]
+    | vs => .prim "string_is_empty" vs
+  | ``String.splitOnAux =>
+    let st ← get
+    match args with
+    | #[.fvar str, .fvar sep, .fvar b, .fvar i, .fvar j, .fvar acc] =>
+      unless [b, i, j].all st.zeroPos.contains && st.nils.contains acc do
+        throwError "`String.splitOnAux` from a position other than the start is not supported (it works on UTF-8 byte positions)"
+      return .prim "string_split_on" [← varOf str, ← varOf sep]
+    | _ => throwError "`String.splitOnAux` is only supported as the start of `String.splitOn`"
+  | ``String.compare =>
+    ensureFn ``Leanto.Impl.stringCompare (← read).self
+    applyConst ``Leanto.Impl.stringCompare args (.call ``Leanto.Impl.stringCompare)
   -- a hash table's wrappers are the table itself (`HashSet.mk m`,
   -- `HashMap.mk m` from inlined operations); a fresh table is the empty map
   | ``Std.DHashMap.Raw.mk => return .prim "map_empty" []
@@ -642,19 +833,8 @@ def lowerConst (n : Name) (args : Array (Arg .pure)) : FnM IR.Expr := do
     let some b := vargs.head? | throwError "partial application of `Decidable.intro` is not supported"
     return b
   | _ => do
-  if let some op := typedPrimOf? n args then
-    -- instance arguments are dropped, even when a `let` shared with other
-    -- calls keeps them alive
-    let some ci := env.find? n | return .prim op vargs
-    let mut keep := #[]
-    let mut ty := ci.type
-    for a in args do
-      match ty with
-      | .forallE _ _ b bi =>
-        if !bi.isInstImplicit then keep := keep.push a
-        ty := b
-      | _ => keep := keep.push a
-    return .prim op (← valueArgs keep)
+  if let some op := typedPrimOf? env n args then
+    return ← tablePrim n args op
   if let some i := casts.lookup n then
     return ← applyConst n args fun vs => vs[i]?.getD (.lit .unit)
   -- `UInt8.toUInt32` and the other width conversions: through `Nat`
@@ -671,26 +851,16 @@ def lowerConst (n : Name) (args : Array (Arg .pure)) : FnM IR.Expr := do
   if let some (_, op, withUnit) := setPrims.find? (·.1 == n) then
     let key := args[0]?.bind fun | .type t _ => some t | _ => none
     if let some k := key then
-      unless k.getAppFn.constName?.any mapKeyTypes.contains do
-        throwError "`{n}` on elements of type `{k}` is not supported yet: generated sets compare elements by value, so they must be `Nat`, `Int`, `String`, `Char`, `Bool` or `UIntN`"
+      unless isValueKey (← getEnv) k do
+        throwError "`{n}` on elements of type `{k}` is not supported yet: generated sets compare elements by value, so they must be `Nat`, `Int`, `String`, `Char`, `Bool`, `UIntN`, or pairs, structures and enums of those"
     -- the value arguments after the instances: the set, then the element
     -- (`emptyWithCapacity`'s capacity is dropped)
     if op == "map_empty" then return .prim op []
-    let some ci := env.find? n | throwError "`{n}` not found"
-    let mut keep := #[]
-    let mut ty := ci.type
-    for a in args do
-      match ty with
-      | .forallE _ _ b bi =>
-        if !bi.isInstImplicit then keep := keep.push a
-        ty := b
-      | _ => keep := keep.push a
-    let vs ← valueArgs keep
-    return .prim op (if withUnit then vs ++ [.lit .unit] else vs)
+    return ← tablePrim n args op withUnit
   if (`Std.HashSet).isPrefixOf n then
     if setOrdered.contains n then
-      throwError "`{n}` is not supported: its result depends on the order of the set's elements, which comes from Lean's hash table layout. Keep a list of the elements alongside the set instead"
-    throwError "`{n}` has no native mapping yet; supported on `Std.HashSet`: `insert`, `contains`/`∈`, `erase`, `size`, `isEmpty`, `emptyWithCapacity`/`\{}`"
+      throwError "`{n}` is not supported: its result depends on the order of the set's elements, which comes from Lean's hash table layout. Keep a list of the elements alongside the set instead, or only use the list in ways that ignore its order (`HashSet.ofList (s.toList.map f)`, `length`, `any`, `all`, `contains`)"
+    throwError "`{n}` has no native mapping yet; supported on `Std.HashSet`: `insert`, `contains`/`∈`, `erase`, `size`, `isEmpty`, `emptyWithCapacity`/`\{}`, `∪`, `∩`, `\\`, `filter`, `all`, `any`, `==`, `ofList`, `ofArray`, `insertMany`"
   -- a compiler specialisation of a mapped map operation (`Raw₀.contains._at_
   -- ….spec_2`, in the stored LCNF of do-blocks): the instances are fixed, and
   -- the map's type was checked where it was lowered
@@ -699,11 +869,11 @@ def lowerConst (n : Name) (args : Array (Arg .pure)) : FnM IR.Expr := do
   if (`Std.HashMap).isPrefixOf n || (`Std.DHashMap).isPrefixOf n then
     let key := args[0]?.bind fun | .type t _ => some t | _ => none
     if let some k := key then
-      unless k.getAppFn.constName?.any mapKeyTypes.contains do
-        throwError "`{n}` on keys of type `{k}` is not supported yet: generated maps compare keys by value, so keys must be `Nat`, `Int`, `String`, `Char`, `Bool` or `UIntN`"
+      unless isValueKey (← getEnv) k do
+        throwError "`{n}` on keys of type `{k}` is not supported yet: generated maps compare keys by value, so keys must be `Nat`, `Int`, `String`, `Char`, `Bool`, `UIntN`, or pairs, structures and enums of those"
     if mapOrdered.contains n then
-      throwError "`{n}` is not supported: its result depends on the order of the map's entries, which comes from Lean's hash table layout. Iterate over a list of the keys instead (e.g. `peers.map (m.getD · d)`)"
-    throwError "`{n}` has no native mapping yet; supported on `Std.HashMap`: `insert`, `get?`/`m[k]?`, `getD`, `contains`/`∈`, `erase`, `size`, `isEmpty`, `insertIfNew`, `alter`, `modify`"
+      throwError "`{n}` is not supported: its result depends on the order of the map's entries, which comes from Lean's hash table layout. Iterate over a list of the keys instead (e.g. `peers.map (m.getD · d)`), or only use the list in ways that ignore its order (`HashSet.ofList (m.keys.map f)`, `length`, `any`, `all`, `contains`)"
+    throwError "`{n}` has no native mapping yet; supported on `Std.HashMap`: `insert`, `get?`/`m[k]?`, `getD`, `contains`/`∈`, `erase`, `size`, `isEmpty`, `insertIfNew`, `alter`, `modify`, `∪`, `∩`, `\\`, `filter`, `all`, `any`, `ofList`, `ofArray`, `insertMany`"
   if isExtern env n then
     throwError "`{n}` is implemented natively in Lean (`@[extern]`) and has no leanto primitive yet"
   match env.find? n with
@@ -753,6 +923,25 @@ partial def lowerCode (c : Code .pure) : FnM (List Stmt) := do
               match e with | .var v => v != p | _ => true
             return [.assign targets, .continue_]
     if (← get).erased.contains decl.fvarId then return (← lowerCode k)
+    match decl.value with
+    | .lit (.nat 0) => modify fun s => { s with zeros := s.zeros.insert decl.fvarId }
+    | .const ``List.nil _ _ _ => modify fun s => { s with nils := s.nils.insert decl.fvarId }
+    | .const c _ args _ =>
+      -- iteration whose order cannot matter: the host's order will do
+      if let some op := iterOps.lookup c then
+        if (← get).orderFree.contains decl.fvarId then
+          let some (.fvar m) := args.toList.reverse.head? | throwError "partial application of `{c}`"
+          let t ← ty decl.type
+          let n ← bind decl.fvarId decl.binderName t
+          return .let_ n t (.prim op [← varOf m]) :: (← lowerCode k)
+      if c == ``String.Pos.Raw.mk then
+        if let #[.fvar z] := args then
+          if (← get).zeros.contains z then
+            -- only ever an argument of `splitOnAux`, which drops it
+            modify fun s => { s with zeroPos := s.zeroPos.insert decl.fvarId,
+                                     erased := s.erased.insert decl.fvarId }
+            return (← lowerCode k)
+    | _ => pure ()
     match decl.value with
     | .erased =>
       modify fun s => { s with erased := s.erased.insert decl.fvarId }
@@ -990,7 +1179,12 @@ partial def lowerCases (cs : Cases .pure) : FnM (List Stmt) := do
       | _ => [(``Except.error, [some "error"]), (``Except.ok, [some "ok"])]
     let mut arms := #[]
     for (c, fs) in ctors do
+      -- in the `[]` arm the compiler may use the discriminant for `[]`
+      -- (the accumulator of an inlined `splitOn`)
+      let isNil := c == ``List.nil && !(← get).nils.contains cs.discr
+      if isNil then modify fun s => { s with nils := s.nils.insert cs.discr }
       let (binds, body) ← fieldsOf c fs
+      if isNil then modify fun s => { s with nils := s.nils.erase cs.discr }
       arms := arms.push (Arm.mk (c.getString!) binds body)
     return [.match_ d (← tyOf cs.discr) arms.toList none]
   | tn =>
@@ -1066,7 +1260,7 @@ partial def scanInsts (c : Code .pure) : StateRefT InstScan CoreM Unit := do
       | .const n _ args _ =>
         -- (every `Std.HashMap`/`HashSet` operation drops them, or is rejected
         -- with an error that names it)
-        if (typedPrimOf? n args).isSome || isHashOp n then
+        if (typedPrimOf? (← getEnv) n args).isSome || isHashOp n then
           -- instance arguments are not uses; the others are
           let insts := (← get).instLets
           use (deps.filter (!insts.contains ·))
@@ -1108,7 +1302,7 @@ def lowerFnAt (stage : Leanto.Lcnf.Stage) (n : Name) (exported : Bool) : M FnDec
   if decl.safe == false then throwError "`unsafe` and `partial` definitions are not supported"
   let dropped ← droppableInsts code
   let go : FnM FnDecl := do
-    modify fun s => { s with erased := dropped.fold (·.insert ·) s.erased }
+    modify fun s => { s with erased := dropped.fold (·.insert ·) s.erased, orderFree := orderFreeLets code }
     let (tps, vps) ← lowerParams decl.params
     let ret ← ty (← LCNF.instantiateForall decl.type (decl.params.map (mkFVar ·.fvarId)))
     let body ← withReader (fun c => { c with selfParams := vps.map (·.1) }) (lowerCode code)

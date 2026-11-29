@@ -11,6 +11,21 @@ import leanto.rt.Rt;
 public final class Basic {
   private Basic() {}
 
+  /** Lean: `List.foldl._at_.Array.appendList.spec_0` (Init/Data/Array/Basic.lean:1524) */
+  public static <A> List<A> Array_appendList_foldl(List<A> x, List<A> x2) {
+    int i = 0;
+    while (true) {
+      if (i >= x2.size()) {
+        return x;
+      } else {
+        A head = x2.get(i);
+        x = Rt.push(x, head);
+        i = i + 1;
+        continue;
+      }
+    }
+  }
+
   /** Lean: `Array.instInhabited` (Init/Data/Array/Basic.lean:301) */
   public static <A> Prelude.Inhabited<List<A>> Array_instInhabited() {
     return new Prelude.Inhabited<>(List.of());

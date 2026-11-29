@@ -7,6 +7,18 @@ from .... import leanto_rt as rt
 from ....init.prelude import Inhabited
 
 
+def array_append_list_foldl[A](x: tuple[A, ...], x2: tuple[A, ...]) -> tuple[A, ...]:
+    """Lean: `List.foldl._at_.Array.appendList.spec_0` (Init/Data/Array/Basic.lean:1524)."""
+    i: int = 0
+    while True:
+        if i >= len(x2):
+            return x
+        else:
+            head = x2[i]
+            x, i = rt.array_push(x, head), i + 1
+            continue
+
+
 def array_inst_inhabited[A]() -> Inhabited[tuple[A, ...]]:  # pyright: ignore[reportInvalidTypeVarUse]
     """Lean: `Array.instInhabited` (Init/Data/Array/Basic.lean:301)."""
     return Inhabited(default=())

@@ -5,7 +5,24 @@ package core
 
 import (
 	"leanto.gen/init/prelude"
+	"leanto.gen/rt"
 )
+
+// InstBEqOptionBeq is Lean's `instBEqOption.beq` (Init/Core.lean:19).
+func InstBEqOptionBeq[A any](inst prelude.BEq[A], x rt.Option[A], x2 rt.Option[A]) bool {
+	if x.IsNone() {
+		if x2.IsNone() {
+			return true
+		}
+		return false
+	}
+	val2 := x.Value()
+	if x2.IsNone() {
+		return false
+	}
+	val3 := x2.Value()
+	return inst.Beq(val2, val3)
+}
 
 // Bne is Lean's `bne` (Init/Core.lean:763).
 func Bne[A any](inst prelude.BEq[A], a2 A, b A) bool {

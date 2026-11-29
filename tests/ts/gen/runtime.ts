@@ -71,6 +71,21 @@ export function charLe(a: string, b: string): boolean {
   return a.codePointAt(0)! <= b.codePointAt(0)!;
 }
 
+/** `s₁ < s₂`: lexicographic by code point (JS's `<` compares UTF-16 units,
+which puts U+E000–U+FFFF above astral characters). */
+export function stringLt(a: string, b: string): boolean {
+  let i = 0;
+  let j = 0;
+  while (i < a.length && j < b.length) {
+    const x = a.codePointAt(i)!;
+    const y = b.codePointAt(j)!;
+    if (x !== y) return x < y;
+    i += x > 0xffff ? 2 : 1;
+    j += y > 0xffff ? 2 : 1;
+  }
+  return i >= a.length && j < b.length;
+}
+
 /** `String.splitOn`: an empty separator gives `[s]`; otherwise the leftmost
 non-overlapping occurrences, like `String.prototype.split`. */
 export function splitOn(s: string, sep: string): readonly string[] {
@@ -190,15 +205,89 @@ export function arraySet<A>(xs: readonly A[], i: bigint, v: A): readonly A[] {
   return out;
 }
 
-// `Std.HashMap` with keys of a builtin type (compared by value). Every update
-// returns a new map; the argument is never modified.
+// `Std.HashMap` and `Std.HashSet` (a map to `undefined`). Keys compare by
+// value: builtin keys are `bigint`, `string` or `boolean`, which `Map`
+// compares by value already; keys that are objects (pairs, structures) go
+// into a `ValueMap`. Every update returns a new map; the argument is never
+// modified.
+
+/** A canonical string for a key: equal exactly when the keys are equal values. */
+function keyOf(v: unknown): string {
+  switch (typeof v) {
+    case "bigint": return `${v}n`;
+    case "string": return JSON.stringify(v);
+    case "boolean": return v ? "t" : "f";
+    case "undefined": return "u";
+    case "number": return `${v}`;
+    default:
+      if (v === null) return "z";
+      if (Array.isArray(v)) return `[${v.map(keyOf).join(",")}]`;
+      return `{${Object.keys(v as object).sort().map((k) =>
+        `${JSON.stringify(k)}:${keyOf((v as Record<string, unknown>)[k])}`).join(",")}}`;
+  }
+}
+
+/** A `Map` whose keys compare by value (`keyOf`): it stores the first key
+object of each value and finds it again from any equal one. */
+export class ValueMap<K, V> extends Map<K, V> {
+  readonly #keys = new Map<string, K>();
+
+  constructor(entries?: Iterable<readonly [K, V]>) {
+    super();
+    if (entries !== undefined) for (const [k, v] of entries) this.set(k, v);
+  }
+
+  override get(k: K): V | undefined {
+    const c = this.#keys.get(keyOf(k));
+    return c === undefined ? undefined : super.get(c);
+  }
+
+  override has(k: K): boolean {
+    return this.#keys.has(keyOf(k));
+  }
+
+  override set(k: K, v: V): this {
+    // `super()` adds nothing, so `#keys` exists whenever `set` runs
+    const s = keyOf(k);
+    const c = this.#keys.get(s);
+    if (c === undefined) this.#keys.set(s, k);
+    return super.set(c === undefined ? k : c, v);
+  }
+
+  override delete(k: K): boolean {
+    const s = keyOf(k);
+    const c = this.#keys.get(s);
+    if (c === undefined) return false;
+    this.#keys.delete(s);
+    return super.delete(c);
+  }
+
+  override clear(): void {
+    this.#keys.clear();
+    super.clear();
+  }
+}
+
+/** A modifiable copy of `m` that compares keys by value when `m` does or a
+key about to be added is an object. */
+function copyMap<K, V>(m: ReadonlyMap<K, V>, ...keys: K[]): Map<K, V> {
+  if (m instanceof ValueMap || keys.some((k) => typeof k === "object" && k !== null)) {
+    return new ValueMap(m);
+  }
+  return new Map(m);
+}
+
+/** A map from host entries; use it for maps whose keys are objects. */
+export function mapOf<K, V>(entries: Iterable<readonly [K, V]>): ReadonlyMap<K, V> {
+  return mapInsertMany(new Map<K, V>(), [...entries]);
+}
 
 export function mapEmpty<K, V>(): ReadonlyMap<K, V> {
   return new Map<K, V>();
 }
 
 export function mapInsert<K, V>(m: ReadonlyMap<K, V>, k: K, v: V): ReadonlyMap<K, V> {
-  const out = new Map(m);
+  const out = copyMap(m, k);
   out.set(k, v);
   return out;
 }
@@ -214,7 +303,7 @@ export function mapGetD<K, V>(m: ReadonlyMap<K, V>, k: K, d: V): V {
 
 export function mapErase<K, V>(m: ReadonlyMap<K, V>, k: K): ReadonlyMap<K, V> {
   if (!m.has(k)) return m;
-  const out = new Map(m);
+  const out = copyMap(m);
   out.delete(k);
   return out;
 }
@@ -227,6 +316,72 @@ export function mapAlter<K, V>(m: ReadonlyMap<K, V>, k: K, f: (v: V | null) => V
 
 export function mapModify<K, V>(m: ReadonlyMap<K, V>, k: K, f: (v: V) => V): ReadonlyMap<K, V> {
   return m.has(k) ? mapInsert(m, k, f(m.get(k) as V)) : m;
+}
+
+/** `m₁ ∪ m₂`: on a key in both, the value from `m₂`. */
+export function mapUnion<K, V>(a: ReadonlyMap<K, V>, b: ReadonlyMap<K, V>): ReadonlyMap<K, V> {
+  if (b.size === 0) return a;
+  const out = b instanceof ValueMap ? new ValueMap(a) : copyMap(a);
+  for (const [k, v] of b) out.set(k, v);
+  return out;
+}
+
+/** `m₁ ∩ m₂`: the entries of `m₁` whose key is in `m₂`. */
+export function mapInter<K, V>(a: ReadonlyMap<K, V>, b: ReadonlyMap<K, V>): ReadonlyMap<K, V> {
+  return mapFilter((k: K) => b.has(k), a);
+}
+
+/** `m₁ \ m₂`: the entries of `m₁` whose key is not in `m₂`. */
+export function mapDiff<K, V>(a: ReadonlyMap<K, V>, b: ReadonlyMap<K, V>): ReadonlyMap<K, V> {
+  return mapFilter((k: K) => !b.has(k), a);
+}
+
+/** `m.filter f` (and `HashSet.filter`, whose `f` ignores the `Unit` value). */
+export function mapFilter<K, V>(f: (k: K, v: V) => boolean, m: ReadonlyMap<K, V>): ReadonlyMap<K, V> {
+  const out = m instanceof ValueMap ? new ValueMap<K, V>() : new Map<K, V>();
+  for (const [k, v] of m) if (f(k, v)) out.set(k, v);
+  return out;
+}
+
+export function mapAll<K, V>(m: ReadonlyMap<K, V>, f: (k: K, v: V) => boolean): boolean {
+  for (const [k, v] of m) if (!f(k, v)) return false;
+  return true;
+}
+
+export function mapAny<K, V>(m: ReadonlyMap<K, V>, f: (k: K, v: V) => boolean): boolean {
+  for (const [k, v] of m) if (f(k, v)) return true;
+  return false;
+}
+
+/** `HashMap.ofList`/`insertMany`: on a repeated key, the last value. */
+export function mapInsertMany<K, V>(m: ReadonlyMap<K, V>, kvs: readonly (readonly [K, V])[]): ReadonlyMap<K, V> {
+  if (kvs.length === 0) return m;
+  const out = copyMap(m, kvs[0]![0]);
+  for (const [k, v] of kvs) out.set(k, v);
+  return out;
+}
+
+export function mapOfList<K, V>(kvs: readonly (readonly [K, V])[]): ReadonlyMap<K, V> {
+  return mapInsertMany(new Map<K, V>(), kvs);
+}
+
+export function setOfList<K>(xs: readonly K[]): ReadonlyMap<K, undefined> {
+  return setInsertMany(new Map<K, undefined>(), xs);
+}
+
+/** `HashSet.ofList`/`insertMany`. */
+export function setInsertMany<K>(m: ReadonlyMap<K, undefined>, xs: readonly K[]): ReadonlyMap<K, undefined> {
+  if (xs.length === 0) return m;
+  const out = copyMap(m, xs[0]!);
+  for (const x of xs) out.set(x, undefined);
+  return out;
+}
+
+/** `s₁ == s₂` on sets: the same elements. */
+export function setEq<K>(a: ReadonlyMap<K, undefined>, b: ReadonlyMap<K, undefined>): boolean {
+  if (a.size !== b.size) return false;
+  for (const k of a.keys()) if (!b.has(k)) return false;
+  return true;
 }
 
 // `Array` functions with a `start`/`stop` range: `stop` is clamped to the

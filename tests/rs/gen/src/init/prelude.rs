@@ -3,7 +3,7 @@
 use std::sync::Arc;
 use crate::rt::{self, List, Nat};
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Inhabited<A> {
     pub default: A,
 }

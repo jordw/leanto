@@ -1,6 +1,6 @@
 {
  "corpus": "VERINA (sunblaze-ucb/verina@66b3ce5)",
- "leanto": "6296438",
+ "leanto": "eca6589",
  "seconds": 1815,
  "jobs": 2,
  "excluded": [
@@ -1208,7 +1208,7 @@
      "reason": "not lowered"
     }
    },
-   "ms": 1975
+   "ms": 1847
   },
   {
    "id": "verina_advanced_30",
@@ -1494,7 +1494,7 @@
      "reason": "not lowered"
     }
    },
-   "ms": 2362
+   "ms": 1840
   },
   {
    "id": "verina_advanced_36",
@@ -2426,12 +2426,12 @@
    "errors": [
     {
      "loc": "Corpus/Verina/verina_advanced_55.lean:30:1",
-     "msg": "`Std.HashMap.toList` is not supported: its result depends on the order of the map's entries, which comes from Lean's hash table layout. Iterate over a list of the keys instead (e.g. `peers.map (m.getD · d)`)",
+     "msg": "`Std.HashMap.toList` is not supported: its result depends on the order of the map's entries, which comes from Lean's hash table layout. Iterate over a list of the keys instead (e.g. `peers.map (m.getD · d)`), or only use the list in ways that ignore its order (`HashSet.ofList (m.keys.map f)`, `length`, `any`, `all`, `contains`)",
      "in": "getMaxFrequency"
     },
     {
      "loc": "Corpus/Verina/verina_advanced_55.lean:37:1",
-     "msg": "`Std.HashMap.toList` is not supported: its result depends on the order of the map's entries, which comes from Lean's hash table layout. Iterate over a list of the keys instead (e.g. `peers.map (m.getD · d)`)",
+     "msg": "`Std.HashMap.toList` is not supported: its result depends on the order of the map's entries, which comes from Lean's hash table layout. Iterate over a list of the keys instead (e.g. `peers.map (m.getD · d)`), or only use the list in ways that ignore its order (`HashSet.ofList (m.keys.map f)`, `length`, `any`, `all`, `contains`)",
      "in": "getCandidates"
     }
    ],
@@ -2461,7 +2461,7 @@
      "reason": "not lowered"
     }
    },
-   "ms": 1816
+   "ms": 1852
   },
   {
    "id": "verina_advanced_56",
@@ -4557,7 +4557,7 @@
    "errors": [
     {
      "loc": "Corpus/Verina/verina_basic_22.lean:26:1",
-     "msg": "`Std.HashSet.toList` is not supported: its result depends on the order of the set's elements, which comes from Lean's hash table layout. Keep a list of the elements alongside the set instead",
+     "msg": "`Std.HashSet.toList` is not supported: its result depends on the order of the set's elements, which comes from Lean's hash table layout. Keep a list of the elements alongside the set instead, or only use the list in ways that ignore its order (`HashSet.ofList (s.toList.map f)`, `length`, `any`, `all`, `contains`)",
      "in": "dissimilarElements"
     }
    ],
@@ -4587,7 +4587,7 @@
      "reason": "not lowered"
     }
    },
-   "ms": 1961
+   "ms": 1859
   },
   {
    "id": "verina_basic_23",

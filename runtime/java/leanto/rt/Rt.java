@@ -464,6 +464,124 @@ public final class Rt {
     return m.containsKey(k) ? mapInsert(m, k, f.apply(m.get(k))) : m;
   }
 
+  /** `m₁ ∪ m₂`: on a key in both, the value from `m₂`. */
+  public static <K, V> Map<K, V> mapUnion(Map<K, V> a, Map<K, V> b) {
+    if (b.isEmpty()) return a;
+    Map<K, V> out = new HashMap<>(a);
+    out.putAll(b);
+    return Collections.unmodifiableMap(out);
+  }
+
+  /** `m₁ ∩ m₂`: the entries of `m₁` whose key is in `m₂`. */
+  public static <K, V> Map<K, V> mapInter(Map<K, V> a, Map<K, V> b) {
+    return mapFilter((k, v) -> b.containsKey(k), a);
+  }
+
+  /** `m₁ \ m₂`: the entries of `m₁` whose key is not in `m₂`. */
+  public static <K, V> Map<K, V> mapDiff(Map<K, V> a, Map<K, V> b) {
+    return mapFilter((k, v) -> !b.containsKey(k), a);
+  }
+
+  /** `m.filter f`. */
+  public static <K, V> Map<K, V> mapFilter(BiFunction<K, V, Boolean> f, Map<K, V> m) {
+    Map<K, V> out = new HashMap<>();
+    for (Map.Entry<K, V> e : m.entrySet()) if (f.apply(e.getKey(), e.getValue())) out.put(e.getKey(), e.getValue());
+    return Collections.unmodifiableMap(out);
+  }
+
+  /** `m.all f`. */
+  public static <K, V> boolean mapAll(Map<K, V> m, BiFunction<K, V, Boolean> f) {
+    for (Map.Entry<K, V> e : m.entrySet()) if (!f.apply(e.getKey(), e.getValue())) return false;
+    return true;
+  }
+
+  /** `m.any f`. */
+  public static <K, V> boolean mapAny(Map<K, V> m, BiFunction<K, V, Boolean> f) {
+    for (Map.Entry<K, V> e : m.entrySet()) if (f.apply(e.getKey(), e.getValue())) return true;
+    return false;
+  }
+
+  /** `HashMap.ofList`: on a repeated key, the last value. */
+  public static <K, V> Map<K, V> mapOfList(List<Pair<K, V>> kvs) {
+    return mapInsertMany(Map.of(), kvs);
+  }
+
+  /** `m.insertMany kvs`: on a repeated key, the last value. */
+  public static <K, V> Map<K, V> mapInsertMany(Map<K, V> m, List<Pair<K, V>> kvs) {
+    if (kvs.isEmpty()) return m;
+    Map<K, V> out = new HashMap<>(m);
+    for (Pair<K, V> kv : kvs) out.put(kv.fst(), kv.snd());
+    return Collections.unmodifiableMap(out);
+  }
+
+  // `Std.HashSet α` is a map from `α` to `Unit`.
+
+  /** `s.filter p`. */
+  public static <K> Map<K, Unit> setFilter(Function<K, Boolean> p, Map<K, Unit> m) {
+    return mapFilter((k, v) -> p.apply(k), m);
+  }
+
+  /** `s.all p`. */
+  public static <K> boolean setAll(Map<K, Unit> m, Function<K, Boolean> p) {
+    for (K k : m.keySet()) if (!p.apply(k)) return false;
+    return true;
+  }
+
+  /** `s.any p`. */
+  public static <K> boolean setAny(Map<K, Unit> m, Function<K, Boolean> p) {
+    for (K k : m.keySet()) if (p.apply(k)) return true;
+    return false;
+  }
+
+  /** `HashSet.ofList xs`. */
+  public static <K> Map<K, Unit> setOfList(List<K> xs) {
+    return setInsertMany(Map.of(), xs);
+  }
+
+  /** `s.insertMany xs`. */
+  public static <K> Map<K, Unit> setInsertMany(Map<K, Unit> m, List<K> xs) {
+    if (xs.isEmpty()) return m;
+    Map<K, Unit> out = new HashMap<>(m);
+    for (K x : xs) out.put(x, Unit.UNIT);
+    return Collections.unmodifiableMap(out);
+  }
+
+  // The entries in the JDK's order: only used where Lean's order cannot matter.
+
+  /** `m.keys`, `s.toList`. */
+  public static <K, V> List<K> mapKeys(Map<K, V> m) {
+    return List.copyOf(m.keySet());
+  }
+
+  /** `m.toList`. */
+  public static <K, V> List<Pair<K, V>> mapToList(Map<K, V> m) {
+    return m.entrySet().stream().map(e -> new Pair<>(e.getKey(), e.getValue())).toList();
+  }
+
+  /** `m.values`. */
+  public static <K, V> List<V> mapValues(Map<K, V> m) {
+    return List.copyOf(m.values());
+  }
+
+  /** `s₁ == s₂` on sets: the same elements. */
+  public static <K> boolean setEq(Map<K, Unit> a, Map<K, Unit> b) {
+    return a.keySet().equals(b.keySet());
+  }
+
+  /** `s₁ < s₂`: lexicographic by code point ({@code compareTo} compares UTF-16 units). */
+  public static boolean stringLt(String a, String b) {
+    int i = 0;
+    int j = 0;
+    while (i < a.length() && j < b.length()) {
+      int x = a.codePointAt(i);
+      int y = b.codePointAt(j);
+      if (x != y) return x < y;
+      i += Character.charCount(x);
+      j += Character.charCount(y);
+    }
+    return i >= a.length() && j < b.length();
+  }
+
   /** Code that Lean proved unreachable: {@code throw Rt.unreachable();}. */
   public static IllegalStateException unreachable() {
     return new IllegalStateException("leanto: unreachable code was reached");

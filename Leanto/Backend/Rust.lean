@@ -729,13 +729,17 @@ partial def primTy (op : String) (as : List Expr) : PM (Option Ty) := do
     return some (.uint bits)
   match op, as with
   | "&keep", [p] => typeOf p
+  | "&try", [p] => match ← typeOf p with
+    | some (.option t) => return some t
+    | _ => return none
   | "&lam", [_, l] => typeOf l
   | "nat_eq", _ | "nat_lt", _ | "nat_le", _ | "int_eq", _ | "int_lt", _ | "int_le", _
   | "string_eq", _ | "bool_eq", _ | "bool_and", _ | "bool_or", _ | "bool_not", _
   | "list_any", _ | "list_all", _ | "list_contains", _ | "list_is_empty", _ | "list_done", _
   | "array_any", _ | "array_all", _ | "map_contains", _ | "map_is_empty", _
+  | "map_all", _ | "map_any", _ | "set_all", _ | "set_any", _ | "set_eq", _
   | "option_is_some", _ | "option_is_none", _
-  | "char_eq", _ | "char_lt", _ | "char_le", _ => return some .bool
+  | "char_eq", _ | "char_lt", _ | "char_le", _ | "string_lt", _ => return some .bool
   | "char_of_nat", _ => return some .char
   | "char_to_nat", _ => return some .nat
   | "char_val", _ => return some (.uint 32)
@@ -785,6 +789,21 @@ partial def primTy (op : String) (as : List Expr) : PM (Option Ty) := do
     | _ => return none
   | "prod_snd", [p] => match ← typeOf p with
     | some (.prod _ b) => return some b
+    | _ => return none
+  | "map_union", [m, _] | "map_inter", [m, _] | "map_diff", [m, _] | "map_insert_many", [m, _]
+  | "set_insert_many", [m, _] | "map_filter", [_, m] | "set_filter", [_, m] => typeOf m
+  | "map_of_list", [xs] => match ← elem xs with
+    | some (.prod k v) => return some (.map k v)
+    | _ => return none
+  | "set_of_list", [xs] => return (← elem xs).map (.map · .unit)
+  | "map_keys", [m] => match ← typeOf m with
+    | some (.map k _) => return some (.list k)
+    | _ => return none
+  | "map_to_list", [m] => match ← typeOf m with
+    | some (.map k v) => return some (.list (.prod k v))
+    | _ => return none
+  | "map_values", [m] => match ← typeOf m with
+    | some (.map _ v) => return some (.list v)
     | _ => return none
   | "map_get", [m, _] => match ← typeOf m with
     | some (.map _ v) => return some (.option v)
@@ -1232,6 +1251,7 @@ partial def primP (op : String) (as : List Expr) (exp : Option Ty) : PM (String 
   | "string_eq", [a, .lit (.str "")] | "string_eq", [.lit (.str ""), a] =>
     return (s!"{← pl a}.is_empty()", 19)
   | "string_eq", [a, b] => cmpOp "==" (some .string) a b
+  | "string_lt", [a, b] => cmpOp "<" (some .string) a b
   | "char_eq", [a, b] => cmpOp "==" (some .char) a b
   | "char_lt", [a, b] => cmpOp "<" (some .char) a b
   | "char_le", [a, b] => cmpOp "<=" (some .char) a b
@@ -1349,7 +1369,13 @@ partial def primP (op : String) (as : List Expr) (exp : Option Ty) : PM (String 
   | "option_some", [x] =>
     let it := match exp with | some (.option t) => some t | _ => none
     return (s!"Some({← argStr x it})", 19)
-  | "option_map", [f, o] => return (s!"{← recv o}.map({← fnArg f})", 19)
+  | "option_map", [f, o] =>
+    -- `Option::map` is generic over `FnOnce`: lend a shared closure with
+    -- `as_ref` (clippy reads `&*f` as a needless borrow)
+    let g ← fnArg f
+    let g := if g.startsWith "&*" then s!"{(g.drop 2).toString}.as_ref()" else g
+    return (s!"{← recv o}.map({g})", 19)
+  | "&try", [o] => return (s!"{← v o}?", 19)
   | "option_get_d", [o, d] => return (s!"{← recv o}.unwrap_or({← v d})", 19)
   | "option_is_some", [o] => return (s!"{← pl o}.is_some()", 19)
   | "option_is_none", [o] => return (s!"{← pl o}.is_none()", 19)
@@ -1382,12 +1408,48 @@ partial def primP (op : String) (as : List Expr) (exp : Option Ty) : PM (String 
   | "map_is_empty", [m] => return (s!"{← pl m}.is_empty()", 19)
   | "map_alter", [m, k, f] => return (s!"{← recv m}.alter({← v k}, {← fnArg f})", 19)
   | "map_modify", [m, k, f] => return (s!"{← recv m}.modify({← v k}, {← fnArg f})", 19)
+  | "map_union", [a, b] => return (s!"{← recv a}.union({← rf b})", 19)
+  | "map_inter", [a, b] => return (s!"{← recv a}.inter({← rf b})", 19)
+  | "map_diff", [a, b] => return (s!"{← recv a}.diff({← rf b})", 19)
+  | "map_filter", [f, m] => return (s!"{← recv m}.filter({← fnArg f})", 19)
+  | "map_all", [m, f] => return (s!"{← pl m}.all({← fnArg f})", 19)
+  | "map_any", [m, f] => return (s!"{← pl m}.any({← fnArg f})", 19)
+  | "map_of_list", [xs] => return (s!"{← useRt "Map"}::new().insert_many({← v xs})", 19)
+  | "map_insert_many", [m, xs] => return (s!"{← recv m}.insert_many({← v xs})", 19)
+  | "set_filter", [f, m] => return (s!"{← recv m}.set_filter({← fnArg f})", 19)
+  | "set_all", [m, f] => return (s!"{← pl m}.set_all({← fnArg f})", 19)
+  | "set_any", [m, f] => return (s!"{← pl m}.set_any({← fnArg f})", 19)
+  | "set_of_list", [xs] => return (s!"{← useRt "Map"}::new().set_insert_many({← v xs})", 19)
+  | "set_insert_many", [m, xs] => return (s!"{← recv m}.set_insert_many({← v xs})", 19)
+  | "set_eq", [a, b] => return (s!"{← pl a 10} == {← pl b 10}", 9)
+  | "map_keys", [m] => return (s!"{← pl m}.key_list()", 19)
+  | "map_to_list", [m] => return (s!"{← pl m}.to_list()", 19)
+  | "map_values", [m] => return (s!"{← pl m}.value_list()", 19)
   | op, _ => return (s!"compile_error!(\"leanto: no Rust mapping for {op}\")", 19)
 
 -- Statements
 
+/-- `match o { None => return None, Some(x) => … }` as `let x = o?; …`: the
+`None` arm leaves the function, so the `Some` arm's body (and what follows the
+match) runs after the `?`. -/
+partial def optTry : List Stmt → List Stmt
+  | [] => []
+  | st@(.match_ d (.option et) arms dflt) :: rest =>
+    let arm (c : String) : List (String × String) × List Stmt :=
+      match arms.find? (fun | .mk n _ _ => n == c) with
+      | some (.mk _ bs b) => (bs, b)
+      | none => ([], dflt.getD [.unreachable_])
+    let (sbs, someB) := arm "some"
+    let used := countBlock none {} someB
+    match arm "none", sbs.filter (used.contains ·.2) with
+    | (_, [.return_ (.prim "option_none" [])]), [(_, l)] =>
+      optTry (.let_ l et (.prim "&try" [d]) :: someB ++ rest)
+    | _, _ => st :: optTry rest
+  | st :: rest => st :: optTry rest
+
 /-- Print a block. In `.tail`/`.value` mode, its last statement is its value. -/
 partial def block (b : List Stmt) (ind : Nat) (mode : BMode) : PM String := do
+  let b := optTry b
   -- `let x = e; x` at the end of a block is `e`
   let b : List Stmt := match mode, (b.reverse : List Stmt) with
     | .tail, Stmt.return_ (.var x) :: Stmt.let_ y _ e :: rest =>
@@ -1675,8 +1737,9 @@ def typeDecl (d : TypeDecl) : PM String := do
     | .union _ _ cs => cs.anyM fun c => c.fields.anyM fun f => containsFn [d.name] f.ty
     | .enum .. => pure false
   let derive := match d with
-    | .enum .. => "#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]"
-    | _ => if hasFn then "#[derive(Clone)]" else "#[derive(Clone, Debug, PartialEq, Eq, Hash)]"
+    -- `Ord` (any order) so that values can be keys of a `Map` (a `BTreeMap`)
+    | .enum .. => "#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]"
+    | _ => if hasFn then "#[derive(Clone)]" else "#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]"
   let fty (c : String) (f : Field) : PM String := do
     let t ← ty f.ty
     return if ← isBoxed d.name c f.name then s!"Box<{t}>" else t

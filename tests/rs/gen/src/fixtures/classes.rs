@@ -5,7 +5,7 @@ use crate::rt::{List, Nat};
 use crate::init::prelude::{BEq, inst_b_eq_of_decidable_eq};
 use crate::init::data::ord::basic::Ordering;
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Money {
     pub cents: Nat,
 }

@@ -240,6 +240,7 @@ def binOps : List (String × String × Nat × Bool) := [
   ("nat_lt", "<", 6, true), ("nat_le", "<=", 6, true),
   -- a `Char` is a `str` of one code point; `str` compares by code points
   ("char_eq", "==", 6, true), ("char_lt", "<", 6, true), ("char_le", "<=", 6, true),
+  ("string_lt", "<", 6, true),
   ("string_push", "+", 11, false),
   ("int_add", "+", 11, false), ("int_sub", "-", 11, false), ("int_mul", "*", 12, false),
   ("int_lt", "<", 6, true), ("int_le", "<=", 6, true),
@@ -600,6 +601,23 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "map_is_empty", [m] => return (s!"len({← expr m 1}) == 0", 6)
   | "map_alter", [m, k, f] => return (s!"{← rt "map_alter"}({← args [m, k, f]})", 16)
   | "map_modify", [m, k, f] => return (s!"{← rt "map_modify"}({← args [m, k, f]})", 16)
+  | "map_union", [a, b] => return (s!"{← rt "map_union"}({← args [a, b]})", 16)
+  | "map_inter", [a, b] => return (s!"{← rt "map_inter"}({← args [a, b]})", 16)
+  | "map_diff", [a, b] => return (s!"{← rt "map_diff"}({← args [a, b]})", 16)
+  | "map_filter", [f, m] => return (s!"{← rt "map_filter"}({← args [f, m]})", 16)
+  | "map_all", [m, f] => return (s!"{← rt "map_all"}({← args [m, f]})", 16)
+  | "map_any", [m, f] => return (s!"{← rt "map_any"}({← args [m, f]})", 16)
+  | "map_of_list", [xs] => return (s!"{← rt "map_of_list"}({← expr xs 1})", 16)
+  | "map_insert_many", [m, xs] => return (s!"{← rt "map_insert_many"}({← args [m, xs]})", 16)
+  | "set_filter", [f, m] => return (s!"{← rt "set_filter"}({← args [f, m]})", 16)
+  | "set_all", [m, f] => return (s!"{← rt "set_all"}({← args [m, f]})", 16)
+  | "set_any", [m, f] => return (s!"{← rt "set_any"}({← args [m, f]})", 16)
+  | "set_of_list", [xs] => return (s!"{← rt "set_of_list"}({← expr xs 1})", 16)
+  | "set_insert_many", [m, xs] => return (s!"{← rt "set_insert_many"}({← args [m, xs]})", 16)
+  | "map_keys", [m] => return (s!"tuple({← expr m 1})", 16)
+  | "map_to_list", [m] => return (s!"tuple({← expr m 16}.items())", 16)
+  | "map_values", [m] => return (s!"tuple({← expr m 16}.values())", 16)
+  | "set_eq", [a, b] => return (s!"{← expr a 16}.keys() == {← expr b 16}.keys()", 6)
   | "option_none", [] => return ("None", 17)
   | "option_some", [x] => exprP x
   | "prod_mk", [a, b] => return (s!"({← args [a, b]})", 17)

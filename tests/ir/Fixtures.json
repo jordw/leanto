@@ -960,6 +960,542 @@
         "binds": {"tail": "tail", "head": "head"}}]}]}]},
  {"types":
   [{"params": [],
+    "name": "Examples.ORSet.Tag",
+    "k": "struct",
+    "fields":
+    [{"ty": "nat", "name": "replica"}, {"ty": "nat", "name": "counter"}]},
+   {"params": [],
+    "name": "Examples.ORSet.State",
+    "k": "struct",
+    "fields":
+    [{"ty":
+      {"value": "unit",
+       "key":
+       {"snd": {"name": "Examples.ORSet.Tag", "k": "named", "args": []},
+        "k": "prod",
+        "fst": "string"},
+       "k": "map"},
+      "name": "adds"},
+     {"ty":
+      {"value": "unit",
+       "key":
+       {"snd": {"name": "Examples.ORSet.Tag", "k": "named", "args": []},
+        "k": "prod",
+        "fst": "string"},
+       "k": "map"},
+      "name": "removed"}]},
+   {"params": [],
+    "name": "Examples.ORSet.Replica",
+    "k": "struct",
+    "fields":
+    [{"ty": "nat", "name": "id"},
+     {"ty": "nat", "name": "clock"},
+     {"ty": {"name": "Examples.ORSet.State", "k": "named", "args": []},
+      "name": "state"}]},
+   {"params": [],
+    "name": "Examples.ORSet.Op",
+    "k": "union",
+    "ctors":
+    [{"name": "add",
+      "fields":
+      [{"ty": "nat", "name": "replica"}, {"ty": "string", "name": "elem"}]},
+     {"name": "remove",
+      "fields":
+      [{"ty": "nat", "name": "replica"}, {"ty": "string", "name": "elem"}]},
+     {"name": "merge",
+      "fields":
+      [{"ty": "nat", "name": "dst"}, {"ty": "nat", "name": "src"}]}]}],
+  "module": "Examples.ORSet",
+  "fns":
+  [{"typeParams": [],
+    "source": {"line": 52, "file": "Examples/ORSet.lean", "col": 1},
+    "ret": {"name": "Examples.ORSet.State", "k": "named", "args": []},
+    "params":
+    [{"ty": {"name": "Examples.ORSet.State", "k": "named", "args": []},
+      "name": "s"},
+     {"ty": "string", "name": "e"}],
+    "name": "Examples.ORSet.State.remove",
+    "exported": true,
+    "body":
+    [{"value": {"of": {"name": "s", "k": "var"}, "k": "field", "field": "adds"},
+      "ty":
+      {"value": "unit",
+       "key":
+       {"snd": {"name": "Examples.ORSet.Tag", "k": "named", "args": []},
+        "k": "prod",
+        "fst": "string"},
+       "k": "map"},
+      "name": "x4",
+      "k": "let"},
+     {"value":
+      {"ty": "Examples.ORSet.State",
+       "k": "construct",
+       "ctor": "mk",
+       "args":
+       {"removed":
+        {"op": "map_union",
+         "k": "prim",
+         "args":
+         [{"of": {"name": "s", "k": "var"}, "k": "field", "field": "removed"},
+          {"op": "set_filter",
+           "k": "prim",
+           "args":
+           [{"ret": "bool",
+             "params":
+             [{"ty":
+               {"snd": {"name": "Examples.ORSet.Tag", "k": "named", "args": []},
+                "k": "prod",
+                "fst": "string"},
+               "name": "x"}],
+             "k": "lambda",
+             "body":
+             [{"value":
+               {"op": "string_eq",
+                "k": "prim",
+                "args":
+                [{"op": "prod_fst",
+                  "k": "prim",
+                  "args": [{"name": "x", "k": "var"}]},
+                 {"name": "e", "k": "var"}]},
+               "k": "return"}]},
+            {"name": "x4", "k": "var"}]}]},
+        "adds": {"name": "x4", "k": "var"}}},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 56, "file": "Examples/ORSet.lean", "col": 1},
+    "ret": {"name": "Examples.ORSet.State", "k": "named", "args": []},
+    "params":
+    [{"ty": {"name": "Examples.ORSet.State", "k": "named", "args": []},
+      "name": "a"},
+     {"ty": {"name": "Examples.ORSet.State", "k": "named", "args": []},
+      "name": "b"}],
+    "name": "Examples.ORSet.State.merge",
+    "exported": true,
+    "body":
+    [{"value":
+      {"ty": "Examples.ORSet.State",
+       "k": "construct",
+       "ctor": "mk",
+       "args":
+       {"removed":
+        {"op": "map_union",
+         "k": "prim",
+         "args":
+         [{"of": {"name": "a", "k": "var"}, "k": "field", "field": "removed"},
+          {"of": {"name": "b", "k": "var"}, "k": "field", "field": "removed"}]},
+        "adds":
+        {"op": "map_union",
+         "k": "prim",
+         "args":
+         [{"of": {"name": "a", "k": "var"}, "k": "field", "field": "adds"},
+          {"of": {"name": "b", "k": "var"}, "k": "field", "field": "adds"}]}}},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 59, "file": "Examples/ORSet.lean", "col": 1},
+    "ret": "bool",
+    "params":
+    [{"ty": {"name": "Examples.ORSet.State", "k": "named", "args": []},
+      "name": "s"},
+     {"ty": "string", "name": "e"}],
+    "name": "Examples.ORSet.State.contains",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "set_any",
+       "k": "prim",
+       "args":
+       [{"of": {"name": "s", "k": "var"}, "k": "field", "field": "adds"},
+        {"ret": "bool",
+         "params":
+         [{"ty":
+           {"snd": {"name": "Examples.ORSet.Tag", "k": "named", "args": []},
+            "k": "prod",
+            "fst": "string"},
+           "name": "x"}],
+         "k": "lambda",
+         "body":
+         [{"value":
+           {"op": "string_eq",
+            "k": "prim",
+            "args":
+            [{"op": "prod_fst",
+              "k": "prim",
+              "args": [{"name": "x", "k": "var"}]},
+             {"name": "e", "k": "var"}]},
+           "ty": "bool",
+           "name": "x3",
+           "k": "let"},
+          {"then":
+           [{"value":
+             {"op": "bool_not",
+              "k": "prim",
+              "args":
+              [{"op": "map_contains",
+                "k": "prim",
+                "args":
+                [{"of": {"name": "s", "k": "var"},
+                  "k": "field",
+                  "field": "removed"},
+                 {"name": "x", "k": "var"}]}]},
+             "k": "return"}],
+           "k": "if",
+           "else": [{"value": {"name": "x3", "k": "var"}, "k": "return"}],
+           "cond": {"name": "x3", "k": "var"}}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 63, "file": "Examples/ORSet.lean", "col": 1},
+    "ret": {"value": "unit", "key": "string", "k": "map"},
+    "params":
+    [{"ty": {"name": "Examples.ORSet.State", "k": "named", "args": []},
+      "name": "s"}],
+    "name": "Examples.ORSet.State.elements",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "set_of_list",
+       "k": "prim",
+       "args":
+       [{"op": "list_map",
+         "k": "prim",
+         "args":
+         [{"ret": "string",
+           "params":
+           [{"ty":
+             {"snd": {"name": "Examples.ORSet.Tag", "k": "named", "args": []},
+              "k": "prod",
+              "fst": "string"},
+             "name": "x"}],
+           "k": "lambda",
+           "body":
+           [{"value":
+             {"op": "prod_fst",
+              "k": "prim",
+              "args": [{"name": "x", "k": "var"}]},
+             "k": "return"}]},
+          {"op": "map_keys",
+           "k": "prim",
+           "args":
+           [{"op": "map_diff",
+             "k": "prim",
+             "args":
+             [{"of": {"name": "s", "k": "var"}, "k": "field", "field": "adds"},
+              {"of": {"name": "s", "k": "var"},
+               "k": "field",
+               "field": "removed"}]}]}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 66, "file": "Examples/ORSet.lean", "col": 1},
+    "ret": {"name": "Examples.ORSet.Replica", "k": "named", "args": []},
+    "params": [{"ty": "nat", "name": "id"}],
+    "name": "Examples.ORSet.Replica.init",
+    "exported": true,
+    "body":
+    [{"value": {"op": "map_empty", "k": "prim", "args": []},
+      "ty":
+      {"value": "unit",
+       "key":
+       {"snd": {"name": "Examples.ORSet.Tag", "k": "named", "args": []},
+        "k": "prod",
+        "fst": "string"},
+       "k": "map"},
+      "name": "x4",
+      "k": "let"},
+     {"value":
+      {"ty": "Examples.ORSet.Replica",
+       "k": "construct",
+       "ctor": "mk",
+       "args":
+       {"state":
+        {"ty": "Examples.ORSet.State",
+         "k": "construct",
+         "ctor": "mk",
+         "args":
+         {"removed": {"name": "x4", "k": "var"},
+          "adds": {"name": "x4", "k": "var"}}},
+        "id": {"name": "id", "k": "var"},
+        "clock": {"lit": {"value": "0", "k": "nat"}, "k": "lit"}}},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 68, "file": "Examples/ORSet.lean", "col": 1},
+    "ret": {"name": "Examples.ORSet.Replica", "k": "named", "args": []},
+    "params":
+    [{"ty": {"name": "Examples.ORSet.Replica", "k": "named", "args": []},
+      "name": "r"},
+     {"ty": "string", "name": "e"}],
+    "name": "Examples.ORSet.Replica.add",
+    "exported": true,
+    "body":
+    [{"value": {"of": {"name": "r", "k": "var"}, "k": "field", "field": "id"},
+      "ty": "nat",
+      "name": "x",
+      "k": "let"},
+     {"value":
+      {"of": {"name": "r", "k": "var"}, "k": "field", "field": "clock"},
+      "ty": "nat",
+      "name": "x2",
+      "k": "let"},
+     {"value":
+      {"of": {"name": "r", "k": "var"}, "k": "field", "field": "state"},
+      "ty": {"name": "Examples.ORSet.State", "k": "named", "args": []},
+      "name": "x5",
+      "k": "let"},
+     {"value":
+      {"ty": "Examples.ORSet.Replica",
+       "k": "construct",
+       "ctor": "mk",
+       "args":
+       {"state":
+        {"ty": "Examples.ORSet.State",
+         "k": "construct",
+         "ctor": "mk",
+         "args":
+         {"removed":
+          {"of": {"name": "x5", "k": "var"}, "k": "field", "field": "removed"},
+          "adds":
+          {"op": "map_insert",
+           "k": "prim",
+           "args":
+           [{"of": {"name": "x5", "k": "var"}, "k": "field", "field": "adds"},
+            {"op": "prod_mk",
+             "k": "prim",
+             "args":
+             [{"name": "e", "k": "var"},
+              {"ty": "Examples.ORSet.Tag",
+               "k": "construct",
+               "ctor": "mk",
+               "args":
+               {"replica": {"name": "x", "k": "var"},
+                "counter": {"name": "x2", "k": "var"}}}]},
+            {"lit": {"k": "unit"}, "k": "lit"}]}}},
+        "id": {"name": "x", "k": "var"},
+        "clock":
+        {"op": "nat_add",
+         "k": "prim",
+         "args":
+         [{"name": "x2", "k": "var"},
+          {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}}},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 72, "file": "Examples/ORSet.lean", "col": 1},
+    "ret": {"name": "Examples.ORSet.Replica", "k": "named", "args": []},
+    "params":
+    [{"ty": {"name": "Examples.ORSet.Replica", "k": "named", "args": []},
+      "name": "r"},
+     {"ty": "string", "name": "e"}],
+    "name": "Examples.ORSet.Replica.remove",
+    "exported": true,
+    "body":
+    [{"value":
+      {"ty": "Examples.ORSet.Replica",
+       "k": "construct",
+       "ctor": "mk",
+       "args":
+       {"state":
+        {"k": "call",
+         "fn": "Examples.ORSet.State.remove",
+         "args":
+         [{"of": {"name": "r", "k": "var"}, "k": "field", "field": "state"},
+          {"name": "e", "k": "var"}]},
+        "id": {"of": {"name": "r", "k": "var"}, "k": "field", "field": "id"},
+        "clock":
+        {"of": {"name": "r", "k": "var"}, "k": "field", "field": "clock"}}},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 75, "file": "Examples/ORSet.lean", "col": 1},
+    "ret": {"name": "Examples.ORSet.Replica", "k": "named", "args": []},
+    "params":
+    [{"ty": {"name": "Examples.ORSet.Replica", "k": "named", "args": []},
+      "name": "r"},
+     {"ty": {"name": "Examples.ORSet.State", "k": "named", "args": []},
+      "name": "s"}],
+    "name": "Examples.ORSet.Replica.merge",
+    "exported": true,
+    "body":
+    [{"value":
+      {"ty": "Examples.ORSet.Replica",
+       "k": "construct",
+       "ctor": "mk",
+       "args":
+       {"state":
+        {"k": "call",
+         "fn": "Examples.ORSet.State.merge",
+         "args":
+         [{"of": {"name": "r", "k": "var"}, "k": "field", "field": "state"},
+          {"name": "s", "k": "var"}]},
+        "id": {"of": {"name": "r", "k": "var"}, "k": "field", "field": "id"},
+        "clock":
+        {"of": {"name": "r", "k": "var"}, "k": "field", "field": "clock"}}},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 88, "file": "Examples/ORSet.lean", "col": 1},
+    "ret":
+    {"of": {"name": "Examples.ORSet.Replica", "k": "named", "args": []},
+     "k": "array"},
+    "params":
+    [{"ty":
+      {"of": {"name": "Examples.ORSet.Replica", "k": "named", "args": []},
+       "k": "array"},
+      "name": "rs"},
+     {"ty": {"name": "Examples.ORSet.Op", "k": "named", "args": []},
+      "name": "x"}],
+    "name": "Examples.ORSet.step",
+    "exported": true,
+    "body":
+    [{"ty": {"name": "Examples.ORSet.Op", "k": "named", "args": []},
+      "scrut": {"name": "x", "k": "var"},
+      "k": "match",
+      "default": null,
+      "arms":
+      [{"ctor": "add",
+        "body":
+        [{"value":
+          {"op": "array_modify",
+           "k": "prim",
+           "args":
+           [{"name": "rs", "k": "var"},
+            {"name": "replica", "k": "var"},
+            {"ret":
+             {"name": "Examples.ORSet.Replica", "k": "named", "args": []},
+             "params":
+             [{"ty":
+               {"name": "Examples.ORSet.Replica", "k": "named", "args": []},
+               "name": "x2"}],
+             "k": "lambda",
+             "body":
+             [{"value":
+               {"k": "call",
+                "fn": "Examples.ORSet.Replica.add",
+                "args":
+                [{"name": "x2", "k": "var"}, {"name": "elem", "k": "var"}]},
+               "k": "return"}]}]},
+          "k": "return"}],
+        "binds": {"replica": "replica", "elem": "elem"}},
+       {"ctor": "remove",
+        "body":
+        [{"value":
+          {"op": "array_modify",
+           "k": "prim",
+           "args":
+           [{"name": "rs", "k": "var"},
+            {"name": "replica2", "k": "var"},
+            {"ret":
+             {"name": "Examples.ORSet.Replica", "k": "named", "args": []},
+             "params":
+             [{"ty":
+               {"name": "Examples.ORSet.Replica", "k": "named", "args": []},
+               "name": "x5"}],
+             "k": "lambda",
+             "body":
+             [{"value":
+               {"k": "call",
+                "fn": "Examples.ORSet.Replica.remove",
+                "args":
+                [{"name": "x5", "k": "var"}, {"name": "elem2", "k": "var"}]},
+               "k": "return"}]}]},
+          "k": "return"}],
+        "binds": {"replica": "replica2", "elem": "elem2"}},
+       {"ctor": "merge",
+        "body":
+        [{"then":
+          [{"value":
+            {"op": "array_get",
+             "k": "prim",
+             "args": [{"name": "rs", "k": "var"}, {"name": "src", "k": "var"}]},
+            "ty": {"name": "Examples.ORSet.Replica", "k": "named", "args": []},
+            "name": "x10",
+            "k": "let"},
+           {"value":
+            {"op": "array_modify",
+             "k": "prim",
+             "args":
+             [{"name": "rs", "k": "var"},
+              {"name": "dst", "k": "var"},
+              {"ret":
+               {"name": "Examples.ORSet.Replica", "k": "named", "args": []},
+               "params":
+               [{"ty":
+                 {"name": "Examples.ORSet.Replica", "k": "named", "args": []},
+                 "name": "x11"}],
+               "k": "lambda",
+               "body":
+               [{"value":
+                 {"k": "call",
+                  "fn": "Examples.ORSet.Replica.merge",
+                  "args":
+                  [{"name": "x11", "k": "var"},
+                   {"of": {"name": "x10", "k": "var"},
+                    "k": "field",
+                    "field": "state"}]},
+                 "k": "return"}]}]},
+            "k": "return"}],
+          "k": "if",
+          "else": [{"value": {"name": "rs", "k": "var"}, "k": "return"}],
+          "cond":
+          {"op": "nat_lt",
+           "k": "prim",
+           "args":
+           [{"name": "src", "k": "var"},
+            {"op": "array_size",
+             "k": "prim",
+             "args": [{"name": "rs", "k": "var"}]}]}}],
+        "binds": {"src": "src", "dst": "dst"}}]}]},
+   {"typeParams": [],
+    "source": {"line": 95, "file": "Examples/ORSet.lean", "col": 1},
+    "ret":
+    {"of": {"name": "Examples.ORSet.Replica", "k": "named", "args": []},
+     "k": "array"},
+    "params":
+    [{"ty": "nat", "name": "n"},
+     {"ty":
+      {"of": {"name": "Examples.ORSet.Op", "k": "named", "args": []},
+       "k": "list"},
+      "name": "ops"}],
+    "name": "Examples.ORSet.run",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "list_foldl",
+       "k": "prim",
+       "args":
+       [{"ret":
+         {"of": {"name": "Examples.ORSet.Replica", "k": "named", "args": []},
+          "k": "array"},
+         "params":
+         [{"ty":
+           {"of": {"name": "Examples.ORSet.Replica", "k": "named", "args": []},
+            "k": "array"},
+           "name": "rs"},
+          {"ty": {"name": "Examples.ORSet.Op", "k": "named", "args": []},
+           "name": "a"}],
+         "k": "lambda",
+         "body":
+         [{"value":
+           {"k": "call",
+            "fn": "Examples.ORSet.step",
+            "args": [{"name": "rs", "k": "var"}, {"name": "a", "k": "var"}]},
+           "k": "return"}]},
+        {"op": "list_map",
+         "k": "prim",
+         "args":
+         [{"ret": {"name": "Examples.ORSet.Replica", "k": "named", "args": []},
+           "params": [{"ty": "nat", "name": "id"}],
+           "k": "lambda",
+           "body":
+           [{"value":
+             {"k": "call",
+              "fn": "Examples.ORSet.Replica.init",
+              "args": [{"name": "id", "k": "var"}]},
+             "k": "return"}]},
+          {"op": "array_to_list",
+           "k": "prim",
+           "args":
+           [{"op": "list_range",
+             "k": "prim",
+             "args": [{"name": "n", "k": "var"}]}]}]},
+        {"name": "ops", "k": "var"}]},
+      "k": "return"}]}]},
+ {"types":
+  [{"params": [],
     "name": "Examples.Paxos.Ballot",
     "k": "struct",
     "fields": [{"ty": "nat", "name": "round"}, {"ty": "nat", "name": "node"}]},
@@ -9354,6 +9890,2572 @@
       "k": "return"}]}]},
  {"types":
   [{"params": [],
+    "name": "Examples.Semver.Ident",
+    "k": "union",
+    "ctors":
+    [{"name": "num", "fields": [{"ty": "nat", "name": "n"}]},
+     {"name": "alnum", "fields": [{"ty": "string", "name": "s"}]}]},
+   {"params": [],
+    "name": "Examples.Semver.Version",
+    "k": "struct",
+    "fields":
+    [{"ty": "nat", "name": "major"},
+     {"ty": "nat", "name": "minor"},
+     {"ty": "nat", "name": "patch"},
+     {"ty":
+      {"of": {"name": "Examples.Semver.Ident", "k": "named", "args": []},
+       "k": "list"},
+      "name": "pre"},
+     {"ty": {"of": "string", "k": "list"}, "name": "build"}]},
+   {"name": "Examples.Semver.Op",
+    "k": "enum",
+    "ctors": ["lt", "le", "gt", "ge", "eq"]},
+   {"params": [],
+    "name": "Examples.Semver.Comparator",
+    "k": "struct",
+    "fields":
+    [{"ty": {"name": "Examples.Semver.Op", "k": "named", "args": []},
+      "name": "op"},
+     {"ty": {"name": "Examples.Semver.Version", "k": "named", "args": []},
+      "name": "version"}]}],
+  "module": "Examples.Semver",
+  "fns":
+  [{"typeParams": [],
+    "source": {"line": 166, "file": "Examples/Semver.lean", "col": 1},
+    "ret": {"of": "string", "k": "list"},
+    "params":
+    [{"ty": {"of": "string", "k": "list"}, "name": "a"},
+     {"ty": {"of": "string", "k": "list"}, "name": "a2"}],
+    "name": "List.filterTR.loop._at_.Examples.Semver.parseSet.spec_0",
+    "exported": false,
+    "body":
+    [{"value": {"op": "index_zero", "k": "prim", "args": []},
+      "ty": "index",
+      "name": "i",
+      "k": "var"},
+     {"k": "loop",
+      "body":
+      [{"then":
+        [{"value":
+          {"op": "list_reverse",
+           "k": "prim",
+           "args": [{"name": "a2", "k": "var"}]},
+          "k": "return"}],
+        "k": "if",
+        "else":
+        [{"value":
+          {"op": "list_at",
+           "k": "prim",
+           "args": [{"name": "a", "k": "var"}, {"name": "i", "k": "var"}]},
+          "ty": "string",
+          "name": "head",
+          "k": "let"},
+         {"then":
+          [{"targets":
+            {"i":
+             {"op": "index_add",
+              "k": "prim",
+              "args":
+              [{"name": "i", "k": "var"},
+               {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
+             "a2":
+             {"op": "list_cons",
+              "k": "prim",
+              "args":
+              [{"name": "head", "k": "var"}, {"name": "a2", "k": "var"}]}},
+            "k": "assign"},
+           {"k": "continue"}],
+          "k": "if",
+          "else":
+          [{"targets":
+            {"i":
+             {"op": "index_add",
+              "k": "prim",
+              "args":
+              [{"name": "i", "k": "var"},
+               {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}},
+            "k": "assign"},
+           {"k": "continue"}],
+          "cond":
+          {"op": "bool_not",
+           "k": "prim",
+           "args":
+           [{"op": "string_eq",
+             "k": "prim",
+             "args":
+             [{"name": "head", "k": "var"},
+              {"lit": {"value": "", "k": "str"}, "k": "lit"}]}]}}],
+        "cond":
+        {"op": "list_done",
+         "k": "prim",
+         "args": [{"name": "a", "k": "var"}, {"name": "i", "k": "var"}]}}]}]},
+   {"typeParams": [],
+    "source": {"line": 166, "file": "Examples/Semver.lean", "col": 1},
+    "ret":
+    {"of":
+     {"of":
+      {"of": {"name": "Examples.Semver.Comparator", "k": "named", "args": []},
+       "k": "list"},
+      "k": "list"},
+     "k": "option"},
+    "params":
+    [{"ty": {"of": "string", "k": "list"}, "name": "x"},
+     {"ty":
+      {"of":
+       {"of": {"name": "Examples.Semver.Comparator", "k": "named", "args": []},
+        "k": "list"},
+       "k": "list"},
+      "name": "x2"}],
+    "name": "List.mapM.loop._at_.Examples.Semver.parseSet.spec_1",
+    "exported": false,
+    "body":
+    [{"value": {"op": "index_zero", "k": "prim", "args": []},
+      "ty": "index",
+      "name": "i",
+      "k": "var"},
+     {"k": "loop",
+      "body":
+      [{"then":
+        [{"value":
+          {"op": "option_some",
+           "k": "prim",
+           "args":
+           [{"op": "list_reverse",
+             "k": "prim",
+             "args": [{"name": "x2", "k": "var"}]}]},
+          "k": "return"}],
+        "k": "if",
+        "else":
+        [{"value":
+          {"op": "list_at",
+           "k": "prim",
+           "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]},
+          "ty": "string",
+          "name": "head",
+          "k": "let"},
+         {"value":
+          {"k": "call",
+           "fn": "Examples.Semver.parseComparator",
+           "args": [{"name": "head", "k": "var"}]},
+          "ty":
+          {"of":
+           {"of":
+            {"name": "Examples.Semver.Comparator", "k": "named", "args": []},
+            "k": "list"},
+           "k": "option"},
+          "name": "x5",
+          "k": "let"},
+         {"ty":
+          {"of":
+           {"of":
+            {"name": "Examples.Semver.Comparator", "k": "named", "args": []},
+            "k": "list"},
+           "k": "option"},
+          "scrut": {"name": "x5", "k": "var"},
+          "k": "match",
+          "default": null,
+          "arms":
+          [{"ctor": "none",
+            "body":
+            [{"value": {"op": "option_none", "k": "prim", "args": []},
+              "k": "return"}],
+            "binds": {}},
+           {"ctor": "some",
+            "body":
+            [{"targets":
+              {"x2":
+               {"op": "list_cons",
+                "k": "prim",
+                "args":
+                [{"name": "val", "k": "var"}, {"name": "x2", "k": "var"}]},
+               "i":
+               {"op": "index_add",
+                "k": "prim",
+                "args":
+                [{"name": "i", "k": "var"},
+                 {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}},
+              "k": "assign"},
+             {"k": "continue"}],
+            "binds": {"val": "val"}}]}],
+        "cond":
+        {"op": "list_done",
+         "k": "prim",
+         "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]}}]}]},
+   {"typeParams": [],
+    "source": {"line": 166, "file": "Examples/Semver.lean", "col": 1},
+    "ret":
+    {"of": {"name": "Examples.Semver.Comparator", "k": "named", "args": []},
+     "k": "list"},
+    "params":
+    [{"ty":
+      {"of":
+       {"of": {"name": "Examples.Semver.Comparator", "k": "named", "args": []},
+        "k": "list"},
+       "k": "list"},
+      "name": "a"},
+     {"ty":
+      {"of": {"name": "Examples.Semver.Comparator", "k": "named", "args": []},
+       "k": "array"},
+      "name": "a2"}],
+    "name":
+    "_private.Init.Data.List.Impl.0.List.flatMapTR.go._at_.Examples.Semver.parseSet.spec_2",
+    "exported": false,
+    "body":
+    [{"value": {"op": "index_zero", "k": "prim", "args": []},
+      "ty": "index",
+      "name": "i",
+      "k": "var"},
+     {"k": "loop",
+      "body":
+      [{"then":
+        [{"value":
+          {"op": "array_to_list",
+           "k": "prim",
+           "args": [{"name": "a2", "k": "var"}]},
+          "k": "return"}],
+        "k": "if",
+        "else":
+        [{"value":
+          {"op": "list_at",
+           "k": "prim",
+           "args": [{"name": "a", "k": "var"}, {"name": "i", "k": "var"}]},
+          "ty":
+          {"of":
+           {"name": "Examples.Semver.Comparator", "k": "named", "args": []},
+           "k": "list"},
+          "name": "head",
+          "k": "let"},
+         {"targets":
+          {"i":
+           {"op": "index_add",
+            "k": "prim",
+            "args":
+            [{"name": "i", "k": "var"},
+             {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
+           "a2":
+           {"k": "call",
+            "fn": "List.foldl._at_.Array.appendList.spec_0",
+            "args":
+            [{"name": "a2", "k": "var"}, {"name": "head", "k": "var"}]}},
+          "k": "assign"},
+         {"k": "continue"}],
+        "cond":
+        {"op": "list_done",
+         "k": "prim",
+         "args": [{"name": "a", "k": "var"}, {"name": "i", "k": "var"}]}}]}]},
+   {"typeParams": [],
+    "source": {"line": 172, "file": "Examples/Semver.lean", "col": 1},
+    "ret":
+    {"of":
+     {"of":
+      {"of": {"name": "Examples.Semver.Comparator", "k": "named", "args": []},
+       "k": "list"},
+      "k": "list"},
+     "k": "option"},
+    "params":
+    [{"ty": {"of": "string", "k": "list"}, "name": "x"},
+     {"ty":
+      {"of":
+       {"of": {"name": "Examples.Semver.Comparator", "k": "named", "args": []},
+        "k": "list"},
+       "k": "list"},
+      "name": "x2"}],
+    "name": "List.mapM.loop._at_.Examples.Semver.Range.parse.spec_0",
+    "exported": false,
+    "body":
+    [{"value": {"op": "index_zero", "k": "prim", "args": []},
+      "ty": "index",
+      "name": "i",
+      "k": "var"},
+     {"k": "loop",
+      "body":
+      [{"then":
+        [{"value":
+          {"op": "option_some",
+           "k": "prim",
+           "args":
+           [{"op": "list_reverse",
+             "k": "prim",
+             "args": [{"name": "x2", "k": "var"}]}]},
+          "k": "return"}],
+        "k": "if",
+        "else":
+        [{"value":
+          {"op": "list_at",
+           "k": "prim",
+           "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]},
+          "ty": "string",
+          "name": "head",
+          "k": "let"},
+         {"value":
+          {"k": "call",
+           "fn": "Examples.Semver.parseSet",
+           "args": [{"name": "head", "k": "var"}]},
+          "ty":
+          {"of":
+           {"of":
+            {"name": "Examples.Semver.Comparator", "k": "named", "args": []},
+            "k": "list"},
+           "k": "option"},
+          "name": "x5",
+          "k": "let"},
+         {"ty":
+          {"of":
+           {"of":
+            {"name": "Examples.Semver.Comparator", "k": "named", "args": []},
+            "k": "list"},
+           "k": "option"},
+          "scrut": {"name": "x5", "k": "var"},
+          "k": "match",
+          "default": null,
+          "arms":
+          [{"ctor": "none",
+            "body":
+            [{"value": {"op": "option_none", "k": "prim", "args": []},
+              "k": "return"}],
+            "binds": {}},
+           {"ctor": "some",
+            "body":
+            [{"targets":
+              {"x2":
+               {"op": "list_cons",
+                "k": "prim",
+                "args":
+                [{"name": "val", "k": "var"}, {"name": "x2", "k": "var"}]},
+               "i":
+               {"op": "index_add",
+                "k": "prim",
+                "args":
+                [{"name": "i", "k": "var"},
+                 {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}},
+              "k": "assign"},
+             {"k": "continue"}],
+            "binds": {"val": "val"}}]}],
+        "cond":
+        {"op": "list_done",
+         "k": "prim",
+         "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]}}]}]},
+   {"typeParams": [],
+    "source": {"line": 68, "file": "Examples/Semver.lean", "col": 1},
+    "ret":
+    {"of":
+     {"of": {"name": "Examples.Semver.Ident", "k": "named", "args": []},
+      "k": "list"},
+     "k": "option"},
+    "params":
+    [{"ty": {"of": "string", "k": "list"}, "name": "x"},
+     {"ty":
+      {"of": {"name": "Examples.Semver.Ident", "k": "named", "args": []},
+       "k": "list"},
+      "name": "x2"}],
+    "name": "List.mapM.loop._at_.Examples.Semver.Version.parse.spec_0",
+    "exported": false,
+    "body":
+    [{"value": {"op": "index_zero", "k": "prim", "args": []},
+      "ty": "index",
+      "name": "i",
+      "k": "var"},
+     {"k": "loop",
+      "body":
+      [{"then":
+        [{"value":
+          {"op": "option_some",
+           "k": "prim",
+           "args":
+           [{"op": "list_reverse",
+             "k": "prim",
+             "args": [{"name": "x2", "k": "var"}]}]},
+          "k": "return"}],
+        "k": "if",
+        "else":
+        [{"value":
+          {"op": "list_at",
+           "k": "prim",
+           "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]},
+          "ty": "string",
+          "name": "head",
+          "k": "let"},
+         {"value":
+          {"k": "call",
+           "fn": "Examples.Semver.parseIdent",
+           "args": [{"name": "head", "k": "var"}]},
+          "ty":
+          {"of": {"name": "Examples.Semver.Ident", "k": "named", "args": []},
+           "k": "option"},
+          "name": "x5",
+          "k": "let"},
+         {"ty":
+          {"of": {"name": "Examples.Semver.Ident", "k": "named", "args": []},
+           "k": "option"},
+          "scrut": {"name": "x5", "k": "var"},
+          "k": "match",
+          "default": null,
+          "arms":
+          [{"ctor": "none",
+            "body":
+            [{"value": {"op": "option_none", "k": "prim", "args": []},
+              "k": "return"}],
+            "binds": {}},
+           {"ctor": "some",
+            "body":
+            [{"targets":
+              {"x2":
+               {"op": "list_cons",
+                "k": "prim",
+                "args":
+                [{"name": "val", "k": "var"}, {"name": "x2", "k": "var"}]},
+               "i":
+               {"op": "index_add",
+                "k": "prim",
+                "args":
+                [{"name": "i", "k": "var"},
+                 {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}},
+              "k": "assign"},
+             {"k": "continue"}],
+            "binds": {"val": "val"}}]}],
+        "cond":
+        {"op": "list_done",
+         "k": "prim",
+         "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]}}]}]},
+   {"typeParams": [],
+    "source": {"line": 68, "file": "Examples/Semver.lean", "col": 1},
+    "ret": {"of": {"of": "string", "k": "list"}, "k": "option"},
+    "params":
+    [{"ty": {"of": "string", "k": "list"}, "name": "x"},
+     {"ty": {"of": "string", "k": "list"}, "name": "x2"}],
+    "name": "List.mapM.loop._at_.Examples.Semver.Version.parse.spec_1",
+    "exported": false,
+    "body":
+    [{"value": {"op": "index_zero", "k": "prim", "args": []},
+      "ty": "index",
+      "name": "i",
+      "k": "var"},
+     {"k": "loop",
+      "body":
+      [{"then":
+        [{"value":
+          {"op": "option_some",
+           "k": "prim",
+           "args":
+           [{"op": "list_reverse",
+             "k": "prim",
+             "args": [{"name": "x2", "k": "var"}]}]},
+          "k": "return"}],
+        "k": "if",
+        "else":
+        [{"value":
+          {"op": "list_at",
+           "k": "prim",
+           "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]},
+          "ty": "string",
+          "name": "head",
+          "k": "let"},
+         {"value":
+          {"k": "call",
+           "fn": "Examples.Semver.parseBuild",
+           "args": [{"name": "head", "k": "var"}]},
+          "ty": {"of": "string", "k": "option"},
+          "name": "x5",
+          "k": "let"},
+         {"ty": {"of": "string", "k": "option"},
+          "scrut": {"name": "x5", "k": "var"},
+          "k": "match",
+          "default": null,
+          "arms":
+          [{"ctor": "none",
+            "body":
+            [{"value": {"op": "option_none", "k": "prim", "args": []},
+              "k": "return"}],
+            "binds": {}},
+           {"ctor": "some",
+            "body":
+            [{"targets":
+              {"x2":
+               {"op": "list_cons",
+                "k": "prim",
+                "args":
+                [{"name": "val", "k": "var"}, {"name": "x2", "k": "var"}]},
+               "i":
+               {"op": "index_add",
+                "k": "prim",
+                "args":
+                [{"name": "i", "k": "var"},
+                 {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}},
+              "k": "assign"},
+             {"k": "continue"}],
+            "binds": {"val": "val"}}]}],
+        "cond":
+        {"op": "list_done",
+         "k": "prim",
+         "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]}}]}]},
+   {"typeParams": [],
+    "source": {"line": 49, "file": "Examples/Semver.lean", "col": 1},
+    "ret": "bool",
+    "params": [{"ty": "char", "name": "c"}],
+    "name": "Examples.Semver.isIdentChar",
+    "exported": false,
+    "body":
+    [{"value":
+      {"op": "bool_or",
+       "k": "prim",
+       "args":
+       [{"k": "call",
+         "fn": "Char.isAlphanum",
+         "args": [{"name": "c", "k": "var"}]},
+        {"op": "char_eq",
+         "k": "prim",
+         "args":
+         [{"name": "c", "k": "var"},
+          {"lit": {"value": 45, "k": "char"}, "k": "lit"}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 51, "file": "Examples/Semver.lean", "col": 1},
+    "ret": {"of": "nat", "k": "option"},
+    "params": [{"ty": "string", "name": "s"}],
+    "name": "Examples.Semver.parseNum",
+    "exported": false,
+    "body":
+    [{"value":
+      {"ret": "nat",
+       "params": [{"ty": "nat", "name": "n"}, {"ty": "char", "name": "c"}],
+       "k": "lambda",
+       "body":
+       [{"value":
+         {"op": "nat_add",
+          "k": "prim",
+          "args":
+          [{"op": "nat_mul",
+            "k": "prim",
+            "args":
+            [{"name": "n", "k": "var"},
+             {"lit": {"value": "10", "k": "nat"}, "k": "lit"}]},
+           {"op": "nat_sub",
+            "k": "prim",
+            "args":
+            [{"op": "char_to_nat",
+              "k": "prim",
+              "args": [{"name": "c", "k": "var"}]},
+             {"op": "char_to_nat",
+              "k": "prim",
+              "args": [{"lit": {"value": 48, "k": "char"}, "k": "lit"}]}]}]},
+         "k": "return"}]},
+      "ty": {"ret": "nat", "k": "fn", "args": ["nat", "char"]},
+      "name": "f",
+      "k": "let"},
+     {"value":
+      {"op": "string_to_list",
+       "k": "prim",
+       "args": [{"name": "s", "k": "var"}]},
+      "ty": {"of": "char", "k": "list"},
+      "name": "cs",
+      "k": "let"},
+     {"value":
+      {"ret": {"of": "nat", "k": "option"},
+       "params": [{"ty": {"of": "char", "k": "list"}, "name": "x9"}],
+       "k": "lambda",
+       "body":
+       [{"then":
+         [{"value":
+           {"op": "option_some",
+            "k": "prim",
+            "args":
+            [{"op": "list_foldl",
+              "k": "prim",
+              "args":
+              [{"name": "f", "k": "var"},
+               {"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+               {"name": "cs", "k": "var"}]}]},
+           "k": "return"}],
+         "k": "if",
+         "else":
+         [{"value": {"op": "option_none", "k": "prim", "args": []},
+           "k": "return"}],
+         "cond":
+         {"op": "list_all",
+          "k": "prim",
+          "args":
+          [{"name": "cs", "k": "var"},
+           {"ret": "bool",
+            "params": [{"ty": "char", "name": "c2"}],
+            "k": "lambda",
+            "body":
+            [{"value":
+              {"k": "call",
+               "fn": "Char.isDigit",
+               "args": [{"name": "c2", "k": "var"}]},
+              "k": "return"}]}]}}]},
+      "ty":
+      {"ret": {"of": "nat", "k": "option"},
+       "k": "fn",
+       "args": [{"of": "char", "k": "list"}]},
+      "name": "f2",
+      "k": "let"},
+     {"ty": {"of": "char", "k": "list"},
+      "scrut": {"name": "cs", "k": "var"},
+      "k": "match",
+      "default": null,
+      "arms":
+      [{"ctor": "nil",
+        "body":
+        [{"value": {"op": "option_none", "k": "prim", "args": []},
+          "k": "return"}],
+        "binds": {}},
+       {"ctor": "cons",
+        "body":
+        [{"then":
+          [{"ty": {"of": "char", "k": "list"},
+            "scrut": {"name": "tail", "k": "var"},
+            "k": "match",
+            "default": null,
+            "arms":
+            [{"ctor": "nil",
+              "body":
+              [{"value":
+                {"k": "apply",
+                 "fn": {"name": "f2", "k": "var"},
+                 "args":
+                 [{"op": "list_cons",
+                   "k": "prim",
+                   "args":
+                   [{"lit": {"value": 48, "k": "char"}, "k": "lit"},
+                    {"name": "tail", "k": "var"}]}]},
+                "k": "return"}],
+              "binds": {}},
+             {"ctor": "cons",
+              "body":
+              [{"value": {"op": "option_none", "k": "prim", "args": []},
+                "k": "return"}],
+              "binds": {"tail": "tail2", "head": "head2"}}]}],
+          "k": "if",
+          "else":
+          [{"value":
+            {"k": "apply",
+             "fn": {"name": "f2", "k": "var"},
+             "args": [{"name": "cs", "k": "var"}]},
+            "k": "return"}],
+          "cond":
+          {"op": "char_eq",
+           "k": "prim",
+           "args":
+           [{"name": "head", "k": "var"},
+            {"lit": {"value": 48, "k": "char"}, "k": "lit"}]}}],
+        "binds": {"tail": "tail", "head": "head"}}]}]},
+   {"typeParams": [],
+    "source": {"line": 59, "file": "Examples/Semver.lean", "col": 1},
+    "ret":
+    {"of": {"name": "Examples.Semver.Ident", "k": "named", "args": []},
+     "k": "option"},
+    "params": [{"ty": "string", "name": "s"}],
+    "name": "Examples.Semver.parseIdent",
+    "exported": false,
+    "body":
+    [{"value":
+      {"op": "string_to_list",
+       "k": "prim",
+       "args": [{"name": "s", "k": "var"}]},
+      "ty": {"of": "char", "k": "list"},
+      "name": "cs",
+      "k": "let"},
+     {"ty": "bool", "name": "y", "k": "declare"},
+     {"value":
+      {"op": "list_is_empty",
+       "k": "prim",
+       "args": [{"name": "cs", "k": "var"}]},
+      "ty": "bool",
+      "name": "x2",
+      "k": "let"},
+     {"then": [{"targets": {"y": {"name": "x2", "k": "var"}}, "k": "assign"}],
+      "k": "if",
+      "else":
+      [{"targets":
+        {"y":
+         {"op": "bool_not",
+          "k": "prim",
+          "args":
+          [{"op": "list_all",
+            "k": "prim",
+            "args":
+            [{"name": "cs", "k": "var"},
+             {"ret": "bool",
+              "params": [{"ty": "char", "name": "c"}],
+              "k": "lambda",
+              "body":
+              [{"value":
+                {"k": "call",
+                 "fn": "Examples.Semver.isIdentChar",
+                 "args": [{"name": "c", "k": "var"}]},
+                "k": "return"}]}]}]}},
+        "k": "assign"}],
+      "cond": {"name": "x2", "k": "var"}},
+     {"then":
+      [{"value": {"op": "option_none", "k": "prim", "args": []},
+        "k": "return"}],
+      "k": "if",
+      "else":
+      [{"then":
+        [{"value":
+          {"op": "option_map",
+           "k": "prim",
+           "args":
+           [{"ret": {"name": "Examples.Semver.Ident", "k": "named", "args": []},
+             "params": [{"ty": "nat", "name": "n"}],
+             "k": "lambda",
+             "body":
+             [{"value":
+               {"ty": "Examples.Semver.Ident",
+                "k": "construct",
+                "ctor": "num",
+                "args": {"n": {"name": "n", "k": "var"}}},
+               "k": "return"}]},
+            {"k": "call",
+             "fn": "Examples.Semver.parseNum",
+             "args": [{"name": "s", "k": "var"}]}]},
+          "k": "return"}],
+        "k": "if",
+        "else":
+        [{"value":
+          {"op": "option_some",
+           "k": "prim",
+           "args":
+           [{"ty": "Examples.Semver.Ident",
+             "k": "construct",
+             "ctor": "alnum",
+             "args": {"s": {"name": "s", "k": "var"}}}]},
+          "k": "return"}],
+        "cond":
+        {"op": "list_all",
+         "k": "prim",
+         "args":
+         [{"name": "cs", "k": "var"},
+          {"ret": "bool",
+           "params": [{"ty": "char", "name": "c2"}],
+           "k": "lambda",
+           "body":
+           [{"value":
+             {"k": "call",
+              "fn": "Char.isDigit",
+              "args": [{"name": "c2", "k": "var"}]},
+             "k": "return"}]}]}}],
+      "cond": {"name": "y", "k": "var"}}]},
+   {"typeParams": [],
+    "source": {"line": 65, "file": "Examples/Semver.lean", "col": 1},
+    "ret": {"of": "string", "k": "option"},
+    "params": [{"ty": "string", "name": "s"}],
+    "name": "Examples.Semver.parseBuild",
+    "exported": false,
+    "body":
+    [{"ty": "bool", "name": "y", "k": "declare"},
+     {"value":
+      {"op": "string_eq",
+       "k": "prim",
+       "args":
+       [{"name": "s", "k": "var"},
+        {"lit": {"value": "", "k": "str"}, "k": "lit"}]},
+      "ty": "bool",
+      "name": "x",
+      "k": "let"},
+     {"then": [{"targets": {"y": {"name": "x", "k": "var"}}, "k": "assign"}],
+      "k": "if",
+      "else":
+      [{"targets":
+        {"y":
+         {"op": "bool_not",
+          "k": "prim",
+          "args":
+          [{"op": "list_all",
+            "k": "prim",
+            "args":
+            [{"op": "string_to_list",
+              "k": "prim",
+              "args": [{"name": "s", "k": "var"}]},
+             {"ret": "bool",
+              "params": [{"ty": "char", "name": "c"}],
+              "k": "lambda",
+              "body":
+              [{"value":
+                {"k": "call",
+                 "fn": "Examples.Semver.isIdentChar",
+                 "args": [{"name": "c", "k": "var"}]},
+                "k": "return"}]}]}]}},
+        "k": "assign"}],
+      "cond": {"name": "x", "k": "var"}},
+     {"then":
+      [{"value": {"op": "option_none", "k": "prim", "args": []},
+        "k": "return"}],
+      "k": "if",
+      "else":
+      [{"value":
+        {"op": "option_some", "k": "prim", "args": [{"name": "s", "k": "var"}]},
+        "k": "return"}],
+      "cond": {"name": "y", "k": "var"}}]},
+   {"typeParams": [],
+    "source": {"line": 68, "file": "Examples/Semver.lean", "col": 1},
+    "ret":
+    {"of": {"name": "Examples.Semver.Version", "k": "named", "args": []},
+     "k": "option"},
+    "params": [{"ty": "string", "name": "s"}],
+    "name": "Examples.Semver.Version.parse",
+    "exported": true,
+    "body":
+    [{"ty": "string", "name": "fst", "k": "declare"},
+     {"ty": {"of": "string", "k": "list"}, "name": "snd", "k": "declare"},
+     {"value":
+      {"op": "string_split_on",
+       "k": "prim",
+       "args":
+       [{"name": "s", "k": "var"},
+        {"lit": {"value": "+", "k": "str"}, "k": "lit"}]},
+      "ty": {"of": "string", "k": "list"},
+      "name": "x7",
+      "k": "let"},
+     {"ty": {"of": "string", "k": "list"},
+      "scrut": {"name": "x7", "k": "var"},
+      "k": "match",
+      "default": null,
+      "arms":
+      [{"ctor": "nil",
+        "body":
+        [{"value": {"op": "option_none", "k": "prim", "args": []},
+          "k": "return"}],
+        "binds": {}},
+       {"ctor": "cons",
+        "body":
+        [{"ty": {"of": "string", "k": "list"},
+          "scrut": {"name": "tail", "k": "var"},
+          "k": "match",
+          "default": null,
+          "arms":
+          [{"ctor": "nil",
+            "body":
+            [{"targets":
+              {"snd": {"name": "tail", "k": "var"},
+               "fst": {"name": "head", "k": "var"}},
+              "k": "assign"}],
+            "binds": {}},
+           {"ctor": "cons",
+            "body":
+            [{"ty": {"of": "string", "k": "list"},
+              "scrut": {"name": "tail2", "k": "var"},
+              "k": "match",
+              "default": null,
+              "arms":
+              [{"ctor": "nil",
+                "body":
+                [{"ty": {"of": "string", "k": "list"},
+                  "name": "y",
+                  "k": "declare"},
+                 {"targets":
+                  {"y":
+                   {"op": "string_split_on",
+                    "k": "prim",
+                    "args":
+                    [{"name": "head2", "k": "var"},
+                     {"lit": {"value": ".", "k": "str"}, "k": "lit"}]}},
+                  "k": "assign"},
+                 {"value":
+                  {"k": "call",
+                   "fn":
+                   "List.mapM.loop._at_.Examples.Semver.Version.parse.spec_1",
+                   "args":
+                   [{"name": "y", "k": "var"}, {"name": "tail2", "k": "var"}]},
+                  "ty": {"of": {"of": "string", "k": "list"}, "k": "option"},
+                  "name": "x12",
+                  "k": "let"},
+                 {"ty": {"of": {"of": "string", "k": "list"}, "k": "option"},
+                  "scrut": {"name": "x12", "k": "var"},
+                  "k": "match",
+                  "default": null,
+                  "arms":
+                  [{"ctor": "none",
+                    "body":
+                    [{"value": {"op": "option_none", "k": "prim", "args": []},
+                      "k": "return"}],
+                    "binds": {}},
+                   {"ctor": "some",
+                    "body":
+                    [{"targets":
+                      {"snd": {"name": "val", "k": "var"},
+                       "fst": {"name": "head", "k": "var"}},
+                      "k": "assign"}],
+                    "binds": {"val": "val"}}]}],
+                "binds": {}},
+               {"ctor": "cons",
+                "body":
+                [{"value": {"op": "option_none", "k": "prim", "args": []},
+                  "k": "return"}],
+                "binds": {}}]}],
+            "binds": {"tail": "tail2", "head": "head2"}}]}],
+        "binds": {"tail": "tail", "head": "head"}}]},
+     {"value":
+      {"ret":
+       {"of": {"name": "Examples.Semver.Version", "k": "named", "args": []},
+        "k": "option"},
+       "params":
+       [{"ty": "string", "name": "fst2"},
+        {"ty":
+         {"of": {"name": "Examples.Semver.Ident", "k": "named", "args": []},
+          "k": "list"},
+         "name": "snd2"}],
+       "k": "lambda",
+       "body":
+       [{"value":
+         {"op": "string_split_on",
+          "k": "prim",
+          "args":
+          [{"name": "fst2", "k": "var"},
+           {"lit": {"value": ".", "k": "str"}, "k": "lit"}]},
+         "ty": {"of": "string", "k": "list"},
+         "name": "x21",
+         "k": "let"},
+        {"ty": {"of": "string", "k": "list"},
+         "scrut": {"name": "x21", "k": "var"},
+         "k": "match",
+         "default": null,
+         "arms":
+         [{"ctor": "nil",
+           "body":
+           [{"value": {"op": "option_none", "k": "prim", "args": []},
+             "k": "return"}],
+           "binds": {}},
+          {"ctor": "cons",
+           "body":
+           [{"ty": {"of": "string", "k": "list"},
+             "scrut": {"name": "tail3", "k": "var"},
+             "k": "match",
+             "default": null,
+             "arms":
+             [{"ctor": "nil",
+               "body":
+               [{"value": {"op": "option_none", "k": "prim", "args": []},
+                 "k": "return"}],
+               "binds": {}},
+              {"ctor": "cons",
+               "body":
+               [{"ty": {"of": "string", "k": "list"},
+                 "scrut": {"name": "tail4", "k": "var"},
+                 "k": "match",
+                 "default": null,
+                 "arms":
+                 [{"ctor": "nil",
+                   "body":
+                   [{"value": {"op": "option_none", "k": "prim", "args": []},
+                     "k": "return"}],
+                   "binds": {}},
+                  {"ctor": "cons",
+                   "body":
+                   [{"ty": {"of": "string", "k": "list"},
+                     "scrut": {"name": "tail5", "k": "var"},
+                     "k": "match",
+                     "default": null,
+                     "arms":
+                     [{"ctor": "nil",
+                       "body":
+                       [{"value":
+                         {"k": "call",
+                          "fn": "Examples.Semver.parseNum",
+                          "args": [{"name": "head3", "k": "var"}]},
+                         "ty": {"of": "nat", "k": "option"},
+                         "name": "x25",
+                         "k": "let"},
+                        {"ty": {"of": "nat", "k": "option"},
+                         "scrut": {"name": "x25", "k": "var"},
+                         "k": "match",
+                         "default": null,
+                         "arms":
+                         [{"ctor": "none",
+                           "body":
+                           [{"value":
+                             {"op": "option_none", "k": "prim", "args": []},
+                             "k": "return"}],
+                           "binds": {}},
+                          {"ctor": "some",
+                           "body":
+                           [{"value":
+                             {"k": "call",
+                              "fn": "Examples.Semver.parseNum",
+                              "args": [{"name": "head4", "k": "var"}]},
+                             "ty": {"of": "nat", "k": "option"},
+                             "name": "x27",
+                             "k": "let"},
+                            {"ty": {"of": "nat", "k": "option"},
+                             "scrut": {"name": "x27", "k": "var"},
+                             "k": "match",
+                             "default": null,
+                             "arms":
+                             [{"ctor": "none",
+                               "body":
+                               [{"value":
+                                 {"op": "option_none", "k": "prim", "args": []},
+                                 "k": "return"}],
+                               "binds": {}},
+                              {"ctor": "some",
+                               "body":
+                               [{"value":
+                                 {"k": "call",
+                                  "fn": "Examples.Semver.parseNum",
+                                  "args": [{"name": "head5", "k": "var"}]},
+                                 "ty": {"of": "nat", "k": "option"},
+                                 "name": "x29",
+                                 "k": "let"},
+                                {"ty": {"of": "nat", "k": "option"},
+                                 "scrut": {"name": "x29", "k": "var"},
+                                 "k": "match",
+                                 "default": null,
+                                 "arms":
+                                 [{"ctor": "none",
+                                   "body":
+                                   [{"value":
+                                     {"op": "option_none",
+                                      "k": "prim",
+                                      "args": []},
+                                     "k": "return"}],
+                                   "binds": {}},
+                                  {"ctor": "some",
+                                   "body":
+                                   [{"value":
+                                     {"op": "option_some",
+                                      "k": "prim",
+                                      "args":
+                                      [{"ty": "Examples.Semver.Version",
+                                        "k": "construct",
+                                        "ctor": "mk",
+                                        "args":
+                                        {"pre": {"name": "snd2", "k": "var"},
+                                         "patch": {"name": "val4", "k": "var"},
+                                         "minor": {"name": "val3", "k": "var"},
+                                         "major": {"name": "val2", "k": "var"},
+                                         "build":
+                                         {"name": "snd", "k": "var"}}}]},
+                                     "k": "return"}],
+                                   "binds": {"val": "val4"}}]}],
+                               "binds": {"val": "val3"}}]}],
+                           "binds": {"val": "val2"}}]}],
+                       "binds": {}},
+                      {"ctor": "cons",
+                       "body":
+                       [{"value":
+                         {"op": "option_none", "k": "prim", "args": []},
+                         "k": "return"}],
+                       "binds": {}}]}],
+                   "binds": {"tail": "tail5", "head": "head5"}}]}],
+               "binds": {"tail": "tail4", "head": "head4"}}]}],
+           "binds": {"tail": "tail3", "head": "head3"}}]}]},
+      "ty":
+      {"ret":
+       {"of": {"name": "Examples.Semver.Version", "k": "named", "args": []},
+        "k": "option"},
+       "k": "fn",
+       "args":
+       ["string",
+        {"of": {"name": "Examples.Semver.Ident", "k": "named", "args": []},
+         "k": "list"}]},
+      "name": "jp",
+      "k": "let"},
+     {"ty": "string", "name": "head6", "k": "declare"},
+     {"value":
+      {"op": "string_split_on",
+       "k": "prim",
+       "args":
+       [{"name": "fst", "k": "var"},
+        {"lit": {"value": "-", "k": "str"}, "k": "lit"}]},
+      "ty": {"of": "string", "k": "list"},
+      "name": "x39",
+      "k": "let"},
+     {"ty": {"of": "string", "k": "list"},
+      "scrut": {"name": "x39", "k": "var"},
+      "k": "match",
+      "default": null,
+      "arms":
+      [{"ctor": "nil",
+        "body":
+        [{"value": {"op": "option_none", "k": "prim", "args": []},
+          "k": "return"}],
+        "binds": {}},
+       {"ctor": "cons",
+        "body":
+        [{"ty": {"of": "string", "k": "list"},
+          "scrut": {"name": "tail6", "k": "var"},
+          "k": "match",
+          "default": null,
+          "arms":
+          [{"ctor": "nil",
+            "body":
+            [{"targets": {"head6": {"name": "head7", "k": "var"}},
+              "k": "assign"}],
+            "binds": {}},
+           {"ctor": "cons",
+            "body":
+            [{"ty": {"of": "string", "k": "list"},
+              "name": "y2",
+              "k": "declare"},
+             {"targets":
+              {"y2":
+               {"op": "string_split_on",
+                "k": "prim",
+                "args":
+                [{"k": "call",
+                  "fn": "String.intercalate",
+                  "args":
+                  [{"lit": {"value": "-", "k": "str"}, "k": "lit"},
+                   {"name": "tail6", "k": "var"}]},
+                 {"lit": {"value": ".", "k": "str"}, "k": "lit"}]}},
+              "k": "assign"},
+             {"value":
+              {"k": "call",
+               "fn": "List.mapM.loop._at_.Examples.Semver.Version.parse.spec_0",
+               "args":
+               [{"name": "y2", "k": "var"},
+                {"op": "list_nil", "k": "prim", "args": []}]},
+              "ty":
+              {"of":
+               {"of":
+                {"name": "Examples.Semver.Ident", "k": "named", "args": []},
+                "k": "list"},
+               "k": "option"},
+              "name": "x47",
+              "k": "let"},
+             {"ty":
+              {"of":
+               {"of":
+                {"name": "Examples.Semver.Ident", "k": "named", "args": []},
+                "k": "list"},
+               "k": "option"},
+              "scrut": {"name": "x47", "k": "var"},
+              "k": "match",
+              "default": null,
+              "arms":
+              [{"ctor": "none",
+                "body":
+                [{"value": {"op": "option_none", "k": "prim", "args": []},
+                  "k": "return"}],
+                "binds": {}},
+               {"ctor": "some",
+                "body":
+                [{"value":
+                  {"k": "apply",
+                   "fn": {"name": "jp", "k": "var"},
+                   "args":
+                   [{"name": "head7", "k": "var"},
+                    {"name": "val5", "k": "var"}]},
+                  "k": "return"}],
+                "binds": {"val": "val5"}}]}],
+            "binds": {}}]}],
+        "binds": {"tail": "tail6", "head": "head7"}}]},
+     {"value":
+      {"k": "apply",
+       "fn": {"name": "jp", "k": "var"},
+       "args":
+       [{"name": "head6", "k": "var"},
+        {"op": "list_nil", "k": "prim", "args": []}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 85, "file": "Examples/Semver.lean", "col": 1},
+    "ret": "string",
+    "params":
+    [{"ty": {"name": "Examples.Semver.Ident", "k": "named", "args": []},
+      "name": "x"}],
+    "name": "Examples.Semver.Ident.toString",
+    "exported": false,
+    "body":
+    [{"ty": {"name": "Examples.Semver.Ident", "k": "named", "args": []},
+      "scrut": {"name": "x", "k": "var"},
+      "k": "match",
+      "default": null,
+      "arms":
+      [{"ctor": "num",
+        "body":
+        [{"value":
+          {"op": "nat_repr", "k": "prim", "args": [{"name": "n", "k": "var"}]},
+          "k": "return"}],
+        "binds": {"n": "n"}},
+       {"ctor": "alnum",
+        "body": [{"value": {"name": "s", "k": "var"}, "k": "return"}],
+        "binds": {"s": "s"}}]}]},
+   {"typeParams": [],
+    "source": {"line": 89, "file": "Examples/Semver.lean", "col": 1},
+    "ret": "string",
+    "params":
+    [{"ty": {"name": "Examples.Semver.Version", "k": "named", "args": []},
+      "name": "v"}],
+    "name": "Examples.Semver.Version.toString",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "string_append",
+       "k": "prim",
+       "args":
+       [{"op": "string_append",
+         "k": "prim",
+         "args":
+         [{"op": "string_append",
+           "k": "prim",
+           "args":
+           [{"op": "string_append",
+             "k": "prim",
+             "args":
+             [{"op": "nat_repr",
+               "k": "prim",
+               "args":
+               [{"of": {"name": "v", "k": "var"},
+                 "k": "field",
+                 "field": "major"}]},
+              {"lit": {"value": ".", "k": "str"}, "k": "lit"}]},
+            {"op": "nat_repr",
+             "k": "prim",
+             "args":
+             [{"of": {"name": "v", "k": "var"},
+               "k": "field",
+               "field": "minor"}]}]},
+          {"lit": {"value": ".", "k": "str"}, "k": "lit"}]},
+        {"op": "nat_repr",
+         "k": "prim",
+         "args":
+         [{"of": {"name": "v", "k": "var"}, "k": "field", "field": "patch"}]}]},
+      "ty": "string",
+      "name": "core",
+      "k": "let"},
+     {"value": {"of": {"name": "v", "k": "var"}, "k": "field", "field": "pre"},
+      "ty":
+      {"of": {"name": "Examples.Semver.Ident", "k": "named", "args": []},
+       "k": "list"},
+      "name": "x11",
+      "k": "let"},
+     {"ty": "string", "name": "y", "k": "declare"},
+     {"then": [{"targets": {"y": {"name": "core", "k": "var"}}, "k": "assign"}],
+      "k": "if",
+      "else":
+      [{"targets":
+        {"y":
+         {"op": "string_append",
+          "k": "prim",
+          "args":
+          [{"op": "string_append",
+            "k": "prim",
+            "args":
+            [{"name": "core", "k": "var"},
+             {"lit": {"value": "-", "k": "str"}, "k": "lit"}]},
+           {"k": "call",
+            "fn": "String.intercalate",
+            "args":
+            [{"lit": {"value": ".", "k": "str"}, "k": "lit"},
+             {"op": "list_map",
+              "k": "prim",
+              "args":
+              [{"ret": "string",
+                "params":
+                [{"ty":
+                  {"name": "Examples.Semver.Ident", "k": "named", "args": []},
+                  "name": "a"}],
+                "k": "lambda",
+                "body":
+                [{"value":
+                  {"k": "call",
+                   "fn": "Examples.Semver.Ident.toString",
+                   "args": [{"name": "a", "k": "var"}]},
+                  "k": "return"}]},
+               {"name": "x11", "k": "var"}]}]}]}},
+        "k": "assign"}],
+      "cond":
+      {"op": "list_is_empty",
+       "k": "prim",
+       "args": [{"name": "x11", "k": "var"}]}},
+     {"value":
+      {"of": {"name": "v", "k": "var"}, "k": "field", "field": "build"},
+      "ty": {"of": "string", "k": "list"},
+      "name": "x21",
+      "k": "let"},
+     {"then": [{"value": {"name": "y", "k": "var"}, "k": "return"}],
+      "k": "if",
+      "else":
+      [{"value":
+        {"op": "string_append",
+         "k": "prim",
+         "args":
+         [{"op": "string_append",
+           "k": "prim",
+           "args":
+           [{"name": "y", "k": "var"},
+            {"lit": {"value": "+", "k": "str"}, "k": "lit"}]},
+          {"k": "call",
+           "fn": "String.intercalate",
+           "args":
+           [{"lit": {"value": ".", "k": "str"}, "k": "lit"},
+            {"name": "x21", "k": "var"}]}]},
+        "k": "return"}],
+      "cond":
+      {"op": "list_is_empty",
+       "k": "prim",
+       "args": [{"name": "x21", "k": "var"}]}}]},
+   {"typeParams": [],
+    "source": {"line": 98, "file": "Examples/Semver.lean", "col": 1},
+    "ret": {"name": "Ordering", "k": "named", "args": []},
+    "params":
+    [{"ty": {"name": "Examples.Semver.Ident", "k": "named", "args": []},
+      "name": "x"},
+     {"ty": {"name": "Examples.Semver.Ident", "k": "named", "args": []},
+      "name": "x2"}],
+    "name": "Examples.Semver.Ident.compare",
+    "exported": false,
+    "body":
+    [{"ty": {"name": "Examples.Semver.Ident", "k": "named", "args": []},
+      "scrut": {"name": "x", "k": "var"},
+      "k": "match",
+      "default": null,
+      "arms":
+      [{"ctor": "num",
+        "body":
+        [{"ty": {"name": "Examples.Semver.Ident", "k": "named", "args": []},
+          "scrut": {"name": "x2", "k": "var"},
+          "k": "match",
+          "default": null,
+          "arms":
+          [{"ctor": "num",
+            "body":
+            [{"then":
+              [{"value":
+                {"ty": "Ordering", "k": "construct", "ctor": "lt", "args": {}},
+                "k": "return"}],
+              "k": "if",
+              "else":
+              [{"then":
+                [{"value":
+                  {"ty": "Ordering",
+                   "k": "construct",
+                   "ctor": "eq",
+                   "args": {}},
+                  "k": "return"}],
+                "k": "if",
+                "else":
+                [{"value":
+                  {"ty": "Ordering",
+                   "k": "construct",
+                   "ctor": "gt",
+                   "args": {}},
+                  "k": "return"}],
+                "cond":
+                {"op": "nat_eq",
+                 "k": "prim",
+                 "args":
+                 [{"name": "n", "k": "var"}, {"name": "n2", "k": "var"}]}}],
+              "cond":
+              {"op": "nat_lt",
+               "k": "prim",
+               "args":
+               [{"name": "n", "k": "var"}, {"name": "n2", "k": "var"}]}}],
+            "binds": {"n": "n2"}},
+           {"ctor": "alnum",
+            "body":
+            [{"value":
+              {"ty": "Ordering", "k": "construct", "ctor": "lt", "args": {}},
+              "k": "return"}],
+            "binds": {"s": "s"}}]}],
+        "binds": {"n": "n"}},
+       {"ctor": "alnum",
+        "body":
+        [{"ty": {"name": "Examples.Semver.Ident", "k": "named", "args": []},
+          "scrut": {"name": "x2", "k": "var"},
+          "k": "match",
+          "default": null,
+          "arms":
+          [{"ctor": "num",
+            "body":
+            [{"value":
+              {"ty": "Ordering", "k": "construct", "ctor": "gt", "args": {}},
+              "k": "return"}],
+            "binds": {"n": "n3"}},
+           {"ctor": "alnum",
+            "body":
+            [{"value":
+              {"k": "call",
+               "fn": "Leanto.Impl.stringCompare",
+               "args":
+               [{"name": "s2", "k": "var"}, {"name": "s3", "k": "var"}]},
+              "k": "return"}],
+            "binds": {"s": "s3"}}]}],
+        "binds": {"s": "s2"}}]}]},
+   {"typeParams": [],
+    "source": {"line": 105, "file": "Examples/Semver.lean", "col": 1},
+    "ret": {"name": "Ordering", "k": "named", "args": []},
+    "params":
+    [{"ty":
+      {"of": {"name": "Examples.Semver.Ident", "k": "named", "args": []},
+       "k": "list"},
+      "name": "x"},
+     {"ty":
+      {"of": {"name": "Examples.Semver.Ident", "k": "named", "args": []},
+       "k": "list"},
+      "name": "x2"}],
+    "name": "Examples.Semver.comparePre",
+    "exported": false,
+    "body":
+    [{"value": {"op": "index_zero", "k": "prim", "args": []},
+      "ty": "index",
+      "name": "i",
+      "k": "var"},
+     {"value": {"op": "index_zero", "k": "prim", "args": []},
+      "ty": "index",
+      "name": "i2",
+      "k": "var"},
+     {"k": "loop",
+      "body":
+      [{"then":
+        [{"then":
+          [{"value":
+            {"ty": "Ordering", "k": "construct", "ctor": "eq", "args": {}},
+            "k": "return"}],
+          "k": "if",
+          "else":
+          [{"value":
+            {"ty": "Ordering", "k": "construct", "ctor": "lt", "args": {}},
+            "k": "return"}],
+          "cond":
+          {"op": "list_done",
+           "k": "prim",
+           "args": [{"name": "x2", "k": "var"}, {"name": "i2", "k": "var"}]}}],
+        "k": "if",
+        "else":
+        [{"value":
+          {"op": "list_at",
+           "k": "prim",
+           "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]},
+          "ty": {"name": "Examples.Semver.Ident", "k": "named", "args": []},
+          "name": "head2",
+          "k": "let"},
+         {"then":
+          [{"value":
+            {"ty": "Ordering", "k": "construct", "ctor": "gt", "args": {}},
+            "k": "return"}],
+          "k": "if",
+          "else":
+          [{"value":
+            {"op": "list_at",
+             "k": "prim",
+             "args": [{"name": "x2", "k": "var"}, {"name": "i2", "k": "var"}]},
+            "ty": {"name": "Examples.Semver.Ident", "k": "named", "args": []},
+            "name": "head3",
+            "k": "let"},
+           {"value":
+            {"k": "call",
+             "fn": "Examples.Semver.Ident.compare",
+             "args":
+             [{"name": "head2", "k": "var"}, {"name": "head3", "k": "var"}]},
+            "ty": {"name": "Ordering", "k": "named", "args": []},
+            "name": "x6",
+            "k": "let"},
+           {"ty": {"name": "Ordering", "k": "named", "args": []},
+            "scrut": {"name": "x6", "k": "var"},
+            "k": "match",
+            "default": [{"value": {"name": "x6", "k": "var"}, "k": "return"}],
+            "arms":
+            [{"ctor": "eq",
+              "body":
+              [{"targets":
+                {"i2":
+                 {"op": "index_add",
+                  "k": "prim",
+                  "args":
+                  [{"name": "i2", "k": "var"},
+                   {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
+                 "i":
+                 {"op": "index_add",
+                  "k": "prim",
+                  "args":
+                  [{"name": "i", "k": "var"},
+                   {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}},
+                "k": "assign"},
+               {"k": "continue"}],
+              "binds": {}}]}],
+          "cond":
+          {"op": "list_done",
+           "k": "prim",
+           "args": [{"name": "x2", "k": "var"}, {"name": "i2", "k": "var"}]}}],
+        "cond":
+        {"op": "list_done",
+         "k": "prim",
+         "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]}}]}]},
+   {"typeParams": [],
+    "source": {"line": 112, "file": "Examples/Semver.lean", "col": 1},
+    "ret": {"name": "Ordering", "k": "named", "args": []},
+    "params":
+    [{"ty": {"name": "Examples.Semver.Version", "k": "named", "args": []},
+      "name": "a"},
+     {"ty": {"name": "Examples.Semver.Version", "k": "named", "args": []},
+      "name": "b"}],
+    "name": "Examples.Semver.Version.compare",
+    "exported": true,
+    "body":
+    [{"value":
+      {"of": {"name": "a", "k": "var"}, "k": "field", "field": "major"},
+      "ty": "nat",
+      "name": "x",
+      "k": "let"},
+     {"value":
+      {"of": {"name": "b", "k": "var"}, "k": "field", "field": "major"},
+      "ty": "nat",
+      "name": "x2",
+      "k": "let"},
+     {"then":
+      [{"value": {"ty": "Ordering", "k": "construct", "ctor": "lt", "args": {}},
+        "k": "return"}],
+      "k": "if",
+      "else":
+      [{"then":
+        [{"value":
+          {"of": {"name": "a", "k": "var"}, "k": "field", "field": "minor"},
+          "ty": "nat",
+          "name": "x6",
+          "k": "let"},
+         {"value":
+          {"of": {"name": "b", "k": "var"}, "k": "field", "field": "minor"},
+          "ty": "nat",
+          "name": "x7",
+          "k": "let"},
+         {"then":
+          [{"value":
+            {"ty": "Ordering", "k": "construct", "ctor": "lt", "args": {}},
+            "k": "return"}],
+          "k": "if",
+          "else":
+          [{"then":
+            [{"value":
+              {"of": {"name": "a", "k": "var"}, "k": "field", "field": "patch"},
+              "ty": "nat",
+              "name": "x11",
+              "k": "let"},
+             {"value":
+              {"of": {"name": "b", "k": "var"}, "k": "field", "field": "patch"},
+              "ty": "nat",
+              "name": "x12",
+              "k": "let"},
+             {"then":
+              [{"value":
+                {"ty": "Ordering", "k": "construct", "ctor": "lt", "args": {}},
+                "k": "return"}],
+              "k": "if",
+              "else":
+              [{"then":
+                [{"value":
+                  {"of": {"name": "a", "k": "var"},
+                   "k": "field",
+                   "field": "pre"},
+                  "ty":
+                  {"of":
+                   {"name": "Examples.Semver.Ident", "k": "named", "args": []},
+                   "k": "list"},
+                  "name": "x16",
+                  "k": "let"},
+                 {"ty":
+                  {"of":
+                   {"name": "Examples.Semver.Ident", "k": "named", "args": []},
+                   "k": "list"},
+                  "scrut": {"name": "x16", "k": "var"},
+                  "k": "match",
+                  "default": null,
+                  "arms":
+                  [{"ctor": "nil",
+                    "body":
+                    [{"value":
+                      {"of": {"name": "b", "k": "var"},
+                       "k": "field",
+                       "field": "pre"},
+                      "ty":
+                      {"of":
+                       {"name": "Examples.Semver.Ident",
+                        "k": "named",
+                        "args": []},
+                       "k": "list"},
+                      "name": "x17",
+                      "k": "let"},
+                     {"ty":
+                      {"of":
+                       {"name": "Examples.Semver.Ident",
+                        "k": "named",
+                        "args": []},
+                       "k": "list"},
+                      "scrut": {"name": "x17", "k": "var"},
+                      "k": "match",
+                      "default": null,
+                      "arms":
+                      [{"ctor": "nil",
+                        "body":
+                        [{"value":
+                          {"ty": "Ordering",
+                           "k": "construct",
+                           "ctor": "eq",
+                           "args": {}},
+                          "k": "return"}],
+                        "binds": {}},
+                       {"ctor": "cons",
+                        "body":
+                        [{"value":
+                          {"ty": "Ordering",
+                           "k": "construct",
+                           "ctor": "gt",
+                           "args": {}},
+                          "k": "return"}],
+                        "binds": {"tail": "tail", "head": "head"}}]}],
+                    "binds": {}},
+                   {"ctor": "cons",
+                    "body":
+                    [{"value":
+                      {"of": {"name": "b", "k": "var"},
+                       "k": "field",
+                       "field": "pre"},
+                      "ty":
+                      {"of":
+                       {"name": "Examples.Semver.Ident",
+                        "k": "named",
+                        "args": []},
+                       "k": "list"},
+                      "name": "x20",
+                      "k": "let"},
+                     {"ty":
+                      {"of":
+                       {"name": "Examples.Semver.Ident",
+                        "k": "named",
+                        "args": []},
+                       "k": "list"},
+                      "scrut": {"name": "x20", "k": "var"},
+                      "k": "match",
+                      "default": null,
+                      "arms":
+                      [{"ctor": "nil",
+                        "body":
+                        [{"value":
+                          {"ty": "Ordering",
+                           "k": "construct",
+                           "ctor": "lt",
+                           "args": {}},
+                          "k": "return"}],
+                        "binds": {}},
+                       {"ctor": "cons",
+                        "body":
+                        [{"value":
+                          {"k": "call",
+                           "fn": "Examples.Semver.comparePre",
+                           "args":
+                           [{"name": "x16", "k": "var"},
+                            {"name": "x20", "k": "var"}]},
+                          "k": "return"}],
+                        "binds": {}}]}],
+                    "binds": {"tail": "tail2", "head": "head2"}}]}],
+                "k": "if",
+                "else":
+                [{"value":
+                  {"ty": "Ordering",
+                   "k": "construct",
+                   "ctor": "gt",
+                   "args": {}},
+                  "k": "return"}],
+                "cond":
+                {"op": "nat_eq",
+                 "k": "prim",
+                 "args":
+                 [{"name": "x11", "k": "var"}, {"name": "x12", "k": "var"}]}}],
+              "cond":
+              {"op": "nat_lt",
+               "k": "prim",
+               "args":
+               [{"name": "x11", "k": "var"}, {"name": "x12", "k": "var"}]}}],
+            "k": "if",
+            "else":
+            [{"value":
+              {"ty": "Ordering", "k": "construct", "ctor": "gt", "args": {}},
+              "k": "return"}],
+            "cond":
+            {"op": "nat_eq",
+             "k": "prim",
+             "args":
+             [{"name": "x6", "k": "var"}, {"name": "x7", "k": "var"}]}}],
+          "cond":
+          {"op": "nat_lt",
+           "k": "prim",
+           "args": [{"name": "x6", "k": "var"}, {"name": "x7", "k": "var"}]}}],
+        "k": "if",
+        "else":
+        [{"value":
+          {"ty": "Ordering", "k": "construct", "ctor": "gt", "args": {}},
+          "k": "return"}],
+        "cond":
+        {"op": "nat_eq",
+         "k": "prim",
+         "args": [{"name": "x", "k": "var"}, {"name": "x2", "k": "var"}]}}],
+      "cond":
+      {"op": "nat_lt",
+       "k": "prim",
+       "args": [{"name": "x", "k": "var"}, {"name": "x2", "k": "var"}]}}]},
+   {"typeParams": [],
+    "source": {"line": 139, "file": "Examples/Semver.lean", "col": 1},
+    "ret": "bool",
+    "params":
+    [{"ty": {"name": "Examples.Semver.Comparator", "k": "named", "args": []},
+      "name": "c"},
+     {"ty": {"name": "Examples.Semver.Version", "k": "named", "args": []},
+      "name": "v"}],
+    "name": "Examples.Semver.Comparator.test",
+    "exported": false,
+    "body":
+    [{"value":
+      {"k": "call",
+       "fn": "Examples.Semver.Version.compare",
+       "args":
+       [{"name": "v", "k": "var"},
+        {"of": {"name": "c", "k": "var"}, "k": "field", "field": "version"}]},
+      "ty": {"name": "Ordering", "k": "named", "args": []},
+      "name": "o",
+      "k": "let"},
+     {"value": {"of": {"name": "c", "k": "var"}, "k": "field", "field": "op"},
+      "ty": {"name": "Examples.Semver.Op", "k": "named", "args": []},
+      "name": "x2",
+      "k": "let"},
+     {"ty": {"name": "Examples.Semver.Op", "k": "named", "args": []},
+      "scrut": {"name": "x2", "k": "var"},
+      "k": "match",
+      "default": null,
+      "arms":
+      [{"ctor": "lt",
+        "body":
+        [{"value":
+          {"k": "call",
+           "fn": "Ordering.isLT",
+           "args": [{"name": "o", "k": "var"}]},
+          "k": "return"}],
+        "binds": {}},
+       {"ctor": "le",
+        "body":
+        [{"value":
+          {"k": "call",
+           "fn": "Ordering.isLE",
+           "args": [{"name": "o", "k": "var"}]},
+          "k": "return"}],
+        "binds": {}},
+       {"ctor": "gt",
+        "body":
+        [{"value":
+          {"k": "call",
+           "fn": "Ordering.isGT",
+           "args": [{"name": "o", "k": "var"}]},
+          "k": "return"}],
+        "binds": {}},
+       {"ctor": "ge",
+        "body":
+        [{"value":
+          {"k": "call",
+           "fn": "Ordering.isGE",
+           "args": [{"name": "o", "k": "var"}]},
+          "k": "return"}],
+        "binds": {}},
+       {"ctor": "eq",
+        "body":
+        [{"value":
+          {"k": "call",
+           "fn": "Ordering.isEq",
+           "args": [{"name": "o", "k": "var"}]},
+          "k": "return"}],
+        "binds": {}}]}]},
+   {"typeParams": [],
+    "source": {"line": 148, "file": "Examples/Semver.lean", "col": 1},
+    "ret":
+    {"of": {"name": "Examples.Semver.Comparator", "k": "named", "args": []},
+     "k": "list"},
+    "params":
+    [{"ty": {"name": "Examples.Semver.Version", "k": "named", "args": []},
+      "name": "v"},
+     {"ty": "nat", "name": "major"},
+     {"ty": "nat", "name": "minor"},
+     {"ty": "nat", "name": "patch"}],
+    "name": "Examples.Semver.between",
+    "exported": false,
+    "body":
+    [{"value":
+      {"op": "list_cons",
+       "k": "prim",
+       "args":
+       [{"ty": "Examples.Semver.Comparator",
+         "k": "construct",
+         "ctor": "mk",
+         "args":
+         {"version": {"name": "v", "k": "var"},
+          "op":
+          {"ty": "Examples.Semver.Op",
+           "k": "construct",
+           "ctor": "ge",
+           "args": {}}}},
+        {"op": "list_cons",
+         "k": "prim",
+         "args":
+         [{"ty": "Examples.Semver.Comparator",
+           "k": "construct",
+           "ctor": "mk",
+           "args":
+           {"version":
+            {"ty": "Examples.Semver.Version",
+             "k": "construct",
+             "ctor": "mk",
+             "args":
+             {"pre": {"op": "list_nil", "k": "prim", "args": []},
+              "patch": {"name": "patch", "k": "var"},
+              "minor": {"name": "minor", "k": "var"},
+              "major": {"name": "major", "k": "var"},
+              "build": {"op": "list_nil", "k": "prim", "args": []}}},
+            "op":
+            {"ty": "Examples.Semver.Op",
+             "k": "construct",
+             "ctor": "lt",
+             "args": {}}}},
+          {"op": "list_nil", "k": "prim", "args": []}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 152, "file": "Examples/Semver.lean", "col": 1},
+    "ret":
+    {"of":
+     {"of": {"name": "Examples.Semver.Comparator", "k": "named", "args": []},
+      "k": "list"},
+     "k": "option"},
+    "params": [{"ty": "string", "name": "s"}],
+    "name": "Examples.Semver.parseComparator",
+    "exported": false,
+    "body":
+    [{"value":
+      {"ret":
+       {"of": {"name": "Examples.Semver.Comparator", "k": "named", "args": []},
+        "k": "list"},
+       "params":
+       [{"ty": {"name": "Examples.Semver.Version", "k": "named", "args": []},
+         "name": "v3"}],
+       "k": "lambda",
+       "body":
+       [{"value":
+         {"op": "list_cons",
+          "k": "prim",
+          "args":
+          [{"ty": "Examples.Semver.Comparator",
+            "k": "construct",
+            "ctor": "mk",
+            "args":
+            {"version": {"name": "v3", "k": "var"},
+             "op":
+             {"ty": "Examples.Semver.Op",
+              "k": "construct",
+              "ctor": "eq",
+              "args": {}}}},
+           {"op": "list_nil", "k": "prim", "args": []}]},
+         "k": "return"}]},
+      "ty":
+      {"ret":
+       {"of": {"name": "Examples.Semver.Comparator", "k": "named", "args": []},
+        "k": "list"},
+       "k": "fn",
+       "args": [{"name": "Examples.Semver.Version", "k": "named", "args": []}]},
+      "name": "f3",
+      "k": "let"},
+     {"value":
+      {"ret":
+       {"of":
+        {"of": {"name": "Examples.Semver.Comparator", "k": "named", "args": []},
+         "k": "list"},
+        "k": "option"},
+       "params": [],
+       "k": "lambda",
+       "body":
+       [{"value":
+         {"op": "option_map",
+          "k": "prim",
+          "args":
+          [{"name": "f3", "k": "var"},
+           {"k": "call",
+            "fn": "Examples.Semver.Version.parse",
+            "args": [{"name": "s", "k": "var"}]}]},
+         "k": "return"}]},
+      "ty":
+      {"ret":
+       {"of":
+        {"of": {"name": "Examples.Semver.Comparator", "k": "named", "args": []},
+         "k": "list"},
+        "k": "option"},
+       "k": "fn",
+       "args": []},
+      "name": "jp",
+      "k": "let"},
+     {"value":
+      {"op": "string_to_list",
+       "k": "prim",
+       "args": [{"name": "s", "k": "var"}]},
+      "ty": {"of": "char", "k": "list"},
+      "name": "x48",
+      "k": "let"},
+     {"ty": {"of": "char", "k": "list"},
+      "scrut": {"name": "x48", "k": "var"},
+      "k": "match",
+      "default": null,
+      "arms":
+      [{"ctor": "nil",
+        "body":
+        [{"value": {"k": "apply", "fn": {"name": "jp", "k": "var"}, "args": []},
+          "k": "return"}],
+        "binds": {}},
+       {"ctor": "cons",
+        "body":
+        [{"ty": {"of": "char", "k": "list"}, "name": "y", "k": "declare"},
+         {"then":
+          [{"ty": {"of": "char", "k": "list"},
+            "scrut": {"name": "tail", "k": "var"},
+            "k": "match",
+            "default": null,
+            "arms":
+            [{"ctor": "nil",
+              "body":
+              [{"targets": {"y": {"name": "tail", "k": "var"}}, "k": "assign"}],
+              "binds": {}},
+             {"ctor": "cons",
+              "body":
+              [{"then":
+                [{"value":
+                  {"op": "option_map",
+                   "k": "prim",
+                   "args":
+                   [{"ret":
+                     {"of":
+                      {"name": "Examples.Semver.Comparator",
+                       "k": "named",
+                       "args": []},
+                      "k": "list"},
+                     "params":
+                     [{"ty":
+                       {"name": "Examples.Semver.Version",
+                        "k": "named",
+                        "args": []},
+                       "name": "v"}],
+                     "k": "lambda",
+                     "body":
+                     [{"value":
+                       {"op": "list_cons",
+                        "k": "prim",
+                        "args":
+                        [{"ty": "Examples.Semver.Comparator",
+                          "k": "construct",
+                          "ctor": "mk",
+                          "args":
+                          {"version": {"name": "v", "k": "var"},
+                           "op":
+                           {"ty": "Examples.Semver.Op",
+                            "k": "construct",
+                            "ctor": "ge",
+                            "args": {}}}},
+                         {"op": "list_nil", "k": "prim", "args": []}]},
+                       "k": "return"}]},
+                    {"k": "call",
+                     "fn": "Examples.Semver.Version.parse",
+                     "args":
+                     [{"op": "string_of_list",
+                       "k": "prim",
+                       "args": [{"name": "tail2", "k": "var"}]}]}]},
+                  "k": "return"}],
+                "k": "if",
+                "else":
+                [{"targets": {"y": {"name": "tail", "k": "var"}},
+                  "k": "assign"}],
+                "cond":
+                {"op": "char_eq",
+                 "k": "prim",
+                 "args":
+                 [{"name": "head2", "k": "var"},
+                  {"lit": {"value": 61, "k": "char"}, "k": "lit"}]}}],
+              "binds": {"tail": "tail2", "head": "head2"}}]}],
+          "k": "if",
+          "else":
+          [{"ty": {"of": "char", "k": "list"}, "name": "y2", "k": "declare"},
+           {"then":
+            [{"ty": {"of": "char", "k": "list"},
+              "scrut": {"name": "tail", "k": "var"},
+              "k": "match",
+              "default": null,
+              "arms":
+              [{"ctor": "nil",
+                "body":
+                [{"targets": {"y2": {"name": "tail", "k": "var"}},
+                  "k": "assign"}],
+                "binds": {}},
+               {"ctor": "cons",
+                "body":
+                [{"then":
+                  [{"value":
+                    {"op": "option_map",
+                     "k": "prim",
+                     "args":
+                     [{"ret":
+                       {"of":
+                        {"name": "Examples.Semver.Comparator",
+                         "k": "named",
+                         "args": []},
+                        "k": "list"},
+                       "params":
+                       [{"ty":
+                         {"name": "Examples.Semver.Version",
+                          "k": "named",
+                          "args": []},
+                         "name": "v8"}],
+                       "k": "lambda",
+                       "body":
+                       [{"value":
+                         {"op": "list_cons",
+                          "k": "prim",
+                          "args":
+                          [{"ty": "Examples.Semver.Comparator",
+                            "k": "construct",
+                            "ctor": "mk",
+                            "args":
+                            {"version": {"name": "v8", "k": "var"},
+                             "op":
+                             {"ty": "Examples.Semver.Op",
+                              "k": "construct",
+                              "ctor": "le",
+                              "args": {}}}},
+                           {"op": "list_nil", "k": "prim", "args": []}]},
+                         "k": "return"}]},
+                      {"k": "call",
+                       "fn": "Examples.Semver.Version.parse",
+                       "args":
+                       [{"op": "string_of_list",
+                         "k": "prim",
+                         "args": [{"name": "tail3", "k": "var"}]}]}]},
+                    "k": "return"}],
+                  "k": "if",
+                  "else":
+                  [{"targets": {"y2": {"name": "tail", "k": "var"}},
+                    "k": "assign"}],
+                  "cond":
+                  {"op": "char_eq",
+                   "k": "prim",
+                   "args":
+                   [{"name": "head3", "k": "var"},
+                    {"lit": {"value": 61, "k": "char"}, "k": "lit"}]}}],
+                "binds": {"tail": "tail3", "head": "head3"}}]}],
+            "k": "if",
+            "else":
+            [{"then":
+              [{"value":
+                {"op": "option_map",
+                 "k": "prim",
+                 "args":
+                 [{"ret":
+                   {"of":
+                    {"name": "Examples.Semver.Comparator",
+                     "k": "named",
+                     "args": []},
+                    "k": "list"},
+                   "params":
+                   [{"ty":
+                     {"name": "Examples.Semver.Version",
+                      "k": "named",
+                      "args": []},
+                     "name": "v6"}],
+                   "k": "lambda",
+                   "body":
+                   [{"value":
+                     {"op": "list_cons",
+                      "k": "prim",
+                      "args":
+                      [{"ty": "Examples.Semver.Comparator",
+                        "k": "construct",
+                        "ctor": "mk",
+                        "args":
+                        {"version": {"name": "v6", "k": "var"},
+                         "op":
+                         {"ty": "Examples.Semver.Op",
+                          "k": "construct",
+                          "ctor": "eq",
+                          "args": {}}}},
+                       {"op": "list_nil", "k": "prim", "args": []}]},
+                     "k": "return"}]},
+                  {"k": "call",
+                   "fn": "Examples.Semver.Version.parse",
+                   "args":
+                   [{"op": "string_of_list",
+                     "k": "prim",
+                     "args": [{"name": "tail", "k": "var"}]}]}]},
+                "k": "return"}],
+              "k": "if",
+              "else":
+              [{"then":
+                [{"value":
+                  {"op": "option_map",
+                   "k": "prim",
+                   "args":
+                   [{"ret":
+                     {"of":
+                      {"name": "Examples.Semver.Comparator",
+                       "k": "named",
+                       "args": []},
+                      "k": "list"},
+                     "params":
+                     [{"ty":
+                       {"name": "Examples.Semver.Version",
+                        "k": "named",
+                        "args": []},
+                       "name": "v5"}],
+                     "k": "lambda",
+                     "body":
+                     [{"value":
+                       {"of": {"name": "v5", "k": "var"},
+                        "k": "field",
+                        "field": "major"},
+                       "ty": "nat",
+                       "name": "x22",
+                       "k": "let"},
+                      {"then":
+                       [{"value":
+                         {"k": "call",
+                          "fn": "Examples.Semver.between",
+                          "args":
+                          [{"name": "v5", "k": "var"},
+                           {"op": "nat_add",
+                            "k": "prim",
+                            "args":
+                            [{"name": "x22", "k": "var"},
+                             {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
+                           {"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+                           {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]},
+                         "k": "return"}],
+                       "k": "if",
+                       "else":
+                       [{"value":
+                         {"of": {"name": "v5", "k": "var"},
+                          "k": "field",
+                          "field": "minor"},
+                         "ty": "nat",
+                         "name": "x27",
+                         "k": "let"},
+                        {"then":
+                         [{"value":
+                           {"k": "call",
+                            "fn": "Examples.Semver.between",
+                            "args":
+                            [{"name": "v5", "k": "var"},
+                             {"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+                             {"op": "nat_add",
+                              "k": "prim",
+                              "args":
+                              [{"name": "x27", "k": "var"},
+                               {"lit": {"value": "1", "k": "nat"},
+                                "k": "lit"}]},
+                             {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]},
+                           "k": "return"}],
+                         "k": "if",
+                         "else":
+                         [{"value":
+                           {"k": "call",
+                            "fn": "Examples.Semver.between",
+                            "args":
+                            [{"name": "v5", "k": "var"},
+                             {"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+                             {"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+                             {"op": "nat_add",
+                              "k": "prim",
+                              "args":
+                              [{"of": {"name": "v5", "k": "var"},
+                                "k": "field",
+                                "field": "patch"},
+                               {"lit": {"value": "1", "k": "nat"},
+                                "k": "lit"}]}]},
+                           "k": "return"}],
+                         "cond":
+                         {"op": "nat_lt",
+                          "k": "prim",
+                          "args":
+                          [{"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+                           {"name": "x27", "k": "var"}]}}],
+                       "cond":
+                       {"op": "nat_lt",
+                        "k": "prim",
+                        "args":
+                        [{"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+                         {"name": "x22", "k": "var"}]}}]},
+                    {"k": "call",
+                     "fn": "Examples.Semver.Version.parse",
+                     "args":
+                     [{"op": "string_of_list",
+                       "k": "prim",
+                       "args": [{"name": "tail", "k": "var"}]}]}]},
+                  "k": "return"}],
+                "k": "if",
+                "else":
+                [{"then":
+                  [{"value":
+                    {"op": "option_map",
+                     "k": "prim",
+                     "args":
+                     [{"ret":
+                       {"of":
+                        {"name": "Examples.Semver.Comparator",
+                         "k": "named",
+                         "args": []},
+                        "k": "list"},
+                       "params":
+                       [{"ty":
+                         {"name": "Examples.Semver.Version",
+                          "k": "named",
+                          "args": []},
+                         "name": "v4"}],
+                       "k": "lambda",
+                       "body":
+                       [{"value":
+                         {"k": "call",
+                          "fn": "Examples.Semver.between",
+                          "args":
+                          [{"name": "v4", "k": "var"},
+                           {"of": {"name": "v4", "k": "var"},
+                            "k": "field",
+                            "field": "major"},
+                           {"op": "nat_add",
+                            "k": "prim",
+                            "args":
+                            [{"of": {"name": "v4", "k": "var"},
+                              "k": "field",
+                              "field": "minor"},
+                             {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
+                           {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]},
+                         "k": "return"}]},
+                      {"k": "call",
+                       "fn": "Examples.Semver.Version.parse",
+                       "args":
+                       [{"op": "string_of_list",
+                         "k": "prim",
+                         "args": [{"name": "tail", "k": "var"}]}]}]},
+                    "k": "return"}],
+                  "k": "if",
+                  "else":
+                  [{"value":
+                    {"k": "apply",
+                     "fn": {"name": "jp", "k": "var"},
+                     "args": []},
+                    "k": "return"}],
+                  "cond":
+                  {"op": "char_eq",
+                   "k": "prim",
+                   "args":
+                   [{"name": "head", "k": "var"},
+                    {"lit": {"value": 126, "k": "char"}, "k": "lit"}]}}],
+                "cond":
+                {"op": "char_eq",
+                 "k": "prim",
+                 "args":
+                 [{"name": "head", "k": "var"},
+                  {"lit": {"value": 94, "k": "char"}, "k": "lit"}]}}],
+              "cond":
+              {"op": "char_eq",
+               "k": "prim",
+               "args":
+               [{"name": "head", "k": "var"},
+                {"lit": {"value": 61, "k": "char"}, "k": "lit"}]}}],
+            "cond":
+            {"op": "char_eq",
+             "k": "prim",
+             "args":
+             [{"name": "head", "k": "var"},
+              {"lit": {"value": 60, "k": "char"}, "k": "lit"}]}},
+           {"value":
+            {"op": "option_map",
+             "k": "prim",
+             "args":
+             [{"ret":
+               {"of":
+                {"name": "Examples.Semver.Comparator",
+                 "k": "named",
+                 "args": []},
+                "k": "list"},
+               "params":
+               [{"ty":
+                 {"name": "Examples.Semver.Version", "k": "named", "args": []},
+                 "name": "v7"}],
+               "k": "lambda",
+               "body":
+               [{"value":
+                 {"op": "list_cons",
+                  "k": "prim",
+                  "args":
+                  [{"ty": "Examples.Semver.Comparator",
+                    "k": "construct",
+                    "ctor": "mk",
+                    "args":
+                    {"version": {"name": "v7", "k": "var"},
+                     "op":
+                     {"ty": "Examples.Semver.Op",
+                      "k": "construct",
+                      "ctor": "lt",
+                      "args": {}}}},
+                   {"op": "list_nil", "k": "prim", "args": []}]},
+                 "k": "return"}]},
+              {"k": "call",
+               "fn": "Examples.Semver.Version.parse",
+               "args":
+               [{"op": "string_of_list",
+                 "k": "prim",
+                 "args": [{"name": "y2", "k": "var"}]}]}]},
+            "k": "return"}],
+          "cond":
+          {"op": "char_eq",
+           "k": "prim",
+           "args":
+           [{"name": "head", "k": "var"},
+            {"lit": {"value": 62, "k": "char"}, "k": "lit"}]}},
+         {"value":
+          {"op": "option_map",
+           "k": "prim",
+           "args":
+           [{"ret":
+             {"of":
+              {"name": "Examples.Semver.Comparator", "k": "named", "args": []},
+              "k": "list"},
+             "params":
+             [{"ty":
+               {"name": "Examples.Semver.Version", "k": "named", "args": []},
+               "name": "v2"}],
+             "k": "lambda",
+             "body":
+             [{"value":
+               {"op": "list_cons",
+                "k": "prim",
+                "args":
+                [{"ty": "Examples.Semver.Comparator",
+                  "k": "construct",
+                  "ctor": "mk",
+                  "args":
+                  {"version": {"name": "v2", "k": "var"},
+                   "op":
+                   {"ty": "Examples.Semver.Op",
+                    "k": "construct",
+                    "ctor": "gt",
+                    "args": {}}}},
+                 {"op": "list_nil", "k": "prim", "args": []}]},
+               "k": "return"}]},
+            {"k": "call",
+             "fn": "Examples.Semver.Version.parse",
+             "args":
+             [{"op": "string_of_list",
+               "k": "prim",
+               "args": [{"name": "y", "k": "var"}]}]}]},
+          "k": "return"}],
+        "binds": {"tail": "tail", "head": "head"}}]}]},
+   {"typeParams": [],
+    "source": {"line": 166, "file": "Examples/Semver.lean", "col": 1},
+    "ret":
+    {"of":
+     {"of": {"name": "Examples.Semver.Comparator", "k": "named", "args": []},
+      "k": "list"},
+     "k": "option"},
+    "params": [{"ty": "string", "name": "set"}],
+    "name": "Examples.Semver.parseSet",
+    "exported": false,
+    "body":
+    [{"ty": {"of": "string", "k": "list"}, "name": "y", "k": "declare"},
+     {"targets":
+      {"y":
+       {"op": "string_split_on",
+        "k": "prim",
+        "args":
+        [{"name": "set", "k": "var"},
+         {"lit": {"value": " ", "k": "str"}, "k": "lit"}]}},
+      "k": "assign"},
+     {"value":
+      {"k": "call",
+       "fn": "List.filterTR.loop._at_.Examples.Semver.parseSet.spec_0",
+       "args":
+       [{"name": "y", "k": "var"},
+        {"op": "list_nil", "k": "prim", "args": []}]},
+      "ty": {"of": "string", "k": "list"},
+      "name": "words",
+      "k": "let"},
+     {"then":
+      [{"value": {"op": "option_none", "k": "prim", "args": []},
+        "k": "return"}],
+      "k": "if",
+      "else":
+      [{"value":
+        {"k": "call",
+         "fn": "List.mapM.loop._at_.Examples.Semver.parseSet.spec_1",
+         "args":
+         [{"name": "words", "k": "var"},
+          {"op": "list_nil", "k": "prim", "args": []}]},
+        "ty":
+        {"of":
+         {"of":
+          {"of":
+           {"name": "Examples.Semver.Comparator", "k": "named", "args": []},
+           "k": "list"},
+          "k": "list"},
+         "k": "option"},
+        "name": "x13",
+        "k": "let"},
+       {"ty":
+        {"of":
+         {"of":
+          {"of":
+           {"name": "Examples.Semver.Comparator", "k": "named", "args": []},
+           "k": "list"},
+          "k": "list"},
+         "k": "option"},
+        "scrut": {"name": "x13", "k": "var"},
+        "k": "match",
+        "default": null,
+        "arms":
+        [{"ctor": "none",
+          "body":
+          [{"value": {"op": "option_none", "k": "prim", "args": []},
+            "k": "return"}],
+          "binds": {}},
+         {"ctor": "some",
+          "body":
+          [{"value":
+            {"op": "option_some",
+             "k": "prim",
+             "args":
+             [{"k": "call",
+               "fn":
+               "_private.Init.Data.List.Impl.0.List.flatMapTR.go._at_.Examples.Semver.parseSet.spec_2",
+               "args":
+               [{"name": "val", "k": "var"},
+                {"op": "array_empty",
+                 "k": "prim",
+                 "args": [{"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}]}]},
+            "k": "return"}],
+          "binds": {"val": "val"}}]}],
+      "cond":
+      {"op": "list_is_empty",
+       "k": "prim",
+       "args": [{"name": "words", "k": "var"}]}}]},
+   {"typeParams": [],
+    "source": {"line": 172, "file": "Examples/Semver.lean", "col": 1},
+    "ret":
+    {"of":
+     {"of":
+      {"of": {"name": "Examples.Semver.Comparator", "k": "named", "args": []},
+       "k": "list"},
+      "k": "list"},
+     "k": "option"},
+    "params": [{"ty": "string", "name": "s"}],
+    "name": "Examples.Semver.Range.parse",
+    "exported": true,
+    "body":
+    [{"ty": {"of": "string", "k": "list"}, "name": "y", "k": "declare"},
+     {"targets":
+      {"y":
+       {"op": "string_split_on",
+        "k": "prim",
+        "args":
+        [{"name": "s", "k": "var"},
+         {"lit": {"value": "||", "k": "str"}, "k": "lit"}]}},
+      "k": "assign"},
+     {"value":
+      {"k": "call",
+       "fn": "List.mapM.loop._at_.Examples.Semver.Range.parse.spec_0",
+       "args":
+       [{"name": "y", "k": "var"},
+        {"op": "list_nil", "k": "prim", "args": []}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 175, "file": "Examples/Semver.lean", "col": 1},
+    "ret": "bool",
+    "params":
+    [{"ty":
+      {"of":
+       {"of": {"name": "Examples.Semver.Comparator", "k": "named", "args": []},
+        "k": "list"},
+       "k": "list"},
+      "name": "r"},
+     {"ty": {"name": "Examples.Semver.Version", "k": "named", "args": []},
+      "name": "v"}],
+    "name": "Examples.Semver.Range.test",
+    "exported": true,
+    "body":
+    [{"value":
+      {"ret": "bool",
+       "params":
+       [{"ty": {"name": "Examples.Semver.Comparator", "k": "named", "args": []},
+         "name": "x"}],
+       "k": "lambda",
+       "body":
+       [{"value":
+         {"k": "call",
+          "fn": "Examples.Semver.Comparator.test",
+          "args": [{"name": "x", "k": "var"}, {"name": "v", "k": "var"}]},
+         "k": "return"}]},
+      "ty":
+      {"ret": "bool",
+       "k": "fn",
+       "args":
+       [{"name": "Examples.Semver.Comparator", "k": "named", "args": []}]},
+      "name": "f",
+      "k": "let"},
+     {"value":
+      {"op": "list_any",
+       "k": "prim",
+       "args":
+       [{"name": "r", "k": "var"},
+        {"ret": "bool",
+         "params":
+         [{"ty":
+           {"of":
+            {"name": "Examples.Semver.Comparator", "k": "named", "args": []},
+            "k": "list"},
+           "name": "set"}],
+         "k": "lambda",
+         "body":
+         [{"value":
+           {"op": "list_all",
+            "k": "prim",
+            "args": [{"name": "set", "k": "var"}, {"name": "f", "k": "var"}]},
+           "k": "return"}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 178, "file": "Examples/Semver.lean", "col": 1},
+    "ret": "bool",
+    "params":
+    [{"ty": "string", "name": "range"},
+     {"ty": {"name": "Examples.Semver.Version", "k": "named", "args": []},
+      "name": "v"}],
+    "name": "Examples.Semver.satisfies",
+    "exported": true,
+    "body":
+    [{"value":
+      {"k": "call",
+       "fn": "Examples.Semver.Range.parse",
+       "args": [{"name": "range", "k": "var"}]},
+      "ty":
+      {"of":
+       {"of":
+        {"of": {"name": "Examples.Semver.Comparator", "k": "named", "args": []},
+         "k": "list"},
+        "k": "list"},
+       "k": "option"},
+      "name": "x",
+      "k": "let"},
+     {"ty":
+      {"of":
+       {"of":
+        {"of": {"name": "Examples.Semver.Comparator", "k": "named", "args": []},
+         "k": "list"},
+        "k": "list"},
+       "k": "option"},
+      "scrut": {"name": "x", "k": "var"},
+      "k": "match",
+      "default": null,
+      "arms":
+      [{"ctor": "none",
+        "body":
+        [{"value": {"lit": {"value": false, "k": "bool"}, "k": "lit"},
+          "k": "return"}],
+        "binds": {}},
+       {"ctor": "some",
+        "body":
+        [{"value":
+          {"k": "call",
+           "fn": "Examples.Semver.Range.test",
+           "args": [{"name": "val", "k": "var"}, {"name": "v", "k": "var"}]},
+          "k": "return"}],
+        "binds": {"val": "val"}}]}]}]},
+ {"types":
+  [{"params": [],
     "name": "Fixtures.Classes.Money",
     "k": "struct",
     "fields": [{"ty": "nat", "name": "cents"}]}],
@@ -11955,13 +15057,20 @@
         {"name": "xs", "k": "var"}]},
       "k": "return"}]}]},
  {"types":
-  [{"name": "Fixtures.Semantics.Color",
+  [{"params": [],
+    "name": "Fixtures.Semantics.Pt",
+    "k": "struct",
+    "fields": [{"ty": "int", "name": "x"}, {"ty": "nat", "name": "y"}]},
+   {"name": "Fixtures.Semantics.Suit",
+    "k": "enum",
+    "ctors": ["hearts", "spades"]},
+   {"name": "Fixtures.Semantics.Color",
     "k": "enum",
     "ctors": ["red", "green", "blue"]}],
   "module": "Fixtures.Semantics",
   "fns":
   [{"typeParams": [],
-    "source": {"line": 208, "file": "Fixtures/Semantics.lean", "col": 1},
+    "source": {"line": 286, "file": "Fixtures/Semantics.lean", "col": 1},
     "ret": "nat",
     "params":
     [{"ty": "nat", "name": "x"},
@@ -12003,7 +15112,7 @@
          "k": "prim",
          "args": [{"name": "x2", "k": "var"}, {"name": "i", "k": "var"}]}}]}]},
    {"typeParams": [],
-    "source": {"line": 208, "file": "Fixtures/Semantics.lean", "col": 1},
+    "source": {"line": 286, "file": "Fixtures/Semantics.lean", "col": 1},
     "ret": "nat",
     "params":
     [{"ty": {"of": "nat", "k": "list"}, "name": "xs"},
@@ -12056,7 +15165,7 @@
          "k": "prim",
          "args": [{"name": "as_", "k": "var"}, {"name": "i", "k": "var"}]}}]}]},
    {"typeParams": [],
-    "source": {"line": 215, "file": "Fixtures/Semantics.lean", "col": 1},
+    "source": {"line": 293, "file": "Fixtures/Semantics.lean", "col": 1},
     "ret":
     {"snd": {"of": {"ret": "nat", "k": "fn", "args": ["nat"]}, "k": "list"},
      "k": "prod",
@@ -12185,7 +15294,7 @@
          "k": "prim",
          "args": [{"name": "as_", "k": "var"}, {"name": "i", "k": "var"}]}}]}]},
    {"typeParams": [],
-    "source": {"line": 224, "file": "Fixtures/Semantics.lean", "col": 1},
+    "source": {"line": 302, "file": "Fixtures/Semantics.lean", "col": 1},
     "ret": {"of": {"ret": "nat", "k": "fn", "args": ["nat"]}, "k": "list"},
     "params":
     [{"ty": {"of": "nat", "k": "list"}, "name": "as2"},
@@ -12241,7 +15350,7 @@
           "k": "return"}],
         "binds": {"tail": "tail", "head": "head"}}]}]},
    {"typeParams": [],
-    "source": {"line": 208, "file": "Fixtures/Semantics.lean", "col": 1},
+    "source": {"line": 286, "file": "Fixtures/Semantics.lean", "col": 1},
     "ret": {"of": "nat", "k": "list"},
     "params":
     [{"ty": "nat", "name": "y"},
@@ -12299,7 +15408,7 @@
          "k": "prim",
          "args": [{"name": "a2", "k": "var"}, {"name": "i", "k": "var"}]}}]}]},
    {"typeParams": [],
-    "source": {"line": 215, "file": "Fixtures/Semantics.lean", "col": 1},
+    "source": {"line": 293, "file": "Fixtures/Semantics.lean", "col": 1},
     "ret": {"of": "nat", "k": "list"},
     "params":
     [{"ty": {"of": {"ret": "nat", "k": "fn", "args": ["nat"]}, "k": "list"},
@@ -12351,7 +15460,7 @@
          "k": "prim",
          "args": [{"name": "a", "k": "var"}, {"name": "i", "k": "var"}]}}]}]},
    {"typeParams": [],
-    "source": {"line": 224, "file": "Fixtures/Semantics.lean", "col": 1},
+    "source": {"line": 302, "file": "Fixtures/Semantics.lean", "col": 1},
     "ret": {"of": "nat", "k": "list"},
     "params":
     [{"ty": {"of": {"ret": "nat", "k": "fn", "args": ["nat"]}, "k": "list"},
@@ -13913,7 +17022,1178 @@
           {"lit": {"value": 97, "k": "char"}, "k": "lit"}]}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 183, "file": "Fixtures/Semantics.lean", "col": 1},
+    "source": {"line": 185, "file": "Fixtures/Semantics.lean", "col": 1},
+    "ret": {"snd": {"of": "bool", "k": "list"}, "k": "prod", "fst": "nat"},
+    "params":
+    [{"ty": {"of": "int", "k": "list"}, "name": "probe"},
+     {"ty": {"value": "unit", "key": "int", "k": "map"}, "name": "u"}],
+    "name": "Fixtures.Semantics.observe",
+    "exported": false,
+    "body":
+    [{"value":
+      {"op": "prod_mk",
+       "k": "prim",
+       "args":
+       [{"op": "map_size", "k": "prim", "args": [{"name": "u", "k": "var"}]},
+        {"op": "list_map",
+         "k": "prim",
+         "args":
+         [{"ret": "bool",
+           "params": [{"ty": "int", "name": "a"}],
+           "k": "lambda",
+           "body":
+           [{"value":
+             {"op": "map_contains",
+              "k": "prim",
+              "args": [{"name": "u", "k": "var"}, {"name": "a", "k": "var"}]},
+             "k": "return"}]},
+          {"name": "probe", "k": "var"}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 189, "file": "Fixtures/Semantics.lean", "col": 1},
+    "ret":
+    {"snd":
+     {"snd":
+      {"snd":
+       {"snd": {"snd": "bool", "k": "prod", "fst": "bool"},
+        "k": "prod",
+        "fst": "bool"},
+       "k": "prod",
+       "fst": "bool"},
+      "k": "prod",
+      "fst": "bool"},
+     "k": "prod",
+     "fst":
+     {"of": {"snd": {"of": "bool", "k": "list"}, "k": "prod", "fst": "nat"},
+      "k": "list"}},
+    "params":
+    [{"ty": {"of": "int", "k": "list"}, "name": "xs"},
+     {"ty": {"of": "int", "k": "list"}, "name": "ys"}],
+    "name": "Fixtures.Semantics.setAlgebra",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "set_of_list", "k": "prim", "args": [{"name": "xs", "k": "var"}]},
+      "ty": {"value": "unit", "key": "int", "k": "map"},
+      "name": "s",
+      "k": "let"},
+     {"value": {"op": "map_empty", "k": "prim", "args": []},
+      "ty": {"value": "unit", "key": "int", "k": "map"},
+      "name": "x3",
+      "k": "let"},
+     {"value":
+      {"op": "set_insert_many",
+       "k": "prim",
+       "args": [{"name": "x3", "k": "var"}, {"name": "ys", "k": "var"}]},
+      "ty": {"value": "unit", "key": "int", "k": "map"},
+      "name": "t",
+      "k": "let"},
+     {"value":
+      {"op": "int_of_nat",
+       "k": "prim",
+       "args": [{"lit": {"value": "0", "k": "nat"}, "k": "lit"}]},
+      "ty": "int",
+      "name": "x6",
+      "k": "let"},
+     {"value":
+      {"k": "call",
+       "fn": "List.appendTR",
+       "args":
+       [{"k": "call",
+         "fn": "List.appendTR",
+         "args": [{"name": "xs", "k": "var"}, {"name": "ys", "k": "var"}]},
+        {"op": "list_cons",
+         "k": "prim",
+         "args":
+         [{"name": "x6", "k": "var"},
+          {"op": "list_cons",
+           "k": "prim",
+           "args":
+           [{"op": "int_of_nat",
+             "k": "prim",
+             "args": [{"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
+            {"op": "list_nil", "k": "prim", "args": []}]}]}]},
+      "ty": {"of": "int", "k": "list"},
+      "name": "probe",
+      "k": "let"},
+     {"value":
+      {"op": "map_union",
+       "k": "prim",
+       "args": [{"name": "s", "k": "var"}, {"name": "t", "k": "var"}]},
+      "ty": {"value": "unit", "key": "int", "k": "map"},
+      "name": "x19",
+      "k": "let"},
+     {"value":
+      {"op": "map_diff",
+       "k": "prim",
+       "args": [{"name": "s", "k": "var"}, {"name": "t", "k": "var"}]},
+      "ty": {"value": "unit", "key": "int", "k": "map"},
+      "name": "x23",
+      "k": "let"},
+     {"value":
+      {"op": "prod_mk",
+       "k": "prim",
+       "args":
+       [{"op": "list_cons",
+         "k": "prim",
+         "args":
+         [{"k": "call",
+           "fn": "Fixtures.Semantics.observe",
+           "args":
+           [{"name": "probe", "k": "var"}, {"name": "x19", "k": "var"}]},
+          {"op": "list_cons",
+           "k": "prim",
+           "args":
+           [{"k": "call",
+             "fn": "Fixtures.Semantics.observe",
+             "args":
+             [{"name": "probe", "k": "var"},
+              {"op": "map_inter",
+               "k": "prim",
+               "args":
+               [{"name": "s", "k": "var"}, {"name": "t", "k": "var"}]}]},
+            {"op": "list_cons",
+             "k": "prim",
+             "args":
+             [{"k": "call",
+               "fn": "Fixtures.Semantics.observe",
+               "args":
+               [{"name": "probe", "k": "var"}, {"name": "x23", "k": "var"}]},
+              {"op": "list_cons",
+               "k": "prim",
+               "args":
+               [{"k": "call",
+                 "fn": "Fixtures.Semantics.observe",
+                 "args":
+                 [{"name": "probe", "k": "var"},
+                  {"op": "set_filter",
+                   "k": "prim",
+                   "args":
+                   [{"ret": "bool",
+                     "params": [{"ty": "int", "name": "x9"}],
+                     "k": "lambda",
+                     "body":
+                     [{"value":
+                       {"op": "int_eq",
+                        "k": "prim",
+                        "args":
+                        [{"op": "int_mod",
+                          "k": "prim",
+                          "args":
+                          [{"name": "x9", "k": "var"},
+                           {"op": "int_of_nat",
+                            "k": "prim",
+                            "args":
+                            [{"lit": {"value": "2", "k": "nat"},
+                              "k": "lit"}]}]},
+                         {"name": "x6", "k": "var"}]},
+                       "k": "return"}]},
+                    {"name": "s", "k": "var"}]}]},
+                {"op": "list_cons",
+                 "k": "prim",
+                 "args":
+                 [{"k": "call",
+                   "fn": "Fixtures.Semantics.observe",
+                   "args":
+                   [{"name": "probe", "k": "var"},
+                    {"op": "set_insert_many",
+                     "k": "prim",
+                     "args":
+                     [{"name": "t", "k": "var"},
+                      {"op": "array_to_list",
+                       "k": "prim",
+                       "args":
+                       [{"op": "array_to_list",
+                         "k": "prim",
+                         "args": [{"name": "xs", "k": "var"}]}]}]}]},
+                  {"op": "list_cons",
+                   "k": "prim",
+                   "args":
+                   [{"k": "call",
+                     "fn": "Fixtures.Semantics.observe",
+                     "args":
+                     [{"name": "probe", "k": "var"},
+                      {"op": "set_of_list",
+                       "k": "prim",
+                       "args":
+                       [{"op": "array_to_list",
+                         "k": "prim",
+                         "args":
+                         [{"op": "array_to_list",
+                           "k": "prim",
+                           "args": [{"name": "ys", "k": "var"}]}]}]}]},
+                    {"op": "list_nil", "k": "prim", "args": []}]}]}]}]}]}]},
+        {"op": "prod_mk",
+         "k": "prim",
+         "args":
+         [{"op": "set_all",
+           "k": "prim",
+           "args":
+           [{"name": "s", "k": "var"},
+            {"ret": "bool",
+             "params": [{"ty": "int", "name": "x7"}],
+             "k": "lambda",
+             "body":
+             [{"value":
+               {"op": "int_lt",
+                "k": "prim",
+                "args":
+                [{"name": "x6", "k": "var"}, {"name": "x7", "k": "var"}]},
+               "k": "return"}]}]},
+          {"op": "prod_mk",
+           "k": "prim",
+           "args":
+           [{"op": "set_any",
+             "k": "prim",
+             "args":
+             [{"name": "s", "k": "var"},
+              {"ret": "bool",
+               "params": [{"ty": "int", "name": "a"}],
+               "k": "lambda",
+               "body":
+               [{"value":
+                 {"op": "map_contains",
+                  "k": "prim",
+                  "args":
+                  [{"name": "t", "k": "var"}, {"name": "a", "k": "var"}]},
+                 "k": "return"}]}]},
+            {"op": "prod_mk",
+             "k": "prim",
+             "args":
+             [{"op": "set_eq",
+               "k": "prim",
+               "args": [{"name": "s", "k": "var"}, {"name": "t", "k": "var"}]},
+              {"op": "prod_mk",
+               "k": "prim",
+               "args":
+               [{"op": "set_eq",
+                 "k": "prim",
+                 "args":
+                 [{"name": "x19", "k": "var"},
+                  {"op": "map_union",
+                   "k": "prim",
+                   "args":
+                   [{"name": "t", "k": "var"}, {"name": "s", "k": "var"}]}]},
+                {"op": "map_is_empty",
+                 "k": "prim",
+                 "args": [{"name": "x23", "k": "var"}]}]}]}]}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 199, "file": "Fixtures/Semantics.lean", "col": 1},
+    "ret":
+    {"snd": {"of": {"of": "nat", "k": "option"}, "k": "list"},
+     "k": "prod",
+     "fst": "nat"},
+    "params":
+    [{"ty": {"of": "int", "k": "list"}, "name": "probe"},
+     {"ty": {"value": "nat", "key": "int", "k": "map"}, "name": "u"}],
+    "name": "Fixtures.Semantics.observeMap",
+    "exported": false,
+    "body":
+    [{"value":
+      {"op": "prod_mk",
+       "k": "prim",
+       "args":
+       [{"op": "map_size", "k": "prim", "args": [{"name": "u", "k": "var"}]},
+        {"op": "list_map",
+         "k": "prim",
+         "args":
+         [{"ret": {"of": "nat", "k": "option"},
+           "params": [{"ty": "int", "name": "a"}],
+           "k": "lambda",
+           "body":
+           [{"value":
+             {"op": "map_get",
+              "k": "prim",
+              "args": [{"name": "u", "k": "var"}, {"name": "a", "k": "var"}]},
+             "k": "return"}]},
+          {"name": "probe", "k": "var"}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 205, "file": "Fixtures/Semantics.lean", "col": 1},
+    "ret":
+    {"snd": {"snd": "bool", "k": "prod", "fst": "bool"},
+     "k": "prod",
+     "fst":
+     {"of":
+      {"snd": {"of": {"of": "nat", "k": "option"}, "k": "list"},
+       "k": "prod",
+       "fst": "nat"},
+      "k": "list"}},
+    "params":
+    [{"ty": {"of": {"snd": "nat", "k": "prod", "fst": "int"}, "k": "list"},
+      "name": "xs"},
+     {"ty": {"of": {"snd": "nat", "k": "prod", "fst": "int"}, "k": "list"},
+      "name": "ys"}],
+    "name": "Fixtures.Semantics.mapAlgebra",
+    "exported": true,
+    "body":
+    [{"value":
+      {"ret": "int",
+       "params":
+       [{"ty": {"snd": "nat", "k": "prod", "fst": "int"}, "name": "x"}],
+       "k": "lambda",
+       "body":
+       [{"value":
+         {"op": "prod_fst", "k": "prim", "args": [{"name": "x", "k": "var"}]},
+         "k": "return"}]},
+      "ty":
+      {"ret": "int",
+       "k": "fn",
+       "args": [{"snd": "nat", "k": "prod", "fst": "int"}]},
+      "name": "f",
+      "k": "let"},
+     {"value":
+      {"op": "map_of_list", "k": "prim", "args": [{"name": "xs", "k": "var"}]},
+      "ty": {"value": "nat", "key": "int", "k": "map"},
+      "name": "m",
+      "k": "let"},
+     {"value": {"op": "map_empty", "k": "prim", "args": []},
+      "ty": {"value": "nat", "key": "int", "k": "map"},
+      "name": "x5",
+      "k": "let"},
+     {"value":
+      {"op": "map_insert_many",
+       "k": "prim",
+       "args": [{"name": "x5", "k": "var"}, {"name": "ys", "k": "var"}]},
+      "ty": {"value": "nat", "key": "int", "k": "map"},
+      "name": "n",
+      "k": "let"},
+     {"value":
+      {"op": "int_of_nat",
+       "k": "prim",
+       "args": [{"lit": {"value": "0", "k": "nat"}, "k": "lit"}]},
+      "ty": "int",
+      "name": "x15",
+      "k": "let"},
+     {"value":
+      {"k": "call",
+       "fn": "List.appendTR",
+       "args":
+       [{"k": "call",
+         "fn": "List.appendTR",
+         "args":
+         [{"op": "list_map",
+           "k": "prim",
+           "args": [{"name": "f", "k": "var"}, {"name": "xs", "k": "var"}]},
+          {"op": "list_map",
+           "k": "prim",
+           "args": [{"name": "f", "k": "var"}, {"name": "ys", "k": "var"}]}]},
+        {"op": "list_cons",
+         "k": "prim",
+         "args":
+         [{"name": "x15", "k": "var"},
+          {"op": "list_cons",
+           "k": "prim",
+           "args":
+           [{"op": "int_of_nat",
+             "k": "prim",
+             "args": [{"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
+            {"op": "list_nil", "k": "prim", "args": []}]}]}]},
+      "ty": {"of": "int", "k": "list"},
+      "name": "probe",
+      "k": "let"},
+     {"value":
+      {"op": "prod_mk",
+       "k": "prim",
+       "args":
+       [{"op": "list_cons",
+         "k": "prim",
+         "args":
+         [{"k": "call",
+           "fn": "Fixtures.Semantics.observeMap",
+           "args":
+           [{"name": "probe", "k": "var"},
+            {"op": "map_union",
+             "k": "prim",
+             "args": [{"name": "m", "k": "var"}, {"name": "n", "k": "var"}]}]},
+          {"op": "list_cons",
+           "k": "prim",
+           "args":
+           [{"k": "call",
+             "fn": "Fixtures.Semantics.observeMap",
+             "args":
+             [{"name": "probe", "k": "var"},
+              {"op": "map_inter",
+               "k": "prim",
+               "args":
+               [{"name": "m", "k": "var"}, {"name": "n", "k": "var"}]}]},
+            {"op": "list_cons",
+             "k": "prim",
+             "args":
+             [{"k": "call",
+               "fn": "Fixtures.Semantics.observeMap",
+               "args":
+               [{"name": "probe", "k": "var"},
+                {"op": "map_diff",
+                 "k": "prim",
+                 "args":
+                 [{"name": "m", "k": "var"}, {"name": "n", "k": "var"}]}]},
+              {"op": "list_cons",
+               "k": "prim",
+               "args":
+               [{"k": "call",
+                 "fn": "Fixtures.Semantics.observeMap",
+                 "args":
+                 [{"name": "probe", "k": "var"},
+                  {"op": "map_filter",
+                   "k": "prim",
+                   "args":
+                   [{"ret": "bool",
+                     "params":
+                     [{"ty": "int", "name": "k3"}, {"ty": "nat", "name": "v3"}],
+                     "k": "lambda",
+                     "body":
+                     [{"value":
+                       {"op": "int_eq",
+                        "k": "prim",
+                        "args":
+                        [{"op": "int_mod",
+                          "k": "prim",
+                          "args":
+                          [{"name": "k3", "k": "var"},
+                           {"op": "int_of_nat",
+                            "k": "prim",
+                            "args":
+                            [{"lit": {"value": "2", "k": "nat"},
+                              "k": "lit"}]}]},
+                         {"name": "x15", "k": "var"}]},
+                       "ty": "bool",
+                       "name": "x21",
+                       "k": "let"},
+                      {"then":
+                       [{"value": {"name": "x21", "k": "var"}, "k": "return"}],
+                       "k": "if",
+                       "else":
+                       [{"value":
+                         {"op": "nat_lt",
+                          "k": "prim",
+                          "args":
+                          [{"lit": {"value": "5", "k": "nat"}, "k": "lit"},
+                           {"name": "v3", "k": "var"}]},
+                         "k": "return"}],
+                       "cond": {"name": "x21", "k": "var"}}]},
+                    {"name": "m", "k": "var"}]}]},
+                {"op": "list_cons",
+                 "k": "prim",
+                 "args":
+                 [{"k": "call",
+                   "fn": "Fixtures.Semantics.observeMap",
+                   "args":
+                   [{"name": "probe", "k": "var"},
+                    {"op": "map_insert_many",
+                     "k": "prim",
+                     "args":
+                     [{"name": "n", "k": "var"},
+                      {"op": "array_to_list",
+                       "k": "prim",
+                       "args":
+                       [{"op": "array_to_list",
+                         "k": "prim",
+                         "args": [{"name": "xs", "k": "var"}]}]}]}]},
+                  {"op": "list_nil", "k": "prim", "args": []}]}]}]}]}]},
+        {"op": "prod_mk",
+         "k": "prim",
+         "args":
+         [{"op": "map_all",
+           "k": "prim",
+           "args":
+           [{"name": "m", "k": "var"},
+            {"ret": "bool",
+             "params":
+             [{"ty": "int", "name": "k2"}, {"ty": "nat", "name": "v2"}],
+             "k": "lambda",
+             "body":
+             [{"value":
+               {"op": "int_le",
+                "k": "prim",
+                "args":
+                [{"name": "x15", "k": "var"}, {"name": "k2", "k": "var"}]},
+               "ty": "bool",
+               "name": "x16",
+               "k": "let"},
+              {"then":
+               [{"value":
+                 {"op": "nat_lt",
+                  "k": "prim",
+                  "args":
+                  [{"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+                   {"name": "v2", "k": "var"}]},
+                 "k": "return"}],
+               "k": "if",
+               "else": [{"value": {"name": "x16", "k": "var"}, "k": "return"}],
+               "cond": {"name": "x16", "k": "var"}}]}]},
+          {"op": "map_any",
+           "k": "prim",
+           "args":
+           [{"name": "m", "k": "var"},
+            {"ret": "bool",
+             "params": [{"ty": "int", "name": "k"}, {"ty": "nat", "name": "v"}],
+             "k": "lambda",
+             "body":
+             [{"value":
+               {"k": "call",
+                "fn": "instBEqOption.beq",
+                "args":
+                [{"k": "call",
+                  "fn": "instBEqOfDecidableEq",
+                  "args":
+                  [{"ret": "bool",
+                    "params":
+                    [{"ty": "nat", "name": "a"}, {"ty": "nat", "name": "b"}],
+                    "k": "lambda",
+                    "body":
+                    [{"value":
+                      {"op": "nat_eq",
+                       "k": "prim",
+                       "args":
+                       [{"name": "a", "k": "var"}, {"name": "b", "k": "var"}]},
+                      "k": "return"}]}]},
+                 {"op": "map_get",
+                  "k": "prim",
+                  "args":
+                  [{"name": "n", "k": "var"}, {"name": "k", "k": "var"}]},
+                 {"op": "option_some",
+                  "k": "prim",
+                  "args": [{"name": "v", "k": "var"}]}]},
+               "k": "return"}]}]}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 227, "file": "Fixtures/Semantics.lean", "col": 1},
+    "ret":
+    {"snd":
+     {"snd":
+      {"snd":
+       {"snd": {"snd": "nat", "k": "prod", "fst": "bool"},
+        "k": "prod",
+        "fst": {"of": "nat", "k": "list"}},
+       "k": "prod",
+       "fst": "nat"},
+      "k": "prod",
+      "fst": "nat"},
+     "k": "prod",
+     "fst": {"of": "bool", "k": "list"}},
+    "params":
+    [{"ty": {"of": {"snd": "nat", "k": "prod", "fst": "int"}, "k": "list"},
+      "name": "ps"},
+     {"ty": {"of": {"snd": "nat", "k": "prod", "fst": "string"}, "k": "list"},
+      "name": "qs"}],
+    "name": "Fixtures.Semantics.valueKeys",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "set_of_list",
+       "k": "prim",
+       "args":
+       [{"op": "list_map",
+         "k": "prim",
+         "args":
+         [{"ret": {"name": "Fixtures.Semantics.Pt", "k": "named", "args": []},
+           "params":
+           [{"ty": {"snd": "nat", "k": "prod", "fst": "int"}, "name": "x"}],
+           "k": "lambda",
+           "body":
+           [{"value":
+             {"op": "prod_fst",
+              "k": "prim",
+              "args": [{"name": "x", "k": "var"}]},
+             "ty": "int",
+             "name": "fst",
+             "k": "let"},
+            {"value":
+             {"op": "prod_snd",
+              "k": "prim",
+              "args": [{"name": "x", "k": "var"}]},
+             "ty": "nat",
+             "name": "snd",
+             "k": "let"},
+            {"value":
+             {"ty": "Fixtures.Semantics.Pt",
+              "k": "construct",
+              "ctor": "mk",
+              "args":
+              {"y": {"name": "snd", "k": "var"},
+               "x": {"name": "fst", "k": "var"}}},
+             "k": "return"}]},
+          {"name": "ps", "k": "var"}]}]},
+      "ty":
+      {"value": "unit",
+       "key": {"name": "Fixtures.Semantics.Pt", "k": "named", "args": []},
+       "k": "map"},
+      "name": "pts",
+      "k": "let"},
+     {"value":
+      {"op": "set_of_list", "k": "prim", "args": [{"name": "qs", "k": "var"}]},
+      "ty":
+      {"value": "unit",
+       "key": {"snd": "nat", "k": "prod", "fst": "string"},
+       "k": "map"},
+      "name": "pairs",
+      "k": "let"},
+     {"value":
+      {"op": "map_erase",
+       "k": "prim",
+       "args":
+       [{"name": "pairs", "k": "var"},
+        {"op": "prod_mk",
+         "k": "prim",
+         "args":
+         [{"lit": {"value": "a", "k": "str"}, "k": "lit"},
+          {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}]},
+      "ty":
+      {"value": "unit",
+       "key": {"snd": "nat", "k": "prod", "fst": "string"},
+       "k": "map"},
+      "name": "pairs2",
+      "k": "let"},
+     {"value": {"op": "map_empty", "k": "prim", "args": []},
+      "ty":
+      {"value": "nat",
+       "key": {"snd": "nat", "k": "prod", "fst": "string"},
+       "k": "map"},
+      "name": "x22",
+      "k": "let"},
+     {"value":
+      {"op": "list_foldl",
+       "k": "prim",
+       "args":
+       [{"ret":
+         {"value": "nat",
+          "key": {"snd": "nat", "k": "prod", "fst": "string"},
+          "k": "map"},
+         "params":
+         [{"ty":
+           {"value": "nat",
+            "key": {"snd": "nat", "k": "prod", "fst": "string"},
+            "k": "map"},
+           "name": "m"},
+          {"ty": {"snd": "nat", "k": "prod", "fst": "string"}, "name": "q"}],
+         "k": "lambda",
+         "body":
+         [{"value":
+           {"op": "map_insert",
+            "k": "prim",
+            "args":
+            [{"name": "m", "k": "var"},
+             {"name": "q", "k": "var"},
+             {"op": "nat_add",
+              "k": "prim",
+              "args":
+              [{"op": "prod_snd",
+                "k": "prim",
+                "args": [{"name": "q", "k": "var"}]},
+               {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}]},
+           "k": "return"}]},
+        {"name": "x22", "k": "var"},
+        {"name": "qs", "k": "var"}]},
+      "ty":
+      {"value": "nat",
+       "key": {"snd": "nat", "k": "prod", "fst": "string"},
+       "k": "map"},
+      "name": "m2",
+      "k": "let"},
+     {"value":
+      {"op": "map_erase",
+       "k": "prim",
+       "args":
+       [{"name": "m2", "k": "var"},
+        {"op": "prod_mk",
+         "k": "prim",
+         "args":
+         [{"lit": {"value": "b", "k": "str"}, "k": "lit"},
+          {"lit": {"value": "2", "k": "nat"}, "k": "lit"}]}]},
+      "ty":
+      {"value": "nat",
+       "key": {"snd": "nat", "k": "prod", "fst": "string"},
+       "k": "map"},
+      "name": "m3",
+      "k": "let"},
+     {"value": {"op": "map_empty", "k": "prim", "args": []},
+      "ty":
+      {"value": "nat",
+       "key": {"name": "Fixtures.Semantics.Suit", "k": "named", "args": []},
+       "k": "map"},
+      "name": "x31",
+      "k": "let"},
+     {"value":
+      {"ty": "Fixtures.Semantics.Suit",
+       "k": "construct",
+       "ctor": "hearts",
+       "args": {}},
+      "ty": {"name": "Fixtures.Semantics.Suit", "k": "named", "args": []},
+      "name": "x32",
+      "k": "let"},
+     {"value":
+      {"ty": "Fixtures.Semantics.Suit",
+       "k": "construct",
+       "ctor": "spades",
+       "args": {}},
+      "ty": {"name": "Fixtures.Semantics.Suit", "k": "named", "args": []},
+      "name": "x34",
+      "k": "let"},
+     {"value":
+      {"op": "map_insert",
+       "k": "prim",
+       "args":
+       [{"op": "map_insert",
+         "k": "prim",
+         "args":
+         [{"name": "x31", "k": "var"},
+          {"name": "x32", "k": "var"},
+          {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
+        {"name": "x34", "k": "var"},
+        {"lit": {"value": "2", "k": "nat"}, "k": "lit"}]},
+      "ty":
+      {"value": "nat",
+       "key": {"name": "Fixtures.Semantics.Suit", "k": "named", "args": []},
+       "k": "map"},
+      "name": "suits",
+      "k": "let"},
+     {"value":
+      {"op": "map_insert",
+       "k": "prim",
+       "args":
+       [{"name": "suits", "k": "var"},
+        {"name": "x32", "k": "var"},
+        {"lit": {"value": "3", "k": "nat"}, "k": "lit"}]},
+      "ty":
+      {"value": "nat",
+       "key": {"name": "Fixtures.Semantics.Suit", "k": "named", "args": []},
+       "k": "map"},
+      "name": "suits2",
+      "k": "let"},
+     {"value":
+      {"op": "prod_mk",
+       "k": "prim",
+       "args":
+       [{"k": "call",
+         "fn": "List.appendTR",
+         "args":
+         [{"k": "call",
+           "fn": "List.appendTR",
+           "args":
+           [{"op": "list_map",
+             "k": "prim",
+             "args":
+             [{"ret": "bool",
+               "params":
+               [{"ty": {"snd": "nat", "k": "prod", "fst": "int"},
+                 "name": "x4"}],
+               "k": "lambda",
+               "body":
+               [{"value":
+                 {"op": "prod_fst",
+                  "k": "prim",
+                  "args": [{"name": "x4", "k": "var"}]},
+                 "ty": "int",
+                 "name": "fst2",
+                 "k": "let"},
+                {"value":
+                 {"op": "prod_snd",
+                  "k": "prim",
+                  "args": [{"name": "x4", "k": "var"}]},
+                 "ty": "nat",
+                 "name": "snd2",
+                 "k": "let"},
+                {"value":
+                 {"op": "map_contains",
+                  "k": "prim",
+                  "args":
+                  [{"name": "pts", "k": "var"},
+                   {"ty": "Fixtures.Semantics.Pt",
+                    "k": "construct",
+                    "ctor": "mk",
+                    "args":
+                    {"y": {"name": "snd2", "k": "var"},
+                     "x": {"name": "fst2", "k": "var"}}}]},
+                 "k": "return"}]},
+              {"name": "ps", "k": "var"}]},
+            {"op": "list_map",
+             "k": "prim",
+             "args":
+             [{"ret": "bool",
+               "params":
+               [{"ty": {"snd": "nat", "k": "prod", "fst": "int"},
+                 "name": "x13"}],
+               "k": "lambda",
+               "body":
+               [{"value":
+                 {"op": "prod_fst",
+                  "k": "prim",
+                  "args": [{"name": "x13", "k": "var"}]},
+                 "ty": "int",
+                 "name": "fst3",
+                 "k": "let"},
+                {"value":
+                 {"op": "prod_snd",
+                  "k": "prim",
+                  "args": [{"name": "x13", "k": "var"}]},
+                 "ty": "nat",
+                 "name": "snd3",
+                 "k": "let"},
+                {"value":
+                 {"op": "map_contains",
+                  "k": "prim",
+                  "args":
+                  [{"name": "pts", "k": "var"},
+                   {"ty": "Fixtures.Semantics.Pt",
+                    "k": "construct",
+                    "ctor": "mk",
+                    "args":
+                    {"y":
+                     {"op": "nat_add",
+                      "k": "prim",
+                      "args":
+                      [{"name": "snd3", "k": "var"},
+                       {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
+                     "x": {"name": "fst3", "k": "var"}}}]},
+                 "k": "return"}]},
+              {"name": "ps", "k": "var"}]}]},
+          {"op": "list_map",
+           "k": "prim",
+           "args":
+           [{"ret": "bool",
+             "params":
+             [{"ty": {"snd": "nat", "k": "prod", "fst": "string"},
+               "name": "x18"}],
+             "k": "lambda",
+             "body":
+             [{"value":
+               {"op": "map_contains",
+                "k": "prim",
+                "args":
+                [{"name": "pairs2", "k": "var"}, {"name": "x18", "k": "var"}]},
+               "k": "return"}]},
+            {"name": "qs", "k": "var"}]}]},
+        {"op": "prod_mk",
+         "k": "prim",
+         "args":
+         [{"op": "map_size",
+           "k": "prim",
+           "args": [{"name": "pts", "k": "var"}]},
+          {"op": "prod_mk",
+           "k": "prim",
+           "args":
+           [{"op": "map_size",
+             "k": "prim",
+             "args":
+             [{"op": "map_union",
+               "k": "prim",
+               "args":
+               [{"name": "pairs", "k": "var"},
+                {"name": "pairs2", "k": "var"}]}]},
+            {"op": "prod_mk",
+             "k": "prim",
+             "args":
+             [{"k": "call",
+               "fn": "List.appendTR",
+               "args":
+               [{"op": "list_map",
+                 "k": "prim",
+                 "args":
+                 [{"ret": "nat",
+                   "params":
+                   [{"ty": {"snd": "nat", "k": "prod", "fst": "string"},
+                     "name": "x26"}],
+                   "k": "lambda",
+                   "body":
+                   [{"value":
+                     {"op": "map_get_d",
+                      "k": "prim",
+                      "args":
+                      [{"name": "m3", "k": "var"},
+                       {"name": "x26", "k": "var"},
+                       {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]},
+                     "k": "return"}]},
+                  {"name": "qs", "k": "var"}]},
+                {"op": "list_cons",
+                 "k": "prim",
+                 "args":
+                 [{"op": "map_get_d",
+                   "k": "prim",
+                   "args":
+                   [{"name": "suits2", "k": "var"},
+                    {"name": "x32", "k": "var"},
+                    {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]},
+                  {"op": "list_cons",
+                   "k": "prim",
+                   "args":
+                   [{"op": "map_get_d",
+                     "k": "prim",
+                     "args":
+                     [{"name": "suits2", "k": "var"},
+                      {"name": "x34", "k": "var"},
+                      {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]},
+                    {"op": "list_nil", "k": "prim", "args": []}]}]}]},
+              {"op": "prod_mk",
+               "k": "prim",
+               "args":
+               [{"op": "set_eq",
+                 "k": "prim",
+                 "args":
+                 [{"name": "pairs2", "k": "var"},
+                  {"name": "pairs", "k": "var"}]},
+                {"op": "map_size",
+                 "k": "prim",
+                 "args":
+                 [{"op": "set_filter",
+                   "k": "prim",
+                   "args":
+                   [{"ret": "bool",
+                     "params":
+                     [{"ty":
+                       {"name": "Fixtures.Semantics.Pt",
+                        "k": "named",
+                        "args": []},
+                       "name": "x46"}],
+                     "k": "lambda",
+                     "body":
+                     [{"value":
+                       {"op": "int_lt",
+                        "k": "prim",
+                        "args":
+                        [{"op": "int_of_nat",
+                          "k": "prim",
+                          "args":
+                          [{"lit": {"value": "0", "k": "nat"}, "k": "lit"}]},
+                         {"of": {"name": "x46", "k": "var"},
+                          "k": "field",
+                          "field": "x"}]},
+                       "k": "return"}]},
+                    {"name": "pts", "k": "var"}]}]}]}]}]}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 246, "file": "Fixtures/Semantics.lean", "col": 1},
+    "ret":
+    {"snd":
+     {"snd":
+      {"snd":
+       {"snd":
+        {"snd": {"snd": "bool", "k": "prod", "fst": "nat"},
+         "k": "prod",
+         "fst": "nat"},
+        "k": "prod",
+        "fst": {"of": "bool", "k": "list"}},
+       "k": "prod",
+       "fst": "bool"},
+      "k": "prod",
+      "fst": "bool"},
+     "k": "prod",
+     "fst": "nat"},
+    "params":
+    [{"ty": {"of": "int", "k": "list"}, "name": "xs"},
+     {"ty": {"of": {"snd": "nat", "k": "prod", "fst": "string"}, "k": "list"},
+      "name": "ps"}],
+    "name": "Fixtures.Semantics.orderFree",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "set_of_list", "k": "prim", "args": [{"name": "xs", "k": "var"}]},
+      "ty": {"value": "unit", "key": "int", "k": "map"},
+      "name": "s",
+      "k": "let"},
+     {"value":
+      {"op": "map_of_list", "k": "prim", "args": [{"name": "ps", "k": "var"}]},
+      "ty": {"value": "nat", "key": "string", "k": "map"},
+      "name": "m",
+      "k": "let"},
+     {"value":
+      {"op": "map_keys", "k": "prim", "args": [{"name": "s", "k": "var"}]},
+      "ty": {"of": "int", "k": "list"},
+      "name": "x18",
+      "k": "let"},
+     {"value":
+      {"op": "set_of_list",
+       "k": "prim",
+       "args":
+       [{"op": "list_map",
+         "k": "prim",
+         "args":
+         [{"ret": "int",
+           "params": [{"ty": "int", "name": "x"}],
+           "k": "lambda",
+           "body":
+           [{"value":
+             {"op": "int_mul",
+              "k": "prim",
+              "args":
+              [{"name": "x", "k": "var"},
+               {"op": "int_of_nat",
+                "k": "prim",
+                "args": [{"lit": {"value": "2", "k": "nat"}, "k": "lit"}]}]},
+             "k": "return"}]},
+          {"name": "x18", "k": "var"}]}]},
+      "ty": {"value": "unit", "key": "int", "k": "map"},
+      "name": "doubled",
+      "k": "let"},
+     {"value":
+      {"op": "set_of_list",
+       "k": "prim",
+       "args":
+       [{"op": "list_map",
+         "k": "prim",
+         "args":
+         [{"ret": "string",
+           "params":
+           [{"ty": {"snd": "nat", "k": "prod", "fst": "string"}, "name": "x5"}],
+           "k": "lambda",
+           "body":
+           [{"value":
+             {"op": "prod_fst",
+              "k": "prim",
+              "args": [{"name": "x5", "k": "var"}]},
+             "k": "return"}]},
+          {"op": "list_filter",
+           "k": "prim",
+           "args":
+           [{"ret": "bool",
+             "params":
+             [{"ty": {"snd": "nat", "k": "prod", "fst": "string"},
+               "name": "x7"}],
+             "k": "lambda",
+             "body":
+             [{"value":
+               {"op": "nat_lt",
+                "k": "prim",
+                "args":
+                [{"lit": {"value": "1", "k": "nat"}, "k": "lit"},
+                 {"op": "prod_snd",
+                  "k": "prim",
+                  "args": [{"name": "x7", "k": "var"}]}]},
+               "k": "return"}]},
+            {"op": "map_to_list",
+             "k": "prim",
+             "args": [{"name": "m", "k": "var"}]}]}]}]},
+      "ty": {"value": "unit", "key": "string", "k": "map"},
+      "name": "big",
+      "k": "let"},
+     {"value":
+      {"op": "map_keys", "k": "prim", "args": [{"name": "m", "k": "var"}]},
+      "ty": {"of": "string", "k": "list"},
+      "name": "x44",
+      "k": "let"},
+     {"value":
+      {"op": "prod_mk",
+       "k": "prim",
+       "args":
+       [{"op": "list_length",
+         "k": "prim",
+         "args": [{"name": "x18", "k": "var"}]},
+        {"op": "prod_mk",
+         "k": "prim",
+         "args":
+         [{"op": "list_any",
+           "k": "prim",
+           "args":
+           [{"name": "x18", "k": "var"},
+            {"ret": "bool",
+             "params": [{"ty": "int", "name": "x11"}],
+             "k": "lambda",
+             "body":
+             [{"value":
+               {"op": "int_lt",
+                "k": "prim",
+                "args":
+                [{"op": "int_of_nat",
+                  "k": "prim",
+                  "args": [{"lit": {"value": "3", "k": "nat"}, "k": "lit"}]},
+                 {"name": "x11", "k": "var"}]},
+               "k": "return"}]}]},
+          {"op": "prod_mk",
+           "k": "prim",
+           "args":
+           [{"op": "list_all",
+             "k": "prim",
+             "args":
+             [{"op": "map_values",
+               "k": "prim",
+               "args": [{"name": "m", "k": "var"}]},
+              {"ret": "bool",
+               "params": [{"ty": "nat", "name": "x15"}],
+               "k": "lambda",
+               "body":
+               [{"value":
+                 {"op": "nat_lt",
+                  "k": "prim",
+                  "args":
+                  [{"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+                   {"name": "x15", "k": "var"}]},
+                 "k": "return"}]}]},
+            {"op": "prod_mk",
+             "k": "prim",
+             "args":
+             [{"op": "list_map",
+               "k": "prim",
+               "args":
+               [{"ret": "bool",
+                 "params": [{"ty": "int", "name": "a"}],
+                 "k": "lambda",
+                 "body":
+                 [{"value":
+                   {"op": "map_contains",
+                    "k": "prim",
+                    "args":
+                    [{"name": "doubled", "k": "var"},
+                     {"name": "a", "k": "var"}]},
+                   "k": "return"}]},
+                {"k": "call",
+                 "fn": "List.appendTR",
+                 "args":
+                 [{"name": "xs", "k": "var"},
+                  {"op": "list_cons",
+                   "k": "prim",
+                   "args":
+                   [{"op": "int_of_nat",
+                     "k": "prim",
+                     "args": [{"lit": {"value": "0", "k": "nat"}, "k": "lit"}]},
+                    {"op": "list_cons",
+                     "k": "prim",
+                     "args":
+                     [{"op": "int_of_nat",
+                       "k": "prim",
+                       "args":
+                       [{"lit": {"value": "2", "k": "nat"}, "k": "lit"}]},
+                      {"op": "list_cons",
+                       "k": "prim",
+                       "args":
+                       [{"op": "int_of_nat",
+                         "k": "prim",
+                         "args":
+                         [{"lit": {"value": "4", "k": "nat"}, "k": "lit"}]},
+                        {"op": "list_cons",
+                         "k": "prim",
+                         "args":
+                         [{"op": "int_of_nat",
+                           "k": "prim",
+                           "args":
+                           [{"lit": {"value": "8", "k": "nat"}, "k": "lit"}]},
+                          {"op": "list_nil",
+                           "k": "prim",
+                           "args": []}]}]}]}]}]}]},
+              {"op": "prod_mk",
+               "k": "prim",
+               "args":
+               [{"op": "map_size",
+                 "k": "prim",
+                 "args": [{"name": "big", "k": "var"}]},
+                {"op": "prod_mk",
+                 "k": "prim",
+                 "args":
+                 [{"op": "map_size",
+                   "k": "prim",
+                   "args":
+                   [{"op": "set_of_list",
+                     "k": "prim",
+                     "args": [{"name": "x44", "k": "var"}]}]},
+                  {"op": "list_contains",
+                   "k": "prim",
+                   "args":
+                   [{"name": "x44", "k": "var"},
+                    {"lit": {"value": "b", "k": "str"},
+                     "k": "lit"}]}]}]}]}]}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 261, "file": "Fixtures/Semantics.lean", "col": 1},
     "ret": {"snd": "nat", "k": "prod", "fst": {"of": "nat", "k": "list"}},
     "params": [{"ty": {"of": "nat", "k": "list"}, "name": "xs"}],
     "name": "Fixtures.Semantics.foldrOps",
@@ -13963,7 +18243,7 @@
           {"name": "xs", "k": "var"}]}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 187, "file": "Fixtures/Semantics.lean", "col": 1},
+    "source": {"line": 265, "file": "Fixtures/Semantics.lean", "col": 1},
     "ret":
     {"snd":
      {"snd":
@@ -14042,7 +18322,7 @@
               {"name": "x8", "k": "var"}]}]}]}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 195, "file": "Fixtures/Semantics.lean", "col": 1},
+    "source": {"line": 273, "file": "Fixtures/Semantics.lean", "col": 1},
     "ret": "nat",
     "params":
     [{"ty": {"name": "Fixtures.Semantics.Color", "k": "named", "args": []},
@@ -14100,7 +18380,7 @@
         {"name": "y", "k": "var"}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 203, "file": "Fixtures/Semantics.lean", "col": 1},
+    "source": {"line": 281, "file": "Fixtures/Semantics.lean", "col": 1},
     "ret": {"snd": "nat", "k": "prod", "fst": "nat"},
     "params":
     [{"ty": "nat", "name": "x"},
@@ -14146,7 +18426,7 @@
          [{"name": "x", "k": "var"},
           {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}}]}]},
    {"typeParams": [],
-    "source": {"line": 208, "file": "Fixtures/Semantics.lean", "col": 1},
+    "source": {"line": 286, "file": "Fixtures/Semantics.lean", "col": 1},
     "ret": "nat",
     "params": [{"ty": {"of": "nat", "k": "list"}, "name": "xs"}],
     "name": "Fixtures.Semantics.captureLoop",
@@ -14166,7 +18446,7 @@
         {"name": "acc", "k": "var"}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 215, "file": "Fixtures/Semantics.lean", "col": 1},
+    "source": {"line": 293, "file": "Fixtures/Semantics.lean", "col": 1},
     "ret": {"of": "nat", "k": "list"},
     "params": [{"ty": {"of": "nat", "k": "list"}, "name": "xs"}],
     "name": "Fixtures.Semantics.closures",
@@ -14199,7 +18479,7 @@
         {"op": "list_nil", "k": "prim", "args": []}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 224, "file": "Fixtures/Semantics.lean", "col": 1},
+    "source": {"line": 302, "file": "Fixtures/Semantics.lean", "col": 1},
     "ret": {"of": "nat", "k": "list"},
     "params": [{"ty": {"of": "nat", "k": "list"}, "name": "xs"}],
     "name": "Fixtures.Semantics.selfRefs",
@@ -14222,7 +18502,7 @@
         {"op": "list_nil", "k": "prim", "args": []}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 231, "file": "Fixtures/Semantics.lean", "col": 1},
+    "source": {"line": 309, "file": "Fixtures/Semantics.lean", "col": 1},
     "ret": {"of": {"ret": "nat", "k": "fn", "args": ["nat"]}, "k": "list"},
     "params":
     [{"ty": {"of": "nat", "k": "list"}, "name": "x"},
@@ -14276,7 +18556,7 @@
          "k": "prim",
          "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]}}]}]},
    {"typeParams": [],
-    "source": {"line": 237, "file": "Fixtures/Semantics.lean", "col": 1},
+    "source": {"line": 315, "file": "Fixtures/Semantics.lean", "col": 1},
     "ret": {"of": {"ret": "nat", "k": "fn", "args": ["nat"]}, "k": "list"},
     "params":
     [{"ty": {"of": "nat", "k": "list"}, "name": "x"},
@@ -14347,7 +18627,7 @@
          "k": "prim",
          "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]}}]}]},
    {"typeParams": [],
-    "source": {"line": 244, "file": "Fixtures/Semantics.lean", "col": 1},
+    "source": {"line": 322, "file": "Fixtures/Semantics.lean", "col": 1},
     "ret": {"of": "nat", "k": "list"},
     "params":
     [{"ty": {"of": {"ret": "nat", "k": "fn", "args": ["nat"]}, "k": "list"},
@@ -14373,7 +18653,7 @@
         {"name": "fs", "k": "var"}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 246, "file": "Fixtures/Semantics.lean", "col": 1},
+    "source": {"line": 324, "file": "Fixtures/Semantics.lean", "col": 1},
     "ret": {"of": "nat", "k": "list"},
     "params":
     [{"ty": {"of": "nat", "k": "list"}, "name": "xs"},
@@ -14393,7 +18673,7 @@
         {"name": "y", "k": "var"}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 249, "file": "Fixtures/Semantics.lean", "col": 1},
+    "source": {"line": 327, "file": "Fixtures/Semantics.lean", "col": 1},
     "ret": {"of": "nat", "k": "list"},
     "params":
     [{"ty": {"of": "nat", "k": "list"}, "name": "xs"},
@@ -15008,6 +19288,65 @@
   "module": "Init.Core",
   "fns":
   [{"typeParams": ["a"],
+    "source": {"line": 19, "file": "Init/Core.lean", "col": 19},
+    "ret": "bool",
+    "params":
+    [{"ty": {"name": "BEq", "k": "named", "args": [{"name": "a", "k": "var"}]},
+      "name": "inst"},
+     {"ty": {"of": {"name": "a", "k": "var"}, "k": "option"}, "name": "x"},
+     {"ty": {"of": {"name": "a", "k": "var"}, "k": "option"}, "name": "x2"}],
+    "name": "instBEqOption.beq",
+    "exported": false,
+    "body":
+    [{"ty": {"of": {"name": "a", "k": "var"}, "k": "option"},
+      "scrut": {"name": "x", "k": "var"},
+      "k": "match",
+      "default": null,
+      "arms":
+      [{"ctor": "none",
+        "body":
+        [{"ty": {"of": {"name": "a", "k": "var"}, "k": "option"},
+          "scrut": {"name": "x2", "k": "var"},
+          "k": "match",
+          "default": null,
+          "arms":
+          [{"ctor": "none",
+            "body":
+            [{"value": {"lit": {"value": true, "k": "bool"}, "k": "lit"},
+              "k": "return"}],
+            "binds": {}},
+           {"ctor": "some",
+            "body":
+            [{"value": {"lit": {"value": false, "k": "bool"}, "k": "lit"},
+              "k": "return"}],
+            "binds": {"val": "val"}}]}],
+        "binds": {}},
+       {"ctor": "some",
+        "body":
+        [{"ty": {"of": {"name": "a", "k": "var"}, "k": "option"},
+          "scrut": {"name": "x2", "k": "var"},
+          "k": "match",
+          "default": null,
+          "arms":
+          [{"ctor": "none",
+            "body":
+            [{"value": {"lit": {"value": false, "k": "bool"}, "k": "lit"},
+              "k": "return"}],
+            "binds": {}},
+           {"ctor": "some",
+            "body":
+            [{"value":
+              {"k": "apply",
+               "fn":
+               {"of": {"name": "inst", "k": "var"},
+                "k": "field",
+                "field": "beq"},
+               "args":
+               [{"name": "val2", "k": "var"}, {"name": "val3", "k": "var"}]},
+              "k": "return"}],
+            "binds": {"val": "val3"}}]}],
+        "binds": {"val": "val2"}}]}]},
+   {"typeParams": ["a"],
     "source": {"line": 763, "file": "Init/Core.lean", "col": 1},
     "ret": "bool",
     "params":
@@ -15558,6 +19897,38 @@
           {"name": "col", "k": "var"},
           {"name": "msg", "k": "var"}]}]},
       "k": "return"}]}]},
+ {"types": [],
+  "module": "Leanto.Impl",
+  "fns":
+  [{"typeParams": [],
+    "source": {"line": 12, "file": "Leanto/Impl.lean", "col": 1},
+    "ret": {"name": "Ordering", "k": "named", "args": []},
+    "params": [{"ty": "string", "name": "a"}, {"ty": "string", "name": "b"}],
+    "name": "Leanto.Impl.stringCompare",
+    "exported": false,
+    "body":
+    [{"then":
+      [{"value": {"ty": "Ordering", "k": "construct", "ctor": "lt", "args": {}},
+        "k": "return"}],
+      "k": "if",
+      "else":
+      [{"then":
+        [{"value":
+          {"ty": "Ordering", "k": "construct", "ctor": "eq", "args": {}},
+          "k": "return"}],
+        "k": "if",
+        "else":
+        [{"value":
+          {"ty": "Ordering", "k": "construct", "ctor": "gt", "args": {}},
+          "k": "return"}],
+        "cond":
+        {"op": "string_eq",
+         "k": "prim",
+         "args": [{"name": "a", "k": "var"}, {"name": "b", "k": "var"}]}}],
+      "cond":
+      {"op": "string_lt",
+       "k": "prim",
+       "args": [{"name": "a", "k": "var"}, {"name": "b", "k": "var"}]}}]}]},
  {"types":
   [{"params": ["R"],
     "name": "NatCast",
@@ -15588,6 +19959,48 @@
   "module": "Init.Data.Array.Basic",
   "fns":
   [{"typeParams": ["a"],
+    "source": {"line": 1524, "file": "Init/Data/Array/Basic.lean", "col": 1},
+    "ret": {"of": {"name": "a", "k": "var"}, "k": "array"},
+    "params":
+    [{"ty": {"of": {"name": "a", "k": "var"}, "k": "array"}, "name": "x"},
+     {"ty": {"of": {"name": "a", "k": "var"}, "k": "list"}, "name": "x2"}],
+    "name": "List.foldl._at_.Array.appendList.spec_0",
+    "exported": false,
+    "body":
+    [{"value": {"op": "index_zero", "k": "prim", "args": []},
+      "ty": "index",
+      "name": "i",
+      "k": "var"},
+     {"k": "loop",
+      "body":
+      [{"then": [{"value": {"name": "x", "k": "var"}, "k": "return"}],
+        "k": "if",
+        "else":
+        [{"value":
+          {"op": "list_at",
+           "k": "prim",
+           "args": [{"name": "x2", "k": "var"}, {"name": "i", "k": "var"}]},
+          "ty": {"name": "a", "k": "var"},
+          "name": "head",
+          "k": "let"},
+         {"targets":
+          {"x":
+           {"op": "array_push",
+            "k": "prim",
+            "args": [{"name": "x", "k": "var"}, {"name": "head", "k": "var"}]},
+           "i":
+           {"op": "index_add",
+            "k": "prim",
+            "args":
+            [{"name": "i", "k": "var"},
+             {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}},
+          "k": "assign"},
+         {"k": "continue"}],
+        "cond":
+        {"op": "list_done",
+         "k": "prim",
+         "args": [{"name": "x2", "k": "var"}, {"name": "i", "k": "var"}]}}]}]},
+   {"typeParams": ["a"],
     "source": {"line": 301, "file": "Init/Data/Array/Basic.lean", "col": 1},
     "ret":
     {"name": "Inhabited",
@@ -16470,7 +20883,107 @@
         "binds": {"val": "val"}}]}]}]},
  {"types": [{"name": "Ordering", "k": "enum", "ctors": ["lt", "eq", "gt"]}],
   "module": "Init.Data.Ord.Basic",
-  "fns": []},
+  "fns":
+  [{"typeParams": [],
+    "source": {"line": 103, "file": "Init/Data/Ord/Basic.lean", "col": 1},
+    "ret": "bool",
+    "params":
+    [{"ty": {"name": "Ordering", "k": "named", "args": []}, "name": "x"}],
+    "name": "Ordering.isEq",
+    "exported": false,
+    "body":
+    [{"ty": {"name": "Ordering", "k": "named", "args": []},
+      "scrut": {"name": "x", "k": "var"},
+      "k": "match",
+      "default":
+      [{"value": {"lit": {"value": false, "k": "bool"}, "k": "lit"},
+        "k": "return"}],
+      "arms":
+      [{"ctor": "eq",
+        "body":
+        [{"value": {"lit": {"value": true, "k": "bool"}, "k": "lit"},
+          "k": "return"}],
+        "binds": {}}]}]},
+   {"typeParams": [],
+    "source": {"line": 119, "file": "Init/Data/Ord/Basic.lean", "col": 1},
+    "ret": "bool",
+    "params":
+    [{"ty": {"name": "Ordering", "k": "named", "args": []}, "name": "x"}],
+    "name": "Ordering.isLE",
+    "exported": false,
+    "body":
+    [{"ty": {"name": "Ordering", "k": "named", "args": []},
+      "scrut": {"name": "x", "k": "var"},
+      "k": "match",
+      "default":
+      [{"value": {"lit": {"value": true, "k": "bool"}, "k": "lit"},
+        "k": "return"}],
+      "arms":
+      [{"ctor": "gt",
+        "body":
+        [{"value": {"lit": {"value": false, "k": "bool"}, "k": "lit"},
+          "k": "return"}],
+        "binds": {}}]}]},
+   {"typeParams": [],
+    "source": {"line": 127, "file": "Init/Data/Ord/Basic.lean", "col": 1},
+    "ret": "bool",
+    "params":
+    [{"ty": {"name": "Ordering", "k": "named", "args": []}, "name": "x"}],
+    "name": "Ordering.isLT",
+    "exported": false,
+    "body":
+    [{"ty": {"name": "Ordering", "k": "named", "args": []},
+      "scrut": {"name": "x", "k": "var"},
+      "k": "match",
+      "default":
+      [{"value": {"lit": {"value": false, "k": "bool"}, "k": "lit"},
+        "k": "return"}],
+      "arms":
+      [{"ctor": "lt",
+        "body":
+        [{"value": {"lit": {"value": true, "k": "bool"}, "k": "lit"},
+          "k": "return"}],
+        "binds": {}}]}]},
+   {"typeParams": [],
+    "source": {"line": 135, "file": "Init/Data/Ord/Basic.lean", "col": 1},
+    "ret": "bool",
+    "params":
+    [{"ty": {"name": "Ordering", "k": "named", "args": []}, "name": "x"}],
+    "name": "Ordering.isGT",
+    "exported": false,
+    "body":
+    [{"ty": {"name": "Ordering", "k": "named", "args": []},
+      "scrut": {"name": "x", "k": "var"},
+      "k": "match",
+      "default":
+      [{"value": {"lit": {"value": false, "k": "bool"}, "k": "lit"},
+        "k": "return"}],
+      "arms":
+      [{"ctor": "gt",
+        "body":
+        [{"value": {"lit": {"value": true, "k": "bool"}, "k": "lit"},
+          "k": "return"}],
+        "binds": {}}]}]},
+   {"typeParams": [],
+    "source": {"line": 143, "file": "Init/Data/Ord/Basic.lean", "col": 1},
+    "ret": "bool",
+    "params":
+    [{"ty": {"name": "Ordering", "k": "named", "args": []}, "name": "x"}],
+    "name": "Ordering.isGE",
+    "exported": false,
+    "body":
+    [{"ty": {"name": "Ordering", "k": "named", "args": []},
+      "scrut": {"name": "x", "k": "var"},
+      "k": "match",
+      "default":
+      [{"value": {"lit": {"value": true, "k": "bool"}, "k": "lit"},
+        "k": "return"}],
+      "arms":
+      [{"ctor": "lt",
+        "body":
+        [{"value": {"lit": {"value": false, "k": "bool"}, "k": "lit"},
+          "k": "return"}],
+        "binds": {}}]}]}]},
  {"types":
   [{"params": [],
     "name": "Std.Legacy.Range",
@@ -16496,4 +21009,84 @@
        "k": "construct",
        "ctor": "mk",
        "args": {"default": {"lit": {"value": "", "k": "str"}, "k": "lit"}}},
-      "k": "return"}]}]}]
+      "k": "return"}]}]},
+ {"types": [],
+  "module": "Init.Data.String.Defs",
+  "fns":
+  [{"typeParams": [],
+    "source": {"line": 283, "file": "Init/Data/String/Defs.lean", "col": 1},
+    "ret": "string",
+    "params":
+    [{"ty": "string", "name": "s"},
+     {"ty": {"of": "string", "k": "list"}, "name": "x"}],
+    "name": "String.intercalate",
+    "exported": false,
+    "body":
+    [{"ty": {"of": "string", "k": "list"},
+      "scrut": {"name": "x", "k": "var"},
+      "k": "match",
+      "default": null,
+      "arms":
+      [{"ctor": "nil",
+        "body":
+        [{"value": {"lit": {"value": "", "k": "str"}, "k": "lit"},
+          "k": "return"}],
+        "binds": {}},
+       {"ctor": "cons",
+        "body":
+        [{"value":
+          {"k": "call",
+           "fn": "_private.Init.Data.String.Defs.0.String.intercalate.go",
+           "args":
+           [{"name": "head", "k": "var"},
+            {"name": "s", "k": "var"},
+            {"name": "tail", "k": "var"}]},
+          "k": "return"}],
+        "binds": {"tail": "tail", "head": "head"}}]}]},
+   {"typeParams": [],
+    "source": {"line": 294, "file": "Init/Data/String/Defs.lean", "col": 7},
+    "ret": "string",
+    "params":
+    [{"ty": "string", "name": "acc"},
+     {"ty": "string", "name": "s"},
+     {"ty": {"of": "string", "k": "list"}, "name": "a"}],
+    "name": "_private.Init.Data.String.Defs.0.String.intercalate.go",
+    "exported": false,
+    "body":
+    [{"value": {"op": "index_zero", "k": "prim", "args": []},
+      "ty": "index",
+      "name": "i",
+      "k": "var"},
+     {"k": "loop",
+      "body":
+      [{"then": [{"value": {"name": "acc", "k": "var"}, "k": "return"}],
+        "k": "if",
+        "else":
+        [{"value":
+          {"op": "list_at",
+           "k": "prim",
+           "args": [{"name": "a", "k": "var"}, {"name": "i", "k": "var"}]},
+          "ty": "string",
+          "name": "head",
+          "k": "let"},
+         {"targets":
+          {"i":
+           {"op": "index_add",
+            "k": "prim",
+            "args":
+            [{"name": "i", "k": "var"},
+             {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
+           "acc":
+           {"op": "string_append",
+            "k": "prim",
+            "args":
+            [{"op": "string_append",
+              "k": "prim",
+              "args": [{"name": "acc", "k": "var"}, {"name": "s", "k": "var"}]},
+             {"name": "head", "k": "var"}]}},
+          "k": "assign"},
+         {"k": "continue"}],
+        "cond":
+        {"op": "list_done",
+         "k": "prim",
+         "args": [{"name": "a", "k": "var"}, {"name": "i", "k": "var"}]}}]}]}]}]

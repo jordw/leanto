@@ -6,13 +6,13 @@ use crate::init::core::bne;
 use crate::init::prelude::{BEq, Inhabited};
 use crate::init::data::list::basic::list_append_tr;
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Ballot {
     pub round: Nat,
     pub node: Nat,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Msg {
     Prepare { b: Ballot },
     Promise { b: Ballot, accepted: Option<(Ballot, String)> },
@@ -22,14 +22,14 @@ pub enum Msg {
     Decided { v: String },
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Packet {
     pub src: Nat,
     pub dst: Nat,
     pub msg: Msg,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Phase {
     Idle,
     Preparing,
@@ -37,7 +37,7 @@ pub enum Phase {
     Done,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Node {
     pub id: Nat,
     pub peers: List<Nat>,
@@ -52,14 +52,14 @@ pub struct Node {
     pub chosen: Option<String>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Event {
     Propose { v: String },
     Timeout,
     Recv { p: Packet },
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Cluster {
     pub nodes: List<Node>,
     pub inflight: List<Packet>,
@@ -69,7 +69,7 @@ pub struct Cluster {
     pub dropped: Nat,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Config {
     pub size: Nat,
     pub drop_pct: Nat,

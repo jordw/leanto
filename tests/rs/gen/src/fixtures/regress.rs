@@ -6,26 +6,26 @@ use crate::init::prelude::{inst_decidable_eq_list, inst_inhabited_list, inst_inh
 use crate::init::data::array::basic::array_inst_inhabited;
 use crate::init::data::list::basic::list_find_idx_;
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Pt {
     pub x: Nat,
     pub y: Int,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Wide {
     pub a: Nat,
     pub b: Nat,
     pub c: Nat,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Narrow {
     pub a: Nat,
     pub b: Nat,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Labeled {
     Item { tag: String, n: Nat },
     Blank,
