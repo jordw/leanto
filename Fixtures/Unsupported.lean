@@ -69,4 +69,16 @@ in host order). -/
 
 @[leanto] def elemAsList (xss : List (List Nat)) (s : Std.HashSet Nat) : Bool := List.elem s.toList xss
 
+def sqImpl (n : Nat) : Nat := n * n + 1
+
+/-- A user `@[implemented_by]` (here deliberately not equal to the
+definition) reached from a do-block: Lean's stored code, which leanto
+uses for do-blocks, already calls the replacement. -/
+@[implemented_by sqImpl] def sq (n : Nat) : Nat := n * n
+
+@[leanto] def sumSq (xs : List Nat) : Nat := Id.run do
+  let mut acc := 0
+  for x in xs do acc := acc + sq x
+  return acc
+
 end Fixtures.Unsupported

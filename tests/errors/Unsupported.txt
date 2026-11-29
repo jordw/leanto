@@ -16,3 +16,5 @@ Fixtures/Unsupported.lean:65:1: error: `Std.HashSet.toList` is not supported: it
   in `Fixtures.Unsupported.seenAsList`
 Fixtures/Unsupported.lean:36:1: error: `Std.HashSet.toList` is not supported: its result depends on the order of the entries, which comes from Lean's hash table layout (not reproduced by the generated code). Keep a list of the keys alongside the map or set instead
   in `Fixtures.Unsupported.setElems`
+Fixtures/Unsupported.lean:79:1: error: `Fixtures.Unsupported.sq` has `@[implemented_by Fixtures.Unsupported.sqImpl]`, which leanto does not support: Lean's stored code for `List.forIn'.loop._at_.Fixtures.Unsupported.sumSq.spec_0` (used for do-blocks) already calls `Fixtures.Unsupported.sqImpl` instead of `Fixtures.Unsupported.sq`, and nothing checks that the two agree. Remove the attribute, or keep the call out of exported code
+  in `List.forIn'.loop._at_.Fixtures.Unsupported.sumSq.spec_0`

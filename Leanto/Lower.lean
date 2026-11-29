@@ -1504,6 +1504,53 @@ def orderedOpError (n : Name) (e : Exception) : M α := do
     throwError "`{op}` is not supported: its result depends on the order of the entries, which comes from Lean's hash table layout (not reproduced by the generated code). Keep a list of the keys alongside the map or set instead"
   throw e
 
+/-- The user (non-`Init`/`Std`/`Lean`) declarations with `@[implemented_by
+g]`, by `g`. -/
+def userImplementedBy (env : Environment) : Std.HashMap Name Name := Id.run do
+  let mut m := {}
+  for i in [0:env.header.moduleNames.size] do
+    let root := env.header.moduleNames[i]!.getRoot
+    if root == `Init || root == `Std || root == `Lean || root == `Lake then continue
+    for (f, g) in Compiler.implementedByAttr.ext.getModuleEntries env i do
+      m := m.insert g f
+  for (f, g) in (Compiler.implementedByAttr.ext.getState env).2 do
+    m := m.insert g f
+  return m
+
+/-- The functions an IR body calls. -/
+partial def irCalls (b : List Stmt) : Std.HashSet Name :=
+  let rec e (acc : Std.HashSet Name) : IR.Expr → Std.HashSet Name
+    | .call f as => as.foldl e (acc.insert f)
+    | .prim _ as => as.foldl e acc
+    | .apply f as => as.foldl e (e acc f)
+    | .field x _ => e acc x
+    | .construct _ _ as => as.foldl (fun a (_, x) => e a x) acc
+    | .lambda _ _ b => blk acc b
+    | .var _ | .lit _ => acc
+  , blk (acc : Std.HashSet Name) (b : List Stmt) : Std.HashSet Name := b.foldl (init := acc) fun acc st =>
+    match st with
+    | .let_ _ _ x | .var_ _ _ x | .return_ x => e acc x
+    | .assign ts => ts.foldl (fun a (_, x) => e a x) acc
+    | .match_ x _ arms d =>
+      let acc := arms.foldl (fun a arm => match arm with | .mk _ _ b => blk a b) (e acc x)
+      match d with | some b => blk acc b | none => acc
+    | .if_ c t f => blk (blk (e acc c) t) f
+    | .loop b => blk acc b
+    | .declare .. | .continue_ | .unreachable_ => acc
+  blk {} b
+
+/-- The stored LCNF is taken after `@[implemented_by]` replacement: a call
+of a user `f` with `@[implemented_by g]` there is already a call of `g`,
+whose behaviour Lean does not check against `f`'s (docs/design.md §3.6).
+Reject it rather than translate `g` silently. Library ones (`Init`, `Std`)
+are trusted, like the rest of the library's compiled code. -/
+def checkStoredImplementedBy (f : FnDecl) : M FnDecl := do
+  let targets := userImplementedBy (← getEnv)
+  for g in irCalls f.body do
+    if let some src := targets[g]? then
+      throwError "`{src}` has `@[implemented_by {g}]`, which leanto does not support: Lean's stored code for `{f.name}` (used for do-blocks) already calls `{g}` instead of `{src}`, and nothing checks that the two agree. Remove the attribute, or keep the call out of exported code"
+  return f
+
 /-- Lower one function. The `early` LCNF keeps calls readable; when it fails
 to lower (do-blocks: monad dictionaries over `Type → Type`), fall back to the
 LCNF Lean stored after its own inlining and specialisation, where `bind`,
@@ -1511,13 +1558,13 @@ LCNF Lean stored after its own inlining and specialisation, where `bind`,
 def lowerFn (n : Name) (exported : Bool) : M FnDecl := do
   if ((← getEnv).find? n).isNone then
     let saved ← get
-    try return ← lowerFnAt .stored n exported
+    try return ← checkStoredImplementedBy (← lowerFnAt .stored n exported)
     catch e => set saved; orderedOpError n e
   let saved ← get
   try lowerFnAt .early n exported
   catch e =>
     set saved
-    try lowerFnAt .stored n exported
+    try checkStoredImplementedBy (← lowerFnAt .stored n exported)
     catch e2 =>
       set saved
       -- the early LCNF still has monad and order instances (`Id.instMonad`,
@@ -1525,6 +1572,8 @@ def lowerFn (n : Name) (exported : Bool) : M FnDecl := do
       -- then names the operation that actually blocks
       let m ← e.toMessageData.toString
       let m2 ← e2.toMessageData.toString
+      -- (`checkStoredImplementedBy`: the reason, whatever the early LCNF said)
+      if (m2.splitOn "@[implemented_by").length > 1 then throw e2
       if (m.splitOn "types as values").length > 1 && (m2.splitOn "types as values").length == 1 then
         orderedOpError n e2
       orderedOpError n e
