@@ -1,0 +1,19 @@
+{
+  // --ts-imports js: `.js` specifiers, as `tsc` needs when it emits ESM for
+  // Node (`node16`/`nodenext`); the output runs with plain `node`.
+  "compilerOptions": {
+    "target": "es2022",
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "verbatimModuleSyntax": true,
+    "outDir": "out",
+    "types": ["node"],
+    "typeRoots": ["/opt/node/lib/node_modules/@types"]
+  },
+  "include": ["**/*.ts"]
+}

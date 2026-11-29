@@ -3,6 +3,7 @@ import Leanto.Impl
 import Leanto.IR
 import Leanto.Lower
 import Leanto.Backend.TS
+import Leanto.Backend.TSImports
 import Leanto.Backend.Ruby
 import Leanto.Backend.Rust
 import Leanto.Backend.Go
