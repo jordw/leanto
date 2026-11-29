@@ -11,9 +11,9 @@ import { List_takeWhileTR } from "../Init/Data/List/Impl.ts";
 /** Lean: `Examples.Money.digits` (Examples/Money.lean:21) */
 export function digits(n: bigint): readonly string[] {
   if (n < 10n) {
-    return [rt.charOfNat(48n + n), ...[]];
+    return [rt.charOfNat(48n + n)];
   } else {
-    return List_appendTR(digits(rt.natDiv(n, 10n)), [rt.charOfNat(48n + rt.natMod(n, 10n)), ...[]]);
+    return List_appendTR(digits(rt.natDiv(n, 10n)), [rt.charOfNat(48n + rt.natMod(n, 10n))]);
   }
 }
 

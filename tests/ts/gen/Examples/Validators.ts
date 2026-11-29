@@ -125,7 +125,7 @@ export function ibanValid(s: string): boolean {
                         } else {
                           return Char_isUpper(c);
                         }
-                      }) && mod97(List_appendTR(tail4, [head, ...[head2, ...[head3, ...[head4, ...[]]]]])) === 1n;
+                      }) && mod97(List_appendTR(tail4, [head, head2, head3, head4])) === 1n;
                     } else {
                       return x16;
                     }
