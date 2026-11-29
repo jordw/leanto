@@ -121,4 +121,15 @@ class RegressTest < Minitest::Test
   def test_builtin_constructors_as_functions
     assert_equal [[[0], [0, 1]], [[1, 2], [1, 3]], [1, 5]], [R.cons_all([[], [1]]), R.pair_all([2, 3]), R.succ_all([0, 4])]
   end
+
+  def test_bang_accessors_print_leans_panic_message
+    assert_output(nil, "PANIC at List.get!Internal Init.GetElem:333:18: invalid index\nError: index out of bounds\nPANIC at Array.eraseIdx! Init.Data.Array.Basic:1874:47: invalid index\nError: index out of bounds\n") do
+      assert_equal [0, 0, [], [1, 2]],
+                   [R.bang_list([1, 2], 5), R.bang_arr([1, 2], 5), R.erase_bang([1, 2], 5), R.set_bang([1, 2], 5)]
+    end
+    assert_output(nil, "") do
+      assert_equal [2, 1, [2], [1, 9]],
+                   [R.bang_list([1, 2], 1), R.bang_arr([1, 2], 0), R.erase_bang([1, 2], 0), R.set_bang([1, 2], 1)]
+    end
+  end
 end

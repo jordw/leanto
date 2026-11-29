@@ -496,6 +496,15 @@ func Panic[T any](msg string, d T) T {
 	return d
 }
 
+// PanicUnless is a ! accessor (xs[i]!, Array.set!, …): when ok is false (out
+// of range), it prints Lean's panic message; the value is the accessor's own.
+func PanicUnless[T any](ok bool, msg string, v T) T {
+	if !ok {
+		fmt.Fprintln(os.Stderr, msg)
+	}
+	return v
+}
+
 // SplitOn is Lean's String.splitOn: an empty separator gives [s]; otherwise
 // the parts between the leftmost non-overlapping occurrences.
 func SplitOn(s, sep string) []string {

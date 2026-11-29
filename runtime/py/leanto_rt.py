@@ -68,6 +68,14 @@ def char_of_nat(n: int) -> str:
     return chr(n) if n < 0xD800 or 0xDFFF < n <= 0x10FFFF else "\0"
 
 
+def panic_unless[A](ok: bool, msg: str, v: A) -> A:
+    """A `!` accessor (`xs[i]!`, `Array.set!`, …): when `ok` is false (out of
+    range), print Lean's panic message; the value is the accessor's own."""
+    if not ok:
+        print(msg, file=sys.stderr)
+    return v
+
+
 def panic[A](msg: str, d: A) -> A:
     """`panic!`, `get!`, `xs[i]!` out of range: like Lean, print the message
     and go on with the type's `default`."""

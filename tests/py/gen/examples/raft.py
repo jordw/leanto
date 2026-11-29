@@ -616,7 +616,8 @@ def cluster_apply(c: Cluster, i: int, e: Event) -> Cluster:
         fst = x5[0]
         snd = x5[1]
         x6 = cluster_observe(c, x4, fst)
-        return replace(x6, nodes=rt.array_set(c.nodes, i, fst), inflight=c.inflight + snd)
+        x7 = c.nodes
+        return replace(x6, nodes=rt.panic_unless(i < len(x7), "Error: index out of bounds", rt.array_set(x7, i, fst)), inflight=c.inflight + snd)
     else:
         return c
 
@@ -632,7 +633,10 @@ def cluster_request(c: Cluster, start: int) -> Cluster:
     x: Inhabited[Node] = inst_inhabited_node()
     x2 = c.nodes
     n = len(x2)
-    x10 = next((k for k in tuple(range(n)) if inst_b_eq_role_beq(rt.get_bang(x, x2, rt.nat_mod(start + k, n)).role, "leader")), None)
+    def _f(k: int) -> bool:
+        x4 = rt.nat_mod(start + k, n)
+        return inst_b_eq_role_beq(rt.panic_unless(x4 < len(x2), "Error: index out of bounds", rt.get_bang(x, x2, x4)).role, "leader")
+    x10 = next(filter(_f, tuple(range(n))), None)
     if x10 is None:
         return c
     else:
@@ -704,7 +708,7 @@ def cluster_tick(cfg: Config, c: Cluster) -> Cluster:
             return y
         else:
             i2 = rt.nat_mod(r2, len(x98))
-            p = rt.get_bang(inst_inhabited_packet(), x98, i2)
+            p = rt.panic_unless(i2 < len(x98), "Error: index out of bounds", rt.get_bang(inst_inhabited_packet(), x98, i2))
             r = rt.nat_mod(r3, 100)
             x102 = cfg.drop_pct
             y2: bool
@@ -712,15 +716,19 @@ def cluster_tick(cfg: Config, c: Cluster) -> Cluster:
                 y2 = True
             else:
                 x106 = y.side
-                y2 = bne(inst_b_eq_of_decidable_eq(lambda a, b: a == b), rt.get_bang(x4, x106, p.src), rt.get_bang(x4, x106, p.dst))
+                x107 = p.src
+                x108 = rt.panic_unless(x107 < len(x106), "Error: index out of bounds", rt.get_bang(x4, x106, x107))
+                x109 = p.dst
+                y2 = bne(inst_b_eq_of_decidable_eq(lambda a, b: a == b), x108, rt.panic_unless(x109 < len(x106), "Error: index out of bounds", rt.get_bang(x4, x106, x109)))
             if y2:
-                return replace(y, inflight=rt.array_erase_idx_bang(x98, i2), dropped=y.dropped + 1)
+                return replace(y, inflight=rt.panic_unless(i2 < len(x98), "PANIC at Array.eraseIdx! Init.Data.Array.Basic:1874:47: invalid index", rt.array_erase_idx_bang(x98, i2)), dropped=y.dropped + 1)
             elif r < x102 + cfg.dup_pct:
                 x136 = cluster_apply(y, p.dst, Recv(p=p))
                 return replace(x136, delivered=y.delivered + 1, duplicated=y.duplicated + 1)
             else:
+                x157 = rt.panic_unless(i2 < len(x98), "PANIC at Array.eraseIdx! Init.Data.Array.Basic:1874:47: invalid index", rt.array_erase_idx_bang(x98, i2))
                 x162 = y.delivered
-                x175 = cluster_apply(replace(y, inflight=rt.array_erase_idx_bang(x98, i2), delivered=x162), p.dst, Recv(p=p))
+                x175 = cluster_apply(replace(y, inflight=x157, delivered=x162), p.dst, Recv(p=p))
                 return replace(x175, delivered=x162 + 1)
 
 

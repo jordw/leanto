@@ -563,8 +563,9 @@ func ClusterApply(c Cluster, i rt.Nat, e Event) Cluster {
 		x5 := Step(x[i.Int()], e)
 		fst := x5.Fst
 		snd := x5.Snd
+		x6 := c.Nodes
 		cluster := c
-		cluster.Nodes = rt.Set(c.Nodes, i, fst)
+		cluster.Nodes = rt.PanicUnless(i.Lt(rt.Len(x6)), "Error: index out of bounds", rt.Set(x6, i, fst))
 		cluster.Inflight = slices.Concat(c.Inflight, snd)
 		return cluster
 	}
@@ -601,7 +602,7 @@ func ClusterTick(cfg Config, c Cluster) Cluster {
 		return ClusterApply(c2, r2.Mod(cfg.Size), EventTimeout{})
 	}
 	i := r2.Mod(rt.Len(x7))
-	p := rt.GetD(x7, i, InstInhabitedPacket().Default)
+	p := rt.PanicUnless(i.Lt(rt.Len(x7)), "PANIC at List.get!Internal Init.GetElem:333:18: invalid index", rt.GetD(x7, i, InstInhabitedPacket().Default))
 	x25 := rt.EraseIdx(x7, i)
 	c3 := Cluster{Nodes: x6, Inflight: x25, Seed: s2, Steps: x10, Delivered: x11, Dropped: x12}
 	if r1.Mod(rt.NatOf(100)).Lt(cfg.TimeoutPct.Add(cfg.DropPct)) {

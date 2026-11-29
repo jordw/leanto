@@ -9,6 +9,7 @@ import {
   samePts, setCell, SquareRoot, utf8Sum, utf8Size, widths, foldU16,
   swatches, decKeys, doubledHas, bigElem,
   powE, shlE, shrE, litPow, litShl, litShr, charE, listGetD, listSet, listErase, listTake, listDrop, arrGetD, arrSet, arrTake, arrModify, u8E, u16E, u32E, u64E, sum7, consAll, pairAll, succAll,
+  bangList, bangArr, eraseBang, setBang,
 } from "./gen/Fixtures/Regress.ts";
 import { viaParent } from "./gen/Fixtures/Regress/Child.ts";
 
@@ -121,4 +122,23 @@ test("a function of seven arguments as a value", () => {
 
 test("builtin constructors as functions", () => {
   assert.deepEqual([consAll([[], [1n]]), pairAll([2n, 3n]), succAll([0n, 4n])], [[[0n], [0n, 1n]], [[1n, 2n], [1n, 3n]], [1n, 5n]]);
+});
+
+/** What `f` prints with `console.error`, and its result. */
+function withStderr<A>(f: () => A): [A, string[]] {
+  const out: string[] = [];
+  const orig = console.error;
+  console.error = (m: unknown) => { out.push(String(m)); };
+  try {
+    return [f(), out];
+  } finally {
+    console.error = orig;
+  }
+}
+
+test("the ! accessors print Lean's panic message out of range", () => {
+  assert.deepEqual(withStderr(() => [bangList([1n, 2n], 5n), bangArr([1n, 2n], 5n), eraseBang([1n, 2n], 5n), setBang([1n, 2n], 5n)]),
+    [[0n, 0n, [], [1n, 2n]], ["PANIC at List.get!Internal Init.GetElem:333:18: invalid index", "Error: index out of bounds", "PANIC at Array.eraseIdx! Init.Data.Array.Basic:1874:47: invalid index", "Error: index out of bounds"]]);
+  assert.deepEqual(withStderr(() => [bangList([1n, 2n], 1n), bangArr([1n, 2n], 0n), eraseBang([1n, 2n], 0n), setBang([1n, 2n], 1n)]),
+    [[2n, 1n, [2n], [1n, 9n]], []]);
 });

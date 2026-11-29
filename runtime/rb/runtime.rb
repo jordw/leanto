@@ -84,6 +84,13 @@ module Leanto
       dflt
     end
 
+    # A `!` accessor (`xs[i]!`, `Array.set!`, …): when `ok` is false (out of
+    # range), print Lean's panic message; the value is the accessor's own.
+    def panic_unless(ok, msg, val)
+      $stderr.puts(msg) unless ok
+      val
+    end
+
     # `List.foldr f init xs`: from the right, without recursion.
     def list_foldr(f, init, xs) = xs.reverse_each.reduce(init) { |acc, x| f.(x, acc) }
 

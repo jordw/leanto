@@ -9,6 +9,7 @@ use fixtures::fixtures::regress::{
     set_cell, square_root, utf8_sum, utf8_size, widths, fold_u16, swatches, dec_keys, doubled_has,
     big_elem, pow_e, shl_e, shr_e, lit_pow, lit_shl, lit_shr, char_e, list_get_d, list_set, list_erase, list_take,
     list_drop, arr_get_d, arr_set, arr_take, arr_modify, u8_e, u16_e, u32_e, u64_e, sum7, cons_all, pair_all, succ_all,
+    bang_list, bang_arr, erase_bang, set_bang,
 };
 use fixtures::rt::{Int, List, Nat};
 use leanto_rs_tests::nats;
@@ -258,4 +259,14 @@ fn builtin_constructors_as_functions() {
         [(Nat::from(1u64), Nat::from(2u64)), (Nat::from(1u64), Nat::from(3u64))].into_iter().collect()
     );
     assert_eq!(succ_all(nats(&[0, 4])), nats(&[1, 5]));
+}
+
+#[test]
+fn bang_accessors_out_of_range() {
+    // (the messages go to stderr, which the other languages' tests check)
+    let n = |k: u64| Nat::from(k);
+    assert_eq!([bang_list(nats(&[1, 2]), n(5)), bang_arr(nats(&[1, 2]), n(5))], [n(0), n(0)]);
+    assert_eq!([erase_bang(nats(&[1, 2]), n(5)), set_bang(nats(&[1, 2]), n(5))], [nats(&[]), nats(&[1, 2])]);
+    assert_eq!([bang_list(nats(&[1, 2]), n(1)), bang_arr(nats(&[1, 2]), n(0))], [n(2), n(1)]);
+    assert_eq!([erase_bang(nats(&[1, 2]), n(0)), set_bang(nats(&[1, 2]), n(1))], [nats(&[2]), nats(&[1, 9])]);
 }

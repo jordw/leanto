@@ -99,6 +99,13 @@ export function panic<A>(msg: string, d: A): A {
   return d;
 }
 
+/** A `!` accessor (`xs[i]!`, `Array.set!`, …): when `ok` is false (out of
+range), print Lean's panic message; the value is the accessor's own. */
+export function panicUnless<A>(ok: boolean, msg: string, v: A): A {
+  if (!ok) console.error(msg);
+  return v;
+}
+
 /** `List.zip`: pairs up to the shorter length. */
 export function zip<A, B>(xs: readonly A[], ys: readonly B[]): readonly (readonly [A, B])[] {
   const n = Math.min(xs.length, ys.length);

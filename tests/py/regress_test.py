@@ -2,6 +2,8 @@
 corpus/REPORT.md; port of tests/ts/regress.test.ts). Expected values are
 Lean's own (`#eval`)."""
 
+import pytest
+
 from gen.fixtures import regress as R
 from gen.fixtures.regress import child
 
@@ -98,3 +100,12 @@ def test_function_of_seven_arguments() -> None:
 
 def test_builtin_constructors_as_functions() -> None:
     assert [R.cons_all(((), (1,))), R.pair_all((2, 3)), R.succ_all((0, 4))] == [((0,), (0, 1)), ((1, 2), (1, 3)), (1, 5)]
+
+
+def test_bang_accessors_print_leans_panic_message(capsys: pytest.CaptureFixture[str]) -> None:
+    assert [R.bang_list((1, 2), 5), R.bang_arr((1, 2), 5), R.erase_bang((1, 2), 5), R.set_bang((1, 2), 5)] == \
+        [0, 0, (), (1, 2)]
+    assert capsys.readouterr().err.splitlines() == ["PANIC at List.get!Internal Init.GetElem:333:18: invalid index", "Error: index out of bounds", "PANIC at Array.eraseIdx! Init.Data.Array.Basic:1874:47: invalid index", "Error: index out of bounds"]
+    assert [R.bang_list((1, 2), 1), R.bang_arr((1, 2), 0), R.erase_bang((1, 2), 0), R.set_bang((1, 2), 1)] == \
+        [2, 1, (2,), (1, 9)]
+    assert capsys.readouterr().err == ""

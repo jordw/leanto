@@ -882,6 +882,36 @@ def tablePrim (n : Name) (args : Array (Arg .pure)) (op : String) (withUnit := f
     let vs := if arrayArgOps.contains op then listOfCollection n args vs else vs
     .prim op (if withUnit then vs ++ [.lit .unit] else vs)
 
+/-- The message Lean prints when `n` (a `!` accessor) panics: its own
+`panic!` (`PANIC at List.get!Internal Init.GetElem:333:18: invalid index`,
+read from its definition, so it follows the Lean version), or for the
+`@[extern]` array operations the C runtime's `Error: index out of bounds`. -/
+def bangMessage (n : Name) : CoreM String := do
+  let env ← getEnv
+  let some v := (env.find? n).bind (·.value?) | return "Error: index out of bounds"
+  let lit? (e : Expr) : Option String := match e with | .lit (.strVal s) => some s | _ => none
+  let isMsg (e : Expr) := e.isAppOfArity ``panicWithPosWithDecl 7 &&
+    (e.getAppArgs.extract 2 7).all fun a => (lit? a).isSome || a.nat?.isSome
+  -- in the definition, or in its auxiliary ones (`List.get!Internal._f`, the
+  -- body of its structural recursion)
+  let aux := v.getUsedConstants.filterMap fun c => if n.isPrefixOf c then (env.find? c).bind (·.value?) else none
+  let found := (#[v] ++ aux).findSome? (·.find? isMsg)
+  match found with
+  | some e =>
+    let as := e.getAppArgs
+    let str (i : Nat) := (lit? as[i]!).getD ""
+    let num (i : Nat) := as[i]!.nat?.getD 0
+    return s!"PANIC at {str 3} {str 2}:{num 4}:{num 5}: {str 6}"
+  | none => return "Error: index out of bounds"
+
+/-- `!` accessors out of range: like Lean, print its message, then go on with
+the value the primitive gives (`default`, the array unchanged or empty):
+`panic_unless ok msg value`. Every part is a value already bound (LCNF
+arguments are variables), so repeating `xs` and `i` costs nothing. -/
+def bangOps : List (Name × String × Bool) := [(``List.get!Internal, "list_get_bang", false),
+  (``Array.get!Internal, "list_get_bang", true), (``Array.eraseIdx!, "array_erase_idx_bang", true),
+  (``Array.set!, "array_set", true)]
+
 /-- Lower a constant application `n args`. -/
 def lowerConst (n : Name) (args : Array (Arg .pure)) : FnM IR.Expr := do
   let env ← getEnv
@@ -942,6 +972,15 @@ def lowerConst (n : Name) (args : Array (Arg .pure)) : FnM IR.Expr := do
     let some b := vargs.head? | throwError "partial application of `Decidable.intro` is not supported"
     return b
   | _ => do
+  if let some (_, op, isArray) := bangOps.find? (·.1 == n) then
+    let msg ← bangMessage n
+    return ← applyConst n args fun vs =>
+      -- the list or array and the index: after the instance, if any
+      let (xs, i) := match op, vs with
+        | "list_get_bang", [_, xs, i] | _, xs :: i :: _ => (xs, i)
+        | _, _ => (.lit .unit, .lit .unit)
+      let size := .prim (if isArray then "array_size" else "list_length") [xs]
+      .prim "panic_unless" [.prim "nat_lt" [i, size], .lit (.str msg), .prim op vs]
   if let some op := typedPrimOf? env n args then
     return ← tablePrim n args op
   if let some i := casts.lookup n then

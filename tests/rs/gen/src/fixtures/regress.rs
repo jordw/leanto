@@ -198,19 +198,22 @@ pub fn case_params(a_b: Nat, a_b2: Nat) -> Nat {
 /// Lean: `Fixtures.Regress.setCell` (Fixtures/Regress.lean:104)
 pub fn set_cell(a: List<List<Nat>>, i: Nat, j: Nat, v: Nat) -> List<List<Nat>> {
     let x = array_inst_inhabited();
-    a.clone().set(&i, a.get_d(&i, x.default).set(&j, v))
+    let x2 = rt::panic_unless(i < a.length(), &String::from("Error: index out of bounds"), a.get_d(&i, x.default));
+    let x3 = rt::panic_unless(j < x2.length(), &String::from("Error: index out of bounds"), x2.clone().set(&j, v));
+    rt::panic_unless(i < a.length(), &String::from("Error: index out of bounds"), a.clone().set(&i, x3))
 }
 
 /// Lean: `Fixtures.Regress.cell` (Fixtures/Regress.lean:107)
 pub fn cell(a: List<List<Nat>>, i: Nat, j: Nat) -> Nat {
     let x2 = array_inst_inhabited();
-    a.get_d(&i, x2.default).get_d(&j, inst_inhabited_nat().default)
+    let x3 = rt::panic_unless(i < a.length(), &String::from("Error: index out of bounds"), a.get_d(&i, x2.default));
+    rt::panic_unless(j < x3.length(), &String::from("Error: index out of bounds"), x3.get_d(&j, inst_inhabited_nat().default))
 }
 
 /// Lean: `Fixtures.Regress.row` (Fixtures/Regress.lean:109)
 pub fn row(a: List<List<Int>>, i: Nat) -> List<Int> {
     let x = inst_inhabited_list();
-    a.get_d(&i, x.default)
+    rt::panic_unless(i < a.length(), &String::from("PANIC at List.get!Internal Init.GetElem:333:18: invalid index"), a.get_d(&i, x.default))
 }
 
 /// Lean: `Fixtures.Regress.negNeg` (Fixtures/Regress.lean:113)
@@ -472,6 +475,26 @@ pub fn some_all(xs: List<Nat>) -> List<Option<Nat>> {
 /// Lean: `Fixtures.Regress.okAll` (Fixtures/Regress.lean:311)
 pub fn ok_all(xs: List<Nat>) -> List<Result<Nat, String>> {
     xs.map(|a| Ok(a))
+}
+
+/// Lean: `Fixtures.Regress.bangList` (Fixtures/Regress.lean:325)
+pub fn bang_list(xs: List<Nat>, i: Nat) -> Nat {
+    rt::panic_unless(i < xs.length(), &String::from("PANIC at List.get!Internal Init.GetElem:333:18: invalid index"), xs.get_d(&i, inst_inhabited_nat().default))
+}
+
+/// Lean: `Fixtures.Regress.bangArr` (Fixtures/Regress.lean:326)
+pub fn bang_arr(xs: List<Nat>, i: Nat) -> Nat {
+    rt::panic_unless(i < xs.length(), &String::from("Error: index out of bounds"), xs.get_d(&i, inst_inhabited_nat().default))
+}
+
+/// Lean: `Fixtures.Regress.eraseBang` (Fixtures/Regress.lean:327)
+pub fn erase_bang(xs: List<Nat>, i: Nat) -> List<Nat> {
+    rt::panic_unless(i < xs.length(), &String::from("PANIC at Array.eraseIdx! Init.Data.Array.Basic:1874:47: invalid index"), xs.clone().erase_idx_bang(&i))
+}
+
+/// Lean: `Fixtures.Regress.setBang` (Fixtures/Regress.lean:328)
+pub fn set_bang(xs: List<Nat>, i: Nat) -> List<Nat> {
+    rt::panic_unless(i < xs.length(), &String::from("Error: index out of bounds"), xs.clone().set(&i, Nat::from(9)))
 }
 
 pub mod child;

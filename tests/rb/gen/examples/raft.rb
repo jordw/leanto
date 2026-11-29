@@ -569,7 +569,8 @@ module Examples
         fst = x5[0]
         snd = x5[1]
         x6 = cluster_observe(c, x4, fst)
-        x6.with(nodes: Leanto::Rt.array_set(c.nodes, i, fst), inflight: c.inflight + snd)
+        x7 = c.nodes
+        x6.with(nodes: Leanto::Rt.panic_unless(i < x7.length, "Error: index out of bounds", Leanto::Rt.array_set(x7, i, fst)), inflight: c.inflight + snd)
       else
         c
       end
@@ -586,7 +587,10 @@ module Examples
       x = inst_inhabited_node()
       x2 = c.nodes
       n = x2.length
-      x10 = (0...n).to_a.find { |k| inst_b_eq_role_beq(Leanto::Rt.get_bang(x, x2, Leanto::Rt.nat_mod(start + k, n)).role, :leader) }
+      x10 = (0...n).to_a.find(&->(k) {
+        x4 = Leanto::Rt.nat_mod(start + k, n)
+        inst_b_eq_role_beq(Leanto::Rt.panic_unless(x4 < x2.length, "Error: index out of bounds", Leanto::Rt.get_bang(x, x2, x4)).role, :leader)
+      })
       if x10.nil?
         c
       else
@@ -660,23 +664,27 @@ module Examples
           y
         else
           i2 = Leanto::Rt.nat_mod(r2, x98.length)
-          p = Leanto::Rt.get_bang(inst_inhabited_packet(), x98, i2)
+          p = Leanto::Rt.panic_unless(i2 < x98.length, "Error: index out of bounds", Leanto::Rt.get_bang(inst_inhabited_packet(), x98, i2))
           r = Leanto::Rt.nat_mod(r3, 100)
           x102 = cfg.drop_pct
           if r < x102
             y2 = true
           else
             x106 = y.side
-            y2 = Init::Core.bne(Init::Prelude.inst_b_eq_of_decidable_eq(->(a, b) { a == b }), Leanto::Rt.get_bang(x4, x106, p.src), Leanto::Rt.get_bang(x4, x106, p.dst))
+            x107 = p.src
+            x108 = Leanto::Rt.panic_unless(x107 < x106.length, "Error: index out of bounds", Leanto::Rt.get_bang(x4, x106, x107))
+            x109 = p.dst
+            y2 = Init::Core.bne(Init::Prelude.inst_b_eq_of_decidable_eq(->(a, b) { a == b }), x108, Leanto::Rt.panic_unless(x109 < x106.length, "Error: index out of bounds", Leanto::Rt.get_bang(x4, x106, x109)))
           end
           if y2
-            y.with(inflight: Leanto::Rt.array_erase_idx_bang(x98, i2), dropped: y.dropped + 1)
+            y.with(inflight: Leanto::Rt.panic_unless(i2 < x98.length, "PANIC at Array.eraseIdx! Init.Data.Array.Basic:1874:47: invalid index", Leanto::Rt.array_erase_idx_bang(x98, i2)), dropped: y.dropped + 1)
           elsif r < x102 + cfg.dup_pct
             x136 = cluster_apply(y, p.dst, Event::Recv.new(p:))
             x136.with(delivered: y.delivered + 1, duplicated: y.duplicated + 1)
           else
+            x157 = Leanto::Rt.panic_unless(i2 < x98.length, "PANIC at Array.eraseIdx! Init.Data.Array.Basic:1874:47: invalid index", Leanto::Rt.array_erase_idx_bang(x98, i2))
             x162 = y.delivered
-            x175 = cluster_apply(y.with(inflight: Leanto::Rt.array_erase_idx_bang(x98, i2), delivered: x162), p.dst, Event::Recv.new(p:))
+            x175 = cluster_apply(y.with(inflight: x157, delivered: x162), p.dst, Event::Recv.new(p:))
             x175.with(delivered: x162 + 1)
           end
         end

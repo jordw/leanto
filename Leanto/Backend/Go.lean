@@ -486,6 +486,7 @@ partial def synthPrim (ctx : Ctx) (op : String) (as : List IR.Expr) : Option Ty 
   | "string_of_list" | "string_push" | "string_singleton" => some .string
   | "string_split_on" => some (.list .string)
   | "panic" => arg 1
+  | "panic_unless" => arg 2
   | "nat_pow" | "nat_land" | "nat_lor" | "nat_xor"
   | "nat_add" | "nat_sub" | "nat_mul" | "nat_div" | "nat_mod" | "nat_shr" | "nat_shl" | "nat_max"
   | "nat_min" | "string_length" | "list_length" | "array_size" | "int_to_nat" | "int_nat_abs"
@@ -848,6 +849,8 @@ partial def prim (op : String) (as : List IR.Expr) (exp : Option Ty) (exact : Bo
   | "string_singleton", [v] => return .call (.atom "string") [← a v (some .char)]
   | "string_split_on", [l, r] => rtCall "SplitOn" [← a l (some .string), ← a r (some .string)]
   | "panic", [m, d] => rtCall "Panic" [← a m (some .string), ← x d (exp.orElse fun _ => s d)]
+  | "panic_unless", [c, m, v] =>
+    rtCall "PanicUnless" [← a c (some .bool), ← a m (some .string), ← x v (exp.orElse fun _ => s v)]
   | "nat_repr", [v] => return method (← x v (some .nat)) "String" []
   | "index_zero", [] => return .atom "0"
   | "index_add", [i, k] => return bin "+" (← a i (some .index)) (← a k (some .index))

@@ -189,19 +189,22 @@ module Fixtures
     # Lean: `Fixtures.Regress.setCell` (Fixtures/Regress.lean:104)
     def set_cell(a, i, j, v)
       x = Init::Data::Array::Basic.array_inst_inhabited()
-      Leanto::Rt.array_set(a, i, Leanto::Rt.array_set(Leanto::Rt.get_bang(x, a, i), j, v))
+      x2 = Leanto::Rt.panic_unless(i < a.length, "Error: index out of bounds", Leanto::Rt.get_bang(x, a, i))
+      x3 = Leanto::Rt.panic_unless(j < x2.length, "Error: index out of bounds", Leanto::Rt.array_set(x2, j, v))
+      Leanto::Rt.panic_unless(i < a.length, "Error: index out of bounds", Leanto::Rt.array_set(a, i, x3))
     end
 
     # Lean: `Fixtures.Regress.cell` (Fixtures/Regress.lean:107)
     def cell(a, i, j)
       x2 = Init::Data::Array::Basic.array_inst_inhabited()
-      Leanto::Rt.get_bang(Init::Prelude.inst_inhabited_nat(), Leanto::Rt.get_bang(x2, a, i), j)
+      x3 = Leanto::Rt.panic_unless(i < a.length, "Error: index out of bounds", Leanto::Rt.get_bang(x2, a, i))
+      Leanto::Rt.panic_unless(j < x3.length, "Error: index out of bounds", Leanto::Rt.get_bang(Init::Prelude.inst_inhabited_nat(), x3, j))
     end
 
     # Lean: `Fixtures.Regress.row` (Fixtures/Regress.lean:109)
     def row(a, i)
       x = Init::Prelude.inst_inhabited_list()
-      Leanto::Rt.get_bang(x, a, i)
+      Leanto::Rt.panic_unless(i < a.length, "PANIC at List.get!Internal Init.GetElem:333:18: invalid index", Leanto::Rt.get_bang(x, a, i))
     end
 
     # Lean: `Fixtures.Regress.negNeg` (Fixtures/Regress.lean:113)
@@ -472,6 +475,26 @@ module Fixtures
     # Lean: `Fixtures.Regress.okAll` (Fixtures/Regress.lean:311)
     def ok_all(xs)
       xs.map { |a| Leanto::Rt::Ok.new(a) }
+    end
+
+    # Lean: `Fixtures.Regress.bangList` (Fixtures/Regress.lean:325)
+    def bang_list(xs, i)
+      Leanto::Rt.panic_unless(i < xs.length, "PANIC at List.get!Internal Init.GetElem:333:18: invalid index", Leanto::Rt.get_bang(Init::Prelude.inst_inhabited_nat(), xs, i))
+    end
+
+    # Lean: `Fixtures.Regress.bangArr` (Fixtures/Regress.lean:326)
+    def bang_arr(xs, i)
+      Leanto::Rt.panic_unless(i < xs.length, "Error: index out of bounds", Leanto::Rt.get_bang(Init::Prelude.inst_inhabited_nat(), xs, i))
+    end
+
+    # Lean: `Fixtures.Regress.eraseBang` (Fixtures/Regress.lean:327)
+    def erase_bang(xs, i)
+      Leanto::Rt.panic_unless(i < xs.length, "PANIC at Array.eraseIdx! Init.Data.Array.Basic:1874:47: invalid index", Leanto::Rt.array_erase_idx_bang(xs, i))
+    end
+
+    # Lean: `Fixtures.Regress.setBang` (Fixtures/Regress.lean:328)
+    def set_bang(xs, i)
+      Leanto::Rt.panic_unless(i < xs.length, "Error: index out of bounds", Leanto::Rt.array_set(xs, i, 9))
     end
   end
 end

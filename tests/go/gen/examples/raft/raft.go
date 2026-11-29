@@ -768,8 +768,9 @@ func ClusterApply(c Cluster, i rt.Nat, e Event) Cluster {
 		fst := x5.Fst
 		snd := x5.Snd
 		x6 := ClusterObserve(c, x4, fst)
+		x7 := c.Nodes
 		cluster := x6
-		cluster.Nodes = rt.Set(c.Nodes, i, fst)
+		cluster.Nodes = rt.PanicUnless(i.Lt(rt.Len(x7)), "Error: index out of bounds", rt.Set(x7, i, fst))
 		cluster.Inflight = slices.Concat(c.Inflight, snd)
 		return cluster
 	}
@@ -796,7 +797,8 @@ func ClusterRequest(c Cluster, start rt.Nat) Cluster {
 	x2 := c.Nodes
 	n := rt.Len(x2)
 	x10 := rt.Find(rt.Range(n), func(k rt.Nat) bool {
-		return InstBEqRoleBeq(rt.GetD(x2, start.Add(k).Mod(n), x.Default).Role, RoleLeader)
+		x4 := start.Add(k).Mod(n)
+		return InstBEqRoleBeq(rt.PanicUnless(x4.Lt(rt.Len(x2)), "Error: index out of bounds", rt.GetD(x2, x4, x.Default)).Role, RoleLeader)
 	})
 	if x10.IsNone() {
 		return c
@@ -890,7 +892,7 @@ func ClusterTick(cfg Config, c Cluster) Cluster {
 		return y
 	}
 	i2 := r2.Mod(rt.Len(x98))
-	p := rt.GetD(x98, i2, InstInhabitedPacket().Default)
+	p := rt.PanicUnless(i2.Lt(rt.Len(x98)), "Error: index out of bounds", rt.GetD(x98, i2, InstInhabitedPacket().Default))
 	r := r3.Mod(rt.NatOf(100))
 	x102 := cfg.DropPct
 	var y2 bool
@@ -898,13 +900,16 @@ func ClusterTick(cfg Config, c Cluster) Cluster {
 		y2 = true
 	} else {
 		x106 := y.Side
+		x107 := p.Src
+		x108 := rt.PanicUnless(x107.Lt(rt.Len(x106)), "Error: index out of bounds", rt.GetD(x106, x107, x4.Default))
+		x109 := p.Dst
 		y2 = core.Bne(prelude.InstBEqOfDecidableEq(func(a bool, b bool) bool {
 			return a == b
-		}), rt.GetD(x106, p.Src, x4.Default), rt.GetD(x106, p.Dst, x4.Default))
+		}), x108, rt.PanicUnless(x109.Lt(rt.Len(x106)), "Error: index out of bounds", rt.GetD(x106, x109, x4.Default)))
 	}
 	if y2 {
 		cluster3 := y
-		cluster3.Inflight = rt.EraseIdxBang(x98, i2)
+		cluster3.Inflight = rt.PanicUnless(i2.Lt(rt.Len(x98)), "PANIC at Array.eraseIdx! Init.Data.Array.Basic:1874:47: invalid index", rt.EraseIdxBang(x98, i2))
 		cluster3.Dropped = y.Dropped.Add(rt.NatOf(1))
 		return cluster3
 	}
@@ -915,9 +920,10 @@ func ClusterTick(cfg Config, c Cluster) Cluster {
 		cluster4.Duplicated = y.Duplicated.Add(rt.NatOf(1))
 		return cluster4
 	}
+	x157 := rt.PanicUnless(i2.Lt(rt.Len(x98)), "PANIC at Array.eraseIdx! Init.Data.Array.Basic:1874:47: invalid index", rt.EraseIdxBang(x98, i2))
 	x162 := y.Delivered
 	cluster5 := y
-	cluster5.Inflight = rt.EraseIdxBang(x98, i2)
+	cluster5.Inflight = x157
 	cluster5.Delivered = x162
 	x175 := ClusterApply(cluster5, p.Dst, EventRecv{P: p})
 	cluster6 := x175

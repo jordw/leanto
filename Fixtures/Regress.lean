@@ -313,4 +313,41 @@ application is a lambda (LCNF eta-expands these today). -/
 #guard (consAll [[], [1]], pairAll [2, 3], succAll [0, 4], someAll [5]) = ([[0], [0, 1]], [(1, 2), (1, 3)], [1, 5], [some 5])
 #guard (okAll [6]).map (·.toOption) = [some 6]
 
+/-! ### 18. `panic` is an effect (code review, 2026-11-29)
+
+The `!` accessors print Lean's own message when out of range (read from the
+library: `PANIC at List.get!Internal Init.GetElem:…: invalid index`, or the C
+runtime's `Error: index out of bounds` for `Array.get!`/`set!`), then go on
+with the value Lean gives. The IR passes keep a `panic` where Lean evaluates
+it: never dropped, never inlined into a branch or past another effect
+(checked below on hand-built IR). -/
+
+@[leanto] def bangList (xs : List Nat) (i : Nat) : Nat := xs[i]!
+@[leanto] def bangArr (xs : Array Nat) (i : Nat) : Nat := xs[i]!
+@[leanto] def eraseBang (xs : Array Nat) (i : Nat) : Array Nat := xs.eraseIdx! i
+@[leanto] def setBang (xs : Array Nat) (i : Nat) : Array Nat := xs.set! i 9
+
+#guard (bangList [1, 2] 1, bangArr #[1, 2] 0, eraseBang #[1, 2] 0, setBang #[1, 2] 1) = (2, 1, #[2], #[1, 9])
+
+open Leanto.IR in
+/-- `inlineTemps` and `dropDead` on `body`, with every `t…` a temporary. -/
+def effectPasses (body : List Stmt) : String :=
+  (blockToJson (dropDead (inlineTemps (Std.HashSet.ofList ["t", "t1", "t2", "u"]) body))).compress
+
+open Leanto.IR in
+def js (b : List Stmt) : String := (blockToJson b).compress
+
+open Leanto.IR in
+#guard
+  let p (m : String) : Expr := .prim "panic" [.lit (.str m), .lit (.nat 0)]
+  -- into a branch: stays before the `if`
+  effectPasses [.let_ "t" .nat (p "a"), .if_ (.var "c") [.return_ (.var "t")] [.return_ (.lit (.nat 0))]] ==
+    js [.let_ "t" .nat (p "a"), .if_ (.var "c") [.return_ (.var "t")] [.return_ (.lit (.nat 0))]] &&
+  -- past another panic: only the second, used right after it, is inlined
+  effectPasses [.let_ "t1" .nat (p "1"), .let_ "t2" .nat (p "2"), .return_ (.prim "prod_mk" [.var "t2", .var "t1"])] ==
+    js [.let_ "t1" .nat (p "1"), .return_ (.prim "prod_mk" [p "2", .var "t1"])] &&
+  -- unused: kept; a pure temporary still goes
+  effectPasses [.let_ "t" .nat (p "a"), .let_ "u" .nat (.lit (.nat 1)), .return_ (.lit (.nat 0))] ==
+    js [.let_ "t" .nat (p "a"), .return_ (.lit (.nat 0))]
+
 end Fixtures.Regress

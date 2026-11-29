@@ -525,6 +525,8 @@ partial def prim (op : String) (as : List IR.Expr) (ty : Option Ty) : PM (String
   | "string_singleton", [c] => return (s!"Character.toString({← expr c 1 (some .char)})", 19)
   | "string_split_on", [s, sep] => call "splitOn" [s, sep]
   | "panic", [m, d] => return (s!"{← rt "panic"}({← expr m 1}, {← expr d 1 ty})", 19)
+  | "panic_unless", [c, m, v] =>
+    return (s!"{← rt "panicUnless"}({← expr c 1 (some .bool)}, {← expr m 1}, {← expr v 1 ty})", 19)
   | "nat_sub", [a, b] => call "natSub" [a, b] [.nat, .nat]
   | "nat_div", [a, b] => call "natDiv" [a, b] [.nat, .nat]
   | "nat_mod", [a, b] => call "natMod" [a, b] [.nat, .nat]

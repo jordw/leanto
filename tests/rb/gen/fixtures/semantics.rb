@@ -365,12 +365,12 @@ module Fixtures
     # Lean: `Fixtures.Semantics.bangs` (Fixtures/Semantics.lean:144)
     def bangs(xs, i)
       x = Init::Prelude.inst_inhabited_nat()
-      [Leanto::Rt.get_bang(x, xs, i), [Init::Data::List::BasicAux.list_head_(x, xs), Init::Data::List::BasicAux.list_get_last_(x, xs)]]
+      [Leanto::Rt.panic_unless(i < xs.length, "PANIC at List.get!Internal Init.GetElem:333:18: invalid index", Leanto::Rt.get_bang(x, xs, i)), [Init::Data::List::BasicAux.list_head_(x, xs), Init::Data::List::BasicAux.list_get_last_(x, xs)]]
     end
 
     # Lean: `Fixtures.Semantics.arrBang` (Fixtures/Semantics.lean:146)
     def arr_bang(a, i)
-      Leanto::Rt.get_bang(Init::Data::String::Bootstrap.string_inst_inhabited(), a, i)
+      Leanto::Rt.panic_unless(i < a.length, "Error: index out of bounds", Leanto::Rt.get_bang(Init::Data::String::Bootstrap.string_inst_inhabited(), a, i))
     end
 
     # Lean: `Fixtures.Semantics.optBang` (Fixtures/Semantics.lean:148)

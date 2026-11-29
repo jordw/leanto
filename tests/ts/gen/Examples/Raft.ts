@@ -642,7 +642,8 @@ export function Cluster_apply(c: Cluster, i: bigint, e: Event): Cluster {
     const fst = x5[0];
     const snd = x5[1];
     const x6 = Cluster_observe(c, x4, fst);
-    return { ...x6, nodes: rt.arraySet(c.nodes, i, fst), inflight: [...c.inflight, ...snd] };
+    const x7 = c.nodes;
+    return { ...x6, nodes: rt.panicUnless(i < BigInt(x7.length), "Error: index out of bounds", rt.arraySet(x7, i, fst)), inflight: [...c.inflight, ...snd] };
   } else {
     return c;
   }
@@ -659,7 +660,10 @@ export function Cluster_request(c: Cluster, start: bigint): Cluster {
   const x: Inhabited<Node> = instInhabitedNode();
   const x2 = c.nodes;
   const n = BigInt(x2.length);
-  const x10 = rt.range(n).find((k: bigint): boolean => instBEqRole_beq(rt.getBang(x, x2, rt.natMod(start + k, n)).role, "leader")) ?? null;
+  const x10 = rt.range(n).find((k: bigint): boolean => {
+    const x4 = rt.natMod(start + k, n);
+    return instBEqRole_beq(rt.panicUnless(x4 < BigInt(x2.length), "Error: index out of bounds", rt.getBang(x, x2, x4)).role, "leader");
+  }) ?? null;
   if (x10 === null) {
     return c;
   } else {
@@ -734,7 +738,7 @@ export function Cluster_tick(cfg: Config, c: Cluster): Cluster {
       return y;
     } else {
       const i2 = rt.natMod(r2, BigInt(x98.length));
-      const p = rt.getBang(instInhabitedPacket(), x98, i2);
+      const p = rt.panicUnless(i2 < BigInt(x98.length), "Error: index out of bounds", rt.getBang(instInhabitedPacket(), x98, i2));
       const r = rt.natMod(r3, 100n);
       const x102 = cfg.dropPct;
       let y2: boolean;
@@ -742,16 +746,20 @@ export function Cluster_tick(cfg: Config, c: Cluster): Cluster {
         y2 = true;
       } else {
         const x106 = y.side;
-        y2 = bne(instBEqOfDecidableEq((a: boolean, b: boolean): boolean => a === b), rt.getBang(x4, x106, p.src), rt.getBang(x4, x106, p.dst));
+        const x107 = p.src;
+        const x108 = rt.panicUnless(x107 < BigInt(x106.length), "Error: index out of bounds", rt.getBang(x4, x106, x107));
+        const x109 = p.dst;
+        y2 = bne(instBEqOfDecidableEq((a: boolean, b: boolean): boolean => a === b), x108, rt.panicUnless(x109 < BigInt(x106.length), "Error: index out of bounds", rt.getBang(x4, x106, x109)));
       }
       if (y2) {
-        return { ...y, inflight: rt.eraseIdxBang(x98, i2), dropped: y.dropped + 1n };
+        return { ...y, inflight: rt.panicUnless(i2 < BigInt(x98.length), "PANIC at Array.eraseIdx! Init.Data.Array.Basic:1874:47: invalid index", rt.eraseIdxBang(x98, i2)), dropped: y.dropped + 1n };
       } else if (r < x102 + cfg.dupPct) {
         const x136 = Cluster_apply(y, p.dst, { tag: "recv", p });
         return { ...x136, delivered: y.delivered + 1n, duplicated: y.duplicated + 1n };
       } else {
+        const x157 = rt.panicUnless(i2 < BigInt(x98.length), "PANIC at Array.eraseIdx! Init.Data.Array.Basic:1874:47: invalid index", rt.eraseIdxBang(x98, i2));
         const x162 = y.delivered;
-        const x175 = Cluster_apply({ ...y, inflight: rt.eraseIdxBang(x98, i2), delivered: x162 }, p.dst, { tag: "recv", p });
+        const x175 = Cluster_apply({ ...y, inflight: x157, delivered: x162 }, p.dst, { tag: "recv", p });
         return { ...x175, delivered: x162 + 1n };
       }
     }

@@ -137,6 +137,13 @@ public final class Rt {
     return dflt;
   }
 
+  /** A `!` accessor (`xs[i]!`, `Array.set!`, …): when `ok` is false (out of
+   * range), print Lean's panic message; the value is the accessor's own. */
+  public static <A> A panicUnless(boolean ok, String msg, A v) {
+    if (!ok) System.err.println(msg);
+    return v;
+  }
+
   // UIntN (as long)
 
   /** `UInt8`..`UInt32` division: by zero is zero. */

@@ -141,4 +141,38 @@ class RegressTest {
     assertEquals(List.of(new leanto.rt.Pair<>(T.n(1), T.n(2)), new leanto.rt.Pair<>(T.n(1), T.n(3))), Regress.pairAll(T.ns(2, 3)));
     assertEquals(T.ns(1, 5), Regress.succAll(T.ns(0, 4)));
   }
+
+  /** The lines `f` prints on `System.err`. */
+  static List<String> stderrOf(Runnable f) {
+    java.io.ByteArrayOutputStream buf = new java.io.ByteArrayOutputStream();
+    java.io.PrintStream orig = System.err;
+    System.setErr(new java.io.PrintStream(buf, true, java.nio.charset.StandardCharsets.UTF_8));
+    try {
+      f.run();
+    } finally {
+      System.setErr(orig);
+    }
+    String s = buf.toString(java.nio.charset.StandardCharsets.UTF_8);
+    return s.isEmpty() ? List.of() : List.of(s.split("\\R"));
+  }
+
+  @Test
+  void bangAccessorsPrintLeansPanicMessage() {
+    List<Object> got = new java.util.ArrayList<>();
+    assertEquals(List.of("PANIC at List.get!Internal Init.GetElem:333:18: invalid index", "Error: index out of bounds", "PANIC at Array.eraseIdx! Init.Data.Array.Basic:1874:47: invalid index", "Error: index out of bounds"), stderrOf(() -> {
+      got.add(Regress.bangList(T.ns(1, 2), T.n(5)));
+      got.add(Regress.bangArr(T.ns(1, 2), T.n(5)));
+      got.add(Regress.eraseBang(T.ns(1, 2), T.n(5)));
+      got.add(Regress.setBang(T.ns(1, 2), T.n(5)));
+    }));
+    assertEquals(List.of(T.n(0), T.n(0), T.ns(), T.ns(1, 2)), got);
+    got.clear();
+    assertEquals(List.of(), stderrOf(() -> {
+      got.add(Regress.bangList(T.ns(1, 2), T.n(1)));
+      got.add(Regress.bangArr(T.ns(1, 2), T.n(0)));
+      got.add(Regress.eraseBang(T.ns(1, 2), T.n(0)));
+      got.add(Regress.setBang(T.ns(1, 2), T.n(1)));
+    }));
+    assertEquals(List.of(T.n(2), T.n(1), T.ns(2), T.ns(1, 9)), got);
+  }
 }

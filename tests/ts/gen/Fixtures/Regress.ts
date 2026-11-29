@@ -198,19 +198,22 @@ export function caseParams(aB: bigint, a_b: bigint): bigint {
 /** Lean: `Fixtures.Regress.setCell` (Fixtures/Regress.lean:104) */
 export function setCell(a: ReadonlyArray<readonly bigint[]>, i: bigint, j: bigint, v: bigint): ReadonlyArray<readonly bigint[]> {
   const x: Inhabited<readonly bigint[]> = Array_instInhabited();
-  return rt.arraySet(a, i, rt.arraySet(rt.getBang(x, a, i), j, v));
+  const x2 = rt.panicUnless(i < BigInt(a.length), "Error: index out of bounds", rt.getBang(x, a, i));
+  const x3 = rt.panicUnless(j < BigInt(x2.length), "Error: index out of bounds", rt.arraySet(x2, j, v));
+  return rt.panicUnless(i < BigInt(a.length), "Error: index out of bounds", rt.arraySet(a, i, x3));
 }
 
 /** Lean: `Fixtures.Regress.cell` (Fixtures/Regress.lean:107) */
 export function cell(a: ReadonlyArray<readonly bigint[]>, i: bigint, j: bigint): bigint {
   const x2: Inhabited<readonly bigint[]> = Array_instInhabited();
-  return rt.getBang(instInhabitedNat(), rt.getBang(x2, a, i), j);
+  const x3 = rt.panicUnless(i < BigInt(a.length), "Error: index out of bounds", rt.getBang(x2, a, i));
+  return rt.panicUnless(j < BigInt(x3.length), "Error: index out of bounds", rt.getBang(instInhabitedNat(), x3, j));
 }
 
 /** Lean: `Fixtures.Regress.row` (Fixtures/Regress.lean:109) */
 export function row(a: ReadonlyArray<readonly bigint[]>, i: bigint): readonly bigint[] {
   const x: Inhabited<readonly bigint[]> = instInhabitedList();
-  return rt.getBang(x, a, i);
+  return rt.panicUnless(i < BigInt(a.length), "PANIC at List.get!Internal Init.GetElem:333:18: invalid index", rt.getBang(x, a, i));
 }
 
 /** Lean: `Fixtures.Regress.negNeg` (Fixtures/Regress.lean:113) */
@@ -484,4 +487,24 @@ export function someAll(xs: readonly bigint[]): ReadonlyArray<bigint | null> {
 /** Lean: `Fixtures.Regress.okAll` (Fixtures/Regress.lean:311) */
 export function okAll(xs: readonly bigint[]): ReadonlyArray<rt.Except<string, bigint>> {
   return xs.map((a: bigint): rt.Except<string, bigint> => ({ ok: a }));
+}
+
+/** Lean: `Fixtures.Regress.bangList` (Fixtures/Regress.lean:325) */
+export function bangList(xs: readonly bigint[], i: bigint): bigint {
+  return rt.panicUnless(i < BigInt(xs.length), "PANIC at List.get!Internal Init.GetElem:333:18: invalid index", rt.getBang(instInhabitedNat(), xs, i));
+}
+
+/** Lean: `Fixtures.Regress.bangArr` (Fixtures/Regress.lean:326) */
+export function bangArr(xs: readonly bigint[], i: bigint): bigint {
+  return rt.panicUnless(i < BigInt(xs.length), "Error: index out of bounds", rt.getBang(instInhabitedNat(), xs, i));
+}
+
+/** Lean: `Fixtures.Regress.eraseBang` (Fixtures/Regress.lean:327) */
+export function eraseBang(xs: readonly bigint[], i: bigint): readonly bigint[] {
+  return rt.panicUnless(i < BigInt(xs.length), "PANIC at Array.eraseIdx! Init.Data.Array.Basic:1874:47: invalid index", rt.eraseIdxBang(xs, i));
+}
+
+/** Lean: `Fixtures.Regress.setBang` (Fixtures/Regress.lean:328) */
+export function setBang(xs: readonly bigint[], i: bigint): readonly bigint[] {
+  return rt.panicUnless(i < BigInt(xs.length), "Error: index out of bounds", rt.arraySet(xs, i, 9n));
 }

@@ -231,19 +231,22 @@ func CaseParams(aB rt.Nat, a_b rt.Nat) rt.Nat {
 // SetCell is Lean's `Fixtures.Regress.setCell` (Fixtures/Regress.lean:104).
 func SetCell(a [][]rt.Nat, i rt.Nat, j rt.Nat, v rt.Nat) [][]rt.Nat {
 	x := basic.ArrayInstInhabited[rt.Nat]()
-	return rt.Set(a, i, rt.Set(rt.GetD(a, i, x.Default), j, v))
+	x2 := rt.PanicUnless(i.Lt(rt.Len(a)), "Error: index out of bounds", rt.GetD(a, i, x.Default))
+	x3 := rt.PanicUnless(j.Lt(rt.Len(x2)), "Error: index out of bounds", rt.Set(x2, j, v))
+	return rt.PanicUnless(i.Lt(rt.Len(a)), "Error: index out of bounds", rt.Set(a, i, x3))
 }
 
 // Cell is Lean's `Fixtures.Regress.cell` (Fixtures/Regress.lean:107).
 func Cell(a [][]rt.Nat, i rt.Nat, j rt.Nat) rt.Nat {
 	x2 := basic.ArrayInstInhabited[rt.Nat]()
-	return rt.GetD(rt.GetD(a, i, x2.Default), j, prelude.InstInhabitedNat().Default)
+	x3 := rt.PanicUnless(i.Lt(rt.Len(a)), "Error: index out of bounds", rt.GetD(a, i, x2.Default))
+	return rt.PanicUnless(j.Lt(rt.Len(x3)), "Error: index out of bounds", rt.GetD(x3, j, prelude.InstInhabitedNat().Default))
 }
 
 // Row is Lean's `Fixtures.Regress.row` (Fixtures/Regress.lean:109).
 func Row(a [][]rt.Int, i rt.Nat) []rt.Int {
 	x := prelude.InstInhabitedList[rt.Int]()
-	return rt.GetD(a, i, x.Default)
+	return rt.PanicUnless(i.Lt(rt.Len(a)), "PANIC at List.get!Internal Init.GetElem:333:18: invalid index", rt.GetD(a, i, x.Default))
 }
 
 // NegNeg is Lean's `Fixtures.Regress.negNeg` (Fixtures/Regress.lean:113).
@@ -541,4 +544,24 @@ func OkAll(xs []rt.Nat) []rt.Except[string, rt.Nat] {
 	return rt.Map(xs, func(a rt.Nat) rt.Except[string, rt.Nat] {
 		return rt.Ok[string](a)
 	})
+}
+
+// BangList is Lean's `Fixtures.Regress.bangList` (Fixtures/Regress.lean:325).
+func BangList(xs []rt.Nat, i rt.Nat) rt.Nat {
+	return rt.PanicUnless(i.Lt(rt.Len(xs)), "PANIC at List.get!Internal Init.GetElem:333:18: invalid index", rt.GetD(xs, i, prelude.InstInhabitedNat().Default))
+}
+
+// BangArr is Lean's `Fixtures.Regress.bangArr` (Fixtures/Regress.lean:326).
+func BangArr(xs []rt.Nat, i rt.Nat) rt.Nat {
+	return rt.PanicUnless(i.Lt(rt.Len(xs)), "Error: index out of bounds", rt.GetD(xs, i, prelude.InstInhabitedNat().Default))
+}
+
+// EraseBang is Lean's `Fixtures.Regress.eraseBang` (Fixtures/Regress.lean:327).
+func EraseBang(xs []rt.Nat, i rt.Nat) []rt.Nat {
+	return rt.PanicUnless(i.Lt(rt.Len(xs)), "PANIC at Array.eraseIdx! Init.Data.Array.Basic:1874:47: invalid index", rt.EraseIdxBang(xs, i))
+}
+
+// SetBang is Lean's `Fixtures.Regress.setBang` (Fixtures/Regress.lean:328).
+func SetBang(xs []rt.Nat, i rt.Nat) []rt.Nat {
+	return rt.PanicUnless(i.Lt(rt.Len(xs)), "Error: index out of bounds", rt.Set(xs, i, rt.NatOf(9)))
 }

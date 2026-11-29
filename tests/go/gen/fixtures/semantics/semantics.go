@@ -382,12 +382,12 @@ func CharsOps(s string, c rune) rt.Pair[bool, rt.Pair[bool, []rune]] {
 // Bangs is Lean's `Fixtures.Semantics.bangs` (Fixtures/Semantics.lean:144).
 func Bangs(xs []rt.Nat, i rt.Nat) rt.Pair[rt.Nat, rt.Pair[rt.Nat, rt.Nat]] {
 	x := prelude.InstInhabitedNat()
-	return rt.PairOf(rt.GetD(xs, i, x.Default), rt.PairOf(basicaux.ListHead(x, xs), basicaux.ListGetLast(x, xs)))
+	return rt.PairOf(rt.PanicUnless(i.Lt(rt.Len(xs)), "PANIC at List.get!Internal Init.GetElem:333:18: invalid index", rt.GetD(xs, i, x.Default)), rt.PairOf(basicaux.ListHead(x, xs), basicaux.ListGetLast(x, xs)))
 }
 
 // ArrBang is Lean's `Fixtures.Semantics.arrBang` (Fixtures/Semantics.lean:146).
 func ArrBang(a []string, i rt.Nat) string {
-	return rt.GetD(a, i, bootstrap.StringInstInhabited().Default)
+	return rt.PanicUnless(i.Lt(rt.Len(a)), "Error: index out of bounds", rt.GetD(a, i, bootstrap.StringInstInhabited().Default))
 }
 
 // OptBang is Lean's `Fixtures.Semantics.optBang` (Fixtures/Semantics.lean:148).

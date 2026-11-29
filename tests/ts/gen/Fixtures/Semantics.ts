@@ -364,12 +364,12 @@ export function charsOps(s: string, c: string): readonly [boolean, readonly [boo
 /** Lean: `Fixtures.Semantics.bangs` (Fixtures/Semantics.lean:144) */
 export function bangs(xs: readonly bigint[], i: bigint): readonly [bigint, readonly [bigint, bigint]] {
   const x: Inhabited<bigint> = instInhabitedNat();
-  return [rt.getBang(x, xs, i), [List_head_(x, xs), List_getLast_(x, xs)] as const] as const;
+  return [rt.panicUnless(i < BigInt(xs.length), "PANIC at List.get!Internal Init.GetElem:333:18: invalid index", rt.getBang(x, xs, i)), [List_head_(x, xs), List_getLast_(x, xs)] as const] as const;
 }
 
 /** Lean: `Fixtures.Semantics.arrBang` (Fixtures/Semantics.lean:146) */
 export function arrBang(a: readonly string[], i: bigint): string {
-  return rt.getBang(String_instInhabited(), a, i);
+  return rt.panicUnless(i < BigInt(a.length), "Error: index out of bounds", rt.getBang(String_instInhabited(), a, i));
 }
 
 /** Lean: `Fixtures.Semantics.optBang` (Fixtures/Semantics.lean:148) */

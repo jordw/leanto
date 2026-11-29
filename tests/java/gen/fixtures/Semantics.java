@@ -383,12 +383,12 @@ public final class Semantics {
   /** Lean: `Fixtures.Semantics.bangs` (Fixtures/Semantics.lean:144) */
   public static Pair<BigInteger, Pair<BigInteger, BigInteger>> bangs(List<BigInteger> xs, BigInteger i) {
     Prelude.Inhabited<BigInteger> x = Prelude.instInhabitedNat();
-    return new Pair<>(Rt.getBang(xs, i, x.default_()), new Pair<>(init.data.list.BasicAux.List_head_(x, xs), init.data.list.BasicAux.List_getLast_(x, xs)));
+    return new Pair<>(Rt.panicUnless(i.compareTo(BigInteger.valueOf(xs.size())) < 0, "PANIC at List.get!Internal Init.GetElem:333:18: invalid index", Rt.getBang(xs, i, x.default_())), new Pair<>(init.data.list.BasicAux.List_head_(x, xs), init.data.list.BasicAux.List_getLast_(x, xs)));
   }
 
   /** Lean: `Fixtures.Semantics.arrBang` (Fixtures/Semantics.lean:146) */
   public static String arrBang(List<String> a, BigInteger i) {
-    return Rt.getBang(a, i, Bootstrap.String_instInhabited().default_());
+    return Rt.panicUnless(i.compareTo(BigInteger.valueOf(a.size())) < 0, "Error: index out of bounds", Rt.getBang(a, i, Bootstrap.String_instInhabited().default_()));
   }
 
   /** Lean: `Fixtures.Semantics.optBang` (Fixtures/Semantics.lean:148) */

@@ -208,19 +208,22 @@ def case_params(a_b: int, a_b2: int) -> int:
 def set_cell(a: tuple[tuple[int, ...], ...], i: int, j: int, v: int) -> tuple[tuple[int, ...], ...]:
     """Lean: `Fixtures.Regress.setCell` (Fixtures/Regress.lean:104)."""
     x: Inhabited[tuple[int, ...]] = array_inst_inhabited()
-    return rt.array_set(a, i, rt.array_set(rt.get_bang(x, a, i), j, v))
+    x2 = rt.panic_unless(i < len(a), "Error: index out of bounds", rt.get_bang(x, a, i))
+    x3 = rt.panic_unless(j < len(x2), "Error: index out of bounds", rt.array_set(x2, j, v))
+    return rt.panic_unless(i < len(a), "Error: index out of bounds", rt.array_set(a, i, x3))
 
 
 def cell(a: tuple[tuple[int, ...], ...], i: int, j: int) -> int:
     """Lean: `Fixtures.Regress.cell` (Fixtures/Regress.lean:107)."""
     x2: Inhabited[tuple[int, ...]] = array_inst_inhabited()
-    return rt.get_bang(inst_inhabited_nat(), rt.get_bang(x2, a, i), j)
+    x3 = rt.panic_unless(i < len(a), "Error: index out of bounds", rt.get_bang(x2, a, i))
+    return rt.panic_unless(j < len(x3), "Error: index out of bounds", rt.get_bang(inst_inhabited_nat(), x3, j))
 
 
 def row(a: tuple[tuple[int, ...], ...], i: int) -> tuple[int, ...]:
     """Lean: `Fixtures.Regress.row` (Fixtures/Regress.lean:109)."""
     x: Inhabited[tuple[int, ...]] = inst_inhabited_list()
-    return rt.get_bang(x, a, i)
+    return rt.panic_unless(i < len(a), "PANIC at List.get!Internal Init.GetElem:333:18: invalid index", rt.get_bang(x, a, i))
 
 
 def neg_neg(a: int) -> int:
@@ -486,3 +489,23 @@ def some_all(xs: tuple[int, ...]) -> tuple[int | None, ...]:
 def ok_all(xs: tuple[int, ...]) -> tuple[rt.Except[str, int], ...]:
     """Lean: `Fixtures.Regress.okAll` (Fixtures/Regress.lean:311)."""
     return tuple(rt.Ok(a) for a in xs)
+
+
+def bang_list(xs: tuple[int, ...], i: int) -> int:
+    """Lean: `Fixtures.Regress.bangList` (Fixtures/Regress.lean:325)."""
+    return rt.panic_unless(i < len(xs), "PANIC at List.get!Internal Init.GetElem:333:18: invalid index", rt.get_bang(inst_inhabited_nat(), xs, i))
+
+
+def bang_arr(xs: tuple[int, ...], i: int) -> int:
+    """Lean: `Fixtures.Regress.bangArr` (Fixtures/Regress.lean:326)."""
+    return rt.panic_unless(i < len(xs), "Error: index out of bounds", rt.get_bang(inst_inhabited_nat(), xs, i))
+
+
+def erase_bang(xs: tuple[int, ...], i: int) -> tuple[int, ...]:
+    """Lean: `Fixtures.Regress.eraseBang` (Fixtures/Regress.lean:327)."""
+    return rt.panic_unless(i < len(xs), "PANIC at Array.eraseIdx! Init.Data.Array.Basic:1874:47: invalid index", rt.array_erase_idx_bang(xs, i))
+
+
+def set_bang(xs: tuple[int, ...], i: int) -> tuple[int, ...]:
+    """Lean: `Fixtures.Regress.setBang` (Fixtures/Regress.lean:328)."""
+    return rt.panic_unless(i < len(xs), "Error: index out of bounds", rt.array_set(xs, i, 9))

@@ -204,19 +204,22 @@ public final class Regress {
   /** Lean: `Fixtures.Regress.setCell` (Fixtures/Regress.lean:104) */
   public static List<List<BigInteger>> setCell(List<List<BigInteger>> a, BigInteger i, BigInteger j, BigInteger v) {
     Prelude.Inhabited<List<BigInteger>> x = init.data.array.Basic.Array_instInhabited();
-    return Rt.set(a, i, Rt.set(Rt.getBang(a, i, x.default_()), j, v));
+    List<BigInteger> x2 = Rt.panicUnless(i.compareTo(BigInteger.valueOf(a.size())) < 0, "Error: index out of bounds", Rt.getBang(a, i, x.default_()));
+    List<BigInteger> x3 = Rt.panicUnless(j.compareTo(BigInteger.valueOf(x2.size())) < 0, "Error: index out of bounds", Rt.set(x2, j, v));
+    return Rt.panicUnless(i.compareTo(BigInteger.valueOf(a.size())) < 0, "Error: index out of bounds", Rt.set(a, i, x3));
   }
 
   /** Lean: `Fixtures.Regress.cell` (Fixtures/Regress.lean:107) */
   public static BigInteger cell(List<List<BigInteger>> a, BigInteger i, BigInteger j) {
     Prelude.Inhabited<List<BigInteger>> x2 = init.data.array.Basic.Array_instInhabited();
-    return Rt.getBang(Rt.getBang(a, i, x2.default_()), j, Prelude.instInhabitedNat().default_());
+    List<BigInteger> x3 = Rt.panicUnless(i.compareTo(BigInteger.valueOf(a.size())) < 0, "Error: index out of bounds", Rt.getBang(a, i, x2.default_()));
+    return Rt.panicUnless(j.compareTo(BigInteger.valueOf(x3.size())) < 0, "Error: index out of bounds", Rt.getBang(x3, j, Prelude.instInhabitedNat().default_()));
   }
 
   /** Lean: `Fixtures.Regress.row` (Fixtures/Regress.lean:109) */
   public static List<BigInteger> row(List<List<BigInteger>> a, BigInteger i) {
     Prelude.Inhabited<List<BigInteger>> x = Prelude.instInhabitedList();
-    return Rt.getBang(a, i, x.default_());
+    return Rt.panicUnless(i.compareTo(BigInteger.valueOf(a.size())) < 0, "PANIC at List.get!Internal Init.GetElem:333:18: invalid index", Rt.getBang(a, i, x.default_()));
   }
 
   /** Lean: `Fixtures.Regress.negNeg` (Fixtures/Regress.lean:113) */
@@ -488,5 +491,25 @@ public final class Regress {
   /** Lean: `Fixtures.Regress.okAll` (Fixtures/Regress.lean:311) */
   public static List<Result<String, BigInteger>> okAll(List<BigInteger> xs) {
     return Rt.map(xs, (BigInteger a) -> new Result.Ok<>(a));
+  }
+
+  /** Lean: `Fixtures.Regress.bangList` (Fixtures/Regress.lean:325) */
+  public static BigInteger bangList(List<BigInteger> xs, BigInteger i) {
+    return Rt.panicUnless(i.compareTo(BigInteger.valueOf(xs.size())) < 0, "PANIC at List.get!Internal Init.GetElem:333:18: invalid index", Rt.getBang(xs, i, Prelude.instInhabitedNat().default_()));
+  }
+
+  /** Lean: `Fixtures.Regress.bangArr` (Fixtures/Regress.lean:326) */
+  public static BigInteger bangArr(List<BigInteger> xs, BigInteger i) {
+    return Rt.panicUnless(i.compareTo(BigInteger.valueOf(xs.size())) < 0, "Error: index out of bounds", Rt.getBang(xs, i, Prelude.instInhabitedNat().default_()));
+  }
+
+  /** Lean: `Fixtures.Regress.eraseBang` (Fixtures/Regress.lean:327) */
+  public static List<BigInteger> eraseBang(List<BigInteger> xs, BigInteger i) {
+    return Rt.panicUnless(i.compareTo(BigInteger.valueOf(xs.size())) < 0, "PANIC at Array.eraseIdx! Init.Data.Array.Basic:1874:47: invalid index", Rt.eraseIdxBang(xs, i));
+  }
+
+  /** Lean: `Fixtures.Regress.setBang` (Fixtures/Regress.lean:328) */
+  public static List<BigInteger> setBang(List<BigInteger> xs, BigInteger i) {
+    return Rt.panicUnless(i.compareTo(BigInteger.valueOf(xs.size())) < 0, "Error: index out of bounds", Rt.set(xs, i, BigInteger.valueOf(9)));
   }
 }

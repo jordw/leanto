@@ -645,6 +645,15 @@ pub fn panic<T>(msg: &str, d: T) -> T {
     d
 }
 
+/// A `!` accessor (`xs[i]!`, `Array.set!`, …): when `ok` is false (out of
+/// range), print Lean's panic message; the value is the accessor's own.
+pub fn panic_unless<T>(ok: bool, msg: &str, v: T) -> T {
+    if !ok {
+        eprintln!("{msg}");
+    }
+    v
+}
+
 /// `String.toList`: the code points.
 pub fn str_chars(s: &str) -> List<char> {
     s.chars().collect()
@@ -1239,11 +1248,17 @@ impl<K: Ord + Clone, V: Clone> Map<K, V> {
     }
 
     /// `m.filter f`.
+    /// The predicate runs once per entry (a Lean closure may panic, which
+    /// prints a message each time).
     pub fn filter(mut self, mut f: impl FnMut(K, V) -> bool) -> Map<K, V> {
-        if self.iter().all(|(k, v)| f(k.clone(), v.clone())) {
+        let drop: Vec<K> = self.iter().filter(|(k, v)| !f((*k).clone(), (*v).clone())).map(|(k, _)| k.clone()).collect();
+        if drop.is_empty() {
             return self;
         }
-        Arc::make_mut(&mut self.0).retain(|k, v| f(k.clone(), v.clone()));
+        let m = Arc::make_mut(&mut self.0);
+        for k in &drop {
+            m.remove(k);
+        }
         self
     }
 

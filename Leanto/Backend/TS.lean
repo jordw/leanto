@@ -307,6 +307,7 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "string_push", [s, c] => return (s!"{← expr s 11} + {← expr c 12}", 11)
   | "string_singleton", [c] => exprP c
   | "panic", [m, d] => return (s!"{← rt "panic"}({← args [m, d]})", 19)
+  | "panic_unless", [c, m, v] => return (s!"{← rt "panicUnless"}({← args [c, m, v]})", 19)
   | "string_split_on", [s, sep] => return (s!"{← rt "splitOn"}({← args [s, sep]})", 19)
   | "list_foldl", [f, init, xs] => return (s!"{← expr xs 19}.reduce({← args [f, init]})", 19)
   | "list_map", [f, xs] => return (s!"{← expr xs 19}.map({← expr f 1})", 19)

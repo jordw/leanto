@@ -399,14 +399,14 @@ pub fn chars_ops(s: String, c: char) -> (bool, (bool, List<char>)) {
 pub fn bangs(xs: List<Nat>, i: Nat) -> (Nat, (Nat, Nat)) {
     let x = inst_inhabited_nat();
     (
-        xs.get_d(&i, x.default.clone()),
+        rt::panic_unless(i < xs.length(), &String::from("PANIC at List.get!Internal Init.GetElem:333:18: invalid index"), xs.get_d(&i, x.default.clone())),
         (list_head_(x.clone(), xs.clone()), list_get_last_(x.clone(), xs.clone())),
     )
 }
 
 /// Lean: `Fixtures.Semantics.arrBang` (Fixtures/Semantics.lean:146)
 pub fn arr_bang(a: List<String>, i: Nat) -> String {
-    a.get_d(&i, string_inst_inhabited().default)
+    rt::panic_unless(i < a.length(), &String::from("Error: index out of bounds"), a.get_d(&i, string_inst_inhabited().default))
 }
 
 /// Lean: `Fixtures.Semantics.optBang` (Fixtures/Semantics.lean:148)

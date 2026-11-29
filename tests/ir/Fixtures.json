@@ -3676,6 +3676,13 @@
         "name": "snd",
         "k": "let"},
        {"value":
+        {"of": {"name": "c", "k": "var"}, "k": "field", "field": "nodes"},
+        "ty":
+        {"of": {"name": "Examples.Paxos.Node", "k": "named", "args": []},
+         "k": "array"},
+        "name": "x6",
+        "k": "let"},
+       {"value":
         {"ty": "Examples.Paxos.Cluster",
          "k": "construct",
          "ctor": "mk",
@@ -3685,12 +3692,24 @@
           "seed":
           {"of": {"name": "c", "k": "var"}, "k": "field", "field": "seed"},
           "nodes":
-          {"op": "array_set",
+          {"op": "panic_unless",
            "k": "prim",
            "args":
-           [{"of": {"name": "c", "k": "var"}, "k": "field", "field": "nodes"},
-            {"name": "i", "k": "var"},
-            {"name": "fst", "k": "var"}]},
+           [{"op": "nat_lt",
+             "k": "prim",
+             "args":
+             [{"name": "i", "k": "var"},
+              {"op": "array_size",
+               "k": "prim",
+               "args": [{"name": "x6", "k": "var"}]}]},
+            {"lit": {"value": "Error: index out of bounds", "k": "str"},
+             "k": "lit"},
+            {"op": "array_set",
+             "k": "prim",
+             "args":
+             [{"name": "x6", "k": "var"},
+              {"name": "i", "k": "var"},
+              {"name": "fst", "k": "var"}]}]},
           "inflight":
           {"k": "call",
            "fn": "List.appendTR",
@@ -3920,12 +3939,29 @@
         "name": "i",
         "k": "let"},
        {"value":
-        {"op": "list_get_bang",
+        {"op": "panic_unless",
          "k": "prim",
          "args":
-         [{"k": "call", "fn": "Examples.Paxos.instInhabitedPacket", "args": []},
-          {"name": "x7", "k": "var"},
-          {"name": "i", "k": "var"}]},
+         [{"op": "nat_lt",
+           "k": "prim",
+           "args":
+           [{"name": "i", "k": "var"},
+            {"op": "list_length",
+             "k": "prim",
+             "args": [{"name": "x7", "k": "var"}]}]},
+          {"lit":
+           {"value":
+            "PANIC at List.get!Internal Init.GetElem:333:18: invalid index",
+            "k": "str"},
+           "k": "lit"},
+          {"op": "list_get_bang",
+           "k": "prim",
+           "args":
+           [{"k": "call",
+             "fn": "Examples.Paxos.instInhabitedPacket",
+             "args": []},
+            {"name": "x7", "k": "var"},
+            {"name": "i", "k": "var"}]}]},
         "ty": {"name": "Examples.Paxos.Packet", "k": "named", "args": []},
         "name": "p",
         "k": "let"},
@@ -7295,6 +7331,13 @@
         "name": "x6",
         "k": "let"},
        {"value":
+        {"of": {"name": "c", "k": "var"}, "k": "field", "field": "nodes"},
+        "ty":
+        {"of": {"name": "Examples.Raft.Node", "k": "named", "args": []},
+         "k": "array"},
+        "name": "x7",
+        "k": "let"},
+       {"value":
         {"ty": "Examples.Raft.Cluster",
          "k": "construct",
          "ctor": "mk",
@@ -7314,12 +7357,24 @@
            "k": "field",
            "field": "partitions"},
           "nodes":
-          {"op": "array_set",
+          {"op": "panic_unless",
            "k": "prim",
            "args":
-           [{"of": {"name": "c", "k": "var"}, "k": "field", "field": "nodes"},
-            {"name": "i", "k": "var"},
-            {"name": "fst", "k": "var"}]},
+           [{"op": "nat_lt",
+             "k": "prim",
+             "args":
+             [{"name": "i", "k": "var"},
+              {"op": "array_size",
+               "k": "prim",
+               "args": [{"name": "x7", "k": "var"}]}]},
+            {"lit": {"value": "Error: index out of bounds", "k": "str"},
+             "k": "lit"},
+            {"op": "array_set",
+             "k": "prim",
+             "args":
+             [{"name": "x7", "k": "var"},
+              {"name": "i", "k": "var"},
+              {"name": "fst", "k": "var"}]}]},
           "inflight":
           {"op": "list_append",
            "k": "prim",
@@ -7511,23 +7566,40 @@
          "k": "lambda",
          "body":
          [{"value":
+           {"op": "nat_mod",
+            "k": "prim",
+            "args":
+            [{"op": "nat_add",
+              "k": "prim",
+              "args":
+              [{"name": "start", "k": "var"}, {"name": "k", "k": "var"}]},
+             {"name": "n", "k": "var"}]},
+           "ty": "nat",
+           "name": "x4",
+           "k": "let"},
+          {"value":
            {"k": "call",
             "fn": "Examples.Raft.instBEqRole.beq",
             "args":
             [{"of":
-              {"op": "list_get_bang",
+              {"op": "panic_unless",
                "k": "prim",
                "args":
-               [{"name": "x", "k": "var"},
-                {"name": "x2", "k": "var"},
-                {"op": "nat_mod",
+               [{"op": "nat_lt",
                  "k": "prim",
                  "args":
-                 [{"op": "nat_add",
+                 [{"name": "x4", "k": "var"},
+                  {"op": "array_size",
                    "k": "prim",
-                   "args":
-                   [{"name": "start", "k": "var"}, {"name": "k", "k": "var"}]},
-                  {"name": "n", "k": "var"}]}]},
+                   "args": [{"name": "x2", "k": "var"}]}]},
+                {"lit": {"value": "Error: index out of bounds", "k": "str"},
+                 "k": "lit"},
+                {"op": "list_get_bang",
+                 "k": "prim",
+                 "args":
+                 [{"name": "x", "k": "var"},
+                  {"name": "x2", "k": "var"},
+                  {"name": "x4", "k": "var"}]}]},
               "k": "field",
               "field": "role"},
              {"ty": "Examples.Raft.Role",
@@ -8239,14 +8311,26 @@
                   "name": "i2",
                   "k": "let"},
                  {"value":
-                  {"op": "list_get_bang",
+                  {"op": "panic_unless",
                    "k": "prim",
                    "args":
-                   [{"k": "call",
-                     "fn": "Examples.Raft.instInhabitedPacket",
-                     "args": []},
-                    {"name": "x98", "k": "var"},
-                    {"name": "i2", "k": "var"}]},
+                   [{"op": "nat_lt",
+                     "k": "prim",
+                     "args":
+                     [{"name": "i2", "k": "var"},
+                      {"op": "array_size",
+                       "k": "prim",
+                       "args": [{"name": "x98", "k": "var"}]}]},
+                    {"lit": {"value": "Error: index out of bounds", "k": "str"},
+                     "k": "lit"},
+                    {"op": "list_get_bang",
+                     "k": "prim",
+                     "args":
+                     [{"k": "call",
+                       "fn": "Examples.Raft.instInhabitedPacket",
+                       "args": []},
+                      {"name": "x98", "k": "var"},
+                      {"name": "i2", "k": "var"}]}]},
                   "ty":
                   {"name": "Examples.Raft.Packet", "k": "named", "args": []},
                   "name": "p",
@@ -8281,6 +8365,43 @@
                     "ty": {"of": "bool", "k": "array"},
                     "name": "x106",
                     "k": "let"},
+                   {"value":
+                    {"of": {"name": "p", "k": "var"},
+                     "k": "field",
+                     "field": "src"},
+                    "ty": "nat",
+                    "name": "x107",
+                    "k": "let"},
+                   {"value":
+                    {"op": "panic_unless",
+                     "k": "prim",
+                     "args":
+                     [{"op": "nat_lt",
+                       "k": "prim",
+                       "args":
+                       [{"name": "x107", "k": "var"},
+                        {"op": "array_size",
+                         "k": "prim",
+                         "args": [{"name": "x106", "k": "var"}]}]},
+                      {"lit":
+                       {"value": "Error: index out of bounds", "k": "str"},
+                       "k": "lit"},
+                      {"op": "list_get_bang",
+                       "k": "prim",
+                       "args":
+                       [{"name": "x4", "k": "var"},
+                        {"name": "x106", "k": "var"},
+                        {"name": "x107", "k": "var"}]}]},
+                    "ty": "bool",
+                    "name": "x108",
+                    "k": "let"},
+                   {"value":
+                    {"of": {"name": "p", "k": "var"},
+                     "k": "field",
+                     "field": "dst"},
+                    "ty": "nat",
+                    "name": "x109",
+                    "k": "let"},
                    {"targets":
                     {"y2":
                      {"k": "call",
@@ -8302,22 +8423,26 @@
                              [{"name": "a", "k": "var"},
                               {"name": "b", "k": "var"}]},
                             "k": "return"}]}]},
-                       {"op": "list_get_bang",
+                       {"name": "x108", "k": "var"},
+                       {"op": "panic_unless",
                         "k": "prim",
                         "args":
-                        [{"name": "x4", "k": "var"},
-                         {"name": "x106", "k": "var"},
-                         {"of": {"name": "p", "k": "var"},
-                          "k": "field",
-                          "field": "src"}]},
-                       {"op": "list_get_bang",
-                        "k": "prim",
-                        "args":
-                        [{"name": "x4", "k": "var"},
-                         {"name": "x106", "k": "var"},
-                         {"of": {"name": "p", "k": "var"},
-                          "k": "field",
-                          "field": "dst"}]}]}},
+                        [{"op": "nat_lt",
+                          "k": "prim",
+                          "args":
+                          [{"name": "x109", "k": "var"},
+                           {"op": "array_size",
+                            "k": "prim",
+                            "args": [{"name": "x106", "k": "var"}]}]},
+                         {"lit":
+                          {"value": "Error: index out of bounds", "k": "str"},
+                          "k": "lit"},
+                         {"op": "list_get_bang",
+                          "k": "prim",
+                          "args":
+                          [{"name": "x4", "k": "var"},
+                           {"name": "x106", "k": "var"},
+                           {"name": "x109", "k": "var"}]}]}]}},
                     "k": "assign"}],
                   "cond":
                   {"op": "nat_lt",
@@ -8359,11 +8484,26 @@
                        "k": "field",
                        "field": "nodes"},
                       "inflight":
-                      {"op": "array_erase_idx_bang",
+                      {"op": "panic_unless",
                        "k": "prim",
                        "args":
-                       [{"name": "x98", "k": "var"},
-                        {"name": "i2", "k": "var"}]},
+                       [{"op": "nat_lt",
+                         "k": "prim",
+                         "args":
+                         [{"name": "i2", "k": "var"},
+                          {"op": "array_size",
+                           "k": "prim",
+                           "args": [{"name": "x98", "k": "var"}]}]},
+                        {"lit":
+                         {"value":
+                          "PANIC at Array.eraseIdx! Init.Data.Array.Basic:1874:47: invalid index",
+                          "k": "str"},
+                         "k": "lit"},
+                        {"op": "array_erase_idx_bang",
+                         "k": "prim",
+                         "args":
+                         [{"name": "x98", "k": "var"},
+                          {"name": "i2", "k": "var"}]}]},
                       "healAt":
                       {"of": {"name": "y", "k": "var"},
                        "k": "field",
@@ -8503,6 +8643,35 @@
                     "k": "if",
                     "else":
                     [{"value":
+                      {"op": "panic_unless",
+                       "k": "prim",
+                       "args":
+                       [{"op": "nat_lt",
+                         "k": "prim",
+                         "args":
+                         [{"name": "i2", "k": "var"},
+                          {"op": "array_size",
+                           "k": "prim",
+                           "args": [{"name": "x98", "k": "var"}]}]},
+                        {"lit":
+                         {"value":
+                          "PANIC at Array.eraseIdx! Init.Data.Array.Basic:1874:47: invalid index",
+                          "k": "str"},
+                         "k": "lit"},
+                        {"op": "array_erase_idx_bang",
+                         "k": "prim",
+                         "args":
+                         [{"name": "x98", "k": "var"},
+                          {"name": "i2", "k": "var"}]}]},
+                      "ty":
+                      {"of":
+                       {"name": "Examples.Raft.Packet",
+                        "k": "named",
+                        "args": []},
+                       "k": "array"},
+                      "name": "x157",
+                      "k": "let"},
+                     {"value":
                       {"of": {"name": "y", "k": "var"},
                        "k": "field",
                        "field": "delivered"},
@@ -8545,12 +8714,7 @@
                           {"of": {"name": "y", "k": "var"},
                            "k": "field",
                            "field": "nodes"},
-                          "inflight":
-                          {"op": "array_erase_idx_bang",
-                           "k": "prim",
-                           "args":
-                           [{"name": "x98", "k": "var"},
-                            {"name": "i2", "k": "var"}]},
+                          "inflight": {"name": "x157", "k": "var"},
                           "healAt":
                           {"of": {"name": "y", "k": "var"},
                            "k": "field",
@@ -13226,9 +13390,24 @@
     "exported": true,
     "body":
     [{"value":
-      {"op": "array_erase_idx_bang",
+      {"op": "panic_unless",
        "k": "prim",
-       "args": [{"name": "xs", "k": "var"}, {"name": "i", "k": "var"}]},
+       "args":
+       [{"op": "nat_lt",
+         "k": "prim",
+         "args":
+         [{"name": "i", "k": "var"},
+          {"op": "array_size",
+           "k": "prim",
+           "args": [{"name": "xs", "k": "var"}]}]},
+        {"lit":
+         {"value":
+          "PANIC at Array.eraseIdx! Init.Data.Array.Basic:1874:47: invalid index",
+          "k": "str"},
+         "k": "lit"},
+        {"op": "array_erase_idx_bang",
+         "k": "prim",
+         "args": [{"name": "xs", "k": "var"}, {"name": "i", "k": "var"}]}]},
       "k": "return"}]},
    {"typeParams": [],
     "source": {"line": 44, "file": "Fixtures/Collections.lean", "col": 1},
@@ -14640,22 +14819,68 @@
       "name": "x",
       "k": "let"},
      {"value":
-      {"op": "array_set",
+      {"op": "panic_unless",
        "k": "prim",
        "args":
-       [{"name": "a", "k": "var"},
-        {"name": "i", "k": "var"},
+       [{"op": "nat_lt",
+         "k": "prim",
+         "args":
+         [{"name": "i", "k": "var"},
+          {"op": "array_size",
+           "k": "prim",
+           "args": [{"name": "a", "k": "var"}]}]},
+        {"lit": {"value": "Error: index out of bounds", "k": "str"},
+         "k": "lit"},
+        {"op": "list_get_bang",
+         "k": "prim",
+         "args":
+         [{"name": "x", "k": "var"},
+          {"name": "a", "k": "var"},
+          {"name": "i", "k": "var"}]}]},
+      "ty": {"of": "nat", "k": "array"},
+      "name": "x2",
+      "k": "let"},
+     {"value":
+      {"op": "panic_unless",
+       "k": "prim",
+       "args":
+       [{"op": "nat_lt",
+         "k": "prim",
+         "args":
+         [{"name": "j", "k": "var"},
+          {"op": "array_size",
+           "k": "prim",
+           "args": [{"name": "x2", "k": "var"}]}]},
+        {"lit": {"value": "Error: index out of bounds", "k": "str"},
+         "k": "lit"},
         {"op": "array_set",
          "k": "prim",
          "args":
-         [{"op": "list_get_bang",
-           "k": "prim",
-           "args":
-           [{"name": "x", "k": "var"},
-            {"name": "a", "k": "var"},
-            {"name": "i", "k": "var"}]},
+         [{"name": "x2", "k": "var"},
           {"name": "j", "k": "var"},
           {"name": "v", "k": "var"}]}]},
+      "ty": {"of": "nat", "k": "array"},
+      "name": "x3",
+      "k": "let"},
+     {"value":
+      {"op": "panic_unless",
+       "k": "prim",
+       "args":
+       [{"op": "nat_lt",
+         "k": "prim",
+         "args":
+         [{"name": "i", "k": "var"},
+          {"op": "array_size",
+           "k": "prim",
+           "args": [{"name": "a", "k": "var"}]}]},
+        {"lit": {"value": "Error: index out of bounds", "k": "str"},
+         "k": "lit"},
+        {"op": "array_set",
+         "k": "prim",
+         "args":
+         [{"name": "a", "k": "var"},
+          {"name": "i", "k": "var"},
+          {"name": "x3", "k": "var"}]}]},
       "k": "return"}]},
    {"typeParams": [],
     "source": {"line": 107, "file": "Fixtures/Regress.lean", "col": 1},
@@ -14675,17 +14900,46 @@
       "name": "x2",
       "k": "let"},
      {"value":
-      {"op": "list_get_bang",
+      {"op": "panic_unless",
        "k": "prim",
        "args":
-       [{"k": "call", "fn": "instInhabitedNat", "args": []},
+       [{"op": "nat_lt",
+         "k": "prim",
+         "args":
+         [{"name": "i", "k": "var"},
+          {"op": "array_size",
+           "k": "prim",
+           "args": [{"name": "a", "k": "var"}]}]},
+        {"lit": {"value": "Error: index out of bounds", "k": "str"},
+         "k": "lit"},
         {"op": "list_get_bang",
          "k": "prim",
          "args":
          [{"name": "x2", "k": "var"},
           {"name": "a", "k": "var"},
-          {"name": "i", "k": "var"}]},
-        {"name": "j", "k": "var"}]},
+          {"name": "i", "k": "var"}]}]},
+      "ty": {"of": "nat", "k": "array"},
+      "name": "x3",
+      "k": "let"},
+     {"value":
+      {"op": "panic_unless",
+       "k": "prim",
+       "args":
+       [{"op": "nat_lt",
+         "k": "prim",
+         "args":
+         [{"name": "j", "k": "var"},
+          {"op": "array_size",
+           "k": "prim",
+           "args": [{"name": "x3", "k": "var"}]}]},
+        {"lit": {"value": "Error: index out of bounds", "k": "str"},
+         "k": "lit"},
+        {"op": "list_get_bang",
+         "k": "prim",
+         "args":
+         [{"k": "call", "fn": "instInhabitedNat", "args": []},
+          {"name": "x3", "k": "var"},
+          {"name": "j", "k": "var"}]}]},
       "k": "return"}]},
    {"typeParams": [],
     "source": {"line": 109, "file": "Fixtures/Regress.lean", "col": 1},
@@ -14702,12 +14956,27 @@
       "name": "x",
       "k": "let"},
      {"value":
-      {"op": "list_get_bang",
+      {"op": "panic_unless",
        "k": "prim",
        "args":
-       [{"name": "x", "k": "var"},
-        {"name": "a", "k": "var"},
-        {"name": "i", "k": "var"}]},
+       [{"op": "nat_lt",
+         "k": "prim",
+         "args":
+         [{"name": "i", "k": "var"},
+          {"op": "list_length",
+           "k": "prim",
+           "args": [{"name": "a", "k": "var"}]}]},
+        {"lit":
+         {"value":
+          "PANIC at List.get!Internal Init.GetElem:333:18: invalid index",
+          "k": "str"},
+         "k": "lit"},
+        {"op": "list_get_bang",
+         "k": "prim",
+         "args":
+         [{"name": "x", "k": "var"},
+          {"name": "a", "k": "var"},
+          {"name": "i", "k": "var"}]}]},
       "k": "return"}]},
    {"typeParams": [],
     "source": {"line": 113, "file": "Fixtures/Regress.lean", "col": 1},
@@ -15799,6 +16068,125 @@
             "args": [{"name": "a", "k": "var"}]},
            "k": "return"}]},
         {"name": "xs", "k": "var"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 325, "file": "Fixtures/Regress.lean", "col": 1},
+    "ret": "nat",
+    "params":
+    [{"ty": {"of": "nat", "k": "list"}, "name": "xs"},
+     {"ty": "nat", "name": "i"}],
+    "name": "Fixtures.Regress.bangList",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "panic_unless",
+       "k": "prim",
+       "args":
+       [{"op": "nat_lt",
+         "k": "prim",
+         "args":
+         [{"name": "i", "k": "var"},
+          {"op": "list_length",
+           "k": "prim",
+           "args": [{"name": "xs", "k": "var"}]}]},
+        {"lit":
+         {"value":
+          "PANIC at List.get!Internal Init.GetElem:333:18: invalid index",
+          "k": "str"},
+         "k": "lit"},
+        {"op": "list_get_bang",
+         "k": "prim",
+         "args":
+         [{"k": "call", "fn": "instInhabitedNat", "args": []},
+          {"name": "xs", "k": "var"},
+          {"name": "i", "k": "var"}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 326, "file": "Fixtures/Regress.lean", "col": 1},
+    "ret": "nat",
+    "params":
+    [{"ty": {"of": "nat", "k": "array"}, "name": "xs"},
+     {"ty": "nat", "name": "i"}],
+    "name": "Fixtures.Regress.bangArr",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "panic_unless",
+       "k": "prim",
+       "args":
+       [{"op": "nat_lt",
+         "k": "prim",
+         "args":
+         [{"name": "i", "k": "var"},
+          {"op": "array_size",
+           "k": "prim",
+           "args": [{"name": "xs", "k": "var"}]}]},
+        {"lit": {"value": "Error: index out of bounds", "k": "str"},
+         "k": "lit"},
+        {"op": "list_get_bang",
+         "k": "prim",
+         "args":
+         [{"k": "call", "fn": "instInhabitedNat", "args": []},
+          {"name": "xs", "k": "var"},
+          {"name": "i", "k": "var"}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 327, "file": "Fixtures/Regress.lean", "col": 1},
+    "ret": {"of": "nat", "k": "array"},
+    "params":
+    [{"ty": {"of": "nat", "k": "array"}, "name": "xs"},
+     {"ty": "nat", "name": "i"}],
+    "name": "Fixtures.Regress.eraseBang",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "panic_unless",
+       "k": "prim",
+       "args":
+       [{"op": "nat_lt",
+         "k": "prim",
+         "args":
+         [{"name": "i", "k": "var"},
+          {"op": "array_size",
+           "k": "prim",
+           "args": [{"name": "xs", "k": "var"}]}]},
+        {"lit":
+         {"value":
+          "PANIC at Array.eraseIdx! Init.Data.Array.Basic:1874:47: invalid index",
+          "k": "str"},
+         "k": "lit"},
+        {"op": "array_erase_idx_bang",
+         "k": "prim",
+         "args": [{"name": "xs", "k": "var"}, {"name": "i", "k": "var"}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 328, "file": "Fixtures/Regress.lean", "col": 1},
+    "ret": {"of": "nat", "k": "array"},
+    "params":
+    [{"ty": {"of": "nat", "k": "array"}, "name": "xs"},
+     {"ty": "nat", "name": "i"}],
+    "name": "Fixtures.Regress.setBang",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "panic_unless",
+       "k": "prim",
+       "args":
+       [{"op": "nat_lt",
+         "k": "prim",
+         "args":
+         [{"name": "i", "k": "var"},
+          {"op": "array_size",
+           "k": "prim",
+           "args": [{"name": "xs", "k": "var"}]}]},
+        {"lit": {"value": "Error: index out of bounds", "k": "str"},
+         "k": "lit"},
+        {"op": "array_set",
+         "k": "prim",
+         "args":
+         [{"name": "xs", "k": "var"},
+          {"name": "i", "k": "var"},
+          {"lit": {"value": "9", "k": "nat"}, "k": "lit"}]}]},
       "k": "return"}]}]},
  {"types":
   [{"params": [],
@@ -17493,12 +17881,27 @@
       {"op": "prod_mk",
        "k": "prim",
        "args":
-       [{"op": "list_get_bang",
+       [{"op": "panic_unless",
          "k": "prim",
          "args":
-         [{"name": "x", "k": "var"},
-          {"name": "xs", "k": "var"},
-          {"name": "i", "k": "var"}]},
+         [{"op": "nat_lt",
+           "k": "prim",
+           "args":
+           [{"name": "i", "k": "var"},
+            {"op": "list_length",
+             "k": "prim",
+             "args": [{"name": "xs", "k": "var"}]}]},
+          {"lit":
+           {"value":
+            "PANIC at List.get!Internal Init.GetElem:333:18: invalid index",
+            "k": "str"},
+           "k": "lit"},
+          {"op": "list_get_bang",
+           "k": "prim",
+           "args":
+           [{"name": "x", "k": "var"},
+            {"name": "xs", "k": "var"},
+            {"name": "i", "k": "var"}]}]},
         {"op": "prod_mk",
          "k": "prim",
          "args":
@@ -17519,12 +17922,24 @@
     "exported": true,
     "body":
     [{"value":
-      {"op": "list_get_bang",
+      {"op": "panic_unless",
        "k": "prim",
        "args":
-       [{"k": "call", "fn": "String.instInhabited", "args": []},
-        {"name": "a", "k": "var"},
-        {"name": "i", "k": "var"}]},
+       [{"op": "nat_lt",
+         "k": "prim",
+         "args":
+         [{"name": "i", "k": "var"},
+          {"op": "array_size",
+           "k": "prim",
+           "args": [{"name": "a", "k": "var"}]}]},
+        {"lit": {"value": "Error: index out of bounds", "k": "str"},
+         "k": "lit"},
+        {"op": "list_get_bang",
+         "k": "prim",
+         "args":
+         [{"k": "call", "fn": "String.instInhabited", "args": []},
+          {"name": "a", "k": "var"},
+          {"name": "i", "k": "var"}]}]},
       "k": "return"}]},
    {"typeParams": [],
     "source": {"line": 148, "file": "Fixtures/Semantics.lean", "col": 1},

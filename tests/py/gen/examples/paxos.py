@@ -458,7 +458,8 @@ def cluster_apply(c: Cluster, i: int, e: Event) -> Cluster:
         x5 = step(x[i], e)
         fst = x5[0]
         snd = x5[1]
-        return replace(c, nodes=rt.array_set(c.nodes, i, fst), inflight=list_append_tr(c.inflight, snd))
+        x6 = c.nodes
+        return replace(c, nodes=rt.panic_unless(i < len(x6), "Error: index out of bounds", rt.array_set(x6, i, fst)), inflight=list_append_tr(c.inflight, snd))
     else:
         return c
 
@@ -492,7 +493,7 @@ def cluster_tick(cfg: Config, c: Cluster) -> Cluster:
         return cluster_apply(c2, rt.nat_mod(r2, cfg.size), Timeout())
     else:
         i = rt.nat_mod(r2, len(x7))
-        p = rt.get_bang(inst_inhabited_packet(), x7, i)
+        p = rt.panic_unless(i < len(x7), "PANIC at List.get!Internal Init.GetElem:333:18: invalid index", rt.get_bang(inst_inhabited_packet(), x7, i))
         x25 = rt.erase_idx(x7, i)
         c3 = Cluster(nodes=x6, inflight=x25, seed=s2, steps=x10, delivered=x11, dropped=x12)
         if rt.nat_mod(r1, 100) < cfg.timeout_pct + cfg.drop_pct:

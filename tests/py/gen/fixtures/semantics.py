@@ -359,12 +359,12 @@ def chars_ops(s: str, c: str) -> tuple[bool, tuple[bool, tuple[str, ...]]]:
 def bangs(xs: tuple[int, ...], i: int) -> tuple[int, tuple[int, int]]:
     """Lean: `Fixtures.Semantics.bangs` (Fixtures/Semantics.lean:144)."""
     x: Inhabited[int] = inst_inhabited_nat()
-    return (rt.get_bang(x, xs, i), (list_head_(x, xs), list_get_last_(x, xs)))
+    return (rt.panic_unless(i < len(xs), "PANIC at List.get!Internal Init.GetElem:333:18: invalid index", rt.get_bang(x, xs, i)), (list_head_(x, xs), list_get_last_(x, xs)))
 
 
 def arr_bang(a: tuple[str, ...], i: int) -> str:
     """Lean: `Fixtures.Semantics.arrBang` (Fixtures/Semantics.lean:146)."""
-    return rt.get_bang(string_inst_inhabited(), a, i)
+    return rt.panic_unless(i < len(a), "Error: index out of bounds", rt.get_bang(string_inst_inhabited(), a, i))
 
 
 def opt_bang(o: int | None) -> int:

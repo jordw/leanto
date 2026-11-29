@@ -4,6 +4,9 @@
 package tests
 
 import (
+	"io"
+	"os"
+	"strings"
 	"testing"
 
 	"leanto.gen/fixtures/regress"
@@ -145,4 +148,47 @@ func TestBuiltinConstructorsAsFunctions(t *testing.T) {
 	eq(t, regress.ConsAll([][]rt.Nat{nats(), nats(1)}), [][]rt.Nat{nats(0), nats(0, 1)})
 	eq(t, regress.PairAll(nats(2, 3)), []rt.Pair[rt.Nat, rt.Nat]{{Fst: n(1), Snd: n(2)}, {Fst: n(1), Snd: n(3)}})
 	eq(t, regress.SuccAll(nats(0, 4)), nats(1, 5))
+}
+
+// stderrOf runs f with os.Stderr captured and returns the lines it printed.
+func stderrOf(t *testing.T, f func()) []string {
+	t.Helper()
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	orig := os.Stderr
+	os.Stderr = w
+	f()
+	os.Stderr = orig
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	out, err := io.ReadAll(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return strings.Split(strings.TrimSuffix(string(out), "\n"), "\n")
+}
+
+func TestBangAccessorsPrintLeansPanicMessage(t *testing.T) {
+	var a, b rt.Nat
+	var c, d []rt.Nat
+	msgs := stderrOf(t, func() {
+		a, b = regress.BangList(nats(1, 2), n(5)), regress.BangArr(nats(1, 2), n(5))
+		c, d = regress.EraseBang(nats(1, 2), n(5)), regress.SetBang(nats(1, 2), n(5))
+	})
+	eq(t, []rt.Nat{a, b}, nats(0, 0))
+	eq(t, [][]rt.Nat{c, d}, [][]rt.Nat{nats(), nats(1, 2)})
+	eq(t, msgs, []string{"PANIC at List.get!Internal Init.GetElem:333:18: invalid index", "Error: index out of bounds", "PANIC at Array.eraseIdx! Init.Data.Array.Basic:1874:47: invalid index", "Error: index out of bounds"})
+	msgs = stderrOf(t, func() {
+		a, b = regress.BangList(nats(1, 2), n(1)), regress.BangArr(nats(1, 2), n(0))
+		c, d = regress.EraseBang(nats(1, 2), n(0)), regress.SetBang(nats(1, 2), n(1))
+	})
+	eq(t, []rt.Nat{a, b}, nats(2, 1))
+	eq(t, [][]rt.Nat{c, d}, [][]rt.Nat{nats(2), nats(1, 9)})
+	eq(t, len(msgs), 0)
 }

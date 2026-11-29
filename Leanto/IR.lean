@@ -285,20 +285,91 @@ partial def literalLets (b : List Stmt) (acc : Std.HashSet String := {}) : Std.H
     | .loop b => literalLets b acc
     | _ => acc
 
+/-- Primitives with an effect: they print Lean's panic message. -/
+def effectPrims : List String := ["panic", "panic_unless"]
+
+/-- Does evaluating `e` have an effect (a panic message)? A lambda is a
+value: its body runs when it is called. -/
+partial def hasEffect : Expr → Bool
+  | .prim op as => effectPrims.contains op || as.any hasEffect
+  | .call _ as => as.any hasEffect
+  | .apply f as => hasEffect f || as.any hasEffect
+  | .field e _ => hasEffect e
+  | .construct _ _ as => as.any (hasEffect ·.2)
+  | .var _ | .lit _ | .lambda .. => false
+
+/-- Is `n` used in `e`, outside lambdas? -/
+partial def usedIn (n : String) : Expr → Bool
+  | .var m => m == n
+  | .lit _ | .lambda .. => false
+  | .call _ as | .prim _ as => as.any (usedIn n)
+  | .apply f as => usedIn n f || as.any (usedIn n)
+  | .field e _ => usedIn n e
+  | .construct _ _ as => as.any (usedIn n ·.2)
+
+/-- Temporaries with an effect that may still be inlined: used once, in the
+statement right after them (its value, or an `if`'s condition), which has no
+effect of its own. The effect then happens at the same point, in the same
+order; anywhere else (into a branch, a loop, after another effect) it would
+not. -/
+partial def effectInlinable (b : List Stmt) (acc : Std.HashSet String := {}) : Std.HashSet String :=
+  match b with
+  | [] => acc
+  | st :: rest =>
+    let acc := match st, rest with
+      | .let_ n _ e, next :: _ =>
+        if !hasEffect e then acc else
+        let ok := match next with
+          | .let_ _ _ e' | .return_ e' | .var_ _ _ e' | .if_ e' .. => usedIn n e' && !hasEffect e'
+          | .assign ts => ts.any (usedIn n ·.2) && !ts.any (hasEffect ·.2)
+          | _ => false
+        if ok then acc.insert n else acc
+      | _, _ => acc
+    let acc := match st with
+      | .let_ _ _ (.lambda _ _ b) => effectInlinable b acc
+      | .match_ _ _ arms d =>
+        let acc := arms.foldl (fun a arm => match arm with | .mk _ _ b => effectInlinable b a) acc
+        match d with | some b => effectInlinable b acc | none => acc
+      | .if_ _ t e => effectInlinable e (effectInlinable t acc)
+      | .loop b => effectInlinable b acc
+      | _ => acc
+    effectInlinable rest acc
+
+/-- Temporaries bound to a value with an effect, anywhere in `b`. -/
+partial def effectLets (b : List Stmt) (acc : Std.HashSet String := {}) : Std.HashSet String :=
+  b.foldl (init := acc) fun acc st => match st with
+    | .let_ n _ e =>
+      let acc := if hasEffect e then acc.insert n else acc
+      match e with | .lambda _ _ b => effectLets b acc | _ => acc
+    | .match_ _ _ arms d =>
+      let acc := arms.foldl (fun a arm => match arm with | .mk _ _ b => effectLets b a) acc
+      match d with | some b => effectLets b acc | none => acc
+    | .if_ _ t e => effectLets e (effectLets t acc)
+    | .loop b => effectLets b acc
+    | _ => acc
+
 /-- Inline the temporaries in `temps` that are used exactly once, or bound to
-a literal. -/
+a literal. One with an effect (`panic`) only where that keeps the effect in
+place (`effectInlinable`): Lean prints a panic's message when it evaluates
+it, so moving it into a branch, or past another one, would change the
+output. -/
 def inlineTemps (temps : Std.HashSet String) (body : List Stmt) : List Stmt :=
   let counts := countBlock none {} body
   let lits := literalLets body
+  let eff := effectLets body
+  let effOk := effectInlinable body
   let inl := temps.fold (init := {}) fun acc n =>
-    if counts.getD n 0 == 1 || lits.contains n then acc.insert n else acc
+    if (counts.getD n 0 == 1 || lits.contains n) && (!eff.contains n || effOk.contains n) then acc.insert n
+    else acc
   substBlock inl {} body
 
 mutual
 partial def dropDeadBlock (counts : Std.HashMap String Nat) : List Stmt → List Stmt
   | [] => []
   | .let_ n t e :: rest =>
-    if counts.contains n then .let_ n t (dropDeadExpr counts e) :: dropDeadBlock counts rest
+    -- (a `let` with an effect stays: Lean prints a panic's message even when
+    -- its value is not used)
+    if counts.contains n || hasEffect e then .let_ n t (dropDeadExpr counts e) :: dropDeadBlock counts rest
     else dropDeadBlock counts rest
   | st :: rest =>
     let go := dropDeadBlock counts
@@ -323,7 +394,7 @@ partial def dropDeadExpr (counts : Std.HashMap String Nat) : Expr → Expr
   | e => e
 end
 
-/-- Drop `let`s whose variable is never used (every IR expression is pure),
+/-- Drop `let`s whose variable is never used (and whose value has no effect),
 until none are left. -/
 partial def dropDead (body : List Stmt) : List Stmt :=
   let counts := countBlock none {} body
