@@ -78,8 +78,10 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
     (`++` in a do-block) is the `list_append` primitive in every backend,
     not only Go.
   - Not done: calls of functions that may panic are still treated as pure
-    by the IR passes (Lean's compiler does the same); Rust enum variants
-    whose camel-case names coincide within one enum are not numbered.
+    by the IR passes (Lean's compiler does the same); constructors of one
+    type whose names coincide after renaming (`point_2d`, `point2d` in one
+    inductive) were not looked at. Corpus rerun: 163 of 170 lowered, 161
+    correct in all six languages, as before.
 - **Three small examples: FeatureFlags, Money, Validators (2026-11-28).**
   Written as a Lean programmer would, specs in `Specs/`, proofs in
   `Proofs/` (core tactics, no `sorry`), Lean-computed vectors replayed in
