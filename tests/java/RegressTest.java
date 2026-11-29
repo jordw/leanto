@@ -175,4 +175,9 @@ class RegressTest {
     }));
     assertEquals(List.of(T.n(2), T.n(1), T.ns(2), T.ns(1, 9)), got);
   }
+
+  @Test
+  void typesAndConstructorsWhoseNamesCollide() {
+    assertEquals(T.n(36), Regress.collideAll(T.n(2)));
+  }
 }

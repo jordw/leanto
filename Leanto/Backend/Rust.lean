@@ -1921,9 +1921,18 @@ def generate (root : Name) (mods : Array Module) : Array (String × String) := I
   let mut fnIdents : Std.HashSet String := {}
   let mut boxed : Std.HashSet String := {}
   for m in mods do
+    -- `Point_2d` and `Point2d` are both `Point2d`: number the later one
+    let mut typeIdents : Std.HashSet String := {}
     for t in m.types do
       for k in boxedFields t do boxed := boxed.insert k
-      symbols := symbols.insert t.name { module := m.name, ident := camel (TS.declIdent m.name t.name), isType := true }
+      let base := camel (TS.declIdent m.name t.name)
+      let mut id := base
+      let mut k := 2
+      while typeIdents.contains id do
+        id := s!"{base}{k}"
+        k := k + 1
+      typeIdents := typeIdents.insert id
+      symbols := symbols.insert t.name { module := m.name, ident := id, isType := true }
       types := types.insert t.name t
     -- `CountLessThan` and `countLessThan` are both `count_less_than`: number
     -- one of them, exported (`@[leanto]`) functions keeping their names first

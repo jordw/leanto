@@ -109,3 +109,7 @@ def test_bang_accessors_print_leans_panic_message(capsys: pytest.CaptureFixture[
     assert [R.bang_list((1, 2), 1), R.bang_arr((1, 2), 0), R.erase_bang((1, 2), 0), R.set_bang((1, 2), 1)] == \
         [2, 1, (2,), (1, 9)]
     assert capsys.readouterr().err == ""
+
+
+def test_types_and_constructors_whose_names_collide() -> None:
+    assert R.collide_all(2) == 36

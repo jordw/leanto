@@ -73,6 +73,67 @@ type DecKey struct {
 	S string
 }
 
+// Shape is Lean's `Fixtures.Regress.Shape`.
+// It is one of the structs below, which implement it.
+type Shape interface {
+	isShape()
+}
+
+// ShapeCircle is `Fixtures.Regress.Shape.circle`.
+type ShapeCircle struct {
+	R rt.Nat
+}
+
+func (ShapeCircle) isShape() {}
+
+// ShapeDot is `Fixtures.Regress.Shape.dot`.
+type ShapeDot struct{}
+
+func (ShapeDot) isShape() {}
+
+// Mark is Lean's `Fixtures.Regress.Mark`.
+// It is one of the structs below, which implement it.
+type Mark interface {
+	isMark()
+}
+
+// MarkDot is `Fixtures.Regress.Mark.dot`.
+type MarkDot struct{}
+
+func (MarkDot) isMark() {}
+
+// MarkCross is `Fixtures.Regress.Mark.cross`.
+type MarkCross struct {
+	N rt.Nat
+}
+
+func (MarkCross) isMark() {}
+
+// Circle is Lean's `Fixtures.Regress.Circle`.
+type Circle struct {
+	R rt.Nat
+}
+
+// Point2d is Lean's `Fixtures.Regress.Point_2d`.
+type Point2d struct {
+	X rt.Nat
+}
+
+// Point2d2 is Lean's `Fixtures.Regress.Point2d`.
+type Point2d2 struct {
+	Y rt.Nat
+}
+
+// LowPt is Lean's `Fixtures.Regress.low_pt`.
+type LowPt struct {
+	V rt.Nat
+}
+
+// Cross is Lean's `Fixtures.Regress.Cross`.
+type Cross struct {
+	K rt.Nat
+}
+
 // IsOdd is Lean's `Fixtures.Regress.isOdd` (Fixtures/Regress.lean:40).
 func IsOdd(n rt.Int) bool {
 	return n.Mod(rt.IntOf(2)) != rt.IntOf(0)
@@ -564,4 +625,50 @@ func EraseBang(xs []rt.Nat, i rt.Nat) []rt.Nat {
 // SetBang is Lean's `Fixtures.Regress.setBang` (Fixtures/Regress.lean:328).
 func SetBang(xs []rt.Nat, i rt.Nat) []rt.Nat {
 	return rt.PanicUnless(i.Lt(rt.Len(xs)), "Error: index out of bounds", rt.Set(xs, i, rt.NatOf(9)))
+}
+
+// ShapeKey is Lean's `Fixtures.Regress.shapeKey` (Fixtures/Regress.lean:376).
+func ShapeKey(x Shape) rt.Nat {
+	switch x := x.(type) {
+	case ShapeCircle:
+		r := x.R
+		return r
+	case ShapeDot:
+		return rt.NatOf(0)
+	default:
+		panic(rt.ErrUnreachable)
+	}
+}
+
+// MarkKey is Lean's `Fixtures.Regress.markKey` (Fixtures/Regress.lean:380).
+func MarkKey(x Mark) rt.Nat {
+	switch x := x.(type) {
+	case MarkDot:
+		return rt.NatOf(1)
+	case MarkCross:
+		n := x.N
+		return n.Add(rt.NatOf(2))
+	default:
+		panic(rt.ErrUnreachable)
+	}
+}
+
+// CircleR is Lean's `Fixtures.Regress.circleR` (Fixtures/Regress.lean:384).
+func CircleR(c Circle) rt.Nat {
+	return c.R
+}
+
+// Pts is Lean's `Fixtures.Regress.pts` (Fixtures/Regress.lean:386).
+func Pts(a Point2d, b Point2d2) rt.Nat {
+	return a.X.Mul(rt.NatOf(10)).Add(b.Y)
+}
+
+// LowPt2 is Lean's `Fixtures.Regress.lowPt` (Fixtures/Regress.lean:391).
+func LowPt2(n rt.Nat) LowPt {
+	return LowPt{V: n.Add(rt.NatOf(1))}
+}
+
+// CollideAll is Lean's `Fixtures.Regress.collideAll` (Fixtures/Regress.lean:396).
+func CollideAll(n rt.Nat) rt.Nat {
+	return ShapeKey(ShapeCircle{R: n}).Add(ShapeKey(ShapeDot{})).Add(MarkKey(MarkDot{})).Add(MarkKey(MarkCross{N: n})).Add(CircleR(Circle{R: n})).Add(Pts(Point2d{X: n}, Point2d2{Y: n})).Add(LowPt2(n).V).Add(n)
 }

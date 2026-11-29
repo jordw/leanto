@@ -192,3 +192,7 @@ func TestBangAccessorsPrintLeansPanicMessage(t *testing.T) {
 	eq(t, [][]rt.Nat{c, d}, [][]rt.Nat{nats(2), nats(1, 9)})
 	eq(t, len(msgs), 0)
 }
+
+func TestTypesAndConstructorsWhoseNamesCollide(t *testing.T) {
+	eq(t, regress.CollideAll(n(2)), n(36))
+}

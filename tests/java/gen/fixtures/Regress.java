@@ -42,6 +42,33 @@ public final class Regress {
   /** Lean: `Fixtures.Regress.DecKey` */
   public record DecKey(BigInteger n, String s) {}
 
+  /** Lean: `Fixtures.Regress.Shape` */
+  public sealed interface Shape {
+    record Circle(BigInteger r) implements Shape {}
+    record Dot() implements Shape {}
+  }
+
+  /** Lean: `Fixtures.Regress.Mark` */
+  public sealed interface Mark {
+    record Dot() implements Mark {}
+    record Cross(BigInteger n) implements Mark {}
+  }
+
+  /** Lean: `Fixtures.Regress.Circle` */
+  public record Circle(BigInteger r) {}
+
+  /** Lean: `Fixtures.Regress.Point_2d` */
+  public record Point_2d(BigInteger x) {}
+
+  /** Lean: `Fixtures.Regress.Point2d` */
+  public record Point2d(BigInteger y) {}
+
+  /** Lean: `Fixtures.Regress.low_pt` */
+  public record Low_pt(BigInteger v) {}
+
+  /** Lean: `Fixtures.Regress.Cross` */
+  public record Cross(BigInteger k) {}
+
   /** Lean: `Fixtures.Regress.isOdd` (Fixtures/Regress.lean:40) */
   public static boolean isOdd(BigInteger n) {
     return !Rt.intMod(n, BigInteger.TWO).equals(BigInteger.ZERO);
@@ -511,5 +538,49 @@ public final class Regress {
   /** Lean: `Fixtures.Regress.setBang` (Fixtures/Regress.lean:328) */
   public static List<BigInteger> setBang(List<BigInteger> xs, BigInteger i) {
     return Rt.panicUnless(i.compareTo(BigInteger.valueOf(xs.size())) < 0, "Error: index out of bounds", Rt.set(xs, i, BigInteger.valueOf(9)));
+  }
+
+  /** Lean: `Fixtures.Regress.shapeKey` (Fixtures/Regress.lean:376) */
+  public static BigInteger shapeKey(Shape x) {
+    switch (x) {
+      case Shape.Circle(var r) -> {
+        return r;
+      }
+      case Shape.Dot() -> {
+        return BigInteger.ZERO;
+      }
+    }
+  }
+
+  /** Lean: `Fixtures.Regress.markKey` (Fixtures/Regress.lean:380) */
+  public static BigInteger markKey(Mark x) {
+    switch (x) {
+      case Mark.Dot() -> {
+        return BigInteger.ONE;
+      }
+      case Mark.Cross(var n) -> {
+        return n.add(BigInteger.TWO);
+      }
+    }
+  }
+
+  /** Lean: `Fixtures.Regress.circleR` (Fixtures/Regress.lean:384) */
+  public static BigInteger circleR(Circle c) {
+    return c.r();
+  }
+
+  /** Lean: `Fixtures.Regress.pts` (Fixtures/Regress.lean:386) */
+  public static BigInteger pts(Point_2d a, Point2d b) {
+    return a.x().multiply(BigInteger.TEN).add(b.y());
+  }
+
+  /** Lean: `Fixtures.Regress.lowPt` (Fixtures/Regress.lean:391) */
+  public static Low_pt lowPt(BigInteger n) {
+    return new Low_pt(n.add(BigInteger.ONE));
+  }
+
+  /** Lean: `Fixtures.Regress.collideAll` (Fixtures/Regress.lean:396) */
+  public static BigInteger collideAll(BigInteger n) {
+    return shapeKey(new Shape.Circle(n)).add(shapeKey(new Shape.Dot())).add(markKey(new Mark.Dot())).add(markKey(new Mark.Cross(n))).add(circleR(new Circle(n))).add(pts(new Point_2d(n), new Point2d(n))).add(lowPt(n).v()).add(n);
   }
 }

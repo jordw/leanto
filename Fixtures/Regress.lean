@@ -350,4 +350,53 @@ open Leanto.IR in
   effectPasses [.let_ "t" .nat (p "a"), .let_ "u" .nat (.lit (.nat 1)), .return_ (.lit (.nat 0))] ==
     js [.let_ "t" .nat (p "a"), .return_ (.lit (.nat 0))]
 
+/-! ### 19. Types and constructors whose names collide after renaming
+
+Two unions with a constructor `dot`, a structure named like a constructor
+(`Circle`, `Shape.circle`; `Cross`, `Mark.cross`), and two types that one casing convention makes
+equal (`Point_2d`, `Point2d`), or a type and a function (`low_pt`, `lowPt`). -/
+
+@[leanto] inductive Shape where
+  | circle (r : Nat)
+  | dot
+
+@[leanto] inductive Mark where
+  | dot
+  | cross (n : Nat)
+
+@[leanto] structure Circle where
+  r : Nat
+
+@[leanto] structure Point_2d where
+  x : Nat
+
+@[leanto] structure Point2d where
+  y : Nat
+
+@[leanto] def shapeKey : Shape → Nat
+  | .circle r => r
+  | .dot => 0
+
+@[leanto] def markKey : Mark → Nat
+  | .dot => 1
+  | .cross n => n + 2
+
+@[leanto] def circleR (c : Circle) : Nat := c.r
+
+@[leanto] def pts (a : Point_2d) (b : Point2d) : Nat := a.x * 10 + b.y
+
+@[leanto] structure low_pt where
+  v : Nat
+
+@[leanto] def lowPt (n : Nat) : low_pt := ⟨n + 1⟩
+
+@[leanto] structure Cross where
+  k : Nat
+
+@[leanto] def collideAll (n : Nat) : Nat :=
+  shapeKey (.circle n) + shapeKey .dot + markKey .dot + markKey (.cross n) + circleR ⟨n⟩ + pts ⟨n⟩ ⟨n⟩ +
+    (lowPt n).v + (Cross.mk n).k
+
+#guard collideAll 2 = 36
+
 end Fixtures.Regress

@@ -39,6 +39,34 @@ export interface DecKey {
   readonly s: string;
 }
 
+export type Shape =
+  | { readonly tag: "circle"; readonly r: bigint }
+  | { readonly tag: "dot" };
+
+export type Mark =
+  | { readonly tag: "dot" }
+  | { readonly tag: "cross"; readonly n: bigint };
+
+export interface Circle {
+  readonly r: bigint;
+}
+
+export interface Point_2d {
+  readonly x: bigint;
+}
+
+export interface Point2d {
+  readonly y: bigint;
+}
+
+export interface low_pt {
+  readonly v: bigint;
+}
+
+export interface Cross {
+  readonly k: bigint;
+}
+
 /** Lean: `Fixtures.Regress.isOdd` (Fixtures/Regress.lean:40) */
 export function isOdd(n: bigint): boolean {
   return !(rt.intMod(n, 2n) === 0n);
@@ -507,4 +535,50 @@ export function eraseBang(xs: readonly bigint[], i: bigint): readonly bigint[] {
 /** Lean: `Fixtures.Regress.setBang` (Fixtures/Regress.lean:328) */
 export function setBang(xs: readonly bigint[], i: bigint): readonly bigint[] {
   return rt.panicUnless(i < BigInt(xs.length), "Error: index out of bounds", rt.arraySet(xs, i, 9n));
+}
+
+/** Lean: `Fixtures.Regress.shapeKey` (Fixtures/Regress.lean:376) */
+export function shapeKey(x: Shape): bigint {
+  switch (x.tag) {
+    case "circle": {
+      const r = x.r;
+      return r;
+    }
+    case "dot": {
+      return 0n;
+    }
+  }
+}
+
+/** Lean: `Fixtures.Regress.markKey` (Fixtures/Regress.lean:380) */
+export function markKey(x: Mark): bigint {
+  switch (x.tag) {
+    case "dot": {
+      return 1n;
+    }
+    case "cross": {
+      const n = x.n;
+      return n + 2n;
+    }
+  }
+}
+
+/** Lean: `Fixtures.Regress.circleR` (Fixtures/Regress.lean:384) */
+export function circleR(c: Circle): bigint {
+  return c.r;
+}
+
+/** Lean: `Fixtures.Regress.pts` (Fixtures/Regress.lean:386) */
+export function pts(a: Point_2d, b: Point2d): bigint {
+  return a.x * 10n + b.y;
+}
+
+/** Lean: `Fixtures.Regress.lowPt` (Fixtures/Regress.lean:391) */
+export function lowPt(n: bigint): low_pt {
+  return { v: n + 1n };
+}
+
+/** Lean: `Fixtures.Regress.collideAll` (Fixtures/Regress.lean:396) */
+export function collideAll(n: bigint): bigint {
+  return shapeKey({ tag: "circle", r: n }) + shapeKey({ tag: "dot" }) + markKey({ tag: "dot" }) + markKey({ tag: "cross", n }) + circleR({ r: n }) + pts({ x: n }, { y: n }) + lowPt(n).v + n;
 }

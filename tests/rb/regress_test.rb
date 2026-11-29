@@ -132,4 +132,8 @@ class RegressTest < Minitest::Test
                    [R.bang_list([1, 2], 1), R.bang_arr([1, 2], 0), R.erase_bang([1, 2], 0), R.set_bang([1, 2], 1)]
     end
   end
+
+  def test_types_and_constructors_whose_names_collide
+    assert_equal 36, R.collide_all(2)
+  end
 end

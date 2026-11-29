@@ -63,6 +63,57 @@ class DecKey:
     s: str
 
 
+@dataclass(frozen=True, slots=True)
+class ShapeCircle:
+    r: int
+
+
+@dataclass(frozen=True, slots=True)
+class ShapeDot:
+    pass
+
+
+type Shape = ShapeCircle | ShapeDot
+
+
+@dataclass(frozen=True, slots=True)
+class MarkDot:
+    pass
+
+
+@dataclass(frozen=True, slots=True)
+class MarkCross:
+    n: int
+
+
+type Mark = MarkDot | MarkCross
+
+
+@dataclass(frozen=True, slots=True)
+class Circle:
+    r: int
+
+
+@dataclass(frozen=True, slots=True)
+class Point_2d:
+    x: int
+
+
+@dataclass(frozen=True, slots=True)
+class Point2d:
+    y: int
+
+
+@dataclass(frozen=True, slots=True)
+class Low_pt:
+    v: int
+
+
+@dataclass(frozen=True, slots=True)
+class Cross:
+    k: int
+
+
 def is_odd(n: int) -> bool:
     """Lean: `Fixtures.Regress.isOdd` (Fixtures/Regress.lean:40)."""
     return rt.int_mod(n, 2) != 0
@@ -509,3 +560,41 @@ def erase_bang(xs: tuple[int, ...], i: int) -> tuple[int, ...]:
 def set_bang(xs: tuple[int, ...], i: int) -> tuple[int, ...]:
     """Lean: `Fixtures.Regress.setBang` (Fixtures/Regress.lean:328)."""
     return rt.panic_unless(i < len(xs), "Error: index out of bounds", rt.array_set(xs, i, 9))
+
+
+def shape_key(x: Shape) -> int:
+    """Lean: `Fixtures.Regress.shapeKey` (Fixtures/Regress.lean:376)."""
+    match x:
+        case ShapeCircle(r=r):
+            return r
+        case ShapeDot():
+            return 0
+
+
+def mark_key(x: Mark) -> int:
+    """Lean: `Fixtures.Regress.markKey` (Fixtures/Regress.lean:380)."""
+    match x:
+        case MarkDot():
+            return 1
+        case MarkCross(n=n):
+            return n + 2
+
+
+def circle_r(c: Circle) -> int:
+    """Lean: `Fixtures.Regress.circleR` (Fixtures/Regress.lean:384)."""
+    return c.r
+
+
+def pts(a: Point_2d, b: Point2d) -> int:
+    """Lean: `Fixtures.Regress.pts` (Fixtures/Regress.lean:386)."""
+    return a.x * 10 + b.y
+
+
+def low_pt(n: int) -> Low_pt:
+    """Lean: `Fixtures.Regress.lowPt` (Fixtures/Regress.lean:391)."""
+    return Low_pt(v=n + 1)
+
+
+def collide_all(n: int) -> int:
+    """Lean: `Fixtures.Regress.collideAll` (Fixtures/Regress.lean:396)."""
+    return shape_key(ShapeCircle(r=n)) + shape_key(ShapeDot()) + mark_key(MarkDot()) + mark_key(MarkCross(n=n)) + circle_r(Circle(r=n)) + pts(Point_2d(x=n), Point2d(y=n)) + low_pt(n).v + n

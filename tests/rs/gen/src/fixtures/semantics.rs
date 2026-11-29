@@ -512,7 +512,7 @@ pub fn map_algebra(xs: List<(Int, Nat)>, ys: List<(Int, Nat)>) -> (List<(Nat, Li
 
 /// Lean: `Fixtures.Semantics.valueKeys` (Fixtures/Semantics.lean:227)
 pub fn value_keys(ps: List<(Int, Nat)>, qs: List<(String, Nat)>) -> (List<bool>, (Nat, (Nat, (List<Nat>, (bool, Nat))))) {
-    let pts = Map::new().set_insert_many(ps.clone().map(|x| {
+    let pts_ = Map::new().set_insert_many(ps.clone().map(|x| {
         let fst = x.0.clone();
         let snd = x.1;
         Pt { x: fst, y: snd }
@@ -531,19 +531,19 @@ pub fn value_keys(ps: List<(Int, Nat)>, qs: List<(String, Nat)>) -> (List<bool>,
         list_append_tr(list_append_tr(ps.clone().map(|x4| {
             let fst2 = x4.0.clone();
             let snd2 = x4.1;
-            pts.contains_key(&Pt { x: fst2, y: snd2 })
+            pts_.contains_key(&Pt { x: fst2, y: snd2 })
         }), ps.clone().map(|x13| {
             let fst3 = x13.0.clone();
             let snd3 = x13.1;
-            pts.contains_key(&Pt { x: fst3, y: snd3 + 1 })
+            pts_.contains_key(&Pt { x: fst3, y: snd3 + 1 })
         })), qs.clone().map(|x18| pairs2.contains_key(&x18))),
         (
-            pts.size(),
+            pts_.size(),
             (
                 pairs.clone().union(&pairs2).size(),
                 (
                     list_append_tr(qs.clone().map(|x26| m3.get_d(&x26, Nat::from(0))), List::cons(suits2.get_d(&x32, Nat::from(0)), List::cons(suits2.get_d(&x34, Nat::from(0)), List::new()))),
-                    (pairs2 == pairs, pts.clone().set_filter(|x46| 0 < x46.x).size()),
+                    (pairs2 == pairs, pts_.clone().set_filter(|x46| 0 < x46.x).size()),
                 ),
             ),
         ),

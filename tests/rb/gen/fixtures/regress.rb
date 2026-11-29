@@ -28,6 +28,26 @@ module Fixtures
 
     DecKey = ::Data.define(:n, :s)
 
+    module Shape
+      Circle = ::Data.define(:r)
+      Dot = ::Data.define
+    end
+
+    module Mark
+      Dot = ::Data.define
+      Cross = ::Data.define(:n)
+    end
+
+    Circle = ::Data.define(:r)
+
+    Point_2d = ::Data.define(:x)
+
+    Point2d = ::Data.define(:y)
+
+    Low_pt = ::Data.define(:v)
+
+    Cross = ::Data.define(:k)
+
     module_function
 
     # Lean: `Fixtures.Regress.isOdd` (Fixtures/Regress.lean:40)
@@ -495,6 +515,48 @@ module Fixtures
     # Lean: `Fixtures.Regress.setBang` (Fixtures/Regress.lean:328)
     def set_bang(xs, i)
       Leanto::Rt.panic_unless(i < xs.length, "Error: index out of bounds", Leanto::Rt.array_set(xs, i, 9))
+    end
+
+    # Lean: `Fixtures.Regress.shapeKey` (Fixtures/Regress.lean:376)
+    def shape_key(x)
+      case x
+      when Shape::Circle
+        r = x.r
+        r
+      when Shape::Dot
+        0
+      end
+    end
+
+    # Lean: `Fixtures.Regress.markKey` (Fixtures/Regress.lean:380)
+    def mark_key(x)
+      case x
+      when Mark::Dot
+        1
+      when Mark::Cross
+        n = x.n
+        n + 2
+      end
+    end
+
+    # Lean: `Fixtures.Regress.circleR` (Fixtures/Regress.lean:384)
+    def circle_r(c)
+      c.r
+    end
+
+    # Lean: `Fixtures.Regress.pts` (Fixtures/Regress.lean:386)
+    def pts(a, b)
+      a.x * 10 + b.y
+    end
+
+    # Lean: `Fixtures.Regress.lowPt` (Fixtures/Regress.lean:391)
+    def low_pt(n)
+      Low_pt.new(v: n + 1)
+    end
+
+    # Lean: `Fixtures.Regress.collideAll` (Fixtures/Regress.lean:396)
+    def collide_all(n)
+      shape_key(Shape::Circle.new(r: n)) + shape_key(Shape::Dot.new) + mark_key(Mark::Dot.new) + mark_key(Mark::Cross.new(n:)) + circle_r(Circle.new(r: n)) + pts(Point_2d.new(x: n), Point2d.new(y: n)) + low_pt(n).v + n
     end
   end
 end

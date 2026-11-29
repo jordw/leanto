@@ -51,6 +51,43 @@ pub struct DecKey {
     pub s: String,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Shape {
+    Circle { r: Nat },
+    Dot,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Mark {
+    Dot,
+    Cross { n: Nat },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Circle {
+    pub r: Nat,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Point2d {
+    pub x: Nat,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Point2d2 {
+    pub y: Nat,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct LowPt {
+    pub v: Nat,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Cross {
+    pub k: Nat,
+}
+
 /// Lean: `Fixtures.Regress.isOdd` (Fixtures/Regress.lean:40)
 pub fn is_odd(n: Int) -> bool {
     n % 2 != 0
@@ -495,6 +532,42 @@ pub fn erase_bang(xs: List<Nat>, i: Nat) -> List<Nat> {
 /// Lean: `Fixtures.Regress.setBang` (Fixtures/Regress.lean:328)
 pub fn set_bang(xs: List<Nat>, i: Nat) -> List<Nat> {
     rt::panic_unless(i < xs.length(), &String::from("Error: index out of bounds"), xs.clone().set(&i, Nat::from(9)))
+}
+
+/// Lean: `Fixtures.Regress.shapeKey` (Fixtures/Regress.lean:376)
+pub fn shape_key(x: Shape) -> Nat {
+    match x {
+        Shape::Circle { r } => r,
+        Shape::Dot => Nat::from(0),
+    }
+}
+
+/// Lean: `Fixtures.Regress.markKey` (Fixtures/Regress.lean:380)
+pub fn mark_key(x: Mark) -> Nat {
+    match x {
+        Mark::Dot => Nat::from(1),
+        Mark::Cross { n } => n + 2,
+    }
+}
+
+/// Lean: `Fixtures.Regress.circleR` (Fixtures/Regress.lean:384)
+pub fn circle_r(c: Circle) -> Nat {
+    c.r
+}
+
+/// Lean: `Fixtures.Regress.pts` (Fixtures/Regress.lean:386)
+pub fn pts(a: Point2d, b: Point2d2) -> Nat {
+    a.x * 10 + b.y
+}
+
+/// Lean: `Fixtures.Regress.lowPt` (Fixtures/Regress.lean:391)
+pub fn low_pt(n: Nat) -> LowPt {
+    LowPt { v: n + 1 }
+}
+
+/// Lean: `Fixtures.Regress.collideAll` (Fixtures/Regress.lean:396)
+pub fn collide_all(n: Nat) -> Nat {
+    shape_key(Shape::Circle { r: n.clone() }) + shape_key(Shape::Dot) + mark_key(Mark::Dot) + mark_key(Mark::Cross { n: n.clone() }) + circle_r(Circle { r: n.clone() }) + pts(Point2d { x: n.clone() }, Point2d2 { y: n.clone() }) + low_pt(n.clone()).v + &n
 }
 
 pub mod child;
