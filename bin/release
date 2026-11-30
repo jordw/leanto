@@ -32,7 +32,11 @@ name="leanto-$version-$os-$arch"
 stage="$root/.lake/release/$name"
 rm -rf "$stage" && mkdir -p "$stage/bin" dist
 cp .lake/build/bin/leanto "$stage/bin/leanto"
-run strip "${here}/.lake/release/$name/bin/leanto" 2>/dev/null || true
+# Strip local symbols only: the interpreter (supportInterpreter) finds the
+# compiled Init/Std/Lean functions by their exported names at run time.
+# GNU strip keeps the dynamic symbol table; macOS strip needs -x to keep them.
+if [ "$os" = darwin ]; then strip_flags=-x; else strip_flags=; fi
+run strip $strip_flags "${here}/.lake/release/$name/bin/leanto" 2>/dev/null || true
 cp LICENSE lean-toolchain "$stage/"
 cat > "$stage/README.txt" <<EOF
 leanto $version ($os-$arch), for Lean projects pinned to $toolchain.
