@@ -4,7 +4,7 @@ import type { Labeled, Narrow, Pt, Wide } from "../Fixtures/Regress.ts";
 
 /** JSON codec of `Pt` (Lean `Fixtures.Regress.Pt`, docs/design.md §3.5). */
 export const PtCodec: rt.Codec<Pt> = {
-  encode: (v) => ({ x: rt.natCodec.encode(v.x), y: rt.intCodec.encode(v.y) }),
+  encode: (v): rt.Json => ({ x: rt.natCodec.encode(v.x), y: rt.intCodec.encode(v.y) }),
   decode: (j, path = "$") => {
     const o = rt.decodeObject(j, path, "a Pt (an object)");
     return { x: rt.decodeField(o, path, "x", rt.natCodec), y: rt.decodeField(o, path, "y", rt.intCodec) };
@@ -22,7 +22,7 @@ export function decodePt(j: unknown): Pt {
 
 /** JSON codec of `Wide` (Lean `Fixtures.Regress.Wide`, docs/design.md §3.5). */
 export const WideCodec: rt.Codec<Wide> = {
-  encode: (v) => ({ a: rt.natCodec.encode(v.a), b: rt.natCodec.encode(v.b), c: rt.natCodec.encode(v.c) }),
+  encode: (v): rt.Json => ({ a: rt.natCodec.encode(v.a), b: rt.natCodec.encode(v.b), c: rt.natCodec.encode(v.c) }),
   decode: (j, path = "$") => {
     const o = rt.decodeObject(j, path, "a Wide (an object)");
     return { a: rt.decodeField(o, path, "a", rt.natCodec), b: rt.decodeField(o, path, "b", rt.natCodec), c: rt.decodeField(o, path, "c", rt.natCodec) };
@@ -40,7 +40,7 @@ export function decodeWide(j: unknown): Wide {
 
 /** JSON codec of `Narrow` (Lean `Fixtures.Regress.Narrow`, docs/design.md §3.5). */
 export const NarrowCodec: rt.Codec<Narrow> = {
-  encode: (v) => ({ a: rt.natCodec.encode(v.a), b: rt.natCodec.encode(v.b) }),
+  encode: (v): rt.Json => ({ a: rt.natCodec.encode(v.a), b: rt.natCodec.encode(v.b) }),
   decode: (j, path = "$") => {
     const o = rt.decodeObject(j, path, "a Narrow (an object)");
     return { a: rt.decodeField(o, path, "a", rt.natCodec), b: rt.decodeField(o, path, "b", rt.natCodec) };
@@ -58,7 +58,7 @@ export function decodeNarrow(j: unknown): Narrow {
 
 /** JSON codec of `Labeled` (Lean `Fixtures.Regress.Labeled`, docs/design.md §3.5). */
 export const LabeledCodec: rt.Codec<Labeled> = {
-  encode: (v) => {
+  encode: (v): rt.Json => {
     switch (v.tag) {
       case "item": return { tag: "item", tag_: v.tag_, n: rt.natCodec.encode(v.n) };
       case "blank": return { tag: "blank" };

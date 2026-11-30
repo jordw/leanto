@@ -4,7 +4,7 @@ import type { Cluster, Config, Entry, Event, Msg, Node, Packet, Role } from "../
 
 /** JSON codec of `Entry` (Lean `Examples.Raft.Entry`, docs/design.md §3.5). */
 export const EntryCodec: rt.Codec<Entry> = {
-  encode: (v) => ({ term: rt.natCodec.encode(v.term), cmd: v.cmd }),
+  encode: (v): rt.Json => ({ term: rt.natCodec.encode(v.term), cmd: v.cmd }),
   decode: (j, path = "$") => {
     const o = rt.decodeObject(j, path, "a Entry (an object)");
     return { term: rt.decodeField(o, path, "term", rt.natCodec), cmd: rt.decodeField(o, path, "cmd", rt.stringCodec) };
@@ -22,7 +22,7 @@ export function decodeEntry(j: unknown): Entry {
 
 /** JSON codec of `Msg` (Lean `Examples.Raft.Msg`, docs/design.md §3.5). */
 export const MsgCodec: rt.Codec<Msg> = {
-  encode: (v) => {
+  encode: (v): rt.Json => {
     switch (v.tag) {
       case "requestVote": return { tag: "requestVote", term: rt.natCodec.encode(v.term), lastIndex: rt.natCodec.encode(v.lastIndex), lastTerm: rt.natCodec.encode(v.lastTerm) };
       case "vote": return { tag: "vote", term: rt.natCodec.encode(v.term), granted: v.granted };
@@ -52,7 +52,7 @@ export function decodeMsg(j: unknown): Msg {
 
 /** JSON codec of `Packet` (Lean `Examples.Raft.Packet`, docs/design.md §3.5). */
 export const PacketCodec: rt.Codec<Packet> = {
-  encode: (v) => ({ src: rt.natCodec.encode(v.src), dst: rt.natCodec.encode(v.dst), msg: MsgCodec.encode(v.msg) }),
+  encode: (v): rt.Json => ({ src: rt.natCodec.encode(v.src), dst: rt.natCodec.encode(v.dst), msg: MsgCodec.encode(v.msg) }),
   decode: (j, path = "$") => {
     const o = rt.decodeObject(j, path, "a Packet (an object)");
     return { src: rt.decodeField(o, path, "src", rt.natCodec), dst: rt.decodeField(o, path, "dst", rt.natCodec), msg: rt.decodeField(o, path, "msg", MsgCodec) };
@@ -85,7 +85,7 @@ export function decodeRole(j: unknown): Role {
 
 /** JSON codec of `Node` (Lean `Examples.Raft.Node`, docs/design.md §3.5). */
 export const NodeCodec: rt.Codec<Node> = {
-  encode: (v) => ({ id: rt.natCodec.encode(v.id), peers: rt.listCodec(rt.natCodec).encode(v.peers), currentTerm: rt.natCodec.encode(v.currentTerm), votedFor: rt.optionCodec(rt.natCodec).encode(v.votedFor), log: rt.listCodec(EntryCodec).encode(v.log), role: RoleCodec.encode(v.role), commitIndex: rt.natCodec.encode(v.commitIndex), leader: rt.optionCodec(rt.natCodec).encode(v.leader), heard: v.heard, votes: rt.listCodec(rt.natCodec).encode(v.votes), nextIndex: rt.mapCodec(rt.natCodec, rt.natCodec).encode(v.nextIndex), matchIndex: rt.mapCodec(rt.natCodec, rt.natCodec).encode(v.matchIndex) }),
+  encode: (v): rt.Json => ({ id: rt.natCodec.encode(v.id), peers: rt.listCodec(rt.natCodec).encode(v.peers), currentTerm: rt.natCodec.encode(v.currentTerm), votedFor: rt.optionCodec(rt.natCodec).encode(v.votedFor), log: rt.listCodec(EntryCodec).encode(v.log), role: RoleCodec.encode(v.role), commitIndex: rt.natCodec.encode(v.commitIndex), leader: rt.optionCodec(rt.natCodec).encode(v.leader), heard: v.heard, votes: rt.listCodec(rt.natCodec).encode(v.votes), nextIndex: rt.mapCodec(rt.natCodec, rt.natCodec).encode(v.nextIndex), matchIndex: rt.mapCodec(rt.natCodec, rt.natCodec).encode(v.matchIndex) }),
   decode: (j, path = "$") => {
     const o = rt.decodeObject(j, path, "a Node (an object)");
     return { id: rt.decodeField(o, path, "id", rt.natCodec), peers: rt.decodeField(o, path, "peers", rt.listCodec(rt.natCodec)), currentTerm: rt.decodeField(o, path, "currentTerm", rt.natCodec), votedFor: rt.decodeField(o, path, "votedFor", rt.optionCodec(rt.natCodec)), log: rt.decodeField(o, path, "log", rt.listCodec(EntryCodec)), role: rt.decodeField(o, path, "role", RoleCodec), commitIndex: rt.decodeField(o, path, "commitIndex", rt.natCodec), leader: rt.decodeField(o, path, "leader", rt.optionCodec(rt.natCodec)), heard: rt.decodeField(o, path, "heard", rt.boolCodec), votes: rt.decodeField(o, path, "votes", rt.listCodec(rt.natCodec)), nextIndex: rt.decodeField(o, path, "nextIndex", rt.mapCodec(rt.natCodec, rt.natCodec)), matchIndex: rt.decodeField(o, path, "matchIndex", rt.mapCodec(rt.natCodec, rt.natCodec)) };
@@ -103,7 +103,7 @@ export function decodeNode(j: unknown): Node {
 
 /** JSON codec of `Event` (Lean `Examples.Raft.Event`, docs/design.md §3.5). */
 export const EventCodec: rt.Codec<Event> = {
-  encode: (v) => {
+  encode: (v): rt.Json => {
     switch (v.tag) {
       case "electionTimeout": return { tag: "electionTimeout" };
       case "heartbeat": return { tag: "heartbeat" };
@@ -133,7 +133,7 @@ export function decodeEvent(j: unknown): Event {
 
 /** JSON codec of `Config` (Lean `Examples.Raft.Config`, docs/design.md §3.5). */
 export const ConfigCodec: rt.Codec<Config> = {
-  encode: (v) => ({ size: rt.natCodec.encode(v.size), timeoutPct: rt.natCodec.encode(v.timeoutPct), heartbeatPct: rt.natCodec.encode(v.heartbeatPct), clientPct: rt.natCodec.encode(v.clientPct), crashPct: rt.natCodec.encode(v.crashPct), partitionPct: rt.natCodec.encode(v.partitionPct), dropPct: rt.natCodec.encode(v.dropPct), dupPct: rt.natCodec.encode(v.dupPct) }),
+  encode: (v): rt.Json => ({ size: rt.natCodec.encode(v.size), timeoutPct: rt.natCodec.encode(v.timeoutPct), heartbeatPct: rt.natCodec.encode(v.heartbeatPct), clientPct: rt.natCodec.encode(v.clientPct), crashPct: rt.natCodec.encode(v.crashPct), partitionPct: rt.natCodec.encode(v.partitionPct), dropPct: rt.natCodec.encode(v.dropPct), dupPct: rt.natCodec.encode(v.dupPct) }),
   decode: (j, path = "$") => {
     const o = rt.decodeObject(j, path, "a Config (an object)");
     return { size: rt.decodeField(o, path, "size", rt.natCodec), timeoutPct: rt.decodeField(o, path, "timeoutPct", rt.natCodec), heartbeatPct: rt.decodeField(o, path, "heartbeatPct", rt.natCodec), clientPct: rt.decodeField(o, path, "clientPct", rt.natCodec), crashPct: rt.decodeField(o, path, "crashPct", rt.natCodec), partitionPct: rt.decodeField(o, path, "partitionPct", rt.natCodec), dropPct: rt.decodeField(o, path, "dropPct", rt.natCodec), dupPct: rt.decodeField(o, path, "dupPct", rt.natCodec) };
@@ -151,7 +151,7 @@ export function decodeConfig(j: unknown): Config {
 
 /** JSON codec of `Cluster` (Lean `Examples.Raft.Cluster`, docs/design.md §3.5). */
 export const ClusterCodec: rt.Codec<Cluster> = {
-  encode: (v) => ({ nodes: rt.listCodec(NodeCodec).encode(v.nodes), inflight: rt.listCodec(PacketCodec).encode(v.inflight), seed: rt.uintCodec(64).encode(v.seed), side: rt.listCodec(rt.boolCodec).encode(v.side), healAt: rt.natCodec.encode(v.healAt), steps: rt.natCodec.encode(v.steps), delivered: rt.natCodec.encode(v.delivered), dropped: rt.natCodec.encode(v.dropped), duplicated: rt.natCodec.encode(v.duplicated), crashes: rt.natCodec.encode(v.crashes), partitions: rt.natCodec.encode(v.partitions), requests: rt.natCodec.encode(v.requests), elections: rt.listCodec(rt.prodCodec(rt.natCodec, rt.natCodec)).encode(v.elections), committed: rt.listCodec(EntryCodec).encode(v.committed), safe: v.safe, complete: v.complete }),
+  encode: (v): rt.Json => ({ nodes: rt.listCodec(NodeCodec).encode(v.nodes), inflight: rt.listCodec(PacketCodec).encode(v.inflight), seed: rt.uintCodec(64).encode(v.seed), side: rt.listCodec(rt.boolCodec).encode(v.side), healAt: rt.natCodec.encode(v.healAt), steps: rt.natCodec.encode(v.steps), delivered: rt.natCodec.encode(v.delivered), dropped: rt.natCodec.encode(v.dropped), duplicated: rt.natCodec.encode(v.duplicated), crashes: rt.natCodec.encode(v.crashes), partitions: rt.natCodec.encode(v.partitions), requests: rt.natCodec.encode(v.requests), elections: rt.listCodec(rt.prodCodec(rt.natCodec, rt.natCodec)).encode(v.elections), committed: rt.listCodec(EntryCodec).encode(v.committed), safe: v.safe, complete: v.complete }),
   decode: (j, path = "$") => {
     const o = rt.decodeObject(j, path, "a Cluster (an object)");
     return { nodes: rt.decodeField(o, path, "nodes", rt.listCodec(NodeCodec)), inflight: rt.decodeField(o, path, "inflight", rt.listCodec(PacketCodec)), seed: rt.decodeField(o, path, "seed", rt.uintCodec(64)), side: rt.decodeField(o, path, "side", rt.listCodec(rt.boolCodec)), healAt: rt.decodeField(o, path, "healAt", rt.natCodec), steps: rt.decodeField(o, path, "steps", rt.natCodec), delivered: rt.decodeField(o, path, "delivered", rt.natCodec), dropped: rt.decodeField(o, path, "dropped", rt.natCodec), duplicated: rt.decodeField(o, path, "duplicated", rt.natCodec), crashes: rt.decodeField(o, path, "crashes", rt.natCodec), partitions: rt.decodeField(o, path, "partitions", rt.natCodec), requests: rt.decodeField(o, path, "requests", rt.natCodec), elections: rt.decodeField(o, path, "elections", rt.listCodec(rt.prodCodec(rt.natCodec, rt.natCodec))), committed: rt.decodeField(o, path, "committed", rt.listCodec(EntryCodec)), safe: rt.decodeField(o, path, "safe", rt.boolCodec), complete: rt.decodeField(o, path, "complete", rt.boolCodec) };

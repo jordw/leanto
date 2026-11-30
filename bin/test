@@ -108,6 +108,7 @@ fi
 
 echo "== tsc"
 dev tsc -p tests/ts/tsconfig.json
+dev tsc -p tests/ts/tsconfig.bare.json
 
 echo "== node --test"
 dev node --test "tests/ts/*.test.ts"

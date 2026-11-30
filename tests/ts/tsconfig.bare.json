@@ -1,0 +1,18 @@
+{
+  // A host project with no ambient types at all ("types": [], no DOM, no Node) and without
+  // exactOptionalPropertyTypes (rw's shared/reconcile): the generated code and the runtime must
+  // type-check here too. Generated code only: the tests themselves use Node.
+  "compilerOptions": {
+    "target": "es2022",
+    "lib": ["es2022"],
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "verbatimModuleSyntax": true,
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
+    "types": []
+  },
+  "include": ["gen/**/*.ts"]
+}

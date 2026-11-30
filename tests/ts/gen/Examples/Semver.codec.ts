@@ -4,7 +4,7 @@ import type { Comparator, Ident, Op, Version } from "../Examples/Semver.ts";
 
 /** JSON codec of `Ident` (Lean `Examples.Semver.Ident`, docs/design.md §3.5). */
 export const IdentCodec: rt.Codec<Ident> = {
-  encode: (v) => {
+  encode: (v): rt.Json => {
     switch (v.tag) {
       case "num": return { tag: "num", n: rt.natCodec.encode(v.n) };
       case "alnum": return { tag: "alnum", s: v.s };
@@ -30,7 +30,7 @@ export function decodeIdent(j: unknown): Ident {
 
 /** JSON codec of `Version` (Lean `Examples.Semver.Version`, docs/design.md §3.5). */
 export const VersionCodec: rt.Codec<Version> = {
-  encode: (v) => ({ major: rt.natCodec.encode(v.major), minor: rt.natCodec.encode(v.minor), patch: rt.natCodec.encode(v.patch), pre: rt.listCodec(IdentCodec).encode(v.pre), build: rt.listCodec(rt.stringCodec).encode(v.build) }),
+  encode: (v): rt.Json => ({ major: rt.natCodec.encode(v.major), minor: rt.natCodec.encode(v.minor), patch: rt.natCodec.encode(v.patch), pre: rt.listCodec(IdentCodec).encode(v.pre), build: rt.listCodec(rt.stringCodec).encode(v.build) }),
   decode: (j, path = "$") => {
     const o = rt.decodeObject(j, path, "a Version (an object)");
     return { major: rt.decodeField(o, path, "major", rt.natCodec), minor: rt.decodeField(o, path, "minor", rt.natCodec), patch: rt.decodeField(o, path, "patch", rt.natCodec), pre: rt.decodeField(o, path, "pre", rt.listCodec(IdentCodec)), build: rt.decodeField(o, path, "build", rt.listCodec(rt.stringCodec)) };
@@ -63,7 +63,7 @@ export function decodeOp(j: unknown): Op {
 
 /** JSON codec of `Comparator` (Lean `Examples.Semver.Comparator`, docs/design.md §3.5). */
 export const ComparatorCodec: rt.Codec<Comparator> = {
-  encode: (v) => ({ op: OpCodec.encode(v.op), version: VersionCodec.encode(v.version) }),
+  encode: (v): rt.Json => ({ op: OpCodec.encode(v.op), version: VersionCodec.encode(v.version) }),
   decode: (j, path = "$") => {
     const o = rt.decodeObject(j, path, "a Comparator (an object)");
     return { op: rt.decodeField(o, path, "op", OpCodec), version: rt.decodeField(o, path, "version", VersionCodec) };

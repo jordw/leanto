@@ -4,7 +4,7 @@ import type { Money } from "../Fixtures/Classes.ts";
 
 /** JSON codec of `Money` (Lean `Fixtures.Classes.Money`, docs/design.md §3.5). */
 export const MoneyCodec: rt.Codec<Money> = {
-  encode: (v) => ({ cents: rt.natCodec.encode(v.cents) }),
+  encode: (v): rt.Json => ({ cents: rt.natCodec.encode(v.cents) }),
   decode: (j, path = "$") => {
     const o = rt.decodeObject(j, path, "a Money (an object)");
     return { cents: rt.decodeField(o, path, "cents", rt.natCodec) };

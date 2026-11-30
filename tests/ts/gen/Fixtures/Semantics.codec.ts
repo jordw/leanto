@@ -4,7 +4,7 @@ import type { Color, Pt, Suit } from "../Fixtures/Semantics.ts";
 
 /** JSON codec of `Pt` (Lean `Fixtures.Semantics.Pt`, docs/design.md §3.5). */
 export const PtCodec: rt.Codec<Pt> = {
-  encode: (v) => ({ x: rt.intCodec.encode(v.x), y: rt.natCodec.encode(v.y) }),
+  encode: (v): rt.Json => ({ x: rt.intCodec.encode(v.x), y: rt.natCodec.encode(v.y) }),
   decode: (j, path = "$") => {
     const o = rt.decodeObject(j, path, "a Pt (an object)");
     return { x: rt.decodeField(o, path, "x", rt.intCodec), y: rt.decodeField(o, path, "y", rt.natCodec) };

@@ -4,7 +4,7 @@ import type { LineItem } from "../Shop/Cart.ts";
 
 /** JSON codec of `LineItem` (Lean `Shop.Cart.LineItem`, docs/design.md §3.5). */
 export const LineItemCodec: rt.Codec<LineItem> = {
-  encode: (v) => ({ sku: v.sku, unitCents: rt.natCodec.encode(v.unitCents), qty: rt.natCodec.encode(v.qty) }),
+  encode: (v): rt.Json => ({ sku: v.sku, unitCents: rt.natCodec.encode(v.unitCents), qty: rt.natCodec.encode(v.qty) }),
   decode: (j, path = "$") => {
     const o = rt.decodeObject(j, path, "a LineItem (an object)");
     return { sku: rt.decodeField(o, path, "sku", rt.stringCodec), unitCents: rt.decodeField(o, path, "unitCents", rt.natCodec), qty: rt.decodeField(o, path, "qty", rt.natCodec) };

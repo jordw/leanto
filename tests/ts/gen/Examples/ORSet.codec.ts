@@ -4,7 +4,7 @@ import type { Op, Replica, State, Tag } from "../Examples/ORSet.ts";
 
 /** JSON codec of `Tag` (Lean `Examples.ORSet.Tag`, docs/design.md §3.5). */
 export const TagCodec: rt.Codec<Tag> = {
-  encode: (v) => ({ replica: rt.natCodec.encode(v.replica), counter: rt.natCodec.encode(v.counter) }),
+  encode: (v): rt.Json => ({ replica: rt.natCodec.encode(v.replica), counter: rt.natCodec.encode(v.counter) }),
   decode: (j, path = "$") => {
     const o = rt.decodeObject(j, path, "a Tag (an object)");
     return { replica: rt.decodeField(o, path, "replica", rt.natCodec), counter: rt.decodeField(o, path, "counter", rt.natCodec) };
@@ -22,7 +22,7 @@ export function decodeTag(j: unknown): Tag {
 
 /** JSON codec of `State` (Lean `Examples.ORSet.State`, docs/design.md §3.5). */
 export const StateCodec: rt.Codec<State> = {
-  encode: (v) => ({ adds: rt.setCodec(rt.prodCodec(rt.stringCodec, TagCodec)).encode(v.adds), removed: rt.setCodec(rt.prodCodec(rt.stringCodec, TagCodec)).encode(v.removed) }),
+  encode: (v): rt.Json => ({ adds: rt.setCodec(rt.prodCodec(rt.stringCodec, TagCodec)).encode(v.adds), removed: rt.setCodec(rt.prodCodec(rt.stringCodec, TagCodec)).encode(v.removed) }),
   decode: (j, path = "$") => {
     const o = rt.decodeObject(j, path, "a State (an object)");
     return { adds: rt.decodeField(o, path, "adds", rt.setCodec(rt.prodCodec(rt.stringCodec, TagCodec))), removed: rt.decodeField(o, path, "removed", rt.setCodec(rt.prodCodec(rt.stringCodec, TagCodec))) };
@@ -40,7 +40,7 @@ export function decodeState(j: unknown): State {
 
 /** JSON codec of `Replica` (Lean `Examples.ORSet.Replica`, docs/design.md §3.5). */
 export const ReplicaCodec: rt.Codec<Replica> = {
-  encode: (v) => ({ id: rt.natCodec.encode(v.id), clock: rt.natCodec.encode(v.clock), state: StateCodec.encode(v.state) }),
+  encode: (v): rt.Json => ({ id: rt.natCodec.encode(v.id), clock: rt.natCodec.encode(v.clock), state: StateCodec.encode(v.state) }),
   decode: (j, path = "$") => {
     const o = rt.decodeObject(j, path, "a Replica (an object)");
     return { id: rt.decodeField(o, path, "id", rt.natCodec), clock: rt.decodeField(o, path, "clock", rt.natCodec), state: rt.decodeField(o, path, "state", StateCodec) };
@@ -58,7 +58,7 @@ export function decodeReplica(j: unknown): Replica {
 
 /** JSON codec of `Op` (Lean `Examples.ORSet.Op`, docs/design.md §3.5). */
 export const OpCodec: rt.Codec<Op> = {
-  encode: (v) => {
+  encode: (v): rt.Json => {
     switch (v.tag) {
       case "add": return { tag: "add", replica: rt.natCodec.encode(v.replica), elem: v.elem };
       case "remove": return { tag: "remove", replica: rt.natCodec.encode(v.replica), elem: v.elem };
