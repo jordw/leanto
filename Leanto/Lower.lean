@@ -73,6 +73,15 @@ def prims : List (Name × String) := [
   (``List.take, "list_take"), (``List.drop, "list_dropn"), (``List.zip, "list_zip"),
   (``List.replicate, "list_replicate"), (``List.getLast?, "list_last"),
   (``List.zipWith, "list_zip_with"), (``List.partition, "list_partition"),
+  -- the tail-recursive versions Lean's compiler substitutes (`@[csimp]`
+  -- lemmas such as `List.append_eq_appendTR`): through their definitions they
+  -- would rebuild the list on every call (`acc ++ [x]` in a loop is then
+  -- quadratic) and pull library helpers into the output
+  (``List.appendTR, "list_append"), (``List.lengthTR, "list_length"),
+  (``List.mapTR, "list_map"), (``List.filterTR, "list_filter"),
+  (``List.takeTR, "list_take"), (``List.replicateTR, "list_replicate"),
+  (``List.zipWithTR, "list_zip_with"), (``List.eraseIdxTR, "list_erase_idx"),
+  (``List.MergeSort.Internal.mergeSortTR, "list_merge_sort"),
   (``Option.map, "option_map"), (``Option.getD, "option_get_d"),
   (``Option.isSome, "option_is_some"), (``Option.isNone, "option_is_none"),
   (``Nat.repr, "nat_repr"), (``Nat.reprFast, "nat_repr"),
@@ -284,7 +293,7 @@ def orderBlindMaps : List Name := [``List.map, ``List.mapTR, ``List.filter, ``Li
   ``List.filterMap, ``List.filterMapTR]
 
 /-- Consumers whose result does not depend on the order of a list. -/
-def orderBlindSinks : List Name := [``Std.HashSet.ofList, ``Std.HashSet.insertMany, ``List.length,
+def orderBlindSinks : List Name := [``Std.HashSet.ofList, ``Std.HashSet.insertMany, ``List.length, ``List.lengthTR,
   ``List.any, ``List.all, ``List.contains, ``List.elem, ``List.isEmpty]
 
 /-- The `let`s of `iterOps` in `code` whose result only flows, through

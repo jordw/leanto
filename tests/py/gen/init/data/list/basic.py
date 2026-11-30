@@ -30,23 +30,6 @@ def list_get_last_d[A](x: tuple[A, ...], x2: A) -> A:
         return list_get_last(x)
 
 
-def list_reverse_aux[A](x: tuple[A, ...], x2: tuple[A, ...]) -> tuple[A, ...]:
-    """Lean: `List.reverseAux` (Init/Data/List/Basic.lean:545)."""
-    i: int = 0
-    while True:
-        if i >= len(x):
-            return x2
-        else:
-            head = x[i]
-            i, x2 = i + 1, rt.list_cons(head, x2)
-            continue
-
-
-def list_append_tr[A](as2: tuple[A, ...], bs: tuple[A, ...]) -> tuple[A, ...]:
-    """Lean: `List.appendTR` (Init/Data/List/Basic.lean:579)."""
-    return list_reverse_aux(as2[::-1], bs)
-
-
 def list_drop_while[A](p: Callable[[A], bool], x: tuple[A, ...]) -> tuple[A, ...]:
     """Lean: `List.dropWhile` (Init/Data/List/Basic.lean:990)."""
     i: int = 0

@@ -98,24 +98,6 @@ export function instDecidableEqList<A>(inst: ((a0: A, a1: A) => boolean), xs: re
   }
 }
 
-/** Lean: `List.lengthTRAux` (Init/Prelude.lean:3205) */
-export function List_lengthTRAux<A>(x: readonly A[], x2: bigint): bigint {
-  let i: number = 0;
-  while (true) {
-    if (i >= x.length) {
-      return x2;
-    } else {
-      [i, x2] = [i + 1, x2 + 1n];
-      continue;
-    }
-  }
-}
-
-/** Lean: `List.lengthTR` (Init/Prelude.lean:3210) */
-export function List_lengthTR<A>(as2: readonly A[]): bigint {
-  return List_lengthTRAux(as2, 0n);
-}
-
 /** Lean: `panic` (Init/Prelude.lean:3859) */
 export function panic<A>(inst: Inhabited<A>, msg: string): A {
   return rt.panic(msg, inst.default);

@@ -659,11 +659,7 @@ pub fn cluster_heartbeat_init_data_range_basic0_std_legacy_range_for_in_loop(ran
 
 /// Lean: `Examples.Raft.instBEqEntry.beq` (Examples/Raft.lean:38)
 pub fn inst_b_eq_entry_beq(x: Entry, x2: Entry) -> bool {
-    let term = x.term.clone();
-    let cmd = x.cmd;
-    let term2 = x2.term.clone();
-    let cmd2 = x2.cmd;
-    term == term2 && cmd == cmd2
+    x.term == x2.term && x.cmd == x2.cmd
 }
 
 /// Lean: `Examples.Raft.Msg.term` (Examples/Raft.lean:51)
@@ -732,8 +728,7 @@ pub fn node_last_index(n: Node) -> Nat {
 
 /// Lean: `Examples.Raft.Node.lastTerm` (Examples/Raft.lean:108)
 pub fn node_last_term(n: Node) -> Nat {
-    let x = n.log;
-    term_at(x.clone(), x.length())
+    term_at(n.log.clone(), n.log.length())
 }
 
 /// Lean: `Examples.Raft.Node.committed` (Examples/Raft.lean:110)
@@ -754,12 +749,11 @@ pub fn send(n: Node, dst: Nat, m: Msg) -> Packet {
 /// Lean: `Examples.Raft.appendFor` (Examples/Raft.lean:117)
 pub fn append_for(n: Node, peer: Nat) -> Packet {
     let prev = n.next_index.get_d(&peer, node_last_index(n.clone()) + 1) - 1;
-    let x8 = n.log.clone();
     send(n.clone(), peer, Msg::AppendEntries {
         term: n.current_term.clone(),
         prev_index: prev.clone(),
-        prev_term: term_at(x8.clone(), prev.clone()),
-        entries: x8.clone().extract(&prev, &x8.length()),
+        prev_term: term_at(n.log.clone(), prev.clone()),
+        entries: n.log.clone().extract(&prev, &n.log.length()),
         commit: n.commit_index.clone(),
     })
 }
@@ -771,26 +765,21 @@ pub fn replicate(n: Node) -> List<Packet> {
 
 /// Lean: `Examples.Raft.advanceCommit` (Examples/Raft.lean:125)
 pub fn advance_commit(n: Node) -> Node {
-    let x9 = n.peers.clone();
-    let stored = List::cons(node_last_index(n.clone()), x9.clone().map(|x3| n.match_index.get_d(&x3, Nat::from(0)))).merge_sort(|x1, x2| x2 <= x1);
+    let stored = List::cons(node_last_index(n.clone()), n.peers.clone().map(|x3| n.match_index.get_d(&x3, Nat::from(0)))).merge_sort(|x1, x2| x2 <= x1);
     let idx = list_get_d(stored, quorum(n.clone()) - 1, Nat::from(0));
     let x17 = n.commit_index < idx;
     let y = if x17 { term_at(n.log.clone(), idx.clone()) == n.current_term } else { x17 };
-    if y { Node { peers: x9, commit_index: idx, ..n } } else { n }
+    if y { Node { commit_index: idx, ..n } } else { n }
 }
 
 /// Lean: `Examples.Raft.becomeLeader` (Examples/Raft.lean:133)
 pub fn become_leader(n: Node) -> (Node, List<Packet>) {
-    let x6 = n.id.clone();
-    let x7 = n.peers.clone();
     let x21: Map<Nat, Nat> = Map::new();
     let n2 = Node {
-        id: x6.clone(),
-        peers: x7.clone(),
         role: Role::Leader,
-        leader: Some(x6.clone()),
-        next_index: x7.clone().fold(x21.clone(), |m, p| m.insert(p, node_last_index(n.clone()) + 1)),
-        match_index: x7.clone().fold(x21.clone(), |m2, p2| m2.insert(p2, Nat::from(0))),
+        leader: Some(n.id.clone()),
+        next_index: n.peers.clone().fold(x21.clone(), |m, p| m.insert(p, node_last_index(n.clone()) + 1)),
+        match_index: n.peers.clone().fold(x21.clone(), |m2, p2| m2.insert(p2, Nat::from(0))),
         ..n.clone()
     };
     (advance_commit(n2.clone()), replicate(n2))
@@ -798,28 +787,21 @@ pub fn become_leader(n: Node) -> (Node, List<Packet>) {
 
 /// Lean: `Examples.Raft.startElection` (Examples/Raft.lean:140)
 pub fn start_election(n: Node) -> (Node, List<Packet>) {
-    let x = n.id.clone();
-    let x2 = n.peers.clone();
     let x5 = &n.current_term + 1;
-    let x13 = List::cons(x.clone(), List::new());
+    let x13 = List::cons(n.id.clone(), List::new());
     let n2 = Node {
-        id: x.clone(),
-        peers: x2.clone(),
         current_term: x5.clone(),
-        voted_for: Some(x.clone()),
-        log: n.log,
+        voted_for: Some(n.id.clone()),
         role: Role::Candidate,
-        commit_index: n.commit_index,
         leader: None,
         heard: false,
         votes: x13.clone(),
-        next_index: n.next_index,
-        match_index: n.match_index,
+        ..n.clone()
     };
     if quorum(n2.clone()) <= x13.length() { become_leader(n2) } else {
         (
             n2.clone(),
-            x2.map(|p| send(n2.clone(), p, Msg::RequestVote {
+            n.peers.map(|p| send(n2.clone(), p, Msg::RequestVote {
                 term: x5.clone(),
                 last_index: node_last_index(n2.clone()),
                 last_term: node_last_term(n2.clone()),
@@ -850,41 +832,36 @@ pub fn on_request_vote(n: Node, src: Nat, term: Nat, last_index: Nat, last_term:
         let x4 = last_term == node_last_term(n.clone());
         if x4 { node_last_index(n.clone()) <= last_index } else { x4 }
     };
-    let x7 = n.voted_for.clone();
-    let y2 = match x7 {
+    let y2 = match n.voted_for.clone() {
         None => true,
         Some(val) => val == src,
     };
-    let x10 = n.current_term.clone();
-    let x11 = term == x10;
+    let x11 = term == n.current_term;
     let y4 = if x11 { y2 } else { x11 };
     let y3 = if y4 { y } else { y4 };
     let x13 = y3;
     if x13 {
         (
-            Node {
-                current_term: x10.clone(),
-                voted_for: Some(src.clone()),
-                heard: true,
-                ..n.clone()
-            },
-            List::cons(send(n, src, Msg::Vote { term: x10.clone(), granted: true }), List::new()),
+            Node { voted_for: Some(src.clone()), heard: true, ..n.clone() },
+            List::cons(send(n.clone(), src, Msg::Vote { term: n.current_term.clone(), granted: true }), List::new()),
         )
     } else {
-        (n.clone(), List::cons(send(n, src, Msg::Vote { term: x10, granted: x13 }), List::new()))
+        (
+            n.clone(),
+            List::cons(send(n.clone(), src, Msg::Vote { term: n.current_term.clone(), granted: x13 }), List::new()),
+        )
     }
 }
 
 /// Lean: `Examples.Raft.onVote` (Examples/Raft.lean:162)
 pub fn on_vote(n: Node, src: Nat, term: Nat, granted: bool) -> (Node, List<Packet>) {
-    let x = n.role;
-    let x3 = x == Role::Candidate;
+    let x3 = n.role == Role::Candidate;
     let y3 = if x3 { term == n.current_term } else { x3 };
     let y2 = if y3 { granted } else { y3 };
     let y = if y2 { !n.votes.contains(&src) } else { y2 };
     if y {
         let x21 = List::cons(src, n.votes.clone());
-        let n2 = Node { role: x, votes: x21.clone(), ..n };
+        let n2 = Node { votes: x21.clone(), ..n };
         if quorum(n2.clone()) <= x21.length() { become_leader(n2) } else { (n2, List::new()) }
     } else { (n, List::new()) }
 }
@@ -896,41 +873,19 @@ pub fn merge_entries(log: List<Entry>, prev: Nat, entries: List<Entry>) -> List<
 
 /// Lean: `Examples.Raft.onAppendEntries` (Examples/Raft.lean:179)
 pub fn on_append_entries(n: Node, src: Nat, term: Nat, prev_index: Nat, prev_term: Nat, entries: List<Entry>, commit: Nat) -> (Node, List<Packet>) {
-    let x = n.current_term.clone();
-    let x2 = term < x;
+    let x2 = term < n.current_term;
     if x2 {
         (
             n.clone(),
-            List::cons(send(n, src, Msg::AppendReply { term: x, success: false, index: Nat::from(0) }), List::new()),
+            List::cons(send(n.clone(), src, Msg::AppendReply { term: n.current_term.clone(), success: false, index: Nat::from(0) }), List::new()),
         )
     } else {
-        let x10 = n.id.clone();
-        let x11 = n.peers.clone();
-        let x12 = n.voted_for.clone();
-        let x13 = n.log.clone();
         let x14 = Role::Follower;
-        let x15 = n.commit_index.clone();
         let x16 = Some(src.clone());
-        let x18 = n.votes.clone();
-        let x19 = n.next_index.clone();
-        let x20 = n.match_index;
-        let n2 = Node {
-            id: x10.clone(),
-            peers: x11.clone(),
-            current_term: x.clone(),
-            voted_for: x12.clone(),
-            log: x13.clone(),
-            role: x14,
-            commit_index: x15.clone(),
-            leader: x16.clone(),
-            heard: true,
-            votes: x18.clone(),
-            next_index: x19.clone(),
-            match_index: x20.clone(),
-        };
+        let n2 = Node { role: x14, leader: x16.clone(), heard: true, ..n.clone() };
         let x21 = node_last_index(n2.clone());
         let y2 = if x21 < prev_index { true } else {
-            bne(inst_b_eq_of_decidable_eq(Arc::new(move |a: Nat, b: Nat| a == b)), term_at(x13.clone(), prev_index.clone()), prev_term)
+            bne(inst_b_eq_of_decidable_eq(Arc::new(move |a: Nat, b: Nat| a == b)), term_at(n.log.clone(), prev_index.clone()), prev_term)
         };
         let y = if y2 {
             let x29 = prev_index - 1;
@@ -938,63 +893,52 @@ pub fn on_append_entries(n: Node, src: Nat, term: Nat, prev_index: Nat, prev_ter
         } else {
             let last = &prev_index + entries.length();
             let y4 = if commit <= last { commit } else { last.clone() };
-            let y3 = if x15 <= y4 { y4 } else { x15 };
+            let y3 = if n.commit_index <= y4 { y4 } else { n.commit_index.clone() };
             let n3 = Node {
-                id: x10,
-                peers: x11,
-                current_term: x.clone(),
-                voted_for: x12,
-                log: merge_entries(x13, prev_index, entries),
+                log: merge_entries(n.log.clone(), prev_index, entries),
                 role: x14,
                 commit_index: y3,
                 leader: x16,
                 heard: true,
-                votes: x18,
-                next_index: x19,
-                match_index: x20,
+                ..n.clone()
             };
             return (
                 n3.clone(),
-                List::cons(send(n3, src, Msg::AppendReply { term: x, success: true, index: last }), List::new()),
+                List::cons(send(n3, src, Msg::AppendReply { term: n.current_term, success: true, index: last }), List::new()),
             );
         };
         (
             n2.clone(),
-            List::cons(send(n2, src, Msg::AppendReply { term: x, success: x2, index: y }), List::new()),
+            List::cons(send(n2, src, Msg::AppendReply { term: n.current_term, success: x2, index: y }), List::new()),
         )
     }
 }
 
 /// Lean: `Examples.Raft.onAppendReply` (Examples/Raft.lean:192)
 pub fn on_append_reply(n: Node, src: Nat, term: Nat, success: bool, index: Nat) -> (Node, List<Packet>) {
-    let x2 = n.role;
-    let x4 = bne(inst_b_eq_role(), x2, Role::Leader);
+    let x4 = bne(inst_b_eq_role(), n.role, Role::Leader);
     let y = if x4 { x4 } else {
         bne(inst_b_eq_of_decidable_eq(Arc::new(move |a: Nat, b: Nat| a == b)), term, n.current_term.clone())
     };
     if y { (n, List::new()) } else if success {
-        let x24 = n.next_index.clone();
-        let x26 = x24.get_d(&src, Nat::from(1));
+        let x26 = n.next_index.get_d(&src, Nat::from(1));
         let x27 = &index + 1;
         let y2 = if x26 <= x27 { x27 } else { x26 };
-        let x30 = n.match_index.clone();
-        let x32 = x30.get_d(&src, Nat::from(0));
+        let x32 = n.match_index.get_d(&src, Nat::from(0));
         let y3 = if x32 <= index { index } else { x32 };
         let n2 = Node {
-            role: x2,
-            next_index: x24.insert(src.clone(), y2),
-            match_index: x30.insert(src.clone(), y3),
+            next_index: n.next_index.insert(src.clone(), y2),
+            match_index: n.match_index.insert(src.clone(), y3),
             ..n
         };
         (advance_commit(n2), List::new())
     } else {
-        let x39 = n.next_index.clone();
-        let next2 = x39.get_d(&src, Nat::from(1));
+        let next2 = n.next_index.get_d(&src, Nat::from(1));
         let x50 = next2 - 1;
         let x51 = index + 1;
         let y5 = if x50 <= x51 { x50 } else { x51 };
         let y4 = if 1 <= y5 { y5 } else { Nat::from(1) };
-        let n3 = Node { role: x2, next_index: x39.insert(src.clone(), y4), ..n };
+        let n3 = Node { next_index: n.next_index.insert(src.clone(), y4), ..n };
         (n3.clone(), List::cons(append_for(n3, src), List::new()))
     }
 }
@@ -1003,35 +947,29 @@ pub fn on_append_reply(n: Node, src: Nat, term: Nat, success: bool, index: Nat) 
 pub fn step(n: Node, x: Event) -> (Node, List<Packet>) {
     match x {
         Event::ElectionTimeout => {
-            let x3 = n.role;
-            let x7 = x3 == Role::Leader;
-            if x7 { (n, List::new()) } else if n.heard { (Node { role: x3, heard: x7, ..n }, List::new()) } else { start_election(n) }
+            let x7 = n.role == Role::Leader;
+            if x7 { (n, List::new()) } else if n.heard { (Node { heard: x7, ..n }, List::new()) } else { start_election(n) }
         }
         Event::Heartbeat => {
             if n.role == Role::Leader { (n.clone(), replicate(n)) } else { (n, List::new()) }
         }
         Event::ClientRequest { cmd } => {
-            let x35 = n.role;
-            if bne(inst_b_eq_role(), x35, Role::Leader) { (n, List::new()) } else {
-                let x44 = n.current_term.clone();
+            if bne(inst_b_eq_role(), n.role, Role::Leader) { (n, List::new()) } else {
                 let n2 = advance_commit(Node {
-                    current_term: x44.clone(),
-                    log: n.log.push(Entry { term: x44.clone(), cmd }),
-                    role: x35,
+                    log: n.log.push(Entry { term: n.current_term.clone(), cmd }),
+                    current_term: n.current_term.clone(),
                     ..n
                 });
                 (n2.clone(), replicate(n2))
             }
         }
         Event::Recv { p } => {
-            let src = p.src.clone();
-            let msg = p.msg;
-            let n3 = observe_term(n, msg_term(msg.clone()));
-            match msg {
-                Msg::RequestVote { term, last_index, last_term } => on_request_vote(n3, src, term, last_index, last_term),
-                Msg::Vote { term: term2, granted } => on_vote(n3, src, term2, granted),
-                Msg::AppendEntries { term: term3, prev_index, prev_term, entries, commit } => on_append_entries(n3, src, term3, prev_index, prev_term, entries, commit),
-                Msg::AppendReply { term: term4, success, index } => on_append_reply(n3, src, term4, success, index),
+            let n3 = observe_term(n, msg_term(p.msg.clone()));
+            match p.msg.clone() {
+                Msg::RequestVote { term, last_index, last_term } => on_request_vote(n3, p.src, term, last_index, last_term),
+                Msg::Vote { term: term2, granted } => on_vote(n3, p.src, term2, granted),
+                Msg::AppendEntries { term: term3, prev_index, prev_term, entries, commit } => on_append_entries(n3, p.src, term3, prev_index, prev_term, entries, commit),
+                Msg::AppendReply { term: term4, success, index } => on_append_reply(n3, p.src, term4, success, index),
             }
         }
     }
@@ -1062,12 +1000,9 @@ pub fn cluster_observe(c: Cluster, before: Node, after: Node) -> Cluster {
         }
     } else { x4 };
     let y2 = if y {
-        let x32 = c.committed.clone();
-        let x34 = c.complete;
-        let y3 = if x34 { is_prefix(x32.clone(), after.log.clone()) } else { x34 };
+        let y3 = if c.complete { is_prefix(c.committed.clone(), after.log.clone()) } else { c.complete };
         Cluster {
             elections: List::cons((after.current_term.clone(), after.id.clone()), c.elections),
-            committed: x32,
             complete: y3,
             ..c
         }
@@ -1082,14 +1017,11 @@ pub fn cluster_observe(c: Cluster, before: Node, after: Node) -> Cluster {
 
 /// Lean: `Examples.Raft.Cluster.apply` (Examples/Raft.lean:282)
 pub fn cluster_apply(c: Cluster, i: Nat, e: Event) -> Cluster {
-    let x = c.nodes.clone();
-    if i < x.length() {
-        let x4 = x.at(&i);
+    if i < c.nodes.length() {
+        let x4 = c.nodes.at(&i);
         let x5 = step(x4.clone(), e);
-        let fst = x5.0.clone();
-        let snd = x5.1;
-        let x6 = cluster_observe(c.clone(), x4, fst.clone());
-        Cluster { nodes: c.nodes.set(&i, fst), inflight: c.inflight.append(snd), ..x6 }
+        let x6 = cluster_observe(c.clone(), x4, x5.0.clone());
+        Cluster { nodes: c.nodes.set(&i, x5.0), inflight: c.inflight.append(x5.1), ..x6 }
     } else { c }
 }
 
@@ -1125,9 +1057,8 @@ pub fn cluster_request(c: Cluster, start: Nat) -> Cluster {
     match x10 {
         None => c,
         Some(val) => {
-            let x14 = c.requests.clone();
-            let x18 = cluster_apply(c, (start + val) % n, Event::ClientRequest { cmd: String::from("c") + &x14.to_string() });
-            Cluster { requests: x14 + 1, ..x18 }
+            let x18 = cluster_apply(c.clone(), (start + val) % n, Event::ClientRequest { cmd: String::from("c") + &c.requests.to_string() });
+            Cluster { requests: c.requests + 1, ..x18 }
         }
     }
 }
@@ -1146,73 +1077,23 @@ pub fn cluster_tick(cfg: Config, c: Cluster) -> Cluster {
     let r1 = Nat::from(s1 >> 33) % 100;
     let r2 = Nat::from(s2 >> 33);
     let r3 = Nat::from(s3 >> 33);
-    let x12 = c.nodes.clone();
-    let x13 = c.inflight.clone();
-    let x14 = c.side.clone();
-    let x15 = c.heal_at.clone();
     let x22 = &c.steps + 1;
-    let x23 = c.delivered.clone();
-    let x24 = c.dropped.clone();
-    let x25 = c.duplicated.clone();
-    let x26 = c.crashes.clone();
-    let x27 = c.partitions.clone();
-    let x28 = c.requests.clone();
-    let x29 = c.elections.clone();
-    let x30 = c.committed.clone();
-    let x31 = c.safe;
-    let x32 = c.complete;
-    let c2 = Cluster {
-        nodes: x12.clone(),
-        inflight: x13.clone(),
-        seed: s3,
-        side: x14.clone(),
-        heal_at: x15.clone(),
-        steps: x22.clone(),
-        delivered: x23.clone(),
-        dropped: x24.clone(),
-        duplicated: x25.clone(),
-        crashes: x26.clone(),
-        partitions: x27.clone(),
-        requests: x28.clone(),
-        elections: x29.clone(),
-        committed: x30.clone(),
-        safe: x31,
-        complete: x32,
-    };
-    let y = if x15 == x22 {
-        Cluster {
-            nodes: x12,
-            inflight: x13,
-            seed: s3,
-            side: x14.map(|_x| false),
-            heal_at: x15,
-            steps: x22,
-            delivered: x23,
-            dropped: x24,
-            duplicated: x25,
-            crashes: x26,
-            partitions: x27,
-            requests: x28,
-            elections: x29,
-            committed: x30,
-            safe: x31,
-            complete: x32,
-        }
+    let c2 = Cluster { seed: s3, steps: x22.clone(), ..c.clone() };
+    let y = if c.heal_at == x22 {
+        Cluster { seed: s3, side: c.side.map(|_x| false), steps: x22, ..c }
     } else { c2 };
-    let x38 = cfg.size.clone();
-    let node = &r2 % &x38;
-    let t1 = cfg.timeout_pct.clone();
-    let t2 = &t1 + &cfg.heartbeat_pct;
+    let node = &r2 % &cfg.size;
+    let t2 = &cfg.timeout_pct + &cfg.heartbeat_pct;
     let t3 = &t2 + &cfg.client_pct;
     let t4 = &t3 + &cfg.crash_pct;
     let t5 = &t4 + &cfg.partition_pct;
-    if r1 < t1 { cluster_apply(y, node, Event::ElectionTimeout) } else if r1 < t2 { cluster_heartbeat(y) } else if r1 < t3 { cluster_request(y, r2) } else if r1 < t4 {
+    if r1 < cfg.timeout_pct { cluster_apply(y, node, Event::ElectionTimeout) } else if r1 < t2 { cluster_heartbeat(y) } else if r1 < t3 { cluster_request(y, r2) } else if r1 < t4 {
         Cluster { nodes: y.nodes.modify(&node, node_restart), crashes: y.crashes + 1, ..y }
     } else if r1 < t5 {
         let x72 = y.steps.clone();
         if x72 < y.heal_at { y } else {
             Cluster {
-                side: List::range(&x38).map(|i| (&r3 >> i) % 2 == 1),
+                side: List::range(&cfg.size).map(|i| (&r3 >> i) % 2 == 1),
                 heal_at: &x72 + 20 + &r3 % 80,
                 steps: x72.clone(),
                 partitions: y.partitions + 1,
@@ -1225,14 +1106,13 @@ pub fn cluster_tick(cfg: Config, c: Cluster) -> Cluster {
             let i2 = r2 % x98.length();
             let p = x98.get_d(&i2, inst_inhabited_packet().default);
             let r = r3 % 100;
-            let x102 = cfg.drop_pct.clone();
-            let y2 = if r < x102 { true } else {
+            let y2 = if r < cfg.drop_pct { true } else {
                 let x106 = y.side.clone();
                 bne(inst_b_eq_of_decidable_eq(Arc::new(move |a: bool, b: bool| a == b)), x106.get_d(&p.src, x4.default), x106.get_d(&p.dst, x4.default))
             };
             if y2 {
                 Cluster { inflight: x98.erase_idx_bang(&i2), dropped: y.dropped + 1, ..y }
-            } else if r < x102 + cfg.dup_pct {
+            } else if r < cfg.drop_pct + cfg.dup_pct {
                 let x136 = cluster_apply(y.clone(), p.dst.clone(), Event::Recv { p: p.clone() });
                 Cluster { delivered: y.delivered + 1, duplicated: y.duplicated + 1, ..x136 }
             } else {
@@ -1310,14 +1190,13 @@ pub fn cluster_log_matching(c: Cluster) -> bool {
 
 /// Lean: `Examples.Raft.Cluster.stateMachineSafety` (Examples/Raft.lean:371)
 pub fn cluster_state_machine_safety(c: Cluster) -> bool {
-    let x = c.safe;
-    if x {
+    if c.safe {
         let x2 = c.nodes;
         x2.all(|a| x2.all(|b| {
             let x5 = is_prefix(node_committed(a.clone()), node_committed(b.clone()));
             if x5 { x5 } else { is_prefix(node_committed(b), node_committed(a.clone())) }
         }))
-    } else { x }
+    } else { c.safe }
 }
 
 /// Lean: `Examples.Raft.Cluster.leaderCompleteness` (Examples/Raft.lean:376)

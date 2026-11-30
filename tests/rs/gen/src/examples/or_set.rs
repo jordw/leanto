@@ -212,8 +212,10 @@ impl Op {
 
 /// Lean: `Examples.ORSet.State.remove` (Examples/ORSet.lean:52)
 pub fn state_remove(s: State, e: String) -> State {
-    let x4 = s.adds.clone();
-    State { adds: x4.clone(), removed: s.removed.union(&x4.clone().set_filter(|x| x.0 == e)) }
+    State {
+        adds: s.adds.clone(),
+        removed: s.removed.union(&s.adds.clone().set_filter(|x| x.0 == e)),
+    }
 }
 
 /// Lean: `Examples.ORSet.State.merge` (Examples/ORSet.lean:56)
@@ -242,15 +244,12 @@ pub fn replica_init(id: Nat) -> Replica {
 
 /// Lean: `Examples.ORSet.Replica.add` (Examples/ORSet.lean:68)
 pub fn replica_add(r: Replica, e: String) -> Replica {
-    let x = r.id.clone();
-    let x2 = r.clock.clone();
-    let x5 = r.state;
     Replica {
-        id: x.clone(),
-        clock: &x2 + 1,
+        id: r.id.clone(),
+        clock: &r.clock + 1,
         state: State {
-            adds: x5.adds.insert((e, Tag { replica: x.clone(), counter: x2.clone() }), ()),
-            removed: x5.removed,
+            adds: r.state.adds.insert((e, Tag { replica: r.id.clone(), counter: r.clock.clone() }), ()),
+            removed: r.state.removed,
         },
     }
 }

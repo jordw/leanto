@@ -30,7 +30,7 @@ module Examples
               n2 = Leanto::Rt.stack_top(n_stack)
               n_stack = Leanto::Rt.stack_pop(n_stack)
               r2 = result
-              result = Init::Data::List::Basic.list_append_tr(r2, [Leanto::Rt.char_of_nat(48 + Leanto::Rt.nat_mod(n2, 10)), *[]])
+              result = r2 + [Leanto::Rt.char_of_nat(48 + Leanto::Rt.nat_mod(n2, 10)), *[]]
               next
             end
           end
@@ -62,7 +62,7 @@ module Examples
               x42 = Leanto::Rt.stack_top(x4_stack)
               x4_stack = Leanto::Rt.stack_pop(x4_stack)
               r2 = result
-              result = Init::Data::List::Basic.list_append_tr(r2, [",", *ds2.drop(x42)])
+              result = r2 + [",", *ds2.drop(x42)]
               next
             end
           end
@@ -91,7 +91,7 @@ module Examples
       else
         y2 = digits(x7)
       end
-      y + "$" + Init::Data::List::Basic.list_append_tr(group_thousands(digits(Leanto::Rt.nat_div(n, 100))), [".", *y2]).join
+      y + "$" + (group_thousands(digits(Leanto::Rt.nat_div(n, 100))) + [".", *y2]).join
     end
 
     # Lean: `Examples.Money.digitsValue` (Examples/Money.lean:39)

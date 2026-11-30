@@ -20,6 +20,7 @@ fixtures/regress.py
 fixtures/semantics.py
 fixtures/spike.py
 fixtures/unused_param.py
+fixtures/updates.py
 init/__init__.py
 init/core.py
 init/data/__init__.py

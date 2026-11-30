@@ -7,6 +7,33 @@ written: before 2026-11-28 the test inputs (Spike, Lib, Classes, Numbers,
 Collections, Regress, Edge, EdgeClosures, Unsupported) lived in `Examples/`
 and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
 
+- **Two quadratic updates (2026-11-30).** Measured on a state structure
+  updated in a loop (now Fixtures/Updates.lean): Rust release, 2,000 /
+  4,000 / 8,000 / 16,000 steps.
+  - **`acc ++ [x]` went through Lean's `List.appendTR`** in every language.
+    Lean's compiler replaces `List.append` by its tail-recursive version
+    (`@[csimp] List.append_eq_appendTR`), which the prims table did not
+    list, so it was translated through its definition (`List_reverseAux`,
+    `List_appendTR` in a generated Init/Data/List/Basic file), rebuilding the
+    list each step: Rust 9 / 39 / 156 / 644 ms, TS 8.4 s at 2,000 and 48 s at
+    4,000. The prims table now maps the tail-recursive versions of the list
+    functions it maps (`appendTR`, `lengthTR`, `mapTR`, `filterTR`, `takeTR`,
+    `replicateTR`, `zipWithTR`, `eraseIdxTR`, `mergeSortTR`): Rust under
+    1 ms at 16,000, TS 8 / 11 / 50 / 287 ms (a JS array append still copies).
+    It also removes those helpers and their files from the output.
+  - **Rust copied a map updated through a field.** `{ t with claims :=
+    t.claims.insert k v }` after a `t.claims.contains k` check bound `let x =
+    t.claims.clone()` first: `t` still held the map, so the copy-on-write
+    insert (`Arc::make_mut`) copied all of it, every step: 32 / 147 / 670 /
+    3,020 ms. The Rust backend now uses a field path in place of a variable
+    bound to it (`inlineProjections`), so the ownership analysis borrows
+    `t.claims` for the check and moves it out of `t` for the insert: 0 / 0 /
+    1 / 3 ms. Nested updates (`{ o with inner := { o.inner with … } }`),
+    `Option` and `Array` fields move the same way. Garbage-collected targets
+    still copy a map on every insert (TS 6.5 s for 16,000), as before.
+  - tests/rs/tests/updates.rs times 50,000 steps of each shape (bound 10 s;
+    milliseconds now, minutes before); tests/ts/updates.test.ts times 3,000
+    appends.
 - **Deep recursion (2026-11-30).** Generated code crashed where Lean did not:
   a function recursing once per element with work left after the call
   (`d + luhnSum ds`, `x :: f xs`) became host recursion, and Python stops at

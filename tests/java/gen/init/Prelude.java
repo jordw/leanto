@@ -106,25 +106,6 @@ public final class Prelude {
     }
   }
 
-  /** Lean: `List.lengthTRAux` (Init/Prelude.lean:3205) */
-  public static <A> BigInteger List_lengthTRAux(List<A> x, BigInteger x2) {
-    int i = 0;
-    while (true) {
-      if (i >= x.size()) {
-        return x2;
-      } else {
-        i = i + 1;
-        x2 = x2.add(BigInteger.ONE);
-        continue;
-      }
-    }
-  }
-
-  /** Lean: `List.lengthTR` (Init/Prelude.lean:3210) */
-  public static <A> BigInteger List_lengthTR(List<A> as2) {
-    return List_lengthTRAux(as2, BigInteger.ZERO);
-  }
-
   /** Lean: `panic` (Init/Prelude.lean:3859) */
   public static <A> A panic(Inhabited<A> inst, String msg) {
     return Rt.panic(msg, inst.default_());

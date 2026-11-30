@@ -243,11 +243,7 @@ pub fn inst_decidable_eq_pt(x: Pt, x2: Pt) -> bool {
 
 /// Lean: `Fixtures.Regress.instDecidableEqPt.decEq` (Fixtures/Regress.lean:64)
 pub fn inst_decidable_eq_pt_dec_eq(x: Pt, x2: Pt) -> bool {
-    let x3 = x.x.clone();
-    let y = x.y;
-    let x4 = x2.x.clone();
-    let y2 = x2.y;
-    if x3 == x4 { y == y2 } else { false }
+    if x.x == x2.x { x.y == x2.y } else { false }
 }
 
 /// Lean: `Fixtures.Regress.sameList` (Fixtures/Regress.lean:66)

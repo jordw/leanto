@@ -48,9 +48,7 @@ pub fn inst_b_eq_money() -> BEq<Money> {
 
 /// Lean: `Fixtures.Classes.instBEqMoney.beq` (Fixtures/Classes.lean:10)
 pub fn inst_b_eq_money_beq(x: Money, x2: Money) -> bool {
-    let cents = x.cents;
-    let cents2 = x2.cents;
-    cents == cents2
+    x.cents == x2.cents
 }
 
 /// Lean: `Fixtures.Classes.sameAmount` (Fixtures/Classes.lean:12)

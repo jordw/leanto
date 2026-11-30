@@ -9,6 +9,7 @@ import Fixtures.Semantics
 import Fixtures.Deep
 import Fixtures.Bounded
 import Fixtures.Cases
+import Fixtures.Updates
 import Fixtures.UnusedParam
 
 /-!

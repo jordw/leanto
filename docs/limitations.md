@@ -31,8 +31,10 @@ still use the host's stack; recursion with one call per step does not), and
 JSON codecs outside TypeScript and Rust. `Float`, `IO` and `partial`
 definitions are excluded on purpose: effects belong in your app.
 
-Performance: append-heavy loops can be quadratic in the garbage-collected
-targets (Rust's copy-on-write lists avoid this). The full list is in
+Performance: a loop that appends to a list, or inserts into a map, one
+element at a time is quadratic in the garbage-collected targets, where each
+update copies the array or map (Rust's copy-on-write lists and maps update
+in place, including fields of a structure). The full list is in
 [findings.md](findings.md).
 
 Also not yet: published runtime packages (each runtime is a file written

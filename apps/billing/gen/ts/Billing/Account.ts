@@ -7,7 +7,6 @@ import { type Period, type Plan, instBEqPlan_beq, instInhabitedPeriod_default, i
 import { bne } from "../Init/Core.ts";
 import { Nat_cast } from "../Init/Data/Cast.ts";
 import { instNatCastInt } from "../Init/Data/Int/Basic.ts";
-import { List_appendTR } from "../Init/Data/List/Basic.ts";
 import { List_getD } from "../Init/Data/List/BasicAux.ts";
 
 export type Status = "trialing" | "active" | "pastDue" | "canceled";
@@ -138,7 +137,7 @@ export function issue(a: Account, lines: readonly Line[], useCoupon: boolean): r
       }
     }
   }
-  const a2: Account = { ...a, credit: snd, sub: y2, invoices: List_appendTR(a.invoices, [fst]), nextNumber: a.nextNumber + 1n };
+  const a2: Account = { ...a, credit: snd, sub: y2, invoices: [...a.invoices, ...[fst]], nextNumber: a.nextNumber + 1n };
   const x53 = fst.amountDue;
   if (0n < x53) {
     return [a2, [{ tag: "charge", invoice: fst.number, amount: x53 }]] as const;
@@ -205,7 +204,7 @@ export function renew(a: Account, acts: readonly Action[], x: bigint): readonly 
         const x14 = s.cancelAtPeriodEnd;
         if (x14) {
           const x20 = s.plan;
-          return [{ ...a, sub: { ...s, plan: x20, status: x5, cancelAtPeriodEnd: x14 } }, List_appendTR(acts, [{ tag: "notify", message: "Your " + x20.name + " subscription has ended." }])] as const;
+          return [{ ...a, sub: { ...s, plan: x20, status: x5, cancelAtPeriodEnd: x14 } }, [...acts, ...[{ tag: "notify", message: "Your " + x20.name + " subscription has ended." }]]] as const;
         } else {
           const x45 = x4 === "trialing";
           let y2: bigint;
@@ -227,7 +226,7 @@ export function renew(a: Account, acts: readonly Action[], x: bigint): readonly 
           const x80 = issue(a2, [{ kind: "period", description: seatsText(x51, x60) + ", " + Period_describe(period), amount: Nat_cast(instNatCastInt(), price(x51, x60)) }], true);
           const fst = x80[0];
           const snd = x80[1];
-          [a, acts, x] = [fst, List_appendTR(acts, snd), n];
+          [a, acts, x] = [fst, [...acts, ...snd], n];
           continue;
         }
       }
@@ -357,7 +356,7 @@ export function step(a: Account, e: Event): rt.Except<string, readonly [Account,
         const x54 = retry_(fst);
         const fst2 = x54[0];
         const snd2 = x54[1];
-        return { ok: [fst2, List_appendTR(snd, snd2)] as const };
+        return { ok: [fst2, [...snd, ...snd2]] as const };
       }
     }
     case "changePlan": {

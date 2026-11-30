@@ -6,7 +6,6 @@ from dataclasses import dataclass, replace
 
 from .. import leanto_rt as rt
 from ..init.core import bne
-from ..init.data.list.basic import list_append_tr
 from ..init.prelude import BEq, Inhabited
 
 
@@ -458,7 +457,7 @@ def cluster_apply(c: Cluster, i: int, e: Event) -> Cluster:
         x5 = step(x[i], e)
         fst = x5[0]
         snd = x5[1]
-        return replace(c, nodes=rt.array_set(c.nodes, i, fst), inflight=list_append_tr(c.inflight, snd))
+        return replace(c, nodes=rt.array_set(c.nodes, i, fst), inflight=c.inflight + snd)
     else:
         return c
 

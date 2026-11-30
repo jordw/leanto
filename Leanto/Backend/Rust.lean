@@ -452,6 +452,59 @@ partial def assignTargets (b : List Stmt) (acc : VSet := {}) : VSet :=
     | .loop b => assignTargets b acc
     | _ => acc
 
+mutual
+/-- Variables referenced inside closures in an expression. -/
+partial def lamRefsE (acc : VSet) : Expr → VSet
+  | .lambda _ _ b => refsB acc b
+  | .call _ as | .prim _ as => as.foldl lamRefsE acc
+  | .apply f as => as.foldl lamRefsE (lamRefsE acc f)
+  | .field e _ => lamRefsE acc e
+  | .construct _ _ as => as.foldl (fun a (_, e) => lamRefsE a e) acc
+  | _ => acc
+
+partial def lamRefsB (acc : VSet) (b : List Stmt) : VSet :=
+  b.foldl (init := acc) fun acc st => match st with
+    | .let_ _ _ e | .var_ _ _ e | .return_ e => lamRefsE acc e
+    | .assign ts => ts.foldl (fun a (_, e) => lamRefsE a e) acc
+    | .match_ sc _ arms d =>
+      let acc := arms.foldl (fun a arm => match arm with | .mk _ _ b => lamRefsB a b) (lamRefsE acc sc)
+      match d with | some b => lamRefsB acc b | none => acc
+    | .if_ c t e => lamRefsB (lamRefsB (lamRefsE acc c) t) e
+    | .loop b => lamRefsB acc b
+    | _ => acc
+end
+
+/-- The `let x := t.f` (a field path of a variable) in `b`, outside closures. -/
+partial def projLets (b : List Stmt) (acc : Std.HashMap String String := {}) :
+    Std.HashMap String String :=
+  b.foldl (init := acc) fun acc st => match st with
+    | .let_ n _ e => match pathOf? e with
+      | some (r, _ :: _) => acc.insert n r
+      | _ => acc
+    | .match_ _ _ arms d =>
+      let acc := arms.foldl (fun a arm => match arm with | .mk _ _ b => projLets b a) acc
+      match d with | some b => projLets b acc | none => acc
+    | .if_ _ t e => projLets e (projLets t acc)
+    | .loop b => projLets b acc
+    | _ => acc
+
+/-- Use a field path in place of the variable bound to it (`let x := t.f`),
+so that the ownership analysis sees the path itself: `t.f` can then be
+borrowed where it is only read and moved out of `t` at its last use. Bound
+to its own variable, the field was cloned while `t` was still live, so an
+update of it (`t.f.insert k v`, copy-on-write) always copied the whole map
+or list: quadratic for a structure updated in a loop. Locals are unique
+(`uniqueLocals`); a path whose variable is assigned, or a variable used
+inside a closure (which would then capture all of `t`), stays as it is. -/
+def inlineProjections (b : List Stmt) : List Stmt :=
+  let cands := projLets b
+  if cands.isEmpty then b else
+  let assigned := assignTargets b
+  let inLam := lamRefsB {} b
+  let inl : Std.HashSet String := cands.fold (init := {}) fun acc n r =>
+    if assigned.contains r || assigned.contains n || inLam.contains n then acc else acc.insert n
+  if inl.isEmpty then b else IR.substBlock inl {} b
+
 /-- Variables assigned inside a loop in `b`. -/
 partial def loopAssigned (b : List Stmt) (acc : VSet := {}) : VSet :=
   b.foldl (init := acc) fun acc st => match st with
@@ -1004,6 +1057,20 @@ partial def applyP (f : Expr) (as : List Expr) : PM (String × Nat) := do
     | _ => do pure s!"({← pl f 0})"
   return (s!"{callee}({", ".intercalate args})", 19)
 
+/-- Whether `e`, annotated by the ownership analysis, moves a path of `x`
+(a read of `x…` not wrapped in `&keep`). -/
+partial def movesFrom (x : String) (e : Expr) : Bool :=
+  match e with
+  | .prim "&keep" [_] | .prim "&lam" _ => false
+  | _ => match pathOf? e with
+    | some (y, _) => y == x
+    | none => match e with
+      | .call _ as | .prim _ as => as.any (movesFrom x)
+      | .apply f as => movesFrom x f || as.any (movesFrom x)
+      | .field e _ => movesFrom x e
+      | .construct _ _ as => as.any fun (_, e) => movesFrom x e
+      | _ => false
+
 /-- A field initialiser, shortened to `f` when the value is the local `f`. -/
 partial def fieldInit (n : String) (e : Expr) (t : Option Ty) (boxed : Bool := false) : PM String := do
   let s ← argStr e t
@@ -1069,6 +1136,19 @@ partial def constructP (t : Name) (c : String) (fs : List (String × Expr)) (exp
             | none => pure false
           | _ => pure true
         let xid ← localId x
+        -- another field moved out of `x` (`log: x.log.push(e)`): `x` is
+        -- partly moved, so it cannot be cloned whole; the copied fields
+        -- that must be clones are written out and the rest moves as `..x`
+        if !clean && rest.any (fun (_, e) => movesFrom x e) then
+          let explicit ← copied.filterM fun (_, e) => do
+            match e with
+            | .prim "&keep" [p] => match ← typeOf p with
+              | some ty => return !(← isCopy ty)
+              | none => return true
+            | _ => return false
+          let rest := rest ++ explicit
+          structLit tn (rest.map fun (n, e) => do fieldInit n e (fty n) (← isBoxed t "" n)) (some xid)
+        else
         let base := if clean then xid else s!"{xid}.clone()"
         if rest.isEmpty then return (base, 19)
         structLit tn (rest.map fun (n, e) => do fieldInit n e (fty n) (← isBoxed t "" n)) (some base)
@@ -2050,7 +2130,7 @@ def markRecursionOnly (f : FnDecl) : FnDecl :=
 def fnDecl (f : FnDecl) : PM String := do
   -- `N` and `n` are both `n` in Rust
   let f := markRecursionOnly (f.uniqueLocals (localIdent (← read).fnIdents))
-  let body0 := normB f.body
+  let body0 := normB (inlineProjections f.body)
   let cl := localClosures body0
   let (_, body) := liveBlock { cl } body0 {} {}
   let env0 := f.params.foldl (fun m (n, t) => m.insert n t) {}

@@ -10,7 +10,6 @@ require_relative "../billing/plan"
 require_relative "../init/core"
 require_relative "../init/data/cast"
 require_relative "../init/data/int/basic"
-require_relative "../init/data/list/basic"
 require_relative "../init/data/list/basic_aux"
 
 module Billing
@@ -117,7 +116,7 @@ module Billing
           end
         end
       end
-      a2 = a.with(credit: snd, sub: y2, invoices: Init::Data::List::Basic.list_append_tr(a.invoices, [fst, *[]]), next_number: a.next_number + 1)
+      a2 = a.with(credit: snd, sub: y2, invoices: a.invoices + [fst, *[]], next_number: a.next_number + 1)
       x53 = fst.amount_due
       if 0 < x53
         [a2, [Action::Charge.new(invoice: fst.number, amount: x53), *[]]]
@@ -181,7 +180,7 @@ module Billing
             x14 = s.cancel_at_period_end
             if x14
               x20 = s.plan
-              return [a.with(sub: s.with(plan: x20, status: x5, cancel_at_period_end: x14)), Init::Data::List::Basic.list_append_tr(acts, [Action::Notify.new(message: "Your " + x20.name + " subscription has ended."), *[]])]
+              return [a.with(sub: s.with(plan: x20, status: x5, cancel_at_period_end: x14)), acts + [Action::Notify.new(message: "Your " + x20.name + " subscription has ended."), *[]]]
             else
               x45 = x4 == :trialing
               if x45
@@ -201,7 +200,7 @@ module Billing
               x80 = issue(a2, [Billing::Invoice::Line.new(kind: :period, description: seats_text(x51, x60) + ", " + period_describe(period), amount: Init::Data::Cast.nat_cast(Init::Data::Int::Basic.inst_nat_cast_int(), Billing::Plan.price(x51, x60))), *[]], true)
               fst = x80[0]
               snd = x80[1]
-              a, acts, x = fst, Init::Data::List::Basic.list_append_tr(acts, snd), n
+              a, acts, x = fst, acts + snd, n
               next
             end
           end
@@ -329,7 +328,7 @@ module Billing
           x54 = retry_(fst)
           fst2 = x54[0]
           snd2 = x54[1]
-          Leanto::Rt::Ok.new([fst2, Init::Data::List::Basic.list_append_tr(snd, snd2)])
+          Leanto::Rt::Ok.new([fst2, snd + snd2])
         end
       when Event::ChangePlan
         plan = e.plan

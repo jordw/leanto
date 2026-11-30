@@ -3,7 +3,6 @@ import * as rt from "../runtime.ts";
 import { type BEq } from "../Init/Prelude.ts";
 import { Nat_cast } from "../Init/Data/Cast.ts";
 import { instNatCastInt } from "../Init/Data/Int/Basic.ts";
-import { List_appendTR } from "../Init/Data/List/Basic.ts";
 
 export type Currency = "usd" | "eur" | "gbp";
 
@@ -73,9 +72,9 @@ export function groupDigits(s: string): string {
       y = x3;
     }
     if (y) {
-      return List_appendTR(acc, [",", fst]);
+      return [...acc, ...[",", fst]];
     } else {
-      return List_appendTR(acc, [fst]);
+      return [...acc, ...[fst]];
     }
   }, []).join("");
 }

@@ -3,12 +3,11 @@
 use std::sync::Arc;
 use crate::rt::{self, Int, List, Map, Nat};
 use crate::init::core::{bne, inst_b_eq_option_beq};
-use crate::init::prelude::{inst_b_eq_of_decidable_eq, inst_inhabited_list, inst_inhabited_nat, list_beq, list_length_tr, panic};
+use crate::init::prelude::{inst_b_eq_of_decidable_eq, inst_inhabited_list, inst_inhabited_nat, list_beq, panic};
 use crate::init::util::panic_with_pos_with_decl;
 use crate::init::data::cast::nat_cast;
 use crate::init::data::char::basic::{char_inst_inhabited, char_is_alpha, char_is_alphanum, char_is_digit, char_is_lower, char_is_upper, char_is_whitespace, char_to_lower, char_to_upper};
 use crate::init::data::int::basic::{inst_nat_cast_int, int_inst_inhabited};
-use crate::init::data::list::basic::list_append_tr;
 use crate::init::data::list::basic_aux::{list_get_last_, list_head_};
 use crate::init::data::option::basic_aux::option_get_;
 use crate::init::data::string::bootstrap::string_inst_inhabited;
@@ -196,7 +195,7 @@ pub fn self_refs_for_in_loop(_as2: List<Nat>, as_: List<Nat>, b: List<Arc<dyn Fn
     if as_.is_empty() { b } else {
         let head = as_[0].clone();
         let tail = as_.skip(1);
-        self_refs_for_in_loop(_as2, tail, List::cons({ let b = b.clone(); Arc::new(move |y: Nat| y + &head * list_length_tr(self_refs_map_tr_loop(b.clone(), List::new()))) as Arc<dyn Fn(Nat) -> Nat> }, b.clone()))
+        self_refs_for_in_loop(_as2, tail, List::cons({ let b = b.clone(); Arc::new(move |y: Nat| y + &head * self_refs_map_tr_loop(b.clone(), List::new()).length()) as Arc<dyn Fn(Nat) -> Nat> }, b.clone()))
     }
 }
 
@@ -544,7 +543,7 @@ pub fn set_ops(xs: List<Int>, ys: List<Int>) -> (Nat, (bool, List<bool>)) {
     let x5: Map<Int, ()> = Map::new();
     let s3 = xs.clone().fold(x5, |s, x| s.insert(x, ()));
     let t = ys.clone().fold(s3, |s2, y| s2.erase(&y));
-    (t.size(), (t.is_empty(), list_append_tr(xs, ys).map(|x6| t.contains_key(&x6))))
+    (t.size(), (t.is_empty(), xs.append(ys).map(|x6| t.contains_key(&x6))))
 }
 
 /// Lean: `Fixtures.Semantics.distinctChars` (Fixtures/Semantics.lean:171)
@@ -566,7 +565,7 @@ pub fn set_algebra(xs: List<Int>, ys: List<Int>) -> (List<(Nat, List<bool>)>, (b
     let x3: Map<Int, ()> = Map::new();
     let t = x3.set_insert_many(ys.clone());
     let x6 = Int::from(0);
-    let probe = list_append_tr(list_append_tr(xs.clone(), ys.clone()), List::cons(x6.clone(), List::cons(Int::from(1), List::new())));
+    let probe = xs.clone().append(ys.clone()).append(List::cons(x6.clone(), List::cons(Int::from(1), List::new())));
     let x19 = s.clone().union(&t);
     let x23 = s.clone().diff(&t);
     (
@@ -593,7 +592,7 @@ pub fn map_algebra(xs: List<(Int, Nat)>, ys: List<(Int, Nat)>) -> (List<(Nat, Li
     let x5: Map<Int, Nat> = Map::new();
     let n = x5.insert_many(ys.clone());
     let x15 = Int::from(0);
-    let probe = list_append_tr(list_append_tr(xs.clone().map(&*f), ys.map(&*f)), List::cons(x15.clone(), List::cons(Int::from(1), List::new())));
+    let probe = xs.clone().map(&*f).append(ys.map(&*f)).append(List::cons(x15.clone(), List::cons(Int::from(1), List::new())));
     (
         List::cons(observe_map(probe.clone(), m.clone().union(&n)), List::cons(observe_map(probe.clone(), m.clone().inter(&n)), List::cons(observe_map(probe.clone(), m.clone().diff(&n)), List::cons(observe_map(probe.clone(), m.clone().filter(|k3, v3| {
             let x21 = k3 % 2 == x15;
@@ -627,21 +626,21 @@ pub fn value_keys(ps: List<(Int, Nat)>, qs: List<(String, Nat)>) -> (List<bool>,
     let suits = x31.insert(x32, Nat::from(1)).insert(x34, Nat::from(2));
     let suits2 = suits.insert(x32, Nat::from(3));
     (
-        list_append_tr(list_append_tr(ps.clone().map(|x4| {
+        ps.clone().map(|x4| {
             let fst2 = x4.0.clone();
             let snd2 = x4.1;
             pts.contains_key(&Pt { x: fst2, y: snd2 })
-        }), ps.clone().map(|x13| {
+        }).append(ps.clone().map(|x13| {
             let fst3 = x13.0.clone();
             let snd3 = x13.1;
             pts.contains_key(&Pt { x: fst3, y: snd3 + 1 })
-        })), qs.clone().map(|x18| pairs2.contains_key(&x18))),
+        })).append(qs.clone().map(|x18| pairs2.contains_key(&x18))),
         (
             pts.size(),
             (
                 pairs.clone().union(&pairs2).size(),
                 (
-                    list_append_tr(qs.clone().map(|x26| m3.get_d(&x26, Nat::from(0))), List::cons(suits2.get_d(&x32, Nat::from(0)), List::cons(suits2.get_d(&x34, Nat::from(0)), List::new()))),
+                    qs.clone().map(|x26| m3.get_d(&x26, Nat::from(0))).append(List::cons(suits2.get_d(&x32, Nat::from(0)), List::cons(suits2.get_d(&x34, Nat::from(0)), List::new()))),
                     (pairs2 == pairs, pts.clone().set_filter(|x46| 0 < x46.x).size()),
                 ),
             ),
@@ -664,7 +663,7 @@ pub fn order_free(xs: List<Int>, ps: List<(String, Nat)>) -> (Nat, (bool, (bool,
             (
                 m.value_list().all(|x15| 0 < x15),
                 (
-                    list_append_tr(xs, List::cons(Int::from(0), List::cons(Int::from(2), List::cons(Int::from(4), List::cons(Int::from(8), List::new()))))).map(|a| doubled_.contains_key(&a)),
+                    xs.append(List::cons(Int::from(0), List::cons(Int::from(2), List::cons(Int::from(4), List::cons(Int::from(8), List::new()))))).map(|a| doubled_.contains_key(&a)),
                     (
                         big.size(),
                         (
@@ -681,7 +680,7 @@ pub fn order_free(xs: List<Int>, ps: List<(String, Nat)>) -> (Nat, (bool, (bool,
 /// Lean: `Fixtures.Semantics.foldrOps` (Fixtures/Semantics.lean:261)
 pub fn foldr_ops(xs: List<Nat>) -> (List<Nat>, Nat) {
     (
-        xs.clone().foldr(List::new(), |x, acc| list_append_tr(acc, List::cons(x, List::new()))),
+        xs.clone().foldr(List::new(), |x, acc| acc.append(List::cons(x, List::new()))),
         xs.clone().foldr(Nat::from(0), |x5, acc2| x5 - acc2),
     )
 }

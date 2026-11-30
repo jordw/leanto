@@ -20,6 +20,15 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 
 ### Fixed
 
+- `acc ++ [x]` was translated through Lean's `List.appendTR` (which Lean's
+  compiler substitutes for `List.append`), rebuilding the list on every
+  append: 2,000 appends took 8 s in TypeScript. It and the other
+  tail-recursive versions of mapped list functions now use the host's
+  operations, and their library helpers no longer appear in the output.
+- Rust: updating a map or list held in a structure field (`{ t with m :=
+  t.m.insert k v }`, also nested) copied the whole collection on every
+  update, quadratic in a loop (16,000 inserts: 3 s, now 3 ms). The field is
+  now borrowed where it is read and moved where it is updated.
 - A type parameter no field uses (`structure Tagged (α : Type) where n :
   Nat`) no longer breaks the generated Rust (E0392) or strict TypeScript
   (unused type parameter): `leanto gen` drops such parameters, and function
