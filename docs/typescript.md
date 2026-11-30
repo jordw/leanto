@@ -59,7 +59,11 @@ const total: bigint = subtotal(items);
 - enum-like inductives are string unions (`"basic" | "gold"`), other
   inductives are unions tagged by `tag` (`{ tag: "circle", r: 2n }`;
   a Lean field named `tag` is `tag_`): `switch (v.tag)` narrows them;
-- `Option α` is `α | null`; `Except ε α` is `{ ok: a } | { error: e }`
+- `Option α` is `α | null`, except that an `Option` of an `Option` or of
+  `Unit` boxes its value, so that `some none` is not `none`: `Option (Option
+  Nat)` is `rt.Some<bigint | null> | null`, with `some none` written
+  `{ some: null }` (its JSON is `{"some": null}`, as `Leanto.EncodeJson`
+  writes it); `Except ε α` is `{ ok: a } | { error: e }`
   (`rt.Except`); `α × β` is a `readonly [A, B]` tuple; `List`/`Array` are
   `readonly A[]`;
 - `HashMap`/`HashSet` are `ReadonlyMap`s (a set maps to `undefined`). Keys

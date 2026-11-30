@@ -7,6 +7,42 @@ written: before 2026-11-28 the test inputs (Spike, Lib, Classes, Numbers,
 Collections, Regress, Edge, EdgeClosures, Unsupported) lived in `Examples/`
 and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
 
+- **Nested and mutual inductive types (2026-11-30).** LCNF already shows
+  them as written: a constructor of `Tree` takes a `List Tree`, mutual
+  functions are ordinary calls between declarations, and Lean's auxiliary
+  nested types appear only in recursors, which compiled code never calls.
+  So the rejection in `ensureType` could simply go. What was missing:
+  - `attach` (the usual way to recurse through `List.map`) gives elements of
+    type `{x // x ∈ xs}`. `Subtype` is now its value: `attach`,
+    `Subtype.mk`, `.val` and a match on `⟨x, _⟩` are the identity.
+  - Rust boxed only fields whose type was the type itself. Mutual types
+    holding each other inline (`Even.succ (o : Odd)`, `Odd.succ (e : Even)`)
+    or through `Option`/pairs had infinite size. A field is now boxed when
+    it holds, inline, a type that holds the field's own type inline
+    (`List`, `Array` and maps are already on the heap). Before this change
+    the rule was only reachable for direct recursion, so existing output is
+    unchanged.
+  - `deriving Leanto.EncodeJson` derived one type at a time and called
+    itself only for fields of exactly that type. It now derives a mutual
+    block as one `mutual` group, with the block's encoders as local
+    instances so `List Tree` and `List (String × Value)` find them.
+  - Writing the fixture: Lean's own termination checker cannot see through
+    `kvs.attach.map fun ⟨(k, v), _⟩ => …` for a `List (String × Value)`, so
+    the fixture recurses over the pairs with a mutual helper. And `for x in
+    arr` over an `Array` fails in every case (not just nested types):
+    `Array.forIn` reaches `Array.usize`, which has no primitive. Loop over
+    `arr.toList` for now.
+  - Mutual recursion uses the host's stack, like two-call tree recursion;
+    cases go 300 levels deep (`trees.path`, `trees.expr`).
+  - Three backend bugs, not specific to these types, showed up in the
+    fixture's output: TS printed `#[a, b]` as `[...[...[], a], b]`, whose
+    inner spreads lose the contextual type (union tags widened to
+    `string`); TS7022 when a loop copied a union-typed variable it then
+    reassigned (TS narrows the copy by the assignment), now cast to the
+    type; and Go's type switch bound the scrutinee under its own name even
+    when an arm's tail-call loop assigns that parameter, so the assignment
+    hit the switch-local copy (a compile error).
+
 - **Deep recursion (2026-11-30).** Generated code crashed where Lean did not:
   a function recursing once per element with work left after the call
   (`d + luhnSum ds`, `x :: f xs`) became host recursion, and Python stops at
@@ -630,10 +666,10 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
     recursive (a loop would rebind them under the closure). Non-tail
     recursion over lists (`x :: f xs`) still copies; it also needs a stack-safe
     lowering (M3).
-  - Nested `Option` is rejected (`Option (Option _)`, `Option Unit`, and
-    instantiating a user generic function with an `Option` type), so nothing
-    collapses silently. Boxing (§3.3) would lift the restriction. `Unit` is
-    `undefined` in TS.
+  - Nested `Option` (`Option (Option _)`, `Option Unit`) boxes its value in
+    TS, Ruby and Python (design.md §3.3, §3.4). Instantiating a user generic
+    function, or a type with a field `Option α`, with an `Option` is still
+    rejected, so nothing collapses silently. `Unit` is `undefined` in TS.
   - **Type classes (2026-11-27): dictionary passing.** A class is a
     structure and an instance a definition returning one, so both translate
     like any other code: `countEq [BEq α]` takes a `BEq<A>` dictionary,

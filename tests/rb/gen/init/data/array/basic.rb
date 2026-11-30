@@ -47,6 +47,11 @@ module Init
             end
           end
         end
+
+        # Lean: `Array.appendList` (Init/Data/Array/Basic.lean:1524)
+        def array_append_list(as2, bs)
+          bs.reduce(as2) { |xs, v| [*xs, v] }
+        end
       end
     end
   end

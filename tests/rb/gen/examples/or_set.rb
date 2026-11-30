@@ -99,5 +99,106 @@ module Examples
     def run(n, ops)
       ops.reduce((0...n).to_a.map { |id| replica_init(id) }) { |rs, a| step(rs, a) }
     end
+
+    # JSON codec of `Tag` (Lean `Examples.ORSet.Tag`, docs/design.md §3.5).
+    def tag_codec
+      @tag_codec ||= Leanto::Rt::Codec.new(
+        lambda do |v|
+          {
+            "replica" => Leanto::Rt.nat_codec.encode_value(v.replica),
+            "counter" => Leanto::Rt.nat_codec.encode_value(v.counter),
+          }
+        end,
+        lambda do |j, path|
+          o = Leanto::Rt.decode_object(j, path, "a Tag (an object)")
+          Tag.new(
+            replica: Leanto::Rt.decode_field(o, path, "replica", Leanto::Rt.nat_codec),
+            counter: Leanto::Rt.decode_field(o, path, "counter", Leanto::Rt.nat_codec),
+          )
+        end
+      )
+    end
+
+    # JSON codec of `State` (Lean `Examples.ORSet.State`, docs/design.md §3.5).
+    def state_codec
+      @state_codec ||= Leanto::Rt::Codec.new(
+        lambda do |v|
+          {
+            "adds" => Leanto::Rt.set_codec(Leanto::Rt.prod_codec(Leanto::Rt.string_codec, tag_codec)).encode_value(v.adds),
+            "removed" => Leanto::Rt.set_codec(Leanto::Rt.prod_codec(Leanto::Rt.string_codec, tag_codec)).encode_value(v.removed),
+          }
+        end,
+        lambda do |j, path|
+          o = Leanto::Rt.decode_object(j, path, "a State (an object)")
+          State.new(
+            adds: Leanto::Rt.decode_field(o, path, "adds", Leanto::Rt.set_codec(Leanto::Rt.prod_codec(Leanto::Rt.string_codec, tag_codec))),
+            removed: Leanto::Rt.decode_field(o, path, "removed", Leanto::Rt.set_codec(Leanto::Rt.prod_codec(Leanto::Rt.string_codec, tag_codec))),
+          )
+        end
+      )
+    end
+
+    # JSON codec of `Replica` (Lean `Examples.ORSet.Replica`, docs/design.md §3.5).
+    def replica_codec
+      @replica_codec ||= Leanto::Rt::Codec.new(
+        lambda do |v|
+          {
+            "id" => Leanto::Rt.nat_codec.encode_value(v.id),
+            "clock" => Leanto::Rt.nat_codec.encode_value(v.clock),
+            "state" => state_codec.encode_value(v.state),
+          }
+        end,
+        lambda do |j, path|
+          o = Leanto::Rt.decode_object(j, path, "a Replica (an object)")
+          Replica.new(
+            id: Leanto::Rt.decode_field(o, path, "id", Leanto::Rt.nat_codec),
+            clock: Leanto::Rt.decode_field(o, path, "clock", Leanto::Rt.nat_codec),
+            state: Leanto::Rt.decode_field(o, path, "state", state_codec),
+          )
+        end
+      )
+    end
+
+    # JSON codec of `Op` (Lean `Examples.ORSet.Op`, docs/design.md §3.5).
+    def op_codec
+      @op_codec ||= Leanto::Rt::Codec.new(
+        lambda do |v|
+          case v
+          when Op::Add then {
+            "tag" => "add",
+            "replica" => Leanto::Rt.nat_codec.encode_value(v.replica),
+            "elem" => v.elem,
+          }
+          when Op::Remove then {
+            "tag" => "remove",
+            "replica" => Leanto::Rt.nat_codec.encode_value(v.replica),
+            "elem" => v.elem,
+          }
+          else {
+            "tag" => "merge",
+            "dst" => Leanto::Rt.nat_codec.encode_value(v.dst),
+            "src" => Leanto::Rt.nat_codec.encode_value(v.src),
+          }
+          end
+        end,
+        lambda do |j, path|
+          o = Leanto::Rt.decode_object(j, path, "a Op (an object with a \"tag\")")
+          case Leanto::Rt.decode_tag(o, path, "Op", ["add", "remove", "merge"])
+          when "add" then Op::Add.new(
+            replica: Leanto::Rt.decode_field(o, path, "replica", Leanto::Rt.nat_codec),
+            elem: Leanto::Rt.decode_field(o, path, "elem", Leanto::Rt.string_codec),
+          )
+          when "remove" then Op::Remove.new(
+            replica: Leanto::Rt.decode_field(o, path, "replica", Leanto::Rt.nat_codec),
+            elem: Leanto::Rt.decode_field(o, path, "elem", Leanto::Rt.string_codec),
+          )
+          else Op::Merge.new(
+            dst: Leanto::Rt.decode_field(o, path, "dst", Leanto::Rt.nat_codec),
+            src: Leanto::Rt.decode_field(o, path, "src", Leanto::Rt.nat_codec),
+          )
+          end
+        end
+      )
+    end
   end
 end

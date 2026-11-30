@@ -40,3 +40,10 @@ func ArrayIsEqvAux[A any](xs []A, ys []A, p func(A, A) bool, x rt.Nat) bool {
 		return x5
 	}
 }
+
+// ArrayAppendList is Lean's `Array.appendList` (Init/Data/Array/Basic.lean:1524).
+func ArrayAppendList[A any](as2 []A, bs []A) []A {
+	return rt.Foldl(bs, as2, func(xs []A, v A) []A {
+		return rt.Push(xs, v)
+	})
+}

@@ -4,6 +4,8 @@ package init;
 import java.math.BigInteger;
 import java.util.List;
 import java.util.function.BiFunction;
+import leanto.rt.Codec;
+import leanto.rt.Codecs;
 import leanto.rt.Rt;
 
 /** Lean module `Init.Prelude`. */
@@ -11,7 +13,22 @@ public final class Prelude {
   private Prelude() {}
 
   /** Lean: `Inhabited` */
-  public record Inhabited<A>(A default_) {}
+  public record Inhabited<A>(A default_) {
+    /** JSON codec of `Inhabited` (Lean `Inhabited`, docs/design.md §3.5). */
+    public static <A> Codec<Prelude.Inhabited<A>> codec(Codec<A> cA) {
+      return Codec.of(
+        (v, out) -> {
+          out.append('{');
+          Codecs.key(out, "default");
+          cA.encodeInto(v.default_(), out);
+          out.append('}');
+        },
+        (j, path) -> {
+          var o = Codecs.decodeObject(j, path, "a Inhabited (an object)");
+          return new Prelude.Inhabited<A>(Codecs.decodeField(o, path, "default", cA));
+        });
+    }
+  }
 
   /** Lean: `BEq` */
   public record BEq<A>(BiFunction<A, A, Boolean> beq) {}
@@ -39,6 +56,11 @@ public final class Prelude {
   /** Lean: `instInhabitedNat` (Init/Prelude.lean:1373) */
   public static Inhabited<BigInteger> instInhabitedNat() {
     return new Inhabited<>(BigInteger.ZERO);
+  }
+
+  /** Lean: `Fin.decLt` (Init/Prelude.lean:2493) */
+  public static boolean Fin_decLt(BigInteger n, BigInteger a, BigInteger b) {
+    return a.compareTo(b) < 0;
   }
 
   /** Lean: `instInhabitedList` (Init/Prelude.lean:3125) */

@@ -305,7 +305,7 @@ Rules:
 | `UInt64` etc. | `bigint` + masking | `int` + masking | `Integer` + masking | `long` + masking (`UInt64`: bit pattern, unsigned ops) | `uint8`…`uint64` (native wrap; shifts `% N`; `rt.UDiv`/`UMod` for ÷0) | `u64` etc., `wrapping_*`, shifts modulo width |
 | `Bool` / `String` | `boolean` / `string` | `bool` / `str` | `true/false` / `String` | `boolean` / `String` (length in code points) | `bool` / `string` (`rt.StrLength` counts runes) | `bool` / `String` |
 | `Char` (a Unicode scalar value) | `string` of one code point; `<`/`<=` through `rt.charLt`/`charLe` (code points), native only against a literal below U+D800 | `str` of one code point (compares by code point) | `String` of one code point (UTF-8 byte order = code point order) | `int` code point (`Integer` boxed; `char` is a UTF-16 unit and cannot hold astral ones); literals `(int) 'a'`, `0x1D11E` | `rune` | `char` |
-| `Option α` | `α \| null` (boxed if nested) | `α \| None` (nested rejected, as in TS) | `nil` (boxed if nested) | `Optional<A>` (nests without boxing) | `rt.Option[T]` (a struct: nesting never collapses) | `Option<A>` (nesting is fine) |
+| `Option α` | `α \| null`; `rt.Some<A> \| null` (`{ some: v }`) when `α` is an `Option` or `Unit` | `α \| None`; `rt.Some[A] \| None` likewise | `nil` or the value; `Rt::Some.new(v)` likewise | `Optional<A>` (nests without boxing) | `rt.Option[T]` (a struct: nesting never collapses) | `Option<A>` (nesting is fine) |
 | `Prod α β` | `readonly [A, B]` | `tuple[A, B]` | 2-element `Array` | `leanto.rt.Pair<A, B>` | `rt.Pair[A, B]` | `(A, B)` |
 | `Except ε α` | `rt.Result` | `rt.Except[E, A]` = `rt.Ok \| rt.Err` dataclasses | `Rt::Ok \| Rt::Err` | `leanto.rt.Result<E, A>` (sealed: `Ok`/`Err`) | `rt.Except[E, A]` | `Result<A, E>` |
 | `List` / `Array` | `readonly T[]` | `tuple[T, ...]` | frozen `Array` | immutable `java.util.List` | `[]T`, never written through (`rt.Push` clips first) | `rt::List<T>` (`Arc<VecDeque>`, copy-on-write) |
@@ -361,7 +361,14 @@ them, and conformance vectors must include cases that exercise them: they are
   do-blocks they reach the stored LCNF as `Raw₀.insertIfNew`/`contains`
   specialisations wrapped in `HashSet.mk`/`HashMap.mk`/`DHashMap.mk`, which
   Lower sees through (only `Raw.mk` is a fresh, empty table).
-- **Nested `Option`** must not collapse: `some none ≠ none`.
+- **Nested `Option`** must not collapse: `some none ≠ none`. TypeScript,
+  Ruby and Python box the value of an `Option` whose argument is an
+  `Option` or `Unit` (§3.3); Lower marks the primitives that build or take
+  apart such an `Option` (`option_some_boxed`, `list_find_boxed`, …, see
+  "Nested `Option`" in Leanto/IR.lean), and `eraseOptionBoxes` drops the
+  marks for Java, Go and Rust, whose options nest. Generic code cannot box
+  by its type argument, so Lower rejects a user generic function, or a type
+  with a field `Option α`, instantiated with a nullable type.
 - **Structural equality**: Python dataclasses and Ruby `Data` have it; TS needs
   generated `equals`/`hash`.
 - **Recursion depth**: Python's default limit is 1000. Self tail calls are
@@ -369,7 +376,7 @@ them, and conformance vectors must include cases that exercise them: they are
   (`Leanto/Unrecurse.lean`). Tree recursion and calls inside lambdas still
   use the host stack.
 
-### 3.5 JSON encoding (generated codecs: TS and Rust; the other languages are M1)
+### 3.5 JSON encoding (generated codecs in all six languages)
 
 One encoding, written by Lean (`Leanto.EncodeJson`, Leanto/Json.lean, with
 `deriving Leanto.EncodeJson`) and by the generated codecs, and read by the
@@ -387,8 +394,8 @@ vectors:
   property is).
 - `Option` → `null` for `none`, the value for `some`; when the inner type's
   encoding can itself be `null` (`Unit`, `Option`) `some` boxes it as
-  `{"some": ...}`. (Nested `Option` is rejected by Lower today, so in
-  practice only `Option Unit` boxes.)
+  `{"some": ...}`. In TypeScript that is also the boxed value (§3.3), read
+  and written by `rt.boxedOptionCodec`.
 - `Except` → `{"ok": value}` / `{"error": value}`.
 - `List`/`Array` → arrays; `α × β` → a 2-element array (so `α × β × γ` is
   `[a, [b, c]]`).
@@ -429,6 +436,48 @@ and its own small JSON parser, so codecs add no dependency (only
 word. tests/rs/tests/codec.rs replays the same vectors as the TS test and
 checks the same malformed inputs, plus `Nat53`/`Int53` numbers and map
 fields.
+
+**Java** (`leanto gen --to java`, unless `--no-codecs`): each type has
+static members: `T.CODEC` (a `leanto.rt.Codec<T>`), or `T.codec(cA, …)` for
+a generic one, and `toJson()`/`T.fromJson(text)` for a type without
+parameters. `Codec` has `encode(v)` and `decode(text)`, which throws
+`leanto.rt.DecodeError` (`path()`, `detail()`); `leanto.rt.Codecs` has the
+builtin codecs (`Codecs.NAT`, `Codecs.uint(8)`, `Codecs.list(c)`,
+`Codecs.map(k, v)`, …) and `leanto.rt.JsonValue` the parser: plain JDK.
+tests/java/CodecTest.java replays the vectors and the Rust test's checks.
+
+**Go** (`leanto gen --to go`, unless `--no-codecs`): each package has a
+`TCodec() rt.Codec[T]` per type (`TCodec(cA, …)` for a generic one).
+`rt.Codec` has `Encode(v) string` and `Decode(text) (T, error)`, the error
+an `*rt.DecodeError` (`Path`, `Message`); `rt/json.go` has the builtin
+codecs (`rt.NatCodec()`, `rt.ListCodec(c)`, `rt.MapCodec(k, v)`, …) and
+the parser, standard library only. tests/go/codec_test.go replays the
+vectors and the Rust test's checks. In both, errors are the TypeScript
+decoders' word for word.
+
+**Python** (`leanto gen --to py`, unless `--no-codecs`): each module ends
+with `t_codec: rt.Codec[T]` per type (a function `t_codec(c_a, …)` for a
+generic one). `rt.Codec` has `encode(v) -> str` and `decode(text) -> T`, plus
+`encode_value`/`decode_value` for data already parsed (`json.loads`); the
+runtime has the builtin codecs (`rt.nat_codec`, `rt.list_codec(c)`,
+`rt.map_codec(k, v)`, …) and `rt.DecodeError` (a `ValueError` with `path`
+and `message`). Only the standard library: text is `json.dumps` without
+whitespace or ASCII escaping, numbers in messages are written as JavaScript
+writes them, and `NaN`/`Infinity` are not JSON. **Ruby** (`--to rb`, unless
+`--no-codecs`): a module function `t_codec` per type (memoized;
+`t_codec(c_a, …)` for a generic one) returning a `Leanto::Rt::Codec` with
+the same four methods, over `JSON.generate`/`JSON.parse` (decoded values are
+frozen); `Leanto::Rt::DecodeError` has `path` and `reason`. Enums are
+symbols in Ruby, so an enum codec maps each constructor name to its symbol
+(`"electionTimeout"` ↔ `:election_timeout`). In both, `some v` is `v`,
+except for an `Option` of a type whose encoding can be `null` (`Option
+(Option α)`, `Option Unit`), whose values are boxed (`rt.Some`,
+`Leanto::Rt::Some`) and encoded `{"some": v}` by `boxed_option_codec`, as in
+TypeScript; `option_codec` raises on such a type. Errors are the
+TypeScript decoders', word for word, with one exception: Ruby's `JSON.parse`
+rejects a lone high surrogate escape itself, so that error is `$: not JSON:
+…`. tests/py/codec_test.py and tests/rb/codec_test.rb replay the same
+vectors and malformed inputs as the TS and Rust tests.
 
 ### 3.6 Export subset and rejected constructs
 
@@ -686,7 +735,7 @@ first three.
 | Milestone | Status |
 |---|---|
 | M0 frontend + Core IR | **done** (2026-11-27) |
-| M1 types + JSON codecs | **types done** in all six languages; **JSON codecs done in TS** (`M.codec.ts`, checked against Lean's `Leanto.EncodeJson`, §3.5); Ruby, Python, Java, Go, Rust codecs not done |
+| M1 types + JSON codecs | **done** in all six languages (codecs checked against Lean's `Leanto.EncodeJson`, §3.5) |
 | M2 pure functions + conformance | **mostly done**: pure functions, runtimes for §3.4, Lean-computed vectors (Paxos, Raft, Semantics) replayed in all six languages, differential corpus (VERINA). **Not done**: `leanto vectors` (vectors from random inputs per exported function) |
 | M3 `Except`/`Id` do-blocks | **done, first cut**: `let mut`, `for`, early `return`, `Except` lowered to loops/results (findings.md, "Do-blocks") |
 | M4 `Step` workflows | **not started** |

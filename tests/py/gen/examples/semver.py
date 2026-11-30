@@ -510,3 +510,85 @@ def satisfies(range_: str, v: Version) -> bool:
     else:
         val = x
         return range_test(val, v)
+
+
+def _ident_codec() -> rt.Codec[Ident]:
+    def encode(v: Ident) -> rt.Json:
+        if isinstance(v, Num):
+            return {
+                "tag": "num",
+                "n": rt.nat_codec.encode_value(v.n),
+            }
+        return {
+            "tag": "alnum",
+            "s": v.s,
+        }
+
+    def decode(j: object, path: str) -> Ident:
+        o = rt.decode_object(j, path, "a Ident (an object with a \"tag\")")
+        tag = rt.decode_tag(o, path, "Ident", ("num", "alnum"))
+        if tag == "num":
+            return Num(
+                n=rt.decode_field(o, path, "n", rt.nat_codec),
+            )
+        return Alnum(
+            s=rt.decode_field(o, path, "s", rt.string_codec),
+        )
+
+    return rt.Codec(encode, decode)
+
+
+ident_codec: rt.Codec[Ident] = _ident_codec()
+"""JSON codec of `Ident` (Lean `Examples.Semver.Ident`, docs/design.md §3.5)."""
+
+
+def _version_codec() -> rt.Codec[Version]:
+    def encode(v: Version) -> rt.Json:
+        return {
+            "major": rt.nat_codec.encode_value(v.major),
+            "minor": rt.nat_codec.encode_value(v.minor),
+            "patch": rt.nat_codec.encode_value(v.patch),
+            "pre": rt.list_codec(ident_codec).encode_value(v.pre),
+            "build": rt.list_codec(rt.string_codec).encode_value(v.build),
+        }
+
+    def decode(j: object, path: str) -> Version:
+        o = rt.decode_object(j, path, "a Version (an object)")
+        return Version(
+            major=rt.decode_field(o, path, "major", rt.nat_codec),
+            minor=rt.decode_field(o, path, "minor", rt.nat_codec),
+            patch=rt.decode_field(o, path, "patch", rt.nat_codec),
+            pre=rt.decode_field(o, path, "pre", rt.list_codec(ident_codec)),
+            build=rt.decode_field(o, path, "build", rt.list_codec(rt.string_codec)),
+        )
+
+    return rt.Codec(encode, decode)
+
+
+version_codec: rt.Codec[Version] = _version_codec()
+"""JSON codec of `Version` (Lean `Examples.Semver.Version`, docs/design.md §3.5)."""
+
+
+op_codec: rt.Codec[Op] = rt.enum_codec("Op", ("lt", "le", "gt", "ge", "eq"))
+"""JSON codec of `Op` (Lean `Examples.Semver.Op`, docs/design.md §3.5)."""
+
+
+def _comparator_codec() -> rt.Codec[Comparator]:
+    def encode(v: Comparator) -> rt.Json:
+        return {
+            "op": op_codec.encode_value(v.op),
+            "version": version_codec.encode_value(v.version),
+        }
+
+    def decode(j: object, path: str) -> Comparator:
+        o = rt.decode_object(j, path, "a Comparator (an object)")
+        return Comparator(
+            op=rt.decode_field(o, path, "op", op_codec),
+            version=rt.decode_field(o, path, "version", version_codec),
+        )
+
+    return rt.Codec(encode, decode)
+
+
+comparator_codec: rt.Codec[Comparator] = _comparator_codec()
+"""JSON codec of `Comparator` (Lean `Examples.Semver.Comparator`, docs/design.md §3.5)."""

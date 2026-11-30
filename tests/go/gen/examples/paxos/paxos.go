@@ -17,6 +17,25 @@ type Ballot struct {
 	Node  rt.Nat
 }
 
+// BallotCodec is the JSON codec of Ballot (Lean `Examples.Paxos.Ballot`, docs/design.md §3.5).
+func BallotCodec() rt.Codec[Ballot] {
+	return rt.Codec[Ballot]{
+		Enc: func(v Ballot, out *[]byte) {
+			*out = append(*out, '{')
+			rt.JSONKey(out, "round")
+			rt.NatCodec().Enc(v.Round, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "node")
+			rt.NatCodec().Enc(v.Node, out)
+			*out = append(*out, '}')
+		},
+		Dec: func(j rt.JSON, path string) Ballot {
+			o := rt.DecodeObject(j, path, "a Ballot (an object)")
+			return Ballot{Round: rt.DecodeField(o, path, "round", rt.NatCodec()), Node: rt.DecodeField(o, path, "node", rt.NatCodec())}
+		},
+	}
+}
+
 // Msg is Lean's `Examples.Paxos.Msg`.
 // It is one of the structs below, which implement it.
 type Msg interface {
@@ -68,11 +87,105 @@ type MsgDecided struct {
 
 func (MsgDecided) isMsg() {}
 
+// MsgCodec is the JSON codec of Msg (Lean `Examples.Paxos.Msg`, docs/design.md §3.5).
+func MsgCodec() rt.Codec[Msg] {
+	return rt.Codec[Msg]{
+		Enc: func(v Msg, out *[]byte) {
+			switch c := v.(type) {
+			case MsgPrepare:
+				rt.JSONTag(out, "prepare")
+				*out = append(*out, ',')
+				rt.JSONKey(out, "b")
+				BallotCodec().Enc(c.B, out)
+				*out = append(*out, '}')
+			case MsgPromise:
+				rt.JSONTag(out, "promise")
+				*out = append(*out, ',')
+				rt.JSONKey(out, "b")
+				BallotCodec().Enc(c.B, out)
+				*out = append(*out, ',')
+				rt.JSONKey(out, "accepted")
+				rt.OptionCodec(rt.ProdCodec(BallotCodec(), rt.StringCodec())).Enc(c.Accepted, out)
+				*out = append(*out, '}')
+			case MsgNack:
+				rt.JSONTag(out, "nack")
+				*out = append(*out, ',')
+				rt.JSONKey(out, "b")
+				BallotCodec().Enc(c.B, out)
+				*out = append(*out, ',')
+				rt.JSONKey(out, "promised")
+				BallotCodec().Enc(c.Promised, out)
+				*out = append(*out, '}')
+			case MsgAccept:
+				rt.JSONTag(out, "accept")
+				*out = append(*out, ',')
+				rt.JSONKey(out, "b")
+				BallotCodec().Enc(c.B, out)
+				*out = append(*out, ',')
+				rt.JSONKey(out, "v")
+				rt.StringCodec().Enc(c.V, out)
+				*out = append(*out, '}')
+			case MsgAccepted:
+				rt.JSONTag(out, "accepted")
+				*out = append(*out, ',')
+				rt.JSONKey(out, "b")
+				BallotCodec().Enc(c.B, out)
+				*out = append(*out, '}')
+			case MsgDecided:
+				rt.JSONTag(out, "decided")
+				*out = append(*out, ',')
+				rt.JSONKey(out, "v")
+				rt.StringCodec().Enc(c.V, out)
+				*out = append(*out, '}')
+			}
+		},
+		Dec: func(j rt.JSON, path string) Msg {
+			o := rt.DecodeObject(j, path, "a Msg (an object with a \"tag\")")
+			switch rt.DecodeTag(o, path, "Msg", "prepare", "promise", "nack", "accept", "accepted", "decided") {
+			case 0:
+				return MsgPrepare{B: rt.DecodeField(o, path, "b", BallotCodec())}
+			case 1:
+				return MsgPromise{B: rt.DecodeField(o, path, "b", BallotCodec()), Accepted: rt.DecodeField(o, path, "accepted", rt.OptionCodec(rt.ProdCodec(BallotCodec(), rt.StringCodec())))}
+			case 2:
+				return MsgNack{B: rt.DecodeField(o, path, "b", BallotCodec()), Promised: rt.DecodeField(o, path, "promised", BallotCodec())}
+			case 3:
+				return MsgAccept{B: rt.DecodeField(o, path, "b", BallotCodec()), V: rt.DecodeField(o, path, "v", rt.StringCodec())}
+			case 4:
+				return MsgAccepted{B: rt.DecodeField(o, path, "b", BallotCodec())}
+			default:
+				return MsgDecided{V: rt.DecodeField(o, path, "v", rt.StringCodec())}
+			}
+		},
+	}
+}
+
 // Packet is Lean's `Examples.Paxos.Packet`.
 type Packet struct {
 	Src rt.Nat
 	Dst rt.Nat
 	Msg Msg
+}
+
+// PacketCodec is the JSON codec of Packet (Lean `Examples.Paxos.Packet`, docs/design.md §3.5).
+func PacketCodec() rt.Codec[Packet] {
+	return rt.Codec[Packet]{
+		Enc: func(v Packet, out *[]byte) {
+			*out = append(*out, '{')
+			rt.JSONKey(out, "src")
+			rt.NatCodec().Enc(v.Src, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "dst")
+			rt.NatCodec().Enc(v.Dst, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "msg")
+			MsgCodec().Enc(v.Msg, out)
+			*out = append(*out, '}')
+		},
+		Dec: func(j rt.JSON, path string) Packet {
+			o := rt.DecodeObject(j, path, "a Packet (an object)")
+			return Packet{Src: rt.DecodeField(o, path, "src", rt.NatCodec()), Dst: rt.DecodeField(o, path, "dst", rt.NatCodec()), Msg: rt.DecodeField(o, path, "msg", MsgCodec())}
+		},
+	}
 }
 
 // Phase is Lean's `Examples.Paxos.Phase`.
@@ -103,6 +216,44 @@ type PhaseDone struct{}
 
 func (PhaseDone) isPhase() {}
 
+// PhaseCodec is the JSON codec of Phase (Lean `Examples.Paxos.Phase`, docs/design.md §3.5).
+func PhaseCodec() rt.Codec[Phase] {
+	return rt.Codec[Phase]{
+		Enc: func(v Phase, out *[]byte) {
+			switch c := v.(type) {
+			case PhaseIdle:
+				rt.JSONTag(out, "idle")
+				*out = append(*out, '}')
+			case PhasePreparing:
+				rt.JSONTag(out, "preparing")
+				*out = append(*out, '}')
+			case PhaseAccepting:
+				rt.JSONTag(out, "accepting")
+				*out = append(*out, ',')
+				rt.JSONKey(out, "v")
+				rt.StringCodec().Enc(c.V, out)
+				*out = append(*out, '}')
+			case PhaseDone:
+				rt.JSONTag(out, "done")
+				*out = append(*out, '}')
+			}
+		},
+		Dec: func(j rt.JSON, path string) Phase {
+			o := rt.DecodeObject(j, path, "a Phase (an object with a \"tag\")")
+			switch rt.DecodeTag(o, path, "Phase", "idle", "preparing", "accepting", "done") {
+			case 0:
+				return PhaseIdle{}
+			case 1:
+				return PhasePreparing{}
+			case 2:
+				return PhaseAccepting{V: rt.DecodeField(o, path, "v", rt.StringCodec())}
+			default:
+				return PhaseDone{}
+			}
+		},
+	}
+}
+
 // Node is Lean's `Examples.Paxos.Node`.
 type Node struct {
 	ID       rt.Nat
@@ -116,6 +267,52 @@ type Node struct {
 	Acks     []rt.Nat
 	MaxRound rt.Nat
 	Chosen   rt.Option[string]
+}
+
+// NodeCodec is the JSON codec of Node (Lean `Examples.Paxos.Node`, docs/design.md §3.5).
+func NodeCodec() rt.Codec[Node] {
+	return rt.Codec[Node]{
+		Enc: func(v Node, out *[]byte) {
+			*out = append(*out, '{')
+			rt.JSONKey(out, "id")
+			rt.NatCodec().Enc(v.ID, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "peers")
+			rt.ListCodec(rt.NatCodec()).Enc(v.Peers, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "promised")
+			rt.OptionCodec(BallotCodec()).Enc(v.Promised, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "accepted")
+			rt.OptionCodec(rt.ProdCodec(BallotCodec(), rt.StringCodec())).Enc(v.Accepted, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "ballot")
+			BallotCodec().Enc(v.Ballot, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "proposal")
+			rt.OptionCodec(rt.StringCodec()).Enc(v.Proposal, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "phase")
+			PhaseCodec().Enc(v.Phase, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "promises")
+			rt.ListCodec(rt.ProdCodec(rt.NatCodec(), rt.OptionCodec(rt.ProdCodec(BallotCodec(), rt.StringCodec())))).Enc(v.Promises, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "acks")
+			rt.ListCodec(rt.NatCodec()).Enc(v.Acks, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "maxRound")
+			rt.NatCodec().Enc(v.MaxRound, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "chosen")
+			rt.OptionCodec(rt.StringCodec()).Enc(v.Chosen, out)
+			*out = append(*out, '}')
+		},
+		Dec: func(j rt.JSON, path string) Node {
+			o := rt.DecodeObject(j, path, "a Node (an object)")
+			return Node{ID: rt.DecodeField(o, path, "id", rt.NatCodec()), Peers: rt.DecodeField(o, path, "peers", rt.ListCodec(rt.NatCodec())), Promised: rt.DecodeField(o, path, "promised", rt.OptionCodec(BallotCodec())), Accepted: rt.DecodeField(o, path, "accepted", rt.OptionCodec(rt.ProdCodec(BallotCodec(), rt.StringCodec()))), Ballot: rt.DecodeField(o, path, "ballot", BallotCodec()), Proposal: rt.DecodeField(o, path, "proposal", rt.OptionCodec(rt.StringCodec())), Phase: rt.DecodeField(o, path, "phase", PhaseCodec()), Promises: rt.DecodeField(o, path, "promises", rt.ListCodec(rt.ProdCodec(rt.NatCodec(), rt.OptionCodec(rt.ProdCodec(BallotCodec(), rt.StringCodec()))))), Acks: rt.DecodeField(o, path, "acks", rt.ListCodec(rt.NatCodec())), MaxRound: rt.DecodeField(o, path, "maxRound", rt.NatCodec()), Chosen: rt.DecodeField(o, path, "chosen", rt.OptionCodec(rt.StringCodec()))}
+		},
+	}
 }
 
 // Event is Lean's `Examples.Paxos.Event`.
@@ -143,6 +340,42 @@ type EventRecv struct {
 
 func (EventRecv) isEvent() {}
 
+// EventCodec is the JSON codec of Event (Lean `Examples.Paxos.Event`, docs/design.md §3.5).
+func EventCodec() rt.Codec[Event] {
+	return rt.Codec[Event]{
+		Enc: func(v Event, out *[]byte) {
+			switch c := v.(type) {
+			case EventPropose:
+				rt.JSONTag(out, "propose")
+				*out = append(*out, ',')
+				rt.JSONKey(out, "v")
+				rt.StringCodec().Enc(c.V, out)
+				*out = append(*out, '}')
+			case EventTimeout:
+				rt.JSONTag(out, "timeout")
+				*out = append(*out, '}')
+			case EventRecv:
+				rt.JSONTag(out, "recv")
+				*out = append(*out, ',')
+				rt.JSONKey(out, "p")
+				PacketCodec().Enc(c.P, out)
+				*out = append(*out, '}')
+			}
+		},
+		Dec: func(j rt.JSON, path string) Event {
+			o := rt.DecodeObject(j, path, "a Event (an object with a \"tag\")")
+			switch rt.DecodeTag(o, path, "Event", "propose", "timeout", "recv") {
+			case 0:
+				return EventPropose{V: rt.DecodeField(o, path, "v", rt.StringCodec())}
+			case 1:
+				return EventTimeout{}
+			default:
+				return EventRecv{P: rt.DecodeField(o, path, "p", PacketCodec())}
+			}
+		},
+	}
+}
+
 // Cluster is Lean's `Examples.Paxos.Cluster`.
 type Cluster struct {
 	Nodes     []Node
@@ -153,11 +386,64 @@ type Cluster struct {
 	Dropped   rt.Nat
 }
 
+// ClusterCodec is the JSON codec of Cluster (Lean `Examples.Paxos.Cluster`, docs/design.md §3.5).
+func ClusterCodec() rt.Codec[Cluster] {
+	return rt.Codec[Cluster]{
+		Enc: func(v Cluster, out *[]byte) {
+			*out = append(*out, '{')
+			rt.JSONKey(out, "nodes")
+			rt.ListCodec(NodeCodec()).Enc(v.Nodes, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "inflight")
+			rt.ListCodec(PacketCodec()).Enc(v.Inflight, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "seed")
+			rt.Uint64Codec().Enc(v.Seed, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "steps")
+			rt.NatCodec().Enc(v.Steps, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "delivered")
+			rt.NatCodec().Enc(v.Delivered, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "dropped")
+			rt.NatCodec().Enc(v.Dropped, out)
+			*out = append(*out, '}')
+		},
+		Dec: func(j rt.JSON, path string) Cluster {
+			o := rt.DecodeObject(j, path, "a Cluster (an object)")
+			return Cluster{Nodes: rt.DecodeField(o, path, "nodes", rt.ListCodec(NodeCodec())), Inflight: rt.DecodeField(o, path, "inflight", rt.ListCodec(PacketCodec())), Seed: rt.DecodeField(o, path, "seed", rt.Uint64Codec()), Steps: rt.DecodeField(o, path, "steps", rt.NatCodec()), Delivered: rt.DecodeField(o, path, "delivered", rt.NatCodec()), Dropped: rt.DecodeField(o, path, "dropped", rt.NatCodec())}
+		},
+	}
+}
+
 // Config is Lean's `Examples.Paxos.Config`.
 type Config struct {
 	Size       rt.Nat
 	DropPct    rt.Nat
 	TimeoutPct rt.Nat
+}
+
+// ConfigCodec is the JSON codec of Config (Lean `Examples.Paxos.Config`, docs/design.md §3.5).
+func ConfigCodec() rt.Codec[Config] {
+	return rt.Codec[Config]{
+		Enc: func(v Config, out *[]byte) {
+			*out = append(*out, '{')
+			rt.JSONKey(out, "size")
+			rt.NatCodec().Enc(v.Size, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "dropPct")
+			rt.NatCodec().Enc(v.DropPct, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "timeoutPct")
+			rt.NatCodec().Enc(v.TimeoutPct, out)
+			*out = append(*out, '}')
+		},
+		Dec: func(j rt.JSON, path string) Config {
+			o := rt.DecodeObject(j, path, "a Config (an object)")
+			return Config{Size: rt.DecodeField(o, path, "size", rt.NatCodec()), DropPct: rt.DecodeField(o, path, "dropPct", rt.NatCodec()), TimeoutPct: rt.DecodeField(o, path, "timeoutPct", rt.NatCodec())}
+		},
+	}
 }
 
 // InstInhabitedBallotDefault is Lean's `Examples.Paxos.instInhabitedBallot.default`.

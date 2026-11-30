@@ -18,8 +18,60 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 
 ## [Unreleased]
 
+### Added
+
+- `Fin n` and `Vector α n`. A `Fin n` is its value (a `Nat` in every
+  language) and a `Vector α n` its array; the bound and the size are erased
+  proofs. Fin arithmetic wraps modulo `n` as in Lean (it translates through
+  Lean's definitions), `xs[i]` with `i : Fin xs.size`, `List.finRange`,
+  `#v[…]`, `Vector.set`/`map`/`toArray` and `v[i]` work.
+- Structures with instance parameters (`structure Map (K V) [BEq K]`): the
+  instance is not part of the generated type; functions take it as an
+  argument, as before.
+- Nested and mutual inductive types: `inductive Tree | node (label :
+  String) (children : List Tree)`, types nested through `Array`, `Option`
+  and pairs, and `mutual` blocks of types, with functions over them
+  (mutual and structural recursion, `attach`, `for` loops). Generated code
+  sees `List Tree` as a list of trees; Rust boxes fields that hold a type
+  of their own cycle inline. `deriving Leanto.EncodeJson` derives a whole
+  mutual block, and the TypeScript and Rust JSON codecs handle these types.
+- **Nested `Option` in TypeScript, Ruby and Python:** `Option (Option α)`,
+  `Option Unit`, and `find?`, `head?`, `getLast?`, `filterMap`, `Option.map`,
+  `getD`, `HashMap.get?`/`m[k]?` and `alter` on lists and maps of `Option`s.
+  An `Option` whose argument is an `Option` or `Unit` boxes its value
+  (`{ some: v }` in TypeScript, `Rt::Some` in Ruby, `rt.Some` in Python), so
+  `some none` and `none` stay apart; every other `Option` is unchanged. The
+  TypeScript codecs read and write it as `{"some": v}`
+  (`rt.boxedOptionCodec`), as `Leanto.EncodeJson` does. Your own generic
+  functions and types used with an `Option` as the type argument are still
+  rejected, with an error that says so.
+
+### Changed
+
+- `rt.optionCodec` in TypeScript now throws on a nullable inner codec: use
+  `rt.boxedOptionCodec`, which works on the boxed values.
+- JSON codecs for Java and Go, the TypeScript and Rust codecs' encoding and
+  errors exactly (docs/design.md §3.5): `LineItem.CODEC`, `toJson()` and
+  `LineItem.fromJson(text)` in Java (`leanto.rt.Codecs` for the builtin
+  types), `cart.LineItemCodec()` in Go (`rt.NatCodec()`, …). No dependency;
+  `--no-codecs` leaves them out.
+- **JSON codecs for Python and Ruby:** every generated type has a
+  `<type>_codec` (Python: an `rt.Codec` object, or a function of its
+  parameters' codecs if it is generic; Ruby: a module function), with
+  `encode`/`decode` on JSON text and `encode_value`/`decode_value` on parsed
+  data. The text is Lean's `Leanto.encodeJson` and the other languages'
+  codecs', character for character; decoders reject malformed input with the
+  same messages and JSON paths. A nested `Option` is `{"some": v}`
+  (`boxed_option_codec`), as in TypeScript. Standard library only.
+  `--no-codecs` leaves them out.
+
 ### Fixed
 
+- TypeScript: array literals of union values (`#[.num 1, .null]`) no longer
+  fail to type-check, and neither do loops that copy a union-typed
+  variable they reassign (TS7022).
+- Go: a tail-recursive function matching on a parameter it passes on
+  changed no longer fails to compile.
 - A type parameter no field uses (`structure Tagged (α : Type) where n :
   Nat`) no longer breaks the generated Rust (E0392) or strict TypeScript
   (unused type parameter): `leanto gen` drops such parameters, and function

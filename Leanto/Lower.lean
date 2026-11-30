@@ -58,6 +58,8 @@ def prims : List (Name × String) := [
   (``List.range, "list_range"), (``List.headD, "list_head_d"),
   (``List.get!Internal, "list_get_bang"), (``Array.get!Internal, "list_get_bang"),
   (``Array.set!, "array_set"), (``Array.setIfInBounds, "array_set"),
+  -- with a proof that the index is in bounds (erased): the same update
+  (``Array.set, "array_set"),
   (``String.decEq, "string_eq"), (``instDecidableEqString, "string_eq"),
   -- lexicographic by code point
   (``String.decidableLT, "string_lt"),
@@ -380,11 +382,25 @@ def typedPrimOf? (env : Environment) (n : Name) (args : Array (Arg .pure)) : Opt
   let some c := t.constName? | none
   if tys.contains c then some op else none
 
-/-- Primitives that build an `Option` of a type argument: instantiating one
-with a nullable type would collapse `some none` to `none`. (`map_get`, a typed
-primitive, needs no entry: lowering the map's type rejects an `Option`
-value type, since the result type `Option (Option v)` does not lower.) -/
-def optionPrims : List String := ["list_find", "list_head", "list_last", "option_map"]
+/-- Primitives with a `_boxed` variant, for when their type wraps a nullable
+type argument in `Option` (IR.lean, "Nested `Option`"). `Option.map` has
+`option_map_boxed_in`/`_out`/`_both` instead. -/
+def boxedPrims : List String :=
+  ["list_find", "list_head", "list_last", "option_get_d", "list_filter_map", "map_get", "map_alter"]
+
+/-- Primitives that only compare an `Option` with `none`, which is `null` boxed
+or not. -/
+def boxAgnosticPrims : List String := ["option_is_some", "option_is_none"]
+
+/-- The binders (0 = outermost) that `e` wraps in `Option` directly
+(`Option α`). `depth` counts the binders above `e`. -/
+partial def optionBVars (e : Expr) (depth : Nat := 0) (acc : List Nat := []) : List Nat :=
+  match e with
+  | .app (.const ``Option _) (.bvar k) => if k < depth then (depth - 1 - k) :: acc else acc
+  | .app f a => optionBVars a depth (optionBVars f depth acc)
+  | .forallE _ d b _ | .lam _ d b _ => optionBVars b (depth + 1) (optionBVars d depth acc)
+  | .mdata _ e => optionBVars e depth acc
+  | _ => acc
 
 /-- Effectful types, rejected in exported code (§3.6). -/
 def effectTypes : List Name :=
@@ -504,10 +520,37 @@ def isUserModule (env : Environment) (n : Name) : Bool :=
 
 /-! ## Types -/
 
-/-- Types whose values may be `null`/`undefined` in generated code, so that
-wrapping them in `Option` would collapse (`some none = none`). -/
-def nullable (e : Expr) : Bool :=
-  e.isAppOf ``Option || e.isConstOf ``Unit || e.isAppOf ``PUnit
+/-- The positions of the instance-implicit parameters of an inductive type
+(`structure Map (K V) [BEq K]`: position 2). -/
+def instParams (iv : InductiveVal) : List Nat := Id.run do
+  let mut e := iv.type
+  let mut out := []
+  for i in [0:iv.numParams] do
+    match e with
+    | .forallE _ _ b bi =>
+      if bi.isInstImplicit then out := out ++ [i]
+      e := b
+    | _ => break
+  return out
+
+/-- For `BEq T` with `T` a builtin type, the primitive that is its `==`.
+Lean sometimes reaches such an instance through a chain of order packages
+(`String.instLinearOrderPackage # 0 # 0 # 2`), structures with proof fields
+that have no runtime form; the dictionary is then built from the primitive. -/
+def nativeBEq? (ty : Expr) : Option String :=
+  match ty with
+  | .app (.const ``BEq _) (.const t _) =>
+    if t == ``String then some "string_eq" else if t == ``Nat then some "nat_eq"
+    else if t == ``Int then some "int_eq" else if t == ``Char then some "char_eq"
+    else if t == ``Bool then some "bool_eq" else none
+  | _ => none
+
+/-- A projection out of one of Lean's order packages (`Std.PreorderPackage`,
+`Std.LinearOrderPackage`, …), whose `BEq` is the type's own. -/
+def ofOrderPackage (v : Lean.Compiler.LCNF.LetValue .pure) : Bool :=
+  match v with
+  | .proj tn .. => tn.getPrefix == `Std && tn.getString!.endsWith "Package"
+  | _ => false
 
 /-- Lower an LCNF type. `bvars` names the type parameters bound outside it
 (innermost first); `fvars` names type parameters introduced as fvars. -/
@@ -549,15 +592,19 @@ partial def lowerTy (fvars : Std.HashMap FVarId String) (bvars : List String) (e
     | ``UInt16, #[] => return .uint 16
     | ``UInt32, #[] => return .uint 32
     | ``UInt64, #[] => return .uint 64
+    -- `Fin n` is its value, `Vector α n` its array: the bound and the size
+    -- are proofs about them, erased
+    | ``Fin, #[_] => return .nat
+    | ``Vector, #[a, _] => return .array (← go a)
     | ``Leanto.Nat53, #[] => return .bounded false
     | ``Leanto.Int53, #[] => return .bounded true
+    -- `{x // p x}` (from `attach`, for recursion through a nested type):
+    -- the value, its proof erased
+    | ``Subtype, #[a, _] => go a
     | ``List, #[a] => return .list (← go a)
     | ``Array, #[a] => return .array (← go a)
     | ``ByteArray, #[] => return .array (.uint 8)
-    | ``Option, #[a] =>
-      if nullable a then
-        throwError "`Option` of `{a}` is not supported yet: generated code represents `none` as `null`, so the nesting would collapse"
-      return .option (← go a)
+    | ``Option, #[a] => return .option (← go a)
     | ``Except, #[x, a] => return .except (← go x) (← go a)
     | ``Prod, #[a, b] => return .prod (← go a) (← go b)
     | ``Std.HashSet, #[k, _, _] =>
@@ -577,18 +624,59 @@ partial def lowerTy (fvars : Std.HashMap FVarId String) (bvars : List String) (e
         throwError "`{n}` is not allowed in exported code: effects (`IO`, `ST`, …) stay in the host app (docs/design.md §3.6–3.7)"
       if internalTypes.contains n then
         throwError "`{n}` (a Lean runtime type) is not supported"
-      let some (.inductInfo _) := env.find? n | throwError "unsupported type `{e}`"
+      let some (.inductInfo iv) := env.find? n | throwError "unsupported type `{e}`"
       ensureType n
-      return .named n (← as.toList.mapM go)
+      -- arguments for instance parameters (`[BEq K]`) are not part of the type
+      let inst := instParams iv
+      let args := as.toList.zipIdx.filterMap fun (a, i) => if inst.contains i then none else some a
+      let tys ← args.mapM go
+      -- a field `Option α` of a type instantiated with a nullable `α` would
+      -- be a boxed `Option` that generic code over the type does not box
+      for ((p, t), a) in ((← typeParams n).zip tys).zip args do
+        if t.nullable && (← optionParam n p) then
+          throwError "`{n}` with type argument `{a}` is not supported yet: a field of `{n}` wraps that type parameter in `Option`, which generic code does not box, so `some none` and `none` would be the same value"
+      return .named n tys
 where
+  typeParams (n : Name) : M (List String) := do
+    return match (← get).types[n]? with
+      | some { decl := .struct _ ps _, .. } | some { decl := .union _ ps _, .. } => ps
+      | _ => []
+  /-- Whether a field of user type `n` wraps type parameter `p` in `Option`,
+  directly or through another user type. -/
+  optionParam (n : Name) (p : String) (seen : List Name := []) : M Bool := do
+    let fields : List Field := match (← get).types[n]? with
+      | some { decl := .struct _ _ fs, .. } => fs
+      | some { decl := .union _ _ cs, .. } => cs.flatMap (·.fields)
+      | _ => []
+    for f in fields do
+      if ← wraps n p (n :: seen) f.ty then return true
+    return false
+  wraps (n : Name) (p : String) (seen : List Name) : Ty → M Bool
+    | .option (.var q) => return q == p
+    | .option t | .list t | .array t => wraps n p seen t
+    | .except a b | .prod a b | .map a b => do return (← wraps n p seen a) || (← wraps n p seen b)
+    | .fn as r => do
+      for a in r :: as do
+        if ← wraps n p seen a then return true
+      return false
+    | .named m ts => do
+      for t in ts do
+        if ← wraps n p seen t then return true
+      if seen.contains m then return false
+      for (q, t) in (← typeParams m).zip ts do
+        if t == .var p && (← optionParam m q seen) then return true
+      return false
+    | _ => return false
   /-- Lower the declaration of user type `n` once. -/
   ensureType (n : Name) : M Unit := do
     if (← get).types.contains n then return
     let env ← getEnv
     let some (.inductInfo iv) := env.find? n | throwError "`{n}` is not an inductive type"
     if iv.numIndices > 0 then throwError "indexed inductive types are not supported: `{n}`"
-    if iv.all.length > 1 || iv.isNested then
-      throwError "mutual and nested inductive types are not supported yet: `{n}`"
+    -- mutual and nested inductives need nothing special: a constructor's type
+    -- names the other types of its block and `List T`, `Array T`, … as
+    -- written (Lean's auxiliary types for nested ones live only in its
+    -- recursors), and each type is lowered on demand like any other
     -- reserve the name (recursive types refer to themselves); undone on error
     modify fun s => { s with types := s.types.insert n default }
     try ensureTypeBody n iv
@@ -645,11 +733,16 @@ where
     let mut i := 0
     while true do
       match e with
-      | .forallE b d body _ =>
+      | .forallE b d body bi =>
         if i < numParams then
-          let p := localBase b
-          ps := ps ++ [p]
-          bvs := p :: bvs
+          -- an instance parameter (`[BEq K]`) is not a type parameter: the
+          -- instance reaches functions as their own argument
+          if bi.isInstImplicit then
+            bvs := "_" :: bvs
+          else
+            let p := localBase b
+            ps := ps ++ [p]
+            bvs := p :: bvs
         else if d.isErased then
           fields := fields ++ [none]
           bvs := "_" :: bvs
@@ -750,6 +843,29 @@ def tyOf (id : FVarId) : FnM Ty := do
 
 def ty (e : Expr) : FnM Ty := do
   lowerTy (← get).tyVars [] e
+
+/-- Whether type argument `t` is nullable in TypeScript, Ruby and Python
+(`Ty.nullable`): an `Option` of it boxes its value. -/
+def nullableArg (t : Expr) : FnM Bool := do
+  try return (← ty t).nullable catch _ => return false
+
+/-- Primitive `op` for `n` applied to `args`, with a `_boxed` mark when the
+type of `n` wraps a nullable type argument in `Option` (IR.lean, "Nested
+`Option`"). -/
+def boxedOp (n : Name) (args : Array (Arg .pure)) (op : String) : FnM String := do
+  let some ci := (← getEnv).find? n | return op
+  let mut boxed := #[]
+  for i in (optionBVars ci.type).eraseDups do
+    if let some (.type t _) := args[i]? then
+      if ← nullableArg t then boxed := boxed.push (i, t)
+  let some (_, t) := boxed[0]? | return op
+  if boxAgnosticPrims.contains op then return op
+  if op == "option_map" then
+    let side := match boxed.any (·.1 == 0), boxed.any (·.1 == 1) with
+      | true, true => "both" | true, false => "in" | _, _ => "out"
+    return s!"option_map_boxed_{side}"
+  if boxedPrims.contains op then return op ++ "_boxed"
+  throwError "`{n}` with type argument `{t}` is not supported yet: its result would nest `Option`s"
 
 /-- Value arguments: drop type arguments, erased arguments and erased variables. -/
 def valueArgs (args : Array (Arg .pure)) : FnM (List IR.Expr) := do
@@ -918,8 +1034,23 @@ def lowerConst (n : Name) (args : Array (Arg .pure)) : FnM IR.Expr := do
   | ``List.nil => prim "list_nil"
   | ``List.cons => prim "list_cons"
   | ``Option.none => prim "option_none"
-  | ``Option.some => prim "option_some"
+  | ``Option.some =>
+    match (args[0]? : Option (Arg .pure)) with
+    | some (.type t _) => if ← nullableArg t then prim "option_some_boxed" else prim "option_some"
+    | _ => prim "option_some"
   | ``Prod.mk => prim "prod_mk"
+  -- `⟨v, h⟩ : Fin n` is `v`; `⟨a, h⟩ : Vector α n` is `a`
+  | ``Fin.mk | ``Vector.mk =>
+    -- the bound `n` (a value) comes first, the proof is erased
+    match vargs with
+    | [_, v] => return v
+    | _ => throwError "partial application of `{n}` is not supported"
+  -- a subtype is its value; `attach` pairs each element with a proof, erased
+  | ``Subtype.mk | ``Subtype.val | ``List.attach | ``List.attachWith | ``List.unattach
+  | ``Array.attach | ``Array.attachWith | ``Array.unattach =>
+    match vargs.getLast? with
+    | some v => return v
+    | none => throwError "partial application of `{n}` is not supported yet"
   | ``Except.ok => prim "except_ok"
   | ``Except.error => prim "except_error"
   | ``Array.mk => prim "array_to_list"
@@ -984,7 +1115,7 @@ def lowerConst (n : Name) (args : Array (Arg .pure)) : FnM IR.Expr := do
     return b
   | _ => do
   if let some op := typedPrimOf? env n args then
-    return ← tablePrim n args op
+    return ← tablePrim n args (← boxedOp n args op)
   if let some i := casts.lookup n then
     return ← applyConst n args fun vs => vs[i]?.getD (.lit .unit)
   -- `UInt8.toUInt32` and the other width conversions: through `Nat`
@@ -992,12 +1123,7 @@ def lowerConst (n : Name) (args : Array (Arg .pure)) : FnM IR.Expr := do
   if let some (a, b) := uintConv? n then
     return ← applyConst n args fun vs => .prim s!"uint{b}_of_nat" [.prim s!"uint{a}_to_nat" vs]
   if let some op := primOf? n then
-    if optionPrims.contains op then
-      for a in args do
-        if let .type t _ := a then
-          if nullable t then
-            throwError "`{n}` with type argument `{t}` is not supported yet: the resulting `Option` would collapse (`some none = none`)"
-    return ← applyConst n args (.prim op)
+    return ← applyConst n args (.prim (← boxedOp n args op))
   if let some (_, op, withUnit) := setPrims.find? (·.1 == n) then
     let key := args[0]?.bind fun | .type t _ => some t | _ => none
     if let some k := key then
@@ -1044,8 +1170,8 @@ def lowerConst (n : Name) (args : Array (Arg .pure)) : FnM IR.Expr := do
   | some (.defnInfo _) | some (.opaqueInfo _) =>
     for a in args do
       if let .type t _ := a then
-        if nullable t then
-          throwError "calling `{n}` with type argument `{t}` is not supported yet: an `Option` inside generic code could collapse (`some none = none`)"
+        if ← nullableArg t then
+          throwError "calling `{n}` with type argument `{t}` is not supported yet: generic code does not box an `Option` of its type parameter, so `some none` and `none` would be the same value"
     ensureFn n (← read).self
     applyConst n args (.call n)
   | some (.inductInfo _) => throwError "types as values are not supported: `{n}`"
@@ -1073,6 +1199,14 @@ partial def lowerCode (c : Code .pure) : FnM (List Stmt) := do
               match e with | .var v => v != p | _ => true
             return [.assign targets, .continue_]
     if (← get).erased.contains decl.fvarId then return (← lowerCode k)
+    if let some op := nativeBEq? decl.type then
+      if ofOrderPackage decl.value then
+        let t ← ty decl.type
+        let .app _ elemTy := decl.type | unreachable!
+        let et ← ty elemTy
+        let n ← bind decl.fvarId decl.binderName t
+        let lam := IR.Expr.lambda [("a", et), ("b", et)] .bool [.return_ (.prim op [.var "a", .var "b"])]
+        return .let_ n t (.construct ``BEq "mk" [("beq", lam)]) :: (← lowerCode k)
     match decl.value with
     | .lit (.nat k) =>
       modify fun s => { s with natLits := s.natLits.insert decl.fvarId k,
@@ -1219,7 +1353,8 @@ partial def lowerLetValue (v : LetValue .pure) : FnM IR.Expr := do
   | .fvar f args => return .apply (← varOf f) (← valueArgs args)
   | .proj tn i s _ =>
     let x ← varOf s
-    if tn == ``Array then return x
+    if tn == ``Array || tn == ``Fin || tn == ``Vector then return x
+    if tn == ``Subtype then return x
     if tn == ``Char then return .prim "char_val" [x]
     if tn == ``Leanto.Nat53 then return .prim "n53_to_nat" [x]
     if tn == ``Leanto.Int53 then return .prim "i53_to_int" [x]
@@ -1295,6 +1430,19 @@ partial def lowerCases (cs : Cases .pure) : FnM (List Stmt) := do
                                    tys := s.tys.insert p.fvarId .bool }
       lowerCode k
     | none => branch ``Decidable.intro
+  | ``Subtype =>
+    -- `⟨val, property⟩`: the value itself, the proof erased
+    match findAlt ``Subtype.mk with
+    | some (ps, k) =>
+      let t ← tyOf cs.discr
+      for p in ps do
+        if p.type.isErased then
+          modify fun s => { s with erased := s.erased.insert p.fvarId }
+        else
+          let n ← nameOf cs.discr
+          modify fun s => { s with names := s.names.insert p.fvarId n, tys := s.tys.insert p.fvarId t }
+      lowerCode k
+    | none => branch ``Subtype.mk
   | ``Unit | ``PUnit => branch ``PUnit.unit
   | ``Nat =>
     let zero ← branch ``Nat.zero
@@ -1319,6 +1467,14 @@ partial def lowerCases (cs : Cases .pure) : FnM (List Stmt) := do
     let nonNeg ← side ``Int.ofNat (.prim "int_to_nat" [d])
     let neg ← side ``Int.negSucc (.prim "int_to_nat" [.prim "int_sub" [.prim "int_neg" [d], .lit (.nat 1)]])
     return [.if_ (.prim "int_le" [.lit (.nat 0), d]) nonNeg neg]
+  | ``Fin | ``Vector =>
+    -- `Fin n` is its value, `Vector α n` its array; the proof is erased
+    let c := if cs.typeName == ``Fin then ``Fin.mk else ``Vector.mk
+    let some (ps, k) := findAlt c | return (← branch c)
+    let p := ps[0]!
+    for q in ps.toList.drop 1 do modify fun s => { s with erased := s.erased.insert q.fvarId }
+    let t ← ty p.type
+    return .let_ (← bind p.fvarId p.binderName t) t d :: (← lowerCode k)
   | ``Array =>
     -- an `Array` is its `List` at run time
     let some (ps, k) := findAlt ``Array.mk | return (← branch ``Array.mk)
@@ -1405,6 +1561,9 @@ partial def scanInsts (c : Code .pure) : StateRefT InstScan CoreM Unit := do
       | .proj _ _ s _ => #[s]
       | _ => #[]
     let isInst := (← isClass? decl.type).isSome
+    -- a builtin `BEq` read out of an order package: built natively, so the
+    -- package is not needed
+    let deps := if (nativeBEq? decl.type).isSome && ofOrderPackage decl.value then #[] else deps
     -- a fresh table (`Raw.mk 0 (Array.replicate …)`) needs none of its
     -- arguments; the wrappers around a table need it but not their instances
     let insts := (← get).instLets

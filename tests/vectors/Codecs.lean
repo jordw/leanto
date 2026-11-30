@@ -6,9 +6,11 @@ import Examples.Raft
 import Examples.Semver
 import Fixtures.Classes
 import Fixtures.Lib
+import Fixtures.NestedOption
 import Fixtures.Regress
 import Fixtures.Semantics
 import Fixtures.Spike
+import Fixtures.Trees
 
 /-! Ground truth for the generated JSON codecs (docs/design.md §3.5): Lean
 computes values of the fixture and example types and writes them with
@@ -36,7 +38,11 @@ deriving instance EncodeJson for Fixtures.Regress.Pt, Fixtures.Regress.Wide,
   Fixtures.Regress.Narrow, Fixtures.Regress.Labeled
 deriving instance EncodeJson for Fixtures.Semantics.Pt, Fixtures.Semantics.Suit,
   Fixtures.Semantics.Color
+deriving instance EncodeJson for Fixtures.Trees.Tree
+deriving instance EncodeJson for Fixtures.Trees.Value
+deriving instance EncodeJson for Fixtures.Trees.Expr, Fixtures.Trees.Stmt
 deriving instance EncodeJson for Fixtures.Spike.Pair, Fixtures.Spike.Shape, Fixtures.Spike.PosNat
+deriving instance EncodeJson for Fixtures.NestedOption.Slots
 
 def case [EncodeJson α] (kind : String) (args : List String) (v : α) : Json :=
   Json.mkObj [("kind", .str kind), ("args", .arr (args.map Json.str).toArray), ("json", .str (encodeJson v))]
@@ -91,6 +97,10 @@ def fixed : List Json :=
   open Examples Fixtures in [
   case "cart.items" [] ([{ sku := "a-1", unitCents := 250, qty := 3 }, { sku := "", unitCents := 0, qty := 18446744073709551616 }] : List Cart.LineItem),
   case "cart.tiers" [] [Cart.Tier.basic, .silver, .gold],
+  case "trees.full" ["3", "3"] (Trees.Tree.full 3 3 "n"),
+  case "trees.path" ["200"] (Trees.Tree.path 200),
+  case "trees.value" ["3"] (Trees.Value.sample 3),
+  case "trees.expr" ["4"] (Trees.Expr.chain 4),
   case "spike.pair" [] (Spike.swap ({ fst := "x", snd := "y" } : Spike.Pair String)),
   case "spike.pairNat" [] (Spike.swap ({ fst := 1, snd := 2 } : Spike.Pair Nat)),
   case "spike.shapes" [] [Spike.Shape.circle 2, .rect 3 4, .empty],
@@ -109,6 +119,11 @@ def fixed : List Json :=
   case "builtin.except" [] ([.ok 3, .error "bad"] : List (Except String Nat)),
   case "builtin.optionUnit" [] ([none, some ()] : List (Option Unit)),
   case "builtin.options" [] ([none, some 0] : List (Option Nat)),
+  case "builtin.nestedOptions" [] ([none, some none, some (some 0)] : List (Option (Option Nat))),
+  case "builtin.optionMap" [] (Std.HashMap.ofList [("a", none), ("b", some 2)] : Std.HashMap String (Option Nat)),
+  case "nested.slots" ["x", "t"] (Fixtures.NestedOption.mkSlots none true),
+  case "nested.slots" ["-", "f"] (Fixtures.NestedOption.mkSlots (some none) false),
+  case "nested.slots" ["4", "t"] (Fixtures.NestedOption.mkSlots (some (some 4)) true),
   case "builtin.uints" [] ((255 : UInt8), (65535 : UInt16), (4294967295 : UInt32), (18446744073709551615 : UInt64)),
   case "builtin.ints" [] ([0, -1, 1, -18446744073709551617] : List Int),
   case "builtin.map" [] (Std.HashMap.ofList [(("b", 2), true), (("a", 10), false), (("a", 9), true)] : Std.HashMap (String × Nat) Bool),

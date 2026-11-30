@@ -472,5 +472,185 @@ module Billing
         end
       end
     end
+
+    # JSON codec of `Status` (Lean `Billing.Status`, docs/design.md §3.5).
+    def status_codec
+      @status_codec ||= Leanto::Rt.enum_codec("Status", { "trialing" => :trialing, "active" => :active, "pastDue" => :past_due, "canceled" => :canceled }.freeze)
+    end
+
+    # JSON codec of `Subscription` (Lean `Billing.Subscription`, docs/design.md §3.5).
+    def subscription_codec
+      @subscription_codec ||= Leanto::Rt::Codec.new(
+        lambda do |v|
+          {
+            "plan" => Billing::Plan.plan_codec.encode_value(v.plan),
+            "seats" => Leanto::Rt.nat_codec.encode_value(v.seats),
+            "period" => Billing::Plan.period_codec.encode_value(v.period),
+            "anchorDay" => Leanto::Rt.nat_codec.encode_value(v.anchor_day),
+            "status" => status_codec.encode_value(v.status),
+            "cancelAtPeriodEnd" => v.cancel_at_period_end,
+            "coupon" => Leanto::Rt.option_codec(Billing::Invoice.coupon_codec).encode_value(v.coupon),
+            "couponCycles" => Leanto::Rt.nat_codec.encode_value(v.coupon_cycles),
+            "failedAttempts" => Leanto::Rt.nat_codec.encode_value(v.failed_attempts),
+            "retryOn" => Leanto::Rt.option_codec(Leanto::Rt.nat_codec).encode_value(v.retry_on),
+          }
+        end,
+        lambda do |j, path|
+          o = Leanto::Rt.decode_object(j, path, "a Subscription (an object)")
+          Subscription.new(
+            plan: Leanto::Rt.decode_field(o, path, "plan", Billing::Plan.plan_codec),
+            seats: Leanto::Rt.decode_field(o, path, "seats", Leanto::Rt.nat_codec),
+            period: Leanto::Rt.decode_field(o, path, "period", Billing::Plan.period_codec),
+            anchor_day: Leanto::Rt.decode_field(o, path, "anchorDay", Leanto::Rt.nat_codec),
+            status: Leanto::Rt.decode_field(o, path, "status", status_codec),
+            cancel_at_period_end: Leanto::Rt.decode_field(o, path, "cancelAtPeriodEnd", Leanto::Rt.bool_codec),
+            coupon: Leanto::Rt.decode_field(o, path, "coupon", Leanto::Rt.option_codec(Billing::Invoice.coupon_codec)),
+            coupon_cycles: Leanto::Rt.decode_field(o, path, "couponCycles", Leanto::Rt.nat_codec),
+            failed_attempts: Leanto::Rt.decode_field(o, path, "failedAttempts", Leanto::Rt.nat_codec),
+            retry_on: Leanto::Rt.decode_field(o, path, "retryOn", Leanto::Rt.option_codec(Leanto::Rt.nat_codec)),
+          )
+        end
+      )
+    end
+
+    # JSON codec of `Account` (Lean `Billing.Account`, docs/design.md §3.5).
+    def account_codec
+      @account_codec ||= Leanto::Rt::Codec.new(
+        lambda do |v|
+          {
+            "id" => v.id,
+            "currency" => Billing::Money.currency_codec.encode_value(v.currency),
+            "tax" => Billing::Invoice.tax_rate_codec.encode_value(v.tax),
+            "credit" => Leanto::Rt.nat_codec.encode_value(v.credit),
+            "sub" => subscription_codec.encode_value(v.sub),
+            "invoices" => Leanto::Rt.list_codec(Billing::Invoice.invoice_codec).encode_value(v.invoices),
+            "nextNumber" => Leanto::Rt.nat_codec.encode_value(v.next_number),
+            "today" => Leanto::Rt.nat_codec.encode_value(v.today),
+          }
+        end,
+        lambda do |j, path|
+          o = Leanto::Rt.decode_object(j, path, "a Account (an object)")
+          Account.new(
+            id: Leanto::Rt.decode_field(o, path, "id", Leanto::Rt.string_codec),
+            currency: Leanto::Rt.decode_field(o, path, "currency", Billing::Money.currency_codec),
+            tax: Leanto::Rt.decode_field(o, path, "tax", Billing::Invoice.tax_rate_codec),
+            credit: Leanto::Rt.decode_field(o, path, "credit", Leanto::Rt.nat_codec),
+            sub: Leanto::Rt.decode_field(o, path, "sub", subscription_codec),
+            invoices: Leanto::Rt.decode_field(o, path, "invoices", Leanto::Rt.list_codec(Billing::Invoice.invoice_codec)),
+            next_number: Leanto::Rt.decode_field(o, path, "nextNumber", Leanto::Rt.nat_codec),
+            today: Leanto::Rt.decode_field(o, path, "today", Leanto::Rt.nat_codec),
+          )
+        end
+      )
+    end
+
+    # JSON codec of `Action` (Lean `Billing.Action`, docs/design.md §3.5).
+    def action_codec
+      @action_codec ||= Leanto::Rt::Codec.new(
+        lambda do |v|
+          case v
+          when Action::Charge then {
+            "tag" => "charge",
+            "invoice" => Leanto::Rt.nat_codec.encode_value(v.invoice),
+            "amount" => Leanto::Rt.nat_codec.encode_value(v.amount),
+          }
+          else { "tag" => "notify", "message" => v.message }
+          end
+        end,
+        lambda do |j, path|
+          o = Leanto::Rt.decode_object(j, path, "a Action (an object with a \"tag\")")
+          case Leanto::Rt.decode_tag(o, path, "Action", ["charge", "notify"])
+          when "charge" then Action::Charge.new(
+            invoice: Leanto::Rt.decode_field(o, path, "invoice", Leanto::Rt.nat_codec),
+            amount: Leanto::Rt.decode_field(o, path, "amount", Leanto::Rt.nat_codec),
+          )
+          else Action::Notify.new(
+            message: Leanto::Rt.decode_field(o, path, "message", Leanto::Rt.string_codec),
+          )
+          end
+        end
+      )
+    end
+
+    # JSON codec of `Event` (Lean `Billing.Event`, docs/design.md §3.5).
+    def event_codec
+      @event_codec ||= Leanto::Rt::Codec.new(
+        lambda do |v|
+          case v
+          when Event::Advance then {
+            "tag" => "advance",
+            "day" => Leanto::Rt.nat_codec.encode_value(v.day),
+          }
+          when Event::ChangePlan then {
+            "tag" => "changePlan",
+            "plan" => Billing::Plan.plan_codec.encode_value(v.plan),
+          }
+          when Event::ChangeSeats then {
+            "tag" => "changeSeats",
+            "seats" => Leanto::Rt.nat_codec.encode_value(v.seats),
+          }
+          when Event::Change then {
+            "tag" => "change",
+            "plan" => Billing::Plan.plan_codec.encode_value(v.plan),
+            "seats" => Leanto::Rt.nat_codec.encode_value(v.seats),
+          }
+          when Event::ApplyCoupon then {
+            "tag" => "applyCoupon",
+            "coupon" => Billing::Invoice.coupon_codec.encode_value(v.coupon),
+          }
+          when Event::Cancel then { "tag" => "cancel", "atPeriodEnd" => v.at_period_end }
+          when Event::Resume then { "tag" => "resume" }
+          when Event::PaymentSucceeded then {
+            "tag" => "paymentSucceeded",
+            "invoice" => Leanto::Rt.nat_codec.encode_value(v.invoice),
+          }
+          when Event::PaymentFailed then {
+            "tag" => "paymentFailed",
+            "invoice" => Leanto::Rt.nat_codec.encode_value(v.invoice),
+          }
+          else {
+            "tag" => "refund",
+            "invoice" => Leanto::Rt.nat_codec.encode_value(v.invoice),
+            "amount" => Leanto::Rt.nat_codec.encode_value(v.amount),
+          }
+          end
+        end,
+        lambda do |j, path|
+          o = Leanto::Rt.decode_object(j, path, "a Event (an object with a \"tag\")")
+          case Leanto::Rt.decode_tag(o, path, "Event", ["advance", "changePlan", "changeSeats", "change", "applyCoupon", "cancel", "resume", "paymentSucceeded", "paymentFailed", "refund"])
+          when "advance" then Event::Advance.new(
+            day: Leanto::Rt.decode_field(o, path, "day", Leanto::Rt.nat_codec),
+          )
+          when "changePlan" then Event::ChangePlan.new(
+            plan: Leanto::Rt.decode_field(o, path, "plan", Billing::Plan.plan_codec),
+          )
+          when "changeSeats" then Event::ChangeSeats.new(
+            seats: Leanto::Rt.decode_field(o, path, "seats", Leanto::Rt.nat_codec),
+          )
+          when "change" then Event::Change.new(
+            plan: Leanto::Rt.decode_field(o, path, "plan", Billing::Plan.plan_codec),
+            seats: Leanto::Rt.decode_field(o, path, "seats", Leanto::Rt.nat_codec),
+          )
+          when "applyCoupon" then Event::ApplyCoupon.new(
+            coupon: Leanto::Rt.decode_field(o, path, "coupon", Billing::Invoice.coupon_codec),
+          )
+          when "cancel" then Event::Cancel.new(
+            at_period_end: Leanto::Rt.decode_field(o, path, "atPeriodEnd", Leanto::Rt.bool_codec),
+          )
+          when "resume" then Event::Resume.new
+          when "paymentSucceeded" then Event::PaymentSucceeded.new(
+            invoice: Leanto::Rt.decode_field(o, path, "invoice", Leanto::Rt.nat_codec),
+          )
+          when "paymentFailed" then Event::PaymentFailed.new(
+            invoice: Leanto::Rt.decode_field(o, path, "invoice", Leanto::Rt.nat_codec),
+          )
+          else Event::Refund.new(
+            invoice: Leanto::Rt.decode_field(o, path, "invoice", Leanto::Rt.nat_codec),
+            amount: Leanto::Rt.decode_field(o, path, "amount", Leanto::Rt.nat_codec),
+          )
+          end
+        end
+      )
+    end
   end
 end

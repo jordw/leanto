@@ -806,3 +806,282 @@ def cluster_leader_completeness(c: Cluster) -> bool:
 def cluster_leaders(c: Cluster) -> tuple[tuple[int, int], ...]:
     """Lean: `Examples.Raft.Cluster.leaders` (Examples/Raft.lean:380)."""
     return c.elections[::-1]
+
+
+def _entry_codec() -> rt.Codec[Entry]:
+    def encode(v: Entry) -> rt.Json:
+        return {
+            "term": rt.nat_codec.encode_value(v.term),
+            "cmd": v.cmd,
+        }
+
+    def decode(j: object, path: str) -> Entry:
+        o = rt.decode_object(j, path, "a Entry (an object)")
+        return Entry(
+            term=rt.decode_field(o, path, "term", rt.nat_codec),
+            cmd=rt.decode_field(o, path, "cmd", rt.string_codec),
+        )
+
+    return rt.Codec(encode, decode)
+
+
+entry_codec: rt.Codec[Entry] = _entry_codec()
+"""JSON codec of `Entry` (Lean `Examples.Raft.Entry`, docs/design.md §3.5)."""
+
+
+def _msg_codec() -> rt.Codec[Msg]:
+    def encode(v: Msg) -> rt.Json:
+        if isinstance(v, RequestVote):
+            return {
+                "tag": "requestVote",
+                "term": rt.nat_codec.encode_value(v.term),
+                "lastIndex": rt.nat_codec.encode_value(v.last_index),
+                "lastTerm": rt.nat_codec.encode_value(v.last_term),
+            }
+        if isinstance(v, Vote):
+            return {
+                "tag": "vote",
+                "term": rt.nat_codec.encode_value(v.term),
+                "granted": v.granted,
+            }
+        if isinstance(v, AppendEntries):
+            return {
+                "tag": "appendEntries",
+                "term": rt.nat_codec.encode_value(v.term),
+                "prevIndex": rt.nat_codec.encode_value(v.prev_index),
+                "prevTerm": rt.nat_codec.encode_value(v.prev_term),
+                "entries": rt.list_codec(entry_codec).encode_value(v.entries),
+                "commit": rt.nat_codec.encode_value(v.commit),
+            }
+        return {
+            "tag": "appendReply",
+            "term": rt.nat_codec.encode_value(v.term),
+            "success": v.success,
+            "index": rt.nat_codec.encode_value(v.index),
+        }
+
+    def decode(j: object, path: str) -> Msg:
+        o = rt.decode_object(j, path, "a Msg (an object with a \"tag\")")
+        tag = rt.decode_tag(o, path, "Msg", ("requestVote", "vote", "appendEntries", "appendReply"))
+        if tag == "requestVote":
+            return RequestVote(
+                term=rt.decode_field(o, path, "term", rt.nat_codec),
+                last_index=rt.decode_field(o, path, "lastIndex", rt.nat_codec),
+                last_term=rt.decode_field(o, path, "lastTerm", rt.nat_codec),
+            )
+        if tag == "vote":
+            return Vote(
+                term=rt.decode_field(o, path, "term", rt.nat_codec),
+                granted=rt.decode_field(o, path, "granted", rt.bool_codec),
+            )
+        if tag == "appendEntries":
+            return AppendEntries(
+                term=rt.decode_field(o, path, "term", rt.nat_codec),
+                prev_index=rt.decode_field(o, path, "prevIndex", rt.nat_codec),
+                prev_term=rt.decode_field(o, path, "prevTerm", rt.nat_codec),
+                entries=rt.decode_field(o, path, "entries", rt.list_codec(entry_codec)),
+                commit=rt.decode_field(o, path, "commit", rt.nat_codec),
+            )
+        return AppendReply(
+            term=rt.decode_field(o, path, "term", rt.nat_codec),
+            success=rt.decode_field(o, path, "success", rt.bool_codec),
+            index=rt.decode_field(o, path, "index", rt.nat_codec),
+        )
+
+    return rt.Codec(encode, decode)
+
+
+msg_codec: rt.Codec[Msg] = _msg_codec()
+"""JSON codec of `Msg` (Lean `Examples.Raft.Msg`, docs/design.md §3.5)."""
+
+
+def _packet_codec() -> rt.Codec[Packet]:
+    def encode(v: Packet) -> rt.Json:
+        return {
+            "src": rt.nat_codec.encode_value(v.src),
+            "dst": rt.nat_codec.encode_value(v.dst),
+            "msg": msg_codec.encode_value(v.msg),
+        }
+
+    def decode(j: object, path: str) -> Packet:
+        o = rt.decode_object(j, path, "a Packet (an object)")
+        return Packet(
+            src=rt.decode_field(o, path, "src", rt.nat_codec),
+            dst=rt.decode_field(o, path, "dst", rt.nat_codec),
+            msg=rt.decode_field(o, path, "msg", msg_codec),
+        )
+
+    return rt.Codec(encode, decode)
+
+
+packet_codec: rt.Codec[Packet] = _packet_codec()
+"""JSON codec of `Packet` (Lean `Examples.Raft.Packet`, docs/design.md §3.5)."""
+
+
+role_codec: rt.Codec[Role] = rt.enum_codec("Role", ("follower", "candidate", "leader"))
+"""JSON codec of `Role` (Lean `Examples.Raft.Role`, docs/design.md §3.5)."""
+
+
+def _node_codec() -> rt.Codec[Node]:
+    def encode(v: Node) -> rt.Json:
+        return {
+            "id": rt.nat_codec.encode_value(v.id),
+            "peers": rt.list_codec(rt.nat_codec).encode_value(v.peers),
+            "currentTerm": rt.nat_codec.encode_value(v.current_term),
+            "votedFor": rt.option_codec(rt.nat_codec).encode_value(v.voted_for),
+            "log": rt.list_codec(entry_codec).encode_value(v.log),
+            "role": role_codec.encode_value(v.role),
+            "commitIndex": rt.nat_codec.encode_value(v.commit_index),
+            "leader": rt.option_codec(rt.nat_codec).encode_value(v.leader),
+            "heard": v.heard,
+            "votes": rt.list_codec(rt.nat_codec).encode_value(v.votes),
+            "nextIndex": rt.map_codec(rt.nat_codec, rt.nat_codec).encode_value(v.next_index),
+            "matchIndex": rt.map_codec(rt.nat_codec, rt.nat_codec).encode_value(v.match_index),
+        }
+
+    def decode(j: object, path: str) -> Node:
+        o = rt.decode_object(j, path, "a Node (an object)")
+        return Node(
+            id=rt.decode_field(o, path, "id", rt.nat_codec),
+            peers=rt.decode_field(o, path, "peers", rt.list_codec(rt.nat_codec)),
+            current_term=rt.decode_field(o, path, "currentTerm", rt.nat_codec),
+            voted_for=rt.decode_field(o, path, "votedFor", rt.option_codec(rt.nat_codec)),
+            log=rt.decode_field(o, path, "log", rt.list_codec(entry_codec)),
+            role=rt.decode_field(o, path, "role", role_codec),
+            commit_index=rt.decode_field(o, path, "commitIndex", rt.nat_codec),
+            leader=rt.decode_field(o, path, "leader", rt.option_codec(rt.nat_codec)),
+            heard=rt.decode_field(o, path, "heard", rt.bool_codec),
+            votes=rt.decode_field(o, path, "votes", rt.list_codec(rt.nat_codec)),
+            next_index=rt.decode_field(o, path, "nextIndex", rt.map_codec(rt.nat_codec, rt.nat_codec)),
+            match_index=rt.decode_field(o, path, "matchIndex", rt.map_codec(rt.nat_codec, rt.nat_codec)),
+        )
+
+    return rt.Codec(encode, decode)
+
+
+node_codec: rt.Codec[Node] = _node_codec()
+"""JSON codec of `Node` (Lean `Examples.Raft.Node`, docs/design.md §3.5)."""
+
+
+def _event_codec() -> rt.Codec[Event]:
+    def encode(v: Event) -> rt.Json:
+        if isinstance(v, ElectionTimeout):
+            return {
+                "tag": "electionTimeout",
+            }
+        if isinstance(v, Heartbeat):
+            return {
+                "tag": "heartbeat",
+            }
+        if isinstance(v, ClientRequest):
+            return {
+                "tag": "clientRequest",
+                "cmd": v.cmd,
+            }
+        return {
+            "tag": "recv",
+            "p": packet_codec.encode_value(v.p),
+        }
+
+    def decode(j: object, path: str) -> Event:
+        o = rt.decode_object(j, path, "a Event (an object with a \"tag\")")
+        tag = rt.decode_tag(o, path, "Event", ("electionTimeout", "heartbeat", "clientRequest", "recv"))
+        if tag == "electionTimeout":
+            return ElectionTimeout()
+        if tag == "heartbeat":
+            return Heartbeat()
+        if tag == "clientRequest":
+            return ClientRequest(
+                cmd=rt.decode_field(o, path, "cmd", rt.string_codec),
+            )
+        return Recv(
+            p=rt.decode_field(o, path, "p", packet_codec),
+        )
+
+    return rt.Codec(encode, decode)
+
+
+event_codec: rt.Codec[Event] = _event_codec()
+"""JSON codec of `Event` (Lean `Examples.Raft.Event`, docs/design.md §3.5)."""
+
+
+def _config_codec() -> rt.Codec[Config]:
+    def encode(v: Config) -> rt.Json:
+        return {
+            "size": rt.nat_codec.encode_value(v.size),
+            "timeoutPct": rt.nat_codec.encode_value(v.timeout_pct),
+            "heartbeatPct": rt.nat_codec.encode_value(v.heartbeat_pct),
+            "clientPct": rt.nat_codec.encode_value(v.client_pct),
+            "crashPct": rt.nat_codec.encode_value(v.crash_pct),
+            "partitionPct": rt.nat_codec.encode_value(v.partition_pct),
+            "dropPct": rt.nat_codec.encode_value(v.drop_pct),
+            "dupPct": rt.nat_codec.encode_value(v.dup_pct),
+        }
+
+    def decode(j: object, path: str) -> Config:
+        o = rt.decode_object(j, path, "a Config (an object)")
+        return Config(
+            size=rt.decode_field(o, path, "size", rt.nat_codec),
+            timeout_pct=rt.decode_field(o, path, "timeoutPct", rt.nat_codec),
+            heartbeat_pct=rt.decode_field(o, path, "heartbeatPct", rt.nat_codec),
+            client_pct=rt.decode_field(o, path, "clientPct", rt.nat_codec),
+            crash_pct=rt.decode_field(o, path, "crashPct", rt.nat_codec),
+            partition_pct=rt.decode_field(o, path, "partitionPct", rt.nat_codec),
+            drop_pct=rt.decode_field(o, path, "dropPct", rt.nat_codec),
+            dup_pct=rt.decode_field(o, path, "dupPct", rt.nat_codec),
+        )
+
+    return rt.Codec(encode, decode)
+
+
+config_codec: rt.Codec[Config] = _config_codec()
+"""JSON codec of `Config` (Lean `Examples.Raft.Config`, docs/design.md §3.5)."""
+
+
+def _cluster_codec() -> rt.Codec[Cluster]:
+    def encode(v: Cluster) -> rt.Json:
+        return {
+            "nodes": rt.list_codec(node_codec).encode_value(v.nodes),
+            "inflight": rt.list_codec(packet_codec).encode_value(v.inflight),
+            "seed": rt.uint_codec(64).encode_value(v.seed),
+            "side": rt.list_codec(rt.bool_codec).encode_value(v.side),
+            "healAt": rt.nat_codec.encode_value(v.heal_at),
+            "steps": rt.nat_codec.encode_value(v.steps),
+            "delivered": rt.nat_codec.encode_value(v.delivered),
+            "dropped": rt.nat_codec.encode_value(v.dropped),
+            "duplicated": rt.nat_codec.encode_value(v.duplicated),
+            "crashes": rt.nat_codec.encode_value(v.crashes),
+            "partitions": rt.nat_codec.encode_value(v.partitions),
+            "requests": rt.nat_codec.encode_value(v.requests),
+            "elections": rt.list_codec(rt.prod_codec(rt.nat_codec, rt.nat_codec)).encode_value(v.elections),
+            "committed": rt.list_codec(entry_codec).encode_value(v.committed),
+            "safe": v.safe,
+            "complete": v.complete,
+        }
+
+    def decode(j: object, path: str) -> Cluster:
+        o = rt.decode_object(j, path, "a Cluster (an object)")
+        return Cluster(
+            nodes=rt.decode_field(o, path, "nodes", rt.list_codec(node_codec)),
+            inflight=rt.decode_field(o, path, "inflight", rt.list_codec(packet_codec)),
+            seed=rt.decode_field(o, path, "seed", rt.uint_codec(64)),
+            side=rt.decode_field(o, path, "side", rt.list_codec(rt.bool_codec)),
+            heal_at=rt.decode_field(o, path, "healAt", rt.nat_codec),
+            steps=rt.decode_field(o, path, "steps", rt.nat_codec),
+            delivered=rt.decode_field(o, path, "delivered", rt.nat_codec),
+            dropped=rt.decode_field(o, path, "dropped", rt.nat_codec),
+            duplicated=rt.decode_field(o, path, "duplicated", rt.nat_codec),
+            crashes=rt.decode_field(o, path, "crashes", rt.nat_codec),
+            partitions=rt.decode_field(o, path, "partitions", rt.nat_codec),
+            requests=rt.decode_field(o, path, "requests", rt.nat_codec),
+            elections=rt.decode_field(o, path, "elections", rt.list_codec(rt.prod_codec(rt.nat_codec, rt.nat_codec))),
+            committed=rt.decode_field(o, path, "committed", rt.list_codec(entry_codec)),
+            safe=rt.decode_field(o, path, "safe", rt.bool_codec),
+            complete=rt.decode_field(o, path, "complete", rt.bool_codec),
+        )
+
+    return rt.Codec(encode, decode)
+
+
+cluster_codec: rt.Codec[Cluster] = _cluster_codec()
+"""JSON codec of `Cluster` (Lean `Examples.Raft.Cluster`, docs/design.md §3.5)."""

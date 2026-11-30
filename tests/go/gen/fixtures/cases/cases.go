@@ -6,9 +6,16 @@ package cases
 import (
 	"leanto.gen/fixtures/bounded"
 	"leanto.gen/fixtures/deep"
+	"leanto.gen/fixtures/finite"
+	"leanto.gen/fixtures/nestedoption"
+	"leanto.gen/fixtures/trees"
 	"leanto.gen/init/data/cast"
 	"leanto.gen/init/data/int/basic"
 	"leanto.gen/init/data/int/repr"
+	listbasic "leanto.gen/init/data/list/basic"
+	tostringbasic "leanto.gen/init/data/tostring/basic"
+	"leanto.gen/init/data/tostring/extra"
+	vectorbasic "leanto.gen/init/data/vector/basic"
 	"leanto.gen/leanto/impl"
 	"leanto.gen/rt"
 )
@@ -21,6 +28,18 @@ const (
 	ModeB Mode = "b"
 )
 
+// ModeCodec is the JSON codec of Mode (Lean `Fixtures.Cases.Mode`, docs/design.md §3.5).
+func ModeCodec() rt.Codec[Mode] {
+	return rt.Codec[Mode]{
+		Enc: func(v Mode, out *[]byte) {
+			rt.JSONStr(out, string(v))
+		},
+		Dec: func(j rt.JSON, path string) Mode {
+			return []Mode{ModeA, ModeB}[rt.DecodeEnum(j, path, "Mode", "a", "b")]
+		},
+	}
+}
+
 // Action is Lean's `Fixtures.Cases.Action`.
 type Action string
 
@@ -32,6 +51,18 @@ const (
 	ActionPause Action = "pause"
 )
 
+// ActionCodec is the JSON codec of Action (Lean `Fixtures.Cases.Action`, docs/design.md §3.5).
+func ActionCodec() rt.Codec[Action] {
+	return rt.Codec[Action]{
+		Enc: func(v Action, out *[]byte) {
+			rt.JSONStr(out, string(v))
+		},
+		Dec: func(j rt.JSON, path string) Action {
+			return []Action{ActionStop, ActionWake, ActionMove, ActionClose, ActionPause}[rt.DecodeEnum(j, path, "Action", "stop", "wake", "move", "close", "pause")]
+		},
+	}
+}
+
 // Result is Lean's `Fixtures.Cases.Result`.
 type Result struct {
 	D     rt.Int
@@ -40,22 +71,47 @@ type Result struct {
 	Paid  bool
 }
 
-// IsClose is Lean's `Fixtures.Cases.isClose` (Fixtures/Cases.lean:29).
+// ResultCodec is the JSON codec of Result (Lean `Fixtures.Cases.Result`, docs/design.md §3.5).
+func ResultCodec() rt.Codec[Result] {
+	return rt.Codec[Result]{
+		Enc: func(v Result, out *[]byte) {
+			*out = append(*out, '{')
+			rt.JSONKey(out, "d")
+			rt.IntCodec().Enc(v.D, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "total")
+			rt.IntCodec().Enc(v.Total, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "due")
+			rt.NatCodec().Enc(v.Due, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "paid")
+			rt.BoolCodec().Enc(v.Paid, out)
+			*out = append(*out, '}')
+		},
+		Dec: func(j rt.JSON, path string) Result {
+			o := rt.DecodeObject(j, path, "a Result (an object)")
+			return Result{D: rt.DecodeField(o, path, "d", rt.IntCodec()), Total: rt.DecodeField(o, path, "total", rt.IntCodec()), Due: rt.DecodeField(o, path, "due", rt.NatCodec()), Paid: rt.DecodeField(o, path, "paid", rt.BoolCodec())}
+		},
+	}
+}
+
+// IsClose is Lean's `Fixtures.Cases.isClose` (Fixtures/Cases.lean:36).
 func IsClose(a Action) bool {
 	return a == ActionClose
 }
 
-// Differ is Lean's `Fixtures.Cases.differ` (Fixtures/Cases.lean:30).
+// Differ is Lean's `Fixtures.Cases.differ` (Fixtures/Cases.lean:37).
 func Differ(a Action, b Action) bool {
 	return a != b
 }
 
-// Same is Lean's `Fixtures.Cases.same` (Fixtures/Cases.lean:31).
+// Same is Lean's `Fixtures.Cases.same` (Fixtures/Cases.lean:38).
 func Same(a Action, b Action) bool {
 	return a == b
 }
 
-// Action2 is Lean's `Fixtures.Cases.action?` (Fixtures/Cases.lean:33).
+// Action2 is Lean's `Fixtures.Cases.action?` (Fixtures/Cases.lean:40).
 func Action2(s string) rt.Option[Action] {
 	if s == "stop" {
 		return rt.Some(ActionStop)
@@ -75,7 +131,7 @@ func Action2(s string) rt.Option[Action] {
 	return rt.None[Action]()
 }
 
-// JoinPoints is Lean's `Fixtures.Cases.joinPoints` (Fixtures/Cases.lean:44).
+// JoinPoints is Lean's `Fixtures.Cases.joinPoints` (Fixtures/Cases.lean:51).
 func JoinPoints(o rt.Option[rt.Nat], m Mode, x rt.Int, credit rt.Nat) rt.Pair[Result, rt.Nat] {
 	f := func(x2 rt.Unit) rt.Int {
 		return rt.IntOf(0)
@@ -135,7 +191,7 @@ func JoinPoints(o rt.Option[rt.Nat], m Mode, x rt.Int, credit rt.Nat) rt.Pair[Re
 	return jp2(x.Sub(y6).Add(rt.IntOf(1)))
 }
 
-// ShowOpt is Lean's `Fixtures.Cases.showOpt` (Fixtures/Cases.lean:59).
+// ShowOpt is Lean's `Fixtures.Cases.showOpt` (Fixtures/Cases.lean:66).
 func ShowOpt(o rt.Option[string]) string {
 	if o.IsNone() {
 		return "none"
@@ -144,7 +200,80 @@ func ShowOpt(o rt.Option[string]) string {
 	return "some " + val
 }
 
-// Deep is Lean's `Fixtures.Cases.deep` (Fixtures/Cases.lean:64).
+// Trees is Lean's `Fixtures.Cases.trees` (Fixtures/Cases.lean:71).
+func Trees(w string, arg string) string {
+	ns := rt.Map(rt.SplitOn(arg, ","), func(x4 string) rt.Nat {
+		x5 := impl.StringToNat(x4)
+		if x5.IsNone() {
+			return rt.NatOf(0)
+		}
+		val := x5.Value()
+		return val
+	})
+	a := rt.HeadD(ns, rt.NatOf(0))
+	b := rt.HeadD(rt.Drop(ns, rt.NatOf(1)), rt.NatOf(0))
+	if w == "full" {
+		t := trees.TreeFull(a, b, "n")
+		ls := trees.TreeLabels(t)
+		t2 := trees.TreeMapLabels(func(x string) string {
+			return x + "!"
+		}, t)
+		x18 := trees.TreeSize(t)
+		var y string
+		if x18.Le(rt.NatOf(40)) {
+			y = trees.TreeRender(t2)
+		} else {
+			y = "…"
+		}
+		return "size=" + x18.String() + " depth=" + trees.TreeDepth(t).String() + " labels=" + rt.Len(ls).String() + " first=" + rt.HeadD(ls, "") + " last=" + listbasic.ListGetLastD(ls, "") + " " + ("render=" + y)
+	}
+	if w == "path" {
+		t3 := trees.TreePath(a)
+		return "size=" + trees.TreeSize(t3).String() + " depth=" + trees.TreeDepth(t3).String() + " labels=" + rt.Len(trees.TreeLabels(t3)).String()
+	}
+	if w == "value" {
+		v := trees.ValueSample(a)
+		var y2 string
+		x79 := rt.OptionMap(trees.ValueGet(v, "n"), func(a2 trees.Value) string {
+			return trees.ValueRender(a2)
+		})
+		if x79.IsNone() {
+			y2 = "-"
+		} else {
+			val2 := x79.Value()
+			y2 = val2
+		}
+		x84 := trees.ValueRender(v)
+		var y3 string
+		if a.Le(rt.NatOf(2)) {
+			y3 = x84
+		} else {
+			y3 = "…"
+		}
+		return "sum=" + repr.IntRepr(trees.ValueSum(v)) + " n=" + y2 + " len=" + rt.StrLength(x84).String() + " " + ("render=" + y3)
+	}
+	if w == "expr" {
+		e := trees.ExprChain(a.Add(rt.NatOf(1)))
+		x107 := trees.ExprRender(e)
+		x112 := "eval=" + repr.IntRepr(trees.ExprEval(nil, e)) + " len=" + rt.StrLength(x107).String() + " render="
+		if a.Le(rt.NatOf(2)) {
+			return x112 + x107
+		}
+		return x112 + "…"
+	}
+	if w == "chain" {
+		return "sum=" + trees.ChainSum(trees.ChainDown(a)).String()
+	}
+	if w == "even" {
+		x132 := trees.EvenCount(trees.EvenOfNat(rt.NatOf(2).Mul(a)))
+		fst := x132.Fst
+		snd := x132.Snd
+		return "path=" + fst.String() + " alts=" + snd.String()
+	}
+	return "unknown"
+}
+
+// Deep is Lean's `Fixtures.Cases.deep` (Fixtures/Cases.lean:99).
 func Deep(which string, n rt.Nat) string {
 	x6 := rt.Range(n)
 	xs := rt.Map(x6, func(i rt.Nat) rt.Nat {
@@ -183,7 +312,7 @@ func Deep(which string, n rt.Nat) string {
 	return "unknown"
 }
 
-// Run is Lean's `Fixtures.Cases.run` (Fixtures/Cases.lean:82).
+// Run is Lean's `Fixtures.Cases.run` (Fixtures/Cases.lean:117).
 func Run(which string, arg string) string {
 	f := func(x rt.Unit) rt.Int {
 		return rt.IntOf(0)
@@ -191,21 +320,22 @@ func Run(which string, arg string) string {
 	f2 := func(n rt.Nat) string {
 		return n.String()
 	}
-	f3 := func(x5 []string) string {
-		x7 := which == "startsWith"
+	x5 := tostringbasic.InstToStringNat()
+	f3 := func(x6 []string) string {
+		x8 := which == "startsWith"
 		var y bool
-		if x7 {
-			y = x7
+		if x8 {
+			y = x8
 		} else {
 			y = which == "endsWith"
 		}
 		if y {
-			x13 := rt.SplitOn(arg, "|")
-			if len(x13) == 0 {
+			x14 := rt.SplitOn(arg, "|")
+			if len(x14) == 0 {
 				return "bad arg"
 			}
-			head := x13[0]
-			tail := x13[1:]
+			head := x14[0]
+			tail := x14[1:]
 			if len(tail) == 0 {
 				return "bad arg"
 			}
@@ -213,15 +343,15 @@ func Run(which string, arg string) string {
 			tail2 := tail[1:]
 			if len(tail2) == 0 {
 				c := rt.HeadD([]rune(head2), ' ')
-				x19 := x7
+				x20 := x8
 				var y2 bool
-				if x19 {
+				if x20 {
 					y2 = impl.StringStartsWith(head, head2)
 				} else {
 					y2 = impl.StringEndsWith(head, head2)
 				}
 				var y3 bool
-				if x19 {
+				if x20 {
 					y3 = impl.StringStartsWithChar(head, c)
 				} else {
 					y3 = impl.StringEndsWithChar(head, c)
@@ -232,11 +362,11 @@ func Run(which string, arg string) string {
 				} else {
 					y4 = "false"
 				}
-				x27 := y4 + " char="
+				x28 := y4 + " char="
 				if y3 {
-					return x27 + "true"
+					return x28 + "true"
 				}
-				return x27 + "false"
+				return x28 + "false"
 			}
 			return "bad arg"
 		}
@@ -260,11 +390,11 @@ func Run(which string, arg string) string {
 			}
 			return "false"
 		}
-		x59 := which == "n53"
+		x60 := which == "n53"
 		var y5 bool
 		var y6 bool
-		if x59 {
-			y6 = x59
+		if x60 {
+			y6 = x60
 		} else {
 			y6 = which == "i53"
 		}
@@ -274,12 +404,12 @@ func Run(which string, arg string) string {
 			y5 = which == "lease"
 		}
 		if y5 {
-			x66 := rt.SplitOn(arg, ",")
-			if len(x66) == 0 {
+			x67 := rt.SplitOn(arg, ",")
+			if len(x67) == 0 {
 				return "bad arg"
 			}
-			head3 := x66[0]
-			tail3 := x66[1:]
+			head3 := x67[0]
+			tail3 := x67[1:]
 			if len(tail3) == 0 {
 				return "bad arg"
 			}
@@ -287,221 +417,339 @@ func Run(which string, arg string) string {
 			tail4 := tail3[1:]
 			jp := func(y7 rt.Nat) string {
 				var y8 rt.Nat
-				x70 := impl.StringToNat(head4)
-				if x70.IsNone() {
+				x71 := impl.StringToNat(head4)
+				if x71.IsNone() {
 					y8 = rt.NatOf(0)
 				} else {
-					val := x70.Value()
+					val := x71.Value()
 					y8 = val
 				}
 				return bounded.N53Ops(rt.N53(y7), rt.N53(y8))
 			}
 			jp2 := func(y9 rt.Int) string {
 				var y10 rt.Int
-				x75 := impl.StringToInt(head4)
-				if x75.IsNone() {
+				x76 := impl.StringToInt(head4)
+				if x76.IsNone() {
 					y10 = f(rt.Unit{})
 				} else {
-					val2 := x75.Value()
+					val2 := x76.Value()
 					y10 = val2
 				}
 				return bounded.I53Ops(rt.I53(y9), rt.I53(y10))
 			}
 			var y11 rt.Int
 			if len(tail4) == 0 {
-				if x59 {
-					x81 := impl.StringToNat(head3)
-					if x81.IsNone() {
+				if x60 {
+					x82 := impl.StringToNat(head3)
+					if x82.IsNone() {
 						return jp(rt.NatOf(0))
 					}
-					val3 := x81.Value()
+					val3 := x82.Value()
 					return jp(val3)
 				}
 				if which == "i53" {
-					x86 := impl.StringToInt(head3)
-					if x86.IsNone() {
+					x87 := impl.StringToInt(head3)
+					if x87.IsNone() {
 						return jp2(f(rt.Unit{}))
 					}
-					val4 := x86.Value()
+					val4 := x87.Value()
 					return jp2(val4)
 				}
-				x89 := impl.StringToInt(head3)
-				if x89.IsNone() {
+				x90 := impl.StringToInt(head3)
+				if x90.IsNone() {
 					y11 = rt.IntOf(0)
 				} else {
-					val5 := x89.Value()
+					val5 := x90.Value()
 					y11 = val5
 				}
 			} else {
 				return "bad arg"
 			}
-			x93 := rt.I53(y11)
+			x94 := rt.I53(y11)
 			var y12 rt.Nat
-			x94 := impl.StringToNat(head4)
-			if x94.IsNone() {
+			x95 := impl.StringToNat(head4)
+			if x95.IsNone() {
 				y12 = rt.NatOf(0)
 			} else {
-				val6 := x94.Value()
+				val6 := x95.Value()
 				y12 = val6
 			}
-			x96 := rt.N53(y12)
-			l := bounded.Lease{LeaseFrom: x93, LeaseMs: x96}
-			x98 := bounded.LeaseEndsAt(l)
+			x97 := rt.N53(y12)
+			l := bounded.Lease{LeaseFrom: x94, LeaseMs: x97}
+			x99 := bounded.LeaseEndsAt(l)
 			var y13 string
-			if bounded.LeaseLive(l, x93) {
+			if bounded.LeaseLive(l, x94) {
 				y13 = "true"
 			} else {
 				y13 = "false"
 			}
 			var y14 string
-			if bounded.LeaseLive(l, x98) {
+			if bounded.LeaseLive(l, x99) {
 				y14 = "true"
 			} else {
 				y14 = "false"
 			}
-			var x118 rt.HashMap[string, uint64]
-			return "endsAt=" + repr.IntRepr(rt.IntOf(x98)) + " liveAtStart=" + y13 + " liveAtEnd=" + y14 + " total=" + rt.NatOf(bounded.TotalMs(x118.Insert("a", x96).Insert("b", uint64(3)), rt.Cons("a", rt.Cons("b", rt.Cons("c", rt.Cons("a", tail4)))))).String()
+			var x119 rt.HashMap[string, uint64]
+			return "endsAt=" + repr.IntRepr(rt.IntOf(x99)) + " liveAtStart=" + y13 + " liveAtEnd=" + y14 + " total=" + rt.NatOf(bounded.TotalMs(x119.Insert("a", x97).Insert("b", uint64(3)), rt.Cons("a", rt.Cons("b", rt.Cons("c", rt.Cons("a", tail4)))))).String()
 		}
-		if which == "enumEq" {
-			x138 := rt.SplitOn(arg, ",")
-			if len(x138) == 0 {
+		if which == "fin" {
+			x139 := rt.SplitOn(arg, ",")
+			if len(x139) == 0 {
 				return "bad arg"
 			}
-			tail5 := x138[1:]
+			head5 := x139[0]
+			tail5 := x139[1:]
 			if len(tail5) == 0 {
 				return "bad arg"
 			}
+			head6 := tail5[0]
 			tail6 := tail5[1:]
+			var y15 rt.Nat
 			if len(tail6) == 0 {
-				x142 := rt.Map(x138, func(s string) rt.Option[Action] {
+				x142 := impl.StringToNat(head5)
+				if x142.IsNone() {
+					y15 = rt.NatOf(0)
+				} else {
+					val7 := x142.Value()
+					y15 = val7
+				}
+			} else {
+				return "bad arg"
+			}
+			var y16 rt.Nat
+			x145 := impl.StringToNat(head6)
+			if x145.IsNone() {
+				y16 = rt.NatOf(0)
+			} else {
+				val8 := x145.Value()
+				y16 = val8
+			}
+			a7 := y15.Mod(rt.NatOf(7))
+			b7 := y16.Mod(rt.NatOf(7))
+			a5 := y15.Mod(rt.NatOf(5))
+			b5 := y16.Mod(rt.NatOf(5))
+			x153 := finite.FinOps(a5, b5)
+			fst := x153.Fst
+			snd := x153.Snd
+			fst2 := snd.Fst
+			snd2 := snd.Snd
+			fst3 := snd2.Fst
+			snd3 := snd2.Snd
+			var y17 string
+			if snd3 {
+				y17 = "true"
+			} else {
+				y17 = "false"
+			}
+			return "add=" + finite.FinAdd(a7, b7).String() + " mul=" + fst.String() + " sub=" + fst2.String() + " last=" + fst3.String() + " lt=" + y17 + " sumFin=" + finite.SumFin(y15).String()
+		}
+		if which == "finIdx" {
+			xs := rt.Push(rt.Push(rt.Push(rt.Push([]string{}, "zero"), "one"), "two"), "three")
+			var y18 rt.Nat
+			x193 := impl.StringToNat(arg)
+			if x193.IsNone() {
+				y18 = rt.NatOf(0)
+			} else {
+				val9 := x193.Value()
+				y18 = val9
+			}
+			i := y18.Mod(rt.Len(xs))
+			return finite.At(xs, i)
+		}
+		if which == "vec" {
+			var y19 rt.Nat
+			x202 := impl.StringToNat(arg)
+			if x202.IsNone() {
+				y19 = rt.NatOf(0)
+			} else {
+				val10 := x202.Value()
+				y19 = val10
+			}
+			i2 := y19.Mod(rt.NatOf(3))
+			x206 := finite.VecOps(finite.Vec(), i2)
+			fst4 := x206.Fst
+			snd4 := x206.Snd
+			x216 := finite.Vec()
+			return "total=" + fst4.String() + " at=" + snd4.String() + " map=" + extra.ListToString(x5, finite.VecMap(x216)) + " size=" + vectorbasic.VectorSize(rt.NatOf(3), x216).String()
+		}
+		if which == "assoc" {
+			x230 := finite.AssocTest(arg)
+			if x230.IsNone() {
+				return "none"
+			}
+			val11 := x230.Value()
+			return "some " + val11.String()
+		}
+		if which == "enumEq" {
+			x239 := rt.SplitOn(arg, ",")
+			if len(x239) == 0 {
+				return "bad arg"
+			}
+			tail7 := x239[1:]
+			if len(tail7) == 0 {
+				return "bad arg"
+			}
+			tail8 := tail7[1:]
+			if len(tail8) == 0 {
+				x243 := rt.Map(x239, func(s string) rt.Option[Action] {
 					return Action2(s)
 				})
-				if len(x142) == 0 {
+				if len(x243) == 0 {
 					return "bad arg"
 				}
-				head7 := x142[0]
-				tail7 := x142[1:]
-				if head7.IsNone() {
+				head9 := x243[0]
+				tail9 := x243[1:]
+				if head9.IsNone() {
 					return "bad arg"
 				}
-				val7 := head7.Value()
-				if len(tail7) == 0 {
+				val12 := head9.Value()
+				if len(tail9) == 0 {
 					return "bad arg"
 				}
-				head8 := tail7[0]
-				tail8 := tail7[1:]
-				if head8.IsNone() {
+				head10 := tail9[0]
+				tail10 := tail9[1:]
+				if head10.IsNone() {
 					return "bad arg"
 				}
-				val8 := head8.Value()
-				if len(tail8) == 0 {
-					var y15 string
-					if IsClose(val7) {
-						y15 = "true"
+				val13 := head10.Value()
+				if len(tail10) == 0 {
+					var y20 string
+					if IsClose(val12) {
+						y20 = "true"
 					} else {
-						y15 = "false"
+						y20 = "false"
 					}
-					var y16 string
-					if Differ(val7, val8) {
-						y16 = "true"
+					var y21 string
+					if Differ(val12, val13) {
+						y21 = "true"
 					} else {
-						y16 = "false"
+						y21 = "false"
 					}
-					x159 := "isClose=" + y15 + " differ=" + y16 + " same="
-					if Same(val7, val8) {
-						return x159 + "true"
+					x260 := "isClose=" + y20 + " differ=" + y21 + " same="
+					if Same(val12, val13) {
+						return x260 + "true"
 					}
-					return x159 + "false"
+					return x260 + "false"
 				}
 				return "bad arg"
 			}
 			return "bad arg"
 		}
 		if which == "joinPoints" {
-			x171 := rt.SplitOn(arg, ",")
-			if len(x171) == 0 {
+			x272 := rt.SplitOn(arg, ",")
+			if len(x272) == 0 {
 				return "bad arg"
 			}
-			head9 := x171[0]
-			tail9 := x171[1:]
-			if len(tail9) == 0 {
-				return "bad arg"
-			}
-			head10 := tail9[0]
-			tail10 := tail9[1:]
-			if len(tail10) == 0 {
-				return "bad arg"
-			}
-			head11 := tail10[0]
-			tail11 := tail10[1:]
+			head11 := x272[0]
+			tail11 := x272[1:]
 			if len(tail11) == 0 {
 				return "bad arg"
 			}
 			head12 := tail11[0]
 			tail12 := tail11[1:]
 			if len(tail12) == 0 {
-				var y17 Mode
-				if head10 == "a" {
-					y17 = ModeA
+				return "bad arg"
+			}
+			head13 := tail12[0]
+			tail13 := tail12[1:]
+			if len(tail13) == 0 {
+				return "bad arg"
+			}
+			head14 := tail13[0]
+			tail14 := tail13[1:]
+			if len(tail14) == 0 {
+				var y22 Mode
+				if head12 == "a" {
+					y22 = ModeA
 				} else {
-					y17 = ModeB
+					y22 = ModeB
 				}
-				var y18 rt.Int
-				x182 := impl.StringToInt(head11)
-				if x182.IsNone() {
-					y18 = rt.IntOf(0)
+				var y23 rt.Int
+				x283 := impl.StringToInt(head13)
+				if x283.IsNone() {
+					y23 = rt.IntOf(0)
 				} else {
-					val9 := x182.Value()
-					y18 = val9
+					val14 := x283.Value()
+					y23 = val14
 				}
-				var y19 rt.Nat
-				x185 := impl.StringToNat(head12)
-				if x185.IsNone() {
-					y19 = rt.NatOf(0)
+				var y24 rt.Nat
+				x286 := impl.StringToNat(head14)
+				if x286.IsNone() {
+					y24 = rt.NatOf(0)
 				} else {
-					val10 := x185.Value()
-					y19 = val10
+					val15 := x286.Value()
+					y24 = val15
 				}
-				x187 := JoinPoints(impl.StringToNat(head9), y17, y18, y19)
-				fst := x187.Fst
-				snd := x187.Snd
-				var y20 string
-				if fst.Paid {
-					y20 = "true"
+				x288 := JoinPoints(impl.StringToNat(head11), y22, y23, y24)
+				fst5 := x288.Fst
+				snd5 := x288.Snd
+				var y25 string
+				if fst5.Paid {
+					y25 = "true"
 				} else {
-					y20 = "false"
+					y25 = "false"
 				}
-				return "d=" + repr.IntRepr(fst.D) + " total=" + repr.IntRepr(fst.Total) + " due=" + fst.Due.String() + " paid=" + y20 + " credit=" + snd.String()
+				return "d=" + repr.IntRepr(fst5.D) + " total=" + repr.IntRepr(fst5.Total) + " due=" + fst5.Due.String() + " paid=" + y25 + " credit=" + snd5.String()
 			}
 			return "bad arg"
 		}
 		return "unknown"
 	}
-	x215 := rt.SplitOn(which, ".")
-	if len(x215) == 0 {
-		return f3(x215)
+	x316 := rt.SplitOn(which, ".")
+	if len(x316) == 0 {
+		return f3(x316)
 	}
-	head13 := x215[0]
-	tail13 := x215[1:]
-	var y21 []string
-	if head13 == "deep" {
-		if len(tail13) == 0 {
-			y21 = rt.Cons("deep", tail13)
+	head15 := x316[0]
+	tail15 := x316[1:]
+	var y26 []string
+	if head15 == "deep" {
+		if len(tail15) == 0 {
+			y26 = rt.Cons("deep", tail15)
 		} else {
-			head14 := tail13[0]
-			tail14 := tail13[1:]
-			if len(tail14) == 0 {
-				x220 := impl.StringToNat(arg)
-				if x220.IsNone() {
-					return Deep(head14, rt.NatOf(0))
+			head16 := tail15[0]
+			tail16 := tail15[1:]
+			if len(tail16) == 0 {
+				x321 := impl.StringToNat(arg)
+				if x321.IsNone() {
+					return Deep(head16, rt.NatOf(0))
 				}
-				val11 := x220.Value()
-				return Deep(head14, val11)
+				val16 := x321.Value()
+				return Deep(head16, val16)
 			}
-			y21 = rt.Cons("deep", tail13)
+			y26 = rt.Cons("deep", tail15)
 		}
 	} else {
-		return f3(x215)
+		var y27 []string
+		if head15 == "trees" {
+			if len(tail15) == 0 {
+				y27 = rt.Cons("trees", tail15)
+			} else {
+				head17 := tail15[0]
+				tail17 := tail15[1:]
+				if len(tail17) == 0 {
+					return Trees(head17, arg)
+				}
+				y27 = rt.Cons("trees", tail15)
+			}
+		} else {
+			var y28 []string
+			if head15 == "nested" {
+				if len(tail15) == 0 {
+					y28 = rt.Cons("nested", tail15)
+				} else {
+					head18 := tail15[0]
+					tail18 := tail15[1:]
+					if len(tail18) == 0 {
+						return nestedoption.RunNested(head18, arg)
+					}
+					y28 = rt.Cons("nested", tail15)
+				}
+			} else {
+				return f3(x316)
+			}
+			return f3(y28)
+		}
+		return f3(y27)
 	}
-	return f3(y21)
+	return f3(y26)
 }

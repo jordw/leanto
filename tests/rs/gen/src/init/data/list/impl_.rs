@@ -2,6 +2,26 @@
 
 use std::sync::Arc;
 use crate::rt::List;
+use crate::init::data::array::basic::array_append_list;
+
+/// Lean: `List.flatMapTR` (Init/Data/List/Impl.lean:149)
+pub fn list_flat_map_tr<A: Clone + 'static, B: Clone + 'static>(f: Arc<dyn Fn(A) -> List<B>>, as2: List<A>) -> List<B> {
+    _private_init_data_list_impl_0_list_flat_map_tr_go(f, as2, List::new())
+}
+
+/// Lean: `_private.Init.Data.List.Impl.0.List.flatMapTR.go` (Init/Data/List/Impl.lean:161)
+pub fn _private_init_data_list_impl_0_list_flat_map_tr_go<A: Clone + 'static, B: Clone + 'static>(f: Arc<dyn Fn(A) -> List<B>>, a2: List<A>, mut a3: List<B>) -> List<B> {
+    let mut i = 0;
+    loop {
+        if i >= a2.len() {
+            return a3;
+        } else {
+            let head = a2[i].clone();
+            (i, a3) = (i + 1, array_append_list(a3, f(head)));
+            continue;
+        }
+    }
+}
 
 /// Lean: `List.takeWhileTR` (Init/Data/List/Impl.lean:224)
 pub fn list_take_while_tr<A: Clone + 'static>(p: Arc<dyn Fn(A) -> bool>, l: List<A>) -> List<A> {

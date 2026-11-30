@@ -4,8 +4,26 @@
 package impl
 
 import (
+	"leanto.gen/init/data/array/basic"
 	"leanto.gen/rt"
 )
+
+// ListFlatMapTR is Lean's `List.flatMapTR` (Init/Data/List/Impl.lean:149).
+func ListFlatMapTR[A, B any](f func(A) []B, as2 []A) []B {
+	return PrivateInitDataListImpl0ListFlatMapTRGo(f, as2, nil)
+}
+
+// PrivateInitDataListImpl0ListFlatMapTRGo is Lean's `_private.Init.Data.List.Impl.0.List.flatMapTR.go` (Init/Data/List/Impl.lean:161).
+func PrivateInitDataListImpl0ListFlatMapTRGo[A, B any](f func(A) []B, a2 []A, a3 []B) []B {
+	i := 0
+	for {
+		if i >= len(a2) {
+			return a3
+		}
+		head := a2[i]
+		i, a3 = i+1, basic.ArrayAppendList(a3, f(head))
+	}
+}
 
 // ListTakeWhileTR is Lean's `List.takeWhileTR` (Init/Data/List/Impl.lean:224).
 func ListTakeWhileTR[A any](p func(A) bool, l []A) []A {

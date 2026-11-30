@@ -14,8 +14,9 @@ other function. Nothing from Lean ships with your app.
 
 > **Status: early, but real.** A full subscription billing app, Paxos, Raft,
 > and 161 programs from a public benchmark produce the same results as Lean
-> in all six languages. Only part of Lean is supported, the first release
-> is not tagged yet, and leanto needs exactly Lean v4.36.0.
+> in all six languages. Only part of Lean is supported, and leanto needs
+> exactly Lean v4.36.0. [v0.1.0](https://github.com/jordw/leanto/releases/tag/v0.1.0)
+> has binaries for macOS and Linux.
 
 ## A small example
 
@@ -220,10 +221,10 @@ bugs, and four kinds of checks run on every change:
   rules differ between languages, and side effects belong in your app.
 - **Iterating a hash map in Lean's order**, which comes from Lean's hash
   table internals. Membership, insertion, set operations and so on all work.
-- **Some kinds of types:** trees whose nodes hold lists of children, types
-  that depend on values (`Fin n`), and `Option (Option α)` in TypeScript,
-  Ruby and Python.
-- **JSON encoders and decoders** are generated for TypeScript and Rust only so far.
+- **Some kinds of types:** types that depend on values other than `Fin n`
+  and `Vector α n`. In TypeScript, Ruby and Python, `Option (Option α)`
+  works, but your own generic functions and types can't be used with an
+  `Option` as the type argument yet.
 
 The full list, with workarounds, is in
 [docs/limitations.md](docs/limitations.md).
@@ -254,7 +255,6 @@ written in Lean. The design and the reasoning behind it are in
 
 ## What's next
 
-- JSON encoders and decoders for Ruby, Python, Java and Go.
 - Multi-step workflows with side effects, written and proved in Lean while
   your app performs the effects.
 - Closing the remaining gaps the benchmark finds.

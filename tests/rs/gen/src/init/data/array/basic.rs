@@ -40,3 +40,8 @@ pub fn array_is_eqv_aux<A: Clone + 'static>(xs: List<A>, ys: List<A>, p: Arc<dyn
         }
     }
 }
+
+/// Lean: `Array.appendList` (Init/Data/Array/Basic.lean:1524)
+pub fn array_append_list<A: Clone + 'static>(as2: List<A>, bs: List<A>) -> List<A> {
+    bs.fold(as2, |xs, v| xs.push(v))
+}

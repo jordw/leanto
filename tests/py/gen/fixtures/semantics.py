@@ -601,3 +601,32 @@ def adders(xs: tuple[int, ...], y: int) -> tuple[int, ...]:
 def pickers(xs: tuple[int, ...], y: int) -> tuple[int, ...]:
     """Lean: `Fixtures.Semantics.pickers` (Fixtures/Semantics.lean:327)."""
     return apply_all(pickers_of(xs, ()), y)
+
+
+def _pt_codec() -> rt.Codec[Pt]:
+    def encode(v: Pt) -> rt.Json:
+        return {
+            "x": rt.int_codec.encode_value(v.x),
+            "y": rt.nat_codec.encode_value(v.y),
+        }
+
+    def decode(j: object, path: str) -> Pt:
+        o = rt.decode_object(j, path, "a Pt (an object)")
+        return Pt(
+            x=rt.decode_field(o, path, "x", rt.int_codec),
+            y=rt.decode_field(o, path, "y", rt.nat_codec),
+        )
+
+    return rt.Codec(encode, decode)
+
+
+pt_codec: rt.Codec[Pt] = _pt_codec()
+"""JSON codec of `Pt` (Lean `Fixtures.Semantics.Pt`, docs/design.md §3.5)."""
+
+
+suit_codec: rt.Codec[Suit] = rt.enum_codec("Suit", ("hearts", "spades"))
+"""JSON codec of `Suit` (Lean `Fixtures.Semantics.Suit`, docs/design.md §3.5)."""
+
+
+color_codec: rt.Codec[Color] = rt.enum_codec("Color", ("red", "green", "blue"))
+"""JSON codec of `Color` (Lean `Fixtures.Semantics.Color`, docs/design.md §3.5)."""

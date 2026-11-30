@@ -8,6 +8,8 @@ import java.math.BigInteger;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Supplier;
+import leanto.rt.Codec;
+import leanto.rt.Codecs;
 import leanto.rt.Pair;
 import leanto.rt.Rt;
 
@@ -16,7 +18,33 @@ public final class Paxos {
   private Paxos() {}
 
   /** Lean: `Examples.Paxos.Ballot` */
-  public record Ballot(BigInteger round, BigInteger node) {}
+  public record Ballot(BigInteger round, BigInteger node) {
+    /** JSON codec of `Ballot` (Lean `Examples.Paxos.Ballot`, docs/design.md §3.5). */
+    public static final Codec<Paxos.Ballot> CODEC = Codec.of(
+        (v, out) -> {
+          out.append('{');
+          Codecs.key(out, "round");
+          Codecs.NAT.encodeInto(v.round(), out);
+          out.append(',');
+          Codecs.key(out, "node");
+          Codecs.NAT.encodeInto(v.node(), out);
+          out.append('}');
+        },
+        (j, path) -> {
+          var o = Codecs.decodeObject(j, path, "a Ballot (an object)");
+          return new Paxos.Ballot(Codecs.decodeField(o, path, "round", Codecs.NAT), Codecs.decodeField(o, path, "node", Codecs.NAT));
+        });
+
+    /** This value as JSON text (docs/design.md §3.5). */
+    public String toJson() {
+      return CODEC.encode(this);
+    }
+
+    /** A value from JSON text; throws `DecodeError` naming the JSON path of the first malformed value. */
+    public static Paxos.Ballot fromJson(String text) {
+      return CODEC.decode(text);
+    }
+  }
 
   /** Lean: `Examples.Paxos.Msg` */
   public sealed interface Msg {
@@ -26,10 +54,130 @@ public final class Paxos {
     record Accept(Ballot b, String v) implements Msg {}
     record Accepted(Ballot b) implements Msg {}
     record Decided(String v) implements Msg {}
+
+    /** JSON codec of `Msg` (Lean `Examples.Paxos.Msg`, docs/design.md §3.5). */
+    public static final Codec<Paxos.Msg> CODEC = Codec.of(
+        (v, out) -> {
+          switch (v) {
+            case Paxos.Msg.Prepare c -> {
+              out.append('{');
+              Codecs.key(out, "tag");
+              Codecs.str(out, "prepare");
+              out.append(',');
+              Codecs.key(out, "b");
+              Paxos.Ballot.CODEC.encodeInto(c.b(), out);
+              out.append('}');
+            }
+            case Paxos.Msg.Promise c -> {
+              out.append('{');
+              Codecs.key(out, "tag");
+              Codecs.str(out, "promise");
+              out.append(',');
+              Codecs.key(out, "b");
+              Paxos.Ballot.CODEC.encodeInto(c.b(), out);
+              out.append(',');
+              Codecs.key(out, "accepted");
+              Codecs.option(Codecs.prod(Paxos.Ballot.CODEC, Codecs.STRING)).encodeInto(c.accepted(), out);
+              out.append('}');
+            }
+            case Paxos.Msg.Nack c -> {
+              out.append('{');
+              Codecs.key(out, "tag");
+              Codecs.str(out, "nack");
+              out.append(',');
+              Codecs.key(out, "b");
+              Paxos.Ballot.CODEC.encodeInto(c.b(), out);
+              out.append(',');
+              Codecs.key(out, "promised");
+              Paxos.Ballot.CODEC.encodeInto(c.promised(), out);
+              out.append('}');
+            }
+            case Paxos.Msg.Accept c -> {
+              out.append('{');
+              Codecs.key(out, "tag");
+              Codecs.str(out, "accept");
+              out.append(',');
+              Codecs.key(out, "b");
+              Paxos.Ballot.CODEC.encodeInto(c.b(), out);
+              out.append(',');
+              Codecs.key(out, "v");
+              Codecs.STRING.encodeInto(c.v(), out);
+              out.append('}');
+            }
+            case Paxos.Msg.Accepted c -> {
+              out.append('{');
+              Codecs.key(out, "tag");
+              Codecs.str(out, "accepted");
+              out.append(',');
+              Codecs.key(out, "b");
+              Paxos.Ballot.CODEC.encodeInto(c.b(), out);
+              out.append('}');
+            }
+            case Paxos.Msg.Decided c -> {
+              out.append('{');
+              Codecs.key(out, "tag");
+              Codecs.str(out, "decided");
+              out.append(',');
+              Codecs.key(out, "v");
+              Codecs.STRING.encodeInto(c.v(), out);
+              out.append('}');
+            }
+          }
+        },
+        (j, path) -> {
+          var o = Codecs.decodeObject(j, path, "a Msg (an object with a \"tag\")");
+          return switch (Codecs.decodeTag(o, path, "Msg", "prepare", "promise", "nack", "accept", "accepted", "decided")) {
+            case 0 -> new Paxos.Msg.Prepare(Codecs.decodeField(o, path, "b", Paxos.Ballot.CODEC));
+            case 1 -> new Paxos.Msg.Promise(Codecs.decodeField(o, path, "b", Paxos.Ballot.CODEC), Codecs.decodeField(o, path, "accepted", Codecs.option(Codecs.prod(Paxos.Ballot.CODEC, Codecs.STRING))));
+            case 2 -> new Paxos.Msg.Nack(Codecs.decodeField(o, path, "b", Paxos.Ballot.CODEC), Codecs.decodeField(o, path, "promised", Paxos.Ballot.CODEC));
+            case 3 -> new Paxos.Msg.Accept(Codecs.decodeField(o, path, "b", Paxos.Ballot.CODEC), Codecs.decodeField(o, path, "v", Codecs.STRING));
+            case 4 -> new Paxos.Msg.Accepted(Codecs.decodeField(o, path, "b", Paxos.Ballot.CODEC));
+            default -> new Paxos.Msg.Decided(Codecs.decodeField(o, path, "v", Codecs.STRING));
+          };
+        });
+
+    /** This value as JSON text (docs/design.md §3.5). */
+    default String toJson() {
+      return CODEC.encode(this);
+    }
+
+    /** A value from JSON text; throws `DecodeError` naming the JSON path of the first malformed value. */
+    public static Paxos.Msg fromJson(String text) {
+      return CODEC.decode(text);
+    }
   }
 
   /** Lean: `Examples.Paxos.Packet` */
-  public record Packet(BigInteger src, BigInteger dst, Msg msg) {}
+  public record Packet(BigInteger src, BigInteger dst, Msg msg) {
+    /** JSON codec of `Packet` (Lean `Examples.Paxos.Packet`, docs/design.md §3.5). */
+    public static final Codec<Paxos.Packet> CODEC = Codec.of(
+        (v, out) -> {
+          out.append('{');
+          Codecs.key(out, "src");
+          Codecs.NAT.encodeInto(v.src(), out);
+          out.append(',');
+          Codecs.key(out, "dst");
+          Codecs.NAT.encodeInto(v.dst(), out);
+          out.append(',');
+          Codecs.key(out, "msg");
+          Paxos.Msg.CODEC.encodeInto(v.msg(), out);
+          out.append('}');
+        },
+        (j, path) -> {
+          var o = Codecs.decodeObject(j, path, "a Packet (an object)");
+          return new Paxos.Packet(Codecs.decodeField(o, path, "src", Codecs.NAT), Codecs.decodeField(o, path, "dst", Codecs.NAT), Codecs.decodeField(o, path, "msg", Paxos.Msg.CODEC));
+        });
+
+    /** This value as JSON text (docs/design.md §3.5). */
+    public String toJson() {
+      return CODEC.encode(this);
+    }
+
+    /** A value from JSON text; throws `DecodeError` naming the JSON path of the first malformed value. */
+    public static Paxos.Packet fromJson(String text) {
+      return CODEC.decode(text);
+    }
+  }
 
   /** Lean: `Examples.Paxos.Phase` */
   public sealed interface Phase {
@@ -37,23 +185,245 @@ public final class Paxos {
     record Preparing() implements Phase {}
     record Accepting(String v) implements Phase {}
     record Done() implements Phase {}
+
+    /** JSON codec of `Phase` (Lean `Examples.Paxos.Phase`, docs/design.md §3.5). */
+    public static final Codec<Paxos.Phase> CODEC = Codec.of(
+        (v, out) -> {
+          switch (v) {
+            case Paxos.Phase.Idle c -> {
+              out.append('{');
+              Codecs.key(out, "tag");
+              Codecs.str(out, "idle");
+              out.append('}');
+            }
+            case Paxos.Phase.Preparing c -> {
+              out.append('{');
+              Codecs.key(out, "tag");
+              Codecs.str(out, "preparing");
+              out.append('}');
+            }
+            case Paxos.Phase.Accepting c -> {
+              out.append('{');
+              Codecs.key(out, "tag");
+              Codecs.str(out, "accepting");
+              out.append(',');
+              Codecs.key(out, "v");
+              Codecs.STRING.encodeInto(c.v(), out);
+              out.append('}');
+            }
+            case Paxos.Phase.Done c -> {
+              out.append('{');
+              Codecs.key(out, "tag");
+              Codecs.str(out, "done");
+              out.append('}');
+            }
+          }
+        },
+        (j, path) -> {
+          var o = Codecs.decodeObject(j, path, "a Phase (an object with a \"tag\")");
+          return switch (Codecs.decodeTag(o, path, "Phase", "idle", "preparing", "accepting", "done")) {
+            case 0 -> new Paxos.Phase.Idle();
+            case 1 -> new Paxos.Phase.Preparing();
+            case 2 -> new Paxos.Phase.Accepting(Codecs.decodeField(o, path, "v", Codecs.STRING));
+            default -> new Paxos.Phase.Done();
+          };
+        });
+
+    /** This value as JSON text (docs/design.md §3.5). */
+    default String toJson() {
+      return CODEC.encode(this);
+    }
+
+    /** A value from JSON text; throws `DecodeError` naming the JSON path of the first malformed value. */
+    public static Paxos.Phase fromJson(String text) {
+      return CODEC.decode(text);
+    }
   }
 
   /** Lean: `Examples.Paxos.Node` */
-  public record Node(BigInteger id, List<BigInteger> peers, Optional<Ballot> promised, Optional<Pair<Ballot, String>> accepted, Ballot ballot, Optional<String> proposal, Phase phase, List<Pair<BigInteger, Optional<Pair<Ballot, String>>>> promises, List<BigInteger> acks, BigInteger maxRound, Optional<String> chosen) {}
+  public record Node(BigInteger id, List<BigInteger> peers, Optional<Ballot> promised, Optional<Pair<Ballot, String>> accepted, Ballot ballot, Optional<String> proposal, Phase phase, List<Pair<BigInteger, Optional<Pair<Ballot, String>>>> promises, List<BigInteger> acks, BigInteger maxRound, Optional<String> chosen) {
+    /** JSON codec of `Node` (Lean `Examples.Paxos.Node`, docs/design.md §3.5). */
+    public static final Codec<Paxos.Node> CODEC = Codec.of(
+        (v, out) -> {
+          out.append('{');
+          Codecs.key(out, "id");
+          Codecs.NAT.encodeInto(v.id(), out);
+          out.append(',');
+          Codecs.key(out, "peers");
+          Codecs.list(Codecs.NAT).encodeInto(v.peers(), out);
+          out.append(',');
+          Codecs.key(out, "promised");
+          Codecs.option(Paxos.Ballot.CODEC).encodeInto(v.promised(), out);
+          out.append(',');
+          Codecs.key(out, "accepted");
+          Codecs.option(Codecs.prod(Paxos.Ballot.CODEC, Codecs.STRING)).encodeInto(v.accepted(), out);
+          out.append(',');
+          Codecs.key(out, "ballot");
+          Paxos.Ballot.CODEC.encodeInto(v.ballot(), out);
+          out.append(',');
+          Codecs.key(out, "proposal");
+          Codecs.option(Codecs.STRING).encodeInto(v.proposal(), out);
+          out.append(',');
+          Codecs.key(out, "phase");
+          Paxos.Phase.CODEC.encodeInto(v.phase(), out);
+          out.append(',');
+          Codecs.key(out, "promises");
+          Codecs.list(Codecs.prod(Codecs.NAT, Codecs.option(Codecs.prod(Paxos.Ballot.CODEC, Codecs.STRING)))).encodeInto(v.promises(), out);
+          out.append(',');
+          Codecs.key(out, "acks");
+          Codecs.list(Codecs.NAT).encodeInto(v.acks(), out);
+          out.append(',');
+          Codecs.key(out, "maxRound");
+          Codecs.NAT.encodeInto(v.maxRound(), out);
+          out.append(',');
+          Codecs.key(out, "chosen");
+          Codecs.option(Codecs.STRING).encodeInto(v.chosen(), out);
+          out.append('}');
+        },
+        (j, path) -> {
+          var o = Codecs.decodeObject(j, path, "a Node (an object)");
+          return new Paxos.Node(Codecs.decodeField(o, path, "id", Codecs.NAT), Codecs.decodeField(o, path, "peers", Codecs.list(Codecs.NAT)), Codecs.decodeField(o, path, "promised", Codecs.option(Paxos.Ballot.CODEC)), Codecs.decodeField(o, path, "accepted", Codecs.option(Codecs.prod(Paxos.Ballot.CODEC, Codecs.STRING))), Codecs.decodeField(o, path, "ballot", Paxos.Ballot.CODEC), Codecs.decodeField(o, path, "proposal", Codecs.option(Codecs.STRING)), Codecs.decodeField(o, path, "phase", Paxos.Phase.CODEC), Codecs.decodeField(o, path, "promises", Codecs.list(Codecs.prod(Codecs.NAT, Codecs.option(Codecs.prod(Paxos.Ballot.CODEC, Codecs.STRING))))), Codecs.decodeField(o, path, "acks", Codecs.list(Codecs.NAT)), Codecs.decodeField(o, path, "maxRound", Codecs.NAT), Codecs.decodeField(o, path, "chosen", Codecs.option(Codecs.STRING)));
+        });
+
+    /** This value as JSON text (docs/design.md §3.5). */
+    public String toJson() {
+      return CODEC.encode(this);
+    }
+
+    /** A value from JSON text; throws `DecodeError` naming the JSON path of the first malformed value. */
+    public static Paxos.Node fromJson(String text) {
+      return CODEC.decode(text);
+    }
+  }
 
   /** Lean: `Examples.Paxos.Event` */
   public sealed interface Event {
     record Propose(String v) implements Event {}
     record Timeout() implements Event {}
     record Recv(Packet p) implements Event {}
+
+    /** JSON codec of `Event` (Lean `Examples.Paxos.Event`, docs/design.md §3.5). */
+    public static final Codec<Paxos.Event> CODEC = Codec.of(
+        (v, out) -> {
+          switch (v) {
+            case Paxos.Event.Propose c -> {
+              out.append('{');
+              Codecs.key(out, "tag");
+              Codecs.str(out, "propose");
+              out.append(',');
+              Codecs.key(out, "v");
+              Codecs.STRING.encodeInto(c.v(), out);
+              out.append('}');
+            }
+            case Paxos.Event.Timeout c -> {
+              out.append('{');
+              Codecs.key(out, "tag");
+              Codecs.str(out, "timeout");
+              out.append('}');
+            }
+            case Paxos.Event.Recv c -> {
+              out.append('{');
+              Codecs.key(out, "tag");
+              Codecs.str(out, "recv");
+              out.append(',');
+              Codecs.key(out, "p");
+              Paxos.Packet.CODEC.encodeInto(c.p(), out);
+              out.append('}');
+            }
+          }
+        },
+        (j, path) -> {
+          var o = Codecs.decodeObject(j, path, "a Event (an object with a \"tag\")");
+          return switch (Codecs.decodeTag(o, path, "Event", "propose", "timeout", "recv")) {
+            case 0 -> new Paxos.Event.Propose(Codecs.decodeField(o, path, "v", Codecs.STRING));
+            case 1 -> new Paxos.Event.Timeout();
+            default -> new Paxos.Event.Recv(Codecs.decodeField(o, path, "p", Paxos.Packet.CODEC));
+          };
+        });
+
+    /** This value as JSON text (docs/design.md §3.5). */
+    default String toJson() {
+      return CODEC.encode(this);
+    }
+
+    /** A value from JSON text; throws `DecodeError` naming the JSON path of the first malformed value. */
+    public static Paxos.Event fromJson(String text) {
+      return CODEC.decode(text);
+    }
   }
 
   /** Lean: `Examples.Paxos.Cluster` */
-  public record Cluster(List<Node> nodes, List<Packet> inflight, long seed, BigInteger steps, BigInteger delivered, BigInteger dropped) {}
+  public record Cluster(List<Node> nodes, List<Packet> inflight, long seed, BigInteger steps, BigInteger delivered, BigInteger dropped) {
+    /** JSON codec of `Cluster` (Lean `Examples.Paxos.Cluster`, docs/design.md §3.5). */
+    public static final Codec<Paxos.Cluster> CODEC = Codec.of(
+        (v, out) -> {
+          out.append('{');
+          Codecs.key(out, "nodes");
+          Codecs.list(Paxos.Node.CODEC).encodeInto(v.nodes(), out);
+          out.append(',');
+          Codecs.key(out, "inflight");
+          Codecs.list(Paxos.Packet.CODEC).encodeInto(v.inflight(), out);
+          out.append(',');
+          Codecs.key(out, "seed");
+          Codecs.uint(64).encodeInto(v.seed(), out);
+          out.append(',');
+          Codecs.key(out, "steps");
+          Codecs.NAT.encodeInto(v.steps(), out);
+          out.append(',');
+          Codecs.key(out, "delivered");
+          Codecs.NAT.encodeInto(v.delivered(), out);
+          out.append(',');
+          Codecs.key(out, "dropped");
+          Codecs.NAT.encodeInto(v.dropped(), out);
+          out.append('}');
+        },
+        (j, path) -> {
+          var o = Codecs.decodeObject(j, path, "a Cluster (an object)");
+          return new Paxos.Cluster(Codecs.decodeField(o, path, "nodes", Codecs.list(Paxos.Node.CODEC)), Codecs.decodeField(o, path, "inflight", Codecs.list(Paxos.Packet.CODEC)), Codecs.decodeField(o, path, "seed", Codecs.uint(64)), Codecs.decodeField(o, path, "steps", Codecs.NAT), Codecs.decodeField(o, path, "delivered", Codecs.NAT), Codecs.decodeField(o, path, "dropped", Codecs.NAT));
+        });
+
+    /** This value as JSON text (docs/design.md §3.5). */
+    public String toJson() {
+      return CODEC.encode(this);
+    }
+
+    /** A value from JSON text; throws `DecodeError` naming the JSON path of the first malformed value. */
+    public static Paxos.Cluster fromJson(String text) {
+      return CODEC.decode(text);
+    }
+  }
 
   /** Lean: `Examples.Paxos.Config` */
-  public record Config(BigInteger size, BigInteger dropPct, BigInteger timeoutPct) {}
+  public record Config(BigInteger size, BigInteger dropPct, BigInteger timeoutPct) {
+    /** JSON codec of `Config` (Lean `Examples.Paxos.Config`, docs/design.md §3.5). */
+    public static final Codec<Paxos.Config> CODEC = Codec.of(
+        (v, out) -> {
+          out.append('{');
+          Codecs.key(out, "size");
+          Codecs.NAT.encodeInto(v.size(), out);
+          out.append(',');
+          Codecs.key(out, "dropPct");
+          Codecs.NAT.encodeInto(v.dropPct(), out);
+          out.append(',');
+          Codecs.key(out, "timeoutPct");
+          Codecs.NAT.encodeInto(v.timeoutPct(), out);
+          out.append('}');
+        },
+        (j, path) -> {
+          var o = Codecs.decodeObject(j, path, "a Config (an object)");
+          return new Paxos.Config(Codecs.decodeField(o, path, "size", Codecs.NAT), Codecs.decodeField(o, path, "dropPct", Codecs.NAT), Codecs.decodeField(o, path, "timeoutPct", Codecs.NAT));
+        });
+
+    /** This value as JSON text (docs/design.md §3.5). */
+    public String toJson() {
+      return CODEC.encode(this);
+    }
+
+    /** A value from JSON text; throws `DecodeError` naming the JSON path of the first malformed value. */
+    public static Paxos.Config fromJson(String text) {
+      return CODEC.decode(text);
+    }
+  }
 
   /** Lean: `Examples.Paxos.instInhabitedBallot.default` */
   public static Ballot instInhabitedBallot_default() {

@@ -2,18 +2,74 @@
 package fixtures;
 
 import java.math.BigInteger;
+import leanto.rt.Codec;
+import leanto.rt.Codecs;
 
 /** Lean module `Fixtures.UnusedParam`. */
 public final class UnusedParam {
   private UnusedParam() {}
 
   /** Lean: `Fixtures.UnusedParam.Tagged` */
-  public record Tagged(BigInteger n) {}
+  public record Tagged(BigInteger n) {
+    /** JSON codec of `Tagged` (Lean `Fixtures.UnusedParam.Tagged`, docs/design.md §3.5). */
+    public static final Codec<UnusedParam.Tagged> CODEC = Codec.of(
+        (v, out) -> {
+          out.append('{');
+          Codecs.key(out, "n");
+          Codecs.NAT.encodeInto(v.n(), out);
+          out.append('}');
+        },
+        (j, path) -> {
+          var o = Codecs.decodeObject(j, path, "a Tagged (an object)");
+          return new UnusedParam.Tagged(Codecs.decodeField(o, path, "n", Codecs.NAT));
+        });
+
+    /** This value as JSON text (docs/design.md §3.5). */
+    public String toJson() {
+      return CODEC.encode(this);
+    }
+
+    /** A value from JSON text; throws `DecodeError` naming the JSON path of the first malformed value. */
+    public static UnusedParam.Tagged fromJson(String text) {
+      return CODEC.decode(text);
+    }
+  }
 
   /** Lean: `Fixtures.UnusedParam.Either` */
   public sealed interface Either<A> {
     record Left<A>(A a) implements Either<A> {}
     record None<A>() implements Either<A> {}
+
+    /** JSON codec of `Either` (Lean `Fixtures.UnusedParam.Either`, docs/design.md §3.5). */
+    public static <A> Codec<UnusedParam.Either<A>> codec(Codec<A> cA) {
+      return Codec.of(
+        (v, out) -> {
+          switch (v) {
+            case UnusedParam.Either.Left<A> c -> {
+              out.append('{');
+              Codecs.key(out, "tag");
+              Codecs.str(out, "left");
+              out.append(',');
+              Codecs.key(out, "a");
+              cA.encodeInto(c.a(), out);
+              out.append('}');
+            }
+            case UnusedParam.Either.None<A> c -> {
+              out.append('{');
+              Codecs.key(out, "tag");
+              Codecs.str(out, "none");
+              out.append('}');
+            }
+          }
+        },
+        (j, path) -> {
+          var o = Codecs.decodeObject(j, path, "a Either (an object with a \"tag\")");
+          return switch (Codecs.decodeTag(o, path, "Either", "left", "none")) {
+            case 0 -> new UnusedParam.Either.Left<A>(Codecs.decodeField(o, path, "a", cA));
+            default -> new UnusedParam.Either.None<A>();
+          };
+        });
+    }
   }
 
   /** Lean: `Fixtures.UnusedParam.bump` (Fixtures/UnusedParam.lean:14) */

@@ -515,6 +515,77 @@ def cursorize (params : List (String × Ty)) (used : Std.HashSet String) (body :
   return inits.toList ++ [.loop b]
 
 
+
+/-! ## Nested `Option`
+
+TypeScript, Ruby and Python represent `none` as `null`/`nil`/`None` and
+`some v` as `v` itself, so an `Option` whose argument can itself be `null`
+(an `Option`, or `Unit`) would collapse `some none` into `none`. Such an
+`Option` boxes its value: `some v` is `{ some: v }` in TypeScript,
+`Leanto::Rt::Some.new(v)` in Ruby and `rt.Some(v)` in Python, and `none`
+stays `null`/`nil`/`None`. Every other `Option` is unchanged.
+
+`Lower` marks the primitives that build or take apart a boxed `Option` with
+a `_boxed` suffix (`option_some_boxed`, `list_find_boxed`, …; `Option.map`
+has `option_map_boxed_in`, `_out` and `_both`, after which side boxes). A
+`match` on one is recognised by its type (`Ty.boxesOption`). Java, Go and
+Rust have real option types, so `eraseOptionBoxes` drops the suffixes for
+them. -/
+
+/-- Values that can be `null`/`nil`/`None` in TypeScript, Ruby and Python. -/
+def Ty.nullable : Ty → Bool
+  | .option _ | .unit => true
+  | _ => false
+
+/-- An `Option` that boxes its value (its argument is nullable). -/
+def Ty.boxesOption : Ty → Bool
+  | .option t => t.nullable
+  | _ => false
+
+/-- `op` without its `_boxed…` suffix. -/
+def unboxedOp (op : String) : String :=
+  match op.splitOn "_boxed" with
+  | [base, _] => base
+  | _ => op
+
+mutual
+partial def eraseBoxExpr : Expr → Expr
+  | .prim op as => .prim (unboxedOp op) (as.map eraseBoxExpr)
+  | .call g as => .call g (as.map eraseBoxExpr)
+  | .apply f as => .apply (eraseBoxExpr f) (as.map eraseBoxExpr)
+  | .field e x => .field (eraseBoxExpr e) x
+  | .construct t c as => .construct t c (as.map fun (n, e) => (n, eraseBoxExpr e))
+  | .lambda ps r b => .lambda ps r (eraseBoxBlock b)
+  | e => e
+
+partial def eraseBoxBlock (b : List Stmt) : List Stmt := mapExprs eraseBoxExpr b
+end
+
+/-- Drop the `_boxed` marks (Java, Go, Rust: their options nest). -/
+def eraseOptionBoxes (mods : Array Module) : Array Module :=
+  mods.map fun m => { m with fns := m.fns.map fun f => { f with body := eraseBoxBlock f.body } }
+
+/-! ## Empty matches
+
+Lowering `o.getD ()` and the like can leave a `match` on a variable whose
+arms all do nothing. Rust's clippy rejects the `if o.is_none() {}` that it
+prints as (`needless_ifs`), so `dropEmptyMatches` removes such matches for
+Rust. -/
+
+partial def dropEmptyMatchesBlock (b : List Stmt) : List Stmt :=
+  b.filterMap fun st => match st with
+    | .match_ sc t arms d =>
+      let arms := arms.map fun | .mk c bs body => Arm.mk c bs (dropEmptyMatchesBlock body)
+      let d := d.map dropEmptyMatchesBlock
+      let empty := arms.all (fun | .mk _ _ body => body.isEmpty) && d.all (·.isEmpty)
+      if empty && sc matches .var _ then none else some (.match_ sc t arms d)
+    | .if_ c t e => some (.if_ c (dropEmptyMatchesBlock t) (dropEmptyMatchesBlock e))
+    | .loop body => some (.loop (dropEmptyMatchesBlock body))
+    | st => some st
+
+def dropEmptyMatches (mods : Array Module) : Array Module :=
+  mods.map fun m => { m with fns := m.fns.map fun f => { f with body := dropEmptyMatchesBlock f.body } }
+
 /-! ## Unused type parameters
 
 Lean lets a type have a parameter no field uses (`structure Tagged (α) where

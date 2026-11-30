@@ -13,6 +13,25 @@ type Pair[A any] struct {
 	Snd A
 }
 
+// PairCodec is the JSON codec of Pair (Lean `Fixtures.Spike.Pair`, docs/design.md §3.5).
+func PairCodec[A any](cA rt.Codec[A]) rt.Codec[Pair[A]] {
+	return rt.Codec[Pair[A]]{
+		Enc: func(v Pair[A], out *[]byte) {
+			*out = append(*out, '{')
+			rt.JSONKey(out, "fst")
+			cA.Enc(v.Fst, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "snd")
+			cA.Enc(v.Snd, out)
+			*out = append(*out, '}')
+		},
+		Dec: func(j rt.JSON, path string) Pair[A] {
+			o := rt.DecodeObject(j, path, "a Pair (an object)")
+			return Pair[A]{Fst: rt.DecodeField(o, path, "fst", cA), Snd: rt.DecodeField(o, path, "snd", cA)}
+		},
+	}
+}
+
 // Shape is Lean's `Fixtures.Spike.Shape`.
 // It is one of the structs below, which implement it.
 type Shape interface {
@@ -39,9 +58,64 @@ type ShapeEmpty struct{}
 
 func (ShapeEmpty) isShape() {}
 
+// ShapeCodec is the JSON codec of Shape (Lean `Fixtures.Spike.Shape`, docs/design.md §3.5).
+func ShapeCodec() rt.Codec[Shape] {
+	return rt.Codec[Shape]{
+		Enc: func(v Shape, out *[]byte) {
+			switch c := v.(type) {
+			case ShapeCircle:
+				rt.JSONTag(out, "circle")
+				*out = append(*out, ',')
+				rt.JSONKey(out, "r")
+				rt.NatCodec().Enc(c.R, out)
+				*out = append(*out, '}')
+			case ShapeRect:
+				rt.JSONTag(out, "rect")
+				*out = append(*out, ',')
+				rt.JSONKey(out, "w")
+				rt.NatCodec().Enc(c.W, out)
+				*out = append(*out, ',')
+				rt.JSONKey(out, "h")
+				rt.NatCodec().Enc(c.H, out)
+				*out = append(*out, '}')
+			case ShapeEmpty:
+				rt.JSONTag(out, "empty")
+				*out = append(*out, '}')
+			}
+		},
+		Dec: func(j rt.JSON, path string) Shape {
+			o := rt.DecodeObject(j, path, "a Shape (an object with a \"tag\")")
+			switch rt.DecodeTag(o, path, "Shape", "circle", "rect", "empty") {
+			case 0:
+				return ShapeCircle{R: rt.DecodeField(o, path, "r", rt.NatCodec())}
+			case 1:
+				return ShapeRect{W: rt.DecodeField(o, path, "w", rt.NatCodec()), H: rt.DecodeField(o, path, "h", rt.NatCodec())}
+			default:
+				return ShapeEmpty{}
+			}
+		},
+	}
+}
+
 // PosNat is Lean's `Fixtures.Spike.PosNat`.
 type PosNat struct {
 	Val rt.Nat
+}
+
+// PosNatCodec is the JSON codec of PosNat (Lean `Fixtures.Spike.PosNat`, docs/design.md §3.5).
+func PosNatCodec() rt.Codec[PosNat] {
+	return rt.Codec[PosNat]{
+		Enc: func(v PosNat, out *[]byte) {
+			*out = append(*out, '{')
+			rt.JSONKey(out, "val")
+			rt.NatCodec().Enc(v.Val, out)
+			*out = append(*out, '}')
+		},
+		Dec: func(j rt.JSON, path string) PosNat {
+			o := rt.DecodeObject(j, path, "a PosNat (an object)")
+			return PosNat{Val: rt.DecodeField(o, path, "val", rt.NatCodec())}
+		},
+	}
 }
 
 // FirstOr is Lean's `Fixtures.Spike.firstOr` (Fixtures/Spike.lean:7).

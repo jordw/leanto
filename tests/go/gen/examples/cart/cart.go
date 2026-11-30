@@ -16,11 +16,45 @@ const (
 	TierGold   Tier = "gold"
 )
 
+// TierCodec is the JSON codec of Tier (Lean `Examples.Cart.Tier`, docs/design.md §3.5).
+func TierCodec() rt.Codec[Tier] {
+	return rt.Codec[Tier]{
+		Enc: func(v Tier, out *[]byte) {
+			rt.JSONStr(out, string(v))
+		},
+		Dec: func(j rt.JSON, path string) Tier {
+			return []Tier{TierBasic, TierSilver, TierGold}[rt.DecodeEnum(j, path, "Tier", "basic", "silver", "gold")]
+		},
+	}
+}
+
 // LineItem is Lean's `Examples.Cart.LineItem`.
 type LineItem struct {
 	Sku       string
 	UnitCents rt.Nat
 	Qty       rt.Nat
+}
+
+// LineItemCodec is the JSON codec of LineItem (Lean `Examples.Cart.LineItem`, docs/design.md §3.5).
+func LineItemCodec() rt.Codec[LineItem] {
+	return rt.Codec[LineItem]{
+		Enc: func(v LineItem, out *[]byte) {
+			*out = append(*out, '{')
+			rt.JSONKey(out, "sku")
+			rt.StringCodec().Enc(v.Sku, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "unitCents")
+			rt.NatCodec().Enc(v.UnitCents, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "qty")
+			rt.NatCodec().Enc(v.Qty, out)
+			*out = append(*out, '}')
+		},
+		Dec: func(j rt.JSON, path string) LineItem {
+			o := rt.DecodeObject(j, path, "a LineItem (an object)")
+			return LineItem{Sku: rt.DecodeField(o, path, "sku", rt.StringCodec()), UnitCents: rt.DecodeField(o, path, "unitCents", rt.NatCodec()), Qty: rt.DecodeField(o, path, "qty", rt.NatCodec())}
+		},
+	}
 }
 
 // Subtotal is Lean's `Examples.Cart.subtotal` (Examples/Cart.lean:13).

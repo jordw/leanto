@@ -38,3 +38,8 @@ export function Array_isEqvAux<A>(xs: readonly A[], ys: readonly A[], p: ((a0: A
     }
   }
 }
+
+/** Lean: `Array.appendList` (Init/Data/Array/Basic.lean:1524) */
+export function Array_appendList<A>(as2: readonly A[], bs: readonly A[]): readonly A[] {
+  return bs.reduce((xs: readonly A[], v: A): readonly A[] => [...xs, v], as2);
+}

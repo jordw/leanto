@@ -5,6 +5,8 @@ import functools
 from dataclasses import dataclass
 from typing import Literal
 
+from .. import leanto_rt as rt
+
 
 type Tier = Literal["basic", "silver", "gold"]
 
@@ -30,3 +32,30 @@ def tier_pct(x: Tier) -> int:
             return 5
         case "gold":
             return 15
+
+
+tier_codec: rt.Codec[Tier] = rt.enum_codec("Tier", ("basic", "silver", "gold"))
+"""JSON codec of `Tier` (Lean `Examples.Cart.Tier`, docs/design.md §3.5)."""
+
+
+def _line_item_codec() -> rt.Codec[LineItem]:
+    def encode(v: LineItem) -> rt.Json:
+        return {
+            "sku": v.sku,
+            "unitCents": rt.nat_codec.encode_value(v.unit_cents),
+            "qty": rt.nat_codec.encode_value(v.qty),
+        }
+
+    def decode(j: object, path: str) -> LineItem:
+        o = rt.decode_object(j, path, "a LineItem (an object)")
+        return LineItem(
+            sku=rt.decode_field(o, path, "sku", rt.string_codec),
+            unit_cents=rt.decode_field(o, path, "unitCents", rt.nat_codec),
+            qty=rt.decode_field(o, path, "qty", rt.nat_codec),
+        )
+
+    return rt.Codec(encode, decode)
+
+
+line_item_codec: rt.Codec[LineItem] = _line_item_codec()
+"""JSON codec of `LineItem` (Lean `Examples.Cart.LineItem`, docs/design.md §3.5)."""

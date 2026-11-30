@@ -37,6 +37,8 @@ structure St where
   usesRt : Bool := false
   /-- Types of the locals of the function being printed (for record updates). -/
   locals : Std.HashMap String Ty := {}
+  /-- Locals declared with `let` (assigned in loops). -/
+  mutables : Std.HashSet String := {}
 
 abbrev PM := ReaderT Ctx (StateM St)
 
@@ -126,7 +128,10 @@ partial def ty : Ty → PM String
   | .list t | .array t => do
     let s ← ty t
     return if atomic s then s!"readonly {s}[]" else s!"ReadonlyArray<{s}>"
-  | .option t => return s!"{← ty t} | null"
+  | .option t => do
+    -- an `Option` of a nullable type boxes its value (IR.lean, "Nested `Option`")
+    if t.nullable then return s!"{← rt "Some"}<{← ty t}> | null"
+    return s!"{← ty t} | null"
   | .except e a => return s!"{← rt "Except"}<{← ty e}, {← ty a}>"
   | .prod a b => return s!"readonly [{← ty a}, {← ty b}]"
   | .map k v => return s!"ReadonlyMap<{← ty k}, {← ty v}>"
@@ -339,7 +344,15 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
     match lit t with
     | some xs => return (s!"[{← args (h :: xs)}]", 20)
     | none => return (s!"[{← expr h 1}, ...{← expr t 19}]", 20)
-  | "array_push", [a, x] => return (s!"[...{← expr a 19}, {← expr x 1}]", 20)
+  | "array_push", [a, x] =>
+    -- `#[a, b]` (pushes onto `#[]`) as `[a, b]`, as for lists above
+    let rec pushes : IR.Expr → Option (List IR.Expr)
+      | .prim "array_empty" _ => some []
+      | .prim "array_push" [ys, y] => (pushes ys).map (· ++ [y])
+      | _ => none
+    match pushes a with
+    | some xs => return (s!"[{← args (xs ++ [x])}]", 20)
+    | none => return (s!"[...{← expr a 19}, {← expr x 1}]", 20)
   | "n53_add", [x, y] => return (s!"{← rt "addN53"}({← expr x 1}, {← expr y 1})", 20)
   | "n53_sub", [x, y] => return (s!"{← rt "subN53"}({← expr x 1}, {← expr y 1})", 20)
   | "n53_mul", [x, y] => return (s!"{← rt "mulN53"}({← expr x 1}, {← expr y 1})", 20)
@@ -455,6 +468,17 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "map_values", [m] => return (s!"[...{← expr m 19}.values()]", 20)
   | "option_none", [] => return ("null", 20)
   | "option_some", [x] => exprP x
+  | "option_some_boxed", [x] => return (s!"\{ some: {← expr x 2} }", 20)
+  | "option_get_d_boxed", [o, d] => return (s!"{← rt "optionGetDBoxed"}({← args [o, d]})", 19)
+  | "option_map_boxed_in", [f, o] => return (s!"{← rt "optionMapBoxedIn"}({← args [f, o]})", 19)
+  | "option_map_boxed_out", [f, o] => return (s!"{← rt "optionMapBoxedOut"}({← args [f, o]})", 19)
+  | "option_map_boxed_both", [f, o] => return (s!"{← rt "optionMapBoxedBoth"}({← args [f, o]})", 19)
+  | "list_find_boxed", [p, xs] => return (s!"{← rt "listFindBoxed"}({← args [p, xs]})", 19)
+  | "list_head_boxed", [xs] => return (s!"{← rt "listHeadBoxed"}({← args [xs]})", 19)
+  | "list_last_boxed", [xs] => return (s!"{← rt "listLastBoxed"}({← args [xs]})", 19)
+  | "list_filter_map_boxed", [f, xs] => return (s!"{← rt "filterMapBoxed"}({← args [f, xs]})", 19)
+  | "map_get_boxed", [m, k] => return (s!"{← rt "mapGetBoxed"}({← args [m, k]})", 19)
+  | "map_alter_boxed", [m, k, f] => return (s!"{← rt "mapAlterBoxed"}({← args [m, k, f]})", 19)
   | "prod_mk", [a, b] => return (s!"[{← args [a, b]}] as const", 2)
   | "prod_fst", [p] => return (s!"{← expr p 19}[0]", 19)
   | "prod_snd", [p] => return (s!"{← expr p 19}[1]", 19)
@@ -492,10 +516,25 @@ partial def stmt (s : Stmt) (ind : Nat) : PM String := withReader ({ · with ind
   | .let_ n t e =>
     let annot ← if needsAnnot e then (do pure s!": {← ty t}") else pure ""
     let v ← expr e 1
+    -- a copy of a union-typed variable assigned in a loop is cast to its
+    -- type: TS would narrow it by the loop's assignments, which can depend
+    -- on the copy (TS7022), and an annotation alone still narrows
+    let muts := (← get).mutables
+    let types := (← read).types
+    let isUnion := match t with
+      | .named tn _ => match types.get? tn with | some (.union ..) => true | _ => false
+      | _ => false
+    let v ← match e with
+      | .var x => if muts.contains x && isUnion then (do pure s!"{v} as {← ty t}") else pure v
+      | _ => pure v
     addLocal n t
     return s!"{pad}const {n}{annot} = {v};\n"
-  | .declare n t => addLocal n t; return s!"{pad}let {n}: {← ty t};\n"
-  | .var_ n t e => addLocal n t; return s!"{pad}let {n}: {← ty t} = {← expr e 1};\n"
+  | .declare n t =>
+    addLocal n t; modify fun st => { st with mutables := st.mutables.insert n }
+    return s!"{pad}let {n}: {← ty t};\n"
+  | .var_ n t e =>
+    addLocal n t; modify fun st => { st with mutables := st.mutables.insert n }
+    return s!"{pad}let {n}: {← ty t} = {← expr e 1};\n"
   | .assign [(n, e)] => return s!"{pad}{n} = {← expr e 1};\n"
   | .assign ts =>
     return s!"{pad}[{", ".intercalate (ts.map (·.1))}] = [{← args (ts.map (·.2))}];\n"
@@ -544,7 +583,9 @@ partial def matchStmt (d : IR.Expr) (t : Ty) (arms : List Arm) (dflt : Option (L
     let et ← ty et
     twoWay s!"{x}.length === 0" "nil" "cons" (fun _ => pure "")
       (fun f => pure (if f == "head" then s!"{x}[0] as {et}" else s!"{x}.slice(1)"))
-  | .option _ => twoWay s!"{x} === null" "none" "some" (fun _ => pure "") (fun _ => pure x)
+  | .option et =>
+    twoWay s!"{x} === null" "none" "some" (fun _ => pure "")
+      (fun _ => pure (if et.nullable then s!"{x}.some" else x))
   | .except .. => twoWay s!"\"ok\" in {x}" "ok" "error" (fun f => pure s!"{x}.{f}") (fun f => pure s!"{x}.{f}")
   | .named n _ =>
     let isEnum := match (← read).types[n]? with | some (.enum ..) => true | _ => false
@@ -600,7 +641,7 @@ def fnDecl (f : FnDecl) : PM String := do
   -- locals print as they are (Lower already keeps them clear of keywords),
   -- so this only guards against a future renaming
   let f := f.uniqueLocals id
-  modify fun st => { st with locals := f.params.foldl (fun m (n, t) => m.insert n t) {} }
+  modify fun st => { st with locals := f.params.foldl (fun m (n, t) => m.insert n t) {}, mutables := {} }
   let name ← useSymbol f.name
   -- unused parameters are `_`-prefixed (`noUnusedParameters`)
   let used := countBlock none {} f.body

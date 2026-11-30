@@ -2,11 +2,42 @@
 package init.data.range;
 
 import java.math.BigInteger;
+import leanto.rt.Codec;
+import leanto.rt.Codecs;
 
 /** Lean module `Init.Data.Range.Basic`. */
 public final class Basic {
   private Basic() {}
 
   /** Lean: `Std.Legacy.Range` */
-  public record Std_Legacy_Range(BigInteger start, BigInteger stop, BigInteger step) {}
+  public record Std_Legacy_Range(BigInteger start, BigInteger stop, BigInteger step) {
+    /** JSON codec of `Std_Legacy_Range` (Lean `Std.Legacy.Range`, docs/design.md §3.5). */
+    public static final Codec<Basic.Std_Legacy_Range> CODEC = Codec.of(
+        (v, out) -> {
+          out.append('{');
+          Codecs.key(out, "start");
+          Codecs.NAT.encodeInto(v.start(), out);
+          out.append(',');
+          Codecs.key(out, "stop");
+          Codecs.NAT.encodeInto(v.stop(), out);
+          out.append(',');
+          Codecs.key(out, "step");
+          Codecs.NAT.encodeInto(v.step(), out);
+          out.append('}');
+        },
+        (j, path) -> {
+          var o = Codecs.decodeObject(j, path, "a Std_Legacy_Range (an object)");
+          return new Basic.Std_Legacy_Range(Codecs.decodeField(o, path, "start", Codecs.NAT), Codecs.decodeField(o, path, "stop", Codecs.NAT), Codecs.decodeField(o, path, "step", Codecs.NAT));
+        });
+
+    /** This value as JSON text (docs/design.md §3.5). */
+    public String toJson() {
+      return CODEC.encode(this);
+    }
+
+    /** A value from JSON text; throws `DecodeError` naming the JSON path of the first malformed value. */
+    public static Basic.Std_Legacy_Range fromJson(String text) {
+      return CODEC.decode(text);
+    }
+  }
 }

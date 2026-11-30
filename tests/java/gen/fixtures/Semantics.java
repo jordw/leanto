@@ -11,6 +11,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
+import leanto.rt.Codec;
+import leanto.rt.Codecs;
 import leanto.rt.Pair;
 import leanto.rt.Rt;
 import leanto.rt.Unit;
@@ -20,16 +22,87 @@ public final class Semantics {
   private Semantics() {}
 
   /** Lean: `Fixtures.Semantics.Pt` */
-  public record Pt(BigInteger x, BigInteger y) {}
+  public record Pt(BigInteger x, BigInteger y) {
+    /** JSON codec of `Pt` (Lean `Fixtures.Semantics.Pt`, docs/design.md §3.5). */
+    public static final Codec<Semantics.Pt> CODEC = Codec.of(
+        (v, out) -> {
+          out.append('{');
+          Codecs.key(out, "x");
+          Codecs.INT.encodeInto(v.x(), out);
+          out.append(',');
+          Codecs.key(out, "y");
+          Codecs.NAT.encodeInto(v.y(), out);
+          out.append('}');
+        },
+        (j, path) -> {
+          var o = Codecs.decodeObject(j, path, "a Pt (an object)");
+          return new Semantics.Pt(Codecs.decodeField(o, path, "x", Codecs.INT), Codecs.decodeField(o, path, "y", Codecs.NAT));
+        });
+
+    /** This value as JSON text (docs/design.md §3.5). */
+    public String toJson() {
+      return CODEC.encode(this);
+    }
+
+    /** A value from JSON text; throws `DecodeError` naming the JSON path of the first malformed value. */
+    public static Semantics.Pt fromJson(String text) {
+      return CODEC.decode(text);
+    }
+  }
 
   /** Lean: `Fixtures.Semantics.Suit` */
   public enum Suit {
-    hearts, spades
+    hearts, spades;
+
+    /** JSON codec of `Suit` (Lean `Fixtures.Semantics.Suit`, docs/design.md §3.5). */
+    public static final Codec<Semantics.Suit> CODEC = Codec.of(
+        (v, out) -> {
+          Codecs.str(out, switch (v) {
+            case hearts -> "hearts";
+            case spades -> "spades";
+          });
+        },
+        (j, path) -> {
+          return Semantics.Suit.values()[Codecs.decodeEnum(j, path, "Suit", "hearts", "spades")];
+        });
+
+    /** This value as JSON text (docs/design.md §3.5). */
+    public String toJson() {
+      return CODEC.encode(this);
+    }
+
+    /** A value from JSON text; throws `DecodeError` naming the JSON path of the first malformed value. */
+    public static Semantics.Suit fromJson(String text) {
+      return CODEC.decode(text);
+    }
   }
 
   /** Lean: `Fixtures.Semantics.Color` */
   public enum Color {
-    red, green, blue
+    red, green, blue;
+
+    /** JSON codec of `Color` (Lean `Fixtures.Semantics.Color`, docs/design.md §3.5). */
+    public static final Codec<Semantics.Color> CODEC = Codec.of(
+        (v, out) -> {
+          Codecs.str(out, switch (v) {
+            case red -> "red";
+            case green -> "green";
+            case blue -> "blue";
+          });
+        },
+        (j, path) -> {
+          return Semantics.Color.values()[Codecs.decodeEnum(j, path, "Color", "red", "green", "blue")];
+        });
+
+    /** This value as JSON text (docs/design.md §3.5). */
+    public String toJson() {
+      return CODEC.encode(this);
+    }
+
+    /** A value from JSON text; throws `DecodeError` naming the JSON path of the first malformed value. */
+    public static Semantics.Color fromJson(String text) {
+      return CODEC.decode(text);
+    }
   }
 
   /** Lean: `List.foldl._at_.Fixtures.Semantics.captureLoop.spec_1` (Fixtures/Semantics.lean:286) */

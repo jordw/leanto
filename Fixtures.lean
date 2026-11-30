@@ -8,7 +8,9 @@ import Fixtures.Regress
 import Fixtures.Semantics
 import Fixtures.Deep
 import Fixtures.Bounded
+import Fixtures.Trees
 import Fixtures.Cases
+import Fixtures.NestedOption
 import Fixtures.UnusedParam
 
 /-!

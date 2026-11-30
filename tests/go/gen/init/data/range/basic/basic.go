@@ -13,3 +13,25 @@ type StdLegacyRange struct {
 	Stop  rt.Nat
 	Step  rt.Nat
 }
+
+// StdLegacyRangeCodec is the JSON codec of StdLegacyRange (Lean `Std.Legacy.Range`, docs/design.md §3.5).
+func StdLegacyRangeCodec() rt.Codec[StdLegacyRange] {
+	return rt.Codec[StdLegacyRange]{
+		Enc: func(v StdLegacyRange, out *[]byte) {
+			*out = append(*out, '{')
+			rt.JSONKey(out, "start")
+			rt.NatCodec().Enc(v.Start, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "stop")
+			rt.NatCodec().Enc(v.Stop, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "step")
+			rt.NatCodec().Enc(v.Step, out)
+			*out = append(*out, '}')
+		},
+		Dec: func(j rt.JSON, path string) StdLegacyRange {
+			o := rt.DecodeObject(j, path, "a Std_Legacy_Range (an object)")
+			return StdLegacyRange{Start: rt.DecodeField(o, path, "start", rt.NatCodec()), Stop: rt.DecodeField(o, path, "stop", rt.NatCodec()), Step: rt.DecodeField(o, path, "step", rt.NatCodec())}
+		},
+	}
+}

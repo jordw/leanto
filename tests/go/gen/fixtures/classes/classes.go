@@ -16,6 +16,22 @@ type Money struct {
 	Cents rt.Nat
 }
 
+// MoneyCodec is the JSON codec of Money (Lean `Fixtures.Classes.Money`, docs/design.md §3.5).
+func MoneyCodec() rt.Codec[Money] {
+	return rt.Codec[Money]{
+		Enc: func(v Money, out *[]byte) {
+			*out = append(*out, '{')
+			rt.JSONKey(out, "cents")
+			rt.NatCodec().Enc(v.Cents, out)
+			*out = append(*out, '}')
+		},
+		Dec: func(j rt.JSON, path string) Money {
+			o := rt.DecodeObject(j, path, "a Money (an object)")
+			return Money{Cents: rt.DecodeField(o, path, "cents", rt.NatCodec())}
+		},
+	}
+}
+
 // InstBEqMoney is Lean's `Fixtures.Classes.instBEqMoney` (Fixtures/Classes.lean:10).
 func InstBEqMoney() prelude.BEq[Money] {
 	return prelude.BEq[Money]{Beq: func(x Money, x2 Money) bool {

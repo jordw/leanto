@@ -113,8 +113,8 @@ def key (n : Name) : String :=
   let s := n.eraseMacroScopes.toString
   if s == "tag" then "tag_" else s
 
-def mkBody (ctx : Deriving.Context) (header : Header) (indVal : InductiveVal) : TermElabM Term := do
-  let auxFun := mkIdent ctx.auxFunNames[0]!
+def mkBody (ctx : Deriving.Context) (header : Header) (indVal : InductiveVal) :
+    TermElabM Term := do
   let isStruct := isStructure (← getEnv) indVal.name
   -- fields that are not proofs, per constructor
   let mut ctors : Array (Name × Array (Option (Ident × Name × Expr))) := #[]
@@ -141,7 +141,13 @@ def mkBody (ctx : Deriving.Context) (header : Header) (indVal : InductiveVal) : 
       | none => args := args.push (← `(_))
       | some (a, n, t) =>
         args := args.push a
-        let v ← if t.isAppOf indVal.name then `($auxFun $a) else `(Leanto.encodeJson $a)
+        -- a field of a type of this block: its encoder directly; anything
+        -- else (including `List T`, `Array T` of one) through the instances,
+        -- which `mkAuxFunctions` makes local for the block's types
+        let mine := ctx.typeInfos.zip ctx.auxFunNames |>.find? fun (iv, _) => t.isAppOf iv.name
+        let v ← match mine with
+          | some (_, f) => `($(mkIdent f) $a)
+          | none => `(Leanto.encodeJson $a)
         parts := parts.push (← `(($(quote (key n)), $v)))
     let rhs ← if isEnum then `(Leanto.EncodeJson.str $(quote ctorStr))
       else if isStruct then `(Leanto.EncodeJson.obj [$parts,*])
@@ -152,30 +158,54 @@ def mkBody (ctx : Deriving.Context) (header : Header) (indVal : InductiveVal) : 
     pats := pats.push pat
     alts := alts.push (← `(Lean.Parser.Term.matchAltExpr| | $[$pats],* => $rhs:term))
   let discrs ← mkDiscrs header indVal
-  `(match $[$discrs],* with $alts:matchAlt*)
+  let body ← `(match $[$discrs],* with $alts:matchAlt*)
+  -- the encoders of the block's types as local instances (for a nested type,
+  -- `List T` needs `EncodeJson T` while `T`'s is being defined); only for
+  -- types without parameters
+  let mut body := body
+  for (iv, f) in ctx.typeInfos.zip ctx.auxFunNames do
+    if iv.numParams == 0 then
+      body ← `(letI : Leanto.EncodeJson $(mkIdent iv.name) := { encodeJson := $(mkIdent f) }; $body)
+  return body
 
 open TSyntax.Compat in
-def mkInstance (declName : Name) : TermElabM (Array Command) := do
+/-- The encoders of every type in `declName`'s block (one type, a nested
+one, or a `mutual` block), as one group of definitions, and the instances. -/
+def mkAuxFunctions (declName : Name) : TermElabM (Array Command) := do
   let ctx ← mkContext ``EncodeJson "encodeJson" declName
-  let indVal := ctx.typeInfos[0]!
-  let header ← mkHeader ``EncodeJson 1 indVal
-  let body ← mkBody ctx header indVal
-  let auxFun := mkIdent ctx.auxFunNames[0]!
-  let binders := header.binders
-  let fn ← if ctx.usePartial || indVal.isRec then
-      `(partial def $auxFun:ident $binders:bracketedBinder* : String := $body:term)
-    else `(def $auxFun:ident $binders:bracketedBinder* : String := $body:term)
-  let argNames ← mkInductArgNames indVal
-  let ibinders := (← mkImplicitBinders argNames) ++ (← mkInstImplicitBinders ``EncodeJson indVal argNames)
-  let indType ← mkInductiveApp indVal argNames
-  let inst ← `(instance $(mkIdent ctx.instName):ident $ibinders:implicitBinder* :
-      Leanto.EncodeJson $indType := { encodeJson := $auxFun })
-  return #[fn, inst]
+  let recursive := ctx.usePartial || ctx.typeInfos.size > 1 || ctx.typeInfos.any (fun iv => iv.isRec || iv.isNested)
+  let mut fns := #[]
+  let mut insts := #[]
+  for i in *...ctx.typeInfos.size do
+    let indVal := ctx.typeInfos[i]!
+    let auxFun := mkIdent ctx.auxFunNames[i]!
+    let header ← mkHeader ``EncodeJson 1 indVal
+    let body ← mkBody ctx header indVal
+    let binders := header.binders
+    fns := fns.push (← if recursive then
+        `(partial def $auxFun:ident $binders:bracketedBinder* : String := $body:term)
+      else `(def $auxFun:ident $binders:bracketedBinder* : String := $body:term))
+    let argNames ← mkInductArgNames indVal
+    let ibinders := (← mkImplicitBinders argNames) ++ (← mkInstImplicitBinders ``EncodeJson indVal argNames)
+    let indType ← mkInductiveApp indVal argNames
+    let instName := if i == 0 then ctx.instName else
+      Name.mkSimple s!"instEncodeJson{indVal.name.eraseMacroScopes.getString!}"
+    insts := insts.push (← `(instance $(mkIdent instName):ident $ibinders:implicitBinder* :
+      Leanto.EncodeJson $indType := { encodeJson := $auxFun }))
+  let group ← if fns.size == 1 then pure fns[0]! else `(mutual $fns:command* end)
+  return #[group] ++ insts
 
 def handler (declNames : Array Name) : CommandElabM Bool := do
   if declNames.size > 0 && (← declNames.allM isInductive) then
+    -- one group per mutual block: `deriving … for A, B` of a block derives once
+    let mut done : NameSet := {}
     for n in declNames do
-      for cmd in ← liftTermElabM (mkInstance n) do elabCommand cmd
+      if done.contains n then continue
+      let all ← liftTermElabM do
+        let some (.inductInfo iv) := (← getEnv).find? n | return [n]
+        return iv.all
+      done := all.foldl (·.insert ·) done
+      for cmd in ← liftTermElabM (mkAuxFunctions n) do elabCommand cmd
     return true
   return false
 

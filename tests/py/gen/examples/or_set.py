@@ -117,3 +117,113 @@ def step(rs: tuple[Replica, ...], x: Op) -> tuple[Replica, ...]:
 def run(n: int, ops: tuple[Op, ...]) -> tuple[Replica, ...]:
     """Lean: `Examples.ORSet.run` (Examples/ORSet.lean:95)."""
     return functools.reduce(step, ops, tuple(replica_init(id_) for id_ in tuple(range(n))))
+
+
+def _tag_codec() -> rt.Codec[Tag]:
+    def encode(v: Tag) -> rt.Json:
+        return {
+            "replica": rt.nat_codec.encode_value(v.replica),
+            "counter": rt.nat_codec.encode_value(v.counter),
+        }
+
+    def decode(j: object, path: str) -> Tag:
+        o = rt.decode_object(j, path, "a Tag (an object)")
+        return Tag(
+            replica=rt.decode_field(o, path, "replica", rt.nat_codec),
+            counter=rt.decode_field(o, path, "counter", rt.nat_codec),
+        )
+
+    return rt.Codec(encode, decode)
+
+
+tag_codec: rt.Codec[Tag] = _tag_codec()
+"""JSON codec of `Tag` (Lean `Examples.ORSet.Tag`, docs/design.md §3.5)."""
+
+
+def _state_codec() -> rt.Codec[State]:
+    def encode(v: State) -> rt.Json:
+        return {
+            "adds": rt.set_codec(rt.prod_codec(rt.string_codec, tag_codec)).encode_value(v.adds),
+            "removed": rt.set_codec(rt.prod_codec(rt.string_codec, tag_codec)).encode_value(v.removed),
+        }
+
+    def decode(j: object, path: str) -> State:
+        o = rt.decode_object(j, path, "a State (an object)")
+        return State(
+            adds=rt.decode_field(o, path, "adds", rt.set_codec(rt.prod_codec(rt.string_codec, tag_codec))),
+            removed=rt.decode_field(o, path, "removed", rt.set_codec(rt.prod_codec(rt.string_codec, tag_codec))),
+        )
+
+    return rt.Codec(encode, decode)
+
+
+state_codec: rt.Codec[State] = _state_codec()
+"""JSON codec of `State` (Lean `Examples.ORSet.State`, docs/design.md §3.5)."""
+
+
+def _replica_codec() -> rt.Codec[Replica]:
+    def encode(v: Replica) -> rt.Json:
+        return {
+            "id": rt.nat_codec.encode_value(v.id),
+            "clock": rt.nat_codec.encode_value(v.clock),
+            "state": state_codec.encode_value(v.state),
+        }
+
+    def decode(j: object, path: str) -> Replica:
+        o = rt.decode_object(j, path, "a Replica (an object)")
+        return Replica(
+            id=rt.decode_field(o, path, "id", rt.nat_codec),
+            clock=rt.decode_field(o, path, "clock", rt.nat_codec),
+            state=rt.decode_field(o, path, "state", state_codec),
+        )
+
+    return rt.Codec(encode, decode)
+
+
+replica_codec: rt.Codec[Replica] = _replica_codec()
+"""JSON codec of `Replica` (Lean `Examples.ORSet.Replica`, docs/design.md §3.5)."""
+
+
+def _op_codec() -> rt.Codec[Op]:
+    def encode(v: Op) -> rt.Json:
+        if isinstance(v, Add):
+            return {
+                "tag": "add",
+                "replica": rt.nat_codec.encode_value(v.replica),
+                "elem": v.elem,
+            }
+        if isinstance(v, Remove):
+            return {
+                "tag": "remove",
+                "replica": rt.nat_codec.encode_value(v.replica),
+                "elem": v.elem,
+            }
+        return {
+            "tag": "merge",
+            "dst": rt.nat_codec.encode_value(v.dst),
+            "src": rt.nat_codec.encode_value(v.src),
+        }
+
+    def decode(j: object, path: str) -> Op:
+        o = rt.decode_object(j, path, "a Op (an object with a \"tag\")")
+        tag = rt.decode_tag(o, path, "Op", ("add", "remove", "merge"))
+        if tag == "add":
+            return Add(
+                replica=rt.decode_field(o, path, "replica", rt.nat_codec),
+                elem=rt.decode_field(o, path, "elem", rt.string_codec),
+            )
+        if tag == "remove":
+            return Remove(
+                replica=rt.decode_field(o, path, "replica", rt.nat_codec),
+                elem=rt.decode_field(o, path, "elem", rt.string_codec),
+            )
+        return Merge(
+            dst=rt.decode_field(o, path, "dst", rt.nat_codec),
+            src=rt.decode_field(o, path, "src", rt.nat_codec),
+        )
+
+    return rt.Codec(encode, decode)
+
+
+op_codec: rt.Codec[Op] = _op_codec()
+"""JSON codec of `Op` (Lean `Examples.ORSet.Op`, docs/design.md §3.5)."""

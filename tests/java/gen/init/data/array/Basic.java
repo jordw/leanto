@@ -48,4 +48,9 @@ public final class Basic {
       }
     }
   }
+
+  /** Lean: `Array.appendList` (Init/Data/Array/Basic.lean:1524) */
+  public static <A> List<A> Array_appendList(List<A> as2, List<A> bs) {
+    return Rt.foldl(bs, as2, (List<A> xs, A v) -> Rt.push(xs, v));
+  }
 }

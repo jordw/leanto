@@ -32,6 +32,26 @@ def main : IO Unit := do
   let i53s := ints.flatMap fun a => ints.map fun b => ("i53", s!"{a},{b}")
   let leases := [((1700000000000 : Int), (30000 : Nat)), (0, 0), (-5, 10), (max, 1), (-max, max), (max - 3, 10)].map
     fun (f, ms) => ("lease", s!"{f},{ms}")
-  let cases := (deep ++ parse ++ affixes ++ jps ++ enums ++ n53s ++ i53s ++ leases).map fun (w, a) =>
+  let fins := ([0, 1, 3, 4, 6, 7, 11, 1000].flatMap fun a => [0, 2, 4, 6, 9].map fun b => ("fin", s!"{a},{b}"))
+    ++ ([0, 1, 2, 3, 4, 9].map fun i => ("finIdx", toString i))
+    ++ ([0, 1, 2, 5].map fun i => ("vec", toString i))
+    ++ (["a", "b", "c", ""].map fun k => ("assoc", k))
+  -- nested and mutual types; paths 300 deep (mutual recursion still uses the
+  -- host's stack: about two frames per level)
+  let trees := [("trees.full", "0,0"), ("trees.full", "1,1"), ("trees.full", "2,2"), ("trees.full", "3,3"),
+    ("trees.full", "2,8"), ("trees.full", "5,4"), ("trees.path", "0"), ("trees.path", "1"),
+    ("trees.path", "300"), ("trees.value", "0"), ("trees.value", "1"), ("trees.value", "2"),
+    ("trees.value", "6"), ("trees.expr", "0"), ("trees.expr", "1"), ("trees.expr", "2"),
+    ("trees.expr", "300"), ("trees.even", "0"), ("trees.even", "1"), ("trees.even", "10"),
+    ("trees.even", "150"), ("trees.chain", "0"), ("trees.chain", "200")]
+  -- nested `Option`s: `x` is `none`, `-` is `some none` (`Fixtures.NestedOption`)
+  let opts := ["x", "-", "0", "5"]
+  let nested := opts.map ("nested.ops", ·) ++
+    opts.flatMap (fun a => opts.map fun b => ("nested.eq", s!"{a},{b}")) ++
+    ["t,0", "f,0", "t,2", "f,3"].map ("nested.unit", ·) ++
+    ["", "-", "3", "-,7,0", "0,-,9", "6,-", "2,4"].map ("nested.list", ·) ++
+    ["k0", "-,k0", "3,k0", "0,k0", "3,-,k1", "3,-,k2", "-,5,k1"].map ("nested.map", ·) ++
+    ["x,t", "-,f", "4,t"].map ("nested.slots", ·)
+  let cases := (deep ++ parse ++ affixes ++ jps ++ enums ++ n53s ++ i53s ++ leases ++ fins ++ trees ++ nested).map fun (w, a) =>
     Json.mkObj [("which", .str w), ("arg", .str a), ("result", .str (run w a))]
   IO.println (Json.arr cases.toArray).pretty

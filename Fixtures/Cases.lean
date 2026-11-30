@@ -1,5 +1,8 @@
 import Fixtures.Deep
 import Fixtures.Bounded
+import Fixtures.Finite
+import Fixtures.Trees
+import Fixtures.NestedOption
 
 /-! Cases every language replays by name: `run which arg` returns a string,
 compared with Lean's own (tests/vectors/Cases.lean → cases.json), so one
@@ -12,12 +15,16 @@ small harness per language covers them all.
 * `joinPoints`: several matches and ifs in a row, which Lean's compiler
   turns into join points that jump to one another;
 * `enumEq`: `=`, `≠` and `==` on an enum with derived equality;
+* `fin`, `finIdx`, `vec`, `assoc`: `Fin n` arithmetic and indexing, `Vector`,
+  a structure with an instance parameter (`Fixtures.Finite`);
+* `trees.*`: nested and mutual inductive types (`Fixtures.Trees`);
 * `n53`, `i53`, `lease`: `Leanto.Nat53`/`Int53` arithmetic on edge values
-  (saturation at ±(2^53 - 1), truncated subtraction, Euclidean division). -/
+  (saturation at ±(2^53 - 1), truncated subtraction, Euclidean division);
+* `nested.*`: nested `Option`s (`Fixtures.NestedOption.runNested`). -/
 
 namespace Fixtures.Cases
 
-open Fixtures.Deep Fixtures.Bounded Leanto
+open Fixtures.Deep Fixtures.Bounded Fixtures.Finite Fixtures.Trees Leanto
 
 inductive Mode | a | b
 
@@ -61,6 +68,34 @@ structure Result where
   | some s => s!"some {s}"
   | none => "none"
 
+/-- The nested and mutual types of `Fixtures.Trees`: `w` is the operation,
+`arg` its numbers (`width,depth` for a full tree). -/
+@[leanto] def trees (w arg : String) : String :=
+  let ns := (arg.splitOn ",").map fun x => x.toNat?.getD 0
+  let a := ns.headD 0
+  let b := (ns.drop 1).headD 0
+  if w == "full" then
+    let t := Tree.full a b "n"
+    let ls := t.labels
+    let t2 := t.mapLabels (· ++ "!")
+    s!"size={t.size} depth={t.depth} labels={ls.length} first={ls.headD ""} last={ls.getLastD ""} " ++
+      s!"render={if t.size ≤ 40 then t2.render else "…"}"
+  else if w == "path" then
+    let t := Tree.path a
+    s!"size={t.size} depth={t.depth} labels={t.labels.length}"
+  else if w == "value" then
+    let v := Value.sample a
+    s!"sum={v.sum} n={((v.get? "n").map Value.render).getD "-"} len={v.render.length} " ++
+      s!"render={if a ≤ 2 then v.render else "…"}"
+  else if w == "expr" then
+    let e := Expr.chain (a + 1)
+    s!"eval={e.eval []} len={e.render.length} render={if a ≤ 2 then e.render else "…"}"
+  else if w == "chain" then s!"sum={(Chain.down a).sum}"
+  else if w == "even" then
+    let (a, b) := (Even.ofNat (2 * a)).count
+    s!"path={a} alts={b}"
+  else "unknown"
+
 /-- The `Fixtures.Deep` recursions on inputs `n` deep. -/
 @[leanto] def deep (which : String) (n : Nat) : String :=
   let xs := (List.range n).map fun i => (i * 7919) % 1000
@@ -82,6 +117,8 @@ structure Result where
 @[leanto] def run (which arg : String) : String :=
   match which.splitOn "." with
   | ["deep", w] => deep w (arg.toNat?.getD 0)
+  | ["trees", w] => trees w arg
+  | ["nested", w] => Fixtures.NestedOption.runNested w arg
   | _ =>
   if which == "startsWith" || which == "endsWith" then
     -- `s|affix`
@@ -106,6 +143,32 @@ structure Result where
         let l : Lease := { leaseFrom := Int53.ofInt (x.toInt?.getD 0), leaseMs := Nat53.ofNat (y.toNat?.getD 0) }
         s!"endsAt={l.endsAt.val} liveAtStart={l.live l.leaseFrom} liveAtEnd={l.live l.endsAt} total={(totalMs ((∅ : Std.HashMap String Nat53).insert "a" l.leaseMs |>.insert "b" 3) ["a", "b", "c", "a"]).val}"
     | _ => "bad arg"
+  else if which == "fin" then
+    -- `a,b`: as `Fin 7` and `Fin 5` (reduced modulo the bound)
+    match arg.splitOn "," with
+    | [x, y] =>
+      let a := x.toNat?.getD 0
+      let b := y.toNat?.getD 0
+      let a7 : Fin 7 := ⟨a % 7, Nat.mod_lt _ (by decide)⟩
+      let b7 : Fin 7 := ⟨b % 7, Nat.mod_lt _ (by decide)⟩
+      let a5 : Fin 5 := ⟨a % 5, Nat.mod_lt _ (by decide)⟩
+      let b5 : Fin 5 := ⟨b % 5, Nat.mod_lt _ (by decide)⟩
+      let (mul, sub, last, lt) := finOps a5 b5
+      s!"add={(finAdd a7 b7).val} mul={mul} sub={sub} last={last} lt={lt} sumFin={sumFin a}"
+    | _ => "bad arg"
+  else if which == "finIdx" then
+    let xs : Array String := #["zero", "one", "two", "three"]
+    let i := (arg.toNat?.getD 0) % xs.size
+    at? xs ⟨i, Nat.mod_lt _ (by decide)⟩
+  else if which == "vec" then
+    -- `i`: an index into `vec`, modulo 3
+    let i : Fin 3 := ⟨(arg.toNat?.getD 0) % 3, Nat.mod_lt _ (by decide)⟩
+    let (total, atI) := vecOps vec i
+    s!"total={total} at={atI} map={(vecMap vec).toArray.toList} size={vec.size}"
+  else if which == "assoc" then
+    match assocTest arg with
+    | some v => s!"some {v}"
+    | none => "none"
   else if which == "enumEq" then
     match arg.splitOn ",", (arg.splitOn ",").map action? with
     | [_, _], [some a, some b] => s!"isClose={isClose a} differ={differ a b} same={same a b}"

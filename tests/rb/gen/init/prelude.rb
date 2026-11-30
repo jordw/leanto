@@ -37,6 +37,11 @@ module Init
       Inhabited.new(default: 0)
     end
 
+    # Lean: `Fin.decLt` (Init/Prelude.lean:2493)
+    def fin_dec_lt(_n, a, b)
+      a < b
+    end
+
     # Lean: `instInhabitedList` (Init/Prelude.lean:3125)
     def inst_inhabited_list
       Inhabited.new(default: [])
@@ -122,6 +127,19 @@ module Init
     # Lean: `panic` (Init/Prelude.lean:3859)
     def panic(inst, msg)
       Leanto::Rt.panic(msg, inst.default)
+    end
+
+    # JSON codec of `Inhabited` (Lean `Inhabited`, docs/design.md §3.5).
+    def inhabited_codec(c_a)
+      Leanto::Rt::Codec.new(
+        lambda do |v|
+          { "default" => c_a.encode_value(v.default) }
+        end,
+        lambda do |j, path|
+          o = Leanto::Rt.decode_object(j, path, "a Inhabited (an object)")
+          Inhabited.new(default: Leanto::Rt.decode_field(o, path, "default", c_a))
+        end
+      )
     end
   end
 end

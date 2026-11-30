@@ -93,3 +93,26 @@ def add_one_to(xs: tuple[int, ...]) -> tuple[int, ...]:
 def three() -> int:
     """Lean: `Fixtures.Lib.three` (Fixtures/Lib.lean:47)."""
     return adder(1, 2)
+
+
+def _order_codec() -> rt.Codec[Order]:
+    def encode(v: Order) -> rt.Json:
+        return {
+            "id": v.id,
+            "cents": rt.nat_codec.encode_value(v.cents),
+            "paid": v.paid,
+        }
+
+    def decode(j: object, path: str) -> Order:
+        o = rt.decode_object(j, path, "a Order (an object)")
+        return Order(
+            id=rt.decode_field(o, path, "id", rt.string_codec),
+            cents=rt.decode_field(o, path, "cents", rt.nat_codec),
+            paid=rt.decode_field(o, path, "paid", rt.bool_codec),
+        )
+
+    return rt.Codec(encode, decode)
+
+
+order_codec: rt.Codec[Order] = _order_codec()
+"""JSON codec of `Order` (Lean `Fixtures.Lib.Order`, docs/design.md §3.5)."""
