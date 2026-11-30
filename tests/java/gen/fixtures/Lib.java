@@ -5,6 +5,8 @@ import init.data.option.Basic;
 import java.math.BigInteger;
 import java.util.List;
 import java.util.Optional;
+import leanto.rt.Codec;
+import leanto.rt.Codecs;
 import leanto.rt.Pair;
 import leanto.rt.Rt;
 
@@ -13,7 +15,36 @@ public final class Lib {
   private Lib() {}
 
   /** Lean: `Fixtures.Lib.Order` */
-  public record Order(String id, BigInteger cents, boolean paid) {}
+  public record Order(String id, BigInteger cents, boolean paid) {
+    /** JSON codec of `Order` (Lean `Fixtures.Lib.Order`, docs/design.md §3.5). */
+    public static final Codec<Lib.Order> CODEC = Codec.of(
+        (v, out) -> {
+          out.append('{');
+          Codecs.key(out, "id");
+          Codecs.STRING.encodeInto(v.id(), out);
+          out.append(',');
+          Codecs.key(out, "cents");
+          Codecs.NAT.encodeInto(v.cents(), out);
+          out.append(',');
+          Codecs.key(out, "paid");
+          Codecs.BOOL.encodeInto(v.paid(), out);
+          out.append('}');
+        },
+        (j, path) -> {
+          var o = Codecs.decodeObject(j, path, "a Order (an object)");
+          return new Lib.Order(Codecs.decodeField(o, path, "id", Codecs.STRING), Codecs.decodeField(o, path, "cents", Codecs.NAT), Codecs.decodeField(o, path, "paid", Codecs.BOOL));
+        });
+
+    /** This value as JSON text (docs/design.md §3.5). */
+    public String toJson() {
+      return CODEC.encode(this);
+    }
+
+    /** A value from JSON text; throws `DecodeError` naming the JSON path of the first malformed value. */
+    public static Lib.Order fromJson(String text) {
+      return CODEC.decode(text);
+    }
+  }
 
   /** Lean: `Fixtures.Lib.unpaidTotal` (Fixtures/Lib.lean:13) */
   public static BigInteger unpaidTotal(List<Order> os) {

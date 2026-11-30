@@ -16,8 +16,11 @@ def usage : String :=
                                                   import specifiers ending in .ts (default), .js
                                                   (tsc emit, node16/nodenext) or bare (bundlers);
                                                   --no-codecs skips the <Module>.codec.ts JSON codecs
-       leanto gen <Module> --to go --out <dir> [--module <path>]
-                                                  generate a Go module (default path leanto.gen)
+       leanto gen <Module> --to java --out <dir> [--no-codecs]
+                                                  --no-codecs skips the JSON codecs (CODEC, toJson)
+       leanto gen <Module> --to go --out <dir> [--module <path>] [--no-codecs]
+                                                  generate a Go module (default path leanto.gen);
+                                                  --no-codecs skips the JSON codecs (<Type>Codec)
        leanto gen <Module> --to rs --out <dir> [--no-codecs]
                                                   generate a Rust crate into <dir>; --no-codecs
                                                   skips the JSON codecs (<type>_codec, to_json)
@@ -72,8 +75,8 @@ def gen (mod : Name) (lang : String) (out : System.FilePath) (goModule := "leant
     | "rb" => Leanto.Backend.Ruby.generate mods
     | "rs" => Leanto.Backend.Rust.generate mod mods tsCodecs
     | "py" => Leanto.Backend.Python.generate mods
-    | "go" => Leanto.Backend.Go.generate mods goModule
-    | "java" => Leanto.Backend.Java.generate mods
+    | "go" => Leanto.Backend.Go.generate mods goModule tsCodecs
+    | "java" => Leanto.Backend.Java.generate mods tsCodecs
     | _ => Leanto.Backend.TSCodec.generate mods tsImports tsCodecs
   -- `.leanto-files` in `out` lists what the previous run wrote: files it
   -- listed that this run does not write are stale and removed. Files leanto
@@ -153,7 +156,13 @@ def run : List String → IO UInt32
   | ["gen", mod, "--to", lang, "--out", out] =>
     if ["ts", "rb", "py", "go", "java", "rs"].contains lang then gen mod.toName lang out
     else do IO.eprintln usage; return 2
-  | ["gen", mod, "--to", "go", "--out", out, "--module", path] => gen mod.toName "go" out path
+  | ["gen", mod, "--to", "java", "--out", out, "--no-codecs"] => gen mod.toName "java" out (tsCodecs := false)
+  | "gen" :: mod :: "--to" :: "go" :: "--out" :: out :: opts => do
+    let codecs := !opts.contains "--no-codecs"
+    match opts.filter (· != "--no-codecs") with
+    | [] => gen mod.toName "go" out (tsCodecs := codecs)
+    | ["--module", path] => gen mod.toName "go" out path (tsCodecs := codecs)
+    | _ => do IO.eprintln usage; return 2
   | ["gen", mod, "--to", "rs", "--out", out, "--no-codecs"] => gen mod.toName "rs" out (tsCodecs := false)
   | "gen" :: mod :: "--to" :: "ts" :: "--out" :: out :: opts => do
     let codecs := !opts.contains "--no-codecs"

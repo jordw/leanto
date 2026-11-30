@@ -13,10 +13,48 @@ type Tag struct {
 	Counter rt.Nat
 }
 
+// TagCodec is the JSON codec of Tag (Lean `Examples.ORSet.Tag`, docs/design.md §3.5).
+func TagCodec() rt.Codec[Tag] {
+	return rt.Codec[Tag]{
+		Enc: func(v Tag, out *[]byte) {
+			*out = append(*out, '{')
+			rt.JSONKey(out, "replica")
+			rt.NatCodec().Enc(v.Replica, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "counter")
+			rt.NatCodec().Enc(v.Counter, out)
+			*out = append(*out, '}')
+		},
+		Dec: func(j rt.JSON, path string) Tag {
+			o := rt.DecodeObject(j, path, "a Tag (an object)")
+			return Tag{Replica: rt.DecodeField(o, path, "replica", rt.NatCodec()), Counter: rt.DecodeField(o, path, "counter", rt.NatCodec())}
+		},
+	}
+}
+
 // State is Lean's `Examples.ORSet.State`.
 type State struct {
 	Adds    rt.HashMap[rt.Pair[string, Tag], rt.Unit]
 	Removed rt.HashMap[rt.Pair[string, Tag], rt.Unit]
+}
+
+// StateCodec is the JSON codec of State (Lean `Examples.ORSet.State`, docs/design.md §3.5).
+func StateCodec() rt.Codec[State] {
+	return rt.Codec[State]{
+		Enc: func(v State, out *[]byte) {
+			*out = append(*out, '{')
+			rt.JSONKey(out, "adds")
+			rt.SetCodec(rt.ProdCodec(rt.StringCodec(), TagCodec())).Enc(v.Adds, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "removed")
+			rt.SetCodec(rt.ProdCodec(rt.StringCodec(), TagCodec())).Enc(v.Removed, out)
+			*out = append(*out, '}')
+		},
+		Dec: func(j rt.JSON, path string) State {
+			o := rt.DecodeObject(j, path, "a State (an object)")
+			return State{Adds: rt.DecodeField(o, path, "adds", rt.SetCodec(rt.ProdCodec(rt.StringCodec(), TagCodec()))), Removed: rt.DecodeField(o, path, "removed", rt.SetCodec(rt.ProdCodec(rt.StringCodec(), TagCodec())))}
+		},
+	}
 }
 
 // Replica is Lean's `Examples.ORSet.Replica`.
@@ -24,6 +62,28 @@ type Replica struct {
 	ID    rt.Nat
 	Clock rt.Nat
 	State State
+}
+
+// ReplicaCodec is the JSON codec of Replica (Lean `Examples.ORSet.Replica`, docs/design.md §3.5).
+func ReplicaCodec() rt.Codec[Replica] {
+	return rt.Codec[Replica]{
+		Enc: func(v Replica, out *[]byte) {
+			*out = append(*out, '{')
+			rt.JSONKey(out, "id")
+			rt.NatCodec().Enc(v.ID, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "clock")
+			rt.NatCodec().Enc(v.Clock, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "state")
+			StateCodec().Enc(v.State, out)
+			*out = append(*out, '}')
+		},
+		Dec: func(j rt.JSON, path string) Replica {
+			o := rt.DecodeObject(j, path, "a Replica (an object)")
+			return Replica{ID: rt.DecodeField(o, path, "id", rt.NatCodec()), Clock: rt.DecodeField(o, path, "clock", rt.NatCodec()), State: rt.DecodeField(o, path, "state", StateCodec())}
+		},
+	}
 }
 
 // Op is Lean's `Examples.ORSet.Op`.
@@ -55,6 +115,54 @@ type OpMerge struct {
 }
 
 func (OpMerge) isOp() {}
+
+// OpCodec is the JSON codec of Op (Lean `Examples.ORSet.Op`, docs/design.md §3.5).
+func OpCodec() rt.Codec[Op] {
+	return rt.Codec[Op]{
+		Enc: func(v Op, out *[]byte) {
+			switch c := v.(type) {
+			case OpAdd:
+				rt.JSONTag(out, "add")
+				*out = append(*out, ',')
+				rt.JSONKey(out, "replica")
+				rt.NatCodec().Enc(c.Replica, out)
+				*out = append(*out, ',')
+				rt.JSONKey(out, "elem")
+				rt.StringCodec().Enc(c.Elem, out)
+				*out = append(*out, '}')
+			case OpRemove:
+				rt.JSONTag(out, "remove")
+				*out = append(*out, ',')
+				rt.JSONKey(out, "replica")
+				rt.NatCodec().Enc(c.Replica, out)
+				*out = append(*out, ',')
+				rt.JSONKey(out, "elem")
+				rt.StringCodec().Enc(c.Elem, out)
+				*out = append(*out, '}')
+			case OpMerge:
+				rt.JSONTag(out, "merge")
+				*out = append(*out, ',')
+				rt.JSONKey(out, "dst")
+				rt.NatCodec().Enc(c.Dst, out)
+				*out = append(*out, ',')
+				rt.JSONKey(out, "src")
+				rt.NatCodec().Enc(c.Src, out)
+				*out = append(*out, '}')
+			}
+		},
+		Dec: func(j rt.JSON, path string) Op {
+			o := rt.DecodeObject(j, path, "a Op (an object with a \"tag\")")
+			switch rt.DecodeTag(o, path, "Op", "add", "remove", "merge") {
+			case 0:
+				return OpAdd{Replica: rt.DecodeField(o, path, "replica", rt.NatCodec()), Elem: rt.DecodeField(o, path, "elem", rt.StringCodec())}
+			case 1:
+				return OpRemove{Replica: rt.DecodeField(o, path, "replica", rt.NatCodec()), Elem: rt.DecodeField(o, path, "elem", rt.StringCodec())}
+			default:
+				return OpMerge{Dst: rt.DecodeField(o, path, "dst", rt.NatCodec()), Src: rt.DecodeField(o, path, "src", rt.NatCodec())}
+			}
+		},
+	}
+}
 
 // StateRemove is Lean's `Examples.ORSet.State.remove` (Examples/ORSet.lean:52).
 func StateRemove(s State, e string) State {

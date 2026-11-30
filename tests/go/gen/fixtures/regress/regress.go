@@ -16,6 +16,25 @@ type Pt struct {
 	Y rt.Int
 }
 
+// PtCodec is the JSON codec of Pt (Lean `Fixtures.Regress.Pt`, docs/design.md §3.5).
+func PtCodec() rt.Codec[Pt] {
+	return rt.Codec[Pt]{
+		Enc: func(v Pt, out *[]byte) {
+			*out = append(*out, '{')
+			rt.JSONKey(out, "x")
+			rt.NatCodec().Enc(v.X, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "y")
+			rt.IntCodec().Enc(v.Y, out)
+			*out = append(*out, '}')
+		},
+		Dec: func(j rt.JSON, path string) Pt {
+			o := rt.DecodeObject(j, path, "a Pt (an object)")
+			return Pt{X: rt.DecodeField(o, path, "x", rt.NatCodec()), Y: rt.DecodeField(o, path, "y", rt.IntCodec())}
+		},
+	}
+}
+
 // Wide is Lean's `Fixtures.Regress.Wide`.
 type Wide struct {
 	A rt.Nat
@@ -23,10 +42,51 @@ type Wide struct {
 	C rt.Nat
 }
 
+// WideCodec is the JSON codec of Wide (Lean `Fixtures.Regress.Wide`, docs/design.md §3.5).
+func WideCodec() rt.Codec[Wide] {
+	return rt.Codec[Wide]{
+		Enc: func(v Wide, out *[]byte) {
+			*out = append(*out, '{')
+			rt.JSONKey(out, "a")
+			rt.NatCodec().Enc(v.A, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "b")
+			rt.NatCodec().Enc(v.B, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "c")
+			rt.NatCodec().Enc(v.C, out)
+			*out = append(*out, '}')
+		},
+		Dec: func(j rt.JSON, path string) Wide {
+			o := rt.DecodeObject(j, path, "a Wide (an object)")
+			return Wide{A: rt.DecodeField(o, path, "a", rt.NatCodec()), B: rt.DecodeField(o, path, "b", rt.NatCodec()), C: rt.DecodeField(o, path, "c", rt.NatCodec())}
+		},
+	}
+}
+
 // Narrow is Lean's `Fixtures.Regress.Narrow`.
 type Narrow struct {
 	A rt.Nat
 	B rt.Nat
+}
+
+// NarrowCodec is the JSON codec of Narrow (Lean `Fixtures.Regress.Narrow`, docs/design.md §3.5).
+func NarrowCodec() rt.Codec[Narrow] {
+	return rt.Codec[Narrow]{
+		Enc: func(v Narrow, out *[]byte) {
+			*out = append(*out, '{')
+			rt.JSONKey(out, "a")
+			rt.NatCodec().Enc(v.A, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "b")
+			rt.NatCodec().Enc(v.B, out)
+			*out = append(*out, '}')
+		},
+		Dec: func(j rt.JSON, path string) Narrow {
+			o := rt.DecodeObject(j, path, "a Narrow (an object)")
+			return Narrow{A: rt.DecodeField(o, path, "a", rt.NatCodec()), B: rt.DecodeField(o, path, "b", rt.NatCodec())}
+		},
+	}
 }
 
 // Labeled is Lean's `Fixtures.Regress.Labeled`.
@@ -47,6 +107,37 @@ func (LabeledItem) isLabeled() {}
 type LabeledBlank struct{}
 
 func (LabeledBlank) isLabeled() {}
+
+// LabeledCodec is the JSON codec of Labeled (Lean `Fixtures.Regress.Labeled`, docs/design.md §3.5).
+func LabeledCodec() rt.Codec[Labeled] {
+	return rt.Codec[Labeled]{
+		Enc: func(v Labeled, out *[]byte) {
+			switch c := v.(type) {
+			case LabeledItem:
+				rt.JSONTag(out, "item")
+				*out = append(*out, ',')
+				rt.JSONKey(out, "tag_")
+				rt.StringCodec().Enc(c.Tag, out)
+				*out = append(*out, ',')
+				rt.JSONKey(out, "n")
+				rt.NatCodec().Enc(c.N, out)
+				*out = append(*out, '}')
+			case LabeledBlank:
+				rt.JSONTag(out, "blank")
+				*out = append(*out, '}')
+			}
+		},
+		Dec: func(j rt.JSON, path string) Labeled {
+			o := rt.DecodeObject(j, path, "a Labeled (an object with a \"tag\")")
+			switch rt.DecodeTag(o, path, "Labeled", "item", "blank") {
+			case 0:
+				return LabeledItem{Tag: rt.DecodeField(o, path, "tag_", rt.StringCodec()), N: rt.DecodeField(o, path, "n", rt.NatCodec())}
+			default:
+				return LabeledBlank{}
+			}
+		},
+	}
+}
 
 // IsOdd is Lean's `Fixtures.Regress.isOdd` (Fixtures/Regress.lean:39).
 func IsOdd(n rt.Int) bool {

@@ -12,6 +12,22 @@ type Tagged struct {
 	N rt.Nat
 }
 
+// TaggedCodec is the JSON codec of Tagged (Lean `Fixtures.UnusedParam.Tagged`, docs/design.md §3.5).
+func TaggedCodec() rt.Codec[Tagged] {
+	return rt.Codec[Tagged]{
+		Enc: func(v Tagged, out *[]byte) {
+			*out = append(*out, '{')
+			rt.JSONKey(out, "n")
+			rt.NatCodec().Enc(v.N, out)
+			*out = append(*out, '}')
+		},
+		Dec: func(j rt.JSON, path string) Tagged {
+			o := rt.DecodeObject(j, path, "a Tagged (an object)")
+			return Tagged{N: rt.DecodeField(o, path, "n", rt.NatCodec())}
+		},
+	}
+}
+
 // Either is Lean's `Fixtures.UnusedParam.Either`.
 // It is one of the structs below, which implement it.
 type Either[A any] interface {
@@ -29,6 +45,34 @@ func (EitherLeft[A]) isEither() {}
 type EitherNone[A any] struct{}
 
 func (EitherNone[A]) isEither() {}
+
+// EitherCodec is the JSON codec of Either (Lean `Fixtures.UnusedParam.Either`, docs/design.md §3.5).
+func EitherCodec[A any](cA rt.Codec[A]) rt.Codec[Either[A]] {
+	return rt.Codec[Either[A]]{
+		Enc: func(v Either[A], out *[]byte) {
+			switch c := v.(type) {
+			case EitherLeft[A]:
+				rt.JSONTag(out, "left")
+				*out = append(*out, ',')
+				rt.JSONKey(out, "a")
+				cA.Enc(c.A, out)
+				*out = append(*out, '}')
+			case EitherNone[A]:
+				rt.JSONTag(out, "none")
+				*out = append(*out, '}')
+			}
+		},
+		Dec: func(j rt.JSON, path string) Either[A] {
+			o := rt.DecodeObject(j, path, "a Either (an object with a \"tag\")")
+			switch rt.DecodeTag(o, path, "Either", "left", "none") {
+			case 0:
+				return EitherLeft[A]{A: rt.DecodeField(o, path, "a", cA)}
+			default:
+				return EitherNone[A]{}
+			}
+		},
+	}
+}
 
 // Bump is Lean's `Fixtures.UnusedParam.bump` (Fixtures/UnusedParam.lean:14).
 func Bump(t Tagged) Tagged {

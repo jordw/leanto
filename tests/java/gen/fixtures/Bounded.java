@@ -5,6 +5,8 @@ import init.data.int_.Repr;
 import java.math.BigInteger;
 import java.util.List;
 import java.util.Map;
+import leanto.rt.Codec;
+import leanto.rt.Codecs;
 import leanto.rt.Rt;
 
 /** Lean module `Fixtures.Bounded`. */
@@ -12,7 +14,33 @@ public final class Bounded {
   private Bounded() {}
 
   /** Lean: `Fixtures.Bounded.Lease` */
-  public record Lease(long leaseFrom, long leaseMs) {}
+  public record Lease(long leaseFrom, long leaseMs) {
+    /** JSON codec of `Lease` (Lean `Fixtures.Bounded.Lease`, docs/design.md §3.5). */
+    public static final Codec<Bounded.Lease> CODEC = Codec.of(
+        (v, out) -> {
+          out.append('{');
+          Codecs.key(out, "leaseFrom");
+          Codecs.INT53.encodeInto(v.leaseFrom(), out);
+          out.append(',');
+          Codecs.key(out, "leaseMs");
+          Codecs.NAT53.encodeInto(v.leaseMs(), out);
+          out.append('}');
+        },
+        (j, path) -> {
+          var o = Codecs.decodeObject(j, path, "a Lease (an object)");
+          return new Bounded.Lease(Codecs.decodeField(o, path, "leaseFrom", Codecs.INT53), Codecs.decodeField(o, path, "leaseMs", Codecs.NAT53));
+        });
+
+    /** This value as JSON text (docs/design.md §3.5). */
+    public String toJson() {
+      return CODEC.encode(this);
+    }
+
+    /** A value from JSON text; throws `DecodeError` naming the JSON path of the first malformed value. */
+    public static Bounded.Lease fromJson(String text) {
+      return CODEC.decode(text);
+    }
+  }
 
   /** Lean: `Fixtures.Bounded.Lease.endsAt` (Fixtures/Bounded.lean:17) */
   public static long Lease_endsAt(Lease l) {

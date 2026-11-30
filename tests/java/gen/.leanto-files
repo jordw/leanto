@@ -47,10 +47,14 @@ init/data/tostring/Extra.java
 init/data/vector/Basic.java
 leanto/Bounded.java
 leanto/Impl.java
+leanto/rt/Codec.java
+leanto/rt/Codecs.java
+leanto/rt/DecodeError.java
 leanto/rt/Fn3.java
 leanto/rt/Fn4.java
 leanto/rt/Fn5.java
 leanto/rt/Fn6.java
+leanto/rt/JsonValue.java
 leanto/rt/Pair.java
 leanto/rt/Result.java
 leanto/rt/Rt.java

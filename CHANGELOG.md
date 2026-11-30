@@ -50,6 +50,11 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 
 - `rt.optionCodec` in TypeScript now throws on a nullable inner codec: use
   `rt.boxedOptionCodec`, which works on the boxed values.
+- JSON codecs for Java and Go, the TypeScript and Rust codecs' encoding and
+  errors exactly (docs/design.md §3.5): `LineItem.CODEC`, `toJson()` and
+  `LineItem.fromJson(text)` in Java (`leanto.rt.Codecs` for the builtin
+  types), `cart.LineItemCodec()` in Go (`rt.NatCodec()`, …). No dependency;
+  `--no-codecs` leaves them out.
 
 ### Fixed
 

@@ -9,6 +9,8 @@ import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import leanto.Impl;
+import leanto.rt.Codec;
+import leanto.rt.Codecs;
 import leanto.rt.Rt;
 
 /** Lean module `Examples.Semver`. */
@@ -19,18 +21,146 @@ public final class Semver {
   public sealed interface Ident {
     record Num(BigInteger n) implements Ident {}
     record Alnum(String s) implements Ident {}
+
+    /** JSON codec of `Ident` (Lean `Examples.Semver.Ident`, docs/design.md §3.5). */
+    public static final Codec<Semver.Ident> CODEC = Codec.of(
+        (v, out) -> {
+          switch (v) {
+            case Semver.Ident.Num c -> {
+              out.append('{');
+              Codecs.key(out, "tag");
+              Codecs.str(out, "num");
+              out.append(',');
+              Codecs.key(out, "n");
+              Codecs.NAT.encodeInto(c.n(), out);
+              out.append('}');
+            }
+            case Semver.Ident.Alnum c -> {
+              out.append('{');
+              Codecs.key(out, "tag");
+              Codecs.str(out, "alnum");
+              out.append(',');
+              Codecs.key(out, "s");
+              Codecs.STRING.encodeInto(c.s(), out);
+              out.append('}');
+            }
+          }
+        },
+        (j, path) -> {
+          var o = Codecs.decodeObject(j, path, "a Ident (an object with a \"tag\")");
+          return switch (Codecs.decodeTag(o, path, "Ident", "num", "alnum")) {
+            case 0 -> new Semver.Ident.Num(Codecs.decodeField(o, path, "n", Codecs.NAT));
+            default -> new Semver.Ident.Alnum(Codecs.decodeField(o, path, "s", Codecs.STRING));
+          };
+        });
+
+    /** This value as JSON text (docs/design.md §3.5). */
+    default String toJson() {
+      return CODEC.encode(this);
+    }
+
+    /** A value from JSON text; throws `DecodeError` naming the JSON path of the first malformed value. */
+    public static Semver.Ident fromJson(String text) {
+      return CODEC.decode(text);
+    }
   }
 
   /** Lean: `Examples.Semver.Version` */
-  public record Version(BigInteger major, BigInteger minor, BigInteger patch, List<Ident> pre, List<String> build) {}
+  public record Version(BigInteger major, BigInteger minor, BigInteger patch, List<Ident> pre, List<String> build) {
+    /** JSON codec of `Version` (Lean `Examples.Semver.Version`, docs/design.md §3.5). */
+    public static final Codec<Semver.Version> CODEC = Codec.of(
+        (v, out) -> {
+          out.append('{');
+          Codecs.key(out, "major");
+          Codecs.NAT.encodeInto(v.major(), out);
+          out.append(',');
+          Codecs.key(out, "minor");
+          Codecs.NAT.encodeInto(v.minor(), out);
+          out.append(',');
+          Codecs.key(out, "patch");
+          Codecs.NAT.encodeInto(v.patch(), out);
+          out.append(',');
+          Codecs.key(out, "pre");
+          Codecs.list(Semver.Ident.CODEC).encodeInto(v.pre(), out);
+          out.append(',');
+          Codecs.key(out, "build");
+          Codecs.list(Codecs.STRING).encodeInto(v.build(), out);
+          out.append('}');
+        },
+        (j, path) -> {
+          var o = Codecs.decodeObject(j, path, "a Version (an object)");
+          return new Semver.Version(Codecs.decodeField(o, path, "major", Codecs.NAT), Codecs.decodeField(o, path, "minor", Codecs.NAT), Codecs.decodeField(o, path, "patch", Codecs.NAT), Codecs.decodeField(o, path, "pre", Codecs.list(Semver.Ident.CODEC)), Codecs.decodeField(o, path, "build", Codecs.list(Codecs.STRING)));
+        });
+
+    /** This value as JSON text (docs/design.md §3.5). */
+    public String toJson() {
+      return CODEC.encode(this);
+    }
+
+    /** A value from JSON text; throws `DecodeError` naming the JSON path of the first malformed value. */
+    public static Semver.Version fromJson(String text) {
+      return CODEC.decode(text);
+    }
+  }
 
   /** Lean: `Examples.Semver.Op` */
   public enum Op {
-    lt, le, gt, ge, eq
+    lt, le, gt, ge, eq;
+
+    /** JSON codec of `Op` (Lean `Examples.Semver.Op`, docs/design.md §3.5). */
+    public static final Codec<Semver.Op> CODEC = Codec.of(
+        (v, out) -> {
+          Codecs.str(out, switch (v) {
+            case lt -> "lt";
+            case le -> "le";
+            case gt -> "gt";
+            case ge -> "ge";
+            case eq -> "eq";
+          });
+        },
+        (j, path) -> {
+          return Semver.Op.values()[Codecs.decodeEnum(j, path, "Op", "lt", "le", "gt", "ge", "eq")];
+        });
+
+    /** This value as JSON text (docs/design.md §3.5). */
+    public String toJson() {
+      return CODEC.encode(this);
+    }
+
+    /** A value from JSON text; throws `DecodeError` naming the JSON path of the first malformed value. */
+    public static Semver.Op fromJson(String text) {
+      return CODEC.decode(text);
+    }
   }
 
   /** Lean: `Examples.Semver.Comparator` */
-  public record Comparator(Op op, Version version) {}
+  public record Comparator(Op op, Version version) {
+    /** JSON codec of `Comparator` (Lean `Examples.Semver.Comparator`, docs/design.md §3.5). */
+    public static final Codec<Semver.Comparator> CODEC = Codec.of(
+        (v, out) -> {
+          out.append('{');
+          Codecs.key(out, "op");
+          Semver.Op.CODEC.encodeInto(v.op(), out);
+          out.append(',');
+          Codecs.key(out, "version");
+          Semver.Version.CODEC.encodeInto(v.version(), out);
+          out.append('}');
+        },
+        (j, path) -> {
+          var o = Codecs.decodeObject(j, path, "a Comparator (an object)");
+          return new Semver.Comparator(Codecs.decodeField(o, path, "op", Semver.Op.CODEC), Codecs.decodeField(o, path, "version", Semver.Version.CODEC));
+        });
+
+    /** This value as JSON text (docs/design.md §3.5). */
+    public String toJson() {
+      return CODEC.encode(this);
+    }
+
+    /** A value from JSON text; throws `DecodeError` naming the JSON path of the first malformed value. */
+    public static Semver.Comparator fromJson(String text) {
+      return CODEC.decode(text);
+    }
+  }
 
   /** Lean: `List.filterTR.loop._at_.Examples.Semver.parseSet.spec_0` (Examples/Semver.lean:166) */
   public static List<String> parseSet_filterTRLoop(List<String> a, List<String> a2) {

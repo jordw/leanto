@@ -5,6 +5,8 @@ import init.Prelude;
 import java.math.BigInteger;
 import java.util.List;
 import java.util.Optional;
+import leanto.rt.Codec;
+import leanto.rt.Codecs;
 import leanto.rt.Pair;
 import leanto.rt.Rt;
 
@@ -13,18 +15,141 @@ public final class Regress {
   private Regress() {}
 
   /** Lean: `Fixtures.Regress.Pt` */
-  public record Pt(BigInteger x, BigInteger y) {}
+  public record Pt(BigInteger x, BigInteger y) {
+    /** JSON codec of `Pt` (Lean `Fixtures.Regress.Pt`, docs/design.md §3.5). */
+    public static final Codec<Regress.Pt> CODEC = Codec.of(
+        (v, out) -> {
+          out.append('{');
+          Codecs.key(out, "x");
+          Codecs.NAT.encodeInto(v.x(), out);
+          out.append(',');
+          Codecs.key(out, "y");
+          Codecs.INT.encodeInto(v.y(), out);
+          out.append('}');
+        },
+        (j, path) -> {
+          var o = Codecs.decodeObject(j, path, "a Pt (an object)");
+          return new Regress.Pt(Codecs.decodeField(o, path, "x", Codecs.NAT), Codecs.decodeField(o, path, "y", Codecs.INT));
+        });
+
+    /** This value as JSON text (docs/design.md §3.5). */
+    public String toJson() {
+      return CODEC.encode(this);
+    }
+
+    /** A value from JSON text; throws `DecodeError` naming the JSON path of the first malformed value. */
+    public static Regress.Pt fromJson(String text) {
+      return CODEC.decode(text);
+    }
+  }
 
   /** Lean: `Fixtures.Regress.Wide` */
-  public record Wide(BigInteger a, BigInteger b, BigInteger c) {}
+  public record Wide(BigInteger a, BigInteger b, BigInteger c) {
+    /** JSON codec of `Wide` (Lean `Fixtures.Regress.Wide`, docs/design.md §3.5). */
+    public static final Codec<Regress.Wide> CODEC = Codec.of(
+        (v, out) -> {
+          out.append('{');
+          Codecs.key(out, "a");
+          Codecs.NAT.encodeInto(v.a(), out);
+          out.append(',');
+          Codecs.key(out, "b");
+          Codecs.NAT.encodeInto(v.b(), out);
+          out.append(',');
+          Codecs.key(out, "c");
+          Codecs.NAT.encodeInto(v.c(), out);
+          out.append('}');
+        },
+        (j, path) -> {
+          var o = Codecs.decodeObject(j, path, "a Wide (an object)");
+          return new Regress.Wide(Codecs.decodeField(o, path, "a", Codecs.NAT), Codecs.decodeField(o, path, "b", Codecs.NAT), Codecs.decodeField(o, path, "c", Codecs.NAT));
+        });
+
+    /** This value as JSON text (docs/design.md §3.5). */
+    public String toJson() {
+      return CODEC.encode(this);
+    }
+
+    /** A value from JSON text; throws `DecodeError` naming the JSON path of the first malformed value. */
+    public static Regress.Wide fromJson(String text) {
+      return CODEC.decode(text);
+    }
+  }
 
   /** Lean: `Fixtures.Regress.Narrow` */
-  public record Narrow(BigInteger a, BigInteger b) {}
+  public record Narrow(BigInteger a, BigInteger b) {
+    /** JSON codec of `Narrow` (Lean `Fixtures.Regress.Narrow`, docs/design.md §3.5). */
+    public static final Codec<Regress.Narrow> CODEC = Codec.of(
+        (v, out) -> {
+          out.append('{');
+          Codecs.key(out, "a");
+          Codecs.NAT.encodeInto(v.a(), out);
+          out.append(',');
+          Codecs.key(out, "b");
+          Codecs.NAT.encodeInto(v.b(), out);
+          out.append('}');
+        },
+        (j, path) -> {
+          var o = Codecs.decodeObject(j, path, "a Narrow (an object)");
+          return new Regress.Narrow(Codecs.decodeField(o, path, "a", Codecs.NAT), Codecs.decodeField(o, path, "b", Codecs.NAT));
+        });
+
+    /** This value as JSON text (docs/design.md §3.5). */
+    public String toJson() {
+      return CODEC.encode(this);
+    }
+
+    /** A value from JSON text; throws `DecodeError` naming the JSON path of the first malformed value. */
+    public static Regress.Narrow fromJson(String text) {
+      return CODEC.decode(text);
+    }
+  }
 
   /** Lean: `Fixtures.Regress.Labeled` */
   public sealed interface Labeled {
     record Item(String tag, BigInteger n) implements Labeled {}
     record Blank() implements Labeled {}
+
+    /** JSON codec of `Labeled` (Lean `Fixtures.Regress.Labeled`, docs/design.md §3.5). */
+    public static final Codec<Regress.Labeled> CODEC = Codec.of(
+        (v, out) -> {
+          switch (v) {
+            case Regress.Labeled.Item c -> {
+              out.append('{');
+              Codecs.key(out, "tag");
+              Codecs.str(out, "item");
+              out.append(',');
+              Codecs.key(out, "tag_");
+              Codecs.STRING.encodeInto(c.tag(), out);
+              out.append(',');
+              Codecs.key(out, "n");
+              Codecs.NAT.encodeInto(c.n(), out);
+              out.append('}');
+            }
+            case Regress.Labeled.Blank c -> {
+              out.append('{');
+              Codecs.key(out, "tag");
+              Codecs.str(out, "blank");
+              out.append('}');
+            }
+          }
+        },
+        (j, path) -> {
+          var o = Codecs.decodeObject(j, path, "a Labeled (an object with a \"tag\")");
+          return switch (Codecs.decodeTag(o, path, "Labeled", "item", "blank")) {
+            case 0 -> new Regress.Labeled.Item(Codecs.decodeField(o, path, "tag_", Codecs.STRING), Codecs.decodeField(o, path, "n", Codecs.NAT));
+            default -> new Regress.Labeled.Blank();
+          };
+        });
+
+    /** This value as JSON text (docs/design.md §3.5). */
+    default String toJson() {
+      return CODEC.encode(this);
+    }
+
+    /** A value from JSON text; throws `DecodeError` naming the JSON path of the first malformed value. */
+    public static Regress.Labeled fromJson(String text) {
+      return CODEC.decode(text);
+    }
   }
 
   /** Lean: `Fixtures.Regress.isOdd` (Fixtures/Regress.lean:39) */

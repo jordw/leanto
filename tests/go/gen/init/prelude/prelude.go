@@ -12,6 +12,22 @@ type Inhabited[A any] struct {
 	Default A
 }
 
+// InhabitedCodec is the JSON codec of Inhabited (Lean `Inhabited`, docs/design.md §3.5).
+func InhabitedCodec[A any](cA rt.Codec[A]) rt.Codec[Inhabited[A]] {
+	return rt.Codec[Inhabited[A]]{
+		Enc: func(v Inhabited[A], out *[]byte) {
+			*out = append(*out, '{')
+			rt.JSONKey(out, "default")
+			cA.Enc(v.Default, out)
+			*out = append(*out, '}')
+		},
+		Dec: func(j rt.JSON, path string) Inhabited[A] {
+			o := rt.DecodeObject(j, path, "a Inhabited (an object)")
+			return Inhabited[A]{Default: rt.DecodeField(o, path, "default", cA)}
+		},
+	}
+}
+
 // BEq is Lean's `BEq`.
 type BEq[A any] struct {
 	Beq func(A, A) bool

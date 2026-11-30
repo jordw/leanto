@@ -15,6 +15,28 @@ type Order struct {
 	Paid  bool
 }
 
+// OrderCodec is the JSON codec of Order (Lean `Fixtures.Lib.Order`, docs/design.md §3.5).
+func OrderCodec() rt.Codec[Order] {
+	return rt.Codec[Order]{
+		Enc: func(v Order, out *[]byte) {
+			*out = append(*out, '{')
+			rt.JSONKey(out, "id")
+			rt.StringCodec().Enc(v.ID, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "cents")
+			rt.NatCodec().Enc(v.Cents, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "paid")
+			rt.BoolCodec().Enc(v.Paid, out)
+			*out = append(*out, '}')
+		},
+		Dec: func(j rt.JSON, path string) Order {
+			o := rt.DecodeObject(j, path, "a Order (an object)")
+			return Order{ID: rt.DecodeField(o, path, "id", rt.StringCodec()), Cents: rt.DecodeField(o, path, "cents", rt.NatCodec()), Paid: rt.DecodeField(o, path, "paid", rt.BoolCodec())}
+		},
+	}
+}
+
 // UnpaidTotal is Lean's `Fixtures.Lib.unpaidTotal` (Fixtures/Lib.lean:13).
 func UnpaidTotal(os []Order) rt.Nat {
 	return rt.Foldl(rt.Filter(os, func(o2 Order) bool {

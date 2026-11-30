@@ -8,6 +8,8 @@ import java.math.BigInteger;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import leanto.rt.Codec;
+import leanto.rt.Codecs;
 import leanto.rt.Pair;
 import leanto.rt.Rt;
 
@@ -16,7 +18,33 @@ public final class Raft {
   private Raft() {}
 
   /** Lean: `Examples.Raft.Entry` */
-  public record Entry(BigInteger term, String cmd) {}
+  public record Entry(BigInteger term, String cmd) {
+    /** JSON codec of `Entry` (Lean `Examples.Raft.Entry`, docs/design.md §3.5). */
+    public static final Codec<Raft.Entry> CODEC = Codec.of(
+        (v, out) -> {
+          out.append('{');
+          Codecs.key(out, "term");
+          Codecs.NAT.encodeInto(v.term(), out);
+          out.append(',');
+          Codecs.key(out, "cmd");
+          Codecs.STRING.encodeInto(v.cmd(), out);
+          out.append('}');
+        },
+        (j, path) -> {
+          var o = Codecs.decodeObject(j, path, "a Entry (an object)");
+          return new Raft.Entry(Codecs.decodeField(o, path, "term", Codecs.NAT), Codecs.decodeField(o, path, "cmd", Codecs.STRING));
+        });
+
+    /** This value as JSON text (docs/design.md §3.5). */
+    public String toJson() {
+      return CODEC.encode(this);
+    }
+
+    /** A value from JSON text; throws `DecodeError` naming the JSON path of the first malformed value. */
+    public static Raft.Entry fromJson(String text) {
+      return CODEC.decode(text);
+    }
+  }
 
   /** Lean: `Examples.Raft.Msg` */
   public sealed interface Msg {
@@ -24,18 +52,215 @@ public final class Raft {
     record Vote(BigInteger term, boolean granted) implements Msg {}
     record AppendEntries(BigInteger term, BigInteger prevIndex, BigInteger prevTerm, List<Entry> entries, BigInteger commit) implements Msg {}
     record AppendReply(BigInteger term, boolean success, BigInteger index) implements Msg {}
+
+    /** JSON codec of `Msg` (Lean `Examples.Raft.Msg`, docs/design.md §3.5). */
+    public static final Codec<Raft.Msg> CODEC = Codec.of(
+        (v, out) -> {
+          switch (v) {
+            case Raft.Msg.RequestVote c -> {
+              out.append('{');
+              Codecs.key(out, "tag");
+              Codecs.str(out, "requestVote");
+              out.append(',');
+              Codecs.key(out, "term");
+              Codecs.NAT.encodeInto(c.term(), out);
+              out.append(',');
+              Codecs.key(out, "lastIndex");
+              Codecs.NAT.encodeInto(c.lastIndex(), out);
+              out.append(',');
+              Codecs.key(out, "lastTerm");
+              Codecs.NAT.encodeInto(c.lastTerm(), out);
+              out.append('}');
+            }
+            case Raft.Msg.Vote c -> {
+              out.append('{');
+              Codecs.key(out, "tag");
+              Codecs.str(out, "vote");
+              out.append(',');
+              Codecs.key(out, "term");
+              Codecs.NAT.encodeInto(c.term(), out);
+              out.append(',');
+              Codecs.key(out, "granted");
+              Codecs.BOOL.encodeInto(c.granted(), out);
+              out.append('}');
+            }
+            case Raft.Msg.AppendEntries c -> {
+              out.append('{');
+              Codecs.key(out, "tag");
+              Codecs.str(out, "appendEntries");
+              out.append(',');
+              Codecs.key(out, "term");
+              Codecs.NAT.encodeInto(c.term(), out);
+              out.append(',');
+              Codecs.key(out, "prevIndex");
+              Codecs.NAT.encodeInto(c.prevIndex(), out);
+              out.append(',');
+              Codecs.key(out, "prevTerm");
+              Codecs.NAT.encodeInto(c.prevTerm(), out);
+              out.append(',');
+              Codecs.key(out, "entries");
+              Codecs.list(Raft.Entry.CODEC).encodeInto(c.entries(), out);
+              out.append(',');
+              Codecs.key(out, "commit");
+              Codecs.NAT.encodeInto(c.commit(), out);
+              out.append('}');
+            }
+            case Raft.Msg.AppendReply c -> {
+              out.append('{');
+              Codecs.key(out, "tag");
+              Codecs.str(out, "appendReply");
+              out.append(',');
+              Codecs.key(out, "term");
+              Codecs.NAT.encodeInto(c.term(), out);
+              out.append(',');
+              Codecs.key(out, "success");
+              Codecs.BOOL.encodeInto(c.success(), out);
+              out.append(',');
+              Codecs.key(out, "index");
+              Codecs.NAT.encodeInto(c.index(), out);
+              out.append('}');
+            }
+          }
+        },
+        (j, path) -> {
+          var o = Codecs.decodeObject(j, path, "a Msg (an object with a \"tag\")");
+          return switch (Codecs.decodeTag(o, path, "Msg", "requestVote", "vote", "appendEntries", "appendReply")) {
+            case 0 -> new Raft.Msg.RequestVote(Codecs.decodeField(o, path, "term", Codecs.NAT), Codecs.decodeField(o, path, "lastIndex", Codecs.NAT), Codecs.decodeField(o, path, "lastTerm", Codecs.NAT));
+            case 1 -> new Raft.Msg.Vote(Codecs.decodeField(o, path, "term", Codecs.NAT), Codecs.decodeField(o, path, "granted", Codecs.BOOL));
+            case 2 -> new Raft.Msg.AppendEntries(Codecs.decodeField(o, path, "term", Codecs.NAT), Codecs.decodeField(o, path, "prevIndex", Codecs.NAT), Codecs.decodeField(o, path, "prevTerm", Codecs.NAT), Codecs.decodeField(o, path, "entries", Codecs.list(Raft.Entry.CODEC)), Codecs.decodeField(o, path, "commit", Codecs.NAT));
+            default -> new Raft.Msg.AppendReply(Codecs.decodeField(o, path, "term", Codecs.NAT), Codecs.decodeField(o, path, "success", Codecs.BOOL), Codecs.decodeField(o, path, "index", Codecs.NAT));
+          };
+        });
+
+    /** This value as JSON text (docs/design.md §3.5). */
+    default String toJson() {
+      return CODEC.encode(this);
+    }
+
+    /** A value from JSON text; throws `DecodeError` naming the JSON path of the first malformed value. */
+    public static Raft.Msg fromJson(String text) {
+      return CODEC.decode(text);
+    }
   }
 
   /** Lean: `Examples.Raft.Packet` */
-  public record Packet(BigInteger src, BigInteger dst, Msg msg) {}
+  public record Packet(BigInteger src, BigInteger dst, Msg msg) {
+    /** JSON codec of `Packet` (Lean `Examples.Raft.Packet`, docs/design.md §3.5). */
+    public static final Codec<Raft.Packet> CODEC = Codec.of(
+        (v, out) -> {
+          out.append('{');
+          Codecs.key(out, "src");
+          Codecs.NAT.encodeInto(v.src(), out);
+          out.append(',');
+          Codecs.key(out, "dst");
+          Codecs.NAT.encodeInto(v.dst(), out);
+          out.append(',');
+          Codecs.key(out, "msg");
+          Raft.Msg.CODEC.encodeInto(v.msg(), out);
+          out.append('}');
+        },
+        (j, path) -> {
+          var o = Codecs.decodeObject(j, path, "a Packet (an object)");
+          return new Raft.Packet(Codecs.decodeField(o, path, "src", Codecs.NAT), Codecs.decodeField(o, path, "dst", Codecs.NAT), Codecs.decodeField(o, path, "msg", Raft.Msg.CODEC));
+        });
+
+    /** This value as JSON text (docs/design.md §3.5). */
+    public String toJson() {
+      return CODEC.encode(this);
+    }
+
+    /** A value from JSON text; throws `DecodeError` naming the JSON path of the first malformed value. */
+    public static Raft.Packet fromJson(String text) {
+      return CODEC.decode(text);
+    }
+  }
 
   /** Lean: `Examples.Raft.Role` */
   public enum Role {
-    follower, candidate, leader
+    follower, candidate, leader;
+
+    /** JSON codec of `Role` (Lean `Examples.Raft.Role`, docs/design.md §3.5). */
+    public static final Codec<Raft.Role> CODEC = Codec.of(
+        (v, out) -> {
+          Codecs.str(out, switch (v) {
+            case follower -> "follower";
+            case candidate -> "candidate";
+            case leader -> "leader";
+          });
+        },
+        (j, path) -> {
+          return Raft.Role.values()[Codecs.decodeEnum(j, path, "Role", "follower", "candidate", "leader")];
+        });
+
+    /** This value as JSON text (docs/design.md §3.5). */
+    public String toJson() {
+      return CODEC.encode(this);
+    }
+
+    /** A value from JSON text; throws `DecodeError` naming the JSON path of the first malformed value. */
+    public static Raft.Role fromJson(String text) {
+      return CODEC.decode(text);
+    }
   }
 
   /** Lean: `Examples.Raft.Node` */
-  public record Node(BigInteger id, List<BigInteger> peers, BigInteger currentTerm, Optional<BigInteger> votedFor, List<Entry> log, Role role, BigInteger commitIndex, Optional<BigInteger> leader, boolean heard, List<BigInteger> votes, Map<BigInteger, BigInteger> nextIndex, Map<BigInteger, BigInteger> matchIndex) {}
+  public record Node(BigInteger id, List<BigInteger> peers, BigInteger currentTerm, Optional<BigInteger> votedFor, List<Entry> log, Role role, BigInteger commitIndex, Optional<BigInteger> leader, boolean heard, List<BigInteger> votes, Map<BigInteger, BigInteger> nextIndex, Map<BigInteger, BigInteger> matchIndex) {
+    /** JSON codec of `Node` (Lean `Examples.Raft.Node`, docs/design.md §3.5). */
+    public static final Codec<Raft.Node> CODEC = Codec.of(
+        (v, out) -> {
+          out.append('{');
+          Codecs.key(out, "id");
+          Codecs.NAT.encodeInto(v.id(), out);
+          out.append(',');
+          Codecs.key(out, "peers");
+          Codecs.list(Codecs.NAT).encodeInto(v.peers(), out);
+          out.append(',');
+          Codecs.key(out, "currentTerm");
+          Codecs.NAT.encodeInto(v.currentTerm(), out);
+          out.append(',');
+          Codecs.key(out, "votedFor");
+          Codecs.option(Codecs.NAT).encodeInto(v.votedFor(), out);
+          out.append(',');
+          Codecs.key(out, "log");
+          Codecs.list(Raft.Entry.CODEC).encodeInto(v.log(), out);
+          out.append(',');
+          Codecs.key(out, "role");
+          Raft.Role.CODEC.encodeInto(v.role(), out);
+          out.append(',');
+          Codecs.key(out, "commitIndex");
+          Codecs.NAT.encodeInto(v.commitIndex(), out);
+          out.append(',');
+          Codecs.key(out, "leader");
+          Codecs.option(Codecs.NAT).encodeInto(v.leader(), out);
+          out.append(',');
+          Codecs.key(out, "heard");
+          Codecs.BOOL.encodeInto(v.heard(), out);
+          out.append(',');
+          Codecs.key(out, "votes");
+          Codecs.list(Codecs.NAT).encodeInto(v.votes(), out);
+          out.append(',');
+          Codecs.key(out, "nextIndex");
+          Codecs.map(Codecs.NAT, Codecs.NAT).encodeInto(v.nextIndex(), out);
+          out.append(',');
+          Codecs.key(out, "matchIndex");
+          Codecs.map(Codecs.NAT, Codecs.NAT).encodeInto(v.matchIndex(), out);
+          out.append('}');
+        },
+        (j, path) -> {
+          var o = Codecs.decodeObject(j, path, "a Node (an object)");
+          return new Raft.Node(Codecs.decodeField(o, path, "id", Codecs.NAT), Codecs.decodeField(o, path, "peers", Codecs.list(Codecs.NAT)), Codecs.decodeField(o, path, "currentTerm", Codecs.NAT), Codecs.decodeField(o, path, "votedFor", Codecs.option(Codecs.NAT)), Codecs.decodeField(o, path, "log", Codecs.list(Raft.Entry.CODEC)), Codecs.decodeField(o, path, "role", Raft.Role.CODEC), Codecs.decodeField(o, path, "commitIndex", Codecs.NAT), Codecs.decodeField(o, path, "leader", Codecs.option(Codecs.NAT)), Codecs.decodeField(o, path, "heard", Codecs.BOOL), Codecs.decodeField(o, path, "votes", Codecs.list(Codecs.NAT)), Codecs.decodeField(o, path, "nextIndex", Codecs.map(Codecs.NAT, Codecs.NAT)), Codecs.decodeField(o, path, "matchIndex", Codecs.map(Codecs.NAT, Codecs.NAT)));
+        });
+
+    /** This value as JSON text (docs/design.md §3.5). */
+    public String toJson() {
+      return CODEC.encode(this);
+    }
+
+    /** A value from JSON text; throws `DecodeError` naming the JSON path of the first malformed value. */
+    public static Raft.Node fromJson(String text) {
+      return CODEC.decode(text);
+    }
+  }
 
   /** Lean: `Examples.Raft.Event` */
   public sealed interface Event {
@@ -43,13 +268,181 @@ public final class Raft {
     record Heartbeat() implements Event {}
     record ClientRequest(String cmd) implements Event {}
     record Recv(Packet p) implements Event {}
+
+    /** JSON codec of `Event` (Lean `Examples.Raft.Event`, docs/design.md §3.5). */
+    public static final Codec<Raft.Event> CODEC = Codec.of(
+        (v, out) -> {
+          switch (v) {
+            case Raft.Event.ElectionTimeout c -> {
+              out.append('{');
+              Codecs.key(out, "tag");
+              Codecs.str(out, "electionTimeout");
+              out.append('}');
+            }
+            case Raft.Event.Heartbeat c -> {
+              out.append('{');
+              Codecs.key(out, "tag");
+              Codecs.str(out, "heartbeat");
+              out.append('}');
+            }
+            case Raft.Event.ClientRequest c -> {
+              out.append('{');
+              Codecs.key(out, "tag");
+              Codecs.str(out, "clientRequest");
+              out.append(',');
+              Codecs.key(out, "cmd");
+              Codecs.STRING.encodeInto(c.cmd(), out);
+              out.append('}');
+            }
+            case Raft.Event.Recv c -> {
+              out.append('{');
+              Codecs.key(out, "tag");
+              Codecs.str(out, "recv");
+              out.append(',');
+              Codecs.key(out, "p");
+              Raft.Packet.CODEC.encodeInto(c.p(), out);
+              out.append('}');
+            }
+          }
+        },
+        (j, path) -> {
+          var o = Codecs.decodeObject(j, path, "a Event (an object with a \"tag\")");
+          return switch (Codecs.decodeTag(o, path, "Event", "electionTimeout", "heartbeat", "clientRequest", "recv")) {
+            case 0 -> new Raft.Event.ElectionTimeout();
+            case 1 -> new Raft.Event.Heartbeat();
+            case 2 -> new Raft.Event.ClientRequest(Codecs.decodeField(o, path, "cmd", Codecs.STRING));
+            default -> new Raft.Event.Recv(Codecs.decodeField(o, path, "p", Raft.Packet.CODEC));
+          };
+        });
+
+    /** This value as JSON text (docs/design.md §3.5). */
+    default String toJson() {
+      return CODEC.encode(this);
+    }
+
+    /** A value from JSON text; throws `DecodeError` naming the JSON path of the first malformed value. */
+    public static Raft.Event fromJson(String text) {
+      return CODEC.decode(text);
+    }
   }
 
   /** Lean: `Examples.Raft.Config` */
-  public record Config(BigInteger size, BigInteger timeoutPct, BigInteger heartbeatPct, BigInteger clientPct, BigInteger crashPct, BigInteger partitionPct, BigInteger dropPct, BigInteger dupPct) {}
+  public record Config(BigInteger size, BigInteger timeoutPct, BigInteger heartbeatPct, BigInteger clientPct, BigInteger crashPct, BigInteger partitionPct, BigInteger dropPct, BigInteger dupPct) {
+    /** JSON codec of `Config` (Lean `Examples.Raft.Config`, docs/design.md §3.5). */
+    public static final Codec<Raft.Config> CODEC = Codec.of(
+        (v, out) -> {
+          out.append('{');
+          Codecs.key(out, "size");
+          Codecs.NAT.encodeInto(v.size(), out);
+          out.append(',');
+          Codecs.key(out, "timeoutPct");
+          Codecs.NAT.encodeInto(v.timeoutPct(), out);
+          out.append(',');
+          Codecs.key(out, "heartbeatPct");
+          Codecs.NAT.encodeInto(v.heartbeatPct(), out);
+          out.append(',');
+          Codecs.key(out, "clientPct");
+          Codecs.NAT.encodeInto(v.clientPct(), out);
+          out.append(',');
+          Codecs.key(out, "crashPct");
+          Codecs.NAT.encodeInto(v.crashPct(), out);
+          out.append(',');
+          Codecs.key(out, "partitionPct");
+          Codecs.NAT.encodeInto(v.partitionPct(), out);
+          out.append(',');
+          Codecs.key(out, "dropPct");
+          Codecs.NAT.encodeInto(v.dropPct(), out);
+          out.append(',');
+          Codecs.key(out, "dupPct");
+          Codecs.NAT.encodeInto(v.dupPct(), out);
+          out.append('}');
+        },
+        (j, path) -> {
+          var o = Codecs.decodeObject(j, path, "a Config (an object)");
+          return new Raft.Config(Codecs.decodeField(o, path, "size", Codecs.NAT), Codecs.decodeField(o, path, "timeoutPct", Codecs.NAT), Codecs.decodeField(o, path, "heartbeatPct", Codecs.NAT), Codecs.decodeField(o, path, "clientPct", Codecs.NAT), Codecs.decodeField(o, path, "crashPct", Codecs.NAT), Codecs.decodeField(o, path, "partitionPct", Codecs.NAT), Codecs.decodeField(o, path, "dropPct", Codecs.NAT), Codecs.decodeField(o, path, "dupPct", Codecs.NAT));
+        });
+
+    /** This value as JSON text (docs/design.md §3.5). */
+    public String toJson() {
+      return CODEC.encode(this);
+    }
+
+    /** A value from JSON text; throws `DecodeError` naming the JSON path of the first malformed value. */
+    public static Raft.Config fromJson(String text) {
+      return CODEC.decode(text);
+    }
+  }
 
   /** Lean: `Examples.Raft.Cluster` */
-  public record Cluster(List<Node> nodes, List<Packet> inflight, long seed, List<Boolean> side, BigInteger healAt, BigInteger steps, BigInteger delivered, BigInteger dropped, BigInteger duplicated, BigInteger crashes, BigInteger partitions, BigInteger requests, List<Pair<BigInteger, BigInteger>> elections, List<Entry> committed, boolean safe, boolean complete) {}
+  public record Cluster(List<Node> nodes, List<Packet> inflight, long seed, List<Boolean> side, BigInteger healAt, BigInteger steps, BigInteger delivered, BigInteger dropped, BigInteger duplicated, BigInteger crashes, BigInteger partitions, BigInteger requests, List<Pair<BigInteger, BigInteger>> elections, List<Entry> committed, boolean safe, boolean complete) {
+    /** JSON codec of `Cluster` (Lean `Examples.Raft.Cluster`, docs/design.md §3.5). */
+    public static final Codec<Raft.Cluster> CODEC = Codec.of(
+        (v, out) -> {
+          out.append('{');
+          Codecs.key(out, "nodes");
+          Codecs.list(Raft.Node.CODEC).encodeInto(v.nodes(), out);
+          out.append(',');
+          Codecs.key(out, "inflight");
+          Codecs.list(Raft.Packet.CODEC).encodeInto(v.inflight(), out);
+          out.append(',');
+          Codecs.key(out, "seed");
+          Codecs.uint(64).encodeInto(v.seed(), out);
+          out.append(',');
+          Codecs.key(out, "side");
+          Codecs.list(Codecs.BOOL).encodeInto(v.side(), out);
+          out.append(',');
+          Codecs.key(out, "healAt");
+          Codecs.NAT.encodeInto(v.healAt(), out);
+          out.append(',');
+          Codecs.key(out, "steps");
+          Codecs.NAT.encodeInto(v.steps(), out);
+          out.append(',');
+          Codecs.key(out, "delivered");
+          Codecs.NAT.encodeInto(v.delivered(), out);
+          out.append(',');
+          Codecs.key(out, "dropped");
+          Codecs.NAT.encodeInto(v.dropped(), out);
+          out.append(',');
+          Codecs.key(out, "duplicated");
+          Codecs.NAT.encodeInto(v.duplicated(), out);
+          out.append(',');
+          Codecs.key(out, "crashes");
+          Codecs.NAT.encodeInto(v.crashes(), out);
+          out.append(',');
+          Codecs.key(out, "partitions");
+          Codecs.NAT.encodeInto(v.partitions(), out);
+          out.append(',');
+          Codecs.key(out, "requests");
+          Codecs.NAT.encodeInto(v.requests(), out);
+          out.append(',');
+          Codecs.key(out, "elections");
+          Codecs.list(Codecs.prod(Codecs.NAT, Codecs.NAT)).encodeInto(v.elections(), out);
+          out.append(',');
+          Codecs.key(out, "committed");
+          Codecs.list(Raft.Entry.CODEC).encodeInto(v.committed(), out);
+          out.append(',');
+          Codecs.key(out, "safe");
+          Codecs.BOOL.encodeInto(v.safe(), out);
+          out.append(',');
+          Codecs.key(out, "complete");
+          Codecs.BOOL.encodeInto(v.complete(), out);
+          out.append('}');
+        },
+        (j, path) -> {
+          var o = Codecs.decodeObject(j, path, "a Cluster (an object)");
+          return new Raft.Cluster(Codecs.decodeField(o, path, "nodes", Codecs.list(Raft.Node.CODEC)), Codecs.decodeField(o, path, "inflight", Codecs.list(Raft.Packet.CODEC)), Codecs.decodeField(o, path, "seed", Codecs.uint(64)), Codecs.decodeField(o, path, "side", Codecs.list(Codecs.BOOL)), Codecs.decodeField(o, path, "healAt", Codecs.NAT), Codecs.decodeField(o, path, "steps", Codecs.NAT), Codecs.decodeField(o, path, "delivered", Codecs.NAT), Codecs.decodeField(o, path, "dropped", Codecs.NAT), Codecs.decodeField(o, path, "duplicated", Codecs.NAT), Codecs.decodeField(o, path, "crashes", Codecs.NAT), Codecs.decodeField(o, path, "partitions", Codecs.NAT), Codecs.decodeField(o, path, "requests", Codecs.NAT), Codecs.decodeField(o, path, "elections", Codecs.list(Codecs.prod(Codecs.NAT, Codecs.NAT))), Codecs.decodeField(o, path, "committed", Codecs.list(Raft.Entry.CODEC)), Codecs.decodeField(o, path, "safe", Codecs.BOOL), Codecs.decodeField(o, path, "complete", Codecs.BOOL));
+        });
+
+    /** This value as JSON text (docs/design.md §3.5). */
+    public String toJson() {
+      return CODEC.encode(this);
+    }
+
+    /** A value from JSON text; throws `DecodeError` naming the JSON path of the first malformed value. */
+    public static Raft.Cluster fromJson(String text) {
+      return CODEC.decode(text);
+    }
+  }
 
   /** Lean: `Examples.Raft.instInhabitedMsg.default` */
   public static Msg instInhabitedMsg_default() {

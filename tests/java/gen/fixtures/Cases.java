@@ -10,6 +10,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
 import leanto.Impl;
+import leanto.rt.Codec;
+import leanto.rt.Codecs;
 import leanto.rt.Pair;
 import leanto.rt.Rt;
 import leanto.rt.Unit;
@@ -20,16 +22,95 @@ public final class Cases {
 
   /** Lean: `Fixtures.Cases.Mode` */
   public enum Mode {
-    a, b
+    a, b;
+
+    /** JSON codec of `Mode` (Lean `Fixtures.Cases.Mode`, docs/design.md §3.5). */
+    public static final Codec<Cases.Mode> CODEC = Codec.of(
+        (v, out) -> {
+          Codecs.str(out, switch (v) {
+            case a -> "a";
+            case b -> "b";
+          });
+        },
+        (j, path) -> {
+          return Cases.Mode.values()[Codecs.decodeEnum(j, path, "Mode", "a", "b")];
+        });
+
+    /** This value as JSON text (docs/design.md §3.5). */
+    public String toJson() {
+      return CODEC.encode(this);
+    }
+
+    /** A value from JSON text; throws `DecodeError` naming the JSON path of the first malformed value. */
+    public static Cases.Mode fromJson(String text) {
+      return CODEC.decode(text);
+    }
   }
 
   /** Lean: `Fixtures.Cases.Action` */
   public enum Action {
-    stop, wake, move, close, pause
+    stop, wake, move, close, pause;
+
+    /** JSON codec of `Action` (Lean `Fixtures.Cases.Action`, docs/design.md §3.5). */
+    public static final Codec<Cases.Action> CODEC = Codec.of(
+        (v, out) -> {
+          Codecs.str(out, switch (v) {
+            case stop -> "stop";
+            case wake -> "wake";
+            case move -> "move";
+            case close -> "close";
+            case pause -> "pause";
+          });
+        },
+        (j, path) -> {
+          return Cases.Action.values()[Codecs.decodeEnum(j, path, "Action", "stop", "wake", "move", "close", "pause")];
+        });
+
+    /** This value as JSON text (docs/design.md §3.5). */
+    public String toJson() {
+      return CODEC.encode(this);
+    }
+
+    /** A value from JSON text; throws `DecodeError` naming the JSON path of the first malformed value. */
+    public static Cases.Action fromJson(String text) {
+      return CODEC.decode(text);
+    }
   }
 
   /** Lean: `Fixtures.Cases.Result` */
-  public record Result(BigInteger d, BigInteger total, BigInteger due, boolean paid) {}
+  public record Result(BigInteger d, BigInteger total, BigInteger due, boolean paid) {
+    /** JSON codec of `Result` (Lean `Fixtures.Cases.Result`, docs/design.md §3.5). */
+    public static final Codec<Cases.Result> CODEC = Codec.of(
+        (v, out) -> {
+          out.append('{');
+          Codecs.key(out, "d");
+          Codecs.INT.encodeInto(v.d(), out);
+          out.append(',');
+          Codecs.key(out, "total");
+          Codecs.INT.encodeInto(v.total(), out);
+          out.append(',');
+          Codecs.key(out, "due");
+          Codecs.NAT.encodeInto(v.due(), out);
+          out.append(',');
+          Codecs.key(out, "paid");
+          Codecs.BOOL.encodeInto(v.paid(), out);
+          out.append('}');
+        },
+        (j, path) -> {
+          var o = Codecs.decodeObject(j, path, "a Result (an object)");
+          return new Cases.Result(Codecs.decodeField(o, path, "d", Codecs.INT), Codecs.decodeField(o, path, "total", Codecs.INT), Codecs.decodeField(o, path, "due", Codecs.NAT), Codecs.decodeField(o, path, "paid", Codecs.BOOL));
+        });
+
+    /** This value as JSON text (docs/design.md §3.5). */
+    public String toJson() {
+      return CODEC.encode(this);
+    }
+
+    /** A value from JSON text; throws `DecodeError` naming the JSON path of the first malformed value. */
+    public static Cases.Result fromJson(String text) {
+      return CODEC.decode(text);
+    }
+  }
 
   /** Lean: `Fixtures.Cases.isClose` (Fixtures/Cases.lean:36) */
   public static boolean isClose(Action a) {

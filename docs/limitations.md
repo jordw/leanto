@@ -37,7 +37,7 @@ Nat`, or a structure with a field `Option α` at `α := Option Nat`; the
 builtin `find?`, `head?`, `filterMap`, `HashMap.get?` and so on work), deep
 tree recursion (two recursive calls on one path
 still use the host's stack; recursion with one call per step does not), and
-JSON codecs outside TypeScript and Rust. `Float`, `IO` and `partial`
+JSON codecs in Ruby and Python. `Float`, `IO` and `partial`
 definitions are excluded on purpose: effects belong in your app.
 
 Performance: append-heavy loops can be quadratic in the garbage-collected

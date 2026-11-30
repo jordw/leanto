@@ -3,6 +3,10 @@
 // Package basic is generated from the Lean module Init.Data.Ord.Basic.
 package basic
 
+import (
+	"leanto.gen/rt"
+)
+
 // Ordering is Lean's `Ordering`.
 type Ordering string
 
@@ -11,6 +15,18 @@ const (
 	OrderingEq Ordering = "eq"
 	OrderingGt Ordering = "gt"
 )
+
+// OrderingCodec is the JSON codec of Ordering (Lean `Ordering`, docs/design.md §3.5).
+func OrderingCodec() rt.Codec[Ordering] {
+	return rt.Codec[Ordering]{
+		Enc: func(v Ordering, out *[]byte) {
+			rt.JSONStr(out, string(v))
+		},
+		Dec: func(j rt.JSON, path string) Ordering {
+			return []Ordering{OrderingLt, OrderingEq, OrderingGt}[rt.DecodeEnum(j, path, "Ordering", "lt", "eq", "gt")]
+		},
+	}
+}
 
 // OrderingIsEq is Lean's `Ordering.isEq` (Init/Data/Ord/Basic.lean:103).
 func OrderingIsEq(x Ordering) bool {

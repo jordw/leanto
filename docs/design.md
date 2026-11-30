@@ -376,7 +376,7 @@ them, and conformance vectors must include cases that exercise them: they are
   (`Leanto/Unrecurse.lean`). Tree recursion and calls inside lambdas still
   use the host stack.
 
-### 3.5 JSON encoding (generated codecs: TS and Rust; the other languages are M1)
+### 3.5 JSON encoding (generated codecs: TS, Rust, Java and Go; Ruby and Python are M1)
 
 One encoding, written by Lean (`Leanto.EncodeJson`, Leanto/Json.lean, with
 `deriving Leanto.EncodeJson`) and by the generated codecs, and read by the
@@ -436,6 +436,24 @@ and its own small JSON parser, so codecs add no dependency (only
 word. tests/rs/tests/codec.rs replays the same vectors as the TS test and
 checks the same malformed inputs, plus `Nat53`/`Int53` numbers and map
 fields.
+
+**Java** (`leanto gen --to java`, unless `--no-codecs`): each type has
+static members: `T.CODEC` (a `leanto.rt.Codec<T>`), or `T.codec(cA, …)` for
+a generic one, and `toJson()`/`T.fromJson(text)` for a type without
+parameters. `Codec` has `encode(v)` and `decode(text)`, which throws
+`leanto.rt.DecodeError` (`path()`, `detail()`); `leanto.rt.Codecs` has the
+builtin codecs (`Codecs.NAT`, `Codecs.uint(8)`, `Codecs.list(c)`,
+`Codecs.map(k, v)`, …) and `leanto.rt.JsonValue` the parser: plain JDK.
+tests/java/CodecTest.java replays the vectors and the Rust test's checks.
+
+**Go** (`leanto gen --to go`, unless `--no-codecs`): each package has a
+`TCodec() rt.Codec[T]` per type (`TCodec(cA, …)` for a generic one).
+`rt.Codec` has `Encode(v) string` and `Decode(text) (T, error)`, the error
+an `*rt.DecodeError` (`Path`, `Message`); `rt/json.go` has the builtin
+codecs (`rt.NatCodec()`, `rt.ListCodec(c)`, `rt.MapCodec(k, v)`, …) and
+the parser, standard library only. tests/go/codec_test.go replays the
+vectors and the Rust test's checks. In both, errors are the TypeScript
+decoders' word for word.
 
 ### 3.6 Export subset and rejected constructs
 
@@ -693,7 +711,7 @@ first three.
 | Milestone | Status |
 |---|---|
 | M0 frontend + Core IR | **done** (2026-11-27) |
-| M1 types + JSON codecs | **types done** in all six languages; **JSON codecs done in TS** (`M.codec.ts`, checked against Lean's `Leanto.EncodeJson`, §3.5); Ruby, Python, Java, Go, Rust codecs not done |
+| M1 types + JSON codecs | **types done** in all six languages; **JSON codecs done in TS, Rust, Java and Go** (checked against Lean's `Leanto.EncodeJson`, §3.5); Ruby and Python codecs not done |
 | M2 pure functions + conformance | **mostly done**: pure functions, runtimes for §3.4, Lean-computed vectors (Paxos, Raft, Semantics) replayed in all six languages, differential corpus (VERINA). **Not done**: `leanto vectors` (vectors from random inputs per exported function) |
 | M3 `Except`/`Id` do-blocks | **done, first cut**: `let mut`, `for`, early `return`, `Except` lowered to loops/results (findings.md, "Do-blocks") |
 | M4 `Step` workflows | **not started** |

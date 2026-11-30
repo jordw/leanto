@@ -4,6 +4,8 @@ package examples;
 import java.math.BigInteger;
 import java.util.List;
 import java.util.Map;
+import leanto.rt.Codec;
+import leanto.rt.Codecs;
 import leanto.rt.Pair;
 import leanto.rt.Rt;
 import leanto.rt.Unit;
@@ -13,19 +15,161 @@ public final class ORSet {
   private ORSet() {}
 
   /** Lean: `Examples.ORSet.Tag` */
-  public record Tag(BigInteger replica, BigInteger counter) {}
+  public record Tag(BigInteger replica, BigInteger counter) {
+    /** JSON codec of `Tag` (Lean `Examples.ORSet.Tag`, docs/design.md §3.5). */
+    public static final Codec<ORSet.Tag> CODEC = Codec.of(
+        (v, out) -> {
+          out.append('{');
+          Codecs.key(out, "replica");
+          Codecs.NAT.encodeInto(v.replica(), out);
+          out.append(',');
+          Codecs.key(out, "counter");
+          Codecs.NAT.encodeInto(v.counter(), out);
+          out.append('}');
+        },
+        (j, path) -> {
+          var o = Codecs.decodeObject(j, path, "a Tag (an object)");
+          return new ORSet.Tag(Codecs.decodeField(o, path, "replica", Codecs.NAT), Codecs.decodeField(o, path, "counter", Codecs.NAT));
+        });
+
+    /** This value as JSON text (docs/design.md §3.5). */
+    public String toJson() {
+      return CODEC.encode(this);
+    }
+
+    /** A value from JSON text; throws `DecodeError` naming the JSON path of the first malformed value. */
+    public static ORSet.Tag fromJson(String text) {
+      return CODEC.decode(text);
+    }
+  }
 
   /** Lean: `Examples.ORSet.State` */
-  public record State(Map<Pair<String, Tag>, Unit> adds, Map<Pair<String, Tag>, Unit> removed) {}
+  public record State(Map<Pair<String, Tag>, Unit> adds, Map<Pair<String, Tag>, Unit> removed) {
+    /** JSON codec of `State` (Lean `Examples.ORSet.State`, docs/design.md §3.5). */
+    public static final Codec<ORSet.State> CODEC = Codec.of(
+        (v, out) -> {
+          out.append('{');
+          Codecs.key(out, "adds");
+          Codecs.set(Codecs.prod(Codecs.STRING, ORSet.Tag.CODEC)).encodeInto(v.adds(), out);
+          out.append(',');
+          Codecs.key(out, "removed");
+          Codecs.set(Codecs.prod(Codecs.STRING, ORSet.Tag.CODEC)).encodeInto(v.removed(), out);
+          out.append('}');
+        },
+        (j, path) -> {
+          var o = Codecs.decodeObject(j, path, "a State (an object)");
+          return new ORSet.State(Codecs.decodeField(o, path, "adds", Codecs.set(Codecs.prod(Codecs.STRING, ORSet.Tag.CODEC))), Codecs.decodeField(o, path, "removed", Codecs.set(Codecs.prod(Codecs.STRING, ORSet.Tag.CODEC))));
+        });
+
+    /** This value as JSON text (docs/design.md §3.5). */
+    public String toJson() {
+      return CODEC.encode(this);
+    }
+
+    /** A value from JSON text; throws `DecodeError` naming the JSON path of the first malformed value. */
+    public static ORSet.State fromJson(String text) {
+      return CODEC.decode(text);
+    }
+  }
 
   /** Lean: `Examples.ORSet.Replica` */
-  public record Replica(BigInteger id, BigInteger clock, State state) {}
+  public record Replica(BigInteger id, BigInteger clock, State state) {
+    /** JSON codec of `Replica` (Lean `Examples.ORSet.Replica`, docs/design.md §3.5). */
+    public static final Codec<ORSet.Replica> CODEC = Codec.of(
+        (v, out) -> {
+          out.append('{');
+          Codecs.key(out, "id");
+          Codecs.NAT.encodeInto(v.id(), out);
+          out.append(',');
+          Codecs.key(out, "clock");
+          Codecs.NAT.encodeInto(v.clock(), out);
+          out.append(',');
+          Codecs.key(out, "state");
+          ORSet.State.CODEC.encodeInto(v.state(), out);
+          out.append('}');
+        },
+        (j, path) -> {
+          var o = Codecs.decodeObject(j, path, "a Replica (an object)");
+          return new ORSet.Replica(Codecs.decodeField(o, path, "id", Codecs.NAT), Codecs.decodeField(o, path, "clock", Codecs.NAT), Codecs.decodeField(o, path, "state", ORSet.State.CODEC));
+        });
+
+    /** This value as JSON text (docs/design.md §3.5). */
+    public String toJson() {
+      return CODEC.encode(this);
+    }
+
+    /** A value from JSON text; throws `DecodeError` naming the JSON path of the first malformed value. */
+    public static ORSet.Replica fromJson(String text) {
+      return CODEC.decode(text);
+    }
+  }
 
   /** Lean: `Examples.ORSet.Op` */
   public sealed interface Op {
     record Add(BigInteger replica, String elem) implements Op {}
     record Remove(BigInteger replica, String elem) implements Op {}
     record Merge(BigInteger dst, BigInteger src) implements Op {}
+
+    /** JSON codec of `Op` (Lean `Examples.ORSet.Op`, docs/design.md §3.5). */
+    public static final Codec<ORSet.Op> CODEC = Codec.of(
+        (v, out) -> {
+          switch (v) {
+            case ORSet.Op.Add c -> {
+              out.append('{');
+              Codecs.key(out, "tag");
+              Codecs.str(out, "add");
+              out.append(',');
+              Codecs.key(out, "replica");
+              Codecs.NAT.encodeInto(c.replica(), out);
+              out.append(',');
+              Codecs.key(out, "elem");
+              Codecs.STRING.encodeInto(c.elem(), out);
+              out.append('}');
+            }
+            case ORSet.Op.Remove c -> {
+              out.append('{');
+              Codecs.key(out, "tag");
+              Codecs.str(out, "remove");
+              out.append(',');
+              Codecs.key(out, "replica");
+              Codecs.NAT.encodeInto(c.replica(), out);
+              out.append(',');
+              Codecs.key(out, "elem");
+              Codecs.STRING.encodeInto(c.elem(), out);
+              out.append('}');
+            }
+            case ORSet.Op.Merge c -> {
+              out.append('{');
+              Codecs.key(out, "tag");
+              Codecs.str(out, "merge");
+              out.append(',');
+              Codecs.key(out, "dst");
+              Codecs.NAT.encodeInto(c.dst(), out);
+              out.append(',');
+              Codecs.key(out, "src");
+              Codecs.NAT.encodeInto(c.src(), out);
+              out.append('}');
+            }
+          }
+        },
+        (j, path) -> {
+          var o = Codecs.decodeObject(j, path, "a Op (an object with a \"tag\")");
+          return switch (Codecs.decodeTag(o, path, "Op", "add", "remove", "merge")) {
+            case 0 -> new ORSet.Op.Add(Codecs.decodeField(o, path, "replica", Codecs.NAT), Codecs.decodeField(o, path, "elem", Codecs.STRING));
+            case 1 -> new ORSet.Op.Remove(Codecs.decodeField(o, path, "replica", Codecs.NAT), Codecs.decodeField(o, path, "elem", Codecs.STRING));
+            default -> new ORSet.Op.Merge(Codecs.decodeField(o, path, "dst", Codecs.NAT), Codecs.decodeField(o, path, "src", Codecs.NAT));
+          };
+        });
+
+    /** This value as JSON text (docs/design.md §3.5). */
+    default String toJson() {
+      return CODEC.encode(this);
+    }
+
+    /** A value from JSON text; throws `DecodeError` naming the JSON path of the first malformed value. */
+    public static ORSet.Op fromJson(String text) {
+      return CODEC.decode(text);
+    }
   }
 
   /** Lean: `Examples.ORSet.State.remove` (Examples/ORSet.lean:52) */

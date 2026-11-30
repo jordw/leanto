@@ -24,6 +24,25 @@ type Pt struct {
 	Y rt.Nat
 }
 
+// PtCodec is the JSON codec of Pt (Lean `Fixtures.Semantics.Pt`, docs/design.md §3.5).
+func PtCodec() rt.Codec[Pt] {
+	return rt.Codec[Pt]{
+		Enc: func(v Pt, out *[]byte) {
+			*out = append(*out, '{')
+			rt.JSONKey(out, "x")
+			rt.IntCodec().Enc(v.X, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "y")
+			rt.NatCodec().Enc(v.Y, out)
+			*out = append(*out, '}')
+		},
+		Dec: func(j rt.JSON, path string) Pt {
+			o := rt.DecodeObject(j, path, "a Pt (an object)")
+			return Pt{X: rt.DecodeField(o, path, "x", rt.IntCodec()), Y: rt.DecodeField(o, path, "y", rt.NatCodec())}
+		},
+	}
+}
+
 // Suit is Lean's `Fixtures.Semantics.Suit`.
 type Suit string
 
@@ -31,6 +50,18 @@ const (
 	SuitHearts Suit = "hearts"
 	SuitSpades Suit = "spades"
 )
+
+// SuitCodec is the JSON codec of Suit (Lean `Fixtures.Semantics.Suit`, docs/design.md §3.5).
+func SuitCodec() rt.Codec[Suit] {
+	return rt.Codec[Suit]{
+		Enc: func(v Suit, out *[]byte) {
+			rt.JSONStr(out, string(v))
+		},
+		Dec: func(j rt.JSON, path string) Suit {
+			return []Suit{SuitHearts, SuitSpades}[rt.DecodeEnum(j, path, "Suit", "hearts", "spades")]
+		},
+	}
+}
 
 // Color is Lean's `Fixtures.Semantics.Color`.
 type Color string
@@ -40,6 +71,18 @@ const (
 	ColorGreen Color = "green"
 	ColorBlue  Color = "blue"
 )
+
+// ColorCodec is the JSON codec of Color (Lean `Fixtures.Semantics.Color`, docs/design.md §3.5).
+func ColorCodec() rt.Codec[Color] {
+	return rt.Codec[Color]{
+		Enc: func(v Color, out *[]byte) {
+			rt.JSONStr(out, string(v))
+		},
+		Dec: func(j rt.JSON, path string) Color {
+			return []Color{ColorRed, ColorGreen, ColorBlue}[rt.DecodeEnum(j, path, "Color", "red", "green", "blue")]
+		},
+	}
+}
 
 // CaptureLoopFoldl is Lean's `List.foldl._at_.Fixtures.Semantics.captureLoop.spec_1` (Fixtures/Semantics.lean:286).
 func CaptureLoopFoldl(x rt.Nat, x2 []rt.Nat) rt.Nat {

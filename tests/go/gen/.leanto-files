@@ -48,4 +48,5 @@ init/prelude/prelude.go
 init/util/util.go
 leanto/bounded/bounded.go
 leanto/impl/impl.go
+rt/json.go
 rt/rt.go
