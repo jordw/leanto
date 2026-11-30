@@ -18,6 +18,24 @@ bin/dev --dev lake build    # the examples, fixtures, specs and proofs (dev/)
 bin/test                    # every check, in every language (a few minutes warm)
 ```
 
+## Repository layout
+
+| Path | Contents |
+|---|---|
+| `Leanto/` | the compiler: `Lcnf.lean` (input), `IR.lean`, `Lower.lean`, `Backend/` (one file per language), `Explore/` (the explorer) |
+| `Main.lean` | the `leanto` command line |
+| `dev/` | the Lake package for everything below that is not leanto itself (examples, fixtures, specs, proofs, corpus, explorer); the root package is only `Leanto` and `leanto` |
+| `runtime/` | the small runtime each language's generated code uses |
+| `Examples/` | Cart, Paxos, Raft, FeatureFlags, Money and Validators, plus explorer models (`Examples/Explore/`) |
+| `Specs/`, `Proofs/` | specifications and their proofs |
+| `apps/billing/` | a realistic app built on leanto, laid out as a host repository would be |
+| `Fixtures/` | test inputs, including the semantics edge cases and expected errors |
+| `tests/` | generated-code snapshots and each language's test suite; `tests/vectors/` computes the expected values with Lean |
+| `corpus/` | the VERINA measurement (`bin/corpus`, about 30 minutes) |
+| `demo/` | the demo site: one page per example (`demo/build`) |
+| `bin/` | `dev` (run anything in the dev container), `test`, `corpus`, `release` (a standalone binary) |
+| `docs/` | design and findings |
+
 ## The bar: `bin/test`, twice
 
 Every change must pass `bin/test`, twice in a row (the second run catches

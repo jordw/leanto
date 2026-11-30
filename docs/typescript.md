@@ -1,0 +1,114 @@
+[← README](../README.md)
+
+# Using leanto from TypeScript
+
+The generated code is ordinary TypeScript over plain values: you import it
+and call it inside your app's process. Nothing is serialized, and the app
+has no dependency on Lean or on any package.
+
+## Generate it and commit it
+
+```sh
+leanto gen MyApp.Domain --to ts --out src/gen           # or --ts-imports js|bare, below
+```
+
+This writes one `.ts` file per Lean module (`src/gen/MyApp/Domain.ts`, plus
+the parts of Lean's library you use, under `src/gen/Init/…`) and
+`src/gen/runtime.ts`, a single file with no dependencies. Commit `src/gen`
+and regenerate it in the same change as the Lean it comes from (in CI,
+regenerate and `git diff --exit-code src/gen` to catch drift). Mark it
+`linguist-generated` in `.gitattributes` and leave it out of your linter and
+formatter: every file starts with `// @generated … Do not edit.`
+
+## Import style and tsconfig
+
+`--ts-imports` picks how generated files import one another (and the
+runtime):
+
+| `--ts-imports` | Specifiers | Use with |
+|---|---|---|
+| `ts` (default) | `./Domain.ts` | Vite, Bun, Deno, Node 22.18+/23.6+ running `.ts` directly, `tsx`; `tsc --noEmit` with `"allowImportingTsExtensions": true` |
+| `bare` | `./Domain` | bundlers (Vite, webpack, esbuild, Next.js); `tsc` with `"moduleResolution": "bundler"` |
+| `js` | `./Domain.js` | `tsc` emitting ESM for Node: `"module"`/`"moduleResolution": "nodenext"` (or `node16`) and `"type": "module"` |
+
+Each is checked by `bin/test` ([`tests/imports/`](../tests/imports/): `tsc
+--noEmit` with bundler resolution for `bare`; `tsc` emit with `nodenext`,
+then `node` on the output, for `js`; [`tests/ts/`](../tests/ts/) for `ts`). The
+generated code is ES2022 modules with `bigint` literals, so it needs
+`"target": "es2020"` or later. It type-checks under the strictest settings
+(`strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`,
+`noUnusedLocals`/`Parameters`, `verbatimModuleSyntax`,
+`erasableSyntaxOnly`), so your tsconfig needs no exceptions for it.
+
+## Calling generated code
+
+Every `@[leanto]` function is an exported function with the Lean name
+(namespaces joined by `_`: `Cluster.agrees` is `Cluster_agrees`), and its
+doc comment points back to the Lean source. Values are what you would
+write by hand ([design.md §3.3](design.md)):
+
+```ts
+import { subtotal, type LineItem } from "./gen/Examples/Cart.ts";
+import * as rt from "./gen/runtime.ts";
+
+const items: LineItem[] = [{ sku: "a", unitCents: rt.nat(req.cents), qty: 3n }];
+const total: bigint = subtotal(items);
+```
+
+- structures are `readonly` interfaces: build them as object literals;
+- enum-like inductives are string unions (`"basic" | "gold"`), other
+  inductives are unions tagged by `tag` (`{ tag: "circle", r: 2n }`;
+  a Lean field named `tag` is `tag_`): `switch (v.tag)` narrows them;
+- `Option α` is `α | null`; `Except ε α` is `{ ok: a } | { error: e }`
+  (`rt.Except`); `α × β` is a `readonly [A, B]` tuple; `List`/`Array` are
+  `readonly A[]`;
+- `HashMap`/`HashSet` are `ReadonlyMap`s (a set maps to `undefined`). Keys
+  compare by value: build a map whose keys are objects or tuples with
+  `rt.mapOf(entries)`, not `new Map`, which compares objects by identity;
+- functions never modify their arguments and keep no state between
+  calls; values they return can be shared freely;
+- `panic!` and out-of-range `xs[i]!` behave as in Lean: print the message
+  (`console.error`) and go on with the type's default, they do not throw.
+
+## `bigint` at the boundary
+
+`Nat`, `Int` and `UInt8`…`UInt64` are `bigint`, always: that is what makes
+`3 - 5 = 0`, wrapping and values past 2⁵³ come out as in Lean. Convert where
+your app's numbers come in and go out, with the runtime's checked helpers:
+
+| Helper | Does |
+|---|---|
+| `rt.nat(n: number \| bigint \| string): bigint` | a `Nat` from input; throws a `RangeError` on a negative, fractional, `NaN` or unsafe (> 2⁵³ − 1) `number`, or a string that is not decimal digits |
+| `rt.int(n: number \| bigint \| string): bigint` | the same for `Int` (negatives allowed) |
+| `rt.toNumber(b: bigint): number` | back to `number`, for indices, UI or JSON; throws a `RangeError` outside ±`Number.MAX_SAFE_INTEGER` instead of rounding |
+
+Do not pass `number`s where `bigint`s are expected (`tsc` rejects it), and
+do not use `Number(b)` on results that can be large: `rt.toNumber` says when
+they are. `JSON.stringify` throws on `bigint`, so convert before
+serializing (`String(b)` keeps every digit). Pass `UInt8`…`UInt64`
+arguments in range (`0n ≤ v < 2n ** 64n` for `UInt64`): generated code wraps
+its own arithmetic the way Lean does, but takes its inputs as given.
+
+## JSON, when values leave the process
+
+Values never need to be serialized to call generated code. To store them or
+send them over the wire, `leanto gen --to ts` also writes a codec file next
+to each module with types (`--no-codecs` leaves them out), following
+[design.md §3.5](design.md): numbers as decimal strings,
+structures as objects, unions with a `"tag"`, maps as sorted `[key, value]`
+arrays.
+
+```ts
+import { LineItemCodec, decodeLineItem, encodeLineItem } from "./gen/Examples/Cart.codec.ts";
+import { PairCodec } from "./gen/Fixtures/Spike.codec.ts";
+import * as rt from "./gen/runtime.ts";
+
+const item = decodeLineItem(JSON.parse(body));   // throws rt.DecodeError: "$.qty: expected a Nat …"
+JSON.stringify(encodeLineItem(item));            // {"sku":"a","unitCents":"250","qty":"3"}
+const items = rt.listCodec(LineItemCodec);   // codecs compose: rt.optionCodec, rt.mapCodec, …
+const pair = PairCodec(rt.natCodec);   // a generic type takes its parameters' codecs
+```
+
+The same JSON comes out of Lean with `deriving Leanto.EncodeJson`
+(`Leanto.encodeJson v`), character for character: that is what the TS
+codecs are tested against.

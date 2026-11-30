@@ -1,0 +1,204 @@
+[← README](../README.md)
+
+# Using leanto in your project
+
+leanto is a Lake dependency of a Lean project inside your repo. Pin a
+release tag (`rev = "v0.1.0"`) or a commit and bump it deliberately, since
+generated code can change between versions
+([CHANGELOG.md](../CHANGELOG.md#versioning) says what changed). [`apps/billing/`](../apps/billing/)
+in this repo is a complete worked example (a subscription billing app with
+specs, proofs, committed generated code and TypeScript and Ruby host code),
+and `tests/host/` a minimal one; `bin/test` runs both.
+
+**1. A Lean project in your repo.** For example, as in
+[design.md §2](design.md#2-how-it-is-used-target-experience):
+
+```
+my-app/
+  logic/                    # the Lean project
+    lean-toolchain          # leanprover/lean4:v4.36.0
+    lakefile.toml
+    lake-manifest.json      # written by Lake; commit it
+    Billing.lean            # root module: imports the others
+    Billing/Refund.lean
+  app/logic/generated/      # generated Ruby, committed
+  app/javascript/logic/     # generated TypeScript, committed
+```
+
+**2. Pin Lean v4.36.0.** `logic/lean-toolchain` must say
+`leanprover/lean4:v4.36.0`. leanto reads Lean compiler internals that change
+between releases, so it supports exactly the version it was written for; with
+any other, building leanto fails with an error naming the version to pin.
+Each leanto release supports one Lean version, and new stable Lean releases
+are followed within about four weeks
+([CONTRIBUTING.md](../CONTRIBUTING.md#lean-versions)).
+
+**3. Require leanto.** In `logic/lakefile.toml`:
+
+```toml
+name = "logic"
+defaultTargets = ["Billing"]
+
+[[require]]
+name = "leanto"
+git = "https://github.com/jordw/leanto.git"
+rev = "v0.1.0"   # a release tag, or a commit
+
+[[lean_lib]]
+name = "Billing"
+```
+
+or in `logic/lakefile.lean`:
+
+```lean
+import Lake
+open Lake DSL
+
+package logic
+
+require leanto from git "https://github.com/jordw/leanto.git" @ "v0.1.0"
+
+@[default_target]
+lean_lib Billing
+```
+
+**4. Tag and build.** `import Leanto`, tag the types and functions to export
+with `@[leanto]` (their dependencies follow), then run `lake build` in
+`logic/`. This builds leanto's library (about half a minute the first time)
+but none of leanto's examples, tests or corpus.
+
+```lean
+import Leanto
+
+namespace Billing
+
+@[leanto] structure LineItem where
+  sku : String
+  unitCents : Nat
+  qty : Nat
+
+@[leanto] def subtotal (items : List LineItem) : Nat :=
+  items.foldl (fun acc i => acc + i.unitCents * i.qty) 0
+```
+
+**5. Generate**, from `logic/` (the first `lake exe leanto` builds the
+command, about a minute):
+
+```sh
+lake exe leanto list Billing                                  # what is tagged
+lake exe leanto gen Billing --to rb --out ../app/logic/generated
+lake exe leanto gen Billing --to ts --out ../app/javascript/logic
+```
+
+| `--to` | writes into `--out` |
+|---|---|
+| `ts` | one `.ts` file per Lean module (`Billing/Refund.ts`) and `runtime.ts` |
+| `rb` | one `.rb` file per module (`billing/refund.rb`, `module Billing::Refund`) and `runtime.rb` |
+| `py` | a package (`billing/refund.py`, `__init__.py`, `py.typed`) and `leanto_rt.py` |
+| `java` | `billing/Refund.java`-style sources and the runtime package `leanto/rt/` |
+| `go` | a Go module (`go.mod`, one package per module, runtime package `rt`); `--module <path>` sets its path (default `leanto.gen`) |
+| `rs` | a Cargo crate (`Cargo.toml`, `src/lib.rs`, `src/rt.rs`) |
+
+Each run writes the code reachable from its root module, which can include
+translated standard-library code (`init/…`) and leanto helpers (`leanto/…`),
+plus the runtime. Use one root module (one that imports the others) per
+output directory.
+
+**6. Commit the generated code**, runtime included. The runtime is a small
+file written next to the code, so there is no package to install. Files
+start with `@generated`; mark the directories as generated (e.g.
+`.gitattributes`: `app/logic/generated/** linguist-generated`) and never edit
+them by hand. `gen` records what it wrote in `<out>/.leanto-files` (commit
+it too) and on the next run removes the files it wrote before but no longer
+generates; files it did not write are left alone. A `bin/logic` script:
+
+```sh
+#!/bin/sh
+# bin/logic: regenerate the code generated from logic/
+set -eu
+cd "$(dirname "$0")/../logic"
+lake build
+lake exe leanto gen Billing --to rb --out ../app/logic/generated
+lake exe leanto gen Billing --to ts --out ../app/javascript/logic
+```
+
+**7. Check it in CI**: regenerate and fail if anything changed.
+
+```yaml
+# .github/workflows/logic.yml
+name: logic
+on: [push, pull_request]
+jobs:
+  generated-code-is-current:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install elan (lean-toolchain picks the Lean version)
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
+            | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - uses: actions/cache@v4
+        with:
+          path: logic/.lake
+          key: lake-${{ hashFiles('logic/lean-toolchain', 'logic/lake-manifest.json') }}
+      - run: bin/logic
+      - name: Generated code matches logic/
+        run: |
+          git add -A -N app/logic/generated app/javascript/logic
+          git diff --exit-code -- app/logic/generated app/javascript/logic
+```
+
+**Without Lake: the standalone binary.** Each
+[release](https://github.com/jordw/leanto/releases) has it for linux-x64,
+linux-arm64 and darwin-arm64. `bin/release` builds
+`dist/leanto-<version>-<os>-<arch>.tar.gz` (`bin/leanto`, statically linked;
+in the dev container this is `linux-<arch>`, and `bin/release --native` builds
+for your own machine with your elan). It saves building the command in each
+checkout; it still needs the Lean toolchain installed (it reads Init, Std
+and Lean's `.olean` files from it) and the host project built with `lake
+build` (the project still requires leanto's library for `@[leanto]`, at the
+binary's version). Run it in `logic/` or with `--root`:
+
+```sh
+leanto --root logic gen Billing --to rb --out app/logic/generated
+leanto --version        # leanto 0.1.0 (Lean 4.36.0)
+```
+
+It finds the project's build output (`.lake/build/lib/lean`, and that of each
+package in `lake-manifest.json`) and the toolchain (`LEAN_SYSROOT`, or `lean
+--print-prefix` run in the project, so elan honours its `lean-toolchain`),
+and refuses a project whose `lean-toolchain` names another Lean version.
+
+## Commands
+
+`leanto gen <Module> --to ts|rb|py|java|go|rs --out <dir>` writes one file
+(or package) per Lean module plus a small runtime. The other commands:
+
+| Command | What it does |
+|---|---|
+| `leanto list <Module>` | the declarations tagged `@[leanto]` |
+| `leanto dump-ir <Module>` | the intermediate representation, as JSON |
+| `leanto-explore <model> <query>` | bounded exploration of an example model (`leanto-explore list`; a separate executable) |
+| `leanto check Specs Proofs` | every `Spec.*` has a proof, none uses `sorry` or a non-standard axiom (exit 1 otherwise) |
+| `leanto summary Specs Proofs` | the specs as Markdown for a PR description: statement, docstring, assumptions, proof status, axioms |
+
+## What gets generated
+
+Tag the types and functions you want to export with `@[leanto]`; leanto
+follows their dependencies (your own functions and the parts of Lean's
+standard library they use) automatically.
+
+## Errors in your editor
+
+`@[leanto]` also checks the declaration while Lean elaborates it, so an
+unsupported construct shows up as an error in your editor (and fails
+`lake build`) at the attribute, with the message `leanto gen` would give:
+
+```
+Fixtures/Unsupported.lean:39:2: error: `Option` of `Option Nat` is not supported yet: generated code represents `none` as `null`, so the nesting would collapse
+  in `Fixtures.Unsupported.nested`
+```
+
+`set_option leanto.check.warn true` reports warnings instead;
+`set_option leanto.check false` turns the check off.
