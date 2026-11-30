@@ -23,6 +23,8 @@ Fixtures/Finite.codec.ts
 Fixtures/Finite.ts
 Fixtures/Lib.codec.ts
 Fixtures/Lib.ts
+Fixtures/NestedOption.codec.ts
+Fixtures/NestedOption.ts
 Fixtures/Numbers.ts
 Fixtures/Regress.codec.ts
 Fixtures/Regress.ts

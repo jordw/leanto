@@ -16,6 +16,7 @@ use fixtures::examples::semver::{version_codec, version_parse};
 use fixtures::fixtures::bounded::{Lease, lease_codec};
 use fixtures::fixtures::classes::{Money, money_codec, order};
 use fixtures::fixtures::lib::{Order, order_codec, split};
+use fixtures::fixtures::nested_option::{mk_slots, parse_nested, slots_codec};
 use fixtures::fixtures::regress::{self, Labeled, Wide, bump_a, labeled_codec, mk_item, narrow, narrow_codec, wide_codec, widths};
 use fixtures::fixtures::semantics::{self, Color, Suit, color_codec, suit_codec};
 use fixtures::fixtures::trees;
@@ -188,6 +189,15 @@ fn case(kind: &str, args: &[String]) -> Option<Case> {
         "builtin.options" => {
             c(rt::list_codec(rt::option_codec(rt::nat_codec())), List::from(vec![None, Some(Nat::from(0))]))
         }
+        "builtin.nestedOptions" => c(
+            rt::list_codec(rt::option_codec(rt::option_codec(rt::nat_codec()))),
+            List::from(vec![None, Some(None), Some(Some(Nat::from(0)))]),
+        ),
+        "builtin.optionMap" => c(
+            rt::map_codec(rt::string_codec(), rt::option_codec(rt::nat_codec())),
+            [("a".to_string(), None), ("b".to_string(), Some(Nat::from(2)))].into_iter().collect::<Map<_, _>>(),
+        ),
+        "nested.slots" => c(slots_codec(), mk_slots(parse_nested(arg(0).to_string()), arg(1) == "t")),
         "builtin.uints" => c(
             rt::prod_codec(
                 rt::uint8_codec(),
@@ -228,7 +238,7 @@ fn codecs_agree_with_leans_encoding_on_every_vector() {
         check(s(v, "json"), &format!("{kind} {}", args.join(" ")));
     }
     // the TypeScript test's kinds: every one has vectors
-    assert_eq!(seen.len(), 37, "kinds seen: {seen:?}");
+    assert_eq!(seen.len(), 40, "kinds seen: {seen:?}");
 }
 
 // Random values: a small seeded generator (the TypeScript test's).

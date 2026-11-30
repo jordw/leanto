@@ -10,6 +10,11 @@ class ToString[A]:
     to_string: Callable[[A], str]
 
 
+def inst_to_string_string() -> ToString[str]:
+    """Lean: `instToStringString` (Init/Data/ToString/Basic.lean:37)."""
+    return ToString(to_string=lambda s: s)
+
+
 def inst_to_string_nat() -> ToString[int]:
     """Lean: `instToStringNat` (Init/Data/ToString/Basic.lean:60)."""
     return ToString(to_string=lambda n: str(n))

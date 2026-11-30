@@ -31,8 +31,11 @@ host's stack, like other tree recursion (see below).
 Also: `for` loops over an `Array` (loop over `arr.toList`), types that
 depend on values (`Fin n` and `Vector α n` work: a `Fin n` is its `Nat` and
 a `Vector` its array; other value parameters, such as `structure Sized (n :
-Nat)`, do not), nested `Option` in
-TypeScript/Ruby/Python, deep tree recursion (two recursive calls on one path
+Nat)`, do not), generic code instantiated with an `Option` in
+TypeScript/Ruby/Python (calling your own `def f (x : α)` with `α := Option
+Nat`, or a structure with a field `Option α` at `α := Option Nat`; the
+builtin `find?`, `head?`, `filterMap`, `HashMap.get?` and so on work), deep
+tree recursion (two recursive calls on one path
 still use the host's stack; recursion with one call per step does not), and
 JSON codecs outside TypeScript and Rust. `Float`, `IO` and `partial`
 definitions are excluded on purpose: effects belong in your app.

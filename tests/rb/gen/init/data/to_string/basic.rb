@@ -10,6 +10,11 @@ module Init
 
         module_function
 
+        # Lean: `instToStringString` (Init/Data/ToString/Basic.lean:37)
+        def inst_to_string_string
+          ToString.new(to_string: ->(s) { s })
+        end
+
         # Lean: `instToStringNat` (Init/Data/ToString/Basic.lean:60)
         def inst_to_string_nat
           ToString.new(to_string: ->(n) { n.to_s })

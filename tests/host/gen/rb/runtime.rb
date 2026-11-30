@@ -10,6 +10,10 @@ module Leanto
     # Lean's `Except ε α`.
     Ok = Data.define(:value)
     Err = Data.define(:error)
+    # `some v` of an `Option` whose argument can itself be nil
+    # (`Option (Option α)`, `Option Unit`): boxed, so that `some none` is
+    # `Some.new(nil)` and `none` is nil. Other `Option`s are not boxed.
+    Some = Data.define(:value)
 
     module_function
 
@@ -104,6 +108,31 @@ module Leanto
 
     def get_d(o, d) = o.nil? ? d : o
 
+    # The primitives on boxed `Option`s (`Some`).
+    def option_get_d_boxed(o, d) = o.nil? ? d : o.value
+
+    def option_map_boxed_in(f, o) = o.nil? ? nil : f.(o.value)
+
+    def option_map_boxed_out(f, o) = o.nil? ? nil : Some.new(f.(o))
+
+    def option_map_boxed_both(f, o) = o.nil? ? nil : Some.new(f.(o.value))
+
+    def list_find_boxed(p, xs)
+      xs.each { |x| return Some.new(x) if p.(x) }
+      nil
+    end
+
+    def list_head_boxed(xs) = xs.empty? ? nil : Some.new(xs[0])
+
+    def list_last_boxed(xs) = xs.empty? ? nil : Some.new(xs[-1])
+
+    def list_filter_map_boxed(f, xs)
+      xs.each_with_object([]) do |x, out|
+        y = f.(x)
+        out << y.value unless y.nil?
+      end
+    end
+
     # `Std.HashMap` with keys of a builtin type (compared by value). Every
     # update returns a new Hash; the argument is never modified. Operations
     # whose result depends on iteration order are not mapped (Lean's order is
@@ -129,10 +158,18 @@ module Leanto
 
     def map_is_empty(m) = m.empty?
 
-    # `m.alter k f`. Values are never nil (leanto rejects nested `Option`).
+    # `m.alter k f`, for values that are never nil.
     def map_alter(m, k, f)
       v = f.(m[k])
       v.nil? ? map_erase(m, k) : map_insert(m, k, v)
+    end
+
+    # `m[k]?` and `m.alter k f` for values that can be nil.
+    def map_get_boxed(m, k) = m.key?(k) ? Some.new(m[k]) : nil
+
+    def map_alter_boxed(m, k, f)
+      v = f.(map_get_boxed(m, k))
+      v.nil? ? map_erase(m, k) : map_insert(m, k, v.value)
     end
 
     def map_modify(m, k, f) = m.key?(k) ? map_insert(m, k, f.(m[k])) : m

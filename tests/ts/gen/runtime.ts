@@ -153,9 +153,52 @@ export function replicate<A>(n: bigint, a: A): readonly A[] {
   return Array.from({ length: Number(n) }, () => a);
 }
 
-/** `Option.map`. `A` and `B` are never nullable (leanto rejects nested `Option`). */
+/** `Option.map`, for `A` and `B` that are not nullable. */
 export function optionMap<A, B>(f: (a: A) => B, o: A | null): B | null {
   return o === null ? null : f(o);
+}
+
+/**
+ * `some v` of an `Option` whose argument can itself be `null` or `undefined`
+ * (`Option (Option α)`, `Option Unit`): boxed, so that `some none` is
+ * `{ some: null }` and `none` is `null`. Other `Option`s are not boxed.
+ */
+export type Some<A> = { readonly some: A };
+
+/** `o.getD d` for a boxed `Option`. */
+export function optionGetDBoxed<A>(o: Some<A> | null, d: A): A {
+  return o === null ? d : o.some;
+}
+
+/** `Option.map` from a boxed `Option`. */
+export function optionMapBoxedIn<A, B>(f: (a: A) => B, o: Some<A> | null): B | null {
+  return o === null ? null : f(o.some);
+}
+
+/** `Option.map` to a boxed `Option`. */
+export function optionMapBoxedOut<A, B>(f: (a: A) => B, o: A | null): Some<B> | null {
+  return o === null ? null : { some: f(o) };
+}
+
+/** `Option.map` from a boxed `Option` to a boxed `Option`. */
+export function optionMapBoxedBoth<A, B>(f: (a: A) => B, o: Some<A> | null): Some<B> | null {
+  return o === null ? null : { some: f(o.some) };
+}
+
+/** `List.find?` on a list of nullable values. */
+export function listFindBoxed<A>(p: (a: A) => boolean, xs: readonly A[]): Some<A> | null {
+  for (const x of xs) if (p(x)) return { some: x };
+  return null;
+}
+
+/** `List.head?` on a list of nullable values. */
+export function listHeadBoxed<A>(xs: readonly A[]): Some<A> | null {
+  return xs.length === 0 ? null : { some: xs[0] as A };
+}
+
+/** `List.getLast?` on a list of nullable values. */
+export function listLastBoxed<A>(xs: readonly A[]): Some<A> | null {
+  return xs.length === 0 ? null : { some: xs[xs.length - 1] as A };
 }
 
 export function max(a: bigint, b: bigint): bigint {
@@ -166,12 +209,22 @@ export function min(a: bigint, b: bigint): bigint {
   return a < b ? a : b;
 }
 
-/** `List.filterMap`. `B` is never nullable (leanto rejects nested `Option`). */
+/** `List.filterMap`, for a `B` that is not nullable. */
 export function filterMap<A, B>(f: (a: A) => B | null, xs: readonly A[]): readonly B[] {
   const out: B[] = [];
   for (const x of xs) {
     const y = f(x);
     if (y !== null) out.push(y);
+  }
+  return out;
+}
+
+/** `List.filterMap` with a boxed result (`B` nullable). */
+export function filterMapBoxed<A, B>(f: (a: A) => Some<B> | null, xs: readonly A[]): readonly B[] {
+  const out: B[] = [];
+  for (const x of xs) {
+    const y = f(x);
+    if (y !== null) out.push(y.some);
   }
   return out;
 }
@@ -316,10 +369,25 @@ export function mapErase<K, V>(m: ReadonlyMap<K, V>, k: K): ReadonlyMap<K, V> {
   return out;
 }
 
-/** `m.alter k f`. `V` is never nullable (leanto rejects nested `Option`). */
+/** `m.alter k f`, for a `V` that is not nullable. */
 export function mapAlter<K, V>(m: ReadonlyMap<K, V>, k: K, f: (v: V | null) => V | null): ReadonlyMap<K, V> {
   const v = f(m.has(k) ? (m.get(k) as V) : null);
   return v === null ? mapErase(m, k) : mapInsert(m, k, v);
+}
+
+/** `m[k]?` for a nullable `V`. */
+export function mapGetBoxed<K, V>(m: ReadonlyMap<K, V>, k: K): Some<V> | null {
+  return m.has(k) ? { some: m.get(k) as V } : null;
+}
+
+/** `m.alter k f` for a nullable `V`. */
+export function mapAlterBoxed<K, V>(
+  m: ReadonlyMap<K, V>,
+  k: K,
+  f: (v: Some<V> | null) => Some<V> | null,
+): ReadonlyMap<K, V> {
+  const v = f(mapGetBoxed(m, k));
+  return v === null ? mapErase(m, k) : mapInsert(m, k, v.some);
 }
 
 export function mapModify<K, V>(m: ReadonlyMap<K, V>, k: K, f: (v: V) => V): ReadonlyMap<K, V> {
@@ -682,23 +750,28 @@ export function listCodec<A>(a: Codec<A>): Codec<readonly A[]> {
   };
 }
 
-/** `Option α`: `null` for `none`; `some v` is `v`, or `{"some": v}` when
-`v`'s own encoding can be `null` (`Option (Option α)`, `Option Unit`). */
+/** `Option α` for an `α` whose encoding is never `null`: `null` for `none`,
+`v` for `some v`. A nullable `α` takes `boxedOptionCodec`. */
 export function optionCodec<A>(a: Codec<A>): Codec<A | null> {
-  if (a.nullable) {
-    return {
-      encode: (v) => v === null ? null : { some: a.encode(v) },
-      decode: (j, path = "$") => {
-        if (j === null) return null;
-        const o = decodeObject(j, path, `null or {"some": ...}`);
-        return decodeField(o, path, "some", a);
-      },
-      nullable: true,
-    };
-  }
+  if (a.nullable) throw new Error("optionCodec of a nullable codec: use boxedOptionCodec");
   return {
     encode: (v) => v === null ? null : a.encode(v),
     decode: (j, path = "$") => j === null ? null : a.decode(j, path),
+    nullable: true,
+  };
+}
+
+/** `Option α` for an `α` whose encoding can be `null` (`Option (Option α)`,
+`Option Unit`), whose values are boxed (`Some`): `null` for `none`,
+`{"some": v}` for `some v`. */
+export function boxedOptionCodec<A>(a: Codec<A>): Codec<Some<A> | null> {
+  return {
+    encode: (v) => v === null ? null : { some: a.encode(v.some) },
+    decode: (j, path = "$") => {
+      if (j === null) return null;
+      const o = decodeObject(j, path, `null or {"some": ...}`);
+      return { some: decodeField(o, path, "some", a) };
+    },
     nullable: true,
   };
 }

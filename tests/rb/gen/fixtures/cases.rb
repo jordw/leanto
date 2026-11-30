@@ -6,6 +6,7 @@ require_relative "../runtime"
 require_relative "../fixtures/bounded"
 require_relative "../fixtures/deep"
 require_relative "../fixtures/finite"
+require_relative "../fixtures/nested_option"
 require_relative "../fixtures/trees"
 require_relative "../leanto/impl"
 require_relative "../init/data/cast"
@@ -26,22 +27,22 @@ module Fixtures
 
     module_function
 
-    # Lean: `Fixtures.Cases.isClose` (Fixtures/Cases.lean:34)
+    # Lean: `Fixtures.Cases.isClose` (Fixtures/Cases.lean:36)
     def is_close(a)
       a == :close
     end
 
-    # Lean: `Fixtures.Cases.differ` (Fixtures/Cases.lean:35)
+    # Lean: `Fixtures.Cases.differ` (Fixtures/Cases.lean:37)
     def differ(a, b)
       a != b
     end
 
-    # Lean: `Fixtures.Cases.same` (Fixtures/Cases.lean:36)
+    # Lean: `Fixtures.Cases.same` (Fixtures/Cases.lean:38)
     def same(a, b)
       a == b
     end
 
-    # Lean: `Fixtures.Cases.action?` (Fixtures/Cases.lean:38)
+    # Lean: `Fixtures.Cases.action?` (Fixtures/Cases.lean:40)
     def action_(s)
       if s == "stop"
         :stop
@@ -58,7 +59,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Cases.joinPoints` (Fixtures/Cases.lean:49)
+    # Lean: `Fixtures.Cases.joinPoints` (Fixtures/Cases.lean:51)
     def join_points(o, m, x, credit)
       f = ->(_x2) { 0 }
       x5 = Init::Data::Int::Basic.inst_nat_cast_int()
@@ -112,7 +113,7 @@ module Fixtures
       jp2.(x - y6 + 1)
     end
 
-    # Lean: `Fixtures.Cases.showOpt` (Fixtures/Cases.lean:64)
+    # Lean: `Fixtures.Cases.showOpt` (Fixtures/Cases.lean:66)
     def show_opt(o)
       if o.nil?
         "none"
@@ -122,7 +123,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Cases.trees` (Fixtures/Cases.lean:69)
+    # Lean: `Fixtures.Cases.trees` (Fixtures/Cases.lean:71)
     def trees(w, arg)
       ns = Leanto::Rt.string_split_on(arg, ",").map(&->(x4) {
         x5 = Leanto::Impl.string_to_nat_(x4)
@@ -186,7 +187,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Cases.deep` (Fixtures/Cases.lean:97)
+    # Lean: `Fixtures.Cases.deep` (Fixtures/Cases.lean:99)
     def deep(which, n)
       x6 = (0...n).to_a
       xs = x6.map { |i| Leanto::Rt.nat_mod(i * 7919, 1000) }
@@ -214,10 +215,10 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Cases.run` (Fixtures/Cases.lean:115)
+    # Lean: `Fixtures.Cases.run` (Fixtures/Cases.lean:117)
     def run(which, arg)
-      f = ->(n) { n.to_s }
-      f2 = ->(_x2) { 0 }
+      f = ->(_x) { 0 }
+      f2 = ->(n) { n.to_s }
       x5 = Init::Data::ToString::Basic.inst_to_string_nat()
       f3 = ->(_x6) {
         x8 = which == "startsWith"
@@ -268,7 +269,7 @@ module Fixtures
             end
           end
         elsif which == "toNat?"
-          show_opt(Leanto::Rt.option_map(f, Leanto::Impl.string_to_nat_(arg)))
+          show_opt(Leanto::Rt.option_map(f2, Leanto::Impl.string_to_nat_(arg)))
         elsif which == "toInt?"
           show_opt(Leanto::Impl.string_to_int_(arg)&.then { |a| Init::Data::Int::Repr.int_repr(a) })
         elsif which == "isNat"
@@ -320,7 +321,7 @@ module Fixtures
                 jp2 = ->(y9) {
                   x76 = Leanto::Impl.string_to_int_(head4)
                   if x76.nil?
-                    y10 = f2.(nil)
+                    y10 = f.(nil)
                   else
                     val2 = x76
                     y10 = val2
@@ -339,7 +340,7 @@ module Fixtures
                   elsif which == "i53"
                     x87 = Leanto::Impl.string_to_int_(head3)
                     if x87.nil?
-                      return jp2.(f2.(nil))
+                      return jp2.(f.(nil))
                     else
                       val4 = x87
                       return jp2.(val4)
@@ -623,7 +624,22 @@ module Fixtures
               end
             end
           else
-            return f3.(x316)
+            if head15 == "nested"
+              if tail15.empty?
+                y28 = ["nested", *tail15]
+              else
+                head18 = tail15[0]
+                tail18 = tail15.drop(1)
+                if tail18.empty?
+                  return Fixtures::NestedOption.run_nested(head18, arg)
+                else
+                  y28 = ["nested", *tail15]
+                end
+              end
+            else
+              return f3.(x316)
+            end
+            return f3.(y28)
           end
           return f3.(y27)
         end

@@ -221,7 +221,9 @@ bugs, and four kinds of checks run on every change:
 - **Iterating a hash map in Lean's order**, which comes from Lean's hash
   table internals. Membership, insertion, set operations and so on all work.
 - **Some kinds of types:** types that depend on values other than `Fin n`
-  and `Vector α n`, and `Option (Option α)` in TypeScript, Ruby and Python.
+  and `Vector α n`. In TypeScript, Ruby and Python, `Option (Option α)`
+  works, but your own generic functions and types can't be used with an
+  `Option` as the type argument yet.
 - **JSON encoders and decoders** are generated for TypeScript and Rust only so far.
 
 The full list, with workarounds, is in

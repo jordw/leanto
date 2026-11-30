@@ -3,6 +3,7 @@ import * as rt from "../runtime.ts";
 import { type Lease, Lease_endsAt, Lease_live, i53Ops, n53Ops, totalMs } from "../Fixtures/Bounded.ts";
 import { addDigits, alternate, describe, doubleAll, evens, isort, joinWith, maxList, sumList, triangle } from "../Fixtures/Deep.ts";
 import { assocTest, at_, finAdd, finOps, sumFin, vec, vecMap, vecOps } from "../Fixtures/Finite.ts";
+import { runNested } from "../Fixtures/NestedOption.ts";
 import { Chain_down, Chain_sum, Even_count, Even_ofNat, Expr_chain, Expr_eval, Expr_render, Tree_depth, Tree_full, Tree_labels, Tree_mapLabels, Tree_path, Tree_render, Tree_size, type Value, Value_get_, Value_render, Value_sample, Value_sum } from "../Fixtures/Trees.ts";
 import { stringEndsWith, stringEndsWithChar, stringIsInt, stringIsNat, stringStartsWith, stringStartsWithChar, stringToInt_, stringToNat_ } from "../Leanto/Impl.ts";
 import { type NatCast, Nat_cast } from "../Init/Data/Cast.ts";
@@ -24,22 +25,22 @@ export interface Result {
   readonly paid: boolean;
 }
 
-/** Lean: `Fixtures.Cases.isClose` (Fixtures/Cases.lean:34) */
+/** Lean: `Fixtures.Cases.isClose` (Fixtures/Cases.lean:36) */
 export function isClose(a: Action): boolean {
   return a === "close";
 }
 
-/** Lean: `Fixtures.Cases.differ` (Fixtures/Cases.lean:35) */
+/** Lean: `Fixtures.Cases.differ` (Fixtures/Cases.lean:37) */
 export function differ(a: Action, b: Action): boolean {
   return a !== b;
 }
 
-/** Lean: `Fixtures.Cases.same` (Fixtures/Cases.lean:36) */
+/** Lean: `Fixtures.Cases.same` (Fixtures/Cases.lean:38) */
 export function same(a: Action, b: Action): boolean {
   return a === b;
 }
 
-/** Lean: `Fixtures.Cases.action?` (Fixtures/Cases.lean:38) */
+/** Lean: `Fixtures.Cases.action?` (Fixtures/Cases.lean:40) */
 export function action_(s: string): Action | null {
   if (s === "stop") {
     return "stop";
@@ -56,7 +57,7 @@ export function action_(s: string): Action | null {
   }
 }
 
-/** Lean: `Fixtures.Cases.joinPoints` (Fixtures/Cases.lean:49) */
+/** Lean: `Fixtures.Cases.joinPoints` (Fixtures/Cases.lean:51) */
 export function joinPoints(o: bigint | null, m: Mode, x: bigint, credit: bigint): readonly [Result, bigint] {
   const f = (_x2: undefined): bigint => 0n;
   const x5: NatCast<bigint> = instNatCastInt();
@@ -120,7 +121,7 @@ export function joinPoints(o: bigint | null, m: Mode, x: bigint, credit: bigint)
   return jp2(x - y6 + 1n);
 }
 
-/** Lean: `Fixtures.Cases.showOpt` (Fixtures/Cases.lean:64) */
+/** Lean: `Fixtures.Cases.showOpt` (Fixtures/Cases.lean:66) */
 export function showOpt(o: string | null): string {
   if (o === null) {
     return "none";
@@ -130,7 +131,7 @@ export function showOpt(o: string | null): string {
   }
 }
 
-/** Lean: `Fixtures.Cases.trees` (Fixtures/Cases.lean:69) */
+/** Lean: `Fixtures.Cases.trees` (Fixtures/Cases.lean:71) */
 export function trees(w: string, arg: string): string {
   const ns = rt.splitOn(arg, ",").map((x4: string): bigint => {
     const x5 = stringToNat_(x4);
@@ -197,7 +198,7 @@ export function trees(w: string, arg: string): string {
   }
 }
 
-/** Lean: `Fixtures.Cases.deep` (Fixtures/Cases.lean:97) */
+/** Lean: `Fixtures.Cases.deep` (Fixtures/Cases.lean:99) */
 export function deep(which: string, n: bigint): string {
   const x6 = rt.range(n);
   const xs = x6.map((i: bigint): bigint => rt.natMod(i * 7919n, 1000n));
@@ -225,10 +226,10 @@ export function deep(which: string, n: bigint): string {
   }
 }
 
-/** Lean: `Fixtures.Cases.run` (Fixtures/Cases.lean:115) */
+/** Lean: `Fixtures.Cases.run` (Fixtures/Cases.lean:117) */
 export function run(which: string, arg: string): string {
-  const f = (n: bigint): string => String(n);
-  const f2 = (_x2: undefined): bigint => 0n;
+  const f = (_x: undefined): bigint => 0n;
+  const f2 = (n: bigint): string => String(n);
   const x5: ToString<bigint> = instToStringNat();
   const f3 = (_x6: readonly string[]): string => {
     const x8 = which === "startsWith";
@@ -283,7 +284,7 @@ export function run(which: string, arg: string): string {
         }
       }
     } else if (which === "toNat?") {
-      return showOpt(rt.optionMap(f, stringToNat_(arg)));
+      return showOpt(rt.optionMap(f2, stringToNat_(arg)));
     } else if (which === "toInt?") {
       return showOpt(rt.optionMap((a: bigint): string => Int_repr(a), stringToInt_(arg)));
     } else if (which === "isNat") {
@@ -339,7 +340,7 @@ export function run(which: string, arg: string): string {
               let y10: bigint;
               const x76 = stringToInt_(head4);
               if (x76 === null) {
-                y10 = f2(undefined);
+                y10 = f(undefined);
               } else {
                 const val2 = x76;
                 y10 = val2;
@@ -359,7 +360,7 @@ export function run(which: string, arg: string): string {
               } else if (which === "i53") {
                 const x87 = stringToInt_(head3);
                 if (x87 === null) {
-                  return jp2(f2(undefined));
+                  return jp2(f(undefined));
                 } else {
                   const val4 = x87;
                   return jp2(val4);
@@ -659,7 +660,23 @@ export function run(which: string, arg: string): string {
           }
         }
       } else {
-        return f3(x316);
+        let y28: readonly string[];
+        if (head15 === "nested") {
+          if (tail15.length === 0) {
+            y28 = ["nested", ...tail15];
+          } else {
+            const head18 = tail15[0] as string;
+            const tail18 = tail15.slice(1);
+            if (tail18.length === 0) {
+              return runNested(head18, arg);
+            } else {
+              y28 = ["nested", ...tail15];
+            }
+          }
+        } else {
+          return f3(x316);
+        }
+        return f3(y28);
       }
       return f3(y27);
     }

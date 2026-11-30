@@ -14,6 +14,7 @@ src/fixtures/collections.rs
 src/fixtures/deep.rs
 src/fixtures/finite.rs
 src/fixtures/lib.rs
+src/fixtures/nested_option.rs
 src/fixtures/numbers.rs
 src/fixtures/regress.rs
 src/fixtures/semantics.rs

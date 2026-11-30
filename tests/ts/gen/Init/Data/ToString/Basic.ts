@@ -4,6 +4,11 @@ export interface ToString<A> {
   readonly toString: ((a0: A) => string);
 }
 
+/** Lean: `instToStringString` (Init/Data/ToString/Basic.lean:37) */
+export function instToStringString(): ToString<string> {
+  return { toString: (s: string): string => s };
+}
+
 /** Lean: `instToStringNat` (Init/Data/ToString/Basic.lean:60) */
 export function instToStringNat(): ToString<bigint> {
   return { toString: (n: bigint): string => String(n) };

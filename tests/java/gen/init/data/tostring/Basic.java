@@ -11,6 +11,11 @@ public final class Basic {
   /** Lean: `ToString` */
   public record ToString<A>(Function<A, String> toString_) {}
 
+  /** Lean: `instToStringString` (Init/Data/ToString/Basic.lean:37) */
+  public static ToString<String> instToStringString() {
+    return new ToString<>((String s) -> s);
+  }
+
   /** Lean: `instToStringNat` (Init/Data/ToString/Basic.lean:60) */
   public static ToString<BigInteger> instToStringNat() {
     return new ToString<>((BigInteger n) -> n.toString());

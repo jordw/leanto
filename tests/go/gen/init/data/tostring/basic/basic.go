@@ -12,6 +12,13 @@ type ToString[A any] struct {
 	ToString func(A) string
 }
 
+// InstToStringString is Lean's `instToStringString` (Init/Data/ToString/Basic.lean:37).
+func InstToStringString() ToString[string] {
+	return ToString[string]{ToString: func(s string) string {
+		return s
+	}}
+}
+
 // InstToStringNat is Lean's `instToStringNat` (Init/Data/ToString/Basic.lean:60).
 func InstToStringNat() ToString[rt.Nat] {
 	return ToString[rt.Nat]{ToString: func(n rt.Nat) string {

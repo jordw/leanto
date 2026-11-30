@@ -7,6 +7,7 @@ import (
 	"leanto.gen/fixtures/bounded"
 	"leanto.gen/fixtures/deep"
 	"leanto.gen/fixtures/finite"
+	"leanto.gen/fixtures/nestedoption"
 	"leanto.gen/fixtures/trees"
 	"leanto.gen/init/data/cast"
 	"leanto.gen/init/data/int/basic"
@@ -46,22 +47,22 @@ type Result struct {
 	Paid  bool
 }
 
-// IsClose is Lean's `Fixtures.Cases.isClose` (Fixtures/Cases.lean:34).
+// IsClose is Lean's `Fixtures.Cases.isClose` (Fixtures/Cases.lean:36).
 func IsClose(a Action) bool {
 	return a == ActionClose
 }
 
-// Differ is Lean's `Fixtures.Cases.differ` (Fixtures/Cases.lean:35).
+// Differ is Lean's `Fixtures.Cases.differ` (Fixtures/Cases.lean:37).
 func Differ(a Action, b Action) bool {
 	return a != b
 }
 
-// Same is Lean's `Fixtures.Cases.same` (Fixtures/Cases.lean:36).
+// Same is Lean's `Fixtures.Cases.same` (Fixtures/Cases.lean:38).
 func Same(a Action, b Action) bool {
 	return a == b
 }
 
-// Action2 is Lean's `Fixtures.Cases.action?` (Fixtures/Cases.lean:38).
+// Action2 is Lean's `Fixtures.Cases.action?` (Fixtures/Cases.lean:40).
 func Action2(s string) rt.Option[Action] {
 	if s == "stop" {
 		return rt.Some(ActionStop)
@@ -81,7 +82,7 @@ func Action2(s string) rt.Option[Action] {
 	return rt.None[Action]()
 }
 
-// JoinPoints is Lean's `Fixtures.Cases.joinPoints` (Fixtures/Cases.lean:49).
+// JoinPoints is Lean's `Fixtures.Cases.joinPoints` (Fixtures/Cases.lean:51).
 func JoinPoints(o rt.Option[rt.Nat], m Mode, x rt.Int, credit rt.Nat) rt.Pair[Result, rt.Nat] {
 	f := func(x2 rt.Unit) rt.Int {
 		return rt.IntOf(0)
@@ -141,7 +142,7 @@ func JoinPoints(o rt.Option[rt.Nat], m Mode, x rt.Int, credit rt.Nat) rt.Pair[Re
 	return jp2(x.Sub(y6).Add(rt.IntOf(1)))
 }
 
-// ShowOpt is Lean's `Fixtures.Cases.showOpt` (Fixtures/Cases.lean:64).
+// ShowOpt is Lean's `Fixtures.Cases.showOpt` (Fixtures/Cases.lean:66).
 func ShowOpt(o rt.Option[string]) string {
 	if o.IsNone() {
 		return "none"
@@ -150,7 +151,7 @@ func ShowOpt(o rt.Option[string]) string {
 	return "some " + val
 }
 
-// Trees is Lean's `Fixtures.Cases.trees` (Fixtures/Cases.lean:69).
+// Trees is Lean's `Fixtures.Cases.trees` (Fixtures/Cases.lean:71).
 func Trees(w string, arg string) string {
 	ns := rt.Map(rt.SplitOn(arg, ","), func(x4 string) rt.Nat {
 		x5 := impl.StringToNat(x4)
@@ -223,7 +224,7 @@ func Trees(w string, arg string) string {
 	return "unknown"
 }
 
-// Deep is Lean's `Fixtures.Cases.deep` (Fixtures/Cases.lean:97).
+// Deep is Lean's `Fixtures.Cases.deep` (Fixtures/Cases.lean:99).
 func Deep(which string, n rt.Nat) string {
 	x6 := rt.Range(n)
 	xs := rt.Map(x6, func(i rt.Nat) rt.Nat {
@@ -262,13 +263,13 @@ func Deep(which string, n rt.Nat) string {
 	return "unknown"
 }
 
-// Run is Lean's `Fixtures.Cases.run` (Fixtures/Cases.lean:115).
+// Run is Lean's `Fixtures.Cases.run` (Fixtures/Cases.lean:117).
 func Run(which string, arg string) string {
-	f := func(n rt.Nat) string {
-		return n.String()
-	}
-	f2 := func(x2 rt.Unit) rt.Int {
+	f := func(x rt.Unit) rt.Int {
 		return rt.IntOf(0)
+	}
+	f2 := func(n rt.Nat) string {
+		return n.String()
 	}
 	x5 := tostringbasic.InstToStringNat()
 	f3 := func(x6 []string) string {
@@ -321,7 +322,7 @@ func Run(which string, arg string) string {
 			return "bad arg"
 		}
 		if which == "toNat?" {
-			return ShowOpt(rt.OptionMap(impl.StringToNat(arg), f))
+			return ShowOpt(rt.OptionMap(impl.StringToNat(arg), f2))
 		}
 		if which == "toInt?" {
 			return ShowOpt(rt.OptionMap(impl.StringToInt(arg), func(a rt.Int) string {
@@ -380,7 +381,7 @@ func Run(which string, arg string) string {
 				var y10 rt.Int
 				x76 := impl.StringToInt(head4)
 				if x76.IsNone() {
-					y10 = f2(rt.Unit{})
+					y10 = f(rt.Unit{})
 				} else {
 					val2 := x76.Value()
 					y10 = val2
@@ -400,7 +401,7 @@ func Run(which string, arg string) string {
 				if which == "i53" {
 					x87 := impl.StringToInt(head3)
 					if x87.IsNone() {
-						return jp2(f2(rt.Unit{}))
+						return jp2(f(rt.Unit{}))
 					}
 					val4 := x87.Value()
 					return jp2(val4)
@@ -682,7 +683,22 @@ func Run(which string, arg string) string {
 				y27 = rt.Cons("trees", tail15)
 			}
 		} else {
-			return f3(x316)
+			var y28 []string
+			if head15 == "nested" {
+				if len(tail15) == 0 {
+					y28 = rt.Cons("nested", tail15)
+				} else {
+					head18 := tail15[0]
+					tail18 := tail15[1:]
+					if len(tail18) == 0 {
+						return nestedoption.RunNested(head18, arg)
+					}
+					y28 = rt.Cons("nested", tail15)
+				}
+			} else {
+				return f3(x316)
+			}
+			return f3(y28)
 		}
 		return f3(y27)
 	}

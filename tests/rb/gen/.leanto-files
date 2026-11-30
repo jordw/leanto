@@ -13,6 +13,7 @@ fixtures/collections.rb
 fixtures/deep.rb
 fixtures/finite.rb
 fixtures/lib.rb
+fixtures/nested_option.rb
 fixtures/numbers.rb
 fixtures/regress.rb
 fixtures/semantics.rb

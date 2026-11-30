@@ -44,6 +44,14 @@ def main : IO Unit := do
     ("trees.value", "6"), ("trees.expr", "0"), ("trees.expr", "1"), ("trees.expr", "2"),
     ("trees.expr", "300"), ("trees.even", "0"), ("trees.even", "1"), ("trees.even", "10"),
     ("trees.even", "150"), ("trees.chain", "0"), ("trees.chain", "200")]
-  let cases := (deep ++ parse ++ affixes ++ jps ++ enums ++ n53s ++ i53s ++ leases ++ fins ++ trees).map fun (w, a) =>
+  -- nested `Option`s: `x` is `none`, `-` is `some none` (`Fixtures.NestedOption`)
+  let opts := ["x", "-", "0", "5"]
+  let nested := opts.map ("nested.ops", ·) ++
+    opts.flatMap (fun a => opts.map fun b => ("nested.eq", s!"{a},{b}")) ++
+    ["t,0", "f,0", "t,2", "f,3"].map ("nested.unit", ·) ++
+    ["", "-", "3", "-,7,0", "0,-,9", "6,-", "2,4"].map ("nested.list", ·) ++
+    ["k0", "-,k0", "3,k0", "0,k0", "3,-,k1", "3,-,k2", "-,5,k1"].map ("nested.map", ·) ++
+    ["x,t", "-,f", "4,t"].map ("nested.slots", ·)
+  let cases := (deep ++ parse ++ affixes ++ jps ++ enums ++ n53s ++ i53s ++ leases ++ fins ++ trees ++ nested).map fun (w, a) =>
     Json.mkObj [("which", .str w), ("arg", .str a), ("result", .str (run w a))]
   IO.println (Json.arr cases.toArray).pretty

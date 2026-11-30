@@ -382,11 +382,25 @@ def typedPrimOf? (env : Environment) (n : Name) (args : Array (Arg .pure)) : Opt
   let some c := t.constName? | none
   if tys.contains c then some op else none
 
-/-- Primitives that build an `Option` of a type argument: instantiating one
-with a nullable type would collapse `some none` to `none`. (`map_get`, a typed
-primitive, needs no entry: lowering the map's type rejects an `Option`
-value type, since the result type `Option (Option v)` does not lower.) -/
-def optionPrims : List String := ["list_find", "list_head", "list_last", "option_map"]
+/-- Primitives with a `_boxed` variant, for when their type wraps a nullable
+type argument in `Option` (IR.lean, "Nested `Option`"). `Option.map` has
+`option_map_boxed_in`/`_out`/`_both` instead. -/
+def boxedPrims : List String :=
+  ["list_find", "list_head", "list_last", "option_get_d", "list_filter_map", "map_get", "map_alter"]
+
+/-- Primitives that only compare an `Option` with `none`, which is `null` boxed
+or not. -/
+def boxAgnosticPrims : List String := ["option_is_some", "option_is_none"]
+
+/-- The binders (0 = outermost) that `e` wraps in `Option` directly
+(`Option α`). `depth` counts the binders above `e`. -/
+partial def optionBVars (e : Expr) (depth : Nat := 0) (acc : List Nat := []) : List Nat :=
+  match e with
+  | .app (.const ``Option _) (.bvar k) => if k < depth then (depth - 1 - k) :: acc else acc
+  | .app f a => optionBVars a depth (optionBVars f depth acc)
+  | .forallE _ d b _ | .lam _ d b _ => optionBVars b (depth + 1) (optionBVars d depth acc)
+  | .mdata _ e => optionBVars e depth acc
+  | _ => acc
 
 /-- Effectful types, rejected in exported code (§3.6). -/
 def effectTypes : List Name :=
@@ -506,11 +520,6 @@ def isUserModule (env : Environment) (n : Name) : Bool :=
 
 /-! ## Types -/
 
-/-- Types whose values may be `null`/`undefined` in generated code, so that
-wrapping them in `Option` would collapse (`some none = none`). -/
-def nullable (e : Expr) : Bool :=
-  e.isAppOf ``Option || e.isConstOf ``Unit || e.isAppOf ``PUnit
-
 /-- The positions of the instance-implicit parameters of an inductive type
 (`structure Map (K V) [BEq K]`: position 2). -/
 def instParams (iv : InductiveVal) : List Nat := Id.run do
@@ -595,10 +604,7 @@ partial def lowerTy (fvars : Std.HashMap FVarId String) (bvars : List String) (e
     | ``List, #[a] => return .list (← go a)
     | ``Array, #[a] => return .array (← go a)
     | ``ByteArray, #[] => return .array (.uint 8)
-    | ``Option, #[a] =>
-      if nullable a then
-        throwError "`Option` of `{a}` is not supported yet: generated code represents `none` as `null`, so the nesting would collapse"
-      return .option (← go a)
+    | ``Option, #[a] => return .option (← go a)
     | ``Except, #[x, a] => return .except (← go x) (← go a)
     | ``Prod, #[a, b] => return .prod (← go a) (← go b)
     | ``Std.HashSet, #[k, _, _] =>
@@ -623,8 +629,44 @@ partial def lowerTy (fvars : Std.HashMap FVarId String) (bvars : List String) (e
       -- arguments for instance parameters (`[BEq K]`) are not part of the type
       let inst := instParams iv
       let args := as.toList.zipIdx.filterMap fun (a, i) => if inst.contains i then none else some a
-      return .named n (← args.mapM go)
+      let tys ← args.mapM go
+      -- a field `Option α` of a type instantiated with a nullable `α` would
+      -- be a boxed `Option` that generic code over the type does not box
+      for ((p, t), a) in ((← typeParams n).zip tys).zip args do
+        if t.nullable && (← optionParam n p) then
+          throwError "`{n}` with type argument `{a}` is not supported yet: a field of `{n}` wraps that type parameter in `Option`, which generic code does not box, so `some none` and `none` would be the same value"
+      return .named n tys
 where
+  typeParams (n : Name) : M (List String) := do
+    return match (← get).types[n]? with
+      | some { decl := .struct _ ps _, .. } | some { decl := .union _ ps _, .. } => ps
+      | _ => []
+  /-- Whether a field of user type `n` wraps type parameter `p` in `Option`,
+  directly or through another user type. -/
+  optionParam (n : Name) (p : String) (seen : List Name := []) : M Bool := do
+    let fields : List Field := match (← get).types[n]? with
+      | some { decl := .struct _ _ fs, .. } => fs
+      | some { decl := .union _ _ cs, .. } => cs.flatMap (·.fields)
+      | _ => []
+    for f in fields do
+      if ← wraps n p (n :: seen) f.ty then return true
+    return false
+  wraps (n : Name) (p : String) (seen : List Name) : Ty → M Bool
+    | .option (.var q) => return q == p
+    | .option t | .list t | .array t => wraps n p seen t
+    | .except a b | .prod a b | .map a b => do return (← wraps n p seen a) || (← wraps n p seen b)
+    | .fn as r => do
+      for a in r :: as do
+        if ← wraps n p seen a then return true
+      return false
+    | .named m ts => do
+      for t in ts do
+        if ← wraps n p seen t then return true
+      if seen.contains m then return false
+      for (q, t) in (← typeParams m).zip ts do
+        if t == .var p && (← optionParam m q seen) then return true
+      return false
+    | _ => return false
   /-- Lower the declaration of user type `n` once. -/
   ensureType (n : Name) : M Unit := do
     if (← get).types.contains n then return
@@ -802,6 +844,29 @@ def tyOf (id : FVarId) : FnM Ty := do
 def ty (e : Expr) : FnM Ty := do
   lowerTy (← get).tyVars [] e
 
+/-- Whether type argument `t` is nullable in TypeScript, Ruby and Python
+(`Ty.nullable`): an `Option` of it boxes its value. -/
+def nullableArg (t : Expr) : FnM Bool := do
+  try return (← ty t).nullable catch _ => return false
+
+/-- Primitive `op` for `n` applied to `args`, with a `_boxed` mark when the
+type of `n` wraps a nullable type argument in `Option` (IR.lean, "Nested
+`Option`"). -/
+def boxedOp (n : Name) (args : Array (Arg .pure)) (op : String) : FnM String := do
+  let some ci := (← getEnv).find? n | return op
+  let mut boxed := #[]
+  for i in (optionBVars ci.type).eraseDups do
+    if let some (.type t _) := args[i]? then
+      if ← nullableArg t then boxed := boxed.push (i, t)
+  let some (_, t) := boxed[0]? | return op
+  if boxAgnosticPrims.contains op then return op
+  if op == "option_map" then
+    let side := match boxed.any (·.1 == 0), boxed.any (·.1 == 1) with
+      | true, true => "both" | true, false => "in" | _, _ => "out"
+    return s!"option_map_boxed_{side}"
+  if boxedPrims.contains op then return op ++ "_boxed"
+  throwError "`{n}` with type argument `{t}` is not supported yet: its result would nest `Option`s"
+
 /-- Value arguments: drop type arguments, erased arguments and erased variables. -/
 def valueArgs (args : Array (Arg .pure)) : FnM (List IR.Expr) := do
   let mut out := #[]
@@ -969,7 +1034,10 @@ def lowerConst (n : Name) (args : Array (Arg .pure)) : FnM IR.Expr := do
   | ``List.nil => prim "list_nil"
   | ``List.cons => prim "list_cons"
   | ``Option.none => prim "option_none"
-  | ``Option.some => prim "option_some"
+  | ``Option.some =>
+    match (args[0]? : Option (Arg .pure)) with
+    | some (.type t _) => if ← nullableArg t then prim "option_some_boxed" else prim "option_some"
+    | _ => prim "option_some"
   | ``Prod.mk => prim "prod_mk"
   -- `⟨v, h⟩ : Fin n` is `v`; `⟨a, h⟩ : Vector α n` is `a`
   | ``Fin.mk | ``Vector.mk =>
@@ -1047,7 +1115,7 @@ def lowerConst (n : Name) (args : Array (Arg .pure)) : FnM IR.Expr := do
     return b
   | _ => do
   if let some op := typedPrimOf? env n args then
-    return ← tablePrim n args op
+    return ← tablePrim n args (← boxedOp n args op)
   if let some i := casts.lookup n then
     return ← applyConst n args fun vs => vs[i]?.getD (.lit .unit)
   -- `UInt8.toUInt32` and the other width conversions: through `Nat`
@@ -1055,12 +1123,7 @@ def lowerConst (n : Name) (args : Array (Arg .pure)) : FnM IR.Expr := do
   if let some (a, b) := uintConv? n then
     return ← applyConst n args fun vs => .prim s!"uint{b}_of_nat" [.prim s!"uint{a}_to_nat" vs]
   if let some op := primOf? n then
-    if optionPrims.contains op then
-      for a in args do
-        if let .type t _ := a then
-          if nullable t then
-            throwError "`{n}` with type argument `{t}` is not supported yet: the resulting `Option` would collapse (`some none = none`)"
-    return ← applyConst n args (.prim op)
+    return ← applyConst n args (.prim (← boxedOp n args op))
   if let some (_, op, withUnit) := setPrims.find? (·.1 == n) then
     let key := args[0]?.bind fun | .type t _ => some t | _ => none
     if let some k := key then
@@ -1107,8 +1170,8 @@ def lowerConst (n : Name) (args : Array (Arg .pure)) : FnM IR.Expr := do
   | some (.defnInfo _) | some (.opaqueInfo _) =>
     for a in args do
       if let .type t _ := a then
-        if nullable t then
-          throwError "calling `{n}` with type argument `{t}` is not supported yet: an `Option` inside generic code could collapse (`some none = none`)"
+        if ← nullableArg t then
+          throwError "calling `{n}` with type argument `{t}` is not supported yet: generic code does not box an `Option` of its type parameter, so `some none` and `none` would be the same value"
     ensureFn n (← read).self
     applyConst n args (.call n)
   | some (.inductInfo _) => throwError "types as values are not supported: `{n}`"

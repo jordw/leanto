@@ -16,6 +16,7 @@ fixtures/collections.py
 fixtures/deep.py
 fixtures/finite.py
 fixtures/lib.py
+fixtures/nested_option.py
 fixtures/numbers.py
 fixtures/regress.py
 fixtures/semantics.py

@@ -78,7 +78,9 @@ partial def codecOf : Ty → CM String
   | .char => return "rt.charCodec"
   | .unit => return "rt.unitCodec"
   | .list t | .array t => return s!"rt.listCodec({← codecOf t})"
-  | .option t => return s!"rt.optionCodec({← codecOf t})"
+  | .option t => do
+    if t.nullable then return s!"rt.boxedOptionCodec({← codecOf t})"
+    return s!"rt.optionCodec({← codecOf t})"
   | .except e a => return s!"rt.exceptCodec({← codecOf e}, {← codecOf a})"
   | .prod a b => return s!"rt.prodCodec({← codecOf a}, {← codecOf b})"
   | .map k .unit => return s!"rt.setCodec({← codecOf k})"

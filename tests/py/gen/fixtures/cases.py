@@ -9,6 +9,7 @@ from .. import leanto_rt as rt
 from ..fixtures.bounded import Lease, i53_ops, lease_ends_at, lease_live, n53_ops, total_ms
 from ..fixtures.deep import add_digits, alternate, describe, double_all, evens, isort, join_with, max_list, sum_list, triangle
 from ..fixtures.finite import assoc_test, at_, fin_add, fin_ops, sum_fin, vec, vec_map, vec_ops
+from ..fixtures.nested_option import run_nested
 from ..fixtures.trees import chain_down, chain_sum, even_count, even_of_nat, expr_chain, expr_eval, expr_render, tree_depth, tree_full, tree_labels, tree_map_labels, tree_path, tree_render, tree_size, value_get_, value_render, value_sample, value_sum
 from ..init.data.cast import NatCast, nat_cast
 from ..init.data.int.basic import inst_nat_cast_int
@@ -35,22 +36,22 @@ class Result:
 
 
 def is_close(a: Action) -> bool:
-    """Lean: `Fixtures.Cases.isClose` (Fixtures/Cases.lean:34)."""
+    """Lean: `Fixtures.Cases.isClose` (Fixtures/Cases.lean:36)."""
     return a == "close"
 
 
 def differ(a: Action, b: Action) -> bool:
-    """Lean: `Fixtures.Cases.differ` (Fixtures/Cases.lean:35)."""
+    """Lean: `Fixtures.Cases.differ` (Fixtures/Cases.lean:37)."""
     return a != b
 
 
 def same(a: Action, b: Action) -> bool:
-    """Lean: `Fixtures.Cases.same` (Fixtures/Cases.lean:36)."""
+    """Lean: `Fixtures.Cases.same` (Fixtures/Cases.lean:38)."""
     return a == b
 
 
 def action_(s: str) -> Action | None:
-    """Lean: `Fixtures.Cases.action?` (Fixtures/Cases.lean:38)."""
+    """Lean: `Fixtures.Cases.action?` (Fixtures/Cases.lean:40)."""
     if s == "stop":
         return "stop"
     elif s == "wake":
@@ -66,7 +67,7 @@ def action_(s: str) -> Action | None:
 
 
 def join_points(o: int | None, m: Mode, x: int, credit: int) -> tuple[Result, int]:
-    """Lean: `Fixtures.Cases.joinPoints` (Fixtures/Cases.lean:49)."""
+    """Lean: `Fixtures.Cases.joinPoints` (Fixtures/Cases.lean:51)."""
     def f(x2: None) -> int:
         return 0
     x5: NatCast[int] = inst_nat_cast_int()
@@ -115,7 +116,7 @@ def join_points(o: int | None, m: Mode, x: int, credit: int) -> tuple[Result, in
 
 
 def show_opt(o: str | None) -> str:
-    """Lean: `Fixtures.Cases.showOpt` (Fixtures/Cases.lean:64)."""
+    """Lean: `Fixtures.Cases.showOpt` (Fixtures/Cases.lean:66)."""
     if o is None:
         return "none"
     else:
@@ -124,7 +125,7 @@ def show_opt(o: str | None) -> str:
 
 
 def trees(w: str, arg: str) -> str:
-    """Lean: `Fixtures.Cases.trees` (Fixtures/Cases.lean:69)."""
+    """Lean: `Fixtures.Cases.trees` (Fixtures/Cases.lean:71)."""
     def _f(x4: str) -> int:
         x5 = string_to_nat_(x4)
         if x5 is None:
@@ -185,7 +186,7 @@ def trees(w: str, arg: str) -> str:
 
 
 def deep(which: str, n: int) -> str:
-    """Lean: `Fixtures.Cases.deep` (Fixtures/Cases.lean:97)."""
+    """Lean: `Fixtures.Cases.deep` (Fixtures/Cases.lean:99)."""
     x6 = tuple(range(n))
     xs = tuple(rt.nat_mod(i * 7919, 1000) for i in x6)
     if which == "sumList":
@@ -212,11 +213,11 @@ def deep(which: str, n: int) -> str:
 
 
 def run(which: str, arg: str) -> str:
-    """Lean: `Fixtures.Cases.run` (Fixtures/Cases.lean:115)."""
-    def f(n: int) -> str:
-        return str(n)
-    def f2(x2: None) -> int:
+    """Lean: `Fixtures.Cases.run` (Fixtures/Cases.lean:117)."""
+    def f(x: None) -> int:
         return 0
+    def f2(n: int) -> str:
+        return str(n)
     x5: ToString[int] = inst_to_string_nat()
     def f3(x6: tuple[str, ...]) -> str:
         x8 = which == "startsWith"
@@ -263,7 +264,7 @@ def run(which: str, arg: str) -> str:
                     else:
                         return "bad arg"
         elif which == "toNat?":
-            return show_opt(rt.option_map(f, string_to_nat_(arg)))
+            return show_opt(rt.option_map(f2, string_to_nat_(arg)))
         elif which == "toInt?":
             return show_opt(rt.option_map(int_repr, string_to_int_(arg)))
         elif which == "isNat":
@@ -313,7 +314,7 @@ def run(which: str, arg: str) -> str:
                             y10: int
                             x76 = string_to_int_(head4)
                             if x76 is None:
-                                y10 = f2(None)
+                                y10 = f(None)
                             else:
                                 val2 = x76
                                 y10 = val2
@@ -330,7 +331,7 @@ def run(which: str, arg: str) -> str:
                             elif which == "i53":
                                 x87 = string_to_int_(head3)
                                 if x87 is None:
-                                    return jp2(f2(None))
+                                    return jp2(f(None))
                                 else:
                                     val4 = x87
                                     return jp2(val4)
@@ -584,6 +585,19 @@ def run(which: str, arg: str) -> str:
                     else:
                         y27 = rt.list_cons("trees", tail15)
             else:
-                return f3(x316)
+                y28: tuple[str, ...]
+                if head15 == "nested":
+                    if len(tail15) == 0:
+                        y28 = rt.list_cons("nested", tail15)
+                    else:
+                        head18 = tail15[0]
+                        tail18 = tail15[1:]
+                        if len(tail18) == 0:
+                            return run_nested(head18, arg)
+                        else:
+                            y28 = rt.list_cons("nested", tail15)
+                else:
+                    return f3(x316)
+                return f3(y28)
             return f3(y27)
         return f3(y26)

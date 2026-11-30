@@ -13,6 +13,7 @@ fixtures/Collections.java
 fixtures/Deep.java
 fixtures/Finite.java
 fixtures/Lib.java
+fixtures/NestedOption.java
 fixtures/Numbers.java
 fixtures/Regress.java
 fixtures/Semantics.java
