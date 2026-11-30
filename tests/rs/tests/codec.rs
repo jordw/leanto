@@ -21,7 +21,7 @@ use fixtures::fixtures::regress::{self, Labeled, Wide, bump_a, labeled_codec, mk
 use fixtures::fixtures::semantics::{self, Color, Suit, color_codec, suit_codec};
 use fixtures::fixtures::trees;
 use fixtures::fixtures::spike::{Pair, Shape, pair_codec, pos_nat_codec, pos_nat_one, shape_codec, swap};
-use fixtures::init::data::ord::basic::ordering_codec;
+use fixtures::lean::ordering_codec;
 use fixtures::rt::{self, Codec, DecodeError, Int, List, Map, Nat};
 use leanto_rs_tests::{int, nat, nats, s, vectors};
 

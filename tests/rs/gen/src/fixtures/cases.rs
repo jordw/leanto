@@ -2,20 +2,13 @@
 
 use std::sync::Arc;
 use crate::rt::{self, Int, List, Map, Nat, i53_of_int, n53_of_nat};
+use crate::lean::{inst_nat_cast_int, inst_to_string_nat, int_repr, leanto_impl_string_ends_with, leanto_impl_string_ends_with_char, leanto_impl_string_is_int, leanto_impl_string_is_nat, leanto_impl_string_starts_with, leanto_impl_string_starts_with_char, leanto_impl_string_to_int_, leanto_impl_string_to_nat_, list_get_last_d, list_to_string, nat_cast, vector_size};
 use crate::fixtures::bounded::{Lease, i53_ops, lease_ends_at, lease_live, n53_ops, total_ms};
 use crate::fixtures::deep::{add_digits, alternate, describe, double_all, evens, isort, join_with, max_list, sum_list, triangle};
 use crate::fixtures::finite::{assoc_test, at_, fin_add, fin_ops, sum_fin, vec, vec_map, vec_ops};
 use crate::fixtures::nested_option::run_nested;
 use crate::fixtures::strs::run_strs;
 use crate::fixtures::trees::{chain_down, chain_sum, even_count, even_of_nat, expr_chain, expr_eval, expr_render, tree_depth, tree_full, tree_labels, tree_map_labels, tree_path, tree_render, tree_size, value_get_, value_render, value_sample, value_sum};
-use crate::leanto::impl_::{string_ends_with, string_ends_with_char, string_is_int, string_is_nat, string_starts_with, string_starts_with_char, string_to_int_, string_to_nat_};
-use crate::init::data::cast::nat_cast;
-use crate::init::data::int::basic::inst_nat_cast_int;
-use crate::init::data::int::repr::int_repr;
-use crate::init::data::list::basic::list_get_last_d;
-use crate::init::data::to_string::basic::inst_to_string_nat;
-use crate::init::data::to_string::extra::list_to_string;
-use crate::init::data::vector::basic::vector_size;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Mode {
@@ -224,7 +217,7 @@ pub fn show_opt(o: Option<String>) -> String {
 /// Lean: `Fixtures.Cases.trees` (Fixtures/Cases.lean:73)
 pub fn trees(w: String, arg: String) -> String {
     let ns = rt::str_split_on(&arg, &String::from(",")).map(|x4| {
-        let x5 = string_to_nat_(x4);
+        let x5 = leanto_impl_string_to_nat_(x4);
         x5.unwrap_or(Nat::from(0))
     });
     let a = ns.head_d(Nat::from(0));
@@ -288,18 +281,22 @@ pub fn run(which: String, arg: String) -> String {
                     if tail2.is_empty() {
                         let c = rt::str_chars(&head2).head_d(' ');
                         let x20 = x8;
-                        let y2 = if x20 { string_starts_with(head.clone(), head2) } else { string_ends_with(head.clone(), head2) };
-                        let y3 = if x20 { string_starts_with_char(head, c) } else { string_ends_with_char(head, c) };
+                        let y2 = if x20 { leanto_impl_string_starts_with(head.clone(), head2) } else { leanto_impl_string_ends_with(head.clone(), head2) };
+                        let y3 = if x20 { leanto_impl_string_starts_with_char(head, c) } else { leanto_impl_string_ends_with_char(head, c) };
                         let y4 = if y2 { String::from("true") } else { String::from("false") };
                         let x28 = y4 + " char=";
                         if y3 { x28 + "true" } else { x28 + "false" }
                     } else { String::from("bad arg") }
                 }
             }
-        } else if which == "toNat?" { show_opt(string_to_nat_(arg.clone()).map(f.as_ref())) } else if which == "toInt?" { show_opt(string_to_int_(arg.clone()).map(int_repr)) } else if which == "isNat" {
-            if string_is_nat(arg.clone()) { String::from("true") } else { String::from("false") }
+        } else if which == "toNat?" {
+            show_opt(leanto_impl_string_to_nat_(arg.clone()).map(f.as_ref()))
+        } else if which == "toInt?" {
+            show_opt(leanto_impl_string_to_int_(arg.clone()).map(int_repr))
+        } else if which == "isNat" {
+            if leanto_impl_string_is_nat(arg.clone()) { String::from("true") } else { String::from("false") }
         } else if which == "isInt" {
-            if string_is_int(arg.clone()) { String::from("true") } else { String::from("false") }
+            if leanto_impl_string_is_int(arg.clone()) { String::from("true") } else { String::from("false") }
         } else {
             let x60 = which == "n53";
             let y6 = if x60 { x60 } else { which == "i53" };
@@ -313,37 +310,37 @@ pub fn run(which: String, arg: String) -> String {
                         let head4 = tail3[0].clone();
                         let tail4 = tail3.skip(1);
                         let jp = |y7: Nat| {
-                            let x71 = string_to_nat_(head4.clone());
+                            let x71 = leanto_impl_string_to_nat_(head4.clone());
                             let y8 = x71.unwrap_or(Nat::from(0));
                             n53_ops(n53_of_nat(&y7), n53_of_nat(&y8))
                         };
                         let jp2 = |y9: Int| {
-                            let x76 = string_to_int_(head4.clone());
+                            let x76 = leanto_impl_string_to_int_(head4.clone());
                             let y10 = x76.unwrap_or(f2(()));
                             i53_ops(i53_of_int(&y9), i53_of_int(&y10))
                         };
                         let y11 = if tail4.is_empty() {
                             if x60 {
-                                let x82 = string_to_nat_(head3);
+                                let x82 = leanto_impl_string_to_nat_(head3);
                                 match x82 {
                                     None => return jp(Nat::from(0)),
                                     Some(val3) => return jp(val3),
                                 }
                             } else if which == "i53" {
-                                let x87 = string_to_int_(head3);
+                                let x87 = leanto_impl_string_to_int_(head3);
                                 match x87 {
                                     None => return jp2(f2(())),
                                     Some(val4) => return jp2(val4),
                                 }
                             } else {
-                                let x90 = string_to_int_(head3);
+                                let x90 = leanto_impl_string_to_int_(head3);
                                 x90.unwrap_or(Int::from(0))
                             }
                         } else {
                             return String::from("bad arg");
                         };
                         let x94 = i53_of_int(&y11);
-                        let x95 = string_to_nat_(head4);
+                        let x95 = leanto_impl_string_to_nat_(head4);
                         let y12 = x95.unwrap_or(Nat::from(0));
                         let x97 = n53_of_nat(&y12);
                         let l = Lease { lease_from: x94, lease_ms: x97 };
@@ -363,12 +360,12 @@ pub fn run(which: String, arg: String) -> String {
                         let head6 = tail5[0].clone();
                         let tail6 = tail5.skip(1);
                         let y15 = if tail6.is_empty() {
-                            let x142 = string_to_nat_(head5);
+                            let x142 = leanto_impl_string_to_nat_(head5);
                             x142.unwrap_or(Nat::from(0))
                         } else {
                             return String::from("bad arg");
                         };
-                        let x145 = string_to_nat_(head6);
+                        let x145 = leanto_impl_string_to_nat_(head6);
                         let y16 = x145.unwrap_or(Nat::from(0));
                         let a7 = &y15 % 7;
                         let b7 = &y16 % 7;
@@ -387,12 +384,12 @@ pub fn run(which: String, arg: String) -> String {
                 }
             } else if which == "finIdx" {
                 let xs = List::new().push(String::from("zero")).push(String::from("one")).push(String::from("two")).push(String::from("three"));
-                let x193 = string_to_nat_(arg.clone());
+                let x193 = leanto_impl_string_to_nat_(arg.clone());
                 let y18 = x193.unwrap_or(Nat::from(0));
                 let i = y18 % xs.length();
                 at_(xs, i)
             } else if which == "vec" {
-                let x202 = string_to_nat_(arg.clone());
+                let x202 = leanto_impl_string_to_nat_(arg.clone());
                 let y19 = x202.unwrap_or(Nat::from(0));
                 let i2 = y19 % 3;
                 let x206 = vec_ops(vec(), i2);
@@ -457,11 +454,11 @@ pub fn run(which: String, arg: String) -> String {
                                 let tail14 = tail13.skip(1);
                                 if tail14.is_empty() {
                                     let y22 = if head12 == "a" { Mode::A } else { Mode::B };
-                                    let x283 = string_to_int_(head13);
+                                    let x283 = leanto_impl_string_to_int_(head13);
                                     let y23 = x283.unwrap_or(Int::from(0));
-                                    let x286 = string_to_nat_(head14);
+                                    let x286 = leanto_impl_string_to_nat_(head14);
                                     let y24 = x286.unwrap_or(Nat::from(0));
-                                    let x288 = join_points(string_to_nat_(head11), y22, y23, y24);
+                                    let x288 = join_points(leanto_impl_string_to_nat_(head11), y22, y23, y24);
                                     let fst5 = x288.0.clone();
                                     let snd5 = x288.1;
                                     let y25 = if fst5.paid { String::from("true") } else { String::from("false") };
@@ -486,7 +483,7 @@ pub fn run(which: String, arg: String) -> String {
                 let head16 = tail15[0].clone();
                 let tail16 = tail15.clone().skip(1);
                 if tail16.is_empty() {
-                    let x321 = string_to_nat_(arg);
+                    let x321 = leanto_impl_string_to_nat_(arg);
                     match x321 {
                         None => return deep(head16, Nat::from(0)),
                         Some(val16) => return deep(head16, val16),

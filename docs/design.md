@@ -560,7 +560,7 @@ Leanto.lean, Leanto/              the library
                                   leanto is compiled and against a host's
                                   lean-toolchain), finding a host project's
                                   build output (--root, lake-manifest.json)
-  Attr.lean                       @[leanto] tag attribute + exportedDecls
+  Attr.lean                       @[leanto] / @[leanto private] attribute + exportedDecls
   Lcnf.lean                       LCNF input (toDecl + early passes), dump-lcnf
   IR.lean                         Core IR, JSON, temp inlining, name
                                   disambiguation for renaming backends
@@ -654,7 +654,8 @@ docs/design.md, docs/findings.md  this file; the dated findings log
 - Python: `leanto gen <Module> --to py --out <dir>` writes a package; import
   it as e.g. `gen.examples.billing`, `gen.fixtures.spike`.
 - Rust: `leanto gen <Module> --to rs --out <dir>` writes a Cargo crate
-  (`Cargo.toml`, `src/lib.rs` with one module per Lean module, `src/rt.rs`).
+  (`Cargo.toml`, `src/lib.rs` with one module per Lean module and one, `lean`,
+for Lean's library, `src/rt.rs`).
   Rust builds go to `.lake/rs-target`; the crates.io registry is cached in the
   `leanto-cargo-registry` volume, and `tests/rs/Cargo.lock` pins the
   dependencies.

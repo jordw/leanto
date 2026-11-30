@@ -4,11 +4,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from .. import leanto_rt as rt
-from ..init.core import inst_b_eq_option_beq
-from ..init.data.to_string.basic import inst_to_string_string
-from ..init.data.to_string.extra import list_to_string
-from ..init.prelude import inst_b_eq_of_decidable_eq
-from ..leanto.impl import string_to_nat_
+from ..lean import inst_b_eq_of_decidable_eq, inst_b_eq_option_beq, inst_to_string_string, leanto_impl_string_to_nat_, list_to_string
+
+__all__: list[str] = ["Slots", "describe_slots", "list_ops", "map_ops", "mk_slots", "nested_eq", "nested_ops", "parse_nested", "run_nested", "show_nested", "slots_codec", "unit_ops"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -18,12 +16,12 @@ class Slots:
     values: tuple[rt.Some[str | None] | None, ...]
 
 
-def parse_opt(s: str) -> int | None:
+def _parse_opt(s: str) -> int | None:
     """Lean: `Fixtures.NestedOption.parseOpt` (Fixtures/NestedOption.lean:15)."""
     if s == "-":
         return None
     else:
-        return string_to_nat_(s)
+        return leanto_impl_string_to_nat_(s)
 
 
 def parse_nested(s: str) -> rt.Some[int | None] | None:
@@ -31,10 +29,10 @@ def parse_nested(s: str) -> rt.Some[int | None] | None:
     if s == "x":
         return None
     else:
-        return rt.Some(parse_opt(s))
+        return rt.Some(_parse_opt(s))
 
 
-def show_opt(x: int | None) -> str:
+def _show_opt(x: int | None) -> str:
     """Lean: `Fixtures.NestedOption.showOpt` (Fixtures/NestedOption.lean:21)."""
     if x is None:
         return "-"
@@ -49,10 +47,10 @@ def show_nested(x: rt.Some[int | None] | None) -> str:
         return "none"
     else:
         val = x.value
-        return "some " + show_opt(val)
+        return "some " + _show_opt(val)
 
 
-def show_unit(x: rt.Some[None] | None) -> str:
+def _show_unit(x: rt.Some[None] | None) -> str:
     """Lean: `Fixtures.NestedOption.showUnit` (Fixtures/NestedOption.lean:29)."""
     if x is None:
         return "none"
@@ -97,7 +95,7 @@ def nested_ops(o: rt.Some[int | None] | None) -> str:
                     y8 = "true"
                 else:
                     y8 = "false"
-                return "show=" + show_nested(o) + " getD=" + show_opt(y) + " isSome=" + y7 + " isNone=" + y8 + " map=" + show_nested(y2) + " mapOut=" + show_opt(y3) + " mapIn=" + show_nested(y4) + " bind=" + show_opt(y5) + " join=" + show_opt(y6)
+                return "show=" + show_nested(o) + " getD=" + _show_opt(y) + " isSome=" + y7 + " isNone=" + y8 + " map=" + show_nested(y2) + " mapOut=" + _show_opt(y3) + " mapIn=" + show_nested(y4) + " bind=" + _show_opt(y5) + " join=" + _show_opt(y6)
             if o is not None:
                 val7 = o.value
                 if val7 is not None:
@@ -165,7 +163,7 @@ def unit_ops(b: bool, xs: tuple[None, ...]) -> str:
         y = rt.Some(None)
     else:
         y = None
-    x31 = "guard=" + show_unit(y) + " head=" + show_unit(rt.list_head_boxed(xs)) + " last=" + show_unit(rt.list_last_boxed(xs)) + " find=" + show_unit(rt.list_find_boxed(lambda x2: True, xs)) + " getD=" + "true" + " isSome="
+    x31 = "guard=" + _show_unit(y) + " head=" + _show_unit(rt.list_head_boxed(xs)) + " last=" + _show_unit(rt.list_last_boxed(xs)) + " find=" + _show_unit(rt.list_find_boxed(lambda x2: True, xs)) + " getD=" + "true" + " isSome="
     if y is not None:
         return x31 + "true"
     else:
@@ -192,7 +190,7 @@ def list_ops(xs: tuple[int | None, ...]) -> str:
         else:
             return rt.Some(rt.option_map(f3, o2))
     fm = rt.list_filter_map_boxed(_f2, xs)
-    return "head=" + show_nested(rt.list_head_boxed(xs)) + " last=" + show_nested(rt.list_last_boxed(xs)) + " findNone=" + show_nested(first_none) + " findBig=" + show_nested(first_big) + " filterMap=" + list_to_string(inst_to_string_string(), tuple(show_opt(a2) for a2 in fm)) + " arrayBack=" + show_nested(rt.list_last_boxed(xs))
+    return "head=" + show_nested(rt.list_head_boxed(xs)) + " last=" + show_nested(rt.list_last_boxed(xs)) + " findNone=" + show_nested(first_none) + " findBig=" + show_nested(first_big) + " filterMap=" + list_to_string(inst_to_string_string(), tuple(_show_opt(a2) for a2 in fm)) + " arrayBack=" + show_nested(rt.list_last_boxed(xs))
 
 
 def map_ops(entries: tuple[tuple[str, int | None], ...], k: str) -> str:
@@ -217,7 +215,7 @@ def map_ops(entries: tuple[tuple[str, int | None], ...], k: str) -> str:
         y = "true"
     else:
         y = "false"
-    return "get=" + show_nested(rt.map_get_boxed(m, k)) + " get?=" + show_nested(rt.map_get_boxed(m, k)) + " getD=" + show_opt(rt.map_get_d(m, k, 7)) + " contains=" + y + " alter=" + show_nested(rt.map_get_boxed(bumped, k)) + " size=" + str(len(bumped))
+    return "get=" + show_nested(rt.map_get_boxed(m, k)) + " get?=" + show_nested(rt.map_get_boxed(m, k)) + " getD=" + _show_opt(rt.map_get_d(m, k, 7)) + " contains=" + y + " alter=" + show_nested(rt.map_get_boxed(bumped, k)) + " size=" + str(len(bumped))
 
 
 def mk_slots(o: rt.Some[int | None] | None, b: bool) -> Slots:
@@ -232,7 +230,7 @@ def mk_slots(o: rt.Some[int | None] | None, b: bool) -> Slots:
 
 def describe_slots(s: Slots) -> str:
     """Lean: `Fixtures.NestedOption.describeSlots` (Fixtures/NestedOption.lean:83)."""
-    return show_nested(s.nested) + " " + show_unit(s.unit) + " " + str(len(s.values))
+    return show_nested(s.nested) + " " + _show_unit(s.unit) + " " + str(len(s.values))
 
 
 def run_nested(w: str, arg: str) -> str:
@@ -269,7 +267,7 @@ def run_nested(w: str, arg: str) -> str:
             else:
                 head4 = tail3[0]
                 y: int
-                x32 = string_to_nat_(head4)
+                x32 = leanto_impl_string_to_nat_(head4)
                 if x32 is None:
                     y = 0
                 else:
@@ -280,13 +278,13 @@ def run_nested(w: str, arg: str) -> str:
         if arg == "":
             return list_ops(())
         else:
-            return list_ops(tuple(parse_opt(s) for s in items))
+            return list_ops(tuple(_parse_opt(s) for s in items))
     elif w == "map":
         vs = items[:rt.nat_sub(len(items), 1)]
         def _f(x: tuple[str, int]) -> tuple[str, int | None]:
             fst = x[0]
             snd = x[1]
-            return ("k" + str(snd), parse_opt(fst))
+            return ("k" + str(snd), _parse_opt(fst))
         x55 = tuple(map(_f, rt.list_zip_idx(vs, 0)))
         x56 = items[-1] if items else None
         if x56 is None:

@@ -31,6 +31,8 @@ structure Ctx where
   ind : Nat := 0
   symbols : Std.HashMap Name Symbol
   types : Std.HashMap Name TypeDecl
+  /-- The module's visibility (`IR.Module.hidden`, `shared`). -/
+  mod : Module := default
 
 structure St where
   imports : Std.HashMap Name (Array String) := {}
@@ -639,19 +641,30 @@ end
 def typeParams (ps : List String) : String :=
   if ps.isEmpty then "" else s!"<{", ".intercalate (ps.map typeVar)}>"
 
+/-- `export`, or for a declaration host code does not see, nothing (used
+only in its own file) or `/** @internal */ export` (another generated module
+uses it). Types are erased, so a hidden one is always exported as internal:
+some are named only by the code of other files' signatures. -/
+def exportKw (n : Name) (isType : Bool := false) : PM String := do
+  let m := (← read).mod
+  if !m.isHidden n then return "export "
+  if m.isLocal n && !isType then return ""
+  return "/** @internal */ export "
+
 def typeDecl (d : TypeDecl) : PM String := do
   let name ← useSymbol d.name
+  let exp ← exportKw d.name (isType := true)
   let fields (fs : List Field) : PM (List String) := fs.mapM fun f => return s!"readonly {fieldId f.name}: {← ty f.ty}"
   match d with
   | .struct _ ps fs =>
     let lines ← fields fs
-    return s!"export interface {name}{typeParams ps} \{\n{String.join (lines.map (s!"  {·};\n"))}}\n"
-  | .enum _ cs => return s!"export type {name} = {" | ".intercalate (cs.map jsonString)};\n"
+    return s!"{exp}interface {name}{typeParams ps} \{\n{String.join (lines.map (s!"  {·};\n"))}}\n"
+  | .enum _ cs => return s!"{exp}type {name} = {" | ".intercalate (cs.map jsonString)};\n"
   | .union _ ps cs =>
     let alts ← cs.mapM fun c => do
       let fs ← fields c.fields
       return s!"  | \{ {"; ".intercalate (s!"readonly tag: {jsonString c.name}" :: fs)} }"
-    return s!"export type {name}{typeParams ps} =\n{"\n".intercalate alts};\n"
+    return s!"{exp}type {name}{typeParams ps} =\n{"\n".intercalate alts};\n"
 
 def fnDecl (f : FnDecl) : PM String := do
   -- locals print as they are (Lower already keeps them clear of keywords),
@@ -665,8 +678,7 @@ def fnDecl (f : FnDecl) : PM String := do
   let src := match f.source with
     | some l => s!" ({l.file}:{l.line})"
     | none => ""
-  -- every function is exported: other generated modules may call it
-  let exp := "export "
+  let exp ← exportKw f.name
   return s!"/** Lean: `{f.name}`{src} */\n{exp}function {name}{typeParams f.typeParams}({", ".intercalate ps}): {← ty f.ret} \{\n{← block f.body 1}}\n"
 
 /-- Print one module. -/
@@ -675,7 +687,7 @@ def printModule (m : Module) (symbols : Std.HashMap Name Symbol) (types : Std.Ha
     let ts ← m.types.mapM typeDecl
     let fs ← m.fns.mapM fnDecl
     return "\n".intercalate (ts ++ fs)
-  let (body, st) := (body.run { module := m.name, symbols, types }).run {}
+  let (body, st) := (body.run { module := m.name, symbols, types, mod := m }).run {}
   let rtImport := if st.usesRt then [s!"import * as rt from \"{relImport m.name "runtime.ts"}\";"] else []
   let imports := st.imports.toList.toArray.qsort (fun a b => a.1.lt b.1) |>.toList.map fun (mod, ids) =>
     let key (i : String) := if i.startsWith "type " then i.drop 5 |>.toString else i

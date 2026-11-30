@@ -2,8 +2,7 @@
 
 use std::sync::Arc;
 use crate::rt::{List, Nat};
-use crate::init::core::bne;
-use crate::init::prelude::{BEq, Inhabited};
+use crate::lean::{BEq, Inhabited, bne};
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Ballot {
@@ -530,22 +529,22 @@ impl Config {
 }
 
 /// Lean: `Examples.Paxos.instInhabitedBallot.default`
-pub fn inst_inhabited_ballot_default() -> Ballot {
+pub(crate) fn inst_inhabited_ballot_default() -> Ballot {
     Ballot { round: Nat::from(0), node: Nat::from(0) }
 }
 
 /// Lean: `Examples.Paxos.instInhabitedMsg.default`
-pub fn inst_inhabited_msg_default() -> Msg {
+pub(crate) fn inst_inhabited_msg_default() -> Msg {
     Msg::Prepare { b: inst_inhabited_ballot_default() }
 }
 
 /// Lean: `Examples.Paxos.instInhabitedPacket.default`
-pub fn inst_inhabited_packet_default() -> Packet {
+pub(crate) fn inst_inhabited_packet_default() -> Packet {
     Packet { src: Nat::from(0), dst: Nat::from(0), msg: inst_inhabited_msg_default() }
 }
 
 /// Lean: `List.forIn'.loop._at_.Examples.Paxos.Cluster.init.spec_1` (Examples/Paxos.lean:200)
-pub fn cluster_init_for_in_loop(_as2: List<Nat>, as_: List<Nat>, mut b: Cluster) -> Cluster {
+pub(crate) fn cluster_init_for_in_loop(_as2: List<Nat>, as_: List<Nat>, mut b: Cluster) -> Cluster {
     let mut i = 0;
     loop {
         if i >= as_.len() {
@@ -559,7 +558,7 @@ pub fn cluster_init_for_in_loop(_as2: List<Nat>, as_: List<Nat>, mut b: Cluster)
 }
 
 /// Lean: `List.mapTR.loop._at_.Examples.Paxos.Cluster.init.spec_0` (Examples/Paxos.lean:200)
-pub fn cluster_init_map_tr_loop(ids: List<Nat>, a: List<Nat>, mut a2: List<Node>) -> List<Node> {
+pub(crate) fn cluster_init_map_tr_loop(ids: List<Nat>, a: List<Nat>, mut a2: List<Node>) -> List<Node> {
     let mut i = 0;
     loop {
         if i >= a.len() {
@@ -573,33 +572,33 @@ pub fn cluster_init_map_tr_loop(ids: List<Nat>, a: List<Nat>, mut a2: List<Node>
 }
 
 /// Lean: `Examples.Paxos.instBEqBallot.beq` (Examples/Paxos.lean:29)
-pub fn inst_b_eq_ballot_beq(x: Ballot, x2: Ballot) -> bool {
+pub(crate) fn inst_b_eq_ballot_beq(x: Ballot, x2: Ballot) -> bool {
     x.round == x2.round && x.node == x2.node
 }
 
 /// Lean: `Examples.Paxos.Ballot.lt` (Examples/Paxos.lean:31)
-pub fn ballot_lt(a: Ballot, b: Ballot) -> bool {
+pub(crate) fn ballot_lt(a: Ballot, b: Ballot) -> bool {
     let x3 = a.round < b.round;
     if x3 { x3 } else { a.round == b.round && a.node < b.node }
 }
 
 /// Lean: `Examples.Paxos.Ballot.le` (Examples/Paxos.lean:34)
-pub fn ballot_le(a: Ballot, b: Ballot) -> bool {
+pub(crate) fn ballot_le(a: Ballot, b: Ballot) -> bool {
     inst_b_eq_ballot_beq(a.clone(), b.clone()) || ballot_lt(a.clone(), b.clone())
 }
 
 /// Lean: `Examples.Paxos.instInhabitedPacket` (Examples/Paxos.lean:51)
-pub fn inst_inhabited_packet() -> Inhabited<Packet> {
+pub(crate) fn inst_inhabited_packet() -> Inhabited<Packet> {
     Inhabited { default: inst_inhabited_packet_default() }
 }
 
 /// Lean: `Examples.Paxos.instBEqPhase` (Examples/Paxos.lean:58)
-pub fn inst_b_eq_phase() -> BEq<Phase> {
+pub(crate) fn inst_b_eq_phase() -> BEq<Phase> {
     BEq { beq: Arc::new(inst_b_eq_phase_beq) }
 }
 
 /// Lean: `Examples.Paxos.instBEqPhase.beq` (Examples/Paxos.lean:58)
-pub fn inst_b_eq_phase_beq(x: Phase, x2: Phase) -> bool {
+pub(crate) fn inst_b_eq_phase_beq(x: Phase, x2: Phase) -> bool {
     match x {
         Phase::Idle => {
             matches!(x2, Phase::Idle)
@@ -638,22 +637,22 @@ pub fn node_init(id: Nat, peers: List<Nat>) -> Node {
 }
 
 /// Lean: `Examples.Paxos.quorum` (Examples/Paxos.lean:85)
-pub fn quorum(n: Node) -> Nat {
+pub(crate) fn quorum(n: Node) -> Nat {
     (n.peers.length() >> 1) + 1
 }
 
 /// Lean: `Examples.Paxos.broadcast` (Examples/Paxos.lean:87)
-pub fn broadcast(n: Node, m: Msg) -> List<Packet> {
+pub(crate) fn broadcast(n: Node, m: Msg) -> List<Packet> {
     n.peers.clone().map(|dst| Packet { src: n.id.clone(), dst, msg: m.clone() })
 }
 
 /// Lean: `Examples.Paxos.reply` (Examples/Paxos.lean:90)
-pub fn reply(n: Node, dst: Nat, m: Msg) -> List<Packet> {
+pub(crate) fn reply(n: Node, dst: Nat, m: Msg) -> List<Packet> {
     List::cons(Packet { src: n.id, dst, msg: m }, List::new())
 }
 
 /// Lean: `Examples.Paxos.pickValue` (Examples/Paxos.lean:92)
-pub fn pick_value(own: String, promises: List<(Nat, Option<(Ballot, String)>)>) -> String {
+pub(crate) fn pick_value(own: String, promises: List<(Nat, Option<(Ballot, String)>)>) -> String {
     let best2 = promises.fold(None, |best, x| {
         let snd = x.1;
         match best.clone() {
@@ -675,7 +674,7 @@ pub fn pick_value(own: String, promises: List<(Nat, Option<(Ballot, String)>)>) 
 }
 
 /// Lean: `Examples.Paxos.startRound` (Examples/Paxos.lean:104)
-pub fn start_round(n: Node) -> (Node, List<Packet>) {
+pub(crate) fn start_round(n: Node) -> (Node, List<Packet>) {
     let jp = || (n.clone(), List::new());
     let y = if n.proposal.is_none() {
         return jp();
@@ -700,7 +699,7 @@ pub fn start_round(n: Node) -> (Node, List<Packet>) {
 }
 
 /// Lean: `Examples.Paxos.onPrepare` (Examples/Paxos.lean:114)
-pub fn on_prepare(n: Node, src: Nat, b: Ballot) -> (Node, List<Packet>) {
+pub(crate) fn on_prepare(n: Node, src: Nat, b: Ballot) -> (Node, List<Packet>) {
     match n.promised.clone() {
         None => {
             (
@@ -720,7 +719,7 @@ pub fn on_prepare(n: Node, src: Nat, b: Ballot) -> (Node, List<Packet>) {
 }
 
 /// Lean: `Examples.Paxos.onPromise` (Examples/Paxos.lean:121)
-pub fn on_promise(n: Node, src: Nat, b: Ballot, acc: Option<(Ballot, String)>) -> (Node, List<Packet>) {
+pub(crate) fn on_promise(n: Node, src: Nat, b: Ballot, acc: Option<(Ballot, String)>) -> (Node, List<Packet>) {
     let x7 = bne(inst_b_eq_phase(), n.phase.clone(), Phase::Preparing);
     let y2 = if x7 { x7 } else { !inst_b_eq_ballot_beq(b.clone(), n.ballot.clone()) };
     let y = if y2 { y2 } else { n.promises.any(|x| x.0 == src) };
@@ -738,7 +737,7 @@ pub fn on_promise(n: Node, src: Nat, b: Ballot, acc: Option<(Ballot, String)>) -
 }
 
 /// Lean: `Examples.Paxos.onAccept` (Examples/Paxos.lean:131)
-pub fn on_accept(n: Node, src: Nat, b: Ballot, v: String) -> (Node, List<Packet>) {
+pub(crate) fn on_accept(n: Node, src: Nat, b: Ballot, v: String) -> (Node, List<Packet>) {
     let y = match n.promised.clone() {
         None => true,
         Some(val) => ballot_le(val, b.clone()),
@@ -757,7 +756,7 @@ pub fn on_accept(n: Node, src: Nat, b: Ballot, v: String) -> (Node, List<Packet>
 }
 
 /// Lean: `Examples.Paxos.onAccepted` (Examples/Paxos.lean:141)
-pub fn on_accepted(n: Node, src: Nat, b: Ballot) -> (Node, List<Packet>) {
+pub(crate) fn on_accepted(n: Node, src: Nat, b: Ballot) -> (Node, List<Packet>) {
     match n.phase.clone() {
         Phase::Accepting { v } => {
             let x4 = !inst_b_eq_ballot_beq(b, n.ballot.clone());
@@ -777,7 +776,7 @@ pub fn on_accepted(n: Node, src: Nat, b: Ballot) -> (Node, List<Packet>) {
 }
 
 /// Lean: `Examples.Paxos.onNack` (Examples/Paxos.lean:151)
-pub fn on_nack(n: Node, b: Ballot, promised: Ballot) -> Node {
+pub(crate) fn on_nack(n: Node, b: Ballot, promised: Ballot) -> Node {
     if inst_b_eq_ballot_beq(b, n.ballot.clone()) {
         let y = if n.max_round <= promised.round { promised.round } else { n.max_round.clone() };
         Node { max_round: y, ..n }

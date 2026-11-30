@@ -7,8 +7,8 @@ use std::sync::Arc;
 use fixtures::fixtures::classes::{
     Money, count_eq, count_money, count_nat, has_sku, larger, order, same_amount, total, totals,
 };
-use fixtures::init::data::ord::basic::Ordering;
-use fixtures::init::prelude::BEq;
+use fixtures::lean::Ordering;
+use fixtures::lean::BEq;
 use fixtures::rt::{List, Nat};
 use leanto_rs_tests::nats;
 

@@ -7,11 +7,9 @@ from dataclasses import dataclass, replace
 from typing import Literal
 
 from .. import leanto_rt as rt
-from ..init.core import bne
-from ..init.data.array.basic import array_is_eqv_aux
-from ..init.data.list.basic_aux import list_get_d
-from ..init.data.range.basic import Std_Legacy_Range
-from ..init.prelude import BEq, Inhabited, inst_b_eq_of_decidable_eq, inst_inhabited_bool
+from ..lean import BEq, Inhabited, Std_Legacy_Range, array_is_eqv_aux, bne, inst_b_eq_of_decidable_eq, inst_inhabited_bool, list_get_d
+
+__all__: list[str] = ["AppendEntries", "AppendReply", "ClientRequest", "Cluster", "Config", "ElectionTimeout", "Entry", "Event", "Heartbeat", "Msg", "Node", "Packet", "Recv", "RequestVote", "Role", "Vote", "cluster_apply", "cluster_codec", "cluster_election_safety", "cluster_heartbeat", "cluster_init", "cluster_leader_completeness", "cluster_leaders", "cluster_log_matching", "cluster_request", "cluster_run", "cluster_state_machine_safety", "cluster_tick", "config_codec", "entry_codec", "event_codec", "msg_codec", "next_seed", "node_codec", "node_committed", "node_init", "node_restart", "packet_codec", "role_codec", "simulate", "step"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -133,24 +131,24 @@ class Cluster:
     complete: bool
 
 
-def inst_inhabited_msg_default() -> Msg:
+def _inst_inhabited_msg_default() -> Msg:
     """Lean: `Examples.Raft.instInhabitedMsg.default`."""
     return RequestVote(term=0, last_index=0, last_term=0)
 
 
-def inst_inhabited_node_default() -> Node:
+def _inst_inhabited_node_default() -> Node:
     """Lean: `Examples.Raft.instInhabitedNode.default`."""
     x4: int | None = None
     x13: Mapping[int, int] = {}
     return Node(id=0, peers=(), current_term=0, voted_for=x4, log=(), role="follower", commit_index=0, leader=x4, heard=False, votes=(), next_index=x13, match_index=x13)
 
 
-def inst_inhabited_packet_default() -> Packet:
+def _inst_inhabited_packet_default() -> Packet:
     """Lean: `Examples.Raft.instInhabitedPacket.default`."""
-    return Packet(src=0, dst=0, msg=inst_inhabited_msg_default())
+    return Packet(src=0, dst=0, msg=_inst_inhabited_msg_default())
 
 
-def merge_entries_init_data_range_basic0_std_legacy_range_for_in_loop(entries: tuple[Entry, ...], prev: int, range_: Std_Legacy_Range, b: tuple[Entry, ...], i: int) -> tuple[Entry, ...]:
+def _merge_entries_init_data_range_basic0_std_legacy_range_for_in_loop(entries: tuple[Entry, ...], prev: int, range_: Std_Legacy_Range, b: tuple[Entry, ...], i: int) -> tuple[Entry, ...]:
     """Lean: `_private.Init.Data.Range.Basic.0.Std.Legacy.Range.forIn'.loop._at_.Examples.Raft.mergeEntries.spec_0` (Examples/Raft.lean:168)."""
     while True:
         if i < range_.stop:
@@ -172,7 +170,7 @@ def merge_entries_init_data_range_basic0_std_legacy_range_for_in_loop(entries: t
             return b
 
 
-def cluster_heartbeat_init_data_range_basic0_std_legacy_range_for_in_loop(range_: Std_Legacy_Range, b: Cluster, i: int) -> Cluster:
+def _cluster_heartbeat_init_data_range_basic0_std_legacy_range_for_in_loop(range_: Std_Legacy_Range, b: Cluster, i: int) -> Cluster:
     """Lean: `_private.Init.Data.Range.Basic.0.Std.Legacy.Range.forIn'.loop._at_.Examples.Raft.Cluster.heartbeat.spec_0` (Examples/Raft.lean:303)."""
     while True:
         if i < range_.stop:
@@ -182,7 +180,7 @@ def cluster_heartbeat_init_data_range_basic0_std_legacy_range_for_in_loop(range_
             return b
 
 
-def inst_b_eq_entry_beq(x: Entry, x2: Entry) -> bool:
+def _inst_b_eq_entry_beq(x: Entry, x2: Entry) -> bool:
     """Lean: `Examples.Raft.instBEqEntry.beq` (Examples/Raft.lean:38)."""
     term = x.term
     cmd = x.cmd
@@ -191,7 +189,7 @@ def inst_b_eq_entry_beq(x: Entry, x2: Entry) -> bool:
     return term == term2 and cmd == cmd2
 
 
-def msg_term(x: Msg) -> int:
+def _msg_term(x: Msg) -> int:
     """Lean: `Examples.Raft.Msg.term` (Examples/Raft.lean:51)."""
     match x:
         case RequestVote(term=term):
@@ -204,19 +202,19 @@ def msg_term(x: Msg) -> int:
             return term4
 
 
-def inst_inhabited_packet() -> Inhabited[Packet]:
+def _inst_inhabited_packet() -> Inhabited[Packet]:
     """Lean: `Examples.Raft.instInhabitedPacket` (Examples/Raft.lean:58)."""
-    return Inhabited(default=inst_inhabited_packet_default())
+    return Inhabited(default=_inst_inhabited_packet_default())
 
 
-def inst_b_eq_role() -> BEq[Role]:
+def _inst_b_eq_role() -> BEq[Role]:
     """Lean: `Examples.Raft.instBEqRole` (Examples/Raft.lean:64)."""
     return BEq(beq=lambda x, y: x == y)
 
 
-def inst_inhabited_node() -> Inhabited[Node]:
+def _inst_inhabited_node() -> Inhabited[Node]:
     """Lean: `Examples.Raft.instInhabitedNode` (Examples/Raft.lean:85)."""
-    return Inhabited(default=inst_inhabited_node_default())
+    return Inhabited(default=_inst_inhabited_node_default())
 
 
 def node_init(id_: int, peers: tuple[int, ...]) -> Node:
@@ -232,7 +230,7 @@ def node_restart(n: Node) -> Node:
     return replace(x3, current_term=n.current_term, voted_for=n.voted_for, log=n.log)
 
 
-def term_at(log: tuple[Entry, ...], i: int) -> int:
+def _term_at(log: tuple[Entry, ...], i: int) -> int:
     """Lean: `Examples.Raft.termAt` (Examples/Raft.lean:100)."""
     if i == 0:
         return 0
@@ -244,15 +242,15 @@ def term_at(log: tuple[Entry, ...], i: int) -> int:
             return 0
 
 
-def node_last_index(n: Node) -> int:
+def _node_last_index(n: Node) -> int:
     """Lean: `Examples.Raft.Node.lastIndex` (Examples/Raft.lean:106)."""
     return len(n.log)
 
 
-def node_last_term(n: Node) -> int:
+def _node_last_term(n: Node) -> int:
     """Lean: `Examples.Raft.Node.lastTerm` (Examples/Raft.lean:108)."""
     x = n.log
-    return term_at(x, len(x))
+    return _term_at(x, len(x))
 
 
 def node_committed(n: Node) -> tuple[Entry, ...]:
@@ -260,37 +258,37 @@ def node_committed(n: Node) -> tuple[Entry, ...]:
     return n.log[:n.commit_index]
 
 
-def quorum(n: Node) -> int:
+def _quorum(n: Node) -> int:
     """Lean: `Examples.Raft.quorum` (Examples/Raft.lean:113)."""
     return ((len(n.peers) + 1) >> 1) + 1
 
 
-def send(n: Node, dst: int, m: Msg) -> Packet:
+def _send(n: Node, dst: int, m: Msg) -> Packet:
     """Lean: `Examples.Raft.send` (Examples/Raft.lean:115)."""
     return Packet(src=n.id, dst=dst, msg=m)
 
 
-def append_for(n: Node, peer: int) -> Packet:
+def _append_for(n: Node, peer: int) -> Packet:
     """Lean: `Examples.Raft.appendFor` (Examples/Raft.lean:117)."""
-    prev = rt.nat_sub(rt.map_get_d(n.next_index, peer, node_last_index(n) + 1), 1)
+    prev = rt.nat_sub(rt.map_get_d(n.next_index, peer, _node_last_index(n) + 1), 1)
     x8 = n.log
-    return send(n, peer, AppendEntries(term=n.current_term, prev_index=prev, prev_term=term_at(x8, prev), entries=x8[prev:len(x8)], commit=n.commit_index))
+    return _send(n, peer, AppendEntries(term=n.current_term, prev_index=prev, prev_term=_term_at(x8, prev), entries=x8[prev:len(x8)], commit=n.commit_index))
 
 
-def replicate(n: Node) -> tuple[Packet, ...]:
+def _replicate(n: Node) -> tuple[Packet, ...]:
     """Lean: `Examples.Raft.replicate` (Examples/Raft.lean:123)."""
-    return tuple(append_for(n, peer) for peer in n.peers)
+    return tuple(_append_for(n, peer) for peer in n.peers)
 
 
-def advance_commit(n: Node) -> Node:
+def _advance_commit(n: Node) -> Node:
     """Lean: `Examples.Raft.advanceCommit` (Examples/Raft.lean:125)."""
     x9 = n.peers
-    stored = rt.merge_sort(rt.list_cons(node_last_index(n), tuple(rt.map_get_d(n.match_index, x3, 0) for x3 in x9)), lambda x1, x2: x2 <= x1)
-    idx = list_get_d(stored, rt.nat_sub(quorum(n), 1), 0)
+    stored = rt.merge_sort(rt.list_cons(_node_last_index(n), tuple(rt.map_get_d(n.match_index, x3, 0) for x3 in x9)), lambda x1, x2: x2 <= x1)
+    idx = list_get_d(stored, rt.nat_sub(_quorum(n), 1), 0)
     y: bool
     x17 = n.commit_index < idx
     if x17:
-        y = term_at(n.log, idx) == n.current_term
+        y = _term_at(n.log, idx) == n.current_term
     else:
         y = x17
     if y:
@@ -299,29 +297,29 @@ def advance_commit(n: Node) -> Node:
         return n
 
 
-def become_leader(n: Node) -> tuple[Node, tuple[Packet, ...]]:
+def _become_leader(n: Node) -> tuple[Node, tuple[Packet, ...]]:
     """Lean: `Examples.Raft.becomeLeader` (Examples/Raft.lean:133)."""
     x6 = n.id
     x7 = n.peers
     x21: Mapping[int, int] = {}
-    n2 = replace(n, id=x6, peers=x7, role="leader", leader=x6, next_index=functools.reduce(lambda m, p: rt.map_insert(m, p, node_last_index(n) + 1), x7, x21), match_index=functools.reduce(lambda m2, p2: rt.map_insert(m2, p2, 0), x7, x21))
-    return (advance_commit(n2), replicate(n2))
+    n2 = replace(n, id=x6, peers=x7, role="leader", leader=x6, next_index=functools.reduce(lambda m, p: rt.map_insert(m, p, _node_last_index(n) + 1), x7, x21), match_index=functools.reduce(lambda m2, p2: rt.map_insert(m2, p2, 0), x7, x21))
+    return (_advance_commit(n2), _replicate(n2))
 
 
-def start_election(n: Node) -> tuple[Node, tuple[Packet, ...]]:
+def _start_election(n: Node) -> tuple[Node, tuple[Packet, ...]]:
     """Lean: `Examples.Raft.startElection` (Examples/Raft.lean:140)."""
     x = n.id
     x2 = n.peers
     x5 = n.current_term + 1
     x13 = rt.list_cons(x, ())
     n2 = Node(id=x, peers=x2, current_term=x5, voted_for=x, log=n.log, role="candidate", commit_index=n.commit_index, leader=None, heard=False, votes=x13, next_index=n.next_index, match_index=n.match_index)
-    if quorum(n2) <= len(x13):
-        return become_leader(n2)
+    if _quorum(n2) <= len(x13):
+        return _become_leader(n2)
     else:
-        return (n2, tuple(send(n2, p, RequestVote(term=x5, last_index=node_last_index(n2), last_term=node_last_term(n2))) for p in x2))
+        return (n2, tuple(_send(n2, p, RequestVote(term=x5, last_index=_node_last_index(n2), last_term=_node_last_term(n2))) for p in x2))
 
 
-def observe_term(n: Node, t: int) -> Node:
+def _observe_term(n: Node, t: int) -> Node:
     """Lean: `Examples.Raft.observeTerm` (Examples/Raft.lean:146)."""
     if n.current_term < t:
         x5: int | None = None
@@ -330,16 +328,16 @@ def observe_term(n: Node, t: int) -> Node:
         return n
 
 
-def on_request_vote(n: Node, src: int, term: int, last_index: int, last_term: int) -> tuple[Node, tuple[Packet, ...]]:
+def _on_request_vote(n: Node, src: int, term: int, last_index: int, last_term: int) -> tuple[Node, tuple[Packet, ...]]:
     """Lean: `Examples.Raft.onRequestVote` (Examples/Raft.lean:152)."""
     y: bool
-    x2 = node_last_term(n) < last_term
+    x2 = _node_last_term(n) < last_term
     if x2:
         y = x2
     else:
-        x4 = last_term == node_last_term(n)
+        x4 = last_term == _node_last_term(n)
         if x4:
-            y = node_last_index(n) <= last_index
+            y = _node_last_index(n) <= last_index
         else:
             y = x4
     y2: bool
@@ -363,12 +361,12 @@ def on_request_vote(n: Node, src: int, term: int, last_index: int, last_term: in
         y3 = y4
     x13 = y3
     if x13:
-        return (replace(n, current_term=x10, voted_for=src, heard=True), rt.list_cons(send(n, src, Vote(term=x10, granted=True)), ()))
+        return (replace(n, current_term=x10, voted_for=src, heard=True), rt.list_cons(_send(n, src, Vote(term=x10, granted=True)), ()))
     else:
-        return (n, rt.list_cons(send(n, src, Vote(term=x10, granted=x13)), ()))
+        return (n, rt.list_cons(_send(n, src, Vote(term=x10, granted=x13)), ()))
 
 
-def on_vote(n: Node, src: int, term: int, granted: bool) -> tuple[Node, tuple[Packet, ...]]:
+def _on_vote(n: Node, src: int, term: int, granted: bool) -> tuple[Node, tuple[Packet, ...]]:
     """Lean: `Examples.Raft.onVote` (Examples/Raft.lean:162)."""
     x = n.role
     y: bool
@@ -390,25 +388,25 @@ def on_vote(n: Node, src: int, term: int, granted: bool) -> tuple[Node, tuple[Pa
     if y:
         x21 = rt.list_cons(src, n.votes)
         n2 = replace(n, role=x, votes=x21)
-        if quorum(n2) <= len(x21):
-            return become_leader(n2)
+        if _quorum(n2) <= len(x21):
+            return _become_leader(n2)
         else:
             return (n2, ())
     else:
         return (n, ())
 
 
-def merge_entries(log: tuple[Entry, ...], prev: int, entries: tuple[Entry, ...]) -> tuple[Entry, ...]:
+def _merge_entries(log: tuple[Entry, ...], prev: int, entries: tuple[Entry, ...]) -> tuple[Entry, ...]:
     """Lean: `Examples.Raft.mergeEntries` (Examples/Raft.lean:168)."""
-    return merge_entries_init_data_range_basic0_std_legacy_range_for_in_loop(entries, prev, Std_Legacy_Range(start=0, stop=len(entries), step=1), log, 0)
+    return _merge_entries_init_data_range_basic0_std_legacy_range_for_in_loop(entries, prev, Std_Legacy_Range(start=0, stop=len(entries), step=1), log, 0)
 
 
-def on_append_entries(n: Node, src: int, term: int, prev_index: int, prev_term: int, entries: tuple[Entry, ...], commit: int) -> tuple[Node, tuple[Packet, ...]]:
+def _on_append_entries(n: Node, src: int, term: int, prev_index: int, prev_term: int, entries: tuple[Entry, ...], commit: int) -> tuple[Node, tuple[Packet, ...]]:
     """Lean: `Examples.Raft.onAppendEntries` (Examples/Raft.lean:179)."""
     x = n.current_term
     x2 = term < x
     if x2:
-        return (n, rt.list_cons(send(n, src, AppendReply(term=x, success=False, index=0)), ()))
+        return (n, rt.list_cons(_send(n, src, AppendReply(term=x, success=False, index=0)), ()))
     else:
         x10 = n.id
         x11 = n.peers
@@ -422,12 +420,12 @@ def on_append_entries(n: Node, src: int, term: int, prev_index: int, prev_term: 
         x20 = n.match_index
         n2 = Node(id=x10, peers=x11, current_term=x, voted_for=x12, log=x13, role=x14, commit_index=x15, leader=x16, heard=True, votes=x18, next_index=x19, match_index=x20)
         y: int
-        x21 = node_last_index(n2)
+        x21 = _node_last_index(n2)
         y2: bool
         if x21 < prev_index:
             y2 = True
         else:
-            y2 = bne(inst_b_eq_of_decidable_eq(lambda a, b: a == b), term_at(x13, prev_index), prev_term)
+            y2 = bne(inst_b_eq_of_decidable_eq(lambda a, b: a == b), _term_at(x13, prev_index), prev_term)
         if y2:
             x29 = rt.nat_sub(prev_index, 1)
             if x21 <= x29:
@@ -446,16 +444,16 @@ def on_append_entries(n: Node, src: int, term: int, prev_index: int, prev_term: 
                 y3 = y4
             else:
                 y3 = x15
-            n3 = Node(id=x10, peers=x11, current_term=x, voted_for=x12, log=merge_entries(x13, prev_index, entries), role=x14, commit_index=y3, leader=x16, heard=True, votes=x18, next_index=x19, match_index=x20)
-            return (n3, rt.list_cons(send(n3, src, AppendReply(term=x, success=True, index=last)), ()))
-        return (n2, rt.list_cons(send(n2, src, AppendReply(term=x, success=x2, index=y)), ()))
+            n3 = Node(id=x10, peers=x11, current_term=x, voted_for=x12, log=_merge_entries(x13, prev_index, entries), role=x14, commit_index=y3, leader=x16, heard=True, votes=x18, next_index=x19, match_index=x20)
+            return (n3, rt.list_cons(_send(n3, src, AppendReply(term=x, success=True, index=last)), ()))
+        return (n2, rt.list_cons(_send(n2, src, AppendReply(term=x, success=x2, index=y)), ()))
 
 
-def on_append_reply(n: Node, src: int, term: int, success: bool, index: int) -> tuple[Node, tuple[Packet, ...]]:
+def _on_append_reply(n: Node, src: int, term: int, success: bool, index: int) -> tuple[Node, tuple[Packet, ...]]:
     """Lean: `Examples.Raft.onAppendReply` (Examples/Raft.lean:192)."""
     x2 = n.role
     y: bool
-    x4 = bne(inst_b_eq_role(), x2, "leader")
+    x4 = bne(_inst_b_eq_role(), x2, "leader")
     if x4:
         y = x4
     else:
@@ -479,7 +477,7 @@ def on_append_reply(n: Node, src: int, term: int, success: bool, index: int) -> 
         else:
             y3 = x32
         n2 = replace(n, role=x2, next_index=rt.map_insert(x24, src, y2), match_index=rt.map_insert(x30, src, y3))
-        return (advance_commit(n2), ())
+        return (_advance_commit(n2), ())
     else:
         x39 = n.next_index
         next2 = rt.map_get_d(x39, src, 1)
@@ -496,7 +494,7 @@ def on_append_reply(n: Node, src: int, term: int, success: bool, index: int) -> 
         else:
             y4 = 1
         n3 = replace(n, role=x2, next_index=rt.map_insert(x39, src, y4))
-        return (n3, rt.list_cons(append_for(n3, src), ()))
+        return (n3, rt.list_cons(_append_for(n3, src), ()))
 
 
 def step(n: Node, x: Event) -> tuple[Node, tuple[Packet, ...]]:
@@ -510,33 +508,33 @@ def step(n: Node, x: Event) -> tuple[Node, tuple[Packet, ...]]:
             elif n.heard:
                 return (replace(n, role=x3, heard=x7), ())
             else:
-                return start_election(n)
+                return _start_election(n)
         case Heartbeat():
             if n.role == "leader":
-                return (n, replicate(n))
+                return (n, _replicate(n))
             else:
                 return (n, ())
         case ClientRequest(cmd=cmd):
             x35 = n.role
-            if bne(inst_b_eq_role(), x35, "leader"):
+            if bne(_inst_b_eq_role(), x35, "leader"):
                 return (n, ())
             else:
                 x44 = n.current_term
-                n2 = advance_commit(replace(n, current_term=x44, log=rt.array_push(n.log, Entry(term=x44, cmd=cmd)), role=x35))
-                return (n2, replicate(n2))
+                n2 = _advance_commit(replace(n, current_term=x44, log=rt.array_push(n.log, Entry(term=x44, cmd=cmd)), role=x35))
+                return (n2, _replicate(n2))
         case Recv(p=p):
             src = p.src
             msg = p.msg
-            n3 = observe_term(n, msg_term(msg))
+            n3 = _observe_term(n, _msg_term(msg))
             match msg:
                 case RequestVote(term=term, last_index=last_index, last_term=last_term):
-                    return on_request_vote(n3, src, term, last_index, last_term)
+                    return _on_request_vote(n3, src, term, last_index, last_term)
                 case Vote(term=term2, granted=granted):
-                    return on_vote(n3, src, term2, granted)
+                    return _on_vote(n3, src, term2, granted)
                 case AppendEntries(term=term3, prev_index=prev_index, prev_term=prev_term, entries=entries, commit=commit):
-                    return on_append_entries(n3, src, term3, prev_index, prev_term, entries, commit)
+                    return _on_append_entries(n3, src, term3, prev_index, prev_term, entries, commit)
                 case AppendReply(term=term4, success=success, index=index):
-                    return on_append_reply(n3, src, term4, success, index)
+                    return _on_append_reply(n3, src, term4, success, index)
 
 
 def next_seed(s: int) -> int:
@@ -544,23 +542,23 @@ def next_seed(s: int) -> int:
     return (((s * 6364136223846793005) & 0xFFFF_FFFF_FFFF_FFFF) + 1442695040888963407) & 0xFFFF_FFFF_FFFF_FFFF
 
 
-def is_prefix(a: tuple[Entry, ...], b: tuple[Entry, ...]) -> bool:
+def _is_prefix(a: tuple[Entry, ...], b: tuple[Entry, ...]) -> bool:
     """Lean: `Examples.Raft.isPrefix` (Examples/Raft.lean:270)."""
     x3 = len(a) <= len(b)
     if x3:
         x6 = b[:len(a)]
         x10 = len(x6)
-        return x10 == len(a) and array_is_eqv_aux(x6, a, inst_b_eq_entry_beq, x10)
+        return x10 == len(a) and array_is_eqv_aux(x6, a, _inst_b_eq_entry_beq, x10)
     else:
         return x3
 
 
-def cluster_observe(c: Cluster, before: Node, after: Node) -> Cluster:
+def _cluster_observe(c: Cluster, before: Node, after: Node) -> Cluster:
     """Lean: `Examples.Raft.Cluster.observe` (Examples/Raft.lean:272)."""
     y: bool
     x4 = after.role == "leader"
     if x4:
-        x7 = bne(inst_b_eq_role(), before.role, "leader")
+        x7 = bne(_inst_b_eq_role(), before.role, "leader")
         if x7:
             y = x7
         else:
@@ -573,7 +571,7 @@ def cluster_observe(c: Cluster, before: Node, after: Node) -> Cluster:
         y3: bool
         x34 = c.complete
         if x34:
-            y3 = is_prefix(x32, after.log)
+            y3 = _is_prefix(x32, after.log)
         else:
             y3 = x34
         y2 = replace(c, elections=rt.list_cons((after.current_term, after.id), c.elections), committed=x32, complete=y3)
@@ -581,10 +579,10 @@ def cluster_observe(c: Cluster, before: Node, after: Node) -> Cluster:
         y2 = c
     mine = node_committed(after)
     x38 = y2.committed
-    if is_prefix(mine, x38):
+    if _is_prefix(mine, x38):
         return y2
     else:
-        x42 = is_prefix(x38, mine)
+        x42 = _is_prefix(x38, mine)
         if x42:
             return replace(y2, committed=mine)
         else:
@@ -599,7 +597,7 @@ def cluster_apply(c: Cluster, i: int, e: Event) -> Cluster:
         x5 = step(x4, e)
         fst = x5[0]
         snd = x5[1]
-        x6 = cluster_observe(c, x4, fst)
+        x6 = _cluster_observe(c, x4, fst)
         return replace(x6, nodes=rt.array_set(c.nodes, i, fst), inflight=c.inflight + snd)
     else:
         return c
@@ -613,7 +611,7 @@ def cluster_init(cfg: Config, seed: int) -> Cluster:
 
 def cluster_request(c: Cluster, start: int) -> Cluster:
     """Lean: `Examples.Raft.Cluster.request` (Examples/Raft.lean:294)."""
-    x: Inhabited[Node] = inst_inhabited_node()
+    x: Inhabited[Node] = _inst_inhabited_node()
     x2 = c.nodes
     n = len(x2)
     x10 = next((k for k in tuple(range(n)) if rt.get_bang(x, x2, rt.nat_mod(start + k, n)).role == "leader"), None)
@@ -628,7 +626,7 @@ def cluster_request(c: Cluster, start: int) -> Cluster:
 
 def cluster_heartbeat(c: Cluster) -> Cluster:
     """Lean: `Examples.Raft.Cluster.heartbeat` (Examples/Raft.lean:303)."""
-    return cluster_heartbeat_init_data_range_basic0_std_legacy_range_for_in_loop(Std_Legacy_Range(start=0, stop=len(c.nodes), step=1), c, 0)
+    return _cluster_heartbeat_init_data_range_basic0_std_legacy_range_for_in_loop(Std_Legacy_Range(start=0, stop=len(c.nodes), step=1), c, 0)
 
 
 def cluster_tick(cfg: Config, c: Cluster) -> Cluster:
@@ -688,7 +686,7 @@ def cluster_tick(cfg: Config, c: Cluster) -> Cluster:
             return y
         else:
             i2 = rt.nat_mod(r2, len(x98))
-            p = rt.get_bang(inst_inhabited_packet(), x98, i2)
+            p = rt.get_bang(_inst_inhabited_packet(), x98, i2)
             r = rt.nat_mod(r3, 100)
             x102 = cfg.drop_pct
             y2: bool
@@ -759,7 +757,7 @@ def cluster_log_matching(c: Cluster) -> bool:
             def _f3(i: int) -> bool:
                 x3 = 0 < i
                 if x3:
-                    return term_at(a.log, i) == term_at(b.log, i)
+                    return _term_at(a.log, i) == _term_at(b.log, i)
                 else:
                     return x3
             common = tuple(filter(_f3, tuple(range(y + 1))))
@@ -773,7 +771,7 @@ def cluster_log_matching(c: Cluster) -> bool:
                 x25 = len(x20)
                 x27 = x25 == len(x21)
                 if x27:
-                    return array_is_eqv_aux(x20, x21, inst_b_eq_entry_beq, x25)
+                    return array_is_eqv_aux(x20, x21, _inst_b_eq_entry_beq, x25)
                 else:
                     return x27
         return all(map(_f2, x))
@@ -787,11 +785,11 @@ def cluster_state_machine_safety(c: Cluster) -> bool:
         x2 = c.nodes
         def _f(a: Node) -> bool:
             def _f2(b: Node) -> bool:
-                x5 = is_prefix(node_committed(a), node_committed(b))
+                x5 = _is_prefix(node_committed(a), node_committed(b))
                 if x5:
                     return x5
                 else:
-                    return is_prefix(node_committed(b), node_committed(a))
+                    return _is_prefix(node_committed(b), node_committed(a))
             return all(map(_f2, x2))
         return all(map(_f, x2))
     else:

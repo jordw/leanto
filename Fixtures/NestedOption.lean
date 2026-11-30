@@ -16,7 +16,7 @@ open Std
 def parseOpt (s : String) : Option Nat := if s == "-" then none else s.toNat?
 
 /-- `x` is `none`, `-` is `some none`, `5` is `some (some 5)`. -/
-def parseNested (s : String) : Option (Option Nat) := if s == "x" then none else some (parseOpt s)
+@[leanto] def parseNested (s : String) : Option (Option Nat) := if s == "x" then none else some (parseOpt s)
 
 def showOpt : Option Nat → String
   | some n => toString n

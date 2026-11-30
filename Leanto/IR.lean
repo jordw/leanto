@@ -133,7 +133,34 @@ structure Module where
   name : Name
   types : List TypeDecl
   fns : List FnDecl
+  /-- Declarations (types and functions) host code does not see: everything
+  that is not `@[leanto]`, not in the signature of something that is, and
+  not a library type such a signature uses (docs/guide.md, "What to tag").
+  Each backend prints them as private as its language allows. -/
+  hidden : List Name := []
+  /-- The hidden declarations another generated module uses, with those
+  modules: they cannot be private to their own file. -/
+  shared : List (Name × List Name) := []
+  /-- Type-class dictionaries (`Inhabited`, `BEq`, …): no JSON codec. -/
+  classes : List Name := []
   deriving Inhabited
+
+def Module.isHidden (m : Module) (n : Name) : Bool := m.hidden.contains n
+
+/-- The other modules that use `n`, a hidden declaration of `m`. -/
+def Module.usersOf (m : Module) (n : Name) : List Name :=
+  (m.shared.find? (·.1 == n)).map (·.2) |>.getD []
+
+/-- The types that may get a JSON codec: the ones host code sees, except
+type-class dictionaries. (A codec is dropped later if a field has no
+encoding, e.g. a function.) -/
+def codecCandidates (mods : Array Module) : List Name :=
+  mods.toList.flatMap fun m =>
+    (m.types.filter fun d => !m.isHidden d.name && !m.classes.contains d.name).map (·.name)
+
+/-- Hidden and used only in its own module: private to the file. -/
+def Module.isLocal (m : Module) (n : Name) : Bool :=
+  m.isHidden n && (m.usersOf n).isEmpty
 
 /-- Identifiers no local may use in any backend (TS, Python, Ruby keywords and
 builtins the generated code relies on). -/
@@ -662,6 +689,50 @@ partial def blockMentions (v : String) (b : List Stmt) : Bool := b.any fun
   | _ => false
 end
 
+/-! ## References between declarations (visibility) -/
+
+partial def Ty.names : Ty → List Name
+  | .named n as => n :: as.flatMap Ty.names
+  | .list t | .array t | .option t => t.names
+  | .except a b | .prod a b | .map a b => a.names ++ b.names
+  | .fn as r => as.flatMap Ty.names ++ r.names
+  | _ => []
+
+mutual
+/-- The user types and functions an expression names. -/
+partial def Expr.names : Expr → List Name
+  | .lambda ps r b => ps.flatMap (·.2.names) ++ r.names ++ blockNames b
+  | .call g as => g :: as.flatMap Expr.names
+  | .prim _ as => as.flatMap Expr.names
+  | .apply g as => g.names ++ as.flatMap Expr.names
+  | .field e _ => e.names
+  | .construct t _ as => t :: as.flatMap (·.2.names)
+  | _ => []
+
+partial def blockNames (b : List Stmt) : List Name := b.flatMap fun
+  | .let_ _ t e | .var_ _ t e => t.names ++ e.names
+  | .declare _ t => t.names
+  | .assign ts => ts.flatMap (·.2.names)
+  | .match_ sc t arms d =>
+    sc.names ++ t.names ++ arms.flatMap (fun (.mk _ _ b) => blockNames b) ++ (d.map blockNames).getD []
+  | .if_ c t e => c.names ++ blockNames t ++ blockNames e
+  | .loop b => blockNames b
+  | .return_ e => e.names
+  | _ => []
+end
+
+def TypeDecl.fieldTys : TypeDecl → List Ty
+  | .struct _ _ fs => fs.map (·.ty)
+  | .union _ _ cs => cs.flatMap fun c => c.fields.map (·.ty)
+  | .enum .. => []
+
+/-- What a declaration's signature names (a type's fields; a function's
+parameters and result): what host code must see to use it. -/
+def FnDecl.sigNames (f : FnDecl) : List Name := f.params.flatMap (·.2.names) ++ f.ret.names
+
+/-- Everything a function names, signature and body. -/
+def FnDecl.names (f : FnDecl) : List Name := f.sigNames ++ blockNames f.body
+
 def dropUnusedTypeParams (mods : Array Module) : Array Module := Id.run do
   -- per type, the indices of the parameters its fields use
   let mut keep : Std.HashMap Name (List Nat) := {}
@@ -777,7 +848,10 @@ instance : ToJson FnDecl where
       | none => .null), ("exported", f.exported)]
 
 instance : ToJson Module where
-  toJson m := Json.mkObj [("module", m.name.toString), ("types", toJson m.types), ("fns", toJson m.fns)]
+  toJson m := Json.mkObj [("module", m.name.toString), ("types", toJson m.types), ("fns", toJson m.fns),
+    ("hidden", toJson (m.hidden.map (·.toString))),
+    ("shared", Json.mkObj (m.shared.map fun (n, us) => (n.toString, toJson (us.map (·.toString))))),
+    ("classes", toJson (m.classes.map (·.toString)))]
 
 /-! ## Names that collide after a backend's renaming
 

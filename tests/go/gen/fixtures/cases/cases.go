@@ -10,14 +10,7 @@ import (
 	"leanto.gen/fixtures/nestedoption"
 	"leanto.gen/fixtures/strs"
 	"leanto.gen/fixtures/trees"
-	"leanto.gen/init/data/cast"
-	"leanto.gen/init/data/int/basic"
-	"leanto.gen/init/data/int/repr"
-	listbasic "leanto.gen/init/data/list/basic"
-	tostringbasic "leanto.gen/init/data/tostring/basic"
-	"leanto.gen/init/data/tostring/extra"
-	vectorbasic "leanto.gen/init/data/vector/basic"
-	"leanto.gen/leanto/impl"
+	"leanto.gen/lean"
 	"leanto.gen/rt"
 )
 
@@ -137,13 +130,13 @@ func JoinPoints(o rt.Option[rt.Nat], m Mode, x rt.Int, credit rt.Nat) rt.Pair[Re
 	f := func(x2 rt.Unit) rt.Int {
 		return rt.IntOf(0)
 	}
-	x5 := basic.InstNatCastInt()
+	x5 := lean.InstNatCastInt()
 	var y rt.Int
 	if o.IsNone() {
 		y = f(rt.Unit{})
 	} else {
 		val := o.Value()
-		y = cast.NatCast2(x5, val)
+		y = lean.NatCast2(x5, val)
 	}
 	var y2 rt.Int
 	y3 := x.Sub(y)
@@ -178,14 +171,14 @@ func JoinPoints(o rt.Option[rt.Nat], m Mode, x rt.Int, credit rt.Nat) rt.Pair[Re
 			y6 = f(rt.Unit{})
 		} else {
 			val2 := o.Value()
-			y6 = cast.NatCast2(x5, val2)
+			y6 = lean.NatCast2(x5, val2)
 		}
 	case ModeB:
 		if o.IsNone() {
 			return jp2(x.Sub(f(rt.Unit{})))
 		}
 		val3 := o.Value()
-		return jp2(x.Sub(cast.NatCast2(x5, val3)))
+		return jp2(x.Sub(lean.NatCast2(x5, val3)))
 	default:
 		panic(rt.ErrUnreachable)
 	}
@@ -204,7 +197,7 @@ func ShowOpt(o rt.Option[string]) string {
 // Trees is Lean's `Fixtures.Cases.trees` (Fixtures/Cases.lean:73).
 func Trees(w string, arg string) string {
 	ns := rt.Map(rt.SplitOn(arg, ","), func(x4 string) rt.Nat {
-		x5 := impl.StringToNat(x4)
+		x5 := lean.LeantoImplStringToNat(x4)
 		if x5.IsNone() {
 			return rt.NatOf(0)
 		}
@@ -226,7 +219,7 @@ func Trees(w string, arg string) string {
 		} else {
 			y = "…"
 		}
-		return "size=" + x18.String() + " depth=" + trees.TreeDepth(t).String() + " labels=" + rt.Len(ls).String() + " first=" + rt.HeadD(ls, "") + " last=" + listbasic.ListGetLastD(ls, "") + " " + ("render=" + y)
+		return "size=" + x18.String() + " depth=" + trees.TreeDepth(t).String() + " labels=" + rt.Len(ls).String() + " first=" + rt.HeadD(ls, "") + " last=" + lean.ListGetLastD(ls, "") + " " + ("render=" + y)
 	}
 	if w == "path" {
 		t3 := trees.TreePath(a)
@@ -251,12 +244,12 @@ func Trees(w string, arg string) string {
 		} else {
 			y3 = "…"
 		}
-		return "sum=" + repr.IntRepr(trees.ValueSum(v)) + " n=" + y2 + " len=" + rt.StrLength(x84).String() + " " + ("render=" + y3)
+		return "sum=" + lean.IntRepr(trees.ValueSum(v)) + " n=" + y2 + " len=" + rt.StrLength(x84).String() + " " + ("render=" + y3)
 	}
 	if w == "expr" {
 		e := trees.ExprChain(a.Add(rt.NatOf(1)))
 		x107 := trees.ExprRender(e)
-		x112 := "eval=" + repr.IntRepr(trees.ExprEval(nil, e)) + " len=" + rt.StrLength(x107).String() + " render="
+		x112 := "eval=" + lean.IntRepr(trees.ExprEval(nil, e)) + " len=" + rt.StrLength(x107).String() + " render="
 		if a.Le(rt.NatOf(2)) {
 			return x112 + x107
 		}
@@ -321,7 +314,7 @@ func Run(which string, arg string) string {
 	f2 := func(x2 rt.Unit) rt.Int {
 		return rt.IntOf(0)
 	}
-	x5 := tostringbasic.InstToStringNat()
+	x5 := lean.InstToStringNat()
 	f3 := func(x6 []string) string {
 		x8 := which == "startsWith"
 		var y bool
@@ -347,15 +340,15 @@ func Run(which string, arg string) string {
 				x20 := x8
 				var y2 bool
 				if x20 {
-					y2 = impl.StringStartsWith(head, head2)
+					y2 = lean.LeantoImplStringStartsWith(head, head2)
 				} else {
-					y2 = impl.StringEndsWith(head, head2)
+					y2 = lean.LeantoImplStringEndsWith(head, head2)
 				}
 				var y3 bool
 				if x20 {
-					y3 = impl.StringStartsWithChar(head, c)
+					y3 = lean.LeantoImplStringStartsWithChar(head, c)
 				} else {
-					y3 = impl.StringEndsWithChar(head, c)
+					y3 = lean.LeantoImplStringEndsWithChar(head, c)
 				}
 				var y4 string
 				if y2 {
@@ -372,21 +365,21 @@ func Run(which string, arg string) string {
 			return "bad arg"
 		}
 		if which == "toNat?" {
-			return ShowOpt(rt.OptionMap(impl.StringToNat(arg), f))
+			return ShowOpt(rt.OptionMap(lean.LeantoImplStringToNat(arg), f))
 		}
 		if which == "toInt?" {
-			return ShowOpt(rt.OptionMap(impl.StringToInt(arg), func(a rt.Int) string {
-				return repr.IntRepr(a)
+			return ShowOpt(rt.OptionMap(lean.LeantoImplStringToInt(arg), func(a rt.Int) string {
+				return lean.IntRepr(a)
 			}))
 		}
 		if which == "isNat" {
-			if impl.StringIsNat(arg) {
+			if lean.LeantoImplStringIsNat(arg) {
 				return "true"
 			}
 			return "false"
 		}
 		if which == "isInt" {
-			if impl.StringIsInt(arg) {
+			if lean.LeantoImplStringIsInt(arg) {
 				return "true"
 			}
 			return "false"
@@ -418,7 +411,7 @@ func Run(which string, arg string) string {
 			tail4 := tail3[1:]
 			jp := func(y7 rt.Nat) string {
 				var y8 rt.Nat
-				x71 := impl.StringToNat(head4)
+				x71 := lean.LeantoImplStringToNat(head4)
 				if x71.IsNone() {
 					y8 = rt.NatOf(0)
 				} else {
@@ -429,7 +422,7 @@ func Run(which string, arg string) string {
 			}
 			jp2 := func(y9 rt.Int) string {
 				var y10 rt.Int
-				x76 := impl.StringToInt(head4)
+				x76 := lean.LeantoImplStringToInt(head4)
 				if x76.IsNone() {
 					y10 = f2(rt.Unit{})
 				} else {
@@ -441,7 +434,7 @@ func Run(which string, arg string) string {
 			var y11 rt.Int
 			if len(tail4) == 0 {
 				if x60 {
-					x82 := impl.StringToNat(head3)
+					x82 := lean.LeantoImplStringToNat(head3)
 					if x82.IsNone() {
 						return jp(rt.NatOf(0))
 					}
@@ -449,14 +442,14 @@ func Run(which string, arg string) string {
 					return jp(val3)
 				}
 				if which == "i53" {
-					x87 := impl.StringToInt(head3)
+					x87 := lean.LeantoImplStringToInt(head3)
 					if x87.IsNone() {
 						return jp2(f2(rt.Unit{}))
 					}
 					val4 := x87.Value()
 					return jp2(val4)
 				}
-				x90 := impl.StringToInt(head3)
+				x90 := lean.LeantoImplStringToInt(head3)
 				if x90.IsNone() {
 					y11 = rt.IntOf(0)
 				} else {
@@ -468,7 +461,7 @@ func Run(which string, arg string) string {
 			}
 			x94 := rt.I53(y11)
 			var y12 rt.Nat
-			x95 := impl.StringToNat(head4)
+			x95 := lean.LeantoImplStringToNat(head4)
 			if x95.IsNone() {
 				y12 = rt.NatOf(0)
 			} else {
@@ -491,7 +484,7 @@ func Run(which string, arg string) string {
 				y14 = "false"
 			}
 			var x119 rt.HashMap[string, uint64]
-			return "endsAt=" + repr.IntRepr(rt.IntOf(x99)) + " liveAtStart=" + y13 + " liveAtEnd=" + y14 + " total=" + rt.NatOf(bounded.TotalMs(x119.Insert("a", x97).Insert("b", uint64(3)), rt.Cons("a", rt.Cons("b", rt.Cons("c", rt.Cons("a", tail4)))))).String()
+			return "endsAt=" + lean.IntRepr(rt.IntOf(x99)) + " liveAtStart=" + y13 + " liveAtEnd=" + y14 + " total=" + rt.NatOf(bounded.TotalMs(x119.Insert("a", x97).Insert("b", uint64(3)), rt.Cons("a", rt.Cons("b", rt.Cons("c", rt.Cons("a", tail4)))))).String()
 		}
 		if which == "fin" {
 			x139 := rt.SplitOn(arg, ",")
@@ -507,7 +500,7 @@ func Run(which string, arg string) string {
 			tail6 := tail5[1:]
 			var y15 rt.Nat
 			if len(tail6) == 0 {
-				x142 := impl.StringToNat(head5)
+				x142 := lean.LeantoImplStringToNat(head5)
 				if x142.IsNone() {
 					y15 = rt.NatOf(0)
 				} else {
@@ -518,7 +511,7 @@ func Run(which string, arg string) string {
 				return "bad arg"
 			}
 			var y16 rt.Nat
-			x145 := impl.StringToNat(head6)
+			x145 := lean.LeantoImplStringToNat(head6)
 			if x145.IsNone() {
 				y16 = rt.NatOf(0)
 			} else {
@@ -547,7 +540,7 @@ func Run(which string, arg string) string {
 		if which == "finIdx" {
 			xs := rt.Push(rt.Push(rt.Push(rt.Push([]string{}, "zero"), "one"), "two"), "three")
 			var y18 rt.Nat
-			x193 := impl.StringToNat(arg)
+			x193 := lean.LeantoImplStringToNat(arg)
 			if x193.IsNone() {
 				y18 = rt.NatOf(0)
 			} else {
@@ -559,7 +552,7 @@ func Run(which string, arg string) string {
 		}
 		if which == "vec" {
 			var y19 rt.Nat
-			x202 := impl.StringToNat(arg)
+			x202 := lean.LeantoImplStringToNat(arg)
 			if x202.IsNone() {
 				y19 = rt.NatOf(0)
 			} else {
@@ -571,7 +564,7 @@ func Run(which string, arg string) string {
 			fst4 := x206.Fst
 			snd4 := x206.Snd
 			x216 := finite.Vec()
-			return "total=" + fst4.String() + " at=" + snd4.String() + " map=" + extra.ListToString(x5, finite.VecMap(x216)) + " size=" + vectorbasic.VectorSize(rt.NatOf(3), x216).String()
+			return "total=" + fst4.String() + " at=" + snd4.String() + " map=" + lean.ListToString(x5, finite.VecMap(x216)) + " size=" + lean.VectorSize(rt.NatOf(3), x216).String()
 		}
 		if which == "assoc" {
 			x230 := finite.AssocTest(arg)
@@ -666,7 +659,7 @@ func Run(which string, arg string) string {
 					y22 = ModeB
 				}
 				var y23 rt.Int
-				x283 := impl.StringToInt(head13)
+				x283 := lean.LeantoImplStringToInt(head13)
 				if x283.IsNone() {
 					y23 = rt.IntOf(0)
 				} else {
@@ -674,14 +667,14 @@ func Run(which string, arg string) string {
 					y23 = val14
 				}
 				var y24 rt.Nat
-				x286 := impl.StringToNat(head14)
+				x286 := lean.LeantoImplStringToNat(head14)
 				if x286.IsNone() {
 					y24 = rt.NatOf(0)
 				} else {
 					val15 := x286.Value()
 					y24 = val15
 				}
-				x288 := JoinPoints(impl.StringToNat(head11), y22, y23, y24)
+				x288 := JoinPoints(lean.LeantoImplStringToNat(head11), y22, y23, y24)
 				fst5 := x288.Fst
 				snd5 := x288.Snd
 				var y25 string
@@ -690,7 +683,7 @@ func Run(which string, arg string) string {
 				} else {
 					y25 = "false"
 				}
-				return "d=" + repr.IntRepr(fst5.D) + " total=" + repr.IntRepr(fst5.Total) + " due=" + fst5.Due.String() + " paid=" + y25 + " credit=" + snd5.String()
+				return "d=" + lean.IntRepr(fst5.D) + " total=" + lean.IntRepr(fst5.Total) + " due=" + fst5.Due.String() + " paid=" + y25 + " credit=" + snd5.String()
 			}
 			return "bad arg"
 		}
@@ -710,7 +703,7 @@ func Run(which string, arg string) string {
 			head16 := tail15[0]
 			tail16 := tail15[1:]
 			if len(tail16) == 0 {
-				x321 := impl.StringToNat(arg)
+				x321 := lean.LeantoImplStringToNat(arg)
 				if x321.IsNone() {
 					return Deep(head16, rt.NatOf(0))
 				}

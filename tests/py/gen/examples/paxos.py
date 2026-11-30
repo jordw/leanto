@@ -5,8 +5,9 @@ import functools
 from dataclasses import dataclass, replace
 
 from .. import leanto_rt as rt
-from ..init.core import bne
-from ..init.prelude import BEq, Inhabited
+from ..lean import BEq, Inhabited, bne
+
+__all__: list[str] = ["Accept", "Accepted", "Accepting", "Ballot", "Cluster", "Config", "Decided", "Done", "Event", "Idle", "Msg", "Nack", "Node", "Packet", "Phase", "Prepare", "Preparing", "Promise", "Propose", "Recv", "Timeout", "ballot_codec", "cluster_agrees", "cluster_apply", "cluster_chosen", "cluster_codec", "cluster_init", "cluster_run", "cluster_tick", "config_codec", "event_codec", "msg_codec", "next_seed", "node_codec", "node_init", "packet_codec", "phase_codec", "simulate", "step"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -131,22 +132,22 @@ class Config:
     timeout_pct: int
 
 
-def inst_inhabited_ballot_default() -> Ballot:
+def _inst_inhabited_ballot_default() -> Ballot:
     """Lean: `Examples.Paxos.instInhabitedBallot.default`."""
     return Ballot(round=0, node=0)
 
 
-def inst_inhabited_msg_default() -> Msg:
+def _inst_inhabited_msg_default() -> Msg:
     """Lean: `Examples.Paxos.instInhabitedMsg.default`."""
-    return Prepare(b=inst_inhabited_ballot_default())
+    return Prepare(b=_inst_inhabited_ballot_default())
 
 
-def inst_inhabited_packet_default() -> Packet:
+def _inst_inhabited_packet_default() -> Packet:
     """Lean: `Examples.Paxos.instInhabitedPacket.default`."""
-    return Packet(src=0, dst=0, msg=inst_inhabited_msg_default())
+    return Packet(src=0, dst=0, msg=_inst_inhabited_msg_default())
 
 
-def cluster_init_for_in_loop(as2: tuple[int, ...], as_: tuple[int, ...], b: Cluster) -> Cluster:
+def _cluster_init_for_in_loop(as2: tuple[int, ...], as_: tuple[int, ...], b: Cluster) -> Cluster:
     """Lean: `List.forIn'.loop._at_.Examples.Paxos.Cluster.init.spec_1` (Examples/Paxos.lean:200)."""
     i: int = 0
     while True:
@@ -158,7 +159,7 @@ def cluster_init_for_in_loop(as2: tuple[int, ...], as_: tuple[int, ...], b: Clus
             continue
 
 
-def cluster_init_map_tr_loop(ids: tuple[int, ...], a: tuple[int, ...], a2: tuple[Node, ...]) -> tuple[Node, ...]:
+def _cluster_init_map_tr_loop(ids: tuple[int, ...], a: tuple[int, ...], a2: tuple[Node, ...]) -> tuple[Node, ...]:
     """Lean: `List.mapTR.loop._at_.Examples.Paxos.Cluster.init.spec_0` (Examples/Paxos.lean:200)."""
     i: int = 0
     while True:
@@ -170,7 +171,7 @@ def cluster_init_map_tr_loop(ids: tuple[int, ...], a: tuple[int, ...], a2: tuple
             continue
 
 
-def inst_b_eq_ballot_beq(x: Ballot, x2: Ballot) -> bool:
+def _inst_b_eq_ballot_beq(x: Ballot, x2: Ballot) -> bool:
     """Lean: `Examples.Paxos.instBEqBallot.beq` (Examples/Paxos.lean:29)."""
     round_ = x.round
     node = x.node
@@ -179,7 +180,7 @@ def inst_b_eq_ballot_beq(x: Ballot, x2: Ballot) -> bool:
     return round_ == round2 and node == node2
 
 
-def ballot_lt(a: Ballot, b: Ballot) -> bool:
+def _ballot_lt(a: Ballot, b: Ballot) -> bool:
     """Lean: `Examples.Paxos.Ballot.lt` (Examples/Paxos.lean:31)."""
     x3 = a.round < b.round
     if x3:
@@ -188,22 +189,22 @@ def ballot_lt(a: Ballot, b: Ballot) -> bool:
         return a.round == b.round and a.node < b.node
 
 
-def ballot_le(a: Ballot, b: Ballot) -> bool:
+def _ballot_le(a: Ballot, b: Ballot) -> bool:
     """Lean: `Examples.Paxos.Ballot.le` (Examples/Paxos.lean:34)."""
-    return inst_b_eq_ballot_beq(a, b) or ballot_lt(a, b)
+    return _inst_b_eq_ballot_beq(a, b) or _ballot_lt(a, b)
 
 
-def inst_inhabited_packet() -> Inhabited[Packet]:
+def _inst_inhabited_packet() -> Inhabited[Packet]:
     """Lean: `Examples.Paxos.instInhabitedPacket` (Examples/Paxos.lean:51)."""
-    return Inhabited(default=inst_inhabited_packet_default())
+    return Inhabited(default=_inst_inhabited_packet_default())
 
 
-def inst_b_eq_phase() -> BEq[Phase]:
+def _inst_b_eq_phase() -> BEq[Phase]:
     """Lean: `Examples.Paxos.instBEqPhase` (Examples/Paxos.lean:58)."""
-    return BEq(beq=inst_b_eq_phase_beq)
+    return BEq(beq=_inst_b_eq_phase_beq)
 
 
-def inst_b_eq_phase_beq(x: Phase, x2: Phase) -> bool:
+def _inst_b_eq_phase_beq(x: Phase, x2: Phase) -> bool:
     """Lean: `Examples.Paxos.instBEqPhase.beq` (Examples/Paxos.lean:58)."""
     match x:
         case Idle():
@@ -238,22 +239,22 @@ def node_init(id_: int, peers: tuple[int, ...]) -> Node:
     return Node(id=id_, peers=peers, promised=None, accepted=None, ballot=Ballot(round=0, node=id_), proposal=x5, phase=Idle(), promises=(), acks=(), max_round=0, chosen=x5)
 
 
-def quorum(n: Node) -> int:
+def _quorum(n: Node) -> int:
     """Lean: `Examples.Paxos.quorum` (Examples/Paxos.lean:85)."""
     return (len(n.peers) >> 1) + 1
 
 
-def broadcast(n: Node, m: Msg) -> tuple[Packet, ...]:
+def _broadcast(n: Node, m: Msg) -> tuple[Packet, ...]:
     """Lean: `Examples.Paxos.broadcast` (Examples/Paxos.lean:87)."""
     return tuple(Packet(src=n.id, dst=dst, msg=m) for dst in n.peers)
 
 
-def reply(n: Node, dst: int, m: Msg) -> tuple[Packet, ...]:
+def _reply(n: Node, dst: int, m: Msg) -> tuple[Packet, ...]:
     """Lean: `Examples.Paxos.reply` (Examples/Paxos.lean:90)."""
     return rt.list_cons(Packet(src=n.id, dst=dst, msg=m), ())
 
 
-def pick_value(own: str, promises: tuple[tuple[int, tuple[Ballot, str] | None], ...]) -> str:
+def _pick_value(own: str, promises: tuple[tuple[int, tuple[Ballot, str] | None], ...]) -> str:
     """Lean: `Examples.Paxos.pickValue` (Examples/Paxos.lean:92)."""
     def _f(best: tuple[Ballot, str] | None, x: tuple[int, tuple[Ballot, str] | None]) -> tuple[Ballot, str] | None:
         snd = x[1]
@@ -265,7 +266,7 @@ def pick_value(own: str, promises: tuple[tuple[int, tuple[Ballot, str] | None], 
                 return best
             else:
                 val2 = snd
-                if ballot_lt(val[0], val2[0]):
+                if _ballot_lt(val[0], val2[0]):
                     return snd
                 else:
                     return best
@@ -278,7 +279,7 @@ def pick_value(own: str, promises: tuple[tuple[int, tuple[Ballot, str] | None], 
         return snd2
 
 
-def start_round(n: Node) -> tuple[Node, tuple[Packet, ...]]:
+def _start_round(n: Node) -> tuple[Node, tuple[Packet, ...]]:
     """Lean: `Examples.Paxos.startRound` (Examples/Paxos.lean:104)."""
     def jp() -> tuple[Node, tuple[Packet, ...]]:
         return (n, ())
@@ -300,34 +301,34 @@ def start_round(n: Node) -> tuple[Node, tuple[Packet, ...]]:
     round_ = y + 1
     x11 = n.id
     b = Ballot(round=round_, node=x11)
-    return (Node(id=x11, peers=n.peers, promised=n.promised, accepted=n.accepted, ballot=b, proposal=n.proposal, phase=Preparing(), promises=(), acks=(), max_round=round_, chosen=n.chosen), broadcast(n, Prepare(b=b)))
+    return (Node(id=x11, peers=n.peers, promised=n.promised, accepted=n.accepted, ballot=b, proposal=n.proposal, phase=Preparing(), promises=(), acks=(), max_round=round_, chosen=n.chosen), _broadcast(n, Prepare(b=b)))
 
 
-def on_prepare(n: Node, src: int, b: Ballot) -> tuple[Node, tuple[Packet, ...]]:
+def _on_prepare(n: Node, src: int, b: Ballot) -> tuple[Node, tuple[Packet, ...]]:
     """Lean: `Examples.Paxos.onPrepare` (Examples/Paxos.lean:114)."""
     x = n.promised
     if x is None:
         x5 = n.accepted
-        return (replace(n, promised=b, accepted=x5), reply(n, src, Promise(b=b, accepted=x5)))
+        return (replace(n, promised=b, accepted=x5), _reply(n, src, Promise(b=b, accepted=x5)))
     else:
         val = x
-        if ballot_lt(val, b):
+        if _ballot_lt(val, b):
             x23 = n.accepted
-            return (replace(n, promised=b, accepted=x23), reply(n, src, Promise(b=b, accepted=x23)))
+            return (replace(n, promised=b, accepted=x23), _reply(n, src, Promise(b=b, accepted=x23)))
         else:
-            return (n, reply(n, src, Nack(b=b, promised=val)))
+            return (n, _reply(n, src, Nack(b=b, promised=val)))
 
 
-def on_promise(n: Node, src: int, b: Ballot, acc: tuple[Ballot, str] | None) -> tuple[Node, tuple[Packet, ...]]:
+def _on_promise(n: Node, src: int, b: Ballot, acc: tuple[Ballot, str] | None) -> tuple[Node, tuple[Packet, ...]]:
     """Lean: `Examples.Paxos.onPromise` (Examples/Paxos.lean:121)."""
     x5 = n.phase
     y: bool
     y2: bool
-    x7 = bne(inst_b_eq_phase(), x5, Preparing())
+    x7 = bne(_inst_b_eq_phase(), x5, Preparing())
     if x7:
         y2 = x7
     else:
-        y2 = not inst_b_eq_ballot_beq(b, n.ballot)
+        y2 = not _inst_b_eq_ballot_beq(b, n.ballot)
     if y2:
         y = y2
     else:
@@ -336,7 +337,7 @@ def on_promise(n: Node, src: int, b: Ballot, acc: tuple[Ballot, str] | None) -> 
         return (n, ())
     else:
         promises = rt.list_cons((src, acc), n.promises)
-        if len(promises) < quorum(n):
+        if len(promises) < _quorum(n):
             return (replace(n, phase=x5, promises=promises), ())
         else:
             x34 = n.proposal
@@ -346,11 +347,11 @@ def on_promise(n: Node, src: int, b: Ballot, acc: tuple[Ballot, str] | None) -> 
             else:
                 val = x34
                 y3 = val
-            v = pick_value(y3, promises)
-            return (replace(n, proposal=x34, phase=Accepting(v=v), promises=promises), broadcast(n, Accept(b=b, v=v)))
+            v = _pick_value(y3, promises)
+            return (replace(n, proposal=x34, phase=Accepting(v=v), promises=promises), _broadcast(n, Accept(b=b, v=v)))
 
 
-def on_accept(n: Node, src: int, b: Ballot, v: str) -> tuple[Node, tuple[Packet, ...]]:
+def _on_accept(n: Node, src: int, b: Ballot, v: str) -> tuple[Node, tuple[Packet, ...]]:
     """Lean: `Examples.Paxos.onAccept` (Examples/Paxos.lean:131)."""
     x = n.promised
     y: bool
@@ -358,25 +359,25 @@ def on_accept(n: Node, src: int, b: Ballot, v: str) -> tuple[Node, tuple[Packet,
         y = True
     else:
         val = x
-        y = ballot_le(val, b)
+        y = _ballot_le(val, b)
     if y:
-        return (replace(n, promised=b, accepted=(b, v)), reply(n, src, Accepted(b=b)))
+        return (replace(n, promised=b, accepted=(b, v)), _reply(n, src, Accepted(b=b)))
     else:
         if x is None:
             return (n, ())
         else:
             val2 = x
-            return (n, reply(n, src, Nack(b=b, promised=val2)))
+            return (n, _reply(n, src, Nack(b=b, promised=val2)))
 
 
-def on_accepted(n: Node, src: int, b: Ballot) -> tuple[Node, tuple[Packet, ...]]:
+def _on_accepted(n: Node, src: int, b: Ballot) -> tuple[Node, tuple[Packet, ...]]:
     """Lean: `Examples.Paxos.onAccepted` (Examples/Paxos.lean:141)."""
     x = n.phase
     match x:
         case Accepting(v=v):
             x2 = n.ballot
             y: bool
-            x4 = not inst_b_eq_ballot_beq(b, x2)
+            x4 = not _inst_b_eq_ballot_beq(b, x2)
             if x4:
                 y = x4
             else:
@@ -385,18 +386,18 @@ def on_accepted(n: Node, src: int, b: Ballot) -> tuple[Node, tuple[Packet, ...]]
                 return (n, ())
             else:
                 acks = rt.list_cons(src, n.acks)
-                if len(acks) < quorum(n):
+                if len(acks) < _quorum(n):
                     return (replace(n, ballot=x2, acks=acks), ())
                 else:
-                    return (replace(n, ballot=x2, phase=Done(), acks=acks, chosen=v), broadcast(n, Decided(v=v)))
+                    return (replace(n, ballot=x2, phase=Done(), acks=acks, chosen=v), _broadcast(n, Decided(v=v)))
         case _:
             return (n, ())
 
 
-def on_nack(n: Node, b: Ballot, promised: Ballot) -> Node:
+def _on_nack(n: Node, b: Ballot, promised: Ballot) -> Node:
     """Lean: `Examples.Paxos.onNack` (Examples/Paxos.lean:151)."""
     x = n.ballot
-    if inst_b_eq_ballot_beq(b, x):
+    if _inst_b_eq_ballot_beq(b, x):
         y: int
         x13 = n.max_round
         x14 = promised.round
@@ -417,14 +418,14 @@ def step(n: Node, x: Event) -> tuple[Node, tuple[Packet, ...]]:
             if x2 is not None:
                 return (n, ())
             else:
-                return start_round(replace(n, proposal=v, chosen=x2))
+                return _start_round(replace(n, proposal=v, chosen=x2))
         case Timeout():
             x20 = n.phase
             match x20:
                 case Preparing():
-                    return start_round(n)
+                    return _start_round(n)
                 case Accepting():
-                    return start_round(n)
+                    return _start_round(n)
                 case _:
                     return (n, ())
         case Recv(p=p):
@@ -432,15 +433,15 @@ def step(n: Node, x: Event) -> tuple[Node, tuple[Packet, ...]]:
             msg = p.msg
             match msg:
                 case Prepare(b=b):
-                    return on_prepare(n, src, b)
+                    return _on_prepare(n, src, b)
                 case Promise(b=b2, accepted=accepted):
-                    return on_promise(n, src, b2, accepted)
+                    return _on_promise(n, src, b2, accepted)
                 case Nack(b=b3, promised=promised):
-                    return (on_nack(n, b3, promised), ())
+                    return (_on_nack(n, b3, promised), ())
                 case Accept(b=b4, v=v3):
-                    return on_accept(n, src, b4, v3)
+                    return _on_accept(n, src, b4, v3)
                 case Accepted(b=b5):
-                    return on_accepted(n, src, b5)
+                    return _on_accepted(n, src, b5)
                 case Decided(v=v4):
                     return (replace(n, phase=Done(), chosen=v4), ())
 
@@ -465,8 +466,8 @@ def cluster_apply(c: Cluster, i: int, e: Event) -> Cluster:
 def cluster_init(cfg: Config, seed: int) -> Cluster:
     """Lean: `Examples.Paxos.Cluster.init` (Examples/Paxos.lean:200)."""
     ids = tuple(range(cfg.size))
-    c = Cluster(nodes=cluster_init_map_tr_loop(ids, ids, ()), inflight=(), seed=seed, steps=0, delivered=0, dropped=0)
-    return cluster_init_for_in_loop(ids, ids, c)
+    c = Cluster(nodes=_cluster_init_map_tr_loop(ids, ids, ()), inflight=(), seed=seed, steps=0, delivered=0, dropped=0)
+    return _cluster_init_for_in_loop(ids, ids, c)
 
 
 def cluster_tick(cfg: Config, c: Cluster) -> Cluster:
@@ -491,7 +492,7 @@ def cluster_tick(cfg: Config, c: Cluster) -> Cluster:
         return cluster_apply(c2, rt.nat_mod(r2, cfg.size), Timeout())
     else:
         i = rt.nat_mod(r2, len(x7))
-        p = rt.get_bang(inst_inhabited_packet(), x7, i)
+        p = rt.get_bang(_inst_inhabited_packet(), x7, i)
         x25 = rt.erase_idx(x7, i)
         c3 = Cluster(nodes=x6, inflight=x25, seed=s2, steps=x10, delivered=x11, dropped=x12)
         if rt.nat_mod(r1, 100) < cfg.timeout_pct + cfg.drop_pct:

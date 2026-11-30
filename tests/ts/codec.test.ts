@@ -31,7 +31,7 @@ import { Expr_chain, Tree_full, Tree_path, Value_sample } from "./gen/Fixtures/T
 import { ExprCodec, TreeCodec, ValueCodec } from "./gen/Fixtures/Trees.codec.ts";
 import { mkSlots, parseNested } from "./gen/Fixtures/NestedOption.ts";
 import { SlotsCodec } from "./gen/Fixtures/NestedOption.codec.ts";
-import { OrderingCodec } from "./gen/Init/Data/Ord/Basic.codec.ts";
+import { OrderingCodec } from "./gen/Lean.codec.ts";
 
 interface Vector { kind: string; args: string[]; json: string }
 const vectors: Vector[] = JSON.parse(

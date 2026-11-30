@@ -2,13 +2,7 @@
 
 use std::sync::Arc;
 use crate::rt::{self, Int, List, Nat};
-use crate::init::core::bne;
-use crate::init::prelude::{inst_b_eq_of_decidable_eq, list_beq};
-use crate::init::data::cast::nat_cast;
-use crate::init::data::char::basic::char_is_digit;
-use crate::init::data::int::basic::inst_nat_cast_int;
-use crate::init::data::list::basic::list_drop_while;
-use crate::init::data::list::impl_::list_take_while_tr;
+use crate::lean::{bne, char_is_digit, inst_b_eq_of_decidable_eq, inst_nat_cast_int, list_beq, list_drop_while, list_take_while_tr, nat_cast};
 
 /// Lean: `Examples.Money.digits` (Examples/Money.lean:21)
 pub fn digits(mut n: Nat) -> List<char> {

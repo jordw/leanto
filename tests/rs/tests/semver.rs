@@ -4,7 +4,7 @@
 //! tests/vectors/Semver.lean).
 
 use fixtures::examples::semver::{Ident, Version, range_parse, satisfies, version_compare, version_parse, version_to_string};
-use fixtures::init::data::ord::basic::Ordering;
+use fixtures::lean::Ordering;
 use leanto_rs_tests::{s, vectors};
 use serde_json::{Value, json};
 

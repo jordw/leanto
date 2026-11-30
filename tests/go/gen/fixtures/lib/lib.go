@@ -4,7 +4,7 @@
 package lib
 
 import (
-	"leanto.gen/init/data/option/basic"
+	"leanto.gen/lean"
 	"leanto.gen/rt"
 )
 
@@ -79,7 +79,7 @@ func FirstID(os []Order) string {
 
 // LastCents is Lean's `Fixtures.Lib.lastCents` (Fixtures/Lib.lean:28).
 func LastCents(os []Order) rt.Option[rt.Nat] {
-	return basic.OptionBind(rt.Last(os), func(o Order) rt.Option[rt.Nat] {
+	return lean.OptionBind(rt.Last(os), func(o Order) rt.Option[rt.Nat] {
 		if o.Paid {
 			return rt.Some(o.Cents)
 		}

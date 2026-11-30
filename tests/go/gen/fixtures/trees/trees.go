@@ -6,11 +6,7 @@ package trees
 import (
 	"slices"
 
-	"leanto.gen/init/data/cast"
-	"leanto.gen/init/data/int/basic"
-	"leanto.gen/init/data/int/repr"
-	"leanto.gen/init/data/list/impl"
-	"leanto.gen/init/data/string/defs"
+	"leanto.gen/lean"
 	"leanto.gen/rt"
 )
 
@@ -461,8 +457,8 @@ func ChainCodec() rt.Codec[Chain] {
 	}
 }
 
-// ValueSumForInLoop is Lean's `List.forIn'.loop._at_.Fixtures.Trees.Value.sum.spec_0` (Fixtures/Trees.lean:112).
-func ValueSumForInLoop(as2 []Value, as_ []Value, b rt.Int) rt.Int {
+// valueSumForInLoop is Lean's `List.forIn'.loop._at_.Fixtures.Trees.Value.sum.spec_0` (Fixtures/Trees.lean:112).
+func valueSumForInLoop(as2 []Value, as_ []Value, b rt.Int) rt.Int {
 	i := 0
 	for {
 		if i >= len(as_) {
@@ -516,7 +512,7 @@ func TreeLabels(x Tree) []string {
 	case TreeNode:
 		label := x.Label
 		children := x.Children
-		return rt.Cons(label, impl.ListFlatMapTR(func(x2 Tree) []string {
+		return rt.Cons(label, lean.ListFlatMapTR(func(x2 Tree) []string {
 			return TreeLabels(x2)
 		}, children))
 	default:
@@ -565,7 +561,7 @@ func TreeRender(x Tree) string {
 		if len(children) == 0 {
 			return label
 		}
-		return label + "(" + defs.StringIntercalate(",", rt.Map(children, func(x2 Tree) string {
+		return label + "(" + lean.StringIntercalate(",", rt.Map(children, func(x2 Tree) string {
 			return TreeRender(x2)
 		})) + ")"
 	default:
@@ -622,18 +618,18 @@ func ValueRender(x Value) string {
 		return "false"
 	case ValueNum:
 		n := x.N
-		return repr.IntRepr(n)
+		return lean.IntRepr(n)
 	case ValueStr:
 		s := x.S
 		return "\"" + s + "\""
 	case ValueArr:
 		xs := x.Xs
-		return "[" + defs.StringIntercalate(",", rt.Map(xs, func(x2 Value) string {
+		return "[" + lean.StringIntercalate(",", rt.Map(xs, func(x2 Value) string {
 			return ValueRender(x2)
 		})) + "]"
 	case ValueObj:
 		kvs := x.Kvs
-		return "{" + defs.StringIntercalate(",", ValueRenderPairs(kvs)) + "}"
+		return "{" + lean.StringIntercalate(",", ValueRenderPairs(kvs)) + "}"
 	default:
 		panic(rt.ErrUnreachable)
 	}
@@ -681,7 +677,7 @@ func ValueSum(x Value) rt.Int {
 		xs := x.Xs
 		s := rt.IntOf(0)
 		x3 := xs
-		return ValueSumForInLoop(x3, x3, s)
+		return valueSumForInLoop(x3, x3, s)
 	case ValueObj:
 		kvs := x.Kvs
 		return ValueSumPairs(kvs)
@@ -733,7 +729,7 @@ func ValueSample(x rt.Nat) Value {
 				nStack = rt.StackPop(nStack)
 				r2 := result
 				x282 := r2
-				result = ValueObj{Kvs: []rt.Pair[string, Value]{rt.PairOf("n", Value(ValueNum{N: cast.NatCast2(basic.InstNatCastInt(), n2)})), rt.PairOf("inner", x282), rt.PairOf("list", Value(ValueArr{Xs: rt.Push(rt.Push([]Value{}, x282), Value(ValueNum{N: rt.IntOf(10)}))}))}}
+				result = ValueObj{Kvs: []rt.Pair[string, Value]{rt.PairOf("n", Value(ValueNum{N: lean.NatCast2(lean.InstNatCastInt(), n2)})), rt.PairOf("inner", x282), rt.PairOf("list", Value(ValueArr{Xs: rt.Push(rt.Push([]Value{}, x282), Value(ValueNum{N: rt.IntOf(10)}))}))}}
 			}
 		}
 		n := x.Sub(rt.NatOf(1))
@@ -835,7 +831,7 @@ func ExprRender(x Expr) string {
 	switch x := x.(type) {
 	case ExprLit:
 		n := x.N
-		return repr.IntRepr(n)
+		return lean.IntRepr(n)
 	case ExprVar:
 		x3 := x.X
 		return x3

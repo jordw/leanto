@@ -6,8 +6,9 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 from .. import leanto_rt as rt
-from ..init.data.int.repr import int_repr
-from ..leanto.bounded import nat53_inst_decidable_eq
+from ..lean import int_repr, leanto_nat53_inst_decidable_eq
+
+__all__: list[str] = ["Lease", "i53_ops", "lease_codec", "lease_ends_at", "lease_live", "n53_ops", "total_ms"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -49,7 +50,7 @@ def n53_ops(a: int, b: int) -> str:
     else:
         y3 = "false"
     y4: str
-    if not nat53_inst_decidable_eq(a, b):
+    if not leanto_nat53_inst_decidable_eq(a, b):
         y4 = "true"
     else:
         y4 = "false"

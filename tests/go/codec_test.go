@@ -25,7 +25,7 @@ import (
 	"leanto.gen/fixtures/semantics"
 	"leanto.gen/fixtures/spike"
 	"leanto.gen/fixtures/trees"
-	"leanto.gen/init/data/ord/basic"
+	"leanto.gen/lean"
 	"leanto.gen/rt"
 )
 
@@ -140,8 +140,8 @@ func kase(kind string, args []string) check {
 	case "classes.money":
 		return c(rt.ListCodec(classes.MoneyCodec()), []classes.Money{{Cents: n(0)}, {Cents: n(12345)}})
 	case "classes.order":
-		return c(rt.ListCodec(basic.OrderingCodec()),
-			[]basic.Ordering{classes.Order(n(1), n(2)), classes.Order(n(2), n(2)), classes.Order(n(3), n(2))})
+		return c(rt.ListCodec(lean.OrderingCodec()),
+			[]lean.Ordering{classes.Order(n(1), n(2)), classes.Order(n(2), n(2)), classes.Order(n(3), n(2))})
 	case "builtin.strings":
 		return c(rt.ListCodec(rt.StringCodec()),
 			[]string{"", "\"quoted\" \\ back", "tab\tnl\ncr\rff\fbs\bnul\x00us\x1f del\x7f", "é 𝄞   "})

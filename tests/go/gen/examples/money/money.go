@@ -6,13 +6,7 @@ package money
 import (
 	"slices"
 
-	"leanto.gen/init/core"
-	"leanto.gen/init/data/cast"
-	"leanto.gen/init/data/char/basic"
-	intbasic "leanto.gen/init/data/int/basic"
-	listbasic "leanto.gen/init/data/list/basic"
-	"leanto.gen/init/data/list/impl"
-	"leanto.gen/init/prelude"
+	"leanto.gen/lean"
 	"leanto.gen/rt"
 )
 
@@ -99,10 +93,10 @@ func DigitsValue(ds []rune) rt.Nat {
 // Canonical is Lean's `Examples.Money.canonical` (Examples/Money.lean:43).
 func Canonical(ds []rune) bool {
 	f := func(d rune, tail []rune) bool {
-		return core.Bne(prelude.InstBEqOfDecidableEq(func(a rune, b rune) bool {
+		return lean.Bne(lean.InstBEqOfDecidableEq(func(a rune, b rune) bool {
 			return a == b
 		}), d, '0') && rt.All(ds, func(c rune) bool {
-			return basic.CharIsDigit(c)
+			return lean.CharIsDigit(c)
 		})
 	}
 	if len(ds) == 0 {
@@ -123,12 +117,12 @@ func Canonical(ds []rune) bool {
 // ParseUnsigned is Lean's `Examples.Money.parseUnsigned` (Examples/Money.lean:50).
 func ParseUnsigned(cs []rune) rt.Option[rt.Nat] {
 	f2 := func(x7 rune) bool {
-		return core.Bne(prelude.InstBEqOfDecidableEq(func(a2 rune, b2 rune) bool {
+		return lean.Bne(lean.InstBEqOfDecidableEq(func(a2 rune, b2 rune) bool {
 			return a2 == b2
 		}), x7, '.')
 	}
-	whole := impl.ListTakeWhileTR(f2, cs)
-	x13 := listbasic.ListDropWhile(f2, cs)
+	whole := lean.ListTakeWhileTR(f2, cs)
+	x13 := lean.ListDropWhile(f2, cs)
 	if len(x13) == 0 {
 		return rt.None[rt.Nat]()
 	}
@@ -144,7 +138,7 @@ func ParseUnsigned(cs []rune) rt.Option[rt.Nat] {
 				tail3 := tail2[1:]
 				if len(tail3) == 0 {
 					ds := rt.Filter(whole, func(x rune) bool {
-						return core.Bne(prelude.InstBEqOfDecidableEq(func(a rune, b rune) bool {
+						return lean.Bne(lean.InstBEqOfDecidableEq(func(a rune, b rune) bool {
 							return a == b
 						}), x, ',')
 					})
@@ -153,23 +147,23 @@ func ParseUnsigned(cs []rune) rt.Option[rt.Nat] {
 					var y3 bool
 					x22 := Canonical(ds)
 					if x22 {
-						y3 = basic.CharIsDigit(head2)
+						y3 = lean.CharIsDigit(head2)
 					} else {
 						y3 = x22
 					}
 					if y3 {
-						y2 = basic.CharIsDigit(head3)
+						y2 = lean.CharIsDigit(head3)
 					} else {
 						y2 = y3
 					}
 					if y2 {
-						x27 := prelude.ListBeq(prelude.InstBEqOfDecidableEq(func(a3 rune, b3 rune) bool {
+						x27 := lean.ListBeq(lean.InstBEqOfDecidableEq(func(a3 rune, b3 rune) bool {
 							return a3 == b3
 						}), whole, ds)
 						if x27 {
 							y = x27
 						} else {
-							y = prelude.ListBeq(prelude.InstBEqOfDecidableEq(func(a4 rune, b4 rune) bool {
+							y = lean.ListBeq(lean.InstBEqOfDecidableEq(func(a4 rune, b4 rune) bool {
 								return a4 == b4
 							}), whole, GroupThousands(ds))
 						}
@@ -217,7 +211,7 @@ func Parse(s string) rt.Option[rt.Int] {
 				if val.IsZero() == x18 {
 					y = rt.None[rt.Int]()
 				} else {
-					y = rt.Some(cast.NatCast2(intbasic.InstNatCastInt(), val).Neg())
+					y = rt.Some(lean.NatCast2(lean.InstNatCastInt(), val).Neg())
 				}
 			}
 		} else {

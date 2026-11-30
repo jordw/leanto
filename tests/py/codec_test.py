@@ -28,7 +28,7 @@ from gen.fixtures import regress as G
 from gen.fixtures import semantics as M
 from gen.fixtures import spike as X
 from gen.fixtures import trees as T
-from gen.init.data.ord import basic as Ord
+from gen import lean as Ord
 
 VECTORS: list[dict[str, Any]] = json.loads((Path(__file__).parent / "../vectors/codecs.json").read_text())
 

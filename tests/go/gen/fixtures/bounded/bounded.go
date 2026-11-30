@@ -4,8 +4,7 @@
 package bounded
 
 import (
-	"leanto.gen/init/data/int/repr"
-	"leanto.gen/leanto/bounded"
+	"leanto.gen/lean"
 	"leanto.gen/rt"
 )
 
@@ -72,13 +71,13 @@ func N53Ops(a uint64, b uint64) string {
 		y3 = "false"
 	}
 	var y4 string
-	if !bounded.Nat53InstDecidableEq(a, b) {
+	if !lean.LeantoNat53InstDecidableEq(a, b) {
 		y4 = "true"
 	} else {
 		y4 = "false"
 	}
 	x80 := uint64(1)
-	return "add=" + rt.NatOf(rt.AddN53(a, b)).String() + " sub=" + rt.NatOf(rt.SubN53(a, b)).String() + " mul=" + rt.NatOf(rt.MulN53(a, b)).String() + " div=" + rt.NatOf(rt.DivN53(a, b)).String() + " mod=" + rt.NatOf(rt.ModN53(a, b)).String() + " " + ("min=" + rt.NatOf(min(a, b)).String() + " max=" + rt.NatOf(max(a, b)).String() + " lt=" + y + " le=" + y2 + " eq=" + y3 + " ") + ("ne=" + y4 + " toInt53=" + repr.IntRepr(rt.IntOf(int64(a))) + " succ=" + rt.NatOf(rt.AddN53(a, x80)).String() + " pred=" + rt.NatOf(rt.SubN53(a, x80)).String())
+	return "add=" + rt.NatOf(rt.AddN53(a, b)).String() + " sub=" + rt.NatOf(rt.SubN53(a, b)).String() + " mul=" + rt.NatOf(rt.MulN53(a, b)).String() + " div=" + rt.NatOf(rt.DivN53(a, b)).String() + " mod=" + rt.NatOf(rt.ModN53(a, b)).String() + " " + ("min=" + rt.NatOf(min(a, b)).String() + " max=" + rt.NatOf(max(a, b)).String() + " lt=" + y + " le=" + y2 + " eq=" + y3 + " ") + ("ne=" + y4 + " toInt53=" + lean.IntRepr(rt.IntOf(int64(a))) + " succ=" + rt.NatOf(rt.AddN53(a, x80)).String() + " pred=" + rt.NatOf(rt.SubN53(a, x80)).String())
 }
 
 // I53Ops is Lean's `Fixtures.Bounded.i53Ops` (Fixtures/Bounded.lean:31).
@@ -102,5 +101,5 @@ func I53Ops(a int64, b int64) string {
 		y3 = "false"
 	}
 	x79 := int64(1)
-	return "add=" + repr.IntRepr(rt.IntOf(rt.AddI53(a, b))) + " sub=" + repr.IntRepr(rt.IntOf(rt.SubI53(a, b))) + " mul=" + repr.IntRepr(rt.IntOf(rt.MulI53(a, b))) + " div=" + repr.IntRepr(rt.IntOf(rt.DivI53(a, b))) + " mod=" + repr.IntRepr(rt.IntOf(rt.ModI53(a, b))) + " " + ("neg=" + repr.IntRepr(rt.IntOf(-a)) + " min=" + repr.IntRepr(rt.IntOf(min(a, b))) + " max=" + repr.IntRepr(rt.IntOf(max(a, b))) + " lt=" + y + " le=" + y2 + " ") + ("eq=" + y3 + " toNat53=" + rt.NatOf(rt.I53ToN53(a)).String() + " succ=" + repr.IntRepr(rt.IntOf(rt.AddI53(a, x79))) + " pred=" + repr.IntRepr(rt.IntOf(rt.SubI53(a, x79))))
+	return "add=" + lean.IntRepr(rt.IntOf(rt.AddI53(a, b))) + " sub=" + lean.IntRepr(rt.IntOf(rt.SubI53(a, b))) + " mul=" + lean.IntRepr(rt.IntOf(rt.MulI53(a, b))) + " div=" + lean.IntRepr(rt.IntOf(rt.DivI53(a, b))) + " mod=" + lean.IntRepr(rt.IntOf(rt.ModI53(a, b))) + " " + ("neg=" + lean.IntRepr(rt.IntOf(-a)) + " min=" + lean.IntRepr(rt.IntOf(min(a, b))) + " max=" + lean.IntRepr(rt.IntOf(max(a, b))) + " lt=" + y + " le=" + y2 + " ") + ("eq=" + y3 + " toNat53=" + rt.NatOf(rt.I53ToN53(a)).String() + " succ=" + lean.IntRepr(rt.IntOf(rt.AddI53(a, x79))) + " pred=" + lean.IntRepr(rt.IntOf(rt.SubI53(a, x79))))
 }

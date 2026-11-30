@@ -1885,6 +1885,13 @@ partial def inlineEnumEq (fs : NameSet) : IR.Expr → IR.Expr
   | .lambda ps r b => .lambda ps r (IR.mapExprs (inlineEnumEq fs) b)
   | e => e
 
+/-- The module a declaration is generated into: its own Lean module, or
+`Lean`, one module for everything from Lean's library (`Init`, `Std`, `Lean`)
+and leanto's own helpers (`Leanto`), rather than one file per library module. -/
+def libraryModule (env : Environment) (n : Name) : Name :=
+  let m := moduleOf env n
+  if [`Init, `Std, `Lean, `Leanto].contains m.getRoot then `Lean else m
+
 /-- Lower every `@[leanto]` declaration of `env` and everything it uses,
 grouped by the Lean module that defines it (modules sorted by name). -/
 def lowerAll : CoreM (Array IR.Module × Array LowerError) := do
@@ -1901,25 +1908,87 @@ def lowerAll : CoreM (Array IR.Module × Array LowerError) := do
     | _, _ => acc
   let s := if eqFns.isEmpty then s else
     { s with fns := s.fns.map fun f => { f with body := IR.mapExprs (inlineEnumEq eqFns) f.body } }
-  -- only the functions the exported ones reach: helpers a rewrite made
-  -- unused (`ctorIdx` behind a comparison that is now `===`) are dropped
-  let s := { s with fns := reachableFns tagged.contains s.fns }
-  -- source order within each module
+  -- only the functions the public ones reach: `@[leanto private]` ones that
+  -- nothing uses, and helpers a rewrite made unused (`ctorIdx` behind a
+  -- comparison that is now `===`), are dropped
+  let pubRoots := tagged.filter (Leanto.isPublic env)
+  let s := { s with fns := reachableFns pubRoots.contains s.fns }
+  -- and the types those functions and the public types name, with the types
+  -- of their fields
+  let closeTypes (start : List Name) : NameSet := Id.run do
+    let mut seen : NameSet := {}
+    let mut todo := start
+    while !todo.isEmpty do
+      let n := todo.head!
+      todo := todo.tail!
+      if seen.contains n then continue
+      if let some t := s.types[n]? then
+        seen := seen.insert n
+        todo := t.decl.fieldTys.flatMap IR.Ty.names ++ todo
+    return seen
+  let keptTypes := closeTypes (pubRoots.toList ++ s.fns.toList.flatMap IR.FnDecl.names)
+  -- what host code sees: the public declarations and the types their
+  -- signatures name, with their field types
+  let publicFns : NameSet := s.fns.foldl (init := {}) fun acc f =>
+    if pubRoots.contains f.name then acc.insert f.name else acc
+  let publicTypes := closeTypes (pubRoots.toList ++
+    (s.fns.filter (publicFns.contains ·.name)).toList.flatMap IR.FnDecl.sigNames)
+  -- source order within each module; Lean's library (`Init`, `Std`, …) is one
+  -- module, `Lean`, in the order Lean imports it (dependencies first)
+  let lib := libraryModule env
+  let modIdx (n : Name) : Nat := (env.getModuleIdxFor? n).map (·.toNat) |>.getD 0
   let line (n : Name) : CoreM Nat := do
     return (← findDeclarationRanges? n).map (·.range.pos.line) |>.getD 0
-  let types ← s.typeOrder.mapM fun n => return (← line n, n)
+  let key (n : Name) : CoreM (Nat × Nat) := do
+    return (if lib n == `Lean then modIdx n else 0, ← line n)
+  let before (a b : (Nat × Nat) × Name) : Bool :=
+    a.1.1 < b.1.1 || (a.1.1 == b.1.1 && (a.1.2 < b.1.2 || (a.1.2 == b.1.2 && Name.lt a.2 b.2)))
+  let types ← (s.typeOrder.filter keptTypes.contains).mapM fun n => return (← key n, n)
   -- ties (several declarations from one line, e.g. `deriving`) by name, so the
   -- order does not depend on what else is being generated
-  let types := types.qsort (fun a b => a.1 < b.1 || (a.1 == b.1 && Name.lt a.2 b.2))
-    |>.filterMap fun (_, n) => s.types[n]?.map (·.decl)
-  let fns ← s.fns.mapM fun f => return (← line f.name, f)
-  let fns := fns.qsort (fun a b => a.1 < b.1 || (a.1 == b.1 && Name.lt a.2.name b.2.name)) |>.map (·.2)
+  let types := types.qsort before |>.filterMap fun (_, n) => s.types[n]?.map (·.decl)
+  let fns ← s.fns.mapM fun f => return ((← key f.name, f.name), f)
+  let fns := fns.qsort (fun a b => before a.1 b.1) |>.map (·.2)
   let s := { s with fns }
-  let mods := (types.map (moduleOf env ·.name) ++ s.fns.map (moduleOf env ·.name)).toList.eraseDups
+  let modOf (n : Name) : Name := lib n
+  let mods := (types.map (modOf ·.name) ++ s.fns.map (modOf ·.name)).toList.eraseDups
   let mods := mods.toArray.qsort Name.lt
+  let hidden (n : Name) : Bool := !publicFns.contains n && !publicTypes.contains n
+  -- the hidden declarations each module uses from another one
+  let mut users : Std.HashMap Name (List Name) := {}
+  for (m, refs) in (types.map fun d => (modOf d.name, d.fieldTys.flatMap IR.Ty.names)) ++
+      (s.fns.map fun f => (modOf f.name, f.names)) do
+    for r in refs.eraseDups do
+      if hidden r && modOf r != m && (keptTypes.contains r || publicFns.contains r || s.fns.any (·.name == r)) then
+        let us := users.getD r []
+        if !us.contains m then users := users.insert r (us ++ [m])
+  -- a module that uses a hidden type sees its fields, and one that calls a
+  -- hidden function its signature: those types are shared with it too
+  let typeDecls : Std.HashMap Name IR.TypeDecl := types.foldl (fun acc d => acc.insert d.name d) {}
+  let fnDecls : Std.HashMap Name IR.FnDecl := s.fns.foldl (fun acc f => acc.insert f.name f) {}
+  let mut changed := true
+  while changed do
+    changed := false
+    for (r, us) in users.toList do
+      let inner := match typeDecls[r]?, fnDecls[r]? with
+        | some d, _ => d.fieldTys.flatMap IR.Ty.names
+        | none, some f => f.sigNames
+        | none, none => []
+      for t in inner.eraseDups do
+        if hidden t && keptTypes.contains t then
+          let cur := users.getD t []
+          let add := us.filter fun u => u != modOf t && !cur.contains u
+          if !add.isEmpty then
+            users := users.insert t (cur ++ add)
+            changed := true
   let modules := mods.map fun m =>
-    { name := m, types := (types.filter (moduleOf env ·.name == m)).toList,
-      fns := (s.fns.filter (moduleOf env ·.name == m)).toList : IR.Module }
+    let mtypes := (types.filter (modOf ·.name == m)).toList
+    let mfns := (s.fns.filter (modOf ·.name == m)).toList
+    let names := mtypes.map (·.name) ++ mfns.map (·.name)
+    let hid := names.filter hidden
+    { name := m, types := mtypes, fns := mfns, hidden := hid,
+      shared := hid.filterMap fun n => (users[n]?).map (n, ·),
+      classes := mtypes.filterMap fun d => if isClass env d.name then some d.name else none : IR.Module }
   let errors ← s.errors.mapM fun e => do
     if e.loc.isSome then return e else return { e with loc := (← sourceLoc? e.decl) }
   return (modules, errors)

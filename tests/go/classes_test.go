@@ -7,8 +7,7 @@ import (
 	"testing"
 
 	"leanto.gen/fixtures/classes"
-	"leanto.gen/init/data/ord/basic"
-	"leanto.gen/init/prelude"
+	"leanto.gen/lean"
 )
 
 func TestDerivedBEqOnAStructure(t *testing.T) {
@@ -21,7 +20,7 @@ func TestGenericFunctionWithABEqDictionary(t *testing.T) {
 	eq(t, classes.CountMoney(m(1), []classes.Money{m(1), m(2), m(1)}), n(2))
 	eq(t, classes.CountNat(n(3), nats(3, 3, 4)), n(2))
 	// callers from Go pass the dictionary themselves
-	beq := prelude.BEq[string]{Beq: func(a, b string) bool { return a == b }}
+	beq := lean.BEq[string]{Beq: func(a, b string) bool { return a == b }}
 	eq(t, classes.CountEq(beq, "x", []string{"x", "y", "x"}), n(2))
 }
 
@@ -32,6 +31,6 @@ func TestBuiltinInstancesMapToNativeCode(t *testing.T) {
 	eq(t, classes.HasSku([]string{"a", "b"}, "b"), true)
 	eq(t, classes.HasSku([]string{"a", "b"}, "c"), false)
 	eq(t, classes.Larger(n(3), n(7)), n(7))
-	eq(t, []basic.Ordering{classes.Order(n(1), n(2)), classes.Order(n(2), n(2)), classes.Order(n(3), n(2))},
-		[]basic.Ordering{basic.OrderingLt, basic.OrderingEq, basic.OrderingGt})
+	eq(t, []lean.Ordering{classes.Order(n(1), n(2)), classes.Order(n(2), n(2)), classes.Order(n(3), n(2))},
+		[]lean.Ordering{lean.OrderingLt, lean.OrderingEq, lean.OrderingGt})
 }

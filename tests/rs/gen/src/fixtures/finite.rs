@@ -2,10 +2,7 @@
 
 use std::sync::Arc;
 use crate::rt::{List, Nat};
-use crate::init::prelude::{BEq, fin_dec_lt};
-use crate::init::data::fin::basic::{fin_last, fin_mul, fin_sub};
-use crate::init::data::list::fin_range::list_fin_range;
-use crate::init::data::vector::basic::{vector_map, vector_set};
+use crate::lean::{BEq, fin_dec_lt, fin_last, fin_mul, fin_sub, list_fin_range, vector_map, vector_set};
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct AssocMap<K, V> {
@@ -34,7 +31,7 @@ pub fn assoc_map_codec<K: 'static, V: 'static>(c_k: crate::rt::Codec<K>, c_v: cr
 
 /// Lean: `Fixtures.Finite.finAdd` (Fixtures/Finite.lean:11)
 pub fn fin_add(a: Nat, b: Nat) -> Nat {
-    crate::init::data::fin::basic::fin_add(Nat::from(7), a, b)
+    crate::lean::fin_add(Nat::from(7), a, b)
 }
 
 /// Lean: `Fixtures.Finite.finOps` (Fixtures/Finite.lean:14)

@@ -5,11 +5,10 @@ import functools
 from dataclasses import dataclass
 
 from .. import leanto_rt as rt
-from ..init.data.fin.basic import fin_last, fin_mul, fin_sub
-from ..init.data.fin import basic as init_data_fin_basic
-from ..init.data.list.fin_range import list_fin_range
-from ..init.data.vector.basic import vector_map, vector_set
-from ..init.prelude import BEq, fin_dec_lt
+from ..lean import BEq, fin_dec_lt, fin_last, fin_mul, fin_sub, list_fin_range, vector_map, vector_set
+from .. import lean as lean
+
+__all__: list[str] = ["AssocMap", "assoc_map_codec", "assoc_map_find_", "assoc_test", "at_", "fin_add", "fin_ops", "sum_fin", "vec", "vec_map", "vec_ops"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -19,7 +18,7 @@ class AssocMap[K, V]:
 
 def fin_add(a: int, b: int) -> int:
     """Lean: `Fixtures.Finite.finAdd` (Fixtures/Finite.lean:11)."""
-    return init_data_fin_basic.fin_add(7, a, b)
+    return lean.fin_add(7, a, b)
 
 
 def fin_ops(a: int, b: int) -> tuple[int, tuple[int, tuple[int, bool]]]:

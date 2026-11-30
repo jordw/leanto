@@ -187,9 +187,41 @@ leaves them out. The other commands:
 
 ## What gets generated
 
-Tag the types and functions you want to export with `@[leanto]`; leanto
-follows their dependencies (your own functions and the parts of Lean's
-standard library they use) automatically.
+Tag the types and functions your app calls with `@[leanto]`: they are the
+generated API. leanto follows their dependencies (your own functions and
+the parts of Lean's standard library they use) and generates those too, as
+private code:
+
+| You write | Checked in your editor | Generated | Host code can use it |
+|---|---|---|---|
+| `@[leanto] def f` | yes | yes | yes |
+| `@[leanto private] def g` | yes | when something generated uses it | no |
+| `def h` (untagged), used by a generated function | no | yes | no |
+| `def k` (untagged), used by nothing generated | no | no | no |
+| `private def` (Lean's own), tagged or used | as tagged | yes | no |
+
+A type that appears in a public function's parameters or result, or in a
+field of a public type, is public too, so your app can build and read the
+values it passes and gets back. JSON codecs are generated for public types.
+
+`@[leanto private]` is for a helper you want checked as you write it
+without making it part of the API.
+
+"Private" is as private as each language allows while other generated files
+can still use it:
+
+| Language | A private declaration used only in its own file | Used by another generated file |
+|---|---|---|
+| TypeScript | not `export`ed (types: `/** @internal */ export`) | `/** @internal */ export` |
+| Rust | `pub(crate)` | `pub(crate)` |
+| Go | unexported (lowercase) | exported (Go has no package-to-package privacy) |
+| Java | `private` | package-private, or `public` across packages |
+| Python | `_`-prefixed, left out of `__all__` | left out of `__all__` |
+| Ruby | `private_constant` / `private_class_method` | public |
+
+Everything leanto generates from Lean's own library goes into one file:
+`Lean.ts`, `lean.rb`, `lean.py`, `lean/Lean.java`, package `lean` in Go,
+module `lean` in Rust.
 
 ## Errors in your editor
 

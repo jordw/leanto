@@ -48,6 +48,23 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 
 ### Changed
 
+- **`@[leanto]` is the generated API (breaking for host code).** Only
+  tagged declarations, and the types their signatures use, are public;
+  everything else leanto generates is private, as far as each language
+  allows (not exported in TypeScript, `pub(crate)` in Rust, unexported in
+  Go, `private` or package-private in Java, `_`-prefixed and outside
+  `__all__` in Python, `private_constant`/`private_class_method` in Ruby;
+  docs/guide.md, "What gets generated"). Host code that calls an untagged
+  helper no longer compiles: tag the helper `@[leanto]`. `@[leanto private]`
+  checks a declaration like `@[leanto]` but keeps it private, and it is
+  generated only when something uses it; a Lean `private def` is private.
+  JSON codecs are generated for public types only, and never for type-class
+  dictionaries (`Inhabited`, `BEq`).
+- **Lean's library code is one file**: what used to be one file per Lean
+  library module (`Init/Data/List/Basic.ts`, `init/prelude.rb`, …) is now
+  `Lean.ts`, `lean.rb`, `lean.py`, `lean/Lean.java`, Go package `lean` and
+  Rust module `lean`. Host code that imported one of them (for example
+  `Ordering` or `BEq`) imports it from there.
 - `rt.optionCodec` in TypeScript now throws on a nullable inner codec: use
   `rt.boxedOptionCodec`, which works on the boxed values.
 - JSON codecs for Java and Go, the TypeScript and Rust codecs' encoding and

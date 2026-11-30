@@ -6,11 +6,9 @@ from dataclasses import dataclass
 from typing import Literal
 
 from .. import leanto_rt as rt
-from ..init.data.array.basic import array_append_list_foldl
-from ..init.data.char.basic import char_is_alphanum, char_is_digit
-from ..init.data.ord.basic import Ordering, ordering_is_eq, ordering_is_ge, ordering_is_gt, ordering_is_le, ordering_is_lt
-from ..init.data.string.defs import string_intercalate
-from ..leanto.impl import string_compare
+from ..lean import Ordering, array_append_list_foldl, char_is_alphanum, char_is_digit, leanto_impl_string_compare, ordering_is_eq, ordering_is_ge, ordering_is_gt, ordering_is_le, ordering_is_lt, string_intercalate
+
+__all__: list[str] = ["Alnum", "Comparator", "Ident", "Num", "Op", "Version", "comparator_codec", "ident_codec", "op_codec", "range_parse", "range_test", "satisfies", "version_codec", "version_compare", "version_parse", "version_to_string"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,7 +42,7 @@ class Comparator:
     version: Version
 
 
-def parse_set_filter_tr_loop(a: tuple[str, ...], a2: tuple[str, ...]) -> tuple[str, ...]:
+def _parse_set_filter_tr_loop(a: tuple[str, ...], a2: tuple[str, ...]) -> tuple[str, ...]:
     """Lean: `List.filterTR.loop._at_.Examples.Semver.parseSet.spec_0` (Examples/Semver.lean:166)."""
     i: int = 0
     while True:
@@ -60,7 +58,7 @@ def parse_set_filter_tr_loop(a: tuple[str, ...], a2: tuple[str, ...]) -> tuple[s
                 continue
 
 
-def parse_set_map_m_loop(x: tuple[str, ...], x2: tuple[tuple[Comparator, ...], ...]) -> tuple[tuple[Comparator, ...], ...] | None:
+def _parse_set_map_m_loop(x: tuple[str, ...], x2: tuple[tuple[Comparator, ...], ...]) -> tuple[tuple[Comparator, ...], ...] | None:
     """Lean: `List.mapM.loop._at_.Examples.Semver.parseSet.spec_1` (Examples/Semver.lean:166)."""
     i: int = 0
     while True:
@@ -68,7 +66,7 @@ def parse_set_map_m_loop(x: tuple[str, ...], x2: tuple[tuple[Comparator, ...], .
             return x2[::-1]
         else:
             head = x[i]
-            x5 = parse_comparator(head)
+            x5 = _parse_comparator(head)
             if x5 is None:
                 return None
             else:
@@ -77,7 +75,7 @@ def parse_set_map_m_loop(x: tuple[str, ...], x2: tuple[tuple[Comparator, ...], .
                 continue
 
 
-def parse_set_init_data_list_impl0_list_flat_map_tr_go(a: tuple[tuple[Comparator, ...], ...], a2: tuple[Comparator, ...]) -> tuple[Comparator, ...]:
+def _parse_set_init_data_list_impl0_list_flat_map_tr_go(a: tuple[tuple[Comparator, ...], ...], a2: tuple[Comparator, ...]) -> tuple[Comparator, ...]:
     """Lean: `_private.Init.Data.List.Impl.0.List.flatMapTR.go._at_.Examples.Semver.parseSet.spec_2` (Examples/Semver.lean:166)."""
     i: int = 0
     while True:
@@ -89,7 +87,7 @@ def parse_set_init_data_list_impl0_list_flat_map_tr_go(a: tuple[tuple[Comparator
             continue
 
 
-def range_parse_map_m_loop(x: tuple[str, ...], x2: tuple[tuple[Comparator, ...], ...]) -> tuple[tuple[Comparator, ...], ...] | None:
+def _range_parse_map_m_loop(x: tuple[str, ...], x2: tuple[tuple[Comparator, ...], ...]) -> tuple[tuple[Comparator, ...], ...] | None:
     """Lean: `List.mapM.loop._at_.Examples.Semver.Range.parse.spec_0` (Examples/Semver.lean:172)."""
     i: int = 0
     while True:
@@ -97,7 +95,7 @@ def range_parse_map_m_loop(x: tuple[str, ...], x2: tuple[tuple[Comparator, ...],
             return x2[::-1]
         else:
             head = x[i]
-            x5 = parse_set(head)
+            x5 = _parse_set(head)
             if x5 is None:
                 return None
             else:
@@ -106,7 +104,7 @@ def range_parse_map_m_loop(x: tuple[str, ...], x2: tuple[tuple[Comparator, ...],
                 continue
 
 
-def version_parse_map_m_loop(x: tuple[str, ...], x2: tuple[Ident, ...]) -> tuple[Ident, ...] | None:
+def _version_parse_map_m_loop(x: tuple[str, ...], x2: tuple[Ident, ...]) -> tuple[Ident, ...] | None:
     """Lean: `List.mapM.loop._at_.Examples.Semver.Version.parse.spec_0` (Examples/Semver.lean:68)."""
     i: int = 0
     while True:
@@ -114,7 +112,7 @@ def version_parse_map_m_loop(x: tuple[str, ...], x2: tuple[Ident, ...]) -> tuple
             return x2[::-1]
         else:
             head = x[i]
-            x5 = parse_ident(head)
+            x5 = _parse_ident(head)
             if x5 is None:
                 return None
             else:
@@ -123,7 +121,7 @@ def version_parse_map_m_loop(x: tuple[str, ...], x2: tuple[Ident, ...]) -> tuple
                 continue
 
 
-def version_parse_map_m_loop2(x: tuple[str, ...], x2: tuple[str, ...]) -> tuple[str, ...] | None:
+def _version_parse_map_m_loop2(x: tuple[str, ...], x2: tuple[str, ...]) -> tuple[str, ...] | None:
     """Lean: `List.mapM.loop._at_.Examples.Semver.Version.parse.spec_1` (Examples/Semver.lean:68)."""
     i: int = 0
     while True:
@@ -131,7 +129,7 @@ def version_parse_map_m_loop2(x: tuple[str, ...], x2: tuple[str, ...]) -> tuple[
             return x2[::-1]
         else:
             head = x[i]
-            x5 = parse_build(head)
+            x5 = _parse_build(head)
             if x5 is None:
                 return None
             else:
@@ -140,12 +138,12 @@ def version_parse_map_m_loop2(x: tuple[str, ...], x2: tuple[str, ...]) -> tuple[
                 continue
 
 
-def is_ident_char(c: str) -> bool:
+def _is_ident_char(c: str) -> bool:
     """Lean: `Examples.Semver.isIdentChar` (Examples/Semver.lean:49)."""
     return char_is_alphanum(c) or c == "-"
 
 
-def parse_num(s: str) -> int | None:
+def _parse_num(s: str) -> int | None:
     """Lean: `Examples.Semver.parseNum` (Examples/Semver.lean:51)."""
     def f(n: int, c: str) -> int:
         return n * 10 + rt.nat_sub(ord(c), ord("0"))
@@ -169,7 +167,7 @@ def parse_num(s: str) -> int | None:
             return f2(cs)
 
 
-def parse_ident(s: str) -> Ident | None:
+def _parse_ident(s: str) -> Ident | None:
     """Lean: `Examples.Semver.parseIdent` (Examples/Semver.lean:59)."""
     cs = tuple(s)
     y: bool
@@ -177,23 +175,23 @@ def parse_ident(s: str) -> Ident | None:
     if x2:
         y = x2
     else:
-        y = not all(is_ident_char(c) for c in cs)
+        y = not all(_is_ident_char(c) for c in cs)
     if y:
         return None
     elif all(char_is_digit(c2) for c2 in cs):
-        return rt.option_map(lambda n: Num(n=n), parse_num(s))
+        return rt.option_map(lambda n: Num(n=n), _parse_num(s))
     else:
         return Alnum(s=s)
 
 
-def parse_build(s: str) -> str | None:
+def _parse_build(s: str) -> str | None:
     """Lean: `Examples.Semver.parseBuild` (Examples/Semver.lean:65)."""
     y: bool
     x = s == ""
     if x:
         y = x
     else:
-        y = not all(is_ident_char(c) for c in tuple(s))
+        y = not all(_is_ident_char(c) for c in tuple(s))
     if y:
         return None
     else:
@@ -218,7 +216,7 @@ def version_parse(s: str) -> Version | None:
             if len(tail2) == 0:
                 y: tuple[str, ...]
                 y = rt.string_split_on(head2, ".")
-                x12 = version_parse_map_m_loop2(y, tail2)
+                x12 = _version_parse_map_m_loop2(y, tail2)
                 if x12 is None:
                     return None
                 else:
@@ -244,17 +242,17 @@ def version_parse(s: str) -> Version | None:
                     head5 = tail4[0]
                     tail5 = tail4[1:]
                     if len(tail5) == 0:
-                        x25 = parse_num(head3)
+                        x25 = _parse_num(head3)
                         if x25 is None:
                             return None
                         else:
                             val2 = x25
-                            x27 = parse_num(head4)
+                            x27 = _parse_num(head4)
                             if x27 is None:
                                 return None
                             else:
                                 val3 = x27
-                                x29 = parse_num(head5)
+                                x29 = _parse_num(head5)
                                 if x29 is None:
                                     return None
                                 else:
@@ -274,7 +272,7 @@ def version_parse(s: str) -> Version | None:
         else:
             y2: tuple[str, ...]
             y2 = rt.string_split_on(string_intercalate("-", tail6), ".")
-            x47 = version_parse_map_m_loop(y2, ())
+            x47 = _version_parse_map_m_loop(y2, ())
             if x47 is None:
                 return None
             else:
@@ -283,7 +281,7 @@ def version_parse(s: str) -> Version | None:
     return jp(head6, ())
 
 
-def ident_to_string(x: Ident) -> str:
+def _ident_to_string(x: Ident) -> str:
     """Lean: `Examples.Semver.Ident.toString` (Examples/Semver.lean:85)."""
     match x:
         case Num(n=n):
@@ -300,7 +298,7 @@ def version_to_string(v: Version) -> str:
     if len(x11) == 0:
         y = core
     else:
-        y = core + "-" + string_intercalate(".", tuple(ident_to_string(a) for a in x11))
+        y = core + "-" + string_intercalate(".", tuple(_ident_to_string(a) for a in x11))
     x21 = v.build
     if len(x21) == 0:
         return y
@@ -308,7 +306,7 @@ def version_to_string(v: Version) -> str:
         return y + "+" + string_intercalate(".", x21)
 
 
-def ident_compare(x: Ident, x2: Ident) -> Ordering:
+def _ident_compare(x: Ident, x2: Ident) -> Ordering:
     """Lean: `Examples.Semver.Ident.compare` (Examples/Semver.lean:98)."""
     match x:
         case Num(n=n):
@@ -327,10 +325,10 @@ def ident_compare(x: Ident, x2: Ident) -> Ordering:
                 case Num():
                     return "gt"
                 case Alnum(s=s3):
-                    return string_compare(s2, s3)
+                    return leanto_impl_string_compare(s2, s3)
 
 
-def compare_pre(x: tuple[Ident, ...], x2: tuple[Ident, ...]) -> Ordering:
+def _compare_pre(x: tuple[Ident, ...], x2: tuple[Ident, ...]) -> Ordering:
     """Lean: `Examples.Semver.comparePre` (Examples/Semver.lean:105)."""
     i: int = 0
     i2: int = 0
@@ -346,7 +344,7 @@ def compare_pre(x: tuple[Ident, ...], x2: tuple[Ident, ...]) -> Ordering:
                 return "gt"
             else:
                 head3 = x2[i2]
-                x6 = ident_compare(head2, head3)
+                x6 = _ident_compare(head2, head3)
                 match x6:
                     case "eq":
                         i, i2 = i + 1, i2 + 1
@@ -384,7 +382,7 @@ def version_compare(a: Version, b: Version) -> Ordering:
                     if len(x20) == 0:
                         return "lt"
                     else:
-                        return compare_pre(x16, x20)
+                        return _compare_pre(x16, x20)
             else:
                 return "gt"
         else:
@@ -393,7 +391,7 @@ def version_compare(a: Version, b: Version) -> Ordering:
         return "gt"
 
 
-def comparator_test(c: Comparator, v: Version) -> bool:
+def _comparator_test(c: Comparator, v: Version) -> bool:
     """Lean: `Examples.Semver.Comparator.test` (Examples/Semver.lean:139)."""
     o = version_compare(v, c.version)
     x2 = c.op
@@ -410,12 +408,12 @@ def comparator_test(c: Comparator, v: Version) -> bool:
             return ordering_is_eq(o)
 
 
-def between(v: Version, major: int, minor: int, patch: int) -> tuple[Comparator, ...]:
+def _between(v: Version, major: int, minor: int, patch: int) -> tuple[Comparator, ...]:
     """Lean: `Examples.Semver.between` (Examples/Semver.lean:148)."""
     return rt.list_cons(Comparator(op="ge", version=v), rt.list_cons(Comparator(op="lt", version=Version(major=major, minor=minor, patch=patch, pre=(), build=())), ()))
 
 
-def parse_comparator(s: str) -> tuple[Comparator, ...] | None:
+def _parse_comparator(s: str) -> tuple[Comparator, ...] | None:
     """Lean: `Examples.Semver.parseComparator` (Examples/Semver.lean:152)."""
     def f3(v3: Version) -> tuple[Comparator, ...]:
         return rt.list_cons(Comparator(op="eq", version=v3), ())
@@ -456,49 +454,49 @@ def parse_comparator(s: str) -> tuple[Comparator, ...] | None:
                 def _f(v5: Version) -> tuple[Comparator, ...]:
                     x22 = v5.major
                     if 0 < x22:
-                        return between(v5, x22 + 1, 0, 0)
+                        return _between(v5, x22 + 1, 0, 0)
                     else:
                         x27 = v5.minor
                         if 0 < x27:
-                            return between(v5, 0, x27 + 1, 0)
+                            return _between(v5, 0, x27 + 1, 0)
                         else:
-                            return between(v5, 0, 0, v5.patch + 1)
+                            return _between(v5, 0, 0, v5.patch + 1)
                 return rt.option_map(_f, version_parse("".join(tail)))
             elif head == "~":
-                return rt.option_map(lambda v4: between(v4, v4.major, v4.minor + 1, 0), version_parse("".join(tail)))
+                return rt.option_map(lambda v4: _between(v4, v4.major, v4.minor + 1, 0), version_parse("".join(tail)))
             else:
                 return jp()
             return rt.option_map(lambda v7: rt.list_cons(Comparator(op="lt", version=v7), ()), version_parse("".join(y2)))
         return rt.option_map(lambda v2: rt.list_cons(Comparator(op="gt", version=v2), ()), version_parse("".join(y)))
 
 
-def parse_set(set_: str) -> tuple[Comparator, ...] | None:
+def _parse_set(set_: str) -> tuple[Comparator, ...] | None:
     """Lean: `Examples.Semver.parseSet` (Examples/Semver.lean:166)."""
     y: tuple[str, ...]
     y = rt.string_split_on(set_, " ")
-    words = parse_set_filter_tr_loop(y, ())
+    words = _parse_set_filter_tr_loop(y, ())
     if len(words) == 0:
         return None
     else:
-        x13 = parse_set_map_m_loop(words, ())
+        x13 = _parse_set_map_m_loop(words, ())
         if x13 is None:
             return None
         else:
             val = x13
-            return parse_set_init_data_list_impl0_list_flat_map_tr_go(val, ())
+            return _parse_set_init_data_list_impl0_list_flat_map_tr_go(val, ())
 
 
 def range_parse(s: str) -> tuple[tuple[Comparator, ...], ...] | None:
     """Lean: `Examples.Semver.Range.parse` (Examples/Semver.lean:172)."""
     y: tuple[str, ...]
     y = rt.string_split_on(s, "||")
-    return range_parse_map_m_loop(y, ())
+    return _range_parse_map_m_loop(y, ())
 
 
 def range_test(r: tuple[tuple[Comparator, ...], ...], v: Version) -> bool:
     """Lean: `Examples.Semver.Range.test` (Examples/Semver.lean:175)."""
     def f(x: Comparator) -> bool:
-        return comparator_test(x, v)
+        return _comparator_test(x, v)
     return any(all(map(f, set_)) for set_ in r)
 
 

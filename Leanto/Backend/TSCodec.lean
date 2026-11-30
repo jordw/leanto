@@ -180,7 +180,7 @@ def printCodecModule (m : Module) (decls : List TypeDecl) (types : Std.HashMap N
 def codecFiles (mods : Array Module) : Array (String × String) := Id.run do
   let all := mods.toList.flatMap fun m => m.types.map (m.name, ·)
   -- drop types with function fields, then whatever contains a dropped type
-  let mut ok : Std.HashSet Name := Std.HashSet.ofList (all.map (·.2.name))
+  let mut ok : Std.HashSet Name := Std.HashSet.ofList (IR.codecCandidates mods)
   let mut changed := true
   while changed do
     changed := false

@@ -116,7 +116,7 @@ those with a function field and whatever contains one of them (as in
 `TSCodec.codecFiles`). -/
 def codableTypes (mods : Array Module) : Std.HashSet Name := Id.run do
   let all := mods.toList.flatMap (·.types)
-  let mut ok : Std.HashSet Name := Std.HashSet.ofList (all.map (·.name))
+  let mut ok : Std.HashSet Name := Std.HashSet.ofList (IR.codecCandidates mods)
   let mut changed := true
   while changed do
     changed := false
@@ -761,7 +761,14 @@ def printModule (m : Module) (symbols : Std.HashMap Name Symbol) (types : Std.Ha
     let cs ← (m.types.filter (codable.contains ·.name)).mapM (codecDecl · depth)
     let fs := fs ++ cs
     let mf := if fs.isEmpty then [] else [s!"{padOf depth}module_function\n"]
-    return "\n".intercalate (ts ++ mf ++ fs)
+    -- declarations host code does not see, used only in this module, are
+    -- private: their constants and module functions can't be named from outside
+    let sym (n : Name) := (symbols[n]?).map (":" ++ ·.ident)
+    let privFns := (m.fns.filter (m.isLocal ·.name)).filterMap (sym ·.name)
+    let privTypes := (m.types.filter (m.isLocal ·.name)).filterMap (sym ·.name)
+    let privs := (if privTypes.isEmpty then [] else [s!"{padOf depth}private_constant {", ".intercalate privTypes}\n"]) ++
+      (if privFns.isEmpty then [] else [s!"{padOf depth}private_class_method {", ".intercalate privFns}\n"])
+    return "\n".intercalate (ts ++ mf ++ fs ++ privs)
   -- always `::Data`: inside `module Init`, a generated `Init::Data` module
   -- (from `Init.Data.*`, loaded first or not) would shadow the class
   let dataConst := "::Data"

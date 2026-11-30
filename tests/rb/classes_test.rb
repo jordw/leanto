@@ -19,7 +19,7 @@ class ClassesTest < Minitest::Test
     assert_equal 2, C.count_money(C::Money.new(cents: 1), ms)
     assert_equal 2, C.count_nat(3, [3, 3, 4])
     # callers from Ruby pass the dictionary themselves
-    assert_equal 2, C.count_eq(Init::Prelude::BEq.new(beq: ->(a, b) { a == b }), "x", %w[x y x])
+    assert_equal 2, C.count_eq(Lean::BEq.new(beq: ->(a, b) { a == b }), "x", %w[x y x])
   end
 
   def test_builtin_instances_map_to_native_code

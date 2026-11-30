@@ -54,12 +54,12 @@ class RegressTest < Minitest::Test
     assert_equal [[1, -2], [3], []], [0, 1, 2].map { R.row([[1, -2], [3]], _1) }
   end
 
-  # init/prelude.rb (`module Init; module Prelude`) loads even when a module
-  # `Init::Data` (from init/data/*) exists first: it writes `::Data.define`
-  def test_data_define_with_init_data_loaded_first
-    prelude = File.expand_path("gen/init/prelude.rb", __dir__)
-    script = "module Init; module Data; end; end; require #{prelude.dump}; " \
-             "print Init::Prelude::Inhabited.new(default: 1).default"
+  # lean.rb (`module Lean`) loads even when a module `Lean::Data` exists
+  # first: it writes `::Data.define`
+  def test_data_define_with_a_data_module_loaded_first
+    lean = File.expand_path("gen/lean.rb", __dir__)
+    script = "module Lean; module Data; end; end; require #{lean.dump}; " \
+             "print Lean::BEq.new(beq: 1).beq"
     out, err, status = Open3.capture3(RbConfig.ruby, "-w", "-e", script)
     assert status.success?, err
     assert_equal "1", out

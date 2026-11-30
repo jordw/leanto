@@ -2,9 +2,7 @@
 
 use std::sync::Arc;
 use crate::rt::{self, Int, List, Nat};
-use crate::init::prelude::{inst_decidable_eq_list, inst_inhabited_list, inst_inhabited_nat};
-use crate::init::data::array::basic::array_inst_inhabited;
-use crate::init::data::list::basic::list_find_idx_;
+use crate::lean::{array_inst_inhabited, inst_decidable_eq_list, inst_inhabited_list, inst_inhabited_nat, list_find_idx_};
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Pt {
@@ -210,7 +208,7 @@ pub fn is_pow2(n: Int) -> bool {
 }
 
 /// Lean: `Fixtures.Regress.isPow2.aux` (Fixtures/Regress.lean:49)
-pub fn is_pow2_aux(mut m: Int, mut fuel: Nat) -> bool {
+pub(crate) fn is_pow2_aux(mut m: Int, mut fuel: Nat) -> bool {
     loop {
         if fuel == 0 {
             return false;
@@ -237,12 +235,12 @@ pub fn first_odd(xs: List<Int>) -> Option<Nat> {
 }
 
 /// Lean: `Fixtures.Regress.instDecidableEqPt` (Fixtures/Regress.lean:64)
-pub fn inst_decidable_eq_pt(x: Pt, x2: Pt) -> bool {
+pub(crate) fn inst_decidable_eq_pt(x: Pt, x2: Pt) -> bool {
     inst_decidable_eq_pt_dec_eq(x, x2)
 }
 
 /// Lean: `Fixtures.Regress.instDecidableEqPt.decEq` (Fixtures/Regress.lean:64)
-pub fn inst_decidable_eq_pt_dec_eq(x: Pt, x2: Pt) -> bool {
+pub(crate) fn inst_decidable_eq_pt_dec_eq(x: Pt, x2: Pt) -> bool {
     if x.x == x2.x { x.y == x2.y } else { false }
 }
 
@@ -268,7 +266,7 @@ pub fn is_sublist(sub: List<Int>, main: List<Int>) -> bool {
 }
 
 /// Lean: `Fixtures.Regress.isSublist.check` (Fixtures/Regress.lean:75)
-pub fn is_sublist_check(sub: List<Int>, main: List<Int>, n: Nat, mut i: Nat, mut fuel: Nat) -> bool {
+pub(crate) fn is_sublist_check(sub: List<Int>, main: List<Int>, n: Nat, mut i: Nat, mut fuel: Nat) -> bool {
     loop {
         if fuel == 0 {
             return false;
@@ -290,15 +288,15 @@ pub fn is_sublist_check(sub: List<Int>, main: List<Int>, n: Nat, mut i: Nat, mut
 }
 
 /// Lean: `Fixtures.Regress.countBelow` (Fixtures/Regress.lean:86)
-pub fn count_below2(xs: List<Int>, t: Int) -> Nat {
+pub fn count_below(xs: List<Int>, t: Int) -> Nat {
     xs.fold(Nat::from(0), |acc, x| {
         if x < t { acc + 1 } else { acc }
     })
 }
 
 /// Lean: `Fixtures.Regress.CountBelow` (Fixtures/Regress.lean:89)
-pub fn count_below(xs: List<Int>, t: Int) -> Nat {
-    count_below2(xs, t)
+pub fn count_below2(xs: List<Int>, t: Int) -> Nat {
+    count_below(xs, t)
 }
 
 /// Lean: `Fixtures.Regress.SquareRoot` (Fixtures/Regress.lean:91)
@@ -307,7 +305,7 @@ pub fn square_root(n: Nat) -> Nat {
 }
 
 /// Lean: `Fixtures.Regress.SquareRoot.loop` (Fixtures/Regress.lean:93)
-pub fn square_root_loop(n: Nat, mut a: Nat, mut a2: Nat) -> Nat {
+pub(crate) fn square_root_loop(n: Nat, mut a: Nat, mut a2: Nat) -> Nat {
     loop {
         if a == 0 {
             return a2;

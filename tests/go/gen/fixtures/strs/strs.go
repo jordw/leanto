@@ -4,36 +4,33 @@
 package strs
 
 import (
-	"leanto.gen/init/data/char/basic"
-	listbasic "leanto.gen/init/data/list/basic"
-	"leanto.gen/init/prelude"
-	"leanto.gen/leanto/impl"
+	"leanto.gen/lean"
 	"leanto.gen/rt"
 )
 
-// Br is Lean's `Fixtures.Strs.br` (Fixtures/Strs.lean:13).
-func Br(s string) string {
+// br is Lean's `Fixtures.Strs.br` (Fixtures/Strs.lean:13).
+func br(s string) string {
 	return "[" + s + "]"
 }
 
-// BrOpt is Lean's `Fixtures.Strs.brOpt` (Fixtures/Strs.lean:15).
-func BrOpt(o rt.Option[string]) string {
+// brOpt is Lean's `Fixtures.Strs.brOpt` (Fixtures/Strs.lean:15).
+func brOpt(o rt.Option[string]) string {
 	if o.IsNone() {
 		return "none"
 	}
 	val := o.Value()
-	return Br(val)
+	return br(val)
 }
 
-// Kinds is Lean's `Fixtures.Strs.kinds` (Fixtures/Strs.lean:17).
-func Kinds(str string, chr string, prd string) string {
+// kinds is Lean's `Fixtures.Strs.kinds` (Fixtures/Strs.lean:17).
+func kinds(str string, chr string, prd string) string {
 	return str + " char=" + chr + " pred=" + prd
 }
 
 // RunStrs is Lean's `Fixtures.Strs.runStrs` (Fixtures/Strs.lean:20).
 func RunStrs(op string, arg string) string {
 	shw := func(o rt.Option[[]rune]) string {
-		return BrOpt(rt.OptionMap(o, func(data []rune) string {
+		return brOpt(rt.OptionMap(o, func(data []rune) string {
 			return string(data)
 		}))
 	}
@@ -68,7 +65,7 @@ func RunStrs(op string, arg string) string {
 		b := []rune(head2)
 		c := rt.HeadD(b, ' ')
 		var y rt.Nat
-		x16 := impl.StringToNat(head4)
+		x16 := lean.LeantoImplStringToNat(head4)
 		if x16.IsNone() {
 			y = rt.NatOf(0)
 		} else {
@@ -76,60 +73,60 @@ func RunStrs(op string, arg string) string {
 			y = val
 		}
 		if op == "take" {
-			return Br(impl.StringTake(head, y))
+			return br(lean.LeantoImplStringTake(head, y))
 		}
 		if op == "drop" {
-			return Br(impl.StringDrop(head, y))
+			return br(lean.LeantoImplStringDrop(head, y))
 		}
 		if op == "takeEnd" {
-			return Br(impl.StringTakeEnd(head, y))
+			return br(lean.LeantoImplStringTakeEnd(head, y))
 		}
 		if op == "dropEnd" {
-			return Br(impl.StringDropEnd(head, y))
+			return br(lean.LeantoImplStringDropEnd(head, y))
 		}
 		if op == "takeWhile" {
-			return Kinds(Br(impl.StringTakeWhileS(head, head2)), Br(impl.StringTakeWhileC(head, c)), Br(impl.StringTakeWhileP(head, func(c2 rune) bool {
-				return basic.CharIsDigit(c2)
+			return kinds(br(lean.LeantoImplStringTakeWhileS(head, head2)), br(lean.LeantoImplStringTakeWhileC(head, c)), br(lean.LeantoImplStringTakeWhileP(head, func(c2 rune) bool {
+				return lean.CharIsDigit(c2)
 			})))
 		}
 		if op == "dropWhile" {
-			return Kinds(Br(impl.StringDropWhileS(head, head2)), Br(impl.StringDropWhileC(head, c)), Br(impl.StringDropWhileP(head, func(c3 rune) bool {
-				return basic.CharIsDigit(c3)
+			return kinds(br(lean.LeantoImplStringDropWhileS(head, head2)), br(lean.LeantoImplStringDropWhileC(head, c)), br(lean.LeantoImplStringDropWhileP(head, func(c3 rune) bool {
+				return lean.CharIsDigit(c3)
 			})))
 		}
 		if op == "takeEndWhile" {
-			return Kinds(Br(impl.StringTakeEndWhileS(head, head2)), Br(impl.StringTakeEndWhileC(head, c)), Br(impl.StringTakeEndWhileP(head, func(c4 rune) bool {
-				return basic.CharIsDigit(c4)
+			return kinds(br(lean.LeantoImplStringTakeEndWhileS(head, head2)), br(lean.LeantoImplStringTakeEndWhileC(head, c)), br(lean.LeantoImplStringTakeEndWhileP(head, func(c4 rune) bool {
+				return lean.CharIsDigit(c4)
 			})))
 		}
 		if op == "dropEndWhile" {
-			return Kinds(Br(impl.StringDropEndWhileS(head, head2)), Br(impl.StringDropEndWhileC(head, c)), Br(impl.StringDropEndWhileP(head, func(c5 rune) bool {
-				return basic.CharIsDigit(c5)
+			return kinds(br(lean.LeantoImplStringDropEndWhileS(head, head2)), br(lean.LeantoImplStringDropEndWhileC(head, c)), br(lean.LeantoImplStringDropEndWhileP(head, func(c5 rune) bool {
+				return lean.CharIsDigit(c5)
 			})))
 		}
 		if op == "dropPrefix?" {
-			return Kinds(BrOpt(rt.OptionMap(impl.StringDropPrefixS(head, head2), f2)), BrOpt(rt.OptionMap(impl.StringDropPrefixC(head, c), f2)), BrOpt(rt.OptionMap(impl.StringDropPrefixP(head, func(c6 rune) bool {
-				return basic.CharIsDigit(c6)
+			return kinds(brOpt(rt.OptionMap(lean.LeantoImplStringDropPrefixS(head, head2), f2)), brOpt(rt.OptionMap(lean.LeantoImplStringDropPrefixC(head, c), f2)), brOpt(rt.OptionMap(lean.LeantoImplStringDropPrefixP(head, func(c6 rune) bool {
+				return lean.CharIsDigit(c6)
 			}), f2)))
 		}
 		if op == "dropSuffix?" {
-			return Kinds(BrOpt(rt.OptionMap(impl.StringDropSuffixS(head, head2), f)), BrOpt(rt.OptionMap(impl.StringDropSuffixC(head, c), f)), BrOpt(rt.OptionMap(impl.StringDropSuffixP(head, func(c7 rune) bool {
-				return basic.CharIsDigit(c7)
+			return kinds(brOpt(rt.OptionMap(lean.LeantoImplStringDropSuffixS(head, head2), f)), brOpt(rt.OptionMap(lean.LeantoImplStringDropSuffixC(head, c), f)), brOpt(rt.OptionMap(lean.LeantoImplStringDropSuffixP(head, func(c7 rune) bool {
+				return lean.CharIsDigit(c7)
 			}), f)))
 		}
 		if op == "dropPrefix" {
-			return Kinds(Br(impl.StringDropPrefixS2(head, head2)), Br(impl.StringDropPrefixC2(head, c)), Br(impl.StringDropPrefixP2(head, func(c8 rune) bool {
-				return basic.CharIsDigit(c8)
+			return kinds(br(lean.LeantoImplStringDropPrefixS2(head, head2)), br(lean.LeantoImplStringDropPrefixC2(head, c)), br(lean.LeantoImplStringDropPrefixP2(head, func(c8 rune) bool {
+				return lean.CharIsDigit(c8)
 			})))
 		}
 		if op == "dropSuffix" {
-			return Kinds(Br(impl.StringDropSuffixS2(head, head2)), Br(impl.StringDropSuffixC2(head, c)), Br(impl.StringDropSuffixP2(head, func(c9 rune) bool {
-				return basic.CharIsDigit(c9)
+			return kinds(br(lean.LeantoImplStringDropSuffixS2(head, head2)), br(lean.LeantoImplStringDropSuffixC2(head, c)), br(lean.LeantoImplStringDropSuffixP2(head, func(c9 rune) bool {
+				return lean.CharIsDigit(c9)
 			})))
 		}
 		var y2 string
 		if op == "startsWith" {
-			if impl.StringStartsWith(head, head2) {
+			if lean.LeantoImplStringStartsWith(head, head2) {
 				y2 = "true"
 			} else {
 				y2 = "false"
@@ -137,13 +134,13 @@ func RunStrs(op string, arg string) string {
 		} else {
 			var y3 string
 			if op == "endsWith" {
-				if impl.StringEndsWith(head, head2) {
+				if lean.LeantoImplStringEndsWith(head, head2) {
 					y3 = "true"
 				} else {
 					y3 = "false"
 				}
 			} else if op == "isPrefixOf" {
-				if impl.StringStartsWith(head, head2) {
+				if lean.LeantoImplStringStartsWith(head, head2) {
 					return "true"
 				}
 				return "false"
@@ -166,19 +163,19 @@ func RunStrs(op string, arg string) string {
 					} else {
 						var y6 string
 						if op == "all" {
-							if impl.StringAllS(head, head2) {
+							if lean.LeantoImplStringAllS(head, head2) {
 								y6 = "true"
 							} else {
 								y6 = "false"
 							}
 						} else if op == "replace" {
-							return Kinds(rt.StrReplace(head, head2, head3), impl.StringReplaceC(head, c, head3), impl.StringReplaceP(head, func(c10 rune) bool {
-								return basic.CharIsDigit(c10)
+							return kinds(rt.StrReplace(head, head2, head3), lean.LeantoImplStringReplaceC(head, c, head3), lean.LeantoImplStringReplaceP(head, func(c10 rune) bool {
+								return lean.CharIsDigit(c10)
 							}, head3))
 						} else if op == "trim" {
-							return Br(impl.StringTrimASCII(head)) + " start=" + Br(impl.StringTrimASCIIStart(head)) + " end=" + Br(impl.StringTrimASCIIEnd(head))
+							return br(lean.LeantoImplStringTrimASCII(head)) + " start=" + br(lean.LeantoImplStringTrimASCIIStart(head)) + " end=" + br(lean.LeantoImplStringTrimASCIIEnd(head))
 						} else if op == "slices" {
-							sl := impl.StringDropEnd(impl.StringDrop(head, rt.NatOf(1)), rt.NatOf(1))
+							sl := lean.LeantoImplStringDropEnd(lean.LeantoImplStringDrop(head, rt.NatOf(1)), rt.NatOf(1))
 							var y7 string
 							if rt.StrContains(sl, head2) {
 								y7 = "true"
@@ -186,7 +183,7 @@ func RunStrs(op string, arg string) string {
 								y7 = "false"
 							}
 							var y8 string
-							if impl.StringStartsWithChar(sl, c) {
+							if lean.LeantoImplStringStartsWithChar(sl, c) {
 								y8 = "true"
 							} else {
 								y8 = "false"
@@ -197,96 +194,96 @@ func RunStrs(op string, arg string) string {
 							} else {
 								y9 = "false"
 							}
-							x245 := Br(impl.StringTake(sl, y)) + " " + Br(impl.StringDropWhileC(sl, c)) + " " + Br(impl.StringTrimASCII(sl)) + " " + y7 + " " + y8 + " " + y9 + " "
+							x245 := br(lean.LeantoImplStringTake(sl, y)) + " " + br(lean.LeantoImplStringDropWhileC(sl, c)) + " " + br(lean.LeantoImplStringTrimASCII(sl)) + " " + y7 + " " + y8 + " " + y9 + " "
 							if sl == head2 {
 								return x245 + "true"
 							}
 							return x245 + "false"
 						} else if op == "lists" {
 							a := []rune(head)
-							x257 := prelude.InstBEqOfDecidableEq(func(a2 rune, b2 rune) bool {
+							x257 := lean.InstBEqOfDecidableEq(func(a2 rune, b2 rune) bool {
 								return a2 == b2
 							})
 							var y10 string
-							if listbasic.ListIsPrefixOf(x257, b, a) {
+							if lean.ListIsPrefixOf(x257, b, a) {
 								y10 = "true"
 							} else {
 								y10 = "false"
 							}
 							var y11 string
-							if listbasic.ListIsSuffixOf(x257, b, a) {
+							if lean.ListIsSuffixOf(x257, b, a) {
 								y11 = "true"
 							} else {
 								y11 = "false"
 							}
-							return y10 + " " + y11 + " " + shw(listbasic.ListIsPrefixOf2(x257, b, a)) + " " + shw(listbasic.ListIsSuffixOf2(x257, b, a))
+							return y10 + " " + y11 + " " + shw(lean.ListIsPrefixOf2(x257, b, a)) + " " + shw(lean.ListIsSuffixOf2(x257, b, a))
 						} else {
 							return "bad op"
 						}
 						var y12 string
-						if impl.StringAllC(head, c) {
+						if lean.LeantoImplStringAllC(head, c) {
 							y12 = "true"
 						} else {
 							y12 = "false"
 						}
-						if impl.StringAllP(head, func(c11 rune) bool {
-							return basic.CharIsDigit(c11)
+						if lean.LeantoImplStringAllP(head, func(c11 rune) bool {
+							return lean.CharIsDigit(c11)
 						}) {
-							return Kinds(y6, y12, "true")
+							return kinds(y6, y12, "true")
 						}
-						return Kinds(y6, y12, "false")
+						return kinds(y6, y12, "false")
 					}
 					var y13 string
-					if impl.StringContainsC(head, c) {
+					if lean.LeantoImplStringContainsC(head, c) {
 						y13 = "true"
 					} else {
 						y13 = "false"
 					}
-					if impl.StringContainsP(head, func(c12 rune) bool {
-						return basic.CharIsDigit(c12)
+					if lean.LeantoImplStringContainsP(head, func(c12 rune) bool {
+						return lean.CharIsDigit(c12)
 					}) {
-						return Kinds(y5, y13, "true")
+						return kinds(y5, y13, "true")
 					}
-					return Kinds(y5, y13, "false")
+					return kinds(y5, y13, "false")
 				}
 				var y14 string
-				if impl.StringContainsC(head, c) {
+				if lean.LeantoImplStringContainsC(head, c) {
 					y14 = "true"
 				} else {
 					y14 = "false"
 				}
-				if impl.StringContainsP(head, func(c13 rune) bool {
-					return basic.CharIsDigit(c13)
+				if lean.LeantoImplStringContainsP(head, func(c13 rune) bool {
+					return lean.CharIsDigit(c13)
 				}) {
-					return Kinds(y4, y14, "true")
+					return kinds(y4, y14, "true")
 				}
-				return Kinds(y4, y14, "false")
+				return kinds(y4, y14, "false")
 			}
 			var y15 string
-			if impl.StringEndsWithChar(head, c) {
+			if lean.LeantoImplStringEndsWithChar(head, c) {
 				y15 = "true"
 			} else {
 				y15 = "false"
 			}
-			if impl.StringEndsWithP(head, func(c14 rune) bool {
-				return basic.CharIsDigit(c14)
+			if lean.LeantoImplStringEndsWithP(head, func(c14 rune) bool {
+				return lean.CharIsDigit(c14)
 			}) {
-				return Kinds(y3, y15, "true")
+				return kinds(y3, y15, "true")
 			}
-			return Kinds(y3, y15, "false")
+			return kinds(y3, y15, "false")
 		}
 		var y16 string
-		if impl.StringStartsWithChar(head, c) {
+		if lean.LeantoImplStringStartsWithChar(head, c) {
 			y16 = "true"
 		} else {
 			y16 = "false"
 		}
-		if impl.StringStartsWithP(head, func(c15 rune) bool {
-			return basic.CharIsDigit(c15)
+		if lean.LeantoImplStringStartsWithP(head, func(c15 rune) bool {
+			return lean.CharIsDigit(c15)
 		}) {
-			return Kinds(y2, y16, "true")
+			return kinds(y2, y16, "true")
 		}
-		return Kinds(y2, y16, "false")
+		return kinds(y2, y16, "false")
 	}
 	return "bad arg"
 }

@@ -5,8 +5,9 @@ import functools
 from dataclasses import dataclass
 
 from .. import leanto_rt as rt
-from ..init.data.ord.basic import Ordering
-from ..init.prelude import BEq, inst_b_eq_of_decidable_eq
+from ..lean import BEq, Ordering, inst_b_eq_of_decidable_eq
+
+__all__: list[str] = ["Money", "count_eq", "count_money", "count_nat", "double", "has_sku", "larger", "money_codec", "order", "same_amount", "total", "totals"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -14,12 +15,12 @@ class Money:
     cents: int
 
 
-def inst_b_eq_money() -> BEq[Money]:
+def _inst_b_eq_money() -> BEq[Money]:
     """Lean: `Fixtures.Classes.instBEqMoney` (Fixtures/Classes.lean:10)."""
-    return BEq(beq=inst_b_eq_money_beq)
+    return BEq(beq=_inst_b_eq_money_beq)
 
 
-def inst_b_eq_money_beq(x: Money, x2: Money) -> bool:
+def _inst_b_eq_money_beq(x: Money, x2: Money) -> bool:
     """Lean: `Fixtures.Classes.instBEqMoney.beq` (Fixtures/Classes.lean:10)."""
     cents = x.cents
     cents2 = x2.cents
@@ -28,7 +29,7 @@ def inst_b_eq_money_beq(x: Money, x2: Money) -> bool:
 
 def same_amount(a: Money, b: Money) -> bool:
     """Lean: `Fixtures.Classes.sameAmount` (Fixtures/Classes.lean:12)."""
-    return inst_b_eq_money_beq(a, b)
+    return _inst_b_eq_money_beq(a, b)
 
 
 def count_eq[A](inst: BEq[A], x: A, xs: tuple[A, ...]) -> int:
@@ -43,7 +44,7 @@ def count_eq[A](inst: BEq[A], x: A, xs: tuple[A, ...]) -> int:
 
 def count_money(m: Money, ms: tuple[Money, ...]) -> int:
     """Lean: `Fixtures.Classes.countMoney` (Fixtures/Classes.lean:19)."""
-    return count_eq(inst_b_eq_money(), m, ms)
+    return count_eq(_inst_b_eq_money(), m, ms)
 
 
 def count_nat(n: int, ns: tuple[int, ...]) -> int:

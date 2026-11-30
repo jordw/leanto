@@ -13,6 +13,7 @@ import Fixtures.Cases
 import Fixtures.NestedOption
 import Fixtures.Updates
 import Fixtures.UnusedParam
+import Fixtures.Visibility
 
 /-!
 # Fixtures: every test input

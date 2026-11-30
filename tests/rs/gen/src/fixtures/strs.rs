@@ -2,18 +2,15 @@
 
 use std::sync::Arc;
 use crate::rt::{self, List, Nat};
-use crate::init::prelude::inst_b_eq_of_decidable_eq;
-use crate::leanto::impl_::{string_all_c, string_all_p, string_all_s, string_contains_c, string_contains_p, string_drop, string_drop_end, string_drop_end_while_c, string_drop_end_while_p, string_drop_end_while_s, string_drop_prefix_c, string_drop_prefix_c2, string_drop_prefix_p, string_drop_prefix_p2, string_drop_prefix_s, string_drop_prefix_s2, string_drop_suffix_c, string_drop_suffix_c2, string_drop_suffix_p, string_drop_suffix_p2, string_drop_suffix_s, string_drop_suffix_s2, string_drop_while_c, string_drop_while_p, string_drop_while_s, string_ends_with, string_ends_with_char, string_ends_with_p, string_replace_c, string_replace_p, string_starts_with, string_starts_with_char, string_starts_with_p, string_take, string_take_end, string_take_end_while_c, string_take_end_while_p, string_take_end_while_s, string_take_while_c, string_take_while_p, string_take_while_s, string_to_nat_, string_trim_ascii, string_trim_ascii_end, string_trim_ascii_start};
-use crate::init::data::char::basic::char_is_digit;
-use crate::init::data::list::basic::{list_is_prefix_of, list_is_prefix_of_, list_is_suffix_of, list_is_suffix_of_};
+use crate::lean::{char_is_digit, inst_b_eq_of_decidable_eq, leanto_impl_string_all_c, leanto_impl_string_all_p, leanto_impl_string_all_s, leanto_impl_string_contains_c, leanto_impl_string_contains_p, leanto_impl_string_drop, leanto_impl_string_drop_end, leanto_impl_string_drop_end_while_c, leanto_impl_string_drop_end_while_p, leanto_impl_string_drop_end_while_s, leanto_impl_string_drop_prefix_c, leanto_impl_string_drop_prefix_c2, leanto_impl_string_drop_prefix_p, leanto_impl_string_drop_prefix_p2, leanto_impl_string_drop_prefix_s, leanto_impl_string_drop_prefix_s2, leanto_impl_string_drop_suffix_c, leanto_impl_string_drop_suffix_c2, leanto_impl_string_drop_suffix_p, leanto_impl_string_drop_suffix_p2, leanto_impl_string_drop_suffix_s, leanto_impl_string_drop_suffix_s2, leanto_impl_string_drop_while_c, leanto_impl_string_drop_while_p, leanto_impl_string_drop_while_s, leanto_impl_string_ends_with, leanto_impl_string_ends_with_char, leanto_impl_string_ends_with_p, leanto_impl_string_replace_c, leanto_impl_string_replace_p, leanto_impl_string_starts_with, leanto_impl_string_starts_with_char, leanto_impl_string_starts_with_p, leanto_impl_string_take, leanto_impl_string_take_end, leanto_impl_string_take_end_while_c, leanto_impl_string_take_end_while_p, leanto_impl_string_take_end_while_s, leanto_impl_string_take_while_c, leanto_impl_string_take_while_p, leanto_impl_string_take_while_s, leanto_impl_string_to_nat_, leanto_impl_string_trim_ascii, leanto_impl_string_trim_ascii_end, leanto_impl_string_trim_ascii_start, list_is_prefix_of, list_is_prefix_of_, list_is_suffix_of, list_is_suffix_of_};
 
 /// Lean: `Fixtures.Strs.br` (Fixtures/Strs.lean:13)
-pub fn br(s: String) -> String {
+pub(crate) fn br(s: String) -> String {
     String::from("[") + &s + "]"
 }
 
 /// Lean: `Fixtures.Strs.brOpt` (Fixtures/Strs.lean:15)
-pub fn br_opt(o: Option<String>) -> String {
+pub(crate) fn br_opt(o: Option<String>) -> String {
     match o {
         None => String::from("none"),
         Some(val) => br(val),
@@ -21,7 +18,7 @@ pub fn br_opt(o: Option<String>) -> String {
 }
 
 /// Lean: `Fixtures.Strs.kinds` (Fixtures/Strs.lean:17)
-pub fn kinds(str: String, chr: String, prd: String) -> String {
+pub(crate) fn kinds(str: String, chr: String, prd: String) -> String {
     str + " char=" + &chr + " pred=" + &prd
 }
 
@@ -46,28 +43,28 @@ pub fn run_strs(op: String, arg: String) -> String {
                     if tail4.is_empty() {
                         let b = rt::str_chars(&head2);
                         let c = b.head_d(' ');
-                        let x16 = string_to_nat_(head4);
+                        let x16 = leanto_impl_string_to_nat_(head4);
                         let y = x16.unwrap_or(Nat::from(0));
-                        if op == "take" { br(string_take(head, y)) } else if op == "drop" { br(string_drop(head, y)) } else if op == "takeEnd" { br(string_take_end(head, y)) } else if op == "dropEnd" { br(string_drop_end(head, y)) } else if op == "takeWhile" {
-                            kinds(br(string_take_while_s(head.clone(), head2)), br(string_take_while_c(head.clone(), c)), br(string_take_while_p(head, Arc::new(char_is_digit))))
+                        if op == "take" { br(leanto_impl_string_take(head, y)) } else if op == "drop" { br(leanto_impl_string_drop(head, y)) } else if op == "takeEnd" { br(leanto_impl_string_take_end(head, y)) } else if op == "dropEnd" { br(leanto_impl_string_drop_end(head, y)) } else if op == "takeWhile" {
+                            kinds(br(leanto_impl_string_take_while_s(head.clone(), head2)), br(leanto_impl_string_take_while_c(head.clone(), c)), br(leanto_impl_string_take_while_p(head, Arc::new(char_is_digit))))
                         } else if op == "dropWhile" {
-                            kinds(br(string_drop_while_s(head.clone(), head2)), br(string_drop_while_c(head.clone(), c)), br(string_drop_while_p(head, Arc::new(char_is_digit))))
+                            kinds(br(leanto_impl_string_drop_while_s(head.clone(), head2)), br(leanto_impl_string_drop_while_c(head.clone(), c)), br(leanto_impl_string_drop_while_p(head, Arc::new(char_is_digit))))
                         } else if op == "takeEndWhile" {
-                            kinds(br(string_take_end_while_s(head.clone(), head2)), br(string_take_end_while_c(head.clone(), c)), br(string_take_end_while_p(head, Arc::new(char_is_digit))))
+                            kinds(br(leanto_impl_string_take_end_while_s(head.clone(), head2)), br(leanto_impl_string_take_end_while_c(head.clone(), c)), br(leanto_impl_string_take_end_while_p(head, Arc::new(char_is_digit))))
                         } else if op == "dropEndWhile" {
-                            kinds(br(string_drop_end_while_s(head.clone(), head2)), br(string_drop_end_while_c(head.clone(), c)), br(string_drop_end_while_p(head, Arc::new(char_is_digit))))
+                            kinds(br(leanto_impl_string_drop_end_while_s(head.clone(), head2)), br(leanto_impl_string_drop_end_while_c(head.clone(), c)), br(leanto_impl_string_drop_end_while_p(head, Arc::new(char_is_digit))))
                         } else if op == "dropPrefix?" {
-                            kinds(br_opt(string_drop_prefix_s(head.clone(), head2).map(f2.as_ref())), br_opt(string_drop_prefix_c(head.clone(), c).map(f2.as_ref())), br_opt(string_drop_prefix_p(head.clone(), Arc::new(char_is_digit)).map(f2.as_ref())))
+                            kinds(br_opt(leanto_impl_string_drop_prefix_s(head.clone(), head2).map(f2.as_ref())), br_opt(leanto_impl_string_drop_prefix_c(head.clone(), c).map(f2.as_ref())), br_opt(leanto_impl_string_drop_prefix_p(head.clone(), Arc::new(char_is_digit)).map(f2.as_ref())))
                         } else if op == "dropSuffix?" {
-                            kinds(br_opt(string_drop_suffix_s(head.clone(), head2).map(f.as_ref())), br_opt(string_drop_suffix_c(head.clone(), c).map(f.as_ref())), br_opt(string_drop_suffix_p(head.clone(), Arc::new(char_is_digit)).map(f.as_ref())))
+                            kinds(br_opt(leanto_impl_string_drop_suffix_s(head.clone(), head2).map(f.as_ref())), br_opt(leanto_impl_string_drop_suffix_c(head.clone(), c).map(f.as_ref())), br_opt(leanto_impl_string_drop_suffix_p(head.clone(), Arc::new(char_is_digit)).map(f.as_ref())))
                         } else if op == "dropPrefix" {
-                            kinds(br(string_drop_prefix_s2(head.clone(), head2)), br(string_drop_prefix_c2(head.clone(), c)), br(string_drop_prefix_p2(head, Arc::new(char_is_digit))))
+                            kinds(br(leanto_impl_string_drop_prefix_s2(head.clone(), head2)), br(leanto_impl_string_drop_prefix_c2(head.clone(), c)), br(leanto_impl_string_drop_prefix_p2(head, Arc::new(char_is_digit))))
                         } else if op == "dropSuffix" {
-                            kinds(br(string_drop_suffix_s2(head.clone(), head2)), br(string_drop_suffix_c2(head.clone(), c)), br(string_drop_suffix_p2(head, Arc::new(char_is_digit))))
+                            kinds(br(leanto_impl_string_drop_suffix_s2(head.clone(), head2)), br(leanto_impl_string_drop_suffix_c2(head.clone(), c)), br(leanto_impl_string_drop_suffix_p2(head, Arc::new(char_is_digit))))
                         } else {
                             let y2: String;
                             if op == "startsWith" {
-                                if string_starts_with(head.clone(), head2) {
+                                if leanto_impl_string_starts_with(head.clone(), head2) {
                                     y2 = String::from("true");
                                 } else {
                                     y2 = String::from("false");
@@ -75,13 +72,13 @@ pub fn run_strs(op: String, arg: String) -> String {
                             } else {
                                 let y3: String;
                                 if op == "endsWith" {
-                                    if string_ends_with(head.clone(), head2) {
+                                    if leanto_impl_string_ends_with(head.clone(), head2) {
                                         y3 = String::from("true");
                                     } else {
                                         y3 = String::from("false");
                                     }
                                 } else if op == "isPrefixOf" {
-                                    if string_starts_with(head, head2) {
+                                    if leanto_impl_string_starts_with(head, head2) {
                                         return String::from("true");
                                     } else {
                                         return String::from("false");
@@ -104,17 +101,17 @@ pub fn run_strs(op: String, arg: String) -> String {
                                             }
                                         } else {
                                             let y6 = if op == "all" {
-                                                if string_all_s(head.clone(), head2) { String::from("true") } else { String::from("false") }
+                                                if leanto_impl_string_all_s(head.clone(), head2) { String::from("true") } else { String::from("false") }
                                             } else if op == "replace" {
-                                                return kinds(rt::str_replace(&head, &head2, &head3), string_replace_c(head.clone(), c, head3.clone()), string_replace_p(head.clone(), Arc::new(char_is_digit), head3.clone()));
+                                                return kinds(rt::str_replace(&head, &head2, &head3), leanto_impl_string_replace_c(head.clone(), c, head3.clone()), leanto_impl_string_replace_p(head.clone(), Arc::new(char_is_digit), head3.clone()));
                                             } else if op == "trim" {
-                                                return br(string_trim_ascii(head.clone())) + " start=" + &br(string_trim_ascii_start(head.clone())) + " end=" + &br(string_trim_ascii_end(head.clone()));
+                                                return br(leanto_impl_string_trim_ascii(head.clone())) + " start=" + &br(leanto_impl_string_trim_ascii_start(head.clone())) + " end=" + &br(leanto_impl_string_trim_ascii_end(head.clone()));
                                             } else if op == "slices" {
-                                                let sl = string_drop_end(string_drop(head, Nat::from(1)), Nat::from(1));
+                                                let sl = leanto_impl_string_drop_end(leanto_impl_string_drop(head, Nat::from(1)), Nat::from(1));
                                                 let y7 = if rt::str_contains(&sl, &head2) { String::from("true") } else { String::from("false") };
-                                                let y8 = if string_starts_with_char(sl.clone(), c) { String::from("true") } else { String::from("false") };
+                                                let y8 = if leanto_impl_string_starts_with_char(sl.clone(), c) { String::from("true") } else { String::from("false") };
                                                 let y9 = if sl.is_empty() { String::from("true") } else { String::from("false") };
-                                                let x245 = br(string_take(sl.clone(), y)) + " " + &br(string_drop_while_c(sl.clone(), c)) + " " + &br(string_trim_ascii(sl.clone())) + " " + &y7 + " " + &y8 + " " + &y9 + " ";
+                                                let x245 = br(leanto_impl_string_take(sl.clone(), y)) + " " + &br(leanto_impl_string_drop_while_c(sl.clone(), c)) + " " + &br(leanto_impl_string_trim_ascii(sl.clone())) + " " + &y7 + " " + &y8 + " " + &y9 + " ";
                                                 if sl == head2 {
                                                     return x245 + "true";
                                                 } else {
@@ -129,36 +126,36 @@ pub fn run_strs(op: String, arg: String) -> String {
                                             } else {
                                                 return String::from("bad op");
                                             };
-                                            let y12 = if string_all_c(head.clone(), c) { String::from("true") } else { String::from("false") };
-                                            if string_all_p(head, Arc::new(char_is_digit)) {
+                                            let y12 = if leanto_impl_string_all_c(head.clone(), c) { String::from("true") } else { String::from("false") };
+                                            if leanto_impl_string_all_p(head, Arc::new(char_is_digit)) {
                                                 return kinds(y6, y12, String::from("true"));
                                             } else {
                                                 return kinds(y6, y12, String::from("false"));
                                             }
                                         }
-                                        let y13 = if string_contains_c(head.clone(), c) { String::from("true") } else { String::from("false") };
-                                        if string_contains_p(head, Arc::new(char_is_digit)) {
+                                        let y13 = if leanto_impl_string_contains_c(head.clone(), c) { String::from("true") } else { String::from("false") };
+                                        if leanto_impl_string_contains_p(head, Arc::new(char_is_digit)) {
                                             return kinds(y5, y13, String::from("true"));
                                         } else {
                                             return kinds(y5, y13, String::from("false"));
                                         }
                                     }
-                                    let y14 = if string_contains_c(head.clone(), c) { String::from("true") } else { String::from("false") };
-                                    if string_contains_p(head, Arc::new(char_is_digit)) {
+                                    let y14 = if leanto_impl_string_contains_c(head.clone(), c) { String::from("true") } else { String::from("false") };
+                                    if leanto_impl_string_contains_p(head, Arc::new(char_is_digit)) {
                                         return kinds(y4, y14, String::from("true"));
                                     } else {
                                         return kinds(y4, y14, String::from("false"));
                                     }
                                 }
-                                let y15 = if string_ends_with_char(head.clone(), c) { String::from("true") } else { String::from("false") };
-                                if string_ends_with_p(head, Arc::new(char_is_digit)) {
+                                let y15 = if leanto_impl_string_ends_with_char(head.clone(), c) { String::from("true") } else { String::from("false") };
+                                if leanto_impl_string_ends_with_p(head, Arc::new(char_is_digit)) {
                                     return kinds(y3, y15, String::from("true"));
                                 } else {
                                     return kinds(y3, y15, String::from("false"));
                                 }
                             }
-                            let y16 = if string_starts_with_char(head.clone(), c) { String::from("true") } else { String::from("false") };
-                            if string_starts_with_p(head, Arc::new(char_is_digit)) { kinds(y2, y16, String::from("true")) } else { kinds(y2, y16, String::from("false")) }
+                            let y16 = if leanto_impl_string_starts_with_char(head.clone(), c) { String::from("true") } else { String::from("false") };
+                            if leanto_impl_string_starts_with_p(head, Arc::new(char_is_digit)) { kinds(y2, y16, String::from("true")) } else { kinds(y2, y16, String::from("false")) }
                         }
                     } else { String::from("bad arg") }
                 }

@@ -4,11 +4,7 @@
 package nestedoption
 
 import (
-	"leanto.gen/init/core"
-	"leanto.gen/init/data/tostring/basic"
-	"leanto.gen/init/data/tostring/extra"
-	"leanto.gen/init/prelude"
-	"leanto.gen/leanto/impl"
+	"leanto.gen/lean"
 	"leanto.gen/rt"
 )
 
@@ -41,12 +37,12 @@ func SlotsCodec() rt.Codec[Slots] {
 	}
 }
 
-// ParseOpt is Lean's `Fixtures.NestedOption.parseOpt` (Fixtures/NestedOption.lean:15).
-func ParseOpt(s string) rt.Option[rt.Nat] {
+// parseOpt is Lean's `Fixtures.NestedOption.parseOpt` (Fixtures/NestedOption.lean:15).
+func parseOpt(s string) rt.Option[rt.Nat] {
 	if s == "-" {
 		return rt.None[rt.Nat]()
 	}
-	return impl.StringToNat(s)
+	return lean.LeantoImplStringToNat(s)
 }
 
 // ParseNested is Lean's `Fixtures.NestedOption.parseNested` (Fixtures/NestedOption.lean:18).
@@ -54,11 +50,11 @@ func ParseNested(s string) rt.Option[rt.Option[rt.Nat]] {
 	if s == "x" {
 		return rt.None[rt.Option[rt.Nat]]()
 	}
-	return rt.Some(ParseOpt(s))
+	return rt.Some(parseOpt(s))
 }
 
-// ShowOpt is Lean's `Fixtures.NestedOption.showOpt` (Fixtures/NestedOption.lean:21).
-func ShowOpt(x rt.Option[rt.Nat]) string {
+// showOpt is Lean's `Fixtures.NestedOption.showOpt` (Fixtures/NestedOption.lean:21).
+func showOpt(x rt.Option[rt.Nat]) string {
 	if x.IsNone() {
 		return "-"
 	}
@@ -72,11 +68,11 @@ func ShowNested(x rt.Option[rt.Option[rt.Nat]]) string {
 		return "none"
 	}
 	val := x.Value()
-	return "some " + ShowOpt(val)
+	return "some " + showOpt(val)
 }
 
-// ShowUnit is Lean's `Fixtures.NestedOption.showUnit` (Fixtures/NestedOption.lean:29).
-func ShowUnit(x rt.Option[rt.Unit]) string {
+// showUnit is Lean's `Fixtures.NestedOption.showUnit` (Fixtures/NestedOption.lean:29).
+func showUnit(x rt.Option[rt.Unit]) string {
 	if x.IsNone() {
 		return "none"
 	}
@@ -126,7 +122,7 @@ func NestedOps(o rt.Option[rt.Option[rt.Nat]]) string {
 				} else {
 					y8 = "false"
 				}
-				return "show=" + ShowNested(o) + " getD=" + ShowOpt(y) + " isSome=" + y7 + " isNone=" + y8 + " map=" + ShowNested(y2) + " mapOut=" + ShowOpt(y3) + " mapIn=" + ShowNested(y4) + " bind=" + ShowOpt(y5) + " join=" + ShowOpt(y6)
+				return "show=" + ShowNested(o) + " getD=" + showOpt(y) + " isSome=" + y7 + " isNone=" + y8 + " map=" + ShowNested(y2) + " mapOut=" + showOpt(y3) + " mapIn=" + ShowNested(y4) + " bind=" + showOpt(y5) + " join=" + showOpt(y6)
 			}
 			if !o.IsNone() {
 				val7 := o.Value()
@@ -202,7 +198,7 @@ func UnitOps(b bool, xs []rt.Unit) string {
 	} else {
 		y = rt.None[rt.Unit]()
 	}
-	x31 := "guard=" + ShowUnit(y) + " head=" + ShowUnit(rt.Head(xs)) + " last=" + ShowUnit(rt.Last(xs)) + " find=" + ShowUnit(rt.Find(xs, func(x2 rt.Unit) bool {
+	x31 := "guard=" + showUnit(y) + " head=" + showUnit(rt.Head(xs)) + " last=" + showUnit(rt.Last(xs)) + " find=" + showUnit(rt.Find(xs, func(x2 rt.Unit) bool {
 		return true
 	})) + " getD=" + "true" + " isSome="
 	if y.IsSome() {
@@ -230,15 +226,15 @@ func ListOps(xs []rt.Option[rt.Nat]) string {
 		return y.Gt(rt.NatOf(5))
 	})
 	fm := rt.FilterMap(xs, func(o2 rt.Option[rt.Nat]) rt.Option[rt.Option[rt.Nat]] {
-		if core.InstBEqOptionBeq(prelude.InstBEqOfDecidableEq(func(a rt.Nat, b rt.Nat) bool {
+		if lean.InstBEqOptionBeq(lean.InstBEqOfDecidableEq(func(a rt.Nat, b rt.Nat) bool {
 			return a == b
 		}), o2, rt.Some(rt.NatOf(0))) {
 			return rt.None[rt.Option[rt.Nat]]()
 		}
 		return rt.Some(rt.OptionMap(o2, f3))
 	})
-	return "head=" + ShowNested(rt.Head(xs)) + " last=" + ShowNested(rt.Last(xs)) + " findNone=" + ShowNested(firstNone) + " findBig=" + ShowNested(firstBig) + " filterMap=" + extra.ListToString(basic.InstToStringString(), rt.Map(fm, func(a2 rt.Option[rt.Nat]) string {
-		return ShowOpt(a2)
+	return "head=" + ShowNested(rt.Head(xs)) + " last=" + ShowNested(rt.Last(xs)) + " findNone=" + ShowNested(firstNone) + " findBig=" + ShowNested(firstBig) + " filterMap=" + lean.ListToString(lean.InstToStringString(), rt.Map(fm, func(a2 rt.Option[rt.Nat]) string {
+		return showOpt(a2)
 	})) + " arrayBack=" + ShowNested(rt.Last(xs))
 }
 
@@ -265,7 +261,7 @@ func MapOps(entries []rt.Pair[string, rt.Option[rt.Nat]], k string) string {
 	} else {
 		y = "false"
 	}
-	return "get=" + ShowNested(m.Get(k)) + " get?=" + ShowNested(m.Get(k)) + " getD=" + ShowOpt(m.GetD(k, rt.Some(rt.NatOf(7)))) + " contains=" + y + " alter=" + ShowNested(bumped.Get(k)) + " size=" + bumped.Size().String()
+	return "get=" + ShowNested(m.Get(k)) + " get?=" + ShowNested(m.Get(k)) + " getD=" + showOpt(m.GetD(k, rt.Some(rt.NatOf(7)))) + " contains=" + y + " alter=" + ShowNested(bumped.Get(k)) + " size=" + bumped.Size().String()
 }
 
 // MkSlots is Lean's `Fixtures.NestedOption.mkSlots` (Fixtures/NestedOption.lean:80).
@@ -281,7 +277,7 @@ func MkSlots(o rt.Option[rt.Option[rt.Nat]], b bool) Slots {
 
 // DescribeSlots is Lean's `Fixtures.NestedOption.describeSlots` (Fixtures/NestedOption.lean:83).
 func DescribeSlots(s Slots) string {
-	return ShowNested(s.Nested) + " " + ShowUnit(s.Unit) + " " + rt.Len(s.Values).String()
+	return ShowNested(s.Nested) + " " + showUnit(s.Unit) + " " + rt.Len(s.Values).String()
 }
 
 // RunNested is Lean's `Fixtures.NestedOption.runNested` (Fixtures/NestedOption.lean:86).
@@ -320,7 +316,7 @@ func RunNested(w string, arg string) string {
 		}
 		head4 := tail3[0]
 		var y rt.Nat
-		x32 := impl.StringToNat(head4)
+		x32 := lean.LeantoImplStringToNat(head4)
 		if x32.IsNone() {
 			y = rt.NatOf(0)
 		} else {
@@ -334,7 +330,7 @@ func RunNested(w string, arg string) string {
 			return ListOps(nil)
 		}
 		return ListOps(rt.Map(items, func(s string) rt.Option[rt.Nat] {
-			return ParseOpt(s)
+			return parseOpt(s)
 		}))
 	}
 	if w == "map" {
@@ -342,7 +338,7 @@ func RunNested(w string, arg string) string {
 		x55 := rt.Map(rt.ZipIdx(vs, rt.NatOf(0)), func(x rt.Pair[string, rt.Nat]) rt.Pair[string, rt.Option[rt.Nat]] {
 			fst := x.Fst
 			snd := x.Snd
-			return rt.PairOf("k"+snd.String(), ParseOpt(fst))
+			return rt.PairOf("k"+snd.String(), parseOpt(fst))
 		})
 		x56 := rt.Last(items)
 		if x56.IsNone() {

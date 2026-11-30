@@ -2,11 +2,7 @@
 
 use std::sync::Arc;
 use crate::rt::{Int, List, Nat};
-use crate::init::data::cast::nat_cast;
-use crate::init::data::int::basic::inst_nat_cast_int;
-use crate::init::data::int::repr::int_repr;
-use crate::init::data::list::impl_::list_flat_map_tr;
-use crate::init::data::string::defs::string_intercalate;
+use crate::lean::{inst_nat_cast_int, int_repr, list_flat_map_tr, nat_cast, string_intercalate};
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Tree {
@@ -479,7 +475,7 @@ impl Chain {
 }
 
 /// Lean: `List.forIn'.loop._at_.Fixtures.Trees.Value.sum.spec_0` (Fixtures/Trees.lean:112)
-pub fn value_sum_for_in_loop(_as2: List<Value>, as_: List<Value>, mut b: Int) -> Int {
+pub(crate) fn value_sum_for_in_loop(_as2: List<Value>, as_: List<Value>, mut b: Int) -> Int {
     let mut i = 0;
     loop {
         if i >= as_.len() {
