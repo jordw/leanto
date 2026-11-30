@@ -1300,13 +1300,11 @@ impl<K: Ord + Clone, V: Clone> Map<K, V> {
         self.0.get(k).cloned()
     }
 
-    #[cfg(feature = "bigint")]
     /// `m.getD k d`.
     pub fn get_d(&self, k: &K, d: V) -> V {
         self.get_opt(k).unwrap_or(d)
     }
 
-    #[cfg(feature = "bigint")]
     /// `m[k]` with a proof that `k` is present.
     pub fn at(&self, k: &K) -> V {
         self.get_opt(k).expect("leanto: key present")
@@ -1320,7 +1318,6 @@ impl<K: Ord + Clone, V: Clone> Map<K, V> {
         }
     }
 
-    #[cfg(feature = "bigint")]
     /// `m.modify k f`.
     pub fn modify(self, k: K, f: impl FnOnce(V) -> V) -> Map<K, V> {
         match self.get_opt(&k) {
@@ -1437,11 +1434,13 @@ fn sat53(x: i64) -> i64 {
 }
 
 /// `Nat53.ofNat`: `n`, or the bound.
+#[cfg(feature = "bigint")]
 pub fn n53_of_nat(n: &Nat) -> u64 {
     n.to_u64().map_or(MAX53, |v| v.min(MAX53))
 }
 
 /// `Int53.ofInt`: `n`, clamped to ±the bound.
+#[cfg(feature = "bigint")]
 pub fn i53_of_int(n: &Int) -> i64 {
     match n.to_i64() {
         Some(v) => sat53(v),

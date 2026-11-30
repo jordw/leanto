@@ -1952,9 +1952,11 @@ def usesBigint (src : String) : Bool :=
   let (found, word) := src.toList.foldl (init := (false, ""))
     fun (found, w) c => if ident c then (found, w.push c) else (found || w == "Nat" || w == "Int", "")
   found || word == "Nat" || word == "Int" ||
-    ["str_length(", "char_of_nat(", ".length()", ".size()", ".map_idx(", ".zip_idx(", ".at(",
-     ".get_nat(", ".get_d(", ".take(", ".drop(", ".extract(", ".erase_idx", ".set(", ".modify(",
-     "_range(", "replicate(", "::range(", ".sum()"].any fun s => (src.splitOn s).length > 1
+    -- a `Nat`/`Int` that never appears by name: a gated function's result
+    -- (a gated method's `Nat` argument always comes from one of these, or
+    -- from a literal, parameter or field that names the type)
+    ["str_length(", "char_of_nat(", "n53_of_nat(", "i53_of_int(", ".length()", ".size()", ".map_idx(",
+     ".zip_idx(", "_range(", "::range(", ".sum()"].any fun s => (src.splitOn s).length > 1
 
 /-- All generated files: (path relative to the crate root, contents). -/
 def generate (root : Name) (mods : Array Module) : Array (String × String) := Id.run do
