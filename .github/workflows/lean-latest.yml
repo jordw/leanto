@@ -36,6 +36,7 @@ jobs:
         if: env.SAME != 'true'
         run: |
           echo "leanprover/lean4:$TAG" > lean-toolchain
+          cp lean-toolchain dev/lean-toolchain
           # Leanto/Host.lean refuses any Lean but the pinned one, by design
           sed -i "s/^def leanVersion : String := \".*\"/def leanVersion : String := \"${TAG#v}\"/" Leanto/Host.lean
           grep -n '^def leanVersion' Leanto/Host.lean
