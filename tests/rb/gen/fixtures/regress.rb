@@ -284,5 +284,90 @@ module Fixtures
     def fold_u16(xs)
       xs.reduce(7) { |h, b| (((h * 31) & 0xFFFF) + (b & 0xFFFF)) & 0xFFFF }
     end
+
+    # JSON codec of `Pt` (Lean `Fixtures.Regress.Pt`, docs/design.md §3.5).
+    def pt_codec
+      @pt_codec ||= Leanto::Rt::Codec.new(
+        lambda do |v|
+          {
+            "x" => Leanto::Rt.nat_codec.encode_value(v.x),
+            "y" => Leanto::Rt.int_codec.encode_value(v.y),
+          }
+        end,
+        lambda do |j, path|
+          o = Leanto::Rt.decode_object(j, path, "a Pt (an object)")
+          Pt.new(
+            x: Leanto::Rt.decode_field(o, path, "x", Leanto::Rt.nat_codec),
+            y: Leanto::Rt.decode_field(o, path, "y", Leanto::Rt.int_codec),
+          )
+        end
+      )
+    end
+
+    # JSON codec of `Wide` (Lean `Fixtures.Regress.Wide`, docs/design.md §3.5).
+    def wide_codec
+      @wide_codec ||= Leanto::Rt::Codec.new(
+        lambda do |v|
+          {
+            "a" => Leanto::Rt.nat_codec.encode_value(v.a),
+            "b" => Leanto::Rt.nat_codec.encode_value(v.b),
+            "c" => Leanto::Rt.nat_codec.encode_value(v.c),
+          }
+        end,
+        lambda do |j, path|
+          o = Leanto::Rt.decode_object(j, path, "a Wide (an object)")
+          Wide.new(
+            a: Leanto::Rt.decode_field(o, path, "a", Leanto::Rt.nat_codec),
+            b: Leanto::Rt.decode_field(o, path, "b", Leanto::Rt.nat_codec),
+            c: Leanto::Rt.decode_field(o, path, "c", Leanto::Rt.nat_codec),
+          )
+        end
+      )
+    end
+
+    # JSON codec of `Narrow` (Lean `Fixtures.Regress.Narrow`, docs/design.md §3.5).
+    def narrow_codec
+      @narrow_codec ||= Leanto::Rt::Codec.new(
+        lambda do |v|
+          {
+            "a" => Leanto::Rt.nat_codec.encode_value(v.a),
+            "b" => Leanto::Rt.nat_codec.encode_value(v.b),
+          }
+        end,
+        lambda do |j, path|
+          o = Leanto::Rt.decode_object(j, path, "a Narrow (an object)")
+          Narrow.new(
+            a: Leanto::Rt.decode_field(o, path, "a", Leanto::Rt.nat_codec),
+            b: Leanto::Rt.decode_field(o, path, "b", Leanto::Rt.nat_codec),
+          )
+        end
+      )
+    end
+
+    # JSON codec of `Labeled` (Lean `Fixtures.Regress.Labeled`, docs/design.md §3.5).
+    def labeled_codec
+      @labeled_codec ||= Leanto::Rt::Codec.new(
+        lambda do |v|
+          case v
+          when Labeled::Item then {
+            "tag" => "item",
+            "tag_" => v.tag,
+            "n" => Leanto::Rt.nat_codec.encode_value(v.n),
+          }
+          else { "tag" => "blank" }
+          end
+        end,
+        lambda do |j, path|
+          o = Leanto::Rt.decode_object(j, path, "a Labeled (an object with a \"tag\")")
+          case Leanto::Rt.decode_tag(o, path, "Labeled", ["item", "blank"])
+          when "item" then Labeled::Item.new(
+            tag: Leanto::Rt.decode_field(o, path, "tag_", Leanto::Rt.string_codec),
+            n: Leanto::Rt.decode_field(o, path, "n", Leanto::Rt.nat_codec),
+          )
+          else Labeled::Blank.new
+          end
+        end
+      )
+    end
   end
 end

@@ -183,5 +183,32 @@ module Billing
       end
       Init::Data::String::Defs.string_intercalate("\n", Init::Data::List::Basic.list_append_tr(Init::Data::List::Basic.list_append_tr(Init::Data::List::Basic.list_append_tr([head, *[]], y), a.invoices.map { |x4| invoice_summary(x4) }), r.errors.map { |x| "error " + x }))
     end
+
+    # JSON codec of `Run` (Lean `Billing.Run`, docs/design.md §3.5).
+    def run_codec
+      @run_codec ||= Leanto::Rt::Codec.new(
+        lambda do |v|
+          {
+            "account" => Billing::Account.account_codec.encode_value(v.account),
+            "seed" => Leanto::Rt.uint_codec(64).encode_value(v.seed),
+            "pending" => Leanto::Rt.list_codec(Leanto::Rt.nat_codec).encode_value(v.pending),
+            "events" => Leanto::Rt.nat_codec.encode_value(v.events),
+            "errors" => Leanto::Rt.list_codec(Leanto::Rt.string_codec).encode_value(v.errors),
+            "actions" => Leanto::Rt.nat_codec.encode_value(v.actions),
+          }
+        end,
+        lambda do |j, path|
+          o = Leanto::Rt.decode_object(j, path, "a Run (an object)")
+          Run.new(
+            account: Leanto::Rt.decode_field(o, path, "account", Billing::Account.account_codec),
+            seed: Leanto::Rt.decode_field(o, path, "seed", Leanto::Rt.uint_codec(64)),
+            pending: Leanto::Rt.decode_field(o, path, "pending", Leanto::Rt.list_codec(Leanto::Rt.nat_codec)),
+            events: Leanto::Rt.decode_field(o, path, "events", Leanto::Rt.nat_codec),
+            errors: Leanto::Rt.decode_field(o, path, "errors", Leanto::Rt.list_codec(Leanto::Rt.string_codec)),
+            actions: Leanto::Rt.decode_field(o, path, "actions", Leanto::Rt.nat_codec),
+          )
+        end
+      )
+    end
   end
 end

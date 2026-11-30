@@ -2,6 +2,7 @@ import Lean
 import Leanto.IR
 import Leanto.Backend.TS
 import Leanto.Backend.Ruby
+import Leanto.Backend.TSCodec
 
 /-!
 # Python backend
@@ -116,6 +117,8 @@ structure Ctx where
   /-- Locals bound inside the enclosing loops of the current function: a
   function value capturing one binds it as a default argument. -/
   loopBound : Std.HashSet String := {}
+  /-- Codec expressions of the type parameters of the codec being printed. -/
+  codecVars : List (String × String) := []
 
 structure St where
   /-- Symbols of other modules used. -/
@@ -893,6 +896,115 @@ def fnDecl (f : FnDecl) : PM String := do
   let ignore := if f.typeParams.any (fun v => !argVars.contains v || once v) then "  # pyright: ignore[reportInvalidTypeVarUse]" else ""
   return s!"def {name}{typeParams f.typeParams}({", ".intercalate ps}) -> {← ty f.ret}:{ignore}\n    \"\"\"{doc}\"\"\"\n{body}"
 
+/-! ## JSON codecs (docs/design.md §3.5)
+
+For a codable type `T` without parameters, `t_codec: rt.Codec[T]` (built by
+a private `_t_codec()`); for a generic one, a function
+`t_codec(c_a: rt.Codec[A], …) -> rt.Codec[T[A, …]]`. They come after the
+module's functions. Messages name a type by its TS name, so that errors are
+the TypeScript decoders', word for word. -/
+
+/-- The symbol of the codec of type `n`. -/
+def codecSym (n : Name) : Name := .str n "«leanto codec»"
+
+def codecVar (p : String) : String := "c_" ++ Ruby.snake (typeVar p)
+
+partial def codecOf : Ty → PM String
+  | .nat => rt "nat_codec"
+  | .int => rt "int_codec"
+  | .uint b => return s!"{← rt "uint_codec"}({b})"
+  | .bounded false => rt "n53_codec"
+  | .bounded true => rt "i53_codec"
+  | .bool => rt "bool_codec"
+  | .string => rt "string_codec"
+  | .char => rt "char_codec"
+  | .unit => rt "unit_codec"
+  | .list t | .array t => return s!"{← rt "list_codec"}({← codecOf t})"
+  | .option t => return s!"{← rt "option_codec"}({← codecOf t})"
+  | .except e a => return s!"{← rt "except_codec"}({← codecOf e}, {← codecOf a})"
+  | .prod a b => return s!"{← rt "prod_codec"}({← codecOf a}, {← codecOf b})"
+  | .map k .unit => return s!"{← rt "set_codec"}({← codecOf k})"
+  | .map k v => return s!"{← rt "map_codec"}({← codecOf k}, {← codecOf v})"
+  | .named n [] => useSymbol (codecSym n)
+  | .named n as => return s!"{← useSymbol (codecSym n)}({", ".intercalate (← as.mapM codecOf)})"
+  | .var v => return ((← read).codecVars.lookup v).getD "None"
+  | .fn .. | .index => return "None"
+
+/-- `"key": <v.field, encoded>` -/
+def encField (f : Field) : PM String := do
+  let v := s!"v.{member f.name}"
+  let e ← match f.ty with
+    | .string | .bool | .char => pure v
+    | t => pure s!"{← codecOf t}.encode_value({v})"
+  return s!"{strLit (TS.fieldId f.name)}: {e}"
+
+def decField (f : Field) : PM String := do
+  return s!"{member f.name}={← rt "decode_field"}(o, path, {strLit (TS.fieldId f.name)}, {← codecOf f.ty})"
+
+/-- `opn`, the items one per line at indentation `ind + 1`, `cls`. -/
+def itemLines (opn cls : String) (items : List String) (ind : Nat) : String :=
+  if items.isEmpty then opn ++ cls
+  else opn ++ "\n" ++ String.join (items.map (padOf (ind + 1) ++ · ++ ",\n")) ++ padOf ind ++ cls
+
+def tagTuple (tags : List String) : String :=
+  s!"({", ".intercalate (tags.map strLit)}{if tags.length == 1 then "," else ""})"
+
+/-- The local `encode` and `decode` of a codec of `d` (Python type `t`), and
+`return rt.Codec(encode, decode)`. -/
+def codecBody (d : TypeDecl) (tsName : String) (t : String) : PM String := do
+  let codec ← rt "Codec"
+  let json ← rt "Json"
+  let obj ← rt "decode_object"
+  let (enc, dec) ← match d with
+    | .struct _ _ fs =>
+      let cls ← useSymbol d.name
+      let what := strLit s!"a {tsName} (an object)"
+      let decs ← fs.mapM decField
+      let dec := if fs.isEmpty then s!"        {obj}(j, path, {what})\n        return {cls}()\n"
+        else s!"        o = {obj}(j, path, {what})\n        return {itemLines s!"{cls}(" ")" decs 2}\n"
+      pure (s!"        return {itemLines "{" "}" (← fs.mapM encField) 2}\n", dec)
+    | .union n _ cs =>
+      let arms ← cs.mapM fun c => do return (c, ← useSymbol (n ++ Name.mkSimple c.name))
+      let encArm (c : Ctor) (ind : Nat) : PM String := do
+        return s!"return {itemLines "{" "}" (s!"\"tag\": {strLit c.name}" :: (← c.fields.mapM encField)) ind}\n"
+      let decArm (c : Ctor) (cls : String) (ind : Nat) : PM String := do
+        return s!"return {itemLines s!"{cls}(" ")" (← c.fields.mapM decField) ind}\n"
+      let what := strLit s!"a {tsName} (an object with a \"tag\")"
+      let decTag := s!"{← rt "decode_tag"}(o, path, {strLit tsName}, {tagTuple (cs.map (·.name))})"
+      let mut enc := ""
+      let mut dec := s!"        o = {obj}(j, path, {what})\n"
+      match arms.reverse with
+      | [] => pure ()
+      | (lc, lcls) :: rest =>
+        dec := dec ++ (if rest.isEmpty then s!"        {decTag}\n" else s!"        tag = {decTag}\n")
+        for (c, cls) in rest.reverse do
+          enc := enc ++ s!"        if isinstance(v, {cls}):\n            {← encArm c 3}"
+          dec := dec ++ s!"        if tag == {strLit c.name}:\n            {← decArm c cls 3}"
+        enc := enc ++ s!"        {← encArm lc 2}"
+        dec := dec ++ s!"        {← decArm lc lcls 2}"
+      pure (enc, dec)
+    | .enum .. => pure ("", "")
+  return s!"    def encode(v: {t}) -> {json}:\n{enc}\n    def decode(j: object, path: str) -> {t}:\n{dec}\n" ++
+    s!"    return {codec}(encode, decode)\n"
+
+def codecDecl (d : TypeDecl) : PM String := do
+  let tsName := TS.declIdent (← read).module d.name
+  let name ← useSymbol (codecSym d.name)
+  let codec ← rt "Codec"
+  let doc := s!"JSON codec of `{tsName}` (Lean `{d.name}`, docs/design.md §3.5)."
+  match d, TSCodec.params d with
+  | .enum _ cs, _ =>
+    return s!"{name}: {codec}[{← useSymbol d.name}] = {← rt "enum_codec"}({strLit tsName}, {tagTuple cs})\n\"\"\"{doc}\"\"\"\n"
+  | _, [] =>
+    let t ← useSymbol d.name
+    let body ← codecBody d tsName t
+    return s!"def _{name}() -> {codec}[{t}]:\n{body}\n\n{name}: {codec}[{t}] = _{name}()\n\"\"\"{doc}\"\"\"\n"
+  | _, ps =>
+    let t ← ty (.named d.name (ps.map .var))
+    let body ← withReader ({ · with codecVars := ps.map fun p => (p, codecVar p) }) (codecBody d tsName t)
+    let args ← ps.mapM fun p => return s!"{codecVar p}: {codec}[{typeVar p}]"
+    return s!"def {name}{typeParams ps}({", ".intercalate args}) -> {codec}[{t}]:\n    \"\"\"{doc}\"\"\"\n\n{body}"
+
 /-- The file of a Lean module, relative to the output root. A module that
 also has submodules is its package's `__init__.py`. -/
 def modulePath (dirs : Std.HashSet String) (m : Name) : String :=
@@ -911,12 +1023,13 @@ def relFrom (fromPath : String) (dirs : Std.HashSet String) (toM : Name) : Strin
     | [] => (dots, "")
 
 def printModule (m : Module) (symbols : Std.HashMap Name Symbol) (types : Std.HashMap Name TypeDecl)
-    (dirs : Std.HashSet String) : String := Id.run do
+    (dirs : Std.HashSet String) (codable : Std.HashSet Name := {}) : String := Id.run do
   let path := modulePath dirs m.name
   let body : PM String := do
     let ts ← m.types.mapM typeDecl
     let fs ← m.fns.mapM fnDecl
-    return "\n\n".intercalate (ts.flatten ++ fs)
+    let cs ← (m.types.filter (codable.contains ·.name)).mapM codecDecl
+    return "\n\n".intercalate (ts.flatten ++ fs ++ cs)
   -- pass 1: which symbols of other modules are used
   let own : Std.HashSet String := symbols.fold (init := {}) fun s _ sym =>
     if sym.module == m.name then s.insert sym.ident else s
@@ -971,7 +1084,8 @@ def printModule (m : Module) (symbols : Std.HashMap Name Symbol) (types : Std.Ha
   header ++ imports ++ "\n\n" ++ body
 
 /-- All generated files: (root-relative path, contents). -/
-def generate (mods : Array Module) : Array (String × String) := Id.run do
+def generate (mods : Array Module) (codecs := true) : Array (String × String) := Id.run do
+  let codable := if codecs then Ruby.codableTypes mods else {}
   let mut symbols : Std.HashMap Name Symbol := {}
   let mut types : Std.HashMap Name TypeDecl := {}
   for m in mods do
@@ -998,13 +1112,22 @@ def generate (mods : Array Module) : Array (String × String) := Id.run do
     for f in m.fns do
       let id := ids.getD f.name (TS.declIdent m.name f.name)
       symbols := symbols.insert f.name { module := m.name, ident := snakeId id, kind := .fn }
+    -- codecs: `line_item_codec`, a `_` added while it names something else
+    let mut taken : Std.HashSet String := symbols.fold (init := {}) fun s _ sym =>
+      if sym.module == m.name then s.insert sym.ident else s
+    for t in m.types do
+      if codable.contains t.name then
+        let mut id := Ruby.snake (TS.sanitize (TS.declIdent m.name t.name)) ++ "_codec"
+        while taken.contains id || taken.contains ("_" ++ id) do id := id ++ "_"
+        taken := taken.insert id
+        symbols := symbols.insert (codecSym t.name) { module := m.name, ident := id, kind := .fn }
   -- every proper prefix of a module path is a package directory
   let mut dirs : Std.HashSet String := {}
   for m in mods do
     let parts := moduleParts m.name
     for k in [1:parts.length] do
       dirs := dirs.insert ("/".intercalate (parts.take k))
-  let mut files := mods.map fun m => (modulePath dirs m.name, printModule m symbols types dirs)
+  let mut files := mods.map fun m => (modulePath dirs m.name, printModule m symbols types dirs codable)
   let initHeader := "# @generated by leanto. Do not edit.\n"
   let hasInit := files.map (·.1)
   for d in dirs.toArray.qsort (· < ·) do

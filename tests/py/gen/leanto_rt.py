@@ -8,6 +8,8 @@ Python's int is arbitrary precision, like Lean's Nat and Int.
 
 from __future__ import annotations
 
+import json
+import re
 import sys
 
 from collections.abc import Callable, Mapping
@@ -387,3 +389,457 @@ def merge_sort[A](xs: tuple[A, ...], le: Callable[[A, A], bool]) -> tuple[A, ...
 def unreachable() -> NoReturn:
     """Code that Lean proved unreachable."""
     raise AssertionError("leanto: unreachable code was reached")
+
+
+# JSON codecs (docs/design.md §3.5): the codecs of the builtin types and the
+# helpers of the generated ones. `Codec.encode` writes what Lean's
+# `Leanto.encodeJson` (and `JSON.stringify`) writes, character for character;
+# decoders validate, and their errors are the TypeScript decoders', word for
+# word.
+
+type Json = None | bool | int | str | list[Json] | dict[str, Json]
+"""JSON as the codecs write it (`json.loads` gives these shapes, and `float`
+for a number with a fraction or an exponent)."""
+
+
+class DecodeError(ValueError):
+    """Malformed JSON given to a decoder. `str(e)` is `"<path>: <message>"`."""
+
+    path: str
+    """JSON path of the malformed value, `$` being the whole document."""
+    message: str
+
+    def __init__(self, path: str, message: str) -> None:
+        super().__init__(f"{path}: {message}")
+        self.path = path
+        self.message = message
+
+
+def _dumps(j: Json) -> str:
+    return json.dumps(j, ensure_ascii=False, separators=(",", ":"))
+
+
+def _no_constant(name: str) -> Never:
+    raise ValueError(f"{name} is not JSON")
+
+
+def parse_json(text: str | bytes) -> object:
+    """JSON text, parsed (`NaN` and `Infinity` are rejected, as in JSON)."""
+    try:
+        return json.loads(text, parse_constant=_no_constant)
+    except ValueError as e:
+        raise DecodeError("$", f"not JSON: {e}") from None
+
+
+class Codec[T]:
+    """Encodes values of `T` as JSON and decodes them back, validating."""
+
+    __slots__ = ("_enc", "_dec", "nullable")
+
+    def __init__(self, enc: Callable[[T], Json], dec: Callable[[object, str], T], nullable: bool = False) -> None:
+        self._enc = enc
+        self._dec = dec
+        self.nullable = nullable
+        """Whether the encoding can be `null` (`Unit`, `Option`)."""
+
+    def encode(self, v: T) -> str:
+        """`v` as JSON text."""
+        return _dumps(self._enc(v))
+
+    def encode_value(self, v: T) -> Json:
+        """`v` as JSON data (for `json.dumps` along with other data)."""
+        return self._enc(v)
+
+    def decode(self, text: str | bytes) -> T:
+        """A value from JSON text. Raises `DecodeError` naming the JSON path
+        (`$.items[2].qty`) of the first malformed value."""
+        return self._dec(parse_json(text), "$")
+
+    def decode_value(self, j: object, path: str = "$") -> T:
+        """A value from parsed JSON (`json.loads`), `path` being where `j` is."""
+        return self._dec(j, path)
+
+
+_ESCAPES = {'"': '\\"', "\\": "\\\\", "\n": "\\n", "\r": "\\r", "\t": "\\t", "\b": "\\b", "\f": "\\f"}
+
+
+def _js_string(s: str) -> str:
+    """`s` as `JSON.stringify` writes it (a lone surrogate escaped)."""
+    out = ['"']
+    for ch in s:
+        cp = ord(ch)
+        e = _ESCAPES.get(ch)
+        if e is not None:
+            out.append(e)
+        elif cp < 0x20 or 0xD800 <= cp <= 0xDFFF:
+            out.append(f"\\u{cp:04x}")
+        else:
+            out.append(ch)
+    out.append('"')
+    return "".join(out)
+
+
+def _js_number(x: float) -> str:
+    """`x` as JavaScript's `String(x)` writes it."""
+    if x != x:
+        return "NaN"
+    if x in (float("inf"), float("-inf")):
+        return "Infinity" if x > 0 else "-Infinity"
+    if x == 0:
+        return "0"
+    sign = "-" if x < 0 else ""
+    # the shortest digits that round-trip (as in JS), and the decimal point
+    # after `n` of them
+    mant, _, exp = repr(abs(x)).partition("e")
+    whole, _, frac = mant.partition(".")
+    all_digits = whole + frac
+    digits = all_digits.lstrip("0")
+    n = len(whole) - (len(all_digits) - len(digits)) + (int(exp) if exp else 0)
+    digits = digits.rstrip("0")
+    k = len(digits)
+    if k <= n <= 21:
+        return sign + digits + "0" * (n - k)
+    if 0 < n <= 21:
+        return sign + digits[:n] + "." + digits[n:]
+    if -6 < n <= 0:
+        return sign + "0." + "0" * -n + digits
+    e = n - 1
+    return sign + digits[0] + ("." + digits[1:] if k > 1 else "") + "e" + ("+" if e > 0 else "-") + str(abs(e))
+
+
+class _Missing:
+    pass
+
+
+_MISSING = _Missing()
+
+
+def _describe(j: object) -> str:
+    if j is _MISSING:
+        return "nothing"
+    if isinstance(j, list):
+        return "an array"
+    if j is None:
+        return "null"
+    if isinstance(j, str):
+        u = j.encode("utf-16-le", "surrogatepass")
+        s = u[:80].decode("utf-16-le", "surrogatepass") + "…" if len(u) > 80 else j
+        return "the string " + _js_string(s)
+    if isinstance(j, dict):
+        return "an object"
+    if isinstance(j, bool):
+        return "the boolean true" if j else "the boolean false"
+    if isinstance(j, int | float):
+        try:
+            return "the number " + _js_number(float(j))
+        except OverflowError:
+            return "the number Infinity" if j > 0 else "the number -Infinity"
+    return f"a Python {type(j).__name__}"
+
+
+def _fail(path: str, expected: str, j: object) -> Never:
+    raise DecodeError(path, f"expected {expected}, got {_describe(j)}")
+
+
+_IDENT = re.compile(r"[A-Za-z_$][A-Za-z0-9_$]*")
+
+
+def key_path(path: str, key: str) -> str:
+    """`path` extended by an object key."""
+    return f"{path}.{key}" if _IDENT.fullmatch(key) else f"{path}[{_js_string(key)}]"
+
+
+_NAT = re.compile(r"0|[1-9][0-9]*")
+_INT = re.compile(r"0|-?[1-9][0-9]*")
+
+
+def _decode_big(j: object, path: str, what: str, signed: bool) -> int:
+    if not isinstance(j, str) or not (_INT if signed else _NAT).fullmatch(j):
+        _fail(path, f"{what} as a string of decimal digits", j)
+    return int(j)
+
+
+def _enc_big(v: int) -> Json:
+    return str(v)
+
+
+def _dec_nat(j: object, path: str) -> int:
+    return _decode_big(j, path, "a Nat", False)
+
+
+def _dec_int(j: object, path: str) -> int:
+    return _decode_big(j, path, "an Int", True)
+
+
+nat_codec: Codec[int] = Codec(_enc_big, _dec_nat)
+"""`Nat`: a string of decimal digits, `"0"` or without leading zeros."""
+
+int_codec: Codec[int] = Codec(_enc_big, _dec_int)
+"""`Int`: a string of decimal digits with an optional `-` (never `"-0"`)."""
+
+_uint_codecs: dict[int, Codec[int]] = {}
+
+
+def uint_codec(bits: int) -> Codec[int]:
+    """`UInt8`…`UInt64`, `USize`: like `Nat`, below `2^bits`."""
+    c = _uint_codecs.get(bits)
+    if c is None:
+
+        def dec(j: object, path: str) -> int:
+            n = _decode_big(j, path, f"a UInt{bits}", False)
+            if n >> bits:
+                raise DecodeError(path, f"{n} is out of range for UInt{bits}")
+            return n
+
+        c = _uint_codecs[bits] = Codec(_enc_big, dec)
+    return c
+
+
+_SAFE = 2**53 - 1
+
+
+def _decode_53(j: object, path: str, what: str, signed: bool) -> int:
+    """A JSON number that is a safe integer (`Number.isSafeInteger`)."""
+    if isinstance(j, int | float) and not isinstance(j, bool) and abs(j) <= _SAFE and (signed or j >= 0):
+        if isinstance(j, int) or j.is_integer():
+            return int(j)
+    _fail(path, what, j)
+
+
+def _enc_53(v: int) -> Json:
+    return v
+
+
+def _dec_n53(j: object, path: str) -> int:
+    return _decode_53(j, path, "a Nat53 (a whole number from 0 to 2^53 - 1)", False)
+
+
+def _dec_i53(j: object, path: str) -> int:
+    return _decode_53(j, path, "an Int53 (a whole number of magnitude below 2^53)", True)
+
+
+n53_codec: Codec[int] = Codec(_enc_53, _dec_n53)
+"""`Nat53`: a JSON number."""
+
+i53_codec: Codec[int] = Codec(_enc_53, _dec_i53)
+"""`Int53`: a JSON number."""
+
+
+def _enc_bool(v: bool) -> Json:
+    return v
+
+
+def _dec_bool(j: object, path: str) -> bool:
+    if not isinstance(j, bool):
+        _fail(path, "a boolean", j)
+    return j
+
+
+bool_codec: Codec[bool] = Codec(_enc_bool, _dec_bool)
+
+_SURROGATE = re.compile("[\ud800-\udfff]")
+
+
+def _enc_str(v: str) -> Json:
+    return v
+
+
+def _dec_string(j: object, path: str) -> str:
+    if not isinstance(j, str):
+        _fail(path, "a string", j)
+    if _SURROGATE.search(j):
+        raise DecodeError(path, "a string with a lone surrogate is not a Lean String")
+    return j
+
+
+string_codec: Codec[str] = Codec(_enc_str, _dec_string)
+"""Lean strings are Unicode scalar values: a lone surrogate is rejected."""
+
+
+def _dec_char(j: object, path: str) -> str:
+    if not isinstance(j, str) or len(j) != 1 or 0xD800 <= ord(j) <= 0xDFFF:
+        _fail(path, "a Char (a string of one code point)", j)
+    return j
+
+
+char_codec: Codec[str] = Codec(_enc_str, _dec_char)
+"""`Char`: a string of exactly one code point (not a surrogate)."""
+
+
+def _enc_unit(_v: None) -> Json:
+    return None
+
+
+def _dec_unit(j: object, path: str) -> None:
+    if j is not None:
+        _fail(path, "null (Unit)", j)
+
+
+unit_codec: Codec[None] = Codec(_enc_unit, _dec_unit, nullable=True)
+"""`Unit`: `null`."""
+
+
+def list_codec[A](a: Codec[A]) -> Codec[tuple[A, ...]]:
+    """`List α` / `Array α`: a JSON array."""
+
+    def enc(v: tuple[A, ...]) -> Json:
+        return [a.encode_value(x) for x in v]
+
+    def dec(j: object, path: str) -> tuple[A, ...]:
+        if not isinstance(j, list):
+            _fail(path, "an array", j)
+        xs = cast(list[object], j)
+        return tuple([a.decode_value(x, f"{path}[{i}]") for i, x in enumerate(xs)])
+
+    return Codec(enc, dec)
+
+
+def option_codec[A](a: Codec[A]) -> Codec[A | None]:
+    """`Option α`: `null` for `none`, the value for `some`. In Python `some v`
+    is `v`, so `some none` (`Option (Option α)`, `Option Unit`, which leanto
+    rejects) has no representation: its codec is a `TypeError`."""
+    if a.nullable:
+        raise TypeError("leanto: no Python codec for an Option of a type whose encoding can be null")
+
+    def enc(v: A | None) -> Json:
+        return None if v is None else a.encode_value(v)
+
+    def dec(j: object, path: str) -> A | None:
+        return None if j is None else a.decode_value(j, path)
+
+    return Codec(enc, dec, nullable=True)
+
+
+_EXCEPT = '{"ok": ...} or {"error": ...}'
+
+
+def except_codec[E, A](e: Codec[E], a: Codec[A]) -> Codec[Except[E, A]]:
+    """`Except ε α`: `{"ok": v}` or `{"error": e}`."""
+
+    def enc(v: Except[E, A]) -> Json:
+        if isinstance(v, Ok):
+            return {"ok": a.encode_value(v.value)}
+        return {"error": e.encode_value(v.error)}
+
+    def dec(j: object, path: str) -> Except[E, A]:
+        o = decode_object(j, path, _EXCEPT)
+        if "ok" in o:
+            return Ok(a.decode_value(o["ok"], key_path(path, "ok")))
+        if "error" in o:
+            return Err(e.decode_value(o["error"], key_path(path, "error")))
+        _fail(path, _EXCEPT, j)
+
+    return Codec(enc, dec)
+
+
+def _as_list(j: object) -> list[object] | None:
+    return cast(list[object], j) if isinstance(j, list) else None
+
+
+def prod_codec[A, B](a: Codec[A], b: Codec[B]) -> Codec[tuple[A, B]]:
+    """`α × β`: a 2-element array."""
+
+    def enc(v: tuple[A, B]) -> Json:
+        return [a.encode_value(v[0]), b.encode_value(v[1])]
+
+    def dec(j: object, path: str) -> tuple[A, B]:
+        xs = _as_list(j)
+        if xs is None or len(xs) != 2:
+            _fail(path, "a pair (an array of 2 elements)", j)
+        return (a.decode_value(xs[0], f"{path}[0]"), b.decode_value(xs[1], f"{path}[1]"))
+
+    return Codec(enc, dec)
+
+
+def map_codec[K, V](k: Codec[K], v: Codec[V]) -> Codec[Mapping[K, V]]:
+    """`Std.HashMap κ ν`: an array of `[key, value]` pairs, sorted by the JSON
+    text of the key in code point order (Lean's iteration order is not
+    reproduced, §3.4). Duplicate keys are rejected."""
+
+    def enc(m: Mapping[K, V]) -> Json:
+        es = [(k.encode_value(x), v.encode_value(y)) for x, y in m.items()]
+        es.sort(key=lambda e: _dumps(e[0]))
+        return [[x, y] for x, y in es]
+
+    def dec(j: object, path: str) -> Mapping[K, V]:
+        if not isinstance(j, list):
+            _fail(path, "an array of [key, value] pairs", j)
+        es = cast(list[object], j)
+        out: dict[K, V] = {}
+        for i, e in enumerate(es):
+            p = f"{path}[{i}]"
+            kv = _as_list(e)
+            if kv is None or len(kv) != 2:
+                _fail(p, "a [key, value] pair", e)
+            x = k.decode_value(kv[0], f"{p}[0]")
+            out[x] = v.decode_value(kv[1], f"{p}[1]")
+        if len(out) != len(es):
+            raise DecodeError(path, "duplicate key in a map")
+        return out
+
+    return Codec(enc, dec)
+
+
+def set_codec[K](k: Codec[K]) -> Codec[Mapping[K, None]]:
+    """`Std.HashSet α` (a map to `None`): an array of the elements, sorted by
+    their JSON text. Duplicates are rejected."""
+
+    def enc(m: Mapping[K, None]) -> Json:
+        return sorted([k.encode_value(x) for x in m], key=_dumps)
+
+    def dec(j: object, path: str) -> Mapping[K, None]:
+        if not isinstance(j, list):
+            _fail(path, "an array (a set)", j)
+        xs = cast(list[object], j)
+        out = {k.decode_value(x, f"{path}[{i}]"): None for i, x in enumerate(xs)}
+        if len(out) != len(xs):
+            raise DecodeError(path, "duplicate element in a set")
+        return out
+
+    return Codec(enc, dec)
+
+
+def _constructors(type_: str, tags: tuple[str, ...]) -> str:
+    return f"a constructor of {type_} ({', '.join(_js_string(t) for t in tags)})"
+
+
+def enum_codec[T: str](type_: str, tags: tuple[T, ...]) -> Codec[T]:
+    """An enum-like inductive `type_`: its constructor names `tags`, as strings."""
+
+    def enc(v: T) -> Json:
+        return v
+
+    def dec(j: object, path: str) -> T:
+        for t in tags:
+            if isinstance(j, str) and j == t:
+                return t
+        _fail(path, _constructors(type_, tags), j)
+
+    return Codec(enc, dec)
+
+
+# Helpers for the generated codecs of structures and unions.
+
+
+def decode_object(j: object, path: str, expected: str = "an object") -> Mapping[str, object]:
+    """`j` as a JSON object."""
+    if not isinstance(j, dict):
+        _fail(path, expected, j)
+    return cast(dict[str, object], j)
+
+
+def decode_field[T](o: Mapping[str, object], path: str, key: str, c: Codec[T]) -> T:
+    """Field `key` of object `o` (at `path`), decoded; a missing field is an
+    error. Fields the type does not have are ignored."""
+    if key not in o:
+        raise DecodeError(path, f'missing field "{key}"')
+    return c.decode_value(o[key], key_path(path, key))
+
+
+def decode_tag[T: str](o: Mapping[str, object], path: str, type_: str, tags: tuple[T, ...]) -> T:
+    """The `"tag"` of a union value: one of `tags`."""
+    t = o.get("tag", _MISSING)
+    for x in tags:
+        if isinstance(t, str) and t == x:
+            return x
+    _fail(key_path(path, "tag"), _constructors(type_, tags), t)

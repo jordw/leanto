@@ -428,3 +428,36 @@ def run(which: str, arg: str) -> str:
         else:
             return f3(x215)
         return f3(y21)
+
+
+mode_codec: rt.Codec[Mode] = rt.enum_codec("Mode", ("a", "b"))
+"""JSON codec of `Mode` (Lean `Fixtures.Cases.Mode`, docs/design.md §3.5)."""
+
+
+action_codec: rt.Codec[Action] = rt.enum_codec("Action", ("stop", "wake", "move", "close", "pause"))
+"""JSON codec of `Action` (Lean `Fixtures.Cases.Action`, docs/design.md §3.5)."""
+
+
+def _result_codec() -> rt.Codec[Result]:
+    def encode(v: Result) -> rt.Json:
+        return {
+            "d": rt.int_codec.encode_value(v.d),
+            "total": rt.int_codec.encode_value(v.total),
+            "due": rt.nat_codec.encode_value(v.due),
+            "paid": v.paid,
+        }
+
+    def decode(j: object, path: str) -> Result:
+        o = rt.decode_object(j, path, "a Result (an object)")
+        return Result(
+            d=rt.decode_field(o, path, "d", rt.int_codec),
+            total=rt.decode_field(o, path, "total", rt.int_codec),
+            due=rt.decode_field(o, path, "due", rt.nat_codec),
+            paid=rt.decode_field(o, path, "paid", rt.bool_codec),
+        )
+
+    return rt.Codec(encode, decode)
+
+
+result_codec: rt.Codec[Result] = _result_codec()
+"""JSON codec of `Result` (Lean `Fixtures.Cases.Result`, docs/design.md §3.5)."""

@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from typing import Literal
 
+from .... import leanto_rt as rt
+
 
 type Ordering = Literal["lt", "eq", "gt"]
 
@@ -50,3 +52,7 @@ def ordering_is_ge(x: Ordering) -> bool:
             return False
         case _:
             return True
+
+
+ordering_codec: rt.Codec[Ordering] = rt.enum_codec("Ordering", ("lt", "eq", "gt"))
+"""JSON codec of `Ordering` (Lean `Ordering`, docs/design.md §3.5)."""

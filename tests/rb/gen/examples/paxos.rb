@@ -487,5 +487,230 @@ module Examples
     def simulate(cfg, seed, steps)
       cluster_run(cfg, cluster_init(cfg, seed), steps)
     end
+
+    # JSON codec of `Ballot` (Lean `Examples.Paxos.Ballot`, docs/design.md §3.5).
+    def ballot_codec
+      @ballot_codec ||= Leanto::Rt::Codec.new(
+        lambda do |v|
+          {
+            "round" => Leanto::Rt.nat_codec.encode_value(v.round),
+            "node" => Leanto::Rt.nat_codec.encode_value(v.node),
+          }
+        end,
+        lambda do |j, path|
+          o = Leanto::Rt.decode_object(j, path, "a Ballot (an object)")
+          Ballot.new(
+            round: Leanto::Rt.decode_field(o, path, "round", Leanto::Rt.nat_codec),
+            node: Leanto::Rt.decode_field(o, path, "node", Leanto::Rt.nat_codec),
+          )
+        end
+      )
+    end
+
+    # JSON codec of `Msg` (Lean `Examples.Paxos.Msg`, docs/design.md §3.5).
+    def msg_codec
+      @msg_codec ||= Leanto::Rt::Codec.new(
+        lambda do |v|
+          case v
+          when Msg::Prepare then { "tag" => "prepare", "b" => ballot_codec.encode_value(v.b) }
+          when Msg::Promise then {
+            "tag" => "promise",
+            "b" => ballot_codec.encode_value(v.b),
+            "accepted" => Leanto::Rt.option_codec(Leanto::Rt.prod_codec(ballot_codec, Leanto::Rt.string_codec)).encode_value(v.accepted),
+          }
+          when Msg::Nack then {
+            "tag" => "nack",
+            "b" => ballot_codec.encode_value(v.b),
+            "promised" => ballot_codec.encode_value(v.promised),
+          }
+          when Msg::Accept then {
+            "tag" => "accept",
+            "b" => ballot_codec.encode_value(v.b),
+            "v" => v.v,
+          }
+          when Msg::Accepted then { "tag" => "accepted", "b" => ballot_codec.encode_value(v.b) }
+          else { "tag" => "decided", "v" => v.v }
+          end
+        end,
+        lambda do |j, path|
+          o = Leanto::Rt.decode_object(j, path, "a Msg (an object with a \"tag\")")
+          case Leanto::Rt.decode_tag(o, path, "Msg", ["prepare", "promise", "nack", "accept", "accepted", "decided"])
+          when "prepare" then Msg::Prepare.new(
+            b: Leanto::Rt.decode_field(o, path, "b", ballot_codec),
+          )
+          when "promise" then Msg::Promise.new(
+            b: Leanto::Rt.decode_field(o, path, "b", ballot_codec),
+            accepted: Leanto::Rt.decode_field(o, path, "accepted", Leanto::Rt.option_codec(Leanto::Rt.prod_codec(ballot_codec, Leanto::Rt.string_codec))),
+          )
+          when "nack" then Msg::Nack.new(
+            b: Leanto::Rt.decode_field(o, path, "b", ballot_codec),
+            promised: Leanto::Rt.decode_field(o, path, "promised", ballot_codec),
+          )
+          when "accept" then Msg::Accept.new(
+            b: Leanto::Rt.decode_field(o, path, "b", ballot_codec),
+            v: Leanto::Rt.decode_field(o, path, "v", Leanto::Rt.string_codec),
+          )
+          when "accepted" then Msg::Accepted.new(
+            b: Leanto::Rt.decode_field(o, path, "b", ballot_codec),
+          )
+          else Msg::Decided.new(v: Leanto::Rt.decode_field(o, path, "v", Leanto::Rt.string_codec))
+          end
+        end
+      )
+    end
+
+    # JSON codec of `Packet` (Lean `Examples.Paxos.Packet`, docs/design.md §3.5).
+    def packet_codec
+      @packet_codec ||= Leanto::Rt::Codec.new(
+        lambda do |v|
+          {
+            "src" => Leanto::Rt.nat_codec.encode_value(v.src),
+            "dst" => Leanto::Rt.nat_codec.encode_value(v.dst),
+            "msg" => msg_codec.encode_value(v.msg),
+          }
+        end,
+        lambda do |j, path|
+          o = Leanto::Rt.decode_object(j, path, "a Packet (an object)")
+          Packet.new(
+            src: Leanto::Rt.decode_field(o, path, "src", Leanto::Rt.nat_codec),
+            dst: Leanto::Rt.decode_field(o, path, "dst", Leanto::Rt.nat_codec),
+            msg: Leanto::Rt.decode_field(o, path, "msg", msg_codec),
+          )
+        end
+      )
+    end
+
+    # JSON codec of `Phase` (Lean `Examples.Paxos.Phase`, docs/design.md §3.5).
+    def phase_codec
+      @phase_codec ||= Leanto::Rt::Codec.new(
+        lambda do |v|
+          case v
+          when Phase::Idle then { "tag" => "idle" }
+          when Phase::Preparing then { "tag" => "preparing" }
+          when Phase::Accepting then { "tag" => "accepting", "v" => v.v }
+          else { "tag" => "done" }
+          end
+        end,
+        lambda do |j, path|
+          o = Leanto::Rt.decode_object(j, path, "a Phase (an object with a \"tag\")")
+          case Leanto::Rt.decode_tag(o, path, "Phase", ["idle", "preparing", "accepting", "done"])
+          when "idle" then Phase::Idle.new
+          when "preparing" then Phase::Preparing.new
+          when "accepting" then Phase::Accepting.new(
+            v: Leanto::Rt.decode_field(o, path, "v", Leanto::Rt.string_codec),
+          )
+          else Phase::Done.new
+          end
+        end
+      )
+    end
+
+    # JSON codec of `Node` (Lean `Examples.Paxos.Node`, docs/design.md §3.5).
+    def node_codec
+      @node_codec ||= Leanto::Rt::Codec.new(
+        lambda do |v|
+          {
+            "id" => Leanto::Rt.nat_codec.encode_value(v.id),
+            "peers" => Leanto::Rt.list_codec(Leanto::Rt.nat_codec).encode_value(v.peers),
+            "promised" => Leanto::Rt.option_codec(ballot_codec).encode_value(v.promised),
+            "accepted" => Leanto::Rt.option_codec(Leanto::Rt.prod_codec(ballot_codec, Leanto::Rt.string_codec)).encode_value(v.accepted),
+            "ballot" => ballot_codec.encode_value(v.ballot),
+            "proposal" => Leanto::Rt.option_codec(Leanto::Rt.string_codec).encode_value(v.proposal),
+            "phase" => phase_codec.encode_value(v.phase),
+            "promises" => Leanto::Rt.list_codec(Leanto::Rt.prod_codec(Leanto::Rt.nat_codec, Leanto::Rt.option_codec(Leanto::Rt.prod_codec(ballot_codec, Leanto::Rt.string_codec)))).encode_value(v.promises),
+            "acks" => Leanto::Rt.list_codec(Leanto::Rt.nat_codec).encode_value(v.acks),
+            "maxRound" => Leanto::Rt.nat_codec.encode_value(v.max_round),
+            "chosen" => Leanto::Rt.option_codec(Leanto::Rt.string_codec).encode_value(v.chosen),
+          }
+        end,
+        lambda do |j, path|
+          o = Leanto::Rt.decode_object(j, path, "a Node (an object)")
+          Node.new(
+            id: Leanto::Rt.decode_field(o, path, "id", Leanto::Rt.nat_codec),
+            peers: Leanto::Rt.decode_field(o, path, "peers", Leanto::Rt.list_codec(Leanto::Rt.nat_codec)),
+            promised: Leanto::Rt.decode_field(o, path, "promised", Leanto::Rt.option_codec(ballot_codec)),
+            accepted: Leanto::Rt.decode_field(o, path, "accepted", Leanto::Rt.option_codec(Leanto::Rt.prod_codec(ballot_codec, Leanto::Rt.string_codec))),
+            ballot: Leanto::Rt.decode_field(o, path, "ballot", ballot_codec),
+            proposal: Leanto::Rt.decode_field(o, path, "proposal", Leanto::Rt.option_codec(Leanto::Rt.string_codec)),
+            phase: Leanto::Rt.decode_field(o, path, "phase", phase_codec),
+            promises: Leanto::Rt.decode_field(o, path, "promises", Leanto::Rt.list_codec(Leanto::Rt.prod_codec(Leanto::Rt.nat_codec, Leanto::Rt.option_codec(Leanto::Rt.prod_codec(ballot_codec, Leanto::Rt.string_codec))))),
+            acks: Leanto::Rt.decode_field(o, path, "acks", Leanto::Rt.list_codec(Leanto::Rt.nat_codec)),
+            max_round: Leanto::Rt.decode_field(o, path, "maxRound", Leanto::Rt.nat_codec),
+            chosen: Leanto::Rt.decode_field(o, path, "chosen", Leanto::Rt.option_codec(Leanto::Rt.string_codec)),
+          )
+        end
+      )
+    end
+
+    # JSON codec of `Event` (Lean `Examples.Paxos.Event`, docs/design.md §3.5).
+    def event_codec
+      @event_codec ||= Leanto::Rt::Codec.new(
+        lambda do |v|
+          case v
+          when Event::Propose then { "tag" => "propose", "v" => v.v }
+          when Event::Timeout then { "tag" => "timeout" }
+          else { "tag" => "recv", "p" => packet_codec.encode_value(v.p) }
+          end
+        end,
+        lambda do |j, path|
+          o = Leanto::Rt.decode_object(j, path, "a Event (an object with a \"tag\")")
+          case Leanto::Rt.decode_tag(o, path, "Event", ["propose", "timeout", "recv"])
+          when "propose" then Event::Propose.new(
+            v: Leanto::Rt.decode_field(o, path, "v", Leanto::Rt.string_codec),
+          )
+          when "timeout" then Event::Timeout.new
+          else Event::Recv.new(p: Leanto::Rt.decode_field(o, path, "p", packet_codec))
+          end
+        end
+      )
+    end
+
+    # JSON codec of `Cluster` (Lean `Examples.Paxos.Cluster`, docs/design.md §3.5).
+    def cluster_codec
+      @cluster_codec ||= Leanto::Rt::Codec.new(
+        lambda do |v|
+          {
+            "nodes" => Leanto::Rt.list_codec(node_codec).encode_value(v.nodes),
+            "inflight" => Leanto::Rt.list_codec(packet_codec).encode_value(v.inflight),
+            "seed" => Leanto::Rt.uint_codec(64).encode_value(v.seed),
+            "steps" => Leanto::Rt.nat_codec.encode_value(v.steps),
+            "delivered" => Leanto::Rt.nat_codec.encode_value(v.delivered),
+            "dropped" => Leanto::Rt.nat_codec.encode_value(v.dropped),
+          }
+        end,
+        lambda do |j, path|
+          o = Leanto::Rt.decode_object(j, path, "a Cluster (an object)")
+          Cluster.new(
+            nodes: Leanto::Rt.decode_field(o, path, "nodes", Leanto::Rt.list_codec(node_codec)),
+            inflight: Leanto::Rt.decode_field(o, path, "inflight", Leanto::Rt.list_codec(packet_codec)),
+            seed: Leanto::Rt.decode_field(o, path, "seed", Leanto::Rt.uint_codec(64)),
+            steps: Leanto::Rt.decode_field(o, path, "steps", Leanto::Rt.nat_codec),
+            delivered: Leanto::Rt.decode_field(o, path, "delivered", Leanto::Rt.nat_codec),
+            dropped: Leanto::Rt.decode_field(o, path, "dropped", Leanto::Rt.nat_codec),
+          )
+        end
+      )
+    end
+
+    # JSON codec of `Config` (Lean `Examples.Paxos.Config`, docs/design.md §3.5).
+    def config_codec
+      @config_codec ||= Leanto::Rt::Codec.new(
+        lambda do |v|
+          {
+            "size" => Leanto::Rt.nat_codec.encode_value(v.size),
+            "dropPct" => Leanto::Rt.nat_codec.encode_value(v.drop_pct),
+            "timeoutPct" => Leanto::Rt.nat_codec.encode_value(v.timeout_pct),
+          }
+        end,
+        lambda do |j, path|
+          o = Leanto::Rt.decode_object(j, path, "a Config (an object)")
+          Config.new(
+            size: Leanto::Rt.decode_field(o, path, "size", Leanto::Rt.nat_codec),
+            drop_pct: Leanto::Rt.decode_field(o, path, "dropPct", Leanto::Rt.nat_codec),
+            timeout_pct: Leanto::Rt.decode_field(o, path, "timeoutPct", Leanto::Rt.nat_codec),
+          )
+        end
+      )
+    end
   end
 end

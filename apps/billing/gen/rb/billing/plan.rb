@@ -132,5 +132,60 @@ module Billing
       x = Init::Data::Int::Basic.inst_nat_cast_int()
       Billing::Money.div_round(Init::Data::Cast.nat_cast(x, amount) * Init::Data::Cast.nat_cast(x, period_remaining(p, day)), period_length(p))
     end
+
+    # JSON codec of `Interval` (Lean `Billing.Interval`, docs/design.md §3.5).
+    def interval_codec
+      @interval_codec ||= Leanto::Rt.enum_codec("Interval", { "month" => :month, "year" => :year }.freeze)
+    end
+
+    # JSON codec of `Plan` (Lean `Billing.Plan`, docs/design.md §3.5).
+    def plan_codec
+      @plan_codec ||= Leanto::Rt::Codec.new(
+        lambda do |v|
+          {
+            "id" => v.id,
+            "name" => v.name,
+            "currency" => Billing::Money.currency_codec.encode_value(v.currency),
+            "interval" => interval_codec.encode_value(v.interval),
+            "basePrice" => Leanto::Rt.nat_codec.encode_value(v.base_price),
+            "seatPrice" => Leanto::Rt.nat_codec.encode_value(v.seat_price),
+            "includedSeats" => Leanto::Rt.nat_codec.encode_value(v.included_seats),
+            "trialDays" => Leanto::Rt.nat_codec.encode_value(v.trial_days),
+          }
+        end,
+        lambda do |j, path|
+          o = Leanto::Rt.decode_object(j, path, "a Plan (an object)")
+          Plan.new(
+            id: Leanto::Rt.decode_field(o, path, "id", Leanto::Rt.string_codec),
+            name: Leanto::Rt.decode_field(o, path, "name", Leanto::Rt.string_codec),
+            currency: Leanto::Rt.decode_field(o, path, "currency", Billing::Money.currency_codec),
+            interval: Leanto::Rt.decode_field(o, path, "interval", interval_codec),
+            base_price: Leanto::Rt.decode_field(o, path, "basePrice", Leanto::Rt.nat_codec),
+            seat_price: Leanto::Rt.decode_field(o, path, "seatPrice", Leanto::Rt.nat_codec),
+            included_seats: Leanto::Rt.decode_field(o, path, "includedSeats", Leanto::Rt.nat_codec),
+            trial_days: Leanto::Rt.decode_field(o, path, "trialDays", Leanto::Rt.nat_codec),
+          )
+        end
+      )
+    end
+
+    # JSON codec of `Period` (Lean `Billing.Period`, docs/design.md §3.5).
+    def period_codec
+      @period_codec ||= Leanto::Rt::Codec.new(
+        lambda do |v|
+          {
+            "start" => Leanto::Rt.nat_codec.encode_value(v.start),
+            "stop" => Leanto::Rt.nat_codec.encode_value(v.stop),
+          }
+        end,
+        lambda do |j, path|
+          o = Leanto::Rt.decode_object(j, path, "a Period (an object)")
+          Period.new(
+            start: Leanto::Rt.decode_field(o, path, "start", Leanto::Rt.nat_codec),
+            stop: Leanto::Rt.decode_field(o, path, "stop", Leanto::Rt.nat_codec),
+          )
+        end
+      )
+    end
   end
 end

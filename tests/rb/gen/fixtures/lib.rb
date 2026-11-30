@@ -93,5 +93,22 @@ module Fixtures
     def three
       adder(1, 2)
     end
+
+    # JSON codec of `Order` (Lean `Fixtures.Lib.Order`, docs/design.md §3.5).
+    def order_codec
+      @order_codec ||= Leanto::Rt::Codec.new(
+        lambda do |v|
+          { "id" => v.id, "cents" => Leanto::Rt.nat_codec.encode_value(v.cents), "paid" => v.paid }
+        end,
+        lambda do |j, path|
+          o = Leanto::Rt.decode_object(j, path, "a Order (an object)")
+          Order.new(
+            id: Leanto::Rt.decode_field(o, path, "id", Leanto::Rt.string_codec),
+            cents: Leanto::Rt.decode_field(o, path, "cents", Leanto::Rt.nat_codec),
+            paid: Leanto::Rt.decode_field(o, path, "paid", Leanto::Rt.bool_codec),
+          )
+        end
+      )
+    end
   end
 end

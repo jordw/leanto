@@ -223,7 +223,8 @@ bugs, and four kinds of checks run on every change:
 - **Some kinds of types:** trees whose nodes hold lists of children, types
   that depend on values (`Fin n`), and `Option (Option α)` in TypeScript,
   Ruby and Python.
-- **JSON encoders and decoders** are generated for TypeScript and Rust only so far.
+- **JSON encoders and decoders** are generated for TypeScript, Rust, Ruby and
+  Python only so far.
 
 The full list, with workarounds, is in
 [docs/limitations.md](docs/limitations.md).
@@ -254,7 +255,7 @@ written in Lean. The design and the reasoning behind it are in
 
 ## What's next
 
-- JSON encoders and decoders for Ruby, Python, Java and Go.
+- JSON encoders and decoders for Java and Go.
 - Multi-step workflows with side effects, written and proved in Lean while
   your app performs the effects.
 - Closing the remaining gaps the benchmark finds.

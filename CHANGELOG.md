@@ -18,6 +18,17 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 
 ## [Unreleased]
 
+### Added
+
+- **JSON codecs for Python and Ruby:** every generated type has a
+  `<type>_codec` (Python: an `rt.Codec` object, or a function of its
+  parameters' codecs if it is generic; Ruby: a module function), with
+  `encode`/`decode` on JSON text and `encode_value`/`decode_value` on parsed
+  data. The text is Lean's `Leanto.encodeJson` and the other languages'
+  codecs', character for character; decoders reject malformed input with the
+  same messages and JSON paths. Standard library only. `--no-codecs` leaves
+  them out.
+
 ### Fixed
 
 - A type parameter no field uses (`structure Tagged (α : Type) where n :

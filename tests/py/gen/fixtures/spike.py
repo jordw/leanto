@@ -185,3 +185,79 @@ def last_or(d: int, x: tuple[int, ...]) -> int:
             else:
                 i = i + 1
                 continue
+
+
+def pair_codec[A](c_a: rt.Codec[A]) -> rt.Codec[Pair[A]]:
+    """JSON codec of `Pair` (Lean `Fixtures.Spike.Pair`, docs/design.md §3.5)."""
+
+    def encode(v: Pair[A]) -> rt.Json:
+        return {
+            "fst": c_a.encode_value(v.fst),
+            "snd": c_a.encode_value(v.snd),
+        }
+
+    def decode(j: object, path: str) -> Pair[A]:
+        o = rt.decode_object(j, path, "a Pair (an object)")
+        return Pair(
+            fst=rt.decode_field(o, path, "fst", c_a),
+            snd=rt.decode_field(o, path, "snd", c_a),
+        )
+
+    return rt.Codec(encode, decode)
+
+
+def _shape_codec() -> rt.Codec[Shape]:
+    def encode(v: Shape) -> rt.Json:
+        if isinstance(v, Circle):
+            return {
+                "tag": "circle",
+                "r": rt.nat_codec.encode_value(v.r),
+            }
+        if isinstance(v, Rect):
+            return {
+                "tag": "rect",
+                "w": rt.nat_codec.encode_value(v.w),
+                "h": rt.nat_codec.encode_value(v.h),
+            }
+        return {
+            "tag": "empty",
+        }
+
+    def decode(j: object, path: str) -> Shape:
+        o = rt.decode_object(j, path, "a Shape (an object with a \"tag\")")
+        tag = rt.decode_tag(o, path, "Shape", ("circle", "rect", "empty"))
+        if tag == "circle":
+            return Circle(
+                r=rt.decode_field(o, path, "r", rt.nat_codec),
+            )
+        if tag == "rect":
+            return Rect(
+                w=rt.decode_field(o, path, "w", rt.nat_codec),
+                h=rt.decode_field(o, path, "h", rt.nat_codec),
+            )
+        return Empty()
+
+    return rt.Codec(encode, decode)
+
+
+shape_codec: rt.Codec[Shape] = _shape_codec()
+"""JSON codec of `Shape` (Lean `Fixtures.Spike.Shape`, docs/design.md §3.5)."""
+
+
+def _pos_nat_codec() -> rt.Codec[PosNat]:
+    def encode(v: PosNat) -> rt.Json:
+        return {
+            "val": rt.nat_codec.encode_value(v.val),
+        }
+
+    def decode(j: object, path: str) -> PosNat:
+        o = rt.decode_object(j, path, "a PosNat (an object)")
+        return PosNat(
+            val=rt.decode_field(o, path, "val", rt.nat_codec),
+        )
+
+    return rt.Codec(encode, decode)
+
+
+pos_nat_codec: rt.Codec[PosNat] = _pos_nat_codec()
+"""JSON codec of `PosNat` (Lean `Fixtures.Spike.PosNat`, docs/design.md §3.5)."""

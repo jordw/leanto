@@ -286,3 +286,97 @@ def widths(x: int) -> tuple[int, int]:
 def fold_u16(xs: tuple[int, ...]) -> int:
     """Lean: `Fixtures.Regress.foldU16` (Fixtures/Regress.lean:181)."""
     return functools.reduce(lambda h, b: (((h * 31) & 0xFFFF) + (b & 0xFFFF)) & 0xFFFF, xs, 7)
+
+
+def _pt_codec() -> rt.Codec[Pt]:
+    def encode(v: Pt) -> rt.Json:
+        return {
+            "x": rt.nat_codec.encode_value(v.x),
+            "y": rt.int_codec.encode_value(v.y),
+        }
+
+    def decode(j: object, path: str) -> Pt:
+        o = rt.decode_object(j, path, "a Pt (an object)")
+        return Pt(
+            x=rt.decode_field(o, path, "x", rt.nat_codec),
+            y=rt.decode_field(o, path, "y", rt.int_codec),
+        )
+
+    return rt.Codec(encode, decode)
+
+
+pt_codec: rt.Codec[Pt] = _pt_codec()
+"""JSON codec of `Pt` (Lean `Fixtures.Regress.Pt`, docs/design.md §3.5)."""
+
+
+def _wide_codec() -> rt.Codec[Wide]:
+    def encode(v: Wide) -> rt.Json:
+        return {
+            "a": rt.nat_codec.encode_value(v.a),
+            "b": rt.nat_codec.encode_value(v.b),
+            "c": rt.nat_codec.encode_value(v.c),
+        }
+
+    def decode(j: object, path: str) -> Wide:
+        o = rt.decode_object(j, path, "a Wide (an object)")
+        return Wide(
+            a=rt.decode_field(o, path, "a", rt.nat_codec),
+            b=rt.decode_field(o, path, "b", rt.nat_codec),
+            c=rt.decode_field(o, path, "c", rt.nat_codec),
+        )
+
+    return rt.Codec(encode, decode)
+
+
+wide_codec: rt.Codec[Wide] = _wide_codec()
+"""JSON codec of `Wide` (Lean `Fixtures.Regress.Wide`, docs/design.md §3.5)."""
+
+
+def _narrow_codec() -> rt.Codec[Narrow]:
+    def encode(v: Narrow) -> rt.Json:
+        return {
+            "a": rt.nat_codec.encode_value(v.a),
+            "b": rt.nat_codec.encode_value(v.b),
+        }
+
+    def decode(j: object, path: str) -> Narrow:
+        o = rt.decode_object(j, path, "a Narrow (an object)")
+        return Narrow(
+            a=rt.decode_field(o, path, "a", rt.nat_codec),
+            b=rt.decode_field(o, path, "b", rt.nat_codec),
+        )
+
+    return rt.Codec(encode, decode)
+
+
+narrow_codec: rt.Codec[Narrow] = _narrow_codec()
+"""JSON codec of `Narrow` (Lean `Fixtures.Regress.Narrow`, docs/design.md §3.5)."""
+
+
+def _labeled_codec() -> rt.Codec[Labeled]:
+    def encode(v: Labeled) -> rt.Json:
+        if isinstance(v, Item):
+            return {
+                "tag": "item",
+                "tag_": v.tag,
+                "n": rt.nat_codec.encode_value(v.n),
+            }
+        return {
+            "tag": "blank",
+        }
+
+    def decode(j: object, path: str) -> Labeled:
+        o = rt.decode_object(j, path, "a Labeled (an object with a \"tag\")")
+        tag = rt.decode_tag(o, path, "Labeled", ("item", "blank"))
+        if tag == "item":
+            return Item(
+                tag=rt.decode_field(o, path, "tag_", rt.string_codec),
+                n=rt.decode_field(o, path, "n", rt.nat_codec),
+            )
+        return Blank()
+
+    return rt.Codec(encode, decode)
+
+
+labeled_codec: rt.Codec[Labeled] = _labeled_codec()
+"""JSON codec of `Labeled` (Lean `Fixtures.Regress.Labeled`, docs/design.md §3.5)."""

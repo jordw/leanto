@@ -116,3 +116,20 @@ def list_length_tr[A](as2: tuple[A, ...]) -> int:
 def panic[A](inst: Inhabited[A], msg: str) -> A:
     """Lean: `panic` (Init/Prelude.lean:3859)."""
     return rt.panic(msg, inst.default)
+
+
+def inhabited_codec[A](c_a: rt.Codec[A]) -> rt.Codec[Inhabited[A]]:
+    """JSON codec of `Inhabited` (Lean `Inhabited`, docs/design.md §3.5)."""
+
+    def encode(v: Inhabited[A]) -> rt.Json:
+        return {
+            "default": c_a.encode_value(v.default),
+        }
+
+    def decode(j: object, path: str) -> Inhabited[A]:
+        o = rt.decode_object(j, path, "a Inhabited (an object)")
+        return Inhabited(
+            default=rt.decode_field(o, path, "default", c_a),
+        )
+
+    return rt.Codec(encode, decode)

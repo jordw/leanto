@@ -1,6 +1,7 @@
 import Lean
 import Leanto.IR
 import Leanto.Backend.TS
+import Leanto.Backend.TSCodec
 
 /-!
 # Ruby backend
@@ -110,6 +111,21 @@ def relRequire (fromM : Name) (toPath : String) : String :=
   let p := String.ofList (toPath.toList.take (toPath.length - 3))
   String.join (List.replicate depth "../") ++ p
 
+/-- The types of `mods` that have a JSON codec (docs/design.md §3.5): all but
+those with a function field and whatever contains one of them (as in
+`TSCodec.codecFiles`). -/
+def codableTypes (mods : Array Module) : Std.HashSet Name := Id.run do
+  let all := mods.toList.flatMap (·.types)
+  let mut ok : Std.HashSet Name := Std.HashSet.ofList (all.map (·.name))
+  let mut changed := true
+  while changed do
+    changed := false
+    for d in all do
+      if ok.contains d.name && !(TSCodec.fieldTys d).all (TSCodec.codable ok.contains) then
+        ok := ok.erase d.name
+        changed := true
+  return ok
+
 /-! ## Printer state -/
 
 structure Symbol where
@@ -124,6 +140,8 @@ structure Ctx where
   types : Std.HashMap Name TypeDecl
   /-- `Data` or `::Data` (inside `module Init::Data`, `Data` is not the class). -/
   dataConst : String := "Data"
+  /-- Codec expressions of the type parameters of the codec being printed. -/
+  codecVars : List (String × String) := []
 
 structure St where
   requires : Std.HashSet Name := {}
@@ -613,12 +631,129 @@ def fnDecl (f : FnDecl) (ind : Nat) : PM String := do
   let body ← block f.body (ind + 1) true
   return s!"{pad}# Lean: `{f.name}`{src}\n{pad}def {sig}\n{body}{pad}end\n"
 
-def printModule (m : Module) (symbols : Std.HashMap Name Symbol) (types : Std.HashMap Name TypeDecl) : String :=
+/-! ## JSON codecs (docs/design.md §3.5)
+
+For a codable type `T`, a module function `t_codec` returning a
+`Leanto::Rt::Codec` (memoized; `t_codec(c_a, …)` from the codecs of the
+parameters for a generic type), after the module's functions. Messages name
+a type by its TS name, so that errors are the TypeScript decoders', word for
+word. -/
+
+/-- The symbol of the codec of type `n`. -/
+def codecSym (n : Name) : Name := .str n "«leanto codec»"
+
+def codecVar (p : String) : String := "c_" ++ snake (TS.typeVar p)
+
+partial def codecOf : Ty → PM String
+  | .nat => rt "nat_codec"
+  | .int => rt "int_codec"
+  | .uint b => return s!"{← rt "uint_codec"}({b})"
+  | .bounded false => rt "n53_codec"
+  | .bounded true => rt "i53_codec"
+  | .bool => rt "bool_codec"
+  | .string => rt "string_codec"
+  | .char => rt "char_codec"
+  | .unit => rt "unit_codec"
+  | .list t | .array t => return s!"{← rt "list_codec"}({← codecOf t})"
+  | .option t => return s!"{← rt "option_codec"}({← codecOf t})"
+  | .except e a => return s!"{← rt "except_codec"}({← codecOf e}, {← codecOf a})"
+  | .prod a b => return s!"{← rt "prod_codec"}({← codecOf a}, {← codecOf b})"
+  | .map k .unit => return s!"{← rt "set_codec"}({← codecOf k})"
+  | .map k v => return s!"{← rt "map_codec"}({← codecOf k}, {← codecOf v})"
+  | .named n [] => useSymbol (codecSym n)
+  | .named n as => return s!"{← useSymbol (codecSym n)}({", ".intercalate (← as.mapM codecOf)})"
+  | .var v => return ((← read).codecVars.lookup v).getD "nil"
+  | .fn .. | .index => return "nil"
+
+/-- `"key" => <v.field, encoded>` -/
+def encField (f : Field) : PM String := do
+  let v := s!"v.{member f.name}"
+  let e ← match f.ty with
+    | .string | .bool | .char => pure v
+    | t => pure s!"{← codecOf t}.encode_value({v})"
+  return s!"{strLit (TS.fieldId f.name)} => {e}"
+
+def decField (f : Field) : PM String := do
+  return s!"{member f.name}: {← rt "decode_field"}(o, path, {strLit (TS.fieldId f.name)}, {← codecOf f.ty})"
+
+/-- `opn items cls` on one line when it fits in 100 columns (after `col`
+columns), else one item per line at indentation `ind + 1`. -/
+def wrapped (opn cls : String) (items : List String) (ind col : Nat) : String :=
+  let one := opn ++ ", ".intercalate items ++ cls
+  if (padOf ind).length + col + one.length ≤ 100 then one
+  else opn.trimAsciiEnd.toString ++ "\n" ++ String.join (items.map (padOf (ind + 1) ++ · ++ ",\n")) ++
+    padOf ind ++ cls.trimAsciiStart.toString
+
+def hashLit (items : List String) (ind col : Nat) : String :=
+  if items.isEmpty then "{}" else wrapped "{ " " }" items ind col
+
+def newCall (cls : String) (args : List String) (ind col : Nat) : String :=
+  if args.isEmpty then s!"{cls}.new" else wrapped s!"{cls}.new(" ")" args ind col
+
+/-- `Leanto::Rt::Codec.new(<encode>, <decode>)` at indentation `ind`. -/
+def codecNew (d : TypeDecl) (tsName : String) (ind : Nat) : PM String := do
+  let pad := padOf ind
+  let codec ← rtConst "Codec"
+  let obj ← rt "decode_object"
+  let (enc, dec) ← match d with
+    | .struct _ _ fs =>
+      let cls ← useSymbol d.name
+      let what := strLit s!"a {tsName} (an object)"
+      let decs ← fs.mapM decField
+      let dec := if fs.isEmpty then s!"{pad}    {obj}(j, path, {what})\n{pad}    {cls}.new\n"
+        else s!"{pad}    o = {obj}(j, path, {what})\n{pad}    {newCall cls decs (ind + 2) 0}\n"
+      pure (s!"{pad}    {hashLit (← fs.mapM encField) (ind + 2) 0}\n", dec)
+    | .union n _ cs =>
+      let tyRef ← useSymbol n
+      let tags := s!"[{", ".intercalate (cs.map (strLit ·.name))}]"
+      let what := strLit s!"a {tsName} (an object with a \"tag\")"
+      let decTag := s!"{← rt "decode_tag"}(o, path, {strLit tsName}, {tags})"
+      let encArm (c : Ctor) (ind col : Nat) : PM String := do
+        return hashLit (s!"\"tag\" => {strLit c.name}" :: (← c.fields.mapM encField)) ind col
+      let decArm (c : Ctor) (ind col : Nat) : PM String := do
+        return newCall s!"{tyRef}::{ctorConst c.name}" (← c.fields.mapM decField) ind col
+      let dec0 := s!"{pad}    o = {obj}(j, path, {what})\n"
+      match cs with
+      | [c] =>
+        pure (s!"{pad}    {← encArm c (ind + 2) 0}\n", dec0 ++ s!"{pad}    {decTag}\n{pad}    {← decArm c (ind + 2) 0}\n")
+      | _ =>
+        let mut enc := s!"{pad}    case v\n"
+        let mut dec := dec0 ++ s!"{pad}    case {decTag}\n"
+        for c in cs do
+          let isLast := c.name == (cs.getLast?.map (·.name)).getD ""
+          let encW := if isLast then "else " else s!"when {tyRef}::{ctorConst c.name} then "
+          let decW := if isLast then "else " else s!"when {strLit c.name} then "
+          enc := enc ++ s!"{pad}    {encW}{← encArm c (ind + 2) encW.length}\n"
+          dec := dec ++ s!"{pad}    {decW}{← decArm c (ind + 2) decW.length}\n"
+        pure (enc ++ s!"{pad}    end\n", dec ++ s!"{pad}    end\n")
+    | .enum .. => pure ("", "")
+  return s!"{codec}.new(\n{pad}  lambda do |v|\n{enc}{pad}  end,\n{pad}  lambda do |j, path|\n{dec}{pad}  end\n{pad})"
+
+def codecDecl (d : TypeDecl) (ind : Nat) : PM String := do
+  let pad := padOf ind
+  let tsName := TS.declIdent (← read).module d.name
+  let name ← useSymbol (codecSym d.name)
+  let doc := s!"{pad}# JSON codec of `{tsName}` (Lean `{d.name}`, docs/design.md §3.5).\n"
+  match d, TSCodec.params d with
+  | .enum _ cs, _ =>
+    let table := ", ".intercalate (cs.map fun c => s!"{strLit c} => :{localId c}")
+    return doc ++ s!"{pad}def {name}\n{pad}  @{name} ||= {← rt "enum_codec"}({strLit tsName}, \{ {table} }.freeze)\n{pad}end\n"
+  | _, [] =>
+    return doc ++ s!"{pad}def {name}\n{pad}  @{name} ||= {← codecNew d tsName (ind + 1)}\n{pad}end\n"
+  | _, ps =>
+    let vars := ps.map fun p => (p, codecVar p)
+    let body ← withReader ({ · with codecVars := vars }) (codecNew d tsName (ind + 1))
+    return doc ++ s!"{pad}def {name}({", ".intercalate (vars.map (·.2))})\n{pad}  {body}\n{pad}end\n"
+
+def printModule (m : Module) (symbols : Std.HashMap Name Symbol) (types : Std.HashMap Name TypeDecl)
+    (codable : Std.HashSet Name := {}) : String :=
   let comps := m.name.components.map (constName ·.toString)
   let depth := comps.length
   let body : PM String := do
     let ts ← m.types.mapM (typeDecl · depth)
     let fs ← m.fns.mapM (fnDecl · depth)
+    let cs ← (m.types.filter (codable.contains ·.name)).mapM (codecDecl · depth)
+    let fs := fs ++ cs
     let mf := if fs.isEmpty then [] else [s!"{padOf depth}module_function\n"]
     return "\n".intercalate (ts ++ mf ++ fs)
   -- always `::Data`: inside `module Init`, a generated `Init::Data` module
@@ -635,7 +770,8 @@ def printModule (m : Module) (symbols : Std.HashMap Name Symbol) (types : Std.Ha
   header ++ (if reqs.isEmpty then "" else "\n" ++ String.join reqs) ++ "\n" ++ opens ++ body ++ closes
 
 /-- All generated files: (root-relative path, contents). -/
-def generate (mods : Array Module) : Array (String × String) := Id.run do
+def generate (mods : Array Module) (codecs := true) : Array (String × String) := Id.run do
+  let codable := if codecs then codableTypes mods else {}
   let mut symbols : Std.HashMap Name Symbol := {}
   let mut types : Std.HashMap Name TypeDecl := {}
   for m in mods do
@@ -649,7 +785,15 @@ def generate (mods : Array Module) : Array (String × String) := Id.run do
     for f in m.fns do
       let id := ids.getD f.name (TS.declIdent m.name f.name)
       symbols := symbols.insert f.name { module := m.name, ident := methodName id, isType := false }
-  let files := mods.map fun m => (modulePath m.name, printModule m symbols types)
+    -- codecs: `line_item_codec`, a `_` added while it names a function
+    let mut taken : Std.HashSet String := Std.HashSet.ofList (m.fns.filterMap fun f => symbols[f.name]?.map (·.ident))
+    for t in m.types do
+      if codable.contains t.name then
+        let mut id := snake (TS.declIdent m.name t.name) ++ "_codec"
+        while taken.contains id do id := id ++ "_"
+        taken := taken.insert id
+        symbols := symbols.insert (codecSym t.name) { module := m.name, ident := id, isType := false }
+  let files := mods.map fun m => (modulePath m.name, printModule m symbols types codable)
   return files.push ("runtime.rb", runtimeSource)
 
 end Leanto.Backend.Ruby
