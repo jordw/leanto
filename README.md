@@ -20,7 +20,7 @@ other function. Nothing from Lean ships with your app.
 
 ## A small example
 
-You write Lean, and mark what your app needs with `@[leanto]`:
+You write Lean, and mark what your app calls with `@[leanto]`:
 
 ```lean
 @[leanto] structure LineItem where
@@ -32,7 +32,9 @@ You write Lean, and mark what your app needs with `@[leanto]`:
   items.foldl (fun acc i => acc + i.unitCents * i.qty) 0
 ```
 
-One command per language generates code you can read and review:
+One command per language generates code you can read and review. The
+tagged declarations are its public API; the helpers they use are generated
+too, as private code:
 
 <table>
 <tr><th>TypeScript</th><th>Ruby</th></tr>
@@ -188,7 +190,8 @@ to the app that uses it:
 1. Create the Lean project, pinned to Lean v4.36.0, and add leanto as a
    dependency.
 2. Write your rules and proofs, and mark the types and functions your app
-   needs with `@[leanto]`.
+   calls with `@[leanto]`. `@[leanto private]` checks a helper in your
+   editor without making it public.
 3. Run `leanto gen` for each language your app uses, through Lake or with
    the standalone binary from a
    [release](https://github.com/jordw/leanto/releases), and commit the
