@@ -42,6 +42,7 @@ pub mod fixtures {
     pub mod strs;
     pub mod trees;
     pub mod unused_param;
+    pub mod updates;
 }
 pub mod init {
     pub mod core;

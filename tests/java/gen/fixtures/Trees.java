@@ -2,6 +2,7 @@
 package fixtures;
 
 import init.data.Cast;
+import init.data.int_.Basic;
 import init.data.int_.Repr;
 import init.data.list.Impl;
 import init.data.string.Defs;
@@ -694,7 +695,7 @@ public final class Trees {
             nStack = Rt.stackPop(nStack);
             Value r2 = result;
             Value x282 = r2;
-            result = new Value.Obj(Rt.cons(new Pair<>("n", new Value.Num(Cast.Nat_cast(init.data.int_.Basic.instNatCastInt(), n2))), Rt.cons(new Pair<>("inner", x282), Rt.cons(new Pair<>("list", new Value.Arr(Rt.push(Rt.push(List.of(), x282), new Value.Num(BigInteger.TEN)))), List.of()))));
+            result = new Value.Obj(Rt.cons(new Pair<>("n", new Value.Num(Cast.Nat_cast(Basic.instNatCastInt(), n2))), Rt.cons(new Pair<>("inner", x282), Rt.cons(new Pair<>("list", new Value.Arr(Rt.push(Rt.push(List.of(), x282), new Value.Num(BigInteger.TEN)))), List.of()))));
             continue;
           }
         }
@@ -862,7 +863,7 @@ public final class Trees {
       }
     });
     List<Stmt> x29 = List.of();
-    return new Expr.Block(init.data.list.Basic.List_appendTR(assigns, Rt.cons(new Stmt.IfPos(new Expr.Var("x0"), Rt.cons(new Stmt.Assign("y", new Expr.Lit(BigInteger.valueOf(7))), x29), Rt.cons(new Stmt.Skip(), x29)), x29)), new Expr.Mul(new Expr.Var("x" + Rt.natSub(n, BigInteger.ONE).toString()), new Expr.Lit(BigInteger.TWO)));
+    return new Expr.Block(Rt.append(assigns, Rt.cons(new Stmt.IfPos(new Expr.Var("x0"), Rt.cons(new Stmt.Assign("y", new Expr.Lit(BigInteger.valueOf(7))), x29), Rt.cons(new Stmt.Skip(), x29)), x29)), new Expr.Mul(new Expr.Var("x" + Rt.natSub(n, BigInteger.ONE).toString()), new Expr.Lit(BigInteger.TWO)));
   }
 
   /** Lean: `Fixtures.Trees.Even.ofNat` (Fixtures/Trees.lean:186) */

@@ -102,22 +102,6 @@ def inst_decidable_eq_list[A](inst: Callable[[A, A], bool], xs: tuple[A, ...], y
                 return False
 
 
-def list_length_tr_aux[A](x: tuple[A, ...], x2: int) -> int:
-    """Lean: `List.lengthTRAux` (Init/Prelude.lean:3205)."""
-    i: int = 0
-    while True:
-        if i >= len(x):
-            return x2
-        else:
-            i, x2 = i + 1, x2 + 1
-            continue
-
-
-def list_length_tr[A](as2: tuple[A, ...]) -> int:
-    """Lean: `List.lengthTR` (Init/Prelude.lean:3210)."""
-    return list_length_tr_aux(as2, 0)
-
-
 def panic[A](inst: Inhabited[A], msg: str) -> A:
     """Lean: `panic` (Init/Prelude.lean:3859)."""
     return rt.panic(msg, inst.default)

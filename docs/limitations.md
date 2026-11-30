@@ -52,9 +52,13 @@ hit the first two items below.
 
 ## Performance
 
-Building a list by appending to its end (`acc ++ [x]` in a loop) is
-quadratic in every language, and in Rust so is updating a map held in a
-structure field inside a loop. Both are being fixed; the measurements are in
+Rust's lists and maps are copy-on-write and update in place when nothing
+else holds them, including when they are fields of a structure, so loops
+that append to a list or insert into a map are linear there. In the
+garbage-collected languages (TypeScript, Ruby, Python, Java, Go) every such
+update copies the array or map, so a loop that builds a large map one insert
+at a time is quadratic (about 6.5 s for 16,000 inserts in TypeScript);
+appending to a list is too, with a small constant. Measurements are in
 [findings.md](findings.md).
 
 ## Tooling

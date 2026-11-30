@@ -7,7 +7,7 @@ use crate::init::prelude::{inst_b_eq_of_decidable_eq, list_beq};
 use crate::init::data::cast::nat_cast;
 use crate::init::data::char::basic::char_is_digit;
 use crate::init::data::int::basic::inst_nat_cast_int;
-use crate::init::data::list::basic::{list_append_tr, list_drop_while};
+use crate::init::data::list::basic::list_drop_while;
 use crate::init::data::list::impl_::list_take_while_tr;
 
 /// Lean: `Examples.Money.digits` (Examples/Money.lean:21)
@@ -25,7 +25,7 @@ pub fn digits(mut n: Nat) -> List<char> {
                     let n2 = n_stack.last().unwrap();
                     n_stack = n_stack.pop();
                     let r2 = result;
-                    result = list_append_tr(r2, List::cons(rt::char_of_nat(&(48 + n2 % 10)), List::new()));
+                    result = r2.append(List::cons(rt::char_of_nat(&(48 + n2 % 10)), List::new()));
                     continue;
                 }
             }
@@ -57,7 +57,7 @@ pub fn group_thousands(mut ds: List<char>) -> List<char> {
                     let x42 = x4_stack.last().unwrap();
                     x4_stack = x4_stack.pop();
                     let r2 = result;
-                    result = list_append_tr(r2, List::cons(',', ds2.drop(&x42)));
+                    result = r2.append(List::cons(',', ds2.drop(&x42)));
                     continue;
                 }
             }
@@ -78,7 +78,7 @@ pub fn format(cents: Int) -> String {
     let y = if cents < 0 { String::from("-") } else { String::from("") };
     let x7 = &n % 100;
     let y2 = if x7 < 10 { List::cons('0', digits(x7)) } else { digits(x7) };
-    y + "$" + &list_append_tr(group_thousands(digits(n / 100)), List::cons('.', y2)).iter().collect::<String>()
+    y + "$" + &group_thousands(digits(n / 100)).append(List::cons('.', y2)).iter().collect::<String>()
 }
 
 /// Lean: `Examples.Money.digitsValue` (Examples/Money.lean:39)

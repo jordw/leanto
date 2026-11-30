@@ -253,9 +253,7 @@ pub fn trees(w: String, arg: String) -> String {
         if a <= 2 { x112 + &x107 } else { x112 + "…" }
     } else if w == "chain" { String::from("sum=") + &chain_sum(chain_down(a)).to_string() } else if w == "even" {
         let x132 = even_count(even_of_nat(2 * a));
-        let fst = x132.0.clone();
-        let snd = x132.1;
-        String::from("path=") + &fst.to_string() + " alts=" + &snd.to_string()
+        String::from("path=") + &x132.0.to_string() + " alts=" + &x132.1.to_string()
     } else { String::from("unknown") }
 }
 

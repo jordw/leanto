@@ -21,6 +21,7 @@ fixtures/Spike.java
 fixtures/Strs.java
 fixtures/Trees.java
 fixtures/UnusedParam.java
+fixtures/Updates.java
 init/Core.java
 init/GetElem.java
 init/Prelude.java

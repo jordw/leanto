@@ -6,7 +6,6 @@ require_relative "../runtime"
 require_relative "../init/data/cast"
 require_relative "../init/data/int/basic"
 require_relative "../init/data/int/repr"
-require_relative "../init/data/list/basic"
 require_relative "../init/data/list/impl"
 require_relative "../init/data/string/defs"
 
@@ -499,7 +498,7 @@ module Fixtures
         end
       })
       x29 = []
-      Expr::Block.new(body: Init::Data::List::Basic.list_append_tr(assigns, [Stmt::IfPos.new(cond: Expr::Var.new(x: "x0"), then_s: [Stmt::Assign.new(x: "y", e: Expr::Lit.new(n: 7)), *x29], else_s: [Stmt::Skip.new, *x29]), *x29]), result: Expr::Mul.new(a: Expr::Var.new(x: "x" + Leanto::Rt.nat_sub(n, 1).to_s), b: Expr::Lit.new(n: 2)))
+      Expr::Block.new(body: assigns + [Stmt::IfPos.new(cond: Expr::Var.new(x: "x0"), then_s: [Stmt::Assign.new(x: "y", e: Expr::Lit.new(n: 7)), *x29], else_s: [Stmt::Skip.new, *x29]), *x29], result: Expr::Mul.new(a: Expr::Var.new(x: "x" + Leanto::Rt.nat_sub(n, 1).to_s), b: Expr::Lit.new(n: 2)))
     end
 
     # Lean: `Fixtures.Trees.Even.ofNat` (Fixtures/Trees.lean:186)

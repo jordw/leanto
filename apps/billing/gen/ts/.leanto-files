@@ -15,7 +15,6 @@ Init/Data/Cast.ts
 Init/Data/Char/Basic.ts
 Init/Data/Int/Basic.ts
 Init/Data/Int/Repr.ts
-Init/Data/List/Basic.ts
 Init/Data/List/BasicAux.ts
 Init/Data/String/Defs.ts
 Init/GetElem.ts

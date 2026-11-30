@@ -2,9 +2,10 @@
 //! is updated in place, the way Lean reuses an unshared array (docs/findings.md
 //! "Accumulators are O(n²) on immutable arrays", fixed for this backend).
 
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use fixtures::init::data::list::basic::list_append_tr;
+use fixtures::init::data::list::impl_::list_take_while_tr;
 use fixtures::rt::{List, Nat};
 
 fn timed<T>(f: impl FnOnce() -> T) -> (T, Duration) {
@@ -46,14 +47,14 @@ fn shared_lists_are_copied_not_mutated() {
 }
 
 #[test]
-fn generated_cons_accumulator_loops_are_linear() {
-    // `List.appendTR` (translated from Lean): reverse, then a loop that
-    // builds the result with `x :: acc`, O(1) per step on an unshared deque
-    let xs: List<Nat> = (0..1_000_000u64).map(Nat::from).collect();
-    let ys: List<Nat> = (0..10u64).map(Nat::from).collect();
-    let (zs, t) = timed(|| list_append_tr(xs, ys));
-    assert_eq!(zs.len(), 1_000_010);
+fn generated_accumulator_loops_are_linear() {
+    // `List.takeWhileTR` (translated from Lean): a loop that builds its
+    // result with `acc.push x`, O(1) per step on an unshared deque, then
+    // stops at the first element failing the predicate
+    let xs: List<Nat> = (0..1_000_010u64).map(Nat::from).collect();
+    let limit = Nat::from(1_000_000u64);
+    let (zs, t) = timed(|| list_take_while_tr(Arc::new(move |x: Nat| x < limit), xs));
+    assert_eq!(zs.len(), 1_000_000);
     assert_eq!(zs[999_999], Nat::from(999_999));
-    assert_eq!(zs[1_000_000], Nat::from(0));
     assert!(t < Duration::from_secs(5), "{t:?}");
 }

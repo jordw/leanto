@@ -9,7 +9,6 @@ from .. import leanto_rt as rt
 from ..init.data.cast import nat_cast
 from ..init.data.int.basic import inst_nat_cast_int
 from ..init.data.int.repr import int_repr
-from ..init.data.list.basic import list_append_tr
 from ..init.data.list.impl import list_flat_map_tr
 from ..init.data.string.defs import string_intercalate
 
@@ -493,7 +492,7 @@ def expr_chain(n: int) -> Expr:
             return Assign(x=x3, e=Add(a=Var(x="x" + str(rt.nat_sub(i, 1))), b=Lit(n=1)))
     assigns = tuple(map(_f, tuple(range(n))))
     x29: tuple[Stmt, ...] = ()
-    return Block(body=list_append_tr(assigns, rt.list_cons(IfPos(cond=Var(x="x0"), then_s=rt.list_cons(Assign(x="y", e=Lit(n=7)), x29), else_s=rt.list_cons(Skip(), x29)), x29)), result=Mul(a=Var(x="x" + str(rt.nat_sub(n, 1))), b=Lit(n=2)))
+    return Block(body=assigns + rt.list_cons(IfPos(cond=Var(x="x0"), then_s=rt.list_cons(Assign(x="y", e=Lit(n=7)), x29), else_s=rt.list_cons(Skip(), x29)), x29), result=Mul(a=Var(x="x" + str(rt.nat_sub(n, 1))), b=Lit(n=2)))
 
 
 def even_of_nat(x: int) -> Even:

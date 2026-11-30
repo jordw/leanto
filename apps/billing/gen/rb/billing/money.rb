@@ -6,7 +6,6 @@ require_relative "../runtime"
 require_relative "../init/prelude"
 require_relative "../init/data/cast"
 require_relative "../init/data/int/basic"
-require_relative "../init/data/list/basic"
 
 module Billing
   module Money
@@ -76,9 +75,9 @@ module Billing
           y = x3
         end
         if y
-          Init::Data::List::Basic.list_append_tr(acc, [",", *[fst, *[]]])
+          acc + [",", *[fst, *[]]]
         else
-          Init::Data::List::Basic.list_append_tr(acc, [fst, *[]])
+          acc + [fst, *[]]
         end
       }).join
     end

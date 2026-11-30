@@ -11,6 +11,7 @@ import Fixtures.Bounded
 import Fixtures.Trees
 import Fixtures.Cases
 import Fixtures.NestedOption
+import Fixtures.Updates
 import Fixtures.UnusedParam
 
 /-!

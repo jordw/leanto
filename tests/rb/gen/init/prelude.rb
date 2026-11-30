@@ -106,24 +106,6 @@ module Init
       end
     end
 
-    # Lean: `List.lengthTRAux` (Init/Prelude.lean:3205)
-    def list_length_tr_aux(x, x2)
-      i = 0
-      while true
-        if i >= x.length
-          return x2
-        else
-          i, x2 = i + 1, x2 + 1
-          next
-        end
-      end
-    end
-
-    # Lean: `List.lengthTR` (Init/Prelude.lean:3210)
-    def list_length_tr(as2)
-      list_length_tr_aux(as2, 0)
-    end
-
     # Lean: `panic` (Init/Prelude.lean:3859)
     def panic(inst, msg)
       Leanto::Rt.panic(msg, inst.default)

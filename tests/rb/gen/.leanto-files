@@ -21,6 +21,7 @@ fixtures/spike.rb
 fixtures/strs.rb
 fixtures/trees.rb
 fixtures/unused_param.rb
+fixtures/updates.rb
 init/core.rb
 init/data/array/basic.rb
 init/data/cast.rb

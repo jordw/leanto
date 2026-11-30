@@ -3,7 +3,6 @@ import * as rt from "../runtime.ts";
 import { Nat_cast } from "../Init/Data/Cast.ts";
 import { instNatCastInt } from "../Init/Data/Int/Basic.ts";
 import { Int_repr } from "../Init/Data/Int/Repr.ts";
-import { List_appendTR } from "../Init/Data/List/Basic.ts";
 import { List_flatMapTR } from "../Init/Data/List/Impl.ts";
 import { String_intercalate } from "../Init/Data/String/Defs.ts";
 
@@ -518,7 +517,7 @@ export function Expr_chain(n: bigint): Expr {
     }
   });
   const x29: readonly Stmt[] = [];
-  return { tag: "block", body: List_appendTR(assigns, [{ tag: "ifPos", cond: { tag: "var", x: "x0" }, thenS: [{ tag: "assign", x: "y", e: { tag: "lit", n: 7n } }, ...x29], elseS: [{ tag: "skip" }, ...x29] }, ...x29]), result: { tag: "mul", a: { tag: "var", x: "x" + String(rt.natSub(n, 1n)) }, b: { tag: "lit", n: 2n } } };
+  return { tag: "block", body: [...assigns, { tag: "ifPos", cond: { tag: "var", x: "x0" }, thenS: [{ tag: "assign", x: "y", e: { tag: "lit", n: 7n } }, ...x29], elseS: [{ tag: "skip" }, ...x29] }, ...x29], result: { tag: "mul", a: { tag: "var", x: "x" + String(rt.natSub(n, 1n)) }, b: { tag: "lit", n: 2n } } };
 }
 
 /** Lean: `Fixtures.Trees.Even.ofNat` (Fixtures/Trees.lean:186) */

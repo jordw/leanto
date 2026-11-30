@@ -121,22 +121,6 @@ func InstDecidableEqList[A any](inst func(A, A) bool, xs []A, ys []A) bool {
 	return false
 }
 
-// ListLengthTRAux is Lean's `List.lengthTRAux` (Init/Prelude.lean:3205).
-func ListLengthTRAux[A any](x []A, x2 rt.Nat) rt.Nat {
-	i := 0
-	for {
-		if i >= len(x) {
-			return x2
-		}
-		i, x2 = i+1, x2.Add(rt.NatOf(1))
-	}
-}
-
-// ListLengthTR is Lean's `List.lengthTR` (Init/Prelude.lean:3210).
-func ListLengthTR[A any](as2 []A) rt.Nat {
-	return ListLengthTRAux(as2, rt.NatOf(0))
-}
-
 // Panic is Lean's `panic` (Init/Prelude.lean:3859).
 func Panic[A any](inst Inhabited[A], msg string) A {
 	return rt.Panic(msg, inst.Default)

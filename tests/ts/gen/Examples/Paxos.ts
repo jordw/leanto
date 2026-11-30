@@ -2,7 +2,6 @@
 import * as rt from "../runtime.ts";
 import { bne } from "../Init/Core.ts";
 import { type BEq, type Inhabited } from "../Init/Prelude.ts";
-import { List_appendTR } from "../Init/Data/List/Basic.ts";
 
 export interface Ballot {
   readonly round: bigint;
@@ -465,7 +464,7 @@ export function Cluster_apply(c: Cluster, i: bigint, e: Event): Cluster {
     const x5 = step(x[Number(i)]!, e);
     const fst = x5[0];
     const snd = x5[1];
-    return { ...c, nodes: rt.arraySet(c.nodes, i, fst), inflight: List_appendTR(c.inflight, snd) };
+    return { ...c, nodes: rt.arraySet(c.nodes, i, fst), inflight: [...c.inflight, ...snd] };
   } else {
     return c;
   }

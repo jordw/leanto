@@ -21,6 +21,7 @@ fixtures/spike/spike.go
 fixtures/strs/strs.go
 fixtures/trees/trees.go
 fixtures/unusedparam/unusedparam.go
+fixtures/updates/updates.go
 go.mod
 init/core/core.go
 init/data/array/basic/basic.go

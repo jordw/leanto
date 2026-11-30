@@ -27,25 +27,6 @@ pub fn list_get_last_d<A: Clone>(x: List<A>, x2: A) -> A {
     if x.is_empty() { x2 } else { list_get_last(x) }
 }
 
-/// Lean: `List.reverseAux` (Init/Data/List/Basic.lean:545)
-pub fn list_reverse_aux<A: Clone>(x: List<A>, mut x2: List<A>) -> List<A> {
-    let mut i = 0;
-    loop {
-        if i >= x.len() {
-            return x2;
-        } else {
-            let head = x[i].clone();
-            (i, x2) = (i + 1, List::cons(head, x2));
-            continue;
-        }
-    }
-}
-
-/// Lean: `List.appendTR` (Init/Data/List/Basic.lean:579)
-pub fn list_append_tr<A: Clone>(as2: List<A>, bs: List<A>) -> List<A> {
-    list_reverse_aux(as2.reverse(), bs)
-}
-
 /// Lean: `List.dropWhile` (Init/Data/List/Basic.lean:990)
 pub fn list_drop_while<A: Clone + 'static>(p: Arc<dyn Fn(A) -> bool>, x: List<A>) -> List<A> {
     let mut i = 0;

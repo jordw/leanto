@@ -11,7 +11,6 @@ require_relative "../billing/plan"
 require_relative "../init/core"
 require_relative "../init/prelude"
 require_relative "../init/data/int/repr"
-require_relative "../init/data/list/basic"
 require_relative "../init/data/string/defs"
 
 module Billing
@@ -60,10 +59,10 @@ module Billing
             nil
           end
         }, snd)
-        Run.new(account: fst, seed: r.seed, pending: Init::Data::List::Basic.list_append_tr(r.pending, charged), events: r.events + 1, errors: r.errors, actions: r.actions + snd.length)
+        Run.new(account: fst, seed: r.seed, pending: r.pending + charged, events: r.events + 1, errors: r.errors, actions: r.actions + snd.length)
       else
         a = x5.error
-        r.with(events: r.events + 1, errors: Init::Data::List::Basic.list_append_tr(r.errors, [a, *[]]))
+        r.with(events: r.events + 1, errors: r.errors + [a, *[]])
       end
     end
 
@@ -181,7 +180,7 @@ module Billing
         val = x73
         y = ["coupon " + val.code + " cycles=" + s.coupon_cycles.to_s, *[]]
       end
-      Init::Data::String::Defs.string_intercalate("\n", Init::Data::List::Basic.list_append_tr(Init::Data::List::Basic.list_append_tr(Init::Data::List::Basic.list_append_tr([head, *[]], y), a.invoices.map { |x4| invoice_summary(x4) }), r.errors.map { |x| "error " + x }))
+      Init::Data::String::Defs.string_intercalate("\n", [head, *[]] + y + a.invoices.map { |x4| invoice_summary(x4) } + r.errors.map { |x| "error " + x })
     end
 
     # JSON codec of `Run` (Lean `Billing.Run`, docs/design.md §3.5).

@@ -37,6 +37,8 @@ Fixtures/Trees.codec.ts
 Fixtures/Trees.ts
 Fixtures/UnusedParam.codec.ts
 Fixtures/UnusedParam.ts
+Fixtures/Updates.codec.ts
+Fixtures/Updates.ts
 Init/Core.ts
 Init/Data/Array/Basic.ts
 Init/Data/Cast.ts

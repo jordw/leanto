@@ -334,7 +334,21 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "list_map", [f, xs] => return (s!"{← expr xs 19}.map({← expr f 1})", 19)
   | "list_length", [xs] | "array_size", [xs] => return (s!"BigInt({← expr xs 19}.length)", 19)
   | "list_reverse", [xs] => return (s!"[...{← expr xs 19}].reverse()", 19)
-  | "list_append", [a, b] => return (s!"[...{← expr a 19}, ...{← expr b 19}]", 20)
+  | "list_append", [a, b] =>
+    -- a cons chain contributes its elements in place (`[...xs, y]`, not
+    -- `[...xs, ...[y]]`), which keeps them contextually typed, as for
+    -- `list_cons` below; anything else is spread
+    let rec parts : IR.Expr → List IR.Expr × Option IR.Expr
+      | .prim "list_nil" [] => ([], none)
+      | .prim "list_cons" [x, xs] => let (ys, t) := parts xs; (x :: ys, t)
+      | e => ([], some e)
+    let items (e : IR.Expr) : PM (List String) := do
+      let (xs, t) := parts e
+      let xs ← xs.mapM (expr · 1)
+      match t with
+      | some t => return xs ++ [s!"...{← expr t 19}"]
+      | none => return xs
+    return (s!"[{", ".intercalate ((← items a) ++ (← items b))}]", 20)
   | "list_nil", [] => return ("[]", 20)
   | "list_cons", [h, t] =>
     -- `[a, ...[b, ...[]]]` as `[a, b]`, which also keeps the elements

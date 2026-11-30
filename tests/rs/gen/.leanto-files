@@ -22,6 +22,7 @@ src/fixtures/spike.rs
 src/fixtures/strs.rs
 src/fixtures/trees.rs
 src/fixtures/unused_param.rs
+src/fixtures/updates.rs
 src/init/core.rs
 src/init/data/array/basic.rs
 src/init/data/cast.rs

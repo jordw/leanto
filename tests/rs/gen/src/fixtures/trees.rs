@@ -5,7 +5,6 @@ use crate::rt::{Int, List, Nat};
 use crate::init::data::cast::nat_cast;
 use crate::init::data::int::basic::inst_nat_cast_int;
 use crate::init::data::int::repr::int_repr;
-use crate::init::data::list::basic::list_append_tr;
 use crate::init::data::list::impl_::list_flat_map_tr;
 use crate::init::data::string::defs::string_intercalate;
 
@@ -645,10 +644,8 @@ pub fn value_render_pairs(x: List<(String, Value)>) -> List<String> {
             }
         } else {
             let head = x[i].clone();
-            let fst = head.0.clone();
-            let snd = head.1;
-            fst_stack = fst_stack.push(fst);
-            snd_stack = snd_stack.push(snd);
+            fst_stack = fst_stack.push(head.0.clone());
+            snd_stack = snd_stack.push(head.1);
             depth = depth + 1;
             i += 1;
             continue;
@@ -692,8 +689,7 @@ pub fn value_sum_pairs(x: List<(String, Value)>) -> Int {
             }
         } else {
             let head = x[i].clone();
-            let snd = head.1;
-            snd_stack = snd_stack.push(snd);
+            snd_stack = snd_stack.push(head.1);
             depth = depth + 1;
             i += 1;
             continue;
@@ -872,7 +868,7 @@ pub fn expr_chain(n: Nat) -> Expr {
     });
     let x29: List<Stmt> = List::new();
     Expr::Block {
-        body: list_append_tr(assigns, List::cons(Stmt::IfPos {
+        body: assigns.append(List::cons(Stmt::IfPos {
             cond: Expr::Var { x: String::from("x0") },
             then_s: List::cons(Stmt::Assign { x: String::from("y"), e: Expr::Lit { n: Int::from(7) } }, x29.clone()),
             else_s: List::cons(Stmt::Skip, x29.clone()),
@@ -910,9 +906,7 @@ pub fn even_count(x: Even) -> (Nat, Nat) {
         Even::Succ { o } => {
             let o = *o;
             let x5 = odd_count(o);
-            let fst = x5.0.clone();
-            let snd = x5.1;
-            (fst + 1, snd)
+            (x5.0 + 1, x5.1)
         }
     }
 }
@@ -924,10 +918,8 @@ pub fn odd_count(x: Odd) -> (Nat, Nat) {
             let e = *e;
             let alt = *alt;
             let x2 = even_count(e);
-            let fst = x2.0.clone();
-            let snd = x2.1;
             let y = if alt.is_some() { Nat::from(1) } else { Nat::from(0) };
-            (fst + 1, snd + y)
+            (x2.0 + 1, x2.1 + y)
         }
     }
 }

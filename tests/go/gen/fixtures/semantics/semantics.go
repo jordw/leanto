@@ -143,7 +143,7 @@ func SelfRefsForInLoop(as2 []rt.Nat, as_ []rt.Nat, b []func(rt.Nat) rt.Nat) []fu
 	head := as_[0]
 	tail := as_[1:]
 	return SelfRefsForInLoop(as2, tail, rt.Cons(func(y rt.Nat) rt.Nat {
-		return y.Add(head.Mul(prelude.ListLengthTR(SelfRefsMapTRLoop(b, nil))))
+		return y.Add(head.Mul(rt.Len(SelfRefsMapTRLoop(b, nil))))
 	}, b))
 }
 

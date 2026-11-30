@@ -418,12 +418,10 @@ pub fn ident_to_string(x: Ident) -> String {
 /// Lean: `Examples.Semver.Version.toString` (Examples/Semver.lean:89)
 pub fn version_to_string(v: Version) -> String {
     let core = v.major.to_string() + "." + &v.minor.to_string() + "." + &v.patch.to_string();
-    let x11 = v.pre.clone();
-    let y = if x11.is_empty() { core } else {
-        core + "-" + &string_intercalate(String::from("."), x11.map(ident_to_string))
+    let y = if v.pre.is_empty() { core } else {
+        core + "-" + &string_intercalate(String::from("."), v.pre.clone().map(ident_to_string))
     };
-    let x21 = v.build;
-    if x21.is_empty() { y } else { y + "+" + &string_intercalate(String::from("."), x21) }
+    if v.build.is_empty() { y } else { y + "+" + &string_intercalate(String::from("."), v.build) }
 }
 
 /// Lean: `Examples.Semver.Ident.compare` (Examples/Semver.lean:98)
@@ -478,23 +476,12 @@ pub fn compare_pre(x: List<Ident>, x2: List<Ident>) -> Ordering {
 
 /// Lean: `Examples.Semver.Version.compare` (Examples/Semver.lean:112)
 pub fn version_compare(a: Version, b: Version) -> Ordering {
-    let x = a.major.clone();
-    let x2 = b.major.clone();
-    if x < x2 { Ordering::Lt } else if x == x2 {
-        let x6 = a.minor.clone();
-        let x7 = b.minor.clone();
-        if x6 < x7 { Ordering::Lt } else if x6 == x7 {
-            let x11 = a.patch.clone();
-            let x12 = b.patch.clone();
-            if x11 < x12 { Ordering::Lt } else if x11 == x12 {
-                let x16 = a.pre;
-                if x16.is_empty() {
-                    let x17 = b.pre;
-                    if x17.is_empty() { Ordering::Eq } else { Ordering::Gt }
-                } else {
-                    let x20 = b.pre;
-                    if x20.is_empty() { Ordering::Lt } else { compare_pre(x16, x20) }
-                }
+    if a.major < b.major { Ordering::Lt } else if a.major == b.major {
+        if a.minor < b.minor { Ordering::Lt } else if a.minor == b.minor {
+            if a.patch < b.patch { Ordering::Lt } else if a.patch == b.patch {
+                if a.pre.is_empty() {
+                    if b.pre.is_empty() { Ordering::Eq } else { Ordering::Gt }
+                } else if b.pre.is_empty() { Ordering::Lt } else { compare_pre(a.pre, b.pre) }
             } else { Ordering::Gt }
         } else { Ordering::Gt }
     } else { Ordering::Gt }
@@ -503,8 +490,7 @@ pub fn version_compare(a: Version, b: Version) -> Ordering {
 /// Lean: `Examples.Semver.Comparator.test` (Examples/Semver.lean:139)
 pub fn comparator_test(c: Comparator, v: Version) -> bool {
     let o = version_compare(v, c.version.clone());
-    let x2 = c.op;
-    match x2 {
+    match c.op {
         Op::Lt => ordering_is_lt(o),
         Op::Le => ordering_is_le(o),
         Op::Gt => ordering_is_gt(o),

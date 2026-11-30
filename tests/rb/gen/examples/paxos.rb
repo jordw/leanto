@@ -5,7 +5,6 @@
 require_relative "../runtime"
 require_relative "../init/core"
 require_relative "../init/prelude"
-require_relative "../init/data/list/basic"
 
 module Examples
   module Paxos
@@ -412,7 +411,7 @@ module Examples
         x5 = step(x[i], e)
         fst = x5[0]
         snd = x5[1]
-        c.with(nodes: Leanto::Rt.array_set(c.nodes, i, fst), inflight: Init::Data::List::Basic.list_append_tr(c.inflight, snd))
+        c.with(nodes: Leanto::Rt.array_set(c.nodes, i, fst), inflight: c.inflight + snd)
       else
         c
       end

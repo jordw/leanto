@@ -8,7 +8,6 @@ import { type Interval, type Plan, instInhabitedPlan } from "../Billing/Plan.ts"
 import { bne } from "../Init/Core.ts";
 import { type Inhabited, instBEqOfDecidableEq } from "../Init/Prelude.ts";
 import { Int_repr } from "../Init/Data/Int/Repr.ts";
-import { List_appendTR } from "../Init/Data/List/Basic.ts";
 import { String_intercalate } from "../Init/Data/String/Defs.ts";
 
 export interface Run {
@@ -62,10 +61,10 @@ export function Run_apply(r: Run, e: Event): Run {
         }
       }
     }, snd);
-    return { account: fst, seed: r.seed, pending: List_appendTR(r.pending, charged), events: r.events + 1n, errors: r.errors, actions: r.actions + BigInt(snd.length) };
+    return { account: fst, seed: r.seed, pending: [...r.pending, ...charged], events: r.events + 1n, errors: r.errors, actions: r.actions + BigInt(snd.length) };
   } else {
     const a = x5.error;
-    return { ...r, events: r.events + 1n, errors: List_appendTR(r.errors, [a]) };
+    return { ...r, events: r.events + 1n, errors: [...r.errors, a] };
   }
 }
 
@@ -186,5 +185,5 @@ export function Run_summary(r: Run): string {
     const val = x73;
     y = ["coupon " + val.code + " cycles=" + String(s.couponCycles)];
   }
-  return String_intercalate("\n", List_appendTR(List_appendTR(List_appendTR([head], y), a.invoices.map((x4: Invoice): string => Invoice_summary(x4))), r.errors.map((x: string): string => "error " + x)));
+  return String_intercalate("\n", [...[...[head, ...y], ...a.invoices.map((x4: Invoice): string => Invoice_summary(x4))], ...r.errors.map((x: string): string => "error " + x)]);
 }

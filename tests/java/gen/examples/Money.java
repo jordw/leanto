@@ -32,7 +32,7 @@ public final class Money {
             BigInteger n2 = Rt.stackTop(nStack);
             nStack = Rt.stackPop(nStack);
             List<Integer> r2 = result;
-            result = init.data.list.Basic.List_appendTR(r2, Rt.cons(Rt.charOfNat(BigInteger.valueOf(48).add(Rt.natMod(n2, BigInteger.TEN))), List.of()));
+            result = Rt.append(r2, Rt.cons(Rt.charOfNat(BigInteger.valueOf(48).add(Rt.natMod(n2, BigInteger.TEN))), List.of()));
             continue;
           }
         }
@@ -64,7 +64,7 @@ public final class Money {
             BigInteger x42 = Rt.stackTop(x4Stack);
             x4Stack = Rt.stackPop(x4Stack);
             List<Integer> r2 = result;
-            result = init.data.list.Basic.List_appendTR(r2, Rt.cons((int) ',', Rt.drop(x42, ds2)));
+            result = Rt.append(r2, Rt.cons((int) ',', Rt.drop(x42, ds2)));
             continue;
           }
         }
@@ -95,7 +95,7 @@ public final class Money {
     } else {
       y2 = digits(x7);
     }
-    return y + "$" + Rt.stringOfList(init.data.list.Basic.List_appendTR(groupThousands(digits(Rt.natDiv(n, BigInteger.valueOf(100)))), Rt.cons((int) '.', y2)));
+    return y + "$" + Rt.stringOfList(Rt.append(groupThousands(digits(Rt.natDiv(n, BigInteger.valueOf(100)))), Rt.cons((int) '.', y2)));
   }
 
   /** Lean: `Examples.Money.digitsValue` (Examples/Money.lean:39) */
