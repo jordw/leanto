@@ -8,7 +8,7 @@ export function fnv1a(bytes: readonly bigint[]): bigint {
 
 /** Lean: `Examples.FeatureFlags.bucket` (Examples/FeatureFlags.lean:19) */
 export function bucket(flag: string, userId: string): bigint {
-  return rt.natMod(fnv1a(Array.from(new TextEncoder().encode(flag + ":" + userId), BigInt)), 100n);
+  return rt.natMod(fnv1a(rt.utf8(flag + ":" + userId)), 100n);
 }
 
 /** Lean: `Examples.FeatureFlags.inRollout` (Examples/FeatureFlags.lean:23) */

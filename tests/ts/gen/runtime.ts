@@ -92,10 +92,18 @@ export function splitOn(s: string, sep: string): readonly string[] {
   return sep === "" ? [s] : s.split(sep);
 }
 
+/** `String.toUTF8`: the string's UTF-8 bytes. TextEncoder through globalThis: a host project may
+compile with no DOM or Node types ("types": []); every runtime leanto targets has it. */
+export function utf8(s: string): bigint[] {
+  const E = (globalThis as unknown as { TextEncoder: new () => { encode(s: string): Uint8Array } }).TextEncoder;
+  return Array.from(new E().encode(s), BigInt);
+}
+
 /** `panic!`, `get!`, `xs[i]!` out of range: like Lean, print the message and
 go on with the type's `default`. */
 export function panic<A>(msg: string, d: A): A {
-  console.error(msg);
+  // Through globalThis: a host project may compile without Node's or the DOM's types ("types": []).
+  (globalThis as { console?: { error(m: string): void } }).console?.error(msg);
   return d;
 }
 
@@ -648,7 +656,7 @@ export function optionCodec<A>(a: Codec<A>): Codec<A | null> {
 /** `Except ε α`: `{"ok": v}` or `{"error": e}`. */
 export function exceptCodec<E, A>(e: Codec<E>, a: Codec<A>): Codec<Except<E, A>> {
   return {
-    encode: (v) => "ok" in v ? { ok: a.encode(v.ok) } : { error: e.encode(v.error) },
+    encode: (v): Json => "ok" in v ? { ok: a.encode(v.ok) } : { error: e.encode(v.error) },
     decode: (j, path = "$") => {
       const o = decodeObject(j, path, `{"ok": ...} or {"error": ...}`);
       if (Object.hasOwn(o, "ok")) return { ok: a.decode(o["ok"], keyPath(path, "ok")) };

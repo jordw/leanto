@@ -106,7 +106,7 @@ def members (d : TypeDecl) (name : String) (ind : String) : CM String := do
   | .struct _ _ fs =>
     let enc ← fs.mapM encField
     let dec ← fs.mapM decField
-    return s!"{ind}encode: (v) => ({obj enc}),\n" ++
+    return s!"{ind}encode: (v): rt.Json => ({obj enc}),\n" ++
       s!"{ind}decode: (j, path = \"$\") => \{\n{ind}  const o = rt.decodeObject(j, path, {jsonString s!"a {name} (an object)"});\n" ++
       s!"{ind}  return {obj dec};\n{ind}},\n"
   | .enum _ cs =>
@@ -118,7 +118,7 @@ def members (d : TypeDecl) (name : String) (ind : String) : CM String := do
     let decs ← cs.mapM fun c => do
       return s!"{ind}    case {jsonString c.name}: return {obj (s!"tag: {jsonString c.name}" :: (← c.fields.mapM decField))};\n"
     let tags := ", ".intercalate (cs.map (jsonString ·.name))
-    return s!"{ind}encode: (v) => \{\n{ind}  switch (v.tag) \{\n{String.join encs}{ind}  }\n{ind}},\n" ++
+    return s!"{ind}encode: (v): rt.Json => \{\n{ind}  switch (v.tag) \{\n{String.join encs}{ind}  }\n{ind}},\n" ++
       s!"{ind}decode: (j, path = \"$\") => \{\n{ind}  const o = rt.decodeObject(j, path, {jsonString s!"a {name} (an object with a \"tag\")"});\n" ++
       s!"{ind}  switch (rt.decodeTag(o, path, {jsonString name}, [{tags}])) \{\n{String.join decs}{ind}  }\n{ind}},\n"
 

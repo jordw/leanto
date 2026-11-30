@@ -4,7 +4,7 @@ import type { Std_Legacy_Range } from "../../../Init/Data/Range/Basic.ts";
 
 /** JSON codec of `Std_Legacy_Range` (Lean `Std.Legacy.Range`, docs/design.md §3.5). */
 export const Std_Legacy_RangeCodec: rt.Codec<Std_Legacy_Range> = {
-  encode: (v) => ({ start: rt.natCodec.encode(v.start), stop: rt.natCodec.encode(v.stop), step: rt.natCodec.encode(v.step) }),
+  encode: (v): rt.Json => ({ start: rt.natCodec.encode(v.start), stop: rt.natCodec.encode(v.stop), step: rt.natCodec.encode(v.step) }),
   decode: (j, path = "$") => {
     const o = rt.decodeObject(j, path, "a Std_Legacy_Range (an object)");
     return { start: rt.decodeField(o, path, "start", rt.natCodec), stop: rt.decodeField(o, path, "stop", rt.natCodec), step: rt.decodeField(o, path, "step", rt.natCodec) };

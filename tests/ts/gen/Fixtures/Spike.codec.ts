@@ -5,7 +5,7 @@ import type { Pair, PosNat, Shape } from "../Fixtures/Spike.ts";
 /** JSON codec of `Pair` (Lean `Fixtures.Spike.Pair`, docs/design.md §3.5). */
 export function PairCodec<A>(cA: rt.Codec<A>): rt.Codec<Pair<A>> {
   return {
-    encode: (v) => ({ fst: cA.encode(v.fst), snd: cA.encode(v.snd) }),
+    encode: (v): rt.Json => ({ fst: cA.encode(v.fst), snd: cA.encode(v.snd) }),
     decode: (j, path = "$") => {
       const o = rt.decodeObject(j, path, "a Pair (an object)");
       return { fst: rt.decodeField(o, path, "fst", cA), snd: rt.decodeField(o, path, "snd", cA) };
@@ -15,7 +15,7 @@ export function PairCodec<A>(cA: rt.Codec<A>): rt.Codec<Pair<A>> {
 
 /** JSON codec of `Shape` (Lean `Fixtures.Spike.Shape`, docs/design.md §3.5). */
 export const ShapeCodec: rt.Codec<Shape> = {
-  encode: (v) => {
+  encode: (v): rt.Json => {
     switch (v.tag) {
       case "circle": return { tag: "circle", r: rt.natCodec.encode(v.r) };
       case "rect": return { tag: "rect", w: rt.natCodec.encode(v.w), h: rt.natCodec.encode(v.h) };
@@ -43,7 +43,7 @@ export function decodeShape(j: unknown): Shape {
 
 /** JSON codec of `PosNat` (Lean `Fixtures.Spike.PosNat`, docs/design.md §3.5). */
 export const PosNatCodec: rt.Codec<PosNat> = {
-  encode: (v) => ({ val: rt.natCodec.encode(v.val) }),
+  encode: (v): rt.Json => ({ val: rt.natCodec.encode(v.val) }),
   decode: (j, path = "$") => {
     const o = rt.decodeObject(j, path, "a PosNat (an object)");
     return { val: rt.decodeField(o, path, "val", rt.natCodec) };

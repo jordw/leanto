@@ -270,13 +270,13 @@ export function doubles(double: bigint, double_: bigint): bigint {
 
 /** Lean: `Fixtures.Regress.utf8Sum` (Fixtures/Regress.lean:175) */
 export function utf8Sum(s: string): bigint {
-  const x4 = Array.from(new TextEncoder().encode(s), BigInt);
+  const x4 = rt.utf8(s);
   return x4.reduce((acc: bigint, b: bigint): bigint => acc + b, 0n);
 }
 
 /** Lean: `Fixtures.Regress.utf8Size` (Fixtures/Regress.lean:177) */
 export function utf8Size(s: string): bigint {
-  return BigInt(Array.from(new TextEncoder().encode(s), BigInt).length);
+  return BigInt(rt.utf8(s).length);
 }
 
 /** Lean: `Fixtures.Regress.widths` (Fixtures/Regress.lean:179) */
