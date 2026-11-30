@@ -1,0 +1,42 @@
+# The demo site (demo/, built by demo/build) on GitHub Pages. The pages run
+# the committed generated TypeScript (tests/ts/gen), which bin/test keeps
+# current, so this needs only Node and tsc, not Lean.
+name: pages
+on:
+  push:
+    branches: [main]
+    paths: [demo/**, tests/ts/gen/**, .github/workflows/pages.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm install -g typescript@5.9.3
+      - run: TSC=tsc demo/build _site
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

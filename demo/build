@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# Build the demo site: every page in demo/<name>/page.html, with the
+# generated TypeScript of all examples (tests/ts/gen, compiled to one AMD
+# file by demo/tsconfig.json) and a tiny loader inlined, so each page is a
+# single self-contained file. Usage: demo/build [<out dir>] (default
+# .lake/site). TSC overrides the compiler (default: tsc in the dev image).
+set -euo pipefail
+root="$(cd "$(dirname "$0")/.." && pwd)"
+out="${1:-$root/.lake/site}"
+cd "$root"
+${TSC:-bin/dev tsc} -p demo/tsconfig.json
+python3 - "$root" "$out" <<'PY'
+import sys, os, pathlib, re, html
+root, out = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
+# The site's pages, in nav order: (file name, nav title). Each is
+# demo/<name>/page.html, except the index.
+PAGES = [("index", "All demos"), ("raft", "Raft"), ("paxos", "Paxos"), ("orset", "OR-Set"),
+         ("flags", "Feature flags"), ("money", "Money"), ("validators", "Luhn & IBAN"),
+         ("semver", "Semver")]
+demo = root / "demo"
+loader = (demo / "loader.js").read_text()
+bundle = (root / ".lake/demo/examples.amd.js").read_text()
+common = (demo / "common.css").read_text()
+assert "</script" not in bundle and "</script" not in loader
+out.mkdir(parents=True, exist_ok=True)
+found = {p.parent.name for p in demo.glob("*/page.html")} | ({"index"} if (demo / "index.html").exists() else set())
+missing = {n for n, _ in PAGES} - found
+extra = found - {n for n, _ in PAGES}
+assert not extra, f"pages not listed in demo/build PAGES: {sorted(extra)}"
+# DEMO_PARTIAL=1 builds the pages that exist (while writing a new one).
+assert not missing or os.environ.get("DEMO_PARTIAL"), f"missing pages: {sorted(missing)}"
+
+def nav(current):
+    links = [f'<a class="home" href="index.html">leanto</a>'] + [
+        f'<a href="{n}.html"{" aria-current=page" if n == current else ""}>{t}</a>'
+        for n, t in PAGES[1:]]
+    return '<nav class="sitenav" aria-label="Demos">' + "".join(links) + "</nav>"
+
+def source(m):
+    # /*SRC:path*/ or /*SRC:path:a-b*/ (lines a..b): the file itself, escaped,
+    # so an excerpt on the site is always what is in the repo.
+    path, rng = m.group(1), m.group(2)
+    lines = (root / path).read_text().splitlines()
+    if rng:
+        a, b = map(int, rng.split("-")); lines = lines[a - 1:b]
+    return html.escape("\n".join(lines).strip("\n"))
+
+for name, _ in PAGES:
+    if name in missing: continue
+    src = demo / ("index.html" if name == "index" else f"{name}/page.html")
+    page = src.read_text()
+    page = re.sub(r"/\*SRC:([^:*]+)(?::(\d+-\d+))?\*/", source, page)
+    page = page.replace("<!--NAV-->", nav(name)).replace("/*COMMON*/", common)
+    page = page.replace("/*LOADER*/", loader, 1).replace("/*BUNDLE*/", bundle, 1)
+    if not page.lstrip().lower().startswith("<!doctype"):
+        page = ('<!doctype html>\n<html lang="en">\n<meta charset="utf-8">\n'
+                '<meta name="viewport" content="width=device-width, initial-scale=1">\n' + page)
+    (out / f"{name}.html").write_text(page)
+    print(f"wrote {out / (name + '.html')} ({len(page) // 1024} KB)")
+PY

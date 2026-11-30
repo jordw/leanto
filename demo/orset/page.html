@@ -1,0 +1,193 @@
+<title>OR-Set Replicas · leanto</title>
+<style>
+/*COMMON*/
+.replicas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+@media (max-width: 900px) { .replicas { grid-template-columns: minmax(0, 1fr); } }
+.rhead { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.rname { font-weight: 700; font-size: 1.05rem; }
+.addrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
+.elems { display: flex; flex-wrap: wrap; gap: 6px; min-height: 30px; align-items: center; }
+.el { display: inline-flex; align-items: center; gap: 4px; font-family: var(--font-mono); font-size: 13px;
+      padding: 2px 4px 2px 9px; border-radius: 0; background: color-mix(in srgb, var(--accent) 9%, var(--panel));
+      border: 1px solid color-mix(in srgb, var(--accent) 20%, var(--rule)); }
+.el button { padding: 0 6px; font-size: 12px; line-height: 1.4; border-radius: 0; background: transparent; border-color: transparent; color: var(--muted); }
+.el button:hover { color: var(--bad); border-color: var(--bad); }
+.tags { display: flex; flex-wrap: wrap; gap: 4px; }
+.t { font-family: var(--font-mono); font-size: 11.5px; padding: 1px 6px; border-radius: 0; background: var(--soft); }
+.t.dead { text-decoration: line-through; color: var(--muted); background: transparent; border: 1px dashed var(--rule); }
+.merges { display: flex; flex-wrap: wrap; gap: 6px; }
+.merges button { font-size: 12.5px; padding: 4px 9px; }
+.status { display: flex; flex-wrap: wrap; gap: 6px 22px; align-items: baseline; }
+.status .v { font-family: var(--font-mono); font-weight: 600; }
+.feed { display: grid; gap: 3px; font-family: var(--font-mono); font-size: 12px; color: var(--muted); max-height: 13rem; overflow-y: auto; }
+.feed .ev b { color: var(--ink); font-weight: 500; }
+.story { margin: 0; padding: 10px 12px; border-left: 3px solid var(--accent); background: var(--soft); border-radius: 0 6px 6px 0; }
+.story[hidden] { display: none; }
+.proved .stmt { white-space: pre-wrap; }
+.flash { animation: flash .6s ease-out; }
+@keyframes flash { from { background: color-mix(in srgb, var(--warn) 25%, var(--panel)); } }
+</style>
+
+<div class="wrap">
+  <!--NAV-->
+  <header>
+    <span class="label">leanto demo · generated from <span class="mono">Examples/ORSet.lean</span></span>
+    <h1>OR-Set Replicas</h1>
+    <p class="lede">Three replicas of an observed-remove set, a CRDT. Each replica adds and removes strings on its own and merges other replicas' states whenever you say, in any order. Every add gets a unique tag (replica, counter). A remove tombstones only the adds it has seen, so an add made concurrently elsewhere survives: adds win. Every add, remove, merge and readout on this page is the TypeScript leanto generated from the Lean.</p>
+  </header>
+
+  <section class="panel" aria-label="Status">
+    <div class="status">
+      <span><span class="label">same elements everywhere?</span> <span class="v" id="sameElems">–</span></span>
+      <span><span class="label">same state (tags and tombstones)?</span> <span class="v" id="sameState">–</span></span>
+    </div>
+    <div class="controls">
+      <button id="sync" class="primary">Merge everyone with everyone</button>
+      <button id="addWins">Script: add wins over a concurrent remove</button>
+      <button id="observed">Script: a remove that saw every add</button>
+      <button id="reset">Reset</button>
+    </div>
+    <p class="story" id="story" hidden></p>
+  </section>
+
+  <div class="replicas" id="replicas"></div>
+
+  <div class="grid2">
+    <section class="panel" aria-label="Operations">
+      <span class="label">Operations so far, as Lean <span class="mono">Op</span> values</span>
+      <div class="feed" id="feed"></div>
+    </section>
+    <section class="panel" aria-label="How to read a replica">
+      <span class="label">Reading a replica</span>
+      <p class="note">Elements are <code>State.elements</code>: the adds not tombstoned. Tags show every add the replica has observed, written <code>elem·A0</code> (made by A, A's counter 0); struck-through tags are tombstones (<code>removed</code>). Merging is the union of both sets, which is why the order and repetition of merges never matter.</p>
+    </section>
+  </div>
+
+  <section class="panel proved" aria-label="Proved in Lean">
+    <span class="label">Proved in Lean (<span class="mono">Specs/ORSet.lean</span>, no <span class="mono">sorry</span>) · <span class="mono">Equiv</span> = the same tags in <span class="mono">adds</span> and in <span class="mono">removed</span></span>
+    <ul>
+      <li><span class="tick"></span><span>Merge is commutative, associative and idempotent: replicas that saw the same updates converge.<span class="stmt">/*SRC:Specs/ORSet.lean:35-39*/</span></span></li>
+      <li><span class="tick"></span><span>Add wins over a concurrent remove, whichever way the states are merged (assuming the new tag is fresh).<span class="stmt">/*SRC:Specs/ORSet.lean:54-58*/</span></span></li>
+      <li><span class="tick"></span><span>Observed remove: a removed element stays gone after merging states whose adds of it the remover had seen.<span class="stmt">/*SRC:Specs/ORSet.lean:62-64*/</span></span></li>
+      <li><span class="tick"></span><span>In every execution tags are fresh, so add-wins holds between any two replicas with no assumption.<span class="stmt">/*SRC:Specs/ORSet.lean:81-85*/</span></span></li>
+    </ul>
+  </section>
+
+  <section class="panel" aria-label="Source">
+    <details>
+      <summary>The Lean, and the TypeScript leanto generated from it</summary>
+      <div class="grid2">
+        <div class="field"><span class="label">Examples/ORSet.lean</span><pre>/*SRC:Examples/ORSet.lean:52-77*/</pre></div>
+        <div class="field"><span class="label">generated: Examples/ORSet.ts</span><pre>/*SRC:tests/ts/gen/Examples/ORSet.ts:25-75*/</pre></div>
+      </div>
+    </details>
+  </section>
+
+  <footer class="foot">
+    <span>In CI, 120 seeded runs of 1 to 4 replicas (2,964 adds, removes and merges) are replayed in TypeScript, Ruby, Python, Java, Go and Rust, and every replica ends with the element set Lean computes. The hash sets are host maps that compare <code>(element, tag)</code> keys by value.</span>
+  </footer>
+</div>
+
+<script>/*LOADER*/</script>
+<script>/*BUNDLE*/</script>
+<script>
+(function () {
+  "use strict";
+  const O = amdRequire("Examples/ORSet");
+  const $ = (id) => document.getElementById(id);
+  const NAMES = ["A", "B", "C"];
+  const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  let reps, ops;
+
+  const tagStr = ([e, t]) => `${e}·${NAMES[Number(t.replica)]}${t.counter}`;
+  const tagKey = ([e, t]) => JSON.stringify([e, String(t.replica), String(t.counter)]);
+  const keys = (m) => [...m.keys()];
+
+  function reset() {
+    reps = NAMES.map((_, i) => O.Replica_init(BigInt(i)));
+    ops = [];
+    $("story").hidden = true;
+    render();
+  }
+
+  // Every change goes through the generated functions.
+  function add(i, e) { reps[i] = O.Replica_add(reps[i], e); ops.push(`.add ${i} ${JSON.stringify(e)}`); }
+  function remove(i, e) { reps[i] = O.Replica_remove(reps[i], e); ops.push(`.remove ${i} ${JSON.stringify(e)}`); }
+  function merge(dst, src) { reps[dst] = O.Replica_merge(reps[dst], reps[src].state); ops.push(`.merge ${dst} ${src}`); }
+  function syncAll() { for (let k = 0; k < 2; k++) for (let d = 0; d < 3; d++) for (let s = 0; s < 3; s++) if (d !== s) merge(d, s); }
+
+  function sameSet(a, b) {
+    const x = new Set(keys(a).map(tagKey)), y = new Set(keys(b).map(tagKey));
+    return x.size === y.size && [...x].every((k) => y.has(k));
+  }
+
+  function render(flash) {
+    const box = $("replicas");
+    box.innerHTML = "";
+    reps.forEach((r, i) => {
+      const s = r.state;
+      const elems = keys(O.State_elements(s)).sort();
+      const dead = new Set(keys(s.removed).map(tagKey));
+      const tags = keys(s.adds).sort((a, b) => tagStr(a).localeCompare(tagStr(b)));
+      const p = document.createElement("section");
+      p.className = "panel" + (flash === i ? " flash" : "");
+      p.setAttribute("aria-label", `Replica ${NAMES[i]}`);
+      p.innerHTML = `
+        <div class="rhead"><span class="rname">Replica ${NAMES[i]}</span><span class="mono note">id ${r.id} · clock ${r.clock}</span></div>
+        <form class="addrow"><input aria-label="Element to add at ${NAMES[i]}" placeholder="element" spellcheck="false"><button>Add</button></form>
+        <div><span class="label">elements</span>
+          <div class="elems">${elems.map((e) => `<span class="el">${esc(e)}<button data-rm="${esc(e)}" title="remove ${esc(e)} at ${NAMES[i]}" aria-label="remove ${esc(e)} at ${NAMES[i]}">×</button></span>`).join("") || '<span class="note">empty</span>'}</div></div>
+        <div class="merges"><span class="label" style="align-self:center">merge in</span>${NAMES.map((n, j) => j === i ? "" : `<button data-merge="${j}">← ${n}</button>`).join("")}</div>
+        <div><span class="label">observed adds · struck = tombstone</span>
+          <div class="tags">${tags.map((t) => `<span class="t${dead.has(tagKey(t)) ? " dead" : ""}">${esc(tagStr(t))}</span>`).join("") || '<span class="note">none</span>'}</div></div>`;
+      p.querySelector("form").addEventListener("submit", (ev) => {
+        ev.preventDefault();
+        const inp = p.querySelector("input"), v = inp.value.trim();
+        if (!v) return;
+        add(i, v); render(i);
+        box.children[i].querySelector("input").focus();
+      });
+      p.querySelectorAll("[data-rm]").forEach((b) => b.addEventListener("click", () => { remove(i, b.dataset.rm); render(i); }));
+      p.querySelectorAll("[data-merge]").forEach((b) => b.addEventListener("click", () => { merge(i, Number(b.dataset.merge)); render(i); }));
+      box.appendChild(p);
+    });
+    const els = reps.map((r) => keys(O.State_elements(r.state)).sort().join("\u0000"));
+    const sameE = els.every((e) => e === els[0]);
+    const sameS = reps.every((r) => sameSet(r.state.adds, reps[0].state.adds) && sameSet(r.state.removed, reps[0].state.removed));
+    $("sameElems").innerHTML = sameE ? '<span class="yes">yes</span>' : '<span class="no">no</span>';
+    $("sameState").innerHTML = sameS ? '<span class="yes">yes, converged</span>' : '<span class="no">no</span>';
+    $("feed").innerHTML = ops.length
+      ? ops.map((o, k) => `<div class="ev">${k + 1}. <b>${esc(o)}</b></div>`).join("")
+      : '<div class="ev">none yet: add something at a replica</div>';
+    $("feed").scrollTop = 1e9;
+  }
+
+  function story(html) { $("story").innerHTML = html; $("story").hidden = false; }
+
+  $("sync").addEventListener("click", () => { syncAll(); render(); });
+  $("reset").addEventListener("click", reset);
+
+  $("addWins").addEventListener("click", () => {
+    reset();
+    add(0, "milk"); syncAll();
+    // concurrently: A adds milk again (a fresh tag B has not seen), B removes milk
+    add(0, "milk"); remove(1, "milk");
+    const before = O.State_contains(reps[1].state, "milk");
+    merge(1, 0); merge(0, 1);
+    const after = [0, 1].map((i) => O.State_contains(reps[i].state, "milk"));
+    render();
+    story(`Everyone had <code>milk·A0</code>. Then, without hearing from each other, A added <code>milk</code> again (tag <code>milk·A1</code>) and B removed <code>milk</code>, which tombstoned only <code>milk·A0</code>, the add B had seen (B alone: contains milk = <b>${before}</b>). After A and B merge both ways, <code>milk·A1</code> has no tombstone, so both contain milk: <b>${after.join(", ")}</b>. The add won. C has not merged yet; press “Merge everyone” to converge.`);
+  });
+
+  $("observed").addEventListener("click", () => {
+    reset();
+    add(0, "eggs"); add(2, "eggs"); add(1, "tea"); syncAll();
+    remove(1, "eggs"); syncAll();
+    const gone = reps.map((r) => O.State_contains(r.state, "eggs"));
+    render();
+    story(`A and C each added <code>eggs</code>; everyone merged, so B had seen both adds when it removed <code>eggs</code>. Both tags are tombstoned, and after merging everyone, no replica contains eggs: <b>${gone.join(", ")}</b>. A remove deletes exactly the adds it observed.`);
+  });
+
+  reset();
+})();
+</script>

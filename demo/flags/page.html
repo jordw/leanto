@@ -1,0 +1,168 @@
+<title>Rollout Buckets · leanto</title>
+<style>
+/*COMMON*/
+.buckets { display: grid; grid-template-columns: repeat(20, minmax(0, 1fr)); gap: 3px; }
+.b { aspect-ratio: 1; border-radius: 0; background: var(--soft); border: 1px solid var(--rule); position: relative;
+     display: grid; place-items: center; font-family: var(--font-mono); font-size: 9px; color: var(--muted); transition: background .15s; }
+.b.in { background: color-mix(in srgb, var(--accent) 11%, var(--panel)); border-color: color-mix(in srgb, var(--accent) 22%, var(--rule)); }
+.b.me { outline: 2px solid var(--warn); outline-offset: 1px; color: var(--ink); font-weight: 600; }
+.b .n { position: absolute; inset: auto 0 1px 0; text-align: center; font-size: 8px; }
+@media (max-width: 560px) { .buckets { grid-template-columns: repeat(10, minmax(0, 1fr)); } .b .n { display: none; } }
+.slider { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; }
+.slider input { width: 100%; padding: 0; accent-color: var(--accent); }
+.big { font-family: var(--font-mono); font-size: 28px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.stats { display: flex; flex-wrap: wrap; gap: 6px 22px; }
+.stat { display: grid; }
+.stat .v { font-family: var(--font-mono); font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.added { color: var(--accent); }
+.users { display: flex; flex-wrap: wrap; gap: 4px; max-height: 9.5rem; overflow-y: auto; }
+.u { font-family: var(--font-mono); font-size: 11.5px; padding: 1px 6px; border-radius: 0; background: var(--soft); }
+.u.new { background: color-mix(in srgb, var(--accent) 12%, var(--panel)); }
+</style>
+
+<div class="wrap">
+  <!--NAV-->
+  <header>
+    <span class="label">leanto demo · generated from <span class="mono">Examples/FeatureFlags.lean</span></span>
+    <h1>Rollout Buckets</h1>
+    <p class="lede">A percentage rollout puts each user in one of 100 buckets by hashing <code>flag:userId</code> with 32-bit FNV-1a, and admits the buckets below the percentage. Every bucket and every yes/no on this page comes from the TypeScript leanto generated from the Lean. The same Lean also generates Ruby, Python, Java, Go and Rust that put every user in the same bucket.</p>
+  </header>
+
+  <div class="grid2">
+    <section class="panel" aria-label="Look up a user">
+      <span class="label">Look up a user</span>
+      <div class="grid2" style="gap:10px">
+        <label class="field">Flag <input id="flag" class="wide" value="new-checkout" spellcheck="false"></label>
+        <label class="field">User id <input id="user" class="wide" value="user-42" spellcheck="false"></label>
+      </div>
+      <div class="stats">
+        <div class="stat"><span class="label">bucket</span><span class="big" id="myBucket">–</span></div>
+        <div class="stat"><span class="label">fnv1a</span><span class="v" id="myHash">–</span></div>
+        <div class="stat"><span class="label">in rollout?</span><span class="v" id="myIn">–</span></div>
+      </div>
+      <p class="note"><code>bucket flag userId = fnv1a (flag ++ ":" ++ userId).toUTF8 % 100</code>. Try a user id with an emoji or accents: the hash runs over the UTF-8 bytes, exactly as Lean's <code>String.toUTF8</code> produces them.</p>
+    </section>
+
+    <section class="panel" aria-label="Rollout percentage">
+      <span class="label">Rollout percentage</span>
+      <div class="slider">
+        <span class="mono">0%</span>
+        <input id="pct" type="range" min="0" max="100" value="25" aria-label="Rollout percentage">
+        <span class="big" id="pctOut" style="font-size:22px">25%</span>
+      </div>
+      <div class="stats">
+        <div class="stat"><span class="label">sample users in rollout</span><span class="v" id="inCount">–</span></div>
+        <div class="stat"><span class="label">added by last change</span><span class="v added" id="addedCount">–</span></div>
+        <div class="stat"><span class="label">removed by raising it</span><span class="v" id="removedCount">0</span></div>
+      </div>
+      <p class="note">The sample is 1,000 users, <code>user-1</code> to <code>user-1000</code>, bucketed for the flag above. Raising the percentage only ever adds users: that is proved (below), so "removed by raising it" stays at 0.</p>
+    </section>
+  </div>
+
+  <section class="panel" aria-label="Buckets">
+    <span class="label">The 100 buckets · shaded = admitted at this percentage · small number = sample users in the bucket · outlined = the user you looked up</span>
+    <div class="buckets" id="buckets"></div>
+  </section>
+
+  <section class="panel" aria-label="Users just admitted">
+    <span class="label" id="newLabel">Sample users in the rollout</span>
+    <div class="users" id="users"></div>
+  </section>
+
+  <section class="panel proved" aria-label="Proved in Lean">
+    <span class="label">Proved in Lean (<span class="mono">Specs/FeatureFlags.lean</span>, no <span class="mono">sorry</span>)</span>
+    <ul>
+      <li><span class="tick"></span><span>Every bucket is one of 0…99.<span class="stmt">∀ flag userId, bucket flag userId &lt; 100</span></span></li>
+      <li><span class="tick"></span><span>Raising a rollout's percentage only adds users.<span class="stmt">∀ flag userId p q, p ≤ q → inRollout flag userId p = true → inRollout flag userId q = true</span></span></li>
+      <li><span class="tick"></span><span>A 0% rollout admits nobody.<span class="stmt">∀ flag userId, inRollout flag userId 0 = false</span></span></li>
+      <li><span class="tick"></span><span>A rollout of 100% or more admits everybody.<span class="stmt">∀ flag userId p, 100 ≤ p → inRollout flag userId p = true</span></span></li>
+    </ul>
+  </section>
+
+  <section class="panel" aria-label="Source">
+    <details open>
+      <summary>The Lean, and the TypeScript leanto generated from it</summary>
+      <div class="grid2">
+        <div class="field"><span class="label">Examples/FeatureFlags.lean</span><pre>/*SRC:Examples/FeatureFlags.lean:13-25*/</pre></div>
+        <div class="field"><span class="label">generated: Examples/FeatureFlags.ts</span><pre>/*SRC:tests/ts/gen/Examples/FeatureFlags.ts*/</pre></div>
+      </div>
+    </details>
+  </section>
+
+  <footer class="foot">
+    <span>In CI, all six generated languages put 1,326 flag/user pairs (ASCII, empty strings, every UTF-8 length) in the buckets Lean computes itself.</span>
+  </footer>
+</div>
+
+<script>/*LOADER*/</script>
+<script>/*BUNDLE*/</script>
+<script>
+(function () {
+  "use strict";
+  const F = amdRequire("Examples/FeatureFlags");
+  const $ = (id) => document.getElementById(id);
+  const SAMPLE = Array.from({ length: 1000 }, (_, i) => `user-${i + 1}`);
+  let lastPct = Number($("pct").value), lastIn = new Set(), sampleBuckets = [];
+
+  const cells = [];
+  for (let i = 0; i < 100; i++) {
+    const c = document.createElement("div");
+    c.className = "b"; c.title = `bucket ${i}`;
+    c.innerHTML = `${i}<span class="n"></span>`;
+    $("buckets").appendChild(c); cells.push(c);
+  }
+
+  function bucketSample() {
+    const flag = $("flag").value;
+    // Every bucket is computed by the generated `bucket`.
+    sampleBuckets = SAMPLE.map((u) => Number(F.bucket(flag, u)));
+    const counts = new Array(100).fill(0);
+    for (const b of sampleBuckets) counts[b]++;
+    cells.forEach((c, i) => { c.querySelector(".n").textContent = counts[i] || ""; });
+  }
+
+  function lookup() {
+    const flag = $("flag").value, user = $("user").value;
+    const pct = BigInt($("pct").value);
+    const bytes = Array.from(new TextEncoder().encode(`${flag}:${user}`), BigInt);
+    const h = F.fnv1a(bytes);
+    const b = F.bucket(flag, user);
+    $("myBucket").textContent = String(b);
+    $("myHash").textContent = "0x" + h.toString(16).padStart(8, "0");
+    const yes = F.inRollout(flag, user, pct);
+    $("myIn").innerHTML = yes ? '<span class="yes">yes</span>' : '<span class="no">no</span>';
+    cells.forEach((c, i) => c.classList.toggle("me", i === Number(b)));
+  }
+
+  function rollout(fromFlagChange) {
+    const pctN = Number($("pct").value), pct = BigInt(pctN), flag = $("flag").value;
+    $("pctOut").textContent = `${pctN}%`;
+    cells.forEach((c, i) => c.classList.toggle("in", i < pctN));
+    const now = new Set(SAMPLE.filter((u) => F.inRollout(flag, u, pct)));
+    $("inCount").textContent = now.size.toLocaleString();
+    const added = [...now].filter((u) => !lastIn.has(u));
+    const removed = [...lastIn].filter((u) => !now.has(u));
+    if (!fromFlagChange) {
+      $("addedCount").textContent = pctN >= lastPct ? `+${added.length}` : `−${removed.length}`;
+      // monotonicity, observed: raising p never removes anyone
+      if (pctN > lastPct) $("removedCount").textContent = String(removed.length);
+    } else {
+      $("addedCount").textContent = "–";
+    }
+    const fresh = new Set(fromFlagChange ? [] : added);
+    const shown = [...now].sort((a, b) => Number(a.slice(5)) - Number(b.slice(5)));
+    $("newLabel").textContent = fresh.size
+      ? `Sample users in the rollout · highlighted = admitted by the last change (${fresh.size})`
+      : "Sample users in the rollout";
+    $("users").innerHTML = shown.map((u) => `<span class="u${fresh.has(u) ? " new" : ""}">${u}</span>`).join("") ||
+      '<span class="note">Nobody: a 0% rollout admits no one.</span>';
+    lastIn = now; lastPct = pctN;
+    lookup();
+  }
+
+  $("pct").addEventListener("input", () => rollout(false));
+  $("user").addEventListener("input", lookup);
+  $("flag").addEventListener("input", () => { bucketSample(); lastIn = new Set(); rollout(true); });
+  bucketSample(); lastIn = new Set(); rollout(true);
+})();
+</script>

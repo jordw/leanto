@@ -115,6 +115,12 @@ dev node --test "tests/ts/*.test.ts"
 echo "== ts import styles (tests/imports/run.sh)"
 dev sh tests/imports/run.sh "$rel"
 
+echo "== demo site (demo/build: the generated TS compiles into every page)"
+demo/build "$tmp/site" > /dev/null
+if grep -l -e '/\*SRC:' -e '<!--NAV-->' -e '/\*COMMON\*/' -e '/\*BUNDLE\*/' "$tmp"/site/*.html; then
+  echo "demo pages with unreplaced placeholders (above)" >&2; exit 1
+fi
+
 echo "== ruby -wc"
 # `ruby -wc` exits 0 on warnings: fail on any output on stderr
 dev sh -c 'status=0; for f in $(find "$1" -name "*.rb" | sort); do
