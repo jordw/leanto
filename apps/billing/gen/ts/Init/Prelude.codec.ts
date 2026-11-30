@@ -5,7 +5,7 @@ import type { Inhabited } from "../Init/Prelude.ts";
 /** JSON codec of `Inhabited` (Lean `Inhabited`, docs/design.md §3.5). */
 export function InhabitedCodec<A>(cA: rt.Codec<A>): rt.Codec<Inhabited<A>> {
   return {
-    encode: (v) => ({ default: cA.encode(v.default) }),
+    encode: (v): rt.Json => ({ default: cA.encode(v.default) }),
     decode: (j, path = "$") => {
       const o = rt.decodeObject(j, path, "a Inhabited (an object)");
       return { default: rt.decodeField(o, path, "default", cA) };
