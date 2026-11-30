@@ -5,6 +5,8 @@ import init.Prelude;
 import init.data.ord.Basic;
 import java.math.BigInteger;
 import java.util.List;
+import leanto.rt.Codec;
+import leanto.rt.Codecs;
 import leanto.rt.Pair;
 import leanto.rt.Rt;
 
@@ -13,7 +15,30 @@ public final class Classes {
   private Classes() {}
 
   /** Lean: `Fixtures.Classes.Money` */
-  public record Money(BigInteger cents) {}
+  public record Money(BigInteger cents) {
+    /** JSON codec of `Money` (Lean `Fixtures.Classes.Money`, docs/design.md §3.5). */
+    public static final Codec<Classes.Money> CODEC = Codec.of(
+        (v, out) -> {
+          out.append('{');
+          Codecs.key(out, "cents");
+          Codecs.NAT.encodeInto(v.cents(), out);
+          out.append('}');
+        },
+        (j, path) -> {
+          var o = Codecs.decodeObject(j, path, "a Money (an object)");
+          return new Classes.Money(Codecs.decodeField(o, path, "cents", Codecs.NAT));
+        });
+
+    /** This value as JSON text (docs/design.md §3.5). */
+    public String toJson() {
+      return CODEC.encode(this);
+    }
+
+    /** A value from JSON text; throws `DecodeError` naming the JSON path of the first malformed value. */
+    public static Classes.Money fromJson(String text) {
+      return CODEC.decode(text);
+    }
+  }
 
   /** Lean: `Fixtures.Classes.instBEqMoney` (Fixtures/Classes.lean:10) */
   public static Prelude.BEq<Money> instBEqMoney() {

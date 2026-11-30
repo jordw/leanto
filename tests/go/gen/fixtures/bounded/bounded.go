@@ -15,6 +15,25 @@ type Lease struct {
 	LeaseMs   uint64
 }
 
+// LeaseCodec is the JSON codec of Lease (Lean `Fixtures.Bounded.Lease`, docs/design.md §3.5).
+func LeaseCodec() rt.Codec[Lease] {
+	return rt.Codec[Lease]{
+		Enc: func(v Lease, out *[]byte) {
+			*out = append(*out, '{')
+			rt.JSONKey(out, "leaseFrom")
+			rt.I53Codec().Enc(v.LeaseFrom, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "leaseMs")
+			rt.N53Codec().Enc(v.LeaseMs, out)
+			*out = append(*out, '}')
+		},
+		Dec: func(j rt.JSON, path string) Lease {
+			o := rt.DecodeObject(j, path, "a Lease (an object)")
+			return Lease{LeaseFrom: rt.DecodeField(o, path, "leaseFrom", rt.I53Codec()), LeaseMs: rt.DecodeField(o, path, "leaseMs", rt.N53Codec())}
+		},
+	}
+}
+
 // LeaseEndsAt is Lean's `Fixtures.Bounded.Lease.endsAt` (Fixtures/Bounded.lean:17).
 func LeaseEndsAt(l Lease) int64 {
 	return rt.AddI53(l.LeaseFrom, int64(l.LeaseMs))

@@ -4,6 +4,8 @@ package fixtures;
 import java.math.BigInteger;
 import java.util.List;
 import java.util.function.Function;
+import leanto.rt.Codec;
+import leanto.rt.Codecs;
 import leanto.rt.Rt;
 
 /** Lean module `Fixtures.Spike`. */
@@ -11,17 +13,110 @@ public final class Spike {
   private Spike() {}
 
   /** Lean: `Fixtures.Spike.Pair` */
-  public record Pair<A>(A fst, A snd) {}
+  public record Pair<A>(A fst, A snd) {
+    /** JSON codec of `Pair` (Lean `Fixtures.Spike.Pair`, docs/design.md §3.5). */
+    public static <A> Codec<Spike.Pair<A>> codec(Codec<A> cA) {
+      return Codec.of(
+        (v, out) -> {
+          out.append('{');
+          Codecs.key(out, "fst");
+          cA.encodeInto(v.fst(), out);
+          out.append(',');
+          Codecs.key(out, "snd");
+          cA.encodeInto(v.snd(), out);
+          out.append('}');
+        },
+        (j, path) -> {
+          var o = Codecs.decodeObject(j, path, "a Pair (an object)");
+          return new Spike.Pair<A>(Codecs.decodeField(o, path, "fst", cA), Codecs.decodeField(o, path, "snd", cA));
+        });
+    }
+  }
 
   /** Lean: `Fixtures.Spike.Shape` */
   public sealed interface Shape {
     record Circle(BigInteger r) implements Shape {}
     record Rect(BigInteger w, BigInteger h) implements Shape {}
     record Empty() implements Shape {}
+
+    /** JSON codec of `Shape` (Lean `Fixtures.Spike.Shape`, docs/design.md §3.5). */
+    public static final Codec<Spike.Shape> CODEC = Codec.of(
+        (v, out) -> {
+          switch (v) {
+            case Spike.Shape.Circle c -> {
+              out.append('{');
+              Codecs.key(out, "tag");
+              Codecs.str(out, "circle");
+              out.append(',');
+              Codecs.key(out, "r");
+              Codecs.NAT.encodeInto(c.r(), out);
+              out.append('}');
+            }
+            case Spike.Shape.Rect c -> {
+              out.append('{');
+              Codecs.key(out, "tag");
+              Codecs.str(out, "rect");
+              out.append(',');
+              Codecs.key(out, "w");
+              Codecs.NAT.encodeInto(c.w(), out);
+              out.append(',');
+              Codecs.key(out, "h");
+              Codecs.NAT.encodeInto(c.h(), out);
+              out.append('}');
+            }
+            case Spike.Shape.Empty c -> {
+              out.append('{');
+              Codecs.key(out, "tag");
+              Codecs.str(out, "empty");
+              out.append('}');
+            }
+          }
+        },
+        (j, path) -> {
+          var o = Codecs.decodeObject(j, path, "a Shape (an object with a \"tag\")");
+          return switch (Codecs.decodeTag(o, path, "Shape", "circle", "rect", "empty")) {
+            case 0 -> new Spike.Shape.Circle(Codecs.decodeField(o, path, "r", Codecs.NAT));
+            case 1 -> new Spike.Shape.Rect(Codecs.decodeField(o, path, "w", Codecs.NAT), Codecs.decodeField(o, path, "h", Codecs.NAT));
+            default -> new Spike.Shape.Empty();
+          };
+        });
+
+    /** This value as JSON text (docs/design.md §3.5). */
+    default String toJson() {
+      return CODEC.encode(this);
+    }
+
+    /** A value from JSON text; throws `DecodeError` naming the JSON path of the first malformed value. */
+    public static Spike.Shape fromJson(String text) {
+      return CODEC.decode(text);
+    }
   }
 
   /** Lean: `Fixtures.Spike.PosNat` */
-  public record PosNat(BigInteger val) {}
+  public record PosNat(BigInteger val) {
+    /** JSON codec of `PosNat` (Lean `Fixtures.Spike.PosNat`, docs/design.md §3.5). */
+    public static final Codec<Spike.PosNat> CODEC = Codec.of(
+        (v, out) -> {
+          out.append('{');
+          Codecs.key(out, "val");
+          Codecs.NAT.encodeInto(v.val(), out);
+          out.append('}');
+        },
+        (j, path) -> {
+          var o = Codecs.decodeObject(j, path, "a PosNat (an object)");
+          return new Spike.PosNat(Codecs.decodeField(o, path, "val", Codecs.NAT));
+        });
+
+    /** This value as JSON text (docs/design.md §3.5). */
+    public String toJson() {
+      return CODEC.encode(this);
+    }
+
+    /** A value from JSON text; throws `DecodeError` naming the JSON path of the first malformed value. */
+    public static Spike.PosNat fromJson(String text) {
+      return CODEC.decode(text);
+    }
+  }
 
   /** Lean: `Fixtures.Spike.firstOr` (Fixtures/Spike.lean:7) */
   public static <A> A firstOr(List<A> xs, A d) {

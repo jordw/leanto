@@ -20,6 +20,25 @@ type Entry struct {
 	Cmd  string
 }
 
+// EntryCodec is the JSON codec of Entry (Lean `Examples.Raft.Entry`, docs/design.md §3.5).
+func EntryCodec() rt.Codec[Entry] {
+	return rt.Codec[Entry]{
+		Enc: func(v Entry, out *[]byte) {
+			*out = append(*out, '{')
+			rt.JSONKey(out, "term")
+			rt.NatCodec().Enc(v.Term, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "cmd")
+			rt.StringCodec().Enc(v.Cmd, out)
+			*out = append(*out, '}')
+		},
+		Dec: func(j rt.JSON, path string) Entry {
+			o := rt.DecodeObject(j, path, "a Entry (an object)")
+			return Entry{Term: rt.DecodeField(o, path, "term", rt.NatCodec()), Cmd: rt.DecodeField(o, path, "cmd", rt.StringCodec())}
+		},
+	}
+}
+
 // Msg is Lean's `Examples.Raft.Msg`.
 // It is one of the structs below, which implement it.
 type Msg interface {
@@ -63,11 +82,107 @@ type MsgAppendReply struct {
 
 func (MsgAppendReply) isMsg() {}
 
+// MsgCodec is the JSON codec of Msg (Lean `Examples.Raft.Msg`, docs/design.md §3.5).
+func MsgCodec() rt.Codec[Msg] {
+	return rt.Codec[Msg]{
+		Enc: func(v Msg, out *[]byte) {
+			switch c := v.(type) {
+			case MsgRequestVote:
+				rt.JSONTag(out, "requestVote")
+				*out = append(*out, ',')
+				rt.JSONKey(out, "term")
+				rt.NatCodec().Enc(c.Term, out)
+				*out = append(*out, ',')
+				rt.JSONKey(out, "lastIndex")
+				rt.NatCodec().Enc(c.LastIndex, out)
+				*out = append(*out, ',')
+				rt.JSONKey(out, "lastTerm")
+				rt.NatCodec().Enc(c.LastTerm, out)
+				*out = append(*out, '}')
+			case MsgVote:
+				rt.JSONTag(out, "vote")
+				*out = append(*out, ',')
+				rt.JSONKey(out, "term")
+				rt.NatCodec().Enc(c.Term, out)
+				*out = append(*out, ',')
+				rt.JSONKey(out, "granted")
+				rt.BoolCodec().Enc(c.Granted, out)
+				*out = append(*out, '}')
+			case MsgAppendEntries:
+				rt.JSONTag(out, "appendEntries")
+				*out = append(*out, ',')
+				rt.JSONKey(out, "term")
+				rt.NatCodec().Enc(c.Term, out)
+				*out = append(*out, ',')
+				rt.JSONKey(out, "prevIndex")
+				rt.NatCodec().Enc(c.PrevIndex, out)
+				*out = append(*out, ',')
+				rt.JSONKey(out, "prevTerm")
+				rt.NatCodec().Enc(c.PrevTerm, out)
+				*out = append(*out, ',')
+				rt.JSONKey(out, "entries")
+				rt.ListCodec(EntryCodec()).Enc(c.Entries, out)
+				*out = append(*out, ',')
+				rt.JSONKey(out, "commit")
+				rt.NatCodec().Enc(c.Commit, out)
+				*out = append(*out, '}')
+			case MsgAppendReply:
+				rt.JSONTag(out, "appendReply")
+				*out = append(*out, ',')
+				rt.JSONKey(out, "term")
+				rt.NatCodec().Enc(c.Term, out)
+				*out = append(*out, ',')
+				rt.JSONKey(out, "success")
+				rt.BoolCodec().Enc(c.Success, out)
+				*out = append(*out, ',')
+				rt.JSONKey(out, "index")
+				rt.NatCodec().Enc(c.Index, out)
+				*out = append(*out, '}')
+			}
+		},
+		Dec: func(j rt.JSON, path string) Msg {
+			o := rt.DecodeObject(j, path, "a Msg (an object with a \"tag\")")
+			switch rt.DecodeTag(o, path, "Msg", "requestVote", "vote", "appendEntries", "appendReply") {
+			case 0:
+				return MsgRequestVote{Term: rt.DecodeField(o, path, "term", rt.NatCodec()), LastIndex: rt.DecodeField(o, path, "lastIndex", rt.NatCodec()), LastTerm: rt.DecodeField(o, path, "lastTerm", rt.NatCodec())}
+			case 1:
+				return MsgVote{Term: rt.DecodeField(o, path, "term", rt.NatCodec()), Granted: rt.DecodeField(o, path, "granted", rt.BoolCodec())}
+			case 2:
+				return MsgAppendEntries{Term: rt.DecodeField(o, path, "term", rt.NatCodec()), PrevIndex: rt.DecodeField(o, path, "prevIndex", rt.NatCodec()), PrevTerm: rt.DecodeField(o, path, "prevTerm", rt.NatCodec()), Entries: rt.DecodeField(o, path, "entries", rt.ListCodec(EntryCodec())), Commit: rt.DecodeField(o, path, "commit", rt.NatCodec())}
+			default:
+				return MsgAppendReply{Term: rt.DecodeField(o, path, "term", rt.NatCodec()), Success: rt.DecodeField(o, path, "success", rt.BoolCodec()), Index: rt.DecodeField(o, path, "index", rt.NatCodec())}
+			}
+		},
+	}
+}
+
 // Packet is Lean's `Examples.Raft.Packet`.
 type Packet struct {
 	Src rt.Nat
 	Dst rt.Nat
 	Msg Msg
+}
+
+// PacketCodec is the JSON codec of Packet (Lean `Examples.Raft.Packet`, docs/design.md §3.5).
+func PacketCodec() rt.Codec[Packet] {
+	return rt.Codec[Packet]{
+		Enc: func(v Packet, out *[]byte) {
+			*out = append(*out, '{')
+			rt.JSONKey(out, "src")
+			rt.NatCodec().Enc(v.Src, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "dst")
+			rt.NatCodec().Enc(v.Dst, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "msg")
+			MsgCodec().Enc(v.Msg, out)
+			*out = append(*out, '}')
+		},
+		Dec: func(j rt.JSON, path string) Packet {
+			o := rt.DecodeObject(j, path, "a Packet (an object)")
+			return Packet{Src: rt.DecodeField(o, path, "src", rt.NatCodec()), Dst: rt.DecodeField(o, path, "dst", rt.NatCodec()), Msg: rt.DecodeField(o, path, "msg", MsgCodec())}
+		},
+	}
 }
 
 // Role is Lean's `Examples.Raft.Role`.
@@ -78,6 +193,18 @@ const (
 	RoleCandidate Role = "candidate"
 	RoleLeader    Role = "leader"
 )
+
+// RoleCodec is the JSON codec of Role (Lean `Examples.Raft.Role`, docs/design.md §3.5).
+func RoleCodec() rt.Codec[Role] {
+	return rt.Codec[Role]{
+		Enc: func(v Role, out *[]byte) {
+			rt.JSONStr(out, string(v))
+		},
+		Dec: func(j rt.JSON, path string) Role {
+			return []Role{RoleFollower, RoleCandidate, RoleLeader}[rt.DecodeEnum(j, path, "Role", "follower", "candidate", "leader")]
+		},
+	}
+}
 
 // Node is Lean's `Examples.Raft.Node`.
 type Node struct {
@@ -93,6 +220,55 @@ type Node struct {
 	Votes       []rt.Nat
 	NextIndex   rt.HashMap[rt.Nat, rt.Nat]
 	MatchIndex  rt.HashMap[rt.Nat, rt.Nat]
+}
+
+// NodeCodec is the JSON codec of Node (Lean `Examples.Raft.Node`, docs/design.md §3.5).
+func NodeCodec() rt.Codec[Node] {
+	return rt.Codec[Node]{
+		Enc: func(v Node, out *[]byte) {
+			*out = append(*out, '{')
+			rt.JSONKey(out, "id")
+			rt.NatCodec().Enc(v.ID, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "peers")
+			rt.ListCodec(rt.NatCodec()).Enc(v.Peers, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "currentTerm")
+			rt.NatCodec().Enc(v.CurrentTerm, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "votedFor")
+			rt.OptionCodec(rt.NatCodec()).Enc(v.VotedFor, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "log")
+			rt.ListCodec(EntryCodec()).Enc(v.Log, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "role")
+			RoleCodec().Enc(v.Role, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "commitIndex")
+			rt.NatCodec().Enc(v.CommitIndex, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "leader")
+			rt.OptionCodec(rt.NatCodec()).Enc(v.Leader, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "heard")
+			rt.BoolCodec().Enc(v.Heard, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "votes")
+			rt.ListCodec(rt.NatCodec()).Enc(v.Votes, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "nextIndex")
+			rt.MapCodec(rt.NatCodec(), rt.NatCodec()).Enc(v.NextIndex, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "matchIndex")
+			rt.MapCodec(rt.NatCodec(), rt.NatCodec()).Enc(v.MatchIndex, out)
+			*out = append(*out, '}')
+		},
+		Dec: func(j rt.JSON, path string) Node {
+			o := rt.DecodeObject(j, path, "a Node (an object)")
+			return Node{ID: rt.DecodeField(o, path, "id", rt.NatCodec()), Peers: rt.DecodeField(o, path, "peers", rt.ListCodec(rt.NatCodec())), CurrentTerm: rt.DecodeField(o, path, "currentTerm", rt.NatCodec()), VotedFor: rt.DecodeField(o, path, "votedFor", rt.OptionCodec(rt.NatCodec())), Log: rt.DecodeField(o, path, "log", rt.ListCodec(EntryCodec())), Role: rt.DecodeField(o, path, "role", RoleCodec()), CommitIndex: rt.DecodeField(o, path, "commitIndex", rt.NatCodec()), Leader: rt.DecodeField(o, path, "leader", rt.OptionCodec(rt.NatCodec())), Heard: rt.DecodeField(o, path, "heard", rt.BoolCodec()), Votes: rt.DecodeField(o, path, "votes", rt.ListCodec(rt.NatCodec())), NextIndex: rt.DecodeField(o, path, "nextIndex", rt.MapCodec(rt.NatCodec(), rt.NatCodec())), MatchIndex: rt.DecodeField(o, path, "matchIndex", rt.MapCodec(rt.NatCodec(), rt.NatCodec()))}
+		},
+	}
 }
 
 // Event is Lean's `Examples.Raft.Event`.
@@ -125,6 +301,47 @@ type EventRecv struct {
 
 func (EventRecv) isEvent() {}
 
+// EventCodec is the JSON codec of Event (Lean `Examples.Raft.Event`, docs/design.md §3.5).
+func EventCodec() rt.Codec[Event] {
+	return rt.Codec[Event]{
+		Enc: func(v Event, out *[]byte) {
+			switch c := v.(type) {
+			case EventElectionTimeout:
+				rt.JSONTag(out, "electionTimeout")
+				*out = append(*out, '}')
+			case EventHeartbeat:
+				rt.JSONTag(out, "heartbeat")
+				*out = append(*out, '}')
+			case EventClientRequest:
+				rt.JSONTag(out, "clientRequest")
+				*out = append(*out, ',')
+				rt.JSONKey(out, "cmd")
+				rt.StringCodec().Enc(c.Cmd, out)
+				*out = append(*out, '}')
+			case EventRecv:
+				rt.JSONTag(out, "recv")
+				*out = append(*out, ',')
+				rt.JSONKey(out, "p")
+				PacketCodec().Enc(c.P, out)
+				*out = append(*out, '}')
+			}
+		},
+		Dec: func(j rt.JSON, path string) Event {
+			o := rt.DecodeObject(j, path, "a Event (an object with a \"tag\")")
+			switch rt.DecodeTag(o, path, "Event", "electionTimeout", "heartbeat", "clientRequest", "recv") {
+			case 0:
+				return EventElectionTimeout{}
+			case 1:
+				return EventHeartbeat{}
+			case 2:
+				return EventClientRequest{Cmd: rt.DecodeField(o, path, "cmd", rt.StringCodec())}
+			default:
+				return EventRecv{P: rt.DecodeField(o, path, "p", PacketCodec())}
+			}
+		},
+	}
+}
+
 // Config is Lean's `Examples.Raft.Config`.
 type Config struct {
 	Size         rt.Nat
@@ -135,6 +352,43 @@ type Config struct {
 	PartitionPct rt.Nat
 	DropPct      rt.Nat
 	DupPct       rt.Nat
+}
+
+// ConfigCodec is the JSON codec of Config (Lean `Examples.Raft.Config`, docs/design.md §3.5).
+func ConfigCodec() rt.Codec[Config] {
+	return rt.Codec[Config]{
+		Enc: func(v Config, out *[]byte) {
+			*out = append(*out, '{')
+			rt.JSONKey(out, "size")
+			rt.NatCodec().Enc(v.Size, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "timeoutPct")
+			rt.NatCodec().Enc(v.TimeoutPct, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "heartbeatPct")
+			rt.NatCodec().Enc(v.HeartbeatPct, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "clientPct")
+			rt.NatCodec().Enc(v.ClientPct, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "crashPct")
+			rt.NatCodec().Enc(v.CrashPct, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "partitionPct")
+			rt.NatCodec().Enc(v.PartitionPct, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "dropPct")
+			rt.NatCodec().Enc(v.DropPct, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "dupPct")
+			rt.NatCodec().Enc(v.DupPct, out)
+			*out = append(*out, '}')
+		},
+		Dec: func(j rt.JSON, path string) Config {
+			o := rt.DecodeObject(j, path, "a Config (an object)")
+			return Config{Size: rt.DecodeField(o, path, "size", rt.NatCodec()), TimeoutPct: rt.DecodeField(o, path, "timeoutPct", rt.NatCodec()), HeartbeatPct: rt.DecodeField(o, path, "heartbeatPct", rt.NatCodec()), ClientPct: rt.DecodeField(o, path, "clientPct", rt.NatCodec()), CrashPct: rt.DecodeField(o, path, "crashPct", rt.NatCodec()), PartitionPct: rt.DecodeField(o, path, "partitionPct", rt.NatCodec()), DropPct: rt.DecodeField(o, path, "dropPct", rt.NatCodec()), DupPct: rt.DecodeField(o, path, "dupPct", rt.NatCodec())}
+		},
+	}
 }
 
 // Cluster is Lean's `Examples.Raft.Cluster`.
@@ -155,6 +409,67 @@ type Cluster struct {
 	Committed  []Entry
 	Safe       bool
 	Complete   bool
+}
+
+// ClusterCodec is the JSON codec of Cluster (Lean `Examples.Raft.Cluster`, docs/design.md §3.5).
+func ClusterCodec() rt.Codec[Cluster] {
+	return rt.Codec[Cluster]{
+		Enc: func(v Cluster, out *[]byte) {
+			*out = append(*out, '{')
+			rt.JSONKey(out, "nodes")
+			rt.ListCodec(NodeCodec()).Enc(v.Nodes, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "inflight")
+			rt.ListCodec(PacketCodec()).Enc(v.Inflight, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "seed")
+			rt.Uint64Codec().Enc(v.Seed, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "side")
+			rt.ListCodec(rt.BoolCodec()).Enc(v.Side, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "healAt")
+			rt.NatCodec().Enc(v.HealAt, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "steps")
+			rt.NatCodec().Enc(v.Steps, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "delivered")
+			rt.NatCodec().Enc(v.Delivered, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "dropped")
+			rt.NatCodec().Enc(v.Dropped, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "duplicated")
+			rt.NatCodec().Enc(v.Duplicated, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "crashes")
+			rt.NatCodec().Enc(v.Crashes, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "partitions")
+			rt.NatCodec().Enc(v.Partitions, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "requests")
+			rt.NatCodec().Enc(v.Requests, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "elections")
+			rt.ListCodec(rt.ProdCodec(rt.NatCodec(), rt.NatCodec())).Enc(v.Elections, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "committed")
+			rt.ListCodec(EntryCodec()).Enc(v.Committed, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "safe")
+			rt.BoolCodec().Enc(v.Safe, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "complete")
+			rt.BoolCodec().Enc(v.Complete, out)
+			*out = append(*out, '}')
+		},
+		Dec: func(j rt.JSON, path string) Cluster {
+			o := rt.DecodeObject(j, path, "a Cluster (an object)")
+			return Cluster{Nodes: rt.DecodeField(o, path, "nodes", rt.ListCodec(NodeCodec())), Inflight: rt.DecodeField(o, path, "inflight", rt.ListCodec(PacketCodec())), Seed: rt.DecodeField(o, path, "seed", rt.Uint64Codec()), Side: rt.DecodeField(o, path, "side", rt.ListCodec(rt.BoolCodec())), HealAt: rt.DecodeField(o, path, "healAt", rt.NatCodec()), Steps: rt.DecodeField(o, path, "steps", rt.NatCodec()), Delivered: rt.DecodeField(o, path, "delivered", rt.NatCodec()), Dropped: rt.DecodeField(o, path, "dropped", rt.NatCodec()), Duplicated: rt.DecodeField(o, path, "duplicated", rt.NatCodec()), Crashes: rt.DecodeField(o, path, "crashes", rt.NatCodec()), Partitions: rt.DecodeField(o, path, "partitions", rt.NatCodec()), Requests: rt.DecodeField(o, path, "requests", rt.NatCodec()), Elections: rt.DecodeField(o, path, "elections", rt.ListCodec(rt.ProdCodec(rt.NatCodec(), rt.NatCodec()))), Committed: rt.DecodeField(o, path, "committed", rt.ListCodec(EntryCodec())), Safe: rt.DecodeField(o, path, "safe", rt.BoolCodec()), Complete: rt.DecodeField(o, path, "complete", rt.BoolCodec())}
+		},
+	}
 }
 
 // InstInhabitedMsgDefault is Lean's `Examples.Raft.instInhabitedMsg.default`.

@@ -18,6 +18,14 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 
 ## [Unreleased]
 
+### Added
+
+- JSON codecs for Java and Go, the TypeScript and Rust codecs' encoding and
+  errors exactly (docs/design.md §3.5): `LineItem.CODEC`, `toJson()` and
+  `LineItem.fromJson(text)` in Java (`leanto.rt.Codecs` for the builtin
+  types), `cart.LineItemCodec()` in Go (`rt.NatCodec()`, …). No dependency;
+  `--no-codecs` leaves them out.
+
 ### Fixed
 
 - A type parameter no field uses (`structure Tagged (α : Type) where n :

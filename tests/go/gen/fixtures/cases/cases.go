@@ -21,6 +21,18 @@ const (
 	ModeB Mode = "b"
 )
 
+// ModeCodec is the JSON codec of Mode (Lean `Fixtures.Cases.Mode`, docs/design.md §3.5).
+func ModeCodec() rt.Codec[Mode] {
+	return rt.Codec[Mode]{
+		Enc: func(v Mode, out *[]byte) {
+			rt.JSONStr(out, string(v))
+		},
+		Dec: func(j rt.JSON, path string) Mode {
+			return []Mode{ModeA, ModeB}[rt.DecodeEnum(j, path, "Mode", "a", "b")]
+		},
+	}
+}
+
 // Action is Lean's `Fixtures.Cases.Action`.
 type Action string
 
@@ -32,12 +44,49 @@ const (
 	ActionPause Action = "pause"
 )
 
+// ActionCodec is the JSON codec of Action (Lean `Fixtures.Cases.Action`, docs/design.md §3.5).
+func ActionCodec() rt.Codec[Action] {
+	return rt.Codec[Action]{
+		Enc: func(v Action, out *[]byte) {
+			rt.JSONStr(out, string(v))
+		},
+		Dec: func(j rt.JSON, path string) Action {
+			return []Action{ActionStop, ActionWake, ActionMove, ActionClose, ActionPause}[rt.DecodeEnum(j, path, "Action", "stop", "wake", "move", "close", "pause")]
+		},
+	}
+}
+
 // Result is Lean's `Fixtures.Cases.Result`.
 type Result struct {
 	D     rt.Int
 	Total rt.Int
 	Due   rt.Nat
 	Paid  bool
+}
+
+// ResultCodec is the JSON codec of Result (Lean `Fixtures.Cases.Result`, docs/design.md §3.5).
+func ResultCodec() rt.Codec[Result] {
+	return rt.Codec[Result]{
+		Enc: func(v Result, out *[]byte) {
+			*out = append(*out, '{')
+			rt.JSONKey(out, "d")
+			rt.IntCodec().Enc(v.D, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "total")
+			rt.IntCodec().Enc(v.Total, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "due")
+			rt.NatCodec().Enc(v.Due, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "paid")
+			rt.BoolCodec().Enc(v.Paid, out)
+			*out = append(*out, '}')
+		},
+		Dec: func(j rt.JSON, path string) Result {
+			o := rt.DecodeObject(j, path, "a Result (an object)")
+			return Result{D: rt.DecodeField(o, path, "d", rt.IntCodec()), Total: rt.DecodeField(o, path, "total", rt.IntCodec()), Due: rt.DecodeField(o, path, "due", rt.NatCodec()), Paid: rt.DecodeField(o, path, "paid", rt.BoolCodec())}
+		},
+	}
 }
 
 // IsClose is Lean's `Fixtures.Cases.isClose` (Fixtures/Cases.lean:29).

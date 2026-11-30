@@ -1,13 +1,15 @@
 import Lean
 import Leanto.IR
 import Leanto.Backend.TS
+import Leanto.Backend.TSCodec
 
 /-!
 # Go backend
 
 Prints Core IR as a Go module (docs/design.md §3.3): `go.mod` at the output root,
 one package per Lean module (`examples/billing/billing.go`), and the runtime
-package `rt` (`runtime/go/rt/rt.go`).
+package `rt` (`runtime/go/rt/rt.go`, and `rt/json.go` for the JSON codecs:
+`cart.LineItemCodec()`, `spike.PairCodec(rt.NatCodec())`, docs/design.md §3.5).
 
 - `Nat`/`Int` are `rt.Nat`/`rt.Int`, immutable values with methods for Lean's
   arithmetic (`a.Add(b)`, `a.Sub(b)` truncates); `UIntN` is `uintN`.
@@ -37,6 +39,7 @@ open Lean (Name)
 open Leanto.IR
 
 def runtimeSource : String := include_str "../../runtime/go/rt/rt.go"
+def jsonSource : String := include_str "../../runtime/go/rt/json.go"
 
 /-! ## Names -/
 
@@ -276,6 +279,8 @@ structure Ctx where
   names : Std.HashMap String String := {}
   /-- Return type of the function or lambda being printed. -/
   ret : Ty := .unit
+  /-- The codec function of each type that has a JSON codec (codecs on). -/
+  codecNames : Std.HashMap Name String := {}
 
 structure St where
   imports : Std.HashSet Name := {}
@@ -1284,6 +1289,115 @@ partial def withLocal' (n : Option String) (t : Ty) (x : PM α) : PM α :=
   | none => x
 end
 
+/-! ## JSON codecs (docs/design.md §3.5)
+
+Each codable type `T` gets a function `TCodec(cA, …) rt.Codec[T[A, …]]` (the
+codecs of its parameters for a generic type, as in TypeScript) built from the
+runtime's codecs (`rt.NatCodec()`, `rt.ListCodec(…)`, … in `rt/json.go`). The
+text is the TypeScript codecs' and Lean's `Leanto.EncodeJson`'s. -/
+
+def rtName (f : String) : PM String := do return render (← rtE f)
+
+/-- The codec function of type `n`, as referred to from this module. -/
+def codecRef (n : Name) : PM String := do
+  let ctx ← read
+  match ctx.symbols[n]?, ctx.codecNames[n]? with
+  | some s, some c => qualify s.module c
+  | _, _ => return exportName (TS.declIdent ctx.module n) ++ "Codec"
+
+/-- The codec of `t`; `vars` gives the codec parameter of each type variable. -/
+partial def codecOf (vars : List (String × String)) : Ty → PM String
+  | .nat => return s!"{← rtName "NatCodec"}()"
+  | .int => return s!"{← rtName "IntCodec"}()"
+  | .uint b => return s!"{← rtName s!"Uint{b}Codec"}()"
+  | .bounded false => return s!"{← rtName "N53Codec"}()"
+  | .bounded true => return s!"{← rtName "I53Codec"}()"
+  | .bool => return s!"{← rtName "BoolCodec"}()"
+  | .string => return s!"{← rtName "StringCodec"}()"
+  | .char => return s!"{← rtName "CharCodec"}()"
+  | .unit | .fn .. | .index => return s!"{← rtName "UnitCodec"}()"
+  | .list t | .array t => return s!"{← rtName "ListCodec"}({← codecOf vars t})"
+  | .option t => return s!"{← rtName "OptionCodec"}({← codecOf vars t})"
+  | .except e a => return s!"{← rtName "ExceptCodec"}({← codecOf vars e}, {← codecOf vars a})"
+  | .prod a b => return s!"{← rtName "ProdCodec"}({← codecOf vars a}, {← codecOf vars b})"
+  | .map k .unit => return s!"{← rtName "SetCodec"}({← codecOf vars k})"
+  | .map k v => return s!"{← rtName "MapCodec"}({← codecOf vars k}, {← codecOf vars v})"
+  | .named n [] => return s!"{← codecRef n}()"
+  | .named n as => return s!"{← codecRef n}({", ".intercalate (← as.mapM (codecOf vars))})"
+  | .var v => match vars.lookup v with
+    | some c => return c
+    | none => return s!"{← rtName "UnitCodec"}()"
+
+/-- The codec function of codable type `d`. -/
+def codecDecl (d : TypeDecl) : PM String := do
+  let ctx ← read
+  let some sym := ctx.symbols[d.name]? | return ""
+  let some fn := ctx.codecNames[d.name]? | return ""
+  let name := sym.ident
+  -- errors name the type as the TypeScript codecs do
+  let tsName := TS.declIdent sym.module d.name
+  let ps := TSCodec.params d
+  let vars := ps.map fun p => (p, "c" ++ typeVar p)
+  let tps := if ps.isEmpty then "" else s!"[{", ".intercalate (ps.map typeVar)}]"
+  let selfTy := name ++ tps
+  let codecT ← rtName "Codec"
+  let jsonT ← rtName "JSON"
+  let jsonKey ← rtName "JSONKey"
+  let decodeObject ← rtName "DecodeObject"
+  let decodeField ← rtName "DecodeField"
+  let comma := "*out = append(*out, ',')"
+  let key (f : Field) : String := strLit (TS.fieldId f.name)
+  -- `"key":<value>` for each field, comma-separated (after the tag: `first` false)
+  let encFields (recv : String) (fs : List Field) (first : Bool) : PM (List String) := do
+    let parts ← fs.zipIdx.mapM fun (f, i) => do
+      return (if i == 0 && first then [] else [comma]) ++
+        [s!"{jsonKey}(out, {key f})", s!"{← codecOf vars f.ty}.Enc({recv}.{exportName f.name}, out)"]
+    return parts.flatten
+  let decFields (fs : List Field) : PM String := do
+    let parts ← fs.mapM fun f => do
+      return s!"{exportName f.name}: {decodeField}(o, path, {key f}, {← codecOf vars f.ty})"
+    return ", ".intercalate parts
+  let (enc, dec) ← match d with
+    | .struct _ _ fs =>
+      let what := strLit s!"a {tsName} (an object)"
+      if fs.isEmpty then
+        pure (["*out = append(*out, \"{}\"...)"], [s!"{decodeObject}(j, path, {what})", s!"return {selfTy}\{}"])
+      else
+        let enc := ["*out = append(*out, '{')"] ++ (← encFields "v" fs true) ++ ["*out = append(*out, '}')"]
+        pure (enc, [s!"o := {decodeObject}(j, path, {what})", s!"return {selfTy}\{{← decFields fs}}"])
+    | .enum n cs =>
+      let consts ← cs.mapM (ctorOf n)
+      let tags := ", ".intercalate (cs.map strLit)
+      pure ([s!"{← rtName "JSONStr"}(out, string(v))"],
+        [s!"return []{name}\{{", ".intercalate consts}}[{← rtName "DecodeEnum"}(j, path, {strLit tsName}, {tags})]"])
+    | .union n _ cs =>
+      let tag ← rtName "JSONTag"
+      let arms ← cs.mapM fun c => do
+        let cn ← ctorOf n c.name
+        let body := [s!"{tag}(out, {strLit c.name})"] ++ (← encFields "c" c.fields false) ++ ["*out = append(*out, '}')"]
+        return s!"case {cn}{tps}:" :: body.map ("\t" ++ ·)
+      let sw := if cs.any (!·.fields.isEmpty) then "switch c := v.(type) {" else "switch v.(type) {"
+      let what := strLit s!"a {tsName} (an object with a \"tag\")"
+      let tags := ", ".intercalate (cs.map (strLit ·.name))
+      let build (c : Ctor) : PM String := do
+        return s!"{← ctorOf n c.name}{tps}\{{← decFields c.fields}}"
+      let call := s!"{← rtName "DecodeTag"}(o, path, {strLit tsName}, {tags})"
+      let dec ← match cs with
+        | [c] => pure [call, s!"return {← build c}"]
+        | _ => do
+          let darms ← cs.zipIdx.mapM fun (c, i) => do
+            return [if i + 1 == cs.length then "default:" else s!"case {i}:", s!"\treturn {← build c}"]
+          pure ([s!"switch {call} \{"] ++ darms.flatten ++ ["}"])
+      pure ([sw] ++ arms.flatten ++ ["}"], s!"o := {decodeObject}(j, path, {what})" :: dec)
+  let lines (n : Nat) (ls : List String) : String := String.join (ls.map fun l => s!"{padOf n}{l}\n")
+  let args := ", ".intercalate (ps.map fun p => s!"c{typeVar p} {codecT}[{typeVar p}]")
+  return s!"// {fn} is the JSON codec of {name} (Lean `{d.name}`, docs/design.md §3.5).\n" ++
+    s!"func {fn}{typeParams ps}({args}) {codecT}[{selfTy}] \{\n" ++
+    s!"\treturn {codecT}[{selfTy}]\{\n" ++
+    s!"\t\tEnc: func(v {selfTy}, out *[]byte) \{\n{lines 3 enc}\t\t},\n" ++
+    s!"\t\tDec: func(j {jsonT}, path string) {selfTy} \{\n{lines 3 dec}\t\t},\n" ++
+    "\t}\n}\n"
+
 /-! ## Declarations -/
 
 /-- Types and Go names of every local of a function (names are unique
@@ -1343,7 +1457,8 @@ def structBody (fields : List (String × String)) : String :=
   let lines := fields.map fun (n, t) => s!"\t{n}{String.ofList (List.replicate (w - n.length + 1) ' ')}{t}\n"
   s!"struct \{\n{String.join lines}}"
 
-def typeDecl (d : TypeDecl) : PM String := do
+/-- A type's declaration, without its codec. -/
+def typeShape (d : TypeDecl) : PM String := do
   let ctx ← read
   let name := ((ctx.symbols[d.name]?).map (·.ident)).getD "X"
   let fields (fs : List Field) : PM (List (String × String)) :=
@@ -1368,6 +1483,10 @@ def typeDecl (d : TypeDecl) : PM String := do
       out := out ++ s!"\nfunc ({cn}{tps}) {marker}() \{}\n"
     return out
 
+def typeDecl (d : TypeDecl) : PM String := do
+  if (← read).codecNames.contains d.name then return (← typeShape d) ++ "\n" ++ (← codecDecl d)
+  typeShape d
+
 def fnDecl (f : FnDecl) (aliasNames : List String) : PM String := do
   let ctx ← read
   let locals := collectLocals ctx.types f.body (Std.HashMap.ofList f.params)
@@ -1391,14 +1510,16 @@ def printModule (m : Module) (ctx : Ctx) : String := Id.run do
   let mods := st.imports.toArray.qsort (fun a b => a.lt b) |>.toList
   let mut aliases : Std.HashMap Name String := {}
   let mut taken : List String := ["rt", "slices"]
+  -- nor the locals of the JSON codecs (`codecDecl`)
+  let codecLocals := ["v", "out", "j", "path", "o", "c"]
   for mod in mods do
     let comps := mod.components.map (pathComp ·.toString)
     let mut k := 1
     let mut a := pkgName mod
-    while taken.contains a && k < comps.length do
+    while (taken.contains a || codecLocals.contains a) && k < comps.length do
       k := k + 1
       a := String.join (comps.drop (comps.length - k))
-    while taken.contains a do a := a ++ "_"
+    while taken.contains a || codecLocals.contains a do a := a ++ "_"
     taken := a :: taken
     aliases := aliases.insert mod a
   let (text, st) := ((body taken).run { ctx with aliases }).run {}
@@ -1451,7 +1572,8 @@ def assignNames (m : Module) (symbols : Std.HashMap Name Symbol) (ctors : Std.Ha
 def goVersion : String := "1.23"
 
 /-- All generated files: (root-relative path, contents). -/
-def generate (mods : Array Module) (modPath : String := "leanto.gen") : Array (String × String) := Id.run do
+def generate (mods : Array Module) (modPath : String := "leanto.gen") (codecs : Bool := true) :
+    Array (String × String) := Id.run do
   let mut symbols : Std.HashMap Name Symbol := {}
   let mut ctors : Std.HashMap (Name × String) String := {}
   let mut types : Std.HashMap Name TypeDecl := {}
@@ -1462,9 +1584,39 @@ def generate (mods : Array Module) (modPath : String := "leanto.gen") : Array (S
     ctors := r.2
     for t in m.types do types := types.insert t.name t
     for f in m.fns do fns := fns.insert f.name f
+  -- JSON codecs for every type with no function inside (as in TypeScript)
+  let all := mods.toList.flatMap (·.types)
+  let mut codable : Std.HashSet Name := if codecs then Std.HashSet.ofList (all.map (·.name)) else {}
+  let mut changed := codecs
+  while changed do
+    changed := false
+    for d in all do
+      if codable.contains d.name && !(TSCodec.fieldTys d).all (TSCodec.codable codable.contains) then
+        codable := codable.erase d.name
+        changed := true
+  -- `<Type>Codec`, unless the package has that name already
+  let mut codecNames : Std.HashMap Name String := {}
+  for m in mods do
+    let mut used : Std.HashSet String := {}
+    for (_, s) in symbols.toList do
+      if s.module == m.name then used := used.insert s.ident
+    for t in m.types do
+      for (k, c) in ctors.toList do
+        if k.1 == t.name then used := used.insert c
+    for t in m.types do
+      if codable.contains t.name then
+        let base := ((symbols[t.name]?).map (·.ident)).getD "X" ++ "Codec"
+        let mut c := base
+        let mut k := 2
+        while used.contains c do
+          c := s!"{base}{k}"
+          k := k + 1
+        used := used.insert c
+        codecNames := codecNames.insert t.name c
   let files := mods.map fun m =>
-    let ctx : Ctx := { module := m.name, modPath, symbols, ctors, types, fns }
+    let ctx : Ctx := { module := m.name, modPath, symbols, ctors, types, fns, codecNames }
     (s!"{pkgDir m.name}/{pkgName m.name}.go", printModule m ctx)
-  return files ++ #[("rt/rt.go", runtimeSource), ("go.mod", s!"module {modPath}\n\ngo {goVersion}\n")]
+  return files ++ #[("rt/rt.go", runtimeSource)] ++ (if codecs then #[("rt/json.go", jsonSource)] else #[]) ++
+    #[("go.mod", s!"module {modPath}\n\ngo {goVersion}\n")]
 
 end Leanto.Backend.Go

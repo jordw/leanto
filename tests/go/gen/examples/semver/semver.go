@@ -32,6 +32,37 @@ type IdentAlnum struct {
 
 func (IdentAlnum) isIdent() {}
 
+// IdentCodec is the JSON codec of Ident (Lean `Examples.Semver.Ident`, docs/design.md §3.5).
+func IdentCodec() rt.Codec[Ident] {
+	return rt.Codec[Ident]{
+		Enc: func(v Ident, out *[]byte) {
+			switch c := v.(type) {
+			case IdentNum:
+				rt.JSONTag(out, "num")
+				*out = append(*out, ',')
+				rt.JSONKey(out, "n")
+				rt.NatCodec().Enc(c.N, out)
+				*out = append(*out, '}')
+			case IdentAlnum:
+				rt.JSONTag(out, "alnum")
+				*out = append(*out, ',')
+				rt.JSONKey(out, "s")
+				rt.StringCodec().Enc(c.S, out)
+				*out = append(*out, '}')
+			}
+		},
+		Dec: func(j rt.JSON, path string) Ident {
+			o := rt.DecodeObject(j, path, "a Ident (an object with a \"tag\")")
+			switch rt.DecodeTag(o, path, "Ident", "num", "alnum") {
+			case 0:
+				return IdentNum{N: rt.DecodeField(o, path, "n", rt.NatCodec())}
+			default:
+				return IdentAlnum{S: rt.DecodeField(o, path, "s", rt.StringCodec())}
+			}
+		},
+	}
+}
+
 // Version is Lean's `Examples.Semver.Version`.
 type Version struct {
 	Major rt.Nat
@@ -39,6 +70,34 @@ type Version struct {
 	Patch rt.Nat
 	Pre   []Ident
 	Build []string
+}
+
+// VersionCodec is the JSON codec of Version (Lean `Examples.Semver.Version`, docs/design.md §3.5).
+func VersionCodec() rt.Codec[Version] {
+	return rt.Codec[Version]{
+		Enc: func(v Version, out *[]byte) {
+			*out = append(*out, '{')
+			rt.JSONKey(out, "major")
+			rt.NatCodec().Enc(v.Major, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "minor")
+			rt.NatCodec().Enc(v.Minor, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "patch")
+			rt.NatCodec().Enc(v.Patch, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "pre")
+			rt.ListCodec(IdentCodec()).Enc(v.Pre, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "build")
+			rt.ListCodec(rt.StringCodec()).Enc(v.Build, out)
+			*out = append(*out, '}')
+		},
+		Dec: func(j rt.JSON, path string) Version {
+			o := rt.DecodeObject(j, path, "a Version (an object)")
+			return Version{Major: rt.DecodeField(o, path, "major", rt.NatCodec()), Minor: rt.DecodeField(o, path, "minor", rt.NatCodec()), Patch: rt.DecodeField(o, path, "patch", rt.NatCodec()), Pre: rt.DecodeField(o, path, "pre", rt.ListCodec(IdentCodec())), Build: rt.DecodeField(o, path, "build", rt.ListCodec(rt.StringCodec()))}
+		},
+	}
 }
 
 // Op is Lean's `Examples.Semver.Op`.
@@ -52,10 +111,41 @@ const (
 	OpEq Op = "eq"
 )
 
+// OpCodec is the JSON codec of Op (Lean `Examples.Semver.Op`, docs/design.md §3.5).
+func OpCodec() rt.Codec[Op] {
+	return rt.Codec[Op]{
+		Enc: func(v Op, out *[]byte) {
+			rt.JSONStr(out, string(v))
+		},
+		Dec: func(j rt.JSON, path string) Op {
+			return []Op{OpLt, OpLe, OpGt, OpGe, OpEq}[rt.DecodeEnum(j, path, "Op", "lt", "le", "gt", "ge", "eq")]
+		},
+	}
+}
+
 // Comparator is Lean's `Examples.Semver.Comparator`.
 type Comparator struct {
 	Op      Op
 	Version Version
+}
+
+// ComparatorCodec is the JSON codec of Comparator (Lean `Examples.Semver.Comparator`, docs/design.md §3.5).
+func ComparatorCodec() rt.Codec[Comparator] {
+	return rt.Codec[Comparator]{
+		Enc: func(v Comparator, out *[]byte) {
+			*out = append(*out, '{')
+			rt.JSONKey(out, "op")
+			OpCodec().Enc(v.Op, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "version")
+			VersionCodec().Enc(v.Version, out)
+			*out = append(*out, '}')
+		},
+		Dec: func(j rt.JSON, path string) Comparator {
+			o := rt.DecodeObject(j, path, "a Comparator (an object)")
+			return Comparator{Op: rt.DecodeField(o, path, "op", OpCodec()), Version: rt.DecodeField(o, path, "version", VersionCodec())}
+		},
+	}
 }
 
 // ParseSetFilterTRLoop is Lean's `List.filterTR.loop._at_.Examples.Semver.parseSet.spec_0` (Examples/Semver.lean:166).
