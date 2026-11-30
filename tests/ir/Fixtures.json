@@ -24434,6 +24434,92 @@
         {"op": "list_done",
          "k": "prim",
          "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]}}]}]}]},
+ {"types":
+  [{"params": ["a"],
+    "name": "Fixtures.UnusedParam.Tagged",
+    "k": "struct",
+    "fields": [{"ty": "nat", "name": "n"}]},
+   {"params": ["a", "b"],
+    "name": "Fixtures.UnusedParam.Either",
+    "k": "union",
+    "ctors":
+    [{"name": "left",
+      "fields": [{"ty": {"name": "a", "k": "var"}, "name": "a"}]},
+     {"name": "none", "fields": []}]}],
+  "module": "Fixtures.UnusedParam",
+  "fns":
+  [{"typeParams": [],
+    "source": {"line": 14, "file": "Fixtures/UnusedParam.lean", "col": 1},
+    "ret":
+    {"name": "Fixtures.UnusedParam.Tagged", "k": "named", "args": ["string"]},
+    "params":
+    [{"ty":
+      {"name": "Fixtures.UnusedParam.Tagged", "k": "named", "args": ["string"]},
+      "name": "t"}],
+    "name": "Fixtures.UnusedParam.bump",
+    "exported": true,
+    "body":
+    [{"value":
+      {"ty": "Fixtures.UnusedParam.Tagged",
+       "k": "construct",
+       "ctor": "mk",
+       "args":
+       {"n":
+        {"op": "nat_add",
+         "k": "prim",
+         "args":
+         [{"of": {"name": "t", "k": "var"}, "k": "field", "field": "n"},
+          {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}}},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 15, "file": "Fixtures/UnusedParam.lean", "col": 1},
+    "ret": "nat",
+    "params":
+    [{"ty":
+      {"name": "Fixtures.UnusedParam.Either",
+       "k": "named",
+       "args": ["nat", "string"]},
+      "name": "e"},
+     {"ty": "nat", "name": "d"}],
+    "name": "Fixtures.UnusedParam.leftOr",
+    "exported": true,
+    "body":
+    [{"ty":
+      {"name": "Fixtures.UnusedParam.Either",
+       "k": "named",
+       "args": ["nat", "string"]},
+      "scrut": {"name": "e", "k": "var"},
+      "k": "match",
+      "default": null,
+      "arms":
+      [{"ctor": "left",
+        "body": [{"value": {"name": "a", "k": "var"}, "k": "return"}],
+        "binds": {"a": "a"}},
+       {"ctor": "none",
+        "body": [{"value": {"name": "d", "k": "var"}, "k": "return"}],
+        "binds": {}}]}]},
+   {"typeParams": ["a", "b"],
+    "source": {"line": 16, "file": "Fixtures/UnusedParam.lean", "col": 1},
+    "ret":
+    {"name": "Fixtures.UnusedParam.Tagged",
+     "k": "named",
+     "args": [{"name": "b", "k": "var"}]},
+    "params":
+    [{"ty":
+      {"name": "Fixtures.UnusedParam.Tagged",
+       "k": "named",
+       "args": [{"name": "a", "k": "var"}]},
+      "name": "t"}],
+    "name": "Fixtures.UnusedParam.retag",
+    "exported": true,
+    "body":
+    [{"value":
+      {"ty": "Fixtures.UnusedParam.Tagged",
+       "k": "construct",
+       "ctor": "mk",
+       "args":
+       {"n": {"of": {"name": "t", "k": "var"}, "k": "field", "field": "n"}}},
+      "k": "return"}]}]},
  {"types": [],
   "module": "Init.Core",
   "fns":

@@ -62,6 +62,9 @@ def dumpIr (mod : Name) : IO UInt32 := do
 def gen (mod : Name) (lang : String) (out : System.FilePath) (goModule := "leanto.gen")
     (tsImports : Leanto.Backend.TSImports.ImportStyle := .ts) (tsCodecs := true) : IO UInt32 := do
   let some mods ← lowerModule mod | return 1
+  -- a type parameter no field uses is an error in Rust and in strict
+  -- TypeScript; it carries nothing at run time, so no language gets it
+  let mods := Leanto.IR.dropUnusedTypeParams mods
   let files := match lang with
     | "rb" => Leanto.Backend.Ruby.generate mods
     | "rs" => Leanto.Backend.Rust.generate mod mods tsCodecs

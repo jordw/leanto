@@ -18,6 +18,13 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 
 ## [Unreleased]
 
+### Fixed
+
+- A type parameter no field uses (`structure Tagged (α : Type) where n :
+  Nat`) no longer breaks the generated Rust (E0392) or strict TypeScript
+  (unused type parameter): `leanto gen` drops such parameters, and function
+  type parameters that then appear nowhere, in every language.
+
 ## [0.1.0] - 2026-11-30
 
 The first release, for Lean v4.36.0.
