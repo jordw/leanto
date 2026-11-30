@@ -6,18 +6,18 @@
 # --update` cannot quietly accept, say, a lost counterexample.
 # Bounds are small so this takes seconds; docs/design.md §5 has bigger ones.
 set -eu
-leanto=.lake/build/bin/leanto
+leanto=.lake/build/bin/leanto-explore
 status=0
 q() { # q <expected verdict prefix> <explore args...>
   want="$1"; shift
-  echo "\$ leanto explore $*"
-  out="$("$leanto" explore "$@")"
+  echo "\$ leanto-explore $*"
+  out="$("$leanto" "$@")"
   echo "$out"
   echo
   verdict="$(echo "$out" | sed -n 2p)"
   case "$verdict" in
     "$want"*) ;;
-    *) echo "leanto explore $*: expected '$want...', got '$verdict'" >&2; status=1 ;;
+    *) echo "leanto-explore $*: expected '$want...', got '$verdict'" >&2; status=1 ;;
   esac
 }
 
@@ -54,6 +54,6 @@ q "WITNESS: someCommitted holds after 6 steps" raft --requests 1 --heartbeats 1 
 q "VIOLATED: electionSafety fails after 6 steps" raft-forgetful-vote violates electionSafety
 
 # The JSON form (time zeroed).
-echo "\$ leanto explore paxos --nodes 2 --json witness someDecided"
-"$leanto" explore paxos --nodes 2 --json witness someDecided | sed 's/"ms":[0-9]*/"ms":0/'
+echo "\$ leanto-explore paxos --nodes 2 --json witness someDecided"
+"$leanto" paxos --nodes 2 --json witness someDecided | sed 's/"ms":[0-9]*/"ms":0/'
 exit $status

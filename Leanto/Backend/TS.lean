@@ -45,6 +45,13 @@ abbrev PM := ReaderT Ctx (StateM St)
 def sanitize (s : String) : String :=
   String.ofList (s.toList.map fun c => if c.isAlphanum || c == '_' then c else '_')
 
+/-- `A.B.C`, `A.B`, `A`: the namespaces a module's names may be relative to,
+longest first. -/
+def modPrefixes : Name → List Name
+  | .anonymous => []
+  | p@(.str q _) => p :: modPrefixes q
+  | p@(.num q _) => p :: modPrefixes q
+
 /-- TS identifier of a declaration of module `mod`: the name relative to the
 module's namespace, components joined by `_` (`Fixtures.Spike.PosNat.one` →
 `PosNat_one`). -/
@@ -61,7 +68,11 @@ partial def declIdent (mod n : Name) : String :=
     let g := ((cs.drop (i + 1)).dropLast).foldl (· ++ ·) .anonymous
     s!"{declIdent mod g}_{f}"
   | none =>
-  let rel := if mod.isPrefixOf n && n != mod then n.replacePrefix mod .anonymous else n
+  -- relative to the longest of the module's enclosing namespaces that holds
+  -- `n` (`Billing.simulate` in module `Billing.Sim` is `simulate`)
+  let rel := match (modPrefixes mod).find? (fun p => p.isPrefixOf n && n != p) with
+    | some p => n.replacePrefix p .anonymous
+    | none => n
   let parts := rel.components.map fun c => sanitize c.toString
   let s := "_".intercalate parts
   if Leanto.IR.reserved.contains s then s ++ "_" else s

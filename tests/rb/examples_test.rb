@@ -3,11 +3,11 @@
 # Behaviour of the generated Ruby for Examples/ (port of tests/ts/examples.test.ts,
 # same expected values: Lean's semantics).
 require "minitest/autorun"
-require_relative "gen/examples/billing"
+require_relative "gen/examples/cart"
 require_relative "gen/fixtures/spike"
 
 class ExamplesTest < Minitest::Test
-  B = Examples::Billing
+  B = Examples::Cart
   S = Fixtures::Spike
 
   def test_subtotal_sums_unit_price_times_quantity

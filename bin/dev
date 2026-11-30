@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run a command inside the leanto dev container, e.g.
 #   bin/dev lake build
-#   bin/dev lake exe leanto list Examples.Billing
+#   bin/dev lake exe leanto list Examples.Cart
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 # The image is tagged with a checksum of docker/, so editing the Dockerfile

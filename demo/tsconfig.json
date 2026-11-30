@@ -15,6 +15,6 @@
     "../tests/ts/gen/Examples/Money.ts",
     "../tests/ts/gen/Examples/Validators.ts",
     "../tests/ts/gen/Examples/Semver.ts",
-    "../tests/ts/gen/Examples/Billing.ts"
+    "../tests/ts/gen/Examples/Cart.ts"
   ]
 }

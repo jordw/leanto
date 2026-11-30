@@ -1,5 +1,5 @@
 Cargo.toml
-src/examples/billing.rs
+src/examples/cart.rs
 src/examples/feature_flags.rs
 src/examples/money.rs
 src/examples/or_set.rs

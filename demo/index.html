@@ -29,6 +29,17 @@
   </section>
 
   <div class="cards">
+    <a class="card big" href="billing.html">
+      <div style="display:grid; gap:8px">
+        <span class="src">apps/billing/ · a realistic app</span>
+        <h2>Billing portal</h2>
+        <p>Subscription billing as a real app would have it: plans and seats, mid-cycle upgrades and downgrades with proration, coupons, sales tax, account credit, refunds, and retries of failed payments. Preview a plan change, let a card decline, refund an invoice. Every rule is generated code, also used from TypeScript and Ruby host code in the repo.</p>
+      </div>
+      <div style="display:grid; gap:8px; align-content:start">
+        <span class="claim"><span class="tick"></span><span>Proved: refunds never exceed payments, account credit is conserved, prorations never exceed the full price, dunning always ends.</span></span>
+        <span class="claim"><span class="tick"></span><span>Tested: 122 Lean-simulated customer histories (up to 88 invoices each) reproduced exactly in all six languages.</span></span>
+      </div>
+    </a>
     <a class="card big" href="raft.html">
       <div style="display:grid; gap:8px">
         <span class="src">Examples/Raft.lean</span>

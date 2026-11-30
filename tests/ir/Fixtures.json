@@ -1,25 +1,25 @@
 [{"types":
-  [{"name": "Examples.Billing.Tier",
+  [{"name": "Examples.Cart.Tier",
     "k": "enum",
     "ctors": ["basic", "silver", "gold"]},
    {"params": [],
-    "name": "Examples.Billing.LineItem",
+    "name": "Examples.Cart.LineItem",
     "k": "struct",
     "fields":
     [{"ty": "string", "name": "sku"},
      {"ty": "nat", "name": "unitCents"},
      {"ty": "nat", "name": "qty"}]}],
-  "module": "Examples.Billing",
+  "module": "Examples.Cart",
   "fns":
   [{"typeParams": [],
-    "source": {"line": 13, "file": "Examples/Billing.lean", "col": 1},
+    "source": {"line": 13, "file": "Examples/Cart.lean", "col": 1},
     "ret": "nat",
     "params":
     [{"ty":
-      {"of": {"name": "Examples.Billing.LineItem", "k": "named", "args": []},
+      {"of": {"name": "Examples.Cart.LineItem", "k": "named", "args": []},
        "k": "list"},
       "name": "items"}],
-    "name": "Examples.Billing.subtotal",
+    "name": "Examples.Cart.subtotal",
     "exported": true,
     "body":
     [{"value":
@@ -29,8 +29,7 @@
        [{"ret": "nat",
          "params":
          [{"ty": "nat", "name": "acc"},
-          {"ty":
-           {"name": "Examples.Billing.LineItem", "k": "named", "args": []},
+          {"ty": {"name": "Examples.Cart.LineItem", "k": "named", "args": []},
            "name": "i"}],
          "k": "lambda",
          "body":
@@ -53,15 +52,15 @@
         {"name": "items", "k": "var"}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 16, "file": "Examples/Billing.lean", "col": 1},
+    "source": {"line": 16, "file": "Examples/Cart.lean", "col": 1},
     "ret": "nat",
     "params":
-    [{"ty": {"name": "Examples.Billing.Tier", "k": "named", "args": []},
+    [{"ty": {"name": "Examples.Cart.Tier", "k": "named", "args": []},
       "name": "x"}],
-    "name": "Examples.Billing.tierPct",
+    "name": "Examples.Cart.tierPct",
     "exported": true,
     "body":
-    [{"ty": {"name": "Examples.Billing.Tier", "k": "named", "args": []},
+    [{"ty": {"name": "Examples.Cart.Tier", "k": "named", "args": []},
       "scrut": {"name": "x", "k": "var"},
       "k": "match",
       "default": null,

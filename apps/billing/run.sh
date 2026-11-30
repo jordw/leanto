@@ -1,0 +1,69 @@
+#!/bin/sh
+# Everything a host repo's CI would check for the billing app, plus
+# conformance in all six languages. Runs in the dev image, from the repo root:
+#   bin/dev sh apps/billing/run.sh [--update]
+# (bin/test runs it). --update rewrites gen/ and vectors/billing.json.
+set -eu
+cd "$(dirname "$0")"
+update=false
+[ "${1:-}" = "--update" ] && update=true
+same() { # same <committed> <fresh>: equal, or rewritten with --update
+  if $update; then rm -rf "$1"; cp -r "$2" "$1"; else diff -ru "$1" "$2"; fi
+}
+
+echo "== billing: lake build (logic, specs, proofs)"
+lake build -q
+echo "== billing: leanto check Specs Proofs"
+lake exe leanto check Specs Proofs | tail -n 1
+
+echo "== billing: the tested-only spec (vectors/Dates.lean)"
+lake env lean --run vectors/Dates.lean
+
+echo "== billing: committed generated code is current (gen/ts, gen/rb)"
+rm -rf .lake/regen
+lake exe leanto gen Billing --to ts --out .lake/regen/ts > /dev/null
+lake exe leanto gen Billing --to rb --out .lake/regen/rb > /dev/null
+mkdir -p gen
+same gen/ts .lake/regen/ts
+same gen/rb .lake/regen/rb
+
+echo "== billing: vectors (Lean's own runs)"
+lake env lean --run vectors/Vectors.lean > .lake/billing.json
+same vectors/billing.json .lake/billing.json
+
+echo "== billing: generate Python, Java, Go, Rust"
+rm -rf .lake/conf check/rs/gen
+lake exe leanto gen Billing --to py --out .lake/conf/pygen > /dev/null
+lake exe leanto gen Billing --to java --out .lake/conf/java > /dev/null
+lake exe leanto gen Billing --to go --out .lake/conf/go > /dev/null
+lake exe leanto gen Billing --to rs --out check/rs/gen > /dev/null
+
+echo "== billing: TypeScript (tsc strict, conformance)"
+tsc -p tsconfig.json
+node --test check/*.test.ts host/ts/*.test.ts
+
+echo "== billing: Ruby (ruby -wc, conformance)"
+for f in $(find gen/rb -name "*.rb" | sort); do
+  out="$(ruby -wc "$f" 2>&1 >/dev/null)"; if [ -n "$out" ]; then echo "$out"; exit 1; fi
+done
+ruby -w -e 'ARGV.each { |f| require File.expand_path(f) }' check/*_test.rb host/rb/*_test.rb
+
+echo "== billing: Python (pyright strict, conformance)"
+pyright -p check/pyrightconfig.json > /dev/null
+python -W error -m pytest -q -p no:cacheprovider check/test_conformance.py
+
+echo "== billing: Java (javac -Xlint:all -Werror, conformance)"
+javac --release 25 -Xlint:all -Werror -encoding UTF-8 -d .lake/conf/jout \
+  $(find .lake/conf/java -name "*.java" | sort) check/Conformance.java ../../tests/java/Json.java
+java -cp .lake/conf/jout Conformance vectors/billing.json
+
+echo "== billing: Go (gofmt, go vet, staticcheck, conformance)"
+(cd .lake/conf/go && out="$(gofmt -l .)" && [ -z "$out" ] && go vet ./... && staticcheck -checks all ./...)
+(cd check/go && go test -count=1 ./...)
+
+echo "== billing: Rust (clippy -D warnings, conformance)"
+(cd check/rs && CARGO_TARGET_DIR=/work/.lake/rs-target RUSTFLAGS="-D warnings" \
+  cargo clippy -q --offline -p billing -- -D warnings &&
+  CARGO_TARGET_DIR=/work/.lake/rs-target cargo test -q --offline)
+
+echo "billing: all checks passed"
