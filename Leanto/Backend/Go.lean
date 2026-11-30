@@ -361,6 +361,8 @@ partial def ty : Ty → PM String
   | .char => return "rune"
   | .unit => return s!"{render (← rtE "Unit")}"
   | .uint b => return s!"uint{b}"
+  | .bounded false => return "uint64"
+  | .bounded true => return "int64"
   | .index => return "int"
   | .list t | .array t => return s!"[]{← ty t}"
   | .option t => return s!"{render (← rtE "Option")}[{← ty t}]"
@@ -500,6 +502,14 @@ partial def synthPrim (ctx : Ctx) (op : String) (as : List IR.Expr) : Option Ty 
   | "array_erase_idx_bang" | "array_extract" | "list_merge_sort" | "list_at_drop" => arg 0
   | "list_drop" => arg 0
   | "stack_push" | "stack_pop" => arg 0
+  | "n53_eq" | "n53_lt" | "n53_le" | "i53_eq" | "i53_lt" | "i53_le" => some .bool
+  | "i53_lit" => some (.bounded true)
+  | "n53_lit" | "n53_of_nat" | "n53_add" | "n53_sub" | "n53_mul" | "n53_div" | "n53_mod"
+  | "n53_min" | "n53_max" | "i53_to_n53" => some (.bounded false)
+  | "i53_of_int" | "i53_of_nat" | "i53_add" | "i53_sub" | "i53_mul" | "i53_div" | "i53_mod"
+  | "i53_min" | "i53_max" | "i53_neg" | "n53_to_i53" => some (.bounded true)
+  | "n53_to_nat" => some .nat
+  | "i53_to_int" => some .int
   | "stack_top" => elemOf (arg 0)
   | "list_filter" | "array_filter" | "list_take" | "list_dropn" | "list_append" => (arg 1).orElse fun _ => arg 0
   | "list_cons" => (arg 1).orElse fun _ => (arg 0).map .list
@@ -880,6 +890,31 @@ partial def prim (op : String) (as : List IR.Expr) (exp : Option Ty) (exact : Bo
   | "array_push", [xs, v] =>
     let et := (elemT xs).orElse fun _ => s v
     rtCall "Push" [← x xs (et.map .list), ← x v et]
+  | "n53_add", [l, r] => rtCall "AddN53" [← a l (some (.bounded false)), ← a r (some (.bounded false))]
+  | "n53_sub", [l, r] => rtCall "SubN53" [← a l (some (.bounded false)), ← a r (some (.bounded false))]
+  | "n53_mul", [l, r] => rtCall "MulN53" [← a l (some (.bounded false)), ← a r (some (.bounded false))]
+  | "n53_div", [l, r] => rtCall "DivN53" [← a l (some (.bounded false)), ← a r (some (.bounded false))]
+  | "n53_mod", [l, r] => rtCall "ModN53" [← a l (some (.bounded false)), ← a r (some (.bounded false))]
+  | "i53_add", [l, r] => rtCall "AddI53" [← a l (some (.bounded true)), ← a r (some (.bounded true))]
+  | "i53_sub", [l, r] => rtCall "SubI53" [← a l (some (.bounded true)), ← a r (some (.bounded true))]
+  | "i53_mul", [l, r] => rtCall "MulI53" [← a l (some (.bounded true)), ← a r (some (.bounded true))]
+  | "i53_div", [l, r] => rtCall "DivI53" [← a l (some (.bounded true)), ← a r (some (.bounded true))]
+  | "i53_mod", [l, r] => rtCall "ModI53" [← a l (some (.bounded true)), ← a r (some (.bounded true))]
+  | "n53_lit", [.lit (.nat k)] => return .call (.atom "uint64") [.atom (toString k)]
+  | "i53_lit", [.lit (.nat k)] => return .call (.atom "int64") [.atom (toString k)]
+  | "n53_of_nat", [v] => rtCall "N53" [← x v (some .nat)]
+  | "i53_of_int", [v] => rtCall "I53" [← x v (some .int)]
+  | "i53_of_nat", [v] => rtCall "I53" [method (← x v (some .nat)) "ToInt" []]
+  | "n53_to_nat", [v] => rtCall "NatOf" [← a v (some (.bounded false))]
+  | "i53_to_int", [v] => rtCall "IntOf" [← a v (some (.bounded true))]
+  | "n53_to_i53", [v] => return .call (.atom "int64") [← a v (some (.bounded false))]
+  | "i53_to_n53", [v] => rtCall "I53ToN53" [← a v (some (.bounded true))]
+  | "n53_min", [l, r] | "i53_min", [l, r] => return .call (.atom "min") [← a l (s r), ← a r (s l)]
+  | "n53_max", [l, r] | "i53_max", [l, r] => return .call (.atom "max") [← a l (s r), ← a r (s l)]
+  | "i53_neg", [v] => return .unary "-" (primary (← a v (some (.bounded true))))
+  | "n53_eq", [l, r] | "i53_eq", [l, r] => return bin "==" (← a l (s r)) (← a r (s l))
+  | "n53_lt", [l, r] | "i53_lt", [l, r] => return bin "<" (← a l (s r)) (← a r (s l))
+  | "n53_le", [l, r] | "i53_le", [l, r] => return bin "<=" (← a l (s r)) (← a r (s l))
   | "stack_new", [] =>
     match elemOf exp with
     | some t => return .composite s!"[]{← ty t}" []

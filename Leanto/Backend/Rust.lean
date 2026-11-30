@@ -625,6 +625,8 @@ partial def ty : Ty → PM String
   | .char => return "char"
   | .unit => return "()"
   | .uint b => return s!"u{b}"
+  | .bounded false => return "u64"
+  | .bounded true => return "i64"
   | .index => return "usize"
   | .list t | .array t => do return s!"{← useRt "List"}<{← ty t}>"
   | .option t => return s!"Option<{← ty t}>"
@@ -670,7 +672,7 @@ def bindTy (t : Ty) (c f : String) : PM Ty := do
   | _ => return .unit
 
 partial def isCopy : Ty → PM Bool
-  | .bool | .uint _ | .index | .unit | .char => return true
+  | .bool | .uint _ | .bounded _ | .index | .unit | .char => return true
   | .option t => isCopy t
   | .prod a b | .except a b => do return (← isCopy a) && (← isCopy b)
   | .named n _ => do
@@ -734,6 +736,13 @@ partial def primTy (op : String) (as : List Expr) : PM (Option Ty) := do
     | _ => return none
   | "&lam", [_, l] => typeOf l
   | "stack_push", _ | "stack_pop", _ => t0
+  | "n53_eq", _ | "n53_lt", _ | "n53_le", _ | "i53_eq", _ | "i53_lt", _ | "i53_le", _ => return some .bool
+  | "n53_lit", _ | "n53_of_nat", _ | "n53_add", _ | "n53_sub", _ | "n53_mul", _ | "n53_div", _
+  | "n53_mod", _ | "n53_min", _ | "n53_max", _ | "i53_to_n53", _ => return some (.bounded false)
+  | "i53_lit", _ | "i53_of_int", _ | "i53_of_nat", _ | "i53_add", _ | "i53_sub", _ | "i53_mul", _ | "i53_div", _
+  | "i53_mod", _ | "i53_min", _ | "i53_max", _ | "i53_neg", _ | "n53_to_i53", _ => return some (.bounded true)
+  | "n53_to_nat", _ => return some .nat
+  | "i53_to_int", _ => return some .int
   | "stack_top", [a] => elem a
   | "nat_eq", _ | "nat_lt", _ | "nat_le", _ | "int_eq", _ | "int_lt", _ | "int_le", _
   | "string_eq", _ | "bool_eq", _ | "enum_eq", _ | "bool_and", _ | "bool_or", _ | "bool_not", _
@@ -1323,6 +1332,31 @@ partial def primP (op : String) (as : List Expr) (exp : Option Ty) : PM (String 
       | _ => argStr h et
     return (s!"{← useRt "List"}::cons({h}, {← v t})", 19)
   | "array_push", [a, x] => return (s!"{← recv a}.push({← argStr x (← elemTy a)})", 19)
+  | "n53_add", [x, y] => return (s!"{← useRt "add_n53"}({← v x (Ty.bounded false) 0}, {← v y (Ty.bounded false) 0})", 19)
+  | "n53_sub", [x, y] => return (s!"{← useRt "sub_n53"}({← v x (Ty.bounded false) 0}, {← v y (Ty.bounded false) 0})", 19)
+  | "n53_mul", [x, y] => return (s!"{← useRt "mul_n53"}({← v x (Ty.bounded false) 0}, {← v y (Ty.bounded false) 0})", 19)
+  | "n53_div", [x, y] => return (s!"{← useRt "div_n53"}({← v x (Ty.bounded false) 0}, {← v y (Ty.bounded false) 0})", 19)
+  | "n53_mod", [x, y] => return (s!"{← useRt "mod_n53"}({← v x (Ty.bounded false) 0}, {← v y (Ty.bounded false) 0})", 19)
+  | "i53_add", [x, y] => return (s!"{← useRt "add_i53"}({← v x (Ty.bounded true) 0}, {← v y (Ty.bounded true) 0})", 19)
+  | "i53_sub", [x, y] => return (s!"{← useRt "sub_i53"}({← v x (Ty.bounded true) 0}, {← v y (Ty.bounded true) 0})", 19)
+  | "i53_mul", [x, y] => return (s!"{← useRt "mul_i53"}({← v x (Ty.bounded true) 0}, {← v y (Ty.bounded true) 0})", 19)
+  | "i53_div", [x, y] => return (s!"{← useRt "div_i53"}({← v x (Ty.bounded true) 0}, {← v y (Ty.bounded true) 0})", 19)
+  | "i53_mod", [x, y] => return (s!"{← useRt "mod_i53"}({← v x (Ty.bounded true) 0}, {← v y (Ty.bounded true) 0})", 19)
+  | "n53_lit", [.lit (.nat k)] => return (s!"{k}u64", 20)
+  | "i53_lit", [.lit (.nat k)] => return (s!"{k}i64", 20)
+  | "n53_of_nat", [x] => return (s!"{← useRt "n53_of_nat"}(&{← pl x})", 19)
+  | "i53_of_int", [x] => return (s!"{← useRt "i53_of_int"}(&{← pl x})", 19)
+  | "i53_of_nat", [x] => return (s!"{← useRt "i53_of_int"}(&{← useRt "Int"}::from({← v x Ty.nat 0}))", 19)
+  | "n53_to_nat", [x] => return (s!"{← useRt "Nat"}::from({← v x (Ty.bounded false) 0})", 19)
+  | "i53_to_int", [x] => return (s!"{← useRt "Int"}::from({← v x (Ty.bounded true) 0})", 19)
+  | "n53_to_i53", [x] => return (s!"{← v x (Ty.bounded false) 13} as i64", 13)
+  | "i53_to_n53", [x] => return (s!"{← v x (Ty.bounded true) 19}.max(0) as u64", 13)
+  | "n53_min", [x, y] | "i53_min", [x, y] => return (s!"{← v x (Ty.bounded false) 19}.min({← v y (Ty.bounded false) 0})", 19)
+  | "n53_max", [x, y] | "i53_max", [x, y] => return (s!"{← v x (Ty.bounded false) 19}.max({← v y (Ty.bounded false) 0})", 19)
+  | "i53_neg", [x] => return (s!"-{← v x (Ty.bounded true) 17}", 17)
+  | "n53_eq", [x, y] | "i53_eq", [x, y] => cmpOp "==" none x y
+  | "n53_lt", [x, y] | "i53_lt", [x, y] => cmpOp "<" none x y
+  | "n53_le", [x, y] | "i53_le", [x, y] => cmpOp "<=" none x y
   | "stack_new", [] => return (s!"{← useRt "List"}::new()", 19)
   | "stack_push", [a, x] => return (s!"{← recv a}.push({← argStr x (← elemTy a)})", 19)
   | "stack_top", [a] => return (s!"{← pl a}.last().unwrap()", 19)
@@ -1908,6 +1942,22 @@ partial def modTree (paths : List (List String)) (ind : Nat) : String :=
     (if leaf && !subs.isEmpty then s!"{pad}#[path = \"{h}.rs\"]\n{pad}pub mod {h}_;\n" else "") ++
     (if leaf && subs.isEmpty then s!"{pad}pub mod {h};\n" else inner))
 
+/-- Does generated module source `src` use anything of the runtime behind
+its `bigint` feature: the `Nat` and `Int` types, or a function or method that
+takes or returns one? Conservative: a false positive only adds the
+num-* crates, a false negative would not compile. -/
+def usesBigint (src : String) : Bool :=
+  -- the identifiers `Nat` and `Int` (not `UInt64`, `Interval`, …)
+  let ident (c : Char) := c.isAlphanum || c == '_'
+  let (found, word) := src.toList.foldl (init := (false, ""))
+    fun (found, w) c => if ident c then (found, w.push c) else (found || w == "Nat" || w == "Int", "")
+  found || word == "Nat" || word == "Int" ||
+    -- a `Nat`/`Int` that never appears by name: a gated function's result
+    -- (a gated method's `Nat` argument always comes from one of these, or
+    -- from a literal, parameter or field that names the type)
+    ["str_length(", "char_of_nat(", "n53_of_nat(", "i53_of_int(", ".length()", ".size()", ".map_idx(",
+     ".zip_idx(", "_range(", "::range(", ".sum()"].any fun s => (src.splitOn s).length > 1
+
 /-- All generated files: (path relative to the crate root, contents). -/
 def generate (root : Name) (mods : Array Module) : Array (String × String) := Id.run do
   let mut symbols : Std.HashMap Name Symbol := {}
@@ -1945,7 +1995,15 @@ def generate (root : Name) (mods : Array Module) : Array (String × String) := I
   let lib := s!"//! @generated by leanto from `{root}`. Do not edit.\n\n" ++
     "#![allow(\n    clippy::type_complexity,\n    clippy::arc_with_non_send_sync,\n    clippy::if_same_then_else,\n    clippy::let_and_return,\n    clippy::manual_map,\n    clippy::collapsible_if,\n    clippy::collapsible_else_if,\n    clippy::collapsible_match,\n    clippy::needless_bool,\n    clippy::manual_range_contains,\n    clippy::redundant_closure\n)]\n\npub mod rt;\n\n" ++
     modTree (mods.toList.map (modPath ·.name)) 0
-  let cargo := s!"# @generated by leanto from `{root}`. Do not edit.\n[package]\nname = \"{crate}\"\nversion = \"0.1.0\"\nedition = \"2024\"\npublish = false\n\n[dependencies]\nnum-bigint = \"0.5\"\nnum-integer = \"0.1\"\nnum-traits = \"0.2\"\n"
+  let head := s!"# @generated by leanto from `{root}`. Do not edit.\n[package]\nname = \"{crate}\"\nversion = \"0.1.0\"\nedition = \"2024\"\npublish = false\n\n"
+  -- the runtime's `Nat`/`Int` need num-*, behind the `bigint` feature: on by
+  -- default when the code uses them; otherwise off, so the crate builds with
+  -- no num-* crate (a host that wants `Nat`/`Int` anyway can turn it on)
+  let uses := files.any (usesBigint ·.2)
+  let cargo := head ++
+    "[dependencies]\nnum-bigint = { version = \"0.5\", optional = true }\nnum-integer = { version = \"0.1\", optional = true }\nnum-traits = { version = \"0.2\", optional = true }\n\n[features]\n" ++
+    (if uses then "default = [\"bigint\"]\n" else "# no `Nat` or `Int` in this crate's code\ndefault = []\n") ++
+    "bigint = [\"dep:num-bigint\", \"dep:num-integer\", \"dep:num-traits\"]\n"
   return files ++ #[("src/lib.rs", lib), ("src/rt.rs", runtimeSource), ("Cargo.toml", cargo)]
 
 end Leanto.Backend.Rust

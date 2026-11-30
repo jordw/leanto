@@ -1,4 +1,5 @@
 import Fixtures.Deep
+import Fixtures.Bounded
 
 /-! Cases every language replays by name: `run which arg` returns a string,
 compared with Lean's own (tests/vectors/Cases.lean → cases.json), so one
@@ -10,11 +11,13 @@ small harness per language covers them all.
   `Leanto.Impl`;
 * `joinPoints`: several matches and ifs in a row, which Lean's compiler
   turns into join points that jump to one another;
-* `enumEq`: `=`, `≠` and `==` on an enum with derived equality. -/
+* `enumEq`: `=`, `≠` and `==` on an enum with derived equality;
+* `n53`, `i53`, `lease`: `Leanto.Nat53`/`Int53` arithmetic on edge values
+  (saturation at ±(2^53 - 1), truncated subtraction, Euclidean division). -/
 
 namespace Fixtures.Cases
 
-open Fixtures.Deep
+open Fixtures.Deep Fixtures.Bounded Leanto
 
 inductive Mode | a | b
 
@@ -89,6 +92,15 @@ structure Result where
   else if which == "toInt?" then showOpt (arg.toInt?.map toString)
   else if which == "isNat" then toString arg.isNat
   else if which == "isInt" then toString arg.isInt
+  else if which == "n53" || which == "i53" || which == "lease" then
+    match arg.splitOn "," with
+    | [x, y] =>
+      if which == "n53" then n53Ops (Nat53.ofNat (x.toNat?.getD 0)) (Nat53.ofNat (y.toNat?.getD 0))
+      else if which == "i53" then i53Ops (Int53.ofInt (x.toInt?.getD 0)) (Int53.ofInt (y.toInt?.getD 0))
+      else
+        let l : Lease := { leaseFrom := Int53.ofInt (x.toInt?.getD 0), leaseMs := Nat53.ofNat (y.toNat?.getD 0) }
+        s!"endsAt={l.endsAt.val} liveAtStart={l.live l.leaseFrom} liveAtEnd={l.live l.endsAt} total={(totalMs ((∅ : Std.HashMap String Nat53).insert "a" l.leaseMs |>.insert "b" 3) ["a", "b", "c", "a"]).val}"
+    | _ => "bad arg"
   else if which == "enumEq" then
     match arg.splitOn ",", (arg.splitOn ",").map action? with
     | [_, _], [some a, some b] => s!"isClose={isClose a} differ={differ a b} same={same a b}"

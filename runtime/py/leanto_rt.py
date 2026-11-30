@@ -158,6 +158,59 @@ def array_push[A](xs: tuple[A, ...], x: A) -> tuple[A, ...]:
     return (*xs, x)
 
 
+# `Leanto.Nat53` and `Leanto.Int53` (Leanto/Bounded.lean): integers of
+# magnitude at most 2^53 - 1, saturating at the bound as in Lean.
+MAX53 = 9007199254740991
+
+
+def n53(n: int) -> int:
+    return min(n, MAX53)
+
+
+def i53(n: int) -> int:
+    return max(-MAX53, min(n, MAX53))
+
+
+def add_n53(a: int, b: int) -> int:
+    return min(a + b, MAX53)
+
+
+def sub_n53(a: int, b: int) -> int:
+    return a - b if a > b else 0
+
+
+def mul_n53(a: int, b: int) -> int:
+    return min(a * b, MAX53)
+
+
+def div_n53(a: int, b: int) -> int:
+    return 0 if b == 0 else a // b
+
+
+def mod_n53(a: int, b: int) -> int:
+    return a if b == 0 else a % b
+
+
+def add_i53(a: int, b: int) -> int:
+    return i53(a + b)
+
+
+def sub_i53(a: int, b: int) -> int:
+    return i53(a - b)
+
+
+def mul_i53(a: int, b: int) -> int:
+    return i53(a * b)
+
+
+def div_i53(a: int, b: int) -> int:
+    return i53(int_div(a, b))
+
+
+def mod_i53(a: int, b: int) -> int:
+    return int_mod(a, b)
+
+
 # The stacks of a recursive function turned into a loop (leanto's Unrecurse
 # pass). A stack is a local of one call that never escapes it, so it is a list
 # pushed and popped in place, typed as the tuple a `List` is everywhere else.

@@ -127,7 +127,10 @@ pub fn subtotal(items: List<LineItem>) -> Nat {
 
 The generated code takes your language's ordinary values (interfaces,
 `Data` objects, dataclasses, records, structs), so calling it is just a
-function call.
+function call. Prices here are `Nat`, Lean's unbounded natural numbers, so
+they become each language's big integers; for numbers that fit in a
+`number`, `Leanto.Nat53` generates plain `number`s, `long`s and `u64`s
+instead.
 
 ## Why you might want this
 

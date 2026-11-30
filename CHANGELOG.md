@@ -22,6 +22,14 @@ The first release will be `0.1.0`, for Lean v4.36.0.
 
 ### Added
 
+- **`Leanto.Nat53` and `Leanto.Int53`:** integers of magnitude up to
+  2⁵³ − 1, generated as the host's plain number type (`number`, `u64`/`i64`,
+  `long`, `uint64`/`int64`, `int`) instead of a big integer. Arithmetic
+  saturates at the bound; `Nat53` subtraction truncates at zero; division is
+  Lean's. JSON is a plain number.
+- **Native equality on enums:** `=`, `≠` and `==` on an enum with derived
+  `DecidableEq`/`BEq` generate `===`/`==`; `if a = .close` no longer fails
+  (`getObjTagNat`).
 - **Six backends from one Core IR:** `leanto gen <Module> --to ts|rb|py|java|go|rs`.
   Output type-checks under each language's strictest checker (tsc strict,
   `ruby -wc`, pyright strict, `javac -Xlint:all -Werror`, gofmt/go vet/staticcheck,

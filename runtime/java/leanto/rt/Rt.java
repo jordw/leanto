@@ -208,6 +208,65 @@ public final class Rt {
   }
 
   /** `Array.push xs x`. */
+  // Leanto.Nat53 and Leanto.Int53 (Leanto/Bounded.lean): longs of magnitude at
+  // most 2^53 - 1, saturating at the bound as in Lean.
+  public static final long MAX53 = 9007199254740991L;
+  private static final BigInteger BIG_MAX53 = BigInteger.valueOf(MAX53);
+
+  private static long sat53(long x) {
+    return Math.max(-MAX53, Math.min(x, MAX53));
+  }
+
+  public static long n53(BigInteger n) {
+    return n.compareTo(BIG_MAX53) > 0 ? MAX53 : n.longValueExact();
+  }
+
+  public static long i53(BigInteger n) {
+    return n.compareTo(BIG_MAX53) > 0 ? MAX53 : n.compareTo(BIG_MAX53.negate()) < 0 ? -MAX53 : n.longValueExact();
+  }
+
+  public static long addN53(long a, long b) {
+    return Math.min(a + b, MAX53);
+  }
+
+  public static long subN53(long a, long b) {
+    return a > b ? a - b : 0;
+  }
+
+  public static long mulN53(long a, long b) {
+    return Math.min(Math.multiplyHigh(a, b) != 0 ? MAX53 : a * b < 0 ? MAX53 : a * b, MAX53);
+  }
+
+  public static long divN53(long a, long b) {
+    return b == 0 ? 0 : a / b;
+  }
+
+  public static long modN53(long a, long b) {
+    return b == 0 ? a : a % b;
+  }
+
+  public static long addI53(long a, long b) {
+    return sat53(a + b);
+  }
+
+  public static long subI53(long a, long b) {
+    return sat53(a - b);
+  }
+
+  public static long mulI53(long a, long b) {
+    long hi = Math.multiplyHigh(a, b), lo = a * b;
+    if (hi != (lo >> 63)) return (a < 0) == (b < 0) ? MAX53 : -MAX53;
+    return sat53(lo);
+  }
+
+  public static long divI53(long a, long b) {
+    return sat53(intDiv(BigInteger.valueOf(a), BigInteger.valueOf(b)).longValueExact());
+  }
+
+  public static long modI53(long a, long b) {
+    return intMod(BigInteger.valueOf(a), BigInteger.valueOf(b)).longValueExact();
+  }
+
   // The stacks of a recursive function turned into a loop (leanto's
   // Unrecurse pass): locals of one call, pushed and popped in place.
   public static <A> List<A> stackNew() {

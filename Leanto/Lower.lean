@@ -2,6 +2,7 @@ import Lean
 import Leanto.Attr
 import Leanto.IR
 import Leanto.Unrecurse
+import Leanto.Bounded
 import Leanto.Impl
 import Leanto.Lcnf
 
@@ -27,6 +28,22 @@ open Leanto.IR (Ty Stmt Arm Field Ctor TypeDecl FnDecl SourceLoc)
 /-- Library functions that map to a runtime primitive. Arguments are the
 function's value arguments, in order (type arguments and proofs dropped). -/
 def prims : List (Name × String) := [
+  -- `Leanto.Nat53`, `Leanto.Int53` (Leanto/Bounded.lean): the host's numbers
+  (``Leanto.Nat53.ofNat, "n53_of_nat"), (``Leanto.Nat53.mk, "n53_of_nat"),
+  (``Leanto.Nat53.add, "n53_add"), (``Leanto.Nat53.sub, "n53_sub"), (``Leanto.Nat53.mul, "n53_mul"),
+  (``Leanto.Nat53.div, "n53_div"), (``Leanto.Nat53.mod, "n53_mod"),
+  (``Leanto.Nat53.min, "n53_min"), (``Leanto.Nat53.max, "n53_max"),
+  (``Leanto.Nat53.decEq, "n53_eq"), (``Leanto.Nat53.decLt, "n53_lt"), (``Leanto.Nat53.decLe, "n53_le"),
+  (``Leanto.Nat53.instDecidableLt, "n53_lt"), (``Leanto.Nat53.instDecidableLe, "n53_le"),
+  (``Leanto.Nat53.toInt53, "n53_to_i53"),
+  (``Leanto.Int53.ofInt, "i53_of_int"), (``Leanto.Int53.ofNat, "i53_of_nat"), (``Leanto.Int53.mk, "i53_of_int"),
+  (``Leanto.Int53.neg, "i53_neg"),
+  (``Leanto.Int53.add, "i53_add"), (``Leanto.Int53.sub, "i53_sub"), (``Leanto.Int53.mul, "i53_mul"),
+  (``Leanto.Int53.div, "i53_div"), (``Leanto.Int53.mod, "i53_mod"),
+  (``Leanto.Int53.min, "i53_min"), (``Leanto.Int53.max, "i53_max"),
+  (``Leanto.Int53.decEq, "i53_eq"), (``Leanto.Int53.decLt, "i53_lt"), (``Leanto.Int53.decLe, "i53_le"),
+  (``Leanto.Int53.instDecidableLt, "i53_lt"), (``Leanto.Int53.instDecidableLe, "i53_le"),
+  (``Leanto.Int53.toNat53, "i53_to_n53"),
   (``Nat.add, "nat_add"), (``Nat.sub, "nat_sub"), (``Nat.mul, "nat_mul"),
   (``Nat.div, "nat_div"), (``Nat.mod, "nat_mod"),
   (``Nat.decEq, "nat_eq"), (``Nat.beq, "nat_eq"), (``Nat.decLt, "nat_lt"),
@@ -532,6 +549,8 @@ partial def lowerTy (fvars : Std.HashMap FVarId String) (bvars : List String) (e
     | ``UInt16, #[] => return .uint 16
     | ``UInt32, #[] => return .uint 32
     | ``UInt64, #[] => return .uint 64
+    | ``Leanto.Nat53, #[] => return .bounded false
+    | ``Leanto.Int53, #[] => return .bounded true
     | ``List, #[a] => return .list (← go a)
     | ``Array, #[a] => return .array (← go a)
     | ``ByteArray, #[] => return .array (.uint 8)
@@ -1199,6 +1218,8 @@ partial def lowerLetValue (v : LetValue .pure) : FnM IR.Expr := do
     let x ← varOf s
     if tn == ``Array then return x
     if tn == ``Char then return .prim "char_val" [x]
+    if tn == ``Leanto.Nat53 then return .prim "n53_to_nat" [x]
+    if tn == ``Leanto.Int53 then return .prim "i53_to_int" [x]
     if tn == ``Std.HashSet then return x
     -- `m.size`, inlined to the size field of the raw table
     if tn == ``Std.DHashMap.Raw && i == 0 then return .prim "map_size" [x]

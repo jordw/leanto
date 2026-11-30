@@ -36,6 +36,9 @@ inductive Ty where
   | var (n : String)
   /-- A position in a list (a machine integer; introduced by `cursorize`). -/
   | index
+  /-- `Leanto.Nat53` (`signed = false`) or `Leanto.Int53`: an integer of
+  magnitude below `2^53`, the host's plain number type. -/
+  | bounded (signed : Bool)
   deriving Inhabited, BEq, Repr
 
 inductive Lit where
@@ -229,6 +232,16 @@ def peephole : String → List Expr → Expr
     if n.isValidChar then .prim "char_lt" [.lit (.char (Char.ofNat n)), b] else .prim "uint32_lt" [.lit (.nat n), .prim "char_val" [b]]
   | "uint32_le", [.lit (.nat n), .prim "char_val" [b]] =>
     if n.isValidChar then .prim "char_le" [.lit (.char (Char.ofNat n)), b] else .prim "uint32_le" [.lit (.nat n), .prim "char_val" [b]]
+  -- `a = b`, `a == b` on `Nat53`/`Int53` reach LCNF as `a.val = b.val`
+  | "nat_eq", [.prim "n53_to_nat" [a], .prim "n53_to_nat" [b]] => .prim "n53_eq" [a, b]
+  | "nat_lt", [.prim "n53_to_nat" [a], .prim "n53_to_nat" [b]] => .prim "n53_lt" [a, b]
+  | "nat_le", [.prim "n53_to_nat" [a], .prim "n53_to_nat" [b]] => .prim "n53_le" [a, b]
+  | "int_eq", [.prim "i53_to_int" [a], .prim "i53_to_int" [b]] => .prim "i53_eq" [a, b]
+  | "int_lt", [.prim "i53_to_int" [a], .prim "i53_to_int" [b]] => .prim "i53_lt" [a, b]
+  | "int_le", [.prim "i53_to_int" [a], .prim "i53_to_int" [b]] => .prim "i53_le" [a, b]
+  -- a literal of a bounded type: the (clamped) number itself
+  | "n53_of_nat", [.lit (.nat n)] => .prim "n53_lit" [.lit (.nat (min n 9007199254740991))]
+  | "i53_of_nat", [.lit (.nat n)] => .prim "i53_lit" [.lit (.nat (min n 9007199254740991))]
   -- the `sep == ""` guard of an inlined `String.splitOn "…"`
   | "string_eq", [.lit (.str a), .lit (.str b)] => .lit (.bool (a == b))
   | "bool_not", [.lit (.bool b)] => .lit (.bool !b)
@@ -520,6 +533,7 @@ partial def Ty.toJson : Ty → Json
   | .named n as => obj "named" [("name", n.toString), ("args", .arr (as.map Ty.toJson).toArray)]
   | .var n => obj "var" [("name", n)]
   | .index => "index"
+  | .bounded s => obj "bounded" [("signed", s)]
 
 instance : ToJson Ty := ⟨Ty.toJson⟩
 

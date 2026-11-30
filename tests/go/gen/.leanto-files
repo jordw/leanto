@@ -6,6 +6,7 @@ examples/paxos/paxos.go
 examples/raft/raft.go
 examples/semver/semver.go
 examples/validators/validators.go
+fixtures/bounded/bounded.go
 fixtures/cases/cases.go
 fixtures/classes/classes.go
 fixtures/collections/collections.go
@@ -34,5 +35,6 @@ init/data/string/defs/defs.go
 init/getelem/getelem.go
 init/prelude/prelude.go
 init/util/util.go
+leanto/bounded/bounded.go
 leanto/impl/impl.go
 rt/rt.go

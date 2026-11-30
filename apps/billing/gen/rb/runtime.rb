@@ -225,6 +225,22 @@ module Leanto
       out.concat(l[i..]).concat(r[j..])
     end
 
+    # Leanto.Nat53 and Leanto.Int53 (Leanto/Bounded.lean): integers of
+    # magnitude at most 2^53 - 1, saturating at the bound as in Lean.
+    MAX53 = 9_007_199_254_740_991
+    def n53(n) = n > MAX53 ? MAX53 : n
+    def i53(n) = n.clamp(-MAX53, MAX53)
+    def add_n53(a, b) = [a + b, MAX53].min
+    def sub_n53(a, b) = a > b ? a - b : 0
+    def mul_n53(a, b) = [a * b, MAX53].min
+    def div_n53(a, b) = b.zero? ? 0 : a / b
+    def mod_n53(a, b) = b.zero? ? a : a % b
+    def add_i53(a, b) = i53(a + b)
+    def sub_i53(a, b) = i53(a - b)
+    def mul_i53(a, b) = i53(a * b)
+    def div_i53(a, b) = i53(int_div(a, b))
+    def mod_i53(a, b) = int_mod(a, b)
+
     # The stacks of a recursive function turned into a loop (leanto's
     # Unrecurse pass): locals of one call, pushed and popped in place.
     def stack_new = []

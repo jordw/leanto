@@ -235,7 +235,9 @@ edition = "2024"
 publish = false
 
 [dependencies]
-gen_crate = { package = "${crate}", path = "${dir}" }
+# the harness converts values through Nat and Int, which a crate whose
+# code never uses them leaves out by default
+gen_crate = { package = "${crate}", path = "${dir}", features = ["bigint"] }
 serde_json = "1"
 `);
     copyFileSync(`${root}tests/rs/Cargo.lock`, `${h}/Cargo.lock`);
