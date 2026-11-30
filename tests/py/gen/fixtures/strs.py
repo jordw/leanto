@@ -2,27 +2,26 @@
 from __future__ import annotations
 
 from .. import leanto_rt as rt
-from ..init.data.char.basic import char_is_digit
-from ..init.data.list.basic import list_is_prefix_of, list_is_prefix_of_, list_is_suffix_of, list_is_suffix_of_
-from ..init.prelude import BEq, inst_b_eq_of_decidable_eq
-from ..leanto.impl import string_all_c, string_all_p, string_all_s, string_contains_c, string_contains_p, string_drop, string_drop_end, string_drop_end_while_c, string_drop_end_while_p, string_drop_end_while_s, string_drop_prefix_c, string_drop_prefix_c2, string_drop_prefix_p, string_drop_prefix_p2, string_drop_prefix_s, string_drop_prefix_s2, string_drop_suffix_c, string_drop_suffix_c2, string_drop_suffix_p, string_drop_suffix_p2, string_drop_suffix_s, string_drop_suffix_s2, string_drop_while_c, string_drop_while_p, string_drop_while_s, string_ends_with, string_ends_with_char, string_ends_with_p, string_replace_c, string_replace_p, string_starts_with, string_starts_with_char, string_starts_with_p, string_take, string_take_end, string_take_end_while_c, string_take_end_while_p, string_take_end_while_s, string_take_while_c, string_take_while_p, string_take_while_s, string_to_nat_, string_trim_ascii, string_trim_ascii_end, string_trim_ascii_start
+from ..lean import BEq, char_is_digit, inst_b_eq_of_decidable_eq, leanto_impl_string_all_c, leanto_impl_string_all_p, leanto_impl_string_all_s, leanto_impl_string_contains_c, leanto_impl_string_contains_p, leanto_impl_string_drop, leanto_impl_string_drop_end, leanto_impl_string_drop_end_while_c, leanto_impl_string_drop_end_while_p, leanto_impl_string_drop_end_while_s, leanto_impl_string_drop_prefix_c, leanto_impl_string_drop_prefix_c2, leanto_impl_string_drop_prefix_p, leanto_impl_string_drop_prefix_p2, leanto_impl_string_drop_prefix_s, leanto_impl_string_drop_prefix_s2, leanto_impl_string_drop_suffix_c, leanto_impl_string_drop_suffix_c2, leanto_impl_string_drop_suffix_p, leanto_impl_string_drop_suffix_p2, leanto_impl_string_drop_suffix_s, leanto_impl_string_drop_suffix_s2, leanto_impl_string_drop_while_c, leanto_impl_string_drop_while_p, leanto_impl_string_drop_while_s, leanto_impl_string_ends_with, leanto_impl_string_ends_with_char, leanto_impl_string_ends_with_p, leanto_impl_string_replace_c, leanto_impl_string_replace_p, leanto_impl_string_starts_with, leanto_impl_string_starts_with_char, leanto_impl_string_starts_with_p, leanto_impl_string_take, leanto_impl_string_take_end, leanto_impl_string_take_end_while_c, leanto_impl_string_take_end_while_p, leanto_impl_string_take_end_while_s, leanto_impl_string_take_while_c, leanto_impl_string_take_while_p, leanto_impl_string_take_while_s, leanto_impl_string_to_nat_, leanto_impl_string_trim_ascii, leanto_impl_string_trim_ascii_end, leanto_impl_string_trim_ascii_start, list_is_prefix_of, list_is_prefix_of_, list_is_suffix_of, list_is_suffix_of_
+
+__all__: list[str] = ["run_strs"]
 
 
-def br(s: str) -> str:
+def _br(s: str) -> str:
     """Lean: `Fixtures.Strs.br` (Fixtures/Strs.lean:13)."""
     return "[" + s + "]"
 
 
-def br_opt(o: str | None) -> str:
+def _br_opt(o: str | None) -> str:
     """Lean: `Fixtures.Strs.brOpt` (Fixtures/Strs.lean:15)."""
     if o is None:
         return "none"
     else:
         val = o
-        return br(val)
+        return _br(val)
 
 
-def kinds(str_: str, chr_: str, prd: str) -> str:
+def _kinds(str_: str, chr_: str, prd: str) -> str:
     """Lean: `Fixtures.Strs.kinds` (Fixtures/Strs.lean:17)."""
     return str_ + " char=" + chr_ + " pred=" + prd
 
@@ -30,7 +29,7 @@ def kinds(str_: str, chr_: str, prd: str) -> str:
 def run_strs(op: str, arg: str) -> str:
     """Lean: `Fixtures.Strs.runStrs` (Fixtures/Strs.lean:20)."""
     def shw(o: tuple[str, ...] | None) -> str:
-        return br_opt(rt.option_map(lambda data: "".join(data), o))
+        return _br_opt(rt.option_map(lambda data: "".join(data), o))
     def f(x4: str) -> str:
         return x4
     def f2(x6: str) -> str:
@@ -60,52 +59,52 @@ def run_strs(op: str, arg: str) -> str:
                         b = tuple(head2)
                         c = rt.head_d(b, " ")
                         y: int
-                        x16 = string_to_nat_(head4)
+                        x16 = leanto_impl_string_to_nat_(head4)
                         if x16 is None:
                             y = 0
                         else:
                             val = x16
                             y = val
                         if op == "take":
-                            return br(string_take(head, y))
+                            return _br(leanto_impl_string_take(head, y))
                         elif op == "drop":
-                            return br(string_drop(head, y))
+                            return _br(leanto_impl_string_drop(head, y))
                         elif op == "takeEnd":
-                            return br(string_take_end(head, y))
+                            return _br(leanto_impl_string_take_end(head, y))
                         elif op == "dropEnd":
-                            return br(string_drop_end(head, y))
+                            return _br(leanto_impl_string_drop_end(head, y))
                         elif op == "takeWhile":
-                            return kinds(br(string_take_while_s(head, head2)), br(string_take_while_c(head, c)), br(string_take_while_p(head, char_is_digit)))
+                            return _kinds(_br(leanto_impl_string_take_while_s(head, head2)), _br(leanto_impl_string_take_while_c(head, c)), _br(leanto_impl_string_take_while_p(head, char_is_digit)))
                         elif op == "dropWhile":
-                            return kinds(br(string_drop_while_s(head, head2)), br(string_drop_while_c(head, c)), br(string_drop_while_p(head, char_is_digit)))
+                            return _kinds(_br(leanto_impl_string_drop_while_s(head, head2)), _br(leanto_impl_string_drop_while_c(head, c)), _br(leanto_impl_string_drop_while_p(head, char_is_digit)))
                         elif op == "takeEndWhile":
-                            return kinds(br(string_take_end_while_s(head, head2)), br(string_take_end_while_c(head, c)), br(string_take_end_while_p(head, char_is_digit)))
+                            return _kinds(_br(leanto_impl_string_take_end_while_s(head, head2)), _br(leanto_impl_string_take_end_while_c(head, c)), _br(leanto_impl_string_take_end_while_p(head, char_is_digit)))
                         elif op == "dropEndWhile":
-                            return kinds(br(string_drop_end_while_s(head, head2)), br(string_drop_end_while_c(head, c)), br(string_drop_end_while_p(head, char_is_digit)))
+                            return _kinds(_br(leanto_impl_string_drop_end_while_s(head, head2)), _br(leanto_impl_string_drop_end_while_c(head, c)), _br(leanto_impl_string_drop_end_while_p(head, char_is_digit)))
                         elif op == "dropPrefix?":
-                            return kinds(br_opt(rt.option_map(f2, string_drop_prefix_s(head, head2))), br_opt(rt.option_map(f2, string_drop_prefix_c(head, c))), br_opt(rt.option_map(f2, string_drop_prefix_p(head, char_is_digit))))
+                            return _kinds(_br_opt(rt.option_map(f2, leanto_impl_string_drop_prefix_s(head, head2))), _br_opt(rt.option_map(f2, leanto_impl_string_drop_prefix_c(head, c))), _br_opt(rt.option_map(f2, leanto_impl_string_drop_prefix_p(head, char_is_digit))))
                         elif op == "dropSuffix?":
-                            return kinds(br_opt(rt.option_map(f, string_drop_suffix_s(head, head2))), br_opt(rt.option_map(f, string_drop_suffix_c(head, c))), br_opt(rt.option_map(f, string_drop_suffix_p(head, char_is_digit))))
+                            return _kinds(_br_opt(rt.option_map(f, leanto_impl_string_drop_suffix_s(head, head2))), _br_opt(rt.option_map(f, leanto_impl_string_drop_suffix_c(head, c))), _br_opt(rt.option_map(f, leanto_impl_string_drop_suffix_p(head, char_is_digit))))
                         elif op == "dropPrefix":
-                            return kinds(br(string_drop_prefix_s2(head, head2)), br(string_drop_prefix_c2(head, c)), br(string_drop_prefix_p2(head, char_is_digit)))
+                            return _kinds(_br(leanto_impl_string_drop_prefix_s2(head, head2)), _br(leanto_impl_string_drop_prefix_c2(head, c)), _br(leanto_impl_string_drop_prefix_p2(head, char_is_digit)))
                         elif op == "dropSuffix":
-                            return kinds(br(string_drop_suffix_s2(head, head2)), br(string_drop_suffix_c2(head, c)), br(string_drop_suffix_p2(head, char_is_digit)))
+                            return _kinds(_br(leanto_impl_string_drop_suffix_s2(head, head2)), _br(leanto_impl_string_drop_suffix_c2(head, c)), _br(leanto_impl_string_drop_suffix_p2(head, char_is_digit)))
                         else:
                             y2: str
                             if op == "startsWith":
-                                if string_starts_with(head, head2):
+                                if leanto_impl_string_starts_with(head, head2):
                                     y2 = "true"
                                 else:
                                     y2 = "false"
                             else:
                                 y3: str
                                 if op == "endsWith":
-                                    if string_ends_with(head, head2):
+                                    if leanto_impl_string_ends_with(head, head2):
                                         y3 = "true"
                                     else:
                                         y3 = "false"
                                 elif op == "isPrefixOf":
-                                    if string_starts_with(head, head2):
+                                    if leanto_impl_string_starts_with(head, head2):
                                         return "true"
                                     else:
                                         return "false"
@@ -126,23 +125,23 @@ def run_strs(op: str, arg: str) -> str:
                                         else:
                                             y6: str
                                             if op == "all":
-                                                if string_all_s(head, head2):
+                                                if leanto_impl_string_all_s(head, head2):
                                                     y6 = "true"
                                                 else:
                                                     y6 = "false"
                                             elif op == "replace":
-                                                return kinds(rt.string_replace(head, head2, head3), string_replace_c(head, c, head3), string_replace_p(head, char_is_digit, head3))
+                                                return _kinds(rt.string_replace(head, head2, head3), leanto_impl_string_replace_c(head, c, head3), leanto_impl_string_replace_p(head, char_is_digit, head3))
                                             elif op == "trim":
-                                                return br(string_trim_ascii(head)) + " start=" + br(string_trim_ascii_start(head)) + " end=" + br(string_trim_ascii_end(head))
+                                                return _br(leanto_impl_string_trim_ascii(head)) + " start=" + _br(leanto_impl_string_trim_ascii_start(head)) + " end=" + _br(leanto_impl_string_trim_ascii_end(head))
                                             elif op == "slices":
-                                                sl = string_drop_end(string_drop(head, 1), 1)
+                                                sl = leanto_impl_string_drop_end(leanto_impl_string_drop(head, 1), 1)
                                                 y7: str
                                                 if rt.string_contains(sl, head2):
                                                     y7 = "true"
                                                 else:
                                                     y7 = "false"
                                                 y8: str
-                                                if string_starts_with_char(sl, c):
+                                                if leanto_impl_string_starts_with_char(sl, c):
                                                     y8 = "true"
                                                 else:
                                                     y8 = "false"
@@ -151,7 +150,7 @@ def run_strs(op: str, arg: str) -> str:
                                                     y9 = "true"
                                                 else:
                                                     y9 = "false"
-                                                x245 = br(string_take(sl, y)) + " " + br(string_drop_while_c(sl, c)) + " " + br(string_trim_ascii(sl)) + " " + y7 + " " + y8 + " " + y9 + " "
+                                                x245 = _br(leanto_impl_string_take(sl, y)) + " " + _br(leanto_impl_string_drop_while_c(sl, c)) + " " + _br(leanto_impl_string_trim_ascii(sl)) + " " + y7 + " " + y8 + " " + y9 + " "
                                                 if sl == head2:
                                                     return x245 + "true"
                                                 else:
@@ -173,49 +172,49 @@ def run_strs(op: str, arg: str) -> str:
                                             else:
                                                 return "bad op"
                                             y12: str
-                                            if string_all_c(head, c):
+                                            if leanto_impl_string_all_c(head, c):
                                                 y12 = "true"
                                             else:
                                                 y12 = "false"
-                                            if string_all_p(head, char_is_digit):
-                                                return kinds(y6, y12, "true")
+                                            if leanto_impl_string_all_p(head, char_is_digit):
+                                                return _kinds(y6, y12, "true")
                                             else:
-                                                return kinds(y6, y12, "false")
+                                                return _kinds(y6, y12, "false")
                                         y13: str
-                                        if string_contains_c(head, c):
+                                        if leanto_impl_string_contains_c(head, c):
                                             y13 = "true"
                                         else:
                                             y13 = "false"
-                                        if string_contains_p(head, char_is_digit):
-                                            return kinds(y5, y13, "true")
+                                        if leanto_impl_string_contains_p(head, char_is_digit):
+                                            return _kinds(y5, y13, "true")
                                         else:
-                                            return kinds(y5, y13, "false")
+                                            return _kinds(y5, y13, "false")
                                     y14: str
-                                    if string_contains_c(head, c):
+                                    if leanto_impl_string_contains_c(head, c):
                                         y14 = "true"
                                     else:
                                         y14 = "false"
-                                    if string_contains_p(head, char_is_digit):
-                                        return kinds(y4, y14, "true")
+                                    if leanto_impl_string_contains_p(head, char_is_digit):
+                                        return _kinds(y4, y14, "true")
                                     else:
-                                        return kinds(y4, y14, "false")
+                                        return _kinds(y4, y14, "false")
                                 y15: str
-                                if string_ends_with_char(head, c):
+                                if leanto_impl_string_ends_with_char(head, c):
                                     y15 = "true"
                                 else:
                                     y15 = "false"
-                                if string_ends_with_p(head, char_is_digit):
-                                    return kinds(y3, y15, "true")
+                                if leanto_impl_string_ends_with_p(head, char_is_digit):
+                                    return _kinds(y3, y15, "true")
                                 else:
-                                    return kinds(y3, y15, "false")
+                                    return _kinds(y3, y15, "false")
                             y16: str
-                            if string_starts_with_char(head, c):
+                            if leanto_impl_string_starts_with_char(head, c):
                                 y16 = "true"
                             else:
                                 y16 = "false"
-                            if string_starts_with_p(head, char_is_digit):
-                                return kinds(y2, y16, "true")
+                            if leanto_impl_string_starts_with_p(head, char_is_digit):
+                                return _kinds(y2, y16, "true")
                             else:
-                                return kinds(y2, y16, "false")
+                                return _kinds(y2, y16, "false")
                     else:
                         return "bad arg"

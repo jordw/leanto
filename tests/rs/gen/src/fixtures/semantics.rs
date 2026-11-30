@@ -2,15 +2,7 @@
 
 use std::sync::Arc;
 use crate::rt::{self, Int, List, Map, Nat};
-use crate::init::core::{bne, inst_b_eq_option_beq};
-use crate::init::prelude::{inst_b_eq_of_decidable_eq, inst_inhabited_list, inst_inhabited_nat, list_beq, panic};
-use crate::init::util::panic_with_pos_with_decl;
-use crate::init::data::cast::nat_cast;
-use crate::init::data::char::basic::{char_inst_inhabited, char_is_alpha, char_is_alphanum, char_is_digit, char_is_lower, char_is_upper, char_is_whitespace, char_to_lower, char_to_upper};
-use crate::init::data::int::basic::{inst_nat_cast_int, int_inst_inhabited};
-use crate::init::data::list::basic_aux::{list_get_last_, list_head_};
-use crate::init::data::option::basic_aux::option_get_;
-use crate::init::data::string::bootstrap::string_inst_inhabited;
+use crate::lean::{bne, char_inst_inhabited, char_is_alpha, char_is_alphanum, char_is_digit, char_is_lower, char_is_upper, char_is_whitespace, char_to_lower, char_to_upper, inst_b_eq_of_decidable_eq, inst_b_eq_option_beq, inst_inhabited_list, inst_inhabited_nat, inst_nat_cast_int, int_inst_inhabited, list_beq, list_get_last_, list_head_, nat_cast, option_get_, panic, panic_with_pos_with_decl, string_inst_inhabited};
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Pt {
@@ -131,7 +123,7 @@ impl Color {
 }
 
 /// Lean: `List.foldl._at_.Fixtures.Semantics.captureLoop.spec_1` (Fixtures/Semantics.lean:286)
-pub fn capture_loop_foldl(mut x: Nat, x2: List<Nat>) -> Nat {
+pub(crate) fn capture_loop_foldl(mut x: Nat, x2: List<Nat>) -> Nat {
     let mut i = 0;
     loop {
         if i >= x2.len() {
@@ -145,7 +137,7 @@ pub fn capture_loop_foldl(mut x: Nat, x2: List<Nat>) -> Nat {
 }
 
 /// Lean: `List.forIn'.loop._at_.Fixtures.Semantics.captureLoop.spec_2` (Fixtures/Semantics.lean:286)
-pub fn capture_loop_for_in_loop(xs: List<Nat>, _as2: List<Nat>, as_: List<Nat>, mut b: Nat) -> Nat {
+pub(crate) fn capture_loop_for_in_loop(xs: List<Nat>, _as2: List<Nat>, as_: List<Nat>, mut b: Nat) -> Nat {
     let mut i = 0;
     loop {
         if i >= as_.len() {
@@ -159,7 +151,7 @@ pub fn capture_loop_for_in_loop(xs: List<Nat>, _as2: List<Nat>, as_: List<Nat>, 
 }
 
 /// Lean: `List.forIn'.loop._at_.Fixtures.Semantics.closures.spec_0` (Fixtures/Semantics.lean:293)
-pub fn closures_for_in_loop(_as2: List<Nat>, as_: List<Nat>, mut b: (Nat, List<Arc<dyn Fn(Nat) -> Nat>>)) -> (Nat, List<Arc<dyn Fn(Nat) -> Nat>>) {
+pub(crate) fn closures_for_in_loop(_as2: List<Nat>, as_: List<Nat>, mut b: (Nat, List<Arc<dyn Fn(Nat) -> Nat>>)) -> (Nat, List<Arc<dyn Fn(Nat) -> Nat>>) {
     let mut i = 0;
     loop {
         if i >= as_.len() {
@@ -177,7 +169,7 @@ pub fn closures_for_in_loop(_as2: List<Nat>, as_: List<Nat>, mut b: (Nat, List<A
 }
 
 /// Lean: `List.forIn'.loop._at_.Fixtures.Semantics.distinctChars.spec_1` (Fixtures/Semantics.lean:171)
-pub fn distinct_chars_for_in_loop(_as2: List<char>, as_: List<char>, mut b: Map<char, ()>) -> Map<char, ()> {
+pub(crate) fn distinct_chars_for_in_loop(_as2: List<char>, as_: List<char>, mut b: Map<char, ()>) -> Map<char, ()> {
     let mut i = 0;
     loop {
         if i >= as_.len() {
@@ -191,7 +183,7 @@ pub fn distinct_chars_for_in_loop(_as2: List<char>, as_: List<char>, mut b: Map<
 }
 
 /// Lean: `List.forIn'.loop._at_.Fixtures.Semantics.selfRefs.spec_1` (Fixtures/Semantics.lean:302)
-pub fn self_refs_for_in_loop(_as2: List<Nat>, as_: List<Nat>, b: List<Arc<dyn Fn(Nat) -> Nat>>) -> List<Arc<dyn Fn(Nat) -> Nat>> {
+pub(crate) fn self_refs_for_in_loop(_as2: List<Nat>, as_: List<Nat>, b: List<Arc<dyn Fn(Nat) -> Nat>>) -> List<Arc<dyn Fn(Nat) -> Nat>> {
     if as_.is_empty() { b } else {
         let head = as_[0].clone();
         let tail = as_.skip(1);
@@ -200,7 +192,7 @@ pub fn self_refs_for_in_loop(_as2: List<Nat>, as_: List<Nat>, b: List<Arc<dyn Fn
 }
 
 /// Lean: `List.mapTR.loop._at_.Fixtures.Semantics.captureLoop.spec_0` (Fixtures/Semantics.lean:286)
-pub fn capture_loop_map_tr_loop(y: Nat, a: Nat, a2: List<Nat>, mut a3: List<Nat>) -> List<Nat> {
+pub(crate) fn capture_loop_map_tr_loop(y: Nat, a: Nat, a2: List<Nat>, mut a3: List<Nat>) -> List<Nat> {
     let mut i = 0;
     loop {
         if i >= a2.len() {
@@ -214,7 +206,7 @@ pub fn capture_loop_map_tr_loop(y: Nat, a: Nat, a2: List<Nat>, mut a3: List<Nat>
 }
 
 /// Lean: `List.mapTR.loop._at_.Fixtures.Semantics.closures.spec_1` (Fixtures/Semantics.lean:293)
-pub fn closures_map_tr_loop(a: List<Arc<dyn Fn(Nat) -> Nat>>, mut a2: List<Nat>) -> List<Nat> {
+pub(crate) fn closures_map_tr_loop(a: List<Arc<dyn Fn(Nat) -> Nat>>, mut a2: List<Nat>) -> List<Nat> {
     let mut i = 0;
     loop {
         if i >= a.len() {
@@ -228,7 +220,7 @@ pub fn closures_map_tr_loop(a: List<Arc<dyn Fn(Nat) -> Nat>>, mut a2: List<Nat>)
 }
 
 /// Lean: `List.mapTR.loop._at_.Fixtures.Semantics.selfRefs.spec_0` (Fixtures/Semantics.lean:302)
-pub fn self_refs_map_tr_loop(a: List<Arc<dyn Fn(Nat) -> Nat>>, mut a2: List<Nat>) -> List<Nat> {
+pub(crate) fn self_refs_map_tr_loop(a: List<Arc<dyn Fn(Nat) -> Nat>>, mut a2: List<Nat>) -> List<Nat> {
     let mut i = 0;
     loop {
         if i >= a.len() {
@@ -555,7 +547,7 @@ pub fn distinct_chars(s: String) -> (Nat, bool) {
 }
 
 /// Lean: `Fixtures.Semantics.observe` (Fixtures/Semantics.lean:185)
-pub fn observe(probe: List<Int>, u: Map<Int, ()>) -> (Nat, List<bool>) {
+pub(crate) fn observe(probe: List<Int>, u: Map<Int, ()>) -> (Nat, List<bool>) {
     (u.size(), probe.map(|a| u.contains_key(&a)))
 }
 
@@ -581,7 +573,7 @@ pub fn set_algebra(xs: List<Int>, ys: List<Int>) -> (List<(Nat, List<bool>)>, (b
 }
 
 /// Lean: `Fixtures.Semantics.observeMap` (Fixtures/Semantics.lean:199)
-pub fn observe_map(probe: List<Int>, u: Map<Int, Nat>) -> (Nat, List<Option<Nat>>) {
+pub(crate) fn observe_map(probe: List<Int>, u: Map<Int, Nat>) -> (Nat, List<Option<Nat>>) {
     (u.size(), probe.map(|a| u.get_opt(&a)))
 }
 

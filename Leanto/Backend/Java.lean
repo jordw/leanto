@@ -106,6 +106,16 @@ def fqClass (m : Name) : String := s!"{packageOf m}.{className m}"
 def modulePath (m : Name) : String :=
   (packageOf m).replace "." "/" ++ "/" ++ className m ++ ".java"
 
+/-- The access modifier of a declaration of `m`: `public ` for what host
+code sees; for the rest, `private ` when only its own class uses it, nothing
+(package-private) when the other users are in the same package, else
+`public `. -/
+def access (m : Module) (n : Name) : String :=
+  if !m.isHidden n then "public "
+  else match m.usersOf n with
+    | [] => "private "
+    | us => if us.all (packageOf · == packageOf m.name) then "" else "public "
+
 /-! ## Printer state -/
 
 structure Symbol where
@@ -131,6 +141,8 @@ structure Ctx where
   mutable : Std.HashSet String := {}
   /-- Types that get a JSON codec (no function inside; codecs on). -/
   codable : Std.HashSet Name := {}
+  /-- The module's visibility (`IR.Module.hidden`, `shared`). -/
+  mod : Module := default
 
 structure St where
   requires : Std.HashSet Name := {}
@@ -1085,17 +1097,17 @@ def typeDecl (d : TypeDecl) (ind : Nat) : PM String := do
   match d with
   | .struct _ ps fs =>
     let body := if codec.isEmpty then "{}" else s!"\{\n{codec}{pad}}"
-    return s!"{doc}{pad}public record {name}{typeParams ps}({← comps fs}) {body}\n"
+    return s!"{doc}{pad}{access (← read).mod d.name}record {name}{typeParams ps}({← comps fs}) {body}\n"
   | .enum _ cs =>
     let consts := ", ".intercalate (cs.map (escape ∘ TS.sanitize))
     let consts := if codec.isEmpty then consts else consts ++ ";\n\n" ++ String.ofList (codec.toList.reverse.dropWhile (· == '\n')).reverse
-    return s!"{doc}{pad}public enum {name} \{\n{pad}  {consts}\n{pad}}\n"
+    return s!"{doc}{pad}{access (← read).mod d.name}enum {name} \{\n{pad}  {consts}\n{pad}}\n"
   | .union n ps cs =>
     let tp := typeParams ps
     let lines ← cs.mapM fun c => do
       pure s!"{pad}  record {← ctorName n c.name}{tp}({← comps c.fields}) implements {name}{tp} \{}\n"
     let codec := if codec.isEmpty then "" else "\n" ++ codec
-    return s!"{doc}{pad}public sealed interface {name}{tp} \{\n{String.join lines}{codec}{pad}}\n"
+    return s!"{doc}{pad}{access (← read).mod d.name}sealed interface {name}{tp} \{\n{String.join lines}{codec}{pad}}\n"
 
 def fnDecl (f : FnDecl) (ind : Nat) : PM String := do
   -- `double` (escaped to `double_`) and `double_` would be one Java local
@@ -1112,7 +1124,7 @@ def fnDecl (f : FnDecl) (ind : Nat) : PM String := do
     | none => ""
   let tp := if f.typeParams.isEmpty then "" else typeParams f.typeParams ++ " "
   let body ← withReader ({ · with ret := f.ret, mutable := mutableVars f.body }) (block f.body (ind + 1))
-  return s!"{pad}/** Lean: `{f.name}`{src} */\n{pad}public static {tp}{← jty f.ret} {name}({", ".intercalate ps}) \{\n{body}{pad}}\n"
+  return s!"{pad}/** Lean: `{f.name}`{src} */\n{pad}{access (← read).mod f.name}static {tp}{← jty f.ret} {name}({", ".intercalate ps}) \{\n{body}{pad}}\n"
 
 def printModule (m : Module) (ctx0 : Ctx) : String :=
   let cls := className m.name
@@ -1122,7 +1134,7 @@ def printModule (m : Module) (ctx0 : Ctx) : String :=
     let ts ← m.types.mapM (typeDecl · 1)
     let fs ← m.fns.mapM (fnDecl · 1)
     return "\n".intercalate ([s!"  private {cls}() \{}\n"] ++ ts ++ fs)
-  let ctx := { ctx0 with module := m.name, shadowed }
+  let ctx := { ctx0 with module := m.name, shadowed, mod := m }
   -- first pass: which modules and JDK names are used
   let (_, st0) := (body.run ctx).run {}
   let refs := st0.requires.toList
@@ -1159,7 +1171,7 @@ def generate (mods : Array Module) (codecs : Bool := true) : Array (String × St
       sigs := sigs.insert f.name (f.params.map (·.2), f.ret)
   -- JSON codecs for every type with no function inside (as in TypeScript)
   let all := mods.toList.flatMap (·.types)
-  let mut codable : Std.HashSet Name := if codecs then Std.HashSet.ofList (all.map (·.name)) else {}
+  let mut codable : Std.HashSet Name := if codecs then Std.HashSet.ofList (IR.codecCandidates mods) else {}
   let mut changed := codecs
   while changed do
     changed := false

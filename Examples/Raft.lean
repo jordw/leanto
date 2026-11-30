@@ -279,7 +279,7 @@ def Cluster.observe (c : Cluster) (before after : Node) : Cluster :=
   else if isPrefix c.committed mine then { c with committed := mine }
   else { c with safe := false }
 
-def Cluster.apply (c : Cluster) (i : NodeId) (e : Event) : Cluster :=
+@[leanto] def Cluster.apply (c : Cluster) (i : NodeId) (e : Event) : Cluster :=
   match c.nodes[i]? with
   | some n =>
     let (n', out) := step n e
@@ -293,14 +293,14 @@ def Cluster.apply (c : Cluster) (i : NodeId) (e : Event) : Cluster :=
 
 /-- A client request goes to the first node from `start` on that believes
 it leads (clients retry until they find one); with none, it is lost. -/
-def Cluster.request (c : Cluster) (start : Nat) : Cluster :=
+@[leanto] def Cluster.request (c : Cluster) (start : Nat) : Cluster :=
   let n := c.nodes.size
   match (List.range n).find? (fun k => c.nodes[(start + k) % n]!.role == .leader) with
   | some k =>
     { c.apply ((start + k) % n) (.clientRequest s!"c{c.requests}") with requests := c.requests + 1 }
   | none => c
 
-def Cluster.heartbeat (c : Cluster) : Cluster := Id.run do
+@[leanto] def Cluster.heartbeat (c : Cluster) : Cluster := Id.run do
   let mut c := c
   for i in [0:c.nodes.size] do
     c := c.apply i .heartbeat

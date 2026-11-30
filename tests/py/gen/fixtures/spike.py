@@ -6,6 +6,8 @@ from dataclasses import dataclass
 
 from .. import leanto_rt as rt
 
+__all__: list[str] = ["Circle", "Empty", "Pair", "PosNat", "Rect", "Shape", "adders", "area", "classify", "double", "drop_small", "first_or", "join_pt", "last_or", "pair_codec", "pair_fst", "pair_products", "pos_nat_codec", "pos_nat_one", "pos_nat_pred", "quad", "safe_head", "shape_codec", "std_ops", "sum_acc", "swap"]
+
 
 @dataclass(frozen=True, slots=True)
 class Pair[A]:

@@ -5,6 +5,8 @@ import functools
 
 from .. import leanto_rt as rt
 
+__all__: list[str] = ["bucket", "fnv1a", "in_rollout"]
+
 
 def fnv1a(bytes_: tuple[int, ...]) -> int:
     """Lean: `Examples.FeatureFlags.fnv1a` (Examples/FeatureFlags.lean:15)."""

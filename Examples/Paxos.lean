@@ -190,7 +190,7 @@ def onNack (n : Node) (b : Ballot) (promised : Ballot) : Node :=
   timeoutPct : Nat
   deriving Repr
 
-def Cluster.apply (c : Cluster) (i : NodeId) (e : Event) : Cluster :=
+@[leanto] def Cluster.apply (c : Cluster) (i : NodeId) (e : Event) : Cluster :=
   match c.nodes[i]? with
   | some n =>
     let (n', out) := step n e

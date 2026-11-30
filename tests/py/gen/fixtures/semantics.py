@@ -7,15 +7,9 @@ from dataclasses import dataclass
 from typing import Literal
 
 from .. import leanto_rt as rt
-from ..init.core import bne, inst_b_eq_option_beq
-from ..init.data.cast import NatCast, nat_cast
-from ..init.data.char.basic import char_inst_inhabited, char_is_alpha, char_is_alphanum, char_is_digit, char_is_lower, char_is_upper, char_is_whitespace, char_to_lower, char_to_upper
-from ..init.data.int.basic import inst_nat_cast_int, int_inst_inhabited
-from ..init.data.list.basic_aux import list_get_last_, list_head_
-from ..init.data.option.basic_aux import option_get_
-from ..init.data.string.bootstrap import string_inst_inhabited
-from ..init.prelude import BEq, Inhabited, inst_b_eq_of_decidable_eq, inst_inhabited_list, inst_inhabited_nat, list_beq, panic
-from ..init.util import panic_with_pos_with_decl
+from ..lean import BEq, Inhabited, NatCast, bne, char_inst_inhabited, char_is_alpha, char_is_alphanum, char_is_digit, char_is_lower, char_is_upper, char_is_whitespace, char_to_lower, char_to_upper, inst_b_eq_of_decidable_eq, inst_b_eq_option_beq, inst_inhabited_list, inst_inhabited_nat, inst_nat_cast_int, int_inst_inhabited, list_beq, list_get_last_, list_head_, nat_cast, option_get_, panic, panic_with_pos_with_decl, string_inst_inhabited
+
+__all__: list[str] = ["Color", "Pt", "Suit", "adders", "adders_of", "apply_all", "arr_bang", "bangs", "capture_loop", "char_case", "char_class", "char_cmp", "char_code", "char_of_nat", "char_vs_lits", "chars_ops", "closures", "color_codec", "distinct_chars", "foldr_ops", "idx_ops", "int_arith", "int_cmp", "int_unary", "map_algebra", "nat_arith", "nat_bits", "nat_cmp", "nat_pow", "nat_shifts", "opt_bang", "order_free", "panic_char", "panic_str", "panic_tail", "pick", "pickers", "pickers_of", "pt_codec", "self_refs", "set_algebra", "set_ops", "str_chars", "str_len", "str_of_chars", "str_push", "str_split_on", "str_upper", "suit_codec", "swap_loop", "u16_arith", "u16_bits", "u16_cmp", "u16_of_nat", "u16_unary", "u32_arith", "u32_bits", "u32_cmp", "u32_of_nat", "u32_unary", "u64_arith", "u64_bits", "u64_cmp", "u64_of_nat", "u64_pairs_eq", "u64_unary", "u8_arith", "u8_bits", "u8_cmp", "u8_of_nat", "u8_unary", "value_keys"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -30,7 +24,7 @@ type Suit = Literal["hearts", "spades"]
 type Color = Literal["red", "green", "blue"]
 
 
-def capture_loop_foldl(x: int, x2: tuple[int, ...]) -> int:
+def _capture_loop_foldl(x: int, x2: tuple[int, ...]) -> int:
     """Lean: `List.foldl._at_.Fixtures.Semantics.captureLoop.spec_1` (Fixtures/Semantics.lean:286)."""
     i: int = 0
     while True:
@@ -42,7 +36,7 @@ def capture_loop_foldl(x: int, x2: tuple[int, ...]) -> int:
             continue
 
 
-def capture_loop_for_in_loop(xs: tuple[int, ...], as2: tuple[int, ...], as_: tuple[int, ...], b: int) -> int:
+def _capture_loop_for_in_loop(xs: tuple[int, ...], as2: tuple[int, ...], as_: tuple[int, ...], b: int) -> int:
     """Lean: `List.forIn'.loop._at_.Fixtures.Semantics.captureLoop.spec_2` (Fixtures/Semantics.lean:286)."""
     i: int = 0
     while True:
@@ -50,11 +44,11 @@ def capture_loop_for_in_loop(xs: tuple[int, ...], as2: tuple[int, ...], as_: tup
             return b
         else:
             head = as_[i]
-            i, b = i + 1, capture_loop_foldl(0, capture_loop_map_tr_loop(b, head, xs, ()))
+            i, b = i + 1, _capture_loop_foldl(0, _capture_loop_map_tr_loop(b, head, xs, ()))
             continue
 
 
-def closures_for_in_loop(as2: tuple[int, ...], as_: tuple[int, ...], b: tuple[int, tuple[Callable[[int], int], ...]]) -> tuple[int, tuple[Callable[[int], int], ...]]:
+def _closures_for_in_loop(as2: tuple[int, ...], as_: tuple[int, ...], b: tuple[int, tuple[Callable[[int], int], ...]]) -> tuple[int, tuple[Callable[[int], int], ...]]:
     """Lean: `List.forIn'.loop._at_.Fixtures.Semantics.closures.spec_0` (Fixtures/Semantics.lean:293)."""
     i: int = 0
     while True:
@@ -69,7 +63,7 @@ def closures_for_in_loop(as2: tuple[int, ...], as_: tuple[int, ...], b: tuple[in
             continue
 
 
-def distinct_chars_for_in_loop(as2: tuple[str, ...], as_: tuple[str, ...], b: Mapping[str, None]) -> Mapping[str, None]:
+def _distinct_chars_for_in_loop(as2: tuple[str, ...], as_: tuple[str, ...], b: Mapping[str, None]) -> Mapping[str, None]:
     """Lean: `List.forIn'.loop._at_.Fixtures.Semantics.distinctChars.spec_1` (Fixtures/Semantics.lean:171)."""
     i: int = 0
     while True:
@@ -81,17 +75,17 @@ def distinct_chars_for_in_loop(as2: tuple[str, ...], as_: tuple[str, ...], b: Ma
             continue
 
 
-def self_refs_for_in_loop(as2: tuple[int, ...], as_: tuple[int, ...], b: tuple[Callable[[int], int], ...]) -> tuple[Callable[[int], int], ...]:
+def _self_refs_for_in_loop(as2: tuple[int, ...], as_: tuple[int, ...], b: tuple[Callable[[int], int], ...]) -> tuple[Callable[[int], int], ...]:
     """Lean: `List.forIn'.loop._at_.Fixtures.Semantics.selfRefs.spec_1` (Fixtures/Semantics.lean:302)."""
     if len(as_) == 0:
         return b
     else:
         head = as_[0]
         tail = as_[1:]
-        return self_refs_for_in_loop(as2, tail, rt.list_cons(lambda y: y + head * len(self_refs_map_tr_loop(b, ())), b))
+        return _self_refs_for_in_loop(as2, tail, rt.list_cons(lambda y: y + head * len(_self_refs_map_tr_loop(b, ())), b))
 
 
-def capture_loop_map_tr_loop(y: int, a: int, a2: tuple[int, ...], a3: tuple[int, ...]) -> tuple[int, ...]:
+def _capture_loop_map_tr_loop(y: int, a: int, a2: tuple[int, ...], a3: tuple[int, ...]) -> tuple[int, ...]:
     """Lean: `List.mapTR.loop._at_.Fixtures.Semantics.captureLoop.spec_0` (Fixtures/Semantics.lean:286)."""
     i: int = 0
     while True:
@@ -103,7 +97,7 @@ def capture_loop_map_tr_loop(y: int, a: int, a2: tuple[int, ...], a3: tuple[int,
             continue
 
 
-def closures_map_tr_loop(a: tuple[Callable[[int], int], ...], a2: tuple[int, ...]) -> tuple[int, ...]:
+def _closures_map_tr_loop(a: tuple[Callable[[int], int], ...], a2: tuple[int, ...]) -> tuple[int, ...]:
     """Lean: `List.mapTR.loop._at_.Fixtures.Semantics.closures.spec_1` (Fixtures/Semantics.lean:293)."""
     i: int = 0
     while True:
@@ -115,7 +109,7 @@ def closures_map_tr_loop(a: tuple[Callable[[int], int], ...], a2: tuple[int, ...
             continue
 
 
-def self_refs_map_tr_loop(a: tuple[Callable[[int], int], ...], a2: tuple[int, ...]) -> tuple[int, ...]:
+def _self_refs_map_tr_loop(a: tuple[Callable[[int], int], ...], a2: tuple[int, ...]) -> tuple[int, ...]:
     """Lean: `List.mapTR.loop._at_.Fixtures.Semantics.selfRefs.spec_0` (Fixtures/Semantics.lean:302)."""
     i: int = 0
     while True:
@@ -411,11 +405,11 @@ def distinct_chars(s: str) -> tuple[int, bool]:
     """Lean: `Fixtures.Semantics.distinctChars` (Fixtures/Semantics.lean:171)."""
     x4: Mapping[str, None] = {}
     x5 = tuple(s)
-    x7 = distinct_chars_for_in_loop(x5, x5, x4)
+    x7 = _distinct_chars_for_in_loop(x5, x5, x4)
     return (len(x7), "a" in x7)
 
 
-def observe(probe: tuple[int, ...], u: Mapping[int, None]) -> tuple[int, tuple[bool, ...]]:
+def _observe(probe: tuple[int, ...], u: Mapping[int, None]) -> tuple[int, tuple[bool, ...]]:
     """Lean: `Fixtures.Semantics.observe` (Fixtures/Semantics.lean:185)."""
     return (len(u), tuple(a in u for a in probe))
 
@@ -429,10 +423,10 @@ def set_algebra(xs: tuple[int, ...], ys: tuple[int, ...]) -> tuple[tuple[tuple[i
     probe = xs + ys + rt.list_cons(x6, rt.list_cons(1, ()))
     x19 = rt.map_union(s, t)
     x23 = rt.map_diff(s, t)
-    return (rt.list_cons(observe(probe, x19), rt.list_cons(observe(probe, rt.map_inter(s, t)), rt.list_cons(observe(probe, x23), rt.list_cons(observe(probe, rt.set_filter(lambda x9: rt.int_mod(x9, 2) == x6, s)), rt.list_cons(observe(probe, rt.set_insert_many(t, xs)), rt.list_cons(observe(probe, rt.set_of_list(ys)), ())))))), (rt.set_all(s, lambda x7: x6 < x7), (rt.set_any(s, lambda a: a in t), (s.keys() == t.keys(), (x19.keys() == rt.map_union(t, s).keys(), len(x23) == 0)))))
+    return (rt.list_cons(_observe(probe, x19), rt.list_cons(_observe(probe, rt.map_inter(s, t)), rt.list_cons(_observe(probe, x23), rt.list_cons(_observe(probe, rt.set_filter(lambda x9: rt.int_mod(x9, 2) == x6, s)), rt.list_cons(_observe(probe, rt.set_insert_many(t, xs)), rt.list_cons(_observe(probe, rt.set_of_list(ys)), ())))))), (rt.set_all(s, lambda x7: x6 < x7), (rt.set_any(s, lambda a: a in t), (s.keys() == t.keys(), (x19.keys() == rt.map_union(t, s).keys(), len(x23) == 0)))))
 
 
-def observe_map(probe: tuple[int, ...], u: Mapping[int, int]) -> tuple[int, tuple[int | None, ...]]:
+def _observe_map(probe: tuple[int, ...], u: Mapping[int, int]) -> tuple[int, tuple[int | None, ...]]:
     """Lean: `Fixtures.Semantics.observeMap` (Fixtures/Semantics.lean:199)."""
     return (len(u), tuple(u.get(a) for a in probe))
 
@@ -458,7 +452,7 @@ def map_algebra(xs: tuple[tuple[int, int], ...], ys: tuple[tuple[int, int], ...]
             return 0 < v2
         else:
             return x16
-    return (rt.list_cons(observe_map(probe, rt.map_union(m, n)), rt.list_cons(observe_map(probe, rt.map_inter(m, n)), rt.list_cons(observe_map(probe, rt.map_diff(m, n)), rt.list_cons(observe_map(probe, rt.map_filter(_f, m)), rt.list_cons(observe_map(probe, rt.map_insert_many(n, xs)), ()))))), (rt.map_all(m, _f2), rt.map_any(m, lambda k, v: inst_b_eq_option_beq(inst_b_eq_of_decidable_eq(lambda a, b: a == b), n.get(k), v))))
+    return (rt.list_cons(_observe_map(probe, rt.map_union(m, n)), rt.list_cons(_observe_map(probe, rt.map_inter(m, n)), rt.list_cons(_observe_map(probe, rt.map_diff(m, n)), rt.list_cons(_observe_map(probe, rt.map_filter(_f, m)), rt.list_cons(_observe_map(probe, rt.map_insert_many(n, xs)), ()))))), (rt.map_all(m, _f2), rt.map_any(m, lambda k, v: inst_b_eq_option_beq(inst_b_eq_of_decidable_eq(lambda a, b: a == b), n.get(k), v))))
 
 
 def value_keys(ps: tuple[tuple[int, int], ...], qs: tuple[tuple[str, int], ...]) -> tuple[tuple[bool, ...], tuple[int, tuple[int, tuple[tuple[int, ...], tuple[bool, int]]]]]:
@@ -539,20 +533,20 @@ def swap_loop(x: int, x2: int, x3: int) -> tuple[int, int]:
 def capture_loop(xs: tuple[int, ...]) -> int:
     """Lean: `Fixtures.Semantics.captureLoop` (Fixtures/Semantics.lean:286)."""
     acc = 1
-    return capture_loop_for_in_loop(xs, xs, xs, acc)
+    return _capture_loop_for_in_loop(xs, xs, xs, acc)
 
 
 def closures(xs: tuple[int, ...]) -> tuple[int, ...]:
     """Lean: `Fixtures.Semantics.closures` (Fixtures/Semantics.lean:293)."""
     acc = 0
     fs: tuple[Callable[[int], int], ...] = ()
-    return closures_map_tr_loop(closures_for_in_loop(xs, xs, (acc, fs))[1], ())
+    return _closures_map_tr_loop(_closures_for_in_loop(xs, xs, (acc, fs))[1], ())
 
 
 def self_refs(xs: tuple[int, ...]) -> tuple[int, ...]:
     """Lean: `Fixtures.Semantics.selfRefs` (Fixtures/Semantics.lean:302)."""
     fs: tuple[Callable[[int], int], ...] = ()
-    return closures_map_tr_loop(self_refs_for_in_loop(xs, xs, fs), ())
+    return _closures_map_tr_loop(_self_refs_for_in_loop(xs, xs, fs), ())
 
 
 def adders_of(x: tuple[int, ...], x2: tuple[Callable[[int], int], ...]) -> tuple[Callable[[int], int], ...]:

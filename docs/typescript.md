@@ -13,7 +13,7 @@ leanto gen MyApp.Domain --to ts --out src/gen           # or --ts-imports js|bar
 ```
 
 This writes one `.ts` file per Lean module (`src/gen/MyApp/Domain.ts`, plus
-the parts of Lean's library you use, under `src/gen/Init/…`) and
+`src/gen/Lean.ts` with the parts of Lean's library you use) and
 `src/gen/runtime.ts`, a single file with no dependencies. Commit `src/gen`
 and regenerate it in the same change as the Lean it comes from (in CI,
 regenerate and `git diff --exit-code src/gen` to catch drift). Mark it

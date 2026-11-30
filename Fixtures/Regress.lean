@@ -83,7 +83,7 @@ structure Pt where
 
 /-! ### 3. Names that collide after renaming -/
 
-def countBelow (xs : Array Int) (t : Int) : Nat :=
+@[leanto] def countBelow (xs : Array Int) (t : Int) : Nat :=
   xs.foldl (fun acc x => if x < t then acc + 1 else acc) 0
 
 @[leanto] def CountBelow (xs : Array Int) (t : Int) : Nat := countBelow xs t + 0

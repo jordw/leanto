@@ -47,4 +47,9 @@ def record (o : Outer) (k : String) (i : Nat) : Outer :=
 @[leanto] def appendAll (n : Nat) : Nat :=
   ((List.range n).foldl (fun acc i => acc ++ [i]) []).length
 
+/-- `List.takeWhile`, translated from Lean's `takeWhileTR`: a loop that builds
+its result with `acc.push x` and stops at the first element failing `p`. -/
+@[leanto] def takeBelow (limit : Nat) (xs : List Nat) : List Nat :=
+  xs.takeWhile (· < limit)
+
 end Fixtures.Updates

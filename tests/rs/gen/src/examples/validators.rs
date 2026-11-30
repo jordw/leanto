@@ -2,9 +2,7 @@
 
 use std::sync::Arc;
 use crate::rt::{self, List, Nat};
-use crate::init::core::bne;
-use crate::init::prelude::inst_b_eq_of_decidable_eq;
-use crate::init::data::char::basic::{char_is_digit, char_is_upper, char_to_upper};
+use crate::lean::{bne, char_is_digit, char_is_upper, char_to_upper, inst_b_eq_of_decidable_eq};
 
 /// Lean: `Examples.Validators.digitVal` (Examples/Validators.lean:19)
 pub fn digit_val(c: char) -> Nat {

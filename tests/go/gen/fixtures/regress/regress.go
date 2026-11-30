@@ -4,9 +4,7 @@
 package regress
 
 import (
-	"leanto.gen/init/data/array/basic"
-	listbasic "leanto.gen/init/data/list/basic"
-	"leanto.gen/init/prelude"
+	"leanto.gen/lean"
 	"leanto.gen/rt"
 )
 
@@ -159,11 +157,11 @@ func IsPow2(n rt.Int) bool {
 	if n.Le(rt.IntOf(0)) {
 		return false
 	}
-	return IsPow2Aux(n, n.NatAbs())
+	return isPow2Aux(n, n.NatAbs())
 }
 
-// IsPow2Aux is Lean's `Fixtures.Regress.isPow2.aux` (Fixtures/Regress.lean:49).
-func IsPow2Aux(m rt.Int, fuel rt.Nat) bool {
+// isPow2Aux is Lean's `Fixtures.Regress.isPow2.aux` (Fixtures/Regress.lean:49).
+func isPow2Aux(m rt.Int, fuel rt.Nat) bool {
 	for {
 		if fuel.IsZero() {
 			return false
@@ -182,18 +180,18 @@ func IsPow2Aux(m rt.Int, fuel rt.Nat) bool {
 
 // FirstOdd is Lean's `Fixtures.Regress.firstOdd` (Fixtures/Regress.lean:56).
 func FirstOdd(xs []rt.Int) rt.Option[rt.Nat] {
-	return listbasic.ListFindIdx(func(n rt.Int) bool {
+	return lean.ListFindIdx(func(n rt.Int) bool {
 		return IsOdd(n)
 	}, xs)
 }
 
-// InstDecidableEqPt is Lean's `Fixtures.Regress.instDecidableEqPt` (Fixtures/Regress.lean:64).
-func InstDecidableEqPt(x Pt, x2 Pt) bool {
-	return InstDecidableEqPtDecEq(x, x2)
+// instDecidableEqPt is Lean's `Fixtures.Regress.instDecidableEqPt` (Fixtures/Regress.lean:64).
+func instDecidableEqPt(x Pt, x2 Pt) bool {
+	return instDecidableEqPtDecEq(x, x2)
 }
 
-// InstDecidableEqPtDecEq is Lean's `Fixtures.Regress.instDecidableEqPt.decEq` (Fixtures/Regress.lean:64).
-func InstDecidableEqPtDecEq(x Pt, x2 Pt) bool {
+// instDecidableEqPtDecEq is Lean's `Fixtures.Regress.instDecidableEqPt.decEq` (Fixtures/Regress.lean:64).
+func instDecidableEqPtDecEq(x Pt, x2 Pt) bool {
 	x3 := x.X
 	y := x.Y
 	x4 := x2.X
@@ -206,22 +204,22 @@ func InstDecidableEqPtDecEq(x Pt, x2 Pt) bool {
 
 // SameList is Lean's `Fixtures.Regress.sameList` (Fixtures/Regress.lean:66).
 func SameList(a []rt.Int, b []rt.Int) bool {
-	return prelude.InstDecidableEqList(func(a2 rt.Int, b2 rt.Int) bool {
+	return lean.InstDecidableEqList(func(a2 rt.Int, b2 rt.Int) bool {
 		return a2 == b2
 	}, a, b)
 }
 
 // SamePts is Lean's `Fixtures.Regress.samePts` (Fixtures/Regress.lean:68).
 func SamePts(a []Pt, b []Pt) bool {
-	return prelude.InstDecidableEqList(func(a2 Pt, b2 Pt) bool {
-		return InstDecidableEqPt(a2, b2)
+	return lean.InstDecidableEqList(func(a2 Pt, b2 Pt) bool {
+		return instDecidableEqPt(a2, b2)
 	}, a, b)
 }
 
 // SameNested is Lean's `Fixtures.Regress.sameNested` (Fixtures/Regress.lean:70).
 func SameNested(a [][]rt.Nat, b [][]rt.Nat) bool {
-	return prelude.InstDecidableEqList(func(a2 []rt.Nat, b2 []rt.Nat) bool {
-		return prelude.InstDecidableEqList(func(a3 rt.Nat, b3 rt.Nat) bool {
+	return lean.InstDecidableEqList(func(a2 []rt.Nat, b2 []rt.Nat) bool {
+		return lean.InstDecidableEqList(func(a3 rt.Nat, b3 rt.Nat) bool {
 			return a3 == b3
 		}, a2, b2)
 	}, a, b)
@@ -230,11 +228,11 @@ func SameNested(a [][]rt.Nat, b [][]rt.Nat) bool {
 // IsSublist is Lean's `Fixtures.Regress.isSublist` (Fixtures/Regress.lean:72).
 func IsSublist(sub []rt.Int, main []rt.Int) bool {
 	n := rt.Len(sub)
-	return IsSublistCheck(sub, main, n, rt.NatOf(0), rt.Len(main).Add(rt.NatOf(1)))
+	return isSublistCheck(sub, main, n, rt.NatOf(0), rt.Len(main).Add(rt.NatOf(1)))
 }
 
-// IsSublistCheck is Lean's `Fixtures.Regress.isSublist.check` (Fixtures/Regress.lean:75).
-func IsSublistCheck(sub []rt.Int, main []rt.Int, n rt.Nat, i rt.Nat, fuel rt.Nat) bool {
+// isSublistCheck is Lean's `Fixtures.Regress.isSublist.check` (Fixtures/Regress.lean:75).
+func isSublistCheck(sub []rt.Int, main []rt.Int, n rt.Nat, i rt.Nat, fuel rt.Nat) bool {
 	for {
 		if fuel.IsZero() {
 			return false
@@ -243,7 +241,7 @@ func IsSublistCheck(sub []rt.Int, main []rt.Int, n rt.Nat, i rt.Nat, fuel rt.Nat
 		if rt.Len(main).Lt(i.Add(n)) {
 			return false
 		}
-		x9 := prelude.InstDecidableEqList(func(a rt.Int, b rt.Int) bool {
+		x9 := lean.InstDecidableEqList(func(a rt.Int, b rt.Int) bool {
 			return a == b
 		}, sub, rt.Take(rt.Drop(main, i), n))
 		if x9 {
@@ -253,8 +251,8 @@ func IsSublistCheck(sub []rt.Int, main []rt.Int, n rt.Nat, i rt.Nat, fuel rt.Nat
 	}
 }
 
-// CountBelow2 is Lean's `Fixtures.Regress.countBelow` (Fixtures/Regress.lean:86).
-func CountBelow2(xs []rt.Int, t rt.Int) rt.Nat {
+// CountBelow is Lean's `Fixtures.Regress.countBelow` (Fixtures/Regress.lean:86).
+func CountBelow(xs []rt.Int, t rt.Int) rt.Nat {
 	return rt.Foldl(xs, rt.NatOf(0), func(acc rt.Nat, x rt.Int) rt.Nat {
 		if x.Lt(t) {
 			return acc.Add(rt.NatOf(1))
@@ -263,18 +261,18 @@ func CountBelow2(xs []rt.Int, t rt.Int) rt.Nat {
 	})
 }
 
-// CountBelow is Lean's `Fixtures.Regress.CountBelow` (Fixtures/Regress.lean:89).
-func CountBelow(xs []rt.Int, t rt.Int) rt.Nat {
-	return CountBelow2(xs, t)
+// CountBelow2 is Lean's `Fixtures.Regress.CountBelow` (Fixtures/Regress.lean:89).
+func CountBelow2(xs []rt.Int, t rt.Int) rt.Nat {
+	return CountBelow(xs, t)
 }
 
 // SquareRoot is Lean's `Fixtures.Regress.SquareRoot` (Fixtures/Regress.lean:91).
 func SquareRoot(n rt.Nat) rt.Nat {
-	return SquareRootLoop(n, n.Add(rt.NatOf(1)), rt.NatOf(0))
+	return squareRootLoop(n, n.Add(rt.NatOf(1)), rt.NatOf(0))
 }
 
-// SquareRootLoop is Lean's `Fixtures.Regress.SquareRoot.loop` (Fixtures/Regress.lean:93).
-func SquareRootLoop(n rt.Nat, a rt.Nat, a2 rt.Nat) rt.Nat {
+// squareRootLoop is Lean's `Fixtures.Regress.SquareRoot.loop` (Fixtures/Regress.lean:93).
+func squareRootLoop(n rt.Nat, a rt.Nat, a2 rt.Nat) rt.Nat {
 	for {
 		if a.IsZero() {
 			return a2
@@ -296,19 +294,19 @@ func CaseParams(aB rt.Nat, a_b rt.Nat) rt.Nat {
 
 // SetCell is Lean's `Fixtures.Regress.setCell` (Fixtures/Regress.lean:103).
 func SetCell(a [][]rt.Nat, i rt.Nat, j rt.Nat, v rt.Nat) [][]rt.Nat {
-	x := basic.ArrayInstInhabited[rt.Nat]()
+	x := lean.ArrayInstInhabited[rt.Nat]()
 	return rt.Set(a, i, rt.Set(rt.GetD(a, i, x.Default), j, v))
 }
 
 // Cell is Lean's `Fixtures.Regress.cell` (Fixtures/Regress.lean:106).
 func Cell(a [][]rt.Nat, i rt.Nat, j rt.Nat) rt.Nat {
-	x2 := basic.ArrayInstInhabited[rt.Nat]()
-	return rt.GetD(rt.GetD(a, i, x2.Default), j, prelude.InstInhabitedNat().Default)
+	x2 := lean.ArrayInstInhabited[rt.Nat]()
+	return rt.GetD(rt.GetD(a, i, x2.Default), j, lean.InstInhabitedNat().Default)
 }
 
 // Row is Lean's `Fixtures.Regress.row` (Fixtures/Regress.lean:108).
 func Row(a [][]rt.Int, i rt.Nat) []rt.Int {
-	x := prelude.InstInhabitedList[rt.Int]()
+	x := lean.InstInhabitedList[rt.Int]()
 	return rt.GetD(a, i, x.Default)
 }
 

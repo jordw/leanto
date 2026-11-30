@@ -6,11 +6,9 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from .. import leanto_rt as rt
-from ..init.data.cast import nat_cast
-from ..init.data.int.basic import inst_nat_cast_int
-from ..init.data.int.repr import int_repr
-from ..init.data.list.impl import list_flat_map_tr
-from ..init.data.string.defs import string_intercalate
+from ..lean import inst_nat_cast_int, int_repr, list_flat_map_tr, nat_cast, string_intercalate
+
+__all__: list[str] = ["Add", "Arr", "Assign", "Block", "Bool", "Chain", "Even", "EvenSucc", "Expr", "IfPos", "Link", "Lit", "Mul", "Node", "Null", "Num", "Obj", "Odd", "OddSucc", "Skip", "Stmt", "Str", "Tree", "Value", "Var", "Zero", "chain_codec", "chain_down", "chain_sum", "even_codec", "even_count", "even_of_nat", "expr_chain", "expr_codec", "expr_eval", "expr_render", "odd_codec", "odd_count", "odd_of_nat", "stmt_codec", "stmt_exec", "stmt_exec_list", "stmt_render", "stmt_render_list", "tree_codec", "tree_depth", "tree_full", "tree_labels", "tree_map_labels", "tree_path", "tree_render", "tree_size", "tree_size_list", "value_codec", "value_get_", "value_render", "value_render_pairs", "value_sample", "value_sum", "value_sum_pairs"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -138,7 +136,7 @@ class Link:
 type Chain = Link
 
 
-def value_sum_for_in_loop(as2: tuple[Value, ...], as_: tuple[Value, ...], b: int) -> int:
+def _value_sum_for_in_loop(as2: tuple[Value, ...], as_: tuple[Value, ...], b: int) -> int:
     """Lean: `List.forIn'.loop._at_.Fixtures.Trees.Value.sum.spec_0` (Fixtures/Trees.lean:112)."""
     i: int = 0
     while True:
@@ -313,7 +311,7 @@ def value_sum(x: Value) -> int:
         case Arr(xs=xs):
             s = 0
             x3 = xs
-            return value_sum_for_in_loop(x3, x3, s)
+            return _value_sum_for_in_loop(x3, x3, s)
         case Obj(kvs=kvs):
             return value_sum_pairs(kvs)
         case _:

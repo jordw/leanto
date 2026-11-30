@@ -4,8 +4,7 @@
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import fixtures.Classes;
-import init.Prelude;
-import init.data.ord.Basic;
+import lean.Lean;
 import java.util.List;
 import leanto.rt.Pair;
 import org.junit.jupiter.api.Test;
@@ -26,7 +25,7 @@ class ClassesTest {
     assertEquals(T.n(2), Classes.countMoney(m(1), List.of(m(1), m(2), m(1))));
     assertEquals(T.n(2), Classes.countNat(T.n(3), T.ns(3, 3, 4)));
     // callers from Java pass the dictionary themselves
-    assertEquals(T.n(2), Classes.countEq(new Prelude.BEq<String>((a, b) -> a.equals(b)), "x", List.of("x", "y", "x")));
+    assertEquals(T.n(2), Classes.countEq(new Lean.BEq<String>((a, b) -> a.equals(b)), "x", List.of("x", "y", "x")));
   }
 
   @Test
@@ -37,7 +36,7 @@ class ClassesTest {
     assertEquals(true, Classes.hasSku(List.of("a", "b"), "b"));
     assertEquals(false, Classes.hasSku(List.of("a", "b"), "c"));
     assertEquals(T.n(7), Classes.larger(T.n(3), T.n(7)));
-    assertEquals(List.of(Basic.Ordering.lt, Basic.Ordering.eq, Basic.Ordering.gt),
+    assertEquals(List.of(Lean.Ordering.lt, Lean.Ordering.eq, Lean.Ordering.gt),
         List.of(Classes.order(T.n(1), T.n(2)), Classes.order(T.n(2), T.n(2)), Classes.order(T.n(3), T.n(2))));
   }
 }

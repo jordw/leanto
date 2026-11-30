@@ -3,7 +3,7 @@ dictionaries for user instances and generic functions, native code for
 builtin instances."""
 
 from gen.fixtures import classes as C
-from gen.init.prelude import BEq
+from gen.lean import BEq
 
 
 def test_derived_beq_on_a_structure() -> None:

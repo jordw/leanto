@@ -21,7 +21,7 @@ import fixtures.Regress;
 import fixtures.Semantics;
 import fixtures.Spike;
 import fixtures.Trees;
-import init.data.ord.Basic;
+import lean.Lean;
 import java.io.IOException;
 import java.math.BigInteger;
 import java.nio.file.Files;
@@ -140,7 +140,7 @@ class CodecTest {
           Lib.split(List.of(new Lib.Order("o1", n(5), true), new Lib.Order("o\n2", n(0), false))));
       case "classes.money" -> c(Codecs.list(Classes.Money.CODEC),
           List.of(new Classes.Money(n(0)), new Classes.Money(n(12345))));
-      case "classes.order" -> c(Codecs.list(Basic.Ordering.CODEC),
+      case "classes.order" -> c(Codecs.list(Lean.Ordering.CODEC),
           List.of(Classes.order(n(1), n(2)), Classes.order(n(2), n(2)), Classes.order(n(3), n(2))));
       case "builtin.strings" -> c(Codecs.list(Codecs.STRING), List.of(
           "", "\"quoted\" \\ back", "tab\tnl\ncr\rff\fbs\bnul\0us\u001f del\u007f", "é 𝄞 \u2028 \ue000"));

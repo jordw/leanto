@@ -586,6 +586,8 @@ structure Ctx where
   localFns : VSet := {}
   retTy : Ty := .unit
   ind : Nat := 0
+  /-- The module's visibility (`IR.Module.hidden`). -/
+  mod : Module := default
 
 structure St where
   rtNames : Std.HashSet String := {}
@@ -1913,6 +1915,9 @@ def typeDecl (d : TypeDecl) : PM String := do
     | .struct _ _ fs => fs.anyM fun f => containsFn [d.name] f.ty
     | .union _ _ cs => cs.anyM fun c => c.fields.anyM fun f => containsFn [d.name] f.ty
     | .enum .. => pure false
+  -- hidden (not `@[leanto]`): crate-private; the type mirrors its Lean
+  -- definition, so a variant or field the program never uses is expected
+  let vis := if (← read).mod.isHidden d.name then "#[allow(dead_code)]\npub(crate) " else "pub "
   let derive := match d with
     -- `Ord` (any order) so that values can be keys of a `Map` (a `BTreeMap`)
     | .enum .. => "#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]"
@@ -1922,17 +1927,17 @@ def typeDecl (d : TypeDecl) : PM String := do
     return if ← isBoxed d.name c f.name then s!"Box<{t}>" else t
   match d with
   | .struct _ ps fs =>
-    if fs.isEmpty then return s!"{derive}\npub struct {name}{typeParams ps} \{}\n"
+    if fs.isEmpty then return s!"{derive}\n{vis}struct {name}{typeParams ps} \{}\n"
     let lines ← fs.mapM fun f => do pure s!"    pub {member f.name}: {← fty "" f},\n"
-    return s!"{derive}\npub struct {name}{typeParams ps} \{\n{String.join lines}}\n"
+    return s!"{derive}\n{vis}struct {name}{typeParams ps} \{\n{String.join lines}}\n"
   | .enum _ cs =>
-    return s!"{derive}\npub enum {name} \{\n{String.join (cs.map (s!"    {ctorName ·},\n"))}}\n"
+    return s!"{derive}\n{vis}enum {name} \{\n{String.join (cs.map (s!"    {ctorName ·},\n"))}}\n"
   | .union _ ps cs =>
     let lines ← cs.mapM fun c => do
       if c.fields.isEmpty then return s!"    {ctorName c.name},\n"
       let fs ← c.fields.mapM fun f => do pure s!"{member f.name}: {← fty c.name f}"
       return s!"    {ctorName c.name} \{ {", ".intercalate fs} },\n"
-    return s!"{derive}\npub enum {name}{typeParams ps} \{\n{String.join lines}}\n"
+    return s!"{derive}\n{vis}enum {name}{typeParams ps} \{\n{String.join lines}}\n"
 
 /-! ## JSON codecs (docs/design.md §3.5)
 
@@ -2202,7 +2207,8 @@ def fnDecl (f : FnDecl) : PM String := do
     let src := match f.source with
       | some l => s!" ({l.file}:{l.line})"
       | none => ""
-    return s!"/// Lean: `{f.name}`{src}\npub fn {name}{gen}({", ".intercalate ps}){ret} \{\n{← block body 1 .tail}}\n"
+    let vis := if (← read).mod.isHidden f.name then "pub(crate)" else "pub"
+    return s!"/// Lean: `{f.name}`{src}\n{vis} fn {name}{gen}({", ".intercalate ps}){ret} \{\n{← block body 1 .tail}}\n"
 where
   hasFnTy : Ty → Bool
     | .fn .. => true
@@ -2287,7 +2293,7 @@ def generate (root : Name) (mods : Array Module) (codecs : Bool := true) : Array
   let all := mods.toList.flatMap (·.types)
   let boxed : Std.HashSet String := Std.HashSet.ofList (all.flatMap (boxedFields types))
   -- JSON codecs for every type with no function inside (as in TypeScript)
-  let mut codable : Std.HashSet Name := if codecs then Std.HashSet.ofList (all.map (·.name)) else {}
+  let mut codable : Std.HashSet Name := if codecs then Std.HashSet.ofList (IR.codecCandidates mods) else {}
   let mut changed := true
   while changed do
     changed := false
@@ -2303,7 +2309,7 @@ def generate (root : Name) (mods : Array Module) (codecs : Bool := true) : Array
   for m in mods do
     let own : Std.HashSet String := (m.types.map (·.name) ++ m.fns.map (·.name)).foldl (init := {})
       fun s n => match symbols[n]? with | some sym => s.insert sym.ident | none => s
-    let ctx : Ctx := { module := m.name, symbols, types, sigs, own, fnIdents, boxed, codable }
+    let ctx : Ctx := { module := m.name, symbols, types, sigs, own, fnIdents, boxed, codable, mod := m }
     files := files.push (modFile m.name, printModule m ctx)
   let crate := String.intercalate "_" (modPath root)
   -- Clippy style lints that fire on faithful translations, allowed: signatures

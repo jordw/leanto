@@ -4,10 +4,7 @@
 package finite
 
 import (
-	"leanto.gen/init/data/fin/basic"
-	"leanto.gen/init/data/list/finrange"
-	vectorbasic "leanto.gen/init/data/vector/basic"
-	"leanto.gen/init/prelude"
+	"leanto.gen/lean"
 	"leanto.gen/rt"
 )
 
@@ -34,12 +31,12 @@ func AssocMapCodec[K, V any](cK rt.Codec[K], cV rt.Codec[V]) rt.Codec[AssocMap[K
 
 // FinAdd is Lean's `Fixtures.Finite.finAdd` (Fixtures/Finite.lean:11).
 func FinAdd(a rt.Nat, b rt.Nat) rt.Nat {
-	return basic.FinAdd(rt.NatOf(7), a, b)
+	return lean.FinAdd(rt.NatOf(7), a, b)
 }
 
 // FinOps is Lean's `Fixtures.Finite.finOps` (Fixtures/Finite.lean:14).
 func FinOps(a rt.Nat, b rt.Nat) rt.Pair[rt.Nat, rt.Pair[rt.Nat, rt.Pair[rt.Nat, bool]]] {
-	return rt.PairOf(basic.FinMul(rt.NatOf(5), a, b), rt.PairOf(basic.FinSub(rt.NatOf(5), a, b), rt.PairOf(basic.FinLast(rt.NatOf(4)), prelude.FinDecLt(rt.NatOf(5), a, b))))
+	return rt.PairOf(lean.FinMul(rt.NatOf(5), a, b), rt.PairOf(lean.FinSub(rt.NatOf(5), a, b), rt.PairOf(lean.FinLast(rt.NatOf(4)), lean.FinDecLt(rt.NatOf(5), a, b))))
 }
 
 // At is Lean's `Fixtures.Finite.at?` (Fixtures/Finite.lean:17).
@@ -49,7 +46,7 @@ func At(xs []string, i rt.Nat) string {
 
 // SumFin is Lean's `Fixtures.Finite.sumFin` (Fixtures/Finite.lean:20).
 func SumFin(n rt.Nat) rt.Nat {
-	return rt.Foldl(finrange.ListFinRange(n), rt.NatOf(0), func(acc rt.Nat, i rt.Nat) rt.Nat {
+	return rt.Foldl(lean.ListFinRange(n), rt.NatOf(0), func(acc rt.Nat, i rt.Nat) rt.Nat {
 		return acc.Add(i)
 	})
 }
@@ -61,7 +58,7 @@ func Vec() []rt.Nat {
 
 // VecOps is Lean's `Fixtures.Finite.vecOps` (Fixtures/Finite.lean:24).
 func VecOps(v []rt.Nat, i rt.Nat) rt.Pair[rt.Nat, rt.Nat] {
-	x8 := vectorbasic.VectorSet(rt.NatOf(3), v, i, rt.NatOf(10))
+	x8 := lean.VectorSet(rt.NatOf(3), v, i, rt.NatOf(10))
 	return rt.PairOf(rt.Foldl(x8, rt.NatOf(0), func(x1 rt.Nat, x2 rt.Nat) rt.Nat {
 		return x1.Add(x2)
 	}), v[i.Int()])
@@ -69,13 +66,13 @@ func VecOps(v []rt.Nat, i rt.Nat) rt.Pair[rt.Nat, rt.Nat] {
 
 // VecMap is Lean's `Fixtures.Finite.vecMap` (Fixtures/Finite.lean:27).
 func VecMap(v []rt.Nat) []rt.Nat {
-	return vectorbasic.VectorMap(rt.NatOf(3), func(x rt.Nat) rt.Nat {
+	return lean.VectorMap(rt.NatOf(3), func(x rt.Nat) rt.Nat {
 		return x.Mul(rt.NatOf(2))
 	}, v)
 }
 
 // AssocMapFind is Lean's `Fixtures.Finite.AssocMap.find?` (Fixtures/Finite.lean:33).
-func AssocMapFind[K, V any](inst prelude.BEq[K], m AssocMap[K, V], k K) rt.Option[V] {
+func AssocMapFind[K, V any](inst lean.BEq[K], m AssocMap[K, V], k K) rt.Option[V] {
 	return rt.OptionMap(rt.Find(m.Pairs, func(x3 rt.Pair[K, V]) bool {
 		return inst.Beq(x3.Fst, k)
 	}), func(x rt.Pair[K, V]) V {
@@ -85,7 +82,7 @@ func AssocMapFind[K, V any](inst prelude.BEq[K], m AssocMap[K, V], k K) rt.Optio
 
 // AssocTest is Lean's `Fixtures.Finite.assocTest` (Fixtures/Finite.lean:36).
 func AssocTest(k string) rt.Option[rt.Nat] {
-	return AssocMapFind(prelude.BEq[string]{Beq: func(a string, b string) bool {
+	return AssocMapFind(lean.BEq[string]{Beq: func(a string, b string) bool {
 		return a == b
 	}}, AssocMap[string, rt.Nat]{Pairs: []rt.Pair[string, rt.Nat]{rt.PairOf("a", rt.NatOf(1)), rt.PairOf("b", rt.NatOf(2))}}, k)
 }

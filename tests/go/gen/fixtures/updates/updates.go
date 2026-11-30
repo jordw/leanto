@@ -6,110 +6,67 @@ package updates
 import (
 	"slices"
 
+	"leanto.gen/lean"
 	"leanto.gen/rt"
 )
 
-// Table is Lean's `Fixtures.Updates.Table`.
-type Table struct {
+// table is Lean's `Fixtures.Updates.Table`.
+type table struct {
 	Claims rt.HashMap[string, rt.Nat]
 	Owners []string
 	N      rt.Nat
 }
 
-// TableCodec is the JSON codec of Table (Lean `Fixtures.Updates.Table`, docs/design.md §3.5).
-func TableCodec() rt.Codec[Table] {
-	return rt.Codec[Table]{
-		Enc: func(v Table, out *[]byte) {
-			*out = append(*out, '{')
-			rt.JSONKey(out, "claims")
-			rt.MapCodec(rt.StringCodec(), rt.NatCodec()).Enc(v.Claims, out)
-			*out = append(*out, ',')
-			rt.JSONKey(out, "owners")
-			rt.ListCodec(rt.StringCodec()).Enc(v.Owners, out)
-			*out = append(*out, ',')
-			rt.JSONKey(out, "n")
-			rt.NatCodec().Enc(v.N, out)
-			*out = append(*out, '}')
-		},
-		Dec: func(j rt.JSON, path string) Table {
-			o := rt.DecodeObject(j, path, "a Table (an object)")
-			return Table{Claims: rt.DecodeField(o, path, "claims", rt.MapCodec(rt.StringCodec(), rt.NatCodec())), Owners: rt.DecodeField(o, path, "owners", rt.ListCodec(rt.StringCodec())), N: rt.DecodeField(o, path, "n", rt.NatCodec())}
-		},
-	}
-}
-
-// Outer is Lean's `Fixtures.Updates.Outer`.
-type Outer struct {
-	Inner Table
+// outer is Lean's `Fixtures.Updates.Outer`.
+type outer struct {
+	Inner table
 	Last  rt.Option[string]
 	Log   []rt.Nat
 }
 
-// OuterCodec is the JSON codec of Outer (Lean `Fixtures.Updates.Outer`, docs/design.md §3.5).
-func OuterCodec() rt.Codec[Outer] {
-	return rt.Codec[Outer]{
-		Enc: func(v Outer, out *[]byte) {
-			*out = append(*out, '{')
-			rt.JSONKey(out, "inner")
-			TableCodec().Enc(v.Inner, out)
-			*out = append(*out, ',')
-			rt.JSONKey(out, "last")
-			rt.OptionCodec(rt.StringCodec()).Enc(v.Last, out)
-			*out = append(*out, ',')
-			rt.JSONKey(out, "log")
-			rt.ListCodec(rt.NatCodec()).Enc(v.Log, out)
-			*out = append(*out, '}')
-		},
-		Dec: func(j rt.JSON, path string) Outer {
-			o := rt.DecodeObject(j, path, "a Outer (an object)")
-			return Outer{Inner: rt.DecodeField(o, path, "inner", TableCodec()), Last: rt.DecodeField(o, path, "last", rt.OptionCodec(rt.StringCodec())), Log: rt.DecodeField(o, path, "log", rt.ListCodec(rt.NatCodec()))}
-		},
-	}
-}
-
-// Claim is Lean's `Fixtures.Updates.claim` (Fixtures/Updates.lean:15).
-func Claim(t Table, k string) Table {
+// claim is Lean's `Fixtures.Updates.claim` (Fixtures/Updates.lean:15).
+func claim(t table, k string) table {
 	x := t.Claims
 	if x.Contains(k) {
 		return t
 	}
 	x5 := t.N
-	return Table{Claims: x.Insert(k, x5), Owners: rt.Cons(k, t.Owners), N: x5.Add(rt.NatOf(1))}
+	return table{Claims: x.Insert(k, x5), Owners: rt.Cons(k, t.Owners), N: x5.Add(rt.NatOf(1))}
 }
 
 // ClaimAll is Lean's `Fixtures.Updates.claimAll` (Fixtures/Updates.lean:20).
 func ClaimAll(n rt.Nat) rt.Nat {
 	var x10 rt.HashMap[string, rt.Nat]
-	t2 := rt.Foldl(rt.Range(n), Table{Claims: x10, Owners: nil, N: rt.NatOf(0)}, func(t Table, i rt.Nat) Table {
-		return Claim(t, i.Mod(n.Shr(rt.NatOf(1)).Add(rt.NatOf(1))).String())
+	t2 := rt.Foldl(rt.Range(n), table{Claims: x10, Owners: nil, N: rt.NatOf(0)}, func(t table, i rt.Nat) table {
+		return claim(t, i.Mod(n.Shr(rt.NatOf(1)).Add(rt.NatOf(1))).String())
 	})
 	return t2.Claims.Size().Add(rt.Len(t2.Owners))
 }
 
-// Record is Lean's `Fixtures.Updates.record` (Fixtures/Updates.lean:30).
-func Record(o Outer, k string, i rt.Nat) Outer {
+// record is Lean's `Fixtures.Updates.record` (Fixtures/Updates.lean:30).
+func record(o outer, k string, i rt.Nat) outer {
 	x := o.Last
 	if x.IsNone() {
 		x2 := o.Inner
-		table := x2
-		table.Claims = x2.Claims.Insert(k, i)
-		return Outer{Inner: table, Last: rt.Some(k), Log: rt.Push(o.Log, i)}
+		table2 := x2
+		table2.Claims = x2.Claims.Insert(k, i)
+		return outer{Inner: table2, Last: rt.Some(k), Log: rt.Push(o.Log, i)}
 	}
 	val := x.Value()
 	if val == k {
 		return o
 	}
 	x15 := o.Inner
-	table2 := x15
-	table2.Claims = x15.Claims.Insert(k, i)
-	return Outer{Inner: table2, Last: rt.Some(k), Log: rt.Push(o.Log, i)}
+	table3 := x15
+	table3.Claims = x15.Claims.Insert(k, i)
+	return outer{Inner: table3, Last: rt.Some(k), Log: rt.Push(o.Log, i)}
 }
 
 // RecordAll is Lean's `Fixtures.Updates.recordAll` (Fixtures/Updates.lean:41).
 func RecordAll(n rt.Nat) rt.Nat {
 	var x5 rt.HashMap[string, rt.Nat]
-	o2 := rt.Foldl(rt.Range(n), Outer{Inner: Table{Claims: x5, Owners: nil, N: rt.NatOf(0)}, Last: rt.None[string](), Log: nil}, func(o Outer, i rt.Nat) Outer {
-		return Record(o, i.String(), i)
+	o2 := rt.Foldl(rt.Range(n), outer{Inner: table{Claims: x5, Owners: nil, N: rt.NatOf(0)}, Last: rt.None[string](), Log: nil}, func(o outer, i rt.Nat) outer {
+		return record(o, i.String(), i)
 	})
 	return o2.Inner.Claims.Size().Add(rt.Len(o2.Log))
 }
@@ -119,4 +76,11 @@ func AppendAll(n rt.Nat) rt.Nat {
 	return rt.Len(rt.Foldl(rt.Range(n), []rt.Nat{}, func(acc []rt.Nat, i rt.Nat) []rt.Nat {
 		return slices.Concat(acc, []rt.Nat{i})
 	}))
+}
+
+// TakeBelow is Lean's `Fixtures.Updates.takeBelow` (Fixtures/Updates.lean:50).
+func TakeBelow(limit rt.Nat, xs []rt.Nat) []rt.Nat {
+	return lean.ListTakeWhileTR(func(x rt.Nat) bool {
+		return x.Lt(limit)
+	}, xs)
 }

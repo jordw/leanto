@@ -6,8 +6,7 @@ package classes
 import (
 	"slices"
 
-	"leanto.gen/init/data/ord/basic"
-	"leanto.gen/init/prelude"
+	"leanto.gen/lean"
 	"leanto.gen/rt"
 )
 
@@ -32,15 +31,15 @@ func MoneyCodec() rt.Codec[Money] {
 	}
 }
 
-// InstBEqMoney is Lean's `Fixtures.Classes.instBEqMoney` (Fixtures/Classes.lean:10).
-func InstBEqMoney() prelude.BEq[Money] {
-	return prelude.BEq[Money]{Beq: func(x Money, x2 Money) bool {
-		return InstBEqMoneyBeq(x, x2)
+// instBEqMoney is Lean's `Fixtures.Classes.instBEqMoney` (Fixtures/Classes.lean:10).
+func instBEqMoney() lean.BEq[Money] {
+	return lean.BEq[Money]{Beq: func(x Money, x2 Money) bool {
+		return instBEqMoneyBeq(x, x2)
 	}}
 }
 
-// InstBEqMoneyBeq is Lean's `Fixtures.Classes.instBEqMoney.beq` (Fixtures/Classes.lean:10).
-func InstBEqMoneyBeq(x Money, x2 Money) bool {
+// instBEqMoneyBeq is Lean's `Fixtures.Classes.instBEqMoney.beq` (Fixtures/Classes.lean:10).
+func instBEqMoneyBeq(x Money, x2 Money) bool {
 	cents := x.Cents
 	cents2 := x2.Cents
 	return cents == cents2
@@ -48,11 +47,11 @@ func InstBEqMoneyBeq(x Money, x2 Money) bool {
 
 // SameAmount is Lean's `Fixtures.Classes.sameAmount` (Fixtures/Classes.lean:12).
 func SameAmount(a Money, b Money) bool {
-	return InstBEqMoneyBeq(a, b)
+	return instBEqMoneyBeq(a, b)
 }
 
 // CountEq is Lean's `Fixtures.Classes.countEq` (Fixtures/Classes.lean:15).
-func CountEq[A any](inst prelude.BEq[A], x A, xs []A) rt.Nat {
+func CountEq[A any](inst lean.BEq[A], x A, xs []A) rt.Nat {
 	return rt.Foldl(xs, rt.NatOf(0), func(n rt.Nat, y A) rt.Nat {
 		if inst.Beq(x, y) {
 			return n.Add(rt.NatOf(1))
@@ -63,12 +62,12 @@ func CountEq[A any](inst prelude.BEq[A], x A, xs []A) rt.Nat {
 
 // CountMoney is Lean's `Fixtures.Classes.countMoney` (Fixtures/Classes.lean:19).
 func CountMoney(m Money, ms []Money) rt.Nat {
-	return CountEq(InstBEqMoney(), m, ms)
+	return CountEq(instBEqMoney(), m, ms)
 }
 
 // CountNat is Lean's `Fixtures.Classes.countNat` (Fixtures/Classes.lean:21).
 func CountNat(n rt.Nat, ns []rt.Nat) rt.Nat {
-	return CountEq(prelude.InstBEqOfDecidableEq(func(a rt.Nat, b rt.Nat) bool {
+	return CountEq(lean.InstBEqOfDecidableEq(func(a rt.Nat, b rt.Nat) bool {
 		return a == b
 	}), n, ns)
 }
@@ -87,14 +86,14 @@ func Larger(a rt.Nat, b rt.Nat) rt.Nat {
 }
 
 // Order is Lean's `Fixtures.Classes.order` (Fixtures/Classes.lean:28).
-func Order(a rt.Nat, b rt.Nat) basic.Ordering {
+func Order(a rt.Nat, b rt.Nat) lean.Ordering {
 	if a.Lt(b) {
-		return basic.OrderingLt
+		return lean.OrderingLt
 	}
 	if a == b {
-		return basic.OrderingEq
+		return lean.OrderingEq
 	}
-	return basic.OrderingGt
+	return lean.OrderingGt
 }
 
 // HasSku is Lean's `Fixtures.Classes.hasSku` (Fixtures/Classes.lean:30).

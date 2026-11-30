@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from .. import leanto_rt as rt
 
+__all__: list[str] = ["abs_diff", "clamp_to_nat", "div_mod", "int_ops", "is_neg", "mix", "nat_to_u16", "sign", "u8_to_nat", "udiv", "wrap64", "wrap8"]
+
 
 def div_mod(a: int, b: int) -> tuple[int, int]:
     """Lean: `Fixtures.Numbers.divMod` (Fixtures/Numbers.lean:7)."""

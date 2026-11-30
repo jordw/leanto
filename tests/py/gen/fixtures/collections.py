@@ -6,6 +6,8 @@ from collections.abc import Mapping
 
 from .. import leanto_rt as rt
 
+__all__: list[str] = ["all_pos", "any_big", "bump", "count_of", "drop_at", "edit", "evens", "get_or", "last_of", "lookup", "lookup_or", "of_pairs", "slice_", "sort_by_key", "sort_desc", "sort_strict", "sum_all", "sum_range", "tally"]
+
 
 def tally(xs: tuple[str, ...]) -> Mapping[str, int]:
     """Lean: `Fixtures.Collections.tally` (Fixtures/Collections.lean:17)."""

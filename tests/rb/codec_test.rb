@@ -22,7 +22,7 @@ require_relative "gen/fixtures/regress"
 require_relative "gen/fixtures/semantics"
 require_relative "gen/fixtures/spike"
 require_relative "gen/fixtures/trees"
-require_relative "gen/init/data/ord/basic"
+require_relative "gen/lean"
 
 class CodecTest < Minitest::Test
   Rt = Leanto::Rt
@@ -92,7 +92,7 @@ class CodecTest < Minitest::Test
     },
     "classes.money" => ->(_) { [Rt.list_codec(K.money_codec), [K::Money.new(0), K::Money.new(12_345)]] },
     "classes.order" => lambda { |_|
-      [Rt.list_codec(Init::Data::Ord::Basic.ordering_codec), [K.order(1, 2), K.order(2, 2), K.order(3, 2)]]
+      [Rt.list_codec(Lean.ordering_codec), [K.order(1, 2), K.order(2, 2), K.order(3, 2)]]
     },
     "builtin.strings" => lambda { |_|
       [Rt.list_codec(Rt.string_codec),

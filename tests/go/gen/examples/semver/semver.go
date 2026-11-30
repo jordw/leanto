@@ -4,11 +4,7 @@
 package semver
 
 import (
-	"leanto.gen/init/data/array/basic"
-	charbasic "leanto.gen/init/data/char/basic"
-	ordbasic "leanto.gen/init/data/ord/basic"
-	"leanto.gen/init/data/string/defs"
-	"leanto.gen/leanto/impl"
+	"leanto.gen/lean"
 	"leanto.gen/rt"
 )
 
@@ -148,8 +144,8 @@ func ComparatorCodec() rt.Codec[Comparator] {
 	}
 }
 
-// ParseSetFilterTRLoop is Lean's `List.filterTR.loop._at_.Examples.Semver.parseSet.spec_0` (Examples/Semver.lean:166).
-func ParseSetFilterTRLoop(a []string, a2 []string) []string {
+// parseSetFilterTRLoop is Lean's `List.filterTR.loop._at_.Examples.Semver.parseSet.spec_0` (Examples/Semver.lean:166).
+func parseSetFilterTRLoop(a []string, a2 []string) []string {
 	i := 0
 	for {
 		if i >= len(a) {
@@ -164,15 +160,15 @@ func ParseSetFilterTRLoop(a []string, a2 []string) []string {
 	}
 }
 
-// ParseSetMapMLoop is Lean's `List.mapM.loop._at_.Examples.Semver.parseSet.spec_1` (Examples/Semver.lean:166).
-func ParseSetMapMLoop(x []string, x2 [][]Comparator) rt.Option[[][]Comparator] {
+// parseSetMapMLoop is Lean's `List.mapM.loop._at_.Examples.Semver.parseSet.spec_1` (Examples/Semver.lean:166).
+func parseSetMapMLoop(x []string, x2 [][]Comparator) rt.Option[[][]Comparator] {
 	i := 0
 	for {
 		if i >= len(x) {
 			return rt.Some(rt.Reverse(x2))
 		}
 		head := x[i]
-		x5 := ParseComparator(head)
+		x5 := parseComparator(head)
 		if x5.IsNone() {
 			return rt.None[[][]Comparator]()
 		}
@@ -182,27 +178,27 @@ func ParseSetMapMLoop(x []string, x2 [][]Comparator) rt.Option[[][]Comparator] {
 	}
 }
 
-// ParseSetInitDataListImpl0ListFlatMapTRGo is Lean's `_private.Init.Data.List.Impl.0.List.flatMapTR.go._at_.Examples.Semver.parseSet.spec_2` (Examples/Semver.lean:166).
-func ParseSetInitDataListImpl0ListFlatMapTRGo(a [][]Comparator, a2 []Comparator) []Comparator {
+// parseSetInitDataListImpl0ListFlatMapTRGo is Lean's `_private.Init.Data.List.Impl.0.List.flatMapTR.go._at_.Examples.Semver.parseSet.spec_2` (Examples/Semver.lean:166).
+func parseSetInitDataListImpl0ListFlatMapTRGo(a [][]Comparator, a2 []Comparator) []Comparator {
 	i := 0
 	for {
 		if i >= len(a) {
 			return a2
 		}
 		head := a[i]
-		i, a2 = i+1, basic.ArrayAppendListFoldl(a2, head)
+		i, a2 = i+1, lean.ArrayAppendListFoldl(a2, head)
 	}
 }
 
-// RangeParseMapMLoop is Lean's `List.mapM.loop._at_.Examples.Semver.Range.parse.spec_0` (Examples/Semver.lean:172).
-func RangeParseMapMLoop(x []string, x2 [][]Comparator) rt.Option[[][]Comparator] {
+// rangeParseMapMLoop is Lean's `List.mapM.loop._at_.Examples.Semver.Range.parse.spec_0` (Examples/Semver.lean:172).
+func rangeParseMapMLoop(x []string, x2 [][]Comparator) rt.Option[[][]Comparator] {
 	i := 0
 	for {
 		if i >= len(x) {
 			return rt.Some(rt.Reverse(x2))
 		}
 		head := x[i]
-		x5 := ParseSet(head)
+		x5 := parseSet(head)
 		if x5.IsNone() {
 			return rt.None[[][]Comparator]()
 		}
@@ -212,15 +208,15 @@ func RangeParseMapMLoop(x []string, x2 [][]Comparator) rt.Option[[][]Comparator]
 	}
 }
 
-// VersionParseMapMLoop is Lean's `List.mapM.loop._at_.Examples.Semver.Version.parse.spec_0` (Examples/Semver.lean:68).
-func VersionParseMapMLoop(x []string, x2 []Ident) rt.Option[[]Ident] {
+// versionParseMapMLoop is Lean's `List.mapM.loop._at_.Examples.Semver.Version.parse.spec_0` (Examples/Semver.lean:68).
+func versionParseMapMLoop(x []string, x2 []Ident) rt.Option[[]Ident] {
 	i := 0
 	for {
 		if i >= len(x) {
 			return rt.Some(rt.Reverse(x2))
 		}
 		head := x[i]
-		x5 := ParseIdent(head)
+		x5 := parseIdent(head)
 		if x5.IsNone() {
 			return rt.None[[]Ident]()
 		}
@@ -230,15 +226,15 @@ func VersionParseMapMLoop(x []string, x2 []Ident) rt.Option[[]Ident] {
 	}
 }
 
-// VersionParseMapMLoop2 is Lean's `List.mapM.loop._at_.Examples.Semver.Version.parse.spec_1` (Examples/Semver.lean:68).
-func VersionParseMapMLoop2(x []string, x2 []string) rt.Option[[]string] {
+// versionParseMapMLoop2 is Lean's `List.mapM.loop._at_.Examples.Semver.Version.parse.spec_1` (Examples/Semver.lean:68).
+func versionParseMapMLoop2(x []string, x2 []string) rt.Option[[]string] {
 	i := 0
 	for {
 		if i >= len(x) {
 			return rt.Some(rt.Reverse(x2))
 		}
 		head := x[i]
-		x5 := ParseBuild(head)
+		x5 := parseBuild(head)
 		if x5.IsNone() {
 			return rt.None[[]string]()
 		}
@@ -248,20 +244,20 @@ func VersionParseMapMLoop2(x []string, x2 []string) rt.Option[[]string] {
 	}
 }
 
-// IsIdentChar is Lean's `Examples.Semver.isIdentChar` (Examples/Semver.lean:49).
-func IsIdentChar(c rune) bool {
-	return charbasic.CharIsAlphanum(c) || c == '-'
+// isIdentChar is Lean's `Examples.Semver.isIdentChar` (Examples/Semver.lean:49).
+func isIdentChar(c rune) bool {
+	return lean.CharIsAlphanum(c) || c == '-'
 }
 
-// ParseNum is Lean's `Examples.Semver.parseNum` (Examples/Semver.lean:51).
-func ParseNum(s string) rt.Option[rt.Nat] {
+// parseNum is Lean's `Examples.Semver.parseNum` (Examples/Semver.lean:51).
+func parseNum(s string) rt.Option[rt.Nat] {
 	f := func(n rt.Nat, c rune) rt.Nat {
 		return n.Mul(rt.NatOf(10)).Add(rt.NatOf(uint64(c)).Sub(rt.NatOf(uint64('0'))))
 	}
 	cs := []rune(s)
 	f2 := func(x9 []rune) rt.Option[rt.Nat] {
 		if rt.All(cs, func(c2 rune) bool {
-			return charbasic.CharIsDigit(c2)
+			return lean.CharIsDigit(c2)
 		}) {
 			return rt.Some(rt.Foldl(cs, rt.NatOf(0), f))
 		}
@@ -281,8 +277,8 @@ func ParseNum(s string) rt.Option[rt.Nat] {
 	return f2(cs)
 }
 
-// ParseIdent is Lean's `Examples.Semver.parseIdent` (Examples/Semver.lean:59).
-func ParseIdent(s string) rt.Option[Ident] {
+// parseIdent is Lean's `Examples.Semver.parseIdent` (Examples/Semver.lean:59).
+func parseIdent(s string) rt.Option[Ident] {
 	cs := []rune(s)
 	var y bool
 	x2 := len(cs) == 0
@@ -290,31 +286,31 @@ func ParseIdent(s string) rt.Option[Ident] {
 		y = x2
 	} else {
 		y = !rt.All(cs, func(c rune) bool {
-			return IsIdentChar(c)
+			return isIdentChar(c)
 		})
 	}
 	if y {
 		return rt.None[Ident]()
 	}
 	if rt.All(cs, func(c2 rune) bool {
-		return charbasic.CharIsDigit(c2)
+		return lean.CharIsDigit(c2)
 	}) {
-		return rt.OptionMap(ParseNum(s), func(n rt.Nat) Ident {
+		return rt.OptionMap(parseNum(s), func(n rt.Nat) Ident {
 			return IdentNum{N: n}
 		})
 	}
 	return rt.Some(Ident(IdentAlnum{S: s}))
 }
 
-// ParseBuild is Lean's `Examples.Semver.parseBuild` (Examples/Semver.lean:65).
-func ParseBuild(s string) rt.Option[string] {
+// parseBuild is Lean's `Examples.Semver.parseBuild` (Examples/Semver.lean:65).
+func parseBuild(s string) rt.Option[string] {
 	var y bool
 	x := s == ""
 	if x {
 		y = x
 	} else {
 		y = !rt.All([]rune(s), func(c rune) bool {
-			return IsIdentChar(c)
+			return isIdentChar(c)
 		})
 	}
 	if y {
@@ -341,7 +337,7 @@ func VersionParse(s string) rt.Option[Version] {
 		if len(tail2) == 0 {
 			var y []string
 			y = rt.SplitOn(head2, ".")
-			x12 := VersionParseMapMLoop2(y, tail2)
+			x12 := versionParseMapMLoop2(y, tail2)
 			if x12.IsNone() {
 				return rt.None[Version]()
 			}
@@ -369,17 +365,17 @@ func VersionParse(s string) rt.Option[Version] {
 		head5 := tail4[0]
 		tail5 := tail4[1:]
 		if len(tail5) == 0 {
-			x25 := ParseNum(head3)
+			x25 := parseNum(head3)
 			if x25.IsNone() {
 				return rt.None[Version]()
 			}
 			val2 := x25.Value()
-			x27 := ParseNum(head4)
+			x27 := parseNum(head4)
 			if x27.IsNone() {
 				return rt.None[Version]()
 			}
 			val3 := x27.Value()
-			x29 := ParseNum(head5)
+			x29 := parseNum(head5)
 			if x29.IsNone() {
 				return rt.None[Version]()
 			}
@@ -399,8 +395,8 @@ func VersionParse(s string) rt.Option[Version] {
 		head6 = head7
 	} else {
 		var y2 []string
-		y2 = rt.SplitOn(defs.StringIntercalate("-", tail6), ".")
-		x47 := VersionParseMapMLoop(y2, nil)
+		y2 = rt.SplitOn(lean.StringIntercalate("-", tail6), ".")
+		x47 := versionParseMapMLoop(y2, nil)
 		if x47.IsNone() {
 			return rt.None[Version]()
 		}
@@ -410,8 +406,8 @@ func VersionParse(s string) rt.Option[Version] {
 	return jp(head6, nil)
 }
 
-// IdentToString is Lean's `Examples.Semver.Ident.toString` (Examples/Semver.lean:85).
-func IdentToString(x Ident) string {
+// identToString is Lean's `Examples.Semver.Ident.toString` (Examples/Semver.lean:85).
+func identToString(x Ident) string {
 	switch x := x.(type) {
 	case IdentNum:
 		n := x.N
@@ -432,19 +428,19 @@ func VersionToString(v Version) string {
 	if len(x11) == 0 {
 		y = core
 	} else {
-		y = core + "-" + defs.StringIntercalate(".", rt.Map(x11, func(a Ident) string {
-			return IdentToString(a)
+		y = core + "-" + lean.StringIntercalate(".", rt.Map(x11, func(a Ident) string {
+			return identToString(a)
 		}))
 	}
 	x21 := v.Build
 	if len(x21) == 0 {
 		return y
 	}
-	return y + "+" + defs.StringIntercalate(".", x21)
+	return y + "+" + lean.StringIntercalate(".", x21)
 }
 
-// IdentCompare is Lean's `Examples.Semver.Ident.compare` (Examples/Semver.lean:98).
-func IdentCompare(x Ident, x2 Ident) ordbasic.Ordering {
+// identCompare is Lean's `Examples.Semver.Ident.compare` (Examples/Semver.lean:98).
+func identCompare(x Ident, x2 Ident) lean.Ordering {
 	switch x := x.(type) {
 	case IdentNum:
 		n := x.N
@@ -452,14 +448,14 @@ func IdentCompare(x Ident, x2 Ident) ordbasic.Ordering {
 		case IdentNum:
 			n2 := x2.N
 			if n.Lt(n2) {
-				return ordbasic.OrderingLt
+				return lean.OrderingLt
 			}
 			if n == n2 {
-				return ordbasic.OrderingEq
+				return lean.OrderingEq
 			}
-			return ordbasic.OrderingGt
+			return lean.OrderingGt
 		case IdentAlnum:
-			return ordbasic.OrderingLt
+			return lean.OrderingLt
 		default:
 			panic(rt.ErrUnreachable)
 		}
@@ -467,10 +463,10 @@ func IdentCompare(x Ident, x2 Ident) ordbasic.Ordering {
 		s2 := x.S
 		switch x2 := x2.(type) {
 		case IdentNum:
-			return ordbasic.OrderingGt
+			return lean.OrderingGt
 		case IdentAlnum:
 			s3 := x2.S
-			return impl.StringCompare(s2, s3)
+			return lean.LeantoImplStringCompare(s2, s3)
 		default:
 			panic(rt.ErrUnreachable)
 		}
@@ -479,25 +475,25 @@ func IdentCompare(x Ident, x2 Ident) ordbasic.Ordering {
 	}
 }
 
-// ComparePre is Lean's `Examples.Semver.comparePre` (Examples/Semver.lean:105).
-func ComparePre(x []Ident, x2 []Ident) ordbasic.Ordering {
+// comparePre is Lean's `Examples.Semver.comparePre` (Examples/Semver.lean:105).
+func comparePre(x []Ident, x2 []Ident) lean.Ordering {
 	i := 0
 	i2 := 0
 	for {
 		if i >= len(x) {
 			if i2 >= len(x2) {
-				return ordbasic.OrderingEq
+				return lean.OrderingEq
 			}
-			return ordbasic.OrderingLt
+			return lean.OrderingLt
 		}
 		head2 := x[i]
 		if i2 >= len(x2) {
-			return ordbasic.OrderingGt
+			return lean.OrderingGt
 		}
 		head3 := x2[i2]
-		x6 := IdentCompare(head2, head3)
+		x6 := identCompare(head2, head3)
 		switch x6 {
-		case ordbasic.OrderingEq:
+		case lean.OrderingEq:
 			i, i2 = i+1, i2+1
 			continue
 		default:
@@ -507,73 +503,73 @@ func ComparePre(x []Ident, x2 []Ident) ordbasic.Ordering {
 }
 
 // VersionCompare is Lean's `Examples.Semver.Version.compare` (Examples/Semver.lean:112).
-func VersionCompare(a Version, b Version) ordbasic.Ordering {
+func VersionCompare(a Version, b Version) lean.Ordering {
 	x := a.Major
 	x2 := b.Major
 	if x.Lt(x2) {
-		return ordbasic.OrderingLt
+		return lean.OrderingLt
 	}
 	if x == x2 {
 		x6 := a.Minor
 		x7 := b.Minor
 		if x6.Lt(x7) {
-			return ordbasic.OrderingLt
+			return lean.OrderingLt
 		}
 		if x6 == x7 {
 			x11 := a.Patch
 			x12 := b.Patch
 			if x11.Lt(x12) {
-				return ordbasic.OrderingLt
+				return lean.OrderingLt
 			}
 			if x11 == x12 {
 				x16 := a.Pre
 				if len(x16) == 0 {
 					x17 := b.Pre
 					if len(x17) == 0 {
-						return ordbasic.OrderingEq
+						return lean.OrderingEq
 					}
-					return ordbasic.OrderingGt
+					return lean.OrderingGt
 				}
 				x20 := b.Pre
 				if len(x20) == 0 {
-					return ordbasic.OrderingLt
+					return lean.OrderingLt
 				}
-				return ComparePre(x16, x20)
+				return comparePre(x16, x20)
 			}
-			return ordbasic.OrderingGt
+			return lean.OrderingGt
 		}
-		return ordbasic.OrderingGt
+		return lean.OrderingGt
 	}
-	return ordbasic.OrderingGt
+	return lean.OrderingGt
 }
 
-// ComparatorTest is Lean's `Examples.Semver.Comparator.test` (Examples/Semver.lean:139).
-func ComparatorTest(c Comparator, v Version) bool {
+// comparatorTest is Lean's `Examples.Semver.Comparator.test` (Examples/Semver.lean:139).
+func comparatorTest(c Comparator, v Version) bool {
 	o := VersionCompare(v, c.Version)
 	x2 := c.Op
 	switch x2 {
 	case OpLt:
-		return ordbasic.OrderingIsLT(o)
+		return lean.OrderingIsLT(o)
 	case OpLe:
-		return ordbasic.OrderingIsLE(o)
+		return lean.OrderingIsLE(o)
 	case OpGt:
-		return ordbasic.OrderingIsGT(o)
+		return lean.OrderingIsGT(o)
 	case OpGe:
-		return ordbasic.OrderingIsGE(o)
+		return lean.OrderingIsGE(o)
 	case OpEq:
-		return ordbasic.OrderingIsEq(o)
+		return lean.OrderingIsEq(o)
 	default:
 		panic(rt.ErrUnreachable)
 	}
 }
 
-// Between is Lean's `Examples.Semver.between` (Examples/Semver.lean:148).
-func Between(v Version, major rt.Nat, minor rt.Nat, patch rt.Nat) []Comparator {
+// between is Lean's `Examples.Semver.between` (Examples/Semver.lean:148).
+func between(v Version, major rt.Nat, minor rt.Nat, patch rt.Nat) []Comparator {
 	return []Comparator{{Op: OpGe, Version: v}, {Op: OpLt, Version: Version{Major: major, Minor: minor, Patch: patch, Pre: nil, Build: nil}}}
 }
 
-// ParseComparator is Lean's `Examples.Semver.parseComparator` (Examples/Semver.lean:152).
-func ParseComparator(s string) rt.Option[[]Comparator] {
+// parseComparator is Lean's `Examples.Semver.parseComparator` (Examples/Semver.lean:152).
+func parseComparator(s string) rt.Option[[]Comparator] {
 	f3 := func(v3 Version) []Comparator {
 		return []Comparator{{Op: OpEq, Version: v3}}
 	}
@@ -623,17 +619,17 @@ func ParseComparator(s string) rt.Option[[]Comparator] {
 			return rt.OptionMap(VersionParse(string(tail)), func(v5 Version) []Comparator {
 				x22 := v5.Major
 				if x22.Gt(rt.NatOf(0)) {
-					return Between(v5, x22.Add(rt.NatOf(1)), rt.NatOf(0), rt.NatOf(0))
+					return between(v5, x22.Add(rt.NatOf(1)), rt.NatOf(0), rt.NatOf(0))
 				}
 				x27 := v5.Minor
 				if x27.Gt(rt.NatOf(0)) {
-					return Between(v5, rt.NatOf(0), x27.Add(rt.NatOf(1)), rt.NatOf(0))
+					return between(v5, rt.NatOf(0), x27.Add(rt.NatOf(1)), rt.NatOf(0))
 				}
-				return Between(v5, rt.NatOf(0), rt.NatOf(0), v5.Patch.Add(rt.NatOf(1)))
+				return between(v5, rt.NatOf(0), rt.NatOf(0), v5.Patch.Add(rt.NatOf(1)))
 			})
 		} else if head == '~' {
 			return rt.OptionMap(VersionParse(string(tail)), func(v4 Version) []Comparator {
-				return Between(v4, v4.Major, v4.Minor.Add(rt.NatOf(1)), rt.NatOf(0))
+				return between(v4, v4.Major, v4.Minor.Add(rt.NatOf(1)), rt.NatOf(0))
 			})
 		} else {
 			return jp()
@@ -647,33 +643,33 @@ func ParseComparator(s string) rt.Option[[]Comparator] {
 	})
 }
 
-// ParseSet is Lean's `Examples.Semver.parseSet` (Examples/Semver.lean:166).
-func ParseSet(set string) rt.Option[[]Comparator] {
+// parseSet is Lean's `Examples.Semver.parseSet` (Examples/Semver.lean:166).
+func parseSet(set string) rt.Option[[]Comparator] {
 	var y []string
 	y = rt.SplitOn(set, " ")
-	words := ParseSetFilterTRLoop(y, nil)
+	words := parseSetFilterTRLoop(y, nil)
 	if len(words) == 0 {
 		return rt.None[[]Comparator]()
 	}
-	x13 := ParseSetMapMLoop(words, nil)
+	x13 := parseSetMapMLoop(words, nil)
 	if x13.IsNone() {
 		return rt.None[[]Comparator]()
 	}
 	val := x13.Value()
-	return rt.Some(ParseSetInitDataListImpl0ListFlatMapTRGo(val, nil))
+	return rt.Some(parseSetInitDataListImpl0ListFlatMapTRGo(val, nil))
 }
 
 // RangeParse is Lean's `Examples.Semver.Range.parse` (Examples/Semver.lean:172).
 func RangeParse(s string) rt.Option[[][]Comparator] {
 	var y []string
 	y = rt.SplitOn(s, "||")
-	return RangeParseMapMLoop(y, nil)
+	return rangeParseMapMLoop(y, nil)
 }
 
 // RangeTest is Lean's `Examples.Semver.Range.test` (Examples/Semver.lean:175).
 func RangeTest(r [][]Comparator, v Version) bool {
 	f := func(x Comparator) bool {
-		return ComparatorTest(x, v)
+		return comparatorTest(x, v)
 	}
 	return rt.Any(r, func(set []Comparator) bool {
 		return rt.All(set, f)

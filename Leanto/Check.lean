@@ -41,7 +41,7 @@ def errorsFor (n : Name) : CoreM (Array Lower.LowerError) := do
   let cached := checkedExt.getState env
   -- `@[leanto]` decls of imported modules were checked when they were built
   let skip (m : Name) := cached.contains m ||
-    ((env.getModuleIdxFor? m).isSome && leantoAttr.hasTag env m)
+    ((env.getModuleIdxFor? m).isSome && isTagged env m)
   -- lowering edits the environment (`Lcnf.getDecl?` switches off `@[csimp]`
   -- entries; the LCNF passes cache): keep none of it, or the compilation of
   -- later declarations in the file would change

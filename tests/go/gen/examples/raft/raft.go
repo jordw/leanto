@@ -6,11 +6,7 @@ package raft
 import (
 	"slices"
 
-	"leanto.gen/init/core"
-	"leanto.gen/init/data/array/basic"
-	"leanto.gen/init/data/list/basicaux"
-	rangebasic "leanto.gen/init/data/range/basic"
-	"leanto.gen/init/prelude"
+	"leanto.gen/lean"
 	"leanto.gen/rt"
 )
 
@@ -472,25 +468,25 @@ func ClusterCodec() rt.Codec[Cluster] {
 	}
 }
 
-// InstInhabitedMsgDefault is Lean's `Examples.Raft.instInhabitedMsg.default`.
-func InstInhabitedMsgDefault() Msg {
+// instInhabitedMsgDefault is Lean's `Examples.Raft.instInhabitedMsg.default`.
+func instInhabitedMsgDefault() Msg {
 	return MsgRequestVote{Term: rt.NatOf(0), LastIndex: rt.NatOf(0), LastTerm: rt.NatOf(0)}
 }
 
-// InstInhabitedNodeDefault is Lean's `Examples.Raft.instInhabitedNode.default`.
-func InstInhabitedNodeDefault() Node {
+// instInhabitedNodeDefault is Lean's `Examples.Raft.instInhabitedNode.default`.
+func instInhabitedNodeDefault() Node {
 	var x4 rt.Option[rt.Nat]
 	var x13 rt.HashMap[rt.Nat, rt.Nat]
 	return Node{ID: rt.NatOf(0), Peers: nil, CurrentTerm: rt.NatOf(0), VotedFor: x4, Log: nil, Role: RoleFollower, CommitIndex: rt.NatOf(0), Leader: x4, Heard: false, Votes: nil, NextIndex: x13, MatchIndex: x13}
 }
 
-// InstInhabitedPacketDefault is Lean's `Examples.Raft.instInhabitedPacket.default`.
-func InstInhabitedPacketDefault() Packet {
-	return Packet{Src: rt.NatOf(0), Dst: rt.NatOf(0), Msg: InstInhabitedMsgDefault()}
+// instInhabitedPacketDefault is Lean's `Examples.Raft.instInhabitedPacket.default`.
+func instInhabitedPacketDefault() Packet {
+	return Packet{Src: rt.NatOf(0), Dst: rt.NatOf(0), Msg: instInhabitedMsgDefault()}
 }
 
-// MergeEntriesInitDataRangeBasic0StdLegacyRangeForInLoop is Lean's `_private.Init.Data.Range.Basic.0.Std.Legacy.Range.forIn'.loop._at_.Examples.Raft.mergeEntries.spec_0` (Examples/Raft.lean:168).
-func MergeEntriesInitDataRangeBasic0StdLegacyRangeForInLoop(entries []Entry, prev rt.Nat, range_ rangebasic.StdLegacyRange, b []Entry, i rt.Nat) []Entry {
+// mergeEntriesInitDataRangeBasic0StdLegacyRangeForInLoop is Lean's `_private.Init.Data.Range.Basic.0.Std.Legacy.Range.forIn'.loop._at_.Examples.Raft.mergeEntries.spec_0` (Examples/Raft.lean:168).
+func mergeEntriesInitDataRangeBasic0StdLegacyRangeForInLoop(entries []Entry, prev rt.Nat, range_ lean.StdLegacyRange, b []Entry, i rt.Nat) []Entry {
 	for {
 		if i.Lt(range_.Stop) {
 			var a []Entry
@@ -514,8 +510,8 @@ func MergeEntriesInitDataRangeBasic0StdLegacyRangeForInLoop(entries []Entry, pre
 	}
 }
 
-// ClusterHeartbeatInitDataRangeBasic0StdLegacyRangeForInLoop is Lean's `_private.Init.Data.Range.Basic.0.Std.Legacy.Range.forIn'.loop._at_.Examples.Raft.Cluster.heartbeat.spec_0` (Examples/Raft.lean:303).
-func ClusterHeartbeatInitDataRangeBasic0StdLegacyRangeForInLoop(range_ rangebasic.StdLegacyRange, b Cluster, i rt.Nat) Cluster {
+// clusterHeartbeatInitDataRangeBasic0StdLegacyRangeForInLoop is Lean's `_private.Init.Data.Range.Basic.0.Std.Legacy.Range.forIn'.loop._at_.Examples.Raft.Cluster.heartbeat.spec_0` (Examples/Raft.lean:303).
+func clusterHeartbeatInitDataRangeBasic0StdLegacyRangeForInLoop(range_ lean.StdLegacyRange, b Cluster, i rt.Nat) Cluster {
 	for {
 		if i.Lt(range_.Stop) {
 			b, i = ClusterApply(b, i, EventHeartbeat{}), i.Add(range_.Step)
@@ -525,8 +521,8 @@ func ClusterHeartbeatInitDataRangeBasic0StdLegacyRangeForInLoop(range_ rangebasi
 	}
 }
 
-// InstBEqEntryBeq is Lean's `Examples.Raft.instBEqEntry.beq` (Examples/Raft.lean:38).
-func InstBEqEntryBeq(x Entry, x2 Entry) bool {
+// instBEqEntryBeq is Lean's `Examples.Raft.instBEqEntry.beq` (Examples/Raft.lean:38).
+func instBEqEntryBeq(x Entry, x2 Entry) bool {
 	term := x.Term
 	cmd := x.Cmd
 	term2 := x2.Term
@@ -534,8 +530,8 @@ func InstBEqEntryBeq(x Entry, x2 Entry) bool {
 	return term == term2 && cmd == cmd2
 }
 
-// MsgTerm is Lean's `Examples.Raft.Msg.term` (Examples/Raft.lean:51).
-func MsgTerm(x Msg) rt.Nat {
+// msgTerm is Lean's `Examples.Raft.Msg.term` (Examples/Raft.lean:51).
+func msgTerm(x Msg) rt.Nat {
 	switch x := x.(type) {
 	case MsgRequestVote:
 		term := x.Term
@@ -554,21 +550,21 @@ func MsgTerm(x Msg) rt.Nat {
 	}
 }
 
-// InstInhabitedPacket is Lean's `Examples.Raft.instInhabitedPacket` (Examples/Raft.lean:58).
-func InstInhabitedPacket() prelude.Inhabited[Packet] {
-	return prelude.Inhabited[Packet]{Default: InstInhabitedPacketDefault()}
+// instInhabitedPacket is Lean's `Examples.Raft.instInhabitedPacket` (Examples/Raft.lean:58).
+func instInhabitedPacket() lean.Inhabited[Packet] {
+	return lean.Inhabited[Packet]{Default: instInhabitedPacketDefault()}
 }
 
-// InstBEqRole is Lean's `Examples.Raft.instBEqRole` (Examples/Raft.lean:64).
-func InstBEqRole() prelude.BEq[Role] {
-	return prelude.BEq[Role]{Beq: func(x Role, y Role) bool {
+// instBEqRole is Lean's `Examples.Raft.instBEqRole` (Examples/Raft.lean:64).
+func instBEqRole() lean.BEq[Role] {
+	return lean.BEq[Role]{Beq: func(x Role, y Role) bool {
 		return x == y
 	}}
 }
 
-// InstInhabitedNode is Lean's `Examples.Raft.instInhabitedNode` (Examples/Raft.lean:85).
-func InstInhabitedNode() prelude.Inhabited[Node] {
-	return prelude.Inhabited[Node]{Default: InstInhabitedNodeDefault()}
+// instInhabitedNode is Lean's `Examples.Raft.instInhabitedNode` (Examples/Raft.lean:85).
+func instInhabitedNode() lean.Inhabited[Node] {
+	return lean.Inhabited[Node]{Default: instInhabitedNodeDefault()}
 }
 
 // NodeInit is Lean's `Examples.Raft.Node.init` (Examples/Raft.lean:94).
@@ -588,8 +584,8 @@ func NodeRestart(n Node) Node {
 	return node
 }
 
-// TermAt is Lean's `Examples.Raft.termAt` (Examples/Raft.lean:100).
-func TermAt(log []Entry, i rt.Nat) rt.Nat {
+// termAt is Lean's `Examples.Raft.termAt` (Examples/Raft.lean:100).
+func termAt(log []Entry, i rt.Nat) rt.Nat {
 	if i.IsZero() {
 		return rt.NatOf(0)
 	}
@@ -600,15 +596,15 @@ func TermAt(log []Entry, i rt.Nat) rt.Nat {
 	return rt.NatOf(0)
 }
 
-// NodeLastIndex is Lean's `Examples.Raft.Node.lastIndex` (Examples/Raft.lean:106).
-func NodeLastIndex(n Node) rt.Nat {
+// nodeLastIndex is Lean's `Examples.Raft.Node.lastIndex` (Examples/Raft.lean:106).
+func nodeLastIndex(n Node) rt.Nat {
 	return rt.Len(n.Log)
 }
 
-// NodeLastTerm is Lean's `Examples.Raft.Node.lastTerm` (Examples/Raft.lean:108).
-func NodeLastTerm(n Node) rt.Nat {
+// nodeLastTerm is Lean's `Examples.Raft.Node.lastTerm` (Examples/Raft.lean:108).
+func nodeLastTerm(n Node) rt.Nat {
 	x := n.Log
-	return TermAt(x, rt.Len(x))
+	return termAt(x, rt.Len(x))
 }
 
 // NodeCommitted is Lean's `Examples.Raft.Node.committed` (Examples/Raft.lean:110).
@@ -616,43 +612,43 @@ func NodeCommitted(n Node) []Entry {
 	return rt.Extract(n.Log, rt.NatOf(0), n.CommitIndex)
 }
 
-// Quorum is Lean's `Examples.Raft.quorum` (Examples/Raft.lean:113).
-func Quorum(n Node) rt.Nat {
+// quorum is Lean's `Examples.Raft.quorum` (Examples/Raft.lean:113).
+func quorum(n Node) rt.Nat {
 	return rt.Len(n.Peers).Add(rt.NatOf(1)).Shr(rt.NatOf(1)).Add(rt.NatOf(1))
 }
 
-// Send is Lean's `Examples.Raft.send` (Examples/Raft.lean:115).
-func Send(n Node, dst rt.Nat, m Msg) Packet {
+// send is Lean's `Examples.Raft.send` (Examples/Raft.lean:115).
+func send(n Node, dst rt.Nat, m Msg) Packet {
 	return Packet{Src: n.ID, Dst: dst, Msg: m}
 }
 
-// AppendFor is Lean's `Examples.Raft.appendFor` (Examples/Raft.lean:117).
-func AppendFor(n Node, peer rt.Nat) Packet {
-	prev := n.NextIndex.GetD(peer, NodeLastIndex(n).Add(rt.NatOf(1))).Sub(rt.NatOf(1))
+// appendFor is Lean's `Examples.Raft.appendFor` (Examples/Raft.lean:117).
+func appendFor(n Node, peer rt.Nat) Packet {
+	prev := n.NextIndex.GetD(peer, nodeLastIndex(n).Add(rt.NatOf(1))).Sub(rt.NatOf(1))
 	x8 := n.Log
-	return Send(n, peer, MsgAppendEntries{Term: n.CurrentTerm, PrevIndex: prev, PrevTerm: TermAt(x8, prev), Entries: rt.Extract(x8, prev, rt.Len(x8)), Commit: n.CommitIndex})
+	return send(n, peer, MsgAppendEntries{Term: n.CurrentTerm, PrevIndex: prev, PrevTerm: termAt(x8, prev), Entries: rt.Extract(x8, prev, rt.Len(x8)), Commit: n.CommitIndex})
 }
 
-// Replicate is Lean's `Examples.Raft.replicate` (Examples/Raft.lean:123).
-func Replicate(n Node) []Packet {
+// replicate is Lean's `Examples.Raft.replicate` (Examples/Raft.lean:123).
+func replicate(n Node) []Packet {
 	return rt.Map(n.Peers, func(peer rt.Nat) Packet {
-		return AppendFor(n, peer)
+		return appendFor(n, peer)
 	})
 }
 
-// AdvanceCommit is Lean's `Examples.Raft.advanceCommit` (Examples/Raft.lean:125).
-func AdvanceCommit(n Node) Node {
+// advanceCommit is Lean's `Examples.Raft.advanceCommit` (Examples/Raft.lean:125).
+func advanceCommit(n Node) Node {
 	x9 := n.Peers
-	stored := rt.MergeSort(rt.Cons(NodeLastIndex(n), rt.Map(x9, func(x3 rt.Nat) rt.Nat {
+	stored := rt.MergeSort(rt.Cons(nodeLastIndex(n), rt.Map(x9, func(x3 rt.Nat) rt.Nat {
 		return n.MatchIndex.GetD(x3, rt.NatOf(0))
 	})), func(x1 rt.Nat, x2 rt.Nat) bool {
 		return x2.Le(x1)
 	})
-	idx := basicaux.ListGetD(stored, Quorum(n).Sub(rt.NatOf(1)), rt.NatOf(0))
+	idx := lean.ListGetD(stored, quorum(n).Sub(rt.NatOf(1)), rt.NatOf(0))
 	var y bool
 	x17 := n.CommitIndex.Lt(idx)
 	if x17 {
-		y = TermAt(n.Log, idx) == n.CurrentTerm
+		y = termAt(n.Log, idx) == n.CurrentTerm
 	} else {
 		y = x17
 	}
@@ -665,8 +661,8 @@ func AdvanceCommit(n Node) Node {
 	return n
 }
 
-// BecomeLeader is Lean's `Examples.Raft.becomeLeader` (Examples/Raft.lean:133).
-func BecomeLeader(n Node) rt.Pair[Node, []Packet] {
+// becomeLeader is Lean's `Examples.Raft.becomeLeader` (Examples/Raft.lean:133).
+func becomeLeader(n Node) rt.Pair[Node, []Packet] {
 	x6 := n.ID
 	x7 := n.Peers
 	var x21 rt.HashMap[rt.Nat, rt.Nat]
@@ -676,31 +672,31 @@ func BecomeLeader(n Node) rt.Pair[Node, []Packet] {
 	n2.Role = RoleLeader
 	n2.Leader = rt.Some(x6)
 	n2.NextIndex = rt.Foldl(x7, x21, func(m rt.HashMap[rt.Nat, rt.Nat], p rt.Nat) rt.HashMap[rt.Nat, rt.Nat] {
-		return m.Insert(p, NodeLastIndex(n).Add(rt.NatOf(1)))
+		return m.Insert(p, nodeLastIndex(n).Add(rt.NatOf(1)))
 	})
 	n2.MatchIndex = rt.Foldl(x7, x21, func(m2 rt.HashMap[rt.Nat, rt.Nat], p2 rt.Nat) rt.HashMap[rt.Nat, rt.Nat] {
 		return m2.Insert(p2, rt.NatOf(0))
 	})
-	return rt.PairOf(AdvanceCommit(n2), Replicate(n2))
+	return rt.PairOf(advanceCommit(n2), replicate(n2))
 }
 
-// StartElection is Lean's `Examples.Raft.startElection` (Examples/Raft.lean:140).
-func StartElection(n Node) rt.Pair[Node, []Packet] {
+// startElection is Lean's `Examples.Raft.startElection` (Examples/Raft.lean:140).
+func startElection(n Node) rt.Pair[Node, []Packet] {
 	x := n.ID
 	x2 := n.Peers
 	x5 := n.CurrentTerm.Add(rt.NatOf(1))
 	x13 := []rt.Nat{x}
 	n2 := Node{ID: x, Peers: x2, CurrentTerm: x5, VotedFor: rt.Some(x), Log: n.Log, Role: RoleCandidate, CommitIndex: n.CommitIndex, Leader: rt.None[rt.Nat](), Heard: false, Votes: x13, NextIndex: n.NextIndex, MatchIndex: n.MatchIndex}
-	if Quorum(n2).Le(rt.Len(x13)) {
-		return BecomeLeader(n2)
+	if quorum(n2).Le(rt.Len(x13)) {
+		return becomeLeader(n2)
 	}
 	return rt.PairOf(n2, rt.Map(x2, func(p rt.Nat) Packet {
-		return Send(n2, p, MsgRequestVote{Term: x5, LastIndex: NodeLastIndex(n2), LastTerm: NodeLastTerm(n2)})
+		return send(n2, p, MsgRequestVote{Term: x5, LastIndex: nodeLastIndex(n2), LastTerm: nodeLastTerm(n2)})
 	}))
 }
 
-// ObserveTerm is Lean's `Examples.Raft.observeTerm` (Examples/Raft.lean:146).
-func ObserveTerm(n Node, t rt.Nat) Node {
+// observeTerm is Lean's `Examples.Raft.observeTerm` (Examples/Raft.lean:146).
+func observeTerm(n Node, t rt.Nat) Node {
 	if n.CurrentTerm.Lt(t) {
 		var x5 rt.Option[rt.Nat]
 		node := n
@@ -714,16 +710,16 @@ func ObserveTerm(n Node, t rt.Nat) Node {
 	return n
 }
 
-// OnRequestVote is Lean's `Examples.Raft.onRequestVote` (Examples/Raft.lean:152).
-func OnRequestVote(n Node, src rt.Nat, term rt.Nat, lastIndex rt.Nat, lastTerm rt.Nat) rt.Pair[Node, []Packet] {
+// onRequestVote is Lean's `Examples.Raft.onRequestVote` (Examples/Raft.lean:152).
+func onRequestVote(n Node, src rt.Nat, term rt.Nat, lastIndex rt.Nat, lastTerm rt.Nat) rt.Pair[Node, []Packet] {
 	var y bool
-	x2 := NodeLastTerm(n).Lt(lastTerm)
+	x2 := nodeLastTerm(n).Lt(lastTerm)
 	if x2 {
 		y = x2
 	} else {
-		x4 := lastTerm == NodeLastTerm(n)
+		x4 := lastTerm == nodeLastTerm(n)
 		if x4 {
-			y = NodeLastIndex(n).Le(lastIndex)
+			y = nodeLastIndex(n).Le(lastIndex)
 		} else {
 			y = x4
 		}
@@ -756,13 +752,13 @@ func OnRequestVote(n Node, src rt.Nat, term rt.Nat, lastIndex rt.Nat, lastTerm r
 		node.CurrentTerm = x10
 		node.VotedFor = rt.Some(src)
 		node.Heard = true
-		return rt.PairOf(node, []Packet{Send(n, src, MsgVote{Term: x10, Granted: true})})
+		return rt.PairOf(node, []Packet{send(n, src, MsgVote{Term: x10, Granted: true})})
 	}
-	return rt.PairOf(n, []Packet{Send(n, src, MsgVote{Term: x10, Granted: x13})})
+	return rt.PairOf(n, []Packet{send(n, src, MsgVote{Term: x10, Granted: x13})})
 }
 
-// OnVote is Lean's `Examples.Raft.onVote` (Examples/Raft.lean:162).
-func OnVote(n Node, src rt.Nat, term rt.Nat, granted bool) rt.Pair[Node, []Packet] {
+// onVote is Lean's `Examples.Raft.onVote` (Examples/Raft.lean:162).
+func onVote(n Node, src rt.Nat, term rt.Nat, granted bool) rt.Pair[Node, []Packet] {
 	x := n.Role
 	var y bool
 	var y2 bool
@@ -788,25 +784,25 @@ func OnVote(n Node, src rt.Nat, term rt.Nat, granted bool) rt.Pair[Node, []Packe
 		n2 := n
 		n2.Role = x
 		n2.Votes = x21
-		if Quorum(n2).Le(rt.Len(x21)) {
-			return BecomeLeader(n2)
+		if quorum(n2).Le(rt.Len(x21)) {
+			return becomeLeader(n2)
 		}
 		return rt.PairOf(n2, []Packet{})
 	}
 	return rt.PairOf(n, []Packet{})
 }
 
-// MergeEntries is Lean's `Examples.Raft.mergeEntries` (Examples/Raft.lean:168).
-func MergeEntries(log []Entry, prev rt.Nat, entries []Entry) []Entry {
-	return MergeEntriesInitDataRangeBasic0StdLegacyRangeForInLoop(entries, prev, rangebasic.StdLegacyRange{Start: rt.NatOf(0), Stop: rt.Len(entries), Step: rt.NatOf(1)}, log, rt.NatOf(0))
+// mergeEntries is Lean's `Examples.Raft.mergeEntries` (Examples/Raft.lean:168).
+func mergeEntries(log []Entry, prev rt.Nat, entries []Entry) []Entry {
+	return mergeEntriesInitDataRangeBasic0StdLegacyRangeForInLoop(entries, prev, lean.StdLegacyRange{Start: rt.NatOf(0), Stop: rt.Len(entries), Step: rt.NatOf(1)}, log, rt.NatOf(0))
 }
 
-// OnAppendEntries is Lean's `Examples.Raft.onAppendEntries` (Examples/Raft.lean:179).
-func OnAppendEntries(n Node, src rt.Nat, term rt.Nat, prevIndex rt.Nat, prevTerm rt.Nat, entries []Entry, commit rt.Nat) rt.Pair[Node, []Packet] {
+// onAppendEntries is Lean's `Examples.Raft.onAppendEntries` (Examples/Raft.lean:179).
+func onAppendEntries(n Node, src rt.Nat, term rt.Nat, prevIndex rt.Nat, prevTerm rt.Nat, entries []Entry, commit rt.Nat) rt.Pair[Node, []Packet] {
 	x := n.CurrentTerm
 	x2 := term.Lt(x)
 	if x2 {
-		return rt.PairOf(n, []Packet{Send(n, src, MsgAppendReply{Term: x, Success: false, Index: rt.NatOf(0)})})
+		return rt.PairOf(n, []Packet{send(n, src, MsgAppendReply{Term: x, Success: false, Index: rt.NatOf(0)})})
 	}
 	x10 := n.ID
 	x11 := n.Peers
@@ -820,14 +816,14 @@ func OnAppendEntries(n Node, src rt.Nat, term rt.Nat, prevIndex rt.Nat, prevTerm
 	x20 := n.MatchIndex
 	n2 := Node{ID: x10, Peers: x11, CurrentTerm: x, VotedFor: x12, Log: x13, Role: x14, CommitIndex: x15, Leader: x16, Heard: true, Votes: x18, NextIndex: x19, MatchIndex: x20}
 	var y rt.Nat
-	x21 := NodeLastIndex(n2)
+	x21 := nodeLastIndex(n2)
 	var y2 bool
 	if x21.Lt(prevIndex) {
 		y2 = true
 	} else {
-		y2 = core.Bne(prelude.InstBEqOfDecidableEq(func(a rt.Nat, b rt.Nat) bool {
+		y2 = lean.Bne(lean.InstBEqOfDecidableEq(func(a rt.Nat, b rt.Nat) bool {
 			return a == b
-		}), TermAt(x13, prevIndex), prevTerm)
+		}), termAt(x13, prevIndex), prevTerm)
 	}
 	if y2 {
 		x29 := prevIndex.Sub(rt.NatOf(1))
@@ -850,21 +846,21 @@ func OnAppendEntries(n Node, src rt.Nat, term rt.Nat, prevIndex rt.Nat, prevTerm
 		} else {
 			y3 = x15
 		}
-		n3 := Node{ID: x10, Peers: x11, CurrentTerm: x, VotedFor: x12, Log: MergeEntries(x13, prevIndex, entries), Role: x14, CommitIndex: y3, Leader: x16, Heard: true, Votes: x18, NextIndex: x19, MatchIndex: x20}
-		return rt.PairOf(n3, []Packet{Send(n3, src, MsgAppendReply{Term: x, Success: true, Index: last})})
+		n3 := Node{ID: x10, Peers: x11, CurrentTerm: x, VotedFor: x12, Log: mergeEntries(x13, prevIndex, entries), Role: x14, CommitIndex: y3, Leader: x16, Heard: true, Votes: x18, NextIndex: x19, MatchIndex: x20}
+		return rt.PairOf(n3, []Packet{send(n3, src, MsgAppendReply{Term: x, Success: true, Index: last})})
 	}
-	return rt.PairOf(n2, []Packet{Send(n2, src, MsgAppendReply{Term: x, Success: x2, Index: y})})
+	return rt.PairOf(n2, []Packet{send(n2, src, MsgAppendReply{Term: x, Success: x2, Index: y})})
 }
 
-// OnAppendReply is Lean's `Examples.Raft.onAppendReply` (Examples/Raft.lean:192).
-func OnAppendReply(n Node, src rt.Nat, term rt.Nat, success bool, index rt.Nat) rt.Pair[Node, []Packet] {
+// onAppendReply is Lean's `Examples.Raft.onAppendReply` (Examples/Raft.lean:192).
+func onAppendReply(n Node, src rt.Nat, term rt.Nat, success bool, index rt.Nat) rt.Pair[Node, []Packet] {
 	x2 := n.Role
 	var y bool
-	x4 := core.Bne(InstBEqRole(), x2, RoleLeader)
+	x4 := lean.Bne(instBEqRole(), x2, RoleLeader)
 	if x4 {
 		y = x4
 	} else {
-		y = core.Bne(prelude.InstBEqOfDecidableEq(func(a rt.Nat, b rt.Nat) bool {
+		y = lean.Bne(lean.InstBEqOfDecidableEq(func(a rt.Nat, b rt.Nat) bool {
 			return a == b
 		}), term, n.CurrentTerm)
 	}
@@ -893,7 +889,7 @@ func OnAppendReply(n Node, src rt.Nat, term rt.Nat, success bool, index rt.Nat) 
 		n2.Role = x2
 		n2.NextIndex = x24.Insert(src, y2)
 		n2.MatchIndex = x30.Insert(src, y3)
-		return rt.PairOf(AdvanceCommit(n2), []Packet{})
+		return rt.PairOf(advanceCommit(n2), []Packet{})
 	}
 	x39 := n.NextIndex
 	next2 := x39.GetD(src, rt.NatOf(1))
@@ -914,7 +910,7 @@ func OnAppendReply(n Node, src rt.Nat, term rt.Nat, success bool, index rt.Nat) 
 	n3 := n
 	n3.Role = x2
 	n3.NextIndex = x39.Insert(src, y4)
-	return rt.PairOf(n3, []Packet{AppendFor(n3, src)})
+	return rt.PairOf(n3, []Packet{appendFor(n3, src)})
 }
 
 // Step is Lean's `Examples.Raft.step` (Examples/Raft.lean:205).
@@ -932,16 +928,16 @@ func Step(n Node, x Event) rt.Pair[Node, []Packet] {
 			node.Heard = x7
 			return rt.PairOf(node, []Packet{})
 		}
-		return StartElection(n)
+		return startElection(n)
 	case EventHeartbeat:
 		if n.Role == RoleLeader {
-			return rt.PairOf(n, Replicate(n))
+			return rt.PairOf(n, replicate(n))
 		}
 		return rt.PairOf(n, []Packet{})
 	case EventClientRequest:
 		cmd := x.Cmd
 		x35 := n.Role
-		if core.Bne(InstBEqRole(), x35, RoleLeader) {
+		if lean.Bne(instBEqRole(), x35, RoleLeader) {
 			return rt.PairOf(n, []Packet{})
 		}
 		x44 := n.CurrentTerm
@@ -949,35 +945,35 @@ func Step(n Node, x Event) rt.Pair[Node, []Packet] {
 		node2.CurrentTerm = x44
 		node2.Log = rt.Push(n.Log, Entry{Term: x44, Cmd: cmd})
 		node2.Role = x35
-		n2 := AdvanceCommit(node2)
-		return rt.PairOf(n2, Replicate(n2))
+		n2 := advanceCommit(node2)
+		return rt.PairOf(n2, replicate(n2))
 	case EventRecv:
 		p := x.P
 		src := p.Src
 		msg := p.Msg
-		n3 := ObserveTerm(n, MsgTerm(msg))
+		n3 := observeTerm(n, msgTerm(msg))
 		switch msg := msg.(type) {
 		case MsgRequestVote:
 			term := msg.Term
 			lastIndex := msg.LastIndex
 			lastTerm := msg.LastTerm
-			return OnRequestVote(n3, src, term, lastIndex, lastTerm)
+			return onRequestVote(n3, src, term, lastIndex, lastTerm)
 		case MsgVote:
 			term2 := msg.Term
 			granted := msg.Granted
-			return OnVote(n3, src, term2, granted)
+			return onVote(n3, src, term2, granted)
 		case MsgAppendEntries:
 			term3 := msg.Term
 			prevIndex := msg.PrevIndex
 			prevTerm := msg.PrevTerm
 			entries := msg.Entries
 			commit := msg.Commit
-			return OnAppendEntries(n3, src, term3, prevIndex, prevTerm, entries, commit)
+			return onAppendEntries(n3, src, term3, prevIndex, prevTerm, entries, commit)
 		case MsgAppendReply:
 			term4 := msg.Term
 			success := msg.Success
 			index := msg.Index
-			return OnAppendReply(n3, src, term4, success, index)
+			return onAppendReply(n3, src, term4, success, index)
 		default:
 			panic(rt.ErrUnreachable)
 		}
@@ -991,29 +987,29 @@ func NextSeed(s uint64) uint64 {
 	return s*6364136223846793005 + 1442695040888963407
 }
 
-// IsPrefix is Lean's `Examples.Raft.isPrefix` (Examples/Raft.lean:270).
-func IsPrefix(a []Entry, b []Entry) bool {
+// isPrefix is Lean's `Examples.Raft.isPrefix` (Examples/Raft.lean:270).
+func isPrefix(a []Entry, b []Entry) bool {
 	x3 := rt.Len(a).Le(rt.Len(b))
 	if x3 {
 		x6 := rt.Extract(b, rt.NatOf(0), rt.Len(a))
 		x10 := rt.Len(x6)
-		return x10 == rt.Len(a) && basic.ArrayIsEqvAux(x6, a, func(x7 Entry, x8 Entry) bool {
-			return InstBEqEntryBeq(x7, x8)
+		return x10 == rt.Len(a) && lean.ArrayIsEqvAux(x6, a, func(x7 Entry, x8 Entry) bool {
+			return instBEqEntryBeq(x7, x8)
 		}, x10)
 	}
 	return x3
 }
 
-// ClusterObserve is Lean's `Examples.Raft.Cluster.observe` (Examples/Raft.lean:272).
-func ClusterObserve(c Cluster, before Node, after Node) Cluster {
+// clusterObserve is Lean's `Examples.Raft.Cluster.observe` (Examples/Raft.lean:272).
+func clusterObserve(c Cluster, before Node, after Node) Cluster {
 	var y bool
 	x4 := after.Role == RoleLeader
 	if x4 {
-		x7 := core.Bne(InstBEqRole(), before.Role, RoleLeader)
+		x7 := lean.Bne(instBEqRole(), before.Role, RoleLeader)
 		if x7 {
 			y = x7
 		} else {
-			y = core.Bne(prelude.InstBEqOfDecidableEq(func(a rt.Nat, b rt.Nat) bool {
+			y = lean.Bne(lean.InstBEqOfDecidableEq(func(a rt.Nat, b rt.Nat) bool {
 				return a == b
 			}), before.CurrentTerm, after.CurrentTerm)
 		}
@@ -1026,7 +1022,7 @@ func ClusterObserve(c Cluster, before Node, after Node) Cluster {
 		var y3 bool
 		x34 := c.Complete
 		if x34 {
-			y3 = IsPrefix(x32, after.Log)
+			y3 = isPrefix(x32, after.Log)
 		} else {
 			y3 = x34
 		}
@@ -1040,10 +1036,10 @@ func ClusterObserve(c Cluster, before Node, after Node) Cluster {
 	}
 	mine := NodeCommitted(after)
 	x38 := y2.Committed
-	if IsPrefix(mine, x38) {
+	if isPrefix(mine, x38) {
 		return y2
 	}
-	x42 := IsPrefix(x38, mine)
+	x42 := isPrefix(x38, mine)
 	if x42 {
 		cluster2 := y2
 		cluster2.Committed = mine
@@ -1063,7 +1059,7 @@ func ClusterApply(c Cluster, i rt.Nat, e Event) Cluster {
 		x5 := Step(x4, e)
 		fst := x5.Fst
 		snd := x5.Snd
-		x6 := ClusterObserve(c, x4, fst)
+		x6 := clusterObserve(c, x4, fst)
 		cluster := x6
 		cluster.Nodes = rt.Set(c.Nodes, i, fst)
 		cluster.Inflight = slices.Concat(c.Inflight, snd)
@@ -1077,7 +1073,7 @@ func ClusterInit(cfg Config, seed uint64) Cluster {
 	ids := rt.Range(cfg.Size)
 	return Cluster{Nodes: rt.Map(ids, func(i rt.Nat) Node {
 		return NodeInit(i, rt.Filter(ids, func(x4 rt.Nat) bool {
-			return core.Bne(prelude.InstBEqOfDecidableEq(func(a rt.Nat, b rt.Nat) bool {
+			return lean.Bne(lean.InstBEqOfDecidableEq(func(a rt.Nat, b rt.Nat) bool {
 				return a == b
 			}), x4, i)
 		}))
@@ -1088,7 +1084,7 @@ func ClusterInit(cfg Config, seed uint64) Cluster {
 
 // ClusterRequest is Lean's `Examples.Raft.Cluster.request` (Examples/Raft.lean:294).
 func ClusterRequest(c Cluster, start rt.Nat) Cluster {
-	x := InstInhabitedNode()
+	x := instInhabitedNode()
 	x2 := c.Nodes
 	n := rt.Len(x2)
 	x10 := rt.Find(rt.Range(n), func(k rt.Nat) bool {
@@ -1107,12 +1103,12 @@ func ClusterRequest(c Cluster, start rt.Nat) Cluster {
 
 // ClusterHeartbeat is Lean's `Examples.Raft.Cluster.heartbeat` (Examples/Raft.lean:303).
 func ClusterHeartbeat(c Cluster) Cluster {
-	return ClusterHeartbeatInitDataRangeBasic0StdLegacyRangeForInLoop(rangebasic.StdLegacyRange{Start: rt.NatOf(0), Stop: rt.Len(c.Nodes), Step: rt.NatOf(1)}, c, rt.NatOf(0))
+	return clusterHeartbeatInitDataRangeBasic0StdLegacyRangeForInLoop(lean.StdLegacyRange{Start: rt.NatOf(0), Stop: rt.Len(c.Nodes), Step: rt.NatOf(1)}, c, rt.NatOf(0))
 }
 
 // ClusterTick is Lean's `Examples.Raft.Cluster.tick` (Examples/Raft.lean:309).
 func ClusterTick(cfg Config, c Cluster) Cluster {
-	x4 := prelude.InstInhabitedBool()
+	x4 := lean.InstInhabitedBool()
 	s1 := NextSeed(c.Seed)
 	s2 := NextSeed(s1)
 	s3 := NextSeed(s2)
@@ -1186,7 +1182,7 @@ func ClusterTick(cfg Config, c Cluster) Cluster {
 		return y
 	}
 	i2 := r2.Mod(rt.Len(x98))
-	p := rt.GetD(x98, i2, InstInhabitedPacket().Default)
+	p := rt.GetD(x98, i2, instInhabitedPacket().Default)
 	r := r3.Mod(rt.NatOf(100))
 	x102 := cfg.DropPct
 	var y2 bool
@@ -1194,7 +1190,7 @@ func ClusterTick(cfg Config, c Cluster) Cluster {
 		y2 = true
 	} else {
 		x106 := y.Side
-		y2 = core.Bne(prelude.InstBEqOfDecidableEq(func(a bool, b bool) bool {
+		y2 = lean.Bne(lean.InstBEqOfDecidableEq(func(a bool, b bool) bool {
 			return a == b
 		}), rt.GetD(x106, p.Src, x4.Default), rt.GetD(x106, p.Dst, x4.Default))
 	}
@@ -1246,7 +1242,7 @@ func ClusterElectionSafety(c Cluster) bool {
 		return rt.All(x, func(x3 rt.Pair[rt.Nat, rt.Nat]) bool {
 			fst2 := x3.Fst
 			snd2 := x3.Snd
-			x6 := core.Bne(prelude.InstBEqOfDecidableEq(func(a rt.Nat, b rt.Nat) bool {
+			x6 := lean.Bne(lean.InstBEqOfDecidableEq(func(a rt.Nat, b rt.Nat) bool {
 				return a == b
 			}), fst, fst2)
 			if x6 {
@@ -1275,7 +1271,7 @@ func ClusterLogMatching(c Cluster) bool {
 			common := rt.Filter(rt.Range(y.Add(rt.NatOf(1))), func(i rt.Nat) bool {
 				x3 := i.Gt(rt.NatOf(0))
 				if x3 {
-					return TermAt(a.Log, i) == TermAt(b.Log, i)
+					return termAt(a.Log, i) == termAt(b.Log, i)
 				}
 				return x3
 			})
@@ -1289,8 +1285,8 @@ func ClusterLogMatching(c Cluster) bool {
 			x25 := rt.Len(x20)
 			x27 := x25 == rt.Len(x21)
 			if x27 {
-				return basic.ArrayIsEqvAux(x20, x21, func(x22 Entry, x23 Entry) bool {
-					return InstBEqEntryBeq(x22, x23)
+				return lean.ArrayIsEqvAux(x20, x21, func(x22 Entry, x23 Entry) bool {
+					return instBEqEntryBeq(x22, x23)
 				}, x25)
 			}
 			return x27
@@ -1305,11 +1301,11 @@ func ClusterStateMachineSafety(c Cluster) bool {
 		x2 := c.Nodes
 		return rt.All(x2, func(a Node) bool {
 			return rt.All(x2, func(b Node) bool {
-				x5 := IsPrefix(NodeCommitted(a), NodeCommitted(b))
+				x5 := isPrefix(NodeCommitted(a), NodeCommitted(b))
 				if x5 {
 					return x5
 				}
-				return IsPrefix(NodeCommitted(b), NodeCommitted(a))
+				return isPrefix(NodeCommitted(b), NodeCommitted(a))
 			})
 		})
 	}

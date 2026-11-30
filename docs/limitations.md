@@ -64,6 +64,5 @@ appending to a list is too, with a small constant. Measurements are in
 ## Tooling
 
 Not yet: published runtime packages (each runtime is a file written next to
-the generated code; manifests are in `runtime/*/`), more than one `--to` per
-`leanto gen` run, and a choice of which declarations are public (every
-generated declaration is exported today).
+the generated code; manifests are in `runtime/*/`) and more than one `--to`
+per `leanto gen` run.

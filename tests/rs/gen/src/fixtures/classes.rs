@@ -2,8 +2,7 @@
 
 use std::sync::Arc;
 use crate::rt::{List, Nat};
-use crate::init::prelude::{BEq, inst_b_eq_of_decidable_eq};
-use crate::init::data::ord::basic::Ordering;
+use crate::lean::{BEq, Ordering, inst_b_eq_of_decidable_eq};
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Money {
@@ -42,12 +41,12 @@ impl Money {
 }
 
 /// Lean: `Fixtures.Classes.instBEqMoney` (Fixtures/Classes.lean:10)
-pub fn inst_b_eq_money() -> BEq<Money> {
+pub(crate) fn inst_b_eq_money() -> BEq<Money> {
     BEq { beq: Arc::new(inst_b_eq_money_beq) }
 }
 
 /// Lean: `Fixtures.Classes.instBEqMoney.beq` (Fixtures/Classes.lean:10)
-pub fn inst_b_eq_money_beq(x: Money, x2: Money) -> bool {
+pub(crate) fn inst_b_eq_money_beq(x: Money, x2: Money) -> bool {
     x.cents == x2.cents
 }
 

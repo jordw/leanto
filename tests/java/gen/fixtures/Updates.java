@@ -5,8 +5,7 @@ import java.math.BigInteger;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import leanto.rt.Codec;
-import leanto.rt.Codecs;
+import lean.Lean;
 import leanto.rt.Rt;
 
 /** Lean module `Fixtures.Updates`. */
@@ -14,71 +13,13 @@ public final class Updates {
   private Updates() {}
 
   /** Lean: `Fixtures.Updates.Table` */
-  public record Table(Map<String, BigInteger> claims, List<String> owners, BigInteger n) {
-    /** JSON codec of `Table` (Lean `Fixtures.Updates.Table`, docs/design.md §3.5). */
-    public static final Codec<Updates.Table> CODEC = Codec.of(
-        (v, out) -> {
-          out.append('{');
-          Codecs.key(out, "claims");
-          Codecs.map(Codecs.STRING, Codecs.NAT).encodeInto(v.claims(), out);
-          out.append(',');
-          Codecs.key(out, "owners");
-          Codecs.list(Codecs.STRING).encodeInto(v.owners(), out);
-          out.append(',');
-          Codecs.key(out, "n");
-          Codecs.NAT.encodeInto(v.n(), out);
-          out.append('}');
-        },
-        (j, path) -> {
-          var o = Codecs.decodeObject(j, path, "a Table (an object)");
-          return new Updates.Table(Codecs.decodeField(o, path, "claims", Codecs.map(Codecs.STRING, Codecs.NAT)), Codecs.decodeField(o, path, "owners", Codecs.list(Codecs.STRING)), Codecs.decodeField(o, path, "n", Codecs.NAT));
-        });
-
-    /** This value as JSON text (docs/design.md §3.5). */
-    public String toJson() {
-      return CODEC.encode(this);
-    }
-
-    /** A value from JSON text; throws `DecodeError` naming the JSON path of the first malformed value. */
-    public static Updates.Table fromJson(String text) {
-      return CODEC.decode(text);
-    }
-  }
+  private record Table(Map<String, BigInteger> claims, List<String> owners, BigInteger n) {}
 
   /** Lean: `Fixtures.Updates.Outer` */
-  public record Outer(Table inner, Optional<String> last, List<BigInteger> log) {
-    /** JSON codec of `Outer` (Lean `Fixtures.Updates.Outer`, docs/design.md §3.5). */
-    public static final Codec<Updates.Outer> CODEC = Codec.of(
-        (v, out) -> {
-          out.append('{');
-          Codecs.key(out, "inner");
-          Updates.Table.CODEC.encodeInto(v.inner(), out);
-          out.append(',');
-          Codecs.key(out, "last");
-          Codecs.option(Codecs.STRING).encodeInto(v.last(), out);
-          out.append(',');
-          Codecs.key(out, "log");
-          Codecs.list(Codecs.NAT).encodeInto(v.log(), out);
-          out.append('}');
-        },
-        (j, path) -> {
-          var o = Codecs.decodeObject(j, path, "a Outer (an object)");
-          return new Updates.Outer(Codecs.decodeField(o, path, "inner", Updates.Table.CODEC), Codecs.decodeField(o, path, "last", Codecs.option(Codecs.STRING)), Codecs.decodeField(o, path, "log", Codecs.list(Codecs.NAT)));
-        });
-
-    /** This value as JSON text (docs/design.md §3.5). */
-    public String toJson() {
-      return CODEC.encode(this);
-    }
-
-    /** A value from JSON text; throws `DecodeError` naming the JSON path of the first malformed value. */
-    public static Updates.Outer fromJson(String text) {
-      return CODEC.decode(text);
-    }
-  }
+  private record Outer(Table inner, Optional<String> last, List<BigInteger> log) {}
 
   /** Lean: `Fixtures.Updates.claim` (Fixtures/Updates.lean:15) */
-  public static Table claim(Table t, String k) {
+  private static Table claim(Table t, String k) {
     Map<String, BigInteger> x = t.claims();
     if (x.containsKey(k)) {
       return t;
@@ -96,7 +37,7 @@ public final class Updates {
   }
 
   /** Lean: `Fixtures.Updates.record` (Fixtures/Updates.lean:30) */
-  public static Outer record_(Outer o, String k, BigInteger i) {
+  private static Outer record_(Outer o, String k, BigInteger i) {
     Optional<String> x = o.last();
     if (x.isEmpty()) {
       Table x2 = o.inner();
@@ -122,5 +63,10 @@ public final class Updates {
   /** Lean: `Fixtures.Updates.appendAll` (Fixtures/Updates.lean:46) */
   public static BigInteger appendAll(BigInteger n) {
     return BigInteger.valueOf(Rt.foldl(Rt.range(n), List.of(), (List<BigInteger> acc, BigInteger i) -> Rt.append(acc, Rt.cons(i, List.of()))).size());
+  }
+
+  /** Lean: `Fixtures.Updates.takeBelow` (Fixtures/Updates.lean:50) */
+  public static List<BigInteger> takeBelow(BigInteger limit, List<BigInteger> xs) {
+    return Lean.List_takeWhileTR((BigInteger x) -> x.compareTo(limit) < 0, xs);
   }
 }

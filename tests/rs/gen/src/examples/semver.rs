@@ -2,11 +2,7 @@
 
 use std::sync::Arc;
 use crate::rt::{self, List, Nat};
-use crate::leanto::impl_::string_compare;
-use crate::init::data::array::basic::array_append_list_foldl;
-use crate::init::data::char::basic::{char_is_alphanum, char_is_digit};
-use crate::init::data::ord::basic::{Ordering, ordering_is_eq, ordering_is_ge, ordering_is_gt, ordering_is_le, ordering_is_lt};
-use crate::init::data::string::defs::string_intercalate;
+use crate::lean::{Ordering, array_append_list_foldl, char_is_alphanum, char_is_digit, leanto_impl_string_compare, ordering_is_eq, ordering_is_ge, ordering_is_gt, ordering_is_le, ordering_is_lt, string_intercalate};
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Ident {
@@ -208,7 +204,7 @@ impl Comparator {
 }
 
 /// Lean: `List.filterTR.loop._at_.Examples.Semver.parseSet.spec_0` (Examples/Semver.lean:166)
-pub fn parse_set_filter_tr_loop(a: List<String>, mut a2: List<String>) -> List<String> {
+pub(crate) fn parse_set_filter_tr_loop(a: List<String>, mut a2: List<String>) -> List<String> {
     let mut i = 0;
     loop {
         if i >= a.len() {
@@ -227,7 +223,7 @@ pub fn parse_set_filter_tr_loop(a: List<String>, mut a2: List<String>) -> List<S
 }
 
 /// Lean: `List.mapM.loop._at_.Examples.Semver.parseSet.spec_1` (Examples/Semver.lean:166)
-pub fn parse_set_map_m_loop(x: List<String>, mut x2: List<List<Comparator>>) -> Option<List<List<Comparator>>> {
+pub(crate) fn parse_set_map_m_loop(x: List<String>, mut x2: List<List<Comparator>>) -> Option<List<List<Comparator>>> {
     let mut i = 0;
     loop {
         if i >= x.len() {
@@ -243,7 +239,7 @@ pub fn parse_set_map_m_loop(x: List<String>, mut x2: List<List<Comparator>>) -> 
 }
 
 /// Lean: `_private.Init.Data.List.Impl.0.List.flatMapTR.go._at_.Examples.Semver.parseSet.spec_2` (Examples/Semver.lean:166)
-pub fn parse_set_init_data_list_impl0_list_flat_map_tr_go(a: List<List<Comparator>>, mut a2: List<Comparator>) -> List<Comparator> {
+pub(crate) fn parse_set_init_data_list_impl0_list_flat_map_tr_go(a: List<List<Comparator>>, mut a2: List<Comparator>) -> List<Comparator> {
     let mut i = 0;
     loop {
         if i >= a.len() {
@@ -257,7 +253,7 @@ pub fn parse_set_init_data_list_impl0_list_flat_map_tr_go(a: List<List<Comparato
 }
 
 /// Lean: `List.mapM.loop._at_.Examples.Semver.Range.parse.spec_0` (Examples/Semver.lean:172)
-pub fn range_parse_map_m_loop(x: List<String>, mut x2: List<List<Comparator>>) -> Option<List<List<Comparator>>> {
+pub(crate) fn range_parse_map_m_loop(x: List<String>, mut x2: List<List<Comparator>>) -> Option<List<List<Comparator>>> {
     let mut i = 0;
     loop {
         if i >= x.len() {
@@ -273,7 +269,7 @@ pub fn range_parse_map_m_loop(x: List<String>, mut x2: List<List<Comparator>>) -
 }
 
 /// Lean: `List.mapM.loop._at_.Examples.Semver.Version.parse.spec_0` (Examples/Semver.lean:68)
-pub fn version_parse_map_m_loop(x: List<String>, mut x2: List<Ident>) -> Option<List<Ident>> {
+pub(crate) fn version_parse_map_m_loop(x: List<String>, mut x2: List<Ident>) -> Option<List<Ident>> {
     let mut i = 0;
     loop {
         if i >= x.len() {
@@ -289,7 +285,7 @@ pub fn version_parse_map_m_loop(x: List<String>, mut x2: List<Ident>) -> Option<
 }
 
 /// Lean: `List.mapM.loop._at_.Examples.Semver.Version.parse.spec_1` (Examples/Semver.lean:68)
-pub fn version_parse_map_m_loop2(x: List<String>, mut x2: List<String>) -> Option<List<String>> {
+pub(crate) fn version_parse_map_m_loop2(x: List<String>, mut x2: List<String>) -> Option<List<String>> {
     let mut i = 0;
     loop {
         if i >= x.len() {
@@ -305,12 +301,12 @@ pub fn version_parse_map_m_loop2(x: List<String>, mut x2: List<String>) -> Optio
 }
 
 /// Lean: `Examples.Semver.isIdentChar` (Examples/Semver.lean:49)
-pub fn is_ident_char(c: char) -> bool {
+pub(crate) fn is_ident_char(c: char) -> bool {
     char_is_alphanum(c) || c == '-'
 }
 
 /// Lean: `Examples.Semver.parseNum` (Examples/Semver.lean:51)
-pub fn parse_num(s: String) -> Option<Nat> {
+pub(crate) fn parse_num(s: String) -> Option<Nat> {
     let f = Arc::new(move |n: Nat, c: char| n * 10 + (Nat::from(u64::from(c)) - Nat::from(u64::from('0'))));
     let cs = rt::str_chars(&s);
     let f2 = |_x9: List<char>| {
@@ -326,7 +322,7 @@ pub fn parse_num(s: String) -> Option<Nat> {
 }
 
 /// Lean: `Examples.Semver.parseIdent` (Examples/Semver.lean:59)
-pub fn parse_ident(s: String) -> Option<Ident> {
+pub(crate) fn parse_ident(s: String) -> Option<Ident> {
     let cs = rt::str_chars(&s);
     let x2 = cs.is_empty();
     let y = if x2 { x2 } else { !cs.all(is_ident_char) };
@@ -334,7 +330,7 @@ pub fn parse_ident(s: String) -> Option<Ident> {
 }
 
 /// Lean: `Examples.Semver.parseBuild` (Examples/Semver.lean:65)
-pub fn parse_build(s: String) -> Option<String> {
+pub(crate) fn parse_build(s: String) -> Option<String> {
     let x = s.is_empty();
     let y = if x { x } else { !rt::str_chars(&s).all(is_ident_char) };
     if y { None } else { Some(s) }
@@ -408,7 +404,7 @@ pub fn version_parse(s: String) -> Option<Version> {
 }
 
 /// Lean: `Examples.Semver.Ident.toString` (Examples/Semver.lean:85)
-pub fn ident_to_string(x: Ident) -> String {
+pub(crate) fn ident_to_string(x: Ident) -> String {
     match x {
         Ident::Num { n } => n.to_string(),
         Ident::Alnum { s } => s,
@@ -425,7 +421,7 @@ pub fn version_to_string(v: Version) -> String {
 }
 
 /// Lean: `Examples.Semver.Ident.compare` (Examples/Semver.lean:98)
-pub fn ident_compare(x: Ident, x2: Ident) -> Ordering {
+pub(crate) fn ident_compare(x: Ident, x2: Ident) -> Ordering {
     match x {
         Ident::Num { n } => {
             match x2 {
@@ -438,14 +434,14 @@ pub fn ident_compare(x: Ident, x2: Ident) -> Ordering {
         Ident::Alnum { s: s2 } => {
             match x2 {
                 Ident::Num { .. } => Ordering::Gt,
-                Ident::Alnum { s: s3 } => string_compare(s2, s3),
+                Ident::Alnum { s: s3 } => leanto_impl_string_compare(s2, s3),
             }
         }
     }
 }
 
 /// Lean: `Examples.Semver.comparePre` (Examples/Semver.lean:105)
-pub fn compare_pre(x: List<Ident>, x2: List<Ident>) -> Ordering {
+pub(crate) fn compare_pre(x: List<Ident>, x2: List<Ident>) -> Ordering {
     let mut i = 0;
     let mut i2 = 0;
     loop {
@@ -488,7 +484,7 @@ pub fn version_compare(a: Version, b: Version) -> Ordering {
 }
 
 /// Lean: `Examples.Semver.Comparator.test` (Examples/Semver.lean:139)
-pub fn comparator_test(c: Comparator, v: Version) -> bool {
+pub(crate) fn comparator_test(c: Comparator, v: Version) -> bool {
     let o = version_compare(v, c.version.clone());
     match c.op {
         Op::Lt => ordering_is_lt(o),
@@ -500,7 +496,7 @@ pub fn comparator_test(c: Comparator, v: Version) -> bool {
 }
 
 /// Lean: `Examples.Semver.between` (Examples/Semver.lean:148)
-pub fn between(v: Version, major: Nat, minor: Nat, patch: Nat) -> List<Comparator> {
+pub(crate) fn between(v: Version, major: Nat, minor: Nat, patch: Nat) -> List<Comparator> {
     List::cons(Comparator { op: Op::Ge, version: v }, List::cons(Comparator {
         op: Op::Lt,
         version: Version { major, minor, patch, pre: List::new(), build: List::new() },
@@ -508,7 +504,7 @@ pub fn between(v: Version, major: Nat, minor: Nat, patch: Nat) -> List<Comparato
 }
 
 /// Lean: `Examples.Semver.parseComparator` (Examples/Semver.lean:152)
-pub fn parse_comparator(s: String) -> Option<List<Comparator>> {
+pub(crate) fn parse_comparator(s: String) -> Option<List<Comparator>> {
     let f3 = Arc::new(move |v3: Version| List::cons(Comparator { op: Op::Eq, version: v3 }, List::new()));
     let jp = || version_parse(s.clone()).map(f3.as_ref());
     let x48 = rt::str_chars(&s);
@@ -556,7 +552,7 @@ pub fn parse_comparator(s: String) -> Option<List<Comparator>> {
 }
 
 /// Lean: `Examples.Semver.parseSet` (Examples/Semver.lean:166)
-pub fn parse_set(set: String) -> Option<List<Comparator>> {
+pub(crate) fn parse_set(set: String) -> Option<List<Comparator>> {
     let y = rt::str_split_on(&set, &String::from(" "));
     let words = parse_set_filter_tr_loop(y, List::new());
     if words.is_empty() { None } else {

@@ -88,6 +88,15 @@ def exportName (s : String) : String :=
   | c :: _ => if c.isUpper then r else "X" ++ r
   | [] => "X"
 
+/-- An unexported Go name: `ListGetD` → `listGetD` (a keyword or predeclared
+name gets `_`). For a declaration host code does not see that only its own
+package uses. -/
+def unexport (s : String) : String :=
+  let r := match s.toList with
+    | c :: cs => String.ofList (c.toLower :: cs)
+    | [] => s
+  if keywords.contains r || predeclared.contains r then r ++ "_" else r
+
 /-- A local variable (before making it unique within its function). -/
 def localBase (n : String) (avoid : List String) : String :=
   let s := TS.sanitize n
@@ -270,6 +279,14 @@ structure Symbol where
   module : Name
   ident : String
   deriving Inhabited
+
+/-- The package-level names of `mod` that are unexported (lowercase): locals
+must not shadow them. -/
+def unexportedNames (symbols : Std.HashMap Name Symbol) (ctors : Std.HashMap (Name × String) String)
+    (mod : Name) : List String :=
+  let lower (s : String) := s.toList.head?.any Char.isLower
+  (symbols.toList.filterMap fun (_, sy) => if sy.module == mod && lower sy.ident then some sy.ident else none) ++
+    (ctors.toList.filterMap fun (_, c) => if lower c then some c else none)
 
 structure Ctx where
   module : Name
@@ -1285,8 +1302,10 @@ partial def freshName (base : String) : PM String := do
   let names := (← read).names
   let st ← get
   let aliases := (← read).aliases
+  let ctx ← read
+  let pkg := unexportedNames ctx.symbols ctx.ctors ctx.module
   let taken (s : String) := names.toList.any (·.2 == s) || st.freshUsed.contains s ||
-    aliases.toList.any (·.2 == s) || ["rt", "slices"].contains s
+    aliases.toList.any (·.2 == s) || ["rt", "slices"].contains s || pkg.contains s
   let mut s := base
   let mut k := 2
   while taken s do
@@ -1506,7 +1525,8 @@ def typeDecl (d : TypeDecl) : PM String := do
 def fnDecl (f : FnDecl) (aliasNames : List String) : PM String := do
   let ctx ← read
   let locals := collectLocals ctx.types f.body (Std.HashMap.ofList f.params)
-  let names := localNames (f.params.map (·.1)) locals aliasNames
+  let names := localNames (f.params.map (·.1)) locals
+    (aliasNames ++ unexportedNames ctx.symbols ctx.ctors ctx.module)
   modify fun st => { st with freshUsed := [] }
   withReader (fun c => { c with locals, names, ret := f.ret }) do
     let name ← symbolOf f.name
@@ -1564,8 +1584,11 @@ def assignNames (m : Module) (symbols : Std.HashMap Name Symbol) (ctors : Std.Ha
       r := s!"{s}{k}"
       k := k + 1
     return r
+  -- a declaration host code does not see, used only in this package, is
+  -- unexported
+  let vis (n : Name) (s : String) : String := if m.isLocal n then unexport s else s
   for t in m.types do
-    let s := uniq used (exportName (TS.declIdent m.name t.name))
+    let s := uniq used (vis t.name (exportName (TS.declIdent m.name t.name)))
     used := used.insert s
     symbols := symbols.insert t.name { module := m.name, ident := s }
   for t in m.types do
@@ -1580,7 +1603,7 @@ def assignNames (m : Module) (symbols : Std.HashMap Name Symbol) (ctors : Std.Ha
       ctors := ctors.insert (t.name, c) s
   -- exported (`@[leanto]`) functions keep their names first
   for f in m.fns.filter (·.exported) ++ m.fns.filter (!·.exported) do
-    let s := uniq used (exportName (TS.declIdent m.name f.name))
+    let s := uniq used (vis f.name (exportName (TS.declIdent m.name f.name)))
     used := used.insert s
     symbols := symbols.insert f.name { module := m.name, ident := s }
   return (symbols, ctors)
@@ -1602,7 +1625,7 @@ def generate (mods : Array Module) (modPath : String := "leanto.gen") (codecs : 
     for f in m.fns do fns := fns.insert f.name f
   -- JSON codecs for every type with no function inside (as in TypeScript)
   let all := mods.toList.flatMap (·.types)
-  let mut codable : Std.HashSet Name := if codecs then Std.HashSet.ofList (all.map (·.name)) else {}
+  let mut codable : Std.HashSet Name := if codecs then Std.HashSet.ofList (IR.codecCandidates mods) else {}
   let mut changed := codecs
   while changed do
     changed := false

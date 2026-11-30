@@ -6,8 +6,7 @@ package paxos
 import (
 	"slices"
 
-	"leanto.gen/init/core"
-	"leanto.gen/init/prelude"
+	"leanto.gen/lean"
 	"leanto.gen/rt"
 )
 
@@ -446,23 +445,23 @@ func ConfigCodec() rt.Codec[Config] {
 	}
 }
 
-// InstInhabitedBallotDefault is Lean's `Examples.Paxos.instInhabitedBallot.default`.
-func InstInhabitedBallotDefault() Ballot {
+// instInhabitedBallotDefault is Lean's `Examples.Paxos.instInhabitedBallot.default`.
+func instInhabitedBallotDefault() Ballot {
 	return Ballot{Round: rt.NatOf(0), Node: rt.NatOf(0)}
 }
 
-// InstInhabitedMsgDefault is Lean's `Examples.Paxos.instInhabitedMsg.default`.
-func InstInhabitedMsgDefault() Msg {
-	return MsgPrepare{B: InstInhabitedBallotDefault()}
+// instInhabitedMsgDefault is Lean's `Examples.Paxos.instInhabitedMsg.default`.
+func instInhabitedMsgDefault() Msg {
+	return MsgPrepare{B: instInhabitedBallotDefault()}
 }
 
-// InstInhabitedPacketDefault is Lean's `Examples.Paxos.instInhabitedPacket.default`.
-func InstInhabitedPacketDefault() Packet {
-	return Packet{Src: rt.NatOf(0), Dst: rt.NatOf(0), Msg: InstInhabitedMsgDefault()}
+// instInhabitedPacketDefault is Lean's `Examples.Paxos.instInhabitedPacket.default`.
+func instInhabitedPacketDefault() Packet {
+	return Packet{Src: rt.NatOf(0), Dst: rt.NatOf(0), Msg: instInhabitedMsgDefault()}
 }
 
-// ClusterInitForInLoop is Lean's `List.forIn'.loop._at_.Examples.Paxos.Cluster.init.spec_1` (Examples/Paxos.lean:200).
-func ClusterInitForInLoop(as2 []rt.Nat, as_ []rt.Nat, b Cluster) Cluster {
+// clusterInitForInLoop is Lean's `List.forIn'.loop._at_.Examples.Paxos.Cluster.init.spec_1` (Examples/Paxos.lean:200).
+func clusterInitForInLoop(as2 []rt.Nat, as_ []rt.Nat, b Cluster) Cluster {
 	i := 0
 	for {
 		if i >= len(as_) {
@@ -473,8 +472,8 @@ func ClusterInitForInLoop(as2 []rt.Nat, as_ []rt.Nat, b Cluster) Cluster {
 	}
 }
 
-// ClusterInitMapTRLoop is Lean's `List.mapTR.loop._at_.Examples.Paxos.Cluster.init.spec_0` (Examples/Paxos.lean:200).
-func ClusterInitMapTRLoop(ids []rt.Nat, a []rt.Nat, a2 []Node) []Node {
+// clusterInitMapTRLoop is Lean's `List.mapTR.loop._at_.Examples.Paxos.Cluster.init.spec_0` (Examples/Paxos.lean:200).
+func clusterInitMapTRLoop(ids []rt.Nat, a []rt.Nat, a2 []Node) []Node {
 	i := 0
 	for {
 		if i >= len(a) {
@@ -485,8 +484,8 @@ func ClusterInitMapTRLoop(ids []rt.Nat, a []rt.Nat, a2 []Node) []Node {
 	}
 }
 
-// InstBEqBallotBeq is Lean's `Examples.Paxos.instBEqBallot.beq` (Examples/Paxos.lean:29).
-func InstBEqBallotBeq(x Ballot, x2 Ballot) bool {
+// instBEqBallotBeq is Lean's `Examples.Paxos.instBEqBallot.beq` (Examples/Paxos.lean:29).
+func instBEqBallotBeq(x Ballot, x2 Ballot) bool {
 	round := x.Round
 	node := x.Node
 	round2 := x2.Round
@@ -494,8 +493,8 @@ func InstBEqBallotBeq(x Ballot, x2 Ballot) bool {
 	return round == round2 && node == node2
 }
 
-// BallotLt is Lean's `Examples.Paxos.Ballot.lt` (Examples/Paxos.lean:31).
-func BallotLt(a Ballot, b Ballot) bool {
+// ballotLt is Lean's `Examples.Paxos.Ballot.lt` (Examples/Paxos.lean:31).
+func ballotLt(a Ballot, b Ballot) bool {
 	x3 := a.Round.Lt(b.Round)
 	if x3 {
 		return x3
@@ -503,25 +502,25 @@ func BallotLt(a Ballot, b Ballot) bool {
 	return a.Round == b.Round && a.Node.Lt(b.Node)
 }
 
-// BallotLe is Lean's `Examples.Paxos.Ballot.le` (Examples/Paxos.lean:34).
-func BallotLe(a Ballot, b Ballot) bool {
-	return InstBEqBallotBeq(a, b) || BallotLt(a, b)
+// ballotLe is Lean's `Examples.Paxos.Ballot.le` (Examples/Paxos.lean:34).
+func ballotLe(a Ballot, b Ballot) bool {
+	return instBEqBallotBeq(a, b) || ballotLt(a, b)
 }
 
-// InstInhabitedPacket is Lean's `Examples.Paxos.instInhabitedPacket` (Examples/Paxos.lean:51).
-func InstInhabitedPacket() prelude.Inhabited[Packet] {
-	return prelude.Inhabited[Packet]{Default: InstInhabitedPacketDefault()}
+// instInhabitedPacket is Lean's `Examples.Paxos.instInhabitedPacket` (Examples/Paxos.lean:51).
+func instInhabitedPacket() lean.Inhabited[Packet] {
+	return lean.Inhabited[Packet]{Default: instInhabitedPacketDefault()}
 }
 
-// InstBEqPhase is Lean's `Examples.Paxos.instBEqPhase` (Examples/Paxos.lean:58).
-func InstBEqPhase() prelude.BEq[Phase] {
-	return prelude.BEq[Phase]{Beq: func(x Phase, x2 Phase) bool {
-		return InstBEqPhaseBeq(x, x2)
+// instBEqPhase is Lean's `Examples.Paxos.instBEqPhase` (Examples/Paxos.lean:58).
+func instBEqPhase() lean.BEq[Phase] {
+	return lean.BEq[Phase]{Beq: func(x Phase, x2 Phase) bool {
+		return instBEqPhaseBeq(x, x2)
 	}}
 }
 
-// InstBEqPhaseBeq is Lean's `Examples.Paxos.instBEqPhase.beq` (Examples/Paxos.lean:58).
-func InstBEqPhaseBeq(x Phase, x2 Phase) bool {
+// instBEqPhaseBeq is Lean's `Examples.Paxos.instBEqPhase.beq` (Examples/Paxos.lean:58).
+func instBEqPhaseBeq(x Phase, x2 Phase) bool {
 	switch x := x.(type) {
 	case PhaseIdle:
 		switch x2.(type) {
@@ -564,25 +563,25 @@ func NodeInit(id rt.Nat, peers []rt.Nat) Node {
 	return Node{ID: id, Peers: peers, Promised: rt.None[Ballot](), Accepted: rt.None[rt.Pair[Ballot, string]](), Ballot: Ballot{Round: rt.NatOf(0), Node: id}, Proposal: x5, Phase: PhaseIdle{}, Promises: nil, Acks: nil, MaxRound: rt.NatOf(0), Chosen: x5}
 }
 
-// Quorum is Lean's `Examples.Paxos.quorum` (Examples/Paxos.lean:85).
-func Quorum(n Node) rt.Nat {
+// quorum is Lean's `Examples.Paxos.quorum` (Examples/Paxos.lean:85).
+func quorum(n Node) rt.Nat {
 	return rt.Len(n.Peers).Shr(rt.NatOf(1)).Add(rt.NatOf(1))
 }
 
-// Broadcast is Lean's `Examples.Paxos.broadcast` (Examples/Paxos.lean:87).
-func Broadcast(n Node, m Msg) []Packet {
+// broadcast is Lean's `Examples.Paxos.broadcast` (Examples/Paxos.lean:87).
+func broadcast(n Node, m Msg) []Packet {
 	return rt.Map(n.Peers, func(dst rt.Nat) Packet {
 		return Packet{Src: n.ID, Dst: dst, Msg: m}
 	})
 }
 
-// Reply is Lean's `Examples.Paxos.reply` (Examples/Paxos.lean:90).
-func Reply(n Node, dst rt.Nat, m Msg) []Packet {
+// reply is Lean's `Examples.Paxos.reply` (Examples/Paxos.lean:90).
+func reply(n Node, dst rt.Nat, m Msg) []Packet {
 	return []Packet{{Src: n.ID, Dst: dst, Msg: m}}
 }
 
-// PickValue is Lean's `Examples.Paxos.pickValue` (Examples/Paxos.lean:92).
-func PickValue(own string, promises []rt.Pair[rt.Nat, rt.Option[rt.Pair[Ballot, string]]]) string {
+// pickValue is Lean's `Examples.Paxos.pickValue` (Examples/Paxos.lean:92).
+func pickValue(own string, promises []rt.Pair[rt.Nat, rt.Option[rt.Pair[Ballot, string]]]) string {
 	best2 := rt.Foldl(promises, rt.None[rt.Pair[Ballot, string]](), func(best rt.Option[rt.Pair[Ballot, string]], x rt.Pair[rt.Nat, rt.Option[rt.Pair[Ballot, string]]]) rt.Option[rt.Pair[Ballot, string]] {
 		snd := x.Snd
 		if best.IsNone() {
@@ -593,7 +592,7 @@ func PickValue(own string, promises []rt.Pair[rt.Nat, rt.Option[rt.Pair[Ballot, 
 			return best
 		}
 		val2 := snd.Value()
-		if BallotLt(val.Fst, val2.Fst) {
+		if ballotLt(val.Fst, val2.Fst) {
 			return snd
 		}
 		return best
@@ -606,8 +605,8 @@ func PickValue(own string, promises []rt.Pair[rt.Nat, rt.Option[rt.Pair[Ballot, 
 	return snd2
 }
 
-// StartRound is Lean's `Examples.Paxos.startRound` (Examples/Paxos.lean:104).
-func StartRound(n Node) rt.Pair[Node, []Packet] {
+// startRound is Lean's `Examples.Paxos.startRound` (Examples/Paxos.lean:104).
+func startRound(n Node) rt.Pair[Node, []Packet] {
 	jp := func() rt.Pair[Node, []Packet] {
 		return rt.PairOf(n, []Packet{})
 	}
@@ -631,40 +630,40 @@ func StartRound(n Node) rt.Pair[Node, []Packet] {
 	round := y.Add(rt.NatOf(1))
 	x11 := n.ID
 	b := Ballot{Round: round, Node: x11}
-	return rt.PairOf(Node{ID: x11, Peers: n.Peers, Promised: n.Promised, Accepted: n.Accepted, Ballot: b, Proposal: n.Proposal, Phase: PhasePreparing{}, Promises: nil, Acks: nil, MaxRound: round, Chosen: n.Chosen}, Broadcast(n, MsgPrepare{B: b}))
+	return rt.PairOf(Node{ID: x11, Peers: n.Peers, Promised: n.Promised, Accepted: n.Accepted, Ballot: b, Proposal: n.Proposal, Phase: PhasePreparing{}, Promises: nil, Acks: nil, MaxRound: round, Chosen: n.Chosen}, broadcast(n, MsgPrepare{B: b}))
 }
 
-// OnPrepare is Lean's `Examples.Paxos.onPrepare` (Examples/Paxos.lean:114).
-func OnPrepare(n Node, src rt.Nat, b Ballot) rt.Pair[Node, []Packet] {
+// onPrepare is Lean's `Examples.Paxos.onPrepare` (Examples/Paxos.lean:114).
+func onPrepare(n Node, src rt.Nat, b Ballot) rt.Pair[Node, []Packet] {
 	x := n.Promised
 	if x.IsNone() {
 		x5 := n.Accepted
 		node := n
 		node.Promised = rt.Some(b)
 		node.Accepted = x5
-		return rt.PairOf(node, Reply(n, src, MsgPromise{B: b, Accepted: x5}))
+		return rt.PairOf(node, reply(n, src, MsgPromise{B: b, Accepted: x5}))
 	}
 	val := x.Value()
-	if BallotLt(val, b) {
+	if ballotLt(val, b) {
 		x23 := n.Accepted
 		node2 := n
 		node2.Promised = rt.Some(b)
 		node2.Accepted = x23
-		return rt.PairOf(node2, Reply(n, src, MsgPromise{B: b, Accepted: x23}))
+		return rt.PairOf(node2, reply(n, src, MsgPromise{B: b, Accepted: x23}))
 	}
-	return rt.PairOf(n, Reply(n, src, MsgNack{B: b, Promised: val}))
+	return rt.PairOf(n, reply(n, src, MsgNack{B: b, Promised: val}))
 }
 
-// OnPromise is Lean's `Examples.Paxos.onPromise` (Examples/Paxos.lean:121).
-func OnPromise(n Node, src rt.Nat, b Ballot, acc rt.Option[rt.Pair[Ballot, string]]) rt.Pair[Node, []Packet] {
+// onPromise is Lean's `Examples.Paxos.onPromise` (Examples/Paxos.lean:121).
+func onPromise(n Node, src rt.Nat, b Ballot, acc rt.Option[rt.Pair[Ballot, string]]) rt.Pair[Node, []Packet] {
 	x5 := n.Phase
 	var y bool
 	var y2 bool
-	x7 := core.Bne(InstBEqPhase(), x5, Phase(PhasePreparing{}))
+	x7 := lean.Bne(instBEqPhase(), x5, Phase(PhasePreparing{}))
 	if x7 {
 		y2 = x7
 	} else {
-		y2 = !InstBEqBallotBeq(b, n.Ballot)
+		y2 = !instBEqBallotBeq(b, n.Ballot)
 	}
 	if y2 {
 		y = y2
@@ -677,7 +676,7 @@ func OnPromise(n Node, src rt.Nat, b Ballot, acc rt.Option[rt.Pair[Ballot, strin
 		return rt.PairOf(n, []Packet{})
 	}
 	promises := rt.Cons(rt.PairOf(src, acc), n.Promises)
-	if rt.Len(promises).Lt(Quorum(n)) {
+	if rt.Len(promises).Lt(quorum(n)) {
 		node := n
 		node.Phase = x5
 		node.Promises = promises
@@ -691,46 +690,46 @@ func OnPromise(n Node, src rt.Nat, b Ballot, acc rt.Option[rt.Pair[Ballot, strin
 		val := x34.Value()
 		y3 = val
 	}
-	v := PickValue(y3, promises)
+	v := pickValue(y3, promises)
 	node2 := n
 	node2.Proposal = x34
 	node2.Phase = PhaseAccepting{V: v}
 	node2.Promises = promises
-	return rt.PairOf(node2, Broadcast(n, MsgAccept{B: b, V: v}))
+	return rt.PairOf(node2, broadcast(n, MsgAccept{B: b, V: v}))
 }
 
-// OnAccept is Lean's `Examples.Paxos.onAccept` (Examples/Paxos.lean:131).
-func OnAccept(n Node, src rt.Nat, b Ballot, v string) rt.Pair[Node, []Packet] {
+// onAccept is Lean's `Examples.Paxos.onAccept` (Examples/Paxos.lean:131).
+func onAccept(n Node, src rt.Nat, b Ballot, v string) rt.Pair[Node, []Packet] {
 	x := n.Promised
 	var y bool
 	if x.IsNone() {
 		y = true
 	} else {
 		val := x.Value()
-		y = BallotLe(val, b)
+		y = ballotLe(val, b)
 	}
 	if y {
 		node := n
 		node.Promised = rt.Some(b)
 		node.Accepted = rt.Some(rt.PairOf(b, v))
-		return rt.PairOf(node, Reply(n, src, MsgAccepted{B: b}))
+		return rt.PairOf(node, reply(n, src, MsgAccepted{B: b}))
 	}
 	if x.IsNone() {
 		return rt.PairOf(n, []Packet{})
 	}
 	val2 := x.Value()
-	return rt.PairOf(n, Reply(n, src, MsgNack{B: b, Promised: val2}))
+	return rt.PairOf(n, reply(n, src, MsgNack{B: b, Promised: val2}))
 }
 
-// OnAccepted is Lean's `Examples.Paxos.onAccepted` (Examples/Paxos.lean:141).
-func OnAccepted(n Node, src rt.Nat, b Ballot) rt.Pair[Node, []Packet] {
+// onAccepted is Lean's `Examples.Paxos.onAccepted` (Examples/Paxos.lean:141).
+func onAccepted(n Node, src rt.Nat, b Ballot) rt.Pair[Node, []Packet] {
 	x := n.Phase
 	switch x := x.(type) {
 	case PhaseAccepting:
 		v := x.V
 		x2 := n.Ballot
 		var y bool
-		x4 := !InstBEqBallotBeq(b, x2)
+		x4 := !instBEqBallotBeq(b, x2)
 		if x4 {
 			y = x4
 		} else {
@@ -740,7 +739,7 @@ func OnAccepted(n Node, src rt.Nat, b Ballot) rt.Pair[Node, []Packet] {
 			return rt.PairOf(n, []Packet{})
 		}
 		acks := rt.Cons(src, n.Acks)
-		if rt.Len(acks).Lt(Quorum(n)) {
+		if rt.Len(acks).Lt(quorum(n)) {
 			node := n
 			node.Ballot = x2
 			node.Acks = acks
@@ -751,16 +750,16 @@ func OnAccepted(n Node, src rt.Nat, b Ballot) rt.Pair[Node, []Packet] {
 		node2.Phase = PhaseDone{}
 		node2.Acks = acks
 		node2.Chosen = rt.Some(v)
-		return rt.PairOf(node2, Broadcast(n, MsgDecided{V: v}))
+		return rt.PairOf(node2, broadcast(n, MsgDecided{V: v}))
 	default:
 		return rt.PairOf(n, []Packet{})
 	}
 }
 
-// OnNack is Lean's `Examples.Paxos.onNack` (Examples/Paxos.lean:151).
-func OnNack(n Node, b Ballot, promised Ballot) Node {
+// onNack is Lean's `Examples.Paxos.onNack` (Examples/Paxos.lean:151).
+func onNack(n Node, b Ballot, promised Ballot) Node {
 	x := n.Ballot
-	if InstBEqBallotBeq(b, x) {
+	if instBEqBallotBeq(b, x) {
 		var y rt.Nat
 		x13 := n.MaxRound
 		x14 := promised.Round
@@ -789,14 +788,14 @@ func Step(n Node, x Event) rt.Pair[Node, []Packet] {
 		node := n
 		node.Proposal = rt.Some(v)
 		node.Chosen = x2
-		return StartRound(node)
+		return startRound(node)
 	case EventTimeout:
 		x20 := n.Phase
 		switch x20.(type) {
 		case PhasePreparing:
-			return StartRound(n)
+			return startRound(n)
 		case PhaseAccepting:
-			return StartRound(n)
+			return startRound(n)
 		default:
 			return rt.PairOf(n, []Packet{})
 		}
@@ -807,22 +806,22 @@ func Step(n Node, x Event) rt.Pair[Node, []Packet] {
 		switch msg := msg.(type) {
 		case MsgPrepare:
 			b := msg.B
-			return OnPrepare(n, src, b)
+			return onPrepare(n, src, b)
 		case MsgPromise:
 			b2 := msg.B
 			accepted := msg.Accepted
-			return OnPromise(n, src, b2, accepted)
+			return onPromise(n, src, b2, accepted)
 		case MsgNack:
 			b3 := msg.B
 			promised := msg.Promised
-			return rt.PairOf(OnNack(n, b3, promised), []Packet{})
+			return rt.PairOf(onNack(n, b3, promised), []Packet{})
 		case MsgAccept:
 			b4 := msg.B
 			v3 := msg.V
-			return OnAccept(n, src, b4, v3)
+			return onAccept(n, src, b4, v3)
 		case MsgAccepted:
 			b5 := msg.B
-			return OnAccepted(n, src, b5)
+			return onAccepted(n, src, b5)
 		case MsgDecided:
 			v4 := msg.V
 			node2 := n
@@ -860,8 +859,8 @@ func ClusterApply(c Cluster, i rt.Nat, e Event) Cluster {
 // ClusterInit is Lean's `Examples.Paxos.Cluster.init` (Examples/Paxos.lean:200).
 func ClusterInit(cfg Config, seed uint64) Cluster {
 	ids := rt.Range(cfg.Size)
-	c := Cluster{Nodes: ClusterInitMapTRLoop(ids, ids, nil), Inflight: nil, Seed: seed, Steps: rt.NatOf(0), Delivered: rt.NatOf(0), Dropped: rt.NatOf(0)}
-	return ClusterInitForInLoop(ids, ids, c)
+	c := Cluster{Nodes: clusterInitMapTRLoop(ids, ids, nil), Inflight: nil, Seed: seed, Steps: rt.NatOf(0), Delivered: rt.NatOf(0), Dropped: rt.NatOf(0)}
+	return clusterInitForInLoop(ids, ids, c)
 }
 
 // ClusterTick is Lean's `Examples.Paxos.Cluster.tick` (Examples/Paxos.lean:208).
@@ -887,7 +886,7 @@ func ClusterTick(cfg Config, c Cluster) Cluster {
 		return ClusterApply(c2, r2.Mod(cfg.Size), EventTimeout{})
 	}
 	i := r2.Mod(rt.Len(x7))
-	p := rt.GetD(x7, i, InstInhabitedPacket().Default)
+	p := rt.GetD(x7, i, instInhabitedPacket().Default)
 	x25 := rt.EraseIdx(x7, i)
 	c3 := Cluster{Nodes: x6, Inflight: x25, Seed: s2, Steps: x10, Delivered: x11, Dropped: x12}
 	if r1.Mod(rt.NatOf(100)).Lt(cfg.TimeoutPct.Add(cfg.DropPct)) {

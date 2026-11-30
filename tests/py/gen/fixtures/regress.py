@@ -5,9 +5,9 @@ import functools
 from dataclasses import dataclass, replace
 
 from .. import leanto_rt as rt
-from ..init.data.array.basic import array_inst_inhabited
-from ..init.data.list.basic import list_find_idx_
-from ..init.prelude import Inhabited, inst_decidable_eq_list, inst_inhabited_list, inst_inhabited_nat
+from ..lean import Inhabited, array_inst_inhabited, inst_decidable_eq_list, inst_inhabited_list, inst_inhabited_nat, list_find_idx_
+
+__all__: list[str] = ["Blank", "Item", "Labeled", "Narrow", "Pt", "Wide", "bump_a", "case_params", "cell", "count_below", "count_below2", "differ", "doubles", "first_odd", "fold_u16", "foo_", "foo_2", "foo_both", "is_odd", "is_pow2", "is_sublist", "label_of", "labeled_codec", "mk_item", "narrow", "narrow_codec", "neg_neg", "neg_neg_lit", "not_below", "payload", "pt_codec", "row", "same_list", "same_nested", "same_pts", "set_cell", "square_root", "utf8_size", "utf8_sum", "wide_codec", "widths"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -63,10 +63,10 @@ def is_pow2(n: int) -> bool:
     if n <= 0:
         return False
     else:
-        return is_pow2_aux(n, abs(n))
+        return _is_pow2_aux(n, abs(n))
 
 
-def is_pow2_aux(m: int, fuel: int) -> bool:
+def _is_pow2_aux(m: int, fuel: int) -> bool:
     """Lean: `Fixtures.Regress.isPow2.aux` (Fixtures/Regress.lean:49)."""
     while True:
         if fuel == 0:
@@ -89,12 +89,12 @@ def first_odd(xs: tuple[int, ...]) -> int | None:
     return list_find_idx_(is_odd, xs)
 
 
-def inst_decidable_eq_pt(x: Pt, x2: Pt) -> bool:
+def _inst_decidable_eq_pt(x: Pt, x2: Pt) -> bool:
     """Lean: `Fixtures.Regress.instDecidableEqPt` (Fixtures/Regress.lean:64)."""
-    return inst_decidable_eq_pt_dec_eq(x, x2)
+    return _inst_decidable_eq_pt_dec_eq(x, x2)
 
 
-def inst_decidable_eq_pt_dec_eq(x: Pt, x2: Pt) -> bool:
+def _inst_decidable_eq_pt_dec_eq(x: Pt, x2: Pt) -> bool:
     """Lean: `Fixtures.Regress.instDecidableEqPt.decEq` (Fixtures/Regress.lean:64)."""
     x3 = x.x
     y = x.y
@@ -113,7 +113,7 @@ def same_list(a: tuple[int, ...], b: tuple[int, ...]) -> bool:
 
 def same_pts(a: tuple[Pt, ...], b: tuple[Pt, ...]) -> bool:
     """Lean: `Fixtures.Regress.samePts` (Fixtures/Regress.lean:68)."""
-    return inst_decidable_eq_list(inst_decidable_eq_pt, a, b)
+    return inst_decidable_eq_list(_inst_decidable_eq_pt, a, b)
 
 
 def same_nested(a: tuple[tuple[int, ...], ...], b: tuple[tuple[int, ...], ...]) -> bool:
@@ -124,10 +124,10 @@ def same_nested(a: tuple[tuple[int, ...], ...], b: tuple[tuple[int, ...], ...]) 
 def is_sublist(sub: tuple[int, ...], main: tuple[int, ...]) -> bool:
     """Lean: `Fixtures.Regress.isSublist` (Fixtures/Regress.lean:72)."""
     n = len(sub)
-    return is_sublist_check(sub, main, n, 0, len(main) + 1)
+    return _is_sublist_check(sub, main, n, 0, len(main) + 1)
 
 
-def is_sublist_check(sub: tuple[int, ...], main: tuple[int, ...], n: int, i: int, fuel: int) -> bool:
+def _is_sublist_check(sub: tuple[int, ...], main: tuple[int, ...], n: int, i: int, fuel: int) -> bool:
     """Lean: `Fixtures.Regress.isSublist.check` (Fixtures/Regress.lean:75)."""
     while True:
         if fuel == 0:
@@ -145,7 +145,7 @@ def is_sublist_check(sub: tuple[int, ...], main: tuple[int, ...], n: int, i: int
                     continue
 
 
-def count_below2(xs: tuple[int, ...], t: int) -> int:
+def count_below(xs: tuple[int, ...], t: int) -> int:
     """Lean: `Fixtures.Regress.countBelow` (Fixtures/Regress.lean:86)."""
     def _f(acc: int, x: int) -> int:
         if x < t:
@@ -155,17 +155,17 @@ def count_below2(xs: tuple[int, ...], t: int) -> int:
     return functools.reduce(_f, xs, 0)
 
 
-def count_below(xs: tuple[int, ...], t: int) -> int:
+def count_below2(xs: tuple[int, ...], t: int) -> int:
     """Lean: `Fixtures.Regress.CountBelow` (Fixtures/Regress.lean:89)."""
-    return count_below2(xs, t)
+    return count_below(xs, t)
 
 
 def square_root(n: int) -> int:
     """Lean: `Fixtures.Regress.SquareRoot` (Fixtures/Regress.lean:91)."""
-    return square_root_loop(n, n + 1, 0)
+    return _square_root_loop(n, n + 1, 0)
 
 
-def square_root_loop(n: int, a: int, a2: int) -> int:
+def _square_root_loop(n: int, a: int, a2: int) -> int:
     """Lean: `Fixtures.Regress.SquareRoot.loop` (Fixtures/Regress.lean:93)."""
     while True:
         if a == 0:

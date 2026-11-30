@@ -2,11 +2,7 @@
 
 use std::sync::Arc;
 use crate::rt::{List, Map, Nat};
-use crate::init::core::bne;
-use crate::init::prelude::{BEq, Inhabited, inst_b_eq_of_decidable_eq, inst_inhabited_bool};
-use crate::init::data::array::basic::array_is_eqv_aux;
-use crate::init::data::list::basic_aux::list_get_d;
-use crate::init::data::range::basic::StdLegacyRange;
+use crate::lean::{BEq, Inhabited, StdLegacyRange, array_is_eqv_aux, bne, inst_b_eq_of_decidable_eq, inst_inhabited_bool, list_get_d};
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Entry {
@@ -595,12 +591,12 @@ impl Cluster {
 }
 
 /// Lean: `Examples.Raft.instInhabitedMsg.default`
-pub fn inst_inhabited_msg_default() -> Msg {
+pub(crate) fn inst_inhabited_msg_default() -> Msg {
     Msg::RequestVote { term: Nat::from(0), last_index: Nat::from(0), last_term: Nat::from(0) }
 }
 
 /// Lean: `Examples.Raft.instInhabitedNode.default`
-pub fn inst_inhabited_node_default() -> Node {
+pub(crate) fn inst_inhabited_node_default() -> Node {
     let x4: Option<Nat> = None;
     let x13: Map<Nat, Nat> = Map::new();
     Node {
@@ -620,12 +616,12 @@ pub fn inst_inhabited_node_default() -> Node {
 }
 
 /// Lean: `Examples.Raft.instInhabitedPacket.default`
-pub fn inst_inhabited_packet_default() -> Packet {
+pub(crate) fn inst_inhabited_packet_default() -> Packet {
     Packet { src: Nat::from(0), dst: Nat::from(0), msg: inst_inhabited_msg_default() }
 }
 
 /// Lean: `_private.Init.Data.Range.Basic.0.Std.Legacy.Range.forIn'.loop._at_.Examples.Raft.mergeEntries.spec_0` (Examples/Raft.lean:168)
-pub fn merge_entries_init_data_range_basic0_std_legacy_range_for_in_loop(entries: List<Entry>, prev: Nat, range: StdLegacyRange, mut b: List<Entry>, mut i: Nat) -> List<Entry> {
+pub(crate) fn merge_entries_init_data_range_basic0_std_legacy_range_for_in_loop(entries: List<Entry>, prev: Nat, range: StdLegacyRange, mut b: List<Entry>, mut i: Nat) -> List<Entry> {
     loop {
         if i < range.stop {
             let e = entries.at(&i);
@@ -646,7 +642,7 @@ pub fn merge_entries_init_data_range_basic0_std_legacy_range_for_in_loop(entries
 }
 
 /// Lean: `_private.Init.Data.Range.Basic.0.Std.Legacy.Range.forIn'.loop._at_.Examples.Raft.Cluster.heartbeat.spec_0` (Examples/Raft.lean:303)
-pub fn cluster_heartbeat_init_data_range_basic0_std_legacy_range_for_in_loop(range: StdLegacyRange, mut b: Cluster, mut i: Nat) -> Cluster {
+pub(crate) fn cluster_heartbeat_init_data_range_basic0_std_legacy_range_for_in_loop(range: StdLegacyRange, mut b: Cluster, mut i: Nat) -> Cluster {
     loop {
         if i < range.stop {
             (b, i) = (cluster_apply(b, i.clone(), Event::Heartbeat), &i + &range.step);
@@ -658,12 +654,12 @@ pub fn cluster_heartbeat_init_data_range_basic0_std_legacy_range_for_in_loop(ran
 }
 
 /// Lean: `Examples.Raft.instBEqEntry.beq` (Examples/Raft.lean:38)
-pub fn inst_b_eq_entry_beq(x: Entry, x2: Entry) -> bool {
+pub(crate) fn inst_b_eq_entry_beq(x: Entry, x2: Entry) -> bool {
     x.term == x2.term && x.cmd == x2.cmd
 }
 
 /// Lean: `Examples.Raft.Msg.term` (Examples/Raft.lean:51)
-pub fn msg_term(x: Msg) -> Nat {
+pub(crate) fn msg_term(x: Msg) -> Nat {
     match x {
         Msg::RequestVote { term, .. } => term,
         Msg::Vote { term: term2, .. } => term2,
@@ -673,17 +669,17 @@ pub fn msg_term(x: Msg) -> Nat {
 }
 
 /// Lean: `Examples.Raft.instInhabitedPacket` (Examples/Raft.lean:58)
-pub fn inst_inhabited_packet() -> Inhabited<Packet> {
+pub(crate) fn inst_inhabited_packet() -> Inhabited<Packet> {
     Inhabited { default: inst_inhabited_packet_default() }
 }
 
 /// Lean: `Examples.Raft.instBEqRole` (Examples/Raft.lean:64)
-pub fn inst_b_eq_role() -> BEq<Role> {
+pub(crate) fn inst_b_eq_role() -> BEq<Role> {
     BEq { beq: Arc::new(move |x: Role, y: Role| x == y) }
 }
 
 /// Lean: `Examples.Raft.instInhabitedNode` (Examples/Raft.lean:85)
-pub fn inst_inhabited_node() -> Inhabited<Node> {
+pub(crate) fn inst_inhabited_node() -> Inhabited<Node> {
     Inhabited { default: inst_inhabited_node_default() }
 }
 
@@ -714,7 +710,7 @@ pub fn node_restart(n: Node) -> Node {
 }
 
 /// Lean: `Examples.Raft.termAt` (Examples/Raft.lean:100)
-pub fn term_at(log: List<Entry>, i: Nat) -> Nat {
+pub(crate) fn term_at(log: List<Entry>, i: Nat) -> Nat {
     if i == 0 { Nat::from(0) } else {
         let x6 = i - 1;
         if x6 < log.length() { log.at(&x6).term } else { Nat::from(0) }
@@ -722,12 +718,12 @@ pub fn term_at(log: List<Entry>, i: Nat) -> Nat {
 }
 
 /// Lean: `Examples.Raft.Node.lastIndex` (Examples/Raft.lean:106)
-pub fn node_last_index(n: Node) -> Nat {
+pub(crate) fn node_last_index(n: Node) -> Nat {
     n.log.length()
 }
 
 /// Lean: `Examples.Raft.Node.lastTerm` (Examples/Raft.lean:108)
-pub fn node_last_term(n: Node) -> Nat {
+pub(crate) fn node_last_term(n: Node) -> Nat {
     term_at(n.log.clone(), n.log.length())
 }
 
@@ -737,17 +733,17 @@ pub fn node_committed(n: Node) -> List<Entry> {
 }
 
 /// Lean: `Examples.Raft.quorum` (Examples/Raft.lean:113)
-pub fn quorum(n: Node) -> Nat {
+pub(crate) fn quorum(n: Node) -> Nat {
     ((n.peers.length() + 1) >> 1) + 1
 }
 
 /// Lean: `Examples.Raft.send` (Examples/Raft.lean:115)
-pub fn send(n: Node, dst: Nat, m: Msg) -> Packet {
+pub(crate) fn send(n: Node, dst: Nat, m: Msg) -> Packet {
     Packet { src: n.id, dst, msg: m }
 }
 
 /// Lean: `Examples.Raft.appendFor` (Examples/Raft.lean:117)
-pub fn append_for(n: Node, peer: Nat) -> Packet {
+pub(crate) fn append_for(n: Node, peer: Nat) -> Packet {
     let prev = n.next_index.get_d(&peer, node_last_index(n.clone()) + 1) - 1;
     send(n.clone(), peer, Msg::AppendEntries {
         term: n.current_term.clone(),
@@ -759,12 +755,12 @@ pub fn append_for(n: Node, peer: Nat) -> Packet {
 }
 
 /// Lean: `Examples.Raft.replicate` (Examples/Raft.lean:123)
-pub fn replicate(n: Node) -> List<Packet> {
+pub(crate) fn replicate(n: Node) -> List<Packet> {
     n.peers.clone().map(|peer| append_for(n.clone(), peer))
 }
 
 /// Lean: `Examples.Raft.advanceCommit` (Examples/Raft.lean:125)
-pub fn advance_commit(n: Node) -> Node {
+pub(crate) fn advance_commit(n: Node) -> Node {
     let stored = List::cons(node_last_index(n.clone()), n.peers.clone().map(|x3| n.match_index.get_d(&x3, Nat::from(0)))).merge_sort(|x1, x2| x2 <= x1);
     let idx = list_get_d(stored, quorum(n.clone()) - 1, Nat::from(0));
     let x17 = n.commit_index < idx;
@@ -773,7 +769,7 @@ pub fn advance_commit(n: Node) -> Node {
 }
 
 /// Lean: `Examples.Raft.becomeLeader` (Examples/Raft.lean:133)
-pub fn become_leader(n: Node) -> (Node, List<Packet>) {
+pub(crate) fn become_leader(n: Node) -> (Node, List<Packet>) {
     let x21: Map<Nat, Nat> = Map::new();
     let n2 = Node {
         role: Role::Leader,
@@ -786,7 +782,7 @@ pub fn become_leader(n: Node) -> (Node, List<Packet>) {
 }
 
 /// Lean: `Examples.Raft.startElection` (Examples/Raft.lean:140)
-pub fn start_election(n: Node) -> (Node, List<Packet>) {
+pub(crate) fn start_election(n: Node) -> (Node, List<Packet>) {
     let x5 = &n.current_term + 1;
     let x13 = List::cons(n.id.clone(), List::new());
     let n2 = Node {
@@ -811,7 +807,7 @@ pub fn start_election(n: Node) -> (Node, List<Packet>) {
 }
 
 /// Lean: `Examples.Raft.observeTerm` (Examples/Raft.lean:146)
-pub fn observe_term(n: Node, t: Nat) -> Node {
+pub(crate) fn observe_term(n: Node, t: Nat) -> Node {
     if n.current_term < t {
         let x5: Option<Nat> = None;
         Node {
@@ -826,7 +822,7 @@ pub fn observe_term(n: Node, t: Nat) -> Node {
 }
 
 /// Lean: `Examples.Raft.onRequestVote` (Examples/Raft.lean:152)
-pub fn on_request_vote(n: Node, src: Nat, term: Nat, last_index: Nat, last_term: Nat) -> (Node, List<Packet>) {
+pub(crate) fn on_request_vote(n: Node, src: Nat, term: Nat, last_index: Nat, last_term: Nat) -> (Node, List<Packet>) {
     let x2 = node_last_term(n.clone()) < last_term;
     let y = if x2 { x2 } else {
         let x4 = last_term == node_last_term(n.clone());
@@ -854,7 +850,7 @@ pub fn on_request_vote(n: Node, src: Nat, term: Nat, last_index: Nat, last_term:
 }
 
 /// Lean: `Examples.Raft.onVote` (Examples/Raft.lean:162)
-pub fn on_vote(n: Node, src: Nat, term: Nat, granted: bool) -> (Node, List<Packet>) {
+pub(crate) fn on_vote(n: Node, src: Nat, term: Nat, granted: bool) -> (Node, List<Packet>) {
     let x3 = n.role == Role::Candidate;
     let y3 = if x3 { term == n.current_term } else { x3 };
     let y2 = if y3 { granted } else { y3 };
@@ -867,12 +863,12 @@ pub fn on_vote(n: Node, src: Nat, term: Nat, granted: bool) -> (Node, List<Packe
 }
 
 /// Lean: `Examples.Raft.mergeEntries` (Examples/Raft.lean:168)
-pub fn merge_entries(log: List<Entry>, prev: Nat, entries: List<Entry>) -> List<Entry> {
+pub(crate) fn merge_entries(log: List<Entry>, prev: Nat, entries: List<Entry>) -> List<Entry> {
     merge_entries_init_data_range_basic0_std_legacy_range_for_in_loop(entries.clone(), prev, StdLegacyRange { start: Nat::from(0), stop: entries.length(), step: Nat::from(1) }, log, Nat::from(0))
 }
 
 /// Lean: `Examples.Raft.onAppendEntries` (Examples/Raft.lean:179)
-pub fn on_append_entries(n: Node, src: Nat, term: Nat, prev_index: Nat, prev_term: Nat, entries: List<Entry>, commit: Nat) -> (Node, List<Packet>) {
+pub(crate) fn on_append_entries(n: Node, src: Nat, term: Nat, prev_index: Nat, prev_term: Nat, entries: List<Entry>, commit: Nat) -> (Node, List<Packet>) {
     let x2 = term < n.current_term;
     if x2 {
         (
@@ -915,7 +911,7 @@ pub fn on_append_entries(n: Node, src: Nat, term: Nat, prev_index: Nat, prev_ter
 }
 
 /// Lean: `Examples.Raft.onAppendReply` (Examples/Raft.lean:192)
-pub fn on_append_reply(n: Node, src: Nat, term: Nat, success: bool, index: Nat) -> (Node, List<Packet>) {
+pub(crate) fn on_append_reply(n: Node, src: Nat, term: Nat, success: bool, index: Nat) -> (Node, List<Packet>) {
     let x4 = bne(inst_b_eq_role(), n.role, Role::Leader);
     let y = if x4 { x4 } else {
         bne(inst_b_eq_of_decidable_eq(Arc::new(move |a: Nat, b: Nat| a == b)), term, n.current_term.clone())
@@ -981,7 +977,7 @@ pub fn next_seed(s: u64) -> u64 {
 }
 
 /// Lean: `Examples.Raft.isPrefix` (Examples/Raft.lean:270)
-pub fn is_prefix(a: List<Entry>, b: List<Entry>) -> bool {
+pub(crate) fn is_prefix(a: List<Entry>, b: List<Entry>) -> bool {
     let x3 = a.length() <= b.length();
     if x3 {
         let x6 = b.extract(&Nat::from(0), &a.length());
@@ -991,7 +987,7 @@ pub fn is_prefix(a: List<Entry>, b: List<Entry>) -> bool {
 }
 
 /// Lean: `Examples.Raft.Cluster.observe` (Examples/Raft.lean:272)
-pub fn cluster_observe(c: Cluster, before: Node, after: Node) -> Cluster {
+pub(crate) fn cluster_observe(c: Cluster, before: Node, after: Node) -> Cluster {
     let x4 = after.role == Role::Leader;
     let y = if x4 {
         let x7 = bne(inst_b_eq_role(), before.role, Role::Leader);

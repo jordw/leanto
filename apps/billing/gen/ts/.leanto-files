@@ -10,14 +10,5 @@ Billing/Plan.codec.ts
 Billing/Plan.ts
 Billing/Sim.codec.ts
 Billing/Sim.ts
-Init/Core.ts
-Init/Data/Cast.ts
-Init/Data/Char/Basic.ts
-Init/Data/Int/Basic.ts
-Init/Data/Int/Repr.ts
-Init/Data/List/BasicAux.ts
-Init/Data/String/Defs.ts
-Init/GetElem.ts
-Init/Prelude.codec.ts
-Init/Prelude.ts
+Lean.ts
 runtime.ts

@@ -2,11 +2,7 @@
 
 use std::sync::Arc;
 use crate::rt::{self, List, Map, Nat};
-use crate::init::core::inst_b_eq_option_beq;
-use crate::init::prelude::inst_b_eq_of_decidable_eq;
-use crate::leanto::impl_::string_to_nat_;
-use crate::init::data::to_string::basic::inst_to_string_string;
-use crate::init::data::to_string::extra::list_to_string;
+use crate::lean::{inst_b_eq_of_decidable_eq, inst_b_eq_option_beq, inst_to_string_string, leanto_impl_string_to_nat_, list_to_string};
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Slots {
@@ -55,8 +51,8 @@ impl Slots {
 }
 
 /// Lean: `Fixtures.NestedOption.parseOpt` (Fixtures/NestedOption.lean:15)
-pub fn parse_opt(s: String) -> Option<Nat> {
-    if s == "-" { None } else { string_to_nat_(s) }
+pub(crate) fn parse_opt(s: String) -> Option<Nat> {
+    if s == "-" { None } else { leanto_impl_string_to_nat_(s) }
 }
 
 /// Lean: `Fixtures.NestedOption.parseNested` (Fixtures/NestedOption.lean:18)
@@ -65,7 +61,7 @@ pub fn parse_nested(s: String) -> Option<Option<Nat>> {
 }
 
 /// Lean: `Fixtures.NestedOption.showOpt` (Fixtures/NestedOption.lean:21)
-pub fn show_opt(x: Option<Nat>) -> String {
+pub(crate) fn show_opt(x: Option<Nat>) -> String {
     match x {
         None => String::from("-"),
         Some(val) => val.to_string(),
@@ -81,7 +77,7 @@ pub fn show_nested(x: Option<Option<Nat>>) -> String {
 }
 
 /// Lean: `Fixtures.NestedOption.showUnit` (Fixtures/NestedOption.lean:29)
-pub fn show_unit(x: Option<()>) -> String {
+pub(crate) fn show_unit(x: Option<()>) -> String {
     if x.is_none() { String::from("none") } else { String::from("some ()") }
 }
 
@@ -245,7 +241,7 @@ pub fn run_nested(w: String, arg: String) -> String {
             let tail3 = items.skip(1);
             if tail3.is_empty() { String::from("bad arg") } else {
                 let head4 = tail3[0].clone();
-                let x32 = string_to_nat_(head4);
+                let x32 = leanto_impl_string_to_nat_(head4);
                 let y = x32.unwrap_or(Nat::from(0));
                 unit_ops(head3 == "t", List::replicate(&y, ()))
             }

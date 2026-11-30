@@ -4,7 +4,9 @@ from __future__ import annotations
 import functools
 
 from .. import leanto_rt as rt
-from ..init.data.list.basic import list_get_last_d
+from ..lean import list_get_last_d
+
+__all__: list[str] = ["add_digits", "alternate", "describe", "double_all", "evens", "insert", "isort", "join_with", "max_list", "sum_list", "triangle"]
 
 
 def sum_list(x: tuple[int, ...]) -> int:
