@@ -31,6 +31,164 @@ pub enum Labeled {
     Blank,
 }
 
+/// JSON codec of `Pt` (Lean `Fixtures.Regress.Pt`, docs/design.md §3.5).
+pub fn pt_codec() -> crate::rt::Codec<Pt> {
+    crate::rt::Codec::new(
+        |v: &Pt, out: &mut String| {
+            out.push('{');
+            crate::rt::json_key(out, "x");
+            crate::rt::nat_codec().encode_into(&v.x, out);
+            out.push(',');
+            crate::rt::json_key(out, "y");
+            crate::rt::int_codec().encode_into(&v.y, out);
+            out.push('}');
+        },
+        |j: &crate::rt::JsonValue, path: &str| -> Result<Pt, crate::rt::DecodeError> {
+            let o = crate::rt::decode_object(j, path, "a Pt (an object)")?;
+            Ok(Pt {
+                x: crate::rt::decode_field(o, path, "x", &crate::rt::nat_codec())?,
+                y: crate::rt::decode_field(o, path, "y", &crate::rt::int_codec())?,
+            })
+        },
+    )
+}
+
+impl Pt {
+    /// This value as JSON text (docs/design.md §3.5).
+    pub fn to_json(&self) -> String {
+        pt_codec().encode(self)
+    }
+
+    /// A value from JSON text; the error names the JSON path of the first
+    /// malformed value.
+    pub fn from_json(text: &str) -> Result<Pt, crate::rt::DecodeError> {
+        pt_codec().decode(text)
+    }
+}
+
+/// JSON codec of `Wide` (Lean `Fixtures.Regress.Wide`, docs/design.md §3.5).
+pub fn wide_codec() -> crate::rt::Codec<Wide> {
+    crate::rt::Codec::new(
+        |v: &Wide, out: &mut String| {
+            out.push('{');
+            crate::rt::json_key(out, "a");
+            crate::rt::nat_codec().encode_into(&v.a, out);
+            out.push(',');
+            crate::rt::json_key(out, "b");
+            crate::rt::nat_codec().encode_into(&v.b, out);
+            out.push(',');
+            crate::rt::json_key(out, "c");
+            crate::rt::nat_codec().encode_into(&v.c, out);
+            out.push('}');
+        },
+        |j: &crate::rt::JsonValue, path: &str| -> Result<Wide, crate::rt::DecodeError> {
+            let o = crate::rt::decode_object(j, path, "a Wide (an object)")?;
+            Ok(Wide {
+                a: crate::rt::decode_field(o, path, "a", &crate::rt::nat_codec())?,
+                b: crate::rt::decode_field(o, path, "b", &crate::rt::nat_codec())?,
+                c: crate::rt::decode_field(o, path, "c", &crate::rt::nat_codec())?,
+            })
+        },
+    )
+}
+
+impl Wide {
+    /// This value as JSON text (docs/design.md §3.5).
+    pub fn to_json(&self) -> String {
+        wide_codec().encode(self)
+    }
+
+    /// A value from JSON text; the error names the JSON path of the first
+    /// malformed value.
+    pub fn from_json(text: &str) -> Result<Wide, crate::rt::DecodeError> {
+        wide_codec().decode(text)
+    }
+}
+
+/// JSON codec of `Narrow` (Lean `Fixtures.Regress.Narrow`, docs/design.md §3.5).
+pub fn narrow_codec() -> crate::rt::Codec<Narrow> {
+    crate::rt::Codec::new(
+        |v: &Narrow, out: &mut String| {
+            out.push('{');
+            crate::rt::json_key(out, "a");
+            crate::rt::nat_codec().encode_into(&v.a, out);
+            out.push(',');
+            crate::rt::json_key(out, "b");
+            crate::rt::nat_codec().encode_into(&v.b, out);
+            out.push('}');
+        },
+        |j: &crate::rt::JsonValue, path: &str| -> Result<Narrow, crate::rt::DecodeError> {
+            let o = crate::rt::decode_object(j, path, "a Narrow (an object)")?;
+            Ok(Narrow {
+                a: crate::rt::decode_field(o, path, "a", &crate::rt::nat_codec())?,
+                b: crate::rt::decode_field(o, path, "b", &crate::rt::nat_codec())?,
+            })
+        },
+    )
+}
+
+impl Narrow {
+    /// This value as JSON text (docs/design.md §3.5).
+    pub fn to_json(&self) -> String {
+        narrow_codec().encode(self)
+    }
+
+    /// A value from JSON text; the error names the JSON path of the first
+    /// malformed value.
+    pub fn from_json(text: &str) -> Result<Narrow, crate::rt::DecodeError> {
+        narrow_codec().decode(text)
+    }
+}
+
+/// JSON codec of `Labeled` (Lean `Fixtures.Regress.Labeled`, docs/design.md §3.5).
+pub fn labeled_codec() -> crate::rt::Codec<Labeled> {
+    crate::rt::Codec::new(
+        |v: &Labeled, out: &mut String| {
+            match v {
+                Labeled::Item { tag, n } => {
+                    out.push_str("{\"tag\":");
+                    crate::rt::json_str(out, "item");
+                    out.push(',');
+                    crate::rt::json_key(out, "tag_");
+                    crate::rt::string_codec().encode_into(tag, out);
+                    out.push(',');
+                    crate::rt::json_key(out, "n");
+                    crate::rt::nat_codec().encode_into(n, out);
+                    out.push('}');
+                }
+                Labeled::Blank => {
+                    out.push_str("{\"tag\":");
+                    crate::rt::json_str(out, "blank");
+                    out.push('}');
+                }
+            }
+        },
+        |j: &crate::rt::JsonValue, path: &str| -> Result<Labeled, crate::rt::DecodeError> {
+            let o = crate::rt::decode_object(j, path, "a Labeled (an object with a \"tag\")")?;
+            Ok(match crate::rt::decode_tag(o, path, "Labeled", &["item", "blank"])? {
+                0 => Labeled::Item {
+                    tag: crate::rt::decode_field(o, path, "tag_", &crate::rt::string_codec())?,
+                    n: crate::rt::decode_field(o, path, "n", &crate::rt::nat_codec())?,
+                },
+                _ => Labeled::Blank,
+            })
+        },
+    )
+}
+
+impl Labeled {
+    /// This value as JSON text (docs/design.md §3.5).
+    pub fn to_json(&self) -> String {
+        labeled_codec().encode(self)
+    }
+
+    /// A value from JSON text; the error names the JSON path of the first
+    /// malformed value.
+    pub fn from_json(text: &str) -> Result<Labeled, crate::rt::DecodeError> {
+        labeled_codec().decode(text)
+    }
+}
+
 /// Lean: `Fixtures.Regress.isOdd` (Fixtures/Regress.lean:39)
 pub fn is_odd(n: Int) -> bool {
     n % 2 != 0

@@ -32,6 +32,105 @@ pub enum Color {
     Blue,
 }
 
+/// JSON codec of `Pt` (Lean `Fixtures.Semantics.Pt`, docs/design.md §3.5).
+pub fn pt_codec() -> crate::rt::Codec<Pt> {
+    crate::rt::Codec::new(
+        |v: &Pt, out: &mut String| {
+            out.push('{');
+            crate::rt::json_key(out, "x");
+            crate::rt::int_codec().encode_into(&v.x, out);
+            out.push(',');
+            crate::rt::json_key(out, "y");
+            crate::rt::nat_codec().encode_into(&v.y, out);
+            out.push('}');
+        },
+        |j: &crate::rt::JsonValue, path: &str| -> Result<Pt, crate::rt::DecodeError> {
+            let o = crate::rt::decode_object(j, path, "a Pt (an object)")?;
+            Ok(Pt {
+                x: crate::rt::decode_field(o, path, "x", &crate::rt::int_codec())?,
+                y: crate::rt::decode_field(o, path, "y", &crate::rt::nat_codec())?,
+            })
+        },
+    )
+}
+
+impl Pt {
+    /// This value as JSON text (docs/design.md §3.5).
+    pub fn to_json(&self) -> String {
+        pt_codec().encode(self)
+    }
+
+    /// A value from JSON text; the error names the JSON path of the first
+    /// malformed value.
+    pub fn from_json(text: &str) -> Result<Pt, crate::rt::DecodeError> {
+        pt_codec().decode(text)
+    }
+}
+
+/// JSON codec of `Suit` (Lean `Fixtures.Semantics.Suit`, docs/design.md §3.5).
+pub fn suit_codec() -> crate::rt::Codec<Suit> {
+    crate::rt::Codec::new(
+        |v: &Suit, out: &mut String| {
+            crate::rt::json_str(out, match v {
+                Suit::Hearts => "hearts",
+                Suit::Spades => "spades",
+            });
+        },
+        |j: &crate::rt::JsonValue, path: &str| -> Result<Suit, crate::rt::DecodeError> {
+            Ok(match crate::rt::decode_enum(j, path, "Suit", &["hearts", "spades"])? {
+                0 => Suit::Hearts,
+                _ => Suit::Spades,
+            })
+        },
+    )
+}
+
+impl Suit {
+    /// This value as JSON text (docs/design.md §3.5).
+    pub fn to_json(self) -> String {
+        suit_codec().encode(&self)
+    }
+
+    /// A value from JSON text; the error names the JSON path of the first
+    /// malformed value.
+    pub fn from_json(text: &str) -> Result<Suit, crate::rt::DecodeError> {
+        suit_codec().decode(text)
+    }
+}
+
+/// JSON codec of `Color` (Lean `Fixtures.Semantics.Color`, docs/design.md §3.5).
+pub fn color_codec() -> crate::rt::Codec<Color> {
+    crate::rt::Codec::new(
+        |v: &Color, out: &mut String| {
+            crate::rt::json_str(out, match v {
+                Color::Red => "red",
+                Color::Green => "green",
+                Color::Blue => "blue",
+            });
+        },
+        |j: &crate::rt::JsonValue, path: &str| -> Result<Color, crate::rt::DecodeError> {
+            Ok(match crate::rt::decode_enum(j, path, "Color", &["red", "green", "blue"])? {
+                0 => Color::Red,
+                1 => Color::Green,
+                _ => Color::Blue,
+            })
+        },
+    )
+}
+
+impl Color {
+    /// This value as JSON text (docs/design.md §3.5).
+    pub fn to_json(self) -> String {
+        color_codec().encode(&self)
+    }
+
+    /// A value from JSON text; the error names the JSON path of the first
+    /// malformed value.
+    pub fn from_json(text: &str) -> Result<Color, crate::rt::DecodeError> {
+        color_codec().decode(text)
+    }
+}
+
 /// Lean: `List.foldl._at_.Fixtures.Semantics.captureLoop.spec_1` (Fixtures/Semantics.lean:286)
 pub fn capture_loop_foldl(mut x: Nat, x2: List<Nat>) -> Nat {
     let mut i = 0;

@@ -18,7 +18,9 @@ def usage : String :=
                                                   --no-codecs skips the <Module>.codec.ts JSON codecs
        leanto gen <Module> --to go --out <dir> [--module <path>]
                                                   generate a Go module (default path leanto.gen)
-       leanto gen <Module> --to rs --out <dir>    generate a Rust crate into <dir>
+       leanto gen <Module> --to rs --out <dir> [--no-codecs]
+                                                  generate a Rust crate into <dir>; --no-codecs
+                                                  skips the JSON codecs (<type>_codec, to_json)
        leanto check <Module|Dir>...               every Spec.* has a proof without sorry or extra axioms
        leanto summary <Module|Dir>...             Markdown summary of the specs, for a PR description"
 
@@ -62,7 +64,7 @@ def gen (mod : Name) (lang : String) (out : System.FilePath) (goModule := "leant
   let some mods ← lowerModule mod | return 1
   let files := match lang with
     | "rb" => Leanto.Backend.Ruby.generate mods
-    | "rs" => Leanto.Backend.Rust.generate mod mods
+    | "rs" => Leanto.Backend.Rust.generate mod mods tsCodecs
     | "py" => Leanto.Backend.Python.generate mods
     | "go" => Leanto.Backend.Go.generate mods goModule
     | "java" => Leanto.Backend.Java.generate mods
@@ -146,6 +148,7 @@ def run : List String → IO UInt32
     if ["ts", "rb", "py", "go", "java", "rs"].contains lang then gen mod.toName lang out
     else do IO.eprintln usage; return 2
   | ["gen", mod, "--to", "go", "--out", out, "--module", path] => gen mod.toName "go" out path
+  | ["gen", mod, "--to", "rs", "--out", out, "--no-codecs"] => gen mod.toName "rs" out (tsCodecs := false)
   | "gen" :: mod :: "--to" :: "ts" :: "--out" :: out :: opts => do
     let codecs := !opts.contains "--no-codecs"
     let style := match opts.filter (· != "--no-codecs") with

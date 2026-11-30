@@ -7,6 +7,39 @@ pub enum Ordering {
     Gt,
 }
 
+/// JSON codec of `Ordering` (Lean `Ordering`, docs/design.md §3.5).
+pub fn ordering_codec() -> crate::rt::Codec<Ordering> {
+    crate::rt::Codec::new(
+        |v: &Ordering, out: &mut String| {
+            crate::rt::json_str(out, match v {
+                Ordering::Lt => "lt",
+                Ordering::Eq => "eq",
+                Ordering::Gt => "gt",
+            });
+        },
+        |j: &crate::rt::JsonValue, path: &str| -> Result<Ordering, crate::rt::DecodeError> {
+            Ok(match crate::rt::decode_enum(j, path, "Ordering", &["lt", "eq", "gt"])? {
+                0 => Ordering::Lt,
+                1 => Ordering::Eq,
+                _ => Ordering::Gt,
+            })
+        },
+    )
+}
+
+impl Ordering {
+    /// This value as JSON text (docs/design.md §3.5).
+    pub fn to_json(self) -> String {
+        ordering_codec().encode(&self)
+    }
+
+    /// A value from JSON text; the error names the JSON path of the first
+    /// malformed value.
+    pub fn from_json(text: &str) -> Result<Ordering, crate::rt::DecodeError> {
+        ordering_codec().decode(text)
+    }
+}
+
 /// Lean: `Ordering.isEq` (Init/Data/Ord/Basic.lean:103)
 pub fn ordering_is_eq(x: Ordering) -> bool {
     matches!(x, Ordering::Eq)

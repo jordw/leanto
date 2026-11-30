@@ -11,6 +11,45 @@ pub struct Order {
     pub paid: bool,
 }
 
+/// JSON codec of `Order` (Lean `Fixtures.Lib.Order`, docs/design.md §3.5).
+pub fn order_codec() -> crate::rt::Codec<Order> {
+    crate::rt::Codec::new(
+        |v: &Order, out: &mut String| {
+            out.push('{');
+            crate::rt::json_key(out, "id");
+            crate::rt::string_codec().encode_into(&v.id, out);
+            out.push(',');
+            crate::rt::json_key(out, "cents");
+            crate::rt::nat_codec().encode_into(&v.cents, out);
+            out.push(',');
+            crate::rt::json_key(out, "paid");
+            crate::rt::bool_codec().encode_into(&v.paid, out);
+            out.push('}');
+        },
+        |j: &crate::rt::JsonValue, path: &str| -> Result<Order, crate::rt::DecodeError> {
+            let o = crate::rt::decode_object(j, path, "a Order (an object)")?;
+            Ok(Order {
+                id: crate::rt::decode_field(o, path, "id", &crate::rt::string_codec())?,
+                cents: crate::rt::decode_field(o, path, "cents", &crate::rt::nat_codec())?,
+                paid: crate::rt::decode_field(o, path, "paid", &crate::rt::bool_codec())?,
+            })
+        },
+    )
+}
+
+impl Order {
+    /// This value as JSON text (docs/design.md §3.5).
+    pub fn to_json(&self) -> String {
+        order_codec().encode(self)
+    }
+
+    /// A value from JSON text; the error names the JSON path of the first
+    /// malformed value.
+    pub fn from_json(text: &str) -> Result<Order, crate::rt::DecodeError> {
+        order_codec().decode(text)
+    }
+}
+
 /// Lean: `Fixtures.Lib.unpaidTotal` (Fixtures/Lib.lean:13)
 pub fn unpaid_total(os: List<Order>) -> Nat {
     os.filter(|o2| !o2.paid).fold(Nat::from(0), |acc, o| acc + o.cents)

@@ -76,6 +76,460 @@ pub struct Config {
     pub timeout_pct: Nat,
 }
 
+/// JSON codec of `Ballot` (Lean `Examples.Paxos.Ballot`, docs/design.md §3.5).
+pub fn ballot_codec() -> crate::rt::Codec<Ballot> {
+    crate::rt::Codec::new(
+        |v: &Ballot, out: &mut String| {
+            out.push('{');
+            crate::rt::json_key(out, "round");
+            crate::rt::nat_codec().encode_into(&v.round, out);
+            out.push(',');
+            crate::rt::json_key(out, "node");
+            crate::rt::nat_codec().encode_into(&v.node, out);
+            out.push('}');
+        },
+        |j: &crate::rt::JsonValue, path: &str| -> Result<Ballot, crate::rt::DecodeError> {
+            let o = crate::rt::decode_object(j, path, "a Ballot (an object)")?;
+            Ok(Ballot {
+                round: crate::rt::decode_field(o, path, "round", &crate::rt::nat_codec())?,
+                node: crate::rt::decode_field(o, path, "node", &crate::rt::nat_codec())?,
+            })
+        },
+    )
+}
+
+impl Ballot {
+    /// This value as JSON text (docs/design.md §3.5).
+    pub fn to_json(&self) -> String {
+        ballot_codec().encode(self)
+    }
+
+    /// A value from JSON text; the error names the JSON path of the first
+    /// malformed value.
+    pub fn from_json(text: &str) -> Result<Ballot, crate::rt::DecodeError> {
+        ballot_codec().decode(text)
+    }
+}
+
+/// JSON codec of `Msg` (Lean `Examples.Paxos.Msg`, docs/design.md §3.5).
+pub fn msg_codec() -> crate::rt::Codec<Msg> {
+    crate::rt::Codec::new(
+        |v: &Msg, out: &mut String| {
+            match v {
+                Msg::Prepare { b } => {
+                    out.push_str("{\"tag\":");
+                    crate::rt::json_str(out, "prepare");
+                    out.push(',');
+                    crate::rt::json_key(out, "b");
+                    ballot_codec().encode_into(b, out);
+                    out.push('}');
+                }
+                Msg::Promise { b, accepted } => {
+                    out.push_str("{\"tag\":");
+                    crate::rt::json_str(out, "promise");
+                    out.push(',');
+                    crate::rt::json_key(out, "b");
+                    ballot_codec().encode_into(b, out);
+                    out.push(',');
+                    crate::rt::json_key(out, "accepted");
+                    crate::rt::option_codec(crate::rt::prod_codec(ballot_codec(), crate::rt::string_codec())).encode_into(accepted, out);
+                    out.push('}');
+                }
+                Msg::Nack { b, promised } => {
+                    out.push_str("{\"tag\":");
+                    crate::rt::json_str(out, "nack");
+                    out.push(',');
+                    crate::rt::json_key(out, "b");
+                    ballot_codec().encode_into(b, out);
+                    out.push(',');
+                    crate::rt::json_key(out, "promised");
+                    ballot_codec().encode_into(promised, out);
+                    out.push('}');
+                }
+                Msg::Accept { b, v } => {
+                    out.push_str("{\"tag\":");
+                    crate::rt::json_str(out, "accept");
+                    out.push(',');
+                    crate::rt::json_key(out, "b");
+                    ballot_codec().encode_into(b, out);
+                    out.push(',');
+                    crate::rt::json_key(out, "v");
+                    crate::rt::string_codec().encode_into(v, out);
+                    out.push('}');
+                }
+                Msg::Accepted { b } => {
+                    out.push_str("{\"tag\":");
+                    crate::rt::json_str(out, "accepted");
+                    out.push(',');
+                    crate::rt::json_key(out, "b");
+                    ballot_codec().encode_into(b, out);
+                    out.push('}');
+                }
+                Msg::Decided { v } => {
+                    out.push_str("{\"tag\":");
+                    crate::rt::json_str(out, "decided");
+                    out.push(',');
+                    crate::rt::json_key(out, "v");
+                    crate::rt::string_codec().encode_into(v, out);
+                    out.push('}');
+                }
+            }
+        },
+        |j: &crate::rt::JsonValue, path: &str| -> Result<Msg, crate::rt::DecodeError> {
+            let o = crate::rt::decode_object(j, path, "a Msg (an object with a \"tag\")")?;
+            Ok(match crate::rt::decode_tag(o, path, "Msg", &["prepare", "promise", "nack", "accept", "accepted", "decided"])? {
+                0 => Msg::Prepare {
+                    b: crate::rt::decode_field(o, path, "b", &ballot_codec())?,
+                },
+                1 => Msg::Promise {
+                    b: crate::rt::decode_field(o, path, "b", &ballot_codec())?,
+                    accepted: crate::rt::decode_field(o, path, "accepted", &crate::rt::option_codec(crate::rt::prod_codec(ballot_codec(), crate::rt::string_codec())))?,
+                },
+                2 => Msg::Nack {
+                    b: crate::rt::decode_field(o, path, "b", &ballot_codec())?,
+                    promised: crate::rt::decode_field(o, path, "promised", &ballot_codec())?,
+                },
+                3 => Msg::Accept {
+                    b: crate::rt::decode_field(o, path, "b", &ballot_codec())?,
+                    v: crate::rt::decode_field(o, path, "v", &crate::rt::string_codec())?,
+                },
+                4 => Msg::Accepted {
+                    b: crate::rt::decode_field(o, path, "b", &ballot_codec())?,
+                },
+                _ => Msg::Decided {
+                    v: crate::rt::decode_field(o, path, "v", &crate::rt::string_codec())?,
+                },
+            })
+        },
+    )
+}
+
+impl Msg {
+    /// This value as JSON text (docs/design.md §3.5).
+    pub fn to_json(&self) -> String {
+        msg_codec().encode(self)
+    }
+
+    /// A value from JSON text; the error names the JSON path of the first
+    /// malformed value.
+    pub fn from_json(text: &str) -> Result<Msg, crate::rt::DecodeError> {
+        msg_codec().decode(text)
+    }
+}
+
+/// JSON codec of `Packet` (Lean `Examples.Paxos.Packet`, docs/design.md §3.5).
+pub fn packet_codec() -> crate::rt::Codec<Packet> {
+    crate::rt::Codec::new(
+        |v: &Packet, out: &mut String| {
+            out.push('{');
+            crate::rt::json_key(out, "src");
+            crate::rt::nat_codec().encode_into(&v.src, out);
+            out.push(',');
+            crate::rt::json_key(out, "dst");
+            crate::rt::nat_codec().encode_into(&v.dst, out);
+            out.push(',');
+            crate::rt::json_key(out, "msg");
+            msg_codec().encode_into(&v.msg, out);
+            out.push('}');
+        },
+        |j: &crate::rt::JsonValue, path: &str| -> Result<Packet, crate::rt::DecodeError> {
+            let o = crate::rt::decode_object(j, path, "a Packet (an object)")?;
+            Ok(Packet {
+                src: crate::rt::decode_field(o, path, "src", &crate::rt::nat_codec())?,
+                dst: crate::rt::decode_field(o, path, "dst", &crate::rt::nat_codec())?,
+                msg: crate::rt::decode_field(o, path, "msg", &msg_codec())?,
+            })
+        },
+    )
+}
+
+impl Packet {
+    /// This value as JSON text (docs/design.md §3.5).
+    pub fn to_json(&self) -> String {
+        packet_codec().encode(self)
+    }
+
+    /// A value from JSON text; the error names the JSON path of the first
+    /// malformed value.
+    pub fn from_json(text: &str) -> Result<Packet, crate::rt::DecodeError> {
+        packet_codec().decode(text)
+    }
+}
+
+/// JSON codec of `Phase` (Lean `Examples.Paxos.Phase`, docs/design.md §3.5).
+pub fn phase_codec() -> crate::rt::Codec<Phase> {
+    crate::rt::Codec::new(
+        |v: &Phase, out: &mut String| {
+            match v {
+                Phase::Idle => {
+                    out.push_str("{\"tag\":");
+                    crate::rt::json_str(out, "idle");
+                    out.push('}');
+                }
+                Phase::Preparing => {
+                    out.push_str("{\"tag\":");
+                    crate::rt::json_str(out, "preparing");
+                    out.push('}');
+                }
+                Phase::Accepting { v } => {
+                    out.push_str("{\"tag\":");
+                    crate::rt::json_str(out, "accepting");
+                    out.push(',');
+                    crate::rt::json_key(out, "v");
+                    crate::rt::string_codec().encode_into(v, out);
+                    out.push('}');
+                }
+                Phase::Done => {
+                    out.push_str("{\"tag\":");
+                    crate::rt::json_str(out, "done");
+                    out.push('}');
+                }
+            }
+        },
+        |j: &crate::rt::JsonValue, path: &str| -> Result<Phase, crate::rt::DecodeError> {
+            let o = crate::rt::decode_object(j, path, "a Phase (an object with a \"tag\")")?;
+            Ok(match crate::rt::decode_tag(o, path, "Phase", &["idle", "preparing", "accepting", "done"])? {
+                0 => Phase::Idle,
+                1 => Phase::Preparing,
+                2 => Phase::Accepting {
+                    v: crate::rt::decode_field(o, path, "v", &crate::rt::string_codec())?,
+                },
+                _ => Phase::Done,
+            })
+        },
+    )
+}
+
+impl Phase {
+    /// This value as JSON text (docs/design.md §3.5).
+    pub fn to_json(&self) -> String {
+        phase_codec().encode(self)
+    }
+
+    /// A value from JSON text; the error names the JSON path of the first
+    /// malformed value.
+    pub fn from_json(text: &str) -> Result<Phase, crate::rt::DecodeError> {
+        phase_codec().decode(text)
+    }
+}
+
+/// JSON codec of `Node` (Lean `Examples.Paxos.Node`, docs/design.md §3.5).
+pub fn node_codec() -> crate::rt::Codec<Node> {
+    crate::rt::Codec::new(
+        |v: &Node, out: &mut String| {
+            out.push('{');
+            crate::rt::json_key(out, "id");
+            crate::rt::nat_codec().encode_into(&v.id, out);
+            out.push(',');
+            crate::rt::json_key(out, "peers");
+            crate::rt::list_codec(crate::rt::nat_codec()).encode_into(&v.peers, out);
+            out.push(',');
+            crate::rt::json_key(out, "promised");
+            crate::rt::option_codec(ballot_codec()).encode_into(&v.promised, out);
+            out.push(',');
+            crate::rt::json_key(out, "accepted");
+            crate::rt::option_codec(crate::rt::prod_codec(ballot_codec(), crate::rt::string_codec())).encode_into(&v.accepted, out);
+            out.push(',');
+            crate::rt::json_key(out, "ballot");
+            ballot_codec().encode_into(&v.ballot, out);
+            out.push(',');
+            crate::rt::json_key(out, "proposal");
+            crate::rt::option_codec(crate::rt::string_codec()).encode_into(&v.proposal, out);
+            out.push(',');
+            crate::rt::json_key(out, "phase");
+            phase_codec().encode_into(&v.phase, out);
+            out.push(',');
+            crate::rt::json_key(out, "promises");
+            crate::rt::list_codec(crate::rt::prod_codec(crate::rt::nat_codec(), crate::rt::option_codec(crate::rt::prod_codec(ballot_codec(), crate::rt::string_codec())))).encode_into(&v.promises, out);
+            out.push(',');
+            crate::rt::json_key(out, "acks");
+            crate::rt::list_codec(crate::rt::nat_codec()).encode_into(&v.acks, out);
+            out.push(',');
+            crate::rt::json_key(out, "maxRound");
+            crate::rt::nat_codec().encode_into(&v.max_round, out);
+            out.push(',');
+            crate::rt::json_key(out, "chosen");
+            crate::rt::option_codec(crate::rt::string_codec()).encode_into(&v.chosen, out);
+            out.push('}');
+        },
+        |j: &crate::rt::JsonValue, path: &str| -> Result<Node, crate::rt::DecodeError> {
+            let o = crate::rt::decode_object(j, path, "a Node (an object)")?;
+            Ok(Node {
+                id: crate::rt::decode_field(o, path, "id", &crate::rt::nat_codec())?,
+                peers: crate::rt::decode_field(o, path, "peers", &crate::rt::list_codec(crate::rt::nat_codec()))?,
+                promised: crate::rt::decode_field(o, path, "promised", &crate::rt::option_codec(ballot_codec()))?,
+                accepted: crate::rt::decode_field(o, path, "accepted", &crate::rt::option_codec(crate::rt::prod_codec(ballot_codec(), crate::rt::string_codec())))?,
+                ballot: crate::rt::decode_field(o, path, "ballot", &ballot_codec())?,
+                proposal: crate::rt::decode_field(o, path, "proposal", &crate::rt::option_codec(crate::rt::string_codec()))?,
+                phase: crate::rt::decode_field(o, path, "phase", &phase_codec())?,
+                promises: crate::rt::decode_field(o, path, "promises", &crate::rt::list_codec(crate::rt::prod_codec(crate::rt::nat_codec(), crate::rt::option_codec(crate::rt::prod_codec(ballot_codec(), crate::rt::string_codec())))))?,
+                acks: crate::rt::decode_field(o, path, "acks", &crate::rt::list_codec(crate::rt::nat_codec()))?,
+                max_round: crate::rt::decode_field(o, path, "maxRound", &crate::rt::nat_codec())?,
+                chosen: crate::rt::decode_field(o, path, "chosen", &crate::rt::option_codec(crate::rt::string_codec()))?,
+            })
+        },
+    )
+}
+
+impl Node {
+    /// This value as JSON text (docs/design.md §3.5).
+    pub fn to_json(&self) -> String {
+        node_codec().encode(self)
+    }
+
+    /// A value from JSON text; the error names the JSON path of the first
+    /// malformed value.
+    pub fn from_json(text: &str) -> Result<Node, crate::rt::DecodeError> {
+        node_codec().decode(text)
+    }
+}
+
+/// JSON codec of `Event` (Lean `Examples.Paxos.Event`, docs/design.md §3.5).
+pub fn event_codec() -> crate::rt::Codec<Event> {
+    crate::rt::Codec::new(
+        |v: &Event, out: &mut String| {
+            match v {
+                Event::Propose { v } => {
+                    out.push_str("{\"tag\":");
+                    crate::rt::json_str(out, "propose");
+                    out.push(',');
+                    crate::rt::json_key(out, "v");
+                    crate::rt::string_codec().encode_into(v, out);
+                    out.push('}');
+                }
+                Event::Timeout => {
+                    out.push_str("{\"tag\":");
+                    crate::rt::json_str(out, "timeout");
+                    out.push('}');
+                }
+                Event::Recv { p } => {
+                    out.push_str("{\"tag\":");
+                    crate::rt::json_str(out, "recv");
+                    out.push(',');
+                    crate::rt::json_key(out, "p");
+                    packet_codec().encode_into(p, out);
+                    out.push('}');
+                }
+            }
+        },
+        |j: &crate::rt::JsonValue, path: &str| -> Result<Event, crate::rt::DecodeError> {
+            let o = crate::rt::decode_object(j, path, "a Event (an object with a \"tag\")")?;
+            Ok(match crate::rt::decode_tag(o, path, "Event", &["propose", "timeout", "recv"])? {
+                0 => Event::Propose {
+                    v: crate::rt::decode_field(o, path, "v", &crate::rt::string_codec())?,
+                },
+                1 => Event::Timeout,
+                _ => Event::Recv {
+                    p: crate::rt::decode_field(o, path, "p", &packet_codec())?,
+                },
+            })
+        },
+    )
+}
+
+impl Event {
+    /// This value as JSON text (docs/design.md §3.5).
+    pub fn to_json(&self) -> String {
+        event_codec().encode(self)
+    }
+
+    /// A value from JSON text; the error names the JSON path of the first
+    /// malformed value.
+    pub fn from_json(text: &str) -> Result<Event, crate::rt::DecodeError> {
+        event_codec().decode(text)
+    }
+}
+
+/// JSON codec of `Cluster` (Lean `Examples.Paxos.Cluster`, docs/design.md §3.5).
+pub fn cluster_codec() -> crate::rt::Codec<Cluster> {
+    crate::rt::Codec::new(
+        |v: &Cluster, out: &mut String| {
+            out.push('{');
+            crate::rt::json_key(out, "nodes");
+            crate::rt::list_codec(node_codec()).encode_into(&v.nodes, out);
+            out.push(',');
+            crate::rt::json_key(out, "inflight");
+            crate::rt::list_codec(packet_codec()).encode_into(&v.inflight, out);
+            out.push(',');
+            crate::rt::json_key(out, "seed");
+            crate::rt::uint64_codec().encode_into(&v.seed, out);
+            out.push(',');
+            crate::rt::json_key(out, "steps");
+            crate::rt::nat_codec().encode_into(&v.steps, out);
+            out.push(',');
+            crate::rt::json_key(out, "delivered");
+            crate::rt::nat_codec().encode_into(&v.delivered, out);
+            out.push(',');
+            crate::rt::json_key(out, "dropped");
+            crate::rt::nat_codec().encode_into(&v.dropped, out);
+            out.push('}');
+        },
+        |j: &crate::rt::JsonValue, path: &str| -> Result<Cluster, crate::rt::DecodeError> {
+            let o = crate::rt::decode_object(j, path, "a Cluster (an object)")?;
+            Ok(Cluster {
+                nodes: crate::rt::decode_field(o, path, "nodes", &crate::rt::list_codec(node_codec()))?,
+                inflight: crate::rt::decode_field(o, path, "inflight", &crate::rt::list_codec(packet_codec()))?,
+                seed: crate::rt::decode_field(o, path, "seed", &crate::rt::uint64_codec())?,
+                steps: crate::rt::decode_field(o, path, "steps", &crate::rt::nat_codec())?,
+                delivered: crate::rt::decode_field(o, path, "delivered", &crate::rt::nat_codec())?,
+                dropped: crate::rt::decode_field(o, path, "dropped", &crate::rt::nat_codec())?,
+            })
+        },
+    )
+}
+
+impl Cluster {
+    /// This value as JSON text (docs/design.md §3.5).
+    pub fn to_json(&self) -> String {
+        cluster_codec().encode(self)
+    }
+
+    /// A value from JSON text; the error names the JSON path of the first
+    /// malformed value.
+    pub fn from_json(text: &str) -> Result<Cluster, crate::rt::DecodeError> {
+        cluster_codec().decode(text)
+    }
+}
+
+/// JSON codec of `Config` (Lean `Examples.Paxos.Config`, docs/design.md §3.5).
+pub fn config_codec() -> crate::rt::Codec<Config> {
+    crate::rt::Codec::new(
+        |v: &Config, out: &mut String| {
+            out.push('{');
+            crate::rt::json_key(out, "size");
+            crate::rt::nat_codec().encode_into(&v.size, out);
+            out.push(',');
+            crate::rt::json_key(out, "dropPct");
+            crate::rt::nat_codec().encode_into(&v.drop_pct, out);
+            out.push(',');
+            crate::rt::json_key(out, "timeoutPct");
+            crate::rt::nat_codec().encode_into(&v.timeout_pct, out);
+            out.push('}');
+        },
+        |j: &crate::rt::JsonValue, path: &str| -> Result<Config, crate::rt::DecodeError> {
+            let o = crate::rt::decode_object(j, path, "a Config (an object)")?;
+            Ok(Config {
+                size: crate::rt::decode_field(o, path, "size", &crate::rt::nat_codec())?,
+                drop_pct: crate::rt::decode_field(o, path, "dropPct", &crate::rt::nat_codec())?,
+                timeout_pct: crate::rt::decode_field(o, path, "timeoutPct", &crate::rt::nat_codec())?,
+            })
+        },
+    )
+}
+
+impl Config {
+    /// This value as JSON text (docs/design.md §3.5).
+    pub fn to_json(&self) -> String {
+        config_codec().encode(self)
+    }
+
+    /// A value from JSON text; the error names the JSON path of the first
+    /// malformed value.
+    pub fn from_json(text: &str) -> Result<Config, crate::rt::DecodeError> {
+        config_codec().decode(text)
+    }
+}
+
 /// Lean: `Examples.Paxos.instInhabitedBallot.default`
 pub fn inst_inhabited_ballot_default() -> Ballot {
     Ballot { round: Nat::from(0), node: Nat::from(0) }

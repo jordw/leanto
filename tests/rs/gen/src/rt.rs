@@ -1497,3 +1497,804 @@ pub fn div_i53(a: i64, b: i64) -> i64 {
 pub fn mod_i53(a: i64, b: i64) -> i64 {
     if b == 0 { a } else { a.rem_euclid(b) }
 }
+
+// ---------------------------------------------------------------------------
+// JSON codecs (docs/design.md §3.5): the encoding of the TypeScript codecs and
+// of Lean's `Leanto.EncodeJson`, character for character. Generated code has a
+// `<type>_codec()` per type (taking its parameters' codecs if generic); hosts
+// call `encode`/`decode` on it, or `to_json`/`from_json` on a value. No
+// dependency: the parser below is enough for this encoding.
+
+/// A parsed JSON value. Strings keep their UTF-16 units, so that a lone
+/// surrogate (`"\ud800"`) can be reported as such rather than lost.
+#[derive(Clone, Debug, PartialEq)]
+pub enum JsonValue {
+    Null,
+    Bool(bool),
+    /// The number as written.
+    Number(String),
+    Str(Vec<u16>),
+    Array(Vec<JsonValue>),
+    /// Members in order; a repeated key's last value wins, as in `JSON.parse`.
+    Object(Vec<(String, JsonValue)>),
+}
+
+/// Malformed JSON given to a decoder: the JSON path of the first malformed
+/// value (`$.items[2].qty`) and what was wrong with it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DecodeError {
+    pub path: String,
+    pub message: String,
+}
+
+impl fmt::Display for DecodeError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}: {}", self.path, self.message)
+    }
+}
+
+impl std::error::Error for DecodeError {}
+
+fn decode_error<T>(path: &str, message: String) -> Result<T, DecodeError> {
+    Err(DecodeError { path: path.to_string(), message })
+}
+
+/// Parse JSON text.
+pub fn parse_json(text: &str) -> Result<JsonValue, DecodeError> {
+    let mut p = JsonParser { s: text.as_bytes(), i: 0 };
+    p.ws();
+    let v = p.value()?;
+    p.ws();
+    if p.i != p.s.len() {
+        return p.fail("trailing input");
+    }
+    Ok(v)
+}
+
+struct JsonParser<'a> {
+    s: &'a [u8],
+    i: usize,
+}
+
+impl JsonParser<'_> {
+    fn fail<T>(&self, what: &str) -> Result<T, DecodeError> {
+        decode_error("$", format!("not JSON: {what} at byte {}", self.i))
+    }
+
+    fn ws(&mut self) {
+        while self.i < self.s.len() && matches!(self.s[self.i], b' ' | b'\t' | b'\n' | b'\r') {
+            self.i += 1;
+        }
+    }
+
+    fn lit(&mut self, word: &str, v: JsonValue) -> Result<JsonValue, DecodeError> {
+        if self.s[self.i..].starts_with(word.as_bytes()) {
+            self.i += word.len();
+            Ok(v)
+        } else {
+            self.fail("unexpected character")
+        }
+    }
+
+    fn value(&mut self) -> Result<JsonValue, DecodeError> {
+        match self.s.get(self.i) {
+            None => self.fail("unexpected end"),
+            Some(b'n') => self.lit("null", JsonValue::Null),
+            Some(b't') => self.lit("true", JsonValue::Bool(true)),
+            Some(b'f') => self.lit("false", JsonValue::Bool(false)),
+            Some(b'"') => Ok(JsonValue::Str(self.string()?)),
+            Some(b'[') => {
+                self.i += 1;
+                let mut xs = Vec::new();
+                self.ws();
+                if self.s.get(self.i) == Some(&b']') {
+                    self.i += 1;
+                    return Ok(JsonValue::Array(xs));
+                }
+                loop {
+                    self.ws();
+                    xs.push(self.value()?);
+                    self.ws();
+                    match self.s.get(self.i) {
+                        Some(b',') => self.i += 1,
+                        Some(b']') => {
+                            self.i += 1;
+                            return Ok(JsonValue::Array(xs));
+                        }
+                        _ => return self.fail("expected , or ]"),
+                    }
+                }
+            }
+            Some(b'{') => {
+                self.i += 1;
+                let mut kvs = Vec::new();
+                self.ws();
+                if self.s.get(self.i) == Some(&b'}') {
+                    self.i += 1;
+                    return Ok(JsonValue::Object(kvs));
+                }
+                loop {
+                    self.ws();
+                    if self.s.get(self.i) != Some(&b'"') {
+                        return self.fail("expected a key");
+                    }
+                    let k = String::from_utf16_lossy(&self.string()?);
+                    self.ws();
+                    if self.s.get(self.i) != Some(&b':') {
+                        return self.fail("expected :");
+                    }
+                    self.i += 1;
+                    self.ws();
+                    kvs.push((k, self.value()?));
+                    self.ws();
+                    match self.s.get(self.i) {
+                        Some(b',') => self.i += 1,
+                        Some(b'}') => {
+                            self.i += 1;
+                            return Ok(JsonValue::Object(kvs));
+                        }
+                        _ => return self.fail("expected , or }"),
+                    }
+                }
+            }
+            Some(_) => self.number(),
+        }
+    }
+
+    fn digits(&mut self) -> usize {
+        let start = self.i;
+        while self.i < self.s.len() && self.s[self.i].is_ascii_digit() {
+            self.i += 1;
+        }
+        self.i - start
+    }
+
+    fn number(&mut self) -> Result<JsonValue, DecodeError> {
+        let start = self.i;
+        if self.s.get(self.i) == Some(&b'-') {
+            self.i += 1;
+        }
+        match self.s.get(self.i) {
+            Some(b'0') => self.i += 1,
+            Some(b'1'..=b'9') => {
+                self.digits();
+            }
+            _ => return self.fail("unexpected character"),
+        }
+        if self.s.get(self.i) == Some(&b'.') {
+            self.i += 1;
+            if self.digits() == 0 {
+                return self.fail("expected a digit");
+            }
+        }
+        if matches!(self.s.get(self.i), Some(b'e' | b'E')) {
+            self.i += 1;
+            if matches!(self.s.get(self.i), Some(b'+' | b'-')) {
+                self.i += 1;
+            }
+            if self.digits() == 0 {
+                return self.fail("expected a digit");
+            }
+        }
+        let raw = std::str::from_utf8(&self.s[start..self.i]).unwrap_or("0");
+        Ok(JsonValue::Number(raw.to_string()))
+    }
+
+    fn hex4(&mut self) -> Result<u16, DecodeError> {
+        let h = self.s.get(self.i..self.i + 4).and_then(|b| std::str::from_utf8(b).ok());
+        match h.and_then(|h| u16::from_str_radix(h, 16).ok()) {
+            Some(u) => {
+                self.i += 4;
+                Ok(u)
+            }
+            None => self.fail("bad \\u escape"),
+        }
+    }
+
+    fn string(&mut self) -> Result<Vec<u16>, DecodeError> {
+        self.i += 1;
+        let mut units = Vec::new();
+        loop {
+            match self.s.get(self.i) {
+                None => return self.fail("unterminated string"),
+                Some(b'"') => {
+                    self.i += 1;
+                    return Ok(units);
+                }
+                Some(b'\\') => {
+                    self.i += 1;
+                    let c = match self.s.get(self.i) {
+                        Some(b'"') => b'"' as u16,
+                        Some(b'\\') => b'\\' as u16,
+                        Some(b'/') => b'/' as u16,
+                        Some(b'b') => 8,
+                        Some(b'f') => 12,
+                        Some(b'n') => b'\n' as u16,
+                        Some(b'r') => b'\r' as u16,
+                        Some(b't') => b'\t' as u16,
+                        Some(b'u') => {
+                            self.i += 1;
+                            units.push(self.hex4()?);
+                            continue;
+                        }
+                        _ => return self.fail("bad escape"),
+                    };
+                    self.i += 1;
+                    units.push(c);
+                }
+                Some(&b) if b < 0x20 => return self.fail("control character in a string"),
+                Some(_) => {
+                    // one UTF-8 character (the input is a `&str`), as UTF-16 units
+                    let rest = std::str::from_utf8(&self.s[self.i..]).unwrap_or("");
+                    let Some(ch) = rest.chars().next() else { return self.fail("invalid UTF-8") };
+                    let mut buf = [0u16; 2];
+                    units.extend_from_slice(ch.encode_utf16(&mut buf));
+                    self.i += ch.len_utf8();
+                }
+            }
+        }
+    }
+}
+
+fn json_char(out: &mut String, c: char) {
+    match c {
+        '"' => out.push_str("\\\""),
+        '\\' => out.push_str("\\\\"),
+        '\n' => out.push_str("\\n"),
+        '\r' => out.push_str("\\r"),
+        '\t' => out.push_str("\\t"),
+        '\u{8}' => out.push_str("\\b"),
+        '\u{c}' => out.push_str("\\f"),
+        c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+        c => out.push(c),
+    }
+}
+
+/// A JSON string literal of UTF-16 units, escaped as `JSON.stringify` and
+/// Lean's `EncodeJson.str` escape it (a lone surrogate as `\udxxx`).
+fn json_units(out: &mut String, units: &[u16]) {
+    out.push('"');
+    for r in char::decode_utf16(units.iter().copied()) {
+        match r {
+            Ok(c) => json_char(out, c),
+            Err(e) => out.push_str(&format!("\\u{:04x}", e.unpaired_surrogate())),
+        }
+    }
+    out.push('"');
+}
+
+/// A JSON string literal, escaped as `JSON.stringify` escapes it.
+pub fn json_str(out: &mut String, s: &str) {
+    out.push('"');
+    for c in s.chars() {
+        json_char(out, c);
+    }
+    out.push('"');
+}
+
+/// `"key":`, starting an object member.
+pub fn json_key(out: &mut String, k: &str) {
+    json_str(out, k);
+    out.push(':');
+}
+
+/// How a decoder's error names a JSON value (as the TypeScript codecs do).
+fn describe(j: Option<&JsonValue>) -> String {
+    match j {
+        None => "nothing".to_string(),
+        Some(JsonValue::Null) => "null".to_string(),
+        Some(JsonValue::Bool(b)) => format!("the boolean {b}"),
+        Some(JsonValue::Number(n)) => {
+            // as JavaScript's `String(number)` writes it
+            let x: f64 = n.parse().unwrap_or(f64::NAN);
+            let a = x.abs();
+            if x.is_infinite() {
+                format!("the number {}Infinity", if x < 0.0 { "-" } else { "" })
+            } else if a >= 1e21 || (a < 1e-6 && a != 0.0) {
+                let e = format!("{x:e}");
+                format!("the number {}", if e.contains("e-") { e } else { e.replace('e', "e+") })
+            } else if x.fract() == 0.0 {
+                format!("the number {}", x as i64)
+            } else {
+                format!("the number {x}")
+            }
+        }
+        Some(JsonValue::Str(u)) => {
+            let mut s = String::from("the string ");
+            if u.len() > 40 {
+                let mut cut = u[..40].to_vec();
+                cut.extend("…".encode_utf16());
+                json_units(&mut s, &cut);
+            } else {
+                json_units(&mut s, u);
+            }
+            s
+        }
+        Some(JsonValue::Array(_)) => "an array".to_string(),
+        Some(JsonValue::Object(_)) => "an object".to_string(),
+    }
+}
+
+fn expected<T>(path: &str, what: &str, j: Option<&JsonValue>) -> Result<T, DecodeError> {
+    decode_error(path, format!("expected {what}, got {}", describe(j)))
+}
+
+/// `path` extended by an object key.
+pub fn key_path(path: &str, key: &str) -> String {
+    let mut cs = key.chars();
+    let ident = cs.next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_' || c == '$')
+        && cs.all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '$');
+    if ident {
+        format!("{path}.{key}")
+    } else {
+        let mut s = format!("{path}[");
+        json_str(&mut s, key);
+        s.push(']');
+        s
+    }
+}
+
+type Encoder<T> = Arc<dyn Fn(&T, &mut String)>;
+type Decoder<T> = Arc<dyn Fn(&JsonValue, &str) -> Result<T, DecodeError>>;
+
+/// Encodes values of `T` as JSON text and decodes them back, validating.
+pub struct Codec<T> {
+    enc: Encoder<T>,
+    dec: Decoder<T>,
+    /// Whether the encoding can be `null` (`Unit`, `Option`): an `Option` of
+    /// such a type boxes `some` as `{"some": ...}`.
+    nullable: bool,
+}
+
+impl<T> Clone for Codec<T> {
+    fn clone(&self) -> Codec<T> {
+        Codec { enc: self.enc.clone(), dec: self.dec.clone(), nullable: self.nullable }
+    }
+}
+
+impl<T: 'static> Codec<T> {
+    pub fn new(
+        enc: impl Fn(&T, &mut String) + 'static,
+        dec: impl Fn(&JsonValue, &str) -> Result<T, DecodeError> + 'static,
+    ) -> Codec<T> {
+        Codec { enc: Arc::new(enc), dec: Arc::new(dec), nullable: false }
+    }
+
+    fn with_nullable(mut self) -> Codec<T> {
+        self.nullable = true;
+        self
+    }
+
+    /// `v` as JSON text.
+    pub fn encode(&self, v: &T) -> String {
+        let mut out = String::new();
+        (self.enc)(v, &mut out);
+        out
+    }
+
+    /// `v` as JSON, appended to `out`.
+    pub fn encode_into(&self, v: &T, out: &mut String) {
+        (self.enc)(v, out)
+    }
+
+    /// A value from JSON text; the error names the JSON path of the first
+    /// malformed value.
+    pub fn decode(&self, text: &str) -> Result<T, DecodeError> {
+        (self.dec)(&parse_json(text)?, "$")
+    }
+
+    /// A value from parsed JSON at `path` (`$` for a whole document).
+    pub fn decode_value(&self, j: &JsonValue, path: &str) -> Result<T, DecodeError> {
+        (self.dec)(j, path)
+    }
+}
+
+/// A string of decimal digits without leading zeros (and an optional `-`
+/// when `signed`, never `-0`), as text.
+fn decode_digits(j: &JsonValue, path: &str, what: &str, signed: bool) -> Result<String, DecodeError> {
+    if let JsonValue::Str(u) = j {
+        if let Ok(s) = String::from_utf16(u) {
+            let d = if signed { s.strip_prefix('-').unwrap_or(&s) } else { &s };
+            let canonical = d == "0" || (!d.is_empty() && !d.starts_with('0') && d.bytes().all(|b| b.is_ascii_digit()));
+            if canonical && s != "-0" {
+                return Ok(s);
+            }
+        }
+    }
+    expected(path, &format!("{what} as a string of decimal digits"), Some(j))
+}
+
+/// `Nat`: a string of decimal digits, `"0"` or without leading zeros.
+#[cfg(feature = "bigint")]
+pub fn nat_codec() -> Codec<Nat> {
+    Codec::new(
+        |v: &Nat, out: &mut String| json_str(out, &v.to_string()),
+        |j: &JsonValue, path: &str| {
+            let s = decode_digits(j, path, "a Nat", false)?;
+            Ok(s.parse().unwrap_or_default())
+        },
+    )
+}
+
+/// `Int`: a string of decimal digits with an optional `-` (never `"-0"`).
+#[cfg(feature = "bigint")]
+pub fn int_codec() -> Codec<Int> {
+    Codec::new(
+        |v: &Int, out: &mut String| json_str(out, &v.to_string()),
+        |j: &JsonValue, path: &str| {
+            let s = decode_digits(j, path, "an Int", true)?;
+            Ok(s.parse().unwrap_or_default())
+        },
+    )
+}
+
+fn uint_codec<T: TryFrom<u64> + Into<u64> + Copy + 'static>(bits: u32) -> Codec<T> {
+    Codec::new(
+        |v: &T, out: &mut String| json_str(out, &(*v).into().to_string()),
+        move |j: &JsonValue, path: &str| {
+            let s = decode_digits(j, path, &format!("a UInt{bits}"), false)?;
+            match s.parse::<u64>().ok().and_then(|n| T::try_from(n).ok()) {
+                Some(n) => Ok(n),
+                None => decode_error(path, format!("{s} is out of range for UInt{bits}")),
+            }
+        },
+    )
+}
+
+/// `UInt8`: like `Nat`, below 2^8.
+pub fn uint8_codec() -> Codec<u8> {
+    uint_codec(8)
+}
+
+/// `UInt16`: like `Nat`, below 2^16.
+pub fn uint16_codec() -> Codec<u16> {
+    uint_codec(16)
+}
+
+/// `UInt32`: like `Nat`, below 2^32.
+pub fn uint32_codec() -> Codec<u32> {
+    uint_codec(32)
+}
+
+/// `UInt64`: like `Nat`, below 2^64.
+pub fn uint64_codec() -> Codec<u64> {
+    uint_codec(64)
+}
+
+/// A JSON number that is a whole number of magnitude at most 2^53 - 1.
+fn safe_integer(j: &JsonValue) -> Option<i64> {
+    let JsonValue::Number(n) = j else { return None };
+    let x: f64 = n.parse().ok()?;
+    if x.fract() == 0.0 && x.abs() <= MAX53 as f64 { Some(x as i64) } else { None }
+}
+
+/// `Nat53`: a JSON number.
+pub fn n53_codec() -> Codec<u64> {
+    Codec::new(
+        |v: &u64, out: &mut String| out.push_str(&v.to_string()),
+        |j: &JsonValue, path: &str| match safe_integer(j) {
+            Some(n) if n >= 0 => Ok(n as u64),
+            _ => expected(path, "a Nat53 (a whole number from 0 to 2^53 - 1)", Some(j)),
+        },
+    )
+}
+
+/// `Int53`: a JSON number.
+pub fn i53_codec() -> Codec<i64> {
+    Codec::new(
+        |v: &i64, out: &mut String| out.push_str(&v.to_string()),
+        |j: &JsonValue, path: &str| match safe_integer(j) {
+            Some(n) => Ok(n),
+            None => expected(path, "an Int53 (a whole number of magnitude below 2^53)", Some(j)),
+        },
+    )
+}
+
+pub fn bool_codec() -> Codec<bool> {
+    Codec::new(
+        |v: &bool, out: &mut String| out.push_str(if *v { "true" } else { "false" }),
+        |j: &JsonValue, path: &str| match j {
+            JsonValue::Bool(b) => Ok(*b),
+            _ => expected(path, "a boolean", Some(j)),
+        },
+    )
+}
+
+/// Lean strings are Unicode scalar values: a lone surrogate is rejected.
+pub fn string_codec() -> Codec<String> {
+    Codec::new(
+        |v: &String, out: &mut String| json_str(out, v),
+        |j: &JsonValue, path: &str| match j {
+            JsonValue::Str(u) => match String::from_utf16(u) {
+                Ok(s) => Ok(s),
+                Err(_) => decode_error(path, "a string with a lone surrogate is not a Lean String".to_string()),
+            },
+            _ => expected(path, "a string", Some(j)),
+        },
+    )
+}
+
+/// `Char`: a string of exactly one code point (not a surrogate).
+pub fn char_codec() -> Codec<char> {
+    Codec::new(
+        |v: &char, out: &mut String| {
+            out.push('"');
+            json_char(out, *v);
+            out.push('"');
+        },
+        |j: &JsonValue, path: &str| {
+            if let JsonValue::Str(u) = j {
+                let mut cs = char::decode_utf16(u.iter().copied());
+                if let (Some(Ok(c)), None) = (cs.next(), cs.next()) {
+                    return Ok(c);
+                }
+            }
+            expected(path, "a Char (a string of one code point)", Some(j))
+        },
+    )
+}
+
+/// `Unit`: `null`.
+pub fn unit_codec() -> Codec<()> {
+    Codec::new(
+        |_: &(), out: &mut String| out.push_str("null"),
+        |j: &JsonValue, path: &str| match j {
+            JsonValue::Null => Ok(()),
+            _ => expected(path, "null (Unit)", Some(j)),
+        },
+    )
+    .with_nullable()
+}
+
+/// `List α` / `Array α`: a JSON array.
+pub fn list_codec<A: 'static>(a: Codec<A>) -> Codec<List<A>> {
+    let d = a.clone();
+    Codec::new(
+        move |v: &List<A>, out: &mut String| {
+            out.push('[');
+            for (i, x) in v.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                a.encode_into(x, out);
+            }
+            out.push(']');
+        },
+        move |j: &JsonValue, path: &str| match j {
+            JsonValue::Array(xs) => xs
+                .iter()
+                .enumerate()
+                .map(|(i, x)| d.decode_value(x, &format!("{path}[{i}]")))
+                .collect(),
+            _ => expected(path, "an array", Some(j)),
+        },
+    )
+}
+
+/// The value of member `key` of object members `o`, if any (the last one).
+fn member_of<'a>(o: &'a [(String, JsonValue)], key: &str) -> Option<&'a JsonValue> {
+    o.iter().rev().find(|(k, _)| k == key).map(|(_, v)| v)
+}
+
+/// `Option α`: `null` for `none`; `some v` is `v`, or `{"some": v}` when `v`'s
+/// own encoding can be `null` (`Option (Option α)`, `Option Unit`).
+pub fn option_codec<A: 'static>(a: Codec<A>) -> Codec<Option<A>> {
+    let boxed = a.nullable;
+    let d = a.clone();
+    Codec::new(
+        move |v: &Option<A>, out: &mut String| match v {
+            None => out.push_str("null"),
+            Some(x) if boxed => {
+                out.push('{');
+                json_key(out, "some");
+                a.encode_into(x, out);
+                out.push('}');
+            }
+            Some(x) => a.encode_into(x, out),
+        },
+        move |j: &JsonValue, path: &str| match j {
+            JsonValue::Null => Ok(None),
+            _ if boxed => {
+                let o = decode_object(j, path, "null or {\"some\": ...}")?;
+                decode_field(o, path, "some", &d).map(Some)
+            }
+            _ => d.decode_value(j, path).map(Some),
+        },
+    )
+    .with_nullable()
+}
+
+/// `Except ε α`: `{"ok": v}` or `{"error": e}`.
+pub fn except_codec<E: 'static, A: 'static>(e: Codec<E>, a: Codec<A>) -> Codec<Result<A, E>> {
+    let (de, da) = (e.clone(), a.clone());
+    Codec::new(
+        move |v: &Result<A, E>, out: &mut String| {
+            out.push('{');
+            match v {
+                Ok(x) => {
+                    json_key(out, "ok");
+                    a.encode_into(x, out);
+                }
+                Err(x) => {
+                    json_key(out, "error");
+                    e.encode_into(x, out);
+                }
+            }
+            out.push('}');
+        },
+        move |j: &JsonValue, path: &str| {
+            let what = "{\"ok\": ...} or {\"error\": ...}";
+            let o = decode_object(j, path, what)?;
+            if let Some(x) = member_of(o, "ok") {
+                return da.decode_value(x, &key_path(path, "ok")).map(Ok);
+            }
+            if let Some(x) = member_of(o, "error") {
+                return de.decode_value(x, &key_path(path, "error")).map(Err);
+            }
+            expected(path, what, Some(j))
+        },
+    )
+}
+
+/// `α × β`: a 2-element array.
+pub fn prod_codec<A: 'static, B: 'static>(a: Codec<A>, b: Codec<B>) -> Codec<(A, B)> {
+    let (da, db) = (a.clone(), b.clone());
+    Codec::new(
+        move |v: &(A, B), out: &mut String| {
+            out.push('[');
+            a.encode_into(&v.0, out);
+            out.push(',');
+            b.encode_into(&v.1, out);
+            out.push(']');
+        },
+        move |j: &JsonValue, path: &str| match j {
+            JsonValue::Array(xs) if xs.len() == 2 => Ok((
+                da.decode_value(&xs[0], &format!("{path}[0]"))?,
+                db.decode_value(&xs[1], &format!("{path}[1]"))?,
+            )),
+            _ => expected(path, "a pair (an array of 2 elements)", Some(j)),
+        },
+    )
+}
+
+/// `Std.HashMap κ ν`: an array of `[key, value]` pairs, sorted by the JSON text
+/// of the key (code point order), so equal maps give equal text. Duplicate
+/// keys are rejected.
+pub fn map_codec<K: Ord + 'static, V: 'static>(k: Codec<K>, v: Codec<V>) -> Codec<Map<K, V>> {
+    let (dk, dv) = (k.clone(), v.clone());
+    Codec::new(
+        move |m: &Map<K, V>, out: &mut String| {
+            let mut es: Vec<(String, String)> = m.iter().map(|(x, y)| (k.encode(x), v.encode(y))).collect();
+            es.sort();
+            out.push('[');
+            for (i, (x, y)) in es.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                out.push('[');
+                out.push_str(x);
+                out.push(',');
+                out.push_str(y);
+                out.push(']');
+            }
+            out.push(']');
+        },
+        move |j: &JsonValue, path: &str| {
+            let JsonValue::Array(es) = j else {
+                return expected(path, "an array of [key, value] pairs", Some(j));
+            };
+            let mut kvs = Vec::with_capacity(es.len());
+            for (i, e) in es.iter().enumerate() {
+                let p = format!("{path}[{i}]");
+                match e {
+                    JsonValue::Array(kv) if kv.len() == 2 => kvs.push((
+                        dk.decode_value(&kv[0], &format!("{p}[0]"))?,
+                        dv.decode_value(&kv[1], &format!("{p}[1]"))?,
+                    )),
+                    _ => return expected(&p, "a [key, value] pair", Some(e)),
+                }
+            }
+            let n = kvs.len();
+            let m: Map<K, V> = kvs.into_iter().collect();
+            if m.len() != n {
+                return decode_error(path, "duplicate key in a map".to_string());
+            }
+            Ok(m)
+        },
+    )
+}
+
+/// `Std.HashSet α` (a map to `()`): an array of the elements, sorted by their
+/// JSON text. Duplicates are rejected.
+pub fn set_codec<K: Ord + 'static>(k: Codec<K>) -> Codec<Map<K, ()>> {
+    let dk = k.clone();
+    Codec::new(
+        move |m: &Map<K, ()>, out: &mut String| {
+            let mut es: Vec<String> = m.keys().map(|x| k.encode(x)).collect();
+            es.sort();
+            out.push('[');
+            out.push_str(&es.join(","));
+            out.push(']');
+        },
+        move |j: &JsonValue, path: &str| {
+            let JsonValue::Array(es) = j else {
+                return expected(path, "an array (a set)", Some(j));
+            };
+            let mut xs = Vec::with_capacity(es.len());
+            for (i, e) in es.iter().enumerate() {
+                xs.push((dk.decode_value(e, &format!("{path}[{i}]"))?, ()));
+            }
+            let n = xs.len();
+            let m: Map<K, ()> = xs.into_iter().collect();
+            if m.len() != n {
+                return decode_error(path, "duplicate element in a set".to_string());
+            }
+            Ok(m)
+        },
+    )
+}
+
+/// A `Box`ed field (a type that holds itself): the codec of the boxed type.
+#[allow(clippy::borrowed_box)]
+pub fn box_codec<A: 'static>(a: Codec<A>) -> Codec<Box<A>> {
+    let d = a.clone();
+    let nullable = a.nullable;
+    let c = Codec::new(
+        move |v: &Box<A>, out: &mut String| a.encode_into(v, out),
+        move |j: &JsonValue, path: &str| d.decode_value(j, path).map(Box::new),
+    );
+    if nullable { c.with_nullable() } else { c }
+}
+
+// Helpers for the generated codecs of structures and unions.
+
+/// `j` as a JSON object: its members.
+pub fn decode_object<'a>(j: &'a JsonValue, path: &str, what: &str) -> Result<&'a [(String, JsonValue)], DecodeError> {
+    match j {
+        JsonValue::Object(o) => Ok(o),
+        _ => expected(path, what, Some(j)),
+    }
+}
+
+/// Member `key` of object `o` (at `path`), decoded; a missing member is an
+/// error. Members the type does not have are ignored.
+pub fn decode_field<T: 'static>(o: &[(String, JsonValue)], path: &str, key: &str, c: &Codec<T>) -> Result<T, DecodeError> {
+    match member_of(o, key) {
+        Some(v) => c.decode_value(v, &key_path(path, key)),
+        None => decode_error(path, format!("missing field \"{key}\"")),
+    }
+}
+
+fn constructors(ty: &str, tags: &[&str]) -> String {
+    let names: Vec<String> = tags
+        .iter()
+        .map(|t| {
+            let mut s = String::new();
+            json_str(&mut s, t);
+            s
+        })
+        .collect();
+    format!("a constructor of {ty} ({})", names.join(", "))
+}
+
+/// The `"tag"` of a union value: the index of one of `tags`.
+pub fn decode_tag(o: &[(String, JsonValue)], path: &str, ty: &str, tags: &[&str]) -> Result<usize, DecodeError> {
+    let t = member_of(o, "tag");
+    if let Some(JsonValue::Str(u)) = t {
+        if let Some(i) = tags.iter().position(|x| x.encode_utf16().eq(u.iter().copied())) {
+            return Ok(i);
+        }
+    }
+    expected(&key_path(path, "tag"), &constructors(ty, tags), t)
+}
+
+/// A value of an enum-like inductive: the index of one of the constructor
+/// names `tags`.
+pub fn decode_enum(j: &JsonValue, path: &str, ty: &str, tags: &[&str]) -> Result<usize, DecodeError> {
+    if let JsonValue::Str(u) = j {
+        if let Some(i) = tags.iter().position(|x| x.encode_utf16().eq(u.iter().copied())) {
+            return Ok(i);
+        }
+    }
+    expected(path, &constructors(ty, tags), Some(j))
+}

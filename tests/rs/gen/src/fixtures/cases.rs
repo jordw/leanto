@@ -32,6 +32,117 @@ pub struct Result_ {
     pub paid: bool,
 }
 
+/// JSON codec of `Mode` (Lean `Fixtures.Cases.Mode`, docs/design.md §3.5).
+pub fn mode_codec() -> crate::rt::Codec<Mode> {
+    crate::rt::Codec::new(
+        |v: &Mode, out: &mut String| {
+            crate::rt::json_str(out, match v {
+                Mode::A => "a",
+                Mode::B => "b",
+            });
+        },
+        |j: &crate::rt::JsonValue, path: &str| -> Result<Mode, crate::rt::DecodeError> {
+            Ok(match crate::rt::decode_enum(j, path, "Mode", &["a", "b"])? {
+                0 => Mode::A,
+                _ => Mode::B,
+            })
+        },
+    )
+}
+
+impl Mode {
+    /// This value as JSON text (docs/design.md §3.5).
+    pub fn to_json(self) -> String {
+        mode_codec().encode(&self)
+    }
+
+    /// A value from JSON text; the error names the JSON path of the first
+    /// malformed value.
+    pub fn from_json(text: &str) -> Result<Mode, crate::rt::DecodeError> {
+        mode_codec().decode(text)
+    }
+}
+
+/// JSON codec of `Action` (Lean `Fixtures.Cases.Action`, docs/design.md §3.5).
+pub fn action_codec() -> crate::rt::Codec<Action> {
+    crate::rt::Codec::new(
+        |v: &Action, out: &mut String| {
+            crate::rt::json_str(out, match v {
+                Action::Stop => "stop",
+                Action::Wake => "wake",
+                Action::Move => "move",
+                Action::Close => "close",
+                Action::Pause => "pause",
+            });
+        },
+        |j: &crate::rt::JsonValue, path: &str| -> Result<Action, crate::rt::DecodeError> {
+            Ok(match crate::rt::decode_enum(j, path, "Action", &["stop", "wake", "move", "close", "pause"])? {
+                0 => Action::Stop,
+                1 => Action::Wake,
+                2 => Action::Move,
+                3 => Action::Close,
+                _ => Action::Pause,
+            })
+        },
+    )
+}
+
+impl Action {
+    /// This value as JSON text (docs/design.md §3.5).
+    pub fn to_json(self) -> String {
+        action_codec().encode(&self)
+    }
+
+    /// A value from JSON text; the error names the JSON path of the first
+    /// malformed value.
+    pub fn from_json(text: &str) -> Result<Action, crate::rt::DecodeError> {
+        action_codec().decode(text)
+    }
+}
+
+/// JSON codec of `Result_` (Lean `Fixtures.Cases.Result`, docs/design.md §3.5).
+pub fn result_codec() -> crate::rt::Codec<Result_> {
+    crate::rt::Codec::new(
+        |v: &Result_, out: &mut String| {
+            out.push('{');
+            crate::rt::json_key(out, "d");
+            crate::rt::int_codec().encode_into(&v.d, out);
+            out.push(',');
+            crate::rt::json_key(out, "total");
+            crate::rt::int_codec().encode_into(&v.total, out);
+            out.push(',');
+            crate::rt::json_key(out, "due");
+            crate::rt::nat_codec().encode_into(&v.due, out);
+            out.push(',');
+            crate::rt::json_key(out, "paid");
+            crate::rt::bool_codec().encode_into(&v.paid, out);
+            out.push('}');
+        },
+        |j: &crate::rt::JsonValue, path: &str| -> Result<Result_, crate::rt::DecodeError> {
+            let o = crate::rt::decode_object(j, path, "a Result (an object)")?;
+            Ok(Result_ {
+                d: crate::rt::decode_field(o, path, "d", &crate::rt::int_codec())?,
+                total: crate::rt::decode_field(o, path, "total", &crate::rt::int_codec())?,
+                due: crate::rt::decode_field(o, path, "due", &crate::rt::nat_codec())?,
+                paid: crate::rt::decode_field(o, path, "paid", &crate::rt::bool_codec())?,
+            })
+        },
+    )
+}
+
+impl Result_ {
+    /// This value as JSON text (docs/design.md §3.5).
+    pub fn to_json(&self) -> String {
+        result_codec().encode(self)
+    }
+
+    /// A value from JSON text; the error names the JSON path of the first
+    /// malformed value.
+    pub fn from_json(text: &str) -> Result<Result_, crate::rt::DecodeError> {
+        result_codec().decode(text)
+    }
+}
+
 /// Lean: `Fixtures.Cases.isClose` (Fixtures/Cases.lean:29)
 pub fn is_close(a: Action) -> bool {
     a == Action::Close
