@@ -37,6 +37,11 @@ module Init
       Inhabited.new(default: 0)
     end
 
+    # Lean: `Fin.decLt` (Init/Prelude.lean:2493)
+    def fin_dec_lt(_n, a, b)
+      a < b
+    end
+
     # Lean: `instInhabitedList` (Init/Prelude.lean:3125)
     def inst_inhabited_list
       Inhabited.new(default: [])

@@ -1,8 +1,8 @@
 {
  "corpus": "VERINA (sunblaze-ucb/verina@66b3ce5)",
- "leanto": "434c419",
+ "leanto": "1e975b1",
  "seconds": 463,
- "jobs": 6,
+ "jobs": 18,
  "excluded": [
   {
    "id": "verina_advanced_2",
@@ -8395,41 +8395,34 @@
    "upstream": "ok",
    "tests": 5,
    "vectorsError": "/work/corpus/vectors/verina_basic_104.lean:7:17: error(lean.synthInstanceFailed): failed to synthesize instance of type class\n  Corpus.Enc (Map Int Int)\n\nHint: Type class instance resolution failures can be inspected with the `set_option trace.Meta.synthInstance true` command.\n/work/corpus/vectors/verina_basic_104.lean:7:66: error(lean.synthInstanceFailed): failed to synthesize instance of type class\n  Corpus.Enc (Map Int Int)\n\nHint: Type class instance resolution failures can be inspected with the `set_option trace.Meta.synthInstance true` command.\n/work/corpus/vectors/verina_basic_104.lean:7:116: error(lean.synthInstanceFailed): failed to synthesize instance of type class\n  Corpus.Enc (Map Int Int)\n\nHint: Type class instance resolution failures can be inspected with the `set_option trace…",
-   "lowered": false,
-   "errors": [
-    {
-     "loc": "Corpus/Verina/verina_basic_104.lean:42:1",
-     "msg": "type depends on a value (dependent types are not supported)",
-     "in": "update_map"
-    }
-   ],
+   "lowered": true,
    "langs": {
     "ts": {
      "status": "skip",
-     "reason": "not lowered"
+     "reason": "no Lean results (vectors did not run)"
     },
     "rb": {
      "status": "skip",
-     "reason": "not lowered"
+     "reason": "no Lean results (vectors did not run)"
     },
     "java": {
      "status": "skip",
-     "reason": "not lowered"
+     "reason": "no Lean results (vectors did not run)"
     },
     "go": {
      "status": "skip",
-     "reason": "not lowered"
+     "reason": "no Lean results (vectors did not run)"
     },
     "py": {
      "status": "skip",
-     "reason": "not lowered"
+     "reason": "no Lean results (vectors did not run)"
     },
     "rs": {
      "status": "skip",
-     "reason": "not lowered"
+     "reason": "no Lean results (vectors did not run)"
     }
    },
-   "ms": 1978
+   "ms": 912
   },
   {
    "id": "verina_basic_107",

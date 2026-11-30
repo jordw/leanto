@@ -2,7 +2,7 @@
 
 # What doesn't work yet
 
-From the corpus (7 of 170 programs do not translate):
+From the corpus (6 of 170 programs do not translate):
 
 - **`HashMap`/`HashSet` operations that depend on iteration order**
   (`toList`, `fold`, `keys`, `for` over a map): rejected with an error
@@ -15,8 +15,6 @@ From the corpus (7 of 170 programs do not translate):
   `length`). Otherwise keep a list of the keys alongside the map (4
   programs).
 - **`Float`** (2 programs; excluded on purpose, see below).
-- **Structures with instance parameters** (`structure Map (K V) [BEq K]`,
-  a dependent type; 1 program).
 
 Strings and characters are supported as whole-string operations
 (`toList`, `String.mk`, `push`, `splitOn`, `Char` as a code point in every
@@ -25,7 +23,9 @@ language); functions on `String.Pos` (UTF-8 byte positions) are not mapped.
 type's `default`, as Lean does.
 
 Also: nested and mutual inductive types (trees whose nodes hold lists of
-children), dependent types (`Fin n`, `Vector α n`), nested `Option` in
+children), types that depend on values (`Fin n` and `Vector α n` work: a
+`Fin n` is its `Nat` and a `Vector` its array; other value parameters, such
+as `structure Sized (n : Nat)`, do not), nested `Option` in
 TypeScript/Ruby/Python, deep tree recursion (two recursive calls on one path
 still use the host's stack; recursion with one call per step does not), and
 JSON codecs outside TypeScript and Rust. `Float`, `IO` and `partial`

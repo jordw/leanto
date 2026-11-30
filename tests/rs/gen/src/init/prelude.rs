@@ -57,6 +57,11 @@ pub fn inst_inhabited_nat() -> Inhabited<Nat> {
     Inhabited { default: Nat::from(0) }
 }
 
+/// Lean: `Fin.decLt` (Init/Prelude.lean:2493)
+pub fn fin_dec_lt(_n: Nat, a: Nat, b: Nat) -> bool {
+    a < b
+}
+
 /// Lean: `instInhabitedList` (Init/Prelude.lean:3125)
 pub fn inst_inhabited_list<A: Clone>() -> Inhabited<List<A>> {
     Inhabited { default: List::new() }

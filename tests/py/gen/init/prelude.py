@@ -42,6 +42,11 @@ def inst_inhabited_nat() -> Inhabited[int]:
     return Inhabited(default=0)
 
 
+def fin_dec_lt(n: int, a: int, b: int) -> bool:
+    """Lean: `Fin.decLt` (Init/Prelude.lean:2493)."""
+    return a < b
+
+
 def inst_inhabited_list[A]() -> Inhabited[tuple[A, ...]]:  # pyright: ignore[reportInvalidTypeVarUse]
     """Lean: `instInhabitedList` (Init/Prelude.lean:3125)."""
     return Inhabited(default=())

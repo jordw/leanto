@@ -8,9 +8,13 @@ from typing import Literal
 from .. import leanto_rt as rt
 from ..fixtures.bounded import Lease, i53_ops, lease_ends_at, lease_live, n53_ops, total_ms
 from ..fixtures.deep import add_digits, alternate, describe, double_all, evens, isort, join_with, max_list, sum_list, triangle
+from ..fixtures.finite import assoc_test, at_, fin_add, fin_ops, sum_fin, vec, vec_map, vec_ops
 from ..init.data.cast import NatCast, nat_cast
 from ..init.data.int.basic import inst_nat_cast_int
 from ..init.data.int.repr import int_repr
+from ..init.data.to_string.basic import ToString, inst_to_string_nat
+from ..init.data.to_string.extra import list_to_string
+from ..init.data.vector.basic import vector_size
 from ..leanto.impl import string_ends_with, string_ends_with_char, string_is_int, string_is_nat, string_starts_with, string_starts_with_char, string_to_int_, string_to_nat_
 
 
@@ -29,22 +33,22 @@ class Result:
 
 
 def is_close(a: Action) -> bool:
-    """Lean: `Fixtures.Cases.isClose` (Fixtures/Cases.lean:29)."""
+    """Lean: `Fixtures.Cases.isClose` (Fixtures/Cases.lean:32)."""
     return a == "close"
 
 
 def differ(a: Action, b: Action) -> bool:
-    """Lean: `Fixtures.Cases.differ` (Fixtures/Cases.lean:30)."""
+    """Lean: `Fixtures.Cases.differ` (Fixtures/Cases.lean:33)."""
     return a != b
 
 
 def same(a: Action, b: Action) -> bool:
-    """Lean: `Fixtures.Cases.same` (Fixtures/Cases.lean:31)."""
+    """Lean: `Fixtures.Cases.same` (Fixtures/Cases.lean:34)."""
     return a == b
 
 
 def action_(s: str) -> Action | None:
-    """Lean: `Fixtures.Cases.action?` (Fixtures/Cases.lean:33)."""
+    """Lean: `Fixtures.Cases.action?` (Fixtures/Cases.lean:36)."""
     if s == "stop":
         return "stop"
     elif s == "wake":
@@ -60,7 +64,7 @@ def action_(s: str) -> Action | None:
 
 
 def join_points(o: int | None, m: Mode, x: int, credit: int) -> tuple[Result, int]:
-    """Lean: `Fixtures.Cases.joinPoints` (Fixtures/Cases.lean:44)."""
+    """Lean: `Fixtures.Cases.joinPoints` (Fixtures/Cases.lean:47)."""
     def f(x2: None) -> int:
         return 0
     x5: NatCast[int] = inst_nat_cast_int()
@@ -109,7 +113,7 @@ def join_points(o: int | None, m: Mode, x: int, credit: int) -> tuple[Result, in
 
 
 def show_opt(o: str | None) -> str:
-    """Lean: `Fixtures.Cases.showOpt` (Fixtures/Cases.lean:59)."""
+    """Lean: `Fixtures.Cases.showOpt` (Fixtures/Cases.lean:62)."""
     if o is None:
         return "none"
     else:
@@ -118,7 +122,7 @@ def show_opt(o: str | None) -> str:
 
 
 def deep(which: str, n: int) -> str:
-    """Lean: `Fixtures.Cases.deep` (Fixtures/Cases.lean:64)."""
+    """Lean: `Fixtures.Cases.deep` (Fixtures/Cases.lean:67)."""
     x6 = tuple(range(n))
     xs = tuple(rt.nat_mod(i * 7919, 1000) for i in x6)
     if which == "sumList":
@@ -145,25 +149,26 @@ def deep(which: str, n: int) -> str:
 
 
 def run(which: str, arg: str) -> str:
-    """Lean: `Fixtures.Cases.run` (Fixtures/Cases.lean:82)."""
+    """Lean: `Fixtures.Cases.run` (Fixtures/Cases.lean:85)."""
     def f(x: None) -> int:
         return 0
     def f2(n: int) -> str:
         return str(n)
-    def f3(x5: tuple[str, ...]) -> str:
-        x7 = which == "startsWith"
+    x5: ToString[int] = inst_to_string_nat()
+    def f3(x6: tuple[str, ...]) -> str:
+        x8 = which == "startsWith"
         y: bool
-        if x7:
-            y = x7
+        if x8:
+            y = x8
         else:
             y = which == "endsWith"
         if y:
-            x13 = rt.string_split_on(arg, "|")
-            if len(x13) == 0:
+            x14 = rt.string_split_on(arg, "|")
+            if len(x14) == 0:
                 return "bad arg"
             else:
-                head = x13[0]
-                tail = x13[1:]
+                head = x14[0]
+                tail = x14[1:]
                 if len(tail) == 0:
                     return "bad arg"
                 else:
@@ -171,14 +176,14 @@ def run(which: str, arg: str) -> str:
                     tail2 = tail[1:]
                     if len(tail2) == 0:
                         c = rt.head_d(tuple(head2), " ")
-                        x19 = x7
+                        x20 = x8
                         y2: bool
-                        if x19:
+                        if x20:
                             y2 = string_starts_with(head, head2)
                         else:
                             y2 = string_ends_with(head, head2)
                         y3: bool
-                        if x19:
+                        if x20:
                             y3 = string_starts_with_char(head, c)
                         else:
                             y3 = string_ends_with_char(head, c)
@@ -187,11 +192,11 @@ def run(which: str, arg: str) -> str:
                             y4 = "true"
                         else:
                             y4 = "false"
-                        x27 = y4 + " char="
+                        x28 = y4 + " char="
                         if y3:
-                            return x27 + "true"
+                            return x28 + "true"
                         else:
-                            return x27 + "false"
+                            return x28 + "false"
                     else:
                         return "bad arg"
         elif which == "toNat?":
@@ -209,11 +214,11 @@ def run(which: str, arg: str) -> str:
             else:
                 return "false"
         else:
-            x59 = which == "n53"
+            x60 = which == "n53"
             y5: bool
             y6: bool
-            if x59:
-                y6 = x59
+            if x60:
+                y6 = x60
             else:
                 y6 = which == "i53"
             if y6:
@@ -221,12 +226,12 @@ def run(which: str, arg: str) -> str:
             else:
                 y5 = which == "lease"
             if y5:
-                x66 = rt.string_split_on(arg, ",")
-                if len(x66) == 0:
+                x67 = rt.string_split_on(arg, ",")
+                if len(x67) == 0:
                     return "bad arg"
                 else:
-                    head3 = x66[0]
-                    tail3 = x66[1:]
+                    head3 = x67[0]
+                    tail3 = x67[1:]
                     if len(tail3) == 0:
                         return "bad arg"
                     else:
@@ -234,197 +239,275 @@ def run(which: str, arg: str) -> str:
                         tail4 = tail3[1:]
                         def jp(y7: int) -> str:
                             y8: int
-                            x70 = string_to_nat_(head4)
-                            if x70 is None:
+                            x71 = string_to_nat_(head4)
+                            if x71 is None:
                                 y8 = 0
                             else:
-                                val = x70
+                                val = x71
                                 y8 = val
                             return n53_ops(rt.n53(y7), rt.n53(y8))
                         def jp2(y9: int) -> str:
                             y10: int
-                            x75 = string_to_int_(head4)
-                            if x75 is None:
+                            x76 = string_to_int_(head4)
+                            if x76 is None:
                                 y10 = f(None)
                             else:
-                                val2 = x75
+                                val2 = x76
                                 y10 = val2
                             return i53_ops(rt.i53(y9), rt.i53(y10))
                         y11: int
                         if len(tail4) == 0:
-                            if x59:
-                                x81 = string_to_nat_(head3)
-                                if x81 is None:
+                            if x60:
+                                x82 = string_to_nat_(head3)
+                                if x82 is None:
                                     return jp(0)
                                 else:
-                                    val3 = x81
+                                    val3 = x82
                                     return jp(val3)
                             elif which == "i53":
-                                x86 = string_to_int_(head3)
-                                if x86 is None:
+                                x87 = string_to_int_(head3)
+                                if x87 is None:
                                     return jp2(f(None))
                                 else:
-                                    val4 = x86
+                                    val4 = x87
                                     return jp2(val4)
                             else:
-                                x89 = string_to_int_(head3)
-                                if x89 is None:
+                                x90 = string_to_int_(head3)
+                                if x90 is None:
                                     y11 = 0
                                 else:
-                                    val5 = x89
+                                    val5 = x90
                                     y11 = val5
                         else:
                             return "bad arg"
-                        x93 = rt.i53(y11)
+                        x94 = rt.i53(y11)
                         y12: int
-                        x94 = string_to_nat_(head4)
-                        if x94 is None:
+                        x95 = string_to_nat_(head4)
+                        if x95 is None:
                             y12 = 0
                         else:
-                            val6 = x94
+                            val6 = x95
                             y12 = val6
-                        x96 = rt.n53(y12)
-                        l = Lease(lease_from=x93, lease_ms=x96)
-                        x98 = lease_ends_at(l)
+                        x97 = rt.n53(y12)
+                        l = Lease(lease_from=x94, lease_ms=x97)
+                        x99 = lease_ends_at(l)
                         y13: str
-                        if lease_live(l, x93):
+                        if lease_live(l, x94):
                             y13 = "true"
                         else:
                             y13 = "false"
                         y14: str
-                        if lease_live(l, x98):
+                        if lease_live(l, x99):
                             y14 = "true"
                         else:
                             y14 = "false"
-                        x118: Mapping[str, int] = {}
-                        return "endsAt=" + int_repr(x98) + " liveAtStart=" + y13 + " liveAtEnd=" + y14 + " total=" + str(total_ms(rt.map_insert(rt.map_insert(x118, "a", x96), "b", 3), rt.list_cons("a", rt.list_cons("b", rt.list_cons("c", rt.list_cons("a", tail4))))))
-            elif which == "enumEq":
-                x138 = rt.string_split_on(arg, ",")
-                if len(x138) == 0:
+                        x119: Mapping[str, int] = {}
+                        return "endsAt=" + int_repr(x99) + " liveAtStart=" + y13 + " liveAtEnd=" + y14 + " total=" + str(total_ms(rt.map_insert(rt.map_insert(x119, "a", x97), "b", 3), rt.list_cons("a", rt.list_cons("b", rt.list_cons("c", rt.list_cons("a", tail4))))))
+            elif which == "fin":
+                x139 = rt.string_split_on(arg, ",")
+                if len(x139) == 0:
                     return "bad arg"
                 else:
-                    tail5 = x138[1:]
+                    head5 = x139[0]
+                    tail5 = x139[1:]
                     if len(tail5) == 0:
                         return "bad arg"
                     else:
+                        head6 = tail5[0]
                         tail6 = tail5[1:]
+                        y15: int
                         if len(tail6) == 0:
-                            x142: tuple[Action | None, ...] = tuple(action_(s) for s in x138)
-                            if len(x142) == 0:
+                            x142 = string_to_nat_(head5)
+                            if x142 is None:
+                                y15 = 0
+                            else:
+                                val7 = x142
+                                y15 = val7
+                        else:
+                            return "bad arg"
+                        y16: int
+                        x145 = string_to_nat_(head6)
+                        if x145 is None:
+                            y16 = 0
+                        else:
+                            val8 = x145
+                            y16 = val8
+                        a7 = rt.nat_mod(y15, 7)
+                        b7 = rt.nat_mod(y16, 7)
+                        a5 = rt.nat_mod(y15, 5)
+                        b5 = rt.nat_mod(y16, 5)
+                        x153 = fin_ops(a5, b5)
+                        fst = x153[0]
+                        snd = x153[1]
+                        fst2 = snd[0]
+                        snd2 = snd[1]
+                        fst3 = snd2[0]
+                        snd3 = snd2[1]
+                        y17: str
+                        if snd3:
+                            y17 = "true"
+                        else:
+                            y17 = "false"
+                        return "add=" + str(fin_add(a7, b7)) + " mul=" + str(fst) + " sub=" + str(fst2) + " last=" + str(fst3) + " lt=" + y17 + " sumFin=" + str(sum_fin(y15))
+            elif which == "finIdx":
+                xs = rt.array_push(rt.array_push(rt.array_push(rt.array_push((), "zero"), "one"), "two"), "three")
+                y18: int
+                x193 = string_to_nat_(arg)
+                if x193 is None:
+                    y18 = 0
+                else:
+                    val9 = x193
+                    y18 = val9
+                i = rt.nat_mod(y18, len(xs))
+                return at_(xs, i)
+            elif which == "vec":
+                y19: int
+                x202 = string_to_nat_(arg)
+                if x202 is None:
+                    y19 = 0
+                else:
+                    val10 = x202
+                    y19 = val10
+                i2 = rt.nat_mod(y19, 3)
+                x206 = vec_ops(vec(), i2)
+                fst4 = x206[0]
+                snd4 = x206[1]
+                x216: tuple[int, ...] = vec()
+                return "total=" + str(fst4) + " at=" + str(snd4) + " map=" + list_to_string(x5, vec_map(x216)) + " size=" + str(vector_size(3, x216))
+            elif which == "assoc":
+                x230 = assoc_test(arg)
+                if x230 is None:
+                    return "none"
+                else:
+                    val11 = x230
+                    return "some " + str(val11)
+            elif which == "enumEq":
+                x239 = rt.string_split_on(arg, ",")
+                if len(x239) == 0:
+                    return "bad arg"
+                else:
+                    tail7 = x239[1:]
+                    if len(tail7) == 0:
+                        return "bad arg"
+                    else:
+                        tail8 = tail7[1:]
+                        if len(tail8) == 0:
+                            x243: tuple[Action | None, ...] = tuple(action_(s) for s in x239)
+                            if len(x243) == 0:
                                 return "bad arg"
                             else:
-                                head7 = x142[0]
-                                tail7 = x142[1:]
-                                if head7 is None:
+                                head9 = x243[0]
+                                tail9 = x243[1:]
+                                if head9 is None:
                                     return "bad arg"
                                 else:
-                                    val7 = head7
-                                    if len(tail7) == 0:
+                                    val12 = head9
+                                    if len(tail9) == 0:
                                         return "bad arg"
                                     else:
-                                        head8 = tail7[0]
-                                        tail8 = tail7[1:]
-                                        if head8 is None:
+                                        head10 = tail9[0]
+                                        tail10 = tail9[1:]
+                                        if head10 is None:
                                             return "bad arg"
                                         else:
-                                            val8 = head8
-                                            if len(tail8) == 0:
-                                                y15: str
-                                                if is_close(val7):
-                                                    y15 = "true"
+                                            val13 = head10
+                                            if len(tail10) == 0:
+                                                y20: str
+                                                if is_close(val12):
+                                                    y20 = "true"
                                                 else:
-                                                    y15 = "false"
-                                                y16: str
-                                                if differ(val7, val8):
-                                                    y16 = "true"
+                                                    y20 = "false"
+                                                y21: str
+                                                if differ(val12, val13):
+                                                    y21 = "true"
                                                 else:
-                                                    y16 = "false"
-                                                x159 = "isClose=" + y15 + " differ=" + y16 + " same="
-                                                if same(val7, val8):
-                                                    return x159 + "true"
+                                                    y21 = "false"
+                                                x260 = "isClose=" + y20 + " differ=" + y21 + " same="
+                                                if same(val12, val13):
+                                                    return x260 + "true"
                                                 else:
-                                                    return x159 + "false"
+                                                    return x260 + "false"
                                             else:
                                                 return "bad arg"
                         else:
                             return "bad arg"
             elif which == "joinPoints":
-                x171 = rt.string_split_on(arg, ",")
-                if len(x171) == 0:
+                x272 = rt.string_split_on(arg, ",")
+                if len(x272) == 0:
                     return "bad arg"
                 else:
-                    head9 = x171[0]
-                    tail9 = x171[1:]
-                    if len(tail9) == 0:
+                    head11 = x272[0]
+                    tail11 = x272[1:]
+                    if len(tail11) == 0:
                         return "bad arg"
                     else:
-                        head10 = tail9[0]
-                        tail10 = tail9[1:]
-                        if len(tail10) == 0:
+                        head12 = tail11[0]
+                        tail12 = tail11[1:]
+                        if len(tail12) == 0:
                             return "bad arg"
                         else:
-                            head11 = tail10[0]
-                            tail11 = tail10[1:]
-                            if len(tail11) == 0:
+                            head13 = tail12[0]
+                            tail13 = tail12[1:]
+                            if len(tail13) == 0:
                                 return "bad arg"
                             else:
-                                head12 = tail11[0]
-                                tail12 = tail11[1:]
-                                if len(tail12) == 0:
-                                    y17: Mode
-                                    if head10 == "a":
-                                        y17 = "a"
+                                head14 = tail13[0]
+                                tail14 = tail13[1:]
+                                if len(tail14) == 0:
+                                    y22: Mode
+                                    if head12 == "a":
+                                        y22 = "a"
                                     else:
-                                        y17 = "b"
-                                    y18: int
-                                    x182 = string_to_int_(head11)
-                                    if x182 is None:
-                                        y18 = 0
+                                        y22 = "b"
+                                    y23: int
+                                    x283 = string_to_int_(head13)
+                                    if x283 is None:
+                                        y23 = 0
                                     else:
-                                        val9 = x182
-                                        y18 = val9
-                                    y19: int
-                                    x185 = string_to_nat_(head12)
-                                    if x185 is None:
-                                        y19 = 0
+                                        val14 = x283
+                                        y23 = val14
+                                    y24: int
+                                    x286 = string_to_nat_(head14)
+                                    if x286 is None:
+                                        y24 = 0
                                     else:
-                                        val10 = x185
-                                        y19 = val10
-                                    x187 = join_points(string_to_nat_(head9), y17, y18, y19)
-                                    fst = x187[0]
-                                    snd = x187[1]
-                                    y20: str
-                                    if fst.paid:
-                                        y20 = "true"
+                                        val15 = x286
+                                        y24 = val15
+                                    x288 = join_points(string_to_nat_(head11), y22, y23, y24)
+                                    fst5 = x288[0]
+                                    snd5 = x288[1]
+                                    y25: str
+                                    if fst5.paid:
+                                        y25 = "true"
                                     else:
-                                        y20 = "false"
-                                    return "d=" + int_repr(fst.d) + " total=" + int_repr(fst.total) + " due=" + str(fst.due) + " paid=" + y20 + " credit=" + str(snd)
+                                        y25 = "false"
+                                    return "d=" + int_repr(fst5.d) + " total=" + int_repr(fst5.total) + " due=" + str(fst5.due) + " paid=" + y25 + " credit=" + str(snd5)
                                 else:
                                     return "bad arg"
             else:
                 return "unknown"
-    x215 = rt.string_split_on(which, ".")
-    if len(x215) == 0:
-        return f3(x215)
+    x316 = rt.string_split_on(which, ".")
+    if len(x316) == 0:
+        return f3(x316)
     else:
-        head13 = x215[0]
-        tail13 = x215[1:]
-        y21: tuple[str, ...]
-        if head13 == "deep":
-            if len(tail13) == 0:
-                y21 = rt.list_cons("deep", tail13)
+        head15 = x316[0]
+        tail15 = x316[1:]
+        y26: tuple[str, ...]
+        if head15 == "deep":
+            if len(tail15) == 0:
+                y26 = rt.list_cons("deep", tail15)
             else:
-                head14 = tail13[0]
-                tail14 = tail13[1:]
-                if len(tail14) == 0:
-                    x220 = string_to_nat_(arg)
-                    if x220 is None:
-                        return deep(head14, 0)
+                head16 = tail15[0]
+                tail16 = tail15[1:]
+                if len(tail16) == 0:
+                    x321 = string_to_nat_(arg)
+                    if x321 is None:
+                        return deep(head16, 0)
                     else:
-                        val11 = x220
-                        return deep(head14, val11)
+                        val16 = x321
+                        return deep(head16, val16)
                 else:
-                    y21 = rt.list_cons("deep", tail13)
+                    y26 = rt.list_cons("deep", tail15)
         else:
-            return f3(x215)
-        return f3(y21)
+            return f3(x316)
+        return f3(y26)
