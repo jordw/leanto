@@ -18,8 +18,23 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 
 ## [Unreleased]
 
+### Added
+
+- Nested and mutual inductive types: `inductive Tree | node (label :
+  String) (children : List Tree)`, types nested through `Array`, `Option`
+  and pairs, and `mutual` blocks of types, with functions over them
+  (mutual and structural recursion, `attach`, `for` loops). Generated code
+  sees `List Tree` as a list of trees; Rust boxes fields that hold a type
+  of their own cycle inline. `deriving Leanto.EncodeJson` derives a whole
+  mutual block, and the TypeScript and Rust JSON codecs handle these types.
+
 ### Fixed
 
+- TypeScript: array literals of union values (`#[.num 1, .null]`) no longer
+  fail to type-check, and neither do loops that copy a union-typed
+  variable they reassign (TS7022).
+- Go: a tail-recursive function matching on a parameter it passes on
+  changed no longer fails to compile.
 - A type parameter no field uses (`structure Tagged (α : Type) where n :
   Nat`) no longer breaks the generated Rust (E0392) or strict TypeScript
   (unused type parameter): `leanto gen` drops such parameters, and function

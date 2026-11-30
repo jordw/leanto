@@ -580,12 +580,55 @@ def boxKey (t : Name) (c f : String) : String := s!"{t}|{c}|{f}"
 
 def isBoxed (t : Name) (c f : String) : PM Bool := return (← read).boxed.contains (boxKey t c f)
 
-/-- Fields whose type is the type itself: they are `Box`ed. -/
-def boxedFields (d : TypeDecl) : List String :=
-  let self (fty : Ty) : Bool := match fty with | .named n _ => n == d.name | _ => false
+/-- The fields of a type, with its parameters. -/
+def declFields : TypeDecl → List String × List Field
+  | .struct _ ps fs => (ps, fs)
+  | .union _ ps cs => (ps, cs.flatMap (·.fields))
+  | .enum .. => ([], [])
+
+/-- The named types a value of `t` holds inline (not behind a `List`,
+`Array`, map or function, which are on the heap): `Option`, pairs and
+`Except` are inline, and so is an argument of a named type that stores its
+parameter inline. -/
+partial def inlineNamed (types : Std.HashMap Name TypeDecl) : Ty → List Name
+  | .option t => inlineNamed types t
+  | .except e a | .prod e a => inlineNamed types e ++ inlineNamed types a
+  | .named n as =>
+    let (ps, fs) := (types.get? n).map declFields |>.getD ([], [])
+    -- the parameters `n` holds inline (a field that is the parameter itself
+    -- or holds it in an `Option`, pair, …)
+    let rec inlineVars : Ty → List String
+      | .var v => [v]
+      | .option t => inlineVars t
+      | .except e a | .prod e a => inlineVars e ++ inlineVars a
+      | _ => []
+    let vs := fs.flatMap (inlineVars ·.ty)
+    n :: ((ps.zip as).filter (vs.contains ·.1)).flatMap (inlineNamed types ·.2)
+  | _ => []
+
+/-- Fields that hold, inline, a value of the type itself (directly, or
+through another type that holds it inline: mutual types): they are `Box`ed,
+so the type has a finite size. -/
+def boxedFields (types : Std.HashMap Name TypeDecl) (d : TypeDecl) : List String :=
+  -- the types that hold `d` inline, transitively (`d` itself first)
+  let reaches (t : Name) : Bool := Id.run do
+    let mut seen : Std.HashSet Name := {}
+    let mut todo := [t]
+    for _ in [0:types.size + 1] do
+      match todo with
+      | [] => return false
+      | u :: rest =>
+        todo := rest
+        if u == d.name then return true
+        if seen.contains u then continue
+        seen := seen.insert u
+        let (_, fs) := (types.get? u).map declFields |>.getD ([], [])
+        todo := todo ++ fs.flatMap (inlineNamed types ·.ty)
+    return false
+  let cyclic (fty : Ty) : Bool := (inlineNamed types fty).any reaches
   match d with
-  | .struct n _ fs => fs.filter (self ·.ty) |>.map (boxKey n "" ·.name)
-  | .union n _ cs => cs.flatMap fun c => c.fields.filter (self ·.ty) |>.map (boxKey n c.name ·.name)
+  | .struct n _ fs => fs.filter (cyclic ·.ty) |>.map (boxKey n "" ·.name)
+  | .union n _ cs => cs.flatMap fun c => c.fields.filter (cyclic ·.ty) |>.map (boxKey n c.name ·.name)
   | .enum .. => []
 
 /-! ## Types -/
@@ -2140,10 +2183,8 @@ def generate (root : Name) (mods : Array Module) (codecs : Bool := true) : Array
   let mut types : Std.HashMap Name TypeDecl := {}
   let mut sigs : Std.HashMap Name FnDecl := {}
   let mut fnIdents : Std.HashSet String := {}
-  let mut boxed : Std.HashSet String := {}
   for m in mods do
     for t in m.types do
-      for k in boxedFields t do boxed := boxed.insert k
       symbols := symbols.insert t.name { module := m.name, ident := camel (TS.declIdent m.name t.name), isType := true }
       types := types.insert t.name t
     -- `CountLessThan` and `countLessThan` are both `count_less_than`: number
@@ -2155,8 +2196,9 @@ def generate (root : Name) (mods : Array Module) (codecs : Bool := true) : Array
       symbols := symbols.insert f.name { module := m.name, ident := id, isType := false }
       sigs := sigs.insert f.name f
       fnIdents := fnIdents.insert id
-  -- JSON codecs for every type with no function inside (as in TypeScript)
   let all := mods.toList.flatMap (·.types)
+  let boxed : Std.HashSet String := Std.HashSet.ofList (all.flatMap (boxedFields types))
+  -- JSON codecs for every type with no function inside (as in TypeScript)
   let mut codable : Std.HashSet Name := if codecs then Std.HashSet.ofList (all.map (·.name)) else {}
   let mut changed := true
   while changed do

@@ -551,6 +551,9 @@ partial def lowerTy (fvars : Std.HashMap FVarId String) (bvars : List String) (e
     | ``UInt64, #[] => return .uint 64
     | ``Leanto.Nat53, #[] => return .bounded false
     | ``Leanto.Int53, #[] => return .bounded true
+    -- `{x // p x}` (from `attach`, for recursion through a nested type):
+    -- the value, its proof erased
+    | ``Subtype, #[a, _] => go a
     | ``List, #[a] => return .list (← go a)
     | ``Array, #[a] => return .array (← go a)
     | ``ByteArray, #[] => return .array (.uint 8)
@@ -587,8 +590,10 @@ where
     let env ← getEnv
     let some (.inductInfo iv) := env.find? n | throwError "`{n}` is not an inductive type"
     if iv.numIndices > 0 then throwError "indexed inductive types are not supported: `{n}`"
-    if iv.all.length > 1 || iv.isNested then
-      throwError "mutual and nested inductive types are not supported yet: `{n}`"
+    -- mutual and nested inductives need nothing special: a constructor's type
+    -- names the other types of its block and `List T`, `Array T`, … as
+    -- written (Lean's auxiliary types for nested ones live only in its
+    -- recursors), and each type is lowered on demand like any other
     -- reserve the name (recursive types refer to themselves); undone on error
     modify fun s => { s with types := s.types.insert n default }
     try ensureTypeBody n iv
@@ -920,6 +925,12 @@ def lowerConst (n : Name) (args : Array (Arg .pure)) : FnM IR.Expr := do
   | ``Option.none => prim "option_none"
   | ``Option.some => prim "option_some"
   | ``Prod.mk => prim "prod_mk"
+  -- a subtype is its value; `attach` pairs each element with a proof, erased
+  | ``Subtype.mk | ``Subtype.val | ``List.attach | ``List.attachWith | ``List.unattach
+  | ``Array.attach | ``Array.attachWith | ``Array.unattach =>
+    match vargs.getLast? with
+    | some v => return v
+    | none => throwError "partial application of `{n}` is not supported yet"
   | ``Except.ok => prim "except_ok"
   | ``Except.error => prim "except_error"
   | ``Array.mk => prim "array_to_list"
@@ -1220,6 +1231,7 @@ partial def lowerLetValue (v : LetValue .pure) : FnM IR.Expr := do
   | .proj tn i s _ =>
     let x ← varOf s
     if tn == ``Array then return x
+    if tn == ``Subtype then return x
     if tn == ``Char then return .prim "char_val" [x]
     if tn == ``Leanto.Nat53 then return .prim "n53_to_nat" [x]
     if tn == ``Leanto.Int53 then return .prim "i53_to_int" [x]
@@ -1295,6 +1307,19 @@ partial def lowerCases (cs : Cases .pure) : FnM (List Stmt) := do
                                    tys := s.tys.insert p.fvarId .bool }
       lowerCode k
     | none => branch ``Decidable.intro
+  | ``Subtype =>
+    -- `⟨val, property⟩`: the value itself, the proof erased
+    match findAlt ``Subtype.mk with
+    | some (ps, k) =>
+      let t ← tyOf cs.discr
+      for p in ps do
+        if p.type.isErased then
+          modify fun s => { s with erased := s.erased.insert p.fvarId }
+        else
+          let n ← nameOf cs.discr
+          modify fun s => { s with names := s.names.insert p.fvarId n, tys := s.tys.insert p.fvarId t }
+      lowerCode k
+    | none => branch ``Subtype.mk
   | ``Unit | ``PUnit => branch ``PUnit.unit
   | ``Nat =>
     let zero ← branch ``Nat.zero

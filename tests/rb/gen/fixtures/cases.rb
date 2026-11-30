@@ -5,10 +5,12 @@
 require_relative "../runtime"
 require_relative "../fixtures/bounded"
 require_relative "../fixtures/deep"
+require_relative "../fixtures/trees"
 require_relative "../leanto/impl"
 require_relative "../init/data/cast"
 require_relative "../init/data/int/basic"
 require_relative "../init/data/int/repr"
+require_relative "../init/data/list/basic"
 
 module Fixtures
   module Cases
@@ -20,22 +22,22 @@ module Fixtures
 
     module_function
 
-    # Lean: `Fixtures.Cases.isClose` (Fixtures/Cases.lean:29)
+    # Lean: `Fixtures.Cases.isClose` (Fixtures/Cases.lean:31)
     def is_close(a)
       a == :close
     end
 
-    # Lean: `Fixtures.Cases.differ` (Fixtures/Cases.lean:30)
+    # Lean: `Fixtures.Cases.differ` (Fixtures/Cases.lean:32)
     def differ(a, b)
       a != b
     end
 
-    # Lean: `Fixtures.Cases.same` (Fixtures/Cases.lean:31)
+    # Lean: `Fixtures.Cases.same` (Fixtures/Cases.lean:33)
     def same(a, b)
       a == b
     end
 
-    # Lean: `Fixtures.Cases.action?` (Fixtures/Cases.lean:33)
+    # Lean: `Fixtures.Cases.action?` (Fixtures/Cases.lean:35)
     def action_(s)
       if s == "stop"
         :stop
@@ -52,7 +54,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Cases.joinPoints` (Fixtures/Cases.lean:44)
+    # Lean: `Fixtures.Cases.joinPoints` (Fixtures/Cases.lean:46)
     def join_points(o, m, x, credit)
       f = ->(_x2) { 0 }
       x5 = Init::Data::Int::Basic.inst_nat_cast_int()
@@ -106,7 +108,7 @@ module Fixtures
       jp2.(x - y6 + 1)
     end
 
-    # Lean: `Fixtures.Cases.showOpt` (Fixtures/Cases.lean:59)
+    # Lean: `Fixtures.Cases.showOpt` (Fixtures/Cases.lean:61)
     def show_opt(o)
       if o.nil?
         "none"
@@ -116,7 +118,71 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Cases.deep` (Fixtures/Cases.lean:64)
+    # Lean: `Fixtures.Cases.trees` (Fixtures/Cases.lean:66)
+    def trees(w, arg)
+      ns = Leanto::Rt.string_split_on(arg, ",").map(&->(x4) {
+        x5 = Leanto::Impl.string_to_nat_(x4)
+        if x5.nil?
+          0
+        else
+          val = x5
+          val
+        end
+      })
+      a = Leanto::Rt.head_d(ns, 0)
+      b = Leanto::Rt.head_d(ns.drop(1), 0)
+      if w == "full"
+        t = Fixtures::Trees.tree_full(a, b, "n")
+        ls = Fixtures::Trees.tree_labels(t)
+        t2 = Fixtures::Trees.tree_map_labels(->(x) { x + "!" }, t)
+        x18 = Fixtures::Trees.tree_size(t)
+        if x18 <= 40
+          y = Fixtures::Trees.tree_render(t2)
+        else
+          y = "…"
+        end
+        "size=" + x18.to_s + " depth=" + Fixtures::Trees.tree_depth(t).to_s + " labels=" + ls.length.to_s + " first=" + Leanto::Rt.head_d(ls, "") + " last=" + Init::Data::List::Basic.list_get_last_d(ls, "") + " " + ("render=" + y)
+      elsif w == "path"
+        t3 = Fixtures::Trees.tree_path(a)
+        "size=" + Fixtures::Trees.tree_size(t3).to_s + " depth=" + Fixtures::Trees.tree_depth(t3).to_s + " labels=" + Fixtures::Trees.tree_labels(t3).length.to_s
+      elsif w == "value"
+        v = Fixtures::Trees.value_sample(a)
+        x79 = Fixtures::Trees.value_get_(v, "n")&.then { |a2| Fixtures::Trees.value_render(a2) }
+        if x79.nil?
+          y2 = "-"
+        else
+          val2 = x79
+          y2 = val2
+        end
+        x84 = Fixtures::Trees.value_render(v)
+        if a <= 2
+          y3 = x84
+        else
+          y3 = "…"
+        end
+        "sum=" + Init::Data::Int::Repr.int_repr(Fixtures::Trees.value_sum(v)) + " n=" + y2 + " len=" + x84.length.to_s + " " + ("render=" + y3)
+      elsif w == "expr"
+        e = Fixtures::Trees.expr_chain(a + 1)
+        x107 = Fixtures::Trees.expr_render(e)
+        x112 = "eval=" + Init::Data::Int::Repr.int_repr(Fixtures::Trees.expr_eval([], e)) + " len=" + x107.length.to_s + " render="
+        if a <= 2
+          x112 + x107
+        else
+          x112 + "…"
+        end
+      elsif w == "chain"
+        "sum=" + Fixtures::Trees.chain_sum(Fixtures::Trees.chain_down(a)).to_s
+      elsif w == "even"
+        x132 = Fixtures::Trees.even_count(Fixtures::Trees.even_of_nat(2 * a))
+        fst = x132[0]
+        snd = x132[1]
+        "path=" + fst.to_s + " alts=" + snd.to_s
+      else
+        "unknown"
+      end
+    end
+
+    # Lean: `Fixtures.Cases.deep` (Fixtures/Cases.lean:94)
     def deep(which, n)
       x6 = (0...n).to_a
       xs = x6.map { |i| Leanto::Rt.nat_mod(i * 7919, 1000) }
@@ -144,10 +210,10 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Cases.run` (Fixtures/Cases.lean:82)
+    # Lean: `Fixtures.Cases.run` (Fixtures/Cases.lean:112)
     def run(which, arg)
-      f = ->(_x) { 0 }
-      f2 = ->(n) { n.to_s }
+      f = ->(n) { n.to_s }
+      f2 = ->(_x2) { 0 }
       f3 = ->(_x5) {
         x7 = which == "startsWith"
         if x7
@@ -197,7 +263,7 @@ module Fixtures
             end
           end
         elsif which == "toNat?"
-          show_opt(Leanto::Rt.option_map(f2, Leanto::Impl.string_to_nat_(arg)))
+          show_opt(Leanto::Rt.option_map(f, Leanto::Impl.string_to_nat_(arg)))
         elsif which == "toInt?"
           show_opt(Leanto::Impl.string_to_int_(arg)&.then { |a| Init::Data::Int::Repr.int_repr(a) })
         elsif which == "isNat"
@@ -249,7 +315,7 @@ module Fixtures
                 jp2 = ->(y9) {
                   x75 = Leanto::Impl.string_to_int_(head4)
                   if x75.nil?
-                    y10 = f.(nil)
+                    y10 = f2.(nil)
                   else
                     val2 = x75
                     y10 = val2
@@ -268,7 +334,7 @@ module Fixtures
                   elsif which == "i53"
                     x86 = Leanto::Impl.string_to_int_(head3)
                     if x86.nil?
-                      return jp2.(f.(nil))
+                      return jp2.(f2.(nil))
                     else
                       val4 = x86
                       return jp2.(val4)
@@ -457,7 +523,22 @@ module Fixtures
             end
           end
         else
-          return f3.(x215)
+          if head13 == "trees"
+            if tail13.empty?
+              y22 = ["trees", *tail13]
+            else
+              head15 = tail13[0]
+              tail15 = tail13.drop(1)
+              if tail15.empty?
+                return trees(head15, arg)
+              else
+                y22 = ["trees", *tail13]
+              end
+            end
+          else
+            return f3.(x215)
+          end
+          return f3.(y22)
         end
         f3.(y21)
       end

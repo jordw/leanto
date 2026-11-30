@@ -27,6 +27,8 @@ import { LabeledCodec, NarrowCodec, PtCodec as RPtCodec, WideCodec } from "./gen
 import { ColorCodec, PtCodec as SPtCodec, SuitCodec } from "./gen/Fixtures/Semantics.codec.ts";
 import { PosNat_one, swap } from "./gen/Fixtures/Spike.ts";
 import { PairCodec, PosNatCodec, ShapeCodec } from "./gen/Fixtures/Spike.codec.ts";
+import { Expr_chain, Tree_full, Tree_path, Value_sample } from "./gen/Fixtures/Trees.ts";
+import { ExprCodec, TreeCodec, ValueCodec } from "./gen/Fixtures/Trees.codec.ts";
 import { OrderingCodec } from "./gen/Init/Data/Ord/Basic.codec.ts";
 
 interface Vector { kind: string; args: string[]; json: string }
@@ -86,6 +88,10 @@ const kinds: Record<string, (args: string[]) => Case> = {
   "cart.items": () => c(rt.listCodec(LineItemCodec), [
     { sku: "a-1", unitCents: 250n, qty: 3n }, { sku: "", unitCents: 0n, qty: 18446744073709551616n }]),
   "cart.tiers": () => c(rt.listCodec(TierCodec), ["basic", "silver", "gold"]),
+  "trees.full": ([w, d]) => c(TreeCodec, Tree_full(BigInt(w!), BigInt(d!), "n")),
+  "trees.path": ([n]) => c(TreeCodec, Tree_path(BigInt(n!))),
+  "trees.value": ([n]) => c(ValueCodec, Value_sample(BigInt(n!))),
+  "trees.expr": ([n]) => c(ExprCodec, Expr_chain(BigInt(n!))),
   "spike.pair": () => c(PairCodec(rt.stringCodec), swap({ fst: "x", snd: "y" })),
   "spike.pairNat": () => c(PairCodec(rt.natCodec), swap({ fst: 1n, snd: 2n })),
   "spike.shapes": () => c(rt.listCodec(ShapeCodec), [{ tag: "circle", r: 2n }, { tag: "rect", w: 3n, h: 4n }, { tag: "empty" }]),

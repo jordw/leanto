@@ -37,6 +37,8 @@ structure St where
   usesRt : Bool := false
   /-- Types of the locals of the function being printed (for record updates). -/
   locals : Std.HashMap String Ty := {}
+  /-- Locals declared with `let` (assigned in loops). -/
+  mutables : Std.HashSet String := {}
 
 abbrev PM := ReaderT Ctx (StateM St)
 
@@ -339,7 +341,15 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
     match lit t with
     | some xs => return (s!"[{← args (h :: xs)}]", 20)
     | none => return (s!"[{← expr h 1}, ...{← expr t 19}]", 20)
-  | "array_push", [a, x] => return (s!"[...{← expr a 19}, {← expr x 1}]", 20)
+  | "array_push", [a, x] =>
+    -- `#[a, b]` (pushes onto `#[]`) as `[a, b]`, as for lists above
+    let rec pushes : IR.Expr → Option (List IR.Expr)
+      | .prim "array_empty" _ => some []
+      | .prim "array_push" [ys, y] => (pushes ys).map (· ++ [y])
+      | _ => none
+    match pushes a with
+    | some xs => return (s!"[{← args (xs ++ [x])}]", 20)
+    | none => return (s!"[...{← expr a 19}, {← expr x 1}]", 20)
   | "n53_add", [x, y] => return (s!"{← rt "addN53"}({← expr x 1}, {← expr y 1})", 20)
   | "n53_sub", [x, y] => return (s!"{← rt "subN53"}({← expr x 1}, {← expr y 1})", 20)
   | "n53_mul", [x, y] => return (s!"{← rt "mulN53"}({← expr x 1}, {← expr y 1})", 20)
@@ -492,10 +502,25 @@ partial def stmt (s : Stmt) (ind : Nat) : PM String := withReader ({ · with ind
   | .let_ n t e =>
     let annot ← if needsAnnot e then (do pure s!": {← ty t}") else pure ""
     let v ← expr e 1
+    -- a copy of a union-typed variable assigned in a loop is cast to its
+    -- type: TS would narrow it by the loop's assignments, which can depend
+    -- on the copy (TS7022), and an annotation alone still narrows
+    let muts := (← get).mutables
+    let types := (← read).types
+    let isUnion := match t with
+      | .named tn _ => match types.get? tn with | some (.union ..) => true | _ => false
+      | _ => false
+    let v ← match e with
+      | .var x => if muts.contains x && isUnion then (do pure s!"{v} as {← ty t}") else pure v
+      | _ => pure v
     addLocal n t
     return s!"{pad}const {n}{annot} = {v};\n"
-  | .declare n t => addLocal n t; return s!"{pad}let {n}: {← ty t};\n"
-  | .var_ n t e => addLocal n t; return s!"{pad}let {n}: {← ty t} = {← expr e 1};\n"
+  | .declare n t =>
+    addLocal n t; modify fun st => { st with mutables := st.mutables.insert n }
+    return s!"{pad}let {n}: {← ty t};\n"
+  | .var_ n t e =>
+    addLocal n t; modify fun st => { st with mutables := st.mutables.insert n }
+    return s!"{pad}let {n}: {← ty t} = {← expr e 1};\n"
   | .assign [(n, e)] => return s!"{pad}{n} = {← expr e 1};\n"
   | .assign ts =>
     return s!"{pad}[{", ".intercalate (ts.map (·.1))}] = [{← args (ts.map (·.2))}];\n"
@@ -600,7 +625,7 @@ def fnDecl (f : FnDecl) : PM String := do
   -- locals print as they are (Lower already keeps them clear of keywords),
   -- so this only guards against a future renaming
   let f := f.uniqueLocals id
-  modify fun st => { st with locals := f.params.foldl (fun m (n, t) => m.insert n t) {} }
+  modify fun st => { st with locals := f.params.foldl (fun m (n, t) => m.insert n t) {}, mutables := {} }
   let name ← useSymbol f.name
   -- unused parameters are `_`-prefixed (`noUnusedParameters`)
   let used := countBlock none {} f.body
