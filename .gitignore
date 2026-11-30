@@ -4,3 +4,4 @@ __pycache__/
 /tests/host/.lake/
 /dist/
 /runtime/rs/Cargo.lock
+/dev/.lake/

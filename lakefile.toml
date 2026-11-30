@@ -1,45 +1,16 @@
+# The package a host project requires: the `Leanto` library (the
+# `@[leanto]` attribute and the compiler) and the `leanto` command, nothing
+# else. leanto's own examples, fixtures, specs, proofs, corpus and explorer
+# are a separate package in dev/ (dev/lakefile.toml), so their module names
+# never clash with a host's.
 name = "leanto"
 version = "0.1.0"
-defaultTargets = ["Leanto", "Examples", "Fixtures", "Specs", "Proofs", "leanto", "leanto-explore"]
+defaultTargets = ["Leanto", "leanto"]
 
 [[lean_lib]]
 name = "Leanto"
-
-# Showcase programs (Cart, Paxos, Raft) and the explorer's models
-# (Examples.Explore.*, run by `leanto explore`).
-[[lean_lib]]
-name = "Examples"
-globs = ["Examples", "Examples.+"]
-
-# Test inputs: the root `Fixtures` (generated into tests/<lang>/gen) imports
-# Examples and the fixtures; Fixtures.Unsupported holds expected errors.
-[[lean_lib]]
-name = "Fixtures"
-roots = ["Fixtures", "Fixtures.Unsupported"]
-
-[[lean_lib]]
-name = "Specs"
-roots = ["Specs.FeatureFlags", "Specs.Money", "Specs.ORSet", "Specs.Paxos", "Specs.Raft", "Specs.Semver", "Specs.Validators"]
-
-[[lean_lib]]
-name = "Proofs"
-roots = ["Proofs.Axioms", "Proofs.FeatureFlags", "Proofs.Money", "Proofs.ORSet", "Proofs.Paxos", "Proofs.Raft", "Proofs.Semver", "Proofs.Validators"]
 
 [[lean_exe]]
 name = "leanto"
 root = "Main"
 supportInterpreter = true
-
-# The explorer, over the example models (Examples.Explore.*). Separate from
-# `leanto` so that a host project's `lake exe leanto` builds none of them.
-[[lean_exe]]
-name = "leanto-explore"
-root = "Explore"
-
-# The measurement corpus (corpus/README.md): not a default target and not
-# imported by Examples, so `lake build` and the snapshots ignore it.
-# Build with `lake build Corpus`; bin/corpus runs it.
-[[lean_lib]]
-name = "Corpus"
-srcDir = "corpus"
-globs = ["Corpus.+"]

@@ -17,8 +17,10 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
     `leanto-explore`, so the `leanto` command depends only on `Leanto`.
   - **Fixed: leanto's `Specs`/`Proofs` libraries claimed the host's
     modules.** Their `globs = ["Specs.+"]` matched the host's `Specs.Billing`,
-    and Lake looked for it in leanto's directory. They now list their
-    modules (`roots`); bin/test checks the lists against the directories.
+    and Lake looked for it in leanto's directory. First fixed by listing
+    their modules (`roots`); now those libraries are not in the package
+    hosts require at all (`dev/`, below), and bin/test checks that the root
+    lakefile declares only `Leanto` and `leanto`.
   - **Fixed: names were relative only to a namespace equal to the module.**
     `namespace Billing` in `Billing/Sim.lean` (the usual Lean layout) gave
     `Billing_simulate`; names are now relative to the longest enclosing
@@ -38,11 +40,12 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
     (`catalog()`).
   - **Open: JSON codecs exist only in TS**, so the Ruby host keeps accounts
     as objects; a real Rails app would need them to store an account.
-  - **Open: `lake env lean` on a file importing the host's `Specs.X`** looks
-    in leanto's build directory first and fails; `lake build` is fine. Same
-    family as the two fixes above: leanto's own top-level `Specs`, `Proofs`
-    and `Examples` names should not exist in the package users require
-    (move them to a separate package in this repo).
+  - **Fixed: `lake env lean` on a file importing the host's `Specs.X`**
+    looked in leanto's build directory first and failed. The root package
+    is now only `Leanto` and the `leanto` command; leanto's Examples,
+    Fixtures, Specs, Proofs, Corpus and `leanto-explore` are a separate
+    package, `dev/` (requires leanto by path, sources left in place with
+    `srcDir = ".."`), which closes this family of clashes for good.
   - **Derived `BEq` has no lemmas** (symmetry, reflexivity), so specs over
     host-facing records needed small hand proofs; `DecidableEq` would avoid it.
   - **A proof found a billing bug:** `refundsNeverExceedPayments` failed
@@ -645,7 +648,7 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
   readable output would mean a new frontend there too. For now we build our
   own; revisit if leanfran grows an LCNF-based path.
 - **M0 spike: LCNF input (2026-11-27, Lean v4.36.0).** Evidence:
-  `bin/dev lake exe leanto dump-lcnf Examples [--stage stored|fresh|early] [Decl…]`
+  `bin/dev --dev lake exe leanto dump-lcnf Examples [--stage stored|fresh|early] [Decl…]`
   over `Examples/Billing.lean` and `Examples/Spike.lean`.
   - **Load the environment with extensions.** `importModules … (loadExts := true)`
     after `enableInitializersExecution` (so `main` is `unsafe`). Without it,

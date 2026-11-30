@@ -153,12 +153,17 @@ on your machine.
 
 ```sh
 git clone <this repo> && cd leanto
-bin/dev lake build                                  # builds leanto and the examples
-bin/dev lake exe leanto list Examples.Cart       # what's tagged @[leanto]
-bin/dev lake exe leanto gen Examples.Cart --to ts --out out/ts
-bin/dev lake exe leanto gen Examples.Cart --to rb --out out/rb
+bin/dev --dev lake build                            # builds leanto and the examples
+bin/dev --dev lake exe leanto list Examples.Cart    # what's tagged @[leanto]
+bin/dev --dev lake exe leanto gen Examples.Cart --to ts --out ../out/ts
+bin/dev --dev lake exe leanto gen Examples.Cart --to rb --out ../out/rb
 bin/test                                            # every check, in every language
 ```
+
+leanto's own examples, specs and test inputs are a separate Lake package in
+[`dev/`](dev/lakefile.toml) (`--dev` runs a command there), so a project
+that requires leanto gets only the `Leanto` library and the `leanto`
+command.
 
 `leanto gen <Module> --to ts|rb|py|java|go|rs --out <dir>` writes one file
 (or package) per Lean module plus a small runtime. Other commands:
@@ -666,6 +671,7 @@ is written in Lean. Design, decisions and the reasoning behind them are in
 |---|---|
 | `Leanto/` | the compiler: `Lcnf.lean` (input), `IR.lean`, `Lower.lean`, `Backend/` (one file per language), `Explore/` (the explorer) |
 | `Main.lean` | the `leanto` command line |
+| `dev/` | the Lake package for everything below that is not leanto itself (examples, fixtures, specs, proofs, corpus, explorer); the root package is only `Leanto` and `leanto` |
 | `runtime/` | the small runtime each language's generated code uses |
 | `Examples/` | Cart, Paxos, Raft, FeatureFlags, Money and Validators, plus explorer models (`Examples/Explore/`) |
 | `Specs/`, `Proofs/` | specifications and their proofs |
@@ -695,7 +701,8 @@ conformance vectors.
 - **Specs and proofs:** a spec is a `def … : Prop` in a `Spec` namespace in
   `Specs/`; its proof is a theorem in `Proofs/` whose type is exactly that
   spec (import the new proof file in `Proofs/Axioms.lean`). `leanto check
-  Specs Proofs` must pass; a spec checked only by tests is marked
+  Specs Proofs` must pass (`bin/dev --dev lake exe leanto --root .. check
+  Specs Proofs`, or `bin/test`); a spec checked only by tests is marked
   `@[leanto_unproved]`. Paste `leanto summary Specs Proofs` into the PR
   description when specs change.
 - **Unsupported constructs:** add the case to `Fixtures/Unsupported.lean`

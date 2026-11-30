@@ -470,7 +470,12 @@ workflows) is outside the model; interpreters must lock/transaction.
 ## 4. Repository layout (this repo)
 
 ```
-lakefile.toml, lean-toolchain     Lake project, Lean v4.36.0
+lakefile.toml, lean-toolchain     the package hosts require: the Leanto library
+                                  and the leanto command, Lean v4.36.0
+dev/lakefile.toml                 leanto's development package (requires
+                                  leanto by path): Examples, Fixtures, Specs,
+                                  Proofs, Corpus and leanto-explore, sources
+                                  at the repo root (srcDir = "..")
 Leanto.lean, Leanto/              the library
   Host.lean                       the pinned Lean version (checked when
                                   leanto is compiled and against a host's
@@ -546,7 +551,8 @@ docs/design.md, docs/findings.md  this file; the dated findings log
 ## 5. Development workflow
 
 - Everything runs through Docker; nothing is installed on the host:
-  `bin/dev lake build`, `bin/dev lake exe leanto list Examples.Cart`.
+  `bin/dev lake build` (leanto), `bin/dev --dev lake build` (the dev
+  package), `bin/dev --dev lake exe leanto list Examples.Cart`.
   The toolchain is cached in the `leanto-elan-toolchains` volume.
 - `bin/test` runs every check; `bin/test --update` rewrites the snapshots
   (review the diff, it is the change in generated code).
@@ -583,13 +589,13 @@ docs/design.md, docs/findings.md  this file; the dated findings log
   fingerprints as in TLC, or `--exact`) and answers with the SHORTEST run.
   It finds bugs and distinguishing scenarios; it never proves anything.
   ```
-  bin/dev lake exe leanto-explore list                       # models, properties
-  bin/dev lake exe leanto-explore paxos --nodes 2 violates agreement
-  bin/dev lake exe leanto-explore paxos witness someDecided
-  bin/dev lake exe leanto-explore paxos differ agreement stableAgreement
-  bin/dev lake exe leanto-explore paxos-own-value --nodes 2 violates agreement
-  bin/dev lake exe leanto-explore paxos --nodes 2 scenario "n0 proposes v0" "deliver n0→n1 prepare 1.0"
-  bin/dev lake exe leanto-explore raft --requests 1 --heartbeats 1 violates stateMachineSafety
+  bin/dev --dev lake exe leanto-explore list                       # models, properties
+  bin/dev --dev lake exe leanto-explore paxos --nodes 2 violates agreement
+  bin/dev --dev lake exe leanto-explore paxos witness someDecided
+  bin/dev --dev lake exe leanto-explore paxos differ agreement stableAgreement
+  bin/dev --dev lake exe leanto-explore paxos-own-value --nodes 2 violates agreement
+  bin/dev --dev lake exe leanto-explore paxos --nodes 2 scenario "n0 proposes v0" "deliver n0→n1 prepare 1.0"
+  bin/dev --dev lake exe leanto-explore raft --requests 1 --heartbeats 1 violates stateMachineSafety
   ```
   Bounds: `--nodes --proposers --timeouts` (Paxos), `--nodes --timeouts
   --heartbeats --requests --restarts` (Raft); search limits `--depth`,
@@ -610,11 +616,11 @@ docs/design.md, docs/findings.md  this file; the dated findings log
   `rev`), pins `leanprover/lean4:v4.36.0`, imports `Leanto`, and runs `lake
   exe leanto gen <Root> --to <lang> --out <dir>` from its directory. What
   Lake builds for a dependent: `lake build` builds only the host's default
-  targets and the modules they import (leanto's `Leanto` library); leanto's
-  `defaultTargets` (Examples, Fixtures, Specs, Proofs) and `Corpus` are never
-  built for it. `lake exe leanto` builds `Main` and what it imports (the
-  library, plus the explorer models `Examples.Explore.*` with
-  `Examples.Paxos`/`Raft` and their `Specs`), about a minute cold. The
+  targets and the modules they import (leanto's `Leanto` library), and
+  `lake exe leanto` builds `Main` and the library, about a minute cold.
+  The root package declares nothing else: leanto's examples, fixtures,
+  specs, proofs, corpus and explorer are the separate package `dev/`, so
+  no module of leanto's can take a host's name (`Specs.*`, `Examples.*`). The
   runtime is written next to the generated code (no package);
   `runtime/*/` hold package manifests (package.json, gemspec, pyproject,
   go.mod, Cargo.toml, pom) for when they are published, which would also

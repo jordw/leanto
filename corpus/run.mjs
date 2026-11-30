@@ -32,7 +32,9 @@ function sh(cmd, args, { cwd = root, timeout = TIMEOUT, env } = {}) {
     });
   });
 }
-const leanto = (...a) => sh("lake", ["env", `${root}.lake/build/bin/leanto`, ...a]);
+// run in the dev package (dev/lakefile.toml), where the Corpus library is built
+const devpkg = `${root}dev`;
+const leanto = (...a) => sh("lake", ["env", `${root}.lake/build/bin/leanto`, ...a], { cwd: devpkg });
 
 // --- types the harnesses can decode/encode (IR Ty JSON) ---
 const k = (t) => (typeof t === "string" ? t : t.k);
@@ -319,7 +321,7 @@ async function measure(entry) {
   const t0 = Date.now();
   const res = { id, name, upstream: entry.status, tests: entry.tests };
   // 1. Lean's results
-  const v = await sh("lake", ["env", "lean", "--run", `corpus/vectors/${id}.lean`]);
+  const v = await sh("lake", ["env", "lean", "--run", `${root}corpus/vectors/${id}.lean`], { cwd: devpkg });
   let cases = null;
   if (v.code === 0) {
     cases = JSON.parse(v.stdout);

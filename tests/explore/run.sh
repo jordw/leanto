@@ -6,7 +6,7 @@
 # --update` cannot quietly accept, say, a lost counterexample.
 # Bounds are small so this takes seconds; docs/design.md §5 has bigger ones.
 set -eu
-leanto=.lake/build/bin/leanto-explore
+leanto=dev/.lake/build/bin/leanto-explore
 status=0
 q() { # q <expected verdict prefix> <explore args...>
   want="$1"; shift

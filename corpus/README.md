@@ -37,9 +37,10 @@ specs and proofs do), so few tasks were lost to it.
   `vectors/<id>.lean` and `manifest.json` (per task: status, what was
   stripped, build error if excluded).
 - `Corpus/Verina/<id>.lean`: module `Corpus.Verina.<id>`, in the Lean library
-  `Corpus` (lakefile.toml, `srcDir = "corpus"`). Not a default target and not
-  imported by `Examples.lean`, so `lake build`, `bin/test` and the snapshots
-  are unaffected. `lake build Corpus` builds it.
+  `Corpus` of the dev package (dev/lakefile.toml, `srcDir = "../corpus"`).
+  Not a default target and not imported by `Examples.lean`, so `lake build`,
+  `bin/test` and the snapshots are unaffected. `bin/dev --dev lake build
+  Corpus` builds it.
 - `Corpus/Enc.lean`: JSON encoding of arguments and results (docs/design.md §3.5).
 - `vectors/<id>.lean` → `vectors/<id>.json`: Lean's own results on every
   test.json input (`{"args", "result"}` per case), like tests/vectors.

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Run leanto's checks inside the dev container:
-#   1. lake build (which also runs the @[leanto] elaboration-time checks and
+#   1. lake build of the dev package (dev/: the examples, fixtures, specs
+#      and proofs; it also runs the @[leanto] elaboration-time checks and
 #      Proofs/Axioms.lean), then `leanto check Specs Proofs` and
 #      `leanto summary Specs Proofs`
 #   2. snapshots: Core IR (tests/ir), located errors (tests/errors),
@@ -36,6 +37,9 @@ update=false
 [ "${1:-}" = "--update" ] && update=true
 
 dev() { "$root/bin/dev" "$@"; }
+# a command in the dev package (dev/lakefile.toml), where Examples, Fixtures,
+# Specs and Proofs are built; paths given to it are absolute (/work/...)
+devpkg() { "$root/bin/dev" --dev "$@"; }
 
 # The backends embed runtime/*/ with include_str, which Lake's content hashes
 # don't track: rebuild them whenever a runtime file changes.
@@ -45,26 +49,31 @@ if [ "$(cat .lake/runtime.cksum 2>/dev/null)" != "$sum" ]; then
   mkdir -p .lake && echo "$sum" > .lake/runtime.cksum
 fi
 
-# leanto's own Specs and Proofs libraries list their modules (lakefile.toml)
-# instead of claiming every `Specs.*`/`Proofs.*` module, which would take a
-# host project's own Specs/ and Proofs/ (the README's layout) from it.
-for lib in Specs Proofs; do
-  want="$(ls "$lib" | sed -n 's/\.lean$//p' | sort | tr '\n' ' ')"
-  have="$(sed -n "/^name = \"$lib\"/,/^roots/p" lakefile.toml | sed -n 's/^roots = \[\(.*\)\]/\1/p' | tr -d '", ' | tr ',' '\n' | sed "s/$lib\./ /g" | tr ' ' '\n' | sed '/^$/d' | sort | tr '\n' ' ')"
-  if [ "$want" != "$have" ]; then
-    echo "lakefile.toml: the $lib library's roots ($have) are not the modules in $lib/ ($want)" >&2; exit 1
-  fi
-done
+# The package hosts require (lakefile.toml) is the `Leanto` library and the
+# `leanto` command only: everything else is in dev/, so its module names
+# (Specs.*, Examples.*) never clash with a host's.
+libs="$(sed -n 's/^name = "\(.*\)"$/\1/p' lakefile.toml | LC_ALL=C sort | tr '\n' ' ')"
+if [ "$libs" != "Leanto leanto leanto " ]; then
+  echo "lakefile.toml declares more than the Leanto library and the leanto command: $libs" >&2; exit 1
+fi
 
-echo "== lake build"
+# Before dev/ existed these were built into the root package's output, where
+# a host's `lake env` still finds them: remove any left from then.
+for m in Examples Fixtures Specs Proofs Corpus Explore; do
+  rm -rf ".lake/build/lib/lean/$m" ".lake/build/lib/lean/$m".* ".lake/build/ir/$m" ".lake/build/ir/$m".*
+done
+rm -f .lake/build/bin/leanto-explore*
+
+echo "== lake build (leanto, then dev/)"
 dev lake build 2>&1 | grep -v '^✔' || true
-dev lake build >/dev/null
+devpkg lake build 2>&1 | grep -v '^✔' || true
+devpkg lake build >/dev/null
 
 # --- specs ---
 echo "== leanto check Specs Proofs (every spec proved, no sorry, standard axioms)"
-if out="$(dev lake exe leanto check Specs Proofs)"; then echo "$out" | tail -n 1
+if out="$(devpkg lake exe leanto --root .. check Specs Proofs)"; then echo "$out" | tail -n 1
 else echo "$out"; exit 1; fi
-dev lake exe leanto summary Specs Proofs > /dev/null
+devpkg lake exe leanto --root .. summary Specs Proofs > /dev/null
 # --- end specs ---
 
 tmp="$(mktemp -d "$root/.lake/test.XXXXXX")"
@@ -74,18 +83,18 @@ rel="${tmp#"$root"/}"
 echo "== snapshots"
 # Every language is generated from one root, Fixtures (the test inputs and
 # the Examples), so each gets one tree: tests/<lang>/gen.
-dev lake exe leanto dump-ir Fixtures > "$tmp/Fixtures.json"
-dev lake exe leanto dump-ir Fixtures.Unsupported > /dev/null 2> "$tmp/Unsupported.txt" || true
-dev lake exe leanto gen Fixtures --to ts --out "$rel/gen" > /dev/null
-dev lake exe leanto gen Fixtures --to rb --out "$rel/rbgen" > /dev/null
+devpkg lake exe leanto dump-ir Fixtures > "$tmp/Fixtures.json"
+devpkg lake exe leanto dump-ir Fixtures.Unsupported > /dev/null 2> "$tmp/Unsupported.txt" || true
+devpkg lake exe leanto gen Fixtures --to ts --out "/work/$rel/gen" > /dev/null
+devpkg lake exe leanto gen Fixtures --to rb --out "/work/$rel/rbgen" > /dev/null
 # --- go: generate ---
-dev lake exe leanto gen Fixtures --to go --out "$rel/gogen" > /dev/null
+devpkg lake exe leanto gen Fixtures --to go --out "/work/$rel/gogen" > /dev/null
 # --- end go ---
 # conformance vectors: Lean's own runs, which the generated code must match
 for v in tests/vectors/*.lean; do
   name="$(basename "$v" .lean | tr '[:upper:]' '[:lower:]')"
   mkdir -p "$tmp/vectors"
-  dev lake env lean --run "$v" > "$tmp/vectors/$name.json"
+  devpkg lake env lean --run "/work/$v" > "$tmp/vectors/$name.json"
 done
 
 failed=false
@@ -147,7 +156,7 @@ dev ruby -w -e 'ARGV.each { |f| require File.expand_path(f) }' tests/rb/*_test.r
 # (tests/rs, a workspace holding both) replays the same expectations and
 # vectors as the TS and Ruby tests. Build output stays in .lake/rs-target.
 echo "== rust: snapshot"
-dev lake exe leanto gen Fixtures --to rs --out "$rel/rsgen" > /dev/null
+devpkg lake exe leanto gen Fixtures --to rs --out "/work/$rel/rsgen" > /dev/null
 check "$tmp/rsgen" tests/rs/gen
 # --- go ---
 echo "== gofmt, go vet, staticcheck, go build"
@@ -166,11 +175,11 @@ dev sh -c 'set -e
 # generated code and the tests, then the JUnit 5 tests (console launcher in
 # the dev image).
 echo "== java snapshot"
-dev lake exe leanto gen Fixtures --to java --out "$rel/javagen" > /dev/null
+devpkg lake exe leanto gen Fixtures --to java --out "/work/$rel/javagen" > /dev/null
 check "$tmp/javagen" tests/java/gen
 # --- python ---
 echo "== python: snapshot"
-dev lake exe leanto gen Fixtures --to py --out "$rel/pygen" > /dev/null
+devpkg lake exe leanto gen Fixtures --to py --out "/work/$rel/pygen" > /dev/null
 check "$tmp/pygen" tests/py/gen
 if $failed; then
   echo "snapshots differ (bin/test --update rewrites them)" >&2

@@ -37,7 +37,9 @@ jobs:
           path: |
             .lake/build
             .lake/runtime.cksum
+            dev/.lake
             tests/host/.lake
+            apps/billing/.lake
           key: lake-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-${{ github.sha }}
           restore-keys: lake-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-
 
