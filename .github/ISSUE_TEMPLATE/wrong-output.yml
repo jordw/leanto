@@ -1,0 +1,55 @@
+name: Wrong output
+description: Generated code gives a different answer from the Lean it came from.
+title: "Wrong output: "
+labels: ["wrong output"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This is the most serious kind of leanto bug: generated code must behave exactly like the Lean.
+        If it could be exploited (an amount, a permission, a check that passes when it should not), please report it privately instead: see SECURITY.md.
+  - type: textarea
+    id: lean
+    attributes:
+      label: Lean input
+      description: The smallest Lean code that shows it, with the `@[leanto]` declarations. A self-contained file is ideal.
+      render: lean
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What Lean says
+      description: The `#eval` of the call, and its output.
+      placeholder: |
+        #eval subtotal [⟨"a", 250, 3⟩]   -- 750
+      render: lean
+    validations:
+      required: true
+  - type: dropdown
+    id: language
+    attributes:
+      label: Target language
+      multiple: true
+      options: [TypeScript, Ruby, Python, Java, Go, Rust]
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What the generated code says
+      description: The same call in the target language, and its output (or the error or stack trace).
+    validations:
+      required: true
+  - type: textarea
+    id: generated
+    attributes:
+      label: Generated code
+      description: The generated function(s) involved (from `leanto gen`).
+  - type: input
+    id: version
+    attributes:
+      label: leanto version or commit
+      description: "`leanto --version`, or the `rev` your lakefile pins."
+    validations:
+      required: true

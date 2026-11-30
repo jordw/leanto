@@ -205,9 +205,10 @@ push to `main` that changes it.
 
 ## Using leanto in your project
 
-leanto is a Lake dependency of a Lean project inside your repo. There are
-no tags yet: pin a commit (`rev = "<sha>"`) and bump it deliberately, since
-generated code can change between versions. [`apps/billing/`](apps/billing/)
+leanto is a Lake dependency of a Lean project inside your repo. Pin a
+release tag (`rev = "v0.1.0"`) or a commit and bump it deliberately, since
+generated code can change between versions
+([CHANGELOG.md](CHANGELOG.md#versioning) says what changed). [`apps/billing/`](apps/billing/)
 in this repo is a complete worked example (a subscription billing app with
 specs, proofs, committed generated code and TypeScript and Ruby host code),
 and `tests/host/` a minimal one; `bin/test` runs both.
@@ -231,6 +232,9 @@ my-app/
 `leanprover/lean4:v4.36.0`. leanto reads Lean compiler internals that change
 between releases, so it supports exactly the version it was written for; with
 any other, building leanto fails with an error naming the version to pin.
+Each leanto release supports one Lean version, and new stable Lean releases
+are followed within about four weeks
+([CONTRIBUTING.md](CONTRIBUTING.md#lean-versions)).
 
 **3. Require leanto.** In `logic/lakefile.toml`:
 
@@ -241,7 +245,7 @@ defaultTargets = ["Billing"]
 [[require]]
 name = "leanto"
 git = "https://github.com/jordw/leanto.git"
-rev = "<commit>"
+rev = "v0.1.0"   # a release tag, or a commit
 
 [[lean_lib]]
 name = "Billing"
@@ -255,7 +259,7 @@ open Lake DSL
 
 package logic
 
-require leanto from git "https://github.com/jordw/leanto.git" @ "<commit>"
+require leanto from git "https://github.com/jordw/leanto.git" @ "v0.1.0"
 
 @[default_target]
 lean_lib Billing
@@ -348,7 +352,9 @@ jobs:
           git diff --exit-code -- app/logic/generated app/javascript/logic
 ```
 
-**Without Lake: the standalone binary.** `bin/release` builds
+**Without Lake: the standalone binary.** Each
+[release](https://github.com/jordw/leanto/releases) has it for linux-x64,
+linux-arm64 and darwin-arm64. `bin/release` builds
 `dist/leanto-<version>-<os>-<arch>.tar.gz` (`bin/leanto`, statically linked;
 in the dev container this is `linux-<arch>`, and `bin/release --native` builds
 for your own machine with your elan). It saves building the command in each
@@ -367,7 +373,7 @@ package in `lake-manifest.json`) and the toolchain (`LEAN_SYSROOT`, or `lean
 --print-prefix` run in the project, so elan honours its `lean-toolchain`),
 and refuses a project whose `lean-toolchain` names another Lean version.
 
-**Not yet:** no tags or published binaries; runtime packages (manifests are
+**Not yet:** runtime packages (manifests are
 in `runtime/*/`, unpublished); one `--to` per run; JSON codecs outside
 TypeScript.
 
@@ -679,29 +685,12 @@ is written in Lean. Design, decisions and the reasoning behind them are in
 
 ## Contributing
 
-The bar for every change is `bin/test`, which must pass twice in a row: it
-builds everything, compares generated code against committed snapshots
-(`bin/test --update` rewrites them; review the diff, since it *is* the change
-in generated code), runs every language's checker and tests, and replays the
-conformance vectors.
-
-- **Adding a language:** a backend is one file in `Leanto/Backend/` plus a
-  runtime in `runtime/<lang>/`. Port the tests in `tests/ts/`, replay
-  `tests/vectors/`, and add the language to `bin/test` and `bin/corpus`. The
-  Ruby backend (`Leanto/Backend/Ruby.lean`) is the shortest to read.
-- **Closing a gap:** pick one from `corpus/REPORT.md`, add a minimal case to
-  `Fixtures/`, fix it in `Leanto/Lower.lean` so every backend benefits, and
-  rerun `bin/corpus --only <task>`.
-- **Specs and proofs:** a spec is a `def … : Prop` in a `Spec` namespace in
-  `Specs/`; its proof is a theorem in `Proofs/` whose type is exactly that
-  spec (import the new proof file in `Proofs/Axioms.lean`). `leanto check
-  Specs Proofs` must pass; a spec checked only by tests is marked
-  `@[leanto_unproved]`. Paste `leanto summary Specs Proofs` into the PR
-  description when specs change.
-- **Unsupported constructs:** add the case to `Fixtures/Unsupported.lean`
-  under `#guard_msgs`, with the error `@[leanto]` reports.
-- **Semantics:** never hand-write an expected value. Compute it with Lean
-  (see `tests/vectors/*.lean`).
+Contributions are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) has the bar
+(`bin/test`, twice), how snapshots and Lean-computed vectors work, and how to
+close a gap, add a language or write specs and proofs. Generated code that
+gives a different answer from the Lean is the most valuable bug report:
+please use the "Wrong output" issue template. Security issues:
+[SECURITY.md](SECURITY.md).
 
 ## Roadmap
 
@@ -714,7 +703,8 @@ conformance vectors.
   written and proved in Lean while the app performs the I/O.
 - The agent loop: checks that every spec has a proof, spec summaries in PRs,
   and replaying production incidents as tests.
-- Packaging: a `leanto` binary and per-language runtime packages.
+- Packaging: per-language runtime packages (the standalone `leanto` binary is
+  published with each release).
 
 ## License
 

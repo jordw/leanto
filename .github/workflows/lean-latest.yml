@@ -1,0 +1,54 @@
+# Informational: does leanto still build on the newest stable Lean release?
+# leanto supports exactly one Lean version per release (the one in
+# lean-toolchain; CONTRIBUTING.md, "Lean versions") because it reads Lean
+# compiler internals. This weekly job tries the newest stable Lean in a
+# throwaway checkout, so a break is known before anyone asks for the upgrade.
+# A red run here means "porting to Lean <tag> needs work", not that main is
+# broken; it is not a required check.
+name: lean-latest (informational)
+on:
+  schedule:
+    - cron: "17 6 * * 1"   # Mondays, 06:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  try-latest-lean:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Newest stable Lean release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="$(gh api repos/leanprover/lean4/releases/latest --jq .tag_name)"
+          pinned="$(sed 's/.*://' lean-toolchain)"
+          echo "pinned: $pinned, newest stable: $tag"
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+          if [ "$tag" = "$pinned" ]; then
+            echo "SAME=true" >> "$GITHUB_ENV"
+            echo "### Already on the newest stable Lean ($tag)" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Point this checkout at it (not committed)
+        if: env.SAME != 'true'
+        run: |
+          echo "leanprover/lean4:$TAG" > lean-toolchain
+          # Leanto/Host.lean refuses any Lean but the pinned one, by design
+          sed -i "s/^def leanVersion : String := \".*\"/def leanVersion : String := \"${TAG#v}\"/" Leanto/Host.lean
+          grep -n '^def leanVersion' Leanto/Host.lean
+      - name: Install elan
+        if: env.SAME != 'true'
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
+            | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Build leanto and generate the Cart example
+        if: env.SAME != 'true'
+        run: |
+          lake build Leanto leanto
+          lake build Examples.Cart
+          lake exe leanto gen Examples.Cart --to ts --out "$RUNNER_TEMP/cart"
+          echo "### leanto builds on Lean $TAG" >> "$GITHUB_STEP_SUMMARY"

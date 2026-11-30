@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security issue privately
+    url: https://github.com/jordw/leanto/security/advisories/new
+    about: Generated code that could be exploited, or a problem in the runtimes or release tooling (see SECURITY.md).
