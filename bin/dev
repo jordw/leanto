@@ -1,9 +1,14 @@
 #!/usr/bin/env bash
-# Run a command inside the leanto dev container, e.g.
-#   bin/dev lake build
-#   bin/dev lake exe leanto list Examples.Cart
+# Run a command inside the leanto dev container, in the repository root
+# (/work), or with --dev in the dev package (dev/: the examples, fixtures,
+# specs, proofs and the explorer), e.g.
+#   bin/dev lake build                                  # leanto itself
+#   bin/dev --dev lake build                            # and everything in dev/
+#   bin/dev --dev lake exe leanto list Examples.Cart
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
+workdir=/work
+if [ "${1:-}" = "--dev" ]; then workdir=/work/dev; shift; fi
 # The image is tagged with a checksum of docker/, so editing the Dockerfile
 # builds a new image instead of silently reusing a stale one.
 # LEANTO_DEV_IMAGE overrides it (CI builds the image itself).
@@ -22,7 +27,7 @@ tty=()
 # are not owned by root.
 exec docker run --rm ${tty[@]+"${tty[@]}"} \
   --user "$(id -u):$(id -g)" -e HOME=/tmp -e PYTHONDONTWRITEBYTECODE=1 \
-  -v "$root":/work \
+  -v "$root":/work -w "$workdir" \
   -v leanto-elan-toolchains:/elan/toolchains \
   -v leanto-cargo-registry:/opt/cargo/registry \
   "$image" "$@"

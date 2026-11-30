@@ -13,8 +13,9 @@ and their checkers) is in the dev image, which `bin/dev` builds on first use
 and rebuilds when `docker/` changes:
 
 ```sh
-bin/dev lake build      # leanto, the examples, specs and proofs
-bin/test                # every check, in every language (a few minutes warm)
+bin/dev lake build          # leanto itself (what a host project gets)
+bin/dev --dev lake build    # the examples, fixtures, specs and proofs (dev/)
+bin/test                    # every check, in every language (a few minutes warm)
 ```
 
 ## The bar: `bin/test`, twice
@@ -77,11 +78,12 @@ The same holds in `apps/billing/vectors/`. If you are unsure what Lean does,
 
 A spec is a `def … : Prop` in a `Spec` namespace in `Specs/`; its proof is a
 theorem in `Proofs/` whose type is exactly that spec. Import a new proof file
-in `Proofs/Axioms.lean`, and list new `Specs/` or `Proofs/` modules in
-`lakefile.toml` (those libraries name their modules explicitly so that they
-do not claim a host project's own `Specs.*`; `bin/test` checks the lists).
+in `Proofs/Axioms.lean`. (The Examples, Fixtures, Specs and Proofs libraries
+belong to the `dev/` package, not to leanto itself, so a host project's own
+`Specs/` never clashes with them.)
 
-`leanto check Specs Proofs` must pass. A spec checked only by tests is marked
+`leanto check Specs Proofs` must pass (`bin/dev --dev lake exe leanto --root
+.. check Specs Proofs`, or `bin/test`). A spec checked only by tests is marked
 `@[leanto_unproved]`, with a docstring saying how it is tested. When specs
 change, paste `leanto summary Specs Proofs` into the pull request.
 

@@ -14,9 +14,9 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
 dev() { "$root/bin/dev" "$@"; }
 if [ "${1:-}" != "--report" ]; then
-  echo "== lake build, lake build Corpus"
+  echo "== lake build, lake build Corpus (in the dev package, dev/)"
   dev lake build >/dev/null
-  dev lake build Corpus >/dev/null
+  dev sh -c 'cd dev && lake build >/dev/null && lake build Corpus >/dev/null'
   echo "== corpus/run.mjs"
   dev env LEANTO_COMMIT="$(git rev-parse --short HEAD)" node corpus/run.mjs "$@"
 fi

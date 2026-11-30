@@ -10,7 +10,9 @@ here="$(dirname "$0")"
 for style in bare js; do
   d="$tmp/imports-$style"
   rm -rf "$d"; mkdir -p "$d"
-  lake exe leanto gen Fixtures --to ts --out "$d/gen" --ts-imports "$style" > /dev/null
+  # Fixtures is built in the dev package (dev/lakefile.toml)
+  out="$(cd "$d" && pwd)/gen"
+  (cd "$here/../../dev" && lake exe leanto gen Fixtures --to ts --out "$out" --ts-imports "$style" > /dev/null)
   if grep -rq 'from "[^"]*\.ts";' "$d/gen"; then echo "$style: a .ts specifier is left"; exit 1; fi
   spec=""; [ "$style" = js ] && spec=".js"
   sed "s/__SPEC__/$spec/" "$here/main.ts" > "$d/main.ts"
