@@ -18,10 +18,6 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 
 ## [Unreleased]
 
-## [0.1.0] - 2026-11-30
-
-The first release, for Lean v4.36.0.
-
 ### Added
 
 - **JSON codecs for Rust:** every generated type has a `<type>_codec()`
@@ -30,6 +26,13 @@ The first release, for Lean v4.36.0.
   and Lean's `Leanto.EncodeJson`'s, character for character; decoders
   reject malformed input with the same messages and JSON paths. No new
   dependency. `leanto gen --to rs --no-codecs` leaves them out.
+
+## [0.1.0] - 2026-11-30
+
+The first release, for Lean v4.36.0.
+
+### Added
+
 - **`Leanto.Nat53` and `Leanto.Int53`:** integers of magnitude up to
   2⁵³ − 1, generated as the host's plain number type (`number`, `u64`/`i64`,
   `long`, `uint64`/`int64`, `int`) instead of a big integer. Arithmetic
