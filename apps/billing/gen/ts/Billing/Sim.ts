@@ -2,7 +2,7 @@
 import * as rt from "../runtime.ts";
 import { type Account, type Action, type Event, Period_describe, Status_name, instInhabitedAccount_default, openAccount, step } from "../Billing/Account.ts";
 import { Date_ofDays, Date_toString } from "../Billing/Calendar.ts";
-import { type Coupon, type Invoice, InvoiceStatus_name, type Line, LineKind_name, type TaxMode, type TaxRate, instBEqInvoiceStatus_beq, instInhabitedCoupon, instInhabitedInvoice, instInhabitedTaxRate } from "../Billing/Invoice.ts";
+import { type Coupon, type Invoice, InvoiceStatus_name, type Line, LineKind_name, type TaxMode, type TaxRate, instInhabitedCoupon, instInhabitedInvoice, instInhabitedTaxRate } from "../Billing/Invoice.ts";
 import { type Currency, Currency_code, formatMoney } from "../Billing/Money.ts";
 import { type Interval, type Plan, instInhabitedPlan } from "../Billing/Plan.ts";
 import { bne } from "../Init/Core.ts";
@@ -104,7 +104,7 @@ export function Run_tick(failPct: bigint, r: Run): Run {
     } else if (k < 90n) {
       return Run_apply(r2, { tag: "resume" });
     } else {
-      const paid = x13.invoices.filter((x: Invoice): boolean => instBEqInvoiceStatus_beq(x.status, "paid"));
+      const paid = x13.invoices.filter((x: Invoice): boolean => x.status === "paid");
       if (paid.length === 0) {
         return Run_apply(r2, { tag: "advance", day: x13.today + 1n });
       } else {

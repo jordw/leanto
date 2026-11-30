@@ -473,7 +473,7 @@ partial def synthPrim (ctx : Ctx) (op : String) (as : List IR.Expr) : Option Ty 
     | _ => none
   else
   match op with
-  | "nat_eq" | "nat_lt" | "nat_le" | "int_eq" | "int_lt" | "int_le" | "string_eq" | "bool_eq"
+  | "nat_eq" | "nat_lt" | "nat_le" | "int_eq" | "int_lt" | "int_le" | "string_eq" | "bool_eq" | "enum_eq"
   | "bool_and" | "bool_or" | "bool_not" | "list_done" | "list_contains" | "list_elem"
   | "list_any" | "list_all" | "list_is_empty" | "option_is_some" | "option_is_none"
   | "array_all" | "array_any" | "map_contains" | "map_is_empty" | "go_is_error"
@@ -820,6 +820,8 @@ partial def prim (op : String) (as : List IR.Expr) (exp : Option Ty) (exact : Bo
   match op, as with
   | "bool_and", [l, r] => return bin "&&" (← a l (some .bool)) (← a r (some .bool))
   | "bool_or", [l, r] => return bin "||" (← a l (some .bool)) (← a r (some .bool))
+  | "enum_eq", [l, r] => return bin "==" (← a l (s r)) (← a r (s l))
+  | "bool_not", [.prim "enum_eq" [l, r]] => return bin "!=" (← a l (s r)) (← a r (s l))
   | "bool_not", [.prim eq [l, r]] =>
     if let some t := eqTy eq then eqOp t l r true
     else if eq.startsWith "uint" && eq.endsWith "_eq" then do

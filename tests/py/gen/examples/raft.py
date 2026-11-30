@@ -222,12 +222,12 @@ def inst_inhabited_packet() -> Inhabited[Packet]:
 
 def inst_b_eq_role() -> BEq[Role]:
     """Lean: `Examples.Raft.instBEqRole` (Examples/Raft.lean:64)."""
-    return BEq(beq=inst_b_eq_role_beq)
+    return BEq(beq=lambda x, y: x == y)
 
 
 def inst_b_eq_role_beq(x: Role, y: Role) -> bool:
     """Lean: `Examples.Raft.instBEqRole.beq` (Examples/Raft.lean:64)."""
-    return role_ctor_idx(x) == role_ctor_idx(y)
+    return x == y
 
 
 def inst_inhabited_node() -> Inhabited[Node]:
@@ -390,7 +390,7 @@ def on_vote(n: Node, src: int, term: int, granted: bool) -> tuple[Node, tuple[Pa
     y: bool
     y2: bool
     y3: bool
-    x3 = inst_b_eq_role_beq(x, "candidate")
+    x3 = x == "candidate"
     if x3:
         y3 = term == n.current_term
     else:
@@ -520,7 +520,7 @@ def step(n: Node, x: Event) -> tuple[Node, tuple[Packet, ...]]:
     match x:
         case ElectionTimeout():
             x3 = n.role
-            x7 = inst_b_eq_role_beq(x3, "leader")
+            x7 = x3 == "leader"
             if x7:
                 return (n, ())
             elif n.heard:
@@ -528,7 +528,7 @@ def step(n: Node, x: Event) -> tuple[Node, tuple[Packet, ...]]:
             else:
                 return start_election(n)
         case Heartbeat():
-            if inst_b_eq_role_beq(n.role, "leader"):
+            if n.role == "leader":
                 return (n, replicate(n))
             else:
                 return (n, ())
@@ -574,7 +574,7 @@ def is_prefix(a: tuple[Entry, ...], b: tuple[Entry, ...]) -> bool:
 def cluster_observe(c: Cluster, before: Node, after: Node) -> Cluster:
     """Lean: `Examples.Raft.Cluster.observe` (Examples/Raft.lean:272)."""
     y: bool
-    x4 = inst_b_eq_role_beq(after.role, "leader")
+    x4 = after.role == "leader"
     if x4:
         x7 = bne(inst_b_eq_role(), before.role, "leader")
         if x7:
@@ -632,7 +632,7 @@ def cluster_request(c: Cluster, start: int) -> Cluster:
     x: Inhabited[Node] = inst_inhabited_node()
     x2 = c.nodes
     n = len(x2)
-    x10 = next((k for k in tuple(range(n)) if inst_b_eq_role_beq(rt.get_bang(x, x2, rt.nat_mod(start + k, n)).role, "leader")), None)
+    x10 = next((k for k in tuple(range(n)) if rt.get_bang(x, x2, rt.nat_mod(start + k, n)).role == "leader"), None)
     if x10 is None:
         return c
     else:

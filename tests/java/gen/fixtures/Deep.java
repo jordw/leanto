@@ -195,7 +195,119 @@ public final class Deep {
     }
   }
 
-  /** Lean: `Fixtures.Deep.triangle` (Fixtures/Deep.lean:38) */
+  /** Lean: `Fixtures.Deep.addDigits` (Fixtures/Deep.lean:38) */
+  public static List<BigInteger> addDigits(List<BigInteger> x, List<BigInteger> x2, BigInteger x3) {
+    List<BigInteger> x7Stack = Rt.stackNew();
+    List<BigInteger> x13Stack = Rt.stackNew();
+    List<BigInteger> x20Stack = Rt.stackNew();
+    List<BigInteger> siteStack = Rt.stackNew();
+    BigInteger depth = BigInteger.ZERO;
+    int i = 0;
+    int i2 = 0;
+    while (true) {
+      if (i >= x.size()) {
+        if (i2 >= x2.size()) {
+          if (x3.equals(BigInteger.ZERO)) {
+            List<BigInteger> result = x2.subList(i2, x2.size());
+            while (true) {
+              if (depth.equals(BigInteger.ZERO)) {
+                return result;
+              } else {
+                depth = Rt.natSub(depth, BigInteger.ONE);
+                BigInteger site = Rt.stackTop(siteStack);
+                siteStack = Rt.stackPop(siteStack);
+                if (site.equals(BigInteger.ZERO)) {
+                  BigInteger x72 = Rt.stackTop(x7Stack);
+                  x7Stack = Rt.stackPop(x7Stack);
+                  List<BigInteger> r4 = result;
+                  result = Rt.cons(Rt.natMod(x72, BigInteger.TEN), r4);
+                  continue;
+                } else if (site.equals(BigInteger.ONE)) {
+                  BigInteger x132 = Rt.stackTop(x13Stack);
+                  x13Stack = Rt.stackPop(x13Stack);
+                  List<BigInteger> r22 = result;
+                  result = Rt.cons(Rt.natMod(x132, BigInteger.TEN), r22);
+                  continue;
+                } else if (site.equals(BigInteger.TWO)) {
+                  BigInteger x202 = Rt.stackTop(x20Stack);
+                  x20Stack = Rt.stackPop(x20Stack);
+                  List<BigInteger> r32 = result;
+                  result = Rt.cons(Rt.natMod(x202, BigInteger.TEN), r32);
+                  continue;
+                } else {
+                  throw Rt.unreachable();
+                }
+              }
+            }
+          } else {
+            List<BigInteger> result2 = Rt.cons(x3, x2.subList(i2, x2.size()));
+            while (true) {
+              if (depth.equals(BigInteger.ZERO)) {
+                return result2;
+              } else {
+                depth = Rt.natSub(depth, BigInteger.ONE);
+                BigInteger site2 = Rt.stackTop(siteStack);
+                siteStack = Rt.stackPop(siteStack);
+                if (site2.equals(BigInteger.ZERO)) {
+                  BigInteger x73 = Rt.stackTop(x7Stack);
+                  x7Stack = Rt.stackPop(x7Stack);
+                  List<BigInteger> r5 = result2;
+                  result2 = Rt.cons(Rt.natMod(x73, BigInteger.TEN), r5);
+                  continue;
+                } else if (site2.equals(BigInteger.ONE)) {
+                  BigInteger x133 = Rt.stackTop(x13Stack);
+                  x13Stack = Rt.stackPop(x13Stack);
+                  List<BigInteger> r23 = result2;
+                  result2 = Rt.cons(Rt.natMod(x133, BigInteger.TEN), r23);
+                  continue;
+                } else if (site2.equals(BigInteger.TWO)) {
+                  BigInteger x203 = Rt.stackTop(x20Stack);
+                  x20Stack = Rt.stackPop(x20Stack);
+                  List<BigInteger> r33 = result2;
+                  result2 = Rt.cons(Rt.natMod(x203, BigInteger.TEN), r33);
+                  continue;
+                } else {
+                  throw Rt.unreachable();
+                }
+              }
+            }
+          }
+        } else {
+          BigInteger head = x2.get(i2);
+          BigInteger x7 = head.add(x3);
+          x7Stack = Rt.stackPush(x7Stack, x7);
+          siteStack = Rt.stackPush(siteStack, BigInteger.ZERO);
+          depth = depth.add(BigInteger.ONE);
+          i2 = i2 + 1;
+          x3 = Rt.natDiv(x7, BigInteger.TEN);
+          continue;
+        }
+      } else {
+        BigInteger head2 = x.get(i);
+        if (i2 >= x2.size()) {
+          BigInteger x13 = head2.add(x3);
+          x13Stack = Rt.stackPush(x13Stack, x13);
+          siteStack = Rt.stackPush(siteStack, BigInteger.ONE);
+          depth = depth.add(BigInteger.ONE);
+          i = i + 1;
+          x3 = Rt.natDiv(x13, BigInteger.TEN);
+          continue;
+        } else {
+          BigInteger head3 = x2.get(i2);
+          BigInteger x20 = head2.add(head3).add(x3);
+          x20Stack = Rt.stackPush(x20Stack, x20);
+          siteStack = Rt.stackPush(siteStack, BigInteger.TWO);
+          depth = depth.add(BigInteger.ONE);
+          i = i + 1;
+          i2 = i2 + 1;
+          x3 = Rt.natDiv(x20, BigInteger.TEN);
+          continue;
+        }
+      }
+    }
+  }
+
+  /** Lean: `Fixtures.Deep.triangle` (Fixtures/Deep.lean:47) */
   public static BigInteger triangle(BigInteger x) {
     List<BigInteger> nStack = Rt.stackNew();
     BigInteger depth = BigInteger.ZERO;
@@ -224,7 +336,7 @@ public final class Deep {
     }
   }
 
-  /** Lean: `Fixtures.Deep.insert` (Fixtures/Deep.lean:43) */
+  /** Lean: `Fixtures.Deep.insert` (Fixtures/Deep.lean:52) */
   public static List<BigInteger> insert(BigInteger x, List<BigInteger> x2) {
     List<BigInteger> headStack = Rt.stackNew();
     BigInteger depth = BigInteger.ZERO;
@@ -270,7 +382,7 @@ public final class Deep {
     }
   }
 
-  /** Lean: `Fixtures.Deep.isort` (Fixtures/Deep.lean:48) */
+  /** Lean: `Fixtures.Deep.isort` (Fixtures/Deep.lean:57) */
   public static List<BigInteger> isort(List<BigInteger> x) {
     List<BigInteger> headStack = Rt.stackNew();
     BigInteger depth = BigInteger.ZERO;
@@ -300,7 +412,7 @@ public final class Deep {
     }
   }
 
-  /** Lean: `Fixtures.Deep.joinWith` (Fixtures/Deep.lean:52) */
+  /** Lean: `Fixtures.Deep.joinWith` (Fixtures/Deep.lean:61) */
   public static String joinWith(String sep, List<String> x) {
     List<String> headStack = Rt.stackNew();
     List<String> sepStack = Rt.stackNew();
@@ -352,7 +464,7 @@ public final class Deep {
     }
   }
 
-  /** Lean: `Fixtures.Deep.describe` (Fixtures/Deep.lean:58) */
+  /** Lean: `Fixtures.Deep.describe` (Fixtures/Deep.lean:67) */
   public static String describe(List<BigInteger> xs) {
     return "len=" + BigInteger.valueOf(xs.size()).toString() + " sum=" + Rt.foldl(xs, BigInteger.ZERO, (BigInteger x1, BigInteger x2) -> x1.add(x2)).toString() + " first=" + Rt.headD(xs, BigInteger.ZERO).toString() + " last=" + Basic.List_getLastD(xs, BigInteger.ZERO).toString();
   }

@@ -186,7 +186,115 @@ pub fn evens(x: List<Nat>) -> List<Nat> {
     }
 }
 
-/// Lean: `Fixtures.Deep.triangle` (Fixtures/Deep.lean:38)
+/// Lean: `Fixtures.Deep.addDigits` (Fixtures/Deep.lean:38)
+pub fn add_digits(x: List<Nat>, x2: List<Nat>, mut x3: Nat) -> List<Nat> {
+    let mut x7_stack: List<Nat> = List::new();
+    let mut x13_stack: List<Nat> = List::new();
+    let mut x20_stack: List<Nat> = List::new();
+    let mut site_stack: List<Nat> = List::new();
+    let mut depth = Nat::from(0);
+    let mut i = 0;
+    let mut i2 = 0;
+    loop {
+        if i >= x.len() {
+            if i2 >= x2.len() {
+                if x3 == 0 {
+                    let mut result = x2.skip(i2);
+                    loop {
+                        if depth == 0 {
+                            return result;
+                        } else {
+                            depth = depth - 1;
+                            let site = site_stack.last().unwrap();
+                            site_stack = site_stack.pop();
+                            if site == 0 {
+                                let x72 = x7_stack.last().unwrap();
+                                x7_stack = x7_stack.pop();
+                                let r4 = result;
+                                result = List::cons(x72 % 10, r4);
+                                continue;
+                            } else if site == 1 {
+                                let x132 = x13_stack.last().unwrap();
+                                x13_stack = x13_stack.pop();
+                                let r22 = result;
+                                result = List::cons(x132 % 10, r22);
+                                continue;
+                            } else if site == 2 {
+                                let x202 = x20_stack.last().unwrap();
+                                x20_stack = x20_stack.pop();
+                                let r32 = result;
+                                result = List::cons(x202 % 10, r32);
+                                continue;
+                            } else {
+                                unreachable!();
+                            }
+                        }
+                    }
+                } else {
+                    let mut result2 = List::cons(x3, x2.skip(i2));
+                    loop {
+                        if depth == 0 {
+                            return result2;
+                        } else {
+                            depth = depth - 1;
+                            let site2 = site_stack.last().unwrap();
+                            site_stack = site_stack.pop();
+                            if site2 == 0 {
+                                let x73 = x7_stack.last().unwrap();
+                                x7_stack = x7_stack.pop();
+                                let r5 = result2;
+                                result2 = List::cons(x73 % 10, r5);
+                                continue;
+                            } else if site2 == 1 {
+                                let x133 = x13_stack.last().unwrap();
+                                x13_stack = x13_stack.pop();
+                                let r23 = result2;
+                                result2 = List::cons(x133 % 10, r23);
+                                continue;
+                            } else if site2 == 2 {
+                                let x203 = x20_stack.last().unwrap();
+                                x20_stack = x20_stack.pop();
+                                let r33 = result2;
+                                result2 = List::cons(x203 % 10, r33);
+                                continue;
+                            } else {
+                                unreachable!();
+                            }
+                        }
+                    }
+                }
+            } else {
+                let head = x2[i2].clone();
+                let x7 = head + x3;
+                x7_stack = x7_stack.push(x7.clone());
+                site_stack = site_stack.push(Nat::from(0));
+                depth = depth + 1;
+                (i2, x3) = (i2 + 1, x7 / 10);
+                continue;
+            }
+        } else {
+            let head2 = x[i].clone();
+            if i2 >= x2.len() {
+                let x13 = head2 + x3;
+                x13_stack = x13_stack.push(x13.clone());
+                site_stack = site_stack.push(Nat::from(1));
+                depth = depth + 1;
+                (i, x3) = (i + 1, x13 / 10);
+                continue;
+            } else {
+                let head3 = x2[i2].clone();
+                let x20 = head2 + head3 + x3;
+                x20_stack = x20_stack.push(x20.clone());
+                site_stack = site_stack.push(Nat::from(2));
+                depth = depth + 1;
+                (i, i2, x3) = (i + 1, i2 + 1, x20 / 10);
+                continue;
+            }
+        }
+    }
+}
+
+/// Lean: `Fixtures.Deep.triangle` (Fixtures/Deep.lean:47)
 pub fn triangle(mut x: Nat) -> Nat {
     let mut n_stack: List<Nat> = List::new();
     let mut depth = Nat::from(0);
@@ -215,7 +323,7 @@ pub fn triangle(mut x: Nat) -> Nat {
     }
 }
 
-/// Lean: `Fixtures.Deep.insert` (Fixtures/Deep.lean:43)
+/// Lean: `Fixtures.Deep.insert` (Fixtures/Deep.lean:52)
 pub fn insert(x: Nat, x2: List<Nat>) -> List<Nat> {
     let mut head_stack: List<Nat> = List::new();
     let mut depth = Nat::from(0);
@@ -261,7 +369,7 @@ pub fn insert(x: Nat, x2: List<Nat>) -> List<Nat> {
     }
 }
 
-/// Lean: `Fixtures.Deep.isort` (Fixtures/Deep.lean:48)
+/// Lean: `Fixtures.Deep.isort` (Fixtures/Deep.lean:57)
 pub fn isort(x: List<Nat>) -> List<Nat> {
     let mut head_stack: List<Nat> = List::new();
     let mut depth = Nat::from(0);
@@ -291,7 +399,7 @@ pub fn isort(x: List<Nat>) -> List<Nat> {
     }
 }
 
-/// Lean: `Fixtures.Deep.joinWith` (Fixtures/Deep.lean:52)
+/// Lean: `Fixtures.Deep.joinWith` (Fixtures/Deep.lean:61)
 pub fn join_with(sep: String, mut x: List<String>) -> String {
     let mut head_stack: List<String> = List::new();
     let mut sep_stack: List<String> = List::new();
@@ -343,7 +451,7 @@ pub fn join_with(sep: String, mut x: List<String>) -> String {
     }
 }
 
-/// Lean: `Fixtures.Deep.describe` (Fixtures/Deep.lean:58)
+/// Lean: `Fixtures.Deep.describe` (Fixtures/Deep.lean:67)
 pub fn describe(xs: List<Nat>) -> String {
     String::from("len=") + &xs.length().to_string() + " sum=" + &xs.clone().fold(Nat::from(0), |x1, x2| x1 + x2).to_string() + " first=" + &xs.head_d(Nat::from(0)).to_string() + " last=" + &list_get_last_d(xs.clone(), Nat::from(0)).to_string()
 }

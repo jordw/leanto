@@ -184,12 +184,12 @@ export function instInhabitedPacket(): Inhabited<Packet> {
 
 /** Lean: `Examples.Raft.instBEqRole` (Examples/Raft.lean:64) */
 export function instBEqRole(): BEq<Role> {
-  return { beq: (x: Role, y: Role): boolean => instBEqRole_beq(x, y) };
+  return { beq: (x: Role, y: Role): boolean => x === y };
 }
 
 /** Lean: `Examples.Raft.instBEqRole.beq` (Examples/Raft.lean:64) */
 export function instBEqRole_beq(x: Role, y: Role): boolean {
-  return Role_ctorIdx(x) === Role_ctorIdx(y);
+  return x === y;
 }
 
 /** Lean: `Examples.Raft.instInhabitedNode` (Examples/Raft.lean:85) */
@@ -364,7 +364,7 @@ export function onVote(n: Node, src: bigint, term: bigint, granted: boolean): re
   let y: boolean;
   let y2: boolean;
   let y3: boolean;
-  const x3 = instBEqRole_beq(x, "candidate");
+  const x3 = x === "candidate";
   if (x3) {
     y3 = term === n.currentTerm;
   } else {
@@ -511,7 +511,7 @@ export function step(n: Node, x: Event): readonly [Node, readonly Packet[]] {
   switch (x.tag) {
     case "electionTimeout": {
       const x3 = n.role;
-      const x7 = instBEqRole_beq(x3, "leader");
+      const x7 = x3 === "leader";
       if (x7) {
         return [n, []] as const;
       } else if (n.heard) {
@@ -521,7 +521,7 @@ export function step(n: Node, x: Event): readonly [Node, readonly Packet[]] {
       }
     }
     case "heartbeat": {
-      if (instBEqRole_beq(n.role, "leader")) {
+      if (n.role === "leader") {
         return [n, replicate(n)] as const;
       } else {
         return [n, []] as const;
@@ -594,7 +594,7 @@ export function isPrefix(a: readonly Entry[], b: readonly Entry[]): boolean {
 /** Lean: `Examples.Raft.Cluster.observe` (Examples/Raft.lean:272) */
 export function Cluster_observe(c: Cluster, before: Node, after: Node): Cluster {
   let y: boolean;
-  const x4 = instBEqRole_beq(after.role, "leader");
+  const x4 = after.role === "leader";
   if (x4) {
     const x7 = bne(instBEqRole(), before.role, "leader");
     if (x7) {
@@ -659,7 +659,7 @@ export function Cluster_request(c: Cluster, start: bigint): Cluster {
   const x: Inhabited<Node> = instInhabitedNode();
   const x2 = c.nodes;
   const n = BigInt(x2.length);
-  const x10 = rt.range(n).find((k: bigint): boolean => instBEqRole_beq(rt.getBang(x, x2, rt.natMod(start + k, n)).role, "leader")) ?? null;
+  const x10 = rt.range(n).find((k: bigint): boolean => rt.getBang(x, x2, rt.natMod(start + k, n)).role === "leader") ?? null;
   if (x10 === null) {
     return c;
   } else {

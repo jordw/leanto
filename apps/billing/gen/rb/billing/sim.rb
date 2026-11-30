@@ -102,7 +102,7 @@ module Billing
         elsif k < 90
           run_apply(r2, Billing::Account::Event::Resume.new)
         else
-          paid = x13.invoices.select { |x| Billing::Invoice.inst_b_eq_invoice_status_beq(x.status, :paid) }
+          paid = x13.invoices.select { |x| x.status == :paid }
           if paid.empty?
             run_apply(r2, Billing::Account::Event::Advance.new(day: x13.today + 1))
           else

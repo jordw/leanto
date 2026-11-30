@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from .. import leanto_rt as rt
-from ..fixtures.deep import alternate, describe, double_all, evens, isort, join_with, max_list, sum_list, triangle
+from ..fixtures.deep import add_digits, alternate, describe, double_all, evens, isort, join_with, max_list, sum_list, triangle
 from ..init.data.cast import NatCast, nat_cast
 from ..init.data.int.basic import inst_nat_cast_int
 from ..init.data.int.repr import int_repr
@@ -13,6 +13,9 @@ from ..leanto.impl import string_ends_with, string_is_int, string_is_nat, string
 
 
 type Mode = Literal["a", "b"]
+
+
+type Action = Literal["stop", "wake", "move", "close", "pause"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -23,8 +26,59 @@ class Result:
     paid: bool
 
 
+def action_ctor_idx(x: Action) -> int:
+    """Lean: `Fixtures.Cases.Action.ctorIdx`."""
+    match x:
+        case "stop":
+            return 0
+        case "wake":
+            return 1
+        case "move":
+            return 2
+        case "close":
+            return 3
+        case "pause":
+            return 4
+
+
+def inst_b_eq_action_beq(x: Action, y: Action) -> bool:
+    """Lean: `Fixtures.Cases.instBEqAction.beq` (Fixtures/Cases.lean:24)."""
+    return x == y
+
+
+def is_close(a: Action) -> bool:
+    """Lean: `Fixtures.Cases.isClose` (Fixtures/Cases.lean:26)."""
+    return a == "close"
+
+
+def differ(a: Action, b: Action) -> bool:
+    """Lean: `Fixtures.Cases.differ` (Fixtures/Cases.lean:27)."""
+    return a != b
+
+
+def same(a: Action, b: Action) -> bool:
+    """Lean: `Fixtures.Cases.same` (Fixtures/Cases.lean:28)."""
+    return a == b
+
+
+def action_(s: str) -> Action | None:
+    """Lean: `Fixtures.Cases.action?` (Fixtures/Cases.lean:30)."""
+    if s == "stop":
+        return "stop"
+    elif s == "wake":
+        return "wake"
+    elif s == "move":
+        return "move"
+    elif s == "close":
+        return "close"
+    elif s == "pause":
+        return "pause"
+    else:
+        return None
+
+
 def join_points(o: int | None, m: Mode, x: int, credit: int) -> tuple[Result, int]:
-    """Lean: `Fixtures.Cases.joinPoints` (Fixtures/Cases.lean:26)."""
+    """Lean: `Fixtures.Cases.joinPoints` (Fixtures/Cases.lean:41)."""
     def f(x2: None) -> int:
         return 0
     x5: NatCast[int] = inst_nat_cast_int()
@@ -73,7 +127,7 @@ def join_points(o: int | None, m: Mode, x: int, credit: int) -> tuple[Result, in
 
 
 def show_opt(o: str | None) -> str:
-    """Lean: `Fixtures.Cases.showOpt` (Fixtures/Cases.lean:41)."""
+    """Lean: `Fixtures.Cases.showOpt` (Fixtures/Cases.lean:56)."""
     if o is None:
         return "none"
     else:
@@ -82,7 +136,7 @@ def show_opt(o: str | None) -> str:
 
 
 def deep(which: str, n: int) -> str:
-    """Lean: `Fixtures.Cases.deep` (Fixtures/Cases.lean:46)."""
+    """Lean: `Fixtures.Cases.deep` (Fixtures/Cases.lean:61)."""
     x6 = tuple(range(n))
     xs = tuple(rt.nat_mod(i * 7919, 1000) for i in x6)
     if which == "sumList":
@@ -95,6 +149,8 @@ def deep(which: str, n: int) -> str:
         return str(alternate(xs, True))
     elif which == "evens":
         return describe(evens(xs))
+    elif which == "addDigits":
+        return describe(add_digits((9,) * n, rt.list_cons(1, ()), 0))
     elif which == "triangle":
         return str(triangle(n))
     elif which == "isort":
@@ -107,7 +163,7 @@ def deep(which: str, n: int) -> str:
 
 
 def run(which: str, arg: str) -> str:
-    """Lean: `Fixtures.Cases.run` (Fixtures/Cases.lean:61)."""
+    """Lean: `Fixtures.Cases.run` (Fixtures/Cases.lean:79)."""
     def f(n: int) -> str:
         return str(n)
     def f2(x2: tuple[str, ...]) -> str:
@@ -151,57 +207,107 @@ def run(which: str, arg: str) -> str:
                 return "true"
             else:
                 return "false"
-        elif which == "joinPoints":
+        elif which == "enumEq":
             x46 = rt.string_split_on(arg, ",")
             if len(x46) == 0:
                 return "bad arg"
             else:
-                head3 = x46[0]
                 tail3 = x46[1:]
                 if len(tail3) == 0:
                     return "bad arg"
                 else:
-                    head4 = tail3[0]
                     tail4 = tail3[1:]
                     if len(tail4) == 0:
-                        return "bad arg"
-                    else:
-                        head5 = tail4[0]
-                        tail5 = tail4[1:]
-                        if len(tail5) == 0:
+                        x50: tuple[Action | None, ...] = tuple(action_(s) for s in x46)
+                        if len(x50) == 0:
                             return "bad arg"
                         else:
-                            head6 = tail5[0]
-                            tail6 = tail5[1:]
-                            if len(tail6) == 0:
-                                y3: Mode
-                                if head4 == "a":
-                                    y3 = "a"
+                            head5 = x50[0]
+                            tail5 = x50[1:]
+                            if head5 is None:
+                                return "bad arg"
+                            else:
+                                val = head5
+                                if len(tail5) == 0:
+                                    return "bad arg"
                                 else:
-                                    y3 = "b"
-                                y4: int
-                                x57 = string_to_int_(head5)
-                                if x57 is None:
-                                    y4 = 0
+                                    head6 = tail5[0]
+                                    tail6 = tail5[1:]
+                                    if head6 is None:
+                                        return "bad arg"
+                                    else:
+                                        val2 = head6
+                                        if len(tail6) == 0:
+                                            y3: str
+                                            if is_close(val):
+                                                y3 = "true"
+                                            else:
+                                                y3 = "false"
+                                            y4: str
+                                            if differ(val, val2):
+                                                y4 = "true"
+                                            else:
+                                                y4 = "false"
+                                            x67 = "isClose=" + y3 + " differ=" + y4 + " same="
+                                            if same(val, val2):
+                                                return x67 + "true"
+                                            else:
+                                                return x67 + "false"
+                                        else:
+                                            return "bad arg"
+                    else:
+                        return "bad arg"
+        elif which == "joinPoints":
+            x79 = rt.string_split_on(arg, ",")
+            if len(x79) == 0:
+                return "bad arg"
+            else:
+                head7 = x79[0]
+                tail7 = x79[1:]
+                if len(tail7) == 0:
+                    return "bad arg"
+                else:
+                    head8 = tail7[0]
+                    tail8 = tail7[1:]
+                    if len(tail8) == 0:
+                        return "bad arg"
+                    else:
+                        head9 = tail8[0]
+                        tail9 = tail8[1:]
+                        if len(tail9) == 0:
+                            return "bad arg"
+                        else:
+                            head10 = tail9[0]
+                            tail10 = tail9[1:]
+                            if len(tail10) == 0:
+                                y5: Mode
+                                if head8 == "a":
+                                    y5 = "a"
                                 else:
-                                    val = x57
-                                    y4 = val
-                                y5: int
-                                x60 = string_to_nat_(head6)
-                                if x60 is None:
-                                    y5 = 0
+                                    y5 = "b"
+                                y6: int
+                                x90 = string_to_int_(head9)
+                                if x90 is None:
+                                    y6 = 0
                                 else:
-                                    val2 = x60
-                                    y5 = val2
-                                x62 = join_points(string_to_nat_(head3), y3, y4, y5)
-                                fst = x62[0]
-                                snd = x62[1]
-                                y6: str
+                                    val3 = x90
+                                    y6 = val3
+                                y7: int
+                                x93 = string_to_nat_(head10)
+                                if x93 is None:
+                                    y7 = 0
+                                else:
+                                    val4 = x93
+                                    y7 = val4
+                                x95 = join_points(string_to_nat_(head7), y5, y6, y7)
+                                fst = x95[0]
+                                snd = x95[1]
+                                y8: str
                                 if fst.paid:
-                                    y6 = "true"
+                                    y8 = "true"
                                 else:
-                                    y6 = "false"
-                                return "d=" + int_repr(fst.d) + " total=" + int_repr(fst.total) + " due=" + str(fst.due) + " paid=" + y6 + " credit=" + str(snd)
+                                    y8 = "false"
+                                return "d=" + int_repr(fst.d) + " total=" + int_repr(fst.total) + " due=" + str(fst.due) + " paid=" + y8 + " credit=" + str(snd)
                             else:
                                 return "bad arg"
         else:
@@ -210,28 +316,28 @@ def run(which: str, arg: str) -> str:
             return "true"
         else:
             return "false"
-    x92 = rt.string_split_on(which, ".")
-    if len(x92) == 0:
-        return f2(x92)
+    x125 = rt.string_split_on(which, ".")
+    if len(x125) == 0:
+        return f2(x125)
     else:
-        head7 = x92[0]
-        tail7 = x92[1:]
-        y7: tuple[str, ...]
-        if head7 == "deep":
-            if len(tail7) == 0:
-                y7 = rt.list_cons("deep", tail7)
+        head11 = x125[0]
+        tail11 = x125[1:]
+        y9: tuple[str, ...]
+        if head11 == "deep":
+            if len(tail11) == 0:
+                y9 = rt.list_cons("deep", tail11)
             else:
-                head8 = tail7[0]
-                tail8 = tail7[1:]
-                if len(tail8) == 0:
-                    x97 = string_to_nat_(arg)
-                    if x97 is None:
-                        return deep(head8, 0)
+                head12 = tail11[0]
+                tail12 = tail11[1:]
+                if len(tail12) == 0:
+                    x130 = string_to_nat_(arg)
+                    if x130 is None:
+                        return deep(head12, 0)
                     else:
-                        val3 = x97
-                        return deep(head8, val3)
+                        val5 = x130
+                        return deep(head12, val5)
                 else:
-                    y7 = rt.list_cons("deep", tail7)
+                    y9 = rt.list_cons("deep", tail11)
         else:
-            return f2(x92)
-        return f2(y7)
+            return f2(x125)
+        return f2(y9)

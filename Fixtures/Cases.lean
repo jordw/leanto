@@ -9,13 +9,28 @@ small harness per language covers them all.
   string functions that go through `String.Slice`, translated through
   `Leanto.Impl`;
 * `joinPoints`: several matches and ifs in a row, which Lean's compiler
-  turns into join points that jump to one another. -/
+  turns into join points that jump to one another;
+* `enumEq`: `=`, `≠` and `==` on an enum with derived equality. -/
 
 namespace Fixtures.Cases
 
 open Fixtures.Deep
 
 inductive Mode | a | b
+
+/-- An enum with derived equality: `=`, `≠` and `==` on it are the host's
+own comparison (`===` in TypeScript, `==` in Rust), not a match. -/
+inductive Action | stop | wake | move | close | pause
+  deriving DecidableEq, BEq
+
+@[leanto] def isClose (a : Action) : Bool := if a = .close then true else false
+@[leanto] def differ (a b : Action) : Bool := a ≠ b
+@[leanto] def same (a b : Action) : Bool := a == b
+
+@[leanto] def action? (s : String) : Option Action :=
+  if s == "stop" then some .stop else if s == "wake" then some .wake
+  else if s == "move" then some .move else if s == "close" then some .close
+  else if s == "pause" then some .pause else none
 
 structure Result where
   d : Int
@@ -51,6 +66,9 @@ structure Result where
   else if which == "maxList" then toString (maxList xs)
   else if which == "alternate" then toString (alternate xs true)
   else if which == "evens" then describe (evens xs)
+  else if which == "addDigits" then
+    -- 99…9 (n nines) + 1: a carry through every digit, then one more digit
+    describe (addDigits (List.replicate n 9) [1] 0)
   else if which == "triangle" then toString (triangle n)
   else if which == "isort" then describe (isort (List.range n))
   else if which == "joinWith" then
@@ -71,6 +89,10 @@ structure Result where
   else if which == "toInt?" then showOpt (arg.toInt?.map toString)
   else if which == "isNat" then toString arg.isNat
   else if which == "isInt" then toString arg.isInt
+  else if which == "enumEq" then
+    match arg.splitOn ",", (arg.splitOn ",").map action? with
+    | [_, _], [some a, some b] => s!"isClose={isClose a} differ={differ a b} same={same a b}"
+    | _, _ => "bad arg"
   else if which == "joinPoints" then
     -- `o,m,x,credit`, with `o` empty for `none` and `m` one of `a`, `b`
     match arg.splitOn "," with

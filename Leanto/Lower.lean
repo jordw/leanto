@@ -674,6 +674,13 @@ structure FnState where
   orderFree : Std.HashSet FVarId := {}
   zeroPos : Std.HashSet FVarId := {}
   nils : Std.HashSet FVarId := {}
+  /-- Lets of a natural-number literal. -/
+  natLits : Std.HashMap FVarId Nat := {}
+  /-- Lets of the constructor index of a value of an enum-like inductive
+  (`T.ctorIdx a`, or `getObjTagNat a` where Lean inlined it): the type and
+  the value. A derived `DecidableEq`/`BEq` compares two of these, or one and
+  a literal, which `enumEq?` turns into the host's own `==`. -/
+  enumIdx : Std.HashMap FVarId (Name × FVarId) := {}
 
 abbrev FnM := ReaderT FnCtx (StateRefT FnState M)
 
@@ -816,9 +823,71 @@ def tablePrim (n : Name) (args : Array (Arg .pure)) (op : String) (withUnit := f
     let vs := if arrayArgOps.contains op then listOfCollection n args vs else vs
     .prim op (if withUnit then vs ++ [.lit .unit] else vs)
 
+/-- `T.ctorIdx a`, or `getObjTagNat a` with `a : T`, for a user inductive `T`:
+`(T, a)`. -/
+def ctorIdxOf? (env : Environment) (c : Name) (args : Array (Arg .pure)) : Option (Name × FVarId) :=
+  match c, args with
+  | ``getObjTagNat, #[.type (.const tn _) _, .fvar a] =>
+    if (env.find? tn).any (· matches .inductInfo _) then some (tn, a) else none
+  | .str tn "ctorIdx", #[.fvar a] =>
+    if (env.find? tn).any (· matches .inductInfo _) then some (tn, a) else none
+  | _, _ => none
+
+/-- An inductive whose constructors take no arguments (and no parameters):
+an enum in every backend. `Bool` is the host's own boolean. -/
+def isEnumLike (env : Environment) (tn : Name) : Bool :=
+  tn != ``Bool && match env.find? tn with
+  | some (.inductInfo iv) =>
+    iv.numParams == 0 && iv.numIndices == 0 && iv.ctors.all fun c =>
+      match env.find? c with
+      | some (.ctorInfo cv) => cv.numFields == 0
+      | _ => false
+  | _ => false
+
+/-- `T` if `ty` is `DecidableEq T`, or `(a b : T) → Decidable (a = b)`. -/
+def decEqOf? (ty : Expr) : Option Expr :=
+  match ty with
+  | .app (.const ``DecidableEq _) t => some t
+  | .forallE _ t (.forallE _ t' (.app (.const ``Decidable _)
+      (.app (.app (.app (.const ``Eq _) _) (.bvar 1)) (.bvar 0))) _) _ =>
+    if t == t' then some t else none
+  | _ => none
+
+/-- `x = y` on the constructor indices of two values of an enum-like
+inductive, or of one and a literal: the values compared directly. -/
+def enumEq? (args : Array (Arg .pure)) : FnM (Option IR.Expr) := do
+  let #[.fvar x, .fvar y] := args.filter (· matches .fvar _) | return none
+  let st ← get
+  let some (tn, a) := st.enumIdx[x]? | return none
+  unless isEnumLike (← getEnv) tn do return none
+  let info ← typeInfo tn
+  match st.enumIdx[y]?, st.natLits[y]? with
+  | some (tn', b), _ =>
+    if tn' != tn then return none
+    return some (.prim "enum_eq" [← varOf a, ← varOf b])
+  | none, some k =>
+    let some (c, _) := info.ctors[k]? | return none
+    return some (.prim "enum_eq" [← varOf a, .construct tn (localBase (Name.mkSimple c.getString!)) []])
+  | none, none => return none
+
 /-- Lower a constant application `n args`. -/
 def lowerConst (n : Name) (args : Array (Arg .pure)) : FnM IR.Expr := do
   let env ← getEnv
+  -- equality on an enum-like inductive: the host's `==`
+  if n == ``instDecidableEqNat || n == ``Nat.decEq || n == ``Nat.beq then
+    if let some e ← enumEq? args then return e
+  -- a `DecidableEq` instance of one (derived or not: it decides `a = b`,
+  -- so it is equality whatever its body), applied to two values
+  if let some (.const tn _) := (env.find? n).bind (decEqOf? ·.type) then
+    if let #[.fvar a, .fvar b] := args then
+      if isEnumLike env tn then
+        return .prim "enum_eq" [← varOf a, ← varOf b]
+  -- a constructor index Lean inlined: the type's own `ctorIdx`
+  if n == ``getObjTagNat then
+    if let some (tn, a) := ctorIdxOf? env n args then
+      let f := tn.str "ctorIdx"
+      ensureFn f (← read).self
+      return .call f [← varOf a]
   let vargs ← valueArgs args
   let prim (op : String) : FnM IR.Expr := pure (.prim op vargs)
   match n with
@@ -983,9 +1052,13 @@ partial def lowerCode (c : Code .pure) : FnM (List Stmt) := do
             return [.assign targets, .continue_]
     if (← get).erased.contains decl.fvarId then return (← lowerCode k)
     match decl.value with
-    | .lit (.nat 0) => modify fun s => { s with zeros := s.zeros.insert decl.fvarId }
+    | .lit (.nat k) =>
+      modify fun s => { s with natLits := s.natLits.insert decl.fvarId k,
+                               zeros := if k == 0 then s.zeros.insert decl.fvarId else s.zeros }
     | .const ``List.nil _ _ _ => modify fun s => { s with nils := s.nils.insert decl.fvarId }
     | .const c _ args _ =>
+      if let some (tn, a) := ctorIdxOf? (← getEnv) c args then
+        modify fun s => { s with enumIdx := s.enumIdx.insert decl.fvarId (tn, a) }
       -- iteration whose order cannot matter: the host's order will do
       if let some op := iterOps.lookup c then
         if (← get).orderFree.contains decl.fvarId then
@@ -1479,6 +1552,19 @@ def lowerRoots (roots : Array Name) (exported : Name → Bool) : M Unit := do
       let loc ← sourceLoc? cur
       modify fun s => { s with errors := s.errors.push { decl := n, msg, loc, via := via.toList } }
 
+/-- Calls of the functions `fs` (each `a == b` on an enum) as `enum_eq`. -/
+partial def inlineEnumEq (fs : NameSet) : IR.Expr → IR.Expr
+  | .call g [a, b] =>
+    if fs.contains g then .prim "enum_eq" [inlineEnumEq fs a, inlineEnumEq fs b]
+    else .call g [inlineEnumEq fs a, inlineEnumEq fs b]
+  | .call g as => .call g (as.map (inlineEnumEq fs))
+  | .prim op as => .prim op (as.map (inlineEnumEq fs))
+  | .apply f as => .apply (inlineEnumEq fs f) (as.map (inlineEnumEq fs))
+  | .field e x => .field (inlineEnumEq fs e) x
+  | .construct ty c as => .construct ty c (as.map fun (n, e) => (n, inlineEnumEq fs e))
+  | .lambda ps r b => .lambda ps r (IR.mapExprs (inlineEnumEq fs) b)
+  | e => e
+
 /-- Lower every `@[leanto]` declaration of `env` and everything it uses,
 grouped by the Lean module that defines it (modules sorted by name). -/
 def lowerAll : CoreM (Array IR.Module × Array LowerError) := do
@@ -1486,6 +1572,15 @@ def lowerAll : CoreM (Array IR.Module × Array LowerError) := do
   let tagged := Leanto.exportedDecls env
   let go : M Unit := lowerRoots tagged tagged.contains
   let ((), s) ← go.run {}
+  -- calls of a function that is just `a == b` on an enum-like inductive (a
+  -- derived `BEq`): the comparison itself, where it is used
+  let eqFns : NameSet := s.fns.foldl (init := {}) fun acc f =>
+    match f.params, f.body with
+    | [(p, _), (q, _)], [.return_ (.prim "enum_eq" [.var p', .var q'])] =>
+      if p == p' && q == q' then acc.insert f.name else acc
+    | _, _ => acc
+  let s := if eqFns.isEmpty then s else
+    { s with fns := s.fns.map fun f => { f with body := IR.mapExprs (inlineEnumEq eqFns) f.body } }
   -- source order within each module
   let line (n : Name) : CoreM Nat := do
     return (← findDeclarationRanges? n).map (·.range.pos.line) |>.getD 0

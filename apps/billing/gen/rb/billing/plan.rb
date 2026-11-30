@@ -41,7 +41,7 @@ module Billing
 
     # Lean: `Billing.instBEqInterval.beq` (Billing/Plan.lean:16)
     def inst_b_eq_interval_beq(x, y)
-      interval_ctor_idx(x) == interval_ctor_idx(y)
+      x == y
     end
 
     # Lean: `Billing.instInhabitedPlan` (Billing/Plan.lean:30)
@@ -71,9 +71,9 @@ module Billing
       if x3
         x4 = name == name2
         if x4
-          x5 = Billing::Money.inst_b_eq_currency_beq(currency, currency2)
+          x5 = currency == currency2
           if x5
-            x6 = inst_b_eq_interval_beq(interval, interval2)
+            x6 = interval == interval2
             if x6
               x7 = base_price == base_price2
               if x7

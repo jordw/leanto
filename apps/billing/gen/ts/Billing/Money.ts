@@ -24,12 +24,12 @@ export function Currency_ctorIdx(x: Currency): bigint {
 
 /** Lean: `Billing.instBEqCurrency` (Billing/Money.lean:20) */
 export function instBEqCurrency(): BEq<Currency> {
-  return { beq: (x: Currency, y: Currency): boolean => instBEqCurrency_beq(x, y) };
+  return { beq: (x: Currency, y: Currency): boolean => x === y };
 }
 
 /** Lean: `Billing.instBEqCurrency.beq` (Billing/Money.lean:20) */
 export function instBEqCurrency_beq(x: Currency, y: Currency): boolean {
-  return Currency_ctorIdx(x) === Currency_ctorIdx(y);
+  return x === y;
 }
 
 /** Lean: `Billing.Currency.code` (Billing/Money.lean:22) */

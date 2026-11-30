@@ -185,7 +185,115 @@ export function evens(x: readonly bigint[]): readonly bigint[] {
   }
 }
 
-/** Lean: `Fixtures.Deep.triangle` (Fixtures/Deep.lean:38) */
+/** Lean: `Fixtures.Deep.addDigits` (Fixtures/Deep.lean:38) */
+export function addDigits(x: readonly bigint[], x2: readonly bigint[], x3: bigint): readonly bigint[] {
+  let x7Stack: readonly bigint[] = rt.stackNew();
+  let x13Stack: readonly bigint[] = rt.stackNew();
+  let x20Stack: readonly bigint[] = rt.stackNew();
+  let siteStack: readonly bigint[] = rt.stackNew();
+  let depth: bigint = 0n;
+  let i: number = 0;
+  let i2: number = 0;
+  while (true) {
+    if (i >= x.length) {
+      if (i2 >= x2.length) {
+        if (x3 === 0n) {
+          let result: readonly bigint[] = x2.slice(i2);
+          while (true) {
+            if (depth === 0n) {
+              return result;
+            } else {
+              depth = rt.natSub(depth, 1n);
+              const site = rt.stackTop(siteStack);
+              siteStack = rt.stackPop(siteStack);
+              if (site === 0n) {
+                const x72 = rt.stackTop(x7Stack);
+                x7Stack = rt.stackPop(x7Stack);
+                const r4 = result;
+                result = [rt.natMod(x72, 10n), ...r4];
+                continue;
+              } else if (site === 1n) {
+                const x132 = rt.stackTop(x13Stack);
+                x13Stack = rt.stackPop(x13Stack);
+                const r22 = result;
+                result = [rt.natMod(x132, 10n), ...r22];
+                continue;
+              } else if (site === 2n) {
+                const x202 = rt.stackTop(x20Stack);
+                x20Stack = rt.stackPop(x20Stack);
+                const r32 = result;
+                result = [rt.natMod(x202, 10n), ...r32];
+                continue;
+              } else {
+                return rt.unreachable();
+              }
+            }
+          }
+        } else {
+          let result2: readonly bigint[] = [x3, ...x2.slice(i2)];
+          while (true) {
+            if (depth === 0n) {
+              return result2;
+            } else {
+              depth = rt.natSub(depth, 1n);
+              const site2 = rt.stackTop(siteStack);
+              siteStack = rt.stackPop(siteStack);
+              if (site2 === 0n) {
+                const x73 = rt.stackTop(x7Stack);
+                x7Stack = rt.stackPop(x7Stack);
+                const r5 = result2;
+                result2 = [rt.natMod(x73, 10n), ...r5];
+                continue;
+              } else if (site2 === 1n) {
+                const x133 = rt.stackTop(x13Stack);
+                x13Stack = rt.stackPop(x13Stack);
+                const r23 = result2;
+                result2 = [rt.natMod(x133, 10n), ...r23];
+                continue;
+              } else if (site2 === 2n) {
+                const x203 = rt.stackTop(x20Stack);
+                x20Stack = rt.stackPop(x20Stack);
+                const r33 = result2;
+                result2 = [rt.natMod(x203, 10n), ...r33];
+                continue;
+              } else {
+                return rt.unreachable();
+              }
+            }
+          }
+        }
+      } else {
+        const head: bigint = x2[i2]!;
+        const x7 = head + x3;
+        x7Stack = rt.stackPush(x7Stack, x7);
+        siteStack = rt.stackPush(siteStack, 0n);
+        depth = depth + 1n;
+        [i2, x3] = [i2 + 1, rt.natDiv(x7, 10n)];
+        continue;
+      }
+    } else {
+      const head2: bigint = x[i]!;
+      if (i2 >= x2.length) {
+        const x13 = head2 + x3;
+        x13Stack = rt.stackPush(x13Stack, x13);
+        siteStack = rt.stackPush(siteStack, 1n);
+        depth = depth + 1n;
+        [i, x3] = [i + 1, rt.natDiv(x13, 10n)];
+        continue;
+      } else {
+        const head3: bigint = x2[i2]!;
+        const x20 = head2 + head3 + x3;
+        x20Stack = rt.stackPush(x20Stack, x20);
+        siteStack = rt.stackPush(siteStack, 2n);
+        depth = depth + 1n;
+        [i, i2, x3] = [i + 1, i2 + 1, rt.natDiv(x20, 10n)];
+        continue;
+      }
+    }
+  }
+}
+
+/** Lean: `Fixtures.Deep.triangle` (Fixtures/Deep.lean:47) */
 export function triangle(x: bigint): bigint {
   let nStack: readonly bigint[] = rt.stackNew();
   let depth: bigint = 0n;
@@ -214,7 +322,7 @@ export function triangle(x: bigint): bigint {
   }
 }
 
-/** Lean: `Fixtures.Deep.insert` (Fixtures/Deep.lean:43) */
+/** Lean: `Fixtures.Deep.insert` (Fixtures/Deep.lean:52) */
 export function insert(x: bigint, x2: readonly bigint[]): readonly bigint[] {
   let headStack: readonly bigint[] = rt.stackNew();
   let depth: bigint = 0n;
@@ -260,7 +368,7 @@ export function insert(x: bigint, x2: readonly bigint[]): readonly bigint[] {
   }
 }
 
-/** Lean: `Fixtures.Deep.isort` (Fixtures/Deep.lean:48) */
+/** Lean: `Fixtures.Deep.isort` (Fixtures/Deep.lean:57) */
 export function isort(x: readonly bigint[]): readonly bigint[] {
   let headStack: readonly bigint[] = rt.stackNew();
   let depth: bigint = 0n;
@@ -290,7 +398,7 @@ export function isort(x: readonly bigint[]): readonly bigint[] {
   }
 }
 
-/** Lean: `Fixtures.Deep.joinWith` (Fixtures/Deep.lean:52) */
+/** Lean: `Fixtures.Deep.joinWith` (Fixtures/Deep.lean:61) */
 export function joinWith(sep: string, x: readonly string[]): string {
   let headStack: readonly string[] = rt.stackNew();
   let sepStack: readonly string[] = rt.stackNew();
@@ -342,7 +450,7 @@ export function joinWith(sep: string, x: readonly string[]): string {
   }
 }
 
-/** Lean: `Fixtures.Deep.describe` (Fixtures/Deep.lean:58) */
+/** Lean: `Fixtures.Deep.describe` (Fixtures/Deep.lean:67) */
 export function describe(xs: readonly bigint[]): string {
   return "len=" + String(BigInt(xs.length)) + " sum=" + String(xs.reduce((x1: bigint, x2: bigint): bigint => x1 + x2, 0n)) + " first=" + String(rt.headD(xs, 0n)) + " last=" + String(List_getLastD(xs, 0n));
 }

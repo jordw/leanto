@@ -67,7 +67,7 @@ module Billing
 
     # Lean: `Billing.instBEqStatus.beq` (Billing/Account.lean:32)
     def inst_b_eq_status_beq(x, y)
-      status_ctor_idx(x) == status_ctor_idx(y)
+      x == y
     end
 
     # Lean: `Billing.Status.name` (Billing/Account.lean:63)
@@ -188,7 +188,7 @@ module Billing
           s = a.sub
           x4 = s.status
           x5 = :canceled
-          x6 = inst_b_eq_status_beq(x4, x5)
+          x6 = x4 == x5
           if x6
             y = x6
           else
@@ -202,7 +202,7 @@ module Billing
               x20 = s.plan
               return [a.with(sub: s.with(plan: x20, status: x5, cancel_at_period_end: x14)), Init::Data::List::Basic.list_append_tr(acts, [Action::Notify.new(message: "Your " + x20.name + " subscription has ended."), *[]])]
             else
-              x45 = inst_b_eq_status_beq(x4, :trialing)
+              x45 = x4 == :trialing
               if x45
                 y2 = Billing::Calendar.date_of_days(s.period.stop).day
               else
@@ -238,12 +238,12 @@ module Billing
         x9 = a.today
         x10 = val <= x9
         if x10
-          y = inst_b_eq_status_beq(a.sub.status, :past_due)
+          y = a.sub.status == :past_due
         else
           y = x10
         end
         if y
-          x19 = a.invoices.select { |x| Billing::Invoice.inst_b_eq_invoice_status_beq(x.status, :open) }.last
+          x19 = a.invoices.select { |x| x.status == :open }.last
           if x19.nil?
             x24 = a.sub
             [a.with(sub: x24.with(retry_on: nil), today: x9), []]
@@ -262,7 +262,7 @@ module Billing
     def change(a, plan, seats)
       s = a.sub
       x3 = s.status
-      if inst_b_eq_status_beq(x3, :canceled)
+      if x3 == :canceled
         Leanto::Rt::Err.new("the subscription is canceled")
       else
         x10 = plan.currency
@@ -283,7 +283,7 @@ module Billing
             if y
               Leanto::Rt::Ok.new([a, []])
             else
-              x40 = inst_b_eq_status_beq(x3, :trialing)
+              x40 = x3 == :trialing
               if x40
                 Leanto::Rt::Ok.new([a.with(currency: x11, sub: s.with(plan:, seats:, status: x3)), []])
               else
@@ -293,7 +293,7 @@ module Billing
                 x65 = a.today
                 credit = Billing::Invoice::Line.new(kind: :proration_credit, description: "Unused time on " + seats_text(x30, x59), amount: -Billing::Plan.prorate(old, x64, x65))
                 x68 = plan.interval
-                x71 = Billing::Plan.inst_b_eq_interval_beq(x68, x30.interval)
+                x71 = x68 == x30.interval
                 if x71
                   charge = Billing::Invoice::Line.new(kind: :proration_charge, description: "Remaining time on " + seats_text(plan, seats), amount: Billing::Plan.prorate(Billing::Plan.price(plan, seats), x64, x65))
                   Leanto::Rt::Ok.new(issue(a.with(currency: x11, sub: s.with(plan:, seats:, period: x64, status: x3), today: x65), [credit, *[charge, *[]]], x40))
@@ -364,7 +364,7 @@ module Billing
         coupon = e.coupon
         x65 = a.sub
         x66 = x65.status
-        if inst_b_eq_status_beq(x66, :canceled)
+        if x66 == :canceled
           Leanto::Rt::Err.new("the subscription is canceled")
         else
           x71 = coupon.duration
@@ -389,7 +389,7 @@ module Billing
         x104 = a.sub
         x105 = x104.status
         x106 = :canceled
-        if inst_b_eq_status_beq(x105, x106)
+        if x105 == x106
           Leanto::Rt::Err.new("the subscription is already canceled")
         elsif at_period_end
           x116 = x104.period
@@ -400,7 +400,7 @@ module Billing
       when Event::Resume
         x163 = a.sub
         x164 = x163.status
-        x166 = inst_b_eq_status_beq(x164, :canceled)
+        x166 = x164 == :canceled
         if x166
           Leanto::Rt::Err.new("the subscription is canceled")
         else
@@ -411,9 +411,9 @@ module Billing
         x189 = find_invoice(a, invoice)
         if x189.is_a?(Leanto::Rt::Ok)
           a4 = x189.value
-          if Billing::Invoice.inst_b_eq_invoice_status_beq(a4.status, :open)
+          if a4.status == :open
             x194 = set_invoice(a, invoice, ->(i2) {
-              if Billing::Invoice.inst_b_eq_invoice_status_beq(i2.status, :open)
+              if i2.status == :open
                 x32 = i2.amount_due
                 i2.with(amount_due: x32, status: :paid, amount_paid: x32)
               else
@@ -422,7 +422,7 @@ module Billing
             })
             x195 = x194.sub
             x196 = x195.status
-            if inst_b_eq_status_beq(x196, :past_due)
+            if x196 == :past_due
               y2 = :active
             else
               y2 = x196
@@ -440,12 +440,12 @@ module Billing
         x227 = find_invoice(a, invoice2)
         if x227.is_a?(Leanto::Rt::Ok)
           a6 = x227.value
-          if Billing::Invoice.inst_b_eq_invoice_status_beq(a6.status, :open)
+          if a6.status == :open
             x232 = a.sub
             x235 = x232.failed_attempts + 1
             if max_attempts() <= x235
               x238 = set_invoice(a, invoice2, ->(i) {
-                if Billing::Invoice.inst_b_eq_invoice_status_beq(i.status, :open)
+                if i.status == :open
                   i.with(status: :void)
                 else
                   i
@@ -455,7 +455,7 @@ module Billing
               Leanto::Rt::Ok.new([x238.with(sub: x243.with(status: :canceled, failed_attempts: x235, retry_on: nil)), [Action::Notify.new(message: "We could not collect invoice " + invoice2.to_s + " after " + x235.to_s + " attempts; your subscription has been canceled."), *[]]])
             else
               x277 = :canceled
-              if inst_b_eq_status_beq(x232.status, x277)
+              if x232.status == x277
                 y3 = x277
               else
                 y3 = :past_due

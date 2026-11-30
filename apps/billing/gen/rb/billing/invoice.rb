@@ -155,12 +155,12 @@ module Billing
 
     # Lean: `Billing.instBEqInvoiceStatus` (Billing/Invoice.lean:84)
     def inst_b_eq_invoice_status
-      Init::Prelude::BEq.new(beq: ->(x, y) { inst_b_eq_invoice_status_beq(x, y) })
+      Init::Prelude::BEq.new(beq: ->(x, y) { x == y })
     end
 
     # Lean: `Billing.instBEqInvoiceStatus.beq` (Billing/Invoice.lean:84)
     def inst_b_eq_invoice_status_beq(x, y)
-      invoice_status_ctor_idx(x) == invoice_status_ctor_idx(y)
+      x == y
     end
 
     # Lean: `Billing.InvoiceStatus.name` (Billing/Invoice.lean:86)

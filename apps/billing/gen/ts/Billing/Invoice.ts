@@ -191,12 +191,12 @@ export function taxOf(r: TaxRate, taxable: bigint): bigint {
 
 /** Lean: `Billing.instBEqInvoiceStatus` (Billing/Invoice.lean:84) */
 export function instBEqInvoiceStatus(): BEq<InvoiceStatus> {
-  return { beq: (x: InvoiceStatus, y: InvoiceStatus): boolean => instBEqInvoiceStatus_beq(x, y) };
+  return { beq: (x: InvoiceStatus, y: InvoiceStatus): boolean => x === y };
 }
 
 /** Lean: `Billing.instBEqInvoiceStatus.beq` (Billing/Invoice.lean:84) */
 export function instBEqInvoiceStatus_beq(x: InvoiceStatus, y: InvoiceStatus): boolean {
-  return InvoiceStatus_ctorIdx(x) === InvoiceStatus_ctorIdx(y);
+  return x === y;
 }
 
 /** Lean: `Billing.InvoiceStatus.name` (Billing/Invoice.lean:86) */
