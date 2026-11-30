@@ -21,6 +21,120 @@ pub struct PosNat {
     pub val: Nat,
 }
 
+/// JSON codec of `Pair` (Lean `Fixtures.Spike.Pair`, docs/design.md §3.5).
+pub fn pair_codec<A: 'static>(c_a: crate::rt::Codec<A>) -> crate::rt::Codec<Pair<A>> {
+    let (e_a, d_a) = (c_a.clone(), c_a);
+    crate::rt::Codec::new(
+        move |v: &Pair<A>, out: &mut String| {
+            out.push('{');
+            crate::rt::json_key(out, "fst");
+            e_a.encode_into(&v.fst, out);
+            out.push(',');
+            crate::rt::json_key(out, "snd");
+            e_a.encode_into(&v.snd, out);
+            out.push('}');
+        },
+        move |j: &crate::rt::JsonValue, path: &str| -> Result<Pair<A>, crate::rt::DecodeError> {
+            let o = crate::rt::decode_object(j, path, "a Pair (an object)")?;
+            Ok(Pair {
+                fst: crate::rt::decode_field(o, path, "fst", &d_a)?,
+                snd: crate::rt::decode_field(o, path, "snd", &d_a)?,
+            })
+        },
+    )
+}
+
+/// JSON codec of `Shape` (Lean `Fixtures.Spike.Shape`, docs/design.md §3.5).
+pub fn shape_codec() -> crate::rt::Codec<Shape> {
+    crate::rt::Codec::new(
+        |v: &Shape, out: &mut String| {
+            match v {
+                Shape::Circle { r } => {
+                    out.push_str("{\"tag\":");
+                    crate::rt::json_str(out, "circle");
+                    out.push(',');
+                    crate::rt::json_key(out, "r");
+                    crate::rt::nat_codec().encode_into(r, out);
+                    out.push('}');
+                }
+                Shape::Rect { w, h } => {
+                    out.push_str("{\"tag\":");
+                    crate::rt::json_str(out, "rect");
+                    out.push(',');
+                    crate::rt::json_key(out, "w");
+                    crate::rt::nat_codec().encode_into(w, out);
+                    out.push(',');
+                    crate::rt::json_key(out, "h");
+                    crate::rt::nat_codec().encode_into(h, out);
+                    out.push('}');
+                }
+                Shape::Empty => {
+                    out.push_str("{\"tag\":");
+                    crate::rt::json_str(out, "empty");
+                    out.push('}');
+                }
+            }
+        },
+        |j: &crate::rt::JsonValue, path: &str| -> Result<Shape, crate::rt::DecodeError> {
+            let o = crate::rt::decode_object(j, path, "a Shape (an object with a \"tag\")")?;
+            Ok(match crate::rt::decode_tag(o, path, "Shape", &["circle", "rect", "empty"])? {
+                0 => Shape::Circle {
+                    r: crate::rt::decode_field(o, path, "r", &crate::rt::nat_codec())?,
+                },
+                1 => Shape::Rect {
+                    w: crate::rt::decode_field(o, path, "w", &crate::rt::nat_codec())?,
+                    h: crate::rt::decode_field(o, path, "h", &crate::rt::nat_codec())?,
+                },
+                _ => Shape::Empty,
+            })
+        },
+    )
+}
+
+impl Shape {
+    /// This value as JSON text (docs/design.md §3.5).
+    pub fn to_json(&self) -> String {
+        shape_codec().encode(self)
+    }
+
+    /// A value from JSON text; the error names the JSON path of the first
+    /// malformed value.
+    pub fn from_json(text: &str) -> Result<Shape, crate::rt::DecodeError> {
+        shape_codec().decode(text)
+    }
+}
+
+/// JSON codec of `PosNat` (Lean `Fixtures.Spike.PosNat`, docs/design.md §3.5).
+pub fn pos_nat_codec() -> crate::rt::Codec<PosNat> {
+    crate::rt::Codec::new(
+        |v: &PosNat, out: &mut String| {
+            out.push('{');
+            crate::rt::json_key(out, "val");
+            crate::rt::nat_codec().encode_into(&v.val, out);
+            out.push('}');
+        },
+        |j: &crate::rt::JsonValue, path: &str| -> Result<PosNat, crate::rt::DecodeError> {
+            let o = crate::rt::decode_object(j, path, "a PosNat (an object)")?;
+            Ok(PosNat {
+                val: crate::rt::decode_field(o, path, "val", &crate::rt::nat_codec())?,
+            })
+        },
+    )
+}
+
+impl PosNat {
+    /// This value as JSON text (docs/design.md §3.5).
+    pub fn to_json(&self) -> String {
+        pos_nat_codec().encode(self)
+    }
+
+    /// A value from JSON text; the error names the JSON path of the first
+    /// malformed value.
+    pub fn from_json(text: &str) -> Result<PosNat, crate::rt::DecodeError> {
+        pos_nat_codec().decode(text)
+    }
+}
+
 /// Lean: `Fixtures.Spike.firstOr` (Fixtures/Spike.lean:7)
 pub fn first_or<A: Clone>(xs: List<A>, d: A) -> A {
     if xs.is_empty() { d } else { xs[0].clone() }

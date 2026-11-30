@@ -28,6 +28,188 @@ pub enum Op {
     Merge { dst: Nat, src: Nat },
 }
 
+/// JSON codec of `Tag` (Lean `Examples.ORSet.Tag`, docs/design.md §3.5).
+pub fn tag_codec() -> crate::rt::Codec<Tag> {
+    crate::rt::Codec::new(
+        |v: &Tag, out: &mut String| {
+            out.push('{');
+            crate::rt::json_key(out, "replica");
+            crate::rt::nat_codec().encode_into(&v.replica, out);
+            out.push(',');
+            crate::rt::json_key(out, "counter");
+            crate::rt::nat_codec().encode_into(&v.counter, out);
+            out.push('}');
+        },
+        |j: &crate::rt::JsonValue, path: &str| -> Result<Tag, crate::rt::DecodeError> {
+            let o = crate::rt::decode_object(j, path, "a Tag (an object)")?;
+            Ok(Tag {
+                replica: crate::rt::decode_field(o, path, "replica", &crate::rt::nat_codec())?,
+                counter: crate::rt::decode_field(o, path, "counter", &crate::rt::nat_codec())?,
+            })
+        },
+    )
+}
+
+impl Tag {
+    /// This value as JSON text (docs/design.md §3.5).
+    pub fn to_json(&self) -> String {
+        tag_codec().encode(self)
+    }
+
+    /// A value from JSON text; the error names the JSON path of the first
+    /// malformed value.
+    pub fn from_json(text: &str) -> Result<Tag, crate::rt::DecodeError> {
+        tag_codec().decode(text)
+    }
+}
+
+/// JSON codec of `State` (Lean `Examples.ORSet.State`, docs/design.md §3.5).
+pub fn state_codec() -> crate::rt::Codec<State> {
+    crate::rt::Codec::new(
+        |v: &State, out: &mut String| {
+            out.push('{');
+            crate::rt::json_key(out, "adds");
+            crate::rt::set_codec(crate::rt::prod_codec(crate::rt::string_codec(), tag_codec())).encode_into(&v.adds, out);
+            out.push(',');
+            crate::rt::json_key(out, "removed");
+            crate::rt::set_codec(crate::rt::prod_codec(crate::rt::string_codec(), tag_codec())).encode_into(&v.removed, out);
+            out.push('}');
+        },
+        |j: &crate::rt::JsonValue, path: &str| -> Result<State, crate::rt::DecodeError> {
+            let o = crate::rt::decode_object(j, path, "a State (an object)")?;
+            Ok(State {
+                adds: crate::rt::decode_field(o, path, "adds", &crate::rt::set_codec(crate::rt::prod_codec(crate::rt::string_codec(), tag_codec())))?,
+                removed: crate::rt::decode_field(o, path, "removed", &crate::rt::set_codec(crate::rt::prod_codec(crate::rt::string_codec(), tag_codec())))?,
+            })
+        },
+    )
+}
+
+impl State {
+    /// This value as JSON text (docs/design.md §3.5).
+    pub fn to_json(&self) -> String {
+        state_codec().encode(self)
+    }
+
+    /// A value from JSON text; the error names the JSON path of the first
+    /// malformed value.
+    pub fn from_json(text: &str) -> Result<State, crate::rt::DecodeError> {
+        state_codec().decode(text)
+    }
+}
+
+/// JSON codec of `Replica` (Lean `Examples.ORSet.Replica`, docs/design.md §3.5).
+pub fn replica_codec() -> crate::rt::Codec<Replica> {
+    crate::rt::Codec::new(
+        |v: &Replica, out: &mut String| {
+            out.push('{');
+            crate::rt::json_key(out, "id");
+            crate::rt::nat_codec().encode_into(&v.id, out);
+            out.push(',');
+            crate::rt::json_key(out, "clock");
+            crate::rt::nat_codec().encode_into(&v.clock, out);
+            out.push(',');
+            crate::rt::json_key(out, "state");
+            state_codec().encode_into(&v.state, out);
+            out.push('}');
+        },
+        |j: &crate::rt::JsonValue, path: &str| -> Result<Replica, crate::rt::DecodeError> {
+            let o = crate::rt::decode_object(j, path, "a Replica (an object)")?;
+            Ok(Replica {
+                id: crate::rt::decode_field(o, path, "id", &crate::rt::nat_codec())?,
+                clock: crate::rt::decode_field(o, path, "clock", &crate::rt::nat_codec())?,
+                state: crate::rt::decode_field(o, path, "state", &state_codec())?,
+            })
+        },
+    )
+}
+
+impl Replica {
+    /// This value as JSON text (docs/design.md §3.5).
+    pub fn to_json(&self) -> String {
+        replica_codec().encode(self)
+    }
+
+    /// A value from JSON text; the error names the JSON path of the first
+    /// malformed value.
+    pub fn from_json(text: &str) -> Result<Replica, crate::rt::DecodeError> {
+        replica_codec().decode(text)
+    }
+}
+
+/// JSON codec of `Op` (Lean `Examples.ORSet.Op`, docs/design.md §3.5).
+pub fn op_codec() -> crate::rt::Codec<Op> {
+    crate::rt::Codec::new(
+        |v: &Op, out: &mut String| {
+            match v {
+                Op::Add { replica, elem } => {
+                    out.push_str("{\"tag\":");
+                    crate::rt::json_str(out, "add");
+                    out.push(',');
+                    crate::rt::json_key(out, "replica");
+                    crate::rt::nat_codec().encode_into(replica, out);
+                    out.push(',');
+                    crate::rt::json_key(out, "elem");
+                    crate::rt::string_codec().encode_into(elem, out);
+                    out.push('}');
+                }
+                Op::Remove { replica, elem } => {
+                    out.push_str("{\"tag\":");
+                    crate::rt::json_str(out, "remove");
+                    out.push(',');
+                    crate::rt::json_key(out, "replica");
+                    crate::rt::nat_codec().encode_into(replica, out);
+                    out.push(',');
+                    crate::rt::json_key(out, "elem");
+                    crate::rt::string_codec().encode_into(elem, out);
+                    out.push('}');
+                }
+                Op::Merge { dst, src } => {
+                    out.push_str("{\"tag\":");
+                    crate::rt::json_str(out, "merge");
+                    out.push(',');
+                    crate::rt::json_key(out, "dst");
+                    crate::rt::nat_codec().encode_into(dst, out);
+                    out.push(',');
+                    crate::rt::json_key(out, "src");
+                    crate::rt::nat_codec().encode_into(src, out);
+                    out.push('}');
+                }
+            }
+        },
+        |j: &crate::rt::JsonValue, path: &str| -> Result<Op, crate::rt::DecodeError> {
+            let o = crate::rt::decode_object(j, path, "a Op (an object with a \"tag\")")?;
+            Ok(match crate::rt::decode_tag(o, path, "Op", &["add", "remove", "merge"])? {
+                0 => Op::Add {
+                    replica: crate::rt::decode_field(o, path, "replica", &crate::rt::nat_codec())?,
+                    elem: crate::rt::decode_field(o, path, "elem", &crate::rt::string_codec())?,
+                },
+                1 => Op::Remove {
+                    replica: crate::rt::decode_field(o, path, "replica", &crate::rt::nat_codec())?,
+                    elem: crate::rt::decode_field(o, path, "elem", &crate::rt::string_codec())?,
+                },
+                _ => Op::Merge {
+                    dst: crate::rt::decode_field(o, path, "dst", &crate::rt::nat_codec())?,
+                    src: crate::rt::decode_field(o, path, "src", &crate::rt::nat_codec())?,
+                },
+            })
+        },
+    )
+}
+
+impl Op {
+    /// This value as JSON text (docs/design.md §3.5).
+    pub fn to_json(&self) -> String {
+        op_codec().encode(self)
+    }
+
+    /// A value from JSON text; the error names the JSON path of the first
+    /// malformed value.
+    pub fn from_json(text: &str) -> Result<Op, crate::rt::DecodeError> {
+        op_codec().decode(text)
+    }
+}
+
 /// Lean: `Examples.ORSet.State.remove` (Examples/ORSet.lean:52)
 pub fn state_remove(s: State, e: String) -> State {
     let x4 = s.adds.clone();

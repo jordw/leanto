@@ -369,7 +369,7 @@ them, and conformance vectors must include cases that exercise them: they are
   (`Leanto/Unrecurse.lean`). Tree recursion and calls inside lambdas still
   use the host stack.
 
-### 3.5 JSON encoding (generated codecs: TS; the other languages are M1)
+### 3.5 JSON encoding (generated codecs: TS and Rust; the other languages are M1)
 
 One encoding, written by Lean (`Leanto.EncodeJson`, Leanto/Json.lean, with
 `deriving Leanto.EncodeJson`) and by the generated codecs, and read by the
@@ -416,6 +416,19 @@ ORSet replicas, Semver, Billing, …) with the derived encoder;
 tests/ts/codec.test.ts checks that each decodes to the value TS computes
 and that TS encodes that value to the same text, then round-trips random
 values and checks decoder errors.
+
+**Rust** (`leanto gen --to rs`, unless `--no-codecs`): each module has a
+`t_codec() -> rt::Codec<T>` per type (`t_codec(c_a, …)` for a generic one),
+and `T::to_json`/`T::from_json` for a type without parameters. `rt::Codec`
+holds an encoder and a validating decoder (`encode(&v) -> String`,
+`decode(&str) -> Result<T, rt::DecodeError>`); the runtime has the builtin
+codecs (`rt::nat_codec()`, `rt::list_codec(c)`, `rt::map_codec(k, v)`, …)
+and its own small JSON parser, so codecs add no dependency (only
+`nat_codec`/`int_codec` need the `bigint` feature, which a crate using
+`Nat`/`Int` has on anyway). Errors are the TypeScript decoders', word for
+word. tests/rs/tests/codec.rs replays the same vectors as the TS test and
+checks the same malformed inputs, plus `Nat53`/`Int53` numbers and map
+fields.
 
 ### 3.6 Export subset and rejected constructs
 

@@ -13,6 +13,25 @@ pub struct BEq<A> {
     pub beq: Arc<dyn Fn(A, A) -> bool>,
 }
 
+/// JSON codec of `Inhabited` (Lean `Inhabited`, docs/design.md §3.5).
+pub fn inhabited_codec<A: 'static>(c_a: crate::rt::Codec<A>) -> crate::rt::Codec<Inhabited<A>> {
+    let (e_a, d_a) = (c_a.clone(), c_a);
+    crate::rt::Codec::new(
+        move |v: &Inhabited<A>, out: &mut String| {
+            out.push('{');
+            crate::rt::json_key(out, "default");
+            e_a.encode_into(&v.default, out);
+            out.push('}');
+        },
+        move |j: &crate::rt::JsonValue, path: &str| -> Result<Inhabited<A>, crate::rt::DecodeError> {
+            let o = crate::rt::decode_object(j, path, "a Inhabited (an object)")?;
+            Ok(Inhabited {
+                default: crate::rt::decode_field(o, path, "default", &d_a)?,
+            })
+        },
+    )
+}
+
 /// Lean: `instInhabitedBool.default`
 pub fn inst_inhabited_bool_default() -> bool {
     false

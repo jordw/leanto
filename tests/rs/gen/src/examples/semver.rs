@@ -38,6 +38,175 @@ pub struct Comparator {
     pub version: Version,
 }
 
+/// JSON codec of `Ident` (Lean `Examples.Semver.Ident`, docs/design.md §3.5).
+pub fn ident_codec() -> crate::rt::Codec<Ident> {
+    crate::rt::Codec::new(
+        |v: &Ident, out: &mut String| {
+            match v {
+                Ident::Num { n } => {
+                    out.push_str("{\"tag\":");
+                    crate::rt::json_str(out, "num");
+                    out.push(',');
+                    crate::rt::json_key(out, "n");
+                    crate::rt::nat_codec().encode_into(n, out);
+                    out.push('}');
+                }
+                Ident::Alnum { s } => {
+                    out.push_str("{\"tag\":");
+                    crate::rt::json_str(out, "alnum");
+                    out.push(',');
+                    crate::rt::json_key(out, "s");
+                    crate::rt::string_codec().encode_into(s, out);
+                    out.push('}');
+                }
+            }
+        },
+        |j: &crate::rt::JsonValue, path: &str| -> Result<Ident, crate::rt::DecodeError> {
+            let o = crate::rt::decode_object(j, path, "a Ident (an object with a \"tag\")")?;
+            Ok(match crate::rt::decode_tag(o, path, "Ident", &["num", "alnum"])? {
+                0 => Ident::Num {
+                    n: crate::rt::decode_field(o, path, "n", &crate::rt::nat_codec())?,
+                },
+                _ => Ident::Alnum {
+                    s: crate::rt::decode_field(o, path, "s", &crate::rt::string_codec())?,
+                },
+            })
+        },
+    )
+}
+
+impl Ident {
+    /// This value as JSON text (docs/design.md §3.5).
+    pub fn to_json(&self) -> String {
+        ident_codec().encode(self)
+    }
+
+    /// A value from JSON text; the error names the JSON path of the first
+    /// malformed value.
+    pub fn from_json(text: &str) -> Result<Ident, crate::rt::DecodeError> {
+        ident_codec().decode(text)
+    }
+}
+
+/// JSON codec of `Version` (Lean `Examples.Semver.Version`, docs/design.md §3.5).
+pub fn version_codec() -> crate::rt::Codec<Version> {
+    crate::rt::Codec::new(
+        |v: &Version, out: &mut String| {
+            out.push('{');
+            crate::rt::json_key(out, "major");
+            crate::rt::nat_codec().encode_into(&v.major, out);
+            out.push(',');
+            crate::rt::json_key(out, "minor");
+            crate::rt::nat_codec().encode_into(&v.minor, out);
+            out.push(',');
+            crate::rt::json_key(out, "patch");
+            crate::rt::nat_codec().encode_into(&v.patch, out);
+            out.push(',');
+            crate::rt::json_key(out, "pre");
+            crate::rt::list_codec(ident_codec()).encode_into(&v.pre, out);
+            out.push(',');
+            crate::rt::json_key(out, "build");
+            crate::rt::list_codec(crate::rt::string_codec()).encode_into(&v.build, out);
+            out.push('}');
+        },
+        |j: &crate::rt::JsonValue, path: &str| -> Result<Version, crate::rt::DecodeError> {
+            let o = crate::rt::decode_object(j, path, "a Version (an object)")?;
+            Ok(Version {
+                major: crate::rt::decode_field(o, path, "major", &crate::rt::nat_codec())?,
+                minor: crate::rt::decode_field(o, path, "minor", &crate::rt::nat_codec())?,
+                patch: crate::rt::decode_field(o, path, "patch", &crate::rt::nat_codec())?,
+                pre: crate::rt::decode_field(o, path, "pre", &crate::rt::list_codec(ident_codec()))?,
+                build: crate::rt::decode_field(o, path, "build", &crate::rt::list_codec(crate::rt::string_codec()))?,
+            })
+        },
+    )
+}
+
+impl Version {
+    /// This value as JSON text (docs/design.md §3.5).
+    pub fn to_json(&self) -> String {
+        version_codec().encode(self)
+    }
+
+    /// A value from JSON text; the error names the JSON path of the first
+    /// malformed value.
+    pub fn from_json(text: &str) -> Result<Version, crate::rt::DecodeError> {
+        version_codec().decode(text)
+    }
+}
+
+/// JSON codec of `Op` (Lean `Examples.Semver.Op`, docs/design.md §3.5).
+pub fn op_codec() -> crate::rt::Codec<Op> {
+    crate::rt::Codec::new(
+        |v: &Op, out: &mut String| {
+            crate::rt::json_str(out, match v {
+                Op::Lt => "lt",
+                Op::Le => "le",
+                Op::Gt => "gt",
+                Op::Ge => "ge",
+                Op::Eq => "eq",
+            });
+        },
+        |j: &crate::rt::JsonValue, path: &str| -> Result<Op, crate::rt::DecodeError> {
+            Ok(match crate::rt::decode_enum(j, path, "Op", &["lt", "le", "gt", "ge", "eq"])? {
+                0 => Op::Lt,
+                1 => Op::Le,
+                2 => Op::Gt,
+                3 => Op::Ge,
+                _ => Op::Eq,
+            })
+        },
+    )
+}
+
+impl Op {
+    /// This value as JSON text (docs/design.md §3.5).
+    pub fn to_json(self) -> String {
+        op_codec().encode(&self)
+    }
+
+    /// A value from JSON text; the error names the JSON path of the first
+    /// malformed value.
+    pub fn from_json(text: &str) -> Result<Op, crate::rt::DecodeError> {
+        op_codec().decode(text)
+    }
+}
+
+/// JSON codec of `Comparator` (Lean `Examples.Semver.Comparator`, docs/design.md §3.5).
+pub fn comparator_codec() -> crate::rt::Codec<Comparator> {
+    crate::rt::Codec::new(
+        |v: &Comparator, out: &mut String| {
+            out.push('{');
+            crate::rt::json_key(out, "op");
+            op_codec().encode_into(&v.op, out);
+            out.push(',');
+            crate::rt::json_key(out, "version");
+            version_codec().encode_into(&v.version, out);
+            out.push('}');
+        },
+        |j: &crate::rt::JsonValue, path: &str| -> Result<Comparator, crate::rt::DecodeError> {
+            let o = crate::rt::decode_object(j, path, "a Comparator (an object)")?;
+            Ok(Comparator {
+                op: crate::rt::decode_field(o, path, "op", &op_codec())?,
+                version: crate::rt::decode_field(o, path, "version", &version_codec())?,
+            })
+        },
+    )
+}
+
+impl Comparator {
+    /// This value as JSON text (docs/design.md §3.5).
+    pub fn to_json(&self) -> String {
+        comparator_codec().encode(self)
+    }
+
+    /// A value from JSON text; the error names the JSON path of the first
+    /// malformed value.
+    pub fn from_json(text: &str) -> Result<Comparator, crate::rt::DecodeError> {
+        comparator_codec().decode(text)
+    }
+}
+
 /// Lean: `List.filterTR.loop._at_.Examples.Semver.parseSet.spec_0` (Examples/Semver.lean:166)
 pub fn parse_set_filter_tr_loop(a: List<String>, mut a2: List<String>) -> List<String> {
     let mut i = 0;

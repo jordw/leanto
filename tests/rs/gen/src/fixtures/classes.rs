@@ -10,6 +10,37 @@ pub struct Money {
     pub cents: Nat,
 }
 
+/// JSON codec of `Money` (Lean `Fixtures.Classes.Money`, docs/design.md §3.5).
+pub fn money_codec() -> crate::rt::Codec<Money> {
+    crate::rt::Codec::new(
+        |v: &Money, out: &mut String| {
+            out.push('{');
+            crate::rt::json_key(out, "cents");
+            crate::rt::nat_codec().encode_into(&v.cents, out);
+            out.push('}');
+        },
+        |j: &crate::rt::JsonValue, path: &str| -> Result<Money, crate::rt::DecodeError> {
+            let o = crate::rt::decode_object(j, path, "a Money (an object)")?;
+            Ok(Money {
+                cents: crate::rt::decode_field(o, path, "cents", &crate::rt::nat_codec())?,
+            })
+        },
+    )
+}
+
+impl Money {
+    /// This value as JSON text (docs/design.md §3.5).
+    pub fn to_json(&self) -> String {
+        money_codec().encode(self)
+    }
+
+    /// A value from JSON text; the error names the JSON path of the first
+    /// malformed value.
+    pub fn from_json(text: &str) -> Result<Money, crate::rt::DecodeError> {
+        money_codec().decode(text)
+    }
+}
+
 /// Lean: `Fixtures.Classes.instBEqMoney` (Fixtures/Classes.lean:10)
 pub fn inst_b_eq_money() -> BEq<Money> {
     BEq { beq: Arc::new(inst_b_eq_money_beq) }

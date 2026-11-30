@@ -524,6 +524,8 @@ structure Ctx where
   own : Std.HashSet String
   /-- Every function identifier: locals must not shadow them. -/
   fnIdents : Std.HashSet String
+  /-- Types that get a JSON codec (no function inside; `codecs` on). -/
+  codable : Std.HashSet Name := {}
   /-- Fields of a type that hold the type itself (`Box`ed): `T|ctor|field`,
   `ctor` empty for structures. -/
   boxed : Std.HashSet String := {}
@@ -1801,6 +1803,179 @@ def typeDecl (d : TypeDecl) : PM String := do
       return s!"    {ctorName c.name} \{ {", ".intercalate fs} },\n"
     return s!"{derive}\npub enum {name}{typeParams ps} \{\n{String.join lines}}\n"
 
+/-! ## JSON codecs (docs/design.md §3.5)
+
+For each codable type `T`, a function `t_codec(c_a, …) -> rt::Codec<T<A, …>>`
+(the codecs of its parameters, as in TypeScript) built from the runtime's
+codecs, and for a type without parameters `T::to_json` / `T::from_json`.
+The text is the TypeScript codecs' and Lean's `Leanto.EncodeJson`'s. -/
+
+/-- Whether values of `t` have a JSON encoding (given the codable types). -/
+partial def codableTy (ok : Name → Bool) : Ty → Bool
+  | .fn .. | .index => false
+  | .list t | .array t | .option t => codableTy ok t
+  | .except a b | .prod a b | .map a b => codableTy ok a && codableTy ok b
+  | .named n as => ok n && as.all (codableTy ok)
+  | _ => true
+
+/-- The name of the codec function of the type with Rust identifier `ident`. -/
+def codecIdent (fnIdents : Std.HashSet String) (ident : String) : String :=
+  let n := String.ofList ((snakeId ident).toList.reverse.dropWhile (· == '_')).reverse ++ "_codec"
+  if fnIdents.contains n then n ++ "_json" else n
+
+/-- The codec function of type `n`, as referred to from this module. -/
+def codecRef (n : Name) : PM String := do
+  let ctx ← read
+  match ctx.symbols[n]? with
+  | some s =>
+    let c := codecIdent ctx.fnIdents s.ident
+    return if s.module == ctx.module then c else s!"{modRust s.module}::{c}"
+  | none => return snakeId n.toString ++ "_codec"
+
+/-- An expression building the codec of `t`. `vars` gives the codec variable
+of each type parameter; `direct` (the codec is used once, by reference) leaves
+a variable uncloned. -/
+partial def codecOf (vars : List (String × String)) (direct : Bool) : Ty → PM String
+  | .nat => return "crate::rt::nat_codec()"
+  | .int => return "crate::rt::int_codec()"
+  | .uint b => return s!"crate::rt::uint{b}_codec()"
+  | .bounded false => return "crate::rt::n53_codec()"
+  | .bounded true => return "crate::rt::i53_codec()"
+  | .bool => return "crate::rt::bool_codec()"
+  | .string => return "crate::rt::string_codec()"
+  | .char => return "crate::rt::char_codec()"
+  | .unit => return "crate::rt::unit_codec()"
+  | .list t | .array t => return s!"crate::rt::list_codec({← codecOf vars false t})"
+  | .option t => return s!"crate::rt::option_codec({← codecOf vars false t})"
+  | .except e a => return s!"crate::rt::except_codec({← codecOf vars false e}, {← codecOf vars false a})"
+  | .prod a b => return s!"crate::rt::prod_codec({← codecOf vars false a}, {← codecOf vars false b})"
+  | .map k .unit => return s!"crate::rt::set_codec({← codecOf vars false k})"
+  | .map k v => return s!"crate::rt::map_codec({← codecOf vars false k}, {← codecOf vars false v})"
+  | .named n [] => return s!"{← codecRef n}()"
+  | .named n as => return s!"{← codecRef n}({", ".intercalate (← as.mapM (codecOf vars false))})"
+  | .var v => match vars.lookup v with
+    | some c => return if direct then c else s!"{c}.clone()"
+    | none => return "crate::rt::unit_codec()"
+  | .fn .. | .index => return "crate::rt::unit_codec()"
+
+/-- The JSON key of a field: `tag` is `tag_` (the discriminant of unions). -/
+def jsonKey (f : String) : String := if f == "tag" then "tag_" else f
+
+/-- Whether type variable `v` occurs in `t` (`key`: as, or in, a map key). -/
+partial def mentionsVar (v : String) (key : Bool) : Ty → Bool
+  | .var w => !key && v == w
+  | .list t | .array t | .option t => mentionsVar v key t
+  | .except a b | .prod a b => mentionsVar v key a || mentionsVar v key b
+  | .map k x => mentionsVar v false k || (if key then mentionsVar v true x else mentionsVar v false x)
+  | .named _ as => as.any (mentionsVar v key)
+  | .fn as r => as.any (mentionsVar v key) || mentionsVar v key r
+  | _ => false
+
+def codecDecl (d : TypeDecl) : PM String := do
+  let ctx ← read
+  let some sym := ctx.symbols[d.name]? | return ""
+  let rustName := sym.ident
+  -- errors name the type as the TypeScript codecs do
+  let tsName := TS.declIdent sym.module d.name
+  let fn := codecIdent ctx.fnIdents rustName
+  let ps := declParams d
+  let fieldTys : List Ty := match d with
+    | .struct _ _ fs => fs.map (·.ty)
+    | .union _ _ cs => cs.flatMap (·.fields.map (·.ty))
+    | .enum .. => []
+  let used := ps.filter fun p => fieldTys.any (mentionsVar p false)
+  let selfTy := rustName ++ typeParams ps
+  let pv (p : String) : String := (typeVar p).toLower
+  let encVars := used.map fun p => (p, s!"e_{pv p}")
+  let decVars := used.map fun p => (p, s!"d_{pv p}")
+  let fieldCodec (vars : List (String × String)) (c : String) (f : Field) : PM String := do
+    if ← isBoxed d.name c f.name then return s!"crate::rt::box_codec({← codecOf vars false f.ty})"
+    codecOf vars true f.ty
+  let encField (c : String) (f : Field) (val : String) : PM String := do
+    return s!"crate::rt::json_key(out, {strLit (jsonKey f.name)});\n" ++
+      s!"{← fieldCodec encVars c f}.encode_into({val}, out);\n"
+  let decField (c : String) (f : Field) : PM String := do
+    return s!"{member f.name}: crate::rt::decode_field(o, path, {strLit (jsonKey f.name)}, &{← fieldCodec decVars c f})?"
+  -- `s` with every line indented `n` levels
+  let ind (n : Nat) (s : String) : String :=
+    "\n".intercalate ((s.splitOn "\n").map fun l => if l.isEmpty then l else padOf n ++ l)
+  -- `{ s }` as a block whose closing brace is at level `n`
+  let block (n : Nat) (s : String) : String := "{\n" ++ ind (n + 1) s ++ "\n" ++ padOf n ++ "}"
+  let (enc, dec) ← match d with
+    | .struct _ _ fs =>
+      let enc ← if fs.isEmpty then pure "out.push_str(\"{}\");" else do
+        let parts ← fs.zipIdx.mapM fun (f, i) => do
+          return (if i > 0 then "out.push(',');\n" else "") ++ (← encField "" f s!"&v.{member f.name}")
+        pure s!"out.push('\{');\n{String.join parts}out.push('}');"
+      let fields ← fs.mapM (decField "")
+      let what := strLit s!"a {tsName} (an object)"
+      let dec := if fs.isEmpty then
+          s!"crate::rt::decode_object(j, path, {what})?;\nOk({rustName} \{})"
+        else
+          s!"let o = crate::rt::decode_object(j, path, {what})?;\nOk({rustName} \{\n{ind 1 (",\n".intercalate fields)},\n})"
+      pure (enc, dec)
+    | .enum _ cs =>
+      let arms := cs.map fun c => s!"{rustName}::{ctorName c} => {strLit c},"
+      let enc := s!"crate::rt::json_str(out, match v \{\n{ind 1 ("\n".intercalate arms)}\n});"
+      let tags := ", ".intercalate (cs.map strLit)
+      let call := s!"crate::rt::decode_enum(j, path, {strLit tsName}, &[{tags}])?"
+      let dec := match cs with
+        | [c] => s!"{call};\nOk({rustName}::{ctorName c})"
+        | _ =>
+          let darms := cs.zipIdx.map fun (c, i) =>
+            s!"{if i + 1 == cs.length then "_" else toString i} => {rustName}::{ctorName c},"
+          s!"Ok(match {call} \{\n{ind 1 ("\n".intercalate darms)}\n})"
+      pure (enc, dec)
+    | .union _ _ cs =>
+      let arms ← cs.mapM fun c => do
+        -- `{"tag":"<ctor>"`, the name escaped by the runtime as any string
+        let open_ := s!"out.push_str({strLit "{\"tag\":"});\ncrate::rt::json_str(out, {strLit c.name});\n"
+        if c.fields.isEmpty then
+          return s!"{rustName}::{ctorName c.name} => " ++ block 0 (open_ ++ "out.push('}');")
+        let binds := ", ".intercalate (c.fields.map (member ·.name))
+        let parts ← c.fields.mapM fun f => do return "out.push(',');\n" ++ (← encField c.name f (member f.name))
+        return s!"{rustName}::{ctorName c.name} \{ {binds} } => " ++
+          block 0 (open_ ++ String.join parts ++ "out.push('}');")
+      let enc := s!"match v \{\n{ind 1 ("\n".intercalate arms)}\n}"
+      let tags := ", ".intercalate (cs.map (strLit ·.name))
+      let what := strLit s!"a {tsName} (an object with a \"tag\")"
+      let build (c : Ctor) : PM String := do
+        if c.fields.isEmpty then return s!"{rustName}::{ctorName c.name}"
+        let fields ← c.fields.mapM (decField c.name)
+        return s!"{rustName}::{ctorName c.name} \{\n{ind 1 (",\n".intercalate fields)},\n}"
+      let call := s!"crate::rt::decode_tag(o, path, {strLit tsName}, &[{tags}])?"
+      let dec ← match cs with
+        | [c] => pure s!"let o = crate::rt::decode_object(j, path, {what})?;\n{call};\nOk({← build c})"
+        | _ => do
+          let darms ← cs.zipIdx.mapM fun (c, i) => do
+            return s!"{if i + 1 == cs.length then "_" else toString i} => {← build c},"
+          pure s!"let o = crate::rt::decode_object(j, path, {what})?;\nOk(match {call} \{\n{ind 1 ("\n".intercalate darms)}\n})"
+      pure (enc, dec)
+  let doc := s!"/// JSON codec of `{rustName}` (Lean `{d.name}`, docs/design.md §3.5).\n"
+  let keyBound (p : String) : String :=
+    if fieldTys.any (mentionsVar p true) then ": Ord + 'static" else ": 'static"
+  let generics := if ps.isEmpty then "" else
+    s!"<{", ".intercalate (ps.map fun p => typeVar p ++ keyBound p)}>"
+  let args := ", ".intercalate <| ps.map fun p =>
+    s!"{if used.contains p then "" else "_"}c_{pv p}: crate::rt::Codec<{typeVar p}>"
+  let clones := String.join <| used.map fun p => s!"    let (e_{pv p}, d_{pv p}) = (c_{pv p}.clone(), c_{pv p});\n"
+  let mv := if used.isEmpty then "" else "move "
+  let body :=
+    s!"{clones}    crate::rt::Codec::new(\n" ++
+    s!"        {mv}|v: &{selfTy}, out: &mut String| {block 2 enc},\n" ++
+    s!"        {mv}|j: &crate::rt::JsonValue, path: &str| -> Result<{selfTy}, crate::rt::DecodeError> {block 2 dec},\n" ++
+    "    )\n"
+  let codecFn := doc ++ s!"pub fn {fn}{generics}({args}) -> crate::rt::Codec<{selfTy}> \{\n{body}}\n"
+  if !ps.isEmpty then return codecFn
+  -- a type without parameters: `to_json` and `from_json` on its values
+  let selfArg := match d with | .enum .. => "self" | _ => "&self"
+  let selfRef := match d with | .enum .. => "&self" | _ => "self"
+  return codecFn ++ s!"\nimpl {rustName} \{\n" ++
+    s!"    /// This value as JSON text (docs/design.md §3.5).\n" ++
+    s!"    pub fn to_json({selfArg}) -> String \{\n        {fn}().encode({selfRef})\n    }\n\n" ++
+    s!"    /// A value from JSON text; the error names the JSON path of the first\n    /// malformed value.\n" ++
+    s!"    pub fn from_json(text: &str) -> Result<{rustName}, crate::rt::DecodeError> \{\n        {fn}().decode(text)\n    }\n}\n"
+
 /-- Types of every local of a function (parameters, `let`s, match bindings,
 closure parameters). -/
 partial def collectEnv (b : List Stmt) (env : Std.HashMap String Ty) : PM (Std.HashMap String Ty) := do
@@ -1908,8 +2083,9 @@ where
 def printModule (m : Module) (ctx : Ctx) : String :=
   let body : PM String := do
     let ts ← m.types.mapM typeDecl
+    let cs ← (m.types.filter ((← read).codable.contains ·.name)).mapM codecDecl
     let fs ← m.fns.mapM fnDecl
-    return "\n".intercalate (ts ++ fs)
+    return "\n".intercalate (ts ++ cs ++ fs)
   let (body, st) := (body.run ctx).run {}
   let rtNames := sortStrs (st.rtNames.toList.filter (· != "self"))
   let rtItems := (if st.rtNames.contains "self" then ["self"] else []) ++ rtNames
@@ -1955,11 +2131,11 @@ def usesBigint (src : String) : Bool :=
     -- a `Nat`/`Int` that never appears by name: a gated function's result
     -- (a gated method's `Nat` argument always comes from one of these, or
     -- from a literal, parameter or field that names the type)
-    ["str_length(", "char_of_nat(", "n53_of_nat(", "i53_of_int(", ".length()", ".size()", ".map_idx(",
+    ["str_length(", "char_of_nat(", "n53_of_nat(", "i53_of_int(", "nat_codec(", "int_codec(", ".length()", ".size()", ".map_idx(",
      ".zip_idx(", "_range(", "::range(", ".sum()"].any fun s => (src.splitOn s).length > 1
 
 /-- All generated files: (path relative to the crate root, contents). -/
-def generate (root : Name) (mods : Array Module) : Array (String × String) := Id.run do
+def generate (root : Name) (mods : Array Module) (codecs : Bool := true) : Array (String × String) := Id.run do
   let mut symbols : Std.HashMap Name Symbol := {}
   let mut types : Std.HashMap Name TypeDecl := {}
   let mut sigs : Std.HashMap Name FnDecl := {}
@@ -1979,11 +2155,25 @@ def generate (root : Name) (mods : Array Module) : Array (String × String) := I
       symbols := symbols.insert f.name { module := m.name, ident := id, isType := false }
       sigs := sigs.insert f.name f
       fnIdents := fnIdents.insert id
+  -- JSON codecs for every type with no function inside (as in TypeScript)
+  let all := mods.toList.flatMap (·.types)
+  let mut codable : Std.HashSet Name := if codecs then Std.HashSet.ofList (all.map (·.name)) else {}
+  let mut changed := true
+  while changed do
+    changed := false
+    for d in all do
+      let tys : List Ty := match d with
+        | .struct _ _ fs => fs.map (·.ty)
+        | .union _ _ cs => cs.flatMap (·.fields.map (·.ty))
+        | .enum .. => []
+      if codable.contains d.name && !tys.all (codableTy codable.contains) then
+        codable := codable.erase d.name
+        changed := true
   let mut files := #[]
   for m in mods do
     let own : Std.HashSet String := (m.types.map (·.name) ++ m.fns.map (·.name)).foldl (init := {})
       fun s n => match symbols[n]? with | some sym => s.insert sym.ident | none => s
-    let ctx : Ctx := { module := m.name, symbols, types, sigs, own, fnIdents, boxed }
+    let ctx : Ctx := { module := m.name, symbols, types, sigs, own, fnIdents, boxed, codable }
     files := files.push (modFile m.name, printModule m ctx)
   let crate := String.intercalate "_" (modPath root)
   -- Clippy style lints that fire on faithful translations, allowed: signatures
