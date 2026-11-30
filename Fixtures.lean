@@ -9,6 +9,7 @@ import Fixtures.Semantics
 import Fixtures.Deep
 import Fixtures.Bounded
 import Fixtures.Cases
+import Fixtures.UnusedParam
 
 /-!
 # Fixtures: every test input

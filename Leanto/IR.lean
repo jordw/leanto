@@ -514,6 +514,116 @@ def cursorize (params : List (String × Ty)) (used : Std.HashSet String) (body :
     inits := inits.push (Stmt.var_ i .index (.prim "index_zero" []))
   return inits.toList ++ [.loop b]
 
+
+/-! ## Unused type parameters
+
+Lean lets a type have a parameter no field uses (`structure Tagged (α) where
+n : Nat`, a phantom tag); Rust rejects it (E0392), and strict TypeScript
+(`noUnusedParameters`). `leanto gen` runs `dropUnusedTypeParams`, which removes those parameters from the declarations and the
+matching arguments from every type that names them, then the type parameters
+of functions that no longer appear anywhere. A value of such a type carries
+nothing of the parameter, so nothing is lost. -/
+
+partial def Ty.mapNamed (f : Name → List Ty → List Ty) : Ty → Ty
+  | .named n as => .named n (f n (as.map (Ty.mapNamed f)))
+  | .list t => .list (t.mapNamed f)
+  | .array t => .array (t.mapNamed f)
+  | .option t => .option (t.mapNamed f)
+  | .except e a => .except (e.mapNamed f) (a.mapNamed f)
+  | .prod a b => .prod (a.mapNamed f) (b.mapNamed f)
+  | .map k v => .map (k.mapNamed f) (v.mapNamed f)
+  | .fn as r => .fn (as.map (Ty.mapNamed f)) (r.mapNamed f)
+  | t => t
+
+partial def Ty.mentions (v : String) : Ty → Bool
+  | .var w => v == w
+  | .named _ as => as.any (Ty.mentions v)
+  | .fn as r => as.any (Ty.mentions v) || r.mentions v
+  | .list t | .array t | .option t => t.mentions v
+  | .except a b | .prod a b | .map a b => a.mentions v || b.mentions v
+  | _ => false
+
+mutual
+partial def mapTysExpr (f : Ty → Ty) : Expr → Expr
+  | .lambda ps r b => .lambda (ps.map fun (n, t) => (n, f t)) (f r) (mapTysBlock f b)
+  | .call g as => .call g (as.map (mapTysExpr f))
+  | .prim op as => .prim op (as.map (mapTysExpr f))
+  | .apply g as => .apply (mapTysExpr f g) (as.map (mapTysExpr f))
+  | .field e x => .field (mapTysExpr f e) x
+  | .construct t c as => .construct t c (as.map fun (n, e) => (n, mapTysExpr f e))
+  | e => e
+
+partial def mapTysBlock (f : Ty → Ty) (b : List Stmt) : List Stmt := b.map fun
+  | .let_ n t e => .let_ n (f t) (mapTysExpr f e)
+  | .var_ n t e => .var_ n (f t) (mapTysExpr f e)
+  | .declare n t => .declare n (f t)
+  | .assign ts => .assign (ts.map fun (n, e) => (n, mapTysExpr f e))
+  | .match_ sc t arms d =>
+    .match_ (mapTysExpr f sc) (f t) (arms.map fun (.mk c bs b) => .mk c bs (mapTysBlock f b)) (d.map (mapTysBlock f))
+  | .if_ c t e => .if_ (mapTysExpr f c) (mapTysBlock f t) (mapTysBlock f e)
+  | .loop b => .loop (mapTysBlock f b)
+  | .return_ e => .return_ (mapTysExpr f e)
+  | st => st
+end
+
+mutual
+/-- Whether a type in an expression (a lambda's) mentions `v`. -/
+partial def exprMentions (v : String) : Expr → Bool
+  | .lambda ps r b => ps.any (·.2.mentions v) || r.mentions v || blockMentions v b
+  | .call _ as | .prim _ as => as.any (exprMentions v)
+  | .apply g as => exprMentions v g || as.any (exprMentions v)
+  | .field e _ => exprMentions v e
+  | .construct _ _ as => as.any fun (_, e) => exprMentions v e
+  | _ => false
+
+/-- Whether a type anywhere in a block (annotations, lambdas, matches)
+mentions `v`. -/
+partial def blockMentions (v : String) (b : List Stmt) : Bool := b.any fun
+  | .let_ _ t e | .var_ _ t e => t.mentions v || exprMentions v e
+  | .declare _ t => t.mentions v
+  | .assign ts => ts.any fun (_, e) => exprMentions v e
+  | .match_ sc t arms d =>
+    exprMentions v sc || t.mentions v || arms.any (fun (.mk _ _ b) => blockMentions v b) ||
+      (d.map (blockMentions v)).getD false
+  | .if_ c t e => exprMentions v c || blockMentions v t || blockMentions v e
+  | .loop b => blockMentions v b
+  | .return_ e => exprMentions v e
+  | _ => false
+end
+
+def dropUnusedTypeParams (mods : Array Module) : Array Module := Id.run do
+  -- per type, the indices of the parameters its fields use
+  let mut keep : Std.HashMap Name (List Nat) := {}
+  for m in mods do
+    for d in m.types do
+      let (n, ps, fields) : Name × List String × List Ty := match d with
+        | .struct n ps fs => (n, ps, fs.map Field.ty)
+        | .union n ps cs => (n, ps, cs.flatMap fun (c : Ctor) => c.fields.map Field.ty)
+        | .enum n _ => (n, [], [])
+      let used := ps.zipIdx.filterMap fun (p, i) => if fields.any (Ty.mentions p) then some i else none
+      if used.length != ps.length then keep := keep.insert n used
+  if keep.isEmpty then return mods
+  let dropArgs (n : Name) (as : List Ty) : List Ty := match keep[n]? with
+    | some is => as.zipIdx.filterMap fun (a, i) => if is.contains i then some a else none
+    | none => as
+  let f (t : Ty) : Ty := t.mapNamed dropArgs
+  return mods.map fun m => { m with
+    types := m.types.map fun
+      | .struct n ps fs =>
+        let ps := match keep[n]? with | some is => ps.zipIdx.filterMap (fun (p, i) => if is.contains i then some p else none) | none => ps
+        .struct n ps (fs.map fun (fd : Field) => { fd with ty := f fd.ty })
+      | .union n ps cs =>
+        let ps := match keep[n]? with | some is => ps.zipIdx.filterMap (fun (p, i) => if is.contains i then some p else none) | none => ps
+        .union n ps (cs.map fun (c : Ctor) => { c with fields := c.fields.map fun (fd : Field) => { fd with ty := f fd.ty } })
+      | d => d
+    fns := m.fns.map fun fn =>
+      let params := fn.params.map fun (n, t) => (n, f t)
+      let ret := f fn.ret
+      let body := mapTysBlock f fn.body
+      let typeParams := fn.typeParams.filter fun v =>
+        params.any (fun (_, t) => t.mentions v) || ret.mentions v || blockMentions v body
+      { fn with params, ret, body, typeParams } }
+
 /-! ## JSON (`leanto dump-ir`) -/
 
 private def obj (tag : String) (fields : List (String × Json)) : Json :=

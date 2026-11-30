@@ -37,6 +37,7 @@ pub mod fixtures {
     pub mod regress;
     pub mod semantics;
     pub mod spike;
+    pub mod unused_param;
 }
 pub mod init {
     pub mod core;

@@ -28,6 +28,8 @@ Fixtures/Semantics.codec.ts
 Fixtures/Semantics.ts
 Fixtures/Spike.codec.ts
 Fixtures/Spike.ts
+Fixtures/UnusedParam.codec.ts
+Fixtures/UnusedParam.ts
 Init/Core.ts
 Init/Data/Array/Basic.ts
 Init/Data/Cast.ts
