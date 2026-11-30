@@ -14,13 +14,17 @@ namespace Fixtures.Unsupported
   | some (_, c) => .ok c
   | none => .error s!"unknown sku {sku}"
 
+/-- A type with a value parameter (`Fin n` and `Vector α n` are supported:
+their bounds are proofs; here the value shapes the data). -/
+structure Sized (n : Nat) where
+  xs : List Nat
+
 /--
 error: type depends on a value (dependent types are not supported)
-  in `Fixtures.Unsupported.finVal`
+  in `Fixtures.Unsupported.sizedLen`
 -/
 #guard_msgs in
-/-- Dependent type: `Fin n`. -/
-@[leanto] def finVal {n : Nat} (i : Fin n) : Nat := i.val + n
+@[leanto] def sizedLen {n : Nat} (s : Sized n) : Nat := s.xs.length + n
 
 /-- `Except` do-block with `for`/`let mut`/`throw` (M3 preview). -/
 @[leanto] def checkAll (xs : List Nat) : Except String Nat := do
@@ -132,6 +136,6 @@ error: fields of `Fixtures.Unsupported.CaseFields`: `fooBar` and `foo_bar` diffe
 #guard_msgs in
 set_option leanto.check false in
 /-- `leanto.check false`: no check here (`leanto gen` still fails). -/
-@[leanto] def unchecked {n : Nat} (i : Fin n) : Nat := i.val
+@[leanto] def unchecked {n : Nat} (s : Sized n) : Nat := s.xs.length
 
 end Fixtures.Unsupported

@@ -58,6 +58,8 @@ def prims : List (Name × String) := [
   (``List.range, "list_range"), (``List.headD, "list_head_d"),
   (``List.get!Internal, "list_get_bang"), (``Array.get!Internal, "list_get_bang"),
   (``Array.set!, "array_set"), (``Array.setIfInBounds, "array_set"),
+  -- with a proof that the index is in bounds (erased): the same update
+  (``Array.set, "array_set"),
   (``String.decEq, "string_eq"), (``instDecidableEqString, "string_eq"),
   -- lexicographic by code point
   (``String.decidableLT, "string_lt"),
@@ -509,6 +511,38 @@ wrapping them in `Option` would collapse (`some none = none`). -/
 def nullable (e : Expr) : Bool :=
   e.isAppOf ``Option || e.isConstOf ``Unit || e.isAppOf ``PUnit
 
+/-- The positions of the instance-implicit parameters of an inductive type
+(`structure Map (K V) [BEq K]`: position 2). -/
+def instParams (iv : InductiveVal) : List Nat := Id.run do
+  let mut e := iv.type
+  let mut out := []
+  for i in [0:iv.numParams] do
+    match e with
+    | .forallE _ _ b bi =>
+      if bi.isInstImplicit then out := out ++ [i]
+      e := b
+    | _ => break
+  return out
+
+/-- For `BEq T` with `T` a builtin type, the primitive that is its `==`.
+Lean sometimes reaches such an instance through a chain of order packages
+(`String.instLinearOrderPackage # 0 # 0 # 2`), structures with proof fields
+that have no runtime form; the dictionary is then built from the primitive. -/
+def nativeBEq? (ty : Expr) : Option String :=
+  match ty with
+  | .app (.const ``BEq _) (.const t _) =>
+    if t == ``String then some "string_eq" else if t == ``Nat then some "nat_eq"
+    else if t == ``Int then some "int_eq" else if t == ``Char then some "char_eq"
+    else if t == ``Bool then some "bool_eq" else none
+  | _ => none
+
+/-- A projection out of one of Lean's order packages (`Std.PreorderPackage`,
+`Std.LinearOrderPackage`, …), whose `BEq` is the type's own. -/
+def ofOrderPackage (v : Lean.Compiler.LCNF.LetValue .pure) : Bool :=
+  match v with
+  | .proj tn .. => tn.getPrefix == `Std && tn.getString!.endsWith "Package"
+  | _ => false
+
 /-- Lower an LCNF type. `bvars` names the type parameters bound outside it
 (innermost first); `fvars` names type parameters introduced as fvars. -/
 partial def lowerTy (fvars : Std.HashMap FVarId String) (bvars : List String) (e : Expr) : M Ty := do
@@ -549,6 +583,10 @@ partial def lowerTy (fvars : Std.HashMap FVarId String) (bvars : List String) (e
     | ``UInt16, #[] => return .uint 16
     | ``UInt32, #[] => return .uint 32
     | ``UInt64, #[] => return .uint 64
+    -- `Fin n` is its value, `Vector α n` its array: the bound and the size
+    -- are proofs about them, erased
+    | ``Fin, #[_] => return .nat
+    | ``Vector, #[a, _] => return .array (← go a)
     | ``Leanto.Nat53, #[] => return .bounded false
     | ``Leanto.Int53, #[] => return .bounded true
     | ``List, #[a] => return .list (← go a)
@@ -577,9 +615,12 @@ partial def lowerTy (fvars : Std.HashMap FVarId String) (bvars : List String) (e
         throwError "`{n}` is not allowed in exported code: effects (`IO`, `ST`, …) stay in the host app (docs/design.md §3.6–3.7)"
       if internalTypes.contains n then
         throwError "`{n}` (a Lean runtime type) is not supported"
-      let some (.inductInfo _) := env.find? n | throwError "unsupported type `{e}`"
+      let some (.inductInfo iv) := env.find? n | throwError "unsupported type `{e}`"
       ensureType n
-      return .named n (← as.toList.mapM go)
+      -- arguments for instance parameters (`[BEq K]`) are not part of the type
+      let inst := instParams iv
+      let args := as.toList.zipIdx.filterMap fun (a, i) => if inst.contains i then none else some a
+      return .named n (← args.mapM go)
 where
   /-- Lower the declaration of user type `n` once. -/
   ensureType (n : Name) : M Unit := do
@@ -645,11 +686,16 @@ where
     let mut i := 0
     while true do
       match e with
-      | .forallE b d body _ =>
+      | .forallE b d body bi =>
         if i < numParams then
-          let p := localBase b
-          ps := ps ++ [p]
-          bvs := p :: bvs
+          -- an instance parameter (`[BEq K]`) is not a type parameter: the
+          -- instance reaches functions as their own argument
+          if bi.isInstImplicit then
+            bvs := "_" :: bvs
+          else
+            let p := localBase b
+            ps := ps ++ [p]
+            bvs := p :: bvs
         else if d.isErased then
           fields := fields ++ [none]
           bvs := "_" :: bvs
@@ -920,6 +966,12 @@ def lowerConst (n : Name) (args : Array (Arg .pure)) : FnM IR.Expr := do
   | ``Option.none => prim "option_none"
   | ``Option.some => prim "option_some"
   | ``Prod.mk => prim "prod_mk"
+  -- `⟨v, h⟩ : Fin n` is `v`; `⟨a, h⟩ : Vector α n` is `a`
+  | ``Fin.mk | ``Vector.mk =>
+    -- the bound `n` (a value) comes first, the proof is erased
+    match vargs with
+    | [_, v] => return v
+    | _ => throwError "partial application of `{n}` is not supported"
   | ``Except.ok => prim "except_ok"
   | ``Except.error => prim "except_error"
   | ``Array.mk => prim "array_to_list"
@@ -1073,6 +1125,14 @@ partial def lowerCode (c : Code .pure) : FnM (List Stmt) := do
               match e with | .var v => v != p | _ => true
             return [.assign targets, .continue_]
     if (← get).erased.contains decl.fvarId then return (← lowerCode k)
+    if let some op := nativeBEq? decl.type then
+      if ofOrderPackage decl.value then
+        let t ← ty decl.type
+        let .app _ elemTy := decl.type | unreachable!
+        let et ← ty elemTy
+        let n ← bind decl.fvarId decl.binderName t
+        let lam := IR.Expr.lambda [("a", et), ("b", et)] .bool [.return_ (.prim op [.var "a", .var "b"])]
+        return .let_ n t (.construct ``BEq "mk" [("beq", lam)]) :: (← lowerCode k)
     match decl.value with
     | .lit (.nat k) =>
       modify fun s => { s with natLits := s.natLits.insert decl.fvarId k,
@@ -1219,7 +1279,7 @@ partial def lowerLetValue (v : LetValue .pure) : FnM IR.Expr := do
   | .fvar f args => return .apply (← varOf f) (← valueArgs args)
   | .proj tn i s _ =>
     let x ← varOf s
-    if tn == ``Array then return x
+    if tn == ``Array || tn == ``Fin || tn == ``Vector then return x
     if tn == ``Char then return .prim "char_val" [x]
     if tn == ``Leanto.Nat53 then return .prim "n53_to_nat" [x]
     if tn == ``Leanto.Int53 then return .prim "i53_to_int" [x]
@@ -1319,6 +1379,14 @@ partial def lowerCases (cs : Cases .pure) : FnM (List Stmt) := do
     let nonNeg ← side ``Int.ofNat (.prim "int_to_nat" [d])
     let neg ← side ``Int.negSucc (.prim "int_to_nat" [.prim "int_sub" [.prim "int_neg" [d], .lit (.nat 1)]])
     return [.if_ (.prim "int_le" [.lit (.nat 0), d]) nonNeg neg]
+  | ``Fin | ``Vector =>
+    -- `Fin n` is its value, `Vector α n` its array; the proof is erased
+    let c := if cs.typeName == ``Fin then ``Fin.mk else ``Vector.mk
+    let some (ps, k) := findAlt c | return (← branch c)
+    let p := ps[0]!
+    for q in ps.toList.drop 1 do modify fun s => { s with erased := s.erased.insert q.fvarId }
+    let t ← ty p.type
+    return .let_ (← bind p.fvarId p.binderName t) t d :: (← lowerCode k)
   | ``Array =>
     -- an `Array` is its `List` at run time
     let some (ps, k) := findAlt ``Array.mk | return (← branch ``Array.mk)
@@ -1405,6 +1473,9 @@ partial def scanInsts (c : Code .pure) : StateRefT InstScan CoreM Unit := do
       | .proj _ _ s _ => #[s]
       | _ => #[]
     let isInst := (← isClass? decl.type).isSome
+    -- a builtin `BEq` read out of an order package: built natively, so the
+    -- package is not needed
+    let deps := if (nativeBEq? decl.type).isSome && ofOrderPackage decl.value then #[] else deps
     -- a fresh table (`Raw.mk 0 (Array.replicate …)`) needs none of its
     -- arguments; the wrappers around a table need it but not their instances
     let insts := (← get).instLets

@@ -44,6 +44,11 @@ func InstInhabitedNat() Inhabited[rt.Nat] {
 	return Inhabited[rt.Nat]{Default: rt.NatOf(0)}
 }
 
+// FinDecLt is Lean's `Fin.decLt` (Init/Prelude.lean:2493).
+func FinDecLt(n rt.Nat, a rt.Nat, b rt.Nat) bool {
+	return a.Lt(b)
+}
+
 // InstInhabitedList is Lean's `instInhabitedList` (Init/Prelude.lean:3125).
 func InstInhabitedList[A any]() Inhabited[[]A] {
 	return Inhabited[[]A]{Default: nil}

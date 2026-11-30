@@ -32,6 +32,7 @@ pub mod fixtures {
     pub mod classes;
     pub mod collections;
     pub mod deep;
+    pub mod finite;
     pub mod lib;
     pub mod numbers;
     pub mod regress;
@@ -49,6 +50,10 @@ pub mod init {
         pub mod char {
             pub mod basic;
         }
+        pub mod fin {
+            pub mod basic;
+            pub mod fold;
+        }
         pub mod int {
             pub mod basic;
             pub mod repr;
@@ -56,7 +61,9 @@ pub mod init {
         pub mod list {
             pub mod basic;
             pub mod basic_aux;
+            pub mod fin_range;
             pub mod impl_;
+            pub mod of_fn;
         }
         pub mod option {
             pub mod basic;
@@ -71,6 +78,13 @@ pub mod init {
         pub mod string {
             pub mod bootstrap;
             pub mod defs;
+        }
+        pub mod to_string {
+            pub mod basic;
+            pub mod extra;
+        }
+        pub mod vector {
+            pub mod basic;
         }
     }
     pub mod get_elem;

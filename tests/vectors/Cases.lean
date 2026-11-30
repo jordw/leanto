@@ -32,6 +32,10 @@ def main : IO Unit := do
   let i53s := ints.flatMap fun a => ints.map fun b => ("i53", s!"{a},{b}")
   let leases := [((1700000000000 : Int), (30000 : Nat)), (0, 0), (-5, 10), (max, 1), (-max, max), (max - 3, 10)].map
     fun (f, ms) => ("lease", s!"{f},{ms}")
-  let cases := (deep ++ parse ++ affixes ++ jps ++ enums ++ n53s ++ i53s ++ leases).map fun (w, a) =>
+  let fins := ([0, 1, 3, 4, 6, 7, 11, 1000].flatMap fun a => [0, 2, 4, 6, 9].map fun b => ("fin", s!"{a},{b}"))
+    ++ ([0, 1, 2, 3, 4, 9].map fun i => ("finIdx", toString i))
+    ++ ([0, 1, 2, 5].map fun i => ("vec", toString i))
+    ++ (["a", "b", "c", ""].map fun k => ("assoc", k))
+  let cases := (deep ++ parse ++ affixes ++ jps ++ enums ++ n53s ++ i53s ++ leases ++ fins).map fun (w, a) =>
     Json.mkObj [("which", .str w), ("arg", .str a), ("result", .str (run w a))]
   IO.println (Json.arr cases.toArray).pretty

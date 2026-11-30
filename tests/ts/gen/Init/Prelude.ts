@@ -34,6 +34,11 @@ export function instInhabitedNat(): Inhabited<bigint> {
   return { default: 0n };
 }
 
+/** Lean: `Fin.decLt` (Init/Prelude.lean:2493) */
+export function Fin_decLt(_n: bigint, a: bigint, b: bigint): boolean {
+  return a < b;
+}
+
 /** Lean: `instInhabitedList` (Init/Prelude.lean:3125) */
 export function instInhabitedList<A>(): Inhabited<readonly A[]> {
   return { default: [] };

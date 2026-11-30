@@ -41,6 +41,11 @@ public final class Prelude {
     return new Inhabited<>(BigInteger.ZERO);
   }
 
+  /** Lean: `Fin.decLt` (Init/Prelude.lean:2493) */
+  public static boolean Fin_decLt(BigInteger n, BigInteger a, BigInteger b) {
+    return a.compareTo(b) < 0;
+  }
+
   /** Lean: `instInhabitedList` (Init/Prelude.lean:3125) */
   public static <A> Inhabited<List<A>> instInhabitedList() {
     return new Inhabited<>(List.of());

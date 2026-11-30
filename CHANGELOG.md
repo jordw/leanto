@@ -18,6 +18,17 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 
 ## [Unreleased]
 
+### Added
+
+- `Fin n` and `Vector α n`. A `Fin n` is its value (a `Nat` in every
+  language) and a `Vector α n` its array; the bound and the size are erased
+  proofs. Fin arithmetic wraps modulo `n` as in Lean (it translates through
+  Lean's definitions), `xs[i]` with `i : Fin xs.size`, `List.finRange`,
+  `#v[…]`, `Vector.set`/`map`/`toArray` and `v[i]` work.
+- Structures with instance parameters (`structure Map (K V) [BEq K]`): the
+  instance is not part of the generated type; functions take it as an
+  argument, as before.
+
 ### Fixed
 
 - A type parameter no field uses (`structure Tagged (α : Type) where n :

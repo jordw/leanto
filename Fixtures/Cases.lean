@@ -1,5 +1,6 @@
 import Fixtures.Deep
 import Fixtures.Bounded
+import Fixtures.Finite
 
 /-! Cases every language replays by name: `run which arg` returns a string,
 compared with Lean's own (tests/vectors/Cases.lean → cases.json), so one
@@ -12,12 +13,14 @@ small harness per language covers them all.
 * `joinPoints`: several matches and ifs in a row, which Lean's compiler
   turns into join points that jump to one another;
 * `enumEq`: `=`, `≠` and `==` on an enum with derived equality;
+* `fin`, `finIdx`, `vec`, `assoc`: `Fin n` arithmetic and indexing, `Vector`,
+  a structure with an instance parameter (`Fixtures.Finite`);
 * `n53`, `i53`, `lease`: `Leanto.Nat53`/`Int53` arithmetic on edge values
   (saturation at ±(2^53 - 1), truncated subtraction, Euclidean division). -/
 
 namespace Fixtures.Cases
 
-open Fixtures.Deep Fixtures.Bounded Leanto
+open Fixtures.Deep Fixtures.Bounded Fixtures.Finite Leanto
 
 inductive Mode | a | b
 
@@ -106,6 +109,32 @@ structure Result where
         let l : Lease := { leaseFrom := Int53.ofInt (x.toInt?.getD 0), leaseMs := Nat53.ofNat (y.toNat?.getD 0) }
         s!"endsAt={l.endsAt.val} liveAtStart={l.live l.leaseFrom} liveAtEnd={l.live l.endsAt} total={(totalMs ((∅ : Std.HashMap String Nat53).insert "a" l.leaseMs |>.insert "b" 3) ["a", "b", "c", "a"]).val}"
     | _ => "bad arg"
+  else if which == "fin" then
+    -- `a,b`: as `Fin 7` and `Fin 5` (reduced modulo the bound)
+    match arg.splitOn "," with
+    | [x, y] =>
+      let a := x.toNat?.getD 0
+      let b := y.toNat?.getD 0
+      let a7 : Fin 7 := ⟨a % 7, Nat.mod_lt _ (by decide)⟩
+      let b7 : Fin 7 := ⟨b % 7, Nat.mod_lt _ (by decide)⟩
+      let a5 : Fin 5 := ⟨a % 5, Nat.mod_lt _ (by decide)⟩
+      let b5 : Fin 5 := ⟨b % 5, Nat.mod_lt _ (by decide)⟩
+      let (mul, sub, last, lt) := finOps a5 b5
+      s!"add={(finAdd a7 b7).val} mul={mul} sub={sub} last={last} lt={lt} sumFin={sumFin a}"
+    | _ => "bad arg"
+  else if which == "finIdx" then
+    let xs : Array String := #["zero", "one", "two", "three"]
+    let i := (arg.toNat?.getD 0) % xs.size
+    at? xs ⟨i, Nat.mod_lt _ (by decide)⟩
+  else if which == "vec" then
+    -- `i`: an index into `vec`, modulo 3
+    let i : Fin 3 := ⟨(arg.toNat?.getD 0) % 3, Nat.mod_lt _ (by decide)⟩
+    let (total, atI) := vecOps vec i
+    s!"total={total} at={atI} map={(vecMap vec).toArray.toList} size={vec.size}"
+  else if which == "assoc" then
+    match assocTest arg with
+    | some v => s!"some {v}"
+    | none => "none"
   else if which == "enumEq" then
     match arg.splitOn ",", (arg.splitOn ",").map action? with
     | [_, _], [some a, some b] => s!"isClose={isClose a} differ={differ a b} same={same a b}"
