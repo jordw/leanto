@@ -15,24 +15,37 @@
 //! consume it, cloned where Lean would increment a reference count), so
 //! functions here take `self` and arguments by value too, except lookups.
 
-use std::cmp::Ordering;
 use std::collections::{BTreeMap, VecDeque};
 use std::fmt;
-use std::ops::{Add, BitAnd, BitOr, BitXor, Deref, Div, Mul, Neg, Rem, Shl, Shr, Sub};
-use std::str::FromStr;
+use std::ops::Deref;
 use std::sync::Arc;
 
+// `Nat` and `Int` (and what takes or returns them) need the `bigint` feature,
+// which `leanto gen` turns on exactly when the generated code uses them: a
+// crate over fixed-width integers, strings and collections has no num-* crate.
+#[cfg(feature = "bigint")]
+use std::cmp::Ordering;
+#[cfg(feature = "bigint")]
+use std::ops::{Add, BitAnd, BitOr, BitXor, Div, Mul, Neg, Rem, Shl, Shr, Sub};
+#[cfg(feature = "bigint")]
+use std::str::FromStr;
+
+#[cfg(feature = "bigint")]
 use num_bigint::{BigInt, BigUint};
+#[cfg(feature = "bigint")]
 use num_integer::Integer;
+#[cfg(feature = "bigint")]
 use num_traits::{Signed, ToPrimitive};
 
 // ---------------------------------------------------------------------------
 // Nat
 
+#[cfg(feature = "bigint")]
 /// Lean's `Nat`: a natural number of any size.
 #[derive(Clone, PartialEq, Eq, Hash)]
 pub struct Nat(N);
 
+#[cfg(feature = "bigint")]
 /// Invariant: `Big` only holds values above `u64::MAX`.
 #[derive(Clone, PartialEq, Eq, Hash)]
 enum N {
@@ -40,6 +53,7 @@ enum N {
     Big(Arc<BigUint>),
 }
 
+#[cfg(feature = "bigint")]
 impl Nat {
     pub const ZERO: Nat = Nat(N::Small(0));
 
@@ -102,30 +116,35 @@ impl Nat {
     }
 }
 
+#[cfg(feature = "bigint")]
 impl Default for Nat {
     fn default() -> Nat {
         Nat::ZERO
     }
 }
 
+#[cfg(feature = "bigint")]
 impl From<u64> for Nat {
     fn from(n: u64) -> Nat {
         Nat(N::Small(n))
     }
 }
 
+#[cfg(feature = "bigint")]
 impl From<BigUint> for Nat {
     fn from(b: BigUint) -> Nat {
         Nat::of_big(b)
     }
 }
 
+#[cfg(feature = "bigint")]
 impl From<&Nat> for BigUint {
     fn from(n: &Nat) -> BigUint {
         n.to_big()
     }
 }
 
+#[cfg(feature = "bigint")]
 impl FromStr for Nat {
     type Err = num_bigint::ParseBigIntError;
     fn from_str(s: &str) -> Result<Nat, Self::Err> {
@@ -136,6 +155,7 @@ impl FromStr for Nat {
     }
 }
 
+#[cfg(feature = "bigint")]
 impl fmt::Display for Nat {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match &self.0 {
@@ -145,12 +165,14 @@ impl fmt::Display for Nat {
     }
 }
 
+#[cfg(feature = "bigint")]
 impl fmt::Debug for Nat {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         fmt::Display::fmt(self, f)
     }
 }
 
+#[cfg(feature = "bigint")]
 impl Ord for Nat {
     fn cmp(&self, other: &Nat) -> Ordering {
         match (&self.0, &other.0) {
@@ -162,36 +184,42 @@ impl Ord for Nat {
     }
 }
 
+#[cfg(feature = "bigint")]
 impl PartialOrd for Nat {
     fn partial_cmp(&self, other: &Nat) -> Option<Ordering> {
         Some(self.cmp(other))
     }
 }
 
+#[cfg(feature = "bigint")]
 impl PartialEq<u64> for Nat {
     fn eq(&self, other: &u64) -> bool {
         self.0 == N::Small(*other)
     }
 }
 
+#[cfg(feature = "bigint")]
 impl PartialEq<Nat> for u64 {
     fn eq(&self, other: &Nat) -> bool {
         other == self
     }
 }
 
+#[cfg(feature = "bigint")]
 impl PartialOrd<u64> for Nat {
     fn partial_cmp(&self, other: &u64) -> Option<Ordering> {
         Some(self.cmp(&Nat::from(*other)))
     }
 }
 
+#[cfg(feature = "bigint")]
 impl PartialOrd<Nat> for u64 {
     fn partial_cmp(&self, other: &Nat) -> Option<Ordering> {
         Some(Nat::from(*self).cmp(other))
     }
 }
 
+#[cfg(feature = "bigint")]
 fn nat_add(a: &Nat, b: &Nat) -> Nat {
     if let (N::Small(x), N::Small(y)) = (&a.0, &b.0)
         && let Some(z) = x.checked_add(*y)
@@ -201,6 +229,7 @@ fn nat_add(a: &Nat, b: &Nat) -> Nat {
     Nat::of_big(a.to_big() + b.to_big())
 }
 
+#[cfg(feature = "bigint")]
 /// Truncates at zero: `3 - 5 = 0`.
 fn nat_sub(a: &Nat, b: &Nat) -> Nat {
     if a <= b {
@@ -212,6 +241,7 @@ fn nat_sub(a: &Nat, b: &Nat) -> Nat {
     Nat::of_big(a.to_big() - b.to_big())
 }
 
+#[cfg(feature = "bigint")]
 fn nat_mul(a: &Nat, b: &Nat) -> Nat {
     if let (N::Small(x), N::Small(y)) = (&a.0, &b.0)
         && let Some(z) = x.checked_mul(*y)
@@ -221,6 +251,7 @@ fn nat_mul(a: &Nat, b: &Nat) -> Nat {
     Nat::of_big(a.to_big() * b.to_big())
 }
 
+#[cfg(feature = "bigint")]
 /// Division by zero is zero.
 fn nat_div(a: &Nat, b: &Nat) -> Nat {
     if *b == 0 {
@@ -232,6 +263,7 @@ fn nat_div(a: &Nat, b: &Nat) -> Nat {
     Nat::of_big(a.to_big() / b.to_big())
 }
 
+#[cfg(feature = "bigint")]
 /// Modulo zero is the dividend.
 fn nat_rem(a: &Nat, b: &Nat) -> Nat {
     if *b == 0 {
@@ -243,6 +275,7 @@ fn nat_rem(a: &Nat, b: &Nat) -> Nat {
     Nat::of_big(a.to_big() % b.to_big())
 }
 
+#[cfg(feature = "bigint")]
 fn nat_shl(a: &Nat, b: &Nat) -> Nat {
     if *a == 0 {
         return Nat::ZERO;
@@ -257,6 +290,7 @@ fn nat_shl(a: &Nat, b: &Nat) -> Nat {
     Nat::of_big(a.to_big() << s)
 }
 
+#[cfg(feature = "bigint")]
 fn nat_shr(a: &Nat, b: &Nat) -> Nat {
     let Some(s) = b.to_u64() else {
         return Nat::ZERO;
@@ -270,6 +304,7 @@ fn nat_shr(a: &Nat, b: &Nat) -> Nat {
     }
 }
 
+#[cfg(feature = "bigint")]
 fn nat_and(a: &Nat, b: &Nat) -> Nat {
     if let (N::Small(x), N::Small(y)) = (&a.0, &b.0) {
         return Nat(N::Small(x & y));
@@ -277,6 +312,7 @@ fn nat_and(a: &Nat, b: &Nat) -> Nat {
     Nat::of_big(a.to_big() & b.to_big())
 }
 
+#[cfg(feature = "bigint")]
 fn nat_or(a: &Nat, b: &Nat) -> Nat {
     if let (N::Small(x), N::Small(y)) = (&a.0, &b.0) {
         return Nat(N::Small(x | y));
@@ -284,6 +320,7 @@ fn nat_or(a: &Nat, b: &Nat) -> Nat {
     Nat::of_big(a.to_big() | b.to_big())
 }
 
+#[cfg(feature = "bigint")]
 fn nat_xor(a: &Nat, b: &Nat) -> Nat {
     if let (N::Small(x), N::Small(y)) = (&a.0, &b.0) {
         return Nat(N::Small(x ^ y));
@@ -291,6 +328,7 @@ fn nat_xor(a: &Nat, b: &Nat) -> Nat {
     Nat::of_big(a.to_big() ^ b.to_big())
 }
 
+#[cfg(feature = "bigint")]
 impl Nat {
     /// `Nat.pow`: `0 ^ 0 = 1`.
     pub fn pow(&self, e: &Nat) -> Nat {
@@ -310,6 +348,7 @@ impl Nat {
     }
 }
 
+#[cfg(feature = "bigint")]
 /// `impl Op<R> for L` for owned and borrowed operands, through `f(&L, &R)`.
 macro_rules! binop {
     ($ty:ty, $tr:ident, $m:ident, $f:ident, $lit:ty) => {
@@ -364,24 +403,36 @@ macro_rules! binop {
     };
 }
 
+#[cfg(feature = "bigint")]
 binop!(Nat, Add, add, nat_add, u64);
+#[cfg(feature = "bigint")]
 binop!(Nat, Sub, sub, nat_sub, u64);
+#[cfg(feature = "bigint")]
 binop!(Nat, Mul, mul, nat_mul, u64);
+#[cfg(feature = "bigint")]
 binop!(Nat, Div, div, nat_div, u64);
+#[cfg(feature = "bigint")]
 binop!(Nat, Rem, rem, nat_rem, u64);
+#[cfg(feature = "bigint")]
 binop!(Nat, Shl, shl, nat_shl, u64);
+#[cfg(feature = "bigint")]
 binop!(Nat, Shr, shr, nat_shr, u64);
+#[cfg(feature = "bigint")]
 binop!(Nat, BitAnd, bitand, nat_and, u64);
+#[cfg(feature = "bigint")]
 binop!(Nat, BitOr, bitor, nat_or, u64);
+#[cfg(feature = "bigint")]
 binop!(Nat, BitXor, bitxor, nat_xor, u64);
 
 // ---------------------------------------------------------------------------
 // Int
 
+#[cfg(feature = "bigint")]
 /// Lean's `Int`: an integer of any size.
 #[derive(Clone, PartialEq, Eq, Hash)]
 pub struct Int(I);
 
+#[cfg(feature = "bigint")]
 /// Invariant: `Big` only holds values outside the `i64` range.
 #[derive(Clone, PartialEq, Eq, Hash)]
 enum I {
@@ -389,6 +440,7 @@ enum I {
     Big(Arc<BigInt>),
 }
 
+#[cfg(feature = "bigint")]
 impl Int {
     pub const ZERO: Int = Int(I::Small(0));
 
@@ -435,18 +487,21 @@ impl Int {
     }
 }
 
+#[cfg(feature = "bigint")]
 impl Default for Int {
     fn default() -> Int {
         Int::ZERO
     }
 }
 
+#[cfg(feature = "bigint")]
 impl From<i64> for Int {
     fn from(n: i64) -> Int {
         Int(I::Small(n))
     }
 }
 
+#[cfg(feature = "bigint")]
 impl From<Nat> for Int {
     fn from(n: Nat) -> Int {
         match n.0 {
@@ -459,12 +514,14 @@ impl From<Nat> for Int {
     }
 }
 
+#[cfg(feature = "bigint")]
 impl From<BigInt> for Int {
     fn from(b: BigInt) -> Int {
         Int::of_big(b)
     }
 }
 
+#[cfg(feature = "bigint")]
 impl FromStr for Int {
     type Err = num_bigint::ParseBigIntError;
     fn from_str(s: &str) -> Result<Int, Self::Err> {
@@ -475,6 +532,7 @@ impl FromStr for Int {
     }
 }
 
+#[cfg(feature = "bigint")]
 impl fmt::Display for Int {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match &self.0 {
@@ -484,12 +542,14 @@ impl fmt::Display for Int {
     }
 }
 
+#[cfg(feature = "bigint")]
 impl fmt::Debug for Int {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         fmt::Display::fmt(self, f)
     }
 }
 
+#[cfg(feature = "bigint")]
 impl Ord for Int {
     fn cmp(&self, other: &Int) -> Ordering {
         match (&self.0, &other.0) {
@@ -499,36 +559,42 @@ impl Ord for Int {
     }
 }
 
+#[cfg(feature = "bigint")]
 impl PartialOrd for Int {
     fn partial_cmp(&self, other: &Int) -> Option<Ordering> {
         Some(self.cmp(other))
     }
 }
 
+#[cfg(feature = "bigint")]
 impl PartialEq<i64> for Int {
     fn eq(&self, other: &i64) -> bool {
         self.0 == I::Small(*other)
     }
 }
 
+#[cfg(feature = "bigint")]
 impl PartialEq<Int> for i64 {
     fn eq(&self, other: &Int) -> bool {
         other == self
     }
 }
 
+#[cfg(feature = "bigint")]
 impl PartialOrd<i64> for Int {
     fn partial_cmp(&self, other: &i64) -> Option<Ordering> {
         Some(self.cmp(&Int::from(*other)))
     }
 }
 
+#[cfg(feature = "bigint")]
 impl PartialOrd<Int> for i64 {
     fn partial_cmp(&self, other: &Int) -> Option<Ordering> {
         Some(Int::from(*self).cmp(other))
     }
 }
 
+#[cfg(feature = "bigint")]
 fn int_add(a: &Int, b: &Int) -> Int {
     if let (I::Small(x), I::Small(y)) = (&a.0, &b.0)
         && let Some(z) = x.checked_add(*y)
@@ -538,6 +604,7 @@ fn int_add(a: &Int, b: &Int) -> Int {
     Int::of_big(a.to_big() + b.to_big())
 }
 
+#[cfg(feature = "bigint")]
 fn int_sub(a: &Int, b: &Int) -> Int {
     if let (I::Small(x), I::Small(y)) = (&a.0, &b.0)
         && let Some(z) = x.checked_sub(*y)
@@ -547,6 +614,7 @@ fn int_sub(a: &Int, b: &Int) -> Int {
     Int::of_big(a.to_big() - b.to_big())
 }
 
+#[cfg(feature = "bigint")]
 fn int_mul(a: &Int, b: &Int) -> Int {
     if let (I::Small(x), I::Small(y)) = (&a.0, &b.0)
         && let Some(z) = x.checked_mul(*y)
@@ -556,6 +624,7 @@ fn int_mul(a: &Int, b: &Int) -> Int {
     Int::of_big(a.to_big() * b.to_big())
 }
 
+#[cfg(feature = "bigint")]
 /// Euclidean division (`Int.ediv`): the remainder is never negative.
 /// Division by zero is zero.
 fn int_div(a: &Int, b: &Int) -> Int {
@@ -576,6 +645,7 @@ fn int_div(a: &Int, b: &Int) -> Int {
     })
 }
 
+#[cfg(feature = "bigint")]
 /// Euclidean remainder (`Int.emod`): in `[0, |b|)`. Modulo zero is the
 /// dividend.
 fn int_rem(a: &Int, b: &Int) -> Int {
@@ -592,6 +662,7 @@ fn int_rem(a: &Int, b: &Int) -> Int {
     Int::of_big(if r.is_negative() { r + b.abs() } else { r })
 }
 
+#[cfg(feature = "bigint")]
 fn int_neg(a: &Int) -> Int {
     if let I::Small(x) = &a.0
         && let Some(z) = x.checked_neg()
@@ -601,12 +672,18 @@ fn int_neg(a: &Int) -> Int {
     Int::of_big(-a.to_big())
 }
 
+#[cfg(feature = "bigint")]
 binop!(Int, Add, add, int_add, i64);
+#[cfg(feature = "bigint")]
 binop!(Int, Sub, sub, int_sub, i64);
+#[cfg(feature = "bigint")]
 binop!(Int, Mul, mul, int_mul, i64);
+#[cfg(feature = "bigint")]
 binop!(Int, Div, div, int_div, i64);
+#[cfg(feature = "bigint")]
 binop!(Int, Rem, rem, int_rem, i64);
 
+#[cfg(feature = "bigint")]
 impl Neg for Int {
     type Output = Int;
     fn neg(self) -> Int {
@@ -614,6 +691,7 @@ impl Neg for Int {
     }
 }
 
+#[cfg(feature = "bigint")]
 impl Neg for &Int {
     type Output = Int;
     fn neg(self) -> Int {
@@ -624,11 +702,13 @@ impl Neg for &Int {
 // ---------------------------------------------------------------------------
 // String
 
+#[cfg(feature = "bigint")]
 /// `String.length` counts Unicode code points.
 pub fn str_length(s: &str) -> Nat {
     Nat::from_usize(s.chars().count())
 }
 
+#[cfg(feature = "bigint")]
 /// `Char.ofNat`: `'\0'` unless `n` is a Unicode scalar value (not a
 /// surrogate, at most U+10FFFF). A `Char` is a `char`.
 pub fn char_of_nat(n: &Nat) -> char {
@@ -686,6 +766,7 @@ impl<T> List<T> {
         List(Arc::new(VecDeque::new()))
     }
 
+    #[cfg(feature = "bigint")]
     /// `List.length` / `Array.size`.
     pub fn length(&self) -> Nat {
         Nat::from_usize(self.0.len())
@@ -802,6 +883,7 @@ impl<T: Clone> IntoIterator for List<T> {
     }
 }
 
+#[cfg(feature = "bigint")]
 /// A `start`/`stop` range of an `Array` function: `stop` is clamped to the
 /// size, and an empty range is empty.
 fn range_of(len: usize, start: &Nat, stop: &Nat) -> std::ops::Range<usize> {
@@ -900,11 +982,13 @@ impl<T: Clone> List<T> {
         xs.into_iter().rev().fold(init, |acc, x| f(x, acc))
     }
 
+    #[cfg(feature = "bigint")]
     /// `List.mapIdx`/`Array.mapIdx`: `f` gets each element's index.
     pub fn map_idx<U>(self, mut f: impl FnMut(Nat, T) -> U) -> List<U> {
         self.into_iter().enumerate().map(|(i, x)| f(Nat::from_usize(i), x)).collect()
     }
 
+    #[cfg(feature = "bigint")]
     /// `List.zipIdx xs n`: each element with its index plus `n`.
     pub fn zip_idx(self, n: &Nat) -> List<(T, Nat)> {
         self.into_iter().enumerate().map(|(i, x)| (x, n.clone() + Nat::from_usize(i))).collect()
@@ -930,22 +1014,26 @@ impl<T: Clone> List<T> {
         self.head().unwrap_or(d)
     }
 
+    #[cfg(feature = "bigint")]
     /// `xs[i]` with a proof that `i` is in range.
     pub fn at(&self, i: &Nat) -> T {
         self.get_nat(i).expect("leanto: index in range")
     }
 
+    #[cfg(feature = "bigint")]
     /// `xs[i]?`.
     pub fn get_nat(&self, i: &Nat) -> Option<T> {
         i.to_usize().and_then(|i| self.get(i)).cloned()
     }
 
+    #[cfg(feature = "bigint")]
     /// `xs.getD i d`, and `xs[i]!` (out of range, Lean panics: it prints a
     /// message, then continues with `default`; this returns `default`).
     pub fn get_d(&self, i: &Nat, d: T) -> T {
         self.get_nat(i).unwrap_or(d)
     }
 
+    #[cfg(feature = "bigint")]
     /// `List.take`.
     pub fn take(self, n: &Nat) -> List<T> {
         let n = n.to_usize().unwrap_or(usize::MAX);
@@ -957,6 +1045,7 @@ impl<T: Clone> List<T> {
         List(Arc::new(v))
     }
 
+    #[cfg(feature = "bigint")]
     /// `List.drop`.
     pub fn drop(self, n: &Nat) -> List<T> {
         self.skip(n.to_usize().unwrap_or(usize::MAX))
@@ -975,6 +1064,7 @@ impl<T: Clone> List<T> {
         List(Arc::new(v))
     }
 
+    #[cfg(feature = "bigint")]
     /// `Array.extract xs start stop`.
     pub fn extract(self, start: &Nat, stop: &Nat) -> List<T> {
         let r = range_of(self.len(), start, stop);
@@ -984,6 +1074,7 @@ impl<T: Clone> List<T> {
         self.iter().skip(r.start).take(r.len()).cloned().collect()
     }
 
+    #[cfg(feature = "bigint")]
     /// `List.eraseIdx`: out of range leaves the list unchanged.
     pub fn erase_idx(mut self, i: &Nat) -> List<T> {
         if let Some(i) = i.to_usize().filter(|i| *i < self.len()) {
@@ -992,6 +1083,7 @@ impl<T: Clone> List<T> {
         self
     }
 
+    #[cfg(feature = "bigint")]
     /// `Array.eraseIdx!`: out of range, Lean panics and returns `default`,
     /// the empty array; this returns the empty array.
     pub fn erase_idx_bang(self, i: &Nat) -> List<T> {
@@ -1001,6 +1093,7 @@ impl<T: Clone> List<T> {
         }
     }
 
+    #[cfg(feature = "bigint")]
     /// `Array.set!`: out of range leaves the array unchanged.
     pub fn set(mut self, i: &Nat, v: T) -> List<T> {
         if let Some(i) = i.to_usize().filter(|i| *i < self.len()) {
@@ -1009,6 +1102,7 @@ impl<T: Clone> List<T> {
         self
     }
 
+    #[cfg(feature = "bigint")]
     /// `Array.modify`: out of range leaves the array unchanged.
     pub fn modify(mut self, i: &Nat, f: impl FnOnce(T) -> T) -> List<T> {
         if let Some(i) = i.to_usize().filter(|i| *i < self.len()) {
@@ -1018,30 +1112,35 @@ impl<T: Clone> List<T> {
         self
     }
 
+    #[cfg(feature = "bigint")]
     /// `Array.foldl f init xs start stop`.
     pub fn fold_range<B>(self, init: B, f: impl FnMut(B, T) -> B, start: &Nat, stop: &Nat) -> B {
         let r = range_of(self.len(), start, stop);
         self.into_iter().skip(r.start).take(r.len()).fold(init, f)
     }
 
+    #[cfg(feature = "bigint")]
     /// `Array.any xs p start stop`.
     pub fn any_range(&self, mut p: impl FnMut(T) -> bool, start: &Nat, stop: &Nat) -> bool {
         let r = range_of(self.len(), start, stop);
         self.range(r).any(|x| p(x.clone()))
     }
 
+    #[cfg(feature = "bigint")]
     /// `Array.all xs p start stop`.
     pub fn all_range(&self, mut p: impl FnMut(T) -> bool, start: &Nat, stop: &Nat) -> bool {
         let r = range_of(self.len(), start, stop);
         self.range(r).all(|x| p(x.clone()))
     }
 
+    #[cfg(feature = "bigint")]
     /// `Array.filter p xs start stop`.
     pub fn filter_range(self, mut p: impl FnMut(T) -> bool, start: &Nat, stop: &Nat) -> List<T> {
         let r = range_of(self.len(), start, stop);
         self.range(r).filter(|x| p((*x).clone())).cloned().collect()
     }
 
+    #[cfg(feature = "bigint")]
     /// `List.replicate n a`.
     pub fn replicate(n: &Nat, a: T) -> List<T> {
         let n = n.to_usize().expect("leanto: length out of range");
@@ -1078,6 +1177,7 @@ impl<T: Clone> List<T> {
     }
 }
 
+#[cfg(feature = "bigint")]
 impl List<Nat> {
     /// `List.range n` = `[0, …, n-1]`.
     pub fn range(n: &Nat) -> List<Nat> {
@@ -1090,6 +1190,7 @@ impl List<Nat> {
     }
 }
 
+#[cfg(feature = "bigint")]
 impl List<Int> {
     pub fn sum(&self) -> Int {
         self.iter().fold(Int::ZERO, |a, b| a + b)
@@ -1110,6 +1211,7 @@ impl<K, V> Map<K, V> {
         Map(Arc::new(BTreeMap::new()))
     }
 
+    #[cfg(feature = "bigint")]
     pub fn size(&self) -> Nat {
         Nat::from_usize(self.0.len())
     }
@@ -1198,11 +1300,13 @@ impl<K: Ord + Clone, V: Clone> Map<K, V> {
         self.0.get(k).cloned()
     }
 
+    #[cfg(feature = "bigint")]
     /// `m.getD k d`.
     pub fn get_d(&self, k: &K, d: V) -> V {
         self.get_opt(k).unwrap_or(d)
     }
 
+    #[cfg(feature = "bigint")]
     /// `m[k]` with a proof that `k` is present.
     pub fn at(&self, k: &K) -> V {
         self.get_opt(k).expect("leanto: key present")
@@ -1216,6 +1320,7 @@ impl<K: Ord + Clone, V: Clone> Map<K, V> {
         }
     }
 
+    #[cfg(feature = "bigint")]
     /// `m.modify k f`.
     pub fn modify(self, k: K, f: impl FnOnce(V) -> V) -> Map<K, V> {
         match self.get_opt(&k) {
