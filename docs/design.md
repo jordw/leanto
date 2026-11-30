@@ -626,6 +626,11 @@ docs/design.md, docs/findings.md  this file; the dated findings log
   using another Lean with a message naming the version to pin, and the
   binary refuses a project whose `lean-toolchain` names another version.
   Bumping Lean bumps `Leanto.Host.leanVersion` with `lean-toolchain`.
+  Policy (CONTRIBUTING.md, "Lean versions"): one Lean version per leanto
+  release, following new stable Lean within about four weeks; the weekly
+  `lean-latest` workflow builds leanto against the newest stable Lean in a
+  throwaway checkout (patching `leanVersion` there) so breakage is known
+  early. It is informational, not a required check.
 - **The standalone binary** (`bin/release`): `.lake/build/bin/leanto`,
   stripped, statically linked except libc (~180 MB, 53 MB as .tar.gz), with
   the runtimes embedded. It needs the Lean toolchain installed (Init, Std
@@ -640,7 +645,13 @@ docs/design.md, docs/findings.md  this file; the dated findings log
   binary (the `@[leanto]` attribute's state is read from them). Built in the
   dev container it is `linux-<arch>`; `--native` builds with the machine's
   own elan (macOS). `leanto --version` prints leanto's and Lean's versions;
-  `bin/release` checks the former against lakefile.toml.
+  `bin/release` checks the former against lakefile.toml. Releases: pushing a
+  tag `v<version>` runs `.github/workflows/release.yml`, which builds the
+  binary for linux-x64 and linux-arm64 (dev image) and darwin-arm64
+  (`--native`), each smoke-tested against tests/host, and publishes them with
+  SHA-256 sums and the CHANGELOG.md section; the tag must match
+  lakefile.toml's version. Versions are 0.x: generated code may change
+  between minor versions (CHANGELOG.md, "Versioning").
 - Keep commits small and buildable. `lake build` must pass on every commit.
 - Lean compiler internals (LCNF APIs) change between releases. Pin the
   toolchain; when bumping it, re-run snapshots and fix breakage in one commit.

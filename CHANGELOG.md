@@ -1,0 +1,79 @@
+# Changelog
+
+All notable changes to leanto. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## Versioning
+
+leanto is versioned `0.MINOR.PATCH` until its output settles:
+
+- **Pin a tag.** Generated code may change between minor versions (new
+  names, new runtime helpers, different formatting). A patch version only
+  fixes bugs and never changes generated code that was already correct.
+- **One Lean version per release.** Each release supports exactly the Lean
+  version in its `lean-toolchain` (see [CONTRIBUTING.md](CONTRIBUTING.md#lean-versions)).
+  Upgrading Lean means upgrading leanto.
+- Regenerate your code whenever you change the leanto version, and review the
+  diff: it is the change in your generated code.
+
+## [Unreleased]
+
+The first release will be `0.1.0`, for Lean v4.36.0.
+
+### Added
+
+- **Six backends from one Core IR:** `leanto gen <Module> --to ts|rb|py|java|go|rs`.
+  Output type-checks under each language's strictest checker (tsc strict,
+  `ruby -wc`, pyright strict, `javac -Xlint:all -Werror`, gofmt/go vet/staticcheck,
+  `cargo clippy -D warnings`) and ships with a small runtime file that restores
+  Lean's semantics (natural-number subtraction, Euclidean division, wrapping
+  `UInt`s, code-point strings, arbitrary-precision integers).
+- **Elaboration-time checks:** `@[leanto]` rejects unsupported constructs while
+  Lean elaborates the declaration, with a location and a reason
+  (`leanto.check.warn`, `leanto.check false` to soften or turn off).
+- **Specs and proofs workflow:** `leanto check Specs Proofs` pairs every
+  `Spec.*` with a proof and rejects `sorry` and non-standard axioms
+  (`@[leanto_unproved]` marks tested-only specs); `leanto summary` prints the
+  specs as Markdown for a pull request.
+- **JSON codecs for TypeScript** (`<Module>.codec.ts`), checked against Lean's
+  own `Leanto.EncodeJson`; `--ts-imports ts|js|bare`; `rt.nat`, `rt.int` and
+  `rt.toNumber` for the `bigint` boundary.
+- **Using leanto from another project:** as a Lake dependency, or the
+  standalone binary from `bin/release` (`--root`, `--version`, a toolchain
+  check against the host's `lean-toolchain`).
+- **`leanto-explore`:** bounded exhaustive exploration of the example state
+  machines, with shortest counterexamples.
+- **Examples** with proved specs: Paxos agreement, Raft election safety,
+  feature-flag rollouts, money formatting, Luhn and IBAN, semantic versions,
+  an OR-Set CRDT.
+- **`apps/billing`:** a realistic subscription billing app (plans, proration,
+  coupons, tax, credit, invoices, refunds, dunning) laid out as a host
+  project, with TypeScript and Ruby host code and 122 Lean-simulated customer
+  histories replayed in all six languages.
+- **A demo site** (`demo/`, `demo/build`): one page per example and a billing
+  portal, each running the generated TypeScript, published to GitHub Pages.
+- **Measurement:** the VERINA corpus (`bin/corpus`): 163 of 170 programs
+  translate; every one that runs gives Lean's results in all six languages.
+- **CI** runs `bin/test` on every push and pull request.
+
+### Changed
+
+- The explorer is its own executable, `leanto-explore`, so `lake exe leanto`
+  in a host project builds only the compiler.
+- Generated names are relative to the longest enclosing namespace of their
+  module: `namespace Billing` in `Billing/Sim.lean` gives `simulate`, not
+  `Billing_simulate`.
+- `gen` records what it wrote in `<out>/.leanto-files` and removes the files it
+  no longer generates (never files it did not write).
+- `Examples/Billing.lean` is now `Examples/Cart.lean`.
+
+### Fixed
+
+- Fields or constructors whose names collide in generated code (`a'` and
+  `a_`; `fooBar` and `foo_bar` in Ruby, Python, Rust and Go) are rejected
+  instead of silently producing a type with duplicate fields.
+- `leanto check` and `leanto summary` honour `--root`, so they work from the
+  standalone binary.
+- leanto's own `Specs` and `Proofs` libraries no longer claim a host project's
+  `Specs.*` and `Proofs.*` modules.
+- `bin/dev` rebuilds the dev image when `docker/` changes.

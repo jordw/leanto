@@ -1,0 +1,94 @@
+# A release: push a tag `v<version>` (the version in lakefile.toml) and this
+# builds the standalone leanto binary (bin/release) for linux-x64,
+# linux-arm64 and darwin-arm64, each smoke-tested against tests/host, and
+# publishes a GitHub release with the tarballs, their SHA-256 sums and the
+# CHANGELOG.md section for that version. Run by hand (workflow_dispatch), it
+# only builds the tarballs and keeps them as workflow artifacts.
+name: release
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    strategy:
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    env:
+      LEANTO_DEV_IMAGE: leanto-dev:ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: docker
+          tags: leanto-dev:ci
+          load: true
+          cache-from: type=gha,scope=dev-${{ matrix.runner }}
+          cache-to: type=gha,mode=max,scope=dev-${{ matrix.runner }}
+      - run: bin/release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: leanto-${{ matrix.runner }}
+          path: dist/*.tar.gz
+          if-no-files-found: error
+
+  macos:
+    runs-on: macos-14
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install elan (lean-toolchain picks the Lean version)
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
+            | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - run: bin/release --native
+      - uses: actions/upload-artifact@v4
+        with:
+          name: leanto-macos
+          path: dist/*.tar.gz
+          if-no-files-found: error
+
+  publish:
+    if: github.ref_type == 'tag'
+    needs: [linux, macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: The tag names lakefile.toml's version
+        run: |
+          version="$(sed -n 's/^version = "\(.*\)"/\1/p' lakefile.toml)"
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "tag $GITHUB_REF_NAME, but lakefile.toml says version $version" >&2; exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: Release notes from CHANGELOG.md
+        run: |
+          awk -v v="$VERSION" '
+            index($0, "## [" v "]") == 1 { on = 1; next }
+            on && /^## \[/ { exit }
+            on { print }' CHANGELOG.md > notes.md
+          if [ ! -s notes.md ]; then
+            echo "CHANGELOG.md has no section '## [$VERSION]'" >&2; exit 1
+          fi
+      - name: Checksums
+        run: cd dist && sha256sum *.tar.gz > SHA256SUMS
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/*.tar.gz dist/SHA256SUMS \
+            --title "leanto $VERSION" --notes-file notes.md --verify-tag
