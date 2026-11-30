@@ -61,11 +61,73 @@ end
 ```
 
 </td></tr>
+<tr><th>Python</th><th>Java</th></tr>
+<tr><td>
+
+```python
+@dataclass(frozen=True, slots=True)
+class LineItem:
+    sku: str
+    unit_cents: int
+    qty: int
+
+def subtotal(items: tuple[LineItem, ...]) -> int:
+    return functools.reduce(
+        lambda acc, i: acc + i.unit_cents * i.qty, items, 0)
+```
+
+</td><td>
+
+```java
+public record LineItem(
+    String sku, BigInteger unitCents, BigInteger qty) {}
+
+public static BigInteger subtotal(List<LineItem> items) {
+  return Rt.foldl(items, BigInteger.ZERO,
+      (BigInteger acc, LineItem i) ->
+          acc.add(i.unitCents().multiply(i.qty())));
+}
+```
+
+</td></tr>
+<tr><th>Go</th><th>Rust</th></tr>
+<tr><td>
+
+```go
+type LineItem struct {
+	Sku       string
+	UnitCents rt.Nat
+	Qty       rt.Nat
+}
+
+func Subtotal(items []LineItem) rt.Nat {
+	return rt.Foldl(items, rt.NatOf(0),
+		func(acc rt.Nat, i LineItem) rt.Nat {
+			return acc.Add(i.UnitCents.Mul(i.Qty))
+		})
+}
+```
+
+</td><td>
+
+```rust
+pub struct LineItem {
+    pub sku: String,
+    pub unit_cents: Nat,
+    pub qty: Nat,
+}
+
+pub fn subtotal(items: List<LineItem>) -> Nat {
+    items.fold(Nat::from(0), |acc, i| acc + i.unit_cents * i.qty)
+}
+```
+
+</td></tr>
 </table>
 
-Python, Java, Go and Rust come out the same way. The generated code takes
-your language's ordinary values (interfaces, `Data` objects, dataclasses,
-records, structs), so calling it is just a function call.
+The generated code takes your language's ordinary values (interfaces,
+`Data` objects, dataclasses, records, structs), so calling it is just a
+function call.
 
 ## Why you might want this
 
