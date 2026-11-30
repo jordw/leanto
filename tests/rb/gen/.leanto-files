@@ -1,4 +1,4 @@
-examples/billing.rb
+examples/cart.rb
 examples/feature_flags.rb
 examples/money.rb
 examples/or_set.rb

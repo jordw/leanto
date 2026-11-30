@@ -260,13 +260,11 @@
   "json":
   "{\"major\":\"99999999999999999999\",\"minor\":\"0\",\"patch\":\"0\",\"pre\":[],\"build\":[]}",
   "args": ["99999999999999999999.0.0"]},
- {"kind": "billing.items",
+ {"kind": "cart.items",
   "json":
   "[{\"sku\":\"a-1\",\"unitCents\":\"250\",\"qty\":\"3\"},{\"sku\":\"\",\"unitCents\":\"0\",\"qty\":\"18446744073709551616\"}]",
   "args": []},
- {"kind": "billing.tiers",
-  "json": "[\"basic\",\"silver\",\"gold\"]",
-  "args": []},
+ {"kind": "cart.tiers", "json": "[\"basic\",\"silver\",\"gold\"]", "args": []},
  {"kind": "spike.pair", "json": "{\"fst\":\"y\",\"snd\":\"x\"}", "args": []},
  {"kind": "spike.pairNat", "json": "{\"fst\":\"2\",\"snd\":\"1\"}", "args": []},
  {"kind": "spike.shapes",

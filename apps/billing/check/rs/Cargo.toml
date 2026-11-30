@@ -1,0 +1,17 @@
+# Conformance for the generated Rust crate (generated into check/rs/gen by
+# run.sh, not committed): every seeded simulation in vectors/billing.json must match Lean.
+[workspace]
+members = [".", "gen"]
+resolver = "3"
+
+[package]
+name = "billing-check"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+billing = { path = "gen" }
+serde_json = "1"
+[lib]
+path = "lib.rs"

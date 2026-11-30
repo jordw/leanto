@@ -1,4 +1,4 @@
-examples/billing/billing.go
+examples/cart/cart.go
 examples/featureflags/featureflags.go
 examples/money/money.go
 examples/orset/orset.go

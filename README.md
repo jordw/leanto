@@ -32,7 +32,7 @@ import Leanto
 ```
 
 ```sh
-leanto gen Examples.Billing --to ts --out gen/
+leanto gen Examples.Cart --to ts --out gen/
 ```
 
 <table>
@@ -139,7 +139,7 @@ Four kinds of checks, all run by `bin/test` (except the corpus):
      any message loss, duplication or reordering.
    - **Raft election safety:** at most one leader per term in every
      execution, including crash-restarts.
-4. **A model explorer.** `leanto explore` exhaustively searches the small
+4. **A model explorer.** `leanto-explore` exhaustively searches the small
    states of a Lean state machine and prints the *shortest* run that breaks
    a property, or shows that two specs differ. It finds deliberately planted
    bugs in Paxos and Raft in seconds. It never claims a proof; it's for the
@@ -154,9 +154,9 @@ on your machine.
 ```sh
 git clone <this repo> && cd leanto
 bin/dev lake build                                  # builds leanto and the examples
-bin/dev lake exe leanto list Examples.Billing       # what's tagged @[leanto]
-bin/dev lake exe leanto gen Examples.Billing --to ts --out out/ts
-bin/dev lake exe leanto gen Examples.Billing --to rb --out out/rb
+bin/dev lake exe leanto list Examples.Cart       # what's tagged @[leanto]
+bin/dev lake exe leanto gen Examples.Cart --to ts --out out/ts
+bin/dev lake exe leanto gen Examples.Cart --to rb --out out/rb
 bin/test                                            # every check, in every language
 ```
 
@@ -167,7 +167,7 @@ bin/test                                            # every check, in every lang
 |---|---|
 | `leanto list <Module>` | the declarations tagged `@[leanto]` |
 | `leanto dump-ir <Module>` | the intermediate representation, as JSON |
-| `leanto explore <model> <query>` | bounded exploration of an example model (`leanto explore list`) |
+| `leanto-explore <model> <query>` | bounded exploration of an example model (`leanto-explore list`; a separate executable) |
 | `leanto check Specs Proofs` | every `Spec.*` has a proof, none uses `sorry` or a non-standard axiom (exit 1 otherwise) |
 | `leanto summary Specs Proofs` | the specs as Markdown for a PR description: statement, docstring, assumptions, proof status, axioms |
 
@@ -207,8 +207,10 @@ push to `main` that changes it.
 
 leanto is a Lake dependency of a Lean project inside your repo. There are
 no tags yet: pin a commit (`rev = "<sha>"`) and bump it deliberately, since
-generated code can change between versions. `tests/host/` in this repo is
-a working example, run by `bin/test`.
+generated code can change between versions. [`apps/billing/`](apps/billing/)
+in this repo is a complete worked example (a subscription billing app with
+specs, proofs, committed generated code and TypeScript and Ruby host code),
+and `tests/host/` a minimal one; `bin/test` runs both.
 
 **1. A Lean project in your repo.** For example, as in
 [docs/design.md §2](docs/design.md#2-how-it-is-used-target-experience):
@@ -369,6 +371,26 @@ and refuses a project whose `lean-toolchain` names another Lean version.
 in `runtime/*/`, unpublished); one `--to` per run; JSON codecs outside
 TypeScript.
 
+## A realistic app: subscription billing
+
+[`apps/billing/`](apps/billing/) is billing for a SaaS product the way a
+real one needs it: plans and seats, mid-cycle plan changes prorated by day,
+coupons, sales tax (added or included), account credit, invoices, refunds,
+and retries of failed payments, in about 750 lines of Lean across six
+modules. `step : Account → Event → Except String (Account × List Action)`
+holds every rule; a TypeScript service and a Ruby nightly job call the
+generated code and perform the actions it returns (charge a card, email the
+customer). Its specs cover rounding, invoice arithmetic, credit
+conservation, proration bounds, refunds and dunning, and 122 customer
+histories simulated by Lean (some with 88 invoices) come out identically in
+all six languages. [Its README](apps/billing/README.md) has the layout.
+
+Writing it found real gaps in leanto, now fixed or recorded in
+[docs/findings.md](docs/findings.md): `lake exe leanto` failed in any
+project with its own `Specs/`, names were prefixed with the namespace when
+it was not the module's, and two common Lean constructs are not yet
+translated.
+
 ## Examples
 
 Small programs with their specs proved in [`Specs/`](Specs/) and
@@ -526,7 +548,7 @@ doc comment points back to the Lean source. Values are what you would
 write by hand (docs/design.md §3.3):
 
 ```ts
-import { subtotal, type LineItem } from "./gen/Examples/Billing.ts";
+import { subtotal, type LineItem } from "./gen/Examples/Cart.ts";
 import * as rt from "./gen/runtime.ts";
 
 const items: LineItem[] = [{ sku: "a", unitCents: rt.nat(req.cents), qty: 3n }];
@@ -577,7 +599,7 @@ structures as objects, unions with a `"tag"`, maps as sorted `[key, value]`
 arrays.
 
 ```ts
-import { LineItemCodec, decodeLineItem, encodeLineItem } from "./gen/Examples/Billing.codec.ts";
+import { LineItemCodec, decodeLineItem, encodeLineItem } from "./gen/Examples/Cart.codec.ts";
 import { PairCodec } from "./gen/Fixtures/Spike.codec.ts";
 import * as rt from "./gen/runtime.ts";
 
@@ -645,8 +667,9 @@ is written in Lean. Design, decisions and the reasoning behind them are in
 | `Leanto/` | the compiler: `Lcnf.lean` (input), `IR.lean`, `Lower.lean`, `Backend/` (one file per language), `Explore/` (the explorer) |
 | `Main.lean` | the `leanto` command line |
 | `runtime/` | the small runtime each language's generated code uses |
-| `Examples/` | Billing, Paxos, Raft, FeatureFlags, Money and Validators, plus explorer models (`Examples/Explore/`) |
+| `Examples/` | Cart, Paxos, Raft, FeatureFlags, Money and Validators, plus explorer models (`Examples/Explore/`) |
 | `Specs/`, `Proofs/` | specifications and their proofs |
+| `apps/billing/` | a realistic app built on leanto, laid out as a host repository would be |
 | `Fixtures/` | test inputs, including the semantics edge cases and expected errors |
 | `tests/` | generated-code snapshots and each language's test suite; `tests/vectors/` computes the expected values with Lean |
 | `corpus/` | the VERINA measurement (`bin/corpus`, about 30 minutes) |

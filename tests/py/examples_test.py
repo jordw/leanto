@@ -3,7 +3,7 @@ same expected values: Lean's semantics)."""
 
 import typing
 
-from gen.examples import billing as B
+from gen.examples import cart as B
 from gen.fixtures import spike as S
 
 

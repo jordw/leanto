@@ -5,7 +5,7 @@ name: pages
 on:
   push:
     branches: [main]
-    paths: [demo/**, tests/ts/gen/**, .github/workflows/pages.yml]
+    paths: [demo/**, tests/ts/gen/**, apps/billing/gen/ts/**, .github/workflows/pages.yml]
   workflow_dispatch:
 
 permissions:

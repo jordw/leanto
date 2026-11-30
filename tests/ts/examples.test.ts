@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { subtotal, tierPct, type LineItem } from "./gen/Examples/Billing.ts";
+import { subtotal, tierPct, type LineItem } from "./gen/Examples/Cart.ts";
 import {
   adders, area, classify, dropSmall, firstOr, joinPt, PosNat_pred, quad, safeHead, stdOps,
   sumAcc, swap,

@@ -1,0 +1,11 @@
+{
+  // The billing app's committed generated TypeScript (apps/billing/gen/ts)
+  // as one AMD file; demo/build inlines it into pages at /*BUNDLE:billing*/.
+  "compilerOptions": {
+    "target": "es2022", "module": "amd", "outFile": "../.lake/demo/billing.amd.js",
+    "rewriteRelativeImportExtensions": true, "strict": true, "exactOptionalPropertyTypes": true, "skipLibCheck": true,
+    "rootDir": "../apps/billing/gen/ts", "types": []
+  },
+  "files": ["../apps/billing/gen/ts/Billing/Account.ts", "../apps/billing/gen/ts/Billing/Sim.ts",
+            "../apps/billing/gen/ts/Billing/Account.codec.ts"]
+}

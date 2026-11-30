@@ -16,7 +16,7 @@
 pub mod rt;
 
 pub mod examples {
-    pub mod billing;
+    pub mod cart;
     pub mod feature_flags;
     pub mod money;
     pub mod or_set;

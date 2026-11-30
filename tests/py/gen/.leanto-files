@@ -1,6 +1,6 @@
 __init__.py
 examples/__init__.py
-examples/billing.py
+examples/cart.py
 examples/feature_flags.py
 examples/money.py
 examples/or_set.py
