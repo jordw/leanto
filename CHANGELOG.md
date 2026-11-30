@@ -22,6 +22,12 @@ The first release will be `0.1.0`, for Lean v4.36.0.
 
 ### Added
 
+- **JSON codecs for Rust:** every generated type has a `<type>_codec()`
+  (taking its parameters' codecs if it is generic), and `to_json` /
+  `from_json` when it has no parameters. The text is the TypeScript codecs'
+  and Lean's `Leanto.EncodeJson`'s, character for character; decoders
+  reject malformed input with the same messages and JSON paths. No new
+  dependency. `leanto gen --to rs --no-codecs` leaves them out.
 - **`Leanto.Nat53` and `Leanto.Int53`:** integers of magnitude up to
   2⁵³ − 1, generated as the host's plain number type (`number`, `u64`/`i64`,
   `long`, `uint64`/`int64`, `int`) instead of a big integer. Arithmetic
