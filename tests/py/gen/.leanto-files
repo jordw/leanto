@@ -9,6 +9,7 @@ examples/raft.py
 examples/semver.py
 examples/validators.py
 fixtures/__init__.py
+fixtures/bounded.py
 fixtures/cases.py
 fixtures/classes.py
 fixtures/collections.py
@@ -47,6 +48,7 @@ init/get_elem.py
 init/prelude.py
 init/util.py
 leanto/__init__.py
+leanto/bounded.py
 leanto/impl.py
 leanto_rt.py
 py.typed

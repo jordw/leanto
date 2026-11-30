@@ -180,6 +180,7 @@ partial def jty (t : Ty) (boxed : Bool := false) : PM String := do
   match t with
   | .nat | .int => bigInt
   | .uint _ => return if boxed then "Long" else "long"
+  | .bounded _ => return if boxed then "Long" else "long"
   | .bool => return if boxed then "Boolean" else "boolean"
   | .index => return if boxed then "Integer" else "int"
   -- a code point: Java's `char` is a UTF-16 unit and cannot hold astral ones
@@ -541,6 +542,29 @@ partial def prim (op : String) (as : List IR.Expr) (ty : Option Ty) : PM (String
   | "list_nil", [] | "array_empty", _ => return (s!"{← listT}.of()", 19)
   | "list_cons", [h, t] => call "cons" [h, t] [elemTy.getD .nat, ty.getD .unit]
   | "array_push", [a, x] => call "push" [a, x] [ty.getD .unit, elemTy.getD .nat]
+  | "n53_add", [x, y] => return (s!"{← rt "addN53"}({← expr x 1}, {← expr y 1})", 19)
+  | "n53_sub", [x, y] => return (s!"{← rt "subN53"}({← expr x 1}, {← expr y 1})", 19)
+  | "n53_mul", [x, y] => return (s!"{← rt "mulN53"}({← expr x 1}, {← expr y 1})", 19)
+  | "n53_div", [x, y] => return (s!"{← rt "divN53"}({← expr x 1}, {← expr y 1})", 19)
+  | "n53_mod", [x, y] => return (s!"{← rt "modN53"}({← expr x 1}, {← expr y 1})", 19)
+  | "i53_add", [x, y] => return (s!"{← rt "addI53"}({← expr x 1}, {← expr y 1})", 19)
+  | "i53_sub", [x, y] => return (s!"{← rt "subI53"}({← expr x 1}, {← expr y 1})", 19)
+  | "i53_mul", [x, y] => return (s!"{← rt "mulI53"}({← expr x 1}, {← expr y 1})", 19)
+  | "i53_div", [x, y] => return (s!"{← rt "divI53"}({← expr x 1}, {← expr y 1})", 19)
+  | "i53_mod", [x, y] => return (s!"{← rt "modI53"}({← expr x 1}, {← expr y 1})", 19)
+  | "n53_lit", [.lit (.nat k)] | "i53_lit", [.lit (.nat k)] => return (s!"{k}L", 20)
+  | "n53_of_nat", [x] => return (s!"{← rt "n53"}({← expr x 1})", 19)
+  | "i53_of_int", [x] | "i53_of_nat", [x] => return (s!"{← rt "i53"}({← expr x 1})", 19)
+  | "n53_to_nat", [x] | "i53_to_int", [x] => return (s!"{← bigInt}.valueOf({← expr x 1})", 19)
+  | "n53_to_i53", [x] => return (← expr x 19, 19)
+  | "i53_to_n53", [x] => return (s!"Math.max({← expr x 1}, 0L)", 19)
+  | "n53_min", [x, y] | "i53_min", [x, y] => return (s!"Math.min({← expr x 1}, {← expr y 1})", 19)
+  | "n53_max", [x, y] | "i53_max", [x, y] => return (s!"Math.max({← expr x 1}, {← expr y 1})", 19)
+  | "i53_neg", [x] => return (s!"-{← expr x 17}", 16)
+  | "n53_eq", [x, y] | "i53_eq", [x, y] =>
+    return (s!"{← unboxed x "long" (.bounded false)} == {← unboxed y "long" (.bounded false)}", 9)
+  | "n53_lt", [x, y] | "i53_lt", [x, y] => return (s!"{← expr x 11} < {← expr y 11}", 10)
+  | "n53_le", [x, y] | "i53_le", [x, y] => return (s!"{← expr x 11} <= {← expr y 11}", 10)
   | "stack_new", [] => call "stackNew" []
   | "stack_push", [st, x] => call "stackPush" [st, x] [ty.getD .unit, elemTy.getD .nat]
   | "stack_top", [st] => call "stackTop" [st]

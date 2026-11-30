@@ -70,6 +70,42 @@ const total: bigint = subtotal(items);
 - `panic!` and out-of-range `xs[i]!` behave as in Lean: print the message
   (`console.error`) and go on with the type's default, they do not throw.
 
+## Plain numbers: `Leanto.Nat53` and `Leanto.Int53`
+
+When a value is a timestamp, a count or a size, nowhere near 2⁵³, declare it
+`Leanto.Nat53` or `Leanto.Int53` in Lean instead of `Nat`/`Int`. leanto
+generates it as a plain `number` (Rust `u64`/`i64`, Java `long`, Go
+`uint64`/`int64`, Python and Ruby `int`), so nothing is converted at the
+boundary:
+
+```lean
+import Leanto
+open Leanto
+
+@[leanto] structure Lease where
+  leaseFrom : Int53
+  leaseMs : Nat53
+
+@[leanto] def Lease.endsAt (l : Lease) : Int53 := l.leaseFrom + l.leaseMs.toInt53
+```
+
+```ts
+export interface Lease {
+  readonly leaseFrom: number;
+  readonly leaseMs: number;
+}
+```
+
+They hold any integer of magnitude up to 2⁵³ − 1 (`Number.MAX_SAFE_INTEGER`).
+Arithmetic is defined in Lean (Leanto/Bounded.lean) and reproduced exactly
+by every host: `+`, `-` and `*` **saturate** at the bound instead of growing
+past it, `Nat53` subtraction stops at zero, `/` and `%` are Lean's (Euclidean
+on `Int53`; by zero gives zero). `<`, `≤`, `=`, `==`, `min` and `max` are the
+host's own operators. Proofs reason about `.val`, with `simp` lemmas such as
+`Nat53.val_add` and `val_add_of_le` (a sum that stays in range is exact).
+Their JSON is a plain number; `rt.n53Codec` and `rt.i53Codec` check the
+range when decoding.
+
 ## `bigint` at the boundary
 
 `Nat`, `Int` and `UInt8`…`UInt64` are `bigint`, always: that is what makes

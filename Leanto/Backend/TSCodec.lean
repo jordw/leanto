@@ -71,6 +71,8 @@ partial def codecOf : Ty → CM String
   | .nat => return "rt.natCodec"
   | .int => return "rt.intCodec"
   | .uint b => return s!"rt.uintCodec({b})"
+  | .bounded false => return "rt.n53Codec"
+  | .bounded true => return "rt.i53Codec"
   | .bool => return "rt.boolCodec"
   | .string => return "rt.stringCodec"
   | .char => return "rt.charCodec"

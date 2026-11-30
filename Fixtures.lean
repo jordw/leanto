@@ -7,6 +7,7 @@ import Fixtures.Collections
 import Fixtures.Regress
 import Fixtures.Semantics
 import Fixtures.Deep
+import Fixtures.Bounded
 import Fixtures.Cases
 
 /-!

@@ -24,6 +24,13 @@ def main : IO Unit := do
       ("joinPoints", s!"{o},{m},{x},{c}")
   let actions := ["stop", "wake", "move", "close", "pause"]
   let enums := actions.flatMap fun a => actions.map fun b => ("enumEq", s!"{a},{b}")
-  let cases := (deep ++ parse ++ affixes ++ jps ++ enums).map fun (w, a) =>
+  let max := 2 ^ 53 - 1
+  let nats : List Nat := [0, 1, 2, 7, 1700000000000, max - 1, max, max + 1, max + 5, 10 ^ 20]
+  let ints : List Int := [0, 1, -1, 7, -7, 1700000000000, max, -max, (max : Int) + 1, -(max : Int) - 1, 10 ^ 20, -(10 ^ 20)]
+  let n53s := nats.flatMap fun a => nats.map fun b => ("n53", s!"{a},{b}")
+  let i53s := ints.flatMap fun a => ints.map fun b => ("i53", s!"{a},{b}")
+  let leases := [((1700000000000 : Int), (30000 : Nat)), (0, 0), (-5, 10), (max, 1), (-max, max), (max - 3, 10)].map
+    fun (f, ms) => ("lease", s!"{f},{ms}")
+  let cases := (deep ++ parse ++ affixes ++ jps ++ enums ++ n53s ++ i53s ++ leases).map fun (w, a) =>
     Json.mkObj [("which", .str w), ("arg", .str a), ("result", .str (run w a))]
   IO.println (Json.arr cases.toArray).pretty

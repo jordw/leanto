@@ -625,6 +625,8 @@ partial def ty : Ty → PM String
   | .char => return "char"
   | .unit => return "()"
   | .uint b => return s!"u{b}"
+  | .bounded false => return "u64"
+  | .bounded true => return "i64"
   | .index => return "usize"
   | .list t | .array t => do return s!"{← useRt "List"}<{← ty t}>"
   | .option t => return s!"Option<{← ty t}>"
@@ -670,7 +672,7 @@ def bindTy (t : Ty) (c f : String) : PM Ty := do
   | _ => return .unit
 
 partial def isCopy : Ty → PM Bool
-  | .bool | .uint _ | .index | .unit | .char => return true
+  | .bool | .uint _ | .bounded _ | .index | .unit | .char => return true
   | .option t => isCopy t
   | .prod a b | .except a b => do return (← isCopy a) && (← isCopy b)
   | .named n _ => do
@@ -734,6 +736,13 @@ partial def primTy (op : String) (as : List Expr) : PM (Option Ty) := do
     | _ => return none
   | "&lam", [_, l] => typeOf l
   | "stack_push", _ | "stack_pop", _ => t0
+  | "n53_eq", _ | "n53_lt", _ | "n53_le", _ | "i53_eq", _ | "i53_lt", _ | "i53_le", _ => return some .bool
+  | "n53_lit", _ | "n53_of_nat", _ | "n53_add", _ | "n53_sub", _ | "n53_mul", _ | "n53_div", _
+  | "n53_mod", _ | "n53_min", _ | "n53_max", _ | "i53_to_n53", _ => return some (.bounded false)
+  | "i53_lit", _ | "i53_of_int", _ | "i53_of_nat", _ | "i53_add", _ | "i53_sub", _ | "i53_mul", _ | "i53_div", _
+  | "i53_mod", _ | "i53_min", _ | "i53_max", _ | "i53_neg", _ | "n53_to_i53", _ => return some (.bounded true)
+  | "n53_to_nat", _ => return some .nat
+  | "i53_to_int", _ => return some .int
   | "stack_top", [a] => elem a
   | "nat_eq", _ | "nat_lt", _ | "nat_le", _ | "int_eq", _ | "int_lt", _ | "int_le", _
   | "string_eq", _ | "bool_eq", _ | "enum_eq", _ | "bool_and", _ | "bool_or", _ | "bool_not", _
@@ -1323,6 +1332,31 @@ partial def primP (op : String) (as : List Expr) (exp : Option Ty) : PM (String 
       | _ => argStr h et
     return (s!"{← useRt "List"}::cons({h}, {← v t})", 19)
   | "array_push", [a, x] => return (s!"{← recv a}.push({← argStr x (← elemTy a)})", 19)
+  | "n53_add", [x, y] => return (s!"{← useRt "add_n53"}({← v x (Ty.bounded false) 0}, {← v y (Ty.bounded false) 0})", 19)
+  | "n53_sub", [x, y] => return (s!"{← useRt "sub_n53"}({← v x (Ty.bounded false) 0}, {← v y (Ty.bounded false) 0})", 19)
+  | "n53_mul", [x, y] => return (s!"{← useRt "mul_n53"}({← v x (Ty.bounded false) 0}, {← v y (Ty.bounded false) 0})", 19)
+  | "n53_div", [x, y] => return (s!"{← useRt "div_n53"}({← v x (Ty.bounded false) 0}, {← v y (Ty.bounded false) 0})", 19)
+  | "n53_mod", [x, y] => return (s!"{← useRt "mod_n53"}({← v x (Ty.bounded false) 0}, {← v y (Ty.bounded false) 0})", 19)
+  | "i53_add", [x, y] => return (s!"{← useRt "add_i53"}({← v x (Ty.bounded true) 0}, {← v y (Ty.bounded true) 0})", 19)
+  | "i53_sub", [x, y] => return (s!"{← useRt "sub_i53"}({← v x (Ty.bounded true) 0}, {← v y (Ty.bounded true) 0})", 19)
+  | "i53_mul", [x, y] => return (s!"{← useRt "mul_i53"}({← v x (Ty.bounded true) 0}, {← v y (Ty.bounded true) 0})", 19)
+  | "i53_div", [x, y] => return (s!"{← useRt "div_i53"}({← v x (Ty.bounded true) 0}, {← v y (Ty.bounded true) 0})", 19)
+  | "i53_mod", [x, y] => return (s!"{← useRt "mod_i53"}({← v x (Ty.bounded true) 0}, {← v y (Ty.bounded true) 0})", 19)
+  | "n53_lit", [.lit (.nat k)] => return (s!"{k}u64", 20)
+  | "i53_lit", [.lit (.nat k)] => return (s!"{k}i64", 20)
+  | "n53_of_nat", [x] => return (s!"{← useRt "n53_of_nat"}(&{← pl x})", 19)
+  | "i53_of_int", [x] => return (s!"{← useRt "i53_of_int"}(&{← pl x})", 19)
+  | "i53_of_nat", [x] => return (s!"{← useRt "i53_of_int"}(&{← useRt "Int"}::from({← v x Ty.nat 0}))", 19)
+  | "n53_to_nat", [x] => return (s!"{← useRt "Nat"}::from({← v x (Ty.bounded false) 0})", 19)
+  | "i53_to_int", [x] => return (s!"{← useRt "Int"}::from({← v x (Ty.bounded true) 0})", 19)
+  | "n53_to_i53", [x] => return (s!"{← v x (Ty.bounded false) 13} as i64", 13)
+  | "i53_to_n53", [x] => return (s!"{← v x (Ty.bounded true) 19}.max(0) as u64", 13)
+  | "n53_min", [x, y] | "i53_min", [x, y] => return (s!"{← v x (Ty.bounded false) 19}.min({← v y (Ty.bounded false) 0})", 19)
+  | "n53_max", [x, y] | "i53_max", [x, y] => return (s!"{← v x (Ty.bounded false) 19}.max({← v y (Ty.bounded false) 0})", 19)
+  | "i53_neg", [x] => return (s!"-{← v x (Ty.bounded true) 17}", 17)
+  | "n53_eq", [x, y] | "i53_eq", [x, y] => cmpOp "==" none x y
+  | "n53_lt", [x, y] | "i53_lt", [x, y] => cmpOp "<" none x y
+  | "n53_le", [x, y] | "i53_le", [x, y] => cmpOp "<=" none x y
   | "stack_new", [] => return (s!"{← useRt "List"}::new()", 19)
   | "stack_push", [a, x] => return (s!"{← recv a}.push({← argStr x (← elemTy a)})", 19)
   | "stack_top", [a] => return (s!"{← pl a}.last().unwrap()", 19)

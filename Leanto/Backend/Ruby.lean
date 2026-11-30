@@ -189,6 +189,8 @@ def binOps : List (String × String × Nat × Bool) := [
   ("nat_add", "+", 14, false), ("nat_mul", "*", 15, false), ("string_append", "+", 14, false),
   ("nat_eq", "==", 9, true), ("string_eq", "==", 9, true), ("bool_eq", "==", 9, true),
   ("int_eq", "==", 9, true), ("char_eq", "==", 9, true), ("enum_eq", "==", 9, true),
+  ("n53_eq", "==", 9, true), ("n53_lt", "<", 10, true), ("n53_le", "<=", 10, true),
+  ("i53_eq", "==", 9, true), ("i53_lt", "<", 10, true), ("i53_le", "<=", 10, true),
   -- a `Char` is a string of one code point; Ruby compares strings by their
   -- UTF-8 bytes, which orders them by code point
   ("char_lt", "<", 10, true), ("char_le", "<=", 10, true), ("string_push", "+", 14, false),
@@ -388,6 +390,24 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "list_nil", [] => return ("[]", 20)
   | "list_cons", [h, t] => return (s!"[{← expr h 1}, *{← expr t 19}]", 20)
   | "array_push", [a, x] => return (s!"[*{← expr a 19}, {← expr x 1}]", 20)
+  | "n53_add", [x, y] => return (s!"{← rt "add_n53"}({← expr x 1}, {← expr y 1})", 20)
+  | "n53_sub", [x, y] => return (s!"{← rt "sub_n53"}({← expr x 1}, {← expr y 1})", 20)
+  | "n53_mul", [x, y] => return (s!"{← rt "mul_n53"}({← expr x 1}, {← expr y 1})", 20)
+  | "n53_div", [x, y] => return (s!"{← rt "div_n53"}({← expr x 1}, {← expr y 1})", 20)
+  | "n53_mod", [x, y] => return (s!"{← rt "mod_n53"}({← expr x 1}, {← expr y 1})", 20)
+  | "i53_add", [x, y] => return (s!"{← rt "add_i53"}({← expr x 1}, {← expr y 1})", 20)
+  | "i53_sub", [x, y] => return (s!"{← rt "sub_i53"}({← expr x 1}, {← expr y 1})", 20)
+  | "i53_mul", [x, y] => return (s!"{← rt "mul_i53"}({← expr x 1}, {← expr y 1})", 20)
+  | "i53_div", [x, y] => return (s!"{← rt "div_i53"}({← expr x 1}, {← expr y 1})", 20)
+  | "i53_mod", [x, y] => return (s!"{← rt "mod_i53"}({← expr x 1}, {← expr y 1})", 20)
+  | "n53_lit", [.lit (.nat k)] | "i53_lit", [.lit (.nat k)] => return (toString k, 20)
+  | "n53_of_nat", [x] => return (s!"{← rt "n53"}({← expr x 1})", 20)
+  | "i53_of_int", [x] | "i53_of_nat", [x] => return (s!"{← rt "i53"}({← expr x 1})", 20)
+  | "n53_to_nat", [x] | "i53_to_int", [x] | "n53_to_i53", [x] => return (← expr x 19, 19)
+  | "i53_to_n53", [x] => return (s!"[{← expr x 1}, 0].max", 20)
+  | "n53_min", [x, y] | "i53_min", [x, y] => return (s!"[{← expr x 1}, {← expr y 1}].min", 20)
+  | "n53_max", [x, y] | "i53_max", [x, y] => return (s!"[{← expr x 1}, {← expr y 1}].max", 20)
+  | "i53_neg", [x] => return (s!"-{← expr x 18}", 17)
   | "stack_new", [] => return (s!"{← rt "stack_new"}", 20)
   | "stack_push", [st, x] => return (s!"{← rt "stack_push"}({← expr st 1}, {← expr x 1})", 20)
   | "stack_top", [st] => return (s!"{← rt "stack_top"}({← expr st 1})", 20)

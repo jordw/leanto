@@ -118,6 +118,7 @@ partial def atomic (t : String) : Bool := !(t.any fun c => c == ' ')
 
 partial def ty : Ty → PM String
   | .nat | .int | .uint _ => return "bigint"
+  | .bounded _ => return "number"
   | .bool => return "boolean"
   | .string | .char => return "string"
   | .unit => return "undefined"
@@ -144,6 +145,8 @@ def jsonString (s : String) : String := (Lean.Json.str s).compress
 def binOps : List (String × String × Nat) := [
   ("nat_add", "+", 11), ("nat_mul", "*", 12), ("string_append", "+", 11),
   ("nat_eq", "===", 8), ("string_eq", "===", 8), ("bool_eq", "===", 8), ("enum_eq", "===", 8),
+  ("n53_eq", "===", 8), ("n53_lt", "<", 9), ("n53_le", "<=", 9),
+  ("i53_eq", "===", 8), ("i53_lt", "<", 9), ("i53_le", "<=", 9),
   ("nat_lt", "<", 9), ("nat_le", "<=", 9),
   ("int_add", "+", 11), ("int_sub", "-", 11), ("int_mul", "*", 12),
   ("int_eq", "===", 8), ("int_lt", "<", 9), ("int_le", "<=", 9),
@@ -337,6 +340,25 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
     | some xs => return (s!"[{← args (h :: xs)}]", 20)
     | none => return (s!"[{← expr h 1}, ...{← expr t 19}]", 20)
   | "array_push", [a, x] => return (s!"[...{← expr a 19}, {← expr x 1}]", 20)
+  | "n53_add", [x, y] => return (s!"{← rt "addN53"}({← expr x 1}, {← expr y 1})", 20)
+  | "n53_sub", [x, y] => return (s!"{← rt "subN53"}({← expr x 1}, {← expr y 1})", 20)
+  | "n53_mul", [x, y] => return (s!"{← rt "mulN53"}({← expr x 1}, {← expr y 1})", 20)
+  | "n53_div", [x, y] => return (s!"{← rt "divN53"}({← expr x 1}, {← expr y 1})", 20)
+  | "n53_mod", [x, y] => return (s!"{← rt "modN53"}({← expr x 1}, {← expr y 1})", 20)
+  | "i53_add", [x, y] => return (s!"{← rt "addI53"}({← expr x 1}, {← expr y 1})", 20)
+  | "i53_sub", [x, y] => return (s!"{← rt "subI53"}({← expr x 1}, {← expr y 1})", 20)
+  | "i53_mul", [x, y] => return (s!"{← rt "mulI53"}({← expr x 1}, {← expr y 1})", 20)
+  | "i53_div", [x, y] => return (s!"{← rt "divI53"}({← expr x 1}, {← expr y 1})", 20)
+  | "i53_mod", [x, y] => return (s!"{← rt "modI53"}({← expr x 1}, {← expr y 1})", 20)
+  | "n53_lit", [.lit (.nat k)] | "i53_lit", [.lit (.nat k)] => return (toString k, 20)
+  | "n53_of_nat", [x] => return (s!"{← rt "n53"}({← expr x 1})", 20)
+  | "i53_of_int", [x] | "i53_of_nat", [x] => return (s!"{← rt "i53"}({← expr x 1})", 20)
+  | "n53_to_nat", [x] | "i53_to_int", [x] => return (s!"BigInt({← expr x 1})", 20)
+  | "n53_to_i53", [x] => return (← expr x 19, 19)
+  | "i53_to_n53", [x] => return (s!"Math.max({← expr x 1}, 0)", 20)
+  | "n53_min", [x, y] | "i53_min", [x, y] => return (s!"Math.min({← expr x 1}, {← expr y 1})", 20)
+  | "n53_max", [x, y] | "i53_max", [x, y] => return (s!"Math.max({← expr x 1}, {← expr y 1})", 20)
+  | "i53_neg", [x] => return (s!"{← rt "negI53"}({← expr x 1})", 20)
   | "stack_new", [] => return (s!"{← rt "stackNew"}()", 20)
   | "stack_push", [st, x] => return (s!"{← rt "stackPush"}({← expr st 1}, {← expr x 1})", 20)
   | "stack_top", [st] => return (s!"{← rt "stackTop"}({← expr st 1})", 20)

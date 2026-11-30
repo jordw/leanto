@@ -6,6 +6,7 @@ examples/Paxos.java
 examples/Raft.java
 examples/Semver.java
 examples/Validators.java
+fixtures/Bounded.java
 fixtures/Cases.java
 fixtures/Classes.java
 fixtures/Collections.java
@@ -33,6 +34,7 @@ init/data/ord/Basic.java
 init/data/range/Basic.java
 init/data/string/Bootstrap.java
 init/data/string/Defs.java
+leanto/Bounded.java
 leanto/Impl.java
 leanto/rt/Fn3.java
 leanto/rt/Fn4.java

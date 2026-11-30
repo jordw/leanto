@@ -1141,3 +1141,96 @@ func SetEq[K comparable](a, b HashMap[K, Unit]) bool {
 	}
 	return true
 }
+
+// Max53 is the bound of Leanto.Nat53 and Leanto.Int53 (Leanto/Bounded.lean):
+// integers of magnitude at most 2^53 - 1, saturating there as in Lean.
+const Max53 = 9007199254740991
+
+func sat53(x int64) int64 { return max(-Max53, min(x, Max53)) }
+
+// N53 is Nat53.ofNat: n, or the bound.
+func N53(n Nat) uint64 {
+	if v, ok := n.Uint64(); ok && v <= Max53 {
+		return v
+	}
+	return Max53
+}
+
+// I53 is Int53.ofInt: n, clamped to ±the bound.
+func I53(n Int) int64 {
+	if v, ok := n.Int64(); ok {
+		return sat53(v)
+	}
+	if n.Big().Sign() > 0 {
+		return Max53
+	}
+	return -Max53
+}
+
+// AddN53 saturates at the bound.
+func AddN53(a, b uint64) uint64 { return min(a+b, Max53) }
+
+// SubN53 is truncated at zero, as on Nat.
+func SubN53(a, b uint64) uint64 {
+	if a > b {
+		return a - b
+	}
+	return 0
+}
+
+// MulN53 saturates at the bound.
+func MulN53(a, b uint64) uint64 {
+	if a != 0 && b > Max53/a {
+		return Max53
+	}
+	return a * b
+}
+
+// DivN53 divides; by zero gives zero.
+func DivN53(a, b uint64) uint64 {
+	if b == 0 {
+		return 0
+	}
+	return a / b
+}
+
+// ModN53 is the remainder; by zero gives a.
+func ModN53(a, b uint64) uint64 {
+	if b == 0 {
+		return a
+	}
+	return a % b
+}
+
+// AddI53 saturates at ±the bound.
+func AddI53(a, b int64) int64 { return sat53(a + b) }
+
+// SubI53 saturates at ±the bound.
+func SubI53(a, b int64) int64 { return sat53(a - b) }
+
+// MulI53 saturates at ±the bound.
+func MulI53(a, b int64) int64 {
+	if a != 0 && (b > Max53/abs53(a) || b < -Max53/abs53(a)) {
+		if (a < 0) == (b < 0) {
+			return Max53
+		}
+		return -Max53
+	}
+	return sat53(a * b)
+}
+
+func abs53(a int64) int64 {
+	if a < 0 {
+		return -a
+	}
+	return a
+}
+
+// DivI53 is Euclidean, as Int's /.
+func DivI53(a, b int64) int64 { return I53(IntOf(a).Div(IntOf(b))) }
+
+// ModI53 is Euclidean (never negative), as Int's %.
+func ModI53(a, b int64) int64 { return I53(IntOf(a).Mod(IntOf(b))) }
+
+// I53ToN53 is Int53.toNat53: negatives are zero.
+func I53ToN53(a int64) uint64 { return uint64(max(a, 0)) }

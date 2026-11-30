@@ -6,6 +6,7 @@ examples/paxos.rb
 examples/raft.rb
 examples/semver.rb
 examples/validators.rb
+fixtures/bounded.rb
 fixtures/cases.rb
 fixtures/classes.rb
 fixtures/collections.rb
@@ -33,5 +34,6 @@ init/data/string/defs.rb
 init/get_elem.rb
 init/prelude.rb
 init/util.rb
+leanto/bounded.rb
 leanto/impl.rb
 runtime.rb

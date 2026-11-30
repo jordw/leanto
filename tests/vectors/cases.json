@@ -599,4 +599,998 @@
   "arg": "pause,close"},
  {"which": "enumEq",
   "result": "isClose=false differ=false same=true",
-  "arg": "pause,pause"}]
+  "arg": "pause,pause"},
+ {"which": "n53",
+  "result":
+  "add=0 sub=0 mul=0 div=0 mod=0 min=0 max=0 lt=false le=true eq=true ne=false toInt53=0 succ=1 pred=0",
+  "arg": "0,0"},
+ {"which": "n53",
+  "result":
+  "add=1 sub=0 mul=0 div=0 mod=0 min=0 max=1 lt=true le=true eq=false ne=true toInt53=0 succ=1 pred=0",
+  "arg": "0,1"},
+ {"which": "n53",
+  "result":
+  "add=2 sub=0 mul=0 div=0 mod=0 min=0 max=2 lt=true le=true eq=false ne=true toInt53=0 succ=1 pred=0",
+  "arg": "0,2"},
+ {"which": "n53",
+  "result":
+  "add=7 sub=0 mul=0 div=0 mod=0 min=0 max=7 lt=true le=true eq=false ne=true toInt53=0 succ=1 pred=0",
+  "arg": "0,7"},
+ {"which": "n53",
+  "result":
+  "add=1700000000000 sub=0 mul=0 div=0 mod=0 min=0 max=1700000000000 lt=true le=true eq=false ne=true toInt53=0 succ=1 pred=0",
+  "arg": "0,1700000000000"},
+ {"which": "n53",
+  "result":
+  "add=9007199254740990 sub=0 mul=0 div=0 mod=0 min=0 max=9007199254740990 lt=true le=true eq=false ne=true toInt53=0 succ=1 pred=0",
+  "arg": "0,9007199254740990"},
+ {"which": "n53",
+  "result":
+  "add=9007199254740991 sub=0 mul=0 div=0 mod=0 min=0 max=9007199254740991 lt=true le=true eq=false ne=true toInt53=0 succ=1 pred=0",
+  "arg": "0,9007199254740991"},
+ {"which": "n53",
+  "result":
+  "add=9007199254740991 sub=0 mul=0 div=0 mod=0 min=0 max=9007199254740991 lt=true le=true eq=false ne=true toInt53=0 succ=1 pred=0",
+  "arg": "0,9007199254740992"},
+ {"which": "n53",
+  "result":
+  "add=9007199254740991 sub=0 mul=0 div=0 mod=0 min=0 max=9007199254740991 lt=true le=true eq=false ne=true toInt53=0 succ=1 pred=0",
+  "arg": "0,9007199254740996"},
+ {"which": "n53",
+  "result":
+  "add=9007199254740991 sub=0 mul=0 div=0 mod=0 min=0 max=9007199254740991 lt=true le=true eq=false ne=true toInt53=0 succ=1 pred=0",
+  "arg": "0,100000000000000000000"},
+ {"which": "n53",
+  "result":
+  "add=1 sub=1 mul=0 div=0 mod=1 min=0 max=1 lt=false le=false eq=false ne=true toInt53=1 succ=2 pred=0",
+  "arg": "1,0"},
+ {"which": "n53",
+  "result":
+  "add=2 sub=0 mul=1 div=1 mod=0 min=1 max=1 lt=false le=true eq=true ne=false toInt53=1 succ=2 pred=0",
+  "arg": "1,1"},
+ {"which": "n53",
+  "result":
+  "add=3 sub=0 mul=2 div=0 mod=1 min=1 max=2 lt=true le=true eq=false ne=true toInt53=1 succ=2 pred=0",
+  "arg": "1,2"},
+ {"which": "n53",
+  "result":
+  "add=8 sub=0 mul=7 div=0 mod=1 min=1 max=7 lt=true le=true eq=false ne=true toInt53=1 succ=2 pred=0",
+  "arg": "1,7"},
+ {"which": "n53",
+  "result":
+  "add=1700000000001 sub=0 mul=1700000000000 div=0 mod=1 min=1 max=1700000000000 lt=true le=true eq=false ne=true toInt53=1 succ=2 pred=0",
+  "arg": "1,1700000000000"},
+ {"which": "n53",
+  "result":
+  "add=9007199254740991 sub=0 mul=9007199254740990 div=0 mod=1 min=1 max=9007199254740990 lt=true le=true eq=false ne=true toInt53=1 succ=2 pred=0",
+  "arg": "1,9007199254740990"},
+ {"which": "n53",
+  "result":
+  "add=9007199254740991 sub=0 mul=9007199254740991 div=0 mod=1 min=1 max=9007199254740991 lt=true le=true eq=false ne=true toInt53=1 succ=2 pred=0",
+  "arg": "1,9007199254740991"},
+ {"which": "n53",
+  "result":
+  "add=9007199254740991 sub=0 mul=9007199254740991 div=0 mod=1 min=1 max=9007199254740991 lt=true le=true eq=false ne=true toInt53=1 succ=2 pred=0",
+  "arg": "1,9007199254740992"},
+ {"which": "n53",
+  "result":
+  "add=9007199254740991 sub=0 mul=9007199254740991 div=0 mod=1 min=1 max=9007199254740991 lt=true le=true eq=false ne=true toInt53=1 succ=2 pred=0",
+  "arg": "1,9007199254740996"},
+ {"which": "n53",
+  "result":
+  "add=9007199254740991 sub=0 mul=9007199254740991 div=0 mod=1 min=1 max=9007199254740991 lt=true le=true eq=false ne=true toInt53=1 succ=2 pred=0",
+  "arg": "1,100000000000000000000"},
+ {"which": "n53",
+  "result":
+  "add=2 sub=2 mul=0 div=0 mod=2 min=0 max=2 lt=false le=false eq=false ne=true toInt53=2 succ=3 pred=1",
+  "arg": "2,0"},
+ {"which": "n53",
+  "result":
+  "add=3 sub=1 mul=2 div=2 mod=0 min=1 max=2 lt=false le=false eq=false ne=true toInt53=2 succ=3 pred=1",
+  "arg": "2,1"},
+ {"which": "n53",
+  "result":
+  "add=4 sub=0 mul=4 div=1 mod=0 min=2 max=2 lt=false le=true eq=true ne=false toInt53=2 succ=3 pred=1",
+  "arg": "2,2"},
+ {"which": "n53",
+  "result":
+  "add=9 sub=0 mul=14 div=0 mod=2 min=2 max=7 lt=true le=true eq=false ne=true toInt53=2 succ=3 pred=1",
+  "arg": "2,7"},
+ {"which": "n53",
+  "result":
+  "add=1700000000002 sub=0 mul=3400000000000 div=0 mod=2 min=2 max=1700000000000 lt=true le=true eq=false ne=true toInt53=2 succ=3 pred=1",
+  "arg": "2,1700000000000"},
+ {"which": "n53",
+  "result":
+  "add=9007199254740991 sub=0 mul=9007199254740991 div=0 mod=2 min=2 max=9007199254740990 lt=true le=true eq=false ne=true toInt53=2 succ=3 pred=1",
+  "arg": "2,9007199254740990"},
+ {"which": "n53",
+  "result":
+  "add=9007199254740991 sub=0 mul=9007199254740991 div=0 mod=2 min=2 max=9007199254740991 lt=true le=true eq=false ne=true toInt53=2 succ=3 pred=1",
+  "arg": "2,9007199254740991"},
+ {"which": "n53",
+  "result":
+  "add=9007199254740991 sub=0 mul=9007199254740991 div=0 mod=2 min=2 max=9007199254740991 lt=true le=true eq=false ne=true toInt53=2 succ=3 pred=1",
+  "arg": "2,9007199254740992"},
+ {"which": "n53",
+  "result":
+  "add=9007199254740991 sub=0 mul=9007199254740991 div=0 mod=2 min=2 max=9007199254740991 lt=true le=true eq=false ne=true toInt53=2 succ=3 pred=1",
+  "arg": "2,9007199254740996"},
+ {"which": "n53",
+  "result":
+  "add=9007199254740991 sub=0 mul=9007199254740991 div=0 mod=2 min=2 max=9007199254740991 lt=true le=true eq=false ne=true toInt53=2 succ=3 pred=1",
+  "arg": "2,100000000000000000000"},
+ {"which": "n53",
+  "result":
+  "add=7 sub=7 mul=0 div=0 mod=7 min=0 max=7 lt=false le=false eq=false ne=true toInt53=7 succ=8 pred=6",
+  "arg": "7,0"},
+ {"which": "n53",
+  "result":
+  "add=8 sub=6 mul=7 div=7 mod=0 min=1 max=7 lt=false le=false eq=false ne=true toInt53=7 succ=8 pred=6",
+  "arg": "7,1"},
+ {"which": "n53",
+  "result":
+  "add=9 sub=5 mul=14 div=3 mod=1 min=2 max=7 lt=false le=false eq=false ne=true toInt53=7 succ=8 pred=6",
+  "arg": "7,2"},
+ {"which": "n53",
+  "result":
+  "add=14 sub=0 mul=49 div=1 mod=0 min=7 max=7 lt=false le=true eq=true ne=false toInt53=7 succ=8 pred=6",
+  "arg": "7,7"},
+ {"which": "n53",
+  "result":
+  "add=1700000000007 sub=0 mul=11900000000000 div=0 mod=7 min=7 max=1700000000000 lt=true le=true eq=false ne=true toInt53=7 succ=8 pred=6",
+  "arg": "7,1700000000000"},
+ {"which": "n53",
+  "result":
+  "add=9007199254740991 sub=0 mul=9007199254740991 div=0 mod=7 min=7 max=9007199254740990 lt=true le=true eq=false ne=true toInt53=7 succ=8 pred=6",
+  "arg": "7,9007199254740990"},
+ {"which": "n53",
+  "result":
+  "add=9007199254740991 sub=0 mul=9007199254740991 div=0 mod=7 min=7 max=9007199254740991 lt=true le=true eq=false ne=true toInt53=7 succ=8 pred=6",
+  "arg": "7,9007199254740991"},
+ {"which": "n53",
+  "result":
+  "add=9007199254740991 sub=0 mul=9007199254740991 div=0 mod=7 min=7 max=9007199254740991 lt=true le=true eq=false ne=true toInt53=7 succ=8 pred=6",
+  "arg": "7,9007199254740992"},
+ {"which": "n53",
+  "result":
+  "add=9007199254740991 sub=0 mul=9007199254740991 div=0 mod=7 min=7 max=9007199254740991 lt=true le=true eq=false ne=true toInt53=7 succ=8 pred=6",
+  "arg": "7,9007199254740996"},
+ {"which": "n53",
+  "result":
+  "add=9007199254740991 sub=0 mul=9007199254740991 div=0 mod=7 min=7 max=9007199254740991 lt=true le=true eq=false ne=true toInt53=7 succ=8 pred=6",
+  "arg": "7,100000000000000000000"},
+ {"which": "n53",
+  "result":
+  "add=1700000000000 sub=1700000000000 mul=0 div=0 mod=1700000000000 min=0 max=1700000000000 lt=false le=false eq=false ne=true toInt53=1700000000000 succ=1700000000001 pred=1699999999999",
+  "arg": "1700000000000,0"},
+ {"which": "n53",
+  "result":
+  "add=1700000000001 sub=1699999999999 mul=1700000000000 div=1700000000000 mod=0 min=1 max=1700000000000 lt=false le=false eq=false ne=true toInt53=1700000000000 succ=1700000000001 pred=1699999999999",
+  "arg": "1700000000000,1"},
+ {"which": "n53",
+  "result":
+  "add=1700000000002 sub=1699999999998 mul=3400000000000 div=850000000000 mod=0 min=2 max=1700000000000 lt=false le=false eq=false ne=true toInt53=1700000000000 succ=1700000000001 pred=1699999999999",
+  "arg": "1700000000000,2"},
+ {"which": "n53",
+  "result":
+  "add=1700000000007 sub=1699999999993 mul=11900000000000 div=242857142857 mod=1 min=7 max=1700000000000 lt=false le=false eq=false ne=true toInt53=1700000000000 succ=1700000000001 pred=1699999999999",
+  "arg": "1700000000000,7"},
+ {"which": "n53",
+  "result":
+  "add=3400000000000 sub=0 mul=9007199254740991 div=1 mod=0 min=1700000000000 max=1700000000000 lt=false le=true eq=true ne=false toInt53=1700000000000 succ=1700000000001 pred=1699999999999",
+  "arg": "1700000000000,1700000000000"},
+ {"which": "n53",
+  "result":
+  "add=9007199254740991 sub=0 mul=9007199254740991 div=0 mod=1700000000000 min=1700000000000 max=9007199254740990 lt=true le=true eq=false ne=true toInt53=1700000000000 succ=1700000000001 pred=1699999999999",
+  "arg": "1700000000000,9007199254740990"},
+ {"which": "n53",
+  "result":
+  "add=9007199254740991 sub=0 mul=9007199254740991 div=0 mod=1700000000000 min=1700000000000 max=9007199254740991 lt=true le=true eq=false ne=true toInt53=1700000000000 succ=1700000000001 pred=1699999999999",
+  "arg": "1700000000000,9007199254740991"},
+ {"which": "n53",
+  "result":
+  "add=9007199254740991 sub=0 mul=9007199254740991 div=0 mod=1700000000000 min=1700000000000 max=9007199254740991 lt=true le=true eq=false ne=true toInt53=1700000000000 succ=1700000000001 pred=1699999999999",
+  "arg": "1700000000000,9007199254740992"},
+ {"which": "n53",
+  "result":
+  "add=9007199254740991 sub=0 mul=9007199254740991 div=0 mod=1700000000000 min=1700000000000 max=9007199254740991 lt=true le=true eq=false ne=true toInt53=1700000000000 succ=1700000000001 pred=1699999999999",
+  "arg": "1700000000000,9007199254740996"},
+ {"which": "n53",
+  "result":
+  "add=9007199254740991 sub=0 mul=9007199254740991 div=0 mod=1700000000000 min=1700000000000 max=9007199254740991 lt=true le=true eq=false ne=true toInt53=1700000000000 succ=1700000000001 pred=1699999999999",
+  "arg": "1700000000000,100000000000000000000"},
+ {"which": "n53",
+  "result":
+  "add=9007199254740990 sub=9007199254740990 mul=0 div=0 mod=9007199254740990 min=0 max=9007199254740990 lt=false le=false eq=false ne=true toInt53=9007199254740990 succ=9007199254740991 pred=9007199254740989",
+  "arg": "9007199254740990,0"},
+ {"which": "n53",
+  "result":
+  "add=9007199254740991 sub=9007199254740989 mul=9007199254740990 div=9007199254740990 mod=0 min=1 max=9007199254740990 lt=false le=false eq=false ne=true toInt53=9007199254740990 succ=9007199254740991 pred=9007199254740989",
+  "arg": "9007199254740990,1"},
+ {"which": "n53",
+  "result":
+  "add=9007199254740991 sub=9007199254740988 mul=9007199254740991 div=4503599627370495 mod=0 min=2 max=9007199254740990 lt=false le=false eq=false ne=true toInt53=9007199254740990 succ=9007199254740991 pred=9007199254740989",
+  "arg": "9007199254740990,2"},
+ {"which": "n53",
+  "result":
+  "add=9007199254740991 sub=9007199254740983 mul=9007199254740991 div=1286742750677284 mod=2 min=7 max=9007199254740990 lt=false le=false eq=false ne=true toInt53=9007199254740990 succ=9007199254740991 pred=9007199254740989",
+  "arg": "9007199254740990,7"},
+ {"which": "n53",
+  "result":
+  "add=9007199254740991 sub=9005499254740990 mul=9007199254740991 div=5298 mod=599254740990 min=1700000000000 max=9007199254740990 lt=false le=false eq=false ne=true toInt53=9007199254740990 succ=9007199254740991 pred=9007199254740989",
+  "arg": "9007199254740990,1700000000000"},
+ {"which": "n53",
+  "result":
+  "add=9007199254740991 sub=0 mul=9007199254740991 div=1 mod=0 min=9007199254740990 max=9007199254740990 lt=false le=true eq=true ne=false toInt53=9007199254740990 succ=9007199254740991 pred=9007199254740989",
+  "arg": "9007199254740990,9007199254740990"},
+ {"which": "n53",
+  "result":
+  "add=9007199254740991 sub=0 mul=9007199254740991 div=0 mod=9007199254740990 min=9007199254740990 max=9007199254740991 lt=true le=true eq=false ne=true toInt53=9007199254740990 succ=9007199254740991 pred=9007199254740989",
+  "arg": "9007199254740990,9007199254740991"},
+ {"which": "n53",
+  "result":
+  "add=9007199254740991 sub=0 mul=9007199254740991 div=0 mod=9007199254740990 min=9007199254740990 max=9007199254740991 lt=true le=true eq=false ne=true toInt53=9007199254740990 succ=9007199254740991 pred=9007199254740989",
+  "arg": "9007199254740990,9007199254740992"},
+ {"which": "n53",
+  "result":
+  "add=9007199254740991 sub=0 mul=9007199254740991 div=0 mod=9007199254740990 min=9007199254740990 max=9007199254740991 lt=true le=true eq=false ne=true toInt53=9007199254740990 succ=9007199254740991 pred=9007199254740989",
+  "arg": "9007199254740990,9007199254740996"},
+ {"which": "n53",
+  "result":
+  "add=9007199254740991 sub=0 mul=9007199254740991 div=0 mod=9007199254740990 min=9007199254740990 max=9007199254740991 lt=true le=true eq=false ne=true toInt53=9007199254740990 succ=9007199254740991 pred=9007199254740989",
+  "arg": "9007199254740990,100000000000000000000"},
+ {"which": "n53",
+  "result":
+  "add=9007199254740991 sub=9007199254740991 mul=0 div=0 mod=9007199254740991 min=0 max=9007199254740991 lt=false le=false eq=false ne=true toInt53=9007199254740991 succ=9007199254740991 pred=9007199254740990",
+  "arg": "9007199254740991,0"},
+ {"which": "n53",
+  "result":
+  "add=9007199254740991 sub=9007199254740990 mul=9007199254740991 div=9007199254740991 mod=0 min=1 max=9007199254740991 lt=false le=false eq=false ne=true toInt53=9007199254740991 succ=9007199254740991 pred=9007199254740990",
+  "arg": "9007199254740991,1"},
+ {"which": "n53",
+  "result":
+  "add=9007199254740991 sub=9007199254740989 mul=9007199254740991 div=4503599627370495 mod=1 min=2 max=9007199254740991 lt=false le=false eq=false ne=true toInt53=9007199254740991 succ=9007199254740991 pred=9007199254740990",
+  "arg": "9007199254740991,2"},
+ {"which": "n53",
+  "result":
+  "add=9007199254740991 sub=9007199254740984 mul=9007199254740991 div=1286742750677284 mod=3 min=7 max=9007199254740991 lt=false le=false eq=false ne=true toInt53=9007199254740991 succ=9007199254740991 pred=9007199254740990",
+  "arg": "9007199254740991,7"},
+ {"which": "n53",
+  "result":
+  "add=9007199254740991 sub=9005499254740991 mul=9007199254740991 div=5298 mod=599254740991 min=1700000000000 max=9007199254740991 lt=false le=false eq=false ne=true toInt53=9007199254740991 succ=9007199254740991 pred=9007199254740990",
+  "arg": "9007199254740991,1700000000000"},
+ {"which": "n53",
+  "result":
+  "add=9007199254740991 sub=1 mul=9007199254740991 div=1 mod=1 min=9007199254740990 max=9007199254740991 lt=false le=false eq=false ne=true toInt53=9007199254740991 succ=9007199254740991 pred=9007199254740990",
+  "arg": "9007199254740991,9007199254740990"},
+ {"which": "n53",
+  "result":
+  "add=9007199254740991 sub=0 mul=9007199254740991 div=1 mod=0 min=9007199254740991 max=9007199254740991 lt=false le=true eq=true ne=false toInt53=9007199254740991 succ=9007199254740991 pred=9007199254740990",
+  "arg": "9007199254740991,9007199254740991"},
+ {"which": "n53",
+  "result":
+  "add=9007199254740991 sub=0 mul=9007199254740991 div=1 mod=0 min=9007199254740991 max=9007199254740991 lt=false le=true eq=true ne=false toInt53=9007199254740991 succ=9007199254740991 pred=9007199254740990",
+  "arg": "9007199254740991,9007199254740992"},
+ {"which": "n53",
+  "result":
+  "add=9007199254740991 sub=0 mul=9007199254740991 div=1 mod=0 min=9007199254740991 max=9007199254740991 lt=false le=true eq=true ne=false toInt53=9007199254740991 succ=9007199254740991 pred=9007199254740990",
+  "arg": "9007199254740991,9007199254740996"},
+ {"which": "n53",
+  "result":
+  "add=9007199254740991 sub=0 mul=9007199254740991 div=1 mod=0 min=9007199254740991 max=9007199254740991 lt=false le=true eq=true ne=false toInt53=9007199254740991 succ=9007199254740991 pred=9007199254740990",
+  "arg": "9007199254740991,100000000000000000000"},
+ {"which": "n53",
+  "result":
+  "add=9007199254740991 sub=9007199254740991 mul=0 div=0 mod=9007199254740991 min=0 max=9007199254740991 lt=false le=false eq=false ne=true toInt53=9007199254740991 succ=9007199254740991 pred=9007199254740990",
+  "arg": "9007199254740992,0"},
+ {"which": "n53",
+  "result":
+  "add=9007199254740991 sub=9007199254740990 mul=9007199254740991 div=9007199254740991 mod=0 min=1 max=9007199254740991 lt=false le=false eq=false ne=true toInt53=9007199254740991 succ=9007199254740991 pred=9007199254740990",
+  "arg": "9007199254740992,1"},
+ {"which": "n53",
+  "result":
+  "add=9007199254740991 sub=9007199254740989 mul=9007199254740991 div=4503599627370495 mod=1 min=2 max=9007199254740991 lt=false le=false eq=false ne=true toInt53=9007199254740991 succ=9007199254740991 pred=9007199254740990",
+  "arg": "9007199254740992,2"},
+ {"which": "n53",
+  "result":
+  "add=9007199254740991 sub=9007199254740984 mul=9007199254740991 div=1286742750677284 mod=3 min=7 max=9007199254740991 lt=false le=false eq=false ne=true toInt53=9007199254740991 succ=9007199254740991 pred=9007199254740990",
+  "arg": "9007199254740992,7"},
+ {"which": "n53",
+  "result":
+  "add=9007199254740991 sub=9005499254740991 mul=9007199254740991 div=5298 mod=599254740991 min=1700000000000 max=9007199254740991 lt=false le=false eq=false ne=true toInt53=9007199254740991 succ=9007199254740991 pred=9007199254740990",
+  "arg": "9007199254740992,1700000000000"},
+ {"which": "n53",
+  "result":
+  "add=9007199254740991 sub=1 mul=9007199254740991 div=1 mod=1 min=9007199254740990 max=9007199254740991 lt=false le=false eq=false ne=true toInt53=9007199254740991 succ=9007199254740991 pred=9007199254740990",
+  "arg": "9007199254740992,9007199254740990"},
+ {"which": "n53",
+  "result":
+  "add=9007199254740991 sub=0 mul=9007199254740991 div=1 mod=0 min=9007199254740991 max=9007199254740991 lt=false le=true eq=true ne=false toInt53=9007199254740991 succ=9007199254740991 pred=9007199254740990",
+  "arg": "9007199254740992,9007199254740991"},
+ {"which": "n53",
+  "result":
+  "add=9007199254740991 sub=0 mul=9007199254740991 div=1 mod=0 min=9007199254740991 max=9007199254740991 lt=false le=true eq=true ne=false toInt53=9007199254740991 succ=9007199254740991 pred=9007199254740990",
+  "arg": "9007199254740992,9007199254740992"},
+ {"which": "n53",
+  "result":
+  "add=9007199254740991 sub=0 mul=9007199254740991 div=1 mod=0 min=9007199254740991 max=9007199254740991 lt=false le=true eq=true ne=false toInt53=9007199254740991 succ=9007199254740991 pred=9007199254740990",
+  "arg": "9007199254740992,9007199254740996"},
+ {"which": "n53",
+  "result":
+  "add=9007199254740991 sub=0 mul=9007199254740991 div=1 mod=0 min=9007199254740991 max=9007199254740991 lt=false le=true eq=true ne=false toInt53=9007199254740991 succ=9007199254740991 pred=9007199254740990",
+  "arg": "9007199254740992,100000000000000000000"},
+ {"which": "n53",
+  "result":
+  "add=9007199254740991 sub=9007199254740991 mul=0 div=0 mod=9007199254740991 min=0 max=9007199254740991 lt=false le=false eq=false ne=true toInt53=9007199254740991 succ=9007199254740991 pred=9007199254740990",
+  "arg": "9007199254740996,0"},
+ {"which": "n53",
+  "result":
+  "add=9007199254740991 sub=9007199254740990 mul=9007199254740991 div=9007199254740991 mod=0 min=1 max=9007199254740991 lt=false le=false eq=false ne=true toInt53=9007199254740991 succ=9007199254740991 pred=9007199254740990",
+  "arg": "9007199254740996,1"},
+ {"which": "n53",
+  "result":
+  "add=9007199254740991 sub=9007199254740989 mul=9007199254740991 div=4503599627370495 mod=1 min=2 max=9007199254740991 lt=false le=false eq=false ne=true toInt53=9007199254740991 succ=9007199254740991 pred=9007199254740990",
+  "arg": "9007199254740996,2"},
+ {"which": "n53",
+  "result":
+  "add=9007199254740991 sub=9007199254740984 mul=9007199254740991 div=1286742750677284 mod=3 min=7 max=9007199254740991 lt=false le=false eq=false ne=true toInt53=9007199254740991 succ=9007199254740991 pred=9007199254740990",
+  "arg": "9007199254740996,7"},
+ {"which": "n53",
+  "result":
+  "add=9007199254740991 sub=9005499254740991 mul=9007199254740991 div=5298 mod=599254740991 min=1700000000000 max=9007199254740991 lt=false le=false eq=false ne=true toInt53=9007199254740991 succ=9007199254740991 pred=9007199254740990",
+  "arg": "9007199254740996,1700000000000"},
+ {"which": "n53",
+  "result":
+  "add=9007199254740991 sub=1 mul=9007199254740991 div=1 mod=1 min=9007199254740990 max=9007199254740991 lt=false le=false eq=false ne=true toInt53=9007199254740991 succ=9007199254740991 pred=9007199254740990",
+  "arg": "9007199254740996,9007199254740990"},
+ {"which": "n53",
+  "result":
+  "add=9007199254740991 sub=0 mul=9007199254740991 div=1 mod=0 min=9007199254740991 max=9007199254740991 lt=false le=true eq=true ne=false toInt53=9007199254740991 succ=9007199254740991 pred=9007199254740990",
+  "arg": "9007199254740996,9007199254740991"},
+ {"which": "n53",
+  "result":
+  "add=9007199254740991 sub=0 mul=9007199254740991 div=1 mod=0 min=9007199254740991 max=9007199254740991 lt=false le=true eq=true ne=false toInt53=9007199254740991 succ=9007199254740991 pred=9007199254740990",
+  "arg": "9007199254740996,9007199254740992"},
+ {"which": "n53",
+  "result":
+  "add=9007199254740991 sub=0 mul=9007199254740991 div=1 mod=0 min=9007199254740991 max=9007199254740991 lt=false le=true eq=true ne=false toInt53=9007199254740991 succ=9007199254740991 pred=9007199254740990",
+  "arg": "9007199254740996,9007199254740996"},
+ {"which": "n53",
+  "result":
+  "add=9007199254740991 sub=0 mul=9007199254740991 div=1 mod=0 min=9007199254740991 max=9007199254740991 lt=false le=true eq=true ne=false toInt53=9007199254740991 succ=9007199254740991 pred=9007199254740990",
+  "arg": "9007199254740996,100000000000000000000"},
+ {"which": "n53",
+  "result":
+  "add=9007199254740991 sub=9007199254740991 mul=0 div=0 mod=9007199254740991 min=0 max=9007199254740991 lt=false le=false eq=false ne=true toInt53=9007199254740991 succ=9007199254740991 pred=9007199254740990",
+  "arg": "100000000000000000000,0"},
+ {"which": "n53",
+  "result":
+  "add=9007199254740991 sub=9007199254740990 mul=9007199254740991 div=9007199254740991 mod=0 min=1 max=9007199254740991 lt=false le=false eq=false ne=true toInt53=9007199254740991 succ=9007199254740991 pred=9007199254740990",
+  "arg": "100000000000000000000,1"},
+ {"which": "n53",
+  "result":
+  "add=9007199254740991 sub=9007199254740989 mul=9007199254740991 div=4503599627370495 mod=1 min=2 max=9007199254740991 lt=false le=false eq=false ne=true toInt53=9007199254740991 succ=9007199254740991 pred=9007199254740990",
+  "arg": "100000000000000000000,2"},
+ {"which": "n53",
+  "result":
+  "add=9007199254740991 sub=9007199254740984 mul=9007199254740991 div=1286742750677284 mod=3 min=7 max=9007199254740991 lt=false le=false eq=false ne=true toInt53=9007199254740991 succ=9007199254740991 pred=9007199254740990",
+  "arg": "100000000000000000000,7"},
+ {"which": "n53",
+  "result":
+  "add=9007199254740991 sub=9005499254740991 mul=9007199254740991 div=5298 mod=599254740991 min=1700000000000 max=9007199254740991 lt=false le=false eq=false ne=true toInt53=9007199254740991 succ=9007199254740991 pred=9007199254740990",
+  "arg": "100000000000000000000,1700000000000"},
+ {"which": "n53",
+  "result":
+  "add=9007199254740991 sub=1 mul=9007199254740991 div=1 mod=1 min=9007199254740990 max=9007199254740991 lt=false le=false eq=false ne=true toInt53=9007199254740991 succ=9007199254740991 pred=9007199254740990",
+  "arg": "100000000000000000000,9007199254740990"},
+ {"which": "n53",
+  "result":
+  "add=9007199254740991 sub=0 mul=9007199254740991 div=1 mod=0 min=9007199254740991 max=9007199254740991 lt=false le=true eq=true ne=false toInt53=9007199254740991 succ=9007199254740991 pred=9007199254740990",
+  "arg": "100000000000000000000,9007199254740991"},
+ {"which": "n53",
+  "result":
+  "add=9007199254740991 sub=0 mul=9007199254740991 div=1 mod=0 min=9007199254740991 max=9007199254740991 lt=false le=true eq=true ne=false toInt53=9007199254740991 succ=9007199254740991 pred=9007199254740990",
+  "arg": "100000000000000000000,9007199254740992"},
+ {"which": "n53",
+  "result":
+  "add=9007199254740991 sub=0 mul=9007199254740991 div=1 mod=0 min=9007199254740991 max=9007199254740991 lt=false le=true eq=true ne=false toInt53=9007199254740991 succ=9007199254740991 pred=9007199254740990",
+  "arg": "100000000000000000000,9007199254740996"},
+ {"which": "n53",
+  "result":
+  "add=9007199254740991 sub=0 mul=9007199254740991 div=1 mod=0 min=9007199254740991 max=9007199254740991 lt=false le=true eq=true ne=false toInt53=9007199254740991 succ=9007199254740991 pred=9007199254740990",
+  "arg": "100000000000000000000,100000000000000000000"},
+ {"which": "i53",
+  "result":
+  "add=0 sub=0 mul=0 div=0 mod=0 neg=0 min=0 max=0 lt=false le=true eq=true toNat53=0 succ=1 pred=-1",
+  "arg": "0,0"},
+ {"which": "i53",
+  "result":
+  "add=1 sub=-1 mul=0 div=0 mod=0 neg=0 min=0 max=1 lt=true le=true eq=false toNat53=0 succ=1 pred=-1",
+  "arg": "0,1"},
+ {"which": "i53",
+  "result":
+  "add=-1 sub=1 mul=0 div=0 mod=0 neg=0 min=-1 max=0 lt=false le=false eq=false toNat53=0 succ=1 pred=-1",
+  "arg": "0,-1"},
+ {"which": "i53",
+  "result":
+  "add=7 sub=-7 mul=0 div=0 mod=0 neg=0 min=0 max=7 lt=true le=true eq=false toNat53=0 succ=1 pred=-1",
+  "arg": "0,7"},
+ {"which": "i53",
+  "result":
+  "add=-7 sub=7 mul=0 div=0 mod=0 neg=0 min=-7 max=0 lt=false le=false eq=false toNat53=0 succ=1 pred=-1",
+  "arg": "0,-7"},
+ {"which": "i53",
+  "result":
+  "add=1700000000000 sub=-1700000000000 mul=0 div=0 mod=0 neg=0 min=0 max=1700000000000 lt=true le=true eq=false toNat53=0 succ=1 pred=-1",
+  "arg": "0,1700000000000"},
+ {"which": "i53",
+  "result":
+  "add=9007199254740991 sub=-9007199254740991 mul=0 div=0 mod=0 neg=0 min=0 max=9007199254740991 lt=true le=true eq=false toNat53=0 succ=1 pred=-1",
+  "arg": "0,9007199254740991"},
+ {"which": "i53",
+  "result":
+  "add=-9007199254740991 sub=9007199254740991 mul=0 div=0 mod=0 neg=0 min=-9007199254740991 max=0 lt=false le=false eq=false toNat53=0 succ=1 pred=-1",
+  "arg": "0,-9007199254740991"},
+ {"which": "i53",
+  "result":
+  "add=9007199254740991 sub=-9007199254740991 mul=0 div=0 mod=0 neg=0 min=0 max=9007199254740991 lt=true le=true eq=false toNat53=0 succ=1 pred=-1",
+  "arg": "0,9007199254740992"},
+ {"which": "i53",
+  "result":
+  "add=-9007199254740991 sub=9007199254740991 mul=0 div=0 mod=0 neg=0 min=-9007199254740991 max=0 lt=false le=false eq=false toNat53=0 succ=1 pred=-1",
+  "arg": "0,-9007199254740992"},
+ {"which": "i53",
+  "result":
+  "add=9007199254740991 sub=-9007199254740991 mul=0 div=0 mod=0 neg=0 min=0 max=9007199254740991 lt=true le=true eq=false toNat53=0 succ=1 pred=-1",
+  "arg": "0,100000000000000000000"},
+ {"which": "i53",
+  "result":
+  "add=-9007199254740991 sub=9007199254740991 mul=0 div=0 mod=0 neg=0 min=-9007199254740991 max=0 lt=false le=false eq=false toNat53=0 succ=1 pred=-1",
+  "arg": "0,-100000000000000000000"},
+ {"which": "i53",
+  "result":
+  "add=1 sub=1 mul=0 div=0 mod=1 neg=-1 min=0 max=1 lt=false le=false eq=false toNat53=1 succ=2 pred=0",
+  "arg": "1,0"},
+ {"which": "i53",
+  "result":
+  "add=2 sub=0 mul=1 div=1 mod=0 neg=-1 min=1 max=1 lt=false le=true eq=true toNat53=1 succ=2 pred=0",
+  "arg": "1,1"},
+ {"which": "i53",
+  "result":
+  "add=0 sub=2 mul=-1 div=-1 mod=0 neg=-1 min=-1 max=1 lt=false le=false eq=false toNat53=1 succ=2 pred=0",
+  "arg": "1,-1"},
+ {"which": "i53",
+  "result":
+  "add=8 sub=-6 mul=7 div=0 mod=1 neg=-1 min=1 max=7 lt=true le=true eq=false toNat53=1 succ=2 pred=0",
+  "arg": "1,7"},
+ {"which": "i53",
+  "result":
+  "add=-6 sub=8 mul=-7 div=0 mod=1 neg=-1 min=-7 max=1 lt=false le=false eq=false toNat53=1 succ=2 pred=0",
+  "arg": "1,-7"},
+ {"which": "i53",
+  "result":
+  "add=1700000000001 sub=-1699999999999 mul=1700000000000 div=0 mod=1 neg=-1 min=1 max=1700000000000 lt=true le=true eq=false toNat53=1 succ=2 pred=0",
+  "arg": "1,1700000000000"},
+ {"which": "i53",
+  "result":
+  "add=9007199254740991 sub=-9007199254740990 mul=9007199254740991 div=0 mod=1 neg=-1 min=1 max=9007199254740991 lt=true le=true eq=false toNat53=1 succ=2 pred=0",
+  "arg": "1,9007199254740991"},
+ {"which": "i53",
+  "result":
+  "add=-9007199254740990 sub=9007199254740991 mul=-9007199254740991 div=0 mod=1 neg=-1 min=-9007199254740991 max=1 lt=false le=false eq=false toNat53=1 succ=2 pred=0",
+  "arg": "1,-9007199254740991"},
+ {"which": "i53",
+  "result":
+  "add=9007199254740991 sub=-9007199254740990 mul=9007199254740991 div=0 mod=1 neg=-1 min=1 max=9007199254740991 lt=true le=true eq=false toNat53=1 succ=2 pred=0",
+  "arg": "1,9007199254740992"},
+ {"which": "i53",
+  "result":
+  "add=-9007199254740990 sub=9007199254740991 mul=-9007199254740991 div=0 mod=1 neg=-1 min=-9007199254740991 max=1 lt=false le=false eq=false toNat53=1 succ=2 pred=0",
+  "arg": "1,-9007199254740992"},
+ {"which": "i53",
+  "result":
+  "add=9007199254740991 sub=-9007199254740990 mul=9007199254740991 div=0 mod=1 neg=-1 min=1 max=9007199254740991 lt=true le=true eq=false toNat53=1 succ=2 pred=0",
+  "arg": "1,100000000000000000000"},
+ {"which": "i53",
+  "result":
+  "add=-9007199254740990 sub=9007199254740991 mul=-9007199254740991 div=0 mod=1 neg=-1 min=-9007199254740991 max=1 lt=false le=false eq=false toNat53=1 succ=2 pred=0",
+  "arg": "1,-100000000000000000000"},
+ {"which": "i53",
+  "result":
+  "add=-1 sub=-1 mul=0 div=0 mod=-1 neg=1 min=-1 max=0 lt=true le=true eq=false toNat53=0 succ=0 pred=-2",
+  "arg": "-1,0"},
+ {"which": "i53",
+  "result":
+  "add=0 sub=-2 mul=-1 div=-1 mod=0 neg=1 min=-1 max=1 lt=true le=true eq=false toNat53=0 succ=0 pred=-2",
+  "arg": "-1,1"},
+ {"which": "i53",
+  "result":
+  "add=-2 sub=0 mul=1 div=1 mod=0 neg=1 min=-1 max=-1 lt=false le=true eq=true toNat53=0 succ=0 pred=-2",
+  "arg": "-1,-1"},
+ {"which": "i53",
+  "result":
+  "add=6 sub=-8 mul=-7 div=-1 mod=6 neg=1 min=-1 max=7 lt=true le=true eq=false toNat53=0 succ=0 pred=-2",
+  "arg": "-1,7"},
+ {"which": "i53",
+  "result":
+  "add=-8 sub=6 mul=7 div=1 mod=6 neg=1 min=-7 max=-1 lt=false le=false eq=false toNat53=0 succ=0 pred=-2",
+  "arg": "-1,-7"},
+ {"which": "i53",
+  "result":
+  "add=1699999999999 sub=-1700000000001 mul=-1700000000000 div=-1 mod=1699999999999 neg=1 min=-1 max=1700000000000 lt=true le=true eq=false toNat53=0 succ=0 pred=-2",
+  "arg": "-1,1700000000000"},
+ {"which": "i53",
+  "result":
+  "add=9007199254740990 sub=-9007199254740991 mul=-9007199254740991 div=-1 mod=9007199254740990 neg=1 min=-1 max=9007199254740991 lt=true le=true eq=false toNat53=0 succ=0 pred=-2",
+  "arg": "-1,9007199254740991"},
+ {"which": "i53",
+  "result":
+  "add=-9007199254740991 sub=9007199254740990 mul=9007199254740991 div=1 mod=9007199254740990 neg=1 min=-9007199254740991 max=-1 lt=false le=false eq=false toNat53=0 succ=0 pred=-2",
+  "arg": "-1,-9007199254740991"},
+ {"which": "i53",
+  "result":
+  "add=9007199254740990 sub=-9007199254740991 mul=-9007199254740991 div=-1 mod=9007199254740990 neg=1 min=-1 max=9007199254740991 lt=true le=true eq=false toNat53=0 succ=0 pred=-2",
+  "arg": "-1,9007199254740992"},
+ {"which": "i53",
+  "result":
+  "add=-9007199254740991 sub=9007199254740990 mul=9007199254740991 div=1 mod=9007199254740990 neg=1 min=-9007199254740991 max=-1 lt=false le=false eq=false toNat53=0 succ=0 pred=-2",
+  "arg": "-1,-9007199254740992"},
+ {"which": "i53",
+  "result":
+  "add=9007199254740990 sub=-9007199254740991 mul=-9007199254740991 div=-1 mod=9007199254740990 neg=1 min=-1 max=9007199254740991 lt=true le=true eq=false toNat53=0 succ=0 pred=-2",
+  "arg": "-1,100000000000000000000"},
+ {"which": "i53",
+  "result":
+  "add=-9007199254740991 sub=9007199254740990 mul=9007199254740991 div=1 mod=9007199254740990 neg=1 min=-9007199254740991 max=-1 lt=false le=false eq=false toNat53=0 succ=0 pred=-2",
+  "arg": "-1,-100000000000000000000"},
+ {"which": "i53",
+  "result":
+  "add=7 sub=7 mul=0 div=0 mod=7 neg=-7 min=0 max=7 lt=false le=false eq=false toNat53=7 succ=8 pred=6",
+  "arg": "7,0"},
+ {"which": "i53",
+  "result":
+  "add=8 sub=6 mul=7 div=7 mod=0 neg=-7 min=1 max=7 lt=false le=false eq=false toNat53=7 succ=8 pred=6",
+  "arg": "7,1"},
+ {"which": "i53",
+  "result":
+  "add=6 sub=8 mul=-7 div=-7 mod=0 neg=-7 min=-1 max=7 lt=false le=false eq=false toNat53=7 succ=8 pred=6",
+  "arg": "7,-1"},
+ {"which": "i53",
+  "result":
+  "add=14 sub=0 mul=49 div=1 mod=0 neg=-7 min=7 max=7 lt=false le=true eq=true toNat53=7 succ=8 pred=6",
+  "arg": "7,7"},
+ {"which": "i53",
+  "result":
+  "add=0 sub=14 mul=-49 div=-1 mod=0 neg=-7 min=-7 max=7 lt=false le=false eq=false toNat53=7 succ=8 pred=6",
+  "arg": "7,-7"},
+ {"which": "i53",
+  "result":
+  "add=1700000000007 sub=-1699999999993 mul=11900000000000 div=0 mod=7 neg=-7 min=7 max=1700000000000 lt=true le=true eq=false toNat53=7 succ=8 pred=6",
+  "arg": "7,1700000000000"},
+ {"which": "i53",
+  "result":
+  "add=9007199254740991 sub=-9007199254740984 mul=9007199254740991 div=0 mod=7 neg=-7 min=7 max=9007199254740991 lt=true le=true eq=false toNat53=7 succ=8 pred=6",
+  "arg": "7,9007199254740991"},
+ {"which": "i53",
+  "result":
+  "add=-9007199254740984 sub=9007199254740991 mul=-9007199254740991 div=0 mod=7 neg=-7 min=-9007199254740991 max=7 lt=false le=false eq=false toNat53=7 succ=8 pred=6",
+  "arg": "7,-9007199254740991"},
+ {"which": "i53",
+  "result":
+  "add=9007199254740991 sub=-9007199254740984 mul=9007199254740991 div=0 mod=7 neg=-7 min=7 max=9007199254740991 lt=true le=true eq=false toNat53=7 succ=8 pred=6",
+  "arg": "7,9007199254740992"},
+ {"which": "i53",
+  "result":
+  "add=-9007199254740984 sub=9007199254740991 mul=-9007199254740991 div=0 mod=7 neg=-7 min=-9007199254740991 max=7 lt=false le=false eq=false toNat53=7 succ=8 pred=6",
+  "arg": "7,-9007199254740992"},
+ {"which": "i53",
+  "result":
+  "add=9007199254740991 sub=-9007199254740984 mul=9007199254740991 div=0 mod=7 neg=-7 min=7 max=9007199254740991 lt=true le=true eq=false toNat53=7 succ=8 pred=6",
+  "arg": "7,100000000000000000000"},
+ {"which": "i53",
+  "result":
+  "add=-9007199254740984 sub=9007199254740991 mul=-9007199254740991 div=0 mod=7 neg=-7 min=-9007199254740991 max=7 lt=false le=false eq=false toNat53=7 succ=8 pred=6",
+  "arg": "7,-100000000000000000000"},
+ {"which": "i53",
+  "result":
+  "add=-7 sub=-7 mul=0 div=0 mod=-7 neg=7 min=-7 max=0 lt=true le=true eq=false toNat53=0 succ=-6 pred=-8",
+  "arg": "-7,0"},
+ {"which": "i53",
+  "result":
+  "add=-6 sub=-8 mul=-7 div=-7 mod=0 neg=7 min=-7 max=1 lt=true le=true eq=false toNat53=0 succ=-6 pred=-8",
+  "arg": "-7,1"},
+ {"which": "i53",
+  "result":
+  "add=-8 sub=-6 mul=7 div=7 mod=0 neg=7 min=-7 max=-1 lt=true le=true eq=false toNat53=0 succ=-6 pred=-8",
+  "arg": "-7,-1"},
+ {"which": "i53",
+  "result":
+  "add=0 sub=-14 mul=-49 div=-1 mod=0 neg=7 min=-7 max=7 lt=true le=true eq=false toNat53=0 succ=-6 pred=-8",
+  "arg": "-7,7"},
+ {"which": "i53",
+  "result":
+  "add=-14 sub=0 mul=49 div=1 mod=0 neg=7 min=-7 max=-7 lt=false le=true eq=true toNat53=0 succ=-6 pred=-8",
+  "arg": "-7,-7"},
+ {"which": "i53",
+  "result":
+  "add=1699999999993 sub=-1700000000007 mul=-11900000000000 div=-1 mod=1699999999993 neg=7 min=-7 max=1700000000000 lt=true le=true eq=false toNat53=0 succ=-6 pred=-8",
+  "arg": "-7,1700000000000"},
+ {"which": "i53",
+  "result":
+  "add=9007199254740984 sub=-9007199254740991 mul=-9007199254740991 div=-1 mod=9007199254740984 neg=7 min=-7 max=9007199254740991 lt=true le=true eq=false toNat53=0 succ=-6 pred=-8",
+  "arg": "-7,9007199254740991"},
+ {"which": "i53",
+  "result":
+  "add=-9007199254740991 sub=9007199254740984 mul=9007199254740991 div=1 mod=9007199254740984 neg=7 min=-9007199254740991 max=-7 lt=false le=false eq=false toNat53=0 succ=-6 pred=-8",
+  "arg": "-7,-9007199254740991"},
+ {"which": "i53",
+  "result":
+  "add=9007199254740984 sub=-9007199254740991 mul=-9007199254740991 div=-1 mod=9007199254740984 neg=7 min=-7 max=9007199254740991 lt=true le=true eq=false toNat53=0 succ=-6 pred=-8",
+  "arg": "-7,9007199254740992"},
+ {"which": "i53",
+  "result":
+  "add=-9007199254740991 sub=9007199254740984 mul=9007199254740991 div=1 mod=9007199254740984 neg=7 min=-9007199254740991 max=-7 lt=false le=false eq=false toNat53=0 succ=-6 pred=-8",
+  "arg": "-7,-9007199254740992"},
+ {"which": "i53",
+  "result":
+  "add=9007199254740984 sub=-9007199254740991 mul=-9007199254740991 div=-1 mod=9007199254740984 neg=7 min=-7 max=9007199254740991 lt=true le=true eq=false toNat53=0 succ=-6 pred=-8",
+  "arg": "-7,100000000000000000000"},
+ {"which": "i53",
+  "result":
+  "add=-9007199254740991 sub=9007199254740984 mul=9007199254740991 div=1 mod=9007199254740984 neg=7 min=-9007199254740991 max=-7 lt=false le=false eq=false toNat53=0 succ=-6 pred=-8",
+  "arg": "-7,-100000000000000000000"},
+ {"which": "i53",
+  "result":
+  "add=1700000000000 sub=1700000000000 mul=0 div=0 mod=1700000000000 neg=-1700000000000 min=0 max=1700000000000 lt=false le=false eq=false toNat53=1700000000000 succ=1700000000001 pred=1699999999999",
+  "arg": "1700000000000,0"},
+ {"which": "i53",
+  "result":
+  "add=1700000000001 sub=1699999999999 mul=1700000000000 div=1700000000000 mod=0 neg=-1700000000000 min=1 max=1700000000000 lt=false le=false eq=false toNat53=1700000000000 succ=1700000000001 pred=1699999999999",
+  "arg": "1700000000000,1"},
+ {"which": "i53",
+  "result":
+  "add=1699999999999 sub=1700000000001 mul=-1700000000000 div=-1700000000000 mod=0 neg=-1700000000000 min=-1 max=1700000000000 lt=false le=false eq=false toNat53=1700000000000 succ=1700000000001 pred=1699999999999",
+  "arg": "1700000000000,-1"},
+ {"which": "i53",
+  "result":
+  "add=1700000000007 sub=1699999999993 mul=11900000000000 div=242857142857 mod=1 neg=-1700000000000 min=7 max=1700000000000 lt=false le=false eq=false toNat53=1700000000000 succ=1700000000001 pred=1699999999999",
+  "arg": "1700000000000,7"},
+ {"which": "i53",
+  "result":
+  "add=1699999999993 sub=1700000000007 mul=-11900000000000 div=-242857142857 mod=1 neg=-1700000000000 min=-7 max=1700000000000 lt=false le=false eq=false toNat53=1700000000000 succ=1700000000001 pred=1699999999999",
+  "arg": "1700000000000,-7"},
+ {"which": "i53",
+  "result":
+  "add=3400000000000 sub=0 mul=9007199254740991 div=1 mod=0 neg=-1700000000000 min=1700000000000 max=1700000000000 lt=false le=true eq=true toNat53=1700000000000 succ=1700000000001 pred=1699999999999",
+  "arg": "1700000000000,1700000000000"},
+ {"which": "i53",
+  "result":
+  "add=9007199254740991 sub=-9005499254740991 mul=9007199254740991 div=0 mod=1700000000000 neg=-1700000000000 min=1700000000000 max=9007199254740991 lt=true le=true eq=false toNat53=1700000000000 succ=1700000000001 pred=1699999999999",
+  "arg": "1700000000000,9007199254740991"},
+ {"which": "i53",
+  "result":
+  "add=-9005499254740991 sub=9007199254740991 mul=-9007199254740991 div=0 mod=1700000000000 neg=-1700000000000 min=-9007199254740991 max=1700000000000 lt=false le=false eq=false toNat53=1700000000000 succ=1700000000001 pred=1699999999999",
+  "arg": "1700000000000,-9007199254740991"},
+ {"which": "i53",
+  "result":
+  "add=9007199254740991 sub=-9005499254740991 mul=9007199254740991 div=0 mod=1700000000000 neg=-1700000000000 min=1700000000000 max=9007199254740991 lt=true le=true eq=false toNat53=1700000000000 succ=1700000000001 pred=1699999999999",
+  "arg": "1700000000000,9007199254740992"},
+ {"which": "i53",
+  "result":
+  "add=-9005499254740991 sub=9007199254740991 mul=-9007199254740991 div=0 mod=1700000000000 neg=-1700000000000 min=-9007199254740991 max=1700000000000 lt=false le=false eq=false toNat53=1700000000000 succ=1700000000001 pred=1699999999999",
+  "arg": "1700000000000,-9007199254740992"},
+ {"which": "i53",
+  "result":
+  "add=9007199254740991 sub=-9005499254740991 mul=9007199254740991 div=0 mod=1700000000000 neg=-1700000000000 min=1700000000000 max=9007199254740991 lt=true le=true eq=false toNat53=1700000000000 succ=1700000000001 pred=1699999999999",
+  "arg": "1700000000000,100000000000000000000"},
+ {"which": "i53",
+  "result":
+  "add=-9005499254740991 sub=9007199254740991 mul=-9007199254740991 div=0 mod=1700000000000 neg=-1700000000000 min=-9007199254740991 max=1700000000000 lt=false le=false eq=false toNat53=1700000000000 succ=1700000000001 pred=1699999999999",
+  "arg": "1700000000000,-100000000000000000000"},
+ {"which": "i53",
+  "result":
+  "add=9007199254740991 sub=9007199254740991 mul=0 div=0 mod=9007199254740991 neg=-9007199254740991 min=0 max=9007199254740991 lt=false le=false eq=false toNat53=9007199254740991 succ=9007199254740991 pred=9007199254740990",
+  "arg": "9007199254740991,0"},
+ {"which": "i53",
+  "result":
+  "add=9007199254740991 sub=9007199254740990 mul=9007199254740991 div=9007199254740991 mod=0 neg=-9007199254740991 min=1 max=9007199254740991 lt=false le=false eq=false toNat53=9007199254740991 succ=9007199254740991 pred=9007199254740990",
+  "arg": "9007199254740991,1"},
+ {"which": "i53",
+  "result":
+  "add=9007199254740990 sub=9007199254740991 mul=-9007199254740991 div=-9007199254740991 mod=0 neg=-9007199254740991 min=-1 max=9007199254740991 lt=false le=false eq=false toNat53=9007199254740991 succ=9007199254740991 pred=9007199254740990",
+  "arg": "9007199254740991,-1"},
+ {"which": "i53",
+  "result":
+  "add=9007199254740991 sub=9007199254740984 mul=9007199254740991 div=1286742750677284 mod=3 neg=-9007199254740991 min=7 max=9007199254740991 lt=false le=false eq=false toNat53=9007199254740991 succ=9007199254740991 pred=9007199254740990",
+  "arg": "9007199254740991,7"},
+ {"which": "i53",
+  "result":
+  "add=9007199254740984 sub=9007199254740991 mul=-9007199254740991 div=-1286742750677284 mod=3 neg=-9007199254740991 min=-7 max=9007199254740991 lt=false le=false eq=false toNat53=9007199254740991 succ=9007199254740991 pred=9007199254740990",
+  "arg": "9007199254740991,-7"},
+ {"which": "i53",
+  "result":
+  "add=9007199254740991 sub=9005499254740991 mul=9007199254740991 div=5298 mod=599254740991 neg=-9007199254740991 min=1700000000000 max=9007199254740991 lt=false le=false eq=false toNat53=9007199254740991 succ=9007199254740991 pred=9007199254740990",
+  "arg": "9007199254740991,1700000000000"},
+ {"which": "i53",
+  "result":
+  "add=9007199254740991 sub=0 mul=9007199254740991 div=1 mod=0 neg=-9007199254740991 min=9007199254740991 max=9007199254740991 lt=false le=true eq=true toNat53=9007199254740991 succ=9007199254740991 pred=9007199254740990",
+  "arg": "9007199254740991,9007199254740991"},
+ {"which": "i53",
+  "result":
+  "add=0 sub=9007199254740991 mul=-9007199254740991 div=-1 mod=0 neg=-9007199254740991 min=-9007199254740991 max=9007199254740991 lt=false le=false eq=false toNat53=9007199254740991 succ=9007199254740991 pred=9007199254740990",
+  "arg": "9007199254740991,-9007199254740991"},
+ {"which": "i53",
+  "result":
+  "add=9007199254740991 sub=0 mul=9007199254740991 div=1 mod=0 neg=-9007199254740991 min=9007199254740991 max=9007199254740991 lt=false le=true eq=true toNat53=9007199254740991 succ=9007199254740991 pred=9007199254740990",
+  "arg": "9007199254740991,9007199254740992"},
+ {"which": "i53",
+  "result":
+  "add=0 sub=9007199254740991 mul=-9007199254740991 div=-1 mod=0 neg=-9007199254740991 min=-9007199254740991 max=9007199254740991 lt=false le=false eq=false toNat53=9007199254740991 succ=9007199254740991 pred=9007199254740990",
+  "arg": "9007199254740991,-9007199254740992"},
+ {"which": "i53",
+  "result":
+  "add=9007199254740991 sub=0 mul=9007199254740991 div=1 mod=0 neg=-9007199254740991 min=9007199254740991 max=9007199254740991 lt=false le=true eq=true toNat53=9007199254740991 succ=9007199254740991 pred=9007199254740990",
+  "arg": "9007199254740991,100000000000000000000"},
+ {"which": "i53",
+  "result":
+  "add=0 sub=9007199254740991 mul=-9007199254740991 div=-1 mod=0 neg=-9007199254740991 min=-9007199254740991 max=9007199254740991 lt=false le=false eq=false toNat53=9007199254740991 succ=9007199254740991 pred=9007199254740990",
+  "arg": "9007199254740991,-100000000000000000000"},
+ {"which": "i53",
+  "result":
+  "add=-9007199254740991 sub=-9007199254740991 mul=0 div=0 mod=-9007199254740991 neg=9007199254740991 min=-9007199254740991 max=0 lt=true le=true eq=false toNat53=0 succ=-9007199254740990 pred=-9007199254740991",
+  "arg": "-9007199254740991,0"},
+ {"which": "i53",
+  "result":
+  "add=-9007199254740990 sub=-9007199254740991 mul=-9007199254740991 div=-9007199254740991 mod=0 neg=9007199254740991 min=-9007199254740991 max=1 lt=true le=true eq=false toNat53=0 succ=-9007199254740990 pred=-9007199254740991",
+  "arg": "-9007199254740991,1"},
+ {"which": "i53",
+  "result":
+  "add=-9007199254740991 sub=-9007199254740990 mul=9007199254740991 div=9007199254740991 mod=0 neg=9007199254740991 min=-9007199254740991 max=-1 lt=true le=true eq=false toNat53=0 succ=-9007199254740990 pred=-9007199254740991",
+  "arg": "-9007199254740991,-1"},
+ {"which": "i53",
+  "result":
+  "add=-9007199254740984 sub=-9007199254740991 mul=-9007199254740991 div=-1286742750677285 mod=4 neg=9007199254740991 min=-9007199254740991 max=7 lt=true le=true eq=false toNat53=0 succ=-9007199254740990 pred=-9007199254740991",
+  "arg": "-9007199254740991,7"},
+ {"which": "i53",
+  "result":
+  "add=-9007199254740991 sub=-9007199254740984 mul=9007199254740991 div=1286742750677285 mod=4 neg=9007199254740991 min=-9007199254740991 max=-7 lt=true le=true eq=false toNat53=0 succ=-9007199254740990 pred=-9007199254740991",
+  "arg": "-9007199254740991,-7"},
+ {"which": "i53",
+  "result":
+  "add=-9005499254740991 sub=-9007199254740991 mul=-9007199254740991 div=-5299 mod=1100745259009 neg=9007199254740991 min=-9007199254740991 max=1700000000000 lt=true le=true eq=false toNat53=0 succ=-9007199254740990 pred=-9007199254740991",
+  "arg": "-9007199254740991,1700000000000"},
+ {"which": "i53",
+  "result":
+  "add=0 sub=-9007199254740991 mul=-9007199254740991 div=-1 mod=0 neg=9007199254740991 min=-9007199254740991 max=9007199254740991 lt=true le=true eq=false toNat53=0 succ=-9007199254740990 pred=-9007199254740991",
+  "arg": "-9007199254740991,9007199254740991"},
+ {"which": "i53",
+  "result":
+  "add=-9007199254740991 sub=0 mul=9007199254740991 div=1 mod=0 neg=9007199254740991 min=-9007199254740991 max=-9007199254740991 lt=false le=true eq=true toNat53=0 succ=-9007199254740990 pred=-9007199254740991",
+  "arg": "-9007199254740991,-9007199254740991"},
+ {"which": "i53",
+  "result":
+  "add=0 sub=-9007199254740991 mul=-9007199254740991 div=-1 mod=0 neg=9007199254740991 min=-9007199254740991 max=9007199254740991 lt=true le=true eq=false toNat53=0 succ=-9007199254740990 pred=-9007199254740991",
+  "arg": "-9007199254740991,9007199254740992"},
+ {"which": "i53",
+  "result":
+  "add=-9007199254740991 sub=0 mul=9007199254740991 div=1 mod=0 neg=9007199254740991 min=-9007199254740991 max=-9007199254740991 lt=false le=true eq=true toNat53=0 succ=-9007199254740990 pred=-9007199254740991",
+  "arg": "-9007199254740991,-9007199254740992"},
+ {"which": "i53",
+  "result":
+  "add=0 sub=-9007199254740991 mul=-9007199254740991 div=-1 mod=0 neg=9007199254740991 min=-9007199254740991 max=9007199254740991 lt=true le=true eq=false toNat53=0 succ=-9007199254740990 pred=-9007199254740991",
+  "arg": "-9007199254740991,100000000000000000000"},
+ {"which": "i53",
+  "result":
+  "add=-9007199254740991 sub=0 mul=9007199254740991 div=1 mod=0 neg=9007199254740991 min=-9007199254740991 max=-9007199254740991 lt=false le=true eq=true toNat53=0 succ=-9007199254740990 pred=-9007199254740991",
+  "arg": "-9007199254740991,-100000000000000000000"},
+ {"which": "i53",
+  "result":
+  "add=9007199254740991 sub=9007199254740991 mul=0 div=0 mod=9007199254740991 neg=-9007199254740991 min=0 max=9007199254740991 lt=false le=false eq=false toNat53=9007199254740991 succ=9007199254740991 pred=9007199254740990",
+  "arg": "9007199254740992,0"},
+ {"which": "i53",
+  "result":
+  "add=9007199254740991 sub=9007199254740990 mul=9007199254740991 div=9007199254740991 mod=0 neg=-9007199254740991 min=1 max=9007199254740991 lt=false le=false eq=false toNat53=9007199254740991 succ=9007199254740991 pred=9007199254740990",
+  "arg": "9007199254740992,1"},
+ {"which": "i53",
+  "result":
+  "add=9007199254740990 sub=9007199254740991 mul=-9007199254740991 div=-9007199254740991 mod=0 neg=-9007199254740991 min=-1 max=9007199254740991 lt=false le=false eq=false toNat53=9007199254740991 succ=9007199254740991 pred=9007199254740990",
+  "arg": "9007199254740992,-1"},
+ {"which": "i53",
+  "result":
+  "add=9007199254740991 sub=9007199254740984 mul=9007199254740991 div=1286742750677284 mod=3 neg=-9007199254740991 min=7 max=9007199254740991 lt=false le=false eq=false toNat53=9007199254740991 succ=9007199254740991 pred=9007199254740990",
+  "arg": "9007199254740992,7"},
+ {"which": "i53",
+  "result":
+  "add=9007199254740984 sub=9007199254740991 mul=-9007199254740991 div=-1286742750677284 mod=3 neg=-9007199254740991 min=-7 max=9007199254740991 lt=false le=false eq=false toNat53=9007199254740991 succ=9007199254740991 pred=9007199254740990",
+  "arg": "9007199254740992,-7"},
+ {"which": "i53",
+  "result":
+  "add=9007199254740991 sub=9005499254740991 mul=9007199254740991 div=5298 mod=599254740991 neg=-9007199254740991 min=1700000000000 max=9007199254740991 lt=false le=false eq=false toNat53=9007199254740991 succ=9007199254740991 pred=9007199254740990",
+  "arg": "9007199254740992,1700000000000"},
+ {"which": "i53",
+  "result":
+  "add=9007199254740991 sub=0 mul=9007199254740991 div=1 mod=0 neg=-9007199254740991 min=9007199254740991 max=9007199254740991 lt=false le=true eq=true toNat53=9007199254740991 succ=9007199254740991 pred=9007199254740990",
+  "arg": "9007199254740992,9007199254740991"},
+ {"which": "i53",
+  "result":
+  "add=0 sub=9007199254740991 mul=-9007199254740991 div=-1 mod=0 neg=-9007199254740991 min=-9007199254740991 max=9007199254740991 lt=false le=false eq=false toNat53=9007199254740991 succ=9007199254740991 pred=9007199254740990",
+  "arg": "9007199254740992,-9007199254740991"},
+ {"which": "i53",
+  "result":
+  "add=9007199254740991 sub=0 mul=9007199254740991 div=1 mod=0 neg=-9007199254740991 min=9007199254740991 max=9007199254740991 lt=false le=true eq=true toNat53=9007199254740991 succ=9007199254740991 pred=9007199254740990",
+  "arg": "9007199254740992,9007199254740992"},
+ {"which": "i53",
+  "result":
+  "add=0 sub=9007199254740991 mul=-9007199254740991 div=-1 mod=0 neg=-9007199254740991 min=-9007199254740991 max=9007199254740991 lt=false le=false eq=false toNat53=9007199254740991 succ=9007199254740991 pred=9007199254740990",
+  "arg": "9007199254740992,-9007199254740992"},
+ {"which": "i53",
+  "result":
+  "add=9007199254740991 sub=0 mul=9007199254740991 div=1 mod=0 neg=-9007199254740991 min=9007199254740991 max=9007199254740991 lt=false le=true eq=true toNat53=9007199254740991 succ=9007199254740991 pred=9007199254740990",
+  "arg": "9007199254740992,100000000000000000000"},
+ {"which": "i53",
+  "result":
+  "add=0 sub=9007199254740991 mul=-9007199254740991 div=-1 mod=0 neg=-9007199254740991 min=-9007199254740991 max=9007199254740991 lt=false le=false eq=false toNat53=9007199254740991 succ=9007199254740991 pred=9007199254740990",
+  "arg": "9007199254740992,-100000000000000000000"},
+ {"which": "i53",
+  "result":
+  "add=-9007199254740991 sub=-9007199254740991 mul=0 div=0 mod=-9007199254740991 neg=9007199254740991 min=-9007199254740991 max=0 lt=true le=true eq=false toNat53=0 succ=-9007199254740990 pred=-9007199254740991",
+  "arg": "-9007199254740992,0"},
+ {"which": "i53",
+  "result":
+  "add=-9007199254740990 sub=-9007199254740991 mul=-9007199254740991 div=-9007199254740991 mod=0 neg=9007199254740991 min=-9007199254740991 max=1 lt=true le=true eq=false toNat53=0 succ=-9007199254740990 pred=-9007199254740991",
+  "arg": "-9007199254740992,1"},
+ {"which": "i53",
+  "result":
+  "add=-9007199254740991 sub=-9007199254740990 mul=9007199254740991 div=9007199254740991 mod=0 neg=9007199254740991 min=-9007199254740991 max=-1 lt=true le=true eq=false toNat53=0 succ=-9007199254740990 pred=-9007199254740991",
+  "arg": "-9007199254740992,-1"},
+ {"which": "i53",
+  "result":
+  "add=-9007199254740984 sub=-9007199254740991 mul=-9007199254740991 div=-1286742750677285 mod=4 neg=9007199254740991 min=-9007199254740991 max=7 lt=true le=true eq=false toNat53=0 succ=-9007199254740990 pred=-9007199254740991",
+  "arg": "-9007199254740992,7"},
+ {"which": "i53",
+  "result":
+  "add=-9007199254740991 sub=-9007199254740984 mul=9007199254740991 div=1286742750677285 mod=4 neg=9007199254740991 min=-9007199254740991 max=-7 lt=true le=true eq=false toNat53=0 succ=-9007199254740990 pred=-9007199254740991",
+  "arg": "-9007199254740992,-7"},
+ {"which": "i53",
+  "result":
+  "add=-9005499254740991 sub=-9007199254740991 mul=-9007199254740991 div=-5299 mod=1100745259009 neg=9007199254740991 min=-9007199254740991 max=1700000000000 lt=true le=true eq=false toNat53=0 succ=-9007199254740990 pred=-9007199254740991",
+  "arg": "-9007199254740992,1700000000000"},
+ {"which": "i53",
+  "result":
+  "add=0 sub=-9007199254740991 mul=-9007199254740991 div=-1 mod=0 neg=9007199254740991 min=-9007199254740991 max=9007199254740991 lt=true le=true eq=false toNat53=0 succ=-9007199254740990 pred=-9007199254740991",
+  "arg": "-9007199254740992,9007199254740991"},
+ {"which": "i53",
+  "result":
+  "add=-9007199254740991 sub=0 mul=9007199254740991 div=1 mod=0 neg=9007199254740991 min=-9007199254740991 max=-9007199254740991 lt=false le=true eq=true toNat53=0 succ=-9007199254740990 pred=-9007199254740991",
+  "arg": "-9007199254740992,-9007199254740991"},
+ {"which": "i53",
+  "result":
+  "add=0 sub=-9007199254740991 mul=-9007199254740991 div=-1 mod=0 neg=9007199254740991 min=-9007199254740991 max=9007199254740991 lt=true le=true eq=false toNat53=0 succ=-9007199254740990 pred=-9007199254740991",
+  "arg": "-9007199254740992,9007199254740992"},
+ {"which": "i53",
+  "result":
+  "add=-9007199254740991 sub=0 mul=9007199254740991 div=1 mod=0 neg=9007199254740991 min=-9007199254740991 max=-9007199254740991 lt=false le=true eq=true toNat53=0 succ=-9007199254740990 pred=-9007199254740991",
+  "arg": "-9007199254740992,-9007199254740992"},
+ {"which": "i53",
+  "result":
+  "add=0 sub=-9007199254740991 mul=-9007199254740991 div=-1 mod=0 neg=9007199254740991 min=-9007199254740991 max=9007199254740991 lt=true le=true eq=false toNat53=0 succ=-9007199254740990 pred=-9007199254740991",
+  "arg": "-9007199254740992,100000000000000000000"},
+ {"which": "i53",
+  "result":
+  "add=-9007199254740991 sub=0 mul=9007199254740991 div=1 mod=0 neg=9007199254740991 min=-9007199254740991 max=-9007199254740991 lt=false le=true eq=true toNat53=0 succ=-9007199254740990 pred=-9007199254740991",
+  "arg": "-9007199254740992,-100000000000000000000"},
+ {"which": "i53",
+  "result":
+  "add=9007199254740991 sub=9007199254740991 mul=0 div=0 mod=9007199254740991 neg=-9007199254740991 min=0 max=9007199254740991 lt=false le=false eq=false toNat53=9007199254740991 succ=9007199254740991 pred=9007199254740990",
+  "arg": "100000000000000000000,0"},
+ {"which": "i53",
+  "result":
+  "add=9007199254740991 sub=9007199254740990 mul=9007199254740991 div=9007199254740991 mod=0 neg=-9007199254740991 min=1 max=9007199254740991 lt=false le=false eq=false toNat53=9007199254740991 succ=9007199254740991 pred=9007199254740990",
+  "arg": "100000000000000000000,1"},
+ {"which": "i53",
+  "result":
+  "add=9007199254740990 sub=9007199254740991 mul=-9007199254740991 div=-9007199254740991 mod=0 neg=-9007199254740991 min=-1 max=9007199254740991 lt=false le=false eq=false toNat53=9007199254740991 succ=9007199254740991 pred=9007199254740990",
+  "arg": "100000000000000000000,-1"},
+ {"which": "i53",
+  "result":
+  "add=9007199254740991 sub=9007199254740984 mul=9007199254740991 div=1286742750677284 mod=3 neg=-9007199254740991 min=7 max=9007199254740991 lt=false le=false eq=false toNat53=9007199254740991 succ=9007199254740991 pred=9007199254740990",
+  "arg": "100000000000000000000,7"},
+ {"which": "i53",
+  "result":
+  "add=9007199254740984 sub=9007199254740991 mul=-9007199254740991 div=-1286742750677284 mod=3 neg=-9007199254740991 min=-7 max=9007199254740991 lt=false le=false eq=false toNat53=9007199254740991 succ=9007199254740991 pred=9007199254740990",
+  "arg": "100000000000000000000,-7"},
+ {"which": "i53",
+  "result":
+  "add=9007199254740991 sub=9005499254740991 mul=9007199254740991 div=5298 mod=599254740991 neg=-9007199254740991 min=1700000000000 max=9007199254740991 lt=false le=false eq=false toNat53=9007199254740991 succ=9007199254740991 pred=9007199254740990",
+  "arg": "100000000000000000000,1700000000000"},
+ {"which": "i53",
+  "result":
+  "add=9007199254740991 sub=0 mul=9007199254740991 div=1 mod=0 neg=-9007199254740991 min=9007199254740991 max=9007199254740991 lt=false le=true eq=true toNat53=9007199254740991 succ=9007199254740991 pred=9007199254740990",
+  "arg": "100000000000000000000,9007199254740991"},
+ {"which": "i53",
+  "result":
+  "add=0 sub=9007199254740991 mul=-9007199254740991 div=-1 mod=0 neg=-9007199254740991 min=-9007199254740991 max=9007199254740991 lt=false le=false eq=false toNat53=9007199254740991 succ=9007199254740991 pred=9007199254740990",
+  "arg": "100000000000000000000,-9007199254740991"},
+ {"which": "i53",
+  "result":
+  "add=9007199254740991 sub=0 mul=9007199254740991 div=1 mod=0 neg=-9007199254740991 min=9007199254740991 max=9007199254740991 lt=false le=true eq=true toNat53=9007199254740991 succ=9007199254740991 pred=9007199254740990",
+  "arg": "100000000000000000000,9007199254740992"},
+ {"which": "i53",
+  "result":
+  "add=0 sub=9007199254740991 mul=-9007199254740991 div=-1 mod=0 neg=-9007199254740991 min=-9007199254740991 max=9007199254740991 lt=false le=false eq=false toNat53=9007199254740991 succ=9007199254740991 pred=9007199254740990",
+  "arg": "100000000000000000000,-9007199254740992"},
+ {"which": "i53",
+  "result":
+  "add=9007199254740991 sub=0 mul=9007199254740991 div=1 mod=0 neg=-9007199254740991 min=9007199254740991 max=9007199254740991 lt=false le=true eq=true toNat53=9007199254740991 succ=9007199254740991 pred=9007199254740990",
+  "arg": "100000000000000000000,100000000000000000000"},
+ {"which": "i53",
+  "result":
+  "add=0 sub=9007199254740991 mul=-9007199254740991 div=-1 mod=0 neg=-9007199254740991 min=-9007199254740991 max=9007199254740991 lt=false le=false eq=false toNat53=9007199254740991 succ=9007199254740991 pred=9007199254740990",
+  "arg": "100000000000000000000,-100000000000000000000"},
+ {"which": "i53",
+  "result":
+  "add=-9007199254740991 sub=-9007199254740991 mul=0 div=0 mod=-9007199254740991 neg=9007199254740991 min=-9007199254740991 max=0 lt=true le=true eq=false toNat53=0 succ=-9007199254740990 pred=-9007199254740991",
+  "arg": "-100000000000000000000,0"},
+ {"which": "i53",
+  "result":
+  "add=-9007199254740990 sub=-9007199254740991 mul=-9007199254740991 div=-9007199254740991 mod=0 neg=9007199254740991 min=-9007199254740991 max=1 lt=true le=true eq=false toNat53=0 succ=-9007199254740990 pred=-9007199254740991",
+  "arg": "-100000000000000000000,1"},
+ {"which": "i53",
+  "result":
+  "add=-9007199254740991 sub=-9007199254740990 mul=9007199254740991 div=9007199254740991 mod=0 neg=9007199254740991 min=-9007199254740991 max=-1 lt=true le=true eq=false toNat53=0 succ=-9007199254740990 pred=-9007199254740991",
+  "arg": "-100000000000000000000,-1"},
+ {"which": "i53",
+  "result":
+  "add=-9007199254740984 sub=-9007199254740991 mul=-9007199254740991 div=-1286742750677285 mod=4 neg=9007199254740991 min=-9007199254740991 max=7 lt=true le=true eq=false toNat53=0 succ=-9007199254740990 pred=-9007199254740991",
+  "arg": "-100000000000000000000,7"},
+ {"which": "i53",
+  "result":
+  "add=-9007199254740991 sub=-9007199254740984 mul=9007199254740991 div=1286742750677285 mod=4 neg=9007199254740991 min=-9007199254740991 max=-7 lt=true le=true eq=false toNat53=0 succ=-9007199254740990 pred=-9007199254740991",
+  "arg": "-100000000000000000000,-7"},
+ {"which": "i53",
+  "result":
+  "add=-9005499254740991 sub=-9007199254740991 mul=-9007199254740991 div=-5299 mod=1100745259009 neg=9007199254740991 min=-9007199254740991 max=1700000000000 lt=true le=true eq=false toNat53=0 succ=-9007199254740990 pred=-9007199254740991",
+  "arg": "-100000000000000000000,1700000000000"},
+ {"which": "i53",
+  "result":
+  "add=0 sub=-9007199254740991 mul=-9007199254740991 div=-1 mod=0 neg=9007199254740991 min=-9007199254740991 max=9007199254740991 lt=true le=true eq=false toNat53=0 succ=-9007199254740990 pred=-9007199254740991",
+  "arg": "-100000000000000000000,9007199254740991"},
+ {"which": "i53",
+  "result":
+  "add=-9007199254740991 sub=0 mul=9007199254740991 div=1 mod=0 neg=9007199254740991 min=-9007199254740991 max=-9007199254740991 lt=false le=true eq=true toNat53=0 succ=-9007199254740990 pred=-9007199254740991",
+  "arg": "-100000000000000000000,-9007199254740991"},
+ {"which": "i53",
+  "result":
+  "add=0 sub=-9007199254740991 mul=-9007199254740991 div=-1 mod=0 neg=9007199254740991 min=-9007199254740991 max=9007199254740991 lt=true le=true eq=false toNat53=0 succ=-9007199254740990 pred=-9007199254740991",
+  "arg": "-100000000000000000000,9007199254740992"},
+ {"which": "i53",
+  "result":
+  "add=-9007199254740991 sub=0 mul=9007199254740991 div=1 mod=0 neg=9007199254740991 min=-9007199254740991 max=-9007199254740991 lt=false le=true eq=true toNat53=0 succ=-9007199254740990 pred=-9007199254740991",
+  "arg": "-100000000000000000000,-9007199254740992"},
+ {"which": "i53",
+  "result":
+  "add=0 sub=-9007199254740991 mul=-9007199254740991 div=-1 mod=0 neg=9007199254740991 min=-9007199254740991 max=9007199254740991 lt=true le=true eq=false toNat53=0 succ=-9007199254740990 pred=-9007199254740991",
+  "arg": "-100000000000000000000,100000000000000000000"},
+ {"which": "i53",
+  "result":
+  "add=-9007199254740991 sub=0 mul=9007199254740991 div=1 mod=0 neg=9007199254740991 min=-9007199254740991 max=-9007199254740991 lt=false le=true eq=true toNat53=0 succ=-9007199254740990 pred=-9007199254740991",
+  "arg": "-100000000000000000000,-100000000000000000000"},
+ {"which": "lease",
+  "result": "endsAt=1700000030000 liveAtStart=true liveAtEnd=false total=60003",
+  "arg": "1700000000000,30000"},
+ {"which": "lease",
+  "result": "endsAt=0 liveAtStart=false liveAtEnd=false total=3",
+  "arg": "0,0"},
+ {"which": "lease",
+  "result": "endsAt=5 liveAtStart=true liveAtEnd=false total=23",
+  "arg": "-5,10"},
+ {"which": "lease",
+  "result": "endsAt=9007199254740991 liveAtStart=false liveAtEnd=false total=5",
+  "arg": "9007199254740991,1"},
+ {"which": "lease",
+  "result": "endsAt=0 liveAtStart=true liveAtEnd=false total=9007199254740991",
+  "arg": "-9007199254740991,9007199254740991"},
+ {"which": "lease",
+  "result": "endsAt=9007199254740991 liveAtStart=true liveAtEnd=false total=23",
+  "arg": "9007199254740988,10"}]

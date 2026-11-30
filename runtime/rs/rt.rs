@@ -1319,3 +1319,77 @@ impl<K: Ord + Clone> Map<K, ()> {
         self
     }
 }
+
+// `Leanto.Nat53` and `Leanto.Int53` (Leanto/Bounded.lean): integers of
+// magnitude at most 2^53 - 1, as u64/i64, saturating at the bound as in Lean.
+
+/// The bound of `Nat53` and `Int53`: 2^53 - 1.
+pub const MAX53: u64 = 9007199254740991;
+const MAX53_I: i64 = MAX53 as i64;
+
+fn sat53(x: i64) -> i64 {
+    x.clamp(-MAX53_I, MAX53_I)
+}
+
+/// `Nat53.ofNat`: `n`, or the bound.
+pub fn n53_of_nat(n: &Nat) -> u64 {
+    n.to_u64().map_or(MAX53, |v| v.min(MAX53))
+}
+
+/// `Int53.ofInt`: `n`, clamped to ±the bound.
+pub fn i53_of_int(n: &Int) -> i64 {
+    match n.to_i64() {
+        Some(v) => sat53(v),
+        None if *n > 0i64 => MAX53_I,
+        None => -MAX53_I,
+    }
+}
+
+pub fn add_n53(a: u64, b: u64) -> u64 {
+    (a + b).min(MAX53)
+}
+
+/// Truncated at zero, as on `Nat`.
+pub fn sub_n53(a: u64, b: u64) -> u64 {
+    a.saturating_sub(b)
+}
+
+pub fn mul_n53(a: u64, b: u64) -> u64 {
+    a.checked_mul(b).map_or(MAX53, |p| p.min(MAX53))
+}
+
+/// By zero gives zero.
+pub fn div_n53(a: u64, b: u64) -> u64 {
+    a.checked_div(b).unwrap_or(0)
+}
+
+/// By zero gives `a`.
+pub fn mod_n53(a: u64, b: u64) -> u64 {
+    a.checked_rem(b).unwrap_or(a)
+}
+
+pub fn add_i53(a: i64, b: i64) -> i64 {
+    sat53(a + b)
+}
+
+pub fn sub_i53(a: i64, b: i64) -> i64 {
+    sat53(a - b)
+}
+
+pub fn mul_i53(a: i64, b: i64) -> i64 {
+    match a.checked_mul(b) {
+        Some(p) => sat53(p),
+        None if (a < 0) == (b < 0) => MAX53_I,
+        None => -MAX53_I,
+    }
+}
+
+/// Euclidean, as `Int`'s `/`; by zero gives zero.
+pub fn div_i53(a: i64, b: i64) -> i64 {
+    if b == 0 { 0 } else { sat53(a.div_euclid(b)) }
+}
+
+/// Euclidean (never negative), as `Int`'s `%`; by zero gives `a`.
+pub fn mod_i53(a: i64, b: i64) -> i64 {
+    if b == 0 { a } else { a.rem_euclid(b) }
+}

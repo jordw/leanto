@@ -3,6 +3,7 @@ import Leanto.Attr
 import Leanto.Impl
 import Leanto.IR
 import Leanto.Json
+import Leanto.Bounded
 import Leanto.Lower
 import Leanto.Check
 import Leanto.Specs

@@ -7,6 +7,7 @@ src/examples/paxos.rs
 src/examples/raft.rs
 src/examples/semver.rs
 src/examples/validators.rs
+src/fixtures/bounded.rs
 src/fixtures/cases.rs
 src/fixtures/classes.rs
 src/fixtures/collections.rs
@@ -34,6 +35,7 @@ src/init/data/string/defs.rs
 src/init/get_elem.rs
 src/init/prelude.rs
 src/init/util.rs
+src/leanto/bounded.rs
 src/leanto/impl_.rs
 src/lib.rs
 src/rt.rs

@@ -173,6 +173,7 @@ def padOf (ind : Nat) : String := String.join (List.replicate ind "    ")
 
 partial def ty : Ty → PM String
   | .nat | .int | .uint _ | .index => return "int"
+  | .bounded _ => return "int"
   | .bool => return "bool"
   | .string | .char => return "str"
   | .unit => return "None"
@@ -237,6 +238,8 @@ def binOps : List (String × String × Nat × Bool) := [
   ("list_append", "+", 11, false),
   ("nat_eq", "==", 6, true), ("string_eq", "==", 6, true), ("bool_eq", "==", 6, true),
   ("int_eq", "==", 6, true), ("enum_eq", "==", 6, true),
+  ("n53_eq", "==", 6, true), ("n53_lt", "<", 6, true), ("n53_le", "<=", 6, true),
+  ("i53_eq", "==", 6, true), ("i53_lt", "<", 6, true), ("i53_le", "<=", 6, true),
   ("nat_lt", "<", 6, true), ("nat_le", "<=", 6, true),
   -- a `Char` is a `str` of one code point; `str` compares by code points
   ("char_eq", "==", 6, true), ("char_lt", "<", 6, true), ("char_le", "<=", 6, true),
@@ -537,6 +540,24 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   -- typed functions, not `(h, *t)`: see `list_cons` in runtime/py
   | "list_cons", [h, t] => return (s!"{← rt "list_cons"}({← args [h, t]})", 16)
   | "array_push", [a, x] => return (s!"{← rt "array_push"}({← args [a, x]})", 16)
+  | "n53_add", [x, y] => return (s!"{← rt "add_n53"}({← args [x, y]})", 16)
+  | "n53_sub", [x, y] => return (s!"{← rt "sub_n53"}({← args [x, y]})", 16)
+  | "n53_mul", [x, y] => return (s!"{← rt "mul_n53"}({← args [x, y]})", 16)
+  | "n53_div", [x, y] => return (s!"{← rt "div_n53"}({← args [x, y]})", 16)
+  | "n53_mod", [x, y] => return (s!"{← rt "mod_n53"}({← args [x, y]})", 16)
+  | "i53_add", [x, y] => return (s!"{← rt "add_i53"}({← args [x, y]})", 16)
+  | "i53_sub", [x, y] => return (s!"{← rt "sub_i53"}({← args [x, y]})", 16)
+  | "i53_mul", [x, y] => return (s!"{← rt "mul_i53"}({← args [x, y]})", 16)
+  | "i53_div", [x, y] => return (s!"{← rt "div_i53"}({← args [x, y]})", 16)
+  | "i53_mod", [x, y] => return (s!"{← rt "mod_i53"}({← args [x, y]})", 16)
+  | "n53_lit", [.lit (.nat k)] | "i53_lit", [.lit (.nat k)] => return (toString k, 16)
+  | "n53_of_nat", [x] => return (s!"{← rt "n53"}({← args [x]})", 16)
+  | "i53_of_int", [x] | "i53_of_nat", [x] => return (s!"{← rt "i53"}({← args [x]})", 16)
+  | "n53_to_nat", [x] | "i53_to_int", [x] | "n53_to_i53", [x] => return (← expr x 16, 16)
+  | "i53_to_n53", [x] => return (s!"max({← args [x]}, 0)", 16)
+  | "n53_min", [x, y] | "i53_min", [x, y] => return (s!"min({← args [x, y]})", 16)
+  | "n53_max", [x, y] | "i53_max", [x, y] => return (s!"max({← args [x, y]})", 16)
+  | "i53_neg", [x] => return (s!"-{← expr x 13}", 13)
   | "stack_new", [] => return (s!"{← rt "stack_new"}()", 16)
   | "stack_push", [st, x] => return (s!"{← rt "stack_push"}({← args [st, x]})", 16)
   | "stack_top", [st] => return (s!"{← rt "stack_top"}({← args [st]})", 16)

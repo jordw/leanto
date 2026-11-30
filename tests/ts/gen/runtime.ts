@@ -451,6 +451,30 @@ export function mergeSort<A>(xs: readonly A[], le: (a: A, b: A) => boolean): rea
   return out;
 }
 
+/** `Leanto.Nat53` and `Leanto.Int53` (Leanto/Bounded.lean): plain numbers of
+ * magnitude at most 2^53 - 1, so every `number` operation below is exact or
+ * lands past the bound, where Lean saturates too. */
+const MAX53 = 9007199254740991;
+function sat53(x: number): number { return x > MAX53 ? MAX53 : x < -MAX53 ? -MAX53 : x + 0; }
+/** `Nat53.ofNat`: `n`, or the bound. */
+export function n53(n: bigint): number { return n > 9007199254740991n ? MAX53 : Number(n); }
+/** `Int53.ofInt`: `n`, clamped to ±the bound. */
+export function i53(n: bigint): number { return n > 9007199254740991n ? MAX53 : n < -9007199254740991n ? -MAX53 : Number(n); }
+export function addN53(a: number, b: number): number { return sat53(a + b); }
+/** Truncated at zero, as on `Nat`. */
+export function subN53(a: number, b: number): number { return a > b ? a - b : 0; }
+export function mulN53(a: number, b: number): number { return sat53(a * b); }
+export function divN53(a: number, b: number): number { return b === 0 ? 0 : Number(BigInt(a) / BigInt(b)); }
+export function modN53(a: number, b: number): number { return b === 0 ? a : a % b; }
+export function negI53(a: number): number { return 0 - a; }
+export function addI53(a: number, b: number): number { return sat53(a + b); }
+export function subI53(a: number, b: number): number { return sat53(a - b); }
+export function mulI53(a: number, b: number): number { return sat53(a * b); }
+/** Euclidean, as `Int`'s `/`. */
+export function divI53(a: number, b: number): number { return sat53(Number(intDiv(BigInt(a), BigInt(b)))); }
+/** Euclidean (never negative), as `Int`'s `%`. */
+export function modI53(a: number, b: number): number { return Number(intMod(BigInt(a), BigInt(b))); }
+
 /** The stacks of a recursive function turned into a loop (leanto's
  * Unrecurse pass). A stack is a local of one call that never escapes it, so it
  * is pushed and popped in place, in O(1). */
@@ -566,6 +590,24 @@ function decodeBig(j: unknown, path: string, what: string, signed: boolean): big
 export const natCodec: Codec<bigint> = {
   encode: (v) => v.toString(),
   decode: (j, path = "$") => decodeBig(j, path, "a Nat", false),
+};
+
+/** `Nat53`: a JSON number. */
+export const n53Codec: Codec<number> = {
+  encode: (v) => v,
+  decode: (j, path = "$") => {
+    if (typeof j !== "number" || !Number.isSafeInteger(j) || j < 0) fail(path, "a Nat53 (a whole number from 0 to 2^53 - 1)", j);
+    return j + 0;
+  },
+};
+
+/** `Int53`: a JSON number. */
+export const i53Codec: Codec<number> = {
+  encode: (v) => v,
+  decode: (j, path = "$") => {
+    if (typeof j !== "number" || !Number.isSafeInteger(j)) fail(path, "an Int53 (a whole number of magnitude below 2^53)", j);
+    return j + 0;
+  },
 };
 
 /** `Int`: a string of decimal digits with an optional `-` (never `"-0"`). */

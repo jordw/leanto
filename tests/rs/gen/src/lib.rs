@@ -27,6 +27,7 @@ pub mod examples {
     pub mod validators;
 }
 pub mod fixtures {
+    pub mod bounded;
     pub mod cases;
     pub mod classes;
     pub mod collections;
@@ -76,5 +77,6 @@ pub mod init {
     pub mod util;
 }
 pub mod leanto {
+    pub mod bounded;
     pub mod impl_;
 }
