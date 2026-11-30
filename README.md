@@ -128,10 +128,14 @@ pub fn subtotal(items: List<LineItem>) -> Nat {
 
 The generated code takes your language's ordinary values (interfaces,
 `Data` objects, dataclasses, records, structs), so calling it is just a
-function call. Prices here are `Nat`, Lean's unbounded natural numbers, so
-they become each language's big integers; for numbers that fit in a
-`number`, `Leanto.Nat53` generates plain `number`s, `long`s and `u64`s
-instead.
+function call. Each type also gets a JSON encoder and decoder that write
+exactly what Lean writes, so values can travel between services in
+different languages.
+
+Prices here are `Nat`, Lean's natural numbers, which never overflow, so
+they become each language's big integers. If your numbers always stay
+below 2⁵³, use `Leanto.Nat53` instead and get plain `number`s, `long`s
+and `u64`s.
 
 ## Why you might want this
 
@@ -156,16 +160,17 @@ instead.
 
 ## See it running
 
-[`demo/`](demo/) is a small website where every page runs code leanto
-generated, unchanged. You can preview a plan change in a **billing portal**,
-crash nodes in a **Raft cluster**, or watch users join a **feature-flag
-rollout**. Each page lists what has been proved about the code it runs.
-Build it with `demo/build` and open `.lake/site/index.html`.
+[The demo site](https://jordw.github.io/leanto/) runs code leanto
+generated, unchanged, in your browser. You can preview a plan change in a
+**billing portal**, crash nodes in a **Raft cluster**, or watch users join
+a **feature-flag rollout**. Each page lists what has been proved about the
+code it runs. Its source is in [`demo/`](demo/).
 
 ## Try it
 
-You need Docker. Everything else (Lean and all six languages with their
-checkers) runs in a container, so nothing else is installed on your machine.
+To try the examples, you need Docker. Everything else (Lean and all six
+languages with their checkers) runs in a container, so nothing else is
+installed on your machine.
 
 ```sh
 git clone https://github.com/jordw/leanto.git && cd leanto
@@ -184,7 +189,9 @@ to the app that uses it:
    dependency.
 2. Write your rules and proofs, and mark the types and functions your app
    needs with `@[leanto]`.
-3. Run `leanto gen` for each language your app uses, and commit the
+3. Run `leanto gen` for each language your app uses, through Lake or with
+   the standalone binary from a
+   [release](https://github.com/jordw/leanto/releases), and commit the
    generated code.
 4. In CI, regenerate and fail if anything changed, so the generated code
    never goes stale.
@@ -225,6 +232,10 @@ bugs, and four kinds of checks run on every change:
   and `Vector α n`. In TypeScript, Ruby and Python, `Option (Option α)`
   works, but your own generic functions and types can't be used with an
   `Option` as the type argument yet.
+- **Large maps built one insert at a time, outside Rust.** Lean's maps are
+  values, so in the garbage-collected languages each insert copies the
+  map. That's fine for hundreds of entries, slow for tens of thousands.
+  Rust updates in place.
 
 The full list, with workarounds, is in
 [docs/limitations.md](docs/limitations.md).
