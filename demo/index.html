@@ -1,9 +1,13 @@
-<title>leanto demos</title>
+<title>leanto</title>
 <style>
 /*COMMON*/
 .hero { display: grid; gap: 10px; padding-block: 12px 6px; }
 .hero h1 { font-size: 2rem; }
-.hero .lede { font-size: 15px; }
+.hero .lede { font-size: 15px; max-width: 72ch; }
+.hero h2 { font-size: 1.3rem; margin-top: 18px; }
+.example { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 16px; margin-top: 6px; }
+.example > div { display: grid; gap: 6px; align-content: start; min-width: 0; }
+.get { font-size: 14px; }
 .pipeline { font-family: var(--font-mono); font-size: 12.5px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
 .pipeline span { background: var(--soft); border: 0; border-radius: 0; padding: 2px 8px; color: var(--ink); }
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 28px 28px; }
@@ -23,8 +27,38 @@
   <!--NAV-->
   <section class="hero">
     <span class="label">leanto · Lean to TypeScript, Ruby, Python, Java, Go and Rust</span>
-    <h1>Logic written and proved in Lean, running in your browser</h1>
-    <p class="lede">Every page here runs TypeScript that leanto generated from a Lean file, unedited. The page only draws and takes your input; every decision, hash, parse and protocol step is generated code. The Lean also carries proofs of the properties listed on each page, and the same Lean generates Ruby, Python, Java, Go and Rust that CI checks give the same answers.</p>
+    <h1>Write the rules your app depends on once, in Lean. Prove they are right. Use them from your app's language.</h1>
+    <p class="lede"><a href="https://lean-lang.org">Lean</a> is a programming language that can also check proofs: you can write a billing rule, state that a refund never exceeds what was paid, and have Lean verify it for every possible input. leanto turns that Lean into ordinary, readable TypeScript, Ruby, Python, Java, Go or Rust that behaves exactly like the Lean. Your app calls it like any other function; nothing from Lean ships with it.</p>
+    <div class="example">
+      <div>
+        <span class="label">You write Lean</span>
+<pre>@[leanto] structure LineItem where
+  sku       : String
+  unitCents : Nat
+  qty       : Nat
+
+@[leanto] def subtotal (items : List LineItem) : Nat :=
+  items.foldl (fun acc i =&gt; acc + i.unitCents * i.qty) 0</pre>
+      </div>
+      <div>
+        <span class="label">leanto gen --to ts</span>
+<pre>export interface LineItem {
+  readonly sku: string;
+  readonly unitCents: bigint;
+  readonly qty: bigint;
+}
+
+export function subtotal(items: readonly LineItem[]): bigint {
+  return items.reduce((acc: bigint, i: LineItem): bigint =&gt;
+    acc + i.unitCents * i.qty, 0n);
+}</pre>
+      </div>
+    </div>
+    <p class="get"><a href="https://github.com/jordw/leanto">Source and docs on GitHub</a> · <a href="https://github.com/jordw/leanto/releases/latest">Download a release</a> (macOS and Linux) · Lean v4.36.0</p>
+  </section>
+  <section class="hero">
+    <h2>The demos</h2>
+    <p class="lede">Every page below runs TypeScript that leanto generated from a Lean file, unedited. The page only draws and takes your input; every decision, hash, parse and protocol step is generated code. The Lean also carries proofs of the properties listed on each page, and the same Lean generates Ruby, Python, Java, Go and Rust that CI checks give the same answers.</p>
     <div class="pipeline" aria-label="How it works"><span>Examples/*.lean</span>→<span>leanto gen --to ts</span>→<span>tests/ts/gen/Examples/*.ts</span>→<span>this page</span></div>
   </section>
 
