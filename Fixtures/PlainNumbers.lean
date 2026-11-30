@@ -1,7 +1,7 @@
 import Leanto
 import Std.Data.HashMap
 open Leanto
-/-! Only `Nat53`/`Int53`, strings and maps (rw's lease): the generated Rust
+/-! Only `Nat53`/`Int53`, strings and maps (a lease and a table of them): the generated Rust
 crate must have no bignum dependency at all. bin/test generates it on its own
 and checks its Cargo.toml and `cargo tree`. -/
 

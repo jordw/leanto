@@ -51,15 +51,6 @@ public final class Raft {
   /** Lean: `Examples.Raft.Cluster` */
   public record Cluster(List<Node> nodes, List<Packet> inflight, long seed, List<Boolean> side, BigInteger healAt, BigInteger steps, BigInteger delivered, BigInteger dropped, BigInteger duplicated, BigInteger crashes, BigInteger partitions, BigInteger requests, List<Pair<BigInteger, BigInteger>> elections, List<Entry> committed, boolean safe, boolean complete) {}
 
-  /** Lean: `Examples.Raft.Role.ctorIdx` */
-  public static BigInteger Role_ctorIdx(Role x) {
-    return switch (x) {
-      case follower -> BigInteger.ZERO;
-      case candidate -> BigInteger.ONE;
-      case leader -> BigInteger.TWO;
-    };
-  }
-
   /** Lean: `Examples.Raft.instInhabitedMsg.default` */
   public static Msg instInhabitedMsg_default() {
     return new Msg.RequestVote(BigInteger.ZERO, BigInteger.ZERO, BigInteger.ZERO);
@@ -152,11 +143,6 @@ public final class Raft {
   /** Lean: `Examples.Raft.instBEqRole` (Examples/Raft.lean:64) */
   public static Prelude.BEq<Role> instBEqRole() {
     return new Prelude.BEq<>((Role x, Role y) -> x == y);
-  }
-
-  /** Lean: `Examples.Raft.instBEqRole.beq` (Examples/Raft.lean:64) */
-  public static boolean instBEqRole_beq(Role x, Role y) {
-    return x == y;
   }
 
   /** Lean: `Examples.Raft.instInhabitedNode` (Examples/Raft.lean:85) */

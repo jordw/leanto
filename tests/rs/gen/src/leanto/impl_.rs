@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 use crate::rt::{self, Int, List, Nat};
+use crate::init::core::inst_b_eq_option_beq;
 use crate::init::prelude::inst_b_eq_of_decidable_eq;
 use crate::init::data::cast::nat_cast;
 use crate::init::data::char::basic::char_is_digit;
@@ -93,4 +94,14 @@ pub fn string_starts_with(s: String, pre: String) -> bool {
 /// Lean: `Leanto.Impl.stringEndsWith` (Leanto/Impl.lean:51)
 pub fn string_ends_with(s: String, suf: String) -> bool {
     list_is_prefix_of(inst_b_eq_of_decidable_eq(Arc::new(move |a: char, b: char| a == b)), rt::str_chars(&suf).reverse(), rt::str_chars(&s).reverse())
+}
+
+/// Lean: `Leanto.Impl.stringStartsWithChar` (Leanto/Impl.lean:54)
+pub fn string_starts_with_char(s: String, c: char) -> bool {
+    inst_b_eq_option_beq(inst_b_eq_of_decidable_eq(Arc::new(move |a: char, b: char| a == b)), rt::str_chars(&s).head(), Some(c))
+}
+
+/// Lean: `Leanto.Impl.stringEndsWithChar` (Leanto/Impl.lean:57)
+pub fn string_ends_with_char(s: String, c: char) -> bool {
+    inst_b_eq_option_beq(inst_b_eq_of_decidable_eq(Arc::new(move |a: char, b: char| a == b)), rt::str_chars(&s).last(), Some(c))
 }

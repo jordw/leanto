@@ -38,18 +38,6 @@ module Billing
 
     module_function
 
-    # Lean: `Billing.InvoiceStatus.ctorIdx`
-    def invoice_status_ctor_idx(x)
-      case x
-      when :open
-        0
-      when :paid
-        1
-      when :void
-        2
-      end
-    end
-
     # Lean: `Billing.instInhabitedCoupon.default`
     def inst_inhabited_coupon_default
       Coupon.new(code: "", kind: inst_inhabited_discount_kind_default(), duration: CouponDuration::Once.new)
@@ -156,11 +144,6 @@ module Billing
     # Lean: `Billing.instBEqInvoiceStatus` (Billing/Invoice.lean:84)
     def inst_b_eq_invoice_status
       Init::Prelude::BEq.new(beq: ->(x, y) { x == y })
-    end
-
-    # Lean: `Billing.instBEqInvoiceStatus.beq` (Billing/Invoice.lean:84)
-    def inst_b_eq_invoice_status_beq(x, y)
-      x == y
     end
 
     # Lean: `Billing.InvoiceStatus.name` (Billing/Invoice.lean:86)

@@ -76,21 +76,6 @@ export interface Cluster {
   readonly complete: boolean;
 }
 
-/** Lean: `Examples.Raft.Role.ctorIdx` */
-export function Role_ctorIdx(x: Role): bigint {
-  switch (x) {
-    case "follower": {
-      return 0n;
-    }
-    case "candidate": {
-      return 1n;
-    }
-    case "leader": {
-      return 2n;
-    }
-  }
-}
-
 /** Lean: `Examples.Raft.instInhabitedMsg.default` */
 export function instInhabitedMsg_default(): Msg {
   return { tag: "requestVote", term: 0n, lastIndex: 0n, lastTerm: 0n };
@@ -185,11 +170,6 @@ export function instInhabitedPacket(): Inhabited<Packet> {
 /** Lean: `Examples.Raft.instBEqRole` (Examples/Raft.lean:64) */
 export function instBEqRole(): BEq<Role> {
   return { beq: (x: Role, y: Role): boolean => x === y };
-}
-
-/** Lean: `Examples.Raft.instBEqRole.beq` (Examples/Raft.lean:64) */
-export function instBEqRole_beq(x: Role, y: Role): boolean {
-  return x === y;
 }
 
 /** Lean: `Examples.Raft.instInhabitedNode` (Examples/Raft.lean:85) */

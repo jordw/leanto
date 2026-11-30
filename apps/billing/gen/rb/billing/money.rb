@@ -14,26 +14,9 @@ module Billing
 
     module_function
 
-    # Lean: `Billing.Currency.ctorIdx`
-    def currency_ctor_idx(x)
-      case x
-      when :usd
-        0
-      when :eur
-        1
-      when :gbp
-        2
-      end
-    end
-
     # Lean: `Billing.instBEqCurrency` (Billing/Money.lean:20)
     def inst_b_eq_currency
       Init::Prelude::BEq.new(beq: ->(x, y) { x == y })
-    end
-
-    # Lean: `Billing.instBEqCurrency.beq` (Billing/Money.lean:20)
-    def inst_b_eq_currency_beq(x, y)
-      x == y
     end
 
     # Lean: `Billing.Currency.code` (Billing/Money.lean:22)

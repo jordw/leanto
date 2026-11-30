@@ -7,29 +7,9 @@ import { List_appendTR } from "../Init/Data/List/Basic.ts";
 
 export type Currency = "usd" | "eur" | "gbp";
 
-/** Lean: `Billing.Currency.ctorIdx` */
-export function Currency_ctorIdx(x: Currency): bigint {
-  switch (x) {
-    case "usd": {
-      return 0n;
-    }
-    case "eur": {
-      return 1n;
-    }
-    case "gbp": {
-      return 2n;
-    }
-  }
-}
-
 /** Lean: `Billing.instBEqCurrency` (Billing/Money.lean:20) */
 export function instBEqCurrency(): BEq<Currency> {
   return { beq: (x: Currency, y: Currency): boolean => x === y };
-}
-
-/** Lean: `Billing.instBEqCurrency.beq` (Billing/Money.lean:20) */
-export function instBEqCurrency_beq(x: Currency, y: Currency): boolean {
-  return x === y;
 }
 
 /** Lean: `Billing.Currency.code` (Billing/Money.lean:22) */

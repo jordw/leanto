@@ -133,17 +133,6 @@ class Cluster:
     complete: bool
 
 
-def role_ctor_idx(x: Role) -> int:
-    """Lean: `Examples.Raft.Role.ctorIdx`."""
-    match x:
-        case "follower":
-            return 0
-        case "candidate":
-            return 1
-        case "leader":
-            return 2
-
-
 def inst_inhabited_msg_default() -> Msg:
     """Lean: `Examples.Raft.instInhabitedMsg.default`."""
     return RequestVote(term=0, last_index=0, last_term=0)
@@ -223,11 +212,6 @@ def inst_inhabited_packet() -> Inhabited[Packet]:
 def inst_b_eq_role() -> BEq[Role]:
     """Lean: `Examples.Raft.instBEqRole` (Examples/Raft.lean:64)."""
     return BEq(beq=lambda x, y: x == y)
-
-
-def inst_b_eq_role_beq(x: Role, y: Role) -> bool:
-    """Lean: `Examples.Raft.instBEqRole.beq` (Examples/Raft.lean:64)."""
-    return x == y
 
 
 def inst_inhabited_node() -> Inhabited[Node]:

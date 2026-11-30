@@ -52,24 +52,6 @@ export type Event =
   | { readonly tag: "paymentFailed"; readonly invoice: bigint }
   | { readonly tag: "refund"; readonly invoice: bigint; readonly amount: bigint };
 
-/** Lean: `Billing.Status.ctorIdx` */
-export function Status_ctorIdx(x: Status): bigint {
-  switch (x) {
-    case "trialing": {
-      return 0n;
-    }
-    case "active": {
-      return 1n;
-    }
-    case "pastDue": {
-      return 2n;
-    }
-    case "canceled": {
-      return 3n;
-    }
-  }
-}
-
 /** Lean: `Billing.instInhabitedAccount.default` */
 export function instInhabitedAccount_default(): Account {
   return { id: "", currency: "usd", tax: instInhabitedTaxRate_default(), credit: 0n, sub: instInhabitedSubscription_default(), invoices: [], nextNumber: 0n, today: 0n };
@@ -78,11 +60,6 @@ export function instInhabitedAccount_default(): Account {
 /** Lean: `Billing.instInhabitedSubscription.default` */
 export function instInhabitedSubscription_default(): Subscription {
   return { plan: instInhabitedPlan_default(), seats: 0n, period: instInhabitedPeriod_default(), anchorDay: 0n, status: "trialing", cancelAtPeriodEnd: false, coupon: null, couponCycles: 0n, failedAttempts: 0n, retryOn: null };
-}
-
-/** Lean: `Billing.instBEqStatus.beq` (Billing/Account.lean:32) */
-export function instBEqStatus_beq(x: Status, y: Status): boolean {
-  return x === y;
 }
 
 /** Lean: `Billing.Status.name` (Billing/Account.lean:63) */

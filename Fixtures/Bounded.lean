@@ -3,7 +3,7 @@ import Std.Data.HashMap
 
 /-! `Leanto.Nat53` and `Leanto.Int53` (Leanto/Bounded.lean): the host's plain
 numbers. Every operation is replayed on edge values by `Fixtures.Cases`
-(`n53`, `i53`); `Lease` is the shape rw's lease has. -/
+(`n53`, `i53`); `Lease` is a typical use: a start time and a duration. -/
 
 open Leanto
 

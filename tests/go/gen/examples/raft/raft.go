@@ -157,20 +157,6 @@ type Cluster struct {
 	Complete   bool
 }
 
-// RoleCtorIdx is Lean's `Examples.Raft.Role.ctorIdx`.
-func RoleCtorIdx(x Role) rt.Nat {
-	switch x {
-	case RoleFollower:
-		return rt.NatOf(0)
-	case RoleCandidate:
-		return rt.NatOf(1)
-	case RoleLeader:
-		return rt.NatOf(2)
-	default:
-		panic(rt.ErrUnreachable)
-	}
-}
-
 // InstInhabitedMsgDefault is Lean's `Examples.Raft.instInhabitedMsg.default`.
 func InstInhabitedMsgDefault() Msg {
 	return MsgRequestVote{Term: rt.NatOf(0), LastIndex: rt.NatOf(0), LastTerm: rt.NatOf(0)}
@@ -263,11 +249,6 @@ func InstBEqRole() prelude.BEq[Role] {
 	return prelude.BEq[Role]{Beq: func(x Role, y Role) bool {
 		return x == y
 	}}
-}
-
-// InstBEqRoleBeq is Lean's `Examples.Raft.instBEqRole.beq` (Examples/Raft.lean:64).
-func InstBEqRoleBeq(x Role, y Role) bool {
-	return x == y
 }
 
 // InstInhabitedNode is Lean's `Examples.Raft.instInhabitedNode` (Examples/Raft.lean:85).

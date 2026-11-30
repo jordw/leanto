@@ -56,21 +56,6 @@ export interface Invoice {
   readonly refunded: bigint;
 }
 
-/** Lean: `Billing.InvoiceStatus.ctorIdx` */
-export function InvoiceStatus_ctorIdx(x: InvoiceStatus): bigint {
-  switch (x) {
-    case "open": {
-      return 0n;
-    }
-    case "paid": {
-      return 1n;
-    }
-    case "void": {
-      return 2n;
-    }
-  }
-}
-
 /** Lean: `Billing.instInhabitedCoupon.default` */
 export function instInhabitedCoupon_default(): Coupon {
   return { code: "", kind: instInhabitedDiscountKind_default(), duration: { tag: "once" } };
@@ -192,11 +177,6 @@ export function taxOf(r: TaxRate, taxable: bigint): bigint {
 /** Lean: `Billing.instBEqInvoiceStatus` (Billing/Invoice.lean:84) */
 export function instBEqInvoiceStatus(): BEq<InvoiceStatus> {
   return { beq: (x: InvoiceStatus, y: InvoiceStatus): boolean => x === y };
-}
-
-/** Lean: `Billing.instBEqInvoiceStatus.beq` (Billing/Invoice.lean:84) */
-export function instBEqInvoiceStatus_beq(x: InvoiceStatus, y: InvoiceStatus): boolean {
-  return x === y;
 }
 
 /** Lean: `Billing.InvoiceStatus.name` (Billing/Invoice.lean:86) */

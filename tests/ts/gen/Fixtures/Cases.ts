@@ -2,7 +2,7 @@
 import * as rt from "../runtime.ts";
 import { type Lease, Lease_endsAt, Lease_live, i53Ops, n53Ops, totalMs } from "../Fixtures/Bounded.ts";
 import { addDigits, alternate, describe, doubleAll, evens, isort, joinWith, maxList, sumList, triangle } from "../Fixtures/Deep.ts";
-import { stringEndsWith, stringIsInt, stringIsNat, stringStartsWith, stringToInt_, stringToNat_ } from "../Leanto/Impl.ts";
+import { stringEndsWith, stringEndsWithChar, stringIsInt, stringIsNat, stringStartsWith, stringStartsWithChar, stringToInt_, stringToNat_ } from "../Leanto/Impl.ts";
 import { type NatCast, Nat_cast } from "../Init/Data/Cast.ts";
 import { instNatCastInt } from "../Init/Data/Int/Basic.ts";
 import { Int_repr } from "../Init/Data/Int/Repr.ts";
@@ -16,32 +16,6 @@ export interface Result {
   readonly total: bigint;
   readonly due: bigint;
   readonly paid: boolean;
-}
-
-/** Lean: `Fixtures.Cases.Action.ctorIdx` */
-export function Action_ctorIdx(x: Action): bigint {
-  switch (x) {
-    case "stop": {
-      return 0n;
-    }
-    case "wake": {
-      return 1n;
-    }
-    case "move": {
-      return 2n;
-    }
-    case "close": {
-      return 3n;
-    }
-    case "pause": {
-      return 4n;
-    }
-  }
-}
-
-/** Lean: `Fixtures.Cases.instBEqAction.beq` (Fixtures/Cases.lean:27) */
-export function instBEqAction_beq(x: Action, y: Action): boolean {
-  return x === y;
 }
 
 /** Lean: `Fixtures.Cases.isClose` (Fixtures/Cases.lean:29) */
@@ -180,18 +154,17 @@ export function deep(which: string, n: bigint): string {
 
 /** Lean: `Fixtures.Cases.run` (Fixtures/Cases.lean:82) */
 export function run(which: string, arg: string): string {
-  const f = (n: bigint): string => String(n);
-  const f2 = (_x2: undefined): bigint => 0n;
+  const f = (_x: undefined): bigint => 0n;
+  const f2 = (n: bigint): string => String(n);
   const f3 = (_x5: readonly string[]): string => {
-    let y: boolean;
     const x7 = which === "startsWith";
-    let y2: boolean;
+    let y: boolean;
     if (x7) {
-      y2 = x7;
+      y = x7;
     } else {
-      y2 = which === "endsWith";
+      y = which === "endsWith";
     }
-    if (y2) {
+    if (y) {
       const x13 = rt.splitOn(arg, "|");
       if (x13.length === 0) {
         return "bad arg";
@@ -204,10 +177,31 @@ export function run(which: string, arg: string): string {
           const head2 = tail[0] as string;
           const tail2 = tail.slice(1);
           if (tail2.length === 0) {
-            if (x7) {
-              y = stringStartsWith(head, head2);
+            const c = rt.headD([...head2], " ");
+            const x19 = x7;
+            let y2: boolean;
+            if (x19) {
+              y2 = stringStartsWith(head, head2);
             } else {
-              y = stringEndsWith(head, head2);
+              y2 = stringEndsWith(head, head2);
+            }
+            let y3: boolean;
+            if (x19) {
+              y3 = stringStartsWithChar(head, c);
+            } else {
+              y3 = stringEndsWithChar(head, c);
+            }
+            let y4: string;
+            if (y2) {
+              y4 = "true";
+            } else {
+              y4 = "false";
+            }
+            const x27 = y4 + " char=";
+            if (y3) {
+              return x27 + "true";
+            } else {
+              return x27 + "false";
             }
           } else {
             return "bad arg";
@@ -215,7 +209,7 @@ export function run(which: string, arg: string): string {
         }
       }
     } else if (which === "toNat?") {
-      return showOpt(rt.optionMap(f, stringToNat_(arg)));
+      return showOpt(rt.optionMap(f2, stringToNat_(arg)));
     } else if (which === "toInt?") {
       return showOpt(rt.optionMap((a: bigint): string => Int_repr(a), stringToInt_(arg)));
     } else if (which === "isNat") {
@@ -231,128 +225,128 @@ export function run(which: string, arg: string): string {
         return "false";
       }
     } else {
-      const x46 = which === "n53";
-      let y3: boolean;
-      let y4: boolean;
-      if (x46) {
-        y4 = x46;
+      const x59 = which === "n53";
+      let y5: boolean;
+      let y6: boolean;
+      if (x59) {
+        y6 = x59;
       } else {
-        y4 = which === "i53";
+        y6 = which === "i53";
       }
-      if (y4) {
-        y3 = y4;
+      if (y6) {
+        y5 = y6;
       } else {
-        y3 = which === "lease";
+        y5 = which === "lease";
       }
-      if (y3) {
-        const x53 = rt.splitOn(arg, ",");
-        if (x53.length === 0) {
+      if (y5) {
+        const x66 = rt.splitOn(arg, ",");
+        if (x66.length === 0) {
           return "bad arg";
         } else {
-          const head3 = x53[0] as string;
-          const tail3 = x53.slice(1);
+          const head3 = x66[0] as string;
+          const tail3 = x66.slice(1);
           if (tail3.length === 0) {
             return "bad arg";
           } else {
             const head4 = tail3[0] as string;
             const tail4 = tail3.slice(1);
-            const jp = (y5: bigint): string => {
-              let y6: bigint;
-              const x57 = stringToNat_(head4);
-              if (x57 === null) {
-                y6 = 0n;
-              } else {
-                const val = x57;
-                y6 = val;
-              }
-              return n53Ops(rt.n53(y5), rt.n53(y6));
-            };
-            const jp2 = (y7: bigint): string => {
+            const jp = (y7: bigint): string => {
               let y8: bigint;
-              const x62 = stringToInt_(head4);
-              if (x62 === null) {
-                y8 = f2(undefined);
+              const x70 = stringToNat_(head4);
+              if (x70 === null) {
+                y8 = 0n;
               } else {
-                const val2 = x62;
-                y8 = val2;
+                const val = x70;
+                y8 = val;
               }
-              return i53Ops(rt.i53(y7), rt.i53(y8));
+              return n53Ops(rt.n53(y7), rt.n53(y8));
             };
-            let y9: bigint;
+            const jp2 = (y9: bigint): string => {
+              let y10: bigint;
+              const x75 = stringToInt_(head4);
+              if (x75 === null) {
+                y10 = f(undefined);
+              } else {
+                const val2 = x75;
+                y10 = val2;
+              }
+              return i53Ops(rt.i53(y9), rt.i53(y10));
+            };
+            let y11: bigint;
             if (tail4.length === 0) {
-              if (x46) {
-                const x68 = stringToNat_(head3);
-                if (x68 === null) {
+              if (x59) {
+                const x81 = stringToNat_(head3);
+                if (x81 === null) {
                   return jp(0n);
                 } else {
-                  const val3 = x68;
+                  const val3 = x81;
                   return jp(val3);
                 }
               } else if (which === "i53") {
-                const x73 = stringToInt_(head3);
-                if (x73 === null) {
-                  return jp2(f2(undefined));
+                const x86 = stringToInt_(head3);
+                if (x86 === null) {
+                  return jp2(f(undefined));
                 } else {
-                  const val4 = x73;
+                  const val4 = x86;
                   return jp2(val4);
                 }
               } else {
-                const x76 = stringToInt_(head3);
-                if (x76 === null) {
-                  y9 = 0n;
+                const x89 = stringToInt_(head3);
+                if (x89 === null) {
+                  y11 = 0n;
                 } else {
-                  const val5 = x76;
-                  y9 = val5;
+                  const val5 = x89;
+                  y11 = val5;
                 }
               }
             } else {
               return "bad arg";
             }
-            const x80 = rt.i53(y9);
-            let y10: bigint;
-            const x81 = stringToNat_(head4);
-            if (x81 === null) {
-              y10 = 0n;
+            const x93 = rt.i53(y11);
+            let y12: bigint;
+            const x94 = stringToNat_(head4);
+            if (x94 === null) {
+              y12 = 0n;
             } else {
-              const val6 = x81;
-              y10 = val6;
+              const val6 = x94;
+              y12 = val6;
             }
-            const x83 = rt.n53(y10);
-            const l: Lease = { leaseFrom: x80, leaseMs: x83 };
-            const x85 = Lease_endsAt(l);
-            let y11: string;
-            if (Lease_live(l, x80)) {
-              y11 = "true";
+            const x96 = rt.n53(y12);
+            const l: Lease = { leaseFrom: x93, leaseMs: x96 };
+            const x98 = Lease_endsAt(l);
+            let y13: string;
+            if (Lease_live(l, x93)) {
+              y13 = "true";
             } else {
-              y11 = "false";
+              y13 = "false";
             }
-            let y12: string;
-            if (Lease_live(l, x85)) {
-              y12 = "true";
+            let y14: string;
+            if (Lease_live(l, x98)) {
+              y14 = "true";
             } else {
-              y12 = "false";
+              y14 = "false";
             }
-            const x105: ReadonlyMap<string, number> = rt.mapEmpty();
-            return "endsAt=" + Int_repr(BigInt(x85)) + " liveAtStart=" + y11 + " liveAtEnd=" + y12 + " total=" + String(BigInt(totalMs(rt.mapInsert(rt.mapInsert(x105, "a", x83), "b", 3), ["a", ...["b", ...["c", ...["a", ...tail4]]]])));
+            const x118: ReadonlyMap<string, number> = rt.mapEmpty();
+            return "endsAt=" + Int_repr(BigInt(x98)) + " liveAtStart=" + y13 + " liveAtEnd=" + y14 + " total=" + String(BigInt(totalMs(rt.mapInsert(rt.mapInsert(x118, "a", x96), "b", 3), ["a", ...["b", ...["c", ...["a", ...tail4]]]])));
           }
         }
       } else if (which === "enumEq") {
-        const x125 = rt.splitOn(arg, ",");
-        if (x125.length === 0) {
+        const x138 = rt.splitOn(arg, ",");
+        if (x138.length === 0) {
           return "bad arg";
         } else {
-          const tail5 = x125.slice(1);
+          const tail5 = x138.slice(1);
           if (tail5.length === 0) {
             return "bad arg";
           } else {
             const tail6 = tail5.slice(1);
             if (tail6.length === 0) {
-              const x129 = x125.map((s: string): Action | null => action_(s));
-              if (x129.length === 0) {
+              const x142 = x138.map((s: string): Action | null => action_(s));
+              if (x142.length === 0) {
                 return "bad arg";
               } else {
-                const head7 = x129[0] as Action | null;
-                const tail7 = x129.slice(1);
+                const head7 = x142[0] as Action | null;
+                const tail7 = x142.slice(1);
                 if (head7 === null) {
                   return "bad arg";
                 } else {
@@ -367,23 +361,23 @@ export function run(which: string, arg: string): string {
                     } else {
                       const val8 = head8;
                       if (tail8.length === 0) {
-                        let y13: string;
+                        let y15: string;
                         if (isClose(val7)) {
-                          y13 = "true";
+                          y15 = "true";
                         } else {
-                          y13 = "false";
+                          y15 = "false";
                         }
-                        let y14: string;
+                        let y16: string;
                         if (differ(val7, val8)) {
-                          y14 = "true";
+                          y16 = "true";
                         } else {
-                          y14 = "false";
+                          y16 = "false";
                         }
-                        const x146 = "isClose=" + y13 + " differ=" + y14 + " same=";
+                        const x159 = "isClose=" + y15 + " differ=" + y16 + " same=";
                         if (same(val7, val8)) {
-                          return x146 + "true";
+                          return x159 + "true";
                         } else {
-                          return x146 + "false";
+                          return x159 + "false";
                         }
                       } else {
                         return "bad arg";
@@ -398,12 +392,12 @@ export function run(which: string, arg: string): string {
           }
         }
       } else if (which === "joinPoints") {
-        const x158 = rt.splitOn(arg, ",");
-        if (x158.length === 0) {
+        const x171 = rt.splitOn(arg, ",");
+        if (x171.length === 0) {
           return "bad arg";
         } else {
-          const head9 = x158[0] as string;
-          const tail9 = x158.slice(1);
+          const head9 = x171[0] as string;
+          const tail9 = x171.slice(1);
           if (tail9.length === 0) {
             return "bad arg";
           } else {
@@ -420,38 +414,38 @@ export function run(which: string, arg: string): string {
                 const head12 = tail11[0] as string;
                 const tail12 = tail11.slice(1);
                 if (tail12.length === 0) {
-                  let y15: Mode;
+                  let y17: Mode;
                   if (head10 === "a") {
-                    y15 = "a";
+                    y17 = "a";
                   } else {
-                    y15 = "b";
+                    y17 = "b";
                   }
-                  let y16: bigint;
-                  const x169 = stringToInt_(head11);
-                  if (x169 === null) {
-                    y16 = 0n;
+                  let y18: bigint;
+                  const x182 = stringToInt_(head11);
+                  if (x182 === null) {
+                    y18 = 0n;
                   } else {
-                    const val9 = x169;
-                    y16 = val9;
+                    const val9 = x182;
+                    y18 = val9;
                   }
-                  let y17: bigint;
-                  const x172 = stringToNat_(head12);
-                  if (x172 === null) {
-                    y17 = 0n;
+                  let y19: bigint;
+                  const x185 = stringToNat_(head12);
+                  if (x185 === null) {
+                    y19 = 0n;
                   } else {
-                    const val10 = x172;
-                    y17 = val10;
+                    const val10 = x185;
+                    y19 = val10;
                   }
-                  const x174 = joinPoints(stringToNat_(head9), y15, y16, y17);
-                  const fst = x174[0];
-                  const snd = x174[1];
-                  let y18: string;
+                  const x187 = joinPoints(stringToNat_(head9), y17, y18, y19);
+                  const fst = x187[0];
+                  const snd = x187[1];
+                  let y20: string;
                   if (fst.paid) {
-                    y18 = "true";
+                    y20 = "true";
                   } else {
-                    y18 = "false";
+                    y20 = "false";
                   }
-                  return "d=" + Int_repr(fst.d) + " total=" + Int_repr(fst.total) + " due=" + String(fst.due) + " paid=" + y18 + " credit=" + String(snd);
+                  return "d=" + Int_repr(fst.d) + " total=" + Int_repr(fst.total) + " due=" + String(fst.due) + " paid=" + y20 + " credit=" + String(snd);
                 } else {
                   return "bad arg";
                 }
@@ -463,40 +457,35 @@ export function run(which: string, arg: string): string {
         return "unknown";
       }
     }
-    if (y) {
-      return "true";
-    } else {
-      return "false";
-    }
   };
-  const x204 = rt.splitOn(which, ".");
-  if (x204.length === 0) {
-    return f3(x204);
+  const x215 = rt.splitOn(which, ".");
+  if (x215.length === 0) {
+    return f3(x215);
   } else {
-    const head13 = x204[0] as string;
-    const tail13 = x204.slice(1);
-    let y19: readonly string[];
+    const head13 = x215[0] as string;
+    const tail13 = x215.slice(1);
+    let y21: readonly string[];
     if (head13 === "deep") {
       if (tail13.length === 0) {
-        y19 = ["deep", ...tail13];
+        y21 = ["deep", ...tail13];
       } else {
         const head14 = tail13[0] as string;
         const tail14 = tail13.slice(1);
         if (tail14.length === 0) {
-          const x209 = stringToNat_(arg);
-          if (x209 === null) {
+          const x220 = stringToNat_(arg);
+          if (x220 === null) {
             return deep(head14, 0n);
           } else {
-            const val11 = x209;
+            const val11 = x220;
             return deep(head14, val11);
           }
         } else {
-          y19 = ["deep", ...tail13];
+          y21 = ["deep", ...tail13];
         }
       }
     } else {
-      return f3(x204);
+      return f3(x215);
     }
-    return f3(y19);
+    return f3(y21);
   }
 }

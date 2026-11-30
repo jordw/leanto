@@ -4443,35 +4443,6 @@
   "fns":
   [{"typeParams": [],
     "source": null,
-    "ret": "nat",
-    "params":
-    [{"ty": {"name": "Examples.Raft.Role", "k": "named", "args": []},
-      "name": "x"}],
-    "name": "Examples.Raft.Role.ctorIdx",
-    "exported": false,
-    "body":
-    [{"ty": {"name": "Examples.Raft.Role", "k": "named", "args": []},
-      "scrut": {"name": "x", "k": "var"},
-      "k": "match",
-      "default": null,
-      "arms":
-      [{"ctor": "follower",
-        "body":
-        [{"value": {"lit": {"value": "0", "k": "nat"}, "k": "lit"},
-          "k": "return"}],
-        "binds": {}},
-       {"ctor": "candidate",
-        "body":
-        [{"value": {"lit": {"value": "1", "k": "nat"}, "k": "lit"},
-          "k": "return"}],
-        "binds": {}},
-       {"ctor": "leader",
-        "body":
-        [{"value": {"lit": {"value": "2", "k": "nat"}, "k": "lit"},
-          "k": "return"}],
-        "binds": {}}]}]},
-   {"typeParams": [],
-    "source": null,
     "ret": {"name": "Examples.Raft.Msg", "k": "named", "args": []},
     "params": [],
     "name": "Examples.Raft.instInhabitedMsg.default",
@@ -4835,22 +4806,6 @@
             "k": "prim",
             "args": [{"name": "x", "k": "var"}, {"name": "y", "k": "var"}]},
            "k": "return"}]}}},
-      "k": "return"}]},
-   {"typeParams": [],
-    "source": {"line": 64, "file": "Examples/Raft.lean", "col": 12},
-    "ret": "bool",
-    "params":
-    [{"ty": {"name": "Examples.Raft.Role", "k": "named", "args": []},
-      "name": "x"},
-     {"ty": {"name": "Examples.Raft.Role", "k": "named", "args": []},
-      "name": "y"}],
-    "name": "Examples.Raft.instBEqRole.beq",
-    "exported": false,
-    "body":
-    [{"value":
-      {"op": "enum_eq",
-       "k": "prim",
-       "args": [{"name": "x", "k": "var"}, {"name": "y", "k": "var"}]},
       "k": "return"}]},
    {"typeParams": [],
     "source": {"line": 85, "file": "Examples/Raft.lean", "col": 12},
@@ -13369,61 +13324,6 @@
   "module": "Fixtures.Cases",
   "fns":
   [{"typeParams": [],
-    "source": null,
-    "ret": "nat",
-    "params":
-    [{"ty": {"name": "Fixtures.Cases.Action", "k": "named", "args": []},
-      "name": "x"}],
-    "name": "Fixtures.Cases.Action.ctorIdx",
-    "exported": false,
-    "body":
-    [{"ty": {"name": "Fixtures.Cases.Action", "k": "named", "args": []},
-      "scrut": {"name": "x", "k": "var"},
-      "k": "match",
-      "default": null,
-      "arms":
-      [{"ctor": "stop",
-        "body":
-        [{"value": {"lit": {"value": "0", "k": "nat"}, "k": "lit"},
-          "k": "return"}],
-        "binds": {}},
-       {"ctor": "wake",
-        "body":
-        [{"value": {"lit": {"value": "1", "k": "nat"}, "k": "lit"},
-          "k": "return"}],
-        "binds": {}},
-       {"ctor": "move",
-        "body":
-        [{"value": {"lit": {"value": "2", "k": "nat"}, "k": "lit"},
-          "k": "return"}],
-        "binds": {}},
-       {"ctor": "close",
-        "body":
-        [{"value": {"lit": {"value": "3", "k": "nat"}, "k": "lit"},
-          "k": "return"}],
-        "binds": {}},
-       {"ctor": "pause",
-        "body":
-        [{"value": {"lit": {"value": "4", "k": "nat"}, "k": "lit"},
-          "k": "return"}],
-        "binds": {}}]}]},
-   {"typeParams": [],
-    "source": {"line": 27, "file": "Fixtures/Cases.lean", "col": 25},
-    "ret": "bool",
-    "params":
-    [{"ty": {"name": "Fixtures.Cases.Action", "k": "named", "args": []},
-      "name": "x"},
-     {"ty": {"name": "Fixtures.Cases.Action", "k": "named", "args": []},
-      "name": "y"}],
-    "name": "Fixtures.Cases.instBEqAction.beq",
-    "exported": false,
-    "body":
-    [{"value":
-      {"op": "enum_eq",
-       "k": "prim",
-       "args": [{"name": "x", "k": "var"}, {"name": "y", "k": "var"}]},
-      "k": "return"}]},
-   {"typeParams": [],
     "source": {"line": 29, "file": "Fixtures/Cases.lean", "col": 1},
     "ret": "bool",
     "params":
@@ -14161,19 +14061,8 @@
     "exported": true,
     "body":
     [{"value":
-      {"ret": "string",
-       "params": [{"ty": "nat", "name": "n"}],
-       "k": "lambda",
-       "body":
-       [{"value":
-         {"op": "nat_repr", "k": "prim", "args": [{"name": "n", "k": "var"}]},
-         "k": "return"}]},
-      "ty": {"ret": "string", "k": "fn", "args": ["nat"]},
-      "name": "f",
-      "k": "let"},
-     {"value":
       {"ret": "int",
-       "params": [{"ty": "unit", "name": "x2"}],
+       "params": [{"ty": "unit", "name": "x"}],
        "k": "lambda",
        "body":
        [{"value":
@@ -14182,6 +14071,17 @@
           "args": [{"lit": {"value": "0", "k": "nat"}, "k": "lit"}]},
          "k": "return"}]},
       "ty": {"ret": "int", "k": "fn", "args": ["unit"]},
+      "name": "f",
+      "k": "let"},
+     {"value":
+      {"ret": "string",
+       "params": [{"ty": "nat", "name": "n"}],
+       "k": "lambda",
+       "body":
+       [{"value":
+         {"op": "nat_repr", "k": "prim", "args": [{"name": "n", "k": "var"}]},
+         "k": "return"}]},
+      "ty": {"ret": "string", "k": "fn", "args": ["nat"]},
       "name": "f2",
       "k": "let"},
      {"value":
@@ -14189,8 +14089,7 @@
        "params": [{"ty": {"of": "string", "k": "list"}, "name": "x5"}],
        "k": "lambda",
        "body":
-       [{"ty": "bool", "name": "y", "k": "declare"},
-        {"value":
+       [{"value":
          {"op": "string_eq",
           "k": "prim",
           "args":
@@ -14199,13 +14098,13 @@
          "ty": "bool",
          "name": "x7",
          "k": "let"},
-        {"ty": "bool", "name": "y2", "k": "declare"},
+        {"ty": "bool", "name": "y", "k": "declare"},
         {"then":
-         [{"targets": {"y2": {"name": "x7", "k": "var"}}, "k": "assign"}],
+         [{"targets": {"y": {"name": "x7", "k": "var"}}, "k": "assign"}],
          "k": "if",
          "else":
          [{"targets":
-           {"y2":
+           {"y":
             {"op": "string_eq",
              "k": "prim",
              "args":
@@ -14255,9 +14154,25 @@
                    "arms":
                    [{"ctor": "nil",
                      "body":
-                     [{"then":
+                     [{"value":
+                       {"op": "list_head_d",
+                        "k": "prim",
+                        "args":
+                        [{"op": "string_to_list",
+                          "k": "prim",
+                          "args": [{"name": "head2", "k": "var"}]},
+                         {"lit": {"value": 32, "k": "char"}, "k": "lit"}]},
+                       "ty": "char",
+                       "name": "c",
+                       "k": "let"},
+                      {"value": {"name": "x7", "k": "var"},
+                       "ty": "bool",
+                       "name": "x19",
+                       "k": "let"},
+                      {"ty": "bool", "name": "y2", "k": "declare"},
+                      {"then":
                        [{"targets":
-                         {"y":
+                         {"y2":
                           {"k": "call",
                            "fn": "Leanto.Impl.stringStartsWith",
                            "args":
@@ -14267,14 +14182,76 @@
                        "k": "if",
                        "else":
                        [{"targets":
-                         {"y":
+                         {"y2":
                           {"k": "call",
                            "fn": "Leanto.Impl.stringEndsWith",
                            "args":
                            [{"name": "head", "k": "var"},
                             {"name": "head2", "k": "var"}]}},
                          "k": "assign"}],
-                       "cond": {"name": "x7", "k": "var"}}],
+                       "cond": {"name": "x19", "k": "var"}},
+                      {"ty": "bool", "name": "y3", "k": "declare"},
+                      {"then":
+                       [{"targets":
+                         {"y3":
+                          {"k": "call",
+                           "fn": "Leanto.Impl.stringStartsWithChar",
+                           "args":
+                           [{"name": "head", "k": "var"},
+                            {"name": "c", "k": "var"}]}},
+                         "k": "assign"}],
+                       "k": "if",
+                       "else":
+                       [{"targets":
+                         {"y3":
+                          {"k": "call",
+                           "fn": "Leanto.Impl.stringEndsWithChar",
+                           "args":
+                           [{"name": "head", "k": "var"},
+                            {"name": "c", "k": "var"}]}},
+                         "k": "assign"}],
+                       "cond": {"name": "x19", "k": "var"}},
+                      {"ty": "string", "name": "y4", "k": "declare"},
+                      {"then":
+                       [{"targets":
+                         {"y4":
+                          {"lit": {"value": "true", "k": "str"}, "k": "lit"}},
+                         "k": "assign"}],
+                       "k": "if",
+                       "else":
+                       [{"targets":
+                         {"y4":
+                          {"lit": {"value": "false", "k": "str"}, "k": "lit"}},
+                         "k": "assign"}],
+                       "cond": {"name": "y2", "k": "var"}},
+                      {"value":
+                       {"op": "string_append",
+                        "k": "prim",
+                        "args":
+                        [{"name": "y4", "k": "var"},
+                         {"lit": {"value": " char=", "k": "str"}, "k": "lit"}]},
+                       "ty": "string",
+                       "name": "x27",
+                       "k": "let"},
+                      {"then":
+                       [{"value":
+                         {"op": "string_append",
+                          "k": "prim",
+                          "args":
+                          [{"name": "x27", "k": "var"},
+                           {"lit": {"value": "true", "k": "str"}, "k": "lit"}]},
+                         "k": "return"}],
+                       "k": "if",
+                       "else":
+                       [{"value":
+                         {"op": "string_append",
+                          "k": "prim",
+                          "args":
+                          [{"name": "x27", "k": "var"},
+                           {"lit": {"value": "false", "k": "str"},
+                            "k": "lit"}]},
+                         "k": "return"}],
+                       "cond": {"name": "y3", "k": "var"}}],
                      "binds": {}},
                     {"ctor": "cons",
                      "body":
@@ -14294,7 +14271,7 @@
               [{"op": "option_map",
                 "k": "prim",
                 "args":
-                [{"name": "f", "k": "var"},
+                [{"name": "f2", "k": "var"},
                  {"k": "call",
                   "fn": "Leanto.Impl.stringToNat?",
                   "args": [{"name": "arg", "k": "var"}]}]}]},
@@ -14361,38 +14338,38 @@
                     [{"name": "which", "k": "var"},
                      {"lit": {"value": "n53", "k": "str"}, "k": "lit"}]},
                    "ty": "bool",
-                   "name": "x46",
+                   "name": "x59",
                    "k": "let"},
-                  {"ty": "bool", "name": "y3", "k": "declare"},
-                  {"ty": "bool", "name": "y4", "k": "declare"},
+                  {"ty": "bool", "name": "y5", "k": "declare"},
+                  {"ty": "bool", "name": "y6", "k": "declare"},
                   {"then":
-                   [{"targets": {"y4": {"name": "x46", "k": "var"}},
+                   [{"targets": {"y6": {"name": "x59", "k": "var"}},
                      "k": "assign"}],
                    "k": "if",
                    "else":
                    [{"targets":
-                     {"y4":
+                     {"y6":
                       {"op": "string_eq",
                        "k": "prim",
                        "args":
                        [{"name": "which", "k": "var"},
                         {"lit": {"value": "i53", "k": "str"}, "k": "lit"}]}},
                      "k": "assign"}],
-                   "cond": {"name": "x46", "k": "var"}},
+                   "cond": {"name": "x59", "k": "var"}},
                   {"then":
-                   [{"targets": {"y3": {"name": "y4", "k": "var"}},
+                   [{"targets": {"y5": {"name": "y6", "k": "var"}},
                      "k": "assign"}],
                    "k": "if",
                    "else":
                    [{"targets":
-                     {"y3":
+                     {"y5":
                       {"op": "string_eq",
                        "k": "prim",
                        "args":
                        [{"name": "which", "k": "var"},
                         {"lit": {"value": "lease", "k": "str"}, "k": "lit"}]}},
                      "k": "assign"}],
-                   "cond": {"name": "y4", "k": "var"}},
+                   "cond": {"name": "y6", "k": "var"}},
                   {"then":
                    [{"value":
                      {"op": "string_split_on",
@@ -14401,10 +14378,10 @@
                       [{"name": "arg", "k": "var"},
                        {"lit": {"value": ",", "k": "str"}, "k": "lit"}]},
                      "ty": {"of": "string", "k": "list"},
-                     "name": "x53",
+                     "name": "x66",
                      "k": "let"},
                     {"ty": {"of": "string", "k": "list"},
-                     "scrut": {"name": "x53", "k": "var"},
+                     "scrut": {"name": "x66", "k": "var"},
                      "k": "match",
                      "default": null,
                      "arms":
@@ -14432,26 +14409,26 @@
                            "body":
                            [{"value":
                              {"ret": "string",
-                              "params": [{"ty": "nat", "name": "y5"}],
+                              "params": [{"ty": "nat", "name": "y7"}],
                               "k": "lambda",
                               "body":
-                              [{"ty": "nat", "name": "y6", "k": "declare"},
+                              [{"ty": "nat", "name": "y8", "k": "declare"},
                                {"value":
                                 {"k": "call",
                                  "fn": "Leanto.Impl.stringToNat?",
                                  "args": [{"name": "head4", "k": "var"}]},
                                 "ty": {"of": "nat", "k": "option"},
-                                "name": "x57",
+                                "name": "x70",
                                 "k": "let"},
                                {"ty": {"of": "nat", "k": "option"},
-                                "scrut": {"name": "x57", "k": "var"},
+                                "scrut": {"name": "x70", "k": "var"},
                                 "k": "match",
                                 "default": null,
                                 "arms":
                                 [{"ctor": "none",
                                   "body":
                                   [{"targets":
-                                    {"y6":
+                                    {"y8":
                                      {"lit": {"value": "0", "k": "nat"},
                                       "k": "lit"}},
                                     "k": "assign"}],
@@ -14459,7 +14436,7 @@
                                  {"ctor": "some",
                                   "body":
                                   [{"targets":
-                                    {"y6": {"name": "val", "k": "var"}},
+                                    {"y8": {"name": "val", "k": "var"}},
                                     "k": "assign"}],
                                   "binds": {"val": "val"}}]},
                                {"value":
@@ -14468,10 +14445,10 @@
                                  "args":
                                  [{"op": "n53_of_nat",
                                    "k": "prim",
-                                   "args": [{"name": "y5", "k": "var"}]},
+                                   "args": [{"name": "y7", "k": "var"}]},
                                   {"op": "n53_of_nat",
                                    "k": "prim",
-                                   "args": [{"name": "y6", "k": "var"}]}]},
+                                   "args": [{"name": "y8", "k": "var"}]}]},
                                 "k": "return"}]},
                              "ty":
                              {"ret": "string", "k": "fn", "args": ["nat"]},
@@ -14479,28 +14456,28 @@
                              "k": "let"},
                             {"value":
                              {"ret": "string",
-                              "params": [{"ty": "int", "name": "y7"}],
+                              "params": [{"ty": "int", "name": "y9"}],
                               "k": "lambda",
                               "body":
-                              [{"ty": "int", "name": "y8", "k": "declare"},
+                              [{"ty": "int", "name": "y10", "k": "declare"},
                                {"value":
                                 {"k": "call",
                                  "fn": "Leanto.Impl.stringToInt?",
                                  "args": [{"name": "head4", "k": "var"}]},
                                 "ty": {"of": "int", "k": "option"},
-                                "name": "x62",
+                                "name": "x75",
                                 "k": "let"},
                                {"ty": {"of": "int", "k": "option"},
-                                "scrut": {"name": "x62", "k": "var"},
+                                "scrut": {"name": "x75", "k": "var"},
                                 "k": "match",
                                 "default": null,
                                 "arms":
                                 [{"ctor": "none",
                                   "body":
                                   [{"targets":
-                                    {"y8":
+                                    {"y10":
                                      {"k": "apply",
-                                      "fn": {"name": "f2", "k": "var"},
+                                      "fn": {"name": "f", "k": "var"},
                                       "args":
                                       [{"lit": {"k": "unit"}, "k": "lit"}]}},
                                     "k": "assign"}],
@@ -14508,7 +14485,7 @@
                                  {"ctor": "some",
                                   "body":
                                   [{"targets":
-                                    {"y8": {"name": "val2", "k": "var"}},
+                                    {"y10": {"name": "val2", "k": "var"}},
                                     "k": "assign"}],
                                   "binds": {"val": "val2"}}]},
                                {"value":
@@ -14517,16 +14494,16 @@
                                  "args":
                                  [{"op": "i53_of_int",
                                    "k": "prim",
-                                   "args": [{"name": "y7", "k": "var"}]},
+                                   "args": [{"name": "y9", "k": "var"}]},
                                   {"op": "i53_of_int",
                                    "k": "prim",
-                                   "args": [{"name": "y8", "k": "var"}]}]},
+                                   "args": [{"name": "y10", "k": "var"}]}]},
                                 "k": "return"}]},
                              "ty":
                              {"ret": "string", "k": "fn", "args": ["int"]},
                              "name": "jp2",
                              "k": "let"},
-                            {"ty": "int", "name": "y9", "k": "declare"},
+                            {"ty": "int", "name": "y11", "k": "declare"},
                             {"ty": {"of": "string", "k": "list"},
                              "scrut": {"name": "tail4", "k": "var"},
                              "k": "match",
@@ -14540,10 +14517,10 @@
                                     "fn": "Leanto.Impl.stringToNat?",
                                     "args": [{"name": "head3", "k": "var"}]},
                                    "ty": {"of": "nat", "k": "option"},
-                                   "name": "x68",
+                                   "name": "x81",
                                    "k": "let"},
                                   {"ty": {"of": "nat", "k": "option"},
-                                   "scrut": {"name": "x68", "k": "var"},
+                                   "scrut": {"name": "x81", "k": "var"},
                                    "k": "match",
                                    "default": null,
                                    "arms":
@@ -14573,10 +14550,10 @@
                                       "fn": "Leanto.Impl.stringToInt?",
                                       "args": [{"name": "head3", "k": "var"}]},
                                      "ty": {"of": "int", "k": "option"},
-                                     "name": "x73",
+                                     "name": "x86",
                                      "k": "let"},
                                     {"ty": {"of": "int", "k": "option"},
-                                     "scrut": {"name": "x73", "k": "var"},
+                                     "scrut": {"name": "x86", "k": "var"},
                                      "k": "match",
                                      "default": null,
                                      "arms":
@@ -14587,7 +14564,7 @@
                                           "fn": {"name": "jp2", "k": "var"},
                                           "args":
                                           [{"k": "apply",
-                                            "fn": {"name": "f2", "k": "var"},
+                                            "fn": {"name": "f", "k": "var"},
                                             "args":
                                             [{"lit": {"k": "unit"},
                                               "k": "lit"}]}]},
@@ -14609,17 +14586,17 @@
                                       "fn": "Leanto.Impl.stringToInt?",
                                       "args": [{"name": "head3", "k": "var"}]},
                                      "ty": {"of": "int", "k": "option"},
-                                     "name": "x76",
+                                     "name": "x89",
                                      "k": "let"},
                                     {"ty": {"of": "int", "k": "option"},
-                                     "scrut": {"name": "x76", "k": "var"},
+                                     "scrut": {"name": "x89", "k": "var"},
                                      "k": "match",
                                      "default": null,
                                      "arms":
                                      [{"ctor": "none",
                                        "body":
                                        [{"targets":
-                                         {"y9":
+                                         {"y11":
                                           {"op": "int_of_nat",
                                            "k": "prim",
                                            "args":
@@ -14630,7 +14607,7 @@
                                       {"ctor": "some",
                                        "body":
                                        [{"targets":
-                                         {"y9": {"name": "val5", "k": "var"}},
+                                         {"y11": {"name": "val5", "k": "var"}},
                                          "k": "assign"}],
                                        "binds": {"val": "val5"}}]}],
                                    "cond":
@@ -14640,7 +14617,7 @@
                                     [{"name": "which", "k": "var"},
                                      {"lit": {"value": "i53", "k": "str"},
                                       "k": "lit"}]}}],
-                                 "cond": {"name": "x46", "k": "var"}}],
+                                 "cond": {"name": "x59", "k": "var"}}],
                                "binds": {}},
                               {"ctor": "cons",
                                "body":
@@ -14652,27 +14629,27 @@
                             {"value":
                              {"op": "i53_of_int",
                               "k": "prim",
-                              "args": [{"name": "y9", "k": "var"}]},
+                              "args": [{"name": "y11", "k": "var"}]},
                              "ty": {"signed": true, "k": "bounded"},
-                             "name": "x80",
+                             "name": "x93",
                              "k": "let"},
-                            {"ty": "nat", "name": "y10", "k": "declare"},
+                            {"ty": "nat", "name": "y12", "k": "declare"},
                             {"value":
                              {"k": "call",
                               "fn": "Leanto.Impl.stringToNat?",
                               "args": [{"name": "head4", "k": "var"}]},
                              "ty": {"of": "nat", "k": "option"},
-                             "name": "x81",
+                             "name": "x94",
                              "k": "let"},
                             {"ty": {"of": "nat", "k": "option"},
-                             "scrut": {"name": "x81", "k": "var"},
+                             "scrut": {"name": "x94", "k": "var"},
                              "k": "match",
                              "default": null,
                              "arms":
                              [{"ctor": "none",
                                "body":
                                [{"targets":
-                                 {"y10":
+                                 {"y12":
                                   {"lit": {"value": "0", "k": "nat"},
                                    "k": "lit"}},
                                  "k": "assign"}],
@@ -14680,23 +14657,23 @@
                               {"ctor": "some",
                                "body":
                                [{"targets":
-                                 {"y10": {"name": "val6", "k": "var"}},
+                                 {"y12": {"name": "val6", "k": "var"}},
                                  "k": "assign"}],
                                "binds": {"val": "val6"}}]},
                             {"value":
                              {"op": "n53_of_nat",
                               "k": "prim",
-                              "args": [{"name": "y10", "k": "var"}]},
+                              "args": [{"name": "y12", "k": "var"}]},
                              "ty": {"signed": false, "k": "bounded"},
-                             "name": "x83",
+                             "name": "x96",
                              "k": "let"},
                             {"value":
                              {"ty": "Fixtures.Bounded.Lease",
                               "k": "construct",
                               "ctor": "mk",
                               "args":
-                              {"leaseMs": {"name": "x83", "k": "var"},
-                               "leaseFrom": {"name": "x80", "k": "var"}}},
+                              {"leaseMs": {"name": "x96", "k": "var"},
+                               "leaseFrom": {"name": "x93", "k": "var"}}},
                              "ty":
                              {"name": "Fixtures.Bounded.Lease",
                               "k": "named",
@@ -14708,19 +14685,19 @@
                               "fn": "Fixtures.Bounded.Lease.endsAt",
                               "args": [{"name": "l", "k": "var"}]},
                              "ty": {"signed": true, "k": "bounded"},
-                             "name": "x85",
+                             "name": "x98",
                              "k": "let"},
-                            {"ty": "string", "name": "y11", "k": "declare"},
+                            {"ty": "string", "name": "y13", "k": "declare"},
                             {"then":
                              [{"targets":
-                               {"y11":
+                               {"y13":
                                 {"lit": {"value": "true", "k": "str"},
                                  "k": "lit"}},
                                "k": "assign"}],
                              "k": "if",
                              "else":
                              [{"targets":
-                               {"y11":
+                               {"y13":
                                 {"lit": {"value": "false", "k": "str"},
                                  "k": "lit"}},
                                "k": "assign"}],
@@ -14729,18 +14706,18 @@
                               "fn": "Fixtures.Bounded.Lease.live",
                               "args":
                               [{"name": "l", "k": "var"},
-                               {"name": "x80", "k": "var"}]}},
-                            {"ty": "string", "name": "y12", "k": "declare"},
+                               {"name": "x93", "k": "var"}]}},
+                            {"ty": "string", "name": "y14", "k": "declare"},
                             {"then":
                              [{"targets":
-                               {"y12":
+                               {"y14":
                                 {"lit": {"value": "true", "k": "str"},
                                  "k": "lit"}},
                                "k": "assign"}],
                              "k": "if",
                              "else":
                              [{"targets":
-                               {"y12":
+                               {"y14":
                                 {"lit": {"value": "false", "k": "str"},
                                  "k": "lit"}},
                                "k": "assign"}],
@@ -14749,14 +14726,14 @@
                               "fn": "Fixtures.Bounded.Lease.live",
                               "args":
                               [{"name": "l", "k": "var"},
-                               {"name": "x85", "k": "var"}]}},
+                               {"name": "x98", "k": "var"}]}},
                             {"value":
                              {"op": "map_empty", "k": "prim", "args": []},
                              "ty":
                              {"value": {"signed": false, "k": "bounded"},
                               "key": "string",
                               "k": "map"},
-                             "name": "x105",
+                             "name": "x118",
                              "k": "let"},
                             {"value":
                              {"op": "string_append",
@@ -14789,17 +14766,17 @@
                                             [{"op": "i53_to_int",
                                               "k": "prim",
                                               "args":
-                                              [{"name": "x85",
+                                              [{"name": "x98",
                                                 "k": "var"}]}]}]},
                                          {"lit":
                                           {"value": " liveAtStart=",
                                            "k": "str"},
                                           "k": "lit"}]},
-                                       {"name": "y11", "k": "var"}]},
+                                       {"name": "y13", "k": "var"}]},
                                      {"lit":
                                       {"value": " liveAtEnd=", "k": "str"},
                                       "k": "lit"}]},
-                                   {"name": "y12", "k": "var"}]},
+                                   {"name": "y14", "k": "var"}]},
                                  {"lit": {"value": " total=", "k": "str"},
                                   "k": "lit"}]},
                                {"op": "nat_repr",
@@ -14817,10 +14794,10 @@
                                       [{"op": "map_insert",
                                         "k": "prim",
                                         "args":
-                                        [{"name": "x105", "k": "var"},
+                                        [{"name": "x118", "k": "var"},
                                          {"lit": {"value": "a", "k": "str"},
                                           "k": "lit"},
-                                         {"name": "x83", "k": "var"}]},
+                                         {"name": "x96", "k": "var"}]},
                                        {"lit": {"value": "b", "k": "str"},
                                         "k": "lit"},
                                        {"op": "n53_lit",
@@ -14863,10 +14840,10 @@
                         [{"name": "arg", "k": "var"},
                          {"lit": {"value": ",", "k": "str"}, "k": "lit"}]},
                        "ty": {"of": "string", "k": "list"},
-                       "name": "x125",
+                       "name": "x138",
                        "k": "let"},
                       {"ty": {"of": "string", "k": "list"},
-                       "scrut": {"name": "x125", "k": "var"},
+                       "scrut": {"name": "x138", "k": "var"},
                        "k": "match",
                        "default": null,
                        "arms":
@@ -14918,7 +14895,7 @@
                                          "fn": "Fixtures.Cases.action?",
                                          "args": [{"name": "s", "k": "var"}]},
                                         "k": "return"}]},
-                                     {"name": "x125", "k": "var"}]},
+                                     {"name": "x138", "k": "var"}]},
                                    "ty":
                                    {"of":
                                     {"of":
@@ -14927,7 +14904,7 @@
                                       "args": []},
                                      "k": "option"},
                                     "k": "list"},
-                                   "name": "x129",
+                                   "name": "x142",
                                    "k": "let"},
                                   {"ty":
                                    {"of":
@@ -14937,7 +14914,7 @@
                                       "args": []},
                                      "k": "option"},
                                     "k": "list"},
-                                   "scrut": {"name": "x129", "k": "var"},
+                                   "scrut": {"name": "x142", "k": "var"},
                                    "k": "match",
                                    "default": null,
                                    "arms":
@@ -15035,11 +15012,11 @@
                                                    [{"ctor": "nil",
                                                      "body":
                                                      [{"ty": "string",
-                                                       "name": "y13",
+                                                       "name": "y15",
                                                        "k": "declare"},
                                                       {"then":
                                                        [{"targets":
-                                                         {"y13":
+                                                         {"y15":
                                                           {"lit":
                                                            {"value": "true",
                                                             "k": "str"},
@@ -15048,7 +15025,7 @@
                                                        "k": "if",
                                                        "else":
                                                        [{"targets":
-                                                         {"y13":
+                                                         {"y15":
                                                           {"lit":
                                                            {"value": "false",
                                                             "k": "str"},
@@ -15062,11 +15039,11 @@
                                                         [{"name": "val7",
                                                           "k": "var"}]}},
                                                       {"ty": "string",
-                                                       "name": "y14",
+                                                       "name": "y16",
                                                        "k": "declare"},
                                                       {"then":
                                                        [{"targets":
-                                                         {"y14":
+                                                         {"y16":
                                                           {"lit":
                                                            {"value": "true",
                                                             "k": "str"},
@@ -15075,7 +15052,7 @@
                                                        "k": "if",
                                                        "else":
                                                        [{"targets":
-                                                         {"y14":
+                                                         {"y16":
                                                           {"lit":
                                                            {"value": "false",
                                                             "k": "str"},
@@ -15110,28 +15087,28 @@
                                                                  "isClose=",
                                                                  "k": "str"},
                                                                 "k": "lit"},
-                                                               {"name": "y13",
+                                                               {"name": "y15",
                                                                 "k": "var"}]},
                                                              {"lit":
                                                               {"value":
                                                                " differ=",
                                                                "k": "str"},
                                                               "k": "lit"}]},
-                                                           {"name": "y14",
+                                                           {"name": "y16",
                                                             "k": "var"}]},
                                                          {"lit":
                                                           {"value": " same=",
                                                            "k": "str"},
                                                           "k": "lit"}]},
                                                        "ty": "string",
-                                                       "name": "x146",
+                                                       "name": "x159",
                                                        "k": "let"},
                                                       {"then":
                                                        [{"value":
                                                          {"op": "string_append",
                                                           "k": "prim",
                                                           "args":
-                                                          [{"name": "x146",
+                                                          [{"name": "x159",
                                                             "k": "var"},
                                                            {"lit":
                                                             {"value": "true",
@@ -15144,7 +15121,7 @@
                                                          {"op": "string_append",
                                                           "k": "prim",
                                                           "args":
-                                                          [{"name": "x146",
+                                                          [{"name": "x159",
                                                             "k": "var"},
                                                            {"lit":
                                                             {"value": "false",
@@ -15197,10 +15174,10 @@
                           [{"name": "arg", "k": "var"},
                            {"lit": {"value": ",", "k": "str"}, "k": "lit"}]},
                          "ty": {"of": "string", "k": "list"},
-                         "name": "x158",
+                         "name": "x171",
                          "k": "let"},
                         {"ty": {"of": "string", "k": "list"},
-                         "scrut": {"name": "x158", "k": "var"},
+                         "scrut": {"name": "x171", "k": "var"},
                          "k": "match",
                          "default": null,
                          "arms":
@@ -15268,11 +15245,11 @@
                                              {"name": "Fixtures.Cases.Mode",
                                               "k": "named",
                                               "args": []},
-                                             "name": "y15",
+                                             "name": "y17",
                                              "k": "declare"},
                                             {"then":
                                              [{"targets":
-                                               {"y15":
+                                               {"y17":
                                                 {"ty": "Fixtures.Cases.Mode",
                                                  "k": "construct",
                                                  "ctor": "a",
@@ -15281,7 +15258,7 @@
                                              "k": "if",
                                              "else":
                                              [{"targets":
-                                               {"y15":
+                                               {"y17":
                                                 {"ty": "Fixtures.Cases.Mode",
                                                  "k": "construct",
                                                  "ctor": "b",
@@ -15296,7 +15273,7 @@
                                                 {"value": "a", "k": "str"},
                                                 "k": "lit"}]}},
                                             {"ty": "int",
-                                             "name": "y16",
+                                             "name": "y18",
                                              "k": "declare"},
                                             {"value":
                                              {"k": "call",
@@ -15304,18 +15281,18 @@
                                               "args":
                                               [{"name": "head11", "k": "var"}]},
                                              "ty": {"of": "int", "k": "option"},
-                                             "name": "x169",
+                                             "name": "x182",
                                              "k": "let"},
                                             {"ty": {"of": "int", "k": "option"},
                                              "scrut":
-                                             {"name": "x169", "k": "var"},
+                                             {"name": "x182", "k": "var"},
                                              "k": "match",
                                              "default": null,
                                              "arms":
                                              [{"ctor": "none",
                                                "body":
                                                [{"targets":
-                                                 {"y16":
+                                                 {"y18":
                                                   {"op": "int_of_nat",
                                                    "k": "prim",
                                                    "args":
@@ -15327,12 +15304,12 @@
                                               {"ctor": "some",
                                                "body":
                                                [{"targets":
-                                                 {"y16":
+                                                 {"y18":
                                                   {"name": "val9", "k": "var"}},
                                                  "k": "assign"}],
                                                "binds": {"val": "val9"}}]},
                                             {"ty": "nat",
-                                             "name": "y17",
+                                             "name": "y19",
                                              "k": "declare"},
                                             {"value":
                                              {"k": "call",
@@ -15340,18 +15317,18 @@
                                               "args":
                                               [{"name": "head12", "k": "var"}]},
                                              "ty": {"of": "nat", "k": "option"},
-                                             "name": "x172",
+                                             "name": "x185",
                                              "k": "let"},
                                             {"ty": {"of": "nat", "k": "option"},
                                              "scrut":
-                                             {"name": "x172", "k": "var"},
+                                             {"name": "x185", "k": "var"},
                                              "k": "match",
                                              "default": null,
                                              "arms":
                                              [{"ctor": "none",
                                                "body":
                                                [{"targets":
-                                                 {"y17":
+                                                 {"y19":
                                                   {"lit":
                                                    {"value": "0", "k": "nat"},
                                                    "k": "lit"}},
@@ -15360,7 +15337,7 @@
                                               {"ctor": "some",
                                                "body":
                                                [{"targets":
-                                                 {"y17":
+                                                 {"y19":
                                                   {"name": "val10",
                                                    "k": "var"}},
                                                  "k": "assign"}],
@@ -15375,9 +15352,9 @@
                                                 "args":
                                                 [{"name": "head9",
                                                   "k": "var"}]},
-                                               {"name": "y15", "k": "var"},
-                                               {"name": "y16", "k": "var"},
-                                               {"name": "y17", "k": "var"}]},
+                                               {"name": "y17", "k": "var"},
+                                               {"name": "y18", "k": "var"},
+                                               {"name": "y19", "k": "var"}]},
                                              "ty":
                                              {"snd": "nat",
                                               "k": "prod",
@@ -15385,13 +15362,13 @@
                                               {"name": "Fixtures.Cases.Result",
                                                "k": "named",
                                                "args": []}},
-                                             "name": "x174",
+                                             "name": "x187",
                                              "k": "let"},
                                             {"value":
                                              {"op": "prod_fst",
                                               "k": "prim",
                                               "args":
-                                              [{"name": "x174", "k": "var"}]},
+                                              [{"name": "x187", "k": "var"}]},
                                              "ty":
                                              {"name": "Fixtures.Cases.Result",
                                               "k": "named",
@@ -15402,16 +15379,16 @@
                                              {"op": "prod_snd",
                                               "k": "prim",
                                               "args":
-                                              [{"name": "x174", "k": "var"}]},
+                                              [{"name": "x187", "k": "var"}]},
                                              "ty": "nat",
                                              "name": "snd",
                                              "k": "let"},
                                             {"ty": "string",
-                                             "name": "y18",
+                                             "name": "y20",
                                              "k": "declare"},
                                             {"then":
                                              [{"targets":
-                                               {"y18":
+                                               {"y20":
                                                 {"lit":
                                                  {"value": "true", "k": "str"},
                                                  "k": "lit"}},
@@ -15419,7 +15396,7 @@
                                              "k": "if",
                                              "else":
                                              [{"targets":
-                                               {"y18":
+                                               {"y20":
                                                 {"lit":
                                                  {"value": "false", "k": "str"},
                                                  "k": "lit"}},
@@ -15503,7 +15480,7 @@
                                                       {"value": " paid=",
                                                        "k": "str"},
                                                       "k": "lit"}]},
-                                                   {"name": "y18",
+                                                   {"name": "y20",
                                                     "k": "var"}]},
                                                  {"lit":
                                                   {"value": " credit=",
@@ -15549,7 +15526,7 @@
                       "args":
                       [{"name": "which", "k": "var"},
                        {"lit": {"value": "enumEq", "k": "str"}, "k": "lit"}]}}],
-                   "cond": {"name": "y3", "k": "var"}}],
+                   "cond": {"name": "y5", "k": "var"}}],
                  "cond":
                  {"op": "string_eq",
                   "k": "prim",
@@ -15574,14 +15551,6 @@
             "args":
             [{"name": "which", "k": "var"},
              {"lit": {"value": "toNat?", "k": "str"}, "k": "lit"}]}}],
-         "cond": {"name": "y2", "k": "var"}},
-        {"then":
-         [{"value": {"lit": {"value": "true", "k": "str"}, "k": "lit"},
-           "k": "return"}],
-         "k": "if",
-         "else":
-         [{"value": {"lit": {"value": "false", "k": "str"}, "k": "lit"},
-           "k": "return"}],
          "cond": {"name": "y", "k": "var"}}]},
       "ty":
       {"ret": "string", "k": "fn", "args": [{"of": "string", "k": "list"}]},
@@ -15594,10 +15563,10 @@
        [{"name": "which", "k": "var"},
         {"lit": {"value": ".", "k": "str"}, "k": "lit"}]},
       "ty": {"of": "string", "k": "list"},
-      "name": "x204",
+      "name": "x215",
       "k": "let"},
      {"ty": {"of": "string", "k": "list"},
-      "scrut": {"name": "x204", "k": "var"},
+      "scrut": {"name": "x215", "k": "var"},
       "k": "match",
       "default": null,
       "arms":
@@ -15606,12 +15575,12 @@
         [{"value":
           {"k": "apply",
            "fn": {"name": "f3", "k": "var"},
-           "args": [{"name": "x204", "k": "var"}]},
+           "args": [{"name": "x215", "k": "var"}]},
           "k": "return"}],
         "binds": {}},
        {"ctor": "cons",
         "body":
-        [{"ty": {"of": "string", "k": "list"}, "name": "y19", "k": "declare"},
+        [{"ty": {"of": "string", "k": "list"}, "name": "y21", "k": "declare"},
          {"then":
           [{"ty": {"of": "string", "k": "list"},
             "scrut": {"name": "tail13", "k": "var"},
@@ -15621,7 +15590,7 @@
             [{"ctor": "nil",
               "body":
               [{"targets":
-                {"y19":
+                {"y21":
                  {"op": "list_cons",
                   "k": "prim",
                   "args":
@@ -15643,10 +15612,10 @@
                      "fn": "Leanto.Impl.stringToNat?",
                      "args": [{"name": "arg", "k": "var"}]},
                     "ty": {"of": "nat", "k": "option"},
-                    "name": "x209",
+                    "name": "x220",
                     "k": "let"},
                    {"ty": {"of": "nat", "k": "option"},
-                    "scrut": {"name": "x209", "k": "var"},
+                    "scrut": {"name": "x220", "k": "var"},
                     "k": "match",
                     "default": null,
                     "arms":
@@ -15674,7 +15643,7 @@
                  {"ctor": "cons",
                   "body":
                   [{"targets":
-                    {"y19":
+                    {"y21":
                      {"op": "list_cons",
                       "k": "prim",
                       "args":
@@ -15688,7 +15657,7 @@
           [{"value":
             {"k": "apply",
              "fn": {"name": "f3", "k": "var"},
-             "args": [{"name": "x204", "k": "var"}]},
+             "args": [{"name": "x215", "k": "var"}]},
             "k": "return"}],
           "cond":
           {"op": "string_eq",
@@ -15699,7 +15668,7 @@
          {"value":
           {"k": "apply",
            "fn": {"name": "f3", "k": "var"},
-           "args": [{"name": "y19", "k": "var"}]},
+           "args": [{"name": "y21", "k": "var"}]},
           "k": "return"}],
         "binds": {"tail": "tail13", "head": "head13"}}]}]}]},
  {"types":
@@ -25496,6 +25465,72 @@
          [{"op": "string_to_list",
            "k": "prim",
            "args": [{"name": "s", "k": "var"}]}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 54, "file": "Leanto/Impl.lean", "col": 1},
+    "ret": "bool",
+    "params": [{"ty": "string", "name": "s"}, {"ty": "char", "name": "c"}],
+    "name": "Leanto.Impl.stringStartsWithChar",
+    "exported": false,
+    "body":
+    [{"value":
+      {"k": "call",
+       "fn": "instBEqOption.beq",
+       "args":
+       [{"k": "call",
+         "fn": "instBEqOfDecidableEq",
+         "args":
+         [{"ret": "bool",
+           "params": [{"ty": "char", "name": "a"}, {"ty": "char", "name": "b"}],
+           "k": "lambda",
+           "body":
+           [{"value":
+             {"op": "char_eq",
+              "k": "prim",
+              "args": [{"name": "a", "k": "var"}, {"name": "b", "k": "var"}]},
+             "k": "return"}]}]},
+        {"op": "list_head",
+         "k": "prim",
+         "args":
+         [{"op": "string_to_list",
+           "k": "prim",
+           "args": [{"name": "s", "k": "var"}]}]},
+        {"op": "option_some",
+         "k": "prim",
+         "args": [{"name": "c", "k": "var"}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 57, "file": "Leanto/Impl.lean", "col": 1},
+    "ret": "bool",
+    "params": [{"ty": "string", "name": "s"}, {"ty": "char", "name": "c"}],
+    "name": "Leanto.Impl.stringEndsWithChar",
+    "exported": false,
+    "body":
+    [{"value":
+      {"k": "call",
+       "fn": "instBEqOption.beq",
+       "args":
+       [{"k": "call",
+         "fn": "instBEqOfDecidableEq",
+         "args":
+         [{"ret": "bool",
+           "params": [{"ty": "char", "name": "a"}, {"ty": "char", "name": "b"}],
+           "k": "lambda",
+           "body":
+           [{"value":
+             {"op": "char_eq",
+              "k": "prim",
+              "args": [{"name": "a", "k": "var"}, {"name": "b", "k": "var"}]},
+             "k": "return"}]}]},
+        {"op": "list_last",
+         "k": "prim",
+         "args":
+         [{"op": "string_to_list",
+           "k": "prim",
+           "args": [{"name": "s", "k": "var"}]}]},
+        {"op": "option_some",
+         "k": "prim",
+         "args": [{"name": "c", "k": "var"}]}]},
       "k": "return"}]}]},
  {"types":
   [{"params": ["R"],

@@ -4,6 +4,7 @@
 package impl
 
 import (
+	"leanto.gen/init/core"
 	"leanto.gen/init/data/cast"
 	"leanto.gen/init/data/char/basic"
 	intbasic "leanto.gen/init/data/int/basic"
@@ -115,4 +116,18 @@ func StringEndsWith(s string, suf string) bool {
 	return listbasic.ListIsPrefixOf(prelude.InstBEqOfDecidableEq(func(a rune, b rune) bool {
 		return a == b
 	}), rt.Reverse([]rune(suf)), rt.Reverse([]rune(s)))
+}
+
+// StringStartsWithChar is Lean's `Leanto.Impl.stringStartsWithChar` (Leanto/Impl.lean:54).
+func StringStartsWithChar(s string, c rune) bool {
+	return core.InstBEqOptionBeq(prelude.InstBEqOfDecidableEq(func(a rune, b rune) bool {
+		return a == b
+	}), rt.Head([]rune(s)), rt.Some(c))
+}
+
+// StringEndsWithChar is Lean's `Leanto.Impl.stringEndsWithChar` (Leanto/Impl.lean:57).
+func StringEndsWithChar(s string, c rune) bool {
+	return core.InstBEqOptionBeq(prelude.InstBEqOfDecidableEq(func(a rune, b rune) bool {
+		return a == b
+	}), rt.Last([]rune(s)), rt.Some(c))
 }
