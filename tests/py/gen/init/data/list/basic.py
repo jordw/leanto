@@ -83,6 +83,36 @@ def list_is_prefix_of[A](inst: BEq[A], x: tuple[A, ...], x2: tuple[A, ...]) -> b
                     return x6
 
 
+def list_is_prefix_of_[A](inst: BEq[A], x: tuple[A, ...], x2: tuple[A, ...]) -> tuple[A, ...] | None:
+    """Lean: `List.isPrefixOf?` (Init/Data/List/Basic.lean:1165)."""
+    i: int = 0
+    i2: int = 0
+    while True:
+        if i >= len(x):
+            return x2[i2:]
+        else:
+            head = x[i]
+            if i2 >= len(x2):
+                return None
+            else:
+                head2 = x2[i2]
+                if inst.beq(head, head2):
+                    i, i2 = i + 1, i2 + 1
+                    continue
+                else:
+                    return None
+
+
+def list_is_suffix_of[A](inst: BEq[A], l_: tuple[A, ...], l_2: tuple[A, ...]) -> bool:
+    """Lean: `List.isSuffixOf` (Init/Data/List/Basic.lean:1184)."""
+    return list_is_prefix_of(inst, l_[::-1], l_2[::-1])
+
+
+def list_is_suffix_of_[A](inst: BEq[A], l_: tuple[A, ...], l_2: tuple[A, ...]) -> tuple[A, ...] | None:
+    """Lean: `List.isSuffixOf?` (Init/Data/List/Basic.lean:1201)."""
+    return rt.option_map(lambda as2: as2[::-1], list_is_prefix_of_(inst, l_[::-1], l_2[::-1]))
+
+
 def list_find_idx_[A](p: Callable[[A], bool], l: tuple[A, ...]) -> int | None:
     """Lean: `List.findIdx?` (Init/Data/List/Basic.lean:1717)."""
     return list_find_idx__go(p, l, 0)

@@ -60,7 +60,7 @@ def prims : List (Name × String) := [
   (``Array.set!, "array_set"), (``Array.setIfInBounds, "array_set"),
   -- with a proof that the index is in bounds (erased): the same update
   (``Array.set, "array_set"),
-  (``String.decEq, "string_eq"), (``instDecidableEqString, "string_eq"),
+  (``String.decEq, "string_eq"), (``String.Slice.beq, "string_eq"), (``instDecidableEqString, "string_eq"),
   -- lexicographic by code point
   (``String.decidableLT, "string_lt"),
   (``and, "bool_and"), (``or, "bool_or"), (``not, "bool_not"),
@@ -586,6 +586,10 @@ partial def lowerTy (fvars : Std.HashMap FVarId String) (bvars : List String) (e
     | ``Bool, #[] => return .bool
     | ``Decidable, #[_] => return .bool
     | ``String, #[] => return .string
+    -- a slice is its contents: only the functions that see the contents are
+    -- mapped (`take`, `dropPrefix?`, `trimAscii`, `copy`, …; see
+    -- `sliceFns`), and taking one apart (its positions) is rejected
+    | ``String.Slice, #[] => return .string
     | ``Char, #[] => return .char
     | ``Unit, #[] | ``PUnit, _ => return .unit
     | ``UInt8, #[] => return .uint 8
@@ -897,6 +901,47 @@ def lowerParams (ps : Array (Param .pure)) : FnM (List String × List (String ×
       vps := vps.push (← bind p.fvarId p.binderName t, t)
   return (tps.toList, vps.toList)
 
+/-- A string function taking a pattern (`String.dropWhile s pat`,
+`String.Slice.contains s pat`, …): the operation's name in `Leanto.Impl`
+and the positions of the string, the pattern and (for `replace`) the
+replacement among its arguments. The pattern's type is argument 0. -/
+def stringPatternFn? (n : Name) : Option (String × Nat × Nat × Option Nat) :=
+  if n.getPrefix != `String && n.getPrefix != ``String.Slice then none else
+  match n with
+  | .str _ x =>
+    let base : Option String := match x with
+      | "takeWhile" => some "TakeWhile" | "dropWhile" => some "DropWhile"
+      | "takeEndWhile" => some "TakeEndWhile" | "dropEndWhile" => some "DropEndWhile"
+      | "dropPrefix?" => some "DropPrefix?" | "dropSuffix?" => some "DropSuffix?"
+      | "dropPrefix" => some "DropPrefix" | "dropSuffix" => some "DropSuffix"
+      | "startsWith" => some "StartsWith" | "endsWith" => some "EndsWith"
+      | "contains" | "any" => some "Contains" | "all" => some "All"
+      | "replace" => some "Replace"
+      | _ => none
+    base.map fun b => match b with
+      -- `{ρ σ} [Iterator] [IteratorLoop] s pat [ToForwardSearcher]`
+      | "Contains" => (b, 4, 5, none)
+      -- `… {α} [ToSlice α] s pat [ToForwardSearcher] r`
+      | "Replace" => (b, 6, 7, some 9)
+      -- `{ρ} s pat [ForwardPattern]`
+      | _ => (b, 1, 2, none)
+  | _ => none
+
+/-- A string function without a pattern, on a `String` or a `String.Slice`
+(a slice is its contents): its definition in `Leanto.Impl`, or `none` for
+the identity (`copy`, `toString`, `toSlice`). -/
+def stringPlainFn? (n : Name) : Option (Option Name) :=
+  let both (x : String) : Bool := n == Name.mkStr `String x || n == Name.mkStr ``String.Slice x
+  if both "take" then some (some ``Leanto.Impl.stringTake)
+  else if both "drop" then some (some ``Leanto.Impl.stringDrop)
+  else if both "takeEnd" then some (some ``Leanto.Impl.stringTakeEnd)
+  else if both "dropEnd" then some (some ``Leanto.Impl.stringDropEnd)
+  else if both "trimAscii" then some (some ``Leanto.Impl.stringTrimAscii)
+  else if both "trimAsciiStart" then some (some ``Leanto.Impl.stringTrimAsciiStart)
+  else if both "trimAsciiEnd" then some (some ``Leanto.Impl.stringTrimAsciiEnd)
+  else if n == ``String.Slice.copy || n == ``String.Slice.toString || n == ``String.toSlice then some none
+  else none
+
 def ensureFn (n : Name) (usedBy : Option Name := none) : M Unit := do
   unless (← get).fnSeen.contains n || (← get).skip n do
     modify fun s => { s with fnSeen := s.fnSeen.insert n, fnQueue := s.fnQueue.push n,
@@ -1007,6 +1052,37 @@ def enumEq? (args : Array (Arg .pure)) : FnM (Option IR.Expr) := do
 
 /-- Lower a constant application `n args`. -/
 def lowerConst (n : Name) (args : Array (Arg .pure)) : FnM IR.Expr := do
+  -- string slicing and patterns (`Leanto.Impl`, "Slicing and patterns")
+  if let some impl := stringPlainFn? n then
+    match impl with
+    | none => return ← applyConst n args fun | [x] => x | vs => vs.head!
+    | some f =>
+      ensureFn f (← read).self
+      return ← applyConst n args (.call f)
+  if let some (op, si, pi, ri) := stringPatternFn? n then
+    let some (Arg.type ρ _) := args[0]? | throwError "partial application of `{n}` is not supported"
+    let kind ← if ρ.isConstOf ``String || ρ.isConstOf ``String.Slice then pure "S"
+      else if ρ.isConstOf ``Char then pure "C"
+      else if ρ matches .forallE _ (.const ``Char _) (.const ``Bool _) _ then pure "P"
+      else throwError "`{n}` is supported with a `String`, `Char` or `Char → Bool` pattern (not `{ρ}`)"
+    if op == "Replace" then
+      let some (Arg.type α _) := args[4]? | throwError "partial application of `{n}` is not supported"
+      unless α.isConstOf ``String || α.isConstOf ``String.Slice do
+        throwError "`{n}` is supported with a `String` replacement (not `{α}`)"
+    let impl := match op, kind with
+      | "StartsWith", "S" => ``Leanto.Impl.stringStartsWith
+      | "StartsWith", "C" => ``Leanto.Impl.stringStartsWithChar
+      | "EndsWith", "S" => ``Leanto.Impl.stringEndsWith
+      | "EndsWith", "C" => ``Leanto.Impl.stringEndsWithChar
+      | _, _ => Name.mkStr `Leanto.Impl s!"string{op}{kind}"
+    let pos := [si, pi] ++ ri.toList
+    unless pos.all (· < args.size) do throwError "partial application of `{n}` is not supported"
+    -- substring search: each host's own, which is right on code points
+    if kind == "S" && (op == "Contains" || op == "Replace") then
+      return .prim (if op == "Contains" then "string_contains" else "string_replace")
+        (← valueArgs (pos.toArray.map (args[·]!)))
+    ensureFn impl (← read).self
+    return .call impl (← valueArgs (pos.toArray.map (args[·]!)))
   let env ← getEnv
   -- equality on an enum-like inductive: the host's `==`
   if n == ``instDecidableEqNat || n == ``Nat.decEq || n == ``Nat.beq then
@@ -1073,19 +1149,15 @@ def lowerConst (n : Name) (args : Array (Arg .pure)) : FnM IR.Expr := do
   | ``String.compare =>
     ensureFn ``Leanto.Impl.stringCompare (← read).self
     applyConst ``Leanto.Impl.stringCompare args (.call ``Leanto.Impl.stringCompare)
-  | ``String.startsWith | ``String.endsWith =>
-    -- generic in the pattern (a `String`, a `Char`, a predicate)
-    match args with
-    | #[.type ρ _, s, pat, _] =>
-      let starts := n == ``String.startsWith
-      let impl ← if ρ.isConstOf ``String then
-          pure (if starts then ``Leanto.Impl.stringStartsWith else ``Leanto.Impl.stringEndsWith)
-        else if ρ.isConstOf ``Char then
-          pure (if starts then ``Leanto.Impl.stringStartsWithChar else ``Leanto.Impl.stringEndsWithChar)
-        else throwError "`{n}` is supported with a `String` or `Char` pattern (not `{ρ}`)"
-      ensureFn impl (← read).self
-      return .call impl (← valueArgs #[s, pat])
-    | _ => throwError "`{n}` with {args.size} arguments is not supported"
+  | ``String.isPrefixOf =>
+    -- `p.isPrefixOf s` is `s.startsWith p`
+    ensureFn ``Leanto.Impl.stringStartsWith (← read).self
+    applyConst n args fun
+      | [p, s] => .call ``Leanto.Impl.stringStartsWith [s, p]
+      | vs => .call ``Leanto.Impl.stringStartsWith vs.reverse
+  | ``String.Slice.isEmpty => applyConst n args fun
+    | [a] => .prim "string_eq" [a, .lit (.str "")]
+    | vs => .prim "string_is_empty" vs
   | ``String.isNat | ``String.toNat? | ``String.isInt | ``String.toInt? =>
     let impl := match n with
       | ``String.isNat => ``Leanto.Impl.stringIsNat
@@ -1293,6 +1365,7 @@ partial def lowerCode (c : Code .pure) : FnM (List Stmt) := do
           modify fun s => { s with temps := s.temps.erase n }
       return .let_ n t e :: (← lowerCode k)
   | .fun decl k _ =>
+    if (← get).erased.contains decl.fvarId then return (← lowerCode k)
     let t ← ty (← LCNF.instantiateForall decl.type (decl.params.map (mkFVar ·.fvarId)))
     let lam ← lowerLambda decl.params decl.value t
     let n ← bind decl.fvarId decl.binderName (.fn (lam.1.map (·.2)) t)
@@ -1352,6 +1425,8 @@ partial def lowerLetValue (v : LetValue .pure) : FnM IR.Expr := do
   | .const n _ args _ => lowerConst n args
   | .fvar f args => return .apply (← varOf f) (← valueArgs args)
   | .proj tn i s _ =>
+    if tn == ``String.Slice then
+      throwError "the positions of a `String.Slice` are not supported: leanto represents a slice by its contents (use `copy`, `take`, `dropPrefix?`, …)"
     let x ← varOf s
     if tn == ``Array || tn == ``Fin || tn == ``Vector then return x
     if tn == ``Subtype then return x
@@ -1571,7 +1646,12 @@ partial def scanInsts (c : Code .pure) : StateRefT InstScan CoreM Unit := do
       | .const ``Std.DHashMap.Raw.mk .. => #[]
       | .const n .. => if isHashOp n then deps.filter (!insts.contains ·) else deps
       | _ => deps
-    if isInst || isHashMapInternal decl.type then
+    -- the searchers and iterators a string pattern brings (`String.contains`
+    -- with a `String`), kept only if something other than such a call uses them
+    let patternMachinery := (decl.type.find? fun e => match e.constName? with
+      | some c => c == ``Std.Iterator || c == ``Std.IteratorLoop || (`String.Slice.Pattern).isPrefixOf c
+      | none => false).isSome
+    if isInst || isHashMapInternal decl.type || patternMachinery then
       modify fun s => { s with classLets := s.classLets.insert decl.fvarId deps,
                                instLets := if isInst then s.instLets.insert decl.fvarId else s.instLets }
     else
@@ -1579,15 +1659,27 @@ partial def scanInsts (c : Code .pure) : StateRefT InstScan CoreM Unit := do
       | .const n _ args _ =>
         -- (every `Std.HashMap`/`HashSet` operation drops them, or is rejected
         -- with an error that names it)
-        if (typedPrimOf? (← getEnv) n args).isSome || isHashOp n
-            || n == ``String.startsWith || n == ``String.endsWith then
+        if let some (_, si, pi, ri) := stringPatternFn? n then
+          -- the pattern's instances and iterators are not uses
+          use (fvarsOf (([si, pi] ++ ri.toList).toArray.filterMap (args[·]?)))
+        else if (typedPrimOf? (← getEnv) n args).isSome || isHashOp n then
           -- instance arguments are not uses; the others are
           let insts := (← get).instLets
           use (deps.filter (!insts.contains ·))
         else use deps
       | _ => use deps
     scanInsts k
-  | .fun decl k _ | .jp decl k => scanInsts decl.value; scanInsts k
+  | .fun decl k _ =>
+    -- a local function is needed if something uses it (then so is what its
+    -- body uses): the iterators a string pattern brings may be dropped
+    let outer := (← get).uses
+    modify fun s => { s with uses := {} }
+    scanInsts decl.value
+    let inner := (← get).uses
+    modify fun s => { s with uses := outer,
+                             classLets := s.classLets.insert decl.fvarId inner.toArray }
+    scanInsts k
+  | .jp decl k => scanInsts decl.value; scanInsts k
   | .jmp f args => use (#[f] ++ fvarsOf args)
   | .cases cs =>
     use #[cs.discr]

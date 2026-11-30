@@ -32,6 +32,7 @@ Fixtures/Semantics.codec.ts
 Fixtures/Semantics.ts
 Fixtures/Spike.codec.ts
 Fixtures/Spike.ts
+Fixtures/Strs.ts
 Fixtures/Trees.codec.ts
 Fixtures/Trees.ts
 Fixtures/UnusedParam.codec.ts

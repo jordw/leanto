@@ -741,6 +741,18 @@ pub fn str_push(mut s: String, c: char) -> String {
     s
 }
 
+/// `String.contains` with a string pattern (the empty one occurs everywhere).
+pub fn str_contains(s: &str, p: &str) -> bool {
+    s.contains(p)
+}
+
+/// `String.replace` with a string pattern: the leftmost non-overlapping
+/// occurrences, left to right; an empty pattern matches before every code
+/// point and at the end, as `str::replace` does.
+pub fn str_replace(s: &str, p: &str, r: &str) -> String {
+    s.replace(p, r)
+}
+
 /// `String.splitOn`: an empty separator gives `[s]`; otherwise the parts
 /// between the leftmost non-overlapping occurrences.
 pub fn str_split_on(s: &str, sep: &str) -> List<String> {

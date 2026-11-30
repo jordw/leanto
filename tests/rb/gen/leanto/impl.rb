@@ -9,6 +9,7 @@ require_relative "../init/data/cast"
 require_relative "../init/data/char/basic"
 require_relative "../init/data/int/basic"
 require_relative "../init/data/list/basic"
+require_relative "../init/data/list/impl"
 require_relative "../init/data/option/basic"
 
 module Leanto
@@ -124,6 +125,297 @@ module Leanto
     # Lean: `Leanto.Impl.stringEndsWithChar` (Leanto/Impl.lean:57)
     def string_ends_with_char(s, c)
       Init::Core.inst_b_eq_option_beq(Init::Prelude.inst_b_eq_of_decidable_eq(->(a, b) { a == b }), s.chars.last, c)
+    end
+
+    # Lean: `Leanto.Impl.stringTake` (Leanto/Impl.lean:73)
+    def string_take(s, n)
+      s.chars.take(n).join
+    end
+
+    # Lean: `Leanto.Impl.stringDrop` (Leanto/Impl.lean:76)
+    def string_drop(s, n)
+      s.chars.drop(n).join
+    end
+
+    # Lean: `Leanto.Impl.stringTakeEnd` (Leanto/Impl.lean:79)
+    def string_take_end(s, n)
+      l = s.chars
+      l.drop(Leanto::Rt.nat_sub(l.length, n)).join
+    end
+
+    # Lean: `Leanto.Impl.stringDropEnd` (Leanto/Impl.lean:84)
+    def string_drop_end(s, n)
+      l = s.chars
+      l.take(Leanto::Rt.nat_sub(l.length, n)).join
+    end
+
+    # Lean: `Leanto.Impl.stringTakeWhileP` (Leanto/Impl.lean:89)
+    def string_take_while_p(s, p)
+      Init::Data::List::Impl.list_take_while_tr(p, s.chars).join
+    end
+
+    # Lean: `Leanto.Impl.stringDropWhileP` (Leanto/Impl.lean:92)
+    def string_drop_while_p(s, p)
+      Init::Data::List::Basic.list_drop_while(p, s.chars).join
+    end
+
+    # Lean: `Leanto.Impl.stringTakeEndWhileP` (Leanto/Impl.lean:95)
+    def string_take_end_while_p(s, p)
+      Init::Data::List::Impl.list_take_while_tr(p, s.chars.reverse).reverse.join
+    end
+
+    # Lean: `Leanto.Impl.stringDropEndWhileP` (Leanto/Impl.lean:99)
+    def string_drop_end_while_p(s, p)
+      Init::Data::List::Basic.list_drop_while(p, s.chars.reverse).reverse.join
+    end
+
+    # Lean: `Leanto.Impl.stringDropPrefix?P` (Leanto/Impl.lean:103)
+    def string_drop_prefix_p(s, p)
+      x = s.chars
+      if x.empty?
+        nil
+      else
+        head = x[0]
+        tail = x.drop(1)
+        if p.(head)
+          tail.join
+        else
+          nil
+        end
+      end
+    end
+
+    # Lean: `Leanto.Impl.stringDropSuffix?P` (Leanto/Impl.lean:110)
+    def string_drop_suffix_p(s, p)
+      x2 = s.chars.reverse
+      if x2.empty?
+        nil
+      else
+        head = x2[0]
+        tail = x2.drop(1)
+        if p.(head)
+          tail.reverse.join
+        else
+          nil
+        end
+      end
+    end
+
+    # Lean: `Leanto.Impl.stringStartsWithP` (Leanto/Impl.lean:116)
+    def string_starts_with_p(s, p)
+      !string_drop_prefix_p(s, p).nil?
+    end
+
+    # Lean: `Leanto.Impl.stringEndsWithP` (Leanto/Impl.lean:119)
+    def string_ends_with_p(s, p)
+      !string_drop_suffix_p(s, p).nil?
+    end
+
+    # Lean: `Leanto.Impl.stringContainsP` (Leanto/Impl.lean:122)
+    def string_contains_p(s, p)
+      s.chars.any?(&p)
+    end
+
+    # Lean: `Leanto.Impl.stringAllP` (Leanto/Impl.lean:125)
+    def string_all_p(s, p)
+      s.chars.all?(&p)
+    end
+
+    # Lean: `Leanto.Impl.stringReplaceP` (Leanto/Impl.lean:128)
+    def string_replace_p(s, p, r)
+      s.chars.reduce("", &->(acc, c) {
+        if p.(c)
+          acc + r
+        else
+          acc + c
+        end
+      })
+    end
+
+    # Lean: `Leanto.Impl.dropCopies` (Leanto/Impl.lean:133)
+    def drop_copies(pl, x, x2)
+      while true
+        if x == 0
+          return x2
+        else
+          n = Leanto::Rt.nat_sub(x, 1)
+          if Init::Data::List::Basic.list_is_prefix_of(Init::Prelude.inst_b_eq_of_decidable_eq(->(a, b) { a == b }), pl, x2)
+            x, x2 = n, x2.drop(pl.length)
+            next
+          else
+            return x2
+          end
+        end
+      end
+    end
+
+    # Lean: `Leanto.Impl.dropRepeats` (Leanto/Impl.lean:139)
+    def drop_repeats(l, pl)
+      if pl.empty?
+        l
+      else
+        drop_copies(pl, l.length, l)
+      end
+    end
+
+    # Lean: `Leanto.Impl.stringDropWhileS` (Leanto/Impl.lean:143)
+    def string_drop_while_s(s, p)
+      drop_repeats(s.chars, p.chars).join
+    end
+
+    # Lean: `Leanto.Impl.stringTakeWhileS` (Leanto/Impl.lean:146)
+    def string_take_while_s(s, p)
+      l = s.chars
+      l.take(Leanto::Rt.nat_sub(l.length, drop_repeats(l, p.chars).length)).join
+    end
+
+    # Lean: `Leanto.Impl.stringDropEndWhileS` (Leanto/Impl.lean:151)
+    def string_drop_end_while_s(s, p)
+      drop_repeats(s.chars.reverse, p.chars.reverse).reverse.join
+    end
+
+    # Lean: `Leanto.Impl.stringTakeEndWhileS` (Leanto/Impl.lean:155)
+    def string_take_end_while_s(s, p)
+      l = s.chars
+      l.drop(drop_repeats(l.reverse, p.chars.reverse).length).join
+    end
+
+    # Lean: `Leanto.Impl.stringAllS` (Leanto/Impl.lean:160)
+    def string_all_s(s, p)
+      drop_repeats(s.chars, p.chars).empty?
+    end
+
+    # Lean: `Leanto.Impl.stringDropPrefix?S` (Leanto/Impl.lean:163)
+    def string_drop_prefix_s(s, p)
+      if string_starts_with(s, p)
+        s.chars.drop(p.length).join
+      else
+        nil
+      end
+    end
+
+    # Lean: `Leanto.Impl.stringDropSuffix?S` (Leanto/Impl.lean:167)
+    def string_drop_suffix_s(s, p)
+      if string_ends_with(s, p)
+        l = s.chars
+        l.take(Leanto::Rt.nat_sub(l.length, p.length)).join
+      else
+        nil
+      end
+    end
+
+    # Lean: `Leanto.Impl.stringDropPrefixP` (Leanto/Impl.lean:174)
+    def string_drop_prefix_p2(s, p)
+      x = string_drop_prefix_p(s, p)
+      if x.nil?
+        s
+      else
+        val = x
+        val
+      end
+    end
+
+    # Lean: `Leanto.Impl.stringDropSuffixP` (Leanto/Impl.lean:177)
+    def string_drop_suffix_p2(s, p)
+      x = string_drop_suffix_p(s, p)
+      if x.nil?
+        s
+      else
+        val = x
+        val
+      end
+    end
+
+    # Lean: `Leanto.Impl.stringDropPrefixS` (Leanto/Impl.lean:180)
+    def string_drop_prefix_s2(s, p)
+      x = string_drop_prefix_s(s, p)
+      if x.nil?
+        s
+      else
+        val = x
+        val
+      end
+    end
+
+    # Lean: `Leanto.Impl.stringDropSuffixS` (Leanto/Impl.lean:183)
+    def string_drop_suffix_s2(s, p)
+      x = string_drop_suffix_s(s, p)
+      if x.nil?
+        s
+      else
+        val = x
+        val
+      end
+    end
+
+    # Lean: `Leanto.Impl.stringTakeWhileC` (Leanto/Impl.lean:188)
+    def string_take_while_c(s, c)
+      string_take_while_p(s, ->(x) { x == c })
+    end
+
+    # Lean: `Leanto.Impl.stringDropWhileC` (Leanto/Impl.lean:191)
+    def string_drop_while_c(s, c)
+      string_drop_while_p(s, ->(x) { x == c })
+    end
+
+    # Lean: `Leanto.Impl.stringTakeEndWhileC` (Leanto/Impl.lean:194)
+    def string_take_end_while_c(s, c)
+      string_take_end_while_p(s, ->(x) { x == c })
+    end
+
+    # Lean: `Leanto.Impl.stringDropEndWhileC` (Leanto/Impl.lean:197)
+    def string_drop_end_while_c(s, c)
+      string_drop_end_while_p(s, ->(x) { x == c })
+    end
+
+    # Lean: `Leanto.Impl.stringDropPrefix?C` (Leanto/Impl.lean:200)
+    def string_drop_prefix_c(s, c)
+      string_drop_prefix_p(s, ->(x) { x == c })
+    end
+
+    # Lean: `Leanto.Impl.stringDropSuffix?C` (Leanto/Impl.lean:203)
+    def string_drop_suffix_c(s, c)
+      string_drop_suffix_p(s, ->(x) { x == c })
+    end
+
+    # Lean: `Leanto.Impl.stringDropPrefixC` (Leanto/Impl.lean:206)
+    def string_drop_prefix_c2(s, c)
+      string_drop_prefix_p2(s, ->(x) { x == c })
+    end
+
+    # Lean: `Leanto.Impl.stringDropSuffixC` (Leanto/Impl.lean:209)
+    def string_drop_suffix_c2(s, c)
+      string_drop_suffix_p2(s, ->(x) { x == c })
+    end
+
+    # Lean: `Leanto.Impl.stringContainsC` (Leanto/Impl.lean:212)
+    def string_contains_c(s, c)
+      string_contains_p(s, ->(x) { x == c })
+    end
+
+    # Lean: `Leanto.Impl.stringAllC` (Leanto/Impl.lean:215)
+    def string_all_c(s, c)
+      string_all_p(s, ->(x) { x == c })
+    end
+
+    # Lean: `Leanto.Impl.stringReplaceC` (Leanto/Impl.lean:218)
+    def string_replace_c(s, c, r)
+      string_replace_p(s, ->(x) { x == c }, r)
+    end
+
+    # Lean: `Leanto.Impl.stringTrimAsciiStart` (Leanto/Impl.lean:221)
+    def string_trim_ascii_start(s)
+      string_drop_while_p(s, ->(c) { Init::Data::Char::Basic.char_is_whitespace(c) })
+    end
+
+    # Lean: `Leanto.Impl.stringTrimAsciiEnd` (Leanto/Impl.lean:224)
+    def string_trim_ascii_end(s)
+      string_drop_end_while_p(s, ->(c) { Init::Data::Char::Basic.char_is_whitespace(c) })
+    end
+
+    # Lean: `Leanto.Impl.stringTrimAscii` (Leanto/Impl.lean:227)
+    def string_trim_ascii(s)
+      string_trim_ascii_end(string_trim_ascii_start(s))
     end
   end
 end

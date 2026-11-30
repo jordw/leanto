@@ -64,6 +64,16 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
   same messages and JSON paths. A nested `Option` is `{"some": v}`
   (`boxed_option_codec`), as in TypeScript. Standard library only.
   `--no-codecs` leaves them out.
+- Lean's string slicing and pattern functions, in every language: `take`,
+  `drop`, `takeEnd`, `dropEnd`, `takeWhile`, `dropWhile`, `takeEndWhile`,
+  `dropEndWhile`, `dropPrefix?`, `dropSuffix?`, `dropPrefix`, `dropSuffix`,
+  `trimAscii`/`trimAsciiStart`/`trimAsciiEnd`, `contains`, `any`, `all`,
+  `replace` and `String.isPrefixOf`, on a `String` or a `String.Slice`,
+  with a `Char`, `Char → Bool` or `String` pattern; `startsWith`/`endsWith`
+  now also take a predicate. A `String.Slice` is represented by its
+  contents (`copy` and `toString` are free); code that takes a slice apart
+  (its byte positions) is rejected. Counts are code points in every
+  language, as in Lean.
 
 ### Fixed
 

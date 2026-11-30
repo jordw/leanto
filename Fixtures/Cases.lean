@@ -3,6 +3,7 @@ import Fixtures.Bounded
 import Fixtures.Finite
 import Fixtures.Trees
 import Fixtures.NestedOption
+import Fixtures.Strs
 
 /-! Cases every language replays by name: `run which arg` returns a string,
 compared with Lean's own (tests/vectors/Cases.lean → cases.json), so one
@@ -20,7 +21,8 @@ small harness per language covers them all.
 * `trees.*`: nested and mutual inductive types (`Fixtures.Trees`);
 * `n53`, `i53`, `lease`: `Leanto.Nat53`/`Int53` arithmetic on edge values
   (saturation at ±(2^53 - 1), truncated subtraction, Euclidean division);
-* `nested.*`: nested `Option`s (`Fixtures.NestedOption.runNested`). -/
+* `nested.*`: nested `Option`s (`Fixtures.NestedOption.runNested`).;
+* `strs.*`: slicing and pattern functions on strings (`Fixtures.Strs`). -/
 
 namespace Fixtures.Cases
 
@@ -119,6 +121,7 @@ structure Result where
   | ["deep", w] => deep w (arg.toNat?.getD 0)
   | ["trees", w] => trees w arg
   | ["nested", w] => Fixtures.NestedOption.runNested w arg
+  | ["strs", w] => Fixtures.Strs.runStrs w arg
   | _ =>
   if which == "startsWith" || which == "endsWith" then
     -- `s|affix`

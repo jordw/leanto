@@ -347,6 +347,21 @@ them, and conformance vectors must include cases that exercise them: they are
   `[]` and treats `" "` as awk-style whitespace, so its runtime wraps it;
   Java's `split` takes a regex and drops trailing empties, so its runtime
   scans with `indexOf`).
+- **A `String.Slice` is its contents.** Lean's `take`, `drop`, `takeEnd`,
+  `dropEnd`, `takeWhile`, `dropWhile`, `takeEndWhile`, `dropEndWhile`,
+  `dropPrefix?`, `dropSuffix?`, `dropPrefix`, `dropSuffix`, `trimAscii*`,
+  `startsWith`, `endsWith`, `contains`/`any`, `all` and `replace` return or
+  take slices (byte positions into a string) and are generic in a pattern
+  (`Char`, `Char → Bool` or `String`). leanto represents a slice by the
+  string it covers, lowers `copy`/`toString`/`toSlice` to nothing, and
+  redirects each function, per pattern kind, to a definition over code
+  points in `Leanto.Impl`; `contains` and `replace` with a string pattern
+  are the host's substring search and replace instead (`strReplace` in
+  TypeScript splits and joins, since `replaceAll` reads `$&` in the
+  replacement; Ruby's `gsub` takes a block for the same reason with `\1`;
+  Java's replaces an empty pattern by code point, not UTF-16 unit). The
+  pattern's searcher and iterator instances are dropped. Taking a slice
+  apart (its positions, `Slice.str`) is rejected.
 - **Hash map and set iteration order is not reproduced.** `toList`, `fold`,
   `keys`, `forIn` and the like on `Std.HashMap`/`HashSet` are rejected with
   an error naming the operation: Lean's order comes from its bucket layout,

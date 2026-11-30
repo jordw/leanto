@@ -2,48 +2,64 @@
 
 # What doesn't work yet
 
-From the corpus (6 of 170 programs do not translate):
+leanto rejects what it can't translate faithfully, with an error at the
+Lean line that uses it; it never guesses. On the
+[corpus](../corpus/REPORT.md), 164 of 170 programs translate; the other 6
+hit the first two items below.
 
-- **`HashMap`/`HashSet` operations that depend on iteration order**
-  (`toList`, `fold`, `keys`, `for` over a map): rejected with an error
-  naming the operation, because Lean's order comes from its hash table
-  layout and history, which host maps do not reproduce. Membership,
-  insertion, removal, size, `∪`, `∩`, `\`, `filter`, `all`, `any`, `==`,
-  `ofList` and `insertMany` work, keys can be pairs, structures and enums,
-  and `toList`/`keys`/`values` are allowed when the list only reaches
-  order-blind consumers (`HashSet.ofList (s.toList.map f)`, `any`,
-  `length`). Otherwise keep a list of the keys alongside the map (4
-  programs).
-- **`Float`** (2 programs; excluded on purpose, see below).
+## Not supported
 
-Strings and characters are supported as whole-string operations
-(`toList`, `String.mk`, `push`, `splitOn`, `Char` as a code point in every
-language); functions on `String.Pos` (UTF-8 byte positions) are not mapped.
-`panic!` and the `!` accessors print Lean's message to stderr and return the
-type's `default`, as Lean does.
+- **Iterating a `HashMap`/`HashSet` in Lean's order** (`toList`, `fold`,
+  `keys`, `for` over a map; 4 corpus programs). Lean's order comes from its
+  hash table layout and insertion history, which host maps don't reproduce.
+  Membership, insertion, removal, size, `∪`, `∩`, `\`, `filter`, `all`,
+  `any`, `==`, `ofList` and `insertMany` work; keys can be pairs, structures
+  and enums; and `toList`/`keys`/`values` are allowed when the result only
+  reaches order-blind code (`HashSet.ofList (s.toList.map f)`, `any`,
+  `length`). Otherwise keep a list of the keys next to the map.
+- **`Float`, `IO` and `partial` definitions**, on purpose (2 corpus programs
+  use `Float`): floating-point rules differ between languages, and effects
+  belong in your app.
+- **Types that depend on values**, other than `Fin n` (a `Nat`) and
+  `Vector α n` (an array): `structure Sized (n : Nat)` is rejected.
+- **String positions:** functions on `String.Pos` (UTF-8 byte offsets, such
+  as `find?`, `split`, `positions`) and taking a `String.Slice` apart.
+- **`for` loops over an `Array`**: loop over `arr.toList` instead.
+- **In TypeScript, Ruby and Python, your own generic code used at an
+  `Option` type**: calling `def f (x : α)` with `α := Option Nat`, or a
+  structure with a field `Option α` at `α := Option Nat`. Nested `Option`
+  itself works (`some none` is boxed, see design.md §3.3), and so do the
+  builtin `find?`, `head?`, `filterMap`, `HashMap.get?` and so on.
 
-Nested and mutual inductive types work (a tree whose nodes hold a `List`
-of children, a JSON-like value nested through `Array` and pairs, `mutual`
-expression and statement types), as do functions over them by structural
-or mutual recursion, `attach` and `for` loops. Their recursion uses the
-host's stack, like other tree recursion (see below).
+## Works, with caveats
 
-Also: `for` loops over an `Array` (loop over `arr.toList`), types that
-depend on values (`Fin n` and `Vector α n` work: a `Fin n` is its `Nat` and
-a `Vector` its array; other value parameters, such as `structure Sized (n :
-Nat)`, do not), generic code instantiated with an `Option` in
-TypeScript/Ruby/Python (calling your own `def f (x : α)` with `α := Option
-Nat`, or a structure with a field `Option α` at `α := Option Nat`; the
-builtin `find?`, `head?`, `filterMap`, `HashMap.get?` and so on work), deep
-tree recursion (two recursive calls on one path
-still use the host's stack; recursion with one call per step does not).
-`Float`, `IO` and `partial`
-definitions are excluded on purpose: effects belong in your app.
+- **Strings** are whole-string operations (`toList`, `String.mk`, `push`,
+  `splitOn`, `Char` as a code point in every language), plus Lean's slicing
+  and pattern functions with a `Char`, `Char → Bool` or `String` pattern:
+  `take`, `drop`, `takeEnd`, `dropEnd`, the `While` forms, `dropPrefix?`,
+  `dropSuffix?`, `trimAscii`, `startsWith`, `endsWith`, `isPrefixOf`,
+  `contains`, `any`, `all`, `replace`. A `String.Slice` is its contents.
+- **Deep recursion:** recursion with one recursive call per step becomes a
+  loop, at any depth. Two recursive calls on one path (tree recursion) and
+  mutual recursion still use the host's call stack.
+- **Nested and mutual inductive types** (a tree whose nodes hold a `List` of
+  children, a JSON-like value nested through `Array` and pairs, `mutual`
+  expression and statement types) work, with structural or mutual recursion,
+  `attach` and `for` loops over them; their recursion uses the host's stack,
+  as above.
+- **`panic!`** and the `!` accessors print Lean's message to stderr and
+  return the type's `default`, as Lean does.
 
-Performance: append-heavy loops can be quadratic in the garbage-collected
-targets (Rust's copy-on-write lists avoid this). The full list is in
+## Performance
+
+Building a list by appending to its end (`acc ++ [x]` in a loop) is
+quadratic in every language, and in Rust so is updating a map held in a
+structure field inside a loop. Both are being fixed; the measurements are in
 [findings.md](findings.md).
 
-Also not yet: published runtime packages (each runtime is a file written
-next to the generated code; manifests are in `runtime/*/`), and more than one
-`--to` per `leanto gen` run.
+## Tooling
+
+Not yet: published runtime packages (each runtime is a file written next to
+the generated code; manifests are in `runtime/*/`), more than one `--to` per
+`leanto gen` run, and a choice of which declarations are public (every
+generated declaration is exported today).

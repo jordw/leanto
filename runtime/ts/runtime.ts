@@ -92,6 +92,21 @@ export function splitOn(s: string, sep: string): readonly string[] {
   return sep === "" ? [s] : s.split(sep);
 }
 
+/** `String.contains` with a string pattern (the empty one occurs everywhere).
+A UTF-16 match of well-formed text is a match of code points. */
+export function strContains(s: string, p: string): boolean {
+  return s.includes(p);
+}
+
+/** `String.replace` with a string pattern: the leftmost non-overlapping
+occurrences, left to right; an empty pattern matches before every code point
+and at the end. `split`/`join`, not `replaceAll`, whose replacement reads
+`$&` and the like. */
+export function strReplace(s: string, p: string, r: string): string {
+  if (p === "") return r + [...s].map((c) => c + r).join("");
+  return s.split(p).join(r);
+}
+
 /** `String.toUTF8`: the string's UTF-8 bytes. TextEncoder through globalThis: a host project may
 compile with no DOM or Node types ("types": []); every runtime leanto targets has it. */
 export function utf8(s: string): bigint[] {

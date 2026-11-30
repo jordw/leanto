@@ -89,6 +89,40 @@ pub fn list_is_prefix_of<A: Clone>(inst: BEq<A>, x: List<A>, x2: List<A>) -> boo
     }
 }
 
+/// Lean: `List.isPrefixOf?` (Init/Data/List/Basic.lean:1165)
+pub fn list_is_prefix_of_<A: Clone>(inst: BEq<A>, x: List<A>, x2: List<A>) -> Option<List<A>> {
+    let mut i = 0;
+    let mut i2 = 0;
+    loop {
+        if i >= x.len() {
+            return Some(x2.skip(i2));
+        } else {
+            let head = x[i].clone();
+            if i2 >= x2.len() {
+                return None;
+            } else {
+                let head2 = x2[i2].clone();
+                if (inst.beq)(head, head2) {
+                    (i, i2) = (i + 1, i2 + 1);
+                    continue;
+                } else {
+                    return None;
+                }
+            }
+        }
+    }
+}
+
+/// Lean: `List.isSuffixOf` (Init/Data/List/Basic.lean:1184)
+pub fn list_is_suffix_of<A: Clone>(inst: BEq<A>, l_: List<A>, l_2: List<A>) -> bool {
+    list_is_prefix_of(inst, l_.reverse(), l_2.reverse())
+}
+
+/// Lean: `List.isSuffixOf?` (Init/Data/List/Basic.lean:1201)
+pub fn list_is_suffix_of_<A: Clone + 'static>(inst: BEq<A>, l_: List<A>, l_2: List<A>) -> Option<List<A>> {
+    list_is_prefix_of_(inst, l_.reverse(), l_2.reverse()).map(|as2| as2.reverse())
+}
+
 /// Lean: `List.findIdx?` (Init/Data/List/Basic.lean:1717)
 pub fn list_find_idx_<A: Clone + 'static>(p: Arc<dyn Fn(A) -> bool>, l: List<A>) -> Option<Nat> {
     list_find_idx_go(p, l, Nat::from(0))

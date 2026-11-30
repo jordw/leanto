@@ -78,6 +78,18 @@ module Leanto
     # of whitespace).
     def string_split_on(s, sep) = sep.empty? || s.empty? ? [s] : s.split(Regexp.new(Regexp.escape(sep)), -1)
 
+    # `String.contains` with a string pattern (the empty one occurs everywhere).
+    def string_contains(s, p) = s.include?(p)
+
+    # `String.replace` with a string pattern: the leftmost non-overlapping
+    # occurrences, left to right; an empty pattern matches before every code
+    # point and at the end. A block, so that `\\1` in `r` is not a group.
+    def string_replace(s, p, r)
+      return r + s.each_char.map { |c| c + r }.join if p.empty?
+
+      s.gsub(p) { r }
+    end
+
     # `panic!`, `get!`, `xs[i]!` out of range: like Lean, print the message
     # and go on with the type's `default`.
     def panic(msg, dflt)
