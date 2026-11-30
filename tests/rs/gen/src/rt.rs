@@ -831,6 +831,13 @@ impl<T: Clone> List<T> {
         self
     }
 
+    /// Drop the last element (the stacks of a recursive function turned into
+    /// a loop by leanto's Unrecurse pass; unshared, so in place).
+    pub fn pop(mut self) -> List<T> {
+        self.make_mut().pop_back();
+        self
+    }
+
     /// `xs ++ ys`.
     pub fn append(mut self, ys: List<T>) -> List<T> {
         if self.is_empty() {

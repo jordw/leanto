@@ -499,6 +499,8 @@ partial def synthPrim (ctx : Ctx) (op : String) (as : List IR.Expr) : Option Ty 
   | "list_reverse" | "list_erase_idx" | "array_set" | "array_push" | "array_modify"
   | "array_erase_idx_bang" | "array_extract" | "list_merge_sort" | "list_at_drop" => arg 0
   | "list_drop" => arg 0
+  | "stack_push" | "stack_pop" => arg 0
+  | "stack_top" => elemOf (arg 0)
   | "list_filter" | "array_filter" | "list_take" | "list_dropn" | "list_append" => (arg 1).orElse fun _ => arg 0
   | "list_cons" => (arg 1).orElse fun _ => (arg 0).map .list
   | "list_at" | "array_get" | "list_get_bang" | "array_get_d" =>
@@ -876,6 +878,15 @@ partial def prim (op : String) (as : List IR.Expr) (exp : Option Ty) (exact : Bo
   | "array_push", [xs, v] =>
     let et := (elemT xs).orElse fun _ => s v
     rtCall "Push" [← x xs (et.map .list), ← x v et]
+  | "stack_new", [] =>
+    match elemOf exp with
+    | some t => return .composite s!"[]{← ty t}" []
+    | none => return .atom "nil"
+  | "stack_push", [xs, v] =>
+    let et := (elemT xs).orElse fun _ => s v
+    rtCall "StackPush" [← x xs (et.map .list), ← x v et]
+  | "stack_top", [xs] => rtCall "StackTop" [← x xs]
+  | "stack_pop", [xs] => rtCall "StackPop" [← x xs]
   | "list_append", [l, r] =>
     let lt := listT.orElse fun _ => (s l).orElse fun _ => s r
     slicesCall "Concat" [← x l lt, ← x r lt]

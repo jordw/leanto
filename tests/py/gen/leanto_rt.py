@@ -12,7 +12,7 @@ import sys
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from typing import NoReturn, Protocol
+from typing import Never, NoReturn, Protocol, cast
 
 
 @dataclass(frozen=True, slots=True)
@@ -156,6 +156,30 @@ def list_cons[A](x: A, xs: tuple[A, ...]) -> tuple[A, ...]:
 def array_push[A](xs: tuple[A, ...], x: A) -> tuple[A, ...]:
     """`xs.push x` (see `list_cons`)."""
     return (*xs, x)
+
+
+# The stacks of a recursive function turned into a loop (leanto's Unrecurse
+# pass). A stack is a local of one call that never escapes it, so it is a list
+# pushed and popped in place, typed as the tuple a `List` is everywhere else.
+
+
+def stack_new() -> tuple[Never, ...]:
+    """An empty stack (assignable to every typed one)."""
+    return cast(tuple[Never, ...], [])
+
+
+def stack_push[A](s: tuple[A, ...], x: A) -> tuple[A, ...]:
+    cast(list[A], s).append(x)
+    return s
+
+
+def stack_top[A](s: tuple[A, ...]) -> A:
+    return s[-1]
+
+
+def stack_pop[A](s: tuple[A, ...]) -> tuple[A, ...]:
+    cast(list[A], s).pop()
+    return s
 
 
 def array_set[A](xs: tuple[A, ...], i: int, v: A) -> tuple[A, ...]:

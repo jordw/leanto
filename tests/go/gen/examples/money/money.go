@@ -18,20 +18,56 @@ import (
 
 // Digits is Lean's `Examples.Money.digits` (Examples/Money.lean:21).
 func Digits(n rt.Nat) []rune {
-	if n.Lt(rt.NatOf(10)) {
-		return []rune{rt.CharOfNat(rt.NatOf(48).Add(n))}
+	nStack := []rt.Nat{}
+	depth := rt.NatOf(0)
+	for {
+		if n.Lt(rt.NatOf(10)) {
+			result := []rune{rt.CharOfNat(rt.NatOf(48).Add(n))}
+			for {
+				if depth.IsZero() {
+					return result
+				}
+				depth = depth.Sub(rt.NatOf(1))
+				n2 := rt.StackTop(nStack)
+				nStack = rt.StackPop(nStack)
+				r2 := result
+				result = slices.Concat(r2, []rune{rt.CharOfNat(rt.NatOf(48).Add(n2.Mod(rt.NatOf(10))))})
+			}
+		}
+		nStack = rt.StackPush(nStack, n)
+		depth = depth.Add(rt.NatOf(1))
+		n = n.Div(rt.NatOf(10))
 	}
-	return slices.Concat(Digits(n.Div(rt.NatOf(10))), []rune{rt.CharOfNat(rt.NatOf(48).Add(n.Mod(rt.NatOf(10))))})
 }
 
 // GroupThousands is Lean's `Examples.Money.groupThousands` (Examples/Money.lean:26).
 func GroupThousands(ds []rune) []rune {
-	x := rt.Len(ds)
-	if x.Le(rt.NatOf(3)) {
-		return ds
+	dsStack := [][]rune{}
+	x4Stack := []rt.Nat{}
+	depth := rt.NatOf(0)
+	for {
+		x := rt.Len(ds)
+		if x.Le(rt.NatOf(3)) {
+			result := ds
+			for {
+				if depth.IsZero() {
+					return result
+				}
+				depth = depth.Sub(rt.NatOf(1))
+				ds2 := rt.StackTop(dsStack)
+				dsStack = rt.StackPop(dsStack)
+				x42 := rt.StackTop(x4Stack)
+				x4Stack = rt.StackPop(x4Stack)
+				r2 := result
+				result = slices.Concat(r2, rt.Cons(',', rt.Drop(ds2, x42)))
+			}
+		}
+		x4 := x.Sub(rt.NatOf(3))
+		dsStack = rt.StackPush(dsStack, ds)
+		x4Stack = rt.StackPush(x4Stack, x4)
+		depth = depth.Add(rt.NatOf(1))
+		ds = rt.Take(ds, x4)
 	}
-	x4 := x.Sub(rt.NatOf(3))
-	return slices.Concat(GroupThousands(rt.Take(ds, x4)), rt.Cons(',', rt.Drop(ds, x4)))
 }
 
 // Format is Lean's `Examples.Money.format` (Examples/Money.lean:32).

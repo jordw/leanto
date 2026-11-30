@@ -4,6 +4,7 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from .... import leanto_rt as rt
+from ....init.prelude import BEq
 
 
 def list_get_last[A](x: tuple[A, ...]) -> A:
@@ -19,6 +20,14 @@ def list_get_last[A](x: tuple[A, ...]) -> A:
             else:
                 i = i + 1
                 continue
+
+
+def list_get_last_d[A](x: tuple[A, ...], x2: A) -> A:
+    """Lean: `List.getLastD` (Init/Data/List/Basic.lean:329)."""
+    if len(x) == 0:
+        return x2
+    else:
+        return list_get_last(x)
 
 
 def list_reverse_aux[A](x: tuple[A, ...], x2: tuple[A, ...]) -> tuple[A, ...]:
@@ -51,6 +60,27 @@ def list_drop_while[A](p: Callable[[A], bool], x: tuple[A, ...]) -> tuple[A, ...
                 continue
             else:
                 return x[i:]
+
+
+def list_is_prefix_of[A](inst: BEq[A], x: tuple[A, ...], x2: tuple[A, ...]) -> bool:
+    """Lean: `List.isPrefixOf` (Init/Data/List/Basic.lean:1139)."""
+    i: int = 0
+    i2: int = 0
+    while True:
+        if i >= len(x):
+            return True
+        else:
+            head = x[i]
+            if i2 >= len(x2):
+                return False
+            else:
+                head2 = x2[i2]
+                x6 = inst.beq(head, head2)
+                if x6:
+                    i, i2 = i + 1, i2 + 1
+                    continue
+                else:
+                    return x6
 
 
 def list_find_idx_[A](p: Callable[[A], bool], l: tuple[A, ...]) -> int | None:

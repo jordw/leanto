@@ -208,6 +208,26 @@ public final class Rt {
   }
 
   /** `Array.push xs x`. */
+  // The stacks of a recursive function turned into a loop (leanto's
+  // Unrecurse pass): locals of one call, pushed and popped in place.
+  public static <A> List<A> stackNew() {
+    return new ArrayList<>();
+  }
+
+  public static <A> List<A> stackPush(List<A> s, A x) {
+    s.add(x);
+    return s;
+  }
+
+  public static <A> A stackTop(List<A> s) {
+    return s.get(s.size() - 1);
+  }
+
+  public static <A> List<A> stackPop(List<A> s) {
+    s.remove(s.size() - 1);
+    return s;
+  }
+
   public static <A> List<A> push(List<A> xs, A x) {
     List<A> out = new ArrayList<>(xs.size() + 1);
     out.addAll(xs);

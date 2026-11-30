@@ -24,12 +24,33 @@ pub fn luhn_double(d: Nat) -> Nat {
 }
 
 /// Lean: `Examples.Validators.luhnSum` (Examples/Validators.lean:31)
-pub fn luhn_sum(x: List<Nat>, x2: bool) -> Nat {
-    if x.is_empty() { Nat::from(0) } else {
-        let head = x[0].clone();
-        let tail = x.skip(1);
-        let y = if x2 { luhn_double(head) } else { head };
-        y + luhn_sum(tail, !x2)
+pub fn luhn_sum(x: List<Nat>, mut x2: bool) -> Nat {
+    let mut y_stack: List<Nat> = List::new();
+    let mut depth = Nat::from(0);
+    let mut i = 0;
+    loop {
+        if i >= x.len() {
+            let mut result = Nat::from(0);
+            loop {
+                if depth == 0 {
+                    return result;
+                } else {
+                    depth = depth - 1;
+                    let y2 = y_stack.last().unwrap();
+                    y_stack = y_stack.pop();
+                    let r2 = result;
+                    result = y2 + r2;
+                    continue;
+                }
+            }
+        } else {
+            let head = x[i].clone();
+            let y = if x2 { luhn_double(head) } else { head };
+            y_stack = y_stack.push(y);
+            depth = depth + 1;
+            (i, x2) = (i + 1, !x2);
+            continue;
+        }
     }
 }
 

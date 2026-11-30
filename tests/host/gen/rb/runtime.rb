@@ -225,6 +225,13 @@ module Leanto
       out.concat(l[i..]).concat(r[j..])
     end
 
+    # The stacks of a recursive function turned into a loop (leanto's
+    # Unrecurse pass): locals of one call, pushed and popped in place.
+    def stack_new = []
+    def stack_push(s, x) = s.push(x)
+    def stack_top(s) = s.last
+    def stack_pop(s) = s.tap(&:pop)
+
     # Code that Lean proved unreachable.
     def unreachable = raise("leanto: unreachable code was reached")
   end

@@ -4,6 +4,7 @@
 package basic
 
 import (
+	"leanto.gen/init/prelude"
 	"leanto.gen/rt"
 )
 
@@ -20,6 +21,14 @@ func ListGetLast[A any](x []A) A {
 		}
 		i = i + 1
 	}
+}
+
+// ListGetLastD is Lean's `List.getLastD` (Init/Data/List/Basic.lean:329).
+func ListGetLastD[A any](x []A, x2 A) A {
+	if len(x) == 0 {
+		return x2
+	}
+	return ListGetLast(x)
 }
 
 // ListReverseAux is Lean's `List.reverseAux` (Init/Data/List/Basic.lean:545).
@@ -52,6 +61,28 @@ func ListDropWhile[A any](p func(A) bool, x []A) []A {
 			continue
 		}
 		return x[i:]
+	}
+}
+
+// ListIsPrefixOf is Lean's `List.isPrefixOf` (Init/Data/List/Basic.lean:1139).
+func ListIsPrefixOf[A any](inst prelude.BEq[A], x []A, x2 []A) bool {
+	i := 0
+	i2 := 0
+	for {
+		if i >= len(x) {
+			return true
+		}
+		head := x[i]
+		if i2 >= len(x2) {
+			return false
+		}
+		head2 := x2[i2]
+		x6 := inst.Beq(head, head2)
+		if x6 {
+			i, i2 = i+1, i2+1
+			continue
+		}
+		return x6
 	}
 }
 

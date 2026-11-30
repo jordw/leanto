@@ -11,9 +11,12 @@ Examples/Raft.ts
 Examples/Semver.codec.ts
 Examples/Semver.ts
 Examples/Validators.ts
+Fixtures/Cases.codec.ts
+Fixtures/Cases.ts
 Fixtures/Classes.codec.ts
 Fixtures/Classes.ts
 Fixtures/Collections.ts
+Fixtures/Deep.ts
 Fixtures/Lib.codec.ts
 Fixtures/Lib.ts
 Fixtures/Numbers.ts
@@ -28,6 +31,7 @@ Init/Data/Array/Basic.ts
 Init/Data/Cast.ts
 Init/Data/Char/Basic.ts
 Init/Data/Int/Basic.ts
+Init/Data/Int/Repr.ts
 Init/Data/List/Basic.ts
 Init/Data/List/BasicAux.ts
 Init/Data/List/Impl.ts

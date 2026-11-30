@@ -31,17 +31,33 @@ def luhn_double(d: int) -> int:
 
 def luhn_sum(x: tuple[int, ...], x2: bool) -> int:
     """Lean: `Examples.Validators.luhnSum` (Examples/Validators.lean:31)."""
-    if len(x) == 0:
-        return 0
-    else:
-        head = x[0]
-        tail = x[1:]
-        y: int
-        if x2:
-            y = luhn_double(head)
+    y_stack: tuple[int, ...] = rt.stack_new()
+    depth: int = 0
+    i: int = 0
+    while True:
+        if i >= len(x):
+            result: int = 0
+            while True:
+                if depth == 0:
+                    return result
+                else:
+                    depth = rt.nat_sub(depth, 1)
+                    y2 = rt.stack_top(y_stack)
+                    y_stack = rt.stack_pop(y_stack)
+                    r2 = result
+                    result = y2 + r2
+                    continue
         else:
-            y = head
-        return y + luhn_sum(tail, not x2)
+            head = x[i]
+            y: int
+            if x2:
+                y = luhn_double(head)
+            else:
+                y = head
+            y_stack = rt.stack_push(y_stack, y)
+            depth = depth + 1
+            i, x2 = i + 1, not x2
+            continue
 
 
 def luhn_valid(s: str) -> bool:

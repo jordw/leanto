@@ -601,6 +601,17 @@ func Cons[T any](x T, xs []T) []T {
 // Push is Array.push (a new slice; xs is left as it is).
 func Push[T any](xs []T, x T) []T { return append(slices.Clip(xs), x) }
 
+// StackPush, StackTop and StackPop are the stacks of a recursive function
+// turned into a loop (leanto's Unrecurse pass): locals of one call, so they
+// grow and shrink in place.
+func StackPush[T any](s []T, x T) []T { return append(s, x) }
+
+// StackTop is the last element pushed.
+func StackTop[T any](s []T) T { return s[len(s)-1] }
+
+// StackPop drops the last element pushed.
+func StackPop[T any](s []T) []T { return s[:len(s)-1] }
+
 // Reverse is a reversed copy.
 func Reverse[T any](xs []T) []T {
 	out := slices.Clone(xs)

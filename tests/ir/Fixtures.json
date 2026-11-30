@@ -186,35 +186,18 @@
     "name": "Examples.Money.digits",
     "exported": true,
     "body":
-    [{"then":
-      [{"value":
-        {"op": "list_cons",
-         "k": "prim",
-         "args":
-         [{"op": "char_of_nat",
-           "k": "prim",
-           "args":
-           [{"op": "nat_add",
-             "k": "prim",
-             "args":
-             [{"lit": {"value": "48", "k": "nat"}, "k": "lit"},
-              {"name": "n", "k": "var"}]}]},
-          {"op": "list_nil", "k": "prim", "args": []}]},
-        "k": "return"}],
-      "k": "if",
-      "else":
-      [{"value":
-        {"k": "call",
-         "fn": "List.appendTR",
-         "args":
-         [{"k": "call",
-           "fn": "Examples.Money.digits",
-           "args":
-           [{"op": "nat_div",
-             "k": "prim",
-             "args":
-             [{"name": "n", "k": "var"},
-              {"lit": {"value": "10", "k": "nat"}, "k": "lit"}]}]},
+    [{"value": {"op": "stack_new", "k": "prim", "args": []},
+      "ty": {"of": "nat", "k": "list"},
+      "name": "nStack",
+      "k": "var"},
+     {"value": {"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+      "ty": "nat",
+      "name": "depth",
+      "k": "var"},
+     {"k": "loop",
+      "body":
+      [{"then":
+        [{"value":
           {"op": "list_cons",
            "k": "prim",
            "args":
@@ -225,19 +208,103 @@
                "k": "prim",
                "args":
                [{"lit": {"value": "48", "k": "nat"}, "k": "lit"},
-                {"op": "nat_mod",
-                 "k": "prim",
-                 "args":
-                 [{"name": "n", "k": "var"},
-                  {"lit": {"value": "10", "k": "nat"}, "k": "lit"}]}]}]},
-            {"op": "list_nil", "k": "prim", "args": []}]}]},
-        "k": "return"}],
-      "cond":
-      {"op": "nat_lt",
-       "k": "prim",
-       "args":
-       [{"name": "n", "k": "var"},
-        {"lit": {"value": "10", "k": "nat"}, "k": "lit"}]}}]},
+                {"name": "n", "k": "var"}]}]},
+            {"op": "list_nil", "k": "prim", "args": []}]},
+          "ty": {"of": "char", "k": "list"},
+          "name": "result",
+          "k": "var"},
+         {"k": "loop",
+          "body":
+          [{"then": [{"value": {"name": "result", "k": "var"}, "k": "return"}],
+            "k": "if",
+            "else":
+            [{"targets":
+              {"depth":
+               {"op": "nat_sub",
+                "k": "prim",
+                "args":
+                [{"name": "depth", "k": "var"},
+                 {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}},
+              "k": "assign"},
+             {"value":
+              {"op": "stack_top",
+               "k": "prim",
+               "args": [{"name": "nStack", "k": "var"}]},
+              "ty": "nat",
+              "name": "n2",
+              "k": "let"},
+             {"targets":
+              {"nStack":
+               {"op": "stack_pop",
+                "k": "prim",
+                "args": [{"name": "nStack", "k": "var"}]}},
+              "k": "assign"},
+             {"value": {"name": "result", "k": "var"},
+              "ty": {"of": "char", "k": "list"},
+              "name": "r2",
+              "k": "let"},
+             {"targets":
+              {"result":
+               {"k": "call",
+                "fn": "List.appendTR",
+                "args":
+                [{"name": "r2", "k": "var"},
+                 {"op": "list_cons",
+                  "k": "prim",
+                  "args":
+                  [{"op": "char_of_nat",
+                    "k": "prim",
+                    "args":
+                    [{"op": "nat_add",
+                      "k": "prim",
+                      "args":
+                      [{"lit": {"value": "48", "k": "nat"}, "k": "lit"},
+                       {"op": "nat_mod",
+                        "k": "prim",
+                        "args":
+                        [{"name": "n2", "k": "var"},
+                         {"lit": {"value": "10", "k": "nat"}, "k": "lit"}]}]}]},
+                   {"op": "list_nil", "k": "prim", "args": []}]}]}},
+              "k": "assign"},
+             {"k": "continue"}],
+            "cond":
+            {"op": "nat_eq",
+             "k": "prim",
+             "args":
+             [{"name": "depth", "k": "var"},
+              {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}}]}],
+        "k": "if",
+        "else":
+        [{"targets":
+          {"nStack":
+           {"op": "stack_push",
+            "k": "prim",
+            "args":
+            [{"name": "nStack", "k": "var"}, {"name": "n", "k": "var"}]}},
+          "k": "assign"},
+         {"targets":
+          {"depth":
+           {"op": "nat_add",
+            "k": "prim",
+            "args":
+            [{"name": "depth", "k": "var"},
+             {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}},
+          "k": "assign"},
+         {"targets":
+          {"n":
+           {"op": "nat_div",
+            "k": "prim",
+            "args":
+            [{"name": "n", "k": "var"},
+             {"lit": {"value": "10", "k": "nat"}, "k": "lit"}]}},
+          "k": "assign"},
+         {"k": "continue"}],
+        "cond":
+        {"op": "nat_lt",
+         "k": "prim",
+         "args":
+         [{"name": "n", "k": "var"},
+          {"lit": {"value": "10", "k": "nat"}, "k": "lit"}]}}]}]},
    {"typeParams": [],
     "source": {"line": 26, "file": "Examples/Money.lean", "col": 1},
     "ret": {"of": "char", "k": "list"},
@@ -245,49 +312,144 @@
     "name": "Examples.Money.groupThousands",
     "exported": true,
     "body":
-    [{"value":
-      {"op": "list_length", "k": "prim", "args": [{"name": "ds", "k": "var"}]},
+    [{"value": {"op": "stack_new", "k": "prim", "args": []},
+      "ty": {"of": {"of": "char", "k": "list"}, "k": "list"},
+      "name": "dsStack",
+      "k": "var"},
+     {"value": {"op": "stack_new", "k": "prim", "args": []},
+      "ty": {"of": "nat", "k": "list"},
+      "name": "x4Stack",
+      "k": "var"},
+     {"value": {"lit": {"value": "0", "k": "nat"}, "k": "lit"},
       "ty": "nat",
-      "name": "x",
-      "k": "let"},
-     {"then": [{"value": {"name": "ds", "k": "var"}, "k": "return"}],
-      "k": "if",
-      "else":
+      "name": "depth",
+      "k": "var"},
+     {"k": "loop",
+      "body":
       [{"value":
-        {"op": "nat_sub",
+        {"op": "list_length",
+         "k": "prim",
+         "args": [{"name": "ds", "k": "var"}]},
+        "ty": "nat",
+        "name": "x",
+        "k": "let"},
+       {"then":
+        [{"value": {"name": "ds", "k": "var"},
+          "ty": {"of": "char", "k": "list"},
+          "name": "result",
+          "k": "var"},
+         {"k": "loop",
+          "body":
+          [{"then": [{"value": {"name": "result", "k": "var"}, "k": "return"}],
+            "k": "if",
+            "else":
+            [{"targets":
+              {"depth":
+               {"op": "nat_sub",
+                "k": "prim",
+                "args":
+                [{"name": "depth", "k": "var"},
+                 {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}},
+              "k": "assign"},
+             {"value":
+              {"op": "stack_top",
+               "k": "prim",
+               "args": [{"name": "dsStack", "k": "var"}]},
+              "ty": {"of": "char", "k": "list"},
+              "name": "ds2",
+              "k": "let"},
+             {"targets":
+              {"dsStack":
+               {"op": "stack_pop",
+                "k": "prim",
+                "args": [{"name": "dsStack", "k": "var"}]}},
+              "k": "assign"},
+             {"value":
+              {"op": "stack_top",
+               "k": "prim",
+               "args": [{"name": "x4Stack", "k": "var"}]},
+              "ty": "nat",
+              "name": "x42",
+              "k": "let"},
+             {"targets":
+              {"x4Stack":
+               {"op": "stack_pop",
+                "k": "prim",
+                "args": [{"name": "x4Stack", "k": "var"}]}},
+              "k": "assign"},
+             {"value": {"name": "result", "k": "var"},
+              "ty": {"of": "char", "k": "list"},
+              "name": "r2",
+              "k": "let"},
+             {"targets":
+              {"result":
+               {"k": "call",
+                "fn": "List.appendTR",
+                "args":
+                [{"name": "r2", "k": "var"},
+                 {"op": "list_cons",
+                  "k": "prim",
+                  "args":
+                  [{"lit": {"value": 44, "k": "char"}, "k": "lit"},
+                   {"op": "list_dropn",
+                    "k": "prim",
+                    "args":
+                    [{"name": "x42", "k": "var"},
+                     {"name": "ds2", "k": "var"}]}]}]}},
+              "k": "assign"},
+             {"k": "continue"}],
+            "cond":
+            {"op": "nat_eq",
+             "k": "prim",
+             "args":
+             [{"name": "depth", "k": "var"},
+              {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}}]}],
+        "k": "if",
+        "else":
+        [{"value":
+          {"op": "nat_sub",
+           "k": "prim",
+           "args":
+           [{"name": "x", "k": "var"},
+            {"lit": {"value": "3", "k": "nat"}, "k": "lit"}]},
+          "ty": "nat",
+          "name": "x4",
+          "k": "let"},
+         {"targets":
+          {"dsStack":
+           {"op": "stack_push",
+            "k": "prim",
+            "args":
+            [{"name": "dsStack", "k": "var"}, {"name": "ds", "k": "var"}]}},
+          "k": "assign"},
+         {"targets":
+          {"x4Stack":
+           {"op": "stack_push",
+            "k": "prim",
+            "args":
+            [{"name": "x4Stack", "k": "var"}, {"name": "x4", "k": "var"}]}},
+          "k": "assign"},
+         {"targets":
+          {"depth":
+           {"op": "nat_add",
+            "k": "prim",
+            "args":
+            [{"name": "depth", "k": "var"},
+             {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}},
+          "k": "assign"},
+         {"targets":
+          {"ds":
+           {"op": "list_take",
+            "k": "prim",
+            "args": [{"name": "x4", "k": "var"}, {"name": "ds", "k": "var"}]}},
+          "k": "assign"},
+         {"k": "continue"}],
+        "cond":
+        {"op": "nat_le",
          "k": "prim",
          "args":
          [{"name": "x", "k": "var"},
-          {"lit": {"value": "3", "k": "nat"}, "k": "lit"}]},
-        "ty": "nat",
-        "name": "x4",
-        "k": "let"},
-       {"value":
-        {"k": "call",
-         "fn": "List.appendTR",
-         "args":
-         [{"k": "call",
-           "fn": "Examples.Money.groupThousands",
-           "args":
-           [{"op": "list_take",
-             "k": "prim",
-             "args":
-             [{"name": "x4", "k": "var"}, {"name": "ds", "k": "var"}]}]},
-          {"op": "list_cons",
-           "k": "prim",
-           "args":
-           [{"lit": {"value": 44, "k": "char"}, "k": "lit"},
-            {"op": "list_dropn",
-             "k": "prim",
-             "args":
-             [{"name": "x4", "k": "var"}, {"name": "ds", "k": "var"}]}]}]},
-        "k": "return"}],
-      "cond":
-      {"op": "nat_le",
-       "k": "prim",
-       "args":
-       [{"name": "x", "k": "var"},
-        {"lit": {"value": "3", "k": "nat"}, "k": "lit"}]}}]},
+          {"lit": {"value": "3", "k": "nat"}, "k": "lit"}]}}]}]},
    {"typeParams": [],
     "source": {"line": 32, "file": "Examples/Money.lean", "col": 1},
     "ret": "string",
@@ -11860,19 +12022,79 @@
     "name": "Examples.Validators.luhnSum",
     "exported": true,
     "body":
-    [{"ty": {"of": "nat", "k": "list"},
-      "scrut": {"name": "x", "k": "var"},
-      "k": "match",
-      "default": null,
-      "arms":
-      [{"ctor": "nil",
-        "body":
+    [{"value": {"op": "stack_new", "k": "prim", "args": []},
+      "ty": {"of": "nat", "k": "list"},
+      "name": "yStack",
+      "k": "var"},
+     {"value": {"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+      "ty": "nat",
+      "name": "depth",
+      "k": "var"},
+     {"value": {"op": "index_zero", "k": "prim", "args": []},
+      "ty": "index",
+      "name": "i",
+      "k": "var"},
+     {"k": "loop",
+      "body":
+      [{"then":
         [{"value": {"lit": {"value": "0", "k": "nat"}, "k": "lit"},
-          "k": "return"}],
-        "binds": {}},
-       {"ctor": "cons",
-        "body":
-        [{"ty": "nat", "name": "y", "k": "declare"},
+          "ty": "nat",
+          "name": "result",
+          "k": "var"},
+         {"k": "loop",
+          "body":
+          [{"then": [{"value": {"name": "result", "k": "var"}, "k": "return"}],
+            "k": "if",
+            "else":
+            [{"targets":
+              {"depth":
+               {"op": "nat_sub",
+                "k": "prim",
+                "args":
+                [{"name": "depth", "k": "var"},
+                 {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}},
+              "k": "assign"},
+             {"value":
+              {"op": "stack_top",
+               "k": "prim",
+               "args": [{"name": "yStack", "k": "var"}]},
+              "ty": "nat",
+              "name": "y2",
+              "k": "let"},
+             {"targets":
+              {"yStack":
+               {"op": "stack_pop",
+                "k": "prim",
+                "args": [{"name": "yStack", "k": "var"}]}},
+              "k": "assign"},
+             {"value": {"name": "result", "k": "var"},
+              "ty": "nat",
+              "name": "r2",
+              "k": "let"},
+             {"targets":
+              {"result":
+               {"op": "nat_add",
+                "k": "prim",
+                "args":
+                [{"name": "y2", "k": "var"}, {"name": "r2", "k": "var"}]}},
+              "k": "assign"},
+             {"k": "continue"}],
+            "cond":
+            {"op": "nat_eq",
+             "k": "prim",
+             "args":
+             [{"name": "depth", "k": "var"},
+              {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}}]}],
+        "k": "if",
+        "else":
+        [{"value":
+          {"op": "list_at",
+           "k": "prim",
+           "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]},
+          "ty": "nat",
+          "name": "head",
+          "k": "let"},
+         {"ty": "nat", "name": "y", "k": "declare"},
          {"then":
           [{"targets":
             {"y":
@@ -11884,20 +12106,38 @@
           "else":
           [{"targets": {"y": {"name": "head", "k": "var"}}, "k": "assign"}],
           "cond": {"name": "x2", "k": "var"}},
-         {"value":
-          {"op": "nat_add",
-           "k": "prim",
-           "args":
-           [{"name": "y", "k": "var"},
-            {"k": "call",
-             "fn": "Examples.Validators.luhnSum",
-             "args":
-             [{"name": "tail", "k": "var"},
-              {"op": "bool_not",
-               "k": "prim",
-               "args": [{"name": "x2", "k": "var"}]}]}]},
-          "k": "return"}],
-        "binds": {"tail": "tail", "head": "head"}}]}]},
+         {"targets":
+          {"yStack":
+           {"op": "stack_push",
+            "k": "prim",
+            "args":
+            [{"name": "yStack", "k": "var"}, {"name": "y", "k": "var"}]}},
+          "k": "assign"},
+         {"targets":
+          {"depth":
+           {"op": "nat_add",
+            "k": "prim",
+            "args":
+            [{"name": "depth", "k": "var"},
+             {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}},
+          "k": "assign"},
+         {"targets":
+          {"x2":
+           {"op": "bool_not",
+            "k": "prim",
+            "args": [{"name": "x2", "k": "var"}]},
+           "i":
+           {"op": "index_add",
+            "k": "prim",
+            "args":
+            [{"name": "i", "k": "var"},
+             {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}},
+          "k": "assign"},
+         {"k": "continue"}],
+        "cond":
+        {"op": "list_done",
+         "k": "prim",
+         "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]}}]}]},
    {"typeParams": [],
     "source": {"line": 37, "file": "Examples/Validators.lean", "col": 1},
     "ret": "bool",
@@ -12453,6 +12693,1237 @@
                 {"lit": {"value": "10", "k": "nat"}, "k": "lit"}]}]},
             {"name": "x6", "k": "var"}]}]}]},
       "k": "return"}]}]},
+ {"types":
+  [{"name": "Fixtures.Cases.Mode", "k": "enum", "ctors": ["a", "b"]},
+   {"params": [],
+    "name": "Fixtures.Cases.Result",
+    "k": "struct",
+    "fields":
+    [{"ty": "int", "name": "d"},
+     {"ty": "int", "name": "total"},
+     {"ty": "nat", "name": "due"},
+     {"ty": "bool", "name": "paid"}]}],
+  "module": "Fixtures.Cases",
+  "fns":
+  [{"typeParams": [],
+    "source": {"line": 26, "file": "Fixtures/Cases.lean", "col": 1},
+    "ret":
+    {"snd": "nat",
+     "k": "prod",
+     "fst": {"name": "Fixtures.Cases.Result", "k": "named", "args": []}},
+    "params":
+    [{"ty": {"of": "nat", "k": "option"}, "name": "o"},
+     {"ty": {"name": "Fixtures.Cases.Mode", "k": "named", "args": []},
+      "name": "m"},
+     {"ty": "int", "name": "x"},
+     {"ty": "nat", "name": "credit"}],
+    "name": "Fixtures.Cases.joinPoints",
+    "exported": true,
+    "body":
+    [{"value":
+      {"ret": "int",
+       "params": [{"ty": "unit", "name": "x2"}],
+       "k": "lambda",
+       "body":
+       [{"value":
+         {"op": "int_of_nat",
+          "k": "prim",
+          "args": [{"lit": {"value": "0", "k": "nat"}, "k": "lit"}]},
+         "k": "return"}]},
+      "ty": {"ret": "int", "k": "fn", "args": ["unit"]},
+      "name": "f",
+      "k": "let"},
+     {"value": {"k": "call", "fn": "instNatCastInt", "args": []},
+      "ty": {"name": "NatCast", "k": "named", "args": ["int"]},
+      "name": "x5",
+      "k": "let"},
+     {"ty": "int", "name": "y", "k": "declare"},
+     {"ty": {"of": "nat", "k": "option"},
+      "scrut": {"name": "o", "k": "var"},
+      "k": "match",
+      "default": null,
+      "arms":
+      [{"ctor": "none",
+        "body":
+        [{"targets":
+          {"y":
+           {"k": "apply",
+            "fn": {"name": "f", "k": "var"},
+            "args": [{"lit": {"k": "unit"}, "k": "lit"}]}},
+          "k": "assign"}],
+        "binds": {}},
+       {"ctor": "some",
+        "body":
+        [{"targets":
+          {"y":
+           {"k": "call",
+            "fn": "Nat.cast",
+            "args": [{"name": "x5", "k": "var"}, {"name": "val", "k": "var"}]}},
+          "k": "assign"}],
+        "binds": {"val": "val"}}]},
+     {"ty": "int", "name": "y2", "k": "declare"},
+     {"value":
+      {"op": "int_sub",
+       "k": "prim",
+       "args": [{"name": "x", "k": "var"}, {"name": "y", "k": "var"}]},
+      "ty": "int",
+      "name": "y3",
+      "k": "let"},
+     {"ty": {"name": "Fixtures.Cases.Mode", "k": "named", "args": []},
+      "scrut": {"name": "m", "k": "var"},
+      "k": "match",
+      "default": null,
+      "arms":
+      [{"ctor": "a",
+        "body":
+        [{"targets":
+          {"y2":
+           {"op": "int_add",
+            "k": "prim",
+            "args":
+            [{"name": "y3", "k": "var"},
+             {"op": "int_of_nat",
+              "k": "prim",
+              "args": [{"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}]}},
+          "k": "assign"}],
+        "binds": {}},
+       {"ctor": "b",
+        "body":
+        [{"targets": {"y2": {"name": "y3", "k": "var"}}, "k": "assign"}],
+        "binds": {}}]},
+     {"value":
+      {"ret":
+       {"snd": "nat",
+        "k": "prod",
+        "fst": {"name": "Fixtures.Cases.Result", "k": "named", "args": []}},
+       "params": [{"ty": "nat", "name": "y4"}],
+       "k": "lambda",
+       "body":
+       [{"value":
+         {"op": "nat_sub",
+          "k": "prim",
+          "args":
+          [{"op": "int_to_nat",
+            "k": "prim",
+            "args": [{"name": "y2", "k": "var"}]},
+           {"name": "y4", "k": "var"}]},
+         "ty": "nat",
+         "name": "due",
+         "k": "let"},
+        {"value":
+         {"op": "nat_add",
+          "k": "prim",
+          "args":
+          [{"op": "nat_sub",
+            "k": "prim",
+            "args":
+            [{"name": "credit", "k": "var"}, {"name": "y4", "k": "var"}]},
+           {"op": "int_to_nat",
+            "k": "prim",
+            "args":
+            [{"op": "int_neg",
+              "k": "prim",
+              "args": [{"name": "y2", "k": "var"}]}]}]},
+         "ty": "nat",
+         "name": "credit_",
+         "k": "let"},
+        {"value":
+         {"op": "prod_mk",
+          "k": "prim",
+          "args":
+          [{"ty": "Fixtures.Cases.Result",
+            "k": "construct",
+            "ctor": "mk",
+            "args":
+            {"total": {"name": "y2", "k": "var"},
+             "paid":
+             {"op": "nat_eq",
+              "k": "prim",
+              "args":
+              [{"name": "due", "k": "var"},
+               {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]},
+             "due": {"name": "due", "k": "var"},
+             "d": {"name": "y", "k": "var"}}},
+           {"name": "credit_", "k": "var"}]},
+         "k": "return"}]},
+      "ty":
+      {"ret":
+       {"snd": "nat",
+        "k": "prod",
+        "fst": {"name": "Fixtures.Cases.Result", "k": "named", "args": []}},
+       "k": "fn",
+       "args": ["nat"]},
+      "name": "jp",
+      "k": "let"},
+     {"value":
+      {"op": "int_of_nat",
+       "k": "prim",
+       "args": [{"lit": {"value": "0", "k": "nat"}, "k": "lit"}]},
+      "ty": "int",
+      "name": "x20",
+      "k": "let"},
+     {"value":
+      {"ret":
+       {"snd": "nat",
+        "k": "prod",
+        "fst": {"name": "Fixtures.Cases.Result", "k": "named", "args": []}},
+       "params": [{"ty": "int", "name": "y5"}],
+       "k": "lambda",
+       "body":
+       [{"then":
+         [{"value":
+           {"op": "int_to_nat",
+            "k": "prim",
+            "args": [{"name": "y2", "k": "var"}]},
+           "ty": "nat",
+           "name": "x22",
+           "k": "let"},
+          {"then":
+           [{"value":
+             {"k": "apply",
+              "fn": {"name": "jp", "k": "var"},
+              "args": [{"name": "credit", "k": "var"}]},
+             "k": "return"}],
+           "k": "if",
+           "else":
+           [{"value":
+             {"k": "apply",
+              "fn": {"name": "jp", "k": "var"},
+              "args": [{"name": "x22", "k": "var"}]},
+             "k": "return"}],
+           "cond":
+           {"op": "nat_le",
+            "k": "prim",
+            "args":
+            [{"name": "credit", "k": "var"}, {"name": "x22", "k": "var"}]}}],
+         "k": "if",
+         "else":
+         [{"value":
+           {"k": "apply",
+            "fn": {"name": "jp", "k": "var"},
+            "args": [{"lit": {"value": "0", "k": "nat"}, "k": "lit"}]},
+           "k": "return"}],
+         "cond":
+         {"op": "int_lt",
+          "k": "prim",
+          "args": [{"name": "x20", "k": "var"}, {"name": "y5", "k": "var"}]}}]},
+      "ty":
+      {"ret":
+       {"snd": "nat",
+        "k": "prod",
+        "fst": {"name": "Fixtures.Cases.Result", "k": "named", "args": []}},
+       "k": "fn",
+       "args": ["int"]},
+      "name": "jp2",
+      "k": "let"},
+     {"ty": "int", "name": "y6", "k": "declare"},
+     {"ty": {"name": "Fixtures.Cases.Mode", "k": "named", "args": []},
+      "scrut": {"name": "m", "k": "var"},
+      "k": "match",
+      "default": null,
+      "arms":
+      [{"ctor": "a",
+        "body":
+        [{"ty": {"of": "nat", "k": "option"},
+          "scrut": {"name": "o", "k": "var"},
+          "k": "match",
+          "default": null,
+          "arms":
+          [{"ctor": "none",
+            "body":
+            [{"targets":
+              {"y6":
+               {"k": "apply",
+                "fn": {"name": "f", "k": "var"},
+                "args": [{"lit": {"k": "unit"}, "k": "lit"}]}},
+              "k": "assign"}],
+            "binds": {}},
+           {"ctor": "some",
+            "body":
+            [{"targets":
+              {"y6":
+               {"k": "call",
+                "fn": "Nat.cast",
+                "args":
+                [{"name": "x5", "k": "var"}, {"name": "val2", "k": "var"}]}},
+              "k": "assign"}],
+            "binds": {"val": "val2"}}]}],
+        "binds": {}},
+       {"ctor": "b",
+        "body":
+        [{"ty": {"of": "nat", "k": "option"},
+          "scrut": {"name": "o", "k": "var"},
+          "k": "match",
+          "default": null,
+          "arms":
+          [{"ctor": "none",
+            "body":
+            [{"value":
+              {"k": "apply",
+               "fn": {"name": "jp2", "k": "var"},
+               "args":
+               [{"op": "int_sub",
+                 "k": "prim",
+                 "args":
+                 [{"name": "x", "k": "var"},
+                  {"k": "apply",
+                   "fn": {"name": "f", "k": "var"},
+                   "args": [{"lit": {"k": "unit"}, "k": "lit"}]}]}]},
+              "k": "return"}],
+            "binds": {}},
+           {"ctor": "some",
+            "body":
+            [{"value":
+              {"k": "apply",
+               "fn": {"name": "jp2", "k": "var"},
+               "args":
+               [{"op": "int_sub",
+                 "k": "prim",
+                 "args":
+                 [{"name": "x", "k": "var"},
+                  {"k": "call",
+                   "fn": "Nat.cast",
+                   "args":
+                   [{"name": "x5", "k": "var"},
+                    {"name": "val3", "k": "var"}]}]}]},
+              "k": "return"}],
+            "binds": {"val": "val3"}}]}],
+        "binds": {}}]},
+     {"value":
+      {"k": "apply",
+       "fn": {"name": "jp2", "k": "var"},
+       "args":
+       [{"op": "int_add",
+         "k": "prim",
+         "args":
+         [{"op": "int_sub",
+           "k": "prim",
+           "args": [{"name": "x", "k": "var"}, {"name": "y6", "k": "var"}]},
+          {"op": "int_of_nat",
+           "k": "prim",
+           "args": [{"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 41, "file": "Fixtures/Cases.lean", "col": 1},
+    "ret": "string",
+    "params": [{"ty": {"of": "string", "k": "option"}, "name": "o"}],
+    "name": "Fixtures.Cases.showOpt",
+    "exported": true,
+    "body":
+    [{"ty": {"of": "string", "k": "option"},
+      "scrut": {"name": "o", "k": "var"},
+      "k": "match",
+      "default": null,
+      "arms":
+      [{"ctor": "none",
+        "body":
+        [{"value": {"lit": {"value": "none", "k": "str"}, "k": "lit"},
+          "k": "return"}],
+        "binds": {}},
+       {"ctor": "some",
+        "body":
+        [{"value":
+          {"op": "string_append",
+           "k": "prim",
+           "args":
+           [{"lit": {"value": "some ", "k": "str"}, "k": "lit"},
+            {"name": "val", "k": "var"}]},
+          "k": "return"}],
+        "binds": {"val": "val"}}]}]},
+   {"typeParams": [],
+    "source": {"line": 46, "file": "Fixtures/Cases.lean", "col": 1},
+    "ret": "string",
+    "params": [{"ty": "string", "name": "which"}, {"ty": "nat", "name": "n"}],
+    "name": "Fixtures.Cases.deep",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "list_range", "k": "prim", "args": [{"name": "n", "k": "var"}]},
+      "ty": {"of": "nat", "k": "list"},
+      "name": "x6",
+      "k": "let"},
+     {"value":
+      {"op": "list_map",
+       "k": "prim",
+       "args":
+       [{"ret": "nat",
+         "params": [{"ty": "nat", "name": "i"}],
+         "k": "lambda",
+         "body":
+         [{"value":
+           {"op": "nat_mod",
+            "k": "prim",
+            "args":
+            [{"op": "nat_mul",
+              "k": "prim",
+              "args":
+              [{"name": "i", "k": "var"},
+               {"lit": {"value": "7919", "k": "nat"}, "k": "lit"}]},
+             {"lit": {"value": "1000", "k": "nat"}, "k": "lit"}]},
+           "k": "return"}]},
+        {"name": "x6", "k": "var"}]},
+      "ty": {"of": "nat", "k": "list"},
+      "name": "xs",
+      "k": "let"},
+     {"then":
+      [{"value":
+        {"op": "nat_repr",
+         "k": "prim",
+         "args":
+         [{"k": "call",
+           "fn": "Fixtures.Deep.sumList",
+           "args": [{"name": "xs", "k": "var"}]}]},
+        "k": "return"}],
+      "k": "if",
+      "else":
+      [{"then":
+        [{"value":
+          {"k": "call",
+           "fn": "Fixtures.Deep.describe",
+           "args":
+           [{"k": "call",
+             "fn": "Fixtures.Deep.doubleAll",
+             "args": [{"name": "xs", "k": "var"}]}]},
+          "k": "return"}],
+        "k": "if",
+        "else":
+        [{"then":
+          [{"value":
+            {"op": "nat_repr",
+             "k": "prim",
+             "args":
+             [{"k": "call",
+               "fn": "Fixtures.Deep.maxList",
+               "args": [{"name": "xs", "k": "var"}]}]},
+            "k": "return"}],
+          "k": "if",
+          "else":
+          [{"then":
+            [{"value":
+              {"op": "nat_repr",
+               "k": "prim",
+               "args":
+               [{"k": "call",
+                 "fn": "Fixtures.Deep.alternate",
+                 "args":
+                 [{"name": "xs", "k": "var"},
+                  {"lit": {"value": true, "k": "bool"}, "k": "lit"}]}]},
+              "k": "return"}],
+            "k": "if",
+            "else":
+            [{"then":
+              [{"value":
+                {"k": "call",
+                 "fn": "Fixtures.Deep.describe",
+                 "args":
+                 [{"k": "call",
+                   "fn": "Fixtures.Deep.evens",
+                   "args": [{"name": "xs", "k": "var"}]}]},
+                "k": "return"}],
+              "k": "if",
+              "else":
+              [{"then":
+                [{"value":
+                  {"op": "nat_repr",
+                   "k": "prim",
+                   "args":
+                   [{"k": "call",
+                     "fn": "Fixtures.Deep.triangle",
+                     "args": [{"name": "n", "k": "var"}]}]},
+                  "k": "return"}],
+                "k": "if",
+                "else":
+                [{"then":
+                  [{"value":
+                    {"k": "call",
+                     "fn": "Fixtures.Deep.describe",
+                     "args":
+                     [{"k": "call",
+                       "fn": "Fixtures.Deep.isort",
+                       "args": [{"name": "x6", "k": "var"}]}]},
+                    "k": "return"}],
+                  "k": "if",
+                  "else":
+                  [{"then":
+                    [{"value":
+                      {"k": "call",
+                       "fn": "Fixtures.Deep.joinWith",
+                       "args":
+                       [{"lit": {"value": ",", "k": "str"}, "k": "lit"},
+                        {"op": "list_map",
+                         "k": "prim",
+                         "args":
+                         [{"ret": "string",
+                           "params": [{"ty": "nat", "name": "n2"}],
+                           "k": "lambda",
+                           "body":
+                           [{"value":
+                             {"op": "nat_repr",
+                              "k": "prim",
+                              "args": [{"name": "n2", "k": "var"}]},
+                             "k": "return"}]},
+                          {"name": "x6", "k": "var"}]}]},
+                      "ty": "string",
+                      "name": "s",
+                      "k": "let"},
+                     {"value":
+                      {"op": "string_append",
+                       "k": "prim",
+                       "args":
+                       [{"op": "string_append",
+                         "k": "prim",
+                         "args":
+                         [{"op": "string_append",
+                           "k": "prim",
+                           "args":
+                           [{"lit": {"value": "len=", "k": "str"}, "k": "lit"},
+                            {"op": "nat_repr",
+                             "k": "prim",
+                             "args":
+                             [{"op": "string_length",
+                               "k": "prim",
+                               "args": [{"name": "s", "k": "var"}]}]}]},
+                          {"lit": {"value": " start=", "k": "str"},
+                           "k": "lit"}]},
+                        {"op": "string_of_list",
+                         "k": "prim",
+                         "args":
+                         [{"op": "list_take",
+                           "k": "prim",
+                           "args":
+                           [{"lit": {"value": "12", "k": "nat"}, "k": "lit"},
+                            {"op": "string_to_list",
+                             "k": "prim",
+                             "args": [{"name": "s", "k": "var"}]}]}]}]},
+                      "k": "return"}],
+                    "k": "if",
+                    "else":
+                    [{"value":
+                      {"lit": {"value": "unknown", "k": "str"}, "k": "lit"},
+                      "k": "return"}],
+                    "cond":
+                    {"op": "string_eq",
+                     "k": "prim",
+                     "args":
+                     [{"name": "which", "k": "var"},
+                      {"lit": {"value": "joinWith", "k": "str"},
+                       "k": "lit"}]}}],
+                  "cond":
+                  {"op": "string_eq",
+                   "k": "prim",
+                   "args":
+                   [{"name": "which", "k": "var"},
+                    {"lit": {"value": "isort", "k": "str"}, "k": "lit"}]}}],
+                "cond":
+                {"op": "string_eq",
+                 "k": "prim",
+                 "args":
+                 [{"name": "which", "k": "var"},
+                  {"lit": {"value": "triangle", "k": "str"}, "k": "lit"}]}}],
+              "cond":
+              {"op": "string_eq",
+               "k": "prim",
+               "args":
+               [{"name": "which", "k": "var"},
+                {"lit": {"value": "evens", "k": "str"}, "k": "lit"}]}}],
+            "cond":
+            {"op": "string_eq",
+             "k": "prim",
+             "args":
+             [{"name": "which", "k": "var"},
+              {"lit": {"value": "alternate", "k": "str"}, "k": "lit"}]}}],
+          "cond":
+          {"op": "string_eq",
+           "k": "prim",
+           "args":
+           [{"name": "which", "k": "var"},
+            {"lit": {"value": "maxList", "k": "str"}, "k": "lit"}]}}],
+        "cond":
+        {"op": "string_eq",
+         "k": "prim",
+         "args":
+         [{"name": "which", "k": "var"},
+          {"lit": {"value": "doubleAll", "k": "str"}, "k": "lit"}]}}],
+      "cond":
+      {"op": "string_eq",
+       "k": "prim",
+       "args":
+       [{"name": "which", "k": "var"},
+        {"lit": {"value": "sumList", "k": "str"}, "k": "lit"}]}}]},
+   {"typeParams": [],
+    "source": {"line": 61, "file": "Fixtures/Cases.lean", "col": 1},
+    "ret": "string",
+    "params":
+    [{"ty": "string", "name": "which"}, {"ty": "string", "name": "arg"}],
+    "name": "Fixtures.Cases.run",
+    "exported": true,
+    "body":
+    [{"value":
+      {"ret": "string",
+       "params": [{"ty": "nat", "name": "n"}],
+       "k": "lambda",
+       "body":
+       [{"value":
+         {"op": "nat_repr", "k": "prim", "args": [{"name": "n", "k": "var"}]},
+         "k": "return"}]},
+      "ty": {"ret": "string", "k": "fn", "args": ["nat"]},
+      "name": "f",
+      "k": "let"},
+     {"value":
+      {"ret": "string",
+       "params": [{"ty": {"of": "string", "k": "list"}, "name": "x2"}],
+       "k": "lambda",
+       "body":
+       [{"ty": "bool", "name": "y", "k": "declare"},
+        {"value":
+         {"op": "string_eq",
+          "k": "prim",
+          "args":
+          [{"name": "which", "k": "var"},
+           {"lit": {"value": "startsWith", "k": "str"}, "k": "lit"}]},
+         "ty": "bool",
+         "name": "x4",
+         "k": "let"},
+        {"ty": "bool", "name": "y2", "k": "declare"},
+        {"then":
+         [{"targets": {"y2": {"name": "x4", "k": "var"}}, "k": "assign"}],
+         "k": "if",
+         "else":
+         [{"targets":
+           {"y2":
+            {"op": "string_eq",
+             "k": "prim",
+             "args":
+             [{"name": "which", "k": "var"},
+              {"lit": {"value": "endsWith", "k": "str"}, "k": "lit"}]}},
+           "k": "assign"}],
+         "cond": {"name": "x4", "k": "var"}},
+        {"then":
+         [{"value":
+           {"op": "string_split_on",
+            "k": "prim",
+            "args":
+            [{"name": "arg", "k": "var"},
+             {"lit": {"value": "|", "k": "str"}, "k": "lit"}]},
+           "ty": {"of": "string", "k": "list"},
+           "name": "x10",
+           "k": "let"},
+          {"ty": {"of": "string", "k": "list"},
+           "scrut": {"name": "x10", "k": "var"},
+           "k": "match",
+           "default": null,
+           "arms":
+           [{"ctor": "nil",
+             "body":
+             [{"value": {"lit": {"value": "bad arg", "k": "str"}, "k": "lit"},
+               "k": "return"}],
+             "binds": {}},
+            {"ctor": "cons",
+             "body":
+             [{"ty": {"of": "string", "k": "list"},
+               "scrut": {"name": "tail", "k": "var"},
+               "k": "match",
+               "default": null,
+               "arms":
+               [{"ctor": "nil",
+                 "body":
+                 [{"value":
+                   {"lit": {"value": "bad arg", "k": "str"}, "k": "lit"},
+                   "k": "return"}],
+                 "binds": {}},
+                {"ctor": "cons",
+                 "body":
+                 [{"ty": {"of": "string", "k": "list"},
+                   "scrut": {"name": "tail2", "k": "var"},
+                   "k": "match",
+                   "default": null,
+                   "arms":
+                   [{"ctor": "nil",
+                     "body":
+                     [{"then":
+                       [{"targets":
+                         {"y":
+                          {"k": "call",
+                           "fn": "Leanto.Impl.stringStartsWith",
+                           "args":
+                           [{"name": "head", "k": "var"},
+                            {"name": "head2", "k": "var"}]}},
+                         "k": "assign"}],
+                       "k": "if",
+                       "else":
+                       [{"targets":
+                         {"y":
+                          {"k": "call",
+                           "fn": "Leanto.Impl.stringEndsWith",
+                           "args":
+                           [{"name": "head", "k": "var"},
+                            {"name": "head2", "k": "var"}]}},
+                         "k": "assign"}],
+                       "cond": {"name": "x4", "k": "var"}}],
+                     "binds": {}},
+                    {"ctor": "cons",
+                     "body":
+                     [{"value":
+                       {"lit": {"value": "bad arg", "k": "str"}, "k": "lit"},
+                       "k": "return"}],
+                     "binds": {}}]}],
+                 "binds": {"tail": "tail2", "head": "head2"}}]}],
+             "binds": {"tail": "tail", "head": "head"}}]}],
+         "k": "if",
+         "else":
+         [{"then":
+           [{"value":
+             {"k": "call",
+              "fn": "Fixtures.Cases.showOpt",
+              "args":
+              [{"op": "option_map",
+                "k": "prim",
+                "args":
+                [{"name": "f", "k": "var"},
+                 {"k": "call",
+                  "fn": "Leanto.Impl.stringToNat?",
+                  "args": [{"name": "arg", "k": "var"}]}]}]},
+             "k": "return"}],
+           "k": "if",
+           "else":
+           [{"then":
+             [{"value":
+               {"k": "call",
+                "fn": "Fixtures.Cases.showOpt",
+                "args":
+                [{"op": "option_map",
+                  "k": "prim",
+                  "args":
+                  [{"ret": "string",
+                    "params": [{"ty": "int", "name": "a"}],
+                    "k": "lambda",
+                    "body":
+                    [{"value":
+                      {"k": "call",
+                       "fn": "Int.repr",
+                       "args": [{"name": "a", "k": "var"}]},
+                      "k": "return"}]},
+                   {"k": "call",
+                    "fn": "Leanto.Impl.stringToInt?",
+                    "args": [{"name": "arg", "k": "var"}]}]}]},
+               "k": "return"}],
+             "k": "if",
+             "else":
+             [{"then":
+               [{"then":
+                 [{"value": {"lit": {"value": "true", "k": "str"}, "k": "lit"},
+                   "k": "return"}],
+                 "k": "if",
+                 "else":
+                 [{"value": {"lit": {"value": "false", "k": "str"}, "k": "lit"},
+                   "k": "return"}],
+                 "cond":
+                 {"k": "call",
+                  "fn": "Leanto.Impl.stringIsNat",
+                  "args": [{"name": "arg", "k": "var"}]}}],
+               "k": "if",
+               "else":
+               [{"then":
+                 [{"then":
+                   [{"value":
+                     {"lit": {"value": "true", "k": "str"}, "k": "lit"},
+                     "k": "return"}],
+                   "k": "if",
+                   "else":
+                   [{"value":
+                     {"lit": {"value": "false", "k": "str"}, "k": "lit"},
+                     "k": "return"}],
+                   "cond":
+                   {"k": "call",
+                    "fn": "Leanto.Impl.stringIsInt",
+                    "args": [{"name": "arg", "k": "var"}]}}],
+                 "k": "if",
+                 "else":
+                 [{"then":
+                   [{"value":
+                     {"op": "string_split_on",
+                      "k": "prim",
+                      "args":
+                      [{"name": "arg", "k": "var"},
+                       {"lit": {"value": ",", "k": "str"}, "k": "lit"}]},
+                     "ty": {"of": "string", "k": "list"},
+                     "name": "x46",
+                     "k": "let"},
+                    {"ty": {"of": "string", "k": "list"},
+                     "scrut": {"name": "x46", "k": "var"},
+                     "k": "match",
+                     "default": null,
+                     "arms":
+                     [{"ctor": "nil",
+                       "body":
+                       [{"value":
+                         {"lit": {"value": "bad arg", "k": "str"}, "k": "lit"},
+                         "k": "return"}],
+                       "binds": {}},
+                      {"ctor": "cons",
+                       "body":
+                       [{"ty": {"of": "string", "k": "list"},
+                         "scrut": {"name": "tail3", "k": "var"},
+                         "k": "match",
+                         "default": null,
+                         "arms":
+                         [{"ctor": "nil",
+                           "body":
+                           [{"value":
+                             {"lit": {"value": "bad arg", "k": "str"},
+                              "k": "lit"},
+                             "k": "return"}],
+                           "binds": {}},
+                          {"ctor": "cons",
+                           "body":
+                           [{"ty": {"of": "string", "k": "list"},
+                             "scrut": {"name": "tail4", "k": "var"},
+                             "k": "match",
+                             "default": null,
+                             "arms":
+                             [{"ctor": "nil",
+                               "body":
+                               [{"value":
+                                 {"lit": {"value": "bad arg", "k": "str"},
+                                  "k": "lit"},
+                                 "k": "return"}],
+                               "binds": {}},
+                              {"ctor": "cons",
+                               "body":
+                               [{"ty": {"of": "string", "k": "list"},
+                                 "scrut": {"name": "tail5", "k": "var"},
+                                 "k": "match",
+                                 "default": null,
+                                 "arms":
+                                 [{"ctor": "nil",
+                                   "body":
+                                   [{"value":
+                                     {"lit": {"value": "bad arg", "k": "str"},
+                                      "k": "lit"},
+                                     "k": "return"}],
+                                   "binds": {}},
+                                  {"ctor": "cons",
+                                   "body":
+                                   [{"ty": {"of": "string", "k": "list"},
+                                     "scrut": {"name": "tail6", "k": "var"},
+                                     "k": "match",
+                                     "default": null,
+                                     "arms":
+                                     [{"ctor": "nil",
+                                       "body":
+                                       [{"ty":
+                                         {"name": "Fixtures.Cases.Mode",
+                                          "k": "named",
+                                          "args": []},
+                                         "name": "y3",
+                                         "k": "declare"},
+                                        {"then":
+                                         [{"targets":
+                                           {"y3":
+                                            {"ty": "Fixtures.Cases.Mode",
+                                             "k": "construct",
+                                             "ctor": "a",
+                                             "args": {}}},
+                                           "k": "assign"}],
+                                         "k": "if",
+                                         "else":
+                                         [{"targets":
+                                           {"y3":
+                                            {"ty": "Fixtures.Cases.Mode",
+                                             "k": "construct",
+                                             "ctor": "b",
+                                             "args": {}}},
+                                           "k": "assign"}],
+                                         "cond":
+                                         {"op": "string_eq",
+                                          "k": "prim",
+                                          "args":
+                                          [{"name": "head4", "k": "var"},
+                                           {"lit": {"value": "a", "k": "str"},
+                                            "k": "lit"}]}},
+                                        {"ty": "int",
+                                         "name": "y4",
+                                         "k": "declare"},
+                                        {"value":
+                                         {"k": "call",
+                                          "fn": "Leanto.Impl.stringToInt?",
+                                          "args":
+                                          [{"name": "head5", "k": "var"}]},
+                                         "ty": {"of": "int", "k": "option"},
+                                         "name": "x57",
+                                         "k": "let"},
+                                        {"ty": {"of": "int", "k": "option"},
+                                         "scrut": {"name": "x57", "k": "var"},
+                                         "k": "match",
+                                         "default": null,
+                                         "arms":
+                                         [{"ctor": "none",
+                                           "body":
+                                           [{"targets":
+                                             {"y4":
+                                              {"op": "int_of_nat",
+                                               "k": "prim",
+                                               "args":
+                                               [{"lit":
+                                                 {"value": "0", "k": "nat"},
+                                                 "k": "lit"}]}},
+                                             "k": "assign"}],
+                                           "binds": {}},
+                                          {"ctor": "some",
+                                           "body":
+                                           [{"targets":
+                                             {"y4":
+                                              {"name": "val", "k": "var"}},
+                                             "k": "assign"}],
+                                           "binds": {"val": "val"}}]},
+                                        {"ty": "nat",
+                                         "name": "y5",
+                                         "k": "declare"},
+                                        {"value":
+                                         {"k": "call",
+                                          "fn": "Leanto.Impl.stringToNat?",
+                                          "args":
+                                          [{"name": "head6", "k": "var"}]},
+                                         "ty": {"of": "nat", "k": "option"},
+                                         "name": "x60",
+                                         "k": "let"},
+                                        {"ty": {"of": "nat", "k": "option"},
+                                         "scrut": {"name": "x60", "k": "var"},
+                                         "k": "match",
+                                         "default": null,
+                                         "arms":
+                                         [{"ctor": "none",
+                                           "body":
+                                           [{"targets":
+                                             {"y5":
+                                              {"lit":
+                                               {"value": "0", "k": "nat"},
+                                               "k": "lit"}},
+                                             "k": "assign"}],
+                                           "binds": {}},
+                                          {"ctor": "some",
+                                           "body":
+                                           [{"targets":
+                                             {"y5":
+                                              {"name": "val2", "k": "var"}},
+                                             "k": "assign"}],
+                                           "binds": {"val": "val2"}}]},
+                                        {"value":
+                                         {"k": "call",
+                                          "fn": "Fixtures.Cases.joinPoints",
+                                          "args":
+                                          [{"k": "call",
+                                            "fn": "Leanto.Impl.stringToNat?",
+                                            "args":
+                                            [{"name": "head3", "k": "var"}]},
+                                           {"name": "y3", "k": "var"},
+                                           {"name": "y4", "k": "var"},
+                                           {"name": "y5", "k": "var"}]},
+                                         "ty":
+                                         {"snd": "nat",
+                                          "k": "prod",
+                                          "fst":
+                                          {"name": "Fixtures.Cases.Result",
+                                           "k": "named",
+                                           "args": []}},
+                                         "name": "x62",
+                                         "k": "let"},
+                                        {"value":
+                                         {"op": "prod_fst",
+                                          "k": "prim",
+                                          "args":
+                                          [{"name": "x62", "k": "var"}]},
+                                         "ty":
+                                         {"name": "Fixtures.Cases.Result",
+                                          "k": "named",
+                                          "args": []},
+                                         "name": "fst",
+                                         "k": "let"},
+                                        {"value":
+                                         {"op": "prod_snd",
+                                          "k": "prim",
+                                          "args":
+                                          [{"name": "x62", "k": "var"}]},
+                                         "ty": "nat",
+                                         "name": "snd",
+                                         "k": "let"},
+                                        {"ty": "string",
+                                         "name": "y6",
+                                         "k": "declare"},
+                                        {"then":
+                                         [{"targets":
+                                           {"y6":
+                                            {"lit":
+                                             {"value": "true", "k": "str"},
+                                             "k": "lit"}},
+                                           "k": "assign"}],
+                                         "k": "if",
+                                         "else":
+                                         [{"targets":
+                                           {"y6":
+                                            {"lit":
+                                             {"value": "false", "k": "str"},
+                                             "k": "lit"}},
+                                           "k": "assign"}],
+                                         "cond":
+                                         {"of": {"name": "fst", "k": "var"},
+                                          "k": "field",
+                                          "field": "paid"}},
+                                        {"value":
+                                         {"op": "string_append",
+                                          "k": "prim",
+                                          "args":
+                                          [{"op": "string_append",
+                                            "k": "prim",
+                                            "args":
+                                            [{"op": "string_append",
+                                              "k": "prim",
+                                              "args":
+                                              [{"op": "string_append",
+                                                "k": "prim",
+                                                "args":
+                                                [{"op": "string_append",
+                                                  "k": "prim",
+                                                  "args":
+                                                  [{"op": "string_append",
+                                                    "k": "prim",
+                                                    "args":
+                                                    [{"op": "string_append",
+                                                      "k": "prim",
+                                                      "args":
+                                                      [{"op": "string_append",
+                                                        "k": "prim",
+                                                        "args":
+                                                        [{"op": "string_append",
+                                                          "k": "prim",
+                                                          "args":
+                                                          [{"lit":
+                                                            {"value": "d=",
+                                                             "k": "str"},
+                                                            "k": "lit"},
+                                                           {"k": "call",
+                                                            "fn": "Int.repr",
+                                                            "args":
+                                                            [{"of":
+                                                              {"name": "fst",
+                                                               "k": "var"},
+                                                              "k": "field",
+                                                              "field": "d"}]}]},
+                                                         {"lit":
+                                                          {"value": " total=",
+                                                           "k": "str"},
+                                                          "k": "lit"}]},
+                                                       {"k": "call",
+                                                        "fn": "Int.repr",
+                                                        "args":
+                                                        [{"of":
+                                                          {"name": "fst",
+                                                           "k": "var"},
+                                                          "k": "field",
+                                                          "field": "total"}]}]},
+                                                     {"lit":
+                                                      {"value": " due=",
+                                                       "k": "str"},
+                                                      "k": "lit"}]},
+                                                   {"op": "nat_repr",
+                                                    "k": "prim",
+                                                    "args":
+                                                    [{"of":
+                                                      {"name": "fst",
+                                                       "k": "var"},
+                                                      "k": "field",
+                                                      "field": "due"}]}]},
+                                                 {"lit":
+                                                  {"value": " paid=",
+                                                   "k": "str"},
+                                                  "k": "lit"}]},
+                                               {"name": "y6", "k": "var"}]},
+                                             {"lit":
+                                              {"value": " credit=", "k": "str"},
+                                              "k": "lit"}]},
+                                           {"op": "nat_repr",
+                                            "k": "prim",
+                                            "args":
+                                            [{"name": "snd", "k": "var"}]}]},
+                                         "k": "return"}],
+                                       "binds": {}},
+                                      {"ctor": "cons",
+                                       "body":
+                                       [{"value":
+                                         {"lit":
+                                          {"value": "bad arg", "k": "str"},
+                                          "k": "lit"},
+                                         "k": "return"}],
+                                       "binds": {}}]}],
+                                   "binds":
+                                   {"tail": "tail6", "head": "head6"}}]}],
+                               "binds": {"tail": "tail5", "head": "head5"}}]}],
+                           "binds": {"tail": "tail4", "head": "head4"}}]}],
+                       "binds": {"tail": "tail3", "head": "head3"}}]}],
+                   "k": "if",
+                   "else":
+                   [{"value":
+                     {"lit": {"value": "unknown", "k": "str"}, "k": "lit"},
+                     "k": "return"}],
+                   "cond":
+                   {"op": "string_eq",
+                    "k": "prim",
+                    "args":
+                    [{"name": "which", "k": "var"},
+                     {"lit": {"value": "joinPoints", "k": "str"},
+                      "k": "lit"}]}}],
+                 "cond":
+                 {"op": "string_eq",
+                  "k": "prim",
+                  "args":
+                  [{"name": "which", "k": "var"},
+                   {"lit": {"value": "isInt", "k": "str"}, "k": "lit"}]}}],
+               "cond":
+               {"op": "string_eq",
+                "k": "prim",
+                "args":
+                [{"name": "which", "k": "var"},
+                 {"lit": {"value": "isNat", "k": "str"}, "k": "lit"}]}}],
+             "cond":
+             {"op": "string_eq",
+              "k": "prim",
+              "args":
+              [{"name": "which", "k": "var"},
+               {"lit": {"value": "toInt?", "k": "str"}, "k": "lit"}]}}],
+           "cond":
+           {"op": "string_eq",
+            "k": "prim",
+            "args":
+            [{"name": "which", "k": "var"},
+             {"lit": {"value": "toNat?", "k": "str"}, "k": "lit"}]}}],
+         "cond": {"name": "y2", "k": "var"}},
+        {"then":
+         [{"value": {"lit": {"value": "true", "k": "str"}, "k": "lit"},
+           "k": "return"}],
+         "k": "if",
+         "else":
+         [{"value": {"lit": {"value": "false", "k": "str"}, "k": "lit"},
+           "k": "return"}],
+         "cond": {"name": "y", "k": "var"}}]},
+      "ty":
+      {"ret": "string", "k": "fn", "args": [{"of": "string", "k": "list"}]},
+      "name": "f2",
+      "k": "let"},
+     {"value":
+      {"op": "string_split_on",
+       "k": "prim",
+       "args":
+       [{"name": "which", "k": "var"},
+        {"lit": {"value": ".", "k": "str"}, "k": "lit"}]},
+      "ty": {"of": "string", "k": "list"},
+      "name": "x92",
+      "k": "let"},
+     {"ty": {"of": "string", "k": "list"},
+      "scrut": {"name": "x92", "k": "var"},
+      "k": "match",
+      "default": null,
+      "arms":
+      [{"ctor": "nil",
+        "body":
+        [{"value":
+          {"k": "apply",
+           "fn": {"name": "f2", "k": "var"},
+           "args": [{"name": "x92", "k": "var"}]},
+          "k": "return"}],
+        "binds": {}},
+       {"ctor": "cons",
+        "body":
+        [{"ty": {"of": "string", "k": "list"}, "name": "y7", "k": "declare"},
+         {"then":
+          [{"ty": {"of": "string", "k": "list"},
+            "scrut": {"name": "tail7", "k": "var"},
+            "k": "match",
+            "default": null,
+            "arms":
+            [{"ctor": "nil",
+              "body":
+              [{"targets":
+                {"y7":
+                 {"op": "list_cons",
+                  "k": "prim",
+                  "args":
+                  [{"lit": {"value": "deep", "k": "str"}, "k": "lit"},
+                   {"name": "tail7", "k": "var"}]}},
+                "k": "assign"}],
+              "binds": {}},
+             {"ctor": "cons",
+              "body":
+              [{"ty": {"of": "string", "k": "list"},
+                "scrut": {"name": "tail8", "k": "var"},
+                "k": "match",
+                "default": null,
+                "arms":
+                [{"ctor": "nil",
+                  "body":
+                  [{"value":
+                    {"k": "call",
+                     "fn": "Leanto.Impl.stringToNat?",
+                     "args": [{"name": "arg", "k": "var"}]},
+                    "ty": {"of": "nat", "k": "option"},
+                    "name": "x97",
+                    "k": "let"},
+                   {"ty": {"of": "nat", "k": "option"},
+                    "scrut": {"name": "x97", "k": "var"},
+                    "k": "match",
+                    "default": null,
+                    "arms":
+                    [{"ctor": "none",
+                      "body":
+                      [{"value":
+                        {"k": "call",
+                         "fn": "Fixtures.Cases.deep",
+                         "args":
+                         [{"name": "head8", "k": "var"},
+                          {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]},
+                        "k": "return"}],
+                      "binds": {}},
+                     {"ctor": "some",
+                      "body":
+                      [{"value":
+                        {"k": "call",
+                         "fn": "Fixtures.Cases.deep",
+                         "args":
+                         [{"name": "head8", "k": "var"},
+                          {"name": "val3", "k": "var"}]},
+                        "k": "return"}],
+                      "binds": {"val": "val3"}}]}],
+                  "binds": {}},
+                 {"ctor": "cons",
+                  "body":
+                  [{"targets":
+                    {"y7":
+                     {"op": "list_cons",
+                      "k": "prim",
+                      "args":
+                      [{"lit": {"value": "deep", "k": "str"}, "k": "lit"},
+                       {"name": "tail7", "k": "var"}]}},
+                    "k": "assign"}],
+                  "binds": {}}]}],
+              "binds": {"tail": "tail8", "head": "head8"}}]}],
+          "k": "if",
+          "else":
+          [{"value":
+            {"k": "apply",
+             "fn": {"name": "f2", "k": "var"},
+             "args": [{"name": "x92", "k": "var"}]},
+            "k": "return"}],
+          "cond":
+          {"op": "string_eq",
+           "k": "prim",
+           "args":
+           [{"name": "head7", "k": "var"},
+            {"lit": {"value": "deep", "k": "str"}, "k": "lit"}]}},
+         {"value":
+          {"k": "apply",
+           "fn": {"name": "f2", "k": "var"},
+           "args": [{"name": "y7", "k": "var"}]},
+          "k": "return"}],
+        "binds": {"tail": "tail7", "head": "head7"}}]}]}]},
  {"types":
   [{"params": [],
     "name": "Fixtures.Classes.Money",
@@ -13341,6 +14812,1380 @@
               "k": "prim",
               "args": [{"name": "b", "k": "var"}]}]},
            "k": "return"}]}]},
+      "k": "return"}]}]},
+ {"types": [],
+  "module": "Fixtures.Deep",
+  "fns":
+  [{"typeParams": [],
+    "source": {"line": 10, "file": "Fixtures/Deep.lean", "col": 1},
+    "ret": "nat",
+    "params": [{"ty": {"of": "nat", "k": "list"}, "name": "x"}],
+    "name": "Fixtures.Deep.sumList",
+    "exported": true,
+    "body":
+    [{"value": {"op": "stack_new", "k": "prim", "args": []},
+      "ty": {"of": "nat", "k": "list"},
+      "name": "headStack",
+      "k": "var"},
+     {"value": {"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+      "ty": "nat",
+      "name": "depth",
+      "k": "var"},
+     {"value": {"op": "index_zero", "k": "prim", "args": []},
+      "ty": "index",
+      "name": "i",
+      "k": "var"},
+     {"k": "loop",
+      "body":
+      [{"then":
+        [{"value": {"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+          "ty": "nat",
+          "name": "result",
+          "k": "var"},
+         {"k": "loop",
+          "body":
+          [{"then": [{"value": {"name": "result", "k": "var"}, "k": "return"}],
+            "k": "if",
+            "else":
+            [{"targets":
+              {"depth":
+               {"op": "nat_sub",
+                "k": "prim",
+                "args":
+                [{"name": "depth", "k": "var"},
+                 {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}},
+              "k": "assign"},
+             {"value":
+              {"op": "stack_top",
+               "k": "prim",
+               "args": [{"name": "headStack", "k": "var"}]},
+              "ty": "nat",
+              "name": "head2",
+              "k": "let"},
+             {"targets":
+              {"headStack":
+               {"op": "stack_pop",
+                "k": "prim",
+                "args": [{"name": "headStack", "k": "var"}]}},
+              "k": "assign"},
+             {"value": {"name": "result", "k": "var"},
+              "ty": "nat",
+              "name": "r2",
+              "k": "let"},
+             {"targets":
+              {"result":
+               {"op": "nat_add",
+                "k": "prim",
+                "args":
+                [{"name": "head2", "k": "var"}, {"name": "r2", "k": "var"}]}},
+              "k": "assign"},
+             {"k": "continue"}],
+            "cond":
+            {"op": "nat_eq",
+             "k": "prim",
+             "args":
+             [{"name": "depth", "k": "var"},
+              {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}}]}],
+        "k": "if",
+        "else":
+        [{"value":
+          {"op": "list_at",
+           "k": "prim",
+           "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]},
+          "ty": "nat",
+          "name": "head",
+          "k": "let"},
+         {"targets":
+          {"headStack":
+           {"op": "stack_push",
+            "k": "prim",
+            "args":
+            [{"name": "headStack", "k": "var"}, {"name": "head", "k": "var"}]}},
+          "k": "assign"},
+         {"targets":
+          {"depth":
+           {"op": "nat_add",
+            "k": "prim",
+            "args":
+            [{"name": "depth", "k": "var"},
+             {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}},
+          "k": "assign"},
+         {"targets":
+          {"i":
+           {"op": "index_add",
+            "k": "prim",
+            "args":
+            [{"name": "i", "k": "var"},
+             {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}},
+          "k": "assign"},
+         {"k": "continue"}],
+        "cond":
+        {"op": "list_done",
+         "k": "prim",
+         "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]}}]}]},
+   {"typeParams": [],
+    "source": {"line": 15, "file": "Fixtures/Deep.lean", "col": 1},
+    "ret": {"of": "nat", "k": "list"},
+    "params": [{"ty": {"of": "nat", "k": "list"}, "name": "x"}],
+    "name": "Fixtures.Deep.doubleAll",
+    "exported": true,
+    "body":
+    [{"value": {"op": "stack_new", "k": "prim", "args": []},
+      "ty": {"of": "nat", "k": "list"},
+      "name": "headStack",
+      "k": "var"},
+     {"value": {"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+      "ty": "nat",
+      "name": "depth",
+      "k": "var"},
+     {"value": {"op": "index_zero", "k": "prim", "args": []},
+      "ty": "index",
+      "name": "i",
+      "k": "var"},
+     {"k": "loop",
+      "body":
+      [{"then":
+        [{"value":
+          {"op": "list_drop",
+           "k": "prim",
+           "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]},
+          "ty": {"of": "nat", "k": "list"},
+          "name": "result",
+          "k": "var"},
+         {"k": "loop",
+          "body":
+          [{"then": [{"value": {"name": "result", "k": "var"}, "k": "return"}],
+            "k": "if",
+            "else":
+            [{"targets":
+              {"depth":
+               {"op": "nat_sub",
+                "k": "prim",
+                "args":
+                [{"name": "depth", "k": "var"},
+                 {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}},
+              "k": "assign"},
+             {"value":
+              {"op": "stack_top",
+               "k": "prim",
+               "args": [{"name": "headStack", "k": "var"}]},
+              "ty": "nat",
+              "name": "head2",
+              "k": "let"},
+             {"targets":
+              {"headStack":
+               {"op": "stack_pop",
+                "k": "prim",
+                "args": [{"name": "headStack", "k": "var"}]}},
+              "k": "assign"},
+             {"value": {"name": "result", "k": "var"},
+              "ty": {"of": "nat", "k": "list"},
+              "name": "r2",
+              "k": "let"},
+             {"targets":
+              {"result":
+               {"op": "list_cons",
+                "k": "prim",
+                "args":
+                [{"op": "nat_mul",
+                  "k": "prim",
+                  "args":
+                  [{"lit": {"value": "2", "k": "nat"}, "k": "lit"},
+                   {"name": "head2", "k": "var"}]},
+                 {"name": "r2", "k": "var"}]}},
+              "k": "assign"},
+             {"k": "continue"}],
+            "cond":
+            {"op": "nat_eq",
+             "k": "prim",
+             "args":
+             [{"name": "depth", "k": "var"},
+              {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}}]}],
+        "k": "if",
+        "else":
+        [{"value":
+          {"op": "list_at",
+           "k": "prim",
+           "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]},
+          "ty": "nat",
+          "name": "head",
+          "k": "let"},
+         {"targets":
+          {"headStack":
+           {"op": "stack_push",
+            "k": "prim",
+            "args":
+            [{"name": "headStack", "k": "var"}, {"name": "head", "k": "var"}]}},
+          "k": "assign"},
+         {"targets":
+          {"depth":
+           {"op": "nat_add",
+            "k": "prim",
+            "args":
+            [{"name": "depth", "k": "var"},
+             {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}},
+          "k": "assign"},
+         {"targets":
+          {"i":
+           {"op": "index_add",
+            "k": "prim",
+            "args":
+            [{"name": "i", "k": "var"},
+             {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}},
+          "k": "assign"},
+         {"k": "continue"}],
+        "cond":
+        {"op": "list_done",
+         "k": "prim",
+         "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]}}]}]},
+   {"typeParams": [],
+    "source": {"line": 20, "file": "Fixtures/Deep.lean", "col": 1},
+    "ret": "nat",
+    "params": [{"ty": {"of": "nat", "k": "list"}, "name": "x"}],
+    "name": "Fixtures.Deep.maxList",
+    "exported": true,
+    "body":
+    [{"value": {"op": "stack_new", "k": "prim", "args": []},
+      "ty": {"of": "nat", "k": "list"},
+      "name": "headStack",
+      "k": "var"},
+     {"value": {"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+      "ty": "nat",
+      "name": "depth",
+      "k": "var"},
+     {"value": {"op": "index_zero", "k": "prim", "args": []},
+      "ty": "index",
+      "name": "i",
+      "k": "var"},
+     {"k": "loop",
+      "body":
+      [{"then":
+        [{"value": {"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+          "ty": "nat",
+          "name": "result",
+          "k": "var"},
+         {"k": "loop",
+          "body":
+          [{"then": [{"value": {"name": "result", "k": "var"}, "k": "return"}],
+            "k": "if",
+            "else":
+            [{"targets":
+              {"depth":
+               {"op": "nat_sub",
+                "k": "prim",
+                "args":
+                [{"name": "depth", "k": "var"},
+                 {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}},
+              "k": "assign"},
+             {"value":
+              {"op": "stack_top",
+               "k": "prim",
+               "args": [{"name": "headStack", "k": "var"}]},
+              "ty": "nat",
+              "name": "head2",
+              "k": "let"},
+             {"targets":
+              {"headStack":
+               {"op": "stack_pop",
+                "k": "prim",
+                "args": [{"name": "headStack", "k": "var"}]}},
+              "k": "assign"},
+             {"value": {"name": "result", "k": "var"},
+              "ty": "nat",
+              "name": "r2",
+              "k": "let"},
+             {"value": {"name": "r2", "k": "var"},
+              "ty": "nat",
+              "name": "m2",
+              "k": "let"},
+             {"then":
+              [{"targets": {"result": {"name": "head2", "k": "var"}},
+                "k": "assign"},
+               {"k": "continue"}],
+              "k": "if",
+              "else":
+              [{"targets": {"result": {"name": "m2", "k": "var"}},
+                "k": "assign"},
+               {"k": "continue"}],
+              "cond":
+              {"op": "nat_lt",
+               "k": "prim",
+               "args":
+               [{"name": "m2", "k": "var"}, {"name": "head2", "k": "var"}]}}],
+            "cond":
+            {"op": "nat_eq",
+             "k": "prim",
+             "args":
+             [{"name": "depth", "k": "var"},
+              {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}}]}],
+        "k": "if",
+        "else":
+        [{"value":
+          {"op": "list_at",
+           "k": "prim",
+           "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]},
+          "ty": "nat",
+          "name": "head",
+          "k": "let"},
+         {"targets":
+          {"headStack":
+           {"op": "stack_push",
+            "k": "prim",
+            "args":
+            [{"name": "headStack", "k": "var"}, {"name": "head", "k": "var"}]}},
+          "k": "assign"},
+         {"targets":
+          {"depth":
+           {"op": "nat_add",
+            "k": "prim",
+            "args":
+            [{"name": "depth", "k": "var"},
+             {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}},
+          "k": "assign"},
+         {"targets":
+          {"i":
+           {"op": "index_add",
+            "k": "prim",
+            "args":
+            [{"name": "i", "k": "var"},
+             {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}},
+          "k": "assign"},
+         {"k": "continue"}],
+        "cond":
+        {"op": "list_done",
+         "k": "prim",
+         "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]}}]}]},
+   {"typeParams": [],
+    "source": {"line": 27, "file": "Fixtures/Deep.lean", "col": 1},
+    "ret": "nat",
+    "params":
+    [{"ty": {"of": "nat", "k": "list"}, "name": "x"},
+     {"ty": "bool", "name": "x2"}],
+    "name": "Fixtures.Deep.alternate",
+    "exported": true,
+    "body":
+    [{"value": {"op": "stack_new", "k": "prim", "args": []},
+      "ty": {"of": "nat", "k": "list"},
+      "name": "headStack",
+      "k": "var"},
+     {"value": {"op": "stack_new", "k": "prim", "args": []},
+      "ty": {"of": "nat", "k": "list"},
+      "name": "siteStack",
+      "k": "var"},
+     {"value": {"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+      "ty": "nat",
+      "name": "depth",
+      "k": "var"},
+     {"value": {"op": "index_zero", "k": "prim", "args": []},
+      "ty": "index",
+      "name": "i",
+      "k": "var"},
+     {"k": "loop",
+      "body":
+      [{"then":
+        [{"value": {"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+          "ty": "nat",
+          "name": "result",
+          "k": "var"},
+         {"k": "loop",
+          "body":
+          [{"then": [{"value": {"name": "result", "k": "var"}, "k": "return"}],
+            "k": "if",
+            "else":
+            [{"targets":
+              {"depth":
+               {"op": "nat_sub",
+                "k": "prim",
+                "args":
+                [{"name": "depth", "k": "var"},
+                 {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}},
+              "k": "assign"},
+             {"value":
+              {"op": "stack_top",
+               "k": "prim",
+               "args": [{"name": "siteStack", "k": "var"}]},
+              "ty": "nat",
+              "name": "site",
+              "k": "let"},
+             {"targets":
+              {"siteStack":
+               {"op": "stack_pop",
+                "k": "prim",
+                "args": [{"name": "siteStack", "k": "var"}]}},
+              "k": "assign"},
+             {"then":
+              [{"value":
+                {"op": "stack_top",
+                 "k": "prim",
+                 "args": [{"name": "headStack", "k": "var"}]},
+                "ty": "nat",
+                "name": "head2",
+                "k": "let"},
+               {"targets":
+                {"headStack":
+                 {"op": "stack_pop",
+                  "k": "prim",
+                  "args": [{"name": "headStack", "k": "var"}]}},
+                "k": "assign"},
+               {"value": {"name": "result", "k": "var"},
+                "ty": "nat",
+                "name": "r3",
+                "k": "let"},
+               {"targets":
+                {"result":
+                 {"op": "nat_add",
+                  "k": "prim",
+                  "args":
+                  [{"name": "head2", "k": "var"}, {"name": "r3", "k": "var"}]}},
+                "k": "assign"},
+               {"k": "continue"}],
+              "k": "if",
+              "else":
+              [{"then":
+                [{"value":
+                  {"op": "stack_top",
+                   "k": "prim",
+                   "args": [{"name": "headStack", "k": "var"}]},
+                  "ty": "nat",
+                  "name": "head3",
+                  "k": "let"},
+                 {"targets":
+                  {"headStack":
+                   {"op": "stack_pop",
+                    "k": "prim",
+                    "args": [{"name": "headStack", "k": "var"}]}},
+                  "k": "assign"},
+                 {"value": {"name": "result", "k": "var"},
+                  "ty": "nat",
+                  "name": "r22",
+                  "k": "let"},
+                 {"targets":
+                  {"result":
+                   {"op": "nat_add",
+                    "k": "prim",
+                    "args":
+                    [{"op": "nat_mul",
+                      "k": "prim",
+                      "args":
+                      [{"lit": {"value": "2", "k": "nat"}, "k": "lit"},
+                       {"name": "head3", "k": "var"}]},
+                     {"name": "r22", "k": "var"}]}},
+                  "k": "assign"},
+                 {"k": "continue"}],
+                "k": "if",
+                "else": [{"k": "unreachable"}],
+                "cond":
+                {"op": "nat_eq",
+                 "k": "prim",
+                 "args":
+                 [{"name": "site", "k": "var"},
+                  {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}}],
+              "cond":
+              {"op": "nat_eq",
+               "k": "prim",
+               "args":
+               [{"name": "site", "k": "var"},
+                {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}}],
+            "cond":
+            {"op": "nat_eq",
+             "k": "prim",
+             "args":
+             [{"name": "depth", "k": "var"},
+              {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}}]}],
+        "k": "if",
+        "else":
+        [{"value":
+          {"op": "list_at",
+           "k": "prim",
+           "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]},
+          "ty": "nat",
+          "name": "head",
+          "k": "let"},
+         {"then":
+          [{"targets":
+            {"headStack":
+             {"op": "stack_push",
+              "k": "prim",
+              "args":
+              [{"name": "headStack", "k": "var"},
+               {"name": "head", "k": "var"}]}},
+            "k": "assign"},
+           {"targets":
+            {"siteStack":
+             {"op": "stack_push",
+              "k": "prim",
+              "args":
+              [{"name": "siteStack", "k": "var"},
+               {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}},
+            "k": "assign"},
+           {"targets":
+            {"depth":
+             {"op": "nat_add",
+              "k": "prim",
+              "args":
+              [{"name": "depth", "k": "var"},
+               {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}},
+            "k": "assign"},
+           {"targets":
+            {"x2": {"lit": {"value": false, "k": "bool"}, "k": "lit"},
+             "i":
+             {"op": "index_add",
+              "k": "prim",
+              "args":
+              [{"name": "i", "k": "var"},
+               {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}},
+            "k": "assign"},
+           {"k": "continue"}],
+          "k": "if",
+          "else":
+          [{"targets":
+            {"headStack":
+             {"op": "stack_push",
+              "k": "prim",
+              "args":
+              [{"name": "headStack", "k": "var"},
+               {"name": "head", "k": "var"}]}},
+            "k": "assign"},
+           {"targets":
+            {"siteStack":
+             {"op": "stack_push",
+              "k": "prim",
+              "args":
+              [{"name": "siteStack", "k": "var"},
+               {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}},
+            "k": "assign"},
+           {"targets":
+            {"depth":
+             {"op": "nat_add",
+              "k": "prim",
+              "args":
+              [{"name": "depth", "k": "var"},
+               {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}},
+            "k": "assign"},
+           {"targets":
+            {"x2": {"lit": {"value": true, "k": "bool"}, "k": "lit"},
+             "i":
+             {"op": "index_add",
+              "k": "prim",
+              "args":
+              [{"name": "i", "k": "var"},
+               {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}},
+            "k": "assign"},
+           {"k": "continue"}],
+          "cond": {"name": "x2", "k": "var"}}],
+        "cond":
+        {"op": "list_done",
+         "k": "prim",
+         "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]}}]}]},
+   {"typeParams": [],
+    "source": {"line": 33, "file": "Fixtures/Deep.lean", "col": 1},
+    "ret": {"of": "nat", "k": "list"},
+    "params": [{"ty": {"of": "nat", "k": "list"}, "name": "x"}],
+    "name": "Fixtures.Deep.evens",
+    "exported": true,
+    "body":
+    [{"value": {"op": "stack_new", "k": "prim", "args": []},
+      "ty": {"of": "nat", "k": "list"},
+      "name": "headStack",
+      "k": "var"},
+     {"value": {"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+      "ty": "nat",
+      "name": "depth",
+      "k": "var"},
+     {"value": {"op": "index_zero", "k": "prim", "args": []},
+      "ty": "index",
+      "name": "i",
+      "k": "var"},
+     {"k": "loop",
+      "body":
+      [{"then":
+        [{"value":
+          {"op": "list_drop",
+           "k": "prim",
+           "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]},
+          "ty": {"of": "nat", "k": "list"},
+          "name": "result",
+          "k": "var"},
+         {"k": "loop",
+          "body":
+          [{"then": [{"value": {"name": "result", "k": "var"}, "k": "return"}],
+            "k": "if",
+            "else":
+            [{"targets":
+              {"depth":
+               {"op": "nat_sub",
+                "k": "prim",
+                "args":
+                [{"name": "depth", "k": "var"},
+                 {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}},
+              "k": "assign"},
+             {"value":
+              {"op": "stack_top",
+               "k": "prim",
+               "args": [{"name": "headStack", "k": "var"}]},
+              "ty": "nat",
+              "name": "head2",
+              "k": "let"},
+             {"targets":
+              {"headStack":
+               {"op": "stack_pop",
+                "k": "prim",
+                "args": [{"name": "headStack", "k": "var"}]}},
+              "k": "assign"},
+             {"value": {"name": "result", "k": "var"},
+              "ty": {"of": "nat", "k": "list"},
+              "name": "r3",
+              "k": "let"},
+             {"targets":
+              {"result":
+               {"op": "list_cons",
+                "k": "prim",
+                "args":
+                [{"name": "head2", "k": "var"}, {"name": "r3", "k": "var"}]}},
+              "k": "assign"},
+             {"k": "continue"}],
+            "cond":
+            {"op": "nat_eq",
+             "k": "prim",
+             "args":
+             [{"name": "depth", "k": "var"},
+              {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}}]}],
+        "k": "if",
+        "else":
+        [{"value":
+          {"op": "list_at",
+           "k": "prim",
+           "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]},
+          "ty": "nat",
+          "name": "head",
+          "k": "let"},
+         {"then":
+          [{"targets":
+            {"headStack":
+             {"op": "stack_push",
+              "k": "prim",
+              "args":
+              [{"name": "headStack", "k": "var"},
+               {"name": "head", "k": "var"}]}},
+            "k": "assign"},
+           {"targets":
+            {"depth":
+             {"op": "nat_add",
+              "k": "prim",
+              "args":
+              [{"name": "depth", "k": "var"},
+               {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}},
+            "k": "assign"},
+           {"targets":
+            {"i":
+             {"op": "index_add",
+              "k": "prim",
+              "args":
+              [{"name": "i", "k": "var"},
+               {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}},
+            "k": "assign"},
+           {"k": "continue"}],
+          "k": "if",
+          "else":
+          [{"targets":
+            {"i":
+             {"op": "index_add",
+              "k": "prim",
+              "args":
+              [{"name": "i", "k": "var"},
+               {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}},
+            "k": "assign"},
+           {"k": "continue"}],
+          "cond":
+          {"op": "nat_eq",
+           "k": "prim",
+           "args":
+           [{"op": "nat_mod",
+             "k": "prim",
+             "args":
+             [{"name": "head", "k": "var"},
+              {"lit": {"value": "2", "k": "nat"}, "k": "lit"}]},
+            {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}}],
+        "cond":
+        {"op": "list_done",
+         "k": "prim",
+         "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]}}]}]},
+   {"typeParams": [],
+    "source": {"line": 38, "file": "Fixtures/Deep.lean", "col": 1},
+    "ret": "nat",
+    "params": [{"ty": "nat", "name": "x"}],
+    "name": "Fixtures.Deep.triangle",
+    "exported": true,
+    "body":
+    [{"value": {"op": "stack_new", "k": "prim", "args": []},
+      "ty": {"of": "nat", "k": "list"},
+      "name": "nStack",
+      "k": "var"},
+     {"value": {"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+      "ty": "nat",
+      "name": "depth",
+      "k": "var"},
+     {"k": "loop",
+      "body":
+      [{"then":
+        [{"value": {"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+          "ty": "nat",
+          "name": "result",
+          "k": "var"},
+         {"k": "loop",
+          "body":
+          [{"then": [{"value": {"name": "result", "k": "var"}, "k": "return"}],
+            "k": "if",
+            "else":
+            [{"targets":
+              {"depth":
+               {"op": "nat_sub",
+                "k": "prim",
+                "args":
+                [{"name": "depth", "k": "var"},
+                 {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}},
+              "k": "assign"},
+             {"value":
+              {"op": "stack_top",
+               "k": "prim",
+               "args": [{"name": "nStack", "k": "var"}]},
+              "ty": "nat",
+              "name": "n2",
+              "k": "let"},
+             {"targets":
+              {"nStack":
+               {"op": "stack_pop",
+                "k": "prim",
+                "args": [{"name": "nStack", "k": "var"}]}},
+              "k": "assign"},
+             {"value": {"name": "result", "k": "var"},
+              "ty": "nat",
+              "name": "r2",
+              "k": "let"},
+             {"targets":
+              {"result":
+               {"op": "nat_add",
+                "k": "prim",
+                "args":
+                [{"op": "nat_add",
+                  "k": "prim",
+                  "args":
+                  [{"name": "n2", "k": "var"},
+                   {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
+                 {"name": "r2", "k": "var"}]}},
+              "k": "assign"},
+             {"k": "continue"}],
+            "cond":
+            {"op": "nat_eq",
+             "k": "prim",
+             "args":
+             [{"name": "depth", "k": "var"},
+              {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}}]}],
+        "k": "if",
+        "else":
+        [{"value":
+          {"op": "nat_sub",
+           "k": "prim",
+           "args":
+           [{"name": "x", "k": "var"},
+            {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
+          "ty": "nat",
+          "name": "n",
+          "k": "let"},
+         {"targets":
+          {"nStack":
+           {"op": "stack_push",
+            "k": "prim",
+            "args":
+            [{"name": "nStack", "k": "var"}, {"name": "n", "k": "var"}]}},
+          "k": "assign"},
+         {"targets":
+          {"depth":
+           {"op": "nat_add",
+            "k": "prim",
+            "args":
+            [{"name": "depth", "k": "var"},
+             {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}},
+          "k": "assign"},
+         {"targets": {"x": {"name": "n", "k": "var"}}, "k": "assign"},
+         {"k": "continue"}],
+        "cond":
+        {"op": "nat_eq",
+         "k": "prim",
+         "args":
+         [{"name": "x", "k": "var"},
+          {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}}]}]},
+   {"typeParams": [],
+    "source": {"line": 43, "file": "Fixtures/Deep.lean", "col": 1},
+    "ret": {"of": "nat", "k": "list"},
+    "params":
+    [{"ty": "nat", "name": "x"},
+     {"ty": {"of": "nat", "k": "list"}, "name": "x2"}],
+    "name": "Fixtures.Deep.insert",
+    "exported": true,
+    "body":
+    [{"value": {"op": "stack_new", "k": "prim", "args": []},
+      "ty": {"of": "nat", "k": "list"},
+      "name": "headStack",
+      "k": "var"},
+     {"value": {"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+      "ty": "nat",
+      "name": "depth",
+      "k": "var"},
+     {"value": {"op": "index_zero", "k": "prim", "args": []},
+      "ty": "index",
+      "name": "i",
+      "k": "var"},
+     {"k": "loop",
+      "body":
+      [{"then":
+        [{"value":
+          {"op": "list_cons",
+           "k": "prim",
+           "args":
+           [{"name": "x", "k": "var"},
+            {"op": "list_drop",
+             "k": "prim",
+             "args": [{"name": "x2", "k": "var"}, {"name": "i", "k": "var"}]}]},
+          "ty": {"of": "nat", "k": "list"},
+          "name": "result",
+          "k": "var"},
+         {"k": "loop",
+          "body":
+          [{"then": [{"value": {"name": "result", "k": "var"}, "k": "return"}],
+            "k": "if",
+            "else":
+            [{"targets":
+              {"depth":
+               {"op": "nat_sub",
+                "k": "prim",
+                "args":
+                [{"name": "depth", "k": "var"},
+                 {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}},
+              "k": "assign"},
+             {"value":
+              {"op": "stack_top",
+               "k": "prim",
+               "args": [{"name": "headStack", "k": "var"}]},
+              "ty": "nat",
+              "name": "head2",
+              "k": "let"},
+             {"targets":
+              {"headStack":
+               {"op": "stack_pop",
+                "k": "prim",
+                "args": [{"name": "headStack", "k": "var"}]}},
+              "k": "assign"},
+             {"value": {"name": "result", "k": "var"},
+              "ty": {"of": "nat", "k": "list"},
+              "name": "r2",
+              "k": "let"},
+             {"targets":
+              {"result":
+               {"op": "list_cons",
+                "k": "prim",
+                "args":
+                [{"name": "head2", "k": "var"}, {"name": "r2", "k": "var"}]}},
+              "k": "assign"},
+             {"k": "continue"}],
+            "cond":
+            {"op": "nat_eq",
+             "k": "prim",
+             "args":
+             [{"name": "depth", "k": "var"},
+              {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}}]}],
+        "k": "if",
+        "else":
+        [{"value":
+          {"op": "list_at",
+           "k": "prim",
+           "args": [{"name": "x2", "k": "var"}, {"name": "i", "k": "var"}]},
+          "ty": "nat",
+          "name": "head",
+          "k": "let"},
+         {"then":
+          [{"value":
+            {"op": "list_cons",
+             "k": "prim",
+             "args":
+             [{"name": "x", "k": "var"},
+              {"op": "list_drop",
+               "k": "prim",
+               "args":
+               [{"name": "x2", "k": "var"}, {"name": "i", "k": "var"}]}]},
+            "ty": {"of": "nat", "k": "list"},
+            "name": "result2",
+            "k": "var"},
+           {"k": "loop",
+            "body":
+            [{"then":
+              [{"value": {"name": "result2", "k": "var"}, "k": "return"}],
+              "k": "if",
+              "else":
+              [{"targets":
+                {"depth":
+                 {"op": "nat_sub",
+                  "k": "prim",
+                  "args":
+                  [{"name": "depth", "k": "var"},
+                   {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}},
+                "k": "assign"},
+               {"value":
+                {"op": "stack_top",
+                 "k": "prim",
+                 "args": [{"name": "headStack", "k": "var"}]},
+                "ty": "nat",
+                "name": "head3",
+                "k": "let"},
+               {"targets":
+                {"headStack":
+                 {"op": "stack_pop",
+                  "k": "prim",
+                  "args": [{"name": "headStack", "k": "var"}]}},
+                "k": "assign"},
+               {"value": {"name": "result2", "k": "var"},
+                "ty": {"of": "nat", "k": "list"},
+                "name": "r3",
+                "k": "let"},
+               {"targets":
+                {"result2":
+                 {"op": "list_cons",
+                  "k": "prim",
+                  "args":
+                  [{"name": "head3", "k": "var"}, {"name": "r3", "k": "var"}]}},
+                "k": "assign"},
+               {"k": "continue"}],
+              "cond":
+              {"op": "nat_eq",
+               "k": "prim",
+               "args":
+               [{"name": "depth", "k": "var"},
+                {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}}]}],
+          "k": "if",
+          "else":
+          [{"targets":
+            {"headStack":
+             {"op": "stack_push",
+              "k": "prim",
+              "args":
+              [{"name": "headStack", "k": "var"},
+               {"name": "head", "k": "var"}]}},
+            "k": "assign"},
+           {"targets":
+            {"depth":
+             {"op": "nat_add",
+              "k": "prim",
+              "args":
+              [{"name": "depth", "k": "var"},
+               {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}},
+            "k": "assign"},
+           {"targets":
+            {"i":
+             {"op": "index_add",
+              "k": "prim",
+              "args":
+              [{"name": "i", "k": "var"},
+               {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}},
+            "k": "assign"},
+           {"k": "continue"}],
+          "cond":
+          {"op": "nat_le",
+           "k": "prim",
+           "args": [{"name": "x", "k": "var"}, {"name": "head", "k": "var"}]}}],
+        "cond":
+        {"op": "list_done",
+         "k": "prim",
+         "args": [{"name": "x2", "k": "var"}, {"name": "i", "k": "var"}]}}]}]},
+   {"typeParams": [],
+    "source": {"line": 48, "file": "Fixtures/Deep.lean", "col": 1},
+    "ret": {"of": "nat", "k": "list"},
+    "params": [{"ty": {"of": "nat", "k": "list"}, "name": "x"}],
+    "name": "Fixtures.Deep.isort",
+    "exported": true,
+    "body":
+    [{"value": {"op": "stack_new", "k": "prim", "args": []},
+      "ty": {"of": "nat", "k": "list"},
+      "name": "headStack",
+      "k": "var"},
+     {"value": {"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+      "ty": "nat",
+      "name": "depth",
+      "k": "var"},
+     {"value": {"op": "index_zero", "k": "prim", "args": []},
+      "ty": "index",
+      "name": "i",
+      "k": "var"},
+     {"k": "loop",
+      "body":
+      [{"then":
+        [{"value":
+          {"op": "list_drop",
+           "k": "prim",
+           "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]},
+          "ty": {"of": "nat", "k": "list"},
+          "name": "result",
+          "k": "var"},
+         {"k": "loop",
+          "body":
+          [{"then": [{"value": {"name": "result", "k": "var"}, "k": "return"}],
+            "k": "if",
+            "else":
+            [{"targets":
+              {"depth":
+               {"op": "nat_sub",
+                "k": "prim",
+                "args":
+                [{"name": "depth", "k": "var"},
+                 {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}},
+              "k": "assign"},
+             {"value":
+              {"op": "stack_top",
+               "k": "prim",
+               "args": [{"name": "headStack", "k": "var"}]},
+              "ty": "nat",
+              "name": "head2",
+              "k": "let"},
+             {"targets":
+              {"headStack":
+               {"op": "stack_pop",
+                "k": "prim",
+                "args": [{"name": "headStack", "k": "var"}]}},
+              "k": "assign"},
+             {"value": {"name": "result", "k": "var"},
+              "ty": {"of": "nat", "k": "list"},
+              "name": "r2",
+              "k": "let"},
+             {"targets":
+              {"result":
+               {"k": "call",
+                "fn": "Fixtures.Deep.insert",
+                "args":
+                [{"name": "head2", "k": "var"}, {"name": "r2", "k": "var"}]}},
+              "k": "assign"},
+             {"k": "continue"}],
+            "cond":
+            {"op": "nat_eq",
+             "k": "prim",
+             "args":
+             [{"name": "depth", "k": "var"},
+              {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}}]}],
+        "k": "if",
+        "else":
+        [{"value":
+          {"op": "list_at",
+           "k": "prim",
+           "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]},
+          "ty": "nat",
+          "name": "head",
+          "k": "let"},
+         {"targets":
+          {"headStack":
+           {"op": "stack_push",
+            "k": "prim",
+            "args":
+            [{"name": "headStack", "k": "var"}, {"name": "head", "k": "var"}]}},
+          "k": "assign"},
+         {"targets":
+          {"depth":
+           {"op": "nat_add",
+            "k": "prim",
+            "args":
+            [{"name": "depth", "k": "var"},
+             {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}},
+          "k": "assign"},
+         {"targets":
+          {"i":
+           {"op": "index_add",
+            "k": "prim",
+            "args":
+            [{"name": "i", "k": "var"},
+             {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}},
+          "k": "assign"},
+         {"k": "continue"}],
+        "cond":
+        {"op": "list_done",
+         "k": "prim",
+         "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]}}]}]},
+   {"typeParams": [],
+    "source": {"line": 52, "file": "Fixtures/Deep.lean", "col": 1},
+    "ret": "string",
+    "params":
+    [{"ty": "string", "name": "sep"},
+     {"ty": {"of": "string", "k": "list"}, "name": "x"}],
+    "name": "Fixtures.Deep.joinWith",
+    "exported": true,
+    "body":
+    [{"value": {"op": "stack_new", "k": "prim", "args": []},
+      "ty": {"of": "string", "k": "list"},
+      "name": "headStack",
+      "k": "var"},
+     {"value": {"op": "stack_new", "k": "prim", "args": []},
+      "ty": {"of": "string", "k": "list"},
+      "name": "sepStack",
+      "k": "var"},
+     {"value": {"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+      "ty": "nat",
+      "name": "depth",
+      "k": "var"},
+     {"k": "loop",
+      "body":
+      [{"ty": {"of": "string", "k": "list"},
+        "scrut": {"name": "x", "k": "var"},
+        "k": "match",
+        "default": null,
+        "arms":
+        [{"ctor": "nil",
+          "body":
+          [{"value": {"lit": {"value": "", "k": "str"}, "k": "lit"},
+            "ty": "string",
+            "name": "result",
+            "k": "var"},
+           {"k": "loop",
+            "body":
+            [{"then":
+              [{"value": {"name": "result", "k": "var"}, "k": "return"}],
+              "k": "if",
+              "else":
+              [{"targets":
+                {"depth":
+                 {"op": "nat_sub",
+                  "k": "prim",
+                  "args":
+                  [{"name": "depth", "k": "var"},
+                   {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}},
+                "k": "assign"},
+               {"value":
+                {"op": "stack_top",
+                 "k": "prim",
+                 "args": [{"name": "headStack", "k": "var"}]},
+                "ty": "string",
+                "name": "head2",
+                "k": "let"},
+               {"targets":
+                {"headStack":
+                 {"op": "stack_pop",
+                  "k": "prim",
+                  "args": [{"name": "headStack", "k": "var"}]}},
+                "k": "assign"},
+               {"value":
+                {"op": "stack_top",
+                 "k": "prim",
+                 "args": [{"name": "sepStack", "k": "var"}]},
+                "ty": "string",
+                "name": "sep2",
+                "k": "let"},
+               {"targets":
+                {"sepStack":
+                 {"op": "stack_pop",
+                  "k": "prim",
+                  "args": [{"name": "sepStack", "k": "var"}]}},
+                "k": "assign"},
+               {"value": {"name": "result", "k": "var"},
+                "ty": "string",
+                "name": "r2",
+                "k": "let"},
+               {"targets":
+                {"result":
+                 {"op": "string_append",
+                  "k": "prim",
+                  "args":
+                  [{"op": "string_append",
+                    "k": "prim",
+                    "args":
+                    [{"name": "head2", "k": "var"},
+                     {"name": "sep2", "k": "var"}]},
+                   {"name": "r2", "k": "var"}]}},
+                "k": "assign"},
+               {"k": "continue"}],
+              "cond":
+              {"op": "nat_eq",
+               "k": "prim",
+               "args":
+               [{"name": "depth", "k": "var"},
+                {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}}]}],
+          "binds": {}},
+         {"ctor": "cons",
+          "body":
+          [{"ty": {"of": "string", "k": "list"},
+            "scrut": {"name": "tail", "k": "var"},
+            "k": "match",
+            "default": null,
+            "arms":
+            [{"ctor": "nil",
+              "body":
+              [{"value": {"name": "head", "k": "var"},
+                "ty": "string",
+                "name": "result2",
+                "k": "var"},
+               {"k": "loop",
+                "body":
+                [{"then":
+                  [{"value": {"name": "result2", "k": "var"}, "k": "return"}],
+                  "k": "if",
+                  "else":
+                  [{"targets":
+                    {"depth":
+                     {"op": "nat_sub",
+                      "k": "prim",
+                      "args":
+                      [{"name": "depth", "k": "var"},
+                       {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}},
+                    "k": "assign"},
+                   {"value":
+                    {"op": "stack_top",
+                     "k": "prim",
+                     "args": [{"name": "headStack", "k": "var"}]},
+                    "ty": "string",
+                    "name": "head3",
+                    "k": "let"},
+                   {"targets":
+                    {"headStack":
+                     {"op": "stack_pop",
+                      "k": "prim",
+                      "args": [{"name": "headStack", "k": "var"}]}},
+                    "k": "assign"},
+                   {"value":
+                    {"op": "stack_top",
+                     "k": "prim",
+                     "args": [{"name": "sepStack", "k": "var"}]},
+                    "ty": "string",
+                    "name": "sep3",
+                    "k": "let"},
+                   {"targets":
+                    {"sepStack":
+                     {"op": "stack_pop",
+                      "k": "prim",
+                      "args": [{"name": "sepStack", "k": "var"}]}},
+                    "k": "assign"},
+                   {"value": {"name": "result2", "k": "var"},
+                    "ty": "string",
+                    "name": "r3",
+                    "k": "let"},
+                   {"targets":
+                    {"result2":
+                     {"op": "string_append",
+                      "k": "prim",
+                      "args":
+                      [{"op": "string_append",
+                        "k": "prim",
+                        "args":
+                        [{"name": "head3", "k": "var"},
+                         {"name": "sep3", "k": "var"}]},
+                       {"name": "r3", "k": "var"}]}},
+                    "k": "assign"},
+                   {"k": "continue"}],
+                  "cond":
+                  {"op": "nat_eq",
+                   "k": "prim",
+                   "args":
+                   [{"name": "depth", "k": "var"},
+                    {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}}]}],
+              "binds": {}},
+             {"ctor": "cons",
+              "body":
+              [{"targets":
+                {"headStack":
+                 {"op": "stack_push",
+                  "k": "prim",
+                  "args":
+                  [{"name": "headStack", "k": "var"},
+                   {"name": "head", "k": "var"}]}},
+                "k": "assign"},
+               {"targets":
+                {"sepStack":
+                 {"op": "stack_push",
+                  "k": "prim",
+                  "args":
+                  [{"name": "sepStack", "k": "var"},
+                   {"name": "sep", "k": "var"}]}},
+                "k": "assign"},
+               {"targets":
+                {"depth":
+                 {"op": "nat_add",
+                  "k": "prim",
+                  "args":
+                  [{"name": "depth", "k": "var"},
+                   {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}},
+                "k": "assign"},
+               {"targets": {"x": {"name": "tail", "k": "var"}}, "k": "assign"},
+               {"k": "continue"}],
+              "binds": {}}]}],
+          "binds": {"tail": "tail", "head": "head"}}]}]}]},
+   {"typeParams": [],
+    "source": {"line": 58, "file": "Fixtures/Deep.lean", "col": 1},
+    "ret": "string",
+    "params": [{"ty": {"of": "nat", "k": "list"}, "name": "xs"}],
+    "name": "Fixtures.Deep.describe",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "string_append",
+       "k": "prim",
+       "args":
+       [{"op": "string_append",
+         "k": "prim",
+         "args":
+         [{"op": "string_append",
+           "k": "prim",
+           "args":
+           [{"op": "string_append",
+             "k": "prim",
+             "args":
+             [{"op": "string_append",
+               "k": "prim",
+               "args":
+               [{"op": "string_append",
+                 "k": "prim",
+                 "args":
+                 [{"op": "string_append",
+                   "k": "prim",
+                   "args":
+                   [{"lit": {"value": "len=", "k": "str"}, "k": "lit"},
+                    {"op": "nat_repr",
+                     "k": "prim",
+                     "args":
+                     [{"op": "list_length",
+                       "k": "prim",
+                       "args": [{"name": "xs", "k": "var"}]}]}]},
+                  {"lit": {"value": " sum=", "k": "str"}, "k": "lit"}]},
+                {"op": "nat_repr",
+                 "k": "prim",
+                 "args":
+                 [{"op": "list_foldl",
+                   "k": "prim",
+                   "args":
+                   [{"ret": "nat",
+                     "params":
+                     [{"ty": "nat", "name": "x1"}, {"ty": "nat", "name": "x2"}],
+                     "k": "lambda",
+                     "body":
+                     [{"value":
+                       {"op": "nat_add",
+                        "k": "prim",
+                        "args":
+                        [{"name": "x1", "k": "var"},
+                         {"name": "x2", "k": "var"}]},
+                       "k": "return"}]},
+                    {"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+                    {"name": "xs", "k": "var"}]}]}]},
+              {"lit": {"value": " first=", "k": "str"}, "k": "lit"}]},
+            {"op": "nat_repr",
+             "k": "prim",
+             "args":
+             [{"op": "list_head_d",
+               "k": "prim",
+               "args":
+               [{"name": "xs", "k": "var"},
+                {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}]}]},
+          {"lit": {"value": " last=", "k": "str"}, "k": "lit"}]},
+        {"op": "nat_repr",
+         "k": "prim",
+         "args":
+         [{"k": "call",
+           "fn": "List.getLastD",
+           "args":
+           [{"name": "xs", "k": "var"},
+            {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}]}]},
       "k": "return"}]}]},
  {"types":
   [{"params": [],
@@ -19900,7 +22745,7 @@
   "module": "Leanto.Impl",
   "fns":
   [{"typeParams": [],
-    "source": {"line": 12, "file": "Leanto/Impl.lean", "col": 1},
+    "source": {"line": 15, "file": "Leanto/Impl.lean", "col": 1},
     "ret": {"name": "Ordering", "k": "named", "args": []},
     "params": [{"ty": "string", "name": "a"}, {"ty": "string", "name": "b"}],
     "name": "Leanto.Impl.stringCompare",
@@ -19927,7 +22772,377 @@
       "cond":
       {"op": "string_lt",
        "k": "prim",
-       "args": [{"name": "a", "k": "var"}, {"name": "b", "k": "var"}]}}]}]},
+       "args": [{"name": "a", "k": "var"}, {"name": "b", "k": "var"}]}}]},
+   {"typeParams": [],
+    "source": {"line": 20, "file": "Leanto/Impl.lean", "col": 1},
+    "ret": "bool",
+    "params": [{"ty": "string", "name": "s"}],
+    "name": "Leanto.Impl.stringIsNat",
+    "exported": false,
+    "body":
+    [{"value":
+      {"k": "call",
+       "fn": "Leanto.Impl.stringIsNat.go",
+       "args":
+       [{"op": "string_to_list",
+         "k": "prim",
+         "args": [{"name": "s", "k": "var"}]},
+        {"lit": {"value": false, "k": "bool"}, "k": "lit"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 23, "file": "Leanto/Impl.lean", "col": 3},
+    "ret": "bool",
+    "params":
+    [{"ty": {"of": "char", "k": "list"}, "name": "a"},
+     {"ty": "bool", "name": "a2"}],
+    "name": "Leanto.Impl.stringIsNat.go",
+    "exported": false,
+    "body":
+    [{"value": {"op": "index_zero", "k": "prim", "args": []},
+      "ty": "index",
+      "name": "i",
+      "k": "var"},
+     {"k": "loop",
+      "body":
+      [{"then": [{"value": {"name": "a2", "k": "var"}, "k": "return"}],
+        "k": "if",
+        "else":
+        [{"value":
+          {"op": "list_at",
+           "k": "prim",
+           "args": [{"name": "a", "k": "var"}, {"name": "i", "k": "var"}]},
+          "ty": "char",
+          "name": "head",
+          "k": "let"},
+         {"value":
+          {"op": "char_eq",
+           "k": "prim",
+           "args":
+           [{"name": "head", "k": "var"},
+            {"lit": {"value": 95, "k": "char"}, "k": "lit"}]},
+          "ty": "bool",
+          "name": "x5",
+          "k": "let"},
+         {"then":
+          [{"value":
+            {"op": "bool_eq",
+             "k": "prim",
+             "args": [{"name": "a2", "k": "var"}, {"name": "x5", "k": "var"}]},
+            "ty": "bool",
+            "name": "x6",
+            "k": "let"},
+           {"then":
+            [{"targets":
+              {"i":
+               {"op": "index_add",
+                "k": "prim",
+                "args":
+                [{"name": "i", "k": "var"},
+                 {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
+               "a2": {"lit": {"value": false, "k": "bool"}, "k": "lit"}},
+              "k": "assign"},
+             {"k": "continue"}],
+            "k": "if",
+            "else": [{"value": {"name": "x6", "k": "var"}, "k": "return"}],
+            "cond": {"name": "x6", "k": "var"}}],
+          "k": "if",
+          "else":
+          [{"value":
+            {"k": "call",
+             "fn": "Char.isDigit",
+             "args": [{"name": "head", "k": "var"}]},
+            "ty": "bool",
+            "name": "x10",
+            "k": "let"},
+           {"then":
+            [{"targets":
+              {"i":
+               {"op": "index_add",
+                "k": "prim",
+                "args":
+                [{"name": "i", "k": "var"},
+                 {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
+               "a2": {"lit": {"value": true, "k": "bool"}, "k": "lit"}},
+              "k": "assign"},
+             {"k": "continue"}],
+            "k": "if",
+            "else": [{"value": {"name": "x10", "k": "var"}, "k": "return"}],
+            "cond": {"name": "x10", "k": "var"}}],
+          "cond": {"name": "x5", "k": "var"}}],
+        "cond":
+        {"op": "list_done",
+         "k": "prim",
+         "args": [{"name": "a", "k": "var"}, {"name": "i", "k": "var"}]}}]}]},
+   {"typeParams": [],
+    "source": {"line": 30, "file": "Leanto/Impl.lean", "col": 1},
+    "ret": {"of": "nat", "k": "option"},
+    "params": [{"ty": "string", "name": "s"}],
+    "name": "Leanto.Impl.stringToNat?",
+    "exported": false,
+    "body":
+    [{"then":
+      [{"value":
+        {"op": "option_some",
+         "k": "prim",
+         "args":
+         [{"op": "list_foldl",
+           "k": "prim",
+           "args":
+           [{"ret": "nat",
+             "params":
+             [{"ty": "nat", "name": "n"}, {"ty": "char", "name": "c"}],
+             "k": "lambda",
+             "body":
+             [{"then": [{"value": {"name": "n", "k": "var"}, "k": "return"}],
+               "k": "if",
+               "else":
+               [{"value":
+                 {"op": "nat_add",
+                  "k": "prim",
+                  "args":
+                  [{"op": "nat_mul",
+                    "k": "prim",
+                    "args":
+                    [{"name": "n", "k": "var"},
+                     {"lit": {"value": "10", "k": "nat"}, "k": "lit"}]},
+                   {"op": "nat_sub",
+                    "k": "prim",
+                    "args":
+                    [{"op": "char_to_nat",
+                      "k": "prim",
+                      "args": [{"name": "c", "k": "var"}]},
+                     {"op": "char_to_nat",
+                      "k": "prim",
+                      "args":
+                      [{"lit": {"value": 48, "k": "char"}, "k": "lit"}]}]}]},
+                 "k": "return"}],
+               "cond":
+               {"op": "char_eq",
+                "k": "prim",
+                "args":
+                [{"name": "c", "k": "var"},
+                 {"lit": {"value": 95, "k": "char"}, "k": "lit"}]}}]},
+            {"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+            {"op": "string_to_list",
+             "k": "prim",
+             "args": [{"name": "s", "k": "var"}]}]}]},
+        "k": "return"}],
+      "k": "if",
+      "else":
+      [{"value": {"op": "option_none", "k": "prim", "args": []},
+        "k": "return"}],
+      "cond":
+      {"k": "call",
+       "fn": "Leanto.Impl.stringIsNat",
+       "args": [{"name": "s", "k": "var"}]}}]},
+   {"typeParams": [],
+    "source": {"line": 36, "file": "Leanto/Impl.lean", "col": 1},
+    "ret": "bool",
+    "params": [{"ty": "string", "name": "s"}],
+    "name": "Leanto.Impl.stringIsInt",
+    "exported": false,
+    "body":
+    [{"value":
+      {"op": "string_to_list",
+       "k": "prim",
+       "args": [{"name": "s", "k": "var"}]},
+      "ty": {"of": "char", "k": "list"},
+      "name": "x",
+      "k": "let"},
+     {"ty": {"of": "char", "k": "list"},
+      "scrut": {"name": "x", "k": "var"},
+      "k": "match",
+      "default": null,
+      "arms":
+      [{"ctor": "nil",
+        "body":
+        [{"value":
+          {"k": "call",
+           "fn": "Leanto.Impl.stringIsNat",
+           "args": [{"name": "s", "k": "var"}]},
+          "k": "return"}],
+        "binds": {}},
+       {"ctor": "cons",
+        "body":
+        [{"then":
+          [{"value":
+            {"k": "call",
+             "fn": "Leanto.Impl.stringIsNat",
+             "args":
+             [{"op": "string_of_list",
+               "k": "prim",
+               "args": [{"name": "tail", "k": "var"}]}]},
+            "k": "return"}],
+          "k": "if",
+          "else":
+          [{"value":
+            {"k": "call",
+             "fn": "Leanto.Impl.stringIsNat",
+             "args": [{"name": "s", "k": "var"}]},
+            "k": "return"}],
+          "cond":
+          {"op": "char_eq",
+           "k": "prim",
+           "args":
+           [{"name": "head", "k": "var"},
+            {"lit": {"value": 45, "k": "char"}, "k": "lit"}]}}],
+        "binds": {"tail": "tail", "head": "head"}}]}]},
+   {"typeParams": [],
+    "source": {"line": 42, "file": "Leanto/Impl.lean", "col": 1},
+    "ret": {"of": "int", "k": "option"},
+    "params": [{"ty": "string", "name": "s"}],
+    "name": "Leanto.Impl.stringToInt?",
+    "exported": false,
+    "body":
+    [{"value": {"k": "call", "fn": "instNatCastInt", "args": []},
+      "ty": {"name": "NatCast", "k": "named", "args": ["int"]},
+      "name": "x3",
+      "k": "let"},
+     {"value":
+      {"op": "string_to_list",
+       "k": "prim",
+       "args": [{"name": "s", "k": "var"}]},
+      "ty": {"of": "char", "k": "list"},
+      "name": "x6",
+      "k": "let"},
+     {"ty": {"of": "char", "k": "list"},
+      "scrut": {"name": "x6", "k": "var"},
+      "k": "match",
+      "default": null,
+      "arms":
+      [{"ctor": "nil", "body": [], "binds": {}},
+       {"ctor": "cons",
+        "body":
+        [{"then":
+          [{"value":
+            {"op": "option_map",
+             "k": "prim",
+             "args":
+             [{"ret": "int",
+               "params": [{"ty": "int", "name": "n"}],
+               "k": "lambda",
+               "body":
+               [{"value":
+                 {"op": "int_neg",
+                  "k": "prim",
+                  "args": [{"name": "n", "k": "var"}]},
+                 "k": "return"}]},
+              {"k": "call",
+               "fn": "Option.bind",
+               "args":
+               [{"k": "call",
+                 "fn": "Leanto.Impl.stringToNat?",
+                 "args":
+                 [{"op": "string_of_list",
+                   "k": "prim",
+                   "args": [{"name": "tail", "k": "var"}]}]},
+                {"ret": {"of": "int", "k": "option"},
+                 "params": [{"ty": "nat", "name": "a2"}],
+                 "k": "lambda",
+                 "body":
+                 [{"value":
+                   {"op": "option_some",
+                    "k": "prim",
+                    "args":
+                    [{"k": "call",
+                      "fn": "Nat.cast",
+                      "args":
+                      [{"name": "x3", "k": "var"},
+                       {"name": "a2", "k": "var"}]}]},
+                   "k": "return"}]}]}]},
+            "k": "return"}],
+          "k": "if",
+          "else": [],
+          "cond":
+          {"op": "char_eq",
+           "k": "prim",
+           "args":
+           [{"name": "head", "k": "var"},
+            {"lit": {"value": 45, "k": "char"}, "k": "lit"}]}}],
+        "binds": {"tail": "tail", "head": "head"}}]},
+     {"value":
+      {"op": "option_map",
+       "k": "prim",
+       "args":
+       [{"ret": "int",
+         "params": [{"ty": "nat", "name": "a"}],
+         "k": "lambda",
+         "body":
+         [{"value":
+           {"op": "int_of_nat",
+            "k": "prim",
+            "args": [{"name": "a", "k": "var"}]},
+           "k": "return"}]},
+        {"k": "call",
+         "fn": "Leanto.Impl.stringToNat?",
+         "args": [{"name": "s", "k": "var"}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 48, "file": "Leanto/Impl.lean", "col": 1},
+    "ret": "bool",
+    "params": [{"ty": "string", "name": "s"}, {"ty": "string", "name": "pre"}],
+    "name": "Leanto.Impl.stringStartsWith",
+    "exported": false,
+    "body":
+    [{"value":
+      {"k": "call",
+       "fn": "List.isPrefixOf",
+       "args":
+       [{"k": "call",
+         "fn": "instBEqOfDecidableEq",
+         "args":
+         [{"ret": "bool",
+           "params": [{"ty": "char", "name": "a"}, {"ty": "char", "name": "b"}],
+           "k": "lambda",
+           "body":
+           [{"value":
+             {"op": "char_eq",
+              "k": "prim",
+              "args": [{"name": "a", "k": "var"}, {"name": "b", "k": "var"}]},
+             "k": "return"}]}]},
+        {"op": "string_to_list",
+         "k": "prim",
+         "args": [{"name": "pre", "k": "var"}]},
+        {"op": "string_to_list",
+         "k": "prim",
+         "args": [{"name": "s", "k": "var"}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 51, "file": "Leanto/Impl.lean", "col": 1},
+    "ret": "bool",
+    "params": [{"ty": "string", "name": "s"}, {"ty": "string", "name": "suf"}],
+    "name": "Leanto.Impl.stringEndsWith",
+    "exported": false,
+    "body":
+    [{"value":
+      {"k": "call",
+       "fn": "List.isPrefixOf",
+       "args":
+       [{"k": "call",
+         "fn": "instBEqOfDecidableEq",
+         "args":
+         [{"ret": "bool",
+           "params": [{"ty": "char", "name": "a"}, {"ty": "char", "name": "b"}],
+           "k": "lambda",
+           "body":
+           [{"value":
+             {"op": "char_eq",
+              "k": "prim",
+              "args": [{"name": "a", "k": "var"}, {"name": "b", "k": "var"}]},
+             "k": "return"}]}]},
+        {"op": "list_reverse",
+         "k": "prim",
+         "args":
+         [{"op": "string_to_list",
+           "k": "prim",
+           "args": [{"name": "suf", "k": "var"}]}]},
+        {"op": "list_reverse",
+         "k": "prim",
+         "args":
+         [{"op": "string_to_list",
+           "k": "prim",
+           "args": [{"name": "s", "k": "var"}]}]}]},
+      "k": "return"}]}]},
  {"types":
   [{"params": ["R"],
     "name": "NatCast",
@@ -20375,6 +23590,59 @@
          "args": [{"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}}},
       "k": "return"}]}]},
  {"types": [],
+  "module": "Init.Data.Int.Repr",
+  "fns":
+  [{"typeParams": [],
+    "source": {"line": 14, "file": "Init/Data/Int/Repr.lean", "col": 1},
+    "ret": "string",
+    "params": [{"ty": "int", "name": "x"}],
+    "name": "Int.repr",
+    "exported": false,
+    "body":
+    [{"then":
+      [{"value":
+        {"op": "int_to_nat", "k": "prim", "args": [{"name": "x", "k": "var"}]},
+        "ty": "nat",
+        "name": "a",
+        "k": "let"},
+       {"value":
+        {"op": "nat_repr", "k": "prim", "args": [{"name": "a", "k": "var"}]},
+        "k": "return"}],
+      "k": "if",
+      "else":
+      [{"value":
+        {"op": "int_to_nat",
+         "k": "prim",
+         "args":
+         [{"op": "int_sub",
+           "k": "prim",
+           "args":
+           [{"op": "int_neg", "k": "prim", "args": [{"name": "x", "k": "var"}]},
+            {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}]},
+        "ty": "nat",
+        "name": "a2",
+        "k": "let"},
+       {"value":
+        {"op": "string_append",
+         "k": "prim",
+         "args":
+         [{"lit": {"value": "-", "k": "str"}, "k": "lit"},
+          {"op": "nat_repr",
+           "k": "prim",
+           "args":
+           [{"op": "nat_add",
+             "k": "prim",
+             "args":
+             [{"name": "a2", "k": "var"},
+              {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}]}]},
+        "k": "return"}],
+      "cond":
+      {"op": "int_le",
+       "k": "prim",
+       "args":
+       [{"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+        {"name": "x", "k": "var"}]}}]}]},
+ {"types": [],
   "module": "Init.Data.List.Basic",
   "fns":
   [{"typeParams": ["a"],
@@ -20427,6 +23695,31 @@
         {"op": "list_done",
          "k": "prim",
          "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]}}]}]},
+   {"typeParams": ["a"],
+    "source": {"line": 329, "file": "Init/Data/List/Basic.lean", "col": 1},
+    "ret": {"name": "a", "k": "var"},
+    "params":
+    [{"ty": {"of": {"name": "a", "k": "var"}, "k": "list"}, "name": "x"},
+     {"ty": {"name": "a", "k": "var"}, "name": "x2"}],
+    "name": "List.getLastD",
+    "exported": false,
+    "body":
+    [{"ty": {"of": {"name": "a", "k": "var"}, "k": "list"},
+      "scrut": {"name": "x", "k": "var"},
+      "k": "match",
+      "default": null,
+      "arms":
+      [{"ctor": "nil",
+        "body": [{"value": {"name": "x2", "k": "var"}, "k": "return"}],
+        "binds": {}},
+       {"ctor": "cons",
+        "body":
+        [{"value":
+          {"k": "call",
+           "fn": "List.getLast",
+           "args": [{"name": "x", "k": "var"}]},
+          "k": "return"}],
+        "binds": {"tail": "tail", "head": "head"}}]}]},
    {"typeParams": ["a"],
     "source": {"line": 545, "file": "Init/Data/List/Basic.lean", "col": 1},
     "ret": {"of": {"name": "a", "k": "var"}, "k": "list"},
@@ -20539,6 +23832,87 @@
           {"k": "apply",
            "fn": {"name": "p", "k": "var"},
            "args": [{"name": "head", "k": "var"}]}}],
+        "cond":
+        {"op": "list_done",
+         "k": "prim",
+         "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]}}]}]},
+   {"typeParams": ["a"],
+    "source": {"line": 1139, "file": "Init/Data/List/Basic.lean", "col": 1},
+    "ret": "bool",
+    "params":
+    [{"ty": {"name": "BEq", "k": "named", "args": [{"name": "a", "k": "var"}]},
+      "name": "inst"},
+     {"ty": {"of": {"name": "a", "k": "var"}, "k": "list"}, "name": "x"},
+     {"ty": {"of": {"name": "a", "k": "var"}, "k": "list"}, "name": "x2"}],
+    "name": "List.isPrefixOf",
+    "exported": false,
+    "body":
+    [{"value": {"op": "index_zero", "k": "prim", "args": []},
+      "ty": "index",
+      "name": "i",
+      "k": "var"},
+     {"value": {"op": "index_zero", "k": "prim", "args": []},
+      "ty": "index",
+      "name": "i2",
+      "k": "var"},
+     {"k": "loop",
+      "body":
+      [{"then":
+        [{"value": {"lit": {"value": true, "k": "bool"}, "k": "lit"},
+          "k": "return"}],
+        "k": "if",
+        "else":
+        [{"value":
+          {"op": "list_at",
+           "k": "prim",
+           "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]},
+          "ty": {"name": "a", "k": "var"},
+          "name": "head",
+          "k": "let"},
+         {"then":
+          [{"value": {"lit": {"value": false, "k": "bool"}, "k": "lit"},
+            "k": "return"}],
+          "k": "if",
+          "else":
+          [{"value":
+            {"op": "list_at",
+             "k": "prim",
+             "args": [{"name": "x2", "k": "var"}, {"name": "i2", "k": "var"}]},
+            "ty": {"name": "a", "k": "var"},
+            "name": "head2",
+            "k": "let"},
+           {"value":
+            {"k": "apply",
+             "fn":
+             {"of": {"name": "inst", "k": "var"}, "k": "field", "field": "beq"},
+             "args":
+             [{"name": "head", "k": "var"}, {"name": "head2", "k": "var"}]},
+            "ty": "bool",
+            "name": "x6",
+            "k": "let"},
+           {"then":
+            [{"targets":
+              {"i2":
+               {"op": "index_add",
+                "k": "prim",
+                "args":
+                [{"name": "i2", "k": "var"},
+                 {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
+               "i":
+               {"op": "index_add",
+                "k": "prim",
+                "args":
+                [{"name": "i", "k": "var"},
+                 {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}},
+              "k": "assign"},
+             {"k": "continue"}],
+            "k": "if",
+            "else": [{"value": {"name": "x6", "k": "var"}, "k": "return"}],
+            "cond": {"name": "x6", "k": "var"}}],
+          "cond":
+          {"op": "list_done",
+           "k": "prim",
+           "args": [{"name": "x2", "k": "var"}, {"name": "i2", "k": "var"}]}}],
         "cond":
         {"op": "list_done",
          "k": "prim",

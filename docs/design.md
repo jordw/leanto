@@ -364,8 +364,10 @@ them, and conformance vectors must include cases that exercise them: they are
 - **Nested `Option`** must not collapse: `some none ≠ none`.
 - **Structural equality**: Python dataclasses and Ruby `Data` have it; TS needs
   generated `equals`/`hash`.
-- **Recursion depth**: Python's default limit is 1000. Lower recursion to loops
-  or native `map`/`filter`/`reduce`; never rely on deep recursion.
+- **Recursion depth**: Python's default limit is 1000. Self tail calls are
+  loops; other linear self recursion becomes a loop with explicit stacks
+  (`Leanto/Unrecurse.lean`). Tree recursion and calls inside lambdas still
+  use the host stack.
 
 ### 3.5 JSON encoding (generated codecs: TS; the other languages are M1)
 

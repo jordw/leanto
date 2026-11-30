@@ -6,8 +6,10 @@ examples/paxos/paxos.go
 examples/raft/raft.go
 examples/semver/semver.go
 examples/validators/validators.go
+fixtures/cases/cases.go
 fixtures/classes/classes.go
 fixtures/collections/collections.go
+fixtures/deep/deep.go
 fixtures/lib/lib.go
 fixtures/numbers/numbers.go
 fixtures/regress/regress.go
@@ -19,6 +21,7 @@ init/data/array/basic/basic.go
 init/data/cast/cast.go
 init/data/char/basic/basic.go
 init/data/int/basic/basic.go
+init/data/int/repr/repr.go
 init/data/list/basic/basic.go
 init/data/list/basicaux/basicaux.go
 init/data/list/impl/impl.go

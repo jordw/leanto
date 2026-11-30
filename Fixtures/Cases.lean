@@ -1,0 +1,83 @@
+import Fixtures.Deep
+
+/-! Cases every language replays by name: `run which arg` returns a string,
+compared with Lean's own (tests/vectors/Cases.lean → cases.json), so one
+small harness per language covers them all.
+
+* `deep.*`: the non-tail recursions of `Fixtures.Deep` on inputs `arg` deep;
+* `toNat?`, `toInt?`, `isNat`, `isInt`, `startsWith`, `endsWith`: Lean's
+  string functions that go through `String.Slice`, translated through
+  `Leanto.Impl`;
+* `joinPoints`: several matches and ifs in a row, which Lean's compiler
+  turns into join points that jump to one another. -/
+
+namespace Fixtures.Cases
+
+open Fixtures.Deep
+
+inductive Mode | a | b
+
+structure Result where
+  d : Int
+  total : Int
+  due : Nat
+  paid : Bool
+
+/-- Matches and ifs in sequence (the shape that once failed to translate:
+"a jump past an enclosing join point"). -/
+@[leanto] def joinPoints (o : Option Nat) (m : Mode) (x : Int) (credit : Nat) : Result × Nat :=
+  let d := match o with
+    | some k => (k : Int)
+    | none => 0
+  let y := x - d
+  let total := match m with
+    | .a => y + 1
+    | .b => y
+  let applied := if total > 0 then min credit total.toNat else 0
+  let due := total.toNat - applied
+  let credit' := credit - applied + (-total).toNat
+  ({ d, total, due, paid := due = 0 }, credit')
+
+@[leanto] def showOpt (o : Option String) : String :=
+  match o with
+  | some s => s!"some {s}"
+  | none => "none"
+
+/-- The `Fixtures.Deep` recursions on inputs `n` deep. -/
+@[leanto] def deep (which : String) (n : Nat) : String :=
+  let xs := (List.range n).map fun i => (i * 7919) % 1000
+  if which == "sumList" then toString (sumList xs)
+  else if which == "doubleAll" then describe (doubleAll xs)
+  else if which == "maxList" then toString (maxList xs)
+  else if which == "alternate" then toString (alternate xs true)
+  else if which == "evens" then describe (evens xs)
+  else if which == "triangle" then toString (triangle n)
+  else if which == "isort" then describe (isort (List.range n))
+  else if which == "joinWith" then
+    let s := joinWith "," ((List.range n).map toString)
+    s!"len={s.length} start={String.ofList (s.toList.take 12)}"
+  else "unknown"
+
+@[leanto] def run (which arg : String) : String :=
+  match which.splitOn "." with
+  | ["deep", w] => deep w (arg.toNat?.getD 0)
+  | _ =>
+  if which == "startsWith" || which == "endsWith" then
+    -- `s|affix`
+    match arg.splitOn "|" with
+    | [s, a] => toString (if which == "startsWith" then s.startsWith a else s.endsWith a)
+    | _ => "bad arg"
+  else if which == "toNat?" then showOpt (arg.toNat?.map toString)
+  else if which == "toInt?" then showOpt (arg.toInt?.map toString)
+  else if which == "isNat" then toString arg.isNat
+  else if which == "isInt" then toString arg.isInt
+  else if which == "joinPoints" then
+    -- `o,m,x,credit`, with `o` empty for `none` and `m` one of `a`, `b`
+    match arg.splitOn "," with
+    | [o, m, x, c] =>
+      let (r, c') := joinPoints o.toNat? (if m == "a" then .a else .b) (x.toInt?.getD 0) (c.toNat?.getD 0)
+      s!"d={r.d} total={r.total} due={r.due} paid={r.paid} credit={c'}"
+    | _ => "bad arg"
+  else "unknown"
+
+end Fixtures.Cases

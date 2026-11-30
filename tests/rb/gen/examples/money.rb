@@ -17,21 +17,63 @@ module Examples
 
     # Lean: `Examples.Money.digits` (Examples/Money.lean:21)
     def digits(n)
-      if n < 10
-        [Leanto::Rt.char_of_nat(48 + n), *[]]
-      else
-        Init::Data::List::Basic.list_append_tr(digits(Leanto::Rt.nat_div(n, 10)), [Leanto::Rt.char_of_nat(48 + Leanto::Rt.nat_mod(n, 10)), *[]])
+      n_stack = Leanto::Rt.stack_new
+      depth = 0
+      while true
+        if n < 10
+          result = [Leanto::Rt.char_of_nat(48 + n), *[]]
+          while true
+            if depth == 0
+              return result
+            else
+              depth = Leanto::Rt.nat_sub(depth, 1)
+              n2 = Leanto::Rt.stack_top(n_stack)
+              n_stack = Leanto::Rt.stack_pop(n_stack)
+              r2 = result
+              result = Init::Data::List::Basic.list_append_tr(r2, [Leanto::Rt.char_of_nat(48 + Leanto::Rt.nat_mod(n2, 10)), *[]])
+              next
+            end
+          end
+        else
+          n_stack = Leanto::Rt.stack_push(n_stack, n)
+          depth = depth + 1
+          n = Leanto::Rt.nat_div(n, 10)
+          next
+        end
       end
     end
 
     # Lean: `Examples.Money.groupThousands` (Examples/Money.lean:26)
     def group_thousands(ds)
-      x = ds.length
-      if x <= 3
-        ds
-      else
-        x4 = Leanto::Rt.nat_sub(x, 3)
-        Init::Data::List::Basic.list_append_tr(group_thousands(ds.take(x4)), [",", *ds.drop(x4)])
+      ds_stack = Leanto::Rt.stack_new
+      x4_stack = Leanto::Rt.stack_new
+      depth = 0
+      while true
+        x = ds.length
+        if x <= 3
+          result = ds
+          while true
+            if depth == 0
+              return result
+            else
+              depth = Leanto::Rt.nat_sub(depth, 1)
+              ds2 = Leanto::Rt.stack_top(ds_stack)
+              ds_stack = Leanto::Rt.stack_pop(ds_stack)
+              x42 = Leanto::Rt.stack_top(x4_stack)
+              x4_stack = Leanto::Rt.stack_pop(x4_stack)
+              r2 = result
+              result = Init::Data::List::Basic.list_append_tr(r2, [",", *ds2.drop(x42)])
+              next
+            end
+          end
+        else
+          x4 = Leanto::Rt.nat_sub(x, 3)
+          ds_stack = Leanto::Rt.stack_push(ds_stack, ds)
+          x4_stack = Leanto::Rt.stack_push(x4_stack, x4)
+          depth = depth + 1
+          ds = ds.take(x4)
+          next
+        end
       end
     end
 

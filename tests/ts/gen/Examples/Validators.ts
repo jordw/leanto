@@ -27,18 +27,37 @@ export function luhnDouble(d: bigint): bigint {
 
 /** Lean: `Examples.Validators.luhnSum` (Examples/Validators.lean:31) */
 export function luhnSum(x: readonly bigint[], x2: boolean): bigint {
-  if (x.length === 0) {
-    return 0n;
-  } else {
-    const head = x[0] as bigint;
-    const tail = x.slice(1);
-    let y: bigint;
-    if (x2) {
-      y = luhnDouble(head);
+  let yStack: readonly bigint[] = rt.stackNew();
+  let depth: bigint = 0n;
+  let i: number = 0;
+  while (true) {
+    if (i >= x.length) {
+      let result: bigint = 0n;
+      while (true) {
+        if (depth === 0n) {
+          return result;
+        } else {
+          depth = rt.natSub(depth, 1n);
+          const y2 = rt.stackTop(yStack);
+          yStack = rt.stackPop(yStack);
+          const r2 = result;
+          result = y2 + r2;
+          continue;
+        }
+      }
     } else {
-      y = head;
+      const head: bigint = x[i]!;
+      let y: bigint;
+      if (x2) {
+        y = luhnDouble(head);
+      } else {
+        y = head;
+      }
+      yStack = rt.stackPush(yStack, y);
+      depth = depth + 1n;
+      [i, x2] = [i + 1, !x2];
+      continue;
     }
-    return y + luhnSum(tail, !x2);
   }
 }
 

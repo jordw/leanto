@@ -539,6 +539,10 @@ partial def prim (op : String) (as : List IR.Expr) (ty : Option Ty) : PM (String
   | "list_nil", [] | "array_empty", _ => return (s!"{← listT}.of()", 19)
   | "list_cons", [h, t] => call "cons" [h, t] [elemTy.getD .nat, ty.getD .unit]
   | "array_push", [a, x] => call "push" [a, x] [ty.getD .unit, elemTy.getD .nat]
+  | "stack_new", [] => call "stackNew" []
+  | "stack_push", [st, x] => call "stackPush" [st, x] [ty.getD .unit, elemTy.getD .nat]
+  | "stack_top", [st] => call "stackTop" [st]
+  | "stack_pop", [st] => call "stackPop" [st] [ty.getD .unit]
   | "index_zero", [] => return ("0", 20)
   | "index_add", [i, k] => return (s!"{← expr i 14 (some .index)} + {← expr k 15 (some .index)}", 14)
   | "list_done", [xs, i] => return (s!"{← expr i 11 (some .index)} >= {← expr xs 19}.size()", 10)
