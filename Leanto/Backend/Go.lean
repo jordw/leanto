@@ -226,6 +226,15 @@ def diffPrec (x : GoE) (p : Nat) : Nat := match x with
 
 def reduceDepth (d : Nat) : Nat := if d ≤ 1 then 1 else d - 1
 
+/-- Does `b` assign `v` (at any depth)? -/
+partial def assignsVar (v : String) (b : List Stmt) : Bool :=
+  b.any fun
+    | .assign ts => ts.any (·.1 == v)
+    | .match_ _ _ arms d => arms.any (fun | .mk _ _ b => assignsVar v b) || (d.map (assignsVar v)).getD false
+    | .if_ _ t e => assignsVar v t || assignsVar v e
+    | .loop b => assignsVar v b
+    | _ => false
+
 mutual
 partial def render1 (e : GoE) (prec1 depth : Nat) : String :=
   match e with
@@ -1237,9 +1246,11 @@ partial def matchStmt (d : IR.Expr) (t : Ty) (arms : List Arm) (dflt : Option (L
       -- an arm reads a field
       let usesField := arms.any fun arm => match arm with
         | .mk _ bs b => bs.any fun (_, l) => (countBlock none {} b).contains l
+      -- an arm that reads or assigns the scrutinee (a tail call's loop
+      -- assigns its parameter) needs the binder to be another name
       let refsScrut := match d with
-        | .var v => arms.any (fun | .mk _ _ b => (countBlock none {} b).contains v) ||
-            (dflt.map fun b => (countBlock none {} b).contains v).getD false
+        | .var v => arms.any (fun | .mk _ _ b => (countBlock none {} b).contains v || assignsVar v b) ||
+            (dflt.map fun b => (countBlock none {} b).contains v || assignsVar v b).getD false
         | _ => true
       let binder ← if !usesField then pure none
         else match d with

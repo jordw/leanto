@@ -36,6 +36,14 @@ def main : IO Unit := do
     ++ ([0, 1, 2, 3, 4, 9].map fun i => ("finIdx", toString i))
     ++ ([0, 1, 2, 5].map fun i => ("vec", toString i))
     ++ (["a", "b", "c", ""].map fun k => ("assoc", k))
-  let cases := (deep ++ parse ++ affixes ++ jps ++ enums ++ n53s ++ i53s ++ leases ++ fins).map fun (w, a) =>
+  -- nested and mutual types; paths 300 deep (mutual recursion still uses the
+  -- host's stack: about two frames per level)
+  let trees := [("trees.full", "0,0"), ("trees.full", "1,1"), ("trees.full", "2,2"), ("trees.full", "3,3"),
+    ("trees.full", "2,8"), ("trees.full", "5,4"), ("trees.path", "0"), ("trees.path", "1"),
+    ("trees.path", "300"), ("trees.value", "0"), ("trees.value", "1"), ("trees.value", "2"),
+    ("trees.value", "6"), ("trees.expr", "0"), ("trees.expr", "1"), ("trees.expr", "2"),
+    ("trees.expr", "300"), ("trees.even", "0"), ("trees.even", "1"), ("trees.even", "10"),
+    ("trees.even", "150"), ("trees.chain", "0"), ("trees.chain", "200")]
+  let cases := (deep ++ parse ++ affixes ++ jps ++ enums ++ n53s ++ i53s ++ leases ++ fins ++ trees).map fun (w, a) =>
     Json.mkObj [("which", .str w), ("arg", .str a), ("result", .str (run w a))]
   IO.println (Json.arr cases.toArray).pretty

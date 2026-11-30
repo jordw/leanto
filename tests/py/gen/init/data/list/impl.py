@@ -4,6 +4,24 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from .... import leanto_rt as rt
+from ....init.data.array.basic import array_append_list
+
+
+def list_flat_map_tr[A, B](f: Callable[[A], tuple[B, ...]], as2: tuple[A, ...]) -> tuple[B, ...]:
+    """Lean: `List.flatMapTR` (Init/Data/List/Impl.lean:149)."""
+    return _private_init_data_list_impl_0_list_flat_map_tr_go(f, as2, ())
+
+
+def _private_init_data_list_impl_0_list_flat_map_tr_go[A, B](f: Callable[[A], tuple[B, ...]], a2: tuple[A, ...], a3: tuple[B, ...]) -> tuple[B, ...]:
+    """Lean: `_private.Init.Data.List.Impl.0.List.flatMapTR.go` (Init/Data/List/Impl.lean:161)."""
+    i: int = 0
+    while True:
+        if i >= len(a2):
+            return a3
+        else:
+            head = a2[i]
+            i, a3 = i + 1, array_append_list(a3, f(head))
+            continue
 
 
 def list_take_while_tr[A](p: Callable[[A], bool], l: tuple[A, ...]) -> tuple[A, ...]:

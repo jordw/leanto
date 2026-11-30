@@ -9,6 +9,7 @@ import Fixtures.Lib
 import Fixtures.Regress
 import Fixtures.Semantics
 import Fixtures.Spike
+import Fixtures.Trees
 
 /-! Ground truth for the generated JSON codecs (docs/design.md §3.5): Lean
 computes values of the fixture and example types and writes them with
@@ -36,6 +37,9 @@ deriving instance EncodeJson for Fixtures.Regress.Pt, Fixtures.Regress.Wide,
   Fixtures.Regress.Narrow, Fixtures.Regress.Labeled
 deriving instance EncodeJson for Fixtures.Semantics.Pt, Fixtures.Semantics.Suit,
   Fixtures.Semantics.Color
+deriving instance EncodeJson for Fixtures.Trees.Tree
+deriving instance EncodeJson for Fixtures.Trees.Value
+deriving instance EncodeJson for Fixtures.Trees.Expr, Fixtures.Trees.Stmt
 deriving instance EncodeJson for Fixtures.Spike.Pair, Fixtures.Spike.Shape, Fixtures.Spike.PosNat
 
 def case [EncodeJson α] (kind : String) (args : List String) (v : α) : Json :=
@@ -91,6 +95,10 @@ def fixed : List Json :=
   open Examples Fixtures in [
   case "cart.items" [] ([{ sku := "a-1", unitCents := 250, qty := 3 }, { sku := "", unitCents := 0, qty := 18446744073709551616 }] : List Cart.LineItem),
   case "cart.tiers" [] [Cart.Tier.basic, .silver, .gold],
+  case "trees.full" ["3", "3"] (Trees.Tree.full 3 3 "n"),
+  case "trees.path" ["200"] (Trees.Tree.path 200),
+  case "trees.value" ["3"] (Trees.Value.sample 3),
+  case "trees.expr" ["4"] (Trees.Expr.chain 4),
   case "spike.pair" [] (Spike.swap ({ fst := "x", snd := "y" } : Spike.Pair String)),
   case "spike.pairNat" [] (Spike.swap ({ fst := 1, snd := 2 } : Spike.Pair Nat)),
   case "spike.shapes" [] [Spike.Shape.circle 2, .rect 3 4, .empty],

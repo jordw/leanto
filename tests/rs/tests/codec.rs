@@ -18,6 +18,7 @@ use fixtures::fixtures::classes::{Money, money_codec, order};
 use fixtures::fixtures::lib::{Order, order_codec, split};
 use fixtures::fixtures::regress::{self, Labeled, Wide, bump_a, labeled_codec, mk_item, narrow, narrow_codec, wide_codec, widths};
 use fixtures::fixtures::semantics::{self, Color, Suit, color_codec, suit_codec};
+use fixtures::fixtures::trees;
 use fixtures::fixtures::spike::{Pair, Shape, pair_codec, pos_nat_codec, pos_nat_one, shape_codec, swap};
 use fixtures::init::data::ord::basic::ordering_codec;
 use fixtures::rt::{self, Codec, DecodeError, Int, List, Map, Nat};
@@ -118,6 +119,10 @@ fn case(kind: &str, args: &[String]) -> Option<Case> {
             ]),
         ),
         "cart.tiers" => c(rt::list_codec(tier_codec()), List::from(vec![Tier::Basic, Tier::Silver, Tier::Gold])),
+        "trees.full" => c(trees::tree_codec(), trees::tree_full(nat(arg(0)), nat(arg(1)), "n".to_string())),
+        "trees.path" => c(trees::tree_codec(), trees::tree_path(nat(arg(0)))),
+        "trees.value" => c(trees::value_codec(), trees::value_sample(nat(arg(0)))),
+        "trees.expr" => c(trees::expr_codec(), trees::expr_chain(nat(arg(0)))),
         "spike.pair" => c(
             pair_codec(rt::string_codec()),
             swap(Pair { fst: "x".to_string(), snd: "y".to_string() }),
@@ -223,7 +228,7 @@ fn codecs_agree_with_leans_encoding_on_every_vector() {
         check(s(v, "json"), &format!("{kind} {}", args.join(" ")));
     }
     // the TypeScript test's kinds: every one has vectors
-    assert_eq!(seen.len(), 33, "kinds seen: {seen:?}");
+    assert_eq!(seen.len(), 37, "kinds seen: {seen:?}");
 }
 
 // Random values: a small seeded generator (the TypeScript test's).

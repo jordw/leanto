@@ -17,6 +17,7 @@ fixtures/numbers.rb
 fixtures/regress.rb
 fixtures/semantics.rb
 fixtures/spike.rb
+fixtures/trees.rb
 fixtures/unused_param.rb
 init/core.rb
 init/data/array/basic.rb

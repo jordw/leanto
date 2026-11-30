@@ -220,9 +220,8 @@ bugs, and four kinds of checks run on every change:
   rules differ between languages, and side effects belong in your app.
 - **Iterating a hash map in Lean's order**, which comes from Lean's hash
   table internals. Membership, insertion, set operations and so on all work.
-- **Some kinds of types:** trees whose nodes hold lists of children, types
-  that depend on values (other than `Fin n` and `Vector α n`), and `Option (Option α)` in TypeScript,
-  Ruby and Python.
+- **Some kinds of types:** types that depend on values other than `Fin n`
+  and `Vector α n`, and `Option (Option α)` in TypeScript, Ruby and Python.
 - **JSON encoders and decoders** are generated for TypeScript and Rust only so far.
 
 The full list, with workarounds, is in

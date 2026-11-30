@@ -5,10 +5,12 @@ use crate::rt::{self, Int, List, Map, Nat, i53_of_int, n53_of_nat};
 use crate::fixtures::bounded::{Lease, i53_ops, lease_ends_at, lease_live, n53_ops, total_ms};
 use crate::fixtures::deep::{add_digits, alternate, describe, double_all, evens, isort, join_with, max_list, sum_list, triangle};
 use crate::fixtures::finite::{assoc_test, at_, fin_add, fin_ops, sum_fin, vec, vec_map, vec_ops};
+use crate::fixtures::trees::{chain_down, chain_sum, even_count, even_of_nat, expr_chain, expr_eval, expr_render, tree_depth, tree_full, tree_labels, tree_map_labels, tree_path, tree_render, tree_size, value_get_, value_render, value_sample, value_sum};
 use crate::leanto::impl_::{string_ends_with, string_ends_with_char, string_is_int, string_is_nat, string_starts_with, string_starts_with_char, string_to_int_, string_to_nat_};
 use crate::init::data::cast::nat_cast;
 use crate::init::data::int::basic::inst_nat_cast_int;
 use crate::init::data::int::repr::int_repr;
+use crate::init::data::list::basic::list_get_last_d;
 use crate::init::data::to_string::basic::inst_to_string_nat;
 use crate::init::data::to_string::extra::list_to_string;
 use crate::init::data::vector::basic::vector_size;
@@ -147,27 +149,27 @@ impl Result_ {
     }
 }
 
-/// Lean: `Fixtures.Cases.isClose` (Fixtures/Cases.lean:32)
+/// Lean: `Fixtures.Cases.isClose` (Fixtures/Cases.lean:34)
 pub fn is_close(a: Action) -> bool {
     a == Action::Close
 }
 
-/// Lean: `Fixtures.Cases.differ` (Fixtures/Cases.lean:33)
+/// Lean: `Fixtures.Cases.differ` (Fixtures/Cases.lean:35)
 pub fn differ(a: Action, b: Action) -> bool {
     a != b
 }
 
-/// Lean: `Fixtures.Cases.same` (Fixtures/Cases.lean:34)
+/// Lean: `Fixtures.Cases.same` (Fixtures/Cases.lean:36)
 pub fn same(a: Action, b: Action) -> bool {
     a == b
 }
 
-/// Lean: `Fixtures.Cases.action?` (Fixtures/Cases.lean:36)
+/// Lean: `Fixtures.Cases.action?` (Fixtures/Cases.lean:38)
 pub fn action_(s: String) -> Option<Action> {
     if s == "stop" { Some(Action::Stop) } else if s == "wake" { Some(Action::Wake) } else if s == "move" { Some(Action::Move) } else if s == "close" { Some(Action::Close) } else if s == "pause" { Some(Action::Pause) } else { None }
 }
 
-/// Lean: `Fixtures.Cases.joinPoints` (Fixtures/Cases.lean:47)
+/// Lean: `Fixtures.Cases.joinPoints` (Fixtures/Cases.lean:49)
 pub fn join_points(o: Option<Nat>, m: Mode, x: Int, credit: Nat) -> (Result_, Nat) {
     let f = |_x2: ()| Int::from(0);
     let x5 = inst_nat_cast_int();
@@ -209,7 +211,7 @@ pub fn join_points(o: Option<Nat>, m: Mode, x: Int, credit: Nat) -> (Result_, Na
     jp2(x - y6 + 1)
 }
 
-/// Lean: `Fixtures.Cases.showOpt` (Fixtures/Cases.lean:62)
+/// Lean: `Fixtures.Cases.showOpt` (Fixtures/Cases.lean:64)
 pub fn show_opt(o: Option<String>) -> String {
     match o {
         None => String::from("none"),
@@ -217,7 +219,45 @@ pub fn show_opt(o: Option<String>) -> String {
     }
 }
 
-/// Lean: `Fixtures.Cases.deep` (Fixtures/Cases.lean:67)
+/// Lean: `Fixtures.Cases.trees` (Fixtures/Cases.lean:69)
+pub fn trees(w: String, arg: String) -> String {
+    let ns = rt::str_split_on(&arg, &String::from(",")).map(|x4| {
+        let x5 = string_to_nat_(x4);
+        x5.unwrap_or(Nat::from(0))
+    });
+    let a = ns.head_d(Nat::from(0));
+    let b = ns.drop(&Nat::from(1)).head_d(Nat::from(0));
+    if w == "full" {
+        let t = tree_full(a, b, String::from("n"));
+        let ls = tree_labels(t.clone());
+        let t2 = tree_map_labels(Arc::new(move |x: String| x + "!"), t.clone());
+        let x18 = tree_size(t.clone());
+        let y = if x18 <= 40 { tree_render(t2) } else { String::from("…") };
+        String::from("size=") + &x18.to_string() + " depth=" + &tree_depth(t).to_string() + " labels=" + &ls.length().to_string() + " first=" + &ls.head_d(String::from("")) + " last=" + &list_get_last_d(ls.clone(), String::from("")) + " " + &(String::from("render=") + &y)
+    } else if w == "path" {
+        let t3 = tree_path(a);
+        String::from("size=") + &tree_size(t3.clone()).to_string() + " depth=" + &tree_depth(t3.clone()).to_string() + " labels=" + &tree_labels(t3.clone()).length().to_string()
+    } else if w == "value" {
+        let v = value_sample(a.clone());
+        let x79 = value_get_(v.clone(), String::from("n")).map(value_render);
+        let y2 = x79.unwrap_or(String::from("-"));
+        let x84 = value_render(v.clone());
+        let y3 = if a <= 2 { x84.clone() } else { String::from("…") };
+        String::from("sum=") + &int_repr(value_sum(v)) + " n=" + &y2 + " len=" + &rt::str_length(&x84).to_string() + " " + &(String::from("render=") + &y3)
+    } else if w == "expr" {
+        let e = expr_chain(&a + 1);
+        let x107 = expr_render(e.clone());
+        let x112 = String::from("eval=") + &int_repr(expr_eval(List::new(), e)) + " len=" + &rt::str_length(&x107).to_string() + " render=";
+        if a <= 2 { x112 + &x107 } else { x112 + "…" }
+    } else if w == "chain" { String::from("sum=") + &chain_sum(chain_down(a)).to_string() } else if w == "even" {
+        let x132 = even_count(even_of_nat(2 * a));
+        let fst = x132.0.clone();
+        let snd = x132.1;
+        String::from("path=") + &fst.to_string() + " alts=" + &snd.to_string()
+    } else { String::from("unknown") }
+}
+
+/// Lean: `Fixtures.Cases.deep` (Fixtures/Cases.lean:97)
 pub fn deep(which: String, n: Nat) -> String {
     let x6 = List::range(&n);
     let xs = x6.clone().map(|i| i * 7919 % 1000);
@@ -229,10 +269,10 @@ pub fn deep(which: String, n: Nat) -> String {
     } else { String::from("unknown") }
 }
 
-/// Lean: `Fixtures.Cases.run` (Fixtures/Cases.lean:85)
+/// Lean: `Fixtures.Cases.run` (Fixtures/Cases.lean:115)
 pub fn run(which: String, arg: String) -> String {
-    let f = |_x: ()| Int::from(0);
-    let f2 = Arc::new(move |n: Nat| n.to_string());
+    let f = Arc::new(move |n: Nat| n.to_string());
+    let f2 = |_x2: ()| Int::from(0);
     let x5 = inst_to_string_nat();
     let f3 = |_x6: List<String>| {
         let x8 = which == "startsWith";
@@ -256,7 +296,7 @@ pub fn run(which: String, arg: String) -> String {
                     } else { String::from("bad arg") }
                 }
             }
-        } else if which == "toNat?" { show_opt(string_to_nat_(arg.clone()).map(f2.as_ref())) } else if which == "toInt?" { show_opt(string_to_int_(arg.clone()).map(int_repr)) } else if which == "isNat" {
+        } else if which == "toNat?" { show_opt(string_to_nat_(arg.clone()).map(f.as_ref())) } else if which == "toInt?" { show_opt(string_to_int_(arg.clone()).map(int_repr)) } else if which == "isNat" {
             if string_is_nat(arg.clone()) { String::from("true") } else { String::from("false") }
         } else if which == "isInt" {
             if string_is_int(arg.clone()) { String::from("true") } else { String::from("false") }
@@ -279,7 +319,7 @@ pub fn run(which: String, arg: String) -> String {
                         };
                         let jp2 = |y9: Int| {
                             let x76 = string_to_int_(head4.clone());
-                            let y10 = x76.unwrap_or(f(()));
+                            let y10 = x76.unwrap_or(f2(()));
                             i53_ops(i53_of_int(&y9), i53_of_int(&y10))
                         };
                         let y11 = if tail4.is_empty() {
@@ -292,7 +332,7 @@ pub fn run(which: String, arg: String) -> String {
                             } else if which == "i53" {
                                 let x87 = string_to_int_(head3);
                                 match x87 {
-                                    None => return jp2(f(())),
+                                    None => return jp2(f2(())),
                                     Some(val4) => return jp2(val4),
                                 }
                             } else {
@@ -451,7 +491,18 @@ pub fn run(which: String, arg: String) -> String {
                 } else { List::cons(String::from("deep"), tail15) }
             }
         } else {
-            return f3(x316);
+            let y27 = if head15 == "trees" {
+                if tail15.is_empty() { List::cons(String::from("trees"), tail15) } else {
+                    let head17 = tail15[0].clone();
+                    let tail17 = tail15.clone().skip(1);
+                    if tail17.is_empty() {
+                        return trees(head17, arg);
+                    } else { List::cons(String::from("trees"), tail15) }
+                }
+            } else {
+                return f3(x316);
+            };
+            return f3(y27);
         };
         f3(y26)
     }

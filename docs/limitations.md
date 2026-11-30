@@ -22,10 +22,16 @@ language); functions on `String.Pos` (UTF-8 byte positions) are not mapped.
 `panic!` and the `!` accessors print Lean's message to stderr and return the
 type's `default`, as Lean does.
 
-Also: nested and mutual inductive types (trees whose nodes hold lists of
-children), types that depend on values (`Fin n` and `Vector α n` work: a
-`Fin n` is its `Nat` and a `Vector` its array; other value parameters, such
-as `structure Sized (n : Nat)`, do not), nested `Option` in
+Nested and mutual inductive types work (a tree whose nodes hold a `List`
+of children, a JSON-like value nested through `Array` and pairs, `mutual`
+expression and statement types), as do functions over them by structural
+or mutual recursion, `attach` and `for` loops. Their recursion uses the
+host's stack, like other tree recursion (see below).
+
+Also: `for` loops over an `Array` (loop over `arr.toList`), types that
+depend on values (`Fin n` and `Vector α n` work: a `Fin n` is its `Nat` and
+a `Vector` its array; other value parameters, such as `structure Sized (n :
+Nat)`, do not), nested `Option` in
 TypeScript/Ruby/Python, deep tree recursion (two recursive calls on one path
 still use the host's stack; recursion with one call per step does not), and
 JSON codecs outside TypeScript and Rust. `Float`, `IO` and `partial`

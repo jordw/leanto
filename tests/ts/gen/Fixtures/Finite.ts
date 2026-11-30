@@ -31,7 +31,7 @@ export function sumFin(n: bigint): bigint {
 
 /** Lean: `Fixtures.Finite.vec` (Fixtures/Finite.lean:22) */
 export function vec(): readonly bigint[] {
-  return [...[...[...[], 1n], 2n], 3n];
+  return [1n, 2n, 3n];
 }
 
 /** Lean: `Fixtures.Finite.vecOps` (Fixtures/Finite.lean:24) */
