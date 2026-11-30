@@ -49,6 +49,8 @@ jobs:
         if: env.SAME != 'true'
         run: |
           lake build Leanto leanto
+          # the examples live in the dev/ package (it requires leanto by path)
+          cd dev
           lake build Examples.Cart
           lake exe leanto gen Examples.Cart --to ts --out "$RUNNER_TEMP/cart"
           echo "### leanto builds on Lean $TAG" >> "$GITHUB_STEP_SUMMARY"
