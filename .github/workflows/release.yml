@@ -66,6 +66,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
+          # the tarballs only (the Docker build action also uploads build records)
+          pattern: leanto-*
           path: dist
           merge-multiple: true
       - name: The tag names lakefile.toml's version
