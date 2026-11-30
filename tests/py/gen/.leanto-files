@@ -15,6 +15,7 @@ fixtures/classes.py
 fixtures/collections.py
 fixtures/deep.py
 fixtures/lib.py
+fixtures/nested_option.py
 fixtures/numbers.py
 fixtures/regress.py
 fixtures/semantics.py
@@ -45,6 +46,9 @@ init/data/range/basic.py
 init/data/string/__init__.py
 init/data/string/bootstrap.py
 init/data/string/defs.py
+init/data/to_string/__init__.py
+init/data/to_string/basic.py
+init/data/to_string/extra.py
 init/get_elem.py
 init/prelude.py
 init/util.py

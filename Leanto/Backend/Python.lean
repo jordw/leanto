@@ -178,7 +178,10 @@ partial def ty : Ty → PM String
   | .string | .char => return "str"
   | .unit => return "None"
   | .list t | .array t => return s!"tuple[{← ty t}, ...]"
-  | .option t => return s!"{← ty t} | None"
+  | .option t => do
+    -- an `Option` of a nullable type boxes its value (IR.lean, "Nested `Option`")
+    if t.nullable then return s!"{← rt "Some"}[{← ty t}] | None"
+    return s!"{← ty t} | None"
   | .except e a => return s!"{← rt "Except"}[{← ty e}, {← ty a}]"
   | .prod a b => return s!"tuple[{← ty a}, {← ty b}]"
   | .map k v => return s!"{← useStd "Mapping"}[{← ty k}, {← ty v}]"
@@ -646,6 +649,7 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "set_eq", [a, b] => return (s!"{← expr a 16}.keys() == {← expr b 16}.keys()", 6)
   | "option_none", [] => return ("None", 17)
   | "option_some", [x] => exprP x
+  | "option_some_boxed", [x] => return (s!"{← rt "Some"}({← expr x 1})", 16)
   | "prod_mk", [a, b] => return (s!"({← args [a, b]})", 17)
   | "prod_fst", [p] => return (s!"{← expr p 16}[0]", 16)
   | "prod_snd", [p] => return (s!"{← expr p 16}[1]", 16)
@@ -790,8 +794,8 @@ partial def matchStmt (d : IR.Expr) (t : Ty) (arms : List Arm) (dflt : Option (L
       (fun f => pure (if f == "head" then s!"{x}[0]" else s!"{x}[1:]")) none'
       (fun f => if f == "head" then et else .list et)
   | .option et =>
-    twoWay s!"{x} is None" s!"{x} is not None" "none" "some" (fun _ => pure "") (fun _ => pure x)
-      none' (fun _ => et)
+    twoWay s!"{x} is None" s!"{x} is not None" "none" "some" (fun _ => pure "")
+      (fun _ => pure (if et.nullable then s!"{x}.value" else x)) none' (fun _ => et)
   | .except e a =>
     let arm (c : String) (cls : String) (f : String) (fty : Ty) : PM String := do
       let (bs, body) := armOf arms dflt c

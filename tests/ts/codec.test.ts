@@ -27,6 +27,8 @@ import { LabeledCodec, NarrowCodec, PtCodec as RPtCodec, WideCodec } from "./gen
 import { ColorCodec, PtCodec as SPtCodec, SuitCodec } from "./gen/Fixtures/Semantics.codec.ts";
 import { PosNat_one, swap } from "./gen/Fixtures/Spike.ts";
 import { PairCodec, PosNatCodec, ShapeCodec } from "./gen/Fixtures/Spike.codec.ts";
+import { mkSlots, parseNested } from "./gen/Fixtures/NestedOption.ts";
+import { SlotsCodec } from "./gen/Fixtures/NestedOption.codec.ts";
 import { OrderingCodec } from "./gen/Init/Data/Ord/Basic.codec.ts";
 
 interface Vector { kind: string; args: string[]; json: string }
@@ -104,8 +106,13 @@ const kinds: Record<string, (args: string[]) => Case> = {
     ["", "\"quoted\" \\ back", "tab\tnl\ncr\rff\fbs\bnul\0us\x1f del\x7f", "é 𝄞   "]),
   "builtin.chars": () => c(rt.listCodec(rt.charCodec), ["a", "\"", "\0", "é", "𝄞", "￿"]),
   "builtin.except": () => c(rt.listCodec(rt.exceptCodec(rt.stringCodec, rt.natCodec)), [{ ok: 3n }, { error: "bad" }]),
-  "builtin.optionUnit": () => c(rt.listCodec(rt.optionCodec(rt.unitCodec)), [null, undefined]),
+  "builtin.optionUnit": () => c(rt.listCodec(rt.boxedOptionCodec(rt.unitCodec)), [null, { some: undefined }]),
   "builtin.options": () => c(rt.listCodec(rt.optionCodec(rt.natCodec)), [null, 0n]),
+  "builtin.nestedOptions": () =>
+    c(rt.listCodec(rt.boxedOptionCodec(rt.optionCodec(rt.natCodec))), [null, { some: null }, { some: 0n }]),
+  "builtin.optionMap": () =>
+    c(rt.mapCodec(rt.stringCodec, rt.optionCodec(rt.natCodec)), rt.mapOf<string, bigint | null>([["a", null], ["b", 2n]])),
+  "nested.slots": ([o, b]) => c(SlotsCodec, mkSlots(parseNested(o!), b === "t")),
   "builtin.uints": () => c(rt.prodCodec(rt.uintCodec(8), rt.prodCodec(rt.uintCodec(16), rt.prodCodec(rt.uintCodec(32), rt.uintCodec(64)))),
     [255n, [65535n, [4294967295n, 18446744073709551615n]]]),
   "builtin.ints": () => c(rt.listCodec(rt.intCodec), [0n, -1n, 1n, -18446744073709551617n]),
@@ -162,6 +169,11 @@ test("random values round-trip and encode deterministically", () => {
     () => c(rt.listCodec(LineItemCodec), list(() => ({ sku: str(), unitCents: big(), qty: big() }))),
     () => c(rt.listCodec(RPtCodec), list(() => ({ x: big(), y: rand(2) ? -big() : big() }))),
     () => c(PairCodec(rt.optionCodec(rt.charCodec)), { fst: rand(2) ? null : "𝄞", snd: chars[rand(chars.length)]! }),
+    () => c(SlotsCodec, {
+      nested: [null, { some: null }, { some: big() }][rand(3)]!,
+      unit: rand(2) ? null : { some: undefined },
+      values: list(() => [null, { some: null }, { some: str() }][rand(3)]!),
+    }),
     () => c(StateCodec, (() => {
       const tags = list(() => [str(), { replica: big(), counter: big() }] as const);
       return { adds: rt.setOfList(tags), removed: rt.setOfList(tags.slice(0, 1)) };
@@ -210,7 +222,7 @@ test("decoders reject malformed input with the JSON path", () => {
     [rt.setCodec(rt.natCodec) as rt.Codec<unknown>, ["1", "1"], "$: duplicate element in a set"],
     [rt.mapCodec(rt.natCodec, rt.boolCodec) as rt.Codec<unknown>, [["1", true], ["2"]], "$[1]: expected a [key, value] pair, got an array"],
     [rt.exceptCodec(rt.stringCodec, rt.natCodec) as rt.Codec<unknown>, { okay: "1" }, `$: expected {"ok": ...} or {"error": ...}, got an object`],
-    [rt.optionCodec(rt.unitCodec) as rt.Codec<unknown>, {}, `$: missing field "some"`],
+    [rt.boxedOptionCodec(rt.unitCodec) as rt.Codec<unknown>, {}, `$: missing field "some"`],
     [paxosC.PacketCodec as rt.Codec<unknown>, { src: "0", dst: "1", msg: { tag: "promise", b: { round: "1", node: "x" }, accepted: null } },
       `$.msg.b.node: expected a Nat as a string of decimal digits, got the string "x"`],
   ];

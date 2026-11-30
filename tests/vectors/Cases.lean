@@ -32,6 +32,14 @@ def main : IO Unit := do
   let i53s := ints.flatMap fun a => ints.map fun b => ("i53", s!"{a},{b}")
   let leases := [((1700000000000 : Int), (30000 : Nat)), (0, 0), (-5, 10), (max, 1), (-max, max), (max - 3, 10)].map
     fun (f, ms) => ("lease", s!"{f},{ms}")
-  let cases := (deep ++ parse ++ affixes ++ jps ++ enums ++ n53s ++ i53s ++ leases).map fun (w, a) =>
+  -- nested `Option`s: `x` is `none`, `-` is `some none` (`Fixtures.NestedOption`)
+  let opts := ["x", "-", "0", "5"]
+  let nested := opts.map ("nested.ops", ·) ++
+    opts.flatMap (fun a => opts.map fun b => ("nested.eq", s!"{a},{b}")) ++
+    ["t,0", "f,0", "t,2", "f,3"].map ("nested.unit", ·) ++
+    ["", "-", "3", "-,7,0", "0,-,9", "6,-", "2,4"].map ("nested.list", ·) ++
+    ["k0", "-,k0", "3,k0", "0,k0", "3,-,k1", "3,-,k2", "-,5,k1"].map ("nested.map", ·) ++
+    ["x,t", "-,f", "4,t"].map ("nested.slots", ·)
+  let cases := (deep ++ parse ++ affixes ++ jps ++ enums ++ n53s ++ i53s ++ leases ++ nested).map fun (w, a) =>
     Json.mkObj [("which", .str w), ("arg", .str a), ("result", .str (run w a))]
   IO.println (Json.arr cases.toArray).pretty

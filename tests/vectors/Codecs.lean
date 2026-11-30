@@ -6,6 +6,7 @@ import Examples.Raft
 import Examples.Semver
 import Fixtures.Classes
 import Fixtures.Lib
+import Fixtures.NestedOption
 import Fixtures.Regress
 import Fixtures.Semantics
 import Fixtures.Spike
@@ -37,6 +38,7 @@ deriving instance EncodeJson for Fixtures.Regress.Pt, Fixtures.Regress.Wide,
 deriving instance EncodeJson for Fixtures.Semantics.Pt, Fixtures.Semantics.Suit,
   Fixtures.Semantics.Color
 deriving instance EncodeJson for Fixtures.Spike.Pair, Fixtures.Spike.Shape, Fixtures.Spike.PosNat
+deriving instance EncodeJson for Fixtures.NestedOption.Slots
 
 def case [EncodeJson α] (kind : String) (args : List String) (v : α) : Json :=
   Json.mkObj [("kind", .str kind), ("args", .arr (args.map Json.str).toArray), ("json", .str (encodeJson v))]
@@ -109,6 +111,11 @@ def fixed : List Json :=
   case "builtin.except" [] ([.ok 3, .error "bad"] : List (Except String Nat)),
   case "builtin.optionUnit" [] ([none, some ()] : List (Option Unit)),
   case "builtin.options" [] ([none, some 0] : List (Option Nat)),
+  case "builtin.nestedOptions" [] ([none, some none, some (some 0)] : List (Option (Option Nat))),
+  case "builtin.optionMap" [] (Std.HashMap.ofList [("a", none), ("b", some 2)] : Std.HashMap String (Option Nat)),
+  case "nested.slots" ["x", "t"] (Fixtures.NestedOption.mkSlots none true),
+  case "nested.slots" ["-", "f"] (Fixtures.NestedOption.mkSlots (some none) false),
+  case "nested.slots" ["4", "t"] (Fixtures.NestedOption.mkSlots (some (some 4)) true),
   case "builtin.uints" [] ((255 : UInt8), (65535 : UInt16), (4294967295 : UInt32), (18446744073709551615 : UInt64)),
   case "builtin.ints" [] ([0, -1, 1, -18446744073709551617] : List Int),
   case "builtin.map" [] (Std.HashMap.ofList [(("b", 2), true), (("a", 10), false), (("a", 9), true)] : Std.HashMap (String × Nat) Bool),

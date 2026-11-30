@@ -455,6 +455,8 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "nat_repr", [n] => return (s!"{← expr n 19}.to_s", 19)
   | "option_none", [] => return ("nil", 20)
   | "option_some", [x] => exprP x
+  -- an `Option` of a nullable type boxes its value (IR.lean, "Nested `Option`")
+  | "option_some_boxed", [x] => return (s!"{← rtConst "Some"}.new({← expr x 1})", 19)
   | "prod_mk", [a, b] => return (s!"[{← args [a, b]}]", 20)
   | "prod_fst", [p] => return (s!"{← expr p 19}[0]", 19)
   | "prod_snd", [p] => return (s!"{← expr p 19}[1]", 19)
@@ -557,7 +559,9 @@ partial def matchStmt (d : IR.Expr) (t : Ty) (arms : List Arm) (dflt : Option (L
     twoWay s!"{x}.empty?" "nil" "cons" (fun _ => pure "")
       (fun f => pure (if f == "head" then s!"{x}[0]" else s!"{x}.drop(1)")) none'
       (fun f => if f == "head" then et else .list et)
-  | .option et => twoWay s!"{x}.nil?" "none" "some" (fun _ => pure "") (fun _ => pure x) none' (fun _ => et)
+  | .option et =>
+    twoWay s!"{x}.nil?" "none" "some" (fun _ => pure "")
+      (fun _ => pure (if et.nullable then s!"{x}.value" else x)) none' (fun _ => et)
   | .except e a =>
     twoWay s!"{x}.is_a?({← rtConst "Ok"})" "ok" "error" (fun _ => pure s!"{x}.value")
       (fun _ => pure s!"{x}.error") (fun _ => a) (fun _ => e)

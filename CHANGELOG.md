@@ -18,6 +18,24 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 
 ## [Unreleased]
 
+### Added
+
+- **Nested `Option` in TypeScript, Ruby and Python:** `Option (Option α)`,
+  `Option Unit`, and `find?`, `head?`, `getLast?`, `filterMap`, `Option.map`,
+  `getD`, `HashMap.get?`/`m[k]?` and `alter` on lists and maps of `Option`s.
+  An `Option` whose argument is an `Option` or `Unit` boxes its value
+  (`{ some: v }` in TypeScript, `Rt::Some` in Ruby, `rt.Some` in Python), so
+  `some none` and `none` stay apart; every other `Option` is unchanged. The
+  TypeScript codecs read and write it as `{"some": v}`
+  (`rt.boxedOptionCodec`), as `Leanto.EncodeJson` does. Your own generic
+  functions and types used with an `Option` as the type argument are still
+  rejected, with an error that says so.
+
+### Changed
+
+- `rt.optionCodec` in TypeScript now throws on a nullable inner codec: use
+  `rt.boxedOptionCodec`, which works on the boxed values.
+
 ### Fixed
 
 - A type parameter no field uses (`structure Tagged (α : Type) where n :

@@ -21,6 +21,8 @@ Fixtures/Collections.ts
 Fixtures/Deep.ts
 Fixtures/Lib.codec.ts
 Fixtures/Lib.ts
+Fixtures/NestedOption.codec.ts
+Fixtures/NestedOption.ts
 Fixtures/Numbers.ts
 Fixtures/Regress.codec.ts
 Fixtures/Regress.ts
@@ -47,6 +49,8 @@ Init/Data/Range/Basic.codec.ts
 Init/Data/Range/Basic.ts
 Init/Data/String/Bootstrap.ts
 Init/Data/String/Defs.ts
+Init/Data/ToString/Basic.ts
+Init/Data/ToString/Extra.ts
 Init/GetElem.ts
 Init/Prelude.codec.ts
 Init/Prelude.ts

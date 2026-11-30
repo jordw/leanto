@@ -30,14 +30,36 @@ error: type depends on a value (dependent types are not supported)
     acc := acc + x
   return acc
 
+/-- Generic code: `some x` with `x : α` is not boxed, whatever `α` is. -/
+def lastOf : List α → Option α
+  | [] => none
+  | [x] => some x
+  | _ :: xs => lastOf xs
+
 /--
-error: `Option` of `Option Nat` is not supported yet: generated code represents `none` as `null`, so the nesting would collapse
+error: calling `Fixtures.Unsupported.lastOf` with type argument `Option Nat` is not supported yet: generic code does not box an `Option` of its type parameter, so `some none` and `none` would be the same value
   in `Fixtures.Unsupported.nested`
 -/
 #guard_msgs in
-/-- Nested `Option` would collapse to `null`. -/
-@[leanto] def nested (o : Option (Option Nat)) : Nat :=
-  match o with
+/-- Generic code instantiated with an `Option` would collapse `some none`
+to `none` in TypeScript, Ruby and Python. -/
+@[leanto] def nested (xs : List (Option Nat)) : Nat :=
+  match lastOf xs with
+  | some (some n) => n
+  | _ => 0
+
+/-- A field `Option α`, in generic code over `Holder`. -/
+structure Holder (α : Type) where
+  v : Option α
+
+/--
+error: `Fixtures.Unsupported.Holder` with type argument `Option Nat` is not supported yet: a field of `Fixtures.Unsupported.Holder` wraps that type parameter in `Option`, which generic code does not box, so `some none` and `none` would be the same value
+  in `Fixtures.Unsupported.holder`
+-/
+#guard_msgs in
+/-- `Holder (Option Nat)` would nest the field's `Option`. -/
+@[leanto] def holder (h : Holder (Option Nat)) : Nat :=
+  match h.v with
   | some (some n) => n
   | _ => 0
 
@@ -87,14 +109,14 @@ error: `Std.HashMap.toList` is not supported: its result depends on the order of
 @[leanto] def viaHelperAgain (m : Std.HashMap Nat Nat) : Nat := (entriesOf m).length + 1
 
 /--
-warning: `Option` of `Option String` is not supported yet: generated code represents `none` as `null`, so the nesting would collapse
+warning: calling `Fixtures.Unsupported.lastOf` with type argument `Option String` is not supported yet: generic code does not box an `Option` of its type parameter, so `some none` and `none` would be the same value
   in `Fixtures.Unsupported.nestedWarn`
 -/
 #guard_msgs in
 set_option leanto.check.warn true in
 /-- `leanto.check.warn`: report warnings instead of errors. -/
-@[leanto] def nestedWarn (o : Option (Option String)) : Nat :=
-  match o with
+@[leanto] def nestedWarn (xs : List (Option String)) : Nat :=
+  match lastOf xs with
   | some (some s) => s.length
   | _ => 0
 

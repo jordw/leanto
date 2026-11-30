@@ -12,6 +12,7 @@ fixtures/classes/classes.go
 fixtures/collections/collections.go
 fixtures/deep/deep.go
 fixtures/lib/lib.go
+fixtures/nestedoption/nestedoption.go
 fixtures/numbers/numbers.go
 fixtures/regress/regress.go
 fixtures/semantics/semantics.go
@@ -33,6 +34,8 @@ init/data/ord/basic/basic.go
 init/data/range/basic/basic.go
 init/data/string/bootstrap/bootstrap.go
 init/data/string/defs/defs.go
+init/data/tostring/basic/basic.go
+init/data/tostring/extra/extra.go
 init/getelem/getelem.go
 init/prelude/prelude.go
 init/util/util.go

@@ -12,6 +12,7 @@ fixtures/Classes.java
 fixtures/Collections.java
 fixtures/Deep.java
 fixtures/Lib.java
+fixtures/NestedOption.java
 fixtures/Numbers.java
 fixtures/Regress.java
 fixtures/Semantics.java
@@ -35,6 +36,8 @@ init/data/ord/Basic.java
 init/data/range/Basic.java
 init/data/string/Bootstrap.java
 init/data/string/Defs.java
+init/data/tostring/Basic.java
+init/data/tostring/Extra.java
 leanto/Bounded.java
 leanto/Impl.java
 leanto/rt/Fn3.java

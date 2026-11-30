@@ -25,8 +25,11 @@ language); functions on `String.Pos` (UTF-8 byte positions) are not mapped.
 type's `default`, as Lean does.
 
 Also: nested and mutual inductive types (trees whose nodes hold lists of
-children), dependent types (`Fin n`, `Vector α n`), nested `Option` in
-TypeScript/Ruby/Python, deep tree recursion (two recursive calls on one path
+children), dependent types (`Fin n`, `Vector α n`), generic code
+instantiated with an `Option` in TypeScript/Ruby/Python (calling your own
+`def f (x : α)` with `α := Option Nat`, or a structure with a field
+`Option α` at `α := Option Nat`; the builtin `find?`, `head?`, `filterMap`,
+`HashMap.get?` and so on work), deep tree recursion (two recursive calls on one path
 still use the host's stack; recursion with one call per step does not), and
 JSON codecs outside TypeScript and Rust. `Float`, `IO` and `partial`
 definitions are excluded on purpose: effects belong in your app.

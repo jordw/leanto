@@ -126,7 +126,10 @@ partial def ty : Ty → PM String
   | .list t | .array t => do
     let s ← ty t
     return if atomic s then s!"readonly {s}[]" else s!"ReadonlyArray<{s}>"
-  | .option t => return s!"{← ty t} | null"
+  | .option t => do
+    -- an `Option` of a nullable type boxes its value (IR.lean, "Nested `Option`")
+    if t.nullable then return s!"{← rt "Some"}<{← ty t}> | null"
+    return s!"{← ty t} | null"
   | .except e a => return s!"{← rt "Except"}<{← ty e}, {← ty a}>"
   | .prod a b => return s!"readonly [{← ty a}, {← ty b}]"
   | .map k v => return s!"ReadonlyMap<{← ty k}, {← ty v}>"
@@ -455,6 +458,17 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "map_values", [m] => return (s!"[...{← expr m 19}.values()]", 20)
   | "option_none", [] => return ("null", 20)
   | "option_some", [x] => exprP x
+  | "option_some_boxed", [x] => return (s!"\{ some: {← expr x 2} }", 20)
+  | "option_get_d_boxed", [o, d] => return (s!"{← rt "optionGetDBoxed"}({← args [o, d]})", 19)
+  | "option_map_boxed_in", [f, o] => return (s!"{← rt "optionMapBoxedIn"}({← args [f, o]})", 19)
+  | "option_map_boxed_out", [f, o] => return (s!"{← rt "optionMapBoxedOut"}({← args [f, o]})", 19)
+  | "option_map_boxed_both", [f, o] => return (s!"{← rt "optionMapBoxedBoth"}({← args [f, o]})", 19)
+  | "list_find_boxed", [p, xs] => return (s!"{← rt "listFindBoxed"}({← args [p, xs]})", 19)
+  | "list_head_boxed", [xs] => return (s!"{← rt "listHeadBoxed"}({← args [xs]})", 19)
+  | "list_last_boxed", [xs] => return (s!"{← rt "listLastBoxed"}({← args [xs]})", 19)
+  | "list_filter_map_boxed", [f, xs] => return (s!"{← rt "filterMapBoxed"}({← args [f, xs]})", 19)
+  | "map_get_boxed", [m, k] => return (s!"{← rt "mapGetBoxed"}({← args [m, k]})", 19)
+  | "map_alter_boxed", [m, k, f] => return (s!"{← rt "mapAlterBoxed"}({← args [m, k, f]})", 19)
   | "prod_mk", [a, b] => return (s!"[{← args [a, b]}] as const", 2)
   | "prod_fst", [p] => return (s!"{← expr p 19}[0]", 19)
   | "prod_snd", [p] => return (s!"{← expr p 19}[1]", 19)
@@ -544,7 +558,9 @@ partial def matchStmt (d : IR.Expr) (t : Ty) (arms : List Arm) (dflt : Option (L
     let et ← ty et
     twoWay s!"{x}.length === 0" "nil" "cons" (fun _ => pure "")
       (fun f => pure (if f == "head" then s!"{x}[0] as {et}" else s!"{x}.slice(1)"))
-  | .option _ => twoWay s!"{x} === null" "none" "some" (fun _ => pure "") (fun _ => pure x)
+  | .option et =>
+    twoWay s!"{x} === null" "none" "some" (fun _ => pure "")
+      (fun _ => pure (if et.nullable then s!"{x}.some" else x))
   | .except .. => twoWay s!"\"ok\" in {x}" "ok" "error" (fun f => pure s!"{x}.{f}") (fun f => pure s!"{x}.{f}")
   | .named n _ =>
     let isEnum := match (← read).types[n]? with | some (.enum ..) => true | _ => false

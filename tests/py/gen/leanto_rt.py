@@ -32,6 +32,15 @@ class Err[E]:
 type Except[E, A] = Ok[A] | Err[E]
 
 
+@dataclass(frozen=True, slots=True)
+class Some[A]:
+    """`some v` of an `Option` whose argument can itself be `None`
+    (`Option (Option α)`, `Option Unit`): boxed, so that `some none` is
+    `Some(None)` and `none` is `None`. Other `Option`s are not boxed."""
+
+    value: A
+
+
 def nat_sub(a: int, b: int) -> int:
     """`Nat` subtraction truncates at zero: `3 - 5 = 0`."""
     return a - b if a > b else 0
@@ -241,13 +250,51 @@ def array_set[A](xs: tuple[A, ...], i: int, v: A) -> tuple[A, ...]:
 
 
 def option_map[A, B](f: Callable[[A], B], o: A | None) -> B | None:
-    """`Option.map`. `A` and `B` are never `None` (leanto rejects nested `Option`)."""
+    """`Option.map`, for `A` and `B` that are never `None`."""
     return None if o is None else f(o)
 
 
 def get_d[A](o: A | None, d: A) -> A:
     """`Option.getD`."""
     return d if o is None else o
+
+
+# The primitives on boxed `Option`s (`Some`).
+
+
+def option_get_d_boxed[A](o: Some[A] | None, d: A) -> A:
+    return d if o is None else o.value
+
+
+def option_map_boxed_in[A, B](f: Callable[[A], B], o: Some[A] | None) -> B | None:
+    return None if o is None else f(o.value)
+
+
+def option_map_boxed_out[A, B](f: Callable[[A], B], o: A | None) -> Some[B] | None:
+    return None if o is None else Some(f(o))
+
+
+def option_map_boxed_both[A, B](f: Callable[[A], B], o: Some[A] | None) -> Some[B] | None:
+    return None if o is None else Some(f(o.value))
+
+
+def list_find_boxed[A](p: Callable[[A], bool], xs: tuple[A, ...]) -> Some[A] | None:
+    for x in xs:
+        if p(x):
+            return Some(x)
+    return None
+
+
+def list_head_boxed[A](xs: tuple[A, ...]) -> Some[A] | None:
+    return Some(xs[0]) if xs else None
+
+
+def list_last_boxed[A](xs: tuple[A, ...]) -> Some[A] | None:
+    return Some(xs[-1]) if xs else None
+
+
+def list_filter_map_boxed[A, B](f: Callable[[A], Some[B] | None], xs: tuple[A, ...]) -> tuple[B, ...]:
+    return tuple(y.value for x in xs if (y := f(x)) is not None)
 
 
 # `Std.HashMap` with keys of a builtin type (compared by value) is a
@@ -278,9 +325,22 @@ def map_erase[K, V](m: Mapping[K, V], k: K) -> Mapping[K, V]:
 
 
 def map_alter[K, V](m: Mapping[K, V], k: K, f: Callable[[V | None], V | None]) -> Mapping[K, V]:
-    """`m.alter k f`. Values are never `None` (leanto rejects nested `Option`)."""
+    """`m.alter k f`, for values that are never `None`."""
     v = f(m.get(k))
     return map_erase(m, k) if v is None else map_insert(m, k, v)
+
+
+def map_get_boxed[K, V](m: Mapping[K, V], k: K) -> Some[V] | None:
+    """`m[k]?` for values that can be `None`."""
+    return Some(m[k]) if k in m else None
+
+
+def map_alter_boxed[K, V](
+    m: Mapping[K, V], k: K, f: Callable[[Some[V] | None], Some[V] | None]
+) -> Mapping[K, V]:
+    """`m.alter k f` for values that can be `None`."""
+    v = f(map_get_boxed(m, k))
+    return map_erase(m, k) if v is None else map_insert(m, k, v.value)
 
 
 def map_modify[K, V](m: Mapping[K, V], k: K, f: Callable[[V], V]) -> Mapping[K, V]:

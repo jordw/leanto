@@ -305,7 +305,7 @@ Rules:
 | `UInt64` etc. | `bigint` + masking | `int` + masking | `Integer` + masking | `long` + masking (`UInt64`: bit pattern, unsigned ops) | `uint8`…`uint64` (native wrap; shifts `% N`; `rt.UDiv`/`UMod` for ÷0) | `u64` etc., `wrapping_*`, shifts modulo width |
 | `Bool` / `String` | `boolean` / `string` | `bool` / `str` | `true/false` / `String` | `boolean` / `String` (length in code points) | `bool` / `string` (`rt.StrLength` counts runes) | `bool` / `String` |
 | `Char` (a Unicode scalar value) | `string` of one code point; `<`/`<=` through `rt.charLt`/`charLe` (code points), native only against a literal below U+D800 | `str` of one code point (compares by code point) | `String` of one code point (UTF-8 byte order = code point order) | `int` code point (`Integer` boxed; `char` is a UTF-16 unit and cannot hold astral ones); literals `(int) 'a'`, `0x1D11E` | `rune` | `char` |
-| `Option α` | `α \| null` (boxed if nested) | `α \| None` (nested rejected, as in TS) | `nil` (boxed if nested) | `Optional<A>` (nests without boxing) | `rt.Option[T]` (a struct: nesting never collapses) | `Option<A>` (nesting is fine) |
+| `Option α` | `α \| null`; `rt.Some<A> \| null` (`{ some: v }`) when `α` is an `Option` or `Unit` | `α \| None`; `rt.Some[A] \| None` likewise | `nil` or the value; `Rt::Some.new(v)` likewise | `Optional<A>` (nests without boxing) | `rt.Option[T]` (a struct: nesting never collapses) | `Option<A>` (nesting is fine) |
 | `Prod α β` | `readonly [A, B]` | `tuple[A, B]` | 2-element `Array` | `leanto.rt.Pair<A, B>` | `rt.Pair[A, B]` | `(A, B)` |
 | `Except ε α` | `rt.Result` | `rt.Except[E, A]` = `rt.Ok \| rt.Err` dataclasses | `Rt::Ok \| Rt::Err` | `leanto.rt.Result<E, A>` (sealed: `Ok`/`Err`) | `rt.Except[E, A]` | `Result<A, E>` |
 | `List` / `Array` | `readonly T[]` | `tuple[T, ...]` | frozen `Array` | immutable `java.util.List` | `[]T`, never written through (`rt.Push` clips first) | `rt::List<T>` (`Arc<VecDeque>`, copy-on-write) |
@@ -361,7 +361,14 @@ them, and conformance vectors must include cases that exercise them: they are
   do-blocks they reach the stored LCNF as `Raw₀.insertIfNew`/`contains`
   specialisations wrapped in `HashSet.mk`/`HashMap.mk`/`DHashMap.mk`, which
   Lower sees through (only `Raw.mk` is a fresh, empty table).
-- **Nested `Option`** must not collapse: `some none ≠ none`.
+- **Nested `Option`** must not collapse: `some none ≠ none`. TypeScript,
+  Ruby and Python box the value of an `Option` whose argument is an
+  `Option` or `Unit` (§3.3); Lower marks the primitives that build or take
+  apart such an `Option` (`option_some_boxed`, `list_find_boxed`, …, see
+  "Nested `Option`" in Leanto/IR.lean), and `eraseOptionBoxes` drops the
+  marks for Java, Go and Rust, whose options nest. Generic code cannot box
+  by its type argument, so Lower rejects a user generic function, or a type
+  with a field `Option α`, instantiated with a nullable type.
 - **Structural equality**: Python dataclasses and Ruby `Data` have it; TS needs
   generated `equals`/`hash`.
 - **Recursion depth**: Python's default limit is 1000. Self tail calls are
@@ -387,8 +394,8 @@ vectors:
   property is).
 - `Option` → `null` for `none`, the value for `some`; when the inner type's
   encoding can itself be `null` (`Unit`, `Option`) `some` boxes it as
-  `{"some": ...}`. (Nested `Option` is rejected by Lower today, so in
-  practice only `Option Unit` boxes.)
+  `{"some": ...}`. In TypeScript that is also the boxed value (§3.3), read
+  and written by `rt.boxedOptionCodec`.
 - `Except` → `{"ok": value}` / `{"error": value}`.
 - `List`/`Array` → arrays; `α × β` → a 2-element array (so `α × β × γ` is
   `[a, [b, c]]`).

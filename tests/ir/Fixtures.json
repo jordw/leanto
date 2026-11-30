@@ -13324,7 +13324,7 @@
   "module": "Fixtures.Cases",
   "fns":
   [{"typeParams": [],
-    "source": {"line": 29, "file": "Fixtures/Cases.lean", "col": 1},
+    "source": {"line": 31, "file": "Fixtures/Cases.lean", "col": 1},
     "ret": "bool",
     "params":
     [{"ty": {"name": "Fixtures.Cases.Action", "k": "named", "args": []},
@@ -13343,7 +13343,7 @@
          "args": {}}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 30, "file": "Fixtures/Cases.lean", "col": 1},
+    "source": {"line": 32, "file": "Fixtures/Cases.lean", "col": 1},
     "ret": "bool",
     "params":
     [{"ty": {"name": "Fixtures.Cases.Action", "k": "named", "args": []},
@@ -13362,7 +13362,7 @@
          "args": [{"name": "a", "k": "var"}, {"name": "b", "k": "var"}]}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 31, "file": "Fixtures/Cases.lean", "col": 1},
+    "source": {"line": 33, "file": "Fixtures/Cases.lean", "col": 1},
     "ret": "bool",
     "params":
     [{"ty": {"name": "Fixtures.Cases.Action", "k": "named", "args": []},
@@ -13378,7 +13378,7 @@
        "args": [{"name": "a", "k": "var"}, {"name": "b", "k": "var"}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 33, "file": "Fixtures/Cases.lean", "col": 1},
+    "source": {"line": 35, "file": "Fixtures/Cases.lean", "col": 1},
     "ret":
     {"of": {"name": "Fixtures.Cases.Action", "k": "named", "args": []},
      "k": "option"},
@@ -13479,7 +13479,7 @@
        [{"name": "s", "k": "var"},
         {"lit": {"value": "stop", "k": "str"}, "k": "lit"}]}}]},
    {"typeParams": [],
-    "source": {"line": 44, "file": "Fixtures/Cases.lean", "col": 1},
+    "source": {"line": 46, "file": "Fixtures/Cases.lean", "col": 1},
     "ret":
     {"snd": "nat",
      "k": "prod",
@@ -13777,7 +13777,7 @@
            "args": [{"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}]}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 59, "file": "Fixtures/Cases.lean", "col": 1},
+    "source": {"line": 61, "file": "Fixtures/Cases.lean", "col": 1},
     "ret": "string",
     "params": [{"ty": {"of": "string", "k": "option"}, "name": "o"}],
     "name": "Fixtures.Cases.showOpt",
@@ -13804,7 +13804,7 @@
           "k": "return"}],
         "binds": {"val": "val"}}]}]},
    {"typeParams": [],
-    "source": {"line": 64, "file": "Fixtures/Cases.lean", "col": 1},
+    "source": {"line": 66, "file": "Fixtures/Cases.lean", "col": 1},
     "ret": "string",
     "params": [{"ty": "string", "name": "which"}, {"ty": "nat", "name": "n"}],
     "name": "Fixtures.Cases.deep",
@@ -14053,7 +14053,7 @@
        [{"name": "which", "k": "var"},
         {"lit": {"value": "sumList", "k": "str"}, "k": "lit"}]}}]},
    {"typeParams": [],
-    "source": {"line": 82, "file": "Fixtures/Cases.lean", "col": 1},
+    "source": {"line": 84, "file": "Fixtures/Cases.lean", "col": 1},
     "ret": "string",
     "params":
     [{"ty": "string", "name": "which"}, {"ty": "string", "name": "arg"}],
@@ -14061,19 +14061,6 @@
     "exported": true,
     "body":
     [{"value":
-      {"ret": "int",
-       "params": [{"ty": "unit", "name": "x"}],
-       "k": "lambda",
-       "body":
-       [{"value":
-         {"op": "int_of_nat",
-          "k": "prim",
-          "args": [{"lit": {"value": "0", "k": "nat"}, "k": "lit"}]},
-         "k": "return"}]},
-      "ty": {"ret": "int", "k": "fn", "args": ["unit"]},
-      "name": "f",
-      "k": "let"},
-     {"value":
       {"ret": "string",
        "params": [{"ty": "nat", "name": "n"}],
        "k": "lambda",
@@ -14082,6 +14069,19 @@
          {"op": "nat_repr", "k": "prim", "args": [{"name": "n", "k": "var"}]},
          "k": "return"}]},
       "ty": {"ret": "string", "k": "fn", "args": ["nat"]},
+      "name": "f",
+      "k": "let"},
+     {"value":
+      {"ret": "int",
+       "params": [{"ty": "unit", "name": "x2"}],
+       "k": "lambda",
+       "body":
+       [{"value":
+         {"op": "int_of_nat",
+          "k": "prim",
+          "args": [{"lit": {"value": "0", "k": "nat"}, "k": "lit"}]},
+         "k": "return"}]},
+      "ty": {"ret": "int", "k": "fn", "args": ["unit"]},
       "name": "f2",
       "k": "let"},
      {"value":
@@ -14271,7 +14271,7 @@
               [{"op": "option_map",
                 "k": "prim",
                 "args":
-                [{"name": "f2", "k": "var"},
+                [{"name": "f", "k": "var"},
                  {"k": "call",
                   "fn": "Leanto.Impl.stringToNat?",
                   "args": [{"name": "arg", "k": "var"}]}]}]},
@@ -14477,7 +14477,7 @@
                                   [{"targets":
                                     {"y10":
                                      {"k": "apply",
-                                      "fn": {"name": "f", "k": "var"},
+                                      "fn": {"name": "f2", "k": "var"},
                                       "args":
                                       [{"lit": {"k": "unit"}, "k": "lit"}]}},
                                     "k": "assign"}],
@@ -14564,7 +14564,7 @@
                                           "fn": {"name": "jp2", "k": "var"},
                                           "args":
                                           [{"k": "apply",
-                                            "fn": {"name": "f", "k": "var"},
+                                            "fn": {"name": "f2", "k": "var"},
                                             "args":
                                             [{"lit": {"k": "unit"},
                                               "k": "lit"}]}]},
@@ -15654,10 +15654,70 @@
               "binds": {"tail": "tail14", "head": "head14"}}]}],
           "k": "if",
           "else":
-          [{"value":
+          [{"ty": {"of": "string", "k": "list"}, "name": "y22", "k": "declare"},
+           {"then":
+            [{"ty": {"of": "string", "k": "list"},
+              "scrut": {"name": "tail13", "k": "var"},
+              "k": "match",
+              "default": null,
+              "arms":
+              [{"ctor": "nil",
+                "body":
+                [{"targets":
+                  {"y22":
+                   {"op": "list_cons",
+                    "k": "prim",
+                    "args":
+                    [{"lit": {"value": "nested", "k": "str"}, "k": "lit"},
+                     {"name": "tail13", "k": "var"}]}},
+                  "k": "assign"}],
+                "binds": {}},
+               {"ctor": "cons",
+                "body":
+                [{"ty": {"of": "string", "k": "list"},
+                  "scrut": {"name": "tail15", "k": "var"},
+                  "k": "match",
+                  "default": null,
+                  "arms":
+                  [{"ctor": "nil",
+                    "body":
+                    [{"value":
+                      {"k": "call",
+                       "fn": "Fixtures.NestedOption.runNested",
+                       "args":
+                       [{"name": "head15", "k": "var"},
+                        {"name": "arg", "k": "var"}]},
+                      "k": "return"}],
+                    "binds": {}},
+                   {"ctor": "cons",
+                    "body":
+                    [{"targets":
+                      {"y22":
+                       {"op": "list_cons",
+                        "k": "prim",
+                        "args":
+                        [{"lit": {"value": "nested", "k": "str"}, "k": "lit"},
+                         {"name": "tail13", "k": "var"}]}},
+                      "k": "assign"}],
+                    "binds": {}}]}],
+                "binds": {"tail": "tail15", "head": "head15"}}]}],
+            "k": "if",
+            "else":
+            [{"value":
+              {"k": "apply",
+               "fn": {"name": "f3", "k": "var"},
+               "args": [{"name": "x215", "k": "var"}]},
+              "k": "return"}],
+            "cond":
+            {"op": "string_eq",
+             "k": "prim",
+             "args":
+             [{"name": "head13", "k": "var"},
+              {"lit": {"value": "nested", "k": "str"}, "k": "lit"}]}},
+           {"value":
             {"k": "apply",
              "fn": {"name": "f3", "k": "var"},
-             "args": [{"name": "x215", "k": "var"}]},
+             "args": [{"name": "y22", "k": "var"}]},
             "k": "return"}],
           "cond":
           {"op": "string_eq",
@@ -18883,6 +18943,1657 @@
        [{"lit": {"value": "1", "k": "nat"}, "k": "lit"},
         {"lit": {"value": "2", "k": "nat"}, "k": "lit"}]},
       "k": "return"}]}]},
+ {"types":
+  [{"params": [],
+    "name": "Fixtures.NestedOption.Slots",
+    "k": "struct",
+    "fields":
+    [{"ty": {"of": {"of": "nat", "k": "option"}, "k": "option"},
+      "name": "nested"},
+     {"ty": {"of": "unit", "k": "option"}, "name": "unit"},
+     {"ty":
+      {"of": {"of": {"of": "string", "k": "option"}, "k": "option"},
+       "k": "list"},
+      "name": "values"}]}],
+  "module": "Fixtures.NestedOption",
+  "fns":
+  [{"typeParams": [],
+    "source": {"line": 15, "file": "Fixtures/NestedOption.lean", "col": 1},
+    "ret": {"of": "nat", "k": "option"},
+    "params": [{"ty": "string", "name": "s"}],
+    "name": "Fixtures.NestedOption.parseOpt",
+    "exported": false,
+    "body":
+    [{"then":
+      [{"value": {"op": "option_none", "k": "prim", "args": []},
+        "k": "return"}],
+      "k": "if",
+      "else":
+      [{"value":
+        {"k": "call",
+         "fn": "Leanto.Impl.stringToNat?",
+         "args": [{"name": "s", "k": "var"}]},
+        "k": "return"}],
+      "cond":
+      {"op": "string_eq",
+       "k": "prim",
+       "args":
+       [{"name": "s", "k": "var"},
+        {"lit": {"value": "-", "k": "str"}, "k": "lit"}]}}]},
+   {"typeParams": [],
+    "source": {"line": 18, "file": "Fixtures/NestedOption.lean", "col": 1},
+    "ret": {"of": {"of": "nat", "k": "option"}, "k": "option"},
+    "params": [{"ty": "string", "name": "s"}],
+    "name": "Fixtures.NestedOption.parseNested",
+    "exported": false,
+    "body":
+    [{"then":
+      [{"value": {"op": "option_none", "k": "prim", "args": []},
+        "k": "return"}],
+      "k": "if",
+      "else":
+      [{"value":
+        {"op": "option_some_boxed",
+         "k": "prim",
+         "args":
+         [{"k": "call",
+           "fn": "Fixtures.NestedOption.parseOpt",
+           "args": [{"name": "s", "k": "var"}]}]},
+        "k": "return"}],
+      "cond":
+      {"op": "string_eq",
+       "k": "prim",
+       "args":
+       [{"name": "s", "k": "var"},
+        {"lit": {"value": "x", "k": "str"}, "k": "lit"}]}}]},
+   {"typeParams": [],
+    "source": {"line": 21, "file": "Fixtures/NestedOption.lean", "col": 1},
+    "ret": "string",
+    "params": [{"ty": {"of": "nat", "k": "option"}, "name": "x"}],
+    "name": "Fixtures.NestedOption.showOpt",
+    "exported": false,
+    "body":
+    [{"ty": {"of": "nat", "k": "option"},
+      "scrut": {"name": "x", "k": "var"},
+      "k": "match",
+      "default": null,
+      "arms":
+      [{"ctor": "none",
+        "body":
+        [{"value": {"lit": {"value": "-", "k": "str"}, "k": "lit"},
+          "k": "return"}],
+        "binds": {}},
+       {"ctor": "some",
+        "body":
+        [{"value":
+          {"op": "nat_repr",
+           "k": "prim",
+           "args": [{"name": "val", "k": "var"}]},
+          "k": "return"}],
+        "binds": {"val": "val"}}]}]},
+   {"typeParams": [],
+    "source": {"line": 25, "file": "Fixtures/NestedOption.lean", "col": 1},
+    "ret": "string",
+    "params":
+    [{"ty": {"of": {"of": "nat", "k": "option"}, "k": "option"}, "name": "x"}],
+    "name": "Fixtures.NestedOption.showNested",
+    "exported": true,
+    "body":
+    [{"ty": {"of": {"of": "nat", "k": "option"}, "k": "option"},
+      "scrut": {"name": "x", "k": "var"},
+      "k": "match",
+      "default": null,
+      "arms":
+      [{"ctor": "none",
+        "body":
+        [{"value": {"lit": {"value": "none", "k": "str"}, "k": "lit"},
+          "k": "return"}],
+        "binds": {}},
+       {"ctor": "some",
+        "body":
+        [{"value":
+          {"op": "string_append",
+           "k": "prim",
+           "args":
+           [{"lit": {"value": "some ", "k": "str"}, "k": "lit"},
+            {"k": "call",
+             "fn": "Fixtures.NestedOption.showOpt",
+             "args": [{"name": "val", "k": "var"}]}]},
+          "k": "return"}],
+        "binds": {"val": "val"}}]}]},
+   {"typeParams": [],
+    "source": {"line": 29, "file": "Fixtures/NestedOption.lean", "col": 1},
+    "ret": "string",
+    "params": [{"ty": {"of": "unit", "k": "option"}, "name": "x"}],
+    "name": "Fixtures.NestedOption.showUnit",
+    "exported": false,
+    "body":
+    [{"ty": {"of": "unit", "k": "option"},
+      "scrut": {"name": "x", "k": "var"},
+      "k": "match",
+      "default": null,
+      "arms":
+      [{"ctor": "none",
+        "body":
+        [{"value": {"lit": {"value": "none", "k": "str"}, "k": "lit"},
+          "k": "return"}],
+        "binds": {}},
+       {"ctor": "some",
+        "body":
+        [{"value": {"lit": {"value": "some ()", "k": "str"}, "k": "lit"},
+          "k": "return"}],
+        "binds": {"val": "val"}}]}]},
+   {"typeParams": [],
+    "source": {"line": 33, "file": "Fixtures/NestedOption.lean", "col": 1},
+    "ret": "string",
+    "params":
+    [{"ty": {"of": {"of": "nat", "k": "option"}, "k": "option"}, "name": "o"}],
+    "name": "Fixtures.NestedOption.nestedOps",
+    "exported": true,
+    "body":
+    [{"ty": {"of": "nat", "k": "option"}, "name": "y", "k": "declare"},
+     {"ty": {"of": {"of": "nat", "k": "option"}, "k": "option"},
+      "scrut": {"name": "o", "k": "var"},
+      "k": "match",
+      "default": null,
+      "arms":
+      [{"ctor": "none",
+        "body":
+        [{"targets":
+          {"y":
+           {"op": "option_some",
+            "k": "prim",
+            "args": [{"lit": {"value": "99", "k": "nat"}, "k": "lit"}]}},
+          "k": "assign"}],
+        "binds": {}},
+       {"ctor": "some",
+        "body":
+        [{"targets": {"y": {"name": "val", "k": "var"}}, "k": "assign"}],
+        "binds": {"val": "val"}}]},
+     {"value":
+      {"ret": "string",
+       "params":
+       [{"ty": {"of": {"of": "nat", "k": "option"}, "k": "option"},
+         "name": "y2"}],
+       "k": "lambda",
+       "body":
+       [{"value":
+         {"ret": "string",
+          "params": [{"ty": {"of": "nat", "k": "option"}, "name": "y3"}],
+          "k": "lambda",
+          "body":
+          [{"value":
+            {"ret": "string",
+             "params":
+             [{"ty": {"of": {"of": "nat", "k": "option"}, "k": "option"},
+               "name": "y4"}],
+             "k": "lambda",
+             "body":
+             [{"ty": {"of": "nat", "k": "option"},
+               "name": "y5",
+               "k": "declare"},
+              {"ty": {"of": {"of": "nat", "k": "option"}, "k": "option"},
+               "scrut": {"name": "o", "k": "var"},
+               "k": "match",
+               "default": null,
+               "arms":
+               [{"ctor": "none",
+                 "body":
+                 [{"targets":
+                   {"y5": {"op": "option_none", "k": "prim", "args": []}},
+                   "k": "assign"}],
+                 "binds": {}},
+                {"ctor": "some",
+                 "body":
+                 [{"ty": {"of": "nat", "k": "option"},
+                   "scrut": {"name": "val2", "k": "var"},
+                   "k": "match",
+                   "default": null,
+                   "arms":
+                   [{"ctor": "none",
+                     "body":
+                     [{"targets": {"y5": {"name": "val2", "k": "var"}},
+                       "k": "assign"}],
+                     "binds": {}},
+                    {"ctor": "some",
+                     "body":
+                     [{"targets":
+                       {"y5":
+                        {"op": "option_some",
+                         "k": "prim",
+                         "args":
+                         [{"op": "nat_mul",
+                           "k": "prim",
+                           "args":
+                           [{"name": "val3", "k": "var"},
+                            {"lit": {"value": "2", "k": "nat"},
+                             "k": "lit"}]}]}},
+                       "k": "assign"}],
+                     "binds": {"val": "val3"}}]}],
+                 "binds": {"val": "val2"}}]},
+              {"ty": {"of": "nat", "k": "option"},
+               "name": "y6",
+               "k": "declare"},
+              {"ty": {"of": {"of": "nat", "k": "option"}, "k": "option"},
+               "scrut": {"name": "o", "k": "var"},
+               "k": "match",
+               "default": null,
+               "arms":
+               [{"ctor": "none",
+                 "body":
+                 [{"targets":
+                   {"y6": {"op": "option_none", "k": "prim", "args": []}},
+                   "k": "assign"}],
+                 "binds": {}},
+                {"ctor": "some",
+                 "body":
+                 [{"targets": {"y6": {"name": "val4", "k": "var"}},
+                   "k": "assign"}],
+                 "binds": {"val": "val4"}}]},
+              {"ty": "string", "name": "y7", "k": "declare"},
+              {"ty": {"of": {"of": "nat", "k": "option"}, "k": "option"},
+               "scrut": {"name": "o", "k": "var"},
+               "k": "match",
+               "default": null,
+               "arms":
+               [{"ctor": "none",
+                 "body":
+                 [{"targets":
+                   {"y7": {"lit": {"value": "false", "k": "str"}, "k": "lit"}},
+                   "k": "assign"}],
+                 "binds": {}},
+                {"ctor": "some",
+                 "body":
+                 [{"targets":
+                   {"y7": {"lit": {"value": "true", "k": "str"}, "k": "lit"}},
+                   "k": "assign"}],
+                 "binds": {"val": "val5"}}]},
+              {"ty": "string", "name": "y8", "k": "declare"},
+              {"ty": {"of": {"of": "nat", "k": "option"}, "k": "option"},
+               "scrut": {"name": "o", "k": "var"},
+               "k": "match",
+               "default": null,
+               "arms":
+               [{"ctor": "none",
+                 "body":
+                 [{"targets":
+                   {"y8": {"lit": {"value": "true", "k": "str"}, "k": "lit"}},
+                   "k": "assign"}],
+                 "binds": {}},
+                {"ctor": "some",
+                 "body":
+                 [{"targets":
+                   {"y8": {"lit": {"value": "false", "k": "str"}, "k": "lit"}},
+                   "k": "assign"}],
+                 "binds": {"val": "val6"}}]},
+              {"value":
+               {"op": "string_append",
+                "k": "prim",
+                "args":
+                [{"op": "string_append",
+                  "k": "prim",
+                  "args":
+                  [{"op": "string_append",
+                    "k": "prim",
+                    "args":
+                    [{"op": "string_append",
+                      "k": "prim",
+                      "args":
+                      [{"op": "string_append",
+                        "k": "prim",
+                        "args":
+                        [{"op": "string_append",
+                          "k": "prim",
+                          "args":
+                          [{"op": "string_append",
+                            "k": "prim",
+                            "args":
+                            [{"op": "string_append",
+                              "k": "prim",
+                              "args":
+                              [{"op": "string_append",
+                                "k": "prim",
+                                "args":
+                                [{"op": "string_append",
+                                  "k": "prim",
+                                  "args":
+                                  [{"op": "string_append",
+                                    "k": "prim",
+                                    "args":
+                                    [{"op": "string_append",
+                                      "k": "prim",
+                                      "args":
+                                      [{"op": "string_append",
+                                        "k": "prim",
+                                        "args":
+                                        [{"op": "string_append",
+                                          "k": "prim",
+                                          "args":
+                                          [{"op": "string_append",
+                                            "k": "prim",
+                                            "args":
+                                            [{"op": "string_append",
+                                              "k": "prim",
+                                              "args":
+                                              [{"op": "string_append",
+                                                "k": "prim",
+                                                "args":
+                                                [{"lit":
+                                                  {"value": "show=",
+                                                   "k": "str"},
+                                                  "k": "lit"},
+                                                 {"k": "call",
+                                                  "fn":
+                                                  "Fixtures.NestedOption.showNested",
+                                                  "args":
+                                                  [{"name": "o",
+                                                    "k": "var"}]}]},
+                                               {"lit":
+                                                {"value": " getD=", "k": "str"},
+                                                "k": "lit"}]},
+                                             {"k": "call",
+                                              "fn":
+                                              "Fixtures.NestedOption.showOpt",
+                                              "args":
+                                              [{"name": "y", "k": "var"}]}]},
+                                           {"lit":
+                                            {"value": " isSome=", "k": "str"},
+                                            "k": "lit"}]},
+                                         {"name": "y7", "k": "var"}]},
+                                       {"lit":
+                                        {"value": " isNone=", "k": "str"},
+                                        "k": "lit"}]},
+                                     {"name": "y8", "k": "var"}]},
+                                   {"lit": {"value": " map=", "k": "str"},
+                                    "k": "lit"}]},
+                                 {"k": "call",
+                                  "fn": "Fixtures.NestedOption.showNested",
+                                  "args": [{"name": "y2", "k": "var"}]}]},
+                               {"lit": {"value": " mapOut=", "k": "str"},
+                                "k": "lit"}]},
+                             {"k": "call",
+                              "fn": "Fixtures.NestedOption.showOpt",
+                              "args": [{"name": "y3", "k": "var"}]}]},
+                           {"lit": {"value": " mapIn=", "k": "str"},
+                            "k": "lit"}]},
+                         {"k": "call",
+                          "fn": "Fixtures.NestedOption.showNested",
+                          "args": [{"name": "y4", "k": "var"}]}]},
+                       {"lit": {"value": " bind=", "k": "str"}, "k": "lit"}]},
+                     {"k": "call",
+                      "fn": "Fixtures.NestedOption.showOpt",
+                      "args": [{"name": "y5", "k": "var"}]}]},
+                   {"lit": {"value": " join=", "k": "str"}, "k": "lit"}]},
+                 {"k": "call",
+                  "fn": "Fixtures.NestedOption.showOpt",
+                  "args": [{"name": "y6", "k": "var"}]}]},
+               "k": "return"}]},
+            "ty":
+            {"ret": "string",
+             "k": "fn",
+             "args": [{"of": {"of": "nat", "k": "option"}, "k": "option"}]},
+            "name": "jp",
+            "k": "let"},
+           {"ty": {"of": {"of": "nat", "k": "option"}, "k": "option"},
+            "scrut": {"name": "o", "k": "var"},
+            "k": "match",
+            "default": null,
+            "arms":
+            [{"ctor": "none", "body": [], "binds": {}},
+             {"ctor": "some",
+              "body":
+              [{"ty": {"of": "nat", "k": "option"},
+                "scrut": {"name": "val7", "k": "var"},
+                "k": "match",
+                "default": null,
+                "arms":
+                [{"ctor": "none", "body": [], "binds": {}},
+                 {"ctor": "some",
+                  "body":
+                  [{"value":
+                    {"k": "apply",
+                     "fn": {"name": "jp", "k": "var"},
+                     "args": [{"name": "o", "k": "var"}]},
+                    "k": "return"}],
+                  "binds": {"val": "val8"}}]}],
+              "binds": {"val": "val7"}}]},
+           {"value":
+            {"k": "apply",
+             "fn": {"name": "jp", "k": "var"},
+             "args": [{"op": "option_none", "k": "prim", "args": []}]},
+            "k": "return"}]},
+         "ty":
+         {"ret": "string", "k": "fn", "args": [{"of": "nat", "k": "option"}]},
+         "name": "jp2",
+         "k": "let"},
+        {"ty": "nat", "name": "y9", "k": "declare"},
+        {"ty": {"of": {"of": "nat", "k": "option"}, "k": "option"},
+         "scrut": {"name": "o", "k": "var"},
+         "k": "match",
+         "default": null,
+         "arms":
+         [{"ctor": "none",
+           "body":
+           [{"value":
+             {"k": "apply",
+              "fn": {"name": "jp2", "k": "var"},
+              "args": [{"op": "option_none", "k": "prim", "args": []}]},
+             "k": "return"}],
+           "binds": {}},
+          {"ctor": "some",
+           "body":
+           [{"ty": {"of": "nat", "k": "option"},
+             "scrut": {"name": "val9", "k": "var"},
+             "k": "match",
+             "default": null,
+             "arms":
+             [{"ctor": "none",
+               "body":
+               [{"targets":
+                 {"y9": {"lit": {"value": "0", "k": "nat"}, "k": "lit"}},
+                 "k": "assign"}],
+               "binds": {}},
+              {"ctor": "some",
+               "body":
+               [{"targets": {"y9": {"name": "val10", "k": "var"}},
+                 "k": "assign"}],
+               "binds": {"val": "val10"}}]}],
+           "binds": {"val": "val9"}}]},
+        {"value":
+         {"k": "apply",
+          "fn": {"name": "jp2", "k": "var"},
+          "args":
+          [{"op": "option_some",
+            "k": "prim",
+            "args": [{"name": "y9", "k": "var"}]}]},
+         "k": "return"}]},
+      "ty":
+      {"ret": "string",
+       "k": "fn",
+       "args": [{"of": {"of": "nat", "k": "option"}, "k": "option"}]},
+      "name": "jp3",
+      "k": "let"},
+     {"ty": {"of": "nat", "k": "option"}, "name": "y10", "k": "declare"},
+     {"ty": {"of": {"of": "nat", "k": "option"}, "k": "option"},
+      "scrut": {"name": "o", "k": "var"},
+      "k": "match",
+      "default": null,
+      "arms":
+      [{"ctor": "none",
+        "body":
+        [{"value":
+          {"k": "apply",
+           "fn": {"name": "jp3", "k": "var"},
+           "args": [{"name": "o", "k": "var"}]},
+          "k": "return"}],
+        "binds": {}},
+       {"ctor": "some",
+        "body":
+        [{"ty": {"of": "nat", "k": "option"},
+          "scrut": {"name": "val11", "k": "var"},
+          "k": "match",
+          "default": null,
+          "arms":
+          [{"ctor": "none",
+            "body":
+            [{"targets": {"y10": {"name": "val11", "k": "var"}},
+              "k": "assign"}],
+            "binds": {}},
+           {"ctor": "some",
+            "body":
+            [{"targets":
+              {"y10":
+               {"op": "option_some",
+                "k": "prim",
+                "args":
+                [{"op": "nat_add",
+                  "k": "prim",
+                  "args":
+                  [{"name": "val12", "k": "var"},
+                   {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}]}},
+              "k": "assign"}],
+            "binds": {"val": "val12"}}]}],
+        "binds": {"val": "val11"}}]},
+     {"value":
+      {"k": "apply",
+       "fn": {"name": "jp3", "k": "var"},
+       "args":
+       [{"op": "option_some_boxed",
+         "k": "prim",
+         "args": [{"name": "y10", "k": "var"}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 43, "file": "Fixtures/NestedOption.lean", "col": 1},
+    "ret": "bool",
+    "params":
+    [{"ty": {"of": {"of": "nat", "k": "option"}, "k": "option"}, "name": "a"},
+     {"ty": {"of": {"of": "nat", "k": "option"}, "k": "option"}, "name": "b"}],
+    "name": "Fixtures.NestedOption.nestedEq",
+    "exported": true,
+    "body":
+    [{"ty": {"of": {"of": "nat", "k": "option"}, "k": "option"},
+      "scrut": {"name": "a", "k": "var"},
+      "k": "match",
+      "default": null,
+      "arms":
+      [{"ctor": "none",
+        "body":
+        [{"ty": {"of": {"of": "nat", "k": "option"}, "k": "option"},
+          "scrut": {"name": "b", "k": "var"},
+          "k": "match",
+          "default": null,
+          "arms":
+          [{"ctor": "none",
+            "body":
+            [{"value": {"lit": {"value": true, "k": "bool"}, "k": "lit"},
+              "k": "return"}],
+            "binds": {}},
+           {"ctor": "some",
+            "body":
+            [{"value": {"lit": {"value": false, "k": "bool"}, "k": "lit"},
+              "k": "return"}],
+            "binds": {}}]}],
+        "binds": {}},
+       {"ctor": "some",
+        "body":
+        [{"ty": {"of": "nat", "k": "option"},
+          "scrut": {"name": "val", "k": "var"},
+          "k": "match",
+          "default": null,
+          "arms":
+          [{"ctor": "none",
+            "body":
+            [{"ty": {"of": {"of": "nat", "k": "option"}, "k": "option"},
+              "scrut": {"name": "b", "k": "var"},
+              "k": "match",
+              "default": null,
+              "arms":
+              [{"ctor": "none",
+                "body":
+                [{"value": {"lit": {"value": false, "k": "bool"}, "k": "lit"},
+                  "k": "return"}],
+                "binds": {}},
+               {"ctor": "some",
+                "body":
+                [{"ty": {"of": "nat", "k": "option"},
+                  "scrut": {"name": "val2", "k": "var"},
+                  "k": "match",
+                  "default": null,
+                  "arms":
+                  [{"ctor": "none",
+                    "body":
+                    [{"value":
+                      {"lit": {"value": true, "k": "bool"}, "k": "lit"},
+                      "k": "return"}],
+                    "binds": {}},
+                   {"ctor": "some",
+                    "body":
+                    [{"value":
+                      {"lit": {"value": false, "k": "bool"}, "k": "lit"},
+                      "k": "return"}],
+                    "binds": {}}]}],
+                "binds": {"val": "val2"}}]}],
+            "binds": {}},
+           {"ctor": "some",
+            "body":
+            [{"ty": {"of": {"of": "nat", "k": "option"}, "k": "option"},
+              "scrut": {"name": "b", "k": "var"},
+              "k": "match",
+              "default": null,
+              "arms":
+              [{"ctor": "none",
+                "body":
+                [{"value": {"lit": {"value": false, "k": "bool"}, "k": "lit"},
+                  "k": "return"}],
+                "binds": {}},
+               {"ctor": "some",
+                "body":
+                [{"ty": {"of": "nat", "k": "option"},
+                  "scrut": {"name": "val4", "k": "var"},
+                  "k": "match",
+                  "default": null,
+                  "arms":
+                  [{"ctor": "none",
+                    "body":
+                    [{"value":
+                      {"lit": {"value": false, "k": "bool"}, "k": "lit"},
+                      "k": "return"}],
+                    "binds": {}},
+                   {"ctor": "some",
+                    "body":
+                    [{"value":
+                      {"op": "nat_eq",
+                       "k": "prim",
+                       "args":
+                       [{"name": "val3", "k": "var"},
+                        {"name": "val5", "k": "var"}]},
+                      "k": "return"}],
+                    "binds": {"val": "val5"}}]}],
+                "binds": {"val": "val4"}}]}],
+            "binds": {"val": "val3"}}]}],
+        "binds": {"val": "val"}}]}]},
+   {"typeParams": [],
+    "source": {"line": 51, "file": "Fixtures/NestedOption.lean", "col": 1},
+    "ret": "string",
+    "params":
+    [{"ty": "bool", "name": "b"},
+     {"ty": {"of": "unit", "k": "list"}, "name": "xs"}],
+    "name": "Fixtures.NestedOption.unitOps",
+    "exported": true,
+    "body":
+    [{"ty": {"of": "unit", "k": "option"}, "name": "y", "k": "declare"},
+     {"then":
+      [{"targets":
+        {"y":
+         {"op": "option_some_boxed",
+          "k": "prim",
+          "args": [{"lit": {"k": "unit"}, "k": "lit"}]}},
+        "k": "assign"}],
+      "k": "if",
+      "else":
+      [{"targets": {"y": {"op": "option_none", "k": "prim", "args": []}},
+        "k": "assign"}],
+      "cond": {"name": "b", "k": "var"}},
+     {"ty": {"of": "unit", "k": "option"},
+      "scrut": {"name": "y", "k": "var"},
+      "k": "match",
+      "default": null,
+      "arms":
+      [{"ctor": "none", "body": [], "binds": {}},
+       {"ctor": "some", "body": [], "binds": {"val": "val"}}]},
+     {"value":
+      {"op": "string_append",
+       "k": "prim",
+       "args":
+       [{"op": "string_append",
+         "k": "prim",
+         "args":
+         [{"op": "string_append",
+           "k": "prim",
+           "args":
+           [{"op": "string_append",
+             "k": "prim",
+             "args":
+             [{"op": "string_append",
+               "k": "prim",
+               "args":
+               [{"op": "string_append",
+                 "k": "prim",
+                 "args":
+                 [{"op": "string_append",
+                   "k": "prim",
+                   "args":
+                   [{"op": "string_append",
+                     "k": "prim",
+                     "args":
+                     [{"op": "string_append",
+                       "k": "prim",
+                       "args":
+                       [{"op": "string_append",
+                         "k": "prim",
+                         "args":
+                         [{"lit": {"value": "guard=", "k": "str"}, "k": "lit"},
+                          {"k": "call",
+                           "fn": "Fixtures.NestedOption.showUnit",
+                           "args": [{"name": "y", "k": "var"}]}]},
+                        {"lit": {"value": " head=", "k": "str"}, "k": "lit"}]},
+                      {"k": "call",
+                       "fn": "Fixtures.NestedOption.showUnit",
+                       "args":
+                       [{"op": "list_head_boxed",
+                         "k": "prim",
+                         "args": [{"name": "xs", "k": "var"}]}]}]},
+                    {"lit": {"value": " last=", "k": "str"}, "k": "lit"}]},
+                  {"k": "call",
+                   "fn": "Fixtures.NestedOption.showUnit",
+                   "args":
+                   [{"op": "list_last_boxed",
+                     "k": "prim",
+                     "args": [{"name": "xs", "k": "var"}]}]}]},
+                {"lit": {"value": " find=", "k": "str"}, "k": "lit"}]},
+              {"k": "call",
+               "fn": "Fixtures.NestedOption.showUnit",
+               "args":
+               [{"op": "list_find_boxed",
+                 "k": "prim",
+                 "args":
+                 [{"ret": "bool",
+                   "params": [{"ty": "unit", "name": "x2"}],
+                   "k": "lambda",
+                   "body":
+                   [{"value": {"lit": {"value": true, "k": "bool"}, "k": "lit"},
+                     "k": "return"}]},
+                  {"name": "xs", "k": "var"}]}]}]},
+            {"lit": {"value": " getD=", "k": "str"}, "k": "lit"}]},
+          {"lit": {"value": "true", "k": "str"}, "k": "lit"}]},
+        {"lit": {"value": " isSome=", "k": "str"}, "k": "lit"}]},
+      "ty": "string",
+      "name": "x31",
+      "k": "let"},
+     {"then":
+      [{"value":
+        {"op": "string_append",
+         "k": "prim",
+         "args":
+         [{"name": "x31", "k": "var"},
+          {"lit": {"value": "true", "k": "str"}, "k": "lit"}]},
+        "k": "return"}],
+      "k": "if",
+      "else":
+      [{"value":
+        {"op": "string_append",
+         "k": "prim",
+         "args":
+         [{"name": "x31", "k": "var"},
+          {"lit": {"value": "false", "k": "str"}, "k": "lit"}]},
+        "k": "return"}],
+      "cond":
+      {"op": "option_is_some",
+       "k": "prim",
+       "args": [{"name": "y", "k": "var"}]}}]},
+   {"typeParams": [],
+    "source": {"line": 56, "file": "Fixtures/NestedOption.lean", "col": 1},
+    "ret": "string",
+    "params":
+    [{"ty": {"of": {"of": "nat", "k": "option"}, "k": "list"}, "name": "xs"}],
+    "name": "Fixtures.NestedOption.listOps",
+    "exported": true,
+    "body":
+    [{"value":
+      {"ret": "nat",
+       "params": [{"ty": "nat", "name": "x6"}],
+       "k": "lambda",
+       "body":
+       [{"value":
+         {"op": "nat_add",
+          "k": "prim",
+          "args":
+          [{"name": "x6", "k": "var"},
+           {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
+         "k": "return"}]},
+      "ty": {"ret": "nat", "k": "fn", "args": ["nat"]},
+      "name": "f3",
+      "k": "let"},
+     {"value":
+      {"op": "list_find_boxed",
+       "k": "prim",
+       "args":
+       [{"ret": "bool",
+         "params": [{"ty": {"of": "nat", "k": "option"}, "name": "x"}],
+         "k": "lambda",
+         "body":
+         [{"value":
+           {"op": "option_is_none",
+            "k": "prim",
+            "args": [{"name": "x", "k": "var"}]},
+           "k": "return"}]},
+        {"name": "xs", "k": "var"}]},
+      "ty": {"of": {"of": "nat", "k": "option"}, "k": "option"},
+      "name": "firstNone",
+      "k": "let"},
+     {"value":
+      {"op": "list_find_boxed",
+       "k": "prim",
+       "args":
+       [{"ret": "bool",
+         "params": [{"ty": {"of": "nat", "k": "option"}, "name": "o"}],
+         "k": "lambda",
+         "body":
+         [{"ty": "nat", "name": "y", "k": "declare"},
+          {"ty": {"of": "nat", "k": "option"},
+           "scrut": {"name": "o", "k": "var"},
+           "k": "match",
+           "default": null,
+           "arms":
+           [{"ctor": "none",
+             "body":
+             [{"targets":
+               {"y": {"lit": {"value": "0", "k": "nat"}, "k": "lit"}},
+               "k": "assign"}],
+             "binds": {}},
+            {"ctor": "some",
+             "body":
+             [{"targets": {"y": {"name": "val", "k": "var"}}, "k": "assign"}],
+             "binds": {"val": "val"}}]},
+          {"value":
+           {"op": "nat_lt",
+            "k": "prim",
+            "args":
+            [{"lit": {"value": "5", "k": "nat"}, "k": "lit"},
+             {"name": "y", "k": "var"}]},
+           "k": "return"}]},
+        {"name": "xs", "k": "var"}]},
+      "ty": {"of": {"of": "nat", "k": "option"}, "k": "option"},
+      "name": "firstBig",
+      "k": "let"},
+     {"value":
+      {"op": "list_filter_map_boxed",
+       "k": "prim",
+       "args":
+       [{"ret": {"of": {"of": "nat", "k": "option"}, "k": "option"},
+         "params": [{"ty": {"of": "nat", "k": "option"}, "name": "o2"}],
+         "k": "lambda",
+         "body":
+         [{"then":
+           [{"value": {"op": "option_none", "k": "prim", "args": []},
+             "k": "return"}],
+           "k": "if",
+           "else":
+           [{"value":
+             {"op": "option_some_boxed",
+              "k": "prim",
+              "args":
+              [{"op": "option_map",
+                "k": "prim",
+                "args":
+                [{"name": "f3", "k": "var"}, {"name": "o2", "k": "var"}]}]},
+             "k": "return"}],
+           "cond":
+           {"k": "call",
+            "fn": "instBEqOption.beq",
+            "args":
+            [{"k": "call",
+              "fn": "instBEqOfDecidableEq",
+              "args":
+              [{"ret": "bool",
+                "params":
+                [{"ty": "nat", "name": "a"}, {"ty": "nat", "name": "b"}],
+                "k": "lambda",
+                "body":
+                [{"value":
+                  {"op": "nat_eq",
+                   "k": "prim",
+                   "args":
+                   [{"name": "a", "k": "var"}, {"name": "b", "k": "var"}]},
+                  "k": "return"}]}]},
+             {"name": "o2", "k": "var"},
+             {"op": "option_some",
+              "k": "prim",
+              "args": [{"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}]}}]},
+        {"name": "xs", "k": "var"}]},
+      "ty": {"of": {"of": "nat", "k": "option"}, "k": "list"},
+      "name": "fm",
+      "k": "let"},
+     {"value":
+      {"op": "string_append",
+       "k": "prim",
+       "args":
+       [{"op": "string_append",
+         "k": "prim",
+         "args":
+         [{"op": "string_append",
+           "k": "prim",
+           "args":
+           [{"op": "string_append",
+             "k": "prim",
+             "args":
+             [{"op": "string_append",
+               "k": "prim",
+               "args":
+               [{"op": "string_append",
+                 "k": "prim",
+                 "args":
+                 [{"op": "string_append",
+                   "k": "prim",
+                   "args":
+                   [{"op": "string_append",
+                     "k": "prim",
+                     "args":
+                     [{"op": "string_append",
+                       "k": "prim",
+                       "args":
+                       [{"op": "string_append",
+                         "k": "prim",
+                         "args":
+                         [{"op": "string_append",
+                           "k": "prim",
+                           "args":
+                           [{"lit": {"value": "head=", "k": "str"}, "k": "lit"},
+                            {"k": "call",
+                             "fn": "Fixtures.NestedOption.showNested",
+                             "args":
+                             [{"op": "list_head_boxed",
+                               "k": "prim",
+                               "args": [{"name": "xs", "k": "var"}]}]}]},
+                          {"lit": {"value": " last=", "k": "str"},
+                           "k": "lit"}]},
+                        {"k": "call",
+                         "fn": "Fixtures.NestedOption.showNested",
+                         "args":
+                         [{"op": "list_last_boxed",
+                           "k": "prim",
+                           "args": [{"name": "xs", "k": "var"}]}]}]},
+                      {"lit": {"value": " findNone=", "k": "str"},
+                       "k": "lit"}]},
+                    {"k": "call",
+                     "fn": "Fixtures.NestedOption.showNested",
+                     "args": [{"name": "firstNone", "k": "var"}]}]},
+                  {"lit": {"value": " findBig=", "k": "str"}, "k": "lit"}]},
+                {"k": "call",
+                 "fn": "Fixtures.NestedOption.showNested",
+                 "args": [{"name": "firstBig", "k": "var"}]}]},
+              {"lit": {"value": " filterMap=", "k": "str"}, "k": "lit"}]},
+            {"k": "call",
+             "fn": "List.toString",
+             "args":
+             [{"k": "call", "fn": "instToStringString", "args": []},
+              {"op": "list_map",
+               "k": "prim",
+               "args":
+               [{"ret": "string",
+                 "params": [{"ty": {"of": "nat", "k": "option"}, "name": "a2"}],
+                 "k": "lambda",
+                 "body":
+                 [{"value":
+                   {"k": "call",
+                    "fn": "Fixtures.NestedOption.showOpt",
+                    "args": [{"name": "a2", "k": "var"}]},
+                   "k": "return"}]},
+                {"name": "fm", "k": "var"}]}]}]},
+          {"lit": {"value": " arrayBack=", "k": "str"}, "k": "lit"}]},
+        {"k": "call",
+         "fn": "Fixtures.NestedOption.showNested",
+         "args":
+         [{"op": "list_last_boxed",
+           "k": "prim",
+           "args":
+           [{"op": "array_to_list",
+             "k": "prim",
+             "args": [{"name": "xs", "k": "var"}]}]}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 64, "file": "Fixtures/NestedOption.lean", "col": 1},
+    "ret": "string",
+    "params":
+    [{"ty":
+      {"of":
+       {"snd": {"of": "nat", "k": "option"}, "k": "prod", "fst": "string"},
+       "k": "list"},
+      "name": "entries"},
+     {"ty": "string", "name": "k"}],
+    "name": "Fixtures.NestedOption.mapOps",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "map_of_list",
+       "k": "prim",
+       "args": [{"name": "entries", "k": "var"}]},
+      "ty":
+      {"value": {"of": "nat", "k": "option"}, "key": "string", "k": "map"},
+      "name": "m",
+      "k": "let"},
+     {"value":
+      {"op": "map_alter_boxed",
+       "k": "prim",
+       "args":
+       [{"name": "m", "k": "var"},
+        {"name": "k", "k": "var"},
+        {"ret": {"of": {"of": "nat", "k": "option"}, "k": "option"},
+         "params":
+         [{"ty": {"of": {"of": "nat", "k": "option"}, "k": "option"},
+           "name": "x"}],
+         "k": "lambda",
+         "body":
+         [{"ty": {"of": {"of": "nat", "k": "option"}, "k": "option"},
+           "scrut": {"name": "x", "k": "var"},
+           "k": "match",
+           "default": null,
+           "arms":
+           [{"ctor": "none",
+             "body":
+             [{"value":
+               {"op": "option_some_boxed",
+                "k": "prim",
+                "args": [{"op": "option_none", "k": "prim", "args": []}]},
+               "k": "return"}],
+             "binds": {}},
+            {"ctor": "some",
+             "body":
+             [{"ty": {"of": "nat", "k": "option"},
+               "scrut": {"name": "val", "k": "var"},
+               "k": "match",
+               "default": null,
+               "arms":
+               [{"ctor": "none",
+                 "body":
+                 [{"value":
+                   {"op": "option_some_boxed",
+                    "k": "prim",
+                    "args":
+                    [{"op": "option_some",
+                      "k": "prim",
+                      "args":
+                      [{"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}]},
+                   "k": "return"}],
+                 "binds": {}},
+                {"ctor": "some",
+                 "body":
+                 [{"then":
+                   [{"value": {"op": "option_none", "k": "prim", "args": []},
+                     "k": "return"}],
+                   "k": "if",
+                   "else":
+                   [{"value":
+                     {"op": "option_some_boxed",
+                      "k": "prim",
+                      "args":
+                      [{"op": "option_some",
+                        "k": "prim",
+                        "args":
+                        [{"op": "nat_add",
+                          "k": "prim",
+                          "args":
+                          [{"name": "val2", "k": "var"},
+                           {"lit": {"value": "1", "k": "nat"},
+                            "k": "lit"}]}]}]},
+                     "k": "return"}],
+                   "cond":
+                   {"op": "nat_eq",
+                    "k": "prim",
+                    "args":
+                    [{"name": "val2", "k": "var"},
+                     {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}}],
+                 "binds": {"val": "val2"}}]}],
+             "binds": {"val": "val"}}]}]}]},
+      "ty":
+      {"value": {"of": "nat", "k": "option"}, "key": "string", "k": "map"},
+      "name": "bumped",
+      "k": "let"},
+     {"ty": "string", "name": "y", "k": "declare"},
+     {"then":
+      [{"targets": {"y": {"lit": {"value": "true", "k": "str"}, "k": "lit"}},
+        "k": "assign"}],
+      "k": "if",
+      "else":
+      [{"targets": {"y": {"lit": {"value": "false", "k": "str"}, "k": "lit"}},
+        "k": "assign"}],
+      "cond":
+      {"op": "map_contains",
+       "k": "prim",
+       "args": [{"name": "m", "k": "var"}, {"name": "k", "k": "var"}]}},
+     {"value":
+      {"op": "string_append",
+       "k": "prim",
+       "args":
+       [{"op": "string_append",
+         "k": "prim",
+         "args":
+         [{"op": "string_append",
+           "k": "prim",
+           "args":
+           [{"op": "string_append",
+             "k": "prim",
+             "args":
+             [{"op": "string_append",
+               "k": "prim",
+               "args":
+               [{"op": "string_append",
+                 "k": "prim",
+                 "args":
+                 [{"op": "string_append",
+                   "k": "prim",
+                   "args":
+                   [{"op": "string_append",
+                     "k": "prim",
+                     "args":
+                     [{"op": "string_append",
+                       "k": "prim",
+                       "args":
+                       [{"op": "string_append",
+                         "k": "prim",
+                         "args":
+                         [{"op": "string_append",
+                           "k": "prim",
+                           "args":
+                           [{"lit": {"value": "get=", "k": "str"}, "k": "lit"},
+                            {"k": "call",
+                             "fn": "Fixtures.NestedOption.showNested",
+                             "args":
+                             [{"op": "map_get_boxed",
+                               "k": "prim",
+                               "args":
+                               [{"name": "m", "k": "var"},
+                                {"name": "k", "k": "var"}]}]}]},
+                          {"lit": {"value": " get?=", "k": "str"},
+                           "k": "lit"}]},
+                        {"k": "call",
+                         "fn": "Fixtures.NestedOption.showNested",
+                         "args":
+                         [{"op": "map_get_boxed",
+                           "k": "prim",
+                           "args":
+                           [{"name": "m", "k": "var"},
+                            {"name": "k", "k": "var"}]}]}]},
+                      {"lit": {"value": " getD=", "k": "str"}, "k": "lit"}]},
+                    {"k": "call",
+                     "fn": "Fixtures.NestedOption.showOpt",
+                     "args":
+                     [{"op": "map_get_d",
+                       "k": "prim",
+                       "args":
+                       [{"name": "m", "k": "var"},
+                        {"name": "k", "k": "var"},
+                        {"op": "option_some",
+                         "k": "prim",
+                         "args":
+                         [{"lit": {"value": "7", "k": "nat"},
+                           "k": "lit"}]}]}]}]},
+                  {"lit": {"value": " contains=", "k": "str"}, "k": "lit"}]},
+                {"name": "y", "k": "var"}]},
+              {"lit": {"value": " alter=", "k": "str"}, "k": "lit"}]},
+            {"k": "call",
+             "fn": "Fixtures.NestedOption.showNested",
+             "args":
+             [{"op": "map_get_boxed",
+               "k": "prim",
+               "args":
+               [{"name": "bumped", "k": "var"}, {"name": "k", "k": "var"}]}]}]},
+          {"lit": {"value": " size=", "k": "str"}, "k": "lit"}]},
+        {"op": "nat_repr",
+         "k": "prim",
+         "args":
+         [{"op": "map_size",
+           "k": "prim",
+           "args": [{"name": "bumped", "k": "var"}]}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 80, "file": "Fixtures/NestedOption.lean", "col": 1},
+    "ret": {"name": "Fixtures.NestedOption.Slots", "k": "named", "args": []},
+    "params":
+    [{"ty": {"of": {"of": "nat", "k": "option"}, "k": "option"}, "name": "o"},
+     {"ty": "bool", "name": "b"}],
+    "name": "Fixtures.NestedOption.mkSlots",
+    "exported": true,
+    "body":
+    [{"ty": {"of": "unit", "k": "option"}, "name": "y", "k": "declare"},
+     {"then":
+      [{"targets":
+        {"y":
+         {"op": "option_some_boxed",
+          "k": "prim",
+          "args": [{"lit": {"k": "unit"}, "k": "lit"}]}},
+        "k": "assign"}],
+      "k": "if",
+      "else":
+      [{"targets": {"y": {"op": "option_none", "k": "prim", "args": []}},
+        "k": "assign"}],
+      "cond": {"name": "b", "k": "var"}},
+     {"value":
+      {"ty": "Fixtures.NestedOption.Slots",
+       "k": "construct",
+       "ctor": "mk",
+       "args":
+       {"values":
+        {"op": "list_cons",
+         "k": "prim",
+         "args":
+         [{"op": "option_none", "k": "prim", "args": []},
+          {"op": "list_cons",
+           "k": "prim",
+           "args":
+           [{"op": "option_some_boxed",
+             "k": "prim",
+             "args": [{"op": "option_none", "k": "prim", "args": []}]},
+            {"op": "list_cons",
+             "k": "prim",
+             "args":
+             [{"op": "option_some_boxed",
+               "k": "prim",
+               "args":
+               [{"op": "option_some",
+                 "k": "prim",
+                 "args": [{"lit": {"value": "s", "k": "str"}, "k": "lit"}]}]},
+              {"op": "list_nil", "k": "prim", "args": []}]}]}]},
+        "unit": {"name": "y", "k": "var"},
+        "nested": {"name": "o", "k": "var"}}},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 83, "file": "Fixtures/NestedOption.lean", "col": 1},
+    "ret": "string",
+    "params":
+    [{"ty": {"name": "Fixtures.NestedOption.Slots", "k": "named", "args": []},
+      "name": "s"}],
+    "name": "Fixtures.NestedOption.describeSlots",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "string_append",
+       "k": "prim",
+       "args":
+       [{"op": "string_append",
+         "k": "prim",
+         "args":
+         [{"op": "string_append",
+           "k": "prim",
+           "args":
+           [{"op": "string_append",
+             "k": "prim",
+             "args":
+             [{"k": "call",
+               "fn": "Fixtures.NestedOption.showNested",
+               "args":
+               [{"of": {"name": "s", "k": "var"},
+                 "k": "field",
+                 "field": "nested"}]},
+              {"lit": {"value": " ", "k": "str"}, "k": "lit"}]},
+            {"k": "call",
+             "fn": "Fixtures.NestedOption.showUnit",
+             "args":
+             [{"of": {"name": "s", "k": "var"},
+               "k": "field",
+               "field": "unit"}]}]},
+          {"lit": {"value": " ", "k": "str"}, "k": "lit"}]},
+        {"op": "nat_repr",
+         "k": "prim",
+         "args":
+         [{"op": "list_length",
+           "k": "prim",
+           "args":
+           [{"of": {"name": "s", "k": "var"},
+             "k": "field",
+             "field": "values"}]}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 86, "file": "Fixtures/NestedOption.lean", "col": 1},
+    "ret": "string",
+    "params": [{"ty": "string", "name": "w"}, {"ty": "string", "name": "arg"}],
+    "name": "Fixtures.NestedOption.runNested",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "string_split_on",
+       "k": "prim",
+       "args":
+       [{"name": "arg", "k": "var"},
+        {"lit": {"value": ",", "k": "str"}, "k": "lit"}]},
+      "ty": {"of": "string", "k": "list"},
+      "name": "items",
+      "k": "let"},
+     {"then":
+      [{"value":
+        {"k": "call",
+         "fn": "Fixtures.NestedOption.nestedOps",
+         "args":
+         [{"k": "call",
+           "fn": "Fixtures.NestedOption.parseNested",
+           "args": [{"name": "arg", "k": "var"}]}]},
+        "k": "return"}],
+      "k": "if",
+      "else":
+      [{"then":
+        [{"ty": {"of": "string", "k": "list"},
+          "scrut": {"name": "items", "k": "var"},
+          "k": "match",
+          "default": null,
+          "arms":
+          [{"ctor": "nil",
+            "body":
+            [{"value": {"lit": {"value": "bad arg", "k": "str"}, "k": "lit"},
+              "k": "return"}],
+            "binds": {}},
+           {"ctor": "cons",
+            "body":
+            [{"ty": {"of": "string", "k": "list"},
+              "scrut": {"name": "tail", "k": "var"},
+              "k": "match",
+              "default": null,
+              "arms":
+              [{"ctor": "nil",
+                "body":
+                [{"value":
+                  {"lit": {"value": "bad arg", "k": "str"}, "k": "lit"},
+                  "k": "return"}],
+                "binds": {}},
+               {"ctor": "cons",
+                "body":
+                [{"ty": {"of": "string", "k": "list"},
+                  "scrut": {"name": "tail2", "k": "var"},
+                  "k": "match",
+                  "default": null,
+                  "arms":
+                  [{"ctor": "nil",
+                    "body":
+                    [{"then":
+                      [{"value":
+                        {"lit": {"value": "true", "k": "str"}, "k": "lit"},
+                        "k": "return"}],
+                      "k": "if",
+                      "else":
+                      [{"value":
+                        {"lit": {"value": "false", "k": "str"}, "k": "lit"},
+                        "k": "return"}],
+                      "cond":
+                      {"k": "call",
+                       "fn": "Fixtures.NestedOption.nestedEq",
+                       "args":
+                       [{"k": "call",
+                         "fn": "Fixtures.NestedOption.parseNested",
+                         "args": [{"name": "head", "k": "var"}]},
+                        {"k": "call",
+                         "fn": "Fixtures.NestedOption.parseNested",
+                         "args": [{"name": "head2", "k": "var"}]}]}}],
+                    "binds": {}},
+                   {"ctor": "cons",
+                    "body":
+                    [{"value":
+                      {"lit": {"value": "bad arg", "k": "str"}, "k": "lit"},
+                      "k": "return"}],
+                    "binds": {}}]}],
+                "binds": {"tail": "tail2", "head": "head2"}}]}],
+            "binds": {"tail": "tail", "head": "head"}}]}],
+        "k": "if",
+        "else":
+        [{"then":
+          [{"ty": {"of": "string", "k": "list"},
+            "scrut": {"name": "items", "k": "var"},
+            "k": "match",
+            "default": null,
+            "arms":
+            [{"ctor": "nil",
+              "body":
+              [{"value": {"lit": {"value": "bad arg", "k": "str"}, "k": "lit"},
+                "k": "return"}],
+              "binds": {}},
+             {"ctor": "cons",
+              "body":
+              [{"ty": {"of": "string", "k": "list"},
+                "scrut": {"name": "tail3", "k": "var"},
+                "k": "match",
+                "default": null,
+                "arms":
+                [{"ctor": "nil",
+                  "body":
+                  [{"value":
+                    {"lit": {"value": "bad arg", "k": "str"}, "k": "lit"},
+                    "k": "return"}],
+                  "binds": {}},
+                 {"ctor": "cons",
+                  "body":
+                  [{"ty": "nat", "name": "y", "k": "declare"},
+                   {"value":
+                    {"k": "call",
+                     "fn": "Leanto.Impl.stringToNat?",
+                     "args": [{"name": "head4", "k": "var"}]},
+                    "ty": {"of": "nat", "k": "option"},
+                    "name": "x32",
+                    "k": "let"},
+                   {"ty": {"of": "nat", "k": "option"},
+                    "scrut": {"name": "x32", "k": "var"},
+                    "k": "match",
+                    "default": null,
+                    "arms":
+                    [{"ctor": "none",
+                      "body":
+                      [{"targets":
+                        {"y": {"lit": {"value": "0", "k": "nat"}, "k": "lit"}},
+                        "k": "assign"}],
+                      "binds": {}},
+                     {"ctor": "some",
+                      "body":
+                      [{"targets": {"y": {"name": "val", "k": "var"}},
+                        "k": "assign"}],
+                      "binds": {"val": "val"}}]},
+                   {"value":
+                    {"k": "call",
+                     "fn": "Fixtures.NestedOption.unitOps",
+                     "args":
+                     [{"op": "string_eq",
+                       "k": "prim",
+                       "args":
+                       [{"name": "head3", "k": "var"},
+                        {"lit": {"value": "t", "k": "str"}, "k": "lit"}]},
+                      {"op": "list_replicate",
+                       "k": "prim",
+                       "args":
+                       [{"name": "y", "k": "var"},
+                        {"lit": {"k": "unit"}, "k": "lit"}]}]},
+                    "k": "return"}],
+                  "binds": {"tail": "tail4", "head": "head4"}}]}],
+              "binds": {"tail": "tail3", "head": "head3"}}]}],
+          "k": "if",
+          "else":
+          [{"then":
+            [{"then":
+              [{"value":
+                {"k": "call",
+                 "fn": "Fixtures.NestedOption.listOps",
+                 "args": [{"op": "list_nil", "k": "prim", "args": []}]},
+                "k": "return"}],
+              "k": "if",
+              "else":
+              [{"value":
+                {"k": "call",
+                 "fn": "Fixtures.NestedOption.listOps",
+                 "args":
+                 [{"op": "list_map",
+                   "k": "prim",
+                   "args":
+                   [{"ret": {"of": "nat", "k": "option"},
+                     "params": [{"ty": "string", "name": "s"}],
+                     "k": "lambda",
+                     "body":
+                     [{"value":
+                       {"k": "call",
+                        "fn": "Fixtures.NestedOption.parseOpt",
+                        "args": [{"name": "s", "k": "var"}]},
+                       "k": "return"}]},
+                    {"name": "items", "k": "var"}]}]},
+                "k": "return"}],
+              "cond":
+              {"op": "string_eq",
+               "k": "prim",
+               "args":
+               [{"name": "arg", "k": "var"},
+                {"lit": {"value": "", "k": "str"}, "k": "lit"}]}}],
+            "k": "if",
+            "else":
+            [{"then":
+              [{"value":
+                {"op": "list_take",
+                 "k": "prim",
+                 "args":
+                 [{"op": "nat_sub",
+                   "k": "prim",
+                   "args":
+                   [{"op": "list_length",
+                     "k": "prim",
+                     "args": [{"name": "items", "k": "var"}]},
+                    {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
+                  {"name": "items", "k": "var"}]},
+                "ty": {"of": "string", "k": "list"},
+                "name": "vs",
+                "k": "let"},
+               {"value":
+                {"op": "list_map",
+                 "k": "prim",
+                 "args":
+                 [{"ret":
+                   {"snd": {"of": "nat", "k": "option"},
+                    "k": "prod",
+                    "fst": "string"},
+                   "params":
+                   [{"ty": {"snd": "nat", "k": "prod", "fst": "string"},
+                     "name": "x"}],
+                   "k": "lambda",
+                   "body":
+                   [{"value":
+                     {"op": "prod_fst",
+                      "k": "prim",
+                      "args": [{"name": "x", "k": "var"}]},
+                     "ty": "string",
+                     "name": "fst",
+                     "k": "let"},
+                    {"value":
+                     {"op": "prod_snd",
+                      "k": "prim",
+                      "args": [{"name": "x", "k": "var"}]},
+                     "ty": "nat",
+                     "name": "snd",
+                     "k": "let"},
+                    {"value":
+                     {"op": "prod_mk",
+                      "k": "prim",
+                      "args":
+                      [{"op": "string_append",
+                        "k": "prim",
+                        "args":
+                        [{"lit": {"value": "k", "k": "str"}, "k": "lit"},
+                         {"op": "nat_repr",
+                          "k": "prim",
+                          "args": [{"name": "snd", "k": "var"}]}]},
+                       {"k": "call",
+                        "fn": "Fixtures.NestedOption.parseOpt",
+                        "args": [{"name": "fst", "k": "var"}]}]},
+                     "k": "return"}]},
+                  {"op": "list_zip_idx",
+                   "k": "prim",
+                   "args":
+                   [{"name": "vs", "k": "var"},
+                    {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}]},
+                "ty":
+                {"of":
+                 {"snd": {"of": "nat", "k": "option"},
+                  "k": "prod",
+                  "fst": "string"},
+                 "k": "list"},
+                "name": "x55",
+                "k": "let"},
+               {"value":
+                {"op": "list_last",
+                 "k": "prim",
+                 "args": [{"name": "items", "k": "var"}]},
+                "ty": {"of": "string", "k": "option"},
+                "name": "x56",
+                "k": "let"},
+               {"ty": {"of": "string", "k": "option"},
+                "scrut": {"name": "x56", "k": "var"},
+                "k": "match",
+                "default": null,
+                "arms":
+                [{"ctor": "none",
+                  "body":
+                  [{"value":
+                    {"k": "call",
+                     "fn": "Fixtures.NestedOption.mapOps",
+                     "args":
+                     [{"name": "x55", "k": "var"},
+                      {"lit": {"value": "", "k": "str"}, "k": "lit"}]},
+                    "k": "return"}],
+                  "binds": {}},
+                 {"ctor": "some",
+                  "body":
+                  [{"value":
+                    {"k": "call",
+                     "fn": "Fixtures.NestedOption.mapOps",
+                     "args":
+                     [{"name": "x55", "k": "var"},
+                      {"name": "val2", "k": "var"}]},
+                    "k": "return"}],
+                  "binds": {"val": "val2"}}]}],
+              "k": "if",
+              "else":
+              [{"then":
+                [{"ty": {"of": "string", "k": "list"},
+                  "scrut": {"name": "items", "k": "var"},
+                  "k": "match",
+                  "default": null,
+                  "arms":
+                  [{"ctor": "nil",
+                    "body":
+                    [{"value":
+                      {"lit": {"value": "bad arg", "k": "str"}, "k": "lit"},
+                      "k": "return"}],
+                    "binds": {}},
+                   {"ctor": "cons",
+                    "body":
+                    [{"ty": {"of": "string", "k": "list"},
+                      "scrut": {"name": "tail5", "k": "var"},
+                      "k": "match",
+                      "default": null,
+                      "arms":
+                      [{"ctor": "nil",
+                        "body":
+                        [{"value":
+                          {"lit": {"value": "bad arg", "k": "str"}, "k": "lit"},
+                          "k": "return"}],
+                        "binds": {}},
+                       {"ctor": "cons",
+                        "body":
+                        [{"ty": {"of": "string", "k": "list"},
+                          "scrut": {"name": "tail6", "k": "var"},
+                          "k": "match",
+                          "default": null,
+                          "arms":
+                          [{"ctor": "nil",
+                            "body":
+                            [{"value":
+                              {"k": "call",
+                               "fn": "Fixtures.NestedOption.describeSlots",
+                               "args":
+                               [{"k": "call",
+                                 "fn": "Fixtures.NestedOption.mkSlots",
+                                 "args":
+                                 [{"k": "call",
+                                   "fn": "Fixtures.NestedOption.parseNested",
+                                   "args": [{"name": "head5", "k": "var"}]},
+                                  {"op": "string_eq",
+                                   "k": "prim",
+                                   "args":
+                                   [{"name": "head6", "k": "var"},
+                                    {"lit": {"value": "t", "k": "str"},
+                                     "k": "lit"}]}]}]},
+                              "k": "return"}],
+                            "binds": {}},
+                           {"ctor": "cons",
+                            "body":
+                            [{"value":
+                              {"lit": {"value": "bad arg", "k": "str"},
+                               "k": "lit"},
+                              "k": "return"}],
+                            "binds": {}}]}],
+                        "binds": {"tail": "tail6", "head": "head6"}}]}],
+                    "binds": {"tail": "tail5", "head": "head5"}}]}],
+                "k": "if",
+                "else":
+                [{"value":
+                  {"lit": {"value": "unknown", "k": "str"}, "k": "lit"},
+                  "k": "return"}],
+                "cond":
+                {"op": "string_eq",
+                 "k": "prim",
+                 "args":
+                 [{"name": "w", "k": "var"},
+                  {"lit": {"value": "slots", "k": "str"}, "k": "lit"}]}}],
+              "cond":
+              {"op": "string_eq",
+               "k": "prim",
+               "args":
+               [{"name": "w", "k": "var"},
+                {"lit": {"value": "map", "k": "str"}, "k": "lit"}]}}],
+            "cond":
+            {"op": "string_eq",
+             "k": "prim",
+             "args":
+             [{"name": "w", "k": "var"},
+              {"lit": {"value": "list", "k": "str"}, "k": "lit"}]}}],
+          "cond":
+          {"op": "string_eq",
+           "k": "prim",
+           "args":
+           [{"name": "w", "k": "var"},
+            {"lit": {"value": "unit", "k": "str"}, "k": "lit"}]}}],
+        "cond":
+        {"op": "string_eq",
+         "k": "prim",
+         "args":
+         [{"name": "w", "k": "var"},
+          {"lit": {"value": "eq", "k": "str"}, "k": "lit"}]}}],
+      "cond":
+      {"op": "string_eq",
+       "k": "prim",
+       "args":
+       [{"name": "w", "k": "var"},
+        {"lit": {"value": "ops", "k": "str"}, "k": "lit"}]}}]}]},
  {"types": [],
   "module": "Fixtures.Numbers",
   "fns":
@@ -26937,4 +28648,127 @@
         "cond":
         {"op": "list_done",
          "k": "prim",
-         "args": [{"name": "a", "k": "var"}, {"name": "i", "k": "var"}]}}]}]}]}]
+         "args": [{"name": "a", "k": "var"}, {"name": "i", "k": "var"}]}}]}]}]},
+ {"types":
+  [{"params": ["a"],
+    "name": "ToString",
+    "k": "struct",
+    "fields":
+    [{"ty": {"ret": "string", "k": "fn", "args": [{"name": "a", "k": "var"}]},
+      "name": "toString"}]}],
+  "module": "Init.Data.ToString.Basic",
+  "fns":
+  [{"typeParams": [],
+    "source": {"line": 37, "file": "Init/Data/ToString/Basic.lean", "col": 1},
+    "ret": {"name": "ToString", "k": "named", "args": ["string"]},
+    "params": [],
+    "name": "instToStringString",
+    "exported": false,
+    "body":
+    [{"value":
+      {"ty": "ToString",
+       "k": "construct",
+       "ctor": "mk",
+       "args":
+       {"toString":
+        {"ret": "string",
+         "params": [{"ty": "string", "name": "s"}],
+         "k": "lambda",
+         "body": [{"value": {"name": "s", "k": "var"}, "k": "return"}]}}},
+      "k": "return"}]}]},
+ {"types": [],
+  "module": "Init.Data.ToString.Extra",
+  "fns":
+  [{"typeParams": ["a"],
+    "source": {"line": 14, "file": "Init/Data/ToString/Extra.lean", "col": 1},
+    "ret": "string",
+    "params":
+    [{"ty":
+      {"name": "ToString", "k": "named", "args": [{"name": "a", "k": "var"}]},
+      "name": "inst"},
+     {"ty": {"of": {"name": "a", "k": "var"}, "k": "list"}, "name": "x"}],
+    "name": "List.toString",
+    "exported": false,
+    "body":
+    [{"ty": {"of": {"name": "a", "k": "var"}, "k": "list"},
+      "scrut": {"name": "x", "k": "var"},
+      "k": "match",
+      "default": null,
+      "arms":
+      [{"ctor": "nil",
+        "body":
+        [{"value": {"lit": {"value": "[]", "k": "str"}, "k": "lit"},
+          "k": "return"}],
+        "binds": {}},
+       {"ctor": "cons",
+        "body":
+        [{"ty": {"of": {"name": "a", "k": "var"}, "k": "list"},
+          "scrut": {"name": "tail", "k": "var"},
+          "k": "match",
+          "default": null,
+          "arms":
+          [{"ctor": "nil",
+            "body":
+            [{"value":
+              {"op": "string_append",
+               "k": "prim",
+               "args":
+               [{"op": "string_append",
+                 "k": "prim",
+                 "args":
+                 [{"lit": {"value": "[", "k": "str"}, "k": "lit"},
+                  {"k": "apply",
+                   "fn":
+                   {"of": {"name": "inst", "k": "var"},
+                    "k": "field",
+                    "field": "toString"},
+                   "args": [{"name": "head", "k": "var"}]}]},
+                {"lit": {"value": "]", "k": "str"}, "k": "lit"}]},
+              "k": "return"}],
+            "binds": {}},
+           {"ctor": "cons",
+            "body":
+            [{"value":
+              {"op": "string_push",
+               "k": "prim",
+               "args":
+               [{"op": "list_foldl",
+                 "k": "prim",
+                 "args":
+                 [{"ret": "string",
+                   "params":
+                   [{"ty": "string", "name": "l"},
+                    {"ty": {"name": "a", "k": "var"}, "name": "r"}],
+                   "k": "lambda",
+                   "body":
+                   [{"value":
+                     {"op": "string_append",
+                      "k": "prim",
+                      "args":
+                      [{"op": "string_append",
+                        "k": "prim",
+                        "args":
+                        [{"name": "l", "k": "var"},
+                         {"lit": {"value": ", ", "k": "str"}, "k": "lit"}]},
+                       {"k": "apply",
+                        "fn":
+                        {"of": {"name": "inst", "k": "var"},
+                         "k": "field",
+                         "field": "toString"},
+                        "args": [{"name": "r", "k": "var"}]}]},
+                     "k": "return"}]},
+                  {"op": "string_append",
+                   "k": "prim",
+                   "args":
+                   [{"lit": {"value": "[", "k": "str"}, "k": "lit"},
+                    {"k": "apply",
+                     "fn":
+                     {"of": {"name": "inst", "k": "var"},
+                      "k": "field",
+                      "field": "toString"},
+                     "args": [{"name": "head", "k": "var"}]}]},
+                  {"name": "tail", "k": "var"}]},
+                {"lit": {"value": 93, "k": "char"}, "k": "lit"}]},
+              "k": "return"}],
+            "binds": {}}]}],
+        "binds": {"tail": "tail", "head": "head"}}]}]}]}]

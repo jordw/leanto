@@ -12,6 +12,7 @@ fixtures/classes.rb
 fixtures/collections.rb
 fixtures/deep.rb
 fixtures/lib.rb
+fixtures/nested_option.rb
 fixtures/numbers.rb
 fixtures/regress.rb
 fixtures/semantics.rb
@@ -32,6 +33,8 @@ init/data/ord/basic.rb
 init/data/range/basic.rb
 init/data/string/bootstrap.rb
 init/data/string/defs.rb
+init/data/to_string/basic.rb
+init/data/to_string/extra.rb
 init/get_elem.rb
 init/prelude.rb
 init/util.rb

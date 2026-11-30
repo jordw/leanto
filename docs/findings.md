@@ -630,10 +630,10 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
     recursive (a loop would rebind them under the closure). Non-tail
     recursion over lists (`x :: f xs`) still copies; it also needs a stack-safe
     lowering (M3).
-  - Nested `Option` is rejected (`Option (Option _)`, `Option Unit`, and
-    instantiating a user generic function with an `Option` type), so nothing
-    collapses silently. Boxing (§3.3) would lift the restriction. `Unit` is
-    `undefined` in TS.
+  - Nested `Option` (`Option (Option _)`, `Option Unit`) boxes its value in
+    TS, Ruby and Python (design.md §3.3, §3.4). Instantiating a user generic
+    function, or a type with a field `Option α`, with an `Option` is still
+    rejected, so nothing collapses silently. `Unit` is `undefined` in TS.
   - **Type classes (2026-11-27): dictionary passing.** A class is a
     structure and an instance a definition returning one, so both translate
     like any other code: `countEq [BEq α]` takes a `BEq<A>` dictionary,

@@ -1,5 +1,6 @@
 import Fixtures.Deep
 import Fixtures.Bounded
+import Fixtures.NestedOption
 
 /-! Cases every language replays by name: `run which arg` returns a string,
 compared with Lean's own (tests/vectors/Cases.lean → cases.json), so one
@@ -13,7 +14,8 @@ small harness per language covers them all.
   turns into join points that jump to one another;
 * `enumEq`: `=`, `≠` and `==` on an enum with derived equality;
 * `n53`, `i53`, `lease`: `Leanto.Nat53`/`Int53` arithmetic on edge values
-  (saturation at ±(2^53 - 1), truncated subtraction, Euclidean division). -/
+  (saturation at ±(2^53 - 1), truncated subtraction, Euclidean division);
+* `nested.*`: nested `Option`s (`Fixtures.NestedOption.runNested`). -/
 
 namespace Fixtures.Cases
 
@@ -82,6 +84,7 @@ structure Result where
 @[leanto] def run (which arg : String) : String :=
   match which.splitOn "." with
   | ["deep", w] => deep w (arg.toNat?.getD 0)
+  | ["nested", w] => Fixtures.NestedOption.runNested w arg
   | _ =>
   if which == "startsWith" || which == "endsWith" then
     -- `s|affix`

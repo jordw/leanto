@@ -33,6 +33,7 @@ pub mod fixtures {
     pub mod collections;
     pub mod deep;
     pub mod lib;
+    pub mod nested_option;
     pub mod numbers;
     pub mod regress;
     pub mod semantics;
@@ -71,6 +72,10 @@ pub mod init {
         pub mod string {
             pub mod bootstrap;
             pub mod defs;
+        }
+        pub mod to_string {
+            pub mod basic;
+            pub mod extra;
         }
     }
     pub mod get_elem;
