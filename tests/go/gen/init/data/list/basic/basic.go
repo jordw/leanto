@@ -86,6 +86,39 @@ func ListIsPrefixOf[A any](inst prelude.BEq[A], x []A, x2 []A) bool {
 	}
 }
 
+// ListIsPrefixOf2 is Lean's `List.isPrefixOf?` (Init/Data/List/Basic.lean:1165).
+func ListIsPrefixOf2[A any](inst prelude.BEq[A], x []A, x2 []A) rt.Option[[]A] {
+	i := 0
+	i2 := 0
+	for {
+		if i >= len(x) {
+			return rt.Some(x2[i2:])
+		}
+		head := x[i]
+		if i2 >= len(x2) {
+			return rt.None[[]A]()
+		}
+		head2 := x2[i2]
+		if inst.Beq(head, head2) {
+			i, i2 = i+1, i2+1
+			continue
+		}
+		return rt.None[[]A]()
+	}
+}
+
+// ListIsSuffixOf is Lean's `List.isSuffixOf` (Init/Data/List/Basic.lean:1184).
+func ListIsSuffixOf[A any](inst prelude.BEq[A], l_ []A, l_2 []A) bool {
+	return ListIsPrefixOf(inst, rt.Reverse(l_), rt.Reverse(l_2))
+}
+
+// ListIsSuffixOf2 is Lean's `List.isSuffixOf?` (Init/Data/List/Basic.lean:1201).
+func ListIsSuffixOf2[A any](inst prelude.BEq[A], l_ []A, l_2 []A) rt.Option[[]A] {
+	return rt.OptionMap(ListIsPrefixOf2(inst, rt.Reverse(l_), rt.Reverse(l_2)), func(as2 []A) []A {
+		return rt.Reverse(as2)
+	})
+}
+
 // ListFindIdx is Lean's `List.findIdx?` (Init/Data/List/Basic.lean:1717).
 func ListFindIdx[A any](p func(A) bool, l []A) rt.Option[rt.Nat] {
 	return ListFindIdxGo(p, l, rt.NatOf(0))

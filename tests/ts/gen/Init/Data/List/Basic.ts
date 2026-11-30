@@ -91,6 +91,40 @@ export function List_isPrefixOf<A>(inst: BEq<A>, x: readonly A[], x2: readonly A
   }
 }
 
+/** Lean: `List.isPrefixOf?` (Init/Data/List/Basic.lean:1165) */
+export function List_isPrefixOf_<A>(inst: BEq<A>, x: readonly A[], x2: readonly A[]): readonly A[] | null {
+  let i: number = 0;
+  let i2: number = 0;
+  while (true) {
+    if (i >= x.length) {
+      return x2.slice(i2);
+    } else {
+      const head: A = x[i]!;
+      if (i2 >= x2.length) {
+        return null;
+      } else {
+        const head2: A = x2[i2]!;
+        if (inst.beq(head, head2)) {
+          [i, i2] = [i + 1, i2 + 1];
+          continue;
+        } else {
+          return null;
+        }
+      }
+    }
+  }
+}
+
+/** Lean: `List.isSuffixOf` (Init/Data/List/Basic.lean:1184) */
+export function List_isSuffixOf<A>(inst: BEq<A>, l_: readonly A[], l_2: readonly A[]): boolean {
+  return List_isPrefixOf(inst, [...l_].reverse(), [...l_2].reverse());
+}
+
+/** Lean: `List.isSuffixOf?` (Init/Data/List/Basic.lean:1201) */
+export function List_isSuffixOf_<A>(inst: BEq<A>, l_: readonly A[], l_2: readonly A[]): readonly A[] | null {
+  return rt.optionMap((as2: readonly A[]): readonly A[] => [...as2].reverse(), List_isPrefixOf_(inst, [...l_].reverse(), [...l_2].reverse()));
+}
+
 /** Lean: `List.findIdx?` (Init/Data/List/Basic.lean:1717) */
 export function List_findIdx_<A>(p: ((a0: A) => boolean), l: readonly A[]): bigint | null {
   return List_findIdx__go(p, l, 0n);

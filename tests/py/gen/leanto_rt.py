@@ -99,6 +99,19 @@ def string_split_on(s: str, sep: str) -> tuple[str, ...]:
     return (s,) if sep == "" else tuple(s.split(sep))
 
 
+def string_contains(s: str, p: str) -> bool:
+    """`String.contains` with a string pattern (the empty one occurs
+    everywhere)."""
+    return p in s
+
+
+def string_replace(s: str, p: str, r: str) -> str:
+    """`String.replace` with a string pattern: the leftmost non-overlapping
+    occurrences, left to right; an empty pattern matches before every code
+    point and at the end, as `str.replace` does."""
+    return s.replace(p, r)
+
+
 def filter_map[A, B](f: Callable[[A], B | None], xs: tuple[A, ...]) -> tuple[B, ...]:
     """`List.filterMap`."""
     return tuple(y for x in xs if (y := f(x)) is not None)

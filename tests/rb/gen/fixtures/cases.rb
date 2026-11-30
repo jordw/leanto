@@ -5,6 +5,7 @@
 require_relative "../runtime"
 require_relative "../fixtures/bounded"
 require_relative "../fixtures/deep"
+require_relative "../fixtures/strs"
 require_relative "../leanto/impl"
 require_relative "../init/data/cast"
 require_relative "../init/data/int/basic"
@@ -20,22 +21,22 @@ module Fixtures
 
     module_function
 
-    # Lean: `Fixtures.Cases.isClose` (Fixtures/Cases.lean:29)
+    # Lean: `Fixtures.Cases.isClose` (Fixtures/Cases.lean:31)
     def is_close(a)
       a == :close
     end
 
-    # Lean: `Fixtures.Cases.differ` (Fixtures/Cases.lean:30)
+    # Lean: `Fixtures.Cases.differ` (Fixtures/Cases.lean:32)
     def differ(a, b)
       a != b
     end
 
-    # Lean: `Fixtures.Cases.same` (Fixtures/Cases.lean:31)
+    # Lean: `Fixtures.Cases.same` (Fixtures/Cases.lean:33)
     def same(a, b)
       a == b
     end
 
-    # Lean: `Fixtures.Cases.action?` (Fixtures/Cases.lean:33)
+    # Lean: `Fixtures.Cases.action?` (Fixtures/Cases.lean:35)
     def action_(s)
       if s == "stop"
         :stop
@@ -52,7 +53,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Cases.joinPoints` (Fixtures/Cases.lean:44)
+    # Lean: `Fixtures.Cases.joinPoints` (Fixtures/Cases.lean:46)
     def join_points(o, m, x, credit)
       f = ->(_x2) { 0 }
       x5 = Init::Data::Int::Basic.inst_nat_cast_int()
@@ -106,7 +107,7 @@ module Fixtures
       jp2.(x - y6 + 1)
     end
 
-    # Lean: `Fixtures.Cases.showOpt` (Fixtures/Cases.lean:59)
+    # Lean: `Fixtures.Cases.showOpt` (Fixtures/Cases.lean:61)
     def show_opt(o)
       if o.nil?
         "none"
@@ -116,7 +117,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Cases.deep` (Fixtures/Cases.lean:64)
+    # Lean: `Fixtures.Cases.deep` (Fixtures/Cases.lean:66)
     def deep(which, n)
       x6 = (0...n).to_a
       xs = x6.map { |i| Leanto::Rt.nat_mod(i * 7919, 1000) }
@@ -144,10 +145,10 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Cases.run` (Fixtures/Cases.lean:82)
+    # Lean: `Fixtures.Cases.run` (Fixtures/Cases.lean:84)
     def run(which, arg)
-      f = ->(_x) { 0 }
-      f2 = ->(n) { n.to_s }
+      f = ->(n) { n.to_s }
+      f2 = ->(_x2) { 0 }
       f3 = ->(_x5) {
         x7 = which == "startsWith"
         if x7
@@ -197,7 +198,7 @@ module Fixtures
             end
           end
         elsif which == "toNat?"
-          show_opt(Leanto::Rt.option_map(f2, Leanto::Impl.string_to_nat_(arg)))
+          show_opt(Leanto::Rt.option_map(f, Leanto::Impl.string_to_nat_(arg)))
         elsif which == "toInt?"
           show_opt(Leanto::Impl.string_to_int_(arg)&.then { |a| Init::Data::Int::Repr.int_repr(a) })
         elsif which == "isNat"
@@ -249,7 +250,7 @@ module Fixtures
                 jp2 = ->(y9) {
                   x75 = Leanto::Impl.string_to_int_(head4)
                   if x75.nil?
-                    y10 = f.(nil)
+                    y10 = f2.(nil)
                   else
                     val2 = x75
                     y10 = val2
@@ -268,7 +269,7 @@ module Fixtures
                   elsif which == "i53"
                     x86 = Leanto::Impl.string_to_int_(head3)
                     if x86.nil?
-                      return jp2.(f.(nil))
+                      return jp2.(f2.(nil))
                     else
                       val4 = x86
                       return jp2.(val4)
@@ -457,7 +458,22 @@ module Fixtures
             end
           end
         else
-          return f3.(x215)
+          if head13 == "strs"
+            if tail13.empty?
+              y22 = ["strs", *tail13]
+            else
+              head15 = tail13[0]
+              tail15 = tail13.drop(1)
+              if tail15.empty?
+                return Fixtures::Strs.run_strs(head15, arg)
+              else
+                y22 = ["strs", *tail13]
+              end
+            end
+          else
+            return f3.(x215)
+          end
+          return f3.(y22)
         end
         f3.(y21)
       end

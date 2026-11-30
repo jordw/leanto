@@ -17,6 +17,7 @@ src/fixtures/numbers.rs
 src/fixtures/regress.rs
 src/fixtures/semantics.rs
 src/fixtures/spike.rs
+src/fixtures/strs.rs
 src/fixtures/unused_param.rs
 src/init/core.rs
 src/init/data/array/basic.rs

@@ -31,22 +31,22 @@ public final class Cases {
   /** Lean: `Fixtures.Cases.Result` */
   public record Result(BigInteger d, BigInteger total, BigInteger due, boolean paid) {}
 
-  /** Lean: `Fixtures.Cases.isClose` (Fixtures/Cases.lean:29) */
+  /** Lean: `Fixtures.Cases.isClose` (Fixtures/Cases.lean:31) */
   public static boolean isClose(Action a) {
     return a == Action.close;
   }
 
-  /** Lean: `Fixtures.Cases.differ` (Fixtures/Cases.lean:30) */
+  /** Lean: `Fixtures.Cases.differ` (Fixtures/Cases.lean:32) */
   public static boolean differ(Action a, Action b) {
     return a != b;
   }
 
-  /** Lean: `Fixtures.Cases.same` (Fixtures/Cases.lean:31) */
+  /** Lean: `Fixtures.Cases.same` (Fixtures/Cases.lean:33) */
   public static boolean same(Action a, Action b) {
     return a == b;
   }
 
-  /** Lean: `Fixtures.Cases.action?` (Fixtures/Cases.lean:33) */
+  /** Lean: `Fixtures.Cases.action?` (Fixtures/Cases.lean:35) */
   public static Optional<Action> action_(String s) {
     if (s.equals("stop")) {
       return Optional.of(Action.stop);
@@ -63,7 +63,7 @@ public final class Cases {
     }
   }
 
-  /** Lean: `Fixtures.Cases.joinPoints` (Fixtures/Cases.lean:44) */
+  /** Lean: `Fixtures.Cases.joinPoints` (Fixtures/Cases.lean:46) */
   public static Pair<Result, BigInteger> joinPoints(Optional<BigInteger> o, Mode m, BigInteger x, BigInteger credit) {
     Function<Unit, BigInteger> f = (Unit x2) -> BigInteger.ZERO;
     Cast.NatCast<BigInteger> x5 = Basic.instNatCastInt();
@@ -126,7 +126,7 @@ public final class Cases {
     return jp2.apply(x.subtract(y6).add(BigInteger.ONE));
   }
 
-  /** Lean: `Fixtures.Cases.showOpt` (Fixtures/Cases.lean:59) */
+  /** Lean: `Fixtures.Cases.showOpt` (Fixtures/Cases.lean:61) */
   public static String showOpt(Optional<String> o) {
     if (o.isEmpty()) {
       return "none";
@@ -136,7 +136,7 @@ public final class Cases {
     }
   }
 
-  /** Lean: `Fixtures.Cases.deep` (Fixtures/Cases.lean:64) */
+  /** Lean: `Fixtures.Cases.deep` (Fixtures/Cases.lean:66) */
   public static String deep(String which, BigInteger n) {
     List<BigInteger> x6 = Rt.range(n);
     List<BigInteger> xs = Rt.map(x6, (BigInteger i) -> Rt.natMod(i.multiply(BigInteger.valueOf(7919)), BigInteger.valueOf(1000)));
@@ -164,10 +164,10 @@ public final class Cases {
     }
   }
 
-  /** Lean: `Fixtures.Cases.run` (Fixtures/Cases.lean:82) */
+  /** Lean: `Fixtures.Cases.run` (Fixtures/Cases.lean:84) */
   public static String run(String which, String arg) {
-    Function<Unit, BigInteger> f = (Unit x) -> BigInteger.ZERO;
-    Function<BigInteger, String> f2 = (BigInteger n) -> n.toString();
+    Function<BigInteger, String> f = (BigInteger n) -> n.toString();
+    Function<Unit, BigInteger> f2 = (Unit x2) -> BigInteger.ZERO;
     Function<List<String>, String> f3 = (List<String> x5) -> {
       boolean x7 = which.equals("startsWith");
       boolean y;
@@ -221,7 +221,7 @@ public final class Cases {
           }
         }
       } else if (which.equals("toNat?")) {
-        return showOpt(Impl.stringToNat_(arg).map(f2));
+        return showOpt(Impl.stringToNat_(arg).map(f));
       } else if (which.equals("toInt?")) {
         return showOpt(Impl.stringToInt_(arg).map((BigInteger a) -> Repr.Int_repr(a)));
       } else if (which.equals("isNat")) {
@@ -277,7 +277,7 @@ public final class Cases {
                 BigInteger y10;
                 Optional<BigInteger> x75 = Impl.stringToInt_(head4);
                 if (x75.isEmpty()) {
-                  y10 = f.apply(Unit.UNIT);
+                  y10 = f2.apply(Unit.UNIT);
                 } else {
                   BigInteger val2 = x75.get();
                   y10 = val2;
@@ -297,7 +297,7 @@ public final class Cases {
                 } else if (which.equals("i53")) {
                   Optional<BigInteger> x86 = Impl.stringToInt_(head3);
                   if (x86.isEmpty()) {
-                    return jp2.apply(f.apply(Unit.UNIT));
+                    return jp2.apply(f2.apply(Unit.UNIT));
                   } else {
                     BigInteger val4 = x86.get();
                     return jp2.apply(val4);
@@ -496,7 +496,23 @@ public final class Cases {
           }
         }
       } else {
-        return f3.apply(x215);
+        List<String> y22;
+        if (head13.equals("strs")) {
+          if (tail13.isEmpty()) {
+            y22 = Rt.cons("strs", tail13);
+          } else {
+            String head15 = tail13.getFirst();
+            List<String> tail15 = tail13.subList(1, tail13.size());
+            if (tail15.isEmpty()) {
+              return Strs.runStrs(head15, arg);
+            } else {
+              y22 = Rt.cons("strs", tail13);
+            }
+          }
+        } else {
+          return f3.apply(x215);
+        }
+        return f3.apply(y22);
       }
       return f3.apply(y21);
     }

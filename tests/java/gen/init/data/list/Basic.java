@@ -103,6 +103,41 @@ public final class Basic {
     }
   }
 
+  /** Lean: `List.isPrefixOf?` (Init/Data/List/Basic.lean:1165) */
+  public static <A> Optional<List<A>> List_isPrefixOf_(Prelude.BEq<A> inst, List<A> x, List<A> x2) {
+    int i = 0;
+    int i2 = 0;
+    while (true) {
+      if (i >= x.size()) {
+        return Optional.of(x2.subList(i2, x2.size()));
+      } else {
+        A head = x.get(i);
+        if (i2 >= x2.size()) {
+          return Optional.empty();
+        } else {
+          A head2 = x2.get(i2);
+          if (inst.beq().apply(head, head2)) {
+            i = i + 1;
+            i2 = i2 + 1;
+            continue;
+          } else {
+            return Optional.empty();
+          }
+        }
+      }
+    }
+  }
+
+  /** Lean: `List.isSuffixOf` (Init/Data/List/Basic.lean:1184) */
+  public static <A> boolean List_isSuffixOf(Prelude.BEq<A> inst, List<A> l_, List<A> l_2) {
+    return List_isPrefixOf(inst, l_.reversed(), l_2.reversed());
+  }
+
+  /** Lean: `List.isSuffixOf?` (Init/Data/List/Basic.lean:1201) */
+  public static <A> Optional<List<A>> List_isSuffixOf_(Prelude.BEq<A> inst, List<A> l_, List<A> l_2) {
+    return List_isPrefixOf_(inst, l_.reversed(), l_2.reversed()).map((List<A> as2) -> as2.reversed());
+  }
+
   /** Lean: `List.findIdx?` (Init/Data/List/Basic.lean:1717) */
   public static <A> Optional<BigInteger> List_findIdx_(Function<A, Boolean> p, List<A> l) {
     return List_findIdx__go(p, l, BigInteger.ZERO);

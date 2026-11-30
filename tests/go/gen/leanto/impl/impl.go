@@ -9,6 +9,7 @@ import (
 	"leanto.gen/init/data/char/basic"
 	intbasic "leanto.gen/init/data/int/basic"
 	listbasic "leanto.gen/init/data/list/basic"
+	"leanto.gen/init/data/list/impl"
 	optionbasic "leanto.gen/init/data/option/basic"
 	ordbasic "leanto.gen/init/data/ord/basic"
 	"leanto.gen/init/prelude"
@@ -130,4 +131,309 @@ func StringEndsWithChar(s string, c rune) bool {
 	return core.InstBEqOptionBeq(prelude.InstBEqOfDecidableEq(func(a rune, b rune) bool {
 		return a == b
 	}), rt.Last([]rune(s)), rt.Some(c))
+}
+
+// StringTake is Lean's `Leanto.Impl.stringTake` (Leanto/Impl.lean:73).
+func StringTake(s string, n rt.Nat) string {
+	return string(rt.Take([]rune(s), n))
+}
+
+// StringDrop is Lean's `Leanto.Impl.stringDrop` (Leanto/Impl.lean:76).
+func StringDrop(s string, n rt.Nat) string {
+	return string(rt.Drop([]rune(s), n))
+}
+
+// StringTakeEnd is Lean's `Leanto.Impl.stringTakeEnd` (Leanto/Impl.lean:79).
+func StringTakeEnd(s string, n rt.Nat) string {
+	l := []rune(s)
+	return string(rt.Drop(l, rt.Len(l).Sub(n)))
+}
+
+// StringDropEnd is Lean's `Leanto.Impl.stringDropEnd` (Leanto/Impl.lean:84).
+func StringDropEnd(s string, n rt.Nat) string {
+	l := []rune(s)
+	return string(rt.Take(l, rt.Len(l).Sub(n)))
+}
+
+// StringTakeWhileP is Lean's `Leanto.Impl.stringTakeWhileP` (Leanto/Impl.lean:89).
+func StringTakeWhileP(s string, p func(rune) bool) string {
+	return string(impl.ListTakeWhileTR(p, []rune(s)))
+}
+
+// StringDropWhileP is Lean's `Leanto.Impl.stringDropWhileP` (Leanto/Impl.lean:92).
+func StringDropWhileP(s string, p func(rune) bool) string {
+	return string(listbasic.ListDropWhile(p, []rune(s)))
+}
+
+// StringTakeEndWhileP is Lean's `Leanto.Impl.stringTakeEndWhileP` (Leanto/Impl.lean:95).
+func StringTakeEndWhileP(s string, p func(rune) bool) string {
+	return string(rt.Reverse(impl.ListTakeWhileTR(p, rt.Reverse([]rune(s)))))
+}
+
+// StringDropEndWhileP is Lean's `Leanto.Impl.stringDropEndWhileP` (Leanto/Impl.lean:99).
+func StringDropEndWhileP(s string, p func(rune) bool) string {
+	return string(rt.Reverse(listbasic.ListDropWhile(p, rt.Reverse([]rune(s)))))
+}
+
+// StringDropPrefixP is Lean's `Leanto.Impl.stringDropPrefix?P` (Leanto/Impl.lean:103).
+func StringDropPrefixP(s string, p func(rune) bool) rt.Option[string] {
+	x := []rune(s)
+	if len(x) == 0 {
+		return rt.None[string]()
+	}
+	head := x[0]
+	tail := x[1:]
+	if p(head) {
+		return rt.Some(string(tail))
+	}
+	return rt.None[string]()
+}
+
+// StringDropSuffixP is Lean's `Leanto.Impl.stringDropSuffix?P` (Leanto/Impl.lean:110).
+func StringDropSuffixP(s string, p func(rune) bool) rt.Option[string] {
+	x2 := rt.Reverse([]rune(s))
+	if len(x2) == 0 {
+		return rt.None[string]()
+	}
+	head := x2[0]
+	tail := x2[1:]
+	if p(head) {
+		return rt.Some(string(rt.Reverse(tail)))
+	}
+	return rt.None[string]()
+}
+
+// StringStartsWithP is Lean's `Leanto.Impl.stringStartsWithP` (Leanto/Impl.lean:116).
+func StringStartsWithP(s string, p func(rune) bool) bool {
+	return StringDropPrefixP(s, p).IsSome()
+}
+
+// StringEndsWithP is Lean's `Leanto.Impl.stringEndsWithP` (Leanto/Impl.lean:119).
+func StringEndsWithP(s string, p func(rune) bool) bool {
+	return StringDropSuffixP(s, p).IsSome()
+}
+
+// StringContainsP is Lean's `Leanto.Impl.stringContainsP` (Leanto/Impl.lean:122).
+func StringContainsP(s string, p func(rune) bool) bool {
+	return rt.Any([]rune(s), p)
+}
+
+// StringAllP is Lean's `Leanto.Impl.stringAllP` (Leanto/Impl.lean:125).
+func StringAllP(s string, p func(rune) bool) bool {
+	return rt.All([]rune(s), p)
+}
+
+// StringReplaceP is Lean's `Leanto.Impl.stringReplaceP` (Leanto/Impl.lean:128).
+func StringReplaceP(s string, p func(rune) bool, r string) string {
+	return rt.Foldl([]rune(s), "", func(acc string, c rune) string {
+		if p(c) {
+			return acc + r
+		}
+		return acc + string(c)
+	})
+}
+
+// DropCopies is Lean's `Leanto.Impl.dropCopies` (Leanto/Impl.lean:133).
+func DropCopies(pl []rune, x rt.Nat, x2 []rune) []rune {
+	for {
+		if x.IsZero() {
+			return x2
+		}
+		n := x.Sub(rt.NatOf(1))
+		if listbasic.ListIsPrefixOf(prelude.InstBEqOfDecidableEq(func(a rune, b rune) bool {
+			return a == b
+		}), pl, x2) {
+			x, x2 = n, rt.Drop(x2, rt.Len(pl))
+			continue
+		}
+		return x2
+	}
+}
+
+// DropRepeats is Lean's `Leanto.Impl.dropRepeats` (Leanto/Impl.lean:139).
+func DropRepeats(l []rune, pl []rune) []rune {
+	if len(pl) == 0 {
+		return l
+	}
+	return DropCopies(pl, rt.Len(l), l)
+}
+
+// StringDropWhileS is Lean's `Leanto.Impl.stringDropWhileS` (Leanto/Impl.lean:143).
+func StringDropWhileS(s string, p string) string {
+	return string(DropRepeats([]rune(s), []rune(p)))
+}
+
+// StringTakeWhileS is Lean's `Leanto.Impl.stringTakeWhileS` (Leanto/Impl.lean:146).
+func StringTakeWhileS(s string, p string) string {
+	l := []rune(s)
+	return string(rt.Take(l, rt.Len(l).Sub(rt.Len(DropRepeats(l, []rune(p))))))
+}
+
+// StringDropEndWhileS is Lean's `Leanto.Impl.stringDropEndWhileS` (Leanto/Impl.lean:151).
+func StringDropEndWhileS(s string, p string) string {
+	return string(rt.Reverse(DropRepeats(rt.Reverse([]rune(s)), rt.Reverse([]rune(p)))))
+}
+
+// StringTakeEndWhileS is Lean's `Leanto.Impl.stringTakeEndWhileS` (Leanto/Impl.lean:155).
+func StringTakeEndWhileS(s string, p string) string {
+	l := []rune(s)
+	return string(rt.Drop(l, rt.Len(DropRepeats(rt.Reverse(l), rt.Reverse([]rune(p))))))
+}
+
+// StringAllS is Lean's `Leanto.Impl.stringAllS` (Leanto/Impl.lean:160).
+func StringAllS(s string, p string) bool {
+	return len(DropRepeats([]rune(s), []rune(p))) == 0
+}
+
+// StringDropPrefixS is Lean's `Leanto.Impl.stringDropPrefix?S` (Leanto/Impl.lean:163).
+func StringDropPrefixS(s string, p string) rt.Option[string] {
+	if StringStartsWith(s, p) {
+		return rt.Some(string(rt.Drop([]rune(s), rt.StrLength(p))))
+	}
+	return rt.None[string]()
+}
+
+// StringDropSuffixS is Lean's `Leanto.Impl.stringDropSuffix?S` (Leanto/Impl.lean:167).
+func StringDropSuffixS(s string, p string) rt.Option[string] {
+	if StringEndsWith(s, p) {
+		l := []rune(s)
+		return rt.Some(string(rt.Take(l, rt.Len(l).Sub(rt.StrLength(p)))))
+	}
+	return rt.None[string]()
+}
+
+// StringDropPrefixP2 is Lean's `Leanto.Impl.stringDropPrefixP` (Leanto/Impl.lean:174).
+func StringDropPrefixP2(s string, p func(rune) bool) string {
+	x := StringDropPrefixP(s, p)
+	if x.IsNone() {
+		return s
+	}
+	val := x.Value()
+	return val
+}
+
+// StringDropSuffixP2 is Lean's `Leanto.Impl.stringDropSuffixP` (Leanto/Impl.lean:177).
+func StringDropSuffixP2(s string, p func(rune) bool) string {
+	x := StringDropSuffixP(s, p)
+	if x.IsNone() {
+		return s
+	}
+	val := x.Value()
+	return val
+}
+
+// StringDropPrefixS2 is Lean's `Leanto.Impl.stringDropPrefixS` (Leanto/Impl.lean:180).
+func StringDropPrefixS2(s string, p string) string {
+	x := StringDropPrefixS(s, p)
+	if x.IsNone() {
+		return s
+	}
+	val := x.Value()
+	return val
+}
+
+// StringDropSuffixS2 is Lean's `Leanto.Impl.stringDropSuffixS` (Leanto/Impl.lean:183).
+func StringDropSuffixS2(s string, p string) string {
+	x := StringDropSuffixS(s, p)
+	if x.IsNone() {
+		return s
+	}
+	val := x.Value()
+	return val
+}
+
+// StringTakeWhileC is Lean's `Leanto.Impl.stringTakeWhileC` (Leanto/Impl.lean:188).
+func StringTakeWhileC(s string, c rune) string {
+	return StringTakeWhileP(s, func(x rune) bool {
+		return x == c
+	})
+}
+
+// StringDropWhileC is Lean's `Leanto.Impl.stringDropWhileC` (Leanto/Impl.lean:191).
+func StringDropWhileC(s string, c rune) string {
+	return StringDropWhileP(s, func(x rune) bool {
+		return x == c
+	})
+}
+
+// StringTakeEndWhileC is Lean's `Leanto.Impl.stringTakeEndWhileC` (Leanto/Impl.lean:194).
+func StringTakeEndWhileC(s string, c rune) string {
+	return StringTakeEndWhileP(s, func(x rune) bool {
+		return x == c
+	})
+}
+
+// StringDropEndWhileC is Lean's `Leanto.Impl.stringDropEndWhileC` (Leanto/Impl.lean:197).
+func StringDropEndWhileC(s string, c rune) string {
+	return StringDropEndWhileP(s, func(x rune) bool {
+		return x == c
+	})
+}
+
+// StringDropPrefixC is Lean's `Leanto.Impl.stringDropPrefix?C` (Leanto/Impl.lean:200).
+func StringDropPrefixC(s string, c rune) rt.Option[string] {
+	return StringDropPrefixP(s, func(x rune) bool {
+		return x == c
+	})
+}
+
+// StringDropSuffixC is Lean's `Leanto.Impl.stringDropSuffix?C` (Leanto/Impl.lean:203).
+func StringDropSuffixC(s string, c rune) rt.Option[string] {
+	return StringDropSuffixP(s, func(x rune) bool {
+		return x == c
+	})
+}
+
+// StringDropPrefixC2 is Lean's `Leanto.Impl.stringDropPrefixC` (Leanto/Impl.lean:206).
+func StringDropPrefixC2(s string, c rune) string {
+	return StringDropPrefixP2(s, func(x rune) bool {
+		return x == c
+	})
+}
+
+// StringDropSuffixC2 is Lean's `Leanto.Impl.stringDropSuffixC` (Leanto/Impl.lean:209).
+func StringDropSuffixC2(s string, c rune) string {
+	return StringDropSuffixP2(s, func(x rune) bool {
+		return x == c
+	})
+}
+
+// StringContainsC is Lean's `Leanto.Impl.stringContainsC` (Leanto/Impl.lean:212).
+func StringContainsC(s string, c rune) bool {
+	return StringContainsP(s, func(x rune) bool {
+		return x == c
+	})
+}
+
+// StringAllC is Lean's `Leanto.Impl.stringAllC` (Leanto/Impl.lean:215).
+func StringAllC(s string, c rune) bool {
+	return StringAllP(s, func(x rune) bool {
+		return x == c
+	})
+}
+
+// StringReplaceC is Lean's `Leanto.Impl.stringReplaceC` (Leanto/Impl.lean:218).
+func StringReplaceC(s string, c rune, r string) string {
+	return StringReplaceP(s, func(x rune) bool {
+		return x == c
+	}, r)
+}
+
+// StringTrimASCIIStart is Lean's `Leanto.Impl.stringTrimAsciiStart` (Leanto/Impl.lean:221).
+func StringTrimASCIIStart(s string) string {
+	return StringDropWhileP(s, func(c rune) bool {
+		return basic.CharIsWhitespace(c)
+	})
+}
+
+// StringTrimASCIIEnd is Lean's `Leanto.Impl.stringTrimAsciiEnd` (Leanto/Impl.lean:224).
+func StringTrimASCIIEnd(s string) string {
+	return StringDropEndWhileP(s, func(c rune) bool {
+		return basic.CharIsWhitespace(c)
+	})
+}
+
+// StringTrimASCII is Lean's `Leanto.Impl.stringTrimAscii` (Leanto/Impl.lean:227).
+func StringTrimASCII(s string) string {
+	return StringTrimASCIIEnd(StringTrimASCIIStart(s))
 }

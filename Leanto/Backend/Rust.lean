@@ -760,6 +760,8 @@ partial def primTy (op : String) (as : List Expr) : PM (Option Ty) := do
   | "string_to_utf8", _ => return some (.array (.uint 8))
   | "string_of_list", _ | "string_push", _ | "string_singleton", _ => return some .string
   | "string_split_on", _ => return some (.list .string)
+  | "string_contains", _ => return some .bool
+  | "string_replace", _ => return some .string
   | "panic", [_, d] => typeOf d
   | "int_to_nat", _ | "int_nat_abs", _ | "string_length", _ | "list_length", _ | "array_size", _
   | "map_size", _ => return some .nat
@@ -1290,6 +1292,12 @@ partial def primP (op : String) (as : List Expr) (exp : Option Ty) : PM (String 
   | "string_split_on", [s, sep] => do
     let _ ← useRt "self"
     return (s!"rt::str_split_on({← rf s}, {← rf sep})", 19)
+  | "string_contains", [s, p] => do
+    let _ ← useRt "self"
+    return (s!"rt::str_contains({← rf s}, {← rf p})", 19)
+  | "string_replace", [s, p, r] => do
+    let _ ← useRt "self"
+    return (s!"rt::str_replace({← rf s}, {← rf p}, {← rf r})", 19)
   | "string_length", [s] => do
     let _ ← useRt "self"
     return (s!"rt::str_length({← rf s})", 19)

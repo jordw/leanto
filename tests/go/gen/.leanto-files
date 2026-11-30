@@ -16,6 +16,7 @@ fixtures/numbers/numbers.go
 fixtures/regress/regress.go
 fixtures/semantics/semantics.go
 fixtures/spike/spike.go
+fixtures/strs/strs.go
 fixtures/unusedparam/unusedparam.go
 go.mod
 init/core/core.go

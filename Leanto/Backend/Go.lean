@@ -487,6 +487,8 @@ partial def synthPrim (ctx : Ctx) (op : String) (as : List IR.Expr) : Option Ty 
   | "string_to_utf8" => some (.array (.uint 8))
   | "string_of_list" | "string_push" | "string_singleton" => some .string
   | "string_split_on" => some (.list .string)
+  | "string_contains" => some .bool
+  | "string_replace" => some .string
   | "panic" => arg 1
   | "nat_pow" | "nat_land" | "nat_lor" | "nat_xor"
   | "nat_add" | "nat_sub" | "nat_mul" | "nat_div" | "nat_mod" | "nat_shr" | "nat_shl" | "nat_max"
@@ -861,6 +863,9 @@ partial def prim (op : String) (as : List IR.Expr) (exp : Option Ty) (exact : Bo
   | "string_push", [l, r] => return bin "+" (← x l (some .string)) (.call (.atom "string") [← a r (some .char)])
   | "string_singleton", [v] => return .call (.atom "string") [← a v (some .char)]
   | "string_split_on", [l, r] => rtCall "SplitOn" [← a l (some .string), ← a r (some .string)]
+  | "string_contains", [l, r] => rtCall "StrContains" [← a l (some .string), ← a r (some .string)]
+  | "string_replace", [s, p, r] =>
+    rtCall "StrReplace" [← a s (some .string), ← a p (some .string), ← a r (some .string)]
   | "panic", [m, d] => rtCall "Panic" [← a m (some .string), ← x d (exp.orElse fun _ => s d)]
   | "nat_repr", [v] => return method (← x v (some .nat)) "String" []
   | "index_zero", [] => return .atom "0"

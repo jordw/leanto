@@ -32,6 +32,17 @@ def main : IO Unit := do
   let i53s := ints.flatMap fun a => ints.map fun b => ("i53", s!"{a},{b}")
   let leases := [((1700000000000 : Int), (30000 : Nat)), (0, 0), (-5, 10), (max, 1), (-max, max), (max - 3, 10)].map
     fun (f, ms) => ("lease", s!"{f},{ms}")
-  let cases := (deep ++ parse ++ affixes ++ jps ++ enums ++ n53s ++ i53s ++ leases).map fun (w, a) =>
+  -- slicing and patterns (`Fixtures.Strs`): `s|p|r|n`; astral characters
+  -- (😀, 𝄞) catch UTF-16 slips, `é` UTF-8 ones
+  let strArgs := ["|||0", "abc|||0", "abc|a|-|1", "abc|c|-|2", "abc|abc|xy|3", "abc|abcd|x|5", "aaa|aa|b|1",
+    "aaaaa|aa|b|2", "ababab|ab|_|4", "abab|b|$&|1", "héllo|hé|é|2", "héllo|lo|L|4", "😀x😀|😀|:)|1",
+    "x𝄞y𝄞|𝄞|-|3", "𝄞|𝄞||1", "12ab34|1|#|2", "007|0|1|1", "a\\1b|\\1|r|0", "x|é|é|9", "abc||-|0"]
+  let trims := ["", "  ", " a ", "\t\n a b \r\n", "\x0b a \x0c", "\u00a0a\u00a0", " 😀 ", "a  b"].map
+    fun s => s!"{s}|||0"
+  let strOps := ["take", "drop", "takeEnd", "dropEnd", "takeWhile", "dropWhile", "takeEndWhile", "dropEndWhile",
+    "dropPrefix?", "dropSuffix?", "dropPrefix", "dropSuffix", "startsWith", "endsWith", "isPrefixOf", "contains",
+    "any", "all", "replace", "slices", "lists"]
+  let strs := strOps.flatMap (fun op => strArgs.map (s!"strs.{op}", ·)) ++ (trims ++ strArgs).map ("strs.trim", ·)
+  let cases := (deep ++ parse ++ affixes ++ jps ++ enums ++ n53s ++ i53s ++ leases ++ strs).map fun (w, a) =>
     Json.mkObj [("which", .str w), ("arg", .str a), ("result", .str (run w a))]
   IO.println (Json.arr cases.toArray).pretty

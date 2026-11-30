@@ -7,6 +7,7 @@ import init.data.Cast;
 import java.math.BigInteger;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Function;
 import leanto.rt.Rt;
 
 /** Lean module `Leanto.Impl`. */
@@ -125,5 +126,297 @@ public final class Impl {
   /** Lean: `Leanto.Impl.stringEndsWithChar` (Leanto/Impl.lean:57) */
   public static boolean stringEndsWithChar(String s, int c) {
     return Core.instBEqOption_beq(Prelude.instBEqOfDecidableEq((Integer a, Integer b) -> (int) a == (int) b), Rt.last(Rt.stringToList(s)), Optional.of(c));
+  }
+
+  /** Lean: `Leanto.Impl.stringTake` (Leanto/Impl.lean:73) */
+  public static String stringTake(String s, BigInteger n) {
+    return Rt.stringOfList(Rt.take(n, Rt.stringToList(s)));
+  }
+
+  /** Lean: `Leanto.Impl.stringDrop` (Leanto/Impl.lean:76) */
+  public static String stringDrop(String s, BigInteger n) {
+    return Rt.stringOfList(Rt.drop(n, Rt.stringToList(s)));
+  }
+
+  /** Lean: `Leanto.Impl.stringTakeEnd` (Leanto/Impl.lean:79) */
+  public static String stringTakeEnd(String s, BigInteger n) {
+    List<Integer> l = Rt.stringToList(s);
+    return Rt.stringOfList(Rt.drop(Rt.natSub(BigInteger.valueOf(l.size()), n), l));
+  }
+
+  /** Lean: `Leanto.Impl.stringDropEnd` (Leanto/Impl.lean:84) */
+  public static String stringDropEnd(String s, BigInteger n) {
+    List<Integer> l = Rt.stringToList(s);
+    return Rt.stringOfList(Rt.take(Rt.natSub(BigInteger.valueOf(l.size()), n), l));
+  }
+
+  /** Lean: `Leanto.Impl.stringTakeWhileP` (Leanto/Impl.lean:89) */
+  public static String stringTakeWhileP(String s, Function<Integer, Boolean> p) {
+    return Rt.stringOfList(init.data.list.Impl.List_takeWhileTR(p, Rt.stringToList(s)));
+  }
+
+  /** Lean: `Leanto.Impl.stringDropWhileP` (Leanto/Impl.lean:92) */
+  public static String stringDropWhileP(String s, Function<Integer, Boolean> p) {
+    return Rt.stringOfList(init.data.list.Basic.List_dropWhile(p, Rt.stringToList(s)));
+  }
+
+  /** Lean: `Leanto.Impl.stringTakeEndWhileP` (Leanto/Impl.lean:95) */
+  public static String stringTakeEndWhileP(String s, Function<Integer, Boolean> p) {
+    return Rt.stringOfList(init.data.list.Impl.List_takeWhileTR(p, Rt.stringToList(s).reversed()).reversed());
+  }
+
+  /** Lean: `Leanto.Impl.stringDropEndWhileP` (Leanto/Impl.lean:99) */
+  public static String stringDropEndWhileP(String s, Function<Integer, Boolean> p) {
+    return Rt.stringOfList(init.data.list.Basic.List_dropWhile(p, Rt.stringToList(s).reversed()).reversed());
+  }
+
+  /** Lean: `Leanto.Impl.stringDropPrefix?P` (Leanto/Impl.lean:103) */
+  public static Optional<String> stringDropPrefix_P(String s, Function<Integer, Boolean> p) {
+    List<Integer> x = Rt.stringToList(s);
+    if (x.isEmpty()) {
+      return Optional.empty();
+    } else {
+      int head = x.getFirst();
+      List<Integer> tail = x.subList(1, x.size());
+      if (p.apply(head)) {
+        return Optional.of(Rt.stringOfList(tail));
+      } else {
+        return Optional.empty();
+      }
+    }
+  }
+
+  /** Lean: `Leanto.Impl.stringDropSuffix?P` (Leanto/Impl.lean:110) */
+  public static Optional<String> stringDropSuffix_P(String s, Function<Integer, Boolean> p) {
+    List<Integer> x2 = Rt.stringToList(s).reversed();
+    if (x2.isEmpty()) {
+      return Optional.empty();
+    } else {
+      int head = x2.getFirst();
+      List<Integer> tail = x2.subList(1, x2.size());
+      if (p.apply(head)) {
+        return Optional.of(Rt.stringOfList(tail.reversed()));
+      } else {
+        return Optional.empty();
+      }
+    }
+  }
+
+  /** Lean: `Leanto.Impl.stringStartsWithP` (Leanto/Impl.lean:116) */
+  public static boolean stringStartsWithP(String s, Function<Integer, Boolean> p) {
+    return stringDropPrefix_P(s, p).isPresent();
+  }
+
+  /** Lean: `Leanto.Impl.stringEndsWithP` (Leanto/Impl.lean:119) */
+  public static boolean stringEndsWithP(String s, Function<Integer, Boolean> p) {
+    return stringDropSuffix_P(s, p).isPresent();
+  }
+
+  /** Lean: `Leanto.Impl.stringContainsP` (Leanto/Impl.lean:122) */
+  public static boolean stringContainsP(String s, Function<Integer, Boolean> p) {
+    return Rt.any(Rt.stringToList(s), p);
+  }
+
+  /** Lean: `Leanto.Impl.stringAllP` (Leanto/Impl.lean:125) */
+  public static boolean stringAllP(String s, Function<Integer, Boolean> p) {
+    return Rt.all(Rt.stringToList(s), p);
+  }
+
+  /** Lean: `Leanto.Impl.stringReplaceP` (Leanto/Impl.lean:128) */
+  public static String stringReplaceP(String s, Function<Integer, Boolean> p, String r) {
+    return Rt.foldl(Rt.stringToList(s), "", (String acc, Integer c) -> {
+      if (p.apply(c)) {
+        return acc + r;
+      } else {
+        return acc + Character.toString(c);
+      }
+    });
+  }
+
+  /** Lean: `Leanto.Impl.dropCopies` (Leanto/Impl.lean:133) */
+  public static List<Integer> dropCopies(List<Integer> pl, BigInteger x, List<Integer> x2) {
+    while (true) {
+      if (x.equals(BigInteger.ZERO)) {
+        return x2;
+      } else {
+        BigInteger n = Rt.natSub(x, BigInteger.ONE);
+        if (init.data.list.Basic.List_isPrefixOf(Prelude.instBEqOfDecidableEq((Integer a, Integer b) -> (int) a == (int) b), pl, x2)) {
+          x = n;
+          x2 = Rt.drop(BigInteger.valueOf(pl.size()), x2);
+          continue;
+        } else {
+          return x2;
+        }
+      }
+    }
+  }
+
+  /** Lean: `Leanto.Impl.dropRepeats` (Leanto/Impl.lean:139) */
+  public static List<Integer> dropRepeats(List<Integer> l, List<Integer> pl) {
+    if (pl.isEmpty()) {
+      return l;
+    } else {
+      return dropCopies(pl, BigInteger.valueOf(l.size()), l);
+    }
+  }
+
+  /** Lean: `Leanto.Impl.stringDropWhileS` (Leanto/Impl.lean:143) */
+  public static String stringDropWhileS(String s, String p) {
+    return Rt.stringOfList(dropRepeats(Rt.stringToList(s), Rt.stringToList(p)));
+  }
+
+  /** Lean: `Leanto.Impl.stringTakeWhileS` (Leanto/Impl.lean:146) */
+  public static String stringTakeWhileS(String s, String p) {
+    List<Integer> l = Rt.stringToList(s);
+    return Rt.stringOfList(Rt.take(Rt.natSub(BigInteger.valueOf(l.size()), BigInteger.valueOf(dropRepeats(l, Rt.stringToList(p)).size())), l));
+  }
+
+  /** Lean: `Leanto.Impl.stringDropEndWhileS` (Leanto/Impl.lean:151) */
+  public static String stringDropEndWhileS(String s, String p) {
+    return Rt.stringOfList(dropRepeats(Rt.stringToList(s).reversed(), Rt.stringToList(p).reversed()).reversed());
+  }
+
+  /** Lean: `Leanto.Impl.stringTakeEndWhileS` (Leanto/Impl.lean:155) */
+  public static String stringTakeEndWhileS(String s, String p) {
+    List<Integer> l = Rt.stringToList(s);
+    return Rt.stringOfList(Rt.drop(BigInteger.valueOf(dropRepeats(l.reversed(), Rt.stringToList(p).reversed()).size()), l));
+  }
+
+  /** Lean: `Leanto.Impl.stringAllS` (Leanto/Impl.lean:160) */
+  public static boolean stringAllS(String s, String p) {
+    return dropRepeats(Rt.stringToList(s), Rt.stringToList(p)).isEmpty();
+  }
+
+  /** Lean: `Leanto.Impl.stringDropPrefix?S` (Leanto/Impl.lean:163) */
+  public static Optional<String> stringDropPrefix_S(String s, String p) {
+    if (stringStartsWith(s, p)) {
+      return Optional.of(Rt.stringOfList(Rt.drop(Rt.stringLength(p), Rt.stringToList(s))));
+    } else {
+      return Optional.empty();
+    }
+  }
+
+  /** Lean: `Leanto.Impl.stringDropSuffix?S` (Leanto/Impl.lean:167) */
+  public static Optional<String> stringDropSuffix_S(String s, String p) {
+    if (stringEndsWith(s, p)) {
+      List<Integer> l = Rt.stringToList(s);
+      return Optional.of(Rt.stringOfList(Rt.take(Rt.natSub(BigInteger.valueOf(l.size()), Rt.stringLength(p)), l)));
+    } else {
+      return Optional.empty();
+    }
+  }
+
+  /** Lean: `Leanto.Impl.stringDropPrefixP` (Leanto/Impl.lean:174) */
+  public static String stringDropPrefixP(String s, Function<Integer, Boolean> p) {
+    Optional<String> x = stringDropPrefix_P(s, p);
+    if (x.isEmpty()) {
+      return s;
+    } else {
+      String val = x.get();
+      return val;
+    }
+  }
+
+  /** Lean: `Leanto.Impl.stringDropSuffixP` (Leanto/Impl.lean:177) */
+  public static String stringDropSuffixP(String s, Function<Integer, Boolean> p) {
+    Optional<String> x = stringDropSuffix_P(s, p);
+    if (x.isEmpty()) {
+      return s;
+    } else {
+      String val = x.get();
+      return val;
+    }
+  }
+
+  /** Lean: `Leanto.Impl.stringDropPrefixS` (Leanto/Impl.lean:180) */
+  public static String stringDropPrefixS(String s, String p) {
+    Optional<String> x = stringDropPrefix_S(s, p);
+    if (x.isEmpty()) {
+      return s;
+    } else {
+      String val = x.get();
+      return val;
+    }
+  }
+
+  /** Lean: `Leanto.Impl.stringDropSuffixS` (Leanto/Impl.lean:183) */
+  public static String stringDropSuffixS(String s, String p) {
+    Optional<String> x = stringDropSuffix_S(s, p);
+    if (x.isEmpty()) {
+      return s;
+    } else {
+      String val = x.get();
+      return val;
+    }
+  }
+
+  /** Lean: `Leanto.Impl.stringTakeWhileC` (Leanto/Impl.lean:188) */
+  public static String stringTakeWhileC(String s, int c) {
+    return stringTakeWhileP(s, (Integer x) -> (int) x == c);
+  }
+
+  /** Lean: `Leanto.Impl.stringDropWhileC` (Leanto/Impl.lean:191) */
+  public static String stringDropWhileC(String s, int c) {
+    return stringDropWhileP(s, (Integer x) -> (int) x == c);
+  }
+
+  /** Lean: `Leanto.Impl.stringTakeEndWhileC` (Leanto/Impl.lean:194) */
+  public static String stringTakeEndWhileC(String s, int c) {
+    return stringTakeEndWhileP(s, (Integer x) -> (int) x == c);
+  }
+
+  /** Lean: `Leanto.Impl.stringDropEndWhileC` (Leanto/Impl.lean:197) */
+  public static String stringDropEndWhileC(String s, int c) {
+    return stringDropEndWhileP(s, (Integer x) -> (int) x == c);
+  }
+
+  /** Lean: `Leanto.Impl.stringDropPrefix?C` (Leanto/Impl.lean:200) */
+  public static Optional<String> stringDropPrefix_C(String s, int c) {
+    return stringDropPrefix_P(s, (Integer x) -> (int) x == c);
+  }
+
+  /** Lean: `Leanto.Impl.stringDropSuffix?C` (Leanto/Impl.lean:203) */
+  public static Optional<String> stringDropSuffix_C(String s, int c) {
+    return stringDropSuffix_P(s, (Integer x) -> (int) x == c);
+  }
+
+  /** Lean: `Leanto.Impl.stringDropPrefixC` (Leanto/Impl.lean:206) */
+  public static String stringDropPrefixC(String s, int c) {
+    return stringDropPrefixP(s, (Integer x) -> (int) x == c);
+  }
+
+  /** Lean: `Leanto.Impl.stringDropSuffixC` (Leanto/Impl.lean:209) */
+  public static String stringDropSuffixC(String s, int c) {
+    return stringDropSuffixP(s, (Integer x) -> (int) x == c);
+  }
+
+  /** Lean: `Leanto.Impl.stringContainsC` (Leanto/Impl.lean:212) */
+  public static boolean stringContainsC(String s, int c) {
+    return stringContainsP(s, (Integer x) -> (int) x == c);
+  }
+
+  /** Lean: `Leanto.Impl.stringAllC` (Leanto/Impl.lean:215) */
+  public static boolean stringAllC(String s, int c) {
+    return stringAllP(s, (Integer x) -> (int) x == c);
+  }
+
+  /** Lean: `Leanto.Impl.stringReplaceC` (Leanto/Impl.lean:218) */
+  public static String stringReplaceC(String s, int c, String r) {
+    return stringReplaceP(s, (Integer x) -> (int) x == c, r);
+  }
+
+  /** Lean: `Leanto.Impl.stringTrimAsciiStart` (Leanto/Impl.lean:221) */
+  public static String stringTrimAsciiStart(String s) {
+    return stringDropWhileP(s, (Integer c) -> init.data.char_.Basic.Char_isWhitespace(c));
+  }
+
+  /** Lean: `Leanto.Impl.stringTrimAsciiEnd` (Leanto/Impl.lean:224) */
+  public static String stringTrimAsciiEnd(String s) {
+    return stringDropEndWhileP(s, (Integer c) -> init.data.char_.Basic.Char_isWhitespace(c));
+  }
+
+  /** Lean: `Leanto.Impl.stringTrimAscii` (Leanto/Impl.lean:227) */
+  public static String stringTrimAscii(String s) {
+    return stringTrimAsciiEnd(stringTrimAsciiStart(s));
   }
 }

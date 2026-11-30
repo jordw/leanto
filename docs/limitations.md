@@ -20,7 +20,13 @@ From the corpus (7 of 170 programs do not translate):
 
 Strings and characters are supported as whole-string operations
 (`toList`, `String.mk`, `push`, `splitOn`, `Char` as a code point in every
-language); functions on `String.Pos` (UTF-8 byte positions) are not mapped.
+language), and so are Lean's slicing and pattern functions with a `Char`,
+`Char → Bool` or `String` pattern (`take`, `drop`, `takeEnd`, `dropEnd`,
+`takeWhile`, `dropWhile` and their `End` forms, `dropPrefix?`,
+`dropSuffix?`, `trimAscii`, `startsWith`, `endsWith`, `isPrefixOf`,
+`contains`, `any`, `all`, `replace`): a `String.Slice` is represented by its
+contents. Functions on `String.Pos` (UTF-8 byte positions), and taking a
+slice apart, are not mapped.
 `panic!` and the `!` accessors print Lean's message to stderr and return the
 type's `default`, as Lean does.
 

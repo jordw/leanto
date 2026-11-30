@@ -496,6 +496,19 @@ func Panic[T any](msg string, d T) T {
 	return d
 }
 
+// StrContains is Lean's String.contains with a string pattern (the empty one
+// occurs everywhere).
+func StrContains(s, p string) bool {
+	return strings.Contains(s, p)
+}
+
+// StrReplace is Lean's String.replace with a string pattern: the leftmost
+// non-overlapping occurrences, left to right; an empty pattern matches before
+// every code point and at the end, as strings.ReplaceAll does.
+func StrReplace(s, p, r string) string {
+	return strings.ReplaceAll(s, p, r)
+}
+
 // SplitOn is Lean's String.splitOn: an empty separator gives [s]; otherwise
 // the parts between the leftmost non-overlapping occurrences.
 func SplitOn(s, sep string) []string {

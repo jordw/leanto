@@ -99,6 +99,40 @@ module Init
           end
         end
 
+        # Lean: `List.isPrefixOf?` (Init/Data/List/Basic.lean:1165)
+        def list_is_prefix_of_(inst, x, x2)
+          i = 0
+          i2 = 0
+          while true
+            if i >= x.length
+              return x2.drop(i2)
+            else
+              head = x[i]
+              if i2 >= x2.length
+                return nil
+              else
+                head2 = x2[i2]
+                if inst.beq.(head, head2)
+                  i, i2 = i + 1, i2 + 1
+                  next
+                else
+                  return nil
+                end
+              end
+            end
+          end
+        end
+
+        # Lean: `List.isSuffixOf` (Init/Data/List/Basic.lean:1184)
+        def list_is_suffix_of(inst, l_, l_2)
+          list_is_prefix_of(inst, l_.reverse, l_2.reverse)
+        end
+
+        # Lean: `List.isSuffixOf?` (Init/Data/List/Basic.lean:1201)
+        def list_is_suffix_of_(inst, l_, l_2)
+          list_is_prefix_of_(inst, l_.reverse, l_2.reverse)&.then { |as2| as2.reverse }
+        end
+
         # Lean: `List.findIdx?` (Init/Data/List/Basic.lean:1717)
         def list_find_idx_(p, l)
           list_find_idx__go(p, l, 0)

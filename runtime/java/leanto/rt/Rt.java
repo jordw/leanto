@@ -99,6 +99,22 @@ public final class Rt {
     return b.toString();
   }
 
+  /** `String.contains` with a string pattern (the empty one occurs
+   * everywhere). A UTF-16 match of well-formed text is a match of code points. */
+  public static boolean stringContains(String s, String p) {
+    return s.contains(p);
+  }
+
+  /** `String.replace` with a string pattern: the leftmost non-overlapping
+   * occurrences, left to right; an empty pattern matches before every code
+   * point (not between the halves of a surrogate pair) and at the end. */
+  public static String stringReplace(String s, String p, String r) {
+    if (!p.isEmpty()) return s.replace(p, r);
+    StringBuilder out = new StringBuilder(r);
+    s.codePoints().forEach(c -> out.appendCodePoint(c).append(r));
+    return out.toString();
+  }
+
   /** `String.splitOn`: an empty separator gives `[s]`; otherwise the parts
    * between the leftmost non-overlapping occurrences, empty ones included. */
   public static List<String> splitOn(String s, String sep) {

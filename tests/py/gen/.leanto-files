@@ -19,6 +19,7 @@ fixtures/numbers.py
 fixtures/regress.py
 fixtures/semantics.py
 fixtures/spike.py
+fixtures/strs.py
 fixtures/unused_param.py
 init/__init__.py
 init/core.py
