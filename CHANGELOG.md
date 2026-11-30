@@ -18,6 +18,11 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-11-30
+
+For Lean v4.36.0. Two changes break host code (see Changed): calling an
+untagged helper, and importing from Lean's library modules.
+
 ### Added
 
 - `Fin n` and `Vector α n`. A `Fin n` is its value (a `Nat` in every

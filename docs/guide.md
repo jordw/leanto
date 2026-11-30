@@ -3,7 +3,7 @@
 # Using leanto in your project
 
 leanto is a Lake dependency of a Lean project inside your repo. Pin a
-release tag (`rev = "v0.1.0"`) or a commit and bump it deliberately, since
+release tag (`rev = "v0.2.0"`) or a commit and bump it deliberately, since
 generated code can change between versions
 ([CHANGELOG.md](../CHANGELOG.md#versioning) says what changed). [`apps/billing/`](../apps/billing/)
 in this repo is a complete worked example (a subscription billing app with
@@ -42,7 +42,7 @@ defaultTargets = ["Billing"]
 [[require]]
 name = "leanto"
 git = "https://github.com/jordw/leanto.git"
-rev = "v0.1.0"   # a release tag, or a commit
+rev = "v0.2.0"   # a release tag, or a commit
 
 [[lean_lib]]
 name = "Billing"
@@ -56,7 +56,7 @@ open Lake DSL
 
 package logic
 
-require leanto from git "https://github.com/jordw/leanto.git" @ "v0.1.0"
+require leanto from git "https://github.com/jordw/leanto.git" @ "v0.2.0"
 
 @[default_target]
 lean_lib Billing
@@ -162,7 +162,7 @@ binary's version). Run it in `logic/` or with `--root`:
 
 ```sh
 leanto --root logic gen Billing --to rb --out app/logic/generated
-leanto --version        # leanto 0.1.0 (Lean 4.36.0)
+leanto --version        # leanto 0.2.0 (Lean 4.36.0)
 ```
 
 It finds the project's build output (`.lake/build/lib/lean`, and that of each
