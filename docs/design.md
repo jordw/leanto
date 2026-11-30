@@ -376,7 +376,7 @@ them, and conformance vectors must include cases that exercise them: they are
   (`Leanto/Unrecurse.lean`). Tree recursion and calls inside lambdas still
   use the host stack.
 
-### 3.5 JSON encoding (generated codecs: TS, Rust, Java and Go; Ruby and Python are M1)
+### 3.5 JSON encoding (generated codecs in all six languages)
 
 One encoding, written by Lean (`Leanto.EncodeJson`, Leanto/Json.lean, with
 `deriving Leanto.EncodeJson`) and by the generated codecs, and read by the
@@ -454,6 +454,30 @@ codecs (`rt.NatCodec()`, `rt.ListCodec(c)`, `rt.MapCodec(k, v)`, …) and
 the parser, standard library only. tests/go/codec_test.go replays the
 vectors and the Rust test's checks. In both, errors are the TypeScript
 decoders' word for word.
+
+**Python** (`leanto gen --to py`, unless `--no-codecs`): each module ends
+with `t_codec: rt.Codec[T]` per type (a function `t_codec(c_a, …)` for a
+generic one). `rt.Codec` has `encode(v) -> str` and `decode(text) -> T`, plus
+`encode_value`/`decode_value` for data already parsed (`json.loads`); the
+runtime has the builtin codecs (`rt.nat_codec`, `rt.list_codec(c)`,
+`rt.map_codec(k, v)`, …) and `rt.DecodeError` (a `ValueError` with `path`
+and `message`). Only the standard library: text is `json.dumps` without
+whitespace or ASCII escaping, numbers in messages are written as JavaScript
+writes them, and `NaN`/`Infinity` are not JSON. **Ruby** (`--to rb`, unless
+`--no-codecs`): a module function `t_codec` per type (memoized;
+`t_codec(c_a, …)` for a generic one) returning a `Leanto::Rt::Codec` with
+the same four methods, over `JSON.generate`/`JSON.parse` (decoded values are
+frozen); `Leanto::Rt::DecodeError` has `path` and `reason`. Enums are
+symbols in Ruby, so an enum codec maps each constructor name to its symbol
+(`"electionTimeout"` ↔ `:election_timeout`). In both, `some v` is `v`,
+except for an `Option` of a type whose encoding can be `null` (`Option
+(Option α)`, `Option Unit`), whose values are boxed (`rt.Some`,
+`Leanto::Rt::Some`) and encoded `{"some": v}` by `boxed_option_codec`, as in
+TypeScript; `option_codec` raises on such a type. Errors are the
+TypeScript decoders', word for word, with one exception: Ruby's `JSON.parse`
+rejects a lone high surrogate escape itself, so that error is `$: not JSON:
+…`. tests/py/codec_test.py and tests/rb/codec_test.rb replay the same
+vectors and malformed inputs as the TS and Rust tests.
 
 ### 3.6 Export subset and rejected constructs
 
@@ -711,7 +735,7 @@ first three.
 | Milestone | Status |
 |---|---|
 | M0 frontend + Core IR | **done** (2026-11-27) |
-| M1 types + JSON codecs | **types done** in all six languages; **JSON codecs done in TS, Rust, Java and Go** (checked against Lean's `Leanto.EncodeJson`, §3.5); Ruby and Python codecs not done |
+| M1 types + JSON codecs | **done** in all six languages (codecs checked against Lean's `Leanto.EncodeJson`, §3.5) |
 | M2 pure functions + conformance | **mostly done**: pure functions, runtimes for §3.4, Lean-computed vectors (Paxos, Raft, Semantics) replayed in all six languages, differential corpus (VERINA). **Not done**: `leanto vectors` (vectors from random inputs per exported function) |
 | M3 `Except`/`Id` do-blocks | **done, first cut**: `let mut`, `for`, early `return`, `Except` lowered to loops/results (findings.md, "Do-blocks") |
 | M4 `Step` workflows | **not started** |

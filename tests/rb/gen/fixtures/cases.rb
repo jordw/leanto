@@ -646,5 +646,38 @@ module Fixtures
         f3.(y26)
       end
     end
+
+    # JSON codec of `Mode` (Lean `Fixtures.Cases.Mode`, docs/design.md §3.5).
+    def mode_codec
+      @mode_codec ||= Leanto::Rt.enum_codec("Mode", { "a" => :a, "b" => :b }.freeze)
+    end
+
+    # JSON codec of `Action` (Lean `Fixtures.Cases.Action`, docs/design.md §3.5).
+    def action_codec
+      @action_codec ||= Leanto::Rt.enum_codec("Action", { "stop" => :stop, "wake" => :wake, "move" => :move, "close" => :close, "pause" => :pause }.freeze)
+    end
+
+    # JSON codec of `Result` (Lean `Fixtures.Cases.Result`, docs/design.md §3.5).
+    def result_codec
+      @result_codec ||= Leanto::Rt::Codec.new(
+        lambda do |v|
+          {
+            "d" => Leanto::Rt.int_codec.encode_value(v.d),
+            "total" => Leanto::Rt.int_codec.encode_value(v.total),
+            "due" => Leanto::Rt.nat_codec.encode_value(v.due),
+            "paid" => v.paid,
+          }
+        end,
+        lambda do |j, path|
+          o = Leanto::Rt.decode_object(j, path, "a Result (an object)")
+          Result.new(
+            d: Leanto::Rt.decode_field(o, path, "d", Leanto::Rt.int_codec),
+            total: Leanto::Rt.decode_field(o, path, "total", Leanto::Rt.int_codec),
+            due: Leanto::Rt.decode_field(o, path, "due", Leanto::Rt.nat_codec),
+            paid: Leanto::Rt.decode_field(o, path, "paid", Leanto::Rt.bool_codec),
+          )
+        end
+      )
+    end
   end
 end

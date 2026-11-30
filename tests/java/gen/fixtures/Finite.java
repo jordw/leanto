@@ -6,6 +6,8 @@ import init.data.list.FinRange;
 import java.math.BigInteger;
 import java.util.List;
 import java.util.Optional;
+import leanto.rt.Codec;
+import leanto.rt.Codecs;
 import leanto.rt.Pair;
 import leanto.rt.Rt;
 
@@ -14,7 +16,22 @@ public final class Finite {
   private Finite() {}
 
   /** Lean: `Fixtures.Finite.AssocMap` */
-  public record AssocMap<K, V>(List<Pair<K, V>> pairs) {}
+  public record AssocMap<K, V>(List<Pair<K, V>> pairs) {
+    /** JSON codec of `AssocMap` (Lean `Fixtures.Finite.AssocMap`, docs/design.md §3.5). */
+    public static <K, V> Codec<Finite.AssocMap<K, V>> codec(Codec<K> cK, Codec<V> cV) {
+      return Codec.of(
+        (v, out) -> {
+          out.append('{');
+          Codecs.key(out, "pairs");
+          Codecs.list(Codecs.prod(cK, cV)).encodeInto(v.pairs(), out);
+          out.append('}');
+        },
+        (j, path) -> {
+          var o = Codecs.decodeObject(j, path, "a AssocMap (an object)");
+          return new Finite.AssocMap<K, V>(Codecs.decodeField(o, path, "pairs", Codecs.list(Codecs.prod(cK, cV))));
+        });
+    }
+  }
 
   /** Lean: `Fixtures.Finite.finAdd` (Fixtures/Finite.lean:11) */
   public static BigInteger finAdd(BigInteger a, BigInteger b) {

@@ -36,8 +36,8 @@ TypeScript/Ruby/Python (calling your own `def f (x : α)` with `α := Option
 Nat`, or a structure with a field `Option α` at `α := Option Nat`; the
 builtin `find?`, `head?`, `filterMap`, `HashMap.get?` and so on work), deep
 tree recursion (two recursive calls on one path
-still use the host's stack; recursion with one call per step does not), and
-JSON codecs in Ruby and Python. `Float`, `IO` and `partial`
+still use the host's stack; recursion with one call per step does not).
+`Float`, `IO` and `partial`
 definitions are excluded on purpose: effects belong in your app.
 
 Performance: append-heavy loops can be quadratic in the garbage-collected

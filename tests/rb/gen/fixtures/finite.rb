@@ -59,5 +59,22 @@ module Fixtures
     def assoc_test(k)
       assoc_map_find_(Init::Prelude::BEq.new(beq: ->(a, b) { a == b }), AssocMap.new(pairs: [["a", 1], *[["b", 2], *[]]]), k)
     end
+
+    # JSON codec of `AssocMap` (Lean `Fixtures.Finite.AssocMap`, docs/design.md §3.5).
+    def assoc_map_codec(c_k, c_v)
+      Leanto::Rt::Codec.new(
+        lambda do |v|
+          {
+            "pairs" => Leanto::Rt.list_codec(Leanto::Rt.prod_codec(c_k, c_v)).encode_value(v.pairs),
+          }
+        end,
+        lambda do |j, path|
+          o = Leanto::Rt.decode_object(j, path, "a AssocMap (an object)")
+          AssocMap.new(
+            pairs: Leanto::Rt.decode_field(o, path, "pairs", Leanto::Rt.list_codec(Leanto::Rt.prod_codec(c_k, c_v))),
+          )
+        end
+      )
+    end
   end
 end

@@ -621,5 +621,217 @@ module Fixtures
         end
       end
     end
+
+    # JSON codec of `Tree` (Lean `Fixtures.Trees.Tree`, docs/design.md §3.5).
+    def tree_codec
+      @tree_codec ||= Leanto::Rt::Codec.new(
+        lambda do |v|
+          {
+            "tag" => "node",
+            "label" => v.label,
+            "children" => Leanto::Rt.list_codec(tree_codec).encode_value(v.children),
+          }
+        end,
+        lambda do |j, path|
+          o = Leanto::Rt.decode_object(j, path, "a Tree (an object with a \"tag\")")
+          Leanto::Rt.decode_tag(o, path, "Tree", ["node"])
+          Tree::Node.new(
+            label: Leanto::Rt.decode_field(o, path, "label", Leanto::Rt.string_codec),
+            children: Leanto::Rt.decode_field(o, path, "children", Leanto::Rt.list_codec(tree_codec)),
+          )
+        end
+      )
+    end
+
+    # JSON codec of `Value` (Lean `Fixtures.Trees.Value`, docs/design.md §3.5).
+    def value_codec
+      @value_codec ||= Leanto::Rt::Codec.new(
+        lambda do |v|
+          case v
+          when Value::Null then { "tag" => "null" }
+          when Value::Bool then { "tag" => "bool", "b" => v.b }
+          when Value::Num then { "tag" => "num", "n" => Leanto::Rt.int_codec.encode_value(v.n) }
+          when Value::Str then { "tag" => "str", "s" => v.s }
+          when Value::Arr then {
+            "tag" => "arr",
+            "xs" => Leanto::Rt.list_codec(value_codec).encode_value(v.xs),
+          }
+          else {
+            "tag" => "obj",
+            "kvs" => Leanto::Rt.list_codec(Leanto::Rt.prod_codec(Leanto::Rt.string_codec, value_codec)).encode_value(v.kvs),
+          }
+          end
+        end,
+        lambda do |j, path|
+          o = Leanto::Rt.decode_object(j, path, "a Value (an object with a \"tag\")")
+          case Leanto::Rt.decode_tag(o, path, "Value", ["null", "bool", "num", "str", "arr", "obj"])
+          when "null" then Value::Null.new
+          when "bool" then Value::Bool.new(
+            b: Leanto::Rt.decode_field(o, path, "b", Leanto::Rt.bool_codec),
+          )
+          when "num" then Value::Num.new(
+            n: Leanto::Rt.decode_field(o, path, "n", Leanto::Rt.int_codec),
+          )
+          when "str" then Value::Str.new(
+            s: Leanto::Rt.decode_field(o, path, "s", Leanto::Rt.string_codec),
+          )
+          when "arr" then Value::Arr.new(
+            xs: Leanto::Rt.decode_field(o, path, "xs", Leanto::Rt.list_codec(value_codec)),
+          )
+          else Value::Obj.new(
+            kvs: Leanto::Rt.decode_field(o, path, "kvs", Leanto::Rt.list_codec(Leanto::Rt.prod_codec(Leanto::Rt.string_codec, value_codec))),
+          )
+          end
+        end
+      )
+    end
+
+    # JSON codec of `Expr` (Lean `Fixtures.Trees.Expr`, docs/design.md §3.5).
+    def expr_codec
+      @expr_codec ||= Leanto::Rt::Codec.new(
+        lambda do |v|
+          case v
+          when Expr::Lit then { "tag" => "lit", "n" => Leanto::Rt.int_codec.encode_value(v.n) }
+          when Expr::Var then { "tag" => "var", "x" => v.x }
+          when Expr::Add then {
+            "tag" => "add",
+            "a" => expr_codec.encode_value(v.a),
+            "b" => expr_codec.encode_value(v.b),
+          }
+          when Expr::Mul then {
+            "tag" => "mul",
+            "a" => expr_codec.encode_value(v.a),
+            "b" => expr_codec.encode_value(v.b),
+          }
+          else {
+            "tag" => "block",
+            "body" => Leanto::Rt.list_codec(stmt_codec).encode_value(v.body),
+            "result" => expr_codec.encode_value(v.result),
+          }
+          end
+        end,
+        lambda do |j, path|
+          o = Leanto::Rt.decode_object(j, path, "a Expr (an object with a \"tag\")")
+          case Leanto::Rt.decode_tag(o, path, "Expr", ["lit", "var", "add", "mul", "block"])
+          when "lit" then Expr::Lit.new(
+            n: Leanto::Rt.decode_field(o, path, "n", Leanto::Rt.int_codec),
+          )
+          when "var" then Expr::Var.new(
+            x: Leanto::Rt.decode_field(o, path, "x", Leanto::Rt.string_codec),
+          )
+          when "add" then Expr::Add.new(
+            a: Leanto::Rt.decode_field(o, path, "a", expr_codec),
+            b: Leanto::Rt.decode_field(o, path, "b", expr_codec),
+          )
+          when "mul" then Expr::Mul.new(
+            a: Leanto::Rt.decode_field(o, path, "a", expr_codec),
+            b: Leanto::Rt.decode_field(o, path, "b", expr_codec),
+          )
+          else Expr::Block.new(
+            body: Leanto::Rt.decode_field(o, path, "body", Leanto::Rt.list_codec(stmt_codec)),
+            result: Leanto::Rt.decode_field(o, path, "result", expr_codec),
+          )
+          end
+        end
+      )
+    end
+
+    # JSON codec of `Stmt` (Lean `Fixtures.Trees.Stmt`, docs/design.md §3.5).
+    def stmt_codec
+      @stmt_codec ||= Leanto::Rt::Codec.new(
+        lambda do |v|
+          case v
+          when Stmt::Assign then {
+            "tag" => "assign",
+            "x" => v.x,
+            "e" => expr_codec.encode_value(v.e),
+          }
+          when Stmt::IfPos then {
+            "tag" => "ifPos",
+            "cond" => expr_codec.encode_value(v.cond),
+            "thenS" => Leanto::Rt.list_codec(stmt_codec).encode_value(v.then_s),
+            "elseS" => Leanto::Rt.list_codec(stmt_codec).encode_value(v.else_s),
+          }
+          else { "tag" => "skip" }
+          end
+        end,
+        lambda do |j, path|
+          o = Leanto::Rt.decode_object(j, path, "a Stmt (an object with a \"tag\")")
+          case Leanto::Rt.decode_tag(o, path, "Stmt", ["assign", "ifPos", "skip"])
+          when "assign" then Stmt::Assign.new(
+            x: Leanto::Rt.decode_field(o, path, "x", Leanto::Rt.string_codec),
+            e: Leanto::Rt.decode_field(o, path, "e", expr_codec),
+          )
+          when "ifPos" then Stmt::IfPos.new(
+            cond: Leanto::Rt.decode_field(o, path, "cond", expr_codec),
+            then_s: Leanto::Rt.decode_field(o, path, "thenS", Leanto::Rt.list_codec(stmt_codec)),
+            else_s: Leanto::Rt.decode_field(o, path, "elseS", Leanto::Rt.list_codec(stmt_codec)),
+          )
+          else Stmt::Skip.new
+          end
+        end
+      )
+    end
+
+    # JSON codec of `Even` (Lean `Fixtures.Trees.Even`, docs/design.md §3.5).
+    def even_codec
+      @even_codec ||= Leanto::Rt::Codec.new(
+        lambda do |v|
+          case v
+          when Even::Zero then { "tag" => "zero" }
+          else { "tag" => "succ", "o" => odd_codec.encode_value(v.o) }
+          end
+        end,
+        lambda do |j, path|
+          o = Leanto::Rt.decode_object(j, path, "a Even (an object with a \"tag\")")
+          case Leanto::Rt.decode_tag(o, path, "Even", ["zero", "succ"])
+          when "zero" then Even::Zero.new
+          else Even::Succ.new(o: Leanto::Rt.decode_field(o, path, "o", odd_codec))
+          end
+        end
+      )
+    end
+
+    # JSON codec of `Odd` (Lean `Fixtures.Trees.Odd`, docs/design.md §3.5).
+    def odd_codec
+      @odd_codec ||= Leanto::Rt::Codec.new(
+        lambda do |v|
+          {
+            "tag" => "succ",
+            "e" => even_codec.encode_value(v.e),
+            "alt" => Leanto::Rt.option_codec(even_codec).encode_value(v.alt),
+          }
+        end,
+        lambda do |j, path|
+          o = Leanto::Rt.decode_object(j, path, "a Odd (an object with a \"tag\")")
+          Leanto::Rt.decode_tag(o, path, "Odd", ["succ"])
+          Odd::Succ.new(
+            e: Leanto::Rt.decode_field(o, path, "e", even_codec),
+            alt: Leanto::Rt.decode_field(o, path, "alt", Leanto::Rt.option_codec(even_codec)),
+          )
+        end
+      )
+    end
+
+    # JSON codec of `Chain` (Lean `Fixtures.Trees.Chain`, docs/design.md §3.5).
+    def chain_codec
+      @chain_codec ||= Leanto::Rt::Codec.new(
+        lambda do |v|
+          {
+            "tag" => "link",
+            "n" => Leanto::Rt.nat_codec.encode_value(v.n),
+            "next" => Leanto::Rt.option_codec(chain_codec).encode_value(v.next_),
+          }
+        end,
+        lambda do |j, path|
+          o = Leanto::Rt.decode_object(j, path, "a Chain (an object with a \"tag\")")
+          Leanto::Rt.decode_tag(o, path, "Chain", ["link"])
+          Chain::Link.new(
+            n: Leanto::Rt.decode_field(o, path, "n", Leanto::Rt.nat_codec),
+            next_: Leanto::Rt.decode_field(o, path, "next", Leanto::Rt.option_codec(chain_codec)),
+          )
+        end
+      )
+    end
   end
 end

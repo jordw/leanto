@@ -61,3 +61,20 @@ def assoc_map_find_[K, V](inst: BEq[K], m: AssocMap[K, V], k: K) -> V | None:
 def assoc_test(k: str) -> int | None:
     """Lean: `Fixtures.Finite.assocTest` (Fixtures/Finite.lean:36)."""
     return assoc_map_find_(BEq(beq=lambda a, b: a == b), AssocMap(pairs=rt.list_cons(("a", 1), rt.list_cons(("b", 2), ()))), k)
+
+
+def assoc_map_codec[K, V](c_k: rt.Codec[K], c_v: rt.Codec[V]) -> rt.Codec[AssocMap[K, V]]:
+    """JSON codec of `AssocMap` (Lean `Fixtures.Finite.AssocMap`, docs/design.md §3.5)."""
+
+    def encode(v: AssocMap[K, V]) -> rt.Json:
+        return {
+            "pairs": rt.list_codec(rt.prod_codec(c_k, c_v)).encode_value(v.pairs),
+        }
+
+    def decode(j: object, path: str) -> AssocMap[K, V]:
+        o = rt.decode_object(j, path, "a AssocMap (an object)")
+        return AssocMap(
+            pairs=rt.decode_field(o, path, "pairs", rt.list_codec(rt.prod_codec(c_k, c_v))),
+        )
+
+    return rt.Codec(encode, decode)

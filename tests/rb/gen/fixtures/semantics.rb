@@ -617,5 +617,34 @@ module Fixtures
     def pickers(xs, y)
       apply_all(pickers_of(xs, []), y)
     end
+
+    # JSON codec of `Pt` (Lean `Fixtures.Semantics.Pt`, docs/design.md §3.5).
+    def pt_codec
+      @pt_codec ||= Leanto::Rt::Codec.new(
+        lambda do |v|
+          {
+            "x" => Leanto::Rt.int_codec.encode_value(v.x),
+            "y" => Leanto::Rt.nat_codec.encode_value(v.y),
+          }
+        end,
+        lambda do |j, path|
+          o = Leanto::Rt.decode_object(j, path, "a Pt (an object)")
+          Pt.new(
+            x: Leanto::Rt.decode_field(o, path, "x", Leanto::Rt.int_codec),
+            y: Leanto::Rt.decode_field(o, path, "y", Leanto::Rt.nat_codec),
+          )
+        end
+      )
+    end
+
+    # JSON codec of `Suit` (Lean `Fixtures.Semantics.Suit`, docs/design.md §3.5).
+    def suit_codec
+      @suit_codec ||= Leanto::Rt.enum_codec("Suit", { "hearts" => :hearts, "spades" => :spades }.freeze)
+    end
+
+    # JSON codec of `Color` (Lean `Fixtures.Semantics.Color`, docs/design.md §3.5).
+    def color_codec
+      @color_codec ||= Leanto::Rt.enum_codec("Color", { "red" => :red, "green" => :green, "blue" => :blue }.freeze)
+    end
   end
 end

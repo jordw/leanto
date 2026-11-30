@@ -76,3 +76,24 @@ def i53_ops(a: int, b: int) -> str:
         y3 = "false"
     x79 = 1
     return "add=" + int_repr(rt.add_i53(a, b)) + " sub=" + int_repr(rt.sub_i53(a, b)) + " mul=" + int_repr(rt.mul_i53(a, b)) + " div=" + int_repr(rt.div_i53(a, b)) + " mod=" + int_repr(rt.mod_i53(a, b)) + " " + ("neg=" + int_repr((-a)) + " min=" + int_repr(min(a, b)) + " max=" + int_repr(max(a, b)) + " lt=" + y + " le=" + y2 + " ") + ("eq=" + y3 + " toNat53=" + str(max(a, 0)) + " succ=" + int_repr(rt.add_i53(a, x79)) + " pred=" + int_repr(rt.sub_i53(a, x79)))
+
+
+def _lease_codec() -> rt.Codec[Lease]:
+    def encode(v: Lease) -> rt.Json:
+        return {
+            "leaseFrom": rt.i53_codec.encode_value(v.lease_from),
+            "leaseMs": rt.n53_codec.encode_value(v.lease_ms),
+        }
+
+    def decode(j: object, path: str) -> Lease:
+        o = rt.decode_object(j, path, "a Lease (an object)")
+        return Lease(
+            lease_from=rt.decode_field(o, path, "leaseFrom", rt.i53_codec),
+            lease_ms=rt.decode_field(o, path, "leaseMs", rt.n53_codec),
+        )
+
+    return rt.Codec(encode, decode)
+
+
+lease_codec: rt.Codec[Lease] = _lease_codec()
+"""JSON codec of `Lease` (Lean `Fixtures.Bounded.Lease`, docs/design.md §3.5)."""

@@ -20,9 +20,11 @@ import (
 	"leanto.gen/fixtures/bounded"
 	"leanto.gen/fixtures/classes"
 	"leanto.gen/fixtures/lib"
+	"leanto.gen/fixtures/nestedoption"
 	"leanto.gen/fixtures/regress"
 	"leanto.gen/fixtures/semantics"
 	"leanto.gen/fixtures/spike"
+	"leanto.gen/fixtures/trees"
 	"leanto.gen/init/data/ord/basic"
 	"leanto.gen/rt"
 )
@@ -164,6 +166,22 @@ func kase(kind string, args []string) check {
 		return c(rt.SetCodec(rt.StringCodec()), setOf([]string{"z", "é", "𝄞", "", "a"}))
 	case "builtin.unit":
 		return c(rt.UnitCodec(), rt.Unit{})
+	case "builtin.nestedOptions":
+		return c(rt.ListCodec(rt.OptionCodec(rt.OptionCodec(rt.NatCodec()))), []rt.Option[rt.Option[rt.Nat]]{
+			rt.None[rt.Option[rt.Nat]](), rt.Some(rt.None[rt.Nat]()), rt.Some(rt.Some(n(0)))})
+	case "builtin.optionMap":
+		return c(rt.MapCodec(rt.StringCodec(), rt.OptionCodec(rt.NatCodec())), rt.MapOf(map[string]rt.Option[rt.Nat]{
+			"a": rt.None[rt.Nat](), "b": rt.Some(n(2))}))
+	case "nested.slots":
+		return c(nestedoption.SlotsCodec(), nestedoption.MkSlots(nestedoption.ParseNested(args[0]), args[1] == "t"))
+	case "trees.full":
+		return c(trees.TreeCodec(), trees.TreeFull(natOf(args[0]), natOf(args[1]), "n"))
+	case "trees.path":
+		return c(trees.TreeCodec(), trees.TreePath(natOf(args[0])))
+	case "trees.value":
+		return c(trees.ValueCodec(), trees.ValueSample(natOf(args[0])))
+	case "trees.expr":
+		return c(trees.ExprCodec(), trees.ExprChain(natOf(args[0])))
 	}
 	return nil
 }
@@ -185,7 +203,7 @@ func TestCodecsAgreeWithLeansEncodingOnEveryVector(t *testing.T) {
 		chk(t, v.JSON, v.Kind+" "+strings.Join(v.Args, " "))
 	}
 	// the TypeScript test's kinds: every one has vectors
-	eq(t, len(seen), 33, "kinds seen")
+	eq(t, len(seen), 40, "kinds seen")
 }
 
 // random is a small seeded generator (the TypeScript and Rust tests').

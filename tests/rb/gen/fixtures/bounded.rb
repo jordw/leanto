@@ -73,5 +73,24 @@ module Fixtures
       x79 = 1
       "add=" + Init::Data::Int::Repr.int_repr(Leanto::Rt.add_i53(a, b)) + " sub=" + Init::Data::Int::Repr.int_repr(Leanto::Rt.sub_i53(a, b)) + " mul=" + Init::Data::Int::Repr.int_repr(Leanto::Rt.mul_i53(a, b)) + " div=" + Init::Data::Int::Repr.int_repr(Leanto::Rt.div_i53(a, b)) + " mod=" + Init::Data::Int::Repr.int_repr(Leanto::Rt.mod_i53(a, b)) + " " + ("neg=" + Init::Data::Int::Repr.int_repr((-a)) + " min=" + Init::Data::Int::Repr.int_repr([a, b].min) + " max=" + Init::Data::Int::Repr.int_repr([a, b].max) + " lt=" + y + " le=" + y2 + " ") + ("eq=" + y3 + " toNat53=" + [a, 0].max.to_s + " succ=" + Init::Data::Int::Repr.int_repr(Leanto::Rt.add_i53(a, x79)) + " pred=" + Init::Data::Int::Repr.int_repr(Leanto::Rt.sub_i53(a, x79)))
     end
+
+    # JSON codec of `Lease` (Lean `Fixtures.Bounded.Lease`, docs/design.md §3.5).
+    def lease_codec
+      @lease_codec ||= Leanto::Rt::Codec.new(
+        lambda do |v|
+          {
+            "leaseFrom" => Leanto::Rt.i53_codec.encode_value(v.lease_from),
+            "leaseMs" => Leanto::Rt.n53_codec.encode_value(v.lease_ms),
+          }
+        end,
+        lambda do |j, path|
+          o = Leanto::Rt.decode_object(j, path, "a Lease (an object)")
+          Lease.new(
+            lease_from: Leanto::Rt.decode_field(o, path, "leaseFrom", Leanto::Rt.i53_codec),
+            lease_ms: Leanto::Rt.decode_field(o, path, "leaseMs", Leanto::Rt.n53_codec),
+          )
+        end
+      )
+    end
   end
 end

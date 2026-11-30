@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from .. import leanto_rt as rt
+
 
 @dataclass(frozen=True, slots=True)
 class Tagged:
@@ -39,3 +41,47 @@ def left_or(e: Either[int], d: int) -> int:
 def retag(t: Tagged) -> Tagged:
     """Lean: `Fixtures.UnusedParam.retag` (Fixtures/UnusedParam.lean:16)."""
     return Tagged(n=t.n)
+
+
+def _tagged_codec() -> rt.Codec[Tagged]:
+    def encode(v: Tagged) -> rt.Json:
+        return {
+            "n": rt.nat_codec.encode_value(v.n),
+        }
+
+    def decode(j: object, path: str) -> Tagged:
+        o = rt.decode_object(j, path, "a Tagged (an object)")
+        return Tagged(
+            n=rt.decode_field(o, path, "n", rt.nat_codec),
+        )
+
+    return rt.Codec(encode, decode)
+
+
+tagged_codec: rt.Codec[Tagged] = _tagged_codec()
+"""JSON codec of `Tagged` (Lean `Fixtures.UnusedParam.Tagged`, docs/design.md §3.5)."""
+
+
+def either_codec[A](c_a: rt.Codec[A]) -> rt.Codec[Either[A]]:
+    """JSON codec of `Either` (Lean `Fixtures.UnusedParam.Either`, docs/design.md §3.5)."""
+
+    def encode(v: Either[A]) -> rt.Json:
+        if isinstance(v, Left):
+            return {
+                "tag": "left",
+                "a": c_a.encode_value(v.a),
+            }
+        return {
+            "tag": "none",
+        }
+
+    def decode(j: object, path: str) -> Either[A]:
+        o = rt.decode_object(j, path, "a Either (an object with a \"tag\")")
+        tag = rt.decode_tag(o, path, "Either", ("left", "none"))
+        if tag == "left":
+            return Left(
+                a=rt.decode_field(o, path, "a", c_a),
+            )
+        return None_()
+
+    return rt.Codec(encode, decode)

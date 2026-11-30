@@ -226,5 +226,26 @@ module Billing
         end
       end
     end
+
+    # JSON codec of `Date` (Lean `Billing.Date`, docs/design.md §3.5).
+    def date_codec
+      @date_codec ||= Leanto::Rt::Codec.new(
+        lambda do |v|
+          {
+            "year" => Leanto::Rt.nat_codec.encode_value(v.year),
+            "month" => Leanto::Rt.nat_codec.encode_value(v.month),
+            "day" => Leanto::Rt.nat_codec.encode_value(v.day),
+          }
+        end,
+        lambda do |j, path|
+          o = Leanto::Rt.decode_object(j, path, "a Date (an object)")
+          Date.new(
+            year: Leanto::Rt.decode_field(o, path, "year", Leanto::Rt.nat_codec),
+            month: Leanto::Rt.decode_field(o, path, "month", Leanto::Rt.nat_codec),
+            day: Leanto::Rt.decode_field(o, path, "day", Leanto::Rt.nat_codec),
+          )
+        end
+      )
+    end
   end
 end

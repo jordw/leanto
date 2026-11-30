@@ -107,5 +107,10 @@ module Billing
       end
       y3 + y + group_digits(Leanto::Rt.nat_div(n, 100).to_s) + "." + y2
     end
+
+    # JSON codec of `Currency` (Lean `Billing.Currency`, docs/design.md §3.5).
+    def currency_codec
+      @currency_codec ||= Leanto::Rt.enum_codec("Currency", { "usd" => :usd, "eur" => :eur, "gbp" => :gbp }.freeze)
+    end
   end
 end

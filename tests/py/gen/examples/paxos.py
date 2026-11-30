@@ -527,3 +527,285 @@ def cluster_agrees(c: Cluster) -> bool:
 def simulate(cfg: Config, seed: int, steps: int) -> Cluster:
     """Lean: `Examples.Paxos.simulate` (Examples/Paxos.lean:236)."""
     return cluster_run(cfg, cluster_init(cfg, seed), steps)
+
+
+def _ballot_codec() -> rt.Codec[Ballot]:
+    def encode(v: Ballot) -> rt.Json:
+        return {
+            "round": rt.nat_codec.encode_value(v.round),
+            "node": rt.nat_codec.encode_value(v.node),
+        }
+
+    def decode(j: object, path: str) -> Ballot:
+        o = rt.decode_object(j, path, "a Ballot (an object)")
+        return Ballot(
+            round=rt.decode_field(o, path, "round", rt.nat_codec),
+            node=rt.decode_field(o, path, "node", rt.nat_codec),
+        )
+
+    return rt.Codec(encode, decode)
+
+
+ballot_codec: rt.Codec[Ballot] = _ballot_codec()
+"""JSON codec of `Ballot` (Lean `Examples.Paxos.Ballot`, docs/design.md §3.5)."""
+
+
+def _msg_codec() -> rt.Codec[Msg]:
+    def encode(v: Msg) -> rt.Json:
+        if isinstance(v, Prepare):
+            return {
+                "tag": "prepare",
+                "b": ballot_codec.encode_value(v.b),
+            }
+        if isinstance(v, Promise):
+            return {
+                "tag": "promise",
+                "b": ballot_codec.encode_value(v.b),
+                "accepted": rt.option_codec(rt.prod_codec(ballot_codec, rt.string_codec)).encode_value(v.accepted),
+            }
+        if isinstance(v, Nack):
+            return {
+                "tag": "nack",
+                "b": ballot_codec.encode_value(v.b),
+                "promised": ballot_codec.encode_value(v.promised),
+            }
+        if isinstance(v, Accept):
+            return {
+                "tag": "accept",
+                "b": ballot_codec.encode_value(v.b),
+                "v": v.v,
+            }
+        if isinstance(v, Accepted):
+            return {
+                "tag": "accepted",
+                "b": ballot_codec.encode_value(v.b),
+            }
+        return {
+            "tag": "decided",
+            "v": v.v,
+        }
+
+    def decode(j: object, path: str) -> Msg:
+        o = rt.decode_object(j, path, "a Msg (an object with a \"tag\")")
+        tag = rt.decode_tag(o, path, "Msg", ("prepare", "promise", "nack", "accept", "accepted", "decided"))
+        if tag == "prepare":
+            return Prepare(
+                b=rt.decode_field(o, path, "b", ballot_codec),
+            )
+        if tag == "promise":
+            return Promise(
+                b=rt.decode_field(o, path, "b", ballot_codec),
+                accepted=rt.decode_field(o, path, "accepted", rt.option_codec(rt.prod_codec(ballot_codec, rt.string_codec))),
+            )
+        if tag == "nack":
+            return Nack(
+                b=rt.decode_field(o, path, "b", ballot_codec),
+                promised=rt.decode_field(o, path, "promised", ballot_codec),
+            )
+        if tag == "accept":
+            return Accept(
+                b=rt.decode_field(o, path, "b", ballot_codec),
+                v=rt.decode_field(o, path, "v", rt.string_codec),
+            )
+        if tag == "accepted":
+            return Accepted(
+                b=rt.decode_field(o, path, "b", ballot_codec),
+            )
+        return Decided(
+            v=rt.decode_field(o, path, "v", rt.string_codec),
+        )
+
+    return rt.Codec(encode, decode)
+
+
+msg_codec: rt.Codec[Msg] = _msg_codec()
+"""JSON codec of `Msg` (Lean `Examples.Paxos.Msg`, docs/design.md §3.5)."""
+
+
+def _packet_codec() -> rt.Codec[Packet]:
+    def encode(v: Packet) -> rt.Json:
+        return {
+            "src": rt.nat_codec.encode_value(v.src),
+            "dst": rt.nat_codec.encode_value(v.dst),
+            "msg": msg_codec.encode_value(v.msg),
+        }
+
+    def decode(j: object, path: str) -> Packet:
+        o = rt.decode_object(j, path, "a Packet (an object)")
+        return Packet(
+            src=rt.decode_field(o, path, "src", rt.nat_codec),
+            dst=rt.decode_field(o, path, "dst", rt.nat_codec),
+            msg=rt.decode_field(o, path, "msg", msg_codec),
+        )
+
+    return rt.Codec(encode, decode)
+
+
+packet_codec: rt.Codec[Packet] = _packet_codec()
+"""JSON codec of `Packet` (Lean `Examples.Paxos.Packet`, docs/design.md §3.5)."""
+
+
+def _phase_codec() -> rt.Codec[Phase]:
+    def encode(v: Phase) -> rt.Json:
+        if isinstance(v, Idle):
+            return {
+                "tag": "idle",
+            }
+        if isinstance(v, Preparing):
+            return {
+                "tag": "preparing",
+            }
+        if isinstance(v, Accepting):
+            return {
+                "tag": "accepting",
+                "v": v.v,
+            }
+        return {
+            "tag": "done",
+        }
+
+    def decode(j: object, path: str) -> Phase:
+        o = rt.decode_object(j, path, "a Phase (an object with a \"tag\")")
+        tag = rt.decode_tag(o, path, "Phase", ("idle", "preparing", "accepting", "done"))
+        if tag == "idle":
+            return Idle()
+        if tag == "preparing":
+            return Preparing()
+        if tag == "accepting":
+            return Accepting(
+                v=rt.decode_field(o, path, "v", rt.string_codec),
+            )
+        return Done()
+
+    return rt.Codec(encode, decode)
+
+
+phase_codec: rt.Codec[Phase] = _phase_codec()
+"""JSON codec of `Phase` (Lean `Examples.Paxos.Phase`, docs/design.md §3.5)."""
+
+
+def _node_codec() -> rt.Codec[Node]:
+    def encode(v: Node) -> rt.Json:
+        return {
+            "id": rt.nat_codec.encode_value(v.id),
+            "peers": rt.list_codec(rt.nat_codec).encode_value(v.peers),
+            "promised": rt.option_codec(ballot_codec).encode_value(v.promised),
+            "accepted": rt.option_codec(rt.prod_codec(ballot_codec, rt.string_codec)).encode_value(v.accepted),
+            "ballot": ballot_codec.encode_value(v.ballot),
+            "proposal": rt.option_codec(rt.string_codec).encode_value(v.proposal),
+            "phase": phase_codec.encode_value(v.phase),
+            "promises": rt.list_codec(rt.prod_codec(rt.nat_codec, rt.option_codec(rt.prod_codec(ballot_codec, rt.string_codec)))).encode_value(v.promises),
+            "acks": rt.list_codec(rt.nat_codec).encode_value(v.acks),
+            "maxRound": rt.nat_codec.encode_value(v.max_round),
+            "chosen": rt.option_codec(rt.string_codec).encode_value(v.chosen),
+        }
+
+    def decode(j: object, path: str) -> Node:
+        o = rt.decode_object(j, path, "a Node (an object)")
+        return Node(
+            id=rt.decode_field(o, path, "id", rt.nat_codec),
+            peers=rt.decode_field(o, path, "peers", rt.list_codec(rt.nat_codec)),
+            promised=rt.decode_field(o, path, "promised", rt.option_codec(ballot_codec)),
+            accepted=rt.decode_field(o, path, "accepted", rt.option_codec(rt.prod_codec(ballot_codec, rt.string_codec))),
+            ballot=rt.decode_field(o, path, "ballot", ballot_codec),
+            proposal=rt.decode_field(o, path, "proposal", rt.option_codec(rt.string_codec)),
+            phase=rt.decode_field(o, path, "phase", phase_codec),
+            promises=rt.decode_field(o, path, "promises", rt.list_codec(rt.prod_codec(rt.nat_codec, rt.option_codec(rt.prod_codec(ballot_codec, rt.string_codec))))),
+            acks=rt.decode_field(o, path, "acks", rt.list_codec(rt.nat_codec)),
+            max_round=rt.decode_field(o, path, "maxRound", rt.nat_codec),
+            chosen=rt.decode_field(o, path, "chosen", rt.option_codec(rt.string_codec)),
+        )
+
+    return rt.Codec(encode, decode)
+
+
+node_codec: rt.Codec[Node] = _node_codec()
+"""JSON codec of `Node` (Lean `Examples.Paxos.Node`, docs/design.md §3.5)."""
+
+
+def _event_codec() -> rt.Codec[Event]:
+    def encode(v: Event) -> rt.Json:
+        if isinstance(v, Propose):
+            return {
+                "tag": "propose",
+                "v": v.v,
+            }
+        if isinstance(v, Timeout):
+            return {
+                "tag": "timeout",
+            }
+        return {
+            "tag": "recv",
+            "p": packet_codec.encode_value(v.p),
+        }
+
+    def decode(j: object, path: str) -> Event:
+        o = rt.decode_object(j, path, "a Event (an object with a \"tag\")")
+        tag = rt.decode_tag(o, path, "Event", ("propose", "timeout", "recv"))
+        if tag == "propose":
+            return Propose(
+                v=rt.decode_field(o, path, "v", rt.string_codec),
+            )
+        if tag == "timeout":
+            return Timeout()
+        return Recv(
+            p=rt.decode_field(o, path, "p", packet_codec),
+        )
+
+    return rt.Codec(encode, decode)
+
+
+event_codec: rt.Codec[Event] = _event_codec()
+"""JSON codec of `Event` (Lean `Examples.Paxos.Event`, docs/design.md §3.5)."""
+
+
+def _cluster_codec() -> rt.Codec[Cluster]:
+    def encode(v: Cluster) -> rt.Json:
+        return {
+            "nodes": rt.list_codec(node_codec).encode_value(v.nodes),
+            "inflight": rt.list_codec(packet_codec).encode_value(v.inflight),
+            "seed": rt.uint_codec(64).encode_value(v.seed),
+            "steps": rt.nat_codec.encode_value(v.steps),
+            "delivered": rt.nat_codec.encode_value(v.delivered),
+            "dropped": rt.nat_codec.encode_value(v.dropped),
+        }
+
+    def decode(j: object, path: str) -> Cluster:
+        o = rt.decode_object(j, path, "a Cluster (an object)")
+        return Cluster(
+            nodes=rt.decode_field(o, path, "nodes", rt.list_codec(node_codec)),
+            inflight=rt.decode_field(o, path, "inflight", rt.list_codec(packet_codec)),
+            seed=rt.decode_field(o, path, "seed", rt.uint_codec(64)),
+            steps=rt.decode_field(o, path, "steps", rt.nat_codec),
+            delivered=rt.decode_field(o, path, "delivered", rt.nat_codec),
+            dropped=rt.decode_field(o, path, "dropped", rt.nat_codec),
+        )
+
+    return rt.Codec(encode, decode)
+
+
+cluster_codec: rt.Codec[Cluster] = _cluster_codec()
+"""JSON codec of `Cluster` (Lean `Examples.Paxos.Cluster`, docs/design.md §3.5)."""
+
+
+def _config_codec() -> rt.Codec[Config]:
+    def encode(v: Config) -> rt.Json:
+        return {
+            "size": rt.nat_codec.encode_value(v.size),
+            "dropPct": rt.nat_codec.encode_value(v.drop_pct),
+            "timeoutPct": rt.nat_codec.encode_value(v.timeout_pct),
+        }
+
+    def decode(j: object, path: str) -> Config:
+        o = rt.decode_object(j, path, "a Config (an object)")
+        return Config(
+            size=rt.decode_field(o, path, "size", rt.nat_codec),
+            drop_pct=rt.decode_field(o, path, "dropPct", rt.nat_codec),
+            timeout_pct=rt.decode_field(o, path, "timeoutPct", rt.nat_codec),
+        )
+
+    return rt.Codec(encode, decode)
+
+
+config_codec: rt.Codec[Config] = _config_codec()
+"""JSON codec of `Config` (Lean `Examples.Paxos.Config`, docs/design.md §3.5)."""

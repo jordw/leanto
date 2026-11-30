@@ -88,3 +88,22 @@ def totals(items: tuple[int, ...]) -> tuple[int, tuple[int, ...]]:
     """Lean: `Fixtures.Classes.totals` (Fixtures/Classes.lean:34)."""
     ys = tuple(double(n) for n in items)
     return (sum(ys), rt.list_cons(0, ys))
+
+
+def _money_codec() -> rt.Codec[Money]:
+    def encode(v: Money) -> rt.Json:
+        return {
+            "cents": rt.nat_codec.encode_value(v.cents),
+        }
+
+    def decode(j: object, path: str) -> Money:
+        o = rt.decode_object(j, path, "a Money (an object)")
+        return Money(
+            cents=rt.decode_field(o, path, "cents", rt.nat_codec),
+        )
+
+    return rt.Codec(encode, decode)
+
+
+money_codec: rt.Codec[Money] = _money_codec()
+"""JSON codec of `Money` (Lean `Fixtures.Classes.Money`, docs/design.md §3.5)."""

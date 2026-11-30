@@ -311,3 +311,26 @@ def run_nested(w: str, arg: str) -> str:
                     return "bad arg"
     else:
         return "unknown"
+
+
+def _slots_codec() -> rt.Codec[Slots]:
+    def encode(v: Slots) -> rt.Json:
+        return {
+            "nested": rt.boxed_option_codec(rt.option_codec(rt.nat_codec)).encode_value(v.nested),
+            "unit": rt.boxed_option_codec(rt.unit_codec).encode_value(v.unit),
+            "values": rt.list_codec(rt.boxed_option_codec(rt.option_codec(rt.string_codec))).encode_value(v.values),
+        }
+
+    def decode(j: object, path: str) -> Slots:
+        o = rt.decode_object(j, path, "a Slots (an object)")
+        return Slots(
+            nested=rt.decode_field(o, path, "nested", rt.boxed_option_codec(rt.option_codec(rt.nat_codec))),
+            unit=rt.decode_field(o, path, "unit", rt.boxed_option_codec(rt.unit_codec)),
+            values=rt.decode_field(o, path, "values", rt.list_codec(rt.boxed_option_codec(rt.option_codec(rt.string_codec)))),
+        )
+
+    return rt.Codec(encode, decode)
+
+
+slots_codec: rt.Codec[Slots] = _slots_codec()
+"""JSON codec of `Slots` (Lean `Fixtures.NestedOption.Slots`, docs/design.md §3.5)."""

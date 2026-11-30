@@ -5,6 +5,9 @@
 # Only the operations whose Ruby behaviour differs from Lean's live here
 # (docs/design.md §3.4); everything else prints as a native operator or method.
 # Ruby's Integer is arbitrary precision, like Lean's Nat and Int.
+
+require "json"
+
 module Leanto
   module Rt
     # Lean's `Except ε α`.
@@ -287,5 +290,337 @@ module Leanto
 
     # Code that Lean proved unreachable.
     def unreachable = raise("leanto: unreachable code was reached")
+
+    # JSON codecs (docs/design.md §3.5): the codecs of the builtin types and
+    # the helpers of the generated ones. `Codec#encode` writes what Lean's
+    # `Leanto.encodeJson` (and `JSON.stringify`) writes, character for
+    # character; decoders validate, and their errors are the TypeScript
+    # decoders', word for word.
+
+    # Malformed JSON given to a decoder. `message` is `"<path>: <reason>"`.
+    class DecodeError < StandardError
+      # JSON path of the malformed value, `$` being the whole document.
+      attr_reader :path, :reason
+
+      def initialize(path, reason)
+        super("#{path}: #{reason}")
+        @path = path
+        @reason = reason
+      end
+    end
+
+    # Encodes values as JSON and decodes them back, validating.
+    class Codec
+      # Whether the encoding can be `null` (`Unit`, `Option`).
+      attr_reader :nullable
+
+      def initialize(enc, dec, nullable: false)
+        @enc = enc
+        @dec = dec
+        @nullable = nullable
+        freeze
+      end
+
+      # `v` as JSON text.
+      # no nesting limit (`JSON`'s default is 100): a deep tree is valid data
+      def encode(v) = JSON.generate(@enc.(v), max_nesting: false)
+
+      # `v` as JSON data (Hash, Array, String, …; for `JSON.generate` along
+      # with other data).
+      def encode_value(v) = @enc.(v)
+
+      # A value from JSON text. Raises `DecodeError` naming the JSON path
+      # (`$.items[2].qty`) of the first malformed value.
+      def decode(text) = @dec.(Rt.parse_json(text), "$")
+
+      # A value from parsed JSON (`JSON.parse`), `path` being where `j` is.
+      def decode_value(j, path = "$") = @dec.(j, path)
+    end
+
+    # JSON text, parsed (deeply frozen).
+    def parse_json(text)
+      JSON.parse(text, freeze: true, max_nesting: false)
+    rescue JSON::ParserError => e
+      raise DecodeError.new("$", "not JSON: #{e.message}")
+    end
+
+    JSON_ESCAPES = { '"' => '\\"', "\\" => "\\\\", "\n" => "\\n", "\r" => "\\r", "\t" => "\\t",
+                     "\b" => "\\b", "\f" => "\\f" }.freeze
+
+    # `s` as `JSON.stringify` writes it, cut after `max` UTF-16 units with an
+    # ellipsis (a pair cut in half leaves its first surrogate, escaped).
+    def js_string(s, max = nil)
+      out = +'"'
+      units = 0
+      s.scrub.each_char do |ch|
+        cp = ch.ord
+        w = cp > 0xffff ? 2 : 1
+        if max && units + w > max
+          out << format("\\u%04x", 0xd800 + ((cp - 0x10000) >> 10)) if units < max
+          out << "…"
+          break
+        end
+        units += w
+        out << (JSON_ESCAPES[ch] || (cp < 0x20 ? format("\\u%04x", cp) : ch))
+      end
+      out << '"'
+    end
+
+    def utf16_length(s) = s.scrub.each_char.sum { |c| c.ord > 0xffff ? 2 : 1 }
+
+    # `x` as JavaScript's `String(x)` writes it.
+    def js_number(x)
+      return "NaN" if x.is_a?(Float) && x.nan?
+      return (x.positive? ? "Infinity" : "-Infinity") if x.abs > Float::MAX
+      return "0" if x.zero?
+
+      sign = x.negative? ? "-" : ""
+      # the shortest digits that round-trip (as in JS), and the decimal
+      # point after `n` of them
+      mant, exp = x.to_f.abs.to_s.split("e")
+      whole, frac = mant.split(".")
+      all = whole + frac.to_s
+      digits = all.sub(/\A0+/, "")
+      n = whole.length - (all.length - digits.length) + exp.to_i
+      digits = digits.sub(/0+\z/, "")
+      k = digits.length
+      if k <= n && n <= 21
+        sign + digits + ("0" * (n - k))
+      elsif n.positive? && n <= 21
+        "#{sign}#{digits[0, n]}.#{digits[n..]}"
+      elsif n > -6 && n <= 0
+        "#{sign}0.#{'0' * -n}#{digits}"
+      else
+        e = n - 1
+        "#{sign}#{digits[0]}#{k > 1 ? ".#{digits[1..]}" : ''}e#{e.positive? ? '+' : '-'}#{e.abs}"
+      end
+    end
+
+    MISSING = Object.new.freeze
+
+    def describe(j)
+      case j
+      when MISSING then "nothing"
+      when Array then "an array"
+      when nil then "null"
+      when String then "the string #{js_string(j, utf16_length(j) > 40 ? 40 : nil)}"
+      when Hash then "an object"
+      when true, false then "the boolean #{j}"
+      when Integer, Float then "the number #{js_number(j)}"
+      else "a Ruby #{j.class}"
+      end
+    end
+
+    def fail_decode(path, expected, j) = raise(DecodeError.new(path, "expected #{expected}, got #{describe(j)}"))
+
+    # `path` extended by an object key.
+    def key_path(path, key) = key.match?(/\A[A-Za-z_$][A-Za-z0-9_$]*\z/) ? "#{path}.#{key}" : "#{path}[#{js_string(key)}]"
+
+    def decode_big(j, path, what, signed)
+      re = signed ? /\A(0|-?[1-9][0-9]*)\z/ : /\A(0|[1-9][0-9]*)\z/
+      fail_decode(path, "#{what} as a string of decimal digits", j) unless j.is_a?(String) && j.match?(re)
+      j.to_i
+    end
+
+    SAFE = (2**53) - 1
+
+    # A JSON number that is a safe integer (`Number.isSafeInteger`).
+    def decode_53(j, path, what, signed)
+      ok = (j.is_a?(Integer) || (j.is_a?(Float) && j.finite? && j == j.floor)) &&
+           j.abs <= SAFE && (signed || j >= 0)
+      fail_decode(path, what, j) unless ok
+      j.to_i
+    end
+
+    ENC_BIG = ->(v) { v.to_s }
+    ID = ->(v) { v }
+
+    # `Nat`: a string of decimal digits, `"0"` or without leading zeros.
+    NAT_CODEC = Codec.new(ENC_BIG, ->(j, path) { decode_big(j, path, "a Nat", false) })
+    # `Int`: a string of decimal digits with an optional `-` (never `"-0"`).
+    INT_CODEC = Codec.new(ENC_BIG, ->(j, path) { decode_big(j, path, "an Int", true) })
+    # `Nat53`: a JSON number.
+    N53_CODEC = Codec.new(ID, ->(j, path) { decode_53(j, path, "a Nat53 (a whole number from 0 to 2^53 - 1)", false) })
+    # `Int53`: a JSON number.
+    I53_CODEC = Codec.new(ID, lambda { |j, path|
+      decode_53(j, path, "an Int53 (a whole number of magnitude below 2^53)", true)
+    })
+    BOOL_CODEC = Codec.new(ID, ->(j, path) { [true, false].include?(j) ? j : fail_decode(path, "a boolean", j) })
+    # Lean strings are Unicode scalar values: a lone surrogate is rejected
+    # (Ruby has none in valid UTF-8; `JSON.parse` rejects an escaped one).
+    STRING_CODEC = Codec.new(ID, lambda { |j, path|
+      fail_decode(path, "a string", j) unless j.is_a?(String)
+      unless j.valid_encoding? && (j.encoding == Encoding::UTF_8 || j.ascii_only?)
+        surrogate = j.b.match?(/\xED[\xA0-\xBF]/n)
+        raise DecodeError.new(path, surrogate ? "a string with a lone surrogate is not a Lean String" : "a string that is not UTF-8 is not a Lean String")
+      end
+      j
+    })
+    # `Char`: a string of exactly one code point (not a surrogate).
+    CHAR_CODEC = Codec.new(ID, lambda { |j, path|
+      ok = j.is_a?(String) && j.valid_encoding? && (j.encoding == Encoding::UTF_8 || j.ascii_only?) && j.length == 1
+      ok ? j : fail_decode(path, "a Char (a string of one code point)", j)
+    })
+    # `Unit`: `null`.
+    UNIT_CODEC = Codec.new(->(_v) {}, ->(j, path) { j.nil? ? nil : fail_decode(path, "null (Unit)", j) }, nullable: true)
+
+    def nat_codec = NAT_CODEC
+    def int_codec = INT_CODEC
+    def n53_codec = N53_CODEC
+    def i53_codec = I53_CODEC
+    def bool_codec = BOOL_CODEC
+    def string_codec = STRING_CODEC
+    def char_codec = CHAR_CODEC
+    def unit_codec = UNIT_CODEC
+
+    UINT_CODECS = [8, 16, 32, 64].to_h do |bits|
+      [bits, Codec.new(ENC_BIG, lambda { |j, path|
+        n = decode_big(j, path, "a UInt#{bits}", false)
+        raise DecodeError.new(path, "#{n} is out of range for UInt#{bits}") if n >> bits != 0
+
+        n
+      })]
+    end.freeze
+
+    # `UInt8`…`UInt64`, `USize`: like `Nat`, below `2^bits`.
+    def uint_codec(bits) = UINT_CODECS.fetch(bits)
+
+    # `List α` / `Array α`: a JSON array.
+    def list_codec(a)
+      Codec.new(
+        ->(v) { v.map { |x| a.encode_value(x) } },
+        lambda { |j, path|
+          fail_decode(path, "an array", j) unless j.is_a?(Array)
+          j.each_with_index.map { |x, i| a.decode_value(x, "#{path}[#{i}]") }.freeze
+        }
+      )
+    end
+
+    # `Option α` for an `α` whose encoding is never `null`: `nil` for `none`,
+    # the value for `some`. A nullable `α` takes `boxed_option_codec`.
+    def option_codec(a)
+      raise ArgumentError, "leanto: option_codec of a nullable codec: use boxed_option_codec" if a.nullable
+
+      Codec.new(
+        ->(v) { v.nil? ? nil : a.encode_value(v) },
+        ->(j, path) { j.nil? ? nil : a.decode_value(j, path) },
+        nullable: true
+      )
+    end
+
+    # `Option α` for an `α` whose encoding can be `null` (`Option (Option α)`,
+    # `Option Unit`), whose values are boxed (`Some`): `null` for `none`,
+    # `{"some": v}` for `some v`.
+    def boxed_option_codec(a)
+      Codec.new(
+        ->(v) { v.nil? ? nil : { "some" => a.encode_value(v.value) } },
+        lambda { |j, path|
+          next nil if j.nil?
+
+          Some.new(decode_field(decode_object(j, path, 'null or {"some": ...}'), path, "some", a))
+        },
+        nullable: true
+      )
+    end
+
+    EXCEPT_SHAPE = '{"ok": ...} or {"error": ...}'
+
+    # `Except ε α`: `{"ok": v}` or `{"error": e}`.
+    def except_codec(e, a)
+      Codec.new(
+        ->(v) { v.is_a?(Ok) ? { "ok" => a.encode_value(v.value) } : { "error" => e.encode_value(v.error) } },
+        lambda { |j, path|
+          o = decode_object(j, path, EXCEPT_SHAPE)
+          if o.key?("ok") then Ok.new(a.decode_value(o["ok"], key_path(path, "ok")))
+          elsif o.key?("error") then Err.new(e.decode_value(o["error"], key_path(path, "error")))
+          else fail_decode(path, EXCEPT_SHAPE, j)
+          end
+        }
+      )
+    end
+
+    # `α × β`: a 2-element array.
+    def prod_codec(a, b)
+      Codec.new(
+        ->(v) { [a.encode_value(v[0]), b.encode_value(v[1])] },
+        lambda { |j, path|
+          fail_decode(path, "a pair (an array of 2 elements)", j) unless j.is_a?(Array) && j.size == 2
+          [a.decode_value(j[0], "#{path}[0]"), b.decode_value(j[1], "#{path}[1]")].freeze
+        }
+      )
+    end
+
+    # `Std.HashMap κ ν`: an array of `[key, value]` pairs, sorted by the JSON
+    # text of the key in code point order (Lean's iteration order is not
+    # reproduced, §3.4). Duplicate keys are rejected.
+    def map_codec(k, v)
+      Codec.new(
+        lambda { |m|
+          m.map { |x, y| [k.encode_value(x), v.encode_value(y)] }.sort_by { |e| JSON.generate(e[0], max_nesting: false) }
+        },
+        lambda { |j, path|
+          fail_decode(path, "an array of [key, value] pairs", j) unless j.is_a?(Array)
+          out = {}
+          j.each_with_index do |e, i|
+            p = "#{path}[#{i}]"
+            fail_decode(p, "a [key, value] pair", e) unless e.is_a?(Array) && e.size == 2
+            out[k.decode_value(e[0], "#{p}[0]")] = v.decode_value(e[1], "#{p}[1]")
+          end
+          raise DecodeError.new(path, "duplicate key in a map") if out.size != j.size
+
+          out.freeze
+        }
+      )
+    end
+
+    # `Std.HashSet α` (a hash to `nil`): an array of the elements, sorted by
+    # their JSON text. Duplicates are rejected.
+    def set_codec(k)
+      Codec.new(
+        ->(m) { m.keys.map { |x| k.encode_value(x) }.sort_by { |e| JSON.generate(e, max_nesting: false) } },
+        lambda { |j, path|
+          fail_decode(path, "an array (a set)", j) unless j.is_a?(Array)
+          out = j.each_with_index.to_h { |x, i| [k.decode_value(x, "#{path}[#{i}]"), nil] }
+          raise DecodeError.new(path, "duplicate element in a set") if out.size != j.size
+
+          out.freeze
+        }
+      )
+    end
+
+    def constructors(type, tags) = "a constructor of #{type} (#{tags.map { |t| js_string(t) }.join(', ')})"
+
+    # An enum-like inductive `type`: its constructor names, as strings, for
+    # the symbols `table` maps them to.
+    def enum_codec(type, table)
+      syms = table.invert.freeze
+      Codec.new(
+        ->(v) { syms.fetch(v) },
+        lambda { |j, path|
+          table.fetch(j) { fail_decode(path, constructors(type, table.keys), j) }
+        }
+      )
+    end
+
+    # Helpers for the generated codecs of structures and unions.
+
+    # `j` as a JSON object.
+    def decode_object(j, path, expected = "an object")
+      j.is_a?(Hash) ? j : fail_decode(path, expected, j)
+    end
+
+    # Field `key` of object `o` (at `path`), decoded; a missing field is an
+    # error. Fields the type does not have are ignored.
+    def decode_field(o, path, key, c)
+      raise DecodeError.new(path, "missing field \"#{key}\"") unless o.key?(key)
+
+      c.decode_value(o[key], key_path(path, key))
+    end
+
+    # The `"tag"` of a union value: one of `tags`.
+    def decode_tag(o, path, type, tags)
+      t = o.fetch("tag", MISSING)
+      tags.include?(t) ? t : fail_decode(key_path(path, "tag"), constructors(type, tags), t)
+    end
   end
 end

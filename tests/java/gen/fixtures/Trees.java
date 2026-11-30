@@ -9,6 +9,8 @@ import java.math.BigInteger;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Function;
+import leanto.rt.Codec;
+import leanto.rt.Codecs;
 import leanto.rt.Pair;
 import leanto.rt.Rt;
 
@@ -19,6 +21,40 @@ public final class Trees {
   /** Lean: `Fixtures.Trees.Tree` */
   public sealed interface Tree {
     record Node(String label, List<Tree> children) implements Tree {}
+
+    /** JSON codec of `Tree` (Lean `Fixtures.Trees.Tree`, docs/design.md §3.5). */
+    public static final Codec<Trees.Tree> CODEC = Codec.of(
+        (v, out) -> {
+          switch (v) {
+            case Trees.Tree.Node c -> {
+              out.append('{');
+              Codecs.key(out, "tag");
+              Codecs.str(out, "node");
+              out.append(',');
+              Codecs.key(out, "label");
+              Codecs.STRING.encodeInto(c.label(), out);
+              out.append(',');
+              Codecs.key(out, "children");
+              Codecs.list(Trees.Tree.CODEC).encodeInto(c.children(), out);
+              out.append('}');
+            }
+          }
+        },
+        (j, path) -> {
+          var o = Codecs.decodeObject(j, path, "a Tree (an object with a \"tag\")");
+          Codecs.decodeTag(o, path, "Tree", "node");
+          return new Trees.Tree.Node(Codecs.decodeField(o, path, "label", Codecs.STRING), Codecs.decodeField(o, path, "children", Codecs.list(Trees.Tree.CODEC)));
+        });
+
+    /** This value as JSON text (docs/design.md §3.5). */
+    default String toJson() {
+      return CODEC.encode(this);
+    }
+
+    /** A value from JSON text; throws `DecodeError` naming the JSON path of the first malformed value. */
+    public static Trees.Tree fromJson(String text) {
+      return CODEC.decode(text);
+    }
   }
 
   /** Lean: `Fixtures.Trees.Value` */
@@ -29,6 +65,85 @@ public final class Trees {
     record Str(String s) implements Value {}
     record Arr(List<Value> xs) implements Value {}
     record Obj(List<Pair<String, Value>> kvs) implements Value {}
+
+    /** JSON codec of `Value` (Lean `Fixtures.Trees.Value`, docs/design.md §3.5). */
+    public static final Codec<Trees.Value> CODEC = Codec.of(
+        (v, out) -> {
+          switch (v) {
+            case Trees.Value.Null c -> {
+              out.append('{');
+              Codecs.key(out, "tag");
+              Codecs.str(out, "null");
+              out.append('}');
+            }
+            case Trees.Value.Bool c -> {
+              out.append('{');
+              Codecs.key(out, "tag");
+              Codecs.str(out, "bool");
+              out.append(',');
+              Codecs.key(out, "b");
+              Codecs.BOOL.encodeInto(c.b(), out);
+              out.append('}');
+            }
+            case Trees.Value.Num c -> {
+              out.append('{');
+              Codecs.key(out, "tag");
+              Codecs.str(out, "num");
+              out.append(',');
+              Codecs.key(out, "n");
+              Codecs.INT.encodeInto(c.n(), out);
+              out.append('}');
+            }
+            case Trees.Value.Str c -> {
+              out.append('{');
+              Codecs.key(out, "tag");
+              Codecs.str(out, "str");
+              out.append(',');
+              Codecs.key(out, "s");
+              Codecs.STRING.encodeInto(c.s(), out);
+              out.append('}');
+            }
+            case Trees.Value.Arr c -> {
+              out.append('{');
+              Codecs.key(out, "tag");
+              Codecs.str(out, "arr");
+              out.append(',');
+              Codecs.key(out, "xs");
+              Codecs.list(Trees.Value.CODEC).encodeInto(c.xs(), out);
+              out.append('}');
+            }
+            case Trees.Value.Obj c -> {
+              out.append('{');
+              Codecs.key(out, "tag");
+              Codecs.str(out, "obj");
+              out.append(',');
+              Codecs.key(out, "kvs");
+              Codecs.list(Codecs.prod(Codecs.STRING, Trees.Value.CODEC)).encodeInto(c.kvs(), out);
+              out.append('}');
+            }
+          }
+        },
+        (j, path) -> {
+          var o = Codecs.decodeObject(j, path, "a Value (an object with a \"tag\")");
+          return switch (Codecs.decodeTag(o, path, "Value", "null", "bool", "num", "str", "arr", "obj")) {
+            case 0 -> new Trees.Value.Null();
+            case 1 -> new Trees.Value.Bool(Codecs.decodeField(o, path, "b", Codecs.BOOL));
+            case 2 -> new Trees.Value.Num(Codecs.decodeField(o, path, "n", Codecs.INT));
+            case 3 -> new Trees.Value.Str(Codecs.decodeField(o, path, "s", Codecs.STRING));
+            case 4 -> new Trees.Value.Arr(Codecs.decodeField(o, path, "xs", Codecs.list(Trees.Value.CODEC)));
+            default -> new Trees.Value.Obj(Codecs.decodeField(o, path, "kvs", Codecs.list(Codecs.prod(Codecs.STRING, Trees.Value.CODEC))));
+          };
+        });
+
+    /** This value as JSON text (docs/design.md §3.5). */
+    default String toJson() {
+      return CODEC.encode(this);
+    }
+
+    /** A value from JSON text; throws `DecodeError` naming the JSON path of the first malformed value. */
+    public static Trees.Value fromJson(String text) {
+      return CODEC.decode(text);
+    }
   }
 
   /** Lean: `Fixtures.Trees.Expr` */
@@ -38,6 +153,87 @@ public final class Trees {
     record Add(Expr a, Expr b) implements Expr {}
     record Mul(Expr a, Expr b) implements Expr {}
     record Block(List<Stmt> body, Expr result) implements Expr {}
+
+    /** JSON codec of `Expr` (Lean `Fixtures.Trees.Expr`, docs/design.md §3.5). */
+    public static final Codec<Trees.Expr> CODEC = Codec.of(
+        (v, out) -> {
+          switch (v) {
+            case Trees.Expr.Lit c -> {
+              out.append('{');
+              Codecs.key(out, "tag");
+              Codecs.str(out, "lit");
+              out.append(',');
+              Codecs.key(out, "n");
+              Codecs.INT.encodeInto(c.n(), out);
+              out.append('}');
+            }
+            case Trees.Expr.Var c -> {
+              out.append('{');
+              Codecs.key(out, "tag");
+              Codecs.str(out, "var");
+              out.append(',');
+              Codecs.key(out, "x");
+              Codecs.STRING.encodeInto(c.x(), out);
+              out.append('}');
+            }
+            case Trees.Expr.Add c -> {
+              out.append('{');
+              Codecs.key(out, "tag");
+              Codecs.str(out, "add");
+              out.append(',');
+              Codecs.key(out, "a");
+              Trees.Expr.CODEC.encodeInto(c.a(), out);
+              out.append(',');
+              Codecs.key(out, "b");
+              Trees.Expr.CODEC.encodeInto(c.b(), out);
+              out.append('}');
+            }
+            case Trees.Expr.Mul c -> {
+              out.append('{');
+              Codecs.key(out, "tag");
+              Codecs.str(out, "mul");
+              out.append(',');
+              Codecs.key(out, "a");
+              Trees.Expr.CODEC.encodeInto(c.a(), out);
+              out.append(',');
+              Codecs.key(out, "b");
+              Trees.Expr.CODEC.encodeInto(c.b(), out);
+              out.append('}');
+            }
+            case Trees.Expr.Block c -> {
+              out.append('{');
+              Codecs.key(out, "tag");
+              Codecs.str(out, "block");
+              out.append(',');
+              Codecs.key(out, "body");
+              Codecs.list(Trees.Stmt.CODEC).encodeInto(c.body(), out);
+              out.append(',');
+              Codecs.key(out, "result");
+              Trees.Expr.CODEC.encodeInto(c.result(), out);
+              out.append('}');
+            }
+          }
+        },
+        (j, path) -> {
+          var o = Codecs.decodeObject(j, path, "a Expr (an object with a \"tag\")");
+          return switch (Codecs.decodeTag(o, path, "Expr", "lit", "var", "add", "mul", "block")) {
+            case 0 -> new Trees.Expr.Lit(Codecs.decodeField(o, path, "n", Codecs.INT));
+            case 1 -> new Trees.Expr.Var(Codecs.decodeField(o, path, "x", Codecs.STRING));
+            case 2 -> new Trees.Expr.Add(Codecs.decodeField(o, path, "a", Trees.Expr.CODEC), Codecs.decodeField(o, path, "b", Trees.Expr.CODEC));
+            case 3 -> new Trees.Expr.Mul(Codecs.decodeField(o, path, "a", Trees.Expr.CODEC), Codecs.decodeField(o, path, "b", Trees.Expr.CODEC));
+            default -> new Trees.Expr.Block(Codecs.decodeField(o, path, "body", Codecs.list(Trees.Stmt.CODEC)), Codecs.decodeField(o, path, "result", Trees.Expr.CODEC));
+          };
+        });
+
+    /** This value as JSON text (docs/design.md §3.5). */
+    default String toJson() {
+      return CODEC.encode(this);
+    }
+
+    /** A value from JSON text; throws `DecodeError` naming the JSON path of the first malformed value. */
+    public static Trees.Expr fromJson(String text) {
+      return CODEC.decode(text);
+    }
   }
 
   /** Lean: `Fixtures.Trees.Stmt` */
@@ -45,22 +241,187 @@ public final class Trees {
     record Assign(String x, Expr e) implements Stmt {}
     record IfPos(Expr cond, List<Stmt> thenS, List<Stmt> elseS) implements Stmt {}
     record Skip() implements Stmt {}
+
+    /** JSON codec of `Stmt` (Lean `Fixtures.Trees.Stmt`, docs/design.md §3.5). */
+    public static final Codec<Trees.Stmt> CODEC = Codec.of(
+        (v, out) -> {
+          switch (v) {
+            case Trees.Stmt.Assign c -> {
+              out.append('{');
+              Codecs.key(out, "tag");
+              Codecs.str(out, "assign");
+              out.append(',');
+              Codecs.key(out, "x");
+              Codecs.STRING.encodeInto(c.x(), out);
+              out.append(',');
+              Codecs.key(out, "e");
+              Trees.Expr.CODEC.encodeInto(c.e(), out);
+              out.append('}');
+            }
+            case Trees.Stmt.IfPos c -> {
+              out.append('{');
+              Codecs.key(out, "tag");
+              Codecs.str(out, "ifPos");
+              out.append(',');
+              Codecs.key(out, "cond");
+              Trees.Expr.CODEC.encodeInto(c.cond(), out);
+              out.append(',');
+              Codecs.key(out, "thenS");
+              Codecs.list(Trees.Stmt.CODEC).encodeInto(c.thenS(), out);
+              out.append(',');
+              Codecs.key(out, "elseS");
+              Codecs.list(Trees.Stmt.CODEC).encodeInto(c.elseS(), out);
+              out.append('}');
+            }
+            case Trees.Stmt.Skip c -> {
+              out.append('{');
+              Codecs.key(out, "tag");
+              Codecs.str(out, "skip");
+              out.append('}');
+            }
+          }
+        },
+        (j, path) -> {
+          var o = Codecs.decodeObject(j, path, "a Stmt (an object with a \"tag\")");
+          return switch (Codecs.decodeTag(o, path, "Stmt", "assign", "ifPos", "skip")) {
+            case 0 -> new Trees.Stmt.Assign(Codecs.decodeField(o, path, "x", Codecs.STRING), Codecs.decodeField(o, path, "e", Trees.Expr.CODEC));
+            case 1 -> new Trees.Stmt.IfPos(Codecs.decodeField(o, path, "cond", Trees.Expr.CODEC), Codecs.decodeField(o, path, "thenS", Codecs.list(Trees.Stmt.CODEC)), Codecs.decodeField(o, path, "elseS", Codecs.list(Trees.Stmt.CODEC)));
+            default -> new Trees.Stmt.Skip();
+          };
+        });
+
+    /** This value as JSON text (docs/design.md §3.5). */
+    default String toJson() {
+      return CODEC.encode(this);
+    }
+
+    /** A value from JSON text; throws `DecodeError` naming the JSON path of the first malformed value. */
+    public static Trees.Stmt fromJson(String text) {
+      return CODEC.decode(text);
+    }
   }
 
   /** Lean: `Fixtures.Trees.Even` */
   public sealed interface Even {
     record Zero() implements Even {}
     record Succ(Odd o) implements Even {}
+
+    /** JSON codec of `Even` (Lean `Fixtures.Trees.Even`, docs/design.md §3.5). */
+    public static final Codec<Trees.Even> CODEC = Codec.of(
+        (v, out) -> {
+          switch (v) {
+            case Trees.Even.Zero c -> {
+              out.append('{');
+              Codecs.key(out, "tag");
+              Codecs.str(out, "zero");
+              out.append('}');
+            }
+            case Trees.Even.Succ c -> {
+              out.append('{');
+              Codecs.key(out, "tag");
+              Codecs.str(out, "succ");
+              out.append(',');
+              Codecs.key(out, "o");
+              Trees.Odd.CODEC.encodeInto(c.o(), out);
+              out.append('}');
+            }
+          }
+        },
+        (j, path) -> {
+          var o = Codecs.decodeObject(j, path, "a Even (an object with a \"tag\")");
+          return switch (Codecs.decodeTag(o, path, "Even", "zero", "succ")) {
+            case 0 -> new Trees.Even.Zero();
+            default -> new Trees.Even.Succ(Codecs.decodeField(o, path, "o", Trees.Odd.CODEC));
+          };
+        });
+
+    /** This value as JSON text (docs/design.md §3.5). */
+    default String toJson() {
+      return CODEC.encode(this);
+    }
+
+    /** A value from JSON text; throws `DecodeError` naming the JSON path of the first malformed value. */
+    public static Trees.Even fromJson(String text) {
+      return CODEC.decode(text);
+    }
   }
 
   /** Lean: `Fixtures.Trees.Odd` */
   public sealed interface Odd {
     record Succ(Even e, Optional<Even> alt) implements Odd {}
+
+    /** JSON codec of `Odd` (Lean `Fixtures.Trees.Odd`, docs/design.md §3.5). */
+    public static final Codec<Trees.Odd> CODEC = Codec.of(
+        (v, out) -> {
+          switch (v) {
+            case Trees.Odd.Succ c -> {
+              out.append('{');
+              Codecs.key(out, "tag");
+              Codecs.str(out, "succ");
+              out.append(',');
+              Codecs.key(out, "e");
+              Trees.Even.CODEC.encodeInto(c.e(), out);
+              out.append(',');
+              Codecs.key(out, "alt");
+              Codecs.option(Trees.Even.CODEC).encodeInto(c.alt(), out);
+              out.append('}');
+            }
+          }
+        },
+        (j, path) -> {
+          var o = Codecs.decodeObject(j, path, "a Odd (an object with a \"tag\")");
+          Codecs.decodeTag(o, path, "Odd", "succ");
+          return new Trees.Odd.Succ(Codecs.decodeField(o, path, "e", Trees.Even.CODEC), Codecs.decodeField(o, path, "alt", Codecs.option(Trees.Even.CODEC)));
+        });
+
+    /** This value as JSON text (docs/design.md §3.5). */
+    default String toJson() {
+      return CODEC.encode(this);
+    }
+
+    /** A value from JSON text; throws `DecodeError` naming the JSON path of the first malformed value. */
+    public static Trees.Odd fromJson(String text) {
+      return CODEC.decode(text);
+    }
   }
 
   /** Lean: `Fixtures.Trees.Chain` */
   public sealed interface Chain {
     record Link(BigInteger n, Optional<Chain> next) implements Chain {}
+
+    /** JSON codec of `Chain` (Lean `Fixtures.Trees.Chain`, docs/design.md §3.5). */
+    public static final Codec<Trees.Chain> CODEC = Codec.of(
+        (v, out) -> {
+          switch (v) {
+            case Trees.Chain.Link c -> {
+              out.append('{');
+              Codecs.key(out, "tag");
+              Codecs.str(out, "link");
+              out.append(',');
+              Codecs.key(out, "n");
+              Codecs.NAT.encodeInto(c.n(), out);
+              out.append(',');
+              Codecs.key(out, "next");
+              Codecs.option(Trees.Chain.CODEC).encodeInto(c.next(), out);
+              out.append('}');
+            }
+          }
+        },
+        (j, path) -> {
+          var o = Codecs.decodeObject(j, path, "a Chain (an object with a \"tag\")");
+          Codecs.decodeTag(o, path, "Chain", "link");
+          return new Trees.Chain.Link(Codecs.decodeField(o, path, "n", Codecs.NAT), Codecs.decodeField(o, path, "next", Codecs.option(Trees.Chain.CODEC)));
+        });
+
+    /** This value as JSON text (docs/design.md §3.5). */
+    default String toJson() {
+      return CODEC.encode(this);
+    }
+
+    /** A value from JSON text; throws `DecodeError` naming the JSON path of the first malformed value. */
+    public static Trees.Chain fromJson(String text) {
+      return CODEC.decode(text);
+    }
   }
 
   /** Lean: `List.forIn'.loop._at_.Fixtures.Trees.Value.sum.spec_0` (Fixtures/Trees.lean:112) */

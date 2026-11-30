@@ -11,6 +11,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
 import leanto.Impl;
+import leanto.rt.Codec;
+import leanto.rt.Codecs;
 import leanto.rt.Pair;
 import leanto.rt.Rt;
 import leanto.rt.Unit;
@@ -20,7 +22,36 @@ public final class NestedOption {
   private NestedOption() {}
 
   /** Lean: `Fixtures.NestedOption.Slots` */
-  public record Slots(Optional<Optional<BigInteger>> nested, Optional<Unit> unit, List<Optional<Optional<String>>> values) {}
+  public record Slots(Optional<Optional<BigInteger>> nested, Optional<Unit> unit, List<Optional<Optional<String>>> values) {
+    /** JSON codec of `Slots` (Lean `Fixtures.NestedOption.Slots`, docs/design.md §3.5). */
+    public static final Codec<NestedOption.Slots> CODEC = Codec.of(
+        (v, out) -> {
+          out.append('{');
+          Codecs.key(out, "nested");
+          Codecs.option(Codecs.option(Codecs.NAT)).encodeInto(v.nested(), out);
+          out.append(',');
+          Codecs.key(out, "unit");
+          Codecs.option(Codecs.UNIT).encodeInto(v.unit(), out);
+          out.append(',');
+          Codecs.key(out, "values");
+          Codecs.list(Codecs.option(Codecs.option(Codecs.STRING))).encodeInto(v.values(), out);
+          out.append('}');
+        },
+        (j, path) -> {
+          var o = Codecs.decodeObject(j, path, "a Slots (an object)");
+          return new NestedOption.Slots(Codecs.decodeField(o, path, "nested", Codecs.option(Codecs.option(Codecs.NAT))), Codecs.decodeField(o, path, "unit", Codecs.option(Codecs.UNIT)), Codecs.decodeField(o, path, "values", Codecs.list(Codecs.option(Codecs.option(Codecs.STRING)))));
+        });
+
+    /** This value as JSON text (docs/design.md §3.5). */
+    public String toJson() {
+      return CODEC.encode(this);
+    }
+
+    /** A value from JSON text; throws `DecodeError` naming the JSON path of the first malformed value. */
+    public static NestedOption.Slots fromJson(String text) {
+      return CODEC.decode(text);
+    }
+  }
 
   /** Lean: `Fixtures.NestedOption.parseOpt` (Fixtures/NestedOption.lean:15) */
   public static Optional<BigInteger> parseOpt(String s) {

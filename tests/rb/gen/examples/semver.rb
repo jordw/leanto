@@ -553,5 +553,75 @@ module Examples
         range_test(val, v)
       end
     end
+
+    # JSON codec of `Ident` (Lean `Examples.Semver.Ident`, docs/design.md §3.5).
+    def ident_codec
+      @ident_codec ||= Leanto::Rt::Codec.new(
+        lambda do |v|
+          case v
+          when Ident::Num then { "tag" => "num", "n" => Leanto::Rt.nat_codec.encode_value(v.n) }
+          else { "tag" => "alnum", "s" => v.s }
+          end
+        end,
+        lambda do |j, path|
+          o = Leanto::Rt.decode_object(j, path, "a Ident (an object with a \"tag\")")
+          case Leanto::Rt.decode_tag(o, path, "Ident", ["num", "alnum"])
+          when "num" then Ident::Num.new(
+            n: Leanto::Rt.decode_field(o, path, "n", Leanto::Rt.nat_codec),
+          )
+          else Ident::Alnum.new(s: Leanto::Rt.decode_field(o, path, "s", Leanto::Rt.string_codec))
+          end
+        end
+      )
+    end
+
+    # JSON codec of `Version` (Lean `Examples.Semver.Version`, docs/design.md §3.5).
+    def version_codec
+      @version_codec ||= Leanto::Rt::Codec.new(
+        lambda do |v|
+          {
+            "major" => Leanto::Rt.nat_codec.encode_value(v.major),
+            "minor" => Leanto::Rt.nat_codec.encode_value(v.minor),
+            "patch" => Leanto::Rt.nat_codec.encode_value(v.patch),
+            "pre" => Leanto::Rt.list_codec(ident_codec).encode_value(v.pre),
+            "build" => Leanto::Rt.list_codec(Leanto::Rt.string_codec).encode_value(v.build),
+          }
+        end,
+        lambda do |j, path|
+          o = Leanto::Rt.decode_object(j, path, "a Version (an object)")
+          Version.new(
+            major: Leanto::Rt.decode_field(o, path, "major", Leanto::Rt.nat_codec),
+            minor: Leanto::Rt.decode_field(o, path, "minor", Leanto::Rt.nat_codec),
+            patch: Leanto::Rt.decode_field(o, path, "patch", Leanto::Rt.nat_codec),
+            pre: Leanto::Rt.decode_field(o, path, "pre", Leanto::Rt.list_codec(ident_codec)),
+            build: Leanto::Rt.decode_field(o, path, "build", Leanto::Rt.list_codec(Leanto::Rt.string_codec)),
+          )
+        end
+      )
+    end
+
+    # JSON codec of `Op` (Lean `Examples.Semver.Op`, docs/design.md §3.5).
+    def op_codec
+      @op_codec ||= Leanto::Rt.enum_codec("Op", { "lt" => :lt, "le" => :le, "gt" => :gt, "ge" => :ge, "eq" => :eq }.freeze)
+    end
+
+    # JSON codec of `Comparator` (Lean `Examples.Semver.Comparator`, docs/design.md §3.5).
+    def comparator_codec
+      @comparator_codec ||= Leanto::Rt::Codec.new(
+        lambda do |v|
+          {
+            "op" => op_codec.encode_value(v.op),
+            "version" => version_codec.encode_value(v.version),
+          }
+        end,
+        lambda do |j, path|
+          o = Leanto::Rt.decode_object(j, path, "a Comparator (an object)")
+          Comparator.new(
+            op: Leanto::Rt.decode_field(o, path, "op", op_codec),
+            version: Leanto::Rt.decode_field(o, path, "version", version_codec),
+          )
+        end
+      )
+    end
   end
 end

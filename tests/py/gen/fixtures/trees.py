@@ -595,3 +595,267 @@ def chain_sum(x: Chain) -> int:
                     depth = depth + 1
                     x = val
                     continue
+
+
+def _tree_codec() -> rt.Codec[Tree]:
+    def encode(v: Tree) -> rt.Json:
+        return {
+            "tag": "node",
+            "label": v.label,
+            "children": rt.list_codec(tree_codec).encode_value(v.children),
+        }
+
+    def decode(j: object, path: str) -> Tree:
+        o = rt.decode_object(j, path, "a Tree (an object with a \"tag\")")
+        rt.decode_tag(o, path, "Tree", ("node",))
+        return Node(
+            label=rt.decode_field(o, path, "label", rt.string_codec),
+            children=rt.decode_field(o, path, "children", rt.list_codec(tree_codec)),
+        )
+
+    return rt.Codec(encode, decode)
+
+
+tree_codec: rt.Codec[Tree] = _tree_codec()
+"""JSON codec of `Tree` (Lean `Fixtures.Trees.Tree`, docs/design.md §3.5)."""
+
+
+def _value_codec() -> rt.Codec[Value]:
+    def encode(v: Value) -> rt.Json:
+        if isinstance(v, Null):
+            return {
+                "tag": "null",
+            }
+        if isinstance(v, Bool):
+            return {
+                "tag": "bool",
+                "b": v.b,
+            }
+        if isinstance(v, Num):
+            return {
+                "tag": "num",
+                "n": rt.int_codec.encode_value(v.n),
+            }
+        if isinstance(v, Str):
+            return {
+                "tag": "str",
+                "s": v.s,
+            }
+        if isinstance(v, Arr):
+            return {
+                "tag": "arr",
+                "xs": rt.list_codec(value_codec).encode_value(v.xs),
+            }
+        return {
+            "tag": "obj",
+            "kvs": rt.list_codec(rt.prod_codec(rt.string_codec, value_codec)).encode_value(v.kvs),
+        }
+
+    def decode(j: object, path: str) -> Value:
+        o = rt.decode_object(j, path, "a Value (an object with a \"tag\")")
+        tag = rt.decode_tag(o, path, "Value", ("null", "bool", "num", "str", "arr", "obj"))
+        if tag == "null":
+            return Null()
+        if tag == "bool":
+            return Bool(
+                b=rt.decode_field(o, path, "b", rt.bool_codec),
+            )
+        if tag == "num":
+            return Num(
+                n=rt.decode_field(o, path, "n", rt.int_codec),
+            )
+        if tag == "str":
+            return Str(
+                s=rt.decode_field(o, path, "s", rt.string_codec),
+            )
+        if tag == "arr":
+            return Arr(
+                xs=rt.decode_field(o, path, "xs", rt.list_codec(value_codec)),
+            )
+        return Obj(
+            kvs=rt.decode_field(o, path, "kvs", rt.list_codec(rt.prod_codec(rt.string_codec, value_codec))),
+        )
+
+    return rt.Codec(encode, decode)
+
+
+value_codec: rt.Codec[Value] = _value_codec()
+"""JSON codec of `Value` (Lean `Fixtures.Trees.Value`, docs/design.md §3.5)."""
+
+
+def _expr_codec() -> rt.Codec[Expr]:
+    def encode(v: Expr) -> rt.Json:
+        if isinstance(v, Lit):
+            return {
+                "tag": "lit",
+                "n": rt.int_codec.encode_value(v.n),
+            }
+        if isinstance(v, Var):
+            return {
+                "tag": "var",
+                "x": v.x,
+            }
+        if isinstance(v, Add):
+            return {
+                "tag": "add",
+                "a": expr_codec.encode_value(v.a),
+                "b": expr_codec.encode_value(v.b),
+            }
+        if isinstance(v, Mul):
+            return {
+                "tag": "mul",
+                "a": expr_codec.encode_value(v.a),
+                "b": expr_codec.encode_value(v.b),
+            }
+        return {
+            "tag": "block",
+            "body": rt.list_codec(stmt_codec).encode_value(v.body),
+            "result": expr_codec.encode_value(v.result),
+        }
+
+    def decode(j: object, path: str) -> Expr:
+        o = rt.decode_object(j, path, "a Expr (an object with a \"tag\")")
+        tag = rt.decode_tag(o, path, "Expr", ("lit", "var", "add", "mul", "block"))
+        if tag == "lit":
+            return Lit(
+                n=rt.decode_field(o, path, "n", rt.int_codec),
+            )
+        if tag == "var":
+            return Var(
+                x=rt.decode_field(o, path, "x", rt.string_codec),
+            )
+        if tag == "add":
+            return Add(
+                a=rt.decode_field(o, path, "a", expr_codec),
+                b=rt.decode_field(o, path, "b", expr_codec),
+            )
+        if tag == "mul":
+            return Mul(
+                a=rt.decode_field(o, path, "a", expr_codec),
+                b=rt.decode_field(o, path, "b", expr_codec),
+            )
+        return Block(
+            body=rt.decode_field(o, path, "body", rt.list_codec(stmt_codec)),
+            result=rt.decode_field(o, path, "result", expr_codec),
+        )
+
+    return rt.Codec(encode, decode)
+
+
+expr_codec: rt.Codec[Expr] = _expr_codec()
+"""JSON codec of `Expr` (Lean `Fixtures.Trees.Expr`, docs/design.md §3.5)."""
+
+
+def _stmt_codec() -> rt.Codec[Stmt]:
+    def encode(v: Stmt) -> rt.Json:
+        if isinstance(v, Assign):
+            return {
+                "tag": "assign",
+                "x": v.x,
+                "e": expr_codec.encode_value(v.e),
+            }
+        if isinstance(v, IfPos):
+            return {
+                "tag": "ifPos",
+                "cond": expr_codec.encode_value(v.cond),
+                "thenS": rt.list_codec(stmt_codec).encode_value(v.then_s),
+                "elseS": rt.list_codec(stmt_codec).encode_value(v.else_s),
+            }
+        return {
+            "tag": "skip",
+        }
+
+    def decode(j: object, path: str) -> Stmt:
+        o = rt.decode_object(j, path, "a Stmt (an object with a \"tag\")")
+        tag = rt.decode_tag(o, path, "Stmt", ("assign", "ifPos", "skip"))
+        if tag == "assign":
+            return Assign(
+                x=rt.decode_field(o, path, "x", rt.string_codec),
+                e=rt.decode_field(o, path, "e", expr_codec),
+            )
+        if tag == "ifPos":
+            return IfPos(
+                cond=rt.decode_field(o, path, "cond", expr_codec),
+                then_s=rt.decode_field(o, path, "thenS", rt.list_codec(stmt_codec)),
+                else_s=rt.decode_field(o, path, "elseS", rt.list_codec(stmt_codec)),
+            )
+        return Skip()
+
+    return rt.Codec(encode, decode)
+
+
+stmt_codec: rt.Codec[Stmt] = _stmt_codec()
+"""JSON codec of `Stmt` (Lean `Fixtures.Trees.Stmt`, docs/design.md §3.5)."""
+
+
+def _even_codec() -> rt.Codec[Even]:
+    def encode(v: Even) -> rt.Json:
+        if isinstance(v, Zero):
+            return {
+                "tag": "zero",
+            }
+        return {
+            "tag": "succ",
+            "o": odd_codec.encode_value(v.o),
+        }
+
+    def decode(j: object, path: str) -> Even:
+        o = rt.decode_object(j, path, "a Even (an object with a \"tag\")")
+        tag = rt.decode_tag(o, path, "Even", ("zero", "succ"))
+        if tag == "zero":
+            return Zero()
+        return EvenSucc(
+            o=rt.decode_field(o, path, "o", odd_codec),
+        )
+
+    return rt.Codec(encode, decode)
+
+
+even_codec: rt.Codec[Even] = _even_codec()
+"""JSON codec of `Even` (Lean `Fixtures.Trees.Even`, docs/design.md §3.5)."""
+
+
+def _odd_codec() -> rt.Codec[Odd]:
+    def encode(v: Odd) -> rt.Json:
+        return {
+            "tag": "succ",
+            "e": even_codec.encode_value(v.e),
+            "alt": rt.option_codec(even_codec).encode_value(v.alt),
+        }
+
+    def decode(j: object, path: str) -> Odd:
+        o = rt.decode_object(j, path, "a Odd (an object with a \"tag\")")
+        rt.decode_tag(o, path, "Odd", ("succ",))
+        return OddSucc(
+            e=rt.decode_field(o, path, "e", even_codec),
+            alt=rt.decode_field(o, path, "alt", rt.option_codec(even_codec)),
+        )
+
+    return rt.Codec(encode, decode)
+
+
+odd_codec: rt.Codec[Odd] = _odd_codec()
+"""JSON codec of `Odd` (Lean `Fixtures.Trees.Odd`, docs/design.md §3.5)."""
+
+
+def _chain_codec() -> rt.Codec[Chain]:
+    def encode(v: Chain) -> rt.Json:
+        return {
+            "tag": "link",
+            "n": rt.nat_codec.encode_value(v.n),
+            "next": rt.option_codec(chain_codec).encode_value(v.next),
+        }
+
+    def decode(j: object, path: str) -> Chain:
+        o = rt.decode_object(j, path, "a Chain (an object with a \"tag\")")
+        rt.decode_tag(o, path, "Chain", ("link",))
+        return Link(
+            n=rt.decode_field(o, path, "n", rt.nat_codec),
+            next=rt.decode_field(o, path, "next", rt.option_codec(chain_codec)),
+        )
+
+    return rt.Codec(encode, decode)
+
+
+chain_codec: rt.Codec[Chain] = _chain_codec()
+"""JSON codec of `Chain` (Lean `Fixtures.Trees.Chain`, docs/design.md §3.5)."""

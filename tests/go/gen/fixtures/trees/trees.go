@@ -28,6 +28,30 @@ type TreeNode struct {
 
 func (TreeNode) isTree() {}
 
+// TreeCodec is the JSON codec of Tree (Lean `Fixtures.Trees.Tree`, docs/design.md §3.5).
+func TreeCodec() rt.Codec[Tree] {
+	return rt.Codec[Tree]{
+		Enc: func(v Tree, out *[]byte) {
+			switch c := v.(type) {
+			case TreeNode:
+				rt.JSONTag(out, "node")
+				*out = append(*out, ',')
+				rt.JSONKey(out, "label")
+				rt.StringCodec().Enc(c.Label, out)
+				*out = append(*out, ',')
+				rt.JSONKey(out, "children")
+				rt.ListCodec(TreeCodec()).Enc(c.Children, out)
+				*out = append(*out, '}')
+			}
+		},
+		Dec: func(j rt.JSON, path string) Tree {
+			o := rt.DecodeObject(j, path, "a Tree (an object with a \"tag\")")
+			rt.DecodeTag(o, path, "Tree", "node")
+			return TreeNode{Label: rt.DecodeField(o, path, "label", rt.StringCodec()), Children: rt.DecodeField(o, path, "children", rt.ListCodec(TreeCodec()))}
+		},
+	}
+}
+
 // Value is Lean's `Fixtures.Trees.Value`.
 // It is one of the structs below, which implement it.
 type Value interface {
@@ -74,6 +98,66 @@ type ValueObj struct {
 
 func (ValueObj) isValue() {}
 
+// ValueCodec is the JSON codec of Value (Lean `Fixtures.Trees.Value`, docs/design.md §3.5).
+func ValueCodec() rt.Codec[Value] {
+	return rt.Codec[Value]{
+		Enc: func(v Value, out *[]byte) {
+			switch c := v.(type) {
+			case ValueNull:
+				rt.JSONTag(out, "null")
+				*out = append(*out, '}')
+			case ValueBool:
+				rt.JSONTag(out, "bool")
+				*out = append(*out, ',')
+				rt.JSONKey(out, "b")
+				rt.BoolCodec().Enc(c.B, out)
+				*out = append(*out, '}')
+			case ValueNum:
+				rt.JSONTag(out, "num")
+				*out = append(*out, ',')
+				rt.JSONKey(out, "n")
+				rt.IntCodec().Enc(c.N, out)
+				*out = append(*out, '}')
+			case ValueStr:
+				rt.JSONTag(out, "str")
+				*out = append(*out, ',')
+				rt.JSONKey(out, "s")
+				rt.StringCodec().Enc(c.S, out)
+				*out = append(*out, '}')
+			case ValueArr:
+				rt.JSONTag(out, "arr")
+				*out = append(*out, ',')
+				rt.JSONKey(out, "xs")
+				rt.ListCodec(ValueCodec()).Enc(c.Xs, out)
+				*out = append(*out, '}')
+			case ValueObj:
+				rt.JSONTag(out, "obj")
+				*out = append(*out, ',')
+				rt.JSONKey(out, "kvs")
+				rt.ListCodec(rt.ProdCodec(rt.StringCodec(), ValueCodec())).Enc(c.Kvs, out)
+				*out = append(*out, '}')
+			}
+		},
+		Dec: func(j rt.JSON, path string) Value {
+			o := rt.DecodeObject(j, path, "a Value (an object with a \"tag\")")
+			switch rt.DecodeTag(o, path, "Value", "null", "bool", "num", "str", "arr", "obj") {
+			case 0:
+				return ValueNull{}
+			case 1:
+				return ValueBool{B: rt.DecodeField(o, path, "b", rt.BoolCodec())}
+			case 2:
+				return ValueNum{N: rt.DecodeField(o, path, "n", rt.IntCodec())}
+			case 3:
+				return ValueStr{S: rt.DecodeField(o, path, "s", rt.StringCodec())}
+			case 4:
+				return ValueArr{Xs: rt.DecodeField(o, path, "xs", rt.ListCodec(ValueCodec()))}
+			default:
+				return ValueObj{Kvs: rt.DecodeField(o, path, "kvs", rt.ListCodec(rt.ProdCodec(rt.StringCodec(), ValueCodec())))}
+			}
+		},
+	}
+}
+
 // Expr is Lean's `Fixtures.Trees.Expr`.
 // It is one of the structs below, which implement it.
 type Expr interface {
@@ -118,6 +202,70 @@ type ExprBlock struct {
 
 func (ExprBlock) isExpr() {}
 
+// ExprCodec is the JSON codec of Expr (Lean `Fixtures.Trees.Expr`, docs/design.md §3.5).
+func ExprCodec() rt.Codec[Expr] {
+	return rt.Codec[Expr]{
+		Enc: func(v Expr, out *[]byte) {
+			switch c := v.(type) {
+			case ExprLit:
+				rt.JSONTag(out, "lit")
+				*out = append(*out, ',')
+				rt.JSONKey(out, "n")
+				rt.IntCodec().Enc(c.N, out)
+				*out = append(*out, '}')
+			case ExprVar:
+				rt.JSONTag(out, "var")
+				*out = append(*out, ',')
+				rt.JSONKey(out, "x")
+				rt.StringCodec().Enc(c.X, out)
+				*out = append(*out, '}')
+			case ExprAdd:
+				rt.JSONTag(out, "add")
+				*out = append(*out, ',')
+				rt.JSONKey(out, "a")
+				ExprCodec().Enc(c.A, out)
+				*out = append(*out, ',')
+				rt.JSONKey(out, "b")
+				ExprCodec().Enc(c.B, out)
+				*out = append(*out, '}')
+			case ExprMul:
+				rt.JSONTag(out, "mul")
+				*out = append(*out, ',')
+				rt.JSONKey(out, "a")
+				ExprCodec().Enc(c.A, out)
+				*out = append(*out, ',')
+				rt.JSONKey(out, "b")
+				ExprCodec().Enc(c.B, out)
+				*out = append(*out, '}')
+			case ExprBlock:
+				rt.JSONTag(out, "block")
+				*out = append(*out, ',')
+				rt.JSONKey(out, "body")
+				rt.ListCodec(StmtCodec()).Enc(c.Body, out)
+				*out = append(*out, ',')
+				rt.JSONKey(out, "result")
+				ExprCodec().Enc(c.Result, out)
+				*out = append(*out, '}')
+			}
+		},
+		Dec: func(j rt.JSON, path string) Expr {
+			o := rt.DecodeObject(j, path, "a Expr (an object with a \"tag\")")
+			switch rt.DecodeTag(o, path, "Expr", "lit", "var", "add", "mul", "block") {
+			case 0:
+				return ExprLit{N: rt.DecodeField(o, path, "n", rt.IntCodec())}
+			case 1:
+				return ExprVar{X: rt.DecodeField(o, path, "x", rt.StringCodec())}
+			case 2:
+				return ExprAdd{A: rt.DecodeField(o, path, "a", ExprCodec()), B: rt.DecodeField(o, path, "b", ExprCodec())}
+			case 3:
+				return ExprMul{A: rt.DecodeField(o, path, "a", ExprCodec()), B: rt.DecodeField(o, path, "b", ExprCodec())}
+			default:
+				return ExprBlock{Body: rt.DecodeField(o, path, "body", rt.ListCodec(StmtCodec())), Result: rt.DecodeField(o, path, "result", ExprCodec())}
+			}
+		},
+	}
+}
+
 // Stmt is Lean's `Fixtures.Trees.Stmt`.
 // It is one of the structs below, which implement it.
 type Stmt interface {
@@ -146,6 +294,51 @@ type StmtSkip struct{}
 
 func (StmtSkip) isStmt() {}
 
+// StmtCodec is the JSON codec of Stmt (Lean `Fixtures.Trees.Stmt`, docs/design.md §3.5).
+func StmtCodec() rt.Codec[Stmt] {
+	return rt.Codec[Stmt]{
+		Enc: func(v Stmt, out *[]byte) {
+			switch c := v.(type) {
+			case StmtAssign:
+				rt.JSONTag(out, "assign")
+				*out = append(*out, ',')
+				rt.JSONKey(out, "x")
+				rt.StringCodec().Enc(c.X, out)
+				*out = append(*out, ',')
+				rt.JSONKey(out, "e")
+				ExprCodec().Enc(c.E, out)
+				*out = append(*out, '}')
+			case StmtIfPos:
+				rt.JSONTag(out, "ifPos")
+				*out = append(*out, ',')
+				rt.JSONKey(out, "cond")
+				ExprCodec().Enc(c.Cond, out)
+				*out = append(*out, ',')
+				rt.JSONKey(out, "thenS")
+				rt.ListCodec(StmtCodec()).Enc(c.ThenS, out)
+				*out = append(*out, ',')
+				rt.JSONKey(out, "elseS")
+				rt.ListCodec(StmtCodec()).Enc(c.ElseS, out)
+				*out = append(*out, '}')
+			case StmtSkip:
+				rt.JSONTag(out, "skip")
+				*out = append(*out, '}')
+			}
+		},
+		Dec: func(j rt.JSON, path string) Stmt {
+			o := rt.DecodeObject(j, path, "a Stmt (an object with a \"tag\")")
+			switch rt.DecodeTag(o, path, "Stmt", "assign", "ifPos", "skip") {
+			case 0:
+				return StmtAssign{X: rt.DecodeField(o, path, "x", rt.StringCodec()), E: rt.DecodeField(o, path, "e", ExprCodec())}
+			case 1:
+				return StmtIfPos{Cond: rt.DecodeField(o, path, "cond", ExprCodec()), ThenS: rt.DecodeField(o, path, "thenS", rt.ListCodec(StmtCodec())), ElseS: rt.DecodeField(o, path, "elseS", rt.ListCodec(StmtCodec()))}
+			default:
+				return StmtSkip{}
+			}
+		},
+	}
+}
+
 // Even is Lean's `Fixtures.Trees.Even`.
 // It is one of the structs below, which implement it.
 type Even interface {
@@ -164,6 +357,34 @@ type EvenSucc struct {
 
 func (EvenSucc) isEven() {}
 
+// EvenCodec is the JSON codec of Even (Lean `Fixtures.Trees.Even`, docs/design.md §3.5).
+func EvenCodec() rt.Codec[Even] {
+	return rt.Codec[Even]{
+		Enc: func(v Even, out *[]byte) {
+			switch c := v.(type) {
+			case EvenZero:
+				rt.JSONTag(out, "zero")
+				*out = append(*out, '}')
+			case EvenSucc:
+				rt.JSONTag(out, "succ")
+				*out = append(*out, ',')
+				rt.JSONKey(out, "o")
+				OddCodec().Enc(c.O, out)
+				*out = append(*out, '}')
+			}
+		},
+		Dec: func(j rt.JSON, path string) Even {
+			o := rt.DecodeObject(j, path, "a Even (an object with a \"tag\")")
+			switch rt.DecodeTag(o, path, "Even", "zero", "succ") {
+			case 0:
+				return EvenZero{}
+			default:
+				return EvenSucc{O: rt.DecodeField(o, path, "o", OddCodec())}
+			}
+		},
+	}
+}
+
 // Odd is Lean's `Fixtures.Trees.Odd`.
 // It is one of the structs below, which implement it.
 type Odd interface {
@@ -178,6 +399,30 @@ type OddSucc struct {
 
 func (OddSucc) isOdd() {}
 
+// OddCodec is the JSON codec of Odd (Lean `Fixtures.Trees.Odd`, docs/design.md §3.5).
+func OddCodec() rt.Codec[Odd] {
+	return rt.Codec[Odd]{
+		Enc: func(v Odd, out *[]byte) {
+			switch c := v.(type) {
+			case OddSucc:
+				rt.JSONTag(out, "succ")
+				*out = append(*out, ',')
+				rt.JSONKey(out, "e")
+				EvenCodec().Enc(c.E, out)
+				*out = append(*out, ',')
+				rt.JSONKey(out, "alt")
+				rt.OptionCodec(EvenCodec()).Enc(c.Alt, out)
+				*out = append(*out, '}')
+			}
+		},
+		Dec: func(j rt.JSON, path string) Odd {
+			o := rt.DecodeObject(j, path, "a Odd (an object with a \"tag\")")
+			rt.DecodeTag(o, path, "Odd", "succ")
+			return OddSucc{E: rt.DecodeField(o, path, "e", EvenCodec()), Alt: rt.DecodeField(o, path, "alt", rt.OptionCodec(EvenCodec()))}
+		},
+	}
+}
+
 // Chain is Lean's `Fixtures.Trees.Chain`.
 // It is one of the structs below, which implement it.
 type Chain interface {
@@ -191,6 +436,30 @@ type ChainLink struct {
 }
 
 func (ChainLink) isChain() {}
+
+// ChainCodec is the JSON codec of Chain (Lean `Fixtures.Trees.Chain`, docs/design.md §3.5).
+func ChainCodec() rt.Codec[Chain] {
+	return rt.Codec[Chain]{
+		Enc: func(v Chain, out *[]byte) {
+			switch c := v.(type) {
+			case ChainLink:
+				rt.JSONTag(out, "link")
+				*out = append(*out, ',')
+				rt.JSONKey(out, "n")
+				rt.NatCodec().Enc(c.N, out)
+				*out = append(*out, ',')
+				rt.JSONKey(out, "next")
+				rt.OptionCodec(ChainCodec()).Enc(c.Next, out)
+				*out = append(*out, '}')
+			}
+		},
+		Dec: func(j rt.JSON, path string) Chain {
+			o := rt.DecodeObject(j, path, "a Chain (an object with a \"tag\")")
+			rt.DecodeTag(o, path, "Chain", "link")
+			return ChainLink{N: rt.DecodeField(o, path, "n", rt.NatCodec()), Next: rt.DecodeField(o, path, "next", rt.OptionCodec(ChainCodec()))}
+		},
+	}
+}
 
 // ValueSumForInLoop is Lean's `List.forIn'.loop._at_.Fixtures.Trees.Value.sum.spec_0` (Fixtures/Trees.lean:112).
 func ValueSumForInLoop(as2 []Value, as_ []Value, b rt.Int) rt.Int {

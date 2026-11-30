@@ -347,5 +347,26 @@ module Fixtures
         "unknown"
       end
     end
+
+    # JSON codec of `Slots` (Lean `Fixtures.NestedOption.Slots`, docs/design.md §3.5).
+    def slots_codec
+      @slots_codec ||= Leanto::Rt::Codec.new(
+        lambda do |v|
+          {
+            "nested" => Leanto::Rt.boxed_option_codec(Leanto::Rt.option_codec(Leanto::Rt.nat_codec)).encode_value(v.nested),
+            "unit" => Leanto::Rt.boxed_option_codec(Leanto::Rt.unit_codec).encode_value(v.unit),
+            "values" => Leanto::Rt.list_codec(Leanto::Rt.boxed_option_codec(Leanto::Rt.option_codec(Leanto::Rt.string_codec))).encode_value(v.values),
+          }
+        end,
+        lambda do |j, path|
+          o = Leanto::Rt.decode_object(j, path, "a Slots (an object)")
+          Slots.new(
+            nested: Leanto::Rt.decode_field(o, path, "nested", Leanto::Rt.boxed_option_codec(Leanto::Rt.option_codec(Leanto::Rt.nat_codec))),
+            unit: Leanto::Rt.decode_field(o, path, "unit", Leanto::Rt.boxed_option_codec(Leanto::Rt.unit_codec)),
+            values: Leanto::Rt.decode_field(o, path, "values", Leanto::Rt.list_codec(Leanto::Rt.boxed_option_codec(Leanto::Rt.option_codec(Leanto::Rt.string_codec)))),
+          )
+        end
+      )
+    end
   end
 end

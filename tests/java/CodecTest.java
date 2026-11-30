@@ -16,9 +16,11 @@ import examples.Semver;
 import fixtures.Bounded;
 import fixtures.Classes;
 import fixtures.Lib;
+import fixtures.NestedOption;
 import fixtures.Regress;
 import fixtures.Semantics;
 import fixtures.Spike;
+import fixtures.Trees;
 import init.data.ord.Basic;
 import java.io.IOException;
 import java.math.BigInteger;
@@ -158,6 +160,16 @@ class CodecTest {
           new Pair<>(new Pair<>("a", n(9)), true))));
       case "builtin.set" -> c(Codecs.set(Codecs.STRING), setOf(List.of("z", "é", "𝄞", "\ue000", "a")));
       case "builtin.unit" -> c(Codecs.UNIT, Unit.UNIT);
+      case "builtin.nestedOptions" -> c(Codecs.list(Codecs.option(Codecs.option(Codecs.NAT))),
+          List.of(Optional.empty(), Optional.of(Optional.<BigInteger>empty()), Optional.of(Optional.of(n(0)))));
+      case "builtin.optionMap" -> c(Codecs.map(Codecs.STRING, Codecs.option(Codecs.NAT)),
+          mapOf(List.of(new Pair<>("a", Optional.<BigInteger>empty()), new Pair<>("b", Optional.of(n(2))))));
+      case "nested.slots" -> c(NestedOption.Slots.CODEC,
+          NestedOption.mkSlots(NestedOption.parseNested(args.get(0)), args.get(1).equals("t")));
+      case "trees.full" -> c(Trees.Tree.CODEC, Trees.Tree_full(big(args.get(0)), big(args.get(1)), "n"));
+      case "trees.path" -> c(Trees.Tree.CODEC, Trees.Tree_path(big(args.get(0))));
+      case "trees.value" -> c(Trees.Value.CODEC, Trees.Value_sample(big(args.get(0))));
+      case "trees.expr" -> c(Trees.Expr.CODEC, Trees.Expr_chain(big(args.get(0))));
       default -> throw new AssertionError("no Java case for " + kind);
     };
   }
@@ -175,7 +187,7 @@ class CodecTest {
       kase(kind, args).accept((String) v.get("json"), kind + " " + String.join(" ", args));
     }
     // the TypeScript test's kinds: every one has vectors
-    assertEquals(33, seen.size(), "kinds seen: " + seen);
+    assertEquals(40, seen.size(), "kinds seen: " + seen);
   }
 
   // Random values: a small seeded generator (the TypeScript and Rust tests').

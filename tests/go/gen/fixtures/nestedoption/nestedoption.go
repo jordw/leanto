@@ -19,6 +19,28 @@ type Slots struct {
 	Values []rt.Option[rt.Option[string]]
 }
 
+// SlotsCodec is the JSON codec of Slots (Lean `Fixtures.NestedOption.Slots`, docs/design.md §3.5).
+func SlotsCodec() rt.Codec[Slots] {
+	return rt.Codec[Slots]{
+		Enc: func(v Slots, out *[]byte) {
+			*out = append(*out, '{')
+			rt.JSONKey(out, "nested")
+			rt.OptionCodec(rt.OptionCodec(rt.NatCodec())).Enc(v.Nested, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "unit")
+			rt.OptionCodec(rt.UnitCodec()).Enc(v.Unit, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "values")
+			rt.ListCodec(rt.OptionCodec(rt.OptionCodec(rt.StringCodec()))).Enc(v.Values, out)
+			*out = append(*out, '}')
+		},
+		Dec: func(j rt.JSON, path string) Slots {
+			o := rt.DecodeObject(j, path, "a Slots (an object)")
+			return Slots{Nested: rt.DecodeField(o, path, "nested", rt.OptionCodec(rt.OptionCodec(rt.NatCodec()))), Unit: rt.DecodeField(o, path, "unit", rt.OptionCodec(rt.UnitCodec())), Values: rt.DecodeField(o, path, "values", rt.ListCodec(rt.OptionCodec(rt.OptionCodec(rt.StringCodec()))))}
+		},
+	}
+}
+
 // ParseOpt is Lean's `Fixtures.NestedOption.parseOpt` (Fixtures/NestedOption.lean:15).
 func ParseOpt(s string) rt.Option[rt.Nat] {
 	if s == "-" {
