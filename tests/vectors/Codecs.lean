@@ -1,5 +1,5 @@
 import Leanto.Json
-import Examples.Billing
+import Examples.Cart
 import Examples.ORSet
 import Examples.Paxos
 import Examples.Raft
@@ -20,7 +20,7 @@ character. -/
 
 open Lean Leanto
 
-deriving instance EncodeJson for Examples.Billing.Tier, Examples.Billing.LineItem
+deriving instance EncodeJson for Examples.Cart.Tier, Examples.Cart.LineItem
 deriving instance EncodeJson for Examples.ORSet.Tag, Examples.ORSet.State,
   Examples.ORSet.Replica, Examples.ORSet.Op
 deriving instance EncodeJson for Examples.Paxos.Ballot, Examples.Paxos.Msg,
@@ -89,8 +89,8 @@ def semver : List Json :=
 /-- Values written out on both sides. -/
 def fixed : List Json :=
   open Examples Fixtures in [
-  case "billing.items" [] ([{ sku := "a-1", unitCents := 250, qty := 3 }, { sku := "", unitCents := 0, qty := 18446744073709551616 }] : List Billing.LineItem),
-  case "billing.tiers" [] [Billing.Tier.basic, .silver, .gold],
+  case "cart.items" [] ([{ sku := "a-1", unitCents := 250, qty := 3 }, { sku := "", unitCents := 0, qty := 18446744073709551616 }] : List Cart.LineItem),
+  case "cart.tiers" [] [Cart.Tier.basic, .silver, .gold],
   case "spike.pair" [] (Spike.swap ({ fst := "x", snd := "y" } : Spike.Pair String)),
   case "spike.pairNat" [] (Spike.swap ({ fst := 1, snd := 2 } : Spike.Pair Nat)),
   case "spike.shapes" [] [Spike.Shape.circle 2, .rect 3 4, .empty],

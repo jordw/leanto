@@ -1,7 +1,7 @@
 //! Behaviour of the generated Rust for Examples/ (port of
 //! tests/ts/examples.test.ts, same expected values).
 
-use fixtures::examples::billing::{LineItem, Tier, subtotal, tier_pct};
+use fixtures::examples::cart::{LineItem, Tier, subtotal, tier_pct};
 use fixtures::fixtures::spike::{
     Pair, PosNat, Shape, adders, area, classify, drop_small, first_or, join_pt, pos_nat_pred, quad,
     safe_head, std_ops, sum_acc, swap,

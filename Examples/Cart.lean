@@ -1,6 +1,6 @@
 import Leanto
 
-namespace Examples.Billing
+namespace Examples.Cart
 
 @[leanto] inductive Tier
   | basic | silver | gold
@@ -18,4 +18,4 @@ namespace Examples.Billing
   | .silver => 5
   | .basic => 0
 
-end Examples.Billing
+end Examples.Cart

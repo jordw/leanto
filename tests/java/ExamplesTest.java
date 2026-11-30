@@ -2,7 +2,7 @@
 // same expected values: Lean's semantics).
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import examples.Billing;
+import examples.Cart;
 import fixtures.Spike;
 import java.math.BigInteger;
 import java.util.ArrayList;
@@ -14,19 +14,19 @@ import org.junit.jupiter.api.Test;
 class ExamplesTest {
   @Test
   void subtotalSumsUnitPriceTimesQuantity() {
-    List<Billing.LineItem> items = List.of(
-        new Billing.LineItem("a", T.n(250), T.n(2)), new Billing.LineItem("b", T.n(99), T.n(3)));
-    assertEquals(T.n(797), Billing.subtotal(items));
-    assertEquals(T.n(0), Billing.subtotal(List.of()));
+    List<Cart.LineItem> items = List.of(
+        new Cart.LineItem("a", T.n(250), T.n(2)), new Cart.LineItem("b", T.n(99), T.n(3)));
+    assertEquals(T.n(797), Cart.subtotal(items));
+    assertEquals(T.n(0), Cart.subtotal(List.of()));
     // no float rounding: values beyond 2^53
     assertEquals(T.pow2(60).multiply(T.n(3)),
-        Billing.subtotal(List.of(new Billing.LineItem("x", T.pow2(60), T.n(3)))));
+        Cart.subtotal(List.of(new Cart.LineItem("x", T.pow2(60), T.n(3)))));
   }
 
   @Test
   void tierPctMatchesEachEnumConstructor() {
-    assertEquals(T.ns(0, 5, 15), List.of(Billing.tierPct(Billing.Tier.basic),
-        Billing.tierPct(Billing.Tier.silver), Billing.tierPct(Billing.Tier.gold)));
+    assertEquals(T.ns(0, 5, 15), List.of(Cart.tierPct(Cart.Tier.basic),
+        Cart.tierPct(Cart.Tier.silver), Cart.tierPct(Cart.Tier.gold)));
   }
 
   @Test

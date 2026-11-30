@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 import * as rt from "./gen/runtime.ts";
-import { TierCodec, LineItemCodec, decodeLineItem, encodeLineItem } from "./gen/Examples/Billing.codec.ts";
+import { TierCodec, LineItemCodec, decodeLineItem, encodeLineItem } from "./gen/Examples/Cart.codec.ts";
 import { run as orsetRun, type Op as OrOp } from "./gen/Examples/ORSet.ts";
 import { ReplicaCodec, StateCodec } from "./gen/Examples/ORSet.codec.ts";
 import * as paxos from "./gen/Examples/Paxos.ts";
@@ -83,9 +83,9 @@ const kinds: Record<string, (args: string[]) => Case> = {
   "raft.step.request": () => c(raftStep, raft.step(raft.Node_init(1n, [0n, 2n]), { tag: "clientRequest", cmd: "set x" })),
   "orset.run": ([k]) => c(rt.listCodec(ReplicaCodec), orsetRun(3n, orsetOps.slice(0, Number(k)))),
   "semver.parse": ([s]) => c(rt.optionCodec(VersionCodec), Version_parse(s!)),
-  "billing.items": () => c(rt.listCodec(LineItemCodec), [
+  "cart.items": () => c(rt.listCodec(LineItemCodec), [
     { sku: "a-1", unitCents: 250n, qty: 3n }, { sku: "", unitCents: 0n, qty: 18446744073709551616n }]),
-  "billing.tiers": () => c(rt.listCodec(TierCodec), ["basic", "silver", "gold"]),
+  "cart.tiers": () => c(rt.listCodec(TierCodec), ["basic", "silver", "gold"]),
   "spike.pair": () => c(PairCodec(rt.stringCodec), swap({ fst: "x", snd: "y" })),
   "spike.pairNat": () => c(PairCodec(rt.natCodec), swap({ fst: 1n, snd: 2n })),
   "spike.shapes": () => c(rt.listCodec(ShapeCodec), [{ tag: "circle", r: 2n }, { tag: "rect", w: 3n, h: 4n }, { tag: "empty" }]),

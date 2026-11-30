@@ -1,5 +1,5 @@
-Examples/Billing.codec.ts
-Examples/Billing.ts
+Examples/Cart.codec.ts
+Examples/Cart.ts
 Examples/FeatureFlags.ts
 Examples/Money.ts
 Examples/ORSet.codec.ts

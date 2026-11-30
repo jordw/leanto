@@ -4,26 +4,26 @@ package tests
 import (
 	"testing"
 
-	"leanto.gen/examples/billing"
+	"leanto.gen/examples/cart"
 	"leanto.gen/fixtures/spike"
 	"leanto.gen/rt"
 )
 
 func TestSubtotalSumsUnitPriceTimesQuantity(t *testing.T) {
-	items := []billing.LineItem{
+	items := []cart.LineItem{
 		{Sku: "a", UnitCents: n(250), Qty: n(2)},
 		{Sku: "b", UnitCents: n(99), Qty: n(3)},
 	}
-	eq(t, billing.Subtotal(items), n(797))
-	eq(t, billing.Subtotal(nil), n(0))
+	eq(t, cart.Subtotal(items), n(797))
+	eq(t, cart.Subtotal(nil), n(0))
 	// no overflow: values beyond 2^64
 	big := n(1).Shl(n(60))
-	eq(t, billing.Subtotal([]billing.LineItem{{Sku: "x", UnitCents: big, Qty: n(30)}}), big.Mul(n(30)))
-	eq(t, billing.Subtotal([]billing.LineItem{{Sku: "x", UnitCents: big, Qty: n(30)}}).String(), "34587645138205409280")
+	eq(t, cart.Subtotal([]cart.LineItem{{Sku: "x", UnitCents: big, Qty: n(30)}}), big.Mul(n(30)))
+	eq(t, cart.Subtotal([]cart.LineItem{{Sku: "x", UnitCents: big, Qty: n(30)}}).String(), "34587645138205409280")
 }
 
 func TestTierPctMatchesEachEnumConstructor(t *testing.T) {
-	eq(t, []rt.Nat{billing.TierPct(billing.TierBasic), billing.TierPct(billing.TierSilver), billing.TierPct(billing.TierGold)},
+	eq(t, []rt.Nat{cart.TierPct(cart.TierBasic), cart.TierPct(cart.TierSilver), cart.TierPct(cart.TierGold)},
 		nats(0, 5, 15))
 }
 
