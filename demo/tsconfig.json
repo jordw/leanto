@@ -1,0 +1,20 @@
+{
+  // Compiles the committed generated TypeScript of every example (tests/ts/gen,
+  // from Examples/*.lean) into one AMD file; demo/build inlines it, with
+  // loader.js, into each page. Nothing on the site is hand-written logic.
+  "compilerOptions": {
+    "target": "es2022", "module": "amd", "outFile": "../.lake/demo/examples.amd.js",
+    "rewriteRelativeImportExtensions": true, "strict": true, "exactOptionalPropertyTypes": true, "skipLibCheck": true,
+    "rootDir": "../tests/ts/gen", "types": []
+  },
+  "files": [
+    "../tests/ts/gen/Examples/Raft.ts",
+    "../tests/ts/gen/Examples/Paxos.ts",
+    "../tests/ts/gen/Examples/ORSet.ts",
+    "../tests/ts/gen/Examples/FeatureFlags.ts",
+    "../tests/ts/gen/Examples/Money.ts",
+    "../tests/ts/gen/Examples/Validators.ts",
+    "../tests/ts/gen/Examples/Semver.ts",
+    "../tests/ts/gen/Examples/Billing.ts"
+  ]
+}

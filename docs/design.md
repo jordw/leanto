@@ -38,7 +38,7 @@ targets; Java, Go and Rust followed on the same Core IR without IR changes.
   witnesses; models for Paxos and Raft and mutants that it must catch.
 - **A measurement corpus** (`corpus/`, `bin/corpus`): 170 VERINA tasks run
   through every backend against Lean's own results (findings.md).
-- **A demo** (`demo/raft`): a browser page running the generated TS Raft.
+- **Demos** (`demo/`): a site with a browser page per example (the Raft console, Paxos, an OR-Set, rollouts, money, check digits, semver) running the generated TS.
 
 ### Goals
 - Lean is the single source of truth for domain logic; generated code is
@@ -529,9 +529,9 @@ tests/host                        a host Lean project requiring leanto by
 corpus/, bin/corpus               VERINA corpus (vendored, Apache-2.0, Lean lib
                                   `Corpus`) and the measurement: results.json,
                                   REPORT.md (corpus/README.md)
-demo/raft                         Raft Cluster Console: a page running the
-                                  generated tests/ts/gen/Examples/Raft.ts
-                                  (demo/raft/build)
+demo/                             the demo site (demo/build, published by
+                                  .github/workflows/pages.yml): one page per
+                                  example running tests/ts/gen/Examples/*.ts
 docker/Dockerfile, bin/dev        dev environment (elan, Node 24, tsc, Ruby 3.4,
                                   Temurin JDK 25, JUnit 5 console launcher,
                                   Go 1.27.4 + staticcheck 2026.2.2,

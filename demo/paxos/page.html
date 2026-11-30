@@ -1,0 +1,345 @@
+<title>Paxos Cluster Console · leanto</title>
+<style>
+/*COMMON*/
+:root { --idle: #a3a3a3; --prep: #c2410c; --acc: #111111; --done: #15803d; --nack: #c81e1e; --val-s: 55%; --val-l: 42%; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --idle: #6b6b6b; --prep: #fb923c; --acc: #f2f2f2; --done: #4ade80; --nack: #f87171; --val-s: 60%; --val-l: 62%; }
+}
+:root[data-theme="dark"] { --idle: #6b6b6b; --prep: #fb923c; --acc: #f2f2f2; --done: #4ade80; --nack: #f87171; --val-s: 60%; --val-l: 62%; }
+.top { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+@media (max-width: 860px) { .top { grid-template-columns: minmax(0, 1fr); } }
+#ring { width: 100%; height: auto; display: block; aspect-ratio: 1; max-width: 520px; margin: 0 auto; }
+#ring text { font-family: var(--font-mono); fill: var(--ink); }
+.pkt { cursor: pointer; }
+.pkt:hover circle { stroke: var(--ink); stroke-width: 2; }
+.statusline { display: flex; flex-wrap: wrap; gap: 6px 16px; color: var(--muted); font-family: var(--font-mono); font-size: 12.5px; }
+.statusline b { color: var(--ink); font-weight: 600; }
+.checks { display: grid; gap: 8px; }
+.check { display: grid; grid-template-columns: 14px 1fr auto; gap: 10px; align-items: baseline; }
+.light { width: 10px; height: 10px; border-radius: 50%; background: var(--good); align-self: center; }
+.light.bad { background: var(--bad); }
+.light.wait { background: var(--rule); }
+.check .what { color: var(--muted); font-size: 12.5px; }
+.check .state { font-family: var(--font-mono); font-size: 12px; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--muted); }
+.dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
+td button { padding: 2px 8px; font-size: 12px; }
+td .acts { display: flex; gap: 4px; flex-wrap: wrap; }
+.feed { display: grid; gap: 3px; font-family: var(--font-mono); font-size: 12px; color: var(--muted); max-height: 15rem; overflow-y: auto; }
+.feed b { color: var(--ink); font-weight: 500; }
+.feed .good b { color: var(--done); }
+.feed .bad b { color: var(--nack); }
+.val { font-weight: 600; }
+.banner { border: 1px solid var(--bad); color: var(--bad); border-radius: 0; padding: 8px 12px; font-weight: 600; }
+input#seed { width: 9ch; }
+.inline { display: flex; gap: 6px; align-items: center; color: var(--muted); }
+</style>
+
+<div class="wrap">
+  <!--NAV-->
+  <header>
+    <span class="label">leanto demo · generated from <span class="mono">Examples/Paxos.lean</span></span>
+    <h1>Paxos Cluster Console</h1>
+    <p class="lede">Single-decree Paxos, five nodes each proposing its own value. Every protocol decision on this page (promises, nacks, which value a proposer must adopt, when a value is chosen) and the agreement check are the TypeScript leanto generated from the Lean model. The page only schedules events and draws. Deliver, duplicate or drop any packet, or time a node out to start a competing round: agreement is proved to hold whatever you do.</p>
+  </header>
+
+  <div id="banner" class="banner" hidden></div>
+
+  <div class="top">
+    <section class="panel" aria-label="Cluster">
+      <svg id="ring" viewBox="0 0 520 520" role="img" aria-label="Paxos nodes on a ring with packets in flight"></svg>
+      <div class="legend">
+        <span><span class="dot" style="background:var(--idle)"></span>idle</span>
+        <span><span class="dot" style="background:var(--prep)"></span>preparing (phase 1)</span>
+        <span><span class="dot" style="background:var(--acc)"></span>accepting (phase 2)</span>
+        <span><span class="dot" style="background:var(--done)"></span>knows the chosen value</span>
+      </div>
+      <div class="statusline" id="status"></div>
+      <p class="note">Dots on the chords are packets in flight, coloured by message. Click one to deliver it.</p>
+    </section>
+
+    <div style="display:grid; gap:18px; min-width:0">
+      <section class="panel" aria-label="Controls">
+        <div class="controls">
+          <button id="play" class="primary">Pause</button>
+          <button id="step">Step</button>
+          <label class="inline" for="speed">Speed
+            <select id="speed">
+              <option value="2">2 steps/s</option>
+              <option value="5" selected>5 steps/s</option>
+              <option value="12">12 steps/s</option>
+              <option value="30">30 steps/s</option>
+            </select>
+          </label>
+        </div>
+        <div class="controls">
+          <label class="inline" for="preset">Network
+            <select id="preset">
+              <option value="calm">Calm: no loss, few timeouts</option>
+              <option value="lossy" selected>Lossy: 15% drops</option>
+              <option value="duel">Duelling proposers: 8% timeouts</option>
+            </select>
+          </label>
+          <label class="inline" for="size">Nodes
+            <select id="size"><option>3</option><option selected>5</option><option>7</option></select>
+          </label>
+          <label class="inline" for="seed">Seed <input id="seed" type="number" min="0" value="3"></label>
+          <button id="reset">Restart run</button>
+        </div>
+        <p class="note">Auto-play runs <code>Cluster.tick</code>, the seeded scheduler from the same Lean file: each step fires a timeout or delivers or drops a random packet. A seed replays the same run.</p>
+      </section>
+
+      <section class="panel" aria-label="Checks">
+        <span class="label">Checks (generated from the Lean)</span>
+        <div class="checks" id="checks"></div>
+      </section>
+
+      <section class="panel" aria-label="What just happened">
+        <span class="label">What just happened</span>
+        <div class="feed" id="feed"></div>
+      </section>
+    </div>
+  </div>
+
+  <div class="grid2">
+    <section class="panel" aria-label="Nodes">
+      <span class="label">Nodes</span>
+      <div class="tablebox"><table>
+        <thead><tr><th>Node</th><th>Phase</th><th>Ballot</th><th>Promised</th><th>Accepted</th><th>Chosen</th><th></th></tr></thead>
+        <tbody id="nodes"></tbody>
+      </table></div>
+    </section>
+    <section class="panel" aria-label="Packets in flight">
+      <span class="label" id="inflightLabel">Packets in flight</span>
+      <div class="tablebox"><table>
+        <thead><tr><th>Route</th><th>Message</th><th></th></tr></thead>
+        <tbody id="inflight"></tbody>
+      </table></div>
+    </section>
+  </div>
+
+  <section class="panel proved" aria-label="Proved in Lean">
+    <span class="label">Proved in Lean (<span class="mono">Specs/Paxos.lean</span>, <span class="mono">Proofs/Paxos.lean</span>, no <span class="mono">sorry</span>)</span>
+    <ul>
+      <li><span class="tick"></span><span>Agreement: in every reachable state, any two chosen values are equal. The model delivers any packet ever sent, any number of times, in any order, or never, and lets any node time out or propose at any time; every transition is the protocol's own <code>step</code>, the function leanto compiles.<span class="stmt">∀ s, Reachable s → ∀ i j v w, (s.nodes i).chosen = some v → (s.nodes j).chosen = some w → v = w</span></span></li>
+    </ul>
+  </section>
+
+  <section class="panel" aria-label="Source">
+    <details>
+      <summary>The Lean, and the TypeScript leanto generated from it: which value a proposer must propose</summary>
+      <div class="grid2">
+        <div class="field"><span class="label">Examples/Paxos.lean</span><pre>/*SRC:Examples/Paxos.lean:92-103*/</pre></div>
+        <div class="field"><span class="label">generated: Examples/Paxos.ts</span><pre>/*SRC:tests/ts/gen/Examples/Paxos.ts:212-239*/</pre></div>
+      </div>
+    </details>
+    <details>
+      <summary>Handling a promise: wait for a quorum, then start phase 2</summary>
+      <div class="grid2">
+        <div class="field"><span class="label">Examples/Paxos.lean</span><pre>/*SRC:Examples/Paxos.lean:121-129*/</pre></div>
+        <div class="field"><span class="label">generated: Examples/Paxos.ts</span><pre>/*SRC:tests/ts/gen/Examples/Paxos.ts:285-321*/</pre></div>
+      </div>
+    </details>
+  </section>
+
+  <footer class="foot">
+    <span>In CI, the generated cluster in all six languages (TypeScript, Ruby, Python, Java, Go, Rust) reproduces 240 Paxos runs computed by Lean itself, step for step.</span>
+    <span>Manual actions step off the seeded schedule. "Copy" delivers a packet and keeps it in flight, which is a duplicate on the wire: the proof covers that too.</span>
+  </footer>
+</div>
+
+<script>/*LOADER*/</script>
+<script>/*BUNDLE*/</script>
+<script>
+(function () {
+  "use strict";
+  const P = amdRequire("Examples/Paxos");
+  const PRESETS = {
+    calm: { dropPct: 0n, timeoutPct: 3n },
+    lossy: { dropPct: 15n, timeoutPct: 5n },
+    // frequent timeouts: rounds pre-empt each other (higher rates livelock)
+    duel: { dropPct: 5n, timeoutPct: 8n },
+  };
+  const CX = 260, CY = 260, RAD = 185, NODE_R = 40;
+  const $ = (id) => document.getElementById(id);
+  const svgNS = "http://www.w3.org/2000/svg";
+  const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+
+  let cfg, cluster, playing = true, timer = null, feed = [], N = 5;
+
+  const pos = (i) => {
+    const a = -Math.PI / 2 + (2 * Math.PI * i) / N;
+    return [CX + RAD * Math.cos(a), CY + RAD * Math.sin(a)];
+  };
+  const valHue = (v) => (Number(String(v).replace(/\D/g, "") || 0) * 83 + 200) % 360;
+  const valColor = (v) => `hsl(${valHue(v)} ${css("--val-s")} ${css("--val-l")})`;
+  const valHtml = (v) => v === null ? '<span style="color:var(--muted)">–</span>'
+    : `<span class="val" style="color:${valColor(v)}">${v}</span>`;
+  const bal = (b) => b ? `${b.round}.${b.node}` : "–";
+  const phaseName = (ph) => ph.tag === "accepting" ? `accepting ${ph.v}` : ph.tag;
+  const phaseColor = (n) => css(n.chosen !== null ? "--done" : n.phase.tag === "preparing" ? "--prep"
+    : n.phase.tag === "accepting" ? "--acc" : "--idle");
+  const msgColor = (m) => css(m.tag === "prepare" || m.tag === "promise" ? "--prep"
+    : m.tag === "nack" ? "--nack" : m.tag === "decided" ? "--done" : "--acc");
+  function msgText(m) {
+    switch (m.tag) {
+      case "prepare": return `prepare ${bal(m.b)}`;
+      case "promise": return `promise ${bal(m.b)}` + (m.accepted ? `, had ${bal(m.accepted[0])}=${m.accepted[1]}` : ", nothing accepted");
+      case "nack": return `nack ${bal(m.b)} (promised ${bal(m.promised)})`;
+      case "accept": return `accept ${bal(m.b)} = ${m.v}`;
+      case "accepted": return `accepted ${bal(m.b)}`;
+      case "decided": return `decided ${m.v}`;
+    }
+  }
+
+  function log(text, cls) {
+    feed.unshift({ text, cls, step: cluster.steps });
+    feed = feed.slice(0, 60);
+  }
+
+  function reset() {
+    N = Number($("size").value);
+    cfg = { size: BigInt(N), ...PRESETS[$("preset").value] };
+    const seed = BigInt(Math.max(0, Math.floor(Number($("seed").value) || 0)));
+    cluster = P.Cluster_init(cfg, seed); // every node proposes "v<i>"
+    feed = [];
+    log(`<b>start</b>: every node proposes its own value (v0…v${N - 1}) and sends prepare`);
+    render();
+  }
+
+  // Describe what changed between two clusters (the scheduler's choice is
+  // inside the generated tick; the page only reads its effect).
+  function describe(before, after, how) {
+    const gone = before.inflight.filter((p) => !after.inflight.includes(p));
+    if (after.delivered > before.delivered) {
+      const p = how?.p ?? gone[0];
+      if (p) log(`<b>n${p.src}→n${p.dst}</b> delivered ${msgText(p.msg)}${how?.keep ? " (a copy stays in flight)" : ""}`);
+    } else if (after.dropped > before.dropped) {
+      const p = gone[0];
+      if (p) log(`<b>n${p.src}→n${p.dst}</b> dropped ${msgText(p.msg)}`, "bad");
+    } else {
+      const i = after.nodes.findIndex((n, k) => n !== before.nodes[k]);
+      log(i >= 0 ? `<b>n${i}</b> timed out: new round, ballot ${bal(after.nodes[i].ballot)}` : "a timeout at a node with nothing to retry");
+    }
+    after.nodes.forEach((n, k) => {
+      if (n.chosen !== null && before.nodes[k].chosen === null)
+        log(`<b>n${k} learns ${n.chosen}</b> is chosen`, "good");
+    });
+  }
+
+  function apply(next, how) { const before = cluster; cluster = next; describe(before, cluster, how); render(); }
+  const tick = () => apply(P.Cluster_tick(cfg, cluster));
+
+  function deliver(p, keep) {
+    const rest = keep ? cluster.inflight : cluster.inflight.filter((q) => q !== p);
+    const c = P.Cluster_apply({ ...cluster, inflight: rest, delivered: cluster.delivered + 1n }, p.dst, { tag: "recv", p });
+    apply(c, { p, keep });
+  }
+  function drop(p) {
+    apply({ ...cluster, inflight: cluster.inflight.filter((q) => q !== p), dropped: cluster.dropped + 1n });
+  }
+  const timeout = (i) => apply(P.Cluster_apply(cluster, BigInt(i), { tag: "timeout" }));
+
+  function el(tag, attrs, parent) {
+    const e = document.createElementNS(svgNS, tag);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    if (parent) parent.appendChild(e);
+    return e;
+  }
+
+  function drawRing() {
+    const svg = $("ring");
+    svg.replaceChildren();
+    // chords with packets in flight
+    const byRoute = new Map();
+    cluster.inflight.forEach((p) => {
+      const k = `${p.src}-${p.dst}`;
+      if (!byRoute.has(k)) byRoute.set(k, []);
+      byRoute.get(k).push(p);
+    });
+    for (const [k, ps] of byRoute) {
+      const [s, d] = k.split("-").map(Number);
+      const [x1, y1] = pos(s), [x2, y2] = pos(d);
+      el("line", { x1, y1, x2, y2, stroke: css("--rule"), "stroke-width": 1.5 }, svg);
+      ps.forEach((p, j) => {
+        const t = 0.3 + (0.45 * (j + 1)) / (ps.length + 1);
+        const g = el("g", { class: "pkt", tabindex: 0, role: "button" }, svg);
+        el("title", {}, g).textContent = `n${p.src}→n${p.dst}: ${msgText(p.msg)} (click to deliver)`;
+        el("circle", { cx: x1 + (x2 - x1) * t, cy: y1 + (y2 - y1) * t, r: 6.5, fill: msgColor(p.msg), stroke: css("--panel"), "stroke-width": 1.5 }, g);
+        g.addEventListener("click", () => deliver(p, false));
+      });
+    }
+    cluster.nodes.forEach((n, i) => {
+      const [x, y] = pos(i);
+      const g = el("g", {}, svg);
+      el("circle", { cx: x, cy: y, r: NODE_R, fill: css("--panel"), stroke: phaseColor(n), "stroke-width": 4 }, g);
+      el("text", { x, y: y - 10, "text-anchor": "middle", "font-size": 15, "font-weight": 600 }, g).textContent = `n${i}`;
+      el("text", { x, y: y + 7, "text-anchor": "middle", "font-size": 11, fill: css("--muted") }, g).textContent = `b ${bal(n.ballot)}`;
+      const v = el("text", { x, y: y + 23, "text-anchor": "middle", "font-size": 12, "font-weight": 600 }, g);
+      v.textContent = n.chosen ?? (n.accepted ? `acc ${n.accepted[1]}` : "");
+      v.setAttribute("fill", n.chosen ? valColor(n.chosen) : css("--muted"));
+    });
+  }
+
+  function render() {
+    drawRing();
+    const chosen = P.Cluster_chosen(cluster);
+    const agrees = P.Cluster_agrees(cluster);
+    const decided = chosen.filter((v) => v !== null);
+    $("status").innerHTML = `<span>step <b>${cluster.steps}</b></span><span>delivered <b>${cluster.delivered}</b></span>` +
+      `<span>dropped <b>${cluster.dropped}</b></span><span>in flight <b>${cluster.inflight.length}</b></span>`;
+    const checks = [
+      { ok: agrees, what: "Agreement: no two nodes chose different values", state: agrees ? "holds" : "BROKEN", code: "Cluster.agrees" },
+      { ok: decided.length > 0 ? true : null, what: "A value has been chosen", state: decided.length ? `${decided[0]} at ${decided.length}/${N} nodes` : "not yet", code: "Cluster.chosen" },
+    ];
+    $("checks").innerHTML = checks.map((c) =>
+      `<div class="check"><span class="light${c.ok === false ? " bad" : c.ok === null ? " wait" : ""}"></span>` +
+      `<span>${c.what}<br><span class="what"><code>${c.code}</code></span></span>` +
+      `<span class="state" style="color:${c.ok === false ? css("--bad") : c.ok ? css("--good") : css("--muted")}">${c.state}</span></div>`).join("");
+    $("banner").hidden = agrees;
+    $("banner").textContent = agrees ? "" : "Agreement broken: two nodes chose different values.";
+
+    $("nodes").innerHTML = cluster.nodes.map((n, i) =>
+      `<tr><td><span class="dot" style="background:${phaseColor(n)}"></span>n${i}</td><td>${phaseName(n.phase)}</td>` +
+      `<td>${bal(n.ballot)}</td><td>${bal(n.promised)}</td>` +
+      `<td>${n.accepted ? `${bal(n.accepted[0])}=${valHtml(n.accepted[1])}` : "–"}</td><td>${valHtml(n.chosen)}</td>` +
+      `<td><button data-timeout="${i}" title="Fire a timeout at n${i}: restart its round with a higher ballot">Time out</button></td></tr>`).join("");
+
+    $("inflightLabel").textContent = `Packets in flight (${cluster.inflight.length})`;
+    const shown = cluster.inflight.slice(0, 40);
+    $("inflight").innerHTML = shown.map((p, k) =>
+      `<tr><td>n${p.src}→n${p.dst}</td><td><span class="dot" style="background:${msgColor(p.msg)}"></span>${msgText(p.msg)}</td>` +
+      `<td><div class="acts"><button data-deliver="${k}">Deliver</button><button data-copy="${k}" title="Deliver, and keep a copy in flight">Copy</button>` +
+      `<button data-drop="${k}">Drop</button></div></td></tr>`).join("") +
+      (cluster.inflight.length > shown.length ? `<tr><td colspan="3">… ${cluster.inflight.length - shown.length} more</td></tr>` : "") +
+      (cluster.inflight.length === 0 ? `<tr><td colspan="3" style="color:var(--muted)">Nothing in flight.</td></tr>` : "");
+
+    $("feed").innerHTML = feed.map((f) => `<div class="${f.cls ?? ""}">${String(f.step).padStart(4, " ")} · ${f.text}</div>`).join("");
+  }
+
+  $("nodes").addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (b) timeout(Number(b.dataset.timeout));
+  });
+  $("inflight").addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    const k = Number(b.dataset.deliver ?? b.dataset.copy ?? b.dataset.drop);
+    const p = cluster.inflight[k];
+    if (b.dataset.drop !== undefined) drop(p); else deliver(p, b.dataset.copy !== undefined);
+  });
+
+  function schedule() {
+    clearInterval(timer);
+    if (playing) timer = setInterval(tick, 1000 / Number($("speed").value));
+    $("play").textContent = playing ? "Pause" : "Play";
+  }
+  $("play").addEventListener("click", () => { playing = !playing; schedule(); });
+  $("step").addEventListener("click", () => { playing = false; schedule(); tick(); });
+  $("speed").addEventListener("change", schedule);
+  for (const id of ["reset", "preset", "size", "seed"])
+    $(id).addEventListener(id === "reset" ? "click" : "change", () => { reset(); schedule(); });
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", render);
+
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) playing = false;
+  reset(); schedule();
+})();
+</script>

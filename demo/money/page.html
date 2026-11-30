@@ -1,0 +1,188 @@
+<title>Money Format · leanto</title>
+<style>
+/*COMMON*/
+.presets { display: flex; flex-wrap: wrap; gap: 6px; }
+.presets button { font-family: var(--font-mono); font-size: 12px; padding: 3px 8px; }
+.verdict { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+td.why { font-family: var(--font-sans); color: var(--muted); }
+td.res { white-space: nowrap; }
+.fuzz { display: grid; gap: 8px; }
+.fuzzlog { font-family: var(--font-mono); font-size: 12px; color: var(--muted); display: grid; gap: 2px; max-height: 10rem; overflow-y: auto; }
+.fuzzlog b { color: var(--ink); font-weight: 500; }
+</style>
+
+<div class="wrap">
+  <!--NAV-->
+  <header>
+    <span class="label">leanto demo · generated from <span class="mono">Examples/Money.lean</span></span>
+    <h1>Money Format</h1>
+    <p class="lede">Prices in cents, formatted as <code>-$1,234.56</code> and parsed back. The parser accepts exactly what the formatter writes (with or without the thousands separators) and rejects everything else, and that is proved in Lean. Both directions on this page run the TypeScript leanto generated, with arbitrary-precision integers: try an amount past 2⁵³.</p>
+  </header>
+
+  <div class="grid2">
+    <section class="panel" aria-label="Format">
+      <span class="label">format : Int → String</span>
+      <label class="field">Amount in cents (any integer)
+        <input id="cents" class="wide" value="-123456" inputmode="numeric" spellcheck="false">
+      </label>
+      <div class="presets" id="centPresets"></div>
+      <div class="out" id="formatted">–</div>
+      <div class="verdict note" id="roundtrip"></div>
+    </section>
+
+    <section class="panel" aria-label="Parse">
+      <span class="label">parse : String → Option Int</span>
+      <label class="field">A price, as text
+        <input id="text" class="wide" value="$1,234.56" spellcheck="false">
+      </label>
+      <div class="out" id="parsed">–</div>
+      <p class="note" id="parseNote"></p>
+    </section>
+  </div>
+
+  <section class="panel" aria-label="Tricky inputs">
+    <span class="label">What parse accepts, and what it rejects · click a row to try it</span>
+    <div class="tablebox"><table>
+      <thead><tr><th>Input</th><th>parse</th><th>Why</th></tr></thead>
+      <tbody id="tricky"></tbody>
+    </table></div>
+  </section>
+
+  <section class="panel fuzz" aria-label="Round trip">
+    <span class="label">Round trip, at random</span>
+    <div class="controls">
+      <button id="fuzz" class="primary">Check 10,000 random amounts</button>
+      <span class="mono" id="fuzzOut"></span>
+    </div>
+    <p class="note">For each random amount <code>x</code> (from cents to 30 digits, either sign), the page calls the generated <code>format</code>, then the generated <code>parse</code>, and checks it gets <code>x</code> back. The proof says it always will; this is that claim, checked on code that was never written by hand.</p>
+    <div class="fuzzlog" id="fuzzLog"></div>
+  </section>
+
+  <section class="panel proved" aria-label="Proved in Lean">
+    <span class="label">Proved in Lean (<span class="mono">Specs/Money.lean</span>, no <span class="mono">sorry</span>)</span>
+    <ul>
+      <li><span class="tick"></span><span><code>parse</code> accepts exactly <code>format x</code> and <code>format x</code> without its <code>,</code>s, and returns <code>x</code>.<span class="stmt">∀ (s : String) (x : Int), parse s = some x ↔ (s = format x ∨ s.toList = (format x).toList.filter (· != ','))</span></span></li>
+      <li><span class="tick"></span><span>Round trip: every amount reads back as itself.<span class="stmt">∀ x : Int, parse (format x) = some x</span></span></li>
+      <li><span class="tick"></span><span>A string without a decimal digit is rejected.<span class="stmt">∀ s : String, (∀ c ∈ s.toList, c.isDigit = false) → parse s = none</span></span></li>
+      <li><span class="tick"></span><span>A string with a <code>,</code> is accepted only if it is exactly what <code>format</code> writes.<span class="stmt">∀ (s : String) (x : Int), ',' ∈ s.toList → parse s = some x → s = format x</span></span></li>
+    </ul>
+  </section>
+
+  <section class="panel" aria-label="Source">
+    <details>
+      <summary>The Lean, and the TypeScript leanto generated from it</summary>
+      <div class="grid2">
+        <div class="field"><span class="label">Examples/Money.lean</span><pre>/*SRC:Examples/Money.lean:32-70*/</pre></div>
+        <div class="field"><span class="label">generated: Examples/Money.ts</span><pre>/*SRC:tests/ts/gen/Examples/Money.ts:31-48*/
+
+…
+
+/*SRC:tests/ts/gen/Examples/Money.ts:138-178*/</pre></div>
+      </div>
+    </details>
+  </section>
+
+  <footer class="foot">
+    <span>Lean's <code>Int</code> is unbounded, so the generated TypeScript uses <code>bigint</code> throughout; the Ruby, Python, Java, Go and Rust generated from the same file use each language's big integers. All six are checked in CI against values Lean computes itself.</span>
+  </footer>
+</div>
+
+<script>/*LOADER*/</script>
+<script>/*BUNDLE*/</script>
+<script>
+(function () {
+  "use strict";
+  const M = amdRequire("Examples/Money");
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const show = (v) => (v === null ? '<span class="no">none</span>' : `<span class="yes">some ${v}</span>`);
+
+  const CENTS = ["-123456", "5", "0", "-1", "100", "123456789", "100000000000000000000000"];
+  for (const c of CENTS) {
+    const b = document.createElement("button");
+    b.textContent = c;
+    b.addEventListener("click", () => { $("cents").value = c; onCents(); });
+    $("centPresets").appendChild(b);
+  }
+
+  function onCents() {
+    const raw = $("cents").value.trim();
+    if (!/^-?\d+$/.test(raw)) {
+      $("formatted").innerHTML = '<span class="no">not an integer</span>';
+      $("roundtrip").textContent = "";
+      return;
+    }
+    const x = BigInt(raw);
+    const s = M.format(x);
+    $("formatted").textContent = s;
+    const back = M.parse(s);
+    $("roundtrip").innerHTML = `parse (format ${x}) = ${show(back)} ` +
+      (back === x ? '<span class="pill yes">round trip holds</span>' : '<span class="pill no">round trip broken</span>');
+  }
+
+  function explain(s, v) {
+    if (v !== null) {
+      const f = M.format(v);
+      return s === f ? "exactly what format writes" : `format writes ${f}; this is it without the separators`;
+    }
+    return "";
+  }
+
+  function onText() {
+    const s = $("text").value;
+    const v = M.parse(s);
+    $("parsed").innerHTML = show(v);
+    $("parseNote").innerHTML = v !== null ? esc(explain(s, v)) :
+      "Rejected. Accepted spellings are what format writes, or that without the commas.";
+  }
+
+  // Inputs and why each is accepted or rejected. The verdicts in the table
+  // are computed by the generated parse, not written here.
+  const TRICKY = [
+    ["$1,234.56", ""], ["$1234.56", ""], ["-$1,234.56", ""], ["$0.05", ""],
+    ["$01.00", "leading zero"], ["$12,34.56", "separator in the wrong place"],
+    ["$1,234,.00", "separator in the wrong place"], ["-$0.00", "zero has no sign"],
+    ["$1.5", "one cent digit"], ["$1.500", "three cent digits"], ["$ 1.00", "space"],
+    ["+$1.00", "plus sign"], ["1.00", "no $"], ["$1", "no cents"], ["$.99", "no dollars"],
+    ["$١٢.٣٤", "not ASCII digits"],
+  ];
+  for (const [s, why] of TRICKY) {
+    const v = M.parse(s);
+    const tr = document.createElement("tr");
+    tr.style.cursor = "pointer";
+    tr.innerHTML = `<td>${esc(s)}</td><td class="res">${show(v)}</td><td class="why">${esc(v !== null ? explain(s, v) : why)}</td>`;
+    tr.addEventListener("click", () => { $("text").value = s; onText(); $("text").focus(); });
+    $("tricky").appendChild(tr);
+  }
+
+  function randomCents() {
+    const digits = 1 + Math.floor(Math.random() * 30);
+    let s = String(1 + Math.floor(Math.random() * 9));
+    for (let i = 1; i < digits; i++) s += Math.floor(Math.random() * 10);
+    const x = BigInt(Math.random() < 0.1 ? "0" : s);
+    return Math.random() < 0.5 ? -x : x;
+  }
+
+  $("fuzz").addEventListener("click", () => {
+    const t0 = performance.now();
+    let ok = 0, bad = [];
+    const log = [];
+    for (let i = 0; i < 10000; i++) {
+      const x = randomCents();
+      const s = M.format(x);
+      const back = M.parse(s);
+      if (back === x) ok++; else bad.push(x);
+      if (i < 12) log.push(`<span><b>${esc(String(x))}</b> → ${esc(s)} → ${back === null ? "none" : back}</span>`);
+    }
+    const ms = Math.round(performance.now() - t0);
+    $("fuzzOut").innerHTML = bad.length === 0
+      ? `<span class="yes">${ok.toLocaleString()} / 10,000 read back as themselves</span> · ${ms} ms`
+      : `<span class="no">${bad.length} failed</span>: ${bad.slice(0, 3).join(", ")}`;
+    $("fuzzLog").innerHTML = log.join("") + '<span>…</span>';
+  });
+
+  $("cents").addEventListener("input", onCents);
+  $("text").addEventListener("input", onText);
+  onCents(); onText();
+})();
+</script>

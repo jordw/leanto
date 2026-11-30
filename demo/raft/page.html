@@ -1,60 +1,28 @@
 <title>Raft Cluster Console</title>
-<meta name="claude:viewport-fit-sides" content="cover">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
 <style>
 /* Layout: an operator's console. The ring is the instrument; panels beside it
-   read out what the generated code decided. Role colours are the only loud ink. */
+   read out what the generated code decided. Shared look: demo/common.css;
+   the protocol roles are the only colour. */
+/*COMMON*/
 :root {
-  --bg: #f3f4f1;
-  --panel: #fbfbf9;
-  --ink: #1d2422;
-  --muted: #5c6763;
-  --rule: #d4d9d5;
-  --leader: #0f766e;
-  --candidate: #b45309;
-  --follower: #64748b;
-  --good: #15803d;
-  --bad: #b91c1c;
-  --vote: #b45309;
-  --append: #0f766e;
-  --reply: #5eaaa2;
-  --sideB: #e8e1f3;
-  --term-l: 46%;
-  --term-s: 42%;
-  --font-sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --leader: #111111; --candidate: #c2410c; --follower: #a3a3a3;
+  --vote: #c2410c; --append: #111111; --reply: #a3a3a3; --sideB: #f1f1f1;
+  --term-l: 48%; --term-s: 30%;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #121615; --panel: #181d1c; --ink: #e3e8e5; --muted: #95a39e; --rule: #2c3533;
-    --leader: #2dd4bf; --candidate: #f59e0b; --follower: #94a3b8; --good: #4ade80; --bad: #f87171;
-    --vote: #f59e0b; --append: #2dd4bf; --reply: #6aa9a2; --sideB: #2a2438; --term-l: 58%; --term-s: 45%;
-    color-scheme: dark;
+    --leader: #f2f2f2; --candidate: #fb923c; --follower: #6b6b6b;
+    --vote: #fb923c; --append: #f2f2f2; --reply: #6b6b6b; --sideB: #1f1f1f; --term-l: 62%; --term-s: 30%;
   }
 }
 :root[data-theme="dark"] {
-  --bg: #121615; --panel: #181d1c; --ink: #e3e8e5; --muted: #95a39e; --rule: #2c3533;
-  --leader: #2dd4bf; --candidate: #f59e0b; --follower: #94a3b8; --good: #4ade80; --bad: #f87171;
-  --vote: #f59e0b; --append: #2dd4bf; --reply: #6aa9a2; --sideB: #2a2438; --term-l: 58%; --term-s: 45%;
-  color-scheme: dark;
+  --leader: #f2f2f2; --candidate: #fb923c; --follower: #6b6b6b;
+  --vote: #fb923c; --append: #f2f2f2; --reply: #6b6b6b; --sideB: #1f1f1f; --term-l: 62%; --term-s: 30%;
 }
-body {
-  background: var(--bg); color: var(--ink); font-family: var(--font-sans); font-size: 14px; line-height: 1.5;
-  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
-  padding-block: 20px 40px;
-}
-.wrap { max-width: 1180px; margin: 0 auto; display: grid; gap: 18px; }
-header { display: grid; gap: 6px; }
-h1 { font-size: 1.55rem; font-weight: 700; letter-spacing: -0.01em; margin: 0; text-wrap: balance; }
-.lede { color: var(--muted); max-width: 70ch; margin: 0; }
-.lede code, .foot code { font-family: var(--font-mono); font-size: 0.92em; color: var(--ink); }
-.label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); font-weight: 600; }
-.mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.wrap { max-width: 1180px; }
 
-.top { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+.top { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 28px; align-items: start; }
 @media (max-width: 860px) { .top { grid-template-columns: minmax(0, 1fr); } }
-.panel { background: var(--panel); border: 1px solid var(--rule); border-radius: 8px; padding: 14px; display: grid; gap: 12px; min-width: 0; }
 
 .ringbox { position: relative; }
 #ring { width: 100%; height: auto; display: block; max-width: 100%; aspect-ratio: 1; }
@@ -64,18 +32,15 @@ h1 { font-size: 1.55rem; font-weight: 700; letter-spacing: -0.01em; margin: 0; t
 .statusline { display: flex; flex-wrap: wrap; gap: 6px 16px; color: var(--muted); }
 .statusline b { color: var(--ink); font-weight: 600; }
 
-.popover { position: absolute; z-index: 5; background: var(--panel); border: 1px solid var(--rule); border-radius: 8px;
+.popover { position: absolute; z-index: 5; background: var(--panel); border: 1px solid var(--rule); border-radius: 0;
   padding: 8px; display: grid; gap: 4px; min-width: 190px; box-shadow: 0 6px 24px rgb(0 0 0 / 0.18); }
 .popover .label { padding: 2px 6px; }
 
 .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 button, select, input {
-  font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--rule); border-radius: 6px; padding: 6px 10px;
+  font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--rule); border-radius: 0; padding: 6px 10px;
 }
 button { cursor: pointer; font-weight: 500; }
-button:hover { border-color: var(--muted); }
-button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--leader); outline-offset: 1px; }
-button.primary { background: var(--leader); border-color: var(--leader); color: var(--panel); }
 .popover button { text-align: left; background: transparent; border-color: transparent; }
 .popover button:hover { background: var(--bg); }
 input#seed { width: 9ch; font-family: var(--font-mono); }
@@ -90,34 +55,30 @@ input#seed { width: 9ch; font-family: var(--font-mono); }
 .check .state.bad { color: var(--bad); }
 
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.chip { font-family: var(--font-mono); font-size: 12px; border-radius: 999px; padding: 2px 8px; border: 1px solid; }
+.chip { font-family: var(--font-mono); font-size: 12px; border-radius: 0; padding: 2px 8px; border: 1px solid; }
 
-.bottom { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+.bottom { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 28px; align-items: start; }
 @media (max-width: 860px) { .bottom { grid-template-columns: minmax(0, 1fr); } }
 .logs { display: grid; gap: 8px; }
 .logrow { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: 10px; align-items: center; }
 .logwho { font-family: var(--font-mono); font-size: 12.5px; display: flex; gap: 6px; align-items: baseline; white-space: nowrap; }
 .cells { display: flex; gap: 2px; overflow-x: auto; padding-bottom: 2px; min-width: 0; }
-.cell { flex: 0 0 auto; width: 15px; height: 20px; border-radius: 2px; border: 1.5px solid; box-sizing: border-box; }
+.cell { flex: 0 0 auto; width: 15px; height: 20px; border-radius: 1px; border: 1.5px solid; box-sizing: border-box; }
 .more { font-family: var(--font-mono); font-size: 11px; color: var(--muted); align-self: center; padding-right: 4px; }
 
-table { border-collapse: collapse; width: 100%; font-size: 12.5px; }
-th { text-align: left; font-weight: 600; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; padding: 4px 6px; border-bottom: 1px solid var(--rule); }
-td { padding: 4px 6px; border-bottom: 1px solid var(--rule); font-family: var(--font-mono); font-variant-numeric: tabular-nums; vertical-align: middle; }
 td button { padding: 2px 8px; font-size: 12px; }
-.tablebox { overflow-x: auto; }
 .feed { display: grid; gap: 3px; font-family: var(--font-mono); font-size: 12px; color: var(--muted); max-height: 15rem; overflow-y: auto; }
 .feed .ev b { color: var(--ink); font-weight: 500; }
 .feed .ev.note b { color: var(--leader); }
 .feed .ev.warn b { color: var(--candidate); }
 
 .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; vertical-align: 0; }
-.foot { color: var(--muted); font-size: 12.5px; max-width: 80ch; display: grid; gap: 6px; }
-.banner { border: 1px solid var(--bad); color: var(--bad); border-radius: 8px; padding: 8px 12px; font-weight: 600; }
+.banner { border: 1px solid var(--bad); color: var(--bad); border-radius: 0; padding: 8px 12px; font-weight: 600; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 </style>
 
 <div class="wrap">
+  <!--NAV-->
   <header>
     <span class="label">leanto demo · generated from <span class="mono">Examples/Raft.lean</span></span>
     <h1>Raft Cluster Console</h1>
@@ -133,7 +94,7 @@ td button { padding: 2px 8px; font-size: 12px; }
       <div id="popover" class="popover" hidden></div>
     </section>
 
-    <div style="display:grid; gap:18px; min-width:0">
+    <div style="display:grid; gap:28px; min-width:0">
       <section class="panel" aria-label="Controls">
         <div class="controls">
           <button id="play" class="primary">Pause</button>
@@ -182,7 +143,7 @@ td button { padding: 2px 8px; font-size: 12px; }
       <span class="label">Logs · filled = committed, outlined = not yet committed, colour = term</span>
       <div class="logs" id="logs"></div>
     </section>
-    <div style="display:grid; gap:18px; min-width:0">
+    <div style="display:grid; gap:28px; min-width:0">
       <section class="panel" aria-label="Packets in flight">
         <span class="label" id="inflightLabel">Packets in flight</span>
         <div class="tablebox"><table>

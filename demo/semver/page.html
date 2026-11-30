@@ -1,0 +1,175 @@
+<title>Semver Playground · leanto</title>
+<style>
+/*COMMON*/
+textarea { resize: vertical; min-height: 15rem; line-height: 1.6; font-size: 13px; }
+.presets { display: flex; flex-wrap: wrap; gap: 6px; }
+.presets button { font-family: var(--font-mono); font-size: 12px; padding: 3px 8px; }
+.sets { display: grid; gap: 6px; }
+.set { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-family: var(--font-mono); font-size: 13px; }
+.set .or { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .08em; }
+.cmp { padding: 1px 7px; border-radius: 0; background: var(--soft); }
+.ladder { display: grid; gap: 2px; font-family: var(--font-mono); font-size: 13px; }
+.rung { display: grid; grid-template-columns: 2.2rem minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 3px 6px; border-radius: 0; }
+.rung.match { background: color-mix(in srgb, var(--accent) 8%, var(--panel)); }
+.rung .rel { color: var(--muted); text-align: center; }
+.rung .v { overflow-wrap: anywhere; }
+td.bad { color: var(--bad); }
+td .why { font-family: var(--font-sans); font-size: 11.5px; color: var(--muted); }
+.tick.tested { background: transparent; border: 2px solid var(--warn); width: 10px; height: 10px; }
+.proved .stmt { white-space: pre-wrap; }
+.limits { margin: 0; padding-left: 18px; color: var(--muted); font-size: 12.5px; display: grid; gap: 3px; }
+</style>
+
+<div class="wrap">
+  <!--NAV-->
+  <header>
+    <span class="label">leanto demo · generated from <span class="mono">Examples/Semver.lean</span></span>
+    <h1>Semver Playground</h1>
+    <p class="lede">Parse versions against the semver 2.0.0 grammar, sort them by precedence, and test them against npm-style ranges. Parsing, printing, comparing and range matching are all the TypeScript leanto generated from the Lean. The page only lays out the results.</p>
+  </header>
+
+  <div class="grid2">
+    <section class="panel" aria-label="Versions">
+      <span class="label">Versions, one per line</span>
+      <textarea id="versions" spellcheck="false" aria-label="Versions, one per line"></textarea>
+      <p class="note">The verdict is <code>Version.parse</code>; the hint beside a rejected line is the page's guess at the rule it broke: no leading zeros, exactly <code>MAJOR.MINOR.PATCH</code>, identifiers from <code>[0-9A-Za-z-]</code>.</p>
+    </section>
+
+    <div style="display:grid; gap:18px; min-width:0">
+      <section class="panel" aria-label="Range">
+        <span class="label">Range (<span class="mono">satisfies range v</span>)</span>
+        <input id="range" class="wide" value="^1.0.0-beta.2" spellcheck="false" aria-label="Range">
+        <div class="presets" id="presets"></div>
+        <span class="label">as parsed (<span class="mono">Range.parse</span>): any line, all comparators on it</span>
+        <div class="sets" id="sets"></div>
+      </section>
+      <section class="panel" aria-label="Limits">
+        <span class="label">What this model does not do</span>
+        <ul class="limits">
+          <li>Full versions only in ranges: no <code>1.2</code>, <code>1.x</code> or <code>*</code> (such a range does not parse, and matches nothing).</li>
+          <li>Pre-releases compare by precedence: npm's extra rule that hides pre-releases of other <code>major.minor.patch</code> tuples is not applied, so with the default range <code>2.0.0-rc.1</code> matches (it ranks below <code>2.0.0</code>), where npm would exclude it.</li>
+        </ul>
+      </section>
+    </div>
+  </div>
+
+  <div class="grid2">
+    <section class="panel" aria-label="Sorted by precedence">
+      <span class="label">Sorted by <span class="mono">Version.compare</span> · shaded = satisfies the range</span>
+      <div class="ladder" id="ladder"></div>
+      <p class="note">Versions that differ only in build metadata compare <code>=</code>: precedence ignores <code>+build</code>.</p>
+    </section>
+    <section class="panel" aria-label="Parsed">
+      <span class="label">Each line: parsed, printed back, matched</span>
+      <div class="tablebox"><table>
+        <thead><tr><th>input</th><th>Version.toString</th><th>round trip</th><th>range</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table></div>
+    </section>
+  </div>
+
+  <section class="panel proved" aria-label="Proved in Lean">
+    <span class="label">Proved in Lean (<span class="mono">Specs/Semver.lean</span>), and one property only tested</span>
+    <ul>
+      <li><span class="tick"></span><span>Precedence is a total preorder: reflexive, swapping arguments swaps the result, and ≤ is transitive.<span class="stmt">/*SRC:Specs/Semver.lean:30-38*/</span></span></li>
+      <li><span class="tick"></span><span><code>.eq</code> is exactly equal precedence (equality up to build metadata).<span class="stmt">/*SRC:Specs/Semver.lean:26-27*/
+/*SRC:Specs/Semver.lean:44-45*/</span></span></li>
+      <li><span class="tick"></span><span>A pre-release is lower than its release.<span class="stmt">/*SRC:Specs/Semver.lean:48-50*/</span></span></li>
+      <li><span class="tick"></span><span>Numbers and pre-release identifiers print and parse back.<span class="stmt">/*SRC:Specs/Semver.lean:53-53*/
+/*SRC:Specs/Semver.lean:58-61*/</span></span></li>
+      <li><span class="tick tested" title="tested, not proved"></span><span><b>Tested, not proved</b> (<code>@[leanto_unproved]</code>): whatever parses prints back to the same string. <code>String.splitOn</code> has no lemmas in Lean's library yet, so this is checked by the conformance vectors instead. The “round trip” column checks it live.<span class="stmt">/*SRC:Specs/Semver.lean:66-66*/</span></span></li>
+    </ul>
+  </section>
+
+  <section class="panel" aria-label="Source">
+    <details>
+      <summary>The Lean, and the TypeScript leanto generated from it</summary>
+      <div class="grid2">
+        <div class="field"><span class="label">Examples/Semver.lean</span><pre>/*SRC:Examples/Semver.lean:112-121*/</pre></div>
+        <div class="field"><span class="label">generated: Examples/Semver.ts</span><pre>/*SRC:tests/ts/gen/Examples/Semver.ts:407-450*/</pre></div>
+      </div>
+    </details>
+  </section>
+
+  <footer class="foot">
+    <span>In CI, all six generated languages reproduce Lean's results on 69 parses, 1,024 comparisons and 999 range checks.</span>
+  </footer>
+</div>
+
+<script>/*LOADER*/</script>
+<script>/*BUNDLE*/</script>
+<script>
+(function () {
+  "use strict";
+  const S = amdRequire("Examples/Semver");
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const DEFAULT = [
+    "1.0.0", "1.0.0-alpha", "1.0.0-alpha.1", "1.0.0-alpha.beta", "1.0.0-beta",
+    "1.0.0-beta.2", "1.0.0-beta.11", "1.0.0-rc.1", "1.0.0+build.7", "1.2.3",
+    "1.10.0", "2.0.0-rc.1", "2.0.0", "0.3.1",
+    "1.2", "01.2.3", "1.0.0-", "1.x", "v1.0.0",
+  ];
+  const PRESETS = ["^1.0.0-beta.2", "~1.0.0", ">=1.0.0 <2.0.0", "^0.3.0", ">=1.0.0-alpha <1.0.0", "<1.0.0 || >=2.0.0", "1.0.0", "1.x"];
+  const OP = { lt: "<", le: "<=", gt: ">", ge: ">=", eq: "=" };
+  const REL = { lt: "<", eq: "=", gt: ">" };
+
+  $("versions").value = DEFAULT.join("\n");
+  for (const p of PRESETS) {
+    const b = document.createElement("button");
+    b.textContent = p;
+    b.addEventListener("click", () => { $("range").value = p; update(); });
+    $("presets").appendChild(b);
+  }
+
+  // Why a string is rejected: a hint for the reader, not part of the model
+  // (the verdict itself is `Version.parse`).
+  function why(s) {
+    if (/^v/i.test(s)) return "no leading v";
+    const core = s.split("+")[0].split("-")[0];
+    const parts = core.split(".");
+    if (parts.length !== 3) return "needs MAJOR.MINOR.PATCH";
+    if (parts.some((p) => /^0\d/.test(p))) return "leading zero";
+    if (parts.some((p) => !/^\d+$/.test(p))) return "numbers only in the core";
+    return "bad pre-release or build identifier";
+  }
+
+  function update() {
+    const lines = $("versions").value.split("\n").map((l) => l.trim()).filter((l) => l !== "");
+    const range = $("range").value;
+    const parsedRange = S.Range_parse(range);
+    // the range readout
+    $("sets").innerHTML = parsedRange === null
+      ? '<span class="no">does not parse: matches nothing</span>'
+      : parsedRange.map((set, i) =>
+          `<div class="set">${i ? '<span class="or">or</span>' : ""}${set.map((c) =>
+            `<span class="cmp">${OP[c.op]}${esc(S.Version_toString(c.version))}</span>`).join("")}</div>`).join("");
+
+    const rows = [], good = [];
+    for (const s of lines) {
+      const v = S.Version_parse(s);
+      if (v === null) {
+        rows.push(`<tr><td class="bad">${esc(s)}</td><td colspan="3"><span class="no">rejected</span> <span class="why">${esc(why(s))}</span></td></tr>`);
+        continue;
+      }
+      const printed = S.Version_toString(v);
+      const ok = S.satisfies(range, v);
+      good.push({ s, v, ok });
+      rows.push(`<tr><td>${esc(s)}</td><td>${esc(printed)}</td><td>${printed === s ? '<span class="yes">same</span>' : '<span class="no">differs</span>'}</td><td>${ok ? '<span class="yes">matches</span>' : '<span class="note">no</span>'}</td></tr>`);
+    }
+    $("rows").innerHTML = rows.join("");
+
+    // sorted by the generated comparison (a stable sort)
+    const rank = { lt: -1, eq: 0, gt: 1 };
+    good.sort((a, b) => rank[S.Version_compare(a.v, b.v)]);
+    $("ladder").innerHTML = good.map((g, i) => {
+      const rel = i === 0 ? "" : REL[S.Version_compare(good[i - 1].v, g.v)];
+      return `<div class="rung${g.ok ? " match" : ""}"><span class="rel">${rel}</span><span class="v">${esc(g.s)}</span>${g.ok ? '<span class="yes">✓</span>' : "<span></span>"}</div>`;
+    }).join("") || '<span class="note">no valid versions</span>';
+  }
+
+  $("versions").addEventListener("input", update);
+  $("range").addEventListener("input", update);
+  update();
+})();
+</script>

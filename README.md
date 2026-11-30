@@ -187,14 +187,21 @@ Fixtures/Unsupported.lean:39:2: error: `Option` of `Option Nat` is not supported
 `set_option leanto.check.warn true` reports warnings instead;
 `set_option leanto.check false` turns the check off.
 
-### The Raft demo
+### The demos
 
-[`demo/raft`](demo/raft) is a single web page running the generated
-TypeScript Raft: five nodes on a ring, packets in flight, and live safety
-checks. Click a node to crash it, time it out or partition it; deliver or
-drop packets by hand. Build it with `demo/raft/build out.html` and open the
-file in a browser. Every protocol decision and safety check on the page is
-generated code.
+[`demo/`](demo/) is a small site with one page per example, each running
+the TypeScript leanto generated from it, unedited: the page draws and takes
+input, and every decision is generated code. The
+[Raft Cluster Console](demo/raft/page.html) runs five nodes on a ring with
+packets in flight and live safety checks (crash nodes, partition the
+network, deliver or drop packets by hand); there are also Paxos, an OR-Set
+CRDT, feature-flag rollouts, money formatting, Luhn and IBAN check digits,
+and semantic versions, each with the properties proved about it.
+
+`demo/build [<dir>]` builds it (default `.lake/site`, one self-contained
+HTML file per page); open `index.html` in a browser. `bin/test` builds it
+too, and `.github/workflows/pages.yml` publishes it to GitHub Pages on every
+push to `main` that changes it.
 
 ## Using leanto in your project
 
@@ -643,7 +650,7 @@ is written in Lean. Design, decisions and the reasoning behind them are in
 | `Fixtures/` | test inputs, including the semantics edge cases and expected errors |
 | `tests/` | generated-code snapshots and each language's test suite; `tests/vectors/` computes the expected values with Lean |
 | `corpus/` | the VERINA measurement (`bin/corpus`, about 30 minutes) |
-| `demo/raft/` | the Raft demo page |
+| `demo/` | the demo site: one page per example (`demo/build`) |
 | `bin/` | `dev` (run anything in the dev container), `test`, `corpus`, `release` (a standalone binary) |
 | `docs/` | design and findings |
 

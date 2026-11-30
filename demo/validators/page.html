@@ -1,0 +1,200 @@
+<title>Check Digits · leanto</title>
+<style>
+/*COMMON*/
+.digits { display: flex; flex-wrap: wrap; gap: 3px; }
+.dg { display: grid; grid-template-rows: auto auto; text-align: center; min-width: 26px; border-radius: 0; background: var(--soft); padding: 2px 3px; font-family: var(--font-mono); }
+.dg .d { font-size: 15px; font-weight: 600; }
+.dg .v { font-size: 11px; color: var(--muted); }
+.dg.dbl { background: color-mix(in srgb, var(--accent) 10%, var(--panel)); }
+.dg.dbl .v { color: var(--accent); font-weight: 600; }
+.dg.changed { outline: 2px solid var(--warn); outline-offset: 1px; }
+.sum { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: baseline; }
+.sum .v { font-family: var(--font-mono); font-size: 18px; font-weight: 600; }
+.status { font-family: var(--font-mono); font-size: 18px; font-weight: 600; }
+.rearr { font-family: var(--font-mono); font-size: 12.5px; overflow-wrap: anywhere; color: var(--muted); }
+.rearr b { color: var(--ink); font-weight: 600; }
+</style>
+
+<div class="wrap">
+  <!--NAV-->
+  <header>
+    <span class="label">leanto demo · generated from <span class="mono">Examples/Validators.lean</span></span>
+    <h1>Check Digits: Luhn and IBAN</h1>
+    <p class="lede">Card numbers carry a Luhn check digit; bank account numbers (IBANs) carry two mod-97 check digits. Both are written once in Lean, with proofs that the check digits they compute always validate and that Luhn catches every single mistyped digit. This page runs the TypeScript leanto generated from that Lean.</p>
+  </header>
+
+  <div class="grid2">
+    <section class="panel" aria-label="Luhn">
+      <span class="label">Luhn · card numbers, IMEIs</span>
+      <label class="field"><span>Number (the page removes spaces before calling <code>luhnValid</code>)</span>
+        <input id="luhn" class="wide" value="7992 7398 713" inputmode="numeric" spellcheck="false">
+      </label>
+      <div class="digits" id="luhnDigits" aria-label="Digits, rightmost first doubled every second"></div>
+      <div class="sum">
+        <div><span class="label">luhnSum</span> <span class="v" id="luhnSum">–</span></div>
+        <div><span class="label">luhnValid</span> <span class="status" id="luhnOk">–</span></div>
+      </div>
+      <div class="controls">
+        <button id="typo">Mistype one digit</button>
+        <button id="swap">Swap two neighbours</button>
+        <button id="complete">Append the check digit</button>
+      </div>
+      <p class="note" id="luhnNote">Shaded digits are doubled by <code>luhnDouble</code> (minus 9 past 9); the small number is what each contributes to the sum.</p>
+    </section>
+
+    <section class="panel" aria-label="IBAN">
+      <span class="label">IBAN · ISO 13616</span>
+      <label class="field">IBAN (spaces and lower case are fine)
+        <input id="iban" class="wide" value="GB82 WEST 1234 5698 7654 32" spellcheck="false" autocapitalize="characters">
+      </label>
+      <div class="sum">
+        <div><span class="label">ibanValid</span> <span class="status" id="ibanOk">–</span></div>
+        <div><span class="label">mod 97</span> <span class="v" id="ibanMod">–</span></div>
+      </div>
+      <div class="rearr" id="ibanRearr"></div>
+      <span class="label" style="margin-top:6px">Make one</span>
+      <div class="grid2" style="gap:10px">
+        <label class="field">Country <input id="cc" class="wide" value="DE" maxlength="2" spellcheck="false" autocapitalize="characters"></label>
+        <label class="field">BBAN (1–30 digits and capitals) <input id="bban" class="wide" value="370400440532013000" spellcheck="false" autocapitalize="characters"></label>
+      </div>
+      <div class="out" id="made">–</div>
+      <p class="note">Country lengths and bank codes are not checked: only the check digits, as the spec says.</p>
+    </section>
+  </div>
+
+  <section class="panel proved" aria-label="Proved in Lean">
+    <span class="label">Proved in Lean (<span class="mono">Specs/Validators.lean</span>, no <span class="mono">sorry</span>)</span>
+    <ul>
+      <li><span class="tick"></span><span>Appending the check digit to a string of digits (possibly empty) makes it Luhn-valid.<span class="stmt">∀ s : String, (∀ c ∈ s.toList, c.isDigit = true) → luhnValid (s.push (luhnCheckDigit s)) = true</span></span></li>
+      <li><span class="tick"></span><span>Luhn detects every single-character substitution: changing one character of a valid number to anything else makes it invalid.<span class="stmt">∀ (pre post : List Char) (a b : Char), a ≠ b → luhnValid (String.ofList (pre ++ a :: post)) = true → luhnValid (String.ofList (pre ++ b :: post)) = false</span></span></li>
+      <li><span class="tick"></span><span>A country code, its check digits and a BBAN of 1 to 30 digits and capitals always form a valid IBAN.<span class="stmt">∀ (c1 c2 : Char) (bban : String), c1.isUpper = true → c2.isUpper = true → bban.toList ≠ [] → bban.length ≤ 30 → (∀ c ∈ bban.toList, c.isDigit = true ∨ c.isUpper = true) → ibanValid (String.ofList [c1, c2] ++ ibanCheckDigits (String.ofList [c1, c2]) bban ++ bban) = true</span></span></li>
+    </ul>
+    <p class="note">Note what is <em>not</em> claimed: Luhn does not catch every swap of neighbouring digits (<code>09</code> ↔ <code>90</code> slips through). "Swap two neighbours" above shows both outcomes.</p>
+  </section>
+
+  <section class="panel" aria-label="Source">
+    <details>
+      <summary>The Lean, and the TypeScript leanto generated from it</summary>
+      <div class="grid2">
+        <div class="field"><span class="label">Examples/Validators.lean</span><pre>/*SRC:Examples/Validators.lean:27-74*/</pre></div>
+        <div class="field"><span class="label">generated: Examples/Validators.ts</span><pre>/*SRC:tests/ts/gen/Examples/Validators.ts:18-61*/</pre></div>
+      </div>
+    </details>
+  </section>
+
+  <footer class="foot">
+    <span>The generated Luhn and IBAN code in all six languages is checked in CI against results Lean computes itself.</span>
+  </footer>
+</div>
+
+<script>/*LOADER*/</script>
+<script>/*BUNDLE*/</script>
+<script>
+(function () {
+  "use strict";
+  const V = amdRequire("Examples/Validators");
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const verdict = (ok) => (ok ? '<span class="yes">valid</span>' : '<span class="no">invalid</span>');
+  let changedAt = -1;
+
+  function luhnDigits() { return $("luhn").value.replace(/ /g, ""); }
+
+  function onLuhn(note) {
+    const s = luhnDigits();
+    const box = $("luhnDigits");
+    box.innerHTML = "";
+    const allDigits = /^[0-9]*$/.test(s);
+    // The breakdown: each digit's contribution, from the generated luhnDouble.
+    if (allDigits) {
+      const n = s.length;
+      [...s].forEach((ch, i) => {
+        const fromRight = n - 1 - i, dbl = fromRight % 2 === 1;
+        const d = V.digitVal(ch);
+        const v = dbl ? V.luhnDouble(d) : d;
+        const el = document.createElement("div");
+        el.className = "dg" + (dbl ? " dbl" : "") + (i === changedAt ? " changed" : "");
+        el.innerHTML = `<span class="d">${ch}</span><span class="v">${v}</span>`;
+        box.appendChild(el);
+      });
+      $("luhnSum").textContent = String(V.luhnSum([...s].reverse().map(V.digitVal), false));
+    } else {
+      $("luhnSum").textContent = "–";
+    }
+    $("luhnOk").innerHTML = verdict(V.luhnValid(s));
+    if (note !== undefined) $("luhnNote").innerHTML = note;
+  }
+
+  function setLuhn(s, i, note) {
+    changedAt = i;
+    $("luhn").value = s.replace(/(\d{4})(?=\d)/g, "$1 ");
+    onLuhn(note);
+  }
+
+  $("typo").addEventListener("click", () => {
+    const s = luhnDigits();
+    if (!/^[0-9]+$/.test(s)) return;
+    const i = Math.floor(Math.random() * s.length);
+    let c; do { c = String(Math.floor(Math.random() * 10)); } while (c === s[i]);
+    const t = s.slice(0, i) + c + s.slice(i + 1);
+    const was = V.luhnValid(s);
+    setLuhn(t, i, was
+      ? `Changed digit ${i + 1} from <code>${s[i]}</code> to <code>${c}</code>. The number was valid, so the proof says this must be invalid, and it is.`
+      : `Changed digit ${i + 1} from <code>${s[i]}</code> to <code>${c}</code>. (The proof covers changes to a <em>valid</em> number: append the check digit first.)`);
+  });
+
+  $("swap").addEventListener("click", () => {
+    const s = luhnDigits();
+    if (!/^[0-9]{2,}$/.test(s)) return;
+    const cands = [];
+    for (let i = 0; i + 1 < s.length; i++) if (s[i] !== s[i + 1]) cands.push(i);
+    if (!cands.length) return;
+    const i = cands[Math.floor(Math.random() * cands.length)];
+    const t = s.slice(0, i) + s[i + 1] + s[i] + s.slice(i + 2);
+    const caught = V.luhnValid(s) && !V.luhnValid(t);
+    setLuhn(t, i, `Swapped digits ${i + 1} and ${i + 2}. ` + (V.luhnValid(s)
+      ? (caught ? "Caught: the result is invalid. Most swaps are, but not all, which is why this one is not in the spec."
+                : "Not caught: the result is still valid. Luhn misses some transpositions (like 09 ↔ 90).")
+      : "The number was not valid to begin with."));
+  });
+
+  $("complete").addEventListener("click", () => {
+    const s = luhnDigits();
+    if (!/^[0-9]*$/.test(s)) return;
+    const d = V.luhnCheckDigit(s);
+    setLuhn(s + d, s.length, `Appended <code>luhnCheckDigit</code> = <code>${d}</code>. Proved: the result is always valid.`);
+  });
+
+  function onIban() {
+    const raw = $("iban").value;
+    const ok = V.ibanValid(raw);
+    $("ibanOk").innerHTML = verdict(ok);
+    const cs = V.normalize(raw);
+    if (cs.length > 4) {
+      const re = [...cs.slice(4), ...cs.slice(0, 4)];
+      $("ibanMod").textContent = /^[0-9A-Z]+$/.test(cs.join("")) ? String(V.mod97(re)) : "–";
+      $("ibanRearr").innerHTML = `rearranged: ${esc(cs.slice(4).join(""))}<b>${esc(cs.slice(0, 4).join(""))}</b> · letters read as 10…35 · valid when mod 97 = 1`;
+    } else {
+      $("ibanMod").textContent = "–"; $("ibanRearr").textContent = "";
+    }
+  }
+
+  function onMake() {
+    const cc = $("cc").value.toUpperCase(), bban = $("bban").value.toUpperCase().replace(/ /g, "");
+    if (!/^[A-Z]{2}$/.test(cc) || !/^[0-9A-Z]{1,30}$/.test(bban)) {
+      $("made").innerHTML = '<span class="no">needs two capitals and 1–30 digits or capitals</span>';
+      return;
+    }
+    const iban = cc + V.ibanCheckDigits(cc, bban) + bban;
+    const pretty = iban.replace(/(.{4})(?=.)/g, "$1 ");
+    $("made").innerHTML = `${esc(pretty)} · ${verdict(V.ibanValid(iban))}`;
+  }
+
+  const LUHN_NOTE = $("luhnNote").innerHTML;
+  $("luhn").addEventListener("input", () => { changedAt = -1; onLuhn(LUHN_NOTE); });
+  $("iban").addEventListener("input", onIban);
+  $("cc").addEventListener("input", onMake);
+  $("bban").addEventListener("input", onMake);
+  onLuhn(); onIban(); onMake();
+})();
+</script>
