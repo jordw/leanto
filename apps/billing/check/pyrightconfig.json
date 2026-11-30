@@ -1,0 +1,7 @@
+{
+  // The generated Python (run.sh generates it into .lake/conf/pygen), checked
+  // with pyright's strictest settings.
+  "include": ["../.lake/conf/pygen"],
+  "pythonVersion": "3.12",
+  "typeCheckingMode": "strict"
+}

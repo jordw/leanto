@@ -33,7 +33,7 @@ targets; Java, Go and Rust followed on the same Core IR without IR changes.
 - **Specs and proofs** for Paxos (agreement) and Raft (election safety) in
   `Specs/` and `Proofs/`, with an axiom check (`Proofs/Axioms.lean`: no
   `sorry`, only Lean's standard axioms).
-- **A bounded exhaustive explorer** (`leanto explore`, §5): BFS over the
+- **A bounded exhaustive explorer** (`leanto-explore`, §5): BFS over the
   reachable states of a Lean state machine, shortest counterexamples and
   witnesses; models for Paxos and Raft and mutants that it must catch.
 - **A measurement corpus** (`corpus/`, `bin/corpus`): 170 VERINA tasks run
@@ -546,7 +546,7 @@ docs/design.md, docs/findings.md  this file; the dated findings log
 ## 5. Development workflow
 
 - Everything runs through Docker; nothing is installed on the host:
-  `bin/dev lake build`, `bin/dev lake exe leanto list Examples.Billing`.
+  `bin/dev lake build`, `bin/dev lake exe leanto list Examples.Cart`.
   The toolchain is cached in the `leanto-elan-toolchains` volume.
 - `bin/test` runs every check; `bin/test --update` rewrites the snapshots
   (review the diff, it is the change in generated code).
@@ -576,20 +576,20 @@ docs/design.md, docs/findings.md  this file; the dated findings log
 - `leanto gen <Module> --to ts|rb|py|java|go|rs --out <dir>`. A new backend ports every
   `tests/ts/*.test.ts` with the same expected values and replays the shared
   vectors in `tests/vectors/`; `bin/test` runs all of them.
-- **Exploring models** (`leanto explore`; library `Leanto/Explore/Core.lean`,
+- **Exploring models** (`leanto-explore`; library `Leanto/Explore/Core.lean`,
   models `Examples/Explore/`, not imported by `Examples`): a bounded
   exhaustive explorer, Alloy's small-scope idea for Lean state machines. It
   enumerates every reachable state of a model (BFS, compiled, 64-bit
   fingerprints as in TLC, or `--exact`) and answers with the SHORTEST run.
   It finds bugs and distinguishing scenarios; it never proves anything.
   ```
-  bin/dev lake exe leanto explore list                       # models, properties
-  bin/dev lake exe leanto explore paxos --nodes 2 violates agreement
-  bin/dev lake exe leanto explore paxos witness someDecided
-  bin/dev lake exe leanto explore paxos differ agreement stableAgreement
-  bin/dev lake exe leanto explore paxos-own-value --nodes 2 violates agreement
-  bin/dev lake exe leanto explore paxos --nodes 2 scenario "n0 proposes v0" "deliver n0→n1 prepare 1.0"
-  bin/dev lake exe leanto explore raft --requests 1 --heartbeats 1 violates stateMachineSafety
+  bin/dev lake exe leanto-explore list                       # models, properties
+  bin/dev lake exe leanto-explore paxos --nodes 2 violates agreement
+  bin/dev lake exe leanto-explore paxos witness someDecided
+  bin/dev lake exe leanto-explore paxos differ agreement stableAgreement
+  bin/dev lake exe leanto-explore paxos-own-value --nodes 2 violates agreement
+  bin/dev lake exe leanto-explore paxos --nodes 2 scenario "n0 proposes v0" "deliver n0→n1 prepare 1.0"
+  bin/dev lake exe leanto-explore raft --requests 1 --heartbeats 1 violates stateMachineSafety
   ```
   Bounds: `--nodes --proposers --timeouts` (Paxos), `--nodes --timeouts
   --heartbeats --requests --restarts` (Raft); search limits `--depth`,
@@ -659,7 +659,7 @@ first three.
 | M3 `Except`/`Id` do-blocks | **done, first cut**: `let mut`, `for`, early `return`, `Except` lowered to loops/results (findings.md, "Do-blocks") |
 | M4 `Step` workflows | **not started** |
 | M5 the agent loop | **partly**: elaboration-time `@[leanto]` checks, Specs↔Proofs pairing (`leanto check`, also run by `lake build` in Proofs/Axioms.lean), PR summaries (`leanto summary`) done (2026-11-29); **not done**: adapters, schema check, `leanto replay`, the `CLAUDE.md` snippet, the typed/tested/proven tiers beyond "proved / tested only" |
-| (new) explorer | **done**: `leanto explore`, Paxos and Raft models, mutants |
+| (new) explorer | **done**: `leanto-explore`, Paxos and Raft models, mutants |
 
 ### M0: frontend spike + Core IR (done 2026-11-27)
 Done when `leanto dump-ir Examples.Billing` prints stable JSON IR for every

@@ -7,6 +7,52 @@ written: before 2026-11-28 the test inputs (Spike, Lib, Classes, Numbers,
 Collections, Regress, Edge, EdgeClosures, Unsupported) lived in `Examples/`
 and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
 
+- **A realistic app: apps/billing (2026-11-30).** Subscription billing
+  (plans, proration, coupons, tax, credit, invoices, refunds, dunning;
+  about 750 lines in six modules) written as a user would, as a host Lake
+  project requiring leanto by path. What it found in leanto:
+  - **Fixed: `lake exe leanto` failed in a project with a `Specs` library.**
+    `Main` imported the explorer's models, whose `Specs.Paxos` resolved to
+    the host's `Specs` library. The explorer is now its own executable,
+    `leanto-explore`, so the `leanto` command depends only on `Leanto`.
+  - **Fixed: leanto's `Specs`/`Proofs` libraries claimed the host's
+    modules.** Their `globs = ["Specs.+"]` matched the host's `Specs.Billing`,
+    and Lake looked for it in leanto's directory. They now list their
+    modules (`roots`); bin/test checks the lists against the directories.
+  - **Fixed: names were relative only to a namespace equal to the module.**
+    `namespace Billing` in `Billing/Sim.lean` (the usual Lean layout) gave
+    `Billing_simulate`; names are now relative to the longest enclosing
+    namespace of the module (`simulate`). No existing output changed.
+  - **Open: `String.toNat?` is not translated.** In v4.36 it goes through
+    `String.Slice`, whose types depend on values. Billing parses digits with
+    a fold instead. It should be a native mapping.
+  - **Open: "a jump past an enclosing join point".** A `let x := match … with
+    …` followed by a second such `let` in one function (`buildInvoice`) is
+    rejected; splitting each `match` into its own function works around it.
+  - **Open: a module named like a type loses the type's prefix.**
+    `Billing.Date.toString` in module `Billing.Date` came out as `toString`.
+    The module is now `Billing.Calendar`; leanto could keep the prefix when it
+    names a type.
+  - **Open: compiler helpers are exported** (`instInhabitedAccount_default`,
+    `Status_ctorIdx`), and nullary definitions are functions in TS
+    (`catalog()`).
+  - **Open: JSON codecs exist only in TS**, so the Ruby host keeps accounts
+    as objects; a real Rails app would need them to store an account.
+  - **Open: `lake env lean` on a file importing the host's `Specs.X`** looks
+    in leanto's build directory first and fails; `lake build` is fine. Same
+    family as the two fixes above: leanto's own top-level `Specs`, `Proofs`
+    and `Examples` names should not exist in the package users require
+    (move them to a separate package in this repo).
+  - **Derived `BEq` has no lemmas** (symmetry, reflexivity), so specs over
+    host-facing records needed small hand proofs; `DecidableEq` would avoid it.
+  - **A proof found a billing bug:** `refundsNeverExceedPayments` failed
+    because `setInvoice` rewrote every invoice with a given number while
+    `findInvoice` checked only the first; a payment report could overwrite a
+    refunded invoice. Payment updates now touch only open invoices.
+  - **Not a leanto bug, a billing one, found by reading the simulation:**
+    periods computed from the previous period's end lose the anchor day (Jan
+    31 → Feb 28 → Mar 28 for ever); the subscription now keeps its anchor
+    day (→ Mar 31).
 - **Three small examples: FeatureFlags, Money, Validators (2026-11-28).**
   Written as a Lean programmer would, specs in `Specs/`, proofs in
   `Proofs/` (core tactics, no `sorry`), Lean-computed vectors replayed in

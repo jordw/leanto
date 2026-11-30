@@ -1,0 +1,414 @@
+<title>Billing portal · leanto</title>
+<style>
+/*COMMON*/
+dl.facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 16px; margin: 0; }
+dl.facts dt { color: var(--muted); font-size: 12.5px; }
+dl.facts dd { margin: 0; font-family: var(--font-mono); font-size: 13px; overflow-wrap: anywhere; }
+.st { font-family: var(--font-mono); font-weight: 600; }
+.st.active, .st.paid { color: var(--good); }
+.st.pastDue, .st.open { color: var(--warn); }
+.st.canceled, .st.void { color: var(--bad); }
+.st.trialing { color: var(--muted); }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+.row .field { min-width: 0; }
+.row select, .row input { min-width: 0; }
+input.n { width: 6ch; }
+input.d { width: 14ch; }
+input.cents { width: 9ch; padding: 3px 6px; font-size: 12px; }
+td button { padding: 2px 8px; font-size: 12px; }
+.toggle { display: inline-flex; border: 1px solid var(--ink); }
+.toggle button { border: 0; }
+.toggle button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+.feed { display: grid; gap: 4px; font-size: 12.5px; max-height: 14rem; overflow-y: auto; }
+.feed .m { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); gap: 8px; }
+.feed .m span:first-child { font-family: var(--font-mono); color: var(--muted); }
+.err { border-left: 2px solid var(--bad); padding: 4px 10px; font-size: 12.5px; }
+.err .why { font-family: var(--font-mono); color: var(--bad); }
+.inv { display: grid; gap: 2px; font-size: 12.5px; }
+.inv .l { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; }
+.inv .l span:last-child { font-family: var(--font-mono); font-variant-numeric: tabular-nums; text-align: right; }
+.inv .sum { border-top: 1px solid var(--rule); padding-top: 4px; margin-top: 2px; }
+.inv .due { font-weight: 700; border-top: 1px solid var(--ink); padding-top: 4px; }
+.inv .muted { color: var(--muted); }
+.preview { display: grid; gap: 14px; }
+.preview h3 { margin: 0; font-size: 12.5px; font-weight: 700; }
+tr.lines td { font-family: var(--font-sans); background: var(--soft); }
+.tested { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--warn); align-self: center; }
+.proved .stmt { white-space: pre-wrap; }
+.proved .tick, .proved .tested { align-self: start; margin-top: 6px; }
+</style>
+
+<div class="wrap">
+  <!--NAV-->
+  <header>
+    <span class="label">leanto app · generated from <span class="mono">apps/billing/Billing/*.lean</span></span>
+    <h1>Billing portal</h1>
+    <p class="lede">A subscription billing app written in Lean: plans and seats, proration, coupons, tax, account credit, invoices, refunds, and retries of failed payments. This page is the host app: it keeps the account, tells it what day it is, runs the card, and shows the result. Every price, line, status and message comes from the TypeScript leanto generated from the Lean, unedited.</p>
+  </header>
+
+  <div class="grid2">
+    <section class="panel" aria-label="Subscription">
+      <span class="label">Subscription</span>
+      <dl class="facts" id="facts"></dl>
+    </section>
+
+    <section class="panel" aria-label="Time and card">
+      <span class="label">Time passes · the host calls <code>step (.advance day)</code></span>
+      <div class="controls">
+        <button id="day1">+1 day</button>
+        <button id="day7">+1 week</button>
+        <button id="renewal" class="primary">Jump to next renewal</button>
+      </div>
+      <div class="controls">
+        <span class="note">Card on file</span>
+        <span class="toggle" role="group" aria-label="Card on file">
+          <button id="cardOk" aria-pressed="true">works</button>
+          <button id="cardBad" aria-pressed="false">declines</button>
+        </span>
+      </div>
+      <div class="controls">
+        <button id="cancelEnd">Cancel at period end</button>
+        <button id="cancelNow">Cancel now</button>
+        <button id="resume">Resume</button>
+      </div>
+      <span class="label">Messages to the customer</span>
+      <div class="feed" id="feed"></div>
+    </section>
+  </div>
+
+  <div id="error" hidden></div>
+
+  <section class="panel" aria-label="Change plan">
+    <span class="label">Change plan · preview before confirming</span>
+    <div class="grid2">
+      <div style="display:grid; gap:12px; align-content:start">
+        <div class="row">
+          <label class="field">Plan <select id="plan"></select></label>
+          <label class="field">Seats <input id="seats" class="n" type="number" min="1" value="4"></label>
+          <label class="field">Coupon <select id="coupon"></select></label>
+        </div>
+        <p class="note">The preview runs the generated <code>step</code> with a <code>change</code> event (and <code>applyCoupon</code>, then the next renewal) on a copy of the account; nothing changes until you confirm. Upgrades are charged now, downgrades become account credit, both prorated by day. Coupons apply to renewal invoices.</p>
+        <div class="controls"><button id="confirm" class="primary">Confirm change</button></div>
+      </div>
+      <div class="preview" id="preview"></div>
+    </div>
+  </section>
+
+  <section class="panel" aria-label="Invoices">
+    <span class="label">Invoices · click a number for its lines · refund paid invoices inline</span>
+    <div class="tablebox"><table>
+      <thead><tr><th>#</th><th>Date</th><th>Status</th><th>Total</th><th>Credit used</th><th>Due</th><th>Paid</th><th>Refunded</th><th>Refund</th></tr></thead>
+      <tbody id="invoices"></tbody>
+    </table></div>
+  </section>
+
+  <section class="panel" aria-label="Start over">
+    <span class="label">Start over</span>
+    <div class="row">
+      <label class="field">Plan <select id="newPlan"></select></label>
+      <label class="field">Seats <input id="newSeats" class="n" type="number" min="1" value="4"></label>
+      <label class="field">Tax region <select id="newTax"></select></label>
+      <label class="field">Start date <input id="newDate" class="d" value="2026-01-31" spellcheck="false"></label>
+      <button id="restart">Open account</button>
+    </div>
+    <p class="note">Jan 31 is the default on purpose: periods end on the anchor day or the month's last day, so this account renews Feb 28, then Mar 31.</p>
+  </section>
+
+  <section class="panel proved" aria-label="Proved in Lean">
+    <span class="label">What billing promises (<span class="mono">apps/billing/Specs/Billing.lean</span>; proofs in <span class="mono">Proofs/</span>)</span>
+    <ul id="specs">
+      <li data-spec="invoiceAddsUp"><span class="tick"></span><span>An invoice adds up: subtotal is the sum of its lines; total is subtotal − discount + tax charged on top.<span class="stmt">/*SRC:apps/billing/Specs/Billing.lean:30-34*/</span></span></li>
+      <li data-spec="creditConserved"><span class="tick"></span><span>Account credit is conserved: what an invoice uses comes out of it, and a downgrade's credit goes into it.<span class="stmt">/*SRC:apps/billing/Specs/Billing.lean:45-48*/</span></span></li>
+      <li data-spec="prorationBounded"><span class="tick"></span><span>Part of a period never costs more than the whole period.<span class="stmt">/*SRC:apps/billing/Specs/Billing.lean:59-60*/</span></span></li>
+      <li data-spec="noProfitFromSwitchingBack"><span class="tick"></span><span>Switching plans and straight back the same day costs nothing.<span class="stmt">/*SRC:apps/billing/Specs/Billing.lean:64-69*/</span></span></li>
+      <li data-spec="refundsNeverExceedPayments"><span class="tick"></span><span>No sequence of events ever refunds more than was paid.<span class="stmt">/*SRC:apps/billing/Specs/Billing.lean:75-79*/</span></span></li>
+      <li data-spec="dunningEnds"><span class="tick"></span><span>Dunning ends: a live subscription has fewer failed payments in a row than cancel it.<span class="stmt">/*SRC:apps/billing/Specs/Billing.lean:83-87*/</span></span></li>
+      <li data-spec="roundsToNearest"><span class="tick"></span><span>Rounding is to the nearest cent (ties to even).<span class="stmt">/*SRC:apps/billing/Specs/Billing.lean:18-19*/</span></span></li>
+    </ul>
+  </section>
+
+  <section class="panel" aria-label="Source">
+    <details>
+      <summary>The plan change in Lean, and the TypeScript leanto generated from it</summary>
+      <div class="grid2">
+        <div class="field"><span class="label">apps/billing/Billing/Account.lean</span><pre>/*SRC:apps/billing/Billing/Account.lean:160-185*/</pre></div>
+        <div class="field"><span class="label">generated: apps/billing/gen/ts/Billing/Account.ts</span><pre>/*SRC:apps/billing/gen/ts/Billing/Account.ts:273-324*/</pre></div>
+      </div>
+    </details>
+  </section>
+
+  <footer class="foot">
+    <span>In CI, Lean runs 122 seeded simulations of accounts through years of renewals, plan changes, coupons, refunds and failed payments (some 4,000 steps and 88 invoices long), and the generated TypeScript, Ruby, Python, Java, Go and Rust must reproduce every invoice, line and message exactly. The TypeScript and Ruby host code in <code>apps/billing/host/</code> (a JSON store and plan-change preview; a nightly renewal job) is tested too.</span>
+  </footer>
+</div>
+
+<script>/*LOADER*/</script>
+<script>/*BUNDLE:billing*/</script>
+<script>
+(function () {
+  "use strict";
+  const A = amdRequire("Billing/Account");
+  const S = amdRequire("Billing/Sim");
+  const C = amdRequire("Billing/Calendar");
+  const M = amdRequire("Billing/Money");
+  const I = amdRequire("Billing/Invoice");
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const PLANS = S.catalog(), COUPONS = S.coupons(), TAXES = S.taxRates();
+
+  let acct = null;
+  let cardWorks = true;
+  let messages = [];
+  const open = new Set(); // invoice numbers with their lines shown
+
+  const date = (d) => C.Date_toString(C.Date_ofDays(d));
+  const money = (c) => M.formatMoney(acct.currency, c);
+  const interval = (p) => (p.interval === "month" ? "mo" : "yr");
+  function planLabel(p) {
+    const m = (c) => M.formatMoney(p.currency, c);
+    const seat = p.seatPrice > 0n ? ` + ${m(p.seatPrice)}/seat over ${p.includedSeats}` : "";
+    return `${p.name} · ${m(p.basePrice)}/${interval(p)}${seat}${p.trialDays > 0n ? `, ${p.trialDays}-day trial` : ""}`;
+  }
+
+  // ---- the host: drive events, run the card, deliver messages ----
+
+  function showError(where, why) {
+    const el = $("error");
+    if (why === null) { el.hidden = true; return; }
+    el.hidden = false;
+    el.className = "err";
+    el.innerHTML = `${esc(where)} was rejected. The generated code's reason, word for word from the Lean: <span class="why">${esc(why)}</span>`;
+  }
+
+  /** Perform the actions `step` returned, as a host would: charge the card
+   * and report the outcome back through `step`, deliver messages. */
+  function perform(a, actions) {
+    const queue = [...actions];
+    while (queue.length) {
+      const act = queue.shift();
+      if (act.tag === "notify") {
+        messages.unshift({ day: a.today, text: act.message });
+      } else {
+        const ev = cardWorks ? { tag: "paymentSucceeded", invoice: act.invoice } : { tag: "paymentFailed", invoice: act.invoice };
+        messages.unshift({ day: a.today, text: `(host) Charged ${M.formatMoney(a.currency, act.amount)} for invoice ${act.invoice}: card ${cardWorks ? "accepted" : "declined"}.` });
+        const r = A.step(a, ev);
+        if ("error" in r) { showError("Reporting the payment", r.error); break; }
+        a = r.ok[0];
+        queue.push(...r.ok[1]);
+      }
+    }
+    return a;
+  }
+
+  function apply(what, ev) {
+    const r = A.step(acct, ev);
+    if ("error" in r) { showError(what, r.error); render(); return false; }
+    showError("", null);
+    acct = perform(r.ok[0], r.ok[1]);
+    render();
+    return true;
+  }
+
+  function start() {
+    const plan = PLANS.find((p) => p.id === $("newPlan").value);
+    const tax = TAXES.find((t) => t.region === $("newTax").value);
+    const day = C.parseDate($("newDate").value.trim());
+    let seats;
+    try { seats = BigInt($("newSeats").value || "0"); } catch { seats = 0n; }
+    if (day === null) { showError("Opening the account", "not a date from 1970 on, written YYYY-MM-DD (parseDate)"); return; }
+    const r = A.openAccount("acct-1", plan.currency, tax, plan, seats, day);
+    if ("error" in r) { showError("Opening the account", r.error); return; }
+    showError("", null);
+    messages = [];
+    open.clear();
+    acct = perform(r.ok[0], r.ok[1]);
+    $("plan").value = plan.id;
+    $("seats").value = String(seats);
+    render();
+  }
+
+  // ---- the preview: the same generated functions, on a copy ----
+
+  function previewResult() {
+    const plan = PLANS.find((p) => p.id === $("plan").value);
+    let seats;
+    try { seats = BigInt($("seats").value || "0"); } catch { return { error: "seats must be a whole number" }; }
+    const coupon = COUPONS.find((c) => c.code === $("coupon").value) ?? null;
+    let a = acct, acts = [];
+    const r = A.step(a, { tag: "change", plan, seats });
+    if ("error" in r) return r;
+    [a, acts] = r.ok;
+    const now = a.invoices.slice(acct.invoices.length);
+    if (coupon !== null) {
+      const rc = A.step(a, { tag: "applyCoupon", coupon });
+      if ("error" in rc) return rc;
+      a = rc.ok[0];
+    }
+    // the next renewal, as it would be invoiced (if the account renews)
+    let next = [];
+    if (a.sub.status !== "canceled" && !a.sub.cancelAtPeriodEnd) {
+      const rn = A.step(a, { tag: "advance", day: a.sub.period.stop });
+      if ("ok" in rn) next = rn.ok[0].invoices.slice(a.invoices.length);
+    }
+    return { ok: { now, next, after: a, acts, plan, seats, coupon } };
+  }
+
+  function invoiceBlock(title, inv) {
+    const line = (l, r, cls = "") => `<div class="l ${cls}"><span>${esc(l)}</span><span>${esc(r)}</span></div>`;
+    const taxLabel = inv.taxMode === "inclusive" ? `Tax included (${acct.tax.region})` : `Tax (${acct.tax.region})`;
+    return `<div class="inv"><h3>${esc(title)}</h3>` +
+      inv.lines.map((l) => line(l.description, money(l.amount))).join("") +
+      line("Subtotal", money(inv.subtotal), "sum") +
+      (inv.discount !== 0n ? line("Discount", money(-inv.discount)) : "") +
+      line(taxLabel, money(inv.tax), inv.taxMode === "inclusive" ? "muted" : "") +
+      line("Total", money(inv.total)) +
+      (inv.creditApplied > 0n ? line("Account credit applied", money(-BigInt(inv.creditApplied))) : "") +
+      line(inv.total < 0n ? "Due (the credit goes to the account)" : "Amount due", money(inv.amountDue), "due") +
+      `</div>`;
+  }
+
+  function renderPreview() {
+    const box = $("preview");
+    if (acct === null) { box.innerHTML = ""; return; }
+    const p = previewResult();
+    if ("error" in p) {
+      box.innerHTML = `<div class="err">The change would be rejected: <span class="why">${esc(p.error)}</span></div>`;
+      $("confirm").disabled = true;
+      return;
+    }
+    const { now, next, after, coupon } = p.ok;
+    $("confirm").disabled = now.length === 0 && coupon === null;
+    let html = "";
+    if (now.length === 0) html += `<p class="note">No invoice now: ${after.sub.status === "trialing" ? "during a trial a change takes effect without proration" : "nothing changes"}.</p>`;
+    for (const inv of now) html += invoiceBlock(`Invoiced today, ${date(acct.today)}`, inv);
+    html += `<div class="l" style="display:grid;grid-template-columns:1fr auto;font-size:12.5px"><span class="note">Account credit afterwards</span><span class="mono">${esc(money(after.credit))}</span></div>`;
+    for (const inv of next) html += invoiceBlock(`Next renewal, ${date(inv.day)}`, inv);
+    box.innerHTML = html;
+  }
+
+  // ---- rendering ----
+
+  function renderFacts() {
+    const s = acct.sub;
+    const fact = (k, v) => `<dt>${k}</dt><dd>${v}</dd>`;
+    const coupon = s.coupon === null ? "none" :
+      `${esc(s.coupon.code)} · ${s.coupon.duration.tag === "forever" ? "forever" : `${s.couponCycles} renewal${s.couponCycles === 1n ? "" : "s"} left`}`;
+    $("facts").innerHTML =
+      fact("Today", esc(date(acct.today))) +
+      fact("Status", `<span class="st ${s.status}">${esc(A.Status_name(s.status))}</span>${s.cancelAtPeriodEnd ? " · ends at period end" : ""}`) +
+      fact("Plan", esc(A.seatsText(s.plan, s.seats))) +
+      fact("Price", esc(planLabel(s.plan))) +
+      fact("Period", esc(A.Period_describe(s.period))) +
+      fact("Billing day", `${s.anchorDay} of the month`) +
+      fact("Credit", esc(money(acct.credit))) +
+      fact("Tax", `${esc(acct.tax.region)} · ${Number(acct.tax.bps) / 100}% ${acct.tax.mode}`) +
+      fact("Coupon", coupon) +
+      fact("Dunning", `${s.failedAttempts} failed in a row` + (s.retryOn === null ? "" : ` · retry on ${esc(date(s.retryOn))}`));
+    const live = s.status !== "canceled";
+    $("renewal").disabled = !live;
+    $("renewal").textContent = live ? `Jump to next renewal (${date(s.period.stop)})` : "Jump to next renewal";
+  }
+
+  function renderInvoices() {
+    const rows = [];
+    for (const inv of [...acct.invoices].reverse()) {
+      const n = String(inv.number);
+      const refund = inv.status === "paid" && inv.amountPaid > inv.refunded
+        ? `<input class="cents" data-refund="${n}" placeholder="0.00" inputmode="decimal" aria-label="Refund amount for invoice ${n}"> <button data-do-refund="${n}">Refund</button>`
+        : "";
+      rows.push(`<tr><td><button data-toggle="${n}" aria-expanded="${open.has(n)}">${n}</button></td><td>${esc(date(inv.day))}</td>` +
+        `<td><span class="st ${inv.status}">${esc(I.InvoiceStatus_name(inv.status))}</span></td>` +
+        `<td>${esc(money(inv.total))}</td><td>${esc(money(BigInt(inv.creditApplied)))}</td><td>${esc(money(inv.amountDue))}</td>` +
+        `<td>${esc(money(inv.amountPaid))}</td><td>${esc(money(inv.refunded))}</td><td style="white-space:nowrap">${refund}</td></tr>`);
+      if (open.has(n)) rows.push(`<tr class="lines"><td colspan="9">${invoiceBlock(`Invoice ${n}`, inv)}</td></tr>`);
+    }
+    $("invoices").innerHTML = rows.join("") || '<tr><td colspan="9" class="note">No invoices yet.</td></tr>';
+  }
+
+  function renderFeed() {
+    $("feed").innerHTML = messages.map((m) => `<div class="m"><span>${esc(date(m.day))}</span><span>${esc(m.text)}</span></div>`).join("") ||
+      '<span class="note">Nothing yet.</span>';
+  }
+
+  function render() {
+    renderFacts();
+    renderInvoices();
+    renderFeed();
+    renderPreview();
+  }
+
+  // ---- wiring ----
+
+  for (const p of PLANS) {
+    for (const sel of [$("plan"), $("newPlan")]) {
+      const o = document.createElement("option");
+      o.value = p.id; o.textContent = planLabel(p);
+      sel.appendChild(o);
+    }
+  }
+  $("newPlan").value = "team-m";
+  $("coupon").innerHTML = '<option value="">none</option>' + COUPONS.map((c) => {
+    const off = c.kind.tag === "percent" ? `${Number(c.kind.bps) / 100}% off` : `${M.formatMoney("usd", c.kind.cents)} off`;
+    const dur = c.duration.tag === "once" ? "once" : c.duration.tag === "forever" ? "forever" : `${c.duration.cycles} renewals`;
+    return `<option value="${esc(c.code)}">${esc(c.code)} · ${off}, ${dur}</option>`;
+  }).join("");
+  $("newTax").innerHTML = TAXES.map((t) => `<option value="${esc(t.region)}">${esc(t.region)} · ${Number(t.bps) / 100}% ${t.mode}</option>`).join("");
+  $("newTax").value = "US-NY";
+
+  $("day1").addEventListener("click", () => apply("Advancing a day", { tag: "advance", day: acct.today + 1n }));
+  $("day7").addEventListener("click", () => apply("Advancing a week", { tag: "advance", day: acct.today + 7n }));
+  $("renewal").addEventListener("click", () => apply("Advancing to the renewal", { tag: "advance", day: acct.sub.period.stop }));
+  $("cancelEnd").addEventListener("click", () => apply("Cancelling at period end", { tag: "cancel", atPeriodEnd: true }));
+  $("cancelNow").addEventListener("click", () => apply("Cancelling now", { tag: "cancel", atPeriodEnd: false }));
+  $("resume").addEventListener("click", () => apply("Resuming", { tag: "resume" }));
+  for (const [id, works] of [["cardOk", true], ["cardBad", false]]) {
+    $(id).addEventListener("click", () => {
+      cardWorks = works;
+      $("cardOk").setAttribute("aria-pressed", String(works));
+      $("cardBad").setAttribute("aria-pressed", String(!works));
+    });
+  }
+  for (const id of ["plan", "seats", "coupon"]) {
+    $(id).addEventListener("input", renderPreview);
+    $(id).addEventListener("change", renderPreview);
+  }
+  $("confirm").addEventListener("click", () => {
+    const p = previewResult();
+    if ("error" in p) { showError("The change", p.error); return; }
+    const r = A.step(acct, { tag: "change", plan: p.ok.plan, seats: p.ok.seats });
+    if ("error" in r) { showError("The change", r.error); return; }
+    showError("", null);
+    acct = perform(r.ok[0], r.ok[1]);
+    if (p.ok.coupon !== null) { if (!apply("Applying the coupon", { tag: "applyCoupon", coupon: p.ok.coupon })) return; }
+    $("coupon").value = "";
+    render();
+  });
+  $("invoices").addEventListener("click", (e) => {
+    const t = e.target.closest("button");
+    if (!t) return;
+    if (t.dataset.toggle) {
+      const n = t.dataset.toggle;
+      if (open.has(n)) open.delete(n); else open.add(n);
+      renderInvoices();
+    } else if (t.dataset.doRefund) {
+      const n = t.dataset.doRefund;
+      const raw = document.querySelector(`input[data-refund="${n}"]`).value.trim();
+      const m = /^(\d+)(?:\.(\d{1,2}))?$/.exec(raw);
+      if (!m) { showError(`Refunding invoice ${n}`, "the page reads amounts like 12 or 12.34"); return; }
+      const cents = BigInt(m[1]) * 100n + BigInt((m[2] ?? "").padEnd(2, "0") || "0");
+      apply(`Refunding ${money(cents)} of invoice ${n}`, { tag: "refund", invoice: BigInt(n), amount: cents });
+    }
+  });
+  $("restart").addEventListener("click", start);
+
+  // specs marked @[leanto_unproved] in the Lean get no green tick
+  for (const li of document.querySelectorAll("#specs li")) {
+    if (li.textContent.includes("leanto_unproved")) {
+      li.querySelector(".tick").className = "tested";
+      li.querySelector("span:last-child").insertAdjacentHTML("afterbegin", "<em>Tested, not proved.</em> ");
+    }
+  }
+
+  start();
+})();
+</script>

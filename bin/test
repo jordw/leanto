@@ -45,6 +45,17 @@ if [ "$(cat .lake/runtime.cksum 2>/dev/null)" != "$sum" ]; then
   mkdir -p .lake && echo "$sum" > .lake/runtime.cksum
 fi
 
+# leanto's own Specs and Proofs libraries list their modules (lakefile.toml)
+# instead of claiming every `Specs.*`/`Proofs.*` module, which would take a
+# host project's own Specs/ and Proofs/ (the README's layout) from it.
+for lib in Specs Proofs; do
+  want="$(ls "$lib" | sed -n 's/\.lean$//p' | sort | tr '\n' ' ')"
+  have="$(sed -n "/^name = \"$lib\"/,/^roots/p" lakefile.toml | sed -n 's/^roots = \[\(.*\)\]/\1/p' | tr -d '", ' | tr ',' '\n' | sed "s/$lib\./ /g" | tr ' ' '\n' | sed '/^$/d' | sort | tr '\n' ' ')"
+  if [ "$want" != "$have" ]; then
+    echo "lakefile.toml: the $lib library's roots ($have) are not the modules in $lib/ ($want)" >&2; exit 1
+  fi
+done
+
 echo "== lake build"
 dev lake build 2>&1 | grep -v '^✔' || true
 dev lake build >/dev/null
@@ -117,7 +128,7 @@ dev sh tests/imports/run.sh "$rel"
 
 echo "== demo site (demo/build: the generated TS compiles into every page)"
 demo/build "$tmp/site" > /dev/null
-if grep -l -e '/\*SRC:' -e '<!--NAV-->' -e '/\*COMMON\*/' -e '/\*BUNDLE\*/' "$tmp"/site/*.html; then
+if grep -l -e '/\*SRC:' -e '<!--NAV-->' -e '/\*COMMON\*/' -e '/\*BUNDLE' "$tmp"/site/*.html; then
   echo "demo pages with unreplaced placeholders (above)" >&2; exit 1
 fi
 
@@ -193,4 +204,8 @@ dev sh -c 'cd tests/py && python -W error -m pytest -q -p no:cacheprovider .'
 echo "== host project (leanto as a Lake dependency: tests/host/run.sh)"
 if $update; then dev sh tests/host/run.sh --update; else dev sh tests/host/run.sh; fi
 # --- end host ---
+# --- apps ---
+echo "== apps/billing (a realistic app: apps/billing/run.sh)"
+if $update; then dev sh apps/billing/run.sh --update; else dev sh apps/billing/run.sh; fi
+# --- end apps ---
 echo "all checks passed"
