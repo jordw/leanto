@@ -28,6 +28,15 @@ module Init
           end
         end
 
+        # Lean: `List.getLastD` (Init/Data/List/Basic.lean:329)
+        def list_get_last_d(x, x2)
+          if x.empty?
+            x2
+          else
+            list_get_last(x)
+          end
+        end
+
         # Lean: `List.reverseAux` (Init/Data/List/Basic.lean:545)
         def list_reverse_aux(x, x2)
           i = 0
@@ -60,6 +69,31 @@ module Init
                 next
               else
                 return x.drop(i)
+              end
+            end
+          end
+        end
+
+        # Lean: `List.isPrefixOf` (Init/Data/List/Basic.lean:1139)
+        def list_is_prefix_of(inst, x, x2)
+          i = 0
+          i2 = 0
+          while true
+            if i >= x.length
+              return true
+            else
+              head = x[i]
+              if i2 >= x2.length
+                return false
+              else
+                head2 = x2[i2]
+                x6 = inst.beq.(head, head2)
+                if x6
+                  i, i2 = i + 1, i2 + 1
+                  next
+                else
+                  return x6
+                end
               end
             end
           end

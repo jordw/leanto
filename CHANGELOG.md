@@ -69,6 +69,15 @@ The first release will be `0.1.0`, for Lean v4.36.0.
 
 ### Fixed
 
+- **Deep recursion no longer crashes generated code.** A function recursing
+  once per element with work after the call (`x + f xs`, `x :: f xs`) ran out
+  of host stack at about 1,000 elements in Python and 10,000 in JavaScript.
+  It is now a loop with explicit stacks in every language (tail calls were
+  already loops).
+- `String.toNat?`, `toInt?`, `isNat`, `isInt`, `startsWith` and `endsWith`
+  (with a `String` pattern) translate, with Lean's exact rules.
+- Several `let x := match …` in a row no longer fail with "a jump past an
+  enclosing join point".
 - Fields or constructors whose names collide in generated code (`a'` and
   `a_`; `fooBar` and `foo_bar` in Ruby, Python, Rust and Go) are rejected
   instead of silently producing a type with duplicate fields.

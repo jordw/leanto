@@ -7,8 +7,10 @@ src/examples/paxos.rs
 src/examples/raft.rs
 src/examples/semver.rs
 src/examples/validators.rs
+src/fixtures/cases.rs
 src/fixtures/classes.rs
 src/fixtures/collections.rs
+src/fixtures/deep.rs
 src/fixtures/lib.rs
 src/fixtures/numbers.rs
 src/fixtures/regress.rs
@@ -19,6 +21,7 @@ src/init/data/array/basic.rs
 src/init/data/cast.rs
 src/init/data/char/basic.rs
 src/init/data/int/basic.rs
+src/init/data/int/repr.rs
 src/init/data/list/basic.rs
 src/init/data/list/basic_aux.rs
 src/init/data/list/impl_.rs

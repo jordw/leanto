@@ -7,6 +7,38 @@ written: before 2026-11-28 the test inputs (Spike, Lib, Classes, Numbers,
 Collections, Regress, Edge, EdgeClosures, Unsupported) lived in `Examples/`
 and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
 
+- **Deep recursion (2026-11-30).** Generated code crashed where Lean did not:
+  a function recursing once per element with work left after the call
+  (`d + luhnSum ds`, `x :: f xs`) became host recursion, and Python stops at
+  about 1,000 frames, JavaScript at about 10,000. `luhnValid` failed on a
+  2,000-digit string in Python, 20,000 in TS. In the VERINA corpus 35 of 342
+  functions (28 of 163 programs) still recursed; the largest test input was
+  30 elements, so nothing caught it.
+  - `Leanto/Unrecurse.lean` turns a function whose self calls each sit in a
+    `return E[f a]`, `let r := E[f a]` or join-point `assign`, followed by code
+    that finishes the function without recursing again, into a loop: at a
+    call it pushes the variables the rest of the code needs (one stack per
+    variable, typed like it) and loops with the new arguments; a base case
+    unwinds the stacks, running each call's remaining code. A tail call just
+    loops. Functions whose tail calls `Lower` had already made a loop but which
+    recurse elsewhere too (filters) are lowered without the loop first.
+  - Stacks are locals built with four primitives (`stack_new`, `stack_push`,
+    `stack_top`, `stack_pop`) on an ordinary variable, so every existing pass
+    (renaming, liveness, Rust ownership) needed no change; each runtime
+    pushes and pops in place (the stack never escapes the call).
+  - Each base case gets its own unwinding loop, so `result` is initialised
+    where it is declared (tsc, javac and rustc reject a variable assigned only
+    in a loop).
+  - Left alone: a self call inside a lambda (join points `Lower` emits as
+    local functions), under a lazy `&&`/`||`, two calls on one path (tree
+    recursion), or a lambda capturing a parameter. Corpus: 35 → 4.
+  - `Fixtures/Cases.lean` runs eight recursion shapes 20,000 deep in every
+    language; with the pass disabled they fail (`RangeError`,
+    `RecursionError`). Not deeper: building a list by `::` is still
+    quadratic on the hosts' arrays (see "Accumulators" below).
+  - Found on the way: in a `do` block, `return` inside a `match` that
+    computes a value ends the whole function; the first version dropped every
+    statement after an `if` that way.
 - **A realistic app: apps/billing (2026-11-30).** Subscription billing
   (plans, proration, coupons, tax, credit, invoices, refunds, dunning;
   about 750 lines in six modules) written as a user would, as a host Lake
@@ -25,12 +57,16 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
     `namespace Billing` in `Billing/Sim.lean` (the usual Lean layout) gave
     `Billing_simulate`; names are now relative to the longest enclosing
     namespace of the module (`simulate`). No existing output changed.
-  - **Open: `String.toNat?` is not translated.** In v4.36 it goes through
-    `String.Slice`, whose types depend on values. Billing parses digits with
-    a fold instead. It should be a native mapping.
-  - **Open: "a jump past an enclosing join point".** A `let x := match … with
-    …` followed by a second such `let` in one function (`buildInvoice`) is
-    rejected; splitting each `match` into its own function works around it.
+  - **Fixed (2026-11-30): `String.toNat?` was not translated.** In v4.36 it
+    goes through `String.Slice`, whose types depend on values. `toNat?`,
+    `toInt?`, `isNat`, `isInt`, and `startsWith`/`endsWith` with a `String`
+    pattern now redirect to plain Lean definitions in `Leanto/Impl.lean` with
+    Lean's exact rules (`_` between digits, ASCII digits only).
+  - **Fixed (2026-11-30): "a jump past an enclosing join point".** Several
+    `let x := match …` in a row made Lean's compiler emit sibling join points;
+    one became a local function and jumped to an outer one that leanto had
+    made fall-through. `jumpsPast` now counts jumps from the body of a join
+    point that itself becomes a local function.
   - **Open: a module named like a type loses the type's prefix.**
     `Billing.Date.toString` in module `Billing.Date` came out as `toString`.
     The module is now `Billing.Calendar`; leanto could keep the prefix when it

@@ -34,17 +34,36 @@ module Examples
 
     # Lean: `Examples.Validators.luhnSum` (Examples/Validators.lean:31)
     def luhn_sum(x, x2)
-      if x.empty?
-        0
-      else
-        head = x[0]
-        tail = x.drop(1)
-        if x2
-          y = luhn_double(head)
+      y_stack = Leanto::Rt.stack_new
+      depth = 0
+      i = 0
+      while true
+        if i >= x.length
+          result = 0
+          while true
+            if depth == 0
+              return result
+            else
+              depth = Leanto::Rt.nat_sub(depth, 1)
+              y2 = Leanto::Rt.stack_top(y_stack)
+              y_stack = Leanto::Rt.stack_pop(y_stack)
+              r2 = result
+              result = y2 + r2
+              next
+            end
+          end
         else
-          y = head
+          head = x[i]
+          if x2
+            y = luhn_double(head)
+          else
+            y = head
+          end
+          y_stack = Leanto::Rt.stack_push(y_stack, y)
+          depth = depth + 1
+          i, x2 = i + 1, !x2
+          next
         end
-        y + luhn_sum(tail, !x2)
       end
     end
 

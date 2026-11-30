@@ -33,18 +33,38 @@ public final class Validators {
 
   /** Lean: `Examples.Validators.luhnSum` (Examples/Validators.lean:31) */
   public static BigInteger luhnSum(List<BigInteger> x, boolean x2) {
-    if (x.isEmpty()) {
-      return BigInteger.ZERO;
-    } else {
-      BigInteger head = x.getFirst();
-      List<BigInteger> tail = x.subList(1, x.size());
-      BigInteger y;
-      if (x2) {
-        y = luhnDouble(head);
+    List<BigInteger> yStack = Rt.stackNew();
+    BigInteger depth = BigInteger.ZERO;
+    int i = 0;
+    while (true) {
+      if (i >= x.size()) {
+        BigInteger result = BigInteger.ZERO;
+        while (true) {
+          if (depth.equals(BigInteger.ZERO)) {
+            return result;
+          } else {
+            depth = Rt.natSub(depth, BigInteger.ONE);
+            BigInteger y2 = Rt.stackTop(yStack);
+            yStack = Rt.stackPop(yStack);
+            BigInteger r2 = result;
+            result = y2.add(r2);
+            continue;
+          }
+        }
       } else {
-        y = head;
+        BigInteger head = x.get(i);
+        BigInteger y;
+        if (x2) {
+          y = luhnDouble(head);
+        } else {
+          y = head;
+        }
+        yStack = Rt.stackPush(yStack, y);
+        depth = depth.add(BigInteger.ONE);
+        i = i + 1;
+        x2 = !x2;
+        continue;
       }
-      return y.add(luhnSum(tail, !x2));
     }
   }
 

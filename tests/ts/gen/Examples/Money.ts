@@ -10,21 +10,63 @@ import { List_takeWhileTR } from "../Init/Data/List/Impl.ts";
 
 /** Lean: `Examples.Money.digits` (Examples/Money.lean:21) */
 export function digits(n: bigint): readonly string[] {
-  if (n < 10n) {
-    return [rt.charOfNat(48n + n)];
-  } else {
-    return List_appendTR(digits(rt.natDiv(n, 10n)), [rt.charOfNat(48n + rt.natMod(n, 10n))]);
+  let nStack: readonly bigint[] = rt.stackNew();
+  let depth: bigint = 0n;
+  while (true) {
+    if (n < 10n) {
+      let result: readonly string[] = [rt.charOfNat(48n + n)];
+      while (true) {
+        if (depth === 0n) {
+          return result;
+        } else {
+          depth = rt.natSub(depth, 1n);
+          const n2 = rt.stackTop(nStack);
+          nStack = rt.stackPop(nStack);
+          const r2 = result;
+          result = List_appendTR(r2, [rt.charOfNat(48n + rt.natMod(n2, 10n))]);
+          continue;
+        }
+      }
+    } else {
+      nStack = rt.stackPush(nStack, n);
+      depth = depth + 1n;
+      n = rt.natDiv(n, 10n);
+      continue;
+    }
   }
 }
 
 /** Lean: `Examples.Money.groupThousands` (Examples/Money.lean:26) */
 export function groupThousands(ds: readonly string[]): readonly string[] {
-  const x = BigInt(ds.length);
-  if (x <= 3n) {
-    return ds;
-  } else {
-    const x4 = rt.natSub(x, 3n);
-    return List_appendTR(groupThousands(ds.slice(0, Number(x4))), [",", ...ds.slice(Number(x4))]);
+  let dsStack: ReadonlyArray<readonly string[]> = rt.stackNew();
+  let x4Stack: readonly bigint[] = rt.stackNew();
+  let depth: bigint = 0n;
+  while (true) {
+    const x = BigInt(ds.length);
+    if (x <= 3n) {
+      let result: readonly string[] = ds;
+      while (true) {
+        if (depth === 0n) {
+          return result;
+        } else {
+          depth = rt.natSub(depth, 1n);
+          const ds2 = rt.stackTop(dsStack);
+          dsStack = rt.stackPop(dsStack);
+          const x42 = rt.stackTop(x4Stack);
+          x4Stack = rt.stackPop(x4Stack);
+          const r2 = result;
+          result = List_appendTR(r2, [",", ...ds2.slice(Number(x42))]);
+          continue;
+        }
+      }
+    } else {
+      const x4 = rt.natSub(x, 3n);
+      dsStack = rt.stackPush(dsStack, ds);
+      x4Stack = rt.stackPush(x4Stack, x4);
+      depth = depth + 1n;
+      ds = ds.slice(0, Number(x4));
+      continue;
+    }
   }
 }
 

@@ -70,7 +70,8 @@ def pad2 (n : Nat) : String := if n < 10 then "0" ++ toString n else toString n
   s!"{d.year}-{pad2 d.month}-{pad2 d.day}"
 
 /-- The value of a string of decimal digits (`none` if empty or not digits).
-(`String.toNat?` would do, but leanto does not translate it yet.) -/
+Stricter than `String.toNat?`, which also accepts `_` between digits
+(`"0_1"` is 1): a date is digits only. -/
 @[leanto] def parseDigits (s : String) : Option Nat :=
   let cs := s.toList
   if cs.isEmpty || !cs.all Char.isDigit then none

@@ -11,18 +11,64 @@ use crate::init::data::list::basic::{list_append_tr, list_drop_while};
 use crate::init::data::list::impl_::list_take_while_tr;
 
 /// Lean: `Examples.Money.digits` (Examples/Money.lean:21)
-pub fn digits(n: Nat) -> List<char> {
-    if n < 10 { List::cons(rt::char_of_nat(&(48 + n)), List::new()) } else {
-        list_append_tr(digits(&n / 10), List::cons(rt::char_of_nat(&(48 + &n % 10)), List::new()))
+pub fn digits(mut n: Nat) -> List<char> {
+    let mut n_stack: List<Nat> = List::new();
+    let mut depth = Nat::from(0);
+    loop {
+        if n < 10 {
+            let mut result = List::cons(rt::char_of_nat(&(48 + n)), List::new());
+            loop {
+                if depth == 0 {
+                    return result;
+                } else {
+                    depth = depth - 1;
+                    let n2 = n_stack.last().unwrap();
+                    n_stack = n_stack.pop();
+                    let r2 = result;
+                    result = list_append_tr(r2, List::cons(rt::char_of_nat(&(48 + n2 % 10)), List::new()));
+                    continue;
+                }
+            }
+        } else {
+            n_stack = n_stack.push(n.clone());
+            depth = depth + 1;
+            n = n / 10;
+            continue;
+        }
     }
 }
 
 /// Lean: `Examples.Money.groupThousands` (Examples/Money.lean:26)
-pub fn group_thousands(ds: List<char>) -> List<char> {
-    let x = ds.length();
-    if x <= 3 { ds } else {
-        let x4 = x - 3;
-        list_append_tr(group_thousands(ds.clone().take(&x4)), List::cons(',', ds.clone().drop(&x4)))
+pub fn group_thousands(mut ds: List<char>) -> List<char> {
+    let mut ds_stack: List<List<char>> = List::new();
+    let mut x4_stack: List<Nat> = List::new();
+    let mut depth = Nat::from(0);
+    loop {
+        let x = ds.length();
+        if x <= 3 {
+            let mut result = ds;
+            loop {
+                if depth == 0 {
+                    return result;
+                } else {
+                    depth = depth - 1;
+                    let ds2 = ds_stack.last().unwrap();
+                    ds_stack = ds_stack.pop();
+                    let x42 = x4_stack.last().unwrap();
+                    x4_stack = x4_stack.pop();
+                    let r2 = result;
+                    result = list_append_tr(r2, List::cons(',', ds2.drop(&x42)));
+                    continue;
+                }
+            }
+        } else {
+            let x4 = x - 3;
+            ds_stack = ds_stack.push(ds.clone());
+            x4_stack = x4_stack.push(x4.clone());
+            depth = depth + 1;
+            ds = ds.take(&x4);
+            continue;
+        }
     }
 }
 

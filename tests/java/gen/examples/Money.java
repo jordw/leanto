@@ -19,21 +19,63 @@ public final class Money {
 
   /** Lean: `Examples.Money.digits` (Examples/Money.lean:21) */
   public static List<Integer> digits(BigInteger n) {
-    if (n.compareTo(BigInteger.TEN) < 0) {
-      return Rt.cons(Rt.charOfNat(BigInteger.valueOf(48).add(n)), List.of());
-    } else {
-      return init.data.list.Basic.List_appendTR(digits(Rt.natDiv(n, BigInteger.TEN)), Rt.cons(Rt.charOfNat(BigInteger.valueOf(48).add(Rt.natMod(n, BigInteger.TEN))), List.of()));
+    List<BigInteger> nStack = Rt.stackNew();
+    BigInteger depth = BigInteger.ZERO;
+    while (true) {
+      if (n.compareTo(BigInteger.TEN) < 0) {
+        List<Integer> result = Rt.cons(Rt.charOfNat(BigInteger.valueOf(48).add(n)), List.of());
+        while (true) {
+          if (depth.equals(BigInteger.ZERO)) {
+            return result;
+          } else {
+            depth = Rt.natSub(depth, BigInteger.ONE);
+            BigInteger n2 = Rt.stackTop(nStack);
+            nStack = Rt.stackPop(nStack);
+            List<Integer> r2 = result;
+            result = init.data.list.Basic.List_appendTR(r2, Rt.cons(Rt.charOfNat(BigInteger.valueOf(48).add(Rt.natMod(n2, BigInteger.TEN))), List.of()));
+            continue;
+          }
+        }
+      } else {
+        nStack = Rt.stackPush(nStack, n);
+        depth = depth.add(BigInteger.ONE);
+        n = Rt.natDiv(n, BigInteger.TEN);
+        continue;
+      }
     }
   }
 
   /** Lean: `Examples.Money.groupThousands` (Examples/Money.lean:26) */
   public static List<Integer> groupThousands(List<Integer> ds) {
-    BigInteger x = BigInteger.valueOf(ds.size());
-    if (x.compareTo(BigInteger.valueOf(3)) <= 0) {
-      return ds;
-    } else {
-      BigInteger x4 = Rt.natSub(x, BigInteger.valueOf(3));
-      return init.data.list.Basic.List_appendTR(groupThousands(Rt.take(x4, ds)), Rt.cons((int) ',', Rt.drop(x4, ds)));
+    List<List<Integer>> dsStack = Rt.stackNew();
+    List<BigInteger> x4Stack = Rt.stackNew();
+    BigInteger depth = BigInteger.ZERO;
+    while (true) {
+      BigInteger x = BigInteger.valueOf(ds.size());
+      if (x.compareTo(BigInteger.valueOf(3)) <= 0) {
+        List<Integer> result = ds;
+        while (true) {
+          if (depth.equals(BigInteger.ZERO)) {
+            return result;
+          } else {
+            depth = Rt.natSub(depth, BigInteger.ONE);
+            List<Integer> ds2 = Rt.stackTop(dsStack);
+            dsStack = Rt.stackPop(dsStack);
+            BigInteger x42 = Rt.stackTop(x4Stack);
+            x4Stack = Rt.stackPop(x4Stack);
+            List<Integer> r2 = result;
+            result = init.data.list.Basic.List_appendTR(r2, Rt.cons((int) ',', Rt.drop(x42, ds2)));
+            continue;
+          }
+        }
+      } else {
+        BigInteger x4 = Rt.natSub(x, BigInteger.valueOf(3));
+        dsStack = Rt.stackPush(dsStack, ds);
+        x4Stack = Rt.stackPush(x4Stack, x4);
+        depth = depth.add(BigInteger.ONE);
+        ds = Rt.take(x4, ds);
+        continue;
+      }
     }
   }
 

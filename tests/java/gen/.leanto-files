@@ -6,8 +6,10 @@ examples/Paxos.java
 examples/Raft.java
 examples/Semver.java
 examples/Validators.java
+fixtures/Cases.java
 fixtures/Classes.java
 fixtures/Collections.java
+fixtures/Deep.java
 fixtures/Lib.java
 fixtures/Numbers.java
 fixtures/Regress.java
@@ -21,6 +23,7 @@ init/data/Cast.java
 init/data/array/Basic.java
 init/data/char_/Basic.java
 init/data/int_/Basic.java
+init/data/int_/Repr.java
 init/data/list/Basic.java
 init/data/list/BasicAux.java
 init/data/list/Impl.java

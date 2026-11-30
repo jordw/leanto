@@ -33,18 +33,34 @@ func LuhnDouble(d rt.Nat) rt.Nat {
 
 // LuhnSum is Lean's `Examples.Validators.luhnSum` (Examples/Validators.lean:31).
 func LuhnSum(x []rt.Nat, x2 bool) rt.Nat {
-	if len(x) == 0 {
-		return rt.NatOf(0)
+	yStack := []rt.Nat{}
+	depth := rt.NatOf(0)
+	i := 0
+	for {
+		if i >= len(x) {
+			result := rt.NatOf(0)
+			for {
+				if depth.IsZero() {
+					return result
+				}
+				depth = depth.Sub(rt.NatOf(1))
+				y2 := rt.StackTop(yStack)
+				yStack = rt.StackPop(yStack)
+				r2 := result
+				result = y2.Add(r2)
+			}
+		}
+		head := x[i]
+		var y rt.Nat
+		if x2 {
+			y = LuhnDouble(head)
+		} else {
+			y = head
+		}
+		yStack = rt.StackPush(yStack, y)
+		depth = depth.Add(rt.NatOf(1))
+		i, x2 = i+1, !x2
 	}
-	head := x[0]
-	tail := x[1:]
-	var y rt.Nat
-	if x2 {
-		y = LuhnDouble(head)
-	} else {
-		y = head
-	}
-	return y.Add(LuhnSum(tail, !x2))
 }
 
 // LuhnValid is Lean's `Examples.Validators.luhnValid` (Examples/Validators.lean:37).

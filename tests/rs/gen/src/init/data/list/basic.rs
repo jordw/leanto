@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 use crate::rt::{List, Nat};
+use crate::init::prelude::BEq;
 
 /// Lean: `List.getLast` (Init/Data/List/Basic.lean:296)
 pub fn list_get_last<A: Clone>(x: List<A>) -> A {
@@ -19,6 +20,11 @@ pub fn list_get_last<A: Clone>(x: List<A>) -> A {
             }
         }
     }
+}
+
+/// Lean: `List.getLastD` (Init/Data/List/Basic.lean:329)
+pub fn list_get_last_d<A: Clone>(x: List<A>, x2: A) -> A {
+    if x.is_empty() { x2 } else { list_get_last(x) }
 }
 
 /// Lean: `List.reverseAux` (Init/Data/List/Basic.lean:545)
@@ -53,6 +59,31 @@ pub fn list_drop_while<A: Clone + 'static>(p: Arc<dyn Fn(A) -> bool>, x: List<A>
                 continue;
             } else {
                 return x.skip(i);
+            }
+        }
+    }
+}
+
+/// Lean: `List.isPrefixOf` (Init/Data/List/Basic.lean:1139)
+pub fn list_is_prefix_of<A: Clone>(inst: BEq<A>, x: List<A>, x2: List<A>) -> bool {
+    let mut i = 0;
+    let mut i2 = 0;
+    loop {
+        if i >= x.len() {
+            return true;
+        } else {
+            let head = x[i].clone();
+            if i2 >= x2.len() {
+                return false;
+            } else {
+                let head2 = x2[i2].clone();
+                let x6 = (inst.beq)(head, head2);
+                if x6 {
+                    (i, i2) = (i + 1, i2 + 1);
+                    continue;
+                } else {
+                    return x6;
+                }
             }
         }
     }

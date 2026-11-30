@@ -536,6 +536,10 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   -- typed functions, not `(h, *t)`: see `list_cons` in runtime/py
   | "list_cons", [h, t] => return (s!"{← rt "list_cons"}({← args [h, t]})", 16)
   | "array_push", [a, x] => return (s!"{← rt "array_push"}({← args [a, x]})", 16)
+  | "stack_new", [] => return (s!"{← rt "stack_new"}()", 16)
+  | "stack_push", [st, x] => return (s!"{← rt "stack_push"}({← args [st, x]})", 16)
+  | "stack_top", [st] => return (s!"{← rt "stack_top"}({← args [st]})", 16)
+  | "stack_pop", [st] => return (s!"{← rt "stack_pop"}({← args [st]})", 16)
   | "index_zero", [] => return ("0", 17)
   | "index_add", [i, k] => return (s!"{← expr i 11} + {← expr k 12}", 11)
   | "list_done", [xs, i] => return (s!"{← expr i 7} >= len({← expr xs 1})", 6)

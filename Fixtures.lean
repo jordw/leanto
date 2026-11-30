@@ -6,6 +6,8 @@ import Fixtures.Numbers
 import Fixtures.Collections
 import Fixtures.Regress
 import Fixtures.Semantics
+import Fixtures.Deep
+import Fixtures.Cases
 
 /-!
 # Fixtures: every test input

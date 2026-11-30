@@ -9,8 +9,10 @@ examples/raft.py
 examples/semver.py
 examples/validators.py
 fixtures/__init__.py
+fixtures/cases.py
 fixtures/classes.py
 fixtures/collections.py
+fixtures/deep.py
 fixtures/lib.py
 fixtures/numbers.py
 fixtures/regress.py
@@ -26,6 +28,7 @@ init/data/char/__init__.py
 init/data/char/basic.py
 init/data/int/__init__.py
 init/data/int/basic.py
+init/data/int/repr.py
 init/data/list/__init__.py
 init/data/list/basic.py
 init/data/list/basic_aux.py

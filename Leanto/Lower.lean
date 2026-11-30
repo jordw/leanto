@@ -1,6 +1,7 @@
 import Lean
 import Leanto.Attr
 import Leanto.IR
+import Leanto.Unrecurse
 import Leanto.Impl
 import Leanto.Lcnf
 
@@ -681,7 +682,9 @@ point nested in it? Falling through to `t` would then run the nested one's
 body first, so `t` must become a local function. -/
 partial def jumpsPast (t : FVarId) (inner : Bool) : Code .pure → Bool
   | .let _ k | .fun _ k _ => jumpsPast t inner k
-  | .jp d k => jumpsPast t inner d.value || jumpsPast t true k
+  -- a jump from the body of a join point that itself becomes a local
+  -- function cannot fall through to `t` either
+  | .jp d k => jumpsPast t (inner || jumpsPast d.fvarId false k) d.value || jumpsPast t true k
   | .jmp f _ => f == t && inner
   | .cases cs => cs.alts.any (jumpsPast t inner ·.getCode)
   | _ => false
@@ -851,6 +854,24 @@ def lowerConst (n : Name) (args : Array (Arg .pure)) : FnM IR.Expr := do
   | ``String.compare =>
     ensureFn ``Leanto.Impl.stringCompare (← read).self
     applyConst ``Leanto.Impl.stringCompare args (.call ``Leanto.Impl.stringCompare)
+  | ``String.startsWith | ``String.endsWith =>
+    -- generic in the pattern (a `String`, a `Char`, a predicate): strings only
+    let impl := if n == ``String.startsWith then ``Leanto.Impl.stringStartsWith else ``Leanto.Impl.stringEndsWith
+    match args with
+    | #[.type ρ _, s, pat, _] =>
+      unless ρ.isConstOf ``String do
+        throwError "`{n}` is supported with a `String` pattern only (not `{ρ}`)"
+      ensureFn impl (← read).self
+      return .call impl (← valueArgs #[s, pat])
+    | _ => throwError "`{n}` with {args.size} arguments is not supported"
+  | ``String.isNat | ``String.toNat? | ``String.isInt | ``String.toInt? =>
+    let impl := match n with
+      | ``String.isNat => ``Leanto.Impl.stringIsNat
+      | ``String.toNat? => ``Leanto.Impl.stringToNat?
+      | ``String.isInt => ``Leanto.Impl.stringIsInt
+      | _ => ``Leanto.Impl.stringToInt?
+    ensureFn impl (← read).self
+    applyConst impl args (.call impl)
   -- a hash table's wrappers are the table itself (`HashSet.mk m`,
   -- `HashMap.mk m` from inlined operations); a fresh table is the empty map
   | ``Std.DHashMap.Raw.mk => return .prim "map_empty" []
@@ -1302,7 +1323,8 @@ partial def scanInsts (c : Code .pure) : StateRefT InstScan CoreM Unit := do
       | .const n _ args _ =>
         -- (every `Std.HashMap`/`HashSet` operation drops them, or is rejected
         -- with an error that names it)
-        if (typedPrimOf? (← getEnv) n args).isSome || isHashOp n then
+        if (typedPrimOf? (← getEnv) n args).isSome || isHashOp n
+            || n == ``String.startsWith || n == ``String.endsWith then
           -- instance arguments are not uses; the others are
           let insts := (← get).instLets
           use (deps.filter (!insts.contains ·))
@@ -1352,13 +1374,24 @@ def lowerFnAt (stage : Leanto.Lcnf.Stage) (n : Name) (exported : Bool) : M FnDec
     let body := Leanto.IR.inlineTemps st.temps (Leanto.IR.simpBool (Leanto.IR.inlineTemps st.temps body))
     let body := Leanto.IR.dropDead body
     let body := if st.loops then Leanto.IR.cursorize vps st.used [Stmt.loop body] else body
-    return { name := n, typeParams := tps, params := vps, ret, body, source := ← sourceLoc? n, exported }
+    let f : FnDecl := { name := n, typeParams := tps, params := vps, ret, body, source := ← sourceLoc? n, exported }
+    -- non-tail self recursion: a loop with explicit stacks (Leanto/Unrecurse.lean)
+    let tys := st.names.fold (init := ({} : Std.HashMap String Ty)) fun m id v =>
+      match st.tys[id]? with | some t => m.insert v t | none => m
+    return (Leanto.IR.unrecurse f tys).getD f
   let f ← go.run { self := n, selfParams := [] } |>.run' {}
   -- A loop rebinds its parameters, so a lambda that captures one would see
   -- later values: keep such functions recursive.
   let captured := Leanto.IR.lambdaRefsBlock false {} f.body
   if f.params.any (captured.contains ·.1) && f.body.any (· matches .loop _ | .var_ ..) then
     go.run { self := n, selfParams := [], noLoop := true } |>.run' {}
+  -- Tail calls became a loop but other self calls remain (`if p x then x ::
+  -- f xs else f xs`): lower it without the loop and let `Unrecurse` turn
+  -- both kinds of call into one loop.
+  else if f.body.any (· matches .loop _) && (Leanto.IR.selfCallsBlock n f.body).getD 0 > 0 then
+    let g ← go.run { self := n, selfParams := [], noLoop := true } |>.run' {}
+    -- keep it if `Unrecurse` took all of its self calls, else the first form
+    return if (Leanto.IR.selfCallsBlock n g.body).getD 1 == 0 then g else f
   else
     return f
 

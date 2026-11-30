@@ -451,6 +451,14 @@ export function mergeSort<A>(xs: readonly A[], le: (a: A, b: A) => boolean): rea
   return out;
 }
 
+/** The stacks of a recursive function turned into a loop (leanto's
+ * Unrecurse pass). A stack is a local of one call that never escapes it, so it
+ * is pushed and popped in place, in O(1). */
+export function stackNew<T>(): readonly T[] { return []; }
+export function stackPush<T>(s: readonly T[], x: T): readonly T[] { (s as T[]).push(x); return s; }
+export function stackTop<T>(s: readonly T[]): T { return s[s.length - 1] as T; }
+export function stackPop<T>(s: readonly T[]): readonly T[] { (s as T[]).pop(); return s; }
+
 /** Code that Lean proved unreachable. */
 export function unreachable(): never {
   throw new Error("leanto: unreachable code was reached");

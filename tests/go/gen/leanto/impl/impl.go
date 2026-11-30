@@ -4,16 +4,115 @@
 package impl
 
 import (
-	"leanto.gen/init/data/ord/basic"
+	"leanto.gen/init/data/cast"
+	"leanto.gen/init/data/char/basic"
+	intbasic "leanto.gen/init/data/int/basic"
+	listbasic "leanto.gen/init/data/list/basic"
+	optionbasic "leanto.gen/init/data/option/basic"
+	ordbasic "leanto.gen/init/data/ord/basic"
+	"leanto.gen/init/prelude"
+	"leanto.gen/rt"
 )
 
-// StringCompare is Lean's `Leanto.Impl.stringCompare` (Leanto/Impl.lean:12).
-func StringCompare(a string, b string) basic.Ordering {
+// StringCompare is Lean's `Leanto.Impl.stringCompare` (Leanto/Impl.lean:15).
+func StringCompare(a string, b string) ordbasic.Ordering {
 	if a < b {
-		return basic.OrderingLt
+		return ordbasic.OrderingLt
 	}
 	if a == b {
-		return basic.OrderingEq
+		return ordbasic.OrderingEq
 	}
-	return basic.OrderingGt
+	return ordbasic.OrderingGt
+}
+
+// StringIsNat is Lean's `Leanto.Impl.stringIsNat` (Leanto/Impl.lean:20).
+func StringIsNat(s string) bool {
+	return StringIsNatGo([]rune(s), false)
+}
+
+// StringIsNatGo is Lean's `Leanto.Impl.stringIsNat.go` (Leanto/Impl.lean:23).
+func StringIsNatGo(a []rune, a2 bool) bool {
+	i := 0
+	for {
+		if i >= len(a) {
+			return a2
+		}
+		head := a[i]
+		x5 := head == '_'
+		if x5 {
+			x6 := a2 == x5
+			if x6 {
+				i, a2 = i+1, false
+				continue
+			}
+			return x6
+		}
+		x10 := basic.CharIsDigit(head)
+		if x10 {
+			i, a2 = i+1, true
+			continue
+		}
+		return x10
+	}
+}
+
+// StringToNat is Lean's `Leanto.Impl.stringToNat?` (Leanto/Impl.lean:30).
+func StringToNat(s string) rt.Option[rt.Nat] {
+	if StringIsNat(s) {
+		return rt.Some(rt.Foldl([]rune(s), rt.NatOf(0), func(n rt.Nat, c rune) rt.Nat {
+			if c == '_' {
+				return n
+			}
+			return n.Mul(rt.NatOf(10)).Add(rt.NatOf(uint64(c)).Sub(rt.NatOf(uint64('0'))))
+		}))
+	}
+	return rt.None[rt.Nat]()
+}
+
+// StringIsInt is Lean's `Leanto.Impl.stringIsInt` (Leanto/Impl.lean:36).
+func StringIsInt(s string) bool {
+	x := []rune(s)
+	if len(x) == 0 {
+		return StringIsNat(s)
+	}
+	head := x[0]
+	tail := x[1:]
+	if head == '-' {
+		return StringIsNat(string(tail))
+	}
+	return StringIsNat(s)
+}
+
+// StringToInt is Lean's `Leanto.Impl.stringToInt?` (Leanto/Impl.lean:42).
+func StringToInt(s string) rt.Option[rt.Int] {
+	x3 := intbasic.InstNatCastInt()
+	x6 := []rune(s)
+	if !(len(x6) == 0) {
+		head := x6[0]
+		tail := x6[1:]
+		if head == '-' {
+			return rt.OptionMap(optionbasic.OptionBind(StringToNat(string(tail)), func(a2 rt.Nat) rt.Option[rt.Int] {
+				return rt.Some(cast.NatCast2(x3, a2))
+			}), func(n rt.Int) rt.Int {
+				return n.Neg()
+			})
+		}
+	}
+	return rt.OptionMap(StringToNat(s), func(a rt.Nat) rt.Int {
+		return a.ToInt()
+	})
+}
+
+// StringStartsWith is Lean's `Leanto.Impl.stringStartsWith` (Leanto/Impl.lean:48).
+func StringStartsWith(s string, pre string) bool {
+	return listbasic.ListIsPrefixOf(prelude.InstBEqOfDecidableEq(func(a rune, b rune) bool {
+		return a == b
+	}), []rune(pre), []rune(s))
+}
+
+// StringEndsWith is Lean's `Leanto.Impl.stringEndsWith` (Leanto/Impl.lean:51).
+func StringEndsWith(s string, suf string) bool {
+	return listbasic.ListIsPrefixOf(prelude.InstBEqOfDecidableEq(func(a rune, b rune) bool {
+		return a == b
+	}), rt.Reverse([]rune(suf)), rt.Reverse([]rune(s)))
 }

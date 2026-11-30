@@ -15,20 +15,56 @@ from ..init.prelude import inst_b_eq_of_decidable_eq, list_beq
 
 def digits(n: int) -> tuple[str, ...]:
     """Lean: `Examples.Money.digits` (Examples/Money.lean:21)."""
-    if n < 10:
-        return rt.list_cons(rt.char_of_nat(48 + n), ())
-    else:
-        return list_append_tr(digits(rt.nat_div(n, 10)), rt.list_cons(rt.char_of_nat(48 + rt.nat_mod(n, 10)), ()))
+    n_stack: tuple[int, ...] = rt.stack_new()
+    depth: int = 0
+    while True:
+        if n < 10:
+            result: tuple[str, ...] = rt.list_cons(rt.char_of_nat(48 + n), ())
+            while True:
+                if depth == 0:
+                    return result
+                else:
+                    depth = rt.nat_sub(depth, 1)
+                    n2 = rt.stack_top(n_stack)
+                    n_stack = rt.stack_pop(n_stack)
+                    r2 = result
+                    result = list_append_tr(r2, rt.list_cons(rt.char_of_nat(48 + rt.nat_mod(n2, 10)), ()))
+                    continue
+        else:
+            n_stack = rt.stack_push(n_stack, n)
+            depth = depth + 1
+            n = rt.nat_div(n, 10)
+            continue
 
 
 def group_thousands(ds: tuple[str, ...]) -> tuple[str, ...]:
     """Lean: `Examples.Money.groupThousands` (Examples/Money.lean:26)."""
-    x = len(ds)
-    if x <= 3:
-        return ds
-    else:
-        x4 = rt.nat_sub(x, 3)
-        return list_append_tr(group_thousands(ds[:x4]), rt.list_cons(",", ds[x4:]))
+    ds_stack: tuple[tuple[str, ...], ...] = rt.stack_new()
+    x4_stack: tuple[int, ...] = rt.stack_new()
+    depth: int = 0
+    while True:
+        x = len(ds)
+        if x <= 3:
+            result: tuple[str, ...] = ds
+            while True:
+                if depth == 0:
+                    return result
+                else:
+                    depth = rt.nat_sub(depth, 1)
+                    ds2 = rt.stack_top(ds_stack)
+                    ds_stack = rt.stack_pop(ds_stack)
+                    x42 = rt.stack_top(x4_stack)
+                    x4_stack = rt.stack_pop(x4_stack)
+                    r2 = result
+                    result = list_append_tr(r2, rt.list_cons(",", ds2[x42:]))
+                    continue
+        else:
+            x4 = rt.nat_sub(x, 3)
+            ds_stack = rt.stack_push(ds_stack, ds)
+            x4_stack = rt.stack_push(x4_stack, x4)
+            depth = depth + 1
+            ds = ds[:x4]
+            continue
 
 
 def format_(cents: int) -> str:

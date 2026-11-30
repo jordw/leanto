@@ -26,8 +26,10 @@ pub mod examples {
     pub mod validators;
 }
 pub mod fixtures {
+    pub mod cases;
     pub mod classes;
     pub mod collections;
+    pub mod deep;
     pub mod lib;
     pub mod numbers;
     pub mod regress;
@@ -46,6 +48,7 @@ pub mod init {
         }
         pub mod int {
             pub mod basic;
+            pub mod repr;
         }
         pub mod list {
             pub mod basic;

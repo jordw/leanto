@@ -259,7 +259,7 @@ structure LCtx where
 /-- Primitives whose arguments are all printed as owned values, left to right. -/
 def valuePrims : List String :=
   ["prod_mk", "option_some", "except_ok", "except_error", "list_cons", "array_push", "list_append",
-   "int_of_nat"]
+   "int_of_nat", "stack_push"]
 
 /-- The reads of `e`, in evaluation order. -/
 partial def occs (k : LCtx) (vc ic : Bool) (acc : Array Occ) (e : Expr) : Array Occ :=
@@ -733,6 +733,8 @@ partial def primTy (op : String) (as : List Expr) : PM (Option Ty) := do
     | some (.option t) => return some t
     | _ => return none
   | "&lam", [_, l] => typeOf l
+  | "stack_push", _ | "stack_pop", _ => t0
+  | "stack_top", [a] => elem a
   | "nat_eq", _ | "nat_lt", _ | "nat_le", _ | "int_eq", _ | "int_lt", _ | "int_le", _
   | "string_eq", _ | "bool_eq", _ | "bool_and", _ | "bool_or", _ | "bool_not", _
   | "list_any", _ | "list_all", _ | "list_contains", _ | "list_is_empty", _ | "list_done", _
@@ -853,7 +855,7 @@ def singleValue? (b : List Stmt) (m : BMode) : Option (List (String × Expr)) :=
 /-- `let x = e` needs a type when nothing else determines it. -/
 def needsAnnot : Expr → Bool
   | .prim "list_nil" _ | .prim "array_empty" _ | .prim "map_empty" _ | .prim "option_none" _
-  | .prim "except_ok" _ | .prim "except_error" _ => true
+  | .prim "except_ok" _ | .prim "except_error" _ | .prim "stack_new" _ => true
   | _ => false
 
 mutual
@@ -1319,6 +1321,10 @@ partial def primP (op : String) (as : List Expr) (exp : Option Ty) : PM (String 
       | _ => argStr h et
     return (s!"{← useRt "List"}::cons({h}, {← v t})", 19)
   | "array_push", [a, x] => return (s!"{← recv a}.push({← argStr x (← elemTy a)})", 19)
+  | "stack_new", [] => return (s!"{← useRt "List"}::new()", 19)
+  | "stack_push", [a, x] => return (s!"{← recv a}.push({← argStr x (← elemTy a)})", 19)
+  | "stack_top", [a] => return (s!"{← pl a}.last().unwrap()", 19)
+  | "stack_pop", [a] => return (s!"{← recv a}.pop()", 19)
   | "list_append", [a, b] => return (s!"{← recv a}.append({← v b})", 19)
   | "array_to_list_aux", [xs, acc] => return (s!"{← recv acc}.append({← v xs})", 19)
   | "array_to_list", [xs] => useP xs .val exp
@@ -1518,7 +1524,9 @@ partial def stmt (s : Stmt) (ind : Nat) (m : BMode) (mutable : Bool := false) : 
     let annot ← if needsAnnot e then (do pure s!": {← ty t}") else pure ""
     return s!"{pad}let {id}{annot} = {← argStr e t};\n"
   | .declare n t => return s!"{pad}let {if mutable then "mut " else ""}{← localId n}: {← ty t};\n"
-  | .var_ n t e => return s!"{pad}let mut {← localId n} = {← v e t 0};\n"
+  | .var_ n t e =>
+    let annot ← if needsAnnot e then (do pure s!": {← ty t}") else pure ""
+    return s!"{pad}let mut {← localId n}{annot} = {← v e t 0};\n"
   | .assign ts =>
     if let .value tgs := m then
       if ts.map (·.1) == tgs then return s!"{pad}{← assignValue ts}\n"
