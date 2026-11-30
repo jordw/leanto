@@ -41,20 +41,6 @@ module Billing
 
     module_function
 
-    # Lean: `Billing.Status.ctorIdx`
-    def status_ctor_idx(x)
-      case x
-      when :trialing
-        0
-      when :active
-        1
-      when :past_due
-        2
-      when :canceled
-        3
-      end
-    end
-
     # Lean: `Billing.instInhabitedAccount.default`
     def inst_inhabited_account_default
       Account.new(id: "", currency: :usd, tax: Billing::Invoice.inst_inhabited_tax_rate_default(), credit: 0, sub: inst_inhabited_subscription_default(), invoices: [], next_number: 0, today: 0)
@@ -63,11 +49,6 @@ module Billing
     # Lean: `Billing.instInhabitedSubscription.default`
     def inst_inhabited_subscription_default
       Subscription.new(plan: Billing::Plan.inst_inhabited_plan_default(), seats: 0, period: Billing::Plan.inst_inhabited_period_default(), anchor_day: 0, status: :trialing, cancel_at_period_end: false, coupon: nil, coupon_cycles: 0, failed_attempts: 0, retry_on: nil)
-    end
-
-    # Lean: `Billing.instBEqStatus.beq` (Billing/Account.lean:32)
-    def inst_b_eq_status_beq(x, y)
-      x == y
     end
 
     # Lean: `Billing.Status.name` (Billing/Account.lean:63)

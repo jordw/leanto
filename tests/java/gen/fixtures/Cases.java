@@ -31,22 +31,6 @@ public final class Cases {
   /** Lean: `Fixtures.Cases.Result` */
   public record Result(BigInteger d, BigInteger total, BigInteger due, boolean paid) {}
 
-  /** Lean: `Fixtures.Cases.Action.ctorIdx` */
-  public static BigInteger Action_ctorIdx(Action x) {
-    return switch (x) {
-      case stop -> BigInteger.ZERO;
-      case wake -> BigInteger.ONE;
-      case move -> BigInteger.TWO;
-      case close -> BigInteger.valueOf(3);
-      case pause -> BigInteger.valueOf(4);
-    };
-  }
-
-  /** Lean: `Fixtures.Cases.instBEqAction.beq` (Fixtures/Cases.lean:27) */
-  public static boolean instBEqAction_beq(Action x, Action y) {
-    return x == y;
-  }
-
   /** Lean: `Fixtures.Cases.isClose` (Fixtures/Cases.lean:29) */
   public static boolean isClose(Action a) {
     return a == Action.close;
@@ -182,18 +166,17 @@ public final class Cases {
 
   /** Lean: `Fixtures.Cases.run` (Fixtures/Cases.lean:82) */
   public static String run(String which, String arg) {
-    Function<BigInteger, String> f = (BigInteger n) -> n.toString();
-    Function<Unit, BigInteger> f2 = (Unit x2) -> BigInteger.ZERO;
+    Function<Unit, BigInteger> f = (Unit x) -> BigInteger.ZERO;
+    Function<BigInteger, String> f2 = (BigInteger n) -> n.toString();
     Function<List<String>, String> f3 = (List<String> x5) -> {
-      boolean y;
       boolean x7 = which.equals("startsWith");
-      boolean y2;
+      boolean y;
       if (x7) {
-        y2 = x7;
+        y = x7;
       } else {
-        y2 = which.equals("endsWith");
+        y = which.equals("endsWith");
       }
-      if (y2) {
+      if (y) {
         List<String> x13 = Rt.splitOn(arg, "|");
         if (x13.isEmpty()) {
           return "bad arg";
@@ -206,10 +189,31 @@ public final class Cases {
             String head2 = tail.getFirst();
             List<String> tail2 = tail.subList(1, tail.size());
             if (tail2.isEmpty()) {
-              if (x7) {
-                y = Impl.stringStartsWith(head, head2);
+              int c = Rt.headD(Rt.stringToList(head2), (int) ' ');
+              boolean x19 = x7;
+              boolean y2;
+              if (x19) {
+                y2 = Impl.stringStartsWith(head, head2);
               } else {
-                y = Impl.stringEndsWith(head, head2);
+                y2 = Impl.stringEndsWith(head, head2);
+              }
+              boolean y3;
+              if (x19) {
+                y3 = Impl.stringStartsWithChar(head, c);
+              } else {
+                y3 = Impl.stringEndsWithChar(head, c);
+              }
+              String y4;
+              if (y2) {
+                y4 = "true";
+              } else {
+                y4 = "false";
+              }
+              String x27 = y4 + " char=";
+              if (y3) {
+                return x27 + "true";
+              } else {
+                return x27 + "false";
               }
             } else {
               return "bad arg";
@@ -217,7 +221,7 @@ public final class Cases {
           }
         }
       } else if (which.equals("toNat?")) {
-        return showOpt(Impl.stringToNat_(arg).map(f));
+        return showOpt(Impl.stringToNat_(arg).map(f2));
       } else if (which.equals("toInt?")) {
         return showOpt(Impl.stringToInt_(arg).map((BigInteger a) -> Repr.Int_repr(a)));
       } else if (which.equals("isNat")) {
@@ -233,128 +237,128 @@ public final class Cases {
           return "false";
         }
       } else {
-        boolean x46 = which.equals("n53");
-        boolean y3;
-        boolean y4;
-        if (x46) {
-          y4 = x46;
+        boolean x59 = which.equals("n53");
+        boolean y5;
+        boolean y6;
+        if (x59) {
+          y6 = x59;
         } else {
-          y4 = which.equals("i53");
+          y6 = which.equals("i53");
         }
-        if (y4) {
-          y3 = y4;
+        if (y6) {
+          y5 = y6;
         } else {
-          y3 = which.equals("lease");
+          y5 = which.equals("lease");
         }
-        if (y3) {
-          List<String> x53 = Rt.splitOn(arg, ",");
-          if (x53.isEmpty()) {
+        if (y5) {
+          List<String> x66 = Rt.splitOn(arg, ",");
+          if (x66.isEmpty()) {
             return "bad arg";
           } else {
-            String head3 = x53.getFirst();
-            List<String> tail3 = x53.subList(1, x53.size());
+            String head3 = x66.getFirst();
+            List<String> tail3 = x66.subList(1, x66.size());
             if (tail3.isEmpty()) {
               return "bad arg";
             } else {
               String head4 = tail3.getFirst();
               List<String> tail4 = tail3.subList(1, tail3.size());
-              Function<BigInteger, String> jp = (BigInteger y5) -> {
-                BigInteger y6;
-                Optional<BigInteger> x57 = Impl.stringToNat_(head4);
-                if (x57.isEmpty()) {
-                  y6 = BigInteger.ZERO;
-                } else {
-                  BigInteger val = x57.get();
-                  y6 = val;
-                }
-                return Bounded.n53Ops(Rt.n53(y5), Rt.n53(y6));
-              };
-              Function<BigInteger, String> jp2 = (BigInteger y7) -> {
+              Function<BigInteger, String> jp = (BigInteger y7) -> {
                 BigInteger y8;
-                Optional<BigInteger> x62 = Impl.stringToInt_(head4);
-                if (x62.isEmpty()) {
-                  y8 = f2.apply(Unit.UNIT);
+                Optional<BigInteger> x70 = Impl.stringToNat_(head4);
+                if (x70.isEmpty()) {
+                  y8 = BigInteger.ZERO;
                 } else {
-                  BigInteger val2 = x62.get();
-                  y8 = val2;
+                  BigInteger val = x70.get();
+                  y8 = val;
                 }
-                return Bounded.i53Ops(Rt.i53(y7), Rt.i53(y8));
+                return Bounded.n53Ops(Rt.n53(y7), Rt.n53(y8));
               };
-              BigInteger y9;
+              Function<BigInteger, String> jp2 = (BigInteger y9) -> {
+                BigInteger y10;
+                Optional<BigInteger> x75 = Impl.stringToInt_(head4);
+                if (x75.isEmpty()) {
+                  y10 = f.apply(Unit.UNIT);
+                } else {
+                  BigInteger val2 = x75.get();
+                  y10 = val2;
+                }
+                return Bounded.i53Ops(Rt.i53(y9), Rt.i53(y10));
+              };
+              BigInteger y11;
               if (tail4.isEmpty()) {
-                if (x46) {
-                  Optional<BigInteger> x68 = Impl.stringToNat_(head3);
-                  if (x68.isEmpty()) {
+                if (x59) {
+                  Optional<BigInteger> x81 = Impl.stringToNat_(head3);
+                  if (x81.isEmpty()) {
                     return jp.apply(BigInteger.ZERO);
                   } else {
-                    BigInteger val3 = x68.get();
+                    BigInteger val3 = x81.get();
                     return jp.apply(val3);
                   }
                 } else if (which.equals("i53")) {
-                  Optional<BigInteger> x73 = Impl.stringToInt_(head3);
-                  if (x73.isEmpty()) {
-                    return jp2.apply(f2.apply(Unit.UNIT));
+                  Optional<BigInteger> x86 = Impl.stringToInt_(head3);
+                  if (x86.isEmpty()) {
+                    return jp2.apply(f.apply(Unit.UNIT));
                   } else {
-                    BigInteger val4 = x73.get();
+                    BigInteger val4 = x86.get();
                     return jp2.apply(val4);
                   }
                 } else {
-                  Optional<BigInteger> x76 = Impl.stringToInt_(head3);
-                  if (x76.isEmpty()) {
-                    y9 = BigInteger.ZERO;
+                  Optional<BigInteger> x89 = Impl.stringToInt_(head3);
+                  if (x89.isEmpty()) {
+                    y11 = BigInteger.ZERO;
                   } else {
-                    BigInteger val5 = x76.get();
-                    y9 = val5;
+                    BigInteger val5 = x89.get();
+                    y11 = val5;
                   }
                 }
               } else {
                 return "bad arg";
               }
-              long x80 = Rt.i53(y9);
-              BigInteger y10;
-              Optional<BigInteger> x81 = Impl.stringToNat_(head4);
-              if (x81.isEmpty()) {
-                y10 = BigInteger.ZERO;
+              long x93 = Rt.i53(y11);
+              BigInteger y12;
+              Optional<BigInteger> x94 = Impl.stringToNat_(head4);
+              if (x94.isEmpty()) {
+                y12 = BigInteger.ZERO;
               } else {
-                BigInteger val6 = x81.get();
-                y10 = val6;
+                BigInteger val6 = x94.get();
+                y12 = val6;
               }
-              long x83 = Rt.n53(y10);
-              Bounded.Lease l = new Bounded.Lease(x80, x83);
-              long x85 = Bounded.Lease_endsAt(l);
-              String y11;
-              if (Bounded.Lease_live(l, x80)) {
-                y11 = "true";
+              long x96 = Rt.n53(y12);
+              Bounded.Lease l = new Bounded.Lease(x93, x96);
+              long x98 = Bounded.Lease_endsAt(l);
+              String y13;
+              if (Bounded.Lease_live(l, x93)) {
+                y13 = "true";
               } else {
-                y11 = "false";
+                y13 = "false";
               }
-              String y12;
-              if (Bounded.Lease_live(l, x85)) {
-                y12 = "true";
+              String y14;
+              if (Bounded.Lease_live(l, x98)) {
+                y14 = "true";
               } else {
-                y12 = "false";
+                y14 = "false";
               }
-              Map<String, Long> x105 = Rt.mapEmpty();
-              return "endsAt=" + Repr.Int_repr(BigInteger.valueOf(x85)) + " liveAtStart=" + y11 + " liveAtEnd=" + y12 + " total=" + BigInteger.valueOf(Bounded.totalMs(Rt.mapInsert(Rt.mapInsert(x105, "a", x83), "b", 3L), Rt.cons("a", Rt.cons("b", Rt.cons("c", Rt.cons("a", tail4)))))).toString();
+              Map<String, Long> x118 = Rt.mapEmpty();
+              return "endsAt=" + Repr.Int_repr(BigInteger.valueOf(x98)) + " liveAtStart=" + y13 + " liveAtEnd=" + y14 + " total=" + BigInteger.valueOf(Bounded.totalMs(Rt.mapInsert(Rt.mapInsert(x118, "a", x96), "b", 3L), Rt.cons("a", Rt.cons("b", Rt.cons("c", Rt.cons("a", tail4)))))).toString();
             }
           }
         } else if (which.equals("enumEq")) {
-          List<String> x125 = Rt.splitOn(arg, ",");
-          if (x125.isEmpty()) {
+          List<String> x138 = Rt.splitOn(arg, ",");
+          if (x138.isEmpty()) {
             return "bad arg";
           } else {
-            List<String> tail5 = x125.subList(1, x125.size());
+            List<String> tail5 = x138.subList(1, x138.size());
             if (tail5.isEmpty()) {
               return "bad arg";
             } else {
               List<String> tail6 = tail5.subList(1, tail5.size());
               if (tail6.isEmpty()) {
-                List<Optional<Action>> x129 = Rt.map(x125, (String s) -> action_(s));
-                if (x129.isEmpty()) {
+                List<Optional<Action>> x142 = Rt.map(x138, (String s) -> action_(s));
+                if (x142.isEmpty()) {
                   return "bad arg";
                 } else {
-                  Optional<Action> head7 = x129.getFirst();
-                  List<Optional<Action>> tail7 = x129.subList(1, x129.size());
+                  Optional<Action> head7 = x142.getFirst();
+                  List<Optional<Action>> tail7 = x142.subList(1, x142.size());
                   if (head7.isEmpty()) {
                     return "bad arg";
                   } else {
@@ -369,23 +373,23 @@ public final class Cases {
                       } else {
                         Action val8 = head8.get();
                         if (tail8.isEmpty()) {
-                          String y13;
+                          String y15;
                           if (isClose(val7)) {
-                            y13 = "true";
+                            y15 = "true";
                           } else {
-                            y13 = "false";
+                            y15 = "false";
                           }
-                          String y14;
+                          String y16;
                           if (differ(val7, val8)) {
-                            y14 = "true";
+                            y16 = "true";
                           } else {
-                            y14 = "false";
+                            y16 = "false";
                           }
-                          String x146 = "isClose=" + y13 + " differ=" + y14 + " same=";
+                          String x159 = "isClose=" + y15 + " differ=" + y16 + " same=";
                           if (same(val7, val8)) {
-                            return x146 + "true";
+                            return x159 + "true";
                           } else {
-                            return x146 + "false";
+                            return x159 + "false";
                           }
                         } else {
                           return "bad arg";
@@ -400,12 +404,12 @@ public final class Cases {
             }
           }
         } else if (which.equals("joinPoints")) {
-          List<String> x158 = Rt.splitOn(arg, ",");
-          if (x158.isEmpty()) {
+          List<String> x171 = Rt.splitOn(arg, ",");
+          if (x171.isEmpty()) {
             return "bad arg";
           } else {
-            String head9 = x158.getFirst();
-            List<String> tail9 = x158.subList(1, x158.size());
+            String head9 = x171.getFirst();
+            List<String> tail9 = x171.subList(1, x171.size());
             if (tail9.isEmpty()) {
               return "bad arg";
             } else {
@@ -422,38 +426,38 @@ public final class Cases {
                   String head12 = tail11.getFirst();
                   List<String> tail12 = tail11.subList(1, tail11.size());
                   if (tail12.isEmpty()) {
-                    Mode y15;
+                    Mode y17;
                     if (head10.equals("a")) {
-                      y15 = Mode.a;
+                      y17 = Mode.a;
                     } else {
-                      y15 = Mode.b;
+                      y17 = Mode.b;
                     }
-                    BigInteger y16;
-                    Optional<BigInteger> x169 = Impl.stringToInt_(head11);
-                    if (x169.isEmpty()) {
-                      y16 = BigInteger.ZERO;
+                    BigInteger y18;
+                    Optional<BigInteger> x182 = Impl.stringToInt_(head11);
+                    if (x182.isEmpty()) {
+                      y18 = BigInteger.ZERO;
                     } else {
-                      BigInteger val9 = x169.get();
-                      y16 = val9;
+                      BigInteger val9 = x182.get();
+                      y18 = val9;
                     }
-                    BigInteger y17;
-                    Optional<BigInteger> x172 = Impl.stringToNat_(head12);
-                    if (x172.isEmpty()) {
-                      y17 = BigInteger.ZERO;
+                    BigInteger y19;
+                    Optional<BigInteger> x185 = Impl.stringToNat_(head12);
+                    if (x185.isEmpty()) {
+                      y19 = BigInteger.ZERO;
                     } else {
-                      BigInteger val10 = x172.get();
-                      y17 = val10;
+                      BigInteger val10 = x185.get();
+                      y19 = val10;
                     }
-                    Pair<Result, BigInteger> x174 = joinPoints(Impl.stringToNat_(head9), y15, y16, y17);
-                    Result fst = x174.fst();
-                    BigInteger snd = x174.snd();
-                    String y18;
+                    Pair<Result, BigInteger> x187 = joinPoints(Impl.stringToNat_(head9), y17, y18, y19);
+                    Result fst = x187.fst();
+                    BigInteger snd = x187.snd();
+                    String y20;
                     if (fst.paid()) {
-                      y18 = "true";
+                      y20 = "true";
                     } else {
-                      y18 = "false";
+                      y20 = "false";
                     }
-                    return "d=" + Repr.Int_repr(fst.d()) + " total=" + Repr.Int_repr(fst.total()) + " due=" + fst.due().toString() + " paid=" + y18 + " credit=" + snd.toString();
+                    return "d=" + Repr.Int_repr(fst.d()) + " total=" + Repr.Int_repr(fst.total()) + " due=" + fst.due().toString() + " paid=" + y20 + " credit=" + snd.toString();
                   } else {
                     return "bad arg";
                   }
@@ -465,41 +469,36 @@ public final class Cases {
           return "unknown";
         }
       }
-      if (y) {
-        return "true";
-      } else {
-        return "false";
-      }
     };
-    List<String> x204 = Rt.splitOn(which, ".");
-    if (x204.isEmpty()) {
-      return f3.apply(x204);
+    List<String> x215 = Rt.splitOn(which, ".");
+    if (x215.isEmpty()) {
+      return f3.apply(x215);
     } else {
-      String head13 = x204.getFirst();
-      List<String> tail13 = x204.subList(1, x204.size());
-      List<String> y19;
+      String head13 = x215.getFirst();
+      List<String> tail13 = x215.subList(1, x215.size());
+      List<String> y21;
       if (head13.equals("deep")) {
         if (tail13.isEmpty()) {
-          y19 = Rt.cons("deep", tail13);
+          y21 = Rt.cons("deep", tail13);
         } else {
           String head14 = tail13.getFirst();
           List<String> tail14 = tail13.subList(1, tail13.size());
           if (tail14.isEmpty()) {
-            Optional<BigInteger> x209 = Impl.stringToNat_(arg);
-            if (x209.isEmpty()) {
+            Optional<BigInteger> x220 = Impl.stringToNat_(arg);
+            if (x220.isEmpty()) {
               return deep(head14, BigInteger.ZERO);
             } else {
-              BigInteger val11 = x209.get();
+              BigInteger val11 = x220.get();
               return deep(head14, val11);
             }
           } else {
-            y19 = Rt.cons("deep", tail13);
+            y21 = Rt.cons("deep", tail13);
           }
         }
       } else {
-        return f3.apply(x204);
+        return f3.apply(x215);
       }
-      return f3.apply(y19);
+      return f3.apply(y21);
     }
   }
 }

@@ -19,16 +19,6 @@ module Billing
 
     module_function
 
-    # Lean: `Billing.Interval.ctorIdx`
-    def interval_ctor_idx(x)
-      case x
-      when :month
-        0
-      when :year
-        1
-      end
-    end
-
     # Lean: `Billing.instInhabitedPeriod.default`
     def inst_inhabited_period_default
       Period.new(start: 0, stop: 0)
@@ -37,11 +27,6 @@ module Billing
     # Lean: `Billing.instInhabitedPlan.default`
     def inst_inhabited_plan_default
       Plan.new(id: "", name: "", currency: :usd, interval: :month, base_price: 0, seat_price: 0, included_seats: 0, trial_days: 0)
-    end
-
-    # Lean: `Billing.instBEqInterval.beq` (Billing/Plan.lean:16)
-    def inst_b_eq_interval_beq(x, y)
-      x == y
     end
 
     # Lean: `Billing.instInhabitedPlan` (Billing/Plan.lean:30)

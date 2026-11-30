@@ -202,3 +202,32 @@ Fixtures/Unsupported.lean:39:2: error: `Option` of `Option Nat` is not supported
 
 `set_option leanto.check.warn true` reports warnings instead;
 `set_option leanto.check false` turns the check off.
+
+## Proving things about your code
+
+The code leanto translates is ordinary Lean, so proofs about it are ordinary
+Lean proofs. One thing that trips people up: a definition with a `let` in it.
+
+```lean
+def clampHalf (n : Nat) : Nat :=
+  let half := n / 2
+  if half > 10 then half else n
+```
+
+After `unfold clampHalf` the goal still has the `let` (shown as `have half :=
+…`), and `split` reports that it cannot find an `if` to split. Use
+`simp only [clampHalf]`, which substitutes the `let` as it unfolds, and then
+`split`; or case on the condition directly:
+
+```lean
+example (n : Nat) : clampHalf n ≥ n / 2 := by
+  simp only [clampHalf]
+  split <;> omega
+
+example (n : Nat) : clampHalf n ≥ n / 2 := by
+  unfold clampHalf
+  by_cases h : n / 2 > 10 <;> simp [h] <;> omega
+```
+
+The generated code is the same either way: leanto translates the `let` as a
+local variable.

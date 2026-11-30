@@ -24,18 +24,6 @@ export interface Period {
   readonly stop: bigint;
 }
 
-/** Lean: `Billing.Interval.ctorIdx` */
-export function Interval_ctorIdx(x: Interval): bigint {
-  switch (x) {
-    case "month": {
-      return 0n;
-    }
-    case "year": {
-      return 1n;
-    }
-  }
-}
-
 /** Lean: `Billing.instInhabitedPeriod.default` */
 export function instInhabitedPeriod_default(): Period {
   return { start: 0n, stop: 0n };
@@ -44,11 +32,6 @@ export function instInhabitedPeriod_default(): Period {
 /** Lean: `Billing.instInhabitedPlan.default` */
 export function instInhabitedPlan_default(): Plan {
   return { id: "", name: "", currency: "usd", interval: "month", basePrice: 0n, seatPrice: 0n, includedSeats: 0n, trialDays: 0n };
-}
-
-/** Lean: `Billing.instBEqInterval.beq` (Billing/Plan.lean:16) */
-export function instBEqInterval_beq(x: Interval, y: Interval): boolean {
-  return x === y;
 }
 
 /** Lean: `Billing.instInhabitedPlan` (Billing/Plan.lean:30) */

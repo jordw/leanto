@@ -83,7 +83,9 @@ The first release will be `0.1.0`, for Lean v4.36.0.
   It is now a loop with explicit stacks in every language (tail calls were
   already loops).
 - `String.toNat?`, `toInt?`, `isNat`, `isInt`, `startsWith` and `endsWith`
-  (with a `String` pattern) translate, with Lean's exact rules.
+  (with a `String` or `Char` pattern) translate, with Lean's exact rules.
+- Helpers that no exported function reaches are no longer generated (for
+  example `Ordering_ctorIdx`, left unused once a comparison became `===`).
 - Several `let x := match …` in a row no longer fail with "a jump past an
   enclosing join point".
 - Fields or constructors whose names collide in generated code (`a'` and

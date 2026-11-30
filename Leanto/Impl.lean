@@ -51,4 +51,10 @@ def stringStartsWith (s pre : String) : Bool := pre.toList.isPrefixOf s.toList
 /-- `String.endsWith`. -/
 def stringEndsWith (s suf : String) : Bool := suf.toList.reverse.isPrefixOf s.toList.reverse
 
+/-- `String.startsWith` with a `Char` pattern. -/
+def stringStartsWithChar (s : String) (c : Char) : Bool := s.toList.head? == some c
+
+/-- `String.endsWith` with a `Char` pattern. -/
+def stringEndsWithChar (s : String) (c : Char) : Bool := s.toList.getLast? == some c
+
 end Leanto.Impl

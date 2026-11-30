@@ -39,18 +39,6 @@ module Examples
 
     module_function
 
-    # Lean: `Examples.Raft.Role.ctorIdx`
-    def role_ctor_idx(x)
-      case x
-      when :follower
-        0
-      when :candidate
-        1
-      when :leader
-        2
-      end
-    end
-
     # Lean: `Examples.Raft.instInhabitedMsg.default`
     def inst_inhabited_msg_default
       Msg::RequestVote.new(term: 0, last_index: 0, last_term: 0)
@@ -140,11 +128,6 @@ module Examples
     # Lean: `Examples.Raft.instBEqRole` (Examples/Raft.lean:64)
     def inst_b_eq_role
       Init::Prelude::BEq.new(beq: ->(x, y) { x == y })
-    end
-
-    # Lean: `Examples.Raft.instBEqRole.beq` (Examples/Raft.lean:64)
-    def inst_b_eq_role_beq(x, y)
-      x == y
     end
 
     # Lean: `Examples.Raft.instInhabitedNode` (Examples/Raft.lean:85)

@@ -86,7 +86,12 @@ structure Result where
   if which == "startsWith" || which == "endsWith" then
     -- `s|affix`
     match arg.splitOn "|" with
-    | [s, a] => toString (if which == "startsWith" then s.startsWith a else s.endsWith a)
+    | [s, a] =>
+      -- with a `String` pattern, and with its first character as a `Char` pattern
+      let c := a.toList.headD ' '
+      let byStr := if which == "startsWith" then s.startsWith a else s.endsWith a
+      let byChar := if which == "startsWith" then s.startsWith c else s.endsWith c
+      s!"{byStr} char={byChar}"
     | _ => "bad arg"
   else if which == "toNat?" then showOpt (arg.toNat?.map toString)
   else if which == "toInt?" then showOpt (arg.toInt?.map toString)

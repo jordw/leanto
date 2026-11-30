@@ -943,12 +943,15 @@ def lowerConst (n : Name) (args : Array (Arg .pure)) : FnM IR.Expr := do
     ensureFn ``Leanto.Impl.stringCompare (← read).self
     applyConst ``Leanto.Impl.stringCompare args (.call ``Leanto.Impl.stringCompare)
   | ``String.startsWith | ``String.endsWith =>
-    -- generic in the pattern (a `String`, a `Char`, a predicate): strings only
-    let impl := if n == ``String.startsWith then ``Leanto.Impl.stringStartsWith else ``Leanto.Impl.stringEndsWith
+    -- generic in the pattern (a `String`, a `Char`, a predicate)
     match args with
     | #[.type ρ _, s, pat, _] =>
-      unless ρ.isConstOf ``String do
-        throwError "`{n}` is supported with a `String` pattern only (not `{ρ}`)"
+      let starts := n == ``String.startsWith
+      let impl ← if ρ.isConstOf ``String then
+          pure (if starts then ``Leanto.Impl.stringStartsWith else ``Leanto.Impl.stringEndsWith)
+        else if ρ.isConstOf ``Char then
+          pure (if starts then ``Leanto.Impl.stringStartsWithChar else ``Leanto.Impl.stringEndsWithChar)
+        else throwError "`{n}` is supported with a `String` or `Char` pattern (not `{ρ}`)"
       ensureFn impl (← read).self
       return .call impl (← valueArgs #[s, pat])
     | _ => throwError "`{n}` with {args.size} arguments is not supported"
@@ -1573,6 +1576,42 @@ def lowerRoots (roots : Array Name) (exported : Name → Bool) : M Unit := do
       let loc ← sourceLoc? cur
       modify fun s => { s with errors := s.errors.push { decl := n, msg, loc, via := via.toList } }
 
+mutual
+partial def callsExpr (acc : NameSet) : IR.Expr → NameSet
+  | .call g as => as.foldl callsExpr (acc.insert g)
+  | .prim _ as => as.foldl callsExpr acc
+  | .apply f as => as.foldl callsExpr (callsExpr acc f)
+  | .field e _ => callsExpr acc e
+  | .construct _ _ as => as.foldl (fun a (_, e) => callsExpr a e) acc
+  | .lambda _ _ b => callsBlock acc b
+  | _ => acc
+
+partial def callsBlock (acc : NameSet) (b : List IR.Stmt) : NameSet :=
+  b.foldl (init := acc) fun acc st => match st with
+    | .let_ _ _ e | .var_ _ _ e | .return_ e => callsExpr acc e
+    | .assign ts => ts.foldl (fun a (_, e) => callsExpr a e) acc
+    | .match_ sc _ arms d =>
+      let acc := arms.foldl (fun a (.mk _ _ b) => callsBlock a b) (callsExpr acc sc)
+      match d with | some b => callsBlock acc b | none => acc
+    | .if_ c t e => callsBlock (callsBlock (callsExpr acc c) t) e
+    | .loop b => callsBlock acc b
+    | _ => acc
+end
+
+/-- The functions of `fns` that an exported one (`root`) reaches by calls. -/
+def reachableFns (root : Name → Bool) (fns : Array IR.FnDecl) : Array IR.FnDecl := Id.run do
+  let byName : Std.HashMap Name IR.FnDecl := fns.foldl (fun m f => m.insert f.name f) {}
+  let mut seen : NameSet := {}
+  let mut todo := (fns.filter (root ·.name)).toList.map (·.name)
+  while !todo.isEmpty do
+    let n := todo.head!
+    todo := todo.tail!
+    if seen.contains n then continue
+    seen := seen.insert n
+    if let some f := byName[n]? then
+      todo := (callsBlock {} f.body).toList ++ todo
+  return fns.filter (seen.contains ·.name)
+
 /-- Calls of the functions `fs` (each `a == b` on an enum) as `enum_eq`. -/
 partial def inlineEnumEq (fs : NameSet) : IR.Expr → IR.Expr
   | .call g [a, b] =>
@@ -1602,6 +1641,9 @@ def lowerAll : CoreM (Array IR.Module × Array LowerError) := do
     | _, _ => acc
   let s := if eqFns.isEmpty then s else
     { s with fns := s.fns.map fun f => { f with body := IR.mapExprs (inlineEnumEq eqFns) f.body } }
+  -- only the functions the exported ones reach: helpers a rewrite made
+  -- unused (`ctorIdx` behind a comparison that is now `===`) are dropped
+  let s := { s with fns := reachableFns tagged.contains s.fns }
   -- source order within each module
   let line (n : Name) : CoreM Nat := do
     return (← findDeclarationRanges? n).map (·.range.pos.line) |>.getD 0

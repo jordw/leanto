@@ -4,7 +4,7 @@ use std::sync::Arc;
 use crate::rt::{self, Int, List, Map, Nat, i53_of_int, n53_of_nat};
 use crate::fixtures::bounded::{Lease, i53_ops, lease_ends_at, lease_live, n53_ops, total_ms};
 use crate::fixtures::deep::{add_digits, alternate, describe, double_all, evens, isort, join_with, max_list, sum_list, triangle};
-use crate::leanto::impl_::{string_ends_with, string_is_int, string_is_nat, string_starts_with, string_to_int_, string_to_nat_};
+use crate::leanto::impl_::{string_ends_with, string_ends_with_char, string_is_int, string_is_nat, string_starts_with, string_starts_with_char, string_to_int_, string_to_nat_};
 use crate::init::data::cast::nat_cast;
 use crate::init::data::int::basic::inst_nat_cast_int;
 use crate::init::data::int::repr::int_repr;
@@ -30,22 +30,6 @@ pub struct Result_ {
     pub total: Int,
     pub due: Nat,
     pub paid: bool,
-}
-
-/// Lean: `Fixtures.Cases.Action.ctorIdx`
-pub fn action_ctor_idx(x: Action) -> Nat {
-    match x {
-        Action::Stop => Nat::from(0),
-        Action::Wake => Nat::from(1),
-        Action::Move => Nat::from(2),
-        Action::Close => Nat::from(3),
-        Action::Pause => Nat::from(4),
-    }
-}
-
-/// Lean: `Fixtures.Cases.instBEqAction.beq` (Fixtures/Cases.lean:27)
-pub fn inst_b_eq_action_beq(x: Action, y: Action) -> bool {
-    x == y
 }
 
 /// Lean: `Fixtures.Cases.isClose` (Fixtures/Cases.lean:29)
@@ -132,220 +116,175 @@ pub fn deep(which: String, n: Nat) -> String {
 
 /// Lean: `Fixtures.Cases.run` (Fixtures/Cases.lean:82)
 pub fn run(which: String, arg: String) -> String {
-    let f = Arc::new(move |n: Nat| n.to_string());
-    let f2 = |_x2: ()| Int::from(0);
+    let f = |_x: ()| Int::from(0);
+    let f2 = Arc::new(move |n: Nat| n.to_string());
     let f3 = |_x5: List<String>| {
         let x7 = which == "startsWith";
-        let y2 = if x7 { x7 } else { which == "endsWith" };
-        let y = if y2 {
+        let y = if x7 { x7 } else { which == "endsWith" };
+        if y {
             let x13 = rt::str_split_on(&arg, &String::from("|"));
-            if x13.is_empty() {
-                return String::from("bad arg");
-            } else {
+            if x13.is_empty() { String::from("bad arg") } else {
                 let head = x13[0].clone();
                 let tail = x13.skip(1);
-                if tail.is_empty() {
-                    return String::from("bad arg");
-                } else {
+                if tail.is_empty() { String::from("bad arg") } else {
                     let head2 = tail[0].clone();
                     let tail2 = tail.skip(1);
                     if tail2.is_empty() {
-                        if x7 { string_starts_with(head, head2) } else { string_ends_with(head, head2) }
-                    } else {
-                        return String::from("bad arg");
-                    }
+                        let c = rt::str_chars(&head2).head_d(' ');
+                        let x19 = x7;
+                        let y2 = if x19 { string_starts_with(head.clone(), head2) } else { string_ends_with(head.clone(), head2) };
+                        let y3 = if x19 { string_starts_with_char(head, c) } else { string_ends_with_char(head, c) };
+                        let y4 = if y2 { String::from("true") } else { String::from("false") };
+                        let x27 = y4 + " char=";
+                        if y3 { x27 + "true" } else { x27 + "false" }
+                    } else { String::from("bad arg") }
                 }
             }
-        } else if which == "toNat?" {
-            return show_opt(string_to_nat_(arg.clone()).map(f.as_ref()));
-        } else if which == "toInt?" {
-            return show_opt(string_to_int_(arg.clone()).map(int_repr));
-        } else if which == "isNat" {
-            if string_is_nat(arg.clone()) {
-                return String::from("true");
-            } else {
-                return String::from("false");
-            }
+        } else if which == "toNat?" { show_opt(string_to_nat_(arg.clone()).map(f2.as_ref())) } else if which == "toInt?" { show_opt(string_to_int_(arg.clone()).map(int_repr)) } else if which == "isNat" {
+            if string_is_nat(arg.clone()) { String::from("true") } else { String::from("false") }
         } else if which == "isInt" {
-            if string_is_int(arg.clone()) {
-                return String::from("true");
-            } else {
-                return String::from("false");
-            }
+            if string_is_int(arg.clone()) { String::from("true") } else { String::from("false") }
         } else {
-            let x46 = which == "n53";
-            let y4 = if x46 { x46 } else { which == "i53" };
-            let y3 = if y4 { y4 } else { which == "lease" };
-            if y3 {
-                let x53 = rt::str_split_on(&arg, &String::from(","));
-                if x53.is_empty() {
-                    return String::from("bad arg");
-                } else {
-                    let head3 = x53[0].clone();
-                    let tail3 = x53.skip(1);
-                    if tail3.is_empty() {
-                        return String::from("bad arg");
-                    } else {
+            let x59 = which == "n53";
+            let y6 = if x59 { x59 } else { which == "i53" };
+            let y5 = if y6 { y6 } else { which == "lease" };
+            if y5 {
+                let x66 = rt::str_split_on(&arg, &String::from(","));
+                if x66.is_empty() { String::from("bad arg") } else {
+                    let head3 = x66[0].clone();
+                    let tail3 = x66.skip(1);
+                    if tail3.is_empty() { String::from("bad arg") } else {
                         let head4 = tail3[0].clone();
                         let tail4 = tail3.skip(1);
-                        let jp = |y5: Nat| {
-                            let x57 = string_to_nat_(head4.clone());
-                            let y6 = x57.unwrap_or(Nat::from(0));
-                            n53_ops(n53_of_nat(&y5), n53_of_nat(&y6))
+                        let jp = |y7: Nat| {
+                            let x70 = string_to_nat_(head4.clone());
+                            let y8 = x70.unwrap_or(Nat::from(0));
+                            n53_ops(n53_of_nat(&y7), n53_of_nat(&y8))
                         };
-                        let jp2 = |y7: Int| {
-                            let x62 = string_to_int_(head4.clone());
-                            let y8 = x62.unwrap_or(f2(()));
-                            i53_ops(i53_of_int(&y7), i53_of_int(&y8))
+                        let jp2 = |y9: Int| {
+                            let x75 = string_to_int_(head4.clone());
+                            let y10 = x75.unwrap_or(f(()));
+                            i53_ops(i53_of_int(&y9), i53_of_int(&y10))
                         };
-                        let y9 = if tail4.is_empty() {
-                            if x46 {
-                                let x68 = string_to_nat_(head3);
-                                match x68 {
+                        let y11 = if tail4.is_empty() {
+                            if x59 {
+                                let x81 = string_to_nat_(head3);
+                                match x81 {
                                     None => return jp(Nat::from(0)),
                                     Some(val3) => return jp(val3),
                                 }
                             } else if which == "i53" {
-                                let x73 = string_to_int_(head3);
-                                match x73 {
-                                    None => return jp2(f2(())),
+                                let x86 = string_to_int_(head3);
+                                match x86 {
+                                    None => return jp2(f(())),
                                     Some(val4) => return jp2(val4),
                                 }
                             } else {
-                                let x76 = string_to_int_(head3);
-                                x76.unwrap_or(Int::from(0))
+                                let x89 = string_to_int_(head3);
+                                x89.unwrap_or(Int::from(0))
                             }
                         } else {
                             return String::from("bad arg");
                         };
-                        let x80 = i53_of_int(&y9);
-                        let x81 = string_to_nat_(head4);
-                        let y10 = x81.unwrap_or(Nat::from(0));
-                        let x83 = n53_of_nat(&y10);
-                        let l = Lease { lease_from: x80, lease_ms: x83 };
-                        let x85 = lease_ends_at(l.clone());
-                        let y11 = if lease_live(l.clone(), x80) { String::from("true") } else { String::from("false") };
-                        let y12 = if lease_live(l, x85) { String::from("true") } else { String::from("false") };
-                        let x105: Map<String, u64> = Map::new();
-                        return String::from("endsAt=") + &int_repr(Int::from(x85)) + " liveAtStart=" + &y11 + " liveAtEnd=" + &y12 + " total=" + &Nat::from(total_ms(x105.insert(String::from("a"), x83).insert(String::from("b"), 3u64), List::cons(String::from("a"), List::cons(String::from("b"), List::cons(String::from("c"), List::cons(String::from("a"), tail4)))))).to_string();
+                        let x93 = i53_of_int(&y11);
+                        let x94 = string_to_nat_(head4);
+                        let y12 = x94.unwrap_or(Nat::from(0));
+                        let x96 = n53_of_nat(&y12);
+                        let l = Lease { lease_from: x93, lease_ms: x96 };
+                        let x98 = lease_ends_at(l.clone());
+                        let y13 = if lease_live(l.clone(), x93) { String::from("true") } else { String::from("false") };
+                        let y14 = if lease_live(l, x98) { String::from("true") } else { String::from("false") };
+                        let x118: Map<String, u64> = Map::new();
+                        String::from("endsAt=") + &int_repr(Int::from(x98)) + " liveAtStart=" + &y13 + " liveAtEnd=" + &y14 + " total=" + &Nat::from(total_ms(x118.insert(String::from("a"), x96).insert(String::from("b"), 3u64), List::cons(String::from("a"), List::cons(String::from("b"), List::cons(String::from("c"), List::cons(String::from("a"), tail4)))))).to_string()
                     }
                 }
             } else if which == "enumEq" {
-                let x125 = rt::str_split_on(&arg, &String::from(","));
-                if x125.is_empty() {
-                    return String::from("bad arg");
-                } else {
-                    let tail5 = x125.clone().skip(1);
-                    if tail5.is_empty() {
-                        return String::from("bad arg");
-                    } else {
+                let x138 = rt::str_split_on(&arg, &String::from(","));
+                if x138.is_empty() { String::from("bad arg") } else {
+                    let tail5 = x138.clone().skip(1);
+                    if tail5.is_empty() { String::from("bad arg") } else {
                         let tail6 = tail5.skip(1);
                         if tail6.is_empty() {
-                            let x129 = x125.map(action_);
-                            if x129.is_empty() {
-                                return String::from("bad arg");
-                            } else {
-                                let head7 = x129[0];
-                                let tail7 = x129.skip(1);
+                            let x142 = x138.map(action_);
+                            if x142.is_empty() { String::from("bad arg") } else {
+                                let head7 = x142[0];
+                                let tail7 = x142.skip(1);
                                 match head7 {
-                                    None => return String::from("bad arg"),
+                                    None => String::from("bad arg"),
                                     Some(val7) => {
-                                        if tail7.is_empty() {
-                                            return String::from("bad arg");
-                                        } else {
+                                        if tail7.is_empty() { String::from("bad arg") } else {
                                             let head8 = tail7[0];
                                             let tail8 = tail7.skip(1);
                                             match head8 {
-                                                None => return String::from("bad arg"),
+                                                None => String::from("bad arg"),
                                                 Some(val8) => {
                                                     if tail8.is_empty() {
-                                                        let y13 = if is_close(val7) { String::from("true") } else { String::from("false") };
-                                                        let y14 = if differ(val7, val8) { String::from("true") } else { String::from("false") };
-                                                        let x146 = String::from("isClose=") + &y13 + " differ=" + &y14 + " same=";
-                                                        if same(val7, val8) {
-                                                            return x146 + "true";
-                                                        } else {
-                                                            return x146 + "false";
-                                                        }
-                                                    } else {
-                                                        return String::from("bad arg");
-                                                    }
+                                                        let y15 = if is_close(val7) { String::from("true") } else { String::from("false") };
+                                                        let y16 = if differ(val7, val8) { String::from("true") } else { String::from("false") };
+                                                        let x159 = String::from("isClose=") + &y15 + " differ=" + &y16 + " same=";
+                                                        if same(val7, val8) { x159 + "true" } else { x159 + "false" }
+                                                    } else { String::from("bad arg") }
                                                 }
                                             }
                                         }
                                     }
                                 }
                             }
-                        } else {
-                            return String::from("bad arg");
-                        }
+                        } else { String::from("bad arg") }
                     }
                 }
             } else if which == "joinPoints" {
-                let x158 = rt::str_split_on(&arg, &String::from(","));
-                if x158.is_empty() {
-                    return String::from("bad arg");
-                } else {
-                    let head9 = x158[0].clone();
-                    let tail9 = x158.skip(1);
-                    if tail9.is_empty() {
-                        return String::from("bad arg");
-                    } else {
+                let x171 = rt::str_split_on(&arg, &String::from(","));
+                if x171.is_empty() { String::from("bad arg") } else {
+                    let head9 = x171[0].clone();
+                    let tail9 = x171.skip(1);
+                    if tail9.is_empty() { String::from("bad arg") } else {
                         let head10 = tail9[0].clone();
                         let tail10 = tail9.skip(1);
-                        if tail10.is_empty() {
-                            return String::from("bad arg");
-                        } else {
+                        if tail10.is_empty() { String::from("bad arg") } else {
                             let head11 = tail10[0].clone();
                             let tail11 = tail10.skip(1);
-                            if tail11.is_empty() {
-                                return String::from("bad arg");
-                            } else {
+                            if tail11.is_empty() { String::from("bad arg") } else {
                                 let head12 = tail11[0].clone();
                                 let tail12 = tail11.skip(1);
                                 if tail12.is_empty() {
-                                    let y15 = if head10 == "a" { Mode::A } else { Mode::B };
-                                    let x169 = string_to_int_(head11);
-                                    let y16 = x169.unwrap_or(Int::from(0));
-                                    let x172 = string_to_nat_(head12);
-                                    let y17 = x172.unwrap_or(Nat::from(0));
-                                    let x174 = join_points(string_to_nat_(head9), y15, y16, y17);
-                                    let fst = x174.0.clone();
-                                    let snd = x174.1;
-                                    let y18 = if fst.paid { String::from("true") } else { String::from("false") };
-                                    return String::from("d=") + &int_repr(fst.d) + " total=" + &int_repr(fst.total) + " due=" + &fst.due.to_string() + " paid=" + &y18 + " credit=" + &snd.to_string();
-                                } else {
-                                    return String::from("bad arg");
-                                }
+                                    let y17 = if head10 == "a" { Mode::A } else { Mode::B };
+                                    let x182 = string_to_int_(head11);
+                                    let y18 = x182.unwrap_or(Int::from(0));
+                                    let x185 = string_to_nat_(head12);
+                                    let y19 = x185.unwrap_or(Nat::from(0));
+                                    let x187 = join_points(string_to_nat_(head9), y17, y18, y19);
+                                    let fst = x187.0.clone();
+                                    let snd = x187.1;
+                                    let y20 = if fst.paid { String::from("true") } else { String::from("false") };
+                                    String::from("d=") + &int_repr(fst.d) + " total=" + &int_repr(fst.total) + " due=" + &fst.due.to_string() + " paid=" + &y20 + " credit=" + &snd.to_string()
+                                } else { String::from("bad arg") }
                             }
                         }
                     }
                 }
-            } else {
-                return String::from("unknown");
-            }
-        };
-        if y { String::from("true") } else { String::from("false") }
+            } else { String::from("unknown") }
+        }
     };
-    let x204 = rt::str_split_on(&which, &String::from("."));
-    if x204.is_empty() { f3(x204) } else {
-        let head13 = x204[0].clone();
-        let tail13 = x204.clone().skip(1);
-        let y19 = if head13 == "deep" {
+    let x215 = rt::str_split_on(&which, &String::from("."));
+    if x215.is_empty() { f3(x215) } else {
+        let head13 = x215[0].clone();
+        let tail13 = x215.clone().skip(1);
+        let y21 = if head13 == "deep" {
             if tail13.is_empty() { List::cons(String::from("deep"), tail13) } else {
                 let head14 = tail13[0].clone();
                 let tail14 = tail13.clone().skip(1);
                 if tail14.is_empty() {
-                    let x209 = string_to_nat_(arg);
-                    match x209 {
+                    let x220 = string_to_nat_(arg);
+                    match x220 {
                         None => return deep(head14, Nat::from(0)),
                         Some(val11) => return deep(head14, val11),
                     }
                 } else { List::cons(String::from("deep"), tail13) }
             }
         } else {
-            return f3(x204);
+            return f3(x215);
         };
-        f3(y19)
+        f3(y21)
     }
 }

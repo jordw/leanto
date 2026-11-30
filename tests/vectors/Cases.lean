@@ -18,7 +18,8 @@ def main : IO Unit := do
   let parse := ["toNat?", "toInt?", "isNat", "isInt"].flatMap fun w => strings.map (w, ·)
   let affixes := ["startsWith", "endsWith"].flatMap fun w =>
     [("", ""), ("abc", ""), ("abc", "a"), ("abc", "c"), ("abc", "abc"), ("abc", "abcd"), ("ab", "b"),
-     ("héllo", "hé"), ("héllo", "lo"), ("😀x", "😀"), ("x😀", "😀"), ("aaa", "aa")].map fun (s, a) => (w, s!"{s}|{a}")
+     ("héllo", "hé"), ("héllo", "lo"), ("😀x", "😀"), ("x😀", "😀"), ("aaa", "aa"),
+     ("abc", "c"), ("cba", "c"), ("é", "é"), ("😀", "😀"), ("", "x")].map fun (s, a) => (w, s!"{s}|{a}")
   let jps := ["", "0", "7", "123456789012345678901234567890"].flatMap fun o =>
     ["a", "b"].flatMap fun m => ["-5", "0", "3", "100"].flatMap fun x => ["0", "4", "1000"].map fun c =>
       ("joinPoints", s!"{o},{m},{x},{c}")

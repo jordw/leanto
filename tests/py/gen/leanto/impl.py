@@ -4,6 +4,7 @@ from __future__ import annotations
 import functools
 
 from .. import leanto_rt as rt
+from ..init.core import inst_b_eq_option_beq
 from ..init.data.cast import NatCast, nat_cast
 from ..init.data.char.basic import char_is_digit
 from ..init.data.int.basic import inst_nat_cast_int
@@ -100,3 +101,13 @@ def string_starts_with(s: str, pre: str) -> bool:
 def string_ends_with(s: str, suf: str) -> bool:
     """Lean: `Leanto.Impl.stringEndsWith` (Leanto/Impl.lean:51)."""
     return list_is_prefix_of(inst_b_eq_of_decidable_eq(lambda a, b: a == b), tuple(suf)[::-1], tuple(s)[::-1])
+
+
+def string_starts_with_char(s: str, c: str) -> bool:
+    """Lean: `Leanto.Impl.stringStartsWithChar` (Leanto/Impl.lean:54)."""
+    return inst_b_eq_option_beq(inst_b_eq_of_decidable_eq(lambda a, b: a == b), rt.head(tuple(s)), c)
+
+
+def string_ends_with_char(s: str, c: str) -> bool:
+    """Lean: `Leanto.Impl.stringEndsWithChar` (Leanto/Impl.lean:57)."""
+    return inst_b_eq_option_beq(inst_b_eq_of_decidable_eq(lambda a, b: a == b), rt.last(tuple(s)), c)

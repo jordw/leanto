@@ -92,15 +92,6 @@ pub struct Cluster {
     pub complete: bool,
 }
 
-/// Lean: `Examples.Raft.Role.ctorIdx`
-pub fn role_ctor_idx(x: Role) -> Nat {
-    match x {
-        Role::Follower => Nat::from(0),
-        Role::Candidate => Nat::from(1),
-        Role::Leader => Nat::from(2),
-    }
-}
-
 /// Lean: `Examples.Raft.instInhabitedMsg.default`
 pub fn inst_inhabited_msg_default() -> Msg {
     Msg::RequestVote { term: Nat::from(0), last_index: Nat::from(0), last_term: Nat::from(0) }
@@ -191,11 +182,6 @@ pub fn inst_inhabited_packet() -> Inhabited<Packet> {
 /// Lean: `Examples.Raft.instBEqRole` (Examples/Raft.lean:64)
 pub fn inst_b_eq_role() -> BEq<Role> {
     BEq { beq: Arc::new(move |x: Role, y: Role| x == y) }
-}
-
-/// Lean: `Examples.Raft.instBEqRole.beq` (Examples/Raft.lean:64)
-pub fn inst_b_eq_role_beq(x: Role, y: Role) -> bool {
-    x == y
 }
 
 /// Lean: `Examples.Raft.instInhabitedNode` (Examples/Raft.lean:85)
