@@ -151,12 +151,12 @@ public final class Raft {
 
   /** Lean: `Examples.Raft.instBEqRole` (Examples/Raft.lean:64) */
   public static Prelude.BEq<Role> instBEqRole() {
-    return new Prelude.BEq<>((Role x, Role y) -> instBEqRole_beq(x, y));
+    return new Prelude.BEq<>((Role x, Role y) -> x == y);
   }
 
   /** Lean: `Examples.Raft.instBEqRole.beq` (Examples/Raft.lean:64) */
   public static boolean instBEqRole_beq(Role x, Role y) {
-    return Role_ctorIdx(x).equals(Role_ctorIdx(y));
+    return x == y;
   }
 
   /** Lean: `Examples.Raft.instInhabitedNode` (Examples/Raft.lean:85) */
@@ -331,7 +331,7 @@ public final class Raft {
     boolean y;
     boolean y2;
     boolean y3;
-    boolean x3 = instBEqRole_beq(x, Role.candidate);
+    boolean x3 = x == Role.candidate;
     if (x3) {
       y3 = term.equals(n.currentTerm());
     } else {
@@ -478,7 +478,7 @@ public final class Raft {
     switch (x) {
       case Event.ElectionTimeout() -> {
         Role x3 = n.role();
-        boolean x7 = instBEqRole_beq(x3, Role.leader);
+        boolean x7 = x3 == Role.leader;
         if (x7) {
           return new Pair<>(n, List.of());
         } else if (n.heard()) {
@@ -488,7 +488,7 @@ public final class Raft {
         }
       }
       case Event.Heartbeat() -> {
-        if (instBEqRole_beq(n.role(), Role.leader)) {
+        if (n.role() == Role.leader) {
           return new Pair<>(n, replicate(n));
         } else {
           return new Pair<>(n, List.of());
@@ -546,7 +546,7 @@ public final class Raft {
   /** Lean: `Examples.Raft.Cluster.observe` (Examples/Raft.lean:272) */
   public static Cluster Cluster_observe(Cluster c, Node before, Node after) {
     boolean y;
-    boolean x4 = instBEqRole_beq(after.role(), Role.leader);
+    boolean x4 = after.role() == Role.leader;
     if (x4) {
       boolean x7 = Core.bne(instBEqRole(), before.role(), Role.leader);
       if (x7) {
@@ -611,7 +611,7 @@ public final class Raft {
     Prelude.Inhabited<Node> x = instInhabitedNode();
     List<Node> x2 = c.nodes();
     BigInteger n = BigInteger.valueOf(x2.size());
-    Optional<BigInteger> x10 = Rt.find(Rt.range(n), (BigInteger k) -> instBEqRole_beq(Rt.getBang(x2, Rt.natMod(start.add(k), n), x.default_()).role(), Role.leader));
+    Optional<BigInteger> x10 = Rt.find(Rt.range(n), (BigInteger k) -> Rt.getBang(x2, Rt.natMod(start.add(k), n), x.default_()).role() == Role.leader);
     if (x10.isEmpty()) {
       return c;
     } else {

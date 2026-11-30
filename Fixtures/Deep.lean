@@ -35,6 +35,15 @@ namespace Fixtures.Deep
   | [] => []
   | x :: xs => if x % 2 == 0 then x :: evens xs else evens xs
 
+/-- Digit-list addition (least significant digit first), with a base case
+inside an `if`: `[]` or `[carry]` (a shape the corpus caught the pass
+getting wrong). -/
+@[leanto] def addDigits : List Nat → List Nat → Nat → List Nat
+  | [], [], carry => if carry = 0 then [] else [carry]
+  | x :: xs, [], carry => (x + carry) % 10 :: addDigits xs [] ((x + carry) / 10)
+  | [], y :: ys, carry => (y + carry) % 10 :: addDigits [] ys ((y + carry) / 10)
+  | x :: xs, y :: ys, carry => (x + y + carry) % 10 :: addDigits xs ys ((x + y + carry) / 10)
+
 /-- Recursion on a number. -/
 @[leanto] def triangle : Nat → Nat
   | 0 => 0

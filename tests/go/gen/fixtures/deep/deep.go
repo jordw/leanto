@@ -169,7 +169,110 @@ func Evens(x []rt.Nat) []rt.Nat {
 	}
 }
 
-// Triangle is Lean's `Fixtures.Deep.triangle` (Fixtures/Deep.lean:38).
+// AddDigits is Lean's `Fixtures.Deep.addDigits` (Fixtures/Deep.lean:38).
+func AddDigits(x []rt.Nat, x2 []rt.Nat, x3 rt.Nat) []rt.Nat {
+	x7Stack := []rt.Nat{}
+	x13Stack := []rt.Nat{}
+	x20Stack := []rt.Nat{}
+	siteStack := []rt.Nat{}
+	depth := rt.NatOf(0)
+	i := 0
+	i2 := 0
+	for {
+		if i >= len(x) {
+			if i2 >= len(x2) {
+				if x3.IsZero() {
+					result := x2[i2:]
+					for {
+						if depth.IsZero() {
+							return result
+						}
+						depth = depth.Sub(rt.NatOf(1))
+						site := rt.StackTop(siteStack)
+						siteStack = rt.StackPop(siteStack)
+						if site.IsZero() {
+							x72 := rt.StackTop(x7Stack)
+							x7Stack = rt.StackPop(x7Stack)
+							r4 := result
+							result = rt.Cons(x72.Mod(rt.NatOf(10)), r4)
+							continue
+						}
+						if site == rt.NatOf(1) {
+							x132 := rt.StackTop(x13Stack)
+							x13Stack = rt.StackPop(x13Stack)
+							r22 := result
+							result = rt.Cons(x132.Mod(rt.NatOf(10)), r22)
+							continue
+						}
+						if site == rt.NatOf(2) {
+							x202 := rt.StackTop(x20Stack)
+							x20Stack = rt.StackPop(x20Stack)
+							r32 := result
+							result = rt.Cons(x202.Mod(rt.NatOf(10)), r32)
+							continue
+						}
+						panic(rt.ErrUnreachable)
+					}
+				}
+				result2 := rt.Cons(x3, x2[i2:])
+				for {
+					if depth.IsZero() {
+						return result2
+					}
+					depth = depth.Sub(rt.NatOf(1))
+					site2 := rt.StackTop(siteStack)
+					siteStack = rt.StackPop(siteStack)
+					if site2.IsZero() {
+						x73 := rt.StackTop(x7Stack)
+						x7Stack = rt.StackPop(x7Stack)
+						r5 := result2
+						result2 = rt.Cons(x73.Mod(rt.NatOf(10)), r5)
+						continue
+					}
+					if site2 == rt.NatOf(1) {
+						x133 := rt.StackTop(x13Stack)
+						x13Stack = rt.StackPop(x13Stack)
+						r23 := result2
+						result2 = rt.Cons(x133.Mod(rt.NatOf(10)), r23)
+						continue
+					}
+					if site2 == rt.NatOf(2) {
+						x203 := rt.StackTop(x20Stack)
+						x20Stack = rt.StackPop(x20Stack)
+						r33 := result2
+						result2 = rt.Cons(x203.Mod(rt.NatOf(10)), r33)
+						continue
+					}
+					panic(rt.ErrUnreachable)
+				}
+			}
+			head := x2[i2]
+			x7 := head.Add(x3)
+			x7Stack = rt.StackPush(x7Stack, x7)
+			siteStack = rt.StackPush(siteStack, rt.NatOf(0))
+			depth = depth.Add(rt.NatOf(1))
+			i2, x3 = i2+1, x7.Div(rt.NatOf(10))
+			continue
+		}
+		head2 := x[i]
+		if i2 >= len(x2) {
+			x13 := head2.Add(x3)
+			x13Stack = rt.StackPush(x13Stack, x13)
+			siteStack = rt.StackPush(siteStack, rt.NatOf(1))
+			depth = depth.Add(rt.NatOf(1))
+			i, x3 = i+1, x13.Div(rt.NatOf(10))
+			continue
+		}
+		head3 := x2[i2]
+		x20 := head2.Add(head3).Add(x3)
+		x20Stack = rt.StackPush(x20Stack, x20)
+		siteStack = rt.StackPush(siteStack, rt.NatOf(2))
+		depth = depth.Add(rt.NatOf(1))
+		i, i2, x3 = i+1, i2+1, x20.Div(rt.NatOf(10))
+	}
+}
+
+// Triangle is Lean's `Fixtures.Deep.triangle` (Fixtures/Deep.lean:47).
 func Triangle(x rt.Nat) rt.Nat {
 	nStack := []rt.Nat{}
 	depth := rt.NatOf(0)
@@ -194,7 +297,7 @@ func Triangle(x rt.Nat) rt.Nat {
 	}
 }
 
-// Insert is Lean's `Fixtures.Deep.insert` (Fixtures/Deep.lean:43).
+// Insert is Lean's `Fixtures.Deep.insert` (Fixtures/Deep.lean:52).
 func Insert(x rt.Nat, x2 []rt.Nat) []rt.Nat {
 	headStack := []rt.Nat{}
 	depth := rt.NatOf(0)
@@ -233,7 +336,7 @@ func Insert(x rt.Nat, x2 []rt.Nat) []rt.Nat {
 	}
 }
 
-// Isort is Lean's `Fixtures.Deep.isort` (Fixtures/Deep.lean:48).
+// Isort is Lean's `Fixtures.Deep.isort` (Fixtures/Deep.lean:57).
 func Isort(x []rt.Nat) []rt.Nat {
 	headStack := []rt.Nat{}
 	depth := rt.NatOf(0)
@@ -259,7 +362,7 @@ func Isort(x []rt.Nat) []rt.Nat {
 	}
 }
 
-// JoinWith is Lean's `Fixtures.Deep.joinWith` (Fixtures/Deep.lean:52).
+// JoinWith is Lean's `Fixtures.Deep.joinWith` (Fixtures/Deep.lean:61).
 func JoinWith(sep string, x []string) string {
 	headStack := []string{}
 	sepStack := []string{}
@@ -305,7 +408,7 @@ func JoinWith(sep string, x []string) string {
 	}
 }
 
-// Describe is Lean's `Fixtures.Deep.describe` (Fixtures/Deep.lean:58).
+// Describe is Lean's `Fixtures.Deep.describe` (Fixtures/Deep.lean:67).
 func Describe(xs []rt.Nat) string {
 	return "len=" + rt.Len(xs).String() + " sum=" + rt.Foldl(xs, rt.NatOf(0), func(x1 rt.Nat, x2 rt.Nat) rt.Nat {
 		return x1.Add(x2)

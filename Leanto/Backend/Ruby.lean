@@ -188,7 +188,7 @@ parenthesised unless atomic (min 16), since few readers know these levels. -/
 def binOps : List (String × String × Nat × Bool) := [
   ("nat_add", "+", 14, false), ("nat_mul", "*", 15, false), ("string_append", "+", 14, false),
   ("nat_eq", "==", 9, true), ("string_eq", "==", 9, true), ("bool_eq", "==", 9, true),
-  ("int_eq", "==", 9, true), ("char_eq", "==", 9, true),
+  ("int_eq", "==", 9, true), ("char_eq", "==", 9, true), ("enum_eq", "==", 9, true),
   -- a `Char` is a string of one code point; Ruby compares strings by their
   -- UTF-8 bytes, which orders them by code point
   ("char_lt", "<", 10, true), ("char_le", "<=", 10, true), ("string_push", "+", 14, false),
@@ -353,7 +353,8 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
     if let some r ← uintPrim op as then return r
   match op, as with
   | "bool_not", [.prim eq [a, b]] =>
-    if eq == "nat_eq" || eq == "string_eq" || eq == "bool_eq" || eq == "int_eq" || eq == "char_eq" then
+    if eq == "nat_eq" || eq == "string_eq" || eq == "bool_eq" || eq == "int_eq" || eq == "char_eq"
+        || eq == "enum_eq" then
       return (s!"{← expr a 10} != {← expr b 10}", 9)
     else return (s!"!{← expr (.prim eq [a, b]) 17}", 17)
   | "bool_not", [a] => return (s!"!{← expr a 17}", 17)

@@ -477,8 +477,8 @@ def value_keys(ps: tuple[tuple[int, int], ...], qs: tuple[tuple[str, int], ...])
     x31: Mapping[Suit, int] = {}
     x32: Suit = "hearts"
     x34: Suit = "spades"
-    suits = rt.map_insert(rt.map_insert(x31, x32, 1), x34, 2)
-    suits2 = rt.map_insert(suits, x32, 3)
+    suits: Mapping[Suit, int] = rt.map_insert(rt.map_insert(x31, x32, 1), x34, 2)
+    suits2: Mapping[Suit, int] = rt.map_insert(suits, x32, 3)
     def _f2(x4: tuple[int, int]) -> bool:
         fst2 = x4[0]
         snd2 = x4[1]

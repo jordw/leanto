@@ -8,6 +8,7 @@
     clippy::manual_map,
     clippy::collapsible_if,
     clippy::collapsible_else_if,
+    clippy::collapsible_match,
     clippy::needless_bool,
     clippy::manual_range_contains,
     clippy::redundant_closure

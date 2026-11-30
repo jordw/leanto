@@ -261,13 +261,13 @@ func InstInhabitedPacket() prelude.Inhabited[Packet] {
 // InstBEqRole is Lean's `Examples.Raft.instBEqRole` (Examples/Raft.lean:64).
 func InstBEqRole() prelude.BEq[Role] {
 	return prelude.BEq[Role]{Beq: func(x Role, y Role) bool {
-		return InstBEqRoleBeq(x, y)
+		return x == y
 	}}
 }
 
 // InstBEqRoleBeq is Lean's `Examples.Raft.instBEqRole.beq` (Examples/Raft.lean:64).
 func InstBEqRoleBeq(x Role, y Role) bool {
-	return RoleCtorIdx(x) == RoleCtorIdx(y)
+	return x == y
 }
 
 // InstInhabitedNode is Lean's `Examples.Raft.instInhabitedNode` (Examples/Raft.lean:85).
@@ -471,7 +471,7 @@ func OnVote(n Node, src rt.Nat, term rt.Nat, granted bool) rt.Pair[Node, []Packe
 	var y bool
 	var y2 bool
 	var y3 bool
-	x3 := InstBEqRoleBeq(x, RoleCandidate)
+	x3 := x == RoleCandidate
 	if x3 {
 		y3 = term == n.CurrentTerm
 	} else {
@@ -626,7 +626,7 @@ func Step(n Node, x Event) rt.Pair[Node, []Packet] {
 	switch x := x.(type) {
 	case EventElectionTimeout:
 		x3 := n.Role
-		x7 := InstBEqRoleBeq(x3, RoleLeader)
+		x7 := x3 == RoleLeader
 		if x7 {
 			return rt.PairOf(n, []Packet{})
 		}
@@ -638,7 +638,7 @@ func Step(n Node, x Event) rt.Pair[Node, []Packet] {
 		}
 		return StartElection(n)
 	case EventHeartbeat:
-		if InstBEqRoleBeq(n.Role, RoleLeader) {
+		if n.Role == RoleLeader {
 			return rt.PairOf(n, Replicate(n))
 		}
 		return rt.PairOf(n, []Packet{})
@@ -711,7 +711,7 @@ func IsPrefix(a []Entry, b []Entry) bool {
 // ClusterObserve is Lean's `Examples.Raft.Cluster.observe` (Examples/Raft.lean:272).
 func ClusterObserve(c Cluster, before Node, after Node) Cluster {
 	var y bool
-	x4 := InstBEqRoleBeq(after.Role, RoleLeader)
+	x4 := after.Role == RoleLeader
 	if x4 {
 		x7 := core.Bne(InstBEqRole(), before.Role, RoleLeader)
 		if x7 {
@@ -796,7 +796,7 @@ func ClusterRequest(c Cluster, start rt.Nat) Cluster {
 	x2 := c.Nodes
 	n := rt.Len(x2)
 	x10 := rt.Find(rt.Range(n), func(k rt.Nat) bool {
-		return InstBEqRoleBeq(rt.GetD(x2, start.Add(k).Mod(n), x.Default).Role, RoleLeader)
+		return rt.GetD(x2, start.Add(k).Mod(n), x.Default).Role == RoleLeader
 	})
 	if x10.IsNone() {
 		return c

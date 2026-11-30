@@ -139,12 +139,12 @@ module Examples
 
     # Lean: `Examples.Raft.instBEqRole` (Examples/Raft.lean:64)
     def inst_b_eq_role
-      Init::Prelude::BEq.new(beq: ->(x, y) { inst_b_eq_role_beq(x, y) })
+      Init::Prelude::BEq.new(beq: ->(x, y) { x == y })
     end
 
     # Lean: `Examples.Raft.instBEqRole.beq` (Examples/Raft.lean:64)
     def inst_b_eq_role_beq(x, y)
-      role_ctor_idx(x) == role_ctor_idx(y)
+      x == y
     end
 
     # Lean: `Examples.Raft.instInhabitedNode` (Examples/Raft.lean:85)
@@ -311,7 +311,7 @@ module Examples
     # Lean: `Examples.Raft.onVote` (Examples/Raft.lean:162)
     def on_vote(n, src, term, granted)
       x = n.role
-      x3 = inst_b_eq_role_beq(x, :candidate)
+      x3 = x == :candidate
       if x3
         y3 = term == n.current_term
       else
@@ -449,7 +449,7 @@ module Examples
       case x
       when Event::ElectionTimeout
         x3 = n.role
-        x7 = inst_b_eq_role_beq(x3, :leader)
+        x7 = x3 == :leader
         if x7
           [n, []]
         elsif n.heard
@@ -458,7 +458,7 @@ module Examples
           start_election(n)
         end
       when Event::Heartbeat
-        if inst_b_eq_role_beq(n.role, :leader)
+        if n.role == :leader
           [n, replicate(n)]
         else
           [n, []]
@@ -523,7 +523,7 @@ module Examples
 
     # Lean: `Examples.Raft.Cluster.observe` (Examples/Raft.lean:272)
     def cluster_observe(c, before, after)
-      x4 = inst_b_eq_role_beq(after.role, :leader)
+      x4 = after.role == :leader
       if x4
         x7 = Init::Core.bne(inst_b_eq_role(), before.role, :leader)
         if x7
@@ -586,7 +586,7 @@ module Examples
       x = inst_inhabited_node()
       x2 = c.nodes
       n = x2.length
-      x10 = (0...n).to_a.find { |k| inst_b_eq_role_beq(Leanto::Rt.get_bang(x, x2, Leanto::Rt.nat_mod(start + k, n)).role, :leader) }
+      x10 = (0...n).to_a.find { |k| Leanto::Rt.get_bang(x, x2, Leanto::Rt.nat_mod(start + k, n)).role == :leader }
       if x10.nil?
         c
       else

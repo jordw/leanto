@@ -153,6 +153,19 @@ partial def returnsTo (result : String) (extra : List Stmt) : List Stmt → List
       | s => [s]
     s' ++ returnsTo result extra rest
 
+/-- Every `return v` in `b` (not inside lambdas) as a base case, to be
+replaced by an unwinding loop (`atBases`). -/
+partial def markBases : List Stmt → List Stmt
+  | [] => []
+  | s :: rest =>
+    let s' : List Stmt := match s with
+      | .return_ v => [.return_ (.prim "unwind·" [v])]
+      | .if_ c t e => [.if_ c (markBases t) (markBases e)]
+      | .match_ sc ty arms d =>
+        [.match_ sc ty (arms.map fun (.mk c bs b) => .mk c bs (markBases b)) (d.map markBases)]
+      | s => [s]
+    s' ++ markBases rest
+
 /-- One recursive call site, found while rewriting the body. -/
 structure Site where
   /-- Variables its continuation reads that are bound before it. -/
@@ -237,9 +250,9 @@ partial def rewrite (f : Name) (params : List String) (depth : String)
           return [.match_ sc ty arms d] ++ (← rewrite f params depth bound rest)
         | _ => modify ({ · with ok := false }); return []
       else
-        let s' : List Stmt := match s with
-          | .return_ v => [.return_ (.prim "unwind·" [v])]
-          | s => [s]
+        -- no self call in `s`: its `return`s (however deeply nested in ifs and
+        -- matches) are base cases
+        let s' : List Stmt := markBases [s]
         let bound := match s with
           | .let_ n .. | .var_ n .. | .declare n _ => bound.insert n
           | _ => bound

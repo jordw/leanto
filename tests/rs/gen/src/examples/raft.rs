@@ -190,12 +190,12 @@ pub fn inst_inhabited_packet() -> Inhabited<Packet> {
 
 /// Lean: `Examples.Raft.instBEqRole` (Examples/Raft.lean:64)
 pub fn inst_b_eq_role() -> BEq<Role> {
-    BEq { beq: Arc::new(inst_b_eq_role_beq) }
+    BEq { beq: Arc::new(move |x: Role, y: Role| x == y) }
 }
 
 /// Lean: `Examples.Raft.instBEqRole.beq` (Examples/Raft.lean:64)
 pub fn inst_b_eq_role_beq(x: Role, y: Role) -> bool {
-    role_ctor_idx(x) == role_ctor_idx(y)
+    x == y
 }
 
 /// Lean: `Examples.Raft.instInhabitedNode` (Examples/Raft.lean:85)
@@ -390,7 +390,7 @@ pub fn on_request_vote(n: Node, src: Nat, term: Nat, last_index: Nat, last_term:
 /// Lean: `Examples.Raft.onVote` (Examples/Raft.lean:162)
 pub fn on_vote(n: Node, src: Nat, term: Nat, granted: bool) -> (Node, List<Packet>) {
     let x = n.role;
-    let x3 = inst_b_eq_role_beq(x, Role::Candidate);
+    let x3 = x == Role::Candidate;
     let y3 = if x3 { term == n.current_term } else { x3 };
     let y2 = if y3 { granted } else { y3 };
     let y = if y2 { !n.votes.contains(&src) } else { y2 };
@@ -516,11 +516,11 @@ pub fn step(n: Node, x: Event) -> (Node, List<Packet>) {
     match x {
         Event::ElectionTimeout => {
             let x3 = n.role;
-            let x7 = inst_b_eq_role_beq(x3, Role::Leader);
+            let x7 = x3 == Role::Leader;
             if x7 { (n, List::new()) } else if n.heard { (Node { role: x3, heard: x7, ..n }, List::new()) } else { start_election(n) }
         }
         Event::Heartbeat => {
-            if inst_b_eq_role_beq(n.role, Role::Leader) { (n.clone(), replicate(n)) } else { (n, List::new()) }
+            if n.role == Role::Leader { (n.clone(), replicate(n)) } else { (n, List::new()) }
         }
         Event::ClientRequest { cmd } => {
             let x35 = n.role;
@@ -566,7 +566,7 @@ pub fn is_prefix(a: List<Entry>, b: List<Entry>) -> bool {
 
 /// Lean: `Examples.Raft.Cluster.observe` (Examples/Raft.lean:272)
 pub fn cluster_observe(c: Cluster, before: Node, after: Node) -> Cluster {
-    let x4 = inst_b_eq_role_beq(after.role, Role::Leader);
+    let x4 = after.role == Role::Leader;
     let y = if x4 {
         let x7 = bne(inst_b_eq_role(), before.role, Role::Leader);
         if x7 { x7 } else {
@@ -633,7 +633,7 @@ pub fn cluster_request(c: Cluster, start: Nat) -> Cluster {
     let x = inst_inhabited_node();
     let x2 = c.nodes.clone();
     let n = x2.length();
-    let x10 = List::range(&n).find(|k| inst_b_eq_role_beq(x2.get_d(&((&start + k) % &n), x.default.clone()).role, Role::Leader));
+    let x10 = List::range(&n).find(|k| x2.get_d(&((&start + k) % &n), x.default.clone()).role == Role::Leader);
     match x10 {
         None => c,
         Some(val) => {

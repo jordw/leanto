@@ -13,7 +13,7 @@ def strings : List String :=
    "-340282366920938463463374607431768211456", "12a", "--5"]
 
 def main : IO Unit := do
-  let deep := ["sumList", "doubleAll", "maxList", "alternate", "evens", "triangle", "isort", "joinWith"].flatMap
+  let deep := ["sumList", "doubleAll", "maxList", "alternate", "evens", "addDigits", "triangle", "isort", "joinWith"].flatMap
     fun w => [0, 1, 7, 1000, 20000].map fun k => (s!"deep.{w}", toString k)
   let parse := ["toNat?", "toInt?", "isNat", "isInt"].flatMap fun w => strings.map (w, ·)
   let affixes := ["startsWith", "endsWith"].flatMap fun w =>
@@ -22,6 +22,8 @@ def main : IO Unit := do
   let jps := ["", "0", "7", "123456789012345678901234567890"].flatMap fun o =>
     ["a", "b"].flatMap fun m => ["-5", "0", "3", "100"].flatMap fun x => ["0", "4", "1000"].map fun c =>
       ("joinPoints", s!"{o},{m},{x},{c}")
-  let cases := (deep ++ parse ++ affixes ++ jps).map fun (w, a) =>
+  let actions := ["stop", "wake", "move", "close", "pause"]
+  let enums := actions.flatMap fun a => actions.map fun b => ("enumEq", s!"{a},{b}")
+  let cases := (deep ++ parse ++ affixes ++ jps ++ enums).map fun (w, a) =>
     Json.mkObj [("which", .str w), ("arg", .str a), ("result", .str (run w a))]
   IO.println (Json.arr cases.toArray).pretty

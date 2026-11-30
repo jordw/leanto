@@ -473,9 +473,11 @@ partial def prim (op : String) (as : List IR.Expr) (ty : Option Ty) : PM (String
   | "int_neg", [a] => method a "negate" []  [.nat]
   | "nat_eq", [a, b] | "int_eq", [a, b] => method a "equals" [b] [.nat, .nat]
   | "string_eq", [a, b] => method a "equals" [b]
+  | "enum_eq", [a, b] => return (s!"{← expr a 10} == {← expr b 10}", 9)
   | "bool_eq", [a, b] => return (s!"{← unboxed a "boolean" .bool} == {← unboxed b "boolean" .bool}", 9)
   | "nat_lt", [a, b] | "int_lt", [a, b] => bigCmp a b "<"
   | "nat_le", [a, b] | "int_le", [a, b] => bigCmp a b "<="
+  | "bool_not", [.prim "enum_eq" [a, b]] => return (s!"{← expr a 10} != {← expr b 10}", 9)
   | "bool_not", [.prim cmp [a, b]] =>
     if isBigCompare cmp then bigCmp a b (if cmp.endsWith "_lt" then ">=" else ">")
     else return (s!"!{← expr (.prim cmp [a, b]) 17}", 17)

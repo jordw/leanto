@@ -166,8 +166,105 @@ def evens(x: tuple[int, ...]) -> tuple[int, ...]:
                 continue
 
 
+def add_digits(x: tuple[int, ...], x2: tuple[int, ...], x3: int) -> tuple[int, ...]:
+    """Lean: `Fixtures.Deep.addDigits` (Fixtures/Deep.lean:38)."""
+    x7_stack: tuple[int, ...] = rt.stack_new()
+    x13_stack: tuple[int, ...] = rt.stack_new()
+    x20_stack: tuple[int, ...] = rt.stack_new()
+    site_stack: tuple[int, ...] = rt.stack_new()
+    depth: int = 0
+    i: int = 0
+    i2: int = 0
+    while True:
+        if i >= len(x):
+            if i2 >= len(x2):
+                if x3 == 0:
+                    result: tuple[int, ...] = x2[i2:]
+                    while True:
+                        if depth == 0:
+                            return result
+                        else:
+                            depth = rt.nat_sub(depth, 1)
+                            site = rt.stack_top(site_stack)
+                            site_stack = rt.stack_pop(site_stack)
+                            if site == 0:
+                                x72 = rt.stack_top(x7_stack)
+                                x7_stack = rt.stack_pop(x7_stack)
+                                r4 = result
+                                result = rt.list_cons(rt.nat_mod(x72, 10), r4)
+                                continue
+                            elif site == 1:
+                                x132 = rt.stack_top(x13_stack)
+                                x13_stack = rt.stack_pop(x13_stack)
+                                r22 = result
+                                result = rt.list_cons(rt.nat_mod(x132, 10), r22)
+                                continue
+                            elif site == 2:
+                                x202 = rt.stack_top(x20_stack)
+                                x20_stack = rt.stack_pop(x20_stack)
+                                r32 = result
+                                result = rt.list_cons(rt.nat_mod(x202, 10), r32)
+                                continue
+                            else:
+                                rt.unreachable()
+                else:
+                    result2: tuple[int, ...] = rt.list_cons(x3, x2[i2:])
+                    while True:
+                        if depth == 0:
+                            return result2
+                        else:
+                            depth = rt.nat_sub(depth, 1)
+                            site2 = rt.stack_top(site_stack)
+                            site_stack = rt.stack_pop(site_stack)
+                            if site2 == 0:
+                                x73 = rt.stack_top(x7_stack)
+                                x7_stack = rt.stack_pop(x7_stack)
+                                r5 = result2
+                                result2 = rt.list_cons(rt.nat_mod(x73, 10), r5)
+                                continue
+                            elif site2 == 1:
+                                x133 = rt.stack_top(x13_stack)
+                                x13_stack = rt.stack_pop(x13_stack)
+                                r23 = result2
+                                result2 = rt.list_cons(rt.nat_mod(x133, 10), r23)
+                                continue
+                            elif site2 == 2:
+                                x203 = rt.stack_top(x20_stack)
+                                x20_stack = rt.stack_pop(x20_stack)
+                                r33 = result2
+                                result2 = rt.list_cons(rt.nat_mod(x203, 10), r33)
+                                continue
+                            else:
+                                rt.unreachable()
+            else:
+                head = x2[i2]
+                x7 = head + x3
+                x7_stack = rt.stack_push(x7_stack, x7)
+                site_stack = rt.stack_push(site_stack, 0)
+                depth = depth + 1
+                i2, x3 = i2 + 1, rt.nat_div(x7, 10)
+                continue
+        else:
+            head2 = x[i]
+            if i2 >= len(x2):
+                x13 = head2 + x3
+                x13_stack = rt.stack_push(x13_stack, x13)
+                site_stack = rt.stack_push(site_stack, 1)
+                depth = depth + 1
+                i, x3 = i + 1, rt.nat_div(x13, 10)
+                continue
+            else:
+                head3 = x2[i2]
+                x20 = head2 + head3 + x3
+                x20_stack = rt.stack_push(x20_stack, x20)
+                site_stack = rt.stack_push(site_stack, 2)
+                depth = depth + 1
+                i, i2, x3 = i + 1, i2 + 1, rt.nat_div(x20, 10)
+                continue
+
+
 def triangle(x: int) -> int:
-    """Lean: `Fixtures.Deep.triangle` (Fixtures/Deep.lean:38)."""
+    """Lean: `Fixtures.Deep.triangle` (Fixtures/Deep.lean:47)."""
     n_stack: tuple[int, ...] = rt.stack_new()
     depth: int = 0
     while True:
@@ -192,7 +289,7 @@ def triangle(x: int) -> int:
 
 
 def insert(x: int, x2: tuple[int, ...]) -> tuple[int, ...]:
-    """Lean: `Fixtures.Deep.insert` (Fixtures/Deep.lean:43)."""
+    """Lean: `Fixtures.Deep.insert` (Fixtures/Deep.lean:52)."""
     head_stack: tuple[int, ...] = rt.stack_new()
     depth: int = 0
     i: int = 0
@@ -231,7 +328,7 @@ def insert(x: int, x2: tuple[int, ...]) -> tuple[int, ...]:
 
 
 def isort(x: tuple[int, ...]) -> tuple[int, ...]:
-    """Lean: `Fixtures.Deep.isort` (Fixtures/Deep.lean:48)."""
+    """Lean: `Fixtures.Deep.isort` (Fixtures/Deep.lean:57)."""
     head_stack: tuple[int, ...] = rt.stack_new()
     depth: int = 0
     i: int = 0
@@ -257,7 +354,7 @@ def isort(x: tuple[int, ...]) -> tuple[int, ...]:
 
 
 def join_with(sep: str, x: tuple[str, ...]) -> str:
-    """Lean: `Fixtures.Deep.joinWith` (Fixtures/Deep.lean:52)."""
+    """Lean: `Fixtures.Deep.joinWith` (Fixtures/Deep.lean:61)."""
     head_stack: tuple[str, ...] = rt.stack_new()
     sep_stack: tuple[str, ...] = rt.stack_new()
     depth: int = 0
@@ -302,5 +399,5 @@ def join_with(sep: str, x: tuple[str, ...]) -> str:
 
 
 def describe(xs: tuple[int, ...]) -> str:
-    """Lean: `Fixtures.Deep.describe` (Fixtures/Deep.lean:58)."""
+    """Lean: `Fixtures.Deep.describe` (Fixtures/Deep.lean:67)."""
     return "len=" + str(len(xs)) + " sum=" + str(functools.reduce(lambda x1, x2: x1 + x2, xs, 0)) + " first=" + str(rt.head_d(xs, 0)) + " last=" + str(list_get_last_d(xs, 0))

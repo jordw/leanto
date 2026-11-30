@@ -143,7 +143,7 @@ def jsonString (s : String) : String := (Lean.Json.str s).compress
 /-- Binary operators: (TS operator, precedence). -/
 def binOps : List (String × String × Nat) := [
   ("nat_add", "+", 11), ("nat_mul", "*", 12), ("string_append", "+", 11),
-  ("nat_eq", "===", 8), ("string_eq", "===", 8), ("bool_eq", "===", 8),
+  ("nat_eq", "===", 8), ("string_eq", "===", 8), ("bool_eq", "===", 8), ("enum_eq", "===", 8),
   ("nat_lt", "<", 9), ("nat_le", "<=", 9),
   ("int_add", "+", 11), ("int_sub", "-", 11), ("int_mul", "*", 12),
   ("int_eq", "===", 8), ("int_lt", "<", 9), ("int_le", "<=", 9),
@@ -289,6 +289,7 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   if op.startsWith "uint" then
     if let some r ← uintPrim op as then return r
   match op, as with
+  | "bool_not", [.prim "enum_eq" [a, b]] => return (s!"{← expr a 9} !== {← expr b 9}", 8)
   | "bool_not", [a] => return (s!"!{← expr a 15}", 15)
   | "int_neg", [a] => return (s!"-{negOpnd (← expr a 15)}", 15)
   | "int_div", [a, b] => return (s!"{← rt "intDiv"}({← args [a, b]})", 19)

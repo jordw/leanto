@@ -28,12 +28,12 @@ module Billing
 
     # Lean: `Billing.instBEqCurrency` (Billing/Money.lean:20)
     def inst_b_eq_currency
-      Init::Prelude::BEq.new(beq: ->(x, y) { inst_b_eq_currency_beq(x, y) })
+      Init::Prelude::BEq.new(beq: ->(x, y) { x == y })
     end
 
     # Lean: `Billing.instBEqCurrency.beq` (Billing/Money.lean:20)
     def inst_b_eq_currency_beq(x, y)
-      currency_ctor_idx(x) == currency_ctor_idx(y)
+      x == y
     end
 
     # Lean: `Billing.Currency.code` (Billing/Money.lean:22)

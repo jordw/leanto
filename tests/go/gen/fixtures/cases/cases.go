@@ -20,6 +20,17 @@ const (
 	ModeB Mode = "b"
 )
 
+// Action is Lean's `Fixtures.Cases.Action`.
+type Action string
+
+const (
+	ActionStop  Action = "stop"
+	ActionWake  Action = "wake"
+	ActionMove  Action = "move"
+	ActionClose Action = "close"
+	ActionPause Action = "pause"
+)
+
 // Result is Lean's `Fixtures.Cases.Result`.
 type Result struct {
 	D     rt.Int
@@ -28,7 +39,65 @@ type Result struct {
 	Paid  bool
 }
 
-// JoinPoints is Lean's `Fixtures.Cases.joinPoints` (Fixtures/Cases.lean:26).
+// ActionCtorIdx is Lean's `Fixtures.Cases.Action.ctorIdx`.
+func ActionCtorIdx(x Action) rt.Nat {
+	switch x {
+	case ActionStop:
+		return rt.NatOf(0)
+	case ActionWake:
+		return rt.NatOf(1)
+	case ActionMove:
+		return rt.NatOf(2)
+	case ActionClose:
+		return rt.NatOf(3)
+	case ActionPause:
+		return rt.NatOf(4)
+	default:
+		panic(rt.ErrUnreachable)
+	}
+}
+
+// InstBEqActionBeq is Lean's `Fixtures.Cases.instBEqAction.beq` (Fixtures/Cases.lean:24).
+func InstBEqActionBeq(x Action, y Action) bool {
+	return x == y
+}
+
+// IsClose is Lean's `Fixtures.Cases.isClose` (Fixtures/Cases.lean:26).
+func IsClose(a Action) bool {
+	return a == ActionClose
+}
+
+// Differ is Lean's `Fixtures.Cases.differ` (Fixtures/Cases.lean:27).
+func Differ(a Action, b Action) bool {
+	return a != b
+}
+
+// Same is Lean's `Fixtures.Cases.same` (Fixtures/Cases.lean:28).
+func Same(a Action, b Action) bool {
+	return a == b
+}
+
+// Action2 is Lean's `Fixtures.Cases.action?` (Fixtures/Cases.lean:30).
+func Action2(s string) rt.Option[Action] {
+	if s == "stop" {
+		return rt.Some(ActionStop)
+	}
+	if s == "wake" {
+		return rt.Some(ActionWake)
+	}
+	if s == "move" {
+		return rt.Some(ActionMove)
+	}
+	if s == "close" {
+		return rt.Some(ActionClose)
+	}
+	if s == "pause" {
+		return rt.Some(ActionPause)
+	}
+	return rt.None[Action]()
+}
+
+// JoinPoints is Lean's `Fixtures.Cases.joinPoints` (Fixtures/Cases.lean:41).
 func JoinPoints(o rt.Option[rt.Nat], m Mode, x rt.Int, credit rt.Nat) rt.Pair[Result, rt.Nat] {
 	f := func(x2 rt.Unit) rt.Int {
 		return rt.IntOf(0)
@@ -88,7 +157,7 @@ func JoinPoints(o rt.Option[rt.Nat], m Mode, x rt.Int, credit rt.Nat) rt.Pair[Re
 	return jp2(x.Sub(y6).Add(rt.IntOf(1)))
 }
 
-// ShowOpt is Lean's `Fixtures.Cases.showOpt` (Fixtures/Cases.lean:41).
+// ShowOpt is Lean's `Fixtures.Cases.showOpt` (Fixtures/Cases.lean:56).
 func ShowOpt(o rt.Option[string]) string {
 	if o.IsNone() {
 		return "none"
@@ -97,7 +166,7 @@ func ShowOpt(o rt.Option[string]) string {
 	return "some " + val
 }
 
-// Deep is Lean's `Fixtures.Cases.deep` (Fixtures/Cases.lean:46).
+// Deep is Lean's `Fixtures.Cases.deep` (Fixtures/Cases.lean:61).
 func Deep(which string, n rt.Nat) string {
 	x6 := rt.Range(n)
 	xs := rt.Map(x6, func(i rt.Nat) rt.Nat {
@@ -118,6 +187,9 @@ func Deep(which string, n rt.Nat) string {
 	if which == "evens" {
 		return deep.Describe(deep.Evens(xs))
 	}
+	if which == "addDigits" {
+		return deep.Describe(deep.AddDigits(rt.Replicate(n, rt.NatOf(9)), []rt.Nat{rt.NatOf(1)}, rt.NatOf(0)))
+	}
 	if which == "triangle" {
 		return deep.Triangle(n).String()
 	}
@@ -133,7 +205,7 @@ func Deep(which string, n rt.Nat) string {
 	return "unknown"
 }
 
-// Run is Lean's `Fixtures.Cases.run` (Fixtures/Cases.lean:61).
+// Run is Lean's `Fixtures.Cases.run` (Fixtures/Cases.lean:79).
 func Run(which string, arg string) string {
 	f := func(n rt.Nat) string {
 		return n.String()
@@ -184,61 +256,115 @@ func Run(which string, arg string) string {
 				return "true"
 			}
 			return "false"
-		} else if which == "joinPoints" {
+		} else if which == "enumEq" {
 			x46 := rt.SplitOn(arg, ",")
 			if len(x46) == 0 {
 				return "bad arg"
 			}
-			head3 := x46[0]
 			tail3 := x46[1:]
 			if len(tail3) == 0 {
 				return "bad arg"
 			}
-			head4 := tail3[0]
 			tail4 := tail3[1:]
 			if len(tail4) == 0 {
+				x50 := rt.Map(x46, func(s string) rt.Option[Action] {
+					return Action2(s)
+				})
+				if len(x50) == 0 {
+					return "bad arg"
+				}
+				head5 := x50[0]
+				tail5 := x50[1:]
+				if head5.IsNone() {
+					return "bad arg"
+				}
+				val := head5.Value()
+				if len(tail5) == 0 {
+					return "bad arg"
+				}
+				head6 := tail5[0]
+				tail6 := tail5[1:]
+				if head6.IsNone() {
+					return "bad arg"
+				}
+				val2 := head6.Value()
+				if len(tail6) == 0 {
+					var y3 string
+					if IsClose(val) {
+						y3 = "true"
+					} else {
+						y3 = "false"
+					}
+					var y4 string
+					if Differ(val, val2) {
+						y4 = "true"
+					} else {
+						y4 = "false"
+					}
+					x67 := "isClose=" + y3 + " differ=" + y4 + " same="
+					if Same(val, val2) {
+						return x67 + "true"
+					}
+					return x67 + "false"
+				}
 				return "bad arg"
 			}
-			head5 := tail4[0]
-			tail5 := tail4[1:]
-			if len(tail5) == 0 {
+			return "bad arg"
+		} else if which == "joinPoints" {
+			x79 := rt.SplitOn(arg, ",")
+			if len(x79) == 0 {
 				return "bad arg"
 			}
-			head6 := tail5[0]
-			tail6 := tail5[1:]
-			if len(tail6) == 0 {
-				var y3 Mode
-				if head4 == "a" {
-					y3 = ModeA
+			head7 := x79[0]
+			tail7 := x79[1:]
+			if len(tail7) == 0 {
+				return "bad arg"
+			}
+			head8 := tail7[0]
+			tail8 := tail7[1:]
+			if len(tail8) == 0 {
+				return "bad arg"
+			}
+			head9 := tail8[0]
+			tail9 := tail8[1:]
+			if len(tail9) == 0 {
+				return "bad arg"
+			}
+			head10 := tail9[0]
+			tail10 := tail9[1:]
+			if len(tail10) == 0 {
+				var y5 Mode
+				if head8 == "a" {
+					y5 = ModeA
 				} else {
-					y3 = ModeB
+					y5 = ModeB
 				}
-				var y4 rt.Int
-				x57 := impl.StringToInt(head5)
-				if x57.IsNone() {
-					y4 = rt.IntOf(0)
+				var y6 rt.Int
+				x90 := impl.StringToInt(head9)
+				if x90.IsNone() {
+					y6 = rt.IntOf(0)
 				} else {
-					val := x57.Value()
-					y4 = val
+					val3 := x90.Value()
+					y6 = val3
 				}
-				var y5 rt.Nat
-				x60 := impl.StringToNat(head6)
-				if x60.IsNone() {
-					y5 = rt.NatOf(0)
+				var y7 rt.Nat
+				x93 := impl.StringToNat(head10)
+				if x93.IsNone() {
+					y7 = rt.NatOf(0)
 				} else {
-					val2 := x60.Value()
-					y5 = val2
+					val4 := x93.Value()
+					y7 = val4
 				}
-				x62 := JoinPoints(impl.StringToNat(head3), y3, y4, y5)
-				fst := x62.Fst
-				snd := x62.Snd
-				var y6 string
+				x95 := JoinPoints(impl.StringToNat(head7), y5, y6, y7)
+				fst := x95.Fst
+				snd := x95.Snd
+				var y8 string
 				if fst.Paid {
-					y6 = "true"
+					y8 = "true"
 				} else {
-					y6 = "false"
+					y8 = "false"
 				}
-				return "d=" + repr.IntRepr(fst.D) + " total=" + repr.IntRepr(fst.Total) + " due=" + fst.Due.String() + " paid=" + y6 + " credit=" + snd.String()
+				return "d=" + repr.IntRepr(fst.D) + " total=" + repr.IntRepr(fst.Total) + " due=" + fst.Due.String() + " paid=" + y8 + " credit=" + snd.String()
 			}
 			return "bad arg"
 		} else {
@@ -249,31 +375,31 @@ func Run(which string, arg string) string {
 		}
 		return "false"
 	}
-	x92 := rt.SplitOn(which, ".")
-	if len(x92) == 0 {
-		return f2(x92)
+	x125 := rt.SplitOn(which, ".")
+	if len(x125) == 0 {
+		return f2(x125)
 	}
-	head7 := x92[0]
-	tail7 := x92[1:]
-	var y7 []string
-	if head7 == "deep" {
-		if len(tail7) == 0 {
-			y7 = rt.Cons("deep", tail7)
+	head11 := x125[0]
+	tail11 := x125[1:]
+	var y9 []string
+	if head11 == "deep" {
+		if len(tail11) == 0 {
+			y9 = rt.Cons("deep", tail11)
 		} else {
-			head8 := tail7[0]
-			tail8 := tail7[1:]
-			if len(tail8) == 0 {
-				x97 := impl.StringToNat(arg)
-				if x97.IsNone() {
-					return Deep(head8, rt.NatOf(0))
+			head12 := tail11[0]
+			tail12 := tail11[1:]
+			if len(tail12) == 0 {
+				x130 := impl.StringToNat(arg)
+				if x130.IsNone() {
+					return Deep(head12, rt.NatOf(0))
 				}
-				val3 := x97.Value()
-				return Deep(head8, val3)
+				val5 := x130.Value()
+				return Deep(head12, val5)
 			}
-			y7 = rt.Cons("deep", tail7)
+			y9 = rt.Cons("deep", tail11)
 		}
 	} else {
-		return f2(x92)
+		return f2(x125)
 	}
-	return f2(y7)
+	return f2(y9)
 }

@@ -236,7 +236,7 @@ def binOps : List (String × String × Nat × Bool) := [
   ("nat_add", "+", 11, false), ("nat_mul", "*", 12, false), ("string_append", "+", 11, false),
   ("list_append", "+", 11, false),
   ("nat_eq", "==", 6, true), ("string_eq", "==", 6, true), ("bool_eq", "==", 6, true),
-  ("int_eq", "==", 6, true),
+  ("int_eq", "==", 6, true), ("enum_eq", "==", 6, true),
   ("nat_lt", "<", 6, true), ("nat_le", "<=", 6, true),
   -- a `Char` is a `str` of one code point; `str` compares by code points
   ("char_eq", "==", 6, true), ("char_lt", "<", 6, true), ("char_le", "<=", 6, true),
@@ -475,7 +475,8 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
     if let some r ← uintPrim op as then return r
   match op, as with
   | "bool_not", [.prim eq [a, b]] =>
-    if eq == "nat_eq" || eq == "string_eq" || eq == "bool_eq" || eq == "int_eq" || eq == "char_eq" then
+    if eq == "nat_eq" || eq == "string_eq" || eq == "bool_eq" || eq == "int_eq" || eq == "char_eq"
+        || eq == "enum_eq" then
       return (s!"{← expr a 7} != {← expr b 7}", 6)
     else return (s!"not {← expr (.prim eq [a, b]) 5}", 5)
   | "bool_not", [a] => return (s!"not {← expr a 5}", 5)
@@ -674,11 +675,19 @@ partial def stmtCore (s : Stmt) (ind : Nat) : PM String := do
     addLocal n t
     -- an enum value would be inferred as `str`, a generic one with unknown arguments
     let types := (← read).types
+    -- (and a collection of them, built by a comprehension: pyright widens
+    -- the literals of an inferred element type)
+    let rec hasEnum : Ty → Bool
+      | .named c args => (match types[c]? with | some (.enum ..) => true | _ => false) || args.any hasEnum
+      | .list a | .array a | .option a => hasEnum a
+      | .prod a b | .map a b | .except a b => hasEnum a || hasEnum b
+      | _ => false
     let wide := match e with
       | .construct c _ _ => match types[c]? with
         | some (.enum ..) => true
         | some (.struct _ ps _) | some (.union _ ps _) => !ps.isEmpty
         | none => false
+      | .prim _ _ | .call _ _ => !(t matches .named ..) && hasEnum t
       | _ => false
     let annot ← if needsAnnot e || wide then (do pure s!": {← ty t}") else pure ""
     return s!"{pad}{← localId n}{annot} = {v}\n"
