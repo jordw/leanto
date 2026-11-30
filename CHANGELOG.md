@@ -18,7 +18,9 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 
 ## [Unreleased]
 
-The first release will be `0.1.0`, for Lean v4.36.0.
+## [0.1.0] - 2026-11-30
+
+The first release, for Lean v4.36.0.
 
 ### Added
 
