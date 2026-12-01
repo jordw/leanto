@@ -34,6 +34,15 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 
 ### Changed
 
+- Maps and sets update in place in TypeScript, Python, Ruby, Java and Go,
+  as in Lean and Rust: 16,000 inserts take milliseconds instead of seconds
+  (13 s in TypeScript, 17 s in Go). An update still leaves the old map
+  unchanged; the runtimes keep versions (docs/design.md §3.4). Host code
+  now receives a `PMap` (TypeScript: a `ReadonlyMap`; Python: a `Mapping`;
+  Ruby: reads like a frozen `Hash`, `to_h` gives one; Java: an unmodifiable
+  `Map`) instead of a plain host map.
+- Arrays and lists grown in a loop or a `foldl` update in place in
+  TypeScript, Ruby, Java and Go (`Leanto/InPlace.lean`).
 - The private helper Lean's compiler specialises for a loop over a library
   type is named without its module path (`mergeEntries_LegacyRangeForInLoop`
   instead of `mergeEntries_InitDataRangeBasic0StdLegacyRangeForInLoop`).

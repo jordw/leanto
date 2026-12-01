@@ -4,8 +4,6 @@
 package updates
 
 import (
-	"slices"
-
 	"leanto.gen/lean"
 	"leanto.gen/rt"
 )
@@ -24,7 +22,7 @@ type outer struct {
 	Log   []rt.Nat
 }
 
-// claim is Lean's `Fixtures.Updates.claim` (Fixtures/Updates.lean:15).
+// claim is Lean's `Fixtures.Updates.claim` (Fixtures/Updates.lean:17).
 func claim(t table, k string) table {
 	x := t.Claims
 	if x.Contains(k) {
@@ -34,7 +32,7 @@ func claim(t table, k string) table {
 	return table{Claims: x.Insert(k, x5), Owners: rt.Cons(k, t.Owners), N: x5.Add(rt.NatOf(1))}
 }
 
-// ClaimAll is Lean's `Fixtures.Updates.claimAll` (Fixtures/Updates.lean:20).
+// ClaimAll is Lean's `Fixtures.Updates.claimAll` (Fixtures/Updates.lean:22).
 func ClaimAll(n rt.Nat) rt.Nat {
 	var x10 rt.HashMap[string, rt.Nat]
 	t2 := rt.Foldl(rt.Range(n), table{Claims: x10, Owners: nil, N: rt.NatOf(0)}, func(t table, i rt.Nat) table {
@@ -43,7 +41,7 @@ func ClaimAll(n rt.Nat) rt.Nat {
 	return t2.Claims.Size().Add(rt.Len(t2.Owners))
 }
 
-// record is Lean's `Fixtures.Updates.record` (Fixtures/Updates.lean:30).
+// record is Lean's `Fixtures.Updates.record` (Fixtures/Updates.lean:32).
 func record(o outer, k string, i rt.Nat) outer {
 	x := o.Last
 	if x.IsNone() {
@@ -62,7 +60,7 @@ func record(o outer, k string, i rt.Nat) outer {
 	return outer{Inner: table3, Last: rt.Some(k), Log: rt.Push(o.Log, i)}
 }
 
-// RecordAll is Lean's `Fixtures.Updates.recordAll` (Fixtures/Updates.lean:41).
+// RecordAll is Lean's `Fixtures.Updates.recordAll` (Fixtures/Updates.lean:43).
 func RecordAll(n rt.Nat) rt.Nat {
 	var x5 rt.HashMap[string, rt.Nat]
 	o2 := rt.Foldl(rt.Range(n), outer{Inner: table{Claims: x5, Owners: nil, N: rt.NatOf(0)}, Last: rt.None[string](), Log: nil}, func(o outer, i rt.Nat) outer {
@@ -71,16 +69,30 @@ func RecordAll(n rt.Nat) rt.Nat {
 	return o2.Inner.Claims.Size().Add(rt.Len(o2.Log))
 }
 
-// AppendAll is Lean's `Fixtures.Updates.appendAll` (Fixtures/Updates.lean:46).
+// AppendAll is Lean's `Fixtures.Updates.appendAll` (Fixtures/Updates.lean:48).
 func AppendAll(n rt.Nat) rt.Nat {
-	return rt.Len(rt.Foldl(rt.Range(n), []rt.Nat{}, func(acc []rt.Nat, i rt.Nat) []rt.Nat {
-		return slices.Concat(acc, []rt.Nat{i})
+	return rt.Len(rt.Foldl(rt.Range(n), rt.Own([]rt.Nat{}), func(acc []rt.Nat, i rt.Nat) []rt.Nat {
+		return rt.PushOwned(acc, i)
 	}))
 }
 
-// TakeBelow is Lean's `Fixtures.Updates.takeBelow` (Fixtures/Updates.lean:50).
+// TakeBelow is Lean's `Fixtures.Updates.takeBelow` (Fixtures/Updates.lean:52).
 func TakeBelow(limit rt.Nat, xs []rt.Nat) []rt.Nat {
 	return lean.ListTakeWhileTR(func(x rt.Nat) bool {
 		return x.Lt(limit)
 	}, xs)
+}
+
+// InsertAll is Lean's `Fixtures.Updates.insertAll` (Fixtures/Updates.lean:57).
+func InsertAll(n rt.Nat) rt.Nat {
+	var x10 rt.HashMap[rt.Nat, rt.Nat]
+	x11 := rt.Range(n)
+	m2 := rt.Foldl(x11, x10, func(m rt.HashMap[rt.Nat, rt.Nat], i rt.Nat) rt.HashMap[rt.Nat, rt.Nat] {
+		return m.Insert(i, i.Mul(rt.NatOf(7)))
+	})
+	var x14 rt.HashMap[string, rt.Unit]
+	s2 := rt.Foldl(x11, x14, func(s rt.HashMap[string, rt.Unit], i2 rt.Nat) rt.HashMap[string, rt.Unit] {
+		return s.Insert(i2.String(), rt.Unit{})
+	})
+	return m2.Size().Add(s2.Size())
 }

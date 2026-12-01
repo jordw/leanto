@@ -70,6 +70,44 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
   - tests/rs/tests/updates.rs times 50,000 steps of each shape (bound 10 s;
     milliseconds now, minutes before); tests/ts/updates.test.ts times 3,000
     appends.
+- **Map and array updates in the garbage-collected languages (2026-11-30).**
+  After the fixes above, every map insert in TypeScript, Python, Ruby, Java
+  and Go still copied the map, and every `push`/`++` the array. Measured
+  with Fixtures/Updates.lean at 2,000 / 4,000 / 8,000 / 16,000 steps
+  (ms, in the dev container):
+
+  | | before | after |
+  |---|---|---|
+  | TS `insertAll` (a map and a set, 16,000 inserts each) | 139 / 544 / 1,530 / 12,978 | 2 / 3 / 5 / 10 |
+  | Go `insertAll` | 381 / 1,292 / 3,007 / 16,744 | 0 / 1 / 7 / 4 |
+  | Java `insertAll` | 151 / 295 / 457 / 2,221 | 16 / 4 / 8 / 10 |
+  | Python `insert_all` | 8 / 32 / 74 / 898 | 1 / 2 / 5 / 12 |
+  | Ruby `insert_all` | 16 / 27 / 56 / 375 | 4 / 6 / 10 / 20 |
+  | TS `appendAll` (`acc ++ [x]` in a fold) | 3 / 8 / 34 / 188 | 0 / 0 / 1 / 1 |
+  | Go `AppendAll` | 20 / 66 / 336 / 1,039 | 0 / 0 / 0 / 0 |
+  | TS `recordAll` (map, `Option` and array fields, through a call) | 89 / 249 / 1,154 / 4,648 | 3 / 9 / 28 / 166 |
+  | Go `RecordAll` | 194 / 676 / 2,618 / 10,834 | 39 / 133 / 368 / 1,076 |
+
+  - **Maps keep versions** (design.md §3.4, "Map updates"): the newest
+    version holds the host map and an update changes it in place, leaving
+    the old version a note to undo it; reading an old version rebuilds a
+    copy. This needs no analysis, so it is right however the map is shared,
+    including by host code, and covers updates through structure fields and
+    across calls, which an analysis of the generated code could not prove
+    safe (`claim t k` gets `t` from its caller). An IR pass deciding when the
+    old map is dead was the first plan; it would have covered only maps
+    updated in a loop inside one function.
+  - **Arrays can't keep versions** without changing what host code sees (a
+    JavaScript array is its own storage), so `Leanto/InPlace.lean` updates
+    them in place only where no other variable can see them: loop variables
+    and `foldl` accumulators (`appendAll`). An array updated through a field
+    across calls (`recordAll`'s `log`) still copies, as does `x :: xs` (a
+    copy on every host's arrays). Python is left out: its lists are tuples,
+    and copying one is fast C (`append_all` 170 ms at 16,000).
+  - `Fixtures/Aliasing.lean` keeps old maps and arrays alive through
+    variables, lists, structures, closures and other maps and reads them
+    after updates; every language replays Lean's results (`alias.*` in
+    tests/vectors/cases.json).
 - **Deep recursion (2026-11-30).** Generated code crashed where Lean did not:
   a function recursing once per element with work left after the call
   (`d + luhnSum ds`, `x :: f xs`) became host recursion, and Python stops at

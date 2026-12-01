@@ -72,6 +72,10 @@ def main : IO Unit := do
   -- generic code at an `Option` type (`Fixtures.GenericOption`): `-` is `none`
   let generic := ["last", "acc", "lookup", "two", "unit", "holder"].flatMap
     fun w => ["", "-", "3", "3,-", "-,3", "1,-,2", "-,-", "4,5,6"].map (s!"generic.{w}", ·)
-  let cases := (deep ++ parse ++ affixes ++ jps ++ enums ++ n53s ++ i53s ++ leases ++ fins ++ trees ++ nested ++ strs ++ arrays ++ generic).map fun (w, a) =>
+  -- old maps and arrays read after an update (`Fixtures.Aliasing`)
+  let aliases := ["after", "branches", "inList", "closure", "snapshots", "field", "nested", "set", "union",
+    "foldInit", "foldOther", "foldReads", "loopParam", "loopSet", "listAppend"].flatMap fun w =>
+      [0, 1, 5].map fun k => (s!"alias.{w}", toString k)
+  let cases := (deep ++ parse ++ affixes ++ jps ++ enums ++ n53s ++ i53s ++ leases ++ fins ++ trees ++ nested ++ strs ++ arrays ++ generic ++ aliases).map fun (w, a) =>
     Json.mkObj [("which", .str w), ("arg", .str a), ("result", .str (run w a))]
   IO.println (Json.arr cases.toArray).pretty

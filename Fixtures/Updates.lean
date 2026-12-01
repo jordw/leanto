@@ -3,7 +3,9 @@ import Leanto
 /-! A state structure updated in a loop: the shapes that must update its
 maps and lists in place (Rust's copy-on-write collections) rather than copy
 them on every step, and `acc ++ [x]`, which must use the host's append
-instead of Lean's `List.appendTR`. tests/rs/tests/updates.rs times them. -/
+instead of Lean's `List.appendTR`. tests/rs/tests/updates.rs and
+tests/ts/updates.test.ts time them; docs/findings.md has measurements in
+every language. -/
 
 namespace Fixtures.Updates
 
@@ -51,5 +53,11 @@ def record (o : Outer) (k : String) (i : Nat) : Outer :=
 its result with `acc.push x` and stops at the first element failing `p`. -/
 @[leanto] def takeBelow (limit : Nat) (xs : List Nat) : List Nat :=
   xs.takeWhile (· < limit)
+
+/-- A map and a set built one insert at a time. -/
+@[leanto] def insertAll (n : Nat) : Nat :=
+  let m := (List.range n).foldl (fun (m : Std.HashMap Nat Nat) i => m.insert i (i * 7)) {}
+  let s := (List.range n).foldl (fun (s : Std.HashSet String) i => s.insert (toString i)) {}
+  m.size + s.size
 
 end Fixtures.Updates

@@ -6,6 +6,7 @@ examples/paxos/paxos.go
 examples/raft/raft.go
 examples/semver/semver.go
 examples/validators/validators.go
+fixtures/aliasing/aliasing.go
 fixtures/arrayloops/arrayloops.go
 fixtures/bounded/bounded.go
 fixtures/cases/cases.go

@@ -20,7 +20,7 @@ pub(crate) struct Outer {
     pub log: List<Nat>,
 }
 
-/// Lean: `Fixtures.Updates.claim` (Fixtures/Updates.lean:15)
+/// Lean: `Fixtures.Updates.claim` (Fixtures/Updates.lean:17)
 pub(crate) fn claim(t: Table, k: String) -> Table {
     if t.claims.contains_key(&k) { t } else {
         Table {
@@ -31,14 +31,14 @@ pub(crate) fn claim(t: Table, k: String) -> Table {
     }
 }
 
-/// Lean: `Fixtures.Updates.claimAll` (Fixtures/Updates.lean:20)
+/// Lean: `Fixtures.Updates.claimAll` (Fixtures/Updates.lean:22)
 pub fn claim_all(n: Nat) -> Nat {
     let x10: Map<String, Nat> = Map::new();
     let t2 = List::range(&n).fold(Table { claims: x10, owners: List::new(), n: Nat::from(0) }, |t, i| claim(t, (i % ((&n >> 1) + 1)).to_string()));
     t2.claims.size() + t2.owners.length()
 }
 
-/// Lean: `Fixtures.Updates.record` (Fixtures/Updates.lean:30)
+/// Lean: `Fixtures.Updates.record` (Fixtures/Updates.lean:32)
 pub(crate) fn record(o: Outer, k: String, i: Nat) -> Outer {
     match o.last.clone() {
         None => {
@@ -68,7 +68,7 @@ pub(crate) fn record(o: Outer, k: String, i: Nat) -> Outer {
     }
 }
 
-/// Lean: `Fixtures.Updates.recordAll` (Fixtures/Updates.lean:41)
+/// Lean: `Fixtures.Updates.recordAll` (Fixtures/Updates.lean:43)
 pub fn record_all(n: Nat) -> Nat {
     let x5: Map<String, Nat> = Map::new();
     let o2 = List::range(&n).fold(Outer {
@@ -79,12 +79,22 @@ pub fn record_all(n: Nat) -> Nat {
     o2.inner.claims.size() + o2.log.length()
 }
 
-/// Lean: `Fixtures.Updates.appendAll` (Fixtures/Updates.lean:46)
+/// Lean: `Fixtures.Updates.appendAll` (Fixtures/Updates.lean:48)
 pub fn append_all(n: Nat) -> Nat {
     List::range(&n).fold(List::new(), |acc, i| acc.append(List::cons(i, List::new()))).length()
 }
 
-/// Lean: `Fixtures.Updates.takeBelow` (Fixtures/Updates.lean:50)
+/// Lean: `Fixtures.Updates.takeBelow` (Fixtures/Updates.lean:52)
 pub fn take_below(limit: Nat, xs: List<Nat>) -> List<Nat> {
     list_take_while_tr(Arc::new(move |x: Nat| x < limit), xs)
+}
+
+/// Lean: `Fixtures.Updates.insertAll` (Fixtures/Updates.lean:57)
+pub fn insert_all(n: Nat) -> Nat {
+    let x10: Map<Nat, Nat> = Map::new();
+    let x11 = List::range(&n);
+    let m2 = x11.clone().fold(x10, |m, i| m.insert(i.clone(), &i * 7));
+    let x14: Map<String, ()> = Map::new();
+    let s2 = x11.fold(x14, |s, i2| s.insert(i2.to_string(), ()));
+    m2.size() + s2.size()
 }

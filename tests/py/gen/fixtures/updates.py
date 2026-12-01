@@ -8,7 +8,7 @@ from dataclasses import dataclass, replace
 from .. import leanto_rt as rt
 from ..lean import list_take_while_tr
 
-__all__: list[str] = ["append_all", "claim_all", "record_all", "take_below"]
+__all__: list[str] = ["append_all", "claim_all", "insert_all", "record_all", "take_below"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -26,7 +26,7 @@ class _Outer:
 
 
 def _claim(t: _Table, k: str) -> _Table:
-    """Lean: `Fixtures.Updates.claim` (Fixtures/Updates.lean:15)."""
+    """Lean: `Fixtures.Updates.claim` (Fixtures/Updates.lean:17)."""
     x = t.claims
     if k in x:
         return t
@@ -36,14 +36,14 @@ def _claim(t: _Table, k: str) -> _Table:
 
 
 def claim_all(n: int) -> int:
-    """Lean: `Fixtures.Updates.claimAll` (Fixtures/Updates.lean:20)."""
+    """Lean: `Fixtures.Updates.claimAll` (Fixtures/Updates.lean:22)."""
     x10: Mapping[str, int] = {}
     t2 = functools.reduce(lambda t, i: _claim(t, str(rt.nat_mod(i, (n >> 1) + 1))), tuple(range(n)), _Table(claims=x10, owners=(), n=0))
     return len(t2.claims) + len(t2.owners)
 
 
 def _record(o: _Outer, k: str, i: int) -> _Outer:
-    """Lean: `Fixtures.Updates.record` (Fixtures/Updates.lean:30)."""
+    """Lean: `Fixtures.Updates.record` (Fixtures/Updates.lean:32)."""
     x = o.last
     if x is None:
         x2 = o.inner
@@ -58,17 +58,27 @@ def _record(o: _Outer, k: str, i: int) -> _Outer:
 
 
 def record_all(n: int) -> int:
-    """Lean: `Fixtures.Updates.recordAll` (Fixtures/Updates.lean:41)."""
+    """Lean: `Fixtures.Updates.recordAll` (Fixtures/Updates.lean:43)."""
     x5: Mapping[str, int] = {}
     o2 = functools.reduce(lambda o, i: _record(o, str(i), i), tuple(range(n)), _Outer(inner=_Table(claims=x5, owners=(), n=0), last=None, log=()))
     return len(o2.inner.claims) + len(o2.log)
 
 
 def append_all(n: int) -> int:
-    """Lean: `Fixtures.Updates.appendAll` (Fixtures/Updates.lean:46)."""
+    """Lean: `Fixtures.Updates.appendAll` (Fixtures/Updates.lean:48)."""
     return len(functools.reduce(lambda acc, i: acc + rt.list_cons(i, ()), tuple(range(n)), ()))
 
 
 def take_below(limit: int, xs: tuple[int, ...]) -> tuple[int, ...]:
-    """Lean: `Fixtures.Updates.takeBelow` (Fixtures/Updates.lean:50)."""
+    """Lean: `Fixtures.Updates.takeBelow` (Fixtures/Updates.lean:52)."""
     return list_take_while_tr(lambda x: x < limit, xs)
+
+
+def insert_all(n: int) -> int:
+    """Lean: `Fixtures.Updates.insertAll` (Fixtures/Updates.lean:57)."""
+    x10: Mapping[int, int] = {}
+    x11 = tuple(range(n))
+    m2 = functools.reduce(lambda m, i: rt.map_insert(m, i, i * 7), x11, x10)
+    x14: Mapping[str, None] = {}
+    s2 = functools.reduce(lambda s, i2: rt.map_insert(s, str(i2), None), x11, x14)
+    return len(m2) + len(s2)

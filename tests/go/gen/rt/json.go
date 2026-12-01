@@ -785,8 +785,9 @@ func ProdCodec[A, B any](a Codec[A], b Codec[B]) Codec[Pair[A, B]] {
 func MapCodec[K comparable, V any](k Codec[K], v Codec[V]) Codec[HashMap[K, V]] {
 	return Codec[HashMap[K, V]]{
 		Enc: func(m HashMap[K, V], out *[]byte) {
-			es := make([][2]string, 0, len(m.m))
-			for x, y := range m.m {
+			ms := m.entries()
+			es := make([][2]string, 0, len(ms))
+			for x, y := range ms {
 				es = append(es, [2]string{k.Encode(x), v.Encode(y)})
 			}
 			slices.SortFunc(es, func(a, b [2]string) int { return strings.Compare(a[0], b[0]) })
@@ -821,7 +822,7 @@ func MapCodec[K comparable, V any](k Codec[K], v Codec[V]) Codec[HashMap[K, V]] 
 			if len(m) != len(es) {
 				decodeFail(path, "duplicate key in a map")
 			}
-			return HashMap[K, V]{m: m}
+			return ownedMap(m)
 		},
 	}
 }
@@ -831,8 +832,9 @@ func MapCodec[K comparable, V any](k Codec[K], v Codec[V]) Codec[HashMap[K, V]] 
 func SetCodec[K comparable](k Codec[K]) Codec[HashMap[K, Unit]] {
 	return Codec[HashMap[K, Unit]]{
 		Enc: func(m HashMap[K, Unit], out *[]byte) {
-			es := make([]string, 0, len(m.m))
-			for x := range m.m {
+			ms := m.entries()
+			es := make([]string, 0, len(ms))
+			for x := range ms {
 				es = append(es, k.Encode(x))
 			}
 			slices.Sort(es)
@@ -852,7 +854,7 @@ func SetCodec[K comparable](k Codec[K]) Codec[HashMap[K, Unit]] {
 			if len(m) != len(es) {
 				decodeFail(path, "duplicate element in a set")
 			}
-			return HashMap[K, Unit]{m: m}
+			return ownedMap(m)
 		},
 	}
 }

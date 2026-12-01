@@ -156,6 +156,7 @@ module Billing
 
     # Lean: `Billing.Account.renew` (Billing/Account.lean:138)
     def renew(a, acts, x)
+      acts = acts.dup
       while true
         if x == 0
           return [a, acts]
@@ -196,7 +197,7 @@ module Billing
               x80 = issue(a2, [Billing::Invoice::Line.new(kind: :period, description: seats_text(x51, x60) + ", " + period_describe(period), amount: Billing::Plan.price(x51, x60)), *[]], true)
               fst = x80[0]
               snd = x80[1]
-              a, acts, x = fst, acts + snd, n
+              a, acts, x = fst, Leanto::Rt.append_owned(acts, snd), n
               next
             end
           end

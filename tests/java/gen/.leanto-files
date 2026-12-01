@@ -6,6 +6,7 @@ examples/Paxos.java
 examples/Raft.java
 examples/Semver.java
 examples/Validators.java
+fixtures/Aliasing.java
 fixtures/ArrayLoops.java
 fixtures/Bounded.java
 fixtures/Cases.java
@@ -34,6 +35,7 @@ leanto/rt/Fn4.java
 leanto/rt/Fn5.java
 leanto/rt/Fn6.java
 leanto/rt/JsonValue.java
+leanto/rt/PMap.java
 leanto/rt/Pair.java
 leanto/rt/Result.java
 leanto/rt/Rt.java

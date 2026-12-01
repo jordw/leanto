@@ -6,6 +6,7 @@ import Fixtures.NestedOption
 import Fixtures.Strs
 import Fixtures.ArrayLoops
 import Fixtures.GenericOption
+import Fixtures.Aliasing
 
 /-! Cases every language replays by name: `run which arg` returns a string,
 compared with Lean's own (tests/vectors/Cases.lean → cases.json), so one
@@ -26,7 +27,8 @@ small harness per language covers them all.
 * `nested.*`: nested `Option`s (`Fixtures.NestedOption.runNested`);
 * `strs.*`: slicing and pattern functions on strings (`Fixtures.Strs`);
 * `arrays.*`: `for` loops over an `Array` (`Fixtures.ArrayLoops`);
-* `generic.*`: generic code used at an `Option` type (`Fixtures.GenericOption`). -/
+* `generic.*`: generic code used at an `Option` type (`Fixtures.GenericOption`);
+* `alias.*`: old maps and arrays read after an update (`Fixtures.Aliasing`). -/
 
 namespace Fixtures.Cases
 
@@ -128,6 +130,7 @@ structure Result where
   | ["strs", w] => Fixtures.Strs.runStrs w arg
   | ["arrays", w] => Fixtures.ArrayLoops.runArrays w arg
   | ["generic", w] => Fixtures.GenericOption.runGeneric w arg
+  | ["alias", w] => Fixtures.Aliasing.runAlias w (arg.toNat?.getD 0)
   | _ =>
   if which == "startsWith" || which == "endsWith" then
     -- `s|affix`

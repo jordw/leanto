@@ -532,6 +532,7 @@ partial def synthPrim (ctx : Ctx) (op : String) (as : List IR.Expr) : Option Ty 
   | "array_foldl" => (arg 1).orElse fun _ => fnRet (arg 0)
   | "list_map" => (fnRet (arg 0)).map .list
   | "list_reverse" | "list_erase_idx" | "array_set" | "array_push" | "array_modify"
+  | "array_own" | "array_push_owned" | "array_set_owned"
   | "array_erase_idx_bang" | "array_extract" | "list_merge_sort" | "list_at_drop" => arg 0
   | "list_drop" => arg 0
   | "stack_push" | "stack_pop" => arg 0
@@ -544,7 +545,8 @@ partial def synthPrim (ctx : Ctx) (op : String) (as : List IR.Expr) : Option Ty 
   | "n53_to_nat" => some .nat
   | "i53_to_int" => some .int
   | "stack_top" => elemOf (arg 0)
-  | "list_filter" | "array_filter" | "list_take" | "list_dropn" | "list_append" => (arg 1).orElse fun _ => arg 0
+  | "list_filter" | "array_filter" | "list_take" | "list_dropn" | "list_append"
+  | "list_append_owned" => (arg 1).orElse fun _ => arg 0
   | "list_cons" => (arg 1).orElse fun _ => (arg 0).map .list
   | "list_at" | "array_get" | "list_get_bang" | "array_get_d" =>
     if op == "list_get_bang" then elemOf (arg 1) else elemOf (arg 0)
@@ -907,6 +909,8 @@ partial def prim (op : String) (as : List IR.Expr) (exp : Option Ty) (exact : Bo
   | "list_at", [xs, i] => return .index (primary (← a xs)) (← a i (some .index))
   | "list_drop", [xs, i] => return .sliceFrom (primary (← a xs)) (← a i (some .index))
   | "list_is_empty", [xs] => return bin "==" (.call (.atom "len") [← a xs]) (.atom "0")
+  -- an empty literal has no element type to infer `Len`'s from
+  | "list_length", [.prim "list_nil" []] | "array_size", [.prim "array_empty" _] => x (.lit (.nat 0)) (some .nat)
   | "list_length", [xs] | "array_size", [xs] => rtCall "Len" [← x xs]
   | "list_nil", _ | "array_empty", _ =>
     match exact, elemOf exp with
@@ -928,6 +932,17 @@ partial def prim (op : String) (as : List IR.Expr) (exp : Option Ty) (exact : Bo
   | "array_push", [xs, v] =>
     let et := (elemT xs).orElse fun _ => s v
     rtCall "Push" [← x xs (et.map .list), ← x v et]
+  -- in-place updates of a slice nothing else holds (Leanto/InPlace.lean)
+  | "array_own", [xs] => rtCall "Own" [← x xs listT]
+  | "array_push_owned", [xs, v] =>
+    let et := (elemT xs).orElse fun _ => s v
+    rtCall "PushOwned" [← x xs (et.map .list), ← x v et]
+  | "list_append_owned", [l, r] =>
+    let lt := listT.orElse fun _ => (s l).orElse fun _ => s r
+    rtCall "AppendOwned" [← x l lt, ← x r lt]
+  | "array_set_owned", [xs, i, v] =>
+    let et := (elemT xs).orElse fun _ => s v
+    rtCall "SetOwned" [← x xs (et.map .list), ← a i (some .nat), ← x v et]
   | "n53_add", [l, r] => rtCall "AddN53" [← a l (some (.bounded false)), ← a r (some (.bounded false))]
   | "n53_sub", [l, r] => rtCall "SubN53" [← a l (some (.bounded false)), ← a r (some (.bounded false))]
   | "n53_mul", [l, r] => rtCall "MulN53" [← a l (some (.bounded false)), ← a r (some (.bounded false))]

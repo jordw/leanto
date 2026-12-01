@@ -54,13 +54,14 @@ hit the first two items below.
 
 ## Performance
 
-Rust's lists and maps are copy-on-write and update in place when nothing
-else holds them, including when they are fields of a structure, so loops
-that append to a list or insert into a map are linear there. In the
-garbage-collected languages (TypeScript, Ruby, Python, Java, Go) every such
-update copies the array or map, so a loop that builds a large map one insert
-at a time is quadratic (about 6.5 s for 16,000 inserts in TypeScript);
-appending to a list is too, with a small constant. Measurements are in
+Maps and sets update in place in every language, however they are held:
+building one with 16,000 inserts takes milliseconds. Arrays and lists
+update in place in Rust always, and in TypeScript, Ruby, Java and Go when
+they are a loop's variable or a `foldl`'s accumulator. Other array updates
+in those languages, and every one in Python, copy the array: appending to an
+array held in a structure field, through a function call, is quadratic
+(about 0.2 s for 16,000 appends in TypeScript, 1 s in Go), and so is
+building a list with `x :: xs` everywhere but Rust. Measurements are in
 [findings.md](findings.md).
 
 ## Tooling

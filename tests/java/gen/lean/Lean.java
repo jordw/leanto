@@ -399,13 +399,14 @@ public final class Lean {
 
   /** Lean: `List.foldl._at_.Array.appendList.spec_0` (Init/Data/Array/Basic.lean:1524) */
   public static <A> List<A> Array_appendList_foldl(List<A> x, List<A> x2) {
+    x = Rt.own(x);
     int i = 0;
     while (true) {
       if (i >= x2.size()) {
         return x;
       } else {
         A head = x2.get(i);
-        x = Rt.push(x, head);
+        x = Rt.pushOwned(x, head);
         i = i + 1;
         continue;
       }
@@ -437,7 +438,7 @@ public final class Lean {
 
   /** Lean: `Array.appendList` (Init/Data/Array/Basic.lean:1524) */
   private static <A> List<A> Array_appendList(List<A> as2, List<A> bs) {
-    return Rt.foldl(bs, as2, (List<A> xs, A v) -> Rt.push(xs, v));
+    return Rt.foldl(bs, Rt.own(as2), (List<A> xs, A v) -> Rt.pushOwned(xs, v));
   }
 
   /** Lean: `List.getLast!` (Init/Data/List/BasicAux.lean:50) */
@@ -515,6 +516,7 @@ public final class Lean {
 
   /** Lean: `_private.Init.Data.List.Impl.0.List.takeWhileTR.go` (Init/Data/List/Impl.lean:237) */
   private static <A> List<A> _private_Init_Data_List_Impl_0_List_takeWhileTR_go(Function<A, Boolean> p, List<A> l, List<A> a2, List<A> a3) {
+    a3 = Rt.own(a3);
     int i = 0;
     while (true) {
       if (i >= a2.size()) {
@@ -523,7 +525,7 @@ public final class Lean {
         A head = a2.get(i);
         if (p.apply(head)) {
           i = i + 1;
-          a3 = Rt.push(a3, head);
+          a3 = Rt.pushOwned(a3, head);
           continue;
         } else {
           return a3;

@@ -11,6 +11,7 @@ Examples/Raft.ts
 Examples/Semver.codec.ts
 Examples/Semver.ts
 Examples/Validators.ts
+Fixtures/Aliasing.ts
 Fixtures/ArrayLoops.codec.ts
 Fixtures/ArrayLoops.ts
 Fixtures/Bounded.codec.ts
