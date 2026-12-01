@@ -21,6 +21,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync"
 	"unicode/utf8"
 )
 
@@ -614,6 +615,25 @@ func Cons[T any](x T, xs []T) []T {
 // Push is Array.push (a new slice; xs is left as it is).
 func Push[T any](xs []T, x T) []T { return append(slices.Clip(xs), x) }
 
+// Own, PushOwned, AppendOwned and SetOwned update a slice that nothing else
+// holds (leanto's InPlace pass decides which) in place: Own makes the
+// private copy, and the others change it and return it.
+func Own[T any](xs []T) []T { return slices.Clone(xs) }
+
+// PushOwned is Array.push on a slice nothing else holds.
+func PushOwned[T any](xs []T, x T) []T { return append(xs, x) }
+
+// AppendOwned is xs ++ ys on a slice xs nothing else holds.
+func AppendOwned[T any](xs, ys []T) []T { return append(xs, ys...) }
+
+// SetOwned is Array.set on a slice nothing else holds.
+func SetOwned[T any](xs []T, i Nat, v T) []T {
+	if k := clampIndex(i, len(xs)); k < len(xs) {
+		xs[k] = v
+	}
+	return xs
+}
+
 // StackPush, StackTop and StackPop are the stacks of a recursive function
 // turned into a loop (leanto's Unrecurse pass): locals of one call, so they
 // grow and shrink in place.
@@ -923,29 +943,173 @@ func MergeSort[A any](xs []A, le func(A, A) bool) []A {
 }
 
 // HashMap is Std.HashMap with keys of a builtin type (Nat, Int, String, …,
-// all comparable by value). Every update returns a new map; the receiver is
-// never modified. The zero value is the empty map.
+// all comparable by value). An update returns a new map and the receiver keeps
+// its entries, as in Lean. The zero value is the empty map.
+//
+// A HashMap is one version of a map (docs/design.md §3.4, "Map updates"). The
+// newest version of a line of updates holds the entries in a Go map; an update
+// changes that map in place, hands it to the new version and leaves the old
+// version a note of how to undo the change. So a map updated in a loop,
+// through a structure field or across calls costs what Lean's does (Lean
+// updates in place when nothing else holds the map). Reading an older version
+// first gives it its own copy, which is what every update cost before. The
+// versions of one line share a lock, so goroutines may share them as they
+// would any immutable value.
 type HashMap[K comparable, V any] struct {
-	m map[K]V
+	v *mapVersion[K, V]
 }
 
+type mapVersion[K comparable, V any] struct {
+	mu *sync.RWMutex
+	// the newest version: its entries (never nil); otherwise nil
+	m map[K]V
+	// otherwise: the next version, and what to restore (last first) to get
+	// this one from it
+	next *mapVersion[K, V]
+	undo []mapUndo[K, V]
+}
+
+// A key, whether it was present, and its value then.
+type mapUndo[K comparable, V any] struct {
+	k   K
+	had bool
+	v   V
+}
+
+// ownedMap is a HashMap holding m, which nothing else may hold.
+func ownedMap[K comparable, V any](m map[K]V) HashMap[K, V] {
+	if m == nil {
+		m = map[K]V{}
+	}
+	return HashMap[K, V]{v: &mapVersion[K, V]{mu: new(sync.RWMutex), m: m}}
+}
+
+// own returns v's entries, held by v alone (call with the write lock held).
+func (v *mapVersion[K, V]) own() map[K]V {
+	if v.m != nil {
+		return v.m
+	}
+	var undos [][]mapUndo[K, V]
+	w := v
+	for w.m == nil {
+		undos = append(undos, w.undo)
+		w = w.next
+	}
+	m := maps.Clone(w.m)
+	for i := len(undos) - 1; i >= 0; i-- {
+		u := undos[i]
+		for j := len(u) - 1; j >= 0; j-- {
+			if x := u[j]; x.had {
+				m[x.k] = x.v
+			} else {
+				delete(m, x.k)
+			}
+		}
+	}
+	v.m, v.next, v.undo = m, nil, nil
+	return m
+}
+
+// acquire locks v's line and returns v's entries; release with v.release(w).
+func (v *mapVersion[K, V]) acquire() (m map[K]V, w bool) {
+	v.mu.RLock()
+	if v.m != nil {
+		return v.m, false
+	}
+	v.mu.RUnlock()
+	v.mu.Lock()
+	return v.own(), true
+}
+
+func (v *mapVersion[K, V]) release(w bool) {
+	if w {
+		v.mu.Unlock()
+	} else {
+		v.mu.RUnlock()
+	}
+}
+
+// entries returns a copy of h's entries (nil for the empty map).
+func (h HashMap[K, V]) entries() map[K]V {
+	if h.v == nil {
+		return nil
+	}
+	m, w := h.v.acquire()
+	out := maps.Clone(m)
+	h.v.release(w)
+	return out
+}
+
+// edit returns h changed by f, which gets functions that set and delete
+// entries: in place, keeping a note to undo it in h.
+func (h HashMap[K, V]) edit(f func(set func(K, V), del func(K))) HashMap[K, V] {
+	if h.v == nil {
+		m := map[K]V{}
+		f(func(k K, v V) { m[k] = v }, func(k K) { delete(m, k) })
+		return ownedMap(m)
+	}
+	o := h.v
+	o.mu.Lock()
+	m := o.own()
+	var u []mapUndo[K, V]
+	f(func(k K, v V) {
+		old, had := m[k]
+		u = append(u, mapUndo[K, V]{k, had, old})
+		m[k] = v
+	}, func(k K) {
+		if old, had := m[k]; had {
+			u = append(u, mapUndo[K, V]{k, true, old})
+			delete(m, k)
+		}
+	})
+	n := &mapVersion[K, V]{mu: o.mu, m: m}
+	o.m, o.next, o.undo = nil, n, u
+	o.mu.Unlock()
+	return HashMap[K, V]{v: n}
+}
+
+// String formats the entries as a Go map would (keys sorted), so that equal
+// maps print the same whatever their history.
+func (h HashMap[K, V]) String() string { return fmt.Sprint(h.entries()) }
+
 // MapOf builds a HashMap from a Go map (copied).
-func MapOf[K comparable, V any](m map[K]V) HashMap[K, V] { return HashMap[K, V]{m: maps.Clone(m)} }
+func MapOf[K comparable, V any](m map[K]V) HashMap[K, V] { return ownedMap(maps.Clone(m)) }
 
 func EmptyMap[K comparable, V any]() HashMap[K, V] { return HashMap[K, V]{} }
 
-func (h HashMap[K, V]) Size() Nat     { return NatOf(uint64(len(h.m))) }
-func (h HashMap[K, V]) Len() int      { return len(h.m) }
-func (h HashMap[K, V]) IsEmpty() bool { return len(h.m) == 0 }
+func (h HashMap[K, V]) Size() Nat     { return NatOf(uint64(h.Len())) }
+func (h HashMap[K, V]) IsEmpty() bool { return h.Len() == 0 }
+
+func (h HashMap[K, V]) Len() int {
+	if h.v == nil {
+		return 0
+	}
+	m, w := h.v.acquire()
+	n := len(m)
+	h.v.release(w)
+	return n
+}
+
+// lookup is m[k] and whether k is present.
+func (h HashMap[K, V]) lookup(k K) (V, bool) {
+	if h.v == nil {
+		var zero V
+		return zero, false
+	}
+	m, w := h.v.acquire()
+	v, ok := m[k]
+	h.v.release(w)
+	return v, ok
+}
 
 func (h HashMap[K, V]) Contains(k K) bool {
-	_, ok := h.m[k]
+	_, ok := h.lookup(k)
 	return ok
 }
 
 // Get is m[k]?.
 func (h HashMap[K, V]) Get(k K) Option[V] {
-	if v, ok := h.m[k]; ok {
+	if v, ok := h.lookup(k); ok {
 		return Some(v)
 	}
 	return None[V]()
@@ -953,7 +1117,7 @@ func (h HashMap[K, V]) Get(k K) Option[V] {
 
 // GetD is m.getD k d.
 func (h HashMap[K, V]) GetD(k K, d V) V {
-	if v, ok := h.m[k]; ok {
+	if v, ok := h.lookup(k); ok {
 		return v
 	}
 	return d
@@ -961,7 +1125,7 @@ func (h HashMap[K, V]) GetD(k K, d V) V {
 
 // At is m[k] where Lean proved k present; it panics if not.
 func (h HashMap[K, V]) At(k K) V {
-	v, ok := h.m[k]
+	v, ok := h.lookup(k)
 	if !ok {
 		panic(ErrUnreachable)
 	}
@@ -969,10 +1133,18 @@ func (h HashMap[K, V]) At(k K) V {
 }
 
 func (h HashMap[K, V]) Insert(k K, v V) HashMap[K, V] {
-	out := make(map[K]V, len(h.m)+1)
-	maps.Copy(out, h.m)
-	out[k] = v
-	return HashMap[K, V]{m: out}
+	if h.v == nil {
+		return ownedMap(map[K]V{k: v})
+	}
+	o := h.v
+	o.mu.Lock()
+	m := o.own()
+	old, had := m[k]
+	m[k] = v
+	n := &mapVersion[K, V]{mu: o.mu, m: m}
+	o.m, o.next, o.undo = nil, n, []mapUndo[K, V]{{k, had, old}}
+	o.mu.Unlock()
+	return HashMap[K, V]{v: n}
 }
 
 func (h HashMap[K, V]) InsertIfNew(k K, v V) HashMap[K, V] {
@@ -986,9 +1158,7 @@ func (h HashMap[K, V]) Erase(k K) HashMap[K, V] {
 	if !h.Contains(k) {
 		return h
 	}
-	out := maps.Clone(h.m)
-	delete(out, k)
-	return HashMap[K, V]{m: out}
+	return h.edit(func(_ func(K, V), del func(K)) { del(k) })
 }
 
 // Alter is m.alter k f.
@@ -1001,7 +1171,7 @@ func (h HashMap[K, V]) Alter(k K, f func(Option[V]) Option[V]) HashMap[K, V] {
 
 // Modify is m.modify k f.
 func (h HashMap[K, V]) Modify(k K, f func(V) V) HashMap[K, V] {
-	if v, ok := h.m[k]; ok {
+	if v, ok := h.lookup(k); ok {
 		return h.Insert(k, f(v))
 	}
 	return h
@@ -1009,15 +1179,15 @@ func (h HashMap[K, V]) Modify(k K, f func(V) V) HashMap[K, V] {
 
 // Union is m₁ ∪ m₂: on a key in both, the value from o.
 func (h HashMap[K, V]) Union(o HashMap[K, V]) HashMap[K, V] {
-	if len(o.m) == 0 {
+	es := o.entries()
+	if len(es) == 0 {
 		return h
 	}
-	out := maps.Clone(h.m)
-	if out == nil {
-		out = make(map[K]V, len(o.m))
-	}
-	maps.Copy(out, o.m)
-	return HashMap[K, V]{m: out}
+	return h.edit(func(set func(K, V), _ func(K)) {
+		for k, v := range es {
+			set(k, v)
+		}
+	})
 }
 
 // Inter is m₁ ∩ m₂: the entries of h whose key is in o.
@@ -1033,17 +1203,17 @@ func (h HashMap[K, V]) Diff(o HashMap[K, V]) HashMap[K, V] {
 // Filter is m.filter f.
 func (h HashMap[K, V]) Filter(f func(K, V) bool) HashMap[K, V] {
 	out := make(map[K]V)
-	for k, v := range h.m {
+	for k, v := range h.entries() {
 		if f(k, v) {
 			out[k] = v
 		}
 	}
-	return HashMap[K, V]{m: out}
+	return ownedMap(out)
 }
 
 // All is m.all f.
 func (h HashMap[K, V]) All(f func(K, V) bool) bool {
-	for k, v := range h.m {
+	for k, v := range h.entries() {
 		if !f(k, v) {
 			return false
 		}
@@ -1053,7 +1223,7 @@ func (h HashMap[K, V]) All(f func(K, V) bool) bool {
 
 // Any is m.any f.
 func (h HashMap[K, V]) Any(f func(K, V) bool) bool {
-	for k, v := range h.m {
+	for k, v := range h.entries() {
 		if f(k, v) {
 			return true
 		}
@@ -1066,19 +1236,19 @@ func (h HashMap[K, V]) InsertMany(kvs []Pair[K, V]) HashMap[K, V] {
 	if len(kvs) == 0 {
 		return h
 	}
-	out := make(map[K]V, len(h.m)+len(kvs))
-	maps.Copy(out, h.m)
-	for _, kv := range kvs {
-		out[kv.Fst] = kv.Snd
-	}
-	return HashMap[K, V]{m: out}
+	return h.edit(func(set func(K, V), _ func(K)) {
+		for _, kv := range kvs {
+			set(kv.Fst, kv.Snd)
+		}
+	})
 }
 
 // Keys lists the keys in Go's (random) order: only used where Lean's order
 // cannot matter.
 func (h HashMap[K, V]) Keys() []K {
-	out := make([]K, 0, len(h.m))
-	for k := range h.m {
+	es := h.entries()
+	out := make([]K, 0, len(es))
+	for k := range es {
 		out = append(out, k)
 	}
 	return out
@@ -1086,8 +1256,9 @@ func (h HashMap[K, V]) Keys() []K {
 
 // ToList lists the entries in Go's order (see Keys).
 func (h HashMap[K, V]) ToList() []Pair[K, V] {
-	out := make([]Pair[K, V], 0, len(h.m))
-	for k, v := range h.m {
+	es := h.entries()
+	out := make([]Pair[K, V], 0, len(es))
+	for k, v := range es {
 		out = append(out, Pair[K, V]{Fst: k, Snd: v})
 	}
 	return out
@@ -1095,8 +1266,9 @@ func (h HashMap[K, V]) ToList() []Pair[K, V] {
 
 // Values lists the values in Go's order (see Keys).
 func (h HashMap[K, V]) Values() []V {
-	out := make([]V, 0, len(h.m))
-	for _, v := range h.m {
+	es := h.entries()
+	out := make([]V, 0, len(es))
+	for _, v := range es {
 		out = append(out, v)
 	}
 	return out
@@ -1129,12 +1301,11 @@ func SetInsertMany[K comparable](s HashMap[K, Unit], xs []K) HashMap[K, Unit] {
 	if len(xs) == 0 {
 		return s
 	}
-	out := make(map[K]Unit, len(s.m)+len(xs))
-	maps.Copy(out, s.m)
-	for _, x := range xs {
-		out[x] = Unit{}
-	}
-	return HashMap[K, Unit]{m: out}
+	return s.edit(func(set func(K, Unit), _ func(K)) {
+		for _, x := range xs {
+			set(x, Unit{})
+		}
+	})
 }
 
 // SetOfList is HashSet.ofList xs.
@@ -1144,11 +1315,11 @@ func SetOfList[K comparable](xs []K) HashMap[K, Unit] {
 
 // SetEq is s₁ == s₂ on sets: the same elements.
 func SetEq[K comparable](a, b HashMap[K, Unit]) bool {
-	if len(a.m) != len(b.m) {
+	if a.Len() != b.Len() {
 		return false
 	}
-	for k := range a.m {
-		if _, ok := b.m[k]; !ok {
+	for k := range a.entries() {
+		if !b.Contains(k) {
 			return false
 		}
 	}

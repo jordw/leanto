@@ -7,6 +7,7 @@ src/examples/paxos.rs
 src/examples/raft.rs
 src/examples/semver.rs
 src/examples/validators.rs
+src/fixtures/aliasing.rs
 src/fixtures/bounded.rs
 src/fixtures/cases.rs
 src/fixtures/classes.rs

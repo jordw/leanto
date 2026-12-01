@@ -63,6 +63,10 @@ def main : IO Unit := do
     "dropPrefix?", "dropSuffix?", "dropPrefix", "dropSuffix", "startsWith", "endsWith", "isPrefixOf", "contains",
     "any", "all", "replace", "slices", "lists"]
   let strs := strOps.flatMap (fun op => strArgs.map (s!"strs.{op}", ·)) ++ (trims ++ strArgs).map ("strs.trim", ·)
-  let cases := (deep ++ parse ++ affixes ++ jps ++ enums ++ n53s ++ i53s ++ leases ++ fins ++ trees ++ nested ++ strs).map fun (w, a) =>
+  -- old maps and arrays read after an update (`Fixtures.Aliasing`)
+  let aliases := ["after", "branches", "inList", "closure", "snapshots", "field", "nested", "set", "union",
+    "foldInit", "foldOther", "foldReads", "loopParam", "loopSet", "listAppend"].flatMap fun w =>
+      [0, 1, 5].map fun k => (s!"alias.{w}", toString k)
+  let cases := (deep ++ parse ++ affixes ++ jps ++ enums ++ n53s ++ i53s ++ leases ++ fins ++ trees ++ nested ++ strs ++ aliases).map fun (w, a) =>
     Json.mkObj [("which", .str w), ("arg", .str a), ("result", .str (run w a))]
   IO.println (Json.arr cases.toArray).pretty

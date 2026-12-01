@@ -235,10 +235,11 @@ bugs, and four kinds of checks run on every change:
   and `Vector α n`. In TypeScript, Ruby and Python, `Option (Option α)`
   works, but your own generic functions and types can't be used with an
   `Option` as the type argument yet.
-- **Large maps built one insert at a time, outside Rust.** Lean's maps are
-  values, so in the garbage-collected languages each insert copies the
-  map. That's fine for hundreds of entries, slow for tens of thousands.
-  Rust updates in place.
+- **Large arrays grown through a structure field, outside Rust.** Maps,
+  and arrays in a loop or a fold, update in place everywhere, but an array
+  held in a structure and appended to across function calls is copied on
+  each append in the garbage-collected languages. That's fine for hundreds
+  of elements, slow for tens of thousands.
 
 The full list, with workarounds, is in
 [docs/limitations.md](docs/limitations.md).

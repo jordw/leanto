@@ -14,6 +14,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 
@@ -369,6 +370,33 @@ public final class Rt {
     return Collections.unmodifiableList(out);
   }
 
+  // Updates of a list that nothing else holds (Leanto/InPlace.lean decides
+  // which): `own` makes the private, modifiable copy; the others change it in
+  // place and return it.
+
+  /** A modifiable copy of {@code xs}. */
+  public static <A> List<A> own(List<A> xs) {
+    return new ArrayList<>(xs);
+  }
+
+  /** `xs.push x` on a list from {@link #own}. */
+  public static <A> List<A> pushOwned(List<A> xs, A x) {
+    xs.add(x);
+    return xs;
+  }
+
+  /** `xs ++ ys` on a list from {@link #own}. */
+  public static <A> List<A> appendOwned(List<A> xs, List<A> ys) {
+    xs.addAll(ys);
+    return xs;
+  }
+
+  /** `xs.set i v` on a list from {@link #own}. */
+  public static <A> List<A> setOwned(List<A> xs, BigInteger i, A v) {
+    if (i.compareTo(BigInteger.valueOf(xs.size())) < 0) xs.set(i.intValue(), v);
+    return xs;
+  }
+
   /** `List.sum` on `Nat`/`Int`. */
   public static BigInteger sum(List<BigInteger> xs) {
     BigInteger acc = BigInteger.ZERO;
@@ -510,8 +538,9 @@ public final class Rt {
     return Collections.unmodifiableList(out);
   }
 
-  // `Std.HashMap` with keys of a builtin type (compared with `equals`). Every
-  // update returns a new unmodifiable map; the argument is never modified.
+  // `Std.HashMap` with keys of a builtin type (compared with `equals`). An
+  // update returns a new unmodifiable map and the argument keeps its entries,
+  // as in Lean (see `PMap`).
 
   /** `HashMap.empty`. */
   public static <K, V> Map<K, V> mapEmpty() {
@@ -520,9 +549,7 @@ public final class Rt {
 
   /** `m.insert k v`. */
   public static <K, V> Map<K, V> mapInsert(Map<K, V> m, K k, V v) {
-    Map<K, V> out = new HashMap<>(m);
-    out.put(k, v);
-    return Collections.unmodifiableMap(out);
+    return PMap.edit(m, (set, del) -> set.accept(k, v));
   }
 
   /** `m.insertIfNew k v`. */
@@ -543,9 +570,7 @@ public final class Rt {
   /** `m.erase k`. */
   public static <K, V> Map<K, V> mapErase(Map<K, V> m, K k) {
     if (!m.containsKey(k)) return m;
-    Map<K, V> out = new HashMap<>(m);
-    out.remove(k);
-    return Collections.unmodifiableMap(out);
+    return PMap.edit(m, (set, del) -> del.accept(k));
   }
 
   /** `m.alter k f`. */
@@ -562,9 +587,10 @@ public final class Rt {
   /** `m₁ ∪ m₂`: on a key in both, the value from `m₂`. */
   public static <K, V> Map<K, V> mapUnion(Map<K, V> a, Map<K, V> b) {
     if (b.isEmpty()) return a;
-    Map<K, V> out = new HashMap<>(a);
-    out.putAll(b);
-    return Collections.unmodifiableMap(out);
+    Set<Map.Entry<K, V>> es = b.entrySet();
+    return PMap.edit(a, (set, del) -> {
+      for (Map.Entry<K, V> e : es) set.accept(e.getKey(), e.getValue());
+    });
   }
 
   /** `m₁ ∩ m₂`: the entries of `m₁` whose key is in `m₂`. */
@@ -579,9 +605,9 @@ public final class Rt {
 
   /** `m.filter f`. */
   public static <K, V> Map<K, V> mapFilter(BiFunction<K, V, Boolean> f, Map<K, V> m) {
-    Map<K, V> out = new HashMap<>();
+    HashMap<K, V> out = new HashMap<>();
     for (Map.Entry<K, V> e : m.entrySet()) if (f.apply(e.getKey(), e.getValue())) out.put(e.getKey(), e.getValue());
-    return Collections.unmodifiableMap(out);
+    return PMap.of(out);
   }
 
   /** `m.all f`. */
@@ -604,9 +630,9 @@ public final class Rt {
   /** `m.insertMany kvs`: on a repeated key, the last value. */
   public static <K, V> Map<K, V> mapInsertMany(Map<K, V> m, List<Pair<K, V>> kvs) {
     if (kvs.isEmpty()) return m;
-    Map<K, V> out = new HashMap<>(m);
-    for (Pair<K, V> kv : kvs) out.put(kv.fst(), kv.snd());
-    return Collections.unmodifiableMap(out);
+    return PMap.edit(m, (set, del) -> {
+      for (Pair<K, V> kv : kvs) set.accept(kv.fst(), kv.snd());
+    });
   }
 
   // `Std.HashSet α` is a map from `α` to `Unit`.
@@ -636,9 +662,9 @@ public final class Rt {
   /** `s.insertMany xs`. */
   public static <K> Map<K, Unit> setInsertMany(Map<K, Unit> m, List<K> xs) {
     if (xs.isEmpty()) return m;
-    Map<K, Unit> out = new HashMap<>(m);
-    for (K x : xs) out.put(x, Unit.UNIT);
-    return Collections.unmodifiableMap(out);
+    return PMap.edit(m, (set, del) -> {
+      for (K x : xs) set.accept(x, Unit.UNIT);
+    });
   }
 
   // The entries in the JDK's order: only used where Lean's order cannot matter.

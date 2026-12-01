@@ -27,6 +27,7 @@ pub mod examples {
     pub mod validators;
 }
 pub mod fixtures {
+    pub mod aliasing;
     pub mod bounded;
     pub mod cases;
     pub mod classes;

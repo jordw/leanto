@@ -281,11 +281,29 @@ export function arraySet<A>(xs: readonly A[], i: bigint, v: A): readonly A[] {
   return out;
 }
 
+// Updates of an array that nothing else holds (Leanto/InPlace.lean decides
+// which): in place, returning the array.
+
+export function pushOwned<A>(xs: readonly A[], x: A): readonly A[] {
+  (xs as A[]).push(x);
+  return xs;
+}
+
+export function appendOwned<A>(xs: readonly A[], ys: readonly A[]): readonly A[] {
+  for (const y of ys) (xs as A[]).push(y);
+  return xs;
+}
+
+export function setOwned<A>(xs: readonly A[], i: bigint, v: A): readonly A[] {
+  if (i < BigInt(xs.length)) (xs as A[])[Number(i)] = v;
+  return xs;
+}
+
 // `Std.HashMap` and `Std.HashSet` (a map to `undefined`). Keys compare by
 // value: builtin keys are `bigint`, `string` or `boolean`, which `Map`
 // compares by value already; keys that are objects (pairs, structures) go
-// into a `ValueMap`. Every update returns a new map; the argument is never
-// modified.
+// into a `ValueMap`. An update returns a new map and the argument still has
+// its old entries, as in Lean (see `PMap`).
 
 /** A canonical string for a key: equal exactly when the keys are equal values. */
 function keyOf(v: unknown): string {
@@ -344,13 +362,143 @@ export class ValueMap<K, V> extends Map<K, V> {
   }
 }
 
-/** A modifiable copy of `m` that compares keys by value when `m` does or a
-key about to be added is an object. */
-function copyMap<K, V>(m: ReadonlyMap<K, V>, ...keys: K[]): Map<K, V> {
-  if (m instanceof ValueMap || keys.some((k) => typeof k === "object" && k !== null)) {
-    return new ValueMap(m);
+/** A modifiable copy of `m` that compares keys by value when `m` does. */
+function copyMap<K, V>(m: ReadonlyMap<K, V>): Map<K, V> {
+  return byValue(m) ? new ValueMap(m) : new Map(m);
+}
+
+function isObjectKey(k: unknown): boolean {
+  return typeof k === "object" && k !== null;
+}
+
+/** Whether `m` compares keys by value (holds a `ValueMap`). */
+function byValue<K, V>(m: ReadonlyMap<K, V>): boolean {
+  return m instanceof ValueMap || (m instanceof PMap && PMap.byValue(m));
+}
+
+/** What to restore, last first, to get a version from the next one: a key,
+whether it was present, and its value then. */
+type Undo<K, V> = (readonly [K, boolean, V | undefined])[];
+
+/** One version of a map (docs/design.md §3.4, "Map updates"). The newest
+version of a line of updates holds the entries in a host `Map`; an update
+changes that `Map` in place, hands it to the new version, and leaves the old
+version a note of how to undo the change. So a map updated in a loop, through
+a structure field or across calls costs what Lean's does (Lean updates in
+place when nothing else holds the map). Reading an older version first gives
+it its own copy, which is what every update cost before. Iterators run over a
+copy, so the `Map` never changes while it is being read. */
+class PMap<K, V> implements ReadonlyMap<K, V> {
+  #data: Map<K, V> | null;
+  #next: PMap<K, V> | null = null;
+  #undo: Undo<K, V> = [];
+
+  constructor(data: Map<K, V>) {
+    this.#data = data;
   }
-  return new Map(m);
+
+  static byValue<K, V>(m: PMap<K, V>): boolean {
+    return m.#own() instanceof ValueMap;
+  }
+
+  /** This version's entries, held by it alone. */
+  #own(): Map<K, V> {
+    if (this.#data !== null) return this.#data;
+    const undos: Undo<K, V>[] = [];
+    let v: PMap<K, V> = this;
+    while (v.#data === null) {
+      undos.push(v.#undo);
+      v = v.#next!;
+    }
+    const data = copyMap(v.#data);
+    for (let i = undos.length - 1; i >= 0; i--) {
+      const u = undos[i]!;
+      for (let j = u.length - 1; j >= 0; j--) {
+        const [k, had, x] = u[j]!;
+        if (had) data.set(k, x as V);
+        else data.delete(k);
+      }
+    }
+    this.#data = data;
+    this.#next = null;
+    this.#undo = [];
+    return data;
+  }
+
+  /** `m` changed by `f`, which gets functions that set and delete entries:
+  in place when `m` is a `PMap` (which keeps a note to undo it), otherwise on
+  a copy. `objectKeys`: a key about to be added may be an object. */
+  static edit<K, V>(
+    m: ReadonlyMap<K, V>,
+    objectKeys: boolean,
+    f: (set: (k: K, v: V) => void, del: (k: K) => void) => void,
+  ): ReadonlyMap<K, V> {
+    const old = m instanceof PMap ? m : null;
+    let data = old !== null ? old.#own() : copyMap(m);
+    let undo: Undo<K, V> | null = old !== null ? [] : null;
+    if (objectKeys && !(data instanceof ValueMap)) {
+      data = new ValueMap(data);
+      undo = null;
+    }
+    const d = data;
+    const u = undo;
+    if (old === null || u === null) {
+      f((k, v) => d.set(k, v), (k) => d.delete(k));
+      return new PMap(d);
+    }
+    f(
+      (k, v) => {
+        u.push([k, d.has(k), d.get(k)]);
+        d.set(k, v);
+      },
+      (k) => {
+        u.push([k, d.has(k), d.get(k)]);
+        d.delete(k);
+      },
+    );
+    const out = new PMap(d);
+    old.#data = null;
+    old.#next = out;
+    old.#undo = u;
+    return out;
+  }
+
+  get size(): number {
+    return this.#own().size;
+  }
+
+  get(k: K): V | undefined {
+    return this.#own().get(k);
+  }
+
+  has(k: K): boolean {
+    return this.#own().has(k);
+  }
+
+  forEach(f: (v: V, k: K, m: ReadonlyMap<K, V>) => void, self?: unknown): void {
+    for (const [k, v] of this) f.call(self, v, k, this);
+  }
+
+  entries(): ReturnType<Map<K, V>["entries"]> {
+    return new Map(this.#own()).entries();
+  }
+
+  keys(): ReturnType<Map<K, V>["keys"]> {
+    return new Map(this.#own()).keys();
+  }
+
+  values(): ReturnType<Map<K, V>["values"]> {
+    return new Map(this.#own()).values();
+  }
+
+  [Symbol.iterator](): ReturnType<Map<K, V>["entries"]> {
+    return this.entries();
+  }
+
+  /** Node's `console.log` shows the entries. */
+  [Symbol.for("nodejs.util.inspect.custom")](): Map<K, V> {
+    return new Map(this.#own());
+  }
 }
 
 /** A map from host entries; use it for maps whose keys are objects. */
@@ -359,13 +507,11 @@ export function mapOf<K, V>(entries: Iterable<readonly [K, V]>): ReadonlyMap<K, 
 }
 
 export function mapEmpty<K, V>(): ReadonlyMap<K, V> {
-  return new Map<K, V>();
+  return new PMap(new Map<K, V>());
 }
 
 export function mapInsert<K, V>(m: ReadonlyMap<K, V>, k: K, v: V): ReadonlyMap<K, V> {
-  const out = copyMap(m, k);
-  out.set(k, v);
-  return out;
+  return PMap.edit(m, isObjectKey(k), (set) => set(k, v));
 }
 
 export function mapInsertIfNew<K, V>(m: ReadonlyMap<K, V>, k: K, v: V): ReadonlyMap<K, V> {
@@ -379,9 +525,7 @@ export function mapGetD<K, V>(m: ReadonlyMap<K, V>, k: K, d: V): V {
 
 export function mapErase<K, V>(m: ReadonlyMap<K, V>, k: K): ReadonlyMap<K, V> {
   if (!m.has(k)) return m;
-  const out = copyMap(m);
-  out.delete(k);
-  return out;
+  return PMap.edit(m, false, (_, del) => del(k));
 }
 
 /** `m.alter k f`, for a `V` that is not nullable. */
@@ -412,9 +556,10 @@ export function mapModify<K, V>(m: ReadonlyMap<K, V>, k: K, f: (v: V) => V): Rea
 /** `m₁ ∪ m₂`: on a key in both, the value from `m₂`. */
 export function mapUnion<K, V>(a: ReadonlyMap<K, V>, b: ReadonlyMap<K, V>): ReadonlyMap<K, V> {
   if (b.size === 0) return a;
-  const out = b instanceof ValueMap ? new ValueMap(a) : copyMap(a);
-  for (const [k, v] of b) out.set(k, v);
-  return out;
+  const entries = [...b];
+  return PMap.edit(a, byValue(b), (set) => {
+    for (const [k, v] of entries) set(k, v);
+  });
 }
 
 /** `m₁ ∩ m₂`: the entries of `m₁` whose key is in `m₂`. */
@@ -429,9 +574,9 @@ export function mapDiff<K, V>(a: ReadonlyMap<K, V>, b: ReadonlyMap<K, V>): Reado
 
 /** `m.filter f` (and `HashSet.filter`, whose `f` ignores the `Unit` value). */
 export function mapFilter<K, V>(f: (k: K, v: V) => boolean, m: ReadonlyMap<K, V>): ReadonlyMap<K, V> {
-  const out = m instanceof ValueMap ? new ValueMap<K, V>() : new Map<K, V>();
+  const out = byValue(m) ? new ValueMap<K, V>() : new Map<K, V>();
   for (const [k, v] of m) if (f(k, v)) out.set(k, v);
-  return out;
+  return new PMap(out);
 }
 
 export function mapAll<K, V>(m: ReadonlyMap<K, V>, f: (k: K, v: V) => boolean): boolean {
@@ -447,25 +592,25 @@ export function mapAny<K, V>(m: ReadonlyMap<K, V>, f: (k: K, v: V) => boolean): 
 /** `HashMap.ofList`/`insertMany`: on a repeated key, the last value. */
 export function mapInsertMany<K, V>(m: ReadonlyMap<K, V>, kvs: readonly (readonly [K, V])[]): ReadonlyMap<K, V> {
   if (kvs.length === 0) return m;
-  const out = copyMap(m, kvs[0]![0]);
-  for (const [k, v] of kvs) out.set(k, v);
-  return out;
+  return PMap.edit(m, kvs.some(([k]) => isObjectKey(k)), (set) => {
+    for (const [k, v] of kvs) set(k, v);
+  });
 }
 
 export function mapOfList<K, V>(kvs: readonly (readonly [K, V])[]): ReadonlyMap<K, V> {
-  return mapInsertMany(new Map<K, V>(), kvs);
+  return mapInsertMany(mapEmpty<K, V>(), kvs);
 }
 
 export function setOfList<K>(xs: readonly K[]): ReadonlyMap<K, undefined> {
-  return setInsertMany(new Map<K, undefined>(), xs);
+  return setInsertMany(mapEmpty<K, undefined>(), xs);
 }
 
 /** `HashSet.ofList`/`insertMany`. */
 export function setInsertMany<K>(m: ReadonlyMap<K, undefined>, xs: readonly K[]): ReadonlyMap<K, undefined> {
   if (xs.length === 0) return m;
-  const out = copyMap(m, xs[0]!);
-  for (const x of xs) out.set(x, undefined);
-  return out;
+  return PMap.edit(m, xs.some(isObjectKey), (set) => {
+    for (const x of xs) set(x, undefined);
+  });
 }
 
 /** `s₁ == s₂` on sets: the same elements. */

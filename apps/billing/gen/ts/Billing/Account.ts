@@ -180,6 +180,7 @@ export function openAccount(id: string, currency: Currency, tax: TaxRate, plan: 
 
 /** Lean: `Billing.Account.renew` (Billing/Account.lean:138) */
 export function renew(a: Account, acts: readonly Action[], x: bigint): readonly [Account, readonly Action[]] {
+  acts = [...acts];
   while (true) {
     if (x === 0n) {
       return [a, acts] as const;
@@ -223,7 +224,7 @@ export function renew(a: Account, acts: readonly Action[], x: bigint): readonly 
           const x80 = issue(a2, [{ kind: "period", description: seatsText(x51, x60) + ", " + Period_describe(period), amount: Nat_cast(instNatCastInt(), price(x51, x60)) }], true);
           const fst = x80[0];
           const snd = x80[1];
-          [a, acts, x] = [fst, [...acts, ...snd], n];
+          [a, acts, x] = [fst, rt.appendOwned(acts, snd), n];
           continue;
         }
       }

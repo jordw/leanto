@@ -445,13 +445,14 @@ function List_get_Internal<A>(x: readonly A[], x2: bigint): A | null {
 
 /** Lean: `List.foldl._at_.Array.appendList.spec_0` (Init/Data/Array/Basic.lean:1524) */
 /** @internal */ export function Array_appendList_foldl<A>(x: readonly A[], x2: readonly A[]): readonly A[] {
+  x = [...x];
   let i: number = 0;
   while (true) {
     if (i >= x2.length) {
       return x;
     } else {
       const head: A = x2[i]!;
-      [x, i] = [[...x, head], i + 1];
+      [x, i] = [rt.pushOwned(x, head), i + 1];
       continue;
     }
   }
@@ -482,7 +483,7 @@ function List_get_Internal<A>(x: readonly A[], x2: bigint): A | null {
 
 /** Lean: `Array.appendList` (Init/Data/Array/Basic.lean:1524) */
 function Array_appendList<A>(as2: readonly A[], bs: readonly A[]): readonly A[] {
-  return bs.reduce((xs: readonly A[], v: A): readonly A[] => [...xs, v], as2);
+  return bs.reduce((xs: readonly A[], v: A): readonly A[] => rt.pushOwned(xs, v), [...as2]);
 }
 
 /** Lean: `List.getD` (Init/Data/List/BasicAux.lean:31) */
@@ -639,6 +640,7 @@ function _private_Init_Data_List_Impl_0_List_flatMapTR_go<A, B>(f: ((a0: A) => r
 
 /** Lean: `_private.Init.Data.List.Impl.0.List.takeWhileTR.go` (Init/Data/List/Impl.lean:237) */
 function _private_Init_Data_List_Impl_0_List_takeWhileTR_go<A>(p: ((a0: A) => boolean), l: readonly A[], a2: readonly A[], a3: readonly A[]): readonly A[] {
+  a3 = [...a3];
   let i: number = 0;
   while (true) {
     if (i >= a2.length) {
@@ -646,7 +648,7 @@ function _private_Init_Data_List_Impl_0_List_takeWhileTR_go<A>(p: ((a0: A) => bo
     } else {
       const head: A = a2[i]!;
       if (p(head)) {
-        [i, a3] = [i + 1, [...a3, head]];
+        [i, a3] = [i + 1, rt.pushOwned(a3, head)];
         continue;
       } else {
         return a3;

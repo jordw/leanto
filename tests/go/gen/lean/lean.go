@@ -449,13 +449,14 @@ func listGetInternal[A any](x []A, x2 rt.Nat) rt.Option[A] {
 
 // ArrayAppendListFoldl is Lean's `List.foldl._at_.Array.appendList.spec_0` (Init/Data/Array/Basic.lean:1524).
 func ArrayAppendListFoldl[A any](x []A, x2 []A) []A {
+	x = rt.Own(x)
 	i := 0
 	for {
 		if i >= len(x2) {
 			return x
 		}
 		head := x2[i]
-		x, i = rt.Push(x, head), i+1
+		x, i = rt.PushOwned(x, head), i+1
 	}
 }
 
@@ -482,8 +483,8 @@ func ArrayIsEqvAux[A any](xs []A, ys []A, p func(A, A) bool, x rt.Nat) bool {
 
 // arrayAppendList is Lean's `Array.appendList` (Init/Data/Array/Basic.lean:1524).
 func arrayAppendList[A any](as2 []A, bs []A) []A {
-	return rt.Foldl(bs, as2, func(xs []A, v A) []A {
-		return rt.Push(xs, v)
+	return rt.Foldl(bs, rt.Own(as2), func(xs []A, v A) []A {
+		return rt.PushOwned(xs, v)
 	})
 }
 
@@ -627,6 +628,7 @@ func ListTakeWhileTR[A any](p func(A) bool, l []A) []A {
 
 // privateInitDataListImpl0ListTakeWhileTRGo is Lean's `_private.Init.Data.List.Impl.0.List.takeWhileTR.go` (Init/Data/List/Impl.lean:237).
 func privateInitDataListImpl0ListTakeWhileTRGo[A any](p func(A) bool, l []A, a2 []A, a3 []A) []A {
+	a3 = rt.Own(a3)
 	i := 0
 	for {
 		if i >= len(a2) {
@@ -634,7 +636,7 @@ func privateInitDataListImpl0ListTakeWhileTRGo[A any](p func(A) bool, l []A, a2 
 		}
 		head := a2[i]
 		if p(head) {
-			i, a3 = i+1, rt.Push(a3, head)
+			i, a3 = i+1, rt.PushOwned(a3, head)
 			continue
 		}
 		return a3

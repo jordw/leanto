@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from .. import leanto_rt as rt
+from ..fixtures.aliasing import run_alias
 from ..fixtures.bounded import Lease, i53_ops, lease_ends_at, lease_live, n53_ops, total_ms
 from ..fixtures.deep import add_digits, alternate, describe, double_all, evens, isort, join_with, max_list, sum_list, triangle
 from ..fixtures.finite import assoc_test, at_, fin_add, fin_ops, sum_fin, vec, vec_map, vec_ops
@@ -32,22 +33,22 @@ class Result:
 
 
 def is_close(a: Action) -> bool:
-    """Lean: `Fixtures.Cases.isClose` (Fixtures/Cases.lean:38)."""
+    """Lean: `Fixtures.Cases.isClose` (Fixtures/Cases.lean:40)."""
     return a == "close"
 
 
 def differ(a: Action, b: Action) -> bool:
-    """Lean: `Fixtures.Cases.differ` (Fixtures/Cases.lean:39)."""
+    """Lean: `Fixtures.Cases.differ` (Fixtures/Cases.lean:41)."""
     return a != b
 
 
 def same(a: Action, b: Action) -> bool:
-    """Lean: `Fixtures.Cases.same` (Fixtures/Cases.lean:40)."""
+    """Lean: `Fixtures.Cases.same` (Fixtures/Cases.lean:42)."""
     return a == b
 
 
 def action_(s: str) -> Action | None:
-    """Lean: `Fixtures.Cases.action?` (Fixtures/Cases.lean:42)."""
+    """Lean: `Fixtures.Cases.action?` (Fixtures/Cases.lean:44)."""
     if s == "stop":
         return "stop"
     elif s == "wake":
@@ -63,7 +64,7 @@ def action_(s: str) -> Action | None:
 
 
 def join_points(o: int | None, m: Mode, x: int, credit: int) -> tuple[Result, int]:
-    """Lean: `Fixtures.Cases.joinPoints` (Fixtures/Cases.lean:53)."""
+    """Lean: `Fixtures.Cases.joinPoints` (Fixtures/Cases.lean:55)."""
     def f(x2: None) -> int:
         return 0
     x5: NatCast[int] = inst_nat_cast_int()
@@ -112,7 +113,7 @@ def join_points(o: int | None, m: Mode, x: int, credit: int) -> tuple[Result, in
 
 
 def show_opt(o: str | None) -> str:
-    """Lean: `Fixtures.Cases.showOpt` (Fixtures/Cases.lean:68)."""
+    """Lean: `Fixtures.Cases.showOpt` (Fixtures/Cases.lean:70)."""
     if o is None:
         return "none"
     else:
@@ -121,7 +122,7 @@ def show_opt(o: str | None) -> str:
 
 
 def trees(w: str, arg: str) -> str:
-    """Lean: `Fixtures.Cases.trees` (Fixtures/Cases.lean:73)."""
+    """Lean: `Fixtures.Cases.trees` (Fixtures/Cases.lean:75)."""
     def _f(x4: str) -> int:
         x5 = leanto_impl_string_to_nat_(x4)
         if x5 is None:
@@ -182,7 +183,7 @@ def trees(w: str, arg: str) -> str:
 
 
 def deep(which: str, n: int) -> str:
-    """Lean: `Fixtures.Cases.deep` (Fixtures/Cases.lean:101)."""
+    """Lean: `Fixtures.Cases.deep` (Fixtures/Cases.lean:103)."""
     x6 = tuple(range(n))
     xs = tuple(rt.nat_mod(i * 7919, 1000) for i in x6)
     if which == "sumList":
@@ -209,11 +210,11 @@ def deep(which: str, n: int) -> str:
 
 
 def run(which: str, arg: str) -> str:
-    """Lean: `Fixtures.Cases.run` (Fixtures/Cases.lean:119)."""
-    def f(n: int) -> str:
-        return str(n)
-    def f2(x2: None) -> int:
+    """Lean: `Fixtures.Cases.run` (Fixtures/Cases.lean:121)."""
+    def f(x: None) -> int:
         return 0
+    def f2(n: int) -> str:
+        return str(n)
     x5: ToString[int] = inst_to_string_nat()
     def f3(x6: tuple[str, ...]) -> str:
         x8 = which == "startsWith"
@@ -260,7 +261,7 @@ def run(which: str, arg: str) -> str:
                     else:
                         return "bad arg"
         elif which == "toNat?":
-            return show_opt(rt.option_map(f, leanto_impl_string_to_nat_(arg)))
+            return show_opt(rt.option_map(f2, leanto_impl_string_to_nat_(arg)))
         elif which == "toInt?":
             return show_opt(rt.option_map(int_repr, leanto_impl_string_to_int_(arg)))
         elif which == "isNat":
@@ -310,7 +311,7 @@ def run(which: str, arg: str) -> str:
                             y10: int
                             x76 = leanto_impl_string_to_int_(head4)
                             if x76 is None:
-                                y10 = f2(None)
+                                y10 = f(None)
                             else:
                                 val2 = x76
                                 y10 = val2
@@ -327,7 +328,7 @@ def run(which: str, arg: str) -> str:
                             elif which == "i53":
                                 x87 = leanto_impl_string_to_int_(head3)
                                 if x87 is None:
-                                    return jp2(f2(None))
+                                    return jp2(f(None))
                                 else:
                                     val4 = x87
                                     return jp2(val4)
@@ -605,7 +606,25 @@ def run(which: str, arg: str) -> str:
                             else:
                                 y29 = rt.list_cons("strs", tail15)
                     else:
-                        return f3(x316)
+                        y30: tuple[str, ...]
+                        if head15 == "alias":
+                            if len(tail15) == 0:
+                                y30 = rt.list_cons("alias", tail15)
+                            else:
+                                head20 = tail15[0]
+                                tail20 = tail15[1:]
+                                if len(tail20) == 0:
+                                    x349 = leanto_impl_string_to_nat_(arg)
+                                    if x349 is None:
+                                        return run_alias(head20, 0)
+                                    else:
+                                        val17 = x349
+                                        return run_alias(head20, val17)
+                                else:
+                                    y30 = rt.list_cons("alias", tail15)
+                        else:
+                            return f3(x316)
+                        return f3(y30)
                     return f3(y29)
                 return f3(y28)
             return f3(y27)

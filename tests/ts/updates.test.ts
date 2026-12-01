@@ -1,15 +1,25 @@
-// `acc ++ [x]` in a loop (Fixtures/Updates.lean) must use the host's append:
-// through Lean's own `List.appendTR` it rebuilt the list on every step, and
-// 2,000 appends took 8 seconds. Appending to an immutable array copies it, so
-// this stays quadratic, with a small constant: 3,000 appends take
-// milliseconds. The bound is loose for slow CI machines.
+// Updates in a loop (Fixtures/Updates.lean) must not copy what they update.
+// `acc ++ [x]` in a fold went through Lean's own `List.appendTR` (2,000
+// appends took 8 seconds), then through an array copy per append; a map
+// insert copied the map (16,000 took 13 seconds). Now the fold's array is
+// updated in place (Leanto/InPlace.lean) and maps keep versions (PMap in the
+// runtime): 50,000 steps take milliseconds. The bounds are loose for slow CI
+// machines.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { appendAll } from "./gen/Fixtures/Updates.ts";
+import { appendAll, insertAll } from "./gen/Fixtures/Updates.ts";
 
-test("appending one element at a time uses the host's append", () => {
+function timed(name: string, f: () => bigint, expected: bigint): void {
   const t = performance.now();
-  assert.equal(appendAll(3000n), 3000n);
+  assert.equal(f(), expected);
   const took = performance.now() - t;
-  assert.ok(took < 3000, `appendAll(3000) took ${took.toFixed(0)} ms`);
+  assert.ok(took < 3000, `${name} took ${took.toFixed(0)} ms`);
+}
+
+test("appending one element at a time is linear", () => {
+  timed("appendAll(50000)", () => appendAll(50000n), 50000n);
+});
+
+test("inserting one key at a time is linear", () => {
+  timed("insertAll(50000)", () => insertAll(50000n), 100000n);
 });

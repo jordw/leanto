@@ -4,6 +4,7 @@
 
 require_relative "../runtime"
 require_relative "../lean"
+require_relative "../fixtures/aliasing"
 require_relative "../fixtures/bounded"
 require_relative "../fixtures/deep"
 require_relative "../fixtures/finite"
@@ -21,22 +22,22 @@ module Fixtures
 
     module_function
 
-    # Lean: `Fixtures.Cases.isClose` (Fixtures/Cases.lean:38)
+    # Lean: `Fixtures.Cases.isClose` (Fixtures/Cases.lean:40)
     def is_close(a)
       a == :close
     end
 
-    # Lean: `Fixtures.Cases.differ` (Fixtures/Cases.lean:39)
+    # Lean: `Fixtures.Cases.differ` (Fixtures/Cases.lean:41)
     def differ(a, b)
       a != b
     end
 
-    # Lean: `Fixtures.Cases.same` (Fixtures/Cases.lean:40)
+    # Lean: `Fixtures.Cases.same` (Fixtures/Cases.lean:42)
     def same(a, b)
       a == b
     end
 
-    # Lean: `Fixtures.Cases.action?` (Fixtures/Cases.lean:42)
+    # Lean: `Fixtures.Cases.action?` (Fixtures/Cases.lean:44)
     def action_(s)
       if s == "stop"
         :stop
@@ -53,7 +54,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Cases.joinPoints` (Fixtures/Cases.lean:53)
+    # Lean: `Fixtures.Cases.joinPoints` (Fixtures/Cases.lean:55)
     def join_points(o, m, x, credit)
       f = ->(_x2) { 0 }
       x5 = Lean.inst_nat_cast_int()
@@ -107,7 +108,7 @@ module Fixtures
       jp2.(x - y6 + 1)
     end
 
-    # Lean: `Fixtures.Cases.showOpt` (Fixtures/Cases.lean:68)
+    # Lean: `Fixtures.Cases.showOpt` (Fixtures/Cases.lean:70)
     def show_opt(o)
       if o.nil?
         "none"
@@ -117,7 +118,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Cases.trees` (Fixtures/Cases.lean:73)
+    # Lean: `Fixtures.Cases.trees` (Fixtures/Cases.lean:75)
     def trees(w, arg)
       ns = Leanto::Rt.string_split_on(arg, ",").map(&->(x4) {
         x5 = Lean.leanto_impl_string_to_nat_(x4)
@@ -181,7 +182,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Cases.deep` (Fixtures/Cases.lean:101)
+    # Lean: `Fixtures.Cases.deep` (Fixtures/Cases.lean:103)
     def deep(which, n)
       x6 = (0...n).to_a
       xs = x6.map { |i| Leanto::Rt.nat_mod(i * 7919, 1000) }
@@ -209,10 +210,10 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Cases.run` (Fixtures/Cases.lean:119)
+    # Lean: `Fixtures.Cases.run` (Fixtures/Cases.lean:121)
     def run(which, arg)
-      f = ->(n) { n.to_s }
-      f2 = ->(_x2) { 0 }
+      f = ->(_x) { 0 }
+      f2 = ->(n) { n.to_s }
       x5 = Lean.inst_to_string_nat()
       f3 = ->(_x6) {
         x8 = which == "startsWith"
@@ -263,7 +264,7 @@ module Fixtures
             end
           end
         elsif which == "toNat?"
-          show_opt(Leanto::Rt.option_map(f, Lean.leanto_impl_string_to_nat_(arg)))
+          show_opt(Leanto::Rt.option_map(f2, Lean.leanto_impl_string_to_nat_(arg)))
         elsif which == "toInt?"
           show_opt(Lean.leanto_impl_string_to_int_(arg)&.then { |a| Lean.int_repr(a) })
         elsif which == "isNat"
@@ -315,7 +316,7 @@ module Fixtures
                 jp2 = ->(y9) {
                   x76 = Lean.leanto_impl_string_to_int_(head4)
                   if x76.nil?
-                    y10 = f2.(nil)
+                    y10 = f.(nil)
                   else
                     val2 = x76
                     y10 = val2
@@ -334,7 +335,7 @@ module Fixtures
                   elsif which == "i53"
                     x87 = Lean.leanto_impl_string_to_int_(head3)
                     if x87.nil?
-                      return jp2.(f2.(nil))
+                      return jp2.(f.(nil))
                     else
                       val4 = x87
                       return jp2.(val4)
@@ -644,7 +645,28 @@ module Fixtures
                   end
                 end
               else
-                return f3.(x316)
+                if head15 == "alias"
+                  if tail15.empty?
+                    y30 = ["alias", *tail15]
+                  else
+                    head20 = tail15[0]
+                    tail20 = tail15.drop(1)
+                    if tail20.empty?
+                      x349 = Lean.leanto_impl_string_to_nat_(arg)
+                      if x349.nil?
+                        return Fixtures::Aliasing.run_alias(head20, 0)
+                      else
+                        val17 = x349
+                        return Fixtures::Aliasing.run_alias(head20, val17)
+                      end
+                    else
+                      y30 = ["alias", *tail15]
+                    end
+                  end
+                else
+                  return f3.(x316)
+                end
+                return f3.(y30)
               end
               return f3.(y29)
             end

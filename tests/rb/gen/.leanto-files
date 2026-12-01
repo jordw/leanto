@@ -6,6 +6,7 @@ examples/paxos.rb
 examples/raft.rb
 examples/semver.rb
 examples/validators.rb
+fixtures/aliasing.rb
 fixtures/bounded.rb
 fixtures/cases.rb
 fixtures/classes.rb

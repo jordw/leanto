@@ -13,7 +13,7 @@ module Fixtures
 
     module_function
 
-    # Lean: `Fixtures.Updates.claim` (Fixtures/Updates.lean:15)
+    # Lean: `Fixtures.Updates.claim` (Fixtures/Updates.lean:17)
     def claim(t, k)
       x = t.claims
       if Leanto::Rt.map_contains(x, k)
@@ -24,14 +24,14 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Updates.claimAll` (Fixtures/Updates.lean:20)
+    # Lean: `Fixtures.Updates.claimAll` (Fixtures/Updates.lean:22)
     def claim_all(n)
       x10 = Leanto::Rt.map_empty()
       t2 = (0...n).to_a.reduce(Table.new(claims: x10, owners: [], n: 0)) { |t, i| claim(t, Leanto::Rt.nat_mod(i, (n >> 1) + 1).to_s) }
       Leanto::Rt.map_size(t2.claims) + t2.owners.length
     end
 
-    # Lean: `Fixtures.Updates.record` (Fixtures/Updates.lean:30)
+    # Lean: `Fixtures.Updates.record` (Fixtures/Updates.lean:32)
     def record(o, k, i)
       x = o.last
       if x.nil?
@@ -48,21 +48,31 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Updates.recordAll` (Fixtures/Updates.lean:41)
+    # Lean: `Fixtures.Updates.recordAll` (Fixtures/Updates.lean:43)
     def record_all(n)
       x5 = Leanto::Rt.map_empty()
       o2 = (0...n).to_a.reduce(Outer.new(inner: Table.new(claims: x5, owners: [], n: 0), last: nil, log: [])) { |o, i| record(o, i.to_s, i) }
       Leanto::Rt.map_size(o2.inner.claims) + o2.log.length
     end
 
-    # Lean: `Fixtures.Updates.appendAll` (Fixtures/Updates.lean:46)
+    # Lean: `Fixtures.Updates.appendAll` (Fixtures/Updates.lean:48)
     def append_all(n)
-      (0...n).to_a.reduce([]) { |acc, i| acc + [i, *[]] }.length
+      (0...n).to_a.reduce([].dup) { |acc, i| Leanto::Rt.push_owned(acc, i) }.length
     end
 
-    # Lean: `Fixtures.Updates.takeBelow` (Fixtures/Updates.lean:50)
+    # Lean: `Fixtures.Updates.takeBelow` (Fixtures/Updates.lean:52)
     def take_below(limit, xs)
       Lean.list_take_while_tr(->(x) { x < limit }, xs)
+    end
+
+    # Lean: `Fixtures.Updates.insertAll` (Fixtures/Updates.lean:57)
+    def insert_all(n)
+      x10 = Leanto::Rt.map_empty()
+      x11 = (0...n).to_a
+      m2 = x11.reduce(x10) { |m, i| Leanto::Rt.map_insert(m, i, i * 7) }
+      x14 = Leanto::Rt.map_empty()
+      s2 = x11.reduce(x14) { |s, i2| Leanto::Rt.map_insert(s, i2.to_s, nil) }
+      Leanto::Rt.map_size(m2) + Leanto::Rt.map_size(s2)
     end
 
     private_constant :Table, :Outer

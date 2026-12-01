@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.Optional;
 import lean.Lean;
 import leanto.rt.Rt;
+import leanto.rt.Unit;
 
 /** Lean module `Fixtures.Updates`. */
 public final class Updates {
@@ -18,7 +19,7 @@ public final class Updates {
   /** Lean: `Fixtures.Updates.Outer` */
   private record Outer(Table inner, Optional<String> last, List<BigInteger> log) {}
 
-  /** Lean: `Fixtures.Updates.claim` (Fixtures/Updates.lean:15) */
+  /** Lean: `Fixtures.Updates.claim` (Fixtures/Updates.lean:17) */
   private static Table claim(Table t, String k) {
     Map<String, BigInteger> x = t.claims();
     if (x.containsKey(k)) {
@@ -29,14 +30,14 @@ public final class Updates {
     }
   }
 
-  /** Lean: `Fixtures.Updates.claimAll` (Fixtures/Updates.lean:20) */
+  /** Lean: `Fixtures.Updates.claimAll` (Fixtures/Updates.lean:22) */
   public static BigInteger claimAll(BigInteger n) {
     Map<String, BigInteger> x10 = Rt.mapEmpty();
     Table t2 = Rt.foldl(Rt.range(n), new Table(x10, List.of(), BigInteger.ZERO), (Table t, BigInteger i) -> claim(t, Rt.natMod(i, n.shiftRight(1).add(BigInteger.ONE)).toString()));
     return BigInteger.valueOf(t2.claims().size()).add(BigInteger.valueOf(t2.owners().size()));
   }
 
-  /** Lean: `Fixtures.Updates.record` (Fixtures/Updates.lean:30) */
+  /** Lean: `Fixtures.Updates.record` (Fixtures/Updates.lean:32) */
   private static Outer record_(Outer o, String k, BigInteger i) {
     Optional<String> x = o.last();
     if (x.isEmpty()) {
@@ -53,20 +54,30 @@ public final class Updates {
     }
   }
 
-  /** Lean: `Fixtures.Updates.recordAll` (Fixtures/Updates.lean:41) */
+  /** Lean: `Fixtures.Updates.recordAll` (Fixtures/Updates.lean:43) */
   public static BigInteger recordAll(BigInteger n) {
     Map<String, BigInteger> x5 = Rt.mapEmpty();
     Outer o2 = Rt.foldl(Rt.range(n), new Outer(new Table(x5, List.of(), BigInteger.ZERO), Optional.empty(), List.of()), (Outer o, BigInteger i) -> record_(o, i.toString(), i));
     return BigInteger.valueOf(o2.inner().claims().size()).add(BigInteger.valueOf(o2.log().size()));
   }
 
-  /** Lean: `Fixtures.Updates.appendAll` (Fixtures/Updates.lean:46) */
+  /** Lean: `Fixtures.Updates.appendAll` (Fixtures/Updates.lean:48) */
   public static BigInteger appendAll(BigInteger n) {
-    return BigInteger.valueOf(Rt.foldl(Rt.range(n), List.of(), (List<BigInteger> acc, BigInteger i) -> Rt.append(acc, Rt.cons(i, List.of()))).size());
+    return BigInteger.valueOf(Rt.foldl(Rt.range(n), Rt.own(List.of()), (List<BigInteger> acc, BigInteger i) -> Rt.pushOwned(acc, i)).size());
   }
 
-  /** Lean: `Fixtures.Updates.takeBelow` (Fixtures/Updates.lean:50) */
+  /** Lean: `Fixtures.Updates.takeBelow` (Fixtures/Updates.lean:52) */
   public static List<BigInteger> takeBelow(BigInteger limit, List<BigInteger> xs) {
     return Lean.List_takeWhileTR((BigInteger x) -> x.compareTo(limit) < 0, xs);
+  }
+
+  /** Lean: `Fixtures.Updates.insertAll` (Fixtures/Updates.lean:57) */
+  public static BigInteger insertAll(BigInteger n) {
+    Map<BigInteger, BigInteger> x10 = Rt.mapEmpty();
+    List<BigInteger> x11 = Rt.range(n);
+    Map<BigInteger, BigInteger> m2 = Rt.foldl(x11, x10, (Map<BigInteger, BigInteger> m, BigInteger i) -> Rt.mapInsert(m, i, i.multiply(BigInteger.valueOf(7))));
+    Map<String, Unit> x14 = Rt.mapEmpty();
+    Map<String, Unit> s2 = Rt.foldl(x11, x14, (Map<String, Unit> s, BigInteger i2) -> Rt.mapInsert(s, i2.toString(), Unit.UNIT));
+    return BigInteger.valueOf(m2.size()).add(BigInteger.valueOf(s2.size()));
   }
 }
