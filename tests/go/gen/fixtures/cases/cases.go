@@ -4,9 +4,11 @@
 package cases
 
 import (
+	"leanto.gen/fixtures/arrayloops"
 	"leanto.gen/fixtures/bounded"
 	"leanto.gen/fixtures/deep"
 	"leanto.gen/fixtures/finite"
+	"leanto.gen/fixtures/genericoption"
 	"leanto.gen/fixtures/nestedoption"
 	"leanto.gen/fixtures/strs"
 	"leanto.gen/fixtures/trees"
@@ -90,22 +92,22 @@ func ResultCodec() rt.Codec[Result] {
 	}
 }
 
-// IsClose is Lean's `Fixtures.Cases.isClose` (Fixtures/Cases.lean:38).
+// IsClose is Lean's `Fixtures.Cases.isClose` (Fixtures/Cases.lean:42).
 func IsClose(a Action) bool {
 	return a == ActionClose
 }
 
-// Differ is Lean's `Fixtures.Cases.differ` (Fixtures/Cases.lean:39).
+// Differ is Lean's `Fixtures.Cases.differ` (Fixtures/Cases.lean:43).
 func Differ(a Action, b Action) bool {
 	return a != b
 }
 
-// Same is Lean's `Fixtures.Cases.same` (Fixtures/Cases.lean:40).
+// Same is Lean's `Fixtures.Cases.same` (Fixtures/Cases.lean:44).
 func Same(a Action, b Action) bool {
 	return a == b
 }
 
-// Action2 is Lean's `Fixtures.Cases.action?` (Fixtures/Cases.lean:42).
+// Action2 is Lean's `Fixtures.Cases.action?` (Fixtures/Cases.lean:46).
 func Action2(s string) rt.Option[Action] {
 	if s == "stop" {
 		return rt.Some(ActionStop)
@@ -125,7 +127,7 @@ func Action2(s string) rt.Option[Action] {
 	return rt.None[Action]()
 }
 
-// JoinPoints is Lean's `Fixtures.Cases.joinPoints` (Fixtures/Cases.lean:53).
+// JoinPoints is Lean's `Fixtures.Cases.joinPoints` (Fixtures/Cases.lean:57).
 func JoinPoints(o rt.Option[rt.Nat], m Mode, x rt.Int, credit rt.Nat) rt.Pair[Result, rt.Nat] {
 	f := func(x2 rt.Unit) rt.Int {
 		return rt.IntOf(0)
@@ -184,7 +186,7 @@ func JoinPoints(o rt.Option[rt.Nat], m Mode, x rt.Int, credit rt.Nat) rt.Pair[Re
 	return jp2(x.Sub(y6).Add(rt.IntOf(1)))
 }
 
-// ShowOpt is Lean's `Fixtures.Cases.showOpt` (Fixtures/Cases.lean:68).
+// ShowOpt is Lean's `Fixtures.Cases.showOpt` (Fixtures/Cases.lean:72).
 func ShowOpt(o rt.Option[string]) string {
 	if o.IsNone() {
 		return "none"
@@ -193,7 +195,7 @@ func ShowOpt(o rt.Option[string]) string {
 	return "some " + val
 }
 
-// Trees is Lean's `Fixtures.Cases.trees` (Fixtures/Cases.lean:73).
+// Trees is Lean's `Fixtures.Cases.trees` (Fixtures/Cases.lean:77).
 func Trees(w string, arg string) string {
 	ns := rt.Map(rt.SplitOn(arg, ","), func(x4 string) rt.Nat {
 		x5 := lean.LeantoImplStringToNat(x4)
@@ -266,7 +268,7 @@ func Trees(w string, arg string) string {
 	return "unknown"
 }
 
-// Deep is Lean's `Fixtures.Cases.deep` (Fixtures/Cases.lean:101).
+// Deep is Lean's `Fixtures.Cases.deep` (Fixtures/Cases.lean:105).
 func Deep(which string, n rt.Nat) string {
 	x6 := rt.Range(n)
 	xs := rt.Map(x6, func(i rt.Nat) rt.Nat {
@@ -305,7 +307,7 @@ func Deep(which string, n rt.Nat) string {
 	return "unknown"
 }
 
-// Run is Lean's `Fixtures.Cases.run` (Fixtures/Cases.lean:119).
+// Run is Lean's `Fixtures.Cases.run` (Fixtures/Cases.lean:123).
 func Run(which string, arg string) string {
 	f := func(n rt.Nat) string {
 		return n.String()
@@ -759,7 +761,37 @@ func Run(which string, arg string) string {
 						y29 = rt.Cons("strs", tail15)
 					}
 				} else {
-					return f3(x316)
+					var y30 []string
+					if head15 == "arrays" {
+						if len(tail15) == 0 {
+							y30 = rt.Cons("arrays", tail15)
+						} else {
+							head20 := tail15[0]
+							tail20 := tail15[1:]
+							if len(tail20) == 0 {
+								return arrayloops.RunArrays(head20, arg)
+							}
+							y30 = rt.Cons("arrays", tail15)
+						}
+					} else {
+						var y31 []string
+						if head15 == "generic" {
+							if len(tail15) == 0 {
+								y31 = rt.Cons("generic", tail15)
+							} else {
+								head21 := tail15[0]
+								tail21 := tail15[1:]
+								if len(tail21) == 0 {
+									return genericoption.RunGeneric(head21, arg)
+								}
+								y31 = rt.Cons("generic", tail15)
+							}
+						} else {
+							return f3(x316)
+						}
+						return f3(y31)
+					}
+					return f3(y30)
 				}
 				return f3(y29)
 			}

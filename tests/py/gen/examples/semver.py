@@ -75,7 +75,7 @@ def _parse_set_map_m_loop(x: tuple[str, ...], x2: tuple[tuple[Comparator, ...], 
                 continue
 
 
-def _parse_set_init_data_list_impl0_list_flat_map_tr_go(a: tuple[tuple[Comparator, ...], ...], a2: tuple[Comparator, ...]) -> tuple[Comparator, ...]:
+def _parse_set_flat_map_tr_go(a: tuple[tuple[Comparator, ...], ...], a2: tuple[Comparator, ...]) -> tuple[Comparator, ...]:
     """Lean: `_private.Init.Data.List.Impl.0.List.flatMapTR.go._at_.Examples.Semver.parseSet.spec_2` (Examples/Semver.lean:166)."""
     i: int = 0
     while True:
@@ -483,7 +483,7 @@ def _parse_set(set_: str) -> tuple[Comparator, ...] | None:
             return None
         else:
             val = x13
-            return _parse_set_init_data_list_impl0_list_flat_map_tr_go(val, ())
+            return _parse_set_flat_map_tr_go(val, ())
 
 
 def range_parse(s: str) -> tuple[tuple[Comparator, ...], ...] | None:

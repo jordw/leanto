@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 use crate::rt::{self, List, Map, Nat};
-use crate::lean::{inst_b_eq_of_decidable_eq, inst_b_eq_option_beq, inst_to_string_string, leanto_impl_string_to_nat_, list_to_string};
+use crate::lean::{inst_b_eq_of_decidable_eq, inst_b_eq_option_beq, inst_to_string_string, leanto_impl_string_to_nat_, list_to_string, option_bind_at_option_nat, option_join};
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Slots {
@@ -83,53 +83,20 @@ pub(crate) fn show_unit(x: Option<()>) -> String {
 
 /// Lean: `Fixtures.NestedOption.nestedOps` (Fixtures/NestedOption.lean:33)
 pub fn nested_ops(o: Option<Option<Nat>>) -> String {
+    let f = Arc::new(move |x: Nat| x * 2);
+    let f5 = Arc::new(move |x7: Nat| x7 + 1);
     let y = o.clone().unwrap_or(Some(Nat::from(99)));
-    let jp3 = |y2: Option<Option<Nat>>| {
-        let jp2 = |y3: Option<Nat>| {
-            let jp = |y4: Option<Option<Nat>>| {
-                let y5 = match o.clone() {
-                    None => None,
-                    Some(val2) => {
-                        match val2.clone() {
-                            None => val2,
-                            Some(val3) => Some(val3 * 2),
-                        }
-                    }
-                };
-                let y6 = o.clone().unwrap_or(None);
-                let y7 = if o.is_none() { String::from("false") } else { String::from("true") };
-                let y8 = if o.is_none() { String::from("true") } else { String::from("false") };
-                String::from("show=") + &show_nested(o.clone()) + " getD=" + &show_opt(y.clone()) + " isSome=" + &y7 + " isNone=" + &y8 + " map=" + &show_nested(y2.clone()) + " mapOut=" + &show_opt(y3.clone()) + " mapIn=" + &show_nested(y4) + " bind=" + &show_opt(y5) + " join=" + &show_opt(y6)
-            };
-            match o.clone() {
-                None => {
-                }
-                Some(val7) => {
-                    if !val7.is_none() {
-                        return jp(o.clone());
-                    }
-                }
-            }
-            jp(None)
-        };
-        let y9 = match o.clone() {
-            None => return jp2(None),
-            Some(val9) => {
-                val9.unwrap_or(Nat::from(0))
-            }
-        };
-        jp2(Some(y9))
-    };
-    let y10 = match o.clone() {
-        None => return jp3(o.clone()),
-        Some(val11) => {
-            match val11.clone() {
-                None => val11,
-                Some(val12) => Some(val12 + 1),
-            }
-        }
-    };
-    jp3(Some(y10))
+    let inc = o.clone().map(|x10| x10.map(f5.as_ref()));
+    let len = o.clone().map(|i2| {
+        i2.unwrap_or(Nat::from(0))
+    });
+    let y2 = o.clone().unwrap_or(None);
+    let wrap = y2.map(|n| Some(n));
+    let b = option_bind_at_option_nat(o.clone(), Arc::new(move |i: Option<Nat>| i.map(f.as_ref())));
+    let j = option_join(o.clone());
+    let y3 = if o.is_some() { String::from("true") } else { String::from("false") };
+    let y4 = if o.is_none() { String::from("true") } else { String::from("false") };
+    String::from("show=") + &show_nested(o) + " getD=" + &show_opt(y) + " isSome=" + &y3 + " isNone=" + &y4 + " map=" + &show_nested(inc) + " mapOut=" + &show_opt(len) + " mapIn=" + &show_nested(wrap) + " bind=" + &show_opt(b) + " join=" + &show_opt(j)
 }
 
 /// Lean: `Fixtures.NestedOption.nestedEq` (Fixtures/NestedOption.lean:43)
@@ -175,14 +142,14 @@ pub fn unit_ops(b: bool, xs: List<()>) -> String {
 pub fn list_ops(xs: List<Option<Nat>>) -> String {
     let f3 = Arc::new(move |x6: Nat| x6 + 1);
     let first_none = xs.find(|x| x.is_none());
-    let first_big = xs.find(|o| {
+    let first_big_ = xs.find(|o| {
         let y = o.unwrap_or(Nat::from(0));
         5 < y
     });
     let fm = xs.clone().filter_map(|o2| {
         if inst_b_eq_option_beq(inst_b_eq_of_decidable_eq(Arc::new(move |a: Nat, b: Nat| a == b)), o2.clone(), Some(Nat::from(0))) { None } else { Some(o2.map(f3.as_ref())) }
     });
-    String::from("head=") + &show_nested(xs.head()) + " last=" + &show_nested(xs.last()) + " findNone=" + &show_nested(first_none) + " findBig=" + &show_nested(first_big) + " filterMap=" + &list_to_string(inst_to_string_string(), fm.map(show_opt)) + " arrayBack=" + &show_nested(xs.clone().last())
+    String::from("head=") + &show_nested(xs.head()) + " last=" + &show_nested(xs.last()) + " findNone=" + &show_nested(first_none) + " findBig=" + &show_nested(first_big_) + " filterMap=" + &list_to_string(inst_to_string_string(), fm.map(show_opt)) + " arrayBack=" + &show_nested(xs.clone().last())
 }
 
 /// Lean: `Fixtures.NestedOption.mapOps` (Fixtures/NestedOption.lean:64)

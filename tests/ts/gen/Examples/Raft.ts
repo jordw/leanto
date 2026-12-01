@@ -90,7 +90,7 @@ function instInhabitedPacket_default(): Packet {
 }
 
 /** Lean: `_private.Init.Data.Range.Basic.0.Std.Legacy.Range.forIn'.loop._at_.Examples.Raft.mergeEntries.spec_0` (Examples/Raft.lean:168) */
-function mergeEntries_InitDataRangeBasic0StdLegacyRangeForInLoop(entries: readonly Entry[], prev: bigint, range: Std_Legacy_Range, b: readonly Entry[], i: bigint): readonly Entry[] {
+function mergeEntries_LegacyRangeForInLoop(entries: readonly Entry[], prev: bigint, range: Std_Legacy_Range, b: readonly Entry[], i: bigint): readonly Entry[] {
   while (true) {
     if (i < range.stop) {
       let a: readonly Entry[];
@@ -116,7 +116,7 @@ function mergeEntries_InitDataRangeBasic0StdLegacyRangeForInLoop(entries: readon
 }
 
 /** Lean: `_private.Init.Data.Range.Basic.0.Std.Legacy.Range.forIn'.loop._at_.Examples.Raft.Cluster.heartbeat.spec_0` (Examples/Raft.lean:303) */
-function Cluster_heartbeat_InitDataRangeBasic0StdLegacyRangeForInLoop(range: Std_Legacy_Range, b: Cluster, i: bigint): Cluster {
+function Cluster_heartbeat_LegacyRangeForInLoop(range: Std_Legacy_Range, b: Cluster, i: bigint): Cluster {
   while (true) {
     if (i < range.stop) {
       [b, i] = [Cluster_apply(b, i, { tag: "heartbeat" }), i + range.step];
@@ -371,7 +371,7 @@ function onVote(n: Node, src: bigint, term: bigint, granted: boolean): readonly 
 
 /** Lean: `Examples.Raft.mergeEntries` (Examples/Raft.lean:168) */
 function mergeEntries(log: readonly Entry[], prev: bigint, entries: readonly Entry[]): readonly Entry[] {
-  return mergeEntries_InitDataRangeBasic0StdLegacyRangeForInLoop(entries, prev, { start: 0n, stop: BigInt(entries.length), step: 1n }, log, 0n);
+  return mergeEntries_LegacyRangeForInLoop(entries, prev, { start: 0n, stop: BigInt(entries.length), step: 1n }, log, 0n);
 }
 
 /** Lean: `Examples.Raft.onAppendEntries` (Examples/Raft.lean:179) */
@@ -648,7 +648,7 @@ export function Cluster_request(c: Cluster, start: bigint): Cluster {
 
 /** Lean: `Examples.Raft.Cluster.heartbeat` (Examples/Raft.lean:303) */
 export function Cluster_heartbeat(c: Cluster): Cluster {
-  return Cluster_heartbeat_InitDataRangeBasic0StdLegacyRangeForInLoop({ start: 0n, stop: BigInt(c.nodes.length), step: 1n }, c, 0n);
+  return Cluster_heartbeat_LegacyRangeForInLoop({ start: 0n, stop: BigInt(c.nodes.length), step: 1n }, c, 0n);
 }
 
 /** Lean: `Examples.Raft.Cluster.tick` (Examples/Raft.lean:309) */

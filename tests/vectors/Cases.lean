@@ -64,6 +64,14 @@ def main : IO Unit := do
     "any", "all", "replace", "slices", "lists", "helpers"]
   let strs := strOps.flatMap (fun op => strArgs.map (s!"strs.{op}", ·)) ++ (trims ++ strArgs).map ("strs.trim", ·) ++
     ["Hello World|Hello|, |1", "A z\t9_~@[|a|-|0", "Éé ÿ\n|Éé|+|3", "MID|MIDDLE||2"].map ("strs.helpers", ·)
-  let cases := (deep ++ parse ++ affixes ++ jps ++ enums ++ n53s ++ i53s ++ leases ++ fins ++ trees ++ nested ++ strs).map fun (w, a) =>
+  -- `for` over an `Array` (`Fixtures.ArrayLoops`)
+  let arrays := ["sum", "firstBig", "sumUntil", "check", "pairs"].flatMap
+      (fun w => ["", "0", "3", "1,2,3", "4,6,9,2", "7,0,3", "2,4,6,0,5", "1,3,8,1"].map (s!"arrays.{w}", ·)) ++
+    ["1,2,3,4,1,3", "5,6,7,0,3", "1,2,0,0", "9,9,2,9"].map ("arrays.sumRange", ·) ++
+    ["", "a", "ab,c,def", "😀,héllo,x"].map ("arrays.stats", ·)
+  -- generic code at an `Option` type (`Fixtures.GenericOption`): `-` is `none`
+  let generic := ["last", "acc", "lookup", "two", "unit", "holder"].flatMap
+    fun w => ["", "-", "3", "3,-", "-,3", "1,-,2", "-,-", "4,5,6"].map (s!"generic.{w}", ·)
+  let cases := (deep ++ parse ++ affixes ++ jps ++ enums ++ n53s ++ i53s ++ leases ++ fins ++ trees ++ nested ++ strs ++ arrays ++ generic).map fun (w, a) =>
     Json.mkObj [("which", .str w), ("arg", .str a), ("result", .str (run w a))]
   IO.println (Json.arr cases.toArray).pretty

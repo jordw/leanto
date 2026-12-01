@@ -341,6 +341,13 @@
   "json":
   "{\"nested\":{\"some\":\"4\"},\"unit\":{\"some\":null},\"values\":[null,{\"some\":null},{\"some\":\"s\"}]}",
   "args": ["4", "t"]},
+ {"kind": "generic.holder", "json": "{\"v\":null,\"all\":[]}", "args": [""]},
+ {"kind": "generic.holder",
+  "json": "{\"v\":{\"some\":null},\"all\":[\"3\",null]}",
+  "args": ["3,-"]},
+ {"kind": "generic.holder",
+  "json": "{\"v\":{\"some\":\"3\"},\"all\":[null,\"3\"]}",
+  "args": ["-,3"]},
  {"kind": "builtin.uints",
   "json": "[\"255\",[\"65535\",[\"4294967295\",\"18446744073709551615\"]]]",
   "args": []},

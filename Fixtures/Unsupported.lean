@@ -34,38 +34,37 @@ error: type depends on a value (dependent types are not supported)
     acc := acc + x
   return acc
 
-/-- Generic code: `some x` with `x : α` is not boxed, whatever `α` is. -/
+/-- Generic code: `some x` with `x : α`. A call at a closed `Option` type
+goes to a copy of `lastOf` at that type (Fixtures/GenericOption.lean). -/
 def lastOf : List α → Option α
   | [] => none
   | [x] => some x
   | _ :: xs => lastOf xs
 
+/-- Generic code calling generic code at an `Option` of its own type
+parameter: there is no closed type to make a copy at. -/
+def lastOfOpts (xs : List (Option α)) : Option (Option α) := lastOf xs
+
 /--
-error: calling `Fixtures.Unsupported.lastOf` with type argument `Option Nat` is not supported yet: generic code does not box an `Option` of its type parameter, so `some none` and `none` would be the same value
-  in `Fixtures.Unsupported.nested`
+error: calling `Fixtures.Unsupported.lastOf` with type argument `Option α` is not supported yet: an `Option` of a type parameter, which generic code does not box, so `some none` and `none` would be the same value
+  in `Fixtures.Unsupported.lastOfOpts`, needed by `Fixtures.Unsupported.nested`
 -/
 #guard_msgs in
-/-- Generic code instantiated with an `Option` would collapse `some none`
-to `none` in TypeScript, Ruby and Python. -/
 @[leanto] def nested (xs : List (Option Nat)) : Nat :=
-  match lastOf xs with
+  match lastOfOpts xs with
   | some (some n) => n
   | _ => 0
-
-/-- A field `Option α`, in generic code over `Holder`. -/
-structure Holder (α : Type) where
-  v : Option α
 
 /--
-error: `Fixtures.Unsupported.Holder` with type argument `Option Nat` is not supported yet: a field of `Fixtures.Unsupported.Holder` wraps that type parameter in `Option`, which generic code does not box, so `some none` and `none` would be the same value
-  in `Fixtures.Unsupported.holder`
+error: `for` over a `Subarray` (`arr[a:b]`) is not supported yet: loop over `arr.extract a b` instead
+  in `Fixtures.Unsupported.sumSlice`
 -/
 #guard_msgs in
-/-- `Holder (Option Nat)` would nest the field's `Option`. -/
-@[leanto] def holder (h : Holder (Option Nat)) : Nat :=
-  match h.v with
-  | some (some n) => n
-  | _ => 0
+@[leanto] def sumSlice (xs : Array Nat) (a b : Nat) : Nat := Id.run do
+  let mut acc := 0
+  for x in xs[a:b] do
+    acc := acc + x
+  return acc
 
 /--
 error: `Std.HashMap.toList` is not supported: its result depends on the order of the map's entries, which comes from Lean's hash table layout. Iterate over a list of the keys instead (e.g. `peers.map (m.getD · d)`), or only use the list in ways that ignore its order (`HashSet.ofList (m.keys.map f)`, `length`, `any`, `all`, `contains`)
@@ -113,16 +112,17 @@ error: `Std.HashMap.toList` is not supported: its result depends on the order of
 @[leanto] def viaHelperAgain (m : Std.HashMap Nat Nat) : Nat := (entriesOf m).length + 1
 
 /--
-warning: calling `Fixtures.Unsupported.lastOf` with type argument `Option String` is not supported yet: generic code does not box an `Option` of its type parameter, so `some none` and `none` would be the same value
-  in `Fixtures.Unsupported.nestedWarn`
+warning: `for` over a `Subarray` (`arr[a:b]`) is not supported yet: loop over `arr.extract a b` instead
+  in `Fixtures.Unsupported.sliceWarn`
 -/
 #guard_msgs in
 set_option leanto.check.warn true in
 /-- `leanto.check.warn`: report warnings instead of errors. -/
-@[leanto] def nestedWarn (xs : List (Option String)) : Nat :=
-  match lastOf xs with
-  | some (some s) => s.length
-  | _ => 0
+@[leanto] def sliceWarn (xs : Array String) : Nat := Id.run do
+  let mut n := 0
+  for x in xs[1:] do
+    n := n + x.length
+  return n
 
 /-- Field and constructor names that would collide in generated code. -/
 structure Primes where

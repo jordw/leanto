@@ -65,7 +65,10 @@ partial def declIdent (mod n : Name) : String :=
   let cs := n.components
   match cs.findIdx? (· == `_at_) with
   | some i =>
-    let f := (cs.take i).drop 1 |>.map fun c => String.ofList (c.toString.toList.filter Char.isAlphanum)
+    -- without a private prefix (`_private.Init.Data.Array.Basic.0.Array.forIn'Unsafe.loop`)
+    let fn := (cs.take i).foldl (· ++ ·) .anonymous
+    let fn := (Lean.privateToUserName? fn).getD fn
+    let f := fn.components.drop 1 |>.map fun c => String.ofList (c.toString.toList.filter Char.isAlphanum)
     let f := match f with
       | [] => "spec"
       | c :: rest => c ++ String.join (rest.map String.capitalize)
@@ -77,7 +80,8 @@ partial def declIdent (mod n : Name) : String :=
   let rel := match (modPrefixes mod).find? (fun p => p.isPrefixOf n && n != p) with
     | some p => n.replacePrefix p .anonymous
     | none => n
-  let parts := rel.components.map fun c => sanitize c.toString
+  -- a copy at nullable type arguments, `f._boxed.OptionNat` → `f_at_OptionNat`
+  let parts := rel.components.map fun c => if c == `_boxed then "at" else sanitize c.toString
   let s := "_".intercalate parts
   if Leanto.IR.reserved.contains s then s ++ "_" else s
 

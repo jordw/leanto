@@ -616,8 +616,8 @@ pub fn value_keys(ps: List<(Int, Nat)>, qs: List<(String, Nat)>) -> (List<bool>,
         let snd = x.1;
         Pt { x: fst, y: snd }
     }));
-    let pairs = Map::new().set_insert_many(qs.clone());
-    let pairs2 = pairs.clone().erase(&(String::from("a"), Nat::from(1)));
+    let pairs_ = Map::new().set_insert_many(qs.clone());
+    let pairs2 = pairs_.clone().erase(&(String::from("a"), Nat::from(1)));
     let x22: Map<(String, Nat), Nat> = Map::new();
     let m2 = qs.clone().fold(x22, |m, q| m.insert(q.clone(), &q.1 + 1));
     let m3 = m2.erase(&(String::from("b"), Nat::from(2)));
@@ -639,10 +639,10 @@ pub fn value_keys(ps: List<(Int, Nat)>, qs: List<(String, Nat)>) -> (List<bool>,
         (
             pts.size(),
             (
-                pairs.clone().union(&pairs2).size(),
+                pairs_.clone().union(&pairs2).size(),
                 (
                     qs.clone().map(|x26| m3.get_d(&x26, Nat::from(0))).append(List::cons(suits2.get_d(&x32, Nat::from(0)), List::cons(suits2.get_d(&x34, Nat::from(0)), List::new()))),
-                    (pairs2 == pairs, pts.clone().set_filter(|x46| 0 < x46.x).size()),
+                    (pairs2 == pairs_, pts.clone().set_filter(|x46| 0 < x46.x).size()),
                 ),
             ),
         ),

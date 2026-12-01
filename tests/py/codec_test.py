@@ -23,6 +23,7 @@ from gen.examples import semver as S
 from gen.fixtures import bounded as B
 from gen.fixtures import classes as K
 from gen.fixtures import lib as L
+from gen.fixtures import generic_option as GO
 from gen.fixtures import nested_option as N
 from gen.fixtures import regress as G
 from gen.fixtures import semantics as M
@@ -90,6 +91,7 @@ KINDS: dict[str, Callable[[list[str]], Case[Any]] | None] = {
                                          (None, rt.Some(None), rt.Some(0))),
     "builtin.optionMap": lambda _: c(rt.map_codec(rt.string_codec, rt.option_codec(rt.nat_codec)), {"a": None, "b": 2}),
     "nested.slots": lambda a: c(N.slots_codec, N.mk_slots(N.parse_nested(a[0]), a[1] == "t")),
+    "generic.holder": lambda a: c(GO.holder_at_option_nat_codec, GO.mk_holder(GO.parse_opts(a[0]))),
     "trees.full": lambda a: c(T.tree_codec, T.tree_full(int(a[0]), int(a[1]), "n")),
     "trees.path": lambda a: c(T.tree_codec, T.tree_path(int(a[0]))),
     "trees.value": lambda a: c(T.value_codec, T.value_sample(int(a[0]))),
@@ -105,7 +107,7 @@ KINDS: dict[str, Callable[[list[str]], Case[Any]] | None] = {
 
 
 def test_codecs_agree_with_leans_encoding_on_every_vector() -> None:
-    assert len(VECTORS) == 101
+    assert len(VECTORS) == 104
     seen: set[str] = set()
     for v in VECTORS:
         kind: str = v["kind"]

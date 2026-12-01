@@ -109,22 +109,22 @@ public final class Cases {
     }
   }
 
-  /** Lean: `Fixtures.Cases.isClose` (Fixtures/Cases.lean:38) */
+  /** Lean: `Fixtures.Cases.isClose` (Fixtures/Cases.lean:42) */
   public static boolean isClose(Action a) {
     return a == Action.close;
   }
 
-  /** Lean: `Fixtures.Cases.differ` (Fixtures/Cases.lean:39) */
+  /** Lean: `Fixtures.Cases.differ` (Fixtures/Cases.lean:43) */
   public static boolean differ(Action a, Action b) {
     return a != b;
   }
 
-  /** Lean: `Fixtures.Cases.same` (Fixtures/Cases.lean:40) */
+  /** Lean: `Fixtures.Cases.same` (Fixtures/Cases.lean:44) */
   public static boolean same(Action a, Action b) {
     return a == b;
   }
 
-  /** Lean: `Fixtures.Cases.action?` (Fixtures/Cases.lean:42) */
+  /** Lean: `Fixtures.Cases.action?` (Fixtures/Cases.lean:46) */
   public static Optional<Action> action_(String s) {
     if (s.equals("stop")) {
       return Optional.of(Action.stop);
@@ -141,7 +141,7 @@ public final class Cases {
     }
   }
 
-  /** Lean: `Fixtures.Cases.joinPoints` (Fixtures/Cases.lean:53) */
+  /** Lean: `Fixtures.Cases.joinPoints` (Fixtures/Cases.lean:57) */
   public static Pair<Result, BigInteger> joinPoints(Optional<BigInteger> o, Mode m, BigInteger x, BigInteger credit) {
     Function<Unit, BigInteger> f = (Unit x2) -> BigInteger.ZERO;
     BigInteger y;
@@ -203,7 +203,7 @@ public final class Cases {
     return jp2.apply(x.subtract(y6).add(BigInteger.ONE));
   }
 
-  /** Lean: `Fixtures.Cases.showOpt` (Fixtures/Cases.lean:68) */
+  /** Lean: `Fixtures.Cases.showOpt` (Fixtures/Cases.lean:72) */
   public static String showOpt(Optional<String> o) {
     if (o.isEmpty()) {
       return "none";
@@ -213,7 +213,7 @@ public final class Cases {
     }
   }
 
-  /** Lean: `Fixtures.Cases.trees` (Fixtures/Cases.lean:73) */
+  /** Lean: `Fixtures.Cases.trees` (Fixtures/Cases.lean:77) */
   public static String trees(String w, String arg) {
     List<BigInteger> ns = Rt.map(Rt.splitOn(arg, ","), (String x4) -> {
       Optional<BigInteger> x5 = Lean.Leanto_Impl_stringToNat_(x4);
@@ -280,7 +280,7 @@ public final class Cases {
     }
   }
 
-  /** Lean: `Fixtures.Cases.deep` (Fixtures/Cases.lean:101) */
+  /** Lean: `Fixtures.Cases.deep` (Fixtures/Cases.lean:105) */
   public static String deep(String which, BigInteger n) {
     List<BigInteger> x6 = Rt.range(n);
     List<BigInteger> xs = Rt.map(x6, (BigInteger i) -> Rt.natMod(i.multiply(BigInteger.valueOf(7919)), BigInteger.valueOf(1000)));
@@ -308,7 +308,7 @@ public final class Cases {
     }
   }
 
-  /** Lean: `Fixtures.Cases.run` (Fixtures/Cases.lean:119) */
+  /** Lean: `Fixtures.Cases.run` (Fixtures/Cases.lean:123) */
   public static String run(String which, String arg) {
     Function<BigInteger, String> f = (BigInteger n) -> n.toString();
     Function<Unit, BigInteger> f2 = (Unit x2) -> BigInteger.ZERO;
@@ -770,7 +770,39 @@ public final class Cases {
                 }
               }
             } else {
-              return f3.apply(x316);
+              List<String> y30;
+              if (head15.equals("arrays")) {
+                if (tail15.isEmpty()) {
+                  y30 = Rt.cons("arrays", tail15);
+                } else {
+                  String head20 = tail15.getFirst();
+                  List<String> tail20 = tail15.subList(1, tail15.size());
+                  if (tail20.isEmpty()) {
+                    return ArrayLoops.runArrays(head20, arg);
+                  } else {
+                    y30 = Rt.cons("arrays", tail15);
+                  }
+                }
+              } else {
+                List<String> y31;
+                if (head15.equals("generic")) {
+                  if (tail15.isEmpty()) {
+                    y31 = Rt.cons("generic", tail15);
+                  } else {
+                    String head21 = tail15.getFirst();
+                    List<String> tail21 = tail15.subList(1, tail15.size());
+                    if (tail21.isEmpty()) {
+                      return GenericOption.runGeneric(head21, arg);
+                    } else {
+                      y31 = Rt.cons("generic", tail15);
+                    }
+                  }
+                } else {
+                  return f3.apply(x316);
+                }
+                return f3.apply(y31);
+              }
+              return f3.apply(y30);
             }
             return f3.apply(y29);
           }

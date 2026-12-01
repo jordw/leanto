@@ -6,9 +6,11 @@ from dataclasses import dataclass
 from typing import Literal
 
 from .. import leanto_rt as rt
+from ..fixtures.array_loops import run_arrays
 from ..fixtures.bounded import Lease, i53_ops, lease_ends_at, lease_live, n53_ops, total_ms
 from ..fixtures.deep import add_digits, alternate, describe, double_all, evens, isort, join_with, max_list, sum_list, triangle
 from ..fixtures.finite import assoc_test, at_, fin_add, fin_ops, sum_fin, vec, vec_map, vec_ops
+from ..fixtures.generic_option import run_generic
 from ..fixtures.nested_option import run_nested
 from ..fixtures.strs import run_strs
 from ..fixtures.trees import chain_down, chain_sum, even_count, even_of_nat, expr_chain, expr_eval, expr_render, tree_depth, tree_full, tree_labels, tree_map_labels, tree_path, tree_render, tree_size, value_get_, value_render, value_sample, value_sum
@@ -32,22 +34,22 @@ class Result:
 
 
 def is_close(a: Action) -> bool:
-    """Lean: `Fixtures.Cases.isClose` (Fixtures/Cases.lean:38)."""
+    """Lean: `Fixtures.Cases.isClose` (Fixtures/Cases.lean:42)."""
     return a == "close"
 
 
 def differ(a: Action, b: Action) -> bool:
-    """Lean: `Fixtures.Cases.differ` (Fixtures/Cases.lean:39)."""
+    """Lean: `Fixtures.Cases.differ` (Fixtures/Cases.lean:43)."""
     return a != b
 
 
 def same(a: Action, b: Action) -> bool:
-    """Lean: `Fixtures.Cases.same` (Fixtures/Cases.lean:40)."""
+    """Lean: `Fixtures.Cases.same` (Fixtures/Cases.lean:44)."""
     return a == b
 
 
 def action_(s: str) -> Action | None:
-    """Lean: `Fixtures.Cases.action?` (Fixtures/Cases.lean:42)."""
+    """Lean: `Fixtures.Cases.action?` (Fixtures/Cases.lean:46)."""
     if s == "stop":
         return "stop"
     elif s == "wake":
@@ -63,7 +65,7 @@ def action_(s: str) -> Action | None:
 
 
 def join_points(o: int | None, m: Mode, x: int, credit: int) -> tuple[Result, int]:
-    """Lean: `Fixtures.Cases.joinPoints` (Fixtures/Cases.lean:53)."""
+    """Lean: `Fixtures.Cases.joinPoints` (Fixtures/Cases.lean:57)."""
     def f(x2: None) -> int:
         return 0
     y: int
@@ -111,7 +113,7 @@ def join_points(o: int | None, m: Mode, x: int, credit: int) -> tuple[Result, in
 
 
 def show_opt(o: str | None) -> str:
-    """Lean: `Fixtures.Cases.showOpt` (Fixtures/Cases.lean:68)."""
+    """Lean: `Fixtures.Cases.showOpt` (Fixtures/Cases.lean:72)."""
     if o is None:
         return "none"
     else:
@@ -120,7 +122,7 @@ def show_opt(o: str | None) -> str:
 
 
 def trees(w: str, arg: str) -> str:
-    """Lean: `Fixtures.Cases.trees` (Fixtures/Cases.lean:73)."""
+    """Lean: `Fixtures.Cases.trees` (Fixtures/Cases.lean:77)."""
     def _f(x4: str) -> int:
         x5 = leanto_impl_string_to_nat_(x4)
         if x5 is None:
@@ -181,7 +183,7 @@ def trees(w: str, arg: str) -> str:
 
 
 def deep(which: str, n: int) -> str:
-    """Lean: `Fixtures.Cases.deep` (Fixtures/Cases.lean:101)."""
+    """Lean: `Fixtures.Cases.deep` (Fixtures/Cases.lean:105)."""
     x6 = tuple(range(n))
     xs = tuple(rt.nat_mod(i * 7919, 1000) for i in x6)
     if which == "sumList":
@@ -208,7 +210,7 @@ def deep(which: str, n: int) -> str:
 
 
 def run(which: str, arg: str) -> str:
-    """Lean: `Fixtures.Cases.run` (Fixtures/Cases.lean:119)."""
+    """Lean: `Fixtures.Cases.run` (Fixtures/Cases.lean:123)."""
     def f(n: int) -> str:
         return str(n)
     def f2(x2: None) -> int:
@@ -604,7 +606,33 @@ def run(which: str, arg: str) -> str:
                             else:
                                 y29 = rt.list_cons("strs", tail15)
                     else:
-                        return f3(x316)
+                        y30: tuple[str, ...]
+                        if head15 == "arrays":
+                            if len(tail15) == 0:
+                                y30 = rt.list_cons("arrays", tail15)
+                            else:
+                                head20 = tail15[0]
+                                tail20 = tail15[1:]
+                                if len(tail20) == 0:
+                                    return run_arrays(head20, arg)
+                                else:
+                                    y30 = rt.list_cons("arrays", tail15)
+                        else:
+                            y31: tuple[str, ...]
+                            if head15 == "generic":
+                                if len(tail15) == 0:
+                                    y31 = rt.list_cons("generic", tail15)
+                                else:
+                                    head21 = tail15[0]
+                                    tail21 = tail15[1:]
+                                    if len(tail21) == 0:
+                                        return run_generic(head21, arg)
+                                    else:
+                                        y31 = rt.list_cons("generic", tail15)
+                            else:
+                                return f3(x316)
+                            return f3(y31)
+                        return f3(y30)
                     return f3(y29)
                 return f3(y28)
             return f3(y27)

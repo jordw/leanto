@@ -6,12 +6,14 @@ examples/Paxos.java
 examples/Raft.java
 examples/Semver.java
 examples/Validators.java
+fixtures/ArrayLoops.java
 fixtures/Bounded.java
 fixtures/Cases.java
 fixtures/Classes.java
 fixtures/Collections.java
 fixtures/Deep.java
 fixtures/Finite.java
+fixtures/GenericOption.java
 fixtures/Lib.java
 fixtures/NestedOption.java
 fixtures/Numbers.java

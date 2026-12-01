@@ -203,7 +203,7 @@ public final class Semver {
   }
 
   /** Lean: `_private.Init.Data.List.Impl.0.List.flatMapTR.go._at_.Examples.Semver.parseSet.spec_2` (Examples/Semver.lean:166) */
-  private static List<Comparator> parseSet_InitDataListImpl0ListFlatMapTRGo(List<List<Comparator>> a, List<Comparator> a2) {
+  private static List<Comparator> parseSet_flatMapTRGo(List<List<Comparator>> a, List<Comparator> a2) {
     int i = 0;
     while (true) {
       if (i >= a.size()) {
@@ -682,7 +682,7 @@ public final class Semver {
         return Optional.empty();
       } else {
         List<List<Comparator>> val = x13.get();
-        return Optional.of(parseSet_InitDataListImpl0ListFlatMapTRGo(val, List.of()));
+        return Optional.of(parseSet_flatMapTRGo(val, List.of()));
       }
     }
   }

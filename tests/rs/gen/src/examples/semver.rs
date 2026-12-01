@@ -239,7 +239,7 @@ pub(crate) fn parse_set_map_m_loop(x: List<String>, mut x2: List<List<Comparator
 }
 
 /// Lean: `_private.Init.Data.List.Impl.0.List.flatMapTR.go._at_.Examples.Semver.parseSet.spec_2` (Examples/Semver.lean:166)
-pub(crate) fn parse_set_init_data_list_impl0_list_flat_map_tr_go(a: List<List<Comparator>>, mut a2: List<Comparator>) -> List<Comparator> {
+pub(crate) fn parse_set_flat_map_tr_go(a: List<List<Comparator>>, mut a2: List<Comparator>) -> List<Comparator> {
     let mut i = 0;
     loop {
         if i >= a.len() {
@@ -558,7 +558,7 @@ pub(crate) fn parse_set(set: String) -> Option<List<Comparator>> {
     if words.is_empty() { None } else {
         let x13 = parse_set_map_m_loop(words, List::new());
         let val = x13?;
-        Some(parse_set_init_data_list_impl0_list_flat_map_tr_go(val, List::new()))
+        Some(parse_set_flat_map_tr_go(val, List::new()))
     }
 }
 

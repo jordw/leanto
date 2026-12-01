@@ -485,8 +485,8 @@ func instInhabitedPacketDefault() Packet {
 	return Packet{Src: rt.NatOf(0), Dst: rt.NatOf(0), Msg: instInhabitedMsgDefault()}
 }
 
-// mergeEntriesInitDataRangeBasic0StdLegacyRangeForInLoop is Lean's `_private.Init.Data.Range.Basic.0.Std.Legacy.Range.forIn'.loop._at_.Examples.Raft.mergeEntries.spec_0` (Examples/Raft.lean:168).
-func mergeEntriesInitDataRangeBasic0StdLegacyRangeForInLoop(entries []Entry, prev rt.Nat, range_ lean.StdLegacyRange, b []Entry, i rt.Nat) []Entry {
+// mergeEntriesLegacyRangeForInLoop is Lean's `_private.Init.Data.Range.Basic.0.Std.Legacy.Range.forIn'.loop._at_.Examples.Raft.mergeEntries.spec_0` (Examples/Raft.lean:168).
+func mergeEntriesLegacyRangeForInLoop(entries []Entry, prev rt.Nat, range_ lean.StdLegacyRange, b []Entry, i rt.Nat) []Entry {
 	for {
 		if i.Lt(range_.Stop) {
 			var a []Entry
@@ -510,8 +510,8 @@ func mergeEntriesInitDataRangeBasic0StdLegacyRangeForInLoop(entries []Entry, pre
 	}
 }
 
-// clusterHeartbeatInitDataRangeBasic0StdLegacyRangeForInLoop is Lean's `_private.Init.Data.Range.Basic.0.Std.Legacy.Range.forIn'.loop._at_.Examples.Raft.Cluster.heartbeat.spec_0` (Examples/Raft.lean:303).
-func clusterHeartbeatInitDataRangeBasic0StdLegacyRangeForInLoop(range_ lean.StdLegacyRange, b Cluster, i rt.Nat) Cluster {
+// clusterHeartbeatLegacyRangeForInLoop is Lean's `_private.Init.Data.Range.Basic.0.Std.Legacy.Range.forIn'.loop._at_.Examples.Raft.Cluster.heartbeat.spec_0` (Examples/Raft.lean:303).
+func clusterHeartbeatLegacyRangeForInLoop(range_ lean.StdLegacyRange, b Cluster, i rt.Nat) Cluster {
 	for {
 		if i.Lt(range_.Stop) {
 			b, i = ClusterApply(b, i, EventHeartbeat{}), i.Add(range_.Step)
@@ -794,7 +794,7 @@ func onVote(n Node, src rt.Nat, term rt.Nat, granted bool) rt.Pair[Node, []Packe
 
 // mergeEntries is Lean's `Examples.Raft.mergeEntries` (Examples/Raft.lean:168).
 func mergeEntries(log []Entry, prev rt.Nat, entries []Entry) []Entry {
-	return mergeEntriesInitDataRangeBasic0StdLegacyRangeForInLoop(entries, prev, lean.StdLegacyRange{Start: rt.NatOf(0), Stop: rt.Len(entries), Step: rt.NatOf(1)}, log, rt.NatOf(0))
+	return mergeEntriesLegacyRangeForInLoop(entries, prev, lean.StdLegacyRange{Start: rt.NatOf(0), Stop: rt.Len(entries), Step: rt.NatOf(1)}, log, rt.NatOf(0))
 }
 
 // onAppendEntries is Lean's `Examples.Raft.onAppendEntries` (Examples/Raft.lean:179).
@@ -1095,7 +1095,7 @@ func ClusterRequest(c Cluster, start rt.Nat) Cluster {
 
 // ClusterHeartbeat is Lean's `Examples.Raft.Cluster.heartbeat` (Examples/Raft.lean:303).
 func ClusterHeartbeat(c Cluster) Cluster {
-	return clusterHeartbeatInitDataRangeBasic0StdLegacyRangeForInLoop(lean.StdLegacyRange{Start: rt.NatOf(0), Stop: rt.Len(c.Nodes), Step: rt.NatOf(1)}, c, rt.NatOf(0))
+	return clusterHeartbeatLegacyRangeForInLoop(lean.StdLegacyRange{Start: rt.NatOf(0), Stop: rt.Len(c.Nodes), Step: rt.NatOf(1)}, c, rt.NatOf(0))
 }
 
 // ClusterTick is Lean's `Examples.Raft.Cluster.tick` (Examples/Raft.lean:309).

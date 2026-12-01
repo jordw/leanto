@@ -60,77 +60,43 @@ module Fixtures
 
     # Lean: `Fixtures.NestedOption.nestedOps` (Fixtures/NestedOption.lean:33)
     def nested_ops(o)
+      f = ->(x) { x * 2 }
+      f5 = ->(x7) { x7 + 1 }
       if o.nil?
         y = 99
       else
-        val = o.value
-        y = val
+        val2 = o.value
+        y = val2
       end
-      jp3 = ->(y2) {
-        jp2 = ->(y3) {
-          jp = ->(y4) {
-            if o.nil?
-              y5 = nil
-            else
-              val2 = o.value
-              if val2.nil?
-                y5 = val2
-              else
-                val3 = val2
-                y5 = val3 * 2
-              end
-            end
-            if o.nil?
-              y6 = nil
-            else
-              val4 = o.value
-              y6 = val4
-            end
-            if o.nil?
-              y7 = "false"
-            else
-              y7 = "true"
-            end
-            if o.nil?
-              y8 = "true"
-            else
-              y8 = "false"
-            end
-            "show=" + show_nested(o) + " getD=" + show_opt(y) + " isSome=" + y7 + " isNone=" + y8 + " map=" + show_nested(y2) + " mapOut=" + show_opt(y3) + " mapIn=" + show_nested(y4) + " bind=" + show_opt(y5) + " join=" + show_opt(y6)
-          }
-          unless o.nil?
-            val7 = o.value
-            unless val7.nil?
-              return jp.(o)
-            end
-          end
-          jp.(nil)
-        }
-        if o.nil?
-          return jp2.(nil)
+      inc = Leanto::Rt.option_map_boxed_both(->(x10) { Leanto::Rt.option_map(f5, x10) }, o)
+      len = Leanto::Rt.option_map_boxed_in(->(i2) {
+        if i2.nil?
+          0
         else
-          val9 = o.value
-          if val9.nil?
-            y9 = 0
-          else
-            val10 = val9
-            y9 = val10
-          end
+          val = i2
+          val
         end
-        jp2.(y9)
-      }
+      }, o)
       if o.nil?
-        return jp3.(o)
+        y2 = nil
       else
-        val11 = o.value
-        if val11.nil?
-          y10 = val11
-        else
-          val12 = val11
-          y10 = val12 + 1
-        end
+        val3 = o.value
+        y2 = val3
       end
-      jp3.(Leanto::Rt::Some.new(y10))
+      wrap = Leanto::Rt.option_map_boxed_out(->(n) { n }, y2)
+      b = Lean.option_bind_at_option_nat(o, ->(i) { Leanto::Rt.option_map(f, i) })
+      j = Lean.option_join(o)
+      if !o.nil?
+        y3 = "true"
+      else
+        y3 = "false"
+      end
+      if o.nil?
+        y4 = "true"
+      else
+        y4 = "false"
+      end
+      "show=" + show_nested(o) + " getD=" + show_opt(y) + " isSome=" + y3 + " isNone=" + y4 + " map=" + show_nested(inc) + " mapOut=" + show_opt(len) + " mapIn=" + show_nested(wrap) + " bind=" + show_opt(b) + " join=" + show_opt(j)
     end
 
     # Lean: `Fixtures.NestedOption.nestedEq` (Fixtures/NestedOption.lean:43)

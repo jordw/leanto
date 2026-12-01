@@ -18,8 +18,25 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 
 ## [Unreleased]
 
+### Added
+
+- `for` loops over an `Array` (with `break`, `continue`, early `return` and
+  `throw`, nested): Lean compiles them to a loop over a `USize` index,
+  which leanto reads as a `Nat`. `for x in arr[a:b]` (a `Subarray`) is
+  still rejected, with an error that suggests `arr.extract a b`.
+- Generic code used at an `Option` type in TypeScript, Ruby and Python:
+  calling your own generic function with an `Option` or `Unit` type
+  argument (`lastOf` on a `List (Option Nat)`), and structures with a field
+  `Option α` at `α := Option Nat`. leanto generates a copy of the function
+  or type at that type (`lastOf_at_OptionNat`, `Holder_at_OptionNat`), in
+  which `some none` is boxed like any nested `Option`. Generic code at an
+  `Option` of its own type parameter is still rejected.
+
 ### Changed
 
+- The private helper Lean's compiler specialises for a loop over a library
+  type is named without its module path (`mergeEntries_LegacyRangeForInLoop`
+  instead of `mergeEntries_InitDataRangeBasic0StdLegacyRangeForInLoop`).
 - Fewer of Lean's library functions in the generated `Lean` module. A
   library function whose body is a single expression (`Char.isDigit`, `bne`,
   `Nat.cast`, most of the string slicing helpers) is now

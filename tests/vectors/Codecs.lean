@@ -7,6 +7,7 @@ import Examples.Semver
 import Fixtures.Classes
 import Fixtures.Lib
 import Fixtures.NestedOption
+import Fixtures.GenericOption
 import Fixtures.Regress
 import Fixtures.Semantics
 import Fixtures.Spike
@@ -43,6 +44,7 @@ deriving instance EncodeJson for Fixtures.Trees.Value
 deriving instance EncodeJson for Fixtures.Trees.Expr, Fixtures.Trees.Stmt
 deriving instance EncodeJson for Fixtures.Spike.Pair, Fixtures.Spike.Shape, Fixtures.Spike.PosNat
 deriving instance EncodeJson for Fixtures.NestedOption.Slots
+deriving instance EncodeJson for Fixtures.GenericOption.Holder
 
 def case [EncodeJson α] (kind : String) (args : List String) (v : α) : Json :=
   Json.mkObj [("kind", .str kind), ("args", .arr (args.map Json.str).toArray), ("json", .str (encodeJson v))]
@@ -124,6 +126,10 @@ def fixed : List Json :=
   case "nested.slots" ["x", "t"] (Fixtures.NestedOption.mkSlots none true),
   case "nested.slots" ["-", "f"] (Fixtures.NestedOption.mkSlots (some none) false),
   case "nested.slots" ["4", "t"] (Fixtures.NestedOption.mkSlots (some (some 4)) true),
+  -- a generic structure at an `Option` type: a copy of it, `v` boxed
+  case "generic.holder" [""] (Fixtures.GenericOption.mkHolder (Fixtures.GenericOption.parseOpts "")),
+  case "generic.holder" ["3,-"] (Fixtures.GenericOption.mkHolder (Fixtures.GenericOption.parseOpts "3,-")),
+  case "generic.holder" ["-,3"] (Fixtures.GenericOption.mkHolder (Fixtures.GenericOption.parseOpts "-,3")),
   case "builtin.uints" [] ((255 : UInt8), (65535 : UInt16), (4294967295 : UInt32), (18446744073709551615 : UInt64)),
   case "builtin.ints" [] ([0, -1, 1, -18446744073709551617] : List Int),
   case "builtin.map" [] (Std.HashMap.ofList [(("b", 2), true), (("a", 10), false), (("a", 9), true)] : Std.HashMap (String × Nat) Bool),

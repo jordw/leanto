@@ -460,7 +460,7 @@ public final class Raft {
   }
 
   /** Lean: `_private.Init.Data.Range.Basic.0.Std.Legacy.Range.forIn'.loop._at_.Examples.Raft.mergeEntries.spec_0` (Examples/Raft.lean:168) */
-  private static List<Entry> mergeEntries_InitDataRangeBasic0StdLegacyRangeForInLoop(List<Entry> entries, BigInteger prev, Lean.Std_Legacy_Range range, List<Entry> b, BigInteger i) {
+  private static List<Entry> mergeEntries_LegacyRangeForInLoop(List<Entry> entries, BigInteger prev, Lean.Std_Legacy_Range range, List<Entry> b, BigInteger i) {
     while (true) {
       if (i.compareTo(range.stop()) < 0) {
         List<Entry> a;
@@ -487,7 +487,7 @@ public final class Raft {
   }
 
   /** Lean: `_private.Init.Data.Range.Basic.0.Std.Legacy.Range.forIn'.loop._at_.Examples.Raft.Cluster.heartbeat.spec_0` (Examples/Raft.lean:303) */
-  private static Cluster Cluster_heartbeat_InitDataRangeBasic0StdLegacyRangeForInLoop(Lean.Std_Legacy_Range range, Cluster b, BigInteger i) {
+  private static Cluster Cluster_heartbeat_LegacyRangeForInLoop(Lean.Std_Legacy_Range range, Cluster b, BigInteger i) {
     while (true) {
       if (i.compareTo(range.stop()) < 0) {
         b = Cluster_apply(b, i, new Event.Heartbeat());
@@ -739,7 +739,7 @@ public final class Raft {
 
   /** Lean: `Examples.Raft.mergeEntries` (Examples/Raft.lean:168) */
   private static List<Entry> mergeEntries(List<Entry> log, BigInteger prev, List<Entry> entries) {
-    return mergeEntries_InitDataRangeBasic0StdLegacyRangeForInLoop(entries, prev, new Lean.Std_Legacy_Range(BigInteger.ZERO, BigInteger.valueOf(entries.size()), BigInteger.ONE), log, BigInteger.ZERO);
+    return mergeEntries_LegacyRangeForInLoop(entries, prev, new Lean.Std_Legacy_Range(BigInteger.ZERO, BigInteger.valueOf(entries.size()), BigInteger.ONE), log, BigInteger.ZERO);
   }
 
   /** Lean: `Examples.Raft.onAppendEntries` (Examples/Raft.lean:179) */
@@ -1001,7 +1001,7 @@ public final class Raft {
 
   /** Lean: `Examples.Raft.Cluster.heartbeat` (Examples/Raft.lean:303) */
   public static Cluster Cluster_heartbeat(Cluster c) {
-    return Cluster_heartbeat_InitDataRangeBasic0StdLegacyRangeForInLoop(new Lean.Std_Legacy_Range(BigInteger.ZERO, BigInteger.valueOf(c.nodes().size()), BigInteger.ONE), c, BigInteger.ZERO);
+    return Cluster_heartbeat_LegacyRangeForInLoop(new Lean.Std_Legacy_Range(BigInteger.ZERO, BigInteger.valueOf(c.nodes().size()), BigInteger.ONE), c, BigInteger.ZERO);
   }
 
   /** Lean: `Examples.Raft.Cluster.tick` (Examples/Raft.lean:309) */
