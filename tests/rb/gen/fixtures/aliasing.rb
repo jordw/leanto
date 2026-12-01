@@ -18,7 +18,7 @@ module Fixtures
     # Lean: `Fixtures.Aliasing.showMap` (Fixtures/Aliasing.lean:18)
     def show_map(m)
       ks = (0...12).to_a.map { |n| n.to_s }.select { |a| Leanto::Rt.map_contains(m, a) }
-      Leanto::Rt.map_size(m).to_s + ":" + Lean.string_intercalate(",", ks.map { |k| k + "=" + Leanto::Rt.map_get_d(m, k, 0).to_s })
+      Leanto::Rt.map_size(m).to_s + ":" + ks.map { |k| k + "=" + Leanto::Rt.map_get_d(m, k, 0).to_s }.join(",")
     end
 
     # Lean: `Fixtures.Aliasing.pushN` (Fixtures/Aliasing.lean:27)

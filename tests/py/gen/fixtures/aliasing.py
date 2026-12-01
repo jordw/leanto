@@ -5,7 +5,7 @@ import functools
 from collections.abc import Mapping
 
 from .. import leanto_rt as rt
-from ..lean import ToString, inst_to_string_nat, inst_to_string_string, list_to_string, string_intercalate
+from ..lean import ToString, inst_to_string_nat, inst_to_string_string, list_to_string
 
 __all__: list[str] = ["run_alias"]
 
@@ -19,7 +19,7 @@ def _build(n: int) -> Mapping[str, int]:
 def _show_map(m: Mapping[str, int]) -> str:
     """Lean: `Fixtures.Aliasing.showMap` (Fixtures/Aliasing.lean:18)."""
     ks = tuple(a for a in tuple(str(n) for n in tuple(range(12))) if a in m)
-    return str(len(m)) + ":" + string_intercalate(",", tuple(k + "=" + str(rt.map_get_d(m, k, 0)) for k in ks))
+    return str(len(m)) + ":" + ",".join(tuple(k + "=" + str(rt.map_get_d(m, k, 0)) for k in ks))
 
 
 def _push_n(arr: tuple[int, ...], x: int) -> tuple[int, ...]:

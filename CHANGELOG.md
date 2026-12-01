@@ -40,7 +40,8 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
   unchanged; the runtimes keep versions (docs/design.md §3.4). Host code
   now receives a `PMap` (TypeScript: a `ReadonlyMap`; Python: a `Mapping`;
   Ruby: reads like a frozen `Hash`, `to_h` gives one; Java: an unmodifiable
-  `Map`) instead of a plain host map.
+  `Map`) instead of a plain host map. This breaks host code that mutates a
+  map it got from generated code, or checks that it is a `Map`/`dict`/`Hash`.
 - Arrays and lists grown in a loop or a `foldl` update in place in
   TypeScript, Ruby, Java and Go (`Leanto/InPlace.lean`).
 - The private helper Lean's compiler specialises for a loop over a library

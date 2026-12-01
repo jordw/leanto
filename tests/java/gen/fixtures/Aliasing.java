@@ -22,7 +22,7 @@ public final class Aliasing {
   /** Lean: `Fixtures.Aliasing.showMap` (Fixtures/Aliasing.lean:18) */
   private static String showMap(Map<String, BigInteger> m) {
     List<String> ks = Rt.filter(Rt.map(Rt.range(BigInteger.valueOf(12)), (BigInteger n) -> n.toString()), (String a) -> m.containsKey(a));
-    return BigInteger.valueOf(m.size()).toString() + ":" + Lean.String_intercalate(",", Rt.map(ks, (String k) -> k + "=" + Rt.mapGetD(m, k, BigInteger.ZERO).toString()));
+    return BigInteger.valueOf(m.size()).toString() + ":" + String.join(",", Rt.map(ks, (String k) -> k + "=" + Rt.mapGetD(m, k, BigInteger.ZERO).toString()));
   }
 
   /** Lean: `Fixtures.Aliasing.pushN` (Fixtures/Aliasing.lean:27) */

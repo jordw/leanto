@@ -23,7 +23,7 @@ func showMap(m rt.HashMap[string, rt.Nat]) string {
 	}), func(a string) bool {
 		return m.Contains(a)
 	})
-	return m.Size().String() + ":" + lean.StringIntercalate(",", rt.Map(ks, func(k string) string {
+	return m.Size().String() + ":" + rt.Intercalate(",", rt.Map(ks, func(k string) string {
 		return k + "=" + m.GetD(k, rt.NatOf(0)).String()
 	}))
 }
