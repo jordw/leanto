@@ -4,7 +4,7 @@ from __future__ import annotations
 import functools
 
 from .. import leanto_rt as rt
-from ..lean import bne, char_is_digit, inst_b_eq_of_decidable_eq, inst_nat_cast_int, list_beq, list_drop_while, list_take_while_tr, nat_cast
+from ..lean import inst_b_eq_of_decidable_eq, list_beq, list_drop_while, list_take_while_tr
 
 __all__: list[str] = ["canonical", "digits", "digits_value", "format_", "group_thousands", "parse", "parse_unsigned"]
 
@@ -88,7 +88,7 @@ def digits_value(ds: tuple[str, ...]) -> int:
 def canonical(ds: tuple[str, ...]) -> bool:
     """Lean: `Examples.Money.canonical` (Examples/Money.lean:43)."""
     def f(d: str, tail: tuple[str, ...]) -> bool:
-        return bne(inst_b_eq_of_decidable_eq(lambda a, b: a == b), d, "0") and all(char_is_digit(c) for c in ds)
+        return d != "0" and all("0" <= c and c <= "9" for c in ds)
     if len(ds) == 0:
         return False
     else:
@@ -107,7 +107,7 @@ def canonical(ds: tuple[str, ...]) -> bool:
 def parse_unsigned(cs: tuple[str, ...]) -> int | None:
     """Lean: `Examples.Money.parseUnsigned` (Examples/Money.lean:50)."""
     def f2(x7: str) -> bool:
-        return bne(inst_b_eq_of_decidable_eq(lambda a2, b2: a2 == b2), x7, ".")
+        return x7 != "."
     whole = list_take_while_tr(f2, cs)
     x13 = list_drop_while(f2, cs)
     if len(x13) == 0:
@@ -124,17 +124,17 @@ def parse_unsigned(cs: tuple[str, ...]) -> int | None:
                     head3 = tail2[0]
                     tail3 = tail2[1:]
                     if len(tail3) == 0:
-                        ds = tuple(x for x in whole if bne(inst_b_eq_of_decidable_eq(lambda a, b: a == b), x, ","))
+                        ds = tuple(x for x in whole if x != ",")
                         y: bool
                         y2: bool
                         y3: bool
                         x22 = canonical(ds)
                         if x22:
-                            y3 = char_is_digit(head2)
+                            y3 = "0" <= head2 and head2 <= "9"
                         else:
                             y3 = x22
                         if y3:
-                            y2 = char_is_digit(head3)
+                            y2 = "0" <= head3 and head3 <= "9"
                         else:
                             y2 = y3
                         if y2:
@@ -181,7 +181,7 @@ def parse(s: str) -> int | None:
                         if (val == 0) == x18:
                             y = None
                         else:
-                            y = -nat_cast(inst_nat_cast_int(), val)
+                            y = -val
                 else:
                     return jp()
                 return y

@@ -659,7 +659,7 @@ func onPromise(n Node, src rt.Nat, b Ballot, acc rt.Option[rt.Pair[Ballot, strin
 	x5 := n.Phase
 	var y bool
 	var y2 bool
-	x7 := lean.Bne(instBEqPhase(), x5, Phase(PhasePreparing{}))
+	x7 := !instBEqPhase().Beq(x5, PhasePreparing{})
 	if x7 {
 		y2 = x7
 	} else {

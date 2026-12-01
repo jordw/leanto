@@ -180,9 +180,9 @@ func isPow2Aux(m rt.Int, fuel rt.Nat) bool {
 
 // FirstOdd is Lean's `Fixtures.Regress.firstOdd` (Fixtures/Regress.lean:56).
 func FirstOdd(xs []rt.Int) rt.Option[rt.Nat] {
-	return lean.ListFindIdx(func(n rt.Int) bool {
+	return lean.ListFindIdxGo(func(n rt.Int) bool {
 		return IsOdd(n)
-	}, xs)
+	}, xs, rt.NatOf(0))
 }
 
 // instDecidableEqPt is Lean's `Fixtures.Regress.instDecidableEqPt` (Fixtures/Regress.lean:64).

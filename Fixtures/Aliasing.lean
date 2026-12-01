@@ -1,0 +1,124 @@
+import Leanto
+
+/-! Values an update must leave as they were. Lean updates a map or an array
+in place only when nothing else holds it; the generated code's maps keep
+versions and its arrays are updated in place only when no other variable
+can see them (docs/design.md §3.4, "Map updates"; Leanto/InPlace.lean).
+Each case keeps an old value alive, through a variable, a list, a structure,
+a closure or another map, and reads it after the update. Replayed by
+`Fixtures.Cases.run` as `alias.*` (tests/vectors/Cases.lean). -/
+
+namespace Fixtures.Aliasing
+
+abbrev M := Std.HashMap String Nat
+
+def build (n : Nat) : M :=
+  (List.range n).foldl (fun m i => m.insert (toString i) i) {}
+
+def showMap (m : M) : String :=
+  let ks := ((List.range 12).map toString).filter m.contains
+  s!"{m.size}:{",".intercalate (ks.map fun k => s!"{k}={m.getD k 0}")}"
+
+structure Holder where
+  claims : M
+  tags : Std.HashSet String
+  log : Array Nat
+
+/-- Pushes `0 … n-1` onto `arr` in a loop (a tail call, so a loop variable). -/
+def pushN (arr : Array Nat) : Nat → Array Nat
+  | 0 => arr
+  | k + 1 => pushN (arr.push k) k
+
+/-- Sets every index to `v`, in a loop. -/
+def setAll (arr : Array Nat) (v : Nat) (i : Nat) : Array Nat :=
+  if h : i < arr.size then setAll (arr.set i v) v (i + 1) else arr
+termination_by arr.size - i
+decreasing_by simp_all [Array.size_set]; omega
+
+/-- `ys` appended one element at a time onto `acc`. -/
+def appendEach (acc : List Nat) : List Nat → List Nat
+  | [] => acc
+  | y :: ys => appendEach (acc ++ [y]) ys
+
+@[leanto] def runAlias (w : String) (n : Nat) : String :=
+  match w with
+  -- maps
+  | "after" =>
+    let m := build n
+    let m2 := m.insert "x" 7
+    s!"{showMap m} {showMap m2} {m.contains "x"}"
+  | "branches" =>
+    let m := build n
+    let a := m.insert "a" 1
+    let b := (m.erase "0").insert "b" 2
+    let c := m.insert "a" 3
+    s!"{showMap m} {showMap a} {showMap b} {showMap c} {a.getD "a" 0}"
+  | "inList" =>
+    let m := build n
+    let ms := [m, m.insert "1" 100, m]
+    let m3 := (ms.headD {}).insert "0" 50
+    s!"{(ms.map showMap)} {showMap m3}"
+  | "closure" =>
+    let m := build n
+    let has := fun k => m.contains k
+    let m2 := m.insert "new" 1
+    s!"{has "new"} {m2.contains "new"} {showMap m}"
+  | "snapshots" =>
+    -- every third version kept, then all read at the end: old versions far
+    -- behind the newest
+    let (_, snaps) := (List.range (n * 3)).foldl (fun (m, snaps) i =>
+      let m := if i % 4 == 3 then m.erase (toString (i - 2)) else m.insert (toString i) i
+      (m, if i % 3 == 0 then m :: snaps else snaps)) (({} : M), ([] : List M))
+    s!"{snaps.map showMap}"
+  | "field" =>
+    let h : Holder := { claims := build n, tags := {}, log := #[n] }
+    let h2 := { h with claims := h.claims.insert "z" 1, tags := h.tags.insert "t", log := h.log.push 1 }
+    let h3 := { h2 with claims := h2.claims.erase "0" }
+    s!"{showMap h.claims} {h.tags.size} {h.log.size} {showMap h2.claims} {h2.tags.contains "t"} {showMap h3.claims}"
+  | "nested" =>
+    let inner := build n
+    let outer : Std.HashMap String M := ({} : Std.HashMap String M).insert "i" inner
+    let outer2 := outer.insert "i" ((outer.getD "i" {}).insert "deep" 9)
+    s!"{showMap (outer.getD "i" {})} {(outer2.getD "i" {}).contains "deep"} {showMap inner}"
+  | "set" =>
+    let s : Std.HashSet Nat := (List.range n).foldl (fun s i => s.insert i) {}
+    let s2 := s.insert 1000
+    let s3 := s.erase 0
+    s!"{s.size} {s.contains 1000} {s2.size} {s3.contains 0} {s.contains 0}"
+  | "union" =>
+    let a := build n
+    let u := a.insertMany [("u", 5), ("1", 11)]
+    let u2 := u.insert "v" 6
+    let s : Std.HashSet String := ({} : Std.HashSet String).insertMany ["p", "q"]
+    let s2 := s.insertMany ["r"]
+    s!"{showMap a} {showMap u} {u2.contains "v"} {u.contains "v"} {s.size} {s2.size}"
+  -- arrays and lists (the in-place updates of Leanto/InPlace.lean)
+  | "foldInit" =>
+    let base := #[100, 200]
+    let a := (List.range n).foldl (fun acc i => acc.push i) base
+    s!"{base} {a.size}"
+  | "foldOther" =>
+    let other := #[9, 9]
+    let a := (List.range n).foldl (fun acc i => if i == 2 then other else acc.push i) #[]
+    let b := a.push 5
+    s!"{other} {a} {b}"
+  | "foldReads" =>
+    let a := (List.range n).foldl (fun acc i => acc.push (acc.size * 10 + i)) #[]
+    s!"{a}"
+  | "loopParam" =>
+    let base := #[1]
+    let r := pushN base n
+    let r2 := pushN r 2
+    s!"{base} {r} {r2}"
+  | "loopSet" =>
+    let a := #[0, 1, 2, 3]
+    let b := setAll a n 0
+    s!"{a} {b}"
+  | "listAppend" =>
+    let base := [7]
+    let l := (List.range n).foldl (fun acc i => acc ++ [i]) base
+    let l2 := appendEach base (List.range n)
+    s!"{base} {l} {l2}"
+  | _ => "unknown"
+
+end Fixtures.Aliasing

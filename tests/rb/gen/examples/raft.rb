@@ -53,7 +53,7 @@ module Examples
     end
 
     # Lean: `_private.Init.Data.Range.Basic.0.Std.Legacy.Range.forIn'.loop._at_.Examples.Raft.mergeEntries.spec_0` (Examples/Raft.lean:168)
-    def merge_entries_init_data_range_basic0_std_legacy_range_for_in_loop(entries, prev, range, b, i)
+    def merge_entries_legacy_range_for_in_loop(entries, prev, range, b, i)
       while true
         if i < range.stop
           e = entries[i]
@@ -78,7 +78,7 @@ module Examples
     end
 
     # Lean: `_private.Init.Data.Range.Basic.0.Std.Legacy.Range.forIn'.loop._at_.Examples.Raft.Cluster.heartbeat.spec_0` (Examples/Raft.lean:303)
-    def cluster_heartbeat_init_data_range_basic0_std_legacy_range_for_in_loop(range, b, i)
+    def cluster_heartbeat_legacy_range_for_in_loop(range, b, i)
       while true
         if i < range.stop
           b, i = cluster_apply(b, i, Event::Heartbeat.new), i + range.step
@@ -200,7 +200,7 @@ module Examples
     def advance_commit(n)
       x9 = n.peers
       stored = Leanto::Rt.list_merge_sort([node_last_index(n), *x9.map { |x3| Leanto::Rt.map_get_d(n.match_index, x3, 0) }], ->(x1, x2) { x2 <= x1 })
-      idx = Lean.list_get_d(stored, Leanto::Rt.nat_sub(quorum(n), 1), 0)
+      idx = Leanto::Rt.array_get_d(stored, Leanto::Rt.nat_sub(quorum(n), 1), 0)
       x17 = n.commit_index < idx
       if x17
         y = term_at(n.log, idx) == n.current_term
@@ -321,7 +321,7 @@ module Examples
 
     # Lean: `Examples.Raft.mergeEntries` (Examples/Raft.lean:168)
     def merge_entries(log, prev, entries)
-      merge_entries_init_data_range_basic0_std_legacy_range_for_in_loop(entries, prev, Lean::Std_Legacy_Range.new(start: 0, stop: entries.length, step: 1), log, 0)
+      merge_entries_legacy_range_for_in_loop(entries, prev, Lean::Std_Legacy_Range.new(start: 0, stop: entries.length, step: 1), log, 0)
     end
 
     # Lean: `Examples.Raft.onAppendEntries` (Examples/Raft.lean:179)
@@ -346,7 +346,7 @@ module Examples
         if x21 < prev_index
           y2 = true
         else
-          y2 = Lean.bne(Lean.inst_b_eq_of_decidable_eq(->(a, b) { a == b }), term_at(x13, prev_index), prev_term)
+          y2 = term_at(x13, prev_index) != prev_term
         end
         if y2
           x29 = Leanto::Rt.nat_sub(prev_index, 1)
@@ -377,11 +377,11 @@ module Examples
     # Lean: `Examples.Raft.onAppendReply` (Examples/Raft.lean:192)
     def on_append_reply(n, src, term, success, index)
       x2 = n.role
-      x4 = Lean.bne(inst_b_eq_role(), x2, :leader)
+      x4 = !inst_b_eq_role().beq.(x2, :leader)
       if x4
         y = x4
       else
-        y = Lean.bne(Lean.inst_b_eq_of_decidable_eq(->(a, b) { a == b }), term, n.current_term)
+        y = term != n.current_term
       end
       if y
         [n, []]
@@ -445,7 +445,7 @@ module Examples
       when Event::ClientRequest
         cmd = x.cmd
         x35 = n.role
-        if Lean.bne(inst_b_eq_role(), x35, :leader)
+        if !inst_b_eq_role().beq.(x35, :leader)
           [n, []]
         else
           x44 = n.current_term
@@ -504,11 +504,11 @@ module Examples
     def cluster_observe(c, before, after)
       x4 = after.role == :leader
       if x4
-        x7 = Lean.bne(inst_b_eq_role(), before.role, :leader)
+        x7 = !inst_b_eq_role().beq.(before.role, :leader)
         if x7
           y = x7
         else
-          y = Lean.bne(Lean.inst_b_eq_of_decidable_eq(->(a, b) { a == b }), before.current_term, after.current_term)
+          y = before.current_term != after.current_term
         end
       else
         y = x4
@@ -557,7 +557,7 @@ module Examples
     # Lean: `Examples.Raft.Cluster.init` (Examples/Raft.lean:289)
     def cluster_init(cfg, seed)
       ids = (0...cfg.size).to_a
-      Cluster.new(nodes: ids.map { |i| node_init(i, ids.select { |x4| Lean.bne(Lean.inst_b_eq_of_decidable_eq(->(a, b) { a == b }), x4, i) }) }, inflight: [], seed:, side: ids.map { |_x| false }, heal_at: 0, steps: 0, delivered: 0, dropped: 0, duplicated: 0, crashes: 0, partitions: 0, requests: 0, elections: [], committed: [], safe: true, complete: true)
+      Cluster.new(nodes: ids.map { |i| node_init(i, ids.select { |x4| x4 != i }) }, inflight: [], seed:, side: ids.map { |_x| false }, heal_at: 0, steps: 0, delivered: 0, dropped: 0, duplicated: 0, crashes: 0, partitions: 0, requests: 0, elections: [], committed: [], safe: true, complete: true)
     end
 
     # Lean: `Examples.Raft.Cluster.request` (Examples/Raft.lean:294)
@@ -578,7 +578,7 @@ module Examples
 
     # Lean: `Examples.Raft.Cluster.heartbeat` (Examples/Raft.lean:303)
     def cluster_heartbeat(c)
-      cluster_heartbeat_init_data_range_basic0_std_legacy_range_for_in_loop(Lean::Std_Legacy_Range.new(start: 0, stop: c.nodes.length, step: 1), c, 0)
+      cluster_heartbeat_legacy_range_for_in_loop(Lean::Std_Legacy_Range.new(start: 0, stop: c.nodes.length, step: 1), c, 0)
     end
 
     # Lean: `Examples.Raft.Cluster.tick` (Examples/Raft.lean:309)
@@ -646,7 +646,7 @@ module Examples
             y2 = true
           else
             x106 = y.side
-            y2 = Lean.bne(Lean.inst_b_eq_of_decidable_eq(->(a, b) { a == b }), Leanto::Rt.get_bang(x4, x106, p.src), Leanto::Rt.get_bang(x4, x106, p.dst))
+            y2 = Leanto::Rt.get_bang(x4, x106, p.src) != Leanto::Rt.get_bang(x4, x106, p.dst)
           end
           if y2
             y.with(inflight: Leanto::Rt.array_erase_idx_bang(x98, i2), dropped: y.dropped + 1)
@@ -689,7 +689,7 @@ module Examples
         x.all?(&->(x3) {
           fst2 = x3[0]
           snd2 = x3[1]
-          x6 = Lean.bne(Lean.inst_b_eq_of_decidable_eq(->(a, b) { a == b }), fst, fst2)
+          x6 = fst != fst2
           if x6
             x6
           else
@@ -1011,6 +1011,6 @@ module Examples
       )
     end
 
-    private_class_method :inst_inhabited_msg_default, :inst_inhabited_node_default, :inst_inhabited_packet_default, :merge_entries_init_data_range_basic0_std_legacy_range_for_in_loop, :cluster_heartbeat_init_data_range_basic0_std_legacy_range_for_in_loop, :inst_b_eq_entry_beq, :msg_term, :inst_inhabited_packet, :inst_b_eq_role, :inst_inhabited_node, :term_at, :node_last_index, :node_last_term, :quorum, :send_, :append_for, :replicate, :advance_commit, :become_leader, :start_election, :observe_term, :on_request_vote, :on_vote, :merge_entries, :on_append_entries, :on_append_reply, :is_prefix, :cluster_observe
+    private_class_method :inst_inhabited_msg_default, :inst_inhabited_node_default, :inst_inhabited_packet_default, :merge_entries_legacy_range_for_in_loop, :cluster_heartbeat_legacy_range_for_in_loop, :inst_b_eq_entry_beq, :msg_term, :inst_inhabited_packet, :inst_b_eq_role, :inst_inhabited_node, :term_at, :node_last_index, :node_last_term, :quorum, :send_, :append_for, :replicate, :advance_commit, :become_leader, :start_election, :observe_term, :on_request_vote, :on_vote, :merge_entries, :on_append_entries, :on_append_reply, :is_prefix, :cluster_observe
   end
 end

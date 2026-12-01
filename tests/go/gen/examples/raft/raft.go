@@ -485,8 +485,8 @@ func instInhabitedPacketDefault() Packet {
 	return Packet{Src: rt.NatOf(0), Dst: rt.NatOf(0), Msg: instInhabitedMsgDefault()}
 }
 
-// mergeEntriesInitDataRangeBasic0StdLegacyRangeForInLoop is Lean's `_private.Init.Data.Range.Basic.0.Std.Legacy.Range.forIn'.loop._at_.Examples.Raft.mergeEntries.spec_0` (Examples/Raft.lean:168).
-func mergeEntriesInitDataRangeBasic0StdLegacyRangeForInLoop(entries []Entry, prev rt.Nat, range_ lean.StdLegacyRange, b []Entry, i rt.Nat) []Entry {
+// mergeEntriesLegacyRangeForInLoop is Lean's `_private.Init.Data.Range.Basic.0.Std.Legacy.Range.forIn'.loop._at_.Examples.Raft.mergeEntries.spec_0` (Examples/Raft.lean:168).
+func mergeEntriesLegacyRangeForInLoop(entries []Entry, prev rt.Nat, range_ lean.StdLegacyRange, b []Entry, i rt.Nat) []Entry {
 	for {
 		if i.Lt(range_.Stop) {
 			var a []Entry
@@ -510,8 +510,8 @@ func mergeEntriesInitDataRangeBasic0StdLegacyRangeForInLoop(entries []Entry, pre
 	}
 }
 
-// clusterHeartbeatInitDataRangeBasic0StdLegacyRangeForInLoop is Lean's `_private.Init.Data.Range.Basic.0.Std.Legacy.Range.forIn'.loop._at_.Examples.Raft.Cluster.heartbeat.spec_0` (Examples/Raft.lean:303).
-func clusterHeartbeatInitDataRangeBasic0StdLegacyRangeForInLoop(range_ lean.StdLegacyRange, b Cluster, i rt.Nat) Cluster {
+// clusterHeartbeatLegacyRangeForInLoop is Lean's `_private.Init.Data.Range.Basic.0.Std.Legacy.Range.forIn'.loop._at_.Examples.Raft.Cluster.heartbeat.spec_0` (Examples/Raft.lean:303).
+func clusterHeartbeatLegacyRangeForInLoop(range_ lean.StdLegacyRange, b Cluster, i rt.Nat) Cluster {
 	for {
 		if i.Lt(range_.Stop) {
 			b, i = ClusterApply(b, i, EventHeartbeat{}), i.Add(range_.Step)
@@ -644,7 +644,7 @@ func advanceCommit(n Node) Node {
 	})), func(x1 rt.Nat, x2 rt.Nat) bool {
 		return x2.Le(x1)
 	})
-	idx := lean.ListGetD(stored, quorum(n).Sub(rt.NatOf(1)), rt.NatOf(0))
+	idx := rt.GetD(stored, quorum(n).Sub(rt.NatOf(1)), rt.NatOf(0))
 	var y bool
 	x17 := n.CommitIndex.Lt(idx)
 	if x17 {
@@ -794,7 +794,7 @@ func onVote(n Node, src rt.Nat, term rt.Nat, granted bool) rt.Pair[Node, []Packe
 
 // mergeEntries is Lean's `Examples.Raft.mergeEntries` (Examples/Raft.lean:168).
 func mergeEntries(log []Entry, prev rt.Nat, entries []Entry) []Entry {
-	return mergeEntriesInitDataRangeBasic0StdLegacyRangeForInLoop(entries, prev, lean.StdLegacyRange{Start: rt.NatOf(0), Stop: rt.Len(entries), Step: rt.NatOf(1)}, log, rt.NatOf(0))
+	return mergeEntriesLegacyRangeForInLoop(entries, prev, lean.StdLegacyRange{Start: rt.NatOf(0), Stop: rt.Len(entries), Step: rt.NatOf(1)}, log, rt.NatOf(0))
 }
 
 // onAppendEntries is Lean's `Examples.Raft.onAppendEntries` (Examples/Raft.lean:179).
@@ -821,9 +821,7 @@ func onAppendEntries(n Node, src rt.Nat, term rt.Nat, prevIndex rt.Nat, prevTerm
 	if x21.Lt(prevIndex) {
 		y2 = true
 	} else {
-		y2 = lean.Bne(lean.InstBEqOfDecidableEq(func(a rt.Nat, b rt.Nat) bool {
-			return a == b
-		}), termAt(x13, prevIndex), prevTerm)
+		y2 = termAt(x13, prevIndex) != prevTerm
 	}
 	if y2 {
 		x29 := prevIndex.Sub(rt.NatOf(1))
@@ -856,13 +854,11 @@ func onAppendEntries(n Node, src rt.Nat, term rt.Nat, prevIndex rt.Nat, prevTerm
 func onAppendReply(n Node, src rt.Nat, term rt.Nat, success bool, index rt.Nat) rt.Pair[Node, []Packet] {
 	x2 := n.Role
 	var y bool
-	x4 := lean.Bne(instBEqRole(), x2, RoleLeader)
+	x4 := !instBEqRole().Beq(x2, RoleLeader)
 	if x4 {
 		y = x4
 	} else {
-		y = lean.Bne(lean.InstBEqOfDecidableEq(func(a rt.Nat, b rt.Nat) bool {
-			return a == b
-		}), term, n.CurrentTerm)
+		y = term != n.CurrentTerm
 	}
 	if y {
 		return rt.PairOf(n, []Packet{})
@@ -937,7 +933,7 @@ func Step(n Node, x Event) rt.Pair[Node, []Packet] {
 	case EventClientRequest:
 		cmd := x.Cmd
 		x35 := n.Role
-		if lean.Bne(instBEqRole(), x35, RoleLeader) {
+		if !instBEqRole().Beq(x35, RoleLeader) {
 			return rt.PairOf(n, []Packet{})
 		}
 		x44 := n.CurrentTerm
@@ -1005,13 +1001,11 @@ func clusterObserve(c Cluster, before Node, after Node) Cluster {
 	var y bool
 	x4 := after.Role == RoleLeader
 	if x4 {
-		x7 := lean.Bne(instBEqRole(), before.Role, RoleLeader)
+		x7 := !instBEqRole().Beq(before.Role, RoleLeader)
 		if x7 {
 			y = x7
 		} else {
-			y = lean.Bne(lean.InstBEqOfDecidableEq(func(a rt.Nat, b rt.Nat) bool {
-				return a == b
-			}), before.CurrentTerm, after.CurrentTerm)
+			y = before.CurrentTerm != after.CurrentTerm
 		}
 	} else {
 		y = x4
@@ -1073,9 +1067,7 @@ func ClusterInit(cfg Config, seed uint64) Cluster {
 	ids := rt.Range(cfg.Size)
 	return Cluster{Nodes: rt.Map(ids, func(i rt.Nat) Node {
 		return NodeInit(i, rt.Filter(ids, func(x4 rt.Nat) bool {
-			return lean.Bne(lean.InstBEqOfDecidableEq(func(a rt.Nat, b rt.Nat) bool {
-				return a == b
-			}), x4, i)
+			return x4 != i
 		}))
 	}), Inflight: nil, Seed: seed, Side: rt.Map(ids, func(x rt.Nat) bool {
 		return false
@@ -1103,7 +1095,7 @@ func ClusterRequest(c Cluster, start rt.Nat) Cluster {
 
 // ClusterHeartbeat is Lean's `Examples.Raft.Cluster.heartbeat` (Examples/Raft.lean:303).
 func ClusterHeartbeat(c Cluster) Cluster {
-	return clusterHeartbeatInitDataRangeBasic0StdLegacyRangeForInLoop(lean.StdLegacyRange{Start: rt.NatOf(0), Stop: rt.Len(c.Nodes), Step: rt.NatOf(1)}, c, rt.NatOf(0))
+	return clusterHeartbeatLegacyRangeForInLoop(lean.StdLegacyRange{Start: rt.NatOf(0), Stop: rt.Len(c.Nodes), Step: rt.NatOf(1)}, c, rt.NatOf(0))
 }
 
 // ClusterTick is Lean's `Examples.Raft.Cluster.tick` (Examples/Raft.lean:309).
@@ -1190,9 +1182,7 @@ func ClusterTick(cfg Config, c Cluster) Cluster {
 		y2 = true
 	} else {
 		x106 := y.Side
-		y2 = lean.Bne(lean.InstBEqOfDecidableEq(func(a bool, b bool) bool {
-			return a == b
-		}), rt.GetD(x106, p.Src, x4.Default), rt.GetD(x106, p.Dst, x4.Default))
+		y2 = rt.GetD(x106, p.Src, x4.Default) != rt.GetD(x106, p.Dst, x4.Default)
 	}
 	if y2 {
 		cluster3 := y
@@ -1242,9 +1232,7 @@ func ClusterElectionSafety(c Cluster) bool {
 		return rt.All(x, func(x3 rt.Pair[rt.Nat, rt.Nat]) bool {
 			fst2 := x3.Fst
 			snd2 := x3.Snd
-			x6 := lean.Bne(lean.InstBEqOfDecidableEq(func(a rt.Nat, b rt.Nat) bool {
-				return a == b
-			}), fst, fst2)
+			x6 := fst != fst2
 			if x6 {
 				return x6
 			}

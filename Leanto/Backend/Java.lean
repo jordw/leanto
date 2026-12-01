@@ -42,6 +42,7 @@ open Leanto.IR
 def runtimeFiles : List (String × String) := [
   ("leanto/rt/Rt.java", include_str "../../runtime/java/leanto/rt/Rt.java"),
   ("leanto/rt/Pair.java", include_str "../../runtime/java/leanto/rt/Pair.java"),
+  ("leanto/rt/PMap.java", include_str "../../runtime/java/leanto/rt/PMap.java"),
   ("leanto/rt/Result.java", include_str "../../runtime/java/leanto/rt/Result.java"),
   ("leanto/rt/Unit.java", include_str "../../runtime/java/leanto/rt/Unit.java"),
   ("leanto/rt/Fn3.java", include_str "../../runtime/java/leanto/rt/Fn3.java"),
@@ -548,6 +549,9 @@ partial def prim (op : String) (as : List IR.Expr) (ty : Option Ty) : PM (String
   | "nat_xor", [a, b] => method a "xor" [b] [.nat, .nat]
   | "nat_shl", [a, b] => call "shiftLeft" [a, b] [.nat, .nat]
   | "nat_repr", [a] => method a "toString" [] [.nat]
+  | "int_repr", [a] => method a "toString" [] [.int]
+  | "string_intercalate", [sep, xs] =>
+    return (s!"String.join({← expr sep 1 (some .string)}, {← expr xs 1 (some (.list .string))})", 19)
   -- lists
   | "list_foldl", [f, init, xs] => return (s!"{← rt "foldl"}({← expr xs 1}, {← expr init 1 ty}, {← fnArg f})", 19)
   | "list_map", [f, xs] => return (s!"{← rt "map"}({← expr xs 1}, {← fnArg f})", 19)
@@ -608,6 +612,11 @@ partial def prim (op : String) (as : List IR.Expr) (ty : Option Ty) : PM (String
   | "list_get_bang", [inst, xs, i] =>
     return (s!"{← rt "getBang"}({← expr xs 1}, {← expr i 1 n}, {← expr (.field inst "default") 1})", 19)
   | "array_set", [xs, i, v] => call "set" [xs, i, v] [.unit, .nat, elemTy.getD .nat]
+  -- in-place updates of a list nothing else holds (Leanto/InPlace.lean)
+  | "array_own", [xs] => call "own" [xs] [ty.getD .unit]
+  | "array_push_owned", [a, x] => call "pushOwned" [a, x] [ty.getD .unit, elemTy.getD .nat]
+  | "list_append_owned", [a, b] => call "appendOwned" [a, b] [ty.getD .unit, ty.getD .unit]
+  | "array_set_owned", [xs, i, v] => call "setOwned" [xs, i, v] [.unit, .nat, elemTy.getD .nat]
   | "list_sum", [xs] => call "sum" [xs]
   | "list_contains", [xs, x] => method xs "contains" [x]
   | "list_elem", [x, xs] => method xs "contains" [x]

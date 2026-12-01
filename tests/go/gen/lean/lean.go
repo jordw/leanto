@@ -17,11 +17,6 @@ type BEq[A any] struct {
 	Beq func(A, A) bool
 }
 
-// NatCast is Lean's `NatCast`.
-type NatCast[R any] struct {
-	NatCast func(rt.Nat) R
-}
-
 // ToString is Lean's `ToString`.
 type ToString[A any] struct {
 	ToString func(A) string
@@ -55,19 +50,18 @@ type StdLegacyRange struct {
 	Step  rt.Nat
 }
 
-// instInhabitedBoolDefault is Lean's `instInhabitedBool.default`.
-func instInhabitedBoolDefault() bool {
-	return false
+// OptionBindAtOptionNat is Lean's `Option.bind._boxed.OptionNat` (Init/Data/Option/Basic.lean:100).
+func OptionBindAtOptionNat[B any](x rt.Option[rt.Option[rt.Nat]], x2 func(rt.Option[rt.Nat]) rt.Option[B]) rt.Option[B] {
+	if x.IsNone() {
+		return rt.None[B]()
+	}
+	val := x.Value()
+	return x2(val)
 }
 
 // InstInhabitedBool is Lean's `instInhabitedBool` (Init/Prelude.lean:904).
 func InstInhabitedBool() Inhabited[bool] {
-	return Inhabited[bool]{Default: instInhabitedBoolDefault()}
-}
-
-// decEq is Lean's `decEq` (Init/Prelude.lean:1209).
-func decEq[A any](inst func(A, A) bool, a2 A, b A) bool {
-	return inst(a2, b)
+	return Inhabited[bool]{Default: false}
 }
 
 // InstBEqOfDecidableEq is Lean's `instBEqOfDecidableEq` (Init/Prelude.lean:1300).
@@ -80,11 +74,6 @@ func InstBEqOfDecidableEq[A any](inst func(A, A) bool) BEq[A] {
 // InstInhabitedNat is Lean's `instInhabitedNat` (Init/Prelude.lean:1373).
 func InstInhabitedNat() Inhabited[rt.Nat] {
 	return Inhabited[rt.Nat]{Default: rt.NatOf(0)}
-}
-
-// FinDecLt is Lean's `Fin.decLt` (Init/Prelude.lean:2493).
-func FinDecLt(n rt.Nat, a rt.Nat, b rt.Nat) bool {
-	return a.Lt(b)
 }
 
 // InstInhabitedList is Lean's `instInhabitedList` (Init/Prelude.lean:3125).
@@ -117,11 +106,6 @@ func ListBeq[A any](inst BEq[A], x []A, x2 []A) bool {
 	}
 }
 
-// listHasDecEq is Lean's `List.hasDecEq` (Init/Prelude.lean:3139).
-func listHasDecEq[A any](d func(A, A) bool, a2 []A, b []A) bool {
-	return ListBeq(InstBEqOfDecidableEq(d), a2, b)
-}
-
 // InstDecidableEqList is Lean's `instDecidableEqList` (Init/Prelude.lean:3155).
 func InstDecidableEqList[A any](inst func(A, A) bool, xs []A, ys []A) bool {
 	if len(xs) == 0 {
@@ -137,15 +121,10 @@ func InstDecidableEqList[A any](inst func(A, A) bool, xs []A, ys []A) bool {
 	}
 	head3 := ys[0]
 	tail3 := ys[1:]
-	if decEq(inst, head2, head3) {
-		return listHasDecEq(inst, tail2, tail3)
+	if inst(head2, head3) {
+		return ListBeq(InstBEqOfDecidableEq(inst), tail2, tail3)
 	}
 	return false
-}
-
-// Panic is Lean's `panic` (Init/Prelude.lean:3859).
-func Panic[A any](inst Inhabited[A], msg string) A {
-	return rt.Panic(msg, inst.Default)
 }
 
 // InstBEqOptionBeq is Lean's `instBEqOption.beq` (Init/Core.lean:19).
@@ -164,11 +143,6 @@ func InstBEqOptionBeq[A any](inst BEq[A], x rt.Option[A], x2 rt.Option[A]) bool 
 	return inst.Beq(val2, val3)
 }
 
-// Bne is Lean's `bne` (Init/Core.lean:763).
-func Bne[A any](inst BEq[A], a2 A, b A) bool {
-	return !inst.Beq(a2, b)
-}
-
 // OptionBind is Lean's `Option.bind` (Init/Data/Option/Basic.lean:100).
 func OptionBind[A, B any](x rt.Option[A], x2 func(A) rt.Option[B]) rt.Option[B] {
 	if x.IsNone() {
@@ -178,16 +152,13 @@ func OptionBind[A, B any](x rt.Option[A], x2 func(A) rt.Option[B]) rt.Option[B] 
 	return x2(val)
 }
 
-// NatCast2 is Lean's `Nat.cast` (Init/Data/Cast.lean:69).
-func NatCast2[R any](inst NatCast[R], a rt.Nat) R {
-	return inst.NatCast(a)
-}
-
-// InstNatCastInt is Lean's `instNatCastInt` (Init/Data/Int/Basic.lean:63).
-func InstNatCastInt() NatCast[rt.Int] {
-	return NatCast[rt.Int]{NatCast: func(n rt.Nat) rt.Int {
-		return n.ToInt()
-	}}
+// OptionJoin is Lean's `Option.join` (Init/Data/Option/Basic.lean:433).
+func OptionJoin[A any](x rt.Option[rt.Option[A]]) rt.Option[A] {
+	if x.IsNone() {
+		return rt.None[A]()
+	}
+	val := x.Value()
+	return val
 }
 
 // IntInstInhabited is Lean's `Int.instInhabited` (Init/Data/Int/Basic.lean:76).
@@ -277,25 +248,15 @@ func ListIsPrefixOf2[A any](inst BEq[A], x []A, x2 []A) rt.Option[[]A] {
 	}
 }
 
-// ListIsSuffixOf is Lean's `List.isSuffixOf` (Init/Data/List/Basic.lean:1184).
-func ListIsSuffixOf[A any](inst BEq[A], l_ []A, l_2 []A) bool {
-	return ListIsPrefixOf(inst, rt.Reverse(l_), rt.Reverse(l_2))
-}
-
-// ListIsSuffixOf2 is Lean's `List.isSuffixOf?` (Init/Data/List/Basic.lean:1201).
-func ListIsSuffixOf2[A any](inst BEq[A], l_ []A, l_2 []A) rt.Option[[]A] {
+// ListIsSuffixOf is Lean's `List.isSuffixOf?` (Init/Data/List/Basic.lean:1201).
+func ListIsSuffixOf[A any](inst BEq[A], l_ []A, l_2 []A) rt.Option[[]A] {
 	return rt.OptionMap(ListIsPrefixOf2(inst, rt.Reverse(l_), rt.Reverse(l_2)), func(as2 []A) []A {
 		return rt.Reverse(as2)
 	})
 }
 
-// ListFindIdx is Lean's `List.findIdx?` (Init/Data/List/Basic.lean:1717).
-func ListFindIdx[A any](p func(A) bool, l []A) rt.Option[rt.Nat] {
-	return listFindIdxGo(p, l, rt.NatOf(0))
-}
-
-// listFindIdxGo is Lean's `List.findIdx?.go` (Init/Data/List/Basic.lean:1730).
-func listFindIdxGo[A any](p func(A) bool, a2 []A, a3 rt.Nat) rt.Option[rt.Nat] {
+// ListFindIdxGo is Lean's `List.findIdx?.go` (Init/Data/List/Basic.lean:1730).
+func ListFindIdxGo[A any](p func(A) bool, a2 []A, a3 rt.Nat) rt.Option[rt.Nat] {
 	i := 0
 	for {
 		if i >= len(a2) {
@@ -330,11 +291,6 @@ func FinSub(n rt.Nat, x rt.Nat, x2 rt.Nat) rt.Nat {
 	return n.Sub(val2).Add(val).Mod(n)
 }
 
-// FinLast is Lean's `Fin.last` (Init/Data/Fin/Basic.lean:283).
-func FinLast(n rt.Nat) rt.Nat {
-	return n
-}
-
 // CharInstInhabited is Lean's `Char.instInhabited` (Init/Data/Char/Basic.lean:90).
 func CharInstInhabited() Inhabited[rune] {
 	return Inhabited[rune]{Default: 'A'}
@@ -351,31 +307,6 @@ func CharIsWhitespace(c rune) bool {
 		return x10
 	}
 	return c == '\u000d' || c == '\n'
-}
-
-// CharIsUpper is Lean's `Char.isUpper` (Init/Data/Char/Basic.lean:100).
-func CharIsUpper(c rune) bool {
-	return 'A' <= c && c <= 'Z'
-}
-
-// CharIsLower is Lean's `Char.isLower` (Init/Data/Char/Basic.lean:108).
-func CharIsLower(c rune) bool {
-	return 'a' <= c && c <= 'z'
-}
-
-// CharIsAlpha is Lean's `Char.isAlpha` (Init/Data/Char/Basic.lean:116).
-func CharIsAlpha(c rune) bool {
-	return CharIsUpper(c) || CharIsLower(c)
-}
-
-// CharIsDigit is Lean's `Char.isDigit` (Init/Data/Char/Basic.lean:124).
-func CharIsDigit(c rune) bool {
-	return '0' <= c && c <= '9'
-}
-
-// CharIsAlphanum is Lean's `Char.isAlphanum` (Init/Data/Char/Basic.lean:140).
-func CharIsAlphanum(c rune) bool {
-	return CharIsAlpha(c) || CharIsDigit(c)
 }
 
 // CharToLower is Lean's `Char.toLower` (Init/Data/Char/Basic.lean:149).
@@ -421,41 +352,25 @@ func InstToStringNat() ToString[rt.Nat] {
 	}}
 }
 
-// mkPanicMessageWithDecl is Lean's `mkPanicMessageWithDecl` (Init/Util.lean:62).
-func mkPanicMessageWithDecl(modName string, declName string, line rt.Nat, col rt.Nat, msg string) string {
-	return "PANIC at " + declName + " " + modName + ":" + line.String() + ":" + col.String() + ": " + msg
-}
-
-// PanicWithPosWithDecl is Lean's `panicWithPosWithDecl` (Init/Util.lean:81).
-func PanicWithPosWithDecl[A any](inst Inhabited[A], modName string, declName string, line rt.Nat, col rt.Nat, msg string) A {
-	return Panic(inst, mkPanicMessageWithDecl(modName, declName, line, col, msg))
-}
-
-// listGetInternal is Lean's `List.get?Internal` (Init/GetElem.lean:320).
-func listGetInternal[A any](x []A, x2 rt.Nat) rt.Option[A] {
-	i := 0
-	for {
-		if i >= len(x) {
-			return rt.None[A]()
-		}
-		head := x[i]
-		if x2.IsZero() {
-			return rt.Some(head)
-		}
-		n := x2.Sub(rt.NatOf(1))
-		i, x2 = i+1, n
-	}
+// InstToStringProd is Lean's `instToStringProd` (Init/Data/ToString/Basic.lean:100).
+func InstToStringProd[A, B any](inst ToString[A], inst2 ToString[B]) ToString[rt.Pair[A, B]] {
+	return ToString[rt.Pair[A, B]]{ToString: func(x rt.Pair[A, B]) string {
+		fst := x.Fst
+		snd := x.Snd
+		return "(" + inst.ToString(fst) + ", " + inst2.ToString(snd) + ")"
+	}}
 }
 
 // ArrayAppendListFoldl is Lean's `List.foldl._at_.Array.appendList.spec_0` (Init/Data/Array/Basic.lean:1524).
 func ArrayAppendListFoldl[A any](x []A, x2 []A) []A {
+	x = rt.Own(x)
 	i := 0
 	for {
 		if i >= len(x2) {
 			return x
 		}
 		head := x2[i]
-		x, i = rt.Push(x, head), i+1
+		x, i = rt.PushOwned(x, head), i+1
 	}
 }
 
@@ -482,25 +397,15 @@ func ArrayIsEqvAux[A any](xs []A, ys []A, p func(A, A) bool, x rt.Nat) bool {
 
 // arrayAppendList is Lean's `Array.appendList` (Init/Data/Array/Basic.lean:1524).
 func arrayAppendList[A any](as2 []A, bs []A) []A {
-	return rt.Foldl(bs, as2, func(xs []A, v A) []A {
-		return rt.Push(xs, v)
+	return rt.Foldl(bs, rt.Own(as2), func(xs []A, v A) []A {
+		return rt.PushOwned(xs, v)
 	})
-}
-
-// ListGetD is Lean's `List.getD` (Init/Data/List/BasicAux.lean:31).
-func ListGetD[A any](as2 []A, i rt.Nat, fallback A) A {
-	x := listGetInternal(as2, i)
-	if x.IsNone() {
-		return fallback
-	}
-	val := x.Value()
-	return val
 }
 
 // ListGetLast is Lean's `List.getLast!` (Init/Data/List/BasicAux.lean:50).
 func ListGetLast[A any](inst Inhabited[A], x []A) A {
 	if len(x) == 0 {
-		return PanicWithPosWithDecl(inst, "Init.Data.List.BasicAux", "List.getLast!", rt.NatOf(64), rt.NatOf(13), "empty list")
+		return rt.Panic("PANIC at "+"List.getLast!"+" "+"Init.Data.List.BasicAux"+":"+rt.NatOf(64).String()+":"+rt.NatOf(13).String()+": "+"empty list", inst.Default)
 	}
 	return listGetLast(x)
 }
@@ -508,65 +413,10 @@ func ListGetLast[A any](inst Inhabited[A], x []A) A {
 // ListHead is Lean's `List.head!` (Init/Data/List/BasicAux.lean:71).
 func ListHead[A any](inst Inhabited[A], x []A) A {
 	if len(x) == 0 {
-		return PanicWithPosWithDecl(inst, "Init.Data.List.BasicAux", "List.head!", rt.NatOf(80), rt.NatOf(12), "empty list")
+		return rt.Panic("PANIC at "+"List.head!"+" "+"Init.Data.List.BasicAux"+":"+rt.NatOf(80).String()+":"+rt.NatOf(12).String()+": "+"empty list", inst.Default)
 	}
 	head := x[0]
 	return head
-}
-
-// OrderingIsEq is Lean's `Ordering.isEq` (Init/Data/Ord/Basic.lean:103).
-func OrderingIsEq(x Ordering) bool {
-	switch x {
-	case OrderingEq:
-		return true
-	default:
-		return false
-	}
-}
-
-// OrderingIsLE is Lean's `Ordering.isLE` (Init/Data/Ord/Basic.lean:119).
-func OrderingIsLE(x Ordering) bool {
-	switch x {
-	case OrderingGt:
-		return false
-	default:
-		return true
-	}
-}
-
-// OrderingIsLT is Lean's `Ordering.isLT` (Init/Data/Ord/Basic.lean:127).
-func OrderingIsLT(x Ordering) bool {
-	switch x {
-	case OrderingLt:
-		return true
-	default:
-		return false
-	}
-}
-
-// OrderingIsGT is Lean's `Ordering.isGT` (Init/Data/Ord/Basic.lean:135).
-func OrderingIsGT(x Ordering) bool {
-	switch x {
-	case OrderingGt:
-		return true
-	default:
-		return false
-	}
-}
-
-// OrderingIsGE is Lean's `Ordering.isGE` (Init/Data/Ord/Basic.lean:143).
-func OrderingIsGE(x Ordering) bool {
-	switch x {
-	case OrderingLt:
-		return false
-	default:
-		return true
-	}
-}
-
-// finFoldr is Lean's `Fin.foldr` (Init/Data/Fin/Fold.lean:40).
-func finFoldr[A any](n rt.Nat, f func(rt.Nat, A) A, init A) A {
-	return finFoldrLoop(n, f, n, init)
 }
 
 // finFoldrLoop is Lean's `Fin.foldr.loop` (Init/Data/Fin/Fold.lean:49).
@@ -583,24 +433,17 @@ func finFoldrLoop[A any](n rt.Nat, f func(rt.Nat, A) A, i rt.Nat, a2 A) A {
 // OptionGet is Lean's `Option.get!` (Init/Data/Option/BasicAux.lean:17).
 func OptionGet[A any](inst Inhabited[A], x rt.Option[A]) A {
 	if x.IsNone() {
-		return PanicWithPosWithDecl(inst, "Init.Data.Option.BasicAux", "Option.get!", rt.NatOf(22), rt.NatOf(14), "value is none")
+		return rt.Panic("PANIC at "+"Option.get!"+" "+"Init.Data.Option.BasicAux"+":"+rt.NatOf(22).String()+":"+rt.NatOf(14).String()+": "+"value is none", inst.Default)
 	}
 	val := x.Value()
 	return val
 }
 
-// listOfFn is Lean's `List.ofFn` (Init/Data/List/OfFn.lean:27).
-func listOfFn[A any](n rt.Nat, f func(rt.Nat) A) []A {
-	return finFoldr(n, func(x1 rt.Nat, x2 []A) []A {
+// ListOfFn is Lean's `List.ofFn` (Init/Data/List/OfFn.lean:27).
+func ListOfFn[A any](n rt.Nat, f func(rt.Nat) A) []A {
+	return finFoldrLoop(n, func(x1 rt.Nat, x2 []A) []A {
 		return rt.Cons(f(x1), x2)
-	}, nil)
-}
-
-// ListFinRange is Lean's `List.finRange` (Init/Data/List/FinRange.lean:21).
-func ListFinRange(n rt.Nat) []rt.Nat {
-	return listOfFn(n, func(i rt.Nat) rt.Nat {
-		return i
-	})
+	}, n, nil)
 }
 
 // ListFlatMapTR is Lean's `List.flatMapTR` (Init/Data/List/Impl.lean:149).
@@ -627,6 +470,7 @@ func ListTakeWhileTR[A any](p func(A) bool, l []A) []A {
 
 // privateInitDataListImpl0ListTakeWhileTRGo is Lean's `_private.Init.Data.List.Impl.0.List.takeWhileTR.go` (Init/Data/List/Impl.lean:237).
 func privateInitDataListImpl0ListTakeWhileTRGo[A any](p func(A) bool, l []A, a2 []A, a3 []A) []A {
+	a3 = rt.Own(a3)
 	i := 0
 	for {
 		if i >= len(a2) {
@@ -634,43 +478,11 @@ func privateInitDataListImpl0ListTakeWhileTRGo[A any](p func(A) bool, l []A, a2 
 		}
 		head := a2[i]
 		if p(head) {
-			i, a3 = i+1, rt.Push(a3, head)
+			i, a3 = i+1, rt.PushOwned(a3, head)
 			continue
 		}
 		return a3
 	}
-}
-
-// StringIntercalate is Lean's `String.intercalate` (Init/Data/String/Defs.lean:283).
-func StringIntercalate(s string, x []string) string {
-	if len(x) == 0 {
-		return ""
-	}
-	head := x[0]
-	tail := x[1:]
-	return privateInitDataStringDefs0StringIntercalateGo(head, s, tail)
-}
-
-// privateInitDataStringDefs0StringIntercalateGo is Lean's `_private.Init.Data.String.Defs.0.String.intercalate.go` (Init/Data/String/Defs.lean:294).
-func privateInitDataStringDefs0StringIntercalateGo(acc string, s string, a []string) string {
-	i := 0
-	for {
-		if i >= len(a) {
-			return acc
-		}
-		head := a[i]
-		acc, i = acc+s+head, i+1
-	}
-}
-
-// IntRepr is Lean's `Int.repr` (Init/Data/Int/Repr.lean:14).
-func IntRepr(x rt.Int) string {
-	if x.Ge(rt.IntOf(0)) {
-		a := x.ToNat()
-		return a.String()
-	}
-	a2 := x.Neg().Sub(rt.IntOf(1)).ToNat()
-	return "-" + a2.Add(rt.NatOf(1)).String()
 }
 
 // ListToString is Lean's `List.toString` (Init/Data/ToString/Extra.lean:14).
@@ -688,21 +500,6 @@ func ListToString[A any](inst ToString[A], x []A) string {
 	}) + string(']')
 }
 
-// VectorSize is Lean's `Vector.size` (Init/Data/Vector/Basic.lean:47).
-func VectorSize[A any](n rt.Nat, x []A) rt.Nat {
-	return n
-}
-
-// VectorSet is Lean's `Vector.set` (Init/Data/Vector/Basic.lean:183).
-func VectorSet[A any](n rt.Nat, xs []A, i rt.Nat, x A) []A {
-	return rt.Set(xs, i, x)
-}
-
-// VectorMap is Lean's `Vector.map` (Init/Data/Vector/Basic.lean:275).
-func VectorMap[A, B any](n rt.Nat, f func(A) B, xs []A) []B {
-	return rt.Map(xs, f)
-}
-
 // LeantoImplStringCompare is Lean's `Leanto.Impl.stringCompare` (Leanto/Impl.lean:15).
 func LeantoImplStringCompare(a string, b string) Ordering {
 	if a < b {
@@ -714,13 +511,8 @@ func LeantoImplStringCompare(a string, b string) Ordering {
 	return OrderingGt
 }
 
-// LeantoImplStringIsNat is Lean's `Leanto.Impl.stringIsNat` (Leanto/Impl.lean:20).
-func LeantoImplStringIsNat(s string) bool {
-	return leantoImplStringIsNatGo([]rune(s), false)
-}
-
-// leantoImplStringIsNatGo is Lean's `Leanto.Impl.stringIsNat.go` (Leanto/Impl.lean:23).
-func leantoImplStringIsNatGo(a []rune, a2 bool) bool {
+// LeantoImplStringIsNatGo is Lean's `Leanto.Impl.stringIsNat.go` (Leanto/Impl.lean:23).
+func LeantoImplStringIsNatGo(a []rune, a2 bool) bool {
 	i := 0
 	for {
 		if i >= len(a) {
@@ -736,7 +528,7 @@ func leantoImplStringIsNatGo(a []rune, a2 bool) bool {
 			}
 			return x6
 		}
-		x10 := CharIsDigit(head)
+		x10 := '0' <= head && head <= '9'
 		if x10 {
 			i, a2 = i+1, true
 			continue
@@ -747,7 +539,7 @@ func leantoImplStringIsNatGo(a []rune, a2 bool) bool {
 
 // LeantoImplStringToNat is Lean's `Leanto.Impl.stringToNat?` (Leanto/Impl.lean:30).
 func LeantoImplStringToNat(s string) rt.Option[rt.Nat] {
-	if LeantoImplStringIsNat(s) {
+	if LeantoImplStringIsNatGo([]rune(s), false) {
 		return rt.Some(rt.Foldl([]rune(s), rt.NatOf(0), func(n rt.Nat, c rune) rt.Nat {
 			if c == '_' {
 				return n
@@ -762,26 +554,25 @@ func LeantoImplStringToNat(s string) rt.Option[rt.Nat] {
 func LeantoImplStringIsInt(s string) bool {
 	x := []rune(s)
 	if len(x) == 0 {
-		return LeantoImplStringIsNat(s)
+		return LeantoImplStringIsNatGo([]rune(s), false)
 	}
 	head := x[0]
 	tail := x[1:]
 	if head == '-' {
-		return LeantoImplStringIsNat(string(tail))
+		return LeantoImplStringIsNatGo([]rune(string(tail)), false)
 	}
-	return LeantoImplStringIsNat(s)
+	return LeantoImplStringIsNatGo([]rune(s), false)
 }
 
 // LeantoImplStringToInt is Lean's `Leanto.Impl.stringToInt?` (Leanto/Impl.lean:42).
 func LeantoImplStringToInt(s string) rt.Option[rt.Int] {
-	x3 := InstNatCastInt()
 	x6 := []rune(s)
 	if !(len(x6) == 0) {
 		head := x6[0]
 		tail := x6[1:]
 		if head == '-' {
 			return rt.OptionMap(OptionBind(LeantoImplStringToNat(string(tail)), func(a2 rt.Nat) rt.Option[rt.Int] {
-				return rt.Some(NatCast2(x3, a2))
+				return rt.Some(a2.ToInt())
 			}), func(n rt.Int) rt.Int {
 				return n.Neg()
 			})
@@ -790,44 +581,6 @@ func LeantoImplStringToInt(s string) rt.Option[rt.Int] {
 	return rt.OptionMap(LeantoImplStringToNat(s), func(a rt.Nat) rt.Int {
 		return a.ToInt()
 	})
-}
-
-// LeantoImplStringStartsWith is Lean's `Leanto.Impl.stringStartsWith` (Leanto/Impl.lean:48).
-func LeantoImplStringStartsWith(s string, pre string) bool {
-	return ListIsPrefixOf(InstBEqOfDecidableEq(func(a rune, b rune) bool {
-		return a == b
-	}), []rune(pre), []rune(s))
-}
-
-// LeantoImplStringEndsWith is Lean's `Leanto.Impl.stringEndsWith` (Leanto/Impl.lean:51).
-func LeantoImplStringEndsWith(s string, suf string) bool {
-	return ListIsPrefixOf(InstBEqOfDecidableEq(func(a rune, b rune) bool {
-		return a == b
-	}), rt.Reverse([]rune(suf)), rt.Reverse([]rune(s)))
-}
-
-// LeantoImplStringStartsWithChar is Lean's `Leanto.Impl.stringStartsWithChar` (Leanto/Impl.lean:54).
-func LeantoImplStringStartsWithChar(s string, c rune) bool {
-	return InstBEqOptionBeq(InstBEqOfDecidableEq(func(a rune, b rune) bool {
-		return a == b
-	}), rt.Head([]rune(s)), rt.Some(c))
-}
-
-// LeantoImplStringEndsWithChar is Lean's `Leanto.Impl.stringEndsWithChar` (Leanto/Impl.lean:57).
-func LeantoImplStringEndsWithChar(s string, c rune) bool {
-	return InstBEqOptionBeq(InstBEqOfDecidableEq(func(a rune, b rune) bool {
-		return a == b
-	}), rt.Last([]rune(s)), rt.Some(c))
-}
-
-// LeantoImplStringTake is Lean's `Leanto.Impl.stringTake` (Leanto/Impl.lean:73).
-func LeantoImplStringTake(s string, n rt.Nat) string {
-	return string(rt.Take([]rune(s), n))
-}
-
-// LeantoImplStringDrop is Lean's `Leanto.Impl.stringDrop` (Leanto/Impl.lean:76).
-func LeantoImplStringDrop(s string, n rt.Nat) string {
-	return string(rt.Drop([]rune(s), n))
 }
 
 // LeantoImplStringTakeEnd is Lean's `Leanto.Impl.stringTakeEnd` (Leanto/Impl.lean:79).
@@ -840,26 +593,6 @@ func LeantoImplStringTakeEnd(s string, n rt.Nat) string {
 func LeantoImplStringDropEnd(s string, n rt.Nat) string {
 	l := []rune(s)
 	return string(rt.Take(l, rt.Len(l).Sub(n)))
-}
-
-// LeantoImplStringTakeWhileP is Lean's `Leanto.Impl.stringTakeWhileP` (Leanto/Impl.lean:89).
-func LeantoImplStringTakeWhileP(s string, p func(rune) bool) string {
-	return string(ListTakeWhileTR(p, []rune(s)))
-}
-
-// LeantoImplStringDropWhileP is Lean's `Leanto.Impl.stringDropWhileP` (Leanto/Impl.lean:92).
-func LeantoImplStringDropWhileP(s string, p func(rune) bool) string {
-	return string(ListDropWhile(p, []rune(s)))
-}
-
-// LeantoImplStringTakeEndWhileP is Lean's `Leanto.Impl.stringTakeEndWhileP` (Leanto/Impl.lean:95).
-func LeantoImplStringTakeEndWhileP(s string, p func(rune) bool) string {
-	return string(rt.Reverse(ListTakeWhileTR(p, rt.Reverse([]rune(s)))))
-}
-
-// LeantoImplStringDropEndWhileP is Lean's `Leanto.Impl.stringDropEndWhileP` (Leanto/Impl.lean:99).
-func LeantoImplStringDropEndWhileP(s string, p func(rune) bool) string {
-	return string(rt.Reverse(ListDropWhile(p, rt.Reverse([]rune(s)))))
 }
 
 // LeantoImplStringDropPrefixP is Lean's `Leanto.Impl.stringDropPrefix?P` (Leanto/Impl.lean:103).
@@ -890,26 +623,6 @@ func LeantoImplStringDropSuffixP(s string, p func(rune) bool) rt.Option[string] 
 	return rt.None[string]()
 }
 
-// LeantoImplStringStartsWithP is Lean's `Leanto.Impl.stringStartsWithP` (Leanto/Impl.lean:116).
-func LeantoImplStringStartsWithP(s string, p func(rune) bool) bool {
-	return LeantoImplStringDropPrefixP(s, p).IsSome()
-}
-
-// LeantoImplStringEndsWithP is Lean's `Leanto.Impl.stringEndsWithP` (Leanto/Impl.lean:119).
-func LeantoImplStringEndsWithP(s string, p func(rune) bool) bool {
-	return LeantoImplStringDropSuffixP(s, p).IsSome()
-}
-
-// LeantoImplStringContainsP is Lean's `Leanto.Impl.stringContainsP` (Leanto/Impl.lean:122).
-func LeantoImplStringContainsP(s string, p func(rune) bool) bool {
-	return rt.Any([]rune(s), p)
-}
-
-// LeantoImplStringAllP is Lean's `Leanto.Impl.stringAllP` (Leanto/Impl.lean:125).
-func LeantoImplStringAllP(s string, p func(rune) bool) bool {
-	return rt.All([]rune(s), p)
-}
-
 // LeantoImplStringReplaceP is Lean's `Leanto.Impl.stringReplaceP` (Leanto/Impl.lean:128).
 func LeantoImplStringReplaceP(s string, p func(rune) bool, r string) string {
 	return rt.Foldl([]rune(s), "", func(acc string, c rune) string {
@@ -937,44 +650,31 @@ func leantoImplDropCopies(pl []rune, x rt.Nat, x2 []rune) []rune {
 	}
 }
 
-// leantoImplDropRepeats is Lean's `Leanto.Impl.dropRepeats` (Leanto/Impl.lean:139).
-func leantoImplDropRepeats(l []rune, pl []rune) []rune {
+// LeantoImplDropRepeats is Lean's `Leanto.Impl.dropRepeats` (Leanto/Impl.lean:139).
+func LeantoImplDropRepeats(l []rune, pl []rune) []rune {
 	if len(pl) == 0 {
 		return l
 	}
 	return leantoImplDropCopies(pl, rt.Len(l), l)
 }
 
-// LeantoImplStringDropWhileS is Lean's `Leanto.Impl.stringDropWhileS` (Leanto/Impl.lean:143).
-func LeantoImplStringDropWhileS(s string, p string) string {
-	return string(leantoImplDropRepeats([]rune(s), []rune(p)))
-}
-
 // LeantoImplStringTakeWhileS is Lean's `Leanto.Impl.stringTakeWhileS` (Leanto/Impl.lean:146).
 func LeantoImplStringTakeWhileS(s string, p string) string {
 	l := []rune(s)
-	return string(rt.Take(l, rt.Len(l).Sub(rt.Len(leantoImplDropRepeats(l, []rune(p))))))
-}
-
-// LeantoImplStringDropEndWhileS is Lean's `Leanto.Impl.stringDropEndWhileS` (Leanto/Impl.lean:151).
-func LeantoImplStringDropEndWhileS(s string, p string) string {
-	return string(rt.Reverse(leantoImplDropRepeats(rt.Reverse([]rune(s)), rt.Reverse([]rune(p)))))
+	return string(rt.Take(l, rt.Len(l).Sub(rt.Len(LeantoImplDropRepeats(l, []rune(p))))))
 }
 
 // LeantoImplStringTakeEndWhileS is Lean's `Leanto.Impl.stringTakeEndWhileS` (Leanto/Impl.lean:155).
 func LeantoImplStringTakeEndWhileS(s string, p string) string {
 	l := []rune(s)
-	return string(rt.Drop(l, rt.Len(leantoImplDropRepeats(rt.Reverse(l), rt.Reverse([]rune(p))))))
-}
-
-// LeantoImplStringAllS is Lean's `Leanto.Impl.stringAllS` (Leanto/Impl.lean:160).
-func LeantoImplStringAllS(s string, p string) bool {
-	return len(leantoImplDropRepeats([]rune(s), []rune(p))) == 0
+	return string(rt.Drop(l, rt.Len(LeantoImplDropRepeats(rt.Reverse(l), rt.Reverse([]rune(p))))))
 }
 
 // LeantoImplStringDropPrefixS is Lean's `Leanto.Impl.stringDropPrefix?S` (Leanto/Impl.lean:163).
 func LeantoImplStringDropPrefixS(s string, p string) rt.Option[string] {
-	if LeantoImplStringStartsWith(s, p) {
+	if ListIsPrefixOf(InstBEqOfDecidableEq(func(a_1 rune, b_1 rune) bool {
+		return a_1 == b_1
+	}), []rune(p), []rune(s)) {
 		return rt.Some(string(rt.Drop([]rune(s), rt.StrLength(p))))
 	}
 	return rt.None[string]()
@@ -982,7 +682,9 @@ func LeantoImplStringDropPrefixS(s string, p string) rt.Option[string] {
 
 // LeantoImplStringDropSuffixS is Lean's `Leanto.Impl.stringDropSuffix?S` (Leanto/Impl.lean:167).
 func LeantoImplStringDropSuffixS(s string, p string) rt.Option[string] {
-	if LeantoImplStringEndsWith(s, p) {
+	if ListIsPrefixOf(InstBEqOfDecidableEq(func(a_1 rune, b_1 rune) bool {
+		return a_1 == b_1
+	}), rt.Reverse([]rune(p)), rt.Reverse([]rune(s))) {
 		l := []rune(s)
 		return rt.Some(string(rt.Take(l, rt.Len(l).Sub(rt.StrLength(p)))))
 	}
@@ -1029,103 +731,9 @@ func LeantoImplStringDropSuffixS2(s string, p string) string {
 	return val
 }
 
-// LeantoImplStringTakeWhileC is Lean's `Leanto.Impl.stringTakeWhileC` (Leanto/Impl.lean:188).
-func LeantoImplStringTakeWhileC(s string, c rune) string {
-	return LeantoImplStringTakeWhileP(s, func(x rune) bool {
-		return x == c
-	})
-}
-
-// LeantoImplStringDropWhileC is Lean's `Leanto.Impl.stringDropWhileC` (Leanto/Impl.lean:191).
-func LeantoImplStringDropWhileC(s string, c rune) string {
-	return LeantoImplStringDropWhileP(s, func(x rune) bool {
-		return x == c
-	})
-}
-
-// LeantoImplStringTakeEndWhileC is Lean's `Leanto.Impl.stringTakeEndWhileC` (Leanto/Impl.lean:194).
-func LeantoImplStringTakeEndWhileC(s string, c rune) string {
-	return LeantoImplStringTakeEndWhileP(s, func(x rune) bool {
-		return x == c
-	})
-}
-
-// LeantoImplStringDropEndWhileC is Lean's `Leanto.Impl.stringDropEndWhileC` (Leanto/Impl.lean:197).
-func LeantoImplStringDropEndWhileC(s string, c rune) string {
-	return LeantoImplStringDropEndWhileP(s, func(x rune) bool {
-		return x == c
-	})
-}
-
-// LeantoImplStringDropPrefixC is Lean's `Leanto.Impl.stringDropPrefix?C` (Leanto/Impl.lean:200).
-func LeantoImplStringDropPrefixC(s string, c rune) rt.Option[string] {
-	return LeantoImplStringDropPrefixP(s, func(x rune) bool {
-		return x == c
-	})
-}
-
-// LeantoImplStringDropSuffixC is Lean's `Leanto.Impl.stringDropSuffix?C` (Leanto/Impl.lean:203).
-func LeantoImplStringDropSuffixC(s string, c rune) rt.Option[string] {
-	return LeantoImplStringDropSuffixP(s, func(x rune) bool {
-		return x == c
-	})
-}
-
-// LeantoImplStringDropPrefixC2 is Lean's `Leanto.Impl.stringDropPrefixC` (Leanto/Impl.lean:206).
-func LeantoImplStringDropPrefixC2(s string, c rune) string {
-	return LeantoImplStringDropPrefixP2(s, func(x rune) bool {
-		return x == c
-	})
-}
-
-// LeantoImplStringDropSuffixC2 is Lean's `Leanto.Impl.stringDropSuffixC` (Leanto/Impl.lean:209).
-func LeantoImplStringDropSuffixC2(s string, c rune) string {
-	return LeantoImplStringDropSuffixP2(s, func(x rune) bool {
-		return x == c
-	})
-}
-
-// LeantoImplStringContainsC is Lean's `Leanto.Impl.stringContainsC` (Leanto/Impl.lean:212).
-func LeantoImplStringContainsC(s string, c rune) bool {
-	return LeantoImplStringContainsP(s, func(x rune) bool {
-		return x == c
-	})
-}
-
-// LeantoImplStringAllC is Lean's `Leanto.Impl.stringAllC` (Leanto/Impl.lean:215).
-func LeantoImplStringAllC(s string, c rune) bool {
-	return LeantoImplStringAllP(s, func(x rune) bool {
-		return x == c
-	})
-}
-
-// LeantoImplStringReplaceC is Lean's `Leanto.Impl.stringReplaceC` (Leanto/Impl.lean:218).
-func LeantoImplStringReplaceC(s string, c rune, r string) string {
-	return LeantoImplStringReplaceP(s, func(x rune) bool {
-		return x == c
-	}, r)
-}
-
-// LeantoImplStringTrimASCIIStart is Lean's `Leanto.Impl.stringTrimAsciiStart` (Leanto/Impl.lean:221).
-func LeantoImplStringTrimASCIIStart(s string) string {
-	return LeantoImplStringDropWhileP(s, func(c rune) bool {
-		return CharIsWhitespace(c)
-	})
-}
-
 // LeantoImplStringTrimASCIIEnd is Lean's `Leanto.Impl.stringTrimAsciiEnd` (Leanto/Impl.lean:224).
 func LeantoImplStringTrimASCIIEnd(s string) string {
-	return LeantoImplStringDropEndWhileP(s, func(c rune) bool {
+	return string(rt.Reverse(ListDropWhile(func(c rune) bool {
 		return CharIsWhitespace(c)
-	})
-}
-
-// LeantoImplStringTrimASCII is Lean's `Leanto.Impl.stringTrimAscii` (Leanto/Impl.lean:227).
-func LeantoImplStringTrimASCII(s string) string {
-	return LeantoImplStringTrimASCIIEnd(LeantoImplStringTrimASCIIStart(s))
-}
-
-// LeantoNat53InstDecidableEq is Lean's `Leanto.Nat53.instDecidableEq` (Leanto/Bounded.lean:84).
-func LeantoNat53InstDecidableEq(a uint64, b uint64) bool {
-	return a == b
+	}, rt.Reverse([]rune(s)))))
 }

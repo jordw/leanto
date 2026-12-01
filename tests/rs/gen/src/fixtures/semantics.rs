@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 use crate::rt::{self, Int, List, Map, Nat};
-use crate::lean::{bne, char_inst_inhabited, char_is_alpha, char_is_alphanum, char_is_digit, char_is_lower, char_is_upper, char_is_whitespace, char_to_lower, char_to_upper, inst_b_eq_of_decidable_eq, inst_b_eq_option_beq, inst_inhabited_list, inst_inhabited_nat, inst_nat_cast_int, int_inst_inhabited, list_beq, list_get_last_, list_head_, nat_cast, option_get_, panic, panic_with_pos_with_decl, string_inst_inhabited};
+use crate::lean::{char_inst_inhabited, char_is_whitespace, char_to_lower, char_to_upper, inst_b_eq_of_decidable_eq, inst_b_eq_option_beq, inst_inhabited_list, inst_inhabited_nat, int_inst_inhabited, list_beq, list_get_last_, list_head_, option_get_, string_inst_inhabited};
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Pt {
@@ -444,10 +444,19 @@ pub fn char_vs_lits(c: char) -> (bool, (bool, bool)) {
 /// Lean: `Fixtures.Semantics.charClass` (Fixtures/Semantics.lean:122)
 pub fn char_class(c: char) -> (bool, (bool, (bool, (bool, (bool, bool))))) {
     (
-        char_is_digit(c),
+        '0' <= c && c <= '9',
         (
-            char_is_alpha(c),
-            (char_is_upper(c), (char_is_lower(c), (char_is_whitespace(c), char_is_alphanum(c)))),
+            'A' <= c && c <= 'Z' || 'a' <= c && c <= 'z',
+            (
+                'A' <= c && c <= 'Z',
+                (
+                    'a' <= c && c <= 'z',
+                    (
+                        char_is_whitespace(c),
+                        'A' <= c && c <= 'Z' || 'a' <= c && c <= 'z' || '0' <= c && c <= '9',
+                    ),
+                ),
+            ),
         ),
     )
 }
@@ -480,7 +489,7 @@ pub fn chars_ops(s: String, c: char) -> (bool, (bool, List<char>)) {
         cs.contains(&c),
         (
             list_beq(x2.clone(), cs.clone(), cs.clone().reverse()),
-            cs.clone().filter(|x3| bne(x2.clone(), x3, c)),
+            cs.clone().filter(|x3| !(x2.beq)(x3, c)),
         ),
     )
 }
@@ -507,7 +516,7 @@ pub fn opt_bang(o: Option<Int>) -> Int {
 /// Lean: `Fixtures.Semantics.panicStr` (Fixtures/Semantics.lean:150)
 pub fn panic_str(n: Nat) -> String {
     if n == 0 {
-        panic_with_pos_with_decl(string_inst_inhabited(), String::from("Fixtures.Semantics"), String::from("Fixtures.Semantics.panicStr"), Nat::from(150), Nat::from(59), String::from("zero"))
+        rt::panic(&(String::from("PANIC at ") + "Fixtures.Semantics.panicStr" + " " + "Fixtures.Semantics" + ":" + &Nat::from(150).to_string() + ":" + &Nat::from(59).to_string() + ": " + "zero"), string_inst_inhabited().default)
     } else { n.to_string() }
 }
 
@@ -515,7 +524,7 @@ pub fn panic_str(n: Nat) -> String {
 pub fn panic_tail(x: List<Nat>) -> List<Nat> {
     let x2 = inst_inhabited_list();
     if x.is_empty() {
-        panic_with_pos_with_decl(x2, String::from("Fixtures.Semantics"), String::from("Fixtures.Semantics.panicTail"), Nat::from(153), Nat::from(10), String::from("empty"))
+        rt::panic(&(String::from("PANIC at ") + "Fixtures.Semantics.panicTail" + " " + "Fixtures.Semantics" + ":" + &Nat::from(153).to_string() + ":" + &Nat::from(10).to_string() + ": " + "empty"), x2.default)
     } else {
         let tail = x.skip(1);
         tail
@@ -526,7 +535,7 @@ pub fn panic_tail(x: List<Nat>) -> List<Nat> {
 pub fn panic_char(s: String) -> char {
     let x2 = rt::str_chars(&s);
     if x2.is_empty() {
-        panic(char_inst_inhabited(), String::from("no first character"))
+        rt::panic(&String::from("no first character"), char_inst_inhabited().default)
     } else { x2[0] }
 }
 
@@ -607,8 +616,8 @@ pub fn value_keys(ps: List<(Int, Nat)>, qs: List<(String, Nat)>) -> (List<bool>,
         let snd = x.1;
         Pt { x: fst, y: snd }
     }));
-    let pairs = Map::new().set_insert_many(qs.clone());
-    let pairs2 = pairs.clone().erase(&(String::from("a"), Nat::from(1)));
+    let pairs_ = Map::new().set_insert_many(qs.clone());
+    let pairs2 = pairs_.clone().erase(&(String::from("a"), Nat::from(1)));
     let x22: Map<(String, Nat), Nat> = Map::new();
     let m2 = qs.clone().fold(x22, |m, q| m.insert(q.clone(), &q.1 + 1));
     let m3 = m2.erase(&(String::from("b"), Nat::from(2)));
@@ -630,10 +639,10 @@ pub fn value_keys(ps: List<(Int, Nat)>, qs: List<(String, Nat)>) -> (List<bool>,
         (
             pts.size(),
             (
-                pairs.clone().union(&pairs2).size(),
+                pairs_.clone().union(&pairs2).size(),
                 (
                     qs.clone().map(|x26| m3.get_d(&x26, Nat::from(0))).append(List::cons(suits2.get_d(&x32, Nat::from(0)), List::cons(suits2.get_d(&x34, Nat::from(0)), List::new()))),
-                    (pairs2 == pairs, pts.clone().set_filter(|x46| 0 < x46.x).size()),
+                    (pairs2 == pairs_, pts.clone().set_filter(|x46| 0 < x46.x).size()),
                 ),
             ),
         ),
@@ -679,10 +688,9 @@ pub fn foldr_ops(xs: List<Nat>) -> (List<Nat>, Nat) {
 
 /// Lean: `Fixtures.Semantics.idxOps` (Fixtures/Semantics.lean:265)
 pub fn idx_ops(a: List<Int>) -> (List<Int>, (List<(Int, Nat)>, (List<(Int, Nat)>, List<Nat>))) {
-    let x3 = inst_nat_cast_int();
     let x8 = a.clone();
     (
-        a.clone().map_idx(|i2, x4| x4 * nat_cast(x3.clone(), i2)),
+        a.clone().map_idx(|i2, x4| x4 * Int::from(i2)),
         (
             x8.clone().zip_idx(&Nat::from(0)),
             (a.clone().zip_idx(&Nat::from(5)), x8.clone().map_idx(|i, _x| &i * &i)),

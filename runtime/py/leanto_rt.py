@@ -11,10 +11,11 @@ from __future__ import annotations
 import json
 import re
 import sys
+import threading
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass
-from typing import Never, NoReturn, Protocol, cast
+from typing import Never, NoReturn, Protocol, cast, override
 
 
 @dataclass(frozen=True, slots=True)
@@ -313,13 +314,117 @@ def list_filter_map_boxed[A, B](f: Callable[[A], Some[B] | None], xs: tuple[A, .
 
 
 # `Std.HashMap` with keys of a builtin type (compared by value) is a
-# `Mapping` over a `dict`. Every update returns a new dict; the argument is
-# never modified. Operations whose result depends on iteration order are not
-# mapped (Lean's order is its hash order).
+# `Mapping`. An update returns a new map and the argument keeps its entries,
+# as in Lean (see `PMap`). Operations whose result depends on iteration order
+# are not mapped (Lean's order is its hash order).
+
+
+class PMap[K, V](Mapping[K, V]):
+    """One version of a map (docs/design.md §3.4, "Map updates"). The newest
+    version of a line of updates holds the entries in a `dict`; an update
+    changes that dict in place, hands it to the new version and leaves the old
+    version a note of how to undo the change. So a map updated in a loop,
+    through a structure field or across calls costs what Lean's does (Lean
+    updates in place when nothing else holds the map). Reading an older
+    version first gives it its own copy, which is what every update cost
+    before. Iteration runs over a copy. The versions of one line share a lock,
+    so threads may share them as they would any immutable value."""
+
+    __slots__ = ("_data", "_next", "_undo", "_lock")
+
+    def __init__(self, data: dict[K, V], lock: threading.Lock | None = None) -> None:
+        self._data: dict[K, V] | None = data
+        self._next: PMap[K, V] | None = None
+        # what to restore, last first, to get this version from `_next`: a
+        # key, whether it was present, and its value then
+        self._undo: list[tuple[K, bool, V | None]] = []
+        self._lock = lock if lock is not None else threading.Lock()
+
+    def _own(self) -> dict[K, V]:
+        """This version's entries, held by it alone (call with the lock held)."""
+        if self._data is not None:
+            return self._data
+        undos: list[list[tuple[K, bool, V | None]]] = []
+        v = self
+        while v._data is None:
+            undos.append(v._undo)
+            assert v._next is not None
+            v = v._next
+        data = dict(v._data)
+        for u in reversed(undos):
+            for k, had, x in reversed(u):
+                if had:
+                    data[k] = cast(V, x)
+                else:
+                    del data[k]
+        self._data, self._next, self._undo = data, None, []
+        return data
+
+    def updated(self, sets: Iterable[tuple[K, V]] = (), dels: Iterable[K] = ()) -> PMap[K, V]:
+        """A new version with the entries `sets` set and the keys `dels`
+        deleted, made in place: this version keeps a note to undo it."""
+        with self._lock:
+            d = self._own()
+            undo: list[tuple[K, bool, V | None]] = []
+            for k in dels:
+                if k in d:
+                    undo.append((k, True, d.pop(k)))
+            for k, v in sets:
+                undo.append((k, True, d[k]) if k in d else (k, False, None))
+                d[k] = v
+            out = PMap(d, self._lock)
+            self._data, self._next, self._undo = None, out, undo
+            return out
+
+    @override
+    def __getitem__(self, k: K) -> V:
+        with self._lock:
+            return self._own()[k]
+
+    @override
+    def __contains__(self, k: object) -> bool:
+        with self._lock:
+            return k in self._own()
+
+    @override
+    def __len__(self) -> int:
+        with self._lock:
+            return len(self._own())
+
+    @override
+    def __iter__(self) -> Iterator[K]:
+        with self._lock:
+            return iter(list(self._own()))
+
+    def snapshot(self) -> dict[K, V]:
+        """A copy of the entries, as a `dict`."""
+        with self._lock:
+            return dict(self._own())
+
+    @override
+    def __repr__(self) -> str:
+        return f"PMap({self.snapshot()!r})"
+
+
+def _update[K, V](m: Mapping[K, V], sets: Iterable[tuple[K, V]] = (), dels: Iterable[K] = ()) -> Mapping[K, V]:
+    """`m` with the entries `sets` set and the keys `dels` deleted: in place
+    when `m` is a `PMap`, otherwise on a copy (a host `dict` never changes)."""
+    if isinstance(m, PMap):
+        return m.updated(sets, dels)
+    d = dict(m)
+    for k in dels:
+        d.pop(k, None)
+    d.update(sets)
+    return PMap(d)
+
+
+def _entries[K, V](m: Mapping[K, V]) -> list[tuple[K, V]]:
+    """The entries of `m`, copied (a callback may update `m` meanwhile)."""
+    return list(m.snapshot().items() if isinstance(m, PMap) else m.items())
 
 
 def map_insert[K, V](m: Mapping[K, V], k: K, v: V) -> Mapping[K, V]:
-    return {**m, k: v}
+    return _update(m, ((k, v),))
 
 
 def map_insert_if_new[K, V](m: Mapping[K, V], k: K, v: V) -> Mapping[K, V]:
@@ -332,11 +437,7 @@ def map_get_d[K, V](m: Mapping[K, V], k: K, d: V) -> V:
 
 
 def map_erase[K, V](m: Mapping[K, V], k: K) -> Mapping[K, V]:
-    if k not in m:
-        return m
-    out = dict(m)
-    del out[k]
-    return out
+    return _update(m, dels=(k,)) if k in m else m
 
 
 def map_alter[K, V](m: Mapping[K, V], k: K, f: Callable[[V | None], V | None]) -> Mapping[K, V]:
@@ -364,47 +465,47 @@ def map_modify[K, V](m: Mapping[K, V], k: K, f: Callable[[V], V]) -> Mapping[K, 
 
 def map_union[K, V](a: Mapping[K, V], b: Mapping[K, V]) -> Mapping[K, V]:
     """`m₁ ∪ m₂`: on a key in both, the value from `m₂`."""
-    return {**a, **b} if b else a
+    return _update(a, _entries(b)) if b else a
 
 
 def map_inter[K, V](a: Mapping[K, V], b: Mapping[K, V]) -> Mapping[K, V]:
     """`m₁ ∩ m₂`: the entries of `m₁` whose key is in `m₂`."""
-    return {k: v for k, v in a.items() if k in b}
+    return PMap({k: v for k, v in _entries(a) if k in b})
 
 
 def map_diff[K, V](a: Mapping[K, V], b: Mapping[K, V]) -> Mapping[K, V]:
     """`m₁ \\ m₂`: the entries of `m₁` whose key is not in `m₂`."""
-    return {k: v for k, v in a.items() if k not in b}
+    return PMap({k: v for k, v in _entries(a) if k not in b})
 
 
 def map_filter[K, V](f: Callable[[K, V], bool], m: Mapping[K, V]) -> Mapping[K, V]:
-    return {k: v for k, v in m.items() if f(k, v)}
+    return PMap({k: v for k, v in _entries(m) if f(k, v)})
 
 
 def map_all[K, V](m: Mapping[K, V], f: Callable[[K, V], bool]) -> bool:
-    return all(f(k, v) for k, v in m.items())
+    return all(f(k, v) for k, v in _entries(m))
 
 
 def map_any[K, V](m: Mapping[K, V], f: Callable[[K, V], bool]) -> bool:
-    return any(f(k, v) for k, v in m.items())
+    return any(f(k, v) for k, v in _entries(m))
 
 
 def map_insert_many[K, V](m: Mapping[K, V], kvs: tuple[tuple[K, V], ...]) -> Mapping[K, V]:
     """`HashMap.insertMany`/`ofList`: on a repeated key, the last value."""
-    return {**m, **dict(kvs)} if kvs else m
+    return _update(m, kvs) if kvs else m
 
 
 def map_of_list[K, V](kvs: tuple[tuple[K, V], ...]) -> Mapping[K, V]:
-    return dict(kvs)
+    return PMap(dict(kvs))
 
 
 def set_of_list[K](xs: tuple[K, ...]) -> Mapping[K, None]:
-    return {x: None for x in xs}
+    return PMap({x: None for x in xs})
 
 
 def set_filter[K](p: Callable[[K], bool], m: Mapping[K, None]) -> Mapping[K, None]:
     """`Std.HashSet α` is a mapping from `α` to `None`."""
-    return {k: None for k in m if p(k)}
+    return PMap({k: None for k in m if p(k)})
 
 
 def set_all[K](m: Mapping[K, None], p: Callable[[K], bool]) -> bool:
@@ -416,7 +517,7 @@ def set_any[K](m: Mapping[K, None], p: Callable[[K], bool]) -> bool:
 
 
 def set_insert_many[K](m: Mapping[K, None], xs: tuple[K, ...]) -> Mapping[K, None]:
-    return {**m, **{x: None for x in xs}} if xs else m
+    return _update(m, ((x, None) for x in xs)) if xs else m
 
 
 def set_eq[K](a: Mapping[K, None], b: Mapping[K, None]) -> bool:

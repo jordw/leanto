@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 use crate::rt::{self, Int, List, Nat};
-use crate::lean::{array_inst_inhabited, inst_decidable_eq_list, inst_inhabited_list, inst_inhabited_nat, list_find_idx_};
+use crate::lean::{array_inst_inhabited, inst_decidable_eq_list, inst_inhabited_list, inst_inhabited_nat, list_find_idx_go};
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Pt {
@@ -231,7 +231,7 @@ pub(crate) fn is_pow2_aux(mut m: Int, mut fuel: Nat) -> bool {
 
 /// Lean: `Fixtures.Regress.firstOdd` (Fixtures/Regress.lean:56)
 pub fn first_odd(xs: List<Int>) -> Option<Nat> {
-    list_find_idx_(Arc::new(is_odd), xs)
+    list_find_idx_go(Arc::new(is_odd), xs, Nat::from(0))
 }
 
 /// Lean: `Fixtures.Regress.instDecidableEqPt` (Fixtures/Regress.lean:64)

@@ -95,7 +95,7 @@ module Examples
 
     # Lean: `Examples.Money.canonical` (Examples/Money.lean:43)
     def canonical(ds)
-      f = ->(d, _tail) { Lean.bne(Lean.inst_b_eq_of_decidable_eq(->(a, b) { a == b }), d, "0") && ds.all? { |c| Lean.char_is_digit(c) } }
+      f = ->(d, _tail) { d != "0" && ds.all? { |c| "0" <= c && c <= "9" } }
       if ds.empty?
         false
       else
@@ -116,7 +116,7 @@ module Examples
 
     # Lean: `Examples.Money.parseUnsigned` (Examples/Money.lean:50)
     def parse_unsigned(cs)
-      f2 = ->(x7) { Lean.bne(Lean.inst_b_eq_of_decidable_eq(->(a2, b2) { a2 == b2 }), x7, ".") }
+      f2 = ->(x7) { x7 != "." }
       whole = Lean.list_take_while_tr(f2, cs)
       x13 = Lean.list_drop_while(f2, cs)
       if x13.empty?
@@ -133,15 +133,15 @@ module Examples
               head3 = tail2[0]
               tail3 = tail2.drop(1)
               if tail3.empty?
-                ds = whole.select { |x| Lean.bne(Lean.inst_b_eq_of_decidable_eq(->(a, b) { a == b }), x, ",") }
+                ds = whole.select { |x| x != "," }
                 x22 = canonical(ds)
                 if x22
-                  y3 = Lean.char_is_digit(head2)
+                  y3 = "0" <= head2 && head2 <= "9"
                 else
                   y3 = x22
                 end
                 if y3
-                  y2 = Lean.char_is_digit(head3)
+                  y2 = "0" <= head3 && head3 <= "9"
                 else
                   y2 = y3
                 end
@@ -195,7 +195,7 @@ module Examples
                 if (val == 0) == x18
                   y = nil
                 else
-                  y = -Lean.nat_cast(Lean.inst_nat_cast_int(), val)
+                  y = -val
                 end
               end
             else

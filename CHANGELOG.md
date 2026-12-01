@@ -18,6 +18,48 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 
 ## [Unreleased]
 
+### Added
+
+- `for` loops over an `Array` (with `break`, `continue`, early `return` and
+  `throw`, nested): Lean compiles them to a loop over a `USize` index,
+  which leanto reads as a `Nat`. `for x in arr[a:b]` (a `Subarray`) is
+  still rejected, with an error that suggests `arr.extract a b`.
+- Generic code used at an `Option` type in TypeScript, Ruby and Python:
+  calling your own generic function with an `Option` or `Unit` type
+  argument (`lastOf` on a `List (Option Nat)`), and structures with a field
+  `Option α` at `α := Option Nat`. leanto generates a copy of the function
+  or type at that type (`lastOf_at_OptionNat`, `Holder_at_OptionNat`), in
+  which `some none` is boxed like any nested `Option`. Generic code at an
+  `Option` of its own type parameter is still rejected.
+
+### Changed
+
+- Maps and sets update in place in TypeScript, Python, Ruby, Java and Go,
+  as in Lean and Rust: 16,000 inserts take milliseconds instead of seconds
+  (13 s in TypeScript, 17 s in Go). An update still leaves the old map
+  unchanged; the runtimes keep versions (docs/design.md §3.4). Host code
+  now receives a `PMap` (TypeScript: a `ReadonlyMap`; Python: a `Mapping`;
+  Ruby: reads like a frozen `Hash`, `to_h` gives one; Java: an unmodifiable
+  `Map`) instead of a plain host map. This breaks host code that mutates a
+  map it got from generated code, or checks that it is a `Map`/`dict`/`Hash`.
+- Arrays and lists grown in a loop or a `foldl` update in place in
+  TypeScript, Ruby, Java and Go (`Leanto/InPlace.lean`).
+- The private helper Lean's compiler specialises for a loop over a library
+  type is named without its module path (`mergeEntries_LegacyRangeForInLoop`
+  instead of `mergeEntries_InitDataRangeBasic0StdLegacyRangeForInLoop`).
+- Fewer of Lean's library functions in the generated `Lean` module. A
+  library function whose body is a single expression (`Char.isDigit`, `bne`,
+  `Nat.cast`, most of the string slicing helpers) is now
+  written out where it is called, and a few more are primitives in every
+  language: `Int.repr`, `String.intercalate`, `List.getD`, and `Ordering.isLT`
+  and its siblings. `x != y` on numbers and strings is now `x !== y` (or the
+  language's own form) instead of a call through an equality dictionary. In
+  the billing app, the TypeScript and Ruby `Lean` modules shrink from 105 and
+  108 lines to 9 (two interfaces); across the test suite's generated code,
+  the `Lean` module goes from 126 functions to 61 (TypeScript 1131 lines to
+  725, Ruby 1121 to 727, Python 1044 to 660, Rust 1020 to 656, Java 1156 to
+  769, Go 1131 to 710), with a new conformance case covering the helpers.
+
 ## [0.2.0] - 2026-11-30
 
 For Lean v4.36.0. Two changes break host code (see Changed): calling an

@@ -4,7 +4,6 @@ package fixtures;
 import java.math.BigInteger;
 import java.util.List;
 import java.util.Map;
-import lean.Lean;
 import leanto.rt.Codec;
 import leanto.rt.Codecs;
 import leanto.rt.Rt;
@@ -78,13 +77,13 @@ public final class Bounded {
       y3 = "false";
     }
     String y4;
-    if (!Lean.Leanto_Nat53_instDecidableEq(a, b)) {
+    if (!(a == b)) {
       y4 = "true";
     } else {
       y4 = "false";
     }
     long x80 = 1L;
-    return "add=" + BigInteger.valueOf(Rt.addN53(a, b)).toString() + " sub=" + BigInteger.valueOf(Rt.subN53(a, b)).toString() + " mul=" + BigInteger.valueOf(Rt.mulN53(a, b)).toString() + " div=" + BigInteger.valueOf(Rt.divN53(a, b)).toString() + " mod=" + BigInteger.valueOf(Rt.modN53(a, b)).toString() + " " + ("min=" + BigInteger.valueOf(Math.min(a, b)).toString() + " max=" + BigInteger.valueOf(Math.max(a, b)).toString() + " lt=" + y + " le=" + y2 + " eq=" + y3 + " ") + ("ne=" + y4 + " toInt53=" + Lean.Int_repr(BigInteger.valueOf(a)) + " succ=" + BigInteger.valueOf(Rt.addN53(a, x80)).toString() + " pred=" + BigInteger.valueOf(Rt.subN53(a, x80)).toString());
+    return "add=" + BigInteger.valueOf(Rt.addN53(a, b)).toString() + " sub=" + BigInteger.valueOf(Rt.subN53(a, b)).toString() + " mul=" + BigInteger.valueOf(Rt.mulN53(a, b)).toString() + " div=" + BigInteger.valueOf(Rt.divN53(a, b)).toString() + " mod=" + BigInteger.valueOf(Rt.modN53(a, b)).toString() + " " + ("min=" + BigInteger.valueOf(Math.min(a, b)).toString() + " max=" + BigInteger.valueOf(Math.max(a, b)).toString() + " lt=" + y + " le=" + y2 + " eq=" + y3 + " ") + ("ne=" + y4 + " toInt53=" + BigInteger.valueOf(a).toString() + " succ=" + BigInteger.valueOf(Rt.addN53(a, x80)).toString() + " pred=" + BigInteger.valueOf(Rt.subN53(a, x80)).toString());
   }
 
   /** Lean: `Fixtures.Bounded.i53Ops` (Fixtures/Bounded.lean:31) */
@@ -108,6 +107,6 @@ public final class Bounded {
       y3 = "false";
     }
     long x79 = 1L;
-    return "add=" + Lean.Int_repr(BigInteger.valueOf(Rt.addI53(a, b))) + " sub=" + Lean.Int_repr(BigInteger.valueOf(Rt.subI53(a, b))) + " mul=" + Lean.Int_repr(BigInteger.valueOf(Rt.mulI53(a, b))) + " div=" + Lean.Int_repr(BigInteger.valueOf(Rt.divI53(a, b))) + " mod=" + Lean.Int_repr(BigInteger.valueOf(Rt.modI53(a, b))) + " " + ("neg=" + Lean.Int_repr(BigInteger.valueOf(-a)) + " min=" + Lean.Int_repr(BigInteger.valueOf(Math.min(a, b))) + " max=" + Lean.Int_repr(BigInteger.valueOf(Math.max(a, b))) + " lt=" + y + " le=" + y2 + " ") + ("eq=" + y3 + " toNat53=" + BigInteger.valueOf(Math.max(a, 0L)).toString() + " succ=" + Lean.Int_repr(BigInteger.valueOf(Rt.addI53(a, x79))) + " pred=" + Lean.Int_repr(BigInteger.valueOf(Rt.subI53(a, x79))));
+    return "add=" + BigInteger.valueOf(Rt.addI53(a, b)).toString() + " sub=" + BigInteger.valueOf(Rt.subI53(a, b)).toString() + " mul=" + BigInteger.valueOf(Rt.mulI53(a, b)).toString() + " div=" + BigInteger.valueOf(Rt.divI53(a, b)).toString() + " mod=" + BigInteger.valueOf(Rt.modI53(a, b)).toString() + " " + ("neg=" + BigInteger.valueOf(-a).toString() + " min=" + BigInteger.valueOf(Math.min(a, b)).toString() + " max=" + BigInteger.valueOf(Math.max(a, b)).toString() + " lt=" + y + " le=" + y2 + " ") + ("eq=" + y3 + " toNat53=" + BigInteger.valueOf(Math.max(a, 0L)).toString() + " succ=" + BigInteger.valueOf(Rt.addI53(a, x79)).toString() + " pred=" + BigInteger.valueOf(Rt.subI53(a, x79)).toString());
   }
 }

@@ -4,7 +4,7 @@ from __future__ import annotations
 import functools
 
 from .. import leanto_rt as rt
-from ..lean import bne, char_is_digit, char_is_upper, char_to_upper, inst_b_eq_of_decidable_eq
+from ..lean import char_to_upper
 
 __all__: list[str] = ["digit_char", "digit_val", "iban_check_digits", "iban_valid", "iban_value", "luhn_check_digit", "luhn_double", "luhn_sum", "luhn_valid", "mod97", "normalize"]
 
@@ -64,7 +64,7 @@ def luhn_valid(s: str) -> bool:
     cs = tuple(s)
     x2 = not len(cs) == 0
     if x2:
-        return all(char_is_digit(c) for c in cs) and rt.nat_mod(luhn_sum(tuple(digit_val(c2) for c2 in cs[::-1]), False), 10) == 0
+        return all("0" <= c and c <= "9" for c in cs) and rt.nat_mod(luhn_sum(tuple(digit_val(c2) for c2 in cs[::-1]), False), 10) == 0
     else:
         return x2
 
@@ -76,7 +76,7 @@ def luhn_check_digit(s: str) -> str:
 
 def iban_value(c: str) -> int:
     """Lean: `Examples.Validators.ibanValue` (Examples/Validators.lean:48)."""
-    if char_is_digit(c):
+    if "0" <= c and c <= "9":
         return digit_val(c)
     else:
         return rt.nat_sub(ord(c), ord("A")) + 10
@@ -85,7 +85,7 @@ def iban_value(c: str) -> int:
 def mod97(cs: tuple[str, ...]) -> int:
     """Lean: `Examples.Validators.mod97` (Examples/Validators.lean:52)."""
     def _f(r: int, c: str) -> int:
-        if char_is_digit(c):
+        if "0" <= c and c <= "9":
             return rt.nat_mod(r * 10 + digit_val(c), 97)
         else:
             return rt.nat_mod(r * 100 + iban_value(c), 97)
@@ -94,7 +94,7 @@ def mod97(cs: tuple[str, ...]) -> int:
 
 def normalize(s: str) -> tuple[str, ...]:
     """Lean: `Examples.Validators.normalize` (Examples/Validators.lean:57)."""
-    return tuple(char_to_upper(c) for c in tuple(x for x in tuple(s) if bne(inst_b_eq_of_decidable_eq(lambda a, b: a == b), x, " ")))
+    return tuple(char_to_upper(c) for c in tuple(x for x in tuple(s) if x != " "))
 
 
 def iban_valid(s: str) -> bool:
@@ -120,24 +120,24 @@ def iban_valid(s: str) -> bool:
                 else:
                     head4 = tail3[0]
                     tail4 = tail3[1:]
-                    x8 = char_is_upper(head)
+                    x8 = "A" <= head and head <= "Z"
                     if x8:
-                        x9 = char_is_upper(head2)
+                        x9 = "A" <= head2 and head2 <= "Z"
                         if x9:
-                            x10 = char_is_digit(head3)
+                            x10 = "0" <= head3 and head3 <= "9"
                             if x10:
-                                x11 = char_is_digit(head4)
+                                x11 = "0" <= head4 and head4 <= "9"
                                 if x11:
                                     x13 = not len(tail4) == 0
                                     if x13:
                                         x16 = len(tail4) <= 30
                                         if x16:
                                             def _f(c: str) -> bool:
-                                                x = char_is_digit(c)
+                                                x = "0" <= c and c <= "9"
                                                 if x:
                                                     return x
                                                 else:
-                                                    return char_is_upper(c)
+                                                    return "A" <= c and c <= "Z"
                                             return all(map(_f, tail4)) and mod97(tail4 + rt.list_cons(head, rt.list_cons(head2, rt.list_cons(head3, rt.list_cons(head4, ()))))) == 1
                                         else:
                                             return x16

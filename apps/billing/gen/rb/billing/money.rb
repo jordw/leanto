@@ -33,7 +33,7 @@ module Billing
       if d == 0
         0
       else
-        x5 = Lean.nat_cast(Lean.inst_nat_cast_int(), d)
+        x5 = d
         q = Leanto::Rt.int_div(n, x5)
         r = Leanto::Rt.int_to_nat(Leanto::Rt.int_mod(n, x5))
         x8 = 2 * r
@@ -51,7 +51,7 @@ module Billing
 
     # Lean: `Billing.percentOf` (Billing/Money.lean:37)
     def percent_of(amount, bps)
-      div_round(amount * Lean.nat_cast(Lean.inst_nat_cast_int(), bps), 10000)
+      div_round(amount * bps, 10000)
     end
 
     # Lean: `Billing.sumAmounts` (Billing/Money.lean:41)

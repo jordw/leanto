@@ -146,7 +146,7 @@ module Fixtures
         if children.empty?
           label
         else
-          label + "(" + Lean.string_intercalate(",", children.map { |x2| tree_render(x2) }) + ")"
+          label + "(" + children.map { |x2| tree_render(x2) }.join(",") + ")"
         end
       end
     end
@@ -204,16 +204,16 @@ module Fixtures
         end
       when Value::Num
         n = x.n
-        Lean.int_repr(n)
+        n.to_s
       when Value::Str
         s = x.s
         "\"" + s + "\""
       when Value::Arr
         xs = x.xs
-        "[" + Lean.string_intercalate(",", xs.map { |x2| value_render(x2) }) + "]"
+        "[" + xs.map { |x2| value_render(x2) }.join(",") + "]"
       when Value::Obj
         kvs = x.kvs
-        "{" + Lean.string_intercalate(",", value_render_pairs(kvs)) + "}"
+        "{" + value_render_pairs(kvs).join(",") + "}"
       end
     end
 
@@ -319,7 +319,7 @@ module Fixtures
               n_stack = Leanto::Rt.stack_pop(n_stack)
               r2 = result
               x282 = r2
-              result = Value::Obj.new(kvs: [["n", Value::Num.new(n: Lean.nat_cast(Lean.inst_nat_cast_int(), n2))], *[["inner", x282], *[["list", Value::Arr.new(xs: [*[*[], x282], Value::Num.new(n: 10)])], *[]]]])
+              result = Value::Obj.new(kvs: [["n", Value::Num.new(n: n2)], *[["inner", x282], *[["list", Value::Arr.new(xs: [*[*[], x282], Value::Num.new(n: 10)])], *[]]]])
               next
             end
           end
@@ -417,7 +417,7 @@ module Fixtures
       case x
       when Expr::Lit
         n = x.n
-        Lean.int_repr(n)
+        n.to_s
       when Expr::Var
         x3 = x.x
         x3

@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from .. import leanto_rt as rt
-from ..lean import Ordering, array_append_list_foldl, char_is_alphanum, char_is_digit, leanto_impl_string_compare, ordering_is_eq, ordering_is_ge, ordering_is_gt, ordering_is_le, ordering_is_lt, string_intercalate
+from ..lean import Ordering, array_append_list_foldl, leanto_impl_string_compare
 
 __all__: list[str] = ["Alnum", "Comparator", "Ident", "Num", "Op", "Version", "comparator_codec", "ident_codec", "op_codec", "range_parse", "range_test", "satisfies", "version_codec", "version_compare", "version_parse", "version_to_string"]
 
@@ -75,7 +75,7 @@ def _parse_set_map_m_loop(x: tuple[str, ...], x2: tuple[tuple[Comparator, ...], 
                 continue
 
 
-def _parse_set_init_data_list_impl0_list_flat_map_tr_go(a: tuple[tuple[Comparator, ...], ...], a2: tuple[Comparator, ...]) -> tuple[Comparator, ...]:
+def _parse_set_flat_map_tr_go(a: tuple[tuple[Comparator, ...], ...], a2: tuple[Comparator, ...]) -> tuple[Comparator, ...]:
     """Lean: `_private.Init.Data.List.Impl.0.List.flatMapTR.go._at_.Examples.Semver.parseSet.spec_2` (Examples/Semver.lean:166)."""
     i: int = 0
     while True:
@@ -140,7 +140,7 @@ def _version_parse_map_m_loop2(x: tuple[str, ...], x2: tuple[str, ...]) -> tuple
 
 def _is_ident_char(c: str) -> bool:
     """Lean: `Examples.Semver.isIdentChar` (Examples/Semver.lean:49)."""
-    return char_is_alphanum(c) or c == "-"
+    return "A" <= c and c <= "Z" or "a" <= c and c <= "z" or "0" <= c and c <= "9" or c == "-"
 
 
 def _parse_num(s: str) -> int | None:
@@ -149,7 +149,7 @@ def _parse_num(s: str) -> int | None:
         return n * 10 + rt.nat_sub(ord(c), ord("0"))
     cs = tuple(s)
     def f2(x9: tuple[str, ...]) -> int | None:
-        if all(char_is_digit(c2) for c2 in cs):
+        if all("0" <= c2 and c2 <= "9" for c2 in cs):
             return functools.reduce(f, cs, 0)
         else:
             return None
@@ -178,7 +178,7 @@ def _parse_ident(s: str) -> Ident | None:
         y = not all(_is_ident_char(c) for c in cs)
     if y:
         return None
-    elif all(char_is_digit(c2) for c2 in cs):
+    elif all("0" <= c2 and c2 <= "9" for c2 in cs):
         return rt.option_map(lambda n: Num(n=n), _parse_num(s))
     else:
         return Alnum(s=s)
@@ -271,7 +271,7 @@ def version_parse(s: str) -> Version | None:
             head6 = head7
         else:
             y2: tuple[str, ...]
-            y2 = rt.string_split_on(string_intercalate("-", tail6), ".")
+            y2 = rt.string_split_on("-".join(tail6), ".")
             x47 = _version_parse_map_m_loop(y2, ())
             if x47 is None:
                 return None
@@ -298,12 +298,12 @@ def version_to_string(v: Version) -> str:
     if len(x11) == 0:
         y = core
     else:
-        y = core + "-" + string_intercalate(".", tuple(_ident_to_string(a) for a in x11))
+        y = core + "-" + ".".join(tuple(_ident_to_string(a) for a in x11))
     x21 = v.build
     if len(x21) == 0:
         return y
     else:
-        return y + "+" + string_intercalate(".", x21)
+        return y + "+" + ".".join(x21)
 
 
 def _ident_compare(x: Ident, x2: Ident) -> Ordering:
@@ -397,15 +397,15 @@ def _comparator_test(c: Comparator, v: Version) -> bool:
     x2 = c.op
     match x2:
         case "lt":
-            return ordering_is_lt(o)
+            return o == "lt"
         case "le":
-            return ordering_is_le(o)
+            return o != "gt"
         case "gt":
-            return ordering_is_gt(o)
+            return o == "gt"
         case "ge":
-            return ordering_is_ge(o)
+            return o != "lt"
         case "eq":
-            return ordering_is_eq(o)
+            return o == "eq"
 
 
 def _between(v: Version, major: int, minor: int, patch: int) -> tuple[Comparator, ...]:
@@ -483,7 +483,7 @@ def _parse_set(set_: str) -> tuple[Comparator, ...] | None:
             return None
         else:
             val = x13
-            return _parse_set_init_data_list_impl0_list_flat_map_tr_go(val, ())
+            return _parse_set_flat_map_tr_go(val, ())
 
 
 def range_parse(s: str) -> tuple[tuple[Comparator, ...], ...] | None:

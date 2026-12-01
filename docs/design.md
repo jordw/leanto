@@ -376,14 +376,55 @@ them, and conformance vectors must include cases that exercise them: they are
   do-blocks they reach the stored LCNF as `Raw₀.insertIfNew`/`contains`
   specialisations wrapped in `HashSet.mk`/`HashMap.mk`/`DHashMap.mk`, which
   Lower sees through (only `Raw.mk` is a fresh, empty table).
+- **Map updates** must leave the old map as it was, and should not copy it.
+  Lean updates a map in place when its reference count is 1, so a loop that
+  inserts 16,000 keys is linear; copying on every insert made it quadratic
+  in the garbage-collected languages (6.5 s in TypeScript). Their runtimes
+  now keep versions (Baker's trick): a map (`PMap` in TypeScript, Python,
+  Ruby and Java; `HashMap` in Go) is either the newest version of its line
+  of updates, holding a host map, or an older one, holding the next version
+  and the entries to restore. An update changes the host map in place, gives
+  it to the new version and turns the old one into an undo note, O(1)
+  whatever holds the old version. Reading an old version first rebuilds a
+  private copy for it from the newest one (what every update cost before),
+  after which it is the newest of its own line. Iteration runs over a copy,
+  since a callback may update the map being iterated. A host map passed in
+  is never changed: the first update copies it. The versions of one line
+  share a lock in Python, Ruby, Java and Go, so threads can share maps as
+  they would any immutable value; JavaScript has no shared memory. No
+  analysis is involved, so the result is correct however a map is aliased:
+  through variables, structures, lists, closures, other maps, or host code.
+  Rust needs none of this (`Arc::make_mut` sees the count).
+- **Array updates in place.** Host arrays have no version or count, so
+  `Leanto/InPlace.lean` finds updates whose old array nothing else can see:
+  a loop variable (a tail call's parameter, or a `var_`) that is only
+  updated (`push`, `++`, `set`), read for an element or the size, or
+  returned; and a `foldl` accumulator that the step function only updates,
+  reads or returns. These get a private copy once (`array_own`) and update
+  it in place (`array_push_owned`, …). Anything else, including an array
+  updated through a structure field across calls, still copies. Not for
+  Python, whose lists are tuples, or Rust.
 - **Nested `Option`** must not collapse: `some none ≠ none`. TypeScript,
   Ruby and Python box the value of an `Option` whose argument is an
   `Option` or `Unit` (§3.3); Lower marks the primitives that build or take
   apart such an `Option` (`option_some_boxed`, `list_find_boxed`, …, see
   "Nested `Option`" in Leanto/IR.lean), and `eraseOptionBoxes` drops the
   marks for Java, Go and Rust, whose options nest. Generic code cannot box
-  by its type argument, so Lower rejects a user generic function, or a type
-  with a field `Option α`, instantiated with a nullable type.
+  by its type argument: in `def lastOf : List α → Option α`, `some x` is
+  `x` whatever `α` is. So a call of a generic function with a nullable type
+  argument (`lastOf (α := Option Nat)`) goes to a copy of the function at
+  that type, `lastOf._boxed.OptionNat` (`lastOf_at_OptionNat` in generated
+  code), lowered with `α := Option Nat`, where `some x` boxes like any other
+  nested `Option`. Its other type arguments stay type parameters; a call
+  inside the copy at the same types is the copy itself (recursion, loops). A
+  type with a field `Option α` (directly or through another type) at a
+  nullable `α` is likewise a copy of the type at that argument
+  (`Holder_at_OptionNat`), with its own JSON codec. Copies are made in
+  every language (Java, Go and Rust do not need them, but the IR is shared
+  and they are the same code at a concrete type). Still rejected: such a
+  call or type at an `Option` of the caller's own type parameter
+  (`lastOf (α := Option β)` inside generic code over `β`), where there is
+  no concrete type to copy at.
 - **Structural equality**: Python dataclasses and Ruby `Data` have it; TS needs
   generated `equals`/`hash`.
 - **Recursion depth**: Python's default limit is 1000. Self tail calls are

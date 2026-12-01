@@ -67,7 +67,7 @@ func LuhnValid(s string) bool {
 	x2 := !(len(cs) == 0)
 	if x2 {
 		return rt.All(cs, func(c rune) bool {
-			return lean.CharIsDigit(c)
+			return '0' <= c && c <= '9'
 		}) && LuhnSum(rt.Map(rt.Reverse(cs), func(c2 rune) rt.Nat {
 			return DigitVal(c2)
 		}), false).Mod(rt.NatOf(10)).IsZero()
@@ -84,7 +84,7 @@ func LuhnCheckDigit(s string) rune {
 
 // IbanValue is Lean's `Examples.Validators.ibanValue` (Examples/Validators.lean:48).
 func IbanValue(c rune) rt.Nat {
-	if lean.CharIsDigit(c) {
+	if '0' <= c && c <= '9' {
 		return DigitVal(c)
 	}
 	return rt.NatOf(uint64(c)).Sub(rt.NatOf(uint64('A'))).Add(rt.NatOf(10))
@@ -93,7 +93,7 @@ func IbanValue(c rune) rt.Nat {
 // Mod97 is Lean's `Examples.Validators.mod97` (Examples/Validators.lean:52).
 func Mod97(cs []rune) rt.Nat {
 	return rt.Foldl(cs, rt.NatOf(0), func(r rt.Nat, c rune) rt.Nat {
-		if lean.CharIsDigit(c) {
+		if '0' <= c && c <= '9' {
 			return r.Mul(rt.NatOf(10)).Add(DigitVal(c)).Mod(rt.NatOf(97))
 		}
 		return r.Mul(rt.NatOf(100)).Add(IbanValue(c)).Mod(rt.NatOf(97))
@@ -103,9 +103,7 @@ func Mod97(cs []rune) rt.Nat {
 // Normalize is Lean's `Examples.Validators.normalize` (Examples/Validators.lean:57).
 func Normalize(s string) []rune {
 	return rt.Map(rt.Filter([]rune(s), func(x rune) bool {
-		return lean.Bne(lean.InstBEqOfDecidableEq(func(a rune, b rune) bool {
-			return a == b
-		}), x, ' ')
+		return !(x == ' ')
 	}), func(c rune) rune {
 		return lean.CharToUpper(c)
 	})
@@ -134,24 +132,24 @@ func IbanValid(s string) bool {
 	}
 	head4 := tail3[0]
 	tail4 := tail3[1:]
-	x8 := lean.CharIsUpper(head)
+	x8 := 'A' <= head && head <= 'Z'
 	if x8 {
-		x9 := lean.CharIsUpper(head2)
+		x9 := 'A' <= head2 && head2 <= 'Z'
 		if x9 {
-			x10 := lean.CharIsDigit(head3)
+			x10 := '0' <= head3 && head3 <= '9'
 			if x10 {
-				x11 := lean.CharIsDigit(head4)
+				x11 := '0' <= head4 && head4 <= '9'
 				if x11 {
 					x13 := !(len(tail4) == 0)
 					if x13 {
 						x16 := rt.Len(tail4).Le(rt.NatOf(30))
 						if x16 {
 							return rt.All(tail4, func(c rune) bool {
-								x := lean.CharIsDigit(c)
+								x := '0' <= c && c <= '9'
 								if x {
 									return x
 								}
-								return lean.CharIsUpper(c)
+								return 'A' <= c && c <= 'Z'
 							}) && Mod97(slices.Concat(tail4, []rune{head, head2, head3, head4})) == rt.NatOf(1)
 						}
 						return x16

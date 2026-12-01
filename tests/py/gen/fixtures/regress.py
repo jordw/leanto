@@ -5,7 +5,7 @@ import functools
 from dataclasses import dataclass, replace
 
 from .. import leanto_rt as rt
-from ..lean import Inhabited, array_inst_inhabited, inst_decidable_eq_list, inst_inhabited_list, inst_inhabited_nat, list_find_idx_
+from ..lean import Inhabited, array_inst_inhabited, inst_decidable_eq_list, inst_inhabited_list, inst_inhabited_nat, list_find_idx__go
 
 __all__: list[str] = ["Blank", "Item", "Labeled", "Narrow", "Pt", "Wide", "bump_a", "case_params", "cell", "count_below", "count_below2", "differ", "doubles", "first_odd", "fold_u16", "foo_", "foo_2", "foo_both", "is_odd", "is_pow2", "is_sublist", "label_of", "labeled_codec", "mk_item", "narrow", "narrow_codec", "neg_neg", "neg_neg_lit", "not_below", "payload", "pt_codec", "row", "same_list", "same_nested", "same_pts", "set_cell", "square_root", "utf8_size", "utf8_sum", "wide_codec", "widths"]
 
@@ -86,7 +86,7 @@ def _is_pow2_aux(m: int, fuel: int) -> bool:
 
 def first_odd(xs: tuple[int, ...]) -> int | None:
     """Lean: `Fixtures.Regress.firstOdd` (Fixtures/Regress.lean:56)."""
-    return list_find_idx_(is_odd, xs)
+    return list_find_idx__go(is_odd, xs, 0)
 
 
 def _inst_decidable_eq_pt(x: Pt, x2: Pt) -> bool:

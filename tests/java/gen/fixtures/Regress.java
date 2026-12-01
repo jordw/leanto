@@ -201,7 +201,7 @@ public final class Regress {
 
   /** Lean: `Fixtures.Regress.firstOdd` (Fixtures/Regress.lean:56) */
   public static Optional<BigInteger> firstOdd(List<BigInteger> xs) {
-    return Lean.List_findIdx_((BigInteger n) -> isOdd(n), xs);
+    return Lean.List_findIdx__go((BigInteger n) -> isOdd(n), xs, BigInteger.ZERO);
   }
 
   /** Lean: `Fixtures.Regress.instDecidableEqPt` (Fixtures/Regress.lean:64) */

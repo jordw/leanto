@@ -7,7 +7,7 @@ from dataclasses import dataclass, replace
 from typing import Literal
 
 from .. import leanto_rt as rt
-from ..lean import BEq, Inhabited, Std_Legacy_Range, array_is_eqv_aux, bne, inst_b_eq_of_decidable_eq, inst_inhabited_bool, list_get_d
+from ..lean import BEq, Inhabited, Std_Legacy_Range, array_is_eqv_aux, inst_inhabited_bool
 
 __all__: list[str] = ["AppendEntries", "AppendReply", "ClientRequest", "Cluster", "Config", "ElectionTimeout", "Entry", "Event", "Heartbeat", "Msg", "Node", "Packet", "Recv", "RequestVote", "Role", "Vote", "cluster_apply", "cluster_codec", "cluster_election_safety", "cluster_heartbeat", "cluster_init", "cluster_leader_completeness", "cluster_leaders", "cluster_log_matching", "cluster_request", "cluster_run", "cluster_state_machine_safety", "cluster_tick", "config_codec", "entry_codec", "event_codec", "msg_codec", "next_seed", "node_codec", "node_committed", "node_init", "node_restart", "packet_codec", "role_codec", "simulate", "step"]
 
@@ -148,7 +148,7 @@ def _inst_inhabited_packet_default() -> Packet:
     return Packet(src=0, dst=0, msg=_inst_inhabited_msg_default())
 
 
-def _merge_entries_init_data_range_basic0_std_legacy_range_for_in_loop(entries: tuple[Entry, ...], prev: int, range_: Std_Legacy_Range, b: tuple[Entry, ...], i: int) -> tuple[Entry, ...]:
+def _merge_entries_legacy_range_for_in_loop(entries: tuple[Entry, ...], prev: int, range_: Std_Legacy_Range, b: tuple[Entry, ...], i: int) -> tuple[Entry, ...]:
     """Lean: `_private.Init.Data.Range.Basic.0.Std.Legacy.Range.forIn'.loop._at_.Examples.Raft.mergeEntries.spec_0` (Examples/Raft.lean:168)."""
     while True:
         if i < range_.stop:
@@ -170,7 +170,7 @@ def _merge_entries_init_data_range_basic0_std_legacy_range_for_in_loop(entries: 
             return b
 
 
-def _cluster_heartbeat_init_data_range_basic0_std_legacy_range_for_in_loop(range_: Std_Legacy_Range, b: Cluster, i: int) -> Cluster:
+def _cluster_heartbeat_legacy_range_for_in_loop(range_: Std_Legacy_Range, b: Cluster, i: int) -> Cluster:
     """Lean: `_private.Init.Data.Range.Basic.0.Std.Legacy.Range.forIn'.loop._at_.Examples.Raft.Cluster.heartbeat.spec_0` (Examples/Raft.lean:303)."""
     while True:
         if i < range_.stop:
@@ -284,7 +284,7 @@ def _advance_commit(n: Node) -> Node:
     """Lean: `Examples.Raft.advanceCommit` (Examples/Raft.lean:125)."""
     x9 = n.peers
     stored = rt.merge_sort(rt.list_cons(_node_last_index(n), tuple(rt.map_get_d(n.match_index, x3, 0) for x3 in x9)), lambda x1, x2: x2 <= x1)
-    idx = list_get_d(stored, rt.nat_sub(_quorum(n), 1), 0)
+    idx = rt.array_get_d(stored, rt.nat_sub(_quorum(n), 1), 0)
     y: bool
     x17 = n.commit_index < idx
     if x17:
@@ -398,7 +398,7 @@ def _on_vote(n: Node, src: int, term: int, granted: bool) -> tuple[Node, tuple[P
 
 def _merge_entries(log: tuple[Entry, ...], prev: int, entries: tuple[Entry, ...]) -> tuple[Entry, ...]:
     """Lean: `Examples.Raft.mergeEntries` (Examples/Raft.lean:168)."""
-    return _merge_entries_init_data_range_basic0_std_legacy_range_for_in_loop(entries, prev, Std_Legacy_Range(start=0, stop=len(entries), step=1), log, 0)
+    return _merge_entries_legacy_range_for_in_loop(entries, prev, Std_Legacy_Range(start=0, stop=len(entries), step=1), log, 0)
 
 
 def _on_append_entries(n: Node, src: int, term: int, prev_index: int, prev_term: int, entries: tuple[Entry, ...], commit: int) -> tuple[Node, tuple[Packet, ...]]:
@@ -425,7 +425,7 @@ def _on_append_entries(n: Node, src: int, term: int, prev_index: int, prev_term:
         if x21 < prev_index:
             y2 = True
         else:
-            y2 = bne(inst_b_eq_of_decidable_eq(lambda a, b: a == b), _term_at(x13, prev_index), prev_term)
+            y2 = _term_at(x13, prev_index) != prev_term
         if y2:
             x29 = rt.nat_sub(prev_index, 1)
             if x21 <= x29:
@@ -453,11 +453,11 @@ def _on_append_reply(n: Node, src: int, term: int, success: bool, index: int) ->
     """Lean: `Examples.Raft.onAppendReply` (Examples/Raft.lean:192)."""
     x2 = n.role
     y: bool
-    x4 = bne(_inst_b_eq_role(), x2, "leader")
+    x4 = not _inst_b_eq_role().beq(x2, "leader")
     if x4:
         y = x4
     else:
-        y = bne(inst_b_eq_of_decidable_eq(lambda a, b: a == b), term, n.current_term)
+        y = term != n.current_term
     if y:
         return (n, ())
     elif success:
@@ -516,7 +516,7 @@ def step(n: Node, x: Event) -> tuple[Node, tuple[Packet, ...]]:
                 return (n, ())
         case ClientRequest(cmd=cmd):
             x35 = n.role
-            if bne(_inst_b_eq_role(), x35, "leader"):
+            if not _inst_b_eq_role().beq(x35, "leader"):
                 return (n, ())
             else:
                 x44 = n.current_term
@@ -558,11 +558,11 @@ def _cluster_observe(c: Cluster, before: Node, after: Node) -> Cluster:
     y: bool
     x4 = after.role == "leader"
     if x4:
-        x7 = bne(_inst_b_eq_role(), before.role, "leader")
+        x7 = not _inst_b_eq_role().beq(before.role, "leader")
         if x7:
             y = x7
         else:
-            y = bne(inst_b_eq_of_decidable_eq(lambda a, b: a == b), before.current_term, after.current_term)
+            y = before.current_term != after.current_term
     else:
         y = x4
     y2: Cluster
@@ -606,7 +606,7 @@ def cluster_apply(c: Cluster, i: int, e: Event) -> Cluster:
 def cluster_init(cfg: Config, seed: int) -> Cluster:
     """Lean: `Examples.Raft.Cluster.init` (Examples/Raft.lean:289)."""
     ids = tuple(range(cfg.size))
-    return Cluster(nodes=tuple(node_init(i, tuple(x4 for x4 in ids if bne(inst_b_eq_of_decidable_eq(lambda a, b: a == b), x4, i))) for i in ids), inflight=(), seed=seed, side=tuple(False for _ in ids), heal_at=0, steps=0, delivered=0, dropped=0, duplicated=0, crashes=0, partitions=0, requests=0, elections=(), committed=(), safe=True, complete=True)
+    return Cluster(nodes=tuple(node_init(i, tuple(x4 for x4 in ids if x4 != i)) for i in ids), inflight=(), seed=seed, side=tuple(False for _ in ids), heal_at=0, steps=0, delivered=0, dropped=0, duplicated=0, crashes=0, partitions=0, requests=0, elections=(), committed=(), safe=True, complete=True)
 
 
 def cluster_request(c: Cluster, start: int) -> Cluster:
@@ -626,7 +626,7 @@ def cluster_request(c: Cluster, start: int) -> Cluster:
 
 def cluster_heartbeat(c: Cluster) -> Cluster:
     """Lean: `Examples.Raft.Cluster.heartbeat` (Examples/Raft.lean:303)."""
-    return _cluster_heartbeat_init_data_range_basic0_std_legacy_range_for_in_loop(Std_Legacy_Range(start=0, stop=len(c.nodes), step=1), c, 0)
+    return _cluster_heartbeat_legacy_range_for_in_loop(Std_Legacy_Range(start=0, stop=len(c.nodes), step=1), c, 0)
 
 
 def cluster_tick(cfg: Config, c: Cluster) -> Cluster:
@@ -694,7 +694,7 @@ def cluster_tick(cfg: Config, c: Cluster) -> Cluster:
                 y2 = True
             else:
                 x106 = y.side
-                y2 = bne(inst_b_eq_of_decidable_eq(lambda a, b: a == b), rt.get_bang(x4, x106, p.src), rt.get_bang(x4, x106, p.dst))
+                y2 = rt.get_bang(x4, x106, p.src) != rt.get_bang(x4, x106, p.dst)
             if y2:
                 return replace(y, inflight=rt.array_erase_idx_bang(x98, i2), dropped=y.dropped + 1)
             elif r < x102 + cfg.dup_pct:
@@ -731,7 +731,7 @@ def cluster_election_safety(c: Cluster) -> bool:
         def _f2(x3: tuple[int, int]) -> bool:
             fst2 = x3[0]
             snd2 = x3[1]
-            x6 = bne(inst_b_eq_of_decidable_eq(lambda a, b: a == b), fst, fst2)
+            x6 = fst != fst2
             if x6:
                 return x6
             else:

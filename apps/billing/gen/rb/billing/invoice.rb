@@ -106,7 +106,7 @@ module Billing
           end
         when DiscountKind::Amount
           cents = k.cents
-          x7 = Lean.nat_cast(Lean.inst_nat_cast_int(), cents)
+          x7 = cents
           if subtotal <= x7
             return subtotal
           else
@@ -223,9 +223,8 @@ module Billing
 
     # Lean: `Billing.refund` (Billing/Invoice.lean:143)
     def refund(inv, amount)
-      x2 = Lean.inst_nat_cast_int()
       x3 = inv.status
-      if Lean.bne(inst_b_eq_invoice_status(), x3, :paid)
+      if !inst_b_eq_invoice_status().beq.(x3, :paid)
         Leanto::Rt::Err.new("invoice " + inv.number.to_s + " is not paid")
       elsif amount == 0
         Leanto::Rt::Err.new("a refund must be at least one cent")
@@ -235,7 +234,7 @@ module Billing
         x21 = x20 + amount
         if x19 < x21
           x29 = inv.currency
-          Leanto::Rt::Err.new("invoice " + inv.number.to_s + ": refunding " + Billing::Money.format_money(x29, Lean.nat_cast(x2, amount)) + " would exceed the " + Billing::Money.format_money(x29, Lean.nat_cast(x2, Leanto::Rt.nat_sub(x19, x20))) + " left to refund")
+          Leanto::Rt::Err.new("invoice " + inv.number.to_s + ": refunding " + Billing::Money.format_money(x29, amount) + " would exceed the " + Billing::Money.format_money(x29, Leanto::Rt.nat_sub(x19, x20)) + " left to refund")
         else
           Leanto::Rt::Ok.new(inv.with(status: x3, amount_paid: x19, refunded: x21))
         end

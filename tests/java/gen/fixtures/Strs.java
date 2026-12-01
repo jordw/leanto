@@ -37,12 +37,12 @@ public final class Strs {
     Function<Optional<List<Integer>>, String> shw = (Optional<List<Integer>> o) -> brOpt(o.map((List<Integer> data) -> Rt.stringOfList(data)));
     Function<String, String> f = (String x4) -> x4;
     Function<String, String> f2 = (String x6) -> x6;
-    List<String> x9 = Rt.splitOn(arg, "|");
-    if (x9.isEmpty()) {
+    List<String> x11 = Rt.splitOn(arg, "|");
+    if (x11.isEmpty()) {
       return "bad arg";
     } else {
-      String head = x9.getFirst();
-      List<String> tail = x9.subList(1, x9.size());
+      String head = x11.getFirst();
+      List<String> tail = x11.subList(1, x11.size());
       if (tail.isEmpty()) {
         return "bad arg";
       } else {
@@ -62,41 +62,41 @@ public final class Strs {
               List<Integer> b = Rt.stringToList(head2);
               int c = Rt.headD(b, (int) ' ');
               BigInteger y;
-              Optional<BigInteger> x16 = Lean.Leanto_Impl_stringToNat_(head4);
-              if (x16.isEmpty()) {
+              Optional<BigInteger> x18 = Lean.Leanto_Impl_stringToNat_(head4);
+              if (x18.isEmpty()) {
                 y = BigInteger.ZERO;
               } else {
-                BigInteger val = x16.get();
+                BigInteger val = x18.get();
                 y = val;
               }
               if (op.equals("take")) {
-                return br(Lean.Leanto_Impl_stringTake(head, y));
+                return br(Rt.stringOfList(Rt.take(y, Rt.stringToList(head))));
               } else if (op.equals("drop")) {
-                return br(Lean.Leanto_Impl_stringDrop(head, y));
+                return br(Rt.stringOfList(Rt.drop(y, Rt.stringToList(head))));
               } else if (op.equals("takeEnd")) {
                 return br(Lean.Leanto_Impl_stringTakeEnd(head, y));
               } else if (op.equals("dropEnd")) {
                 return br(Lean.Leanto_Impl_stringDropEnd(head, y));
               } else if (op.equals("takeWhile")) {
-                return kinds(br(Lean.Leanto_Impl_stringTakeWhileS(head, head2)), br(Lean.Leanto_Impl_stringTakeWhileC(head, c)), br(Lean.Leanto_Impl_stringTakeWhileP(head, (Integer c2) -> Lean.Char_isDigit(c2))));
+                return kinds(br(Lean.Leanto_Impl_stringTakeWhileS(head, head2)), br(Rt.stringOfList(Lean.List_takeWhileTR((Integer x_1) -> (int) x_1 == c, Rt.stringToList(head)))), br(Rt.stringOfList(Lean.List_takeWhileTR((Integer c2) -> '0' <= c2 && c2 <= '9', Rt.stringToList(head)))));
               } else if (op.equals("dropWhile")) {
-                return kinds(br(Lean.Leanto_Impl_stringDropWhileS(head, head2)), br(Lean.Leanto_Impl_stringDropWhileC(head, c)), br(Lean.Leanto_Impl_stringDropWhileP(head, (Integer c3) -> Lean.Char_isDigit(c3))));
+                return kinds(br(Rt.stringOfList(Lean.Leanto_Impl_dropRepeats(Rt.stringToList(head), Rt.stringToList(head2)))), br(Rt.stringOfList(Lean.List_dropWhile((Integer x_2) -> (int) x_2 == c, Rt.stringToList(head)))), br(Rt.stringOfList(Lean.List_dropWhile((Integer c3) -> '0' <= c3 && c3 <= '9', Rt.stringToList(head)))));
               } else if (op.equals("takeEndWhile")) {
-                return kinds(br(Lean.Leanto_Impl_stringTakeEndWhileS(head, head2)), br(Lean.Leanto_Impl_stringTakeEndWhileC(head, c)), br(Lean.Leanto_Impl_stringTakeEndWhileP(head, (Integer c4) -> Lean.Char_isDigit(c4))));
+                return kinds(br(Lean.Leanto_Impl_stringTakeEndWhileS(head, head2)), br(Rt.stringOfList(Lean.List_takeWhileTR((Integer x_3) -> (int) x_3 == c, Rt.stringToList(head).reversed()).reversed())), br(Rt.stringOfList(Lean.List_takeWhileTR((Integer c4) -> '0' <= c4 && c4 <= '9', Rt.stringToList(head).reversed()).reversed())));
               } else if (op.equals("dropEndWhile")) {
-                return kinds(br(Lean.Leanto_Impl_stringDropEndWhileS(head, head2)), br(Lean.Leanto_Impl_stringDropEndWhileC(head, c)), br(Lean.Leanto_Impl_stringDropEndWhileP(head, (Integer c5) -> Lean.Char_isDigit(c5))));
+                return kinds(br(Rt.stringOfList(Lean.Leanto_Impl_dropRepeats(Rt.stringToList(head).reversed(), Rt.stringToList(head2).reversed()).reversed())), br(Rt.stringOfList(Lean.List_dropWhile((Integer x_4) -> (int) x_4 == c, Rt.stringToList(head).reversed()).reversed())), br(Rt.stringOfList(Lean.List_dropWhile((Integer c5) -> '0' <= c5 && c5 <= '9', Rt.stringToList(head).reversed()).reversed())));
               } else if (op.equals("dropPrefix?")) {
-                return kinds(brOpt(Lean.Leanto_Impl_stringDropPrefix_S(head, head2).map(f2)), brOpt(Lean.Leanto_Impl_stringDropPrefix_C(head, c).map(f2)), brOpt(Lean.Leanto_Impl_stringDropPrefix_P(head, (Integer c6) -> Lean.Char_isDigit(c6)).map(f2)));
+                return kinds(brOpt(Lean.Leanto_Impl_stringDropPrefix_S(head, head2).map(f2)), brOpt(Lean.Leanto_Impl_stringDropPrefix_P(head, (Integer x_5) -> (int) x_5 == c).map(f2)), brOpt(Lean.Leanto_Impl_stringDropPrefix_P(head, (Integer c6) -> '0' <= c6 && c6 <= '9').map(f2)));
               } else if (op.equals("dropSuffix?")) {
-                return kinds(brOpt(Lean.Leanto_Impl_stringDropSuffix_S(head, head2).map(f)), brOpt(Lean.Leanto_Impl_stringDropSuffix_C(head, c).map(f)), brOpt(Lean.Leanto_Impl_stringDropSuffix_P(head, (Integer c7) -> Lean.Char_isDigit(c7)).map(f)));
+                return kinds(brOpt(Lean.Leanto_Impl_stringDropSuffix_S(head, head2).map(f)), brOpt(Lean.Leanto_Impl_stringDropSuffix_P(head, (Integer x_6) -> (int) x_6 == c).map(f)), brOpt(Lean.Leanto_Impl_stringDropSuffix_P(head, (Integer c7) -> '0' <= c7 && c7 <= '9').map(f)));
               } else if (op.equals("dropPrefix")) {
-                return kinds(br(Lean.Leanto_Impl_stringDropPrefixS(head, head2)), br(Lean.Leanto_Impl_stringDropPrefixC(head, c)), br(Lean.Leanto_Impl_stringDropPrefixP(head, (Integer c8) -> Lean.Char_isDigit(c8))));
+                return kinds(br(Lean.Leanto_Impl_stringDropPrefixS(head, head2)), br(Lean.Leanto_Impl_stringDropPrefixP(head, (Integer x_7) -> (int) x_7 == c)), br(Lean.Leanto_Impl_stringDropPrefixP(head, (Integer c8) -> '0' <= c8 && c8 <= '9')));
               } else if (op.equals("dropSuffix")) {
-                return kinds(br(Lean.Leanto_Impl_stringDropSuffixS(head, head2)), br(Lean.Leanto_Impl_stringDropSuffixC(head, c)), br(Lean.Leanto_Impl_stringDropSuffixP(head, (Integer c9) -> Lean.Char_isDigit(c9))));
+                return kinds(br(Lean.Leanto_Impl_stringDropSuffixS(head, head2)), br(Lean.Leanto_Impl_stringDropSuffixP(head, (Integer x_8) -> (int) x_8 == c)), br(Lean.Leanto_Impl_stringDropSuffixP(head, (Integer c9) -> '0' <= c9 && c9 <= '9')));
               } else {
                 String y2;
                 if (op.equals("startsWith")) {
-                  if (Lean.Leanto_Impl_stringStartsWith(head, head2)) {
+                  if (Lean.List_isPrefixOf(Lean.instBEqOfDecidableEq((Integer a_1, Integer b_1) -> (int) a_1 == (int) b_1), Rt.stringToList(head2), Rt.stringToList(head))) {
                     y2 = "true";
                   } else {
                     y2 = "false";
@@ -104,13 +104,13 @@ public final class Strs {
                 } else {
                   String y3;
                   if (op.equals("endsWith")) {
-                    if (Lean.Leanto_Impl_stringEndsWith(head, head2)) {
+                    if (Lean.List_isPrefixOf(Lean.instBEqOfDecidableEq((Integer a_2, Integer b_2) -> (int) a_2 == (int) b_2), Rt.stringToList(head2).reversed(), Rt.stringToList(head).reversed())) {
                       y3 = "true";
                     } else {
                       y3 = "false";
                     }
                   } else if (op.equals("isPrefixOf")) {
-                    if (Lean.Leanto_Impl_stringStartsWith(head, head2)) {
+                    if (Lean.List_isPrefixOf(Lean.instBEqOfDecidableEq((Integer a_3, Integer b_3) -> (int) a_3 == (int) b_3), Rt.stringToList(head2), Rt.stringToList(head))) {
                       return "true";
                     } else {
                       return "false";
@@ -134,17 +134,17 @@ public final class Strs {
                       } else {
                         String y6;
                         if (op.equals("all")) {
-                          if (Lean.Leanto_Impl_stringAllS(head, head2)) {
+                          if (Lean.Leanto_Impl_dropRepeats(Rt.stringToList(head), Rt.stringToList(head2)).isEmpty()) {
                             y6 = "true";
                           } else {
                             y6 = "false";
                           }
                         } else if (op.equals("replace")) {
-                          return kinds(Rt.stringReplace(head, head2, head3), Lean.Leanto_Impl_stringReplaceC(head, c, head3), Lean.Leanto_Impl_stringReplaceP(head, (Integer c10) -> Lean.Char_isDigit(c10), head3));
+                          return kinds(Rt.stringReplace(head, head2, head3), Lean.Leanto_Impl_stringReplaceP(head, (Integer x_9) -> (int) x_9 == c, head3), Lean.Leanto_Impl_stringReplaceP(head, (Integer c10) -> '0' <= c10 && c10 <= '9', head3));
                         } else if (op.equals("trim")) {
-                          return br(Lean.Leanto_Impl_stringTrimAscii(head)) + " start=" + br(Lean.Leanto_Impl_stringTrimAsciiStart(head)) + " end=" + br(Lean.Leanto_Impl_stringTrimAsciiEnd(head));
+                          return br(Lean.Leanto_Impl_stringTrimAsciiEnd(Rt.stringOfList(Lean.List_dropWhile((Integer c_1) -> Lean.Char_isWhitespace(c_1), Rt.stringToList(head))))) + " start=" + br(Rt.stringOfList(Lean.List_dropWhile((Integer c_2) -> Lean.Char_isWhitespace(c_2), Rt.stringToList(head)))) + " end=" + br(Rt.stringOfList(Lean.List_dropWhile((Integer c_3) -> Lean.Char_isWhitespace(c_3), Rt.stringToList(head).reversed()).reversed()));
                         } else if (op.equals("slices")) {
-                          String sl = Lean.Leanto_Impl_stringDropEnd(Lean.Leanto_Impl_stringDrop(head, BigInteger.ONE), BigInteger.ONE);
+                          String sl = Lean.Leanto_Impl_stringDropEnd(Rt.stringOfList(Rt.drop(BigInteger.ONE, Rt.stringToList(head))), BigInteger.ONE);
                           String y7;
                           if (Rt.stringContains(sl, head2)) {
                             y7 = "true";
@@ -152,7 +152,7 @@ public final class Strs {
                             y7 = "false";
                           }
                           String y8;
-                          if (Lean.Leanto_Impl_stringStartsWithChar(sl, c)) {
+                          if (Lean.instBEqOption_beq(Lean.instBEqOfDecidableEq((Integer a_4, Integer b_4) -> (int) a_4 == (int) b_4), Rt.head(Rt.stringToList(sl)), Optional.of(c))) {
                             y8 = "true";
                           } else {
                             y8 = "false";
@@ -163,89 +163,152 @@ public final class Strs {
                           } else {
                             y9 = "false";
                           }
-                          String x245 = br(Lean.Leanto_Impl_stringTake(sl, y)) + " " + br(Lean.Leanto_Impl_stringDropWhileC(sl, c)) + " " + br(Lean.Leanto_Impl_stringTrimAscii(sl)) + " " + y7 + " " + y8 + " " + y9 + " ";
+                          String x247 = br(Rt.stringOfList(Rt.take(y, Rt.stringToList(sl)))) + " " + br(Rt.stringOfList(Lean.List_dropWhile((Integer x_10) -> (int) x_10 == c, Rt.stringToList(sl)))) + " " + br(Lean.Leanto_Impl_stringTrimAsciiEnd(Rt.stringOfList(Lean.List_dropWhile((Integer c_4) -> Lean.Char_isWhitespace(c_4), Rt.stringToList(sl))))) + " " + y7 + " " + y8 + " " + y9 + " ";
                           if (sl.equals(head2)) {
-                            return x245 + "true";
+                            return x247 + "true";
                           } else {
-                            return x245 + "false";
+                            return x247 + "false";
                           }
                         } else if (op.equals("lists")) {
                           List<Integer> a = Rt.stringToList(head);
-                          Lean.BEq<Integer> x257 = Lean.instBEqOfDecidableEq((Integer a2, Integer b2) -> (int) a2 == (int) b2);
+                          Lean.BEq<Integer> x259 = Lean.instBEqOfDecidableEq((Integer a2, Integer b2) -> (int) a2 == (int) b2);
                           String y10;
-                          if (Lean.List_isPrefixOf(x257, b, a)) {
+                          if (Lean.List_isPrefixOf(x259, b, a)) {
                             y10 = "true";
                           } else {
                             y10 = "false";
                           }
                           String y11;
-                          if (Lean.List_isSuffixOf(x257, b, a)) {
+                          if (Lean.List_isPrefixOf(x259, b.reversed(), a.reversed())) {
                             y11 = "true";
                           } else {
                             y11 = "false";
                           }
-                          return y10 + " " + y11 + " " + shw.apply(Lean.List_isPrefixOf_(x257, b, a)) + " " + shw.apply(Lean.List_isSuffixOf_(x257, b, a));
+                          return y10 + " " + y11 + " " + shw.apply(Lean.List_isPrefixOf_(x259, b, a)) + " " + shw.apply(Lean.List_isSuffixOf_(x259, b, a));
                         } else {
-                          return "bad op";
+                          boolean x279 = op.equals("helpers");
+                          Function<Boolean, Integer> f3 = (Boolean b3) -> {
+                            if ((boolean) b3 == x279) {
+                              return (int) '1';
+                            } else {
+                              return (int) '0';
+                            }
+                          };
+                          if (x279) {
+                            List<Integer> cs = Rt.stringToList(head);
+                            List<String> flags = Rt.map(cs, (Integer c11) -> Rt.stringOfList(Rt.map(Rt.cons(Lean.Char_isWhitespace(c11), Rt.cons('A' <= c11 && c11 <= 'Z', Rt.cons('a' <= c11 && c11 <= 'z', Rt.cons('A' <= c11 && c11 <= 'Z' || 'a' <= c11 && c11 <= 'z', Rt.cons('A' <= c11 && c11 <= 'Z' || 'a' <= c11 && c11 <= 'z' || '0' <= c11 && c11 <= '9', Rt.cons('0' <= c11 && c11 <= '9', List.of())))))), f3)) + Rt.stringOfList(Rt.cons(Lean.Char_toUpper(c11), Rt.cons(Lean.Char_toLower(c11), List.of()))));
+                            Lean.Ordering o2 = Lean.Leanto_Impl_stringCompare(head, head2);
+                            BigInteger i = y.subtract(BigInteger.valueOf(3));
+                            String y12;
+                            if (o2 == Lean.Ordering.lt) {
+                              y12 = "true";
+                            } else {
+                              y12 = "false";
+                            }
+                            String y13;
+                            if (o2 != Lean.Ordering.gt) {
+                              y13 = "true";
+                            } else {
+                              y13 = "false";
+                            }
+                            String y14;
+                            if (o2 == Lean.Ordering.eq) {
+                              y14 = "true";
+                            } else {
+                              y14 = "false";
+                            }
+                            String y15;
+                            if (o2 == Lean.Ordering.gt) {
+                              y15 = "true";
+                            } else {
+                              y15 = "false";
+                            }
+                            String y16;
+                            if (o2 != Lean.Ordering.lt) {
+                              y16 = "true";
+                            } else {
+                              y16 = "false";
+                            }
+                            String y17;
+                            if (o2 != Lean.Ordering.eq) {
+                              y17 = "true";
+                            } else {
+                              y17 = "false";
+                            }
+                            String y18;
+                            if (!head.equals(head2)) {
+                              y18 = "true";
+                            } else {
+                              y18 = "false";
+                            }
+                            String x360 = String.join(head3, flags) + " " + i.toString() + " " + i.toString() + " " + ("" + Character.toString(Rt.arrayGetD(cs, y, (int) '?'))) + " " + y12 + " " + y13 + " " + y14 + " " + y15 + " " + y16 + " " + y17 + " " + y18 + " ";
+                            if (!y.equals(BigInteger.valueOf(3))) {
+                              return x360 + "true";
+                            } else {
+                              return x360 + "false";
+                            }
+                          } else {
+                            return "bad op";
+                          }
                         }
-                        String y12;
-                        if (Lean.Leanto_Impl_stringAllC(head, c)) {
-                          y12 = "true";
+                        String y19;
+                        if (Rt.all(Rt.stringToList(head), (Integer x_11) -> (int) x_11 == c)) {
+                          y19 = "true";
                         } else {
-                          y12 = "false";
+                          y19 = "false";
                         }
-                        if (Lean.Leanto_Impl_stringAllP(head, (Integer c11) -> Lean.Char_isDigit(c11))) {
-                          return kinds(y6, y12, "true");
+                        if (Rt.all(Rt.stringToList(head), (Integer c12) -> '0' <= c12 && c12 <= '9')) {
+                          return kinds(y6, y19, "true");
                         } else {
-                          return kinds(y6, y12, "false");
+                          return kinds(y6, y19, "false");
                         }
                       }
-                      String y13;
-                      if (Lean.Leanto_Impl_stringContainsC(head, c)) {
-                        y13 = "true";
+                      String y20;
+                      if (Rt.any(Rt.stringToList(head), (Integer x_12) -> (int) x_12 == c)) {
+                        y20 = "true";
                       } else {
-                        y13 = "false";
+                        y20 = "false";
                       }
-                      if (Lean.Leanto_Impl_stringContainsP(head, (Integer c12) -> Lean.Char_isDigit(c12))) {
-                        return kinds(y5, y13, "true");
+                      if (Rt.any(Rt.stringToList(head), (Integer c13) -> '0' <= c13 && c13 <= '9')) {
+                        return kinds(y5, y20, "true");
                       } else {
-                        return kinds(y5, y13, "false");
+                        return kinds(y5, y20, "false");
                       }
                     }
-                    String y14;
-                    if (Lean.Leanto_Impl_stringContainsC(head, c)) {
-                      y14 = "true";
+                    String y21;
+                    if (Rt.any(Rt.stringToList(head), (Integer x_13) -> (int) x_13 == c)) {
+                      y21 = "true";
                     } else {
-                      y14 = "false";
+                      y21 = "false";
                     }
-                    if (Lean.Leanto_Impl_stringContainsP(head, (Integer c13) -> Lean.Char_isDigit(c13))) {
-                      return kinds(y4, y14, "true");
+                    if (Rt.any(Rt.stringToList(head), (Integer c14) -> '0' <= c14 && c14 <= '9')) {
+                      return kinds(y4, y21, "true");
                     } else {
-                      return kinds(y4, y14, "false");
+                      return kinds(y4, y21, "false");
                     }
                   }
-                  String y15;
-                  if (Lean.Leanto_Impl_stringEndsWithChar(head, c)) {
-                    y15 = "true";
+                  String y22;
+                  if (Lean.instBEqOption_beq(Lean.instBEqOfDecidableEq((Integer a_5, Integer b_5) -> (int) a_5 == (int) b_5), Rt.last(Rt.stringToList(head)), Optional.of(c))) {
+                    y22 = "true";
                   } else {
-                    y15 = "false";
+                    y22 = "false";
                   }
-                  if (Lean.Leanto_Impl_stringEndsWithP(head, (Integer c14) -> Lean.Char_isDigit(c14))) {
-                    return kinds(y3, y15, "true");
+                  if (Lean.Leanto_Impl_stringDropSuffix_P(head, (Integer c15) -> '0' <= c15 && c15 <= '9').isPresent()) {
+                    return kinds(y3, y22, "true");
                   } else {
-                    return kinds(y3, y15, "false");
+                    return kinds(y3, y22, "false");
                   }
                 }
-                String y16;
-                if (Lean.Leanto_Impl_stringStartsWithChar(head, c)) {
-                  y16 = "true";
+                String y23;
+                if (Lean.instBEqOption_beq(Lean.instBEqOfDecidableEq((Integer a_6, Integer b_6) -> (int) a_6 == (int) b_6), Rt.head(Rt.stringToList(head)), Optional.of(c))) {
+                  y23 = "true";
                 } else {
-                  y16 = "false";
+                  y23 = "false";
                 }
-                if (Lean.Leanto_Impl_stringStartsWithP(head, (Integer c15) -> Lean.Char_isDigit(c15))) {
-                  return kinds(y2, y16, "true");
+                if (Lean.Leanto_Impl_stringDropPrefix_P(head, (Integer c16) -> '0' <= c16 && c16 <= '9').isPresent()) {
+                  return kinds(y2, y23, "true");
                 } else {
-                  return kinds(y2, y16, "false");
+                  return kinds(y2, y23, "false");
                 }
               }
             } else {

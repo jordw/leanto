@@ -60,7 +60,7 @@ module Examples
     end
 
     # Lean: `_private.Init.Data.List.Impl.0.List.flatMapTR.go._at_.Examples.Semver.parseSet.spec_2` (Examples/Semver.lean:166)
-    def parse_set_init_data_list_impl0_list_flat_map_tr_go(a, a2)
+    def parse_set_flat_map_tr_go(a, a2)
       i = 0
       while true
         if i >= a.length
@@ -135,7 +135,7 @@ module Examples
 
     # Lean: `Examples.Semver.isIdentChar` (Examples/Semver.lean:49)
     def is_ident_char(c)
-      Lean.char_is_alphanum(c) || c == "-"
+      "A" <= c && c <= "Z" || "a" <= c && c <= "z" || "0" <= c && c <= "9" || c == "-"
     end
 
     # Lean: `Examples.Semver.parseNum` (Examples/Semver.lean:51)
@@ -143,7 +143,7 @@ module Examples
       f = ->(n, c) { n * 10 + Leanto::Rt.nat_sub(c.ord, "0".ord) }
       cs = s.chars
       f2 = ->(_x9) {
-        if cs.all? { |c2| Lean.char_is_digit(c2) }
+        if cs.all? { |c2| "0" <= c2 && c2 <= "9" }
           cs.reduce(0, &f)
         else
           nil
@@ -177,7 +177,7 @@ module Examples
       end
       if y
         nil
-      elsif cs.all? { |c2| Lean.char_is_digit(c2) }
+      elsif cs.all? { |c2| "0" <= c2 && c2 <= "9" }
         parse_num(s)&.then { |n| Ident::Num.new(n:) }
       else
         Ident::Alnum.new(s:)
@@ -279,7 +279,7 @@ module Examples
         if tail6.empty?
           head6 = head7
         else
-          y2 = Leanto::Rt.string_split_on(Lean.string_intercalate("-", tail6), ".")
+          y2 = Leanto::Rt.string_split_on(tail6.join("-"), ".")
           x47 = version_parse_map_m_loop(y2, [])
           if x47.nil?
             return nil
@@ -311,13 +311,13 @@ module Examples
       if x11.empty?
         y = core
       else
-        y = core + "-" + Lean.string_intercalate(".", x11.map { |a| ident_to_string(a) })
+        y = core + "-" + x11.map { |a| ident_to_string(a) }.join(".")
       end
       x21 = v.build
       if x21.empty?
         y
       else
-        y + "+" + Lean.string_intercalate(".", x21)
+        y + "+" + x21.join(".")
       end
     end
 
@@ -431,15 +431,15 @@ module Examples
       x2 = c.op
       case x2
       when :lt
-        Lean.ordering_is_lt(o)
+        o == :lt
       when :le
-        Lean.ordering_is_le(o)
+        o != :gt
       when :gt
-        Lean.ordering_is_gt(o)
+        o == :gt
       when :ge
-        Lean.ordering_is_ge(o)
+        o != :lt
       when :eq
-        Lean.ordering_is_eq(o)
+        o == :eq
       end
     end
 
@@ -522,7 +522,7 @@ module Examples
           nil
         else
           val = x13
-          parse_set_init_data_list_impl0_list_flat_map_tr_go(val, [])
+          parse_set_flat_map_tr_go(val, [])
         end
       end
     end
@@ -620,6 +620,6 @@ module Examples
       )
     end
 
-    private_class_method :parse_set_filter_tr_loop, :parse_set_map_m_loop, :parse_set_init_data_list_impl0_list_flat_map_tr_go, :range_parse_map_m_loop, :version_parse_map_m_loop, :version_parse_map_m_loop2, :is_ident_char, :parse_num, :parse_ident, :parse_build, :ident_to_string, :ident_compare, :compare_pre, :comparator_test, :between, :parse_comparator, :parse_set
+    private_class_method :parse_set_filter_tr_loop, :parse_set_map_m_loop, :parse_set_flat_map_tr_go, :range_parse_map_m_loop, :version_parse_map_m_loop, :version_parse_map_m_loop2, :is_ident_char, :parse_num, :parse_ident, :parse_build, :ident_to_string, :ident_compare, :compare_pre, :comparator_test, :between, :parse_comparator, :parse_set
   end
 end

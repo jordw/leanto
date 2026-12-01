@@ -443,6 +443,11 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "list_head_d", [xs, d] => return (s!"{← rt "head_d"}({← args [xs, d]})", 19)
   | "list_get_bang", [inst, xs, i] => return (s!"{← rt "get_bang"}({← args [inst, xs, i]})", 19)
   | "array_set", [xs, i, v] => return (s!"{← rt "array_set"}({← args [xs, i, v]})", 19)
+  -- in-place updates of an array nothing else holds (Leanto/InPlace.lean)
+  | "array_own", [xs] => return (s!"{← expr xs 19}.dup", 19)
+  | "array_push_owned", [a, x] => return (s!"{← rt "push_owned"}({← args [a, x]})", 19)
+  | "list_append_owned", [a, b] => return (s!"{← rt "append_owned"}({← args [a, b]})", 19)
+  | "array_set_owned", [xs, i, v] => return (s!"{← rt "array_set_owned"}({← args [xs, i, v]})", 19)
   | "list_sum", [xs] => return (s!"{← expr xs 19}.sum", 19)
   | "list_contains", [xs, x] => return (s!"{← expr xs 19}.include?({← expr x 1})", 19)
   | "list_elem", [x, xs] => return (s!"{← expr xs 19}.include?({← expr x 1})", 19)
@@ -470,7 +475,8 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "array_to_list", [xs] => exprP xs
   | "array_to_list_aux", [xs, acc] => return (s!"{← expr acc 14} + {← expr xs 15}", 14)
   | "array_get", [xs, i] => return (s!"{← expr xs 19}[{← expr i 0}]", 19)
-  | "nat_repr", [n] => return (s!"{← expr n 19}.to_s", 19)
+  | "nat_repr", [n] | "int_repr", [n] => return (s!"{← expr n 19}.to_s", 19)
+  | "string_intercalate", [sep, xs] => return (s!"{← expr xs 19}.join({← expr sep 1})", 19)
   | "option_none", [] => return ("nil", 20)
   | "option_some", [x] => exprP x
   -- an `Option` of a nullable type boxes its value (IR.lean, "Nested `Option`")

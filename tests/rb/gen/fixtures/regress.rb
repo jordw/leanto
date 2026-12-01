@@ -68,7 +68,7 @@ module Fixtures
 
     # Lean: `Fixtures.Regress.firstOdd` (Fixtures/Regress.lean:56)
     def first_odd(xs)
-      Lean.list_find_idx_(->(n) { is_odd(n) }, xs)
+      Lean.list_find_idx__go(->(n) { is_odd(n) }, xs, 0)
     end
 
     # Lean: `Fixtures.Regress.instDecidableEqPt` (Fixtures/Regress.lean:64)

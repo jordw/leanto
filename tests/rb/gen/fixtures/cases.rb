@@ -4,9 +4,12 @@
 
 require_relative "../runtime"
 require_relative "../lean"
+require_relative "../fixtures/aliasing"
+require_relative "../fixtures/array_loops"
 require_relative "../fixtures/bounded"
 require_relative "../fixtures/deep"
 require_relative "../fixtures/finite"
+require_relative "../fixtures/generic_option"
 require_relative "../fixtures/nested_option"
 require_relative "../fixtures/strs"
 require_relative "../fixtures/trees"
@@ -21,22 +24,22 @@ module Fixtures
 
     module_function
 
-    # Lean: `Fixtures.Cases.isClose` (Fixtures/Cases.lean:38)
+    # Lean: `Fixtures.Cases.isClose` (Fixtures/Cases.lean:44)
     def is_close(a)
       a == :close
     end
 
-    # Lean: `Fixtures.Cases.differ` (Fixtures/Cases.lean:39)
+    # Lean: `Fixtures.Cases.differ` (Fixtures/Cases.lean:45)
     def differ(a, b)
       a != b
     end
 
-    # Lean: `Fixtures.Cases.same` (Fixtures/Cases.lean:40)
+    # Lean: `Fixtures.Cases.same` (Fixtures/Cases.lean:46)
     def same(a, b)
       a == b
     end
 
-    # Lean: `Fixtures.Cases.action?` (Fixtures/Cases.lean:42)
+    # Lean: `Fixtures.Cases.action?` (Fixtures/Cases.lean:48)
     def action_(s)
       if s == "stop"
         :stop
@@ -53,15 +56,14 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Cases.joinPoints` (Fixtures/Cases.lean:53)
+    # Lean: `Fixtures.Cases.joinPoints` (Fixtures/Cases.lean:59)
     def join_points(o, m, x, credit)
       f = ->(_x2) { 0 }
-      x5 = Lean.inst_nat_cast_int()
       if o.nil?
         y = f.(nil)
       else
         val = o
-        y = Lean.nat_cast(x5, val)
+        y = val
       end
       y3 = x - y
       case m
@@ -94,20 +96,20 @@ module Fixtures
           y6 = f.(nil)
         else
           val2 = o
-          y6 = Lean.nat_cast(x5, val2)
+          y6 = val2
         end
       when :b
         if o.nil?
           return jp2.(x - f.(nil))
         else
           val3 = o
-          return jp2.(x - Lean.nat_cast(x5, val3))
+          return jp2.(x - val3)
         end
       end
       jp2.(x - y6 + 1)
     end
 
-    # Lean: `Fixtures.Cases.showOpt` (Fixtures/Cases.lean:68)
+    # Lean: `Fixtures.Cases.showOpt` (Fixtures/Cases.lean:74)
     def show_opt(o)
       if o.nil?
         "none"
@@ -117,7 +119,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Cases.trees` (Fixtures/Cases.lean:73)
+    # Lean: `Fixtures.Cases.trees` (Fixtures/Cases.lean:79)
     def trees(w, arg)
       ns = Leanto::Rt.string_split_on(arg, ",").map(&->(x4) {
         x5 = Lean.leanto_impl_string_to_nat_(x4)
@@ -159,11 +161,11 @@ module Fixtures
         else
           y3 = "…"
         end
-        "sum=" + Lean.int_repr(Fixtures::Trees.value_sum(v)) + " n=" + y2 + " len=" + x84.length.to_s + " " + ("render=" + y3)
+        "sum=" + Fixtures::Trees.value_sum(v).to_s + " n=" + y2 + " len=" + x84.length.to_s + " " + ("render=" + y3)
       elsif w == "expr"
         e = Fixtures::Trees.expr_chain(a + 1)
         x107 = Fixtures::Trees.expr_render(e)
-        x112 = "eval=" + Lean.int_repr(Fixtures::Trees.expr_eval([], e)) + " len=" + x107.length.to_s + " render="
+        x112 = "eval=" + Fixtures::Trees.expr_eval([], e).to_s + " len=" + x107.length.to_s + " render="
         if a <= 2
           x112 + x107
         else
@@ -181,7 +183,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Cases.deep` (Fixtures/Cases.lean:101)
+    # Lean: `Fixtures.Cases.deep` (Fixtures/Cases.lean:107)
     def deep(which, n)
       x6 = (0...n).to_a
       xs = x6.map { |i| Leanto::Rt.nat_mod(i * 7919, 1000) }
@@ -209,10 +211,10 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Cases.run` (Fixtures/Cases.lean:119)
+    # Lean: `Fixtures.Cases.run` (Fixtures/Cases.lean:125)
     def run(which, arg)
-      f = ->(n) { n.to_s }
-      f2 = ->(_x2) { 0 }
+      f = ->(_x) { 0 }
+      f2 = ->(n) { n.to_s }
       x5 = Lean.inst_to_string_nat()
       f3 = ->(_x6) {
         x8 = which == "startsWith"
@@ -237,14 +239,14 @@ module Fixtures
                 c = Leanto::Rt.head_d(head2.chars, " ")
                 x20 = x8
                 if x20
-                  y2 = Lean.leanto_impl_string_starts_with(head, head2)
+                  y2 = Lean.list_is_prefix_of(Lean.inst_b_eq_of_decidable_eq(->(a_1, b_1) { a_1 == b_1 }), head2.chars, head.chars)
                 else
-                  y2 = Lean.leanto_impl_string_ends_with(head, head2)
+                  y2 = Lean.list_is_prefix_of(Lean.inst_b_eq_of_decidable_eq(->(a_2, b_2) { a_2 == b_2 }), head2.chars.reverse, head.chars.reverse)
                 end
                 if x20
-                  y3 = Lean.leanto_impl_string_starts_with_char(head, c)
+                  y3 = Lean.inst_b_eq_option_beq(Lean.inst_b_eq_of_decidable_eq(->(a_3, b_3) { a_3 == b_3 }), head.chars.first, c)
                 else
-                  y3 = Lean.leanto_impl_string_ends_with_char(head, c)
+                  y3 = Lean.inst_b_eq_option_beq(Lean.inst_b_eq_of_decidable_eq(->(a_4, b_4) { a_4 == b_4 }), head.chars.last, c)
                 end
                 if y2
                   y4 = "true"
@@ -263,11 +265,11 @@ module Fixtures
             end
           end
         elsif which == "toNat?"
-          show_opt(Leanto::Rt.option_map(f, Lean.leanto_impl_string_to_nat_(arg)))
+          show_opt(Leanto::Rt.option_map(f2, Lean.leanto_impl_string_to_nat_(arg)))
         elsif which == "toInt?"
-          show_opt(Lean.leanto_impl_string_to_int_(arg)&.then { |a| Lean.int_repr(a) })
+          show_opt(Lean.leanto_impl_string_to_int_(arg)&.then { |a| a.to_s })
         elsif which == "isNat"
-          if Lean.leanto_impl_string_is_nat(arg)
+          if Lean.leanto_impl_string_is_nat_go(arg.chars, false)
             "true"
           else
             "false"
@@ -315,7 +317,7 @@ module Fixtures
                 jp2 = ->(y9) {
                   x76 = Lean.leanto_impl_string_to_int_(head4)
                   if x76.nil?
-                    y10 = f2.(nil)
+                    y10 = f.(nil)
                   else
                     val2 = x76
                     y10 = val2
@@ -334,7 +336,7 @@ module Fixtures
                   elsif which == "i53"
                     x87 = Lean.leanto_impl_string_to_int_(head3)
                     if x87.nil?
-                      return jp2.(f2.(nil))
+                      return jp2.(f.(nil))
                     else
                       val4 = x87
                       return jp2.(val4)
@@ -373,7 +375,7 @@ module Fixtures
                   y14 = "false"
                 end
                 x119 = Leanto::Rt.map_empty()
-                "endsAt=" + Lean.int_repr(x99) + " liveAtStart=" + y13 + " liveAtEnd=" + y14 + " total=" + Fixtures::Bounded.total_ms(Leanto::Rt.map_insert(Leanto::Rt.map_insert(x119, "a", x97), "b", 3), ["a", *["b", *["c", *["a", *tail4]]]]).to_s
+                "endsAt=" + x99.to_s + " liveAtStart=" + y13 + " liveAtEnd=" + y14 + " total=" + Fixtures::Bounded.total_ms(Leanto::Rt.map_insert(Leanto::Rt.map_insert(x119, "a", x97), "b", 3), ["a", *["b", *["c", *["a", *tail4]]]]).to_s
               end
             end
           elsif which == "fin"
@@ -449,7 +451,7 @@ module Fixtures
             fst4 = x206[0]
             snd4 = x206[1]
             x216 = Fixtures::Finite.vec()
-            "total=" + fst4.to_s + " at=" + snd4.to_s + " map=" + Lean.list_to_string(x5, Fixtures::Finite.vec_map(x216)) + " size=" + Lean.vector_size(3, x216).to_s
+            "total=" + fst4.to_s + " at=" + snd4.to_s + " map=" + Lean.list_to_string(x5, Fixtures::Finite.vec_map(x216)) + " size=" + 3.to_s
           elsif which == "assoc"
             x230 = Fixtures::Finite.assoc_test(arg)
             if x230.nil?
@@ -567,7 +569,7 @@ module Fixtures
                       else
                         y25 = "false"
                       end
-                      "d=" + Lean.int_repr(fst5.d) + " total=" + Lean.int_repr(fst5.total) + " due=" + fst5.due.to_s + " paid=" + y25 + " credit=" + snd5.to_s
+                      "d=" + fst5.d.to_s + " total=" + fst5.total.to_s + " due=" + fst5.due.to_s + " paid=" + y25 + " credit=" + snd5.to_s
                     else
                       "bad arg"
                     end
@@ -644,7 +646,58 @@ module Fixtures
                   end
                 end
               else
-                return f3.(x316)
+                if head15 == "arrays"
+                  if tail15.empty?
+                    y30 = ["arrays", *tail15]
+                  else
+                    head20 = tail15[0]
+                    tail20 = tail15.drop(1)
+                    if tail20.empty?
+                      return Fixtures::ArrayLoops.run_arrays(head20, arg)
+                    else
+                      y30 = ["arrays", *tail15]
+                    end
+                  end
+                else
+                  if head15 == "generic"
+                    if tail15.empty?
+                      y31 = ["generic", *tail15]
+                    else
+                      head21 = tail15[0]
+                      tail21 = tail15.drop(1)
+                      if tail21.empty?
+                        return Fixtures::GenericOption.run_generic(head21, arg)
+                      else
+                        y31 = ["generic", *tail15]
+                      end
+                    end
+                  else
+                    if head15 == "alias"
+                      if tail15.empty?
+                        y32 = ["alias", *tail15]
+                      else
+                        head22 = tail15[0]
+                        tail22 = tail15.drop(1)
+                        if tail22.empty?
+                          x361 = Lean.leanto_impl_string_to_nat_(arg)
+                          if x361.nil?
+                            return Fixtures::Aliasing.run_alias(head22, 0)
+                          else
+                            val17 = x361
+                            return Fixtures::Aliasing.run_alias(head22, val17)
+                          end
+                        else
+                          y32 = ["alias", *tail15]
+                        end
+                      end
+                    else
+                      return f3.(x316)
+                    end
+                    return f3.(y32)
+                  end
+                  return f3.(y31)
+                end
+                return f3.(y30)
               end
               return f3.(y29)
             end

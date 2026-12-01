@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 use crate::rt::{List, Nat};
-use crate::lean::{BEq, Inhabited, bne};
+use crate::lean::{BEq, Inhabited};
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Ballot {
@@ -720,7 +720,7 @@ pub(crate) fn on_prepare(n: Node, src: Nat, b: Ballot) -> (Node, List<Packet>) {
 
 /// Lean: `Examples.Paxos.onPromise` (Examples/Paxos.lean:121)
 pub(crate) fn on_promise(n: Node, src: Nat, b: Ballot, acc: Option<(Ballot, String)>) -> (Node, List<Packet>) {
-    let x7 = bne(inst_b_eq_phase(), n.phase.clone(), Phase::Preparing);
+    let x7 = !(inst_b_eq_phase().beq)(n.phase.clone(), Phase::Preparing);
     let y2 = if x7 { x7 } else { !inst_b_eq_ballot_beq(b.clone(), n.ballot.clone()) };
     let y = if y2 { y2 } else { n.promises.any(|x| x.0 == src) };
     if y { (n, List::new()) } else {

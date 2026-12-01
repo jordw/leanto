@@ -9,12 +9,15 @@ examples/raft.py
 examples/semver.py
 examples/validators.py
 fixtures/__init__.py
+fixtures/aliasing.py
+fixtures/array_loops.py
 fixtures/bounded.py
 fixtures/cases.py
 fixtures/classes.py
 fixtures/collections.py
 fixtures/deep.py
 fixtures/finite.py
+fixtures/generic_option.py
 fixtures/lib.py
 fixtures/nested_option.py
 fixtures/numbers.py

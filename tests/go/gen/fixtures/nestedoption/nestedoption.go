@@ -81,82 +81,56 @@ func showUnit(x rt.Option[rt.Unit]) string {
 
 // NestedOps is Lean's `Fixtures.NestedOption.nestedOps` (Fixtures/NestedOption.lean:33).
 func NestedOps(o rt.Option[rt.Option[rt.Nat]]) string {
+	f := func(x rt.Nat) rt.Nat {
+		return x.Mul(rt.NatOf(2))
+	}
+	f5 := func(x7 rt.Nat) rt.Nat {
+		return x7.Add(rt.NatOf(1))
+	}
 	var y rt.Option[rt.Nat]
 	if o.IsNone() {
 		y = rt.Some(rt.NatOf(99))
 	} else {
-		val := o.Value()
-		y = val
+		val2 := o.Value()
+		y = val2
 	}
-	jp3 := func(y2 rt.Option[rt.Option[rt.Nat]]) string {
-		jp2 := func(y3 rt.Option[rt.Nat]) string {
-			jp := func(y4 rt.Option[rt.Option[rt.Nat]]) string {
-				var y5 rt.Option[rt.Nat]
-				if o.IsNone() {
-					y5 = rt.None[rt.Nat]()
-				} else {
-					val2 := o.Value()
-					if val2.IsNone() {
-						y5 = val2
-					} else {
-						val3 := val2.Value()
-						y5 = rt.Some(val3.Mul(rt.NatOf(2)))
-					}
-				}
-				var y6 rt.Option[rt.Nat]
-				if o.IsNone() {
-					y6 = rt.None[rt.Nat]()
-				} else {
-					val4 := o.Value()
-					y6 = val4
-				}
-				var y7 string
-				if o.IsNone() {
-					y7 = "false"
-				} else {
-					y7 = "true"
-				}
-				var y8 string
-				if o.IsNone() {
-					y8 = "true"
-				} else {
-					y8 = "false"
-				}
-				return "show=" + ShowNested(o) + " getD=" + showOpt(y) + " isSome=" + y7 + " isNone=" + y8 + " map=" + ShowNested(y2) + " mapOut=" + showOpt(y3) + " mapIn=" + ShowNested(y4) + " bind=" + showOpt(y5) + " join=" + showOpt(y6)
-			}
-			if !o.IsNone() {
-				val7 := o.Value()
-				if !val7.IsNone() {
-					return jp(o)
-				}
-			}
-			return jp(rt.None[rt.Option[rt.Nat]]())
+	inc := rt.OptionMap(o, func(x10 rt.Option[rt.Nat]) rt.Option[rt.Nat] {
+		return rt.OptionMap(x10, f5)
+	})
+	len_ := rt.OptionMap(o, func(i2 rt.Option[rt.Nat]) rt.Nat {
+		if i2.IsNone() {
+			return rt.NatOf(0)
 		}
-		var y9 rt.Nat
-		if o.IsNone() {
-			return jp2(rt.None[rt.Nat]())
-		}
-		val9 := o.Value()
-		if val9.IsNone() {
-			y9 = rt.NatOf(0)
-		} else {
-			val10 := val9.Value()
-			y9 = val10
-		}
-		return jp2(rt.Some(y9))
-	}
-	var y10 rt.Option[rt.Nat]
+		val := i2.Value()
+		return val
+	})
+	var y2 rt.Option[rt.Nat]
 	if o.IsNone() {
-		return jp3(o)
-	}
-	val11 := o.Value()
-	if val11.IsNone() {
-		y10 = val11
+		y2 = rt.None[rt.Nat]()
 	} else {
-		val12 := val11.Value()
-		y10 = rt.Some(val12.Add(rt.NatOf(1)))
+		val3 := o.Value()
+		y2 = val3
 	}
-	return jp3(rt.Some(y10))
+	wrap := rt.OptionMap(y2, func(n rt.Nat) rt.Option[rt.Nat] {
+		return rt.Some(n)
+	})
+	b := lean.OptionBindAtOptionNat(o, func(i rt.Option[rt.Nat]) rt.Option[rt.Nat] {
+		return rt.OptionMap(i, f)
+	})
+	j := lean.OptionJoin(o)
+	var y3 string
+	if o.IsSome() {
+		y3 = "true"
+	} else {
+		y3 = "false"
+	}
+	var y4 string
+	if o.IsNone() {
+		y4 = "true"
+	} else {
+		y4 = "false"
+	}
+	return "show=" + ShowNested(o) + " getD=" + showOpt(y) + " isSome=" + y3 + " isNone=" + y4 + " map=" + ShowNested(inc) + " mapOut=" + showOpt(len_) + " mapIn=" + ShowNested(wrap) + " bind=" + showOpt(b) + " join=" + showOpt(j)
 }
 
 // NestedEq is Lean's `Fixtures.NestedOption.nestedEq` (Fixtures/NestedOption.lean:43).

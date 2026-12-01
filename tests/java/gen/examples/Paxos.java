@@ -647,7 +647,7 @@ public final class Paxos {
     Phase x5 = n.phase();
     boolean y;
     boolean y2;
-    boolean x7 = Lean.bne(instBEqPhase(), x5, new Phase.Preparing());
+    boolean x7 = !instBEqPhase().beq().apply(x5, new Phase.Preparing());
     if (x7) {
       y2 = x7;
     } else {

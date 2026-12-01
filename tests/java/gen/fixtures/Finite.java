@@ -39,7 +39,7 @@ public final class Finite {
 
   /** Lean: `Fixtures.Finite.finOps` (Fixtures/Finite.lean:14) */
   public static Pair<BigInteger, Pair<BigInteger, Pair<BigInteger, Boolean>>> finOps(BigInteger a, BigInteger b) {
-    return new Pair<>(Lean.Fin_mul(BigInteger.valueOf(5), a, b), new Pair<>(Lean.Fin_sub(BigInteger.valueOf(5), a, b), new Pair<>(Lean.Fin_last(BigInteger.valueOf(4)), Lean.Fin_decLt(BigInteger.valueOf(5), a, b))));
+    return new Pair<>(Lean.Fin_mul(BigInteger.valueOf(5), a, b), new Pair<>(Lean.Fin_sub(BigInteger.valueOf(5), a, b), new Pair<>(BigInteger.valueOf(4), a.compareTo(b) < 0)));
   }
 
   /** Lean: `Fixtures.Finite.at?` (Fixtures/Finite.lean:17) */
@@ -49,7 +49,7 @@ public final class Finite {
 
   /** Lean: `Fixtures.Finite.sumFin` (Fixtures/Finite.lean:20) */
   public static BigInteger sumFin(BigInteger n) {
-    return Rt.foldl(Lean.List_finRange(n), BigInteger.ZERO, (BigInteger acc, BigInteger i) -> acc.add(i));
+    return Rt.foldl(Lean.List_ofFn(n, (BigInteger i_1) -> i_1), BigInteger.ZERO, (BigInteger acc, BigInteger i) -> acc.add(i));
   }
 
   /** Lean: `Fixtures.Finite.vec` (Fixtures/Finite.lean:22) */
@@ -59,13 +59,13 @@ public final class Finite {
 
   /** Lean: `Fixtures.Finite.vecOps` (Fixtures/Finite.lean:24) */
   public static Pair<BigInteger, BigInteger> vecOps(List<BigInteger> v, BigInteger i) {
-    List<BigInteger> x8 = Lean.Vector_set(BigInteger.valueOf(3), v, i, BigInteger.TEN);
+    List<BigInteger> x8 = Rt.set(v, i, BigInteger.TEN);
     return new Pair<>(Rt.foldl(x8, BigInteger.ZERO, (BigInteger x1, BigInteger x2) -> x1.add(x2)), v.get(i.intValueExact()));
   }
 
   /** Lean: `Fixtures.Finite.vecMap` (Fixtures/Finite.lean:27) */
   public static List<BigInteger> vecMap(List<BigInteger> v) {
-    return Lean.Vector_map(BigInteger.valueOf(3), (BigInteger x) -> x.multiply(BigInteger.TWO), v);
+    return Rt.map(v, (BigInteger x) -> x.multiply(BigInteger.TWO));
   }
 
   /** Lean: `Fixtures.Finite.AssocMap.find?` (Fixtures/Finite.lean:33) */

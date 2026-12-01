@@ -4,9 +4,12 @@
 package cases
 
 import (
+	"leanto.gen/fixtures/aliasing"
+	"leanto.gen/fixtures/arrayloops"
 	"leanto.gen/fixtures/bounded"
 	"leanto.gen/fixtures/deep"
 	"leanto.gen/fixtures/finite"
+	"leanto.gen/fixtures/genericoption"
 	"leanto.gen/fixtures/nestedoption"
 	"leanto.gen/fixtures/strs"
 	"leanto.gen/fixtures/trees"
@@ -90,22 +93,22 @@ func ResultCodec() rt.Codec[Result] {
 	}
 }
 
-// IsClose is Lean's `Fixtures.Cases.isClose` (Fixtures/Cases.lean:38).
+// IsClose is Lean's `Fixtures.Cases.isClose` (Fixtures/Cases.lean:44).
 func IsClose(a Action) bool {
 	return a == ActionClose
 }
 
-// Differ is Lean's `Fixtures.Cases.differ` (Fixtures/Cases.lean:39).
+// Differ is Lean's `Fixtures.Cases.differ` (Fixtures/Cases.lean:45).
 func Differ(a Action, b Action) bool {
 	return a != b
 }
 
-// Same is Lean's `Fixtures.Cases.same` (Fixtures/Cases.lean:40).
+// Same is Lean's `Fixtures.Cases.same` (Fixtures/Cases.lean:46).
 func Same(a Action, b Action) bool {
 	return a == b
 }
 
-// Action2 is Lean's `Fixtures.Cases.action?` (Fixtures/Cases.lean:42).
+// Action2 is Lean's `Fixtures.Cases.action?` (Fixtures/Cases.lean:48).
 func Action2(s string) rt.Option[Action] {
 	if s == "stop" {
 		return rt.Some(ActionStop)
@@ -125,18 +128,17 @@ func Action2(s string) rt.Option[Action] {
 	return rt.None[Action]()
 }
 
-// JoinPoints is Lean's `Fixtures.Cases.joinPoints` (Fixtures/Cases.lean:53).
+// JoinPoints is Lean's `Fixtures.Cases.joinPoints` (Fixtures/Cases.lean:59).
 func JoinPoints(o rt.Option[rt.Nat], m Mode, x rt.Int, credit rt.Nat) rt.Pair[Result, rt.Nat] {
 	f := func(x2 rt.Unit) rt.Int {
 		return rt.IntOf(0)
 	}
-	x5 := lean.InstNatCastInt()
 	var y rt.Int
 	if o.IsNone() {
 		y = f(rt.Unit{})
 	} else {
 		val := o.Value()
-		y = lean.NatCast2(x5, val)
+		y = val.ToInt()
 	}
 	var y2 rt.Int
 	y3 := x.Sub(y)
@@ -171,21 +173,21 @@ func JoinPoints(o rt.Option[rt.Nat], m Mode, x rt.Int, credit rt.Nat) rt.Pair[Re
 			y6 = f(rt.Unit{})
 		} else {
 			val2 := o.Value()
-			y6 = lean.NatCast2(x5, val2)
+			y6 = val2.ToInt()
 		}
 	case ModeB:
 		if o.IsNone() {
 			return jp2(x.Sub(f(rt.Unit{})))
 		}
 		val3 := o.Value()
-		return jp2(x.Sub(lean.NatCast2(x5, val3)))
+		return jp2(x.Sub(val3.ToInt()))
 	default:
 		panic(rt.ErrUnreachable)
 	}
 	return jp2(x.Sub(y6).Add(rt.IntOf(1)))
 }
 
-// ShowOpt is Lean's `Fixtures.Cases.showOpt` (Fixtures/Cases.lean:68).
+// ShowOpt is Lean's `Fixtures.Cases.showOpt` (Fixtures/Cases.lean:74).
 func ShowOpt(o rt.Option[string]) string {
 	if o.IsNone() {
 		return "none"
@@ -194,7 +196,7 @@ func ShowOpt(o rt.Option[string]) string {
 	return "some " + val
 }
 
-// Trees is Lean's `Fixtures.Cases.trees` (Fixtures/Cases.lean:73).
+// Trees is Lean's `Fixtures.Cases.trees` (Fixtures/Cases.lean:79).
 func Trees(w string, arg string) string {
 	ns := rt.Map(rt.SplitOn(arg, ","), func(x4 string) rt.Nat {
 		x5 := lean.LeantoImplStringToNat(x4)
@@ -244,12 +246,12 @@ func Trees(w string, arg string) string {
 		} else {
 			y3 = "…"
 		}
-		return "sum=" + lean.IntRepr(trees.ValueSum(v)) + " n=" + y2 + " len=" + rt.StrLength(x84).String() + " " + ("render=" + y3)
+		return "sum=" + trees.ValueSum(v).String() + " n=" + y2 + " len=" + rt.StrLength(x84).String() + " " + ("render=" + y3)
 	}
 	if w == "expr" {
 		e := trees.ExprChain(a.Add(rt.NatOf(1)))
 		x107 := trees.ExprRender(e)
-		x112 := "eval=" + lean.IntRepr(trees.ExprEval(nil, e)) + " len=" + rt.StrLength(x107).String() + " render="
+		x112 := "eval=" + trees.ExprEval(nil, e).String() + " len=" + rt.StrLength(x107).String() + " render="
 		if a.Le(rt.NatOf(2)) {
 			return x112 + x107
 		}
@@ -267,7 +269,7 @@ func Trees(w string, arg string) string {
 	return "unknown"
 }
 
-// Deep is Lean's `Fixtures.Cases.deep` (Fixtures/Cases.lean:101).
+// Deep is Lean's `Fixtures.Cases.deep` (Fixtures/Cases.lean:107).
 func Deep(which string, n rt.Nat) string {
 	x6 := rt.Range(n)
 	xs := rt.Map(x6, func(i rt.Nat) rt.Nat {
@@ -306,13 +308,13 @@ func Deep(which string, n rt.Nat) string {
 	return "unknown"
 }
 
-// Run is Lean's `Fixtures.Cases.run` (Fixtures/Cases.lean:119).
+// Run is Lean's `Fixtures.Cases.run` (Fixtures/Cases.lean:125).
 func Run(which string, arg string) string {
-	f := func(n rt.Nat) string {
-		return n.String()
-	}
-	f2 := func(x2 rt.Unit) rt.Int {
+	f := func(x rt.Unit) rt.Int {
 		return rt.IntOf(0)
+	}
+	f2 := func(n rt.Nat) string {
+		return n.String()
 	}
 	x5 := lean.InstToStringNat()
 	f3 := func(x6 []string) string {
@@ -340,15 +342,23 @@ func Run(which string, arg string) string {
 				x20 := x8
 				var y2 bool
 				if x20 {
-					y2 = lean.LeantoImplStringStartsWith(head, head2)
+					y2 = lean.ListIsPrefixOf(lean.InstBEqOfDecidableEq(func(a_1 rune, b_1 rune) bool {
+						return a_1 == b_1
+					}), []rune(head2), []rune(head))
 				} else {
-					y2 = lean.LeantoImplStringEndsWith(head, head2)
+					y2 = lean.ListIsPrefixOf(lean.InstBEqOfDecidableEq(func(a_2 rune, b_2 rune) bool {
+						return a_2 == b_2
+					}), rt.Reverse([]rune(head2)), rt.Reverse([]rune(head)))
 				}
 				var y3 bool
 				if x20 {
-					y3 = lean.LeantoImplStringStartsWithChar(head, c)
+					y3 = lean.InstBEqOptionBeq(lean.InstBEqOfDecidableEq(func(a_3 rune, b_3 rune) bool {
+						return a_3 == b_3
+					}), rt.Head([]rune(head)), rt.Some(c))
 				} else {
-					y3 = lean.LeantoImplStringEndsWithChar(head, c)
+					y3 = lean.InstBEqOptionBeq(lean.InstBEqOfDecidableEq(func(a_4 rune, b_4 rune) bool {
+						return a_4 == b_4
+					}), rt.Last([]rune(head)), rt.Some(c))
 				}
 				var y4 string
 				if y2 {
@@ -365,15 +375,15 @@ func Run(which string, arg string) string {
 			return "bad arg"
 		}
 		if which == "toNat?" {
-			return ShowOpt(rt.OptionMap(lean.LeantoImplStringToNat(arg), f))
+			return ShowOpt(rt.OptionMap(lean.LeantoImplStringToNat(arg), f2))
 		}
 		if which == "toInt?" {
 			return ShowOpt(rt.OptionMap(lean.LeantoImplStringToInt(arg), func(a rt.Int) string {
-				return lean.IntRepr(a)
+				return a.String()
 			}))
 		}
 		if which == "isNat" {
-			if lean.LeantoImplStringIsNat(arg) {
+			if lean.LeantoImplStringIsNatGo([]rune(arg), false) {
 				return "true"
 			}
 			return "false"
@@ -424,7 +434,7 @@ func Run(which string, arg string) string {
 				var y10 rt.Int
 				x76 := lean.LeantoImplStringToInt(head4)
 				if x76.IsNone() {
-					y10 = f2(rt.Unit{})
+					y10 = f(rt.Unit{})
 				} else {
 					val2 := x76.Value()
 					y10 = val2
@@ -444,7 +454,7 @@ func Run(which string, arg string) string {
 				if which == "i53" {
 					x87 := lean.LeantoImplStringToInt(head3)
 					if x87.IsNone() {
-						return jp2(f2(rt.Unit{}))
+						return jp2(f(rt.Unit{}))
 					}
 					val4 := x87.Value()
 					return jp2(val4)
@@ -484,7 +494,7 @@ func Run(which string, arg string) string {
 				y14 = "false"
 			}
 			var x119 rt.HashMap[string, uint64]
-			return "endsAt=" + lean.IntRepr(rt.IntOf(x99)) + " liveAtStart=" + y13 + " liveAtEnd=" + y14 + " total=" + rt.NatOf(bounded.TotalMs(x119.Insert("a", x97).Insert("b", uint64(3)), rt.Cons("a", rt.Cons("b", rt.Cons("c", rt.Cons("a", tail4)))))).String()
+			return "endsAt=" + rt.IntOf(x99).String() + " liveAtStart=" + y13 + " liveAtEnd=" + y14 + " total=" + rt.NatOf(bounded.TotalMs(x119.Insert("a", x97).Insert("b", uint64(3)), rt.Cons("a", rt.Cons("b", rt.Cons("c", rt.Cons("a", tail4)))))).String()
 		}
 		if which == "fin" {
 			x139 := rt.SplitOn(arg, ",")
@@ -564,7 +574,7 @@ func Run(which string, arg string) string {
 			fst4 := x206.Fst
 			snd4 := x206.Snd
 			x216 := finite.Vec()
-			return "total=" + fst4.String() + " at=" + snd4.String() + " map=" + lean.ListToString(x5, finite.VecMap(x216)) + " size=" + lean.VectorSize(rt.NatOf(3), x216).String()
+			return "total=" + fst4.String() + " at=" + snd4.String() + " map=" + lean.ListToString(x5, finite.VecMap(x216)) + " size=" + rt.NatOf(3).String()
 		}
 		if which == "assoc" {
 			x230 := finite.AssocTest(arg)
@@ -683,7 +693,7 @@ func Run(which string, arg string) string {
 				} else {
 					y25 = "false"
 				}
-				return "d=" + lean.IntRepr(fst5.D) + " total=" + lean.IntRepr(fst5.Total) + " due=" + fst5.Due.String() + " paid=" + y25 + " credit=" + snd5.String()
+				return "d=" + fst5.D.String() + " total=" + fst5.Total.String() + " due=" + fst5.Due.String() + " paid=" + y25 + " credit=" + snd5.String()
 			}
 			return "bad arg"
 		}
@@ -752,7 +762,57 @@ func Run(which string, arg string) string {
 						y29 = rt.Cons("strs", tail15)
 					}
 				} else {
-					return f3(x316)
+					var y30 []string
+					if head15 == "arrays" {
+						if len(tail15) == 0 {
+							y30 = rt.Cons("arrays", tail15)
+						} else {
+							head20 := tail15[0]
+							tail20 := tail15[1:]
+							if len(tail20) == 0 {
+								return arrayloops.RunArrays(head20, arg)
+							}
+							y30 = rt.Cons("arrays", tail15)
+						}
+					} else {
+						var y31 []string
+						if head15 == "generic" {
+							if len(tail15) == 0 {
+								y31 = rt.Cons("generic", tail15)
+							} else {
+								head21 := tail15[0]
+								tail21 := tail15[1:]
+								if len(tail21) == 0 {
+									return genericoption.RunGeneric(head21, arg)
+								}
+								y31 = rt.Cons("generic", tail15)
+							}
+						} else {
+							var y32 []string
+							if head15 == "alias" {
+								if len(tail15) == 0 {
+									y32 = rt.Cons("alias", tail15)
+								} else {
+									head22 := tail15[0]
+									tail22 := tail15[1:]
+									if len(tail22) == 0 {
+										x361 := lean.LeantoImplStringToNat(arg)
+										if x361.IsNone() {
+											return aliasing.RunAlias(head22, rt.NatOf(0))
+										}
+										val17 := x361.Value()
+										return aliasing.RunAlias(head22, val17)
+									}
+									y32 = rt.Cons("alias", tail15)
+								}
+							} else {
+								return f3(x316)
+							}
+							return f3(y32)
+						}
+						return f3(y31)
+					}
+					return f3(y30)
 				}
 				return f3(y29)
 			}

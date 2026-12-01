@@ -2,6 +2,7 @@ import Leanto.Host
 import Leanto.Attr
 import Leanto.Impl
 import Leanto.IR
+import Leanto.InPlace
 import Leanto.Json
 import Leanto.Bounded
 import Leanto.Lower

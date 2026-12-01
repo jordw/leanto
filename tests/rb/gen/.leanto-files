@@ -6,12 +6,15 @@ examples/paxos.rb
 examples/raft.rb
 examples/semver.rb
 examples/validators.rb
+fixtures/aliasing.rb
+fixtures/array_loops.rb
 fixtures/bounded.rb
 fixtures/cases.rb
 fixtures/classes.rb
 fixtures/collections.rb
 fixtures/deep.rb
 fixtures/finite.rb
+fixtures/generic_option.rb
 fixtures/lib.rb
 fixtures/nested_option.rb
 fixtures/numbers.rb

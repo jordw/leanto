@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 use crate::rt::{List, Nat};
-use crate::lean::{BEq, fin_dec_lt, fin_last, fin_mul, fin_sub, list_fin_range, vector_map, vector_set};
+use crate::lean::{BEq, fin_mul, fin_sub, list_of_fn};
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct AssocMap<K, V> {
@@ -38,10 +38,7 @@ pub fn fin_add(a: Nat, b: Nat) -> Nat {
 pub fn fin_ops(a: Nat, b: Nat) -> (Nat, (Nat, (Nat, bool))) {
     (
         fin_mul(Nat::from(5), a.clone(), b.clone()),
-        (
-            fin_sub(Nat::from(5), a.clone(), b.clone()),
-            (fin_last(Nat::from(4)), fin_dec_lt(Nat::from(5), a, b)),
-        ),
+        (fin_sub(Nat::from(5), a.clone(), b.clone()), (Nat::from(4), a < b)),
     )
 }
 
@@ -52,7 +49,7 @@ pub fn at_(xs: List<String>, i: Nat) -> String {
 
 /// Lean: `Fixtures.Finite.sumFin` (Fixtures/Finite.lean:20)
 pub fn sum_fin(n: Nat) -> Nat {
-    list_fin_range(n).fold(Nat::from(0), |acc, i| acc + i)
+    list_of_fn(n, Arc::new(move |i_1: Nat| i_1)).fold(Nat::from(0), |acc, i| acc + i)
 }
 
 /// Lean: `Fixtures.Finite.vec` (Fixtures/Finite.lean:22)
@@ -62,13 +59,13 @@ pub fn vec() -> List<Nat> {
 
 /// Lean: `Fixtures.Finite.vecOps` (Fixtures/Finite.lean:24)
 pub fn vec_ops(v: List<Nat>, i: Nat) -> (Nat, Nat) {
-    let x8 = vector_set(Nat::from(3), v.clone(), i.clone(), Nat::from(10));
+    let x8 = v.clone().set(&i, Nat::from(10));
     (x8.fold(Nat::from(0), |x1, x2| x1 + x2), v.at(&i))
 }
 
 /// Lean: `Fixtures.Finite.vecMap` (Fixtures/Finite.lean:27)
 pub fn vec_map(v: List<Nat>) -> List<Nat> {
-    vector_map(Nat::from(3), Arc::new(move |x: Nat| x * 2), v)
+    v.map(|x| x * 2)
 }
 
 /// Lean: `Fixtures.Finite.AssocMap.find?` (Fixtures/Finite.lean:33)

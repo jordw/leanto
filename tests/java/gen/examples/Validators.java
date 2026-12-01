@@ -72,7 +72,7 @@ public final class Validators {
     List<Integer> cs = Rt.stringToList(s);
     boolean x2 = !cs.isEmpty();
     if (x2) {
-      return Rt.all(cs, (Integer c) -> Lean.Char_isDigit(c)) && Rt.natMod(luhnSum(Rt.map(cs.reversed(), (Integer c2) -> digitVal(c2)), false), BigInteger.TEN).equals(BigInteger.ZERO);
+      return Rt.all(cs, (Integer c) -> '0' <= c && c <= '9') && Rt.natMod(luhnSum(Rt.map(cs.reversed(), (Integer c2) -> digitVal(c2)), false), BigInteger.TEN).equals(BigInteger.ZERO);
     } else {
       return x2;
     }
@@ -85,7 +85,7 @@ public final class Validators {
 
   /** Lean: `Examples.Validators.ibanValue` (Examples/Validators.lean:48) */
   public static BigInteger ibanValue(int c) {
-    if (Lean.Char_isDigit(c)) {
+    if ('0' <= c && c <= '9') {
       return digitVal(c);
     } else {
       return Rt.natSub(BigInteger.valueOf(c), BigInteger.valueOf((int) 'A')).add(BigInteger.TEN);
@@ -95,7 +95,7 @@ public final class Validators {
   /** Lean: `Examples.Validators.mod97` (Examples/Validators.lean:52) */
   public static BigInteger mod97(List<Integer> cs) {
     return Rt.foldl(cs, BigInteger.ZERO, (BigInteger r, Integer c) -> {
-      if (Lean.Char_isDigit(c)) {
+      if ('0' <= c && c <= '9') {
         return Rt.natMod(r.multiply(BigInteger.TEN).add(digitVal(c)), BigInteger.valueOf(97));
       } else {
         return Rt.natMod(r.multiply(BigInteger.valueOf(100)).add(ibanValue(c)), BigInteger.valueOf(97));
@@ -105,7 +105,7 @@ public final class Validators {
 
   /** Lean: `Examples.Validators.normalize` (Examples/Validators.lean:57) */
   public static List<Integer> normalize(String s) {
-    return Rt.map(Rt.filter(Rt.stringToList(s), (Integer x) -> Lean.bne(Lean.instBEqOfDecidableEq((Integer a, Integer b) -> (int) a == (int) b), x, (int) ' ')), (Integer c) -> Lean.Char_toUpper(c));
+    return Rt.map(Rt.filter(Rt.stringToList(s), (Integer x) -> !((int) x == ' ')), (Integer c) -> Lean.Char_toUpper(c));
   }
 
   /** Lean: `Examples.Validators.ibanValid` (Examples/Validators.lean:61) */
@@ -131,24 +131,24 @@ public final class Validators {
           } else {
             int head4 = tail3.getFirst();
             List<Integer> tail4 = tail3.subList(1, tail3.size());
-            boolean x8 = Lean.Char_isUpper(head);
+            boolean x8 = 'A' <= head && head <= 'Z';
             if (x8) {
-              boolean x9 = Lean.Char_isUpper(head2);
+              boolean x9 = 'A' <= head2 && head2 <= 'Z';
               if (x9) {
-                boolean x10 = Lean.Char_isDigit(head3);
+                boolean x10 = '0' <= head3 && head3 <= '9';
                 if (x10) {
-                  boolean x11 = Lean.Char_isDigit(head4);
+                  boolean x11 = '0' <= head4 && head4 <= '9';
                   if (x11) {
                     boolean x13 = !tail4.isEmpty();
                     if (x13) {
                       boolean x16 = BigInteger.valueOf(tail4.size()).compareTo(BigInteger.valueOf(30)) <= 0;
                       if (x16) {
                         return Rt.all(tail4, (Integer c) -> {
-                          boolean x = Lean.Char_isDigit(c);
+                          boolean x = '0' <= c && c <= '9';
                           if (x) {
                             return x;
                           } else {
-                            return Lean.Char_isUpper(c);
+                            return 'A' <= c && c <= 'Z';
                           }
                         }) && mod97(Rt.append(tail4, Rt.cons(head, Rt.cons(head2, Rt.cons(head3, Rt.cons(head4, List.of())))))).equals(BigInteger.ONE);
                       } else {

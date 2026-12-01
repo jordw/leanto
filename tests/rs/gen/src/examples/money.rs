@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 use crate::rt::{self, Int, List, Nat};
-use crate::lean::{bne, char_is_digit, inst_b_eq_of_decidable_eq, inst_nat_cast_int, list_beq, list_drop_while, list_take_while_tr, nat_cast};
+use crate::lean::{inst_b_eq_of_decidable_eq, list_beq, list_drop_while, list_take_while_tr};
 
 /// Lean: `Examples.Money.digits` (Examples/Money.lean:21)
 pub fn digits(mut n: Nat) -> List<char> {
@@ -82,7 +82,7 @@ pub fn digits_value(ds: List<char>) -> Nat {
 
 /// Lean: `Examples.Money.canonical` (Examples/Money.lean:43)
 pub fn canonical(ds: List<char>) -> bool {
-    let f = |d: char, _tail: List<char>| bne(inst_b_eq_of_decidable_eq(Arc::new(move |a: char, b: char| a == b)), d, '0') && ds.all(char_is_digit);
+    let f = |d: char, _tail: List<char>| d != '0' && ds.all(|c| '0' <= c && c <= '9');
     if ds.is_empty() { false } else {
         let head = ds[0];
         let tail2 = ds.clone().skip(1);
@@ -95,7 +95,7 @@ pub fn canonical(ds: List<char>) -> bool {
 
 /// Lean: `Examples.Money.parseUnsigned` (Examples/Money.lean:50)
 pub fn parse_unsigned(cs: List<char>) -> Option<Nat> {
-    let f2 = Arc::new(move |x7: char| bne(inst_b_eq_of_decidable_eq(Arc::new(move |a2: char, b2: char| a2 == b2)), x7, '.'));
+    let f2 = Arc::new(move |x7: char| x7 != '.');
     let whole = list_take_while_tr(f2.clone(), cs.clone());
     let x13 = list_drop_while(f2, cs);
     if x13.is_empty() { None } else {
@@ -110,10 +110,10 @@ pub fn parse_unsigned(cs: List<char>) -> Option<Nat> {
                     let head3 = tail2[0];
                     let tail3 = tail2.skip(1);
                     if tail3.is_empty() {
-                        let ds = whole.clone().filter(|x| bne(inst_b_eq_of_decidable_eq(Arc::new(move |a: char, b: char| a == b)), x, ','));
+                        let ds = whole.clone().filter(|x| x != ',');
                         let x22 = canonical(ds.clone());
-                        let y3 = if x22 { char_is_digit(head2) } else { x22 };
-                        let y2 = if y3 { char_is_digit(head3) } else { y3 };
+                        let y3 = if x22 { '0' <= head2 && head2 <= '9' } else { x22 };
+                        let y2 = if y3 { '0' <= head3 && head3 <= '9' } else { y3 };
                         let y = if y2 {
                             let x27 = list_beq(inst_b_eq_of_decidable_eq(Arc::new(move |a3: char, b3: char| a3 == b3)), whole.clone(), ds.clone());
                             if x27 { x27 } else {
@@ -152,7 +152,7 @@ pub fn parse(s: String) -> Option<Int> {
                     match x19 {
                         None => None,
                         Some(val) => {
-                            if (val == 0) == x18 { None } else { Some(-nat_cast(inst_nat_cast_int(), val)) }
+                            if (val == 0) == x18 { None } else { Some(-Int::from(val)) }
                         }
                     }
                 } else {

@@ -4,7 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from .. import leanto_rt as rt
-from ..lean import inst_b_eq_of_decidable_eq, inst_b_eq_option_beq, inst_to_string_string, leanto_impl_string_to_nat_, list_to_string
+from ..lean import inst_b_eq_of_decidable_eq, inst_b_eq_option_beq, inst_to_string_string, leanto_impl_string_to_nat_, list_to_string, option_bind_at_option_nat, option_join
 
 __all__: list[str] = ["Slots", "describe_slots", "list_ops", "map_ops", "mk_slots", "nested_eq", "nested_ops", "parse_nested", "run_nested", "show_nested", "slots_codec", "unit_ops"]
 
@@ -60,69 +60,44 @@ def _show_unit(x: rt.Some[None] | None) -> str:
 
 def nested_ops(o: rt.Some[int | None] | None) -> str:
     """Lean: `Fixtures.NestedOption.nestedOps` (Fixtures/NestedOption.lean:33)."""
+    def f(x: int) -> int:
+        return x * 2
+    def f5(x7: int) -> int:
+        return x7 + 1
     y: int | None
     if o is None:
         y = 99
     else:
-        val = o.value
-        y = val
-    def jp3(y2: rt.Some[int | None] | None) -> str:
-        def jp2(y3: int | None) -> str:
-            def jp(y4: rt.Some[int | None] | None) -> str:
-                y5: int | None
-                if o is None:
-                    y5 = None
-                else:
-                    val2 = o.value
-                    if val2 is None:
-                        y5 = val2
-                    else:
-                        val3 = val2
-                        y5 = val3 * 2
-                y6: int | None
-                if o is None:
-                    y6 = None
-                else:
-                    val4 = o.value
-                    y6 = val4
-                y7: str
-                if o is None:
-                    y7 = "false"
-                else:
-                    y7 = "true"
-                y8: str
-                if o is None:
-                    y8 = "true"
-                else:
-                    y8 = "false"
-                return "show=" + show_nested(o) + " getD=" + _show_opt(y) + " isSome=" + y7 + " isNone=" + y8 + " map=" + show_nested(y2) + " mapOut=" + _show_opt(y3) + " mapIn=" + show_nested(y4) + " bind=" + _show_opt(y5) + " join=" + _show_opt(y6)
-            if o is not None:
-                val7 = o.value
-                if val7 is not None:
-                    return jp(o)
-            return jp(None)
-        y9: int
-        if o is None:
-            return jp2(None)
+        val2 = o.value
+        y = val2
+    inc = rt.option_map_boxed_both(lambda x10: rt.option_map(f5, x10), o)
+    def _f(i2: int | None) -> int:
+        if i2 is None:
+            return 0
         else:
-            val9 = o.value
-            if val9 is None:
-                y9 = 0
-            else:
-                val10 = val9
-                y9 = val10
-        return jp2(y9)
-    y10: int | None
+            val = i2
+            return val
+    len_ = rt.option_map_boxed_in(_f, o)
+    y2: int | None
     if o is None:
-        return jp3(o)
+        y2 = None
     else:
-        val11 = o.value
-        if val11 is None:
-            y10 = val11
-        else:
-            val12 = val11
-            y10 = val12 + 1
-    return jp3(rt.Some(y10))
+        val3 = o.value
+        y2 = val3
+    wrap = rt.option_map_boxed_out(lambda n: n, y2)
+    b = option_bind_at_option_nat(o, lambda i: rt.option_map(f, i))
+    j = option_join(o)
+    y3: str
+    if o is not None:
+        y3 = "true"
+    else:
+        y3 = "false"
+    y4: str
+    if o is None:
+        y4 = "true"
+    else:
+        y4 = "false"
+    return "show=" + show_nested(o) + " getD=" + _show_opt(y) + " isSome=" + y3 + " isNone=" + y4 + " map=" + show_nested(inc) + " mapOut=" + _show_opt(len_) + " mapIn=" + show_nested(wrap) + " bind=" + _show_opt(b) + " join=" + _show_opt(j)
 
 
 def nested_eq(a: rt.Some[int | None] | None, b: rt.Some[int | None] | None) -> bool:

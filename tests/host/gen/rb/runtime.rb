@@ -18,6 +18,109 @@ module Leanto
     # `Some.new(nil)` and `none` is nil. Other `Option`s are not boxed.
     Some = Data.define(:value)
 
+    # One version of a map (docs/design.md §3.4, "Map updates"). The newest
+    # version of a line of updates holds the entries in a Hash; an update
+    # changes that Hash in place, hands it to the new version and leaves the
+    # old version a note of how to undo the change. So a map updated in a
+    # loop, through a structure field or across calls costs what Lean's does
+    # (Lean updates in place when nothing else holds the map). Reading an
+    # older version first gives it its own copy, which is what every update
+    # cost before. Iteration runs over a copy. The versions of one line share
+    # a lock, so threads may share them as they would any immutable value.
+    # A PMap reads like a frozen Hash (`to_h` gives one).
+    class PMap
+      include Enumerable
+
+      def initialize(data, lock = Mutex.new)
+        @data = data
+        @succ = nil
+        # what to restore, last first, to get this version from `@succ`: a
+        # key, whether it was present, and its value then
+        @notes = nil
+        @lock = lock
+      end
+
+      # `m` with the pairs `sets` set and the keys `dels` deleted: in place
+      # when `m` is a PMap (which keeps a note to undo it), otherwise on a copy.
+      def self.update(m, sets, dels = [])
+        return PMap.new(m.to_h.except(*dels).merge!(sets.to_h)) unless m.is_a?(PMap)
+
+        m.send(:update!, sets, dels)
+      end
+
+      def [](k) = @lock.synchronize { own[k] }
+      def fetch(...) = to_h.fetch(...)
+      def key?(k) = @lock.synchronize { own.key?(k) }
+      alias include? key?
+      alias member? key?
+      alias has_key? key?
+      def size = @lock.synchronize { own.size }
+      alias length size
+      def empty? = size.zero?
+      def to_h = @lock.synchronize { own.dup }.freeze
+      alias to_hash to_h
+      def keys = to_h.keys.freeze
+      def values = to_h.values.freeze
+      def to_a = to_h.to_a.freeze
+
+      def each(&)
+        return enum_for(:each) unless block_given?
+
+        to_h.each(&)
+        self
+      end
+
+      def each_key(&) = to_h.each_key(&)
+      def ==(other) = (other.is_a?(PMap) || other.is_a?(Hash)) && to_h == other.to_h
+      alias eql? ==
+      def hash = to_h.hash
+      def inspect = "#<PMap #{to_h.inspect}>"
+      alias to_s inspect
+
+      private
+
+      def update!(sets, dels)
+        @lock.synchronize do
+          d = own
+          undo = []
+          dels.each { |k| undo << [k, true, d.delete(k)] if d.key?(k) }
+          sets.each do |k, v|
+            undo << (d.key?(k) ? [k, true, d[k]] : [k, false, nil])
+            d[k] = v
+          end
+          out = PMap.new(d, @lock)
+          @data = nil
+          @succ = out
+          @notes = undo
+          out
+        end
+      end
+
+      protected
+
+      attr_reader :data, :succ, :notes
+
+      # This version's entries, held by it alone (call with the lock held).
+      def own
+        return @data unless @data.nil?
+
+        undos = []
+        v = self
+        while v.data.nil?
+          undos << v.notes
+          v = v.succ
+        end
+        d = v.data.dup
+        undos.reverse_each do |u|
+          u.reverse_each { |k, had, x| had ? d[k] = x : d.delete(k) }
+        end
+        @data = d
+        @succ = nil
+        @notes = nil
+        d
+      end
+    end
+
     module_function
 
     # `Nat` subtraction truncates at zero: `3 - 5 = 0`.
@@ -119,6 +222,17 @@ module Leanto
       xs.dup.tap { |out| out[i] = v }
     end
 
+    # Updates of an array that nothing else holds (Leanto/InPlace.lean
+    # decides which): in place, returning the array.
+    def push_owned(xs, x) = xs << x
+
+    def append_owned(xs, ys) = xs.concat(ys)
+
+    def array_set_owned(xs, i, v)
+      xs[i] = v if i < xs.length
+      xs
+    end
+
     def option_map(f, o) = o.nil? ? nil : f.(o)
 
     def get_d(o, d) = o.nil? ? d : o
@@ -148,13 +262,13 @@ module Leanto
       end
     end
 
-    # `Std.HashMap` with keys of a builtin type (compared by value). Every
-    # update returns a new Hash; the argument is never modified. Operations
-    # whose result depends on iteration order are not mapped (Lean's order is
-    # its hash order).
+    # `Std.HashMap` with keys of a builtin type (compared by value). An
+    # update returns a new map and the argument keeps its entries, as in Lean
+    # (see `PMap`). Operations whose result depends on iteration order are not
+    # mapped (Lean's order is its hash order).
     def map_empty = {}.freeze
 
-    def map_insert(m, k, v) = m.merge(k => v).freeze
+    def map_insert(m, k, v) = PMap.update(m, [[k, v]])
 
     def map_insert_if_new(m, k, v) = m.key?(k) ? m : map_insert(m, k, v)
 
@@ -167,7 +281,7 @@ module Leanto
 
     def map_contains(m, k) = m.key?(k)
 
-    def map_erase(m, k) = m.key?(k) ? m.except(k).freeze : m
+    def map_erase(m, k) = m.key?(k) ? PMap.update(m, [], [k]) : m
 
     def map_size(m) = m.size
 
@@ -190,36 +304,36 @@ module Leanto
     def map_modify(m, k, f) = m.key?(k) ? map_insert(m, k, f.(m[k])) : m
 
     # `m₁ ∪ m₂`: on a key in both, the value from `m₂`.
-    def map_union(a, b) = b.empty? ? a : a.merge(b).freeze
+    def map_union(a, b) = b.empty? ? a : PMap.update(a, b.to_a)
 
     # `m₁ ∩ m₂` and `m₁ \ m₂`: the entries of `m₁` whose key is (not) in `m₂`.
-    def map_inter(a, b) = a.select { |k, _| b.key?(k) }.freeze
+    def map_inter(a, b) = PMap.new(a.to_h.select { |k, _| b.key?(k) })
 
-    def map_diff(a, b) = a.reject { |k, _| b.key?(k) }.freeze
+    def map_diff(a, b) = PMap.new(a.to_h.reject { |k, _| b.key?(k) })
 
-    def map_filter(f, m) = m.select { |k, v| f.(k, v) }.freeze
+    def map_filter(f, m) = PMap.new(m.to_h.select { |k, v| f.(k, v) })
 
-    def map_all(m, f) = m.all? { |k, v| f.(k, v) }
+    def map_all(m, f) = m.to_a.all? { |k, v| f.(k, v) }
 
-    def map_any(m, f) = m.any? { |k, v| f.(k, v) }
+    def map_any(m, f) = m.to_a.any? { |k, v| f.(k, v) }
 
     # `HashMap.ofList`/`insertMany`: on a repeated key, the last value.
     def map_of_list(kvs) = map_insert_many({}, kvs)
 
-    def map_insert_many(m, kvs) = kvs.empty? ? m : m.merge(kvs.to_h).freeze
+    def map_insert_many(m, kvs) = kvs.empty? ? m : PMap.update(m, kvs)
 
-    # `Std.HashSet α` is a Hash from `α` to nil.
-    def set_filter(p, m) = m.select { |k, _| p.(k) }.freeze
+    # `Std.HashSet α` is a map from `α` to nil.
+    def set_filter(p, m) = PMap.new(m.to_h.select { |k, _| p.(k) })
 
-    def set_all(m, p) = m.each_key.all? { |k| p.(k) }
+    def set_all(m, p) = m.keys.all? { |k| p.(k) }
 
-    def set_any(m, p) = m.each_key.any? { |k| p.(k) }
+    def set_any(m, p) = m.keys.any? { |k| p.(k) }
 
     def set_of_list(xs) = set_insert_many({}, xs)
 
-    def set_insert_many(m, xs) = xs.empty? ? m : m.merge(xs.to_h { |x| [x, nil] }).freeze
+    def set_insert_many(m, xs) = xs.empty? ? m : PMap.update(m, xs.map { |x| [x, nil] })
 
-    def set_eq(a, b) = a.size == b.size && a.each_key.all? { |k| b.key?(k) }
+    def set_eq(a, b) = a.size == b.size && a.keys.all? { |k| b.key?(k) }
 
     # The entries in Ruby's order: only used where Lean's order cannot matter.
     def map_keys(m) = m.keys.freeze

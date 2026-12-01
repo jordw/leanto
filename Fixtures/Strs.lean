@@ -59,6 +59,17 @@ def kinds (str chr prd : String) : String := s!"{str} char={chr} pred={prd}"
       let b := p.toList
       let shw (o : Option (List Char)) : String := brOpt (o.map String.ofList)
       s!"{b.isPrefixOf a} {b.isSuffixOf a} {shw (b.isPrefixOf? a)} {shw (b.isSuffixOf? a)}"
+    -- small library functions, inlined or runtime primitives in the
+    -- generated code: character tests, `String.intercalate`, `Int.repr`,
+    -- `List.getD`, `Ordering` tests, `!=` and `Nat` to `Int`
+    | "helpers" =>
+      let cs := s.toList
+      let flags := cs.map fun c =>
+        String.ofList ([c.isWhitespace, c.isUpper, c.isLower, c.isAlpha, c.isAlphanum, c.isDigit].map
+          fun b => if b then '1' else '0') ++ String.ofList [c.toUpper, c.toLower]
+      let o := compare s p
+      let i : Int := (n : Int) - 3
+      s!"{r.intercalate flags} {i} {i.repr} {(cs.getD n '?')} {o.isLT} {o.isLE} {o.isEq} {o.isGT} {o.isGE} {o.isNe} {s != p} {n != 3}"
     | _ => "bad op"
   | _ => "bad arg"
 

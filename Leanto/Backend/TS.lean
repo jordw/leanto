@@ -65,7 +65,10 @@ partial def declIdent (mod n : Name) : String :=
   let cs := n.components
   match cs.findIdx? (· == `_at_) with
   | some i =>
-    let f := (cs.take i).drop 1 |>.map fun c => String.ofList (c.toString.toList.filter Char.isAlphanum)
+    -- without a private prefix (`_private.Init.Data.Array.Basic.0.Array.forIn'Unsafe.loop`)
+    let fn := (cs.take i).foldl (· ++ ·) .anonymous
+    let fn := (Lean.privateToUserName? fn).getD fn
+    let f := fn.components.drop 1 |>.map fun c => String.ofList (c.toString.toList.filter Char.isAlphanum)
     let f := match f with
       | [] => "spec"
       | c :: rest => c ++ String.join (rest.map String.capitalize)
@@ -77,7 +80,8 @@ partial def declIdent (mod n : Name) : String :=
   let rel := match (modPrefixes mod).find? (fun p => p.isPrefixOf n && n != p) with
     | some p => n.replacePrefix p .anonymous
     | none => n
-  let parts := rel.components.map fun c => sanitize c.toString
+  -- a copy at nullable type arguments, `f._boxed.OptionNat` → `f_at_OptionNat`
+  let parts := rel.components.map fun c => if c == `_boxed then "at" else sanitize c.toString
   let s := "_".intercalate parts
   if Leanto.IR.reserved.contains s then s ++ "_" else s
 
@@ -414,6 +418,12 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "list_head_d", [xs, d] => return (s!"{← rt "headD"}({← args [xs, d]})", 19)
   | "list_get_bang", [inst, xs, i] => return (s!"{← rt "getBang"}({← args [inst, xs, i]})", 19)
   | "array_set", [xs, i, v] => return (s!"{← rt "arraySet"}({← args [xs, i, v]})", 19)
+  -- in-place updates of an array nothing else holds (Leanto/InPlace.lean)
+  | "array_own", [e@(.prim "array_empty" _)] | "array_own", [e@(.prim "list_nil" [])] => exprP e
+  | "array_own", [e] => return (s!"[...{← expr e 19}]", 20)
+  | "array_push_owned", [a, x] => return (s!"{← rt "pushOwned"}({← args [a, x]})", 19)
+  | "list_append_owned", [a, b] => return (s!"{← rt "appendOwned"}({← args [a, b]})", 19)
+  | "array_set_owned", [xs, i, v] => return (s!"{← rt "setOwned"}({← args [xs, i, v]})", 19)
   | "list_sum", [xs] => return (s!"{← expr xs 19}.reduce((a, b) => a + b, 0n)", 19)
   | "list_contains", [xs, x] => return (s!"{← expr xs 19}.includes({← expr x 1})", 19)
   | "list_elem", [x, xs] => return (s!"{← expr xs 19}.includes({← expr x 1})", 19)
@@ -441,7 +451,8 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "array_to_list", [xs] => exprP xs
   | "array_to_list_aux", [xs, acc] => return (s!"[...{← expr acc 19}, ...{← expr xs 19}]", 20)
   | "array_get", [xs, i] => return (s!"{← expr xs 19}[Number({← expr i 1})]!", 19)
-  | "nat_repr", [n] => return (s!"String({← expr n 1})", 19)
+  | "nat_repr", [n] | "int_repr", [n] => return (s!"String({← expr n 1})", 19)
+  | "string_intercalate", [sep, xs] => return (s!"{← expr xs 19}.join({← expr sep 1})", 19)
   | "array_all", [xs, f, a, b] => ranged "every" "arrayAll" [xs, f] xs a b
   | "array_any", [xs, f, a, b] => ranged "some" "arrayAny" [xs, f] xs a b
   | "array_filter", [f, xs, a, b] => ranged "filter" "arrayFilter" [f, xs] xs a b
@@ -629,6 +640,7 @@ partial def terminates (b : List Stmt) : Bool :=
 
 partial def needsAnnot : IR.Expr → Bool
   | .prim "list_at" _ | .prim "list_nil" _ | .prim "array_empty" _ | .prim "map_empty" _ | .prim "option_none" _ | .prim "except_ok" _ | .prim "except_error" _ => true
+  | .prim "array_own" [e] => needsAnnot e
   | .construct .. => true
   -- a generic function with no arguments (`Array.instInhabited`): only the
   -- annotation instantiates it

@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from .. import leanto_rt as rt
-from ..lean import BEq, Inhabited, NatCast, bne, char_inst_inhabited, char_is_alpha, char_is_alphanum, char_is_digit, char_is_lower, char_is_upper, char_is_whitespace, char_to_lower, char_to_upper, inst_b_eq_of_decidable_eq, inst_b_eq_option_beq, inst_inhabited_list, inst_inhabited_nat, inst_nat_cast_int, int_inst_inhabited, list_beq, list_get_last_, list_head_, nat_cast, option_get_, panic, panic_with_pos_with_decl, string_inst_inhabited
+from ..lean import BEq, Inhabited, char_inst_inhabited, char_is_whitespace, char_to_lower, char_to_upper, inst_b_eq_of_decidable_eq, inst_b_eq_option_beq, inst_inhabited_list, inst_inhabited_nat, int_inst_inhabited, list_beq, list_get_last_, list_head_, option_get_, string_inst_inhabited
 
 __all__: list[str] = ["Color", "Pt", "Suit", "adders", "adders_of", "apply_all", "arr_bang", "bangs", "capture_loop", "char_case", "char_class", "char_cmp", "char_code", "char_of_nat", "char_vs_lits", "chars_ops", "closures", "color_codec", "distinct_chars", "foldr_ops", "idx_ops", "int_arith", "int_cmp", "int_unary", "map_algebra", "nat_arith", "nat_bits", "nat_cmp", "nat_pow", "nat_shifts", "opt_bang", "order_free", "panic_char", "panic_str", "panic_tail", "pick", "pickers", "pickers_of", "pt_codec", "self_refs", "set_algebra", "set_ops", "str_chars", "str_len", "str_of_chars", "str_push", "str_split_on", "str_upper", "suit_codec", "swap_loop", "u16_arith", "u16_bits", "u16_cmp", "u16_of_nat", "u16_unary", "u32_arith", "u32_bits", "u32_cmp", "u32_of_nat", "u32_unary", "u64_arith", "u64_bits", "u64_cmp", "u64_of_nat", "u64_pairs_eq", "u64_unary", "u8_arith", "u8_bits", "u8_cmp", "u8_of_nat", "u8_unary", "value_keys"]
 
@@ -319,7 +319,7 @@ def char_vs_lits(c: str) -> tuple[bool, tuple[bool, bool]]:
 
 def char_class(c: str) -> tuple[bool, tuple[bool, tuple[bool, tuple[bool, tuple[bool, bool]]]]]:
     """Lean: `Fixtures.Semantics.charClass` (Fixtures/Semantics.lean:122)."""
-    return (char_is_digit(c), (char_is_alpha(c), (char_is_upper(c), (char_is_lower(c), (char_is_whitespace(c), char_is_alphanum(c))))))
+    return ("0" <= c and c <= "9", ("A" <= c and c <= "Z" or "a" <= c and c <= "z", ("A" <= c and c <= "Z", ("a" <= c and c <= "z", (char_is_whitespace(c), "A" <= c and c <= "Z" or "a" <= c and c <= "z" or "0" <= c and c <= "9")))))
 
 
 def char_case(c: str) -> tuple[str, tuple[str, int]]:
@@ -346,7 +346,7 @@ def chars_ops(s: str, c: str) -> tuple[bool, tuple[bool, tuple[str, ...]]]:
     """Lean: `Fixtures.Semantics.charsOps` (Fixtures/Semantics.lean:134)."""
     cs = tuple(s)
     x2: BEq[str] = inst_b_eq_of_decidable_eq(lambda a, b: a == b)
-    return (c in cs, (list_beq(x2, cs, cs[::-1]), tuple(x3 for x3 in cs if bne(x2, x3, c))))
+    return (c in cs, (list_beq(x2, cs, cs[::-1]), tuple(x3 for x3 in cs if not x2.beq(x3, c))))
 
 
 def bangs(xs: tuple[int, ...], i: int) -> tuple[int, tuple[int, int]]:
@@ -368,7 +368,7 @@ def opt_bang(o: int | None) -> int:
 def panic_str(n: int) -> str:
     """Lean: `Fixtures.Semantics.panicStr` (Fixtures/Semantics.lean:150)."""
     if n == 0:
-        return panic_with_pos_with_decl(string_inst_inhabited(), "Fixtures.Semantics", "Fixtures.Semantics.panicStr", 150, 59, "zero")
+        return rt.panic("PANIC at " + "Fixtures.Semantics.panicStr" + " " + "Fixtures.Semantics" + ":" + str(150) + ":" + str(59) + ": " + "zero", string_inst_inhabited().default)
     else:
         return str(n)
 
@@ -377,7 +377,7 @@ def panic_tail(x: tuple[int, ...]) -> tuple[int, ...]:
     """Lean: `Fixtures.Semantics.panicTail` (Fixtures/Semantics.lean:152)."""
     x2: Inhabited[tuple[int, ...]] = inst_inhabited_list()
     if len(x) == 0:
-        return panic_with_pos_with_decl(x2, "Fixtures.Semantics", "Fixtures.Semantics.panicTail", 153, 10, "empty")
+        return rt.panic("PANIC at " + "Fixtures.Semantics.panicTail" + " " + "Fixtures.Semantics" + ":" + str(153) + ":" + str(10) + ": " + "empty", x2.default)
     else:
         tail = x[1:]
         return tail
@@ -387,7 +387,7 @@ def panic_char(s: str) -> str:
     """Lean: `Fixtures.Semantics.panicChar` (Fixtures/Semantics.lean:156)."""
     x2 = tuple(s)
     if len(x2) == 0:
-        return panic(char_inst_inhabited(), "no first character")
+        return rt.panic("no first character", char_inst_inhabited().default)
     else:
         head = x2[0]
         return head
@@ -501,9 +501,8 @@ def foldr_ops(xs: tuple[int, ...]) -> tuple[tuple[int, ...], int]:
 
 def idx_ops(a: tuple[int, ...]) -> tuple[tuple[int, ...], tuple[tuple[tuple[int, int], ...], tuple[tuple[tuple[int, int], ...], tuple[int, ...]]]]:
     """Lean: `Fixtures.Semantics.idxOps` (Fixtures/Semantics.lean:265)."""
-    x3: NatCast[int] = inst_nat_cast_int()
     x8 = a
-    return (rt.list_map_idx(lambda i2, x4: x4 * nat_cast(x3, i2), a), (rt.list_zip_idx(x8, 0), (rt.list_zip_idx(a, 5), rt.list_map_idx(lambda i, x: i * i, x8))))
+    return (rt.list_map_idx(lambda i2, x4: x4 * i2, a), (rt.list_zip_idx(x8, 0), (rt.list_zip_idx(a, 5), rt.list_map_idx(lambda i, x: i * i, x8))))
 
 
 def pick(c: Color, n: int) -> int:

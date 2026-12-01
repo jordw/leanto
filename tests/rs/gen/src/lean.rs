@@ -16,12 +16,6 @@ pub struct BEq<A> {
 
 #[derive(Clone)]
 #[allow(dead_code)]
-pub(crate) struct NatCast<R> {
-    pub nat_cast: Arc<dyn Fn(Nat) -> R>,
-}
-
-#[derive(Clone)]
-#[allow(dead_code)]
 pub(crate) struct ToString<A> {
     pub to_string: Arc<dyn Fn(A) -> String>,
 }
@@ -74,19 +68,15 @@ impl Ordering {
     }
 }
 
-/// Lean: `instInhabitedBool.default`
-pub(crate) fn inst_inhabited_bool_default() -> bool {
-    false
+/// Lean: `Option.bind._boxed.OptionNat` (Init/Data/Option/Basic.lean:100)
+pub(crate) fn option_bind_at_option_nat<B: Clone + 'static>(x: Option<Option<Nat>>, x2: Arc<dyn Fn(Option<Nat>) -> Option<B>>) -> Option<B> {
+    let val = x?;
+    x2(val)
 }
 
 /// Lean: `instInhabitedBool` (Init/Prelude.lean:904)
 pub(crate) fn inst_inhabited_bool() -> Inhabited<bool> {
-    Inhabited { default: inst_inhabited_bool_default() }
-}
-
-/// Lean: `decEq` (Init/Prelude.lean:1209)
-pub(crate) fn dec_eq<A: Clone + 'static>(inst: Arc<dyn Fn(A, A) -> bool>, a2: A, b: A) -> bool {
-    inst(a2, b)
+    Inhabited { default: false }
 }
 
 /// Lean: `instBEqOfDecidableEq` (Init/Prelude.lean:1300)
@@ -97,11 +87,6 @@ pub(crate) fn inst_b_eq_of_decidable_eq<A: Clone + 'static>(inst: Arc<dyn Fn(A, 
 /// Lean: `instInhabitedNat` (Init/Prelude.lean:1373)
 pub(crate) fn inst_inhabited_nat() -> Inhabited<Nat> {
     Inhabited { default: Nat::from(0) }
-}
-
-/// Lean: `Fin.decLt` (Init/Prelude.lean:2493)
-pub(crate) fn fin_dec_lt(_n: Nat, a: Nat, b: Nat) -> bool {
-    a < b
 }
 
 /// Lean: `instInhabitedList` (Init/Prelude.lean:3125)
@@ -134,11 +119,6 @@ pub(crate) fn list_beq<A: Clone>(inst: BEq<A>, x: List<A>, x2: List<A>) -> bool 
     }
 }
 
-/// Lean: `List.hasDecEq` (Init/Prelude.lean:3139)
-pub(crate) fn list_has_dec_eq<A: Clone + 'static>(d: Arc<dyn Fn(A, A) -> bool>, a2: List<A>, b: List<A>) -> bool {
-    list_beq(inst_b_eq_of_decidable_eq(d), a2, b)
-}
-
 /// Lean: `instDecidableEqList` (Init/Prelude.lean:3155)
 pub(crate) fn inst_decidable_eq_list<A: Clone + 'static>(inst: Arc<dyn Fn(A, A) -> bool>, xs: List<A>, ys: List<A>) -> bool {
     if xs.is_empty() { ys.is_empty() } else {
@@ -147,14 +127,9 @@ pub(crate) fn inst_decidable_eq_list<A: Clone + 'static>(inst: Arc<dyn Fn(A, A) 
         if ys.is_empty() { false } else {
             let head3 = ys[0].clone();
             let tail3 = ys.skip(1);
-            if dec_eq(inst.clone(), head2, head3) { list_has_dec_eq(inst, tail2, tail3) } else { false }
+            if inst(head2, head3) { list_beq(inst_b_eq_of_decidable_eq(inst), tail2, tail3) } else { false }
         }
     }
-}
-
-/// Lean: `panic` (Init/Prelude.lean:3859)
-pub(crate) fn panic<A: Clone>(inst: Inhabited<A>, msg: String) -> A {
-    rt::panic(&msg, inst.default)
 }
 
 /// Lean: `instBEqOption.beq` (Init/Core.lean:19)
@@ -172,25 +147,15 @@ pub(crate) fn inst_b_eq_option_beq<A: Clone>(inst: BEq<A>, x: Option<A>, x2: Opt
     }
 }
 
-/// Lean: `bne` (Init/Core.lean:763)
-pub(crate) fn bne<A: Clone>(inst: BEq<A>, a2: A, b: A) -> bool {
-    !(inst.beq)(a2, b)
-}
-
 /// Lean: `Option.bind` (Init/Data/Option/Basic.lean:100)
 pub(crate) fn option_bind<A: Clone + 'static, B: Clone + 'static>(x: Option<A>, x2: Arc<dyn Fn(A) -> Option<B>>) -> Option<B> {
     let val = x?;
     x2(val)
 }
 
-/// Lean: `Nat.cast` (Init/Data/Cast.lean:69)
-pub(crate) fn nat_cast<R: Clone>(inst: NatCast<R>, a: Nat) -> R {
-    (inst.nat_cast)(a)
-}
-
-/// Lean: `instNatCastInt` (Init/Data/Int/Basic.lean:63)
-pub(crate) fn inst_nat_cast_int() -> NatCast<Int> {
-    NatCast { nat_cast: Arc::new(move |n: Nat| Int::from(n)) }
+/// Lean: `Option.join` (Init/Data/Option/Basic.lean:433)
+pub(crate) fn option_join<A: Clone>(x: Option<Option<A>>) -> Option<A> {
+    x?
 }
 
 /// Lean: `Int.instInhabited` (Init/Data/Int/Basic.lean:76)
@@ -288,19 +253,9 @@ pub(crate) fn list_is_prefix_of_<A: Clone>(inst: BEq<A>, x: List<A>, x2: List<A>
     }
 }
 
-/// Lean: `List.isSuffixOf` (Init/Data/List/Basic.lean:1184)
-pub(crate) fn list_is_suffix_of<A: Clone>(inst: BEq<A>, l_: List<A>, l_2: List<A>) -> bool {
-    list_is_prefix_of(inst, l_.reverse(), l_2.reverse())
-}
-
 /// Lean: `List.isSuffixOf?` (Init/Data/List/Basic.lean:1201)
 pub(crate) fn list_is_suffix_of_<A: Clone + 'static>(inst: BEq<A>, l_: List<A>, l_2: List<A>) -> Option<List<A>> {
     list_is_prefix_of_(inst, l_.reverse(), l_2.reverse()).map(|as2| as2.reverse())
-}
-
-/// Lean: `List.findIdx?` (Init/Data/List/Basic.lean:1717)
-pub(crate) fn list_find_idx_<A: Clone + 'static>(p: Arc<dyn Fn(A) -> bool>, l: List<A>) -> Option<Nat> {
-    list_find_idx_go(p, l, Nat::from(0))
 }
 
 /// Lean: `List.findIdx?.go` (Init/Data/List/Basic.lean:1730)
@@ -342,11 +297,6 @@ pub(crate) fn fin_sub(n: Nat, x: Nat, x2: Nat) -> Nat {
     (&n - val2 + val) % &n
 }
 
-/// Lean: `Fin.last` (Init/Data/Fin/Basic.lean:283)
-pub(crate) fn fin_last(n: Nat) -> Nat {
-    n
-}
-
 /// Lean: `Char.instInhabited` (Init/Data/Char/Basic.lean:90)
 pub(crate) fn char_inst_inhabited() -> Inhabited<char> {
     Inhabited { default: 'A' }
@@ -359,31 +309,6 @@ pub(crate) fn char_is_whitespace(c: char) -> bool {
         let x10 = c == '\t';
         if x10 { x10 } else { c == '\u{d}' || c == '\n' }
     }
-}
-
-/// Lean: `Char.isUpper` (Init/Data/Char/Basic.lean:100)
-pub(crate) fn char_is_upper(c: char) -> bool {
-    'A' <= c && c <= 'Z'
-}
-
-/// Lean: `Char.isLower` (Init/Data/Char/Basic.lean:108)
-pub(crate) fn char_is_lower(c: char) -> bool {
-    'a' <= c && c <= 'z'
-}
-
-/// Lean: `Char.isAlpha` (Init/Data/Char/Basic.lean:116)
-pub(crate) fn char_is_alpha(c: char) -> bool {
-    char_is_upper(c) || char_is_lower(c)
-}
-
-/// Lean: `Char.isDigit` (Init/Data/Char/Basic.lean:124)
-pub(crate) fn char_is_digit(c: char) -> bool {
-    '0' <= c && c <= '9'
-}
-
-/// Lean: `Char.isAlphanum` (Init/Data/Char/Basic.lean:140)
-pub(crate) fn char_is_alphanum(c: char) -> bool {
-    char_is_alpha(c) || char_is_digit(c)
 }
 
 /// Lean: `Char.toLower` (Init/Data/Char/Basic.lean:149)
@@ -421,33 +346,13 @@ pub(crate) fn inst_to_string_nat() -> ToString<Nat> {
     ToString { to_string: Arc::new(move |n: Nat| n.to_string()) }
 }
 
-/// Lean: `mkPanicMessageWithDecl` (Init/Util.lean:62)
-pub(crate) fn mk_panic_message_with_decl(mod_name: String, decl_name: String, line: Nat, col: Nat, msg: String) -> String {
-    String::from("PANIC at ") + &decl_name + " " + &mod_name + ":" + &line.to_string() + ":" + &col.to_string() + ": " + &msg
-}
-
-/// Lean: `panicWithPosWithDecl` (Init/Util.lean:81)
-pub(crate) fn panic_with_pos_with_decl<A: Clone>(inst: Inhabited<A>, mod_name: String, decl_name: String, line: Nat, col: Nat, msg: String) -> A {
-    panic(inst, mk_panic_message_with_decl(mod_name, decl_name, line, col, msg))
-}
-
-/// Lean: `List.get?Internal` (Init/GetElem.lean:320)
-pub(crate) fn list_get_internal<A: Clone>(x: List<A>, mut x2: Nat) -> Option<A> {
-    let mut i = 0;
-    loop {
-        if i >= x.len() {
-            return None;
-        } else {
-            let head = x[i].clone();
-            if x2 == 0 {
-                return Some(head);
-            } else {
-                let n = x2 - 1;
-                (i, x2) = (i + 1, n);
-                continue;
-            }
-        }
-    }
+/// Lean: `instToStringProd` (Init/Data/ToString/Basic.lean:100)
+pub(crate) fn inst_to_string_prod<A: Clone + 'static, B: Clone + 'static>(inst: ToString<A>, inst2: ToString<B>) -> ToString<(A, B)> {
+    ToString { to_string: Arc::new(move |x: (A, B)| {
+            let fst = x.0.clone();
+            let snd = x.1;
+            String::from("(") + &(inst.to_string)(fst) + ", " + &(inst2.to_string)(snd) + ")"
+        }) as Arc<dyn Fn((A, B)) -> String> }
 }
 
 /// Lean: `List.foldl._at_.Array.appendList.spec_0` (Init/Data/Array/Basic.lean:1524)
@@ -492,54 +397,18 @@ pub(crate) fn array_append_list<A: Clone + 'static>(as2: List<A>, bs: List<A>) -
     bs.fold(as2, |xs, v| xs.push(v))
 }
 
-/// Lean: `List.getD` (Init/Data/List/BasicAux.lean:31)
-pub(crate) fn list_get_d<A: Clone>(as2: List<A>, i: Nat, fallback: A) -> A {
-    let x = list_get_internal(as2, i);
-    x.unwrap_or(fallback)
-}
-
 /// Lean: `List.getLast!` (Init/Data/List/BasicAux.lean:50)
 pub(crate) fn list_get_last_<A: Clone>(inst: Inhabited<A>, x: List<A>) -> A {
     if x.is_empty() {
-        panic_with_pos_with_decl(inst, String::from("Init.Data.List.BasicAux"), String::from("List.getLast!"), Nat::from(64), Nat::from(13), String::from("empty list"))
+        rt::panic(&(String::from("PANIC at ") + "List.getLast!" + " " + "Init.Data.List.BasicAux" + ":" + &Nat::from(64).to_string() + ":" + &Nat::from(13).to_string() + ": " + "empty list"), inst.default)
     } else { list_get_last(x) }
 }
 
 /// Lean: `List.head!` (Init/Data/List/BasicAux.lean:71)
 pub(crate) fn list_head_<A: Clone>(inst: Inhabited<A>, x: List<A>) -> A {
     if x.is_empty() {
-        panic_with_pos_with_decl(inst, String::from("Init.Data.List.BasicAux"), String::from("List.head!"), Nat::from(80), Nat::from(12), String::from("empty list"))
+        rt::panic(&(String::from("PANIC at ") + "List.head!" + " " + "Init.Data.List.BasicAux" + ":" + &Nat::from(80).to_string() + ":" + &Nat::from(12).to_string() + ": " + "empty list"), inst.default)
     } else { x[0].clone() }
-}
-
-/// Lean: `Ordering.isEq` (Init/Data/Ord/Basic.lean:103)
-pub(crate) fn ordering_is_eq(x: Ordering) -> bool {
-    matches!(x, Ordering::Eq)
-}
-
-/// Lean: `Ordering.isLE` (Init/Data/Ord/Basic.lean:119)
-pub(crate) fn ordering_is_le(x: Ordering) -> bool {
-    !matches!(x, Ordering::Gt)
-}
-
-/// Lean: `Ordering.isLT` (Init/Data/Ord/Basic.lean:127)
-pub(crate) fn ordering_is_lt(x: Ordering) -> bool {
-    matches!(x, Ordering::Lt)
-}
-
-/// Lean: `Ordering.isGT` (Init/Data/Ord/Basic.lean:135)
-pub(crate) fn ordering_is_gt(x: Ordering) -> bool {
-    matches!(x, Ordering::Gt)
-}
-
-/// Lean: `Ordering.isGE` (Init/Data/Ord/Basic.lean:143)
-pub(crate) fn ordering_is_ge(x: Ordering) -> bool {
-    !matches!(x, Ordering::Lt)
-}
-
-/// Lean: `Fin.foldr` (Init/Data/Fin/Fold.lean:40)
-pub(crate) fn fin_foldr<A: Clone + 'static>(n: Nat, f: Arc<dyn Fn(Nat, A) -> A>, init: A) -> A {
-    fin_foldr_loop(n.clone(), f, n, init)
 }
 
 /// Lean: `Fin.foldr.loop` (Init/Data/Fin/Fold.lean:49)
@@ -557,17 +426,12 @@ pub(crate) fn fin_foldr_loop<A: Clone + 'static>(_n: Nat, f: Arc<dyn Fn(Nat, A) 
 
 /// Lean: `Option.get!` (Init/Data/Option/BasicAux.lean:17)
 pub(crate) fn option_get_<A: Clone>(inst: Inhabited<A>, x: Option<A>) -> A {
-    x.unwrap_or(panic_with_pos_with_decl(inst, String::from("Init.Data.Option.BasicAux"), String::from("Option.get!"), Nat::from(22), Nat::from(14), String::from("value is none")))
+    x.unwrap_or(rt::panic(&(String::from("PANIC at ") + "Option.get!" + " " + "Init.Data.Option.BasicAux" + ":" + &Nat::from(22).to_string() + ":" + &Nat::from(14).to_string() + ": " + "value is none"), inst.default))
 }
 
 /// Lean: `List.ofFn` (Init/Data/List/OfFn.lean:27)
 pub(crate) fn list_of_fn<A: Clone + 'static>(n: Nat, f: Arc<dyn Fn(Nat) -> A>) -> List<A> {
-    fin_foldr(n, Arc::new(move |x1: Nat, x2: List<A>| List::cons(f(x1), x2)) as Arc<dyn Fn(Nat, List<A>) -> List<A>>, List::new())
-}
-
-/// Lean: `List.finRange` (Init/Data/List/FinRange.lean:21)
-pub(crate) fn list_fin_range(n: Nat) -> List<Nat> {
-    list_of_fn(n, Arc::new(move |i: Nat| i))
+    fin_foldr_loop(n.clone(), Arc::new(move |x1: Nat, x2: List<A>| List::cons(f(x1), x2)) as Arc<dyn Fn(Nat, List<A>) -> List<A>>, n, List::new())
 }
 
 /// Lean: `List.flatMapTR` (Init/Data/List/Impl.lean:149)
@@ -612,40 +476,6 @@ pub(crate) fn _private_init_data_list_impl_0_list_take_while_tr_go<A: Clone + 's
     }
 }
 
-/// Lean: `String.intercalate` (Init/Data/String/Defs.lean:283)
-pub(crate) fn string_intercalate(s: String, x: List<String>) -> String {
-    if x.is_empty() { String::from("") } else {
-        let head = x[0].clone();
-        let tail = x.skip(1);
-        _private_init_data_string_defs_0_string_intercalate_go(head, s, tail)
-    }
-}
-
-/// Lean: `_private.Init.Data.String.Defs.0.String.intercalate.go` (Init/Data/String/Defs.lean:294)
-pub(crate) fn _private_init_data_string_defs_0_string_intercalate_go(mut acc: String, s: String, a: List<String>) -> String {
-    let mut i = 0;
-    loop {
-        if i >= a.len() {
-            return acc;
-        } else {
-            let head = a[i].clone();
-            (acc, i) = (acc + &s + &head, i + 1);
-            continue;
-        }
-    }
-}
-
-/// Lean: `Int.repr` (Init/Data/Int/Repr.lean:14)
-pub(crate) fn int_repr(x: Int) -> String {
-    if 0 <= x {
-        let a = x.to_nat();
-        a.to_string()
-    } else {
-        let a2 = (-x - 1).to_nat();
-        String::from("-") + &(a2 + 1).to_string()
-    }
-}
-
 /// Lean: `List.toString` (Init/Data/ToString/Extra.lean:14)
 pub(crate) fn list_to_string<A: Clone + 'static>(inst: ToString<A>, x: List<A>) -> String {
     if x.is_empty() { String::from("[]") } else {
@@ -657,29 +487,9 @@ pub(crate) fn list_to_string<A: Clone + 'static>(inst: ToString<A>, x: List<A>) 
     }
 }
 
-/// Lean: `Vector.size` (Init/Data/Vector/Basic.lean:47)
-pub(crate) fn vector_size<A: Clone>(n: Nat, _x: List<A>) -> Nat {
-    n
-}
-
-/// Lean: `Vector.set` (Init/Data/Vector/Basic.lean:183)
-pub(crate) fn vector_set<A: Clone>(_n: Nat, xs: List<A>, i: Nat, x: A) -> List<A> {
-    xs.set(&i, x)
-}
-
-/// Lean: `Vector.map` (Init/Data/Vector/Basic.lean:275)
-pub(crate) fn vector_map<A: Clone + 'static, B: Clone + 'static>(_n: Nat, f: Arc<dyn Fn(A) -> B>, xs: List<A>) -> List<B> {
-    xs.map(&*f)
-}
-
 /// Lean: `Leanto.Impl.stringCompare` (Leanto/Impl.lean:15)
 pub(crate) fn leanto_impl_string_compare(a: String, b: String) -> Ordering {
     if a < b { Ordering::Lt } else if a == b { Ordering::Eq } else { Ordering::Gt }
-}
-
-/// Lean: `Leanto.Impl.stringIsNat` (Leanto/Impl.lean:20)
-pub(crate) fn leanto_impl_string_is_nat(s: String) -> bool {
-    leanto_impl_string_is_nat_go(rt::str_chars(&s), false)
 }
 
 /// Lean: `Leanto.Impl.stringIsNat.go` (Leanto/Impl.lean:23)
@@ -700,7 +510,7 @@ pub(crate) fn leanto_impl_string_is_nat_go(a: List<char>, mut a2: bool) -> bool 
                     return x6;
                 }
             } else {
-                let x10 = char_is_digit(head);
+                let x10 = '0' <= head && head <= '9';
                 if x10 {
                     (i, a2) = (i + 1, true);
                     continue;
@@ -714,7 +524,7 @@ pub(crate) fn leanto_impl_string_is_nat_go(a: List<char>, mut a2: bool) -> bool 
 
 /// Lean: `Leanto.Impl.stringToNat?` (Leanto/Impl.lean:30)
 pub(crate) fn leanto_impl_string_to_nat_(s: String) -> Option<Nat> {
-    if leanto_impl_string_is_nat(s.clone()) {
+    if leanto_impl_string_is_nat_go(rt::str_chars(&s), false) {
         Some(rt::str_chars(&s).fold(Nat::from(0), |n, c| {
             if c == '_' { n } else {
                 n * 10 + (Nat::from(u64::from(c)) - Nat::from(u64::from('0')))
@@ -726,55 +536,26 @@ pub(crate) fn leanto_impl_string_to_nat_(s: String) -> Option<Nat> {
 /// Lean: `Leanto.Impl.stringIsInt` (Leanto/Impl.lean:36)
 pub(crate) fn leanto_impl_string_is_int(s: String) -> bool {
     let x = rt::str_chars(&s);
-    if x.is_empty() { leanto_impl_string_is_nat(s) } else {
+    if x.is_empty() { leanto_impl_string_is_nat_go(rt::str_chars(&s), false) } else {
         let head = x[0];
         let tail = x.skip(1);
-        if head == '-' { leanto_impl_string_is_nat(tail.iter().collect::<String>()) } else { leanto_impl_string_is_nat(s) }
+        if head == '-' {
+            leanto_impl_string_is_nat_go(rt::str_chars(&tail.iter().collect::<String>()), false)
+        } else { leanto_impl_string_is_nat_go(rt::str_chars(&s), false) }
     }
 }
 
 /// Lean: `Leanto.Impl.stringToInt?` (Leanto/Impl.lean:42)
 pub(crate) fn leanto_impl_string_to_int_(s: String) -> Option<Int> {
-    let x3 = inst_nat_cast_int();
     let x6 = rt::str_chars(&s);
     if !x6.is_empty() {
         let head = x6[0];
         let tail = x6.skip(1);
         if head == '-' {
-            return option_bind(leanto_impl_string_to_nat_(tail.iter().collect::<String>()), Arc::new(move |a2: Nat| Some(nat_cast(x3.clone(), a2)))).map(|n| -n);
+            return option_bind(leanto_impl_string_to_nat_(tail.iter().collect::<String>()), Arc::new(move |a2: Nat| Some(Int::from(a2)))).map(|n| -n);
         }
     }
     leanto_impl_string_to_nat_(s).map(|a| Int::from(a))
-}
-
-/// Lean: `Leanto.Impl.stringStartsWith` (Leanto/Impl.lean:48)
-pub(crate) fn leanto_impl_string_starts_with(s: String, pre: String) -> bool {
-    list_is_prefix_of(inst_b_eq_of_decidable_eq(Arc::new(move |a: char, b: char| a == b)), rt::str_chars(&pre), rt::str_chars(&s))
-}
-
-/// Lean: `Leanto.Impl.stringEndsWith` (Leanto/Impl.lean:51)
-pub(crate) fn leanto_impl_string_ends_with(s: String, suf: String) -> bool {
-    list_is_prefix_of(inst_b_eq_of_decidable_eq(Arc::new(move |a: char, b: char| a == b)), rt::str_chars(&suf).reverse(), rt::str_chars(&s).reverse())
-}
-
-/// Lean: `Leanto.Impl.stringStartsWithChar` (Leanto/Impl.lean:54)
-pub(crate) fn leanto_impl_string_starts_with_char(s: String, c: char) -> bool {
-    inst_b_eq_option_beq(inst_b_eq_of_decidable_eq(Arc::new(move |a: char, b: char| a == b)), rt::str_chars(&s).head(), Some(c))
-}
-
-/// Lean: `Leanto.Impl.stringEndsWithChar` (Leanto/Impl.lean:57)
-pub(crate) fn leanto_impl_string_ends_with_char(s: String, c: char) -> bool {
-    inst_b_eq_option_beq(inst_b_eq_of_decidable_eq(Arc::new(move |a: char, b: char| a == b)), rt::str_chars(&s).last(), Some(c))
-}
-
-/// Lean: `Leanto.Impl.stringTake` (Leanto/Impl.lean:73)
-pub(crate) fn leanto_impl_string_take(s: String, n: Nat) -> String {
-    rt::str_chars(&s).take(&n).iter().collect::<String>()
-}
-
-/// Lean: `Leanto.Impl.stringDrop` (Leanto/Impl.lean:76)
-pub(crate) fn leanto_impl_string_drop(s: String, n: Nat) -> String {
-    rt::str_chars(&s).drop(&n).iter().collect::<String>()
 }
 
 /// Lean: `Leanto.Impl.stringTakeEnd` (Leanto/Impl.lean:79)
@@ -787,26 +568,6 @@ pub(crate) fn leanto_impl_string_take_end(s: String, n: Nat) -> String {
 pub(crate) fn leanto_impl_string_drop_end(s: String, n: Nat) -> String {
     let l = rt::str_chars(&s);
     l.clone().take(&(l.length() - n)).iter().collect::<String>()
-}
-
-/// Lean: `Leanto.Impl.stringTakeWhileP` (Leanto/Impl.lean:89)
-pub(crate) fn leanto_impl_string_take_while_p(s: String, p: Arc<dyn Fn(char) -> bool>) -> String {
-    list_take_while_tr(p, rt::str_chars(&s)).iter().collect::<String>()
-}
-
-/// Lean: `Leanto.Impl.stringDropWhileP` (Leanto/Impl.lean:92)
-pub(crate) fn leanto_impl_string_drop_while_p(s: String, p: Arc<dyn Fn(char) -> bool>) -> String {
-    list_drop_while(p, rt::str_chars(&s)).iter().collect::<String>()
-}
-
-/// Lean: `Leanto.Impl.stringTakeEndWhileP` (Leanto/Impl.lean:95)
-pub(crate) fn leanto_impl_string_take_end_while_p(s: String, p: Arc<dyn Fn(char) -> bool>) -> String {
-    list_take_while_tr(p, rt::str_chars(&s).reverse()).reverse().iter().collect::<String>()
-}
-
-/// Lean: `Leanto.Impl.stringDropEndWhileP` (Leanto/Impl.lean:99)
-pub(crate) fn leanto_impl_string_drop_end_while_p(s: String, p: Arc<dyn Fn(char) -> bool>) -> String {
-    list_drop_while(p, rt::str_chars(&s).reverse()).reverse().iter().collect::<String>()
 }
 
 /// Lean: `Leanto.Impl.stringDropPrefix?P` (Leanto/Impl.lean:103)
@@ -827,26 +588,6 @@ pub(crate) fn leanto_impl_string_drop_suffix_p(s: String, p: Arc<dyn Fn(char) ->
         let tail = x2.skip(1);
         if p(head) { Some(tail.reverse().iter().collect::<String>()) } else { None }
     }
-}
-
-/// Lean: `Leanto.Impl.stringStartsWithP` (Leanto/Impl.lean:116)
-pub(crate) fn leanto_impl_string_starts_with_p(s: String, p: Arc<dyn Fn(char) -> bool>) -> bool {
-    leanto_impl_string_drop_prefix_p(s, p).is_some()
-}
-
-/// Lean: `Leanto.Impl.stringEndsWithP` (Leanto/Impl.lean:119)
-pub(crate) fn leanto_impl_string_ends_with_p(s: String, p: Arc<dyn Fn(char) -> bool>) -> bool {
-    leanto_impl_string_drop_suffix_p(s, p).is_some()
-}
-
-/// Lean: `Leanto.Impl.stringContainsP` (Leanto/Impl.lean:122)
-pub(crate) fn leanto_impl_string_contains_p(s: String, p: Arc<dyn Fn(char) -> bool>) -> bool {
-    rt::str_chars(&s).any(&*p)
-}
-
-/// Lean: `Leanto.Impl.stringAllP` (Leanto/Impl.lean:125)
-pub(crate) fn leanto_impl_string_all_p(s: String, p: Arc<dyn Fn(char) -> bool>) -> bool {
-    rt::str_chars(&s).all(&*p)
 }
 
 /// Lean: `Leanto.Impl.stringReplaceP` (Leanto/Impl.lean:128)
@@ -878,20 +619,10 @@ pub(crate) fn leanto_impl_drop_repeats(l: List<char>, pl: List<char>) -> List<ch
     if pl.is_empty() { l } else { leanto_impl_drop_copies(pl, l.length(), l.clone()) }
 }
 
-/// Lean: `Leanto.Impl.stringDropWhileS` (Leanto/Impl.lean:143)
-pub(crate) fn leanto_impl_string_drop_while_s(s: String, p: String) -> String {
-    leanto_impl_drop_repeats(rt::str_chars(&s), rt::str_chars(&p)).iter().collect::<String>()
-}
-
 /// Lean: `Leanto.Impl.stringTakeWhileS` (Leanto/Impl.lean:146)
 pub(crate) fn leanto_impl_string_take_while_s(s: String, p: String) -> String {
     let l = rt::str_chars(&s);
     l.clone().take(&(l.length() - leanto_impl_drop_repeats(l.clone(), rt::str_chars(&p)).length())).iter().collect::<String>()
-}
-
-/// Lean: `Leanto.Impl.stringDropEndWhileS` (Leanto/Impl.lean:151)
-pub(crate) fn leanto_impl_string_drop_end_while_s(s: String, p: String) -> String {
-    leanto_impl_drop_repeats(rt::str_chars(&s).reverse(), rt::str_chars(&p).reverse()).reverse().iter().collect::<String>()
 }
 
 /// Lean: `Leanto.Impl.stringTakeEndWhileS` (Leanto/Impl.lean:155)
@@ -900,21 +631,16 @@ pub(crate) fn leanto_impl_string_take_end_while_s(s: String, p: String) -> Strin
     l.clone().drop(&leanto_impl_drop_repeats(l.clone().reverse(), rt::str_chars(&p).reverse()).length()).iter().collect::<String>()
 }
 
-/// Lean: `Leanto.Impl.stringAllS` (Leanto/Impl.lean:160)
-pub(crate) fn leanto_impl_string_all_s(s: String, p: String) -> bool {
-    leanto_impl_drop_repeats(rt::str_chars(&s), rt::str_chars(&p)).is_empty()
-}
-
 /// Lean: `Leanto.Impl.stringDropPrefix?S` (Leanto/Impl.lean:163)
 pub(crate) fn leanto_impl_string_drop_prefix_s(s: String, p: String) -> Option<String> {
-    if leanto_impl_string_starts_with(s.clone(), p.clone()) {
+    if list_is_prefix_of(inst_b_eq_of_decidable_eq(Arc::new(move |a_1: char, b_1: char| a_1 == b_1)), rt::str_chars(&p), rt::str_chars(&s)) {
         Some(rt::str_chars(&s).drop(&rt::str_length(&p)).iter().collect::<String>())
     } else { None }
 }
 
 /// Lean: `Leanto.Impl.stringDropSuffix?S` (Leanto/Impl.lean:167)
 pub(crate) fn leanto_impl_string_drop_suffix_s(s: String, p: String) -> Option<String> {
-    if leanto_impl_string_ends_with(s.clone(), p.clone()) {
+    if list_is_prefix_of(inst_b_eq_of_decidable_eq(Arc::new(move |a_1: char, b_1: char| a_1 == b_1)), rt::str_chars(&p).reverse(), rt::str_chars(&s).reverse()) {
         let l = rt::str_chars(&s);
         Some(l.clone().take(&(l.length() - rt::str_length(&p))).iter().collect::<String>())
     } else { None }
@@ -944,77 +670,7 @@ pub(crate) fn leanto_impl_string_drop_suffix_s2(s: String, p: String) -> String 
     x.unwrap_or(s)
 }
 
-/// Lean: `Leanto.Impl.stringTakeWhileC` (Leanto/Impl.lean:188)
-pub(crate) fn leanto_impl_string_take_while_c(s: String, c: char) -> String {
-    leanto_impl_string_take_while_p(s, Arc::new(move |x: char| x == c))
-}
-
-/// Lean: `Leanto.Impl.stringDropWhileC` (Leanto/Impl.lean:191)
-pub(crate) fn leanto_impl_string_drop_while_c(s: String, c: char) -> String {
-    leanto_impl_string_drop_while_p(s, Arc::new(move |x: char| x == c))
-}
-
-/// Lean: `Leanto.Impl.stringTakeEndWhileC` (Leanto/Impl.lean:194)
-pub(crate) fn leanto_impl_string_take_end_while_c(s: String, c: char) -> String {
-    leanto_impl_string_take_end_while_p(s, Arc::new(move |x: char| x == c))
-}
-
-/// Lean: `Leanto.Impl.stringDropEndWhileC` (Leanto/Impl.lean:197)
-pub(crate) fn leanto_impl_string_drop_end_while_c(s: String, c: char) -> String {
-    leanto_impl_string_drop_end_while_p(s, Arc::new(move |x: char| x == c))
-}
-
-/// Lean: `Leanto.Impl.stringDropPrefix?C` (Leanto/Impl.lean:200)
-pub(crate) fn leanto_impl_string_drop_prefix_c(s: String, c: char) -> Option<String> {
-    leanto_impl_string_drop_prefix_p(s, Arc::new(move |x: char| x == c))
-}
-
-/// Lean: `Leanto.Impl.stringDropSuffix?C` (Leanto/Impl.lean:203)
-pub(crate) fn leanto_impl_string_drop_suffix_c(s: String, c: char) -> Option<String> {
-    leanto_impl_string_drop_suffix_p(s, Arc::new(move |x: char| x == c))
-}
-
-/// Lean: `Leanto.Impl.stringDropPrefixC` (Leanto/Impl.lean:206)
-pub(crate) fn leanto_impl_string_drop_prefix_c2(s: String, c: char) -> String {
-    leanto_impl_string_drop_prefix_p2(s, Arc::new(move |x: char| x == c))
-}
-
-/// Lean: `Leanto.Impl.stringDropSuffixC` (Leanto/Impl.lean:209)
-pub(crate) fn leanto_impl_string_drop_suffix_c2(s: String, c: char) -> String {
-    leanto_impl_string_drop_suffix_p2(s, Arc::new(move |x: char| x == c))
-}
-
-/// Lean: `Leanto.Impl.stringContainsC` (Leanto/Impl.lean:212)
-pub(crate) fn leanto_impl_string_contains_c(s: String, c: char) -> bool {
-    leanto_impl_string_contains_p(s, Arc::new(move |x: char| x == c))
-}
-
-/// Lean: `Leanto.Impl.stringAllC` (Leanto/Impl.lean:215)
-pub(crate) fn leanto_impl_string_all_c(s: String, c: char) -> bool {
-    leanto_impl_string_all_p(s, Arc::new(move |x: char| x == c))
-}
-
-/// Lean: `Leanto.Impl.stringReplaceC` (Leanto/Impl.lean:218)
-pub(crate) fn leanto_impl_string_replace_c(s: String, c: char, r: String) -> String {
-    leanto_impl_string_replace_p(s, Arc::new(move |x: char| x == c), r)
-}
-
-/// Lean: `Leanto.Impl.stringTrimAsciiStart` (Leanto/Impl.lean:221)
-pub(crate) fn leanto_impl_string_trim_ascii_start(s: String) -> String {
-    leanto_impl_string_drop_while_p(s, Arc::new(char_is_whitespace))
-}
-
 /// Lean: `Leanto.Impl.stringTrimAsciiEnd` (Leanto/Impl.lean:224)
 pub(crate) fn leanto_impl_string_trim_ascii_end(s: String) -> String {
-    leanto_impl_string_drop_end_while_p(s, Arc::new(char_is_whitespace))
-}
-
-/// Lean: `Leanto.Impl.stringTrimAscii` (Leanto/Impl.lean:227)
-pub(crate) fn leanto_impl_string_trim_ascii(s: String) -> String {
-    leanto_impl_string_trim_ascii_end(leanto_impl_string_trim_ascii_start(s))
-}
-
-/// Lean: `Leanto.Nat53.instDecidableEq` (Leanto/Bounded.lean:84)
-pub(crate) fn leanto_nat53_inst_decidable_eq(a: u64, b: u64) -> bool {
-    a == b
+    list_drop_while(Arc::new(char_is_whitespace), rt::str_chars(&s).reverse()).reverse().iter().collect::<String>()
 }

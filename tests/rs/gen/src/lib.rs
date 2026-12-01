@@ -27,12 +27,15 @@ pub mod examples {
     pub mod validators;
 }
 pub mod fixtures {
+    pub mod aliasing;
+    pub mod array_loops;
     pub mod bounded;
     pub mod cases;
     pub mod classes;
     pub mod collections;
     pub mod deep;
     pub mod finite;
+    pub mod generic_option;
     pub mod lib;
     pub mod nested_option;
     pub mod numbers;

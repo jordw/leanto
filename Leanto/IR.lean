@@ -557,7 +557,12 @@ a `_boxed` suffix (`option_some_boxed`, `list_find_boxed`, …; `Option.map`
 has `option_map_boxed_in`, `_out` and `_both`, after which side boxes). A
 `match` on one is recognised by its type (`Ty.boxesOption`). Java, Go and
 Rust have real option types, so `eraseOptionBoxes` drops the suffixes for
-them. -/
+them.
+
+Generic code cannot box by its type argument (`some x` with `x : α` is `x`),
+so `Lower` lowers a generic function called, or a type used, at a nullable
+type argument as a copy at that type (`f._boxed.OptionNat`, printed
+`f_at_OptionNat`; `Lower.instCall?`, `lowerTy.namedTy`). -/
 
 /-- Values that can be `null`/`nil`/`None` in TypeScript, Ruby and Python. -/
 def Ty.nullable : Ty → Bool
@@ -609,6 +614,40 @@ partial def dropEmptyMatchesBlock (b : List Stmt) : List Stmt :=
     | .if_ c t e => some (.if_ c (dropEmptyMatchesBlock t) (dropEmptyMatchesBlock e))
     | .loop body => some (.loop (dropEmptyMatchesBlock body))
     | st => some st
+
+/-- A value of type `Unit` that only reads (an element of a `List Unit`):
+nothing to bind. -/
+def isUnitRead : Expr → Bool
+  | .var _ | .lit _ | .field .. => true
+  | .prim op _ => ["array_get", "list_at", "list_get_bang", "prod_fst", "prod_snd"].contains op
+  | _ => false
+
+/-- `let x : Unit := read` becomes `()` where `x` is used: clippy rejects
+binding a unit value (`let_unit_value`), which an instance at `Unit` of
+generic code over a list (`lastOf._boxed.PUnit`) does. -/
+partial def dropUnitLetsBlock (b : List Stmt) : List Stmt :=
+  let names : Std.HashSet String := unitLets b {}
+  if names.isEmpty then b else
+  substBlock names {} (mark names b)
+where
+  unitLets (b : List Stmt) (acc : Std.HashSet String) : Std.HashSet String :=
+    b.foldl (init := acc) fun acc st => match st with
+      | .let_ n .unit e => if isUnitRead e then acc.insert n else acc
+      | .match_ _ _ arms d =>
+        let acc := arms.foldl (fun a arm => match arm with | .mk _ _ b => unitLets b a) acc
+        match d with | some b => unitLets b acc | none => acc
+      | .if_ _ t e => unitLets e (unitLets t acc)
+      | .loop b => unitLets b acc
+      | _ => acc
+  mark (names : Std.HashSet String) (b : List Stmt) : List Stmt := b.map fun
+    | .let_ n .unit e => if names.contains n then .let_ n .unit (.lit .unit) else .let_ n .unit e
+    | .match_ sc t arms d => .match_ sc t (arms.map fun | .mk c bs b => .mk c bs (mark names b)) (d.map (mark names))
+    | .if_ c t e => .if_ c (mark names t) (mark names e)
+    | .loop b => .loop (mark names b)
+    | st => st
+
+def dropUnitLets (mods : Array Module) : Array Module :=
+  mods.map fun m => { m with fns := m.fns.map fun f => { f with body := dropUnitLetsBlock f.body } }
 
 def dropEmptyMatches (mods : Array Module) : Array Module :=
   mods.map fun m => { m with fns := m.fns.map fun f => { f with body := dropEmptyMatchesBlock f.body } }

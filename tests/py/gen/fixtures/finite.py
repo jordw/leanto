@@ -5,7 +5,7 @@ import functools
 from dataclasses import dataclass
 
 from .. import leanto_rt as rt
-from ..lean import BEq, fin_dec_lt, fin_last, fin_mul, fin_sub, list_fin_range, vector_map, vector_set
+from ..lean import BEq, fin_mul, fin_sub, list_of_fn
 from .. import lean as lean
 
 __all__: list[str] = ["AssocMap", "assoc_map_codec", "assoc_map_find_", "assoc_test", "at_", "fin_add", "fin_ops", "sum_fin", "vec", "vec_map", "vec_ops"]
@@ -23,7 +23,7 @@ def fin_add(a: int, b: int) -> int:
 
 def fin_ops(a: int, b: int) -> tuple[int, tuple[int, tuple[int, bool]]]:
     """Lean: `Fixtures.Finite.finOps` (Fixtures/Finite.lean:14)."""
-    return (fin_mul(5, a, b), (fin_sub(5, a, b), (fin_last(4), fin_dec_lt(5, a, b))))
+    return (fin_mul(5, a, b), (fin_sub(5, a, b), (4, a < b)))
 
 
 def at_(xs: tuple[str, ...], i: int) -> str:
@@ -33,7 +33,7 @@ def at_(xs: tuple[str, ...], i: int) -> str:
 
 def sum_fin(n: int) -> int:
     """Lean: `Fixtures.Finite.sumFin` (Fixtures/Finite.lean:20)."""
-    return functools.reduce(lambda acc, i: acc + i, list_fin_range(n), 0)
+    return functools.reduce(lambda acc, i: acc + i, list_of_fn(n, lambda i_1: i_1), 0)
 
 
 def vec() -> tuple[int, ...]:
@@ -43,13 +43,13 @@ def vec() -> tuple[int, ...]:
 
 def vec_ops(v: tuple[int, ...], i: int) -> tuple[int, int]:
     """Lean: `Fixtures.Finite.vecOps` (Fixtures/Finite.lean:24)."""
-    x8 = vector_set(3, v, i, 10)
+    x8 = rt.array_set(v, i, 10)
     return (functools.reduce(lambda x1, x2: x1 + x2, x8, 0), v[i])
 
 
 def vec_map(v: tuple[int, ...]) -> tuple[int, ...]:
     """Lean: `Fixtures.Finite.vecMap` (Fixtures/Finite.lean:27)."""
-    return vector_map(3, lambda x: x * 2, v)
+    return tuple(x * 2 for x in v)
 
 
 def assoc_map_find_[K, V](inst: BEq[K], m: AssocMap[K, V], k: K) -> V | None:

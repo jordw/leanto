@@ -378,7 +378,7 @@ func CharVsLits(c rune) rt.Pair[bool, rt.Pair[bool, bool]] {
 
 // CharClass is Lean's `Fixtures.Semantics.charClass` (Fixtures/Semantics.lean:122).
 func CharClass(c rune) rt.Pair[bool, rt.Pair[bool, rt.Pair[bool, rt.Pair[bool, rt.Pair[bool, bool]]]]] {
-	return rt.PairOf(lean.CharIsDigit(c), rt.PairOf(lean.CharIsAlpha(c), rt.PairOf(lean.CharIsUpper(c), rt.PairOf(lean.CharIsLower(c), rt.PairOf(lean.CharIsWhitespace(c), lean.CharIsAlphanum(c))))))
+	return rt.PairOf('0' <= c && c <= '9', rt.PairOf('A' <= c && c <= 'Z' || 'a' <= c && c <= 'z', rt.PairOf('A' <= c && c <= 'Z', rt.PairOf('a' <= c && c <= 'z', rt.PairOf(lean.CharIsWhitespace(c), 'A' <= c && c <= 'Z' || 'a' <= c && c <= 'z' || '0' <= c && c <= '9')))))
 }
 
 // CharCase is Lean's `Fixtures.Semantics.charCase` (Fixtures/Semantics.lean:125).
@@ -410,7 +410,7 @@ func CharsOps(s string, c rune) rt.Pair[bool, rt.Pair[bool, []rune]] {
 		return a == b
 	})
 	return rt.PairOf(slices.Contains(cs, c), rt.PairOf(lean.ListBeq(x2, cs, rt.Reverse(cs)), rt.Filter(cs, func(x3 rune) bool {
-		return lean.Bne(x2, x3, c)
+		return !x2.Beq(x3, c)
 	})))
 }
 
@@ -433,7 +433,7 @@ func OptBang(o rt.Option[rt.Int]) rt.Int {
 // PanicStr is Lean's `Fixtures.Semantics.panicStr` (Fixtures/Semantics.lean:150).
 func PanicStr(n rt.Nat) string {
 	if n.IsZero() {
-		return lean.PanicWithPosWithDecl(lean.StringInstInhabited(), "Fixtures.Semantics", "Fixtures.Semantics.panicStr", rt.NatOf(150), rt.NatOf(59), "zero")
+		return rt.Panic("PANIC at "+"Fixtures.Semantics.panicStr"+" "+"Fixtures.Semantics"+":"+rt.NatOf(150).String()+":"+rt.NatOf(59).String()+": "+"zero", lean.StringInstInhabited().Default)
 	}
 	return n.String()
 }
@@ -442,7 +442,7 @@ func PanicStr(n rt.Nat) string {
 func PanicTail(x []rt.Nat) []rt.Nat {
 	x2 := lean.InstInhabitedList[rt.Nat]()
 	if len(x) == 0 {
-		return lean.PanicWithPosWithDecl(x2, "Fixtures.Semantics", "Fixtures.Semantics.panicTail", rt.NatOf(153), rt.NatOf(10), "empty")
+		return rt.Panic("PANIC at "+"Fixtures.Semantics.panicTail"+" "+"Fixtures.Semantics"+":"+rt.NatOf(153).String()+":"+rt.NatOf(10).String()+": "+"empty", x2.Default)
 	}
 	tail := x[1:]
 	return tail
@@ -452,7 +452,7 @@ func PanicTail(x []rt.Nat) []rt.Nat {
 func PanicChar(s string) rune {
 	x2 := []rune(s)
 	if len(x2) == 0 {
-		return lean.Panic(lean.CharInstInhabited(), "no first character")
+		return rt.Panic("no first character", lean.CharInstInhabited().Default)
 	}
 	head := x2[0]
 	return head
@@ -611,10 +611,9 @@ func FoldrOps(xs []rt.Nat) rt.Pair[[]rt.Nat, rt.Nat] {
 
 // IdxOps is Lean's `Fixtures.Semantics.idxOps` (Fixtures/Semantics.lean:265).
 func IdxOps(a []rt.Int) rt.Pair[[]rt.Int, rt.Pair[[]rt.Pair[rt.Int, rt.Nat], rt.Pair[[]rt.Pair[rt.Int, rt.Nat], []rt.Nat]]] {
-	x3 := lean.InstNatCastInt()
 	x8 := a
 	return rt.PairOf(rt.MapIdx(a, func(i2 rt.Nat, x4 rt.Int) rt.Int {
-		return x4.Mul(lean.NatCast2(x3, i2))
+		return x4.Mul(i2.ToInt())
 	}), rt.PairOf(rt.ZipIdx(x8, rt.NatOf(0)), rt.PairOf(rt.ZipIdx(a, rt.NatOf(5)), rt.MapIdx(x8, func(i rt.Nat, x rt.Int) rt.Nat {
 		return i.Mul(i)
 	}))))

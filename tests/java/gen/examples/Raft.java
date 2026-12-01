@@ -460,7 +460,7 @@ public final class Raft {
   }
 
   /** Lean: `_private.Init.Data.Range.Basic.0.Std.Legacy.Range.forIn'.loop._at_.Examples.Raft.mergeEntries.spec_0` (Examples/Raft.lean:168) */
-  private static List<Entry> mergeEntries_InitDataRangeBasic0StdLegacyRangeForInLoop(List<Entry> entries, BigInteger prev, Lean.Std_Legacy_Range range, List<Entry> b, BigInteger i) {
+  private static List<Entry> mergeEntries_LegacyRangeForInLoop(List<Entry> entries, BigInteger prev, Lean.Std_Legacy_Range range, List<Entry> b, BigInteger i) {
     while (true) {
       if (i.compareTo(range.stop()) < 0) {
         List<Entry> a;
@@ -487,7 +487,7 @@ public final class Raft {
   }
 
   /** Lean: `_private.Init.Data.Range.Basic.0.Std.Legacy.Range.forIn'.loop._at_.Examples.Raft.Cluster.heartbeat.spec_0` (Examples/Raft.lean:303) */
-  private static Cluster Cluster_heartbeat_InitDataRangeBasic0StdLegacyRangeForInLoop(Lean.Std_Legacy_Range range, Cluster b, BigInteger i) {
+  private static Cluster Cluster_heartbeat_LegacyRangeForInLoop(Lean.Std_Legacy_Range range, Cluster b, BigInteger i) {
     while (true) {
       if (i.compareTo(range.stop()) < 0) {
         b = Cluster_apply(b, i, new Event.Heartbeat());
@@ -610,7 +610,7 @@ public final class Raft {
   private static Node advanceCommit(Node n) {
     List<BigInteger> x9 = n.peers();
     List<BigInteger> stored = Rt.mergeSort(Rt.cons(Node_lastIndex(n), Rt.map(x9, (BigInteger x3) -> Rt.mapGetD(n.matchIndex(), x3, BigInteger.ZERO))), (BigInteger x1, BigInteger x2) -> x2.compareTo(x1) <= 0);
-    BigInteger idx = Lean.List_getD(stored, Rt.natSub(quorum(n), BigInteger.ONE), BigInteger.ZERO);
+    BigInteger idx = Rt.arrayGetD(stored, Rt.natSub(quorum(n), BigInteger.ONE), BigInteger.ZERO);
     boolean y;
     boolean x17 = n.commitIndex().compareTo(idx) < 0;
     if (x17) {
@@ -739,7 +739,7 @@ public final class Raft {
 
   /** Lean: `Examples.Raft.mergeEntries` (Examples/Raft.lean:168) */
   private static List<Entry> mergeEntries(List<Entry> log, BigInteger prev, List<Entry> entries) {
-    return mergeEntries_InitDataRangeBasic0StdLegacyRangeForInLoop(entries, prev, new Lean.Std_Legacy_Range(BigInteger.ZERO, BigInteger.valueOf(entries.size()), BigInteger.ONE), log, BigInteger.ZERO);
+    return mergeEntries_LegacyRangeForInLoop(entries, prev, new Lean.Std_Legacy_Range(BigInteger.ZERO, BigInteger.valueOf(entries.size()), BigInteger.ONE), log, BigInteger.ZERO);
   }
 
   /** Lean: `Examples.Raft.onAppendEntries` (Examples/Raft.lean:179) */
@@ -766,7 +766,7 @@ public final class Raft {
       if (x21.compareTo(prevIndex) < 0) {
         y2 = true;
       } else {
-        y2 = Lean.bne(Lean.instBEqOfDecidableEq((BigInteger a, BigInteger b) -> a.equals(b)), termAt(x13, prevIndex), prevTerm);
+        y2 = !termAt(x13, prevIndex).equals(prevTerm);
       }
       if (y2) {
         BigInteger x29 = Rt.natSub(prevIndex, BigInteger.ONE);
@@ -800,11 +800,11 @@ public final class Raft {
   private static Pair<Node, List<Packet>> onAppendReply(Node n, BigInteger src, BigInteger term, boolean success, BigInteger index) {
     Role x2 = n.role();
     boolean y;
-    boolean x4 = Lean.bne(instBEqRole(), x2, Role.leader);
+    boolean x4 = !instBEqRole().beq().apply(x2, Role.leader);
     if (x4) {
       y = x4;
     } else {
-      y = Lean.bne(Lean.instBEqOfDecidableEq((BigInteger a, BigInteger b) -> a.equals(b)), term, n.currentTerm());
+      y = !term.equals(n.currentTerm());
     }
     if (y) {
       return new Pair<>(n, List.of());
@@ -873,7 +873,7 @@ public final class Raft {
       }
       case Event.ClientRequest(var cmd) -> {
         Role x35 = n.role();
-        if (Lean.bne(instBEqRole(), x35, Role.leader)) {
+        if (!instBEqRole().beq().apply(x35, Role.leader)) {
           return new Pair<>(n, List.of());
         } else {
           BigInteger x44 = n.currentTerm();
@@ -925,11 +925,11 @@ public final class Raft {
     boolean y;
     boolean x4 = after.role() == Role.leader;
     if (x4) {
-      boolean x7 = Lean.bne(instBEqRole(), before.role(), Role.leader);
+      boolean x7 = !instBEqRole().beq().apply(before.role(), Role.leader);
       if (x7) {
         y = x7;
       } else {
-        y = Lean.bne(Lean.instBEqOfDecidableEq((BigInteger a, BigInteger b) -> a.equals(b)), before.currentTerm(), after.currentTerm());
+        y = !before.currentTerm().equals(after.currentTerm());
       }
     } else {
       y = x4;
@@ -980,7 +980,7 @@ public final class Raft {
   /** Lean: `Examples.Raft.Cluster.init` (Examples/Raft.lean:289) */
   public static Cluster Cluster_init(Config cfg, long seed) {
     List<BigInteger> ids = Rt.range(cfg.size());
-    return new Cluster(Rt.map(ids, (BigInteger i) -> Node_init(i, Rt.filter(ids, (BigInteger x4) -> Lean.bne(Lean.instBEqOfDecidableEq((BigInteger a, BigInteger b) -> a.equals(b)), x4, i)))), List.of(), seed, Rt.map(ids, (BigInteger x) -> false), BigInteger.ZERO, BigInteger.ZERO, BigInteger.ZERO, BigInteger.ZERO, BigInteger.ZERO, BigInteger.ZERO, BigInteger.ZERO, BigInteger.ZERO, List.of(), List.of(), true, true);
+    return new Cluster(Rt.map(ids, (BigInteger i) -> Node_init(i, Rt.filter(ids, (BigInteger x4) -> !x4.equals(i)))), List.of(), seed, Rt.map(ids, (BigInteger x) -> false), BigInteger.ZERO, BigInteger.ZERO, BigInteger.ZERO, BigInteger.ZERO, BigInteger.ZERO, BigInteger.ZERO, BigInteger.ZERO, BigInteger.ZERO, List.of(), List.of(), true, true);
   }
 
   /** Lean: `Examples.Raft.Cluster.request` (Examples/Raft.lean:294) */
@@ -1001,7 +1001,7 @@ public final class Raft {
 
   /** Lean: `Examples.Raft.Cluster.heartbeat` (Examples/Raft.lean:303) */
   public static Cluster Cluster_heartbeat(Cluster c) {
-    return Cluster_heartbeat_InitDataRangeBasic0StdLegacyRangeForInLoop(new Lean.Std_Legacy_Range(BigInteger.ZERO, BigInteger.valueOf(c.nodes().size()), BigInteger.ONE), c, BigInteger.ZERO);
+    return Cluster_heartbeat_LegacyRangeForInLoop(new Lean.Std_Legacy_Range(BigInteger.ZERO, BigInteger.valueOf(c.nodes().size()), BigInteger.ONE), c, BigInteger.ZERO);
   }
 
   /** Lean: `Examples.Raft.Cluster.tick` (Examples/Raft.lean:309) */
@@ -1071,7 +1071,7 @@ public final class Raft {
           y2 = true;
         } else {
           List<Boolean> x106 = y.side();
-          y2 = Lean.bne(Lean.instBEqOfDecidableEq((Boolean a, Boolean b) -> (boolean) a == (boolean) b), Rt.getBang(x106, p.src(), x4.default_()), Rt.getBang(x106, p.dst(), x4.default_()));
+          y2 = !((boolean) Rt.getBang(x106, p.src(), x4.default_()) == (boolean) Rt.getBang(x106, p.dst(), x4.default_()));
         }
         if (y2) {
           return new Cluster(y.nodes(), Rt.eraseIdxBang(x98, i2), y.seed(), y.side(), y.healAt(), y.steps(), y.delivered(), y.dropped().add(BigInteger.ONE), y.duplicated(), y.crashes(), y.partitions(), y.requests(), y.elections(), y.committed(), y.safe(), y.complete());
@@ -1115,7 +1115,7 @@ public final class Raft {
       return Rt.all(x, (Pair<BigInteger, BigInteger> x3) -> {
         BigInteger fst2 = x3.fst();
         BigInteger snd2 = x3.snd();
-        boolean x6 = Lean.bne(Lean.instBEqOfDecidableEq((BigInteger a, BigInteger b) -> a.equals(b)), fst, fst2);
+        boolean x6 = !fst.equals(fst2);
         if (x6) {
           return x6;
         } else {

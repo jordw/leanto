@@ -14,7 +14,7 @@ import { List_takeWhileTR } from "../Lean.ts";
   readonly log: readonly bigint[];
 }
 
-/** Lean: `Fixtures.Updates.claim` (Fixtures/Updates.lean:15) */
+/** Lean: `Fixtures.Updates.claim` (Fixtures/Updates.lean:17) */
 function claim(t: Table, k: string): Table {
   const x = t.claims;
   if (x.has(k)) {
@@ -25,14 +25,14 @@ function claim(t: Table, k: string): Table {
   }
 }
 
-/** Lean: `Fixtures.Updates.claimAll` (Fixtures/Updates.lean:20) */
+/** Lean: `Fixtures.Updates.claimAll` (Fixtures/Updates.lean:22) */
 export function claimAll(n: bigint): bigint {
   const x10: ReadonlyMap<string, bigint> = rt.mapEmpty();
   const t2 = rt.range(n).reduce((t: Table, i: bigint): Table => claim(t, String(rt.natMod(i, (n >> 1n) + 1n))), { claims: x10, owners: [], n: 0n });
   return BigInt(t2.claims.size) + BigInt(t2.owners.length);
 }
 
-/** Lean: `Fixtures.Updates.record` (Fixtures/Updates.lean:30) */
+/** Lean: `Fixtures.Updates.record` (Fixtures/Updates.lean:32) */
 function record(o: Outer, k: string, i: bigint): Outer {
   const x = o.last;
   if (x === null) {
@@ -49,19 +49,29 @@ function record(o: Outer, k: string, i: bigint): Outer {
   }
 }
 
-/** Lean: `Fixtures.Updates.recordAll` (Fixtures/Updates.lean:41) */
+/** Lean: `Fixtures.Updates.recordAll` (Fixtures/Updates.lean:43) */
 export function recordAll(n: bigint): bigint {
   const x5: ReadonlyMap<string, bigint> = rt.mapEmpty();
   const o2 = rt.range(n).reduce((o: Outer, i: bigint): Outer => record(o, String(i), i), { inner: { claims: x5, owners: [], n: 0n }, last: null, log: [] });
   return BigInt(o2.inner.claims.size) + BigInt(o2.log.length);
 }
 
-/** Lean: `Fixtures.Updates.appendAll` (Fixtures/Updates.lean:46) */
+/** Lean: `Fixtures.Updates.appendAll` (Fixtures/Updates.lean:48) */
 export function appendAll(n: bigint): bigint {
-  return BigInt(rt.range(n).reduce((acc: readonly bigint[], i: bigint): readonly bigint[] => [...acc, i], []).length);
+  return BigInt(rt.range(n).reduce((acc: readonly bigint[], i: bigint): readonly bigint[] => rt.pushOwned(acc, i), []).length);
 }
 
-/** Lean: `Fixtures.Updates.takeBelow` (Fixtures/Updates.lean:50) */
+/** Lean: `Fixtures.Updates.takeBelow` (Fixtures/Updates.lean:52) */
 export function takeBelow(limit: bigint, xs: readonly bigint[]): readonly bigint[] {
   return List_takeWhileTR((x: bigint): boolean => x < limit, xs);
+}
+
+/** Lean: `Fixtures.Updates.insertAll` (Fixtures/Updates.lean:57) */
+export function insertAll(n: bigint): bigint {
+  const x10: ReadonlyMap<bigint, bigint> = rt.mapEmpty();
+  const x11 = rt.range(n);
+  const m2 = x11.reduce((m: ReadonlyMap<bigint, bigint>, i: bigint): ReadonlyMap<bigint, bigint> => rt.mapInsert(m, i, i * 7n), x10);
+  const x14: ReadonlyMap<string, undefined> = rt.mapEmpty();
+  const s2 = x11.reduce((s: ReadonlyMap<string, undefined>, i2: bigint): ReadonlyMap<string, undefined> => rt.mapInsert(s, String(i2), undefined), x14);
+  return BigInt(m2.size) + BigInt(s2.size);
 }

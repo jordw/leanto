@@ -11,6 +11,9 @@ Examples/Raft.ts
 Examples/Semver.codec.ts
 Examples/Semver.ts
 Examples/Validators.ts
+Fixtures/Aliasing.ts
+Fixtures/ArrayLoops.codec.ts
+Fixtures/ArrayLoops.ts
 Fixtures/Bounded.codec.ts
 Fixtures/Bounded.ts
 Fixtures/Cases.codec.ts
@@ -21,6 +24,8 @@ Fixtures/Collections.ts
 Fixtures/Deep.ts
 Fixtures/Finite.codec.ts
 Fixtures/Finite.ts
+Fixtures/GenericOption.codec.ts
+Fixtures/GenericOption.ts
 Fixtures/Lib.codec.ts
 Fixtures/Lib.ts
 Fixtures/NestedOption.codec.ts

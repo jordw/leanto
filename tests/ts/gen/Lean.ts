@@ -9,10 +9,6 @@ export interface BEq<A> {
   readonly beq: ((a0: A, a1: A) => boolean);
 }
 
-/** @internal */ export interface NatCast<R> {
-  readonly natCast: ((a0: bigint) => R);
-}
-
 /** @internal */ export interface ToString<A> {
   readonly toString: ((a0: A) => string);
 }
@@ -25,19 +21,19 @@ export type Ordering = "lt" | "eq" | "gt";
   readonly step: bigint;
 }
 
-/** Lean: `instInhabitedBool.default` */
-function instInhabitedBool_default(): boolean {
-  return false;
+/** Lean: `Option.bind._boxed.OptionNat` (Init/Data/Option/Basic.lean:100) */
+/** @internal */ export function Option_bind_at_OptionNat<B>(x: rt.Some<bigint | null> | null, x2: ((a0: bigint | null) => B | null)): B | null {
+  if (x === null) {
+    return null;
+  } else {
+    const val = x.some;
+    return x2(val);
+  }
 }
 
 /** Lean: `instInhabitedBool` (Init/Prelude.lean:904) */
 /** @internal */ export function instInhabitedBool(): Inhabited<boolean> {
-  return { default: instInhabitedBool_default() };
-}
-
-/** Lean: `decEq` (Init/Prelude.lean:1209) */
-function decEq<A>(inst: ((a0: A, a1: A) => boolean), a2: A, b: A): boolean {
-  return inst(a2, b);
+  return { default: false };
 }
 
 /** Lean: `instBEqOfDecidableEq` (Init/Prelude.lean:1300) */
@@ -48,11 +44,6 @@ function decEq<A>(inst: ((a0: A, a1: A) => boolean), a2: A, b: A): boolean {
 /** Lean: `instInhabitedNat` (Init/Prelude.lean:1373) */
 /** @internal */ export function instInhabitedNat(): Inhabited<bigint> {
   return { default: 0n };
-}
-
-/** Lean: `Fin.decLt` (Init/Prelude.lean:2493) */
-/** @internal */ export function Fin_decLt(_n: bigint, a: bigint, b: bigint): boolean {
-  return a < b;
 }
 
 /** Lean: `instInhabitedList` (Init/Prelude.lean:3125) */
@@ -89,11 +80,6 @@ function decEq<A>(inst: ((a0: A, a1: A) => boolean), a2: A, b: A): boolean {
   }
 }
 
-/** Lean: `List.hasDecEq` (Init/Prelude.lean:3139) */
-function List_hasDecEq<A>(d: ((a0: A, a1: A) => boolean), a2: readonly A[], b: readonly A[]): boolean {
-  return List_beq(instBEqOfDecidableEq(d), a2, b);
-}
-
 /** Lean: `instDecidableEqList` (Init/Prelude.lean:3155) */
 /** @internal */ export function instDecidableEqList<A>(inst: ((a0: A, a1: A) => boolean), xs: readonly A[], ys: readonly A[]): boolean {
   if (xs.length === 0) {
@@ -110,18 +96,13 @@ function List_hasDecEq<A>(d: ((a0: A, a1: A) => boolean), a2: readonly A[], b: r
     } else {
       const head3 = ys[0] as A;
       const tail3 = ys.slice(1);
-      if (decEq(inst, head2, head3)) {
-        return List_hasDecEq(inst, tail2, tail3);
+      if (inst(head2, head3)) {
+        return List_beq(instBEqOfDecidableEq(inst), tail2, tail3);
       } else {
         return false;
       }
     }
   }
-}
-
-/** Lean: `panic` (Init/Prelude.lean:3859) */
-/** @internal */ export function panic<A>(inst: Inhabited<A>, msg: string): A {
-  return rt.panic(msg, inst.default);
 }
 
 /** Lean: `instBEqOption.beq` (Init/Core.lean:19) */
@@ -143,11 +124,6 @@ function List_hasDecEq<A>(d: ((a0: A, a1: A) => boolean), a2: readonly A[], b: r
   }
 }
 
-/** Lean: `bne` (Init/Core.lean:763) */
-/** @internal */ export function bne<A>(inst: BEq<A>, a2: A, b: A): boolean {
-  return !inst.beq(a2, b);
-}
-
 /** Lean: `Option.bind` (Init/Data/Option/Basic.lean:100) */
 /** @internal */ export function Option_bind<A, B>(x: A | null, x2: ((a0: A) => B | null)): B | null {
   if (x === null) {
@@ -158,14 +134,14 @@ function List_hasDecEq<A>(d: ((a0: A, a1: A) => boolean), a2: readonly A[], b: r
   }
 }
 
-/** Lean: `Nat.cast` (Init/Data/Cast.lean:69) */
-/** @internal */ export function Nat_cast<R>(inst: NatCast<R>, a: bigint): R {
-  return inst.natCast(a);
-}
-
-/** Lean: `instNatCastInt` (Init/Data/Int/Basic.lean:63) */
-/** @internal */ export function instNatCastInt(): NatCast<bigint> {
-  return { natCast: (n: bigint): bigint => n };
+/** Lean: `Option.join` (Init/Data/Option/Basic.lean:433) */
+/** @internal */ export function Option_join<A>(x: rt.Some<A | null> | null): A | null {
+  if (x === null) {
+    return null;
+  } else {
+    const val = x.some;
+    return val;
+  }
 }
 
 /** Lean: `Int.instInhabited` (Init/Data/Int/Basic.lean:76) */
@@ -267,23 +243,13 @@ function List_getLast<A>(x: readonly A[]): A {
   }
 }
 
-/** Lean: `List.isSuffixOf` (Init/Data/List/Basic.lean:1184) */
-/** @internal */ export function List_isSuffixOf<A>(inst: BEq<A>, l_: readonly A[], l_2: readonly A[]): boolean {
-  return List_isPrefixOf(inst, [...l_].reverse(), [...l_2].reverse());
-}
-
 /** Lean: `List.isSuffixOf?` (Init/Data/List/Basic.lean:1201) */
 /** @internal */ export function List_isSuffixOf_<A>(inst: BEq<A>, l_: readonly A[], l_2: readonly A[]): readonly A[] | null {
   return rt.optionMap((as2: readonly A[]): readonly A[] => [...as2].reverse(), List_isPrefixOf_(inst, [...l_].reverse(), [...l_2].reverse()));
 }
 
-/** Lean: `List.findIdx?` (Init/Data/List/Basic.lean:1717) */
-/** @internal */ export function List_findIdx_<A>(p: ((a0: A) => boolean), l: readonly A[]): bigint | null {
-  return List_findIdx__go(p, l, 0n);
-}
-
 /** Lean: `List.findIdx?.go` (Init/Data/List/Basic.lean:1730) */
-function List_findIdx__go<A>(p: ((a0: A) => boolean), a2: readonly A[], a3: bigint): bigint | null {
+/** @internal */ export function List_findIdx__go<A>(p: ((a0: A) => boolean), a2: readonly A[], a3: bigint): bigint | null {
   let i: number = 0;
   while (true) {
     if (i >= a2.length) {
@@ -321,11 +287,6 @@ function List_findIdx__go<A>(p: ((a0: A) => boolean), a2: readonly A[], a3: bigi
   return rt.natMod(rt.natSub(n, val2) + val, n);
 }
 
-/** Lean: `Fin.last` (Init/Data/Fin/Basic.lean:283) */
-/** @internal */ export function Fin_last(n: bigint): bigint {
-  return n;
-}
-
 /** Lean: `Char.instInhabited` (Init/Data/Char/Basic.lean:90) */
 /** @internal */ export function Char_instInhabited(): Inhabited<string> {
   return { default: "A" };
@@ -344,31 +305,6 @@ function List_findIdx__go<A>(p: ((a0: A) => boolean), a2: readonly A[], a3: bigi
       return c === "\r" || c === "\n";
     }
   }
-}
-
-/** Lean: `Char.isUpper` (Init/Data/Char/Basic.lean:100) */
-/** @internal */ export function Char_isUpper(c: string): boolean {
-  return "A" <= c && c <= "Z";
-}
-
-/** Lean: `Char.isLower` (Init/Data/Char/Basic.lean:108) */
-/** @internal */ export function Char_isLower(c: string): boolean {
-  return "a" <= c && c <= "z";
-}
-
-/** Lean: `Char.isAlpha` (Init/Data/Char/Basic.lean:116) */
-/** @internal */ export function Char_isAlpha(c: string): boolean {
-  return Char_isUpper(c) || Char_isLower(c);
-}
-
-/** Lean: `Char.isDigit` (Init/Data/Char/Basic.lean:124) */
-/** @internal */ export function Char_isDigit(c: string): boolean {
-  return "0" <= c && c <= "9";
-}
-
-/** Lean: `Char.isAlphanum` (Init/Data/Char/Basic.lean:140) */
-/** @internal */ export function Char_isAlphanum(c: string): boolean {
-  return Char_isAlpha(c) || Char_isDigit(c);
 }
 
 /** Lean: `Char.toLower` (Init/Data/Char/Basic.lean:149) */
@@ -414,44 +350,25 @@ function List_findIdx__go<A>(p: ((a0: A) => boolean), a2: readonly A[], a3: bigi
   return { toString: (n: bigint): string => String(n) };
 }
 
-/** Lean: `mkPanicMessageWithDecl` (Init/Util.lean:62) */
-function mkPanicMessageWithDecl(modName: string, declName: string, line: bigint, col: bigint, msg: string): string {
-  return "PANIC at " + declName + " " + modName + ":" + String(line) + ":" + String(col) + ": " + msg;
-}
-
-/** Lean: `panicWithPosWithDecl` (Init/Util.lean:81) */
-/** @internal */ export function panicWithPosWithDecl<A>(inst: Inhabited<A>, modName: string, declName: string, line: bigint, col: bigint, msg: string): A {
-  return panic(inst, mkPanicMessageWithDecl(modName, declName, line, col, msg));
-}
-
-/** Lean: `List.get?Internal` (Init/GetElem.lean:320) */
-function List_get_Internal<A>(x: readonly A[], x2: bigint): A | null {
-  let i: number = 0;
-  while (true) {
-    if (i >= x.length) {
-      return null;
-    } else {
-      const head: A = x[i]!;
-      if (x2 === 0n) {
-        return head;
-      } else {
-        const n = rt.natSub(x2, 1n);
-        [i, x2] = [i + 1, n];
-        continue;
-      }
-    }
-  }
+/** Lean: `instToStringProd` (Init/Data/ToString/Basic.lean:100) */
+/** @internal */ export function instToStringProd<A, B>(inst: ToString<A>, inst2: ToString<B>): ToString<readonly [A, B]> {
+  return { toString: (x: readonly [A, B]): string => {
+    const fst = x[0];
+    const snd = x[1];
+    return "(" + inst.toString(fst) + ", " + inst2.toString(snd) + ")";
+  } };
 }
 
 /** Lean: `List.foldl._at_.Array.appendList.spec_0` (Init/Data/Array/Basic.lean:1524) */
 /** @internal */ export function Array_appendList_foldl<A>(x: readonly A[], x2: readonly A[]): readonly A[] {
+  x = [...x];
   let i: number = 0;
   while (true) {
     if (i >= x2.length) {
       return x;
     } else {
       const head: A = x2[i]!;
-      [x, i] = [[...x, head], i + 1];
+      [x, i] = [rt.pushOwned(x, head), i + 1];
       continue;
     }
   }
@@ -482,24 +399,13 @@ function List_get_Internal<A>(x: readonly A[], x2: bigint): A | null {
 
 /** Lean: `Array.appendList` (Init/Data/Array/Basic.lean:1524) */
 function Array_appendList<A>(as2: readonly A[], bs: readonly A[]): readonly A[] {
-  return bs.reduce((xs: readonly A[], v: A): readonly A[] => [...xs, v], as2);
-}
-
-/** Lean: `List.getD` (Init/Data/List/BasicAux.lean:31) */
-/** @internal */ export function List_getD<A>(as2: readonly A[], i: bigint, fallback: A): A {
-  const x = List_get_Internal(as2, i);
-  if (x === null) {
-    return fallback;
-  } else {
-    const val = x;
-    return val;
-  }
+  return bs.reduce((xs: readonly A[], v: A): readonly A[] => rt.pushOwned(xs, v), [...as2]);
 }
 
 /** Lean: `List.getLast!` (Init/Data/List/BasicAux.lean:50) */
 /** @internal */ export function List_getLast_<A>(inst: Inhabited<A>, x: readonly A[]): A {
   if (x.length === 0) {
-    return panicWithPosWithDecl(inst, "Init.Data.List.BasicAux", "List.getLast!", 64n, 13n, "empty list");
+    return rt.panic("PANIC at " + "List.getLast!" + " " + "Init.Data.List.BasicAux" + ":" + String(64n) + ":" + String(13n) + ": " + "empty list", inst.default);
   } else {
     return List_getLast(x);
   }
@@ -508,76 +414,11 @@ function Array_appendList<A>(as2: readonly A[], bs: readonly A[]): readonly A[] 
 /** Lean: `List.head!` (Init/Data/List/BasicAux.lean:71) */
 /** @internal */ export function List_head_<A>(inst: Inhabited<A>, x: readonly A[]): A {
   if (x.length === 0) {
-    return panicWithPosWithDecl(inst, "Init.Data.List.BasicAux", "List.head!", 80n, 12n, "empty list");
+    return rt.panic("PANIC at " + "List.head!" + " " + "Init.Data.List.BasicAux" + ":" + String(80n) + ":" + String(12n) + ": " + "empty list", inst.default);
   } else {
     const head = x[0] as A;
     return head;
   }
-}
-
-/** Lean: `Ordering.isEq` (Init/Data/Ord/Basic.lean:103) */
-/** @internal */ export function Ordering_isEq(x: Ordering): boolean {
-  switch (x) {
-    case "eq": {
-      return true;
-    }
-    default: {
-      return false;
-    }
-  }
-}
-
-/** Lean: `Ordering.isLE` (Init/Data/Ord/Basic.lean:119) */
-/** @internal */ export function Ordering_isLE(x: Ordering): boolean {
-  switch (x) {
-    case "gt": {
-      return false;
-    }
-    default: {
-      return true;
-    }
-  }
-}
-
-/** Lean: `Ordering.isLT` (Init/Data/Ord/Basic.lean:127) */
-/** @internal */ export function Ordering_isLT(x: Ordering): boolean {
-  switch (x) {
-    case "lt": {
-      return true;
-    }
-    default: {
-      return false;
-    }
-  }
-}
-
-/** Lean: `Ordering.isGT` (Init/Data/Ord/Basic.lean:135) */
-/** @internal */ export function Ordering_isGT(x: Ordering): boolean {
-  switch (x) {
-    case "gt": {
-      return true;
-    }
-    default: {
-      return false;
-    }
-  }
-}
-
-/** Lean: `Ordering.isGE` (Init/Data/Ord/Basic.lean:143) */
-/** @internal */ export function Ordering_isGE(x: Ordering): boolean {
-  switch (x) {
-    case "lt": {
-      return false;
-    }
-    default: {
-      return true;
-    }
-  }
-}
-
-/** Lean: `Fin.foldr` (Init/Data/Fin/Fold.lean:40) */
-function Fin_foldr<A>(n: bigint, f: ((a0: bigint, a1: A) => A), init: A): A {
-  return Fin_foldr_loop(n, f, n, init);
 }
 
 /** Lean: `Fin.foldr.loop` (Init/Data/Fin/Fold.lean:49) */
@@ -596,7 +437,7 @@ function Fin_foldr_loop<A>(_n: bigint, f: ((a0: bigint, a1: A) => A), i: bigint,
 /** Lean: `Option.get!` (Init/Data/Option/BasicAux.lean:17) */
 /** @internal */ export function Option_get_<A>(inst: Inhabited<A>, x: A | null): A {
   if (x === null) {
-    return panicWithPosWithDecl(inst, "Init.Data.Option.BasicAux", "Option.get!", 22n, 14n, "value is none");
+    return rt.panic("PANIC at " + "Option.get!" + " " + "Init.Data.Option.BasicAux" + ":" + String(22n) + ":" + String(14n) + ": " + "value is none", inst.default);
   } else {
     const val = x;
     return val;
@@ -604,13 +445,8 @@ function Fin_foldr_loop<A>(_n: bigint, f: ((a0: bigint, a1: A) => A), i: bigint,
 }
 
 /** Lean: `List.ofFn` (Init/Data/List/OfFn.lean:27) */
-function List_ofFn<A>(n: bigint, f: ((a0: bigint) => A)): readonly A[] {
-  return Fin_foldr(n, (x1: bigint, x2: readonly A[]): readonly A[] => [f(x1), ...x2], []);
-}
-
-/** Lean: `List.finRange` (Init/Data/List/FinRange.lean:21) */
-/** @internal */ export function List_finRange(n: bigint): readonly bigint[] {
-  return List_ofFn(n, (i: bigint): bigint => i);
+/** @internal */ export function List_ofFn<A>(n: bigint, f: ((a0: bigint) => A)): readonly A[] {
+  return Fin_foldr_loop(n, (x1: bigint, x2: readonly A[]): readonly A[] => [f(x1), ...x2], n, []);
 }
 
 /** Lean: `List.flatMapTR` (Init/Data/List/Impl.lean:149) */
@@ -639,6 +475,7 @@ function _private_Init_Data_List_Impl_0_List_flatMapTR_go<A, B>(f: ((a0: A) => r
 
 /** Lean: `_private.Init.Data.List.Impl.0.List.takeWhileTR.go` (Init/Data/List/Impl.lean:237) */
 function _private_Init_Data_List_Impl_0_List_takeWhileTR_go<A>(p: ((a0: A) => boolean), l: readonly A[], a2: readonly A[], a3: readonly A[]): readonly A[] {
+  a3 = [...a3];
   let i: number = 0;
   while (true) {
     if (i >= a2.length) {
@@ -646,48 +483,12 @@ function _private_Init_Data_List_Impl_0_List_takeWhileTR_go<A>(p: ((a0: A) => bo
     } else {
       const head: A = a2[i]!;
       if (p(head)) {
-        [i, a3] = [i + 1, [...a3, head]];
+        [i, a3] = [i + 1, rt.pushOwned(a3, head)];
         continue;
       } else {
         return a3;
       }
     }
-  }
-}
-
-/** Lean: `String.intercalate` (Init/Data/String/Defs.lean:283) */
-/** @internal */ export function String_intercalate(s: string, x: readonly string[]): string {
-  if (x.length === 0) {
-    return "";
-  } else {
-    const head = x[0] as string;
-    const tail = x.slice(1);
-    return _private_Init_Data_String_Defs_0_String_intercalate_go(head, s, tail);
-  }
-}
-
-/** Lean: `_private.Init.Data.String.Defs.0.String.intercalate.go` (Init/Data/String/Defs.lean:294) */
-function _private_Init_Data_String_Defs_0_String_intercalate_go(acc: string, s: string, a: readonly string[]): string {
-  let i: number = 0;
-  while (true) {
-    if (i >= a.length) {
-      return acc;
-    } else {
-      const head: string = a[i]!;
-      [acc, i] = [acc + s + head, i + 1];
-      continue;
-    }
-  }
-}
-
-/** Lean: `Int.repr` (Init/Data/Int/Repr.lean:14) */
-/** @internal */ export function Int_repr(x: bigint): string {
-  if (0n <= x) {
-    const a = rt.intToNat(x);
-    return String(a);
-  } else {
-    const a2 = rt.intToNat(-x - 1n);
-    return "-" + String(a2 + 1n);
   }
 }
 
@@ -706,21 +507,6 @@ function _private_Init_Data_String_Defs_0_String_intercalate_go(acc: string, s: 
   }
 }
 
-/** Lean: `Vector.size` (Init/Data/Vector/Basic.lean:47) */
-/** @internal */ export function Vector_size<A>(n: bigint, _x: readonly A[]): bigint {
-  return n;
-}
-
-/** Lean: `Vector.set` (Init/Data/Vector/Basic.lean:183) */
-/** @internal */ export function Vector_set<A>(_n: bigint, xs: readonly A[], i: bigint, x: A): readonly A[] {
-  return rt.arraySet(xs, i, x);
-}
-
-/** Lean: `Vector.map` (Init/Data/Vector/Basic.lean:275) */
-/** @internal */ export function Vector_map<A, B>(_n: bigint, f: ((a0: A) => B), xs: readonly A[]): readonly B[] {
-  return xs.map(f);
-}
-
 /** Lean: `Leanto.Impl.stringCompare` (Leanto/Impl.lean:15) */
 /** @internal */ export function Leanto_Impl_stringCompare(a: string, b: string): Ordering {
   if (rt.stringLt(a, b)) {
@@ -732,13 +518,8 @@ function _private_Init_Data_String_Defs_0_String_intercalate_go(acc: string, s: 
   }
 }
 
-/** Lean: `Leanto.Impl.stringIsNat` (Leanto/Impl.lean:20) */
-/** @internal */ export function Leanto_Impl_stringIsNat(s: string): boolean {
-  return Leanto_Impl_stringIsNat_go([...s], false);
-}
-
 /** Lean: `Leanto.Impl.stringIsNat.go` (Leanto/Impl.lean:23) */
-function Leanto_Impl_stringIsNat_go(a: readonly string[], a2: boolean): boolean {
+/** @internal */ export function Leanto_Impl_stringIsNat_go(a: readonly string[], a2: boolean): boolean {
   let i: number = 0;
   while (true) {
     if (i >= a.length) {
@@ -755,7 +536,7 @@ function Leanto_Impl_stringIsNat_go(a: readonly string[], a2: boolean): boolean 
           return x6;
         }
       } else {
-        const x10 = Char_isDigit(head);
+        const x10 = "0" <= head && head <= "9";
         if (x10) {
           [i, a2] = [i + 1, true];
           continue;
@@ -769,7 +550,7 @@ function Leanto_Impl_stringIsNat_go(a: readonly string[], a2: boolean): boolean 
 
 /** Lean: `Leanto.Impl.stringToNat?` (Leanto/Impl.lean:30) */
 /** @internal */ export function Leanto_Impl_stringToNat_(s: string): bigint | null {
-  if (Leanto_Impl_stringIsNat(s)) {
+  if (Leanto_Impl_stringIsNat_go([...s], false)) {
     return [...s].reduce((n: bigint, c: string): bigint => {
       if (c === "_") {
         return n;
@@ -786,62 +567,31 @@ function Leanto_Impl_stringIsNat_go(a: readonly string[], a2: boolean): boolean 
 /** @internal */ export function Leanto_Impl_stringIsInt(s: string): boolean {
   const x = [...s];
   if (x.length === 0) {
-    return Leanto_Impl_stringIsNat(s);
+    return Leanto_Impl_stringIsNat_go([...s], false);
   } else {
     const head = x[0] as string;
     const tail = x.slice(1);
     if (head === "-") {
-      return Leanto_Impl_stringIsNat(tail.join(""));
+      return Leanto_Impl_stringIsNat_go([...tail.join("")], false);
     } else {
-      return Leanto_Impl_stringIsNat(s);
+      return Leanto_Impl_stringIsNat_go([...s], false);
     }
   }
 }
 
 /** Lean: `Leanto.Impl.stringToInt?` (Leanto/Impl.lean:42) */
 /** @internal */ export function Leanto_Impl_stringToInt_(s: string): bigint | null {
-  const x3: NatCast<bigint> = instNatCastInt();
   const x6 = [...s];
   if (x6.length === 0) {
   } else {
     const head = x6[0] as string;
     const tail = x6.slice(1);
     if (head === "-") {
-      return rt.optionMap((n: bigint): bigint => -n, Option_bind(Leanto_Impl_stringToNat_(tail.join("")), (a2: bigint): bigint | null => Nat_cast(x3, a2)));
+      return rt.optionMap((n: bigint): bigint => -n, Option_bind(Leanto_Impl_stringToNat_(tail.join("")), (a2: bigint): bigint | null => a2));
     } else {
     }
   }
   return rt.optionMap((a: bigint): bigint => a, Leanto_Impl_stringToNat_(s));
-}
-
-/** Lean: `Leanto.Impl.stringStartsWith` (Leanto/Impl.lean:48) */
-/** @internal */ export function Leanto_Impl_stringStartsWith(s: string, pre: string): boolean {
-  return List_isPrefixOf(instBEqOfDecidableEq((a: string, b: string): boolean => a === b), [...pre], [...s]);
-}
-
-/** Lean: `Leanto.Impl.stringEndsWith` (Leanto/Impl.lean:51) */
-/** @internal */ export function Leanto_Impl_stringEndsWith(s: string, suf: string): boolean {
-  return List_isPrefixOf(instBEqOfDecidableEq((a: string, b: string): boolean => a === b), [...[...suf]].reverse(), [...[...s]].reverse());
-}
-
-/** Lean: `Leanto.Impl.stringStartsWithChar` (Leanto/Impl.lean:54) */
-/** @internal */ export function Leanto_Impl_stringStartsWithChar(s: string, c: string): boolean {
-  return instBEqOption_beq(instBEqOfDecidableEq((a: string, b: string): boolean => a === b), [...s][0] ?? null, c);
-}
-
-/** Lean: `Leanto.Impl.stringEndsWithChar` (Leanto/Impl.lean:57) */
-/** @internal */ export function Leanto_Impl_stringEndsWithChar(s: string, c: string): boolean {
-  return instBEqOption_beq(instBEqOfDecidableEq((a: string, b: string): boolean => a === b), [...s].at(-1) ?? null, c);
-}
-
-/** Lean: `Leanto.Impl.stringTake` (Leanto/Impl.lean:73) */
-/** @internal */ export function Leanto_Impl_stringTake(s: string, n: bigint): string {
-  return [...s].slice(0, Number(n)).join("");
-}
-
-/** Lean: `Leanto.Impl.stringDrop` (Leanto/Impl.lean:76) */
-/** @internal */ export function Leanto_Impl_stringDrop(s: string, n: bigint): string {
-  return [...s].slice(Number(n)).join("");
 }
 
 /** Lean: `Leanto.Impl.stringTakeEnd` (Leanto/Impl.lean:79) */
@@ -854,26 +604,6 @@ function Leanto_Impl_stringIsNat_go(a: readonly string[], a2: boolean): boolean 
 /** @internal */ export function Leanto_Impl_stringDropEnd(s: string, n: bigint): string {
   const l = [...s];
   return l.slice(0, Number(rt.natSub(BigInt(l.length), n))).join("");
-}
-
-/** Lean: `Leanto.Impl.stringTakeWhileP` (Leanto/Impl.lean:89) */
-/** @internal */ export function Leanto_Impl_stringTakeWhileP(s: string, p: ((a0: string) => boolean)): string {
-  return List_takeWhileTR(p, [...s]).join("");
-}
-
-/** Lean: `Leanto.Impl.stringDropWhileP` (Leanto/Impl.lean:92) */
-/** @internal */ export function Leanto_Impl_stringDropWhileP(s: string, p: ((a0: string) => boolean)): string {
-  return List_dropWhile(p, [...s]).join("");
-}
-
-/** Lean: `Leanto.Impl.stringTakeEndWhileP` (Leanto/Impl.lean:95) */
-/** @internal */ export function Leanto_Impl_stringTakeEndWhileP(s: string, p: ((a0: string) => boolean)): string {
-  return [...List_takeWhileTR(p, [...[...s]].reverse())].reverse().join("");
-}
-
-/** Lean: `Leanto.Impl.stringDropEndWhileP` (Leanto/Impl.lean:99) */
-/** @internal */ export function Leanto_Impl_stringDropEndWhileP(s: string, p: ((a0: string) => boolean)): string {
-  return [...List_dropWhile(p, [...[...s]].reverse())].reverse().join("");
 }
 
 /** Lean: `Leanto.Impl.stringDropPrefix?P` (Leanto/Impl.lean:103) */
@@ -908,26 +638,6 @@ function Leanto_Impl_stringIsNat_go(a: readonly string[], a2: boolean): boolean 
   }
 }
 
-/** Lean: `Leanto.Impl.stringStartsWithP` (Leanto/Impl.lean:116) */
-/** @internal */ export function Leanto_Impl_stringStartsWithP(s: string, p: ((a0: string) => boolean)): boolean {
-  return Leanto_Impl_stringDropPrefix_P(s, p) !== null;
-}
-
-/** Lean: `Leanto.Impl.stringEndsWithP` (Leanto/Impl.lean:119) */
-/** @internal */ export function Leanto_Impl_stringEndsWithP(s: string, p: ((a0: string) => boolean)): boolean {
-  return Leanto_Impl_stringDropSuffix_P(s, p) !== null;
-}
-
-/** Lean: `Leanto.Impl.stringContainsP` (Leanto/Impl.lean:122) */
-/** @internal */ export function Leanto_Impl_stringContainsP(s: string, p: ((a0: string) => boolean)): boolean {
-  return [...s].some(p);
-}
-
-/** Lean: `Leanto.Impl.stringAllP` (Leanto/Impl.lean:125) */
-/** @internal */ export function Leanto_Impl_stringAllP(s: string, p: ((a0: string) => boolean)): boolean {
-  return [...s].every(p);
-}
-
 /** Lean: `Leanto.Impl.stringReplaceP` (Leanto/Impl.lean:128) */
 /** @internal */ export function Leanto_Impl_stringReplaceP(s: string, p: ((a0: string) => boolean), r: string): string {
   return [...s].reduce((acc: string, c: string): string => {
@@ -957,17 +667,12 @@ function Leanto_Impl_dropCopies(pl: readonly string[], x: bigint, x2: readonly s
 }
 
 /** Lean: `Leanto.Impl.dropRepeats` (Leanto/Impl.lean:139) */
-function Leanto_Impl_dropRepeats(l: readonly string[], pl: readonly string[]): readonly string[] {
+/** @internal */ export function Leanto_Impl_dropRepeats(l: readonly string[], pl: readonly string[]): readonly string[] {
   if (pl.length === 0) {
     return l;
   } else {
     return Leanto_Impl_dropCopies(pl, BigInt(l.length), l);
   }
-}
-
-/** Lean: `Leanto.Impl.stringDropWhileS` (Leanto/Impl.lean:143) */
-/** @internal */ export function Leanto_Impl_stringDropWhileS(s: string, p: string): string {
-  return Leanto_Impl_dropRepeats([...s], [...p]).join("");
 }
 
 /** Lean: `Leanto.Impl.stringTakeWhileS` (Leanto/Impl.lean:146) */
@@ -976,25 +681,15 @@ function Leanto_Impl_dropRepeats(l: readonly string[], pl: readonly string[]): r
   return l.slice(0, Number(rt.natSub(BigInt(l.length), BigInt(Leanto_Impl_dropRepeats(l, [...p]).length)))).join("");
 }
 
-/** Lean: `Leanto.Impl.stringDropEndWhileS` (Leanto/Impl.lean:151) */
-/** @internal */ export function Leanto_Impl_stringDropEndWhileS(s: string, p: string): string {
-  return [...Leanto_Impl_dropRepeats([...[...s]].reverse(), [...[...p]].reverse())].reverse().join("");
-}
-
 /** Lean: `Leanto.Impl.stringTakeEndWhileS` (Leanto/Impl.lean:155) */
 /** @internal */ export function Leanto_Impl_stringTakeEndWhileS(s: string, p: string): string {
   const l = [...s];
   return l.slice(Number(BigInt(Leanto_Impl_dropRepeats([...l].reverse(), [...[...p]].reverse()).length))).join("");
 }
 
-/** Lean: `Leanto.Impl.stringAllS` (Leanto/Impl.lean:160) */
-/** @internal */ export function Leanto_Impl_stringAllS(s: string, p: string): boolean {
-  return Leanto_Impl_dropRepeats([...s], [...p]).length === 0;
-}
-
 /** Lean: `Leanto.Impl.stringDropPrefix?S` (Leanto/Impl.lean:163) */
 /** @internal */ export function Leanto_Impl_stringDropPrefix_S(s: string, p: string): string | null {
-  if (Leanto_Impl_stringStartsWith(s, p)) {
+  if (List_isPrefixOf(instBEqOfDecidableEq((a_1: string, b_1: string): boolean => a_1 === b_1), [...p], [...s])) {
     return [...s].slice(Number(rt.strLength(p))).join("");
   } else {
     return null;
@@ -1003,7 +698,7 @@ function Leanto_Impl_dropRepeats(l: readonly string[], pl: readonly string[]): r
 
 /** Lean: `Leanto.Impl.stringDropSuffix?S` (Leanto/Impl.lean:167) */
 /** @internal */ export function Leanto_Impl_stringDropSuffix_S(s: string, p: string): string | null {
-  if (Leanto_Impl_stringEndsWith(s, p)) {
+  if (List_isPrefixOf(instBEqOfDecidableEq((a_1: string, b_1: string): boolean => a_1 === b_1), [...[...p]].reverse(), [...[...s]].reverse())) {
     const l = [...s];
     return l.slice(0, Number(rt.natSub(BigInt(l.length), rt.strLength(p)))).join("");
   } else {
@@ -1055,77 +750,7 @@ function Leanto_Impl_dropRepeats(l: readonly string[], pl: readonly string[]): r
   }
 }
 
-/** Lean: `Leanto.Impl.stringTakeWhileC` (Leanto/Impl.lean:188) */
-/** @internal */ export function Leanto_Impl_stringTakeWhileC(s: string, c: string): string {
-  return Leanto_Impl_stringTakeWhileP(s, (x: string): boolean => x === c);
-}
-
-/** Lean: `Leanto.Impl.stringDropWhileC` (Leanto/Impl.lean:191) */
-/** @internal */ export function Leanto_Impl_stringDropWhileC(s: string, c: string): string {
-  return Leanto_Impl_stringDropWhileP(s, (x: string): boolean => x === c);
-}
-
-/** Lean: `Leanto.Impl.stringTakeEndWhileC` (Leanto/Impl.lean:194) */
-/** @internal */ export function Leanto_Impl_stringTakeEndWhileC(s: string, c: string): string {
-  return Leanto_Impl_stringTakeEndWhileP(s, (x: string): boolean => x === c);
-}
-
-/** Lean: `Leanto.Impl.stringDropEndWhileC` (Leanto/Impl.lean:197) */
-/** @internal */ export function Leanto_Impl_stringDropEndWhileC(s: string, c: string): string {
-  return Leanto_Impl_stringDropEndWhileP(s, (x: string): boolean => x === c);
-}
-
-/** Lean: `Leanto.Impl.stringDropPrefix?C` (Leanto/Impl.lean:200) */
-/** @internal */ export function Leanto_Impl_stringDropPrefix_C(s: string, c: string): string | null {
-  return Leanto_Impl_stringDropPrefix_P(s, (x: string): boolean => x === c);
-}
-
-/** Lean: `Leanto.Impl.stringDropSuffix?C` (Leanto/Impl.lean:203) */
-/** @internal */ export function Leanto_Impl_stringDropSuffix_C(s: string, c: string): string | null {
-  return Leanto_Impl_stringDropSuffix_P(s, (x: string): boolean => x === c);
-}
-
-/** Lean: `Leanto.Impl.stringDropPrefixC` (Leanto/Impl.lean:206) */
-/** @internal */ export function Leanto_Impl_stringDropPrefixC(s: string, c: string): string {
-  return Leanto_Impl_stringDropPrefixP(s, (x: string): boolean => x === c);
-}
-
-/** Lean: `Leanto.Impl.stringDropSuffixC` (Leanto/Impl.lean:209) */
-/** @internal */ export function Leanto_Impl_stringDropSuffixC(s: string, c: string): string {
-  return Leanto_Impl_stringDropSuffixP(s, (x: string): boolean => x === c);
-}
-
-/** Lean: `Leanto.Impl.stringContainsC` (Leanto/Impl.lean:212) */
-/** @internal */ export function Leanto_Impl_stringContainsC(s: string, c: string): boolean {
-  return Leanto_Impl_stringContainsP(s, (x: string): boolean => x === c);
-}
-
-/** Lean: `Leanto.Impl.stringAllC` (Leanto/Impl.lean:215) */
-/** @internal */ export function Leanto_Impl_stringAllC(s: string, c: string): boolean {
-  return Leanto_Impl_stringAllP(s, (x: string): boolean => x === c);
-}
-
-/** Lean: `Leanto.Impl.stringReplaceC` (Leanto/Impl.lean:218) */
-/** @internal */ export function Leanto_Impl_stringReplaceC(s: string, c: string, r: string): string {
-  return Leanto_Impl_stringReplaceP(s, (x: string): boolean => x === c, r);
-}
-
-/** Lean: `Leanto.Impl.stringTrimAsciiStart` (Leanto/Impl.lean:221) */
-/** @internal */ export function Leanto_Impl_stringTrimAsciiStart(s: string): string {
-  return Leanto_Impl_stringDropWhileP(s, (c: string): boolean => Char_isWhitespace(c));
-}
-
 /** Lean: `Leanto.Impl.stringTrimAsciiEnd` (Leanto/Impl.lean:224) */
 /** @internal */ export function Leanto_Impl_stringTrimAsciiEnd(s: string): string {
-  return Leanto_Impl_stringDropEndWhileP(s, (c: string): boolean => Char_isWhitespace(c));
-}
-
-/** Lean: `Leanto.Impl.stringTrimAscii` (Leanto/Impl.lean:227) */
-/** @internal */ export function Leanto_Impl_stringTrimAscii(s: string): string {
-  return Leanto_Impl_stringTrimAsciiEnd(Leanto_Impl_stringTrimAsciiStart(s));
-}
-
-/** Lean: `Leanto.Nat53.instDecidableEq` (Leanto/Bounded.lean:84) */
-/** @internal */ export function Leanto_Nat53_instDecidableEq(a: number, b: number): boolean {
-  return a === b;
+  return [...List_dropWhile((c: string): boolean => Char_isWhitespace(c), [...[...s]].reverse())].reverse().join("");
 }

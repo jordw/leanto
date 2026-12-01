@@ -98,86 +98,47 @@ public final class NestedOption {
 
   /** Lean: `Fixtures.NestedOption.nestedOps` (Fixtures/NestedOption.lean:33) */
   public static String nestedOps(Optional<Optional<BigInteger>> o) {
+    Function<BigInteger, BigInteger> f = (BigInteger x) -> x.multiply(BigInteger.TWO);
+    Function<BigInteger, BigInteger> f5 = (BigInteger x7) -> x7.add(BigInteger.ONE);
     Optional<BigInteger> y;
     if (o.isEmpty()) {
       y = Optional.of(BigInteger.valueOf(99));
     } else {
-      Optional<BigInteger> val = o.get();
-      y = val;
+      Optional<BigInteger> val2 = o.get();
+      y = val2;
     }
-    Function<Optional<Optional<BigInteger>>, String> jp3 = (Optional<Optional<BigInteger>> y2) -> {
-      Function<Optional<BigInteger>, String> jp2 = (Optional<BigInteger> y3) -> {
-        Function<Optional<Optional<BigInteger>>, String> jp = (Optional<Optional<BigInteger>> y4) -> {
-          Optional<BigInteger> y5;
-          if (o.isEmpty()) {
-            y5 = Optional.empty();
-          } else {
-            Optional<BigInteger> val2 = o.get();
-            if (val2.isEmpty()) {
-              y5 = val2;
-            } else {
-              BigInteger val3 = val2.get();
-              y5 = Optional.of(val3.multiply(BigInteger.TWO));
-            }
-          }
-          Optional<BigInteger> y6;
-          if (o.isEmpty()) {
-            y6 = Optional.empty();
-          } else {
-            Optional<BigInteger> val4 = o.get();
-            y6 = val4;
-          }
-          String y7;
-          if (o.isEmpty()) {
-            y7 = "false";
-          } else {
-            y7 = "true";
-          }
-          String y8;
-          if (o.isEmpty()) {
-            y8 = "true";
-          } else {
-            y8 = "false";
-          }
-          return "show=" + showNested(o) + " getD=" + showOpt(y) + " isSome=" + y7 + " isNone=" + y8 + " map=" + showNested(y2) + " mapOut=" + showOpt(y3) + " mapIn=" + showNested(y4) + " bind=" + showOpt(y5) + " join=" + showOpt(y6);
-        };
-        if (o.isEmpty()) {
-        } else {
-          Optional<BigInteger> val7 = o.get();
-          if (val7.isEmpty()) {
-          } else {
-            return jp.apply(o);
-          }
-        }
-        return jp.apply(Optional.empty());
-      };
-      BigInteger y9;
-      if (o.isEmpty()) {
-        return jp2.apply(Optional.empty());
+    Optional<Optional<BigInteger>> inc = o.map((Optional<BigInteger> x10) -> x10.map(f5));
+    Optional<BigInteger> len = o.map((Optional<BigInteger> i2) -> {
+      if (i2.isEmpty()) {
+        return BigInteger.ZERO;
       } else {
-        Optional<BigInteger> val9 = o.get();
-        if (val9.isEmpty()) {
-          y9 = BigInteger.ZERO;
-        } else {
-          BigInteger val10 = val9.get();
-          y9 = val10;
-        }
+        BigInteger val = i2.get();
+        return val;
       }
-      return jp2.apply(Optional.of(y9));
-    };
-    Optional<BigInteger> y10;
+    });
+    Optional<BigInteger> y2;
     if (o.isEmpty()) {
-      return jp3.apply(o);
+      y2 = Optional.empty();
     } else {
-      Optional<BigInteger> val11 = o.get();
-      if (val11.isEmpty()) {
-        y10 = val11;
-      } else {
-        BigInteger val12 = val11.get();
-        y10 = Optional.of(val12.add(BigInteger.ONE));
-      }
+      Optional<BigInteger> val3 = o.get();
+      y2 = val3;
     }
-    return jp3.apply(Optional.of(y10));
+    Optional<Optional<BigInteger>> wrap = y2.map((BigInteger n) -> Optional.of(n));
+    Optional<BigInteger> b = Lean.Option_bind_at_OptionNat(o, (Optional<BigInteger> i) -> i.map(f));
+    Optional<BigInteger> j = Lean.Option_join(o);
+    String y3;
+    if (o.isPresent()) {
+      y3 = "true";
+    } else {
+      y3 = "false";
+    }
+    String y4;
+    if (o.isEmpty()) {
+      y4 = "true";
+    } else {
+      y4 = "false";
+    }
+    return "show=" + showNested(o) + " getD=" + showOpt(y) + " isSome=" + y3 + " isNone=" + y4 + " map=" + showNested(inc) + " mapOut=" + showOpt(len) + " mapIn=" + showNested(wrap) + " bind=" + showOpt(b) + " join=" + showOpt(j);
   }
 
   /** Lean: `Fixtures.NestedOption.nestedEq` (Fixtures/NestedOption.lean:43) */

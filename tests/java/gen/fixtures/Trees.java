@@ -515,7 +515,7 @@ public final class Trees {
         if (children.isEmpty()) {
           return label;
         } else {
-          return label + "(" + Lean.String_intercalate(",", Rt.map(children, (Tree x2) -> Tree_render(x2))) + ")";
+          return label + "(" + String.join(",", Rt.map(children, (Tree x2) -> Tree_render(x2))) + ")";
         }
       }
     }
@@ -574,16 +574,16 @@ public final class Trees {
         }
       }
       case Value.Num(var n) -> {
-        return Lean.Int_repr(n);
+        return n.toString();
       }
       case Value.Str(var s) -> {
         return "\"" + s + "\"";
       }
       case Value.Arr(var xs) -> {
-        return "[" + Lean.String_intercalate(",", Rt.map(xs, (Value x2) -> Value_render(x2))) + "]";
+        return "[" + String.join(",", Rt.map(xs, (Value x2) -> Value_render(x2))) + "]";
       }
       case Value.Obj(var kvs) -> {
-        return "{" + Lean.String_intercalate(",", Value_renderPairs(kvs)) + "}";
+        return "{" + String.join(",", Value_renderPairs(kvs)) + "}";
       }
     }
   }
@@ -691,7 +691,7 @@ public final class Trees {
             nStack = Rt.stackPop(nStack);
             Value r2 = result;
             Value x282 = r2;
-            result = new Value.Obj(Rt.cons(new Pair<>("n", new Value.Num(Lean.Nat_cast(Lean.instNatCastInt(), n2))), Rt.cons(new Pair<>("inner", x282), Rt.cons(new Pair<>("list", new Value.Arr(Rt.push(Rt.push(List.of(), x282), new Value.Num(BigInteger.TEN)))), List.of()))));
+            result = new Value.Obj(Rt.cons(new Pair<>("n", new Value.Num(n2)), Rt.cons(new Pair<>("inner", x282), Rt.cons(new Pair<>("list", new Value.Arr(Rt.push(Rt.push(List.of(), x282), new Value.Num(BigInteger.TEN)))), List.of()))));
             continue;
           }
         }
@@ -786,7 +786,7 @@ public final class Trees {
   public static String Expr_render(Expr x) {
     switch (x) {
       case Expr.Lit(var n) -> {
-        return Lean.Int_repr(n);
+        return n.toString();
       }
       case Expr.Var(var x3) -> {
         return x3;
