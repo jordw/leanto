@@ -4,9 +4,11 @@
 
 require_relative "../runtime"
 require_relative "../lean"
+require_relative "../fixtures/array_loops"
 require_relative "../fixtures/bounded"
 require_relative "../fixtures/deep"
 require_relative "../fixtures/finite"
+require_relative "../fixtures/generic_option"
 require_relative "../fixtures/nested_option"
 require_relative "../fixtures/strs"
 require_relative "../fixtures/trees"
@@ -21,22 +23,22 @@ module Fixtures
 
     module_function
 
-    # Lean: `Fixtures.Cases.isClose` (Fixtures/Cases.lean:38)
+    # Lean: `Fixtures.Cases.isClose` (Fixtures/Cases.lean:42)
     def is_close(a)
       a == :close
     end
 
-    # Lean: `Fixtures.Cases.differ` (Fixtures/Cases.lean:39)
+    # Lean: `Fixtures.Cases.differ` (Fixtures/Cases.lean:43)
     def differ(a, b)
       a != b
     end
 
-    # Lean: `Fixtures.Cases.same` (Fixtures/Cases.lean:40)
+    # Lean: `Fixtures.Cases.same` (Fixtures/Cases.lean:44)
     def same(a, b)
       a == b
     end
 
-    # Lean: `Fixtures.Cases.action?` (Fixtures/Cases.lean:42)
+    # Lean: `Fixtures.Cases.action?` (Fixtures/Cases.lean:46)
     def action_(s)
       if s == "stop"
         :stop
@@ -53,7 +55,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Cases.joinPoints` (Fixtures/Cases.lean:53)
+    # Lean: `Fixtures.Cases.joinPoints` (Fixtures/Cases.lean:57)
     def join_points(o, m, x, credit)
       f = ->(_x2) { 0 }
       x5 = Lean.inst_nat_cast_int()
@@ -107,7 +109,7 @@ module Fixtures
       jp2.(x - y6 + 1)
     end
 
-    # Lean: `Fixtures.Cases.showOpt` (Fixtures/Cases.lean:68)
+    # Lean: `Fixtures.Cases.showOpt` (Fixtures/Cases.lean:72)
     def show_opt(o)
       if o.nil?
         "none"
@@ -117,7 +119,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Cases.trees` (Fixtures/Cases.lean:73)
+    # Lean: `Fixtures.Cases.trees` (Fixtures/Cases.lean:77)
     def trees(w, arg)
       ns = Leanto::Rt.string_split_on(arg, ",").map(&->(x4) {
         x5 = Lean.leanto_impl_string_to_nat_(x4)
@@ -181,7 +183,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Cases.deep` (Fixtures/Cases.lean:101)
+    # Lean: `Fixtures.Cases.deep` (Fixtures/Cases.lean:105)
     def deep(which, n)
       x6 = (0...n).to_a
       xs = x6.map { |i| Leanto::Rt.nat_mod(i * 7919, 1000) }
@@ -209,7 +211,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Cases.run` (Fixtures/Cases.lean:119)
+    # Lean: `Fixtures.Cases.run` (Fixtures/Cases.lean:123)
     def run(which, arg)
       f = ->(n) { n.to_s }
       f2 = ->(_x2) { 0 }
@@ -644,7 +646,37 @@ module Fixtures
                   end
                 end
               else
-                return f3.(x316)
+                if head15 == "arrays"
+                  if tail15.empty?
+                    y30 = ["arrays", *tail15]
+                  else
+                    head20 = tail15[0]
+                    tail20 = tail15.drop(1)
+                    if tail20.empty?
+                      return Fixtures::ArrayLoops.run_arrays(head20, arg)
+                    else
+                      y30 = ["arrays", *tail15]
+                    end
+                  end
+                else
+                  if head15 == "generic"
+                    if tail15.empty?
+                      y31 = ["generic", *tail15]
+                    else
+                      head21 = tail15[0]
+                      tail21 = tail15.drop(1)
+                      if tail21.empty?
+                        return Fixtures::GenericOption.run_generic(head21, arg)
+                      else
+                        y31 = ["generic", *tail15]
+                      end
+                    end
+                  else
+                    return f3.(x316)
+                  end
+                  return f3.(y31)
+                end
+                return f3.(y30)
               end
               return f3.(y29)
             end

@@ -4,6 +4,8 @@ import Fixtures.Finite
 import Fixtures.Trees
 import Fixtures.NestedOption
 import Fixtures.Strs
+import Fixtures.ArrayLoops
+import Fixtures.GenericOption
 
 /-! Cases every language replays by name: `run which arg` returns a string,
 compared with Lean's own (tests/vectors/Cases.lean → cases.json), so one
@@ -21,8 +23,10 @@ small harness per language covers them all.
 * `trees.*`: nested and mutual inductive types (`Fixtures.Trees`);
 * `n53`, `i53`, `lease`: `Leanto.Nat53`/`Int53` arithmetic on edge values
   (saturation at ±(2^53 - 1), truncated subtraction, Euclidean division);
-* `nested.*`: nested `Option`s (`Fixtures.NestedOption.runNested`).;
-* `strs.*`: slicing and pattern functions on strings (`Fixtures.Strs`). -/
+* `nested.*`: nested `Option`s (`Fixtures.NestedOption.runNested`);
+* `strs.*`: slicing and pattern functions on strings (`Fixtures.Strs`);
+* `arrays.*`: `for` loops over an `Array` (`Fixtures.ArrayLoops`);
+* `generic.*`: generic code used at an `Option` type (`Fixtures.GenericOption`). -/
 
 namespace Fixtures.Cases
 
@@ -122,6 +126,8 @@ structure Result where
   | ["trees", w] => trees w arg
   | ["nested", w] => Fixtures.NestedOption.runNested w arg
   | ["strs", w] => Fixtures.Strs.runStrs w arg
+  | ["arrays", w] => Fixtures.ArrayLoops.runArrays w arg
+  | ["generic", w] => Fixtures.GenericOption.runGeneric w arg
   | _ =>
   if which == "startsWith" || which == "endsWith" then
     -- `s|affix`

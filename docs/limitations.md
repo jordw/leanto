@@ -24,12 +24,14 @@ hit the first two items below.
   `Vector α n` (an array): `structure Sized (n : Nat)` is rejected.
 - **String positions:** functions on `String.Pos` (UTF-8 byte offsets, such
   as `find?`, `split`, `positions`) and taking a `String.Slice` apart.
-- **`for` loops over an `Array`**: loop over `arr.toList` instead.
-- **In TypeScript, Ruby and Python, your own generic code used at an
-  `Option` type**: calling `def f (x : α)` with `α := Option Nat`, or a
-  structure with a field `Option α` at `α := Option Nat`. Nested `Option`
-  itself works (`some none` is boxed, see design.md §3.3), and so do the
-  builtin `find?`, `head?`, `filterMap`, `HashMap.get?` and so on.
+- **`for` over a `Subarray`** (`for x in arr[a:b]`): loop over
+  `arr.extract a b` instead. `for` over an `Array` works.
+- **In TypeScript, Ruby and Python, generic code at an `Option` of its own
+  type parameter**: inside `def f (xs : List (Option β))`, calling
+  `lastOf (α := Option β)`. Generic code used at a concrete `Option` type
+  (`lastOf` on a `List (Option Nat)`, a structure with a field `Option α`
+  at `α := Option Nat`) works: leanto generates a copy of it at that type
+  (design.md §3.3).
 
 ## Works, with caveats
 

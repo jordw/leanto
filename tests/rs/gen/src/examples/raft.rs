@@ -621,7 +621,7 @@ pub(crate) fn inst_inhabited_packet_default() -> Packet {
 }
 
 /// Lean: `_private.Init.Data.Range.Basic.0.Std.Legacy.Range.forIn'.loop._at_.Examples.Raft.mergeEntries.spec_0` (Examples/Raft.lean:168)
-pub(crate) fn merge_entries_init_data_range_basic0_std_legacy_range_for_in_loop(entries: List<Entry>, prev: Nat, range: StdLegacyRange, mut b: List<Entry>, mut i: Nat) -> List<Entry> {
+pub(crate) fn merge_entries_legacy_range_for_in_loop(entries: List<Entry>, prev: Nat, range: StdLegacyRange, mut b: List<Entry>, mut i: Nat) -> List<Entry> {
     loop {
         if i < range.stop {
             let e = entries.at(&i);
@@ -642,7 +642,7 @@ pub(crate) fn merge_entries_init_data_range_basic0_std_legacy_range_for_in_loop(
 }
 
 /// Lean: `_private.Init.Data.Range.Basic.0.Std.Legacy.Range.forIn'.loop._at_.Examples.Raft.Cluster.heartbeat.spec_0` (Examples/Raft.lean:303)
-pub(crate) fn cluster_heartbeat_init_data_range_basic0_std_legacy_range_for_in_loop(range: StdLegacyRange, mut b: Cluster, mut i: Nat) -> Cluster {
+pub(crate) fn cluster_heartbeat_legacy_range_for_in_loop(range: StdLegacyRange, mut b: Cluster, mut i: Nat) -> Cluster {
     loop {
         if i < range.stop {
             (b, i) = (cluster_apply(b, i.clone(), Event::Heartbeat), &i + &range.step);
@@ -864,7 +864,7 @@ pub(crate) fn on_vote(n: Node, src: Nat, term: Nat, granted: bool) -> (Node, Lis
 
 /// Lean: `Examples.Raft.mergeEntries` (Examples/Raft.lean:168)
 pub(crate) fn merge_entries(log: List<Entry>, prev: Nat, entries: List<Entry>) -> List<Entry> {
-    merge_entries_init_data_range_basic0_std_legacy_range_for_in_loop(entries.clone(), prev, StdLegacyRange { start: Nat::from(0), stop: entries.length(), step: Nat::from(1) }, log, Nat::from(0))
+    merge_entries_legacy_range_for_in_loop(entries.clone(), prev, StdLegacyRange { start: Nat::from(0), stop: entries.length(), step: Nat::from(1) }, log, Nat::from(0))
 }
 
 /// Lean: `Examples.Raft.onAppendEntries` (Examples/Raft.lean:179)
@@ -1061,7 +1061,7 @@ pub fn cluster_request(c: Cluster, start: Nat) -> Cluster {
 
 /// Lean: `Examples.Raft.Cluster.heartbeat` (Examples/Raft.lean:303)
 pub fn cluster_heartbeat(c: Cluster) -> Cluster {
-    cluster_heartbeat_init_data_range_basic0_std_legacy_range_for_in_loop(StdLegacyRange { start: Nat::from(0), stop: c.nodes.length(), step: Nat::from(1) }, c.clone(), Nat::from(0))
+    cluster_heartbeat_legacy_range_for_in_loop(StdLegacyRange { start: Nat::from(0), stop: c.nodes.length(), step: Nat::from(1) }, c.clone(), Nat::from(0))
 }
 
 /// Lean: `Examples.Raft.Cluster.tick` (Examples/Raft.lean:309)

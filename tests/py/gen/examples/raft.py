@@ -148,7 +148,7 @@ def _inst_inhabited_packet_default() -> Packet:
     return Packet(src=0, dst=0, msg=_inst_inhabited_msg_default())
 
 
-def _merge_entries_init_data_range_basic0_std_legacy_range_for_in_loop(entries: tuple[Entry, ...], prev: int, range_: Std_Legacy_Range, b: tuple[Entry, ...], i: int) -> tuple[Entry, ...]:
+def _merge_entries_legacy_range_for_in_loop(entries: tuple[Entry, ...], prev: int, range_: Std_Legacy_Range, b: tuple[Entry, ...], i: int) -> tuple[Entry, ...]:
     """Lean: `_private.Init.Data.Range.Basic.0.Std.Legacy.Range.forIn'.loop._at_.Examples.Raft.mergeEntries.spec_0` (Examples/Raft.lean:168)."""
     while True:
         if i < range_.stop:
@@ -170,7 +170,7 @@ def _merge_entries_init_data_range_basic0_std_legacy_range_for_in_loop(entries: 
             return b
 
 
-def _cluster_heartbeat_init_data_range_basic0_std_legacy_range_for_in_loop(range_: Std_Legacy_Range, b: Cluster, i: int) -> Cluster:
+def _cluster_heartbeat_legacy_range_for_in_loop(range_: Std_Legacy_Range, b: Cluster, i: int) -> Cluster:
     """Lean: `_private.Init.Data.Range.Basic.0.Std.Legacy.Range.forIn'.loop._at_.Examples.Raft.Cluster.heartbeat.spec_0` (Examples/Raft.lean:303)."""
     while True:
         if i < range_.stop:
@@ -398,7 +398,7 @@ def _on_vote(n: Node, src: int, term: int, granted: bool) -> tuple[Node, tuple[P
 
 def _merge_entries(log: tuple[Entry, ...], prev: int, entries: tuple[Entry, ...]) -> tuple[Entry, ...]:
     """Lean: `Examples.Raft.mergeEntries` (Examples/Raft.lean:168)."""
-    return _merge_entries_init_data_range_basic0_std_legacy_range_for_in_loop(entries, prev, Std_Legacy_Range(start=0, stop=len(entries), step=1), log, 0)
+    return _merge_entries_legacy_range_for_in_loop(entries, prev, Std_Legacy_Range(start=0, stop=len(entries), step=1), log, 0)
 
 
 def _on_append_entries(n: Node, src: int, term: int, prev_index: int, prev_term: int, entries: tuple[Entry, ...], commit: int) -> tuple[Node, tuple[Packet, ...]]:
@@ -626,7 +626,7 @@ def cluster_request(c: Cluster, start: int) -> Cluster:
 
 def cluster_heartbeat(c: Cluster) -> Cluster:
     """Lean: `Examples.Raft.Cluster.heartbeat` (Examples/Raft.lean:303)."""
-    return _cluster_heartbeat_init_data_range_basic0_std_legacy_range_for_in_loop(Std_Legacy_Range(start=0, stop=len(c.nodes), step=1), c, 0)
+    return _cluster_heartbeat_legacy_range_for_in_loop(Std_Legacy_Range(start=0, stop=len(c.nodes), step=1), c, 0)
 
 
 def cluster_tick(cfg: Config, c: Cluster) -> Cluster:

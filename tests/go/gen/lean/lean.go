@@ -60,6 +60,15 @@ func instInhabitedBoolDefault() bool {
 	return false
 }
 
+// OptionBindAtOptionNat is Lean's `Option.bind._boxed.OptionNat` (Init/Data/Option/Basic.lean:100).
+func OptionBindAtOptionNat[B any](x rt.Option[rt.Option[rt.Nat]], x2 func(rt.Option[rt.Nat]) rt.Option[B]) rt.Option[B] {
+	if x.IsNone() {
+		return rt.None[B]()
+	}
+	val := x.Value()
+	return x2(val)
+}
+
 // InstInhabitedBool is Lean's `instInhabitedBool` (Init/Prelude.lean:904).
 func InstInhabitedBool() Inhabited[bool] {
 	return Inhabited[bool]{Default: instInhabitedBoolDefault()}
@@ -176,6 +185,15 @@ func OptionBind[A, B any](x rt.Option[A], x2 func(A) rt.Option[B]) rt.Option[B] 
 	}
 	val := x.Value()
 	return x2(val)
+}
+
+// OptionJoin is Lean's `Option.join` (Init/Data/Option/Basic.lean:433).
+func OptionJoin[A any](x rt.Option[rt.Option[A]]) rt.Option[A] {
+	if x.IsNone() {
+		return rt.None[A]()
+	}
+	val := x.Value()
+	return val
 }
 
 // NatCast2 is Lean's `Nat.cast` (Init/Data/Cast.lean:69).
@@ -418,6 +436,15 @@ func InstToStringString() ToString[string] {
 func InstToStringNat() ToString[rt.Nat] {
 	return ToString[rt.Nat]{ToString: func(n rt.Nat) string {
 		return n.String()
+	}}
+}
+
+// InstToStringProd is Lean's `instToStringProd` (Init/Data/ToString/Basic.lean:100).
+func InstToStringProd[A, B any](inst ToString[A], inst2 ToString[B]) ToString[rt.Pair[A, B]] {
+	return ToString[rt.Pair[A, B]]{ToString: func(x rt.Pair[A, B]) string {
+		fst := x.Fst
+		snd := x.Snd
+		return "(" + inst.ToString(fst) + ", " + inst2.ToString(snd) + ")"
 	}}
 }
 

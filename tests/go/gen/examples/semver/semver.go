@@ -178,8 +178,8 @@ func parseSetMapMLoop(x []string, x2 [][]Comparator) rt.Option[[][]Comparator] {
 	}
 }
 
-// parseSetInitDataListImpl0ListFlatMapTRGo is Lean's `_private.Init.Data.List.Impl.0.List.flatMapTR.go._at_.Examples.Semver.parseSet.spec_2` (Examples/Semver.lean:166).
-func parseSetInitDataListImpl0ListFlatMapTRGo(a [][]Comparator, a2 []Comparator) []Comparator {
+// parseSetFlatMapTRGo is Lean's `_private.Init.Data.List.Impl.0.List.flatMapTR.go._at_.Examples.Semver.parseSet.spec_2` (Examples/Semver.lean:166).
+func parseSetFlatMapTRGo(a [][]Comparator, a2 []Comparator) []Comparator {
 	i := 0
 	for {
 		if i >= len(a) {
@@ -656,7 +656,7 @@ func parseSet(set string) rt.Option[[]Comparator] {
 		return rt.None[[]Comparator]()
 	}
 	val := x13.Value()
-	return rt.Some(parseSetInitDataListImpl0ListFlatMapTRGo(val, nil))
+	return rt.Some(parseSetFlatMapTRGo(val, nil))
 }
 
 // RangeParse is Lean's `Examples.Semver.Range.parse` (Examples/Semver.lean:172).

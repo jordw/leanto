@@ -30,6 +30,16 @@ function instInhabitedBool_default(): boolean {
   return false;
 }
 
+/** Lean: `Option.bind._boxed.OptionNat` (Init/Data/Option/Basic.lean:100) */
+/** @internal */ export function Option_bind_at_OptionNat<B>(x: rt.Some<bigint | null> | null, x2: ((a0: bigint | null) => B | null)): B | null {
+  if (x === null) {
+    return null;
+  } else {
+    const val = x.some;
+    return x2(val);
+  }
+}
+
 /** Lean: `instInhabitedBool` (Init/Prelude.lean:904) */
 /** @internal */ export function instInhabitedBool(): Inhabited<boolean> {
   return { default: instInhabitedBool_default() };
@@ -155,6 +165,16 @@ function List_hasDecEq<A>(d: ((a0: A, a1: A) => boolean), a2: readonly A[], b: r
   } else {
     const val = x;
     return x2(val);
+  }
+}
+
+/** Lean: `Option.join` (Init/Data/Option/Basic.lean:433) */
+/** @internal */ export function Option_join<A>(x: rt.Some<A | null> | null): A | null {
+  if (x === null) {
+    return null;
+  } else {
+    const val = x.some;
+    return val;
   }
 }
 
@@ -412,6 +432,15 @@ function List_findIdx__go<A>(p: ((a0: A) => boolean), a2: readonly A[], a3: bigi
 /** Lean: `instToStringNat` (Init/Data/ToString/Basic.lean:60) */
 /** @internal */ export function instToStringNat(): ToString<bigint> {
   return { toString: (n: bigint): string => String(n) };
+}
+
+/** Lean: `instToStringProd` (Init/Data/ToString/Basic.lean:100) */
+/** @internal */ export function instToStringProd<A, B>(inst: ToString<A>, inst2: ToString<B>): ToString<readonly [A, B]> {
+  return { toString: (x: readonly [A, B]): string => {
+    const fst = x[0];
+    const snd = x[1];
+    return "(" + inst.toString(fst) + ", " + inst2.toString(snd) + ")";
+  } };
 }
 
 /** Lean: `mkPanicMessageWithDecl` (Init/Util.lean:62) */

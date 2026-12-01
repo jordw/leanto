@@ -96,6 +96,11 @@ def prims : List (Name × String) := [
   (``Array.toList, "array_to_list"), (``List.toArray, "array_to_list"),
   (``Array.toListAppend, "list_append"), (``List.toArrayAux, "array_to_list_aux"),
   (``Array.getInternal, "array_get"),
+  -- the index of the loop `for x in arr` compiles to (`Array.forIn'Unsafe`):
+  -- a `USize` below the array's size, so a `Nat` here (no wrapping can occur)
+  (``Array.usize, "array_size"), (``Array.uget, "array_get"),
+  (``USize.decLt, "nat_lt"), (``USize.decLe, "nat_le"), (``USize.decEq, "nat_eq"),
+  (``USize.add, "nat_add"),
   -- `Array` library functions are written over `Id` monads (`anyM`,
   -- `foldlM`), so they get native mappings. Those with `start`/`stop`
   -- arguments take them as the last two.
@@ -154,7 +159,7 @@ def uintPrims : List (Name × String) := Id.run do
 value argument they return. -/
 def casts : List (Name × Nat) :=
   [(``Eq.ndrec, 1), (``Eq.rec, 1), (``Eq.ndrec_symm, 1), (``Eq.mpr, 0), (``Eq.mp, 0), (``cast, 0),
-   (``id, 0), (``Decidable.decide, 0)]
+   (``id, 0), (``Decidable.decide, 0), (``USize.toNat, 0)]
 
 /-- `UInt<a>.toUInt<b>` (`a ≠ b`) as `(a, b)`. -/
 def uintConv? (n : Name) : Option (Nat × Nat) :=
@@ -416,7 +421,7 @@ def effectTypes : List Name :=
   [``IO.RealWorld, ``EStateM, ``EIO, ``BaseIO, ``ST, ``Task, ``IO.Ref, ``ST.Ref]
 
 /-- Runtime-internal types that only Lean's own fast paths use. -/
-def internalTypes : List Name := [``FloatArray, ``USize, ``Thunk]
+def internalTypes : List Name := [``FloatArray, ``Thunk]
 
 /-! ## Errors -/
 
@@ -444,6 +449,10 @@ def LowerError.render (e : LowerError) : String :=
 in the stored LCNF), the function `g` it was made for. -/
 def specTarget? (n : Name) : Option Name := do
   let cs := n.components
+  -- an instance at nullable type arguments, `f._boxed.<types>` (`instName`)
+  if let some i := cs.findIdx? (· == `_boxed) then
+    guard (i > 0)
+    return (cs.take i).foldl (· ++ ·) .anonymous
   let i ← cs.findIdx? (· == `_at_)
   let rest := (cs.drop (i + 1)).dropLast
   guard !rest.isEmpty
@@ -489,6 +498,13 @@ structure State where
   errors : Array LowerError := #[]
   /-- Functions not to lower (already checked elsewhere: `Leanto.Check`). -/
   skip : Name → Bool := fun _ => false
+  /-- Instances of generic functions at nullable type arguments (`instName`):
+  the function and, per argument position, the type it is lowered at. -/
+  insts : NameMap (Name × Array (Option Expr)) := {}
+  instNames : Std.HashMap (Name × Array (Option Expr)) Name := {}
+  /-- Instances of generic types at nullable type arguments, by the type and
+  its type arguments (`none`: still a parameter). -/
+  tyInstNames : Std.HashMap String Name := {}
 
 abbrev M := StateRefT State CoreM
 
@@ -561,6 +577,41 @@ def ofOrderPackage (v : Lean.Compiler.LCNF.LetValue .pure) : Bool :=
   | .proj tn .. => tn.getPrefix == `Std && tn.getString!.endsWith "Package"
   | _ => false
 
+partial def tyHasVar : Ty → Bool
+  | .var _ => true
+  | .named _ as => as.any tyHasVar
+  | .fn as r => as.any tyHasVar || tyHasVar r
+  | .list t | .array t | .option t => tyHasVar t
+  | .except a b | .prod a b | .map a b => tyHasVar a || tyHasVar b
+  | _ => false
+
+/-- A short name for a type (`Option (Option Nat)` → `OptionOptionNat`). -/
+partial def tyTagOf : Ty → String
+  | .nat | .index => "Nat" | .int => "Int" | .bool => "Bool" | .string => "String"
+  | .unit => "Unit" | .char => "Char" | .uint b => s!"UInt{b}"
+  | .bounded s => if s then "Int53" else "Nat53"
+  | .list t => "List" ++ tyTagOf t | .array t => "Array" ++ tyTagOf t
+  | .option t => "Option" ++ tyTagOf t
+  | .except a b => "Except" ++ tyTagOf a ++ tyTagOf b
+  | .prod a b => "Prod" ++ tyTagOf a ++ tyTagOf b
+  | .map a b => "Map" ++ tyTagOf a ++ tyTagOf b
+  | .fn _ _ => "Fn"
+  | .named n as => (match n with | .str _ s => String.ofList (s.toList.filter Char.isAlphanum) | _ => "T") ++ String.join (as.map tyTagOf)
+  | .var v => v.capitalize
+
+/-- `t` with type parameters replaced. -/
+partial def tySubstVars (sub : List (String × Ty)) : Ty → Ty
+  | .var v => (sub.lookup v).getD (.var v)
+  | .named n as => .named n (as.map (tySubstVars sub))
+  | .fn as r => .fn (as.map (tySubstVars sub)) (tySubstVars sub r)
+  | .list t => .list (tySubstVars sub t)
+  | .array t => .array (tySubstVars sub t)
+  | .option t => .option (tySubstVars sub t)
+  | .except a b => .except (tySubstVars sub a) (tySubstVars sub b)
+  | .prod a b => .prod (tySubstVars sub a) (tySubstVars sub b)
+  | .map a b => .map (tySubstVars sub a) (tySubstVars sub b)
+  | t => t
+
 /-- Lower an LCNF type. `bvars` names the type parameters bound outside it
 (innermost first); `fvars` names type parameters introduced as fvars. -/
 partial def lowerTy (fvars : Std.HashMap FVarId String) (bvars : List String) (e : Expr) : M Ty := do
@@ -605,6 +656,8 @@ partial def lowerTy (fvars : Std.HashMap FVarId String) (bvars : List String) (e
     | ``UInt16, #[] => return .uint 16
     | ``UInt32, #[] => return .uint 32
     | ``UInt64, #[] => return .uint 64
+    -- only as the index of an array loop (`Array.usize`, `uget`): a `Nat`
+    | ``USize, #[] => return .nat
     -- `Fin n` is its value, `Vector α n` its array: the bound and the size
     -- are proofs about them, erased
     | ``Fin, #[_] => return .nat
@@ -643,13 +696,60 @@ partial def lowerTy (fvars : Std.HashMap FVarId String) (bvars : List String) (e
       let inst := instParams iv
       let args := as.toList.zipIdx.filterMap fun (a, i) => if inst.contains i then none else some a
       let tys ← args.mapM go
-      -- a field `Option α` of a type instantiated with a nullable `α` would
-      -- be a boxed `Option` that generic code over the type does not box
-      for ((p, t), a) in ((← typeParams n).zip tys).zip args do
-        if t.nullable && (← optionParam n p) then
-          throwError "`{n}` with type argument `{a}` is not supported yet: a field of `{n}` wraps that type parameter in `Option`, which generic code does not box, so `some none` and `none` would be the same value"
-      return .named n tys
+      namedTy n tys
 where
+  /-- User type `n` at `tys`. A field `Option α` of a type instantiated with
+  a nullable `α` is a boxed `Option`, which generic code over the type does
+  not box: such an instantiation is a type of its own, a copy of `n` at those
+  arguments (`n._boxed.<types>`), as for functions (`instCall?`). -/
+  namedTy (n : Name) (tys : List Ty) : M Ty := do
+    let ps ← typeParams n
+    let mut key : List (Option Ty) := []
+    let mut any := false
+    for (p, t) in ps.zip tys do
+      if t.nullable && (← optionParam n p) then
+        if tyHasVar t then
+          throwError "`{n}` with type argument `{tyTagOf t}` is not supported yet: a field of `{n}` wraps that type parameter in `Option`, and an `Option` of a type parameter is not boxed by generic code, so `some none` and `none` would be the same value"
+        key := key ++ [some t]
+        any := true
+      else key := key ++ [none]
+    unless any do return .named n tys
+    let rest := (tys.zip key).filterMap fun (t, k) => if k.isNone then some t else none
+    return .named (← ensureTypeInst n ps key) rest
+  /-- The copy of user type `n` (parameters `ps`) at `key`. -/
+  ensureTypeInst (n : Name) (ps : List String) (key : List (Option Ty)) : M Name := do
+    let k := s!"{n}|{reprStr key}"
+    if let some m := (← get).tyInstNames[k]? then return m
+    let tag := String.join (key.filterMap (·.map tyTagOf))
+    let mut m := (n.str "_boxed").str tag
+    let mut i := 2
+    while (← get).types.contains m do
+      m := (n.str "_boxed").str s!"{tag}{i}"
+      i := i + 1
+    let some info := (← get).types[n]? | throwError "internal: no type info for `{n}`"
+    -- reserve the name (the type may refer to itself)
+    modify fun s => { s with tyInstNames := s.tyInstNames.insert k m, types := s.types.insert m info }
+    let sub := (ps.zip key).filterMap fun (p, k) => k.map (p, ·)
+    let ps' := (ps.zip key).filterMap fun (p, k) => if k.isNone then some p else none
+    let fix (f : Field) : M Field := do return { f with ty := ← normTy (tySubstVars sub f.ty) }
+    let decl ← match info.decl with
+      | .struct _ _ fs => pure (TypeDecl.struct m ps' (← fs.mapM fix))
+      | .union _ _ cs => pure (TypeDecl.union m ps' (← cs.mapM fun c => do return { c with fields := ← c.fields.mapM fix }))
+      | d => pure d
+    modify fun s => { s with types := s.types.insert m { info with decl }, typeOrder := s.typeOrder.push m }
+    return m
+  /-- A field type after substitution: its user types at nullable arguments
+  are copies too. -/
+  normTy : Ty → M Ty
+    | .named n as => do namedTy n (← as.mapM normTy)
+    | .fn as r => do return .fn (← as.mapM normTy) (← normTy r)
+    | .list t => do return .list (← normTy t)
+    | .array t => do return .array (← normTy t)
+    | .option t => do return .option (← normTy t)
+    | .except a b => do return .except (← normTy a) (← normTy b)
+    | .prod a b => do return .prod (← normTy a) (← normTy b)
+    | .map a b => do return .map (← normTy a) (← normTy b)
+    | t => pure t
   typeParams (n : Name) : M (List String) := do
     return match (← get).types[n]? with
       | some { decl := .struct _ ps _, .. } | some { decl := .union _ ps _, .. } => ps
@@ -806,6 +906,11 @@ structure FnState where
   the value. A derived `DecidableEq`/`BEq` compares two of these, or one and
   a literal, which `enumEq?` turns into the host's own `==`. -/
   enumIdx : Std.HashMap FVarId (Name × FVarId) := {}
+  /-- In an instance at nullable type arguments (`instName`): its type
+  parameters and the types they stand for. -/
+  tySubst : Std.HashMap FVarId Expr := {}
+  /-- The Lean names of type parameters (for messages). -/
+  tyVarNames : Std.HashMap FVarId Name := {}
 
 abbrev FnM := ReaderT FnCtx (StateRefT FnState M)
 
@@ -854,8 +959,14 @@ def tyOf (id : FVarId) : FnM Ty := do
   | some t => return t
   | none => throwError "internal: untyped variable"
 
+/-- `e` with the type parameters of an instance replaced by their types. -/
+def substTy (e : Expr) : FnM Expr := do
+  let sub := (← get).tySubst
+  if sub.isEmpty then return e
+  return e.replace fun | .fvar id => sub[id]? | _ => none
+
 def ty (e : Expr) : FnM Ty := do
-  lowerTy (← get).tyVars [] e
+  lowerTy (← get).tyVars [] (← substTy e)
 
 /-- Whether type argument `t` is nullable in TypeScript, Ruby and Python
 (`Ty.nullable`): an `Option` of it boxes its value. -/
@@ -880,6 +991,53 @@ def boxedOp (n : Name) (args : Array (Arg .pure)) (op : String) : FnM String := 
   if boxedPrims.contains op then return op ++ "_boxed"
   throwError "`{n}` with type argument `{t}` is not supported yet: its result would nest `Option`s"
 
+/-- A short name for a type (`Option (Option Nat)` → `OptionOptionNat`). -/
+partial def tyTag : Expr → String
+  | .const ``PUnit _ => "Unit"
+  | .const (.str _ s) _ => String.ofList (s.toList.filter Char.isAlphanum)
+  | .app f a => tyTag f ++ tyTag a
+  | .mdata _ e => tyTag e
+  | _ => "T"
+
+/-- The instance of generic function `n` that a call with `args` needs, when
+a type argument is nullable (an `Option`, `Unit`): generic code does not box
+an `Option` of its type parameter, so the call goes to a copy of `n` lowered
+at that type (`n._boxed.<types>`), where such an `Option` boxes like any
+other nested one (IR.lean, "Nested `Option`"). The other type arguments stay
+type parameters of the copy. -/
+def instCall? (n : Name) (args : Array (Arg .pure)) : FnM (Option Name) := do
+  let mut key : Array (Option Expr) := #[]
+  let mut any := false
+  for a in args do
+    let t? ← match a with
+      | .type t _ => pure (some (← substTy t))
+      | .fvar id => pure (← get).tySubst[id]?
+      | _ => pure none
+    match t? with
+    | some t =>
+      if ← nullableArg t then
+        if t.hasFVar then
+          let names := (← get).tyVarNames
+          let t := t.replace fun | .fvar id => names[id]?.map (Expr.const · []) | _ => none
+          throwError "calling `{n}` with type argument `{t}` is not supported yet: an `Option` of a type parameter, which generic code does not box, so `some none` and `none` would be the same value"
+        any := true
+        key := key.push (some t)
+      else key := key.push none
+    | none => key := key.push none
+  unless any do return none
+  -- trailing positions without a type: not part of the key
+  while key.back? == some none do key := key.pop
+  if let some m := (← getThe State).instNames[(n, key)]? then return some m
+  let tag := String.join (key.toList.filterMap (·.map tyTag))
+  let mut m := (n.str "_boxed").str tag
+  let mut i := 2
+  while (← getThe State).insts.contains m do
+    m := (n.str "_boxed").str s!"{tag}{i}"
+    i := i + 1
+  modifyThe State fun s => { s with insts := s.insts.insert m (n, key),
+                                    instNames := s.instNames.insert (n, key) m }
+  return some m
+
 /-- Value arguments: drop type arguments, erased arguments and erased variables. -/
 def valueArgs (args : Array (Arg .pure)) : FnM (List IR.Expr) := do
   let mut out := #[]
@@ -895,13 +1053,19 @@ def valueArgs (args : Array (Arg .pure)) : FnM (List IR.Expr) := do
 
 /-- Classify parameters into type parameters (bound as type variables), erased
 ones and value parameters. -/
-def lowerParams (ps : Array (Param .pure)) : FnM (List String × List (String × Ty)) := do
+def lowerParams (ps : Array (Param .pure)) (key : Array (Option Expr) := #[]) :
+    FnM (List String × List (String × Ty)) := do
   let mut tps := #[]
   let mut vps := #[]
-  for p in ps do
-    if p.type.isSort || (p.type.isForall && p.type.getForallBody.isSort) then
+  for (p, i) in ps.toList.zipIdx do
+    if let some (some t) := key[i]? then
+      -- an instance's type parameter: the type it stands for
+      modify fun s => { s with tySubst := s.tySubst.insert p.fvarId t,
+                               erased := s.erased.insert p.fvarId }
+    else if p.type.isSort || (p.type.isForall && p.type.getForallBody.isSort) then
       let n ← fresh p.binderName
-      modify fun s => { s with tyVars := s.tyVars.insert p.fvarId n }
+      modify fun s => { s with tyVars := s.tyVars.insert p.fvarId n,
+                               tyVarNames := s.tyVarNames.insert p.fvarId p.binderName.eraseMacroScopes }
       tps := tps.push n
     else if p.type.isErased then
       modify fun s => { s with erased := s.erased.insert p.fvarId }
@@ -1247,14 +1411,21 @@ def lowerConst (n : Name) (args : Array (Arg .pure)) : FnM IR.Expr := do
         match a with
         | .fvar id => named := named.push (f, ← varOf id)
         | _ => throwError "internal: constructor argument"
-    return .construct cv.induct (localBase (Name.mkSimple n.getString!)) named.toList
+    -- a copy of the type at nullable arguments (`lowerTy.namedTy`) is a type of its own
+    let mut tn := cv.induct
+    if cv.numParams > 0 then
+      let tyArgs := args.toList.take cv.numParams |>.map fun
+        | .type t _ => t
+        | .fvar id => .fvar id
+        | _ => .const ``lcErased []
+      try
+        if let .named m _ ← ty (mkAppN (.const cv.induct []) tyArgs.toArray) then tn := m
+      catch _ => pure ()
+    return .construct tn (localBase (Name.mkSimple n.getString!)) named.toList
   | some (.defnInfo _) | some (.opaqueInfo _) =>
-    for a in args do
-      if let .type t _ := a then
-        if ← nullableArg t then
-          throwError "calling `{n}` with type argument `{t}` is not supported yet: generic code does not box an `Option` of its type parameter, so `some none` and `none` would be the same value"
-    ensureFn n (← read).self
-    applyConst n args (.call n)
+    let target := (← instCall? n args).getD n
+    ensureFn target (← read).self
+    applyConst n args (.call target)
   | some (.inductInfo _) => throwError "types as values are not supported: `{n}`"
   | none =>
     -- a compiler specialisation, only in the stored LCNF (do-blocks)
@@ -1272,6 +1443,10 @@ partial def lowerCode (c : Code .pure) : FnM (List Stmt) := do
     if let .const f _ args _ := decl.value then
       if let .return r := k then
         let ctx ← read
+        -- in an instance (`instCall?`), a call of its function at the same types
+        let f ← match (← getThe State).insts.find? ctx.self with
+          | some (base, _) => if f == base then pure ((← instCall? f args).getD f) else pure f
+          | none => pure f
         if f == ctx.self && r == decl.fvarId && !ctx.inLambda && !ctx.noLoop then
           let vargs ← valueArgs args
           if vargs.length == ctx.selfParams.length then
@@ -1430,7 +1605,7 @@ partial def lowerLetValue (v : LetValue .pure) : FnM IR.Expr := do
   | .lit (.uint16 v) => return .lit (.nat v.toNat)
   | .lit (.uint32 v) => return .lit (.nat v.toNat)
   | .lit (.uint64 v) => return .lit (.nat v.toNat)
-  | .lit _ => throwError "`USize` literals are not supported"
+  | .lit (.usize v) => return .lit (.nat v.toNat)
   | .const n _ args _ => lowerConst n args
   | .fvar f args => return .apply (← varOf f) (← valueArgs args)
   | .proj tn i s _ =>
@@ -1712,19 +1887,31 @@ def droppableInsts (code : Code .pure) : CoreM (Std.HashSet FVarId) := do
             changed := true
   return s.classLets.fold (init := {}) fun acc v _ => if needed.contains v then acc else acc.insert v
 
+/-- Specialisations of the library's `unsafe` fast paths that stand for a safe
+definition (`implemented_by`) and that leanto translates as written: the loop
+`for x in arr` compiles to (`Array.forIn'Unsafe.loop`, which reads the array
+by a `USize` index, a `Nat` here). -/
+def trustedUnsafe (n : Name) : Bool :=
+  match specBase? n with
+  | some b => (privateToUserName? b).getD b == `Array.forIn'Unsafe.loop
+  | none => false
+
 /-- Lower one function from LCNF at `stage`. -/
-def lowerFnAt (stage : Leanto.Lcnf.Stage) (n : Name) (exported : Bool) : M FnDecl := do
+def lowerFnAt (stage : Leanto.Lcnf.Stage) (n : Name) (exported : Bool)
+    (inst : Option (Name × Array (Option Expr)) := none) : M FnDecl := do
+  let src := match inst with | some (b, _) => b | none => n
   -- noncomputable library defs (`and`, `not`) need their `@[csimp]` replacement
   let env ← getEnv
   let native := (prims ++ intPrims ++ uintPrims).foldl (init := ({} : NameSet)) fun s (p, _) =>
     if isNoncomputable env p then s else s.insert p
-  let some decl ← CompilerM.run (Leanto.Lcnf.getDecl? stage n native) | throwError "no LCNF for `{n}`"
+  let some decl ← CompilerM.run (Leanto.Lcnf.getDecl? stage src native) | throwError "no LCNF for `{src}`"
   let .code code := decl.value | throwError "`{n}` is implemented natively (`@[extern]`); not supported"
-  if decl.safe == false then throwError "`unsafe` and `partial` definitions are not supported"
+  if decl.safe == false && !trustedUnsafe src then
+    throwError "`unsafe` and `partial` definitions are not supported"
   let dropped ← droppableInsts code
   let go : FnM FnDecl := do
     modify fun s => { s with erased := dropped.fold (·.insert ·) s.erased, orderFree := orderFreeLets code }
-    let (tps, vps) ← lowerParams decl.params
+    let (tps, vps) ← lowerParams decl.params ((inst.map (·.2)).getD #[])
     let ret ← ty (← LCNF.instantiateForall decl.type (decl.params.map (mkFVar ·.fvarId)))
     let body ← withReader (fun c => { c with selfParams := vps.map (·.1) }) (lowerCode code)
     let st ← get
@@ -1767,25 +1954,35 @@ def orderedOpError (n : Name) (e : Exception) : M α := do
     throwError "`{op}` is not supported: its result depends on the order of the entries, which comes from Lean's hash table layout (not reproduced by the generated code). Keep a list of the keys alongside the map or set instead"
   throw e
 
+/-- Does the source of `n` take a `Subarray` (`arr[a:b]`), which loops
+iterate through `Std.Iter`? -/
+def usesSubarray (n : Name) : CoreM Bool := do
+  let some v := ((← getEnv).find? ((specTarget? n).getD n)).bind (·.value?) | return false
+  return v.getUsedConstants.contains ``Array.toSubarray
+
 /-- Lower one function. The `early` LCNF keeps calls readable; when it fails
 to lower (do-blocks: monad dictionaries over `Type → Type`), fall back to the
 LCNF Lean stored after its own inlining and specialisation, where `bind`,
 `pure` and `forIn` are gone. Compiler specialisations exist only there. -/
 def lowerFn (n : Name) (exported : Bool) : M FnDecl := do
-  if ((← getEnv).find? n).isNone then
+  let inst := (← get).insts.find? n
+  let src := match inst with | some (b, _) => b | none => n
+  if ((← getEnv).find? src).isNone then
     let saved ← get
-    try return ← lowerFnAt .stored n exported
+    try return ← lowerFnAt .stored n exported inst
     catch e => set saved; orderedOpError n e
   let saved ← get
-  try lowerFnAt .early n exported
+  try lowerFnAt .early n exported inst
   catch e =>
     set saved
-    try lowerFnAt .stored n exported
+    try lowerFnAt .stored n exported inst
     catch e2 =>
       set saved
       -- the early LCNF still has monad and order instances (`Id.instMonad`,
       -- `instLinearOrderPackage`), which do not lower; the stored one's error
       -- then names the operation that actually blocks
+      if ← usesSubarray n then
+        throwError "`for` over a `Subarray` (`arr[a:b]`) is not supported yet: loop over `arr.extract a b` instead"
       let m ← e.toMessageData.toString
       let m2 ← e2.toMessageData.toString
       if (m.splitOn "types as values").length > 1 && (m2.splitOn "types as values").length == 1 then

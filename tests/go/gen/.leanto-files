@@ -6,12 +6,14 @@ examples/paxos/paxos.go
 examples/raft/raft.go
 examples/semver/semver.go
 examples/validators/validators.go
+fixtures/arrayloops/arrayloops.go
 fixtures/bounded/bounded.go
 fixtures/cases/cases.go
 fixtures/classes/classes.go
 fixtures/collections/collections.go
 fixtures/deep/deep.go
 fixtures/finite/finite.go
+fixtures/genericoption/genericoption.go
 fixtures/lib/lib.go
 fixtures/nestedoption/nestedoption.go
 fixtures/numbers/numbers.go

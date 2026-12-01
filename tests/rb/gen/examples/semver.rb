@@ -60,7 +60,7 @@ module Examples
     end
 
     # Lean: `_private.Init.Data.List.Impl.0.List.flatMapTR.go._at_.Examples.Semver.parseSet.spec_2` (Examples/Semver.lean:166)
-    def parse_set_init_data_list_impl0_list_flat_map_tr_go(a, a2)
+    def parse_set_flat_map_tr_go(a, a2)
       i = 0
       while true
         if i >= a.length
@@ -522,7 +522,7 @@ module Examples
           nil
         else
           val = x13
-          parse_set_init_data_list_impl0_list_flat_map_tr_go(val, [])
+          parse_set_flat_map_tr_go(val, [])
         end
       end
     end
@@ -620,6 +620,6 @@ module Examples
       )
     end
 
-    private_class_method :parse_set_filter_tr_loop, :parse_set_map_m_loop, :parse_set_init_data_list_impl0_list_flat_map_tr_go, :range_parse_map_m_loop, :version_parse_map_m_loop, :version_parse_map_m_loop2, :is_ident_char, :parse_num, :parse_ident, :parse_build, :ident_to_string, :ident_compare, :compare_pre, :comparator_test, :between, :parse_comparator, :parse_set
+    private_class_method :parse_set_filter_tr_loop, :parse_set_map_m_loop, :parse_set_flat_map_tr_go, :range_parse_map_m_loop, :version_parse_map_m_loop, :version_parse_map_m_loop2, :is_ident_char, :parse_num, :parse_ident, :parse_build, :ident_to_string, :ident_compare, :compare_pre, :comparator_test, :between, :parse_comparator, :parse_set
   end
 end

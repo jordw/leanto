@@ -72,7 +72,7 @@ def gen (mod : Name) (lang : String) (out : System.FilePath) (goModule := "leant
   let mods := Leanto.IR.dropUnusedTypeParams mods
   -- Java, Go and Rust options nest natively: no boxed `Option`s (IR.lean)
   let mods := if ["java", "go", "rs"].contains lang then Leanto.IR.eraseOptionBoxes mods else mods
-  let mods := if lang == "rs" then Leanto.IR.dropEmptyMatches mods else mods
+  let mods := if lang == "rs" then Leanto.IR.dropUnitLets (Leanto.IR.dropEmptyMatches mods) else mods
   let files := match lang with
     | "rb" => Leanto.Backend.Ruby.generate mods tsCodecs
     | "rs" => Leanto.Backend.Rust.generate mod mods tsCodecs

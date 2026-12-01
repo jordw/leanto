@@ -61,7 +61,7 @@ function parseSet_mapMLoop(x: readonly string[], x2: ReadonlyArray<readonly Comp
 }
 
 /** Lean: `_private.Init.Data.List.Impl.0.List.flatMapTR.go._at_.Examples.Semver.parseSet.spec_2` (Examples/Semver.lean:166) */
-function parseSet_InitDataListImpl0ListFlatMapTRGo(a: ReadonlyArray<readonly Comparator[]>, a2: readonly Comparator[]): readonly Comparator[] {
+function parseSet_flatMapTRGo(a: ReadonlyArray<readonly Comparator[]>, a2: readonly Comparator[]): readonly Comparator[] {
   let i: number = 0;
   while (true) {
     if (i >= a.length) {
@@ -549,7 +549,7 @@ function parseSet(set: string): readonly Comparator[] | null {
       return null;
     } else {
       const val = x13;
-      return parseSet_InitDataListImpl0ListFlatMapTRGo(val, []);
+      return parseSet_flatMapTRGo(val, []);
     }
   }
 }
