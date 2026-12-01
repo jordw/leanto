@@ -68,6 +68,12 @@ impl Ordering {
     }
 }
 
+/// Lean: `Option.bind._boxed.OptionNat` (Init/Data/Option/Basic.lean:100)
+pub(crate) fn option_bind_at_option_nat<B: Clone + 'static>(x: Option<Option<Nat>>, x2: Arc<dyn Fn(Option<Nat>) -> Option<B>>) -> Option<B> {
+    let val = x?;
+    x2(val)
+}
+
 /// Lean: `instInhabitedBool` (Init/Prelude.lean:904)
 pub(crate) fn inst_inhabited_bool() -> Inhabited<bool> {
     Inhabited { default: false }
@@ -145,6 +151,11 @@ pub(crate) fn inst_b_eq_option_beq<A: Clone>(inst: BEq<A>, x: Option<A>, x2: Opt
 pub(crate) fn option_bind<A: Clone + 'static, B: Clone + 'static>(x: Option<A>, x2: Arc<dyn Fn(A) -> Option<B>>) -> Option<B> {
     let val = x?;
     x2(val)
+}
+
+/// Lean: `Option.join` (Init/Data/Option/Basic.lean:433)
+pub(crate) fn option_join<A: Clone>(x: Option<Option<A>>) -> Option<A> {
+    x?
 }
 
 /// Lean: `Int.instInhabited` (Init/Data/Int/Basic.lean:76)
@@ -333,6 +344,15 @@ pub(crate) fn inst_to_string_string() -> ToString<String> {
 /// Lean: `instToStringNat` (Init/Data/ToString/Basic.lean:60)
 pub(crate) fn inst_to_string_nat() -> ToString<Nat> {
     ToString { to_string: Arc::new(move |n: Nat| n.to_string()) }
+}
+
+/// Lean: `instToStringProd` (Init/Data/ToString/Basic.lean:100)
+pub(crate) fn inst_to_string_prod<A: Clone + 'static, B: Clone + 'static>(inst: ToString<A>, inst2: ToString<B>) -> ToString<(A, B)> {
+    ToString { to_string: Arc::new(move |x: (A, B)| {
+            let fst = x.0.clone();
+            let snd = x.1;
+            String::from("(") + &(inst.to_string)(fst) + ", " + &(inst2.to_string)(snd) + ")"
+        }) as Arc<dyn Fn((A, B)) -> String> }
 }
 
 /// Lean: `List.foldl._at_.Array.appendList.spec_0` (Init/Data/Array/Basic.lean:1524)

@@ -17,6 +17,16 @@ module Lean
 
   module_function
 
+  # Lean: `Option.bind._boxed.OptionNat` (Init/Data/Option/Basic.lean:100)
+  def option_bind_at_option_nat(x, x2)
+    if x.nil?
+      nil
+    else
+      val = x.value
+      x2.(val)
+    end
+  end
+
   # Lean: `instInhabitedBool` (Init/Prelude.lean:904)
   def inst_inhabited_bool
     Inhabited.new(default: false)
@@ -117,6 +127,16 @@ module Lean
     else
       val = x
       x2.(val)
+    end
+  end
+
+  # Lean: `Option.join` (Init/Data/Option/Basic.lean:433)
+  def option_join(x)
+    if x.nil?
+      nil
+    else
+      val = x.value
+      val
     end
   end
 
@@ -324,6 +344,15 @@ module Lean
   # Lean: `instToStringNat` (Init/Data/ToString/Basic.lean:60)
   def inst_to_string_nat
     ToString.new(to_string: ->(n) { n.to_s })
+  end
+
+  # Lean: `instToStringProd` (Init/Data/ToString/Basic.lean:100)
+  def inst_to_string_prod(inst, inst2)
+    ToString.new(to_string: ->(x) {
+      fst = x[0]
+      snd = x[1]
+      "(" + inst.to_string.(fst) + ", " + inst2.to_string.(snd) + ")"
+    })
   end
 
   # Lean: `List.foldl._at_.Array.appendList.spec_0` (Init/Data/Array/Basic.lean:1524)

@@ -36,6 +36,15 @@ class Std_Legacy_Range:
     step: int
 
 
+def option_bind_at_option_nat[B](x: rt.Some[int | None] | None, x2: Callable[[int | None], B | None]) -> B | None:
+    """Lean: `Option.bind._boxed.OptionNat` (Init/Data/Option/Basic.lean:100)."""
+    if x is None:
+        return None
+    else:
+        val = x.value
+        return x2(val)
+
+
 def inst_inhabited_bool() -> Inhabited[bool]:
     """Lean: `instInhabitedBool` (Init/Prelude.lean:904)."""
     return Inhabited(default=False)
@@ -124,6 +133,15 @@ def option_bind[A, B](x: A | None, x2: Callable[[A], B | None]) -> B | None:
     else:
         val = x
         return x2(val)
+
+
+def option_join[A](x: rt.Some[A | None] | None) -> A | None:
+    """Lean: `Option.join` (Init/Data/Option/Basic.lean:433)."""
+    if x is None:
+        return None
+    else:
+        val = x.value
+        return val
 
 
 def int_inst_inhabited() -> Inhabited[int]:
@@ -306,6 +324,15 @@ def inst_to_string_string() -> ToString[str]:
 def inst_to_string_nat() -> ToString[int]:
     """Lean: `instToStringNat` (Init/Data/ToString/Basic.lean:60)."""
     return ToString(to_string=lambda n: str(n))
+
+
+def inst_to_string_prod[A, B](inst: ToString[A], inst2: ToString[B]) -> ToString[tuple[A, B]]:
+    """Lean: `instToStringProd` (Init/Data/ToString/Basic.lean:100)."""
+    def _f(x: tuple[A, B]) -> str:
+        fst = x[0]
+        snd = x[1]
+        return "(" + inst.to_string(fst) + ", " + inst2.to_string(snd) + ")"
+    return ToString(to_string=_f)
 
 
 def array_append_list_foldl[A](x: tuple[A, ...], x2: tuple[A, ...]) -> tuple[A, ...]:

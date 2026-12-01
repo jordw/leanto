@@ -8,6 +8,7 @@ import java.util.function.BiFunction;
 import java.util.function.Function;
 import leanto.rt.Codec;
 import leanto.rt.Codecs;
+import leanto.rt.Pair;
 import leanto.rt.Rt;
 
 /** Lean module `Lean`. */
@@ -53,6 +54,16 @@ public final class Lean {
 
   /** Lean: `Std.Legacy.Range` */
   public record Std_Legacy_Range(BigInteger start, BigInteger stop, BigInteger step) {}
+
+  /** Lean: `Option.bind._boxed.OptionNat` (Init/Data/Option/Basic.lean:100) */
+  public static <B> Optional<B> Option_bind_at_OptionNat(Optional<Optional<BigInteger>> x, Function<Optional<BigInteger>, Optional<B>> x2) {
+    if (x.isEmpty()) {
+      return Optional.empty();
+    } else {
+      Optional<BigInteger> val = x.get();
+      return x2.apply(val);
+    }
+  }
 
   /** Lean: `instInhabitedBool` (Init/Prelude.lean:904) */
   public static Inhabited<Boolean> instInhabitedBool() {
@@ -155,6 +166,16 @@ public final class Lean {
     } else {
       A val = x.get();
       return x2.apply(val);
+    }
+  }
+
+  /** Lean: `Option.join` (Init/Data/Option/Basic.lean:433) */
+  public static <A> Optional<A> Option_join(Optional<Optional<A>> x) {
+    if (x.isEmpty()) {
+      return Optional.empty();
+    } else {
+      Optional<A> val = x.get();
+      return val;
     }
   }
 
@@ -365,6 +386,15 @@ public final class Lean {
   /** Lean: `instToStringNat` (Init/Data/ToString/Basic.lean:60) */
   public static ToString<BigInteger> instToStringNat() {
     return new ToString<>((BigInteger n) -> n.toString());
+  }
+
+  /** Lean: `instToStringProd` (Init/Data/ToString/Basic.lean:100) */
+  public static <A, B> ToString<Pair<A, B>> instToStringProd(ToString<A> inst, ToString<B> inst2) {
+    return new ToString<>((Pair<A, B> x) -> {
+      A fst = x.fst();
+      B snd = x.snd();
+      return "(" + inst.toString_().apply(fst) + ", " + inst2.toString_().apply(snd) + ")";
+    });
   }
 
   /** Lean: `List.foldl._at_.Array.appendList.spec_0` (Init/Data/Array/Basic.lean:1524) */
