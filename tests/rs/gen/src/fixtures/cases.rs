@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 use crate::rt::{self, Int, List, Map, Nat, i53_of_int, n53_of_nat};
-use crate::lean::{inst_nat_cast_int, inst_to_string_nat, int_repr, leanto_impl_string_ends_with, leanto_impl_string_ends_with_char, leanto_impl_string_is_int, leanto_impl_string_is_nat, leanto_impl_string_starts_with, leanto_impl_string_starts_with_char, leanto_impl_string_to_int_, leanto_impl_string_to_nat_, list_get_last_d, list_to_string, nat_cast, vector_size};
+use crate::lean::{inst_b_eq_of_decidable_eq, inst_b_eq_option_beq, inst_to_string_nat, leanto_impl_string_is_int, leanto_impl_string_is_nat_go, leanto_impl_string_to_int_, leanto_impl_string_to_nat_, list_get_last_d, list_is_prefix_of, list_to_string};
 use crate::fixtures::bounded::{Lease, i53_ops, lease_ends_at, lease_live, n53_ops, total_ms};
 use crate::fixtures::deep::{add_digits, alternate, describe, double_all, evens, isort, join_with, max_list, sum_list, triangle};
 use crate::fixtures::finite::{assoc_test, at_, fin_add, fin_ops, sum_fin, vec, vec_map, vec_ops};
@@ -167,10 +167,9 @@ pub fn action_(s: String) -> Option<Action> {
 /// Lean: `Fixtures.Cases.joinPoints` (Fixtures/Cases.lean:53)
 pub fn join_points(o: Option<Nat>, m: Mode, x: Int, credit: Nat) -> (Result_, Nat) {
     let f = |_x2: ()| Int::from(0);
-    let x5 = inst_nat_cast_int();
     let y = match o.clone() {
         None => f(()),
-        Some(val) => nat_cast(x5.clone(), val),
+        Some(val) => Int::from(val),
     };
     let y3 = &x - &y;
     let y2 = match m {
@@ -193,13 +192,13 @@ pub fn join_points(o: Option<Nat>, m: Mode, x: Int, credit: Nat) -> (Result_, Na
         Mode::A => {
             match o {
                 None => f(()),
-                Some(val2) => nat_cast(x5, val2),
+                Some(val2) => Int::from(val2),
             }
         }
         Mode::B => {
             match o {
                 None => return jp2(x - f(())),
-                Some(val3) => return jp2(x - nat_cast(x5, val3)),
+                Some(val3) => return jp2(x - Int::from(val3)),
             }
         }
     };
@@ -238,11 +237,11 @@ pub fn trees(w: String, arg: String) -> String {
         let y2 = x79.unwrap_or(String::from("-"));
         let x84 = value_render(v.clone());
         let y3 = if a <= 2 { x84.clone() } else { String::from("…") };
-        String::from("sum=") + &int_repr(value_sum(v)) + " n=" + &y2 + " len=" + &rt::str_length(&x84).to_string() + " " + &(String::from("render=") + &y3)
+        String::from("sum=") + &value_sum(v).to_string() + " n=" + &y2 + " len=" + &rt::str_length(&x84).to_string() + " " + &(String::from("render=") + &y3)
     } else if w == "expr" {
         let e = expr_chain(&a + 1);
         let x107 = expr_render(e.clone());
-        let x112 = String::from("eval=") + &int_repr(expr_eval(List::new(), e)) + " len=" + &rt::str_length(&x107).to_string() + " render=";
+        let x112 = String::from("eval=") + &expr_eval(List::new(), e).to_string() + " len=" + &rt::str_length(&x107).to_string() + " render=";
         if a <= 2 { x112 + &x107 } else { x112 + "…" }
     } else if w == "chain" { String::from("sum=") + &chain_sum(chain_down(a)).to_string() } else if w == "even" {
         let x132 = even_count(even_of_nat(2 * a));
@@ -281,8 +280,16 @@ pub fn run(which: String, arg: String) -> String {
                     if tail2.is_empty() {
                         let c = rt::str_chars(&head2).head_d(' ');
                         let x20 = x8;
-                        let y2 = if x20 { leanto_impl_string_starts_with(head.clone(), head2) } else { leanto_impl_string_ends_with(head.clone(), head2) };
-                        let y3 = if x20 { leanto_impl_string_starts_with_char(head, c) } else { leanto_impl_string_ends_with_char(head, c) };
+                        let y2 = if x20 {
+                            list_is_prefix_of(inst_b_eq_of_decidable_eq(Arc::new(move |a_1: char, b_1: char| a_1 == b_1)), rt::str_chars(&head2), rt::str_chars(&head))
+                        } else {
+                            list_is_prefix_of(inst_b_eq_of_decidable_eq(Arc::new(move |a_2: char, b_2: char| a_2 == b_2)), rt::str_chars(&head2).reverse(), rt::str_chars(&head).reverse())
+                        };
+                        let y3 = if x20 {
+                            inst_b_eq_option_beq(inst_b_eq_of_decidable_eq(Arc::new(move |a_3: char, b_3: char| a_3 == b_3)), rt::str_chars(&head).head(), Some(c))
+                        } else {
+                            inst_b_eq_option_beq(inst_b_eq_of_decidable_eq(Arc::new(move |a_4: char, b_4: char| a_4 == b_4)), rt::str_chars(&head).last(), Some(c))
+                        };
                         let y4 = if y2 { String::from("true") } else { String::from("false") };
                         let x28 = y4 + " char=";
                         if y3 { x28 + "true" } else { x28 + "false" }
@@ -292,9 +299,9 @@ pub fn run(which: String, arg: String) -> String {
         } else if which == "toNat?" {
             show_opt(leanto_impl_string_to_nat_(arg.clone()).map(f.as_ref()))
         } else if which == "toInt?" {
-            show_opt(leanto_impl_string_to_int_(arg.clone()).map(int_repr))
+            show_opt(leanto_impl_string_to_int_(arg.clone()).map(|a| a.to_string()))
         } else if which == "isNat" {
-            if leanto_impl_string_is_nat(arg.clone()) { String::from("true") } else { String::from("false") }
+            if leanto_impl_string_is_nat_go(rt::str_chars(&arg), false) { String::from("true") } else { String::from("false") }
         } else if which == "isInt" {
             if leanto_impl_string_is_int(arg.clone()) { String::from("true") } else { String::from("false") }
         } else {
@@ -348,7 +355,7 @@ pub fn run(which: String, arg: String) -> String {
                         let y13 = if lease_live(l.clone(), x94) { String::from("true") } else { String::from("false") };
                         let y14 = if lease_live(l, x99) { String::from("true") } else { String::from("false") };
                         let x119: Map<String, u64> = Map::new();
-                        String::from("endsAt=") + &int_repr(Int::from(x99)) + " liveAtStart=" + &y13 + " liveAtEnd=" + &y14 + " total=" + &Nat::from(total_ms(x119.insert(String::from("a"), x97).insert(String::from("b"), 3u64), List::cons(String::from("a"), List::cons(String::from("b"), List::cons(String::from("c"), List::cons(String::from("a"), tail4)))))).to_string()
+                        String::from("endsAt=") + &Int::from(x99).to_string() + " liveAtStart=" + &y13 + " liveAtEnd=" + &y14 + " total=" + &Nat::from(total_ms(x119.insert(String::from("a"), x97).insert(String::from("b"), 3u64), List::cons(String::from("a"), List::cons(String::from("b"), List::cons(String::from("c"), List::cons(String::from("a"), tail4)))))).to_string()
                     }
                 }
             } else if which == "fin" {
@@ -396,7 +403,7 @@ pub fn run(which: String, arg: String) -> String {
                 let fst4 = x206.0.clone();
                 let snd4 = x206.1;
                 let x216 = vec();
-                String::from("total=") + &fst4.to_string() + " at=" + &snd4.to_string() + " map=" + &list_to_string(x5.clone(), vec_map(x216.clone())) + " size=" + &vector_size(Nat::from(3), x216.clone()).to_string()
+                String::from("total=") + &fst4.to_string() + " at=" + &snd4.to_string() + " map=" + &list_to_string(x5.clone(), vec_map(x216)) + " size=" + &Nat::from(3).to_string()
             } else if which == "assoc" {
                 let x230 = assoc_test(arg.clone());
                 match x230 {
@@ -462,7 +469,7 @@ pub fn run(which: String, arg: String) -> String {
                                     let fst5 = x288.0.clone();
                                     let snd5 = x288.1;
                                     let y25 = if fst5.paid { String::from("true") } else { String::from("false") };
-                                    String::from("d=") + &int_repr(fst5.d) + " total=" + &int_repr(fst5.total) + " due=" + &fst5.due.to_string() + " paid=" + &y25 + " credit=" + &snd5.to_string()
+                                    String::from("d=") + &fst5.d.to_string() + " total=" + &fst5.total.to_string() + " due=" + &fst5.due.to_string() + " paid=" + &y25 + " credit=" + &snd5.to_string()
                                 } else { String::from("bad arg") }
                             }
                         }

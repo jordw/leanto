@@ -323,7 +323,7 @@ module Fixtures
 
     # Lean: `Fixtures.Semantics.charClass` (Fixtures/Semantics.lean:122)
     def char_class(c)
-      [Lean.char_is_digit(c), [Lean.char_is_alpha(c), [Lean.char_is_upper(c), [Lean.char_is_lower(c), [Lean.char_is_whitespace(c), Lean.char_is_alphanum(c)]]]]]
+      ["0" <= c && c <= "9", ["A" <= c && c <= "Z" || "a" <= c && c <= "z", ["A" <= c && c <= "Z", ["a" <= c && c <= "z", [Lean.char_is_whitespace(c), "A" <= c && c <= "Z" || "a" <= c && c <= "z" || "0" <= c && c <= "9"]]]]]
     end
 
     # Lean: `Fixtures.Semantics.charCase` (Fixtures/Semantics.lean:125)
@@ -350,7 +350,7 @@ module Fixtures
     def chars_ops(s, c)
       cs = s.chars
       x2 = Lean.inst_b_eq_of_decidable_eq(->(a, b) { a == b })
-      [cs.include?(c), [Lean.list_beq(x2, cs, cs.reverse), cs.select { |x3| Lean.bne(x2, x3, c) }]]
+      [cs.include?(c), [Lean.list_beq(x2, cs, cs.reverse), cs.select { |x3| !x2.beq.(x3, c) }]]
     end
 
     # Lean: `Fixtures.Semantics.bangs` (Fixtures/Semantics.lean:144)
@@ -372,7 +372,7 @@ module Fixtures
     # Lean: `Fixtures.Semantics.panicStr` (Fixtures/Semantics.lean:150)
     def panic_str(n)
       if n == 0
-        Lean.panic_with_pos_with_decl(Lean.string_inst_inhabited(), "Fixtures.Semantics", "Fixtures.Semantics.panicStr", 150, 59, "zero")
+        Leanto::Rt.panic("PANIC at " + "Fixtures.Semantics.panicStr" + " " + "Fixtures.Semantics" + ":" + 150.to_s + ":" + 59.to_s + ": " + "zero", Lean.string_inst_inhabited().default)
       else
         n.to_s
       end
@@ -382,7 +382,7 @@ module Fixtures
     def panic_tail(x)
       x2 = Lean.inst_inhabited_list()
       if x.empty?
-        Lean.panic_with_pos_with_decl(x2, "Fixtures.Semantics", "Fixtures.Semantics.panicTail", 153, 10, "empty")
+        Leanto::Rt.panic("PANIC at " + "Fixtures.Semantics.panicTail" + " " + "Fixtures.Semantics" + ":" + 153.to_s + ":" + 10.to_s + ": " + "empty", x2.default)
       else
         tail = x.drop(1)
         tail
@@ -393,7 +393,7 @@ module Fixtures
     def panic_char(s)
       x2 = s.chars
       if x2.empty?
-        Lean.panic(Lean.char_inst_inhabited(), "no first character")
+        Leanto::Rt.panic("no first character", Lean.char_inst_inhabited().default)
       else
         head = x2[0]
         head
@@ -509,9 +509,8 @@ module Fixtures
 
     # Lean: `Fixtures.Semantics.idxOps` (Fixtures/Semantics.lean:265)
     def idx_ops(a)
-      x3 = Lean.inst_nat_cast_int()
       x8 = a
-      [Leanto::Rt.list_map_idx(->(i2, x4) { x4 * Lean.nat_cast(x3, i2) }, a), [Leanto::Rt.list_zip_idx(x8, 0), [Leanto::Rt.list_zip_idx(a, 5), Leanto::Rt.list_map_idx(->(i, _x) { i * i }, x8)]]]
+      [Leanto::Rt.list_map_idx(->(i2, x4) { x4 * i2 }, a), [Leanto::Rt.list_zip_idx(x8, 0), [Leanto::Rt.list_zip_idx(a, 5), Leanto::Rt.list_map_idx(->(i, _x) { i * i }, x8)]]]
     end
 
     # Lean: `Fixtures.Semantics.pick` (Fixtures/Semantics.lean:273)

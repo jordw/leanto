@@ -282,7 +282,7 @@ public final class Semver {
 
   /** Lean: `Examples.Semver.isIdentChar` (Examples/Semver.lean:49) */
   private static boolean isIdentChar(int c) {
-    return Lean.Char_isAlphanum(c) || c == '-';
+    return 'A' <= c && c <= 'Z' || 'a' <= c && c <= 'z' || '0' <= c && c <= '9' || c == '-';
   }
 
   /** Lean: `Examples.Semver.parseNum` (Examples/Semver.lean:51) */
@@ -290,7 +290,7 @@ public final class Semver {
     BiFunction<BigInteger, Integer, BigInteger> f = (BigInteger n, Integer c) -> n.multiply(BigInteger.TEN).add(Rt.natSub(BigInteger.valueOf(c), BigInteger.valueOf((int) '0')));
     List<Integer> cs = Rt.stringToList(s);
     Function<List<Integer>, Optional<BigInteger>> f2 = (List<Integer> x9) -> {
-      if (Rt.all(cs, (Integer c2) -> Lean.Char_isDigit(c2))) {
+      if (Rt.all(cs, (Integer c2) -> '0' <= c2 && c2 <= '9')) {
         return Optional.of(Rt.foldl(cs, BigInteger.ZERO, f));
       } else {
         return Optional.empty();
@@ -325,7 +325,7 @@ public final class Semver {
     }
     if (y) {
       return Optional.empty();
-    } else if (Rt.all(cs, (Integer c2) -> Lean.Char_isDigit(c2))) {
+    } else if (Rt.all(cs, (Integer c2) -> '0' <= c2 && c2 <= '9')) {
       return parseNum(s).map((BigInteger n) -> new Ident.Num(n));
     } else {
       return Optional.of(new Ident.Alnum(s));
@@ -435,7 +435,7 @@ public final class Semver {
         head6 = head7;
       } else {
         List<String> y2;
-        y2 = Rt.splitOn(Lean.String_intercalate("-", tail6), ".");
+        y2 = Rt.splitOn(String.join("-", tail6), ".");
         Optional<List<Ident>> x47 = Version_parse_mapMLoop(y2, List.of());
         if (x47.isEmpty()) {
           return Optional.empty();
@@ -468,13 +468,13 @@ public final class Semver {
     if (x11.isEmpty()) {
       y = core;
     } else {
-      y = core + "-" + Lean.String_intercalate(".", Rt.map(x11, (Ident a) -> Ident_toString(a)));
+      y = core + "-" + String.join(".", Rt.map(x11, (Ident a) -> Ident_toString(a)));
     }
     List<String> x21 = v.build();
     if (x21.isEmpty()) {
       return y;
     } else {
-      return y + "+" + Lean.String_intercalate(".", x21);
+      return y + "+" + String.join(".", x21);
     }
   }
 
@@ -592,11 +592,11 @@ public final class Semver {
     Lean.Ordering o = Version_compare(v, c.version());
     Op x2 = c.op();
     return switch (x2) {
-      case lt -> Lean.Ordering_isLT(o);
-      case le -> Lean.Ordering_isLE(o);
-      case gt -> Lean.Ordering_isGT(o);
-      case ge -> Lean.Ordering_isGE(o);
-      case eq -> Lean.Ordering_isEq(o);
+      case lt -> o == Lean.Ordering.lt;
+      case le -> o != Lean.Ordering.gt;
+      case gt -> o == Lean.Ordering.gt;
+      case ge -> o != Lean.Ordering.lt;
+      case eq -> o == Lean.Ordering.eq;
     };
   }
 

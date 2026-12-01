@@ -864,7 +864,7 @@ partial def primTy (op : String) (as : List Expr) : PM (Option Ty) := do
   | "int_to_nat", _ | "int_nat_abs", _ | "string_length", _ | "list_length", _ | "array_size", _
   | "map_size", _ => return some .nat
   | "int_of_nat", _ => return some .int
-  | "string_append", _ | "nat_repr", _ => return some .string
+  | "string_append", _ | "nat_repr", _ | "int_repr", _ | "string_intercalate", _ => return some .string
   | "index_zero", _ | "index_add", _ => return some .index
   | "list_sum", [xs] => elem xs
   | "list_at", [xs, _] | "array_get", [xs, _] | "array_get_d", [xs, _, _] | "list_head_d", [xs, _] =>
@@ -1363,7 +1363,10 @@ partial def primP (op : String) (as : List Expr) (exp : Option Ty) : PM (String 
   | "nat_le", [a, b] => cmpOp "<=" (some .nat) a b
   | "nat_max", [a, b] => return (s!"{← v a Ty.nat 19}.max({← v b Ty.nat})", 19)
   | "nat_min", [a, b] => return (s!"{← v a Ty.nat 19}.min({← v b Ty.nat})", 19)
-  | "nat_repr", [n] => return (s!"{← pl n}.to_string()", 19)
+  | "nat_repr", [n] | "int_repr", [n] => return (s!"{← pl n}.to_string()", 19)
+  | "string_intercalate", [sep, xs] => do
+    let _ ← useRt "self"
+    return (s!"rt::str_intercalate({← rf sep}, {← rf xs})", 19)
   | "int_add", [a, b] => arith "+" 14 .int a b
   | "int_sub", [a, b] => arith "-" 14 .int a b
   | "int_mul", [a, b] => arith "*" 15 .int a b

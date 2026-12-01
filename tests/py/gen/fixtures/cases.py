@@ -12,7 +12,7 @@ from ..fixtures.finite import assoc_test, at_, fin_add, fin_ops, sum_fin, vec, v
 from ..fixtures.nested_option import run_nested
 from ..fixtures.strs import run_strs
 from ..fixtures.trees import chain_down, chain_sum, even_count, even_of_nat, expr_chain, expr_eval, expr_render, tree_depth, tree_full, tree_labels, tree_map_labels, tree_path, tree_render, tree_size, value_get_, value_render, value_sample, value_sum
-from ..lean import NatCast, ToString, inst_nat_cast_int, inst_to_string_nat, int_repr, leanto_impl_string_ends_with, leanto_impl_string_ends_with_char, leanto_impl_string_is_int, leanto_impl_string_is_nat, leanto_impl_string_starts_with, leanto_impl_string_starts_with_char, leanto_impl_string_to_int_, leanto_impl_string_to_nat_, list_get_last_d, list_to_string, nat_cast, vector_size
+from ..lean import ToString, inst_b_eq_of_decidable_eq, inst_b_eq_option_beq, inst_to_string_nat, leanto_impl_string_is_int, leanto_impl_string_is_nat_go, leanto_impl_string_to_int_, leanto_impl_string_to_nat_, list_get_last_d, list_is_prefix_of, list_to_string
 
 __all__: list[str] = ["Action", "Mode", "Result", "action_", "action_codec", "deep", "differ", "is_close", "join_points", "mode_codec", "result_codec", "run", "same", "show_opt", "trees"]
 
@@ -66,13 +66,12 @@ def join_points(o: int | None, m: Mode, x: int, credit: int) -> tuple[Result, in
     """Lean: `Fixtures.Cases.joinPoints` (Fixtures/Cases.lean:53)."""
     def f(x2: None) -> int:
         return 0
-    x5: NatCast[int] = inst_nat_cast_int()
     y: int
     if o is None:
         y = f(None)
     else:
         val = o
-        y = nat_cast(x5, val)
+        y = val
     y2: int
     y3 = x - y
     match m:
@@ -101,13 +100,13 @@ def join_points(o: int | None, m: Mode, x: int, credit: int) -> tuple[Result, in
                 y6 = f(None)
             else:
                 val2 = o
-                y6 = nat_cast(x5, val2)
+                y6 = val2
         case "b":
             if o is None:
                 return jp2(x - f(None))
             else:
                 val3 = o
-                return jp2(x - nat_cast(x5, val3))
+                return jp2(x - val3)
     return jp2(x - y6 + 1)
 
 
@@ -161,11 +160,11 @@ def trees(w: str, arg: str) -> str:
             y3 = x84
         else:
             y3 = "…"
-        return "sum=" + int_repr(value_sum(v)) + " n=" + y2 + " len=" + str(len(x84)) + " " + ("render=" + y3)
+        return "sum=" + str(value_sum(v)) + " n=" + y2 + " len=" + str(len(x84)) + " " + ("render=" + y3)
     elif w == "expr":
         e = expr_chain(a + 1)
         x107 = expr_render(e)
-        x112 = "eval=" + int_repr(expr_eval((), e)) + " len=" + str(len(x107)) + " render="
+        x112 = "eval=" + str(expr_eval((), e)) + " len=" + str(len(x107)) + " render="
         if a <= 2:
             return x112 + x107
         else:
@@ -239,14 +238,14 @@ def run(which: str, arg: str) -> str:
                         x20 = x8
                         y2: bool
                         if x20:
-                            y2 = leanto_impl_string_starts_with(head, head2)
+                            y2 = list_is_prefix_of(inst_b_eq_of_decidable_eq(lambda a_1, b_1: a_1 == b_1), tuple(head2), tuple(head))
                         else:
-                            y2 = leanto_impl_string_ends_with(head, head2)
+                            y2 = list_is_prefix_of(inst_b_eq_of_decidable_eq(lambda a_2, b_2: a_2 == b_2), tuple(head2)[::-1], tuple(head)[::-1])
                         y3: bool
                         if x20:
-                            y3 = leanto_impl_string_starts_with_char(head, c)
+                            y3 = inst_b_eq_option_beq(inst_b_eq_of_decidable_eq(lambda a_3, b_3: a_3 == b_3), rt.head(tuple(head)), c)
                         else:
-                            y3 = leanto_impl_string_ends_with_char(head, c)
+                            y3 = inst_b_eq_option_beq(inst_b_eq_of_decidable_eq(lambda a_4, b_4: a_4 == b_4), rt.last(tuple(head)), c)
                         y4: str
                         if y2:
                             y4 = "true"
@@ -262,9 +261,9 @@ def run(which: str, arg: str) -> str:
         elif which == "toNat?":
             return show_opt(rt.option_map(f, leanto_impl_string_to_nat_(arg)))
         elif which == "toInt?":
-            return show_opt(rt.option_map(int_repr, leanto_impl_string_to_int_(arg)))
+            return show_opt(rt.option_map(lambda a: str(a), leanto_impl_string_to_int_(arg)))
         elif which == "isNat":
-            if leanto_impl_string_is_nat(arg):
+            if leanto_impl_string_is_nat_go(tuple(arg), False):
                 return "true"
             else:
                 return "false"
@@ -362,7 +361,7 @@ def run(which: str, arg: str) -> str:
                         else:
                             y14 = "false"
                         x119: Mapping[str, int] = {}
-                        return "endsAt=" + int_repr(x99) + " liveAtStart=" + y13 + " liveAtEnd=" + y14 + " total=" + str(total_ms(rt.map_insert(rt.map_insert(x119, "a", x97), "b", 3), rt.list_cons("a", rt.list_cons("b", rt.list_cons("c", rt.list_cons("a", tail4))))))
+                        return "endsAt=" + str(x99) + " liveAtStart=" + y13 + " liveAtEnd=" + y14 + " total=" + str(total_ms(rt.map_insert(rt.map_insert(x119, "a", x97), "b", 3), rt.list_cons("a", rt.list_cons("b", rt.list_cons("c", rt.list_cons("a", tail4))))))
             elif which == "fin":
                 x139 = rt.string_split_on(arg, ",")
                 if len(x139) == 0:
@@ -433,7 +432,7 @@ def run(which: str, arg: str) -> str:
                 fst4 = x206[0]
                 snd4 = x206[1]
                 x216: tuple[int, ...] = vec()
-                return "total=" + str(fst4) + " at=" + str(snd4) + " map=" + list_to_string(x5, vec_map(x216)) + " size=" + str(vector_size(3, x216))
+                return "total=" + str(fst4) + " at=" + str(snd4) + " map=" + list_to_string(x5, vec_map(x216)) + " size=" + str(3)
             elif which == "assoc":
                 x230 = assoc_test(arg)
                 if x230 is None:
@@ -541,7 +540,7 @@ def run(which: str, arg: str) -> str:
                                         y25 = "true"
                                     else:
                                         y25 = "false"
-                                    return "d=" + int_repr(fst5.d) + " total=" + int_repr(fst5.total) + " due=" + str(fst5.due) + " paid=" + y25 + " credit=" + str(snd5)
+                                    return "d=" + str(fst5.d) + " total=" + str(fst5.total) + " due=" + str(fst5.due) + " paid=" + y25 + " credit=" + str(snd5)
                                 else:
                                     return "bad arg"
             else:

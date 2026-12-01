@@ -250,7 +250,7 @@ module Examples
     # Lean: `Examples.Paxos.onPromise` (Examples/Paxos.lean:121)
     def on_promise(n, src, b, acc)
       x5 = n.phase
-      x7 = Lean.bne(inst_b_eq_phase(), x5, Phase::Preparing.new)
+      x7 = !inst_b_eq_phase().beq.(x5, Phase::Preparing.new)
       if x7
         y2 = x7
       else

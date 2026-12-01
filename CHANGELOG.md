@@ -18,6 +18,21 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 
 ## [Unreleased]
 
+### Changed
+
+- Fewer of Lean's library functions in the generated `Lean` module. A
+  library function whose body is a single expression (`Char.isDigit`, `bne`,
+  `Nat.cast`, most of the string slicing helpers) is now
+  written out where it is called, and a few more are primitives in every
+  language: `Int.repr`, `String.intercalate`, `List.getD`, and `Ordering.isLT`
+  and its siblings. `x != y` on numbers and strings is now `x !== y` (or the
+  language's own form) instead of a call through an equality dictionary. In
+  the billing app, the TypeScript and Ruby `Lean` modules shrink from 105 and
+  108 lines to 9 (two interfaces); across the test suite's generated code,
+  the `Lean` module goes from 126 functions to 61 (TypeScript 1131 lines to
+  725, Ruby 1121 to 727, Python 1044 to 660, Rust 1020 to 656, Java 1156 to
+  769, Go 1131 to 710), with a new conformance case covering the helpers.
+
 ## [0.2.0] - 2026-11-30
 
 For Lean v4.36.0. Two changes break host code (see Changed): calling an

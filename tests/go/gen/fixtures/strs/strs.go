@@ -40,12 +40,12 @@ func RunStrs(op string, arg string) string {
 	f2 := func(x6 string) string {
 		return x6
 	}
-	x9 := rt.SplitOn(arg, "|")
-	if len(x9) == 0 {
+	x11 := rt.SplitOn(arg, "|")
+	if len(x11) == 0 {
 		return "bad arg"
 	}
-	head := x9[0]
-	tail := x9[1:]
+	head := x11[0]
+	tail := x11[1:]
 	if len(tail) == 0 {
 		return "bad arg"
 	}
@@ -65,18 +65,18 @@ func RunStrs(op string, arg string) string {
 		b := []rune(head2)
 		c := rt.HeadD(b, ' ')
 		var y rt.Nat
-		x16 := lean.LeantoImplStringToNat(head4)
-		if x16.IsNone() {
+		x18 := lean.LeantoImplStringToNat(head4)
+		if x18.IsNone() {
 			y = rt.NatOf(0)
 		} else {
-			val := x16.Value()
+			val := x18.Value()
 			y = val
 		}
 		if op == "take" {
-			return br(lean.LeantoImplStringTake(head, y))
+			return br(string(rt.Take([]rune(head), y)))
 		}
 		if op == "drop" {
-			return br(lean.LeantoImplStringDrop(head, y))
+			return br(string(rt.Drop([]rune(head), y)))
 		}
 		if op == "takeEnd" {
 			return br(lean.LeantoImplStringTakeEnd(head, y))
@@ -85,48 +85,66 @@ func RunStrs(op string, arg string) string {
 			return br(lean.LeantoImplStringDropEnd(head, y))
 		}
 		if op == "takeWhile" {
-			return kinds(br(lean.LeantoImplStringTakeWhileS(head, head2)), br(lean.LeantoImplStringTakeWhileC(head, c)), br(lean.LeantoImplStringTakeWhileP(head, func(c2 rune) bool {
-				return lean.CharIsDigit(c2)
-			})))
+			return kinds(br(lean.LeantoImplStringTakeWhileS(head, head2)), br(string(lean.ListTakeWhileTR(func(x_1 rune) bool {
+				return x_1 == c
+			}, []rune(head)))), br(string(lean.ListTakeWhileTR(func(c2 rune) bool {
+				return '0' <= c2 && c2 <= '9'
+			}, []rune(head)))))
 		}
 		if op == "dropWhile" {
-			return kinds(br(lean.LeantoImplStringDropWhileS(head, head2)), br(lean.LeantoImplStringDropWhileC(head, c)), br(lean.LeantoImplStringDropWhileP(head, func(c3 rune) bool {
-				return lean.CharIsDigit(c3)
-			})))
+			return kinds(br(string(lean.LeantoImplDropRepeats([]rune(head), []rune(head2)))), br(string(lean.ListDropWhile(func(x_2 rune) bool {
+				return x_2 == c
+			}, []rune(head)))), br(string(lean.ListDropWhile(func(c3 rune) bool {
+				return '0' <= c3 && c3 <= '9'
+			}, []rune(head)))))
 		}
 		if op == "takeEndWhile" {
-			return kinds(br(lean.LeantoImplStringTakeEndWhileS(head, head2)), br(lean.LeantoImplStringTakeEndWhileC(head, c)), br(lean.LeantoImplStringTakeEndWhileP(head, func(c4 rune) bool {
-				return lean.CharIsDigit(c4)
-			})))
+			return kinds(br(lean.LeantoImplStringTakeEndWhileS(head, head2)), br(string(rt.Reverse(lean.ListTakeWhileTR(func(x_3 rune) bool {
+				return x_3 == c
+			}, rt.Reverse([]rune(head)))))), br(string(rt.Reverse(lean.ListTakeWhileTR(func(c4 rune) bool {
+				return '0' <= c4 && c4 <= '9'
+			}, rt.Reverse([]rune(head)))))))
 		}
 		if op == "dropEndWhile" {
-			return kinds(br(lean.LeantoImplStringDropEndWhileS(head, head2)), br(lean.LeantoImplStringDropEndWhileC(head, c)), br(lean.LeantoImplStringDropEndWhileP(head, func(c5 rune) bool {
-				return lean.CharIsDigit(c5)
-			})))
+			return kinds(br(string(rt.Reverse(lean.LeantoImplDropRepeats(rt.Reverse([]rune(head)), rt.Reverse([]rune(head2)))))), br(string(rt.Reverse(lean.ListDropWhile(func(x_4 rune) bool {
+				return x_4 == c
+			}, rt.Reverse([]rune(head)))))), br(string(rt.Reverse(lean.ListDropWhile(func(c5 rune) bool {
+				return '0' <= c5 && c5 <= '9'
+			}, rt.Reverse([]rune(head)))))))
 		}
 		if op == "dropPrefix?" {
-			return kinds(brOpt(rt.OptionMap(lean.LeantoImplStringDropPrefixS(head, head2), f2)), brOpt(rt.OptionMap(lean.LeantoImplStringDropPrefixC(head, c), f2)), brOpt(rt.OptionMap(lean.LeantoImplStringDropPrefixP(head, func(c6 rune) bool {
-				return lean.CharIsDigit(c6)
+			return kinds(brOpt(rt.OptionMap(lean.LeantoImplStringDropPrefixS(head, head2), f2)), brOpt(rt.OptionMap(lean.LeantoImplStringDropPrefixP(head, func(x_5 rune) bool {
+				return x_5 == c
+			}), f2)), brOpt(rt.OptionMap(lean.LeantoImplStringDropPrefixP(head, func(c6 rune) bool {
+				return '0' <= c6 && c6 <= '9'
 			}), f2)))
 		}
 		if op == "dropSuffix?" {
-			return kinds(brOpt(rt.OptionMap(lean.LeantoImplStringDropSuffixS(head, head2), f)), brOpt(rt.OptionMap(lean.LeantoImplStringDropSuffixC(head, c), f)), brOpt(rt.OptionMap(lean.LeantoImplStringDropSuffixP(head, func(c7 rune) bool {
-				return lean.CharIsDigit(c7)
+			return kinds(brOpt(rt.OptionMap(lean.LeantoImplStringDropSuffixS(head, head2), f)), brOpt(rt.OptionMap(lean.LeantoImplStringDropSuffixP(head, func(x_6 rune) bool {
+				return x_6 == c
+			}), f)), brOpt(rt.OptionMap(lean.LeantoImplStringDropSuffixP(head, func(c7 rune) bool {
+				return '0' <= c7 && c7 <= '9'
 			}), f)))
 		}
 		if op == "dropPrefix" {
-			return kinds(br(lean.LeantoImplStringDropPrefixS2(head, head2)), br(lean.LeantoImplStringDropPrefixC2(head, c)), br(lean.LeantoImplStringDropPrefixP2(head, func(c8 rune) bool {
-				return lean.CharIsDigit(c8)
+			return kinds(br(lean.LeantoImplStringDropPrefixS2(head, head2)), br(lean.LeantoImplStringDropPrefixP2(head, func(x_7 rune) bool {
+				return x_7 == c
+			})), br(lean.LeantoImplStringDropPrefixP2(head, func(c8 rune) bool {
+				return '0' <= c8 && c8 <= '9'
 			})))
 		}
 		if op == "dropSuffix" {
-			return kinds(br(lean.LeantoImplStringDropSuffixS2(head, head2)), br(lean.LeantoImplStringDropSuffixC2(head, c)), br(lean.LeantoImplStringDropSuffixP2(head, func(c9 rune) bool {
-				return lean.CharIsDigit(c9)
+			return kinds(br(lean.LeantoImplStringDropSuffixS2(head, head2)), br(lean.LeantoImplStringDropSuffixP2(head, func(x_8 rune) bool {
+				return x_8 == c
+			})), br(lean.LeantoImplStringDropSuffixP2(head, func(c9 rune) bool {
+				return '0' <= c9 && c9 <= '9'
 			})))
 		}
 		var y2 string
 		if op == "startsWith" {
-			if lean.LeantoImplStringStartsWith(head, head2) {
+			if lean.ListIsPrefixOf(lean.InstBEqOfDecidableEq(func(a_1 rune, b_1 rune) bool {
+				return a_1 == b_1
+			}), []rune(head2), []rune(head)) {
 				y2 = "true"
 			} else {
 				y2 = "false"
@@ -134,13 +152,17 @@ func RunStrs(op string, arg string) string {
 		} else {
 			var y3 string
 			if op == "endsWith" {
-				if lean.LeantoImplStringEndsWith(head, head2) {
+				if lean.ListIsPrefixOf(lean.InstBEqOfDecidableEq(func(a_2 rune, b_2 rune) bool {
+					return a_2 == b_2
+				}), rt.Reverse([]rune(head2)), rt.Reverse([]rune(head))) {
 					y3 = "true"
 				} else {
 					y3 = "false"
 				}
 			} else if op == "isPrefixOf" {
-				if lean.LeantoImplStringStartsWith(head, head2) {
+				if lean.ListIsPrefixOf(lean.InstBEqOfDecidableEq(func(a_3 rune, b_3 rune) bool {
+					return a_3 == b_3
+				}), []rune(head2), []rune(head)) {
 					return "true"
 				}
 				return "false"
@@ -163,19 +185,27 @@ func RunStrs(op string, arg string) string {
 					} else {
 						var y6 string
 						if op == "all" {
-							if lean.LeantoImplStringAllS(head, head2) {
+							if len(lean.LeantoImplDropRepeats([]rune(head), []rune(head2))) == 0 {
 								y6 = "true"
 							} else {
 								y6 = "false"
 							}
 						} else if op == "replace" {
-							return kinds(rt.StrReplace(head, head2, head3), lean.LeantoImplStringReplaceC(head, c, head3), lean.LeantoImplStringReplaceP(head, func(c10 rune) bool {
-								return lean.CharIsDigit(c10)
+							return kinds(rt.StrReplace(head, head2, head3), lean.LeantoImplStringReplaceP(head, func(x_9 rune) bool {
+								return x_9 == c
+							}, head3), lean.LeantoImplStringReplaceP(head, func(c10 rune) bool {
+								return '0' <= c10 && c10 <= '9'
 							}, head3))
 						} else if op == "trim" {
-							return br(lean.LeantoImplStringTrimASCII(head)) + " start=" + br(lean.LeantoImplStringTrimASCIIStart(head)) + " end=" + br(lean.LeantoImplStringTrimASCIIEnd(head))
+							return br(lean.LeantoImplStringTrimASCIIEnd(string(lean.ListDropWhile(func(c_1 rune) bool {
+								return lean.CharIsWhitespace(c_1)
+							}, []rune(head))))) + " start=" + br(string(lean.ListDropWhile(func(c_2 rune) bool {
+								return lean.CharIsWhitespace(c_2)
+							}, []rune(head)))) + " end=" + br(string(rt.Reverse(lean.ListDropWhile(func(c_3 rune) bool {
+								return lean.CharIsWhitespace(c_3)
+							}, rt.Reverse([]rune(head))))))
 						} else if op == "slices" {
-							sl := lean.LeantoImplStringDropEnd(lean.LeantoImplStringDrop(head, rt.NatOf(1)), rt.NatOf(1))
+							sl := lean.LeantoImplStringDropEnd(string(rt.Drop([]rune(head), rt.NatOf(1))), rt.NatOf(1))
 							var y7 string
 							if rt.StrContains(sl, head2) {
 								y7 = "true"
@@ -183,7 +213,9 @@ func RunStrs(op string, arg string) string {
 								y7 = "false"
 							}
 							var y8 string
-							if lean.LeantoImplStringStartsWithChar(sl, c) {
+							if lean.InstBEqOptionBeq(lean.InstBEqOfDecidableEq(func(a_4 rune, b_4 rune) bool {
+								return a_4 == b_4
+							}), rt.Head([]rune(sl)), rt.Some(c)) {
 								y8 = "true"
 							} else {
 								y8 = "false"
@@ -194,96 +226,172 @@ func RunStrs(op string, arg string) string {
 							} else {
 								y9 = "false"
 							}
-							x245 := br(lean.LeantoImplStringTake(sl, y)) + " " + br(lean.LeantoImplStringDropWhileC(sl, c)) + " " + br(lean.LeantoImplStringTrimASCII(sl)) + " " + y7 + " " + y8 + " " + y9 + " "
+							x247 := br(string(rt.Take([]rune(sl), y))) + " " + br(string(lean.ListDropWhile(func(x_10 rune) bool {
+								return x_10 == c
+							}, []rune(sl)))) + " " + br(lean.LeantoImplStringTrimASCIIEnd(string(lean.ListDropWhile(func(c_4 rune) bool {
+								return lean.CharIsWhitespace(c_4)
+							}, []rune(sl))))) + " " + y7 + " " + y8 + " " + y9 + " "
 							if sl == head2 {
-								return x245 + "true"
+								return x247 + "true"
 							}
-							return x245 + "false"
+							return x247 + "false"
 						} else if op == "lists" {
 							a := []rune(head)
-							x257 := lean.InstBEqOfDecidableEq(func(a2 rune, b2 rune) bool {
+							x259 := lean.InstBEqOfDecidableEq(func(a2 rune, b2 rune) bool {
 								return a2 == b2
 							})
 							var y10 string
-							if lean.ListIsPrefixOf(x257, b, a) {
+							if lean.ListIsPrefixOf(x259, b, a) {
 								y10 = "true"
 							} else {
 								y10 = "false"
 							}
 							var y11 string
-							if lean.ListIsSuffixOf(x257, b, a) {
+							if lean.ListIsPrefixOf(x259, rt.Reverse(b), rt.Reverse(a)) {
 								y11 = "true"
 							} else {
 								y11 = "false"
 							}
-							return y10 + " " + y11 + " " + shw(lean.ListIsPrefixOf2(x257, b, a)) + " " + shw(lean.ListIsSuffixOf2(x257, b, a))
+							return y10 + " " + y11 + " " + shw(lean.ListIsPrefixOf2(x259, b, a)) + " " + shw(lean.ListIsSuffixOf(x259, b, a))
 						} else {
+							x279 := op == "helpers"
+							f3 := func(b3 bool) rune {
+								if b3 == x279 {
+									return '1'
+								}
+								return '0'
+							}
+							if x279 {
+								cs := []rune(head)
+								flags := rt.Map(cs, func(c11 rune) string {
+									return string(rt.Map([]bool{lean.CharIsWhitespace(c11), 'A' <= c11 && c11 <= 'Z', 'a' <= c11 && c11 <= 'z', 'A' <= c11 && c11 <= 'Z' || 'a' <= c11 && c11 <= 'z', 'A' <= c11 && c11 <= 'Z' || 'a' <= c11 && c11 <= 'z' || '0' <= c11 && c11 <= '9', '0' <= c11 && c11 <= '9'}, f3)) + string([]rune{lean.CharToUpper(c11), lean.CharToLower(c11)})
+								})
+								o2 := lean.LeantoImplStringCompare(head, head2)
+								i := y.ToInt().Sub(rt.IntOf(3))
+								var y12 string
+								if o2 == lean.OrderingLt {
+									y12 = "true"
+								} else {
+									y12 = "false"
+								}
+								var y13 string
+								if o2 != lean.OrderingGt {
+									y13 = "true"
+								} else {
+									y13 = "false"
+								}
+								var y14 string
+								if o2 == lean.OrderingEq {
+									y14 = "true"
+								} else {
+									y14 = "false"
+								}
+								var y15 string
+								if o2 == lean.OrderingGt {
+									y15 = "true"
+								} else {
+									y15 = "false"
+								}
+								var y16 string
+								if o2 != lean.OrderingLt {
+									y16 = "true"
+								} else {
+									y16 = "false"
+								}
+								var y17 string
+								if o2 != lean.OrderingEq {
+									y17 = "true"
+								} else {
+									y17 = "false"
+								}
+								var y18 string
+								if head != head2 {
+									y18 = "true"
+								} else {
+									y18 = "false"
+								}
+								x360 := rt.Intercalate(head3, flags) + " " + i.String() + " " + i.String() + " " + ("" + string(rt.GetD(cs, y, '?'))) + " " + y12 + " " + y13 + " " + y14 + " " + y15 + " " + y16 + " " + y17 + " " + y18 + " "
+								if y != rt.NatOf(3) {
+									return x360 + "true"
+								}
+								return x360 + "false"
+							}
 							return "bad op"
 						}
-						var y12 string
-						if lean.LeantoImplStringAllC(head, c) {
-							y12 = "true"
-						} else {
-							y12 = "false"
-						}
-						if lean.LeantoImplStringAllP(head, func(c11 rune) bool {
-							return lean.CharIsDigit(c11)
+						var y19 string
+						if rt.All([]rune(head), func(x_11 rune) bool {
+							return x_11 == c
 						}) {
-							return kinds(y6, y12, "true")
+							y19 = "true"
+						} else {
+							y19 = "false"
 						}
-						return kinds(y6, y12, "false")
+						if rt.All([]rune(head), func(c12 rune) bool {
+							return '0' <= c12 && c12 <= '9'
+						}) {
+							return kinds(y6, y19, "true")
+						}
+						return kinds(y6, y19, "false")
 					}
-					var y13 string
-					if lean.LeantoImplStringContainsC(head, c) {
-						y13 = "true"
-					} else {
-						y13 = "false"
-					}
-					if lean.LeantoImplStringContainsP(head, func(c12 rune) bool {
-						return lean.CharIsDigit(c12)
+					var y20 string
+					if rt.Any([]rune(head), func(x_12 rune) bool {
+						return x_12 == c
 					}) {
-						return kinds(y5, y13, "true")
+						y20 = "true"
+					} else {
+						y20 = "false"
 					}
-					return kinds(y5, y13, "false")
+					if rt.Any([]rune(head), func(c13 rune) bool {
+						return '0' <= c13 && c13 <= '9'
+					}) {
+						return kinds(y5, y20, "true")
+					}
+					return kinds(y5, y20, "false")
 				}
-				var y14 string
-				if lean.LeantoImplStringContainsC(head, c) {
-					y14 = "true"
-				} else {
-					y14 = "false"
-				}
-				if lean.LeantoImplStringContainsP(head, func(c13 rune) bool {
-					return lean.CharIsDigit(c13)
+				var y21 string
+				if rt.Any([]rune(head), func(x_13 rune) bool {
+					return x_13 == c
 				}) {
-					return kinds(y4, y14, "true")
+					y21 = "true"
+				} else {
+					y21 = "false"
 				}
-				return kinds(y4, y14, "false")
+				if rt.Any([]rune(head), func(c14 rune) bool {
+					return '0' <= c14 && c14 <= '9'
+				}) {
+					return kinds(y4, y21, "true")
+				}
+				return kinds(y4, y21, "false")
 			}
-			var y15 string
-			if lean.LeantoImplStringEndsWithChar(head, c) {
-				y15 = "true"
+			var y22 string
+			if lean.InstBEqOptionBeq(lean.InstBEqOfDecidableEq(func(a_5 rune, b_5 rune) bool {
+				return a_5 == b_5
+			}), rt.Last([]rune(head)), rt.Some(c)) {
+				y22 = "true"
 			} else {
-				y15 = "false"
+				y22 = "false"
 			}
-			if lean.LeantoImplStringEndsWithP(head, func(c14 rune) bool {
-				return lean.CharIsDigit(c14)
-			}) {
-				return kinds(y3, y15, "true")
+			if lean.LeantoImplStringDropSuffixP(head, func(c15 rune) bool {
+				return '0' <= c15 && c15 <= '9'
+			}).IsSome() {
+				return kinds(y3, y22, "true")
 			}
-			return kinds(y3, y15, "false")
+			return kinds(y3, y22, "false")
 		}
-		var y16 string
-		if lean.LeantoImplStringStartsWithChar(head, c) {
-			y16 = "true"
+		var y23 string
+		if lean.InstBEqOptionBeq(lean.InstBEqOfDecidableEq(func(a_6 rune, b_6 rune) bool {
+			return a_6 == b_6
+		}), rt.Head([]rune(head)), rt.Some(c)) {
+			y23 = "true"
 		} else {
-			y16 = "false"
+			y23 = "false"
 		}
-		if lean.LeantoImplStringStartsWithP(head, func(c15 rune) bool {
-			return lean.CharIsDigit(c15)
-		}) {
-			return kinds(y2, y16, "true")
+		if lean.LeantoImplStringDropPrefixP(head, func(c16 rune) bool {
+			return '0' <= c16 && c16 <= '9'
+		}).IsSome() {
+			return kinds(y2, y23, "true")
 		}
-		return kinds(y2, y16, "false")
+		return kinds(y2, y23, "false")
 	}
 	return "bad arg"
 }

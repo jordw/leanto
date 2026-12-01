@@ -419,7 +419,7 @@ public final class Semantics {
 
   /** Lean: `Fixtures.Semantics.charClass` (Fixtures/Semantics.lean:122) */
   public static Pair<Boolean, Pair<Boolean, Pair<Boolean, Pair<Boolean, Pair<Boolean, Boolean>>>>> charClass(int c) {
-    return new Pair<>(Lean.Char_isDigit(c), new Pair<>(Lean.Char_isAlpha(c), new Pair<>(Lean.Char_isUpper(c), new Pair<>(Lean.Char_isLower(c), new Pair<>(Lean.Char_isWhitespace(c), Lean.Char_isAlphanum(c))))));
+    return new Pair<>('0' <= c && c <= '9', new Pair<>('A' <= c && c <= 'Z' || 'a' <= c && c <= 'z', new Pair<>('A' <= c && c <= 'Z', new Pair<>('a' <= c && c <= 'z', new Pair<>(Lean.Char_isWhitespace(c), 'A' <= c && c <= 'Z' || 'a' <= c && c <= 'z' || '0' <= c && c <= '9')))));
   }
 
   /** Lean: `Fixtures.Semantics.charCase` (Fixtures/Semantics.lean:125) */
@@ -446,7 +446,7 @@ public final class Semantics {
   public static Pair<Boolean, Pair<Boolean, List<Integer>>> charsOps(String s, int c) {
     List<Integer> cs = Rt.stringToList(s);
     Lean.BEq<Integer> x2 = Lean.instBEqOfDecidableEq((Integer a, Integer b) -> (int) a == (int) b);
-    return new Pair<>(cs.contains(c), new Pair<>(Lean.List_beq(x2, cs, cs.reversed()), Rt.filter(cs, (Integer x3) -> Lean.bne(x2, x3, c))));
+    return new Pair<>(cs.contains(c), new Pair<>(Lean.List_beq(x2, cs, cs.reversed()), Rt.filter(cs, (Integer x3) -> !x2.beq().apply(x3, c))));
   }
 
   /** Lean: `Fixtures.Semantics.bangs` (Fixtures/Semantics.lean:144) */
@@ -468,7 +468,7 @@ public final class Semantics {
   /** Lean: `Fixtures.Semantics.panicStr` (Fixtures/Semantics.lean:150) */
   public static String panicStr(BigInteger n) {
     if (n.equals(BigInteger.ZERO)) {
-      return Lean.panicWithPosWithDecl(Lean.String_instInhabited(), "Fixtures.Semantics", "Fixtures.Semantics.panicStr", BigInteger.valueOf(150), BigInteger.valueOf(59), "zero");
+      return Rt.panic("PANIC at " + "Fixtures.Semantics.panicStr" + " " + "Fixtures.Semantics" + ":" + BigInteger.valueOf(150).toString() + ":" + BigInteger.valueOf(59).toString() + ": " + "zero", Lean.String_instInhabited().default_());
     } else {
       return n.toString();
     }
@@ -478,7 +478,7 @@ public final class Semantics {
   public static List<BigInteger> panicTail(List<BigInteger> x) {
     Lean.Inhabited<List<BigInteger>> x2 = Lean.instInhabitedList();
     if (x.isEmpty()) {
-      return Lean.panicWithPosWithDecl(x2, "Fixtures.Semantics", "Fixtures.Semantics.panicTail", BigInteger.valueOf(153), BigInteger.TEN, "empty");
+      return Rt.panic("PANIC at " + "Fixtures.Semantics.panicTail" + " " + "Fixtures.Semantics" + ":" + BigInteger.valueOf(153).toString() + ":" + BigInteger.TEN.toString() + ": " + "empty", x2.default_());
     } else {
       List<BigInteger> tail = x.subList(1, x.size());
       return tail;
@@ -489,7 +489,7 @@ public final class Semantics {
   public static int panicChar(String s) {
     List<Integer> x2 = Rt.stringToList(s);
     if (x2.isEmpty()) {
-      return Lean.panic(Lean.Char_instInhabited(), "no first character");
+      return Rt.panic("no first character", Lean.Char_instInhabited().default_());
     } else {
       int head = x2.getFirst();
       return head;
@@ -605,9 +605,8 @@ public final class Semantics {
 
   /** Lean: `Fixtures.Semantics.idxOps` (Fixtures/Semantics.lean:265) */
   public static Pair<List<BigInteger>, Pair<List<Pair<BigInteger, BigInteger>>, Pair<List<Pair<BigInteger, BigInteger>>, List<BigInteger>>>> idxOps(List<BigInteger> a) {
-    Lean.NatCast<BigInteger> x3 = Lean.instNatCastInt();
     List<BigInteger> x8 = a;
-    return new Pair<>(Rt.mapIdx(a, (BigInteger i2, BigInteger x4) -> x4.multiply(Lean.Nat_cast(x3, i2))), new Pair<>(Rt.zipIdx(x8, BigInteger.ZERO), new Pair<>(Rt.zipIdx(a, BigInteger.valueOf(5)), Rt.mapIdx(x8, (BigInteger i, BigInteger x) -> i.multiply(i)))));
+    return new Pair<>(Rt.mapIdx(a, (BigInteger i2, BigInteger x4) -> x4.multiply(i2)), new Pair<>(Rt.zipIdx(x8, BigInteger.ZERO), new Pair<>(Rt.zipIdx(a, BigInteger.valueOf(5)), Rt.mapIdx(x8, (BigInteger i, BigInteger x) -> i.multiply(i)))));
   }
 
   /** Lean: `Fixtures.Semantics.pick` (Fixtures/Semantics.lean:273) */

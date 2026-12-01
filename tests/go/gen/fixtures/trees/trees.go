@@ -561,7 +561,7 @@ func TreeRender(x Tree) string {
 		if len(children) == 0 {
 			return label
 		}
-		return label + "(" + lean.StringIntercalate(",", rt.Map(children, func(x2 Tree) string {
+		return label + "(" + rt.Intercalate(",", rt.Map(children, func(x2 Tree) string {
 			return TreeRender(x2)
 		})) + ")"
 	default:
@@ -618,18 +618,18 @@ func ValueRender(x Value) string {
 		return "false"
 	case ValueNum:
 		n := x.N
-		return lean.IntRepr(n)
+		return n.String()
 	case ValueStr:
 		s := x.S
 		return "\"" + s + "\""
 	case ValueArr:
 		xs := x.Xs
-		return "[" + lean.StringIntercalate(",", rt.Map(xs, func(x2 Value) string {
+		return "[" + rt.Intercalate(",", rt.Map(xs, func(x2 Value) string {
 			return ValueRender(x2)
 		})) + "]"
 	case ValueObj:
 		kvs := x.Kvs
-		return "{" + lean.StringIntercalate(",", ValueRenderPairs(kvs)) + "}"
+		return "{" + rt.Intercalate(",", ValueRenderPairs(kvs)) + "}"
 	default:
 		panic(rt.ErrUnreachable)
 	}
@@ -729,7 +729,7 @@ func ValueSample(x rt.Nat) Value {
 				nStack = rt.StackPop(nStack)
 				r2 := result
 				x282 := r2
-				result = ValueObj{Kvs: []rt.Pair[string, Value]{rt.PairOf("n", Value(ValueNum{N: lean.NatCast2(lean.InstNatCastInt(), n2)})), rt.PairOf("inner", x282), rt.PairOf("list", Value(ValueArr{Xs: rt.Push(rt.Push([]Value{}, x282), Value(ValueNum{N: rt.IntOf(10)}))}))}}
+				result = ValueObj{Kvs: []rt.Pair[string, Value]{rt.PairOf("n", Value(ValueNum{N: n2.ToInt()})), rt.PairOf("inner", x282), rt.PairOf("list", Value(ValueArr{Xs: rt.Push(rt.Push([]Value{}, x282), Value(ValueNum{N: rt.IntOf(10)}))}))}}
 			}
 		}
 		n := x.Sub(rt.NatOf(1))
@@ -831,7 +831,7 @@ func ExprRender(x Expr) string {
 	switch x := x.(type) {
 	case ExprLit:
 		n := x.N
-		return lean.IntRepr(n)
+		return n.String()
 	case ExprVar:
 		x3 := x.X
 		return x3

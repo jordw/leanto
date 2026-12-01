@@ -6,7 +6,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from .. import leanto_rt as rt
-from ..lean import inst_nat_cast_int, int_repr, list_flat_map_tr, nat_cast, string_intercalate
+from ..lean import list_flat_map_tr
 
 __all__: list[str] = ["Add", "Arr", "Assign", "Block", "Bool", "Chain", "Even", "EvenSucc", "Expr", "IfPos", "Link", "Lit", "Mul", "Node", "Null", "Num", "Obj", "Odd", "OddSucc", "Skip", "Stmt", "Str", "Tree", "Value", "Var", "Zero", "chain_codec", "chain_down", "chain_sum", "even_codec", "even_count", "even_of_nat", "expr_chain", "expr_codec", "expr_eval", "expr_render", "odd_codec", "odd_count", "odd_of_nat", "stmt_codec", "stmt_exec", "stmt_exec_list", "stmt_render", "stmt_render_list", "tree_codec", "tree_depth", "tree_full", "tree_labels", "tree_map_labels", "tree_path", "tree_render", "tree_size", "tree_size_list", "value_codec", "value_get_", "value_render", "value_render_pairs", "value_sample", "value_sum", "value_sum_pairs"]
 
@@ -214,7 +214,7 @@ def tree_render(x: Tree) -> str:
             if len(children) == 0:
                 return label
             else:
-                return label + "(" + string_intercalate(",", tuple(tree_render(x2) for x2 in children)) + ")"
+                return label + "(" + ",".join(tuple(tree_render(x2) for x2 in children)) + ")"
 
 
 def tree_full(width: int, x: int, x2: str) -> Tree:
@@ -262,13 +262,13 @@ def value_render(x: Value) -> str:
             else:
                 return "false"
         case Num(n=n):
-            return int_repr(n)
+            return str(n)
         case Str(s=s):
             return "\"" + s + "\""
         case Arr(xs=xs):
-            return "[" + string_intercalate(",", tuple(value_render(x2) for x2 in xs)) + "]"
+            return "[" + ",".join(tuple(value_render(x2) for x2 in xs)) + "]"
         case Obj(kvs=kvs):
-            return "{" + string_intercalate(",", value_render_pairs(kvs)) + "}"
+            return "{" + ",".join(value_render_pairs(kvs)) + "}"
 
 
 def value_render_pairs(x: tuple[tuple[str, Value], ...]) -> tuple[str, ...]:
@@ -361,7 +361,7 @@ def value_sample(x: int) -> Value:
                     n_stack = rt.stack_pop(n_stack)
                     r2 = result
                     x282 = r2
-                    result = Obj(kvs=rt.list_cons(("n", Num(n=nat_cast(inst_nat_cast_int(), n2))), rt.list_cons(("inner", x282), rt.list_cons(("list", Arr(xs=rt.array_push(rt.array_push((), x282), Num(n=10)))), ()))))
+                    result = Obj(kvs=rt.list_cons(("n", Num(n=n2)), rt.list_cons(("inner", x282), rt.list_cons(("list", Arr(xs=rt.array_push(rt.array_push((), x282), Num(n=10)))), ()))))
                     continue
         else:
             n = rt.nat_sub(x, 1)
@@ -432,7 +432,7 @@ def expr_render(x: Expr) -> str:
     """Lean: `Fixtures.Trees.Expr.render` (Fixtures/Trees.lean:161)."""
     match x:
         case Lit(n=n):
-            return int_repr(n)
+            return str(n)
         case Var(x=x3):
             return x3
         case Add(a=a, b=b):

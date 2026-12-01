@@ -99,9 +99,10 @@ lake exe leanto gen Billing --to ts --out ../app/javascript/logic
 | `go` | a Go module (`go.mod`, one package per module, runtime package `rt`); `--module <path>` sets its path (default `leanto.gen`) |
 | `rs` | a Cargo crate (`Cargo.toml`, `src/lib.rs`, `src/rt.rs`) |
 
-Each run writes the code reachable from its root module, which can include
-translated standard-library code (`init/…`) and leanto helpers (`leanto/…`),
-plus the runtime. Use one root module (one that imports the others) per
+Each run writes the code reachable from its root module, plus the runtime.
+That can include one `Lean` module, with the functions from Lean's library
+and leanto's helpers that the code uses and that are more than one expression
+(smaller ones are written out where they are used). Use one root module (one that imports the others) per
 output directory.
 
 **6. Commit the generated code**, runtime included. The runtime is a small

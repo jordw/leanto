@@ -22,11 +22,6 @@ class BEq[A]:
 
 
 @dataclass(frozen=True, slots=True)
-class NatCast[R]:
-    nat_cast: Callable[[int], R]
-
-
-@dataclass(frozen=True, slots=True)
 class ToString[A]:
     to_string: Callable[[A], str]
 
@@ -41,19 +36,9 @@ class Std_Legacy_Range:
     step: int
 
 
-def _inst_inhabited_bool_default() -> bool:
-    """Lean: `instInhabitedBool.default`."""
-    return False
-
-
 def inst_inhabited_bool() -> Inhabited[bool]:
     """Lean: `instInhabitedBool` (Init/Prelude.lean:904)."""
-    return Inhabited(default=_inst_inhabited_bool_default())
-
-
-def _dec_eq[A](inst: Callable[[A, A], bool], a2: A, b: A) -> bool:
-    """Lean: `decEq` (Init/Prelude.lean:1209)."""
-    return inst(a2, b)
+    return Inhabited(default=False)
 
 
 def inst_b_eq_of_decidable_eq[A](inst: Callable[[A, A], bool]) -> BEq[A]:
@@ -64,11 +49,6 @@ def inst_b_eq_of_decidable_eq[A](inst: Callable[[A, A], bool]) -> BEq[A]:
 def inst_inhabited_nat() -> Inhabited[int]:
     """Lean: `instInhabitedNat` (Init/Prelude.lean:1373)."""
     return Inhabited(default=0)
-
-
-def fin_dec_lt(n: int, a: int, b: int) -> bool:
-    """Lean: `Fin.decLt` (Init/Prelude.lean:2493)."""
-    return a < b
 
 
 def inst_inhabited_list[A]() -> Inhabited[tuple[A, ...]]:  # pyright: ignore[reportInvalidTypeVarUse]
@@ -100,11 +80,6 @@ def list_beq[A](inst: BEq[A], x: tuple[A, ...], x2: tuple[A, ...]) -> bool:
                     return x7
 
 
-def _list_has_dec_eq[A](d: Callable[[A, A], bool], a2: tuple[A, ...], b: tuple[A, ...]) -> bool:
-    """Lean: `List.hasDecEq` (Init/Prelude.lean:3139)."""
-    return list_beq(inst_b_eq_of_decidable_eq(d), a2, b)
-
-
 def inst_decidable_eq_list[A](inst: Callable[[A, A], bool], xs: tuple[A, ...], ys: tuple[A, ...]) -> bool:
     """Lean: `instDecidableEqList` (Init/Prelude.lean:3155)."""
     if len(xs) == 0:
@@ -120,15 +95,10 @@ def inst_decidable_eq_list[A](inst: Callable[[A, A], bool], xs: tuple[A, ...], y
         else:
             head3 = ys[0]
             tail3 = ys[1:]
-            if _dec_eq(inst, head2, head3):
-                return _list_has_dec_eq(inst, tail2, tail3)
+            if inst(head2, head3):
+                return list_beq(inst_b_eq_of_decidable_eq(inst), tail2, tail3)
             else:
                 return False
-
-
-def panic[A](inst: Inhabited[A], msg: str) -> A:
-    """Lean: `panic` (Init/Prelude.lean:3859)."""
-    return rt.panic(msg, inst.default)
 
 
 def inst_b_eq_option_beq[A](inst: BEq[A], x: A | None, x2: A | None) -> bool:
@@ -147,11 +117,6 @@ def inst_b_eq_option_beq[A](inst: BEq[A], x: A | None, x2: A | None) -> bool:
             return inst.beq(val2, val3)
 
 
-def bne[A](inst: BEq[A], a2: A, b: A) -> bool:
-    """Lean: `bne` (Init/Core.lean:763)."""
-    return not inst.beq(a2, b)
-
-
 def option_bind[A, B](x: A | None, x2: Callable[[A], B | None]) -> B | None:
     """Lean: `Option.bind` (Init/Data/Option/Basic.lean:100)."""
     if x is None:
@@ -159,16 +124,6 @@ def option_bind[A, B](x: A | None, x2: Callable[[A], B | None]) -> B | None:
     else:
         val = x
         return x2(val)
-
-
-def nat_cast[R](inst: NatCast[R], a: int) -> R:
-    """Lean: `Nat.cast` (Init/Data/Cast.lean:69)."""
-    return inst.nat_cast(a)
-
-
-def inst_nat_cast_int() -> NatCast[int]:
-    """Lean: `instNatCastInt` (Init/Data/Int/Basic.lean:63)."""
-    return NatCast(nat_cast=lambda n: n)
 
 
 def int_inst_inhabited() -> Inhabited[int]:
@@ -255,22 +210,12 @@ def list_is_prefix_of_[A](inst: BEq[A], x: tuple[A, ...], x2: tuple[A, ...]) -> 
                     return None
 
 
-def list_is_suffix_of[A](inst: BEq[A], l_: tuple[A, ...], l_2: tuple[A, ...]) -> bool:
-    """Lean: `List.isSuffixOf` (Init/Data/List/Basic.lean:1184)."""
-    return list_is_prefix_of(inst, l_[::-1], l_2[::-1])
-
-
 def list_is_suffix_of_[A](inst: BEq[A], l_: tuple[A, ...], l_2: tuple[A, ...]) -> tuple[A, ...] | None:
     """Lean: `List.isSuffixOf?` (Init/Data/List/Basic.lean:1201)."""
     return rt.option_map(lambda as2: as2[::-1], list_is_prefix_of_(inst, l_[::-1], l_2[::-1]))
 
 
-def list_find_idx_[A](p: Callable[[A], bool], l: tuple[A, ...]) -> int | None:
-    """Lean: `List.findIdx?` (Init/Data/List/Basic.lean:1717)."""
-    return _list_find_idx__go(p, l, 0)
-
-
-def _list_find_idx__go[A](p: Callable[[A], bool], a2: tuple[A, ...], a3: int) -> int | None:
+def list_find_idx__go[A](p: Callable[[A], bool], a2: tuple[A, ...], a3: int) -> int | None:
     """Lean: `List.findIdx?.go` (Init/Data/List/Basic.lean:1730)."""
     i: int = 0
     while True:
@@ -306,11 +251,6 @@ def fin_sub(n: int, x: int, x2: int) -> int:
     return rt.nat_mod(rt.nat_sub(n, val2) + val, n)
 
 
-def fin_last(n: int) -> int:
-    """Lean: `Fin.last` (Init/Data/Fin/Basic.lean:283)."""
-    return n
-
-
 def char_inst_inhabited() -> Inhabited[str]:
     """Lean: `Char.instInhabited` (Init/Data/Char/Basic.lean:90)."""
     return Inhabited(default="A")
@@ -327,31 +267,6 @@ def char_is_whitespace(c: str) -> bool:
             return x10
         else:
             return c == "\r" or c == "\n"
-
-
-def char_is_upper(c: str) -> bool:
-    """Lean: `Char.isUpper` (Init/Data/Char/Basic.lean:100)."""
-    return "A" <= c and c <= "Z"
-
-
-def char_is_lower(c: str) -> bool:
-    """Lean: `Char.isLower` (Init/Data/Char/Basic.lean:108)."""
-    return "a" <= c and c <= "z"
-
-
-def char_is_alpha(c: str) -> bool:
-    """Lean: `Char.isAlpha` (Init/Data/Char/Basic.lean:116)."""
-    return char_is_upper(c) or char_is_lower(c)
-
-
-def char_is_digit(c: str) -> bool:
-    """Lean: `Char.isDigit` (Init/Data/Char/Basic.lean:124)."""
-    return "0" <= c and c <= "9"
-
-
-def char_is_alphanum(c: str) -> bool:
-    """Lean: `Char.isAlphanum` (Init/Data/Char/Basic.lean:140)."""
-    return char_is_alpha(c) or char_is_digit(c)
 
 
 def char_to_lower(c: str) -> str:
@@ -393,32 +308,6 @@ def inst_to_string_nat() -> ToString[int]:
     return ToString(to_string=lambda n: str(n))
 
 
-def _mk_panic_message_with_decl(mod_name: str, decl_name: str, line: int, col: int, msg: str) -> str:
-    """Lean: `mkPanicMessageWithDecl` (Init/Util.lean:62)."""
-    return "PANIC at " + decl_name + " " + mod_name + ":" + str(line) + ":" + str(col) + ": " + msg
-
-
-def panic_with_pos_with_decl[A](inst: Inhabited[A], mod_name: str, decl_name: str, line: int, col: int, msg: str) -> A:
-    """Lean: `panicWithPosWithDecl` (Init/Util.lean:81)."""
-    return panic(inst, _mk_panic_message_with_decl(mod_name, decl_name, line, col, msg))
-
-
-def _list_get_internal[A](x: tuple[A, ...], x2: int) -> A | None:
-    """Lean: `List.get?Internal` (Init/GetElem.lean:320)."""
-    i: int = 0
-    while True:
-        if i >= len(x):
-            return None
-        else:
-            head = x[i]
-            if x2 == 0:
-                return head
-            else:
-                n = rt.nat_sub(x2, 1)
-                i, x2 = i + 1, n
-                continue
-
-
 def array_append_list_foldl[A](x: tuple[A, ...], x2: tuple[A, ...]) -> tuple[A, ...]:
     """Lean: `List.foldl._at_.Array.appendList.spec_0` (Init/Data/Array/Basic.lean:1524)."""
     i: int = 0
@@ -456,20 +345,10 @@ def _array_append_list[A](as2: tuple[A, ...], bs: tuple[A, ...]) -> tuple[A, ...
     return functools.reduce(lambda xs, v: rt.array_push(xs, v), bs, as2)
 
 
-def list_get_d[A](as2: tuple[A, ...], i: int, fallback: A) -> A:
-    """Lean: `List.getD` (Init/Data/List/BasicAux.lean:31)."""
-    x = _list_get_internal(as2, i)
-    if x is None:
-        return fallback
-    else:
-        val = x
-        return val
-
-
 def list_get_last_[A](inst: Inhabited[A], x: tuple[A, ...]) -> A:
     """Lean: `List.getLast!` (Init/Data/List/BasicAux.lean:50)."""
     if len(x) == 0:
-        return panic_with_pos_with_decl(inst, "Init.Data.List.BasicAux", "List.getLast!", 64, 13, "empty list")
+        return rt.panic("PANIC at " + "List.getLast!" + " " + "Init.Data.List.BasicAux" + ":" + str(64) + ":" + str(13) + ": " + "empty list", inst.default)
     else:
         return _list_get_last(x)
 
@@ -477,60 +356,10 @@ def list_get_last_[A](inst: Inhabited[A], x: tuple[A, ...]) -> A:
 def list_head_[A](inst: Inhabited[A], x: tuple[A, ...]) -> A:
     """Lean: `List.head!` (Init/Data/List/BasicAux.lean:71)."""
     if len(x) == 0:
-        return panic_with_pos_with_decl(inst, "Init.Data.List.BasicAux", "List.head!", 80, 12, "empty list")
+        return rt.panic("PANIC at " + "List.head!" + " " + "Init.Data.List.BasicAux" + ":" + str(80) + ":" + str(12) + ": " + "empty list", inst.default)
     else:
         head = x[0]
         return head
-
-
-def ordering_is_eq(x: Ordering) -> bool:
-    """Lean: `Ordering.isEq` (Init/Data/Ord/Basic.lean:103)."""
-    match x:
-        case "eq":
-            return True
-        case _:
-            return False
-
-
-def ordering_is_le(x: Ordering) -> bool:
-    """Lean: `Ordering.isLE` (Init/Data/Ord/Basic.lean:119)."""
-    match x:
-        case "gt":
-            return False
-        case _:
-            return True
-
-
-def ordering_is_lt(x: Ordering) -> bool:
-    """Lean: `Ordering.isLT` (Init/Data/Ord/Basic.lean:127)."""
-    match x:
-        case "lt":
-            return True
-        case _:
-            return False
-
-
-def ordering_is_gt(x: Ordering) -> bool:
-    """Lean: `Ordering.isGT` (Init/Data/Ord/Basic.lean:135)."""
-    match x:
-        case "gt":
-            return True
-        case _:
-            return False
-
-
-def ordering_is_ge(x: Ordering) -> bool:
-    """Lean: `Ordering.isGE` (Init/Data/Ord/Basic.lean:143)."""
-    match x:
-        case "lt":
-            return False
-        case _:
-            return True
-
-
-def _fin_foldr[A](n: int, f: Callable[[int, A], A], init: A) -> A:
-    """Lean: `Fin.foldr` (Init/Data/Fin/Fold.lean:40)."""
-    return _fin_foldr_loop(n, f, n, init)
 
 
 def _fin_foldr_loop[A](n: int, f: Callable[[int, A], A], i: int, a2: A) -> A:
@@ -547,20 +376,15 @@ def _fin_foldr_loop[A](n: int, f: Callable[[int, A], A], i: int, a2: A) -> A:
 def option_get_[A](inst: Inhabited[A], x: A | None) -> A:
     """Lean: `Option.get!` (Init/Data/Option/BasicAux.lean:17)."""
     if x is None:
-        return panic_with_pos_with_decl(inst, "Init.Data.Option.BasicAux", "Option.get!", 22, 14, "value is none")
+        return rt.panic("PANIC at " + "Option.get!" + " " + "Init.Data.Option.BasicAux" + ":" + str(22) + ":" + str(14) + ": " + "value is none", inst.default)
     else:
         val = x
         return val
 
 
-def _list_of_fn[A](n: int, f: Callable[[int], A]) -> tuple[A, ...]:
+def list_of_fn[A](n: int, f: Callable[[int], A]) -> tuple[A, ...]:
     """Lean: `List.ofFn` (Init/Data/List/OfFn.lean:27)."""
-    return _fin_foldr(n, lambda x1, x2: rt.list_cons(f(x1), x2), ())
-
-
-def list_fin_range(n: int) -> tuple[int, ...]:
-    """Lean: `List.finRange` (Init/Data/List/FinRange.lean:21)."""
-    return _list_of_fn(n, lambda i: i)
+    return _fin_foldr_loop(n, lambda x1, x2: rt.list_cons(f(x1), x2), n, ())
 
 
 def list_flat_map_tr[A, B](f: Callable[[A], tuple[B, ...]], as2: tuple[A, ...]) -> tuple[B, ...]:
@@ -600,38 +424,6 @@ def _private_init_data_list_impl_0_list_take_while_tr_go[A](p: Callable[[A], boo
                 return a3
 
 
-def string_intercalate(s: str, x: tuple[str, ...]) -> str:
-    """Lean: `String.intercalate` (Init/Data/String/Defs.lean:283)."""
-    if len(x) == 0:
-        return ""
-    else:
-        head = x[0]
-        tail = x[1:]
-        return _private_init_data_string_defs_0_string_intercalate_go(head, s, tail)
-
-
-def _private_init_data_string_defs_0_string_intercalate_go(acc: str, s: str, a: tuple[str, ...]) -> str:
-    """Lean: `_private.Init.Data.String.Defs.0.String.intercalate.go` (Init/Data/String/Defs.lean:294)."""
-    i: int = 0
-    while True:
-        if i >= len(a):
-            return acc
-        else:
-            head = a[i]
-            acc, i = acc + s + head, i + 1
-            continue
-
-
-def int_repr(x: int) -> str:
-    """Lean: `Int.repr` (Init/Data/Int/Repr.lean:14)."""
-    if 0 <= x:
-        a = max(x, 0)
-        return str(a)
-    else:
-        a2 = max(-x - 1, 0)
-        return "-" + str(a2 + 1)
-
-
 def list_to_string[A](inst: ToString[A], x: tuple[A, ...]) -> str:
     """Lean: `List.toString` (Init/Data/ToString/Extra.lean:14)."""
     if len(x) == 0:
@@ -645,21 +437,6 @@ def list_to_string[A](inst: ToString[A], x: tuple[A, ...]) -> str:
             return functools.reduce(lambda l, r: l + ", " + inst.to_string(r), tail, "[" + inst.to_string(head)) + "]"
 
 
-def vector_size[A](n: int, x: tuple[A, ...]) -> int:
-    """Lean: `Vector.size` (Init/Data/Vector/Basic.lean:47)."""
-    return n
-
-
-def vector_set[A](n: int, xs: tuple[A, ...], i: int, x: A) -> tuple[A, ...]:
-    """Lean: `Vector.set` (Init/Data/Vector/Basic.lean:183)."""
-    return rt.array_set(xs, i, x)
-
-
-def vector_map[A, B](n: int, f: Callable[[A], B], xs: tuple[A, ...]) -> tuple[B, ...]:
-    """Lean: `Vector.map` (Init/Data/Vector/Basic.lean:275)."""
-    return tuple(map(f, xs))
-
-
 def leanto_impl_string_compare(a: str, b: str) -> Ordering:
     """Lean: `Leanto.Impl.stringCompare` (Leanto/Impl.lean:15)."""
     if a < b:
@@ -670,12 +447,7 @@ def leanto_impl_string_compare(a: str, b: str) -> Ordering:
         return "gt"
 
 
-def leanto_impl_string_is_nat(s: str) -> bool:
-    """Lean: `Leanto.Impl.stringIsNat` (Leanto/Impl.lean:20)."""
-    return _leanto_impl_string_is_nat_go(tuple(s), False)
-
-
-def _leanto_impl_string_is_nat_go(a: tuple[str, ...], a2: bool) -> bool:
+def leanto_impl_string_is_nat_go(a: tuple[str, ...], a2: bool) -> bool:
     """Lean: `Leanto.Impl.stringIsNat.go` (Leanto/Impl.lean:23)."""
     i: int = 0
     while True:
@@ -692,7 +464,7 @@ def _leanto_impl_string_is_nat_go(a: tuple[str, ...], a2: bool) -> bool:
                 else:
                     return x6
             else:
-                x10 = char_is_digit(head)
+                x10 = "0" <= head and head <= "9"
                 if x10:
                     i, a2 = i + 1, True
                     continue
@@ -702,7 +474,7 @@ def _leanto_impl_string_is_nat_go(a: tuple[str, ...], a2: bool) -> bool:
 
 def leanto_impl_string_to_nat_(s: str) -> int | None:
     """Lean: `Leanto.Impl.stringToNat?` (Leanto/Impl.lean:30)."""
-    if leanto_impl_string_is_nat(s):
+    if leanto_impl_string_is_nat_go(tuple(s), False):
         def _f(n: int, c: str) -> int:
             if c == "_":
                 return n
@@ -717,56 +489,25 @@ def leanto_impl_string_is_int(s: str) -> bool:
     """Lean: `Leanto.Impl.stringIsInt` (Leanto/Impl.lean:36)."""
     x = tuple(s)
     if len(x) == 0:
-        return leanto_impl_string_is_nat(s)
+        return leanto_impl_string_is_nat_go(tuple(s), False)
     else:
         head = x[0]
         tail = x[1:]
         if head == "-":
-            return leanto_impl_string_is_nat("".join(tail))
+            return leanto_impl_string_is_nat_go(tuple("".join(tail)), False)
         else:
-            return leanto_impl_string_is_nat(s)
+            return leanto_impl_string_is_nat_go(tuple(s), False)
 
 
 def leanto_impl_string_to_int_(s: str) -> int | None:
     """Lean: `Leanto.Impl.stringToInt?` (Leanto/Impl.lean:42)."""
-    x3: NatCast[int] = inst_nat_cast_int()
     x6 = tuple(s)
     if len(x6) > 0:
         head = x6[0]
         tail = x6[1:]
         if head == "-":
-            return rt.option_map(lambda n: -n, option_bind(leanto_impl_string_to_nat_("".join(tail)), lambda a2: nat_cast(x3, a2)))
+            return rt.option_map(lambda n: -n, option_bind(leanto_impl_string_to_nat_("".join(tail)), lambda a2: a2))
     return rt.option_map(lambda a: a, leanto_impl_string_to_nat_(s))
-
-
-def leanto_impl_string_starts_with(s: str, pre: str) -> bool:
-    """Lean: `Leanto.Impl.stringStartsWith` (Leanto/Impl.lean:48)."""
-    return list_is_prefix_of(inst_b_eq_of_decidable_eq(lambda a, b: a == b), tuple(pre), tuple(s))
-
-
-def leanto_impl_string_ends_with(s: str, suf: str) -> bool:
-    """Lean: `Leanto.Impl.stringEndsWith` (Leanto/Impl.lean:51)."""
-    return list_is_prefix_of(inst_b_eq_of_decidable_eq(lambda a, b: a == b), tuple(suf)[::-1], tuple(s)[::-1])
-
-
-def leanto_impl_string_starts_with_char(s: str, c: str) -> bool:
-    """Lean: `Leanto.Impl.stringStartsWithChar` (Leanto/Impl.lean:54)."""
-    return inst_b_eq_option_beq(inst_b_eq_of_decidable_eq(lambda a, b: a == b), rt.head(tuple(s)), c)
-
-
-def leanto_impl_string_ends_with_char(s: str, c: str) -> bool:
-    """Lean: `Leanto.Impl.stringEndsWithChar` (Leanto/Impl.lean:57)."""
-    return inst_b_eq_option_beq(inst_b_eq_of_decidable_eq(lambda a, b: a == b), rt.last(tuple(s)), c)
-
-
-def leanto_impl_string_take(s: str, n: int) -> str:
-    """Lean: `Leanto.Impl.stringTake` (Leanto/Impl.lean:73)."""
-    return "".join(tuple(s)[:n])
-
-
-def leanto_impl_string_drop(s: str, n: int) -> str:
-    """Lean: `Leanto.Impl.stringDrop` (Leanto/Impl.lean:76)."""
-    return "".join(tuple(s)[n:])
 
 
 def leanto_impl_string_take_end(s: str, n: int) -> str:
@@ -779,26 +520,6 @@ def leanto_impl_string_drop_end(s: str, n: int) -> str:
     """Lean: `Leanto.Impl.stringDropEnd` (Leanto/Impl.lean:84)."""
     l = tuple(s)
     return "".join(l[:rt.nat_sub(len(l), n)])
-
-
-def leanto_impl_string_take_while_p(s: str, p: Callable[[str], bool]) -> str:
-    """Lean: `Leanto.Impl.stringTakeWhileP` (Leanto/Impl.lean:89)."""
-    return "".join(list_take_while_tr(p, tuple(s)))
-
-
-def leanto_impl_string_drop_while_p(s: str, p: Callable[[str], bool]) -> str:
-    """Lean: `Leanto.Impl.stringDropWhileP` (Leanto/Impl.lean:92)."""
-    return "".join(list_drop_while(p, tuple(s)))
-
-
-def leanto_impl_string_take_end_while_p(s: str, p: Callable[[str], bool]) -> str:
-    """Lean: `Leanto.Impl.stringTakeEndWhileP` (Leanto/Impl.lean:95)."""
-    return "".join(list_take_while_tr(p, tuple(s)[::-1])[::-1])
-
-
-def leanto_impl_string_drop_end_while_p(s: str, p: Callable[[str], bool]) -> str:
-    """Lean: `Leanto.Impl.stringDropEndWhileP` (Leanto/Impl.lean:99)."""
-    return "".join(list_drop_while(p, tuple(s)[::-1])[::-1])
 
 
 def leanto_impl_string_drop_prefix_p(s: str, p: Callable[[str], bool]) -> str | None:
@@ -829,26 +550,6 @@ def leanto_impl_string_drop_suffix_p(s: str, p: Callable[[str], bool]) -> str | 
             return None
 
 
-def leanto_impl_string_starts_with_p(s: str, p: Callable[[str], bool]) -> bool:
-    """Lean: `Leanto.Impl.stringStartsWithP` (Leanto/Impl.lean:116)."""
-    return leanto_impl_string_drop_prefix_p(s, p) is not None
-
-
-def leanto_impl_string_ends_with_p(s: str, p: Callable[[str], bool]) -> bool:
-    """Lean: `Leanto.Impl.stringEndsWithP` (Leanto/Impl.lean:119)."""
-    return leanto_impl_string_drop_suffix_p(s, p) is not None
-
-
-def leanto_impl_string_contains_p(s: str, p: Callable[[str], bool]) -> bool:
-    """Lean: `Leanto.Impl.stringContainsP` (Leanto/Impl.lean:122)."""
-    return any(map(p, tuple(s)))
-
-
-def leanto_impl_string_all_p(s: str, p: Callable[[str], bool]) -> bool:
-    """Lean: `Leanto.Impl.stringAllP` (Leanto/Impl.lean:125)."""
-    return all(map(p, tuple(s)))
-
-
 def leanto_impl_string_replace_p(s: str, p: Callable[[str], bool], r: str) -> str:
     """Lean: `Leanto.Impl.stringReplaceP` (Leanto/Impl.lean:128)."""
     def _f(acc: str, c: str) -> str:
@@ -873,7 +574,7 @@ def _leanto_impl_drop_copies(pl: tuple[str, ...], x: int, x2: tuple[str, ...]) -
                 return x2
 
 
-def _leanto_impl_drop_repeats(l: tuple[str, ...], pl: tuple[str, ...]) -> tuple[str, ...]:
+def leanto_impl_drop_repeats(l: tuple[str, ...], pl: tuple[str, ...]) -> tuple[str, ...]:
     """Lean: `Leanto.Impl.dropRepeats` (Leanto/Impl.lean:139)."""
     if len(pl) == 0:
         return l
@@ -881,36 +582,21 @@ def _leanto_impl_drop_repeats(l: tuple[str, ...], pl: tuple[str, ...]) -> tuple[
         return _leanto_impl_drop_copies(pl, len(l), l)
 
 
-def leanto_impl_string_drop_while_s(s: str, p: str) -> str:
-    """Lean: `Leanto.Impl.stringDropWhileS` (Leanto/Impl.lean:143)."""
-    return "".join(_leanto_impl_drop_repeats(tuple(s), tuple(p)))
-
-
 def leanto_impl_string_take_while_s(s: str, p: str) -> str:
     """Lean: `Leanto.Impl.stringTakeWhileS` (Leanto/Impl.lean:146)."""
     l = tuple(s)
-    return "".join(l[:rt.nat_sub(len(l), len(_leanto_impl_drop_repeats(l, tuple(p))))])
-
-
-def leanto_impl_string_drop_end_while_s(s: str, p: str) -> str:
-    """Lean: `Leanto.Impl.stringDropEndWhileS` (Leanto/Impl.lean:151)."""
-    return "".join(_leanto_impl_drop_repeats(tuple(s)[::-1], tuple(p)[::-1])[::-1])
+    return "".join(l[:rt.nat_sub(len(l), len(leanto_impl_drop_repeats(l, tuple(p))))])
 
 
 def leanto_impl_string_take_end_while_s(s: str, p: str) -> str:
     """Lean: `Leanto.Impl.stringTakeEndWhileS` (Leanto/Impl.lean:155)."""
     l = tuple(s)
-    return "".join(l[len(_leanto_impl_drop_repeats(l[::-1], tuple(p)[::-1])):])
-
-
-def leanto_impl_string_all_s(s: str, p: str) -> bool:
-    """Lean: `Leanto.Impl.stringAllS` (Leanto/Impl.lean:160)."""
-    return len(_leanto_impl_drop_repeats(tuple(s), tuple(p))) == 0
+    return "".join(l[len(leanto_impl_drop_repeats(l[::-1], tuple(p)[::-1])):])
 
 
 def leanto_impl_string_drop_prefix_s(s: str, p: str) -> str | None:
     """Lean: `Leanto.Impl.stringDropPrefix?S` (Leanto/Impl.lean:163)."""
-    if leanto_impl_string_starts_with(s, p):
+    if list_is_prefix_of(inst_b_eq_of_decidable_eq(lambda a_1, b_1: a_1 == b_1), tuple(p), tuple(s)):
         return "".join(tuple(s)[len(p):])
     else:
         return None
@@ -918,7 +604,7 @@ def leanto_impl_string_drop_prefix_s(s: str, p: str) -> str | None:
 
 def leanto_impl_string_drop_suffix_s(s: str, p: str) -> str | None:
     """Lean: `Leanto.Impl.stringDropSuffix?S` (Leanto/Impl.lean:167)."""
-    if leanto_impl_string_ends_with(s, p):
+    if list_is_prefix_of(inst_b_eq_of_decidable_eq(lambda a_1, b_1: a_1 == b_1), tuple(p)[::-1], tuple(s)[::-1]):
         l = tuple(s)
         return "".join(l[:rt.nat_sub(len(l), len(p))])
     else:
@@ -965,79 +651,9 @@ def leanto_impl_string_drop_suffix_s2(s: str, p: str) -> str:
         return val
 
 
-def leanto_impl_string_take_while_c(s: str, c: str) -> str:
-    """Lean: `Leanto.Impl.stringTakeWhileC` (Leanto/Impl.lean:188)."""
-    return leanto_impl_string_take_while_p(s, lambda x: x == c)
-
-
-def leanto_impl_string_drop_while_c(s: str, c: str) -> str:
-    """Lean: `Leanto.Impl.stringDropWhileC` (Leanto/Impl.lean:191)."""
-    return leanto_impl_string_drop_while_p(s, lambda x: x == c)
-
-
-def leanto_impl_string_take_end_while_c(s: str, c: str) -> str:
-    """Lean: `Leanto.Impl.stringTakeEndWhileC` (Leanto/Impl.lean:194)."""
-    return leanto_impl_string_take_end_while_p(s, lambda x: x == c)
-
-
-def leanto_impl_string_drop_end_while_c(s: str, c: str) -> str:
-    """Lean: `Leanto.Impl.stringDropEndWhileC` (Leanto/Impl.lean:197)."""
-    return leanto_impl_string_drop_end_while_p(s, lambda x: x == c)
-
-
-def leanto_impl_string_drop_prefix_c(s: str, c: str) -> str | None:
-    """Lean: `Leanto.Impl.stringDropPrefix?C` (Leanto/Impl.lean:200)."""
-    return leanto_impl_string_drop_prefix_p(s, lambda x: x == c)
-
-
-def leanto_impl_string_drop_suffix_c(s: str, c: str) -> str | None:
-    """Lean: `Leanto.Impl.stringDropSuffix?C` (Leanto/Impl.lean:203)."""
-    return leanto_impl_string_drop_suffix_p(s, lambda x: x == c)
-
-
-def leanto_impl_string_drop_prefix_c2(s: str, c: str) -> str:
-    """Lean: `Leanto.Impl.stringDropPrefixC` (Leanto/Impl.lean:206)."""
-    return leanto_impl_string_drop_prefix_p2(s, lambda x: x == c)
-
-
-def leanto_impl_string_drop_suffix_c2(s: str, c: str) -> str:
-    """Lean: `Leanto.Impl.stringDropSuffixC` (Leanto/Impl.lean:209)."""
-    return leanto_impl_string_drop_suffix_p2(s, lambda x: x == c)
-
-
-def leanto_impl_string_contains_c(s: str, c: str) -> bool:
-    """Lean: `Leanto.Impl.stringContainsC` (Leanto/Impl.lean:212)."""
-    return leanto_impl_string_contains_p(s, lambda x: x == c)
-
-
-def leanto_impl_string_all_c(s: str, c: str) -> bool:
-    """Lean: `Leanto.Impl.stringAllC` (Leanto/Impl.lean:215)."""
-    return leanto_impl_string_all_p(s, lambda x: x == c)
-
-
-def leanto_impl_string_replace_c(s: str, c: str, r: str) -> str:
-    """Lean: `Leanto.Impl.stringReplaceC` (Leanto/Impl.lean:218)."""
-    return leanto_impl_string_replace_p(s, lambda x: x == c, r)
-
-
-def leanto_impl_string_trim_ascii_start(s: str) -> str:
-    """Lean: `Leanto.Impl.stringTrimAsciiStart` (Leanto/Impl.lean:221)."""
-    return leanto_impl_string_drop_while_p(s, char_is_whitespace)
-
-
 def leanto_impl_string_trim_ascii_end(s: str) -> str:
     """Lean: `Leanto.Impl.stringTrimAsciiEnd` (Leanto/Impl.lean:224)."""
-    return leanto_impl_string_drop_end_while_p(s, char_is_whitespace)
-
-
-def leanto_impl_string_trim_ascii(s: str) -> str:
-    """Lean: `Leanto.Impl.stringTrimAscii` (Leanto/Impl.lean:227)."""
-    return leanto_impl_string_trim_ascii_end(leanto_impl_string_trim_ascii_start(s))
-
-
-def leanto_nat53_inst_decidable_eq(a: int, b: int) -> bool:
-    """Lean: `Leanto.Nat53.instDecidableEq` (Leanto/Bounded.lean:84)."""
-    return a == b
+    return "".join(list_drop_while(char_is_whitespace, tuple(s)[::-1])[::-1])
 
 
 ordering_codec: rt.Codec[Ordering] = rt.enum_codec("Ordering", ("lt", "eq", "gt"))

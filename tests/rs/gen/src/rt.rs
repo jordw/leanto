@@ -753,6 +753,18 @@ pub fn str_replace(s: &str, p: &str, r: &str) -> String {
     s.replace(p, r)
 }
 
+/// `String.intercalate`: the strings joined with `sep` between them.
+pub fn str_intercalate(sep: &str, xs: &List<String>) -> String {
+    let mut out = String::new();
+    for (i, x) in xs.iter().enumerate() {
+        if i > 0 {
+            out.push_str(sep);
+        }
+        out.push_str(x);
+    }
+    out
+}
+
 /// `String.splitOn`: an empty separator gives `[s]`; otherwise the parts
 /// between the leftmost non-overlapping occurrences.
 pub fn str_split_on(s: &str, sep: &str) -> List<String> {

@@ -93,10 +93,8 @@ func DigitsValue(ds []rune) rt.Nat {
 // Canonical is Lean's `Examples.Money.canonical` (Examples/Money.lean:43).
 func Canonical(ds []rune) bool {
 	f := func(d rune, tail []rune) bool {
-		return lean.Bne(lean.InstBEqOfDecidableEq(func(a rune, b rune) bool {
-			return a == b
-		}), d, '0') && rt.All(ds, func(c rune) bool {
-			return lean.CharIsDigit(c)
+		return !(d == '0') && rt.All(ds, func(c rune) bool {
+			return '0' <= c && c <= '9'
 		})
 	}
 	if len(ds) == 0 {
@@ -117,9 +115,7 @@ func Canonical(ds []rune) bool {
 // ParseUnsigned is Lean's `Examples.Money.parseUnsigned` (Examples/Money.lean:50).
 func ParseUnsigned(cs []rune) rt.Option[rt.Nat] {
 	f2 := func(x7 rune) bool {
-		return lean.Bne(lean.InstBEqOfDecidableEq(func(a2 rune, b2 rune) bool {
-			return a2 == b2
-		}), x7, '.')
+		return !(x7 == '.')
 	}
 	whole := lean.ListTakeWhileTR(f2, cs)
 	x13 := lean.ListDropWhile(f2, cs)
@@ -138,21 +134,19 @@ func ParseUnsigned(cs []rune) rt.Option[rt.Nat] {
 				tail3 := tail2[1:]
 				if len(tail3) == 0 {
 					ds := rt.Filter(whole, func(x rune) bool {
-						return lean.Bne(lean.InstBEqOfDecidableEq(func(a rune, b rune) bool {
-							return a == b
-						}), x, ',')
+						return !(x == ',')
 					})
 					var y bool
 					var y2 bool
 					var y3 bool
 					x22 := Canonical(ds)
 					if x22 {
-						y3 = lean.CharIsDigit(head2)
+						y3 = '0' <= head2 && head2 <= '9'
 					} else {
 						y3 = x22
 					}
 					if y3 {
-						y2 = lean.CharIsDigit(head3)
+						y2 = '0' <= head3 && head3 <= '9'
 					} else {
 						y2 = y3
 					}
@@ -211,7 +205,7 @@ func Parse(s string) rt.Option[rt.Int] {
 				if val.IsZero() == x18 {
 					y = rt.None[rt.Int]()
 				} else {
-					y = rt.Some(lean.NatCast2(lean.InstNatCastInt(), val).Neg())
+					y = rt.Some(val.ToInt().Neg())
 				}
 			}
 		} else {

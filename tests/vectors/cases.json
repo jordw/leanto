@@ -2890,6 +2890,83 @@
   "arg": "a\\1b|\\1|r|0"},
  {"which": "strs.lists", "result": "false false none none", "arg": "x|é|é|9"},
  {"which": "strs.lists", "result": "true true [abc] [abc]", "arg": "abc||-|0"},
+ {"which": "strs.helpers",
+  "result": " -3 -3 ? false true true false true false false true",
+  "arg": "|||0"},
+ {"which": "strs.helpers",
+  "result":
+  "001110Aa001110Bb001110Cc -3 -3 a false false false true true true true true",
+  "arg": "abc|||0"},
+ {"which": "strs.helpers",
+  "result":
+  "001110Aa-001110Bb-001110Cc -2 -2 b false false false true true true true true",
+  "arg": "abc|a|-|1"},
+ {"which": "strs.helpers",
+  "result":
+  "001110Aa-001110Bb-001110Cc -1 -1 c true true false false false true true true",
+  "arg": "abc|c|-|2"},
+ {"which": "strs.helpers",
+  "result":
+  "001110Aaxy001110Bbxy001110Cc 0 0 ? false true true false true false false false",
+  "arg": "abc|abc|xy|3"},
+ {"which": "strs.helpers",
+  "result":
+  "001110Aax001110Bbx001110Cc 2 2 ? true true false false false true true true",
+  "arg": "abc|abcd|x|5"},
+ {"which": "strs.helpers",
+  "result":
+  "001110Aab001110Aab001110Aa -2 -2 a false false false true true true true true",
+  "arg": "aaa|aa|b|1"},
+ {"which": "strs.helpers",
+  "result":
+  "001110Aab001110Aab001110Aab001110Aab001110Aa -1 -1 a false false false true true true true true",
+  "arg": "aaaaa|aa|b|2"},
+ {"which": "strs.helpers",
+  "result":
+  "001110Aa_001110Bb_001110Aa_001110Bb_001110Aa_001110Bb 1 1 a false false false true true true true true",
+  "arg": "ababab|ab|_|4"},
+ {"which": "strs.helpers",
+  "result":
+  "001110Aa$&001110Bb$&001110Aa$&001110Bb -2 -2 b true true false false false true true true",
+  "arg": "abab|b|$&|1"},
+ {"which": "strs.helpers",
+  "result":
+  "001110Hhé000000ééé001110Llé001110Llé001110Oo -1 -1 l false false false true true true true true",
+  "arg": "héllo|hé|é|2"},
+ {"which": "strs.helpers",
+  "result":
+  "001110HhL000000ééL001110LlL001110LlL001110Oo 1 1 o true true false false false true true true",
+  "arg": "héllo|lo|L|4"},
+ {"which": "strs.helpers",
+  "result":
+  "000000😀😀:)001110Xx:)000000😀😀 -2 -2 x false false false true true true true true",
+  "arg": "😀x😀|😀|:)|1"},
+ {"which": "strs.helpers",
+  "result":
+  "001110Xx-000000𝄞𝄞-001110Yy-000000𝄞𝄞 0 0 𝄞 true true false false false true true false",
+  "arg": "x𝄞y𝄞|𝄞|-|3"},
+ {"which": "strs.helpers",
+  "result": "000000𝄞𝄞 -2 -2 ? false true true false true false false true",
+  "arg": "𝄞|𝄞||1"},
+ {"which": "strs.helpers",
+  "result":
+  "00001111#00001122#001110Aa#001110Bb#00001133#00001144 -1 -1 a false false false true true true true true",
+  "arg": "12ab34|1|#|2"},
+ {"which": "strs.helpers",
+  "result":
+  "00001100100001100100001177 -2 -2 0 false false false true true true true true",
+  "arg": "007|0|1|1"},
+ {"which": "strs.helpers",
+  "result":
+  "001110Aar000000\\\\r00001111r001110Bb -3 -3 a false false false true true true true true",
+  "arg": "a\\1b|\\1|r|0"},
+ {"which": "strs.helpers",
+  "result": "001110Xx 6 6 ? true true false false false true true true",
+  "arg": "x|é|é|9"},
+ {"which": "strs.helpers",
+  "result":
+  "001110Aa-001110Bb-001110Cc -3 -3 a false false false true true true true true",
+  "arg": "abc||-|0"},
  {"which": "strs.trim", "result": "[] start=[] end=[]", "arg": "|||0"},
  {"which": "strs.trim", "result": "[] start=[] end=[]", "arg": "  |||0"},
  {"which": "strs.trim", "result": "[a] start=[a ] end=[ a]", "arg": " a |||0"},
@@ -2959,4 +3036,20 @@
  {"which": "strs.trim", "result": "[x] start=[x] end=[x]", "arg": "x|é|é|9"},
  {"which": "strs.trim",
   "result": "[abc] start=[abc] end=[abc]",
-  "arg": "abc||-|0"}]
+  "arg": "abc||-|0"},
+ {"which": "strs.helpers",
+  "result":
+  "010110Hh, 001110Ee, 001110Ll, 001110Ll, 001110Oo, 100000  , 010110Ww, 001110Oo, 001110Rr, 001110Ll, 001110Dd -2 -2 e false false false true true true true true",
+  "arg": "Hello World|Hello|, |1"},
+ {"which": "strs.helpers",
+  "result":
+  "010110Aa-100000  -001110Zz-100000\u0009\u0009-00001199-000000__-000000~~-000000@@-000000[[ -3 -3 A true true false false false true true true",
+  "arg": "A z\u00099_~@[|a|-|0"},
+ {"which": "strs.helpers",
+  "result":
+  "000000ÉÉ+000000éé+100000  +000000ÿÿ+100000\n\n 0 0 ÿ false false false true true true true false",
+  "arg": "Éé ÿ\n|Éé|+|3"},
+ {"which": "strs.helpers",
+  "result":
+  "010110Mm010110Ii010110Dd -1 -1 D true true false false false true true true",
+  "arg": "MID|MIDDLE||2"}]

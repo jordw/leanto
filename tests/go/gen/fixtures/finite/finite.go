@@ -36,7 +36,7 @@ func FinAdd(a rt.Nat, b rt.Nat) rt.Nat {
 
 // FinOps is Lean's `Fixtures.Finite.finOps` (Fixtures/Finite.lean:14).
 func FinOps(a rt.Nat, b rt.Nat) rt.Pair[rt.Nat, rt.Pair[rt.Nat, rt.Pair[rt.Nat, bool]]] {
-	return rt.PairOf(lean.FinMul(rt.NatOf(5), a, b), rt.PairOf(lean.FinSub(rt.NatOf(5), a, b), rt.PairOf(lean.FinLast(rt.NatOf(4)), lean.FinDecLt(rt.NatOf(5), a, b))))
+	return rt.PairOf(lean.FinMul(rt.NatOf(5), a, b), rt.PairOf(lean.FinSub(rt.NatOf(5), a, b), rt.PairOf(rt.NatOf(4), a.Lt(b))))
 }
 
 // At is Lean's `Fixtures.Finite.at?` (Fixtures/Finite.lean:17).
@@ -46,7 +46,9 @@ func At(xs []string, i rt.Nat) string {
 
 // SumFin is Lean's `Fixtures.Finite.sumFin` (Fixtures/Finite.lean:20).
 func SumFin(n rt.Nat) rt.Nat {
-	return rt.Foldl(lean.ListFinRange(n), rt.NatOf(0), func(acc rt.Nat, i rt.Nat) rt.Nat {
+	return rt.Foldl(lean.ListOfFn(n, func(i_1 rt.Nat) rt.Nat {
+		return i_1
+	}), rt.NatOf(0), func(acc rt.Nat, i rt.Nat) rt.Nat {
 		return acc.Add(i)
 	})
 }
@@ -58,7 +60,7 @@ func Vec() []rt.Nat {
 
 // VecOps is Lean's `Fixtures.Finite.vecOps` (Fixtures/Finite.lean:24).
 func VecOps(v []rt.Nat, i rt.Nat) rt.Pair[rt.Nat, rt.Nat] {
-	x8 := lean.VectorSet(rt.NatOf(3), v, i, rt.NatOf(10))
+	x8 := rt.Set(v, i, rt.NatOf(10))
 	return rt.PairOf(rt.Foldl(x8, rt.NatOf(0), func(x1 rt.Nat, x2 rt.Nat) rt.Nat {
 		return x1.Add(x2)
 	}), v[i.Int()])
@@ -66,9 +68,9 @@ func VecOps(v []rt.Nat, i rt.Nat) rt.Pair[rt.Nat, rt.Nat] {
 
 // VecMap is Lean's `Fixtures.Finite.vecMap` (Fixtures/Finite.lean:27).
 func VecMap(v []rt.Nat) []rt.Nat {
-	return lean.VectorMap(rt.NatOf(3), func(x rt.Nat) rt.Nat {
+	return rt.Map(v, func(x rt.Nat) rt.Nat {
 		return x.Mul(rt.NatOf(2))
-	}, v)
+	})
 }
 
 // AssocMapFind is Lean's `Fixtures.Finite.AssocMap.find?` (Fixtures/Finite.lean:33).

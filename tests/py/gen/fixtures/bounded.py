@@ -6,7 +6,6 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 from .. import leanto_rt as rt
-from ..lean import int_repr, leanto_nat53_inst_decidable_eq
 
 __all__: list[str] = ["Lease", "i53_ops", "lease_codec", "lease_ends_at", "lease_live", "n53_ops", "total_ms"]
 
@@ -50,12 +49,12 @@ def n53_ops(a: int, b: int) -> str:
     else:
         y3 = "false"
     y4: str
-    if not leanto_nat53_inst_decidable_eq(a, b):
+    if not a == b:
         y4 = "true"
     else:
         y4 = "false"
     x80 = 1
-    return "add=" + str(rt.add_n53(a, b)) + " sub=" + str(rt.sub_n53(a, b)) + " mul=" + str(rt.mul_n53(a, b)) + " div=" + str(rt.div_n53(a, b)) + " mod=" + str(rt.mod_n53(a, b)) + " " + ("min=" + str(min(a, b)) + " max=" + str(max(a, b)) + " lt=" + y + " le=" + y2 + " eq=" + y3 + " ") + ("ne=" + y4 + " toInt53=" + int_repr(a) + " succ=" + str(rt.add_n53(a, x80)) + " pred=" + str(rt.sub_n53(a, x80)))
+    return "add=" + str(rt.add_n53(a, b)) + " sub=" + str(rt.sub_n53(a, b)) + " mul=" + str(rt.mul_n53(a, b)) + " div=" + str(rt.div_n53(a, b)) + " mod=" + str(rt.mod_n53(a, b)) + " " + ("min=" + str(min(a, b)) + " max=" + str(max(a, b)) + " lt=" + y + " le=" + y2 + " eq=" + y3 + " ") + ("ne=" + y4 + " toInt53=" + str(a) + " succ=" + str(rt.add_n53(a, x80)) + " pred=" + str(rt.sub_n53(a, x80)))
 
 
 def i53_ops(a: int, b: int) -> str:
@@ -76,7 +75,7 @@ def i53_ops(a: int, b: int) -> str:
     else:
         y3 = "false"
     x79 = 1
-    return "add=" + int_repr(rt.add_i53(a, b)) + " sub=" + int_repr(rt.sub_i53(a, b)) + " mul=" + int_repr(rt.mul_i53(a, b)) + " div=" + int_repr(rt.div_i53(a, b)) + " mod=" + int_repr(rt.mod_i53(a, b)) + " " + ("neg=" + int_repr((-a)) + " min=" + int_repr(min(a, b)) + " max=" + int_repr(max(a, b)) + " lt=" + y + " le=" + y2 + " ") + ("eq=" + y3 + " toNat53=" + str(max(a, 0)) + " succ=" + int_repr(rt.add_i53(a, x79)) + " pred=" + int_repr(rt.sub_i53(a, x79)))
+    return "add=" + str(rt.add_i53(a, b)) + " sub=" + str(rt.sub_i53(a, b)) + " mul=" + str(rt.mul_i53(a, b)) + " div=" + str(rt.div_i53(a, b)) + " mod=" + str(rt.mod_i53(a, b)) + " " + ("neg=" + str((-a)) + " min=" + str(min(a, b)) + " max=" + str(max(a, b)) + " lt=" + y + " le=" + y2 + " ") + ("eq=" + y3 + " toNat53=" + str(max(a, 0)) + " succ=" + str(rt.add_i53(a, x79)) + " pred=" + str(rt.sub_i53(a, x79)))
 
 
 def _lease_codec() -> rt.Codec[Lease]:

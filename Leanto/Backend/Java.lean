@@ -548,6 +548,9 @@ partial def prim (op : String) (as : List IR.Expr) (ty : Option Ty) : PM (String
   | "nat_xor", [a, b] => method a "xor" [b] [.nat, .nat]
   | "nat_shl", [a, b] => call "shiftLeft" [a, b] [.nat, .nat]
   | "nat_repr", [a] => method a "toString" [] [.nat]
+  | "int_repr", [a] => method a "toString" [] [.int]
+  | "string_intercalate", [sep, xs] =>
+    return (s!"String.join({← expr sep 1 (some .string)}, {← expr xs 1 (some (.list .string))})", 19)
   -- lists
   | "list_foldl", [f, init, xs] => return (s!"{← rt "foldl"}({← expr xs 1}, {← expr init 1 ty}, {← fnArg f})", 19)
   | "list_map", [f, xs] => return (s!"{← rt "map"}({← expr xs 1}, {← fnArg f})", 19)

@@ -130,13 +130,12 @@ func JoinPoints(o rt.Option[rt.Nat], m Mode, x rt.Int, credit rt.Nat) rt.Pair[Re
 	f := func(x2 rt.Unit) rt.Int {
 		return rt.IntOf(0)
 	}
-	x5 := lean.InstNatCastInt()
 	var y rt.Int
 	if o.IsNone() {
 		y = f(rt.Unit{})
 	} else {
 		val := o.Value()
-		y = lean.NatCast2(x5, val)
+		y = val.ToInt()
 	}
 	var y2 rt.Int
 	y3 := x.Sub(y)
@@ -171,14 +170,14 @@ func JoinPoints(o rt.Option[rt.Nat], m Mode, x rt.Int, credit rt.Nat) rt.Pair[Re
 			y6 = f(rt.Unit{})
 		} else {
 			val2 := o.Value()
-			y6 = lean.NatCast2(x5, val2)
+			y6 = val2.ToInt()
 		}
 	case ModeB:
 		if o.IsNone() {
 			return jp2(x.Sub(f(rt.Unit{})))
 		}
 		val3 := o.Value()
-		return jp2(x.Sub(lean.NatCast2(x5, val3)))
+		return jp2(x.Sub(val3.ToInt()))
 	default:
 		panic(rt.ErrUnreachable)
 	}
@@ -244,12 +243,12 @@ func Trees(w string, arg string) string {
 		} else {
 			y3 = "…"
 		}
-		return "sum=" + lean.IntRepr(trees.ValueSum(v)) + " n=" + y2 + " len=" + rt.StrLength(x84).String() + " " + ("render=" + y3)
+		return "sum=" + trees.ValueSum(v).String() + " n=" + y2 + " len=" + rt.StrLength(x84).String() + " " + ("render=" + y3)
 	}
 	if w == "expr" {
 		e := trees.ExprChain(a.Add(rt.NatOf(1)))
 		x107 := trees.ExprRender(e)
-		x112 := "eval=" + lean.IntRepr(trees.ExprEval(nil, e)) + " len=" + rt.StrLength(x107).String() + " render="
+		x112 := "eval=" + trees.ExprEval(nil, e).String() + " len=" + rt.StrLength(x107).String() + " render="
 		if a.Le(rt.NatOf(2)) {
 			return x112 + x107
 		}
@@ -340,15 +339,23 @@ func Run(which string, arg string) string {
 				x20 := x8
 				var y2 bool
 				if x20 {
-					y2 = lean.LeantoImplStringStartsWith(head, head2)
+					y2 = lean.ListIsPrefixOf(lean.InstBEqOfDecidableEq(func(a_1 rune, b_1 rune) bool {
+						return a_1 == b_1
+					}), []rune(head2), []rune(head))
 				} else {
-					y2 = lean.LeantoImplStringEndsWith(head, head2)
+					y2 = lean.ListIsPrefixOf(lean.InstBEqOfDecidableEq(func(a_2 rune, b_2 rune) bool {
+						return a_2 == b_2
+					}), rt.Reverse([]rune(head2)), rt.Reverse([]rune(head)))
 				}
 				var y3 bool
 				if x20 {
-					y3 = lean.LeantoImplStringStartsWithChar(head, c)
+					y3 = lean.InstBEqOptionBeq(lean.InstBEqOfDecidableEq(func(a_3 rune, b_3 rune) bool {
+						return a_3 == b_3
+					}), rt.Head([]rune(head)), rt.Some(c))
 				} else {
-					y3 = lean.LeantoImplStringEndsWithChar(head, c)
+					y3 = lean.InstBEqOptionBeq(lean.InstBEqOfDecidableEq(func(a_4 rune, b_4 rune) bool {
+						return a_4 == b_4
+					}), rt.Last([]rune(head)), rt.Some(c))
 				}
 				var y4 string
 				if y2 {
@@ -369,11 +376,11 @@ func Run(which string, arg string) string {
 		}
 		if which == "toInt?" {
 			return ShowOpt(rt.OptionMap(lean.LeantoImplStringToInt(arg), func(a rt.Int) string {
-				return lean.IntRepr(a)
+				return a.String()
 			}))
 		}
 		if which == "isNat" {
-			if lean.LeantoImplStringIsNat(arg) {
+			if lean.LeantoImplStringIsNatGo([]rune(arg), false) {
 				return "true"
 			}
 			return "false"
@@ -484,7 +491,7 @@ func Run(which string, arg string) string {
 				y14 = "false"
 			}
 			var x119 rt.HashMap[string, uint64]
-			return "endsAt=" + lean.IntRepr(rt.IntOf(x99)) + " liveAtStart=" + y13 + " liveAtEnd=" + y14 + " total=" + rt.NatOf(bounded.TotalMs(x119.Insert("a", x97).Insert("b", uint64(3)), rt.Cons("a", rt.Cons("b", rt.Cons("c", rt.Cons("a", tail4)))))).String()
+			return "endsAt=" + rt.IntOf(x99).String() + " liveAtStart=" + y13 + " liveAtEnd=" + y14 + " total=" + rt.NatOf(bounded.TotalMs(x119.Insert("a", x97).Insert("b", uint64(3)), rt.Cons("a", rt.Cons("b", rt.Cons("c", rt.Cons("a", tail4)))))).String()
 		}
 		if which == "fin" {
 			x139 := rt.SplitOn(arg, ",")
@@ -564,7 +571,7 @@ func Run(which string, arg string) string {
 			fst4 := x206.Fst
 			snd4 := x206.Snd
 			x216 := finite.Vec()
-			return "total=" + fst4.String() + " at=" + snd4.String() + " map=" + lean.ListToString(x5, finite.VecMap(x216)) + " size=" + lean.VectorSize(rt.NatOf(3), x216).String()
+			return "total=" + fst4.String() + " at=" + snd4.String() + " map=" + lean.ListToString(x5, finite.VecMap(x216)) + " size=" + rt.NatOf(3).String()
 		}
 		if which == "assoc" {
 			x230 := finite.AssocTest(arg)
@@ -683,7 +690,7 @@ func Run(which string, arg string) string {
 				} else {
 					y25 = "false"
 				}
-				return "d=" + lean.IntRepr(fst5.D) + " total=" + lean.IntRepr(fst5.Total) + " due=" + fst5.Due.String() + " paid=" + y25 + " credit=" + snd5.String()
+				return "d=" + fst5.D.String() + " total=" + fst5.Total.String() + " due=" + fst5.Due.String() + " paid=" + y25 + " credit=" + snd5.String()
 			}
 			return "bad arg"
 		}

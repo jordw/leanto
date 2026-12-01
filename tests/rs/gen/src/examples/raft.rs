@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 use crate::rt::{List, Map, Nat};
-use crate::lean::{BEq, Inhabited, StdLegacyRange, array_is_eqv_aux, bne, inst_b_eq_of_decidable_eq, inst_inhabited_bool, list_get_d};
+use crate::lean::{BEq, Inhabited, StdLegacyRange, array_is_eqv_aux, inst_inhabited_bool};
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Entry {
@@ -762,7 +762,7 @@ pub(crate) fn replicate(n: Node) -> List<Packet> {
 /// Lean: `Examples.Raft.advanceCommit` (Examples/Raft.lean:125)
 pub(crate) fn advance_commit(n: Node) -> Node {
     let stored = List::cons(node_last_index(n.clone()), n.peers.clone().map(|x3| n.match_index.get_d(&x3, Nat::from(0)))).merge_sort(|x1, x2| x2 <= x1);
-    let idx = list_get_d(stored, quorum(n.clone()) - 1, Nat::from(0));
+    let idx = stored.get_d(&(quorum(n.clone()) - 1), Nat::from(0));
     let x17 = n.commit_index < idx;
     let y = if x17 { term_at(n.log.clone(), idx.clone()) == n.current_term } else { x17 };
     if y { Node { commit_index: idx, ..n } } else { n }
@@ -880,9 +880,7 @@ pub(crate) fn on_append_entries(n: Node, src: Nat, term: Nat, prev_index: Nat, p
         let x16 = Some(src.clone());
         let n2 = Node { role: x14, leader: x16.clone(), heard: true, ..n.clone() };
         let x21 = node_last_index(n2.clone());
-        let y2 = if x21 < prev_index { true } else {
-            bne(inst_b_eq_of_decidable_eq(Arc::new(move |a: Nat, b: Nat| a == b)), term_at(n.log.clone(), prev_index.clone()), prev_term)
-        };
+        let y2 = if x21 < prev_index { true } else { term_at(n.log.clone(), prev_index.clone()) != prev_term };
         let y = if y2 {
             let x29 = prev_index - 1;
             if x21 <= x29 { x21 } else { x29 }
@@ -912,10 +910,8 @@ pub(crate) fn on_append_entries(n: Node, src: Nat, term: Nat, prev_index: Nat, p
 
 /// Lean: `Examples.Raft.onAppendReply` (Examples/Raft.lean:192)
 pub(crate) fn on_append_reply(n: Node, src: Nat, term: Nat, success: bool, index: Nat) -> (Node, List<Packet>) {
-    let x4 = bne(inst_b_eq_role(), n.role, Role::Leader);
-    let y = if x4 { x4 } else {
-        bne(inst_b_eq_of_decidable_eq(Arc::new(move |a: Nat, b: Nat| a == b)), term, n.current_term.clone())
-    };
+    let x4 = !(inst_b_eq_role().beq)(n.role, Role::Leader);
+    let y = if x4 { x4 } else { term != n.current_term };
     if y { (n, List::new()) } else if success {
         let x26 = n.next_index.get_d(&src, Nat::from(1));
         let x27 = &index + 1;
@@ -950,7 +946,7 @@ pub fn step(n: Node, x: Event) -> (Node, List<Packet>) {
             if n.role == Role::Leader { (n.clone(), replicate(n)) } else { (n, List::new()) }
         }
         Event::ClientRequest { cmd } => {
-            if bne(inst_b_eq_role(), n.role, Role::Leader) { (n, List::new()) } else {
+            if !(inst_b_eq_role().beq)(n.role, Role::Leader) { (n, List::new()) } else {
                 let n2 = advance_commit(Node {
                     log: n.log.push(Entry { term: n.current_term.clone(), cmd }),
                     current_term: n.current_term.clone(),
@@ -990,10 +986,8 @@ pub(crate) fn is_prefix(a: List<Entry>, b: List<Entry>) -> bool {
 pub(crate) fn cluster_observe(c: Cluster, before: Node, after: Node) -> Cluster {
     let x4 = after.role == Role::Leader;
     let y = if x4 {
-        let x7 = bne(inst_b_eq_role(), before.role, Role::Leader);
-        if x7 { x7 } else {
-            bne(inst_b_eq_of_decidable_eq(Arc::new(move |a: Nat, b: Nat| a == b)), before.current_term, after.current_term.clone())
-        }
+        let x7 = !(inst_b_eq_role().beq)(before.role, Role::Leader);
+        if x7 { x7 } else { before.current_term != after.current_term }
     } else { x4 };
     let y2 = if y {
         let y3 = if c.complete { is_prefix(c.committed.clone(), after.log.clone()) } else { c.complete };
@@ -1025,7 +1019,7 @@ pub fn cluster_apply(c: Cluster, i: Nat, e: Event) -> Cluster {
 pub fn cluster_init(cfg: Config, seed: u64) -> Cluster {
     let ids = List::range(&cfg.size);
     Cluster {
-        nodes: ids.clone().map(|i| node_init(i.clone(), ids.clone().filter(|x4| bne(inst_b_eq_of_decidable_eq(Arc::new(move |a: Nat, b: Nat| a == b)), x4, i.clone())))),
+        nodes: ids.clone().map(|i| node_init(i.clone(), ids.clone().filter(|x4| x4 != i))),
         inflight: List::new(),
         seed,
         side: ids.clone().map(|_x| false),
@@ -1104,7 +1098,7 @@ pub fn cluster_tick(cfg: Config, c: Cluster) -> Cluster {
             let r = r3 % 100;
             let y2 = if r < cfg.drop_pct { true } else {
                 let x106 = y.side.clone();
-                bne(inst_b_eq_of_decidable_eq(Arc::new(move |a: bool, b: bool| a == b)), x106.get_d(&p.src, x4.default), x106.get_d(&p.dst, x4.default))
+                x106.get_d(&p.src, x4.default) != x106.get_d(&p.dst, x4.default)
             };
             if y2 {
                 Cluster { inflight: x98.erase_idx_bang(&i2), dropped: y.dropped + 1, ..y }
@@ -1147,7 +1141,7 @@ pub fn cluster_election_safety(c: Cluster) -> bool {
         x.all(|x3| {
             let fst2 = x3.0.clone();
             let snd2 = x3.1;
-            let x6 = bne(inst_b_eq_of_decidable_eq(Arc::new(move |a: Nat, b: Nat| a == b)), fst.clone(), fst2);
+            let x6 = fst != fst2;
             if x6 { x6 } else { snd == snd2 }
         })
     })

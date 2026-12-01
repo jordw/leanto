@@ -69,7 +69,7 @@ module Examples
       cs = s.chars
       x2 = !cs.empty?
       if x2
-        cs.all? { |c| Lean.char_is_digit(c) } && Leanto::Rt.nat_mod(luhn_sum(cs.reverse.map { |c2| digit_val(c2) }, false), 10) == 0
+        cs.all? { |c| "0" <= c && c <= "9" } && Leanto::Rt.nat_mod(luhn_sum(cs.reverse.map { |c2| digit_val(c2) }, false), 10) == 0
       else
         x2
       end
@@ -82,7 +82,7 @@ module Examples
 
     # Lean: `Examples.Validators.ibanValue` (Examples/Validators.lean:48)
     def iban_value(c)
-      if Lean.char_is_digit(c)
+      if "0" <= c && c <= "9"
         digit_val(c)
       else
         Leanto::Rt.nat_sub(c.ord, "A".ord) + 10
@@ -92,7 +92,7 @@ module Examples
     # Lean: `Examples.Validators.mod97` (Examples/Validators.lean:52)
     def mod97(cs)
       cs.reduce(0, &->(r, c) {
-        if Lean.char_is_digit(c)
+        if "0" <= c && c <= "9"
           Leanto::Rt.nat_mod(r * 10 + digit_val(c), 97)
         else
           Leanto::Rt.nat_mod(r * 100 + iban_value(c), 97)
@@ -102,7 +102,7 @@ module Examples
 
     # Lean: `Examples.Validators.normalize` (Examples/Validators.lean:57)
     def normalize(s)
-      s.chars.select { |x| Lean.bne(Lean.inst_b_eq_of_decidable_eq(->(a, b) { a == b }), x, " ") }.map { |c| Lean.char_to_upper(c) }
+      s.chars.select { |x| x != " " }.map { |c| Lean.char_to_upper(c) }
     end
 
     # Lean: `Examples.Validators.ibanValid` (Examples/Validators.lean:61)
@@ -128,24 +128,24 @@ module Examples
             else
               head4 = tail3[0]
               tail4 = tail3.drop(1)
-              x8 = Lean.char_is_upper(head)
+              x8 = "A" <= head && head <= "Z"
               if x8
-                x9 = Lean.char_is_upper(head2)
+                x9 = "A" <= head2 && head2 <= "Z"
                 if x9
-                  x10 = Lean.char_is_digit(head3)
+                  x10 = "0" <= head3 && head3 <= "9"
                   if x10
-                    x11 = Lean.char_is_digit(head4)
+                    x11 = "0" <= head4 && head4 <= "9"
                     if x11
                       x13 = !tail4.empty?
                       if x13
                         x16 = tail4.length <= 30
                         if x16
                           tail4.all?(&->(c) {
-                            x = Lean.char_is_digit(c)
+                            x = "0" <= c && c <= "9"
                             if x
                               x
                             else
-                              Lean.char_is_upper(c)
+                              "A" <= c && c <= "Z"
                             end
                           }) && mod97(tail4 + [head, *[head2, *[head3, *[head4, *[]]]]]) == 1
                         else

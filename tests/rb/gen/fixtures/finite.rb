@@ -18,7 +18,7 @@ module Fixtures
 
     # Lean: `Fixtures.Finite.finOps` (Fixtures/Finite.lean:14)
     def fin_ops(a, b)
-      [Lean.fin_mul(5, a, b), [Lean.fin_sub(5, a, b), [Lean.fin_last(4), Lean.fin_dec_lt(5, a, b)]]]
+      [Lean.fin_mul(5, a, b), [Lean.fin_sub(5, a, b), [4, a < b]]]
     end
 
     # Lean: `Fixtures.Finite.at?` (Fixtures/Finite.lean:17)
@@ -28,7 +28,7 @@ module Fixtures
 
     # Lean: `Fixtures.Finite.sumFin` (Fixtures/Finite.lean:20)
     def sum_fin(n)
-      Lean.list_fin_range(n).reduce(0) { |acc, i| acc + i }
+      Lean.list_of_fn(n, ->(i_1) { i_1 }).reduce(0) { |acc, i| acc + i }
     end
 
     # Lean: `Fixtures.Finite.vec` (Fixtures/Finite.lean:22)
@@ -38,13 +38,13 @@ module Fixtures
 
     # Lean: `Fixtures.Finite.vecOps` (Fixtures/Finite.lean:24)
     def vec_ops(v, i)
-      x8 = Lean.vector_set(3, v, i, 10)
+      x8 = Leanto::Rt.array_set(v, i, 10)
       [Leanto::Rt.array_foldl(->(x1, x2) { x1 + x2 }, 0, x8, 0, x8.length), v[i]]
     end
 
     # Lean: `Fixtures.Finite.vecMap` (Fixtures/Finite.lean:27)
     def vec_map(v)
-      Lean.vector_map(3, ->(x) { x * 2 }, v)
+      v.map { |x| x * 2 }
     end
 
     # Lean: `Fixtures.Finite.AssocMap.find?` (Fixtures/Finite.lean:33)

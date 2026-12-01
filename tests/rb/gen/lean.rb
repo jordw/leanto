@@ -9,8 +9,6 @@ module Lean
 
   BEq = ::Data.define(:beq)
 
-  NatCast = ::Data.define(:nat_cast)
-
   ToString = ::Data.define(:to_string)
 
   Ordering = %i[lt eq gt].freeze
@@ -19,19 +17,9 @@ module Lean
 
   module_function
 
-  # Lean: `instInhabitedBool.default`
-  def inst_inhabited_bool_default
-    false
-  end
-
   # Lean: `instInhabitedBool` (Init/Prelude.lean:904)
   def inst_inhabited_bool
-    Inhabited.new(default: inst_inhabited_bool_default())
-  end
-
-  # Lean: `decEq` (Init/Prelude.lean:1209)
-  def dec_eq(inst, a2, b)
-    inst.(a2, b)
+    Inhabited.new(default: false)
   end
 
   # Lean: `instBEqOfDecidableEq` (Init/Prelude.lean:1300)
@@ -42,11 +30,6 @@ module Lean
   # Lean: `instInhabitedNat` (Init/Prelude.lean:1373)
   def inst_inhabited_nat
     Inhabited.new(default: 0)
-  end
-
-  # Lean: `Fin.decLt` (Init/Prelude.lean:2493)
-  def fin_dec_lt(_n, a, b)
-    a < b
   end
 
   # Lean: `instInhabitedList` (Init/Prelude.lean:3125)
@@ -83,11 +66,6 @@ module Lean
     end
   end
 
-  # Lean: `List.hasDecEq` (Init/Prelude.lean:3139)
-  def list_has_dec_eq(d, a2, b)
-    list_beq(inst_b_eq_of_decidable_eq(d), a2, b)
-  end
-
   # Lean: `instDecidableEqList` (Init/Prelude.lean:3155)
   def inst_decidable_eq_list(inst, xs, ys)
     if xs.empty?
@@ -104,18 +82,13 @@ module Lean
       else
         head3 = ys[0]
         tail3 = ys.drop(1)
-        if dec_eq(inst, head2, head3)
-          list_has_dec_eq(inst, tail2, tail3)
+        if inst.(head2, head3)
+          list_beq(inst_b_eq_of_decidable_eq(inst), tail2, tail3)
         else
           false
         end
       end
     end
-  end
-
-  # Lean: `panic` (Init/Prelude.lean:3859)
-  def panic(inst, msg)
-    Leanto::Rt.panic(msg, inst.default)
   end
 
   # Lean: `instBEqOption.beq` (Init/Core.lean:19)
@@ -137,11 +110,6 @@ module Lean
     end
   end
 
-  # Lean: `bne` (Init/Core.lean:763)
-  def bne(inst, a2, b)
-    !inst.beq.(a2, b)
-  end
-
   # Lean: `Option.bind` (Init/Data/Option/Basic.lean:100)
   def option_bind(x, x2)
     if x.nil?
@@ -150,16 +118,6 @@ module Lean
       val = x
       x2.(val)
     end
-  end
-
-  # Lean: `Nat.cast` (Init/Data/Cast.lean:69)
-  def nat_cast(inst, a)
-    inst.nat_cast.(a)
-  end
-
-  # Lean: `instNatCastInt` (Init/Data/Int/Basic.lean:63)
-  def inst_nat_cast_int
-    NatCast.new(nat_cast: ->(n) { n })
   end
 
   # Lean: `Int.instInhabited` (Init/Data/Int/Basic.lean:76)
@@ -261,19 +219,9 @@ module Lean
     end
   end
 
-  # Lean: `List.isSuffixOf` (Init/Data/List/Basic.lean:1184)
-  def list_is_suffix_of(inst, l_, l_2)
-    list_is_prefix_of(inst, l_.reverse, l_2.reverse)
-  end
-
   # Lean: `List.isSuffixOf?` (Init/Data/List/Basic.lean:1201)
   def list_is_suffix_of_(inst, l_, l_2)
     list_is_prefix_of_(inst, l_.reverse, l_2.reverse)&.then { |as2| as2.reverse }
-  end
-
-  # Lean: `List.findIdx?` (Init/Data/List/Basic.lean:1717)
-  def list_find_idx_(p, l)
-    list_find_idx__go(p, l, 0)
   end
 
   # Lean: `List.findIdx?.go` (Init/Data/List/Basic.lean:1730)
@@ -315,11 +263,6 @@ module Lean
     Leanto::Rt.nat_mod(Leanto::Rt.nat_sub(n, val2) + val, n)
   end
 
-  # Lean: `Fin.last` (Init/Data/Fin/Basic.lean:283)
-  def fin_last(n)
-    n
-  end
-
   # Lean: `Char.instInhabited` (Init/Data/Char/Basic.lean:90)
   def char_inst_inhabited
     Inhabited.new(default: "A")
@@ -338,31 +281,6 @@ module Lean
         c == "\r" || c == "\n"
       end
     end
-  end
-
-  # Lean: `Char.isUpper` (Init/Data/Char/Basic.lean:100)
-  def char_is_upper(c)
-    "A" <= c && c <= "Z"
-  end
-
-  # Lean: `Char.isLower` (Init/Data/Char/Basic.lean:108)
-  def char_is_lower(c)
-    "a" <= c && c <= "z"
-  end
-
-  # Lean: `Char.isAlpha` (Init/Data/Char/Basic.lean:116)
-  def char_is_alpha(c)
-    char_is_upper(c) || char_is_lower(c)
-  end
-
-  # Lean: `Char.isDigit` (Init/Data/Char/Basic.lean:124)
-  def char_is_digit(c)
-    "0" <= c && c <= "9"
-  end
-
-  # Lean: `Char.isAlphanum` (Init/Data/Char/Basic.lean:140)
-  def char_is_alphanum(c)
-    char_is_alpha(c) || char_is_digit(c)
   end
 
   # Lean: `Char.toLower` (Init/Data/Char/Basic.lean:149)
@@ -408,35 +326,6 @@ module Lean
     ToString.new(to_string: ->(n) { n.to_s })
   end
 
-  # Lean: `mkPanicMessageWithDecl` (Init/Util.lean:62)
-  def mk_panic_message_with_decl(mod_name, decl_name, line, col, msg)
-    "PANIC at " + decl_name + " " + mod_name + ":" + line.to_s + ":" + col.to_s + ": " + msg
-  end
-
-  # Lean: `panicWithPosWithDecl` (Init/Util.lean:81)
-  def panic_with_pos_with_decl(inst, mod_name, decl_name, line, col, msg)
-    panic(inst, mk_panic_message_with_decl(mod_name, decl_name, line, col, msg))
-  end
-
-  # Lean: `List.get?Internal` (Init/GetElem.lean:320)
-  def list_get_internal(x, x2)
-    i = 0
-    while true
-      if i >= x.length
-        return nil
-      else
-        head = x[i]
-        if x2 == 0
-          return head
-        else
-          n = Leanto::Rt.nat_sub(x2, 1)
-          i, x2 = i + 1, n
-          next
-        end
-      end
-    end
-  end
-
   # Lean: `List.foldl._at_.Array.appendList.spec_0` (Init/Data/Array/Basic.lean:1524)
   def array_append_list_foldl(x, x2)
     i = 0
@@ -479,21 +368,10 @@ module Lean
     bs.reduce(as2) { |xs, v| [*xs, v] }
   end
 
-  # Lean: `List.getD` (Init/Data/List/BasicAux.lean:31)
-  def list_get_d(as2, i, fallback)
-    x = list_get_internal(as2, i)
-    if x.nil?
-      fallback
-    else
-      val = x
-      val
-    end
-  end
-
   # Lean: `List.getLast!` (Init/Data/List/BasicAux.lean:50)
   def list_get_last_(inst, x)
     if x.empty?
-      panic_with_pos_with_decl(inst, "Init.Data.List.BasicAux", "List.getLast!", 64, 13, "empty list")
+      Leanto::Rt.panic("PANIC at " + "List.getLast!" + " " + "Init.Data.List.BasicAux" + ":" + 64.to_s + ":" + 13.to_s + ": " + "empty list", inst.default)
     else
       list_get_last(x)
     end
@@ -502,66 +380,11 @@ module Lean
   # Lean: `List.head!` (Init/Data/List/BasicAux.lean:71)
   def list_head_(inst, x)
     if x.empty?
-      panic_with_pos_with_decl(inst, "Init.Data.List.BasicAux", "List.head!", 80, 12, "empty list")
+      Leanto::Rt.panic("PANIC at " + "List.head!" + " " + "Init.Data.List.BasicAux" + ":" + 80.to_s + ":" + 12.to_s + ": " + "empty list", inst.default)
     else
       head = x[0]
       head
     end
-  end
-
-  # Lean: `Ordering.isEq` (Init/Data/Ord/Basic.lean:103)
-  def ordering_is_eq(x)
-    case x
-    when :eq
-      true
-    else
-      false
-    end
-  end
-
-  # Lean: `Ordering.isLE` (Init/Data/Ord/Basic.lean:119)
-  def ordering_is_le(x)
-    case x
-    when :gt
-      false
-    else
-      true
-    end
-  end
-
-  # Lean: `Ordering.isLT` (Init/Data/Ord/Basic.lean:127)
-  def ordering_is_lt(x)
-    case x
-    when :lt
-      true
-    else
-      false
-    end
-  end
-
-  # Lean: `Ordering.isGT` (Init/Data/Ord/Basic.lean:135)
-  def ordering_is_gt(x)
-    case x
-    when :gt
-      true
-    else
-      false
-    end
-  end
-
-  # Lean: `Ordering.isGE` (Init/Data/Ord/Basic.lean:143)
-  def ordering_is_ge(x)
-    case x
-    when :lt
-      false
-    else
-      true
-    end
-  end
-
-  # Lean: `Fin.foldr` (Init/Data/Fin/Fold.lean:40)
-  def fin_foldr(n, f, init)
-    fin_foldr_loop(n, f, n, init)
   end
 
   # Lean: `Fin.foldr.loop` (Init/Data/Fin/Fold.lean:49)
@@ -580,7 +403,7 @@ module Lean
   # Lean: `Option.get!` (Init/Data/Option/BasicAux.lean:17)
   def option_get_(inst, x)
     if x.nil?
-      panic_with_pos_with_decl(inst, "Init.Data.Option.BasicAux", "Option.get!", 22, 14, "value is none")
+      Leanto::Rt.panic("PANIC at " + "Option.get!" + " " + "Init.Data.Option.BasicAux" + ":" + 22.to_s + ":" + 14.to_s + ": " + "value is none", inst.default)
     else
       val = x
       val
@@ -589,12 +412,7 @@ module Lean
 
   # Lean: `List.ofFn` (Init/Data/List/OfFn.lean:27)
   def list_of_fn(n, f)
-    fin_foldr(n, ->(x1, x2) { [f.(x1), *x2] }, [])
-  end
-
-  # Lean: `List.finRange` (Init/Data/List/FinRange.lean:21)
-  def list_fin_range(n)
-    list_of_fn(n, ->(i) { i })
+    fin_foldr_loop(n, ->(x1, x2) { [f.(x1), *x2] }, n, [])
   end
 
   # Lean: `List.flatMapTR` (Init/Data/List/Impl.lean:149)
@@ -639,42 +457,6 @@ module Lean
     end
   end
 
-  # Lean: `String.intercalate` (Init/Data/String/Defs.lean:283)
-  def string_intercalate(s, x)
-    if x.empty?
-      ""
-    else
-      head = x[0]
-      tail = x.drop(1)
-      _private_init_data_string_defs_0_string_intercalate_go(head, s, tail)
-    end
-  end
-
-  # Lean: `_private.Init.Data.String.Defs.0.String.intercalate.go` (Init/Data/String/Defs.lean:294)
-  def _private_init_data_string_defs_0_string_intercalate_go(acc, s, a)
-    i = 0
-    while true
-      if i >= a.length
-        return acc
-      else
-        head = a[i]
-        acc, i = acc + s + head, i + 1
-        next
-      end
-    end
-  end
-
-  # Lean: `Int.repr` (Init/Data/Int/Repr.lean:14)
-  def int_repr(x)
-    if 0 <= x
-      a = Leanto::Rt.int_to_nat(x)
-      a.to_s
-    else
-      a2 = Leanto::Rt.int_to_nat(-x - 1)
-      "-" + (a2 + 1).to_s
-    end
-  end
-
   # Lean: `List.toString` (Init/Data/ToString/Extra.lean:14)
   def list_to_string(inst, x)
     if x.empty?
@@ -690,21 +472,6 @@ module Lean
     end
   end
 
-  # Lean: `Vector.size` (Init/Data/Vector/Basic.lean:47)
-  def vector_size(n, _x)
-    n
-  end
-
-  # Lean: `Vector.set` (Init/Data/Vector/Basic.lean:183)
-  def vector_set(_n, xs, i, x)
-    Leanto::Rt.array_set(xs, i, x)
-  end
-
-  # Lean: `Vector.map` (Init/Data/Vector/Basic.lean:275)
-  def vector_map(_n, f, xs)
-    xs.map(&f)
-  end
-
   # Lean: `Leanto.Impl.stringCompare` (Leanto/Impl.lean:15)
   def leanto_impl_string_compare(a, b)
     if a < b
@@ -714,11 +481,6 @@ module Lean
     else
       :gt
     end
-  end
-
-  # Lean: `Leanto.Impl.stringIsNat` (Leanto/Impl.lean:20)
-  def leanto_impl_string_is_nat(s)
-    leanto_impl_string_is_nat_go(s.chars, false)
   end
 
   # Lean: `Leanto.Impl.stringIsNat.go` (Leanto/Impl.lean:23)
@@ -739,7 +501,7 @@ module Lean
             return x6
           end
         else
-          x10 = char_is_digit(head)
+          x10 = "0" <= head && head <= "9"
           if x10
             i, a2 = i + 1, true
             next
@@ -753,7 +515,7 @@ module Lean
 
   # Lean: `Leanto.Impl.stringToNat?` (Leanto/Impl.lean:30)
   def leanto_impl_string_to_nat_(s)
-    if leanto_impl_string_is_nat(s)
+    if leanto_impl_string_is_nat_go(s.chars, false)
       s.chars.reduce(0, &->(n, c) {
         if c == "_"
           n
@@ -770,60 +532,29 @@ module Lean
   def leanto_impl_string_is_int(s)
     x = s.chars
     if x.empty?
-      leanto_impl_string_is_nat(s)
+      leanto_impl_string_is_nat_go(s.chars, false)
     else
       head = x[0]
       tail = x.drop(1)
       if head == "-"
-        leanto_impl_string_is_nat(tail.join)
+        leanto_impl_string_is_nat_go(tail.join.chars, false)
       else
-        leanto_impl_string_is_nat(s)
+        leanto_impl_string_is_nat_go(s.chars, false)
       end
     end
   end
 
   # Lean: `Leanto.Impl.stringToInt?` (Leanto/Impl.lean:42)
   def leanto_impl_string_to_int_(s)
-    x3 = inst_nat_cast_int()
     x6 = s.chars
     unless x6.empty?
       head = x6[0]
       tail = x6.drop(1)
       if head == "-"
-        return option_bind(leanto_impl_string_to_nat_(tail.join), ->(a2) { nat_cast(x3, a2) })&.then { |n| -n }
+        return option_bind(leanto_impl_string_to_nat_(tail.join), ->(a2) { a2 })&.then { |n| -n }
       end
     end
     leanto_impl_string_to_nat_(s)&.then { |a| a }
-  end
-
-  # Lean: `Leanto.Impl.stringStartsWith` (Leanto/Impl.lean:48)
-  def leanto_impl_string_starts_with(s, pre)
-    list_is_prefix_of(inst_b_eq_of_decidable_eq(->(a, b) { a == b }), pre.chars, s.chars)
-  end
-
-  # Lean: `Leanto.Impl.stringEndsWith` (Leanto/Impl.lean:51)
-  def leanto_impl_string_ends_with(s, suf)
-    list_is_prefix_of(inst_b_eq_of_decidable_eq(->(a, b) { a == b }), suf.chars.reverse, s.chars.reverse)
-  end
-
-  # Lean: `Leanto.Impl.stringStartsWithChar` (Leanto/Impl.lean:54)
-  def leanto_impl_string_starts_with_char(s, c)
-    inst_b_eq_option_beq(inst_b_eq_of_decidable_eq(->(a, b) { a == b }), s.chars.first, c)
-  end
-
-  # Lean: `Leanto.Impl.stringEndsWithChar` (Leanto/Impl.lean:57)
-  def leanto_impl_string_ends_with_char(s, c)
-    inst_b_eq_option_beq(inst_b_eq_of_decidable_eq(->(a, b) { a == b }), s.chars.last, c)
-  end
-
-  # Lean: `Leanto.Impl.stringTake` (Leanto/Impl.lean:73)
-  def leanto_impl_string_take(s, n)
-    s.chars.take(n).join
-  end
-
-  # Lean: `Leanto.Impl.stringDrop` (Leanto/Impl.lean:76)
-  def leanto_impl_string_drop(s, n)
-    s.chars.drop(n).join
   end
 
   # Lean: `Leanto.Impl.stringTakeEnd` (Leanto/Impl.lean:79)
@@ -836,26 +567,6 @@ module Lean
   def leanto_impl_string_drop_end(s, n)
     l = s.chars
     l.take(Leanto::Rt.nat_sub(l.length, n)).join
-  end
-
-  # Lean: `Leanto.Impl.stringTakeWhileP` (Leanto/Impl.lean:89)
-  def leanto_impl_string_take_while_p(s, p)
-    list_take_while_tr(p, s.chars).join
-  end
-
-  # Lean: `Leanto.Impl.stringDropWhileP` (Leanto/Impl.lean:92)
-  def leanto_impl_string_drop_while_p(s, p)
-    list_drop_while(p, s.chars).join
-  end
-
-  # Lean: `Leanto.Impl.stringTakeEndWhileP` (Leanto/Impl.lean:95)
-  def leanto_impl_string_take_end_while_p(s, p)
-    list_take_while_tr(p, s.chars.reverse).reverse.join
-  end
-
-  # Lean: `Leanto.Impl.stringDropEndWhileP` (Leanto/Impl.lean:99)
-  def leanto_impl_string_drop_end_while_p(s, p)
-    list_drop_while(p, s.chars.reverse).reverse.join
   end
 
   # Lean: `Leanto.Impl.stringDropPrefix?P` (Leanto/Impl.lean:103)
@@ -888,26 +599,6 @@ module Lean
         nil
       end
     end
-  end
-
-  # Lean: `Leanto.Impl.stringStartsWithP` (Leanto/Impl.lean:116)
-  def leanto_impl_string_starts_with_p(s, p)
-    !leanto_impl_string_drop_prefix_p(s, p).nil?
-  end
-
-  # Lean: `Leanto.Impl.stringEndsWithP` (Leanto/Impl.lean:119)
-  def leanto_impl_string_ends_with_p(s, p)
-    !leanto_impl_string_drop_suffix_p(s, p).nil?
-  end
-
-  # Lean: `Leanto.Impl.stringContainsP` (Leanto/Impl.lean:122)
-  def leanto_impl_string_contains_p(s, p)
-    s.chars.any?(&p)
-  end
-
-  # Lean: `Leanto.Impl.stringAllP` (Leanto/Impl.lean:125)
-  def leanto_impl_string_all_p(s, p)
-    s.chars.all?(&p)
   end
 
   # Lean: `Leanto.Impl.stringReplaceP` (Leanto/Impl.lean:128)
@@ -947,20 +638,10 @@ module Lean
     end
   end
 
-  # Lean: `Leanto.Impl.stringDropWhileS` (Leanto/Impl.lean:143)
-  def leanto_impl_string_drop_while_s(s, p)
-    leanto_impl_drop_repeats(s.chars, p.chars).join
-  end
-
   # Lean: `Leanto.Impl.stringTakeWhileS` (Leanto/Impl.lean:146)
   def leanto_impl_string_take_while_s(s, p)
     l = s.chars
     l.take(Leanto::Rt.nat_sub(l.length, leanto_impl_drop_repeats(l, p.chars).length)).join
-  end
-
-  # Lean: `Leanto.Impl.stringDropEndWhileS` (Leanto/Impl.lean:151)
-  def leanto_impl_string_drop_end_while_s(s, p)
-    leanto_impl_drop_repeats(s.chars.reverse, p.chars.reverse).reverse.join
   end
 
   # Lean: `Leanto.Impl.stringTakeEndWhileS` (Leanto/Impl.lean:155)
@@ -969,14 +650,9 @@ module Lean
     l.drop(leanto_impl_drop_repeats(l.reverse, p.chars.reverse).length).join
   end
 
-  # Lean: `Leanto.Impl.stringAllS` (Leanto/Impl.lean:160)
-  def leanto_impl_string_all_s(s, p)
-    leanto_impl_drop_repeats(s.chars, p.chars).empty?
-  end
-
   # Lean: `Leanto.Impl.stringDropPrefix?S` (Leanto/Impl.lean:163)
   def leanto_impl_string_drop_prefix_s(s, p)
-    if leanto_impl_string_starts_with(s, p)
+    if list_is_prefix_of(inst_b_eq_of_decidable_eq(->(a_1, b_1) { a_1 == b_1 }), p.chars, s.chars)
       s.chars.drop(p.length).join
     else
       nil
@@ -985,7 +661,7 @@ module Lean
 
   # Lean: `Leanto.Impl.stringDropSuffix?S` (Leanto/Impl.lean:167)
   def leanto_impl_string_drop_suffix_s(s, p)
-    if leanto_impl_string_ends_with(s, p)
+    if list_is_prefix_of(inst_b_eq_of_decidable_eq(->(a_1, b_1) { a_1 == b_1 }), p.chars.reverse, s.chars.reverse)
       l = s.chars
       l.take(Leanto::Rt.nat_sub(l.length, p.length)).join
     else
@@ -1037,79 +713,9 @@ module Lean
     end
   end
 
-  # Lean: `Leanto.Impl.stringTakeWhileC` (Leanto/Impl.lean:188)
-  def leanto_impl_string_take_while_c(s, c)
-    leanto_impl_string_take_while_p(s, ->(x) { x == c })
-  end
-
-  # Lean: `Leanto.Impl.stringDropWhileC` (Leanto/Impl.lean:191)
-  def leanto_impl_string_drop_while_c(s, c)
-    leanto_impl_string_drop_while_p(s, ->(x) { x == c })
-  end
-
-  # Lean: `Leanto.Impl.stringTakeEndWhileC` (Leanto/Impl.lean:194)
-  def leanto_impl_string_take_end_while_c(s, c)
-    leanto_impl_string_take_end_while_p(s, ->(x) { x == c })
-  end
-
-  # Lean: `Leanto.Impl.stringDropEndWhileC` (Leanto/Impl.lean:197)
-  def leanto_impl_string_drop_end_while_c(s, c)
-    leanto_impl_string_drop_end_while_p(s, ->(x) { x == c })
-  end
-
-  # Lean: `Leanto.Impl.stringDropPrefix?C` (Leanto/Impl.lean:200)
-  def leanto_impl_string_drop_prefix_c(s, c)
-    leanto_impl_string_drop_prefix_p(s, ->(x) { x == c })
-  end
-
-  # Lean: `Leanto.Impl.stringDropSuffix?C` (Leanto/Impl.lean:203)
-  def leanto_impl_string_drop_suffix_c(s, c)
-    leanto_impl_string_drop_suffix_p(s, ->(x) { x == c })
-  end
-
-  # Lean: `Leanto.Impl.stringDropPrefixC` (Leanto/Impl.lean:206)
-  def leanto_impl_string_drop_prefix_c2(s, c)
-    leanto_impl_string_drop_prefix_p2(s, ->(x) { x == c })
-  end
-
-  # Lean: `Leanto.Impl.stringDropSuffixC` (Leanto/Impl.lean:209)
-  def leanto_impl_string_drop_suffix_c2(s, c)
-    leanto_impl_string_drop_suffix_p2(s, ->(x) { x == c })
-  end
-
-  # Lean: `Leanto.Impl.stringContainsC` (Leanto/Impl.lean:212)
-  def leanto_impl_string_contains_c(s, c)
-    leanto_impl_string_contains_p(s, ->(x) { x == c })
-  end
-
-  # Lean: `Leanto.Impl.stringAllC` (Leanto/Impl.lean:215)
-  def leanto_impl_string_all_c(s, c)
-    leanto_impl_string_all_p(s, ->(x) { x == c })
-  end
-
-  # Lean: `Leanto.Impl.stringReplaceC` (Leanto/Impl.lean:218)
-  def leanto_impl_string_replace_c(s, c, r)
-    leanto_impl_string_replace_p(s, ->(x) { x == c }, r)
-  end
-
-  # Lean: `Leanto.Impl.stringTrimAsciiStart` (Leanto/Impl.lean:221)
-  def leanto_impl_string_trim_ascii_start(s)
-    leanto_impl_string_drop_while_p(s, ->(c) { char_is_whitespace(c) })
-  end
-
   # Lean: `Leanto.Impl.stringTrimAsciiEnd` (Leanto/Impl.lean:224)
   def leanto_impl_string_trim_ascii_end(s)
-    leanto_impl_string_drop_end_while_p(s, ->(c) { char_is_whitespace(c) })
-  end
-
-  # Lean: `Leanto.Impl.stringTrimAscii` (Leanto/Impl.lean:227)
-  def leanto_impl_string_trim_ascii(s)
-    leanto_impl_string_trim_ascii_end(leanto_impl_string_trim_ascii_start(s))
-  end
-
-  # Lean: `Leanto.Nat53.instDecidableEq` (Leanto/Bounded.lean:84)
-  def leanto_nat53_inst_decidable_eq(a, b)
-    a == b
+    list_drop_while(->(c) { char_is_whitespace(c) }, s.chars.reverse).reverse.join
   end
 
   # JSON codec of `Ordering` (Lean `Ordering`, docs/design.md §3.5).
@@ -1117,5 +723,5 @@ module Lean
     @ordering_codec ||= Leanto::Rt.enum_codec("Ordering", { "lt" => :lt, "eq" => :eq, "gt" => :gt }.freeze)
   end
 
-  private_class_method :inst_inhabited_bool_default, :dec_eq, :list_has_dec_eq, :list_get_last, :list_find_idx__go, :mk_panic_message_with_decl, :list_get_internal, :array_append_list, :fin_foldr, :fin_foldr_loop, :list_of_fn, :_private_init_data_list_impl_0_list_flat_map_tr_go, :_private_init_data_list_impl_0_list_take_while_tr_go, :_private_init_data_string_defs_0_string_intercalate_go, :leanto_impl_string_is_nat_go, :leanto_impl_drop_copies, :leanto_impl_drop_repeats
+  private_class_method :list_get_last, :array_append_list, :fin_foldr_loop, :_private_init_data_list_impl_0_list_flat_map_tr_go, :_private_init_data_list_impl_0_list_take_while_tr_go, :leanto_impl_drop_copies
 end

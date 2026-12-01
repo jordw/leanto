@@ -509,6 +509,11 @@ func StrReplace(s, p, r string) string {
 	return strings.ReplaceAll(s, p, r)
 }
 
+// Intercalate is Lean's String.intercalate: the strings joined with sep between them.
+func Intercalate(sep string, xs []string) string {
+	return strings.Join(xs, sep)
+}
+
 // SplitOn is Lean's String.splitOn: an empty separator gives [s]; otherwise
 // the parts between the leftmost non-overlapping occurrences.
 func SplitOn(s, sep string) []string {

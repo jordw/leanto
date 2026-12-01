@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 use crate::rt::{self, List, Nat};
-use crate::lean::{Ordering, array_append_list_foldl, char_is_alphanum, char_is_digit, leanto_impl_string_compare, ordering_is_eq, ordering_is_ge, ordering_is_gt, ordering_is_le, ordering_is_lt, string_intercalate};
+use crate::lean::{Ordering, array_append_list_foldl, leanto_impl_string_compare};
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Ident {
@@ -302,7 +302,7 @@ pub(crate) fn version_parse_map_m_loop2(x: List<String>, mut x2: List<String>) -
 
 /// Lean: `Examples.Semver.isIdentChar` (Examples/Semver.lean:49)
 pub(crate) fn is_ident_char(c: char) -> bool {
-    char_is_alphanum(c) || c == '-'
+    'A' <= c && c <= 'Z' || 'a' <= c && c <= 'z' || '0' <= c && c <= '9' || c == '-'
 }
 
 /// Lean: `Examples.Semver.parseNum` (Examples/Semver.lean:51)
@@ -310,7 +310,7 @@ pub(crate) fn parse_num(s: String) -> Option<Nat> {
     let f = Arc::new(move |n: Nat, c: char| n * 10 + (Nat::from(u64::from(c)) - Nat::from(u64::from('0'))));
     let cs = rt::str_chars(&s);
     let f2 = |_x9: List<char>| {
-        if cs.all(char_is_digit) { Some(cs.clone().fold(Nat::from(0), &*f)) } else { None }
+        if cs.all(|c2| '0' <= c2 && c2 <= '9') { Some(cs.clone().fold(Nat::from(0), &*f)) } else { None }
     };
     if cs.is_empty() { None } else {
         let head = cs[0];
@@ -326,7 +326,7 @@ pub(crate) fn parse_ident(s: String) -> Option<Ident> {
     let cs = rt::str_chars(&s);
     let x2 = cs.is_empty();
     let y = if x2 { x2 } else { !cs.all(is_ident_char) };
-    if y { None } else if cs.all(char_is_digit) { parse_num(s).map(|n| Ident::Num { n }) } else { Some(Ident::Alnum { s }) }
+    if y { None } else if cs.all(|c2| '0' <= c2 && c2 <= '9') { parse_num(s).map(|n| Ident::Num { n }) } else { Some(Ident::Alnum { s }) }
 }
 
 /// Lean: `Examples.Semver.parseBuild` (Examples/Semver.lean:65)
@@ -394,7 +394,7 @@ pub fn version_parse(s: String) -> Option<Version> {
         let head7 = x39[0].clone();
         let tail6 = x39.skip(1);
         if tail6.is_empty() { head7 } else {
-            let y2 = rt::str_split_on(&string_intercalate(String::from("-"), tail6), &String::from("."));
+            let y2 = rt::str_split_on(&rt::str_intercalate(&String::from("-"), &tail6), &String::from("."));
             let x47 = version_parse_map_m_loop(y2, List::new());
             let val5 = x47?;
             return jp(head7, val5);
@@ -415,9 +415,9 @@ pub(crate) fn ident_to_string(x: Ident) -> String {
 pub fn version_to_string(v: Version) -> String {
     let core = v.major.to_string() + "." + &v.minor.to_string() + "." + &v.patch.to_string();
     let y = if v.pre.is_empty() { core } else {
-        core + "-" + &string_intercalate(String::from("."), v.pre.clone().map(ident_to_string))
+        core + "-" + &rt::str_intercalate(&String::from("."), &v.pre.clone().map(ident_to_string))
     };
-    if v.build.is_empty() { y } else { y + "+" + &string_intercalate(String::from("."), v.build) }
+    if v.build.is_empty() { y } else { y + "+" + &rt::str_intercalate(&String::from("."), &v.build) }
 }
 
 /// Lean: `Examples.Semver.Ident.compare` (Examples/Semver.lean:98)
@@ -487,11 +487,11 @@ pub fn version_compare(a: Version, b: Version) -> Ordering {
 pub(crate) fn comparator_test(c: Comparator, v: Version) -> bool {
     let o = version_compare(v, c.version.clone());
     match c.op {
-        Op::Lt => ordering_is_lt(o),
-        Op::Le => ordering_is_le(o),
-        Op::Gt => ordering_is_gt(o),
-        Op::Ge => ordering_is_ge(o),
-        Op::Eq => ordering_is_eq(o),
+        Op::Lt => o == Ordering::Lt,
+        Op::Le => o != Ordering::Gt,
+        Op::Gt => o == Ordering::Gt,
+        Op::Ge => o != Ordering::Lt,
+        Op::Eq => o == Ordering::Eq,
     }
 }
 

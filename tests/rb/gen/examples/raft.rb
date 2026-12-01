@@ -200,7 +200,7 @@ module Examples
     def advance_commit(n)
       x9 = n.peers
       stored = Leanto::Rt.list_merge_sort([node_last_index(n), *x9.map { |x3| Leanto::Rt.map_get_d(n.match_index, x3, 0) }], ->(x1, x2) { x2 <= x1 })
-      idx = Lean.list_get_d(stored, Leanto::Rt.nat_sub(quorum(n), 1), 0)
+      idx = Leanto::Rt.array_get_d(stored, Leanto::Rt.nat_sub(quorum(n), 1), 0)
       x17 = n.commit_index < idx
       if x17
         y = term_at(n.log, idx) == n.current_term
@@ -346,7 +346,7 @@ module Examples
         if x21 < prev_index
           y2 = true
         else
-          y2 = Lean.bne(Lean.inst_b_eq_of_decidable_eq(->(a, b) { a == b }), term_at(x13, prev_index), prev_term)
+          y2 = term_at(x13, prev_index) != prev_term
         end
         if y2
           x29 = Leanto::Rt.nat_sub(prev_index, 1)
@@ -377,11 +377,11 @@ module Examples
     # Lean: `Examples.Raft.onAppendReply` (Examples/Raft.lean:192)
     def on_append_reply(n, src, term, success, index)
       x2 = n.role
-      x4 = Lean.bne(inst_b_eq_role(), x2, :leader)
+      x4 = !inst_b_eq_role().beq.(x2, :leader)
       if x4
         y = x4
       else
-        y = Lean.bne(Lean.inst_b_eq_of_decidable_eq(->(a, b) { a == b }), term, n.current_term)
+        y = term != n.current_term
       end
       if y
         [n, []]
@@ -445,7 +445,7 @@ module Examples
       when Event::ClientRequest
         cmd = x.cmd
         x35 = n.role
-        if Lean.bne(inst_b_eq_role(), x35, :leader)
+        if !inst_b_eq_role().beq.(x35, :leader)
           [n, []]
         else
           x44 = n.current_term
@@ -504,11 +504,11 @@ module Examples
     def cluster_observe(c, before, after)
       x4 = after.role == :leader
       if x4
-        x7 = Lean.bne(inst_b_eq_role(), before.role, :leader)
+        x7 = !inst_b_eq_role().beq.(before.role, :leader)
         if x7
           y = x7
         else
-          y = Lean.bne(Lean.inst_b_eq_of_decidable_eq(->(a, b) { a == b }), before.current_term, after.current_term)
+          y = before.current_term != after.current_term
         end
       else
         y = x4
@@ -557,7 +557,7 @@ module Examples
     # Lean: `Examples.Raft.Cluster.init` (Examples/Raft.lean:289)
     def cluster_init(cfg, seed)
       ids = (0...cfg.size).to_a
-      Cluster.new(nodes: ids.map { |i| node_init(i, ids.select { |x4| Lean.bne(Lean.inst_b_eq_of_decidable_eq(->(a, b) { a == b }), x4, i) }) }, inflight: [], seed:, side: ids.map { |_x| false }, heal_at: 0, steps: 0, delivered: 0, dropped: 0, duplicated: 0, crashes: 0, partitions: 0, requests: 0, elections: [], committed: [], safe: true, complete: true)
+      Cluster.new(nodes: ids.map { |i| node_init(i, ids.select { |x4| x4 != i }) }, inflight: [], seed:, side: ids.map { |_x| false }, heal_at: 0, steps: 0, delivered: 0, dropped: 0, duplicated: 0, crashes: 0, partitions: 0, requests: 0, elections: [], committed: [], safe: true, complete: true)
     end
 
     # Lean: `Examples.Raft.Cluster.request` (Examples/Raft.lean:294)
@@ -646,7 +646,7 @@ module Examples
             y2 = true
           else
             x106 = y.side
-            y2 = Lean.bne(Lean.inst_b_eq_of_decidable_eq(->(a, b) { a == b }), Leanto::Rt.get_bang(x4, x106, p.src), Leanto::Rt.get_bang(x4, x106, p.dst))
+            y2 = Leanto::Rt.get_bang(x4, x106, p.src) != Leanto::Rt.get_bang(x4, x106, p.dst)
           end
           if y2
             y.with(inflight: Leanto::Rt.array_erase_idx_bang(x98, i2), dropped: y.dropped + 1)
@@ -689,7 +689,7 @@ module Examples
         x.all?(&->(x3) {
           fst2 = x3[0]
           snd2 = x3[1]
-          x6 = Lean.bne(Lean.inst_b_eq_of_decidable_eq(->(a, b) { a == b }), fst, fst2)
+          x6 = fst != fst2
           if x6
             x6
           else

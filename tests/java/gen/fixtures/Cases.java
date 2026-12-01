@@ -144,13 +144,12 @@ public final class Cases {
   /** Lean: `Fixtures.Cases.joinPoints` (Fixtures/Cases.lean:53) */
   public static Pair<Result, BigInteger> joinPoints(Optional<BigInteger> o, Mode m, BigInteger x, BigInteger credit) {
     Function<Unit, BigInteger> f = (Unit x2) -> BigInteger.ZERO;
-    Lean.NatCast<BigInteger> x5 = Lean.instNatCastInt();
     BigInteger y;
     if (o.isEmpty()) {
       y = f.apply(Unit.UNIT);
     } else {
       BigInteger val = o.get();
-      y = Lean.Nat_cast(x5, val);
+      y = val;
     }
     BigInteger y2;
     BigInteger y3 = x.subtract(y);
@@ -188,7 +187,7 @@ public final class Cases {
           y6 = f.apply(Unit.UNIT);
         } else {
           BigInteger val2 = o.get();
-          y6 = Lean.Nat_cast(x5, val2);
+          y6 = val2;
         }
       }
       case b -> {
@@ -196,7 +195,7 @@ public final class Cases {
           return jp2.apply(x.subtract(f.apply(Unit.UNIT)));
         } else {
           BigInteger val3 = o.get();
-          return jp2.apply(x.subtract(Lean.Nat_cast(x5, val3)));
+          return jp2.apply(x.subtract(val3));
         }
       }
       default -> throw Rt.unreachable();
@@ -259,11 +258,11 @@ public final class Cases {
       } else {
         y3 = "…";
       }
-      return "sum=" + Lean.Int_repr(Trees.Value_sum(v)) + " n=" + y2 + " len=" + Rt.stringLength(x84).toString() + " " + ("render=" + y3);
+      return "sum=" + Trees.Value_sum(v).toString() + " n=" + y2 + " len=" + Rt.stringLength(x84).toString() + " " + ("render=" + y3);
     } else if (w.equals("expr")) {
       Trees.Expr e = Trees.Expr_chain(a.add(BigInteger.ONE));
       String x107 = Trees.Expr_render(e);
-      String x112 = "eval=" + Lean.Int_repr(Trees.Expr_eval(List.of(), e)) + " len=" + Rt.stringLength(x107).toString() + " render=";
+      String x112 = "eval=" + Trees.Expr_eval(List.of(), e).toString() + " len=" + Rt.stringLength(x107).toString() + " render=";
       if (a.compareTo(BigInteger.TWO) <= 0) {
         return x112 + x107;
       } else {
@@ -339,15 +338,15 @@ public final class Cases {
               boolean x20 = x8;
               boolean y2;
               if (x20) {
-                y2 = Lean.Leanto_Impl_stringStartsWith(head, head2);
+                y2 = Lean.List_isPrefixOf(Lean.instBEqOfDecidableEq((Integer a_1, Integer b_1) -> (int) a_1 == (int) b_1), Rt.stringToList(head2), Rt.stringToList(head));
               } else {
-                y2 = Lean.Leanto_Impl_stringEndsWith(head, head2);
+                y2 = Lean.List_isPrefixOf(Lean.instBEqOfDecidableEq((Integer a_2, Integer b_2) -> (int) a_2 == (int) b_2), Rt.stringToList(head2).reversed(), Rt.stringToList(head).reversed());
               }
               boolean y3;
               if (x20) {
-                y3 = Lean.Leanto_Impl_stringStartsWithChar(head, c);
+                y3 = Lean.instBEqOption_beq(Lean.instBEqOfDecidableEq((Integer a_3, Integer b_3) -> (int) a_3 == (int) b_3), Rt.head(Rt.stringToList(head)), Optional.of(c));
               } else {
-                y3 = Lean.Leanto_Impl_stringEndsWithChar(head, c);
+                y3 = Lean.instBEqOption_beq(Lean.instBEqOfDecidableEq((Integer a_4, Integer b_4) -> (int) a_4 == (int) b_4), Rt.last(Rt.stringToList(head)), Optional.of(c));
               }
               String y4;
               if (y2) {
@@ -369,9 +368,9 @@ public final class Cases {
       } else if (which.equals("toNat?")) {
         return showOpt(Lean.Leanto_Impl_stringToNat_(arg).map(f));
       } else if (which.equals("toInt?")) {
-        return showOpt(Lean.Leanto_Impl_stringToInt_(arg).map((BigInteger a) -> Lean.Int_repr(a)));
+        return showOpt(Lean.Leanto_Impl_stringToInt_(arg).map((BigInteger a) -> a.toString()));
       } else if (which.equals("isNat")) {
-        if (Lean.Leanto_Impl_stringIsNat(arg)) {
+        if (Lean.Leanto_Impl_stringIsNat_go(Rt.stringToList(arg), false)) {
           return "true";
         } else {
           return "false";
@@ -485,7 +484,7 @@ public final class Cases {
                 y14 = "false";
               }
               Map<String, Long> x119 = Rt.mapEmpty();
-              return "endsAt=" + Lean.Int_repr(BigInteger.valueOf(x99)) + " liveAtStart=" + y13 + " liveAtEnd=" + y14 + " total=" + BigInteger.valueOf(Bounded.totalMs(Rt.mapInsert(Rt.mapInsert(x119, "a", x97), "b", 3L), Rt.cons("a", Rt.cons("b", Rt.cons("c", Rt.cons("a", tail4)))))).toString();
+              return "endsAt=" + BigInteger.valueOf(x99).toString() + " liveAtStart=" + y13 + " liveAtEnd=" + y14 + " total=" + BigInteger.valueOf(Bounded.totalMs(Rt.mapInsert(Rt.mapInsert(x119, "a", x97), "b", 3L), Rt.cons("a", Rt.cons("b", Rt.cons("c", Rt.cons("a", tail4)))))).toString();
             }
           }
         } else if (which.equals("fin")) {
@@ -566,7 +565,7 @@ public final class Cases {
           BigInteger fst4 = x206.fst();
           BigInteger snd4 = x206.snd();
           List<BigInteger> x216 = Finite.vec();
-          return "total=" + fst4.toString() + " at=" + snd4.toString() + " map=" + Lean.List_toString(x5, Finite.vecMap(x216)) + " size=" + Lean.Vector_size(BigInteger.valueOf(3), x216).toString();
+          return "total=" + fst4.toString() + " at=" + snd4.toString() + " map=" + Lean.List_toString(x5, Finite.vecMap(x216)) + " size=" + BigInteger.valueOf(3).toString();
         } else if (which.equals("assoc")) {
           Optional<BigInteger> x230 = Finite.assocTest(arg);
           if (x230.isEmpty()) {
@@ -690,7 +689,7 @@ public final class Cases {
                     } else {
                       y25 = "false";
                     }
-                    return "d=" + Lean.Int_repr(fst5.d()) + " total=" + Lean.Int_repr(fst5.total()) + " due=" + fst5.due().toString() + " paid=" + y25 + " credit=" + snd5.toString();
+                    return "d=" + fst5.d().toString() + " total=" + fst5.total().toString() + " due=" + fst5.due().toString() + " paid=" + y25 + " credit=" + snd5.toString();
                   } else {
                     return "bad arg";
                   }

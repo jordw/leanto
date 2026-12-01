@@ -61,8 +61,9 @@ def main : IO Unit := do
     fun s => s!"{s}|||0"
   let strOps := ["take", "drop", "takeEnd", "dropEnd", "takeWhile", "dropWhile", "takeEndWhile", "dropEndWhile",
     "dropPrefix?", "dropSuffix?", "dropPrefix", "dropSuffix", "startsWith", "endsWith", "isPrefixOf", "contains",
-    "any", "all", "replace", "slices", "lists"]
-  let strs := strOps.flatMap (fun op => strArgs.map (s!"strs.{op}", ·)) ++ (trims ++ strArgs).map ("strs.trim", ·)
+    "any", "all", "replace", "slices", "lists", "helpers"]
+  let strs := strOps.flatMap (fun op => strArgs.map (s!"strs.{op}", ·)) ++ (trims ++ strArgs).map ("strs.trim", ·) ++
+    ["Hello World|Hello|, |1", "A z\t9_~@[|a|-|0", "Éé ÿ\n|Éé|+|3", "MID|MIDDLE||2"].map ("strs.helpers", ·)
   let cases := (deep ++ parse ++ affixes ++ jps ++ enums ++ n53s ++ i53s ++ leases ++ fins ++ trees ++ nested ++ strs).map fun (w, a) =>
     Json.mkObj [("which", .str w), ("arg", .str a), ("result", .str (run w a))]
   IO.println (Json.arr cases.toArray).pretty

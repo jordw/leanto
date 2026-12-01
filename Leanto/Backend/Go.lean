@@ -526,7 +526,7 @@ partial def synthPrim (ctx : Ctx) (op : String) (as : List IR.Expr) : Option Ty 
   | "nat_min" | "string_length" | "list_length" | "array_size" | "int_to_nat" | "int_nat_abs"
   | "map_size" => some .nat
   | "int_add" | "int_sub" | "int_mul" | "int_div" | "int_mod" | "int_neg" | "int_of_nat" => some .int
-  | "string_append" | "nat_repr" => some .string
+  | "string_append" | "nat_repr" | "int_repr" | "string_intercalate" => some .string
   | "index_zero" | "index_add" => some .index
   | "list_foldl" => (arg 1).orElse fun _ => fnRet (arg 0)
   | "array_foldl" => (arg 1).orElse fun _ => fnRet (arg 0)
@@ -899,6 +899,8 @@ partial def prim (op : String) (as : List IR.Expr) (exp : Option Ty) (exact : Bo
     rtCall "StrReplace" [← a s (some .string), ← a p (some .string), ← a r (some .string)]
   | "panic", [m, d] => rtCall "Panic" [← a m (some .string), ← x d (exp.orElse fun _ => s d)]
   | "nat_repr", [v] => return method (← x v (some .nat)) "String" []
+  | "int_repr", [v] => return method (← x v (some .int)) "String" []
+  | "string_intercalate", [sep, xs] => rtCall "Intercalate" [← a sep (some .string), ← x xs (some (.list .string))]
   | "index_zero", [] => return .atom "0"
   | "index_add", [i, k] => return bin "+" (← a i (some .index)) (← a k (some .index))
   | "list_done", [xs, i] => return bin ">=" (← a i (some .index)) (.call (.atom "len") [← a xs])

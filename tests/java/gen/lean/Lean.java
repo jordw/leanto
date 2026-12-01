@@ -20,9 +20,6 @@ public final class Lean {
   /** Lean: `BEq` */
   public record BEq<A>(BiFunction<A, A, Boolean> beq) {}
 
-  /** Lean: `NatCast` */
-  public record NatCast<R>(Function<BigInteger, R> natCast) {}
-
   /** Lean: `ToString` */
   public record ToString<A>(Function<A, String> toString_) {}
 
@@ -57,19 +54,9 @@ public final class Lean {
   /** Lean: `Std.Legacy.Range` */
   public record Std_Legacy_Range(BigInteger start, BigInteger stop, BigInteger step) {}
 
-  /** Lean: `instInhabitedBool.default` */
-  private static boolean instInhabitedBool_default() {
-    return false;
-  }
-
   /** Lean: `instInhabitedBool` (Init/Prelude.lean:904) */
   public static Inhabited<Boolean> instInhabitedBool() {
-    return new Inhabited<>(instInhabitedBool_default());
-  }
-
-  /** Lean: `decEq` (Init/Prelude.lean:1209) */
-  private static <A> boolean decEq(BiFunction<A, A, Boolean> inst, A a2, A b) {
-    return inst.apply(a2, b);
+    return new Inhabited<>(false);
   }
 
   /** Lean: `instBEqOfDecidableEq` (Init/Prelude.lean:1300) */
@@ -80,11 +67,6 @@ public final class Lean {
   /** Lean: `instInhabitedNat` (Init/Prelude.lean:1373) */
   public static Inhabited<BigInteger> instInhabitedNat() {
     return new Inhabited<>(BigInteger.ZERO);
-  }
-
-  /** Lean: `Fin.decLt` (Init/Prelude.lean:2493) */
-  public static boolean Fin_decLt(BigInteger n, BigInteger a, BigInteger b) {
-    return a.compareTo(b) < 0;
   }
 
   /** Lean: `instInhabitedList` (Init/Prelude.lean:3125) */
@@ -122,11 +104,6 @@ public final class Lean {
     }
   }
 
-  /** Lean: `List.hasDecEq` (Init/Prelude.lean:3139) */
-  private static <A> boolean List_hasDecEq(BiFunction<A, A, Boolean> d, List<A> a2, List<A> b) {
-    return List_beq(instBEqOfDecidableEq(d), a2, b);
-  }
-
   /** Lean: `instDecidableEqList` (Init/Prelude.lean:3155) */
   public static <A> boolean instDecidableEqList(BiFunction<A, A, Boolean> inst, List<A> xs, List<A> ys) {
     if (xs.isEmpty()) {
@@ -143,18 +120,13 @@ public final class Lean {
       } else {
         A head3 = ys.getFirst();
         List<A> tail3 = ys.subList(1, ys.size());
-        if (decEq(inst, head2, head3)) {
-          return List_hasDecEq(inst, tail2, tail3);
+        if (inst.apply(head2, head3)) {
+          return List_beq(instBEqOfDecidableEq(inst), tail2, tail3);
         } else {
           return false;
         }
       }
     }
-  }
-
-  /** Lean: `panic` (Init/Prelude.lean:3859) */
-  public static <A> A panic(Inhabited<A> inst, String msg) {
-    return Rt.panic(msg, inst.default_());
   }
 
   /** Lean: `instBEqOption.beq` (Init/Core.lean:19) */
@@ -176,11 +148,6 @@ public final class Lean {
     }
   }
 
-  /** Lean: `bne` (Init/Core.lean:763) */
-  public static <A> boolean bne(BEq<A> inst, A a2, A b) {
-    return !inst.beq().apply(a2, b);
-  }
-
   /** Lean: `Option.bind` (Init/Data/Option/Basic.lean:100) */
   public static <A, B> Optional<B> Option_bind(Optional<A> x, Function<A, Optional<B>> x2) {
     if (x.isEmpty()) {
@@ -189,16 +156,6 @@ public final class Lean {
       A val = x.get();
       return x2.apply(val);
     }
-  }
-
-  /** Lean: `Nat.cast` (Init/Data/Cast.lean:69) */
-  public static <R> R Nat_cast(NatCast<R> inst, BigInteger a) {
-    return inst.natCast().apply(a);
-  }
-
-  /** Lean: `instNatCastInt` (Init/Data/Int/Basic.lean:63) */
-  public static NatCast<BigInteger> instNatCastInt() {
-    return new NatCast<>((BigInteger n) -> n);
   }
 
   /** Lean: `Int.instInhabited` (Init/Data/Int/Basic.lean:76) */
@@ -302,23 +259,13 @@ public final class Lean {
     }
   }
 
-  /** Lean: `List.isSuffixOf` (Init/Data/List/Basic.lean:1184) */
-  public static <A> boolean List_isSuffixOf(BEq<A> inst, List<A> l_, List<A> l_2) {
-    return List_isPrefixOf(inst, l_.reversed(), l_2.reversed());
-  }
-
   /** Lean: `List.isSuffixOf?` (Init/Data/List/Basic.lean:1201) */
   public static <A> Optional<List<A>> List_isSuffixOf_(BEq<A> inst, List<A> l_, List<A> l_2) {
     return List_isPrefixOf_(inst, l_.reversed(), l_2.reversed()).map((List<A> as2) -> as2.reversed());
   }
 
-  /** Lean: `List.findIdx?` (Init/Data/List/Basic.lean:1717) */
-  public static <A> Optional<BigInteger> List_findIdx_(Function<A, Boolean> p, List<A> l) {
-    return List_findIdx__go(p, l, BigInteger.ZERO);
-  }
-
   /** Lean: `List.findIdx?.go` (Init/Data/List/Basic.lean:1730) */
-  private static <A> Optional<BigInteger> List_findIdx__go(Function<A, Boolean> p, List<A> a2, BigInteger a3) {
+  public static <A> Optional<BigInteger> List_findIdx__go(Function<A, Boolean> p, List<A> a2, BigInteger a3) {
     int i = 0;
     while (true) {
       if (i >= a2.size()) {
@@ -357,11 +304,6 @@ public final class Lean {
     return Rt.natMod(Rt.natSub(n, val2).add(val), n);
   }
 
-  /** Lean: `Fin.last` (Init/Data/Fin/Basic.lean:283) */
-  public static BigInteger Fin_last(BigInteger n) {
-    return n;
-  }
-
   /** Lean: `Char.instInhabited` (Init/Data/Char/Basic.lean:90) */
   public static Inhabited<Integer> Char_instInhabited() {
     return new Inhabited<>((int) 'A');
@@ -380,31 +322,6 @@ public final class Lean {
         return c == 0xD || c == 0xA;
       }
     }
-  }
-
-  /** Lean: `Char.isUpper` (Init/Data/Char/Basic.lean:100) */
-  public static boolean Char_isUpper(int c) {
-    return 'A' <= c && c <= 'Z';
-  }
-
-  /** Lean: `Char.isLower` (Init/Data/Char/Basic.lean:108) */
-  public static boolean Char_isLower(int c) {
-    return 'a' <= c && c <= 'z';
-  }
-
-  /** Lean: `Char.isAlpha` (Init/Data/Char/Basic.lean:116) */
-  public static boolean Char_isAlpha(int c) {
-    return Char_isUpper(c) || Char_isLower(c);
-  }
-
-  /** Lean: `Char.isDigit` (Init/Data/Char/Basic.lean:124) */
-  public static boolean Char_isDigit(int c) {
-    return '0' <= c && c <= '9';
-  }
-
-  /** Lean: `Char.isAlphanum` (Init/Data/Char/Basic.lean:140) */
-  public static boolean Char_isAlphanum(int c) {
-    return Char_isAlpha(c) || Char_isDigit(c);
   }
 
   /** Lean: `Char.toLower` (Init/Data/Char/Basic.lean:149) */
@@ -450,36 +367,6 @@ public final class Lean {
     return new ToString<>((BigInteger n) -> n.toString());
   }
 
-  /** Lean: `mkPanicMessageWithDecl` (Init/Util.lean:62) */
-  private static String mkPanicMessageWithDecl(String modName, String declName, BigInteger line, BigInteger col, String msg) {
-    return "PANIC at " + declName + " " + modName + ":" + line.toString() + ":" + col.toString() + ": " + msg;
-  }
-
-  /** Lean: `panicWithPosWithDecl` (Init/Util.lean:81) */
-  public static <A> A panicWithPosWithDecl(Inhabited<A> inst, String modName, String declName, BigInteger line, BigInteger col, String msg) {
-    return panic(inst, mkPanicMessageWithDecl(modName, declName, line, col, msg));
-  }
-
-  /** Lean: `List.get?Internal` (Init/GetElem.lean:320) */
-  private static <A> Optional<A> List_get_Internal(List<A> x, BigInteger x2) {
-    int i = 0;
-    while (true) {
-      if (i >= x.size()) {
-        return Optional.empty();
-      } else {
-        A head = x.get(i);
-        if (x2.equals(BigInteger.ZERO)) {
-          return Optional.of(head);
-        } else {
-          BigInteger n = Rt.natSub(x2, BigInteger.ONE);
-          i = i + 1;
-          x2 = n;
-          continue;
-        }
-      }
-    }
-  }
-
   /** Lean: `List.foldl._at_.Array.appendList.spec_0` (Init/Data/Array/Basic.lean:1524) */
   public static <A> List<A> Array_appendList_foldl(List<A> x, List<A> x2) {
     int i = 0;
@@ -523,21 +410,10 @@ public final class Lean {
     return Rt.foldl(bs, as2, (List<A> xs, A v) -> Rt.push(xs, v));
   }
 
-  /** Lean: `List.getD` (Init/Data/List/BasicAux.lean:31) */
-  public static <A> A List_getD(List<A> as2, BigInteger i, A fallback) {
-    Optional<A> x = List_get_Internal(as2, i);
-    if (x.isEmpty()) {
-      return fallback;
-    } else {
-      A val = x.get();
-      return val;
-    }
-  }
-
   /** Lean: `List.getLast!` (Init/Data/List/BasicAux.lean:50) */
   public static <A> A List_getLast_(Inhabited<A> inst, List<A> x) {
     if (x.isEmpty()) {
-      return panicWithPosWithDecl(inst, "Init.Data.List.BasicAux", "List.getLast!", BigInteger.valueOf(64), BigInteger.valueOf(13), "empty list");
+      return Rt.panic("PANIC at " + "List.getLast!" + " " + "Init.Data.List.BasicAux" + ":" + BigInteger.valueOf(64).toString() + ":" + BigInteger.valueOf(13).toString() + ": " + "empty list", inst.default_());
     } else {
       return List_getLast(x);
     }
@@ -546,56 +422,11 @@ public final class Lean {
   /** Lean: `List.head!` (Init/Data/List/BasicAux.lean:71) */
   public static <A> A List_head_(Inhabited<A> inst, List<A> x) {
     if (x.isEmpty()) {
-      return panicWithPosWithDecl(inst, "Init.Data.List.BasicAux", "List.head!", BigInteger.valueOf(80), BigInteger.valueOf(12), "empty list");
+      return Rt.panic("PANIC at " + "List.head!" + " " + "Init.Data.List.BasicAux" + ":" + BigInteger.valueOf(80).toString() + ":" + BigInteger.valueOf(12).toString() + ": " + "empty list", inst.default_());
     } else {
       A head = x.getFirst();
       return head;
     }
-  }
-
-  /** Lean: `Ordering.isEq` (Init/Data/Ord/Basic.lean:103) */
-  public static boolean Ordering_isEq(Ordering x) {
-    return switch (x) {
-      case eq -> true;
-      default -> false;
-    };
-  }
-
-  /** Lean: `Ordering.isLE` (Init/Data/Ord/Basic.lean:119) */
-  public static boolean Ordering_isLE(Ordering x) {
-    return switch (x) {
-      case gt -> false;
-      default -> true;
-    };
-  }
-
-  /** Lean: `Ordering.isLT` (Init/Data/Ord/Basic.lean:127) */
-  public static boolean Ordering_isLT(Ordering x) {
-    return switch (x) {
-      case lt -> true;
-      default -> false;
-    };
-  }
-
-  /** Lean: `Ordering.isGT` (Init/Data/Ord/Basic.lean:135) */
-  public static boolean Ordering_isGT(Ordering x) {
-    return switch (x) {
-      case gt -> true;
-      default -> false;
-    };
-  }
-
-  /** Lean: `Ordering.isGE` (Init/Data/Ord/Basic.lean:143) */
-  public static boolean Ordering_isGE(Ordering x) {
-    return switch (x) {
-      case lt -> false;
-      default -> true;
-    };
-  }
-
-  /** Lean: `Fin.foldr` (Init/Data/Fin/Fold.lean:40) */
-  private static <A> A Fin_foldr(BigInteger n, BiFunction<BigInteger, A, A> f, A init) {
-    return Fin_foldr_loop(n, f, n, init);
   }
 
   /** Lean: `Fin.foldr.loop` (Init/Data/Fin/Fold.lean:49) */
@@ -615,7 +446,7 @@ public final class Lean {
   /** Lean: `Option.get!` (Init/Data/Option/BasicAux.lean:17) */
   public static <A> A Option_get_(Inhabited<A> inst, Optional<A> x) {
     if (x.isEmpty()) {
-      return panicWithPosWithDecl(inst, "Init.Data.Option.BasicAux", "Option.get!", BigInteger.valueOf(22), BigInteger.valueOf(14), "value is none");
+      return Rt.panic("PANIC at " + "Option.get!" + " " + "Init.Data.Option.BasicAux" + ":" + BigInteger.valueOf(22).toString() + ":" + BigInteger.valueOf(14).toString() + ": " + "value is none", inst.default_());
     } else {
       A val = x.get();
       return val;
@@ -623,13 +454,8 @@ public final class Lean {
   }
 
   /** Lean: `List.ofFn` (Init/Data/List/OfFn.lean:27) */
-  private static <A> List<A> List_ofFn(BigInteger n, Function<BigInteger, A> f) {
-    return Fin_foldr(n, (BigInteger x1, List<A> x2) -> Rt.cons(f.apply(x1), x2), List.of());
-  }
-
-  /** Lean: `List.finRange` (Init/Data/List/FinRange.lean:21) */
-  public static List<BigInteger> List_finRange(BigInteger n) {
-    return List_ofFn(n, (BigInteger i) -> i);
+  public static <A> List<A> List_ofFn(BigInteger n, Function<BigInteger, A> f) {
+    return Fin_foldr_loop(n, (BigInteger x1, List<A> x2) -> Rt.cons(f.apply(x1), x2), n, List.of());
   }
 
   /** Lean: `List.flatMapTR` (Init/Data/List/Impl.lean:149) */
@@ -676,43 +502,6 @@ public final class Lean {
     }
   }
 
-  /** Lean: `String.intercalate` (Init/Data/String/Defs.lean:283) */
-  public static String String_intercalate(String s, List<String> x) {
-    if (x.isEmpty()) {
-      return "";
-    } else {
-      String head = x.getFirst();
-      List<String> tail = x.subList(1, x.size());
-      return _private_Init_Data_String_Defs_0_String_intercalate_go(head, s, tail);
-    }
-  }
-
-  /** Lean: `_private.Init.Data.String.Defs.0.String.intercalate.go` (Init/Data/String/Defs.lean:294) */
-  private static String _private_Init_Data_String_Defs_0_String_intercalate_go(String acc, String s, List<String> a) {
-    int i = 0;
-    while (true) {
-      if (i >= a.size()) {
-        return acc;
-      } else {
-        String head = a.get(i);
-        acc = acc + s + head;
-        i = i + 1;
-        continue;
-      }
-    }
-  }
-
-  /** Lean: `Int.repr` (Init/Data/Int/Repr.lean:14) */
-  public static String Int_repr(BigInteger x) {
-    if (BigInteger.ZERO.compareTo(x) <= 0) {
-      BigInteger a = x.max(BigInteger.ZERO);
-      return a.toString();
-    } else {
-      BigInteger a2 = x.negate().subtract(BigInteger.ONE).max(BigInteger.ZERO);
-      return "-" + a2.add(BigInteger.ONE).toString();
-    }
-  }
-
   /** Lean: `List.toString` (Init/Data/ToString/Extra.lean:14) */
   public static <A> String List_toString(ToString<A> inst, List<A> x) {
     if (x.isEmpty()) {
@@ -728,21 +517,6 @@ public final class Lean {
     }
   }
 
-  /** Lean: `Vector.size` (Init/Data/Vector/Basic.lean:47) */
-  public static <A> BigInteger Vector_size(BigInteger n, List<A> x) {
-    return n;
-  }
-
-  /** Lean: `Vector.set` (Init/Data/Vector/Basic.lean:183) */
-  public static <A> List<A> Vector_set(BigInteger n, List<A> xs, BigInteger i, A x) {
-    return Rt.set(xs, i, x);
-  }
-
-  /** Lean: `Vector.map` (Init/Data/Vector/Basic.lean:275) */
-  public static <A, B> List<B> Vector_map(BigInteger n, Function<A, B> f, List<A> xs) {
-    return Rt.map(xs, f);
-  }
-
   /** Lean: `Leanto.Impl.stringCompare` (Leanto/Impl.lean:15) */
   public static Ordering Leanto_Impl_stringCompare(String a, String b) {
     if (Rt.stringLt(a, b)) {
@@ -754,13 +528,8 @@ public final class Lean {
     }
   }
 
-  /** Lean: `Leanto.Impl.stringIsNat` (Leanto/Impl.lean:20) */
-  public static boolean Leanto_Impl_stringIsNat(String s) {
-    return Leanto_Impl_stringIsNat_go(Rt.stringToList(s), false);
-  }
-
   /** Lean: `Leanto.Impl.stringIsNat.go` (Leanto/Impl.lean:23) */
-  private static boolean Leanto_Impl_stringIsNat_go(List<Integer> a, boolean a2) {
+  public static boolean Leanto_Impl_stringIsNat_go(List<Integer> a, boolean a2) {
     int i = 0;
     while (true) {
       if (i >= a.size()) {
@@ -778,7 +547,7 @@ public final class Lean {
             return x6;
           }
         } else {
-          boolean x10 = Char_isDigit(head);
+          boolean x10 = '0' <= head && head <= '9';
           if (x10) {
             i = i + 1;
             a2 = true;
@@ -793,7 +562,7 @@ public final class Lean {
 
   /** Lean: `Leanto.Impl.stringToNat?` (Leanto/Impl.lean:30) */
   public static Optional<BigInteger> Leanto_Impl_stringToNat_(String s) {
-    if (Leanto_Impl_stringIsNat(s)) {
+    if (Leanto_Impl_stringIsNat_go(Rt.stringToList(s), false)) {
       return Optional.of(Rt.foldl(Rt.stringToList(s), BigInteger.ZERO, (BigInteger n, Integer c) -> {
         if ((int) c == '_') {
           return n;
@@ -810,61 +579,30 @@ public final class Lean {
   public static boolean Leanto_Impl_stringIsInt(String s) {
     List<Integer> x = Rt.stringToList(s);
     if (x.isEmpty()) {
-      return Leanto_Impl_stringIsNat(s);
+      return Leanto_Impl_stringIsNat_go(Rt.stringToList(s), false);
     } else {
       int head = x.getFirst();
       List<Integer> tail = x.subList(1, x.size());
       if (head == '-') {
-        return Leanto_Impl_stringIsNat(Rt.stringOfList(tail));
+        return Leanto_Impl_stringIsNat_go(Rt.stringToList(Rt.stringOfList(tail)), false);
       } else {
-        return Leanto_Impl_stringIsNat(s);
+        return Leanto_Impl_stringIsNat_go(Rt.stringToList(s), false);
       }
     }
   }
 
   /** Lean: `Leanto.Impl.stringToInt?` (Leanto/Impl.lean:42) */
   public static Optional<BigInteger> Leanto_Impl_stringToInt_(String s) {
-    NatCast<BigInteger> x3 = instNatCastInt();
     List<Integer> x6 = Rt.stringToList(s);
     if (x6.isEmpty()) {
     } else {
       int head = x6.getFirst();
       List<Integer> tail = x6.subList(1, x6.size());
       if (head == '-') {
-        return Option_bind(Leanto_Impl_stringToNat_(Rt.stringOfList(tail)), (BigInteger a2) -> Optional.of(Nat_cast(x3, a2))).map((BigInteger n) -> n.negate());
+        return Option_bind(Leanto_Impl_stringToNat_(Rt.stringOfList(tail)), (BigInteger a2) -> Optional.of(a2)).map((BigInteger n) -> n.negate());
       }
     }
     return Leanto_Impl_stringToNat_(s).map((BigInteger a) -> a);
-  }
-
-  /** Lean: `Leanto.Impl.stringStartsWith` (Leanto/Impl.lean:48) */
-  public static boolean Leanto_Impl_stringStartsWith(String s, String pre) {
-    return List_isPrefixOf(instBEqOfDecidableEq((Integer a, Integer b) -> (int) a == (int) b), Rt.stringToList(pre), Rt.stringToList(s));
-  }
-
-  /** Lean: `Leanto.Impl.stringEndsWith` (Leanto/Impl.lean:51) */
-  public static boolean Leanto_Impl_stringEndsWith(String s, String suf) {
-    return List_isPrefixOf(instBEqOfDecidableEq((Integer a, Integer b) -> (int) a == (int) b), Rt.stringToList(suf).reversed(), Rt.stringToList(s).reversed());
-  }
-
-  /** Lean: `Leanto.Impl.stringStartsWithChar` (Leanto/Impl.lean:54) */
-  public static boolean Leanto_Impl_stringStartsWithChar(String s, int c) {
-    return instBEqOption_beq(instBEqOfDecidableEq((Integer a, Integer b) -> (int) a == (int) b), Rt.head(Rt.stringToList(s)), Optional.of(c));
-  }
-
-  /** Lean: `Leanto.Impl.stringEndsWithChar` (Leanto/Impl.lean:57) */
-  public static boolean Leanto_Impl_stringEndsWithChar(String s, int c) {
-    return instBEqOption_beq(instBEqOfDecidableEq((Integer a, Integer b) -> (int) a == (int) b), Rt.last(Rt.stringToList(s)), Optional.of(c));
-  }
-
-  /** Lean: `Leanto.Impl.stringTake` (Leanto/Impl.lean:73) */
-  public static String Leanto_Impl_stringTake(String s, BigInteger n) {
-    return Rt.stringOfList(Rt.take(n, Rt.stringToList(s)));
-  }
-
-  /** Lean: `Leanto.Impl.stringDrop` (Leanto/Impl.lean:76) */
-  public static String Leanto_Impl_stringDrop(String s, BigInteger n) {
-    return Rt.stringOfList(Rt.drop(n, Rt.stringToList(s)));
   }
 
   /** Lean: `Leanto.Impl.stringTakeEnd` (Leanto/Impl.lean:79) */
@@ -877,26 +615,6 @@ public final class Lean {
   public static String Leanto_Impl_stringDropEnd(String s, BigInteger n) {
     List<Integer> l = Rt.stringToList(s);
     return Rt.stringOfList(Rt.take(Rt.natSub(BigInteger.valueOf(l.size()), n), l));
-  }
-
-  /** Lean: `Leanto.Impl.stringTakeWhileP` (Leanto/Impl.lean:89) */
-  public static String Leanto_Impl_stringTakeWhileP(String s, Function<Integer, Boolean> p) {
-    return Rt.stringOfList(List_takeWhileTR(p, Rt.stringToList(s)));
-  }
-
-  /** Lean: `Leanto.Impl.stringDropWhileP` (Leanto/Impl.lean:92) */
-  public static String Leanto_Impl_stringDropWhileP(String s, Function<Integer, Boolean> p) {
-    return Rt.stringOfList(List_dropWhile(p, Rt.stringToList(s)));
-  }
-
-  /** Lean: `Leanto.Impl.stringTakeEndWhileP` (Leanto/Impl.lean:95) */
-  public static String Leanto_Impl_stringTakeEndWhileP(String s, Function<Integer, Boolean> p) {
-    return Rt.stringOfList(List_takeWhileTR(p, Rt.stringToList(s).reversed()).reversed());
-  }
-
-  /** Lean: `Leanto.Impl.stringDropEndWhileP` (Leanto/Impl.lean:99) */
-  public static String Leanto_Impl_stringDropEndWhileP(String s, Function<Integer, Boolean> p) {
-    return Rt.stringOfList(List_dropWhile(p, Rt.stringToList(s).reversed()).reversed());
   }
 
   /** Lean: `Leanto.Impl.stringDropPrefix?P` (Leanto/Impl.lean:103) */
@@ -931,26 +649,6 @@ public final class Lean {
     }
   }
 
-  /** Lean: `Leanto.Impl.stringStartsWithP` (Leanto/Impl.lean:116) */
-  public static boolean Leanto_Impl_stringStartsWithP(String s, Function<Integer, Boolean> p) {
-    return Leanto_Impl_stringDropPrefix_P(s, p).isPresent();
-  }
-
-  /** Lean: `Leanto.Impl.stringEndsWithP` (Leanto/Impl.lean:119) */
-  public static boolean Leanto_Impl_stringEndsWithP(String s, Function<Integer, Boolean> p) {
-    return Leanto_Impl_stringDropSuffix_P(s, p).isPresent();
-  }
-
-  /** Lean: `Leanto.Impl.stringContainsP` (Leanto/Impl.lean:122) */
-  public static boolean Leanto_Impl_stringContainsP(String s, Function<Integer, Boolean> p) {
-    return Rt.any(Rt.stringToList(s), p);
-  }
-
-  /** Lean: `Leanto.Impl.stringAllP` (Leanto/Impl.lean:125) */
-  public static boolean Leanto_Impl_stringAllP(String s, Function<Integer, Boolean> p) {
-    return Rt.all(Rt.stringToList(s), p);
-  }
-
   /** Lean: `Leanto.Impl.stringReplaceP` (Leanto/Impl.lean:128) */
   public static String Leanto_Impl_stringReplaceP(String s, Function<Integer, Boolean> p, String r) {
     return Rt.foldl(Rt.stringToList(s), "", (String acc, Integer c) -> {
@@ -981,17 +679,12 @@ public final class Lean {
   }
 
   /** Lean: `Leanto.Impl.dropRepeats` (Leanto/Impl.lean:139) */
-  private static List<Integer> Leanto_Impl_dropRepeats(List<Integer> l, List<Integer> pl) {
+  public static List<Integer> Leanto_Impl_dropRepeats(List<Integer> l, List<Integer> pl) {
     if (pl.isEmpty()) {
       return l;
     } else {
       return Leanto_Impl_dropCopies(pl, BigInteger.valueOf(l.size()), l);
     }
-  }
-
-  /** Lean: `Leanto.Impl.stringDropWhileS` (Leanto/Impl.lean:143) */
-  public static String Leanto_Impl_stringDropWhileS(String s, String p) {
-    return Rt.stringOfList(Leanto_Impl_dropRepeats(Rt.stringToList(s), Rt.stringToList(p)));
   }
 
   /** Lean: `Leanto.Impl.stringTakeWhileS` (Leanto/Impl.lean:146) */
@@ -1000,25 +693,15 @@ public final class Lean {
     return Rt.stringOfList(Rt.take(Rt.natSub(BigInteger.valueOf(l.size()), BigInteger.valueOf(Leanto_Impl_dropRepeats(l, Rt.stringToList(p)).size())), l));
   }
 
-  /** Lean: `Leanto.Impl.stringDropEndWhileS` (Leanto/Impl.lean:151) */
-  public static String Leanto_Impl_stringDropEndWhileS(String s, String p) {
-    return Rt.stringOfList(Leanto_Impl_dropRepeats(Rt.stringToList(s).reversed(), Rt.stringToList(p).reversed()).reversed());
-  }
-
   /** Lean: `Leanto.Impl.stringTakeEndWhileS` (Leanto/Impl.lean:155) */
   public static String Leanto_Impl_stringTakeEndWhileS(String s, String p) {
     List<Integer> l = Rt.stringToList(s);
     return Rt.stringOfList(Rt.drop(BigInteger.valueOf(Leanto_Impl_dropRepeats(l.reversed(), Rt.stringToList(p).reversed()).size()), l));
   }
 
-  /** Lean: `Leanto.Impl.stringAllS` (Leanto/Impl.lean:160) */
-  public static boolean Leanto_Impl_stringAllS(String s, String p) {
-    return Leanto_Impl_dropRepeats(Rt.stringToList(s), Rt.stringToList(p)).isEmpty();
-  }
-
   /** Lean: `Leanto.Impl.stringDropPrefix?S` (Leanto/Impl.lean:163) */
   public static Optional<String> Leanto_Impl_stringDropPrefix_S(String s, String p) {
-    if (Leanto_Impl_stringStartsWith(s, p)) {
+    if (List_isPrefixOf(instBEqOfDecidableEq((Integer a_1, Integer b_1) -> (int) a_1 == (int) b_1), Rt.stringToList(p), Rt.stringToList(s))) {
       return Optional.of(Rt.stringOfList(Rt.drop(Rt.stringLength(p), Rt.stringToList(s))));
     } else {
       return Optional.empty();
@@ -1027,7 +710,7 @@ public final class Lean {
 
   /** Lean: `Leanto.Impl.stringDropSuffix?S` (Leanto/Impl.lean:167) */
   public static Optional<String> Leanto_Impl_stringDropSuffix_S(String s, String p) {
-    if (Leanto_Impl_stringEndsWith(s, p)) {
+    if (List_isPrefixOf(instBEqOfDecidableEq((Integer a_1, Integer b_1) -> (int) a_1 == (int) b_1), Rt.stringToList(p).reversed(), Rt.stringToList(s).reversed())) {
       List<Integer> l = Rt.stringToList(s);
       return Optional.of(Rt.stringOfList(Rt.take(Rt.natSub(BigInteger.valueOf(l.size()), Rt.stringLength(p)), l)));
     } else {
@@ -1079,78 +762,8 @@ public final class Lean {
     }
   }
 
-  /** Lean: `Leanto.Impl.stringTakeWhileC` (Leanto/Impl.lean:188) */
-  public static String Leanto_Impl_stringTakeWhileC(String s, int c) {
-    return Leanto_Impl_stringTakeWhileP(s, (Integer x) -> (int) x == c);
-  }
-
-  /** Lean: `Leanto.Impl.stringDropWhileC` (Leanto/Impl.lean:191) */
-  public static String Leanto_Impl_stringDropWhileC(String s, int c) {
-    return Leanto_Impl_stringDropWhileP(s, (Integer x) -> (int) x == c);
-  }
-
-  /** Lean: `Leanto.Impl.stringTakeEndWhileC` (Leanto/Impl.lean:194) */
-  public static String Leanto_Impl_stringTakeEndWhileC(String s, int c) {
-    return Leanto_Impl_stringTakeEndWhileP(s, (Integer x) -> (int) x == c);
-  }
-
-  /** Lean: `Leanto.Impl.stringDropEndWhileC` (Leanto/Impl.lean:197) */
-  public static String Leanto_Impl_stringDropEndWhileC(String s, int c) {
-    return Leanto_Impl_stringDropEndWhileP(s, (Integer x) -> (int) x == c);
-  }
-
-  /** Lean: `Leanto.Impl.stringDropPrefix?C` (Leanto/Impl.lean:200) */
-  public static Optional<String> Leanto_Impl_stringDropPrefix_C(String s, int c) {
-    return Leanto_Impl_stringDropPrefix_P(s, (Integer x) -> (int) x == c);
-  }
-
-  /** Lean: `Leanto.Impl.stringDropSuffix?C` (Leanto/Impl.lean:203) */
-  public static Optional<String> Leanto_Impl_stringDropSuffix_C(String s, int c) {
-    return Leanto_Impl_stringDropSuffix_P(s, (Integer x) -> (int) x == c);
-  }
-
-  /** Lean: `Leanto.Impl.stringDropPrefixC` (Leanto/Impl.lean:206) */
-  public static String Leanto_Impl_stringDropPrefixC(String s, int c) {
-    return Leanto_Impl_stringDropPrefixP(s, (Integer x) -> (int) x == c);
-  }
-
-  /** Lean: `Leanto.Impl.stringDropSuffixC` (Leanto/Impl.lean:209) */
-  public static String Leanto_Impl_stringDropSuffixC(String s, int c) {
-    return Leanto_Impl_stringDropSuffixP(s, (Integer x) -> (int) x == c);
-  }
-
-  /** Lean: `Leanto.Impl.stringContainsC` (Leanto/Impl.lean:212) */
-  public static boolean Leanto_Impl_stringContainsC(String s, int c) {
-    return Leanto_Impl_stringContainsP(s, (Integer x) -> (int) x == c);
-  }
-
-  /** Lean: `Leanto.Impl.stringAllC` (Leanto/Impl.lean:215) */
-  public static boolean Leanto_Impl_stringAllC(String s, int c) {
-    return Leanto_Impl_stringAllP(s, (Integer x) -> (int) x == c);
-  }
-
-  /** Lean: `Leanto.Impl.stringReplaceC` (Leanto/Impl.lean:218) */
-  public static String Leanto_Impl_stringReplaceC(String s, int c, String r) {
-    return Leanto_Impl_stringReplaceP(s, (Integer x) -> (int) x == c, r);
-  }
-
-  /** Lean: `Leanto.Impl.stringTrimAsciiStart` (Leanto/Impl.lean:221) */
-  public static String Leanto_Impl_stringTrimAsciiStart(String s) {
-    return Leanto_Impl_stringDropWhileP(s, (Integer c) -> Char_isWhitespace(c));
-  }
-
   /** Lean: `Leanto.Impl.stringTrimAsciiEnd` (Leanto/Impl.lean:224) */
   public static String Leanto_Impl_stringTrimAsciiEnd(String s) {
-    return Leanto_Impl_stringDropEndWhileP(s, (Integer c) -> Char_isWhitespace(c));
-  }
-
-  /** Lean: `Leanto.Impl.stringTrimAscii` (Leanto/Impl.lean:227) */
-  public static String Leanto_Impl_stringTrimAscii(String s) {
-    return Leanto_Impl_stringTrimAsciiEnd(Leanto_Impl_stringTrimAsciiStart(s));
-  }
-
-  /** Lean: `Leanto.Nat53.instDecidableEq` (Leanto/Bounded.lean:84) */
-  public static boolean Leanto_Nat53_instDecidableEq(long a, long b) {
-    return a == b;
+    return Rt.stringOfList(List_dropWhile((Integer c) -> Char_isWhitespace(c), Rt.stringToList(s).reversed()).reversed());
   }
 }

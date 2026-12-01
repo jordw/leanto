@@ -5,7 +5,7 @@ import functools
 from dataclasses import dataclass, replace
 
 from .. import leanto_rt as rt
-from ..lean import BEq, Inhabited, bne
+from ..lean import BEq, Inhabited
 
 __all__: list[str] = ["Accept", "Accepted", "Accepting", "Ballot", "Cluster", "Config", "Decided", "Done", "Event", "Idle", "Msg", "Nack", "Node", "Packet", "Phase", "Prepare", "Preparing", "Promise", "Propose", "Recv", "Timeout", "ballot_codec", "cluster_agrees", "cluster_apply", "cluster_chosen", "cluster_codec", "cluster_init", "cluster_run", "cluster_tick", "config_codec", "event_codec", "msg_codec", "next_seed", "node_codec", "node_init", "packet_codec", "phase_codec", "simulate", "step"]
 
@@ -324,7 +324,7 @@ def _on_promise(n: Node, src: int, b: Ballot, acc: tuple[Ballot, str] | None) ->
     x5 = n.phase
     y: bool
     y2: bool
-    x7 = bne(_inst_b_eq_phase(), x5, Preparing())
+    x7 = not _inst_b_eq_phase().beq(x5, Preparing())
     if x7:
         y2 = x7
     else:

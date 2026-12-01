@@ -127,8 +127,7 @@ module Billing
 
     # Lean: `Billing.prorate` (Billing/Plan.lean:69)
     def prorate(amount, p, day)
-      x = Lean.inst_nat_cast_int()
-      Billing::Money.div_round(Lean.nat_cast(x, amount) * Lean.nat_cast(x, period_remaining(p, day)), period_length(p))
+      Billing::Money.div_round(amount * period_remaining(p, day), period_length(p))
     end
 
     # JSON codec of `Interval` (Lean `Billing.Interval`, docs/design.md §3.5).

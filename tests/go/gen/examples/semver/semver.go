@@ -246,7 +246,7 @@ func versionParseMapMLoop2(x []string, x2 []string) rt.Option[[]string] {
 
 // isIdentChar is Lean's `Examples.Semver.isIdentChar` (Examples/Semver.lean:49).
 func isIdentChar(c rune) bool {
-	return lean.CharIsAlphanum(c) || c == '-'
+	return 'A' <= c && c <= 'Z' || 'a' <= c && c <= 'z' || '0' <= c && c <= '9' || c == '-'
 }
 
 // parseNum is Lean's `Examples.Semver.parseNum` (Examples/Semver.lean:51).
@@ -257,7 +257,7 @@ func parseNum(s string) rt.Option[rt.Nat] {
 	cs := []rune(s)
 	f2 := func(x9 []rune) rt.Option[rt.Nat] {
 		if rt.All(cs, func(c2 rune) bool {
-			return lean.CharIsDigit(c2)
+			return '0' <= c2 && c2 <= '9'
 		}) {
 			return rt.Some(rt.Foldl(cs, rt.NatOf(0), f))
 		}
@@ -293,7 +293,7 @@ func parseIdent(s string) rt.Option[Ident] {
 		return rt.None[Ident]()
 	}
 	if rt.All(cs, func(c2 rune) bool {
-		return lean.CharIsDigit(c2)
+		return '0' <= c2 && c2 <= '9'
 	}) {
 		return rt.OptionMap(parseNum(s), func(n rt.Nat) Ident {
 			return IdentNum{N: n}
@@ -395,7 +395,7 @@ func VersionParse(s string) rt.Option[Version] {
 		head6 = head7
 	} else {
 		var y2 []string
-		y2 = rt.SplitOn(lean.StringIntercalate("-", tail6), ".")
+		y2 = rt.SplitOn(rt.Intercalate("-", tail6), ".")
 		x47 := versionParseMapMLoop(y2, nil)
 		if x47.IsNone() {
 			return rt.None[Version]()
@@ -428,7 +428,7 @@ func VersionToString(v Version) string {
 	if len(x11) == 0 {
 		y = core
 	} else {
-		y = core + "-" + lean.StringIntercalate(".", rt.Map(x11, func(a Ident) string {
+		y = core + "-" + rt.Intercalate(".", rt.Map(x11, func(a Ident) string {
 			return identToString(a)
 		}))
 	}
@@ -436,7 +436,7 @@ func VersionToString(v Version) string {
 	if len(x21) == 0 {
 		return y
 	}
-	return y + "+" + lean.StringIntercalate(".", x21)
+	return y + "+" + rt.Intercalate(".", x21)
 }
 
 // identCompare is Lean's `Examples.Semver.Ident.compare` (Examples/Semver.lean:98).
@@ -549,15 +549,15 @@ func comparatorTest(c Comparator, v Version) bool {
 	x2 := c.Op
 	switch x2 {
 	case OpLt:
-		return lean.OrderingIsLT(o)
+		return o == lean.OrderingLt
 	case OpLe:
-		return lean.OrderingIsLE(o)
+		return o != lean.OrderingGt
 	case OpGt:
-		return lean.OrderingIsGT(o)
+		return o == lean.OrderingGt
 	case OpGe:
-		return lean.OrderingIsGE(o)
+		return o != lean.OrderingLt
 	case OpEq:
-		return lean.OrderingIsEq(o)
+		return o == lean.OrderingEq
 	default:
 		panic(rt.ErrUnreachable)
 	}

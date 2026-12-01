@@ -102,7 +102,7 @@ public final class Money {
 
   /** Lean: `Examples.Money.canonical` (Examples/Money.lean:43) */
   public static boolean canonical(List<Integer> ds) {
-    BiFunction<Integer, List<Integer>, Boolean> f = (Integer d, List<Integer> tail) -> Lean.bne(Lean.instBEqOfDecidableEq((Integer a, Integer b) -> (int) a == (int) b), d, (int) '0') && Rt.all(ds, (Integer c) -> Lean.Char_isDigit(c));
+    BiFunction<Integer, List<Integer>, Boolean> f = (Integer d, List<Integer> tail) -> !((int) d == '0') && Rt.all(ds, (Integer c) -> '0' <= c && c <= '9');
     if (ds.isEmpty()) {
       return false;
     } else {
@@ -123,7 +123,7 @@ public final class Money {
 
   /** Lean: `Examples.Money.parseUnsigned` (Examples/Money.lean:50) */
   public static Optional<BigInteger> parseUnsigned(List<Integer> cs) {
-    Function<Integer, Boolean> f2 = (Integer x7) -> Lean.bne(Lean.instBEqOfDecidableEq((Integer a2, Integer b2) -> (int) a2 == (int) b2), x7, (int) '.');
+    Function<Integer, Boolean> f2 = (Integer x7) -> !((int) x7 == '.');
     List<Integer> whole = Lean.List_takeWhileTR(f2, cs);
     List<Integer> x13 = Lean.List_dropWhile(f2, cs);
     if (x13.isEmpty()) {
@@ -142,18 +142,18 @@ public final class Money {
             int head3 = tail2.getFirst();
             List<Integer> tail3 = tail2.subList(1, tail2.size());
             if (tail3.isEmpty()) {
-              List<Integer> ds = Rt.filter(whole, (Integer x) -> Lean.bne(Lean.instBEqOfDecidableEq((Integer a, Integer b) -> (int) a == (int) b), x, (int) ','));
+              List<Integer> ds = Rt.filter(whole, (Integer x) -> !((int) x == ','));
               boolean y;
               boolean y2;
               boolean y3;
               boolean x22 = canonical(ds);
               if (x22) {
-                y3 = Lean.Char_isDigit(head2);
+                y3 = '0' <= head2 && head2 <= '9';
               } else {
                 y3 = x22;
               }
               if (y3) {
-                y2 = Lean.Char_isDigit(head3);
+                y2 = '0' <= head3 && head3 <= '9';
               } else {
                 y2 = y3;
               }
@@ -209,7 +209,7 @@ public final class Money {
               if (val.equals(BigInteger.ZERO) == x18) {
                 y = Optional.empty();
               } else {
-                y = Optional.of(Lean.Nat_cast(Lean.instNatCastInt(), val).negate());
+                y = Optional.of(val.negate());
               }
             }
           } else {

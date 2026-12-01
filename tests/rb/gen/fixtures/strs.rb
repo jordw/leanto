@@ -34,12 +34,12 @@ module Fixtures
       shw = ->(o) { br_opt(o&.then { |data| data.join }) }
       f = ->(x4) { x4 }
       f2 = ->(x6) { x6 }
-      x9 = Leanto::Rt.string_split_on(arg, "|")
-      if x9.empty?
+      x11 = Leanto::Rt.string_split_on(arg, "|")
+      if x11.empty?
         "bad arg"
       else
-        head = x9[0]
-        tail = x9.drop(1)
+        head = x11[0]
+        tail = x11.drop(1)
         if tail.empty?
           "bad arg"
         else
@@ -58,53 +58,53 @@ module Fixtures
               if tail4.empty?
                 b = head2.chars
                 c = Leanto::Rt.head_d(b, " ")
-                x16 = Lean.leanto_impl_string_to_nat_(head4)
-                if x16.nil?
+                x18 = Lean.leanto_impl_string_to_nat_(head4)
+                if x18.nil?
                   y = 0
                 else
-                  val = x16
+                  val = x18
                   y = val
                 end
                 if op == "take"
-                  br(Lean.leanto_impl_string_take(head, y))
+                  br(head.chars.take(y).join)
                 elsif op == "drop"
-                  br(Lean.leanto_impl_string_drop(head, y))
+                  br(head.chars.drop(y).join)
                 elsif op == "takeEnd"
                   br(Lean.leanto_impl_string_take_end(head, y))
                 elsif op == "dropEnd"
                   br(Lean.leanto_impl_string_drop_end(head, y))
                 elsif op == "takeWhile"
-                  kinds(br(Lean.leanto_impl_string_take_while_s(head, head2)), br(Lean.leanto_impl_string_take_while_c(head, c)), br(Lean.leanto_impl_string_take_while_p(head, ->(c2) { Lean.char_is_digit(c2) })))
+                  kinds(br(Lean.leanto_impl_string_take_while_s(head, head2)), br(Lean.list_take_while_tr(->(x_1) { x_1 == c }, head.chars).join), br(Lean.list_take_while_tr(->(c2) { "0" <= c2 && c2 <= "9" }, head.chars).join))
                 elsif op == "dropWhile"
-                  kinds(br(Lean.leanto_impl_string_drop_while_s(head, head2)), br(Lean.leanto_impl_string_drop_while_c(head, c)), br(Lean.leanto_impl_string_drop_while_p(head, ->(c3) { Lean.char_is_digit(c3) })))
+                  kinds(br(Lean.leanto_impl_drop_repeats(head.chars, head2.chars).join), br(Lean.list_drop_while(->(x_2) { x_2 == c }, head.chars).join), br(Lean.list_drop_while(->(c3) { "0" <= c3 && c3 <= "9" }, head.chars).join))
                 elsif op == "takeEndWhile"
-                  kinds(br(Lean.leanto_impl_string_take_end_while_s(head, head2)), br(Lean.leanto_impl_string_take_end_while_c(head, c)), br(Lean.leanto_impl_string_take_end_while_p(head, ->(c4) { Lean.char_is_digit(c4) })))
+                  kinds(br(Lean.leanto_impl_string_take_end_while_s(head, head2)), br(Lean.list_take_while_tr(->(x_3) { x_3 == c }, head.chars.reverse).reverse.join), br(Lean.list_take_while_tr(->(c4) { "0" <= c4 && c4 <= "9" }, head.chars.reverse).reverse.join))
                 elsif op == "dropEndWhile"
-                  kinds(br(Lean.leanto_impl_string_drop_end_while_s(head, head2)), br(Lean.leanto_impl_string_drop_end_while_c(head, c)), br(Lean.leanto_impl_string_drop_end_while_p(head, ->(c5) { Lean.char_is_digit(c5) })))
+                  kinds(br(Lean.leanto_impl_drop_repeats(head.chars.reverse, head2.chars.reverse).reverse.join), br(Lean.list_drop_while(->(x_4) { x_4 == c }, head.chars.reverse).reverse.join), br(Lean.list_drop_while(->(c5) { "0" <= c5 && c5 <= "9" }, head.chars.reverse).reverse.join))
                 elsif op == "dropPrefix?"
-                  kinds(br_opt(Leanto::Rt.option_map(f2, Lean.leanto_impl_string_drop_prefix_s(head, head2))), br_opt(Leanto::Rt.option_map(f2, Lean.leanto_impl_string_drop_prefix_c(head, c))), br_opt(Leanto::Rt.option_map(f2, Lean.leanto_impl_string_drop_prefix_p(head, ->(c6) { Lean.char_is_digit(c6) }))))
+                  kinds(br_opt(Leanto::Rt.option_map(f2, Lean.leanto_impl_string_drop_prefix_s(head, head2))), br_opt(Leanto::Rt.option_map(f2, Lean.leanto_impl_string_drop_prefix_p(head, ->(x_5) { x_5 == c }))), br_opt(Leanto::Rt.option_map(f2, Lean.leanto_impl_string_drop_prefix_p(head, ->(c6) { "0" <= c6 && c6 <= "9" }))))
                 elsif op == "dropSuffix?"
-                  kinds(br_opt(Leanto::Rt.option_map(f, Lean.leanto_impl_string_drop_suffix_s(head, head2))), br_opt(Leanto::Rt.option_map(f, Lean.leanto_impl_string_drop_suffix_c(head, c))), br_opt(Leanto::Rt.option_map(f, Lean.leanto_impl_string_drop_suffix_p(head, ->(c7) { Lean.char_is_digit(c7) }))))
+                  kinds(br_opt(Leanto::Rt.option_map(f, Lean.leanto_impl_string_drop_suffix_s(head, head2))), br_opt(Leanto::Rt.option_map(f, Lean.leanto_impl_string_drop_suffix_p(head, ->(x_6) { x_6 == c }))), br_opt(Leanto::Rt.option_map(f, Lean.leanto_impl_string_drop_suffix_p(head, ->(c7) { "0" <= c7 && c7 <= "9" }))))
                 elsif op == "dropPrefix"
-                  kinds(br(Lean.leanto_impl_string_drop_prefix_s2(head, head2)), br(Lean.leanto_impl_string_drop_prefix_c2(head, c)), br(Lean.leanto_impl_string_drop_prefix_p2(head, ->(c8) { Lean.char_is_digit(c8) })))
+                  kinds(br(Lean.leanto_impl_string_drop_prefix_s2(head, head2)), br(Lean.leanto_impl_string_drop_prefix_p2(head, ->(x_7) { x_7 == c })), br(Lean.leanto_impl_string_drop_prefix_p2(head, ->(c8) { "0" <= c8 && c8 <= "9" })))
                 elsif op == "dropSuffix"
-                  kinds(br(Lean.leanto_impl_string_drop_suffix_s2(head, head2)), br(Lean.leanto_impl_string_drop_suffix_c2(head, c)), br(Lean.leanto_impl_string_drop_suffix_p2(head, ->(c9) { Lean.char_is_digit(c9) })))
+                  kinds(br(Lean.leanto_impl_string_drop_suffix_s2(head, head2)), br(Lean.leanto_impl_string_drop_suffix_p2(head, ->(x_8) { x_8 == c })), br(Lean.leanto_impl_string_drop_suffix_p2(head, ->(c9) { "0" <= c9 && c9 <= "9" })))
                 else
                   if op == "startsWith"
-                    if Lean.leanto_impl_string_starts_with(head, head2)
+                    if Lean.list_is_prefix_of(Lean.inst_b_eq_of_decidable_eq(->(a_1, b_1) { a_1 == b_1 }), head2.chars, head.chars)
                       y2 = "true"
                     else
                       y2 = "false"
                     end
                   else
                     if op == "endsWith"
-                      if Lean.leanto_impl_string_ends_with(head, head2)
+                      if Lean.list_is_prefix_of(Lean.inst_b_eq_of_decidable_eq(->(a_2, b_2) { a_2 == b_2 }), head2.chars.reverse, head.chars.reverse)
                         y3 = "true"
                       else
                         y3 = "false"
                       end
                     elsif op == "isPrefixOf"
-                      if Lean.leanto_impl_string_starts_with(head, head2)
+                      if Lean.list_is_prefix_of(Lean.inst_b_eq_of_decidable_eq(->(a_3, b_3) { a_3 == b_3 }), head2.chars, head.chars)
                         return "true"
                       else
                         return "false"
@@ -125,23 +125,23 @@ module Fixtures
                           end
                         else
                           if op == "all"
-                            if Lean.leanto_impl_string_all_s(head, head2)
+                            if Lean.leanto_impl_drop_repeats(head.chars, head2.chars).empty?
                               y6 = "true"
                             else
                               y6 = "false"
                             end
                           elsif op == "replace"
-                            return kinds(Leanto::Rt.string_replace(head, head2, head3), Lean.leanto_impl_string_replace_c(head, c, head3), Lean.leanto_impl_string_replace_p(head, ->(c10) { Lean.char_is_digit(c10) }, head3))
+                            return kinds(Leanto::Rt.string_replace(head, head2, head3), Lean.leanto_impl_string_replace_p(head, ->(x_9) { x_9 == c }, head3), Lean.leanto_impl_string_replace_p(head, ->(c10) { "0" <= c10 && c10 <= "9" }, head3))
                           elsif op == "trim"
-                            return br(Lean.leanto_impl_string_trim_ascii(head)) + " start=" + br(Lean.leanto_impl_string_trim_ascii_start(head)) + " end=" + br(Lean.leanto_impl_string_trim_ascii_end(head))
+                            return br(Lean.leanto_impl_string_trim_ascii_end(Lean.list_drop_while(->(c_1) { Lean.char_is_whitespace(c_1) }, head.chars).join)) + " start=" + br(Lean.list_drop_while(->(c_2) { Lean.char_is_whitespace(c_2) }, head.chars).join) + " end=" + br(Lean.list_drop_while(->(c_3) { Lean.char_is_whitespace(c_3) }, head.chars.reverse).reverse.join)
                           elsif op == "slices"
-                            sl = Lean.leanto_impl_string_drop_end(Lean.leanto_impl_string_drop(head, 1), 1)
+                            sl = Lean.leanto_impl_string_drop_end(head.chars.drop(1).join, 1)
                             if Leanto::Rt.string_contains(sl, head2)
                               y7 = "true"
                             else
                               y7 = "false"
                             end
-                            if Lean.leanto_impl_string_starts_with_char(sl, c)
+                            if Lean.inst_b_eq_option_beq(Lean.inst_b_eq_of_decidable_eq(->(a_4, b_4) { a_4 == b_4 }), sl.chars.first, c)
                               y8 = "true"
                             else
                               y8 = "false"
@@ -151,82 +151,138 @@ module Fixtures
                             else
                               y9 = "false"
                             end
-                            x245 = br(Lean.leanto_impl_string_take(sl, y)) + " " + br(Lean.leanto_impl_string_drop_while_c(sl, c)) + " " + br(Lean.leanto_impl_string_trim_ascii(sl)) + " " + y7 + " " + y8 + " " + y9 + " "
+                            x247 = br(sl.chars.take(y).join) + " " + br(Lean.list_drop_while(->(x_10) { x_10 == c }, sl.chars).join) + " " + br(Lean.leanto_impl_string_trim_ascii_end(Lean.list_drop_while(->(c_4) { Lean.char_is_whitespace(c_4) }, sl.chars).join)) + " " + y7 + " " + y8 + " " + y9 + " "
                             if sl == head2
-                              return x245 + "true"
+                              return x247 + "true"
                             else
-                              return x245 + "false"
+                              return x247 + "false"
                             end
                           elsif op == "lists"
                             a = head.chars
-                            x257 = Lean.inst_b_eq_of_decidable_eq(->(a2, b2) { a2 == b2 })
-                            if Lean.list_is_prefix_of(x257, b, a)
+                            x259 = Lean.inst_b_eq_of_decidable_eq(->(a2, b2) { a2 == b2 })
+                            if Lean.list_is_prefix_of(x259, b, a)
                               y10 = "true"
                             else
                               y10 = "false"
                             end
-                            if Lean.list_is_suffix_of(x257, b, a)
+                            if Lean.list_is_prefix_of(x259, b.reverse, a.reverse)
                               y11 = "true"
                             else
                               y11 = "false"
                             end
-                            return y10 + " " + y11 + " " + shw.(Lean.list_is_prefix_of_(x257, b, a)) + " " + shw.(Lean.list_is_suffix_of_(x257, b, a))
+                            return y10 + " " + y11 + " " + shw.(Lean.list_is_prefix_of_(x259, b, a)) + " " + shw.(Lean.list_is_suffix_of_(x259, b, a))
                           else
-                            return "bad op"
+                            x279 = op == "helpers"
+                            f3 = ->(b3) {
+                              if b3 == x279
+                                "1"
+                              else
+                                "0"
+                              end
+                            }
+                            if x279
+                              cs = head.chars
+                              flags = cs.map { |c11| [Lean.char_is_whitespace(c11), *["A" <= c11 && c11 <= "Z", *["a" <= c11 && c11 <= "z", *["A" <= c11 && c11 <= "Z" || "a" <= c11 && c11 <= "z", *["A" <= c11 && c11 <= "Z" || "a" <= c11 && c11 <= "z" || "0" <= c11 && c11 <= "9", *["0" <= c11 && c11 <= "9", *[]]]]]]].map(&f3).join + [Lean.char_to_upper(c11), *[Lean.char_to_lower(c11), *[]]].join }
+                              o2 = Lean.leanto_impl_string_compare(head, head2)
+                              i = y - 3
+                              if o2 == :lt
+                                y12 = "true"
+                              else
+                                y12 = "false"
+                              end
+                              if o2 != :gt
+                                y13 = "true"
+                              else
+                                y13 = "false"
+                              end
+                              if o2 == :eq
+                                y14 = "true"
+                              else
+                                y14 = "false"
+                              end
+                              if o2 == :gt
+                                y15 = "true"
+                              else
+                                y15 = "false"
+                              end
+                              if o2 != :lt
+                                y16 = "true"
+                              else
+                                y16 = "false"
+                              end
+                              if o2 != :eq
+                                y17 = "true"
+                              else
+                                y17 = "false"
+                              end
+                              if head != head2
+                                y18 = "true"
+                              else
+                                y18 = "false"
+                              end
+                              x360 = flags.join(head3) + " " + i.to_s + " " + i.to_s + " " + ("" + Leanto::Rt.array_get_d(cs, y, "?")) + " " + y12 + " " + y13 + " " + y14 + " " + y15 + " " + y16 + " " + y17 + " " + y18 + " "
+                              if y != 3
+                                return x360 + "true"
+                              else
+                                return x360 + "false"
+                              end
+                            else
+                              return "bad op"
+                            end
                           end
-                          if Lean.leanto_impl_string_all_c(head, c)
-                            y12 = "true"
+                          if head.chars.all? { |x_11| x_11 == c }
+                            y19 = "true"
                           else
-                            y12 = "false"
+                            y19 = "false"
                           end
-                          if Lean.leanto_impl_string_all_p(head, ->(c11) { Lean.char_is_digit(c11) })
-                            return kinds(y6, y12, "true")
+                          if head.chars.all? { |c12| "0" <= c12 && c12 <= "9" }
+                            return kinds(y6, y19, "true")
                           else
-                            return kinds(y6, y12, "false")
+                            return kinds(y6, y19, "false")
                           end
                         end
-                        if Lean.leanto_impl_string_contains_c(head, c)
-                          y13 = "true"
+                        if head.chars.any? { |x_12| x_12 == c }
+                          y20 = "true"
                         else
-                          y13 = "false"
+                          y20 = "false"
                         end
-                        if Lean.leanto_impl_string_contains_p(head, ->(c12) { Lean.char_is_digit(c12) })
-                          return kinds(y5, y13, "true")
+                        if head.chars.any? { |c13| "0" <= c13 && c13 <= "9" }
+                          return kinds(y5, y20, "true")
                         else
-                          return kinds(y5, y13, "false")
+                          return kinds(y5, y20, "false")
                         end
                       end
-                      if Lean.leanto_impl_string_contains_c(head, c)
-                        y14 = "true"
+                      if head.chars.any? { |x_13| x_13 == c }
+                        y21 = "true"
                       else
-                        y14 = "false"
+                        y21 = "false"
                       end
-                      if Lean.leanto_impl_string_contains_p(head, ->(c13) { Lean.char_is_digit(c13) })
-                        return kinds(y4, y14, "true")
+                      if head.chars.any? { |c14| "0" <= c14 && c14 <= "9" }
+                        return kinds(y4, y21, "true")
                       else
-                        return kinds(y4, y14, "false")
+                        return kinds(y4, y21, "false")
                       end
                     end
-                    if Lean.leanto_impl_string_ends_with_char(head, c)
-                      y15 = "true"
+                    if Lean.inst_b_eq_option_beq(Lean.inst_b_eq_of_decidable_eq(->(a_5, b_5) { a_5 == b_5 }), head.chars.last, c)
+                      y22 = "true"
                     else
-                      y15 = "false"
+                      y22 = "false"
                     end
-                    if Lean.leanto_impl_string_ends_with_p(head, ->(c14) { Lean.char_is_digit(c14) })
-                      return kinds(y3, y15, "true")
+                    if !Lean.leanto_impl_string_drop_suffix_p(head, ->(c15) { "0" <= c15 && c15 <= "9" }).nil?
+                      return kinds(y3, y22, "true")
                     else
-                      return kinds(y3, y15, "false")
+                      return kinds(y3, y22, "false")
                     end
                   end
-                  if Lean.leanto_impl_string_starts_with_char(head, c)
-                    y16 = "true"
+                  if Lean.inst_b_eq_option_beq(Lean.inst_b_eq_of_decidable_eq(->(a_6, b_6) { a_6 == b_6 }), head.chars.first, c)
+                    y23 = "true"
                   else
-                    y16 = "false"
+                    y23 = "false"
                   end
-                  if Lean.leanto_impl_string_starts_with_p(head, ->(c15) { Lean.char_is_digit(c15) })
-                    kinds(y2, y16, "true")
+                  if !Lean.leanto_impl_string_drop_prefix_p(head, ->(c16) { "0" <= c16 && c16 <= "9" }).nil?
+                    kinds(y2, y23, "true")
                   else
-                    kinds(y2, y16, "false")
+                    kinds(y2, y23, "false")
                   end
                 end
               else
