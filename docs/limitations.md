@@ -57,12 +57,23 @@ hit the first two items below.
 Maps and sets update in place in every language, however they are held:
 building one with 16,000 inserts takes milliseconds. Arrays and lists
 update in place in Rust always, and in TypeScript, Ruby, Java and Go when
-they are a loop's variable or a `foldl`'s accumulator. Other array updates
-in those languages, and every one in Python, copy the array: appending to an
-array held in a structure field, through a function call, is quadratic
-(about 0.2 s for 16,000 appends in TypeScript, 1 s in Go), and so is
-building a list with `x :: xs` everywhere but Rust. Measurements are in
-[findings.md](findings.md).
+they are a loop's variable or a `foldl`'s accumulator. Where the generated
+code still grows faster than the Lean (quadratic where Lean is linear), as
+measured by `bin/test --perf`:
+
+- building a list with `x :: xs` or `[x] ++ xs`, everywhere but Rust (and
+  in Rust too when the tail is held elsewhere, or for `++`);
+- updating an array held in a structure field, or across calls, and every
+  array update in Python;
+- building a string one piece at a time, in Ruby, Java and Go;
+- taking the tail of a list outside a loop, or `List.drop`, in TypeScript
+  and Python;
+- `String.length` in a loop, everywhere but Python (Lean stores it);
+- in Rust, an array `set` whose index reads the array, and a list tail
+  taken in a `match` whose other branch returns the list.
+
+[costs.md](costs.md) has every operation's cost in each language;
+[findings.md](findings.md) the measurements.
 
 ## Tooling
 

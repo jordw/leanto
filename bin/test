@@ -29,12 +29,18 @@
 #      -D warnings over it and the tests, cargo test (tests/rs)
 #  11. host: tests/host, a host Lean project requiring leanto by path,
 #      builds, regenerates TS and Ruby (snapshot tests/host/gen) and runs them
+#  12. docs/costs.md lists every primitive (tests/perf/check_costs.py)
 # `bin/test --update` rewrites the snapshots instead of comparing them.
+# `bin/test --perf` runs the scaling benchmarks instead (tests/perf/: a few
+# minutes): how each one's time grows in every language against Lean's, as
+# docs/costs.md expects.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
 update=false
 [ "${1:-}" = "--update" ] && update=true
+perf=false
+[ "${1:-}" = "--perf" ] && perf=true
 
 dev() { "$root/bin/dev" "$@"; }
 # a command in the dev package (dev/lakefile.toml), where Examples, Fixtures,
@@ -68,6 +74,36 @@ echo "== lake build (leanto, then dev/)"
 dev lake build 2>&1 | grep -v '^✔' || true
 devpkg lake build 2>&1 | grep -v '^✔' || true
 devpkg lake build >/dev/null
+
+# --- perf ---
+# The scaling benchmarks (Fixtures/Perf.lean, tests/perf/benches.tsv) timed
+# in Lean and in every language, on the committed generated code; then
+# tests/perf/compare.py compares how the times grow (docs/costs.md).
+if $perf; then
+  out=.lake/perf
+  rm -rf "$out"; mkdir -p "$out"
+  b=tests/perf/benches.tsv
+  echo "== perf: Lean"
+  devpkg lake env lean --run /work/tests/perf/Perf.lean "/work/$b" > "$out/lean.tsv"
+  echo "== perf: TypeScript"
+  dev node tests/ts/perf.ts "$b" > "$out/ts.tsv"
+  echo "== perf: Ruby"
+  dev ruby tests/rb/perf.rb "$b" > "$out/rb.tsv"
+  echo "== perf: Python"
+  dev sh -c 'cd tests/py && python perf.py "../../$1"' sh "$b" > "$out/py.tsv"
+  echo "== perf: Java"
+  dev sh -c 'set -e
+    javac --release 25 -encoding UTF-8 -d "$1/jout" $(find tests/java/gen -name "*.java" | sort) tests/java/Perf.java
+    java -cp "$1/jout" Perf "$2"' sh "$out" "$b" > "$out/java.tsv"
+  echo "== perf: Go"
+  dev sh -c 'cd tests/go && go run ./perf "../../$1"' sh "$b" > "$out/go.tsv"
+  echo "== perf: Rust"
+  dev env CARGO_TARGET_DIR=/work/.lake/rs-target sh -c 'cd tests/rs && cargo run -q --locked --release --bin perf -- "../../$1"' sh "$b" > "$out/rs.tsv"
+  echo "== perf: growth against Lean (tests/perf/compare.py)"
+  dev python tests/perf/compare.py "$out"
+  exit
+fi
+# --- end perf ---
 
 # --- specs ---
 echo "== leanto check Specs Proofs (every spec proved, no sorry, standard axioms)"
@@ -125,6 +161,9 @@ if $failed; then
   echo "snapshots differ (bin/test --update rewrites them)" >&2
   exit 1
 fi
+
+echo "== docs/costs.md lists every primitive (tests/perf/check_costs.py)"
+dev python tests/perf/check_costs.py
 
 echo "== tsc"
 dev tsc -p tests/ts/tsconfig.json

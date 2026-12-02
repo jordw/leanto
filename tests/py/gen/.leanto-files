@@ -21,6 +21,7 @@ fixtures/generic_option.py
 fixtures/lib.py
 fixtures/nested_option.py
 fixtures/numbers.py
+fixtures/perf.py
 fixtures/regress.py
 fixtures/semantics.py
 fixtures/spike.py

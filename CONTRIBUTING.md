@@ -34,7 +34,7 @@ bin/test                    # every check, in every language (a few minutes warm
 | `corpus/` | the VERINA measurement (`bin/corpus`, about 30 minutes) |
 | `demo/` | the demo site: one page per example (`demo/build`) |
 | `bin/` | `dev` (run anything in the dev container), `test`, `corpus`, `release` (a standalone binary) |
-| `docs/` | design and findings |
+| `docs/` | design, findings, and what every primitive costs (`costs.md`) |
 
 ## The bar: `bin/test`, twice
 
