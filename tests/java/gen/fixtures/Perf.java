@@ -15,12 +15,13 @@ public final class Perf {
 
   /** Lean: `Fixtures.Perf.consGo` (Fixtures/Perf.lean:17) */
   private static List<BigInteger> consGo(List<BigInteger> acc, BigInteger x) {
+    acc = Rt.revOwn(acc);
     while (true) {
       if (x.equals(BigInteger.ZERO)) {
-        return acc;
+        return Rt.unrev(acc);
       } else {
         BigInteger n = Rt.natSub(x, BigInteger.ONE);
-        acc = Rt.cons(n, acc);
+        acc = Rt.pushOwned(acc, n);
         x = n;
         continue;
       }
@@ -50,16 +51,15 @@ public final class Perf {
     int i = 0;
     while (true) {
       if (i >= x.size()) {
-        List<BigInteger> result = x.subList(i, x.size());
+        List<BigInteger> result = Rt.revOwn(x.subList(i, x.size()));
         while (true) {
           if (depth.equals(BigInteger.ZERO)) {
-            return result;
+            return Rt.unrev(result);
           } else {
             depth = Rt.natSub(depth, BigInteger.ONE);
             BigInteger head2 = Rt.stackTop(headStack);
             headStack = Rt.stackPop(headStack);
-            List<BigInteger> r2 = result;
-            result = Rt.cons(BigInteger.TWO.multiply(head2), r2);
+            result = Rt.pushOwned(result, BigInteger.TWO.multiply(head2));
             continue;
           }
         }
@@ -313,12 +313,13 @@ public final class Perf {
 
   /** Lean: `Fixtures.Perf.pushStrGo` (Fixtures/Perf.lean:125) */
   private static String pushStrGo(String s, BigInteger x) {
+    StringBuilder sBuf = new StringBuilder(s);
     while (true) {
       if (x.equals(BigInteger.ZERO)) {
-        return s;
+        return sBuf.toString();
       } else {
         BigInteger n = Rt.natSub(x, BigInteger.ONE);
-        s = s + Character.toString((int) 'a');
+        sBuf = sBuf.appendCodePoint((int) 'a');
         x = n;
         continue;
       }
@@ -327,12 +328,13 @@ public final class Perf {
 
   /** Lean: `Fixtures.Perf.appendStrGo` (Fixtures/Perf.lean:130) */
   private static String appendStrGo(String s, BigInteger x) {
+    StringBuilder sBuf = new StringBuilder(s);
     while (true) {
       if (x.equals(BigInteger.ZERO)) {
-        return s;
+        return sBuf.toString();
       } else {
         BigInteger n = Rt.natSub(x, BigInteger.ONE);
-        s = s + "ab";
+        sBuf = sBuf.append("ab");
         x = n;
         continue;
       }

@@ -18,12 +18,13 @@ class _Log:
 
 def _cons_go(acc: tuple[int, ...], x: int) -> tuple[int, ...]:
     """Lean: `Fixtures.Perf.consGo` (Fixtures/Perf.lean:17)."""
+    acc = rt.rev_own(acc)
     while True:
         if x == 0:
-            return acc
+            return rt.unrev(acc)
         else:
             n = rt.nat_sub(x, 1)
-            acc, x = rt.list_cons(n, acc), n
+            acc, x = rt.push_owned(acc, n), n
             continue
 
 
@@ -45,16 +46,15 @@ def _double(x: tuple[int, ...]) -> tuple[int, ...]:
     i: int = 0
     while True:
         if i >= len(x):
-            result: tuple[int, ...] = x[i:]
+            result: tuple[int, ...] = rt.rev_own(x[i:])
             while True:
                 if depth == 0:
-                    return result
+                    return rt.unrev(result)
                 else:
                     depth = rt.nat_sub(depth, 1)
                     head2 = rt.stack_top(head_stack)
                     head_stack = rt.stack_pop(head_stack)
-                    r2 = result
-                    result = rt.list_cons(2 * head2, r2)
+                    result = rt.push_owned(result, 2 * head2)
                     continue
         else:
             head = x[i]
@@ -255,23 +255,25 @@ def _set_step(l: _Log, i: int) -> _Log:
 
 def _push_str_go(s: str, x: int) -> str:
     """Lean: `Fixtures.Perf.pushStrGo` (Fixtures/Perf.lean:125)."""
+    s_buf: list[str] = [s]
     while True:
         if x == 0:
-            return s
+            return "".join(s_buf)
         else:
             n = rt.nat_sub(x, 1)
-            s, x = s + "a", n
+            s_buf, x = rt.strbuf_add(s_buf, "a"), n
             continue
 
 
 def _append_str_go(s: str, x: int) -> str:
     """Lean: `Fixtures.Perf.appendStrGo` (Fixtures/Perf.lean:130)."""
+    s_buf: list[str] = [s]
     while True:
         if x == 0:
-            return s
+            return "".join(s_buf)
         else:
             n = rt.nat_sub(x, 1)
-            s, x = s + "ab", n
+            s_buf, x = rt.strbuf_add(s_buf, "ab"), n
             continue
 
 
