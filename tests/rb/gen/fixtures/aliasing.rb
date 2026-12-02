@@ -63,18 +63,143 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Aliasing.runAlias` (Fixtures/Aliasing.lean:43)
+    # Lean: `Fixtures.Aliasing.consN` (Fixtures/Aliasing.lean:43)
+    def cons_n(acc, x)
+      acc = acc.reverse
+      while true
+        if x == 0
+          return acc.reverse
+        else
+          n = Leanto::Rt.nat_sub(x, 1)
+          acc, x = Leanto::Rt.push_owned(acc, n), n
+          next
+        end
+      end
+    end
+
+    # Lean: `Fixtures.Aliasing.consLen` (Fixtures/Aliasing.lean:49)
+    def cons_len(acc, x)
+      acc = acc.reverse
+      while true
+        if x == 0
+          return acc.reverse
+        else
+          n = Leanto::Rt.nat_sub(x, 1)
+          acc, x = Leanto::Rt.push_owned(acc, acc.length), n
+          next
+        end
+      end
+    end
+
+    # Lean: `Fixtures.Aliasing.consHead` (Fixtures/Aliasing.lean:54)
+    def cons_head(acc, x)
+      while true
+        if x == 0
+          return acc
+        else
+          n = Leanto::Rt.nat_sub(x, 1)
+          acc, x = [Leanto::Rt.head_d(acc, 0) + n, *acc], n
+          next
+        end
+      end
+    end
+
+    # Lean: `Fixtures.Aliasing.consBoth` (Fixtures/Aliasing.lean:59)
+    def cons_both(acc, x)
+      acc = acc.reverse
+      while true
+        if x == 0
+          return [acc.reverse, acc]
+        else
+          n = Leanto::Rt.nat_sub(x, 1)
+          acc, x = Leanto::Rt.push_owned(acc, n), n
+          next
+        end
+      end
+    end
+
+    # Lean: `Fixtures.Aliasing.incr` (Fixtures/Aliasing.lean:64)
+    def incr(x)
+      head_stack = Leanto::Rt.stack_new
+      depth = 0
+      i = 0
+      while true
+        if i >= x.length
+          result = x.drop(i).reverse
+          while true
+            if depth == 0
+              return result.reverse
+            else
+              depth = Leanto::Rt.nat_sub(depth, 1)
+              head2 = Leanto::Rt.stack_top(head_stack)
+              head_stack = Leanto::Rt.stack_pop(head_stack)
+              result = Leanto::Rt.push_owned(result, head2 + 1)
+              next
+            end
+          end
+        else
+          head = x[i]
+          head_stack = Leanto::Rt.stack_push(head_stack, head)
+          depth = depth + 1
+          i = i + 1
+          next
+        end
+      end
+    end
+
+    # Lean: `Fixtures.Aliasing.pushS` (Fixtures/Aliasing.lean:69)
+    def push_s(s, x)
+      s_buf = String.new(s)
+      while true
+        if x == 0
+          return s_buf
+        else
+          n = Leanto::Rt.nat_sub(x, 1)
+          s_buf, x = (s_buf << Leanto::Rt.char_of_nat(97 + Leanto::Rt.nat_mod(n, 26))), n
+          next
+        end
+      end
+    end
+
+    # Lean: `Fixtures.Aliasing.pushLen` (Fixtures/Aliasing.lean:75)
+    def push_len(s, x)
+      while true
+        if x == 0
+          return s
+        else
+          n = Leanto::Rt.nat_sub(x, 1)
+          s, x = s + s.length.to_s, n
+          next
+        end
+      end
+    end
+
+    # Lean: `Fixtures.Aliasing.pushBoth` (Fixtures/Aliasing.lean:80)
+    def push_both(s, x)
+      s_buf = String.new(s)
+      while true
+        if x == 0
+          return [s_buf, s_buf + "!"]
+        else
+          n = Leanto::Rt.nat_sub(x, 1)
+          s_buf, x = (s_buf << n.to_s), n
+          next
+        end
+      end
+    end
+
+    # Lean: `Fixtures.Aliasing.runAlias` (Fixtures/Aliasing.lean:85)
     def run_alias(w, n)
-      x7 = Lean.inst_to_string_string()
-      x8 = Lean.inst_to_string_nat()
+      x27 = Lean.inst_to_string_string()
+      x28 = Lean.inst_to_string_nat()
       if w == "after"
         m = build(n)
         m2 = Leanto::Rt.map_insert(m, "x", 7)
-        x20 = show_map(m) + " " + show_map(m2) + " "
+        x40 = show_map(m) + " " + show_map(m2) + " "
         if Leanto::Rt.map_contains(m, "x")
-          x20 + "true"
+          x40 + "true"
         else
-          x20 + "false"
+          x40 + "false"
         end
       elsif w == "branches"
         m3 = build(n)
@@ -85,9 +210,9 @@ module Fixtures
       elsif w == "inList"
         m4 = build(n)
         ms = [m4, *[Leanto::Rt.map_insert(m4, "1", 100), *[m4, *[]]]]
-        x64 = Leanto::Rt.map_empty()
-        m32 = Leanto::Rt.map_insert(Leanto::Rt.head_d(ms, x64), "0", 50)
-        Lean.list_to_string(x7, ms.map { |m5| show_map(m5) }) + " " + show_map(m32)
+        x84 = Leanto::Rt.map_empty()
+        m32 = Leanto::Rt.map_insert(Leanto::Rt.head_d(ms, x84), "0", 50)
+        Lean.list_to_string(x27, ms.map { |m5| show_map(m5) }) + " " + show_map(m32)
       elsif w == "closure"
         m6 = build(n)
         m22 = Leanto::Rt.map_insert(m6, "new", 1)
@@ -103,77 +228,77 @@ module Fixtures
         end
         y + " " + y2 + " " + show_map(m6)
       else
-        x94 = w == "snapshots"
-        if x94
-          x116 = Leanto::Rt.map_empty()
-          x122 = (0...n * 3).to_a.reduce([x116, []], &->(x95, i4) {
-            fst = x95[0]
-            snd = x95[1]
-            if (Leanto::Rt.nat_mod(i4, 4) == 3) == x94
-              y3 = Leanto::Rt.map_erase(fst, Leanto::Rt.nat_sub(i4, 2).to_s)
+        x114 = w == "snapshots"
+        if x114
+          x136 = Leanto::Rt.map_empty()
+          x142 = (0...n * 3).to_a.reduce([x136, []], &->(x115, i10) {
+            fst = x115[0]
+            snd = x115[1]
+            if (Leanto::Rt.nat_mod(i10, 4) == 3) == x114
+              y3 = Leanto::Rt.map_erase(fst, Leanto::Rt.nat_sub(i10, 2).to_s)
             else
-              y3 = Leanto::Rt.map_insert(fst, i4.to_s, i4)
+              y3 = Leanto::Rt.map_insert(fst, i10.to_s, i10)
             end
-            if (Leanto::Rt.nat_mod(i4, 3) == 0) == x94
+            if (Leanto::Rt.nat_mod(i10, 3) == 0) == x114
               [y3, [y3, *snd]]
             else
               [y3, snd]
             end
           })
-          snd2 = x122[1]
-          Lean.list_to_string(x7, snd2.map { |m7| show_map(m7) })
+          snd2 = x142[1]
+          Lean.list_to_string(x27, snd2.map { |m7| show_map(m7) })
         elsif w == "field"
-          x129 = build(n)
-          x132 = Leanto::Rt.map_empty()
-          x138 = Leanto::Rt.map_insert(x129, "z", 1)
-          if Leanto::Rt.map_contains(Leanto::Rt.map_insert(x132, "t", nil), "t")
+          x149 = build(n)
+          x152 = Leanto::Rt.map_empty()
+          x158 = Leanto::Rt.map_insert(x149, "z", 1)
+          if Leanto::Rt.map_contains(Leanto::Rt.map_insert(x152, "t", nil), "t")
             y4 = "true"
           else
             y4 = "false"
           end
-          show_map(x129) + " " + Leanto::Rt.map_size(x132).to_s + " " + [*[], n].length.to_s + " " + show_map(x138) + " " + y4 + " " + show_map(Leanto::Rt.map_erase(x138, "0"))
+          show_map(x149) + " " + Leanto::Rt.map_size(x152).to_s + " " + [*[], n].length.to_s + " " + show_map(x158) + " " + y4 + " " + show_map(Leanto::Rt.map_erase(x158, "0"))
         elsif w == "nested"
           inner = build(n)
-          x169 = Leanto::Rt.map_empty()
-          outer = Leanto::Rt.map_insert(x169, "i", inner)
-          x173 = Leanto::Rt.map_empty()
-          x174 = Leanto::Rt.map_get_d(outer, "i", x173)
-          outer2 = Leanto::Rt.map_insert(outer, "i", Leanto::Rt.map_insert(x174, "deep", 9))
-          if Leanto::Rt.map_contains(Leanto::Rt.map_get_d(outer2, "i", x173), "deep")
+          x189 = Leanto::Rt.map_empty()
+          outer = Leanto::Rt.map_insert(x189, "i", inner)
+          x193 = Leanto::Rt.map_empty()
+          x194 = Leanto::Rt.map_get_d(outer, "i", x193)
+          outer2 = Leanto::Rt.map_insert(outer, "i", Leanto::Rt.map_insert(x194, "deep", 9))
+          if Leanto::Rt.map_contains(Leanto::Rt.map_get_d(outer2, "i", x193), "deep")
             y5 = "true"
           else
             y5 = "false"
           end
-          show_map(x174) + " " + y5 + " " + show_map(inner)
+          show_map(x194) + " " + y5 + " " + show_map(inner)
         elsif w == "set"
-          x195 = Leanto::Rt.map_empty()
-          s2 = (0...n).to_a.reduce(x195) { |s, i3| Leanto::Rt.map_insert(s, i3, nil) }
-          s22 = Leanto::Rt.map_insert(s2, 1000, nil)
-          s3 = Leanto::Rt.map_erase(s2, 0)
-          if Leanto::Rt.map_contains(s2, 1000)
+          x215 = Leanto::Rt.map_empty()
+          s4 = (0...n).to_a.reduce(x215) { |s3, i9| Leanto::Rt.map_insert(s3, i9, nil) }
+          s22 = Leanto::Rt.map_insert(s4, 1000, nil)
+          s32 = Leanto::Rt.map_erase(s4, 0)
+          if Leanto::Rt.map_contains(s4, 1000)
             y6 = "true"
           else
             y6 = "false"
           end
-          if Leanto::Rt.map_contains(s3, 0)
+          if Leanto::Rt.map_contains(s32, 0)
             y7 = "true"
           else
             y7 = "false"
           end
-          x216 = Leanto::Rt.map_size(s2).to_s + " " + y6 + " " + Leanto::Rt.map_size(s22).to_s + " " + y7 + " "
-          if Leanto::Rt.map_contains(s2, 0)
-            x216 + "true"
+          x236 = Leanto::Rt.map_size(s4).to_s + " " + y6 + " " + Leanto::Rt.map_size(s22).to_s + " " + y7 + " "
+          if Leanto::Rt.map_contains(s4, 0)
+            x236 + "true"
           else
-            x216 + "false"
+            x236 + "false"
           end
         elsif w == "union"
           a4 = build(n)
           u = Leanto::Rt.map_insert_many(a4, [["u", 5], *[["1", 11], *[]]])
           u2 = Leanto::Rt.map_insert(u, "v", 6)
-          x239 = Leanto::Rt.map_empty()
-          x242 = []
-          s4 = Leanto::Rt.set_insert_many(x239, ["p", *["q", *x242]])
-          s23 = Leanto::Rt.set_insert_many(s4, ["r", *x242])
+          x259 = Leanto::Rt.map_empty()
+          x262 = []
+          s5 = Leanto::Rt.set_insert_many(x259, ["p", *["q", *x262]])
+          s23 = Leanto::Rt.set_insert_many(s5, ["r", *x262])
           if Leanto::Rt.map_contains(u2, "v")
             y8 = "true"
           else
@@ -184,50 +309,124 @@ module Fixtures
           else
             y9 = "false"
           end
-          show_map(a4) + " " + show_map(u) + " " + y8 + " " + y9 + " " + Leanto::Rt.map_size(s4).to_s + " " + Leanto::Rt.map_size(s23).to_s
+          show_map(a4) + " " + show_map(u) + " " + y8 + " " + y9 + " " + Leanto::Rt.map_size(s5).to_s + " " + Leanto::Rt.map_size(s23).to_s
         elsif w == "foldInit"
           base = [*[*[], 100], 200]
           a5 = (0...n).to_a.reduce(base.dup) { |acc, i| Leanto::Rt.push_owned(acc, i) }
-          "\#" + Lean.list_to_string(x8, base) + " " + a5.length.to_s
+          "\#" + Lean.list_to_string(x28, base) + " " + a5.length.to_s
         else
-          x290 = w == "foldOther"
-          if x290
+          x310 = w == "foldOther"
+          if x310
             other = [*[*[], 9], 9]
-            a6 = (0...n).to_a.reduce([], &->(acc3, i5) {
-              if (i5 == 2) == x290
+            a6 = (0...n).to_a.reduce([], &->(acc7, i11) {
+              if (i11 == 2) == x310
                 other
               else
-                [*acc3, i5]
+                [*acc7, i11]
               end
             })
             b4 = [*a6, 5]
-            "\#" + Lean.list_to_string(x8, other) + " " + ("\#" + Lean.list_to_string(x8, a6)) + " " + ("\#" + Lean.list_to_string(x8, b4))
+            "\#" + Lean.list_to_string(x28, other) + " " + ("\#" + Lean.list_to_string(x28, a6)) + " " + ("\#" + Lean.list_to_string(x28, b4))
           elsif w == "foldReads"
-            a7 = (0...n).to_a.reduce([].dup) { |acc2, i2| Leanto::Rt.push_owned(acc2, acc2.length * 10 + i2) }
-            "\#" + Lean.list_to_string(x8, a7)
+            a7 = (0...n).to_a.reduce([].dup) { |acc6, i8| Leanto::Rt.push_owned(acc6, acc6.length * 10 + i8) }
+            "\#" + Lean.list_to_string(x28, a7)
           elsif w == "loopParam"
             base2 = [*[], 1]
             r = push_n(base2, n)
             r2 = push_n(r, 2)
-            "\#" + Lean.list_to_string(x8, base2) + " " + ("\#" + Lean.list_to_string(x8, r)) + " " + ("\#" + Lean.list_to_string(x8, r2))
+            "\#" + Lean.list_to_string(x28, base2) + " " + ("\#" + Lean.list_to_string(x28, r)) + " " + ("\#" + Lean.list_to_string(x28, r2))
           elsif w == "loopSet"
             a8 = [*[*[*[*[], 0], 1], 2], 3]
             b5 = set_all(a8, n, 0)
-            "\#" + Lean.list_to_string(x8, a8) + " " + ("\#" + Lean.list_to_string(x8, b5))
+            "\#" + Lean.list_to_string(x28, a8) + " " + ("\#" + Lean.list_to_string(x28, b5))
           elsif w == "listAppend"
-            x381 = []
-            base3 = [7, *x381]
-            x384 = (0...n).to_a
-            l = x384.reduce(base3.dup) { |acc4, i6| Leanto::Rt.append_owned(acc4, [i6, *x381]) }
-            l2 = append_each(base3, x384)
-            Lean.list_to_string(x8, base3) + " " + Lean.list_to_string(x8, l) + " " + Lean.list_to_string(x8, l2)
+            x401 = []
+            base3 = [7, *x401]
+            x404 = (0...n).to_a
+            l = x404.reduce(base3.dup) { |acc8, i12| Leanto::Rt.append_owned(acc8, [i12, *x401]) }
+            l2 = append_each(base3, x404)
+            Lean.list_to_string(x28, base3) + " " + Lean.list_to_string(x28, l) + " " + Lean.list_to_string(x28, l2)
+          elsif w == "consShared"
+            t = [100, *[200, *[]]]
+            a9 = cons_n(t, n)
+            b6 = cons_n(t, n + 1)
+            c2 = cons_n(a9, 2)
+            Lean.list_to_string(x28, t) + " " + Lean.list_to_string(x28, a9) + " " + Lean.list_to_string(x28, b6) + " " + Lean.list_to_string(x28, c2)
           else
-            "unknown"
+            x436 = w == "consFold"
+            if x436
+              x439 = []
+              base4 = [7, *[8, *x439]]
+              x445 = (0...n).to_a
+              a10 = x445.reduce(base4.reverse) { |acc5, i7| Leanto::Rt.push_owned(acc5, i7) }.reverse
+              b7 = x445.reduce(base4, &->(acc9, i13) {
+                if (i13 == 1) == x436
+                  x439
+                else
+                  [i13, *acc9]
+                end
+              })
+              r3 = a10.reverse
+              Lean.list_to_string(x28, base4) + " " + Lean.list_to_string(x28, a10) + " " + Lean.list_to_string(x28, b7) + " " + Lean.list_to_string(x28, r3) + " " + a10.length.to_s + " " + Lean.list_to_string(x28, r3.reverse)
+            elsif w == "consReads"
+              x468 = []
+              Lean.list_to_string(x28, cons_len(x468, n)) + " " + Lean.list_to_string(x28, cons_len([5, *x468], n)) + " " + Lean.list_to_string(x28, cons_head([1, *x468], n))
+            elsif w == "consBoth"
+              x490 = cons_both([9, *[]], n)
+              fst3 = x490[0]
+              snd3 = x490[1]
+              Lean.list_to_string(x28, fst3) + " " + Lean.list_to_string(x28, snd3)
+            elsif w == "consClosure"
+              x500 = (0...n).to_a
+              fs = x500.reduce([].dup) { |acc3, i5| Leanto::Rt.push_owned(acc3, ->(x12) { x12 + i5 }) }.reverse
+              held = x500.reduce([].dup) { |acc4, i6| Leanto::Rt.push_owned(acc4, acc4.length + i6) }.reverse
+              Lean.list_to_string(x28, fs.map { |x18| x18.(1) }) + " " + Lean.list_to_string(x28, held)
+            elsif w == "double"
+              xs = (0...n).to_a
+              ys = incr(xs)
+              zs = incr(ys)
+              Lean.list_to_string(x28, xs) + " " + Lean.list_to_string(x28, ys) + " " + Lean.list_to_string(x28, zs)
+            elsif w == "strShared"
+              s6 = "ab"
+              a11 = push_s(s6, n)
+              b8 = push_s(s6, n + 2)
+              c3 = push_s(a11, 1)
+              "ab " + a11 + " " + b8 + " " + c3
+            elsif w == "strReads"
+              x536 = push_both("y", n)
+              fst4 = x536[0]
+              snd4 = x536[1]
+              push_len("x", n) + " " + fst4 + " " + snd4
+            else
+              x546 = w == "strFold"
+              if x546
+                x554 = (0...n).to_a
+                s8 = x554.reduce(String.new("<"), &->(s7, i14) {
+                  if (i14 == 3) == x546
+                    String.new("")
+                  else
+                    (s7 << i14.to_s)
+                  end
+                })
+                t2 = x554.reduce(String.new("z")) { |acc2, i4| (acc2 << Leanto::Rt.char_of_nat(65 + i4)) }
+                base5 = "q"
+                u3 = x554.reduce(String.new(base5)) { |s9, _x556| (s9 << base5) }
+                s8 + "|" + t2 + "|" + u3 + "|" + base5
+              elsif w == "strClosure"
+                x569 = (0...n).to_a
+                fs2 = x569.reduce(String.new("")) { |s2, i3| (s2 << i3.to_s) }
+                g = ->(k) { fs2 + k.to_s }
+                h = x569.reduce("") { |s, i2| s + (s.length + i2).to_s }
+                g.(1) + " " + g.(2) + " " + fs2 + " " + h
+              else
+                "unknown"
+              end
+            end
           end
         end
       end
     end
 
-    private_class_method :build, :show_map, :push_n, :set_all, :append_each
+    private_class_method :build, :show_map, :push_n, :set_all, :append_each, :cons_n, :cons_len, :cons_head, :cons_both, :incr, :push_s, :push_len, :push_both
   end
 end

@@ -44,6 +44,17 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
   map it got from generated code, or checks that it is a `Map`/`dict`/`Hash`.
 - Arrays and lists grown in a loop or a `foldl` update in place in
   TypeScript, Ruby, Java and Go (`Leanto/InPlace.lean`).
+- Lists built with `::` are linear in every language: a loop or fold that
+  conses onto its accumulator, and a recursion that conses onto its own
+  result (`f (x :: xs) = g x :: f xs`), keep the list reversed in an array
+  of their own and push onto it. 16,000 conses took 0.3 s in TypeScript and
+  Python and 2 s in Go; now about a millisecond.
+- Strings built with `push` or `++` in a loop or a fold use a builder in
+  Java, Go, Ruby and Python (`StringBuilder`, `strings.Builder`, a mutable
+  `String`, a list of pieces): 256,000 pushes took 0.6 to 2 s, now 10 to 30
+  ms.
+- `#[].size` and `[].length` of an empty literal compile in Rust, and
+  `[].isEmpty` in Go (they were compile errors).
 - The private helper Lean's compiler specialises for a loop over a library
   type is named without its module path (`mergeEntries_LegacyRangeForInLoop`
   instead of `mergeEntries_InitDataRangeBasic0StdLegacyRangeForInLoop`).

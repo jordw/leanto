@@ -57,12 +57,15 @@ hit the first two items below.
 Maps and sets update in place in every language, however they are held:
 building one with 16,000 inserts takes milliseconds. Arrays and lists
 update in place in Rust always, and in TypeScript, Ruby, Java and Go when
-they are a loop's variable or a `foldl`'s accumulator. Other array updates
-in those languages, and every one in Python, copy the array: appending to an
-array held in a structure field, through a function call, is quadratic
-(about 0.2 s for 16,000 appends in TypeScript, 1 s in Go), and so is
-building a list with `x :: xs` everywhere but Rust. Measurements are in
-[findings.md](findings.md).
+they are a loop's variable or a `foldl`'s accumulator. Lists built with
+`x :: acc` in a loop or a fold (the accumulator idiom), or by a recursion
+like `f (x :: xs) = g x :: f xs`, and strings built with `push` or `++` in
+a loop or a fold, are linear in every language. Other updates copy: pushing
+onto an array held in a structure field across function calls is quadratic
+(about 0.2 s for 16,000 appends in TypeScript, 1 s in Go), and so is every
+array `push` in Python, and a loop that conses onto or appends to a
+variable it also reads in other ways (its head, an element, `s.length`).
+Measurements are in [findings.md](findings.md).
 
 ## Tooling
 

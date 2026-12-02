@@ -579,12 +579,12 @@ def leanto_impl_string_drop_suffix_p(s: str, p: Callable[[str], bool]) -> str | 
 
 def leanto_impl_string_replace_p(s: str, p: Callable[[str], bool], r: str) -> str:
     """Lean: `Leanto.Impl.stringReplaceP` (Leanto/Impl.lean:128)."""
-    def _f(acc: str, c: str) -> str:
+    def _f(acc: list[str], c: str) -> list[str]:
         if p(c):
-            return acc + r
+            return rt.strbuf_add(acc, r)
         else:
-            return acc + c
-    return functools.reduce(_f, tuple(s), "")
+            return rt.strbuf_add(acc, c)
+    return "".join(functools.reduce(_f, tuple(s), [""]))
 
 
 def _leanto_impl_drop_copies(pl: tuple[str, ...], x: int, x2: tuple[str, ...]) -> tuple[str, ...]:

@@ -42,16 +42,15 @@ def double_all(x: tuple[int, ...]) -> tuple[int, ...]:
     i: int = 0
     while True:
         if i >= len(x):
-            result: tuple[int, ...] = x[i:]
+            result: tuple[int, ...] = rt.rev_own(x[i:])
             while True:
                 if depth == 0:
-                    return result
+                    return rt.unrev(result)
                 else:
                     depth = rt.nat_sub(depth, 1)
                     head2 = rt.stack_top(head_stack)
                     head_stack = rt.stack_pop(head_stack)
-                    r2 = result
-                    result = rt.list_cons(2 * head2, r2)
+                    result = rt.push_owned(result, 2 * head2)
                     continue
         else:
             head = x[i]
@@ -145,16 +144,15 @@ def evens(x: tuple[int, ...]) -> tuple[int, ...]:
     i: int = 0
     while True:
         if i >= len(x):
-            result: tuple[int, ...] = x[i:]
+            result: tuple[int, ...] = rt.rev_own(x[i:])
             while True:
                 if depth == 0:
-                    return result
+                    return rt.unrev(result)
                 else:
                     depth = rt.nat_sub(depth, 1)
                     head2 = rt.stack_top(head_stack)
                     head_stack = rt.stack_pop(head_stack)
-                    r3 = result
-                    result = rt.list_cons(head2, r3)
+                    result = rt.push_owned(result, head2)
                     continue
         else:
             head = x[i]
@@ -181,10 +179,10 @@ def add_digits(x: tuple[int, ...], x2: tuple[int, ...], x3: int) -> tuple[int, .
         if i >= len(x):
             if i2 >= len(x2):
                 if x3 == 0:
-                    result: tuple[int, ...] = x2[i2:]
+                    result: tuple[int, ...] = rt.rev_own(x2[i2:])
                     while True:
                         if depth == 0:
-                            return result
+                            return rt.unrev(result)
                         else:
                             depth = rt.nat_sub(depth, 1)
                             site = rt.stack_top(site_stack)
@@ -192,28 +190,25 @@ def add_digits(x: tuple[int, ...], x2: tuple[int, ...], x3: int) -> tuple[int, .
                             if site == 0:
                                 x72 = rt.stack_top(x7_stack)
                                 x7_stack = rt.stack_pop(x7_stack)
-                                r4 = result
-                                result = rt.list_cons(rt.nat_mod(x72, 10), r4)
+                                result = rt.push_owned(result, rt.nat_mod(x72, 10))
                                 continue
                             elif site == 1:
                                 x132 = rt.stack_top(x13_stack)
                                 x13_stack = rt.stack_pop(x13_stack)
-                                r22 = result
-                                result = rt.list_cons(rt.nat_mod(x132, 10), r22)
+                                result = rt.push_owned(result, rt.nat_mod(x132, 10))
                                 continue
                             elif site == 2:
                                 x202 = rt.stack_top(x20_stack)
                                 x20_stack = rt.stack_pop(x20_stack)
-                                r32 = result
-                                result = rt.list_cons(rt.nat_mod(x202, 10), r32)
+                                result = rt.push_owned(result, rt.nat_mod(x202, 10))
                                 continue
                             else:
                                 rt.unreachable()
                 else:
-                    result2: tuple[int, ...] = rt.list_cons(x3, x2[i2:])
+                    result2: tuple[int, ...] = rt.rev_own(rt.list_cons(x3, x2[i2:]))
                     while True:
                         if depth == 0:
-                            return result2
+                            return rt.unrev(result2)
                         else:
                             depth = rt.nat_sub(depth, 1)
                             site2 = rt.stack_top(site_stack)
@@ -221,20 +216,17 @@ def add_digits(x: tuple[int, ...], x2: tuple[int, ...], x3: int) -> tuple[int, .
                             if site2 == 0:
                                 x73 = rt.stack_top(x7_stack)
                                 x7_stack = rt.stack_pop(x7_stack)
-                                r5 = result2
-                                result2 = rt.list_cons(rt.nat_mod(x73, 10), r5)
+                                result2 = rt.push_owned(result2, rt.nat_mod(x73, 10))
                                 continue
                             elif site2 == 1:
                                 x133 = rt.stack_top(x13_stack)
                                 x13_stack = rt.stack_pop(x13_stack)
-                                r23 = result2
-                                result2 = rt.list_cons(rt.nat_mod(x133, 10), r23)
+                                result2 = rt.push_owned(result2, rt.nat_mod(x133, 10))
                                 continue
                             elif site2 == 2:
                                 x203 = rt.stack_top(x20_stack)
                                 x20_stack = rt.stack_pop(x20_stack)
-                                r33 = result2
-                                result2 = rt.list_cons(rt.nat_mod(x203, 10), r33)
+                                result2 = rt.push_owned(result2, rt.nat_mod(x203, 10))
                                 continue
                             else:
                                 rt.unreachable()
@@ -297,30 +289,28 @@ def insert(x: int, x2: tuple[int, ...]) -> tuple[int, ...]:
     i: int = 0
     while True:
         if i >= len(x2):
-            result: tuple[int, ...] = rt.list_cons(x, x2[i:])
+            result: tuple[int, ...] = rt.rev_own(rt.list_cons(x, x2[i:]))
             while True:
                 if depth == 0:
-                    return result
+                    return rt.unrev(result)
                 else:
                     depth = rt.nat_sub(depth, 1)
                     head2 = rt.stack_top(head_stack)
                     head_stack = rt.stack_pop(head_stack)
-                    r2 = result
-                    result = rt.list_cons(head2, r2)
+                    result = rt.push_owned(result, head2)
                     continue
         else:
             head = x2[i]
             if x <= head:
-                result2: tuple[int, ...] = rt.list_cons(x, x2[i:])
+                result2: tuple[int, ...] = rt.rev_own(rt.list_cons(x, x2[i:]))
                 while True:
                     if depth == 0:
-                        return result2
+                        return rt.unrev(result2)
                     else:
                         depth = rt.nat_sub(depth, 1)
                         head3 = rt.stack_top(head_stack)
                         head_stack = rt.stack_pop(head_stack)
-                        r3 = result2
-                        result2 = rt.list_cons(head3, r3)
+                        result2 = rt.push_owned(result2, head3)
                         continue
             else:
                 head_stack = rt.stack_push(head_stack, head)

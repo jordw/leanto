@@ -286,3 +286,8 @@ export function widths(x: bigint): readonly [bigint, bigint] {
 export function foldU16(xs: readonly bigint[]): bigint {
   return xs.reduce((h: bigint, b: bigint): bigint => BigInt.asUintN(16, BigInt.asUintN(16, h * 31n) + BigInt.asUintN(16, b)), 7n);
 }
+
+/** Lean: `Fixtures.Regress.emptySizes` (Fixtures/Regress.lean:187) */
+export function emptySizes(xs: readonly bigint[]): readonly [bigint, boolean] {
+  return [BigInt([].length) + BigInt([].length) + BigInt(xs.length), [].length === 0] as const;
+}

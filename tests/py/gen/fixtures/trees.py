@@ -279,18 +279,17 @@ def value_render_pairs(x: tuple[tuple[str, Value], ...]) -> tuple[str, ...]:
     i: int = 0
     while True:
         if i >= len(x):
-            result: tuple[str, ...] = ()
+            result: tuple[str, ...] = rt.own(())
             while True:
                 if depth == 0:
-                    return result
+                    return rt.unrev(result)
                 else:
                     depth = rt.nat_sub(depth, 1)
                     fst2 = rt.stack_top(fst_stack)
                     fst_stack = rt.stack_pop(fst_stack)
                     snd2 = rt.stack_top(snd_stack)
                     snd_stack = rt.stack_pop(snd_stack)
-                    r2 = result
-                    result = rt.list_cons("\"" + fst2 + "\":" + value_render(snd2), r2)
+                    result = rt.push_owned(result, "\"" + fst2 + "\":" + value_render(snd2))
                     continue
         else:
             head = x[i]

@@ -474,13 +474,14 @@ func clusterInitForInLoop(as2 []rt.Nat, as_ []rt.Nat, b Cluster) Cluster {
 
 // clusterInitMapTRLoop is Lean's `List.mapTR.loop._at_.Examples.Paxos.Cluster.init.spec_0` (Examples/Paxos.lean:200).
 func clusterInitMapTRLoop(ids []rt.Nat, a []rt.Nat, a2 []Node) []Node {
+	a2 = rt.RevOwn(a2)
 	i := 0
 	for {
 		if i >= len(a) {
-			return rt.Reverse(a2)
+			return a2
 		}
 		head := a[i]
-		i, a2 = i+1, rt.Cons(NodeInit(head, ids), a2)
+		i, a2 = i+1, rt.PushOwned(a2, NodeInit(head, ids))
 	}
 }
 

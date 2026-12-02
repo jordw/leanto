@@ -68,7 +68,7 @@ def builtins : List String := [
 
 /-- Names every generated module may import at its top. -/
 def moduleLevel : List String := [
-  "rt", "functools", "dataclass", "replace", "Literal", "Callable", "Mapping", "annotations"]
+  "rt", "functools", "dataclass", "replace", "Literal", "cast", "Callable", "Mapping", "annotations"]
 
 def escape (s : String) : String :=
   if keywords.contains s || builtins.contains s || moduleLevel.contains s then s ++ "_" else s
@@ -179,6 +179,7 @@ partial def ty : Ty → PM String
   | .bounded _ => return "int"
   | .bool => return "bool"
   | .string | .char => return "str"
+  | .strBuf => return "list[str]"
   | .unit => return "None"
   | .list t | .array t => return s!"tuple[{← ty t}, ...]"
   | .option t => do
@@ -278,6 +279,16 @@ mutual
 partial def expr (e : IR.Expr) (prec : Nat := 0) : PM String := do
   let (s, p) ← exprP e
   return paren p prec s
+
+/-- A fold's initial value. A fresh empty builder (Leanto/InPlace.lean) is
+cast to the accumulator's type: pyright infers the step function's types
+from it, and `()` says nothing about the elements. -/
+partial def foldInit (f init : IR.Expr) : PM String := do
+  match f, init with
+  | .lambda ((_, t) :: _) _ _, .prim "array_own" [.prim "list_nil" []]
+  | .lambda ((_, t) :: _) _ _, .prim "array_own" [.prim "array_empty" _] =>
+    return s!"{← useStd "cast"}({← ty t}, {← rt "own"}(()))"
+  | _, _ => expr init 1
 
 partial def args (as : List IR.Expr) : PM String := do
   return ", ".intercalate (← as.mapM (expr · 1))
@@ -516,7 +527,7 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "string_singleton", [c] => exprP c
   | "list_foldl", [f, init, xs] =>
     let fS ← expr f 1
-    return (s!"{← useStd "functools"}.reduce({fS}, {← expr xs 1}, {← expr init 1})", 16)
+    return (s!"{← useStd "functools"}.reduce({fS}, {← expr xs 1}, {← foldInit f init})", 16)
   | "list_map", [f, xs] =>
     return (← overElems f xs 2 (fun x b xs => s!"tuple({b} for {x} in {xs})")
       (fun f xs => s!"tuple(map({f}, {xs}))"), 16)
@@ -546,6 +557,15 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   -- typed functions, not `(h, *t)`: see `list_cons` in runtime/py
   | "list_cons", [h, t] => return (s!"{← rt "list_cons"}({← args [h, t]})", 16)
   | "array_push", [a, x] => return (s!"{← rt "array_push"}({← args [a, x]})", 16)
+  -- a list built by `::` in reverse, a string built in place (Leanto/InPlace.lean)
+  | "array_own", [xs] => return (s!"{← rt "own"}({← args [xs]})", 16)
+  | "array_push_owned", [a, x] => return (s!"{← rt "push_owned"}({← args [a, x]})", 16)
+  | "list_rev_own", [xs] => return (s!"{← rt "rev_own"}({← args [xs]})", 16)
+  | "list_unrev", [xs] => return (s!"{← rt "unrev"}({← args [xs]})", 16)
+  | "array_freeze", [xs] => return (s!"{← rt "freeze"}({← args [xs]})", 16)
+  | "strbuf_of", [s] => return (s!"[{← expr s 1}]", 17)
+  | "strbuf_push", [b, x] | "strbuf_append", [b, x] => return (s!"{← rt "strbuf_add"}({← args [b, x]})", 16)
+  | "strbuf_str", [b] => return (s!"\"\".join({← expr b 1})", 16)
   | "n53_add", [x, y] => return (s!"{← rt "add_n53"}({← args [x, y]})", 16)
   | "n53_sub", [x, y] => return (s!"{← rt "sub_n53"}({← args [x, y]})", 16)
   | "n53_mul", [x, y] => return (s!"{← rt "mul_n53"}({← args [x, y]})", 16)
@@ -615,7 +635,7 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
       (fun p xs => s!"tuple(filter({p}, {xs}))") (some (a, b)), 16)
   | "array_foldl", [f, init, xs, a, b] =>
     let fS ← expr f 1
-    return (s!"{← useStd "functools"}.reduce({fS}, {← rangeOf xs a b}, {← expr init 1})", 16)
+    return (s!"{← useStd "functools"}.reduce({fS}, {← rangeOf xs a b}, {← foldInit f init})", 16)
   | "array_extract", [xs, a, b] =>
     if fullRange xs a b then exprP xs else return (← rangeOf xs a b, 16)
   | "array_erase_idx_bang", [xs, i] => return (s!"{← rt "array_erase_idx_bang"}({← args [xs, i]})", 16)
@@ -935,7 +955,7 @@ partial def codecOf : Ty → PM String
   | .named n [] => useSymbol (codecSym n)
   | .named n as => return s!"{← useSymbol (codecSym n)}({", ".intercalate (← as.mapM codecOf)})"
   | .var v => return ((← read).codecVars.lookup v).getD "None"
-  | .fn .. | .index => return "None"
+  | .fn .. | .index | .strBuf => return "None"
 
 /-- `"key": <v.field, encoded>` -/
 def encField (f : Field) : PM String := do
@@ -1067,7 +1087,8 @@ def printModule (m : Module) (symbols : Std.HashMap Name Symbol) (types : Std.Ha
   if !abcs.isEmpty then stdLines := stdLines.push s!"from collections.abc import {", ".intercalate abcs}"
   let dcs := ["dataclass", "replace"].filter st.std.contains
   if !dcs.isEmpty then stdLines := stdLines.push s!"from dataclasses import {", ".intercalate dcs}"
-  if st.std.contains "Literal" then stdLines := stdLines.push "from typing import Literal"
+  let typing := ["Literal", "cast"].filter st.std.contains
+  if !typing.isEmpty then stdLines := stdLines.push s!"from typing import {", ".intercalate typing}"
   let dots := String.ofList (List.replicate ((path.toList.filter (· == '/')).length + 1) '.')
   let mut localLines : Array String := #[]
   if st.usesRt then localLines := localLines.push s!"from {dots} import leanto_rt as rt"

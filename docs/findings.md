@@ -7,6 +7,60 @@ written: before 2026-11-28 the test inputs (Spike, Lib, Classes, Numbers,
 Collections, Regress, Edge, EdgeClosures, Unsupported) lived in `Examples/`
 and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
 
+- **Lists built by `::` and strings built by `push` (2026-12-02).** After
+  the map and array fixes, two common shapes were still quadratic outside
+  Rust: consing onto a list (`x :: acc` copies a host array; the accumulator
+  idiom and a hand-written map `f (x :: xs) = g x :: f xs` both do it once
+  per element) and appending to a string (`s.push c`, `s ++ t` copy a host
+  string; JavaScript's ropes and Rust's moved `String` were already linear).
+  Leanto/InPlace.lean now keeps such a list reversed in an array of its own
+  and pushes onto it, and gives such a string a builder (design.md §3.4).
+  Measured with Fixtures/Updates.lean (`consAll`: a loop, then `reverse`;
+  `consFold`: the same with `foldl`; `doubleAll`: the hand-written map;
+  `pushAll`: `push` in a loop; `appendStrs`: `++` in a fold), ms in the dev
+  container:
+
+  | | lists: 2,000 / 4,000 / 8,000 / 16,000, before | after |
+  |---|---|---|
+  | TS consAll | 7 / 18 / 65 / 273 | 1 / 1 / 0 / 1 |
+  | TS doubleAll | 8 / 19 / 69 / 272 | 0 / 0 / 1 / 1 |
+  | Python cons_all | 3 / 16 / 77 / 328 | 0 / 0 / 1 / 1 |
+  | Python double_all | 4 / 17 / 78 / 317 | 1 / 1 / 2 / 5 |
+  | Go ConsAll | 39 / 94 / 446 / 2,090 | 0 / 0 / 0 / 4 |
+  | Go ConsFold | 17 / 74 / 493 / 1,894 | 0 / 0 / 0 / 0 |
+  | Go DoubleAll | 15 / 70 / 485 / 1,507 | 0 / 0 / 5 / 0 |
+  | Java consFold | 1 / 2 / 10 / 105 | 1 / 0 / 1 / 0 |
+  | Ruby cons_all | 2 / 7 / 12 / 29 | 0 / 0 / 0 / 1 |
+
+  | | strings: 16,000 / 64,000 / 256,000, before | after |
+  |---|---|---|
+  | Ruby push_all | 12 / 86 / 2,133 | 2 / 7 / 27 |
+  | Ruby append_strs | 8 / 77 / 1,168 | 1 / 6 / 23 |
+  | Python push_all | 3 / 25 / 622 | 1 / 5 / 22 |
+  | Python append_strs | 2 / 26 / 595 | 1 / 5 / 20 |
+  | Go AppendStrs | 16 / 139 / 1,587 | 0 / 1 / 8 |
+  | Java pushAll | 5 / 94 / 856 | 1 / 5 / 10 |
+  | Java appendStrs | 5 / 69 / 1,043 | 2 / 10 / 9 |
+  | TS pushAll (unchanged) | 1 / 2 / 9 | 1 / 3 / 12 |
+
+  Rust was under 5 ms everywhere before and after. Python's lists are
+  tuples, so the list builder there is a Python list that the generated
+  code types as the tuple it stands for; `rt.unrev`/`rt.freeze` turn it
+  into a tuple before anything else sees it, and a fold starting from an
+  empty builder casts it to the accumulator's type, without which pyright
+  cannot type a lambda pushed onto it. The unwinding loops `Unrecurse`
+  makes bind the recursive result before consing (`let r := result; result
+  := x :: r`); the pass reads `result` directly there. New `alias.*` cases
+  (Fixtures/Aliasing.lean) cons onto a shared tail, return a builder twice,
+  read its head (not a builder), and append to a string read mid-loop or
+  captured by a closure, in every language against Lean. Found on the way:
+  `[].isEmpty` on an empty literal printed `len(nil) == 0` in Go and
+  `#[].size` did not compile in Rust (no element type); both now print the
+  constant. Left as it was: a recursion that stays recursive (a lambda
+  captures a parameter a loop would rebind, as in `Fixtures.Spike.adders`;
+  mutual recursion) still takes its list apart with a copy of the tail
+  (`xs.slice(1)`) per call, quadratic in a depth the host's stack already
+  bounds; recursions turned into loops walk the list by index.
 - **Nested and mutual inductive types (2026-11-30).** LCNF already shows
   them as written: a constructor of `Tree` takes a `List Tree`, mutual
   functions are ordinary calls between declarations, and Lean's auxiliary

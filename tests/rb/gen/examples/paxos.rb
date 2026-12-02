@@ -72,13 +72,14 @@ module Examples
 
     # Lean: `List.mapTR.loop._at_.Examples.Paxos.Cluster.init.spec_0` (Examples/Paxos.lean:200)
     def cluster_init_map_tr_loop(ids, a, a2)
+      a2 = a2.reverse
       i = 0
       while true
         if i >= a.length
-          return a2.reverse
+          return a2
         else
           head = a[i]
-          i, a2 = i + 1, [node_init(head, ids), *a2]
+          i, a2 = i + 1, Leanto::Rt.push_owned(a2, node_init(head, ids))
           next
         end
       end

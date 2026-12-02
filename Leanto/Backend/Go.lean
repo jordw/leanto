@@ -389,6 +389,7 @@ partial def ty : Ty → PM String
   | .int => return s!"{render (← rtE "Int")}"
   | .bool => return "bool"
   | .string => return "string"
+  | .strBuf => return s!"{render (← rtE "StrBuf")}"
   | .char => return "rune"
   | .unit => return s!"{render (← rtE "Unit")}"
   | .uint b => return s!"uint{b}"
@@ -516,7 +517,8 @@ partial def synthPrim (ctx : Ctx) (op : String) (as : List IR.Expr) : Option Ty 
   | "char_val" => some (.uint 32)
   | "string_to_list" => some (.list .char)
   | "string_to_utf8" => some (.array (.uint 8))
-  | "string_of_list" | "string_push" | "string_singleton" => some .string
+  | "string_of_list" | "string_push" | "string_singleton" | "strbuf_str" => some .string
+  | "strbuf_of" | "strbuf_push" | "strbuf_append" => some .strBuf
   | "string_split_on" => some (.list .string)
   | "string_contains" => some .bool
   | "string_replace" => some .string
@@ -532,7 +534,7 @@ partial def synthPrim (ctx : Ctx) (op : String) (as : List IR.Expr) : Option Ty 
   | "array_foldl" => (arg 1).orElse fun _ => fnRet (arg 0)
   | "list_map" => (fnRet (arg 0)).map .list
   | "list_reverse" | "list_erase_idx" | "array_set" | "array_push" | "array_modify"
-  | "array_own" | "array_push_owned" | "array_set_owned"
+  | "array_own" | "array_push_owned" | "array_set_owned" | "list_rev_own" | "list_unrev" | "array_freeze"
   | "array_erase_idx_bang" | "array_extract" | "list_merge_sort" | "list_at_drop" => arg 0
   | "list_drop" => arg 0
   | "stack_push" | "stack_pop" => arg 0
@@ -908,6 +910,7 @@ partial def prim (op : String) (as : List IR.Expr) (exp : Option Ty) (exact : Bo
   | "list_done", [xs, i] => return bin ">=" (← a i (some .index)) (.call (.atom "len") [← a xs])
   | "list_at", [xs, i] => return .index (primary (← a xs)) (← a i (some .index))
   | "list_drop", [xs, i] => return .sliceFrom (primary (← a xs)) (← a i (some .index))
+  | "list_is_empty", [.prim "list_nil" []] | "list_is_empty", [.prim "array_empty" _] => return .atom "true"
   | "list_is_empty", [xs] => return bin "==" (.call (.atom "len") [← a xs]) (.atom "0")
   -- an empty literal has no element type to infer `Len`'s from
   | "list_length", [.prim "list_nil" []] | "array_size", [.prim "array_empty" _] => x (.lit (.nat 0)) (some .nat)
@@ -985,6 +988,14 @@ partial def prim (op : String) (as : List IR.Expr) (exp : Option Ty) (exact : Bo
     slicesCall "Concat" [← x acc lt, ← x xs lt]
   | "array_to_list", [xs] => gexpr xs exp exact
   | "list_reverse", [xs] => rtCall "Reverse" [← x xs listT]
+  -- a list built by `::` in reverse, a string built in place (Leanto/InPlace.lean)
+  | "list_rev_own", [xs] => rtCall "RevOwn" [← x xs listT]
+  | "list_unrev", [xs] => rtCall "Reverse" [← x xs listT]
+  | "array_freeze", [xs] => gexpr xs exp exact
+  | "strbuf_of", [v] => rtCall "StrBufOf" [← x v (some .string)]
+  | "strbuf_push", [b, c] => rtCall "StrBufPush" [← x b (some .strBuf), ← a c (some .char)]
+  | "strbuf_append", [b, t] => rtCall "StrBufAppend" [← x b (some .strBuf), ← x t (some .string)]
+  | "strbuf_str", [b] => return method (← x b (some .strBuf)) "String" []
   | "list_foldl", [f, init, xs] =>
     rtCall "Foldl" [← x xs, ← x init ((exp.orElse fun _ => s init).orElse fun _ => fnRet (s f)), ← x f]
   | "array_foldl", [f, init, xs, i, j] =>
@@ -1367,7 +1378,7 @@ partial def codecOf (vars : List (String × String)) : Ty → PM String
   | .bool => return s!"{← rtName "BoolCodec"}()"
   | .string => return s!"{← rtName "StringCodec"}()"
   | .char => return s!"{← rtName "CharCodec"}()"
-  | .unit | .fn .. | .index => return s!"{← rtName "UnitCodec"}()"
+  | .unit | .fn .. | .index | .strBuf => return s!"{← rtName "UnitCodec"}()"
   | .list t | .array t => return s!"{← rtName "ListCodec"}({← codecOf vars t})"
   | .option t => return s!"{← rtName "OptionCodec"}({← codecOf vars t})"
   | .except e a => return s!"{← rtName "ExceptCodec"}({← codecOf vars e}, {← codecOf vars a})"

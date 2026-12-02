@@ -432,3 +432,8 @@ pub fn widths(x: u32) -> (u8, u64) {
 pub fn fold_u16(xs: List<u8>) -> u16 {
     xs.fold(7, |h, b| h.wrapping_mul(31).wrapping_add(Nat::from(u64::from(b)).to_u16_wrapping()))
 }
+
+/// Lean: `Fixtures.Regress.emptySizes` (Fixtures/Regress.lean:187)
+pub fn empty_sizes(xs: List<Nat>) -> (Nat, bool) {
+    (Nat::from(0) + Nat::from(0) + xs.length(), true)
+}

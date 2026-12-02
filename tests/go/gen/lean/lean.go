@@ -625,12 +625,12 @@ func LeantoImplStringDropSuffixP(s string, p func(rune) bool) rt.Option[string] 
 
 // LeantoImplStringReplaceP is Lean's `Leanto.Impl.stringReplaceP` (Leanto/Impl.lean:128).
 func LeantoImplStringReplaceP(s string, p func(rune) bool, r string) string {
-	return rt.Foldl([]rune(s), "", func(acc string, c rune) string {
+	return rt.Foldl([]rune(s), rt.StrBufOf(""), func(acc rt.StrBuf, c rune) rt.StrBuf {
 		if p(c) {
-			return acc + r
+			return rt.StrBufAppend(acc, r)
 		}
-		return acc + string(c)
-	})
+		return rt.StrBufPush(acc, c)
+	}).String()
 }
 
 // leantoImplDropCopies is Lean's `Leanto.Impl.dropCopies` (Leanto/Impl.lean:133).

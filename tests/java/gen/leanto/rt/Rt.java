@@ -385,6 +385,21 @@ public final class Rt {
     return xs;
   }
 
+  /** A list built by `::`, as a private list of its elements in reverse
+   * (Leanto/InPlace.lean): `x :: xs` is then {@link #pushOwned}. */
+  public static <A> List<A> revOwn(List<A> xs) {
+    List<A> out = new ArrayList<>(xs);
+    Collections.reverse(out);
+    return out;
+  }
+
+  /** The list a {@link #revOwn} builder holds (a reversed copy). */
+  public static <A> List<A> unrev(List<A> xs) {
+    List<A> out = new ArrayList<>(xs);
+    Collections.reverse(out);
+    return Collections.unmodifiableList(out);
+  }
+
   /** `xs ++ ys` on a list from {@link #own}. */
   public static <A> List<A> appendOwned(List<A> xs, List<A> ys) {
     xs.addAll(ys);

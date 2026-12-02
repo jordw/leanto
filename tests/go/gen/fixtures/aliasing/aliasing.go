@@ -65,18 +65,125 @@ func appendEach(acc []rt.Nat, x []rt.Nat) []rt.Nat {
 	}
 }
 
-// RunAlias is Lean's `Fixtures.Aliasing.runAlias` (Fixtures/Aliasing.lean:43).
+// consN is Lean's `Fixtures.Aliasing.consN` (Fixtures/Aliasing.lean:43).
+func consN(acc []rt.Nat, x rt.Nat) []rt.Nat {
+	acc = rt.RevOwn(acc)
+	for {
+		if x.IsZero() {
+			return rt.Reverse(acc)
+		}
+		n := x.Sub(rt.NatOf(1))
+		acc, x = rt.PushOwned(acc, n), n
+	}
+}
+
+// consLen is Lean's `Fixtures.Aliasing.consLen` (Fixtures/Aliasing.lean:49).
+func consLen(acc []rt.Nat, x rt.Nat) []rt.Nat {
+	acc = rt.RevOwn(acc)
+	for {
+		if x.IsZero() {
+			return rt.Reverse(acc)
+		}
+		n := x.Sub(rt.NatOf(1))
+		acc, x = rt.PushOwned(acc, rt.Len(acc)), n
+	}
+}
+
+// consHead is Lean's `Fixtures.Aliasing.consHead` (Fixtures/Aliasing.lean:54).
+func consHead(acc []rt.Nat, x rt.Nat) []rt.Nat {
+	for {
+		if x.IsZero() {
+			return acc
+		}
+		n := x.Sub(rt.NatOf(1))
+		acc, x = rt.Cons(rt.HeadD(acc, rt.NatOf(0)).Add(n), acc), n
+	}
+}
+
+// consBoth is Lean's `Fixtures.Aliasing.consBoth` (Fixtures/Aliasing.lean:59).
+func consBoth(acc []rt.Nat, x rt.Nat) rt.Pair[[]rt.Nat, []rt.Nat] {
+	acc = rt.RevOwn(acc)
+	for {
+		if x.IsZero() {
+			return rt.PairOf(rt.Reverse(acc), acc)
+		}
+		n := x.Sub(rt.NatOf(1))
+		acc, x = rt.PushOwned(acc, n), n
+	}
+}
+
+// incr is Lean's `Fixtures.Aliasing.incr` (Fixtures/Aliasing.lean:64).
+func incr(x []rt.Nat) []rt.Nat {
+	headStack := []rt.Nat{}
+	depth := rt.NatOf(0)
+	i := 0
+	for {
+		if i >= len(x) {
+			result := rt.RevOwn(x[i:])
+			for {
+				if depth.IsZero() {
+					return rt.Reverse(result)
+				}
+				depth = depth.Sub(rt.NatOf(1))
+				head2 := rt.StackTop(headStack)
+				headStack = rt.StackPop(headStack)
+				result = rt.PushOwned(result, head2.Add(rt.NatOf(1)))
+			}
+		}
+		head := x[i]
+		headStack = rt.StackPush(headStack, head)
+		depth = depth.Add(rt.NatOf(1))
+		i = i + 1
+	}
+}
+
+// pushS is Lean's `Fixtures.Aliasing.pushS` (Fixtures/Aliasing.lean:69).
+func pushS(s string, x rt.Nat) string {
+	sBuf := rt.StrBufOf(s)
+	for {
+		if x.IsZero() {
+			return sBuf.String()
+		}
+		n := x.Sub(rt.NatOf(1))
+		sBuf, x = rt.StrBufPush(sBuf, rt.CharOfNat(rt.NatOf(97).Add(n.Mod(rt.NatOf(26))))), n
+	}
+}
+
+// pushLen is Lean's `Fixtures.Aliasing.pushLen` (Fixtures/Aliasing.lean:75).
+func pushLen(s string, x rt.Nat) string {
+	for {
+		if x.IsZero() {
+			return s
+		}
+		n := x.Sub(rt.NatOf(1))
+		s, x = s+rt.StrLength(s).String(), n
+	}
+}
+
+// pushBoth is Lean's `Fixtures.Aliasing.pushBoth` (Fixtures/Aliasing.lean:80).
+func pushBoth(s string, x rt.Nat) rt.Pair[string, string] {
+	sBuf := rt.StrBufOf(s)
+	for {
+		if x.IsZero() {
+			return rt.PairOf(sBuf.String(), sBuf.String()+"!")
+		}
+		n := x.Sub(rt.NatOf(1))
+		sBuf, x = rt.StrBufAppend(sBuf, n.String()), n
+	}
+}
+
+// RunAlias is Lean's `Fixtures.Aliasing.runAlias` (Fixtures/Aliasing.lean:85).
 func RunAlias(w string, n rt.Nat) string {
-	x7 := lean.InstToStringString()
-	x8 := lean.InstToStringNat()
+	x27 := lean.InstToStringString()
+	x28 := lean.InstToStringNat()
 	if w == "after" {
 		m := build(n)
 		m2 := m.Insert("x", rt.NatOf(7))
-		x20 := showMap(m) + " " + showMap(m2) + " "
+		x40 := showMap(m) + " " + showMap(m2) + " "
 		if m.Contains("x") {
-			return x20 + "true"
+			return x40 + "true"
 		}
-		return x20 + "false"
+		return x40 + "false"
 	}
 	if w == "branches" {
 		m3 := build(n)
@@ -88,9 +195,9 @@ func RunAlias(w string, n rt.Nat) string {
 	if w == "inList" {
 		m4 := build(n)
 		ms := []rt.HashMap[string, rt.Nat]{m4, m4.Insert("1", rt.NatOf(100)), m4}
-		var x64 rt.HashMap[string, rt.Nat]
-		m32 := rt.HeadD(ms, x64).Insert("0", rt.NatOf(50))
-		return lean.ListToString(x7, rt.Map(ms, func(m5 rt.HashMap[string, rt.Nat]) string {
+		var x84 rt.HashMap[string, rt.Nat]
+		m32 := rt.HeadD(ms, x84).Insert("0", rt.NatOf(50))
+		return lean.ListToString(x27, rt.Map(ms, func(m5 rt.HashMap[string, rt.Nat]) string {
 			return showMap(m5)
 		})) + " " + showMap(m32)
 	}
@@ -111,88 +218,88 @@ func RunAlias(w string, n rt.Nat) string {
 		}
 		return y + " " + y2 + " " + showMap(m6)
 	}
-	x94 := w == "snapshots"
-	if x94 {
-		var x116 rt.HashMap[string, rt.Nat]
-		x122 := rt.Foldl(rt.Range(n.Mul(rt.NatOf(3))), rt.PairOf(x116, []rt.HashMap[string, rt.Nat]{}), func(x95 rt.Pair[rt.HashMap[string, rt.Nat], []rt.HashMap[string, rt.Nat]], i4 rt.Nat) rt.Pair[rt.HashMap[string, rt.Nat], []rt.HashMap[string, rt.Nat]] {
-			fst := x95.Fst
-			snd := x95.Snd
+	x114 := w == "snapshots"
+	if x114 {
+		var x136 rt.HashMap[string, rt.Nat]
+		x142 := rt.Foldl(rt.Range(n.Mul(rt.NatOf(3))), rt.PairOf(x136, []rt.HashMap[string, rt.Nat]{}), func(x115 rt.Pair[rt.HashMap[string, rt.Nat], []rt.HashMap[string, rt.Nat]], i10 rt.Nat) rt.Pair[rt.HashMap[string, rt.Nat], []rt.HashMap[string, rt.Nat]] {
+			fst := x115.Fst
+			snd := x115.Snd
 			var y3 rt.HashMap[string, rt.Nat]
-			if i4.Mod(rt.NatOf(4)) == rt.NatOf(3) == x94 {
-				y3 = fst.Erase(i4.Sub(rt.NatOf(2)).String())
+			if i10.Mod(rt.NatOf(4)) == rt.NatOf(3) == x114 {
+				y3 = fst.Erase(i10.Sub(rt.NatOf(2)).String())
 			} else {
-				y3 = fst.Insert(i4.String(), i4)
+				y3 = fst.Insert(i10.String(), i10)
 			}
-			if i4.Mod(rt.NatOf(3)).IsZero() == x94 {
+			if i10.Mod(rt.NatOf(3)).IsZero() == x114 {
 				return rt.PairOf(y3, rt.Cons(y3, snd))
 			}
 			return rt.PairOf(y3, snd)
 		})
-		snd2 := x122.Snd
-		return lean.ListToString(x7, rt.Map(snd2, func(m7 rt.HashMap[string, rt.Nat]) string {
+		snd2 := x142.Snd
+		return lean.ListToString(x27, rt.Map(snd2, func(m7 rt.HashMap[string, rt.Nat]) string {
 			return showMap(m7)
 		}))
 	}
 	if w == "field" {
-		x129 := build(n)
-		var x132 rt.HashMap[string, rt.Unit]
-		x138 := x129.Insert("z", rt.NatOf(1))
+		x149 := build(n)
+		var x152 rt.HashMap[string, rt.Unit]
+		x158 := x149.Insert("z", rt.NatOf(1))
 		var y4 string
-		if x132.Insert("t", rt.Unit{}).Contains("t") {
+		if x152.Insert("t", rt.Unit{}).Contains("t") {
 			y4 = "true"
 		} else {
 			y4 = "false"
 		}
-		return showMap(x129) + " " + x132.Size().String() + " " + rt.Len(rt.Push([]rt.Nat{}, n)).String() + " " + showMap(x138) + " " + y4 + " " + showMap(x138.Erase("0"))
+		return showMap(x149) + " " + x152.Size().String() + " " + rt.Len(rt.Push([]rt.Nat{}, n)).String() + " " + showMap(x158) + " " + y4 + " " + showMap(x158.Erase("0"))
 	}
 	if w == "nested" {
 		inner := build(n)
-		var x169 rt.HashMap[string, rt.HashMap[string, rt.Nat]]
-		outer := x169.Insert("i", inner)
-		var x173 rt.HashMap[string, rt.Nat]
-		x174 := outer.GetD("i", x173)
-		outer2 := outer.Insert("i", x174.Insert("deep", rt.NatOf(9)))
+		var x189 rt.HashMap[string, rt.HashMap[string, rt.Nat]]
+		outer := x189.Insert("i", inner)
+		var x193 rt.HashMap[string, rt.Nat]
+		x194 := outer.GetD("i", x193)
+		outer2 := outer.Insert("i", x194.Insert("deep", rt.NatOf(9)))
 		var y5 string
-		if outer2.GetD("i", x173).Contains("deep") {
+		if outer2.GetD("i", x193).Contains("deep") {
 			y5 = "true"
 		} else {
 			y5 = "false"
 		}
-		return showMap(x174) + " " + y5 + " " + showMap(inner)
+		return showMap(x194) + " " + y5 + " " + showMap(inner)
 	}
 	if w == "set" {
-		var x195 rt.HashMap[rt.Nat, rt.Unit]
-		s2 := rt.Foldl(rt.Range(n), x195, func(s rt.HashMap[rt.Nat, rt.Unit], i3 rt.Nat) rt.HashMap[rt.Nat, rt.Unit] {
-			return s.Insert(i3, rt.Unit{})
+		var x215 rt.HashMap[rt.Nat, rt.Unit]
+		s4 := rt.Foldl(rt.Range(n), x215, func(s3 rt.HashMap[rt.Nat, rt.Unit], i9 rt.Nat) rt.HashMap[rt.Nat, rt.Unit] {
+			return s3.Insert(i9, rt.Unit{})
 		})
-		s22 := s2.Insert(rt.NatOf(1000), rt.Unit{})
-		s3 := s2.Erase(rt.NatOf(0))
+		s22 := s4.Insert(rt.NatOf(1000), rt.Unit{})
+		s32 := s4.Erase(rt.NatOf(0))
 		var y6 string
-		if s2.Contains(rt.NatOf(1000)) {
+		if s4.Contains(rt.NatOf(1000)) {
 			y6 = "true"
 		} else {
 			y6 = "false"
 		}
 		var y7 string
-		if s3.Contains(rt.NatOf(0)) {
+		if s32.Contains(rt.NatOf(0)) {
 			y7 = "true"
 		} else {
 			y7 = "false"
 		}
-		x216 := s2.Size().String() + " " + y6 + " " + s22.Size().String() + " " + y7 + " "
-		if s2.Contains(rt.NatOf(0)) {
-			return x216 + "true"
+		x236 := s4.Size().String() + " " + y6 + " " + s22.Size().String() + " " + y7 + " "
+		if s4.Contains(rt.NatOf(0)) {
+			return x236 + "true"
 		}
-		return x216 + "false"
+		return x236 + "false"
 	}
 	if w == "union" {
 		a4 := build(n)
 		u := a4.InsertMany([]rt.Pair[string, rt.Nat]{rt.PairOf("u", rt.NatOf(5)), rt.PairOf("1", rt.NatOf(11))})
 		u2 := u.Insert("v", rt.NatOf(6))
-		var x239 rt.HashMap[string, rt.Unit]
-		var x242 []string
-		s4 := rt.SetInsertMany(x239, rt.Cons("p", rt.Cons("q", x242)))
-		s23 := rt.SetInsertMany(s4, rt.Cons("r", x242))
+		var x259 rt.HashMap[string, rt.Unit]
+		var x262 []string
+		s5 := rt.SetInsertMany(x259, rt.Cons("p", rt.Cons("q", x262)))
+		s23 := rt.SetInsertMany(s5, rt.Cons("r", x262))
 		var y8 string
 		if u2.Contains("v") {
 			y8 = "true"
@@ -205,53 +312,151 @@ func RunAlias(w string, n rt.Nat) string {
 		} else {
 			y9 = "false"
 		}
-		return showMap(a4) + " " + showMap(u) + " " + y8 + " " + y9 + " " + s4.Size().String() + " " + s23.Size().String()
+		return showMap(a4) + " " + showMap(u) + " " + y8 + " " + y9 + " " + s5.Size().String() + " " + s23.Size().String()
 	}
 	if w == "foldInit" {
 		base := rt.Push(rt.Push([]rt.Nat{}, rt.NatOf(100)), rt.NatOf(200))
 		a5 := rt.Foldl(rt.Range(n), rt.Own(base), func(acc []rt.Nat, i rt.Nat) []rt.Nat {
 			return rt.PushOwned(acc, i)
 		})
-		return "#" + lean.ListToString(x8, base) + " " + rt.Len(a5).String()
+		return "#" + lean.ListToString(x28, base) + " " + rt.Len(a5).String()
 	}
-	x290 := w == "foldOther"
-	if x290 {
+	x310 := w == "foldOther"
+	if x310 {
 		other := rt.Push(rt.Push([]rt.Nat{}, rt.NatOf(9)), rt.NatOf(9))
-		a6 := rt.Foldl(rt.Range(n), []rt.Nat{}, func(acc3 []rt.Nat, i5 rt.Nat) []rt.Nat {
-			if i5 == rt.NatOf(2) == x290 {
+		a6 := rt.Foldl(rt.Range(n), []rt.Nat{}, func(acc7 []rt.Nat, i11 rt.Nat) []rt.Nat {
+			if i11 == rt.NatOf(2) == x310 {
 				return other
 			}
-			return rt.Push(acc3, i5)
+			return rt.Push(acc7, i11)
 		})
 		b4 := rt.Push(a6, rt.NatOf(5))
-		return "#" + lean.ListToString(x8, other) + " " + ("#" + lean.ListToString(x8, a6)) + " " + ("#" + lean.ListToString(x8, b4))
+		return "#" + lean.ListToString(x28, other) + " " + ("#" + lean.ListToString(x28, a6)) + " " + ("#" + lean.ListToString(x28, b4))
 	}
 	if w == "foldReads" {
-		a7 := rt.Foldl(rt.Range(n), rt.Own([]rt.Nat{}), func(acc2 []rt.Nat, i2 rt.Nat) []rt.Nat {
-			return rt.PushOwned(acc2, rt.Len(acc2).Mul(rt.NatOf(10)).Add(i2))
+		a7 := rt.Foldl(rt.Range(n), rt.Own([]rt.Nat{}), func(acc6 []rt.Nat, i8 rt.Nat) []rt.Nat {
+			return rt.PushOwned(acc6, rt.Len(acc6).Mul(rt.NatOf(10)).Add(i8))
 		})
-		return "#" + lean.ListToString(x8, a7)
+		return "#" + lean.ListToString(x28, a7)
 	}
 	if w == "loopParam" {
 		base2 := rt.Push([]rt.Nat{}, rt.NatOf(1))
 		r := pushN(base2, n)
 		r2 := pushN(r, rt.NatOf(2))
-		return "#" + lean.ListToString(x8, base2) + " " + ("#" + lean.ListToString(x8, r)) + " " + ("#" + lean.ListToString(x8, r2))
+		return "#" + lean.ListToString(x28, base2) + " " + ("#" + lean.ListToString(x28, r)) + " " + ("#" + lean.ListToString(x28, r2))
 	}
 	if w == "loopSet" {
 		a8 := rt.Push(rt.Push(rt.Push(rt.Push([]rt.Nat{}, rt.NatOf(0)), rt.NatOf(1)), rt.NatOf(2)), rt.NatOf(3))
 		b5 := setAll(a8, n, rt.NatOf(0))
-		return "#" + lean.ListToString(x8, a8) + " " + ("#" + lean.ListToString(x8, b5))
+		return "#" + lean.ListToString(x28, a8) + " " + ("#" + lean.ListToString(x28, b5))
 	}
 	if w == "listAppend" {
-		var x381 []rt.Nat
-		base3 := rt.Cons(rt.NatOf(7), x381)
-		x384 := rt.Range(n)
-		l := rt.Foldl(x384, rt.Own(base3), func(acc4 []rt.Nat, i6 rt.Nat) []rt.Nat {
-			return rt.AppendOwned(acc4, rt.Cons(i6, x381))
+		var x401 []rt.Nat
+		base3 := rt.Cons(rt.NatOf(7), x401)
+		x404 := rt.Range(n)
+		l := rt.Foldl(x404, rt.Own(base3), func(acc8 []rt.Nat, i12 rt.Nat) []rt.Nat {
+			return rt.AppendOwned(acc8, rt.Cons(i12, x401))
 		})
-		l2 := appendEach(base3, x384)
-		return lean.ListToString(x8, base3) + " " + lean.ListToString(x8, l) + " " + lean.ListToString(x8, l2)
+		l2 := appendEach(base3, x404)
+		return lean.ListToString(x28, base3) + " " + lean.ListToString(x28, l) + " " + lean.ListToString(x28, l2)
+	}
+	if w == "consShared" {
+		t := []rt.Nat{rt.NatOf(100), rt.NatOf(200)}
+		a9 := consN(t, n)
+		b6 := consN(t, n.Add(rt.NatOf(1)))
+		c2 := consN(a9, rt.NatOf(2))
+		return lean.ListToString(x28, t) + " " + lean.ListToString(x28, a9) + " " + lean.ListToString(x28, b6) + " " + lean.ListToString(x28, c2)
+	}
+	x436 := w == "consFold"
+	if x436 {
+		var x439 []rt.Nat
+		base4 := rt.Cons(rt.NatOf(7), rt.Cons(rt.NatOf(8), x439))
+		x445 := rt.Range(n)
+		a10 := rt.Reverse(rt.Foldl(x445, rt.RevOwn(base4), func(acc5 []rt.Nat, i7 rt.Nat) []rt.Nat {
+			return rt.PushOwned(acc5, i7)
+		}))
+		b7 := rt.Foldl(x445, base4, func(acc9 []rt.Nat, i13 rt.Nat) []rt.Nat {
+			if i13 == rt.NatOf(1) == x436 {
+				return x439
+			}
+			return rt.Cons(i13, acc9)
+		})
+		r3 := rt.Reverse(a10)
+		return lean.ListToString(x28, base4) + " " + lean.ListToString(x28, a10) + " " + lean.ListToString(x28, b7) + " " + lean.ListToString(x28, r3) + " " + rt.Len(a10).String() + " " + lean.ListToString(x28, rt.Reverse(r3))
+	}
+	if w == "consReads" {
+		var x468 []rt.Nat
+		return lean.ListToString(x28, consLen(x468, n)) + " " + lean.ListToString(x28, consLen(rt.Cons(rt.NatOf(5), x468), n)) + " " + lean.ListToString(x28, consHead(rt.Cons(rt.NatOf(1), x468), n))
+	}
+	if w == "consBoth" {
+		x490 := consBoth([]rt.Nat{rt.NatOf(9)}, n)
+		fst3 := x490.Fst
+		snd3 := x490.Snd
+		return lean.ListToString(x28, fst3) + " " + lean.ListToString(x28, snd3)
+	}
+	if w == "consClosure" {
+		x500 := rt.Range(n)
+		fs := rt.Reverse(rt.Foldl(x500, rt.Own([]func(rt.Nat) rt.Nat{}), func(acc3 []func(rt.Nat) rt.Nat, i5 rt.Nat) []func(rt.Nat) rt.Nat {
+			return rt.PushOwned(acc3, func(x12 rt.Nat) rt.Nat {
+				return x12.Add(i5)
+			})
+		}))
+		held := rt.Reverse(rt.Foldl(x500, rt.Own([]rt.Nat{}), func(acc4 []rt.Nat, i6 rt.Nat) []rt.Nat {
+			return rt.PushOwned(acc4, rt.Len(acc4).Add(i6))
+		}))
+		return lean.ListToString(x28, rt.Map(fs, func(x18 func(rt.Nat) rt.Nat) rt.Nat {
+			return x18(rt.NatOf(1))
+		})) + " " + lean.ListToString(x28, held)
+	}
+	if w == "double" {
+		xs := rt.Range(n)
+		ys := incr(xs)
+		zs := incr(ys)
+		return lean.ListToString(x28, xs) + " " + lean.ListToString(x28, ys) + " " + lean.ListToString(x28, zs)
+	}
+	if w == "strShared" {
+		s6 := "ab"
+		a11 := pushS(s6, n)
+		b8 := pushS(s6, n.Add(rt.NatOf(2)))
+		c3 := pushS(a11, rt.NatOf(1))
+		return "ab " + a11 + " " + b8 + " " + c3
+	}
+	if w == "strReads" {
+		x536 := pushBoth("y", n)
+		fst4 := x536.Fst
+		snd4 := x536.Snd
+		return pushLen("x", n) + " " + fst4 + " " + snd4
+	}
+	x546 := w == "strFold"
+	if x546 {
+		x554 := rt.Range(n)
+		s8 := rt.Foldl(x554, rt.StrBufOf("<"), func(s7 rt.StrBuf, i14 rt.Nat) rt.StrBuf {
+			if i14 == rt.NatOf(3) == x546 {
+				return rt.StrBufOf("")
+			}
+			return rt.StrBufAppend(s7, i14.String())
+		}).String()
+		t2 := rt.Foldl(x554, rt.StrBufOf("z"), func(acc2 rt.StrBuf, i4 rt.Nat) rt.StrBuf {
+			return rt.StrBufPush(acc2, rt.CharOfNat(rt.NatOf(65).Add(i4)))
+		}).String()
+		base5 := "q"
+		u3 := rt.Foldl(x554, rt.StrBufOf(base5), func(s9 rt.StrBuf, x556 rt.Nat) rt.StrBuf {
+			return rt.StrBufAppend(s9, base5)
+		}).String()
+		return s8 + "|" + t2 + "|" + u3 + "|" + base5
+	}
+	if w == "strClosure" {
+		x569 := rt.Range(n)
+		fs2 := rt.Foldl(x569, rt.StrBufOf(""), func(s2 rt.StrBuf, i3 rt.Nat) rt.StrBuf {
+			return rt.StrBufAppend(s2, i3.String())
+		}).String()
+		g := func(k rt.Nat) string {
+			return fs2 + k.String()
+		}
+		h := rt.Foldl(x569, "", func(s string, i2 rt.Nat) string {
+			return s + rt.StrLength(s).Add(i2).String()
+		})
+		return g(rt.NatOf(1)) + " " + g(rt.NatOf(2)) + " " + fs2 + " " + h
 	}
 	return "unknown"
 }

@@ -236,7 +236,8 @@ bugs, and four kinds of checks run on every change:
   works, but your own generic functions and types can't be used with an
   `Option` as the type argument yet.
 - **Large arrays grown through a structure field, outside Rust.** Maps,
-  and arrays in a loop or a fold, update in place everywhere, but an array
+  and arrays, lists and strings built in a loop or a fold, update in place
+  everywhere, but an array
   held in a structure and appended to across function calls is copied on
   each append in the garbage-collected languages. That's fine for hundreds
   of elements, slow for tens of thousands.

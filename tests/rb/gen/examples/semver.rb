@@ -22,14 +22,15 @@ module Examples
 
     # Lean: `List.filterTR.loop._at_.Examples.Semver.parseSet.spec_0` (Examples/Semver.lean:166)
     def parse_set_filter_tr_loop(a, a2)
+      a2 = a2.reverse
       i = 0
       while true
         if i >= a.length
-          return a2.reverse
+          return a2
         else
           head = a[i]
           if head != ""
-            i, a2 = i + 1, [head, *a2]
+            i, a2 = i + 1, Leanto::Rt.push_owned(a2, head)
             next
           else
             i = i + 1
@@ -41,10 +42,11 @@ module Examples
 
     # Lean: `List.mapM.loop._at_.Examples.Semver.parseSet.spec_1` (Examples/Semver.lean:166)
     def parse_set_map_m_loop(x, x2)
+      x2 = x2.reverse
       i = 0
       while true
         if i >= x.length
-          return x2.reverse
+          return x2
         else
           head = x[i]
           x5 = parse_comparator(head)
@@ -52,7 +54,7 @@ module Examples
             return nil
           else
             val = x5
-            i, x2 = i + 1, [val, *x2]
+            i, x2 = i + 1, Leanto::Rt.push_owned(x2, val)
             next
           end
         end
@@ -75,10 +77,11 @@ module Examples
 
     # Lean: `List.mapM.loop._at_.Examples.Semver.Range.parse.spec_0` (Examples/Semver.lean:172)
     def range_parse_map_m_loop(x, x2)
+      x2 = x2.reverse
       i = 0
       while true
         if i >= x.length
-          return x2.reverse
+          return x2
         else
           head = x[i]
           x5 = parse_set(head)
@@ -86,7 +89,7 @@ module Examples
             return nil
           else
             val = x5
-            i, x2 = i + 1, [val, *x2]
+            i, x2 = i + 1, Leanto::Rt.push_owned(x2, val)
             next
           end
         end
@@ -95,10 +98,11 @@ module Examples
 
     # Lean: `List.mapM.loop._at_.Examples.Semver.Version.parse.spec_0` (Examples/Semver.lean:68)
     def version_parse_map_m_loop(x, x2)
+      x2 = x2.reverse
       i = 0
       while true
         if i >= x.length
-          return x2.reverse
+          return x2
         else
           head = x[i]
           x5 = parse_ident(head)
@@ -106,7 +110,7 @@ module Examples
             return nil
           else
             val = x5
-            i, x2 = i + 1, [val, *x2]
+            i, x2 = i + 1, Leanto::Rt.push_owned(x2, val)
             next
           end
         end
@@ -115,10 +119,11 @@ module Examples
 
     # Lean: `List.mapM.loop._at_.Examples.Semver.Version.parse.spec_1` (Examples/Semver.lean:68)
     def version_parse_map_m_loop2(x, x2)
+      x2 = x2.reverse
       i = 0
       while true
         if i >= x.length
-          return x2.reverse
+          return x2
         else
           head = x[i]
           x5 = parse_build(head)
@@ -126,7 +131,7 @@ module Examples
             return nil
           else
             val = x5
-            i, x2 = i + 1, [val, *x2]
+            i, x2 = i + 1, Leanto::Rt.push_owned(x2, val)
             next
           end
         end

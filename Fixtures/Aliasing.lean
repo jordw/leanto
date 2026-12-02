@@ -40,6 +40,48 @@ def appendEach (acc : List Nat) : List Nat → List Nat
   | [] => acc
   | y :: ys => appendEach (acc ++ [y]) ys
 
+/-- Conses `0 … n-1` onto `acc` in a loop: `acc` is built in reverse, in
+place (Leanto/InPlace.lean, "Lists built by `::`"). -/
+def consN (acc : List Nat) : Nat → List Nat
+  | 0 => acc
+  | k + 1 => consN (k :: acc) k
+
+/-- Conses its own length: a read that does not depend on the order. -/
+def consLen (acc : List Nat) : Nat → List Nat
+  | 0 => acc
+  | k + 1 => consLen (acc.length :: acc) k
+
+/-- Reads its head: not built in reverse. -/
+def consHead (acc : List Nat) : Nat → List Nat
+  | 0 => acc
+  | k + 1 => consHead ((acc.headD 0 + k) :: acc) k
+
+/-- Returns the list twice, once reversed. -/
+def consBoth (acc : List Nat) : Nat → List Nat × List Nat
+  | 0 => (acc, acc.reverse)
+  | k + 1 => consBoth (k :: acc) k
+
+/-- A map by hand: conses onto the result of its recursive call. -/
+def incr : List Nat → List Nat
+  | [] => []
+  | x :: xs => (x + 1) :: incr xs
+
+/-- Pushes `n` characters onto `s` in a loop: built in place (Leanto/InPlace.lean,
+"Strings built by `push` and `++`"). -/
+def pushS (s : String) : Nat → String
+  | 0 => s
+  | k + 1 => pushS (s.push (Char.ofNat (97 + k % 26))) k
+
+/-- Reads the string it appends to: stays a string. -/
+def pushLen (s : String) : Nat → String
+  | 0 => s
+  | k + 1 => pushLen (s ++ toString s.length) k
+
+/-- Returns the string twice. -/
+def pushBoth (s : String) : Nat → String × String
+  | 0 => (s, s ++ "!")
+  | k + 1 => pushBoth (s ++ toString k) k
+
 @[leanto] def runAlias (w : String) (n : Nat) : String :=
   match w with
   -- maps
@@ -119,6 +161,57 @@ def appendEach (acc : List Nat) : List Nat → List Nat
     let l := (List.range n).foldl (fun acc i => acc ++ [i]) base
     let l2 := appendEach base (List.range n)
     s!"{base} {l} {l2}"
+  -- lists built by `::`, strings built by `push` and `++`
+  | "consShared" =>
+    let t := [100, 200]
+    let a := consN t n
+    let b := consN t (n + 1)
+    let c := consN a 2
+    s!"{t} {a} {b} {c}"
+  | "consFold" =>
+    let base := [7, 8]
+    let a := (List.range n).foldl (fun acc i => i :: acc) base
+    let b := (List.range n).foldl (fun acc i => if i == 1 then [] else i :: acc) base
+    let r := a.reverse
+    s!"{base} {a} {b} {r} {a.length} {r.reverse}"
+  | "consReads" =>
+    s!"{consLen [] n} {consLen [5] n} {consHead [1] n}"
+  | "consBoth" =>
+    let (a, b) := consBoth [9] n
+    s!"{a} {b}"
+  | "consClosure" =>
+    let fs := (List.range n).foldl (fun acc i => (fun (x : Nat) => x + i) :: acc) []
+    let held := (List.range n).foldl (fun acc i =>
+      let f := fun (_ : Nat) => acc.length
+      (f 0 + i) :: acc) []
+    s!"{fs.map (· 1)} {held}"
+  | "double" =>
+    let xs := List.range n
+    let ys := incr xs
+    let zs := incr ys
+    s!"{xs} {ys} {zs}"
+  | "strShared" =>
+    let s := "ab"
+    let a := pushS s n
+    let b := pushS s (n + 2)
+    let c := pushS a 1
+    s!"{s} {a} {b} {c}"
+  | "strReads" =>
+    let (p, q) := pushBoth "y" n
+    s!"{pushLen "x" n} {p} {q}"
+  | "strFold" =>
+    let s := (List.range n).foldl (fun s i => if i == 3 then "" else s ++ toString i) "<"
+    let t := (List.range n).foldl (fun acc i => acc.push (Char.ofNat (65 + i))) "z"
+    let base := "q"
+    let u := (List.range n).foldl (fun s _ => s ++ base) base
+    s!"{s}|{t}|{u}|{base}"
+  | "strClosure" =>
+    let fs := (List.range n).foldl (fun s i => s ++ toString i) ""
+    let g := fun (k : Nat) => fs ++ toString k
+    let h := (List.range n).foldl (fun s i =>
+      let f := fun (_ : Nat) => s.length
+      s ++ toString (f 0 + i)) ""
+    s!"{g 1} {g 2} {fs} {h}"
   | _ => "unknown"
 
 end Fixtures.Aliasing

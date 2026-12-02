@@ -56,18 +56,141 @@ function appendEach(acc: readonly bigint[], x: readonly bigint[]): readonly bigi
   }
 }
 
-/** Lean: `Fixtures.Aliasing.runAlias` (Fixtures/Aliasing.lean:43) */
+/** Lean: `Fixtures.Aliasing.consN` (Fixtures/Aliasing.lean:43) */
+function consN(acc: readonly bigint[], x: bigint): readonly bigint[] {
+  acc = [...acc].reverse();
+  while (true) {
+    if (x === 0n) {
+      return [...acc].reverse();
+    } else {
+      const n = rt.natSub(x, 1n);
+      [acc, x] = [rt.pushOwned(acc, n), n];
+      continue;
+    }
+  }
+}
+
+/** Lean: `Fixtures.Aliasing.consLen` (Fixtures/Aliasing.lean:49) */
+function consLen(acc: readonly bigint[], x: bigint): readonly bigint[] {
+  acc = [...acc].reverse();
+  while (true) {
+    if (x === 0n) {
+      return [...acc].reverse();
+    } else {
+      const n = rt.natSub(x, 1n);
+      [acc, x] = [rt.pushOwned(acc, BigInt(acc.length)), n];
+      continue;
+    }
+  }
+}
+
+/** Lean: `Fixtures.Aliasing.consHead` (Fixtures/Aliasing.lean:54) */
+function consHead(acc: readonly bigint[], x: bigint): readonly bigint[] {
+  while (true) {
+    if (x === 0n) {
+      return acc;
+    } else {
+      const n = rt.natSub(x, 1n);
+      [acc, x] = [[rt.headD(acc, 0n) + n, ...acc], n];
+      continue;
+    }
+  }
+}
+
+/** Lean: `Fixtures.Aliasing.consBoth` (Fixtures/Aliasing.lean:59) */
+function consBoth(acc: readonly bigint[], x: bigint): readonly [readonly bigint[], readonly bigint[]] {
+  acc = [...acc].reverse();
+  while (true) {
+    if (x === 0n) {
+      return [[...acc].reverse(), acc] as const;
+    } else {
+      const n = rt.natSub(x, 1n);
+      [acc, x] = [rt.pushOwned(acc, n), n];
+      continue;
+    }
+  }
+}
+
+/** Lean: `Fixtures.Aliasing.incr` (Fixtures/Aliasing.lean:64) */
+function incr(x: readonly bigint[]): readonly bigint[] {
+  let headStack: readonly bigint[] = rt.stackNew();
+  let depth: bigint = 0n;
+  let i: number = 0;
+  while (true) {
+    if (i >= x.length) {
+      let result: readonly bigint[] = [...x.slice(i)].reverse();
+      while (true) {
+        if (depth === 0n) {
+          return [...result].reverse();
+        } else {
+          depth = rt.natSub(depth, 1n);
+          const head2 = rt.stackTop(headStack);
+          headStack = rt.stackPop(headStack);
+          result = rt.pushOwned(result, head2 + 1n);
+          continue;
+        }
+      }
+    } else {
+      const head: bigint = x[i]!;
+      headStack = rt.stackPush(headStack, head);
+      depth = depth + 1n;
+      i = i + 1;
+      continue;
+    }
+  }
+}
+
+/** Lean: `Fixtures.Aliasing.pushS` (Fixtures/Aliasing.lean:69) */
+function pushS(s: string, x: bigint): string {
+  while (true) {
+    if (x === 0n) {
+      return s;
+    } else {
+      const n = rt.natSub(x, 1n);
+      [s, x] = [s + rt.charOfNat(97n + rt.natMod(n, 26n)), n];
+      continue;
+    }
+  }
+}
+
+/** Lean: `Fixtures.Aliasing.pushLen` (Fixtures/Aliasing.lean:75) */
+function pushLen(s: string, x: bigint): string {
+  while (true) {
+    if (x === 0n) {
+      return s;
+    } else {
+      const n = rt.natSub(x, 1n);
+      [s, x] = [s + String(rt.strLength(s)), n];
+      continue;
+    }
+  }
+}
+
+/** Lean: `Fixtures.Aliasing.pushBoth` (Fixtures/Aliasing.lean:80) */
+function pushBoth(s: string, x: bigint): readonly [string, string] {
+  while (true) {
+    if (x === 0n) {
+      return [s, s + "!"] as const;
+    } else {
+      const n = rt.natSub(x, 1n);
+      [s, x] = [s + String(n), n];
+      continue;
+    }
+  }
+}
+
+/** Lean: `Fixtures.Aliasing.runAlias` (Fixtures/Aliasing.lean:85) */
 export function runAlias(w: string, n: bigint): string {
-  const x7: ToString<string> = instToStringString();
-  const x8: ToString<bigint> = instToStringNat();
+  const x27: ToString<string> = instToStringString();
+  const x28: ToString<bigint> = instToStringNat();
   if (w === "after") {
     const m = build(n);
     const m2 = rt.mapInsert(m, "x", 7n);
-    const x20 = showMap(m) + " " + showMap(m2) + " ";
+    const x40 = showMap(m) + " " + showMap(m2) + " ";
     if (m.has("x")) {
-      return x20 + "true";
+      return x40 + "true";
     } else {
-      return x20 + "false";
+      return x40 + "false";
     }
   } else if (w === "branches") {
     const m3 = build(n);
@@ -78,9 +201,9 @@ export function runAlias(w: string, n: bigint): string {
   } else if (w === "inList") {
     const m4 = build(n);
     const ms = [m4, rt.mapInsert(m4, "1", 100n), m4];
-    const x64: ReadonlyMap<string, bigint> = rt.mapEmpty();
-    const m32 = rt.mapInsert(rt.headD(ms, x64), "0", 50n);
-    return List_toString(x7, ms.map((m5: ReadonlyMap<string, bigint>): string => showMap(m5))) + " " + showMap(m32);
+    const x84: ReadonlyMap<string, bigint> = rt.mapEmpty();
+    const m32 = rt.mapInsert(rt.headD(ms, x84), "0", 50n);
+    return List_toString(x27, ms.map((m5: ReadonlyMap<string, bigint>): string => showMap(m5))) + " " + showMap(m32);
   } else if (w === "closure") {
     const m6 = build(n);
     const m22 = rt.mapInsert(m6, "new", 1n);
@@ -98,82 +221,82 @@ export function runAlias(w: string, n: bigint): string {
     }
     return y + " " + y2 + " " + showMap(m6);
   } else {
-    const x94 = w === "snapshots";
-    if (x94) {
-      const x116: ReadonlyMap<string, bigint> = rt.mapEmpty();
-      const x122 = rt.range(n * 3n).reduce((x95: readonly [ReadonlyMap<string, bigint>, ReadonlyArray<ReadonlyMap<string, bigint>>], i4: bigint): readonly [ReadonlyMap<string, bigint>, ReadonlyArray<ReadonlyMap<string, bigint>>] => {
-        const fst = x95[0];
-        const snd = x95[1];
+    const x114 = w === "snapshots";
+    if (x114) {
+      const x136: ReadonlyMap<string, bigint> = rt.mapEmpty();
+      const x142 = rt.range(n * 3n).reduce((x115: readonly [ReadonlyMap<string, bigint>, ReadonlyArray<ReadonlyMap<string, bigint>>], i10: bigint): readonly [ReadonlyMap<string, bigint>, ReadonlyArray<ReadonlyMap<string, bigint>>] => {
+        const fst = x115[0];
+        const snd = x115[1];
         let y3: ReadonlyMap<string, bigint>;
-        if (rt.natMod(i4, 4n) === 3n === x94) {
-          y3 = rt.mapErase(fst, String(rt.natSub(i4, 2n)));
+        if (rt.natMod(i10, 4n) === 3n === x114) {
+          y3 = rt.mapErase(fst, String(rt.natSub(i10, 2n)));
         } else {
-          y3 = rt.mapInsert(fst, String(i4), i4);
+          y3 = rt.mapInsert(fst, String(i10), i10);
         }
-        if (rt.natMod(i4, 3n) === 0n === x94) {
+        if (rt.natMod(i10, 3n) === 0n === x114) {
           return [y3, [y3, ...snd]] as const;
         } else {
           return [y3, snd] as const;
         }
-      }, [x116, []] as const);
-      const snd2 = x122[1];
-      return List_toString(x7, snd2.map((m7: ReadonlyMap<string, bigint>): string => showMap(m7)));
+      }, [x136, []] as const);
+      const snd2 = x142[1];
+      return List_toString(x27, snd2.map((m7: ReadonlyMap<string, bigint>): string => showMap(m7)));
     } else if (w === "field") {
-      const x129 = build(n);
-      const x132: ReadonlyMap<string, undefined> = rt.mapEmpty();
-      const x138 = rt.mapInsert(x129, "z", 1n);
+      const x149 = build(n);
+      const x152: ReadonlyMap<string, undefined> = rt.mapEmpty();
+      const x158 = rt.mapInsert(x149, "z", 1n);
       let y4: string;
-      if (rt.mapInsert(x132, "t", undefined).has("t")) {
+      if (rt.mapInsert(x152, "t", undefined).has("t")) {
         y4 = "true";
       } else {
         y4 = "false";
       }
-      return showMap(x129) + " " + String(BigInt(x132.size)) + " " + String(BigInt([n].length)) + " " + showMap(x138) + " " + y4 + " " + showMap(rt.mapErase(x138, "0"));
+      return showMap(x149) + " " + String(BigInt(x152.size)) + " " + String(BigInt([n].length)) + " " + showMap(x158) + " " + y4 + " " + showMap(rt.mapErase(x158, "0"));
     } else if (w === "nested") {
       const inner = build(n);
-      const x169: ReadonlyMap<string, ReadonlyMap<string, bigint>> = rt.mapEmpty();
-      const outer = rt.mapInsert(x169, "i", inner);
-      const x173: ReadonlyMap<string, bigint> = rt.mapEmpty();
-      const x174 = rt.mapGetD(outer, "i", x173);
-      const outer2 = rt.mapInsert(outer, "i", rt.mapInsert(x174, "deep", 9n));
+      const x189: ReadonlyMap<string, ReadonlyMap<string, bigint>> = rt.mapEmpty();
+      const outer = rt.mapInsert(x189, "i", inner);
+      const x193: ReadonlyMap<string, bigint> = rt.mapEmpty();
+      const x194 = rt.mapGetD(outer, "i", x193);
+      const outer2 = rt.mapInsert(outer, "i", rt.mapInsert(x194, "deep", 9n));
       let y5: string;
-      if (rt.mapGetD(outer2, "i", x173).has("deep")) {
+      if (rt.mapGetD(outer2, "i", x193).has("deep")) {
         y5 = "true";
       } else {
         y5 = "false";
       }
-      return showMap(x174) + " " + y5 + " " + showMap(inner);
+      return showMap(x194) + " " + y5 + " " + showMap(inner);
     } else if (w === "set") {
-      const x195: ReadonlyMap<bigint, undefined> = rt.mapEmpty();
-      const s2 = rt.range(n).reduce((s: ReadonlyMap<bigint, undefined>, i3: bigint): ReadonlyMap<bigint, undefined> => rt.mapInsert(s, i3, undefined), x195);
-      const s22 = rt.mapInsert(s2, 1000n, undefined);
-      const s3 = rt.mapErase(s2, 0n);
+      const x215: ReadonlyMap<bigint, undefined> = rt.mapEmpty();
+      const s4 = rt.range(n).reduce((s3: ReadonlyMap<bigint, undefined>, i9: bigint): ReadonlyMap<bigint, undefined> => rt.mapInsert(s3, i9, undefined), x215);
+      const s22 = rt.mapInsert(s4, 1000n, undefined);
+      const s32 = rt.mapErase(s4, 0n);
       let y6: string;
-      if (s2.has(1000n)) {
+      if (s4.has(1000n)) {
         y6 = "true";
       } else {
         y6 = "false";
       }
       let y7: string;
-      if (s3.has(0n)) {
+      if (s32.has(0n)) {
         y7 = "true";
       } else {
         y7 = "false";
       }
-      const x216 = String(BigInt(s2.size)) + " " + y6 + " " + String(BigInt(s22.size)) + " " + y7 + " ";
-      if (s2.has(0n)) {
-        return x216 + "true";
+      const x236 = String(BigInt(s4.size)) + " " + y6 + " " + String(BigInt(s22.size)) + " " + y7 + " ";
+      if (s4.has(0n)) {
+        return x236 + "true";
       } else {
-        return x216 + "false";
+        return x236 + "false";
       }
     } else if (w === "union") {
       const a4 = build(n);
       const u = rt.mapInsertMany(a4, [["u", 5n] as const, ["1", 11n] as const]);
       const u2 = rt.mapInsert(u, "v", 6n);
-      const x239: ReadonlyMap<string, undefined> = rt.mapEmpty();
-      const x242: readonly string[] = [];
-      const s4 = rt.setInsertMany(x239, ["p", ...["q", ...x242]]);
-      const s23 = rt.setInsertMany(s4, ["r", ...x242]);
+      const x259: ReadonlyMap<string, undefined> = rt.mapEmpty();
+      const x262: readonly string[] = [];
+      const s5 = rt.setInsertMany(x259, ["p", ...["q", ...x262]]);
+      const s23 = rt.setInsertMany(s5, ["r", ...x262]);
       let y8: string;
       if (u2.has("v")) {
         y8 = "true";
@@ -186,45 +309,119 @@ export function runAlias(w: string, n: bigint): string {
       } else {
         y9 = "false";
       }
-      return showMap(a4) + " " + showMap(u) + " " + y8 + " " + y9 + " " + String(BigInt(s4.size)) + " " + String(BigInt(s23.size));
+      return showMap(a4) + " " + showMap(u) + " " + y8 + " " + y9 + " " + String(BigInt(s5.size)) + " " + String(BigInt(s23.size));
     } else if (w === "foldInit") {
       const base = [100n, 200n];
       const a5 = rt.range(n).reduce((acc: readonly bigint[], i: bigint): readonly bigint[] => rt.pushOwned(acc, i), [...base]);
-      return "#" + List_toString(x8, base) + " " + String(BigInt(a5.length));
+      return "#" + List_toString(x28, base) + " " + String(BigInt(a5.length));
     } else {
-      const x290 = w === "foldOther";
-      if (x290) {
+      const x310 = w === "foldOther";
+      if (x310) {
         const other = [9n, 9n];
-        const a6 = rt.range(n).reduce((acc3: readonly bigint[], i5: bigint): readonly bigint[] => {
-          if (i5 === 2n === x290) {
+        const a6 = rt.range(n).reduce((acc7: readonly bigint[], i11: bigint): readonly bigint[] => {
+          if (i11 === 2n === x310) {
             return other;
           } else {
-            return [...acc3, i5];
+            return [...acc7, i11];
           }
         }, []);
         const b4 = [...a6, 5n];
-        return "#" + List_toString(x8, other) + " " + ("#" + List_toString(x8, a6)) + " " + ("#" + List_toString(x8, b4));
+        return "#" + List_toString(x28, other) + " " + ("#" + List_toString(x28, a6)) + " " + ("#" + List_toString(x28, b4));
       } else if (w === "foldReads") {
-        const a7 = rt.range(n).reduce((acc2: readonly bigint[], i2: bigint): readonly bigint[] => rt.pushOwned(acc2, BigInt(acc2.length) * 10n + i2), []);
-        return "#" + List_toString(x8, a7);
+        const a7 = rt.range(n).reduce((acc6: readonly bigint[], i8: bigint): readonly bigint[] => rt.pushOwned(acc6, BigInt(acc6.length) * 10n + i8), []);
+        return "#" + List_toString(x28, a7);
       } else if (w === "loopParam") {
         const base2 = [1n];
         const r = pushN(base2, n);
         const r2 = pushN(r, 2n);
-        return "#" + List_toString(x8, base2) + " " + ("#" + List_toString(x8, r)) + " " + ("#" + List_toString(x8, r2));
+        return "#" + List_toString(x28, base2) + " " + ("#" + List_toString(x28, r)) + " " + ("#" + List_toString(x28, r2));
       } else if (w === "loopSet") {
         const a8 = [0n, 1n, 2n, 3n];
         const b5 = setAll(a8, n, 0n);
-        return "#" + List_toString(x8, a8) + " " + ("#" + List_toString(x8, b5));
+        return "#" + List_toString(x28, a8) + " " + ("#" + List_toString(x28, b5));
       } else if (w === "listAppend") {
-        const x381: readonly bigint[] = [];
-        const base3 = [7n, ...x381];
-        const x384 = rt.range(n);
-        const l = x384.reduce((acc4: readonly bigint[], i6: bigint): readonly bigint[] => rt.appendOwned(acc4, [i6, ...x381]), [...base3]);
-        const l2 = appendEach(base3, x384);
-        return List_toString(x8, base3) + " " + List_toString(x8, l) + " " + List_toString(x8, l2);
+        const x401: readonly bigint[] = [];
+        const base3 = [7n, ...x401];
+        const x404 = rt.range(n);
+        const l = x404.reduce((acc8: readonly bigint[], i12: bigint): readonly bigint[] => rt.appendOwned(acc8, [i12, ...x401]), [...base3]);
+        const l2 = appendEach(base3, x404);
+        return List_toString(x28, base3) + " " + List_toString(x28, l) + " " + List_toString(x28, l2);
+      } else if (w === "consShared") {
+        const t = [100n, 200n];
+        const a9 = consN(t, n);
+        const b6 = consN(t, n + 1n);
+        const c2 = consN(a9, 2n);
+        return List_toString(x28, t) + " " + List_toString(x28, a9) + " " + List_toString(x28, b6) + " " + List_toString(x28, c2);
       } else {
-        return "unknown";
+        const x436 = w === "consFold";
+        if (x436) {
+          const x439: readonly bigint[] = [];
+          const base4 = [7n, ...[8n, ...x439]];
+          const x445 = rt.range(n);
+          const a10 = [...x445.reduce((acc5: readonly bigint[], i7: bigint): readonly bigint[] => rt.pushOwned(acc5, i7), [...base4].reverse())].reverse();
+          const b7 = x445.reduce((acc9: readonly bigint[], i13: bigint): readonly bigint[] => {
+            if (i13 === 1n === x436) {
+              return x439;
+            } else {
+              return [i13, ...acc9];
+            }
+          }, base4);
+          const r3 = [...a10].reverse();
+          return List_toString(x28, base4) + " " + List_toString(x28, a10) + " " + List_toString(x28, b7) + " " + List_toString(x28, r3) + " " + String(BigInt(a10.length)) + " " + List_toString(x28, [...r3].reverse());
+        } else if (w === "consReads") {
+          const x468: readonly bigint[] = [];
+          return List_toString(x28, consLen(x468, n)) + " " + List_toString(x28, consLen([5n, ...x468], n)) + " " + List_toString(x28, consHead([1n, ...x468], n));
+        } else if (w === "consBoth") {
+          const x490 = consBoth([9n], n);
+          const fst3 = x490[0];
+          const snd3 = x490[1];
+          return List_toString(x28, fst3) + " " + List_toString(x28, snd3);
+        } else if (w === "consClosure") {
+          const x500 = rt.range(n);
+          const fs = [...x500.reduce((acc3: ReadonlyArray<((a0: bigint) => bigint)>, i5: bigint): ReadonlyArray<((a0: bigint) => bigint)> => rt.pushOwned(acc3, (x12: bigint): bigint => x12 + i5), [])].reverse();
+          const held = [...x500.reduce((acc4: readonly bigint[], i6: bigint): readonly bigint[] => rt.pushOwned(acc4, BigInt(acc4.length) + i6), [])].reverse();
+          return List_toString(x28, fs.map((x18: ((a0: bigint) => bigint)): bigint => x18(1n))) + " " + List_toString(x28, held);
+        } else if (w === "double") {
+          const xs = rt.range(n);
+          const ys = incr(xs);
+          const zs = incr(ys);
+          return List_toString(x28, xs) + " " + List_toString(x28, ys) + " " + List_toString(x28, zs);
+        } else if (w === "strShared") {
+          const s6 = "ab";
+          const a11 = pushS(s6, n);
+          const b8 = pushS(s6, n + 2n);
+          const c3 = pushS(a11, 1n);
+          return "ab " + a11 + " " + b8 + " " + c3;
+        } else if (w === "strReads") {
+          const x536 = pushBoth("y", n);
+          const fst4 = x536[0];
+          const snd4 = x536[1];
+          return pushLen("x", n) + " " + fst4 + " " + snd4;
+        } else {
+          const x546 = w === "strFold";
+          if (x546) {
+            const x554 = rt.range(n);
+            const s8 = x554.reduce((s7: string, i14: bigint): string => {
+              if (i14 === 3n === x546) {
+                return "";
+              } else {
+                return s7 + String(i14);
+              }
+            }, "<");
+            const t2 = x554.reduce((acc2: string, i4: bigint): string => acc2 + rt.charOfNat(65n + i4), "z");
+            const base5 = "q";
+            const u3 = x554.reduce((s9: string, _x556: bigint): string => s9 + base5, base5);
+            return s8 + "|" + t2 + "|" + u3 + "|" + base5;
+          } else if (w === "strClosure") {
+            const x569 = rt.range(n);
+            const fs2 = x569.reduce((s2: string, i3: bigint): string => s2 + String(i3), "");
+            const g = (k: bigint): string => fs2 + String(k);
+            const h = x569.reduce((s: string, i2: bigint): string => s + String(rt.strLength(s) + i2), "");
+            return g(1n) + " " + g(2n) + " " + fs2 + " " + h;
+          } else {
+            return "unknown";
+          }
+        }
       }
     }
   }

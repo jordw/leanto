@@ -184,4 +184,11 @@ typed a fold's literal initial value as `Nat` whatever the fold's type. -/
 #guard widths 0xFFFF_FF01 = (1, 0x2_FFFF_FD03)
 #guard foldU16 [200, 255, 1] = 15427
 
+/-- The size of an empty literal, whose element type Rust and Go cannot
+infer from the size alone. -/
+@[leanto] def emptySizes (xs : Array Nat) : Nat × Bool :=
+  ((#[] : Array Nat).size + ([] : List String).length + xs.size, ([] : List Nat).isEmpty)
+
+#guard emptySizes #[1, 2] = (2, true)
+
 end Fixtures.Regress

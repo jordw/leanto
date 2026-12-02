@@ -41,16 +41,15 @@ func DoubleAll(x []rt.Nat) []rt.Nat {
 	i := 0
 	for {
 		if i >= len(x) {
-			result := x[i:]
+			result := rt.RevOwn(x[i:])
 			for {
 				if depth.IsZero() {
-					return result
+					return rt.Reverse(result)
 				}
 				depth = depth.Sub(rt.NatOf(1))
 				head2 := rt.StackTop(headStack)
 				headStack = rt.StackPop(headStack)
-				r2 := result
-				result = rt.Cons(rt.NatOf(2).Mul(head2), r2)
+				result = rt.PushOwned(result, rt.NatOf(2).Mul(head2))
 			}
 		}
 		head := x[i]
@@ -146,16 +145,15 @@ func Evens(x []rt.Nat) []rt.Nat {
 	i := 0
 	for {
 		if i >= len(x) {
-			result := x[i:]
+			result := rt.RevOwn(x[i:])
 			for {
 				if depth.IsZero() {
-					return result
+					return rt.Reverse(result)
 				}
 				depth = depth.Sub(rt.NatOf(1))
 				head2 := rt.StackTop(headStack)
 				headStack = rt.StackPop(headStack)
-				r3 := result
-				result = rt.Cons(head2, r3)
+				result = rt.PushOwned(result, head2)
 			}
 		}
 		head := x[i]
@@ -182,10 +180,10 @@ func AddDigits(x []rt.Nat, x2 []rt.Nat, x3 rt.Nat) []rt.Nat {
 		if i >= len(x) {
 			if i2 >= len(x2) {
 				if x3.IsZero() {
-					result := x2[i2:]
+					result := rt.RevOwn(x2[i2:])
 					for {
 						if depth.IsZero() {
-							return result
+							return rt.Reverse(result)
 						}
 						depth = depth.Sub(rt.NatOf(1))
 						site := rt.StackTop(siteStack)
@@ -193,31 +191,28 @@ func AddDigits(x []rt.Nat, x2 []rt.Nat, x3 rt.Nat) []rt.Nat {
 						if site.IsZero() {
 							x72 := rt.StackTop(x7Stack)
 							x7Stack = rt.StackPop(x7Stack)
-							r4 := result
-							result = rt.Cons(x72.Mod(rt.NatOf(10)), r4)
+							result = rt.PushOwned(result, x72.Mod(rt.NatOf(10)))
 							continue
 						}
 						if site == rt.NatOf(1) {
 							x132 := rt.StackTop(x13Stack)
 							x13Stack = rt.StackPop(x13Stack)
-							r22 := result
-							result = rt.Cons(x132.Mod(rt.NatOf(10)), r22)
+							result = rt.PushOwned(result, x132.Mod(rt.NatOf(10)))
 							continue
 						}
 						if site == rt.NatOf(2) {
 							x202 := rt.StackTop(x20Stack)
 							x20Stack = rt.StackPop(x20Stack)
-							r32 := result
-							result = rt.Cons(x202.Mod(rt.NatOf(10)), r32)
+							result = rt.PushOwned(result, x202.Mod(rt.NatOf(10)))
 							continue
 						}
 						panic(rt.ErrUnreachable)
 					}
 				}
-				result2 := rt.Cons(x3, x2[i2:])
+				result2 := rt.RevOwn(rt.Cons(x3, x2[i2:]))
 				for {
 					if depth.IsZero() {
-						return result2
+						return rt.Reverse(result2)
 					}
 					depth = depth.Sub(rt.NatOf(1))
 					site2 := rt.StackTop(siteStack)
@@ -225,22 +220,19 @@ func AddDigits(x []rt.Nat, x2 []rt.Nat, x3 rt.Nat) []rt.Nat {
 					if site2.IsZero() {
 						x73 := rt.StackTop(x7Stack)
 						x7Stack = rt.StackPop(x7Stack)
-						r5 := result2
-						result2 = rt.Cons(x73.Mod(rt.NatOf(10)), r5)
+						result2 = rt.PushOwned(result2, x73.Mod(rt.NatOf(10)))
 						continue
 					}
 					if site2 == rt.NatOf(1) {
 						x133 := rt.StackTop(x13Stack)
 						x13Stack = rt.StackPop(x13Stack)
-						r23 := result2
-						result2 = rt.Cons(x133.Mod(rt.NatOf(10)), r23)
+						result2 = rt.PushOwned(result2, x133.Mod(rt.NatOf(10)))
 						continue
 					}
 					if site2 == rt.NatOf(2) {
 						x203 := rt.StackTop(x20Stack)
 						x20Stack = rt.StackPop(x20Stack)
-						r33 := result2
-						result2 = rt.Cons(x203.Mod(rt.NatOf(10)), r33)
+						result2 = rt.PushOwned(result2, x203.Mod(rt.NatOf(10)))
 						continue
 					}
 					panic(rt.ErrUnreachable)
@@ -304,30 +296,28 @@ func Insert(x rt.Nat, x2 []rt.Nat) []rt.Nat {
 	i := 0
 	for {
 		if i >= len(x2) {
-			result := rt.Cons(x, x2[i:])
+			result := rt.RevOwn(rt.Cons(x, x2[i:]))
 			for {
 				if depth.IsZero() {
-					return result
+					return rt.Reverse(result)
 				}
 				depth = depth.Sub(rt.NatOf(1))
 				head2 := rt.StackTop(headStack)
 				headStack = rt.StackPop(headStack)
-				r2 := result
-				result = rt.Cons(head2, r2)
+				result = rt.PushOwned(result, head2)
 			}
 		}
 		head := x2[i]
 		if x.Le(head) {
-			result2 := rt.Cons(x, x2[i:])
+			result2 := rt.RevOwn(rt.Cons(x, x2[i:]))
 			for {
 				if depth.IsZero() {
-					return result2
+					return rt.Reverse(result2)
 				}
 				depth = depth.Sub(rt.NatOf(1))
 				head3 := rt.StackTop(headStack)
 				headStack = rt.StackPop(headStack)
-				r3 := result2
-				result2 = rt.Cons(head3, r3)
+				result2 = rt.PushOwned(result2, head3)
 			}
 		}
 		headStack = rt.StackPush(headStack, head)

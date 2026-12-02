@@ -683,13 +683,13 @@ public final class Lean {
 
   /** Lean: `Leanto.Impl.stringReplaceP` (Leanto/Impl.lean:128) */
   public static String Leanto_Impl_stringReplaceP(String s, Function<Integer, Boolean> p, String r) {
-    return Rt.foldl(Rt.stringToList(s), "", (String acc, Integer c) -> {
+    return Rt.foldl(Rt.stringToList(s), new StringBuilder(""), (StringBuilder acc, Integer c) -> {
       if (p.apply(c)) {
-        return acc + r;
+        return acc.append(r);
       } else {
-        return acc + Character.toString(c);
+        return acc.appendCodePoint(c);
       }
-    });
+    }).toString();
   }
 
   /** Lean: `Leanto.Impl.dropCopies` (Leanto/Impl.lean:133) */

@@ -599,6 +599,7 @@ partial def tyTagOf : Ty → String
   | .fn _ _ => "Fn"
   | .named n as => (match n with | .str _ s => String.ofList (s.toList.filter Char.isAlphanum) | _ => "T") ++ String.join (as.map tyTagOf)
   | .var v => v.capitalize
+  | .strBuf => "StrBuf"
 
 /-- `t` with type parameters replaced. -/
 partial def tySubstVars (sub : List (String × Ty)) : Ty → Ty

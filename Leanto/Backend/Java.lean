@@ -211,6 +211,7 @@ partial def jty (t : Ty) (boxed : Bool := false) : PM String := do
   -- a code point: Java's `char` is a UTF-16 unit and cannot hold astral ones
   | .char => return if boxed then "Integer" else "int"
   | .string => jdk "String" "java.lang.String"
+  | .strBuf => jdk "StringBuilder" "java.lang.StringBuilder"
   | .unit => jdk "Unit" "leanto.rt.Unit"
   | .list t | .array t => return s!"{← listT}<{← jty t true}>"
   | .option t => return s!"{← optionalT}<{← jty t true}>"
@@ -617,6 +618,14 @@ partial def prim (op : String) (as : List IR.Expr) (ty : Option Ty) : PM (String
   | "array_push_owned", [a, x] => call "pushOwned" [a, x] [ty.getD .unit, elemTy.getD .nat]
   | "list_append_owned", [a, b] => call "appendOwned" [a, b] [ty.getD .unit, ty.getD .unit]
   | "array_set_owned", [xs, i, v] => call "setOwned" [xs, i, v] [.unit, .nat, elemTy.getD .nat]
+  -- a list built by `::` in reverse, a string built in place (Leanto/InPlace.lean)
+  | "list_rev_own", [xs] => call "revOwn" [xs] [ty.getD .unit]
+  | "list_unrev", [xs] => call "unrev" [xs] [ty.getD .unit]
+  | "array_freeze", [xs] => exprP xs ty
+  | "strbuf_of", [s] => return (s!"new StringBuilder({← expr s 1 (some .string)})", 19)
+  | "strbuf_push", [b, c] => method b "appendCodePoint" [c] [.strBuf, .char]
+  | "strbuf_append", [b, t] => method b "append" [t] [.strBuf, .string]
+  | "strbuf_str", [b] => method b "toString" [] [.strBuf]
   | "list_sum", [xs] => call "sum" [xs]
   | "list_contains", [xs, x] => method xs "contains" [x]
   | "list_elem", [x, xs] => method xs "contains" [x]
@@ -999,7 +1008,7 @@ partial def codecOf (vars : List (String × String)) : Ty → PM String
   | .bool => return s!"{← codecsRef}.BOOL"
   | .string => return s!"{← codecsRef}.STRING"
   | .char => return s!"{← codecsRef}.CHAR"
-  | .unit | .fn .. | .index => return s!"{← codecsRef}.UNIT"
+  | .unit | .fn .. | .index | .strBuf => return s!"{← codecsRef}.UNIT"
   | .list t | .array t => return s!"{← codecsRef}.list({← codecOf vars t})"
   | .option t => return s!"{← codecsRef}.option({← codecOf vars t})"
   | .except e a => return s!"{← codecsRef}.except({← codecOf vars e}, {← codecOf vars a})"

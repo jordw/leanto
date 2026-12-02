@@ -74,7 +74,9 @@ def main : IO Unit := do
     fun w => ["", "-", "3", "3,-", "-,3", "1,-,2", "-,-", "4,5,6"].map (s!"generic.{w}", ·)
   -- old maps and arrays read after an update (`Fixtures.Aliasing`)
   let aliases := ["after", "branches", "inList", "closure", "snapshots", "field", "nested", "set", "union",
-    "foldInit", "foldOther", "foldReads", "loopParam", "loopSet", "listAppend"].flatMap fun w =>
+    "foldInit", "foldOther", "foldReads", "loopParam", "loopSet", "listAppend", "consShared",
+    "consFold", "consReads", "consBoth", "consClosure", "double", "strShared", "strReads", "strFold",
+    "strClosure"].flatMap fun w =>
       [0, 1, 5].map fun k => (s!"alias.{w}", toString k)
   let cases := (deep ++ parse ++ affixes ++ jps ++ enums ++ n53s ++ i53s ++ leases ++ fins ++ trees ++ nested ++ strs ++ arrays ++ generic ++ aliases).map fun (w, a) =>
     Json.mkObj [("which", .str w), ("arg", .str a), ("result", .str (run w a))]

@@ -625,6 +625,36 @@ func Push[T any](xs []T, x T) []T { return append(slices.Clip(xs), x) }
 // private copy, and the others change it and return it.
 func Own[T any](xs []T) []T { return slices.Clone(xs) }
 
+// RevOwn is a slice of its own holding xs in reverse: a list built by `::`
+// (Leanto/InPlace.lean), where `x :: xs` is then PushOwned.
+func RevOwn[T any](xs []T) []T {
+	out := slices.Clone(xs)
+	slices.Reverse(out)
+	return out
+}
+
+// StrBuf is a string built in place by one function (Leanto/InPlace.lean).
+type StrBuf = *strings.Builder
+
+// StrBufOf is a builder holding s.
+func StrBufOf(s string) StrBuf {
+	b := &strings.Builder{}
+	b.WriteString(s)
+	return b
+}
+
+// StrBufPush is String.push on a builder.
+func StrBufPush(b StrBuf, c rune) StrBuf {
+	b.WriteRune(c)
+	return b
+}
+
+// StrBufAppend is s ++ t on a builder.
+func StrBufAppend(b StrBuf, t string) StrBuf {
+	b.WriteString(t)
+	return b
+}
+
 // PushOwned is Array.push on a slice nothing else holds.
 func PushOwned[T any](xs []T, x T) []T { return append(xs, x) }
 

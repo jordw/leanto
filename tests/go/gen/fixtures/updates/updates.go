@@ -96,3 +96,81 @@ func InsertAll(n rt.Nat) rt.Nat {
 	})
 	return m2.Size().Add(s2.Size())
 }
+
+// consLoop is Lean's `Fixtures.Updates.consLoop` (Fixtures/Updates.lean:63).
+func consLoop(acc []rt.Nat, x rt.Nat) []rt.Nat {
+	acc = rt.RevOwn(acc)
+	for {
+		if x.IsZero() {
+			return rt.Reverse(acc)
+		}
+		n := x.Sub(rt.NatOf(1))
+		acc, x = rt.PushOwned(acc, n), n
+	}
+}
+
+// ConsAll is Lean's `Fixtures.Updates.consAll` (Fixtures/Updates.lean:68).
+func ConsAll(n rt.Nat) rt.Nat {
+	return rt.Len(rt.Reverse(consLoop(nil, n)))
+}
+
+// ConsFold is Lean's `Fixtures.Updates.consFold` (Fixtures/Updates.lean:71).
+func ConsFold(n rt.Nat) rt.Nat {
+	return rt.Len(rt.Foldl(rt.Range(n), rt.Own([]rt.Nat{}), func(acc []rt.Nat, i rt.Nat) []rt.Nat {
+		return rt.PushOwned(acc, i)
+	}))
+}
+
+// double is Lean's `Fixtures.Updates.double` (Fixtures/Updates.lean:75).
+func double(x []rt.Nat) []rt.Nat {
+	headStack := []rt.Nat{}
+	depth := rt.NatOf(0)
+	i := 0
+	for {
+		if i >= len(x) {
+			result := rt.RevOwn(x[i:])
+			for {
+				if depth.IsZero() {
+					return rt.Reverse(result)
+				}
+				depth = depth.Sub(rt.NatOf(1))
+				head2 := rt.StackTop(headStack)
+				headStack = rt.StackPop(headStack)
+				result = rt.PushOwned(result, rt.NatOf(2).Mul(head2))
+			}
+		}
+		head := x[i]
+		headStack = rt.StackPush(headStack, head)
+		depth = depth.Add(rt.NatOf(1))
+		i = i + 1
+	}
+}
+
+// DoubleAll is Lean's `Fixtures.Updates.doubleAll` (Fixtures/Updates.lean:81).
+func DoubleAll(n rt.Nat) rt.Nat {
+	return rt.Len(double(rt.Range(n)))
+}
+
+// pushLoop is Lean's `Fixtures.Updates.pushLoop` (Fixtures/Updates.lean:84).
+func pushLoop(s string, x rt.Nat) string {
+	sBuf := rt.StrBufOf(s)
+	for {
+		if x.IsZero() {
+			return sBuf.String()
+		}
+		n := x.Sub(rt.NatOf(1))
+		sBuf, x = rt.StrBufPush(sBuf, rt.CharOfNat(rt.NatOf(97).Add(n.Mod(rt.NatOf(26))))), n
+	}
+}
+
+// PushAll is Lean's `Fixtures.Updates.pushAll` (Fixtures/Updates.lean:89).
+func PushAll(n rt.Nat) rt.Nat {
+	return rt.StrLength(pushLoop("", n))
+}
+
+// AppendStrs is Lean's `Fixtures.Updates.appendStrs` (Fixtures/Updates.lean:92).
+func AppendStrs(n rt.Nat) rt.Nat {
+	return rt.StrLength(rt.Foldl(rt.Range(n), rt.StrBufOf(""), func(s rt.StrBuf, i rt.Nat) rt.StrBuf {
+		return rt.StrBufAppend(s, i.Mod(rt.NatOf(10)).String())
+	}).String())
+}

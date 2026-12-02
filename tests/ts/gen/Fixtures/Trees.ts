@@ -225,15 +225,14 @@ export function Value_renderPairs(x: ReadonlyArray<readonly [string, Value]>): r
       let result: readonly string[] = [];
       while (true) {
         if (depth === 0n) {
-          return result;
+          return [...result].reverse();
         } else {
           depth = rt.natSub(depth, 1n);
           const fst2 = rt.stackTop(fstStack);
           fstStack = rt.stackPop(fstStack);
           const snd2 = rt.stackTop(sndStack);
           sndStack = rt.stackPop(sndStack);
-          const r2 = result;
-          result = ["\"" + fst2 + "\":" + Value_render(snd2), ...r2];
+          result = rt.pushOwned(result, "\"" + fst2 + "\":" + Value_render(snd2));
           continue;
         }
       }

@@ -163,15 +163,16 @@ public final class Semver {
 
   /** Lean: `List.filterTR.loop._at_.Examples.Semver.parseSet.spec_0` (Examples/Semver.lean:166) */
   private static List<String> parseSet_filterTRLoop(List<String> a, List<String> a2) {
+    a2 = Rt.revOwn(a2);
     int i = 0;
     while (true) {
       if (i >= a.size()) {
-        return a2.reversed();
+        return a2;
       } else {
         String head = a.get(i);
         if (!head.equals("")) {
           i = i + 1;
-          a2 = Rt.cons(head, a2);
+          a2 = Rt.pushOwned(a2, head);
           continue;
         } else {
           i = i + 1;
@@ -183,10 +184,11 @@ public final class Semver {
 
   /** Lean: `List.mapM.loop._at_.Examples.Semver.parseSet.spec_1` (Examples/Semver.lean:166) */
   private static Optional<List<List<Comparator>>> parseSet_mapMLoop(List<String> x, List<List<Comparator>> x2) {
+    x2 = Rt.revOwn(x2);
     int i = 0;
     while (true) {
       if (i >= x.size()) {
-        return Optional.of(x2.reversed());
+        return Optional.of(x2);
       } else {
         String head = x.get(i);
         Optional<List<Comparator>> x5 = parseComparator(head);
@@ -195,7 +197,7 @@ public final class Semver {
         } else {
           List<Comparator> val = x5.get();
           i = i + 1;
-          x2 = Rt.cons(val, x2);
+          x2 = Rt.pushOwned(x2, val);
           continue;
         }
       }
@@ -219,10 +221,11 @@ public final class Semver {
 
   /** Lean: `List.mapM.loop._at_.Examples.Semver.Range.parse.spec_0` (Examples/Semver.lean:172) */
   private static Optional<List<List<Comparator>>> Range_parse_mapMLoop(List<String> x, List<List<Comparator>> x2) {
+    x2 = Rt.revOwn(x2);
     int i = 0;
     while (true) {
       if (i >= x.size()) {
-        return Optional.of(x2.reversed());
+        return Optional.of(x2);
       } else {
         String head = x.get(i);
         Optional<List<Comparator>> x5 = parseSet(head);
@@ -231,7 +234,7 @@ public final class Semver {
         } else {
           List<Comparator> val = x5.get();
           i = i + 1;
-          x2 = Rt.cons(val, x2);
+          x2 = Rt.pushOwned(x2, val);
           continue;
         }
       }
@@ -240,10 +243,11 @@ public final class Semver {
 
   /** Lean: `List.mapM.loop._at_.Examples.Semver.Version.parse.spec_0` (Examples/Semver.lean:68) */
   private static Optional<List<Ident>> Version_parse_mapMLoop(List<String> x, List<Ident> x2) {
+    x2 = Rt.revOwn(x2);
     int i = 0;
     while (true) {
       if (i >= x.size()) {
-        return Optional.of(x2.reversed());
+        return Optional.of(x2);
       } else {
         String head = x.get(i);
         Optional<Ident> x5 = parseIdent(head);
@@ -252,7 +256,7 @@ public final class Semver {
         } else {
           Ident val = x5.get();
           i = i + 1;
-          x2 = Rt.cons(val, x2);
+          x2 = Rt.pushOwned(x2, val);
           continue;
         }
       }
@@ -261,10 +265,11 @@ public final class Semver {
 
   /** Lean: `List.mapM.loop._at_.Examples.Semver.Version.parse.spec_1` (Examples/Semver.lean:68) */
   private static Optional<List<String>> Version_parse_mapMLoop2(List<String> x, List<String> x2) {
+    x2 = Rt.revOwn(x2);
     int i = 0;
     while (true) {
       if (i >= x.size()) {
-        return Optional.of(x2.reversed());
+        return Optional.of(x2);
       } else {
         String head = x.get(i);
         Optional<String> x5 = parseBuild(head);
@@ -273,7 +278,7 @@ public final class Semver {
         } else {
           String val = x5.get();
           i = i + 1;
-          x2 = Rt.cons(val, x2);
+          x2 = Rt.pushOwned(x2, val);
           continue;
         }
       }

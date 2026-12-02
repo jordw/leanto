@@ -634,11 +634,11 @@ module Lean
 
   # Lean: `Leanto.Impl.stringReplaceP` (Leanto/Impl.lean:128)
   def leanto_impl_string_replace_p(s, p, r)
-    s.chars.reduce("", &->(acc, c) {
+    s.chars.reduce(String.new(""), &->(acc, c) {
       if p.(c)
-        acc + r
+        (acc << r)
       else
-        acc + c
+        (acc << c)
       end
     })
   end

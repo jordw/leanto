@@ -404,6 +404,24 @@ them, and conformance vectors must include cases that exercise them: they are
   it in place (`array_push_owned`, …). Anything else, including an array
   updated through a structure field across calls, still copies. Not for
   Python, whose lists are tuples, or Rust.
+- **Lists built by `::`.** `x :: xs` puts `x` in front, which copies a host
+  array. A list variable (or `foldl` accumulator) that is only consed onto,
+  and otherwise read only for its length or emptiness, holds a private array
+  of its elements in reverse (`list_rev_own`, once), so `x :: v` is a push
+  (`array_push_owned`). Where a `return` reads it, `list_unrev` gives the
+  list (a reversed copy), and `v.reverse` there is the array itself
+  (`array_freeze`). Loops `Unrecurse` makes of a recursion that conses onto
+  its own result (`(f x) :: go xs`) are covered: the unwinding loop conses
+  onto `result`. In Python too, whose builder is a list the generated code
+  types as the tuple it stands for, and which `unrev`/`freeze` turn into a
+  tuple before anything else sees it.
+- **Strings built in place.** A string variable (or `foldl` accumulator)
+  that is only appended to (`push`, `++`) and read only in a `return`
+  becomes a builder of type `Ty.strBuf`: Java's `StringBuilder`, Go's
+  `*strings.Builder`, a mutable Ruby `String`, a Python list of pieces
+  (`strbuf_of`, `strbuf_push`, `strbuf_append`, `strbuf_str`). A parameter
+  gets a builder of its own. Not for TypeScript, whose engines concatenate
+  strings in constant time (ropes), or Rust, which appends in place already.
 - **Nested `Option`** must not collapse: `some none ≠ none`. TypeScript,
   Ruby and Python box the value of an `Option` whose argument is an
   `Option` or `Unit` (§3.3); Lower marks the primitives that build or take

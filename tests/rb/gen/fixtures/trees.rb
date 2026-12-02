@@ -225,18 +225,17 @@ module Fixtures
       i = 0
       while true
         if i >= x.length
-          result = []
+          result = [].dup
           while true
             if depth == 0
-              return result
+              return result.reverse
             else
               depth = Leanto::Rt.nat_sub(depth, 1)
               fst2 = Leanto::Rt.stack_top(fst_stack)
               fst_stack = Leanto::Rt.stack_pop(fst_stack)
               snd2 = Leanto::Rt.stack_top(snd_stack)
               snd_stack = Leanto::Rt.stack_pop(snd_stack)
-              r2 = result
-              result = ["\"" + fst2 + "\":" + value_render(snd2), *r2]
+              result = Leanto::Rt.push_owned(result, "\"" + fst2 + "\":" + value_render(snd2))
               next
             end
           end

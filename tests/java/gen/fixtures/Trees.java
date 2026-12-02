@@ -596,18 +596,17 @@ public final class Trees {
     int i = 0;
     while (true) {
       if (i >= x.size()) {
-        List<String> result = List.of();
+        List<String> result = Rt.own(List.of());
         while (true) {
           if (depth.equals(BigInteger.ZERO)) {
-            return result;
+            return Rt.unrev(result);
           } else {
             depth = Rt.natSub(depth, BigInteger.ONE);
             String fst2 = Rt.stackTop(fstStack);
             fstStack = Rt.stackPop(fstStack);
             Value snd2 = Rt.stackTop(sndStack);
             sndStack = Rt.stackPop(sndStack);
-            List<String> r2 = result;
-            result = Rt.cons("\"" + fst2 + "\":" + Value_render(snd2), r2);
+            result = Rt.pushOwned(result, "\"" + fst2 + "\":" + Value_render(snd2));
             continue;
           }
         }

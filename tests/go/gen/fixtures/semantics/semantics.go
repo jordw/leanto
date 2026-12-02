@@ -141,37 +141,40 @@ func selfRefsForInLoop(as2 []rt.Nat, as_ []rt.Nat, b []func(rt.Nat) rt.Nat) []fu
 
 // captureLoopMapTRLoop is Lean's `List.mapTR.loop._at_.Fixtures.Semantics.captureLoop.spec_0` (Fixtures/Semantics.lean:286).
 func captureLoopMapTRLoop(y rt.Nat, a rt.Nat, a2 []rt.Nat, a3 []rt.Nat) []rt.Nat {
+	a3 = rt.RevOwn(a3)
 	i := 0
 	for {
 		if i >= len(a2) {
-			return rt.Reverse(a3)
+			return a3
 		}
 		head := a2[i]
-		i, a3 = i+1, rt.Cons(head.Mul(y).Add(a), a3)
+		i, a3 = i+1, rt.PushOwned(a3, head.Mul(y).Add(a))
 	}
 }
 
 // closuresMapTRLoop is Lean's `List.mapTR.loop._at_.Fixtures.Semantics.closures.spec_1` (Fixtures/Semantics.lean:293).
 func closuresMapTRLoop(a []func(rt.Nat) rt.Nat, a2 []rt.Nat) []rt.Nat {
+	a2 = rt.RevOwn(a2)
 	i := 0
 	for {
 		if i >= len(a) {
-			return rt.Reverse(a2)
+			return a2
 		}
 		head := a[i]
-		i, a2 = i+1, rt.Cons(head(rt.NatOf(1)), a2)
+		i, a2 = i+1, rt.PushOwned(a2, head(rt.NatOf(1)))
 	}
 }
 
 // selfRefsMapTRLoop is Lean's `List.mapTR.loop._at_.Fixtures.Semantics.selfRefs.spec_0` (Fixtures/Semantics.lean:302).
 func selfRefsMapTRLoop(a []func(rt.Nat) rt.Nat, a2 []rt.Nat) []rt.Nat {
+	a2 = rt.RevOwn(a2)
 	i := 0
 	for {
 		if i >= len(a) {
-			return rt.Reverse(a2)
+			return a2
 		}
 		head := a[i]
-		i, a2 = i+1, rt.Cons(head(rt.NatOf(0)), a2)
+		i, a2 = i+1, rt.PushOwned(a2, head(rt.NatOf(0)))
 	}
 }
 
@@ -667,33 +670,35 @@ func SelfRefs(xs []rt.Nat) []rt.Nat {
 
 // AddersOf is Lean's `Fixtures.Semantics.addersOf` (Fixtures/Semantics.lean:309).
 func AddersOf(x []rt.Nat, x2 []func(rt.Nat) rt.Nat) []func(rt.Nat) rt.Nat {
+	x2 = rt.RevOwn(x2)
 	i := 0
 	for {
 		if i >= len(x) {
-			return x2
+			return rt.Reverse(x2)
 		}
 		head := x[i]
-		i, x2 = i+1, rt.Cons(func(y rt.Nat) rt.Nat {
+		i, x2 = i+1, rt.PushOwned(x2, func(y rt.Nat) rt.Nat {
 			return y.Add(head)
-		}, x2)
+		})
 	}
 }
 
 // PickersOf is Lean's `Fixtures.Semantics.pickersOf` (Fixtures/Semantics.lean:315).
 func PickersOf(x []rt.Nat, x2 []func(rt.Nat) rt.Nat) []func(rt.Nat) rt.Nat {
+	x2 = rt.RevOwn(x2)
 	i := 0
 	for {
 		if i >= len(x) {
-			return x2
+			return rt.Reverse(x2)
 		}
 		head := x[i]
 		k := head.Mul(rt.NatOf(2))
-		i, x2 = i+1, rt.Cons(func(y rt.Nat) rt.Nat {
+		i, x2 = i+1, rt.PushOwned(x2, func(y rt.Nat) rt.Nat {
 			if y.Lt(head) {
 				return k
 			}
 			return y.Add(k)
-		}, x2)
+		})
 	}
 }
 

@@ -46,16 +46,15 @@ module Fixtures
       i = 0
       while true
         if i >= x.length
-          result = x.drop(i)
+          result = x.drop(i).reverse
           while true
             if depth == 0
-              return result
+              return result.reverse
             else
               depth = Leanto::Rt.nat_sub(depth, 1)
               head2 = Leanto::Rt.stack_top(head_stack)
               head_stack = Leanto::Rt.stack_pop(head_stack)
-              r2 = result
-              result = [2 * head2, *r2]
+              result = Leanto::Rt.push_owned(result, 2 * head2)
               next
             end
           end
@@ -164,16 +163,15 @@ module Fixtures
       i = 0
       while true
         if i >= x.length
-          result = x.drop(i)
+          result = x.drop(i).reverse
           while true
             if depth == 0
-              return result
+              return result.reverse
             else
               depth = Leanto::Rt.nat_sub(depth, 1)
               head2 = Leanto::Rt.stack_top(head_stack)
               head_stack = Leanto::Rt.stack_pop(head_stack)
-              r3 = result
-              result = [head2, *r3]
+              result = Leanto::Rt.push_owned(result, head2)
               next
             end
           end
@@ -205,10 +203,10 @@ module Fixtures
         if i >= x.length
           if i2 >= x2.length
             if x3 == 0
-              result = x2.drop(i2)
+              result = x2.drop(i2).reverse
               while true
                 if depth == 0
-                  return result
+                  return result.reverse
                 else
                   depth = Leanto::Rt.nat_sub(depth, 1)
                   site = Leanto::Rt.stack_top(site_stack)
@@ -216,20 +214,17 @@ module Fixtures
                   if site == 0
                     x72 = Leanto::Rt.stack_top(x7_stack)
                     x7_stack = Leanto::Rt.stack_pop(x7_stack)
-                    r4 = result
-                    result = [Leanto::Rt.nat_mod(x72, 10), *r4]
+                    result = Leanto::Rt.push_owned(result, Leanto::Rt.nat_mod(x72, 10))
                     next
                   elsif site == 1
                     x132 = Leanto::Rt.stack_top(x13_stack)
                     x13_stack = Leanto::Rt.stack_pop(x13_stack)
-                    r22 = result
-                    result = [Leanto::Rt.nat_mod(x132, 10), *r22]
+                    result = Leanto::Rt.push_owned(result, Leanto::Rt.nat_mod(x132, 10))
                     next
                   elsif site == 2
                     x202 = Leanto::Rt.stack_top(x20_stack)
                     x20_stack = Leanto::Rt.stack_pop(x20_stack)
-                    r32 = result
-                    result = [Leanto::Rt.nat_mod(x202, 10), *r32]
+                    result = Leanto::Rt.push_owned(result, Leanto::Rt.nat_mod(x202, 10))
                     next
                   else
                     Leanto::Rt.unreachable
@@ -237,10 +232,10 @@ module Fixtures
                 end
               end
             else
-              result2 = [x3, *x2.drop(i2)]
+              result2 = [x3, *x2.drop(i2)].reverse
               while true
                 if depth == 0
-                  return result2
+                  return result2.reverse
                 else
                   depth = Leanto::Rt.nat_sub(depth, 1)
                   site2 = Leanto::Rt.stack_top(site_stack)
@@ -248,20 +243,17 @@ module Fixtures
                   if site2 == 0
                     x73 = Leanto::Rt.stack_top(x7_stack)
                     x7_stack = Leanto::Rt.stack_pop(x7_stack)
-                    r5 = result2
-                    result2 = [Leanto::Rt.nat_mod(x73, 10), *r5]
+                    result2 = Leanto::Rt.push_owned(result2, Leanto::Rt.nat_mod(x73, 10))
                     next
                   elsif site2 == 1
                     x133 = Leanto::Rt.stack_top(x13_stack)
                     x13_stack = Leanto::Rt.stack_pop(x13_stack)
-                    r23 = result2
-                    result2 = [Leanto::Rt.nat_mod(x133, 10), *r23]
+                    result2 = Leanto::Rt.push_owned(result2, Leanto::Rt.nat_mod(x133, 10))
                     next
                   elsif site2 == 2
                     x203 = Leanto::Rt.stack_top(x20_stack)
                     x20_stack = Leanto::Rt.stack_pop(x20_stack)
-                    r33 = result2
-                    result2 = [Leanto::Rt.nat_mod(x203, 10), *r33]
+                    result2 = Leanto::Rt.push_owned(result2, Leanto::Rt.nat_mod(x203, 10))
                     next
                   else
                     Leanto::Rt.unreachable
@@ -336,32 +328,30 @@ module Fixtures
       i = 0
       while true
         if i >= x2.length
-          result = [x, *x2.drop(i)]
+          result = [x, *x2.drop(i)].reverse
           while true
             if depth == 0
-              return result
+              return result.reverse
             else
               depth = Leanto::Rt.nat_sub(depth, 1)
               head2 = Leanto::Rt.stack_top(head_stack)
               head_stack = Leanto::Rt.stack_pop(head_stack)
-              r2 = result
-              result = [head2, *r2]
+              result = Leanto::Rt.push_owned(result, head2)
               next
             end
           end
         else
           head = x2[i]
           if x <= head
-            result2 = [x, *x2.drop(i)]
+            result2 = [x, *x2.drop(i)].reverse
             while true
               if depth == 0
-                return result2
+                return result2.reverse
               else
                 depth = Leanto::Rt.nat_sub(depth, 1)
                 head3 = Leanto::Rt.stack_top(head_stack)
                 head_stack = Leanto::Rt.stack_pop(head_stack)
-                r3 = result2
-                result2 = [head3, *r3]
+                result2 = Leanto::Rt.push_owned(result2, head3)
                 next
               end
             end

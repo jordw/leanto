@@ -146,14 +146,15 @@ func ComparatorCodec() rt.Codec[Comparator] {
 
 // parseSetFilterTRLoop is Lean's `List.filterTR.loop._at_.Examples.Semver.parseSet.spec_0` (Examples/Semver.lean:166).
 func parseSetFilterTRLoop(a []string, a2 []string) []string {
+	a2 = rt.RevOwn(a2)
 	i := 0
 	for {
 		if i >= len(a) {
-			return rt.Reverse(a2)
+			return a2
 		}
 		head := a[i]
 		if head != "" {
-			i, a2 = i+1, rt.Cons(head, a2)
+			i, a2 = i+1, rt.PushOwned(a2, head)
 			continue
 		}
 		i = i + 1
@@ -162,10 +163,11 @@ func parseSetFilterTRLoop(a []string, a2 []string) []string {
 
 // parseSetMapMLoop is Lean's `List.mapM.loop._at_.Examples.Semver.parseSet.spec_1` (Examples/Semver.lean:166).
 func parseSetMapMLoop(x []string, x2 [][]Comparator) rt.Option[[][]Comparator] {
+	x2 = rt.RevOwn(x2)
 	i := 0
 	for {
 		if i >= len(x) {
-			return rt.Some(rt.Reverse(x2))
+			return rt.Some(x2)
 		}
 		head := x[i]
 		x5 := parseComparator(head)
@@ -173,7 +175,7 @@ func parseSetMapMLoop(x []string, x2 [][]Comparator) rt.Option[[][]Comparator] {
 			return rt.None[[][]Comparator]()
 		}
 		val := x5.Value()
-		i, x2 = i+1, rt.Cons(val, x2)
+		i, x2 = i+1, rt.PushOwned(x2, val)
 		continue
 	}
 }
@@ -192,10 +194,11 @@ func parseSetFlatMapTRGo(a [][]Comparator, a2 []Comparator) []Comparator {
 
 // rangeParseMapMLoop is Lean's `List.mapM.loop._at_.Examples.Semver.Range.parse.spec_0` (Examples/Semver.lean:172).
 func rangeParseMapMLoop(x []string, x2 [][]Comparator) rt.Option[[][]Comparator] {
+	x2 = rt.RevOwn(x2)
 	i := 0
 	for {
 		if i >= len(x) {
-			return rt.Some(rt.Reverse(x2))
+			return rt.Some(x2)
 		}
 		head := x[i]
 		x5 := parseSet(head)
@@ -203,17 +206,18 @@ func rangeParseMapMLoop(x []string, x2 [][]Comparator) rt.Option[[][]Comparator]
 			return rt.None[[][]Comparator]()
 		}
 		val := x5.Value()
-		i, x2 = i+1, rt.Cons(val, x2)
+		i, x2 = i+1, rt.PushOwned(x2, val)
 		continue
 	}
 }
 
 // versionParseMapMLoop is Lean's `List.mapM.loop._at_.Examples.Semver.Version.parse.spec_0` (Examples/Semver.lean:68).
 func versionParseMapMLoop(x []string, x2 []Ident) rt.Option[[]Ident] {
+	x2 = rt.RevOwn(x2)
 	i := 0
 	for {
 		if i >= len(x) {
-			return rt.Some(rt.Reverse(x2))
+			return rt.Some(x2)
 		}
 		head := x[i]
 		x5 := parseIdent(head)
@@ -221,17 +225,18 @@ func versionParseMapMLoop(x []string, x2 []Ident) rt.Option[[]Ident] {
 			return rt.None[[]Ident]()
 		}
 		val := x5.Value()
-		i, x2 = i+1, rt.Cons(val, x2)
+		i, x2 = i+1, rt.PushOwned(x2, val)
 		continue
 	}
 }
 
 // versionParseMapMLoop2 is Lean's `List.mapM.loop._at_.Examples.Semver.Version.parse.spec_1` (Examples/Semver.lean:68).
 func versionParseMapMLoop2(x []string, x2 []string) rt.Option[[]string] {
+	x2 = rt.RevOwn(x2)
 	i := 0
 	for {
 		if i >= len(x) {
-			return rt.Some(rt.Reverse(x2))
+			return rt.Some(x2)
 		}
 		head := x[i]
 		x5 := parseBuild(head)
@@ -239,7 +244,7 @@ func versionParseMapMLoop2(x []string, x2 []string) rt.Option[[]string] {
 			return rt.None[[]string]()
 		}
 		val := x5.Value()
-		i, x2 = i+1, rt.Cons(val, x2)
+		i, x2 = i+1, rt.PushOwned(x2, val)
 		continue
 	}
 }

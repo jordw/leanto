@@ -47,16 +47,15 @@ public final class Deep {
     int i = 0;
     while (true) {
       if (i >= x.size()) {
-        List<BigInteger> result = x.subList(i, x.size());
+        List<BigInteger> result = Rt.revOwn(x.subList(i, x.size()));
         while (true) {
           if (depth.equals(BigInteger.ZERO)) {
-            return result;
+            return Rt.unrev(result);
           } else {
             depth = Rt.natSub(depth, BigInteger.ONE);
             BigInteger head2 = Rt.stackTop(headStack);
             headStack = Rt.stackPop(headStack);
-            List<BigInteger> r2 = result;
-            result = Rt.cons(BigInteger.TWO.multiply(head2), r2);
+            result = Rt.pushOwned(result, BigInteger.TWO.multiply(head2));
             continue;
           }
         }
@@ -167,16 +166,15 @@ public final class Deep {
     int i = 0;
     while (true) {
       if (i >= x.size()) {
-        List<BigInteger> result = x.subList(i, x.size());
+        List<BigInteger> result = Rt.revOwn(x.subList(i, x.size()));
         while (true) {
           if (depth.equals(BigInteger.ZERO)) {
-            return result;
+            return Rt.unrev(result);
           } else {
             depth = Rt.natSub(depth, BigInteger.ONE);
             BigInteger head2 = Rt.stackTop(headStack);
             headStack = Rt.stackPop(headStack);
-            List<BigInteger> r3 = result;
-            result = Rt.cons(head2, r3);
+            result = Rt.pushOwned(result, head2);
             continue;
           }
         }
@@ -208,10 +206,10 @@ public final class Deep {
       if (i >= x.size()) {
         if (i2 >= x2.size()) {
           if (x3.equals(BigInteger.ZERO)) {
-            List<BigInteger> result = x2.subList(i2, x2.size());
+            List<BigInteger> result = Rt.revOwn(x2.subList(i2, x2.size()));
             while (true) {
               if (depth.equals(BigInteger.ZERO)) {
-                return result;
+                return Rt.unrev(result);
               } else {
                 depth = Rt.natSub(depth, BigInteger.ONE);
                 BigInteger site = Rt.stackTop(siteStack);
@@ -219,20 +217,17 @@ public final class Deep {
                 if (site.equals(BigInteger.ZERO)) {
                   BigInteger x72 = Rt.stackTop(x7Stack);
                   x7Stack = Rt.stackPop(x7Stack);
-                  List<BigInteger> r4 = result;
-                  result = Rt.cons(Rt.natMod(x72, BigInteger.TEN), r4);
+                  result = Rt.pushOwned(result, Rt.natMod(x72, BigInteger.TEN));
                   continue;
                 } else if (site.equals(BigInteger.ONE)) {
                   BigInteger x132 = Rt.stackTop(x13Stack);
                   x13Stack = Rt.stackPop(x13Stack);
-                  List<BigInteger> r22 = result;
-                  result = Rt.cons(Rt.natMod(x132, BigInteger.TEN), r22);
+                  result = Rt.pushOwned(result, Rt.natMod(x132, BigInteger.TEN));
                   continue;
                 } else if (site.equals(BigInteger.TWO)) {
                   BigInteger x202 = Rt.stackTop(x20Stack);
                   x20Stack = Rt.stackPop(x20Stack);
-                  List<BigInteger> r32 = result;
-                  result = Rt.cons(Rt.natMod(x202, BigInteger.TEN), r32);
+                  result = Rt.pushOwned(result, Rt.natMod(x202, BigInteger.TEN));
                   continue;
                 } else {
                   throw Rt.unreachable();
@@ -240,10 +235,10 @@ public final class Deep {
               }
             }
           } else {
-            List<BigInteger> result2 = Rt.cons(x3, x2.subList(i2, x2.size()));
+            List<BigInteger> result2 = Rt.revOwn(Rt.cons(x3, x2.subList(i2, x2.size())));
             while (true) {
               if (depth.equals(BigInteger.ZERO)) {
-                return result2;
+                return Rt.unrev(result2);
               } else {
                 depth = Rt.natSub(depth, BigInteger.ONE);
                 BigInteger site2 = Rt.stackTop(siteStack);
@@ -251,20 +246,17 @@ public final class Deep {
                 if (site2.equals(BigInteger.ZERO)) {
                   BigInteger x73 = Rt.stackTop(x7Stack);
                   x7Stack = Rt.stackPop(x7Stack);
-                  List<BigInteger> r5 = result2;
-                  result2 = Rt.cons(Rt.natMod(x73, BigInteger.TEN), r5);
+                  result2 = Rt.pushOwned(result2, Rt.natMod(x73, BigInteger.TEN));
                   continue;
                 } else if (site2.equals(BigInteger.ONE)) {
                   BigInteger x133 = Rt.stackTop(x13Stack);
                   x13Stack = Rt.stackPop(x13Stack);
-                  List<BigInteger> r23 = result2;
-                  result2 = Rt.cons(Rt.natMod(x133, BigInteger.TEN), r23);
+                  result2 = Rt.pushOwned(result2, Rt.natMod(x133, BigInteger.TEN));
                   continue;
                 } else if (site2.equals(BigInteger.TWO)) {
                   BigInteger x203 = Rt.stackTop(x20Stack);
                   x20Stack = Rt.stackPop(x20Stack);
-                  List<BigInteger> r33 = result2;
-                  result2 = Rt.cons(Rt.natMod(x203, BigInteger.TEN), r33);
+                  result2 = Rt.pushOwned(result2, Rt.natMod(x203, BigInteger.TEN));
                   continue;
                 } else {
                   throw Rt.unreachable();
@@ -343,32 +335,30 @@ public final class Deep {
     int i = 0;
     while (true) {
       if (i >= x2.size()) {
-        List<BigInteger> result = Rt.cons(x, x2.subList(i, x2.size()));
+        List<BigInteger> result = Rt.revOwn(Rt.cons(x, x2.subList(i, x2.size())));
         while (true) {
           if (depth.equals(BigInteger.ZERO)) {
-            return result;
+            return Rt.unrev(result);
           } else {
             depth = Rt.natSub(depth, BigInteger.ONE);
             BigInteger head2 = Rt.stackTop(headStack);
             headStack = Rt.stackPop(headStack);
-            List<BigInteger> r2 = result;
-            result = Rt.cons(head2, r2);
+            result = Rt.pushOwned(result, head2);
             continue;
           }
         }
       } else {
         BigInteger head = x2.get(i);
         if (x.compareTo(head) <= 0) {
-          List<BigInteger> result2 = Rt.cons(x, x2.subList(i, x2.size()));
+          List<BigInteger> result2 = Rt.revOwn(Rt.cons(x, x2.subList(i, x2.size())));
           while (true) {
             if (depth.equals(BigInteger.ZERO)) {
-              return result2;
+              return Rt.unrev(result2);
             } else {
               depth = Rt.natSub(depth, BigInteger.ONE);
               BigInteger head3 = Rt.stackTop(headStack);
               headStack = Rt.stackPop(headStack);
-              List<BigInteger> r3 = result2;
-              result2 = Rt.cons(head3, r3);
+              result2 = Rt.pushOwned(result2, head3);
               continue;
             }
           }
