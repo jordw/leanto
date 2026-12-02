@@ -23,14 +23,15 @@ export interface Comparator {
 
 /** Lean: `List.filterTR.loop._at_.Examples.Semver.parseSet.spec_0` (Examples/Semver.lean:166) */
 function parseSet_filterTRLoop(a: readonly string[], a2: readonly string[]): readonly string[] {
+  a2 = [...a2].reverse();
   let i: number = 0;
   while (true) {
     if (i >= a.length) {
-      return [...a2].reverse();
+      return a2;
     } else {
       const head: string = a[i]!;
       if (!(head === "")) {
-        [i, a2] = [i + 1, [head, ...a2]];
+        [i, a2] = [i + 1, rt.pushOwned(a2, head)];
         continue;
       } else {
         i = i + 1;
@@ -42,10 +43,11 @@ function parseSet_filterTRLoop(a: readonly string[], a2: readonly string[]): rea
 
 /** Lean: `List.mapM.loop._at_.Examples.Semver.parseSet.spec_1` (Examples/Semver.lean:166) */
 function parseSet_mapMLoop(x: readonly string[], x2: ReadonlyArray<readonly Comparator[]>): ReadonlyArray<readonly Comparator[]> | null {
+  x2 = [...x2].reverse();
   let i: number = 0;
   while (true) {
     if (i >= x.length) {
-      return [...x2].reverse();
+      return x2;
     } else {
       const head: string = x[i]!;
       const x5 = parseComparator(head);
@@ -53,7 +55,7 @@ function parseSet_mapMLoop(x: readonly string[], x2: ReadonlyArray<readonly Comp
         return null;
       } else {
         const val = x5;
-        [i, x2] = [i + 1, [val, ...x2]];
+        [i, x2] = [i + 1, rt.pushOwned(x2, val)];
         continue;
       }
     }
@@ -76,10 +78,11 @@ function parseSet_flatMapTRGo(a: ReadonlyArray<readonly Comparator[]>, a2: reado
 
 /** Lean: `List.mapM.loop._at_.Examples.Semver.Range.parse.spec_0` (Examples/Semver.lean:172) */
 function Range_parse_mapMLoop(x: readonly string[], x2: ReadonlyArray<readonly Comparator[]>): ReadonlyArray<readonly Comparator[]> | null {
+  x2 = [...x2].reverse();
   let i: number = 0;
   while (true) {
     if (i >= x.length) {
-      return [...x2].reverse();
+      return x2;
     } else {
       const head: string = x[i]!;
       const x5 = parseSet(head);
@@ -87,7 +90,7 @@ function Range_parse_mapMLoop(x: readonly string[], x2: ReadonlyArray<readonly C
         return null;
       } else {
         const val = x5;
-        [i, x2] = [i + 1, [val, ...x2]];
+        [i, x2] = [i + 1, rt.pushOwned(x2, val)];
         continue;
       }
     }
@@ -96,10 +99,11 @@ function Range_parse_mapMLoop(x: readonly string[], x2: ReadonlyArray<readonly C
 
 /** Lean: `List.mapM.loop._at_.Examples.Semver.Version.parse.spec_0` (Examples/Semver.lean:68) */
 function Version_parse_mapMLoop(x: readonly string[], x2: readonly Ident[]): readonly Ident[] | null {
+  x2 = [...x2].reverse();
   let i: number = 0;
   while (true) {
     if (i >= x.length) {
-      return [...x2].reverse();
+      return x2;
     } else {
       const head: string = x[i]!;
       const x5 = parseIdent(head);
@@ -107,7 +111,7 @@ function Version_parse_mapMLoop(x: readonly string[], x2: readonly Ident[]): rea
         return null;
       } else {
         const val = x5;
-        [i, x2] = [i + 1, [val, ...x2]];
+        [i, x2] = [i + 1, rt.pushOwned(x2, val)];
         continue;
       }
     }
@@ -116,10 +120,11 @@ function Version_parse_mapMLoop(x: readonly string[], x2: readonly Ident[]): rea
 
 /** Lean: `List.mapM.loop._at_.Examples.Semver.Version.parse.spec_1` (Examples/Semver.lean:68) */
 function Version_parse_mapMLoop2(x: readonly string[], x2: readonly string[]): readonly string[] | null {
+  x2 = [...x2].reverse();
   let i: number = 0;
   while (true) {
     if (i >= x.length) {
-      return [...x2].reverse();
+      return x2;
     } else {
       const head: string = x[i]!;
       const x5 = parseBuild(head);
@@ -127,7 +132,7 @@ function Version_parse_mapMLoop2(x: readonly string[], x2: readonly string[]): r
         return null;
       } else {
         const val = x5;
-        [i, x2] = [i + 1, [val, ...x2]];
+        [i, x2] = [i + 1, rt.pushOwned(x2, val)];
         continue;
       }
     }

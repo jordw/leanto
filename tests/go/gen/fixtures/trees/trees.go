@@ -643,18 +643,17 @@ func ValueRenderPairs(x []rt.Pair[string, Value]) []string {
 	i := 0
 	for {
 		if i >= len(x) {
-			result := []string{}
+			result := rt.Own([]string{})
 			for {
 				if depth.IsZero() {
-					return result
+					return rt.Reverse(result)
 				}
 				depth = depth.Sub(rt.NatOf(1))
 				fst2 := rt.StackTop(fstStack)
 				fstStack = rt.StackPop(fstStack)
 				snd2 := rt.StackTop(sndStack)
 				sndStack = rt.StackPop(sndStack)
-				r2 := result
-				result = rt.Cons("\""+fst2+"\":"+ValueRender(snd2), r2)
+				result = rt.PushOwned(result, "\""+fst2+"\":"+ValueRender(snd2))
 			}
 		}
 		head := x[i]

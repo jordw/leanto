@@ -283,6 +283,11 @@ module Fixtures
       xs.reduce(7) { |h, b| (((h * 31) & 0xFFFF) + (b & 0xFFFF)) & 0xFFFF }
     end
 
+    # Lean: `Fixtures.Regress.emptySizes` (Fixtures/Regress.lean:187)
+    def empty_sizes(xs)
+      [[].length + [].length + xs.length, [].empty?]
+    end
+
     # JSON codec of `Pt` (Lean `Fixtures.Regress.Pt`, docs/design.md §3.5).
     def pt_codec
       @pt_codec ||= Leanto::Rt::Codec.new(

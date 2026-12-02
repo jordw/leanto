@@ -39,16 +39,15 @@ export function doubleAll(x: readonly bigint[]): readonly bigint[] {
   let i: number = 0;
   while (true) {
     if (i >= x.length) {
-      let result: readonly bigint[] = x.slice(i);
+      let result: readonly bigint[] = [...x.slice(i)].reverse();
       while (true) {
         if (depth === 0n) {
-          return result;
+          return [...result].reverse();
         } else {
           depth = rt.natSub(depth, 1n);
           const head2 = rt.stackTop(headStack);
           headStack = rt.stackPop(headStack);
-          const r2 = result;
-          result = [2n * head2, ...r2];
+          result = rt.pushOwned(result, 2n * head2);
           continue;
         }
       }
@@ -157,16 +156,15 @@ export function evens(x: readonly bigint[]): readonly bigint[] {
   let i: number = 0;
   while (true) {
     if (i >= x.length) {
-      let result: readonly bigint[] = x.slice(i);
+      let result: readonly bigint[] = [...x.slice(i)].reverse();
       while (true) {
         if (depth === 0n) {
-          return result;
+          return [...result].reverse();
         } else {
           depth = rt.natSub(depth, 1n);
           const head2 = rt.stackTop(headStack);
           headStack = rt.stackPop(headStack);
-          const r3 = result;
-          result = [head2, ...r3];
+          result = rt.pushOwned(result, head2);
           continue;
         }
       }
@@ -198,10 +196,10 @@ export function addDigits(x: readonly bigint[], x2: readonly bigint[], x3: bigin
     if (i >= x.length) {
       if (i2 >= x2.length) {
         if (x3 === 0n) {
-          let result: readonly bigint[] = x2.slice(i2);
+          let result: readonly bigint[] = [...x2.slice(i2)].reverse();
           while (true) {
             if (depth === 0n) {
-              return result;
+              return [...result].reverse();
             } else {
               depth = rt.natSub(depth, 1n);
               const site = rt.stackTop(siteStack);
@@ -209,20 +207,17 @@ export function addDigits(x: readonly bigint[], x2: readonly bigint[], x3: bigin
               if (site === 0n) {
                 const x72 = rt.stackTop(x7Stack);
                 x7Stack = rt.stackPop(x7Stack);
-                const r4 = result;
-                result = [rt.natMod(x72, 10n), ...r4];
+                result = rt.pushOwned(result, rt.natMod(x72, 10n));
                 continue;
               } else if (site === 1n) {
                 const x132 = rt.stackTop(x13Stack);
                 x13Stack = rt.stackPop(x13Stack);
-                const r22 = result;
-                result = [rt.natMod(x132, 10n), ...r22];
+                result = rt.pushOwned(result, rt.natMod(x132, 10n));
                 continue;
               } else if (site === 2n) {
                 const x202 = rt.stackTop(x20Stack);
                 x20Stack = rt.stackPop(x20Stack);
-                const r32 = result;
-                result = [rt.natMod(x202, 10n), ...r32];
+                result = rt.pushOwned(result, rt.natMod(x202, 10n));
                 continue;
               } else {
                 return rt.unreachable();
@@ -230,10 +225,10 @@ export function addDigits(x: readonly bigint[], x2: readonly bigint[], x3: bigin
             }
           }
         } else {
-          let result2: readonly bigint[] = [x3, ...x2.slice(i2)];
+          let result2: readonly bigint[] = [...[x3, ...x2.slice(i2)]].reverse();
           while (true) {
             if (depth === 0n) {
-              return result2;
+              return [...result2].reverse();
             } else {
               depth = rt.natSub(depth, 1n);
               const site2 = rt.stackTop(siteStack);
@@ -241,20 +236,17 @@ export function addDigits(x: readonly bigint[], x2: readonly bigint[], x3: bigin
               if (site2 === 0n) {
                 const x73 = rt.stackTop(x7Stack);
                 x7Stack = rt.stackPop(x7Stack);
-                const r5 = result2;
-                result2 = [rt.natMod(x73, 10n), ...r5];
+                result2 = rt.pushOwned(result2, rt.natMod(x73, 10n));
                 continue;
               } else if (site2 === 1n) {
                 const x133 = rt.stackTop(x13Stack);
                 x13Stack = rt.stackPop(x13Stack);
-                const r23 = result2;
-                result2 = [rt.natMod(x133, 10n), ...r23];
+                result2 = rt.pushOwned(result2, rt.natMod(x133, 10n));
                 continue;
               } else if (site2 === 2n) {
                 const x203 = rt.stackTop(x20Stack);
                 x20Stack = rt.stackPop(x20Stack);
-                const r33 = result2;
-                result2 = [rt.natMod(x203, 10n), ...r33];
+                result2 = rt.pushOwned(result2, rt.natMod(x203, 10n));
                 continue;
               } else {
                 return rt.unreachable();
@@ -329,32 +321,30 @@ export function insert(x: bigint, x2: readonly bigint[]): readonly bigint[] {
   let i: number = 0;
   while (true) {
     if (i >= x2.length) {
-      let result: readonly bigint[] = [x, ...x2.slice(i)];
+      let result: readonly bigint[] = [...[x, ...x2.slice(i)]].reverse();
       while (true) {
         if (depth === 0n) {
-          return result;
+          return [...result].reverse();
         } else {
           depth = rt.natSub(depth, 1n);
           const head2 = rt.stackTop(headStack);
           headStack = rt.stackPop(headStack);
-          const r2 = result;
-          result = [head2, ...r2];
+          result = rt.pushOwned(result, head2);
           continue;
         }
       }
     } else {
       const head: bigint = x2[i]!;
       if (x <= head) {
-        let result2: readonly bigint[] = [x, ...x2.slice(i)];
+        let result2: readonly bigint[] = [...[x, ...x2.slice(i)]].reverse();
         while (true) {
           if (depth === 0n) {
-            return result2;
+            return [...result2].reverse();
           } else {
             depth = rt.natSub(depth, 1n);
             const head3 = rt.stackTop(headStack);
             headStack = rt.stackPop(headStack);
-            const r3 = result2;
-            result2 = [head3, ...r3];
+            result2 = rt.pushOwned(result2, head3);
             continue;
           }
         }

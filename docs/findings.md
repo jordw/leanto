@@ -7,6 +7,137 @@ written: before 2026-11-28 the test inputs (Spike, Lib, Classes, Numbers,
 Collections, Regress, Edge, EdgeClosures, Unsupported) lived in `Examples/`
 and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
 
+- **Lists built by `::` and strings built by `push` (2026-12-02).** After
+  the map and array fixes, two common shapes were still quadratic outside
+  Rust: consing onto a list (`x :: acc` copies a host array; the accumulator
+  idiom and a hand-written map `f (x :: xs) = g x :: f xs` both do it once
+  per element) and appending to a string (`s.push c`, `s ++ t` copy a host
+  string; JavaScript's ropes and Rust's moved `String` were already linear).
+  Leanto/InPlace.lean now keeps such a list reversed in an array of its own
+  and pushes onto it, and gives such a string a builder (design.md §3.4).
+  Measured with Fixtures/Updates.lean (`consAll`: a loop, then `reverse`;
+  `consFold`: the same with `foldl`; `doubleAll`: the hand-written map;
+  `pushAll`: `push` in a loop; `appendStrs`: `++` in a fold), ms in the dev
+  container:
+
+  | | lists: 2,000 / 4,000 / 8,000 / 16,000, before | after |
+  |---|---|---|
+  | TS consAll | 7 / 18 / 65 / 273 | 1 / 1 / 0 / 1 |
+  | TS doubleAll | 8 / 19 / 69 / 272 | 0 / 0 / 1 / 1 |
+  | Python cons_all | 3 / 16 / 77 / 328 | 0 / 0 / 1 / 1 |
+  | Python double_all | 4 / 17 / 78 / 317 | 1 / 1 / 2 / 5 |
+  | Go ConsAll | 39 / 94 / 446 / 2,090 | 0 / 0 / 0 / 4 |
+  | Go ConsFold | 17 / 74 / 493 / 1,894 | 0 / 0 / 0 / 0 |
+  | Go DoubleAll | 15 / 70 / 485 / 1,507 | 0 / 0 / 5 / 0 |
+  | Java consFold | 1 / 2 / 10 / 105 | 1 / 0 / 1 / 0 |
+  | Ruby cons_all | 2 / 7 / 12 / 29 | 0 / 0 / 0 / 1 |
+
+  | | strings: 16,000 / 64,000 / 256,000, before | after |
+  |---|---|---|
+  | Ruby push_all | 12 / 86 / 2,133 | 2 / 7 / 27 |
+  | Ruby append_strs | 8 / 77 / 1,168 | 1 / 6 / 23 |
+  | Python push_all | 3 / 25 / 622 | 1 / 5 / 22 |
+  | Python append_strs | 2 / 26 / 595 | 1 / 5 / 20 |
+  | Go AppendStrs | 16 / 139 / 1,587 | 0 / 1 / 8 |
+  | Java pushAll | 5 / 94 / 856 | 1 / 5 / 10 |
+  | Java appendStrs | 5 / 69 / 1,043 | 2 / 10 / 9 |
+  | TS pushAll (unchanged) | 1 / 2 / 9 | 1 / 3 / 12 |
+
+  Rust was under 5 ms everywhere before and after. Python's lists are
+  tuples, so the list builder there is a Python list that the generated
+  code types as the tuple it stands for; `rt.unrev`/`rt.freeze` turn it
+  into a tuple before anything else sees it, and a fold starting from an
+  empty builder casts it to the accumulator's type, without which pyright
+  cannot type a lambda pushed onto it. The unwinding loops `Unrecurse`
+  makes bind the recursive result before consing (`let r := result; result
+  := x :: r`); the pass reads `result` directly there. New `alias.*` cases
+  (Fixtures/Aliasing.lean) cons onto a shared tail, return a builder twice,
+  read its head (not a builder), and append to a string read mid-loop or
+  captured by a closure, in every language against Lean. Found on the way:
+  `[].isEmpty` on an empty literal printed `len(nil) == 0` in Go and
+  `#[].size` did not compile in Rust (no element type); both now print the
+  constant. Left as it was: a recursion that stays recursive (a lambda
+  captures a parameter a loop would rebind, as in `Fixtures.Spike.adders`;
+  mutual recursion) still takes its list apart with a copy of the tail
+  (`xs.slice(1)`) per call, quadratic in a depth the host's stack already
+  bounds; recursions turned into loops walk the list by index.
+- **What every operation costs, measured (2026-12-02).** Because control
+  flow is translated one for one, generated code can only grow faster than
+  Lean through an operation that costs more in the host. Those are a closed
+  set (the IR's primitives and a few printer patterns), now listed with
+  their cost in Lean and each language in [costs.md](costs.md): 266
+  primitives, and 10 patterns. `bin/test` fails when a primitive has no
+  row (tests/perf/check_costs.py). `bin/test --perf` runs 21 benchmarks
+  (Fixtures/Perf.lean, about n operations each) at n = 2,000, 4,000, 8,000
+  and 16,000 in Lean (interpreted by `lean --run`, which keeps Lean's
+  in-place updates) and every language, fits the growth exponent (1
+  linear, 2 quadratic) and compares it with the table. Exponents from the
+  first full run (dev container, arm64):
+
+  | benchmark | Lean | TS | Ruby | Python | Java | Go | Rust |
+  |---|---|---|---|---|---|---|---|
+  | `consLoop` (`k :: acc`) | 1.00 | 2.01 | 1.76 | 2.27 | 2.02 | 1.56 | 0.99 |
+  | `consShared` (`::` onto a held tail) | 1.07 | 2.00 | 1.76 | 2.27 | 1.99 | 2.17 | 2.40 |
+  | `consRec` (a hand-written map) | 1.14 | 1.98 | 1.64 | 2.24 | 1.95 | 2.01 | 0.99 |
+  | `matchRec` (a list walked by a recursion) | 1.01 | 1.00 | 0.99 | 1.00 | 1.00 | 1.09 | 1.00 |
+  | `tailHelper` (a tail taken in a function) | 1.00 | 1.82 | 1.00 | 2.23 | 1.00 | 0.90 | 2.22 |
+  | `dropLoop` (`xs.drop 1`) | 1.01 | 1.83 | 0.99 | 2.26 | 1.01 | 0.91 | 1.00 |
+  | `parserRest` (skip, then the tail) | 1.00 | 2.30 | 1.01 | 1.95 | 0.99 | 1.11 | 1.95 |
+  | `loopRest` (a loop returning the rest) | 1.00 | 2.30 | 1.00 | 1.91 | 1.14 | 1.22 | 1.00 |
+  | `prependLoop` (`[k] ++ acc`) | 1.00 | 1.97 | 1.74 | 2.22 | 1.78 | 1.80 | 2.01 |
+  | `pushLoop` (push in a loop) | 1.00 | 1.26 | 0.97 | 2.30 | 0.72 | 0.66 | 1.02 |
+  | `pushShared` (push onto a held array) | 1.92 | 2.07 | 1.89 | 2.25 | 1.90 | 1.84 | 2.23 |
+  | `setLoop` (set in a loop) | 0.99 | 0.99 | 0.97 | 2.10 | 1.00 | 0.99 | 2.51 |
+  | `pushCalls` (a pushing loop, entered n times) | 0.99 | 2.06 | 1.84 | 1.94 | 1.98 | 1.75 | 0.99 |
+  | `pushField` (push into a structure's field) | 1.00 | 2.02 | 1.74 | 2.19 | 1.99 | 1.95 | 0.99 |
+  | `setField` (set in a structure's field) | 1.00 | 1.70 | 1.64 | 2.08 | 2.00 | 1.86 | 2.50 |
+  | `strPush` | 1.00 | 1.01 | 1.68 | 1.36 | 1.99 | 1.85 | 0.97 |
+  | `strAppend` | 1.00 | 1.00 | 1.68 | 1.47 | 2.15 | 1.86 | 0.91 |
+  | `strLength` (`s.length` n times) | 1.00 | 2.02 | 1.83 | 1.00 | 1.85 | 1.98 | 2.00 |
+  | `mapInsert` | 1.00 | 1.03 | 1.00 | 1.00 | 1.00 | 1.01 | 1.22 |
+  | `mapShared` (insert into a held map) | 2.21 | 1.22 | 1.01 | 1.00 | 1.01 | 1.01 | 2.10 |
+  | `mapTwoVersions` (read two versions) | 1.01 | 1.07 | 1.01 | 1.00 | 1.00 | 0.92 | 1.25 |
+
+  What is worse than Lean, by row of costs.md:
+  - **`::`** (`list_cons`): a new array in TS, Ruby, Python, Java and Go;
+    in Rust too when the tail is shared (`make_mut` copies).
+  - **`++` with a short first list** (`list_append`): every language, Rust
+    included (it extends the first list with the second).
+  - **The tail of a list outside a loop** (`xs.slice(1)`, `xs[1:]`),
+    **`List.drop`** and **a loop's remaining list** (`list_dropn`,
+    `list_drop`): TS and Python. Ruby (`drop` shares), Java (`subList`)
+    and Go (slices) are O(1).
+  - **Array updates outside a loop** (`array_push`, `array_set` through a
+    structure field or across calls; `array_own`'s copy on every entry into
+    a loop): TS, Ruby, Python, Java, Go. Python also in loops (tuples).
+  - **String building** (`string_push`, `string_append`): Ruby, Java and Go
+    copy; CPython sometimes extends in place (1.4); V8 concatenates lazily.
+  - **`String.length`**: O(1) in Lean (the string stores it), a count of
+    code points in TS, Ruby (non-ASCII), Java (non-Latin-1), Go and Rust.
+    The benchmark's string starts with `ā` so that Ruby and Java count.
+  - **Rust clones** where Lean would not: `x.clone().skip(1)` for a tail
+    when another branch of the `match` returns the list itself (`rest`,
+    `skipSpaces`), and `arr.clone().set(i, v)` when `i` or `v` reads the
+    array (`arr.set! (k % (arr.size + 1)) v`), even in a loop. Both are
+    the printer's evaluation order, not runtime costs.
+  - **Rust maps** are `BTreeMap`s: O(log n) per operation (1.22–1.25
+    above).
+  - Not worse: maps in the garbage-collected languages (versions), a map
+    or array held elsewhere (Lean copies too; the versioned maps do not),
+    lists walked by loops or Unrecurse, and every O(n) bulk operation.
+  - Method: per-call time is the median of three samples, each repeating
+    the call for at least 20 ms, after 0.3 s of warm-up (the JITs: without
+    it Java measured 0.2 on a linear benchmark). A language counts as
+    worse when its exponent is more than 0.65 above Lean's class (Lean's
+    exponent rounded); between 0.35 and 0.65 is reported, not judged:
+    Ruby's array copies (1.64: `memcpy` is fast at these sizes), Go's
+    `consLoop` (1.56) and CPython's strings. Copying large arrays also
+    misses the cache, so quadratic languages often measure above 2.
+  - Found on the way: `skipSpaces` (`| ' ' :: t => skipSpaces t | xs =>
+    xs`) is a self tail call that stays a recursive call in every language
+    (not a loop: Python fails past 1,000 spaces), where `skipBelow`, the
+    same shape written with `if`, is a loop. Open.
+
 - **Nested and mutual inductive types (2026-11-30).** LCNF already shows
   them as written: a constructor of `Tree` takes a `List Tree`, mutual
   functions are ordinary calls between declarations, and Lean's auxiliary

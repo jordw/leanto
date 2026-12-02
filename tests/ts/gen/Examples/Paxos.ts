@@ -92,13 +92,14 @@ function Cluster_init_forInLoop(_as2: readonly bigint[], as_: readonly bigint[],
 
 /** Lean: `List.mapTR.loop._at_.Examples.Paxos.Cluster.init.spec_0` (Examples/Paxos.lean:200) */
 function Cluster_init_mapTRLoop(ids: readonly bigint[], a: readonly bigint[], a2: readonly Node[]): readonly Node[] {
+  a2 = [...a2].reverse();
   let i: number = 0;
   while (true) {
     if (i >= a.length) {
-      return [...a2].reverse();
+      return a2;
     } else {
       const head: bigint = a[i]!;
-      [i, a2] = [i + 1, [Node_init(head, ids), ...a2]];
+      [i, a2] = [i + 1, rt.pushOwned(a2, Node_init(head, ids))];
       continue;
     }
   }

@@ -405,3 +405,8 @@ func FoldU16(xs []uint8) uint16 {
 		return h*31 + uint16(rt.NatOf(uint64(b)).Low64())
 	})
 }
+
+// EmptySizes is Lean's `Fixtures.Regress.emptySizes` (Fixtures/Regress.lean:187).
+func EmptySizes(xs []rt.Nat) rt.Pair[rt.Nat, bool] {
+	return rt.PairOf(rt.NatOf(0).Add(rt.NatOf(0)).Add(rt.Len(xs)), true)
+}

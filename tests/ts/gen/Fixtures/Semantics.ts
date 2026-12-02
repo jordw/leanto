@@ -81,13 +81,14 @@ function selfRefs_forInLoop(as2: readonly bigint[], as_: readonly bigint[], b: R
 
 /** Lean: `List.mapTR.loop._at_.Fixtures.Semantics.captureLoop.spec_0` (Fixtures/Semantics.lean:286) */
 function captureLoop_mapTRLoop(y: bigint, a: bigint, a2: readonly bigint[], a3: readonly bigint[]): readonly bigint[] {
+  a3 = [...a3].reverse();
   let i: number = 0;
   while (true) {
     if (i >= a2.length) {
-      return [...a3].reverse();
+      return a3;
     } else {
       const head: bigint = a2[i]!;
-      [i, a3] = [i + 1, [head * y + a, ...a3]];
+      [i, a3] = [i + 1, rt.pushOwned(a3, head * y + a)];
       continue;
     }
   }
@@ -95,13 +96,14 @@ function captureLoop_mapTRLoop(y: bigint, a: bigint, a2: readonly bigint[], a3: 
 
 /** Lean: `List.mapTR.loop._at_.Fixtures.Semantics.closures.spec_1` (Fixtures/Semantics.lean:293) */
 function closures_mapTRLoop(a: ReadonlyArray<((a0: bigint) => bigint)>, a2: readonly bigint[]): readonly bigint[] {
+  a2 = [...a2].reverse();
   let i: number = 0;
   while (true) {
     if (i >= a.length) {
-      return [...a2].reverse();
+      return a2;
     } else {
       const head: ((a0: bigint) => bigint) = a[i]!;
-      [i, a2] = [i + 1, [head(1n), ...a2]];
+      [i, a2] = [i + 1, rt.pushOwned(a2, head(1n))];
       continue;
     }
   }
@@ -109,13 +111,14 @@ function closures_mapTRLoop(a: ReadonlyArray<((a0: bigint) => bigint)>, a2: read
 
 /** Lean: `List.mapTR.loop._at_.Fixtures.Semantics.selfRefs.spec_0` (Fixtures/Semantics.lean:302) */
 function selfRefs_mapTRLoop(a: ReadonlyArray<((a0: bigint) => bigint)>, a2: readonly bigint[]): readonly bigint[] {
+  a2 = [...a2].reverse();
   let i: number = 0;
   while (true) {
     if (i >= a.length) {
-      return [...a2].reverse();
+      return a2;
     } else {
       const head: ((a0: bigint) => bigint) = a[i]!;
-      [i, a2] = [i + 1, [head(0n), ...a2]];
+      [i, a2] = [i + 1, rt.pushOwned(a2, head(0n))];
       continue;
     }
   }
@@ -566,13 +569,14 @@ export function selfRefs(xs: readonly bigint[]): readonly bigint[] {
 
 /** Lean: `Fixtures.Semantics.addersOf` (Fixtures/Semantics.lean:309) */
 export function addersOf(x: readonly bigint[], x2: ReadonlyArray<((a0: bigint) => bigint)>): ReadonlyArray<((a0: bigint) => bigint)> {
+  x2 = [...x2].reverse();
   let i: number = 0;
   while (true) {
     if (i >= x.length) {
-      return x2;
+      return [...x2].reverse();
     } else {
       const head: bigint = x[i]!;
-      [i, x2] = [i + 1, [(y: bigint): bigint => y + head, ...x2]];
+      [i, x2] = [i + 1, rt.pushOwned(x2, (y: bigint): bigint => y + head)];
       continue;
     }
   }
@@ -580,20 +584,21 @@ export function addersOf(x: readonly bigint[], x2: ReadonlyArray<((a0: bigint) =
 
 /** Lean: `Fixtures.Semantics.pickersOf` (Fixtures/Semantics.lean:315) */
 export function pickersOf(x: readonly bigint[], x2: ReadonlyArray<((a0: bigint) => bigint)>): ReadonlyArray<((a0: bigint) => bigint)> {
+  x2 = [...x2].reverse();
   let i: number = 0;
   while (true) {
     if (i >= x.length) {
-      return x2;
+      return [...x2].reverse();
     } else {
       const head: bigint = x[i]!;
       const k = head * 2n;
-      [i, x2] = [i + 1, [(y: bigint): bigint => {
+      [i, x2] = [i + 1, rt.pushOwned(x2, (y: bigint): bigint => {
         if (y < head) {
           return k;
         } else {
           return y + k;
         }
-      }, ...x2]];
+      })];
       continue;
     }
   }

@@ -1,0 +1,24 @@
+# The scaling benchmarks (Fixtures/Perf.lean, `perf.<name>`) and the sizes
+# `bin/test --perf` runs them at. Every name is in docs/costs.md's
+# Benchmarks column. Fields are separated by tabs.
+consLoop	2000 4000 8000 16000
+consShared	2000 4000 8000 16000
+consRec	2000 4000 8000 16000
+matchRec	2000 4000 8000 16000
+tailHelper	2000 4000 8000 16000
+dropLoop	2000 4000 8000 16000
+parserRest	2000 4000 8000 16000
+loopRest	2000 4000 8000 16000
+prependLoop	2000 4000 8000 16000
+pushLoop	2000 4000 8000 16000
+pushShared	2000 4000 8000 16000
+setLoop	2000 4000 8000 16000
+pushCalls	2000 4000 8000 16000
+pushField	2000 4000 8000 16000
+setField	2000 4000 8000 16000
+strPush	2000 4000 8000 16000
+strAppend	2000 4000 8000 16000
+strLength	2000 4000 8000 16000
+mapInsert	2000 4000 8000 16000
+mapShared	2000 4000 8000 16000
+mapTwoVersions	2000 4000 8000 16000

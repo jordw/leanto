@@ -75,3 +75,84 @@ export function insertAll(n: bigint): bigint {
   const s2 = x11.reduce((s: ReadonlyMap<string, undefined>, i2: bigint): ReadonlyMap<string, undefined> => rt.mapInsert(s, String(i2), undefined), x14);
   return BigInt(m2.size) + BigInt(s2.size);
 }
+
+/** Lean: `Fixtures.Updates.consLoop` (Fixtures/Updates.lean:63) */
+function consLoop(acc: readonly bigint[], x: bigint): readonly bigint[] {
+  acc = [...acc].reverse();
+  while (true) {
+    if (x === 0n) {
+      return [...acc].reverse();
+    } else {
+      const n = rt.natSub(x, 1n);
+      [acc, x] = [rt.pushOwned(acc, n), n];
+      continue;
+    }
+  }
+}
+
+/** Lean: `Fixtures.Updates.consAll` (Fixtures/Updates.lean:68) */
+export function consAll(n: bigint): bigint {
+  return BigInt([...consLoop([], n)].reverse().length);
+}
+
+/** Lean: `Fixtures.Updates.consFold` (Fixtures/Updates.lean:71) */
+export function consFold(n: bigint): bigint {
+  return BigInt(rt.range(n).reduce((acc: readonly bigint[], i: bigint): readonly bigint[] => rt.pushOwned(acc, i), []).length);
+}
+
+/** Lean: `Fixtures.Updates.double` (Fixtures/Updates.lean:75) */
+function double(x: readonly bigint[]): readonly bigint[] {
+  let headStack: readonly bigint[] = rt.stackNew();
+  let depth: bigint = 0n;
+  let i: number = 0;
+  while (true) {
+    if (i >= x.length) {
+      let result: readonly bigint[] = [...x.slice(i)].reverse();
+      while (true) {
+        if (depth === 0n) {
+          return [...result].reverse();
+        } else {
+          depth = rt.natSub(depth, 1n);
+          const head2 = rt.stackTop(headStack);
+          headStack = rt.stackPop(headStack);
+          result = rt.pushOwned(result, 2n * head2);
+          continue;
+        }
+      }
+    } else {
+      const head: bigint = x[i]!;
+      headStack = rt.stackPush(headStack, head);
+      depth = depth + 1n;
+      i = i + 1;
+      continue;
+    }
+  }
+}
+
+/** Lean: `Fixtures.Updates.doubleAll` (Fixtures/Updates.lean:81) */
+export function doubleAll(n: bigint): bigint {
+  return BigInt(double(rt.range(n)).length);
+}
+
+/** Lean: `Fixtures.Updates.pushLoop` (Fixtures/Updates.lean:84) */
+function pushLoop(s: string, x: bigint): string {
+  while (true) {
+    if (x === 0n) {
+      return s;
+    } else {
+      const n = rt.natSub(x, 1n);
+      [s, x] = [s + rt.charOfNat(97n + rt.natMod(n, 26n)), n];
+      continue;
+    }
+  }
+}
+
+/** Lean: `Fixtures.Updates.pushAll` (Fixtures/Updates.lean:89) */
+export function pushAll(n: bigint): bigint {
+  return rt.strLength(pushLoop("", n));
+}
+
+/** Lean: `Fixtures.Updates.appendStrs` (Fixtures/Updates.lean:92) */
+export function appendStrs(n: bigint): bigint {
+  return rt.strLength(rt.range(n).reduce((s: string, i: bigint): string => s + String(rt.natMod(i, 10n)), ""));
+}

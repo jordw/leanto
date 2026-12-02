@@ -88,7 +88,7 @@ partial def codecOf : Ty → CM String
   | .named n [] => codecRef n
   | .named n as => return s!"{← codecRef n}({", ".intercalate (← as.mapM codecOf)})"
   | .var v => return ((← read).vars.lookup v).getD "undefined"
-  | .fn .. | .index => return "undefined"
+  | .fn .. | .index | .strBuf => return "undefined"
 
 /-- `key: <encoded v.key>` -/
 def encField (f : Field) : CM String := do

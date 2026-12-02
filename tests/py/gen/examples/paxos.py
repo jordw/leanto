@@ -161,13 +161,14 @@ def _cluster_init_for_in_loop(as2: tuple[int, ...], as_: tuple[int, ...], b: Clu
 
 def _cluster_init_map_tr_loop(ids: tuple[int, ...], a: tuple[int, ...], a2: tuple[Node, ...]) -> tuple[Node, ...]:
     """Lean: `List.mapTR.loop._at_.Examples.Paxos.Cluster.init.spec_0` (Examples/Paxos.lean:200)."""
+    a2 = rt.rev_own(a2)
     i: int = 0
     while True:
         if i >= len(a):
-            return a2[::-1]
+            return rt.freeze(a2)
         else:
             head = a[i]
-            i, a2 = i + 1, rt.list_cons(node_init(head, ids), a2)
+            i, a2 = i + 1, rt.push_owned(a2, node_init(head, ids))
             continue
 
 

@@ -85,13 +85,14 @@ module Fixtures
 
     # Lean: `List.mapTR.loop._at_.Fixtures.Semantics.captureLoop.spec_0` (Fixtures/Semantics.lean:286)
     def capture_loop_map_tr_loop(y, a, a2, a3)
+      a3 = a3.reverse
       i = 0
       while true
         if i >= a2.length
-          return a3.reverse
+          return a3
         else
           head = a2[i]
-          i, a3 = i + 1, [head * y + a, *a3]
+          i, a3 = i + 1, Leanto::Rt.push_owned(a3, head * y + a)
           next
         end
       end
@@ -99,13 +100,14 @@ module Fixtures
 
     # Lean: `List.mapTR.loop._at_.Fixtures.Semantics.closures.spec_1` (Fixtures/Semantics.lean:293)
     def closures_map_tr_loop(a, a2)
+      a2 = a2.reverse
       i = 0
       while true
         if i >= a.length
-          return a2.reverse
+          return a2
         else
           head = a[i]
-          i, a2 = i + 1, [head.(1), *a2]
+          i, a2 = i + 1, Leanto::Rt.push_owned(a2, head.(1))
           next
         end
       end
@@ -113,13 +115,14 @@ module Fixtures
 
     # Lean: `List.mapTR.loop._at_.Fixtures.Semantics.selfRefs.spec_0` (Fixtures/Semantics.lean:302)
     def self_refs_map_tr_loop(a, a2)
+      a2 = a2.reverse
       i = 0
       while true
         if i >= a.length
-          return a2.reverse
+          return a2
         else
           head = a[i]
-          i, a2 = i + 1, [head.(0), *a2]
+          i, a2 = i + 1, Leanto::Rt.push_owned(a2, head.(0))
           next
         end
       end
@@ -560,13 +563,14 @@ module Fixtures
 
     # Lean: `Fixtures.Semantics.addersOf` (Fixtures/Semantics.lean:309)
     def adders_of(x, x2)
+      x2 = x2.reverse
       i = 0
       loop do
         if i >= x.length
-          return x2
+          return x2.reverse
         else
           head = x[i]
-          i, x2 = i + 1, [->(y) { y + head }, *x2]
+          i, x2 = i + 1, Leanto::Rt.push_owned(x2, ->(y) { y + head })
           next
         end
       end
@@ -574,20 +578,21 @@ module Fixtures
 
     # Lean: `Fixtures.Semantics.pickersOf` (Fixtures/Semantics.lean:315)
     def pickers_of(x, x2)
+      x2 = x2.reverse
       i = 0
       loop do
         if i >= x.length
-          return x2
+          return x2.reverse
         else
           head = x[i]
           k = head * 2
-          i, x2 = i + 1, [->(y) {
+          i, x2 = i + 1, Leanto::Rt.push_owned(x2, ->(y) {
             if y < head
               k
             else
               y + k
             end
-          }, *x2]
+          })
           next
         end
       end

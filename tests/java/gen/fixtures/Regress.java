@@ -417,4 +417,9 @@ public final class Regress {
   public static long foldU16(List<Long> xs) {
     return Rt.foldl(xs, 7L, (Long h, Long b) -> (((h * 31L) & 0xFFFFL) + (BigInteger.valueOf(b).longValue() & 0xFFFFL)) & 0xFFFFL);
   }
+
+  /** Lean: `Fixtures.Regress.emptySizes` (Fixtures/Regress.lean:187) */
+  public static Pair<BigInteger, Boolean> emptySizes(List<BigInteger> xs) {
+    return new Pair<>(BigInteger.valueOf(List.of().size()).add(BigInteger.valueOf(List.of().size())).add(BigInteger.valueOf(xs.size())), List.of().isEmpty());
+  }
 }

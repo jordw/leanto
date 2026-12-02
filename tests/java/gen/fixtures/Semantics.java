@@ -175,14 +175,15 @@ public final class Semantics {
 
   /** Lean: `List.mapTR.loop._at_.Fixtures.Semantics.captureLoop.spec_0` (Fixtures/Semantics.lean:286) */
   private static List<BigInteger> captureLoop_mapTRLoop(BigInteger y, BigInteger a, List<BigInteger> a2, List<BigInteger> a3) {
+    a3 = Rt.revOwn(a3);
     int i = 0;
     while (true) {
       if (i >= a2.size()) {
-        return a3.reversed();
+        return a3;
       } else {
         BigInteger head = a2.get(i);
         i = i + 1;
-        a3 = Rt.cons(head.multiply(y).add(a), a3);
+        a3 = Rt.pushOwned(a3, head.multiply(y).add(a));
         continue;
       }
     }
@@ -190,14 +191,15 @@ public final class Semantics {
 
   /** Lean: `List.mapTR.loop._at_.Fixtures.Semantics.closures.spec_1` (Fixtures/Semantics.lean:293) */
   private static List<BigInteger> closures_mapTRLoop(List<Function<BigInteger, BigInteger>> a, List<BigInteger> a2) {
+    a2 = Rt.revOwn(a2);
     int i = 0;
     while (true) {
       if (i >= a.size()) {
-        return a2.reversed();
+        return a2;
       } else {
         Function<BigInteger, BigInteger> head = a.get(i);
         i = i + 1;
-        a2 = Rt.cons(head.apply(BigInteger.ONE), a2);
+        a2 = Rt.pushOwned(a2, head.apply(BigInteger.ONE));
         continue;
       }
     }
@@ -205,14 +207,15 @@ public final class Semantics {
 
   /** Lean: `List.mapTR.loop._at_.Fixtures.Semantics.selfRefs.spec_0` (Fixtures/Semantics.lean:302) */
   private static List<BigInteger> selfRefs_mapTRLoop(List<Function<BigInteger, BigInteger>> a, List<BigInteger> a2) {
+    a2 = Rt.revOwn(a2);
     int i = 0;
     while (true) {
       if (i >= a.size()) {
-        return a2.reversed();
+        return a2;
       } else {
         Function<BigInteger, BigInteger> head = a.get(i);
         i = i + 1;
-        a2 = Rt.cons(head.apply(BigInteger.ZERO), a2);
+        a2 = Rt.pushOwned(a2, head.apply(BigInteger.ZERO));
         continue;
       }
     }
@@ -664,14 +667,15 @@ public final class Semantics {
 
   /** Lean: `Fixtures.Semantics.addersOf` (Fixtures/Semantics.lean:309) */
   public static List<Function<BigInteger, BigInteger>> addersOf(List<BigInteger> x, List<Function<BigInteger, BigInteger>> x2) {
+    x2 = Rt.revOwn(x2);
     int i = 0;
     while (true) {
       if (i >= x.size()) {
-        return x2;
+        return Rt.unrev(x2);
       } else {
         BigInteger head = x.get(i);
         i = i + 1;
-        x2 = Rt.cons((BigInteger y) -> y.add(head), x2);
+        x2 = Rt.pushOwned(x2, (BigInteger y) -> y.add(head));
         continue;
       }
     }
@@ -679,21 +683,22 @@ public final class Semantics {
 
   /** Lean: `Fixtures.Semantics.pickersOf` (Fixtures/Semantics.lean:315) */
   public static List<Function<BigInteger, BigInteger>> pickersOf(List<BigInteger> x, List<Function<BigInteger, BigInteger>> x2) {
+    x2 = Rt.revOwn(x2);
     int i = 0;
     while (true) {
       if (i >= x.size()) {
-        return x2;
+        return Rt.unrev(x2);
       } else {
         BigInteger head = x.get(i);
         BigInteger k = head.multiply(BigInteger.TWO);
         i = i + 1;
-        x2 = Rt.cons((BigInteger y) -> {
+        x2 = Rt.pushOwned(x2, (BigInteger y) -> {
           if (y.compareTo(head) < 0) {
             return k;
           } else {
             return y.add(k);
           }
-        }, x2);
+        });
         continue;
       }
     }

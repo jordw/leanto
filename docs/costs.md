@@ -1,0 +1,99 @@
+[← README](../README.md) · [design](design.md) · [findings](findings.md)
+
+# What each operation costs
+
+leanto translates control flow one for one: a Lean loop is a loop, a
+recursive call a call, a `match` a `match`. Generated code can therefore
+only grow faster than Lean in one way: an operation costing more in the
+host than in Lean. Those operations are a closed set, the IR's primitives
+(`.prim` in Leanto/IR.lean, produced by Leanto/Lower.lean and the IR
+passes) and a few shapes the printers emit themselves (Patterns, below).
+This file lists all of them with their cost in Lean and in each language.
+
+Two checks keep it true:
+
+- **Complete** (`bin/test`, tests/perf/check_costs.py): every primitive
+  the compiler produces or a printer matches on has exactly one row, and
+  every row's primitive still exists. A new primitive fails the build until
+  its costs are written down here.
+- **Measured** (`bin/test --perf`, tests/perf/): each benchmark named in the
+  last column (Fixtures/Perf.lean) runs at n = 2,000 … 16,000 in Lean and
+  in every language; tests/perf/compare.py fits how its time grows (the
+  exponent of n: 1 linear, 2 quadratic) and fails when a language grows in
+  a higher class than Lean where the row does not say so, or does not
+  where it says so. The
+  "Worse than Lean" column is that expectation: fixing a row means
+  changing its cell, and the benchmark then proves the fix.
+
+Notation: n is the size of the list, array, map or string; k an index or
+count argument; m the size of the second operand. Lean's costs assume its
+reference counting: an update is in place when nothing else holds the value
+("unique") and copies otherwise ("shared"). Arbitrary-precision numbers
+cost O(digits) per operation everywhere; "O(1)" below means on numbers that
+fit a machine word. A `(log n)` entry is worse by a logarithmic factor only,
+which the benchmarks cannot resolve.
+
+## Primitives
+
+| Primitives | Lean | TS | Ruby | Python | Java | Go | Rust | Worse than Lean | Benchmarks |
+|---|---|---|---|---|---|---|---|---|---|
+| `nat_{add,sub,mul,div,mod,eq,lt,le,max,min,land,lor,xor,shl,shr}`, `int_{add,sub,mul,div,mod,neg,eq,lt,le,of_nat,to_nat,nat_abs}` | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | — | |
+| `nat_pow`, `nat_repr`, `int_repr` | O(digits) | O(digits) | O(digits) | O(digits) | O(digits) | O(digits) | O(digits) | — | |
+| `n53_{add,sub,mul,div,mod,min,max,eq,lt,le,lit,of_nat,to_nat,to_i53}`, `i53_{add,sub,mul,div,mod,min,max,neg,eq,lt,le,lit,of_int,of_nat,to_int,to_n53}` | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | — | |
+| `uint{8,16,32,64}_{add,sub,mul,div,mod,and,or,xor,shl,shr,not,eq,lt,le,to_nat,of_nat}` | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | — | |
+| `bool_{and,or,not,eq}`, `char_{eq,lt,le,of_nat,to_nat,val}`, `enum_eq`, `prod_{mk,fst,snd}`, `except_{ok,error}`, `go_{err,is_error,value}`, `panic` | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | — | |
+| `option_{none,some,some_boxed,is_some,is_none,get_d,get_d_boxed}`, `option_map`, `option_map_boxed_{in,out,both}` | O(1) (+ the function) | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | — | |
+| `stack_{new,push,top,pop}` (the frames of a recursive function made a loop, Leanto/Unrecurse.lean) | O(1) (the call stack) | O(1), in place | O(1), in place | O(1), in place | O(1), in place | O(1), in place | O(1), in place | — | |
+| `string_eq`, `string_lt`, `string_le` | O(n) | O(n) | O(n) | O(n) | O(n) | O(n) | O(n) | — | |
+| `string_is_empty` | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | — | |
+| `string_length` | O(1): the string stores its length | O(n): counts code points | O(n); O(1) for an ASCII-only string | O(1) | O(n) (`codePointCount`); O(1) for a Latin-1 string | O(n) (`RuneCountInString`) | O(n) (`chars().count()`) | TS, Ruby, Java, Go, Rust | `perf.strLength` |
+| `string_push` | O(1) unique, O(n) shared | O(1): V8 concatenates lazily | O(n): `+` copies; O(1) in a loop or fold that only appends (a builder, `strbuf_push`) | same | same | same | O(1) when moved, O(n) when cloned | — | `perf.strPush` |
+| `string_append` | O(m) unique, O(n + m) shared | O(1) (lazy) | O(n + m); O(m) in a loop or fold that only appends (a builder, `strbuf_append`) | same | same | same | O(m) when moved, O(n + m) when cloned | — | `perf.strAppend` |
+| `string_to_list`, `string_of_list`, `string_singleton`, `string_to_utf8`, `string_intercalate`, `string_split_on` | O(n) | O(n) | O(n) | O(n) | O(n) | O(n) | O(n) | — | |
+| `string_contains`, `string_replace` | O(n + m) | the host's substring search (O(n + m) typical; worst case not measured) | as TS | as TS | as TS | as TS | as TS | — | |
+| `list_nil`, `array_empty` | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | — | |
+| `list_cons` | O(1) | O(n): a new array; O(1) in a loop, fold or unwinding recursion that only conses (a reversed builder, `list_rev_own`) | same | same | same | same | O(1) when the tail is unique (`push_front`); shared: see Patterns | — | `perf.consLoop`, `perf.consRec` |
+| `array_push` | O(1) unique, O(n) shared | O(n): a new array (in a loop: `array_push_owned`) | O(n) | O(n) | O(n) | O(n) | O(1) unique, O(n) shared | TS, Ruby, Python, Java, Go | `perf.pushField` |
+| `array_set`, `array_modify` | O(1) unique, O(n) shared | O(n) (in a loop: `array_set_owned`) | O(n) | O(n) | O(n) | O(n) | O(1) unique, O(n) shared; O(n) when the index or value reads the array (`arr.clone().set(… arr.length() …)`) | TS, Ruby, Python, Java, Go, Rust | `perf.setField` |
+| `array_own` (Leanto/InPlace.lean: the private copy a loop makes on entry) | — (no copy) | O(n) per entry into the loop | O(n) | not used (but every push copies, `array_push`) | O(n) | O(n) | not used | TS, Ruby, Python, Java, Go | `perf.pushCalls` |
+| `array_push_owned`, `array_set_owned`, `list_append_owned` | O(1), O(1), O(m) (unique) | O(1), O(1), O(m), in place | same | not used | same | same | not used | — | |
+| `list_rev_own`, `list_unrev` (Leanto/InPlace.lean: a list built by cons is held reversed in a private array, copied on entry into the loop and reversed back where it is returned) | — (no copy) | O(n) per entry and per return | O(n) | O(n) | O(n) | O(n) | not used | TS, Ruby, Python, Java, Go (only for a loop entered many times with a long list; one entry is linear overall) | |
+| `array_freeze` (the builder returned reversed, which Lean computes in O(n)) | — | O(1): the array itself | O(1) | O(n): `tuple(…)` | O(1) | O(1) | not used | — | |
+| `strbuf_of`, `strbuf_str` (Leanto/InPlace.lean: a string built by push or append gets a builder on entry into the loop, read back where it is returned) | — (no copy) | not used | O(n) per entry (`String.new`), O(1) | O(1), O(n) (`"".join`) | O(n) per entry and per return | O(n), O(1) | not used | Ruby, Python, Java, Go (only for a loop entered many times with a long string, as `list_rev_own`) | |
+| `strbuf_push`, `strbuf_append` | O(1), O(m) (unique) | not used | O(1), O(m), in place | O(1): appends a piece | O(1), O(m) | O(1), O(m) | not used | — | |
+| `list_append` | O(n): copies the first list, shares the second | O(n + m) | O(n + m) | O(n + m) | O(n + m) | O(n + m) | O(m) (extends the first list) | TS, Ruby, Python, Java, Go, Rust | `perf.prependLoop` |
+| `array_to_list_aux` (`acc ++ xs` from `Array.toListAppend`) | O(m) pushes onto `acc` (unique) | O(n + m) | O(n + m) | O(n + m) | O(n + m) | O(n + m) | O(m) | TS, Ruby, Python, Java, Go | |
+| `array_to_list` | O(n) | O(1) (the same array) | O(1) | O(1) | O(1) | O(1) | O(1) | — | |
+| `list_dropn` (`List.drop`) | O(k): walks to the rest, shares it | O(n − k): `slice` copies | O(1): a shared slice | O(n − k): a tuple slice | O(1): `subList` | O(1): a slice | O(k) unique, O(n) shared | TS, Python | `perf.dropLoop` |
+| `list_take`, `array_extract` | O(k) | O(k) | O(1) shared, O(k) | O(k) | O(1) view | O(1) slice | O(k) | — | |
+| `list_drop` (what is left of a list walked by index: a loop's result) | O(1): the current cell | O(n − i): `slice` | O(1): shared | O(n − i) | O(1): `subList` | O(1) | O(i) unique, O(n) shared | TS, Python | `perf.loopRest` |
+| `list_at`, `list_done`, `index_zero`, `index_add` (a list walked by index) | O(1) per step (the next cell) | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | — | |
+| `array_get`, `array_get_d`, `list_get_bang` | O(1) array, O(k) list | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | — | |
+| `list_head`, `list_head_d`, `list_head_boxed`, `list_is_empty` | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | — | |
+| `list_length`, `array_size`, `list_last`, `list_last_boxed` | O(n) list, O(1) array | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | — | |
+| `list_reverse`, `list_map`, `list_map_idx`, `list_filter`, `list_filter_map`, `list_filter_map_boxed`, `list_foldl`, `list_foldr`, `list_any`, `list_all`, `list_find`, `list_find_boxed`, `list_contains`, `list_elem`, `list_sum`, `list_zip`, `list_zip_with`, `list_zip_idx`, `list_partition`, `list_replicate`, `list_range`, `list_erase_idx`, `array_erase_idx_bang`, `array_all`, `array_any`, `array_filter`, `array_foldl` | O(n) (+ the function) | O(n) | O(n) | O(n) | O(n) | O(n) | O(n) | — | |
+| `list_merge_sort` | O(n log n) | O(n log n) | O(n log n) | O(n log n) | O(n log n) | O(n log n) | O(n log n) | — | |
+| `list_at_drop` (never produced: a name left in Go.lean's type inference) | — | — | — | — | — | — | — | — | |
+| `map_empty` | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | — | |
+| `map_insert`, `map_insert_if_new`, `map_erase`, `map_alter`, `map_alter_boxed`, `map_modify` | O(1) unique, O(n) shared | O(1) on the newest version (a `PMap`, design.md §3.4); an older one copies O(n) once | same | same | same | same | O(log n) unique (a `BTreeMap`), O(n) shared | Rust (log n) | `perf.mapInsert` |
+| `map_get`, `map_get_d`, `map_get_present`, `map_get_boxed`, `map_contains`, `map_size`, `map_is_empty` | O(1) | O(1); the first read of an older version rebuilds it, O(n) once | same | same | same | same | O(log n) | Rust (log n) | `perf.mapTwoVersions` |
+| `map_union`, `map_insert_many`, `set_insert_many` | O(m) into a unique map | O(m) on the newest version | same | same | same | same | O(m log n) | Rust (log n) | |
+| `map_inter`, `map_diff`, `map_filter`, `set_filter`, `map_all`, `map_any`, `set_all`, `set_any`, `set_eq`, `map_of_list`, `set_of_list`, `map_keys`, `map_values`, `map_to_list` | O(n) | O(n) | O(n) | O(n) | O(n) | O(n) | O(n) (O(n log n) to build) | Rust (log n) | |
+
+## Patterns
+
+What the printers write that is not a primitive, and costs that depend on
+how a value is shared rather than on the operation.
+
+| Pattern | Lean | TS | Ruby | Python | Java | Go | Rust | Worse than Lean | Benchmarks |
+|---|---|---|---|---|---|---|---|---|---|
+| A `match` taking `x :: xs` apart outside a loop (the tail) | O(1) | O(n): `xs.slice(1)` | O(1): `drop(1)` shares | O(n): `xs[1:]` | O(1): `subList` | O(1): a slice | O(n) when another branch uses the list (`x.clone().skip(1)`), else O(1) | TS, Python, Rust | `perf.tailHelper`, `perf.parserRest` |
+| A list walked in a loop, or by a recursion made a loop (Unrecurse) | O(1) per step | O(1): an index | O(1) | O(1) | O(1) | O(1) | O(1) | — | `perf.matchRec` |
+| `x :: xs` while something else still holds `xs` | O(1): the tail is shared | O(n) | O(n) | O(n) | O(n) | O(n) | O(n): `make_mut` copies | TS, Ruby, Python, Java, Go, Rust | `perf.consShared` |
+| An array pushed to in a loop (Leanto/InPlace.lean) | O(1) unique | O(1), in place | O(1) | O(n): tuples cannot change | O(1) | O(1) | O(1) unique | Python | `perf.pushLoop` |
+| An array set in a loop (Leanto/InPlace.lean) | O(1) unique | O(1), in place | O(1) | O(n) | O(1) | O(1) | O(n) when the index or value reads the array (`arr.clone().set(… arr.length() …)`), else O(1) | Python, Rust | `perf.setLoop` |
+| An array pushed to while something else holds it | O(n): copies | O(n) | O(n) | O(n) | O(n) | O(n) | O(n) | — | `perf.pushShared` |
+| A map inserted into while something else holds it | O(n): copies | O(1): versions | O(1) | O(1) | O(1) | O(1) | O(n) | — | `perf.mapShared` |
+| A structure update `{ s with f := v }` | O(1) unique (in place), O(fields) shared | O(fields) | O(fields) | O(fields) | O(fields) | O(fields) | O(1) when moved | — (fields are fixed per type) | |
+| A closure capturing a list, array or map | O(1) (one more reference) | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) (`Arc` clone) | — | |
+| A map key that is a structure, pair or enum | O(size of the key) to hash | O(size of the key) (`rt.ValueMap`) | O(size) | O(size) | O(size) | O(size) | O(size · log n) | — | |

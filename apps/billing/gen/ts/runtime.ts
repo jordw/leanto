@@ -294,6 +294,9 @@ export function appendOwned<A>(xs: readonly A[], ys: readonly A[]): readonly A[]
   return xs;
 }
 
+// A list built by `::` holds its elements in reverse, in an array of its own
+// (Leanto/InPlace.lean); `x :: xs` is then `pushOwned`.
+
 export function setOwned<A>(xs: readonly A[], i: bigint, v: A): readonly A[] {
   if (i < BigInt(xs.length)) (xs as A[])[Number(i)] = v;
   return xs;

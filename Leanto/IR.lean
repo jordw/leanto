@@ -39,6 +39,9 @@ inductive Ty where
   /-- `Leanto.Nat53` (`signed = false`) or `Leanto.Int53`: an integer of
   magnitude below `2^53`, the host's plain number type. -/
   | bounded (signed : Bool)
+  /-- A string being built in place: a local of one function that never
+  escapes it (Leanto/InPlace.lean; Java, Go, Ruby and Python only). -/
+  | strBuf
   deriving Inhabited, BEq, Repr
 
 inductive Lit where
@@ -825,6 +828,7 @@ partial def Ty.toJson : Ty → Json
   | .var n => obj "var" [("name", n)]
   | .index => "index"
   | .bounded s => obj "bounded" [("signed", s)]
+  | .strBuf => "strBuf"
 
 instance : ToJson Ty := ⟨Ty.toJson⟩
 

@@ -4,11 +4,12 @@ from __future__ import annotations
 import functools
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
+from typing import cast
 
 from .. import leanto_rt as rt
 from ..lean import list_take_while_tr
 
-__all__: list[str] = ["append_all", "claim_all", "insert_all", "record_all", "take_below"]
+__all__: list[str] = ["append_all", "append_strs", "claim_all", "cons_all", "cons_fold", "double_all", "insert_all", "push_all", "record_all", "take_below"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,3 +83,77 @@ def insert_all(n: int) -> int:
     x14: Mapping[str, None] = {}
     s2 = functools.reduce(lambda s, i2: rt.map_insert(s, str(i2), None), x11, x14)
     return len(m2) + len(s2)
+
+
+def _cons_loop(acc: tuple[int, ...], x: int) -> tuple[int, ...]:
+    """Lean: `Fixtures.Updates.consLoop` (Fixtures/Updates.lean:63)."""
+    acc = rt.rev_own(acc)
+    while True:
+        if x == 0:
+            return rt.unrev(acc)
+        else:
+            n = rt.nat_sub(x, 1)
+            acc, x = rt.push_owned(acc, n), n
+            continue
+
+
+def cons_all(n: int) -> int:
+    """Lean: `Fixtures.Updates.consAll` (Fixtures/Updates.lean:68)."""
+    return len(_cons_loop((), n)[::-1])
+
+
+def cons_fold(n: int) -> int:
+    """Lean: `Fixtures.Updates.consFold` (Fixtures/Updates.lean:71)."""
+    return len(rt.freeze(functools.reduce(lambda acc, i: rt.push_owned(acc, i), tuple(range(n)), cast(tuple[int, ...], rt.own(())))))
+
+
+def _double(x: tuple[int, ...]) -> tuple[int, ...]:
+    """Lean: `Fixtures.Updates.double` (Fixtures/Updates.lean:75)."""
+    head_stack: tuple[int, ...] = rt.stack_new()
+    depth: int = 0
+    i: int = 0
+    while True:
+        if i >= len(x):
+            result: tuple[int, ...] = rt.rev_own(x[i:])
+            while True:
+                if depth == 0:
+                    return rt.unrev(result)
+                else:
+                    depth = rt.nat_sub(depth, 1)
+                    head2 = rt.stack_top(head_stack)
+                    head_stack = rt.stack_pop(head_stack)
+                    result = rt.push_owned(result, 2 * head2)
+                    continue
+        else:
+            head = x[i]
+            head_stack = rt.stack_push(head_stack, head)
+            depth = depth + 1
+            i = i + 1
+            continue
+
+
+def double_all(n: int) -> int:
+    """Lean: `Fixtures.Updates.doubleAll` (Fixtures/Updates.lean:81)."""
+    return len(_double(tuple(range(n))))
+
+
+def _push_loop(s: str, x: int) -> str:
+    """Lean: `Fixtures.Updates.pushLoop` (Fixtures/Updates.lean:84)."""
+    s_buf: list[str] = [s]
+    while True:
+        if x == 0:
+            return "".join(s_buf)
+        else:
+            n = rt.nat_sub(x, 1)
+            s_buf, x = rt.strbuf_add(s_buf, rt.char_of_nat(97 + rt.nat_mod(n, 26))), n
+            continue
+
+
+def push_all(n: int) -> int:
+    """Lean: `Fixtures.Updates.pushAll` (Fixtures/Updates.lean:89)."""
+    return len(_push_loop("", n))
+
+
+def append_strs(n: int) -> int:
+    """Lean: `Fixtures.Updates.appendStrs` (Fixtures/Updates.lean:92)."""
+    return len("".join(functools.reduce(lambda s, i: rt.strbuf_add(s, str(rt.nat_mod(i, 10))), tuple(range(n)), [""])))

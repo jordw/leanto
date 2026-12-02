@@ -171,6 +171,44 @@ def get_bang[A](inst: Inhabited[A], xs: tuple[A, ...], i: int) -> A:
     return xs[i] if i < len(xs) else inst.default
 
 
+# A list built by `::` holds its elements in reverse, in a Python list of its
+# own that the generated code types as the tuple it stands for
+# (Leanto/InPlace.lean): `x :: xs` is a push. Nothing else sees the list:
+# `unrev` and `freeze` give tuples.
+
+
+def own[A](xs: tuple[A, ...]) -> tuple[A, ...]:
+    """A private, growable copy of `xs`."""
+    return cast(tuple[A, ...], list(xs))
+
+
+def rev_own[A](xs: tuple[A, ...]) -> tuple[A, ...]:
+    """A private, growable copy of `xs` in reverse."""
+    return cast(tuple[A, ...], list(reversed(xs)))
+
+
+def push_owned[A](xs: tuple[A, ...], x: A) -> tuple[A, ...]:
+    """`xs.push x` on a list from `own` or `rev_own`."""
+    cast(list[A], xs).append(x)
+    return xs
+
+
+def unrev[A](xs: tuple[A, ...]) -> tuple[A, ...]:
+    """The list a `rev_own` builder holds."""
+    return tuple(reversed(xs))
+
+
+def freeze[A](xs: tuple[A, ...]) -> tuple[A, ...]:
+    """A builder as the tuple of its elements."""
+    return tuple(xs)
+
+
+def strbuf_add(b: list[str], s: str) -> list[str]:
+    """`s.push c` or `s ++ t` on a string being built (a list of its pieces)."""
+    b.append(s)
+    return b
+
+
 def list_cons[A](x: A, xs: tuple[A, ...]) -> tuple[A, ...]:
     """`x :: xs`. A function, not the literal `(x, *xs)`, whose inferred type
     (a fixed-length tuple) pyright then widens through loops and folds to a

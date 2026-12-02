@@ -80,4 +80,88 @@ public final class Updates {
     Map<String, Unit> s2 = Rt.foldl(x11, x14, (Map<String, Unit> s, BigInteger i2) -> Rt.mapInsert(s, i2.toString(), Unit.UNIT));
     return BigInteger.valueOf(m2.size()).add(BigInteger.valueOf(s2.size()));
   }
+
+  /** Lean: `Fixtures.Updates.consLoop` (Fixtures/Updates.lean:63) */
+  private static List<BigInteger> consLoop(List<BigInteger> acc, BigInteger x) {
+    acc = Rt.revOwn(acc);
+    while (true) {
+      if (x.equals(BigInteger.ZERO)) {
+        return Rt.unrev(acc);
+      } else {
+        BigInteger n = Rt.natSub(x, BigInteger.ONE);
+        acc = Rt.pushOwned(acc, n);
+        x = n;
+        continue;
+      }
+    }
+  }
+
+  /** Lean: `Fixtures.Updates.consAll` (Fixtures/Updates.lean:68) */
+  public static BigInteger consAll(BigInteger n) {
+    return BigInteger.valueOf(consLoop(List.of(), n).reversed().size());
+  }
+
+  /** Lean: `Fixtures.Updates.consFold` (Fixtures/Updates.lean:71) */
+  public static BigInteger consFold(BigInteger n) {
+    return BigInteger.valueOf(Rt.foldl(Rt.range(n), Rt.own(List.of()), (List<BigInteger> acc, BigInteger i) -> Rt.pushOwned(acc, i)).size());
+  }
+
+  /** Lean: `Fixtures.Updates.double` (Fixtures/Updates.lean:75) */
+  private static List<BigInteger> double_(List<BigInteger> x) {
+    List<BigInteger> headStack = Rt.stackNew();
+    BigInteger depth = BigInteger.ZERO;
+    int i = 0;
+    while (true) {
+      if (i >= x.size()) {
+        List<BigInteger> result = Rt.revOwn(x.subList(i, x.size()));
+        while (true) {
+          if (depth.equals(BigInteger.ZERO)) {
+            return Rt.unrev(result);
+          } else {
+            depth = Rt.natSub(depth, BigInteger.ONE);
+            BigInteger head2 = Rt.stackTop(headStack);
+            headStack = Rt.stackPop(headStack);
+            result = Rt.pushOwned(result, BigInteger.TWO.multiply(head2));
+            continue;
+          }
+        }
+      } else {
+        BigInteger head = x.get(i);
+        headStack = Rt.stackPush(headStack, head);
+        depth = depth.add(BigInteger.ONE);
+        i = i + 1;
+        continue;
+      }
+    }
+  }
+
+  /** Lean: `Fixtures.Updates.doubleAll` (Fixtures/Updates.lean:81) */
+  public static BigInteger doubleAll(BigInteger n) {
+    return BigInteger.valueOf(double_(Rt.range(n)).size());
+  }
+
+  /** Lean: `Fixtures.Updates.pushLoop` (Fixtures/Updates.lean:84) */
+  private static String pushLoop(String s, BigInteger x) {
+    StringBuilder sBuf = new StringBuilder(s);
+    while (true) {
+      if (x.equals(BigInteger.ZERO)) {
+        return sBuf.toString();
+      } else {
+        BigInteger n = Rt.natSub(x, BigInteger.ONE);
+        sBuf = sBuf.appendCodePoint(Rt.charOfNat(BigInteger.valueOf(97).add(Rt.natMod(n, BigInteger.valueOf(26)))));
+        x = n;
+        continue;
+      }
+    }
+  }
+
+  /** Lean: `Fixtures.Updates.pushAll` (Fixtures/Updates.lean:89) */
+  public static BigInteger pushAll(BigInteger n) {
+    return Rt.stringLength(pushLoop("", n));
+  }
+
+  /** Lean: `Fixtures.Updates.appendStrs` (Fixtures/Updates.lean:92) */
+  public static BigInteger appendStrs(BigInteger n) {
+    return Rt.stringLength(Rt.foldl(Rt.range(n), new StringBuilder(""), (StringBuilder s, BigInteger i) -> s.append(Rt.natMod(i, BigInteger.TEN).toString())).toString());
+  }
 }

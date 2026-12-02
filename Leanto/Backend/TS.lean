@@ -128,7 +128,7 @@ partial def ty : Ty → PM String
   | .nat | .int | .uint _ => return "bigint"
   | .bounded _ => return "number"
   | .bool => return "boolean"
-  | .string | .char => return "string"
+  | .string | .char | .strBuf => return "string"
   | .unit => return "undefined"
   | .index => return "number"
   | .list t | .array t => do
@@ -424,6 +424,9 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "array_push_owned", [a, x] => return (s!"{← rt "pushOwned"}({← args [a, x]})", 19)
   | "list_append_owned", [a, b] => return (s!"{← rt "appendOwned"}({← args [a, b]})", 19)
   | "array_set_owned", [xs, i, v] => return (s!"{← rt "setOwned"}({← args [xs, i, v]})", 19)
+  -- a list built by `::` in reverse (Leanto/InPlace.lean)
+  | "list_rev_own", [xs] | "list_unrev", [xs] => return (s!"[...{← expr xs 19}].reverse()", 19)
+  | "array_freeze", [xs] => exprP xs
   | "list_sum", [xs] => return (s!"{← expr xs 19}.reduce((a, b) => a + b, 0n)", 19)
   | "list_contains", [xs, x] => return (s!"{← expr xs 19}.includes({← expr x 1})", 19)
   | "list_elem", [x, xs] => return (s!"{← expr xs 19}.includes({← expr x 1})", 19)

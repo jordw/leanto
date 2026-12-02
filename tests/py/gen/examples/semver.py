@@ -44,14 +44,15 @@ class Comparator:
 
 def _parse_set_filter_tr_loop(a: tuple[str, ...], a2: tuple[str, ...]) -> tuple[str, ...]:
     """Lean: `List.filterTR.loop._at_.Examples.Semver.parseSet.spec_0` (Examples/Semver.lean:166)."""
+    a2 = rt.rev_own(a2)
     i: int = 0
     while True:
         if i >= len(a):
-            return a2[::-1]
+            return rt.freeze(a2)
         else:
             head = a[i]
             if head != "":
-                i, a2 = i + 1, rt.list_cons(head, a2)
+                i, a2 = i + 1, rt.push_owned(a2, head)
                 continue
             else:
                 i = i + 1
@@ -60,10 +61,11 @@ def _parse_set_filter_tr_loop(a: tuple[str, ...], a2: tuple[str, ...]) -> tuple[
 
 def _parse_set_map_m_loop(x: tuple[str, ...], x2: tuple[tuple[Comparator, ...], ...]) -> tuple[tuple[Comparator, ...], ...] | None:
     """Lean: `List.mapM.loop._at_.Examples.Semver.parseSet.spec_1` (Examples/Semver.lean:166)."""
+    x2 = rt.rev_own(x2)
     i: int = 0
     while True:
         if i >= len(x):
-            return x2[::-1]
+            return rt.freeze(x2)
         else:
             head = x[i]
             x5 = _parse_comparator(head)
@@ -71,7 +73,7 @@ def _parse_set_map_m_loop(x: tuple[str, ...], x2: tuple[tuple[Comparator, ...], 
                 return None
             else:
                 val = x5
-                i, x2 = i + 1, rt.list_cons(val, x2)
+                i, x2 = i + 1, rt.push_owned(x2, val)
                 continue
 
 
@@ -89,10 +91,11 @@ def _parse_set_flat_map_tr_go(a: tuple[tuple[Comparator, ...], ...], a2: tuple[C
 
 def _range_parse_map_m_loop(x: tuple[str, ...], x2: tuple[tuple[Comparator, ...], ...]) -> tuple[tuple[Comparator, ...], ...] | None:
     """Lean: `List.mapM.loop._at_.Examples.Semver.Range.parse.spec_0` (Examples/Semver.lean:172)."""
+    x2 = rt.rev_own(x2)
     i: int = 0
     while True:
         if i >= len(x):
-            return x2[::-1]
+            return rt.freeze(x2)
         else:
             head = x[i]
             x5 = _parse_set(head)
@@ -100,16 +103,17 @@ def _range_parse_map_m_loop(x: tuple[str, ...], x2: tuple[tuple[Comparator, ...]
                 return None
             else:
                 val = x5
-                i, x2 = i + 1, rt.list_cons(val, x2)
+                i, x2 = i + 1, rt.push_owned(x2, val)
                 continue
 
 
 def _version_parse_map_m_loop(x: tuple[str, ...], x2: tuple[Ident, ...]) -> tuple[Ident, ...] | None:
     """Lean: `List.mapM.loop._at_.Examples.Semver.Version.parse.spec_0` (Examples/Semver.lean:68)."""
+    x2 = rt.rev_own(x2)
     i: int = 0
     while True:
         if i >= len(x):
-            return x2[::-1]
+            return rt.freeze(x2)
         else:
             head = x[i]
             x5 = _parse_ident(head)
@@ -117,16 +121,17 @@ def _version_parse_map_m_loop(x: tuple[str, ...], x2: tuple[Ident, ...]) -> tupl
                 return None
             else:
                 val = x5
-                i, x2 = i + 1, rt.list_cons(val, x2)
+                i, x2 = i + 1, rt.push_owned(x2, val)
                 continue
 
 
 def _version_parse_map_m_loop2(x: tuple[str, ...], x2: tuple[str, ...]) -> tuple[str, ...] | None:
     """Lean: `List.mapM.loop._at_.Examples.Semver.Version.parse.spec_1` (Examples/Semver.lean:68)."""
+    x2 = rt.rev_own(x2)
     i: int = 0
     while True:
         if i >= len(x):
-            return x2[::-1]
+            return rt.freeze(x2)
         else:
             head = x[i]
             x5 = _parse_build(head)
@@ -134,7 +139,7 @@ def _version_parse_map_m_loop2(x: tuple[str, ...], x2: tuple[str, ...]) -> tuple
                 return None
             else:
                 val = x5
-                i, x2 = i + 1, rt.list_cons(val, x2)
+                i, x2 = i + 1, rt.push_owned(x2, val)
                 continue
 
 

@@ -455,14 +455,15 @@ public final class Paxos {
 
   /** Lean: `List.mapTR.loop._at_.Examples.Paxos.Cluster.init.spec_0` (Examples/Paxos.lean:200) */
   private static List<Node> Cluster_init_mapTRLoop(List<BigInteger> ids, List<BigInteger> a, List<Node> a2) {
+    a2 = Rt.revOwn(a2);
     int i = 0;
     while (true) {
       if (i >= a.size()) {
-        return a2.reversed();
+        return a2;
       } else {
         BigInteger head = a.get(i);
         i = i + 1;
-        a2 = Rt.cons(Node_init(head, ids), a2);
+        a2 = Rt.pushOwned(a2, Node_init(head, ids));
         continue;
       }
     }

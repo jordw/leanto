@@ -721,7 +721,7 @@ partial def ty : Ty → PM String
   | .nat => useRt "Nat"
   | .int => useRt "Int"
   | .bool => return "bool"
-  | .string => return "String"
+  | .string | .strBuf => return "String"
   | .char => return "char"
   | .unit => return "()"
   | .uint b => return s!"u{b}"
@@ -1503,6 +1503,10 @@ partial def primP (op : String) (as : List Expr) (exp : Option Ty) : PM (String 
   | "array_to_list_aux", [xs, acc] => return (s!"{← recv acc}.append({← v xs})", 19)
   | "array_to_list", [xs] => useP xs .val exp
   | "list_reverse", [xs] => return (s!"{← recv xs}.reverse()", 19)
+  -- an empty literal's element type cannot be inferred from `.length()`
+  | "list_length", [.prim "list_nil" []] | "array_size", [.prim "array_empty" _] =>
+    return (← v (.lit (.nat 0)) (some .nat), 19)
+  | "list_is_empty", [.prim "list_nil" []] | "list_is_empty", [.prim "array_empty" _] => return ("true", 20)
   | "list_length", [xs] | "array_size", [xs] => return (s!"{← pl xs}.length()", 19)
   | "list_is_empty", [xs] => return (s!"{← pl xs}.is_empty()", 19)
   | "list_head", [xs] => return (s!"{← pl xs}.head()", 19)
@@ -1995,7 +1999,7 @@ partial def codecOf (vars : List (String × String)) (direct : Bool) : Ty → PM
   | .var v => match vars.lookup v with
     | some c => return if direct then c else s!"{c}.clone()"
     | none => return "crate::rt::unit_codec()"
-  | .fn .. | .index => return "crate::rt::unit_codec()"
+  | .fn .. | .index | .strBuf => return "crate::rt::unit_codec()"
 
 /-- The JSON key of a field: `tag` is `tag_` (the discriminant of unions). -/
 def jsonKey (f : String) : String := if f == "tag" then "tag_" else f

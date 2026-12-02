@@ -60,4 +60,37 @@ its result with `acc.push x` and stops at the first element failing `p`. -/
   let s := (List.range n).foldl (fun (s : Std.HashSet String) i => s.insert (toString i)) {}
   m.size + s.size
 
+/-- A list built by `::` in a loop, then reversed (the accumulator idiom). -/
+def consLoop (acc : List Nat) : Nat → List Nat
+  | 0 => acc
+  | k + 1 => consLoop (k :: acc) k
+
+@[leanto] def consAll (n : Nat) : Nat :=
+  (consLoop [] n).reverse.length
+
+/-- The same with a fold. -/
+@[leanto] def consFold (n : Nat) : Nat :=
+  ((List.range n).foldl (fun acc i => i :: acc) []).reverse.length
+
+/-- A map written by hand: not tail recursive, so it conses onto the result
+of the recursive call, and takes its input apart with `x :: xs`. -/
+def double : List Nat → List Nat
+  | [] => []
+  | x :: xs => (2 * x) :: double xs
+
+@[leanto] def doubleAll (n : Nat) : Nat :=
+  (double (List.range n)).length
+
+/-- A string built one character at a time in a loop. -/
+def pushLoop (s : String) : Nat → String
+  | 0 => s
+  | k + 1 => pushLoop (s.push (Char.ofNat (97 + k % 26))) k
+
+@[leanto] def pushAll (n : Nat) : Nat :=
+  (pushLoop "" n).length
+
+/-- A string built by appending in a fold. -/
+@[leanto] def appendStrs (n : Nat) : Nat :=
+  ((List.range n).foldl (fun s i => s ++ toString (i % 10)) "").length
+
 end Fixtures.Updates

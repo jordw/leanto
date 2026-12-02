@@ -87,37 +87,40 @@ def _self_refs_for_in_loop(as2: tuple[int, ...], as_: tuple[int, ...], b: tuple[
 
 def _capture_loop_map_tr_loop(y: int, a: int, a2: tuple[int, ...], a3: tuple[int, ...]) -> tuple[int, ...]:
     """Lean: `List.mapTR.loop._at_.Fixtures.Semantics.captureLoop.spec_0` (Fixtures/Semantics.lean:286)."""
+    a3 = rt.rev_own(a3)
     i: int = 0
     while True:
         if i >= len(a2):
-            return a3[::-1]
+            return rt.freeze(a3)
         else:
             head = a2[i]
-            i, a3 = i + 1, rt.list_cons(head * y + a, a3)
+            i, a3 = i + 1, rt.push_owned(a3, head * y + a)
             continue
 
 
 def _closures_map_tr_loop(a: tuple[Callable[[int], int], ...], a2: tuple[int, ...]) -> tuple[int, ...]:
     """Lean: `List.mapTR.loop._at_.Fixtures.Semantics.closures.spec_1` (Fixtures/Semantics.lean:293)."""
+    a2 = rt.rev_own(a2)
     i: int = 0
     while True:
         if i >= len(a):
-            return a2[::-1]
+            return rt.freeze(a2)
         else:
             head = a[i]
-            i, a2 = i + 1, rt.list_cons(head(1), a2)
+            i, a2 = i + 1, rt.push_owned(a2, head(1))
             continue
 
 
 def _self_refs_map_tr_loop(a: tuple[Callable[[int], int], ...], a2: tuple[int, ...]) -> tuple[int, ...]:
     """Lean: `List.mapTR.loop._at_.Fixtures.Semantics.selfRefs.spec_0` (Fixtures/Semantics.lean:302)."""
+    a2 = rt.rev_own(a2)
     i: int = 0
     while True:
         if i >= len(a):
-            return a2[::-1]
+            return rt.freeze(a2)
         else:
             head = a[i]
-            i, a2 = i + 1, rt.list_cons(head(0), a2)
+            i, a2 = i + 1, rt.push_owned(a2, head(0))
             continue
 
 
@@ -550,24 +553,26 @@ def self_refs(xs: tuple[int, ...]) -> tuple[int, ...]:
 
 def adders_of(x: tuple[int, ...], x2: tuple[Callable[[int], int], ...]) -> tuple[Callable[[int], int], ...]:
     """Lean: `Fixtures.Semantics.addersOf` (Fixtures/Semantics.lean:309)."""
+    x2 = rt.rev_own(x2)
     i: int = 0
     while True:
         if i >= len(x):
-            return x2
+            return rt.unrev(x2)
         else:
             head = x[i]
             def _f(y: int, head: int = head) -> int:
                 return y + head
-            i, x2 = i + 1, rt.list_cons(_f, x2)
+            i, x2 = i + 1, rt.push_owned(x2, _f)
             continue
 
 
 def pickers_of(x: tuple[int, ...], x2: tuple[Callable[[int], int], ...]) -> tuple[Callable[[int], int], ...]:
     """Lean: `Fixtures.Semantics.pickersOf` (Fixtures/Semantics.lean:315)."""
+    x2 = rt.rev_own(x2)
     i: int = 0
     while True:
         if i >= len(x):
-            return x2
+            return rt.unrev(x2)
         else:
             head = x[i]
             k = head * 2
@@ -576,7 +581,7 @@ def pickers_of(x: tuple[int, ...], x2: tuple[Callable[[int], int], ...]) -> tupl
                     return k
                 else:
                     return y + k
-            i, x2 = i + 1, rt.list_cons(_f, x2)
+            i, x2 = i + 1, rt.push_owned(x2, _f)
             continue
 
 

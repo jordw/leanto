@@ -448,6 +448,11 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "array_push_owned", [a, x] => return (s!"{← rt "push_owned"}({← args [a, x]})", 19)
   | "list_append_owned", [a, b] => return (s!"{← rt "append_owned"}({← args [a, b]})", 19)
   | "array_set_owned", [xs, i, v] => return (s!"{← rt "array_set_owned"}({← args [xs, i, v]})", 19)
+  -- a list built by `::` in reverse, a string built in place (Leanto/InPlace.lean)
+  | "list_rev_own", [xs] | "list_unrev", [xs] => return (s!"{← expr xs 19}.reverse", 19)
+  | "array_freeze", [xs] | "strbuf_str", [xs] => exprP xs
+  | "strbuf_of", [s] => return (s!"String.new({← expr s 1})", 19)
+  | "strbuf_push", [b, x] | "strbuf_append", [b, x] => return (s!"({← expr b 13} << {← expr x 14})", 20)
   | "list_sum", [xs] => return (s!"{← expr xs 19}.sum", 19)
   | "list_contains", [xs, x] => return (s!"{← expr xs 19}.include?({← expr x 1})", 19)
   | "list_elem", [x, xs] => return (s!"{← expr xs 19}.include?({← expr x 1})", 19)
@@ -675,7 +680,7 @@ partial def codecOf : Ty → PM String
   | .named n [] => useSymbol (codecSym n)
   | .named n as => return s!"{← useSymbol (codecSym n)}({", ".intercalate (← as.mapM codecOf)})"
   | .var v => return ((← read).codecVars.lookup v).getD "nil"
-  | .fn .. | .index => return "nil"
+  | .fn .. | .index | .strBuf => return "nil"
 
 /-- `"key" => <v.field, encoded>` -/
 def encField (f : Field) : PM String := do

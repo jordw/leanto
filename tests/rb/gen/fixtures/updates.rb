@@ -75,8 +75,90 @@ module Fixtures
       Leanto::Rt.map_size(m2) + Leanto::Rt.map_size(s2)
     end
 
+    # Lean: `Fixtures.Updates.consLoop` (Fixtures/Updates.lean:63)
+    def cons_loop(acc, x)
+      acc = acc.reverse
+      while true
+        if x == 0
+          return acc.reverse
+        else
+          n = Leanto::Rt.nat_sub(x, 1)
+          acc, x = Leanto::Rt.push_owned(acc, n), n
+          next
+        end
+      end
+    end
+
+    # Lean: `Fixtures.Updates.consAll` (Fixtures/Updates.lean:68)
+    def cons_all(n)
+      cons_loop([], n).reverse.length
+    end
+
+    # Lean: `Fixtures.Updates.consFold` (Fixtures/Updates.lean:71)
+    def cons_fold(n)
+      (0...n).to_a.reduce([].dup) { |acc, i| Leanto::Rt.push_owned(acc, i) }.length
+    end
+
+    # Lean: `Fixtures.Updates.double` (Fixtures/Updates.lean:75)
+    def double(x)
+      head_stack = Leanto::Rt.stack_new
+      depth = 0
+      i = 0
+      while true
+        if i >= x.length
+          result = x.drop(i).reverse
+          while true
+            if depth == 0
+              return result.reverse
+            else
+              depth = Leanto::Rt.nat_sub(depth, 1)
+              head2 = Leanto::Rt.stack_top(head_stack)
+              head_stack = Leanto::Rt.stack_pop(head_stack)
+              result = Leanto::Rt.push_owned(result, 2 * head2)
+              next
+            end
+          end
+        else
+          head = x[i]
+          head_stack = Leanto::Rt.stack_push(head_stack, head)
+          depth = depth + 1
+          i = i + 1
+          next
+        end
+      end
+    end
+
+    # Lean: `Fixtures.Updates.doubleAll` (Fixtures/Updates.lean:81)
+    def double_all(n)
+      double((0...n).to_a).length
+    end
+
+    # Lean: `Fixtures.Updates.pushLoop` (Fixtures/Updates.lean:84)
+    def push_loop(s, x)
+      s_buf = String.new(s)
+      while true
+        if x == 0
+          return s_buf
+        else
+          n = Leanto::Rt.nat_sub(x, 1)
+          s_buf, x = (s_buf << Leanto::Rt.char_of_nat(97 + Leanto::Rt.nat_mod(n, 26))), n
+          next
+        end
+      end
+    end
+
+    # Lean: `Fixtures.Updates.pushAll` (Fixtures/Updates.lean:89)
+    def push_all(n)
+      push_loop("", n).length
+    end
+
+    # Lean: `Fixtures.Updates.appendStrs` (Fixtures/Updates.lean:92)
+    def append_strs(n)
+      (0...n).to_a.reduce(String.new("")) { |s, i| (s << Leanto::Rt.nat_mod(i, 10).to_s) }.length
+    end
+
     private_constant :Table, :Outer
 
-    private_class_method :claim, :record
+    private_class_method :claim, :record, :cons_loop, :double, :push_loop
   end
 end
