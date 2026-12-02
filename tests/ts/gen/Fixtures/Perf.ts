@@ -8,12 +8,13 @@ import * as rt from "../runtime.ts";
 
 /** Lean: `Fixtures.Perf.consGo` (Fixtures/Perf.lean:17) */
 function consGo(acc: readonly bigint[], x: bigint): readonly bigint[] {
+  acc = [...acc].reverse();
   while (true) {
     if (x === 0n) {
-      return acc;
+      return [...acc].reverse();
     } else {
       const n = rt.natSub(x, 1n);
-      [acc, x] = [[n, ...acc], n];
+      [acc, x] = [rt.pushOwned(acc, n), n];
       continue;
     }
   }
@@ -39,16 +40,15 @@ function double(x: readonly bigint[]): readonly bigint[] {
   let i: number = 0;
   while (true) {
     if (i >= x.length) {
-      let result: readonly bigint[] = x.slice(i);
+      let result: readonly bigint[] = [...x.slice(i)].reverse();
       while (true) {
         if (depth === 0n) {
-          return result;
+          return [...result].reverse();
         } else {
           depth = rt.natSub(depth, 1n);
           const head2 = rt.stackTop(headStack);
           headStack = rt.stackPop(headStack);
-          const r2 = result;
-          result = [2n * head2, ...r2];
+          result = rt.pushOwned(result, 2n * head2);
           continue;
         }
       }

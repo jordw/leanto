@@ -17,12 +17,13 @@ type log struct {
 
 // consGo is Lean's `Fixtures.Perf.consGo` (Fixtures/Perf.lean:17).
 func consGo(acc []rt.Nat, x rt.Nat) []rt.Nat {
+	acc = rt.RevOwn(acc)
 	for {
 		if x.IsZero() {
-			return acc
+			return rt.Reverse(acc)
 		}
 		n := x.Sub(rt.NatOf(1))
-		acc, x = rt.Cons(n, acc), n
+		acc, x = rt.PushOwned(acc, n), n
 	}
 }
 
@@ -44,16 +45,15 @@ func double(x []rt.Nat) []rt.Nat {
 	i := 0
 	for {
 		if i >= len(x) {
-			result := x[i:]
+			result := rt.RevOwn(x[i:])
 			for {
 				if depth.IsZero() {
-					return result
+					return rt.Reverse(result)
 				}
 				depth = depth.Sub(rt.NatOf(1))
 				head2 := rt.StackTop(headStack)
 				headStack = rt.StackPop(headStack)
-				r2 := result
-				result = rt.Cons(rt.NatOf(2).Mul(head2), r2)
+				result = rt.PushOwned(result, rt.NatOf(2).Mul(head2))
 			}
 		}
 		head := x[i]
@@ -259,23 +259,25 @@ func setStep(l log, i rt.Nat) log {
 
 // pushStrGo is Lean's `Fixtures.Perf.pushStrGo` (Fixtures/Perf.lean:125).
 func pushStrGo(s string, x rt.Nat) string {
+	sBuf := rt.StrBufOf(s)
 	for {
 		if x.IsZero() {
-			return s
+			return sBuf.String()
 		}
 		n := x.Sub(rt.NatOf(1))
-		s, x = s+string('a'), n
+		sBuf, x = rt.StrBufPush(sBuf, 'a'), n
 	}
 }
 
 // appendStrGo is Lean's `Fixtures.Perf.appendStrGo` (Fixtures/Perf.lean:130).
 func appendStrGo(s string, x rt.Nat) string {
+	sBuf := rt.StrBufOf(s)
 	for {
 		if x.IsZero() {
-			return s
+			return sBuf.String()
 		}
 		n := x.Sub(rt.NatOf(1))
-		s, x = s+"ab", n
+		sBuf, x = rt.StrBufAppend(sBuf, "ab"), n
 	}
 }
 

@@ -12,12 +12,13 @@ module Fixtures
 
     # Lean: `Fixtures.Perf.consGo` (Fixtures/Perf.lean:17)
     def cons_go(acc, x)
+      acc = acc.reverse
       while true
         if x == 0
-          return acc
+          return acc.reverse
         else
           n = Leanto::Rt.nat_sub(x, 1)
-          acc, x = [n, *acc], n
+          acc, x = Leanto::Rt.push_owned(acc, n), n
           next
         end
       end
@@ -43,16 +44,15 @@ module Fixtures
       i = 0
       while true
         if i >= x.length
-          result = x.drop(i)
+          result = x.drop(i).reverse
           while true
             if depth == 0
-              return result
+              return result.reverse
             else
               depth = Leanto::Rt.nat_sub(depth, 1)
               head2 = Leanto::Rt.stack_top(head_stack)
               head_stack = Leanto::Rt.stack_pop(head_stack)
-              r2 = result
-              result = [2 * head2, *r2]
+              result = Leanto::Rt.push_owned(result, 2 * head2)
               next
             end
           end
@@ -291,12 +291,13 @@ module Fixtures
 
     # Lean: `Fixtures.Perf.pushStrGo` (Fixtures/Perf.lean:125)
     def push_str_go(s, x)
+      s_buf = String.new(s)
       while true
         if x == 0
-          return s
+          return s_buf
         else
           n = Leanto::Rt.nat_sub(x, 1)
-          s, x = s + "a", n
+          s_buf, x = (s_buf << "a"), n
           next
         end
       end
@@ -304,12 +305,13 @@ module Fixtures
 
     # Lean: `Fixtures.Perf.appendStrGo` (Fixtures/Perf.lean:130)
     def append_str_go(s, x)
+      s_buf = String.new(s)
       while true
         if x == 0
-          return s
+          return s_buf
         else
           n = Leanto::Rt.nat_sub(x, 1)
-          s, x = s + "ab", n
+          s_buf, x = (s_buf << "ab"), n
           next
         end
       end
