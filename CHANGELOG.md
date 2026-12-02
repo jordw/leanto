@@ -20,6 +20,11 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 
 ### Added
 
+- docs/costs.md: what every primitive and printer pattern costs in Lean
+  and in each language, marking where a language is asymptotically worse.
+  `bin/test` fails when a primitive has no row; `bin/test --perf` times 21
+  scaling benchmarks (Fixtures/Perf.lean) in Lean and every language and
+  fails when how their time grows disagrees with the table.
 - `for` loops over an `Array` (with `break`, `continue`, early `return` and
   `throw`, nested): Lean compiles them to a loop over a `USize` index,
   which leanto reads as a `Nat`. `for x in arr[a:b]` (a `Subarray`) is

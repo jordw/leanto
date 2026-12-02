@@ -8,6 +8,7 @@ import { addDigits, alternate, describe, doubleAll, evens, isort, joinWith, maxL
 import { assocTest, at_, finAdd, finOps, sumFin, vec, vecMap, vecOps } from "../Fixtures/Finite.ts";
 import { runGeneric } from "../Fixtures/GenericOption.ts";
 import { runNested } from "../Fixtures/NestedOption.ts";
+import { runPerf } from "../Fixtures/Perf.ts";
 import { runStrs } from "../Fixtures/Strs.ts";
 import { Chain_down, Chain_sum, Even_count, Even_ofNat, Expr_chain, Expr_eval, Expr_render, Tree_depth, Tree_full, Tree_labels, Tree_mapLabels, Tree_path, Tree_render, Tree_size, type Value, Value_get_, Value_render, Value_sample, Value_sum } from "../Fixtures/Trees.ts";
 
@@ -22,22 +23,22 @@ export interface Result {
   readonly paid: boolean;
 }
 
-/** Lean: `Fixtures.Cases.isClose` (Fixtures/Cases.lean:44) */
+/** Lean: `Fixtures.Cases.isClose` (Fixtures/Cases.lean:46) */
 export function isClose(a: Action): boolean {
   return a === "close";
 }
 
-/** Lean: `Fixtures.Cases.differ` (Fixtures/Cases.lean:45) */
+/** Lean: `Fixtures.Cases.differ` (Fixtures/Cases.lean:47) */
 export function differ(a: Action, b: Action): boolean {
   return a !== b;
 }
 
-/** Lean: `Fixtures.Cases.same` (Fixtures/Cases.lean:46) */
+/** Lean: `Fixtures.Cases.same` (Fixtures/Cases.lean:48) */
 export function same(a: Action, b: Action): boolean {
   return a === b;
 }
 
-/** Lean: `Fixtures.Cases.action?` (Fixtures/Cases.lean:48) */
+/** Lean: `Fixtures.Cases.action?` (Fixtures/Cases.lean:50) */
 export function action_(s: string): Action | null {
   if (s === "stop") {
     return "stop";
@@ -54,7 +55,7 @@ export function action_(s: string): Action | null {
   }
 }
 
-/** Lean: `Fixtures.Cases.joinPoints` (Fixtures/Cases.lean:59) */
+/** Lean: `Fixtures.Cases.joinPoints` (Fixtures/Cases.lean:61) */
 export function joinPoints(o: bigint | null, m: Mode, x: bigint, credit: bigint): readonly [Result, bigint] {
   const f = (_x2: undefined): bigint => 0n;
   let y: bigint;
@@ -117,7 +118,7 @@ export function joinPoints(o: bigint | null, m: Mode, x: bigint, credit: bigint)
   return jp2(x - y6 + 1n);
 }
 
-/** Lean: `Fixtures.Cases.showOpt` (Fixtures/Cases.lean:74) */
+/** Lean: `Fixtures.Cases.showOpt` (Fixtures/Cases.lean:76) */
 export function showOpt(o: string | null): string {
   if (o === null) {
     return "none";
@@ -127,7 +128,7 @@ export function showOpt(o: string | null): string {
   }
 }
 
-/** Lean: `Fixtures.Cases.trees` (Fixtures/Cases.lean:79) */
+/** Lean: `Fixtures.Cases.trees` (Fixtures/Cases.lean:81) */
 export function trees(w: string, arg: string): string {
   const ns = rt.splitOn(arg, ",").map((x4: string): bigint => {
     const x5 = Leanto_Impl_stringToNat_(x4);
@@ -194,7 +195,7 @@ export function trees(w: string, arg: string): string {
   }
 }
 
-/** Lean: `Fixtures.Cases.deep` (Fixtures/Cases.lean:107) */
+/** Lean: `Fixtures.Cases.deep` (Fixtures/Cases.lean:109) */
 export function deep(which: string, n: bigint): string {
   const x6 = rt.range(n);
   const xs = x6.map((i: bigint): bigint => rt.natMod(i * 7919n, 1000n));
@@ -222,10 +223,10 @@ export function deep(which: string, n: bigint): string {
   }
 }
 
-/** Lean: `Fixtures.Cases.run` (Fixtures/Cases.lean:125) */
+/** Lean: `Fixtures.Cases.run` (Fixtures/Cases.lean:127) */
 export function run(which: string, arg: string): string {
-  const f = (_x: undefined): bigint => 0n;
-  const f2 = (n: bigint): string => String(n);
+  const f = (n: bigint): string => String(n);
+  const f2 = (_x2: undefined): bigint => 0n;
   const x5: ToString<bigint> = instToStringNat();
   const f3 = (_x6: readonly string[]): string => {
     const x8 = which === "startsWith";
@@ -280,7 +281,7 @@ export function run(which: string, arg: string): string {
         }
       }
     } else if (which === "toNat?") {
-      return showOpt(rt.optionMap(f2, Leanto_Impl_stringToNat_(arg)));
+      return showOpt(rt.optionMap(f, Leanto_Impl_stringToNat_(arg)));
     } else if (which === "toInt?") {
       return showOpt(rt.optionMap((a: bigint): string => String(a), Leanto_Impl_stringToInt_(arg)));
     } else if (which === "isNat") {
@@ -336,7 +337,7 @@ export function run(which: string, arg: string): string {
               let y10: bigint;
               const x76 = Leanto_Impl_stringToInt_(head4);
               if (x76 === null) {
-                y10 = f(undefined);
+                y10 = f2(undefined);
               } else {
                 const val2 = x76;
                 y10 = val2;
@@ -356,7 +357,7 @@ export function run(which: string, arg: string): string {
               } else if (which === "i53") {
                 const x87 = Leanto_Impl_stringToInt_(head3);
                 if (x87 === null) {
-                  return jp2(f(undefined));
+                  return jp2(f2(undefined));
                 } else {
                   const val4 = x87;
                   return jp2(val4);
@@ -732,7 +733,29 @@ export function run(which: string, arg: string): string {
                     }
                   }
                 } else {
-                  return f3(x316);
+                  let y33: readonly string[];
+                  if (head15 === "perf") {
+                    if (tail15.length === 0) {
+                      y33 = ["perf", ...tail15];
+                    } else {
+                      const head23 = tail15[0] as string;
+                      const tail23 = tail15.slice(1);
+                      if (tail23.length === 0) {
+                        const x371 = Leanto_Impl_stringToNat_(arg);
+                        if (x371 === null) {
+                          return runPerf(head23, 0n);
+                        } else {
+                          const val18 = x371;
+                          return runPerf(head23, val18);
+                        }
+                      } else {
+                        y33 = ["perf", ...tail15];
+                      }
+                    }
+                  } else {
+                    return f3(x316);
+                  }
+                  return f3(y33);
                 }
                 return f3(y32);
               }
