@@ -47,12 +47,12 @@ which the benchmarks cannot resolve.
 | `string_eq`, `string_lt`, `string_le` | O(n) | O(n) | O(n) | O(n) | O(n) | O(n) | O(n) | — | |
 | `string_is_empty` | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | — | |
 | `string_length` | O(1): the string stores its length | O(n): counts code points | O(n); O(1) for an ASCII-only string | O(1) | O(n) (`codePointCount`); O(1) for a Latin-1 string | O(n) (`RuneCountInString`) | O(n) (`chars().count()`) | TS, Ruby, Java, Go, Rust | `perf.strLength` |
-| `string_push` | O(1) unique, O(n) shared | O(1): V8 concatenates lazily | O(n): `+` copies | O(n); CPython sometimes extends in place (measured between linear and quadratic) | O(n) | O(n) | O(1) when moved, O(n) when cloned | Ruby, Python, Java, Go | `perf.strPush` |
-| `string_append` | O(m) unique, O(n + m) shared | O(1) (lazy) | O(n + m) | O(n + m); as `string_push` | O(n + m) | O(n + m) | O(m) when moved, O(n + m) when cloned | Ruby, Python, Java, Go | `perf.strAppend` |
+| `string_push` | O(1) unique, O(n) shared | O(1): V8 concatenates lazily | O(n): `+` copies; O(1) in a loop or fold that only appends (a builder, `strbuf_push`) | same | same | same | O(1) when moved, O(n) when cloned | — | `perf.strPush` |
+| `string_append` | O(m) unique, O(n + m) shared | O(1) (lazy) | O(n + m); O(m) in a loop or fold that only appends (a builder, `strbuf_append`) | same | same | same | O(m) when moved, O(n + m) when cloned | — | `perf.strAppend` |
 | `string_to_list`, `string_of_list`, `string_singleton`, `string_to_utf8`, `string_intercalate`, `string_split_on` | O(n) | O(n) | O(n) | O(n) | O(n) | O(n) | O(n) | — | |
 | `string_contains`, `string_replace` | O(n + m) | the host's substring search (O(n + m) typical; worst case not measured) | as TS | as TS | as TS | as TS | as TS | — | |
 | `list_nil`, `array_empty` | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | — | |
-| `list_cons` | O(1) | O(n): a new array | O(n) | O(n) | O(n) | O(n) | O(1) when the tail is unique (`push_front`); shared: see Patterns | TS, Ruby, Python, Java, Go | `perf.consLoop`, `perf.consRec` |
+| `list_cons` | O(1) | O(n): a new array; O(1) in a loop, fold or unwinding recursion that only conses (a reversed builder, `list_rev_own`) | same | same | same | same | O(1) when the tail is unique (`push_front`); shared: see Patterns | — | `perf.consLoop`, `perf.consRec` |
 | `array_push` | O(1) unique, O(n) shared | O(n): a new array (in a loop: `array_push_owned`) | O(n) | O(n) | O(n) | O(n) | O(1) unique, O(n) shared | TS, Ruby, Python, Java, Go | `perf.pushField` |
 | `array_set`, `array_modify` | O(1) unique, O(n) shared | O(n) (in a loop: `array_set_owned`) | O(n) | O(n) | O(n) | O(n) | O(1) unique, O(n) shared; O(n) when the index or value reads the array (`arr.clone().set(… arr.length() …)`) | TS, Ruby, Python, Java, Go, Rust | `perf.setField` |
 | `array_own` (Leanto/InPlace.lean: the private copy a loop makes on entry) | — (no copy) | O(n) per entry into the loop | O(n) | not used (but every push copies, `array_push`) | O(n) | O(n) | not used | TS, Ruby, Python, Java, Go | `perf.pushCalls` |
