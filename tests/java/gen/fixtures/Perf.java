@@ -279,7 +279,8 @@ public final class Perf {
         return arr;
       } else {
         BigInteger n = Rt.natSub(x, BigInteger.ONE);
-        arr = Rt.setOwned(arr, Rt.natMod(n, BigInteger.valueOf(arr.size()).add(BigInteger.ONE)), n);
+        BigInteger x5 = Rt.natMod(n, BigInteger.valueOf(arr.size()).add(BigInteger.ONE));
+        arr = Rt.panicUnless(x5.compareTo(BigInteger.valueOf(arr.size())) < 0, "Error: index out of bounds", Rt.setOwned(arr, x5, n));
         x = n;
         continue;
       }
@@ -308,7 +309,8 @@ public final class Perf {
   /** Lean: `Fixtures.Perf.setStep` (Fixtures/Perf.lean:119) */
   private static Log setStep(Log l, BigInteger i) {
     List<BigInteger> x = l.log();
-    return new Log(Rt.set(x, Rt.natMod(i, BigInteger.valueOf(x.size()).add(BigInteger.ONE)), i), l.count().add(BigInteger.ONE));
+    BigInteger x5 = Rt.natMod(i, BigInteger.valueOf(x.size()).add(BigInteger.ONE));
+    return new Log(Rt.panicUnless(x5.compareTo(BigInteger.valueOf(x.size())) < 0, "Error: index out of bounds", Rt.set(x, x5, i)), l.count().add(BigInteger.ONE));
   }
 
   /** Lean: `Fixtures.Perf.pushStrGo` (Fixtures/Perf.lean:125) */

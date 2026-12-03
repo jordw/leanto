@@ -248,7 +248,8 @@ pub(crate) fn set_go(mut arr: List<Nat>, mut x: Nat) -> List<Nat> {
             return arr;
         } else {
             let n = x - 1;
-            (arr, x) = (arr.clone().set(&(&n % (arr.length() + 1)), n.clone()), n.clone());
+            let x5 = &n % (arr.length() + 1);
+            (arr, x) = (rt::panic_unless(x5 < arr.length(), &String::from("Error: index out of bounds"), arr.clone().set(&x5, n.clone())), n.clone());
             continue;
         }
     }
@@ -274,7 +275,11 @@ pub(crate) fn step(l: Log, i: Nat) -> Log {
 
 /// Lean: `Fixtures.Perf.setStep` (Fixtures/Perf.lean:119)
 pub(crate) fn set_step(l: Log, i: Nat) -> Log {
-    Log { log: l.log.clone().set(&(&i % (l.log.length() + 1)), i.clone()), count: l.count + 1 }
+    let x5 = &i % (l.log.length() + 1);
+    Log {
+        log: rt::panic_unless(x5 < l.log.length(), &String::from("Error: index out of bounds"), l.log.clone().set(&x5, i)),
+        count: l.count + 1,
+    }
 }
 
 /// Lean: `Fixtures.Perf.pushStrGo` (Fixtures/Perf.lean:125)

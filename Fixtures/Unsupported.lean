@@ -160,4 +160,63 @@ set_option leanto.check false in
 /-- `leanto.check false`: no check here (`leanto gen` still fails). -/
 @[leanto] def unchecked {n : Nat} (s : Sized n) : Nat := s.xs.length
 
+/-- A hand-written `BEq` that ignores a field (like a semver build tag):
+generated sets compare keys field by field, so they would count `a` and `b`
+as two elements where Lean counts one. -/
+structure Release where
+  major : Nat
+  build : String
+  deriving Hashable
+
+instance : BEq Release := ⟨fun a b => a.major == b.major⟩
+
+/--
+error: `Std.HashSet.ofList` with keys of type `Fixtures.Unsupported.Release` is not supported: its `BEq` instance `Fixtures.Unsupported.instBEqRelease` is not equality by value (generated maps and sets compare keys field by field, like `deriving BEq` or `deriving DecidableEq`). Derive the instance, or key the map by a value that keeps only the fields that matter
+  in `Fixtures.Unsupported.releases`
+-/
+#guard_msgs in
+@[leanto] def releases (xs : List Release) : Nat := (Std.HashSet.ofList xs).size
+
+/--
+error: `Std.HashSet.ofList` with keys of type `Nat` is not supported: its `BEq` instance (a hand-written `BEq.mk …`) is not equality by value (generated maps and sets compare keys field by field, like `deriving BEq` or `deriving DecidableEq`). Derive the instance, or key the map by a value that keeps only the fields that matter
+  in `Fixtures.Unsupported.anyMajor`
+-/
+#guard_msgs in
+/-- The same through an instance passed explicitly. -/
+@[leanto] def anyMajor (xs : List Nat) : Nat := (@Std.HashSet.ofList Nat ⟨fun _ _ => true⟩ _ xs).size
+
+/--
+error: `Std.HashSet.toList` is not supported: its result depends on the order of the set's elements, which comes from Lean's hash table layout. Keep a list of the elements alongside the set instead, or only use the list in ways that ignore its order (`HashSet.ofList (s.toList.map f)`, `length`, `any`, `all`, `contains`)
+  in `Fixtures.Unsupported.seenAsList`
+-/
+#guard_msgs in
+/-- A set's elements as a list compared with other lists: `==` on lists
+depends on their order (only the haystack of `contains`/`elem` may be a list
+in host order). -/
+@[leanto] def seenAsList (xss : List (List Nat)) (s : Std.HashSet Nat) : Bool := xss.contains s.toList
+
+/--
+error: `Std.HashSet.toList` is not supported: its result depends on the order of the set's elements, which comes from Lean's hash table layout. Keep a list of the elements alongside the set instead, or only use the list in ways that ignore its order (`HashSet.ofList (s.toList.map f)`, `length`, `any`, `all`, `contains`)
+  in `Fixtures.Unsupported.elemAsList`
+-/
+#guard_msgs in
+@[leanto] def elemAsList (xss : List (List Nat)) (s : Std.HashSet Nat) : Bool := List.elem s.toList xss
+
+def sqImpl (n : Nat) : Nat := n * n + 1
+
+/-- A user `@[implemented_by]` (here deliberately not equal to the
+definition) reached from a do-block: Lean's stored code, which leanto
+uses for do-blocks, already calls the replacement. -/
+@[implemented_by sqImpl] def sq (n : Nat) : Nat := n * n
+
+/--
+error: `Fixtures.Unsupported.sq` has `@[implemented_by Fixtures.Unsupported.sqImpl]`, which leanto does not support: Lean's stored code for `List.forIn'.loop._at_.Fixtures.Unsupported.sumSq.spec_0` (used for do-blocks) already calls `Fixtures.Unsupported.sqImpl` instead of `Fixtures.Unsupported.sq`, and nothing checks that the two agree. Remove the attribute, or keep the call out of exported code
+  in `List.forIn'.loop._at_.Fixtures.Unsupported.sumSq.spec_0`, needed by `Fixtures.Unsupported.sumSq`
+-/
+#guard_msgs in
+@[leanto] def sumSq (xs : List Nat) : Nat := Id.run do
+  let mut acc := 0
+  for x in xs do acc := acc + sq x
+  return acc
+
 end Fixtures.Unsupported

@@ -971,7 +971,8 @@ public final class Raft {
       Node fst = x5.fst();
       List<Packet> snd = x5.snd();
       Cluster x6 = Cluster_observe(c, x4, fst);
-      return new Cluster(Rt.set(c.nodes(), i, fst), Rt.append(c.inflight(), snd), x6.seed(), x6.side(), x6.healAt(), x6.steps(), x6.delivered(), x6.dropped(), x6.duplicated(), x6.crashes(), x6.partitions(), x6.requests(), x6.elections(), x6.committed(), x6.safe(), x6.complete());
+      List<Node> x7 = c.nodes();
+      return new Cluster(Rt.panicUnless(i.compareTo(BigInteger.valueOf(x7.size())) < 0, "Error: index out of bounds", Rt.set(x7, i, fst)), Rt.append(c.inflight(), snd), x6.seed(), x6.side(), x6.healAt(), x6.steps(), x6.delivered(), x6.dropped(), x6.duplicated(), x6.crashes(), x6.partitions(), x6.requests(), x6.elections(), x6.committed(), x6.safe(), x6.complete());
     } else {
       return c;
     }
@@ -988,7 +989,10 @@ public final class Raft {
     Lean.Inhabited<Node> x = instInhabitedNode();
     List<Node> x2 = c.nodes();
     BigInteger n = BigInteger.valueOf(x2.size());
-    Optional<BigInteger> x10 = Rt.find(Rt.range(n), (BigInteger k) -> Rt.getBang(x2, Rt.natMod(start.add(k), n), x.default_()).role() == Role.leader);
+    Optional<BigInteger> x10 = Rt.find(Rt.range(n), (BigInteger k) -> {
+      BigInteger x4 = Rt.natMod(start.add(k), n);
+      return Rt.panicUnless(x4.compareTo(BigInteger.valueOf(x2.size())) < 0, "Error: index out of bounds", Rt.getBang(x2, x4, x.default_())).role() == Role.leader;
+    });
     if (x10.isEmpty()) {
       return c;
     } else {
@@ -1063,7 +1067,7 @@ public final class Raft {
         return y;
       } else {
         BigInteger i2 = Rt.natMod(r2, BigInteger.valueOf(x98.size()));
-        Packet p = Rt.getBang(x98, i2, instInhabitedPacket().default_());
+        Packet p = Rt.panicUnless(i2.compareTo(BigInteger.valueOf(x98.size())) < 0, "Error: index out of bounds", Rt.getBang(x98, i2, instInhabitedPacket().default_()));
         BigInteger r = Rt.natMod(r3, BigInteger.valueOf(100));
         BigInteger x102 = cfg.dropPct();
         boolean y2;
@@ -1071,16 +1075,20 @@ public final class Raft {
           y2 = true;
         } else {
           List<Boolean> x106 = y.side();
-          y2 = !((boolean) Rt.getBang(x106, p.src(), x4.default_()) == (boolean) Rt.getBang(x106, p.dst(), x4.default_()));
+          BigInteger x107 = p.src();
+          boolean x108 = Rt.panicUnless(x107.compareTo(BigInteger.valueOf(x106.size())) < 0, "Error: index out of bounds", Rt.getBang(x106, x107, x4.default_()));
+          BigInteger x109 = p.dst();
+          y2 = !(x108 == (boolean) Rt.panicUnless(x109.compareTo(BigInteger.valueOf(x106.size())) < 0, "Error: index out of bounds", Rt.getBang(x106, x109, x4.default_())));
         }
         if (y2) {
-          return new Cluster(y.nodes(), Rt.eraseIdxBang(x98, i2), y.seed(), y.side(), y.healAt(), y.steps(), y.delivered(), y.dropped().add(BigInteger.ONE), y.duplicated(), y.crashes(), y.partitions(), y.requests(), y.elections(), y.committed(), y.safe(), y.complete());
+          return new Cluster(y.nodes(), Rt.panicUnless(i2.compareTo(BigInteger.valueOf(x98.size())) < 0, "PANIC at Array.eraseIdx! Init.Data.Array.Basic:1874:47: invalid index", Rt.eraseIdxBang(x98, i2)), y.seed(), y.side(), y.healAt(), y.steps(), y.delivered(), y.dropped().add(BigInteger.ONE), y.duplicated(), y.crashes(), y.partitions(), y.requests(), y.elections(), y.committed(), y.safe(), y.complete());
         } else if (r.compareTo(x102.add(cfg.dupPct())) < 0) {
           Cluster x136 = Cluster_apply(y, p.dst(), new Event.Recv(p));
           return new Cluster(x136.nodes(), x136.inflight(), x136.seed(), x136.side(), x136.healAt(), x136.steps(), y.delivered().add(BigInteger.ONE), x136.dropped(), y.duplicated().add(BigInteger.ONE), x136.crashes(), x136.partitions(), x136.requests(), x136.elections(), x136.committed(), x136.safe(), x136.complete());
         } else {
+          List<Packet> x157 = Rt.panicUnless(i2.compareTo(BigInteger.valueOf(x98.size())) < 0, "PANIC at Array.eraseIdx! Init.Data.Array.Basic:1874:47: invalid index", Rt.eraseIdxBang(x98, i2));
           BigInteger x162 = y.delivered();
-          Cluster x175 = Cluster_apply(new Cluster(y.nodes(), Rt.eraseIdxBang(x98, i2), y.seed(), y.side(), y.healAt(), y.steps(), x162, y.dropped(), y.duplicated(), y.crashes(), y.partitions(), y.requests(), y.elections(), y.committed(), y.safe(), y.complete()), p.dst(), new Event.Recv(p));
+          Cluster x175 = Cluster_apply(new Cluster(y.nodes(), x157, y.seed(), y.side(), y.healAt(), y.steps(), x162, y.dropped(), y.duplicated(), y.crashes(), y.partitions(), y.requests(), y.elections(), y.committed(), y.safe(), y.complete()), p.dst(), new Event.Recv(p));
           return new Cluster(x175.nodes(), x175.inflight(), x175.seed(), x175.side(), x175.healAt(), x175.steps(), x162.add(BigInteger.ONE), x175.dropped(), x175.duplicated(), x175.crashes(), x175.partitions(), x175.requests(), x175.elections(), x175.committed(), x175.safe(), x175.complete());
         }
       }
@@ -1115,12 +1123,7 @@ public final class Raft {
       return Rt.all(x, (Pair<BigInteger, BigInteger> x3) -> {
         BigInteger fst2 = x3.fst();
         BigInteger snd2 = x3.snd();
-        boolean x6 = !fst.equals(fst2);
-        if (x6) {
-          return x6;
-        } else {
-          return snd.equals(snd2);
-        }
+        return !fst.equals(fst2) || snd.equals(snd2);
       });
     });
   }
@@ -1139,14 +1142,7 @@ public final class Raft {
       } else {
         y = x12;
       }
-      List<BigInteger> common = Rt.filter(Rt.range(y.add(BigInteger.ONE)), (BigInteger i) -> {
-        boolean x3 = BigInteger.ZERO.compareTo(i) < 0;
-        if (x3) {
-          return termAt(a.log(), i).equals(termAt(b.log(), i));
-        } else {
-          return x3;
-        }
-      });
+      List<BigInteger> common = Rt.filter(Rt.range(y.add(BigInteger.ONE)), (BigInteger i) -> BigInteger.ZERO.compareTo(i) < 0 && termAt(a.log(), i).equals(termAt(b.log(), i)));
       Optional<BigInteger> x17 = Rt.last(common);
       if (x17.isEmpty()) {
         return true;
@@ -1155,12 +1151,7 @@ public final class Raft {
         List<Entry> x20 = Rt.extract(x9, BigInteger.ZERO, val);
         List<Entry> x21 = Rt.extract(x11, BigInteger.ZERO, val);
         BigInteger x25 = BigInteger.valueOf(x20.size());
-        boolean x27 = x25.equals(BigInteger.valueOf(x21.size()));
-        if (x27) {
-          return Lean.Array_isEqvAux(x20, x21, (Entry x22, Entry x23) -> instBEqEntry_beq(x22, x23), x25);
-        } else {
-          return x27;
-        }
+        return x25.equals(BigInteger.valueOf(x21.size())) && Lean.Array_isEqvAux(x20, x21, (Entry x22, Entry x23) -> instBEqEntry_beq(x22, x23), x25);
       }
     }));
   }
@@ -1170,14 +1161,7 @@ public final class Raft {
     boolean x = c.safe();
     if (x) {
       List<Node> x2 = c.nodes();
-      return Rt.all(x2, (Node a) -> Rt.all(x2, (Node b) -> {
-        boolean x5 = isPrefix(Node_committed(a), Node_committed(b));
-        if (x5) {
-          return x5;
-        } else {
-          return isPrefix(Node_committed(b), Node_committed(a));
-        }
-      }));
+      return Rt.all(x2, (Node a) -> Rt.all(x2, (Node b) -> isPrefix(Node_committed(a), Node_committed(b)) || isPrefix(Node_committed(b), Node_committed(a))));
     } else {
       return x;
     }

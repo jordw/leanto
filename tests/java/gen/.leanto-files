@@ -27,6 +27,7 @@ fixtures/Trees.java
 fixtures/UnusedParam.java
 fixtures/Updates.java
 fixtures/Visibility.java
+fixtures/regress/Child.java
 lean/Lean.java
 leanto/rt/Codec.java
 leanto/rt/Codecs.java
@@ -35,6 +36,7 @@ leanto/rt/Fn3.java
 leanto/rt/Fn4.java
 leanto/rt/Fn5.java
 leanto/rt/Fn6.java
+leanto/rt/Fn7.java
 leanto/rt/JsonValue.java
 leanto/rt/PMap.java
 leanto/rt/Pair.java

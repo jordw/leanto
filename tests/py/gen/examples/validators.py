@@ -132,13 +132,7 @@ def iban_valid(s: str) -> bool:
                                     if x13:
                                         x16 = len(tail4) <= 30
                                         if x16:
-                                            def _f(c: str) -> bool:
-                                                x = "0" <= c and c <= "9"
-                                                if x:
-                                                    return x
-                                                else:
-                                                    return "A" <= c and c <= "Z"
-                                            return all(map(_f, tail4)) and mod97(tail4 + rt.list_cons(head, rt.list_cons(head2, rt.list_cons(head3, rt.list_cons(head4, ()))))) == 1
+                                            return all("0" <= c and c <= "9" or "A" <= c and c <= "Z" for c in tail4) and mod97(tail4 + rt.list_cons(head, rt.list_cons(head2, rt.list_cons(head3, rt.list_cons(head4, ()))))) == 1
                                         else:
                                             return x16
                                     else:

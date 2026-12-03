@@ -2,7 +2,10 @@
 corpus/REPORT.md; port of tests/ts/regress.test.ts). Expected values are
 Lean's own (`#eval`)."""
 
+import pytest
+
 from gen.fixtures import regress as R
+from gen.fixtures.regress import child
 
 
 def pt(x: int, y: int) -> R.Pt:
@@ -60,3 +63,59 @@ def test_utf8_bytes_and_uint_width_conversions() -> None:
     assert [R.utf8_sum("aé€𝄞"), R.utf8_size("aé€𝄞"), R.utf8_size("")] == [1676, 10, 0]
     assert R.widths(0xFFFF_FF01) == (1, 0x2_FFFF_FD03)
     assert R.fold_u16((200, 255, 1)) == 15427
+
+
+def test_review_2026_11_29() -> None:
+    """Keys with a derived `BEq`; host-order lists as a haystack."""
+    assert [R.swatches((0, 1, 2, 3, 4, 5, 6, 7)), R.swatches(()), R.dec_keys((0, 1, 2, 3, 4, 5, 6))] == [6, 0, 6]
+    assert [R.doubled_has((1, 2, 3), 4), R.doubled_has((1, 2, 3), 3), R.big_elem((1, 5), 5),
+            R.big_elem((1, 5), 1)] == [True, False, True, False]
+
+
+def test_module_under_a_module_with_its_own_file() -> None:
+    assert child.via_parent(3) == "p406"
+
+
+def test_huge_nat_exponents_shifts_indices_and_code_points() -> None:
+    big = 2**64
+    assert [R.pow_e(1, big), R.pow_e(0, big), R.pow_e(2, 10), R.pow_e(0, 0)] == [1, 0, 1024, 1]
+    assert [R.shl_e(0, big), R.shl_e(3, 4), R.shr_e(5, big), R.shr_e(5, 2**31), R.shr_e(2**70, 64)] == [0, 48, 0, 0, 64]
+    assert [R.lit_pow(1), R.lit_pow(0), R.lit_shl(0), R.lit_shr(2**40)] == [1, 0, 0, 0]
+    assert [R.char_e(2**32 + 65), R.char_e(65), R.char_e(0xD800), R.char_e(0x10FFFF), R.char_e(big + 0x41)] == \
+        [0, 65, 0, 0x10FFFF, 0]
+    for i in (big, 2**32 + 1):
+        assert [R.list_get_d((1, 2, 3), i), R.list_set((1, 2, 3), i), R.list_erase((1, 2, 3), i), R.list_take((1, 2, 3), i),
+                R.list_drop((1, 2, 3), i)] == [7, (1, 2, 3), (1, 2, 3), (1, 2, 3), ()]
+        assert [R.arr_get_d((1, 2, 3), i), R.arr_set((1, 2, 3), i), R.arr_take((1, 2, 3), i), R.arr_modify((1, 2, 3), i)] == \
+            [7, (1, 2, 3), (1, 2, 3), (1, 2, 3)]
+    assert [R.list_get_d((1, 2, 3), 1), R.list_set((1, 2, 3), 1), R.list_erase((1, 2, 3), 1), R.list_take((1, 2, 3), 1),
+            R.list_drop((1, 2, 3), 1), R.arr_modify((1, 2, 3), 1)] == [2, (1, 9, 3), (1, 3), (1,), (2, 3), (1, 3, 3)]
+    u = 18446744078004584707
+    assert [R.u8_e(u), R.u16_e(u), R.u32_e(u), R.u64_e(u)] == [3, 259, 65795, 4295033091]
+
+
+def test_function_of_seven_arguments() -> None:
+    assert R.sum7(2) == 49
+
+
+def test_builtin_constructors_as_functions() -> None:
+    assert [R.cons_all(((), (1,))), R.pair_all((2, 3)), R.succ_all((0, 4))] == [((0,), (0, 1)), ((1, 2), (1, 3)), (1, 5)]
+
+
+def test_bang_accessors_print_leans_panic_message(capsys: pytest.CaptureFixture[str]) -> None:
+    assert [R.bang_list((1, 2), 5), R.bang_arr((1, 2), 5), R.erase_bang((1, 2), 5), R.set_bang((1, 2), 5)] == \
+        [0, 0, (), (1, 2)]
+    assert capsys.readouterr().err.splitlines() == ["PANIC at List.get!Internal Init.GetElem:333:18: invalid index", "Error: index out of bounds", "PANIC at Array.eraseIdx! Init.Data.Array.Basic:1874:47: invalid index", "Error: index out of bounds"]
+    assert [R.bang_list((1, 2), 1), R.bang_arr((1, 2), 0), R.erase_bang((1, 2), 0), R.set_bang((1, 2), 1)] == \
+        [2, 1, (2,), (1, 9)]
+    assert capsys.readouterr().err == ""
+
+
+def test_types_and_constructors_whose_names_collide() -> None:
+    assert R.collide_all(2) == 36
+
+
+def test_and_inside_a_lambda_argument_append_in_a_do_block() -> None:
+    assert [R.live_tag((("a", 1), ("b", 2)), (("a", 1),), "a"), R.live_tag((("a", 1), ("a", 2)), (("a", 1),), "a")] == \
+        [False, True]
+    assert R.append_loop(((1,), (), (2, 3))) == (1, 2, 3)

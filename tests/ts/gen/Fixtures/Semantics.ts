@@ -358,12 +358,12 @@ export function charsOps(s: string, c: string): readonly [boolean, readonly [boo
 /** Lean: `Fixtures.Semantics.bangs` (Fixtures/Semantics.lean:144) */
 export function bangs(xs: readonly bigint[], i: bigint): readonly [bigint, readonly [bigint, bigint]] {
   const x: Inhabited<bigint> = instInhabitedNat();
-  return [rt.getBang(x, xs, i), [List_head_(x, xs), List_getLast_(x, xs)] as const] as const;
+  return [rt.panicUnless(i < BigInt(xs.length), "PANIC at List.get!Internal Init.GetElem:333:18: invalid index", rt.getBang(x, xs, i)), [List_head_(x, xs), List_getLast_(x, xs)] as const] as const;
 }
 
 /** Lean: `Fixtures.Semantics.arrBang` (Fixtures/Semantics.lean:146) */
 export function arrBang(a: readonly string[], i: bigint): string {
-  return rt.getBang(String_instInhabited(), a, i);
+  return rt.panicUnless(i < BigInt(a.length), "Error: index out of bounds", rt.getBang(String_instInhabited(), a, i));
 }
 
 /** Lean: `Fixtures.Semantics.optBang` (Fixtures/Semantics.lean:148) */
@@ -448,21 +448,7 @@ export function mapAlgebra(xs: ReadonlyArray<readonly [bigint, bigint]>, ys: Rea
   const n = rt.mapInsertMany(x5, ys);
   const x15 = 0n;
   const probe = [...[...xs.map(f), ...ys.map(f)], x15, 1n];
-  return [[observeMap(probe, rt.mapUnion(m, n)), observeMap(probe, rt.mapInter(m, n)), observeMap(probe, rt.mapDiff(m, n)), observeMap(probe, rt.mapFilter((k3: bigint, v3: bigint): boolean => {
-    const x21 = rt.intMod(k3, 2n) === x15;
-    if (x21) {
-      return x21;
-    } else {
-      return 5n < v3;
-    }
-  }, m)), observeMap(probe, rt.mapInsertMany(n, xs))], [rt.mapAll(m, (k2: bigint, v2: bigint): boolean => {
-    const x16 = x15 <= k2;
-    if (x16) {
-      return 0n < v2;
-    } else {
-      return x16;
-    }
-  }), rt.mapAny(m, (k: bigint, v: bigint): boolean => instBEqOption_beq(instBEqOfDecidableEq((a: bigint, b: bigint): boolean => a === b), n.get(k) ?? null, v))] as const] as const;
+  return [[observeMap(probe, rt.mapUnion(m, n)), observeMap(probe, rt.mapInter(m, n)), observeMap(probe, rt.mapDiff(m, n)), observeMap(probe, rt.mapFilter((k3: bigint, v3: bigint): boolean => rt.intMod(k3, 2n) === x15 || 5n < v3, m)), observeMap(probe, rt.mapInsertMany(n, xs))], [rt.mapAll(m, (k2: bigint, v2: bigint): boolean => x15 <= k2 && 0n < v2), rt.mapAny(m, (k: bigint, v: bigint): boolean => instBEqOption_beq(instBEqOfDecidableEq((a: bigint, b: bigint): boolean => a === b), n.get(k) ?? null, v))] as const] as const;
 }
 
 /** Lean: `Fixtures.Semantics.valueKeys` (Fixtures/Semantics.lean:227) */

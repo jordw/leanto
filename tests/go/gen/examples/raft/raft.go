@@ -1054,8 +1054,9 @@ func ClusterApply(c Cluster, i rt.Nat, e Event) Cluster {
 		fst := x5.Fst
 		snd := x5.Snd
 		x6 := clusterObserve(c, x4, fst)
+		x7 := c.Nodes
 		cluster := x6
-		cluster.Nodes = rt.Set(c.Nodes, i, fst)
+		cluster.Nodes = rt.PanicUnless(i.Lt(rt.Len(x7)), "Error: index out of bounds", rt.Set(x7, i, fst))
 		cluster.Inflight = slices.Concat(c.Inflight, snd)
 		return cluster
 	}
@@ -1080,7 +1081,8 @@ func ClusterRequest(c Cluster, start rt.Nat) Cluster {
 	x2 := c.Nodes
 	n := rt.Len(x2)
 	x10 := rt.Find(rt.Range(n), func(k rt.Nat) bool {
-		return rt.GetD(x2, start.Add(k).Mod(n), x.Default).Role == RoleLeader
+		x4 := start.Add(k).Mod(n)
+		return rt.PanicUnless(x4.Lt(rt.Len(x2)), "Error: index out of bounds", rt.GetD(x2, x4, x.Default)).Role == RoleLeader
 	})
 	if x10.IsNone() {
 		return c
@@ -1174,7 +1176,7 @@ func ClusterTick(cfg Config, c Cluster) Cluster {
 		return y
 	}
 	i2 := r2.Mod(rt.Len(x98))
-	p := rt.GetD(x98, i2, instInhabitedPacket().Default)
+	p := rt.PanicUnless(i2.Lt(rt.Len(x98)), "Error: index out of bounds", rt.GetD(x98, i2, instInhabitedPacket().Default))
 	r := r3.Mod(rt.NatOf(100))
 	x102 := cfg.DropPct
 	var y2 bool
@@ -1182,11 +1184,14 @@ func ClusterTick(cfg Config, c Cluster) Cluster {
 		y2 = true
 	} else {
 		x106 := y.Side
-		y2 = rt.GetD(x106, p.Src, x4.Default) != rt.GetD(x106, p.Dst, x4.Default)
+		x107 := p.Src
+		x108 := rt.PanicUnless(x107.Lt(rt.Len(x106)), "Error: index out of bounds", rt.GetD(x106, x107, x4.Default))
+		x109 := p.Dst
+		y2 = x108 != rt.PanicUnless(x109.Lt(rt.Len(x106)), "Error: index out of bounds", rt.GetD(x106, x109, x4.Default))
 	}
 	if y2 {
 		cluster3 := y
-		cluster3.Inflight = rt.EraseIdxBang(x98, i2)
+		cluster3.Inflight = rt.PanicUnless(i2.Lt(rt.Len(x98)), "PANIC at Array.eraseIdx! Init.Data.Array.Basic:1874:47: invalid index", rt.EraseIdxBang(x98, i2))
 		cluster3.Dropped = y.Dropped.Add(rt.NatOf(1))
 		return cluster3
 	}
@@ -1197,9 +1202,10 @@ func ClusterTick(cfg Config, c Cluster) Cluster {
 		cluster4.Duplicated = y.Duplicated.Add(rt.NatOf(1))
 		return cluster4
 	}
+	x157 := rt.PanicUnless(i2.Lt(rt.Len(x98)), "PANIC at Array.eraseIdx! Init.Data.Array.Basic:1874:47: invalid index", rt.EraseIdxBang(x98, i2))
 	x162 := y.Delivered
 	cluster5 := y
-	cluster5.Inflight = rt.EraseIdxBang(x98, i2)
+	cluster5.Inflight = x157
 	cluster5.Delivered = x162
 	x175 := ClusterApply(cluster5, p.Dst, EventRecv{P: p})
 	cluster6 := x175
@@ -1232,11 +1238,7 @@ func ClusterElectionSafety(c Cluster) bool {
 		return rt.All(x, func(x3 rt.Pair[rt.Nat, rt.Nat]) bool {
 			fst2 := x3.Fst
 			snd2 := x3.Snd
-			x6 := fst != fst2
-			if x6 {
-				return x6
-			}
-			return snd == snd2
+			return fst != fst2 || snd == snd2
 		})
 	})
 }
@@ -1257,11 +1259,7 @@ func ClusterLogMatching(c Cluster) bool {
 				y = x12
 			}
 			common := rt.Filter(rt.Range(y.Add(rt.NatOf(1))), func(i rt.Nat) bool {
-				x3 := i.Gt(rt.NatOf(0))
-				if x3 {
-					return termAt(a.Log, i) == termAt(b.Log, i)
-				}
-				return x3
+				return i.Gt(rt.NatOf(0)) && termAt(a.Log, i) == termAt(b.Log, i)
 			})
 			x17 := rt.Last(common)
 			if x17.IsNone() {
@@ -1271,13 +1269,9 @@ func ClusterLogMatching(c Cluster) bool {
 			x20 := rt.Extract(x9, rt.NatOf(0), val)
 			x21 := rt.Extract(x11, rt.NatOf(0), val)
 			x25 := rt.Len(x20)
-			x27 := x25 == rt.Len(x21)
-			if x27 {
-				return lean.ArrayIsEqvAux(x20, x21, func(x22 Entry, x23 Entry) bool {
-					return instBEqEntryBeq(x22, x23)
-				}, x25)
-			}
-			return x27
+			return x25 == rt.Len(x21) && lean.ArrayIsEqvAux(x20, x21, func(x22 Entry, x23 Entry) bool {
+				return instBEqEntryBeq(x22, x23)
+			}, x25)
 		})
 	})
 }
@@ -1289,11 +1283,7 @@ func ClusterStateMachineSafety(c Cluster) bool {
 		x2 := c.Nodes
 		return rt.All(x2, func(a Node) bool {
 			return rt.All(x2, func(b Node) bool {
-				x5 := isPrefix(NodeCommitted(a), NodeCommitted(b))
-				if x5 {
-					return x5
-				}
-				return isPrefix(NodeCommitted(b), NodeCommitted(a))
+				return isPrefix(NodeCommitted(a), NodeCommitted(b)) || isPrefix(NodeCommitted(b), NodeCommitted(a))
 			})
 		})
 	}

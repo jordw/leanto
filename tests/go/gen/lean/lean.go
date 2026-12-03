@@ -4,6 +4,8 @@
 package lean
 
 import (
+	"slices"
+
 	"leanto.gen/rt"
 )
 
@@ -444,6 +446,28 @@ func ListOfFn[A any](n rt.Nat, f func(rt.Nat) A) []A {
 	return finFoldrLoop(n, func(x1 rt.Nat, x2 []A) []A {
 		return rt.Cons(f(x1), x2)
 	}, n, nil)
+}
+
+// ListSetTR is Lean's `List.setTR` (Init/Data/List/Impl.lean:60).
+func ListSetTR[A any](l []A, n rt.Nat, a2 A) []A {
+	return privateInitDataListImpl0ListSetTRGo(l, a2, l, n, nil)
+}
+
+// privateInitDataListImpl0ListSetTRGo is Lean's `_private.Init.Data.List.Impl.0.List.setTR.go` (Init/Data/List/Impl.lean:73).
+func privateInitDataListImpl0ListSetTRGo[A any](l []A, a2 A, a3 []A, a4 rt.Nat, a5 []A) []A {
+	a5 = rt.Own(a5)
+	i := 0
+	for {
+		if i >= len(a3) {
+			return l
+		}
+		head := a3[i]
+		if a4.IsZero() {
+			return slices.Concat(a5, rt.Cons(a2, a3[i+1:]))
+		}
+		n := a4.Sub(rt.NatOf(1))
+		i, a4, a5 = i+1, n, rt.PushOwned(a5, head)
+	}
 }
 
 // ListFlatMapTR is Lean's `List.flatMapTR` (Init/Data/List/Impl.lean:149).

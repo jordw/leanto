@@ -134,14 +134,7 @@ export function ibanValid(s: string): boolean {
                   if (x13) {
                     const x16 = BigInt(tail4.length) <= 30n;
                     if (x16) {
-                      return tail4.every((c: string): boolean => {
-                        const x = "0" <= c && c <= "9";
-                        if (x) {
-                          return x;
-                        } else {
-                          return "A" <= c && c <= "Z";
-                        }
-                      }) && mod97([...tail4, head, head2, head3, head4]) === 1n;
+                      return tail4.every((c: string): boolean => "0" <= c && c <= "9" || "A" <= c && c <= "Z") && mod97([...tail4, head, head2, head3, head4]) === 1n;
                     } else {
                       return x16;
                     }

@@ -359,12 +359,12 @@ module Fixtures
     # Lean: `Fixtures.Semantics.bangs` (Fixtures/Semantics.lean:144)
     def bangs(xs, i)
       x = Lean.inst_inhabited_nat()
-      [Leanto::Rt.get_bang(x, xs, i), [Lean.list_head_(x, xs), Lean.list_get_last_(x, xs)]]
+      [Leanto::Rt.panic_unless(i < xs.length, "PANIC at List.get!Internal Init.GetElem:333:18: invalid index", Leanto::Rt.get_bang(x, xs, i)), [Lean.list_head_(x, xs), Lean.list_get_last_(x, xs)]]
     end
 
     # Lean: `Fixtures.Semantics.arrBang` (Fixtures/Semantics.lean:146)
     def arr_bang(a, i)
-      Leanto::Rt.get_bang(Lean.string_inst_inhabited(), a, i)
+      Leanto::Rt.panic_unless(i < a.length, "Error: index out of bounds", Leanto::Rt.get_bang(Lean.string_inst_inhabited(), a, i))
     end
 
     # Lean: `Fixtures.Semantics.optBang` (Fixtures/Semantics.lean:148)
@@ -449,21 +449,7 @@ module Fixtures
       n = Leanto::Rt.map_insert_many(x5, ys)
       x15 = 0
       probe = xs.map(&f) + ys.map(&f) + [x15, *[1, *[]]]
-      [[observe_map(probe, Leanto::Rt.map_union(m, n)), *[observe_map(probe, Leanto::Rt.map_inter(m, n)), *[observe_map(probe, Leanto::Rt.map_diff(m, n)), *[observe_map(probe, Leanto::Rt.map_filter(->(k3, v3) {
-        x21 = Leanto::Rt.int_mod(k3, 2) == x15
-        if x21
-          x21
-        else
-          5 < v3
-        end
-      }, m)), *[observe_map(probe, Leanto::Rt.map_insert_many(n, xs)), *[]]]]]], [Leanto::Rt.map_all(m, ->(k2, v2) {
-        x16 = x15 <= k2
-        if x16
-          0 < v2
-        else
-          x16
-        end
-      }), Leanto::Rt.map_any(m, ->(k, v) { Lean.inst_b_eq_option_beq(Lean.inst_b_eq_of_decidable_eq(->(a, b) { a == b }), Leanto::Rt.map_get(n, k), v) })]]
+      [[observe_map(probe, Leanto::Rt.map_union(m, n)), *[observe_map(probe, Leanto::Rt.map_inter(m, n)), *[observe_map(probe, Leanto::Rt.map_diff(m, n)), *[observe_map(probe, Leanto::Rt.map_filter(->(k3, v3) { Leanto::Rt.int_mod(k3, 2) == x15 || 5 < v3 }, m)), *[observe_map(probe, Leanto::Rt.map_insert_many(n, xs)), *[]]]]]], [Leanto::Rt.map_all(m, ->(k2, v2) { x15 <= k2 && 0 < v2 }), Leanto::Rt.map_any(m, ->(k, v) { Lean.inst_b_eq_option_beq(Lean.inst_b_eq_of_decidable_eq(->(a, b) { a == b }), Leanto::Rt.map_get(n, k), v) })]]
     end
 
     # Lean: `Fixtures.Semantics.valueKeys` (Fixtures/Semantics.lean:227)

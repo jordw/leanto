@@ -445,6 +445,31 @@ module Lean
     fin_foldr_loop(n, ->(x1, x2) { [f.(x1), *x2] }, n, [])
   end
 
+  # Lean: `List.setTR` (Init/Data/List/Impl.lean:60)
+  def list_set_tr(l, n, a2)
+    _private_init_data_list_impl_0_list_set_tr_go(l, a2, l, n, [])
+  end
+
+  # Lean: `_private.Init.Data.List.Impl.0.List.setTR.go` (Init/Data/List/Impl.lean:73)
+  def _private_init_data_list_impl_0_list_set_tr_go(l, a2, a3, a4, a5)
+    a5 = a5.dup
+    i = 0
+    while true
+      if i >= a3.length
+        return l
+      else
+        head = a3[i]
+        if a4 == 0
+          return a5 + [a2, *a3.drop(i + 1)]
+        else
+          n = Leanto::Rt.nat_sub(a4, 1)
+          i, a4, a5 = i + 1, n, Leanto::Rt.push_owned(a5, head)
+          next
+        end
+      end
+    end
+  end
+
   # Lean: `List.flatMapTR` (Init/Data/List/Impl.lean:149)
   def list_flat_map_tr(f, as2)
     _private_init_data_list_impl_0_list_flat_map_tr_go(f, as2, [])
@@ -591,13 +616,13 @@ module Lean
   # Lean: `Leanto.Impl.stringTakeEnd` (Leanto/Impl.lean:79)
   def leanto_impl_string_take_end(s, n)
     l = s.chars
-    l.drop(Leanto::Rt.nat_sub(l.length, n)).join
+    Leanto::Rt.drop(Leanto::Rt.nat_sub(l.length, n), l).join
   end
 
   # Lean: `Leanto.Impl.stringDropEnd` (Leanto/Impl.lean:84)
   def leanto_impl_string_drop_end(s, n)
     l = s.chars
-    l.take(Leanto::Rt.nat_sub(l.length, n)).join
+    Leanto::Rt.take(Leanto::Rt.nat_sub(l.length, n), l).join
   end
 
   # Lean: `Leanto.Impl.stringDropPrefix?P` (Leanto/Impl.lean:103)
@@ -651,7 +676,7 @@ module Lean
       else
         n = Leanto::Rt.nat_sub(x, 1)
         if list_is_prefix_of(inst_b_eq_of_decidable_eq(->(a, b) { a == b }), pl, x2)
-          x, x2 = n, x2.drop(pl.length)
+          x, x2 = n, Leanto::Rt.drop(pl.length, x2)
           next
         else
           return x2
@@ -672,19 +697,19 @@ module Lean
   # Lean: `Leanto.Impl.stringTakeWhileS` (Leanto/Impl.lean:146)
   def leanto_impl_string_take_while_s(s, p)
     l = s.chars
-    l.take(Leanto::Rt.nat_sub(l.length, leanto_impl_drop_repeats(l, p.chars).length)).join
+    Leanto::Rt.take(Leanto::Rt.nat_sub(l.length, leanto_impl_drop_repeats(l, p.chars).length), l).join
   end
 
   # Lean: `Leanto.Impl.stringTakeEndWhileS` (Leanto/Impl.lean:155)
   def leanto_impl_string_take_end_while_s(s, p)
     l = s.chars
-    l.drop(leanto_impl_drop_repeats(l.reverse, p.chars.reverse).length).join
+    Leanto::Rt.drop(leanto_impl_drop_repeats(l.reverse, p.chars.reverse).length, l).join
   end
 
   # Lean: `Leanto.Impl.stringDropPrefix?S` (Leanto/Impl.lean:163)
   def leanto_impl_string_drop_prefix_s(s, p)
     if list_is_prefix_of(inst_b_eq_of_decidable_eq(->(a_1, b_1) { a_1 == b_1 }), p.chars, s.chars)
-      s.chars.drop(p.length).join
+      Leanto::Rt.drop(p.length, s.chars).join
     else
       nil
     end
@@ -694,7 +719,7 @@ module Lean
   def leanto_impl_string_drop_suffix_s(s, p)
     if list_is_prefix_of(inst_b_eq_of_decidable_eq(->(a_1, b_1) { a_1 == b_1 }), p.chars.reverse, s.chars.reverse)
       l = s.chars
-      l.take(Leanto::Rt.nat_sub(l.length, p.length)).join
+      Leanto::Rt.take(Leanto::Rt.nat_sub(l.length, p.length), l).join
     else
       nil
     end
@@ -754,5 +779,5 @@ module Lean
     @ordering_codec ||= Leanto::Rt.enum_codec("Ordering", { "lt" => :lt, "eq" => :eq, "gt" => :gt }.freeze)
   end
 
-  private_class_method :list_get_last, :array_append_list, :fin_foldr_loop, :_private_init_data_list_impl_0_list_flat_map_tr_go, :_private_init_data_list_impl_0_list_take_while_tr_go, :leanto_impl_drop_copies
+  private_class_method :list_get_last, :array_append_list, :fin_foldr_loop, :_private_init_data_list_impl_0_list_set_tr_go, :_private_init_data_list_impl_0_list_flat_map_tr_go, :_private_init_data_list_impl_0_list_take_while_tr_go, :leanto_impl_drop_copies
 end

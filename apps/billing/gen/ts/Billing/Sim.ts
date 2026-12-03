@@ -67,7 +67,8 @@ export function Run_apply(r: Run, e: Event): Run {
 
 /** Lean: `Billing.pick` (Billing/Sim.lean:62) */
 export function pick<A>(xs: readonly A[], inst: Inhabited<A>, r: bigint): A {
-  return rt.getBang(inst, xs, rt.natMod(r, BigInt(xs.length)));
+  const x2 = rt.natMod(r, BigInt(xs.length));
+  return rt.panicUnless(x2 < BigInt(xs.length), "PANIC at List.get!Internal Init.GetElem:333:18: invalid index", rt.getBang(inst, xs, x2));
 }
 
 /** Lean: `Billing.Run.tick` (Billing/Sim.lean:64) */

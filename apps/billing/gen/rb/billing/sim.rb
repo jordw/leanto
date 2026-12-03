@@ -64,7 +64,8 @@ module Billing
 
     # Lean: `Billing.pick` (Billing/Sim.lean:62)
     def pick(xs, inst, r)
-      Leanto::Rt.get_bang(inst, xs, Leanto::Rt.nat_mod(r, xs.length))
+      x2 = Leanto::Rt.nat_mod(r, xs.length)
+      Leanto::Rt.panic_unless(x2 < xs.length, "PANIC at List.get!Internal Init.GetElem:333:18: invalid index", Leanto::Rt.get_bang(inst, xs, x2))
     end
 
     # Lean: `Billing.Run.tick` (Billing/Sim.lean:64)

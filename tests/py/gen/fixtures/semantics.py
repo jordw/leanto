@@ -355,12 +355,12 @@ def chars_ops(s: str, c: str) -> tuple[bool, tuple[bool, tuple[str, ...]]]:
 def bangs(xs: tuple[int, ...], i: int) -> tuple[int, tuple[int, int]]:
     """Lean: `Fixtures.Semantics.bangs` (Fixtures/Semantics.lean:144)."""
     x: Inhabited[int] = inst_inhabited_nat()
-    return (rt.get_bang(x, xs, i), (list_head_(x, xs), list_get_last_(x, xs)))
+    return (rt.panic_unless(i < len(xs), "PANIC at List.get!Internal Init.GetElem:333:18: invalid index", rt.get_bang(x, xs, i)), (list_head_(x, xs), list_get_last_(x, xs)))
 
 
 def arr_bang(a: tuple[str, ...], i: int) -> str:
     """Lean: `Fixtures.Semantics.arrBang` (Fixtures/Semantics.lean:146)."""
-    return rt.get_bang(string_inst_inhabited(), a, i)
+    return rt.panic_unless(i < len(a), "Error: index out of bounds", rt.get_bang(string_inst_inhabited(), a, i))
 
 
 def opt_bang(o: int | None) -> int:
@@ -443,19 +443,7 @@ def map_algebra(xs: tuple[tuple[int, int], ...], ys: tuple[tuple[int, int], ...]
     n = rt.map_insert_many(x5, ys)
     x15 = 0
     probe = tuple(map(f, xs)) + tuple(map(f, ys)) + rt.list_cons(x15, rt.list_cons(1, ()))
-    def _f(k3: int, v3: int) -> bool:
-        x21 = rt.int_mod(k3, 2) == x15
-        if x21:
-            return x21
-        else:
-            return 5 < v3
-    def _f2(k2: int, v2: int) -> bool:
-        x16 = x15 <= k2
-        if x16:
-            return 0 < v2
-        else:
-            return x16
-    return (rt.list_cons(_observe_map(probe, rt.map_union(m, n)), rt.list_cons(_observe_map(probe, rt.map_inter(m, n)), rt.list_cons(_observe_map(probe, rt.map_diff(m, n)), rt.list_cons(_observe_map(probe, rt.map_filter(_f, m)), rt.list_cons(_observe_map(probe, rt.map_insert_many(n, xs)), ()))))), (rt.map_all(m, _f2), rt.map_any(m, lambda k, v: inst_b_eq_option_beq(inst_b_eq_of_decidable_eq(lambda a, b: a == b), n.get(k), v))))
+    return (rt.list_cons(_observe_map(probe, rt.map_union(m, n)), rt.list_cons(_observe_map(probe, rt.map_inter(m, n)), rt.list_cons(_observe_map(probe, rt.map_diff(m, n)), rt.list_cons(_observe_map(probe, rt.map_filter(lambda k3, v3: rt.int_mod(k3, 2) == x15 or 5 < v3, m)), rt.list_cons(_observe_map(probe, rt.map_insert_many(n, xs)), ()))))), (rt.map_all(m, lambda k2, v2: x15 <= k2 and 0 < v2), rt.map_any(m, lambda k, v: inst_b_eq_option_beq(inst_b_eq_of_decidable_eq(lambda a, b: a == b), n.get(k), v))))
 
 
 def value_keys(ps: tuple[tuple[int, int], ...], qs: tuple[tuple[str, int], ...]) -> tuple[tuple[bool, ...], tuple[int, tuple[int, tuple[tuple[int, ...], tuple[bool, int]]]]]:

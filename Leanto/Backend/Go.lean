@@ -523,6 +523,7 @@ partial def synthPrim (ctx : Ctx) (op : String) (as : List IR.Expr) : Option Ty 
   | "string_contains" => some .bool
   | "string_replace" => some .string
   | "panic" => arg 1
+  | "panic_unless" => arg 2
   | "nat_pow" | "nat_land" | "nat_lor" | "nat_xor"
   | "nat_add" | "nat_sub" | "nat_mul" | "nat_div" | "nat_mod" | "nat_shr" | "nat_shl" | "nat_max"
   | "nat_min" | "string_length" | "list_length" | "array_size" | "int_to_nat" | "int_nat_abs"
@@ -700,12 +701,6 @@ partial def natLit (k : Nat) (exp : Option Ty) (exact : Bool) : PM GoE := do
 
 partial def callE (f : Name) (as : List IR.Expr) (exp : Option Ty) : PM GoE := do
   let ctx ← read
-  -- `List.appendTR` (what `++` on lists compiles to) conses onto a reversed
-  -- copy one element at a time: quadratic on slices. Concatenate natively.
-  if f == `List.appendTR then
-    if let [l, r] := as then
-      let lt := exp.orElse fun _ => (synth ctx l).orElse fun _ => synth ctx r
-      return ← slicesCall "Concat" [← gexpr l lt true, ← gexpr r lt true]
   let fe := GoE.atom (← symbolOf f)
   match ctx.fns[f]? with
   | none => return .call fe (← as.mapM (gexpr · none))
@@ -902,6 +897,8 @@ partial def prim (op : String) (as : List IR.Expr) (exp : Option Ty) (exact : Bo
   | "string_replace", [s, p, r] =>
     rtCall "StrReplace" [← a s (some .string), ← a p (some .string), ← a r (some .string)]
   | "panic", [m, d] => rtCall "Panic" [← a m (some .string), ← x d (exp.orElse fun _ => s d)]
+  | "panic_unless", [c, m, v] =>
+    rtCall "PanicUnless" [← a c (some .bool), ← a m (some .string), ← x v (exp.orElse fun _ => s v)]
   | "nat_repr", [v] => return method (← x v (some .nat)) "String" []
   | "int_repr", [v] => return method (← x v (some .int)) "String" []
   | "string_intercalate", [sep, xs] => rtCall "Intercalate" [← a sep (some .string), ← x xs (some (.list .string))]

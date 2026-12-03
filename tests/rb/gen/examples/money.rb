@@ -56,7 +56,7 @@ module Examples
               x42 = Leanto::Rt.stack_top(x4_stack)
               x4_stack = Leanto::Rt.stack_pop(x4_stack)
               r2 = result
-              result = r2 + [",", *ds2.drop(x42)]
+              result = r2 + [",", *Leanto::Rt.drop(x42, ds2)]
               next
             end
           end
@@ -65,7 +65,7 @@ module Examples
           ds_stack = Leanto::Rt.stack_push(ds_stack, ds)
           x4_stack = Leanto::Rt.stack_push(x4_stack, x4)
           depth = depth + 1
-          ds = ds.take(x4)
+          ds = Leanto::Rt.take(x4, ds)
           next
         end
       end

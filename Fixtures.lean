@@ -5,6 +5,7 @@ import Fixtures.Classes
 import Fixtures.Numbers
 import Fixtures.Collections
 import Fixtures.Regress
+import Fixtures.Regress.Child
 import Fixtures.Semantics
 import Fixtures.Deep
 import Fixtures.Bounded

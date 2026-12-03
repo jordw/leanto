@@ -274,7 +274,7 @@ module Fixtures
           list_ops(items.map { |s| parse_opt(s) })
         end
       elsif w == "map"
-        vs = items.take(Leanto::Rt.nat_sub(items.length, 1))
+        vs = Leanto::Rt.take(Leanto::Rt.nat_sub(items.length, 1), items)
         x55 = Leanto::Rt.list_zip_idx(vs, 0).map(&->(x) {
           fst = x[0]
           snd = x[1]

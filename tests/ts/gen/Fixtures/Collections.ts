@@ -93,7 +93,7 @@ export function bump(xs: readonly bigint[], i: bigint): readonly bigint[] {
 
 /** Lean: `Fixtures.Collections.dropAt` (Fixtures/Collections.lean:43) */
 export function dropAt(xs: readonly bigint[], i: bigint): readonly bigint[] {
-  return rt.eraseIdxBang(xs, i);
+  return rt.panicUnless(i < BigInt(xs.length), "PANIC at Array.eraseIdx! Init.Data.Array.Basic:1874:47: invalid index", rt.eraseIdxBang(xs, i));
 }
 
 /** Lean: `Fixtures.Collections.lastOf` (Fixtures/Collections.lean:44) */

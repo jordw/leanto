@@ -143,14 +143,7 @@ public final class Validators {
                     if (x13) {
                       boolean x16 = BigInteger.valueOf(tail4.size()).compareTo(BigInteger.valueOf(30)) <= 0;
                       if (x16) {
-                        return Rt.all(tail4, (Integer c) -> {
-                          boolean x = '0' <= c && c <= '9';
-                          if (x) {
-                            return x;
-                          } else {
-                            return 'A' <= c && c <= 'Z';
-                          }
-                        }) && mod97(Rt.append(tail4, Rt.cons(head, Rt.cons(head2, Rt.cons(head3, Rt.cons(head4, List.of())))))).equals(BigInteger.ONE);
+                        return Rt.all(tail4, (Integer c) -> '0' <= c && c <= '9' || 'A' <= c && c <= 'Z') && mod97(Rt.append(tail4, Rt.cons(head, Rt.cons(head2, Rt.cons(head3, Rt.cons(head4, List.of())))))).equals(BigInteger.ONE);
                       } else {
                         return x16;
                       }

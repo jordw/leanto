@@ -324,6 +324,81 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
     periods computed from the previous period's end lose the anchor day (Jan
     31 → Feb 28 → Mar 28 for ever); the subscription now keeps its anchor
     day (→ Mar 31).
+- **Code review fixes: soundness and codegen (2026-11-29).** Each has a
+  minimal case in `Fixtures/Regress.lean` (§12–20; rejections in
+  `Fixtures/Unsupported.lean`, tests/errors), checked in all six languages.
+  - *Map keys with a hand-written `BEq`.* Generated maps compare keys field
+    by field, so a `BEq` that ignores a field (a semver build tag) made
+    Lean and the generated code disagree on which keys are equal. A key's
+    `BEq` must now be equality by value (`Lower.nonValueBEq?`), checked on
+    the instance the type resolves to and on the one each map operation is
+    given: `instBEqOfDecidableEq` (it decides `=`), a library instance of a
+    builtin key, `instBEqProd` of such, or for a structure an instance that
+    is *definitionally* the field-wise `a₁ == b₁ && (… && aₙ == bₙ)` that
+    `deriving BEq` builds (`isDefEq` on symbolic fields, so sound: it holds
+    for all values), each field's instance checked in turn; for an enum,
+    `cᵢ == cⱼ` must reduce to `i = j`. Lean 4.36 leaves no marker on
+    derived instances (`deriving BEq` names its function `instBEqT.beq`,
+    which a user can write too), hence the semantic test. `Hashable` only
+    places keys in buckets: it changes the order of entries, never which
+    keys are equal. A `BEq` written left-associated or otherwise
+    non-definitionally equal to the derived one is rejected though correct.
+  - *Host-order lists.* `orderFreeLets` let a `HashSet.toList` reach any
+    argument of `contains`/`elem`; as the *element* it is compared with
+    `==` on lists, which depends on the order. Sinks and maps now name
+    their order-blind argument position.
+  - *Rust.* An `if` with an empty `then` printed `if !a && b`; it now prints
+    the negated condition (`if !(a && b)`, `a != b`). No Lean source we
+    found lowers to that shape, so the check is a `#guard` on the backend's
+    output for hand-built IR. A module with its own file and submodules
+    (`Fixtures.Regress` and `Fixtures.Regress.Child`) was declared
+    `pub mod regress_;` (`#[path]`) but referred to as `crate::…::regress`;
+    it is now `pub mod regress;` and `regress.rs` declares its submodules.
+    Types whose camel-case names coincide (`Point_2d`, `Point2d`) are
+    numbered; TS, Java, Ruby, Python and Go already kept types,
+    constructors and functions apart (§19 checks it).
+  - *Huge `Nat` counts.* Java's `pow`/`shiftLeft` called `intValueExact`
+    and printed literal counts past an `int` as `int` literals (did not
+    compile); `BigInteger.valueOf(4294967296)` lacked the `L`. Now `0 ^ b`,
+    `1 ^ b`, `0 <<< b` give Lean's result for any `b`, and a result past
+    2^31 bits is an `OutOfMemoryError`, where Lean runs out of memory too.
+    Ruby's `Array#take`/`drop` rejected a bignum count. §15 checks powers,
+    shifts, `Char.ofNat`, list and array indices past 2^32 and 2^64 and
+    `UIntN.ofNat` in all six; TS, Go, Python and Rust needed nothing.
+    Java's `leanto.rt.Fn7`+ are generated for the arities a program uses.
+  - *Builtin constructors* (`List.cons`, `Option.some`, `Prod.mk`, …) go
+    through `applyConst`, so an under-applied one is a lambda (LCNF
+    eta-expands them, so no IR changed).
+  - *`panic` is an effect.* The IR passes treated every expression as pure:
+    `dropDead` could drop a `panic` and `inlineTemps` move one into a branch
+    or past another. Now an effectful `let` is never dropped, and inlined
+    only into the next statement when that has no effect of its own.
+    Compiled Lean itself floats `let x := panic! …` into the branch that
+    uses it and drops unused ones (checked with `lean --run`): leanto takes
+    the LCNF before those passes, so a panic whose value is not needed can
+    print in the generated code and not in compiled Lean (never the
+    reverse). The `!` accessors printed nothing; they now print Lean's
+    message, read from the library definition (`PANIC at List.get!Internal
+    Init.GetElem:333:18: invalid index`; the C runtime's `Error: index out of
+    bounds` for the `@[extern]` `Array.get!`/`set!`), through one new
+    primitive `panic_unless ok msg value` in every backend. The bounds test
+    makes Raft's and Paxos's generated code wordier. Rust's `Map::filter`
+    ran the predicate twice per entry.
+  - *`@[implemented_by]`.* The stored LCNF that do-blocks fall back to is
+    taken after the replacement, so a user `@[implemented_by g]` was
+    translated as `g` silently; it is now rejected there. The early LCNF
+    translates `f`'s own definition. Library replacements are trusted
+    (design.md §3.6, trust boundary).
+  - *Small.* `simpBool` now runs inside lambdas passed as arguments (ORSet's
+    `s.adds.any fun x => x.1 == e && …` printed an `if`); Python printed
+    `tuple((s).encode())` (precedence 19, past Python's 17); `List.appendTR`
+    (`++` in a do-block) is the `list_append` primitive in every backend,
+    not only Go.
+  - Not done: calls of functions that may panic are still treated as pure
+    by the IR passes (Lean's compiler does the same); constructors of one
+    type whose names coincide after renaming (`point_2d`, `point2d` in one
+    inductive) were not looked at. Corpus rerun: 163 of 170 lowered, 161
+    correct in all six languages, as before.
 - **Three small examples: FeatureFlags, Money, Validators (2026-11-28).**
   Written as a Lean programmer would, specs in `Specs/`, proofs in
   `Proofs/` (core tactics, no `sorry`), Lean-computed vectors replayed in

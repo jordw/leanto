@@ -449,6 +449,31 @@ function Fin_foldr_loop<A>(_n: bigint, f: ((a0: bigint, a1: A) => A), i: bigint,
   return Fin_foldr_loop(n, (x1: bigint, x2: readonly A[]): readonly A[] => [f(x1), ...x2], n, []);
 }
 
+/** Lean: `List.setTR` (Init/Data/List/Impl.lean:60) */
+/** @internal */ export function List_setTR<A>(l: readonly A[], n: bigint, a2: A): readonly A[] {
+  return _private_Init_Data_List_Impl_0_List_setTR_go(l, a2, l, n, []);
+}
+
+/** Lean: `_private.Init.Data.List.Impl.0.List.setTR.go` (Init/Data/List/Impl.lean:73) */
+function _private_Init_Data_List_Impl_0_List_setTR_go<A>(l: readonly A[], a2: A, a3: readonly A[], a4: bigint, a5: readonly A[]): readonly A[] {
+  a5 = [...a5];
+  let i: number = 0;
+  while (true) {
+    if (i >= a3.length) {
+      return l;
+    } else {
+      const head: A = a3[i]!;
+      if (a4 === 0n) {
+        return [...a5, a2, ...a3.slice(i + 1)];
+      } else {
+        const n = rt.natSub(a4, 1n);
+        [i, a4, a5] = [i + 1, n, rt.pushOwned(a5, head)];
+        continue;
+      }
+    }
+  }
+}
+
 /** Lean: `List.flatMapTR` (Init/Data/List/Impl.lean:149) */
 /** @internal */ export function List_flatMapTR<A, B>(f: ((a0: A) => readonly B[]), as2: readonly A[]): readonly B[] {
   return _private_Init_Data_List_Impl_0_List_flatMapTR_go(f, as2, []);

@@ -227,7 +227,8 @@ def _set_go(arr: tuple[int, ...], x: int) -> tuple[int, ...]:
             return arr
         else:
             n = rt.nat_sub(x, 1)
-            arr, x = rt.array_set(arr, rt.nat_mod(n, len(arr) + 1), n), n
+            x5 = rt.nat_mod(n, len(arr) + 1)
+            arr, x = rt.panic_unless(x5 < len(arr), "Error: index out of bounds", rt.array_set(arr, x5, n)), n
             continue
 
 
@@ -250,7 +251,8 @@ def _step(l: _Log, i: int) -> _Log:
 def _set_step(l: _Log, i: int) -> _Log:
     """Lean: `Fixtures.Perf.setStep` (Fixtures/Perf.lean:119)."""
     x = l.log
-    return _Log(log=rt.array_set(x, rt.nat_mod(i, len(x) + 1), i), count=l.count + 1)
+    x5 = rt.nat_mod(i, len(x) + 1)
+    return _Log(log=rt.panic_unless(x5 < len(x), "Error: index out of bounds", rt.array_set(x, x5, i)), count=l.count + 1)
 
 
 def _push_str_go(s: str, x: int) -> str:

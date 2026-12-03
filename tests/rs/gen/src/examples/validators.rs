@@ -108,10 +108,7 @@ pub fn iban_valid(s: String) -> bool {
                                     if x13 {
                                         let x16 = tail4.length() <= 30;
                                         if x16 {
-                                            tail4.all(|c| {
-                                                let x = '0' <= c && c <= '9';
-                                                if x { x } else { 'A' <= c && c <= 'Z' }
-                                            }) && mod97(tail4.clone().append(List::cons(head, List::cons(head2, List::cons(head3, List::cons(head4, List::new())))))) == 1
+                                            tail4.all(|c| '0' <= c && c <= '9' || 'A' <= c && c <= 'Z') && mod97(tail4.clone().append(List::cons(head, List::cons(head2, List::cons(head3, List::cons(head4, List::new())))))) == 1
                                         } else { x16 }
                                     } else { x13 }
                                 } else { x11 }

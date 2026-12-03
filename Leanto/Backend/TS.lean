@@ -333,6 +333,7 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "string_push", [s, c] => return (s!"{← expr s 11} + {← expr c 12}", 11)
   | "string_singleton", [c] => exprP c
   | "panic", [m, d] => return (s!"{← rt "panic"}({← args [m, d]})", 19)
+  | "panic_unless", [c, m, v] => return (s!"{← rt "panicUnless"}({← args [c, m, v]})", 19)
   | "string_split_on", [s, sep] => return (s!"{← rt "splitOn"}({← args [s, sep]})", 19)
   | "string_contains", [s, p] => return (s!"{← rt "strContains"}({← args [s, p]})", 19)
   | "string_replace", [s, p, r] => return (s!"{← rt "strReplace"}({← args [s, p, r]})", 19)

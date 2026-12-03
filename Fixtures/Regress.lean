@@ -1,4 +1,5 @@
 import Leanto
+import Std.Data.HashSet
 
 /-!
 # Regressions found by the VERINA corpus (corpus/REPORT.md)
@@ -190,5 +191,237 @@ infer from the size alone. -/
   ((#[] : Array Nat).size + ([] : List String).length + xs.size, ([] : List Nat).isEmpty)
 
 #guard emptySizes #[1, 2] = (2, true)
+/-! ### 12. Keys whose `BEq` is equality by value (code review, 2026-11-29)
+
+A key's `BEq` must be field-wise equality: derived (`deriving BEq`, also
+through nested derived structures and enums) or `deriving DecidableEq`.
+A hand-written one is rejected (Fixtures/Unsupported.lean, `releases`). -/
+
+@[leanto] inductive Shade where
+  | light | dark
+  deriving BEq, Hashable
+
+@[leanto] structure Swatch where
+  n : Nat
+  shade : Shade
+  name : String × Nat
+  deriving BEq, Hashable
+
+@[leanto] structure DecKey where
+  n : Nat
+  s : String
+  deriving DecidableEq, Hashable
+
+@[leanto] def swatches (ns : List Nat) : Nat :=
+  (Std.HashSet.ofList (ns.map fun n =>
+    ({ n := n % 3, shade := if n % 2 == 0 then .light else .dark, name := ("x", n % 3) } : Swatch))).size
+
+@[leanto] def decKeys (ns : List Nat) : Nat :=
+  (Std.HashSet.ofList (ns.map fun n => ({ n := n % 2, s := toString (n % 3) } : DecKey))).size
+
+#guard (swatches [0, 1, 2, 3, 4, 5, 6, 7], swatches [], decKeys [0, 1, 2, 3, 4, 5, 6]) = (6, 0, 6)
+
+/-! ### 13. Host-order lists only as the haystack of `contains`/`elem`
+
+The element position compares lists, so `xss.contains s.toList` is
+rejected (Fixtures/Unsupported.lean, `seenAsList`); the haystack is fine. -/
+
+@[leanto] def doubledHas (xs : List Nat) (n : Nat) : Bool :=
+  ((Std.HashSet.ofList xs).toList.map (· * 2)).contains n
+
+@[leanto] def bigElem (xs : List Nat) (n : Nat) : Bool :=
+  List.elem n ((Std.HashSet.ofList xs).toList.filter (· > 2))
+
+#guard (doubledHas [1, 2, 3] 4, doubledHas [1, 2, 3] 3, bigElem [1, 5] 5, bigElem [1, 5] 1) =
+  (true, false, true, false)
+
+/-! ### 14. A negated `if` condition in Rust
+
+An `if` statement with an empty `then` branch printed `if !a && b {`, which
+Rust reads as `(!a) && b`. No Lean source we found lowers to that shape
+(the IR passes fill or flip such branches), so the check is on the Rust
+backend's output for hand-built IR. -/
+
+open Leanto.IR in
+/-- `c := 0; if cond then {} else c := 1; return c` -/
+def negIfProbe (cond : Expr) : Bool :=
+  let body := [Stmt.var_ "c" .nat (.lit (.nat 0)), .if_ cond [] [.assign [("c", .lit (.nat 1))]],
+    .return_ (.var "c")]
+  let f := FnDecl.mk `Probe.f [] [("a", Ty.bool), ("b", Ty.bool)] Ty.nat body none true
+  let out := Leanto.Backend.Rust.generate `Probe #[{ name := `Probe, types := [], fns := [f] }]
+  out.any fun (_, s) => (s.splitOn "if !(a && b) {").length > 1
+
+open Leanto.IR in
+#guard negIfProbe (.prim "bool_and" [.var "a", .var "b"])
+
+/-! ### 15. Huge `Nat` arguments (code review, 2026-11-29)
+
+Exponents, shift amounts, indices and code points beyond a machine integer:
+the result is Lean's (`1 ^ 2^64 = 1`, `5 >>> 2^64 = 0`, an index past the end
+is out of bounds), not a narrowing error or a truncated value. -/
+
+@[leanto] def powE (a b : Nat) : Nat := a ^ b
+@[leanto] def shlE (a b : Nat) : Nat := a <<< b
+@[leanto] def shrE (a b : Nat) : Nat := a >>> b
+@[leanto] def litPow (a : Nat) : Nat := a ^ 4294967296
+@[leanto] def litShl (a : Nat) : Nat := a <<< 4294967296
+@[leanto] def litShr (a : Nat) : Nat := a >>> 4294967296
+@[leanto] def charE (n : Nat) : Nat := (Char.ofNat n).toNat
+@[leanto] def listGetD (xs : List Nat) (i : Nat) : Nat := xs.getD i 7
+@[leanto] def listSet (xs : List Nat) (i : Nat) : List Nat := xs.set i 9
+@[leanto] def listErase (xs : List Nat) (i : Nat) : List Nat := xs.eraseIdx i
+@[leanto] def listTake (xs : List Nat) (i : Nat) : List Nat := xs.take i
+@[leanto] def listDrop (xs : List Nat) (i : Nat) : List Nat := xs.drop i
+@[leanto] def arrGetD (xs : Array Nat) (i : Nat) : Nat := xs.getD i 7
+@[leanto] def arrSet (xs : Array Nat) (i : Nat) : Array Nat := xs.setIfInBounds i 9
+@[leanto] def arrTake (xs : Array Nat) (i : Nat) : Array Nat := xs.extract 0 i
+@[leanto] def arrModify (xs : Array Nat) (i : Nat) : Array Nat := xs.modify i (· + 1)
+@[leanto] def u8E (n : Nat) : UInt8 := n.toUInt8
+@[leanto] def u16E (n : Nat) : UInt16 := n.toUInt16
+@[leanto] def u32E (n : Nat) : UInt32 := n.toUInt32
+@[leanto] def u64E (n : Nat) : UInt64 := n.toUInt64
+
+#guard (powE 1 (2^64), powE 0 (2^64), powE 2 10, powE 0 0) = (1, 0, 1024, 1)
+#guard (shlE 0 (2^64), shlE 3 4, shrE 5 (2^64), shrE 5 (2^31), shrE (2^70) 64) = (0, 48, 0, 0, 64)
+#guard (litPow 1, litPow 0, litShl 0, litShr (2^40)) = (1, 0, 0, 0)
+#guard (charE (2^32 + 65), charE 65, charE 0xD800, charE 0x10FFFF, charE (2^64 + 0x41)) = (0, 65, 0, 0x10FFFF, 0)
+#guard [2^64, 2^32 + 1].all fun i => (listGetD [1, 2, 3] i, listSet [1, 2, 3] i, listErase [1, 2, 3] i,
+  listTake [1, 2, 3] i, listDrop [1, 2, 3] i) = (7, [1, 2, 3], [1, 2, 3], [1, 2, 3], [])
+#guard [2^64, 2^32 + 1].all fun i => (arrGetD #[1, 2, 3] i, arrSet #[1, 2, 3] i, arrTake #[1, 2, 3] i,
+  arrModify #[1, 2, 3] i) = (7, #[1, 2, 3], #[1, 2, 3], #[1, 2, 3])
+#guard (listGetD [1, 2, 3] 1, listSet [1, 2, 3] 1, listErase [1, 2, 3] 1, listTake [1, 2, 3] 1, listDrop [1, 2, 3] 1,
+  arrModify #[1, 2, 3] 1) = (2, [1, 9, 3], [1, 3], [1], [2, 3], #[1, 3, 3])
+#guard (u8E (2^64 + 2^32 + 2^16 + 2^8 + 3), u16E (2^64 + 2^32 + 2^16 + 2^8 + 3), u32E (2^64 + 2^32 + 2^16 + 2^8 + 3),
+  u64E (2^64 + 2^32 + 2^16 + 2^8 + 3)) = (3, 259, 65795, 4295033091)
+
+/-! ### 16. Functions of more than six arguments as values
+
+Java's runtime stopped at `Fn6`; the interfaces past it are generated. -/
+
+@[leanto] def apply7 (f : Nat → Nat → Nat → Nat → Nat → Nat → Nat → Nat) : Nat := f 1 2 3 4 5 6 7
+
+@[leanto] def sum7 (n : Nat) : Nat := apply7 fun a b c d e f g => n * (a + b + c + d + e + f) + g
+
+#guard sum7 2 = 49
+
+/-! ### 17. Builtin constructors as functions
+
+`List.cons 0`, `Option.some`, `Prod.mk 1`, `Except.ok`, `Nat.succ` passed
+unapplied: lowered through the constructor's arity, so a partial
+application is a lambda (LCNF eta-expands these today). -/
+
+@[leanto] def consAll (xss : List (List Nat)) : List (List Nat) := xss.map (List.cons 0)
+@[leanto] def pairAll (xs : List Nat) : List (Nat × Nat) := xs.map (Prod.mk 1)
+@[leanto] def succAll (xs : List Nat) : List Nat := xs.map Nat.succ
+@[leanto] def someAll (xs : List Nat) : List (Option Nat) := xs.map Option.some
+@[leanto] def okAll (xs : List Nat) : List (Except String Nat) := xs.map Except.ok
+
+#guard (consAll [[], [1]], pairAll [2, 3], succAll [0, 4], someAll [5]) = ([[0], [0, 1]], [(1, 2), (1, 3)], [1, 5], [some 5])
+#guard (okAll [6]).map (·.toOption) = [some 6]
+
+/-! ### 18. `panic` is an effect (code review, 2026-11-29)
+
+The `!` accessors print Lean's own message when out of range (read from the
+library: `PANIC at List.get!Internal Init.GetElem:…: invalid index`, or the C
+runtime's `Error: index out of bounds` for `Array.get!`/`set!`), then go on
+with the value Lean gives. The IR passes keep a `panic` where Lean evaluates
+it: never dropped, never inlined into a branch or past another effect
+(checked below on hand-built IR). -/
+
+@[leanto] def bangList (xs : List Nat) (i : Nat) : Nat := xs[i]!
+@[leanto] def bangArr (xs : Array Nat) (i : Nat) : Nat := xs[i]!
+@[leanto] def eraseBang (xs : Array Nat) (i : Nat) : Array Nat := xs.eraseIdx! i
+@[leanto] def setBang (xs : Array Nat) (i : Nat) : Array Nat := xs.set! i 9
+
+#guard (bangList [1, 2] 1, bangArr #[1, 2] 0, eraseBang #[1, 2] 0, setBang #[1, 2] 1) = (2, 1, #[2], #[1, 9])
+
+open Leanto.IR in
+/-- `inlineTemps` and `dropDead` on `body`, with every `t…` a temporary. -/
+def effectPasses (body : List Stmt) : String :=
+  (blockToJson (dropDead (inlineTemps (Std.HashSet.ofList ["t", "t1", "t2", "u"]) body))).compress
+
+open Leanto.IR in
+def js (b : List Stmt) : String := (blockToJson b).compress
+
+open Leanto.IR in
+#guard
+  let p (m : String) : Expr := .prim "panic" [.lit (.str m), .lit (.nat 0)]
+  -- into a branch: stays before the `if`
+  effectPasses [.let_ "t" .nat (p "a"), .if_ (.var "c") [.return_ (.var "t")] [.return_ (.lit (.nat 0))]] ==
+    js [.let_ "t" .nat (p "a"), .if_ (.var "c") [.return_ (.var "t")] [.return_ (.lit (.nat 0))]] &&
+  -- past another panic: only the second, used right after it, is inlined
+  effectPasses [.let_ "t1" .nat (p "1"), .let_ "t2" .nat (p "2"), .return_ (.prim "prod_mk" [.var "t2", .var "t1"])] ==
+    js [.let_ "t1" .nat (p "1"), .return_ (.prim "prod_mk" [p "2", .var "t1"])] &&
+  -- unused: kept; a pure temporary still goes
+  effectPasses [.let_ "t" .nat (p "a"), .let_ "u" .nat (.lit (.nat 1)), .return_ (.lit (.nat 0))] ==
+    js [.let_ "t" .nat (p "a"), .return_ (.lit (.nat 0))]
+
+/-! ### 19. Types and constructors whose names collide after renaming
+
+Two unions with a constructor `dot`, a structure named like a constructor
+(`Circle`, `Shape.circle`; `Cross`, `Mark.cross`), and two types that one casing convention makes
+equal (`Point_2d`, `Point2d`), or a type and a function (`low_pt`, `lowPt`). -/
+
+@[leanto] inductive Shape where
+  | circle (r : Nat)
+  | dot
+
+@[leanto] inductive Mark where
+  | dot
+  | cross (n : Nat)
+
+@[leanto] structure Circle where
+  r : Nat
+
+@[leanto] structure Point_2d where
+  x : Nat
+
+@[leanto] structure Point2d where
+  y : Nat
+
+@[leanto] def shapeKey : Shape → Nat
+  | .circle r => r
+  | .dot => 0
+
+@[leanto] def markKey : Mark → Nat
+  | .dot => 1
+  | .cross n => n + 2
+
+@[leanto] def circleR (c : Circle) : Nat := c.r
+
+@[leanto] def pts (a : Point_2d) (b : Point2d) : Nat := a.x * 10 + b.y
+
+@[leanto] structure low_pt where
+  v : Nat
+
+@[leanto] def lowPt (n : Nat) : low_pt := ⟨n + 1⟩
+
+@[leanto] structure Cross where
+  k : Nat
+
+@[leanto] def collideAll (n : Nat) : Nat :=
+  shapeKey (.circle n) + shapeKey .dot + markKey .dot + markKey (.cross n) + circleR ⟨n⟩ + pts ⟨n⟩ ⟨n⟩ +
+    (lowPt n).v + (Cross.mk n).k
+
+#guard collideAll 2 = 36
+
+/-! ### 20. Small ones: `&&` in a lambda argument, `++` in a do-block
+
+`simpBool` now also runs inside lambdas passed as arguments (`adds.any fun
+x => x.1 == e && !removed.contains x` printed an `if`, as in Examples.ORSet); `List.appendTR` (what `++` compiles to
+in a do-block's stored LCNF) is the `list_append` primitive in every
+backend, not a call of the library's quadratic loop. -/
+
+@[leanto] def liveTag (adds removed : List (String × Nat)) (e : String) : Bool :=
+  let r := Std.HashSet.ofList removed
+  (Std.HashSet.ofList adds).any fun x => x.1 == e && !r.contains x
+
+@[leanto] def appendLoop (xss : List (List Nat)) : List Nat := Id.run do
+  let mut out := []
+  for xs in xss do out := out ++ xs
+  return out
+
+#guard appendLoop [[1], [], [2, 3]] = [1, 2, 3]
+#guard (liveTag [("a", 1), ("b", 2)] [("a", 1)] "a", liveTag [("a", 1), ("a", 2)] [("a", 1)] "a") = (false, true)
 
 end Fixtures.Regress

@@ -115,7 +115,7 @@ func Bump(xs []rt.Nat, i rt.Nat) []rt.Nat {
 
 // DropAt is Lean's `Fixtures.Collections.dropAt` (Fixtures/Collections.lean:43).
 func DropAt(xs []rt.Nat, i rt.Nat) []rt.Nat {
-	return rt.EraseIdxBang(xs, i)
+	return rt.PanicUnless(i.Lt(rt.Len(xs)), "PANIC at Array.eraseIdx! Init.Data.Array.Basic:1874:47: invalid index", rt.EraseIdxBang(xs, i))
 }
 
 // LastOf is Lean's `Fixtures.Collections.lastOf` (Fixtures/Collections.lean:44).

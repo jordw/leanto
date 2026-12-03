@@ -420,12 +420,12 @@ func CharsOps(s string, c rune) rt.Pair[bool, rt.Pair[bool, []rune]] {
 // Bangs is Lean's `Fixtures.Semantics.bangs` (Fixtures/Semantics.lean:144).
 func Bangs(xs []rt.Nat, i rt.Nat) rt.Pair[rt.Nat, rt.Pair[rt.Nat, rt.Nat]] {
 	x := lean.InstInhabitedNat()
-	return rt.PairOf(rt.GetD(xs, i, x.Default), rt.PairOf(lean.ListHead(x, xs), lean.ListGetLast(x, xs)))
+	return rt.PairOf(rt.PanicUnless(i.Lt(rt.Len(xs)), "PANIC at List.get!Internal Init.GetElem:333:18: invalid index", rt.GetD(xs, i, x.Default)), rt.PairOf(lean.ListHead(x, xs), lean.ListGetLast(x, xs)))
 }
 
 // ArrBang is Lean's `Fixtures.Semantics.arrBang` (Fixtures/Semantics.lean:146).
 func ArrBang(a []string, i rt.Nat) string {
-	return rt.GetD(a, i, lean.StringInstInhabited().Default)
+	return rt.PanicUnless(i.Lt(rt.Len(a)), "Error: index out of bounds", rt.GetD(a, i, lean.StringInstInhabited().Default))
 }
 
 // OptBang is Lean's `Fixtures.Semantics.optBang` (Fixtures/Semantics.lean:148).
@@ -526,17 +526,9 @@ func MapAlgebra(xs []rt.Pair[rt.Int, rt.Nat], ys []rt.Pair[rt.Int, rt.Nat]) rt.P
 	x15 := rt.IntOf(0)
 	probe := slices.Concat(slices.Concat(rt.Map(xs, f), rt.Map(ys, f)), []rt.Int{x15, rt.IntOf(1)})
 	return rt.PairOf([]rt.Pair[rt.Nat, []rt.Option[rt.Nat]]{observeMap(probe, m.Union(n)), observeMap(probe, m.Inter(n)), observeMap(probe, m.Diff(n)), observeMap(probe, m.Filter(func(k3 rt.Int, v3 rt.Nat) bool {
-		x21 := k3.Mod(rt.IntOf(2)) == x15
-		if x21 {
-			return x21
-		}
-		return v3.Gt(rt.NatOf(5))
+		return k3.Mod(rt.IntOf(2)) == x15 || v3.Gt(rt.NatOf(5))
 	})), observeMap(probe, n.InsertMany(xs))}, rt.PairOf(m.All(func(k2 rt.Int, v2 rt.Nat) bool {
-		x16 := x15.Le(k2)
-		if x16 {
-			return v2.Gt(rt.NatOf(0))
-		}
-		return x16
+		return x15.Le(k2) && v2.Gt(rt.NatOf(0))
 	}), m.Any(func(k rt.Int, v rt.Nat) bool {
 		return lean.InstBEqOptionBeq(lean.InstBEqOfDecidableEq(func(a rt.Nat, b rt.Nat) bool {
 			return a == b

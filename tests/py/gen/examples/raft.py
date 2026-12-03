@@ -598,7 +598,8 @@ def cluster_apply(c: Cluster, i: int, e: Event) -> Cluster:
         fst = x5[0]
         snd = x5[1]
         x6 = _cluster_observe(c, x4, fst)
-        return replace(x6, nodes=rt.array_set(c.nodes, i, fst), inflight=c.inflight + snd)
+        x7 = c.nodes
+        return replace(x6, nodes=rt.panic_unless(i < len(x7), "Error: index out of bounds", rt.array_set(x7, i, fst)), inflight=c.inflight + snd)
     else:
         return c
 
@@ -614,7 +615,10 @@ def cluster_request(c: Cluster, start: int) -> Cluster:
     x: Inhabited[Node] = _inst_inhabited_node()
     x2 = c.nodes
     n = len(x2)
-    x10 = next((k for k in tuple(range(n)) if rt.get_bang(x, x2, rt.nat_mod(start + k, n)).role == "leader"), None)
+    def _f(k: int) -> bool:
+        x4 = rt.nat_mod(start + k, n)
+        return rt.panic_unless(x4 < len(x2), "Error: index out of bounds", rt.get_bang(x, x2, x4)).role == "leader"
+    x10 = next(filter(_f, tuple(range(n))), None)
     if x10 is None:
         return c
     else:
@@ -686,7 +690,7 @@ def cluster_tick(cfg: Config, c: Cluster) -> Cluster:
             return y
         else:
             i2 = rt.nat_mod(r2, len(x98))
-            p = rt.get_bang(_inst_inhabited_packet(), x98, i2)
+            p = rt.panic_unless(i2 < len(x98), "Error: index out of bounds", rt.get_bang(_inst_inhabited_packet(), x98, i2))
             r = rt.nat_mod(r3, 100)
             x102 = cfg.drop_pct
             y2: bool
@@ -694,15 +698,19 @@ def cluster_tick(cfg: Config, c: Cluster) -> Cluster:
                 y2 = True
             else:
                 x106 = y.side
-                y2 = rt.get_bang(x4, x106, p.src) != rt.get_bang(x4, x106, p.dst)
+                x107 = p.src
+                x108 = rt.panic_unless(x107 < len(x106), "Error: index out of bounds", rt.get_bang(x4, x106, x107))
+                x109 = p.dst
+                y2 = x108 != rt.panic_unless(x109 < len(x106), "Error: index out of bounds", rt.get_bang(x4, x106, x109))
             if y2:
-                return replace(y, inflight=rt.array_erase_idx_bang(x98, i2), dropped=y.dropped + 1)
+                return replace(y, inflight=rt.panic_unless(i2 < len(x98), "PANIC at Array.eraseIdx! Init.Data.Array.Basic:1874:47: invalid index", rt.array_erase_idx_bang(x98, i2)), dropped=y.dropped + 1)
             elif r < x102 + cfg.dup_pct:
                 x136 = cluster_apply(y, p.dst, Recv(p=p))
                 return replace(x136, delivered=y.delivered + 1, duplicated=y.duplicated + 1)
             else:
+                x157 = rt.panic_unless(i2 < len(x98), "PANIC at Array.eraseIdx! Init.Data.Array.Basic:1874:47: invalid index", rt.array_erase_idx_bang(x98, i2))
                 x162 = y.delivered
-                x175 = cluster_apply(replace(y, inflight=rt.array_erase_idx_bang(x98, i2), delivered=x162), p.dst, Recv(p=p))
+                x175 = cluster_apply(replace(y, inflight=x157, delivered=x162), p.dst, Recv(p=p))
                 return replace(x175, delivered=x162 + 1)
 
 
@@ -731,11 +739,7 @@ def cluster_election_safety(c: Cluster) -> bool:
         def _f2(x3: tuple[int, int]) -> bool:
             fst2 = x3[0]
             snd2 = x3[1]
-            x6 = fst != fst2
-            if x6:
-                return x6
-            else:
-                return snd == snd2
+            return fst != fst2 or snd == snd2
         return all(map(_f2, x))
     return all(map(_f, x))
 
@@ -754,13 +758,7 @@ def cluster_log_matching(c: Cluster) -> bool:
                 y = x10
             else:
                 y = x12
-            def _f3(i: int) -> bool:
-                x3 = 0 < i
-                if x3:
-                    return _term_at(a.log, i) == _term_at(b.log, i)
-                else:
-                    return x3
-            common = tuple(filter(_f3, tuple(range(y + 1))))
+            common = tuple(i for i in tuple(range(y + 1)) if 0 < i and _term_at(a.log, i) == _term_at(b.log, i))
             x17 = common[-1] if common else None
             if x17 is None:
                 return True
@@ -769,11 +767,7 @@ def cluster_log_matching(c: Cluster) -> bool:
                 x20 = x9[:val]
                 x21 = x11[:val]
                 x25 = len(x20)
-                x27 = x25 == len(x21)
-                if x27:
-                    return array_is_eqv_aux(x20, x21, _inst_b_eq_entry_beq, x25)
-                else:
-                    return x27
+                return x25 == len(x21) and array_is_eqv_aux(x20, x21, _inst_b_eq_entry_beq, x25)
         return all(map(_f2, x))
     return all(map(_f, x))
 
@@ -783,15 +777,7 @@ def cluster_state_machine_safety(c: Cluster) -> bool:
     x = c.safe
     if x:
         x2 = c.nodes
-        def _f(a: Node) -> bool:
-            def _f2(b: Node) -> bool:
-                x5 = _is_prefix(node_committed(a), node_committed(b))
-                if x5:
-                    return x5
-                else:
-                    return _is_prefix(node_committed(b), node_committed(a))
-            return all(map(_f2, x2))
-        return all(map(_f, x2))
+        return all(all(_is_prefix(node_committed(a), node_committed(b)) or _is_prefix(node_committed(b), node_committed(a)) for b in x2) for a in x2)
     else:
         return x
 

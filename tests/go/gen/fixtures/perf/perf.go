@@ -231,7 +231,8 @@ func setGo(arr []rt.Nat, x rt.Nat) []rt.Nat {
 			return arr
 		}
 		n := x.Sub(rt.NatOf(1))
-		arr, x = rt.SetOwned(arr, n.Mod(rt.Len(arr).Add(rt.NatOf(1))), n), n
+		x5 := n.Mod(rt.Len(arr).Add(rt.NatOf(1)))
+		arr, x = rt.PanicUnless(x5.Lt(rt.Len(arr)), "Error: index out of bounds", rt.SetOwned(arr, x5, n)), n
 	}
 }
 
@@ -254,7 +255,8 @@ func step(l log, i rt.Nat) log {
 // setStep is Lean's `Fixtures.Perf.setStep` (Fixtures/Perf.lean:119).
 func setStep(l log, i rt.Nat) log {
 	x := l.Log
-	return log{Log: rt.Set(x, i.Mod(rt.Len(x).Add(rt.NatOf(1))), i), Count: l.Count.Add(rt.NatOf(1))}
+	x5 := i.Mod(rt.Len(x).Add(rt.NatOf(1)))
+	return log{Log: rt.PanicUnless(x5.Lt(rt.Len(x)), "Error: index out of bounds", rt.Set(x, x5, i)), Count: l.Count.Add(rt.NatOf(1))}
 }
 
 // pushStrGo is Lean's `Fixtures.Perf.pushStrGo` (Fixtures/Perf.lean:125).

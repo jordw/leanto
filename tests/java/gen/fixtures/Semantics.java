@@ -255,7 +255,7 @@ public final class Semantics {
 
   /** Lean: `Fixtures.Semantics.natPow` (Fixtures/Semantics.lean:39) */
   public static Pair<BigInteger, BigInteger> natPow(BigInteger a, BigInteger k) {
-    return new Pair<>(a.pow(k.intValueExact()), BigInteger.TWO.pow(k.intValueExact()).multiply(a.pow(2)).add(BigInteger.ONE));
+    return new Pair<>(Rt.natPow(a, k), Rt.natPow(BigInteger.TWO, k).multiply(a.pow(2)).add(BigInteger.ONE));
   }
 
   /** Lean: `Fixtures.Semantics.intArith` (Fixtures/Semantics.lean:42) */
@@ -455,12 +455,12 @@ public final class Semantics {
   /** Lean: `Fixtures.Semantics.bangs` (Fixtures/Semantics.lean:144) */
   public static Pair<BigInteger, Pair<BigInteger, BigInteger>> bangs(List<BigInteger> xs, BigInteger i) {
     Lean.Inhabited<BigInteger> x = Lean.instInhabitedNat();
-    return new Pair<>(Rt.getBang(xs, i, x.default_()), new Pair<>(Lean.List_head_(x, xs), Lean.List_getLast_(x, xs)));
+    return new Pair<>(Rt.panicUnless(i.compareTo(BigInteger.valueOf(xs.size())) < 0, "PANIC at List.get!Internal Init.GetElem:333:18: invalid index", Rt.getBang(xs, i, x.default_())), new Pair<>(Lean.List_head_(x, xs), Lean.List_getLast_(x, xs)));
   }
 
   /** Lean: `Fixtures.Semantics.arrBang` (Fixtures/Semantics.lean:146) */
   public static String arrBang(List<String> a, BigInteger i) {
-    return Rt.getBang(a, i, Lean.String_instInhabited().default_());
+    return Rt.panicUnless(i.compareTo(BigInteger.valueOf(a.size())) < 0, "Error: index out of bounds", Rt.getBang(a, i, Lean.String_instInhabited().default_()));
   }
 
   /** Lean: `Fixtures.Semantics.optBang` (Fixtures/Semantics.lean:148) */
@@ -545,21 +545,7 @@ public final class Semantics {
     Map<BigInteger, BigInteger> n = Rt.mapInsertMany(x5, ys);
     BigInteger x15 = BigInteger.ZERO;
     List<BigInteger> probe = Rt.append(Rt.append(Rt.map(xs, f), Rt.map(ys, f)), Rt.cons(x15, Rt.cons(BigInteger.ONE, List.of())));
-    return new Pair<>(Rt.cons(observeMap(probe, Rt.mapUnion(m, n)), Rt.cons(observeMap(probe, Rt.mapInter(m, n)), Rt.cons(observeMap(probe, Rt.mapDiff(m, n)), Rt.cons(observeMap(probe, Rt.mapFilter((BigInteger k3, BigInteger v3) -> {
-      boolean x21 = Rt.intMod(k3, BigInteger.TWO).equals(x15);
-      if (x21) {
-        return x21;
-      } else {
-        return BigInteger.valueOf(5).compareTo(v3) < 0;
-      }
-    }, m)), Rt.cons(observeMap(probe, Rt.mapInsertMany(n, xs)), List.of()))))), new Pair<>(Rt.mapAll(m, (BigInteger k2, BigInteger v2) -> {
-      boolean x16 = x15.compareTo(k2) <= 0;
-      if (x16) {
-        return BigInteger.ZERO.compareTo(v2) < 0;
-      } else {
-        return x16;
-      }
-    }), Rt.mapAny(m, (BigInteger k, BigInteger v) -> Lean.instBEqOption_beq(Lean.instBEqOfDecidableEq((BigInteger a, BigInteger b) -> a.equals(b)), Rt.mapGet(n, k), Optional.of(v)))));
+    return new Pair<>(Rt.cons(observeMap(probe, Rt.mapUnion(m, n)), Rt.cons(observeMap(probe, Rt.mapInter(m, n)), Rt.cons(observeMap(probe, Rt.mapDiff(m, n)), Rt.cons(observeMap(probe, Rt.mapFilter((BigInteger k3, BigInteger v3) -> Rt.intMod(k3, BigInteger.TWO).equals(x15) || BigInteger.valueOf(5).compareTo(v3) < 0, m)), Rt.cons(observeMap(probe, Rt.mapInsertMany(n, xs)), List.of()))))), new Pair<>(Rt.mapAll(m, (BigInteger k2, BigInteger v2) -> x15.compareTo(k2) <= 0 && BigInteger.ZERO.compareTo(v2) < 0), Rt.mapAny(m, (BigInteger k, BigInteger v) -> Lean.instBEqOption_beq(Lean.instBEqOfDecidableEq((BigInteger a, BigInteger b) -> a.equals(b)), Rt.mapGet(n, k), Optional.of(v)))));
   }
 
   /** Lean: `Fixtures.Semantics.valueKeys` (Fixtures/Semantics.lean:227) */

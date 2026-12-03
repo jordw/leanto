@@ -41,7 +41,7 @@ which the benchmarks cannot resolve.
 | `nat_pow`, `nat_repr`, `int_repr` | O(digits) | O(digits) | O(digits) | O(digits) | O(digits) | O(digits) | O(digits) | — | |
 | `n53_{add,sub,mul,div,mod,min,max,eq,lt,le,lit,of_nat,to_nat,to_i53}`, `i53_{add,sub,mul,div,mod,min,max,neg,eq,lt,le,lit,of_int,of_nat,to_int,to_n53}` | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | — | |
 | `uint{8,16,32,64}_{add,sub,mul,div,mod,and,or,xor,shl,shr,not,eq,lt,le,to_nat,of_nat}` | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | — | |
-| `bool_{and,or,not,eq}`, `char_{eq,lt,le,of_nat,to_nat,val}`, `enum_eq`, `prod_{mk,fst,snd}`, `except_{ok,error}`, `go_{err,is_error,value}`, `panic` | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | — | |
+| `bool_{and,or,not,eq}`, `char_{eq,lt,le,of_nat,to_nat,val}`, `enum_eq`, `prod_{mk,fst,snd}`, `except_{ok,error}`, `go_{err,is_error,value}`, `panic`, `panic_unless` | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | — | |
 | `option_{none,some,some_boxed,is_some,is_none,get_d,get_d_boxed}`, `option_map`, `option_map_boxed_{in,out,both}` | O(1) (+ the function) | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | — | |
 | `stack_{new,push,top,pop}` (the frames of a recursive function made a loop, Leanto/Unrecurse.lean) | O(1) (the call stack) | O(1), in place | O(1), in place | O(1), in place | O(1), in place | O(1), in place | O(1), in place | — | |
 | `string_eq`, `string_lt`, `string_le` | O(n) | O(n) | O(n) | O(n) | O(n) | O(n) | O(n) | — | |

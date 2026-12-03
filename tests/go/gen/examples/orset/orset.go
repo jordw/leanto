@@ -180,11 +180,7 @@ func StateMerge(a State, b State) State {
 // StateContains is Lean's `Examples.ORSet.State.contains` (Examples/ORSet.lean:59).
 func StateContains(s State, e string) bool {
 	return rt.SetAny(s.Adds, func(x rt.Pair[string, Tag]) bool {
-		x3 := x.Fst == e
-		if x3 {
-			return !s.Removed.Contains(x)
-		}
-		return x3
+		return x.Fst == e && !s.Removed.Contains(x)
 	})
 }
 

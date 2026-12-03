@@ -69,7 +69,7 @@ module Fixtures
 
     # Lean: `Fixtures.GenericOption.lastTwo._boxed.OptionNat` (Fixtures/GenericOption.lean:27)
     def last_two_at_option_nat(xs)
-      [last_of_at_option_nat(xs), last_of_at_option_nat(xs.drop(1).reverse)]
+      [last_of_at_option_nat(xs), last_of_at_option_nat(Leanto::Rt.drop(1, xs).reverse)]
     end
 
     # Lean: `Fixtures.GenericOption.lookup._boxed.OptionNat` (Fixtures/GenericOption.lean:22)

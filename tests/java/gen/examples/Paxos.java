@@ -814,7 +814,8 @@ public final class Paxos {
       Pair<Node, List<Packet>> x5 = step(x.get(i.intValueExact()), e);
       Node fst = x5.fst();
       List<Packet> snd = x5.snd();
-      return new Cluster(Rt.set(c.nodes(), i, fst), Rt.append(c.inflight(), snd), c.seed(), c.steps(), c.delivered(), c.dropped());
+      List<Node> x6 = c.nodes();
+      return new Cluster(Rt.panicUnless(i.compareTo(BigInteger.valueOf(x6.size())) < 0, "Error: index out of bounds", Rt.set(x6, i, fst)), Rt.append(c.inflight(), snd), c.seed(), c.steps(), c.delivered(), c.dropped());
     } else {
       return c;
     }
@@ -850,7 +851,7 @@ public final class Paxos {
       return Cluster_apply(c2, Rt.natMod(r2, cfg.size()), new Event.Timeout());
     } else {
       BigInteger i = Rt.natMod(r2, BigInteger.valueOf(x7.size()));
-      Packet p = Rt.getBang(x7, i, instInhabitedPacket().default_());
+      Packet p = Rt.panicUnless(i.compareTo(BigInteger.valueOf(x7.size())) < 0, "PANIC at List.get!Internal Init.GetElem:333:18: invalid index", Rt.getBang(x7, i, instInhabitedPacket().default_()));
       List<Packet> x25 = Rt.eraseIdx(x7, i);
       Cluster c3 = new Cluster(x6, x25, s2, x10, x11, x12);
       if (Rt.natMod(r1, BigInteger.valueOf(100)).compareTo(cfg.timeoutPct().add(cfg.dropPct())) < 0) {

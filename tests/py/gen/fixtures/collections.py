@@ -98,7 +98,7 @@ def bump(xs: tuple[int, ...], i: int) -> tuple[int, ...]:
 
 def drop_at(xs: tuple[int, ...], i: int) -> tuple[int, ...]:
     """Lean: `Fixtures.Collections.dropAt` (Fixtures/Collections.lean:43)."""
-    return rt.array_erase_idx_bang(xs, i)
+    return rt.panic_unless(i < len(xs), "PANIC at Array.eraseIdx! Init.Data.Array.Basic:1874:47: invalid index", rt.array_erase_idx_bang(xs, i))
 
 
 def last_of(xs: tuple[int, ...]) -> int | None:

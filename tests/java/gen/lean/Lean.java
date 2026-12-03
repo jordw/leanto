@@ -489,6 +489,33 @@ public final class Lean {
     return Fin_foldr_loop(n, (BigInteger x1, List<A> x2) -> Rt.cons(f.apply(x1), x2), n, List.of());
   }
 
+  /** Lean: `List.setTR` (Init/Data/List/Impl.lean:60) */
+  public static <A> List<A> List_setTR(List<A> l, BigInteger n, A a2) {
+    return _private_Init_Data_List_Impl_0_List_setTR_go(l, a2, l, n, List.of());
+  }
+
+  /** Lean: `_private.Init.Data.List.Impl.0.List.setTR.go` (Init/Data/List/Impl.lean:73) */
+  private static <A> List<A> _private_Init_Data_List_Impl_0_List_setTR_go(List<A> l, A a2, List<A> a3, BigInteger a4, List<A> a5) {
+    a5 = Rt.own(a5);
+    int i = 0;
+    while (true) {
+      if (i >= a3.size()) {
+        return l;
+      } else {
+        A head = a3.get(i);
+        if (a4.equals(BigInteger.ZERO)) {
+          return Rt.append(a5, Rt.cons(a2, a3.subList(i + 1, a3.size())));
+        } else {
+          BigInteger n = Rt.natSub(a4, BigInteger.ONE);
+          i = i + 1;
+          a4 = n;
+          a5 = Rt.pushOwned(a5, head);
+          continue;
+        }
+      }
+    }
+  }
+
   /** Lean: `List.flatMapTR` (Init/Data/List/Impl.lean:149) */
   public static <A, B> List<B> List_flatMapTR(Function<A, List<B>> f, List<A> as2) {
     return _private_Init_Data_List_Impl_0_List_flatMapTR_go(f, as2, List.of());

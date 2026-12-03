@@ -104,7 +104,7 @@ public final class Collections {
 
   /** Lean: `Fixtures.Collections.dropAt` (Fixtures/Collections.lean:43) */
   public static List<BigInteger> dropAt(List<BigInteger> xs, BigInteger i) {
-    return Rt.eraseIdxBang(xs, i);
+    return Rt.panicUnless(i.compareTo(BigInteger.valueOf(xs.size())) < 0, "PANIC at Array.eraseIdx! Init.Data.Array.Basic:1874:47: invalid index", Rt.eraseIdxBang(xs, i));
   }
 
   /** Lean: `Fixtures.Collections.lastOf` (Fixtures/Collections.lean:44) */

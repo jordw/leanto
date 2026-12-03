@@ -498,14 +498,14 @@ pub fn chars_ops(s: String, c: char) -> (bool, (bool, List<char>)) {
 pub fn bangs(xs: List<Nat>, i: Nat) -> (Nat, (Nat, Nat)) {
     let x = inst_inhabited_nat();
     (
-        xs.get_d(&i, x.default.clone()),
+        rt::panic_unless(i < xs.length(), &String::from("PANIC at List.get!Internal Init.GetElem:333:18: invalid index"), xs.get_d(&i, x.default.clone())),
         (list_head_(x.clone(), xs.clone()), list_get_last_(x.clone(), xs.clone())),
     )
 }
 
 /// Lean: `Fixtures.Semantics.arrBang` (Fixtures/Semantics.lean:146)
 pub fn arr_bang(a: List<String>, i: Nat) -> String {
-    a.get_d(&i, string_inst_inhabited().default)
+    rt::panic_unless(i < a.length(), &String::from("Error: index out of bounds"), a.get_d(&i, string_inst_inhabited().default))
 }
 
 /// Lean: `Fixtures.Semantics.optBang` (Fixtures/Semantics.lean:148)
@@ -595,15 +595,9 @@ pub fn map_algebra(xs: List<(Int, Nat)>, ys: List<(Int, Nat)>) -> (List<(Nat, Li
     let x15 = Int::from(0);
     let probe = xs.clone().map(&*f).append(ys.map(&*f)).append(List::cons(x15.clone(), List::cons(Int::from(1), List::new())));
     (
-        List::cons(observe_map(probe.clone(), m.clone().union(&n)), List::cons(observe_map(probe.clone(), m.clone().inter(&n)), List::cons(observe_map(probe.clone(), m.clone().diff(&n)), List::cons(observe_map(probe.clone(), m.clone().filter(|k3, v3| {
-            let x21 = k3 % 2 == x15;
-            if x21 { x21 } else { 5 < v3 }
-        })), List::cons(observe_map(probe, n.clone().insert_many(xs)), List::new()))))),
+        List::cons(observe_map(probe.clone(), m.clone().union(&n)), List::cons(observe_map(probe.clone(), m.clone().inter(&n)), List::cons(observe_map(probe.clone(), m.clone().diff(&n)), List::cons(observe_map(probe.clone(), m.clone().filter(|k3, v3| k3 % 2 == x15 || 5 < v3)), List::cons(observe_map(probe, n.clone().insert_many(xs)), List::new()))))),
         (
-            m.all(|k2, v2| {
-                let x16 = x15 <= k2;
-                if x16 { 0 < v2 } else { x16 }
-            }),
+            m.all(|k2, v2| x15 <= k2 && 0 < v2),
             m.any(|k, v| inst_b_eq_option_beq(inst_b_eq_of_decidable_eq(Arc::new(move |a: Nat, b: Nat| a == b)), n.get_opt(&k), Some(v))),
         ),
     )
@@ -611,7 +605,7 @@ pub fn map_algebra(xs: List<(Int, Nat)>, ys: List<(Int, Nat)>) -> (List<(Nat, Li
 
 /// Lean: `Fixtures.Semantics.valueKeys` (Fixtures/Semantics.lean:227)
 pub fn value_keys(ps: List<(Int, Nat)>, qs: List<(String, Nat)>) -> (List<bool>, (Nat, (Nat, (List<Nat>, (bool, Nat))))) {
-    let pts = Map::new().set_insert_many(ps.clone().map(|x| {
+    let pts_ = Map::new().set_insert_many(ps.clone().map(|x| {
         let fst = x.0.clone();
         let snd = x.1;
         Pt { x: fst, y: snd }
@@ -630,19 +624,19 @@ pub fn value_keys(ps: List<(Int, Nat)>, qs: List<(String, Nat)>) -> (List<bool>,
         ps.clone().map(|x4| {
             let fst2 = x4.0.clone();
             let snd2 = x4.1;
-            pts.contains_key(&Pt { x: fst2, y: snd2 })
+            pts_.contains_key(&Pt { x: fst2, y: snd2 })
         }).append(ps.clone().map(|x13| {
             let fst3 = x13.0.clone();
             let snd3 = x13.1;
-            pts.contains_key(&Pt { x: fst3, y: snd3 + 1 })
+            pts_.contains_key(&Pt { x: fst3, y: snd3 + 1 })
         })).append(qs.clone().map(|x18| pairs2.contains_key(&x18))),
         (
-            pts.size(),
+            pts_.size(),
             (
                 pairs_.clone().union(&pairs2).size(),
                 (
                     qs.clone().map(|x26| m3.get_d(&x26, Nat::from(0))).append(List::cons(suits2.get_d(&x32, Nat::from(0)), List::cons(suits2.get_d(&x34, Nat::from(0)), List::new()))),
-                    (pairs2 == pairs_, pts.clone().set_filter(|x46| 0 < x46.x).size()),
+                    (pairs2 == pairs_, pts_.clone().set_filter(|x46| 0 < x46.x).size()),
                 ),
             ),
         ),

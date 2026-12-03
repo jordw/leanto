@@ -18,24 +18,65 @@ module Fixtures
       Blank = ::Data.define
     end
 
+    Shade = %i[light dark].freeze
+
+    Swatch = ::Data.define(:n, :shade, :name)
+
+    DecKey = ::Data.define(:n, :s)
+
+    module Shape
+      Circle = ::Data.define(:r)
+      Dot = ::Data.define
+    end
+
+    module Mark
+      Dot = ::Data.define
+      Cross = ::Data.define(:n)
+    end
+
+    Circle = ::Data.define(:r)
+
+    Point_2d = ::Data.define(:x)
+
+    Point2d = ::Data.define(:y)
+
+    Low_pt = ::Data.define(:v)
+
+    Cross = ::Data.define(:k)
+
     module_function
 
-    # Lean: `Fixtures.Regress.isOdd` (Fixtures/Regress.lean:39)
+    # Lean: `List.forIn'.loop._at_.Fixtures.Regress.appendLoop.spec_0` (Fixtures/Regress.lean:419)
+    def append_loop_for_in_loop(_as2, as_, b)
+      b = b.dup
+      i = 0
+      while true
+        if i >= as_.length
+          return b
+        else
+          head = as_[i]
+          i, b = i + 1, Leanto::Rt.append_owned(b, head)
+          next
+        end
+      end
+    end
+
+    # Lean: `Fixtures.Regress.isOdd` (Fixtures/Regress.lean:40)
     def is_odd(n)
       Leanto::Rt.int_mod(n, 2) != 0
     end
 
-    # Lean: `Fixtures.Regress.notBelow` (Fixtures/Regress.lean:41)
+    # Lean: `Fixtures.Regress.notBelow` (Fixtures/Regress.lean:42)
     def not_below(a, b)
       !(a < b)
     end
 
-    # Lean: `Fixtures.Regress.differ` (Fixtures/Regress.lean:43)
+    # Lean: `Fixtures.Regress.differ` (Fixtures/Regress.lean:44)
     def differ(a, b)
       a != b
     end
 
-    # Lean: `Fixtures.Regress.isPow2` (Fixtures/Regress.lean:45)
+    # Lean: `Fixtures.Regress.isPow2` (Fixtures/Regress.lean:46)
     def is_pow2(n)
       if n <= 0
         false
@@ -44,7 +85,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Regress.isPow2.aux` (Fixtures/Regress.lean:49)
+    # Lean: `Fixtures.Regress.isPow2.aux` (Fixtures/Regress.lean:50)
     def is_pow2_aux(m, fuel)
       while true
         if fuel == 0
@@ -66,17 +107,17 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Regress.firstOdd` (Fixtures/Regress.lean:56)
+    # Lean: `Fixtures.Regress.firstOdd` (Fixtures/Regress.lean:57)
     def first_odd(xs)
       Lean.list_find_idx__go(->(n) { is_odd(n) }, xs, 0)
     end
 
-    # Lean: `Fixtures.Regress.instDecidableEqPt` (Fixtures/Regress.lean:64)
+    # Lean: `Fixtures.Regress.instDecidableEqPt` (Fixtures/Regress.lean:65)
     def inst_decidable_eq_pt(x, x2)
       inst_decidable_eq_pt_dec_eq(x, x2)
     end
 
-    # Lean: `Fixtures.Regress.instDecidableEqPt.decEq` (Fixtures/Regress.lean:64)
+    # Lean: `Fixtures.Regress.instDecidableEqPt.decEq` (Fixtures/Regress.lean:65)
     def inst_decidable_eq_pt_dec_eq(x, x2)
       x3 = x.x
       y = x.y
@@ -89,28 +130,28 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Regress.sameList` (Fixtures/Regress.lean:66)
+    # Lean: `Fixtures.Regress.sameList` (Fixtures/Regress.lean:67)
     def same_list(a, b)
       Lean.inst_decidable_eq_list(->(a2, b2) { a2 == b2 }, a, b)
     end
 
-    # Lean: `Fixtures.Regress.samePts` (Fixtures/Regress.lean:68)
+    # Lean: `Fixtures.Regress.samePts` (Fixtures/Regress.lean:69)
     def same_pts(a, b)
       Lean.inst_decidable_eq_list(->(a2, b2) { inst_decidable_eq_pt(a2, b2) }, a, b)
     end
 
-    # Lean: `Fixtures.Regress.sameNested` (Fixtures/Regress.lean:70)
+    # Lean: `Fixtures.Regress.sameNested` (Fixtures/Regress.lean:71)
     def same_nested(a, b)
       Lean.inst_decidable_eq_list(->(a2, b2) { Lean.inst_decidable_eq_list(->(a3, b3) { a3 == b3 }, a2, b2) }, a, b)
     end
 
-    # Lean: `Fixtures.Regress.isSublist` (Fixtures/Regress.lean:72)
+    # Lean: `Fixtures.Regress.isSublist` (Fixtures/Regress.lean:73)
     def is_sublist(sub, main)
       n = sub.length
       is_sublist_check(sub, main, n, 0, main.length + 1)
     end
 
-    # Lean: `Fixtures.Regress.isSublist.check` (Fixtures/Regress.lean:75)
+    # Lean: `Fixtures.Regress.isSublist.check` (Fixtures/Regress.lean:76)
     def is_sublist_check(sub, main, n, i, fuel)
       while true
         if fuel == 0
@@ -120,7 +161,7 @@ module Fixtures
           if main.length < i + n
             return false
           else
-            x9 = Lean.inst_decidable_eq_list(->(a, b) { a == b }, sub, main.drop(i).take(n))
+            x9 = Lean.inst_decidable_eq_list(->(a, b) { a == b }, sub, Leanto::Rt.take(n, Leanto::Rt.drop(i, main)))
             if x9
               return x9
             else
@@ -132,7 +173,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Regress.countBelow` (Fixtures/Regress.lean:86)
+    # Lean: `Fixtures.Regress.countBelow` (Fixtures/Regress.lean:87)
     def count_below(xs, t)
       Leanto::Rt.array_foldl(->(acc, x) {
         if x < t
@@ -143,17 +184,17 @@ module Fixtures
       }, 0, xs, 0, xs.length)
     end
 
-    # Lean: `Fixtures.Regress.CountBelow` (Fixtures/Regress.lean:89)
+    # Lean: `Fixtures.Regress.CountBelow` (Fixtures/Regress.lean:90)
     def count_below2(xs, t)
       count_below(xs, t)
     end
 
-    # Lean: `Fixtures.Regress.SquareRoot` (Fixtures/Regress.lean:91)
+    # Lean: `Fixtures.Regress.SquareRoot` (Fixtures/Regress.lean:92)
     def square_root(n)
       square_root_loop(n, n + 1, 0)
     end
 
-    # Lean: `Fixtures.Regress.SquareRoot.loop` (Fixtures/Regress.lean:93)
+    # Lean: `Fixtures.Regress.SquareRoot.loop` (Fixtures/Regress.lean:94)
     def square_root_loop(n, a, a2)
       while true
         if a == 0
@@ -171,40 +212,43 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Regress.caseParams` (Fixtures/Regress.lean:98)
+    # Lean: `Fixtures.Regress.caseParams` (Fixtures/Regress.lean:99)
     def case_params(a_b, a_b2)
       a_b * 10 + a_b2
     end
 
-    # Lean: `Fixtures.Regress.setCell` (Fixtures/Regress.lean:103)
+    # Lean: `Fixtures.Regress.setCell` (Fixtures/Regress.lean:104)
     def set_cell(a, i, j, v)
       x = Lean.array_inst_inhabited()
-      Leanto::Rt.array_set(a, i, Leanto::Rt.array_set(Leanto::Rt.get_bang(x, a, i), j, v))
+      x2 = Leanto::Rt.panic_unless(i < a.length, "Error: index out of bounds", Leanto::Rt.get_bang(x, a, i))
+      x3 = Leanto::Rt.panic_unless(j < x2.length, "Error: index out of bounds", Leanto::Rt.array_set(x2, j, v))
+      Leanto::Rt.panic_unless(i < a.length, "Error: index out of bounds", Leanto::Rt.array_set(a, i, x3))
     end
 
-    # Lean: `Fixtures.Regress.cell` (Fixtures/Regress.lean:106)
+    # Lean: `Fixtures.Regress.cell` (Fixtures/Regress.lean:107)
     def cell(a, i, j)
       x2 = Lean.array_inst_inhabited()
-      Leanto::Rt.get_bang(Lean.inst_inhabited_nat(), Leanto::Rt.get_bang(x2, a, i), j)
+      x3 = Leanto::Rt.panic_unless(i < a.length, "Error: index out of bounds", Leanto::Rt.get_bang(x2, a, i))
+      Leanto::Rt.panic_unless(j < x3.length, "Error: index out of bounds", Leanto::Rt.get_bang(Lean.inst_inhabited_nat(), x3, j))
     end
 
-    # Lean: `Fixtures.Regress.row` (Fixtures/Regress.lean:108)
+    # Lean: `Fixtures.Regress.row` (Fixtures/Regress.lean:109)
     def row(a, i)
       x = Lean.inst_inhabited_list()
-      Leanto::Rt.get_bang(x, a, i)
+      Leanto::Rt.panic_unless(i < a.length, "PANIC at List.get!Internal Init.GetElem:333:18: invalid index", Leanto::Rt.get_bang(x, a, i))
     end
 
-    # Lean: `Fixtures.Regress.negNeg` (Fixtures/Regress.lean:112)
+    # Lean: `Fixtures.Regress.negNeg` (Fixtures/Regress.lean:113)
     def neg_neg(a)
       -(-a)
     end
 
-    # Lean: `Fixtures.Regress.negNegLit` (Fixtures/Regress.lean:114)
+    # Lean: `Fixtures.Regress.negNegLit` (Fixtures/Regress.lean:115)
     def neg_neg_lit(a)
       a * -(-3)
     end
 
-    # Lean: `Fixtures.Regress.payload` (Fixtures/Regress.lean:120)
+    # Lean: `Fixtures.Regress.payload` (Fixtures/Regress.lean:121)
     def payload(x)
       if 0 <= x
         a = Leanto::Rt.int_to_nat(x)
@@ -215,22 +259,22 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Regress.narrow` (Fixtures/Regress.lean:137)
+    # Lean: `Fixtures.Regress.narrow` (Fixtures/Regress.lean:138)
     def narrow(w)
       Narrow.new(a: w.a, b: w.b)
     end
 
-    # Lean: `Fixtures.Regress.bumpA` (Fixtures/Regress.lean:139)
+    # Lean: `Fixtures.Regress.bumpA` (Fixtures/Regress.lean:140)
     def bump_a(w)
       w.with(a: w.a + 1)
     end
 
-    # Lean: `Fixtures.Regress.mkItem` (Fixtures/Regress.lean:149)
+    # Lean: `Fixtures.Regress.mkItem` (Fixtures/Regress.lean:150)
     def mk_item(s)
       Labeled::Item.new(tag: s, n: 1)
     end
 
-    # Lean: `Fixtures.Regress.labelOf` (Fixtures/Regress.lean:151)
+    # Lean: `Fixtures.Regress.labelOf` (Fixtures/Regress.lean:152)
     def label_of(x)
       case x
       when Labeled::Item
@@ -242,50 +286,287 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Regress.foo?` (Fixtures/Regress.lean:159)
+    # Lean: `Fixtures.Regress.foo?` (Fixtures/Regress.lean:160)
     def foo_(n)
       n + 1
     end
 
-    # Lean: `Fixtures.Regress.foo_` (Fixtures/Regress.lean:161)
+    # Lean: `Fixtures.Regress.foo_` (Fixtures/Regress.lean:162)
     def foo_2(n)
       n * 2
     end
 
-    # Lean: `Fixtures.Regress.fooBoth` (Fixtures/Regress.lean:163)
+    # Lean: `Fixtures.Regress.fooBoth` (Fixtures/Regress.lean:164)
     def foo_both(n)
       foo_(n) * 100 + foo_2(n)
     end
 
-    # Lean: `Fixtures.Regress.doubles` (Fixtures/Regress.lean:165)
+    # Lean: `Fixtures.Regress.doubles` (Fixtures/Regress.lean:166)
     def doubles(double, double_)
       double * 10 + double_
     end
 
-    # Lean: `Fixtures.Regress.utf8Sum` (Fixtures/Regress.lean:175)
+    # Lean: `Fixtures.Regress.utf8Sum` (Fixtures/Regress.lean:176)
     def utf8_sum(s)
       x4 = s.bytes
       Leanto::Rt.array_foldl(->(acc, b) { acc + b }, 0, x4, 0, x4.length)
     end
 
-    # Lean: `Fixtures.Regress.utf8Size` (Fixtures/Regress.lean:177)
+    # Lean: `Fixtures.Regress.utf8Size` (Fixtures/Regress.lean:178)
     def utf8_size(s)
       s.bytes.length
     end
 
-    # Lean: `Fixtures.Regress.widths` (Fixtures/Regress.lean:179)
+    # Lean: `Fixtures.Regress.widths` (Fixtures/Regress.lean:180)
     def widths(x)
       [x & 0xFF, ((x & 0xFFFF_FFFF_FFFF_FFFF) * 3) & 0xFFFF_FFFF_FFFF_FFFF]
     end
 
-    # Lean: `Fixtures.Regress.foldU16` (Fixtures/Regress.lean:181)
+    # Lean: `Fixtures.Regress.foldU16` (Fixtures/Regress.lean:182)
     def fold_u16(xs)
       xs.reduce(7) { |h, b| (((h * 31) & 0xFFFF) + (b & 0xFFFF)) & 0xFFFF }
     end
 
-    # Lean: `Fixtures.Regress.emptySizes` (Fixtures/Regress.lean:187)
+    # Lean: `Fixtures.Regress.emptySizes` (Fixtures/Regress.lean:188)
     def empty_sizes(xs)
       [[].length + [].length + xs.length, [].empty?]
+    end
+
+    # Lean: `Fixtures.Regress.swatches` (Fixtures/Regress.lean:215)
+    def swatches(ns)
+      Leanto::Rt.map_size(Leanto::Rt.set_of_list(ns.map(&->(n) {
+        x2 = Leanto::Rt.nat_mod(n, 3)
+        if Leanto::Rt.nat_mod(n, 2) == 0
+          y = :light
+        else
+          y = :dark
+        end
+        Swatch.new(n: x2, shade: y, name: ["x", x2])
+      })))
+    end
+
+    # Lean: `Fixtures.Regress.decKeys` (Fixtures/Regress.lean:219)
+    def dec_keys(ns)
+      Leanto::Rt.map_size(Leanto::Rt.set_of_list(ns.map { |n| DecKey.new(n: Leanto::Rt.nat_mod(n, 2), s: Leanto::Rt.nat_mod(n, 3).to_s) }))
+    end
+
+    # Lean: `Fixtures.Regress.doubledHas` (Fixtures/Regress.lean:229)
+    def doubled_has(xs, n)
+      Leanto::Rt.map_keys(Leanto::Rt.set_of_list(xs)).map { |x| x * 2 }.include?(n)
+    end
+
+    # Lean: `Fixtures.Regress.bigElem` (Fixtures/Regress.lean:232)
+    def big_elem(xs, n)
+      Leanto::Rt.map_keys(Leanto::Rt.set_of_list(xs)).select { |x| 2 < x }.include?(n)
+    end
+
+    # Lean: `Fixtures.Regress.powE` (Fixtures/Regress.lean:263)
+    def pow_e(a, b)
+      a ** b
+    end
+
+    # Lean: `Fixtures.Regress.shlE` (Fixtures/Regress.lean:264)
+    def shl_e(a, b)
+      a << b
+    end
+
+    # Lean: `Fixtures.Regress.shrE` (Fixtures/Regress.lean:265)
+    def shr_e(a, b)
+      a >> b
+    end
+
+    # Lean: `Fixtures.Regress.litPow` (Fixtures/Regress.lean:266)
+    def lit_pow(a)
+      a ** 4294967296
+    end
+
+    # Lean: `Fixtures.Regress.litShl` (Fixtures/Regress.lean:267)
+    def lit_shl(a)
+      a << 4294967296
+    end
+
+    # Lean: `Fixtures.Regress.litShr` (Fixtures/Regress.lean:268)
+    def lit_shr(a)
+      a >> 4294967296
+    end
+
+    # Lean: `Fixtures.Regress.charE` (Fixtures/Regress.lean:269)
+    def char_e(n)
+      Leanto::Rt.char_of_nat(n).ord
+    end
+
+    # Lean: `Fixtures.Regress.listGetD` (Fixtures/Regress.lean:270)
+    def list_get_d(xs, i)
+      Leanto::Rt.array_get_d(xs, i, 7)
+    end
+
+    # Lean: `Fixtures.Regress.listSet` (Fixtures/Regress.lean:271)
+    def list_set(xs, i)
+      Lean.list_set_tr(xs, i, 9)
+    end
+
+    # Lean: `Fixtures.Regress.listErase` (Fixtures/Regress.lean:272)
+    def list_erase(xs, i)
+      Leanto::Rt.erase_idx(xs, i)
+    end
+
+    # Lean: `Fixtures.Regress.listTake` (Fixtures/Regress.lean:273)
+    def list_take(xs, i)
+      Leanto::Rt.take(i, xs)
+    end
+
+    # Lean: `Fixtures.Regress.listDrop` (Fixtures/Regress.lean:274)
+    def list_drop(xs, i)
+      Leanto::Rt.drop(i, xs)
+    end
+
+    # Lean: `Fixtures.Regress.arrGetD` (Fixtures/Regress.lean:275)
+    def arr_get_d(xs, i)
+      Leanto::Rt.array_get_d(xs, i, 7)
+    end
+
+    # Lean: `Fixtures.Regress.arrSet` (Fixtures/Regress.lean:276)
+    def arr_set(xs, i)
+      Leanto::Rt.array_set(xs, i, 9)
+    end
+
+    # Lean: `Fixtures.Regress.arrTake` (Fixtures/Regress.lean:277)
+    def arr_take(xs, i)
+      Leanto::Rt.array_extract(xs, 0, i)
+    end
+
+    # Lean: `Fixtures.Regress.arrModify` (Fixtures/Regress.lean:278)
+    def arr_modify(xs, i)
+      Leanto::Rt.array_modify(xs, i, ->(x) { x + 1 })
+    end
+
+    # Lean: `Fixtures.Regress.u8E` (Fixtures/Regress.lean:279)
+    def u8_e(n)
+      n & 0xFF
+    end
+
+    # Lean: `Fixtures.Regress.u16E` (Fixtures/Regress.lean:280)
+    def u16_e(n)
+      n & 0xFFFF
+    end
+
+    # Lean: `Fixtures.Regress.u32E` (Fixtures/Regress.lean:281)
+    def u32_e(n)
+      n & 0xFFFF_FFFF
+    end
+
+    # Lean: `Fixtures.Regress.u64E` (Fixtures/Regress.lean:282)
+    def u64_e(n)
+      n & 0xFFFF_FFFF_FFFF_FFFF
+    end
+
+    # Lean: `Fixtures.Regress.apply7` (Fixtures/Regress.lean:301)
+    def apply7(f)
+      f.(1, 2, 3, 4, 5, 6, 7)
+    end
+
+    # Lean: `Fixtures.Regress.sum7` (Fixtures/Regress.lean:303)
+    def sum7(n)
+      apply7(->(a, b, c, d, e, f, g) { n * (a + b + c + d + e + f) + g })
+    end
+
+    # Lean: `Fixtures.Regress.consAll` (Fixtures/Regress.lean:313)
+    def cons_all(xss)
+      xss.map { |tail| [0, *tail] }
+    end
+
+    # Lean: `Fixtures.Regress.pairAll` (Fixtures/Regress.lean:314)
+    def pair_all(xs)
+      xs.map { |snd| [1, snd] }
+    end
+
+    # Lean: `Fixtures.Regress.succAll` (Fixtures/Regress.lean:315)
+    def succ_all(xs)
+      xs.map { |n| n + 1 }
+    end
+
+    # Lean: `Fixtures.Regress.someAll` (Fixtures/Regress.lean:316)
+    def some_all(xs)
+      xs.map { |val| val }
+    end
+
+    # Lean: `Fixtures.Regress.okAll` (Fixtures/Regress.lean:317)
+    def ok_all(xs)
+      xs.map { |a| Leanto::Rt::Ok.new(a) }
+    end
+
+    # Lean: `Fixtures.Regress.bangList` (Fixtures/Regress.lean:331)
+    def bang_list(xs, i)
+      Leanto::Rt.panic_unless(i < xs.length, "PANIC at List.get!Internal Init.GetElem:333:18: invalid index", Leanto::Rt.get_bang(Lean.inst_inhabited_nat(), xs, i))
+    end
+
+    # Lean: `Fixtures.Regress.bangArr` (Fixtures/Regress.lean:332)
+    def bang_arr(xs, i)
+      Leanto::Rt.panic_unless(i < xs.length, "Error: index out of bounds", Leanto::Rt.get_bang(Lean.inst_inhabited_nat(), xs, i))
+    end
+
+    # Lean: `Fixtures.Regress.eraseBang` (Fixtures/Regress.lean:333)
+    def erase_bang(xs, i)
+      Leanto::Rt.panic_unless(i < xs.length, "PANIC at Array.eraseIdx! Init.Data.Array.Basic:1874:47: invalid index", Leanto::Rt.array_erase_idx_bang(xs, i))
+    end
+
+    # Lean: `Fixtures.Regress.setBang` (Fixtures/Regress.lean:334)
+    def set_bang(xs, i)
+      Leanto::Rt.panic_unless(i < xs.length, "Error: index out of bounds", Leanto::Rt.array_set(xs, i, 9))
+    end
+
+    # Lean: `Fixtures.Regress.shapeKey` (Fixtures/Regress.lean:382)
+    def shape_key(x)
+      case x
+      when Shape::Circle
+        r = x.r
+        r
+      when Shape::Dot
+        0
+      end
+    end
+
+    # Lean: `Fixtures.Regress.markKey` (Fixtures/Regress.lean:386)
+    def mark_key(x)
+      case x
+      when Mark::Dot
+        1
+      when Mark::Cross
+        n = x.n
+        n + 2
+      end
+    end
+
+    # Lean: `Fixtures.Regress.circleR` (Fixtures/Regress.lean:390)
+    def circle_r(c)
+      c.r
+    end
+
+    # Lean: `Fixtures.Regress.pts` (Fixtures/Regress.lean:392)
+    def pts(a, b)
+      a.x * 10 + b.y
+    end
+
+    # Lean: `Fixtures.Regress.lowPt` (Fixtures/Regress.lean:397)
+    def low_pt(n)
+      Low_pt.new(v: n + 1)
+    end
+
+    # Lean: `Fixtures.Regress.collideAll` (Fixtures/Regress.lean:402)
+    def collide_all(n)
+      shape_key(Shape::Circle.new(r: n)) + shape_key(Shape::Dot.new) + mark_key(Mark::Dot.new) + mark_key(Mark::Cross.new(n:)) + circle_r(Circle.new(r: n)) + pts(Point_2d.new(x: n), Point2d.new(y: n)) + low_pt(n).v + n
+    end
+
+    # Lean: `Fixtures.Regress.liveTag` (Fixtures/Regress.lean:415)
+    def live_tag(adds, removed, e)
+      r = Leanto::Rt.set_of_list(removed)
+      Leanto::Rt.set_any(Leanto::Rt.set_of_list(adds), ->(x2) { x2[0] == e && !Leanto::Rt.map_contains(r, x2) })
+    end
+
+    # Lean: `Fixtures.Regress.appendLoop` (Fixtures/Regress.lean:419)
+    def append_loop(xss)
+      out = []
+      append_loop_for_in_loop(xss, xss, out)
     end
 
     # JSON codec of `Pt` (Lean `Fixtures.Regress.Pt`, docs/design.md §3.5).
@@ -373,6 +654,156 @@ module Fixtures
       )
     end
 
-    private_class_method :is_pow2_aux, :inst_decidable_eq_pt, :inst_decidable_eq_pt_dec_eq, :is_sublist_check, :square_root_loop
+    # JSON codec of `Shade` (Lean `Fixtures.Regress.Shade`, docs/design.md §3.5).
+    def shade_codec
+      @shade_codec ||= Leanto::Rt.enum_codec("Shade", { "light" => :light, "dark" => :dark }.freeze)
+    end
+
+    # JSON codec of `Swatch` (Lean `Fixtures.Regress.Swatch`, docs/design.md §3.5).
+    def swatch_codec
+      @swatch_codec ||= Leanto::Rt::Codec.new(
+        lambda do |v|
+          {
+            "n" => Leanto::Rt.nat_codec.encode_value(v.n),
+            "shade" => shade_codec.encode_value(v.shade),
+            "name" => Leanto::Rt.prod_codec(Leanto::Rt.string_codec, Leanto::Rt.nat_codec).encode_value(v.name),
+          }
+        end,
+        lambda do |j, path|
+          o = Leanto::Rt.decode_object(j, path, "a Swatch (an object)")
+          Swatch.new(
+            n: Leanto::Rt.decode_field(o, path, "n", Leanto::Rt.nat_codec),
+            shade: Leanto::Rt.decode_field(o, path, "shade", shade_codec),
+            name: Leanto::Rt.decode_field(o, path, "name", Leanto::Rt.prod_codec(Leanto::Rt.string_codec, Leanto::Rt.nat_codec)),
+          )
+        end
+      )
+    end
+
+    # JSON codec of `DecKey` (Lean `Fixtures.Regress.DecKey`, docs/design.md §3.5).
+    def dec_key_codec
+      @dec_key_codec ||= Leanto::Rt::Codec.new(
+        lambda do |v|
+          { "n" => Leanto::Rt.nat_codec.encode_value(v.n), "s" => v.s }
+        end,
+        lambda do |j, path|
+          o = Leanto::Rt.decode_object(j, path, "a DecKey (an object)")
+          DecKey.new(
+            n: Leanto::Rt.decode_field(o, path, "n", Leanto::Rt.nat_codec),
+            s: Leanto::Rt.decode_field(o, path, "s", Leanto::Rt.string_codec),
+          )
+        end
+      )
+    end
+
+    # JSON codec of `Shape` (Lean `Fixtures.Regress.Shape`, docs/design.md §3.5).
+    def shape_codec
+      @shape_codec ||= Leanto::Rt::Codec.new(
+        lambda do |v|
+          case v
+          when Shape::Circle then {
+            "tag" => "circle",
+            "r" => Leanto::Rt.nat_codec.encode_value(v.r),
+          }
+          else { "tag" => "dot" }
+          end
+        end,
+        lambda do |j, path|
+          o = Leanto::Rt.decode_object(j, path, "a Shape (an object with a \"tag\")")
+          case Leanto::Rt.decode_tag(o, path, "Shape", ["circle", "dot"])
+          when "circle" then Shape::Circle.new(
+            r: Leanto::Rt.decode_field(o, path, "r", Leanto::Rt.nat_codec),
+          )
+          else Shape::Dot.new
+          end
+        end
+      )
+    end
+
+    # JSON codec of `Mark` (Lean `Fixtures.Regress.Mark`, docs/design.md §3.5).
+    def mark_codec
+      @mark_codec ||= Leanto::Rt::Codec.new(
+        lambda do |v|
+          case v
+          when Mark::Dot then { "tag" => "dot" }
+          else { "tag" => "cross", "n" => Leanto::Rt.nat_codec.encode_value(v.n) }
+          end
+        end,
+        lambda do |j, path|
+          o = Leanto::Rt.decode_object(j, path, "a Mark (an object with a \"tag\")")
+          case Leanto::Rt.decode_tag(o, path, "Mark", ["dot", "cross"])
+          when "dot" then Mark::Dot.new
+          else Mark::Cross.new(n: Leanto::Rt.decode_field(o, path, "n", Leanto::Rt.nat_codec))
+          end
+        end
+      )
+    end
+
+    # JSON codec of `Circle` (Lean `Fixtures.Regress.Circle`, docs/design.md §3.5).
+    def circle_codec
+      @circle_codec ||= Leanto::Rt::Codec.new(
+        lambda do |v|
+          { "r" => Leanto::Rt.nat_codec.encode_value(v.r) }
+        end,
+        lambda do |j, path|
+          o = Leanto::Rt.decode_object(j, path, "a Circle (an object)")
+          Circle.new(r: Leanto::Rt.decode_field(o, path, "r", Leanto::Rt.nat_codec))
+        end
+      )
+    end
+
+    # JSON codec of `Point_2d` (Lean `Fixtures.Regress.Point_2d`, docs/design.md §3.5).
+    def point_2d_codec
+      @point_2d_codec ||= Leanto::Rt::Codec.new(
+        lambda do |v|
+          { "x" => Leanto::Rt.nat_codec.encode_value(v.x) }
+        end,
+        lambda do |j, path|
+          o = Leanto::Rt.decode_object(j, path, "a Point_2d (an object)")
+          Point_2d.new(x: Leanto::Rt.decode_field(o, path, "x", Leanto::Rt.nat_codec))
+        end
+      )
+    end
+
+    # JSON codec of `Point2d` (Lean `Fixtures.Regress.Point2d`, docs/design.md §3.5).
+    def point2d_codec
+      @point2d_codec ||= Leanto::Rt::Codec.new(
+        lambda do |v|
+          { "y" => Leanto::Rt.nat_codec.encode_value(v.y) }
+        end,
+        lambda do |j, path|
+          o = Leanto::Rt.decode_object(j, path, "a Point2d (an object)")
+          Point2d.new(y: Leanto::Rt.decode_field(o, path, "y", Leanto::Rt.nat_codec))
+        end
+      )
+    end
+
+    # JSON codec of `low_pt` (Lean `Fixtures.Regress.low_pt`, docs/design.md §3.5).
+    def low_pt_codec
+      @low_pt_codec ||= Leanto::Rt::Codec.new(
+        lambda do |v|
+          { "v" => Leanto::Rt.nat_codec.encode_value(v.v) }
+        end,
+        lambda do |j, path|
+          o = Leanto::Rt.decode_object(j, path, "a low_pt (an object)")
+          Low_pt.new(v: Leanto::Rt.decode_field(o, path, "v", Leanto::Rt.nat_codec))
+        end
+      )
+    end
+
+    # JSON codec of `Cross` (Lean `Fixtures.Regress.Cross`, docs/design.md §3.5).
+    def cross_codec
+      @cross_codec ||= Leanto::Rt::Codec.new(
+        lambda do |v|
+          { "k" => Leanto::Rt.nat_codec.encode_value(v.k) }
+        end,
+        lambda do |j, path|
+          o = Leanto::Rt.decode_object(j, path, "a Cross (an object)")
+          Cross.new(k: Leanto::Rt.decode_field(o, path, "k", Leanto::Rt.nat_codec))
+        end
+      )
+    end
+
+    private_class_method :append_loop_for_in_loop, :is_pow2_aux, :inst_decidable_eq_pt, :inst_decidable_eq_pt_dec_eq, :is_sublist_check, :square_root_loop
   end
 end

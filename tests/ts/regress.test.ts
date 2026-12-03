@@ -7,7 +7,11 @@ import {
   bumpA, caseParams, cell, CountBelow, countBelow, differ, doubles, firstOdd, fooBoth, foo_, foo_2, isOdd,
   isPow2, isSublist, labelOf, mkItem, narrow, negNeg, negNegLit, notBelow, payload, row, sameList, sameNested,
   samePts, setCell, SquareRoot, utf8Sum, utf8Size, widths, foldU16,
+  swatches, decKeys, doubledHas, bigElem,
+  powE, shlE, shrE, litPow, litShl, litShr, charE, listGetD, listSet, listErase, listTake, listDrop, arrGetD, arrSet, arrTake, arrModify, u8E, u16E, u32E, u64E, sum7, consAll, pairAll, succAll,
+  bangList, bangArr, eraseBang, setBang, collideAll, liveTag, appendLoop,
 } from "./gen/Fixtures/Regress.ts";
+import { viaParent } from "./gen/Fixtures/Regress/Child.ts";
 
 test("Decidable is a Bool: ≠, ¬, decide (≠)", () => {
   assert.deepEqual([isOdd(3n), isOdd(-3n), isOdd(4n), isOdd(0n)], [true, true, false, false]);
@@ -80,4 +84,70 @@ test("UTF-8 bytes (ByteArray) and UInt width conversions", () => {
   assert.deepEqual([utf8Sum("aé€𝄞"), utf8Size("aé€𝄞"), utf8Size("")], [1676n, 10n, 0n]);
   assert.deepEqual(widths(0xFFFF_FF01n), [1n, 0x2_FFFF_FD03n]);
   assert.equal(foldU16([200n, 255n, 1n]), 15427n);
+});
+
+test("keys with a derived BEq; host-order lists as a haystack (review 2026-11-29)", () => {
+  assert.deepEqual([swatches([0n, 1n, 2n, 3n, 4n, 5n, 6n, 7n]), swatches([]), decKeys([0n, 1n, 2n, 3n, 4n, 5n, 6n])],
+    [6n, 0n, 6n]);
+  assert.deepEqual([doubledHas([1n, 2n, 3n], 4n), doubledHas([1n, 2n, 3n], 3n), bigElem([1n, 5n], 5n), bigElem([1n, 5n], 1n)],
+    [true, false, true, false]);
+});
+
+test("a module under a module with its own file", () => {
+  assert.equal(viaParent(3n), "p406");
+});
+
+test("huge Nat exponents, shifts, indices and code points", () => {
+  const big = 2n ** 64n;
+  assert.deepEqual([powE(1n, big), powE(0n, big), powE(2n, 10n), powE(0n, 0n)], [1n, 0n, 1024n, 1n]);
+  assert.deepEqual([shlE(0n, big), shlE(3n, 4n), shrE(5n, big), shrE(5n, 2n ** 31n), shrE(2n ** 70n, 64n)], [0n, 48n, 0n, 0n, 64n]);
+  assert.deepEqual([litPow(1n), litPow(0n), litShl(0n), litShr(2n ** 40n)], [1n, 0n, 0n, 0n]);
+  assert.deepEqual([charE(2n ** 32n + 65n), charE(65n), charE(0xD800n), charE(0x10FFFFn), charE(big + 0x41n)],
+    [0n, 65n, 0n, 0x10FFFFn, 0n]);
+  for (const i of [big, 2n ** 32n + 1n]) {
+    assert.deepEqual([listGetD([1n, 2n, 3n], i), listSet([1n, 2n, 3n], i), listErase([1n, 2n, 3n], i), listTake([1n, 2n, 3n], i),
+      listDrop([1n, 2n, 3n], i)], [7n, [1n, 2n, 3n], [1n, 2n, 3n], [1n, 2n, 3n], []]);
+    assert.deepEqual([arrGetD([1n, 2n, 3n], i), arrSet([1n, 2n, 3n], i), arrTake([1n, 2n, 3n], i), arrModify([1n, 2n, 3n], i)],
+      [7n, [1n, 2n, 3n], [1n, 2n, 3n], [1n, 2n, 3n]]);
+  }
+  assert.deepEqual([listGetD([1n, 2n, 3n], 1n), listSet([1n, 2n, 3n], 1n), listErase([1n, 2n, 3n], 1n), listTake([1n, 2n, 3n], 1n),
+    listDrop([1n, 2n, 3n], 1n), arrModify([1n, 2n, 3n], 1n)], [2n, [1n, 9n, 3n], [1n, 3n], [1n], [2n, 3n], [1n, 3n, 3n]]);
+  const u = 18446744078004584707n;
+  assert.deepEqual([u8E(u), u16E(u), u32E(u), u64E(u)], [3n, 259n, 65795n, 4295033091n]);
+});
+
+test("a function of seven arguments as a value", () => {
+  assert.equal(sum7(2n), 49n);
+});
+
+test("builtin constructors as functions", () => {
+  assert.deepEqual([consAll([[], [1n]]), pairAll([2n, 3n]), succAll([0n, 4n])], [[[0n], [0n, 1n]], [[1n, 2n], [1n, 3n]], [1n, 5n]]);
+});
+
+/** What `f` prints with `console.error`, and its result. */
+function withStderr<A>(f: () => A): [A, string[]] {
+  const out: string[] = [];
+  const orig = console.error;
+  console.error = (m: unknown) => { out.push(String(m)); };
+  try {
+    return [f(), out];
+  } finally {
+    console.error = orig;
+  }
+}
+
+test("the ! accessors print Lean's panic message out of range", () => {
+  assert.deepEqual(withStderr(() => [bangList([1n, 2n], 5n), bangArr([1n, 2n], 5n), eraseBang([1n, 2n], 5n), setBang([1n, 2n], 5n)]),
+    [[0n, 0n, [], [1n, 2n]], ["PANIC at List.get!Internal Init.GetElem:333:18: invalid index", "Error: index out of bounds", "PANIC at Array.eraseIdx! Init.Data.Array.Basic:1874:47: invalid index", "Error: index out of bounds"]]);
+  assert.deepEqual(withStderr(() => [bangList([1n, 2n], 1n), bangArr([1n, 2n], 0n), eraseBang([1n, 2n], 0n), setBang([1n, 2n], 1n)]),
+    [[2n, 1n, [2n], [1n, 9n]], []]);
+});
+
+test("types and constructors whose names collide after renaming", () => {
+  assert.equal(collideAll(2n), 36n);
+});
+
+test("&& inside a lambda argument; ++ in a do-block", () => {
+  assert.deepEqual([liveTag([["a", 1n], ["b", 2n]], [["a", 1n]], "a"), liveTag([["a", 1n], ["a", 2n]], [["a", 1n]], "a")], [false, true]);
+  assert.deepEqual(appendLoop([[1n], [], [2n, 3n]]), [1n, 2n, 3n]);
 });

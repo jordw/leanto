@@ -99,7 +99,7 @@ module Fixtures
 
     # Lean: `Fixtures.Collections.dropAt` (Fixtures/Collections.lean:43)
     def drop_at(xs, i)
-      Leanto::Rt.array_erase_idx_bang(xs, i)
+      Leanto::Rt.panic_unless(i < xs.length, "PANIC at Array.eraseIdx! Init.Data.Array.Basic:1874:47: invalid index", Leanto::Rt.array_erase_idx_bang(xs, i))
     end
 
     # Lean: `Fixtures.Collections.lastOf` (Fixtures/Collections.lean:44)

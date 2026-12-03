@@ -33,14 +33,7 @@ module Examples
 
     # Lean: `Examples.ORSet.State.contains` (Examples/ORSet.lean:59)
     def state_contains(s, e)
-      Leanto::Rt.set_any(s.adds, ->(x) {
-        x3 = x[0] == e
-        if x3
-          !Leanto::Rt.map_contains(s.removed, x)
-        else
-          x3
-        end
-      })
+      Leanto::Rt.set_any(s.adds, ->(x) { x[0] == e && !Leanto::Rt.map_contains(s.removed, x) })
     end
 
     # Lean: `Examples.ORSet.State.elements` (Examples/ORSet.lean:63)

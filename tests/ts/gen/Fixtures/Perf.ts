@@ -255,7 +255,8 @@ function setGo(arr: readonly bigint[], x: bigint): readonly bigint[] {
       return arr;
     } else {
       const n = rt.natSub(x, 1n);
-      [arr, x] = [rt.setOwned(arr, rt.natMod(n, BigInt(arr.length) + 1n), n), n];
+      const x5 = rt.natMod(n, BigInt(arr.length) + 1n);
+      [arr, x] = [rt.panicUnless(x5 < BigInt(arr.length), "Error: index out of bounds", rt.setOwned(arr, x5, n)), n];
       continue;
     }
   }
@@ -282,7 +283,8 @@ function step(l: Log, i: bigint): Log {
 /** Lean: `Fixtures.Perf.setStep` (Fixtures/Perf.lean:119) */
 function setStep(l: Log, i: bigint): Log {
   const x = l.log;
-  return { log: rt.arraySet(x, rt.natMod(i, BigInt(x.length) + 1n), i), count: l.count + 1n };
+  const x5 = rt.natMod(i, BigInt(x.length) + 1n);
+  return { log: rt.panicUnless(x5 < BigInt(x.length), "Error: index out of bounds", rt.arraySet(x, x5, i)), count: l.count + 1n };
 }
 
 /** Lean: `Fixtures.Perf.pushStrGo` (Fixtures/Perf.lean:125) */

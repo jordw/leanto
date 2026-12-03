@@ -34,6 +34,7 @@ Fixtures/Numbers.ts
 Fixtures/Perf.ts
 Fixtures/Regress.codec.ts
 Fixtures/Regress.ts
+Fixtures/Regress/Child.ts
 Fixtures/Semantics.codec.ts
 Fixtures/Semantics.ts
 Fixtures/Spike.codec.ts

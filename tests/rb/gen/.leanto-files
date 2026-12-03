@@ -20,6 +20,7 @@ fixtures/nested_option.rb
 fixtures/numbers.rb
 fixtures/perf.rb
 fixtures/regress.rb
+fixtures/regress/child.rb
 fixtures/semantics.rb
 fixtures/spike.rb
 fixtures/strs.rb

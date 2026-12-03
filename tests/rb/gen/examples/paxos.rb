@@ -411,7 +411,8 @@ module Examples
         x5 = step(x[i], e)
         fst = x5[0]
         snd = x5[1]
-        c.with(nodes: Leanto::Rt.array_set(c.nodes, i, fst), inflight: c.inflight + snd)
+        x6 = c.nodes
+        c.with(nodes: Leanto::Rt.panic_unless(i < x6.length, "Error: index out of bounds", Leanto::Rt.array_set(x6, i, fst)), inflight: c.inflight + snd)
       else
         c
       end
@@ -446,7 +447,7 @@ module Examples
         cluster_apply(c2, Leanto::Rt.nat_mod(r2, cfg.size), Event::Timeout.new)
       else
         i = Leanto::Rt.nat_mod(r2, x7.length)
-        p = Leanto::Rt.get_bang(inst_inhabited_packet(), x7, i)
+        p = Leanto::Rt.panic_unless(i < x7.length, "PANIC at List.get!Internal Init.GetElem:333:18: invalid index", Leanto::Rt.get_bang(inst_inhabited_packet(), x7, i))
         x25 = Leanto::Rt.erase_idx(x7, i)
         c3 = Cluster.new(nodes: x6, inflight: x25, seed: s2, steps: x10, delivered: x11, dropped: x12)
         if Leanto::Rt.nat_mod(r1, 100) < cfg.timeout_pct + cfg.drop_pct

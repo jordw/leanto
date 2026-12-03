@@ -573,9 +573,31 @@ classes (`BEq`, `Ord`, `Hashable`, arithmetic), total recursion, `Id`/`Except`
 do-blocks with `let mut`/`for`/`return`/`break`.
 
 Always rejected in exported code and its dependencies, with a located error:
-`partial`, `unsafe`, `@[extern]`, `@[implemented_by]`, `panic!`, `dbg_trace`,
-`IO`, `ST`, `Float` (money must be `Int` cents or fixed-point), `sorry`.
-Proofs and `Prop`-typed arguments are erased.
+`partial`, `unsafe`, `@[extern]` (other than the library ones with a
+primitive), `dbg_trace`, `IO`, `ST`, `Float` (money must be `Int` cents or
+fixed-point), `sorry`. Proofs and `Prop`-typed arguments are erased.
+
+`panic!` and the `!` accessors (`xs[i]!`, `get!`, `Array.set!`, …) are
+supported as Lean runs them: print Lean's message (the same text, read from
+the library for the accessors) and go on with `default` or the accessor's
+own value (§3.4). A panic is an effect: the IR passes never drop one or move
+it into a branch or past another. (Lean's own compiler may: compiled Lean
+floats `let x := panic! …` into the branch that uses it and drops an unused
+one, so a panic whose value is not needed can print in the generated code
+and not in compiled Lean, never the reverse.)
+
+`@[implemented_by g]` on a user function `f`: the `early` LCNF (§3.1) is taken
+without the replacement, so ordinary code translates `f`'s own definition,
+the one proofs are about. The stored LCNF that do-blocks fall back to is
+taken after it, where calls of `f` are already calls of `g`; there a user
+`@[implemented_by]` is rejected with an error naming `f` and `g`, since Lean
+never checks that `g` agrees with `f`. *Trust boundary:* library code
+(`Init`, `Std`) is trusted. Its stored LCNF, `@[implemented_by]`
+replacements and `@[csimp]` lemmas are taken as they are, and its `@[extern]`
+functions map to primitives that are written to match their Lean
+definitions (`String.compare`, for one, is redirected to a Lean definition,
+see `Leanto.Impl`). A library replacement that disagrees with its
+definition would be translated as the replacement.
 
 The errors come at elaboration time (`Leanto/Check.lean`): `@[leanto]` is
 applied after compilation (`applicationTime := .afterCompilation`, so the

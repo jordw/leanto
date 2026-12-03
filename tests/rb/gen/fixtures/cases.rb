@@ -132,7 +132,7 @@ module Fixtures
         end
       })
       a = Leanto::Rt.head_d(ns, 0)
-      b = Leanto::Rt.head_d(ns.drop(1), 0)
+      b = Leanto::Rt.head_d(Leanto::Rt.drop(1, ns), 0)
       if w == "full"
         t = Fixtures::Trees.tree_full(a, b, "n")
         ls = Fixtures::Trees.tree_labels(t)
@@ -206,7 +206,7 @@ module Fixtures
         Fixtures::Deep.describe(Fixtures::Deep.isort(x6))
       elsif which == "joinWith"
         s = Fixtures::Deep.join_with(",", x6.map { |n2| n2.to_s })
-        "len=" + s.length.to_s + " start=" + s.chars.take(12).join
+        "len=" + s.length.to_s + " start=" + Leanto::Rt.take(12, s.chars).join
       else
         "unknown"
       end

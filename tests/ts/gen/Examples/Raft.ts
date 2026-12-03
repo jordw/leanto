@@ -618,7 +618,8 @@ export function Cluster_apply(c: Cluster, i: bigint, e: Event): Cluster {
     const fst = x5[0];
     const snd = x5[1];
     const x6 = Cluster_observe(c, x4, fst);
-    return { ...x6, nodes: rt.arraySet(c.nodes, i, fst), inflight: [...c.inflight, ...snd] };
+    const x7 = c.nodes;
+    return { ...x6, nodes: rt.panicUnless(i < BigInt(x7.length), "Error: index out of bounds", rt.arraySet(x7, i, fst)), inflight: [...c.inflight, ...snd] };
   } else {
     return c;
   }
@@ -635,7 +636,10 @@ export function Cluster_request(c: Cluster, start: bigint): Cluster {
   const x: Inhabited<Node> = instInhabitedNode();
   const x2 = c.nodes;
   const n = BigInt(x2.length);
-  const x10 = rt.range(n).find((k: bigint): boolean => rt.getBang(x, x2, rt.natMod(start + k, n)).role === "leader") ?? null;
+  const x10 = rt.range(n).find((k: bigint): boolean => {
+    const x4 = rt.natMod(start + k, n);
+    return rt.panicUnless(x4 < BigInt(x2.length), "Error: index out of bounds", rt.getBang(x, x2, x4)).role === "leader";
+  }) ?? null;
   if (x10 === null) {
     return c;
   } else {
@@ -710,7 +714,7 @@ export function Cluster_tick(cfg: Config, c: Cluster): Cluster {
       return y;
     } else {
       const i2 = rt.natMod(r2, BigInt(x98.length));
-      const p = rt.getBang(instInhabitedPacket(), x98, i2);
+      const p = rt.panicUnless(i2 < BigInt(x98.length), "Error: index out of bounds", rt.getBang(instInhabitedPacket(), x98, i2));
       const r = rt.natMod(r3, 100n);
       const x102 = cfg.dropPct;
       let y2: boolean;
@@ -718,16 +722,20 @@ export function Cluster_tick(cfg: Config, c: Cluster): Cluster {
         y2 = true;
       } else {
         const x106 = y.side;
-        y2 = !(rt.getBang(x4, x106, p.src) === rt.getBang(x4, x106, p.dst));
+        const x107 = p.src;
+        const x108 = rt.panicUnless(x107 < BigInt(x106.length), "Error: index out of bounds", rt.getBang(x4, x106, x107));
+        const x109 = p.dst;
+        y2 = !(x108 === rt.panicUnless(x109 < BigInt(x106.length), "Error: index out of bounds", rt.getBang(x4, x106, x109)));
       }
       if (y2) {
-        return { ...y, inflight: rt.eraseIdxBang(x98, i2), dropped: y.dropped + 1n };
+        return { ...y, inflight: rt.panicUnless(i2 < BigInt(x98.length), "PANIC at Array.eraseIdx! Init.Data.Array.Basic:1874:47: invalid index", rt.eraseIdxBang(x98, i2)), dropped: y.dropped + 1n };
       } else if (r < x102 + cfg.dupPct) {
         const x136 = Cluster_apply(y, p.dst, { tag: "recv", p });
         return { ...x136, delivered: y.delivered + 1n, duplicated: y.duplicated + 1n };
       } else {
+        const x157 = rt.panicUnless(i2 < BigInt(x98.length), "PANIC at Array.eraseIdx! Init.Data.Array.Basic:1874:47: invalid index", rt.eraseIdxBang(x98, i2));
         const x162 = y.delivered;
-        const x175 = Cluster_apply({ ...y, inflight: rt.eraseIdxBang(x98, i2), delivered: x162 }, p.dst, { tag: "recv", p });
+        const x175 = Cluster_apply({ ...y, inflight: x157, delivered: x162 }, p.dst, { tag: "recv", p });
         return { ...x175, delivered: x162 + 1n };
       }
     }
@@ -761,12 +769,7 @@ export function Cluster_electionSafety(c: Cluster): boolean {
     return x.every((x3: readonly [bigint, bigint]): boolean => {
       const fst2 = x3[0];
       const snd2 = x3[1];
-      const x6 = !(fst === fst2);
-      if (x6) {
-        return x6;
-      } else {
-        return snd === snd2;
-      }
+      return !(fst === fst2) || snd === snd2;
     });
   });
 }
@@ -785,14 +788,7 @@ export function Cluster_logMatching(c: Cluster): boolean {
     } else {
       y = x12;
     }
-    const common = rt.range(y + 1n).filter((i: bigint): boolean => {
-      const x3 = 0n < i;
-      if (x3) {
-        return termAt(a.log, i) === termAt(b.log, i);
-      } else {
-        return x3;
-      }
-    });
+    const common = rt.range(y + 1n).filter((i: bigint): boolean => 0n < i && termAt(a.log, i) === termAt(b.log, i));
     const x17 = common.at(-1) ?? null;
     if (x17 === null) {
       return true;
@@ -801,12 +797,7 @@ export function Cluster_logMatching(c: Cluster): boolean {
       const x20 = x9.slice(0, Number(val));
       const x21 = x11.slice(0, Number(val));
       const x25 = BigInt(x20.length);
-      const x27 = x25 === BigInt(x21.length);
-      if (x27) {
-        return Array_isEqvAux(x20, x21, (x22: Entry, x23: Entry): boolean => instBEqEntry_beq(x22, x23), x25);
-      } else {
-        return x27;
-      }
+      return x25 === BigInt(x21.length) && Array_isEqvAux(x20, x21, (x22: Entry, x23: Entry): boolean => instBEqEntry_beq(x22, x23), x25);
     }
   }));
 }
@@ -816,14 +807,7 @@ export function Cluster_stateMachineSafety(c: Cluster): boolean {
   const x = c.safe;
   if (x) {
     const x2 = c.nodes;
-    return x2.every((a: Node): boolean => x2.every((b: Node): boolean => {
-      const x5 = isPrefix(Node_committed(a), Node_committed(b));
-      if (x5) {
-        return x5;
-      } else {
-        return isPrefix(Node_committed(b), Node_committed(a));
-      }
-    }));
+    return x2.every((a: Node): boolean => x2.every((b: Node): boolean => isPrefix(Node_committed(a), Node_committed(b)) || isPrefix(Node_committed(b), Node_committed(a))));
   } else {
     return x;
   }

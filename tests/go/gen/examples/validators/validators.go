@@ -145,11 +145,7 @@ func IbanValid(s string) bool {
 						x16 := rt.Len(tail4).Le(rt.NatOf(30))
 						if x16 {
 							return rt.All(tail4, func(c rune) bool {
-								x := '0' <= c && c <= '9'
-								if x {
-									return x
-								}
-								return 'A' <= c && c <= 'Z'
+								return '0' <= c && c <= '9' || 'A' <= c && c <= 'Z'
 							}) && Mod97(slices.Concat(tail4, []rune{head, head2, head3, head4})) == rt.NatOf(1)
 						}
 						return x16

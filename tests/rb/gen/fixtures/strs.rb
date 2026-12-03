@@ -66,9 +66,9 @@ module Fixtures
                   y = val
                 end
                 if op == "take"
-                  br(head.chars.take(y).join)
+                  br(Leanto::Rt.take(y, head.chars).join)
                 elsif op == "drop"
-                  br(head.chars.drop(y).join)
+                  br(Leanto::Rt.drop(y, head.chars).join)
                 elsif op == "takeEnd"
                   br(Lean.leanto_impl_string_take_end(head, y))
                 elsif op == "dropEnd"
@@ -135,7 +135,7 @@ module Fixtures
                           elsif op == "trim"
                             return br(Lean.leanto_impl_string_trim_ascii_end(Lean.list_drop_while(->(c_1) { Lean.char_is_whitespace(c_1) }, head.chars).join)) + " start=" + br(Lean.list_drop_while(->(c_2) { Lean.char_is_whitespace(c_2) }, head.chars).join) + " end=" + br(Lean.list_drop_while(->(c_3) { Lean.char_is_whitespace(c_3) }, head.chars.reverse).reverse.join)
                           elsif op == "slices"
-                            sl = Lean.leanto_impl_string_drop_end(head.chars.drop(1).join, 1)
+                            sl = Lean.leanto_impl_string_drop_end(Leanto::Rt.drop(1, head.chars).join, 1)
                             if Leanto::Rt.string_contains(sl, head2)
                               y7 = "true"
                             else
@@ -151,7 +151,7 @@ module Fixtures
                             else
                               y9 = "false"
                             end
-                            x247 = br(sl.chars.take(y).join) + " " + br(Lean.list_drop_while(->(x_10) { x_10 == c }, sl.chars).join) + " " + br(Lean.leanto_impl_string_trim_ascii_end(Lean.list_drop_while(->(c_4) { Lean.char_is_whitespace(c_4) }, sl.chars).join)) + " " + y7 + " " + y8 + " " + y9 + " "
+                            x247 = br(Leanto::Rt.take(y, sl.chars).join) + " " + br(Lean.list_drop_while(->(x_10) { x_10 == c }, sl.chars).join) + " " + br(Lean.leanto_impl_string_trim_ascii_end(Lean.list_drop_while(->(c_4) { Lean.char_is_whitespace(c_4) }, sl.chars).join)) + " " + y7 + " " + y8 + " " + y9 + " "
                             if sl == head2
                               return x247 + "true"
                             else

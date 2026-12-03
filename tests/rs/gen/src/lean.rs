@@ -434,6 +434,30 @@ pub(crate) fn list_of_fn<A: Clone + 'static>(n: Nat, f: Arc<dyn Fn(Nat) -> A>) -
     fin_foldr_loop(n.clone(), Arc::new(move |x1: Nat, x2: List<A>| List::cons(f(x1), x2)) as Arc<dyn Fn(Nat, List<A>) -> List<A>>, n, List::new())
 }
 
+/// Lean: `List.setTR` (Init/Data/List/Impl.lean:60)
+pub(crate) fn list_set_tr<A: Clone>(l: List<A>, n: Nat, a2: A) -> List<A> {
+    _private_init_data_list_impl_0_list_set_tr_go(l.clone(), a2, l, n, List::new())
+}
+
+/// Lean: `_private.Init.Data.List.Impl.0.List.setTR.go` (Init/Data/List/Impl.lean:73)
+pub(crate) fn _private_init_data_list_impl_0_list_set_tr_go<A: Clone>(l: List<A>, a2: A, a3: List<A>, mut a4: Nat, mut a5: List<A>) -> List<A> {
+    let mut i = 0;
+    loop {
+        if i >= a3.len() {
+            return l;
+        } else {
+            let head = a3[i].clone();
+            if a4 == 0 {
+                return a5.append(List::cons(a2, a3.skip(i + 1)));
+            } else {
+                let n = a4 - 1;
+                (i, a4, a5) = (i + 1, n, a5.push(head));
+                continue;
+            }
+        }
+    }
+}
+
 /// Lean: `List.flatMapTR` (Init/Data/List/Impl.lean:149)
 pub(crate) fn list_flat_map_tr<A: Clone + 'static, B: Clone + 'static>(f: Arc<dyn Fn(A) -> List<B>>, as2: List<A>) -> List<B> {
     _private_init_data_list_impl_0_list_flat_map_tr_go(f, as2, List::new())

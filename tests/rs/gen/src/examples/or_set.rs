@@ -225,10 +225,7 @@ pub fn state_merge(a: State, b: State) -> State {
 
 /// Lean: `Examples.ORSet.State.contains` (Examples/ORSet.lean:59)
 pub fn state_contains(s: State, e: String) -> bool {
-    s.adds.set_any(|x| {
-        let x3 = x.0 == e;
-        if x3 { !s.removed.contains_key(&x) } else { x3 }
-    })
+    s.adds.set_any(|x| x.0 == e && !s.removed.contains_key(&x))
 }
 
 /// Lean: `Examples.ORSet.State.elements` (Examples/ORSet.lean:63)

@@ -133,7 +133,7 @@ module Fixtures
           if x2.empty?
             return x3
           else
-            x, x2, x3 = n, x2.drop(1), x3 + 1
+            x, x2, x3 = n, Leanto::Rt.drop(1, x2), x3 + 1
             next
           end
         end
@@ -259,7 +259,8 @@ module Fixtures
           return arr
         else
           n = Leanto::Rt.nat_sub(x, 1)
-          arr, x = Leanto::Rt.array_set_owned(arr, Leanto::Rt.nat_mod(n, arr.length + 1), n), n
+          x5 = Leanto::Rt.nat_mod(n, arr.length + 1)
+          arr, x = Leanto::Rt.panic_unless(x5 < arr.length, "Error: index out of bounds", Leanto::Rt.array_set_owned(arr, x5, n)), n
           next
         end
       end
@@ -286,7 +287,8 @@ module Fixtures
     # Lean: `Fixtures.Perf.setStep` (Fixtures/Perf.lean:119)
     def set_step(l, i)
       x = l.log
-      Log.new(log: Leanto::Rt.array_set(x, Leanto::Rt.nat_mod(i, x.length + 1), i), count: l.count + 1)
+      x5 = Leanto::Rt.nat_mod(i, x.length + 1)
+      Log.new(log: Leanto::Rt.panic_unless(x5 < x.length, "Error: index out of bounds", Leanto::Rt.array_set(x, x5, i)), count: l.count + 1)
     end
 
     # Lean: `Fixtures.Perf.pushStrGo` (Fixtures/Perf.lean:125)

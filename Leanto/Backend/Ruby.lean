@@ -465,8 +465,8 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "list_last", [xs] => return (s!"{← expr xs 19}.last", 19)
   | "list_zip_with", [f, xs, ys] => return (s!"{← rt "zip_with"}({← args [f, xs, ys]})", 19)
   | "list_partition", [p, xs] => withFn (← expr xs 19) "partition" [] p
-  | "list_take", [n, xs] => return (s!"{← expr xs 19}.take({← expr n 1})", 19)
-  | "list_dropn", [n, xs] => return (s!"{← expr xs 19}.drop({← expr n 1})", 19)
+  | "list_take", [n, xs] => return (s!"{← rt "take"}({← args [n, xs]})", 19)
+  | "list_dropn", [n, xs] => return (s!"{← rt "drop"}({← args [n, xs]})", 19)
   | "list_zip", [xs, ys] => return (s!"{← rt "zip"}({← args [xs, ys]})", 19)
   | "list_replicate", [n, a] => return (s!"Array.new({← args [n, a]})", 19)
   -- `o&.then { … }`: nil stays nil

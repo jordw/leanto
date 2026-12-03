@@ -22,7 +22,8 @@ fixtures/lib.py
 fixtures/nested_option.py
 fixtures/numbers.py
 fixtures/perf.py
-fixtures/regress.py
+fixtures/regress/__init__.py
+fixtures/regress/child.py
 fixtures/semantics.py
 fixtures/spike.py
 fixtures/strs.py

@@ -107,13 +107,17 @@ def borrowsOnly (v : String) (e : Expr) : Bool := borrowsOnlyIn borrows v e
 
 /-- `e` is an update of `v` with an in-place form, its other arguments only
 reading `v` (they are evaluated before the update). -/
-def isUpdate (v : String) : Expr → Bool
+partial def isUpdate (v : String) : Expr → Bool
   | .prim op (.var n :: rest) => n == v && (ownedOp op).isSome && rest.all (borrowsOnly v)
+  -- `arr.set! i x`: the update behind its bounds test (`panic_unless ok msg
+  -- (array_set …)`), whose arguments are evaluated before it
+  | .prim "panic_unless" [ok, msg, e] => borrowsOnly v ok && borrowsOnly v msg && isUpdate v e
   | _ => false
 
 /-- The in-place form of an update (`isUpdate`). Appending one element is a push. -/
-def toOwned : Expr → Expr
+partial def toOwned : Expr → Expr
   | .prim "list_append" [a, .prim "list_cons" [x, .prim "list_nil" []]] => .prim "array_push_owned" [a, x]
+  | .prim "panic_unless" [ok, msg, e] => .prim "panic_unless" [ok, msg, toOwned e]
   | .prim op as => .prim ((ownedOp op).getD op) as
   | e => e
 

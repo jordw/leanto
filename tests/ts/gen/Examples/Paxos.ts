@@ -464,7 +464,8 @@ export function Cluster_apply(c: Cluster, i: bigint, e: Event): Cluster {
     const x5 = step(x[Number(i)]!, e);
     const fst = x5[0];
     const snd = x5[1];
-    return { ...c, nodes: rt.arraySet(c.nodes, i, fst), inflight: [...c.inflight, ...snd] };
+    const x6 = c.nodes;
+    return { ...c, nodes: rt.panicUnless(i < BigInt(x6.length), "Error: index out of bounds", rt.arraySet(x6, i, fst)), inflight: [...c.inflight, ...snd] };
   } else {
     return c;
   }
@@ -500,7 +501,7 @@ export function Cluster_tick(cfg: Config, c: Cluster): Cluster {
     return Cluster_apply(c2, rt.natMod(r2, cfg.size), { tag: "timeout" });
   } else {
     const i = rt.natMod(r2, BigInt(x7.length));
-    const p = rt.getBang(instInhabitedPacket(), x7, i);
+    const p = rt.panicUnless(i < BigInt(x7.length), "PANIC at List.get!Internal Init.GetElem:333:18: invalid index", rt.getBang(instInhabitedPacket(), x7, i));
     const x25 = rt.eraseIdx(x7, i);
     const c3: Cluster = { nodes: x6, inflight: x25, seed: s2, steps: x10, delivered: x11, dropped: x12 };
     if (rt.natMod(r1, 100n) < cfg.timeoutPct + cfg.dropPct) {

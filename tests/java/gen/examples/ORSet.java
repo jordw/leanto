@@ -185,14 +185,7 @@ public final class ORSet {
 
   /** Lean: `Examples.ORSet.State.contains` (Examples/ORSet.lean:59) */
   public static boolean State_contains(State s, String e) {
-    return Rt.setAny(s.adds(), (Pair<String, Tag> x) -> {
-      boolean x3 = x.fst().equals(e);
-      if (x3) {
-        return !s.removed().containsKey(x);
-      } else {
-        return x3;
-      }
-    });
+    return Rt.setAny(s.adds(), (Pair<String, Tag> x) -> x.fst().equals(e) && !s.removed().containsKey(x));
   }
 
   /** Lean: `Examples.ORSet.State.elements` (Examples/ORSet.lean:63) */
