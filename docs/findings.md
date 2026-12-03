@@ -7,6 +7,36 @@ written: before 2026-11-28 the test inputs (Spike, Lib, Classes, Numbers,
 Collections, Regress, Edge, EdgeClosures, Unsupported) lived in `Examples/`
 and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
 
+- **The code review fixes on top of the 0.2 work (2026-12-03).** The
+  2026-11-29 fixes (entry below) were made against an older `main` and
+  merged after the in-place updates, linear list and string building,
+  library-in-one-file and `@[leanto]`-as-API work. What changed on the way:
+  - *`!` accessors and in-place updates.* `Array.set!` became `panic_unless
+    ok msg (array_set …)`, which hid the update from the in-place pass:
+    `perf.setLoop` went back to a copying `set`, quadratic again in TS,
+    Ruby, Java and Go. `InPlace.isUpdate` now looks through `panic_unless` (its
+    arguments are evaluated before it, the test only reads the array);
+    `bin/test --perf` confirms every row of costs.md, which gains a row for
+    `panic_unless` (O(1); the bounds test is a comparison).
+  - *Rejections at elaboration time.* The new rejections (hand-written key
+    `BEq`, a host-order list as the element of `contains`/`elem`, a user
+    `@[implemented_by]` reached through the stored LCNF) are reported by
+    `@[leanto]` while Lean elaborates, so Fixtures/Unsupported.lean checks
+    them with `#guard_msgs` as well as tests/errors.
+  - *Already done on `main`.* `List.appendTR` was mapped to `list_append`
+    there with the other tail-recursive versions, so the review's own
+    entry is dropped, and the Rust linearity test keeps `main`'s `takeBelow`.
+    `orderBlindSinks` gains `List.lengthTR` (argument 1). Builtin
+    constructors through `applyConst` keep `main`'s boxed `Option.some` for
+    nullable arguments; `Fin.mk`, `Vector.mk` and subtypes stay erased.
+  - *Library code.* `List.setTR` (used by §15's huge index) now lands in
+    the one generated library file; Ruby's `take`/`drop` go through the
+    runtime there too (a bignum count).
+  - Corpus rerun on the merge: 164 of 170 lowered, 161 correct in all six
+    languages, every task's outcome as before (the review's own rerun, on
+    the older `main`, was 163 lowered); none of the new rejections fires
+    on VERINA.
+
 - **Lists built by `::` and strings built by `push` (2026-12-02).** After
   the map and array fixes, two common shapes were still quadratic outside
   Rust: consing onto a list (`x :: acc` copies a host array; the accumulator
