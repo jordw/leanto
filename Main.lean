@@ -4,7 +4,7 @@ import Leanto
 open Lean
 
 def usage : String :=
-  "usage: leanto [--root <dir>] <command>            <dir>: the host Lean project (default: .)
+  s!"usage: leanto [--root <dir>] <command>            <dir>: the host Lean project (default: .)
        leanto --version
        leanto list <Module>                       list declarations tagged @[leanto]
        leanto dump-lcnf <Module> [--stage stored|fresh|early] [Decl...]
@@ -12,9 +12,13 @@ def usage : String :=
        leanto dump-ir <Module>                    print Core IR as JSON
        leanto gen <Module> --to ts|rb|py|java --out <dir>
                                                   generate TypeScript, Ruby, Python or Java into <dir>
-       leanto gen <Module> --to ts --out <dir> [--ts-imports ts|js|bare] [--no-codecs]
+       leanto gen <Module> --to ts --out <dir> [--ts-imports ts|js|bare] [--ts-runtime file|package]
+                  [--no-codecs]
                                                   import specifiers ending in .ts (default), .js
                                                   (tsc emit, node16/nodenext) or bare (bundlers);
+                                                  --ts-runtime package imports the npm package
+                                                  {Leanto.Host.tsRuntimePackage} (at leanto's exact version)
+                                                  instead of writing runtime.ts (the default, file);
                                                   --no-codecs skips the <Module>.codec.ts JSON codecs
        leanto gen <Module> --to java --out <dir> [--no-codecs]
                                                   --no-codecs skips the JSON codecs (CODEC, toJson)
@@ -65,7 +69,8 @@ def dumpIr (mod : Name) : IO UInt32 := do
   return 0
 
 def gen (mod : Name) (lang : String) (out : System.FilePath) (goModule := "leanto.gen")
-    (tsImports : Leanto.Backend.TSImports.ImportStyle := .ts) (tsCodecs := true) : IO UInt32 := do
+    (tsImports : Leanto.Backend.TSImports.ImportStyle := .ts)
+    (tsRuntime : Leanto.Backend.TSPackage.RuntimeMode := .file) (tsCodecs := true) : IO UInt32 := do
   let some mods ← lowerModule mod | return 1
   -- a type parameter no field uses is an error in Rust and in strict
   -- TypeScript; it carries nothing at run time, so no language gets it
@@ -84,7 +89,7 @@ def gen (mod : Name) (lang : String) (out : System.FilePath) (goModule := "leant
     | "py" => Leanto.Backend.Python.generate mods tsCodecs
     | "go" => Leanto.Backend.Go.generate mods goModule tsCodecs
     | "java" => Leanto.Backend.Java.generate mods tsCodecs
-    | _ => Leanto.Backend.TSCodec.generate mods tsImports tsCodecs
+    | _ => Leanto.Backend.TSPackage.apply tsRuntime (Leanto.Backend.TSCodec.generate mods tsImports tsCodecs)
   -- `.leanto-files` in `out` lists what the previous run wrote: files it
   -- listed that this run does not write are stale and removed. Files leanto
   -- did not write are never touched.
@@ -152,6 +157,22 @@ def summary (args : List String) : IO UInt32 := do
   IO.print (← runCore env (Leanto.Summary.render r).run')
   return 0
 
+/-- `gen --to ts` options, in any order, each at most once: `--ts-imports
+ts|js|bare`, `--ts-runtime file|package`, `--no-codecs`. -/
+def tsOptions (opts : List String) :
+    Option (Leanto.Backend.TSImports.ImportStyle × Leanto.Backend.TSPackage.RuntimeMode × Bool) :=
+  go opts none none false
+where
+  go : List String → Option Leanto.Backend.TSImports.ImportStyle →
+      Option Leanto.Backend.TSPackage.RuntimeMode → Bool → Option _
+    | [], s, r, nc => some (s.getD .ts, r.getD .file, !nc)
+    | "--ts-imports" :: v :: rest, none, r, nc => do
+      go rest (some (← Leanto.Backend.TSImports.ImportStyle.ofString? v)) r nc
+    | "--ts-runtime" :: v :: rest, s, none, nc => do
+      go rest s (some (← Leanto.Backend.TSPackage.RuntimeMode.ofString? v)) nc
+    | "--no-codecs" :: rest, s, r, false => go rest s r true
+    | _, _, _, _ => none
+
 def run : List String → IO UInt32
   | ["list", mod] => do
     let env ← loadEnv mod.toName
@@ -172,14 +193,10 @@ def run : List String → IO UInt32
   | ["gen", mod, "--to", lang, "--out", out, "--no-codecs"] =>
     if ["ts", "rs", "rb", "py", "java"].contains lang then gen mod.toName lang out (tsCodecs := false)
     else do IO.eprintln usage; return 2
-  | "gen" :: mod :: "--to" :: "ts" :: "--out" :: out :: opts => do
-    let codecs := !opts.contains "--no-codecs"
-    let style := match opts.filter (· != "--no-codecs") with
-      | [] => some .ts
-      | ["--ts-imports", s] => Leanto.Backend.TSImports.ImportStyle.ofString? s
-      | _ => none
-    match style with
-    | some style => gen mod.toName "ts" out (tsImports := style) (tsCodecs := codecs)
+  | "gen" :: mod :: "--to" :: "ts" :: "--out" :: out :: opts =>
+    match tsOptions opts with
+    | some (style, runtime, codecs) =>
+      gen mod.toName "ts" out (tsImports := style) (tsRuntime := runtime) (tsCodecs := codecs)
     | none => do IO.eprintln usage; return 2
   | "check" :: rest => checkSpecs rest
   | "summary" :: rest => summary rest
