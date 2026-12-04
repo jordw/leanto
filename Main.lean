@@ -26,6 +26,11 @@ def usage : String :=
                                                   skips the JSON codecs (<type>_codec, to_json)
        leanto gen <Module> --to rb|py --out <dir> [--no-codecs]
                                                   --no-codecs skips the JSON codecs (<type>_codec)
+       leanto explore <Module> [<model>] [--<bound> N]... [--depth D] [--max-states M] [--timeout S]
+                      [--exact] [--no-symmetry] [--json] [query]
+                                                  explore a model tagged @[leanto_explore] (Leanto.Explore):
+                                                  check (default) | violates P | witness P | differ P Q
+                                                  | scenario ACTION... | explore | list
        leanto check <Module|Dir>...               every Spec.* has a proof without sorry or extra axioms
        leanto summary <Module|Dir>...             Markdown summary of the specs, for a PR description"
 
@@ -152,7 +157,54 @@ def summary (args : List String) : IO UInt32 := do
   IO.print (← runCore env (Leanto.Summary.render r).run')
   return 0
 
-def run : List String → IO UInt32
+/-! ## `leanto explore`: models tagged `@[leanto_explore]` (Leanto/Explore) -/
+
+/-- The longest prefix of `n` (`n` itself included) that is a built module. -/
+def findModule (n : Name) : IO (Option Name) := do
+  let mut cur := n
+  while !cur.isAnonymous do
+    try
+      if ← (← findOLean cur).pathExists then return some cur
+    catch _ => pure ()
+    cur := cur.getPrefix
+  return none
+
+/-- `leanto explore <Module> [<model>] ...` or `leanto explore <Module>.<decl> ...`:
+import the module, evaluate the `@[leanto_explore]` entries it sees (Lean's
+interpreter runs the model; the search itself is compiled into leanto), and
+run the explorer's command line (`Leanto.Explore.Cli`) on them. -/
+unsafe def explore : List String → IO UInt32
+  | [] | ["--help"] => do IO.eprintln usage; return 2
+  | target :: rest => do
+    let (sysroot, sp) ← Leanto.Host.setup (← rootRef.get)
+    initSearchPath sysroot sp
+    let some mod ← findModule target.toName
+      | IO.eprintln s!"leanto explore: no built module {target} or prefix of it (run `lake build` first?)"; return 2
+    let env ← importModules #[{ module := mod }] {} (trustLevel := 1024) (loadExts := true)
+    let decls := Leanto.Explore.exploreDecls env
+    let mut found := #[]
+    for d in decls do
+      match env.evalConst Leanto.Explore.ModelEntry {} (Leanto.Explore.entryName d) (checkMeta := false) with
+      | .ok e => found := found.push e
+      | .error err => IO.eprintln s!"leanto explore: {d}: {err}"; return 2
+    let entries := found.toList
+    let prog := s!"leanto explore {mod}"
+    if entries.isEmpty then
+      IO.eprintln s!"leanto explore: no model tagged @[leanto_explore] in {mod} or its imports"; return 2
+    if mod.toString != target then
+      return ← Leanto.Explore.Cli.run prog entries (target :: rest)
+    match rest, entries with
+    | m :: _, _ =>
+      if entries.any (Leanto.Explore.Cli.ModelEntry.answers · m) then Leanto.Explore.Cli.run prog entries rest
+      else if let [e] := entries then Leanto.Explore.Cli.run prog entries (e.name :: rest)
+      else if m == "list" then Leanto.Explore.Cli.run prog entries ["list"]
+      else do
+        IO.eprintln s!"leanto explore: no model {m} in {mod}; known: {", ".intercalate (entries.map (·.name))}"
+        return 2
+    | [], [e] => Leanto.Explore.Cli.run prog entries [e.name]
+    | [], _ => Leanto.Explore.Cli.run prog entries ["list"]
+
+unsafe def run : List String → IO UInt32
   | ["list", mod] => do
     let env ← loadEnv mod.toName
     for n in Leanto.exportedDecls env do
@@ -183,6 +235,7 @@ def run : List String → IO UInt32
     | none => do IO.eprintln usage; return 2
   | "check" :: rest => checkSpecs rest
   | "summary" :: rest => summary rest
+  | "explore" :: rest => explore rest
   | _ => do
     IO.eprintln usage
     return 2

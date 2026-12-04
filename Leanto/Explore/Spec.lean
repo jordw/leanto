@@ -72,8 +72,33 @@ def splitFields (s : String) : List String := Id.run do
   if depth != 0 || inStr then return [s]
   return (out.push cur.trimAscii.toString).toList
 
-/-- A value on one line, by its `Repr`. -/
-def reprLine [Repr α] (a : α) : String := Std.Format.pretty (repr a) 1000000
+/-- Drop the namespaces of qualified names outside string and character
+literals: a derived `Repr` prints `Shop.Stock.Phase.waiting`, a trace
+`waiting`. -/
+def shortenNames (s : String) : String := Id.run do
+  let ident (c : Char) := c.isAlphanum || c == '_' || c == '\'' || c == '!' || c == '?'
+  let mut out := ""
+  let mut word := ""
+  let mut inStr := false
+  let mut esc := false
+  for c in s.toList do
+    if inStr then
+      out := out.push c
+      if esc then esc := false
+      else if c == '\\' then esc := true
+      else if c == '"' then inStr := false
+      continue
+    if ident c || (c == '.' && !word.isEmpty && word.front.isAlpha) then
+      word := word.push c; continue
+    out := out ++ (word.splitOn ".").getLast!
+    word := ""
+    if c == '"' then inStr := true
+    out := out.push c
+  return out ++ (word.splitOn ".").getLast!
+
+/-- A value on one line, by its `Repr`, with constructor names unqualified
+(`shortenNames`). -/
+def reprLine [Repr α] (a : α) : String := shortenNames (Std.Format.pretty (repr a) 1000000)
 
 /-- A value as lines, by its `Repr`: a structure one field per line. -/
 def reprLines [Repr α] (a : α) : List String := splitFields (reprLine a)
@@ -114,7 +139,7 @@ def invariant (name : String) (p : S → Bool) (doc : String := "") : Check S E 
 
 /-- A property every transition `s --a--> s'` must satisfy. -/
 def transition (name : String) (p : S → E → S → Bool) (doc : String := "") : Check S E :=
-  { property := .ofStep name p, doc }
+  { property := .ofStep name p, kind := .transition, doc }
 
 /-- A property some reachable state must satisfy: `check` fails when no
 run reaches it, which catches a model (or a bound) that cannot do what it
@@ -128,7 +153,14 @@ def Spec.toModel (sp : Spec S E) (name : String) : Model S E :=
   { name, init := sp.init, events := sp.actions, step := sp.step, showEvent := sp.showAction,
     showState := sp.showState, note := sp.note, canon := sp.canon }
 
-/-- The model with its types erased. `name` is used when `sp.name` is empty. -/
+/-- The model with its types erased. `name` is used when `sp.name` is empty.
+
+The entry `@[leanto_explore]` defines calls it at your model's types, so
+the compiler specializes the search for them in your module, and `leanto
+explore` runs that copy in Lean's interpreter. (Keeping the search in
+leanto's compiled code with `@[nospecialize]` was twice as slow: every call
+into your model's functions crosses from compiled code into the
+interpreter.) -/
 def Spec.pack [BEq S] [Hashable S] (sp : Spec S E) (name description : String) : Packed :=
   let name := if sp.name.isEmpty then name else sp.name
   match sp.init with

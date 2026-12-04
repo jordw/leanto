@@ -15,7 +15,7 @@ def main (args : List String) : IO UInt32 :=
 ```
 
     <model> [--<bound> N]... [--depth D] [--max-states M] [--timeout S]
-            [--exact] [--json] [query]
+            [--exact] [--no-symmetry] [--json] [query]
 
 The answer and trace go to stdout; the wall-clock time and states/second go
 to stderr (so stdout can be snapshotted). The exit code is 1 when `check`
@@ -30,7 +30,7 @@ def queries : String :=
 
 def usage (prog : String) : String :=
   s!"usage: {prog} <model> [--<bound> N]... [--depth D] [--max-states M] [--timeout SECONDS]
-                [--exact] [--json] [query]
+                [--exact] [--no-symmetry] [--json] [query]
   query: {queries}"
 
 /-- Options are `--flag N` (anywhere), `--exact` and `--json`; the rest are
@@ -39,6 +39,7 @@ partial def parseOpts : List String → Except String (List (String × Nat) × B
   | [] => .ok ([], false, [])
   | "--json" :: rest => do let (o, _, q) ← parseOpts rest; return (o, true, q)
   | "--exact" :: rest => do let (o, j, q) ← parseOpts rest; return (("exact", 1) :: o, j, q)
+  | "--no-symmetry" :: rest => do let (o, j, q) ← parseOpts rest; return (("no-symmetry", 1) :: o, j, q)
   | flag :: rest =>
     if flag.startsWith "--" then
       match rest with
@@ -57,7 +58,7 @@ def parseQuery : List String → Except String Query
   | "scenario" :: evs => .ok (.scenario evs)
   | ws => .error s!"unknown query: {" ".intercalate ws}\nqueries: {queries}"
 
-def limitFlags : List String := ["depth", "max-states", "timeout", "exact"]
+def limitFlags : List String := ["depth", "max-states", "timeout", "exact", "no-symmetry"]
 
 /-- Does `e` answer to `name`: its model name, its declaration, or the
 declaration's last component? -/
@@ -74,8 +75,7 @@ def list (entries : List ModelEntry) : String := Id.run do
     for b in e.params do
       out := out ++ s!"  --{b.name} N  ({b.default}){if b.doc.isEmpty then "" else " " ++ b.doc}\n"
     for (n, k, d) in p.properties do
-      let kind := match k with | .invariant => "invariant" | .reachable => "reachable"
-      out := out ++ s!"  {kind} {n}{if d.isEmpty then "" else ": " ++ d}\n"
+      out := out ++ s!"  {k.name} {n}{if d.isEmpty then "" else ": " ++ d}\n"
   return out
 
 /-- Run `<model> [options] [query]` against `entries`. -/
@@ -94,7 +94,7 @@ def run (prog : String) (entries : List ModelEntry) (args : List String) : IO UI
     let bounds := e.params.map (·.name)
     if let some (f, _) := opts.find? fun (f, _) => !bounds.contains f && !limitFlags.contains f then
       IO.eprintln s!"unknown option --{f} for {name}; its bounds: {if bounds.isEmpty then "none" else
-        ", ".intercalate (bounds.map ("--" ++ ·))}; limits: --depth, --max-states, --timeout, --exact"
+        ", ".intercalate (bounds.map ("--" ++ ·))}; limits: --depth, --max-states, --timeout, --exact, --no-symmetry"
       return 2
     match parseQuery qargs with
     | .error err => IO.eprintln err; return 2
@@ -103,7 +103,7 @@ def run (prog : String) (entries : List ModelEntry) (args : List String) : IO UI
     let label := if e.params.isEmpty then p.name else
       p.name ++ " (" ++ ", ".intercalate (e.params.map fun b => s!"{b.name} {(opts.lookup b.name).getD b.default}") ++ ")"
     let lim : Limits := { maxDepth := (opts.lookup "depth").getD 1000, maxStates := (opts.lookup "max-states").getD 5000000,
-                          exact := opts.lookup "exact" == some 1, timeoutMs := 1000 * (opts.lookup "timeout").getD 0 }
+                          exact := opts.lookup "exact" == some 1, noSymmetry := opts.lookup "no-symmetry" == some 1, timeoutMs := 1000 * (opts.lookup "timeout").getD 0 }
     match ← p.run lim q with
     | .error err => IO.eprintln err; return 2
     | .ok r =>

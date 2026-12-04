@@ -14,3 +14,11 @@ path = "../.."
 
 [[lean_lib]]
 name = "Shop"
+# Shop.Stock is a model for `leanto explore`, not generated code
+roots = ["Shop", "Shop.Stock"]
+
+# The host's own explorer, compiled (tests/explore/run.sh runs it next to
+# `lake exe leanto explore Shop.Stock`); not a default target.
+[[lean_exe]]
+name = "shop-explore"
+root = "ShopExplore"
