@@ -34,6 +34,19 @@ error: type depends on a value (dependent types are not supported)
     acc := acc + x
   return acc
 
+/-- Polymorphic recursion through `Option`: each call is at a deeper
+`Option`, and TypeScript, Ruby and Python need a copy per depth. -/
+def optionDepth : Nat → α → Nat
+  | 0, _ => 0
+  | n + 1, a => optionDepth n (some a) + 1
+
+/--
+error: calling `Fixtures.Unsupported.optionDepth` with a type argument nesting more than 8 `Option`s is not supported: in TypeScript, Ruby and Python each depth of nested `Option` needs its own copy of `Fixtures.Unsupported.optionDepth`, and a function that calls itself at a deeper `Option` (polymorphic recursion) would need one for every depth
+  in `Fixtures.Unsupported.optionDepth._boxed.OptionOptionOptionOptionOptionOptionOptionOptionT`, needed by `Fixtures.Unsupported.deepOptions`
+-/
+#guard_msgs in
+@[leanto] def deepOptions (n : Nat) : Nat := optionDepth n 0
+
 /--
 error: `for` over a `Subarray` (`arr[a:b]`) is not supported yet: loop over `arr.extract a b` instead
   in `Fixtures.Unsupported.sumSlice`

@@ -1130,6 +1130,15 @@ partial def tyTag : Expr → String
   | .mdata _ e => tyTag e
   | _ => "T"
 
+/-- How many `Option`s `t` nests at its head. -/
+partial def optionDepth (t : Expr) : Nat :=
+  match t.consumeMData with
+  | .app (.const ``Option _) a => optionDepth a + 1
+  | _ => 0
+
+/-- The deepest `Option` nesting a copy is made at (`instCall?`). -/
+def maxShapeDepth : Nat := 8
+
 /-- The shape of nullable type `t`, which is all an instance at `t` depends
 on (`instCall?`): its `Option`s down to a non-nullable type, which becomes a
 hole (a fresh variable, pushed to `holes`): `Option (Option Nat)` →
@@ -1175,6 +1184,10 @@ def instCall? (n : Name) (args : Array (Arg .pure)) : FnM (Option Name) := do
   unless any do return none
   -- trailing positions without a type: not part of the key
   while key.back? == some none do key := key.pop
+  -- polymorphic recursion (`f n (some a)` inside `f`) would need a copy at
+  -- every depth
+  if key.any (·.any (optionDepth · > maxShapeDepth)) then
+    throwError "calling `{n}` with a type argument nesting more than {maxShapeDepth} `Option`s is not supported: in TypeScript, Ruby and Python each depth of nested `Option` needs its own copy of `{n}`, and a function that calls itself at a deeper `Option` (polymorphic recursion) would need one for every depth"
   -- The holes, and any type parameters of the caller left in the key (an
   -- alias of an `Option`), are type parameters of the copy, after its own:
   -- the key has them as loose bound variables, in order of first occurrence,
