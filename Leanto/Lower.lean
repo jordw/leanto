@@ -751,13 +751,14 @@ partial def lowerTy (fvars : Std.HashMap FVarId String) (bvars : List String) (e
     | ``String, #[] => return .string
     -- a slice is its contents: only the functions that see the contents are
     -- mapped (`take`, `dropPrefix?`, `trimAscii`, `copy`, …; see
-    -- `sliceFns`), and taking one apart (its positions) is rejected
+    -- `sliceFns`), and its underlying string and bounds are rejected
+    -- (`slicePositionsError`)
     | ``String.Slice, #[] => return .string
     -- a position is its UTF-8 byte offset (a slice's from the slice's start;
     -- the proof that it is valid is erased): `Leanto.Impl`, "Positions"
     | ``String.Pos.Raw, #[] | ``String.Pos, #[_] | ``String.Slice.Pos, #[_] => return .nat
     -- the pieces of `split`/`splitInclusive`, which only `toList` and
-    -- `toArray` take apart (`splitIterOf?`)
+    -- `toArray` take apart (`splitIterOp?`)
     | ``Std.Iter, #[α, β] =>
       if isSplitIter α then return .list (← go β)
       throwError "unsupported type `{e}`"
@@ -1273,7 +1274,7 @@ def posFns : List (Name × PosFn) := [
   (``String.rawEndPos, .prim "string_utf8_size"), (``String.Slice.rawEndPos, .prim "string_utf8_size"),
   (``String.endPos, .prim "string_utf8_size"), (``String.Slice.endPos, .prim "string_utf8_size"),
   (``String.startPos, .zero), (``String.Slice.startPos, .zero),
-  -- the five primitives
+  -- the primitives
   (``String.Pos.Raw.get, .prim "string_get"), (``String.get, .prim "string_get"),
   (``String.Pos.Raw.get', .prim "string_get"), (``String.get', .prim "string_get"),
   (``String.decodeChar, .prim "string_get"),

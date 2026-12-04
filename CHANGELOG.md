@@ -20,9 +20,23 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 
 ### Added
 
+- String positions: `String.Pos`, `String.Slice.Pos` and `String.Pos.Raw`
+  are UTF-8 byte offsets (a `Nat`) in every language, with Lean's results
+  on any offset, mid-character and past the end included: `startPos`,
+  `endPos`, `get`, `get?`, `next`, `prev`, `pos?`, `extract`,
+  `sliceFrom`/`sliceTo`/`slice?`, comparisons, `Pos.Raw` arithmetic;
+  `find?`, `find`, `revFind?` and `Pos.find` with a `Char`, predicate or
+  string pattern; `split` and `splitInclusive` as a list (`.toList`,
+  `.toArray`); the legacy `String.Iterator`, `splitToList` and
+  `Substring.Raw`. Eight new runtime primitives (`string_get`,
+  `string_find`, …): Go, Rust and Ruby use the string's own bytes,
+  TypeScript, Java and Python a UTF-8 copy kept for the 4 strings used
+  last. Other uses of Lean's iterators (`for` over `s.split p`,
+  `s.positions`) and a slice's underlying string and bounds are rejected
+  with located errors. Benchmarks `perf.posWalk`, `posFields`, `posFresh`.
 - docs/costs.md: what every primitive and printer pattern costs in Lean
   and in each language, marking where a language is asymptotically worse.
-  `bin/test` fails when a primitive has no row; `bin/test --perf` times 21
+  `bin/test` fails when a primitive has no row; `bin/test --perf` times 24
   scaling benchmarks (Fixtures/Perf.lean) in Lean and every language and
   fails when how their time grows disagrees with the table.
 - `for` loops over an `Array` (with `break`, `continue`, early `return` and
