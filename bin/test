@@ -4,6 +4,8 @@
 #      and proofs; it also runs the @[leanto] elaboration-time checks and
 #      Proofs/Axioms.lean), then `leanto check Specs Proofs` and
 #      `leanto summary Specs Proofs`
+#   1b. tests/lean/*.lean: #guard tests of Leanto.DecodeJson and
+#      Leanto.Workflow (runs, traces, replay verdicts)
 #   2. snapshots: Core IR (tests/ir), located errors (tests/errors),
 #      generated TypeScript (tests/ts/gen) and Ruby (tests/rb/gen), and the
 #      conformance vectors computed by Lean (tests/vectors/*.lean →
@@ -114,6 +116,9 @@ if out="$(devpkg lake exe leanto --root .. check Specs Proofs)"; then echo "$out
 else echo "$out"; exit 1; fi
 devpkg lake exe leanto --root .. summary Specs Proofs > /dev/null
 # --- end specs ---
+
+echo "== Lean-side tests (tests/lean: the JSON decoder, workflow runs and replay)"
+for f in tests/lean/*.lean; do devpkg lake env lean "/work/$f"; done
 
 tmp="$(mktemp -d "$root/.lake/test.XXXXXX")"
 trap 'rm -rf "$tmp"' EXIT

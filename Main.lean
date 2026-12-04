@@ -177,10 +177,11 @@ unsafe def replayFn (env : Environment) (wf : Name) : IO (Except String (String 
       try
         let some _ := (← getEnv).find? wf | return Except.error s!"no declaration {wf}"
         let t ← Elab.Term.elabType ty
-        let e ← Elab.Term.elabTermEnsuringType stx t
-        Elab.Term.synthesizeSyntheticMVarsNoPostponing
-        let e ← instantiateMVars e
-        if e.hasMVar then return .error s!"{wf}: cannot elaborate its replay"
+        let e ← Elab.Term.withoutErrToSorry do
+          let e ← Elab.Term.elabTermEnsuringType stx t
+          Elab.Term.synthesizeSyntheticMVarsNoPostponing
+          instantiateMVars e
+        if e.hasMVar || e.hasSorry then return .error s!"{wf}: cannot elaborate its replay"
         return .ok (← Meta.evalExpr (String → Leanto.Workflow.Report) t e)
       catch ex => return .error s!"{wf} is not a Leanto.Workflow whose types have Leanto.EncodeJson and Leanto.DecodeJson instances: {← ex.toMessageData.toString}").run'
     return r
@@ -203,7 +204,8 @@ unsafe def replay (args : List String) : IO UInt32 := do
   let mut fns : Std.HashMap Name (String → Leanto.Workflow.Report) := {}
   for file in files do
     -- a trace, or an array of traces (a vectors file)
-    let traces ← match Json.parse (← IO.FS.readFile file) with
+    let text ← try IO.FS.readFile file catch e => IO.eprintln s!"{file}: {e}"; return 2
+    let traces ← match Json.parse text with
       | .ok (.arr ts) => pure (ts.toList.zipIdx.map fun (t, i) => (s!"{file}[{i}]", t))
       | .ok t => pure [(file, t)]
       | .error e => IO.eprintln s!"{file}: not JSON: {e}"; return 2
