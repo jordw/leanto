@@ -43,8 +43,9 @@ anything the first one wrote). It:
 
 - builds everything, which also runs `@[leanto]`'s elaboration-time checks and
   the `#guard_msgs` expectations in `Fixtures/Unsupported.lean`;
-- runs `leanto check Specs Proofs` (every spec proved, no `sorry`, standard
-  axioms only);
+- runs `leanto check Specs proposals Proofs` (every spec proved, no
+  `sorry`, standard axioms only; `proposals/` holds proposed specs not yet
+  moved into the human-owned `Specs/`, see proposals/README.md);
 - compares generated code with the committed snapshots (`tests/ir`,
   `tests/errors`, `tests/<lang>/gen`, `tests/host/gen`, `apps/billing/gen`);
 - runs each language's strictest checker over the generated code and its
@@ -100,10 +101,12 @@ in `Proofs/Axioms.lean`. (The Examples, Fixtures, Specs and Proofs libraries
 belong to the `dev/` package, not to leanto itself, so a host project's own
 `Specs/` never clashes with them.)
 
-`leanto check Specs Proofs` must pass (`bin/dev --dev lake exe leanto --root
-.. check Specs Proofs`, or `bin/test`). A spec checked only by tests is marked
+`leanto check Specs proposals Proofs` must pass (`bin/dev --dev lake exe
+leanto --root .. check Specs proposals Proofs`, or `bin/test`). `Specs/` is
+human-owned: propose a new spec in `proposals/` (proposals/README.md) and
+let a person move it. A spec checked only by tests is marked
 `@[leanto_unproved]`, with a docstring saying how it is tested. When specs
-change, paste `leanto summary Specs Proofs` into the pull request.
+change, paste `leanto summary Specs proposals Proofs` into the pull request.
 
 Use core Lean only (no Mathlib): `omega`, `simp`, `decide`, `grind`.
 

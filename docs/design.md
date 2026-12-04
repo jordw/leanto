@@ -679,6 +679,8 @@ Fixtures.lean, Fixtures/          test inputs (Lean lib Fixtures): Spike, Lib,
                                   Unsupported: it is the one generation root
 Specs/, Proofs/                   specs (human-owned) and proofs for Paxos and
                                   Raft; Proofs/Axioms.lean checks the axioms
+proposals/                        proposed specs not yet moved into Specs/
+                                  (proved in Proofs/, checked the same way)
 runtime/{ts,rb,py,java,go,rs}/    runtimes (embedded in the binary), with
                                   unpublished package manifests
 tests/ir, tests/errors            snapshots: Core IR of Fixtures, located errors
@@ -923,6 +925,10 @@ Status (2026-11-29), `Leanto/Specs.lean`, `Leanto/Summary.lean`:
   failing on a `sorry` (no extra step to forget), the CLI gives the
   per-spec listing and the summary. Proof files must still be imported in
   Proofs/Axioms.lean; `leanto check Specs Proofs` does not depend on that.
+- `proposals/` (2026-12-04): specs an agent proposes, since `Specs/` is
+  human-owned. Same `Spec` namespace conventions; Proofs/Axioms.lean runs
+  `#leanto_check_specs proposals Proofs` and bin/test runs `leanto check
+  Specs proposals Proofs`. Adopting one means moving its text into `Specs/`.
 - `leanto summary <Module|Dir>...`: Markdown for a PR description. Per spec
   module, its heading and the sentences of its module doc that state
   assumptions (a heuristic: paragraphs, list items or sentences mentioning
