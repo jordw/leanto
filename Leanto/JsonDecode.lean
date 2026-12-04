@@ -1,0 +1,296 @@
+import Lean
+import Std.Data.HashMap
+import Std.Data.HashSet
+import Leanto.Json
+
+/-!
+# Reading the JSON encoding back, in Lean (docs/design.md §3.5)
+
+`Leanto.DecodeJson α` reads what `Leanto.EncodeJson α` writes, which is also
+what the generated codecs write in every language. `leanto replay` uses it to
+read a trace recorded by a host (inputs and responses written by the
+generated TypeScript, Ruby or Python codecs) back into Lean values.
+
+```lean
+inductive Shape where
+  | circle (r : Nat)
+  | rect (w h : Nat)
+  deriving Leanto.EncodeJson, Leanto.DecodeJson
+
+#eval Leanto.decodeJsonText (α := Shape) "{\"tag\":\"rect\",\"w\":\"2\",\"h\":\"3\"}"
+```
+
+It is as strict as the generated decoders: numbers are canonical strings of
+digits, a `UIntN` is below `2^N`, a union needs its `"tag"`, and an error
+names the JSON path of the first malformed value
+(`$.items[2].qty: expected a Nat as a string of decimal digits, got the number 3`).
+Object fields the type does not have are ignored. Types with a proof field
+or a field that is a type (`Nat53`, `Fin n`, ...) are not derivable.
+-/
+
+namespace Leanto
+
+open Lean (Json)
+
+class DecodeJson (α : Type u) where
+  /-- Decode `j`, which sits at `path` (`$`, `$.items[2]`) in the document. -/
+  decodeJson : Json → String → Except String α
+  /-- Whether the encoding can be `null`: an `Option` of `α` is then boxed. -/
+  nullable : Bool := false
+
+namespace DecodeJson
+
+def fail (path msg : String) : Except String α := .error s!"{path}: {msg}"
+
+/-- How a JSON value is described in an error: as the generated decoders do. -/
+def describe : Json → String
+  | .null => "null"
+  | .bool b => s!"the boolean {b}"
+  | .num n => s!"the number {n}"
+  | .str s => s!"the string {EncodeJson.str (if s.length > 40 then (s.take 40).toString ++ "…" else s)}"
+  | .arr _ => "an array"
+  | .obj _ => "an object"
+
+def expected (path what : String) (j : Json) : Except String α :=
+  fail path s!"expected {what}, got {describe j}"
+
+def canonicalDigits (s : String) : Bool :=
+  !s.isEmpty && s.all Char.isDigit && (s == "0" || !s.startsWith "0")
+
+def nat (j : Json) (path : String) : Except String Nat :=
+  match j with
+  | .str s => if canonicalDigits s then pure s.toNat! else expected path "a Nat as a string of decimal digits" j
+  | _ => expected path "a Nat as a string of decimal digits" j
+
+def uint (bits : Nat) (j : Json) (path : String) : Except String Nat := do
+  let n ← nat j path |>.mapError fun _ => s!"{path}: expected a UInt{bits} as a string of decimal digits, got {describe j}"
+  if n < 2 ^ bits then pure n else fail path s!"expected a UInt{bits}, got {n}"
+
+instance : DecodeJson Nat := ⟨nat, false⟩
+instance : DecodeJson Int where
+  decodeJson j path := match j with
+    | .str s =>
+      if s.startsWith "-" then
+        let d := (s.drop 1).toString
+        if canonicalDigits d && d != "0" then pure (-(d.toNat! : Int))
+        else expected path "an Int as a string of decimal digits" j
+      else if canonicalDigits s then pure (s.toNat! : Int)
+      else expected path "an Int as a string of decimal digits" j
+    | _ => expected path "an Int as a string of decimal digits" j
+instance : DecodeJson UInt8 := ⟨fun j p => (uint 8 j p).map UInt8.ofNat, false⟩
+instance : DecodeJson UInt16 := ⟨fun j p => (uint 16 j p).map UInt16.ofNat, false⟩
+instance : DecodeJson UInt32 := ⟨fun j p => (uint 32 j p).map UInt32.ofNat, false⟩
+instance : DecodeJson UInt64 := ⟨fun j p => (uint 64 j p).map UInt64.ofNat, false⟩
+instance : DecodeJson Bool where
+  decodeJson | .bool b, _ => pure b | j, p => expected p "a boolean" j
+instance : DecodeJson String where
+  decodeJson | .str s, _ => pure s | j, p => expected p "a string" j
+instance : DecodeJson Char where
+  decodeJson
+    | .str s, p => match s.toList with
+      | [c] => pure c
+      | _ => expected p "a string of one character" (.str s)
+    | j, p => expected p "a string of one character" j
+instance : DecodeJson Unit where
+  decodeJson | .null, _ => pure () | j, p => expected p "null" j
+  nullable := true
+
+def array [DecodeJson α] (j : Json) (path : String) : Except String (Array α) :=
+  match j with
+  | .arr xs => xs.mapIdxM fun i x => decodeJson x s!"{path}[{i}]"
+  | _ => expected path "an array" j
+
+instance [DecodeJson α] : DecodeJson (List α) := ⟨fun j p => (array j p).map Array.toList, false⟩
+instance [DecodeJson α] : DecodeJson (Array α) := ⟨array, false⟩
+
+/-- The object `j`, or an error saying it should be `what`. -/
+def object (j : Json) (path what : String) : Except String Json :=
+  match j with
+  | .obj _ => pure j
+  | _ => expected path what j
+
+/-- The JSON path of field `key` of the object at `path`. -/
+def fieldPath (path key : String) : String :=
+  if !key.isEmpty && key.all (fun c => c.isAlphanum || c == '_') && !(key.front).isDigit
+  then s!"{path}.{key}" else s!"{path}[{EncodeJson.str key}]"
+
+/-- Field `key` of the object `o` (at `path`). A missing field is `null`
+when the type's encoding can be `null` (an `Option` field), else an error. -/
+def field [inst : DecodeJson α] (o : Json) (path key : String) : Except String α :=
+  match o.getObjVal? key with
+  | .ok v => decodeJson v (fieldPath path key)
+  | .error _ =>
+    if inst.nullable then decodeJson .null (fieldPath path key)
+    else fail path s!"missing field {EncodeJson.str key}"
+
+instance [inst : DecodeJson α] : DecodeJson (Option α) where
+  decodeJson j path := match j with
+    | .null => pure none
+    | _ =>
+      if inst.nullable then do
+        let o ← object j path "an object {\"some\": ...}"
+        match o.getObjVal? "some" with
+        | .ok v => some <$> decodeJson v (fieldPath path "some")
+        | .error _ => fail path "missing field \"some\""
+      else some <$> decodeJson j path
+  nullable := true
+
+instance [DecodeJson ε] [DecodeJson α] : DecodeJson (Except ε α) where
+  decodeJson j path := do
+    let o ← object j path "an object {\"ok\": ...} or {\"error\": ...}"
+    match o.getObjVal? "ok", o.getObjVal? "error" with
+    | .ok v, _ => .ok <$> decodeJson v (fieldPath path "ok")
+    | _, .ok e => .error <$> decodeJson e (fieldPath path "error")
+    | _, _ => expected path "an object {\"ok\": ...} or {\"error\": ...}" j
+
+instance {α β : Type} [DecodeJson α] [DecodeJson β] : DecodeJson (α × β) where
+  decodeJson j path := match j with
+    | .arr #[a, b] => do pure (← decodeJson a s!"{path}[0]", ← decodeJson b s!"{path}[1]")
+    | _ => expected path "an array of 2 elements" j
+
+instance {κ ν : Type} [BEq κ] [Hashable κ] [DecodeJson κ] [DecodeJson ν] : DecodeJson (Std.HashMap κ ν) where
+  decodeJson j path := do
+    let kvs : Array (κ × ν) ← array j path
+    let mut m : Std.HashMap κ ν := {}
+    for h : i in [0:kvs.size] do
+      let (k, v) := kvs[i]
+      if m.contains k then fail s!"{path}[{i}]" "duplicate key"
+      m := m.insert k v
+    return m
+
+instance [BEq α] [Hashable α] [DecodeJson α] : DecodeJson (Std.HashSet α) where
+  decodeJson j path := do
+    let xs : Array α ← array j path
+    let mut s : Std.HashSet α := {}
+    for h : i in [0:xs.size] do
+      if s.contains xs[i] then fail s!"{path}[{i}]" "duplicate element"
+      s := s.insert xs[i]
+    return s
+
+/-- `a constructor of T ("a", "b")`, as the generated decoders say it. -/
+def ctorsOf (type : String) (ctors : List String) : String :=
+  s!"a constructor of {type} ({", ".intercalate (ctors.map EncodeJson.str)})"
+
+/-- The constructor name of a union value (its `"tag"`), one of `ctors`. -/
+def tag (o : Json) (path type : String) (ctors : List String) : Except String String :=
+  match o.getObjVal? "tag" with
+  | .ok (.str t) => if ctors.contains t then pure t else expected (fieldPath path "tag") (ctorsOf type ctors) (.str t)
+  | .ok v => expected (fieldPath path "tag") (ctorsOf type ctors) v
+  | .error _ => fail (fieldPath path "tag") s!"expected {ctorsOf type ctors}, got nothing"
+
+/-- The constructor name of an enum value (a string), one of `ctors`. -/
+def enumTag (j : Json) (path type : String) (ctors : List String) : Except String String :=
+  match j with
+  | .str t => if ctors.contains t then pure t else expected path (ctorsOf type ctors) j
+  | _ => expected path (ctorsOf type ctors) j
+
+end DecodeJson
+
+export DecodeJson (decodeJson)
+
+/-- Decode JSON text (`$` is the whole document). -/
+def decodeJsonText [DecodeJson α] (text : String) : Except String α := do
+  let j ← Json.parse text |>.mapError (s!"$: not JSON: {·}")
+  decodeJson j "$"
+
+/-! ## `deriving Leanto.DecodeJson` -/
+
+namespace DecodeJson.Deriving
+
+open Lean Elab Command Term Meta Deriving
+
+def mkBody (indVal : InductiveVal) : TermElabM Term := do
+  let isStruct := isStructure (← getEnv) indVal.name
+  let typeStr := indVal.name.eraseMacroScopes.getString!
+  let mut ctors : Array (Name × Array (Ident × Name)) := #[]
+  for ctorName in indVal.ctors do
+    let ctorInfo ← getConstInfoCtor ctorName
+    let fs ← forallTelescopeReducing ctorInfo.type fun xs _ => do
+      let mut fs := #[]
+      for i in *...ctorInfo.numFields do
+        let x := xs[indVal.numParams + i]!
+        let d ← x.fvarId!.getDecl
+        if (← isProof x) || (← isType x) then
+          throwError "deriving Leanto.DecodeJson: {ctorName} has the field {d.userName}, a proof or a type, which JSON does not carry"
+        fs := fs.push (mkIdent (← mkFreshUserName `a), d.userName)
+      return fs
+    ctors := ctors.push (ctorName, fs)
+  let isEnum := !isStruct && indVal.numParams == 0 && ctors.all (·.2.isEmpty)
+  let ctorNames := ctors.toList.map (·.1.eraseMacroScopes.getString!)
+  let underscores : Array Term ← (List.replicate indVal.numParams 0).toArray.mapM fun _ => `(_)
+  -- `do let a ← field o path "k"; …; pure (@C _ a …)`
+  let build (ctorName : Name) (fs : Array (Ident × Name)) : TermElabM Term := do
+    let args := underscores ++ fs.map (fun (a, _) => (⟨a.raw⟩ : Term))
+    let val ← `(@$(mkIdent ctorName):ident $args:term*)
+    let mut body ← `(pure $val)
+    for (a, n) in fs.reverse do
+      body ← `(Bind.bind (Leanto.DecodeJson.field o path $(quote (EncodeJson.Deriving.key n))) fun $a => $body)
+    return body
+  if isEnum then
+    let mut alts := #[]
+    for (c, _) in ctors do
+      alts := alts.push (← `(Lean.Parser.Term.matchAltExpr| | $(quote c.eraseMacroScopes.getString!) => pure $(mkIdent c):ident))
+    `(Bind.bind (Leanto.DecodeJson.enumTag j path $(quote typeStr) $(quote ctorNames)) fun t =>
+        match t with
+        $alts:matchAlt*
+        | _ => Leanto.DecodeJson.fail path "unreachable")
+  else if isStruct then
+    let (c, fs) := ctors[0]!
+    let body ← build c fs
+    `(Bind.bind (Leanto.DecodeJson.object j path $(quote s!"a {typeStr} (an object)")) fun o => $body)
+  else
+    let mut alts := #[]
+    for (c, fs) in ctors do
+      alts := alts.push (← `(Lean.Parser.Term.matchAltExpr| | $(quote c.eraseMacroScopes.getString!) => $(← build c fs)))
+    `(Bind.bind (Leanto.DecodeJson.object j path $(quote s!"a {typeStr} (an object with a \"tag\")")) fun o =>
+        Bind.bind (Leanto.DecodeJson.tag o path $(quote typeStr) $(quote ctorNames)) fun t =>
+        match t with
+        $alts:matchAlt*
+        | _ => Leanto.DecodeJson.fail path "unreachable")
+
+open TSyntax.Compat in
+def mkAuxFunctions (declName : Name) : TermElabM (Array Command) := do
+  let ctx ← mkContext ``DecodeJson "decodeJson" declName
+  let recursive := ctx.usePartial || ctx.typeInfos.size > 1 || ctx.typeInfos.any (fun iv => iv.isRec || iv.isNested)
+  let mut fns := #[]
+  let mut insts := #[]
+  for i in *...ctx.typeInfos.size do
+    let indVal := ctx.typeInfos[i]!
+    let auxFun := mkIdent ctx.auxFunNames[i]!
+    let argNames ← mkInductArgNames indVal
+    let binders := (← mkImplicitBinders argNames) ++ (← mkInstImplicitBinders ``DecodeJson indVal argNames)
+    let indType ← mkInductiveApp indVal argNames
+    let mut body ← mkBody indVal
+    -- the block's own decoders as local instances (a nested type's
+    -- `List T` needs `DecodeJson T` while `T`'s is being defined)
+    for (iv, f) in ctx.typeInfos.zip ctx.auxFunNames do
+      if recursive && iv.numParams == 0 then
+        body ← `(letI _localinst : Leanto.DecodeJson $(mkIdent iv.name) := { decodeJson := $(mkIdent f) }; $body)
+    fns := fns.push (← if recursive then
+        `(partial def $auxFun:ident $binders:bracketedBinder* (j : Lean.Json) (path : String) : Except String $indType := $body:term)
+      else `(def $auxFun:ident $binders:bracketedBinder* (j : Lean.Json) (path : String) : Except String $indType := $body:term))
+    let instName := if i == 0 then ctx.instName else
+      Name.mkSimple s!"instDecodeJson{indVal.name.eraseMacroScopes.getString!}"
+    insts := insts.push (← `(instance $(mkIdent instName):ident $binders:implicitBinder* :
+      Leanto.DecodeJson $indType := { decodeJson := $auxFun }))
+  let group ← if fns.size == 1 then pure fns[0]! else `(mutual $fns:command* end)
+  return #[group] ++ insts
+
+def handler (declNames : Array Name) : CommandElabM Bool := do
+  if declNames.size > 0 && (← declNames.allM isInductive) then
+    let mut done : NameSet := {}
+    for n in declNames do
+      if done.contains n then continue
+      let all ← liftTermElabM do
+        let some (.inductInfo iv) := (← getEnv).find? n | return [n]
+        return iv.all
+      done := all.foldl (·.insert ·) done
+      for cmd in ← liftTermElabM (mkAuxFunctions n) do elabCommand cmd
+    return true
+  return false
+
+initialize registerDerivingHandler ``DecodeJson handler
+
+end DecodeJson.Deriving
+
+end Leanto
