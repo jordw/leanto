@@ -366,7 +366,7 @@ public final class RaftKit {
     return new Persistent(BigInteger.ZERO, Optional.empty(), List.of());
   }
 
-  /** Lean: `_private.Init.Data.Range.Basic.0.Std.Legacy.Range.forIn'.loop._at_.Examples.RaftKit.Audit.onQuiesced.spec_0` (Examples/RaftKit.lean:352) */
+  /** Lean: `_private.Init.Data.Range.Basic.0.Std.Legacy.Range.forIn'.loop._at_.Examples.RaftKit.Audit.onQuiesced.spec_0` (Examples/RaftKit.lean:363) */
   private static Audit Audit_onQuiesced_LegacyRangeForInLoop(Lean.Std_Legacy_Range range, Audit b, BigInteger i) {
     while (true) {
       if (i.compareTo(range.stop()) < 0) {
@@ -866,65 +866,85 @@ public final class RaftKit {
   /** Lean: `Examples.RaftKit.Audit.onRestarted` (Examples/RaftKit.lean:336) */
   private static Audit Audit_onRestarted(Audit a, BigInteger i, Persistent st) {
     Function<Audit, Audit> jp = (Audit y) -> {
-      List<Persistent> x8 = y.current();
-      List<Persistent> x9 = Rt.panicUnless(i.compareTo(BigInteger.valueOf(x8.size())) < 0, "Error: index out of bounds", Rt.set(x8, i, st));
-      List<Persistent> x10 = y.previous();
+      List<Persistent> x10 = y.current();
       List<Persistent> x11 = Rt.panicUnless(i.compareTo(BigInteger.valueOf(x10.size())) < 0, "Error: index out of bounds", Rt.set(x10, i, st));
-      List<List<Raft.Packet>> x13 = y.unsent();
-      List<List<Raft.Packet>> x15 = Rt.panicUnless(i.compareTo(BigInteger.valueOf(x13.size())) < 0, "Error: index out of bounds", Rt.set(x13, i, List.of()));
-      List<Boolean> x16 = y.leading();
-      return new Audit(y.size(), y.declared(), y.events(), y.sentCount(), y.packets(), y.deliveries(), y.linkTop(), x9, x11, y.stored(), x15, Rt.panicUnless(i.compareTo(BigInteger.valueOf(x16.size())) < 0, "Error: index out of bounds", Rt.set(x16, i, false)), y.counts(), y.violation(), y.elections(), y.committed(), y.broken());
+      List<Persistent> x12 = y.previous();
+      List<Persistent> x13 = Rt.panicUnless(i.compareTo(BigInteger.valueOf(x12.size())) < 0, "Error: index out of bounds", Rt.set(x12, i, st));
+      List<List<Raft.Packet>> x15 = y.unsent();
+      List<List<Raft.Packet>> x17 = Rt.panicUnless(i.compareTo(BigInteger.valueOf(x15.size())) < 0, "Error: index out of bounds", Rt.set(x15, i, List.of()));
+      List<Boolean> x18 = y.leading();
+      return new Audit(y.size(), y.declared(), y.events(), y.sentCount(), y.packets(), y.deliveries(), y.linkTop(), x11, x13, y.stored(), x17, Rt.panicUnless(i.compareTo(BigInteger.valueOf(x18.size())) < 0, "Error: index out of bounds", Rt.set(x18, i, false)), y.counts(), y.violation(), y.elections(), y.committed(), y.broken());
     };
-    String x28 = "n" + i.toString();
-    Audit a2 = Audit_commit(a, Fault.crash, x28 + " crashed");
-    Persistent x32 = instInhabitedPersistent_default();
-    Persistent cur = Rt.arrayGetD(a2.current(), i, x32);
-    Persistent prev = Rt.arrayGetD(a2.previous(), i, x32);
-    Audit y2;
-    if (instBEqPersistent_beq(st, cur)) {
-      return jp.apply(a2);
-    } else if (instBEqPersistent_beq(st, prev)) {
-      return jp.apply(Audit_commit(a2, Fault.sendBeforeSync, x28 + " restarted as it was before its last step"));
+    String x30 = "n" + i.toString();
+    Audit a3 = Audit_commit(a, Fault.crash, x30 + " crashed");
+    Persistent x37 = instInhabitedPersistent_default();
+    Persistent cur = Rt.arrayGetD(a3.current(), i, x37);
+    Persistent prev = Rt.arrayGetD(a3.previous(), i, x37);
+    BigInteger x41 = st.currentTerm();
+    BigInteger x42 = cur.currentTerm();
+    List<Pair<Fault, String>> y2;
+    if (x41.equals(x42)) {
+      y2 = List.of();
     } else {
-      Audit y3;
-      BigInteger x45 = st.currentTerm();
-      BigInteger x46 = cur.currentTerm();
-      if (x45.equals(x46)) {
-        y3 = a2;
-      } else {
-        y3 = Audit_commit(a2, Fault.loseTerm, x28 + " restarted with term " + x45.toString() + ", had " + x46.toString());
-      }
-      Optional<BigInteger> x59 = st.votedFor();
-      Optional<BigInteger> x60 = cur.votedFor();
-      if (Lean.instBEqOption_beq(Lean.instBEqOfDecidableEq((BigInteger a3, BigInteger b) -> a3.equals(b)), x59, x60)) {
-        y2 = y3;
-      } else {
-        y2 = Audit_commit(y3, Fault.loseVote, x28 + " restarted having voted for " + showVote(x59) + ", had voted for " + showVote(x60));
-      }
+      y2 = Rt.cons(new Pair<>(Fault.loseTerm, x30 + " restarted with term " + x41.toString() + ", had " + x42.toString()), List.of());
     }
-    List<Raft.Entry> x73 = st.log();
-    List<Raft.Entry> x74 = cur.log();
-    boolean y4;
-    BigInteger x78 = BigInteger.valueOf(x73.size());
-    boolean x80 = x78.equals(BigInteger.valueOf(x74.size()));
-    if (x80) {
-      y4 = Lean.Array_isEqvAux(x73, x74, (Raft.Entry x75, Raft.Entry x76) -> Raft.instBEqEntry_beq(x75, x76), x78);
+    List<Pair<Fault, String>> y3;
+    Optional<BigInteger> x59 = st.votedFor();
+    Optional<BigInteger> x60 = cur.votedFor();
+    if (Lean.instBEqOption_beq(Lean.instBEqOfDecidableEq((BigInteger a4, BigInteger b) -> a4.equals(b)), x59, x60)) {
+      y3 = List.of();
     } else {
-      y4 = x80;
+      y3 = Rt.cons(new Pair<>(Fault.loseVote, x30 + " restarted having voted for " + showVote(x59) + ", had voted for " + showVote(x60)), List.of());
     }
-    if (y4) {
-      return jp.apply(y2);
+    List<Pair<Fault, String>> y4;
+    List<Raft.Entry> x77 = st.log();
+    List<Raft.Entry> x78 = cur.log();
+    boolean y5;
+    BigInteger x82 = BigInteger.valueOf(x77.size());
+    boolean x84 = x82.equals(BigInteger.valueOf(x78.size()));
+    if (x84) {
+      y5 = Lean.Array_isEqvAux(x77, x78, (Raft.Entry x79, Raft.Entry x80) -> Raft.instBEqEntry_beq(x79, x80), x82);
     } else {
-      return jp.apply(Audit_commit(y2, Fault.loseLog, x28 + " restarted with " + BigInteger.valueOf(x73.size()).toString() + " log entries, had " + BigInteger.valueOf(x74.size()).toString()));
+      y5 = x84;
+    }
+    if (y5) {
+      y4 = List.of();
+    } else {
+      y4 = Rt.cons(new Pair<>(Fault.loseLog, x30 + " restarted with " + BigInteger.valueOf(x77.size()).toString() + " log entries, had " + BigInteger.valueOf(x78.size()).toString()), List.of());
+    }
+    List<Pair<Fault, String>> lost = Rt.append(Rt.append(y2, y3), y4);
+    boolean y6;
+    boolean x103 = lost.isEmpty();
+    boolean y7;
+    if (x103) {
+      return jp.apply(a3);
+    } else if (!Rt.all(lost, (Pair<Fault, String> p) -> Faults_allows(a3.declared(), p.fst()))) {
+      y7 = instBEqPersistent_beq(st, prev);
+    } else {
+      y7 = x103;
+    }
+    if (y7) {
+      y6 = a3.declared().sendBeforeSync();
+    } else {
+      y6 = x103;
+    }
+    if (y6) {
+      return jp.apply(Audit_commit(a3, Fault.sendBeforeSync, x30 + " restarted as it was before its last step"));
+    } else {
+      return jp.apply(Rt.foldl(lost, a3, (Audit a2, Pair<Fault, String> x) -> {
+        Fault fst = x.fst();
+        String snd = x.snd();
+        return Audit_commit(a2, fst, snd);
+      }));
     }
   }
 
-  /** Lean: `Examples.RaftKit.Audit.onQuiesced` (Examples/RaftKit.lean:352) */
+  /** Lean: `Examples.RaftKit.Audit.onQuiesced` (Examples/RaftKit.lean:363) */
   private static Audit Audit_onQuiesced(Audit a) {
     return Audit_onQuiesced_LegacyRangeForInLoop(new Lean.Std_Legacy_Range(BigInteger.ZERO, a.sentCount(), BigInteger.ONE), a, BigInteger.ZERO);
   }
 
-  /** Lean: `Examples.RaftKit.Audit.step` (Examples/RaftKit.lean:359) */
+  /** Lean: `Examples.RaftKit.Audit.step` (Examples/RaftKit.lean:370) */
   public static Audit Audit_step(Audit a, HostEvent e) {
     Audit y;
     switch (e) {
@@ -951,17 +971,17 @@ public final class RaftKit {
     return new Audit(y.size(), y.declared(), y.events().add(BigInteger.ONE), y.sentCount(), y.packets(), y.deliveries(), y.linkTop(), y.current(), y.previous(), y.stored(), y.unsent(), y.leading(), y.counts(), y.violation(), y.elections(), y.committed(), y.broken());
   }
 
-  /** Lean: `Examples.RaftKit.audit` (Examples/RaftKit.lean:370) */
+  /** Lean: `Examples.RaftKit.audit` (Examples/RaftKit.lean:381) */
   public static Audit audit(Faults declared, BigInteger size, List<HostEvent> trace) {
     return Rt.foldl(trace, Audit_init(declared, size), (Audit a, HostEvent e) -> Audit_step(a, e));
   }
 
-  /** Lean: `Examples.RaftKit.Audit.observed` (Examples/RaftKit.lean:374) */
+  /** Lean: `Examples.RaftKit.Audit.observed` (Examples/RaftKit.lean:385) */
   public static List<Pair<String, BigInteger>> Audit_observed(Audit a) {
     return Rt.filter(Rt.map(Fault_all(), (Fault k) -> new Pair<>(Fault_name(k), Rt.arrayGetD(a.counts(), Fault_index(k), BigInteger.ZERO))), (Pair<String, BigInteger> x) -> BigInteger.ZERO.compareTo(x.snd()) < 0);
   }
 
-  /** Lean: `Examples.RaftKit.Audit.conforms` (Examples/RaftKit.lean:379) */
+  /** Lean: `Examples.RaftKit.Audit.conforms` (Examples/RaftKit.lean:390) */
   public static boolean Audit_conforms(Audit a) {
     return a.violation().isEmpty();
   }

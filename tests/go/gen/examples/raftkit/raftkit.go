@@ -390,7 +390,7 @@ func instInhabitedPersistentDefault() Persistent {
 	return Persistent{CurrentTerm: rt.NatOf(0), VotedFor: rt.None[rt.Nat](), Log: nil}
 }
 
-// auditOnQuiescedLegacyRangeForInLoop is Lean's `_private.Init.Data.Range.Basic.0.Std.Legacy.Range.forIn'.loop._at_.Examples.RaftKit.Audit.onQuiesced.spec_0` (Examples/RaftKit.lean:352).
+// auditOnQuiescedLegacyRangeForInLoop is Lean's `_private.Init.Data.Range.Basic.0.Std.Legacy.Range.forIn'.loop._at_.Examples.RaftKit.Audit.onQuiesced.spec_0` (Examples/RaftKit.lean:363).
 func auditOnQuiescedLegacyRangeForInLoop(range_ lean.StdLegacyRange, b Audit, i rt.Nat) Audit {
 	for {
 		if i.Lt(range_.Stop) {
@@ -1024,73 +1024,96 @@ func showVote(x rt.Option[rt.Nat]) string {
 // auditOnRestarted is Lean's `Examples.RaftKit.Audit.onRestarted` (Examples/RaftKit.lean:336).
 func auditOnRestarted(a Audit, i rt.Nat, st Persistent) Audit {
 	jp := func(y Audit) Audit {
-		x8 := y.Current
-		x9 := rt.PanicUnless(i.Lt(rt.Len(x8)), "Error: index out of bounds", rt.Set(x8, i, st))
-		x10 := y.Previous
+		x10 := y.Current
 		x11 := rt.PanicUnless(i.Lt(rt.Len(x10)), "Error: index out of bounds", rt.Set(x10, i, st))
-		x13 := y.Unsent
-		x15 := rt.PanicUnless(i.Lt(rt.Len(x13)), "Error: index out of bounds", rt.Set(x13, i, []raft.Packet{}))
-		x16 := y.Leading
+		x12 := y.Previous
+		x13 := rt.PanicUnless(i.Lt(rt.Len(x12)), "Error: index out of bounds", rt.Set(x12, i, st))
+		x15 := y.Unsent
+		x17 := rt.PanicUnless(i.Lt(rt.Len(x15)), "Error: index out of bounds", rt.Set(x15, i, []raft.Packet{}))
+		x18 := y.Leading
 		audit := y
-		audit.Current = x9
-		audit.Previous = x11
-		audit.Unsent = x15
-		audit.Leading = rt.PanicUnless(i.Lt(rt.Len(x16)), "Error: index out of bounds", rt.Set(x16, i, false))
+		audit.Current = x11
+		audit.Previous = x13
+		audit.Unsent = x17
+		audit.Leading = rt.PanicUnless(i.Lt(rt.Len(x18)), "Error: index out of bounds", rt.Set(x18, i, false))
 		return audit
 	}
-	x28 := "n" + i.String()
-	a2 := auditCommit(a, FaultCrash, x28+" crashed")
-	x32 := instInhabitedPersistentDefault()
-	cur := rt.GetD(a2.Current, i, x32)
-	prev := rt.GetD(a2.Previous, i, x32)
-	var y2 Audit
-	if instBEqPersistentBeq(st, cur) {
-		return jp(a2)
-	}
-	if instBEqPersistentBeq(st, prev) {
-		return jp(auditCommit(a2, FaultSendBeforeSync, x28+" restarted as it was before its last step"))
-	}
-	var y3 Audit
-	x45 := st.CurrentTerm
-	x46 := cur.CurrentTerm
-	if x45 == x46 {
-		y3 = a2
+	x30 := "n" + i.String()
+	a3 := auditCommit(a, FaultCrash, x30+" crashed")
+	x37 := instInhabitedPersistentDefault()
+	cur := rt.GetD(a3.Current, i, x37)
+	prev := rt.GetD(a3.Previous, i, x37)
+	x41 := st.CurrentTerm
+	x42 := cur.CurrentTerm
+	var y2 []rt.Pair[Fault, string]
+	if x41 == x42 {
+		y2 = nil
 	} else {
-		y3 = auditCommit(a2, FaultLoseTerm, x28+" restarted with term "+x45.String()+", had "+x46.String())
+		y2 = []rt.Pair[Fault, string]{rt.PairOf(FaultLoseTerm, x30+" restarted with term "+x41.String()+", had "+x42.String())}
 	}
+	var y3 []rt.Pair[Fault, string]
 	x59 := st.VotedFor
 	x60 := cur.VotedFor
-	if lean.InstBEqOptionBeq(lean.InstBEqOfDecidableEq(func(a3 rt.Nat, b rt.Nat) bool {
-		return a3 == b
+	if lean.InstBEqOptionBeq(lean.InstBEqOfDecidableEq(func(a4 rt.Nat, b rt.Nat) bool {
+		return a4 == b
 	}), x59, x60) {
-		y2 = y3
+		y3 = nil
 	} else {
-		y2 = auditCommit(y3, FaultLoseVote, x28+" restarted having voted for "+showVote(x59)+", had voted for "+showVote(x60))
+		y3 = []rt.Pair[Fault, string]{rt.PairOf(FaultLoseVote, x30+" restarted having voted for "+showVote(x59)+", had voted for "+showVote(x60))}
 	}
-	x73 := st.Log
-	x74 := cur.Log
-	var y4 bool
-	x78 := rt.Len(x73)
-	x80 := x78 == rt.Len(x74)
-	if x80 {
-		y4 = lean.ArrayIsEqvAux(x73, x74, func(x75 raft.Entry, x76 raft.Entry) bool {
-			return raft.InstBEqEntryBeq(x75, x76)
-		}, x78)
+	var y4 []rt.Pair[Fault, string]
+	x77 := st.Log
+	x78 := cur.Log
+	var y5 bool
+	x82 := rt.Len(x77)
+	x84 := x82 == rt.Len(x78)
+	if x84 {
+		y5 = lean.ArrayIsEqvAux(x77, x78, func(x79 raft.Entry, x80 raft.Entry) bool {
+			return raft.InstBEqEntryBeq(x79, x80)
+		}, x82)
 	} else {
-		y4 = x80
+		y5 = x84
 	}
-	if y4 {
-		return jp(y2)
+	if y5 {
+		y4 = nil
+	} else {
+		y4 = []rt.Pair[Fault, string]{rt.PairOf(FaultLoseLog, x30+" restarted with "+rt.Len(x77).String()+" log entries, had "+rt.Len(x78).String())}
 	}
-	return jp(auditCommit(y2, FaultLoseLog, x28+" restarted with "+rt.Len(x73).String()+" log entries, had "+rt.Len(x74).String()))
+	lost := slices.Concat(slices.Concat(y2, y3), y4)
+	var y6 bool
+	x103 := len(lost) == 0
+	var y7 bool
+	if x103 {
+		return jp(a3)
+	}
+	if !rt.All(lost, func(p rt.Pair[Fault, string]) bool {
+		return FaultsAllows(a3.Declared, p.Fst)
+	}) {
+		y7 = instBEqPersistentBeq(st, prev)
+	} else {
+		y7 = x103
+	}
+	if y7 {
+		y6 = a3.Declared.SendBeforeSync
+	} else {
+		y6 = x103
+	}
+	if y6 {
+		return jp(auditCommit(a3, FaultSendBeforeSync, x30+" restarted as it was before its last step"))
+	}
+	return jp(rt.Foldl(lost, a3, func(a2 Audit, x rt.Pair[Fault, string]) Audit {
+		fst := x.Fst
+		snd := x.Snd
+		return auditCommit(a2, fst, snd)
+	}))
 }
 
-// auditOnQuiesced is Lean's `Examples.RaftKit.Audit.onQuiesced` (Examples/RaftKit.lean:352).
+// auditOnQuiesced is Lean's `Examples.RaftKit.Audit.onQuiesced` (Examples/RaftKit.lean:363).
 func auditOnQuiesced(a Audit) Audit {
 	return auditOnQuiescedLegacyRangeForInLoop(lean.StdLegacyRange{Start: rt.NatOf(0), Stop: a.SentCount, Step: rt.NatOf(1)}, a, rt.NatOf(0))
 }
 
-// AuditStep is Lean's `Examples.RaftKit.Audit.step` (Examples/RaftKit.lean:359).
+// AuditStep is Lean's `Examples.RaftKit.Audit.step` (Examples/RaftKit.lean:370).
 func AuditStep(a Audit, e HostEvent) Audit {
 	var y Audit
 	switch e := e.(type) {
@@ -1132,14 +1155,14 @@ func AuditStep(a Audit, e HostEvent) Audit {
 	return audit2
 }
 
-// Audit2 is Lean's `Examples.RaftKit.audit` (Examples/RaftKit.lean:370).
+// Audit2 is Lean's `Examples.RaftKit.audit` (Examples/RaftKit.lean:381).
 func Audit2(declared Faults, size rt.Nat, trace []HostEvent) Audit {
 	return rt.Foldl(trace, AuditInit(declared, size), func(a Audit, e HostEvent) Audit {
 		return AuditStep(a, e)
 	})
 }
 
-// AuditObserved is Lean's `Examples.RaftKit.Audit.observed` (Examples/RaftKit.lean:374).
+// AuditObserved is Lean's `Examples.RaftKit.Audit.observed` (Examples/RaftKit.lean:385).
 func AuditObserved(a Audit) []rt.Pair[string, rt.Nat] {
 	return rt.Filter(rt.Map(FaultAll(), func(k Fault) rt.Pair[string, rt.Nat] {
 		return rt.PairOf(FaultName(k), rt.GetD(a.Counts, faultIndex(k), rt.NatOf(0)))
@@ -1148,7 +1171,7 @@ func AuditObserved(a Audit) []rt.Pair[string, rt.Nat] {
 	})
 }
 
-// AuditConforms is Lean's `Examples.RaftKit.Audit.conforms` (Examples/RaftKit.lean:379).
+// AuditConforms is Lean's `Examples.RaftKit.Audit.conforms` (Examples/RaftKit.lean:390).
 func AuditConforms(a Audit) bool {
 	return a.Violation.IsNone()
 }

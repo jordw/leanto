@@ -34,7 +34,7 @@ module Examples
       Persistent.new(current_term: 0, voted_for: nil, log: [])
     end
 
-    # Lean: `_private.Init.Data.Range.Basic.0.Std.Legacy.Range.forIn'.loop._at_.Examples.RaftKit.Audit.onQuiesced.spec_0` (Examples/RaftKit.lean:352)
+    # Lean: `_private.Init.Data.Range.Basic.0.Std.Legacy.Range.forIn'.loop._at_.Examples.RaftKit.Audit.onQuiesced.spec_0` (Examples/RaftKit.lean:363)
     def audit_on_quiesced_legacy_range_for_in_loop(range, b, i)
       while true
         if i < range.stop
@@ -586,62 +586,79 @@ module Examples
     # Lean: `Examples.RaftKit.Audit.onRestarted` (Examples/RaftKit.lean:336)
     def audit_on_restarted(a, i, st)
       jp = ->(y) {
-        x8 = y.current
-        x9 = Leanto::Rt.panic_unless(i < x8.length, "Error: index out of bounds", Leanto::Rt.array_set(x8, i, st))
-        x10 = y.previous
+        x10 = y.current
         x11 = Leanto::Rt.panic_unless(i < x10.length, "Error: index out of bounds", Leanto::Rt.array_set(x10, i, st))
-        x13 = y.unsent
-        x15 = Leanto::Rt.panic_unless(i < x13.length, "Error: index out of bounds", Leanto::Rt.array_set(x13, i, []))
-        x16 = y.leading
-        y.with(current: x9, previous: x11, unsent: x15, leading: Leanto::Rt.panic_unless(i < x16.length, "Error: index out of bounds", Leanto::Rt.array_set(x16, i, false)))
+        x12 = y.previous
+        x13 = Leanto::Rt.panic_unless(i < x12.length, "Error: index out of bounds", Leanto::Rt.array_set(x12, i, st))
+        x15 = y.unsent
+        x17 = Leanto::Rt.panic_unless(i < x15.length, "Error: index out of bounds", Leanto::Rt.array_set(x15, i, []))
+        x18 = y.leading
+        y.with(current: x11, previous: x13, unsent: x17, leading: Leanto::Rt.panic_unless(i < x18.length, "Error: index out of bounds", Leanto::Rt.array_set(x18, i, false)))
       }
-      x28 = "n" + i.to_s
-      a2 = audit_commit(a, :crash, x28 + " crashed")
-      x32 = inst_inhabited_persistent_default()
-      cur = Leanto::Rt.array_get_d(a2.current, i, x32)
-      prev = Leanto::Rt.array_get_d(a2.previous, i, x32)
-      if inst_b_eq_persistent_beq(st, cur)
-        return jp.(a2)
-      elsif inst_b_eq_persistent_beq(st, prev)
-        return jp.(audit_commit(a2, :send_before_sync, x28 + " restarted as it was before its last step"))
+      x30 = "n" + i.to_s
+      a3 = audit_commit(a, :crash, x30 + " crashed")
+      x37 = inst_inhabited_persistent_default()
+      cur = Leanto::Rt.array_get_d(a3.current, i, x37)
+      prev = Leanto::Rt.array_get_d(a3.previous, i, x37)
+      x41 = st.current_term
+      x42 = cur.current_term
+      if x41 == x42
+        y2 = []
       else
-        x45 = st.current_term
-        x46 = cur.current_term
-        if x45 == x46
-          y3 = a2
-        else
-          y3 = audit_commit(a2, :lose_term, x28 + " restarted with term " + x45.to_s + ", had " + x46.to_s)
-        end
-        x59 = st.voted_for
-        x60 = cur.voted_for
-        if Lean.inst_b_eq_option_beq(Lean.inst_b_eq_of_decidable_eq(->(a3, b) { a3 == b }), x59, x60)
-          y2 = y3
-        else
-          y2 = audit_commit(y3, :lose_vote, x28 + " restarted having voted for " + show_vote(x59) + ", had voted for " + show_vote(x60))
-        end
+        y2 = [[:lose_term, x30 + " restarted with term " + x41.to_s + ", had " + x42.to_s], *[]]
       end
-      x73 = st.log
-      x74 = cur.log
-      x78 = x73.length
-      x80 = x78 == x74.length
-      if x80
-        y4 = Lean.array_is_eqv_aux(x73, x74, ->(x75, x76) { Examples::Raft.inst_b_eq_entry_beq(x75, x76) }, x78)
+      x59 = st.voted_for
+      x60 = cur.voted_for
+      if Lean.inst_b_eq_option_beq(Lean.inst_b_eq_of_decidable_eq(->(a4, b) { a4 == b }), x59, x60)
+        y3 = []
       else
-        y4 = x80
+        y3 = [[:lose_vote, x30 + " restarted having voted for " + show_vote(x59) + ", had voted for " + show_vote(x60)], *[]]
       end
-      if y4
-        jp.(y2)
+      x77 = st.log
+      x78 = cur.log
+      x82 = x77.length
+      x84 = x82 == x78.length
+      if x84
+        y5 = Lean.array_is_eqv_aux(x77, x78, ->(x79, x80) { Examples::Raft.inst_b_eq_entry_beq(x79, x80) }, x82)
       else
-        jp.(audit_commit(y2, :lose_log, x28 + " restarted with " + x73.length.to_s + " log entries, had " + x74.length.to_s))
+        y5 = x84
+      end
+      if y5
+        y4 = []
+      else
+        y4 = [[:lose_log, x30 + " restarted with " + x77.length.to_s + " log entries, had " + x78.length.to_s], *[]]
+      end
+      lost = y2 + y3 + y4
+      x103 = lost.empty?
+      if x103
+        return jp.(a3)
+      elsif !lost.all? { |p| faults_allows(a3.declared, p[0]) }
+        y7 = inst_b_eq_persistent_beq(st, prev)
+      else
+        y7 = x103
+      end
+      if y7
+        y6 = a3.declared.send_before_sync
+      else
+        y6 = x103
+      end
+      if y6
+        jp.(audit_commit(a3, :send_before_sync, x30 + " restarted as it was before its last step"))
+      else
+        jp.(lost.reduce(a3, &->(a2, x) {
+          fst = x[0]
+          snd = x[1]
+          audit_commit(a2, fst, snd)
+        }))
       end
     end
 
-    # Lean: `Examples.RaftKit.Audit.onQuiesced` (Examples/RaftKit.lean:352)
+    # Lean: `Examples.RaftKit.Audit.onQuiesced` (Examples/RaftKit.lean:363)
     def audit_on_quiesced(a)
       audit_on_quiesced_legacy_range_for_in_loop(Lean::Std_Legacy_Range.new(start: 0, stop: a.sent_count, step: 1), a, 0)
     end
 
-    # Lean: `Examples.RaftKit.Audit.step` (Examples/RaftKit.lean:359)
+    # Lean: `Examples.RaftKit.Audit.step` (Examples/RaftKit.lean:370)
     def audit_step(a, e)
       case e
       when HostEvent::Stepped
@@ -676,17 +693,17 @@ module Examples
       y.with(events: y.events + 1)
     end
 
-    # Lean: `Examples.RaftKit.audit` (Examples/RaftKit.lean:370)
+    # Lean: `Examples.RaftKit.audit` (Examples/RaftKit.lean:381)
     def audit(declared, size, trace)
       trace.reduce(audit_init(declared, size)) { |a, e| audit_step(a, e) }
     end
 
-    # Lean: `Examples.RaftKit.Audit.observed` (Examples/RaftKit.lean:374)
+    # Lean: `Examples.RaftKit.Audit.observed` (Examples/RaftKit.lean:385)
     def audit_observed(a)
       fault_all().map { |k| [fault_name(k), Leanto::Rt.array_get_d(a.counts, fault_index(k), 0)] }.select { |x| 0 < x[1] }
     end
 
-    # Lean: `Examples.RaftKit.Audit.conforms` (Examples/RaftKit.lean:379)
+    # Lean: `Examples.RaftKit.Audit.conforms` (Examples/RaftKit.lean:390)
     def audit_conforms(a)
       a.violation.nil?
     end

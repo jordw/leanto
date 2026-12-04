@@ -12945,7 +12945,7 @@
         "currentTerm": {"lit": {"value": "0", "k": "nat"}, "k": "lit"}}},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 352, "file": "Examples/RaftKit.lean", "col": 1},
+    "source": {"line": 363, "file": "Examples/RaftKit.lean", "col": 1},
     "ret": {"name": "Examples.RaftKit.Audit", "k": "named", "args": []},
     "params":
     [{"ty": {"name": "Std.Legacy.Range", "k": "named", "args": []},
@@ -16495,39 +16495,6 @@
          {"of":
           {"name": "Examples.RaftKit.Persistent", "k": "named", "args": []},
           "k": "array"},
-         "name": "x8",
-         "k": "let"},
-        {"value":
-         {"op": "panic_unless",
-          "k": "prim",
-          "args":
-          [{"op": "nat_lt",
-            "k": "prim",
-            "args":
-            [{"name": "i", "k": "var"},
-             {"op": "array_size",
-              "k": "prim",
-              "args": [{"name": "x8", "k": "var"}]}]},
-           {"lit": {"value": "Error: index out of bounds", "k": "str"},
-            "k": "lit"},
-           {"op": "array_set",
-            "k": "prim",
-            "args":
-            [{"name": "x8", "k": "var"},
-             {"name": "i", "k": "var"},
-             {"name": "st", "k": "var"}]}]},
-         "ty":
-         {"of":
-          {"name": "Examples.RaftKit.Persistent", "k": "named", "args": []},
-          "k": "array"},
-         "name": "x9",
-         "k": "let"},
-        {"value":
-         {"of": {"name": "y", "k": "var"}, "k": "field", "field": "previous"},
-         "ty":
-         {"of":
-          {"name": "Examples.RaftKit.Persistent", "k": "named", "args": []},
-          "k": "array"},
          "name": "x10",
          "k": "let"},
         {"value":
@@ -16556,13 +16523,12 @@
          "name": "x11",
          "k": "let"},
         {"value":
-         {"of": {"name": "y", "k": "var"}, "k": "field", "field": "unsent"},
+         {"of": {"name": "y", "k": "var"}, "k": "field", "field": "previous"},
          "ty":
          {"of":
-          {"of": {"name": "Examples.Raft.Packet", "k": "named", "args": []},
-           "k": "list"},
+          {"name": "Examples.RaftKit.Persistent", "k": "named", "args": []},
           "k": "array"},
-         "name": "x13",
+         "name": "x12",
          "k": "let"},
         {"value":
          {"op": "panic_unless",
@@ -16574,15 +16540,23 @@
             [{"name": "i", "k": "var"},
              {"op": "array_size",
               "k": "prim",
-              "args": [{"name": "x13", "k": "var"}]}]},
+              "args": [{"name": "x12", "k": "var"}]}]},
            {"lit": {"value": "Error: index out of bounds", "k": "str"},
             "k": "lit"},
            {"op": "array_set",
             "k": "prim",
             "args":
-            [{"name": "x13", "k": "var"},
+            [{"name": "x12", "k": "var"},
              {"name": "i", "k": "var"},
-             {"op": "list_nil", "k": "prim", "args": []}]}]},
+             {"name": "st", "k": "var"}]}]},
+         "ty":
+         {"of":
+          {"name": "Examples.RaftKit.Persistent", "k": "named", "args": []},
+          "k": "array"},
+         "name": "x13",
+         "k": "let"},
+        {"value":
+         {"of": {"name": "y", "k": "var"}, "k": "field", "field": "unsent"},
          "ty":
          {"of":
           {"of": {"name": "Examples.Raft.Packet", "k": "named", "args": []},
@@ -16591,9 +16565,35 @@
          "name": "x15",
          "k": "let"},
         {"value":
+         {"op": "panic_unless",
+          "k": "prim",
+          "args":
+          [{"op": "nat_lt",
+            "k": "prim",
+            "args":
+            [{"name": "i", "k": "var"},
+             {"op": "array_size",
+              "k": "prim",
+              "args": [{"name": "x15", "k": "var"}]}]},
+           {"lit": {"value": "Error: index out of bounds", "k": "str"},
+            "k": "lit"},
+           {"op": "array_set",
+            "k": "prim",
+            "args":
+            [{"name": "x15", "k": "var"},
+             {"name": "i", "k": "var"},
+             {"op": "list_nil", "k": "prim", "args": []}]}]},
+         "ty":
+         {"of":
+          {"of": {"name": "Examples.Raft.Packet", "k": "named", "args": []},
+           "k": "list"},
+          "k": "array"},
+         "name": "x17",
+         "k": "let"},
+        {"value":
          {"of": {"name": "y", "k": "var"}, "k": "field", "field": "leading"},
          "ty": {"of": "bool", "k": "array"},
-         "name": "x16",
+         "name": "x18",
          "k": "let"},
         {"value":
          {"ty": "Examples.RaftKit.Audit",
@@ -16604,7 +16604,7 @@
            {"of": {"name": "y", "k": "var"},
             "k": "field",
             "field": "violation"},
-           "unsent": {"name": "x15", "k": "var"},
+           "unsent": {"name": "x17", "k": "var"},
            "stored":
            {"of": {"name": "y", "k": "var"}, "k": "field", "field": "stored"},
            "size":
@@ -16613,7 +16613,7 @@
            {"of": {"name": "y", "k": "var"},
             "k": "field",
             "field": "sentCount"},
-           "previous": {"name": "x11", "k": "var"},
+           "previous": {"name": "x13", "k": "var"},
            "packets":
            {"of": {"name": "y", "k": "var"}, "k": "field", "field": "packets"},
            "linkTop":
@@ -16628,13 +16628,13 @@
               [{"name": "i", "k": "var"},
                {"op": "array_size",
                 "k": "prim",
-                "args": [{"name": "x16", "k": "var"}]}]},
+                "args": [{"name": "x18", "k": "var"}]}]},
              {"lit": {"value": "Error: index out of bounds", "k": "str"},
               "k": "lit"},
              {"op": "array_set",
               "k": "prim",
               "args":
-              [{"name": "x16", "k": "var"},
+              [{"name": "x18", "k": "var"},
                {"name": "i", "k": "var"},
                {"lit": {"value": false, "k": "bool"}, "k": "lit"}]}]},
            "events":
@@ -16649,7 +16649,7 @@
             "field": "deliveries"},
            "declared":
            {"of": {"name": "y", "k": "var"}, "k": "field", "field": "declared"},
-           "current": {"name": "x9", "k": "var"},
+           "current": {"name": "x11", "k": "var"},
            "counts":
            {"of": {"name": "y", "k": "var"}, "k": "field", "field": "counts"},
            "committed":
@@ -16672,7 +16672,7 @@
        [{"lit": {"value": "n", "k": "str"}, "k": "lit"},
         {"op": "nat_repr", "k": "prim", "args": [{"name": "i", "k": "var"}]}]},
       "ty": "string",
-      "name": "x28",
+      "name": "x30",
       "k": "let"},
      {"value":
       {"k": "call",
@@ -16686,25 +16686,25 @@
         {"op": "string_append",
          "k": "prim",
          "args":
-         [{"name": "x28", "k": "var"},
+         [{"name": "x30", "k": "var"},
           {"lit": {"value": " crashed", "k": "str"}, "k": "lit"}]}]},
       "ty": {"name": "Examples.RaftKit.Audit", "k": "named", "args": []},
-      "name": "a2",
+      "name": "a3",
       "k": "let"},
      {"value":
       {"k": "call",
        "fn": "Examples.RaftKit.instInhabitedPersistent.default",
        "args": []},
       "ty": {"name": "Examples.RaftKit.Persistent", "k": "named", "args": []},
-      "name": "x32",
+      "name": "x37",
       "k": "let"},
      {"value":
       {"op": "array_get_d",
        "k": "prim",
        "args":
-       [{"of": {"name": "a2", "k": "var"}, "k": "field", "field": "current"},
+       [{"of": {"name": "a3", "k": "var"}, "k": "field", "field": "current"},
         {"name": "i", "k": "var"},
-        {"name": "x32", "k": "var"}]},
+        {"name": "x37", "k": "var"}]},
       "ty": {"name": "Examples.RaftKit.Persistent", "k": "named", "args": []},
       "name": "cur",
       "k": "let"},
@@ -16712,79 +16712,51 @@
       {"op": "array_get_d",
        "k": "prim",
        "args":
-       [{"of": {"name": "a2", "k": "var"}, "k": "field", "field": "previous"},
+       [{"of": {"name": "a3", "k": "var"}, "k": "field", "field": "previous"},
         {"name": "i", "k": "var"},
-        {"name": "x32", "k": "var"}]},
+        {"name": "x37", "k": "var"}]},
       "ty": {"name": "Examples.RaftKit.Persistent", "k": "named", "args": []},
       "name": "prev",
       "k": "let"},
-     {"ty": {"name": "Examples.RaftKit.Audit", "k": "named", "args": []},
+     {"value":
+      {"of": {"name": "st", "k": "var"}, "k": "field", "field": "currentTerm"},
+      "ty": "nat",
+      "name": "x41",
+      "k": "let"},
+     {"value":
+      {"of": {"name": "cur", "k": "var"}, "k": "field", "field": "currentTerm"},
+      "ty": "nat",
+      "name": "x42",
+      "k": "let"},
+     {"ty":
+      {"of":
+       {"snd": "string",
+        "k": "prod",
+        "fst": {"name": "Examples.RaftKit.Fault", "k": "named", "args": []}},
+       "k": "list"},
       "name": "y2",
       "k": "declare"},
      {"then":
-      [{"value":
-        {"k": "apply",
-         "fn": {"name": "jp", "k": "var"},
-         "args": [{"name": "a2", "k": "var"}]},
-        "k": "return"}],
+      [{"targets": {"y2": {"op": "list_nil", "k": "prim", "args": []}},
+        "k": "assign"}],
       "k": "if",
       "else":
-      [{"then":
-        [{"value":
-          {"k": "apply",
-           "fn": {"name": "jp", "k": "var"},
-           "args":
-           [{"k": "call",
-             "fn": "Examples.RaftKit.Audit.commit",
-             "args":
-             [{"name": "a2", "k": "var"},
-              {"ty": "Examples.RaftKit.Fault",
-               "k": "construct",
-               "ctor": "sendBeforeSync",
-               "args": {}},
-              {"op": "string_append",
-               "k": "prim",
-               "args":
-               [{"name": "x28", "k": "var"},
-                {"lit":
-                 {"value": " restarted as it was before its last step",
-                  "k": "str"},
-                 "k": "lit"}]}]}]},
-          "k": "return"}],
-        "k": "if",
-        "else":
-        [{"ty": {"name": "Examples.RaftKit.Audit", "k": "named", "args": []},
-          "name": "y3",
-          "k": "declare"},
-         {"value":
-          {"of": {"name": "st", "k": "var"},
-           "k": "field",
-           "field": "currentTerm"},
-          "ty": "nat",
-          "name": "x45",
-          "k": "let"},
-         {"value":
-          {"of": {"name": "cur", "k": "var"},
-           "k": "field",
-           "field": "currentTerm"},
-          "ty": "nat",
-          "name": "x46",
-          "k": "let"},
-         {"then":
-          [{"targets": {"y3": {"name": "a2", "k": "var"}}, "k": "assign"}],
-          "k": "if",
-          "else":
-          [{"targets":
-            {"y3":
-             {"k": "call",
-              "fn": "Examples.RaftKit.Audit.commit",
+      [{"targets":
+        {"y2":
+         {"op": "list_cons",
+          "k": "prim",
+          "args":
+          [{"op": "prod_mk",
+            "k": "prim",
+            "args":
+            [{"ty": "Examples.RaftKit.Fault",
+              "k": "construct",
+              "ctor": "loseTerm",
+              "args": {}},
+             {"op": "string_append",
+              "k": "prim",
               "args":
-              [{"name": "a2", "k": "var"},
-               {"ty": "Examples.RaftKit.Fault",
-                "k": "construct",
-                "ctor": "loseTerm",
-                "args": {}},
-               {"op": "string_append",
+              [{"op": "string_append",
                 "k": "prim",
                 "args":
                 [{"op": "string_append",
@@ -16793,51 +16765,61 @@
                   [{"op": "string_append",
                     "k": "prim",
                     "args":
-                    [{"op": "string_append",
-                      "k": "prim",
-                      "args":
-                      [{"name": "x28", "k": "var"},
-                       {"lit": {"value": " restarted with term ", "k": "str"},
-                        "k": "lit"}]},
-                     {"op": "nat_repr",
-                      "k": "prim",
-                      "args": [{"name": "x45", "k": "var"}]}]},
-                   {"lit": {"value": ", had ", "k": "str"}, "k": "lit"}]},
-                 {"op": "nat_repr",
-                  "k": "prim",
-                  "args": [{"name": "x46", "k": "var"}]}]}]}},
-            "k": "assign"}],
-          "cond":
-          {"op": "nat_eq",
-           "k": "prim",
-           "args": [{"name": "x45", "k": "var"}, {"name": "x46", "k": "var"}]}},
-         {"value":
-          {"of": {"name": "st", "k": "var"}, "k": "field", "field": "votedFor"},
-          "ty": {"of": "nat", "k": "option"},
-          "name": "x59",
-          "k": "let"},
-         {"value":
-          {"of": {"name": "cur", "k": "var"},
-           "k": "field",
-           "field": "votedFor"},
-          "ty": {"of": "nat", "k": "option"},
-          "name": "x60",
-          "k": "let"},
-         {"then":
-          [{"targets": {"y2": {"name": "y3", "k": "var"}}, "k": "assign"}],
-          "k": "if",
-          "else":
-          [{"targets":
-            {"y2":
-             {"k": "call",
-              "fn": "Examples.RaftKit.Audit.commit",
+                    [{"name": "x30", "k": "var"},
+                     {"lit": {"value": " restarted with term ", "k": "str"},
+                      "k": "lit"}]},
+                   {"op": "nat_repr",
+                    "k": "prim",
+                    "args": [{"name": "x41", "k": "var"}]}]},
+                 {"lit": {"value": ", had ", "k": "str"}, "k": "lit"}]},
+               {"op": "nat_repr",
+                "k": "prim",
+                "args": [{"name": "x42", "k": "var"}]}]}]},
+           {"op": "list_nil", "k": "prim", "args": []}]}},
+        "k": "assign"}],
+      "cond":
+      {"op": "nat_eq",
+       "k": "prim",
+       "args": [{"name": "x41", "k": "var"}, {"name": "x42", "k": "var"}]}},
+     {"ty":
+      {"of":
+       {"snd": "string",
+        "k": "prod",
+        "fst": {"name": "Examples.RaftKit.Fault", "k": "named", "args": []}},
+       "k": "list"},
+      "name": "y3",
+      "k": "declare"},
+     {"value":
+      {"of": {"name": "st", "k": "var"}, "k": "field", "field": "votedFor"},
+      "ty": {"of": "nat", "k": "option"},
+      "name": "x59",
+      "k": "let"},
+     {"value":
+      {"of": {"name": "cur", "k": "var"}, "k": "field", "field": "votedFor"},
+      "ty": {"of": "nat", "k": "option"},
+      "name": "x60",
+      "k": "let"},
+     {"then":
+      [{"targets": {"y3": {"op": "list_nil", "k": "prim", "args": []}},
+        "k": "assign"}],
+      "k": "if",
+      "else":
+      [{"targets":
+        {"y3":
+         {"op": "list_cons",
+          "k": "prim",
+          "args":
+          [{"op": "prod_mk",
+            "k": "prim",
+            "args":
+            [{"ty": "Examples.RaftKit.Fault",
+              "k": "construct",
+              "ctor": "loseVote",
+              "args": {}},
+             {"op": "string_append",
+              "k": "prim",
               "args":
-              [{"name": "y3", "k": "var"},
-               {"ty": "Examples.RaftKit.Fault",
-                "k": "construct",
-                "ctor": "loseVote",
-                "args": {}},
-               {"op": "string_append",
+              [{"op": "string_append",
                 "k": "prim",
                 "args":
                 [{"op": "string_append",
@@ -16846,115 +16828,239 @@
                   [{"op": "string_append",
                     "k": "prim",
                     "args":
-                    [{"op": "string_append",
-                      "k": "prim",
-                      "args":
-                      [{"name": "x28", "k": "var"},
-                       {"lit":
-                        {"value": " restarted having voted for ", "k": "str"},
-                        "k": "lit"}]},
-                     {"k": "call",
-                      "fn": "Examples.RaftKit.showVote",
-                      "args": [{"name": "x59", "k": "var"}]}]},
-                   {"lit": {"value": ", had voted for ", "k": "str"},
-                    "k": "lit"}]},
-                 {"k": "call",
-                  "fn": "Examples.RaftKit.showVote",
-                  "args": [{"name": "x60", "k": "var"}]}]}]}},
-            "k": "assign"}],
-          "cond":
-          {"k": "call",
-           "fn": "instBEqOption.beq",
-           "args":
-           [{"k": "call",
-             "fn": "instBEqOfDecidableEq",
-             "args":
-             [{"ret": "bool",
-               "params":
-               [{"ty": "nat", "name": "a3"}, {"ty": "nat", "name": "b"}],
-               "k": "lambda",
-               "body":
-               [{"value":
-                 {"op": "nat_eq",
-                  "k": "prim",
-                  "args":
-                  [{"name": "a3", "k": "var"}, {"name": "b", "k": "var"}]},
-                 "k": "return"}]}]},
-            {"name": "x59", "k": "var"},
-            {"name": "x60", "k": "var"}]}}],
-        "cond":
-        {"k": "call",
-         "fn": "Examples.RaftKit.instBEqPersistent.beq",
-         "args": [{"name": "st", "k": "var"}, {"name": "prev", "k": "var"}]}}],
+                    [{"name": "x30", "k": "var"},
+                     {"lit":
+                      {"value": " restarted having voted for ", "k": "str"},
+                      "k": "lit"}]},
+                   {"k": "call",
+                    "fn": "Examples.RaftKit.showVote",
+                    "args": [{"name": "x59", "k": "var"}]}]},
+                 {"lit": {"value": ", had voted for ", "k": "str"},
+                  "k": "lit"}]},
+               {"k": "call",
+                "fn": "Examples.RaftKit.showVote",
+                "args": [{"name": "x60", "k": "var"}]}]}]},
+           {"op": "list_nil", "k": "prim", "args": []}]}},
+        "k": "assign"}],
       "cond":
       {"k": "call",
-       "fn": "Examples.RaftKit.instBEqPersistent.beq",
-       "args": [{"name": "st", "k": "var"}, {"name": "cur", "k": "var"}]}},
+       "fn": "instBEqOption.beq",
+       "args":
+       [{"k": "call",
+         "fn": "instBEqOfDecidableEq",
+         "args":
+         [{"ret": "bool",
+           "params": [{"ty": "nat", "name": "a4"}, {"ty": "nat", "name": "b"}],
+           "k": "lambda",
+           "body":
+           [{"value":
+             {"op": "nat_eq",
+              "k": "prim",
+              "args": [{"name": "a4", "k": "var"}, {"name": "b", "k": "var"}]},
+             "k": "return"}]}]},
+        {"name": "x59", "k": "var"},
+        {"name": "x60", "k": "var"}]}},
+     {"ty":
+      {"of":
+       {"snd": "string",
+        "k": "prod",
+        "fst": {"name": "Examples.RaftKit.Fault", "k": "named", "args": []}},
+       "k": "list"},
+      "name": "y4",
+      "k": "declare"},
      {"value": {"of": {"name": "st", "k": "var"}, "k": "field", "field": "log"},
       "ty":
       {"of": {"name": "Examples.Raft.Entry", "k": "named", "args": []},
        "k": "array"},
-      "name": "x73",
+      "name": "x77",
       "k": "let"},
      {"value":
       {"of": {"name": "cur", "k": "var"}, "k": "field", "field": "log"},
       "ty":
       {"of": {"name": "Examples.Raft.Entry", "k": "named", "args": []},
        "k": "array"},
-      "name": "x74",
-      "k": "let"},
-     {"ty": "bool", "name": "y4", "k": "declare"},
-     {"value":
-      {"op": "array_size", "k": "prim", "args": [{"name": "x73", "k": "var"}]},
-      "ty": "nat",
       "name": "x78",
+      "k": "let"},
+     {"ty": "bool", "name": "y5", "k": "declare"},
+     {"value":
+      {"op": "array_size", "k": "prim", "args": [{"name": "x77", "k": "var"}]},
+      "ty": "nat",
+      "name": "x82",
       "k": "let"},
      {"value":
       {"op": "nat_eq",
        "k": "prim",
        "args":
-       [{"name": "x78", "k": "var"},
+       [{"name": "x82", "k": "var"},
         {"op": "array_size",
          "k": "prim",
-         "args": [{"name": "x74", "k": "var"}]}]},
+         "args": [{"name": "x78", "k": "var"}]}]},
       "ty": "bool",
-      "name": "x80",
+      "name": "x84",
       "k": "let"},
      {"then":
       [{"targets":
-        {"y4":
+        {"y5":
          {"k": "call",
           "fn": "Array.isEqvAux",
           "args":
-          [{"name": "x73", "k": "var"},
-           {"name": "x74", "k": "var"},
+          [{"name": "x77", "k": "var"},
+           {"name": "x78", "k": "var"},
            {"ret": "bool",
             "params":
             [{"ty": {"name": "Examples.Raft.Entry", "k": "named", "args": []},
-              "name": "x75"},
+              "name": "x79"},
              {"ty": {"name": "Examples.Raft.Entry", "k": "named", "args": []},
-              "name": "x76"}],
+              "name": "x80"}],
             "k": "lambda",
             "body":
             [{"value":
               {"k": "call",
                "fn": "Examples.Raft.instBEqEntry.beq",
                "args":
-               [{"name": "x75", "k": "var"}, {"name": "x76", "k": "var"}]},
+               [{"name": "x79", "k": "var"}, {"name": "x80", "k": "var"}]},
               "k": "return"}]},
-           {"name": "x78", "k": "var"}]}},
+           {"name": "x82", "k": "var"}]}},
         "k": "assign"}],
       "k": "if",
-      "else": [{"targets": {"y4": {"name": "x80", "k": "var"}}, "k": "assign"}],
-      "cond": {"name": "x80", "k": "var"}},
+      "else": [{"targets": {"y5": {"name": "x84", "k": "var"}}, "k": "assign"}],
+      "cond": {"name": "x84", "k": "var"}},
+     {"then":
+      [{"targets": {"y4": {"op": "list_nil", "k": "prim", "args": []}},
+        "k": "assign"}],
+      "k": "if",
+      "else":
+      [{"targets":
+        {"y4":
+         {"op": "list_cons",
+          "k": "prim",
+          "args":
+          [{"op": "prod_mk",
+            "k": "prim",
+            "args":
+            [{"ty": "Examples.RaftKit.Fault",
+              "k": "construct",
+              "ctor": "loseLog",
+              "args": {}},
+             {"op": "string_append",
+              "k": "prim",
+              "args":
+              [{"op": "string_append",
+                "k": "prim",
+                "args":
+                [{"op": "string_append",
+                  "k": "prim",
+                  "args":
+                  [{"op": "string_append",
+                    "k": "prim",
+                    "args":
+                    [{"name": "x30", "k": "var"},
+                     {"lit": {"value": " restarted with ", "k": "str"},
+                      "k": "lit"}]},
+                   {"op": "nat_repr",
+                    "k": "prim",
+                    "args":
+                    [{"op": "array_size",
+                      "k": "prim",
+                      "args": [{"name": "x77", "k": "var"}]}]}]},
+                 {"lit": {"value": " log entries, had ", "k": "str"},
+                  "k": "lit"}]},
+               {"op": "nat_repr",
+                "k": "prim",
+                "args":
+                [{"op": "array_size",
+                  "k": "prim",
+                  "args": [{"name": "x78", "k": "var"}]}]}]}]},
+           {"op": "list_nil", "k": "prim", "args": []}]}},
+        "k": "assign"}],
+      "cond": {"name": "y5", "k": "var"}},
+     {"value":
+      {"op": "list_append",
+       "k": "prim",
+       "args":
+       [{"op": "list_append",
+         "k": "prim",
+         "args": [{"name": "y2", "k": "var"}, {"name": "y3", "k": "var"}]},
+        {"name": "y4", "k": "var"}]},
+      "ty":
+      {"of":
+       {"snd": "string",
+        "k": "prod",
+        "fst": {"name": "Examples.RaftKit.Fault", "k": "named", "args": []}},
+       "k": "list"},
+      "name": "lost",
+      "k": "let"},
+     {"ty": "bool", "name": "y6", "k": "declare"},
+     {"value":
+      {"op": "list_is_empty",
+       "k": "prim",
+       "args": [{"name": "lost", "k": "var"}]},
+      "ty": "bool",
+      "name": "x103",
+      "k": "let"},
+     {"ty": "bool", "name": "y7", "k": "declare"},
      {"then":
       [{"value":
         {"k": "apply",
          "fn": {"name": "jp", "k": "var"},
-         "args": [{"name": "y2", "k": "var"}]},
+         "args": [{"name": "a3", "k": "var"}]},
         "k": "return"}],
       "k": "if",
       "else":
+      [{"then":
+        [{"targets":
+          {"y7":
+           {"k": "call",
+            "fn": "Examples.RaftKit.instBEqPersistent.beq",
+            "args":
+            [{"name": "st", "k": "var"}, {"name": "prev", "k": "var"}]}},
+          "k": "assign"}],
+        "k": "if",
+        "else":
+        [{"targets": {"y7": {"name": "x103", "k": "var"}}, "k": "assign"}],
+        "cond":
+        {"op": "bool_not",
+         "k": "prim",
+         "args":
+         [{"op": "list_all",
+           "k": "prim",
+           "args":
+           [{"name": "lost", "k": "var"},
+            {"ret": "bool",
+             "params":
+             [{"ty":
+               {"snd": "string",
+                "k": "prod",
+                "fst":
+                {"name": "Examples.RaftKit.Fault", "k": "named", "args": []}},
+               "name": "p"}],
+             "k": "lambda",
+             "body":
+             [{"value":
+               {"k": "call",
+                "fn": "Examples.RaftKit.Faults.allows",
+                "args":
+                [{"of": {"name": "a3", "k": "var"},
+                  "k": "field",
+                  "field": "declared"},
+                 {"op": "prod_fst",
+                  "k": "prim",
+                  "args": [{"name": "p", "k": "var"}]}]},
+               "k": "return"}]}]}]}}],
+      "cond": {"name": "x103", "k": "var"}},
+     {"then":
+      [{"targets":
+        {"y6":
+         {"of":
+          {"of": {"name": "a3", "k": "var"}, "k": "field", "field": "declared"},
+          "k": "field",
+          "field": "sendBeforeSync"}},
+        "k": "assign"}],
+      "k": "if",
+      "else":
+      [{"targets": {"y6": {"name": "x103", "k": "var"}}, "k": "assign"}],
+      "cond": {"name": "y7", "k": "var"}},
+     {"then":
       [{"value":
         {"k": "apply",
          "fn": {"name": "jp", "k": "var"},
@@ -16962,44 +17068,72 @@
          [{"k": "call",
            "fn": "Examples.RaftKit.Audit.commit",
            "args":
-           [{"name": "y2", "k": "var"},
+           [{"name": "a3", "k": "var"},
             {"ty": "Examples.RaftKit.Fault",
              "k": "construct",
-             "ctor": "loseLog",
+             "ctor": "sendBeforeSync",
              "args": {}},
             {"op": "string_append",
              "k": "prim",
              "args":
-             [{"op": "string_append",
-               "k": "prim",
-               "args":
-               [{"op": "string_append",
-                 "k": "prim",
-                 "args":
-                 [{"op": "string_append",
-                   "k": "prim",
-                   "args":
-                   [{"name": "x28", "k": "var"},
-                    {"lit": {"value": " restarted with ", "k": "str"},
-                     "k": "lit"}]},
-                  {"op": "nat_repr",
-                   "k": "prim",
-                   "args":
-                   [{"op": "array_size",
-                     "k": "prim",
-                     "args": [{"name": "x73", "k": "var"}]}]}]},
-                {"lit": {"value": " log entries, had ", "k": "str"},
-                 "k": "lit"}]},
-              {"op": "nat_repr",
-               "k": "prim",
-               "args":
-               [{"op": "array_size",
-                 "k": "prim",
-                 "args": [{"name": "x74", "k": "var"}]}]}]}]}]},
+             [{"name": "x30", "k": "var"},
+              {"lit":
+               {"value": " restarted as it was before its last step",
+                "k": "str"},
+               "k": "lit"}]}]}]},
         "k": "return"}],
-      "cond": {"name": "y4", "k": "var"}}]},
+      "k": "if",
+      "else":
+      [{"value":
+        {"k": "apply",
+         "fn": {"name": "jp", "k": "var"},
+         "args":
+         [{"op": "list_foldl",
+           "k": "prim",
+           "args":
+           [{"ret":
+             {"name": "Examples.RaftKit.Audit", "k": "named", "args": []},
+             "params":
+             [{"ty":
+               {"name": "Examples.RaftKit.Audit", "k": "named", "args": []},
+               "name": "a2"},
+              {"ty":
+               {"snd": "string",
+                "k": "prod",
+                "fst":
+                {"name": "Examples.RaftKit.Fault", "k": "named", "args": []}},
+               "name": "x"}],
+             "k": "lambda",
+             "body":
+             [{"value":
+               {"op": "prod_fst",
+                "k": "prim",
+                "args": [{"name": "x", "k": "var"}]},
+               "ty":
+               {"name": "Examples.RaftKit.Fault", "k": "named", "args": []},
+               "name": "fst",
+               "k": "let"},
+              {"value":
+               {"op": "prod_snd",
+                "k": "prim",
+                "args": [{"name": "x", "k": "var"}]},
+               "ty": "string",
+               "name": "snd",
+               "k": "let"},
+              {"value":
+               {"k": "call",
+                "fn": "Examples.RaftKit.Audit.commit",
+                "args":
+                [{"name": "a2", "k": "var"},
+                 {"name": "fst", "k": "var"},
+                 {"name": "snd", "k": "var"}]},
+               "k": "return"}]},
+            {"name": "a3", "k": "var"},
+            {"name": "lost", "k": "var"}]}]},
+        "k": "return"}],
+      "cond": {"name": "y6", "k": "var"}}]},
    {"typeParams": [],
-    "source": {"line": 352, "file": "Examples/RaftKit.lean", "col": 1},
+    "source": {"line": 363, "file": "Examples/RaftKit.lean", "col": 1},
     "ret": {"name": "Examples.RaftKit.Audit", "k": "named", "args": []},
     "params":
     [{"ty": {"name": "Examples.RaftKit.Audit", "k": "named", "args": []},
@@ -17024,7 +17158,7 @@
         {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 359, "file": "Examples/RaftKit.lean", "col": 1},
+    "source": {"line": 370, "file": "Examples/RaftKit.lean", "col": 1},
     "ret": {"name": "Examples.RaftKit.Audit", "k": "named", "args": []},
     "params":
     [{"ty": {"name": "Examples.RaftKit.Audit", "k": "named", "args": []},
@@ -17247,7 +17381,7 @@
         {"of": {"name": "y", "k": "var"}, "k": "field", "field": "broken"}}},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 370, "file": "Examples/RaftKit.lean", "col": 1},
+    "source": {"line": 381, "file": "Examples/RaftKit.lean", "col": 1},
     "ret": {"name": "Examples.RaftKit.Audit", "k": "named", "args": []},
     "params":
     [{"ty": {"name": "Examples.RaftKit.Faults", "k": "named", "args": []},
@@ -17285,7 +17419,7 @@
         {"name": "trace", "k": "var"}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 374, "file": "Examples/RaftKit.lean", "col": 1},
+    "source": {"line": 385, "file": "Examples/RaftKit.lean", "col": 1},
     "ret": {"of": {"snd": "nat", "k": "prod", "fst": "string"}, "k": "list"},
     "params":
     [{"ty": {"name": "Examples.RaftKit.Audit", "k": "named", "args": []},
@@ -17341,7 +17475,7 @@
           {"k": "call", "fn": "Examples.RaftKit.Fault.all", "args": []}]}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 379, "file": "Examples/RaftKit.lean", "col": 1},
+    "source": {"line": 390, "file": "Examples/RaftKit.lean", "col": 1},
     "ret": "bool",
     "params":
     [{"ty": {"name": "Examples.RaftKit.Audit", "k": "named", "args": []},

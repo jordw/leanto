@@ -63,7 +63,7 @@ function instInhabitedPersistent_default(): Persistent {
   return { currentTerm: 0n, votedFor: null, log: [] };
 }
 
-/** Lean: `_private.Init.Data.Range.Basic.0.Std.Legacy.Range.forIn'.loop._at_.Examples.RaftKit.Audit.onQuiesced.spec_0` (Examples/RaftKit.lean:352) */
+/** Lean: `_private.Init.Data.Range.Basic.0.Std.Legacy.Range.forIn'.loop._at_.Examples.RaftKit.Audit.onQuiesced.spec_0` (Examples/RaftKit.lean:363) */
 function Audit_onQuiesced_LegacyRangeForInLoop(range: Std_Legacy_Range, b: Audit, i: bigint): Audit {
   while (true) {
     if (i < range.stop) {
@@ -698,65 +698,85 @@ function showVote(x: bigint | null): string {
 /** Lean: `Examples.RaftKit.Audit.onRestarted` (Examples/RaftKit.lean:336) */
 function Audit_onRestarted(a: Audit, i: bigint, st: Persistent): Audit {
   const jp = (y: Audit): Audit => {
-    const x8 = y.current;
-    const x9 = rt.panicUnless(i < BigInt(x8.length), "Error: index out of bounds", rt.arraySet(x8, i, st));
-    const x10 = y.previous;
+    const x10 = y.current;
     const x11 = rt.panicUnless(i < BigInt(x10.length), "Error: index out of bounds", rt.arraySet(x10, i, st));
-    const x13 = y.unsent;
-    const x15 = rt.panicUnless(i < BigInt(x13.length), "Error: index out of bounds", rt.arraySet(x13, i, []));
-    const x16 = y.leading;
-    return { ...y, current: x9, previous: x11, unsent: x15, leading: rt.panicUnless(i < BigInt(x16.length), "Error: index out of bounds", rt.arraySet(x16, i, false)) };
+    const x12 = y.previous;
+    const x13 = rt.panicUnless(i < BigInt(x12.length), "Error: index out of bounds", rt.arraySet(x12, i, st));
+    const x15 = y.unsent;
+    const x17 = rt.panicUnless(i < BigInt(x15.length), "Error: index out of bounds", rt.arraySet(x15, i, []));
+    const x18 = y.leading;
+    return { ...y, current: x11, previous: x13, unsent: x17, leading: rt.panicUnless(i < BigInt(x18.length), "Error: index out of bounds", rt.arraySet(x18, i, false)) };
   };
-  const x28 = "n" + String(i);
-  const a2 = Audit_commit(a, "crash", x28 + " crashed");
-  const x32: Persistent = instInhabitedPersistent_default();
-  const cur = rt.arrayGetD(a2.current, i, x32);
-  const prev = rt.arrayGetD(a2.previous, i, x32);
-  let y2: Audit;
-  if (instBEqPersistent_beq(st, cur)) {
-    return jp(a2);
-  } else if (instBEqPersistent_beq(st, prev)) {
-    return jp(Audit_commit(a2, "sendBeforeSync", x28 + " restarted as it was before its last step"));
+  const x30 = "n" + String(i);
+  const a3 = Audit_commit(a, "crash", x30 + " crashed");
+  const x37: Persistent = instInhabitedPersistent_default();
+  const cur = rt.arrayGetD(a3.current, i, x37);
+  const prev = rt.arrayGetD(a3.previous, i, x37);
+  const x41 = st.currentTerm;
+  const x42 = cur.currentTerm;
+  let y2: ReadonlyArray<readonly [Fault, string]>;
+  if (x41 === x42) {
+    y2 = [];
   } else {
-    let y3: Audit;
-    const x45 = st.currentTerm;
-    const x46 = cur.currentTerm;
-    if (x45 === x46) {
-      y3 = a2;
-    } else {
-      y3 = Audit_commit(a2, "loseTerm", x28 + " restarted with term " + String(x45) + ", had " + String(x46));
-    }
-    const x59 = st.votedFor;
-    const x60 = cur.votedFor;
-    if (instBEqOption_beq(instBEqOfDecidableEq((a3: bigint, b: bigint): boolean => a3 === b), x59, x60)) {
-      y2 = y3;
-    } else {
-      y2 = Audit_commit(y3, "loseVote", x28 + " restarted having voted for " + showVote(x59) + ", had voted for " + showVote(x60));
-    }
+    y2 = [["loseTerm", x30 + " restarted with term " + String(x41) + ", had " + String(x42)] as const];
   }
-  const x73 = st.log;
-  const x74 = cur.log;
-  let y4: boolean;
-  const x78 = BigInt(x73.length);
-  const x80 = x78 === BigInt(x74.length);
-  if (x80) {
-    y4 = Array_isEqvAux(x73, x74, (x75: Entry, x76: Entry): boolean => instBEqEntry_beq(x75, x76), x78);
+  let y3: ReadonlyArray<readonly [Fault, string]>;
+  const x59 = st.votedFor;
+  const x60 = cur.votedFor;
+  if (instBEqOption_beq(instBEqOfDecidableEq((a4: bigint, b: bigint): boolean => a4 === b), x59, x60)) {
+    y3 = [];
   } else {
-    y4 = x80;
+    y3 = [["loseVote", x30 + " restarted having voted for " + showVote(x59) + ", had voted for " + showVote(x60)] as const];
   }
-  if (y4) {
-    return jp(y2);
+  let y4: ReadonlyArray<readonly [Fault, string]>;
+  const x77 = st.log;
+  const x78 = cur.log;
+  let y5: boolean;
+  const x82 = BigInt(x77.length);
+  const x84 = x82 === BigInt(x78.length);
+  if (x84) {
+    y5 = Array_isEqvAux(x77, x78, (x79: Entry, x80: Entry): boolean => instBEqEntry_beq(x79, x80), x82);
   } else {
-    return jp(Audit_commit(y2, "loseLog", x28 + " restarted with " + String(BigInt(x73.length)) + " log entries, had " + String(BigInt(x74.length))));
+    y5 = x84;
+  }
+  if (y5) {
+    y4 = [];
+  } else {
+    y4 = [["loseLog", x30 + " restarted with " + String(BigInt(x77.length)) + " log entries, had " + String(BigInt(x78.length))] as const];
+  }
+  const lost = [...[...y2, ...y3], ...y4];
+  let y6: boolean;
+  const x103 = lost.length === 0;
+  let y7: boolean;
+  if (x103) {
+    return jp(a3);
+  } else if (!lost.every((p: readonly [Fault, string]): boolean => Faults_allows(a3.declared, p[0]))) {
+    y7 = instBEqPersistent_beq(st, prev);
+  } else {
+    y7 = x103;
+  }
+  if (y7) {
+    y6 = a3.declared.sendBeforeSync;
+  } else {
+    y6 = x103;
+  }
+  if (y6) {
+    return jp(Audit_commit(a3, "sendBeforeSync", x30 + " restarted as it was before its last step"));
+  } else {
+    return jp(lost.reduce((a2: Audit, x: readonly [Fault, string]): Audit => {
+      const fst = x[0];
+      const snd = x[1];
+      return Audit_commit(a2, fst, snd);
+    }, a3));
   }
 }
 
-/** Lean: `Examples.RaftKit.Audit.onQuiesced` (Examples/RaftKit.lean:352) */
+/** Lean: `Examples.RaftKit.Audit.onQuiesced` (Examples/RaftKit.lean:363) */
 function Audit_onQuiesced(a: Audit): Audit {
   return Audit_onQuiesced_LegacyRangeForInLoop({ start: 0n, stop: a.sentCount, step: 1n }, a, 0n);
 }
 
-/** Lean: `Examples.RaftKit.Audit.step` (Examples/RaftKit.lean:359) */
+/** Lean: `Examples.RaftKit.Audit.step` (Examples/RaftKit.lean:370) */
 export function Audit_step(a: Audit, e: HostEvent): Audit {
   let y: Audit;
   switch (e.tag) {
@@ -804,17 +824,17 @@ export function Audit_step(a: Audit, e: HostEvent): Audit {
   return { ...y, events: y.events + 1n };
 }
 
-/** Lean: `Examples.RaftKit.audit` (Examples/RaftKit.lean:370) */
+/** Lean: `Examples.RaftKit.audit` (Examples/RaftKit.lean:381) */
 export function audit(declared: Faults, size: bigint, trace: readonly HostEvent[]): Audit {
   return trace.reduce((a: Audit, e: HostEvent): Audit => Audit_step(a, e), Audit_init(declared, size));
 }
 
-/** Lean: `Examples.RaftKit.Audit.observed` (Examples/RaftKit.lean:374) */
+/** Lean: `Examples.RaftKit.Audit.observed` (Examples/RaftKit.lean:385) */
 export function Audit_observed(a: Audit): ReadonlyArray<readonly [string, bigint]> {
   return Fault_all().map((k: Fault): readonly [string, bigint] => [Fault_name(k), rt.arrayGetD(a.counts, Fault_index(k), 0n)] as const).filter((x: readonly [string, bigint]): boolean => 0n < x[1]);
 }
 
-/** Lean: `Examples.RaftKit.Audit.conforms` (Examples/RaftKit.lean:379) */
+/** Lean: `Examples.RaftKit.Audit.conforms` (Examples/RaftKit.lean:390) */
 export function Audit_conforms(a: Audit): boolean {
   return a.violation === null;
 }

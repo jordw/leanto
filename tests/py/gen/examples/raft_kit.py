@@ -114,7 +114,7 @@ def _inst_inhabited_persistent_default() -> Persistent:
 
 
 def _audit_on_quiesced_legacy_range_for_in_loop(range_: Std_Legacy_Range, b: Audit, i: int) -> Audit:
-    """Lean: `_private.Init.Data.Range.Basic.0.Std.Legacy.Range.forIn'.loop._at_.Examples.RaftKit.Audit.onQuiesced.spec_0` (Examples/RaftKit.lean:352)."""
+    """Lean: `_private.Init.Data.Range.Basic.0.Std.Legacy.Range.forIn'.loop._at_.Examples.RaftKit.Audit.onQuiesced.spec_0` (Examples/RaftKit.lean:363)."""
     while True:
         if i < range_.stop:
             a: Audit
@@ -599,60 +599,78 @@ def _show_vote(x: int | None) -> str:
 def _audit_on_restarted(a: Audit, i: int, st: Persistent) -> Audit:
     """Lean: `Examples.RaftKit.Audit.onRestarted` (Examples/RaftKit.lean:336)."""
     def jp(y: Audit) -> Audit:
-        x8 = y.current
-        x9 = rt.panic_unless(i < len(x8), "Error: index out of bounds", rt.array_set(x8, i, st))
-        x10 = y.previous
+        x10 = y.current
         x11 = rt.panic_unless(i < len(x10), "Error: index out of bounds", rt.array_set(x10, i, st))
-        x13 = y.unsent
-        x15 = rt.panic_unless(i < len(x13), "Error: index out of bounds", rt.array_set(x13, i, ()))
-        x16 = y.leading
-        return replace(y, current=x9, previous=x11, unsent=x15, leading=rt.panic_unless(i < len(x16), "Error: index out of bounds", rt.array_set(x16, i, False)))
-    x28 = "n" + str(i)
-    a2 = _audit_commit(a, "crash", x28 + " crashed")
-    x32: Persistent = _inst_inhabited_persistent_default()
-    cur = rt.array_get_d(a2.current, i, x32)
-    prev = rt.array_get_d(a2.previous, i, x32)
-    y2: Audit
-    if _inst_b_eq_persistent_beq(st, cur):
-        return jp(a2)
-    elif _inst_b_eq_persistent_beq(st, prev):
-        return jp(_audit_commit(a2, "sendBeforeSync", x28 + " restarted as it was before its last step"))
+        x12 = y.previous
+        x13 = rt.panic_unless(i < len(x12), "Error: index out of bounds", rt.array_set(x12, i, st))
+        x15 = y.unsent
+        x17 = rt.panic_unless(i < len(x15), "Error: index out of bounds", rt.array_set(x15, i, ()))
+        x18 = y.leading
+        return replace(y, current=x11, previous=x13, unsent=x17, leading=rt.panic_unless(i < len(x18), "Error: index out of bounds", rt.array_set(x18, i, False)))
+    x30 = "n" + str(i)
+    a3 = _audit_commit(a, "crash", x30 + " crashed")
+    x37: Persistent = _inst_inhabited_persistent_default()
+    cur = rt.array_get_d(a3.current, i, x37)
+    prev = rt.array_get_d(a3.previous, i, x37)
+    x41 = st.current_term
+    x42 = cur.current_term
+    y2: tuple[tuple[Fault, str], ...]
+    if x41 == x42:
+        y2 = ()
     else:
-        y3: Audit
-        x45 = st.current_term
-        x46 = cur.current_term
-        if x45 == x46:
-            y3 = a2
-        else:
-            y3 = _audit_commit(a2, "loseTerm", x28 + " restarted with term " + str(x45) + ", had " + str(x46))
-        x59 = st.voted_for
-        x60 = cur.voted_for
-        if inst_b_eq_option_beq(inst_b_eq_of_decidable_eq(lambda a3, b: a3 == b), x59, x60):
-            y2 = y3
-        else:
-            y2 = _audit_commit(y3, "loseVote", x28 + " restarted having voted for " + _show_vote(x59) + ", had voted for " + _show_vote(x60))
-    x73 = st.log
-    x74 = cur.log
-    y4: bool
-    x78 = len(x73)
-    x80 = x78 == len(x74)
-    if x80:
-        y4 = array_is_eqv_aux(x73, x74, inst_b_eq_entry_beq, x78)
+        y2 = rt.list_cons(("loseTerm", x30 + " restarted with term " + str(x41) + ", had " + str(x42)), ())
+    y3: tuple[tuple[Fault, str], ...]
+    x59 = st.voted_for
+    x60 = cur.voted_for
+    if inst_b_eq_option_beq(inst_b_eq_of_decidable_eq(lambda a4, b: a4 == b), x59, x60):
+        y3 = ()
     else:
-        y4 = x80
-    if y4:
-        return jp(y2)
+        y3 = rt.list_cons(("loseVote", x30 + " restarted having voted for " + _show_vote(x59) + ", had voted for " + _show_vote(x60)), ())
+    y4: tuple[tuple[Fault, str], ...]
+    x77 = st.log
+    x78 = cur.log
+    y5: bool
+    x82 = len(x77)
+    x84 = x82 == len(x78)
+    if x84:
+        y5 = array_is_eqv_aux(x77, x78, inst_b_eq_entry_beq, x82)
     else:
-        return jp(_audit_commit(y2, "loseLog", x28 + " restarted with " + str(len(x73)) + " log entries, had " + str(len(x74))))
+        y5 = x84
+    if y5:
+        y4 = ()
+    else:
+        y4 = rt.list_cons(("loseLog", x30 + " restarted with " + str(len(x77)) + " log entries, had " + str(len(x78))), ())
+    lost: tuple[tuple[Fault, str], ...] = y2 + y3 + y4
+    y6: bool
+    x103 = len(lost) == 0
+    y7: bool
+    if x103:
+        return jp(a3)
+    elif not all(faults_allows(a3.declared, p[0]) for p in lost):
+        y7 = _inst_b_eq_persistent_beq(st, prev)
+    else:
+        y7 = x103
+    if y7:
+        y6 = a3.declared.send_before_sync
+    else:
+        y6 = x103
+    if y6:
+        return jp(_audit_commit(a3, "sendBeforeSync", x30 + " restarted as it was before its last step"))
+    else:
+        def _f(a2: Audit, x: tuple[Fault, str]) -> Audit:
+            fst = x[0]
+            snd = x[1]
+            return _audit_commit(a2, fst, snd)
+        return jp(functools.reduce(_f, lost, a3))
 
 
 def _audit_on_quiesced(a: Audit) -> Audit:
-    """Lean: `Examples.RaftKit.Audit.onQuiesced` (Examples/RaftKit.lean:352)."""
+    """Lean: `Examples.RaftKit.Audit.onQuiesced` (Examples/RaftKit.lean:363)."""
     return _audit_on_quiesced_legacy_range_for_in_loop(Std_Legacy_Range(start=0, stop=a.sent_count, step=1), a, 0)
 
 
 def audit_step(a: Audit, e: HostEvent) -> Audit:
-    """Lean: `Examples.RaftKit.Audit.step` (Examples/RaftKit.lean:359)."""
+    """Lean: `Examples.RaftKit.Audit.step` (Examples/RaftKit.lean:370)."""
     y: Audit
     match e:
         case Stepped(node=node, state=state, leader=leader, commit=commit, outbox=outbox):
@@ -672,17 +690,17 @@ def audit_step(a: Audit, e: HostEvent) -> Audit:
 
 
 def audit(declared: Faults, size: int, trace: tuple[HostEvent, ...]) -> Audit:
-    """Lean: `Examples.RaftKit.audit` (Examples/RaftKit.lean:370)."""
+    """Lean: `Examples.RaftKit.audit` (Examples/RaftKit.lean:381)."""
     return functools.reduce(audit_step, trace, audit_init(declared, size))
 
 
 def audit_observed(a: Audit) -> tuple[tuple[str, int], ...]:
-    """Lean: `Examples.RaftKit.Audit.observed` (Examples/RaftKit.lean:374)."""
+    """Lean: `Examples.RaftKit.Audit.observed` (Examples/RaftKit.lean:385)."""
     return tuple(x for x in tuple((fault_name(k), rt.array_get_d(a.counts, _fault_index(k), 0)) for k in fault_all()) if 0 < x[1])
 
 
 def audit_conforms(a: Audit) -> bool:
-    """Lean: `Examples.RaftKit.Audit.conforms` (Examples/RaftKit.lean:379)."""
+    """Lean: `Examples.RaftKit.Audit.conforms` (Examples/RaftKit.lean:390)."""
     return a.violation is None
 
 

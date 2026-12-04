@@ -333,19 +333,30 @@ def showVote : Option NodeId → String
   | some v => s!"n{v}"
   | none => "nobody"
 
+/-- A restart is within the declaration if one of its two explanations is
+(as `Examples.RaftEnv.Restorable` says): each field that differs from the
+node's state was lost (`loseTerm`, `loseVote`, `loseLog`), or the node came
+back as it was before its last step (`sendBeforeSync`). The faults of an
+allowed explanation are counted; with none allowed, the lost fields are
+reported. -/
 def Audit.onRestarted (a : Audit) (i : NodeId) (st : Persistent) : Audit :=
   let a := a.commit .crash s!"n{i} crashed"
   let cur := a.current.getD i default
   let prev := a.previous.getD i default
-  let a := if st == cur then a
-    else if st == prev then a.commit .sendBeforeSync s!"n{i} restarted as it was before its last step"
-    else
-      let a := if st.currentTerm == cur.currentTerm then a
-        else a.commit .loseTerm s!"n{i} restarted with term {st.currentTerm}, had {cur.currentTerm}"
-      let a := if st.votedFor == cur.votedFor then a
-        else a.commit .loseVote s!"n{i} restarted having voted for {showVote st.votedFor}, had voted for {showVote cur.votedFor}"
-      if st.log == cur.log then a
-      else a.commit .loseLog s!"n{i} restarted with {st.log.size} log entries, had {cur.log.size}"
+  let lost : List (Fault × String) :=
+    (if st.currentTerm == cur.currentTerm then []
+     else [(.loseTerm, s!"n{i} restarted with term {st.currentTerm}, had {cur.currentTerm}")]) ++
+    (if st.votedFor == cur.votedFor then []
+     else [(.loseVote, s!"n{i} restarted having voted for {showVote st.votedFor}, had voted for {showVote cur.votedFor}")]) ++
+    (if st.log == cur.log then []
+     else [(.loseLog, s!"n{i} restarted with {st.log.size} log entries, had {cur.log.size}")])
+  let a :=
+    if lost.isEmpty then a
+    -- `p.1`, not `fun (k, _)`: the TypeScript backend would declare the
+    -- unused half (docs/findings.md 2026-12-04)
+    else if !(lost.all fun p => a.declared.allows p.1) && st == prev && a.declared.sendBeforeSync then
+      a.commit .sendBeforeSync s!"n{i} restarted as it was before its last step"
+    else lost.foldl (fun a (k, d) => a.commit k d) a
   { a with current := a.current.set! i st, previous := a.previous.set! i st, leading := a.leading.set! i false,
            unsent := a.unsent.set! i [] }
 

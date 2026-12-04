@@ -499,7 +499,7 @@ pub(crate) fn inst_inhabited_persistent_default() -> Persistent {
     Persistent { current_term: Nat::from(0), voted_for: None, log: List::new() }
 }
 
-/// Lean: `_private.Init.Data.Range.Basic.0.Std.Legacy.Range.forIn'.loop._at_.Examples.RaftKit.Audit.onQuiesced.spec_0` (Examples/RaftKit.lean:352)
+/// Lean: `_private.Init.Data.Range.Basic.0.Std.Legacy.Range.forIn'.loop._at_.Examples.RaftKit.Audit.onQuiesced.spec_0` (Examples/RaftKit.lean:363)
 pub(crate) fn audit_on_quiesced_legacy_range_for_in_loop(range: StdLegacyRange, mut b: Audit, mut i: Nat) -> Audit {
     loop {
         if i < range.stop {
@@ -912,54 +912,72 @@ pub(crate) fn show_vote(x: Option<Nat>) -> String {
 /// Lean: `Examples.RaftKit.Audit.onRestarted` (Examples/RaftKit.lean:336)
 pub(crate) fn audit_on_restarted(a: Audit, i: Nat, st: Persistent) -> Audit {
     let jp = |y: Audit| {
-        let x8 = y.current.clone();
-        let x9 = rt::panic_unless(i < x8.length(), &String::from("Error: index out of bounds"), x8.clone().set(&i, st.clone()));
-        let x10 = y.previous.clone();
+        let x10 = y.current.clone();
         let x11 = rt::panic_unless(i < x10.length(), &String::from("Error: index out of bounds"), x10.clone().set(&i, st.clone()));
-        let x13 = y.unsent.clone();
-        let x15 = rt::panic_unless(i < x13.length(), &String::from("Error: index out of bounds"), x13.clone().set(&i, List::new()));
-        let x16 = y.leading.clone();
+        let x12 = y.previous.clone();
+        let x13 = rt::panic_unless(i < x12.length(), &String::from("Error: index out of bounds"), x12.clone().set(&i, st.clone()));
+        let x15 = y.unsent.clone();
+        let x17 = rt::panic_unless(i < x15.length(), &String::from("Error: index out of bounds"), x15.clone().set(&i, List::new()));
+        let x18 = y.leading.clone();
         Audit {
-            current: x9,
-            previous: x11,
-            unsent: x15,
-            leading: rt::panic_unless(i < x16.length(), &String::from("Error: index out of bounds"), x16.clone().set(&i, false)),
+            current: x11,
+            previous: x13,
+            unsent: x17,
+            leading: rt::panic_unless(i < x18.length(), &String::from("Error: index out of bounds"), x18.clone().set(&i, false)),
             ..y
         }
     };
-    let x28 = String::from("n") + &i.to_string();
-    let a2 = audit_commit(a, Fault::Crash, x28.clone() + " crashed");
-    let x32 = inst_inhabited_persistent_default();
-    let cur = a2.current.get_d(&i, x32.clone());
-    let prev = a2.previous.get_d(&i, x32);
-    let y2 = if inst_b_eq_persistent_beq(st.clone(), cur.clone()) {
-        return jp(a2);
-    } else if inst_b_eq_persistent_beq(st.clone(), prev) {
-        return jp(audit_commit(a2, Fault::SendBeforeSync, x28 + " restarted as it was before its last step"));
-    } else {
-        let y3 = if st.current_term == cur.current_term { a2 } else {
-            audit_commit(a2, Fault::LoseTerm, x28.clone() + " restarted with term " + &st.current_term.to_string() + ", had " + &cur.current_term.to_string())
-        };
-        if inst_b_eq_option_beq(inst_b_eq_of_decidable_eq(Arc::new(move |a3: Nat, b: Nat| a3 == b)), st.voted_for.clone(), cur.voted_for.clone()) { y3 } else {
-            audit_commit(y3, Fault::LoseVote, x28.clone() + " restarted having voted for " + &show_vote(st.voted_for.clone()) + ", had voted for " + &show_vote(cur.voted_for.clone()))
-        }
+    let x30 = String::from("n") + &i.to_string();
+    let a3 = audit_commit(a, Fault::Crash, x30.clone() + " crashed");
+    let x37 = inst_inhabited_persistent_default();
+    let cur = a3.current.get_d(&i, x37.clone());
+    let prev = a3.previous.get_d(&i, x37);
+    let y2 = if st.current_term == cur.current_term { List::new() } else {
+        List::cons((
+            Fault::LoseTerm,
+            x30.clone() + " restarted with term " + &st.current_term.to_string() + ", had " + &cur.current_term.to_string(),
+        ), List::new())
     };
-    let x78 = st.log.length();
-    let x80 = x78 == cur.log.length();
-    let y4 = if x80 {
-        array_is_eqv_aux(st.log.clone(), cur.log.clone(), Arc::new(inst_b_eq_entry_beq), x78)
-    } else { x80 };
-    if y4 { jp(y2) } else {
-        jp(audit_commit(y2, Fault::LoseLog, x28 + " restarted with " + &st.log.length().to_string() + " log entries, had " + &cur.log.length().to_string()))
+    let y3 = if inst_b_eq_option_beq(inst_b_eq_of_decidable_eq(Arc::new(move |a4: Nat, b: Nat| a4 == b)), st.voted_for.clone(), cur.voted_for.clone()) { List::new() } else {
+        List::cons((
+            Fault::LoseVote,
+            x30.clone() + " restarted having voted for " + &show_vote(st.voted_for.clone()) + ", had voted for " + &show_vote(cur.voted_for.clone()),
+        ), List::new())
+    };
+    let x82 = st.log.length();
+    let x84 = x82 == cur.log.length();
+    let y5 = if x84 {
+        array_is_eqv_aux(st.log.clone(), cur.log.clone(), Arc::new(inst_b_eq_entry_beq), x82)
+    } else { x84 };
+    let y4 = if y5 { List::new() } else {
+        List::cons((
+            Fault::LoseLog,
+            x30.clone() + " restarted with " + &st.log.length().to_string() + " log entries, had " + &cur.log.length().to_string(),
+        ), List::new())
+    };
+    let lost = y2.append(y3).append(y4);
+    let x103 = lost.is_empty();
+    let y7 = if x103 {
+        return jp(a3);
+    } else if !lost.all(|p| faults_allows(a3.declared.clone(), p.0)) { inst_b_eq_persistent_beq(st.clone(), prev) } else { x103 };
+    let y6 = if y7 { a3.declared.send_before_sync } else { x103 };
+    if y6 {
+        jp(audit_commit(a3, Fault::SendBeforeSync, x30 + " restarted as it was before its last step"))
+    } else {
+        jp(lost.fold(a3, |a2, x| {
+            let fst = x.0;
+            let snd = x.1;
+            audit_commit(a2, fst, snd)
+        }))
     }
 }
 
-/// Lean: `Examples.RaftKit.Audit.onQuiesced` (Examples/RaftKit.lean:352)
+/// Lean: `Examples.RaftKit.Audit.onQuiesced` (Examples/RaftKit.lean:363)
 pub(crate) fn audit_on_quiesced(a: Audit) -> Audit {
     audit_on_quiesced_legacy_range_for_in_loop(StdLegacyRange { start: Nat::from(0), stop: a.sent_count.clone(), step: Nat::from(1) }, a, Nat::from(0))
 }
 
-/// Lean: `Examples.RaftKit.Audit.step` (Examples/RaftKit.lean:359)
+/// Lean: `Examples.RaftKit.Audit.step` (Examples/RaftKit.lean:370)
 pub fn audit_step(a: Audit, e: HostEvent) -> Audit {
     let y = match e {
         HostEvent::Stepped { node, state, leader, commit, outbox } => audit_on_stepped(a, node, state, leader, commit, outbox),
@@ -977,17 +995,17 @@ pub fn audit_step(a: Audit, e: HostEvent) -> Audit {
     Audit { events: y.events + 1, ..y }
 }
 
-/// Lean: `Examples.RaftKit.audit` (Examples/RaftKit.lean:370)
+/// Lean: `Examples.RaftKit.audit` (Examples/RaftKit.lean:381)
 pub fn audit(declared: Faults, size: Nat, trace: List<HostEvent>) -> Audit {
     trace.fold(audit_init(declared, size), audit_step)
 }
 
-/// Lean: `Examples.RaftKit.Audit.observed` (Examples/RaftKit.lean:374)
+/// Lean: `Examples.RaftKit.Audit.observed` (Examples/RaftKit.lean:385)
 pub fn audit_observed(a: Audit) -> List<(String, Nat)> {
     fault_all().map(|k| (fault_name(k), a.counts.get_d(&fault_index(k), Nat::from(0)))).filter(|x| 0 < x.1)
 }
 
-/// Lean: `Examples.RaftKit.Audit.conforms` (Examples/RaftKit.lean:379)
+/// Lean: `Examples.RaftKit.Audit.conforms` (Examples/RaftKit.lean:390)
 pub fn audit_conforms(a: Audit) -> bool {
     a.violation.is_none()
 }
