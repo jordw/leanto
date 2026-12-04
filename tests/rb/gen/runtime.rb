@@ -228,6 +228,40 @@ module Leanto
       s.byteslice(b, e - b)
     end
 
+    # The character at byte `i` (a character start below the size).
+    def char_at(s, i)
+      b = s.getbyte(i)
+      s.byteslice(i, b < 0x80 ? 1 : b < 0xE0 ? 2 : b < 0xF0 ? 3 : 4)
+    end
+
+    # `find?` and `Pos.find` with a `Char` or a predicate: the first position
+    # at or after `q` (a valid one) whose character satisfies `p`.
+    def string_find(s, p, q)
+      i = q
+      while i < s.bytesize
+        c = char_at(s, i)
+        return i if p.(c)
+        i += c.bytesize
+      end
+      nil
+    end
+
+    # `revFind?` and `Pos.revFind?`: the last position before `q` (a valid
+    # one) whose character satisfies `p`.
+    def string_rev_find(s, p, q)
+      i = q
+      while i.positive?
+        i -= 1
+        i -= 1 while i.positive? && !char_start?(s, i)
+        return i if p.(char_at(s, i))
+      end
+      nil
+    end
+
+    # `find?` and `Pos.find` with a string: where `pat` first occurs at or
+    # after `q` (a valid position; the empty string occurs at `q`).
+    def string_find_str(s, pat, q) = s.byteindex(pat, q)
+
     # `String.contains` with a string pattern (the empty one occurs everywhere).
     def string_contains(s, p) = s.include?(p)
 

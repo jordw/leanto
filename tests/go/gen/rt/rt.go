@@ -593,6 +593,51 @@ func StrExtract(s string, b, e Nat) string {
 	return s[i:end]
 }
 
+// StrFind is find? and Pos.find with a Char or a predicate: the first
+// position at or after q (a valid one) whose character satisfies p.
+func StrFind(s string, p func(rune) bool, q Nat) Option[Nat] {
+	i := below(q, len(s))
+	if i < 0 {
+		return None[Nat]()
+	}
+	for j, r := range s[i:] {
+		if p(r) {
+			return Some(NatOf(uint64(i + j)))
+		}
+	}
+	return None[Nat]()
+}
+
+// StrRevFind is revFind? and Pos.revFind?: the last position before q (a
+// valid one) whose character satisfies p.
+func StrRevFind(s string, p func(rune) bool, q Nat) Option[Nat] {
+	i := len(s)
+	if j := below(q, len(s)); j >= 0 {
+		i = j
+	}
+	for i > 0 {
+		r, w := utf8.DecodeLastRuneInString(s[:i])
+		i -= w
+		if p(r) {
+			return Some(NatOf(uint64(i)))
+		}
+	}
+	return None[Nat]()
+}
+
+// StrFindStr is find? and Pos.find with a string: where pat first occurs
+// at or after q (a valid position; the empty string occurs at q).
+func StrFindStr(s, pat string, q Nat) Option[Nat] {
+	i := len(s)
+	if j := below(q, len(s)); j >= 0 {
+		i = j
+	}
+	if k := strings.Index(s[i:], pat); k >= 0 {
+		return Some(NatOf(uint64(i + k)))
+	}
+	return None[Nat]()
+}
+
 // SplitOn is Lean's String.splitOn: an empty separator gives [s]; otherwise
 // the parts between the leftmost non-overlapping occurrences.
 func SplitOn(s, sep string) []string {

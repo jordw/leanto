@@ -155,13 +155,14 @@ def fieldsGo (s : String) (p : s.Pos) (acc : Nat) : Nat → Nat
     let acc := acc + (s.extract p q).length
     if h : q = s.endPos then acc else fieldsGo s (q.next h) acc k
 
-/-- `utf8ByteSize` and a position read of nine strings in turn, more than
-the TypeScript, Java and Python runtimes keep the UTF-8 form of. -/
-def freshGo (ss : List String) (acc : Nat) : Nat → Nat
+/-- `utf8ByteSize` and a position read of five strings in turn (passed
+round in the parameters), more than the TypeScript, Java and Python
+runtimes keep the UTF-8 form of. -/
+def freshGo (a b c d e : String) (acc : Nat) : Nat → Nat
   | 0 => acc
   | k + 1 =>
-    let s := ss.getD (k % 9) ""
-    freshGo ss (acc + s.utf8ByteSize + (String.Pos.Raw.get s ⟨1⟩).toNat) k
+    let size := acc + a.utf8ByteSize + (String.Pos.Raw.get a ⟨1⟩).toNat
+    freshGo b c d e a size k
 
 /-! ### Maps -/
 
@@ -213,8 +214,8 @@ def build (n : Nat) : M :=
     let s := ",".intercalate ((List.range n).map fun i => if i % 2 == 0 then "é1" else "€")
     fieldsGo s s.startPos 0 (n + 1)
   | "posFresh" =>
-    let ss := (List.range 9).map fun i => String.ofList ('é' :: List.replicate (n / 9 + 1) (Char.ofNat (97 + i)))
-    freshGo ss 0 n
+    let t (i : Nat) := String.ofList ('é' :: List.replicate n (Char.ofNat (97 + i)))
+    freshGo (t 0) (t 1) (t 2) (t 3) (t 4) 0 n
   -- maps
   | "mapInsert" => (build n).size
   | "mapShared" => insertSharedGo {} {} n

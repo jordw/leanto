@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 use crate::rt::{self, List, Nat};
-use crate::lean::{StringLegacyIterator, char_utf8_size, inst_to_string_nat, leanto_impl_find_from_p, leanto_impl_pos_, leanto_impl_pos_bang, leanto_impl_pos_find_p, leanto_impl_pos_find_s, leanto_impl_pos_get_, leanto_impl_pos_get_bang, leanto_impl_pos_next_, leanto_impl_pos_next_bang, leanto_impl_pos_prev_, leanto_impl_pos_prev_bang, leanto_impl_raw_get_, leanto_impl_raw_get_bang, leanto_impl_rev_find_from_p, leanto_impl_slice_, leanto_impl_slice_bang, leanto_impl_split_from, leanto_impl_string_drop_end, leanto_impl_string_find_c, leanto_impl_string_find_p, leanto_impl_string_find_s, leanto_impl_string_find_s2, leanto_impl_string_rev_find_p, leanto_impl_string_split_inclusive_s, leanto_impl_string_split_s, leanto_impl_string_to_nat_, list_flat_map_tr, list_to_string, string_legacy_iterator_curr, string_legacy_iterator_has_next, string_legacy_iterator_next, string_legacy_mk_iterator, string_pos_raw_offset_of_pos_aux, string_pos_raw_substr_eq, string_split_aux, string_to_raw_substring, substring_raw_bsize, substring_raw_drop, substring_raw_drop_while, substring_raw_extract, substring_raw_pos_of, substring_raw_take_while, substring_raw_to_string};
+use crate::lean::{StringLegacyIterator, char_utf8_size, inst_to_string_nat, leanto_impl_pos_, leanto_impl_pos_bang, leanto_impl_pos_get_, leanto_impl_pos_get_bang, leanto_impl_pos_next_, leanto_impl_pos_next_bang, leanto_impl_pos_prev_, leanto_impl_pos_prev_bang, leanto_impl_raw_get_, leanto_impl_raw_get_bang, leanto_impl_slice_, leanto_impl_slice_bang, leanto_impl_split_from, leanto_impl_string_drop_end, leanto_impl_string_split_inclusive_s, leanto_impl_string_split_s, leanto_impl_string_to_nat_, list_flat_map_tr, list_to_string, string_legacy_iterator_curr, string_legacy_iterator_has_next, string_legacy_iterator_next, string_legacy_mk_iterator, string_pos_raw_offset_of_pos_aux, string_pos_raw_substr_eq, string_split_aux, string_to_raw_substring, substring_raw_bsize, substring_raw_drop, substring_raw_drop_while, substring_raw_extract, substring_raw_pos_of, substring_raw_take_while, substring_raw_to_string};
 
 /// Lean: `Fixtures.StrPos.br` (Fixtures/StrPos.lean:15)
 pub(crate) fn br(s: String) -> String {
@@ -305,7 +305,7 @@ pub(crate) fn fields(s: String, mut p: Nat, mut x: Nat) -> List<String> {
             }
         } else {
             let n = x - 1;
-            let q = leanto_impl_pos_find_p(s.clone(), p.clone(), Arc::new(move |x_1: char| x_1 == ','));
+            let q = rt::str_find(&s, &|c| c == ',', &p).unwrap_or(rt::str_utf8_size(&s));
             let f = rt::str_extract(&s, &p, &q);
             if q == rt::str_utf8_size(&s) {
                 let mut result2 = List::cons(f, List::new());
@@ -409,37 +409,37 @@ pub fn run_pos(op: String, arg: String) -> String {
                         let x337 = rt::str_utf8_size(&head);
                         rt::str_push(String::from(""), leanto_impl_pos_get_bang(head.clone(), x337.clone())) + " " + &leanto_impl_pos_next_bang(head.clone(), x337.clone()).to_string() + " " + &leanto_impl_pos_prev_bang(head.clone(), Nat::from(0)).to_string() + " " + &br(leanto_impl_slice_bang(head.clone(), x337.clone(), Nat::from(0)))
                     } else if op == "find?" {
-                        kinds(show_opt(leanto_impl_string_find_s(head.clone(), head2).map(f3.as_ref())), show_opt(leanto_impl_find_from_p(head.clone(), Arc::new(move |x_1: char| x_1 == c), rt::str_utf8_size(&head) + 1, Nat::from(0)).map(f3.as_ref())), show_opt(leanto_impl_find_from_p(head.clone(), Arc::new(move |c2: char| '0' <= c2 && c2 <= '9'), rt::str_utf8_size(&head) + 1, Nat::from(0)).map(f3.as_ref())))
+                        kinds(show_opt(rt::str_find_str(&head, &head2, &Nat::from(0)).map(f3.as_ref())), show_opt(rt::str_find(&head, &|c2| c2 == c, &Nat::from(0)).map(f3.as_ref())), show_opt(rt::str_find(&head, &|c3| '0' <= c3 && c3 <= '9', &Nat::from(0)).map(f3.as_ref())))
                     } else if op == "find" {
-                        kinds(leanto_impl_string_find_s2(head.clone(), head2).to_string(), leanto_impl_string_find_c(head.clone(), c).to_string(), leanto_impl_string_find_p(head.clone(), Arc::new(move |c3: char| '0' <= c3 && c3 <= '9')).to_string())
+                        kinds(rt::str_find_str(&head, &head2, &Nat::from(0)).unwrap_or(rt::str_utf8_size(&head)).to_string(), rt::str_find(&head, &|c4| c4 == c, &Nat::from(0)).unwrap_or(rt::str_utf8_size(&head)).to_string(), rt::str_find(&head, &|c5| '0' <= c5 && c5 <= '9', &Nat::from(0)).unwrap_or(rt::str_utf8_size(&head)).to_string())
                     } else if op == "revFind?" {
-                        kinds(String::from("-"), show_opt(leanto_impl_string_rev_find_p(head.clone(), Arc::new(move |x_2: char| x_2 == c)).map(f4.as_ref())), show_opt(leanto_impl_string_rev_find_p(head.clone(), Arc::new(move |c4: char| '0' <= c4 && c4 <= '9')).map(f4.as_ref())))
+                        kinds(String::from("-"), show_opt(rt::str_rev_find(&head, &|c6| c6 == c, &rt::str_utf8_size(&head)).map(f4.as_ref())), show_opt(rt::str_rev_find(&head, &|c7| '0' <= c7 && c7 <= '9', &rt::str_utf8_size(&head)).map(f4.as_ref())))
                     } else if op == "posFind" {
                         let x407 = leanto_impl_pos_(head.clone(), y2);
                         match x407 {
                             None => String::from("invalid"),
                             Some(val3) => {
-                                let x418 = Arc::new(move |c5: char| '0' <= c5 && c5 <= '9');
-                                kinds(leanto_impl_pos_find_s(head.clone(), val3.clone(), head2).to_string(), leanto_impl_pos_find_p(head.clone(), val3.clone(), Arc::new(move |x_3: char| x_3 == c)).to_string(), leanto_impl_pos_find_p(head.clone(), val3.clone(), x418.clone()).to_string()) + &(String::from(" rev=") + &show_opt(leanto_impl_rev_find_from_p(head.clone(), Arc::new(move |x_4: char| x_4 == c), &val3 + 1, val3.clone()).map(f10.as_ref())) + " revPred=" + &show_opt(leanto_impl_rev_find_from_p(head.clone(), x418.clone(), &val3 + 1, val3.clone()).map(f10.as_ref())))
+                                let x418 = Arc::new(move |c9: char| '0' <= c9 && c9 <= '9');
+                                kinds(rt::str_find_str(&head, &head2, &val3).unwrap_or(rt::str_utf8_size(&head)).to_string(), rt::str_find(&head, &|c8| c8 == c, &val3).unwrap_or(rt::str_utf8_size(&head)).to_string(), rt::str_find(&head, &*x418, &val3).unwrap_or(rt::str_utf8_size(&head)).to_string()) + &(String::from(" rev=") + &show_opt(rt::str_rev_find(&head, &|c10| c10 == c, &val3).map(f10.as_ref())) + " revPred=" + &show_opt(rt::str_rev_find(&head, &*x418, &val3).map(f10.as_ref())))
                             }
                         }
                     } else if op == "fields" { pieces(fields(head, Nat::from(0), size + 1)) } else if op == "split" {
-                        kinds(pieces(leanto_impl_string_split_s(head.clone(), head2).map(&*f5)), pieces(leanto_impl_split_from(Arc::new(move |x_5: char| x_5 == c), false, rt::str_chars(&head), List::new(), List::new()).map(&*f5)), pieces(leanto_impl_split_from(Arc::new(move |c6: char| '0' <= c6 && c6 <= '9'), false, rt::str_chars(&head), List::new(), List::new()).map(&*f5)))
+                        kinds(pieces(leanto_impl_string_split_s(head.clone(), head2).map(&*f5)), pieces(leanto_impl_split_from(Arc::new(move |x_1: char| x_1 == c), false, rt::str_chars(&head), List::new(), List::new()).map(&*f5)), pieces(leanto_impl_split_from(Arc::new(move |c12: char| '0' <= c12 && c12 <= '9'), false, rt::str_chars(&head), List::new(), List::new()).map(&*f5)))
                     } else if op == "splitInclusive" {
-                        kinds(pieces(leanto_impl_string_split_inclusive_s(head.clone(), head2).map(&*f6)), pieces(leanto_impl_split_from(Arc::new(move |x_6: char| x_6 == c), true, rt::str_chars(&head), List::new(), List::new()).map(&*f6)), pieces(leanto_impl_split_from(Arc::new(move |c7: char| '0' <= c7 && c7 <= '9'), true, rt::str_chars(&head), List::new(), List::new()).map(&*f6)))
+                        kinds(pieces(leanto_impl_string_split_inclusive_s(head.clone(), head2).map(&*f6)), pieces(leanto_impl_split_from(Arc::new(move |x_2: char| x_2 == c), true, rt::str_chars(&head), List::new(), List::new()).map(&*f6)), pieces(leanto_impl_split_from(Arc::new(move |c14: char| '0' <= c14 && c14 <= '9'), true, rt::str_chars(&head), List::new(), List::new()).map(&*f6)))
                     } else if op == "splitArray" {
-                        let a = leanto_impl_split_from(Arc::new(move |x_7: char| x_7 == c), false, rt::str_chars(&head), List::new(), List::new()).map(|x21| x21);
+                        let a = leanto_impl_split_from(Arc::new(move |x_3: char| x_3 == c), false, rt::str_chars(&head), List::new(), List::new()).map(|x21| x21);
                         a.length().to_string() + " " + &pieces(a.clone()) + " legacy=" + &pieces(string_split_aux(head, Arc::new(move |x75: char| x75 == c), Nat::from(0), Nat::from(0), List::new()))
                     } else if op == "slice" {
                         let sl = leanto_impl_string_drop_end(rt::str_chars(&head).drop(&Nat::from(1)).iter().collect::<String>(), Nat::from(1));
-                        let found = leanto_impl_find_from_p(sl.clone(), Arc::new(move |x_8: char| x_8 == c), rt::str_utf8_size(&sl) + 1, Nat::from(0)).map(f8.as_ref());
-                        let rev = leanto_impl_string_rev_find_p(sl.clone(), Arc::new(move |x_9: char| x_9 == c)).map(f8.as_ref());
-                        let parts = leanto_impl_split_from(Arc::new(move |x_10: char| x_10 == c), false, rt::str_chars(&sl), List::new(), List::new()).map(&*f7);
+                        let found = rt::str_find(&sl, &|c16| c16 == c, &Nat::from(0)).map(f8.as_ref());
+                        let rev = rt::str_rev_find(&sl, &|c17| c17 == c, &rt::str_utf8_size(&sl)).map(f8.as_ref());
+                        let parts = leanto_impl_split_from(Arc::new(move |x_4: char| x_4 == c), false, rt::str_chars(&sl), List::new(), List::new()).map(&*f7);
                         let at__ = leanto_impl_pos_(sl.clone(), y2).map(|q3| show_char_(leanto_impl_pos_get_(sl.clone(), q3.clone())) + "/" + &br(rt::str_extract(&sl, &q3, &rt::str_utf8_size(&sl))) + "/" + &br(rt::str_extract(&sl, &Nat::from(0), &q3)));
-                        rt::str_intercalate(&String::from(" "), &walk_slice(sl.clone(), Nat::from(0), size + 1)) + " size=" + &rt::str_utf8_size(&sl).to_string() + " end=" + &rt::str_utf8_size(&sl).to_string() + " find?=" + &show_opt(found) + " rev=" + &show_opt(rev) + " split=" + &pieces(parts) + " at=" + &show_str_(at__) + " ins=" + &pieces(leanto_impl_split_from(Arc::new(move |x_11: char| x_11 == c), true, rt::str_chars(&sl), List::new(), List::new()).map(&*f7))
+                        rt::str_intercalate(&String::from(" "), &walk_slice(sl.clone(), Nat::from(0), size + 1)) + " size=" + &rt::str_utf8_size(&sl).to_string() + " end=" + &rt::str_utf8_size(&sl).to_string() + " find?=" + &show_opt(found) + " rev=" + &show_opt(rev) + " split=" + &pieces(parts) + " at=" + &show_str_(at__) + " ins=" + &pieces(leanto_impl_split_from(Arc::new(move |x_5: char| x_5 == c), true, rt::str_chars(&sl), List::new(), List::new()).map(&*f7))
                     } else if op == "substring" {
                         let sub = substring_raw_drop(string_to_raw_substring(head), Nat::from(1));
-                        let x567 = Arc::new(move |c8: char| 'A' <= c8 && c8 <= 'Z' || 'a' <= c8 && c8 <= 'z');
+                        let x567 = Arc::new(move |c20: char| 'A' <= c20 && c20 <= 'Z' || 'a' <= c20 && c20 <= 'z');
                         br(substring_raw_to_string(substring_raw_take_while(sub.clone(), x567.clone()))) + " " + &br(substring_raw_to_string(substring_raw_drop_while(sub.clone(), x567.clone()))) + " " + &substring_raw_bsize(sub.clone()).to_string() + " " + &substring_raw_pos_of(sub.clone(), c).to_string() + " " + &br(substring_raw_to_string(substring_raw_extract(sub.clone(), Nat::from(0), y2)))
                     } else { String::from("bad op") }
                 } else { String::from("bad arg") }

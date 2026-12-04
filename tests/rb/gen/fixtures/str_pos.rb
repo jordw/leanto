@@ -303,7 +303,7 @@ module Fixtures
           end
         else
           n = Leanto::Rt.nat_sub(x, 1)
-          q = Lean.leanto_impl_pos_find_p(s, p, ->(x_1) { x_1 == "," })
+          q = Leanto::Rt.get_d(Leanto::Rt.string_find(s, ->(c) { c == "," }, p), Leanto::Rt.string_utf8_size(s))
           f = Leanto::Rt.string_extract(s, p, q)
           if q == Leanto::Rt.string_utf8_size(s)
             result2 = [f, *[]].reverse
@@ -473,39 +473,39 @@ module Fixtures
                 x337 = Leanto::Rt.string_utf8_size(head)
                 "" + Lean.leanto_impl_pos_get_bang(head, x337) + " " + Lean.leanto_impl_pos_next_bang(head, x337).to_s + " " + Lean.leanto_impl_pos_prev_bang(head, 0).to_s + " " + br(Lean.leanto_impl_slice_bang(head, x337, 0))
               elsif op == "find?"
-                kinds(show_opt(Leanto::Rt.option_map(f3, Lean.leanto_impl_string_find_s(head, head2))), show_opt(Leanto::Rt.option_map(f3, Lean.leanto_impl_find_from_p(head, ->(x_1) { x_1 == c }, Leanto::Rt.string_utf8_size(head) + 1, 0))), show_opt(Leanto::Rt.option_map(f3, Lean.leanto_impl_find_from_p(head, ->(c2) { "0" <= c2 && c2 <= "9" }, Leanto::Rt.string_utf8_size(head) + 1, 0))))
+                kinds(show_opt(Leanto::Rt.option_map(f3, Leanto::Rt.string_find_str(head, head2, 0))), show_opt(Leanto::Rt.option_map(f3, Leanto::Rt.string_find(head, ->(c2) { c2 == c }, 0))), show_opt(Leanto::Rt.option_map(f3, Leanto::Rt.string_find(head, ->(c3) { "0" <= c3 && c3 <= "9" }, 0))))
               elsif op == "find"
-                kinds(Lean.leanto_impl_string_find_s2(head, head2).to_s, Lean.leanto_impl_string_find_c(head, c).to_s, Lean.leanto_impl_string_find_p(head, ->(c3) { "0" <= c3 && c3 <= "9" }).to_s)
+                kinds(Leanto::Rt.get_d(Leanto::Rt.string_find_str(head, head2, 0), Leanto::Rt.string_utf8_size(head)).to_s, Leanto::Rt.get_d(Leanto::Rt.string_find(head, ->(c4) { c4 == c }, 0), Leanto::Rt.string_utf8_size(head)).to_s, Leanto::Rt.get_d(Leanto::Rt.string_find(head, ->(c5) { "0" <= c5 && c5 <= "9" }, 0), Leanto::Rt.string_utf8_size(head)).to_s)
               elsif op == "revFind?"
-                kinds("-", show_opt(Leanto::Rt.option_map(f4, Lean.leanto_impl_string_rev_find_p(head, ->(x_2) { x_2 == c }))), show_opt(Leanto::Rt.option_map(f4, Lean.leanto_impl_string_rev_find_p(head, ->(c4) { "0" <= c4 && c4 <= "9" }))))
+                kinds("-", show_opt(Leanto::Rt.option_map(f4, Leanto::Rt.string_rev_find(head, ->(c6) { c6 == c }, Leanto::Rt.string_utf8_size(head)))), show_opt(Leanto::Rt.option_map(f4, Leanto::Rt.string_rev_find(head, ->(c7) { "0" <= c7 && c7 <= "9" }, Leanto::Rt.string_utf8_size(head)))))
               elsif op == "posFind"
                 x407 = Lean.leanto_impl_pos_(head, y2)
                 if x407.nil?
                   "invalid"
                 else
                   val3 = x407
-                  x418 = ->(c5) { "0" <= c5 && c5 <= "9" }
-                  kinds(Lean.leanto_impl_pos_find_s(head, val3, head2).to_s, Lean.leanto_impl_pos_find_p(head, val3, ->(x_3) { x_3 == c }).to_s, Lean.leanto_impl_pos_find_p(head, val3, x418).to_s) + (" rev=" + show_opt(Leanto::Rt.option_map(f10, Lean.leanto_impl_rev_find_from_p(head, ->(x_4) { x_4 == c }, val3 + 1, val3))) + " revPred=" + show_opt(Leanto::Rt.option_map(f10, Lean.leanto_impl_rev_find_from_p(head, x418, val3 + 1, val3))))
+                  x418 = ->(c9) { "0" <= c9 && c9 <= "9" }
+                  kinds(Leanto::Rt.get_d(Leanto::Rt.string_find_str(head, head2, val3), Leanto::Rt.string_utf8_size(head)).to_s, Leanto::Rt.get_d(Leanto::Rt.string_find(head, ->(c8) { c8 == c }, val3), Leanto::Rt.string_utf8_size(head)).to_s, Leanto::Rt.get_d(Leanto::Rt.string_find(head, x418, val3), Leanto::Rt.string_utf8_size(head)).to_s) + (" rev=" + show_opt(Leanto::Rt.option_map(f10, Leanto::Rt.string_rev_find(head, ->(c10) { c10 == c }, val3))) + " revPred=" + show_opt(Leanto::Rt.option_map(f10, Leanto::Rt.string_rev_find(head, x418, val3))))
                 end
               elsif op == "fields"
                 pieces(fields(head, 0, size + 1))
               elsif op == "split"
-                kinds(pieces(Lean.leanto_impl_string_split_s(head, head2).map(&f5)), pieces(Lean.leanto_impl_split_from(->(x_5) { x_5 == c }, false, head.chars, [], []).map(&f5)), pieces(Lean.leanto_impl_split_from(->(c6) { "0" <= c6 && c6 <= "9" }, false, head.chars, [], []).map(&f5)))
+                kinds(pieces(Lean.leanto_impl_string_split_s(head, head2).map(&f5)), pieces(Lean.leanto_impl_split_from(->(x_1) { x_1 == c }, false, head.chars, [], []).map(&f5)), pieces(Lean.leanto_impl_split_from(->(c12) { "0" <= c12 && c12 <= "9" }, false, head.chars, [], []).map(&f5)))
               elsif op == "splitInclusive"
-                kinds(pieces(Lean.leanto_impl_string_split_inclusive_s(head, head2).map(&f6)), pieces(Lean.leanto_impl_split_from(->(x_6) { x_6 == c }, true, head.chars, [], []).map(&f6)), pieces(Lean.leanto_impl_split_from(->(c7) { "0" <= c7 && c7 <= "9" }, true, head.chars, [], []).map(&f6)))
+                kinds(pieces(Lean.leanto_impl_string_split_inclusive_s(head, head2).map(&f6)), pieces(Lean.leanto_impl_split_from(->(x_2) { x_2 == c }, true, head.chars, [], []).map(&f6)), pieces(Lean.leanto_impl_split_from(->(c14) { "0" <= c14 && c14 <= "9" }, true, head.chars, [], []).map(&f6)))
               elsif op == "splitArray"
-                a = Lean.leanto_impl_split_from(->(x_7) { x_7 == c }, false, head.chars, [], []).map { |x21| x21 }
+                a = Lean.leanto_impl_split_from(->(x_3) { x_3 == c }, false, head.chars, [], []).map { |x21| x21 }
                 a.length.to_s + " " + pieces(a) + " legacy=" + pieces(Lean.string_split_aux(head, ->(x75) { x75 == c }, 0, 0, []))
               elsif op == "slice"
                 sl = Lean.leanto_impl_string_drop_end(Leanto::Rt.drop(1, head.chars).join, 1)
-                found = Leanto::Rt.option_map(f8, Lean.leanto_impl_find_from_p(sl, ->(x_8) { x_8 == c }, Leanto::Rt.string_utf8_size(sl) + 1, 0))
-                rev = Leanto::Rt.option_map(f8, Lean.leanto_impl_string_rev_find_p(sl, ->(x_9) { x_9 == c }))
-                parts = Lean.leanto_impl_split_from(->(x_10) { x_10 == c }, false, sl.chars, [], []).map(&f7)
+                found = Leanto::Rt.option_map(f8, Leanto::Rt.string_find(sl, ->(c16) { c16 == c }, 0))
+                rev = Leanto::Rt.option_map(f8, Leanto::Rt.string_rev_find(sl, ->(c17) { c17 == c }, Leanto::Rt.string_utf8_size(sl)))
+                parts = Lean.leanto_impl_split_from(->(x_4) { x_4 == c }, false, sl.chars, [], []).map(&f7)
                 at_ = Lean.leanto_impl_pos_(sl, y2)&.then { |q3| show_char_(Lean.leanto_impl_pos_get_(sl, q3)) + "/" + br(Leanto::Rt.string_extract(sl, q3, Leanto::Rt.string_utf8_size(sl))) + "/" + br(Leanto::Rt.string_extract(sl, 0, q3)) }
-                walk_slice(sl, 0, size + 1).join(" ") + " size=" + Leanto::Rt.string_utf8_size(sl).to_s + " end=" + Leanto::Rt.string_utf8_size(sl).to_s + " find?=" + show_opt(found) + " rev=" + show_opt(rev) + " split=" + pieces(parts) + " at=" + show_str_(at_) + " ins=" + pieces(Lean.leanto_impl_split_from(->(x_11) { x_11 == c }, true, sl.chars, [], []).map(&f7))
+                walk_slice(sl, 0, size + 1).join(" ") + " size=" + Leanto::Rt.string_utf8_size(sl).to_s + " end=" + Leanto::Rt.string_utf8_size(sl).to_s + " find?=" + show_opt(found) + " rev=" + show_opt(rev) + " split=" + pieces(parts) + " at=" + show_str_(at_) + " ins=" + pieces(Lean.leanto_impl_split_from(->(x_5) { x_5 == c }, true, sl.chars, [], []).map(&f7))
               elsif op == "substring"
                 sub = Lean.substring_raw_drop(Lean.string_to_raw_substring(head), 1)
-                x567 = ->(c8) { "A" <= c8 && c8 <= "Z" || "a" <= c8 && c8 <= "z" }
+                x567 = ->(c20) { "A" <= c20 && c20 <= "Z" || "a" <= c20 && c20 <= "z" }
                 br(Lean.substring_raw_to_string(Lean.substring_raw_take_while(sub, x567))) + " " + br(Lean.substring_raw_to_string(Lean.substring_raw_drop_while(sub, x567))) + " " + Lean.substring_raw_bsize(sub).to_s + " " + Lean.substring_raw_pos_of(sub, c).to_s + " " + br(Lean.substring_raw_to_string(Lean.substring_raw_extract(sub, 0, y2)))
               else
                 "bad op"

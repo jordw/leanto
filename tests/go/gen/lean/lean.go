@@ -706,7 +706,9 @@ func substringRawNextn(x SubstringRaw, x2 rt.Nat, x3 rt.Nat) rt.Nat {
 // SubstringRawPosOf is Lean's `Substring.Raw.posOf` (Init/Data/String/Substring.lean:154).
 func SubstringRawPosOf(s SubstringRaw, c rune) rt.Nat {
 	x5 := rt.OptionMap(substringRawToSlice(s), func(x string) rt.Nat {
-		return LeantoImplStringFindC(x, c)
+		return rt.StrFind(x, func(c2 rune) bool {
+			return c2 == c
+		}, rt.NatOf(0)).GetD(rt.StrUtf8Size(x))
 	})
 	if x5.IsNone() {
 		return SubstringRawBsize(s)
@@ -1051,7 +1053,7 @@ func LeantoImplRawGetBang(s string, p rt.Nat) rune {
 	return rt.Panic("PANIC at "+"Leanto.Impl.rawGetBang"+" "+"Leanto.Impl"+":"+rt.NatOf(249).String()+":"+rt.NatOf(7).String()+": "+"invalid `String.Pos` at `String.get!`", CharInstInhabited().Default)
 }
 
-// LeantoImplPosGet is Lean's `Leanto.Impl.posGet?` (Leanto/Impl.lean:258).
+// LeantoImplPosGet is Lean's `Leanto.Impl.posGet?` (Leanto/Impl.lean:255).
 func LeantoImplPosGet(s string, p rt.Nat) rt.Option[rune] {
 	if p == rt.StrUtf8Size(s) {
 		return rt.None[rune]()
@@ -1059,15 +1061,15 @@ func LeantoImplPosGet(s string, p rt.Nat) rt.Option[rune] {
 	return rt.Some(rt.StrGet(s, p))
 }
 
-// LeantoImplPosGetBang is Lean's `Leanto.Impl.posGetBang` (Leanto/Impl.lean:262).
+// LeantoImplPosGetBang is Lean's `Leanto.Impl.posGetBang` (Leanto/Impl.lean:259).
 func LeantoImplPosGetBang(s string, p rt.Nat) rune {
 	if p == rt.StrUtf8Size(s) {
-		return rt.Panic("PANIC at "+"Leanto.Impl.posGetBang"+" "+"Leanto.Impl"+":"+rt.NatOf(264).String()+":"+rt.NatOf(29).String()+": "+"Cannot retrieve character at end position", CharInstInhabited().Default)
+		return rt.Panic("PANIC at "+"Leanto.Impl.posGetBang"+" "+"Leanto.Impl"+":"+rt.NatOf(261).String()+":"+rt.NatOf(29).String()+": "+"Cannot retrieve character at end position", CharInstInhabited().Default)
 	}
 	return rt.StrGet(s, p)
 }
 
-// LeantoImplPosNext is Lean's `Leanto.Impl.posNext?` (Leanto/Impl.lean:267).
+// LeantoImplPosNext is Lean's `Leanto.Impl.posNext?` (Leanto/Impl.lean:264).
 func LeantoImplPosNext(s string, p rt.Nat) rt.Option[rt.Nat] {
 	if p == rt.StrUtf8Size(s) {
 		return rt.None[rt.Nat]()
@@ -1075,15 +1077,15 @@ func LeantoImplPosNext(s string, p rt.Nat) rt.Option[rt.Nat] {
 	return rt.Some(p.Add(CharUtf8Size(rt.StrGet(s, p))))
 }
 
-// LeantoImplPosNextBang is Lean's `Leanto.Impl.posNextBang` (Leanto/Impl.lean:271).
+// LeantoImplPosNextBang is Lean's `Leanto.Impl.posNextBang` (Leanto/Impl.lean:268).
 func LeantoImplPosNextBang(s string, p rt.Nat) rt.Nat {
 	if p == rt.StrUtf8Size(s) {
-		return rt.Panic("PANIC at "+"Leanto.Impl.posNextBang"+" "+"Leanto.Impl"+":"+rt.NatOf(273).String()+":"+rt.NatOf(29).String()+": "+"Cannot advance the end position", InstInhabitedNat().Default)
+		return rt.Panic("PANIC at "+"Leanto.Impl.posNextBang"+" "+"Leanto.Impl"+":"+rt.NatOf(270).String()+":"+rt.NatOf(29).String()+": "+"Cannot advance the end position", InstInhabitedNat().Default)
 	}
 	return p.Add(CharUtf8Size(rt.StrGet(s, p)))
 }
 
-// LeantoImplPosPrev is Lean's `Leanto.Impl.posPrev?` (Leanto/Impl.lean:278).
+// LeantoImplPosPrev is Lean's `Leanto.Impl.posPrev?` (Leanto/Impl.lean:275).
 func LeantoImplPosPrev(s string, p rt.Nat) rt.Option[rt.Nat] {
 	if p.IsZero() {
 		return rt.None[rt.Nat]()
@@ -1091,15 +1093,15 @@ func LeantoImplPosPrev(s string, p rt.Nat) rt.Option[rt.Nat] {
 	return rt.Some(rt.StrPrev(s, p))
 }
 
-// LeantoImplPosPrevBang is Lean's `Leanto.Impl.posPrevBang` (Leanto/Impl.lean:281).
+// LeantoImplPosPrevBang is Lean's `Leanto.Impl.posPrevBang` (Leanto/Impl.lean:278).
 func LeantoImplPosPrevBang(s string, p rt.Nat) rt.Nat {
 	if p.IsZero() {
-		return rt.Panic("PANIC at "+"Leanto.Impl.posPrevBang"+" "+"Leanto.Impl"+":"+rt.NatOf(283).String()+":"+rt.NatOf(16).String()+": "+"The start position has no previous position", InstInhabitedNat().Default)
+		return rt.Panic("PANIC at "+"Leanto.Impl.posPrevBang"+" "+"Leanto.Impl"+":"+rt.NatOf(280).String()+":"+rt.NatOf(16).String()+": "+"The start position has no previous position", InstInhabitedNat().Default)
 	}
 	return rt.StrPrev(s, p)
 }
 
-// LeantoImplPos is Lean's `Leanto.Impl.pos?` (Leanto/Impl.lean:285).
+// LeantoImplPos is Lean's `Leanto.Impl.pos?` (Leanto/Impl.lean:282).
 func LeantoImplPos(s string, p rt.Nat) rt.Option[rt.Nat] {
 	if rt.StrIsValid(s, p) {
 		return rt.Some(p)
@@ -1107,15 +1109,15 @@ func LeantoImplPos(s string, p rt.Nat) rt.Option[rt.Nat] {
 	return rt.None[rt.Nat]()
 }
 
-// LeantoImplPosBang is Lean's `Leanto.Impl.posBang` (Leanto/Impl.lean:288).
+// LeantoImplPosBang is Lean's `Leanto.Impl.posBang` (Leanto/Impl.lean:285).
 func LeantoImplPosBang(s string, p rt.Nat) rt.Nat {
 	if rt.StrIsValid(s, p) {
 		return p
 	}
-	return rt.Panic("PANIC at "+"Leanto.Impl.posBang"+" "+"Leanto.Impl"+":"+rt.NatOf(290).String()+":"+rt.NatOf(46).String()+": "+"Offset is not at a valid UTF-8 character boundary", InstInhabitedNat().Default)
+	return rt.Panic("PANIC at "+"Leanto.Impl.posBang"+" "+"Leanto.Impl"+":"+rt.NatOf(287).String()+":"+rt.NatOf(46).String()+": "+"Offset is not at a valid UTF-8 character boundary", InstInhabitedNat().Default)
 }
 
-// LeantoImplSlice is Lean's `Leanto.Impl.slice?` (Leanto/Impl.lean:302).
+// LeantoImplSlice is Lean's `Leanto.Impl.slice?` (Leanto/Impl.lean:299).
 func LeantoImplSlice(s string, b rt.Nat, e rt.Nat) rt.Option[string] {
 	if b.Le(e) {
 		return rt.Some(rt.StrExtract(s, b, e))
@@ -1123,143 +1125,15 @@ func LeantoImplSlice(s string, b rt.Nat, e rt.Nat) rt.Option[string] {
 	return rt.None[string]()
 }
 
-// LeantoImplSliceBang is Lean's `Leanto.Impl.sliceBang` (Leanto/Impl.lean:305).
+// LeantoImplSliceBang is Lean's `Leanto.Impl.sliceBang` (Leanto/Impl.lean:302).
 func LeantoImplSliceBang(s string, b rt.Nat, e rt.Nat) string {
 	if b.Le(e) {
 		return rt.StrExtract(s, b, e)
 	}
-	return rt.Panic("PANIC at "+"Leanto.Impl.sliceBang"+" "+"Leanto.Impl"+":"+rt.NatOf(307).String()+":"+rt.NatOf(35).String()+": "+"Starting position must be less than or equal to end position.", StringInstInhabited().Default)
+	return rt.Panic("PANIC at "+"Leanto.Impl.sliceBang"+" "+"Leanto.Impl"+":"+rt.NatOf(304).String()+":"+rt.NatOf(35).String()+": "+"Starting position must be less than or equal to end position.", StringInstInhabited().Default)
 }
 
-// LeantoImplFindFromP is Lean's `Leanto.Impl.findFromP` (Leanto/Impl.lean:315).
-func LeantoImplFindFromP(s string, p func(rune) bool, x rt.Nat, x2 rt.Nat) rt.Option[rt.Nat] {
-	for {
-		if x.IsZero() {
-			return rt.None[rt.Nat]()
-		}
-		n := x.Sub(rt.NatOf(1))
-		x5 := x2.Lt(rt.StrUtf8Size(s))
-		if x5 {
-			c := rt.StrGet(s, x2)
-			if p(c) == x5 {
-				return rt.Some(x2)
-			}
-			x, x2 = n, x2.Add(CharUtf8Size(c))
-			continue
-		}
-		return rt.None[rt.Nat]()
-	}
-}
-
-// LeantoImplRevFindFromP is Lean's `Leanto.Impl.revFindFromP` (Leanto/Impl.lean:325).
-func LeantoImplRevFindFromP(s string, p func(rune) bool, x rt.Nat, x2 rt.Nat) rt.Option[rt.Nat] {
-	for {
-		if x.IsZero() {
-			return rt.None[rt.Nat]()
-		}
-		n := x.Sub(rt.NatOf(1))
-		if x2.IsZero() {
-			return rt.None[rt.Nat]()
-		}
-		r := rt.StrPrev(s, x2)
-		if p(rt.StrGet(s, r)) {
-			return rt.Some(r)
-		}
-		x, x2 = n, r
-	}
-}
-
-// leantoImplFindFromS is Lean's `Leanto.Impl.findFromS` (Leanto/Impl.lean:334).
-func leantoImplFindFromS(s string, pat string, x rt.Nat, x2 rt.Nat) rt.Option[rt.Nat] {
-	for {
-		if x.IsZero() {
-			return rt.None[rt.Nat]()
-		}
-		n := x.Sub(rt.NatOf(1))
-		x5 := x2.Add(rt.StrUtf8Size(pat))
-		x7 := x5.Le(rt.StrUtf8Size(s))
-		if x7 {
-			x8 := x2
-			if rt.StrExtract(s, x8, x5) == pat == x7 {
-				return rt.Some(x2)
-			}
-			x, x2 = n, x2.Add(CharUtf8Size(rt.StrGet(s, x8)))
-			continue
-		}
-		return rt.None[rt.Nat]()
-	}
-}
-
-// LeantoImplStringFindS is Lean's `Leanto.Impl.stringFind?S` (Leanto/Impl.lean:350).
-func LeantoImplStringFindS(s string, p string) rt.Option[rt.Nat] {
-	if p == "" {
-		return rt.Some(rt.NatOf(0))
-	}
-	return leantoImplFindFromS(s, p, rt.StrUtf8Size(s).Add(rt.NatOf(1)), rt.NatOf(0))
-}
-
-// LeantoImplStringFindP is Lean's `Leanto.Impl.stringFindP` (Leanto/Impl.lean:355).
-func LeantoImplStringFindP(s string, p func(rune) bool) rt.Nat {
-	x := LeantoImplFindFromP(s, p, rt.StrUtf8Size(s).Add(rt.NatOf(1)), rt.NatOf(0))
-	if x.IsNone() {
-		return rt.StrUtf8Size(s)
-	}
-	val := x.Value()
-	return val
-}
-
-// LeantoImplStringFindC is Lean's `Leanto.Impl.stringFindC` (Leanto/Impl.lean:358).
-func LeantoImplStringFindC(s string, c rune) rt.Nat {
-	x := LeantoImplFindFromP(s, func(x_1 rune) bool {
-		return x_1 == c
-	}, rt.StrUtf8Size(s).Add(rt.NatOf(1)), rt.NatOf(0))
-	if x.IsNone() {
-		return rt.StrUtf8Size(s)
-	}
-	val := x.Value()
-	return val
-}
-
-// LeantoImplStringFindS2 is Lean's `Leanto.Impl.stringFindS` (Leanto/Impl.lean:361).
-func LeantoImplStringFindS2(s string, p string) rt.Nat {
-	x := LeantoImplStringFindS(s, p)
-	if x.IsNone() {
-		return rt.StrUtf8Size(s)
-	}
-	val := x.Value()
-	return val
-}
-
-// LeantoImplStringRevFindP is Lean's `Leanto.Impl.stringRevFind?P` (Leanto/Impl.lean:364).
-func LeantoImplStringRevFindP(s string, p func(rune) bool) rt.Option[rt.Nat] {
-	x := rt.StrUtf8Size(s)
-	return LeantoImplRevFindFromP(s, p, x.Add(rt.NatOf(1)), x)
-}
-
-// LeantoImplPosFindP is Lean's `Leanto.Impl.posFindP` (Leanto/Impl.lean:371).
-func LeantoImplPosFindP(s string, q rt.Nat, p func(rune) bool) rt.Nat {
-	x5 := LeantoImplFindFromP(s, p, rt.StrUtf8Size(s).Add(rt.NatOf(1)).Sub(q), q)
-	if x5.IsNone() {
-		return rt.StrUtf8Size(s)
-	}
-	val := x5.Value()
-	return val
-}
-
-// LeantoImplPosFindS is Lean's `Leanto.Impl.posFindS` (Leanto/Impl.lean:378).
-func LeantoImplPosFindS(s string, q rt.Nat, p string) rt.Nat {
-	if p == "" {
-		return q
-	}
-	x8 := leantoImplFindFromS(s, p, rt.StrUtf8Size(s).Add(rt.NatOf(1)).Sub(q), q)
-	if x8.IsNone() {
-		return rt.StrUtf8Size(s)
-	}
-	val := x8.Value()
-	return val
-}
-
-// LeantoImplSplitFrom is Lean's `Leanto.Impl.splitFrom` (Leanto/Impl.lean:392).
+// LeantoImplSplitFrom is Lean's `Leanto.Impl.splitFrom` (Leanto/Impl.lean:315).
 func LeantoImplSplitFrom(p func(rune) bool, incl bool, x []rune, x2 []rune, x3 []string) []string {
 	x3 = rt.RevOwn(x3)
 	i := 0
@@ -1293,7 +1167,7 @@ func LeantoImplSplitFrom(p func(rune) bool, incl bool, x []rune, x2 []rune, x3 [
 	}
 }
 
-// LeantoImplStringSplitS is Lean's `Leanto.Impl.stringSplitS` (Leanto/Impl.lean:407).
+// LeantoImplStringSplitS is Lean's `Leanto.Impl.stringSplitS` (Leanto/Impl.lean:330).
 func LeantoImplStringSplitS(s string, p string) []string {
 	if p == "" {
 		return rt.Cons("", slices.Concat(rt.Map([]rune(s), func(c rune) string {
@@ -1303,7 +1177,7 @@ func LeantoImplStringSplitS(s string, p string) []string {
 	return rt.SplitOn(s, p)
 }
 
-// LeantoImplStringSplitInclusiveS is Lean's `Leanto.Impl.stringSplitInclusiveS` (Leanto/Impl.lean:418).
+// LeantoImplStringSplitInclusiveS is Lean's `Leanto.Impl.stringSplitInclusiveS` (Leanto/Impl.lean:341).
 func LeantoImplStringSplitInclusiveS(s string, p string) []string {
 	if p == "" {
 		return rt.Cons("", rt.Map([]rune(s), func(c rune) string {

@@ -311,7 +311,7 @@ public final class StrPos {
         }
       } else {
         BigInteger n = Rt.natSub(x, BigInteger.ONE);
-        BigInteger q = Lean.Leanto_Impl_posFindP(s, p, (Integer x_1) -> (int) x_1 == ',');
+        BigInteger q = Rt.stringFind(s, (Integer c) -> (int) c == ',', p).orElse(Rt.stringUtf8Size(s));
         String f = Rt.stringExtract(s, p, q);
         if (q.equals(Rt.stringUtf8Size(s))) {
           List<String> result2 = Rt.revOwn(Rt.cons(f, List.of()));
@@ -493,39 +493,39 @@ public final class StrPos {
               BigInteger x337 = Rt.stringUtf8Size(head);
               return "" + Character.toString(Lean.Leanto_Impl_posGetBang(head, x337)) + " " + Lean.Leanto_Impl_posNextBang(head, x337).toString() + " " + Lean.Leanto_Impl_posPrevBang(head, BigInteger.ZERO).toString() + " " + br(Lean.Leanto_Impl_sliceBang(head, x337, BigInteger.ZERO));
             } else if (op.equals("find?")) {
-              return kinds(showOpt(Lean.Leanto_Impl_stringFind_S(head, head2).map(f3)), showOpt(Lean.Leanto_Impl_findFromP(head, (Integer x_1) -> (int) x_1 == c, Rt.stringUtf8Size(head).add(BigInteger.ONE), BigInteger.ZERO).map(f3)), showOpt(Lean.Leanto_Impl_findFromP(head, (Integer c2) -> '0' <= c2 && c2 <= '9', Rt.stringUtf8Size(head).add(BigInteger.ONE), BigInteger.ZERO).map(f3)));
+              return kinds(showOpt(Rt.stringFindStr(head, head2, BigInteger.ZERO).map(f3)), showOpt(Rt.stringFind(head, (Integer c2) -> (int) c2 == c, BigInteger.ZERO).map(f3)), showOpt(Rt.stringFind(head, (Integer c3) -> '0' <= c3 && c3 <= '9', BigInteger.ZERO).map(f3)));
             } else if (op.equals("find")) {
-              return kinds(Lean.Leanto_Impl_stringFindS(head, head2).toString(), Lean.Leanto_Impl_stringFindC(head, c).toString(), Lean.Leanto_Impl_stringFindP(head, (Integer c3) -> '0' <= c3 && c3 <= '9').toString());
+              return kinds(Rt.stringFindStr(head, head2, BigInteger.ZERO).orElse(Rt.stringUtf8Size(head)).toString(), Rt.stringFind(head, (Integer c4) -> (int) c4 == c, BigInteger.ZERO).orElse(Rt.stringUtf8Size(head)).toString(), Rt.stringFind(head, (Integer c5) -> '0' <= c5 && c5 <= '9', BigInteger.ZERO).orElse(Rt.stringUtf8Size(head)).toString());
             } else if (op.equals("revFind?")) {
-              return kinds("-", showOpt(Lean.Leanto_Impl_stringRevFind_P(head, (Integer x_2) -> (int) x_2 == c).map(f4)), showOpt(Lean.Leanto_Impl_stringRevFind_P(head, (Integer c4) -> '0' <= c4 && c4 <= '9').map(f4)));
+              return kinds("-", showOpt(Rt.stringRevFind(head, (Integer c6) -> (int) c6 == c, Rt.stringUtf8Size(head)).map(f4)), showOpt(Rt.stringRevFind(head, (Integer c7) -> '0' <= c7 && c7 <= '9', Rt.stringUtf8Size(head)).map(f4)));
             } else if (op.equals("posFind")) {
               Optional<BigInteger> x407 = Lean.Leanto_Impl_pos_(head, y2);
               if (x407.isEmpty()) {
                 return "invalid";
               } else {
                 BigInteger val3 = x407.get();
-                Function<Integer, Boolean> x418 = (Integer c5) -> '0' <= c5 && c5 <= '9';
-                return kinds(Lean.Leanto_Impl_posFindS(head, val3, head2).toString(), Lean.Leanto_Impl_posFindP(head, val3, (Integer x_3) -> (int) x_3 == c).toString(), Lean.Leanto_Impl_posFindP(head, val3, x418).toString()) + (" rev=" + showOpt(Lean.Leanto_Impl_revFindFromP(head, (Integer x_4) -> (int) x_4 == c, val3.add(BigInteger.ONE), val3).map(f10)) + " revPred=" + showOpt(Lean.Leanto_Impl_revFindFromP(head, x418, val3.add(BigInteger.ONE), val3).map(f10)));
+                Function<Integer, Boolean> x418 = (Integer c9) -> '0' <= c9 && c9 <= '9';
+                return kinds(Rt.stringFindStr(head, head2, val3).orElse(Rt.stringUtf8Size(head)).toString(), Rt.stringFind(head, (Integer c8) -> (int) c8 == c, val3).orElse(Rt.stringUtf8Size(head)).toString(), Rt.stringFind(head, x418, val3).orElse(Rt.stringUtf8Size(head)).toString()) + (" rev=" + showOpt(Rt.stringRevFind(head, (Integer c10) -> (int) c10 == c, val3).map(f10)) + " revPred=" + showOpt(Rt.stringRevFind(head, x418, val3).map(f10)));
               }
             } else if (op.equals("fields")) {
               return pieces(fields(head, BigInteger.ZERO, size.add(BigInteger.ONE)));
             } else if (op.equals("split")) {
-              return kinds(pieces(Rt.map(Lean.Leanto_Impl_stringSplitS(head, head2), f5)), pieces(Rt.map(Lean.Leanto_Impl_splitFrom((Integer x_5) -> (int) x_5 == c, false, Rt.stringToList(head), List.of(), List.of()), f5)), pieces(Rt.map(Lean.Leanto_Impl_splitFrom((Integer c6) -> '0' <= c6 && c6 <= '9', false, Rt.stringToList(head), List.of(), List.of()), f5)));
+              return kinds(pieces(Rt.map(Lean.Leanto_Impl_stringSplitS(head, head2), f5)), pieces(Rt.map(Lean.Leanto_Impl_splitFrom((Integer x_1) -> (int) x_1 == c, false, Rt.stringToList(head), List.of(), List.of()), f5)), pieces(Rt.map(Lean.Leanto_Impl_splitFrom((Integer c12) -> '0' <= c12 && c12 <= '9', false, Rt.stringToList(head), List.of(), List.of()), f5)));
             } else if (op.equals("splitInclusive")) {
-              return kinds(pieces(Rt.map(Lean.Leanto_Impl_stringSplitInclusiveS(head, head2), f6)), pieces(Rt.map(Lean.Leanto_Impl_splitFrom((Integer x_6) -> (int) x_6 == c, true, Rt.stringToList(head), List.of(), List.of()), f6)), pieces(Rt.map(Lean.Leanto_Impl_splitFrom((Integer c7) -> '0' <= c7 && c7 <= '9', true, Rt.stringToList(head), List.of(), List.of()), f6)));
+              return kinds(pieces(Rt.map(Lean.Leanto_Impl_stringSplitInclusiveS(head, head2), f6)), pieces(Rt.map(Lean.Leanto_Impl_splitFrom((Integer x_2) -> (int) x_2 == c, true, Rt.stringToList(head), List.of(), List.of()), f6)), pieces(Rt.map(Lean.Leanto_Impl_splitFrom((Integer c14) -> '0' <= c14 && c14 <= '9', true, Rt.stringToList(head), List.of(), List.of()), f6)));
             } else if (op.equals("splitArray")) {
-              List<String> a = Rt.map(Lean.Leanto_Impl_splitFrom((Integer x_7) -> (int) x_7 == c, false, Rt.stringToList(head), List.of(), List.of()), (String x21) -> x21);
+              List<String> a = Rt.map(Lean.Leanto_Impl_splitFrom((Integer x_3) -> (int) x_3 == c, false, Rt.stringToList(head), List.of(), List.of()), (String x21) -> x21);
               return BigInteger.valueOf(a.size()).toString() + " " + pieces(a) + " legacy=" + pieces(Lean.String_splitAux(head, (Integer x75) -> (int) x75 == c, BigInteger.ZERO, BigInteger.ZERO, List.of()));
             } else if (op.equals("slice")) {
               String sl = Lean.Leanto_Impl_stringDropEnd(Rt.stringOfList(Rt.drop(BigInteger.ONE, Rt.stringToList(head))), BigInteger.ONE);
-              Optional<BigInteger> found = Lean.Leanto_Impl_findFromP(sl, (Integer x_8) -> (int) x_8 == c, Rt.stringUtf8Size(sl).add(BigInteger.ONE), BigInteger.ZERO).map(f8);
-              Optional<BigInteger> rev = Lean.Leanto_Impl_stringRevFind_P(sl, (Integer x_9) -> (int) x_9 == c).map(f8);
-              List<String> parts = Rt.map(Lean.Leanto_Impl_splitFrom((Integer x_10) -> (int) x_10 == c, false, Rt.stringToList(sl), List.of(), List.of()), f7);
+              Optional<BigInteger> found = Rt.stringFind(sl, (Integer c16) -> (int) c16 == c, BigInteger.ZERO).map(f8);
+              Optional<BigInteger> rev = Rt.stringRevFind(sl, (Integer c17) -> (int) c17 == c, Rt.stringUtf8Size(sl)).map(f8);
+              List<String> parts = Rt.map(Lean.Leanto_Impl_splitFrom((Integer x_4) -> (int) x_4 == c, false, Rt.stringToList(sl), List.of(), List.of()), f7);
               Optional<String> at_ = Lean.Leanto_Impl_pos_(sl, y2).map((BigInteger q3) -> showChar_(Lean.Leanto_Impl_posGet_(sl, q3)) + "/" + br(Rt.stringExtract(sl, q3, Rt.stringUtf8Size(sl))) + "/" + br(Rt.stringExtract(sl, BigInteger.ZERO, q3)));
-              return String.join(" ", walkSlice(sl, BigInteger.ZERO, size.add(BigInteger.ONE))) + " size=" + Rt.stringUtf8Size(sl).toString() + " end=" + Rt.stringUtf8Size(sl).toString() + " find?=" + showOpt(found) + " rev=" + showOpt(rev) + " split=" + pieces(parts) + " at=" + showStr_(at_) + " ins=" + pieces(Rt.map(Lean.Leanto_Impl_splitFrom((Integer x_11) -> (int) x_11 == c, true, Rt.stringToList(sl), List.of(), List.of()), f7));
+              return String.join(" ", walkSlice(sl, BigInteger.ZERO, size.add(BigInteger.ONE))) + " size=" + Rt.stringUtf8Size(sl).toString() + " end=" + Rt.stringUtf8Size(sl).toString() + " find?=" + showOpt(found) + " rev=" + showOpt(rev) + " split=" + pieces(parts) + " at=" + showStr_(at_) + " ins=" + pieces(Rt.map(Lean.Leanto_Impl_splitFrom((Integer x_5) -> (int) x_5 == c, true, Rt.stringToList(sl), List.of(), List.of()), f7));
             } else if (op.equals("substring")) {
               Lean.Substring_Raw sub = Lean.Substring_Raw_drop(Lean.String_toRawSubstring(head), BigInteger.ONE);
-              Function<Integer, Boolean> x567 = (Integer c8) -> 'A' <= c8 && c8 <= 'Z' || 'a' <= c8 && c8 <= 'z';
+              Function<Integer, Boolean> x567 = (Integer c20) -> 'A' <= c20 && c20 <= 'Z' || 'a' <= c20 && c20 <= 'z';
               return br(Lean.Substring_Raw_toString(Lean.Substring_Raw_takeWhile(sub, x567))) + " " + br(Lean.Substring_Raw_toString(Lean.Substring_Raw_dropWhile(sub, x567))) + " " + Lean.Substring_Raw_bsize(sub).toString() + " " + Lean.Substring_Raw_posOf(sub, c).toString() + " " + br(Lean.Substring_Raw_toString(Lean.Substring_Raw_extract(sub, BigInteger.ZERO, y2)));
             } else {
               return "bad op";

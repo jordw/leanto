@@ -130,14 +130,9 @@
    "Leanto.Impl.stringTakeEnd": ["Fixtures.Strs"],
    "Leanto.Impl.stringSplitS": ["Fixtures.StrPos"],
    "Leanto.Impl.stringSplitInclusiveS": ["Fixtures.StrPos"],
-   "Leanto.Impl.stringRevFind?P": ["Fixtures.StrPos"],
    "Leanto.Impl.stringReplaceP": ["Fixtures.Strs"],
    "Leanto.Impl.stringIsNat.go": ["Fixtures.Cases"],
    "Leanto.Impl.stringIsInt": ["Fixtures.Cases"],
-   "Leanto.Impl.stringFindS": ["Fixtures.StrPos"],
-   "Leanto.Impl.stringFindP": ["Fixtures.StrPos"],
-   "Leanto.Impl.stringFindC": ["Fixtures.StrPos"],
-   "Leanto.Impl.stringFind?S": ["Fixtures.StrPos"],
    "Leanto.Impl.stringDropSuffixS": ["Fixtures.Strs"],
    "Leanto.Impl.stringDropSuffixP": ["Fixtures.Strs"],
    "Leanto.Impl.stringDropSuffix?S": ["Fixtures.Strs"],
@@ -151,7 +146,6 @@
    "Leanto.Impl.splitFrom": ["Fixtures.StrPos"],
    "Leanto.Impl.sliceBang": ["Fixtures.StrPos"],
    "Leanto.Impl.slice?": ["Fixtures.StrPos"],
-   "Leanto.Impl.revFindFromP": ["Fixtures.StrPos"],
    "Leanto.Impl.rawGetBang": ["Fixtures.StrPos"],
    "Leanto.Impl.rawGet?": ["Fixtures.StrPos"],
    "Leanto.Impl.posPrevBang": ["Fixtures.StrPos"],
@@ -160,11 +154,8 @@
    "Leanto.Impl.posNext?": ["Fixtures.StrPos"],
    "Leanto.Impl.posGetBang": ["Fixtures.StrPos"],
    "Leanto.Impl.posGet?": ["Fixtures.StrPos"],
-   "Leanto.Impl.posFindS": ["Fixtures.StrPos"],
-   "Leanto.Impl.posFindP": ["Fixtures.StrPos", "Fixtures.Perf"],
    "Leanto.Impl.posBang": ["Fixtures.StrPos"],
    "Leanto.Impl.pos?": ["Fixtures.StrPos"],
-   "Leanto.Impl.findFromP": ["Fixtures.StrPos"],
    "Leanto.Impl.dropRepeats": ["Fixtures.Strs"],
    "Int.instInhabited": ["Fixtures.Semantics"],
    "Inhabited":
@@ -291,16 +282,6 @@
    "Leanto.Impl.posBang",
    "Leanto.Impl.slice?",
    "Leanto.Impl.sliceBang",
-   "Leanto.Impl.findFromP",
-   "Leanto.Impl.revFindFromP",
-   "Leanto.Impl.findFromS",
-   "Leanto.Impl.stringFind?S",
-   "Leanto.Impl.stringFindP",
-   "Leanto.Impl.stringFindC",
-   "Leanto.Impl.stringFindS",
-   "Leanto.Impl.stringRevFind?P",
-   "Leanto.Impl.posFindP",
-   "Leanto.Impl.posFindS",
    "Leanto.Impl.splitFrom",
    "Leanto.Impl.stringSplitS",
    "Leanto.Impl.stringSplitInclusiveS"],
@@ -2960,9 +2941,27 @@
          "k": "lambda",
          "body":
          [{"value":
-           {"k": "call",
-            "fn": "Leanto.Impl.stringFindC",
-            "args": [{"name": "x", "k": "var"}, {"name": "c", "k": "var"}]},
+           {"op": "option_get_d",
+            "k": "prim",
+            "args":
+            [{"op": "string_find",
+              "k": "prim",
+              "args":
+              [{"name": "x", "k": "var"},
+               {"ret": "bool",
+                "params": [{"ty": "char", "name": "c2"}],
+                "k": "lambda",
+                "body":
+                [{"value":
+                  {"op": "char_eq",
+                   "k": "prim",
+                   "args":
+                   [{"name": "c2", "k": "var"}, {"name": "c", "k": "var"}]},
+                  "k": "return"}]},
+               {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]},
+             {"op": "string_utf8_size",
+              "k": "prim",
+              "args": [{"name": "x", "k": "var"}]}]},
            "k": "return"}]},
         {"k": "call",
          "fn": "Substring.Raw.toSlice?",
@@ -4442,7 +4441,7 @@
         "k": "return"}],
       "cond": {"name": "y", "k": "var"}}]},
    {"typeParams": [],
-    "source": {"line": 258, "file": "Leanto/Impl.lean", "col": 1},
+    "source": {"line": 255, "file": "Leanto/Impl.lean", "col": 1},
     "ret": {"of": "char", "k": "option"},
     "params": [{"ty": "string", "name": "s"}, {"ty": "nat", "name": "p"}],
     "name": "Leanto.Impl.posGet?",
@@ -4470,7 +4469,7 @@
          "k": "prim",
          "args": [{"name": "s", "k": "var"}]}]}}]},
    {"typeParams": [],
-    "source": {"line": 262, "file": "Leanto/Impl.lean", "col": 1},
+    "source": {"line": 259, "file": "Leanto/Impl.lean", "col": 1},
     "ret": "char",
     "params": [{"ty": "string", "name": "s"}, {"ty": "nat", "name": "p"}],
     "name": "Leanto.Impl.posGetBang",
@@ -4520,7 +4519,7 @@
                     {"op": "nat_repr",
                      "k": "prim",
                      "args":
-                     [{"lit": {"value": "264", "k": "nat"}, "k": "lit"}]}]},
+                     [{"lit": {"value": "261", "k": "nat"}, "k": "lit"}]}]},
                   {"lit": {"value": ":", "k": "str"}, "k": "lit"}]},
                 {"op": "nat_repr",
                  "k": "prim",
@@ -4549,7 +4548,7 @@
          "k": "prim",
          "args": [{"name": "s", "k": "var"}]}]}}]},
    {"typeParams": [],
-    "source": {"line": 267, "file": "Leanto/Impl.lean", "col": 1},
+    "source": {"line": 264, "file": "Leanto/Impl.lean", "col": 1},
     "ret": {"of": "nat", "k": "option"},
     "params": [{"ty": "string", "name": "s"}, {"ty": "nat", "name": "p"}],
     "name": "Leanto.Impl.posNext?",
@@ -4585,7 +4584,7 @@
          "k": "prim",
          "args": [{"name": "s", "k": "var"}]}]}}]},
    {"typeParams": [],
-    "source": {"line": 271, "file": "Leanto/Impl.lean", "col": 1},
+    "source": {"line": 268, "file": "Leanto/Impl.lean", "col": 1},
     "ret": "nat",
     "params": [{"ty": "string", "name": "s"}, {"ty": "nat", "name": "p"}],
     "name": "Leanto.Impl.posNextBang",
@@ -4635,7 +4634,7 @@
                     {"op": "nat_repr",
                      "k": "prim",
                      "args":
-                     [{"lit": {"value": "273", "k": "nat"}, "k": "lit"}]}]},
+                     [{"lit": {"value": "270", "k": "nat"}, "k": "lit"}]}]},
                   {"lit": {"value": ":", "k": "str"}, "k": "lit"}]},
                 {"op": "nat_repr",
                  "k": "prim",
@@ -4671,7 +4670,7 @@
          "k": "prim",
          "args": [{"name": "s", "k": "var"}]}]}}]},
    {"typeParams": [],
-    "source": {"line": 278, "file": "Leanto/Impl.lean", "col": 1},
+    "source": {"line": 275, "file": "Leanto/Impl.lean", "col": 1},
     "ret": {"of": "nat", "k": "option"},
     "params": [{"ty": "string", "name": "s"}, {"ty": "nat", "name": "p"}],
     "name": "Leanto.Impl.posPrev?",
@@ -4697,7 +4696,7 @@
        [{"name": "p", "k": "var"},
         {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}}]},
    {"typeParams": [],
-    "source": {"line": 281, "file": "Leanto/Impl.lean", "col": 1},
+    "source": {"line": 278, "file": "Leanto/Impl.lean", "col": 1},
     "ret": "nat",
     "params": [{"ty": "string", "name": "s"}, {"ty": "nat", "name": "p"}],
     "name": "Leanto.Impl.posPrevBang",
@@ -4747,7 +4746,7 @@
                     {"op": "nat_repr",
                      "k": "prim",
                      "args":
-                     [{"lit": {"value": "283", "k": "nat"}, "k": "lit"}]}]},
+                     [{"lit": {"value": "280", "k": "nat"}, "k": "lit"}]}]},
                   {"lit": {"value": ":", "k": "str"}, "k": "lit"}]},
                 {"op": "nat_repr",
                  "k": "prim",
@@ -4775,7 +4774,7 @@
        [{"name": "p", "k": "var"},
         {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}}]},
    {"typeParams": [],
-    "source": {"line": 285, "file": "Leanto/Impl.lean", "col": 1},
+    "source": {"line": 282, "file": "Leanto/Impl.lean", "col": 1},
     "ret": {"of": "nat", "k": "option"},
     "params": [{"ty": "string", "name": "s"}, {"ty": "nat", "name": "p"}],
     "name": "Leanto.Impl.pos?",
@@ -4794,7 +4793,7 @@
        "k": "prim",
        "args": [{"name": "s", "k": "var"}, {"name": "p", "k": "var"}]}}]},
    {"typeParams": [],
-    "source": {"line": 288, "file": "Leanto/Impl.lean", "col": 1},
+    "source": {"line": 285, "file": "Leanto/Impl.lean", "col": 1},
     "ret": "nat",
     "params": [{"ty": "string", "name": "s"}, {"ty": "nat", "name": "p"}],
     "name": "Leanto.Impl.posBang",
@@ -4846,7 +4845,7 @@
                     {"op": "nat_repr",
                      "k": "prim",
                      "args":
-                     [{"lit": {"value": "290", "k": "nat"}, "k": "lit"}]}]},
+                     [{"lit": {"value": "287", "k": "nat"}, "k": "lit"}]}]},
                   {"lit": {"value": ":", "k": "str"}, "k": "lit"}]},
                 {"op": "nat_repr",
                  "k": "prim",
@@ -4865,7 +4864,7 @@
        "k": "prim",
        "args": [{"name": "s", "k": "var"}, {"name": "p", "k": "var"}]}}]},
    {"typeParams": [],
-    "source": {"line": 302, "file": "Leanto/Impl.lean", "col": 1},
+    "source": {"line": 299, "file": "Leanto/Impl.lean", "col": 1},
     "ret": {"of": "string", "k": "option"},
     "params":
     [{"ty": "string", "name": "s"},
@@ -4895,7 +4894,7 @@
        "k": "prim",
        "args": [{"name": "b", "k": "var"}, {"name": "e", "k": "var"}]}}]},
    {"typeParams": [],
-    "source": {"line": 305, "file": "Leanto/Impl.lean", "col": 1},
+    "source": {"line": 302, "file": "Leanto/Impl.lean", "col": 1},
     "ret": "string",
     "params":
     [{"ty": "string", "name": "s"},
@@ -4958,7 +4957,7 @@
                     {"op": "nat_repr",
                      "k": "prim",
                      "args":
-                     [{"lit": {"value": "307", "k": "nat"}, "k": "lit"}]}]},
+                     [{"lit": {"value": "304", "k": "nat"}, "k": "lit"}]}]},
                   {"lit": {"value": ":", "k": "str"}, "k": "lit"}]},
                 {"op": "nat_repr",
                  "k": "prim",
@@ -4979,555 +4978,6 @@
        "args": [{"name": "b", "k": "var"}, {"name": "e", "k": "var"}]}}]},
    {"typeParams": [],
     "source": {"line": 315, "file": "Leanto/Impl.lean", "col": 1},
-    "ret": {"of": "nat", "k": "option"},
-    "params":
-    [{"ty": "string", "name": "s"},
-     {"ty": {"ret": "bool", "k": "fn", "args": ["char"]}, "name": "p"},
-     {"ty": "nat", "name": "x"},
-     {"ty": "nat", "name": "x2"}],
-    "name": "Leanto.Impl.findFromP",
-    "exported": false,
-    "body":
-    [{"k": "loop",
-      "body":
-      [{"then":
-        [{"value": {"op": "option_none", "k": "prim", "args": []},
-          "k": "return"}],
-        "k": "if",
-        "else":
-        [{"value":
-          {"op": "nat_sub",
-           "k": "prim",
-           "args":
-           [{"name": "x", "k": "var"},
-            {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
-          "ty": "nat",
-          "name": "n",
-          "k": "let"},
-         {"value":
-          {"op": "nat_lt",
-           "k": "prim",
-           "args":
-           [{"name": "x2", "k": "var"},
-            {"op": "string_utf8_size",
-             "k": "prim",
-             "args": [{"name": "s", "k": "var"}]}]},
-          "ty": "bool",
-          "name": "x5",
-          "k": "let"},
-         {"then":
-          [{"value":
-            {"op": "string_get",
-             "k": "prim",
-             "args": [{"name": "s", "k": "var"}, {"name": "x2", "k": "var"}]},
-            "ty": "char",
-            "name": "c",
-            "k": "let"},
-           {"then":
-            [{"value":
-              {"op": "option_some",
-               "k": "prim",
-               "args": [{"name": "x2", "k": "var"}]},
-              "k": "return"}],
-            "k": "if",
-            "else":
-            [{"targets":
-              {"x2":
-               {"op": "nat_add",
-                "k": "prim",
-                "args":
-                [{"name": "x2", "k": "var"},
-                 {"k": "call",
-                  "fn": "Char.utf8Size",
-                  "args": [{"name": "c", "k": "var"}]}]},
-               "x": {"name": "n", "k": "var"}},
-              "k": "assign"},
-             {"k": "continue"}],
-            "cond":
-            {"op": "bool_eq",
-             "k": "prim",
-             "args":
-             [{"k": "apply",
-               "fn": {"name": "p", "k": "var"},
-               "args": [{"name": "c", "k": "var"}]},
-              {"name": "x5", "k": "var"}]}}],
-          "k": "if",
-          "else":
-          [{"value": {"op": "option_none", "k": "prim", "args": []},
-            "k": "return"}],
-          "cond": {"name": "x5", "k": "var"}}],
-        "cond":
-        {"op": "nat_eq",
-         "k": "prim",
-         "args":
-         [{"name": "x", "k": "var"},
-          {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}}]}]},
-   {"typeParams": [],
-    "source": {"line": 325, "file": "Leanto/Impl.lean", "col": 1},
-    "ret": {"of": "nat", "k": "option"},
-    "params":
-    [{"ty": "string", "name": "s"},
-     {"ty": {"ret": "bool", "k": "fn", "args": ["char"]}, "name": "p"},
-     {"ty": "nat", "name": "x"},
-     {"ty": "nat", "name": "x2"}],
-    "name": "Leanto.Impl.revFindFromP",
-    "exported": false,
-    "body":
-    [{"k": "loop",
-      "body":
-      [{"then":
-        [{"value": {"op": "option_none", "k": "prim", "args": []},
-          "k": "return"}],
-        "k": "if",
-        "else":
-        [{"value":
-          {"op": "nat_sub",
-           "k": "prim",
-           "args":
-           [{"name": "x", "k": "var"},
-            {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
-          "ty": "nat",
-          "name": "n",
-          "k": "let"},
-         {"then":
-          [{"value": {"op": "option_none", "k": "prim", "args": []},
-            "k": "return"}],
-          "k": "if",
-          "else":
-          [{"value":
-            {"op": "string_prev",
-             "k": "prim",
-             "args": [{"name": "s", "k": "var"}, {"name": "x2", "k": "var"}]},
-            "ty": "nat",
-            "name": "r",
-            "k": "let"},
-           {"then":
-            [{"value":
-              {"op": "option_some",
-               "k": "prim",
-               "args": [{"name": "r", "k": "var"}]},
-              "k": "return"}],
-            "k": "if",
-            "else":
-            [{"targets":
-              {"x2": {"name": "r", "k": "var"}, "x": {"name": "n", "k": "var"}},
-              "k": "assign"},
-             {"k": "continue"}],
-            "cond":
-            {"k": "apply",
-             "fn": {"name": "p", "k": "var"},
-             "args":
-             [{"op": "string_get",
-               "k": "prim",
-               "args":
-               [{"name": "s", "k": "var"}, {"name": "r", "k": "var"}]}]}}],
-          "cond":
-          {"op": "nat_eq",
-           "k": "prim",
-           "args":
-           [{"name": "x2", "k": "var"},
-            {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}}],
-        "cond":
-        {"op": "nat_eq",
-         "k": "prim",
-         "args":
-         [{"name": "x", "k": "var"},
-          {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}}]}]},
-   {"typeParams": [],
-    "source": {"line": 334, "file": "Leanto/Impl.lean", "col": 1},
-    "ret": {"of": "nat", "k": "option"},
-    "params":
-    [{"ty": "string", "name": "s"},
-     {"ty": "string", "name": "pat"},
-     {"ty": "nat", "name": "x"},
-     {"ty": "nat", "name": "x2"}],
-    "name": "Leanto.Impl.findFromS",
-    "exported": false,
-    "body":
-    [{"k": "loop",
-      "body":
-      [{"then":
-        [{"value": {"op": "option_none", "k": "prim", "args": []},
-          "k": "return"}],
-        "k": "if",
-        "else":
-        [{"value":
-          {"op": "nat_sub",
-           "k": "prim",
-           "args":
-           [{"name": "x", "k": "var"},
-            {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
-          "ty": "nat",
-          "name": "n",
-          "k": "let"},
-         {"value":
-          {"op": "nat_add",
-           "k": "prim",
-           "args":
-           [{"name": "x2", "k": "var"},
-            {"op": "string_utf8_size",
-             "k": "prim",
-             "args": [{"name": "pat", "k": "var"}]}]},
-          "ty": "nat",
-          "name": "x5",
-          "k": "let"},
-         {"value":
-          {"op": "nat_le",
-           "k": "prim",
-           "args":
-           [{"name": "x5", "k": "var"},
-            {"op": "string_utf8_size",
-             "k": "prim",
-             "args": [{"name": "s", "k": "var"}]}]},
-          "ty": "bool",
-          "name": "x7",
-          "k": "let"},
-         {"then":
-          [{"value": {"name": "x2", "k": "var"},
-            "ty": "nat",
-            "name": "x8",
-            "k": "let"},
-           {"then":
-            [{"value":
-              {"op": "option_some",
-               "k": "prim",
-               "args": [{"name": "x2", "k": "var"}]},
-              "k": "return"}],
-            "k": "if",
-            "else":
-            [{"targets":
-              {"x2":
-               {"op": "nat_add",
-                "k": "prim",
-                "args":
-                [{"name": "x2", "k": "var"},
-                 {"k": "call",
-                  "fn": "Char.utf8Size",
-                  "args":
-                  [{"op": "string_get",
-                    "k": "prim",
-                    "args":
-                    [{"name": "s", "k": "var"},
-                     {"name": "x8", "k": "var"}]}]}]},
-               "x": {"name": "n", "k": "var"}},
-              "k": "assign"},
-             {"k": "continue"}],
-            "cond":
-            {"op": "bool_eq",
-             "k": "prim",
-             "args":
-             [{"op": "string_eq",
-               "k": "prim",
-               "args":
-               [{"op": "string_extract",
-                 "k": "prim",
-                 "args":
-                 [{"name": "s", "k": "var"},
-                  {"name": "x8", "k": "var"},
-                  {"name": "x5", "k": "var"}]},
-                {"name": "pat", "k": "var"}]},
-              {"name": "x7", "k": "var"}]}}],
-          "k": "if",
-          "else":
-          [{"value": {"op": "option_none", "k": "prim", "args": []},
-            "k": "return"}],
-          "cond": {"name": "x7", "k": "var"}}],
-        "cond":
-        {"op": "nat_eq",
-         "k": "prim",
-         "args":
-         [{"name": "x", "k": "var"},
-          {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}}]}]},
-   {"typeParams": [],
-    "source": {"line": 350, "file": "Leanto/Impl.lean", "col": 1},
-    "ret": {"of": "nat", "k": "option"},
-    "params": [{"ty": "string", "name": "s"}, {"ty": "string", "name": "p"}],
-    "name": "Leanto.Impl.stringFind?S",
-    "exported": false,
-    "body":
-    [{"then":
-      [{"value":
-        {"op": "option_some",
-         "k": "prim",
-         "args": [{"lit": {"value": "0", "k": "nat"}, "k": "lit"}]},
-        "k": "return"}],
-      "k": "if",
-      "else":
-      [{"value":
-        {"k": "call",
-         "fn": "Leanto.Impl.findFromS",
-         "args":
-         [{"name": "s", "k": "var"},
-          {"name": "p", "k": "var"},
-          {"op": "nat_add",
-           "k": "prim",
-           "args":
-           [{"op": "string_utf8_size",
-             "k": "prim",
-             "args": [{"name": "s", "k": "var"}]},
-            {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
-          {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]},
-        "k": "return"}],
-      "cond":
-      {"op": "string_eq",
-       "k": "prim",
-       "args":
-       [{"name": "p", "k": "var"},
-        {"lit": {"value": "", "k": "str"}, "k": "lit"}]}}]},
-   {"typeParams": [],
-    "source": {"line": 355, "file": "Leanto/Impl.lean", "col": 1},
-    "ret": "nat",
-    "params":
-    [{"ty": "string", "name": "s"},
-     {"ty": {"ret": "bool", "k": "fn", "args": ["char"]}, "name": "p"}],
-    "name": "Leanto.Impl.stringFindP",
-    "exported": false,
-    "body":
-    [{"value":
-      {"k": "call",
-       "fn": "Leanto.Impl.findFromP",
-       "args":
-       [{"name": "s", "k": "var"},
-        {"name": "p", "k": "var"},
-        {"op": "nat_add",
-         "k": "prim",
-         "args":
-         [{"op": "string_utf8_size",
-           "k": "prim",
-           "args": [{"name": "s", "k": "var"}]},
-          {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
-        {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]},
-      "ty": {"of": "nat", "k": "option"},
-      "name": "x",
-      "k": "let"},
-     {"ty": {"of": "nat", "k": "option"},
-      "scrut": {"name": "x", "k": "var"},
-      "k": "match",
-      "default": null,
-      "arms":
-      [{"ctor": "none",
-        "body":
-        [{"value":
-          {"op": "string_utf8_size",
-           "k": "prim",
-           "args": [{"name": "s", "k": "var"}]},
-          "k": "return"}],
-        "binds": {}},
-       {"ctor": "some",
-        "body": [{"value": {"name": "val", "k": "var"}, "k": "return"}],
-        "binds": {"val": "val"}}]}]},
-   {"typeParams": [],
-    "source": {"line": 358, "file": "Leanto/Impl.lean", "col": 1},
-    "ret": "nat",
-    "params": [{"ty": "string", "name": "s"}, {"ty": "char", "name": "c"}],
-    "name": "Leanto.Impl.stringFindC",
-    "exported": false,
-    "body":
-    [{"value":
-      {"k": "call",
-       "fn": "Leanto.Impl.findFromP",
-       "args":
-       [{"name": "s", "k": "var"},
-        {"ret": "bool",
-         "params": [{"ty": "char", "name": "x_1"}],
-         "k": "lambda",
-         "body":
-         [{"value":
-           {"op": "char_eq",
-            "k": "prim",
-            "args": [{"name": "x_1", "k": "var"}, {"name": "c", "k": "var"}]},
-           "k": "return"}]},
-        {"op": "nat_add",
-         "k": "prim",
-         "args":
-         [{"op": "string_utf8_size",
-           "k": "prim",
-           "args": [{"name": "s", "k": "var"}]},
-          {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
-        {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]},
-      "ty": {"of": "nat", "k": "option"},
-      "name": "x",
-      "k": "let"},
-     {"ty": {"of": "nat", "k": "option"},
-      "scrut": {"name": "x", "k": "var"},
-      "k": "match",
-      "default": null,
-      "arms":
-      [{"ctor": "none",
-        "body":
-        [{"value":
-          {"op": "string_utf8_size",
-           "k": "prim",
-           "args": [{"name": "s", "k": "var"}]},
-          "k": "return"}],
-        "binds": {}},
-       {"ctor": "some",
-        "body": [{"value": {"name": "val", "k": "var"}, "k": "return"}],
-        "binds": {"val": "val"}}]}]},
-   {"typeParams": [],
-    "source": {"line": 361, "file": "Leanto/Impl.lean", "col": 1},
-    "ret": "nat",
-    "params": [{"ty": "string", "name": "s"}, {"ty": "string", "name": "p"}],
-    "name": "Leanto.Impl.stringFindS",
-    "exported": false,
-    "body":
-    [{"value":
-      {"k": "call",
-       "fn": "Leanto.Impl.stringFind?S",
-       "args": [{"name": "s", "k": "var"}, {"name": "p", "k": "var"}]},
-      "ty": {"of": "nat", "k": "option"},
-      "name": "x",
-      "k": "let"},
-     {"ty": {"of": "nat", "k": "option"},
-      "scrut": {"name": "x", "k": "var"},
-      "k": "match",
-      "default": null,
-      "arms":
-      [{"ctor": "none",
-        "body":
-        [{"value":
-          {"op": "string_utf8_size",
-           "k": "prim",
-           "args": [{"name": "s", "k": "var"}]},
-          "k": "return"}],
-        "binds": {}},
-       {"ctor": "some",
-        "body": [{"value": {"name": "val", "k": "var"}, "k": "return"}],
-        "binds": {"val": "val"}}]}]},
-   {"typeParams": [],
-    "source": {"line": 364, "file": "Leanto/Impl.lean", "col": 1},
-    "ret": {"of": "nat", "k": "option"},
-    "params":
-    [{"ty": "string", "name": "s"},
-     {"ty": {"ret": "bool", "k": "fn", "args": ["char"]}, "name": "p"}],
-    "name": "Leanto.Impl.stringRevFind?P",
-    "exported": false,
-    "body":
-    [{"value":
-      {"op": "string_utf8_size",
-       "k": "prim",
-       "args": [{"name": "s", "k": "var"}]},
-      "ty": "nat",
-      "name": "x",
-      "k": "let"},
-     {"value":
-      {"k": "call",
-       "fn": "Leanto.Impl.revFindFromP",
-       "args":
-       [{"name": "s", "k": "var"},
-        {"name": "p", "k": "var"},
-        {"op": "nat_add",
-         "k": "prim",
-         "args":
-         [{"name": "x", "k": "var"},
-          {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
-        {"name": "x", "k": "var"}]},
-      "k": "return"}]},
-   {"typeParams": [],
-    "source": {"line": 371, "file": "Leanto/Impl.lean", "col": 1},
-    "ret": "nat",
-    "params":
-    [{"ty": "string", "name": "s"},
-     {"ty": "nat", "name": "q"},
-     {"ty": {"ret": "bool", "k": "fn", "args": ["char"]}, "name": "p"}],
-    "name": "Leanto.Impl.posFindP",
-    "exported": false,
-    "body":
-    [{"value":
-      {"k": "call",
-       "fn": "Leanto.Impl.findFromP",
-       "args":
-       [{"name": "s", "k": "var"},
-        {"name": "p", "k": "var"},
-        {"op": "nat_sub",
-         "k": "prim",
-         "args":
-         [{"op": "nat_add",
-           "k": "prim",
-           "args":
-           [{"op": "string_utf8_size",
-             "k": "prim",
-             "args": [{"name": "s", "k": "var"}]},
-            {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
-          {"name": "q", "k": "var"}]},
-        {"name": "q", "k": "var"}]},
-      "ty": {"of": "nat", "k": "option"},
-      "name": "x5",
-      "k": "let"},
-     {"ty": {"of": "nat", "k": "option"},
-      "scrut": {"name": "x5", "k": "var"},
-      "k": "match",
-      "default": null,
-      "arms":
-      [{"ctor": "none",
-        "body":
-        [{"value":
-          {"op": "string_utf8_size",
-           "k": "prim",
-           "args": [{"name": "s", "k": "var"}]},
-          "k": "return"}],
-        "binds": {}},
-       {"ctor": "some",
-        "body": [{"value": {"name": "val", "k": "var"}, "k": "return"}],
-        "binds": {"val": "val"}}]}]},
-   {"typeParams": [],
-    "source": {"line": 378, "file": "Leanto/Impl.lean", "col": 1},
-    "ret": "nat",
-    "params":
-    [{"ty": "string", "name": "s"},
-     {"ty": "nat", "name": "q"},
-     {"ty": "string", "name": "p"}],
-    "name": "Leanto.Impl.posFindS",
-    "exported": false,
-    "body":
-    [{"then": [{"value": {"name": "q", "k": "var"}, "k": "return"}],
-      "k": "if",
-      "else":
-      [{"value":
-        {"k": "call",
-         "fn": "Leanto.Impl.findFromS",
-         "args":
-         [{"name": "s", "k": "var"},
-          {"name": "p", "k": "var"},
-          {"op": "nat_sub",
-           "k": "prim",
-           "args":
-           [{"op": "nat_add",
-             "k": "prim",
-             "args":
-             [{"op": "string_utf8_size",
-               "k": "prim",
-               "args": [{"name": "s", "k": "var"}]},
-              {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
-            {"name": "q", "k": "var"}]},
-          {"name": "q", "k": "var"}]},
-        "ty": {"of": "nat", "k": "option"},
-        "name": "x8",
-        "k": "let"},
-       {"ty": {"of": "nat", "k": "option"},
-        "scrut": {"name": "x8", "k": "var"},
-        "k": "match",
-        "default": null,
-        "arms":
-        [{"ctor": "none",
-          "body":
-          [{"value":
-            {"op": "string_utf8_size",
-             "k": "prim",
-             "args": [{"name": "s", "k": "var"}]},
-            "k": "return"}],
-          "binds": {}},
-         {"ctor": "some",
-          "body": [{"value": {"name": "val", "k": "var"}, "k": "return"}],
-          "binds": {"val": "val"}}]}],
-      "cond":
-      {"op": "string_eq",
-       "k": "prim",
-       "args":
-       [{"name": "p", "k": "var"},
-        {"lit": {"value": "", "k": "str"}, "k": "lit"}]}}]},
-   {"typeParams": [],
-    "source": {"line": 392, "file": "Leanto/Impl.lean", "col": 1},
     "ret": {"of": "string", "k": "list"},
     "params":
     [{"ty": {"ret": "bool", "k": "fn", "args": ["char"]}, "name": "p"},
@@ -5656,7 +5106,7 @@
           "k": "return"}],
         "cond": {"name": "y", "k": "var"}}]}]},
    {"typeParams": [],
-    "source": {"line": 407, "file": "Leanto/Impl.lean", "col": 1},
+    "source": {"line": 330, "file": "Leanto/Impl.lean", "col": 1},
     "ret": {"of": "string", "k": "list"},
     "params": [{"ty": "string", "name": "s"}, {"ty": "string", "name": "p"}],
     "name": "Leanto.Impl.stringSplitS",
@@ -5706,7 +5156,7 @@
        [{"name": "p", "k": "var"},
         {"lit": {"value": "", "k": "str"}, "k": "lit"}]}}]},
    {"typeParams": [],
-    "source": {"line": 418, "file": "Leanto/Impl.lean", "col": 1},
+    "source": {"line": 341, "file": "Leanto/Impl.lean", "col": 1},
     "ret": {"of": "string", "k": "list"},
     "params": [{"ty": "string", "name": "s"}, {"ty": "string", "name": "p"}],
     "name": "Leanto.Impl.stringSplitInclusiveS",
@@ -35898,22 +35348,28 @@
           "name": "n",
           "k": "let"},
          {"value":
-          {"k": "call",
-           "fn": "Leanto.Impl.posFindP",
+          {"op": "option_get_d",
+           "k": "prim",
            "args":
-           [{"name": "s", "k": "var"},
-            {"name": "p", "k": "var"},
-            {"ret": "bool",
-             "params": [{"ty": "char", "name": "x_1"}],
-             "k": "lambda",
-             "body":
-             [{"value":
-               {"op": "char_eq",
-                "k": "prim",
-                "args":
-                [{"name": "x_1", "k": "var"},
-                 {"lit": {"value": 44, "k": "char"}, "k": "lit"}]},
-               "k": "return"}]}]},
+           [{"op": "string_find",
+             "k": "prim",
+             "args":
+             [{"name": "s", "k": "var"},
+              {"ret": "bool",
+               "params": [{"ty": "char", "name": "c"}],
+               "k": "lambda",
+               "body":
+               [{"value":
+                 {"op": "char_eq",
+                  "k": "prim",
+                  "args":
+                  [{"name": "c", "k": "var"},
+                   {"lit": {"value": 44, "k": "char"}, "k": "lit"}]},
+                 "k": "return"}]},
+              {"name": "p", "k": "var"}]},
+            {"op": "string_utf8_size",
+             "k": "prim",
+             "args": [{"name": "s", "k": "var"}]}]},
           "ty": "nat",
           "name": "q",
           "k": "let"},
@@ -35972,7 +35428,11 @@
     "source": {"line": 158, "file": "Fixtures/Perf.lean", "col": 1},
     "ret": "nat",
     "params":
-    [{"ty": {"of": "string", "k": "list"}, "name": "ss"},
+    [{"ty": "string", "name": "a"},
+     {"ty": "string", "name": "b"},
+     {"ty": "string", "name": "c"},
+     {"ty": "string", "name": "d"},
+     {"ty": "string", "name": "e"},
      {"ty": "nat", "name": "acc"},
      {"ty": "nat", "name": "x"}],
     "name": "Fixtures.Perf.freshGo",
@@ -35993,40 +35453,35 @@
           "name": "n",
           "k": "let"},
          {"value":
-          {"op": "array_get_d",
+          {"op": "nat_add",
            "k": "prim",
            "args":
-           [{"name": "ss", "k": "var"},
-            {"op": "nat_mod",
+           [{"op": "nat_add",
              "k": "prim",
              "args":
-             [{"name": "n", "k": "var"},
-              {"lit": {"value": "9", "k": "nat"}, "k": "lit"}]},
-            {"lit": {"value": "", "k": "str"}, "k": "lit"}]},
-          "ty": "string",
-          "name": "s",
+             [{"name": "acc", "k": "var"},
+              {"op": "string_utf8_size",
+               "k": "prim",
+               "args": [{"name": "a", "k": "var"}]}]},
+            {"op": "char_to_nat",
+             "k": "prim",
+             "args":
+             [{"op": "string_get",
+               "k": "prim",
+               "args":
+               [{"name": "a", "k": "var"},
+                {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}]}]},
+          "ty": "nat",
+          "name": "size",
           "k": "let"},
          {"targets":
           {"x": {"name": "n", "k": "var"},
-           "acc":
-           {"op": "nat_add",
-            "k": "prim",
-            "args":
-            [{"op": "nat_add",
-              "k": "prim",
-              "args":
-              [{"name": "acc", "k": "var"},
-               {"op": "string_utf8_size",
-                "k": "prim",
-                "args": [{"name": "s", "k": "var"}]}]},
-             {"op": "char_to_nat",
-              "k": "prim",
-              "args":
-              [{"op": "string_get",
-                "k": "prim",
-                "args":
-                [{"name": "s", "k": "var"},
-                 {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}]}]}},
+           "e": {"name": "a", "k": "var"},
+           "d": {"name": "e", "k": "var"},
+           "c": {"name": "d", "k": "var"},
+           "b": {"name": "c", "k": "var"},
+           "acc": {"name": "size", "k": "var"},
+           "a": {"name": "b", "k": "var"}},
           "k": "assign"},
          {"k": "continue"}],
         "cond":
@@ -36036,7 +35491,7 @@
          [{"name": "x", "k": "var"},
           {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}}]}]},
    {"typeParams": [],
-    "source": {"line": 170, "file": "Fixtures/Perf.lean", "col": 1},
+    "source": {"line": 171, "file": "Fixtures/Perf.lean", "col": 1},
     "ret": "nat",
     "params":
     [{"ty": {"value": "nat", "key": "nat", "k": "map"}, "name": "m"},
@@ -36089,7 +35544,7 @@
          [{"name": "x", "k": "var"},
           {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}}]}]},
    {"typeParams": [],
-    "source": {"line": 175, "file": "Fixtures/Perf.lean", "col": 1},
+    "source": {"line": 176, "file": "Fixtures/Perf.lean", "col": 1},
     "ret": {"value": "nat", "key": "nat", "k": "map"},
     "params": [{"ty": "nat", "name": "n"}],
     "name": "Fixtures.Perf.build",
@@ -36123,13 +35578,42 @@
          "args": [{"name": "n", "k": "var"}]}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 178, "file": "Fixtures/Perf.lean", "col": 1},
+    "source": {"line": 179, "file": "Fixtures/Perf.lean", "col": 1},
     "ret": "string",
     "params": [{"ty": "string", "name": "w"}, {"ty": "nat", "name": "n"}],
     "name": "Fixtures.Perf.runPerf",
     "exported": true,
     "body":
-    [{"then":
+    [{"value":
+      {"ret": "string",
+       "params": [{"ty": "nat", "name": "i"}],
+       "k": "lambda",
+       "body":
+       [{"value":
+         {"op": "string_of_list",
+          "k": "prim",
+          "args":
+          [{"op": "list_cons",
+            "k": "prim",
+            "args":
+            [{"lit": {"value": 233, "k": "char"}, "k": "lit"},
+             {"op": "list_replicate",
+              "k": "prim",
+              "args":
+              [{"name": "n", "k": "var"},
+               {"op": "char_of_nat",
+                "k": "prim",
+                "args":
+                [{"op": "nat_add",
+                  "k": "prim",
+                  "args":
+                  [{"lit": {"value": "97", "k": "nat"}, "k": "lit"},
+                   {"name": "i", "k": "var"}]}]}]}]}]},
+         "k": "return"}]},
+      "ty": {"ret": "string", "k": "fn", "args": ["nat"]},
+      "name": "t",
+      "k": "let"},
+     {"then":
       [{"value":
         {"op": "nat_repr",
          "k": "prim",
@@ -36148,7 +35632,7 @@
       [{"then":
         [{"value": {"op": "list_nil", "k": "prim", "args": []},
           "ty": {"of": "nat", "k": "list"},
-          "name": "x25",
+          "name": "x21",
           "k": "let"},
          {"value":
           {"op": "nat_repr",
@@ -36157,8 +35641,8 @@
            [{"k": "call",
              "fn": "Fixtures.Perf.consSharedGo",
              "args":
-             [{"name": "x25", "k": "var"},
-              {"name": "x25", "k": "var"},
+             [{"name": "x21", "k": "var"},
+              {"name": "x21", "k": "var"},
               {"name": "n", "k": "var"}]}]},
           "k": "return"}],
         "k": "if",
@@ -36241,7 +35725,7 @@
                    [{"name": "w", "k": "var"},
                     {"lit": {"value": "parserRest", "k": "str"}, "k": "lit"}]},
                   "ty": "bool",
-                  "name": "x61",
+                  "name": "x57",
                   "k": "let"},
                  {"then":
                   [{"value":
@@ -36287,7 +35771,7 @@
                                     "k": "lit"}]},
                                  {"lit": {"value": "0", "k": "nat"},
                                   "k": "lit"}]},
-                               {"name": "x61", "k": "var"}]}}]},
+                               {"name": "x57", "k": "var"}]}}]},
                           {"op": "list_range",
                            "k": "prim",
                            "args":
@@ -36383,7 +35867,7 @@
                              "args":
                              [{"lit": {"value": "0", "k": "nat"}, "k": "lit"}]},
                             "ty": {"of": "nat", "k": "array"},
-                            "name": "x111",
+                            "name": "x107",
                             "k": "let"},
                            {"value":
                             {"op": "nat_repr",
@@ -36392,8 +35876,8 @@
                              [{"k": "call",
                                "fn": "Fixtures.Perf.pushSharedGo",
                                "args":
-                               [{"name": "x111", "k": "var"},
-                                {"name": "x111", "k": "var"},
+                               [{"name": "x107", "k": "var"},
+                                {"name": "x107", "k": "var"},
                                 {"name": "n", "k": "var"}]}]},
                             "k": "return"}],
                           "k": "if",
@@ -36646,7 +36130,7 @@
                                              {"value": "posWalk", "k": "str"},
                                              "k": "lit"}]},
                                           "ty": "bool",
-                                          "name": "x186",
+                                          "name": "x182",
                                           "k": "let"},
                                          {"then":
                                           [{"value":
@@ -36671,7 +36155,7 @@
                                                        "k": "nat"},
                                                       "k": "lit"}]},
                                                    "ty": "nat",
-                                                   "name": "x188",
+                                                   "name": "x184",
                                                    "k": "let"},
                                                   {"then":
                                                    [{"value":
@@ -36704,13 +36188,13 @@
                                                       [{"op": "nat_eq",
                                                         "k": "prim",
                                                         "args":
-                                                        [{"name": "x188",
+                                                        [{"name": "x184",
                                                           "k": "var"},
                                                          {"lit":
                                                           {"value": "1",
                                                            "k": "nat"},
                                                           "k": "lit"}]},
-                                                       {"name": "x186",
+                                                       {"name": "x182",
                                                         "k": "var"}]}}],
                                                    "cond":
                                                    {"op": "bool_eq",
@@ -36719,13 +36203,13 @@
                                                     [{"op": "nat_eq",
                                                       "k": "prim",
                                                       "args":
-                                                      [{"name": "x188",
+                                                      [{"name": "x184",
                                                         "k": "var"},
                                                        {"lit":
                                                         {"value": "0",
                                                          "k": "nat"},
                                                         "k": "lit"}]},
-                                                     {"name": "x186",
+                                                     {"name": "x182",
                                                       "k": "var"}]}}]},
                                                 {"op": "list_range",
                                                  "k": "prim",
@@ -36769,7 +36253,7 @@
                                                 "k": "str"},
                                                "k": "lit"}]},
                                             "ty": "bool",
-                                            "name": "x211",
+                                            "name": "x207",
                                             "k": "let"},
                                            {"then":
                                             [{"value":
@@ -36823,7 +36307,7 @@
                                                           {"value": "0",
                                                            "k": "nat"},
                                                           "k": "lit"}]},
-                                                       {"name": "x211",
+                                                       {"name": "x207",
                                                         "k": "var"}]}}]},
                                                   {"op": "list_range",
                                                    "k": "prim",
@@ -36859,70 +36343,6 @@
                                             "else":
                                             [{"then":
                                               [{"value":
-                                                {"op": "list_map",
-                                                 "k": "prim",
-                                                 "args":
-                                                 [{"ret": "string",
-                                                   "params":
-                                                   [{"ty": "nat", "name": "i"}],
-                                                   "k": "lambda",
-                                                   "body":
-                                                   [{"value":
-                                                     {"op": "string_of_list",
-                                                      "k": "prim",
-                                                      "args":
-                                                      [{"op": "list_cons",
-                                                        "k": "prim",
-                                                        "args":
-                                                        [{"lit":
-                                                          {"value": 233,
-                                                           "k": "char"},
-                                                          "k": "lit"},
-                                                         {"op":
-                                                          "list_replicate",
-                                                          "k": "prim",
-                                                          "args":
-                                                          [{"op": "nat_add",
-                                                            "k": "prim",
-                                                            "args":
-                                                            [{"op": "nat_div",
-                                                              "k": "prim",
-                                                              "args":
-                                                              [{"name": "n",
-                                                                "k": "var"},
-                                                               {"lit":
-                                                                {"value": "9",
-                                                                 "k": "nat"},
-                                                                "k": "lit"}]},
-                                                             {"lit":
-                                                              {"value": "1",
-                                                               "k": "nat"},
-                                                              "k": "lit"}]},
-                                                           {"op": "char_of_nat",
-                                                            "k": "prim",
-                                                            "args":
-                                                            [{"op": "nat_add",
-                                                              "k": "prim",
-                                                              "args":
-                                                              [{"lit":
-                                                                {"value": "97",
-                                                                 "k": "nat"},
-                                                                "k": "lit"},
-                                                               {"name": "i",
-                                                                "k":
-                                                                "var"}]}]}]}]}]},
-                                                     "k": "return"}]},
-                                                  {"op": "list_range",
-                                                   "k": "prim",
-                                                   "args":
-                                                   [{"lit":
-                                                     {"value": "9", "k": "nat"},
-                                                     "k": "lit"}]}]},
-                                                "ty":
-                                                {"of": "string", "k": "list"},
-                                                "name": "ss",
-                                                "k": "let"},
-                                               {"value":
                                                 {"op": "nat_repr",
                                                  "k": "prim",
                                                  "args":
@@ -36930,7 +36350,46 @@
                                                    "fn":
                                                    "Fixtures.Perf.freshGo",
                                                    "args":
-                                                   [{"name": "ss", "k": "var"},
+                                                   [{"k": "apply",
+                                                     "fn":
+                                                     {"name": "t", "k": "var"},
+                                                     "args":
+                                                     [{"lit":
+                                                       {"value": "0",
+                                                        "k": "nat"},
+                                                       "k": "lit"}]},
+                                                    {"k": "apply",
+                                                     "fn":
+                                                     {"name": "t", "k": "var"},
+                                                     "args":
+                                                     [{"lit":
+                                                       {"value": "1",
+                                                        "k": "nat"},
+                                                       "k": "lit"}]},
+                                                    {"k": "apply",
+                                                     "fn":
+                                                     {"name": "t", "k": "var"},
+                                                     "args":
+                                                     [{"lit":
+                                                       {"value": "2",
+                                                        "k": "nat"},
+                                                       "k": "lit"}]},
+                                                    {"k": "apply",
+                                                     "fn":
+                                                     {"name": "t", "k": "var"},
+                                                     "args":
+                                                     [{"lit":
+                                                       {"value": "3",
+                                                        "k": "nat"},
+                                                       "k": "lit"}]},
+                                                    {"k": "apply",
+                                                     "fn":
+                                                     {"name": "t", "k": "var"},
+                                                     "args":
+                                                     [{"lit":
+                                                       {"value": "4",
+                                                        "k": "nat"},
+                                                       "k": "lit"}]},
                                                     {"lit":
                                                      {"value": "0", "k": "nat"},
                                                      "k": "lit"},
@@ -36965,7 +36424,7 @@
                                                     {"value": "nat",
                                                      "key": "nat",
                                                      "k": "map"},
-                                                    "name": "x249",
+                                                    "name": "x252",
                                                     "k": "let"},
                                                    {"value":
                                                     {"op": "nat_repr",
@@ -36975,9 +36434,9 @@
                                                        "fn":
                                                        "Fixtures.Perf.insertSharedGo",
                                                        "args":
-                                                       [{"name": "x249",
+                                                       [{"name": "x252",
                                                          "k": "var"},
-                                                        {"name": "x249",
+                                                        {"name": "x252",
                                                          "k": "var"},
                                                         {"name": "n",
                                                          "k": "var"}]}]},
@@ -37137,9 +36596,9 @@
                                                   "k": "str"},
                                                  "k": "lit"}]}}],
                                             "cond":
-                                            {"name": "x211", "k": "var"}}],
+                                            {"name": "x207", "k": "var"}}],
                                           "cond":
-                                          {"name": "x186", "k": "var"}}],
+                                          {"name": "x182", "k": "var"}}],
                                         "cond":
                                         {"op": "string_eq",
                                          "k": "prim",
@@ -37219,7 +36678,7 @@
                      [{"name": "w", "k": "var"},
                       {"lit": {"value": "loopRest", "k": "str"},
                        "k": "lit"}]}}],
-                  "cond": {"name": "x61", "k": "var"}}],
+                  "cond": {"name": "x57", "k": "var"}}],
                 "cond":
                 {"op": "string_eq",
                  "k": "prim",
@@ -45380,22 +44839,28 @@
           "name": "n",
           "k": "let"},
          {"value":
-          {"k": "call",
-           "fn": "Leanto.Impl.posFindP",
+          {"op": "option_get_d",
+           "k": "prim",
            "args":
-           [{"name": "s", "k": "var"},
-            {"name": "p", "k": "var"},
-            {"ret": "bool",
-             "params": [{"ty": "char", "name": "x_1"}],
-             "k": "lambda",
-             "body":
-             [{"value":
-               {"op": "char_eq",
-                "k": "prim",
-                "args":
-                [{"name": "x_1", "k": "var"},
-                 {"lit": {"value": 44, "k": "char"}, "k": "lit"}]},
-               "k": "return"}]}]},
+           [{"op": "string_find",
+             "k": "prim",
+             "args":
+             [{"name": "s", "k": "var"},
+              {"ret": "bool",
+               "params": [{"ty": "char", "name": "c"}],
+               "k": "lambda",
+               "body":
+               [{"value":
+                 {"op": "char_eq",
+                  "k": "prim",
+                  "args":
+                  [{"name": "c", "k": "var"},
+                   {"lit": {"value": 44, "k": "char"}, "k": "lit"}]},
+                 "k": "return"}]},
+              {"name": "p", "k": "var"}]},
+            {"op": "string_utf8_size",
+             "k": "prim",
+             "args": [{"name": "s", "k": "var"}]}]},
           "ty": "nat",
           "name": "q",
           "k": "let"},
@@ -47171,49 +46636,11 @@
                                              "k": "prim",
                                              "args":
                                              [{"name": "f3", "k": "var"},
-                                              {"k": "call",
-                                               "fn": "Leanto.Impl.stringFind?S",
+                                              {"op": "string_find_str",
+                                               "k": "prim",
                                                "args":
                                                [{"name": "head", "k": "var"},
-                                                {"name": "head2",
-                                                 "k": "var"}]}]}]},
-                                          {"k": "call",
-                                           "fn": "Fixtures.StrPos.showOpt",
-                                           "args":
-                                           [{"op": "option_map",
-                                             "k": "prim",
-                                             "args":
-                                             [{"name": "f3", "k": "var"},
-                                              {"k": "call",
-                                               "fn": "Leanto.Impl.findFromP",
-                                               "args":
-                                               [{"name": "head", "k": "var"},
-                                                {"ret": "bool",
-                                                 "params":
-                                                 [{"ty": "char",
-                                                   "name": "x_1"}],
-                                                 "k": "lambda",
-                                                 "body":
-                                                 [{"value":
-                                                   {"op": "char_eq",
-                                                    "k": "prim",
-                                                    "args":
-                                                    [{"name": "x_1",
-                                                      "k": "var"},
-                                                     {"name": "c",
-                                                      "k": "var"}]},
-                                                   "k": "return"}]},
-                                                {"op": "nat_add",
-                                                 "k": "prim",
-                                                 "args":
-                                                 [{"op": "string_utf8_size",
-                                                   "k": "prim",
-                                                   "args":
-                                                   [{"name": "head",
-                                                     "k": "var"}]},
-                                                  {"lit":
-                                                   {"value": "1", "k": "nat"},
-                                                   "k": "lit"}]},
+                                                {"name": "head2", "k": "var"},
                                                 {"lit":
                                                  {"value": "0", "k": "nat"},
                                                  "k": "lit"}]}]}]},
@@ -47224,8 +46651,8 @@
                                              "k": "prim",
                                              "args":
                                              [{"name": "f3", "k": "var"},
-                                              {"k": "call",
-                                               "fn": "Leanto.Impl.findFromP",
+                                              {"op": "string_find",
+                                               "k": "prim",
                                                "args":
                                                [{"name": "head", "k": "var"},
                                                 {"ret": "bool",
@@ -47234,72 +46661,25 @@
                                                  "k": "lambda",
                                                  "body":
                                                  [{"value":
-                                                   {"op": "bool_and",
+                                                   {"op": "char_eq",
                                                     "k": "prim",
                                                     "args":
-                                                    [{"op": "char_le",
-                                                      "k": "prim",
-                                                      "args":
-                                                      [{"lit":
-                                                        {"value": 48,
-                                                         "k": "char"},
-                                                        "k": "lit"},
-                                                       {"name": "c2",
-                                                        "k": "var"}]},
-                                                     {"op": "char_le",
-                                                      "k": "prim",
-                                                      "args":
-                                                      [{"name": "c2",
-                                                        "k": "var"},
-                                                       {"lit":
-                                                        {"value": 57,
-                                                         "k": "char"},
-                                                        "k": "lit"}]}]},
+                                                    [{"name": "c2", "k": "var"},
+                                                     {"name": "c",
+                                                      "k": "var"}]},
                                                    "k": "return"}]},
-                                                {"op": "nat_add",
-                                                 "k": "prim",
-                                                 "args":
-                                                 [{"op": "string_utf8_size",
-                                                   "k": "prim",
-                                                   "args":
-                                                   [{"name": "head",
-                                                     "k": "var"}]},
-                                                  {"lit":
-                                                   {"value": "1", "k": "nat"},
-                                                   "k": "lit"}]},
                                                 {"lit":
                                                  {"value": "0", "k": "nat"},
-                                                 "k": "lit"}]}]}]}]},
-                                        "k": "return"}],
-                                      "k": "if",
-                                      "else":
-                                      [{"then":
-                                        [{"value":
+                                                 "k": "lit"}]}]}]},
                                           {"k": "call",
-                                           "fn": "Fixtures.StrPos.kinds",
+                                           "fn": "Fixtures.StrPos.showOpt",
                                            "args":
-                                           [{"op": "nat_repr",
+                                           [{"op": "option_map",
                                              "k": "prim",
                                              "args":
-                                             [{"k": "call",
-                                               "fn": "Leanto.Impl.stringFindS",
-                                               "args":
-                                               [{"name": "head", "k": "var"},
-                                                {"name": "head2",
-                                                 "k": "var"}]}]},
-                                            {"op": "nat_repr",
-                                             "k": "prim",
-                                             "args":
-                                             [{"k": "call",
-                                               "fn": "Leanto.Impl.stringFindC",
-                                               "args":
-                                               [{"name": "head", "k": "var"},
-                                                {"name": "c", "k": "var"}]}]},
-                                            {"op": "nat_repr",
-                                             "k": "prim",
-                                             "args":
-                                             [{"k": "call",
-                                               "fn": "Leanto.Impl.stringFindP",
+                                             [{"name": "f3", "k": "var"},
+                                              {"op": "string_find",
+                                               "k": "prim",
                                                "args":
                                                [{"name": "head", "k": "var"},
                                                 {"ret": "bool",
@@ -47329,7 +46709,117 @@
                                                         {"value": 57,
                                                          "k": "char"},
                                                         "k": "lit"}]}]},
-                                                   "k": "return"}]}]}]}]},
+                                                   "k": "return"}]},
+                                                {"lit":
+                                                 {"value": "0", "k": "nat"},
+                                                 "k": "lit"}]}]}]}]},
+                                        "k": "return"}],
+                                      "k": "if",
+                                      "else":
+                                      [{"then":
+                                        [{"value":
+                                          {"k": "call",
+                                           "fn": "Fixtures.StrPos.kinds",
+                                           "args":
+                                           [{"op": "nat_repr",
+                                             "k": "prim",
+                                             "args":
+                                             [{"op": "option_get_d",
+                                               "k": "prim",
+                                               "args":
+                                               [{"op": "string_find_str",
+                                                 "k": "prim",
+                                                 "args":
+                                                 [{"name": "head", "k": "var"},
+                                                  {"name": "head2", "k": "var"},
+                                                  {"lit":
+                                                   {"value": "0", "k": "nat"},
+                                                   "k": "lit"}]},
+                                                {"op": "string_utf8_size",
+                                                 "k": "prim",
+                                                 "args":
+                                                 [{"name": "head",
+                                                   "k": "var"}]}]}]},
+                                            {"op": "nat_repr",
+                                             "k": "prim",
+                                             "args":
+                                             [{"op": "option_get_d",
+                                               "k": "prim",
+                                               "args":
+                                               [{"op": "string_find",
+                                                 "k": "prim",
+                                                 "args":
+                                                 [{"name": "head", "k": "var"},
+                                                  {"ret": "bool",
+                                                   "params":
+                                                   [{"ty": "char",
+                                                     "name": "c4"}],
+                                                   "k": "lambda",
+                                                   "body":
+                                                   [{"value":
+                                                     {"op": "char_eq",
+                                                      "k": "prim",
+                                                      "args":
+                                                      [{"name": "c4",
+                                                        "k": "var"},
+                                                       {"name": "c",
+                                                        "k": "var"}]},
+                                                     "k": "return"}]},
+                                                  {"lit":
+                                                   {"value": "0", "k": "nat"},
+                                                   "k": "lit"}]},
+                                                {"op": "string_utf8_size",
+                                                 "k": "prim",
+                                                 "args":
+                                                 [{"name": "head",
+                                                   "k": "var"}]}]}]},
+                                            {"op": "nat_repr",
+                                             "k": "prim",
+                                             "args":
+                                             [{"op": "option_get_d",
+                                               "k": "prim",
+                                               "args":
+                                               [{"op": "string_find",
+                                                 "k": "prim",
+                                                 "args":
+                                                 [{"name": "head", "k": "var"},
+                                                  {"ret": "bool",
+                                                   "params":
+                                                   [{"ty": "char",
+                                                     "name": "c5"}],
+                                                   "k": "lambda",
+                                                   "body":
+                                                   [{"value":
+                                                     {"op": "bool_and",
+                                                      "k": "prim",
+                                                      "args":
+                                                      [{"op": "char_le",
+                                                        "k": "prim",
+                                                        "args":
+                                                        [{"lit":
+                                                          {"value": 48,
+                                                           "k": "char"},
+                                                          "k": "lit"},
+                                                         {"name": "c5",
+                                                          "k": "var"}]},
+                                                       {"op": "char_le",
+                                                        "k": "prim",
+                                                        "args":
+                                                        [{"name": "c5",
+                                                          "k": "var"},
+                                                         {"lit":
+                                                          {"value": 57,
+                                                           "k": "char"},
+                                                          "k": "lit"}]}]},
+                                                     "k": "return"}]},
+                                                  {"lit":
+                                                   {"value": "0", "k": "nat"},
+                                                   "k": "lit"}]},
+                                                {"op": "string_utf8_size",
+                                                 "k": "prim",
+                                                 "args":
+                                                 [{"name": "head",
+                                                   "k": "var"}]}]}]}]},
                                           "k": "return"}],
                                         "k": "if",
                                         "else":
@@ -47348,27 +46838,31 @@
                                                  "k": "prim",
                                                  "args":
                                                  [{"name": "f4", "k": "var"},
-                                                  {"k": "call",
-                                                   "fn":
-                                                   "Leanto.Impl.stringRevFind?P",
+                                                  {"op": "string_rev_find",
+                                                   "k": "prim",
                                                    "args":
                                                    [{"name": "head",
                                                      "k": "var"},
                                                     {"ret": "bool",
                                                      "params":
                                                      [{"ty": "char",
-                                                       "name": "x_2"}],
+                                                       "name": "c6"}],
                                                      "k": "lambda",
                                                      "body":
                                                      [{"value":
                                                        {"op": "char_eq",
                                                         "k": "prim",
                                                         "args":
-                                                        [{"name": "x_2",
+                                                        [{"name": "c6",
                                                           "k": "var"},
                                                          {"name": "c",
                                                           "k": "var"}]},
-                                                       "k": "return"}]}]}]}]},
+                                                       "k": "return"}]},
+                                                    {"op": "string_utf8_size",
+                                                     "k": "prim",
+                                                     "args":
+                                                     [{"name": "head",
+                                                       "k": "var"}]}]}]}]},
                                               {"k": "call",
                                                "fn": "Fixtures.StrPos.showOpt",
                                                "args":
@@ -47376,16 +46870,15 @@
                                                  "k": "prim",
                                                  "args":
                                                  [{"name": "f4", "k": "var"},
-                                                  {"k": "call",
-                                                   "fn":
-                                                   "Leanto.Impl.stringRevFind?P",
+                                                  {"op": "string_rev_find",
+                                                   "k": "prim",
                                                    "args":
                                                    [{"name": "head",
                                                      "k": "var"},
                                                     {"ret": "bool",
                                                      "params":
                                                      [{"ty": "char",
-                                                       "name": "c4"}],
+                                                       "name": "c7"}],
                                                      "k": "lambda",
                                                      "body":
                                                      [{"value":
@@ -47399,18 +46892,23 @@
                                                             {"value": 48,
                                                              "k": "char"},
                                                             "k": "lit"},
-                                                           {"name": "c4",
+                                                           {"name": "c7",
                                                             "k": "var"}]},
                                                          {"op": "char_le",
                                                           "k": "prim",
                                                           "args":
-                                                          [{"name": "c4",
+                                                          [{"name": "c7",
                                                             "k": "var"},
                                                            {"lit":
                                                             {"value": 57,
                                                              "k": "char"},
                                                             "k": "lit"}]}]},
-                                                       "k": "return"}]}]}]}]}]},
+                                                       "k": "return"}]},
+                                                    {"op": "string_utf8_size",
+                                                     "k": "prim",
+                                                     "args":
+                                                     [{"name": "head",
+                                                       "k": "var"}]}]}]}]}]},
                                             "k": "return"}],
                                           "k": "if",
                                           "else":
@@ -47447,7 +46945,7 @@
                                                   {"ret": "bool",
                                                    "params":
                                                    [{"ty": "char",
-                                                     "name": "c5"}],
+                                                     "name": "c9"}],
                                                    "k": "lambda",
                                                    "body":
                                                    [{"value":
@@ -47461,12 +46959,12 @@
                                                           {"value": 48,
                                                            "k": "char"},
                                                           "k": "lit"},
-                                                         {"name": "c5",
+                                                         {"name": "c9",
                                                           "k": "var"}]},
                                                        {"op": "char_le",
                                                         "k": "prim",
                                                         "args":
-                                                        [{"name": "c5",
+                                                        [{"name": "c9",
                                                           "k": "var"},
                                                          {"lit":
                                                           {"value": 57,
@@ -47490,56 +46988,81 @@
                                                      [{"op": "nat_repr",
                                                        "k": "prim",
                                                        "args":
-                                                       [{"k": "call",
-                                                         "fn":
-                                                         "Leanto.Impl.posFindS",
+                                                       [{"op": "option_get_d",
+                                                         "k": "prim",
                                                          "args":
-                                                         [{"name": "head",
-                                                           "k": "var"},
-                                                          {"name": "val3",
-                                                           "k": "var"},
-                                                          {"name": "head2",
-                                                           "k": "var"}]}]},
+                                                         [{"op":
+                                                           "string_find_str",
+                                                           "k": "prim",
+                                                           "args":
+                                                           [{"name": "head",
+                                                             "k": "var"},
+                                                            {"name": "head2",
+                                                             "k": "var"},
+                                                            {"name": "val3",
+                                                             "k": "var"}]},
+                                                          {"op":
+                                                           "string_utf8_size",
+                                                           "k": "prim",
+                                                           "args":
+                                                           [{"name": "head",
+                                                             "k": "var"}]}]}]},
                                                       {"op": "nat_repr",
                                                        "k": "prim",
                                                        "args":
-                                                       [{"k": "call",
-                                                         "fn":
-                                                         "Leanto.Impl.posFindP",
+                                                       [{"op": "option_get_d",
+                                                         "k": "prim",
                                                          "args":
-                                                         [{"name": "head",
-                                                           "k": "var"},
-                                                          {"name": "val3",
-                                                           "k": "var"},
-                                                          {"ret": "bool",
-                                                           "params":
-                                                           [{"ty": "char",
-                                                             "name": "x_3"}],
-                                                           "k": "lambda",
-                                                           "body":
-                                                           [{"value":
-                                                             {"op": "char_eq",
-                                                              "k": "prim",
-                                                              "args":
-                                                              [{"name": "x_3",
-                                                                "k": "var"},
-                                                               {"name": "c",
-                                                                "k": "var"}]},
+                                                         [{"op": "string_find",
+                                                           "k": "prim",
+                                                           "args":
+                                                           [{"name": "head",
+                                                             "k": "var"},
+                                                            {"ret": "bool",
+                                                             "params":
+                                                             [{"ty": "char",
+                                                               "name": "c8"}],
+                                                             "k": "lambda",
+                                                             "body":
+                                                             [{"value":
+                                                               {"op": "char_eq",
+                                                                "k": "prim",
+                                                                "args":
+                                                                [{"name": "c8",
+                                                                  "k": "var"},
+                                                                 {"name": "c",
+                                                                  "k": "var"}]},
+                                                               "k": "return"}]},
+                                                            {"name": "val3",
+                                                             "k": "var"}]},
+                                                          {"op":
+                                                           "string_utf8_size",
+                                                           "k": "prim",
+                                                           "args":
+                                                           [{"name": "head",
+                                                             "k": "var"}]}]}]},
+                                                      {"op": "nat_repr",
+                                                       "k": "prim",
+                                                       "args":
+                                                       [{"op": "option_get_d",
+                                                         "k": "prim",
+                                                         "args":
+                                                         [{"op": "string_find",
+                                                           "k": "prim",
+                                                           "args":
+                                                           [{"name": "head",
+                                                             "k": "var"},
+                                                            {"name": "x418",
+                                                             "k": "var"},
+                                                            {"name": "val3",
+                                                             "k": "var"}]},
+                                                          {"op":
+                                                           "string_utf8_size",
+                                                           "k": "prim",
+                                                           "args":
+                                                           [{"name": "head",
                                                              "k":
-                                                             "return"}]}]}]},
-                                                      {"op": "nat_repr",
-                                                       "k": "prim",
-                                                       "args":
-                                                       [{"k": "call",
-                                                         "fn":
-                                                         "Leanto.Impl.posFindP",
-                                                         "args":
-                                                         [{"name": "head",
-                                                           "k": "var"},
-                                                          {"name": "val3",
-                                                           "k": "var"},
-                                                          {"name": "x418",
-                                                           "k": "var"}]}]}]},
+                                                             "var"}]}]}]}]},
                                                     {"op": "string_append",
                                                      "k": "prim",
                                                      "args":
@@ -47562,9 +47085,9 @@
                                                              "args":
                                                              [{"name": "f10",
                                                                "k": "var"},
-                                                              {"k": "call",
-                                                               "fn":
-                                                               "Leanto.Impl.revFindFromP",
+                                                              {"op":
+                                                               "string_rev_find",
+                                                               "k": "prim",
                                                                "args":
                                                                [{"name": "head",
                                                                  "k": "var"},
@@ -47572,7 +47095,7 @@
                                                                  "params":
                                                                  [{"ty": "char",
                                                                    "name":
-                                                                   "x_4"}],
+                                                                   "c10"}],
                                                                  "k": "lambda",
                                                                  "body":
                                                                  [{"value":
@@ -47581,7 +47104,7 @@
                                                                     "k": "prim",
                                                                     "args":
                                                                     [{"name":
-                                                                      "x_4",
+                                                                      "c10",
                                                                       "k":
                                                                       "var"},
                                                                      {"name":
@@ -47590,19 +47113,6 @@
                                                                       "var"}]},
                                                                    "k":
                                                                    "return"}]},
-                                                                {"op":
-                                                                 "nat_add",
-                                                                 "k": "prim",
-                                                                 "args":
-                                                                 [{"name":
-                                                                   "val3",
-                                                                   "k": "var"},
-                                                                  {"lit":
-                                                                   {"value":
-                                                                    "1",
-                                                                    "k": "nat"},
-                                                                   "k":
-                                                                   "lit"}]},
                                                                 {"name": "val3",
                                                                  "k":
                                                                  "var"}]}]}]}]},
@@ -47619,23 +47129,14 @@
                                                          "args":
                                                          [{"name": "f10",
                                                            "k": "var"},
-                                                          {"k": "call",
-                                                           "fn":
-                                                           "Leanto.Impl.revFindFromP",
+                                                          {"op":
+                                                           "string_rev_find",
+                                                           "k": "prim",
                                                            "args":
                                                            [{"name": "head",
                                                              "k": "var"},
                                                             {"name": "x418",
                                                              "k": "var"},
-                                                            {"op": "nat_add",
-                                                             "k": "prim",
-                                                             "args":
-                                                             [{"name": "val3",
-                                                               "k": "var"},
-                                                              {"lit":
-                                                               {"value": "1",
-                                                                "k": "nat"},
-                                                               "k": "lit"}]},
                                                             {"name": "val3",
                                                              "k":
                                                              "var"}]}]}]}]}]},
@@ -47708,14 +47209,14 @@
                                                          [{"ret": "bool",
                                                            "params":
                                                            [{"ty": "char",
-                                                             "name": "x_5"}],
+                                                             "name": "x_1"}],
                                                            "k": "lambda",
                                                            "body":
                                                            [{"value":
                                                              {"op": "char_eq",
                                                               "k": "prim",
                                                               "args":
-                                                              [{"name": "x_5",
+                                                              [{"name": "x_1",
                                                                 "k": "var"},
                                                                {"name": "c",
                                                                 "k": "var"}]},
@@ -47752,7 +47253,7 @@
                                                          [{"ret": "bool",
                                                            "params":
                                                            [{"ty": "char",
-                                                             "name": "c6"}],
+                                                             "name": "c12"}],
                                                            "k": "lambda",
                                                            "body":
                                                            [{"value":
@@ -47766,12 +47267,12 @@
                                                                   {"value": 48,
                                                                    "k": "char"},
                                                                   "k": "lit"},
-                                                                 {"name": "c6",
+                                                                 {"name": "c12",
                                                                   "k": "var"}]},
                                                                {"op": "char_le",
                                                                 "k": "prim",
                                                                 "args":
-                                                                [{"name": "c6",
+                                                                [{"name": "c12",
                                                                   "k": "var"},
                                                                  {"lit":
                                                                   {"value": 57,
@@ -47837,14 +47338,14 @@
                                                            [{"ret": "bool",
                                                              "params":
                                                              [{"ty": "char",
-                                                               "name": "x_6"}],
+                                                               "name": "x_2"}],
                                                              "k": "lambda",
                                                              "body":
                                                              [{"value":
                                                                {"op": "char_eq",
                                                                 "k": "prim",
                                                                 "args":
-                                                                [{"name": "x_6",
+                                                                [{"name": "x_2",
                                                                   "k": "var"},
                                                                  {"name": "c",
                                                                   "k": "var"}]},
@@ -47881,7 +47382,7 @@
                                                            [{"ret": "bool",
                                                              "params":
                                                              [{"ty": "char",
-                                                               "name": "c7"}],
+                                                               "name": "c14"}],
                                                              "k": "lambda",
                                                              "body":
                                                              [{"value":
@@ -47900,7 +47401,7 @@
                                                                      "char"},
                                                                     "k": "lit"},
                                                                    {"name":
-                                                                    "c7",
+                                                                    "c14",
                                                                     "k":
                                                                     "var"}]},
                                                                  {"op":
@@ -47908,7 +47409,7 @@
                                                                   "k": "prim",
                                                                   "args":
                                                                   [{"name":
-                                                                    "c7",
+                                                                    "c14",
                                                                     "k": "var"},
                                                                    {"lit":
                                                                     {"value":
@@ -47963,14 +47464,14 @@
                                                            [{"ret": "bool",
                                                              "params":
                                                              [{"ty": "char",
-                                                               "name": "x_7"}],
+                                                               "name": "x_3"}],
                                                              "k": "lambda",
                                                              "body":
                                                              [{"value":
                                                                {"op": "char_eq",
                                                                 "k": "prim",
                                                                 "args":
-                                                                [{"name": "x_7",
+                                                                [{"name": "x_3",
                                                                   "k": "var"},
                                                                  {"name": "c",
                                                                   "k": "var"}]},
@@ -48116,40 +47617,26 @@
                                                          "args":
                                                          [{"name": "f8",
                                                            "k": "var"},
-                                                          {"k": "call",
-                                                           "fn":
-                                                           "Leanto.Impl.findFromP",
+                                                          {"op": "string_find",
+                                                           "k": "prim",
                                                            "args":
                                                            [{"name": "sl",
                                                              "k": "var"},
                                                             {"ret": "bool",
                                                              "params":
                                                              [{"ty": "char",
-                                                               "name": "x_8"}],
+                                                               "name": "c16"}],
                                                              "k": "lambda",
                                                              "body":
                                                              [{"value":
                                                                {"op": "char_eq",
                                                                 "k": "prim",
                                                                 "args":
-                                                                [{"name": "x_8",
+                                                                [{"name": "c16",
                                                                   "k": "var"},
                                                                  {"name": "c",
                                                                   "k": "var"}]},
                                                                "k": "return"}]},
-                                                            {"op": "nat_add",
-                                                             "k": "prim",
-                                                             "args":
-                                                             [{"op":
-                                                               "string_utf8_size",
-                                                               "k": "prim",
-                                                               "args":
-                                                               [{"name": "sl",
-                                                                 "k": "var"}]},
-                                                              {"lit":
-                                                               {"value": "1",
-                                                                "k": "nat"},
-                                                               "k": "lit"}]},
                                                             {"lit":
                                                              {"value": "0",
                                                               "k": "nat"},
@@ -48165,28 +47652,34 @@
                                                          "args":
                                                          [{"name": "f8",
                                                            "k": "var"},
-                                                          {"k": "call",
-                                                           "fn":
-                                                           "Leanto.Impl.stringRevFind?P",
+                                                          {"op":
+                                                           "string_rev_find",
+                                                           "k": "prim",
                                                            "args":
                                                            [{"name": "sl",
                                                              "k": "var"},
                                                             {"ret": "bool",
                                                              "params":
                                                              [{"ty": "char",
-                                                               "name": "x_9"}],
+                                                               "name": "c17"}],
                                                              "k": "lambda",
                                                              "body":
                                                              [{"value":
                                                                {"op": "char_eq",
                                                                 "k": "prim",
                                                                 "args":
-                                                                [{"name": "x_9",
+                                                                [{"name": "c17",
                                                                   "k": "var"},
                                                                  {"name": "c",
                                                                   "k": "var"}]},
+                                                               "k": "return"}]},
+                                                            {"op":
+                                                             "string_utf8_size",
+                                                             "k": "prim",
+                                                             "args":
+                                                             [{"name": "sl",
                                                                "k":
-                                                               "return"}]}]}]},
+                                                               "var"}]}]}]},
                                                         "ty":
                                                         {"of": "nat",
                                                          "k": "option"},
@@ -48205,15 +47698,14 @@
                                                            [{"ret": "bool",
                                                              "params":
                                                              [{"ty": "char",
-                                                               "name": "x_10"}],
+                                                               "name": "x_4"}],
                                                              "k": "lambda",
                                                              "body":
                                                              [{"value":
                                                                {"op": "char_eq",
                                                                 "k": "prim",
                                                                 "args":
-                                                                [{"name":
-                                                                  "x_10",
+                                                                [{"name": "x_4",
                                                                   "k": "var"},
                                                                  {"name": "c",
                                                                   "k": "var"}]},
@@ -48586,7 +48078,7 @@
                                                                  "params":
                                                                  [{"ty": "char",
                                                                    "name":
-                                                                   "x_11"}],
+                                                                   "x_5"}],
                                                                  "k": "lambda",
                                                                  "body":
                                                                  [{"value":
@@ -48595,7 +48087,7 @@
                                                                     "k": "prim",
                                                                     "args":
                                                                     [{"name":
-                                                                      "x_11",
+                                                                      "x_5",
                                                                       "k":
                                                                       "var"},
                                                                      {"name":
@@ -48654,7 +48146,7 @@
                                                           {"ret": "bool",
                                                            "params":
                                                            [{"ty": "char",
-                                                             "name": "c8"}],
+                                                             "name": "c20"}],
                                                            "k": "lambda",
                                                            "body":
                                                            [{"value":
@@ -48676,7 +48168,7 @@
                                                                      "char"},
                                                                     "k": "lit"},
                                                                    {"name":
-                                                                    "c8",
+                                                                    "c20",
                                                                     "k":
                                                                     "var"}]},
                                                                  {"op":
@@ -48684,7 +48176,7 @@
                                                                   "k": "prim",
                                                                   "args":
                                                                   [{"name":
-                                                                    "c8",
+                                                                    "c20",
                                                                     "k": "var"},
                                                                    {"lit":
                                                                     {"value":
@@ -48708,7 +48200,7 @@
                                                                      "char"},
                                                                     "k": "lit"},
                                                                    {"name":
-                                                                    "c8",
+                                                                    "c20",
                                                                     "k":
                                                                     "var"}]},
                                                                  {"op":
@@ -48716,7 +48208,7 @@
                                                                   "k": "prim",
                                                                   "args":
                                                                   [{"name":
-                                                                    "c8",
+                                                                    "c20",
                                                                     "k": "var"},
                                                                    {"lit":
                                                                     {"value":

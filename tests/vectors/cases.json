@@ -6662,7 +6662,7 @@
  {"which": "perf.posFields", "result": "11", "arg": "7"},
  {"which": "perf.posFresh", "result": "0", "arg": "0"},
  {"which": "perf.posFresh", "result": "68", "arg": "1"},
- {"which": "perf.posFresh", "result": "476", "arg": "7"},
+ {"which": "perf.posFresh", "result": "518", "arg": "7"},
  {"which": "perf.mapInsert", "result": "0", "arg": "0"},
  {"which": "perf.mapInsert", "result": "1", "arg": "1"},
  {"which": "perf.mapInsert", "result": "7", "arg": "7"},

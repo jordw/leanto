@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from .. import leanto_rt as rt
-from ..lean import String_Legacy_Iterator, ToString, char_utf8_size, inst_to_string_nat, leanto_impl_find_from_p, leanto_impl_pos_, leanto_impl_pos_bang, leanto_impl_pos_find_p, leanto_impl_pos_find_s, leanto_impl_pos_get_, leanto_impl_pos_get_bang, leanto_impl_pos_next_, leanto_impl_pos_next_bang, leanto_impl_pos_prev_, leanto_impl_pos_prev_bang, leanto_impl_raw_get_, leanto_impl_raw_get_bang, leanto_impl_rev_find_from_p, leanto_impl_slice_, leanto_impl_slice_bang, leanto_impl_split_from, leanto_impl_string_drop_end, leanto_impl_string_find_c, leanto_impl_string_find_p, leanto_impl_string_find_s, leanto_impl_string_find_s2, leanto_impl_string_rev_find_p, leanto_impl_string_split_inclusive_s, leanto_impl_string_split_s, leanto_impl_string_to_nat_, list_flat_map_tr, list_to_string, string_legacy_iterator_curr, string_legacy_iterator_has_next, string_legacy_iterator_next, string_legacy_mk_iterator, string_pos_raw_offset_of_pos_aux, string_pos_raw_substr_eq, string_split_aux, string_to_raw_substring, substring_raw_bsize, substring_raw_drop, substring_raw_drop_while, substring_raw_extract, substring_raw_pos_of, substring_raw_take_while, substring_raw_to_string
+from ..lean import String_Legacy_Iterator, ToString, char_utf8_size, inst_to_string_nat, leanto_impl_pos_, leanto_impl_pos_bang, leanto_impl_pos_get_, leanto_impl_pos_get_bang, leanto_impl_pos_next_, leanto_impl_pos_next_bang, leanto_impl_pos_prev_, leanto_impl_pos_prev_bang, leanto_impl_raw_get_, leanto_impl_raw_get_bang, leanto_impl_slice_, leanto_impl_slice_bang, leanto_impl_split_from, leanto_impl_string_drop_end, leanto_impl_string_split_inclusive_s, leanto_impl_string_split_s, leanto_impl_string_to_nat_, list_flat_map_tr, list_to_string, string_legacy_iterator_curr, string_legacy_iterator_has_next, string_legacy_iterator_next, string_legacy_mk_iterator, string_pos_raw_offset_of_pos_aux, string_pos_raw_substr_eq, string_split_aux, string_to_raw_substring, substring_raw_bsize, substring_raw_drop, substring_raw_drop_while, substring_raw_extract, substring_raw_pos_of, substring_raw_take_while, substring_raw_to_string
 
 __all__: list[str] = ["run_pos"]
 
@@ -261,7 +261,7 @@ def _fields(s: str, p: int, x: int) -> tuple[str, ...]:
                     continue
         else:
             n = rt.nat_sub(x, 1)
-            q = leanto_impl_pos_find_p(s, p, lambda x_1: x_1 == ",")
+            q = rt.get_d(rt.string_find(s, lambda c: c == ",", p), rt.string_utf8_size(s))
             f = rt.string_extract(s, p, q)
             if q == rt.string_utf8_size(s):
                 result2: tuple[str, ...] = rt.rev_own(rt.list_cons(f, ()))
@@ -433,40 +433,40 @@ def run_pos(op: str, arg: str) -> str:
                         x337 = rt.string_utf8_size(head)
                         return "" + leanto_impl_pos_get_bang(head, x337) + " " + str(leanto_impl_pos_next_bang(head, x337)) + " " + str(leanto_impl_pos_prev_bang(head, 0)) + " " + _br(leanto_impl_slice_bang(head, x337, 0))
                     elif op == "find?":
-                        return _kinds(_show_opt(rt.option_map(f3, leanto_impl_string_find_s(head, head2))), _show_opt(rt.option_map(f3, leanto_impl_find_from_p(head, lambda x_1: x_1 == c, rt.string_utf8_size(head) + 1, 0))), _show_opt(rt.option_map(f3, leanto_impl_find_from_p(head, lambda c2: "0" <= c2 and c2 <= "9", rt.string_utf8_size(head) + 1, 0))))
+                        return _kinds(_show_opt(rt.option_map(f3, rt.string_find_str(head, head2, 0))), _show_opt(rt.option_map(f3, rt.string_find(head, lambda c2: c2 == c, 0))), _show_opt(rt.option_map(f3, rt.string_find(head, lambda c3: "0" <= c3 and c3 <= "9", 0))))
                     elif op == "find":
-                        return _kinds(str(leanto_impl_string_find_s2(head, head2)), str(leanto_impl_string_find_c(head, c)), str(leanto_impl_string_find_p(head, lambda c3: "0" <= c3 and c3 <= "9")))
+                        return _kinds(str(rt.get_d(rt.string_find_str(head, head2, 0), rt.string_utf8_size(head))), str(rt.get_d(rt.string_find(head, lambda c4: c4 == c, 0), rt.string_utf8_size(head))), str(rt.get_d(rt.string_find(head, lambda c5: "0" <= c5 and c5 <= "9", 0), rt.string_utf8_size(head))))
                     elif op == "revFind?":
-                        return _kinds("-", _show_opt(rt.option_map(f4, leanto_impl_string_rev_find_p(head, lambda x_2: x_2 == c))), _show_opt(rt.option_map(f4, leanto_impl_string_rev_find_p(head, lambda c4: "0" <= c4 and c4 <= "9"))))
+                        return _kinds("-", _show_opt(rt.option_map(f4, rt.string_rev_find(head, lambda c6: c6 == c, rt.string_utf8_size(head)))), _show_opt(rt.option_map(f4, rt.string_rev_find(head, lambda c7: "0" <= c7 and c7 <= "9", rt.string_utf8_size(head)))))
                     elif op == "posFind":
                         x407 = leanto_impl_pos_(head, y2)
                         if x407 is None:
                             return "invalid"
                         else:
                             val3 = x407
-                            def x418(c5: str) -> bool:
-                                return "0" <= c5 and c5 <= "9"
-                            return _kinds(str(leanto_impl_pos_find_s(head, val3, head2)), str(leanto_impl_pos_find_p(head, val3, lambda x_3: x_3 == c)), str(leanto_impl_pos_find_p(head, val3, x418))) + (" rev=" + _show_opt(rt.option_map(f10, leanto_impl_rev_find_from_p(head, lambda x_4: x_4 == c, val3 + 1, val3))) + " revPred=" + _show_opt(rt.option_map(f10, leanto_impl_rev_find_from_p(head, x418, val3 + 1, val3))))
+                            def x418(c9: str) -> bool:
+                                return "0" <= c9 and c9 <= "9"
+                            return _kinds(str(rt.get_d(rt.string_find_str(head, head2, val3), rt.string_utf8_size(head))), str(rt.get_d(rt.string_find(head, lambda c8: c8 == c, val3), rt.string_utf8_size(head))), str(rt.get_d(rt.string_find(head, x418, val3), rt.string_utf8_size(head)))) + (" rev=" + _show_opt(rt.option_map(f10, rt.string_rev_find(head, lambda c10: c10 == c, val3))) + " revPred=" + _show_opt(rt.option_map(f10, rt.string_rev_find(head, x418, val3))))
                     elif op == "fields":
                         return _pieces(_fields(head, 0, size + 1))
                     elif op == "split":
-                        return _kinds(_pieces(tuple(map(f5, leanto_impl_string_split_s(head, head2)))), _pieces(tuple(map(f5, leanto_impl_split_from(lambda x_5: x_5 == c, False, tuple(head), (), ())))), _pieces(tuple(map(f5, leanto_impl_split_from(lambda c6: "0" <= c6 and c6 <= "9", False, tuple(head), (), ())))))
+                        return _kinds(_pieces(tuple(map(f5, leanto_impl_string_split_s(head, head2)))), _pieces(tuple(map(f5, leanto_impl_split_from(lambda x_1: x_1 == c, False, tuple(head), (), ())))), _pieces(tuple(map(f5, leanto_impl_split_from(lambda c12: "0" <= c12 and c12 <= "9", False, tuple(head), (), ())))))
                     elif op == "splitInclusive":
-                        return _kinds(_pieces(tuple(map(f6, leanto_impl_string_split_inclusive_s(head, head2)))), _pieces(tuple(map(f6, leanto_impl_split_from(lambda x_6: x_6 == c, True, tuple(head), (), ())))), _pieces(tuple(map(f6, leanto_impl_split_from(lambda c7: "0" <= c7 and c7 <= "9", True, tuple(head), (), ())))))
+                        return _kinds(_pieces(tuple(map(f6, leanto_impl_string_split_inclusive_s(head, head2)))), _pieces(tuple(map(f6, leanto_impl_split_from(lambda x_2: x_2 == c, True, tuple(head), (), ())))), _pieces(tuple(map(f6, leanto_impl_split_from(lambda c14: "0" <= c14 and c14 <= "9", True, tuple(head), (), ())))))
                     elif op == "splitArray":
-                        a = tuple(x21 for x21 in leanto_impl_split_from(lambda x_7: x_7 == c, False, tuple(head), (), ()))
+                        a = tuple(x21 for x21 in leanto_impl_split_from(lambda x_3: x_3 == c, False, tuple(head), (), ()))
                         return str(len(a)) + " " + _pieces(a) + " legacy=" + _pieces(string_split_aux(head, lambda x75: x75 == c, 0, 0, ()))
                     elif op == "slice":
                         sl = leanto_impl_string_drop_end("".join(tuple(head)[1:]), 1)
-                        found = rt.option_map(f8, leanto_impl_find_from_p(sl, lambda x_8: x_8 == c, rt.string_utf8_size(sl) + 1, 0))
-                        rev = rt.option_map(f8, leanto_impl_string_rev_find_p(sl, lambda x_9: x_9 == c))
-                        parts = tuple(map(f7, leanto_impl_split_from(lambda x_10: x_10 == c, False, tuple(sl), (), ())))
+                        found = rt.option_map(f8, rt.string_find(sl, lambda c16: c16 == c, 0))
+                        rev = rt.option_map(f8, rt.string_rev_find(sl, lambda c17: c17 == c, rt.string_utf8_size(sl)))
+                        parts = tuple(map(f7, leanto_impl_split_from(lambda x_4: x_4 == c, False, tuple(sl), (), ())))
                         at_ = rt.option_map(lambda q3: _show_char_(leanto_impl_pos_get_(sl, q3)) + "/" + _br(rt.string_extract(sl, q3, rt.string_utf8_size(sl))) + "/" + _br(rt.string_extract(sl, 0, q3)), leanto_impl_pos_(sl, y2))
-                        return " ".join(_walk_slice(sl, 0, size + 1)) + " size=" + str(rt.string_utf8_size(sl)) + " end=" + str(rt.string_utf8_size(sl)) + " find?=" + _show_opt(found) + " rev=" + _show_opt(rev) + " split=" + _pieces(parts) + " at=" + _show_str_(at_) + " ins=" + _pieces(tuple(map(f7, leanto_impl_split_from(lambda x_11: x_11 == c, True, tuple(sl), (), ()))))
+                        return " ".join(_walk_slice(sl, 0, size + 1)) + " size=" + str(rt.string_utf8_size(sl)) + " end=" + str(rt.string_utf8_size(sl)) + " find?=" + _show_opt(found) + " rev=" + _show_opt(rev) + " split=" + _pieces(parts) + " at=" + _show_str_(at_) + " ins=" + _pieces(tuple(map(f7, leanto_impl_split_from(lambda x_5: x_5 == c, True, tuple(sl), (), ()))))
                     elif op == "substring":
                         sub = substring_raw_drop(string_to_raw_substring(head), 1)
-                        def x567(c8: str) -> bool:
-                            return "A" <= c8 and c8 <= "Z" or "a" <= c8 and c8 <= "z"
+                        def x567(c20: str) -> bool:
+                            return "A" <= c20 and c20 <= "Z" or "a" <= c20 and c20 <= "z"
                         return _br(substring_raw_to_string(substring_raw_take_while(sub, x567))) + " " + _br(substring_raw_to_string(substring_raw_drop_while(sub, x567))) + " " + str(substring_raw_bsize(sub)) + " " + str(substring_raw_pos_of(sub, c)) + " " + _br(substring_raw_to_string(substring_raw_extract(sub, 0, y2)))
                     else:
                         return "bad op"

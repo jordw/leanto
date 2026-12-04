@@ -266,9 +266,9 @@ func fields(s string, p rt.Nat, x rt.Nat) []string {
 			}
 		}
 		n := x.Sub(rt.NatOf(1))
-		q := lean.LeantoImplPosFindP(s, p, func(x_1 rune) bool {
-			return x_1 == ','
-		})
+		q := rt.StrFind(s, func(c rune) bool {
+			return c == ','
+		}, p).GetD(rt.StrUtf8Size(s))
 		f := rt.StrExtract(s, p, q)
 		if q == rt.StrUtf8Size(s) {
 			result2 := rt.RevOwn([]string{f})
@@ -475,23 +475,25 @@ func RunPos(op string, arg string) string {
 			return "" + string(lean.LeantoImplPosGetBang(head, x337)) + " " + lean.LeantoImplPosNextBang(head, x337).String() + " " + lean.LeantoImplPosPrevBang(head, rt.NatOf(0)).String() + " " + br(lean.LeantoImplSliceBang(head, x337, rt.NatOf(0)))
 		}
 		if op == "find?" {
-			return kinds(showOpt(rt.OptionMap(lean.LeantoImplStringFindS(head, head2), f3)), showOpt(rt.OptionMap(lean.LeantoImplFindFromP(head, func(x_1 rune) bool {
-				return x_1 == c
-			}, rt.StrUtf8Size(head).Add(rt.NatOf(1)), rt.NatOf(0)), f3)), showOpt(rt.OptionMap(lean.LeantoImplFindFromP(head, func(c2 rune) bool {
-				return '0' <= c2 && c2 <= '9'
-			}, rt.StrUtf8Size(head).Add(rt.NatOf(1)), rt.NatOf(0)), f3)))
+			return kinds(showOpt(rt.OptionMap(rt.StrFindStr(head, head2, rt.NatOf(0)), f3)), showOpt(rt.OptionMap(rt.StrFind(head, func(c2 rune) bool {
+				return c2 == c
+			}, rt.NatOf(0)), f3)), showOpt(rt.OptionMap(rt.StrFind(head, func(c3 rune) bool {
+				return '0' <= c3 && c3 <= '9'
+			}, rt.NatOf(0)), f3)))
 		}
 		if op == "find" {
-			return kinds(lean.LeantoImplStringFindS2(head, head2).String(), lean.LeantoImplStringFindC(head, c).String(), lean.LeantoImplStringFindP(head, func(c3 rune) bool {
-				return '0' <= c3 && c3 <= '9'
-			}).String())
+			return kinds(rt.StrFindStr(head, head2, rt.NatOf(0)).GetD(rt.StrUtf8Size(head)).String(), rt.StrFind(head, func(c4 rune) bool {
+				return c4 == c
+			}, rt.NatOf(0)).GetD(rt.StrUtf8Size(head)).String(), rt.StrFind(head, func(c5 rune) bool {
+				return '0' <= c5 && c5 <= '9'
+			}, rt.NatOf(0)).GetD(rt.StrUtf8Size(head)).String())
 		}
 		if op == "revFind?" {
-			return kinds("-", showOpt(rt.OptionMap(lean.LeantoImplStringRevFindP(head, func(x_2 rune) bool {
-				return x_2 == c
-			}), f4)), showOpt(rt.OptionMap(lean.LeantoImplStringRevFindP(head, func(c4 rune) bool {
-				return '0' <= c4 && c4 <= '9'
-			}), f4)))
+			return kinds("-", showOpt(rt.OptionMap(rt.StrRevFind(head, func(c6 rune) bool {
+				return c6 == c
+			}, rt.StrUtf8Size(head)), f4)), showOpt(rt.OptionMap(rt.StrRevFind(head, func(c7 rune) bool {
+				return '0' <= c7 && c7 <= '9'
+			}, rt.StrUtf8Size(head)), f4)))
 		}
 		if op == "posFind" {
 			x407 := lean.LeantoImplPos(head, y2)
@@ -499,35 +501,35 @@ func RunPos(op string, arg string) string {
 				return "invalid"
 			}
 			val3 := x407.Value()
-			x418 := func(c5 rune) bool {
-				return '0' <= c5 && c5 <= '9'
+			x418 := func(c9 rune) bool {
+				return '0' <= c9 && c9 <= '9'
 			}
-			return kinds(lean.LeantoImplPosFindS(head, val3, head2).String(), lean.LeantoImplPosFindP(head, val3, func(x_3 rune) bool {
-				return x_3 == c
-			}).String(), lean.LeantoImplPosFindP(head, val3, x418).String()) + (" rev=" + showOpt(rt.OptionMap(lean.LeantoImplRevFindFromP(head, func(x_4 rune) bool {
-				return x_4 == c
-			}, val3.Add(rt.NatOf(1)), val3), f10)) + " revPred=" + showOpt(rt.OptionMap(lean.LeantoImplRevFindFromP(head, x418, val3.Add(rt.NatOf(1)), val3), f10)))
+			return kinds(rt.StrFindStr(head, head2, val3).GetD(rt.StrUtf8Size(head)).String(), rt.StrFind(head, func(c8 rune) bool {
+				return c8 == c
+			}, val3).GetD(rt.StrUtf8Size(head)).String(), rt.StrFind(head, x418, val3).GetD(rt.StrUtf8Size(head)).String()) + (" rev=" + showOpt(rt.OptionMap(rt.StrRevFind(head, func(c10 rune) bool {
+				return c10 == c
+			}, val3), f10)) + " revPred=" + showOpt(rt.OptionMap(rt.StrRevFind(head, x418, val3), f10)))
 		}
 		if op == "fields" {
 			return pieces(fields(head, rt.NatOf(0), size.Add(rt.NatOf(1))))
 		}
 		if op == "split" {
-			return kinds(pieces(rt.Map(lean.LeantoImplStringSplitS(head, head2), f5)), pieces(rt.Map(lean.LeantoImplSplitFrom(func(x_5 rune) bool {
-				return x_5 == c
-			}, false, []rune(head), nil, nil), f5)), pieces(rt.Map(lean.LeantoImplSplitFrom(func(c6 rune) bool {
-				return '0' <= c6 && c6 <= '9'
+			return kinds(pieces(rt.Map(lean.LeantoImplStringSplitS(head, head2), f5)), pieces(rt.Map(lean.LeantoImplSplitFrom(func(x_1 rune) bool {
+				return x_1 == c
+			}, false, []rune(head), nil, nil), f5)), pieces(rt.Map(lean.LeantoImplSplitFrom(func(c12 rune) bool {
+				return '0' <= c12 && c12 <= '9'
 			}, false, []rune(head), nil, nil), f5)))
 		}
 		if op == "splitInclusive" {
-			return kinds(pieces(rt.Map(lean.LeantoImplStringSplitInclusiveS(head, head2), f6)), pieces(rt.Map(lean.LeantoImplSplitFrom(func(x_6 rune) bool {
-				return x_6 == c
-			}, true, []rune(head), nil, nil), f6)), pieces(rt.Map(lean.LeantoImplSplitFrom(func(c7 rune) bool {
-				return '0' <= c7 && c7 <= '9'
+			return kinds(pieces(rt.Map(lean.LeantoImplStringSplitInclusiveS(head, head2), f6)), pieces(rt.Map(lean.LeantoImplSplitFrom(func(x_2 rune) bool {
+				return x_2 == c
+			}, true, []rune(head), nil, nil), f6)), pieces(rt.Map(lean.LeantoImplSplitFrom(func(c14 rune) bool {
+				return '0' <= c14 && c14 <= '9'
 			}, true, []rune(head), nil, nil), f6)))
 		}
 		if op == "splitArray" {
-			a := rt.Map(lean.LeantoImplSplitFrom(func(x_7 rune) bool {
-				return x_7 == c
+			a := rt.Map(lean.LeantoImplSplitFrom(func(x_3 rune) bool {
+				return x_3 == c
 			}, false, []rune(head), nil, nil), func(x21 string) string {
 				return x21
 			})
@@ -537,26 +539,26 @@ func RunPos(op string, arg string) string {
 		}
 		if op == "slice" {
 			sl := lean.LeantoImplStringDropEnd(string(rt.Drop([]rune(head), rt.NatOf(1))), rt.NatOf(1))
-			found := rt.OptionMap(lean.LeantoImplFindFromP(sl, func(x_8 rune) bool {
-				return x_8 == c
-			}, rt.StrUtf8Size(sl).Add(rt.NatOf(1)), rt.NatOf(0)), f8)
-			rev := rt.OptionMap(lean.LeantoImplStringRevFindP(sl, func(x_9 rune) bool {
-				return x_9 == c
-			}), f8)
-			parts := rt.Map(lean.LeantoImplSplitFrom(func(x_10 rune) bool {
-				return x_10 == c
+			found := rt.OptionMap(rt.StrFind(sl, func(c16 rune) bool {
+				return c16 == c
+			}, rt.NatOf(0)), f8)
+			rev := rt.OptionMap(rt.StrRevFind(sl, func(c17 rune) bool {
+				return c17 == c
+			}, rt.StrUtf8Size(sl)), f8)
+			parts := rt.Map(lean.LeantoImplSplitFrom(func(x_4 rune) bool {
+				return x_4 == c
 			}, false, []rune(sl), nil, nil), f7)
 			at_ := rt.OptionMap(lean.LeantoImplPos(sl, y2), func(q3 rt.Nat) string {
 				return showChar(lean.LeantoImplPosGet(sl, q3)) + "/" + br(rt.StrExtract(sl, q3, rt.StrUtf8Size(sl))) + "/" + br(rt.StrExtract(sl, rt.NatOf(0), q3))
 			})
-			return rt.Intercalate(" ", walkSlice(sl, rt.NatOf(0), size.Add(rt.NatOf(1)))) + " size=" + rt.StrUtf8Size(sl).String() + " end=" + rt.StrUtf8Size(sl).String() + " find?=" + showOpt(found) + " rev=" + showOpt(rev) + " split=" + pieces(parts) + " at=" + showStr(at_) + " ins=" + pieces(rt.Map(lean.LeantoImplSplitFrom(func(x_11 rune) bool {
-				return x_11 == c
+			return rt.Intercalate(" ", walkSlice(sl, rt.NatOf(0), size.Add(rt.NatOf(1)))) + " size=" + rt.StrUtf8Size(sl).String() + " end=" + rt.StrUtf8Size(sl).String() + " find?=" + showOpt(found) + " rev=" + showOpt(rev) + " split=" + pieces(parts) + " at=" + showStr(at_) + " ins=" + pieces(rt.Map(lean.LeantoImplSplitFrom(func(x_5 rune) bool {
+				return x_5 == c
 			}, true, []rune(sl), nil, nil), f7))
 		}
 		if op == "substring" {
 			sub := lean.SubstringRawDrop(lean.StringToRawSubstring(head), rt.NatOf(1))
-			x567 := func(c8 rune) bool {
-				return 'A' <= c8 && c8 <= 'Z' || 'a' <= c8 && c8 <= 'z'
+			x567 := func(c20 rune) bool {
+				return 'A' <= c20 && c20 <= 'Z' || 'a' <= c20 && c20 <= 'z'
 			}
 			return br(lean.SubstringRawToString(lean.SubstringRawTakeWhile(sub, x567))) + " " + br(lean.SubstringRawToString(lean.SubstringRawDropWhile(sub, x567))) + " " + lean.SubstringRawBsize(sub).String() + " " + lean.SubstringRawPosOf(sub, c).String() + " " + br(lean.SubstringRawToString(lean.SubstringRawExtract(sub, rt.NatOf(0), y2)))
 		}

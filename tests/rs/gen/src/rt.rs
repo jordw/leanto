@@ -838,6 +838,30 @@ pub fn str_extract(s: &str, b: &Nat, e: &Nat) -> String {
     }
 }
 
+#[cfg(feature = "bigint")]
+/// `find?` and `Pos.find` with a `Char` or a predicate: the first position at
+/// or after `q` (a valid one) whose character satisfies `p`.
+pub fn str_find(s: &str, p: &dyn Fn(char) -> bool, q: &Nat) -> Option<Nat> {
+    let i = q.to_usize().filter(|&i| i <= s.len())?;
+    s[i..].char_indices().find(|&(_, c)| p(c)).map(|(j, _)| Nat::from_usize(i + j))
+}
+
+#[cfg(feature = "bigint")]
+/// `revFind?` and `Pos.revFind?`: the last position before `q` (a valid one)
+/// whose character satisfies `p`.
+pub fn str_rev_find(s: &str, p: &dyn Fn(char) -> bool, q: &Nat) -> Option<Nat> {
+    let i = q.to_usize().unwrap_or(s.len()).min(s.len());
+    s[..i].char_indices().rev().find(|&(_, c)| p(c)).map(|(j, _)| Nat::from_usize(j))
+}
+
+#[cfg(feature = "bigint")]
+/// `find?` and `Pos.find` with a string: where `pat` first occurs at or after
+/// `q` (a valid position; the empty string occurs at `q`).
+pub fn str_find_str(s: &str, pat: &str, q: &Nat) -> Option<Nat> {
+    let i = q.to_usize().filter(|&i| i <= s.len())?;
+    s[i..].find(pat).map(|j| Nat::from_usize(i + j))
+}
+
 /// `String.splitOn`: an empty separator gives `[s]`; otherwise the parts
 /// between the leftmost non-overlapping occurrences.
 pub fn str_split_on(s: &str, sep: &str) -> List<String> {

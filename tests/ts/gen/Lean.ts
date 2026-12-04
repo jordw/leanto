@@ -720,7 +720,7 @@ function Substring_Raw_nextn(x: Substring_Raw, x2: bigint, x3: bigint): bigint {
 
 /** Lean: `Substring.Raw.posOf` (Init/Data/String/Substring.lean:154) */
 /** @internal */ export function Substring_Raw_posOf(s: Substring_Raw, c: string): bigint {
-  const x5 = rt.optionMap((x: string): bigint => Leanto_Impl_stringFindC(x, c), Substring_Raw_toSlice_(s));
+  const x5 = rt.optionMap((x: string): bigint => rt.strFind(x, (c2: string): boolean => c2 === c, 0n) ?? rt.strUtf8Size(x), Substring_Raw_toSlice_(s));
   if (x5 === null) {
     return Substring_Raw_bsize(s);
   } else {
@@ -1081,7 +1081,7 @@ function Leanto_Impl_dropCopies(pl: readonly string[], x: bigint, x2: readonly s
   }
 }
 
-/** Lean: `Leanto.Impl.posGet?` (Leanto/Impl.lean:258) */
+/** Lean: `Leanto.Impl.posGet?` (Leanto/Impl.lean:255) */
 /** @internal */ export function Leanto_Impl_posGet_(s: string, p: bigint): string | null {
   if (p === rt.strUtf8Size(s)) {
     return null;
@@ -1090,16 +1090,16 @@ function Leanto_Impl_dropCopies(pl: readonly string[], x: bigint, x2: readonly s
   }
 }
 
-/** Lean: `Leanto.Impl.posGetBang` (Leanto/Impl.lean:262) */
+/** Lean: `Leanto.Impl.posGetBang` (Leanto/Impl.lean:259) */
 /** @internal */ export function Leanto_Impl_posGetBang(s: string, p: bigint): string {
   if (p === rt.strUtf8Size(s)) {
-    return rt.panic("PANIC at " + "Leanto.Impl.posGetBang" + " " + "Leanto.Impl" + ":" + String(264n) + ":" + String(29n) + ": " + "Cannot retrieve character at end position", Char_instInhabited().default);
+    return rt.panic("PANIC at " + "Leanto.Impl.posGetBang" + " " + "Leanto.Impl" + ":" + String(261n) + ":" + String(29n) + ": " + "Cannot retrieve character at end position", Char_instInhabited().default);
   } else {
     return rt.strGet(s, p);
   }
 }
 
-/** Lean: `Leanto.Impl.posNext?` (Leanto/Impl.lean:267) */
+/** Lean: `Leanto.Impl.posNext?` (Leanto/Impl.lean:264) */
 /** @internal */ export function Leanto_Impl_posNext_(s: string, p: bigint): bigint | null {
   if (p === rt.strUtf8Size(s)) {
     return null;
@@ -1108,16 +1108,16 @@ function Leanto_Impl_dropCopies(pl: readonly string[], x: bigint, x2: readonly s
   }
 }
 
-/** Lean: `Leanto.Impl.posNextBang` (Leanto/Impl.lean:271) */
+/** Lean: `Leanto.Impl.posNextBang` (Leanto/Impl.lean:268) */
 /** @internal */ export function Leanto_Impl_posNextBang(s: string, p: bigint): bigint {
   if (p === rt.strUtf8Size(s)) {
-    return rt.panic("PANIC at " + "Leanto.Impl.posNextBang" + " " + "Leanto.Impl" + ":" + String(273n) + ":" + String(29n) + ": " + "Cannot advance the end position", instInhabitedNat().default);
+    return rt.panic("PANIC at " + "Leanto.Impl.posNextBang" + " " + "Leanto.Impl" + ":" + String(270n) + ":" + String(29n) + ": " + "Cannot advance the end position", instInhabitedNat().default);
   } else {
     return p + Char_utf8Size(rt.strGet(s, p));
   }
 }
 
-/** Lean: `Leanto.Impl.posPrev?` (Leanto/Impl.lean:278) */
+/** Lean: `Leanto.Impl.posPrev?` (Leanto/Impl.lean:275) */
 /** @internal */ export function Leanto_Impl_posPrev_(s: string, p: bigint): bigint | null {
   if (p === 0n) {
     return null;
@@ -1126,16 +1126,16 @@ function Leanto_Impl_dropCopies(pl: readonly string[], x: bigint, x2: readonly s
   }
 }
 
-/** Lean: `Leanto.Impl.posPrevBang` (Leanto/Impl.lean:281) */
+/** Lean: `Leanto.Impl.posPrevBang` (Leanto/Impl.lean:278) */
 /** @internal */ export function Leanto_Impl_posPrevBang(s: string, p: bigint): bigint {
   if (p === 0n) {
-    return rt.panic("PANIC at " + "Leanto.Impl.posPrevBang" + " " + "Leanto.Impl" + ":" + String(283n) + ":" + String(16n) + ": " + "The start position has no previous position", instInhabitedNat().default);
+    return rt.panic("PANIC at " + "Leanto.Impl.posPrevBang" + " " + "Leanto.Impl" + ":" + String(280n) + ":" + String(16n) + ": " + "The start position has no previous position", instInhabitedNat().default);
   } else {
     return rt.strPrev(s, p);
   }
 }
 
-/** Lean: `Leanto.Impl.pos?` (Leanto/Impl.lean:285) */
+/** Lean: `Leanto.Impl.pos?` (Leanto/Impl.lean:282) */
 /** @internal */ export function Leanto_Impl_pos_(s: string, p: bigint): bigint | null {
   if (rt.strIsValid(s, p)) {
     return p;
@@ -1144,16 +1144,16 @@ function Leanto_Impl_dropCopies(pl: readonly string[], x: bigint, x2: readonly s
   }
 }
 
-/** Lean: `Leanto.Impl.posBang` (Leanto/Impl.lean:288) */
+/** Lean: `Leanto.Impl.posBang` (Leanto/Impl.lean:285) */
 /** @internal */ export function Leanto_Impl_posBang(s: string, p: bigint): bigint {
   if (rt.strIsValid(s, p)) {
     return p;
   } else {
-    return rt.panic("PANIC at " + "Leanto.Impl.posBang" + " " + "Leanto.Impl" + ":" + String(290n) + ":" + String(46n) + ": " + "Offset is not at a valid UTF-8 character boundary", instInhabitedNat().default);
+    return rt.panic("PANIC at " + "Leanto.Impl.posBang" + " " + "Leanto.Impl" + ":" + String(287n) + ":" + String(46n) + ": " + "Offset is not at a valid UTF-8 character boundary", instInhabitedNat().default);
   }
 }
 
-/** Lean: `Leanto.Impl.slice?` (Leanto/Impl.lean:302) */
+/** Lean: `Leanto.Impl.slice?` (Leanto/Impl.lean:299) */
 /** @internal */ export function Leanto_Impl_slice_(s: string, b: bigint, e: bigint): string | null {
   if (b <= e) {
     return rt.strExtract(s, b, e);
@@ -1162,159 +1162,16 @@ function Leanto_Impl_dropCopies(pl: readonly string[], x: bigint, x2: readonly s
   }
 }
 
-/** Lean: `Leanto.Impl.sliceBang` (Leanto/Impl.lean:305) */
+/** Lean: `Leanto.Impl.sliceBang` (Leanto/Impl.lean:302) */
 /** @internal */ export function Leanto_Impl_sliceBang(s: string, b: bigint, e: bigint): string {
   if (b <= e) {
     return rt.strExtract(s, b, e);
   } else {
-    return rt.panic("PANIC at " + "Leanto.Impl.sliceBang" + " " + "Leanto.Impl" + ":" + String(307n) + ":" + String(35n) + ": " + "Starting position must be less than or equal to end position.", String_instInhabited().default);
+    return rt.panic("PANIC at " + "Leanto.Impl.sliceBang" + " " + "Leanto.Impl" + ":" + String(304n) + ":" + String(35n) + ": " + "Starting position must be less than or equal to end position.", String_instInhabited().default);
   }
 }
 
-/** Lean: `Leanto.Impl.findFromP` (Leanto/Impl.lean:315) */
-/** @internal */ export function Leanto_Impl_findFromP(s: string, p: ((a0: string) => boolean), x: bigint, x2: bigint): bigint | null {
-  while (true) {
-    if (x === 0n) {
-      return null;
-    } else {
-      const n = rt.natSub(x, 1n);
-      const x5 = x2 < rt.strUtf8Size(s);
-      if (x5) {
-        const c = rt.strGet(s, x2);
-        if (p(c) === x5) {
-          return x2;
-        } else {
-          [x, x2] = [n, x2 + Char_utf8Size(c)];
-          continue;
-        }
-      } else {
-        return null;
-      }
-    }
-  }
-}
-
-/** Lean: `Leanto.Impl.revFindFromP` (Leanto/Impl.lean:325) */
-/** @internal */ export function Leanto_Impl_revFindFromP(s: string, p: ((a0: string) => boolean), x: bigint, x2: bigint): bigint | null {
-  while (true) {
-    if (x === 0n) {
-      return null;
-    } else {
-      const n = rt.natSub(x, 1n);
-      if (x2 === 0n) {
-        return null;
-      } else {
-        const r = rt.strPrev(s, x2);
-        if (p(rt.strGet(s, r))) {
-          return r;
-        } else {
-          [x, x2] = [n, r];
-          continue;
-        }
-      }
-    }
-  }
-}
-
-/** Lean: `Leanto.Impl.findFromS` (Leanto/Impl.lean:334) */
-function Leanto_Impl_findFromS(s: string, pat: string, x: bigint, x2: bigint): bigint | null {
-  while (true) {
-    if (x === 0n) {
-      return null;
-    } else {
-      const n = rt.natSub(x, 1n);
-      const x5 = x2 + rt.strUtf8Size(pat);
-      const x7 = x5 <= rt.strUtf8Size(s);
-      if (x7) {
-        const x8 = x2;
-        if (rt.strExtract(s, x8, x5) === pat === x7) {
-          return x2;
-        } else {
-          [x, x2] = [n, x2 + Char_utf8Size(rt.strGet(s, x8))];
-          continue;
-        }
-      } else {
-        return null;
-      }
-    }
-  }
-}
-
-/** Lean: `Leanto.Impl.stringFind?S` (Leanto/Impl.lean:350) */
-/** @internal */ export function Leanto_Impl_stringFind_S(s: string, p: string): bigint | null {
-  if (p === "") {
-    return 0n;
-  } else {
-    return Leanto_Impl_findFromS(s, p, rt.strUtf8Size(s) + 1n, 0n);
-  }
-}
-
-/** Lean: `Leanto.Impl.stringFindP` (Leanto/Impl.lean:355) */
-/** @internal */ export function Leanto_Impl_stringFindP(s: string, p: ((a0: string) => boolean)): bigint {
-  const x = Leanto_Impl_findFromP(s, p, rt.strUtf8Size(s) + 1n, 0n);
-  if (x === null) {
-    return rt.strUtf8Size(s);
-  } else {
-    const val = x;
-    return val;
-  }
-}
-
-/** Lean: `Leanto.Impl.stringFindC` (Leanto/Impl.lean:358) */
-/** @internal */ export function Leanto_Impl_stringFindC(s: string, c: string): bigint {
-  const x = Leanto_Impl_findFromP(s, (x_1: string): boolean => x_1 === c, rt.strUtf8Size(s) + 1n, 0n);
-  if (x === null) {
-    return rt.strUtf8Size(s);
-  } else {
-    const val = x;
-    return val;
-  }
-}
-
-/** Lean: `Leanto.Impl.stringFindS` (Leanto/Impl.lean:361) */
-/** @internal */ export function Leanto_Impl_stringFindS(s: string, p: string): bigint {
-  const x = Leanto_Impl_stringFind_S(s, p);
-  if (x === null) {
-    return rt.strUtf8Size(s);
-  } else {
-    const val = x;
-    return val;
-  }
-}
-
-/** Lean: `Leanto.Impl.stringRevFind?P` (Leanto/Impl.lean:364) */
-/** @internal */ export function Leanto_Impl_stringRevFind_P(s: string, p: ((a0: string) => boolean)): bigint | null {
-  const x = rt.strUtf8Size(s);
-  return Leanto_Impl_revFindFromP(s, p, x + 1n, x);
-}
-
-/** Lean: `Leanto.Impl.posFindP` (Leanto/Impl.lean:371) */
-/** @internal */ export function Leanto_Impl_posFindP(s: string, q: bigint, p: ((a0: string) => boolean)): bigint {
-  const x5 = Leanto_Impl_findFromP(s, p, rt.natSub(rt.strUtf8Size(s) + 1n, q), q);
-  if (x5 === null) {
-    return rt.strUtf8Size(s);
-  } else {
-    const val = x5;
-    return val;
-  }
-}
-
-/** Lean: `Leanto.Impl.posFindS` (Leanto/Impl.lean:378) */
-/** @internal */ export function Leanto_Impl_posFindS(s: string, q: bigint, p: string): bigint {
-  if (p === "") {
-    return q;
-  } else {
-    const x8 = Leanto_Impl_findFromS(s, p, rt.natSub(rt.strUtf8Size(s) + 1n, q), q);
-    if (x8 === null) {
-      return rt.strUtf8Size(s);
-    } else {
-      const val = x8;
-      return val;
-    }
-  }
-}
-
-/** Lean: `Leanto.Impl.splitFrom` (Leanto/Impl.lean:392) */
+/** Lean: `Leanto.Impl.splitFrom` (Leanto/Impl.lean:315) */
 /** @internal */ export function Leanto_Impl_splitFrom(p: ((a0: string) => boolean), incl: boolean, x: readonly string[], x2: readonly string[], x3: readonly string[]): readonly string[] {
   x3 = [...x3].reverse();
   let i: number = 0;
@@ -1350,7 +1207,7 @@ function Leanto_Impl_findFromS(s: string, pat: string, x: bigint, x2: bigint): b
   }
 }
 
-/** Lean: `Leanto.Impl.stringSplitS` (Leanto/Impl.lean:407) */
+/** Lean: `Leanto.Impl.stringSplitS` (Leanto/Impl.lean:330) */
 /** @internal */ export function Leanto_Impl_stringSplitS(s: string, p: string): readonly string[] {
   if (p === "") {
     return ["", ...[...[...s].map((c: string): string => c), ""]];
@@ -1359,7 +1216,7 @@ function Leanto_Impl_findFromS(s: string, pat: string, x: bigint, x2: bigint): b
   }
 }
 
-/** Lean: `Leanto.Impl.stringSplitInclusiveS` (Leanto/Impl.lean:418) */
+/** Lean: `Leanto.Impl.stringSplitInclusiveS` (Leanto/Impl.lean:341) */
 /** @internal */ export function Leanto_Impl_stringSplitInclusiveS(s: string, p: string): readonly string[] {
   if (p === "") {
     return ["", ...[...s].map((c: string): string => c)];

@@ -707,7 +707,7 @@ module Lean
 
   # Lean: `Substring.Raw.posOf` (Init/Data/String/Substring.lean:154)
   def substring_raw_pos_of(s, c)
-    x5 = substring_raw_to_slice_(s)&.then { |x| leanto_impl_string_find_c(x, c) }
+    x5 = substring_raw_to_slice_(s)&.then { |x| Leanto::Rt.get_d(Leanto::Rt.string_find(x, ->(c2) { c2 == c }, 0), Leanto::Rt.string_utf8_size(x)) }
     if x5.nil?
       substring_raw_bsize(s)
     else
@@ -1064,7 +1064,7 @@ module Lean
     end
   end
 
-  # Lean: `Leanto.Impl.posGet?` (Leanto/Impl.lean:258)
+  # Lean: `Leanto.Impl.posGet?` (Leanto/Impl.lean:255)
   def leanto_impl_pos_get_(s, p)
     if p == Leanto::Rt.string_utf8_size(s)
       nil
@@ -1073,16 +1073,16 @@ module Lean
     end
   end
 
-  # Lean: `Leanto.Impl.posGetBang` (Leanto/Impl.lean:262)
+  # Lean: `Leanto.Impl.posGetBang` (Leanto/Impl.lean:259)
   def leanto_impl_pos_get_bang(s, p)
     if p == Leanto::Rt.string_utf8_size(s)
-      Leanto::Rt.panic("PANIC at " + "Leanto.Impl.posGetBang" + " " + "Leanto.Impl" + ":" + 264.to_s + ":" + 29.to_s + ": " + "Cannot retrieve character at end position", char_inst_inhabited().default)
+      Leanto::Rt.panic("PANIC at " + "Leanto.Impl.posGetBang" + " " + "Leanto.Impl" + ":" + 261.to_s + ":" + 29.to_s + ": " + "Cannot retrieve character at end position", char_inst_inhabited().default)
     else
       Leanto::Rt.string_get(s, p)
     end
   end
 
-  # Lean: `Leanto.Impl.posNext?` (Leanto/Impl.lean:267)
+  # Lean: `Leanto.Impl.posNext?` (Leanto/Impl.lean:264)
   def leanto_impl_pos_next_(s, p)
     if p == Leanto::Rt.string_utf8_size(s)
       nil
@@ -1091,16 +1091,16 @@ module Lean
     end
   end
 
-  # Lean: `Leanto.Impl.posNextBang` (Leanto/Impl.lean:271)
+  # Lean: `Leanto.Impl.posNextBang` (Leanto/Impl.lean:268)
   def leanto_impl_pos_next_bang(s, p)
     if p == Leanto::Rt.string_utf8_size(s)
-      Leanto::Rt.panic("PANIC at " + "Leanto.Impl.posNextBang" + " " + "Leanto.Impl" + ":" + 273.to_s + ":" + 29.to_s + ": " + "Cannot advance the end position", inst_inhabited_nat().default)
+      Leanto::Rt.panic("PANIC at " + "Leanto.Impl.posNextBang" + " " + "Leanto.Impl" + ":" + 270.to_s + ":" + 29.to_s + ": " + "Cannot advance the end position", inst_inhabited_nat().default)
     else
       p + char_utf8_size(Leanto::Rt.string_get(s, p))
     end
   end
 
-  # Lean: `Leanto.Impl.posPrev?` (Leanto/Impl.lean:278)
+  # Lean: `Leanto.Impl.posPrev?` (Leanto/Impl.lean:275)
   def leanto_impl_pos_prev_(s, p)
     if p == 0
       nil
@@ -1109,16 +1109,16 @@ module Lean
     end
   end
 
-  # Lean: `Leanto.Impl.posPrevBang` (Leanto/Impl.lean:281)
+  # Lean: `Leanto.Impl.posPrevBang` (Leanto/Impl.lean:278)
   def leanto_impl_pos_prev_bang(s, p)
     if p == 0
-      Leanto::Rt.panic("PANIC at " + "Leanto.Impl.posPrevBang" + " " + "Leanto.Impl" + ":" + 283.to_s + ":" + 16.to_s + ": " + "The start position has no previous position", inst_inhabited_nat().default)
+      Leanto::Rt.panic("PANIC at " + "Leanto.Impl.posPrevBang" + " " + "Leanto.Impl" + ":" + 280.to_s + ":" + 16.to_s + ": " + "The start position has no previous position", inst_inhabited_nat().default)
     else
       Leanto::Rt.string_prev(s, p)
     end
   end
 
-  # Lean: `Leanto.Impl.pos?` (Leanto/Impl.lean:285)
+  # Lean: `Leanto.Impl.pos?` (Leanto/Impl.lean:282)
   def leanto_impl_pos_(s, p)
     if Leanto::Rt.string_is_valid(s, p)
       p
@@ -1127,16 +1127,16 @@ module Lean
     end
   end
 
-  # Lean: `Leanto.Impl.posBang` (Leanto/Impl.lean:288)
+  # Lean: `Leanto.Impl.posBang` (Leanto/Impl.lean:285)
   def leanto_impl_pos_bang(s, p)
     if Leanto::Rt.string_is_valid(s, p)
       p
     else
-      Leanto::Rt.panic("PANIC at " + "Leanto.Impl.posBang" + " " + "Leanto.Impl" + ":" + 290.to_s + ":" + 46.to_s + ": " + "Offset is not at a valid UTF-8 character boundary", inst_inhabited_nat().default)
+      Leanto::Rt.panic("PANIC at " + "Leanto.Impl.posBang" + " " + "Leanto.Impl" + ":" + 287.to_s + ":" + 46.to_s + ": " + "Offset is not at a valid UTF-8 character boundary", inst_inhabited_nat().default)
     end
   end
 
-  # Lean: `Leanto.Impl.slice?` (Leanto/Impl.lean:302)
+  # Lean: `Leanto.Impl.slice?` (Leanto/Impl.lean:299)
   def leanto_impl_slice_(s, b, e)
     if b <= e
       Leanto::Rt.string_extract(s, b, e)
@@ -1145,159 +1145,16 @@ module Lean
     end
   end
 
-  # Lean: `Leanto.Impl.sliceBang` (Leanto/Impl.lean:305)
+  # Lean: `Leanto.Impl.sliceBang` (Leanto/Impl.lean:302)
   def leanto_impl_slice_bang(s, b, e)
     if b <= e
       Leanto::Rt.string_extract(s, b, e)
     else
-      Leanto::Rt.panic("PANIC at " + "Leanto.Impl.sliceBang" + " " + "Leanto.Impl" + ":" + 307.to_s + ":" + 35.to_s + ": " + "Starting position must be less than or equal to end position.", string_inst_inhabited().default)
+      Leanto::Rt.panic("PANIC at " + "Leanto.Impl.sliceBang" + " " + "Leanto.Impl" + ":" + 304.to_s + ":" + 35.to_s + ": " + "Starting position must be less than or equal to end position.", string_inst_inhabited().default)
     end
   end
 
-  # Lean: `Leanto.Impl.findFromP` (Leanto/Impl.lean:315)
-  def leanto_impl_find_from_p(s, p, x, x2)
-    while true
-      if x == 0
-        return nil
-      else
-        n = Leanto::Rt.nat_sub(x, 1)
-        x5 = x2 < Leanto::Rt.string_utf8_size(s)
-        if x5
-          c = Leanto::Rt.string_get(s, x2)
-          if p.(c) == x5
-            return x2
-          else
-            x, x2 = n, x2 + char_utf8_size(c)
-            next
-          end
-        else
-          return nil
-        end
-      end
-    end
-  end
-
-  # Lean: `Leanto.Impl.revFindFromP` (Leanto/Impl.lean:325)
-  def leanto_impl_rev_find_from_p(s, p, x, x2)
-    while true
-      if x == 0
-        return nil
-      else
-        n = Leanto::Rt.nat_sub(x, 1)
-        if x2 == 0
-          return nil
-        else
-          r = Leanto::Rt.string_prev(s, x2)
-          if p.(Leanto::Rt.string_get(s, r))
-            return r
-          else
-            x, x2 = n, r
-            next
-          end
-        end
-      end
-    end
-  end
-
-  # Lean: `Leanto.Impl.findFromS` (Leanto/Impl.lean:334)
-  def leanto_impl_find_from_s(s, pat, x, x2)
-    while true
-      if x == 0
-        return nil
-      else
-        n = Leanto::Rt.nat_sub(x, 1)
-        x5 = x2 + Leanto::Rt.string_utf8_size(pat)
-        x7 = x5 <= Leanto::Rt.string_utf8_size(s)
-        if x7
-          x8 = x2
-          if (Leanto::Rt.string_extract(s, x8, x5) == pat) == x7
-            return x2
-          else
-            x, x2 = n, x2 + char_utf8_size(Leanto::Rt.string_get(s, x8))
-            next
-          end
-        else
-          return nil
-        end
-      end
-    end
-  end
-
-  # Lean: `Leanto.Impl.stringFind?S` (Leanto/Impl.lean:350)
-  def leanto_impl_string_find_s(s, p)
-    if p == ""
-      0
-    else
-      leanto_impl_find_from_s(s, p, Leanto::Rt.string_utf8_size(s) + 1, 0)
-    end
-  end
-
-  # Lean: `Leanto.Impl.stringFindP` (Leanto/Impl.lean:355)
-  def leanto_impl_string_find_p(s, p)
-    x = leanto_impl_find_from_p(s, p, Leanto::Rt.string_utf8_size(s) + 1, 0)
-    if x.nil?
-      Leanto::Rt.string_utf8_size(s)
-    else
-      val = x
-      val
-    end
-  end
-
-  # Lean: `Leanto.Impl.stringFindC` (Leanto/Impl.lean:358)
-  def leanto_impl_string_find_c(s, c)
-    x = leanto_impl_find_from_p(s, ->(x_1) { x_1 == c }, Leanto::Rt.string_utf8_size(s) + 1, 0)
-    if x.nil?
-      Leanto::Rt.string_utf8_size(s)
-    else
-      val = x
-      val
-    end
-  end
-
-  # Lean: `Leanto.Impl.stringFindS` (Leanto/Impl.lean:361)
-  def leanto_impl_string_find_s2(s, p)
-    x = leanto_impl_string_find_s(s, p)
-    if x.nil?
-      Leanto::Rt.string_utf8_size(s)
-    else
-      val = x
-      val
-    end
-  end
-
-  # Lean: `Leanto.Impl.stringRevFind?P` (Leanto/Impl.lean:364)
-  def leanto_impl_string_rev_find_p(s, p)
-    x = Leanto::Rt.string_utf8_size(s)
-    leanto_impl_rev_find_from_p(s, p, x + 1, x)
-  end
-
-  # Lean: `Leanto.Impl.posFindP` (Leanto/Impl.lean:371)
-  def leanto_impl_pos_find_p(s, q, p)
-    x5 = leanto_impl_find_from_p(s, p, Leanto::Rt.nat_sub(Leanto::Rt.string_utf8_size(s) + 1, q), q)
-    if x5.nil?
-      Leanto::Rt.string_utf8_size(s)
-    else
-      val = x5
-      val
-    end
-  end
-
-  # Lean: `Leanto.Impl.posFindS` (Leanto/Impl.lean:378)
-  def leanto_impl_pos_find_s(s, q, p)
-    if p == ""
-      q
-    else
-      x8 = leanto_impl_find_from_s(s, p, Leanto::Rt.nat_sub(Leanto::Rt.string_utf8_size(s) + 1, q), q)
-      if x8.nil?
-        Leanto::Rt.string_utf8_size(s)
-      else
-        val = x8
-        val
-      end
-    end
-  end
-
-  # Lean: `Leanto.Impl.splitFrom` (Leanto/Impl.lean:392)
+  # Lean: `Leanto.Impl.splitFrom` (Leanto/Impl.lean:315)
   def leanto_impl_split_from(p, incl, x, x2, x3)
     x3 = x3.reverse
     i = 0
@@ -1331,7 +1188,7 @@ module Lean
     end
   end
 
-  # Lean: `Leanto.Impl.stringSplitS` (Leanto/Impl.lean:407)
+  # Lean: `Leanto.Impl.stringSplitS` (Leanto/Impl.lean:330)
   def leanto_impl_string_split_s(s, p)
     if p == ""
       ["", *(s.chars.map { |c| c } + ["", *[]])]
@@ -1340,7 +1197,7 @@ module Lean
     end
   end
 
-  # Lean: `Leanto.Impl.stringSplitInclusiveS` (Leanto/Impl.lean:418)
+  # Lean: `Leanto.Impl.stringSplitInclusiveS` (Leanto/Impl.lean:341)
   def leanto_impl_string_split_inclusive_s(s, p)
     if p == ""
       ["", *s.chars.map { |c| c }]
@@ -1367,5 +1224,5 @@ module Lean
     @ordering_codec ||= Leanto::Rt.enum_codec("Ordering", { "lt" => :lt, "eq" => :eq, "gt" => :gt }.freeze)
   end
 
-  private_class_method :list_get_last, :array_append_list, :fin_foldr_loop, :_private_init_data_list_impl_0_list_set_tr_go, :_private_init_data_list_impl_0_list_flat_map_tr_go, :_private_init_data_list_impl_0_list_take_while_tr_go, :_private_init_data_string_basic_0_string_pos_raw_substr_eq_loop, :substring_raw_to_slice_, :substring_raw_next, :substring_raw_nextn, :substring_raw_take_while_aux, :leanto_impl_drop_copies, :leanto_impl_find_from_s
+  private_class_method :list_get_last, :array_append_list, :fin_foldr_loop, :_private_init_data_list_impl_0_list_set_tr_go, :_private_init_data_list_impl_0_list_flat_map_tr_go, :_private_init_data_list_impl_0_list_take_while_tr_go, :_private_init_data_string_basic_0_string_pos_raw_substr_eq_loop, :substring_raw_to_slice_, :substring_raw_next, :substring_raw_nextn, :substring_raw_take_while_aux, :leanto_impl_drop_copies
 end

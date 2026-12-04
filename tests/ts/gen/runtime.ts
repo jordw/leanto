@@ -100,7 +100,7 @@ export function strContains(s: string, p: string): boolean {
 
 /* String positions (`String.Pos`): UTF-8 byte offsets, as in Lean. A JS
 string is UTF-16, so the functions below read a UTF-8 copy of it, made once
-and kept for the last few strings used (`utf8Of`); an ASCII string, where a
+and kept for the last 4 strings used (`utf8Of`); an ASCII string, where a
 byte offset is a UTF-16 index, needs none. Lean's meaning on any offset:
 mid-character and past the end too (docs/design.md §3.4). */
 
@@ -111,15 +111,30 @@ const utf8Codecs = globalThis as unknown as {
 };
 const utf8Encoder = new utf8Codecs.TextEncoder();
 const utf8Decoder = new utf8Codecs.TextDecoder();
-/** The UTF-8 bytes of recently used strings; `null` for an ASCII one. */
+/** The UTF-8 bytes of the strings used last, least recent first; `null`
+for an ASCII one. Each is keyed by the string object last passed: an equal
+string held elsewhere would be compared character by character on every
+lookup. */
 const utf8Cache = new Map<string, Uint8Array | null>();
+let lastStr: string | undefined;
+let lastUtf8: Uint8Array | null = null;
 
 function utf8Of(s: string): Uint8Array | null {
-  const hit = utf8Cache.get(s);
-  if (hit !== undefined) return hit;
-  const u = /^[\x00-\x7f]*$/.test(s) ? null : utf8Encoder.encode(s);
-  if (utf8Cache.size >= 8) utf8Cache.delete(utf8Cache.keys().next().value as string);
+  // the same object (or, once, an equal one, which then takes its place)
+  if (s === lastStr) {
+    lastStr = s;
+    return lastUtf8;
+  }
+  let u = utf8Cache.get(s);
+  if (u === undefined) {
+    u = /^[\x00-\x7f]*$/.test(s) ? null : utf8Encoder.encode(s);
+    if (utf8Cache.size >= 4) utf8Cache.delete(utf8Cache.keys().next().value as string);
+  } else {
+    utf8Cache.delete(s);
+  }
   utf8Cache.set(s, u);
+  lastStr = s;
+  lastUtf8 = u;
   return u;
 }
 
@@ -174,6 +189,54 @@ export function strExtract(s: string, b: bigint, e: bigint): string {
   if (b >= e || b >= BigInt(n) || !charStart(u, Number(b))) return "";
   const end = e < BigInt(n) && charStart(u, Number(e)) ? Number(e) : n;
   return u === null ? s.slice(Number(b), end) : utf8Decoder.decode(u.subarray(Number(b), end));
+}
+
+/** The character at byte `i` (a character start below the size). */
+function charAt(s: string, u: Uint8Array | null, i: number): string {
+  if (u === null) return s[i]!;
+  const b = u[i]!;
+  return utf8Decoder.decode(u.subarray(i, i + (b < 0x80 ? 1 : b < 0xE0 ? 2 : b < 0xF0 ? 3 : 4)));
+}
+
+/** `find?` and `Pos.find` with a `Char` or a predicate: the first position
+at or after `q` (a valid one) whose character satisfies `p`. */
+export function strFind(s: string, p: (c: string) => boolean, q: bigint): bigint | null {
+  const u = utf8Of(s);
+  const n = u === null ? s.length : u.length;
+  for (let i = Number(q); i < n;) {
+    const c = charAt(s, u, i);
+    if (p(c)) return BigInt(i);
+    i += u === null ? 1 : c.length === 2 ? 4 : c.codePointAt(0)! < 0x80 ? 1 : c.codePointAt(0)! < 0x800 ? 2 : 3;
+  }
+  return null;
+}
+
+/** `revFind?` and `Pos.revFind?`: the last position before `q` (a valid
+one) whose character satisfies `p`. */
+export function strRevFind(s: string, p: (c: string) => boolean, q: bigint): bigint | null {
+  const u = utf8Of(s);
+  for (let i = Number(q); i > 0;) {
+    i--;
+    while (i > 0 && !charStart(u, i)) i--;
+    if (p(charAt(s, u, i))) return BigInt(i);
+  }
+  return null;
+}
+
+/** `find?` and `Pos.find` with a string: where `pat` first occurs at or
+after `q` (a valid position; the empty string occurs at `q`). */
+export function strFindStr(s: string, pat: string, q: bigint): bigint | null {
+  const u = utf8Of(s);
+  if (u === null) {
+    const i = s.indexOf(pat, Number(q));
+    return i < 0 ? null : BigInt(i);
+  }
+  const v = utf8Of(pat) ?? utf8Encoder.encode(pat);
+  outer: for (let i = Number(q); i + v.length <= u.length; i++) {
+    for (let j = 0; j < v.length; j++) if (u[i + j] !== v[j]) continue outer;
+    return BigInt(i);
+  }
+  return null;
 }
 
 /** `String.replace` with a string pattern: the leftmost non-overlapping

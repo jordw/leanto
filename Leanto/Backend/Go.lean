@@ -524,6 +524,7 @@ partial def synthPrim (ctx : Ctx) (op : String) (as : List IR.Expr) : Option Ty 
   | "string_get" => some .char
   | "string_extract" => some .string
   | "string_utf8_size" | "string_prev" => some .nat
+  | "string_find" | "string_rev_find" | "string_find_str" => some (.option .nat)
   | "string_replace" => some .string
   | "panic" => arg 1
   | "panic_unless" => arg 2
@@ -903,6 +904,12 @@ partial def prim (op : String) (as : List IR.Expr) (exp : Option Ty) (exact : Bo
   | "string_prev", [s, p] => rtCall "StrPrev" [← a s (some .string), ← a p (some .nat)]
   | "string_extract", [s, b, e] =>
     rtCall "StrExtract" [← a s (some .string), ← a b (some .nat), ← a e (some .nat)]
+  | "string_find", [s, p, q] =>
+    rtCall "StrFind" [← a s (some .string), ← x p (some (.fn [.char] .bool)), ← a q (some .nat)]
+  | "string_rev_find", [s, p, q] =>
+    rtCall "StrRevFind" [← a s (some .string), ← x p (some (.fn [.char] .bool)), ← a q (some .nat)]
+  | "string_find_str", [s, p, q] =>
+    rtCall "StrFindStr" [← a s (some .string), ← a p (some .string), ← a q (some .nat)]
   | "string_replace", [s, p, r] =>
     rtCall "StrReplace" [← a s (some .string), ← a p (some .string), ← a r (some .string)]
   | "panic", [m, d] => rtCall "Panic" [← a m (some .string), ← x d (exp.orElse fun _ => s d)]

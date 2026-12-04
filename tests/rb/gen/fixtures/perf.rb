@@ -363,7 +363,7 @@ module Fixtures
           return acc
         else
           n = Leanto::Rt.nat_sub(x, 1)
-          q = Lean.leanto_impl_pos_find_p(s, p, ->(x_1) { x_1 == "," })
+          q = Leanto::Rt.get_d(Leanto::Rt.string_find(s, ->(c) { c == "," }, p), Leanto::Rt.string_utf8_size(s))
           acc2 = acc + Leanto::Rt.string_extract(s, p, q).length
           if q == Leanto::Rt.string_utf8_size(s)
             return acc2
@@ -376,20 +376,20 @@ module Fixtures
     end
 
     # Lean: `Fixtures.Perf.freshGo` (Fixtures/Perf.lean:158)
-    def fresh_go(ss, acc, x)
+    def fresh_go(a, b, c, d, e, acc, x)
       while true
         if x == 0
           return acc
         else
           n = Leanto::Rt.nat_sub(x, 1)
-          s = Leanto::Rt.array_get_d(ss, Leanto::Rt.nat_mod(n, 9), "")
-          acc, x = acc + Leanto::Rt.string_utf8_size(s) + Leanto::Rt.string_get(s, 1).ord, n
+          size = acc + Leanto::Rt.string_utf8_size(a) + Leanto::Rt.string_get(a, 1).ord
+          a, b, c, d, e, acc, x = b, c, d, e, a, size, n
           next
         end
       end
     end
 
-    # Lean: `Fixtures.Perf.insertSharedGo` (Fixtures/Perf.lean:170)
+    # Lean: `Fixtures.Perf.insertSharedGo` (Fixtures/Perf.lean:171)
     def insert_shared_go(m, prev, x)
       while true
         if x == 0
@@ -402,19 +402,20 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Perf.build` (Fixtures/Perf.lean:175)
+    # Lean: `Fixtures.Perf.build` (Fixtures/Perf.lean:176)
     def build(n)
       x6 = Leanto::Rt.map_empty()
       (0...n).to_a.reduce(x6) { |m, i| Leanto::Rt.map_insert(m, i, i) }
     end
 
-    # Lean: `Fixtures.Perf.runPerf` (Fixtures/Perf.lean:178)
+    # Lean: `Fixtures.Perf.runPerf` (Fixtures/Perf.lean:179)
     def run_perf(w, n)
+      t = ->(i) { ["é", *Array.new(n, Leanto::Rt.char_of_nat(97 + i))].join }
       if w == "consLoop"
         cons_go([], n).length.to_s
       elsif w == "consShared"
-        x25 = []
-        cons_shared_go(x25, x25, n).to_s
+        x21 = []
+        cons_shared_go(x21, x21, n).to_s
       elsif w == "consRec"
         double((0...n).to_a).length.to_s
       elsif w == "matchRec"
@@ -424,10 +425,10 @@ module Fixtures
       elsif w == "dropLoop"
         count_drop(n + 1, (0...n).to_a, 0).to_s
       else
-        x61 = w == "parserRest"
-        if x61
+        x57 = w == "parserRest"
+        if x57
           count_words(n + 1, (0...2 * n).to_a.map(&->(i2) {
-            if (Leanto::Rt.nat_mod(i2, 2) == 0) == x61
+            if (Leanto::Rt.nat_mod(i2, 2) == 0) == x57
               "a"
             else
               " "
@@ -440,8 +441,8 @@ module Fixtures
         elsif w == "pushLoop"
           push_go([], n).length.to_s
         elsif w == "pushShared"
-          x111 = []
-          push_shared_go(x111, x111, n).to_s
+          x107 = []
+          push_shared_go(x107, x107, n).to_s
         elsif w == "setLoop"
           set_go(Array.new(n, 0), n).length.to_s
         elsif w == "pushCalls"
@@ -459,13 +460,13 @@ module Fixtures
         elsif w == "strLength"
           length_go(["ā", *Array.new(n, "a")].join, 0, n).to_s
         else
-          x186 = w == "posWalk"
-          if x186
+          x182 = w == "posWalk"
+          if x182
             s = (0...n).to_a.map(&->(i5) {
-              x188 = Leanto::Rt.nat_mod(i5, 3)
-              if (x188 == 0) == x186
+              x184 = Leanto::Rt.nat_mod(i5, 3)
+              if (x184 == 0) == x182
                 "7"
-              elsif (x188 == 1) == x186
+              elsif (x184 == 1) == x182
                 "é"
               else
                 "€"
@@ -473,10 +474,10 @@ module Fixtures
             }).join
             digits_go(s, 0, 0, n + 1).to_s
           else
-            x211 = w == "posFields"
-            if x211
+            x207 = w == "posFields"
+            if x207
               s2 = (0...n).to_a.map(&->(i6) {
-                if (Leanto::Rt.nat_mod(i6, 2) == 0) == x211
+                if (Leanto::Rt.nat_mod(i6, 2) == 0) == x207
                   "é1"
                 else
                   "€"
@@ -484,13 +485,12 @@ module Fixtures
               }).join(",")
               fields_go(s2, 0, 0, n + 1).to_s
             elsif w == "posFresh"
-              ss = (0...9).to_a.map { |i| ["é", *Array.new(Leanto::Rt.nat_div(n, 9) + 1, Leanto::Rt.char_of_nat(97 + i))].join }
-              fresh_go(ss, 0, n).to_s
+              fresh_go(t.(0), t.(1), t.(2), t.(3), t.(4), 0, n).to_s
             elsif w == "mapInsert"
               Leanto::Rt.map_size(build(n)).to_s
             elsif w == "mapShared"
-              x249 = Leanto::Rt.map_empty()
-              insert_shared_go(x249, x249, n).to_s
+              x252 = Leanto::Rt.map_empty()
+              insert_shared_go(x252, x252, n).to_s
             elsif w == "mapTwoVersions"
               m1 = build(n)
               m2 = Leanto::Rt.map_insert(m1, n, n)

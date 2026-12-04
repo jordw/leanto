@@ -1255,6 +1255,12 @@ inductive PosFn where
   | atEnd
   /-- `nat_eq` on the last two value arguments (after the string) -/
   | eq
+  /-- `Pos.Raw.next` on `[s, p]`: `p` plus the size of the character at `p`
+  (written out, so that no function receives the string: in Rust that
+  would clone it) -/
+  | next
+  /-- `Pos.Raw.atEnd` on `[s, p]`: `p ≥ utf8ByteSize s` -/
+  | atEndRaw
   | zero
 
 /-- The functions on string positions, on a `String` or a `String.Slice`
@@ -1278,17 +1284,16 @@ def posFns : List (Name × PosFn) := [
   -- raw positions
   (``String.Pos.Raw.get?, .impl ``Leanto.Impl.rawGet?), (``String.get?, .impl ``Leanto.Impl.rawGet?),
   (``String.Pos.Raw.get!, .impl ``Leanto.Impl.rawGetBang), (``String.get!, .impl ``Leanto.Impl.rawGetBang),
-  (``String.Pos.Raw.next, .impl ``Leanto.Impl.rawNext), (``String.next, .impl ``Leanto.Impl.rawNext),
-  (``String.Pos.Raw.next', .impl ``Leanto.Impl.rawNext), (``String.next', .impl ``Leanto.Impl.rawNext),
-  (``String.Pos.Raw.atEnd, .impl ``Leanto.Impl.rawAtEnd), (``String.atEnd, .impl ``Leanto.Impl.rawAtEnd),
+  (``String.Pos.Raw.next, .next), (``String.next, .next),
+  (``String.Pos.Raw.next', .next), (``String.next', .next),
+  (``String.Pos.Raw.atEnd, .atEndRaw), (``String.atEnd, .atEndRaw),
   -- valid positions, of a string or of a slice
-  (``String.Pos.next, .impl ``Leanto.Impl.rawNext), (``String.Slice.Pos.next, .impl ``Leanto.Impl.rawNext),
-  (``String.Slice.Pos.nextFast, .impl ``Leanto.Impl.rawNext),
+  (``String.Pos.next, .next), (``String.Slice.Pos.next, .next), (``String.Slice.Pos.nextFast, .next),
   (``String.Pos.get?, .impl ``Leanto.Impl.posGet?), (``String.Slice.Pos.get?, .impl ``Leanto.Impl.posGet?),
   (``String.Pos.get!, .impl ``Leanto.Impl.posGetBang), (``String.Slice.Pos.get!, .impl ``Leanto.Impl.posGetBang),
   (``String.Pos.next?, .impl ``Leanto.Impl.posNext?), (``String.Slice.Pos.next?, .impl ``Leanto.Impl.posNext?),
   (``String.Pos.next!, .impl ``Leanto.Impl.posNextBang), (``String.Slice.Pos.next!, .impl ``Leanto.Impl.posNextBang),
-  (``String.Pos.prev, .impl ``Leanto.Impl.posPrev), (``String.Slice.Pos.prev, .impl ``Leanto.Impl.posPrev),
+  (``String.Pos.prev, .prim "string_prev"), (``String.Slice.Pos.prev, .prim "string_prev"),
   (``String.Pos.prev?, .impl ``Leanto.Impl.posPrev?), (``String.Slice.Pos.prev?, .impl ``Leanto.Impl.posPrev?),
   (``String.Pos.prev!, .impl ``Leanto.Impl.posPrevBang), (``String.Slice.Pos.prev!, .impl ``Leanto.Impl.posPrevBang),
   (``String.pos?, .impl ``Leanto.Impl.pos?), (``String.Slice.pos?, .impl ``Leanto.Impl.pos?),
@@ -1309,9 +1314,9 @@ def posFns : List (Name × PosFn) := [
 
 /-- A search or split with a pattern that takes positions or gives them
 (`String.find? s pat`, `String.Pos.find p pat`, `String.split s pat`): the
-operation's name in `Leanto.Impl` (`string{op}{kind}` or `pos{op}{kind}`),
-the index of the pattern's type and those of the value arguments (the
-string, the position if any, the pattern). -/
+operation (a split's name in `Leanto.Impl` is `{op}{kind}`; the searches
+are runtime primitives), the index of the pattern's type and those of the
+value arguments (the string, the position if any, the pattern). -/
 def stringSearchFn? (n : Name) : Option (String × Nat × List Nat) :=
   match n with
   | ``String.find? | ``String.Slice.find? => some ("stringFind?", 0, [4, 5])
@@ -1496,6 +1501,14 @@ def lowerPosConst? (n : Name) (args : Array (Arg .pure)) : FnM (Option IR.Expr) 
         | vs => .prim "nat_eq" vs
       | .eq => applyConst n args fun vs => .prim "nat_eq" (vs.drop (vs.length - 2))
       | .zero => applyConst n args fun _ => .lit (.nat 0)
+      | .next =>
+        ensureFn ``Char.utf8Size (← read).self
+        applyConst n args fun vs => match vs with
+          | [s, p] => .prim "nat_add" [p, .call ``Char.utf8Size [.prim "string_get" [s, p]]]
+          | vs => .prim "nat_add" vs
+      | .atEndRaw => applyConst n args fun vs => match vs with
+        | [s, p] => .prim "nat_le" [.prim "string_utf8_size" [s], p]
+        | vs => .prim "nat_le" vs
     return some r
   if let some (op, ti, pos) := stringSearchFn? n then
     let some (Arg.type ρ _) := args[ti]? | throwError "partial application of `{n}` is not supported"
@@ -1504,11 +1517,29 @@ def lowerPosConst? (n : Name) (args : Array (Arg .pure)) : FnM (Option IR.Expr) 
       else if ρ matches .forallE _ (.const ``Char _) (.const ``Bool _) _ then pure "P"
       else throwError "`{n}` is supported with a `String`, `Char` or `Char → Bool` pattern (not `{ρ}`)"
     unless pos.all (· < args.size) do throwError "partial application of `{n}` is not supported"
+    let vs ← valueArgs (pos.toArray.map (args[·]!))
+    -- searches: runtime primitives, which read the string where it is
+    -- (`string_find` with a predicate, `string_find_str` with a string)
+    if let (some s, some pat) := (vs.head?, vs.getLast?) then
+      let q := if vs.length == 3 then vs[1]! else .lit (.nat 0)
+      let pred ← if kind == "C" then do
+          let x ← fresh `c
+          pure (IR.Expr.lambda [(x, .char)] .bool [.return_ (.prim "char_eq" [.var x, pat])])
+        else pure pat
+      let size := IR.Expr.prim "string_utf8_size" [s]
+      let fwd := if kind == "S" then IR.Expr.prim "string_find_str" [s, pat, q] else .prim "string_find" [s, pred, q]
+      match op with
+      | "stringFind?" => return some fwd
+      | "stringFind" | "posFind" => return some (.prim "option_get_d" [fwd, size])
+      | "stringRevFind?" | "posRevFind?" =>
+        if kind == "S" then throwError "`{n}` with a `{ρ}` pattern is not supported"
+        return some (.prim "string_rev_find" [s, pred, if vs.length == 3 then q else size])
+      | _ => pure ()
     let impl := Name.mkStr `Leanto.Impl s!"{op}{kind}"
     unless (← getEnv).contains impl do
       throwError "`{n}` with a `{ρ}` pattern is not supported"
     ensureFn impl (← read).self
-    return some (.call impl (← valueArgs (pos.toArray.map (args[·]!))))
+    return some (.call impl vs)
   if splitIterOp? n args then
     let some (Arg.fvar it) := args[3]? | throwError "partial application of `{n}` is not supported"
     let x ← varOf it

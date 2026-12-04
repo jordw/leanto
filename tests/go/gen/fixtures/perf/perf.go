@@ -321,9 +321,9 @@ func fieldsGo(s string, p rt.Nat, acc rt.Nat, x rt.Nat) rt.Nat {
 			return acc
 		}
 		n := x.Sub(rt.NatOf(1))
-		q := lean.LeantoImplPosFindP(s, p, func(x_1 rune) bool {
-			return x_1 == ','
-		})
+		q := rt.StrFind(s, func(c rune) bool {
+			return c == ','
+		}, p).GetD(rt.StrUtf8Size(s))
 		acc2 := acc.Add(rt.StrLength(rt.StrExtract(s, p, q)))
 		if q == rt.StrUtf8Size(s) {
 			return acc2
@@ -333,18 +333,18 @@ func fieldsGo(s string, p rt.Nat, acc rt.Nat, x rt.Nat) rt.Nat {
 }
 
 // freshGo is Lean's `Fixtures.Perf.freshGo` (Fixtures/Perf.lean:158).
-func freshGo(ss []string, acc rt.Nat, x rt.Nat) rt.Nat {
+func freshGo(a string, b string, c string, d string, e string, acc rt.Nat, x rt.Nat) rt.Nat {
 	for {
 		if x.IsZero() {
 			return acc
 		}
 		n := x.Sub(rt.NatOf(1))
-		s := rt.GetD(ss, n.Mod(rt.NatOf(9)), "")
-		acc, x = acc.Add(rt.StrUtf8Size(s)).Add(rt.NatOf(uint64(rt.StrGet(s, rt.NatOf(1))))), n
+		size := acc.Add(rt.StrUtf8Size(a)).Add(rt.NatOf(uint64(rt.StrGet(a, rt.NatOf(1)))))
+		a, b, c, d, e, acc, x = b, c, d, e, a, size, n
 	}
 }
 
-// insertSharedGo is Lean's `Fixtures.Perf.insertSharedGo` (Fixtures/Perf.lean:170).
+// insertSharedGo is Lean's `Fixtures.Perf.insertSharedGo` (Fixtures/Perf.lean:171).
 func insertSharedGo(m rt.HashMap[rt.Nat, rt.Nat], prev rt.HashMap[rt.Nat, rt.Nat], x rt.Nat) rt.Nat {
 	for {
 		if x.IsZero() {
@@ -355,7 +355,7 @@ func insertSharedGo(m rt.HashMap[rt.Nat, rt.Nat], prev rt.HashMap[rt.Nat, rt.Nat
 	}
 }
 
-// build is Lean's `Fixtures.Perf.build` (Fixtures/Perf.lean:175).
+// build is Lean's `Fixtures.Perf.build` (Fixtures/Perf.lean:176).
 func build(n rt.Nat) rt.HashMap[rt.Nat, rt.Nat] {
 	var x6 rt.HashMap[rt.Nat, rt.Nat]
 	return rt.Foldl(rt.Range(n), x6, func(m rt.HashMap[rt.Nat, rt.Nat], i rt.Nat) rt.HashMap[rt.Nat, rt.Nat] {
@@ -363,14 +363,17 @@ func build(n rt.Nat) rt.HashMap[rt.Nat, rt.Nat] {
 	})
 }
 
-// RunPerf is Lean's `Fixtures.Perf.runPerf` (Fixtures/Perf.lean:178).
+// RunPerf is Lean's `Fixtures.Perf.runPerf` (Fixtures/Perf.lean:179).
 func RunPerf(w string, n rt.Nat) string {
+	t := func(i rt.Nat) string {
+		return string(rt.Cons('\u00e9', rt.Replicate(n, rt.CharOfNat(rt.NatOf(97).Add(i)))))
+	}
 	if w == "consLoop" {
 		return rt.Len(consGo(nil, n)).String()
 	}
 	if w == "consShared" {
-		var x25 []rt.Nat
-		return consSharedGo(x25, x25, n).String()
+		var x21 []rt.Nat
+		return consSharedGo(x21, x21, n).String()
 	}
 	if w == "consRec" {
 		return rt.Len(double(rt.Range(n))).String()
@@ -384,10 +387,10 @@ func RunPerf(w string, n rt.Nat) string {
 	if w == "dropLoop" {
 		return countDrop(n.Add(rt.NatOf(1)), rt.Range(n), rt.NatOf(0)).String()
 	}
-	x61 := w == "parserRest"
-	if x61 {
+	x57 := w == "parserRest"
+	if x57 {
 		return countWords(n.Add(rt.NatOf(1)), rt.Map(rt.Range(rt.NatOf(2).Mul(n)), func(i2 rt.Nat) rune {
-			if i2.Mod(rt.NatOf(2)).IsZero() == x61 {
+			if i2.Mod(rt.NatOf(2)).IsZero() == x57 {
 				return 'a'
 			}
 			return ' '
@@ -405,8 +408,8 @@ func RunPerf(w string, n rt.Nat) string {
 		return rt.Len(pushGo(nil, n)).String()
 	}
 	if w == "pushShared" {
-		var x111 []rt.Nat
-		return pushSharedGo(x111, x111, n).String()
+		var x107 []rt.Nat
+		return pushSharedGo(x107, x107, n).String()
 	}
 	if w == "setLoop" {
 		return rt.Len(setGo(rt.Replicate(n, rt.NatOf(0)), n)).String()
@@ -435,24 +438,24 @@ func RunPerf(w string, n rt.Nat) string {
 	if w == "strLength" {
 		return lengthGo(string(rt.Cons('\u0101', rt.Replicate(n, 'a'))), rt.NatOf(0), n).String()
 	}
-	x186 := w == "posWalk"
-	if x186 {
+	x182 := w == "posWalk"
+	if x182 {
 		s := string(rt.Map(rt.Range(n), func(i5 rt.Nat) rune {
-			x188 := i5.Mod(rt.NatOf(3))
-			if x188.IsZero() == x186 {
+			x184 := i5.Mod(rt.NatOf(3))
+			if x184.IsZero() == x182 {
 				return '7'
 			}
-			if x188 == rt.NatOf(1) == x186 {
+			if x184 == rt.NatOf(1) == x182 {
 				return '\u00e9'
 			}
 			return '\u20ac'
 		}))
 		return digitsGo(s, rt.NatOf(0), rt.NatOf(0), n.Add(rt.NatOf(1))).String()
 	}
-	x211 := w == "posFields"
-	if x211 {
+	x207 := w == "posFields"
+	if x207 {
 		s2 := rt.Intercalate(",", rt.Map(rt.Range(n), func(i6 rt.Nat) string {
-			if i6.Mod(rt.NatOf(2)).IsZero() == x211 {
+			if i6.Mod(rt.NatOf(2)).IsZero() == x207 {
 				return "é1"
 			}
 			return "€"
@@ -460,17 +463,14 @@ func RunPerf(w string, n rt.Nat) string {
 		return fieldsGo(s2, rt.NatOf(0), rt.NatOf(0), n.Add(rt.NatOf(1))).String()
 	}
 	if w == "posFresh" {
-		ss := rt.Map(rt.Range(rt.NatOf(9)), func(i rt.Nat) string {
-			return string(rt.Cons('\u00e9', rt.Replicate(n.Div(rt.NatOf(9)).Add(rt.NatOf(1)), rt.CharOfNat(rt.NatOf(97).Add(i)))))
-		})
-		return freshGo(ss, rt.NatOf(0), n).String()
+		return freshGo(t(rt.NatOf(0)), t(rt.NatOf(1)), t(rt.NatOf(2)), t(rt.NatOf(3)), t(rt.NatOf(4)), rt.NatOf(0), n).String()
 	}
 	if w == "mapInsert" {
 		return build(n).Size().String()
 	}
 	if w == "mapShared" {
-		var x249 rt.HashMap[rt.Nat, rt.Nat]
-		return insertSharedGo(x249, x249, n).String()
+		var x252 rt.HashMap[rt.Nat, rt.Nat]
+		return insertSharedGo(x252, x252, n).String()
 	}
 	if w == "mapTwoVersions" {
 		m1 := build(n)
