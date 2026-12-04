@@ -142,6 +142,49 @@ export function issue(a: Account, lines: readonly Line[], useCoupon: boolean): r
   }
 }
 
+/** Lean: `Billing.Account.issue.owned` (Billing/Account.lean:101) */
+function issue_owned(a: Account, lines: readonly Line[], useCoupon: boolean): readonly [Account, readonly Action[]] {
+  let y: Coupon | null;
+  if (useCoupon) {
+    y = a.sub.coupon;
+  } else {
+    y = null;
+  }
+  const x11 = buildInvoice(a.nextNumber, a.today, a.currency, lines, y, a.tax, a.credit);
+  const fst = x11[0];
+  const snd = x11[1];
+  let y2: Subscription;
+  if (y === null) {
+    y2 = a.sub;
+  } else {
+    const val = y;
+    const x13 = val.duration;
+    switch (x13.tag) {
+      case "forever": {
+        y2 = a.sub;
+        break;
+      }
+      default: {
+        const x15 = a.sub;
+        const x16 = x15.couponCycles;
+        if (x16 <= 1n) {
+          y2 = { ...x15, coupon: null, couponCycles: 0n };
+        } else {
+          y2 = { ...x15, couponCycles: rt.natSub(x16, 1n) };
+        }
+        break;
+      }
+    }
+  }
+  const a2: Account = { ...a, credit: snd, sub: y2, invoices: rt.pushOwned(a.invoices, fst), nextNumber: a.nextNumber + 1n };
+  const x53 = fst.amountDue;
+  if (0n < x53) {
+    return [a2, [{ tag: "charge", invoice: fst.number, amount: x53 }]] as const;
+  } else {
+    return [a2, []] as const;
+  }
+}
+
 /** Lean: `Billing.openAccount` (Billing/Account.lean:119) */
 export function openAccount(id: string, currency: Currency, tax: TaxRate, plan: Plan, seats: bigint, day: bigint): rt.Except<string, readonly [Account, readonly Action[]]> {
   const x3 = plan.currency;
@@ -171,7 +214,7 @@ export function openAccount(id: string, currency: Currency, tax: TaxRate, plan: 
       if (x25) {
         return { ok: [a, [{ tag: "notify", message: "Your " + String(x24) + "-day trial of " + plan.name + " has started." }]] as const };
       } else {
-        return { ok: issue(a, [{ kind: "period", description: seatsText(plan, seats) + ", " + Period_describe(y), amount: price(plan, seats) }], true) };
+        return { ok: issue_owned(a, [{ kind: "period", description: seatsText(plan, seats) + ", " + Period_describe(y), amount: price(plan, seats) }], true) };
       }
     }
   }
@@ -201,7 +244,60 @@ export function renew(a: Account, acts: readonly Action[], x: bigint): readonly 
         const x14 = s.cancelAtPeriodEnd;
         if (x14) {
           const x20 = s.plan;
-          return [{ ...a, sub: { ...s, plan: x20, status: x5, cancelAtPeriodEnd: x14 } }, [...acts, { tag: "notify", message: "Your " + x20.name + " subscription has ended." }]] as const;
+          return [{ ...a, sub: { ...s, plan: x20, status: x5, cancelAtPeriodEnd: x14 } }, rt.pushOwned(acts, { tag: "notify", message: "Your " + x20.name + " subscription has ended." })] as const;
+        } else {
+          const x45 = x4 === "trialing";
+          let y2: bigint;
+          if (x45) {
+            y2 = Date_ofDays(s.period.stop).day;
+          } else {
+            y2 = s.anchorDay;
+          }
+          const x51 = s.plan;
+          const period = periodFrom(x51.interval, y2, s.period.stop);
+          let y3: Status;
+          if (x45) {
+            y3 = "active";
+          } else {
+            y3 = x4;
+          }
+          const x60 = s.seats;
+          const a2: Account = { ...a, sub: { plan: x51, seats: x60, period, anchorDay: y2, status: y3, cancelAtPeriodEnd: x14, coupon: s.coupon, couponCycles: s.couponCycles, failedAttempts: s.failedAttempts, retryOn: s.retryOn } };
+          const x80 = issue(a2, [{ kind: "period", description: seatsText(x51, x60) + ", " + Period_describe(period), amount: price(x51, x60) }], true);
+          const fst = x80[0];
+          const snd = x80[1];
+          [a, acts, x] = [fst, rt.appendOwned(acts, snd), n];
+          continue;
+        }
+      }
+    }
+  }
+}
+
+/** Lean: `Billing.Account.renew.owned` (Billing/Account.lean:138) */
+function renew_owned(a: Account, acts: readonly Action[], x: bigint): readonly [Account, readonly Action[]] {
+  while (true) {
+    if (x === 0n) {
+      return [a, acts] as const;
+    } else {
+      const n = rt.natSub(x, 1n);
+      const s = a.sub;
+      const x4 = s.status;
+      const x5: Status = "canceled";
+      let y: boolean;
+      const x6 = x4 === x5;
+      if (x6) {
+        y = x6;
+      } else {
+        y = a.today < s.period.stop;
+      }
+      if (y) {
+        return [a, acts] as const;
+      } else {
+        const x14 = s.cancelAtPeriodEnd;
+        if (x14) {
+          const x20 = s.plan;
+          return [{ ...a, sub: { ...s, plan: x20, status: x5, cancelAtPeriodEnd: x14 } }, rt.pushOwned(acts, { tag: "notify", message: "Your " + x20.name + " subscription has ended." })] as const;
         } else {
           const x45 = x4 === "trialing";
           let y2: bigint;
@@ -347,7 +443,7 @@ export function step(a: Account, e: Event): rt.Except<string, readonly [Account,
       } else {
         const x44 = a.sub;
         const a2: Account = { ...a, sub: x44, today: day };
-        const x53 = renew(a2, [], rt.natSub(day, x44.period.start) + 1n);
+        const x53 = renew_owned(a2, [], rt.natSub(day, x44.period.start) + 1n);
         const fst = x53[0];
         const snd = x53[1];
         const x54 = retry_(fst);

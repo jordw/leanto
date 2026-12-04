@@ -70,9 +70,9 @@ function groupDigits(s: string): string {
       y = x3;
     }
     if (y) {
-      return [...acc, ",", fst];
+      return rt.appendOwned(acc, [",", fst]);
     } else {
-      return [...acc, fst];
+      return rt.pushOwned(acc, fst);
     }
   }, []).join("");
 }
