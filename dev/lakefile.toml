@@ -6,7 +6,7 @@
 # where they are, at the repository root (srcDir = ".."); build and run them
 # from here: `cd dev && lake build`, or bin/test.
 name = "leanto-dev"
-defaultTargets = ["Examples", "Fixtures", "Specs", "Proofs", "leanto-explore"]
+defaultTargets = ["Examples", "Fixtures", "Specs", "Proposals", "Proofs", "leanto-explore"]
 
 [[require]]
 name = "leanto"
@@ -30,6 +30,13 @@ roots = ["Fixtures", "Fixtures.Unsupported", "Fixtures.PlainNumbers"]
 name = "Specs"
 srcDir = ".."
 globs = ["Specs.+"]
+
+# Proposed specs (proposals/): spec text a human has not yet moved into the
+# human-owned Specs/; proved in Proofs/ like any other spec.
+[[lean_lib]]
+name = "Proposals"
+srcDir = ".."
+globs = ["proposals.+"]
 
 [[lean_lib]]
 name = "Proofs"
