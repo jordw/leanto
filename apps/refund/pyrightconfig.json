@@ -1,0 +1,8 @@
+{
+  // The generated Python (gen/py/logic), the host and the checks, under
+  // pyright's strictest settings.
+  "include": ["gen/py", "host/py", "check"],
+  "extraPaths": ["gen/py", "host/py"],
+  "pythonVersion": "3.12",
+  "typeCheckingMode": "strict"
+}
