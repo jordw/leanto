@@ -176,7 +176,9 @@ func kase(kind string, args []string) check {
 	case "nested.slots":
 		return c(nestedoption.SlotsCodec(), nestedoption.MkSlots(nestedoption.ParseNested(args[0]), args[1] == "t"))
 	case "generic.holder":
-		return c(genericoption.HolderAtOptionNatCodec(), genericoption.MkHolder(genericoption.ParseOpts(args[0])))
+		return c(genericoption.HolderAtOptionTCodec(rt.NatCodec()), genericoption.MkHolder(genericoption.ParseOpts(args[0])))
+	case "generic.holderOpts":
+		return c(genericoption.HolderAtOptionTCodec(rt.NatCodec()), genericoption.HolderOfOpts(genericoption.ParseOpts(args[0])))
 	case "trees.full":
 		return c(trees.TreeCodec(), trees.TreeFull(natOf(args[0]), natOf(args[1]), "n"))
 	case "trees.path":
@@ -206,7 +208,7 @@ func TestCodecsAgreeWithLeansEncodingOnEveryVector(t *testing.T) {
 		chk(t, v.JSON, v.Kind+" "+strings.Join(v.Args, " "))
 	}
 	// the TypeScript test's kinds: every one has vectors
-	eq(t, len(seen), 41, "kinds seen")
+	eq(t, len(seen), 42, "kinds seen")
 }
 
 // random is a small seeded generator (the TypeScript and Rust tests').

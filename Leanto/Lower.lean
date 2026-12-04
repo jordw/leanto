@@ -511,6 +511,10 @@ structure State where
   the function and, per argument position, the type it is lowered at. -/
   insts : NameMap (Name × Array (Option Expr)) := {}
   instNames : Std.HashMap (Name × Array (Option Expr)) Name := {}
+  /-- Per instance: the type parameters of its callers that its types mention
+  (loose bound variables in its `insts` key), by their Lean names. They are
+  type parameters of the instance, after the function's own. -/
+  instVars : NameMap (Array Name) := {}
   /-- Instances of generic types at nullable type arguments, by the type and
   its type arguments (`none`: still a parameter). -/
   tyInstNames : Std.HashMap String Name := {}
@@ -671,13 +675,15 @@ def ofOrderPackage (v : Lean.Compiler.LCNF.LetValue .pure) : Bool :=
   | .proj tn .. => tn.getPrefix == `Std && tn.getString!.endsWith "Package"
   | _ => false
 
-partial def tyHasVar : Ty → Bool
-  | .var _ => true
-  | .named _ as => as.any tyHasVar
-  | .fn as r => as.any tyHasVar || tyHasVar r
-  | .list t | .array t | .option t => tyHasVar t
-  | .except a b | .prod a b | .map a b => tyHasVar a || tyHasVar b
-  | _ => false
+/-- The free variables of `e`, in order of first occurrence, after `acc`. -/
+partial def fvarsInOrder (e : Expr) (acc : Array FVarId) : Array FVarId :=
+  match e with
+  | .fvar id => if acc.contains id then acc else acc.push id
+  | .app f a => fvarsInOrder a (fvarsInOrder f acc)
+  | .forallE _ d b _ | .lam _ d b _ => fvarsInOrder b (fvarsInOrder d acc)
+  | .letE _ t v b _ => fvarsInOrder b (fvarsInOrder v (fvarsInOrder t acc))
+  | .mdata _ e | .proj _ _ e => fvarsInOrder e acc
+  | _ => acc
 
 /-- A short name for a type (`Option (Option Nat)` → `OptionOptionNat`). -/
 partial def tyTagOf : Ty → String
@@ -802,21 +808,47 @@ where
   namedTy (n : Name) (tys : List Ty) : M Ty := do
     let ps ← typeParams n
     let mut key : List (Option Ty) := []
-    let mut any := false
+    let mut holes : Array Ty := #[]
     for (p, t) in ps.zip tys do
       if t.nullable && (← optionParam n p) then
-        if tyHasVar t then
-          throwError "`{n}` with type argument `{tyTagOf t}` is not supported yet: a field of `{n}` wraps that type parameter in `Option`, and an `Option` of a type parameter is not boxed by generic code, so `some none` and `none` would be the same value"
-        key := key ++ [some t]
-        any := true
+        let (sh, hs) := tyShape t holes
+        holes := hs
+        key := key ++ [some sh]
       else key := key ++ [none]
-    unless any do return .named n tys
+    if key.all (·.isNone) then return .named n tys
     let rest := (tys.zip key).filterMap fun (t, k) => if k.isNone then some t else none
-    return .named (← ensureTypeInst n ps key) rest
-  /-- The copy of user type `n` (parameters `ps`) at `key`. -/
-  ensureTypeInst (n : Name) (ps : List String) (key : List (Option Ty)) : M Name := do
+    -- the holes of the shapes are type parameters of the copy, after the
+    -- type's own: `Holder (Option Nat)` and `Holder (Option β)` are both
+    -- `Holder._boxed.OptionT`, which nominal languages need (`instCall?`)
+    return .named (← ensureTypeInst n ps key holes.size) (rest ++ holes.toList)
+  /-- The shape of nullable type `t` (`instCall?`): `Option (Option Nat)` →
+  `Option (Option #i)`, with `Nat` pushed to `holes`. -/
+  tyShape (t : Ty) (holes : Array Ty) : Ty × Array Ty :=
+    match t with
+    | .option a =>
+      if a.nullable then
+        let (a', hs) := tyShape a holes
+        (.option a', hs)
+      else (.option (.var s!"#{holes.size}"), holes.push a)
+    | t => (t, holes)
+  /-- The copy of user type `n` (parameters `ps`) at `key`, whose shapes have
+  `nHoles` holes `#0`, `#1`, …. -/
+  ensureTypeInst (n : Name) (ps : List String) (key : List (Option Ty)) (nHoles : Nat) : M Name := do
     let k := s!"{n}|{reprStr key}"
     if let some m := (← get).tyInstNames[k]? then return m
+    let ps' := (ps.zip key).filterMap fun (p, k) => if k.isNone then some p else none
+    -- the copy's names for the holes: distinct from its other parameters
+    let mut xs : List String := []
+    for _ in List.range nHoles do
+      let mut x := "t"
+      let mut i := 2
+      while ps'.contains x || xs.contains x do
+        x := s!"t{i}"
+        i := i + 1
+      xs := xs ++ [x]
+    let vs := (List.range nHoles).map (s!"#{·}")
+    let ren := vs.zip (xs.map Ty.var)
+    let key := key.map (·.map (tySubstVars ren))
     let tag := String.join (key.filterMap (·.map tyTagOf))
     let mut m := (n.str "_boxed").str tag
     let mut i := 2
@@ -827,7 +859,7 @@ where
     -- reserve the name (the type may refer to itself)
     modify fun s => { s with tyInstNames := s.tyInstNames.insert k m, types := s.types.insert m info }
     let sub := (ps.zip key).filterMap fun (p, k) => k.map (p, ·)
-    let ps' := (ps.zip key).filterMap fun (p, k) => if k.isNone then some p else none
+    let ps' := ps' ++ xs
     let fix (f : Field) : M Field := do return { f with ty := ← normTy (tySubstVars sub f.ty) }
     let decl ← match info.decl with
       | .struct _ _ fs => pure (TypeDecl.struct m ps' (← fs.mapM fix))
@@ -1098,15 +1130,34 @@ partial def tyTag : Expr → String
   | .mdata _ e => tyTag e
   | _ => "T"
 
+/-- The shape of nullable type `t`, which is all an instance at `t` depends
+on (`instCall?`): its `Option`s down to a non-nullable type, which becomes a
+hole (a fresh variable, pushed to `holes`): `Option (Option Nat)` →
+`Option (Option T)`. `Unit`, or an alias of a nullable type, stays. -/
+partial def nullableShape (t : Expr) (holes : Array FVarId) : FnM (Expr × Array FVarId) := do
+  match t.consumeMData with
+  | .app (.const ``Option us) a =>
+    if ← nullableArg a then
+      let (a', holes) ← nullableShape a holes
+      return (.app (.const ``Option us) a', holes)
+    let id ← mkFreshFVarId
+    return (.app (.const ``Option us) (.fvar id), holes.push id)
+  | _ => return (t, holes)
+
 /-- The instance of generic function `n` that a call with `args` needs, when
 a type argument is nullable (an `Option`, `Unit`): generic code does not box
 an `Option` of its type parameter, so the call goes to a copy of `n` lowered
-at that type (`n._boxed.<types>`), where such an `Option` boxes like any
-other nested one (IR.lean, "Nested `Option`"). The other type arguments stay
-type parameters of the copy. -/
+at the type's shape (`nullableShape`: `n._boxed.OptionT` for `Option Nat`
+and for `Option β`), where such an `Option` boxes like any other nested one
+(IR.lean, "Nested `Option`"). The other type arguments, and the shape's
+holes, are type parameters of the copy. This is sound because generic code
+only ever runs at non-nullable type arguments, every call at a nullable one
+going to a copy: so a hole is never `null`, and in generic code over `β`,
+`Option β` is `β | null` and an `Option` of it boxes. -/
 def instCall? (n : Name) (args : Array (Arg .pure)) : FnM (Option Name) := do
   let mut key : Array (Option Expr) := #[]
   let mut any := false
+  let mut holes : Array FVarId := #[]
   for a in args do
     let t? ← match a with
       | .type t _ => pure (some (← substTy t))
@@ -1115,26 +1166,44 @@ def instCall? (n : Name) (args : Array (Arg .pure)) : FnM (Option Name) := do
     match t? with
     | some t =>
       if ← nullableArg t then
-        if t.hasFVar then
-          let names := (← get).tyVarNames
-          let t := t.replace fun | .fvar id => names[id]?.map (Expr.const · []) | _ => none
-          throwError "calling `{n}` with type argument `{t}` is not supported yet: an `Option` of a type parameter, which generic code does not box, so `some none` and `none` would be the same value"
         any := true
-        key := key.push (some t)
+        let (sh, hs) ← nullableShape t holes
+        holes := hs
+        key := key.push (some sh)
       else key := key.push none
     | none => key := key.push none
   unless any do return none
   -- trailing positions without a type: not part of the key
   while key.back? == some none do key := key.pop
+  -- The holes, and any type parameters of the caller left in the key (an
+  -- alias of an `Option`), are type parameters of the copy, after its own:
+  -- the key has them as loose bound variables, in order of first occurrence,
+  -- so one copy serves every type of that shape.
+  let fvs := key.foldl (fun acc t? => match t? with | some t => fvarsInOrder t acc | none => acc) #[]
+  let st ← get
+  let mut names := #[]
+  for id in fvs do
+    if holes.contains id then names := names.push `t
+    else if st.tyVars.contains id then names := names.push (st.tyVarNames[id]?.getD `α)
+    else throwError "calling `{n}` at a type that depends on a local value is not supported"
+  -- universe levels are erased (`Option.{u_1} β` and `Option.{u_2} β` share)
+  let eraseLevels (e : Expr) : Expr := e.replace fun
+    | .const c us => some (.const c (us.map fun _ => Level.zero))
+    | .sort _ => some (.sort Level.zero)
+    | _ => none
+  key := key.map (·.map fun t => eraseLevels (t.abstract (fvs.map Expr.fvar)))
   if let some m := (← getThe State).instNames[(n, key)]? then return some m
-  let tag := String.join (key.toList.filterMap (·.map tyTag))
+  -- (`lastOf._boxed.OptionT`)
+  let named := names.map fun nm => Expr.const (Name.mkSimple (localBase nm).capitalize) []
+  let tag := String.join (key.toList.filterMap (·.map fun t => tyTag (t.instantiateRev named)))
   let mut m := (n.str "_boxed").str tag
   let mut i := 2
   while (← getThe State).insts.contains m do
     m := (n.str "_boxed").str s!"{tag}{i}"
     i := i + 1
   modifyThe State fun s => { s with insts := s.insts.insert m (n, key),
-                                    instNames := s.instNames.insert (n, key) m }
+                                    instNames := s.instNames.insert (n, key) m,
+                                    instVars := s.instVars.insert m names }
   return some m
 
 /-- Value arguments: drop type arguments, erased arguments and erased variables. -/
@@ -2083,14 +2152,26 @@ def lowerFnAt (stage : Leanto.Lcnf.Stage) (n : Name) (exported : Bool)
   let go : FnM FnDecl := do
     modify fun s => { s with erased := dropped.fold (·.insert ·) s.erased, orderFree := orderFreeLets code,
                              beqVals := beqLets code }
-    let (tps, vps) ← lowerParams decl.params ((inst.map (·.2)).getD #[])
+    -- an instance at types that mention its callers' type parameters
+    -- (`instCall?`): those are type parameters of its own
+    let mut extra := #[]
+    let mut xtps := #[]
+    if inst.isSome then
+      for nm in ((← getThe State).instVars.find? n).getD #[] do
+        let id ← mkFreshFVarId
+        let x ← fresh nm
+        modify fun s => { s with tyVars := s.tyVars.insert id x, tyVarNames := s.tyVarNames.insert id nm }
+        extra := extra.push (Expr.fvar id)
+        xtps := xtps.push x
+    let key := ((inst.map (·.2)).getD #[]).map (·.map (·.instantiateRev extra))
+    let (tps, vps) ← lowerParams decl.params key
     let ret ← ty (← LCNF.instantiateForall decl.type (decl.params.map (mkFVar ·.fvarId)))
     let body ← withReader (fun c => { c with selfParams := vps.map (·.1) }) (lowerCode code)
     let st ← get
     let body := Leanto.IR.inlineTemps st.temps (Leanto.IR.simpBool (Leanto.IR.inlineTemps st.temps body))
     let body := Leanto.IR.dropDead body
     let body := if st.loops then Leanto.IR.cursorize vps st.used [Stmt.loop body] else body
-    let f : FnDecl := { name := n, typeParams := tps, params := vps, ret, body, source := ← sourceLoc? n, exported }
+    let f : FnDecl := { name := n, typeParams := tps ++ xtps.toList, params := vps, ret, body, source := ← sourceLoc? n, exported }
     -- non-tail self recursion: a loop with explicit stacks (Leanto/Unrecurse.lean)
     let tys := st.names.fold (init := ({} : Std.HashMap String Ty)) fun m id v =>
       match st.tys[id]? with | some t => m.insert v t | none => m

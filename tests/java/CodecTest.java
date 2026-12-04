@@ -167,8 +167,10 @@ class CodecTest {
           mapOf(List.of(new Pair<>("a", Optional.<BigInteger>empty()), new Pair<>("b", Optional.of(n(2))))));
       case "nested.slots" -> c(NestedOption.Slots.CODEC,
           NestedOption.mkSlots(NestedOption.parseNested(args.get(0)), args.get(1).equals("t")));
-      case "generic.holder" -> c(GenericOption.Holder_at_OptionNat.CODEC,
+      case "generic.holder" -> c(GenericOption.Holder_at_OptionT.codec(Codecs.NAT),
           GenericOption.mkHolder(GenericOption.parseOpts(args.get(0))));
+      case "generic.holderOpts" -> c(GenericOption.Holder_at_OptionT.codec(Codecs.NAT),
+          GenericOption.holderOfOpts(GenericOption.parseOpts(args.get(0))));
       case "trees.full" -> c(Trees.Tree.CODEC, Trees.Tree_full(big(args.get(0)), big(args.get(1)), "n"));
       case "trees.path" -> c(Trees.Tree.CODEC, Trees.Tree_path(big(args.get(0))));
       case "trees.value" -> c(Trees.Value.CODEC, Trees.Value_sample(big(args.get(0))));
@@ -190,7 +192,7 @@ class CodecTest {
       kase(kind, args).accept((String) v.get("json"), kind + " " + String.join(" ", args));
     }
     // the TypeScript test's kinds: every one has vectors
-    assertEquals(41, seen.size(), "kinds seen: " + seen);
+    assertEquals(42, seen.size(), "kinds seen: " + seen);
   }
 
   // Random values: a small seeded generator (the TypeScript and Rust tests').

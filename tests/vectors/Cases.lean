@@ -70,7 +70,8 @@ def main : IO Unit := do
     ["1,2,3,4,1,3", "5,6,7,0,3", "1,2,0,0", "9,9,2,9"].map ("arrays.sumRange", ·) ++
     ["", "a", "ab,c,def", "😀,héllo,x"].map ("arrays.stats", ·)
   -- generic code at an `Option` type (`Fixtures.GenericOption`): `-` is `none`
-  let generic := ["last", "acc", "lookup", "two", "unit", "holder"].flatMap
+  let generic := ["last", "acc", "lookup", "two", "unit", "holder", "opts", "opts2", "twoOpts", "someLast",
+      "someLast3", "lookupOpt", "holderOpts", "boxes", "pickLast", "pickMapped"].flatMap
     fun w => ["", "-", "3", "3,-", "-,3", "1,-,2", "-,-", "4,5,6"].map (s!"generic.{w}", ·)
   -- old maps and arrays read after an update (`Fixtures.Aliasing`)
   let aliases := ["after", "branches", "inList", "closure", "snapshots", "field", "nested", "set", "union",

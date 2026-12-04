@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 use crate::rt::{self, List, Map, Nat};
-use crate::lean::{inst_b_eq_of_decidable_eq, inst_b_eq_option_beq, inst_to_string_string, leanto_impl_string_to_nat_, list_to_string, option_bind_at_option_nat, option_join};
+use crate::lean::{inst_b_eq_of_decidable_eq, inst_b_eq_option_beq, inst_to_string_string, leanto_impl_string_to_nat_, list_to_string, option_bind_at_option_t, option_join};
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Slots {
@@ -92,7 +92,7 @@ pub fn nested_ops(o: Option<Option<Nat>>) -> String {
     });
     let y2 = o.clone().unwrap_or(None);
     let wrap = y2.map(|n| Some(n));
-    let b = option_bind_at_option_nat(o.clone(), Arc::new(move |i: Option<Nat>| i.map(f.as_ref())));
+    let b = option_bind_at_option_t(o.clone(), Arc::new(move |i: Option<Nat>| i.map(f.as_ref())));
     let j = option_join(o.clone());
     let y3 = if o.is_some() { String::from("true") } else { String::from("false") };
     let y4 = if o.is_none() { String::from("true") } else { String::from("false") };

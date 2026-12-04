@@ -55,12 +55,12 @@ public final class Lean {
   /** Lean: `Std.Legacy.Range` */
   public record Std_Legacy_Range(BigInteger start, BigInteger stop, BigInteger step) {}
 
-  /** Lean: `Option.bind._boxed.OptionNat` (Init/Data/Option/Basic.lean:100) */
-  public static <B> Optional<B> Option_bind_at_OptionNat(Optional<Optional<BigInteger>> x, Function<Optional<BigInteger>, Optional<B>> x2) {
+  /** Lean: `Option.bind._boxed.OptionT` (Init/Data/Option/Basic.lean:100) */
+  public static <B, T> Optional<B> Option_bind_at_OptionT(Optional<Optional<T>> x, Function<Optional<T>, Optional<B>> x2) {
     if (x.isEmpty()) {
       return Optional.empty();
     } else {
-      Optional<BigInteger> val = x.get();
+      Optional<T> val = x.get();
       return x2.apply(val);
     }
   }
@@ -171,12 +171,7 @@ public final class Lean {
 
   /** Lean: `Option.join` (Init/Data/Option/Basic.lean:433) */
   public static <A> Optional<A> Option_join(Optional<Optional<A>> x) {
-    if (x.isEmpty()) {
-      return Optional.empty();
-    } else {
-      Optional<A> val = x.get();
-      return val;
-    }
+    return Option_bind_at_OptionT(x, (Optional<A> a2) -> a2);
   }
 
   /** Lean: `Int.instInhabited` (Init/Data/Int/Basic.lean:76) */

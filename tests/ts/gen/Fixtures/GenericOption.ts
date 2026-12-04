@@ -2,39 +2,62 @@
 import * as rt from "../runtime.ts";
 import { type BEq, Leanto_Impl_stringToNat_, List_toString, instToStringString } from "../Lean.ts";
 
-export interface Holder_at_OptionNat {
-  readonly v: rt.Some<bigint | null> | null;
-  readonly all: ReadonlyArray<bigint | null>;
+export interface Holder_at_OptionT<T> {
+  readonly v: rt.Some<T | null> | null;
+  readonly all: ReadonlyArray<T | null>;
 }
 
-/** Lean: `Fixtures.GenericOption.holderLast._boxed.OptionNat` (Fixtures/GenericOption.lean:44) */
-function holderLast_at_OptionNat(h: Holder_at_OptionNat): Holder_at_OptionNat {
+/** @internal */ export interface Boxes<B> {
+  readonly inner: Holder_at_OptionT<B>;
+  readonly count: bigint;
+}
+
+/** Lean: `Fixtures.GenericOption.holderLast._boxed.OptionT` (Fixtures/GenericOption.lean:44) */
+function holderLast_at_OptionT<T>(h: Holder_at_OptionT<T>): Holder_at_OptionT<T> {
   const x = h.all;
-  return { v: lastOf_at_OptionNat(x), all: x };
+  return { v: lastOf_at_OptionT(x), all: x };
 }
 
-/** Lean: `Fixtures.GenericOption.lastAcc._boxed.OptionNat` (Fixtures/GenericOption.lean:17) */
-function lastAcc_at_OptionNat(acc: rt.Some<bigint | null> | null, x: ReadonlyArray<bigint | null>): rt.Some<bigint | null> | null {
+/** Lean: `Fixtures.GenericOption.lastAcc._boxed.OptionT` (Fixtures/GenericOption.lean:17) */
+function lastAcc_at_OptionT<T>(acc: rt.Some<T | null> | null, x: ReadonlyArray<T | null>): rt.Some<T | null> | null {
   let i: number = 0;
   while (true) {
     if (i >= x.length) {
       return acc;
     } else {
-      const head: bigint | null = x[i]!;
+      const head: T | null = x[i]!;
       [acc, i] = [{ some: head }, i + 1];
       continue;
     }
   }
 }
 
-/** Lean: `Fixtures.GenericOption.lastOf._boxed.OptionNat` (Fixtures/GenericOption.lean:11) */
-function lastOf_at_OptionNat(x: ReadonlyArray<bigint | null>): rt.Some<bigint | null> | null {
+/** Lean: `Fixtures.GenericOption.lastOf._boxed.OptionOptionT` (Fixtures/GenericOption.lean:11) */
+function lastOf_at_OptionOptionT<T>(x: ReadonlyArray<rt.Some<T | null> | null>): rt.Some<rt.Some<T | null> | null> | null {
   let i: number = 0;
   while (true) {
     if (i >= x.length) {
       return null;
     } else {
-      const head: bigint | null = x[i]!;
+      const head: rt.Some<T | null> | null = x[i]!;
+      if (i + 1 >= x.length) {
+        return { some: head };
+      } else {
+        i = i + 1;
+        continue;
+      }
+    }
+  }
+}
+
+/** Lean: `Fixtures.GenericOption.lastOf._boxed.OptionT` (Fixtures/GenericOption.lean:11) */
+function lastOf_at_OptionT<T>(x: ReadonlyArray<T | null>): rt.Some<T | null> | null {
+  let i: number = 0;
+  while (true) {
+    if (i >= x.length) {
+      return null;
+    } else {
+      const head: T | null = x[i]!;
       if (i + 1 >= x.length) {
         return { some: head };
       } else {
@@ -63,19 +86,19 @@ function lastOf_at_Unit(x: readonly undefined[]): rt.Some<undefined> | null {
   }
 }
 
-/** Lean: `Fixtures.GenericOption.lastTwo._boxed.OptionNat` (Fixtures/GenericOption.lean:27) */
-function lastTwo_at_OptionNat(xs: ReadonlyArray<bigint | null>): readonly [rt.Some<bigint | null> | null, rt.Some<bigint | null> | null] {
-  return [lastOf_at_OptionNat(xs), lastOf_at_OptionNat([...xs.slice(Number(1n))].reverse())] as const;
+/** Lean: `Fixtures.GenericOption.lastTwo._boxed.OptionT` (Fixtures/GenericOption.lean:27) */
+function lastTwo_at_OptionT<T>(xs: ReadonlyArray<T | null>): readonly [rt.Some<T | null> | null, rt.Some<T | null> | null] {
+  return [lastOf_at_OptionT(xs), lastOf_at_OptionT([...xs.slice(Number(1n))].reverse())] as const;
 }
 
-/** Lean: `Fixtures.GenericOption.lookup._boxed.OptionNat` (Fixtures/GenericOption.lean:22) */
-function lookup_at_OptionNat<A>(inst: BEq<A>, k: A, x: ReadonlyArray<readonly [A, bigint | null]>): rt.Some<bigint | null> | null {
+/** Lean: `Fixtures.GenericOption.lookup._boxed.OptionT` (Fixtures/GenericOption.lean:22) */
+function lookup_at_OptionT<A, T>(inst: BEq<A>, k: A, x: ReadonlyArray<readonly [A, T | null]>): rt.Some<T | null> | null {
   let i: number = 0;
   while (true) {
     if (i >= x.length) {
       return null;
     } else {
-      const head: readonly [A, bigint | null] = x[i]!;
+      const head: readonly [A, T | null] = x[i]!;
       const fst = head[0];
       const snd = head[1];
       if (inst.beq(fst, k)) {
@@ -86,6 +109,16 @@ function lookup_at_OptionNat<A>(inst: BEq<A>, k: A, x: ReadonlyArray<readonly [A
       }
     }
   }
+}
+
+/** Lean: `Fixtures.GenericOption.pick._boxed.OptionT` (Fixtures/GenericOption.lean:96) */
+function pick_at_OptionT<T>(sel: ((a0: ReadonlyArray<T | null>) => rt.Some<T | null> | null), xs: ReadonlyArray<T | null>): rt.Some<T | null> | null {
+  return sel(xs);
+}
+
+/** Lean: `Fixtures.GenericOption.someLast._boxed.OptionT` (Fixtures/GenericOption.lean:75) */
+function someLast_at_OptionT<T>(xs: ReadonlyArray<T | null>): rt.Some<rt.Some<T | null> | null> | null {
+  return lastOf_at_OptionOptionT(xs.map((val: T | null): rt.Some<T | null> | null => ({ some: val })));
 }
 
 /** Lean: `Fixtures.GenericOption.showOpt` (Fixtures/GenericOption.lean:31) */
@@ -109,16 +142,92 @@ function showNested(x: rt.Some<bigint | null> | null): string {
 }
 
 /** Lean: `Fixtures.GenericOption.mkHolder` (Fixtures/GenericOption.lean:47) */
-export function mkHolder(xs: ReadonlyArray<bigint | null>): Holder_at_OptionNat {
-  return holderLast_at_OptionNat({ v: null, all: xs });
+export function mkHolder(xs: ReadonlyArray<bigint | null>): Holder_at_OptionT<bigint> {
+  return holderLast_at_OptionT({ v: null, all: xs });
 }
 
 /** Lean: `Fixtures.GenericOption.showHolder` (Fixtures/GenericOption.lean:50) */
-export function showHolder(h: Holder_at_OptionNat): string {
+export function showHolder(h: Holder_at_OptionT<bigint>): string {
   return "v=" + showNested(h.v) + " all=" + List_toString(instToStringString(), h.all.map((a: bigint | null): string => showOpt(a)));
 }
 
-/** Lean: `Fixtures.GenericOption.parseOpt` (Fixtures/GenericOption.lean:53) */
+/** Lean: `Fixtures.GenericOption.lastOfOpts` (Fixtures/GenericOption.lean:60) */
+function lastOfOpts<B>(xs: ReadonlyArray<B | null>): rt.Some<B | null> | null {
+  return lastOf_at_OptionT(xs);
+}
+
+/** Lean: `Fixtures.GenericOption.lastOfOpts2` (Fixtures/GenericOption.lean:63) */
+function lastOfOpts2<C>(xs: ReadonlyArray<C | null>): rt.Some<C | null> | null {
+  const x = lastOfOpts(xs);
+  if (x === null) {
+    return x;
+  } else {
+    const val = x.some;
+    if (val === null) {
+      return lastAcc_at_OptionT(null, xs.slice(Number(1n)));
+    } else {
+      return x;
+    }
+  }
+}
+
+/** Lean: `Fixtures.GenericOption.lastTwoOpts` (Fixtures/GenericOption.lean:71) */
+function lastTwoOpts<B>(xs: ReadonlyArray<B | null>): readonly [rt.Some<B | null> | null, rt.Some<B | null> | null] {
+  return lastTwo_at_OptionT(xs);
+}
+
+/** Lean: `Fixtures.GenericOption.someLast` (Fixtures/GenericOption.lean:75) */
+function someLast<B>(xs: readonly B[]): rt.Some<B | null> | null {
+  return lastOf_at_OptionT(xs.map((val: B): B | null => val));
+}
+
+/** Lean: `Fixtures.GenericOption.lookupOpt` (Fixtures/GenericOption.lean:79) */
+function lookupOpt<K, D>(inst: BEq<K>, k2: K, ps: ReadonlyArray<readonly [K, D | null]>): rt.Some<D | null> | null {
+  return lookup_at_OptionT(inst, k2, ps);
+}
+
+/** Lean: `Fixtures.GenericOption.holderOpts` (Fixtures/GenericOption.lean:82) */
+function holderOpts<B>(xs: ReadonlyArray<B | null>): Holder_at_OptionT<B> {
+  return holderLast_at_OptionT({ v: null, all: xs });
+}
+
+/** Lean: `Fixtures.GenericOption.holderOfOpts` (Fixtures/GenericOption.lean:86) */
+export function holderOfOpts<B>(xs: ReadonlyArray<B | null>): Holder_at_OptionT<B> {
+  return holderOpts(xs);
+}
+
+/** Lean: `Fixtures.GenericOption.mkBoxes` (Fixtures/GenericOption.lean:94) */
+function mkBoxes<B>(xs: ReadonlyArray<B | null>): Boxes<B> {
+  return { inner: holderOpts(xs), count: BigInt(xs.length) };
+}
+
+/** Lean: `Fixtures.GenericOption.pickLast` (Fixtures/GenericOption.lean:99) */
+function pickLast<B>(xs: ReadonlyArray<B | null>): rt.Some<B | null> | null {
+  return pick_at_OptionT((a: ReadonlyArray<B | null>): rt.Some<B | null> | null => lastOf_at_OptionT(a), xs);
+}
+
+/** Lean: `Fixtures.GenericOption.pickMapped` (Fixtures/GenericOption.lean:102) */
+function pickMapped<B, C>(f: ((a0: B) => C), xs: ReadonlyArray<B | null>): rt.Some<C | null> | null {
+  return pick_at_OptionT((ys: ReadonlyArray<C | null>): rt.Some<C | null> | null => lastAcc_at_OptionT(null, ys), xs.map((x3: B | null): C | null => rt.optionMap(f, x3)));
+}
+
+/** Lean: `Fixtures.GenericOption.showNested3` (Fixtures/GenericOption.lean:106) */
+function showNested3(x: rt.Some<rt.Some<bigint | null> | null> | null): string {
+  if (x === null) {
+    return "none";
+  } else {
+    const val = x.some;
+    return "some " + showNested(val);
+  }
+}
+
+/** Lean: `Fixtures.GenericOption.showBoxes` (Fixtures/GenericOption.lean:110) */
+function showBoxes(b: Boxes<bigint>): string {
+  const x8 = b.inner;
+  return "count=" + String(b.count) + " v=" + showNested(x8.v) + " all=" + List_toString(instToStringString(), x8.all.map((a: bigint | null): string => showOpt(a)));
+}
+
+/** Lean: `Fixtures.GenericOption.parseOpt` (Fixtures/GenericOption.lean:113) */
 function parseOpt(s: string): bigint | null {
   if (s === "-") {
     return null;
@@ -127,7 +236,7 @@ function parseOpt(s: string): bigint | null {
   }
 }
 
-/** Lean: `Fixtures.GenericOption.parseOpts` (Fixtures/GenericOption.lean:55) */
+/** Lean: `Fixtures.GenericOption.parseOpts` (Fixtures/GenericOption.lean:115) */
 export function parseOpts(arg: string): ReadonlyArray<bigint | null> {
   if (arg === "") {
     return [];
@@ -136,33 +245,68 @@ export function parseOpts(arg: string): ReadonlyArray<bigint | null> {
   }
 }
 
-/** Lean: `Fixtures.GenericOption.runGeneric` (Fixtures/GenericOption.lean:59) */
+/** Lean: `Fixtures.GenericOption.runGeneric` (Fixtures/GenericOption.lean:119) */
 export function runGeneric(w: string, arg: string): string {
+  const x18: BEq<string> = { beq: (a: string, b: string): boolean => a === b };
   const xs = parseOpts(arg);
   if (w === "last") {
-    return showNested(lastOf_at_OptionNat(xs));
+    return showNested(lastOf_at_OptionT(xs));
   } else if (w === "acc") {
-    return showNested(lastAcc_at_OptionNat(null, xs));
+    return showNested(lastAcc_at_OptionT(null, xs));
   } else if (w === "lookup") {
-    return showNested(lookup_at_OptionNat({ beq: (a: string, b: string): boolean => a === b }, "k1", rt.zipIdx(xs, 0n).map((x3: readonly [bigint | null, bigint]): readonly [string, bigint | null] => {
-      const fst = x3[0];
-      const snd = x3[1];
-      return ["k" + String(snd), fst] as const;
+    return showNested(lookup_at_OptionT(x18, "k1", rt.zipIdx(xs, 0n).map((x13: readonly [bigint | null, bigint]): readonly [string, bigint | null] => {
+      const fst2 = x13[0];
+      const snd2 = x13[1];
+      return ["k" + String(snd2), fst2] as const;
     })));
   } else if (w === "two") {
-    const x33 = lastTwo_at_OptionNat(xs);
-    const fst2 = x33[0];
-    const snd2 = x33[1];
-    return showNested(fst2) + " " + showNested(snd2);
+    const x43 = lastTwo_at_OptionT(xs);
+    const fst3 = x43[0];
+    const snd3 = x43[1];
+    return showNested(fst3) + " " + showNested(snd3);
   } else if (w === "unit") {
-    const x43 = lastOf_at_Unit(xs.map((_x: bigint | null): undefined => undefined));
-    if (x43 === null) {
+    const x53 = lastOf_at_Unit(xs.map((_x11: bigint | null): undefined => undefined));
+    if (x53 === null) {
       return "none";
     } else {
       return "some ()";
     }
   } else if (w === "holder") {
     return showHolder(mkHolder(xs));
+  } else if (w === "opts") {
+    return showNested(lastOfOpts(xs));
+  } else if (w === "opts2") {
+    return showNested(lastOfOpts2(xs));
+  } else if (w === "twoOpts") {
+    const x74 = lastTwoOpts(xs);
+    const fst4 = x74[0];
+    const snd4 = x74[1];
+    return showNested(fst4) + " " + showNested(snd4);
+  } else if (w === "someLast") {
+    return showNested(someLast(xs.map((x9: bigint | null): bigint => {
+      if (x9 === null) {
+        return 0n;
+      } else {
+        const val = x9;
+        return val;
+      }
+    })));
+  } else if (w === "someLast3") {
+    return showNested3(someLast_at_OptionT(xs));
+  } else if (w === "lookupOpt") {
+    return showNested(lookupOpt(x18, "k1", rt.zipIdx(xs, 0n).map((x4: readonly [bigint | null, bigint]): readonly [string, bigint | null] => {
+      const fst = x4[0];
+      const snd = x4[1];
+      return ["k" + String(snd), fst] as const;
+    })));
+  } else if (w === "holderOpts") {
+    return showHolder(holderOfOpts(xs));
+  } else if (w === "boxes") {
+    return showBoxes(mkBoxes(xs));
+  } else if (w === "pickLast") {
+    return showNested(pickLast(xs));
+  } else if (w === "pickMapped") {
+    return showNested(pickMapped((x: bigint): bigint => x + 10n, xs));
   } else {
     return "unknown";
   }

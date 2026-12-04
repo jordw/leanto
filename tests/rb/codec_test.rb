@@ -111,7 +111,8 @@ class CodecTest < Minitest::Test
     },
     "builtin.optionMap" => ->(_) { [Rt.map_codec(Rt.string_codec, Rt.option_codec(Rt.nat_codec)), { "a" => nil, "b" => 2 }] },
     "nested.slots" => ->(a) { [N.slots_codec, N.mk_slots(N.parse_nested(a[0]), a[1] == "t")] },
-    "generic.holder" => ->(a) { [GO.holder_at_option_nat_codec, GO.mk_holder(GO.parse_opts(a[0]))] },
+    "generic.holder" => ->(a) { [GO.holder_at_option_t_codec(Rt.nat_codec), GO.mk_holder(GO.parse_opts(a[0]))] },
+    "generic.holderOpts" => ->(a) { [GO.holder_at_option_t_codec(Rt.nat_codec), GO.holder_of_opts(GO.parse_opts(a[0]))] },
     "trees.full" => ->(a) { [T.tree_codec, T.tree_full(Integer(a[0]), Integer(a[1]), "n")] },
     "trees.path" => ->(a) { [T.tree_codec, T.tree_path(Integer(a[0]))] },
     "trees.value" => ->(a) { [T.value_codec, T.value_sample(Integer(a[0]))] },
@@ -130,7 +131,7 @@ class CodecTest < Minitest::Test
   }.freeze
 
   def test_codecs_agree_with_leans_encoding_on_every_vector
-    assert_equal 104, VECTORS.size
+    assert_equal 107, VECTORS.size
     seen = {}
     VECTORS.each do |v|
       kind = v["kind"]

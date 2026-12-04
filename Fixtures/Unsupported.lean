@@ -34,27 +34,6 @@ error: type depends on a value (dependent types are not supported)
     acc := acc + x
   return acc
 
-/-- Generic code: `some x` with `x : α`. A call at a closed `Option` type
-goes to a copy of `lastOf` at that type (Fixtures/GenericOption.lean). -/
-def lastOf : List α → Option α
-  | [] => none
-  | [x] => some x
-  | _ :: xs => lastOf xs
-
-/-- Generic code calling generic code at an `Option` of its own type
-parameter: there is no closed type to make a copy at. -/
-def lastOfOpts (xs : List (Option α)) : Option (Option α) := lastOf xs
-
-/--
-error: calling `Fixtures.Unsupported.lastOf` with type argument `Option α` is not supported yet: an `Option` of a type parameter, which generic code does not box, so `some none` and `none` would be the same value
-  in `Fixtures.Unsupported.lastOfOpts`, needed by `Fixtures.Unsupported.nested`
--/
-#guard_msgs in
-@[leanto] def nested (xs : List (Option Nat)) : Nat :=
-  match lastOfOpts xs with
-  | some (some n) => n
-  | _ => 0
-
 /--
 error: `for` over a `Subarray` (`arr[a:b]`) is not supported yet: loop over `arr.extract a b` instead
   in `Fixtures.Unsupported.sumSlice`

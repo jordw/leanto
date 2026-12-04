@@ -17,8 +17,8 @@ module Lean
 
   module_function
 
-  # Lean: `Option.bind._boxed.OptionNat` (Init/Data/Option/Basic.lean:100)
-  def option_bind_at_option_nat(x, x2)
+  # Lean: `Option.bind._boxed.OptionT` (Init/Data/Option/Basic.lean:100)
+  def option_bind_at_option_t(x, x2)
     if x.nil?
       nil
     else
@@ -132,12 +132,7 @@ module Lean
 
   # Lean: `Option.join` (Init/Data/Option/Basic.lean:433)
   def option_join(x)
-    if x.nil?
-      nil
-    else
-      val = x.value
-      val
-    end
+    option_bind_at_option_t(x, ->(a2) { a2 })
   end
 
   # Lean: `Int.instInhabited` (Init/Data/Int/Basic.lean:76)

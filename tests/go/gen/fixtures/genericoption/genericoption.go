@@ -8,39 +8,45 @@ import (
 	"leanto.gen/rt"
 )
 
-// HolderAtOptionNat is Lean's `Fixtures.GenericOption.Holder._boxed.OptionNat`.
-type HolderAtOptionNat struct {
-	V   rt.Option[rt.Option[rt.Nat]]
-	All []rt.Option[rt.Nat]
+// HolderAtOptionT is Lean's `Fixtures.GenericOption.Holder._boxed.OptionT`.
+type HolderAtOptionT[T any] struct {
+	V   rt.Option[rt.Option[T]]
+	All []rt.Option[T]
 }
 
-// HolderAtOptionNatCodec is the JSON codec of HolderAtOptionNat (Lean `Fixtures.GenericOption.Holder._boxed.OptionNat`, docs/design.md §3.5).
-func HolderAtOptionNatCodec() rt.Codec[HolderAtOptionNat] {
-	return rt.Codec[HolderAtOptionNat]{
-		Enc: func(v HolderAtOptionNat, out *[]byte) {
+// HolderAtOptionTCodec is the JSON codec of HolderAtOptionT (Lean `Fixtures.GenericOption.Holder._boxed.OptionT`, docs/design.md §3.5).
+func HolderAtOptionTCodec[T any](cT rt.Codec[T]) rt.Codec[HolderAtOptionT[T]] {
+	return rt.Codec[HolderAtOptionT[T]]{
+		Enc: func(v HolderAtOptionT[T], out *[]byte) {
 			*out = append(*out, '{')
 			rt.JSONKey(out, "v")
-			rt.OptionCodec(rt.OptionCodec(rt.NatCodec())).Enc(v.V, out)
+			rt.OptionCodec(rt.OptionCodec(cT)).Enc(v.V, out)
 			*out = append(*out, ',')
 			rt.JSONKey(out, "all")
-			rt.ListCodec(rt.OptionCodec(rt.NatCodec())).Enc(v.All, out)
+			rt.ListCodec(rt.OptionCodec(cT)).Enc(v.All, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) HolderAtOptionNat {
-			o := rt.DecodeObject(j, path, "a Holder_at_OptionNat (an object)")
-			return HolderAtOptionNat{V: rt.DecodeField(o, path, "v", rt.OptionCodec(rt.OptionCodec(rt.NatCodec()))), All: rt.DecodeField(o, path, "all", rt.ListCodec(rt.OptionCodec(rt.NatCodec())))}
+		Dec: func(j rt.JSON, path string) HolderAtOptionT[T] {
+			o := rt.DecodeObject(j, path, "a Holder_at_OptionT (an object)")
+			return HolderAtOptionT[T]{V: rt.DecodeField(o, path, "v", rt.OptionCodec(rt.OptionCodec(cT))), All: rt.DecodeField(o, path, "all", rt.ListCodec(rt.OptionCodec(cT)))}
 		},
 	}
 }
 
-// holderLastAtOptionNat is Lean's `Fixtures.GenericOption.holderLast._boxed.OptionNat` (Fixtures/GenericOption.lean:44).
-func holderLastAtOptionNat(h HolderAtOptionNat) HolderAtOptionNat {
-	x := h.All
-	return HolderAtOptionNat{V: lastOfAtOptionNat(x), All: x}
+// boxes is Lean's `Fixtures.GenericOption.Boxes`.
+type boxes[B any] struct {
+	Inner HolderAtOptionT[B]
+	Count rt.Nat
 }
 
-// lastAccAtOptionNat is Lean's `Fixtures.GenericOption.lastAcc._boxed.OptionNat` (Fixtures/GenericOption.lean:17).
-func lastAccAtOptionNat(acc rt.Option[rt.Option[rt.Nat]], x []rt.Option[rt.Nat]) rt.Option[rt.Option[rt.Nat]] {
+// holderLastAtOptionT is Lean's `Fixtures.GenericOption.holderLast._boxed.OptionT` (Fixtures/GenericOption.lean:44).
+func holderLastAtOptionT[T any](h HolderAtOptionT[T]) HolderAtOptionT[T] {
+	x := h.All
+	return HolderAtOptionT[T]{V: lastOfAtOptionT(x), All: x}
+}
+
+// lastAccAtOptionT is Lean's `Fixtures.GenericOption.lastAcc._boxed.OptionT` (Fixtures/GenericOption.lean:17).
+func lastAccAtOptionT[T any](acc rt.Option[rt.Option[T]], x []rt.Option[T]) rt.Option[rt.Option[T]] {
 	i := 0
 	for {
 		if i >= len(x) {
@@ -51,12 +57,27 @@ func lastAccAtOptionNat(acc rt.Option[rt.Option[rt.Nat]], x []rt.Option[rt.Nat])
 	}
 }
 
-// lastOfAtOptionNat is Lean's `Fixtures.GenericOption.lastOf._boxed.OptionNat` (Fixtures/GenericOption.lean:11).
-func lastOfAtOptionNat(x []rt.Option[rt.Nat]) rt.Option[rt.Option[rt.Nat]] {
+// lastOfAtOptionOptionT is Lean's `Fixtures.GenericOption.lastOf._boxed.OptionOptionT` (Fixtures/GenericOption.lean:11).
+func lastOfAtOptionOptionT[T any](x []rt.Option[rt.Option[T]]) rt.Option[rt.Option[rt.Option[T]]] {
 	i := 0
 	for {
 		if i >= len(x) {
-			return rt.None[rt.Option[rt.Nat]]()
+			return rt.None[rt.Option[rt.Option[T]]]()
+		}
+		head := x[i]
+		if i+1 >= len(x) {
+			return rt.Some(head)
+		}
+		i = i + 1
+	}
+}
+
+// lastOfAtOptionT is Lean's `Fixtures.GenericOption.lastOf._boxed.OptionT` (Fixtures/GenericOption.lean:11).
+func lastOfAtOptionT[T any](x []rt.Option[T]) rt.Option[rt.Option[T]] {
+	i := 0
+	for {
+		if i >= len(x) {
+			return rt.None[rt.Option[T]]()
 		}
 		head := x[i]
 		if i+1 >= len(x) {
@@ -81,17 +102,17 @@ func lastOfAtUnit(x []rt.Unit) rt.Option[rt.Unit] {
 	}
 }
 
-// lastTwoAtOptionNat is Lean's `Fixtures.GenericOption.lastTwo._boxed.OptionNat` (Fixtures/GenericOption.lean:27).
-func lastTwoAtOptionNat(xs []rt.Option[rt.Nat]) rt.Pair[rt.Option[rt.Option[rt.Nat]], rt.Option[rt.Option[rt.Nat]]] {
-	return rt.PairOf(lastOfAtOptionNat(xs), lastOfAtOptionNat(rt.Reverse(rt.Drop(xs, rt.NatOf(1)))))
+// lastTwoAtOptionT is Lean's `Fixtures.GenericOption.lastTwo._boxed.OptionT` (Fixtures/GenericOption.lean:27).
+func lastTwoAtOptionT[T any](xs []rt.Option[T]) rt.Pair[rt.Option[rt.Option[T]], rt.Option[rt.Option[T]]] {
+	return rt.PairOf(lastOfAtOptionT(xs), lastOfAtOptionT(rt.Reverse(rt.Drop(xs, rt.NatOf(1)))))
 }
 
-// lookupAtOptionNat is Lean's `Fixtures.GenericOption.lookup._boxed.OptionNat` (Fixtures/GenericOption.lean:22).
-func lookupAtOptionNat[A any](inst lean.BEq[A], k A, x []rt.Pair[A, rt.Option[rt.Nat]]) rt.Option[rt.Option[rt.Nat]] {
+// lookupAtOptionT is Lean's `Fixtures.GenericOption.lookup._boxed.OptionT` (Fixtures/GenericOption.lean:22).
+func lookupAtOptionT[A, T any](inst lean.BEq[A], k A, x []rt.Pair[A, rt.Option[T]]) rt.Option[rt.Option[T]] {
 	i := 0
 	for {
 		if i >= len(x) {
-			return rt.None[rt.Option[rt.Nat]]()
+			return rt.None[rt.Option[T]]()
 		}
 		head := x[i]
 		fst := head.Fst
@@ -101,6 +122,18 @@ func lookupAtOptionNat[A any](inst lean.BEq[A], k A, x []rt.Pair[A, rt.Option[rt
 		}
 		i = i + 1
 	}
+}
+
+// pickAtOptionT is Lean's `Fixtures.GenericOption.pick._boxed.OptionT` (Fixtures/GenericOption.lean:96).
+func pickAtOptionT[T any](sel func([]rt.Option[T]) rt.Option[rt.Option[T]], xs []rt.Option[T]) rt.Option[rt.Option[T]] {
+	return sel(xs)
+}
+
+// someLastAtOptionT is Lean's `Fixtures.GenericOption.someLast._boxed.OptionT` (Fixtures/GenericOption.lean:75).
+func someLastAtOptionT[T any](xs []rt.Option[T]) rt.Option[rt.Option[rt.Option[T]]] {
+	return lastOfAtOptionOptionT(rt.Map(xs, func(val rt.Option[T]) rt.Option[rt.Option[T]] {
+		return rt.Some(val)
+	}))
 }
 
 // showOpt is Lean's `Fixtures.GenericOption.showOpt` (Fixtures/GenericOption.lean:31).
@@ -122,18 +155,101 @@ func showNested(x rt.Option[rt.Option[rt.Nat]]) string {
 }
 
 // MkHolder is Lean's `Fixtures.GenericOption.mkHolder` (Fixtures/GenericOption.lean:47).
-func MkHolder(xs []rt.Option[rt.Nat]) HolderAtOptionNat {
-	return holderLastAtOptionNat(HolderAtOptionNat{V: rt.None[rt.Option[rt.Nat]](), All: xs})
+func MkHolder(xs []rt.Option[rt.Nat]) HolderAtOptionT[rt.Nat] {
+	return holderLastAtOptionT(HolderAtOptionT[rt.Nat]{V: rt.None[rt.Option[rt.Nat]](), All: xs})
 }
 
 // ShowHolder is Lean's `Fixtures.GenericOption.showHolder` (Fixtures/GenericOption.lean:50).
-func ShowHolder(h HolderAtOptionNat) string {
+func ShowHolder(h HolderAtOptionT[rt.Nat]) string {
 	return "v=" + showNested(h.V) + " all=" + lean.ListToString(lean.InstToStringString(), rt.Map(h.All, func(a rt.Option[rt.Nat]) string {
 		return showOpt(a)
 	}))
 }
 
-// parseOpt is Lean's `Fixtures.GenericOption.parseOpt` (Fixtures/GenericOption.lean:53).
+// lastOfOpts is Lean's `Fixtures.GenericOption.lastOfOpts` (Fixtures/GenericOption.lean:60).
+func lastOfOpts[B any](xs []rt.Option[B]) rt.Option[rt.Option[B]] {
+	return lastOfAtOptionT(xs)
+}
+
+// lastOfOpts2 is Lean's `Fixtures.GenericOption.lastOfOpts2` (Fixtures/GenericOption.lean:63).
+func lastOfOpts2[C any](xs []rt.Option[C]) rt.Option[rt.Option[C]] {
+	x := lastOfOpts(xs)
+	if x.IsNone() {
+		return x
+	}
+	val := x.Value()
+	if val.IsNone() {
+		return lastAccAtOptionT(rt.None[rt.Option[C]](), rt.Drop(xs, rt.NatOf(1)))
+	}
+	return x
+}
+
+// lastTwoOpts is Lean's `Fixtures.GenericOption.lastTwoOpts` (Fixtures/GenericOption.lean:71).
+func lastTwoOpts[B any](xs []rt.Option[B]) rt.Pair[rt.Option[rt.Option[B]], rt.Option[rt.Option[B]]] {
+	return lastTwoAtOptionT(xs)
+}
+
+// someLast is Lean's `Fixtures.GenericOption.someLast` (Fixtures/GenericOption.lean:75).
+func someLast[B any](xs []B) rt.Option[rt.Option[B]] {
+	return lastOfAtOptionT(rt.Map(xs, func(val B) rt.Option[B] {
+		return rt.Some(val)
+	}))
+}
+
+// lookupOpt is Lean's `Fixtures.GenericOption.lookupOpt` (Fixtures/GenericOption.lean:79).
+func lookupOpt[K, D any](inst lean.BEq[K], k2 K, ps []rt.Pair[K, rt.Option[D]]) rt.Option[rt.Option[D]] {
+	return lookupAtOptionT(inst, k2, ps)
+}
+
+// holderOpts is Lean's `Fixtures.GenericOption.holderOpts` (Fixtures/GenericOption.lean:82).
+func holderOpts[B any](xs []rt.Option[B]) HolderAtOptionT[B] {
+	return holderLastAtOptionT(HolderAtOptionT[B]{V: rt.None[rt.Option[B]](), All: xs})
+}
+
+// HolderOfOpts is Lean's `Fixtures.GenericOption.holderOfOpts` (Fixtures/GenericOption.lean:86).
+func HolderOfOpts[B any](xs []rt.Option[B]) HolderAtOptionT[B] {
+	return holderOpts(xs)
+}
+
+// mkBoxes is Lean's `Fixtures.GenericOption.mkBoxes` (Fixtures/GenericOption.lean:94).
+func mkBoxes[B any](xs []rt.Option[B]) boxes[B] {
+	return boxes[B]{Inner: holderOpts(xs), Count: rt.Len(xs)}
+}
+
+// pickLast is Lean's `Fixtures.GenericOption.pickLast` (Fixtures/GenericOption.lean:99).
+func pickLast[B any](xs []rt.Option[B]) rt.Option[rt.Option[B]] {
+	return pickAtOptionT(func(a []rt.Option[B]) rt.Option[rt.Option[B]] {
+		return lastOfAtOptionT(a)
+	}, xs)
+}
+
+// pickMapped is Lean's `Fixtures.GenericOption.pickMapped` (Fixtures/GenericOption.lean:102).
+func pickMapped[B, C any](f func(B) C, xs []rt.Option[B]) rt.Option[rt.Option[C]] {
+	return pickAtOptionT(func(ys []rt.Option[C]) rt.Option[rt.Option[C]] {
+		return lastAccAtOptionT(rt.None[rt.Option[C]](), ys)
+	}, rt.Map(xs, func(x3 rt.Option[B]) rt.Option[C] {
+		return rt.OptionMap(x3, f)
+	}))
+}
+
+// showNested3 is Lean's `Fixtures.GenericOption.showNested3` (Fixtures/GenericOption.lean:106).
+func showNested3(x rt.Option[rt.Option[rt.Option[rt.Nat]]]) string {
+	if x.IsNone() {
+		return "none"
+	}
+	val := x.Value()
+	return "some " + showNested(val)
+}
+
+// showBoxes is Lean's `Fixtures.GenericOption.showBoxes` (Fixtures/GenericOption.lean:110).
+func showBoxes(b boxes[rt.Nat]) string {
+	x8 := b.Inner
+	return "count=" + b.Count.String() + " v=" + showNested(x8.V) + " all=" + lean.ListToString(lean.InstToStringString(), rt.Map(x8.All, func(a rt.Option[rt.Nat]) string {
+		return showOpt(a)
+	}))
+}
+
+// parseOpt is Lean's `Fixtures.GenericOption.parseOpt` (Fixtures/GenericOption.lean:113).
 func parseOpt(s string) rt.Option[rt.Nat] {
 	if s == "-" {
 		return rt.None[rt.Nat]()
@@ -141,7 +257,7 @@ func parseOpt(s string) rt.Option[rt.Nat] {
 	return lean.LeantoImplStringToNat(s)
 }
 
-// ParseOpts is Lean's `Fixtures.GenericOption.parseOpts` (Fixtures/GenericOption.lean:55).
+// ParseOpts is Lean's `Fixtures.GenericOption.parseOpts` (Fixtures/GenericOption.lean:115).
 func ParseOpts(arg string) []rt.Option[rt.Nat] {
 	if arg == "" {
 		return nil
@@ -151,41 +267,87 @@ func ParseOpts(arg string) []rt.Option[rt.Nat] {
 	})
 }
 
-// RunGeneric is Lean's `Fixtures.GenericOption.runGeneric` (Fixtures/GenericOption.lean:59).
+// RunGeneric is Lean's `Fixtures.GenericOption.runGeneric` (Fixtures/GenericOption.lean:119).
 func RunGeneric(w string, arg string) string {
+	x18 := lean.BEq[string]{Beq: func(a string, b string) bool {
+		return a == b
+	}}
 	xs := ParseOpts(arg)
 	if w == "last" {
-		return showNested(lastOfAtOptionNat(xs))
+		return showNested(lastOfAtOptionT(xs))
 	}
 	if w == "acc" {
-		return showNested(lastAccAtOptionNat(rt.None[rt.Option[rt.Nat]](), xs))
+		return showNested(lastAccAtOptionT(rt.None[rt.Option[rt.Nat]](), xs))
 	}
 	if w == "lookup" {
-		return showNested(lookupAtOptionNat(lean.BEq[string]{Beq: func(a string, b string) bool {
-			return a == b
-		}}, "k1", rt.Map(rt.ZipIdx(xs, rt.NatOf(0)), func(x3 rt.Pair[rt.Option[rt.Nat], rt.Nat]) rt.Pair[string, rt.Option[rt.Nat]] {
-			fst := x3.Fst
-			snd := x3.Snd
-			return rt.PairOf("k"+snd.String(), fst)
+		return showNested(lookupAtOptionT(x18, "k1", rt.Map(rt.ZipIdx(xs, rt.NatOf(0)), func(x13 rt.Pair[rt.Option[rt.Nat], rt.Nat]) rt.Pair[string, rt.Option[rt.Nat]] {
+			fst2 := x13.Fst
+			snd2 := x13.Snd
+			return rt.PairOf("k"+snd2.String(), fst2)
 		})))
 	}
 	if w == "two" {
-		x33 := lastTwoAtOptionNat(xs)
-		fst2 := x33.Fst
-		snd2 := x33.Snd
-		return showNested(fst2) + " " + showNested(snd2)
+		x43 := lastTwoAtOptionT(xs)
+		fst3 := x43.Fst
+		snd3 := x43.Snd
+		return showNested(fst3) + " " + showNested(snd3)
 	}
 	if w == "unit" {
-		x43 := lastOfAtUnit(rt.Map(xs, func(x rt.Option[rt.Nat]) rt.Unit {
+		x53 := lastOfAtUnit(rt.Map(xs, func(x11 rt.Option[rt.Nat]) rt.Unit {
 			return rt.Unit{}
 		}))
-		if x43.IsNone() {
+		if x53.IsNone() {
 			return "none"
 		}
 		return "some ()"
 	}
 	if w == "holder" {
 		return ShowHolder(MkHolder(xs))
+	}
+	if w == "opts" {
+		return showNested(lastOfOpts(xs))
+	}
+	if w == "opts2" {
+		return showNested(lastOfOpts2(xs))
+	}
+	if w == "twoOpts" {
+		x74 := lastTwoOpts(xs)
+		fst4 := x74.Fst
+		snd4 := x74.Snd
+		return showNested(fst4) + " " + showNested(snd4)
+	}
+	if w == "someLast" {
+		return showNested(someLast(rt.Map(xs, func(x9 rt.Option[rt.Nat]) rt.Nat {
+			if x9.IsNone() {
+				return rt.NatOf(0)
+			}
+			val := x9.Value()
+			return val
+		})))
+	}
+	if w == "someLast3" {
+		return showNested3(someLastAtOptionT(xs))
+	}
+	if w == "lookupOpt" {
+		return showNested(lookupOpt(x18, "k1", rt.Map(rt.ZipIdx(xs, rt.NatOf(0)), func(x4 rt.Pair[rt.Option[rt.Nat], rt.Nat]) rt.Pair[string, rt.Option[rt.Nat]] {
+			fst := x4.Fst
+			snd := x4.Snd
+			return rt.PairOf("k"+snd.String(), fst)
+		})))
+	}
+	if w == "holderOpts" {
+		return ShowHolder(HolderOfOpts(xs))
+	}
+	if w == "boxes" {
+		return showBoxes(mkBoxes(xs))
+	}
+	if w == "pickLast" {
+		return showNested(pickLast(xs))
+	}
+	if w == "pickMapped" {
+		return showNested(pickMapped(func(x rt.Nat) rt.Nat {
+			return x.Add(rt.NatOf(10))
+		}, xs))
 	}
 	return "unknown"
 }

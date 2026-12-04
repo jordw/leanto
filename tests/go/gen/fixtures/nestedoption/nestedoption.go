@@ -114,7 +114,7 @@ func NestedOps(o rt.Option[rt.Option[rt.Nat]]) string {
 	wrap := rt.OptionMap(y2, func(n rt.Nat) rt.Option[rt.Nat] {
 		return rt.Some(n)
 	})
-	b := lean.OptionBindAtOptionNat(o, func(i rt.Option[rt.Nat]) rt.Option[rt.Nat] {
+	b := lean.OptionBindAtOptionT(o, func(i rt.Option[rt.Nat]) rt.Option[rt.Nat] {
 		return rt.OptionMap(i, f)
 	})
 	j := lean.OptionJoin(o)

@@ -4,6 +4,7 @@ package fixtures;
 import java.math.BigInteger;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Function;
 import lean.Lean;
 import leanto.rt.Codec;
 import leanto.rt.Codecs;
@@ -15,49 +16,44 @@ import leanto.rt.Unit;
 public final class GenericOption {
   private GenericOption() {}
 
-  /** Lean: `Fixtures.GenericOption.Holder._boxed.OptionNat` */
-  public record Holder_at_OptionNat(Optional<Optional<BigInteger>> v, List<Optional<BigInteger>> all) {
-    /** JSON codec of `Holder_at_OptionNat` (Lean `Fixtures.GenericOption.Holder._boxed.OptionNat`, docs/design.md §3.5). */
-    public static final Codec<GenericOption.Holder_at_OptionNat> CODEC = Codec.of(
+  /** Lean: `Fixtures.GenericOption.Holder._boxed.OptionT` */
+  public record Holder_at_OptionT<T>(Optional<Optional<T>> v, List<Optional<T>> all) {
+    /** JSON codec of `Holder_at_OptionT` (Lean `Fixtures.GenericOption.Holder._boxed.OptionT`, docs/design.md §3.5). */
+    public static <T> Codec<GenericOption.Holder_at_OptionT<T>> codec(Codec<T> cT) {
+      return Codec.of(
         (v, out) -> {
           out.append('{');
           Codecs.key(out, "v");
-          Codecs.option(Codecs.option(Codecs.NAT)).encodeInto(v.v(), out);
+          Codecs.option(Codecs.option(cT)).encodeInto(v.v(), out);
           out.append(',');
           Codecs.key(out, "all");
-          Codecs.list(Codecs.option(Codecs.NAT)).encodeInto(v.all(), out);
+          Codecs.list(Codecs.option(cT)).encodeInto(v.all(), out);
           out.append('}');
         },
         (j, path) -> {
-          var o = Codecs.decodeObject(j, path, "a Holder_at_OptionNat (an object)");
-          return new GenericOption.Holder_at_OptionNat(Codecs.decodeField(o, path, "v", Codecs.option(Codecs.option(Codecs.NAT))), Codecs.decodeField(o, path, "all", Codecs.list(Codecs.option(Codecs.NAT))));
+          var o = Codecs.decodeObject(j, path, "a Holder_at_OptionT (an object)");
+          return new GenericOption.Holder_at_OptionT<T>(Codecs.decodeField(o, path, "v", Codecs.option(Codecs.option(cT))), Codecs.decodeField(o, path, "all", Codecs.list(Codecs.option(cT))));
         });
-
-    /** This value as JSON text (docs/design.md §3.5). */
-    public String toJson() {
-      return CODEC.encode(this);
-    }
-
-    /** A value from JSON text; throws `DecodeError` naming the JSON path of the first malformed value. */
-    public static GenericOption.Holder_at_OptionNat fromJson(String text) {
-      return CODEC.decode(text);
     }
   }
 
-  /** Lean: `Fixtures.GenericOption.holderLast._boxed.OptionNat` (Fixtures/GenericOption.lean:44) */
-  private static Holder_at_OptionNat holderLast_at_OptionNat(Holder_at_OptionNat h) {
-    List<Optional<BigInteger>> x = h.all();
-    return new Holder_at_OptionNat(lastOf_at_OptionNat(x), x);
+  /** Lean: `Fixtures.GenericOption.Boxes` */
+  private record Boxes<B>(Holder_at_OptionT<B> inner, BigInteger count) {}
+
+  /** Lean: `Fixtures.GenericOption.holderLast._boxed.OptionT` (Fixtures/GenericOption.lean:44) */
+  private static <T> Holder_at_OptionT<T> holderLast_at_OptionT(Holder_at_OptionT<T> h) {
+    List<Optional<T>> x = h.all();
+    return new Holder_at_OptionT<>(lastOf_at_OptionT(x), x);
   }
 
-  /** Lean: `Fixtures.GenericOption.lastAcc._boxed.OptionNat` (Fixtures/GenericOption.lean:17) */
-  private static Optional<Optional<BigInteger>> lastAcc_at_OptionNat(Optional<Optional<BigInteger>> acc, List<Optional<BigInteger>> x) {
+  /** Lean: `Fixtures.GenericOption.lastAcc._boxed.OptionT` (Fixtures/GenericOption.lean:17) */
+  private static <T> Optional<Optional<T>> lastAcc_at_OptionT(Optional<Optional<T>> acc, List<Optional<T>> x) {
     int i = 0;
     while (true) {
       if (i >= x.size()) {
         return acc;
       } else {
-        Optional<BigInteger> head = x.get(i);
+        Optional<T> head = x.get(i);
         acc = Optional.of(head);
         i = i + 1;
         continue;
@@ -65,14 +61,32 @@ public final class GenericOption {
     }
   }
 
-  /** Lean: `Fixtures.GenericOption.lastOf._boxed.OptionNat` (Fixtures/GenericOption.lean:11) */
-  private static Optional<Optional<BigInteger>> lastOf_at_OptionNat(List<Optional<BigInteger>> x) {
+  /** Lean: `Fixtures.GenericOption.lastOf._boxed.OptionOptionT` (Fixtures/GenericOption.lean:11) */
+  private static <T> Optional<Optional<Optional<T>>> lastOf_at_OptionOptionT(List<Optional<Optional<T>>> x) {
     int i = 0;
     while (true) {
       if (i >= x.size()) {
         return Optional.empty();
       } else {
-        Optional<BigInteger> head = x.get(i);
+        Optional<Optional<T>> head = x.get(i);
+        if (i + 1 >= x.size()) {
+          return Optional.of(head);
+        } else {
+          i = i + 1;
+          continue;
+        }
+      }
+    }
+  }
+
+  /** Lean: `Fixtures.GenericOption.lastOf._boxed.OptionT` (Fixtures/GenericOption.lean:11) */
+  private static <T> Optional<Optional<T>> lastOf_at_OptionT(List<Optional<T>> x) {
+    int i = 0;
+    while (true) {
+      if (i >= x.size()) {
+        return Optional.empty();
+      } else {
+        Optional<T> head = x.get(i);
         if (i + 1 >= x.size()) {
           return Optional.of(head);
         } else {
@@ -101,21 +115,21 @@ public final class GenericOption {
     }
   }
 
-  /** Lean: `Fixtures.GenericOption.lastTwo._boxed.OptionNat` (Fixtures/GenericOption.lean:27) */
-  private static Pair<Optional<Optional<BigInteger>>, Optional<Optional<BigInteger>>> lastTwo_at_OptionNat(List<Optional<BigInteger>> xs) {
-    return new Pair<>(lastOf_at_OptionNat(xs), lastOf_at_OptionNat(Rt.drop(BigInteger.ONE, xs).reversed()));
+  /** Lean: `Fixtures.GenericOption.lastTwo._boxed.OptionT` (Fixtures/GenericOption.lean:27) */
+  private static <T> Pair<Optional<Optional<T>>, Optional<Optional<T>>> lastTwo_at_OptionT(List<Optional<T>> xs) {
+    return new Pair<>(lastOf_at_OptionT(xs), lastOf_at_OptionT(Rt.drop(BigInteger.ONE, xs).reversed()));
   }
 
-  /** Lean: `Fixtures.GenericOption.lookup._boxed.OptionNat` (Fixtures/GenericOption.lean:22) */
-  private static <A> Optional<Optional<BigInteger>> lookup_at_OptionNat(Lean.BEq<A> inst, A k, List<Pair<A, Optional<BigInteger>>> x) {
+  /** Lean: `Fixtures.GenericOption.lookup._boxed.OptionT` (Fixtures/GenericOption.lean:22) */
+  private static <A, T> Optional<Optional<T>> lookup_at_OptionT(Lean.BEq<A> inst, A k, List<Pair<A, Optional<T>>> x) {
     int i = 0;
     while (true) {
       if (i >= x.size()) {
         return Optional.empty();
       } else {
-        Pair<A, Optional<BigInteger>> head = x.get(i);
+        Pair<A, Optional<T>> head = x.get(i);
         A fst = head.fst();
-        Optional<BigInteger> snd = head.snd();
+        Optional<T> snd = head.snd();
         if (inst.beq().apply(fst, k)) {
           return Optional.of(snd);
         } else {
@@ -124,6 +138,16 @@ public final class GenericOption {
         }
       }
     }
+  }
+
+  /** Lean: `Fixtures.GenericOption.pick._boxed.OptionT` (Fixtures/GenericOption.lean:96) */
+  private static <T> Optional<Optional<T>> pick_at_OptionT(Function<List<Optional<T>>, Optional<Optional<T>>> sel, List<Optional<T>> xs) {
+    return sel.apply(xs);
+  }
+
+  /** Lean: `Fixtures.GenericOption.someLast._boxed.OptionT` (Fixtures/GenericOption.lean:75) */
+  private static <T> Optional<Optional<Optional<T>>> someLast_at_OptionT(List<Optional<T>> xs) {
+    return lastOf_at_OptionOptionT(Rt.map(xs, (Optional<T> val) -> Optional.of(val)));
   }
 
   /** Lean: `Fixtures.GenericOption.showOpt` (Fixtures/GenericOption.lean:31) */
@@ -147,16 +171,92 @@ public final class GenericOption {
   }
 
   /** Lean: `Fixtures.GenericOption.mkHolder` (Fixtures/GenericOption.lean:47) */
-  public static Holder_at_OptionNat mkHolder(List<Optional<BigInteger>> xs) {
-    return holderLast_at_OptionNat(new Holder_at_OptionNat(Optional.empty(), xs));
+  public static Holder_at_OptionT<BigInteger> mkHolder(List<Optional<BigInteger>> xs) {
+    return holderLast_at_OptionT(new Holder_at_OptionT<>(Optional.empty(), xs));
   }
 
   /** Lean: `Fixtures.GenericOption.showHolder` (Fixtures/GenericOption.lean:50) */
-  public static String showHolder(Holder_at_OptionNat h) {
+  public static String showHolder(Holder_at_OptionT<BigInteger> h) {
     return "v=" + showNested(h.v()) + " all=" + Lean.List_toString(Lean.instToStringString(), Rt.map(h.all(), (Optional<BigInteger> a) -> showOpt(a)));
   }
 
-  /** Lean: `Fixtures.GenericOption.parseOpt` (Fixtures/GenericOption.lean:53) */
+  /** Lean: `Fixtures.GenericOption.lastOfOpts` (Fixtures/GenericOption.lean:60) */
+  private static <B> Optional<Optional<B>> lastOfOpts(List<Optional<B>> xs) {
+    return lastOf_at_OptionT(xs);
+  }
+
+  /** Lean: `Fixtures.GenericOption.lastOfOpts2` (Fixtures/GenericOption.lean:63) */
+  private static <C> Optional<Optional<C>> lastOfOpts2(List<Optional<C>> xs) {
+    Optional<Optional<C>> x = lastOfOpts(xs);
+    if (x.isEmpty()) {
+      return x;
+    } else {
+      Optional<C> val = x.get();
+      if (val.isEmpty()) {
+        return lastAcc_at_OptionT(Optional.empty(), Rt.drop(BigInteger.ONE, xs));
+      } else {
+        return x;
+      }
+    }
+  }
+
+  /** Lean: `Fixtures.GenericOption.lastTwoOpts` (Fixtures/GenericOption.lean:71) */
+  private static <B> Pair<Optional<Optional<B>>, Optional<Optional<B>>> lastTwoOpts(List<Optional<B>> xs) {
+    return lastTwo_at_OptionT(xs);
+  }
+
+  /** Lean: `Fixtures.GenericOption.someLast` (Fixtures/GenericOption.lean:75) */
+  private static <B> Optional<Optional<B>> someLast(List<B> xs) {
+    return lastOf_at_OptionT(Rt.map(xs, (B val) -> Optional.of(val)));
+  }
+
+  /** Lean: `Fixtures.GenericOption.lookupOpt` (Fixtures/GenericOption.lean:79) */
+  private static <K, D> Optional<Optional<D>> lookupOpt(Lean.BEq<K> inst, K k2, List<Pair<K, Optional<D>>> ps) {
+    return lookup_at_OptionT(inst, k2, ps);
+  }
+
+  /** Lean: `Fixtures.GenericOption.holderOpts` (Fixtures/GenericOption.lean:82) */
+  private static <B> Holder_at_OptionT<B> holderOpts(List<Optional<B>> xs) {
+    return holderLast_at_OptionT(new Holder_at_OptionT<>(Optional.empty(), xs));
+  }
+
+  /** Lean: `Fixtures.GenericOption.holderOfOpts` (Fixtures/GenericOption.lean:86) */
+  public static <B> Holder_at_OptionT<B> holderOfOpts(List<Optional<B>> xs) {
+    return holderOpts(xs);
+  }
+
+  /** Lean: `Fixtures.GenericOption.mkBoxes` (Fixtures/GenericOption.lean:94) */
+  private static <B> Boxes<B> mkBoxes(List<Optional<B>> xs) {
+    return new Boxes<>(holderOpts(xs), BigInteger.valueOf(xs.size()));
+  }
+
+  /** Lean: `Fixtures.GenericOption.pickLast` (Fixtures/GenericOption.lean:99) */
+  private static <B> Optional<Optional<B>> pickLast(List<Optional<B>> xs) {
+    return pick_at_OptionT((List<Optional<B>> a) -> lastOf_at_OptionT(a), xs);
+  }
+
+  /** Lean: `Fixtures.GenericOption.pickMapped` (Fixtures/GenericOption.lean:102) */
+  private static <B, C> Optional<Optional<C>> pickMapped(Function<B, C> f, List<Optional<B>> xs) {
+    return pick_at_OptionT((List<Optional<C>> ys) -> lastAcc_at_OptionT(Optional.empty(), ys), Rt.map(xs, (Optional<B> x3) -> x3.map(f)));
+  }
+
+  /** Lean: `Fixtures.GenericOption.showNested3` (Fixtures/GenericOption.lean:106) */
+  private static String showNested3(Optional<Optional<Optional<BigInteger>>> x) {
+    if (x.isEmpty()) {
+      return "none";
+    } else {
+      Optional<Optional<BigInteger>> val = x.get();
+      return "some " + showNested(val);
+    }
+  }
+
+  /** Lean: `Fixtures.GenericOption.showBoxes` (Fixtures/GenericOption.lean:110) */
+  private static String showBoxes(Boxes<BigInteger> b) {
+    Holder_at_OptionT<BigInteger> x8 = b.inner();
+    return "count=" + b.count().toString() + " v=" + showNested(x8.v()) + " all=" + Lean.List_toString(Lean.instToStringString(), Rt.map(x8.all(), (Optional<BigInteger> a) -> showOpt(a)));
+  }
+
+  /** Lean: `Fixtures.GenericOption.parseOpt` (Fixtures/GenericOption.lean:113) */
   private static Optional<BigInteger> parseOpt(String s) {
     if (s.equals("-")) {
       return Optional.empty();
@@ -165,7 +265,7 @@ public final class GenericOption {
     }
   }
 
-  /** Lean: `Fixtures.GenericOption.parseOpts` (Fixtures/GenericOption.lean:55) */
+  /** Lean: `Fixtures.GenericOption.parseOpts` (Fixtures/GenericOption.lean:115) */
   public static List<Optional<BigInteger>> parseOpts(String arg) {
     if (arg.equals("")) {
       return List.of();
@@ -174,33 +274,68 @@ public final class GenericOption {
     }
   }
 
-  /** Lean: `Fixtures.GenericOption.runGeneric` (Fixtures/GenericOption.lean:59) */
+  /** Lean: `Fixtures.GenericOption.runGeneric` (Fixtures/GenericOption.lean:119) */
   public static String runGeneric(String w, String arg) {
+    Lean.BEq<String> x18 = new Lean.BEq<>((String a, String b) -> a.equals(b));
     List<Optional<BigInteger>> xs = parseOpts(arg);
     if (w.equals("last")) {
-      return showNested(lastOf_at_OptionNat(xs));
+      return showNested(lastOf_at_OptionT(xs));
     } else if (w.equals("acc")) {
-      return showNested(lastAcc_at_OptionNat(Optional.empty(), xs));
+      return showNested(lastAcc_at_OptionT(Optional.empty(), xs));
     } else if (w.equals("lookup")) {
-      return showNested(lookup_at_OptionNat(new Lean.BEq<>((String a, String b) -> a.equals(b)), "k1", Rt.map(Rt.zipIdx(xs, BigInteger.ZERO), (Pair<Optional<BigInteger>, BigInteger> x3) -> {
-        Optional<BigInteger> fst = x3.fst();
-        BigInteger snd = x3.snd();
-        return new Pair<>("k" + snd.toString(), fst);
+      return showNested(lookup_at_OptionT(x18, "k1", Rt.map(Rt.zipIdx(xs, BigInteger.ZERO), (Pair<Optional<BigInteger>, BigInteger> x13) -> {
+        Optional<BigInteger> fst2 = x13.fst();
+        BigInteger snd2 = x13.snd();
+        return new Pair<>("k" + snd2.toString(), fst2);
       })));
     } else if (w.equals("two")) {
-      Pair<Optional<Optional<BigInteger>>, Optional<Optional<BigInteger>>> x33 = lastTwo_at_OptionNat(xs);
-      Optional<Optional<BigInteger>> fst2 = x33.fst();
-      Optional<Optional<BigInteger>> snd2 = x33.snd();
-      return showNested(fst2) + " " + showNested(snd2);
+      Pair<Optional<Optional<BigInteger>>, Optional<Optional<BigInteger>>> x43 = lastTwo_at_OptionT(xs);
+      Optional<Optional<BigInteger>> fst3 = x43.fst();
+      Optional<Optional<BigInteger>> snd3 = x43.snd();
+      return showNested(fst3) + " " + showNested(snd3);
     } else if (w.equals("unit")) {
-      Optional<Unit> x43 = lastOf_at_Unit(Rt.map(xs, (Optional<BigInteger> x) -> Unit.UNIT));
-      if (x43.isEmpty()) {
+      Optional<Unit> x53 = lastOf_at_Unit(Rt.map(xs, (Optional<BigInteger> x11) -> Unit.UNIT));
+      if (x53.isEmpty()) {
         return "none";
       } else {
         return "some ()";
       }
     } else if (w.equals("holder")) {
       return showHolder(mkHolder(xs));
+    } else if (w.equals("opts")) {
+      return showNested(lastOfOpts(xs));
+    } else if (w.equals("opts2")) {
+      return showNested(lastOfOpts2(xs));
+    } else if (w.equals("twoOpts")) {
+      Pair<Optional<Optional<BigInteger>>, Optional<Optional<BigInteger>>> x74 = lastTwoOpts(xs);
+      Optional<Optional<BigInteger>> fst4 = x74.fst();
+      Optional<Optional<BigInteger>> snd4 = x74.snd();
+      return showNested(fst4) + " " + showNested(snd4);
+    } else if (w.equals("someLast")) {
+      return showNested(someLast(Rt.map(xs, (Optional<BigInteger> x9) -> {
+        if (x9.isEmpty()) {
+          return BigInteger.ZERO;
+        } else {
+          BigInteger val = x9.get();
+          return val;
+        }
+      })));
+    } else if (w.equals("someLast3")) {
+      return showNested3(someLast_at_OptionT(xs));
+    } else if (w.equals("lookupOpt")) {
+      return showNested(lookupOpt(x18, "k1", Rt.map(Rt.zipIdx(xs, BigInteger.ZERO), (Pair<Optional<BigInteger>, BigInteger> x4) -> {
+        Optional<BigInteger> fst = x4.fst();
+        BigInteger snd = x4.snd();
+        return new Pair<>("k" + snd.toString(), fst);
+      })));
+    } else if (w.equals("holderOpts")) {
+      return showHolder(holderOfOpts(xs));
+    } else if (w.equals("boxes")) {
+      return showBoxes(mkBoxes(xs));
+    } else if (w.equals("pickLast")) {
+      return showNested(pickLast(xs));
+    } else if (w.equals("pickMapped")) {
+      return showNested(pickMapped((BigInteger x) -> x.add(BigInteger.TEN), xs));
     } else {
       return "unknown";
     }

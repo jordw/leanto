@@ -84,7 +84,7 @@ module Fixtures
         y2 = val3
       end
       wrap = Leanto::Rt.option_map_boxed_out(->(n) { n }, y2)
-      b = Lean.option_bind_at_option_nat(o, ->(i) { Leanto::Rt.option_map(f, i) })
+      b = Lean.option_bind_at_option_t(o, ->(i) { Leanto::Rt.option_map(f, i) })
       j = Lean.option_join(o)
       if !o.nil?
         y3 = "true"

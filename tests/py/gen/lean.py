@@ -36,8 +36,8 @@ class Std_Legacy_Range:
     step: int
 
 
-def option_bind_at_option_nat[B](x: rt.Some[int | None] | None, x2: Callable[[int | None], B | None]) -> B | None:
-    """Lean: `Option.bind._boxed.OptionNat` (Init/Data/Option/Basic.lean:100)."""
+def option_bind_at_option_t[B, T](x: rt.Some[T | None] | None, x2: Callable[[T | None], B | None]) -> B | None:
+    """Lean: `Option.bind._boxed.OptionT` (Init/Data/Option/Basic.lean:100)."""
     if x is None:
         return None
     else:
@@ -137,11 +137,7 @@ def option_bind[A, B](x: A | None, x2: Callable[[A], B | None]) -> B | None:
 
 def option_join[A](x: rt.Some[A | None] | None) -> A | None:
     """Lean: `Option.join` (Init/Data/Option/Basic.lean:433)."""
-    if x is None:
-        return None
-    else:
-        val = x.value
-        return val
+    return option_bind_at_option_t(x, lambda a2: a2)
 
 
 def int_inst_inhabited() -> Inhabited[int]:

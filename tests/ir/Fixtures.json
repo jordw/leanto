@@ -61,7 +61,7 @@
    "Std.Legacy.Range": ["Examples.Raft"],
    "Option.join": ["Fixtures.NestedOption"],
    "Option.get!": ["Fixtures.Semantics"],
-   "Option.bind._boxed.OptionNat": ["Fixtures.NestedOption"],
+   "Option.bind._boxed.OptionT": ["Fixtures.NestedOption"],
    "Option.bind": ["Fixtures.Lib"],
    "List.toString":
    ["Fixtures.GenericOption",
@@ -87,9 +87,9 @@
    "Leanto.Impl.stringToNat?":
    ["Fixtures.NestedOption",
     "Fixtures.Strs",
-    "Fixtures.GenericOption",
     "Fixtures.ArrayLoops",
-    "Fixtures.Cases"],
+    "Fixtures.Cases",
+    "Fixtures.GenericOption"],
    "Leanto.Impl.stringToInt?": ["Fixtures.Cases"],
    "Leanto.Impl.stringTakeWhileS": ["Fixtures.Strs"],
    "Leanto.Impl.stringTakeEndWhileS": ["Fixtures.Strs"],
@@ -129,7 +129,7 @@
   ["Inhabited",
    "ToString",
    "Std.Legacy.Range",
-   "Option.bind._boxed.OptionNat",
+   "Option.bind._boxed.OptionT",
    "instInhabitedBool",
    "instBEqOfDecidableEq",
    "instInhabitedNat",
@@ -196,20 +196,23 @@
    "Leanto.Impl.stringDropSuffixS",
    "Leanto.Impl.stringTrimAsciiEnd"],
   "fns":
-  [{"typeParams": ["b"],
+  [{"typeParams": ["b", "t"],
     "source": {"line": 100, "file": "Init/Data/Option/Basic.lean", "col": 1},
     "ret": {"of": {"name": "b", "k": "var"}, "k": "option"},
     "params":
-    [{"ty": {"of": {"of": "nat", "k": "option"}, "k": "option"}, "name": "x"},
+    [{"ty":
+      {"of": {"of": {"name": "t", "k": "var"}, "k": "option"}, "k": "option"},
+      "name": "x"},
      {"ty":
       {"ret": {"of": {"name": "b", "k": "var"}, "k": "option"},
        "k": "fn",
-       "args": [{"of": "nat", "k": "option"}]},
+       "args": [{"of": {"name": "t", "k": "var"}, "k": "option"}]},
       "name": "x2"}],
-    "name": "Option.bind._boxed.OptionNat",
+    "name": "Option.bind._boxed.OptionT",
     "exported": false,
     "body":
-    [{"ty": {"of": {"of": "nat", "k": "option"}, "k": "option"},
+    [{"ty":
+      {"of": {"of": {"name": "t", "k": "var"}, "k": "option"}, "k": "option"},
       "scrut": {"name": "x", "k": "var"},
       "k": "match",
       "default": null,
@@ -563,20 +566,18 @@
     "name": "Option.join",
     "exported": false,
     "body":
-    [{"ty":
-      {"of": {"of": {"name": "a", "k": "var"}, "k": "option"}, "k": "option"},
-      "scrut": {"name": "x", "k": "var"},
-      "k": "match",
-      "default": null,
-      "arms":
-      [{"ctor": "none",
-        "body":
-        [{"value": {"op": "option_none", "k": "prim", "args": []},
-          "k": "return"}],
-        "binds": {}},
-       {"ctor": "some",
-        "body": [{"value": {"name": "val", "k": "var"}, "k": "return"}],
-        "binds": {"val": "val"}}]}]},
+    [{"value":
+      {"k": "call",
+       "fn": "Option.bind._boxed.OptionT",
+       "args":
+       [{"name": "x", "k": "var"},
+        {"ret": {"of": {"name": "a", "k": "var"}, "k": "option"},
+         "params":
+         [{"ty": {"of": {"name": "a", "k": "var"}, "k": "option"},
+           "name": "a2"}],
+         "k": "lambda",
+         "body": [{"value": {"name": "a2", "k": "var"}, "k": "return"}]}]},
+      "k": "return"}]},
    {"typeParams": [],
     "source": {"line": 76, "file": "Init/Data/Int/Basic.lean", "col": 1},
     "ret": {"name": "Inhabited", "k": "named", "args": ["int"]},
@@ -28981,63 +28982,97 @@
       "k": "return"}]}],
   "classes": []},
  {"types":
-  [{"params": [],
-    "name": "Fixtures.GenericOption.Holder._boxed.OptionNat",
+  [{"params": ["t"],
+    "name": "Fixtures.GenericOption.Holder._boxed.OptionT",
     "k": "struct",
     "fields":
-    [{"ty": {"of": {"of": "nat", "k": "option"}, "k": "option"}, "name": "v"},
-     {"ty": {"of": {"of": "nat", "k": "option"}, "k": "list"},
-      "name": "all"}]}],
+    [{"ty":
+      {"of": {"of": {"name": "t", "k": "var"}, "k": "option"}, "k": "option"},
+      "name": "v"},
+     {"ty":
+      {"of": {"of": {"name": "t", "k": "var"}, "k": "option"}, "k": "list"},
+      "name": "all"}]},
+   {"params": ["b"],
+    "name": "Fixtures.GenericOption.Boxes",
+    "k": "struct",
+    "fields":
+    [{"ty":
+      {"name": "Fixtures.GenericOption.Holder._boxed.OptionT",
+       "k": "named",
+       "args": [{"name": "b", "k": "var"}]},
+      "name": "inner"},
+     {"ty": "nat", "name": "count"}]}],
   "shared": {},
   "module": "Fixtures.GenericOption",
   "hidden":
-  ["Fixtures.GenericOption.holderLast._boxed.OptionNat",
-   "Fixtures.GenericOption.lastAcc._boxed.OptionNat",
-   "Fixtures.GenericOption.lastOf._boxed.OptionNat",
+  ["Fixtures.GenericOption.Boxes",
+   "Fixtures.GenericOption.holderLast._boxed.OptionT",
+   "Fixtures.GenericOption.lastAcc._boxed.OptionT",
+   "Fixtures.GenericOption.lastOf._boxed.OptionOptionT",
+   "Fixtures.GenericOption.lastOf._boxed.OptionT",
    "Fixtures.GenericOption.lastOf._boxed.Unit",
-   "Fixtures.GenericOption.lastTwo._boxed.OptionNat",
-   "Fixtures.GenericOption.lookup._boxed.OptionNat",
+   "Fixtures.GenericOption.lastTwo._boxed.OptionT",
+   "Fixtures.GenericOption.lookup._boxed.OptionT",
+   "Fixtures.GenericOption.pick._boxed.OptionT",
+   "Fixtures.GenericOption.someLast._boxed.OptionT",
    "Fixtures.GenericOption.showOpt",
    "Fixtures.GenericOption.showNested",
+   "Fixtures.GenericOption.lastOfOpts",
+   "Fixtures.GenericOption.lastOfOpts2",
+   "Fixtures.GenericOption.lastTwoOpts",
+   "Fixtures.GenericOption.someLast",
+   "Fixtures.GenericOption.lookupOpt",
+   "Fixtures.GenericOption.holderOpts",
+   "Fixtures.GenericOption.mkBoxes",
+   "Fixtures.GenericOption.pickLast",
+   "Fixtures.GenericOption.pickMapped",
+   "Fixtures.GenericOption.showNested3",
+   "Fixtures.GenericOption.showBoxes",
    "Fixtures.GenericOption.parseOpt"],
   "fns":
-  [{"typeParams": [],
+  [{"typeParams": ["t"],
     "source": {"line": 44, "file": "Fixtures/GenericOption.lean", "col": 1},
     "ret":
-    {"name": "Fixtures.GenericOption.Holder._boxed.OptionNat",
+    {"name": "Fixtures.GenericOption.Holder._boxed.OptionT",
      "k": "named",
-     "args": []},
+     "args": [{"name": "t", "k": "var"}]},
     "params":
     [{"ty":
-      {"name": "Fixtures.GenericOption.Holder._boxed.OptionNat",
+      {"name": "Fixtures.GenericOption.Holder._boxed.OptionT",
        "k": "named",
-       "args": []},
+       "args": [{"name": "t", "k": "var"}]},
       "name": "h"}],
-    "name": "Fixtures.GenericOption.holderLast._boxed.OptionNat",
+    "name": "Fixtures.GenericOption.holderLast._boxed.OptionT",
     "exported": false,
     "body":
     [{"value": {"of": {"name": "h", "k": "var"}, "k": "field", "field": "all"},
-      "ty": {"of": {"of": "nat", "k": "option"}, "k": "list"},
+      "ty":
+      {"of": {"of": {"name": "t", "k": "var"}, "k": "option"}, "k": "list"},
       "name": "x",
       "k": "let"},
      {"value":
-      {"ty": "Fixtures.GenericOption.Holder._boxed.OptionNat",
+      {"ty": "Fixtures.GenericOption.Holder._boxed.OptionT",
        "k": "construct",
        "ctor": "mk",
        "args":
        {"v":
         {"k": "call",
-         "fn": "Fixtures.GenericOption.lastOf._boxed.OptionNat",
+         "fn": "Fixtures.GenericOption.lastOf._boxed.OptionT",
          "args": [{"name": "x", "k": "var"}]},
         "all": {"name": "x", "k": "var"}}},
       "k": "return"}]},
-   {"typeParams": [],
+   {"typeParams": ["t"],
     "source": {"line": 17, "file": "Fixtures/GenericOption.lean", "col": 1},
-    "ret": {"of": {"of": "nat", "k": "option"}, "k": "option"},
+    "ret":
+    {"of": {"of": {"name": "t", "k": "var"}, "k": "option"}, "k": "option"},
     "params":
-    [{"ty": {"of": {"of": "nat", "k": "option"}, "k": "option"}, "name": "acc"},
-     {"ty": {"of": {"of": "nat", "k": "option"}, "k": "list"}, "name": "x"}],
-    "name": "Fixtures.GenericOption.lastAcc._boxed.OptionNat",
+    [{"ty":
+      {"of": {"of": {"name": "t", "k": "var"}, "k": "option"}, "k": "option"},
+      "name": "acc"},
+     {"ty":
+      {"of": {"of": {"name": "t", "k": "var"}, "k": "option"}, "k": "list"},
+      "name": "x"}],
+    "name": "Fixtures.GenericOption.lastAcc._boxed.OptionT",
     "exported": false,
     "body":
     [{"value": {"op": "index_zero", "k": "prim", "args": []},
@@ -29053,7 +29088,7 @@
           {"op": "list_at",
            "k": "prim",
            "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]},
-          "ty": {"of": "nat", "k": "option"},
+          "ty": {"of": {"name": "t", "k": "var"}, "k": "option"},
           "name": "head",
           "k": "let"},
          {"targets":
@@ -29073,12 +29108,19 @@
         {"op": "list_done",
          "k": "prim",
          "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]}}]}]},
-   {"typeParams": [],
+   {"typeParams": ["t"],
     "source": {"line": 11, "file": "Fixtures/GenericOption.lean", "col": 1},
-    "ret": {"of": {"of": "nat", "k": "option"}, "k": "option"},
+    "ret":
+    {"of":
+     {"of": {"of": {"name": "t", "k": "var"}, "k": "option"}, "k": "option"},
+     "k": "option"},
     "params":
-    [{"ty": {"of": {"of": "nat", "k": "option"}, "k": "list"}, "name": "x"}],
-    "name": "Fixtures.GenericOption.lastOf._boxed.OptionNat",
+    [{"ty":
+      {"of":
+       {"of": {"of": {"name": "t", "k": "var"}, "k": "option"}, "k": "option"},
+       "k": "list"},
+      "name": "x"}],
+    "name": "Fixtures.GenericOption.lastOf._boxed.OptionOptionT",
     "exported": false,
     "body":
     [{"value": {"op": "index_zero", "k": "prim", "args": []},
@@ -29096,7 +29138,69 @@
           {"op": "list_at",
            "k": "prim",
            "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]},
-          "ty": {"of": "nat", "k": "option"},
+          "ty":
+          {"of": {"of": {"name": "t", "k": "var"}, "k": "option"},
+           "k": "option"},
+          "name": "head",
+          "k": "let"},
+         {"then":
+          [{"value":
+            {"op": "option_some_boxed",
+             "k": "prim",
+             "args": [{"name": "head", "k": "var"}]},
+            "k": "return"}],
+          "k": "if",
+          "else":
+          [{"targets":
+            {"i":
+             {"op": "index_add",
+              "k": "prim",
+              "args":
+              [{"name": "i", "k": "var"},
+               {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}},
+            "k": "assign"},
+           {"k": "continue"}],
+          "cond":
+          {"op": "list_done",
+           "k": "prim",
+           "args":
+           [{"name": "x", "k": "var"},
+            {"op": "index_add",
+             "k": "prim",
+             "args":
+             [{"name": "i", "k": "var"},
+              {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}]}}],
+        "cond":
+        {"op": "list_done",
+         "k": "prim",
+         "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]}}]}]},
+   {"typeParams": ["t"],
+    "source": {"line": 11, "file": "Fixtures/GenericOption.lean", "col": 1},
+    "ret":
+    {"of": {"of": {"name": "t", "k": "var"}, "k": "option"}, "k": "option"},
+    "params":
+    [{"ty":
+      {"of": {"of": {"name": "t", "k": "var"}, "k": "option"}, "k": "list"},
+      "name": "x"}],
+    "name": "Fixtures.GenericOption.lastOf._boxed.OptionT",
+    "exported": false,
+    "body":
+    [{"value": {"op": "index_zero", "k": "prim", "args": []},
+      "ty": "index",
+      "name": "i",
+      "k": "var"},
+     {"k": "loop",
+      "body":
+      [{"then":
+        [{"value": {"op": "option_none", "k": "prim", "args": []},
+          "k": "return"}],
+        "k": "if",
+        "else":
+        [{"value":
+          {"op": "list_at",
+           "k": "prim",
+           "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]},
+          "ty": {"of": {"name": "t", "k": "var"}, "k": "option"},
           "name": "head",
           "k": "let"},
          {"then":
@@ -29186,15 +29290,19 @@
         {"op": "list_done",
          "k": "prim",
          "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]}}]}]},
-   {"typeParams": [],
+   {"typeParams": ["t"],
     "source": {"line": 27, "file": "Fixtures/GenericOption.lean", "col": 1},
     "ret":
-    {"snd": {"of": {"of": "nat", "k": "option"}, "k": "option"},
+    {"snd":
+     {"of": {"of": {"name": "t", "k": "var"}, "k": "option"}, "k": "option"},
      "k": "prod",
-     "fst": {"of": {"of": "nat", "k": "option"}, "k": "option"}},
+     "fst":
+     {"of": {"of": {"name": "t", "k": "var"}, "k": "option"}, "k": "option"}},
     "params":
-    [{"ty": {"of": {"of": "nat", "k": "option"}, "k": "list"}, "name": "xs"}],
-    "name": "Fixtures.GenericOption.lastTwo._boxed.OptionNat",
+    [{"ty":
+      {"of": {"of": {"name": "t", "k": "var"}, "k": "option"}, "k": "list"},
+      "name": "xs"}],
+    "name": "Fixtures.GenericOption.lastTwo._boxed.OptionT",
     "exported": false,
     "body":
     [{"value":
@@ -29202,10 +29310,10 @@
        "k": "prim",
        "args":
        [{"k": "call",
-         "fn": "Fixtures.GenericOption.lastOf._boxed.OptionNat",
+         "fn": "Fixtures.GenericOption.lastOf._boxed.OptionT",
          "args": [{"name": "xs", "k": "var"}]},
         {"k": "call",
-         "fn": "Fixtures.GenericOption.lastOf._boxed.OptionNat",
+         "fn": "Fixtures.GenericOption.lastOf._boxed.OptionT",
          "args":
          [{"op": "list_reverse",
            "k": "prim",
@@ -29216,21 +29324,22 @@
              [{"lit": {"value": "1", "k": "nat"}, "k": "lit"},
               {"name": "xs", "k": "var"}]}]}]}]},
       "k": "return"}]},
-   {"typeParams": ["a"],
+   {"typeParams": ["a", "t"],
     "source": {"line": 22, "file": "Fixtures/GenericOption.lean", "col": 1},
-    "ret": {"of": {"of": "nat", "k": "option"}, "k": "option"},
+    "ret":
+    {"of": {"of": {"name": "t", "k": "var"}, "k": "option"}, "k": "option"},
     "params":
     [{"ty": {"name": "BEq", "k": "named", "args": [{"name": "a", "k": "var"}]},
       "name": "inst"},
      {"ty": {"name": "a", "k": "var"}, "name": "k"},
      {"ty":
       {"of":
-       {"snd": {"of": "nat", "k": "option"},
+       {"snd": {"of": {"name": "t", "k": "var"}, "k": "option"},
         "k": "prod",
         "fst": {"name": "a", "k": "var"}},
        "k": "list"},
       "name": "x"}],
-    "name": "Fixtures.GenericOption.lookup._boxed.OptionNat",
+    "name": "Fixtures.GenericOption.lookup._boxed.OptionT",
     "exported": false,
     "body":
     [{"value": {"op": "index_zero", "k": "prim", "args": []},
@@ -29249,7 +29358,7 @@
            "k": "prim",
            "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]},
           "ty":
-          {"snd": {"of": "nat", "k": "option"},
+          {"snd": {"of": {"name": "t", "k": "var"}, "k": "option"},
            "k": "prod",
            "fst": {"name": "a", "k": "var"}},
           "name": "head",
@@ -29265,7 +29374,7 @@
           {"op": "prod_snd",
            "k": "prim",
            "args": [{"name": "head", "k": "var"}]},
-          "ty": {"of": "nat", "k": "option"},
+          "ty": {"of": {"name": "t", "k": "var"}, "k": "option"},
           "name": "snd",
           "k": "let"},
          {"then":
@@ -29294,6 +29403,64 @@
         {"op": "list_done",
          "k": "prim",
          "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]}}]}]},
+   {"typeParams": ["t"],
+    "source": {"line": 96, "file": "Fixtures/GenericOption.lean", "col": 1},
+    "ret":
+    {"of": {"of": {"name": "t", "k": "var"}, "k": "option"}, "k": "option"},
+    "params":
+    [{"ty":
+      {"ret":
+       {"of": {"of": {"name": "t", "k": "var"}, "k": "option"}, "k": "option"},
+       "k": "fn",
+       "args":
+       [{"of": {"of": {"name": "t", "k": "var"}, "k": "option"}, "k": "list"}]},
+      "name": "sel"},
+     {"ty":
+      {"of": {"of": {"name": "t", "k": "var"}, "k": "option"}, "k": "list"},
+      "name": "xs"}],
+    "name": "Fixtures.GenericOption.pick._boxed.OptionT",
+    "exported": false,
+    "body":
+    [{"value":
+      {"k": "apply",
+       "fn": {"name": "sel", "k": "var"},
+       "args": [{"name": "xs", "k": "var"}]},
+      "k": "return"}]},
+   {"typeParams": ["t"],
+    "source": {"line": 75, "file": "Fixtures/GenericOption.lean", "col": 1},
+    "ret":
+    {"of":
+     {"of": {"of": {"name": "t", "k": "var"}, "k": "option"}, "k": "option"},
+     "k": "option"},
+    "params":
+    [{"ty":
+      {"of": {"of": {"name": "t", "k": "var"}, "k": "option"}, "k": "list"},
+      "name": "xs"}],
+    "name": "Fixtures.GenericOption.someLast._boxed.OptionT",
+    "exported": false,
+    "body":
+    [{"value":
+      {"k": "call",
+       "fn": "Fixtures.GenericOption.lastOf._boxed.OptionOptionT",
+       "args":
+       [{"op": "list_map",
+         "k": "prim",
+         "args":
+         [{"ret":
+           {"of": {"of": {"name": "t", "k": "var"}, "k": "option"},
+            "k": "option"},
+           "params":
+           [{"ty": {"of": {"name": "t", "k": "var"}, "k": "option"},
+             "name": "val"}],
+           "k": "lambda",
+           "body":
+           [{"value":
+             {"op": "option_some_boxed",
+              "k": "prim",
+              "args": [{"name": "val", "k": "var"}]},
+             "k": "return"}]},
+          {"name": "xs", "k": "var"}]}]},
+      "k": "return"}]},
    {"typeParams": [],
     "source": {"line": 31, "file": "Fixtures/GenericOption.lean", "col": 1},
     "ret": "string",
@@ -29352,9 +29519,9 @@
    {"typeParams": [],
     "source": {"line": 47, "file": "Fixtures/GenericOption.lean", "col": 1},
     "ret":
-    {"name": "Fixtures.GenericOption.Holder._boxed.OptionNat",
+    {"name": "Fixtures.GenericOption.Holder._boxed.OptionT",
      "k": "named",
-     "args": []},
+     "args": ["nat"]},
     "params":
     [{"ty": {"of": {"of": "nat", "k": "option"}, "k": "list"}, "name": "xs"}],
     "name": "Fixtures.GenericOption.mkHolder",
@@ -29362,9 +29529,9 @@
     "body":
     [{"value":
       {"k": "call",
-       "fn": "Fixtures.GenericOption.holderLast._boxed.OptionNat",
+       "fn": "Fixtures.GenericOption.holderLast._boxed.OptionT",
        "args":
-       [{"ty": "Fixtures.GenericOption.Holder._boxed.OptionNat",
+       [{"ty": "Fixtures.GenericOption.Holder._boxed.OptionT",
          "k": "construct",
          "ctor": "mk",
          "args":
@@ -29376,9 +29543,9 @@
     "ret": "string",
     "params":
     [{"ty":
-      {"name": "Fixtures.GenericOption.Holder._boxed.OptionNat",
+      {"name": "Fixtures.GenericOption.Holder._boxed.OptionT",
        "k": "named",
-       "args": []},
+       "args": ["nat"]},
       "name": "h"}],
     "name": "Fixtures.GenericOption.showHolder",
     "exported": true,
@@ -29419,8 +29586,408 @@
              "k": "field",
              "field": "all"}]}]}]},
       "k": "return"}]},
+   {"typeParams": ["b"],
+    "source": {"line": 60, "file": "Fixtures/GenericOption.lean", "col": 1},
+    "ret":
+    {"of": {"of": {"name": "b", "k": "var"}, "k": "option"}, "k": "option"},
+    "params":
+    [{"ty":
+      {"of": {"of": {"name": "b", "k": "var"}, "k": "option"}, "k": "list"},
+      "name": "xs"}],
+    "name": "Fixtures.GenericOption.lastOfOpts",
+    "exported": false,
+    "body":
+    [{"value":
+      {"k": "call",
+       "fn": "Fixtures.GenericOption.lastOf._boxed.OptionT",
+       "args": [{"name": "xs", "k": "var"}]},
+      "k": "return"}]},
+   {"typeParams": ["c"],
+    "source": {"line": 63, "file": "Fixtures/GenericOption.lean", "col": 1},
+    "ret":
+    {"of": {"of": {"name": "c", "k": "var"}, "k": "option"}, "k": "option"},
+    "params":
+    [{"ty":
+      {"of": {"of": {"name": "c", "k": "var"}, "k": "option"}, "k": "list"},
+      "name": "xs"}],
+    "name": "Fixtures.GenericOption.lastOfOpts2",
+    "exported": false,
+    "body":
+    [{"value":
+      {"k": "call",
+       "fn": "Fixtures.GenericOption.lastOfOpts",
+       "args": [{"name": "xs", "k": "var"}]},
+      "ty":
+      {"of": {"of": {"name": "c", "k": "var"}, "k": "option"}, "k": "option"},
+      "name": "x",
+      "k": "let"},
+     {"ty":
+      {"of": {"of": {"name": "c", "k": "var"}, "k": "option"}, "k": "option"},
+      "scrut": {"name": "x", "k": "var"},
+      "k": "match",
+      "default": null,
+      "arms":
+      [{"ctor": "none",
+        "body": [{"value": {"name": "x", "k": "var"}, "k": "return"}],
+        "binds": {}},
+       {"ctor": "some",
+        "body":
+        [{"ty": {"of": {"name": "c", "k": "var"}, "k": "option"},
+          "scrut": {"name": "val", "k": "var"},
+          "k": "match",
+          "default": null,
+          "arms":
+          [{"ctor": "none",
+            "body":
+            [{"value":
+              {"k": "call",
+               "fn": "Fixtures.GenericOption.lastAcc._boxed.OptionT",
+               "args":
+               [{"op": "option_none", "k": "prim", "args": []},
+                {"op": "list_dropn",
+                 "k": "prim",
+                 "args":
+                 [{"lit": {"value": "1", "k": "nat"}, "k": "lit"},
+                  {"name": "xs", "k": "var"}]}]},
+              "k": "return"}],
+            "binds": {}},
+           {"ctor": "some",
+            "body": [{"value": {"name": "x", "k": "var"}, "k": "return"}],
+            "binds": {"val": "val2"}}]}],
+        "binds": {"val": "val"}}]}]},
+   {"typeParams": ["b"],
+    "source": {"line": 71, "file": "Fixtures/GenericOption.lean", "col": 1},
+    "ret":
+    {"snd":
+     {"of": {"of": {"name": "b", "k": "var"}, "k": "option"}, "k": "option"},
+     "k": "prod",
+     "fst":
+     {"of": {"of": {"name": "b", "k": "var"}, "k": "option"}, "k": "option"}},
+    "params":
+    [{"ty":
+      {"of": {"of": {"name": "b", "k": "var"}, "k": "option"}, "k": "list"},
+      "name": "xs"}],
+    "name": "Fixtures.GenericOption.lastTwoOpts",
+    "exported": false,
+    "body":
+    [{"value":
+      {"k": "call",
+       "fn": "Fixtures.GenericOption.lastTwo._boxed.OptionT",
+       "args": [{"name": "xs", "k": "var"}]},
+      "k": "return"}]},
+   {"typeParams": ["b"],
+    "source": {"line": 75, "file": "Fixtures/GenericOption.lean", "col": 1},
+    "ret":
+    {"of": {"of": {"name": "b", "k": "var"}, "k": "option"}, "k": "option"},
+    "params":
+    [{"ty": {"of": {"name": "b", "k": "var"}, "k": "list"}, "name": "xs"}],
+    "name": "Fixtures.GenericOption.someLast",
+    "exported": false,
+    "body":
+    [{"value":
+      {"k": "call",
+       "fn": "Fixtures.GenericOption.lastOf._boxed.OptionT",
+       "args":
+       [{"op": "list_map",
+         "k": "prim",
+         "args":
+         [{"ret": {"of": {"name": "b", "k": "var"}, "k": "option"},
+           "params": [{"ty": {"name": "b", "k": "var"}, "name": "val"}],
+           "k": "lambda",
+           "body":
+           [{"value":
+             {"op": "option_some",
+              "k": "prim",
+              "args": [{"name": "val", "k": "var"}]},
+             "k": "return"}]},
+          {"name": "xs", "k": "var"}]}]},
+      "k": "return"}]},
+   {"typeParams": ["k", "d"],
+    "source": {"line": 79, "file": "Fixtures/GenericOption.lean", "col": 1},
+    "ret":
+    {"of": {"of": {"name": "d", "k": "var"}, "k": "option"}, "k": "option"},
+    "params":
+    [{"ty": {"name": "BEq", "k": "named", "args": [{"name": "k", "k": "var"}]},
+      "name": "inst"},
+     {"ty": {"name": "k", "k": "var"}, "name": "k2"},
+     {"ty":
+      {"of":
+       {"snd": {"of": {"name": "d", "k": "var"}, "k": "option"},
+        "k": "prod",
+        "fst": {"name": "k", "k": "var"}},
+       "k": "list"},
+      "name": "ps"}],
+    "name": "Fixtures.GenericOption.lookupOpt",
+    "exported": false,
+    "body":
+    [{"value":
+      {"k": "call",
+       "fn": "Fixtures.GenericOption.lookup._boxed.OptionT",
+       "args":
+       [{"name": "inst", "k": "var"},
+        {"name": "k2", "k": "var"},
+        {"name": "ps", "k": "var"}]},
+      "k": "return"}]},
+   {"typeParams": ["b"],
+    "source": {"line": 82, "file": "Fixtures/GenericOption.lean", "col": 1},
+    "ret":
+    {"name": "Fixtures.GenericOption.Holder._boxed.OptionT",
+     "k": "named",
+     "args": [{"name": "b", "k": "var"}]},
+    "params":
+    [{"ty":
+      {"of": {"of": {"name": "b", "k": "var"}, "k": "option"}, "k": "list"},
+      "name": "xs"}],
+    "name": "Fixtures.GenericOption.holderOpts",
+    "exported": false,
+    "body":
+    [{"value":
+      {"k": "call",
+       "fn": "Fixtures.GenericOption.holderLast._boxed.OptionT",
+       "args":
+       [{"ty": "Fixtures.GenericOption.Holder._boxed.OptionT",
+         "k": "construct",
+         "ctor": "mk",
+         "args":
+         {"v": {"op": "option_none", "k": "prim", "args": []},
+          "all": {"name": "xs", "k": "var"}}}]},
+      "k": "return"}]},
+   {"typeParams": ["b"],
+    "source": {"line": 86, "file": "Fixtures/GenericOption.lean", "col": 1},
+    "ret":
+    {"name": "Fixtures.GenericOption.Holder._boxed.OptionT",
+     "k": "named",
+     "args": [{"name": "b", "k": "var"}]},
+    "params":
+    [{"ty":
+      {"of": {"of": {"name": "b", "k": "var"}, "k": "option"}, "k": "list"},
+      "name": "xs"}],
+    "name": "Fixtures.GenericOption.holderOfOpts",
+    "exported": true,
+    "body":
+    [{"value":
+      {"k": "call",
+       "fn": "Fixtures.GenericOption.holderOpts",
+       "args": [{"name": "xs", "k": "var"}]},
+      "k": "return"}]},
+   {"typeParams": ["b"],
+    "source": {"line": 94, "file": "Fixtures/GenericOption.lean", "col": 1},
+    "ret":
+    {"name": "Fixtures.GenericOption.Boxes",
+     "k": "named",
+     "args": [{"name": "b", "k": "var"}]},
+    "params":
+    [{"ty":
+      {"of": {"of": {"name": "b", "k": "var"}, "k": "option"}, "k": "list"},
+      "name": "xs"}],
+    "name": "Fixtures.GenericOption.mkBoxes",
+    "exported": false,
+    "body":
+    [{"value":
+      {"ty": "Fixtures.GenericOption.Boxes",
+       "k": "construct",
+       "ctor": "mk",
+       "args":
+       {"inner":
+        {"k": "call",
+         "fn": "Fixtures.GenericOption.holderOpts",
+         "args": [{"name": "xs", "k": "var"}]},
+        "count":
+        {"op": "list_length",
+         "k": "prim",
+         "args": [{"name": "xs", "k": "var"}]}}},
+      "k": "return"}]},
+   {"typeParams": ["b"],
+    "source": {"line": 99, "file": "Fixtures/GenericOption.lean", "col": 1},
+    "ret":
+    {"of": {"of": {"name": "b", "k": "var"}, "k": "option"}, "k": "option"},
+    "params":
+    [{"ty":
+      {"of": {"of": {"name": "b", "k": "var"}, "k": "option"}, "k": "list"},
+      "name": "xs"}],
+    "name": "Fixtures.GenericOption.pickLast",
+    "exported": false,
+    "body":
+    [{"value":
+      {"k": "call",
+       "fn": "Fixtures.GenericOption.pick._boxed.OptionT",
+       "args":
+       [{"ret":
+         {"of": {"of": {"name": "b", "k": "var"}, "k": "option"},
+          "k": "option"},
+         "params":
+         [{"ty":
+           {"of": {"of": {"name": "b", "k": "var"}, "k": "option"},
+            "k": "list"},
+           "name": "a"}],
+         "k": "lambda",
+         "body":
+         [{"value":
+           {"k": "call",
+            "fn": "Fixtures.GenericOption.lastOf._boxed.OptionT",
+            "args": [{"name": "a", "k": "var"}]},
+           "k": "return"}]},
+        {"name": "xs", "k": "var"}]},
+      "k": "return"}]},
+   {"typeParams": ["b", "c"],
+    "source": {"line": 102, "file": "Fixtures/GenericOption.lean", "col": 1},
+    "ret":
+    {"of": {"of": {"name": "c", "k": "var"}, "k": "option"}, "k": "option"},
+    "params":
+    [{"ty":
+      {"ret": {"name": "c", "k": "var"},
+       "k": "fn",
+       "args": [{"name": "b", "k": "var"}]},
+      "name": "f"},
+     {"ty":
+      {"of": {"of": {"name": "b", "k": "var"}, "k": "option"}, "k": "list"},
+      "name": "xs"}],
+    "name": "Fixtures.GenericOption.pickMapped",
+    "exported": false,
+    "body":
+    [{"value":
+      {"k": "call",
+       "fn": "Fixtures.GenericOption.pick._boxed.OptionT",
+       "args":
+       [{"ret":
+         {"of": {"of": {"name": "c", "k": "var"}, "k": "option"},
+          "k": "option"},
+         "params":
+         [{"ty":
+           {"of": {"of": {"name": "c", "k": "var"}, "k": "option"},
+            "k": "list"},
+           "name": "ys"}],
+         "k": "lambda",
+         "body":
+         [{"value":
+           {"k": "call",
+            "fn": "Fixtures.GenericOption.lastAcc._boxed.OptionT",
+            "args":
+            [{"op": "option_none", "k": "prim", "args": []},
+             {"name": "ys", "k": "var"}]},
+           "k": "return"}]},
+        {"op": "list_map",
+         "k": "prim",
+         "args":
+         [{"ret": {"of": {"name": "c", "k": "var"}, "k": "option"},
+           "params":
+           [{"ty": {"of": {"name": "b", "k": "var"}, "k": "option"},
+             "name": "x3"}],
+           "k": "lambda",
+           "body":
+           [{"value":
+             {"op": "option_map",
+              "k": "prim",
+              "args": [{"name": "f", "k": "var"}, {"name": "x3", "k": "var"}]},
+             "k": "return"}]},
+          {"name": "xs", "k": "var"}]}]},
+      "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 53, "file": "Fixtures/GenericOption.lean", "col": 1},
+    "source": {"line": 106, "file": "Fixtures/GenericOption.lean", "col": 1},
+    "ret": "string",
+    "params":
+    [{"ty":
+      {"of": {"of": {"of": "nat", "k": "option"}, "k": "option"},
+       "k": "option"},
+      "name": "x"}],
+    "name": "Fixtures.GenericOption.showNested3",
+    "exported": false,
+    "body":
+    [{"ty":
+      {"of": {"of": {"of": "nat", "k": "option"}, "k": "option"},
+       "k": "option"},
+      "scrut": {"name": "x", "k": "var"},
+      "k": "match",
+      "default": null,
+      "arms":
+      [{"ctor": "none",
+        "body":
+        [{"value": {"lit": {"value": "none", "k": "str"}, "k": "lit"},
+          "k": "return"}],
+        "binds": {}},
+       {"ctor": "some",
+        "body":
+        [{"value":
+          {"op": "string_append",
+           "k": "prim",
+           "args":
+           [{"lit": {"value": "some ", "k": "str"}, "k": "lit"},
+            {"k": "call",
+             "fn": "Fixtures.GenericOption.showNested",
+             "args": [{"name": "val", "k": "var"}]}]},
+          "k": "return"}],
+        "binds": {"val": "val"}}]}]},
+   {"typeParams": [],
+    "source": {"line": 110, "file": "Fixtures/GenericOption.lean", "col": 1},
+    "ret": "string",
+    "params":
+    [{"ty":
+      {"name": "Fixtures.GenericOption.Boxes", "k": "named", "args": ["nat"]},
+      "name": "b"}],
+    "name": "Fixtures.GenericOption.showBoxes",
+    "exported": false,
+    "body":
+    [{"value":
+      {"of": {"name": "b", "k": "var"}, "k": "field", "field": "inner"},
+      "ty":
+      {"name": "Fixtures.GenericOption.Holder._boxed.OptionT",
+       "k": "named",
+       "args": ["nat"]},
+      "name": "x8",
+      "k": "let"},
+     {"value":
+      {"op": "string_append",
+       "k": "prim",
+       "args":
+       [{"op": "string_append",
+         "k": "prim",
+         "args":
+         [{"op": "string_append",
+           "k": "prim",
+           "args":
+           [{"op": "string_append",
+             "k": "prim",
+             "args":
+             [{"op": "string_append",
+               "k": "prim",
+               "args":
+               [{"lit": {"value": "count=", "k": "str"}, "k": "lit"},
+                {"op": "nat_repr",
+                 "k": "prim",
+                 "args":
+                 [{"of": {"name": "b", "k": "var"},
+                   "k": "field",
+                   "field": "count"}]}]},
+              {"lit": {"value": " v=", "k": "str"}, "k": "lit"}]},
+            {"k": "call",
+             "fn": "Fixtures.GenericOption.showNested",
+             "args":
+             [{"of": {"name": "x8", "k": "var"},
+               "k": "field",
+               "field": "v"}]}]},
+          {"lit": {"value": " all=", "k": "str"}, "k": "lit"}]},
+        {"k": "call",
+         "fn": "List.toString",
+         "args":
+         [{"k": "call", "fn": "instToStringString", "args": []},
+          {"op": "list_map",
+           "k": "prim",
+           "args":
+           [{"ret": "string",
+             "params": [{"ty": {"of": "nat", "k": "option"}, "name": "a"}],
+             "k": "lambda",
+             "body":
+             [{"value":
+               {"k": "call",
+                "fn": "Fixtures.GenericOption.showOpt",
+                "args": [{"name": "a", "k": "var"}]},
+               "k": "return"}]},
+            {"of": {"name": "x8", "k": "var"},
+             "k": "field",
+             "field": "all"}]}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 113, "file": "Fixtures/GenericOption.lean", "col": 1},
     "ret": {"of": "nat", "k": "option"},
     "params": [{"ty": "string", "name": "s"}],
     "name": "Fixtures.GenericOption.parseOpt",
@@ -29443,7 +30010,7 @@
        [{"name": "s", "k": "var"},
         {"lit": {"value": "-", "k": "str"}, "k": "lit"}]}}]},
    {"typeParams": [],
-    "source": {"line": 55, "file": "Fixtures/GenericOption.lean", "col": 1},
+    "source": {"line": 115, "file": "Fixtures/GenericOption.lean", "col": 1},
     "ret": {"of": {"of": "nat", "k": "option"}, "k": "list"},
     "params": [{"ty": "string", "name": "arg"}],
     "name": "Fixtures.GenericOption.parseOpts",
@@ -29479,13 +30046,32 @@
        [{"name": "arg", "k": "var"},
         {"lit": {"value": "", "k": "str"}, "k": "lit"}]}}]},
    {"typeParams": [],
-    "source": {"line": 59, "file": "Fixtures/GenericOption.lean", "col": 1},
+    "source": {"line": 119, "file": "Fixtures/GenericOption.lean", "col": 1},
     "ret": "string",
     "params": [{"ty": "string", "name": "w"}, {"ty": "string", "name": "arg"}],
     "name": "Fixtures.GenericOption.runGeneric",
     "exported": true,
     "body":
     [{"value":
+      {"ty": "BEq",
+       "k": "construct",
+       "ctor": "mk",
+       "args":
+       {"beq":
+        {"ret": "bool",
+         "params":
+         [{"ty": "string", "name": "a"}, {"ty": "string", "name": "b"}],
+         "k": "lambda",
+         "body":
+         [{"value":
+           {"op": "string_eq",
+            "k": "prim",
+            "args": [{"name": "a", "k": "var"}, {"name": "b", "k": "var"}]},
+           "k": "return"}]}}},
+      "ty": {"name": "BEq", "k": "named", "args": ["string"]},
+      "name": "x18",
+      "k": "let"},
+     {"value":
       {"k": "call",
        "fn": "Fixtures.GenericOption.parseOpts",
        "args": [{"name": "arg", "k": "var"}]},
@@ -29498,7 +30084,7 @@
          "fn": "Fixtures.GenericOption.showNested",
          "args":
          [{"k": "call",
-           "fn": "Fixtures.GenericOption.lastOf._boxed.OptionNat",
+           "fn": "Fixtures.GenericOption.lastOf._boxed.OptionT",
            "args": [{"name": "xs", "k": "var"}]}]},
         "k": "return"}],
       "k": "if",
@@ -29509,7 +30095,7 @@
            "fn": "Fixtures.GenericOption.showNested",
            "args":
            [{"k": "call",
-             "fn": "Fixtures.GenericOption.lastAcc._boxed.OptionNat",
+             "fn": "Fixtures.GenericOption.lastAcc._boxed.OptionT",
              "args":
              [{"op": "option_none", "k": "prim", "args": []},
               {"name": "xs", "k": "var"}]}]},
@@ -29522,25 +30108,9 @@
              "fn": "Fixtures.GenericOption.showNested",
              "args":
              [{"k": "call",
-               "fn": "Fixtures.GenericOption.lookup._boxed.OptionNat",
+               "fn": "Fixtures.GenericOption.lookup._boxed.OptionT",
                "args":
-               [{"ty": "BEq",
-                 "k": "construct",
-                 "ctor": "mk",
-                 "args":
-                 {"beq":
-                  {"ret": "bool",
-                   "params":
-                   [{"ty": "string", "name": "a"},
-                    {"ty": "string", "name": "b"}],
-                   "k": "lambda",
-                   "body":
-                   [{"value":
-                     {"op": "string_eq",
-                      "k": "prim",
-                      "args":
-                      [{"name": "a", "k": "var"}, {"name": "b", "k": "var"}]},
-                     "k": "return"}]}}},
+               [{"name": "x18", "k": "var"},
                 {"lit": {"value": "k1", "k": "str"}, "k": "lit"},
                 {"op": "list_map",
                  "k": "prim",
@@ -29554,22 +30124,22 @@
                      {"snd": "nat",
                       "k": "prod",
                       "fst": {"of": "nat", "k": "option"}},
-                     "name": "x3"}],
+                     "name": "x13"}],
                    "k": "lambda",
                    "body":
                    [{"value":
                      {"op": "prod_fst",
                       "k": "prim",
-                      "args": [{"name": "x3", "k": "var"}]},
+                      "args": [{"name": "x13", "k": "var"}]},
                      "ty": {"of": "nat", "k": "option"},
-                     "name": "fst",
+                     "name": "fst2",
                      "k": "let"},
                     {"value":
                      {"op": "prod_snd",
                       "k": "prim",
-                      "args": [{"name": "x3", "k": "var"}]},
+                      "args": [{"name": "x13", "k": "var"}]},
                      "ty": "nat",
-                     "name": "snd",
+                     "name": "snd2",
                      "k": "let"},
                     {"value":
                      {"op": "prod_mk",
@@ -29581,8 +30151,8 @@
                         [{"lit": {"value": "k", "k": "str"}, "k": "lit"},
                          {"op": "nat_repr",
                           "k": "prim",
-                          "args": [{"name": "snd", "k": "var"}]}]},
-                       {"name": "fst", "k": "var"}]},
+                          "args": [{"name": "snd2", "k": "var"}]}]},
+                       {"name": "fst2", "k": "var"}]},
                      "k": "return"}]},
                   {"op": "list_zip_idx",
                    "k": "prim",
@@ -29595,27 +30165,27 @@
           [{"then":
             [{"value":
               {"k": "call",
-               "fn": "Fixtures.GenericOption.lastTwo._boxed.OptionNat",
+               "fn": "Fixtures.GenericOption.lastTwo._boxed.OptionT",
                "args": [{"name": "xs", "k": "var"}]},
               "ty":
               {"snd": {"of": {"of": "nat", "k": "option"}, "k": "option"},
                "k": "prod",
                "fst": {"of": {"of": "nat", "k": "option"}, "k": "option"}},
-              "name": "x33",
+              "name": "x43",
               "k": "let"},
              {"value":
               {"op": "prod_fst",
                "k": "prim",
-               "args": [{"name": "x33", "k": "var"}]},
+               "args": [{"name": "x43", "k": "var"}]},
               "ty": {"of": {"of": "nat", "k": "option"}, "k": "option"},
-              "name": "fst2",
+              "name": "fst3",
               "k": "let"},
              {"value":
               {"op": "prod_snd",
                "k": "prim",
-               "args": [{"name": "x33", "k": "var"}]},
+               "args": [{"name": "x43", "k": "var"}]},
               "ty": {"of": {"of": "nat", "k": "option"}, "k": "option"},
-              "name": "snd2",
+              "name": "snd3",
               "k": "let"},
              {"value":
               {"op": "string_append",
@@ -29626,11 +30196,11 @@
                  "args":
                  [{"k": "call",
                    "fn": "Fixtures.GenericOption.showNested",
-                   "args": [{"name": "fst2", "k": "var"}]},
+                   "args": [{"name": "fst3", "k": "var"}]},
                   {"lit": {"value": " ", "k": "str"}, "k": "lit"}]},
                 {"k": "call",
                  "fn": "Fixtures.GenericOption.showNested",
-                 "args": [{"name": "snd2", "k": "var"}]}]},
+                 "args": [{"name": "snd3", "k": "var"}]}]},
               "k": "return"}],
             "k": "if",
             "else":
@@ -29644,17 +30214,17 @@
                    "args":
                    [{"ret": "unit",
                      "params":
-                     [{"ty": {"of": "nat", "k": "option"}, "name": "x"}],
+                     [{"ty": {"of": "nat", "k": "option"}, "name": "x11"}],
                      "k": "lambda",
                      "body":
                      [{"value": {"lit": {"k": "unit"}, "k": "lit"},
                        "k": "return"}]},
                     {"name": "xs", "k": "var"}]}]},
                 "ty": {"of": "unit", "k": "option"},
-                "name": "x43",
+                "name": "x53",
                 "k": "let"},
                {"ty": {"of": "unit", "k": "option"},
-                "scrut": {"name": "x43", "k": "var"},
+                "scrut": {"name": "x53", "k": "var"},
                 "k": "match",
                 "default": null,
                 "arms":
@@ -29668,7 +30238,7 @@
                   [{"value":
                     {"lit": {"value": "some ()", "k": "str"}, "k": "lit"},
                     "k": "return"}],
-                  "binds": {"val": "val"}}]}],
+                  "binds": {"val": "val2"}}]}],
               "k": "if",
               "else":
               [{"then":
@@ -29682,9 +30252,322 @@
                   "k": "return"}],
                 "k": "if",
                 "else":
-                [{"value":
-                  {"lit": {"value": "unknown", "k": "str"}, "k": "lit"},
-                  "k": "return"}],
+                [{"then":
+                  [{"value":
+                    {"k": "call",
+                     "fn": "Fixtures.GenericOption.showNested",
+                     "args":
+                     [{"k": "call",
+                       "fn": "Fixtures.GenericOption.lastOfOpts",
+                       "args": [{"name": "xs", "k": "var"}]}]},
+                    "k": "return"}],
+                  "k": "if",
+                  "else":
+                  [{"then":
+                    [{"value":
+                      {"k": "call",
+                       "fn": "Fixtures.GenericOption.showNested",
+                       "args":
+                       [{"k": "call",
+                         "fn": "Fixtures.GenericOption.lastOfOpts2",
+                         "args": [{"name": "xs", "k": "var"}]}]},
+                      "k": "return"}],
+                    "k": "if",
+                    "else":
+                    [{"then":
+                      [{"value":
+                        {"k": "call",
+                         "fn": "Fixtures.GenericOption.lastTwoOpts",
+                         "args": [{"name": "xs", "k": "var"}]},
+                        "ty":
+                        {"snd":
+                         {"of": {"of": "nat", "k": "option"}, "k": "option"},
+                         "k": "prod",
+                         "fst":
+                         {"of": {"of": "nat", "k": "option"}, "k": "option"}},
+                        "name": "x74",
+                        "k": "let"},
+                       {"value":
+                        {"op": "prod_fst",
+                         "k": "prim",
+                         "args": [{"name": "x74", "k": "var"}]},
+                        "ty":
+                        {"of": {"of": "nat", "k": "option"}, "k": "option"},
+                        "name": "fst4",
+                        "k": "let"},
+                       {"value":
+                        {"op": "prod_snd",
+                         "k": "prim",
+                         "args": [{"name": "x74", "k": "var"}]},
+                        "ty":
+                        {"of": {"of": "nat", "k": "option"}, "k": "option"},
+                        "name": "snd4",
+                        "k": "let"},
+                       {"value":
+                        {"op": "string_append",
+                         "k": "prim",
+                         "args":
+                         [{"op": "string_append",
+                           "k": "prim",
+                           "args":
+                           [{"k": "call",
+                             "fn": "Fixtures.GenericOption.showNested",
+                             "args": [{"name": "fst4", "k": "var"}]},
+                            {"lit": {"value": " ", "k": "str"}, "k": "lit"}]},
+                          {"k": "call",
+                           "fn": "Fixtures.GenericOption.showNested",
+                           "args": [{"name": "snd4", "k": "var"}]}]},
+                        "k": "return"}],
+                      "k": "if",
+                      "else":
+                      [{"then":
+                        [{"value":
+                          {"k": "call",
+                           "fn": "Fixtures.GenericOption.showNested",
+                           "args":
+                           [{"k": "call",
+                             "fn": "Fixtures.GenericOption.someLast",
+                             "args":
+                             [{"op": "list_map",
+                               "k": "prim",
+                               "args":
+                               [{"ret": "nat",
+                                 "params":
+                                 [{"ty": {"of": "nat", "k": "option"},
+                                   "name": "x9"}],
+                                 "k": "lambda",
+                                 "body":
+                                 [{"ty": {"of": "nat", "k": "option"},
+                                   "scrut": {"name": "x9", "k": "var"},
+                                   "k": "match",
+                                   "default": null,
+                                   "arms":
+                                   [{"ctor": "none",
+                                     "body":
+                                     [{"value":
+                                       {"lit": {"value": "0", "k": "nat"},
+                                        "k": "lit"},
+                                       "k": "return"}],
+                                     "binds": {}},
+                                    {"ctor": "some",
+                                     "body":
+                                     [{"value": {"name": "val", "k": "var"},
+                                       "k": "return"}],
+                                     "binds": {"val": "val"}}]}]},
+                                {"name": "xs", "k": "var"}]}]}]},
+                          "k": "return"}],
+                        "k": "if",
+                        "else":
+                        [{"then":
+                          [{"value":
+                            {"k": "call",
+                             "fn": "Fixtures.GenericOption.showNested3",
+                             "args":
+                             [{"k": "call",
+                               "fn":
+                               "Fixtures.GenericOption.someLast._boxed.OptionT",
+                               "args": [{"name": "xs", "k": "var"}]}]},
+                            "k": "return"}],
+                          "k": "if",
+                          "else":
+                          [{"then":
+                            [{"value":
+                              {"k": "call",
+                               "fn": "Fixtures.GenericOption.showNested",
+                               "args":
+                               [{"k": "call",
+                                 "fn": "Fixtures.GenericOption.lookupOpt",
+                                 "args":
+                                 [{"name": "x18", "k": "var"},
+                                  {"lit": {"value": "k1", "k": "str"},
+                                   "k": "lit"},
+                                  {"op": "list_map",
+                                   "k": "prim",
+                                   "args":
+                                   [{"ret":
+                                     {"snd": {"of": "nat", "k": "option"},
+                                      "k": "prod",
+                                      "fst": "string"},
+                                     "params":
+                                     [{"ty":
+                                       {"snd": "nat",
+                                        "k": "prod",
+                                        "fst": {"of": "nat", "k": "option"}},
+                                       "name": "x4"}],
+                                     "k": "lambda",
+                                     "body":
+                                     [{"value":
+                                       {"op": "prod_fst",
+                                        "k": "prim",
+                                        "args": [{"name": "x4", "k": "var"}]},
+                                       "ty": {"of": "nat", "k": "option"},
+                                       "name": "fst",
+                                       "k": "let"},
+                                      {"value":
+                                       {"op": "prod_snd",
+                                        "k": "prim",
+                                        "args": [{"name": "x4", "k": "var"}]},
+                                       "ty": "nat",
+                                       "name": "snd",
+                                       "k": "let"},
+                                      {"value":
+                                       {"op": "prod_mk",
+                                        "k": "prim",
+                                        "args":
+                                        [{"op": "string_append",
+                                          "k": "prim",
+                                          "args":
+                                          [{"lit": {"value": "k", "k": "str"},
+                                            "k": "lit"},
+                                           {"op": "nat_repr",
+                                            "k": "prim",
+                                            "args":
+                                            [{"name": "snd", "k": "var"}]}]},
+                                         {"name": "fst", "k": "var"}]},
+                                       "k": "return"}]},
+                                    {"op": "list_zip_idx",
+                                     "k": "prim",
+                                     "args":
+                                     [{"name": "xs", "k": "var"},
+                                      {"lit": {"value": "0", "k": "nat"},
+                                       "k": "lit"}]}]}]}]},
+                              "k": "return"}],
+                            "k": "if",
+                            "else":
+                            [{"then":
+                              [{"value":
+                                {"k": "call",
+                                 "fn": "Fixtures.GenericOption.showHolder",
+                                 "args":
+                                 [{"k": "call",
+                                   "fn": "Fixtures.GenericOption.holderOfOpts",
+                                   "args": [{"name": "xs", "k": "var"}]}]},
+                                "k": "return"}],
+                              "k": "if",
+                              "else":
+                              [{"then":
+                                [{"value":
+                                  {"k": "call",
+                                   "fn": "Fixtures.GenericOption.showBoxes",
+                                   "args":
+                                   [{"k": "call",
+                                     "fn": "Fixtures.GenericOption.mkBoxes",
+                                     "args": [{"name": "xs", "k": "var"}]}]},
+                                  "k": "return"}],
+                                "k": "if",
+                                "else":
+                                [{"then":
+                                  [{"value":
+                                    {"k": "call",
+                                     "fn": "Fixtures.GenericOption.showNested",
+                                     "args":
+                                     [{"k": "call",
+                                       "fn": "Fixtures.GenericOption.pickLast",
+                                       "args": [{"name": "xs", "k": "var"}]}]},
+                                    "k": "return"}],
+                                  "k": "if",
+                                  "else":
+                                  [{"then":
+                                    [{"value":
+                                      {"k": "call",
+                                       "fn":
+                                       "Fixtures.GenericOption.showNested",
+                                       "args":
+                                       [{"k": "call",
+                                         "fn":
+                                         "Fixtures.GenericOption.pickMapped",
+                                         "args":
+                                         [{"ret": "nat",
+                                           "params":
+                                           [{"ty": "nat", "name": "x"}],
+                                           "k": "lambda",
+                                           "body":
+                                           [{"value":
+                                             {"op": "nat_add",
+                                              "k": "prim",
+                                              "args":
+                                              [{"name": "x", "k": "var"},
+                                               {"lit":
+                                                {"value": "10", "k": "nat"},
+                                                "k": "lit"}]},
+                                             "k": "return"}]},
+                                          {"name": "xs", "k": "var"}]}]},
+                                      "k": "return"}],
+                                    "k": "if",
+                                    "else":
+                                    [{"value":
+                                      {"lit": {"value": "unknown", "k": "str"},
+                                       "k": "lit"},
+                                      "k": "return"}],
+                                    "cond":
+                                    {"op": "string_eq",
+                                     "k": "prim",
+                                     "args":
+                                     [{"name": "w", "k": "var"},
+                                      {"lit":
+                                       {"value": "pickMapped", "k": "str"},
+                                       "k": "lit"}]}}],
+                                  "cond":
+                                  {"op": "string_eq",
+                                   "k": "prim",
+                                   "args":
+                                   [{"name": "w", "k": "var"},
+                                    {"lit": {"value": "pickLast", "k": "str"},
+                                     "k": "lit"}]}}],
+                                "cond":
+                                {"op": "string_eq",
+                                 "k": "prim",
+                                 "args":
+                                 [{"name": "w", "k": "var"},
+                                  {"lit": {"value": "boxes", "k": "str"},
+                                   "k": "lit"}]}}],
+                              "cond":
+                              {"op": "string_eq",
+                               "k": "prim",
+                               "args":
+                               [{"name": "w", "k": "var"},
+                                {"lit": {"value": "holderOpts", "k": "str"},
+                                 "k": "lit"}]}}],
+                            "cond":
+                            {"op": "string_eq",
+                             "k": "prim",
+                             "args":
+                             [{"name": "w", "k": "var"},
+                              {"lit": {"value": "lookupOpt", "k": "str"},
+                               "k": "lit"}]}}],
+                          "cond":
+                          {"op": "string_eq",
+                           "k": "prim",
+                           "args":
+                           [{"name": "w", "k": "var"},
+                            {"lit": {"value": "someLast3", "k": "str"},
+                             "k": "lit"}]}}],
+                        "cond":
+                        {"op": "string_eq",
+                         "k": "prim",
+                         "args":
+                         [{"name": "w", "k": "var"},
+                          {"lit": {"value": "someLast", "k": "str"},
+                           "k": "lit"}]}}],
+                      "cond":
+                      {"op": "string_eq",
+                       "k": "prim",
+                       "args":
+                       [{"name": "w", "k": "var"},
+                        {"lit": {"value": "twoOpts", "k": "str"},
+                         "k": "lit"}]}}],
+                    "cond":
+                    {"op": "string_eq",
+                     "k": "prim",
+                     "args":
+                     [{"name": "w", "k": "var"},
+                      {"lit": {"value": "opts2", "k": "str"}, "k": "lit"}]}}],
+                  "cond":
+                  {"op": "string_eq",
+                   "k": "prim",
+                   "args":
+                   [{"name": "w", "k": "var"},
+                    {"lit": {"value": "opts", "k": "str"}, "k": "lit"}]}}],
                 "cond":
                 {"op": "string_eq",
                  "k": "prim",
@@ -30393,7 +31276,7 @@
       "k": "let"},
      {"value":
       {"k": "call",
-       "fn": "Option.bind._boxed.OptionNat",
+       "fn": "Option.bind._boxed.OptionT",
        "args":
        [{"name": "o", "k": "var"},
         {"ret": {"of": "nat", "k": "option"},
