@@ -68,8 +68,8 @@ impl Ordering {
     }
 }
 
-/// Lean: `Option.bind._boxed.OptionNat` (Init/Data/Option/Basic.lean:100)
-pub(crate) fn option_bind_at_option_nat<B: Clone + 'static>(x: Option<Option<Nat>>, x2: Arc<dyn Fn(Option<Nat>) -> Option<B>>) -> Option<B> {
+/// Lean: `Option.bind._boxed.OptionT` (Init/Data/Option/Basic.lean:100)
+pub(crate) fn option_bind_at_option_t<B: Clone + 'static, T: Clone + 'static>(x: Option<Option<T>>, x2: Arc<dyn Fn(Option<T>) -> Option<B>>) -> Option<B> {
     let val = x?;
     x2(val)
 }
@@ -154,8 +154,8 @@ pub(crate) fn option_bind<A: Clone + 'static, B: Clone + 'static>(x: Option<A>, 
 }
 
 /// Lean: `Option.join` (Init/Data/Option/Basic.lean:433)
-pub(crate) fn option_join<A: Clone>(x: Option<Option<A>>) -> Option<A> {
-    x?
+pub(crate) fn option_join<A: Clone + 'static>(x: Option<Option<A>>) -> Option<A> {
+    option_bind_at_option_t(x, Arc::new(move |a2: Option<A>| a2) as Arc<dyn Fn(Option<A>) -> Option<A>>)
 }
 
 /// Lean: `Int.instInhabited` (Init/Data/Int/Basic.lean:76)

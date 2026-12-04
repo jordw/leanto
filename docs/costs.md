@@ -95,5 +95,6 @@ how a value is shared rather than on the operation.
 | An array pushed to while something else holds it | O(n): copies | O(n) | O(n) | O(n) | O(n) | O(n) | O(n) | — | `perf.pushShared` |
 | A map inserted into while something else holds it | O(n): copies | O(1): versions | O(1) | O(1) | O(1) | O(1) | O(n) | — | `perf.mapShared` |
 | A structure update `{ s with f := v }` | O(1) unique (in place), O(fields) shared | O(fields) | O(fields) | O(fields) | O(fields) | O(fields) | O(1) when moved | — (fields are fixed per type) | |
+| Generic code used at an `Option` or `Unit` type argument: a copy at the argument's shape (`lastOf_at_OptionT`, design.md §3.3), whose `some` boxes in TS, Ruby and Python | O(1) per `some` | O(1): an `rt.Some` allocated per boxed `some` | O(1) | O(1) | O(1) | O(1) | O(1) | — (one copy of the code per function and shape: `Option T`, `Option (Option T)`, `Unit`, …, at most 8 deep) | |
 | A closure capturing a list, array or map | O(1) (one more reference) | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) (`Arc` clone) | — | |
 | A map key that is a structure, pair or enum | O(size of the key) to hash | O(size of the key) (`rt.ValueMap`) | O(size) | O(size) | O(size) | O(size) | O(size · log n) | — | |

@@ -31,11 +31,16 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
   still rejected, with an error that suggests `arr.extract a b`.
 - Generic code used at an `Option` type in TypeScript, Ruby and Python:
   calling your own generic function with an `Option` or `Unit` type
-  argument (`lastOf` on a `List (Option Nat)`), and structures with a field
-  `Option α` at `α := Option Nat`. leanto generates a copy of the function
-  or type at that type (`lastOf_at_OptionNat`, `Holder_at_OptionNat`), in
-  which `some none` is boxed like any nested `Option`. Generic code at an
-  `Option` of its own type parameter is still rejected.
+  argument (`lastOf` on a `List (Option Nat)`, and `lastOf (α := Option β)`
+  inside generic code over `β`), and structures with a field `Option α` at
+  `α := Option _`. leanto generates a copy of the function or type at the
+  argument's shape, keeping its non-`Option` part as a type parameter
+  (`lastOf_at_OptionT<T>`, `Holder_at_OptionT<T>`), in which `some none` is
+  boxed like any nested `Option`. `Holder (Option Nat)` is
+  `Holder_at_OptionT<bigint>` in TypeScript (`Holder_at_OptionT<BigInteger>`
+  in Java, …), whether concrete or generic code builds it. A function that
+  calls itself at a deeper `Option` (polymorphic recursion) is rejected
+  with an error at the call.
 
 ### Changed
 

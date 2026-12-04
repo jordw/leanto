@@ -651,8 +651,9 @@ them.
 
 Generic code cannot box by its type argument (`some x` with `x : α` is `x`),
 so `Lower` lowers a generic function called, or a type used, at a nullable
-type argument as a copy at that type (`f._boxed.OptionNat`, printed
-`f_at_OptionNat`; `Lower.instCall?`, `lowerTy.namedTy`). -/
+type argument as a copy at that argument's shape, its non-nullable part a
+type parameter (`f._boxed.OptionT` for `Option Nat` and `Option β` alike,
+printed `f_at_OptionT`; `Lower.instCall?`, `lowerTy.namedTy`). -/
 
 /-- Values that can be `null`/`nil`/`None` in TypeScript, Ruby and Python. -/
 def Ty.nullable : Ty → Bool

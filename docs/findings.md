@@ -7,6 +7,61 @@ written: before 2026-11-28 the test inputs (Spike, Lib, Classes, Numbers,
 Collections, Regress, Edge, EdgeClosures, Unsupported) lived in `Examples/`
 and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
 
+- **Generic code at an `Option` of its own type parameter (2026-12-04).**
+  Inside `def f (xs : List (Option β))`, `lastOf (α := Option β)` returns
+  `Option (Option β)`, which TypeScript, Ruby and Python must box, but the
+  2026-11-30 copies were per concrete type and `β` has none, so the call was
+  rejected. Three designs were weighed:
+  - *Monomorphise the generic callers* (copy `f` at every concrete `β`
+    transitively). Works for private code, but a generic `@[leanto]`
+    function has no concrete `β` to copy at, and the copies multiply.
+  - *A tagged representation at such boundaries* (always box an `Option` of
+    a type variable). Changes the host-visible type of every `Option α`
+    field and parameter, which host TypeScript reads as `T | null`.
+  - *Copies that keep the variable* (chosen). The copy of `lastOf` at
+    `α := Option β` has `β` as a type parameter of its own:
+    `lastOf_at_OptionT<T>(x: (T | null)[]): rt.Some<T | null> | null`. It
+    is sound by an invariant the copies already kept: generic code only
+    runs at non-nullable type arguments, since every call at a nullable one
+    goes to a copy (inside copies too, where the substituted parameter is
+    nullable again). So `β` is never `null`, `Option β` is `β | null`, and
+    an `Option` of it boxes like any other. Host code calling a generic
+    export at a nullable type breaks the invariant, as it already did
+    (documented in limitations.md).
+  - *Shape, not type.* Keying copies by the concrete type gave
+    `Holder (Option Nat)` two nominal types once generic code could build
+    one too (`Holder_at_OptionNat` and `Holder_at_OptionB[rt.Nat]`): Go
+    failed to compile `showHolder(holderOfOpts(xs))`, and Java and Rust
+    would have too, while TypeScript's structural types hid it. Copies are
+    now keyed by the argument's shape (its `Option`s down to a
+    non-nullable hole: `Option T`, `Option (Option T)`, `Unit`), the hole a
+    type parameter, so `lastOf_at_OptionNat` and the generic copy are one
+    function, and `mkHolder` returns `Holder_at_OptionT<bigint>`. Universe
+    levels are erased from keys (`Option.{u_1} β` and `Option.{u_2} β`
+    gave two identical copies).
+  - *Termination.* With variables allowed, polymorphic recursion (`f n
+    (some a)` inside `f`) made a copy at `Option T`, then at `Option
+    (Option T)`, without end. Copies stop at 8 nested `Option`s with an
+    error (Fixtures/Unsupported.lean `deepOptions`); Lean code that nests
+    deeper on purpose is unlikely.
+  - *Go printer.* A call `lastAcc_at_OptionC(rt.None(), ys)` from generic
+    code over `C` lost `None`'s type: `callE` dropped an argument's expected
+    type when it mentioned any of the callee's type parameter *names*, and
+    the caller's `C` resolved the callee's `C`. Only unresolved variables
+    count now.
+  - *Costs.* No new primitive and no asymptotic change: a copy is the same
+    code at a narrower type, with one `rt.Some` allocation per boxed `some`
+    as before. Code size shrinks where several concrete types shared a
+    shape (GenericOption: `lastOf_at_OptionNat` and the new generic copies
+    are one). `bin/test --perf` is unchanged (no benchmark uses copies).
+  - *Fixtures* (Fixtures/GenericOption.lean, `generic.*` cases in all six
+    languages): two generic layers (`lastOfOpts2`), a copy of a copy
+    (`lastTwo` through `lastTwoOpts`), three nested `Option`s (`someLast`
+    at `β := Option Nat`), two type parameters (`lookupOpt`),
+    `Holder (Option β)` as a result and as a field of a generic structure
+    (`Boxes`), `lastOf` and a lambda passed through generic code (`pick`),
+    and a codec vector for `Holder_at_OptionT` built by generic code.
+
 - **The code review fixes on top of the 0.2 work (2026-12-03).** The
   2026-11-29 fixes (entry below) were made against an older `main` and
   merged after the in-place updates, linear list and string building,

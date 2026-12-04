@@ -130,6 +130,11 @@ def fixed : List Json :=
   case "generic.holder" [""] (Fixtures.GenericOption.mkHolder (Fixtures.GenericOption.parseOpts "")),
   case "generic.holder" ["3,-"] (Fixtures.GenericOption.mkHolder (Fixtures.GenericOption.parseOpts "3,-")),
   case "generic.holder" ["-,3"] (Fixtures.GenericOption.mkHolder (Fixtures.GenericOption.parseOpts "-,3")),
+  -- the copy of `Holder` that keeps a type parameter (`Holder (Option β)` in
+  -- generic code), at `β := Nat`
+  case "generic.holderOpts" [""] (Fixtures.GenericOption.holderOfOpts (Fixtures.GenericOption.parseOpts "")),
+  case "generic.holderOpts" ["3,-"] (Fixtures.GenericOption.holderOfOpts (Fixtures.GenericOption.parseOpts "3,-")),
+  case "generic.holderOpts" ["-,3"] (Fixtures.GenericOption.holderOfOpts (Fixtures.GenericOption.parseOpts "-,3")),
   case "builtin.uints" [] ((255 : UInt8), (65535 : UInt16), (4294967295 : UInt32), (18446744073709551615 : UInt64)),
   case "builtin.ints" [] ([0, -1, 1, -18446744073709551617] : List Int),
   case "builtin.map" [] (Std.HashMap.ofList [(("b", 2), true), (("a", 10), false), (("a", 9), true)] : Std.HashMap (String × Nat) Bool),

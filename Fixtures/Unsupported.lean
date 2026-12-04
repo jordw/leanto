@@ -34,26 +34,18 @@ error: type depends on a value (dependent types are not supported)
     acc := acc + x
   return acc
 
-/-- Generic code: `some x` with `x : α`. A call at a closed `Option` type
-goes to a copy of `lastOf` at that type (Fixtures/GenericOption.lean). -/
-def lastOf : List α → Option α
-  | [] => none
-  | [x] => some x
-  | _ :: xs => lastOf xs
-
-/-- Generic code calling generic code at an `Option` of its own type
-parameter: there is no closed type to make a copy at. -/
-def lastOfOpts (xs : List (Option α)) : Option (Option α) := lastOf xs
+/-- Polymorphic recursion through `Option`: each call is at a deeper
+`Option`, and TypeScript, Ruby and Python need a copy per depth. -/
+def optionDepth : Nat → α → Nat
+  | 0, _ => 0
+  | n + 1, a => optionDepth n (some a) + 1
 
 /--
-error: calling `Fixtures.Unsupported.lastOf` with type argument `Option α` is not supported yet: an `Option` of a type parameter, which generic code does not box, so `some none` and `none` would be the same value
-  in `Fixtures.Unsupported.lastOfOpts`, needed by `Fixtures.Unsupported.nested`
+error: calling `Fixtures.Unsupported.optionDepth` with a type argument nesting more than 8 `Option`s is not supported: in TypeScript, Ruby and Python each depth of nested `Option` needs its own copy of `Fixtures.Unsupported.optionDepth`, and a function that calls itself at a deeper `Option` (polymorphic recursion) would need one for every depth
+  in `Fixtures.Unsupported.optionDepth._boxed.OptionOptionOptionOptionOptionOptionOptionOptionT`, needed by `Fixtures.Unsupported.deepOptions`
 -/
 #guard_msgs in
-@[leanto] def nested (xs : List (Option Nat)) : Nat :=
-  match lastOfOpts xs with
-  | some (some n) => n
-  | _ => 0
+@[leanto] def deepOptions (n : Nat) : Nat := optionDepth n 0
 
 /--
 error: `for` over a `Subarray` (`arr[a:b]`) is not supported yet: loop over `arr.extract a b` instead

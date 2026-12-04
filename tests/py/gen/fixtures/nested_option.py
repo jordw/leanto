@@ -4,7 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from .. import leanto_rt as rt
-from ..lean import inst_b_eq_of_decidable_eq, inst_b_eq_option_beq, inst_to_string_string, leanto_impl_string_to_nat_, list_to_string, option_bind_at_option_nat, option_join
+from ..lean import inst_b_eq_of_decidable_eq, inst_b_eq_option_beq, inst_to_string_string, leanto_impl_string_to_nat_, list_to_string, option_bind_at_option_t, option_join
 
 __all__: list[str] = ["Slots", "describe_slots", "list_ops", "map_ops", "mk_slots", "nested_eq", "nested_ops", "parse_nested", "run_nested", "show_nested", "slots_codec", "unit_ops"]
 
@@ -85,7 +85,7 @@ def nested_ops(o: rt.Some[int | None] | None) -> str:
         val3 = o.value
         y2 = val3
     wrap = rt.option_map_boxed_out(lambda n: n, y2)
-    b = option_bind_at_option_nat(o, lambda i: rt.option_map(f, i))
+    b = option_bind_at_option_t(o, lambda i: rt.option_map(f, i))
     j = option_join(o)
     y3: str
     if o is not None:

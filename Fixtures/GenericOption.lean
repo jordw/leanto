@@ -50,6 +50,66 @@ def holderLast (h : Holder α) : Holder α := { h with v := lastOf h.all }
 @[leanto] def showHolder (h : Holder (Option Nat)) : String :=
   s!"v={showNested h.v} all={h.all.map showOpt}"
 
+/-! Generic code at an `Option` of its own type parameter. The copy of the
+callee is at a type that still mentions the caller's parameter
+(`lastOf._boxed.OptionT`, at `α := Option β`), which becomes a parameter of
+the copy: generic code only ever runs at non-nullable type arguments, so
+`Option β` is `β | null` and `some (x : Option β)` boxes like any nested
+`Option`. -/
+
+/-- `lastOf (α := Option β)` inside generic code over `β`. -/
+def lastOfOpts (xs : List (Option β)) : Option (Option β) := lastOf xs
+
+/-- A second generic layer over the first, and `lastAcc` (tail recursive,
+with an accumulator `Option (Option γ)`) at `α := Option γ`. -/
+def lastOfOpts2 (xs : List (Option γ)) : Option (Option γ) :=
+  match lastOfOpts xs with
+  | some (some x) => some (some x)
+  | some none => lastAcc none (xs.drop 1)
+  | none => none
+
+/-- Generic code calling generic code (`lastTwo`, which calls `lastOf`) at an
+`Option` of its parameter: a copy of a copy. -/
+def lastTwoOpts (xs : List (Option β)) : Option (Option β) × Option (Option β) := lastTwo xs
+
+/-- The `Option` is made by the generic code itself; at `β := Option Nat` the
+result nests three `Option`s. -/
+def someLast (xs : List β) : Option (Option β) := lastOf (xs.map some)
+
+/-- Two type parameters, the second wrapped (`lookup (β := Option δ)`). -/
+def lookupOpt [BEq κ] (k : κ) (ps : List (κ × Option δ)) : Option (Option δ) := lookup k ps
+
+/-- `Holder (Option β)` inside generic code over `β`: a copy of `Holder` that
+keeps `β` as its parameter. -/
+def holderOpts (xs : List (Option β)) : Holder (Option β) := holderLast { v := none, all := xs }
+
+/-- Public: its result type is that copy, generic. -/
+@[leanto] def holderOfOpts (xs : List (Option β)) : Holder (Option β) := holderOpts xs
+
+/-- A generic structure with a field of type `Holder (Option β)`. -/
+structure Boxes (β : Type) where
+  inner : Holder (Option β)
+  count : Nat
+
+def mkBoxes (xs : List (Option β)) : Boxes β := { inner := holderOpts xs, count := xs.length }
+
+/-- A function passed through generic code. -/
+def pick (sel : List α → Option α) (xs : List α) : Option α := sel xs
+
+/-- `lastOf` itself passed as a value, at `α := Option β`. -/
+def pickLast (xs : List (Option β)) : Option (Option β) := pick lastOf xs
+
+/-- A lambda at `α := Option γ`, and one over `β → γ` inside it. -/
+def pickMapped (f : β → γ) (xs : List (Option β)) : Option (Option γ) :=
+  pick (fun ys => lastAcc none ys) (xs.map (·.map f))
+
+def showNested3 : Option (Option (Option Nat)) → String
+  | some o => s!"some {showNested o}"
+  | none => "none"
+
+def showBoxes (b : Boxes Nat) : String :=
+  s!"count={b.count} v={showNested b.inner.v} all={b.inner.all.map showOpt}"
+
 def parseOpt (s : String) : Option Nat := if s == "-" then none else s.toNat?
 
 /-- Comma-separated numbers, `-` for `none`. -/
@@ -70,6 +130,18 @@ def parseOpt (s : String) : Option Nat := if s == "-" then none else s.toNat?
     | some () => "some ()"
     | none => "none"
   else if w == "holder" then showHolder (mkHolder xs)
+  else if w == "opts" then showNested (lastOfOpts xs)
+  else if w == "opts2" then showNested (lastOfOpts2 xs)
+  else if w == "twoOpts" then
+    let (a, b) := lastTwoOpts xs
+    s!"{showNested a} {showNested b}"
+  else if w == "someLast" then showNested (someLast (xs.map (·.getD 0)))
+  else if w == "someLast3" then showNested3 (someLast xs)
+  else if w == "lookupOpt" then showNested (lookupOpt "k1" (xs.zipIdx.map fun (o, i) => (s!"k{i}", o)))
+  else if w == "holderOpts" then showHolder (holderOfOpts xs)
+  else if w == "boxes" then showBoxes (mkBoxes xs)
+  else if w == "pickLast" then showNested (pickLast xs)
+  else if w == "pickMapped" then showNested (pickMapped (· + 10) xs)
   else "unknown"
 
 end Fixtures.GenericOption

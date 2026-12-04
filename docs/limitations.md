@@ -26,12 +26,10 @@ hit the first two items below.
   as `find?`, `split`, `positions`) and taking a `String.Slice` apart.
 - **`for` over a `Subarray`** (`for x in arr[a:b]`): loop over
   `arr.extract a b` instead. `for` over an `Array` works.
-- **In TypeScript, Ruby and Python, generic code at an `Option` of its own
-  type parameter**: inside `def f (xs : List (Option β))`, calling
-  `lastOf (α := Option β)`. Generic code used at a concrete `Option` type
-  (`lastOf` on a `List (Option Nat)`, a structure with a field `Option α`
-  at `α := Option Nat`) works: leanto generates a copy of it at that type
-  (design.md §3.3).
+- **Polymorphic recursion through `Option`**: a function that calls
+  itself at a deeper `Option` (`f n (some a)` inside `f : Nat → α → Nat`).
+  TypeScript, Ruby and Python need a copy of generic code per depth of
+  nested `Option` (below), so leanto stops at 8 and reports the call.
 
 ## Works, with caveats
 
@@ -49,6 +47,19 @@ hit the first two items below.
   expression and statement types) work, with structural or mutual recursion,
   `attach` and `for` loops over them; their recursion uses the host's stack,
   as above.
+- **Generic code at an `Option` type** (`lastOf` on a `List (Option Nat)`,
+  `lastOf (α := Option β)` inside generic code over `β`, a structure with a
+  field `Option α` at `α := Option _`) works: in TypeScript, Ruby and
+  Python, where `none` is `null` and `some (some x)` must stay apart from
+  `some none`, leanto generates a copy of it at the argument's shape
+  (`lastOf_at_OptionT<T>`, `Holder_at_OptionT<T>`; design.md §3.3), used in
+  all six languages. The copies are the public names when a signature
+  shows them (`mkHolder` returns a `Holder_at_OptionT<bigint>`). Host code
+  must not instantiate a generic `@[leanto]` function's own type parameter
+  with a nullable type itself: in TypeScript `lastOf<bigint | null>([null])`
+  returns `null` where Lean returns `some none`. Call it at a non-`Option`
+  type, or export a function at the concrete `Option` type, which leanto
+  then copies.
 - **`panic!`** and the `!` accessors print Lean's message to stderr and
   return the type's `default`, as Lean does.
 

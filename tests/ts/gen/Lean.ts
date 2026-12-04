@@ -21,8 +21,8 @@ export type Ordering = "lt" | "eq" | "gt";
   readonly step: bigint;
 }
 
-/** Lean: `Option.bind._boxed.OptionNat` (Init/Data/Option/Basic.lean:100) */
-/** @internal */ export function Option_bind_at_OptionNat<B>(x: rt.Some<bigint | null> | null, x2: ((a0: bigint | null) => B | null)): B | null {
+/** Lean: `Option.bind._boxed.OptionT` (Init/Data/Option/Basic.lean:100) */
+/** @internal */ export function Option_bind_at_OptionT<B, T>(x: rt.Some<T | null> | null, x2: ((a0: T | null) => B | null)): B | null {
   if (x === null) {
     return null;
   } else {
@@ -136,12 +136,7 @@ export type Ordering = "lt" | "eq" | "gt";
 
 /** Lean: `Option.join` (Init/Data/Option/Basic.lean:433) */
 /** @internal */ export function Option_join<A>(x: rt.Some<A | null> | null): A | null {
-  if (x === null) {
-    return null;
-  } else {
-    const val = x.some;
-    return val;
-  }
+  return Option_bind_at_OptionT(x, (a2: A | null): A | null => a2);
 }
 
 /** Lean: `Int.instInhabited` (Init/Data/Int/Basic.lean:76) */

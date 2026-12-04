@@ -124,7 +124,7 @@ public final class NestedOption {
       y2 = val3;
     }
     Optional<Optional<BigInteger>> wrap = y2.map((BigInteger n) -> Optional.of(n));
-    Optional<BigInteger> b = Lean.Option_bind_at_OptionNat(o, (Optional<BigInteger> i) -> i.map(f));
+    Optional<BigInteger> b = Lean.Option_bind_at_OptionT(o, (Optional<BigInteger> i) -> i.map(f));
     Optional<BigInteger> j = Lean.Option_join(o);
     String y3;
     if (o.isPresent()) {

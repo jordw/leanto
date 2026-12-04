@@ -52,8 +52,8 @@ type StdLegacyRange struct {
 	Step  rt.Nat
 }
 
-// OptionBindAtOptionNat is Lean's `Option.bind._boxed.OptionNat` (Init/Data/Option/Basic.lean:100).
-func OptionBindAtOptionNat[B any](x rt.Option[rt.Option[rt.Nat]], x2 func(rt.Option[rt.Nat]) rt.Option[B]) rt.Option[B] {
+// OptionBindAtOptionT is Lean's `Option.bind._boxed.OptionT` (Init/Data/Option/Basic.lean:100).
+func OptionBindAtOptionT[B, T any](x rt.Option[rt.Option[T]], x2 func(rt.Option[T]) rt.Option[B]) rt.Option[B] {
 	if x.IsNone() {
 		return rt.None[B]()
 	}
@@ -156,11 +156,9 @@ func OptionBind[A, B any](x rt.Option[A], x2 func(A) rt.Option[B]) rt.Option[B] 
 
 // OptionJoin is Lean's `Option.join` (Init/Data/Option/Basic.lean:433).
 func OptionJoin[A any](x rt.Option[rt.Option[A]]) rt.Option[A] {
-	if x.IsNone() {
-		return rt.None[A]()
-	}
-	val := x.Value()
-	return val
+	return OptionBindAtOptionT(x, func(a2 rt.Option[A]) rt.Option[A] {
+		return a2
+	})
 }
 
 // IntInstInhabited is Lean's `Int.instInhabited` (Init/Data/Int/Basic.lean:76).
@@ -445,12 +443,12 @@ func OptionGet[A any](inst Inhabited[A], x rt.Option[A]) A {
 func ListOfFn[A any](n rt.Nat, f func(rt.Nat) A) []A {
 	return finFoldrLoop(n, func(x1 rt.Nat, x2 []A) []A {
 		return rt.Cons(f(x1), x2)
-	}, n, nil)
+	}, n, []A{})
 }
 
 // ListSetTR is Lean's `List.setTR` (Init/Data/List/Impl.lean:60).
 func ListSetTR[A any](l []A, n rt.Nat, a2 A) []A {
-	return privateInitDataListImpl0ListSetTRGo(l, a2, l, n, nil)
+	return privateInitDataListImpl0ListSetTRGo(l, a2, l, n, []A{})
 }
 
 // privateInitDataListImpl0ListSetTRGo is Lean's `_private.Init.Data.List.Impl.0.List.setTR.go` (Init/Data/List/Impl.lean:73).
@@ -472,7 +470,7 @@ func privateInitDataListImpl0ListSetTRGo[A any](l []A, a2 A, a3 []A, a4 rt.Nat, 
 
 // ListFlatMapTR is Lean's `List.flatMapTR` (Init/Data/List/Impl.lean:149).
 func ListFlatMapTR[A, B any](f func(A) []B, as2 []A) []B {
-	return privateInitDataListImpl0ListFlatMapTRGo(f, as2, nil)
+	return privateInitDataListImpl0ListFlatMapTRGo(f, as2, []B{})
 }
 
 // privateInitDataListImpl0ListFlatMapTRGo is Lean's `_private.Init.Data.List.Impl.0.List.flatMapTR.go` (Init/Data/List/Impl.lean:161).
@@ -489,7 +487,7 @@ func privateInitDataListImpl0ListFlatMapTRGo[A, B any](f func(A) []B, a2 []A, a3
 
 // ListTakeWhileTR is Lean's `List.takeWhileTR` (Init/Data/List/Impl.lean:224).
 func ListTakeWhileTR[A any](p func(A) bool, l []A) []A {
-	return privateInitDataListImpl0ListTakeWhileTRGo(p, l, l, nil)
+	return privateInitDataListImpl0ListTakeWhileTRGo(p, l, l, []A{})
 }
 
 // privateInitDataListImpl0ListTakeWhileTRGo is Lean's `_private.Init.Data.List.Impl.0.List.takeWhileTR.go` (Init/Data/List/Impl.lean:237).

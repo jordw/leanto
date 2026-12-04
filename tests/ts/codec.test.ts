@@ -31,8 +31,8 @@ import { Expr_chain, Tree_full, Tree_path, Value_sample } from "./gen/Fixtures/T
 import { ExprCodec, TreeCodec, ValueCodec } from "./gen/Fixtures/Trees.codec.ts";
 import { mkSlots, parseNested } from "./gen/Fixtures/NestedOption.ts";
 import { SlotsCodec } from "./gen/Fixtures/NestedOption.codec.ts";
-import { mkHolder, parseOpts } from "./gen/Fixtures/GenericOption.ts";
-import { Holder_at_OptionNatCodec } from "./gen/Fixtures/GenericOption.codec.ts";
+import { holderOfOpts, mkHolder, parseOpts } from "./gen/Fixtures/GenericOption.ts";
+import { Holder_at_OptionTCodec } from "./gen/Fixtures/GenericOption.codec.ts";
 import { OrderingCodec } from "./gen/Lean.codec.ts";
 
 interface Vector { kind: string; args: string[]; json: string }
@@ -121,7 +121,8 @@ const kinds: Record<string, (args: string[]) => Case> = {
   "builtin.optionMap": () =>
     c(rt.mapCodec(rt.stringCodec, rt.optionCodec(rt.natCodec)), rt.mapOf<string, bigint | null>([["a", null], ["b", 2n]])),
   "nested.slots": ([o, b]) => c(SlotsCodec, mkSlots(parseNested(o!), b === "t")),
-  "generic.holder": ([a]) => c(Holder_at_OptionNatCodec, mkHolder(parseOpts(a!))),
+  "generic.holder": ([a]) => c(Holder_at_OptionTCodec(rt.natCodec), mkHolder(parseOpts(a!))),
+  "generic.holderOpts": ([a]) => c(Holder_at_OptionTCodec(rt.natCodec), holderOfOpts(parseOpts(a!))),
   "builtin.uints": () => c(rt.prodCodec(rt.uintCodec(8), rt.prodCodec(rt.uintCodec(16), rt.prodCodec(rt.uintCodec(32), rt.uintCodec(64)))),
     [255n, [65535n, [4294967295n, 18446744073709551615n]]]),
   "builtin.ints": () => c(rt.listCodec(rt.intCodec), [0n, -1n, 1n, -18446744073709551617n]),

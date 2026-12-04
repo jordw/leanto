@@ -5,53 +5,48 @@ use crate::rt::{self, List, Nat};
 use crate::lean::{BEq, inst_to_string_string, leanto_impl_string_to_nat_, list_to_string};
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct HolderAtOptionNat {
-    pub v: Option<Option<Nat>>,
-    pub all: List<Option<Nat>>,
+pub struct HolderAtOptionT<T> {
+    pub v: Option<Option<T>>,
+    pub all: List<Option<T>>,
 }
 
-/// JSON codec of `HolderAtOptionNat` (Lean `Fixtures.GenericOption.Holder._boxed.OptionNat`, docs/design.md §3.5).
-pub fn holder_at_option_nat_codec() -> crate::rt::Codec<HolderAtOptionNat> {
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[allow(dead_code)]
+pub(crate) struct Boxes<B> {
+    pub inner: HolderAtOptionT<B>,
+    pub count: Nat,
+}
+
+/// JSON codec of `HolderAtOptionT` (Lean `Fixtures.GenericOption.Holder._boxed.OptionT`, docs/design.md §3.5).
+pub fn holder_at_option_t_codec<T: 'static>(c_t: crate::rt::Codec<T>) -> crate::rt::Codec<HolderAtOptionT<T>> {
+    let (e_t, d_t) = (c_t.clone(), c_t);
     crate::rt::Codec::new(
-        |v: &HolderAtOptionNat, out: &mut String| {
+        move |v: &HolderAtOptionT<T>, out: &mut String| {
             out.push('{');
             crate::rt::json_key(out, "v");
-            crate::rt::option_codec(crate::rt::option_codec(crate::rt::nat_codec())).encode_into(&v.v, out);
+            crate::rt::option_codec(crate::rt::option_codec(e_t.clone())).encode_into(&v.v, out);
             out.push(',');
             crate::rt::json_key(out, "all");
-            crate::rt::list_codec(crate::rt::option_codec(crate::rt::nat_codec())).encode_into(&v.all, out);
+            crate::rt::list_codec(crate::rt::option_codec(e_t.clone())).encode_into(&v.all, out);
             out.push('}');
         },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<HolderAtOptionNat, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a Holder_at_OptionNat (an object)")?;
-            Ok(HolderAtOptionNat {
-                v: crate::rt::decode_field(o, path, "v", &crate::rt::option_codec(crate::rt::option_codec(crate::rt::nat_codec())))?,
-                all: crate::rt::decode_field(o, path, "all", &crate::rt::list_codec(crate::rt::option_codec(crate::rt::nat_codec())))?,
+        move |j: &crate::rt::JsonValue, path: &str| -> Result<HolderAtOptionT<T>, crate::rt::DecodeError> {
+            let o = crate::rt::decode_object(j, path, "a Holder_at_OptionT (an object)")?;
+            Ok(HolderAtOptionT {
+                v: crate::rt::decode_field(o, path, "v", &crate::rt::option_codec(crate::rt::option_codec(d_t.clone())))?,
+                all: crate::rt::decode_field(o, path, "all", &crate::rt::list_codec(crate::rt::option_codec(d_t.clone())))?,
             })
         },
     )
 }
 
-impl HolderAtOptionNat {
-    /// This value as JSON text (docs/design.md §3.5).
-    pub fn to_json(&self) -> String {
-        holder_at_option_nat_codec().encode(self)
-    }
-
-    /// A value from JSON text; the error names the JSON path of the first
-    /// malformed value.
-    pub fn from_json(text: &str) -> Result<HolderAtOptionNat, crate::rt::DecodeError> {
-        holder_at_option_nat_codec().decode(text)
-    }
+/// Lean: `Fixtures.GenericOption.holderLast._boxed.OptionT` (Fixtures/GenericOption.lean:44)
+pub(crate) fn holder_last_at_option_t<T: Clone>(h: HolderAtOptionT<T>) -> HolderAtOptionT<T> {
+    HolderAtOptionT { v: last_of_at_option_t(h.all.clone()), all: h.all.clone() }
 }
 
-/// Lean: `Fixtures.GenericOption.holderLast._boxed.OptionNat` (Fixtures/GenericOption.lean:44)
-pub(crate) fn holder_last_at_option_nat(h: HolderAtOptionNat) -> HolderAtOptionNat {
-    HolderAtOptionNat { v: last_of_at_option_nat(h.all.clone()), all: h.all.clone() }
-}
-
-/// Lean: `Fixtures.GenericOption.lastAcc._boxed.OptionNat` (Fixtures/GenericOption.lean:17)
-pub(crate) fn last_acc_at_option_nat(mut acc: Option<Option<Nat>>, x: List<Option<Nat>>) -> Option<Option<Nat>> {
+/// Lean: `Fixtures.GenericOption.lastAcc._boxed.OptionT` (Fixtures/GenericOption.lean:17)
+pub(crate) fn last_acc_at_option_t<T: Clone>(mut acc: Option<Option<T>>, x: List<Option<T>>) -> Option<Option<T>> {
     let mut i = 0;
     loop {
         if i >= x.len() {
@@ -64,8 +59,26 @@ pub(crate) fn last_acc_at_option_nat(mut acc: Option<Option<Nat>>, x: List<Optio
     }
 }
 
-/// Lean: `Fixtures.GenericOption.lastOf._boxed.OptionNat` (Fixtures/GenericOption.lean:11)
-pub(crate) fn last_of_at_option_nat(x: List<Option<Nat>>) -> Option<Option<Nat>> {
+/// Lean: `Fixtures.GenericOption.lastOf._boxed.OptionOptionT` (Fixtures/GenericOption.lean:11)
+pub(crate) fn last_of_at_option_option_t<T: Clone>(x: List<Option<Option<T>>>) -> Option<Option<Option<T>>> {
+    let mut i = 0;
+    loop {
+        if i >= x.len() {
+            return None;
+        } else {
+            let head = x[i].clone();
+            if i + 1 >= x.len() {
+                return Some(head);
+            } else {
+                i += 1;
+                continue;
+            }
+        }
+    }
+}
+
+/// Lean: `Fixtures.GenericOption.lastOf._boxed.OptionT` (Fixtures/GenericOption.lean:11)
+pub(crate) fn last_of_at_option_t<T: Clone>(x: List<Option<T>>) -> Option<Option<T>> {
     let mut i = 0;
     loop {
         if i >= x.len() {
@@ -97,16 +110,13 @@ pub(crate) fn last_of_at_unit(x: List<()>) -> Option<()> {
     }
 }
 
-/// Lean: `Fixtures.GenericOption.lastTwo._boxed.OptionNat` (Fixtures/GenericOption.lean:27)
-pub(crate) fn last_two_at_option_nat(xs: List<Option<Nat>>) -> (Option<Option<Nat>>, Option<Option<Nat>>) {
-    (
-        last_of_at_option_nat(xs.clone()),
-        last_of_at_option_nat(xs.clone().drop(&Nat::from(1)).reverse()),
-    )
+/// Lean: `Fixtures.GenericOption.lastTwo._boxed.OptionT` (Fixtures/GenericOption.lean:27)
+pub(crate) fn last_two_at_option_t<T: Clone>(xs: List<Option<T>>) -> (Option<Option<T>>, Option<Option<T>>) {
+    (last_of_at_option_t(xs.clone()), last_of_at_option_t(xs.clone().drop(&Nat::from(1)).reverse()))
 }
 
-/// Lean: `Fixtures.GenericOption.lookup._boxed.OptionNat` (Fixtures/GenericOption.lean:22)
-pub(crate) fn lookup_at_option_nat<A: Clone>(inst: BEq<A>, k: A, x: List<(A, Option<Nat>)>) -> Option<Option<Nat>> {
+/// Lean: `Fixtures.GenericOption.lookup._boxed.OptionT` (Fixtures/GenericOption.lean:22)
+pub(crate) fn lookup_at_option_t<A: Clone, T: Clone>(inst: BEq<A>, k: A, x: List<(A, Option<T>)>) -> Option<Option<T>> {
     let mut i = 0;
     loop {
         if i >= x.len() {
@@ -121,6 +131,16 @@ pub(crate) fn lookup_at_option_nat<A: Clone>(inst: BEq<A>, k: A, x: List<(A, Opt
             }
         }
     }
+}
+
+/// Lean: `Fixtures.GenericOption.pick._boxed.OptionT` (Fixtures/GenericOption.lean:96)
+pub(crate) fn pick_at_option_t<T: Clone + 'static>(sel: Arc<dyn Fn(List<Option<T>>) -> Option<Option<T>>>, xs: List<Option<T>>) -> Option<Option<T>> {
+    sel(xs)
+}
+
+/// Lean: `Fixtures.GenericOption.someLast._boxed.OptionT` (Fixtures/GenericOption.lean:75)
+pub(crate) fn some_last_at_option_t<T: Clone + 'static>(xs: List<Option<T>>) -> Option<Option<Option<T>>> {
+    last_of_at_option_option_t(xs.map(|val| Some(val)))
 }
 
 /// Lean: `Fixtures.GenericOption.showOpt` (Fixtures/GenericOption.lean:31)
@@ -140,39 +160,122 @@ pub(crate) fn show_nested(x: Option<Option<Nat>>) -> String {
 }
 
 /// Lean: `Fixtures.GenericOption.mkHolder` (Fixtures/GenericOption.lean:47)
-pub fn mk_holder(xs: List<Option<Nat>>) -> HolderAtOptionNat {
-    holder_last_at_option_nat(HolderAtOptionNat { v: None, all: xs })
+pub fn mk_holder(xs: List<Option<Nat>>) -> HolderAtOptionT<Nat> {
+    holder_last_at_option_t(HolderAtOptionT { v: None, all: xs })
 }
 
 /// Lean: `Fixtures.GenericOption.showHolder` (Fixtures/GenericOption.lean:50)
-pub fn show_holder(h: HolderAtOptionNat) -> String {
+pub fn show_holder(h: HolderAtOptionT<Nat>) -> String {
     String::from("v=") + &show_nested(h.v) + " all=" + &list_to_string(inst_to_string_string(), h.all.map(show_opt))
 }
 
-/// Lean: `Fixtures.GenericOption.parseOpt` (Fixtures/GenericOption.lean:53)
+/// Lean: `Fixtures.GenericOption.lastOfOpts` (Fixtures/GenericOption.lean:60)
+pub(crate) fn last_of_opts<B: Clone>(xs: List<Option<B>>) -> Option<Option<B>> {
+    last_of_at_option_t(xs)
+}
+
+/// Lean: `Fixtures.GenericOption.lastOfOpts2` (Fixtures/GenericOption.lean:63)
+pub(crate) fn last_of_opts2<C: Clone>(xs: List<Option<C>>) -> Option<Option<C>> {
+    let x = last_of_opts(xs.clone());
+    match x.clone() {
+        None => x,
+        Some(val) => {
+            if val.is_none() { last_acc_at_option_t(None, xs.drop(&Nat::from(1))) } else { x }
+        }
+    }
+}
+
+/// Lean: `Fixtures.GenericOption.lastTwoOpts` (Fixtures/GenericOption.lean:71)
+pub(crate) fn last_two_opts<B: Clone>(xs: List<Option<B>>) -> (Option<Option<B>>, Option<Option<B>>) {
+    last_two_at_option_t(xs)
+}
+
+/// Lean: `Fixtures.GenericOption.someLast` (Fixtures/GenericOption.lean:75)
+pub(crate) fn some_last<B: Clone + 'static>(xs: List<B>) -> Option<Option<B>> {
+    last_of_at_option_t(xs.map(|val| Some(val)))
+}
+
+/// Lean: `Fixtures.GenericOption.lookupOpt` (Fixtures/GenericOption.lean:79)
+pub(crate) fn lookup_opt<K: Clone, D: Clone>(inst: BEq<K>, k2: K, ps: List<(K, Option<D>)>) -> Option<Option<D>> {
+    lookup_at_option_t(inst, k2, ps)
+}
+
+/// Lean: `Fixtures.GenericOption.holderOpts` (Fixtures/GenericOption.lean:82)
+pub(crate) fn holder_opts<B: Clone>(xs: List<Option<B>>) -> HolderAtOptionT<B> {
+    holder_last_at_option_t(HolderAtOptionT { v: None, all: xs })
+}
+
+/// Lean: `Fixtures.GenericOption.holderOfOpts` (Fixtures/GenericOption.lean:86)
+pub fn holder_of_opts<B: Clone>(xs: List<Option<B>>) -> HolderAtOptionT<B> {
+    holder_opts(xs)
+}
+
+/// Lean: `Fixtures.GenericOption.mkBoxes` (Fixtures/GenericOption.lean:94)
+pub(crate) fn mk_boxes<B: Clone>(xs: List<Option<B>>) -> Boxes<B> {
+    Boxes { inner: holder_opts(xs.clone()), count: xs.length() }
+}
+
+/// Lean: `Fixtures.GenericOption.pickLast` (Fixtures/GenericOption.lean:99)
+pub(crate) fn pick_last<B: Clone + 'static>(xs: List<Option<B>>) -> Option<Option<B>> {
+    pick_at_option_t(Arc::new(last_of_at_option_t) as Arc<dyn Fn(List<Option<B>>) -> Option<Option<B>>>, xs)
+}
+
+/// Lean: `Fixtures.GenericOption.pickMapped` (Fixtures/GenericOption.lean:102)
+pub(crate) fn pick_mapped<B: Clone + 'static, C: Clone + 'static>(f: Arc<dyn Fn(B) -> C>, xs: List<Option<B>>) -> Option<Option<C>> {
+    pick_at_option_t(Arc::new(move |ys: List<Option<C>>| last_acc_at_option_t(None, ys)) as Arc<dyn Fn(List<Option<C>>) -> Option<Option<C>>>, xs.map(|x3| x3.map(f.as_ref())))
+}
+
+/// Lean: `Fixtures.GenericOption.showNested3` (Fixtures/GenericOption.lean:106)
+pub(crate) fn show_nested3(x: Option<Option<Option<Nat>>>) -> String {
+    match x {
+        None => String::from("none"),
+        Some(val) => String::from("some ") + &show_nested(val),
+    }
+}
+
+/// Lean: `Fixtures.GenericOption.showBoxes` (Fixtures/GenericOption.lean:110)
+pub(crate) fn show_boxes(b: Boxes<Nat>) -> String {
+    String::from("count=") + &b.count.to_string() + " v=" + &show_nested(b.inner.v) + " all=" + &list_to_string(inst_to_string_string(), b.inner.all.map(show_opt))
+}
+
+/// Lean: `Fixtures.GenericOption.parseOpt` (Fixtures/GenericOption.lean:113)
 pub(crate) fn parse_opt(s: String) -> Option<Nat> {
     if s == "-" { None } else { leanto_impl_string_to_nat_(s) }
 }
 
-/// Lean: `Fixtures.GenericOption.parseOpts` (Fixtures/GenericOption.lean:55)
+/// Lean: `Fixtures.GenericOption.parseOpts` (Fixtures/GenericOption.lean:115)
 pub fn parse_opts(arg: String) -> List<Option<Nat>> {
     if arg.is_empty() { List::new() } else { rt::str_split_on(&arg, &String::from(",")).map(parse_opt) }
 }
 
-/// Lean: `Fixtures.GenericOption.runGeneric` (Fixtures/GenericOption.lean:59)
+/// Lean: `Fixtures.GenericOption.runGeneric` (Fixtures/GenericOption.lean:119)
 pub fn run_generic(w: String, arg: String) -> String {
+    let x18 = BEq { beq: Arc::new(move |a: String, b: String| a == b) };
     let xs = parse_opts(arg);
-    if w == "last" { show_nested(last_of_at_option_nat(xs)) } else if w == "acc" { show_nested(last_acc_at_option_nat(None, xs)) } else if w == "lookup" {
-        show_nested(lookup_at_option_nat(BEq { beq: Arc::new(move |a: String, b: String| a == b) }, String::from("k1"), xs.zip_idx(&Nat::from(0)).map(|x3| {
-            let fst = x3.0.clone();
-            let snd = x3.1;
-            (String::from("k") + &snd.to_string(), fst)
+    if w == "last" { show_nested(last_of_at_option_t(xs)) } else if w == "acc" { show_nested(last_acc_at_option_t(None, xs)) } else if w == "lookup" {
+        show_nested(lookup_at_option_t(x18, String::from("k1"), xs.zip_idx(&Nat::from(0)).map(|x13| {
+            let fst2 = x13.0.clone();
+            let snd2 = x13.1;
+            (String::from("k") + &snd2.to_string(), fst2)
         })))
     } else if w == "two" {
-        let x33 = last_two_at_option_nat(xs);
-        show_nested(x33.0) + " " + &show_nested(x33.1)
+        let x43 = last_two_at_option_t(xs);
+        show_nested(x43.0) + " " + &show_nested(x43.1)
     } else if w == "unit" {
-        let x43 = last_of_at_unit(xs.map(|_x| ()));
-        if x43.is_none() { String::from("none") } else { String::from("some ()") }
-    } else if w == "holder" { show_holder(mk_holder(xs)) } else { String::from("unknown") }
+        let x53 = last_of_at_unit(xs.map(|_x11| ()));
+        if x53.is_none() { String::from("none") } else { String::from("some ()") }
+    } else if w == "holder" { show_holder(mk_holder(xs)) } else if w == "opts" { show_nested(last_of_opts(xs)) } else if w == "opts2" { show_nested(last_of_opts2(xs)) } else if w == "twoOpts" {
+        let x74 = last_two_opts(xs);
+        show_nested(x74.0) + " " + &show_nested(x74.1)
+    } else if w == "someLast" {
+        show_nested(some_last(xs.map(|x9| {
+            x9.unwrap_or(Nat::from(0))
+        })))
+    } else if w == "someLast3" { show_nested3(some_last_at_option_t(xs)) } else if w == "lookupOpt" {
+        show_nested(lookup_opt(x18, String::from("k1"), xs.zip_idx(&Nat::from(0)).map(|x4| {
+            let fst = x4.0.clone();
+            let snd = x4.1;
+            (String::from("k") + &snd.to_string(), fst)
+        })))
+    } else if w == "holderOpts" { show_holder(holder_of_opts(xs)) } else if w == "boxes" { show_boxes(mk_boxes(xs)) } else if w == "pickLast" { show_nested(pick_last(xs)) } else if w == "pickMapped" { show_nested(pick_mapped(Arc::new(move |x: Nat| x + 10), xs)) } else { String::from("unknown") }
 }

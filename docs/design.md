@@ -441,19 +441,31 @@ them, and conformance vectors must include cases that exercise them: they are
   marks for Java, Go and Rust, whose options nest. Generic code cannot box
   by its type argument: in `def lastOf : List α → Option α`, `some x` is
   `x` whatever `α` is. So a call of a generic function with a nullable type
-  argument (`lastOf (α := Option Nat)`) goes to a copy of the function at
-  that type, `lastOf._boxed.OptionNat` (`lastOf_at_OptionNat` in generated
-  code), lowered with `α := Option Nat`, where `some x` boxes like any other
-  nested `Option`. Its other type arguments stay type parameters; a call
-  inside the copy at the same types is the copy itself (recursion, loops). A
-  type with a field `Option α` (directly or through another type) at a
-  nullable `α` is likewise a copy of the type at that argument
-  (`Holder_at_OptionNat`), with its own JSON codec. Copies are made in
-  every language (Java, Go and Rust do not need them, but the IR is shared
-  and they are the same code at a concrete type). Still rejected: such a
-  call or type at an `Option` of the caller's own type parameter
-  (`lastOf (α := Option β)` inside generic code over `β`), where there is
-  no concrete type to copy at.
+  argument goes to a copy of the function at that argument's *shape*: its
+  `Option`s down to a non-nullable type, which is a hole, a type parameter
+  of the copy. `lastOf (α := Option Nat)` and `lastOf (α := Option β)`
+  inside generic code over `β` both call `lastOf._boxed.OptionT`
+  (`lastOf_at_OptionT<T>` in generated code), lowered with `α := Option
+  T`, where `some x` boxes like any other nested `Option`;
+  `Option (Option Nat)` is `OptionOptionT`, `Unit` is `Unit`
+  (`Lower.instCall?`, `nullableShape`). This is sound because generic code
+  only ever runs at non-nullable type arguments: every call at a nullable
+  one goes to a copy, inside copies too, so a hole is never `null`, and
+  `Option β` in generic code is `β | null`. Host code calling a generic
+  `@[leanto]` function is the exception (limitations.md). The function's
+  other type arguments stay type parameters; a call inside the copy at the
+  same shape is the copy itself (recursion, loops). A function that calls
+  itself at a deeper `Option` would need a copy per depth: copies stop at 8
+  nested `Option`s with an error. A type with a field `Option α` (directly
+  or through another type) at a nullable `α` is likewise a copy of the type
+  at that shape (`Holder_at_OptionT<T>`), with its own JSON codec. Keying by
+  shape, not by the concrete type, matters for Java, Go and Rust:
+  `Holder (Option Nat)` built by generic code over `β` and by concrete code
+  must be one nominal type. Copies are made in every language (Java, Go
+  and Rust do not need them, but the IR is shared and they are the same
+  code at a narrower type). Before 2026-12-04 copies were per concrete type
+  (`lastOf_at_OptionNat`), and a call at an `Option` of the caller's own
+  type parameter was rejected.
 - **Structural equality**: Python dataclasses and Ruby `Data` have it; TS needs
   generated `equals`/`hash`.
 - **Recursion depth**: Python's default limit is 1000. Self tail calls are
