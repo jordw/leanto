@@ -9,11 +9,22 @@ export interface BEq<A> {
   readonly beq: ((a0: A, a1: A) => boolean);
 }
 
+/** @internal */ export interface Substring_Raw {
+  readonly str: string;
+  readonly startPos: bigint;
+  readonly stopPos: bigint;
+}
+
 /** @internal */ export interface ToString<A> {
   readonly toString: ((a0: A) => string);
 }
 
 export type Ordering = "lt" | "eq" | "gt";
+
+/** @internal */ export interface String_Legacy_Iterator {
+  readonly s: string;
+  readonly i: bigint;
+}
 
 /** @internal */ export interface Std_Legacy_Range {
   readonly start: bigint;
@@ -44,6 +55,20 @@ export type Ordering = "lt" | "eq" | "gt";
 /** Lean: `instInhabitedNat` (Init/Prelude.lean:1373) */
 /** @internal */ export function instInhabitedNat(): Inhabited<bigint> {
   return { default: 0n };
+}
+
+/** Lean: `Char.utf8Size` (Init/Prelude.lean:3047) */
+/** @internal */ export function Char_utf8Size(c: string): bigint {
+  const v = BigInt(c.codePointAt(0)!);
+  if (v <= 127n) {
+    return 1n;
+  } else if (v <= 2047n) {
+    return 2n;
+  } else if (v <= 65535n) {
+    return 3n;
+  } else {
+    return 4n;
+  }
 }
 
 /** Lean: `instInhabitedList` (Init/Prelude.lean:3125) */
@@ -103,6 +128,18 @@ export type Ordering = "lt" | "eq" | "gt";
       }
     }
   }
+}
+
+/** Lean: `Substring.Raw.bsize` (Init/Prelude.lean:3777) */
+/** @internal */ export function Substring_Raw_bsize(x: Substring_Raw): bigint {
+  const startPos = x.startPos;
+  const stopPos = x.stopPos;
+  return rt.natSub(stopPos, startPos);
+}
+
+/** Lean: `String.toRawSubstring` (Init/Prelude.lean:3801) */
+/** @internal */ export function String_toRawSubstring(s: string): Substring_Raw {
+  return { str: s, startPos: 0n, stopPos: rt.strUtf8Size(s) };
 }
 
 /** Lean: `instBEqOption.beq` (Init/Core.lean:19) */
@@ -300,6 +337,11 @@ function List_getLast<A>(x: readonly A[]): A {
       return c === "\r" || c === "\n";
     }
   }
+}
+
+/** Lean: `Char.isDigit` (Init/Data/Char/Basic.lean:124) */
+/** @internal */ export function Char_isDigit(c: string): boolean {
+  return "0" <= c && c <= "9";
 }
 
 /** Lean: `Char.toLower` (Init/Data/Char/Basic.lean:149) */
@@ -523,6 +565,233 @@ function _private_Init_Data_List_Impl_0_List_takeWhileTR_go<A>(p: ((a0: A) => bo
       return "[" + inst.toString(head) + "]";
     } else {
       return tail.reduce((l: string, r: A): string => l + ", " + inst.toString(r), "[" + inst.toString(head)) + "]";
+    }
+  }
+}
+
+/** Lean: `String.Pos.Raw.offsetOfPosAux` (Init/Data/String/Basic.lean:2949) */
+/** @internal */ export function String_Pos_Raw_offsetOfPosAux(s: string, pos: bigint, i: bigint, offset: bigint): bigint {
+  while (true) {
+    if (pos <= i) {
+      return offset;
+    } else if (rt.strUtf8Size(s) <= i) {
+      return offset;
+    } else {
+      [i, offset] = [i + Char_utf8Size(rt.strGet(s, i)), offset + 1n];
+      continue;
+    }
+  }
+}
+
+/** Lean: `String.Pos.Raw.substrEq` (Init/Data/String/Basic.lean:2991) */
+/** @internal */ export function String_Pos_Raw_substrEq(s1: string, pos1: bigint, s2: string, pos2: bigint, sz: bigint): boolean {
+  const x5 = pos1 + sz <= rt.strUtf8Size(s1);
+  if (x5) {
+    return pos2 + sz <= rt.strUtf8Size(s2) && _private_Init_Data_String_Basic_0_String_Pos_Raw_substrEq_loop(s1, s2, pos1, pos2, pos1 + sz);
+  } else {
+    return x5;
+  }
+}
+
+/** Lean: `_private.Init.Data.String.Basic.0.String.Pos.Raw.substrEq.loop` (Init/Data/String/Basic.lean:3002) */
+function _private_Init_Data_String_Basic_0_String_Pos_Raw_substrEq_loop(s1: string, s2: string, off1: bigint, off2: bigint, stop1: bigint): boolean {
+  while (true) {
+    if (off1 < stop1) {
+      const c_ = rt.strGet(s1, off1);
+      const c_2 = rt.strGet(s2, off2);
+      const x6 = c_ === c_2;
+      if (x6) {
+        let y: bigint;
+        const v = BigInt(c_.codePointAt(0)!);
+        if (v <= 127n) {
+          y = 1n;
+        } else if (v <= 2047n) {
+          y = 2n;
+        } else if (v <= 65535n) {
+          y = 3n;
+        } else {
+          y = 4n;
+        }
+        let y2: bigint;
+        const v2 = BigInt(c_2.codePointAt(0)!);
+        if (v2 <= 127n) {
+          y2 = 1n;
+        } else if (v2 <= 2047n) {
+          y2 = 2n;
+        } else if (v2 <= 65535n) {
+          y2 = 3n;
+        } else {
+          y2 = 4n;
+        }
+        [off1, off2] = [off1 + y, off2 + y2];
+        continue;
+      } else {
+        return x6;
+      }
+    } else {
+      return true;
+    }
+  }
+}
+
+/** Lean: `String.Legacy.mkIterator` (Init/Data/String/Iterator.lean:56) */
+/** @internal */ export function String_Legacy_mkIterator(s: string): String_Legacy_Iterator {
+  return { s, i: 0n };
+}
+
+/** Lean: `String.Legacy.Iterator.curr` (Init/Data/String/Iterator.lean:93) */
+/** @internal */ export function String_Legacy_Iterator_curr(x: String_Legacy_Iterator): string {
+  const s = x.s;
+  const i = x.i;
+  return rt.strGet(s, i);
+}
+
+/** Lean: `String.Legacy.Iterator.next` (Init/Data/String/Iterator.lean:108) */
+/** @internal */ export function String_Legacy_Iterator_next(x: String_Legacy_Iterator): String_Legacy_Iterator {
+  const s = x.s;
+  const i = x.i;
+  return { s, i: i + Char_utf8Size(rt.strGet(s, i)) };
+}
+
+/** Lean: `String.Legacy.Iterator.hasNext` (Init/Data/String/Iterator.lean:136) */
+/** @internal */ export function String_Legacy_Iterator_hasNext(x: String_Legacy_Iterator): boolean {
+  const s = x.s;
+  const i = x.i;
+  return i < rt.strUtf8Size(s);
+}
+
+/** Lean: `Substring.Raw.toSlice?` (Init/Data/String/Substring.lean:32) */
+function Substring_Raw_toSlice_(s: Substring_Raw): string | null {
+  const x = s.str;
+  const x2 = s.startPos;
+  if (rt.strIsValid(x, x2)) {
+    if (rt.strIsValid(s.str, s.stopPos)) {
+      if (s.startPos <= s.stopPos) {
+        return rt.strExtract(x, x2, s.stopPos);
+      } else {
+        return null;
+      }
+    } else {
+      return null;
+    }
+  } else {
+    return null;
+  }
+}
+
+/** Lean: `Substring.Raw.toString` (Init/Data/String/Substring.lean:55) */
+/** @internal */ export function Substring_Raw_toString(x: Substring_Raw): string {
+  const str = x.str;
+  const startPos = x.startPos;
+  const stopPos = x.stopPos;
+  return rt.strExtract(str, startPos, stopPos);
+}
+
+/** Lean: `Substring.Raw.next` (Init/Data/String/Substring.lean:80) */
+function Substring_Raw_next(x: Substring_Raw, x2: bigint): bigint {
+  const str = x.str;
+  const startPos = x.startPos;
+  const stopPos = x.stopPos;
+  const absP = startPos + x2;
+  if (absP === stopPos) {
+    return x2;
+  } else {
+    return rt.natSub(absP + Char_utf8Size(rt.strGet(str, absP)), startPos);
+  }
+}
+
+/** Lean: `Substring.Raw.nextn` (Init/Data/String/Substring.lean:117) */
+function Substring_Raw_nextn(x: Substring_Raw, x2: bigint, x3: bigint): bigint {
+  while (true) {
+    if (x2 === 0n) {
+      return x3;
+    } else {
+      const n = rt.natSub(x2, 1n);
+      [x2, x3] = [n, Substring_Raw_next(x, x3)];
+      continue;
+    }
+  }
+}
+
+/** Lean: `Substring.Raw.posOf` (Init/Data/String/Substring.lean:154) */
+/** @internal */ export function Substring_Raw_posOf(s: Substring_Raw, c: string): bigint {
+  const x5 = rt.optionMap((x: string): bigint => rt.strFind(x, (c2: string): boolean => c2 === c, 0n) ?? rt.strUtf8Size(x), Substring_Raw_toSlice_(s));
+  if (x5 === null) {
+    return Substring_Raw_bsize(s);
+  } else {
+    const val = x5;
+    return val;
+  }
+}
+
+/** Lean: `Substring.Raw.drop` (Init/Data/String/Substring.lean:161) */
+/** @internal */ export function Substring_Raw_drop(x: Substring_Raw, x2: bigint): Substring_Raw {
+  const str = x.str;
+  const startPos = x.startPos;
+  const stopPos = x.stopPos;
+  return { str, startPos: startPos + Substring_Raw_nextn(x, x2, 0n), stopPos };
+}
+
+/** Lean: `Substring.Raw.extract` (Init/Data/String/Substring.lean:210) */
+/** @internal */ export function Substring_Raw_extract(x: Substring_Raw, x2: bigint, x3: bigint): Substring_Raw {
+  const str = x.str;
+  const startPos = x.startPos;
+  const stopPos = x.stopPos;
+  if (x3 <= x2) {
+    return { str: "", startPos: 0n, stopPos: 0n };
+  } else {
+    return { str, startPos: rt.min(stopPos, startPos + x2), stopPos: rt.min(stopPos, startPos + x3) };
+  }
+}
+
+/** Lean: `Substring.Raw.takeWhileAux` (Init/Data/String/Substring.lean:299) */
+function Substring_Raw_takeWhileAux(s: string, stopPos: bigint, p: ((a0: string) => boolean), i: bigint): bigint {
+  while (true) {
+    const x4 = i < stopPos;
+    if (x4) {
+      if (p(rt.strGet(s, i)) === x4) {
+        i = i + Char_utf8Size(rt.strGet(s, i));
+        continue;
+      } else {
+        return i;
+      }
+    } else {
+      return i;
+    }
+  }
+}
+
+/** Lean: `Substring.Raw.takeWhile` (Init/Data/String/Substring.lean:308) */
+/** @internal */ export function Substring_Raw_takeWhile(x: Substring_Raw, x2: ((a0: string) => boolean)): Substring_Raw {
+  const str = x.str;
+  const startPos = x.startPos;
+  const stopPos = x.stopPos;
+  const e = Substring_Raw_takeWhileAux(str, stopPos, x2, startPos);
+  return { str, startPos, stopPos: e };
+}
+
+/** Lean: `Substring.Raw.dropWhile` (Init/Data/String/Substring.lean:321) */
+/** @internal */ export function Substring_Raw_dropWhile(x: Substring_Raw, x2: ((a0: string) => boolean)): Substring_Raw {
+  const str = x.str;
+  const startPos = x.startPos;
+  const stopPos = x.stopPos;
+  const b = Substring_Raw_takeWhileAux(str, stopPos, x2, startPos);
+  return { str, startPos: b, stopPos };
+}
+
+/** Lean: `String.splitAux` (Init/Data/String/Legacy.lean:22) */
+/** @internal */ export function String_splitAux(s: string, p: ((a0: string) => boolean), b: bigint, i: bigint, r: readonly string[]): readonly string[] {
+  while (true) {
+    if (rt.strUtf8Size(s) <= i) {
+      const r2 = [rt.strExtract(s, b, i), ...r];
+      return [...r2].reverse();
+    } else if (p(rt.strGet(s, i))) {
+      const i_ = i + Char_utf8Size(rt.strGet(s, i));
+      [b, i, r] = [i_, i_, [rt.strExtract(s, b, i), ...r]];
+      continue;
+    } else {
+      i = i + Char_utf8Size(rt.strGet(s, i));
+      continue;
     }
   }
 }
@@ -773,4 +1042,194 @@ function Leanto_Impl_dropCopies(pl: readonly string[], x: bigint, x2: readonly s
 /** Lean: `Leanto.Impl.stringTrimAsciiEnd` (Leanto/Impl.lean:224) */
 /** @internal */ export function Leanto_Impl_stringTrimAsciiEnd(s: string): string {
   return [...List_dropWhile((c: string): boolean => Char_isWhitespace(c), [...[...s]].reverse())].reverse().join("");
+}
+
+/** Lean: `Leanto.Impl.rawGet?` (Leanto/Impl.lean:241) */
+/** @internal */ export function Leanto_Impl_rawGet_(s: string, p: bigint): string | null {
+  let y: boolean;
+  const x2 = p < rt.strUtf8Size(s);
+  if (x2) {
+    y = rt.strIsValid(s, p);
+  } else {
+    y = x2;
+  }
+  if (y) {
+    return rt.strGet(s, p);
+  } else {
+    return null;
+  }
+}
+
+/** Lean: `Leanto.Impl.rawGetBang` (Leanto/Impl.lean:245) */
+/** @internal */ export function Leanto_Impl_rawGetBang(s: string, p: bigint): string {
+  let y: boolean;
+  const x3 = p < rt.strUtf8Size(s);
+  if (x3) {
+    y = rt.strIsValid(s, p);
+  } else {
+    y = x3;
+  }
+  if (y) {
+    return rt.strGet(s, p);
+  } else {
+    return rt.panic("PANIC at " + "Leanto.Impl.rawGetBang" + " " + "Leanto.Impl" + ":" + String(249n) + ":" + String(7n) + ": " + "invalid `String.Pos` at `String.get!`", Char_instInhabited().default);
+  }
+}
+
+/** Lean: `Leanto.Impl.posGet?` (Leanto/Impl.lean:255) */
+/** @internal */ export function Leanto_Impl_posGet_(s: string, p: bigint): string | null {
+  if (p === rt.strUtf8Size(s)) {
+    return null;
+  } else {
+    return rt.strGet(s, p);
+  }
+}
+
+/** Lean: `Leanto.Impl.posGetBang` (Leanto/Impl.lean:259) */
+/** @internal */ export function Leanto_Impl_posGetBang(s: string, p: bigint): string {
+  if (p === rt.strUtf8Size(s)) {
+    return rt.panic("PANIC at " + "Leanto.Impl.posGetBang" + " " + "Leanto.Impl" + ":" + String(261n) + ":" + String(29n) + ": " + "Cannot retrieve character at end position", Char_instInhabited().default);
+  } else {
+    return rt.strGet(s, p);
+  }
+}
+
+/** Lean: `Leanto.Impl.posNext?` (Leanto/Impl.lean:264) */
+/** @internal */ export function Leanto_Impl_posNext_(s: string, p: bigint): bigint | null {
+  if (p === rt.strUtf8Size(s)) {
+    return null;
+  } else {
+    return p + Char_utf8Size(rt.strGet(s, p));
+  }
+}
+
+/** Lean: `Leanto.Impl.posNextBang` (Leanto/Impl.lean:268) */
+/** @internal */ export function Leanto_Impl_posNextBang(s: string, p: bigint): bigint {
+  if (p === rt.strUtf8Size(s)) {
+    return rt.panic("PANIC at " + "Leanto.Impl.posNextBang" + " " + "Leanto.Impl" + ":" + String(270n) + ":" + String(29n) + ": " + "Cannot advance the end position", instInhabitedNat().default);
+  } else {
+    return p + Char_utf8Size(rt.strGet(s, p));
+  }
+}
+
+/** Lean: `Leanto.Impl.posPrev?` (Leanto/Impl.lean:275) */
+/** @internal */ export function Leanto_Impl_posPrev_(s: string, p: bigint): bigint | null {
+  if (p === 0n) {
+    return null;
+  } else {
+    return rt.strPrev(s, p);
+  }
+}
+
+/** Lean: `Leanto.Impl.posPrevBang` (Leanto/Impl.lean:278) */
+/** @internal */ export function Leanto_Impl_posPrevBang(s: string, p: bigint): bigint {
+  if (p === 0n) {
+    return rt.panic("PANIC at " + "Leanto.Impl.posPrevBang" + " " + "Leanto.Impl" + ":" + String(280n) + ":" + String(16n) + ": " + "The start position has no previous position", instInhabitedNat().default);
+  } else {
+    return rt.strPrev(s, p);
+  }
+}
+
+/** Lean: `Leanto.Impl.pos?` (Leanto/Impl.lean:282) */
+/** @internal */ export function Leanto_Impl_pos_(s: string, p: bigint): bigint | null {
+  if (rt.strIsValid(s, p)) {
+    return p;
+  } else {
+    return null;
+  }
+}
+
+/** Lean: `Leanto.Impl.posBang` (Leanto/Impl.lean:285) */
+/** @internal */ export function Leanto_Impl_posBang(s: string, p: bigint): bigint {
+  if (rt.strIsValid(s, p)) {
+    return p;
+  } else {
+    return rt.panic("PANIC at " + "Leanto.Impl.posBang" + " " + "Leanto.Impl" + ":" + String(287n) + ":" + String(46n) + ": " + "Offset is not at a valid UTF-8 character boundary", instInhabitedNat().default);
+  }
+}
+
+/** Lean: `Leanto.Impl.slice?` (Leanto/Impl.lean:299) */
+/** @internal */ export function Leanto_Impl_slice_(s: string, b: bigint, e: bigint): string | null {
+  if (b <= e) {
+    return rt.strExtract(s, b, e);
+  } else {
+    return null;
+  }
+}
+
+/** Lean: `Leanto.Impl.sliceBang` (Leanto/Impl.lean:302) */
+/** @internal */ export function Leanto_Impl_sliceBang(s: string, b: bigint, e: bigint): string {
+  if (b <= e) {
+    return rt.strExtract(s, b, e);
+  } else {
+    return rt.panic("PANIC at " + "Leanto.Impl.sliceBang" + " " + "Leanto.Impl" + ":" + String(304n) + ":" + String(35n) + ": " + "Starting position must be less than or equal to end position.", String_instInhabited().default);
+  }
+}
+
+/** Lean: `Leanto.Impl.splitFrom` (Leanto/Impl.lean:315) */
+/** @internal */ export function Leanto_Impl_splitFrom(p: ((a0: string) => boolean), incl: boolean, x: readonly string[], x2: readonly string[], x3: readonly string[]): readonly string[] {
+  x3 = [...x3].reverse();
+  let i: number = 0;
+  while (true) {
+    let y: boolean;
+    if (i >= x.length) {
+      if (incl) {
+        y = x2.length === 0;
+      } else {
+        y = incl;
+      }
+    } else {
+      const head: string = x[i]!;
+      if (p(head)) {
+        let y2: readonly string[];
+        if (incl) {
+          y2 = [...[head, ...x2]].reverse();
+        } else {
+          y2 = [...x2].reverse();
+        }
+        [i, x2, x3] = [i + 1, [], rt.pushOwned(x3, y2.join(""))];
+        continue;
+      } else {
+        [i, x2] = [i + 1, [head, ...x2]];
+        continue;
+      }
+    }
+    if (y) {
+      return x3;
+    } else {
+      return [...[[...x2].reverse().join(""), ...[...x3].reverse()]].reverse();
+    }
+  }
+}
+
+/** Lean: `Leanto.Impl.stringSplitS` (Leanto/Impl.lean:330) */
+/** @internal */ export function Leanto_Impl_stringSplitS(s: string, p: string): readonly string[] {
+  if (p === "") {
+    return ["", ...[...[...s].map((c: string): string => c), ""]];
+  } else {
+    return rt.splitOn(s, p);
+  }
+}
+
+/** Lean: `Leanto.Impl.stringSplitInclusiveS` (Leanto/Impl.lean:341) */
+/** @internal */ export function Leanto_Impl_stringSplitInclusiveS(s: string, p: string): readonly string[] {
+  if (p === "") {
+    return ["", ...[...s].map((c: string): string => c)];
+  } else {
+    const parts = rt.splitOn(s, p);
+    let y: string;
+    const x11 = parts.at(-1) ?? null;
+    if (x11 === null) {
+      y = "";
+    } else {
+      const val = x11;
+      y = val;
+    }
+    const x17 = parts.slice(0, Number(rt.natSub(BigInt(parts.length), 1n))).map((x: string): string => x + p);
+    if (y === "") {
+      return [...x17];
+    } else {
+      return [...x17, y];
+    }
+  }
 }

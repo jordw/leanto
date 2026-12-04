@@ -23,6 +23,7 @@ fixtures/regress.rb
 fixtures/regress/child.rb
 fixtures/semantics.rb
 fixtures/spike.rb
+fixtures/str_pos.rb
 fixtures/strs.rb
 fixtures/trees.rb
 fixtures/unused_param.rb

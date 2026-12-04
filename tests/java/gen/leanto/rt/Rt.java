@@ -133,7 +133,159 @@ public final class Rt {
     return out.toString();
   }
 
-  /** `String.splitOn`: an empty separator gives `[s]`; otherwise the parts
+    // String positions (`String.Pos`): UTF-8 byte offsets, as in Lean. A Java
+  // string is UTF-16, so the functions below read a UTF-8 copy of it, made
+  // once and kept for the last 4 strings used (`utf8Of`); an ASCII string,
+  // where a byte offset is a UTF-16 index, needs none. Lean's meaning on any
+  // offset: mid-character and past the end too (docs/design.md §3.4).
+
+  private static final byte[] ASCII = new byte[0];
+  /** The UTF-8 bytes of the strings used last, least recent first, each keyed
+   * by the string object last passed (an equal string held elsewhere would be
+   * compared character by character on every lookup). */
+  private static final java.util.LinkedHashMap<String, byte[]> UTF8_CACHE = new java.util.LinkedHashMap<>();
+  private record Utf8Last(String s, byte[] u) {}
+  private static volatile Utf8Last utf8Last = new Utf8Last(null, ASCII);
+
+  /** The UTF-8 bytes of {@code s}, or {@code ASCII} for an ASCII string. */
+  @SuppressWarnings("StringEquality")
+  private static byte[] utf8Of(String s) {
+    Utf8Last last = utf8Last;
+    if (last.s() == s) return last.u();
+    synchronized (UTF8_CACHE) {
+      byte[] u = UTF8_CACHE.remove(s);
+      if (u == null) {
+        u = ASCII;
+        for (int i = 0; i < s.length(); i++) {
+          if (s.charAt(i) >= 0x80) {
+            u = s.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            break;
+          }
+        }
+        if (UTF8_CACHE.size() >= 4) UTF8_CACHE.remove(UTF8_CACHE.keySet().iterator().next());
+      }
+      UTF8_CACHE.put(s, u);
+      utf8Last = new Utf8Last(s, u);
+      return u;
+    }
+  }
+
+  private static int utf8Size(String s, byte[] u) {
+    return u == ASCII ? s.length() : u.length;
+  }
+
+  /** Whether byte {@code i} (below the size) starts a character. */
+  private static boolean charStart(byte[] u, int i) {
+    return u == ASCII || (u[i] & 0xC0) != 0x80;
+  }
+
+  /** {@code p} as an index if it is below {@code n}, else -1. */
+  private static int below(BigInteger p, int n) {
+    return p.bitLength() <= 31 && p.intValue() < n ? p.intValue() : -1;
+  }
+
+  /** `String.utf8ByteSize`. */
+  public static BigInteger stringUtf8Size(String s) {
+    return BigInteger.valueOf(utf8Size(s, utf8Of(s)));
+  }
+
+  /** `String.Pos.Raw.isValid`: the end, or the start of a character. */
+  public static boolean stringIsValid(String s, BigInteger p) {
+    byte[] u = utf8Of(s);
+    int n = utf8Size(s, u);
+    int i = below(p, n);
+    return i >= 0 ? charStart(u, i) : p.equals(BigInteger.valueOf(n));
+  }
+
+  /** `String.Pos.Raw.get`: the character starting at byte `p`, else `'A'`. */
+  public static int stringGet(String s, BigInteger p) {
+    byte[] u = utf8Of(s);
+    int i = below(p, utf8Size(s, u));
+    if (i < 0 || !charStart(u, i)) return 'A';
+    if (u == ASCII) return s.charAt(i);
+    int b = u[i] & 0xFF;
+    int w = b < 0x80 ? 1 : b < 0xE0 ? 2 : b < 0xF0 ? 3 : 4;
+    return new String(u, i, w, java.nio.charset.StandardCharsets.UTF_8).codePointAt(0);
+  }
+
+  /** `String.Pos.Raw.prev`: the start of the character before `p` (of the
+   * one `p` is inside), `p - 1` past the end, `0` at `0`. */
+  public static BigInteger stringPrev(String s, BigInteger p) {
+    byte[] u = utf8Of(s);
+    int n = utf8Size(s, u);
+    if (p.signum() == 0) return p;
+    if (p.compareTo(BigInteger.valueOf(n)) > 0) return p.subtract(BigInteger.ONE);
+    int i = p.intValue() - 1;
+    while (i > 0 && !charStart(u, i)) i--;
+    return BigInteger.valueOf(i);
+  }
+
+  /** The width of the character whose first byte is {@code b}. */
+  private static int width(byte b) {
+    int x = b & 0xFF;
+    return x < 0x80 ? 1 : x < 0xE0 ? 2 : x < 0xF0 ? 3 : 4;
+  }
+
+  /** The character at byte {@code i} (a character start below the size). */
+  private static int charAt(String s, byte[] u, int i) {
+    if (u == ASCII) return s.charAt(i);
+    return new String(u, i, width(u[i]), java.nio.charset.StandardCharsets.UTF_8).codePointAt(0);
+  }
+
+  /** `find?` and `Pos.find` with a `Char` or a predicate: the first position
+   * at or after `q` (a valid one) whose character satisfies `p`. */
+  public static Optional<BigInteger> stringFind(String s, Function<Integer, Boolean> p, BigInteger q) {
+    byte[] u = utf8Of(s);
+    int n = utf8Size(s, u);
+    for (int i = q.intValue(); i < n; i += u == ASCII ? 1 : width(u[i])) {
+      if (p.apply(charAt(s, u, i))) return Optional.of(BigInteger.valueOf(i));
+    }
+    return Optional.empty();
+  }
+
+  /** `revFind?` and `Pos.revFind?`: the last position before `q` (a valid
+   * one) whose character satisfies `p`. */
+  public static Optional<BigInteger> stringRevFind(String s, Function<Integer, Boolean> p, BigInteger q) {
+    byte[] u = utf8Of(s);
+    for (int i = q.intValue(); i > 0;) {
+      i--;
+      while (i > 0 && !charStart(u, i)) i--;
+      if (p.apply(charAt(s, u, i))) return Optional.of(BigInteger.valueOf(i));
+    }
+    return Optional.empty();
+  }
+
+  /** `find?` and `Pos.find` with a string: where `pat` first occurs at or
+   * after `q` (a valid position; the empty string occurs at `q`). */
+  public static Optional<BigInteger> stringFindStr(String s, String pat, BigInteger q) {
+    byte[] u = utf8Of(s);
+    if (u == ASCII) {
+      int i = s.indexOf(pat, q.intValue());
+      return i < 0 ? Optional.empty() : Optional.of(BigInteger.valueOf(i));
+    }
+    byte[] v = pat.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+    outer:
+    for (int i = q.intValue(); i + v.length <= u.length; i++) {
+      for (int j = 0; j < v.length; j++) if (u[i + j] != v[j]) continue outer;
+      return Optional.of(BigInteger.valueOf(i));
+    }
+    return Optional.empty();
+  }
+
+  /** `String.Pos.Raw.extract`: the bytes from `b` to `e`; nothing unless `b`
+   * starts a character before `e`, and up to the end if `e` is not a
+   * position. */
+  public static String stringExtract(String s, BigInteger b, BigInteger e) {
+    byte[] u = utf8Of(s);
+    int n = utf8Size(s, u);
+    int i = below(b, n);
+    if (b.compareTo(e) >= 0 || i < 0 || !charStart(u, i)) return "";
+    int j = below(e, n);
+    int end = j >= 0 && charStart(u, j) ? j : n;
+    return u == ASCII ? s.substring(i, end) : new String(u, i, end - i, java.nio.charset.StandardCharsets.UTF_8);
+  }
+
+/** `String.splitOn`: an empty separator gives `[s]`; otherwise the parts
    * between the leftmost non-overlapping occurrences, empty ones included. */
   public static List<String> splitOn(String s, String sep) {
     if (sep.isEmpty()) return List.of(s);

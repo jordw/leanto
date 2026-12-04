@@ -22,8 +22,14 @@ hit the first two items below.
   belong in your app.
 - **Types that depend on values**, other than `Fin n` (a `Nat`) and
   `Vector α n` (an array): `structure Sized (n : Nat)` is rejected.
-- **String positions:** functions on `String.Pos` (UTF-8 byte offsets, such
-  as `find?`, `split`, `positions`) and taking a `String.Slice` apart.
+- **Lean's iterators (`Std.Iter`)**, except the pieces of a split as a list:
+  `(s.split ',').toList` and `toArray` work, but a `for` loop over
+  `s.split ','`, `(s.split p).map f`, `s.positions` and `s.chars` are
+  rejected. Take the list and loop over it, or use `s.toList`.
+- **A `String.Slice`'s underlying string and its bounds in it**
+  (`sl.str`, `sl.startInclusive`, `sl.endExclusive`, `p.str` for a slice
+  position), where Lean's compiler has not already worked them out: a slice
+  is its contents. Positions within the slice work.
 - **`for` over a `Subarray`** (`for x in arr[a:b]`): loop over
   `arr.extract a b` instead. `for` over an `Array` works.
 - **Polymorphic recursion through `Option`**: a function that calls
@@ -39,6 +45,16 @@ hit the first two items below.
   `take`, `drop`, `takeEnd`, `dropEnd`, the `While` forms, `dropPrefix?`,
   `dropSuffix?`, `trimAscii`, `startsWith`, `endsWith`, `isPrefixOf`,
   `contains`, `any`, `all`, `replace`. A `String.Slice` is its contents.
+- **String positions** are UTF-8 byte offsets, as in Lean, in every
+  language, with Lean's results on any offset (mid-character, past the
+  end): `String.Pos` and `String.Slice.Pos` (`startPos`, `endPos`, `get`,
+  `get?`, `next`, `prev`, `pos?`, `sliceFrom`, `extract`, comparisons),
+  `String.Pos.Raw` and its arithmetic, `find?`, `find`, `revFind?`,
+  `Pos.find`, `split`/`splitInclusive` (as a list), the legacy
+  `String.Iterator`, `splitToList` and `Substring.Raw`. Lean 4.36 has no
+  `String.posOf` (use `s.find c`). Panics (`get!` at the end, `pos!` mid-
+  character) print the message from leanto's definition (`Leanto.Impl`),
+  not Lean's, and go on with the same value.
 - **Deep recursion:** recursion with one recursive call per step becomes a
   loop, at any depth. Two recursive calls on one path (tree recursion) and
   mutual recursion still use the host's call stack.
@@ -83,6 +99,11 @@ measured by `bin/test --perf`:
 - taking the tail of a list outside a loop, or `List.drop`, in TypeScript
   and Python;
 - `String.length` in a loop, everywhere but Python (Lean stores it);
+- string positions in TypeScript, Python and Java on a string other than
+  the 4 used last (its UTF-8 copy is made again: O(n)), and in Rust the
+  `Option` and panicking position functions (`p.get?`, `p.next?`,
+  `s.pos? off`, …), which clone the string: in a loop, test
+  `if h : p = s.endPos` and use `p.get h`, `p.next h`;
 - in Rust, an array `set` whose index reads the array, and a list tail
   taken in a `match` whose other branch returns the list.
 

@@ -6,6 +6,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 from .. import leanto_rt as rt
+from ..lean import char_is_digit, char_utf8_size
 
 __all__: list[str] = ["run_perf"]
 
@@ -290,8 +291,55 @@ def _length_go(s: str, acc: int, x: int) -> int:
             continue
 
 
+def _digits_go(s: str, p: int, acc: int, x: int) -> int:
+    """Lean: `Fixtures.Perf.digitsGo` (Fixtures/Perf.lean:142)."""
+    while True:
+        if x == 0:
+            return acc
+        else:
+            n = rt.nat_sub(x, 1)
+            if p == rt.string_utf8_size(s):
+                return acc
+            else:
+                x6 = p + char_utf8_size(rt.string_get(s, p))
+                if char_is_digit(rt.string_get(s, p)):
+                    p, acc, x = x6, acc + 1, n
+                    continue
+                else:
+                    p, x = x6, n
+                    continue
+
+
+def _fields_go(s: str, p: int, acc: int, x: int) -> int:
+    """Lean: `Fixtures.Perf.fieldsGo` (Fixtures/Perf.lean:149)."""
+    while True:
+        if x == 0:
+            return acc
+        else:
+            n = rt.nat_sub(x, 1)
+            q = rt.get_d(rt.string_find(s, lambda c: c == ",", p), rt.string_utf8_size(s))
+            acc2 = acc + len(rt.string_extract(s, p, q))
+            if q == rt.string_utf8_size(s):
+                return acc2
+            else:
+                p, acc, x = q + char_utf8_size(rt.string_get(s, q)), acc2, n
+                continue
+
+
+def _fresh_go(a: str, b: str, c: str, d: str, e: str, acc: int, x: int) -> int:
+    """Lean: `Fixtures.Perf.freshGo` (Fixtures/Perf.lean:158)."""
+    while True:
+        if x == 0:
+            return acc
+        else:
+            n = rt.nat_sub(x, 1)
+            size = acc + rt.string_utf8_size(a) + ord(rt.string_get(a, 1))
+            a, b, c, d, e, acc, x = b, c, d, e, a, size, n
+            continue
+
+
 def _insert_shared_go(m: Mapping[int, int], prev: Mapping[int, int], x: int) -> int:
-    """Lean: `Fixtures.Perf.insertSharedGo` (Fixtures/Perf.lean:144)."""
+    """Lean: `Fixtures.Perf.insertSharedGo` (Fixtures/Perf.lean:171)."""
     while True:
         if x == 0:
             return len(m) + len(prev)
@@ -302,18 +350,20 @@ def _insert_shared_go(m: Mapping[int, int], prev: Mapping[int, int], x: int) -> 
 
 
 def _build(n: int) -> Mapping[int, int]:
-    """Lean: `Fixtures.Perf.build` (Fixtures/Perf.lean:149)."""
+    """Lean: `Fixtures.Perf.build` (Fixtures/Perf.lean:176)."""
     x6: Mapping[int, int] = {}
     return functools.reduce(lambda m, i: rt.map_insert(m, i, i), tuple(range(n)), x6)
 
 
 def run_perf(w: str, n: int) -> str:
-    """Lean: `Fixtures.Perf.runPerf` (Fixtures/Perf.lean:152)."""
+    """Lean: `Fixtures.Perf.runPerf` (Fixtures/Perf.lean:179)."""
+    def t(i: int) -> str:
+        return "".join(rt.list_cons("é", (rt.char_of_nat(97 + i),) * n))
     if w == "consLoop":
         return str(len(_cons_go((), n)))
     elif w == "consShared":
-        x13: tuple[int, ...] = ()
-        return str(_cons_shared_go(x13, x13, n))
+        x21: tuple[int, ...] = ()
+        return str(_cons_shared_go(x21, x21, n))
     elif w == "consRec":
         return str(len(_double(tuple(range(n)))))
     elif w == "matchRec":
@@ -323,10 +373,10 @@ def run_perf(w: str, n: int) -> str:
     elif w == "dropLoop":
         return str(_count_drop(n + 1, tuple(range(n)), 0))
     else:
-        x49 = w == "parserRest"
-        if x49:
-            def _f(i: int) -> str:
-                if (rt.nat_mod(i, 2) == 0) == x49:
+        x57 = w == "parserRest"
+        if x57:
+            def _f(i2: int) -> str:
+                if (rt.nat_mod(i2, 2) == 0) == x57:
                     return "a"
                 else:
                     return " "
@@ -338,8 +388,8 @@ def run_perf(w: str, n: int) -> str:
         elif w == "pushLoop":
             return str(len(_push_go((), n)))
         elif w == "pushShared":
-            x99: tuple[int, ...] = ()
-            return str(_push_shared_go(x99, x99, n))
+            x107: tuple[int, ...] = ()
+            return str(_push_shared_go(x107, x107, n))
         elif w == "setLoop":
             return str(len(_set_go((0,) * n, n)))
         elif w == "pushCalls":
@@ -356,14 +406,39 @@ def run_perf(w: str, n: int) -> str:
             return str(len(_append_str_go("", n)))
         elif w == "strLength":
             return str(_length_go("".join(rt.list_cons("ā", ("a",) * n)), 0, n))
-        elif w == "mapInsert":
-            return str(len(_build(n)))
-        elif w == "mapShared":
-            x185: Mapping[int, int] = {}
-            return str(_insert_shared_go(x185, x185, n))
-        elif w == "mapTwoVersions":
-            m1 = _build(n)
-            m2 = rt.map_insert(m1, n, n)
-            return str(functools.reduce(lambda acc, i4: acc + rt.map_get_d(m1, i4, 0) + rt.map_get_d(m2, i4 + 1, 0), tuple(range(n)), 0))
         else:
-            return "0"
+            x182 = w == "posWalk"
+            if x182:
+                def _f2(i5: int) -> str:
+                    x184 = rt.nat_mod(i5, 3)
+                    if (x184 == 0) == x182:
+                        return "7"
+                    elif (x184 == 1) == x182:
+                        return "é"
+                    else:
+                        return "€"
+                s = "".join(tuple(map(_f2, tuple(range(n)))))
+                return str(_digits_go(s, 0, 0, n + 1))
+            else:
+                x207 = w == "posFields"
+                if x207:
+                    def _f3(i6: int) -> str:
+                        if (rt.nat_mod(i6, 2) == 0) == x207:
+                            return "é1"
+                        else:
+                            return "€"
+                    s2 = ",".join(tuple(map(_f3, tuple(range(n)))))
+                    return str(_fields_go(s2, 0, 0, n + 1))
+                elif w == "posFresh":
+                    return str(_fresh_go(t(0), t(1), t(2), t(3), t(4), 0, n))
+                elif w == "mapInsert":
+                    return str(len(_build(n)))
+                elif w == "mapShared":
+                    x252: Mapping[int, int] = {}
+                    return str(_insert_shared_go(x252, x252, n))
+                elif w == "mapTwoVersions":
+                    m1 = _build(n)
+                    m2 = rt.map_insert(m1, n, n)
+                    return str(functools.reduce(lambda acc, i7: acc + rt.map_get_d(m1, i7, 0) + rt.map_get_d(m2, i7 + 1, 0), tuple(range(n)), 0))
+                else:
+                    return "0"

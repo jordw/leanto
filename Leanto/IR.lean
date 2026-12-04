@@ -272,6 +272,8 @@ def peephole : String → List Expr → Expr
   -- a literal of a bounded type: the (clamped) number itself
   | "n53_of_nat", [.lit (.nat n)] => .prim "n53_lit" [.lit (.nat (min n 9007199254740991))]
   | "i53_of_nat", [.lit (.nat n)] => .prim "i53_lit" [.lit (.nat (min n 9007199254740991))]
+  -- `a < b` on `Nat` (and on string positions) reaches LCNF as `a.succ ≤ b`
+  | "nat_le", [.prim "nat_add" [a, .lit (.nat 1)], b] => .prim "nat_lt" [a, b]
   -- the `sep == ""` guard of an inlined `String.splitOn "…"`
   | "string_eq", [.lit (.str a), .lit (.str b)] => .lit (.bool (a == b))
   | "bool_not", [.lit (.bool b)] => .lit (.bool !b)

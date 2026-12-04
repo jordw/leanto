@@ -329,8 +329,8 @@ them, and conformance vectors must include cases that exercise them: they are
   negative inputs.
 - **`UIntN` wraps** modulo 2^N.
 - **`String.length` counts Unicode code points.** JS `.length` counts UTF-16
-  units; use a helper. Python/Ruby match. Avoid exporting `String.Pos`-based
-  operations (UTF-8 byte offsets) until there's a plan.
+  units; use a helper. Python/Ruby match. Positions (`String.Pos`) count
+  UTF-8 bytes instead: see "String positions" below.
 - **`Char` is a code point** (`Ty.char`). `Char.ofNat n` is `'\0'` unless `n`
   is a scalar value (a surrogate or anything past U+10FFFF, including values
   past 2^32, gives `'\0'`). Ordering is by code point: JS compares strings by
@@ -340,8 +340,8 @@ them, and conformance vectors must include cases that exercise them: they are
   Lean's own definitions, never mapped to the host's Unicode-aware ones.
   `Char.ofNat 65` is a literal (`IR.peephole`), and comparisons through
   `c.val` become `Char` comparisons.
-- **Strings are mapped as whole-string operations**, never through
-  `String.Pos`: `toList`/`mk`/`ofList`, `push`, `singleton`, `splitOn`.
+- **Strings are mapped as whole-string operations** where Lean has them:
+  `toList`/`mk`/`ofList`, `push`, `singleton`, `splitOn`.
   `splitOn ""` is `[s]`; otherwise the leftmost non-overlapping occurrences
   with empty parts kept (Ruby's `split` drops trailing empties, maps `""` to
   `[]` and treats `" "` as awk-style whitespace, so its runtime wraps it;
@@ -360,8 +360,56 @@ them, and conformance vectors must include cases that exercise them: they are
   TypeScript splits and joins, since `replaceAll` reads `$&` in the
   replacement; Ruby's `gsub` takes a block for the same reason with `\1`;
   Java's replaces an empty pattern by code point, not UTF-16 unit). The
-  pattern's searcher and iterator instances are dropped. Taking a slice
-  apart (its positions, `Slice.str`) is rejected.
+  pattern's searcher and iterator instances are dropped. A slice's
+  underlying string and its bounds in it (`Slice.str`, `startInclusive`,
+  `endExclusive`, `Slice.Pos.str`) are rejected where Lean's compiler has
+  not already worked them out (`(s.toSlice.drop 1).str` is `s` by the time
+  leanto reads it); `String.Slice.mk str b e` is the contents between `b`
+  and `e`.
+- **String positions are UTF-8 byte offsets, as in Lean** (decided
+  2026-12-04). `String.Pos.Raw`, `String.Pos s` and `String.Slice.Pos s`
+  lower to a `Nat`, the offset `p.byteIdx` Lean computes with; the proof
+  that a position is valid is erased, and a slice's positions count from
+  the slice's start, which agrees with a slice being its contents. The
+  offset is the value, rather than a host index (a UTF-16 index in
+  TypeScript and Java, a code point index in Python), because Lean code
+  sees it: `p.byteIdx`, `⟨n⟩ : Pos.Raw`, `p + c` (`c.utf8Size` bytes on),
+  `offsetBy`, and positions in the middle of a character, which `Pos.Raw`
+  allows and a host index cannot express. Five runtime primitives give
+  Lean's meaning on any offset, mid-character and past the end included:
+  `string_utf8_size` (`utf8ByteSize`), `string_get` (`Pos.Raw.get`: the
+  character starting at the offset, else `'A'`, Lean's `default`),
+  `string_is_valid` (the end, or a character's first byte),
+  `string_prev` (the start of the character before, or of the one the
+  offset is inside; `p - 1` past the end) and `string_extract` (nothing
+  unless `b` starts a character before `e`; to the end if `e` is not a
+  position). Three more search from a position, so that a search costs
+  what it skips, as in Lean: `string_find` and `string_rev_find` with a
+  `Char` or a predicate, `string_find_str` with a string. Go, Rust and
+  Ruby index the string's own UTF-8 bytes. TypeScript, Java and Python
+  read a UTF-8 copy of a non-ASCII string, made on first use and kept for
+  the 4 strings used last (an ASCII string needs none: a byte offset is
+  its index; Python's `isascii` is O(1), TypeScript and Java check once
+  per string). Each cache entry is keyed by the string object last passed,
+  behind an O(1) test of the last string: an equal string held by another
+  object would otherwise be compared character by character on every
+  lookup (bin/test --perf found this: a parser was quadratic in all
+  three). Everything else is `Leanto.Impl` ("Positions") or written out by
+  Lower over those: `next` (`p + (get s p).utf8Size`, so `next` past the
+  end or mid-character gives Lean's `p + 1`), `atEnd`, `get?`, `get!`,
+  `next?`, `prev?`, `pos?`, `sliceFrom`/`sliceTo`/`slice?`, equality and
+  `IsAtEnd` decisions, and `split`/`splitInclusive` (the pieces of a
+  split are an iterator, `Std.Iter`, of which only `toList` and `toArray`
+  are supported: a `for` loop over it is inlined by Lean into the
+  iterator's internals; `split ""` matches before every character and at
+  the end, unlike `splitOn ""`). Library code over positions (the legacy
+  `String.Iterator`, `splitToList`, `Substring.Raw`, `offsetOfPos`,
+  `substrEq`) translates from Lean's own definitions. In Rust a string
+  passed to a function and used again is cloned, so the `Option` and
+  panicking forms (`get?`, `next?`, `pos?`, …), which are `Leanto.Impl`
+  functions, cost O(n) per call there; `get`, `next` and the searches do
+  not (docs/costs.md). Fixtures/StrPos.lean checks every byte offset of
+  text with 1- to 4-byte characters against Lean's own results.
 - **Hash map and set iteration order is not reproduced.** `toList`, `fold`,
   `keys`, `forIn` and the like on `Std.HashMap`/`HashSet` are rejected with
   an error naming the operation: Lean's order comes from its bucket layout,

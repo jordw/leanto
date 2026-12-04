@@ -61,6 +61,65 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
     `Holder (Option β)` as a result and as a field of a generic structure
     (`Boxes`), `lastOf` and a lambda passed through generic code (`pick`),
     and a codec vector for `Holder_at_OptionT` built by generic code.
+- **String positions (2026-12-04).** `String.Pos` (and `Pos.Raw`,
+  `Slice.Pos`) was rejected; real code uses it for `find?`, `split`,
+  `extract` between found positions and hand-written scanners.
+  - *Representation.* A position is its UTF-8 byte offset, a `Nat`, in
+    every language (design.md §3.4, "String positions"). A host index
+    (UTF-16 in TS and Java, code points in Python) was considered and
+    rejected: Lean code sees the number (`p.byteIdx`, `⟨n⟩`, `p + c`), and
+    `Pos.Raw` may point into the middle of a character, which a host index
+    cannot say. Lean's own `#eval`s settled the edge cases the docs leave
+    open: `"é".get ⟨1⟩` is `'A'`, `next` there is `⟨2⟩`; `prev` past the
+    end is `p - 1`; `extract` with a mid-character end runs to the end of
+    the string, with a mid-character start gives `""`; `split ""` is
+    `["", "a", "b", "c", ""]` on `"abc"` (unlike `splitOn ""`), and
+    `splitInclusive ","` on `""` is `[]`.
+  - *What Lean's compiler shows.* `String.find?`, `split`, `Pos.find` stay
+    calls (with the pattern's searcher instances as extra arguments, as for
+    `contains`), so Lower redirects them by name; positions appear as
+    `String.Pos _` with `# 0` projections. `sl.utf8ByteSize` and
+    `sl.endPos` are sometimes inlined to `sl.endExclusive - sl.startInclusive`
+    (projections of the slice's fields), which Lower recognises as the size
+    of the contents (`sliceBounds`); any other read of those fields is an
+    error. `(s.toSlice.drop 1).str` never reaches leanto as a projection:
+    Lean's simplifier has already made it `s`, so it is translated right.
+    `for part in s.split ','` is inlined into the split iterator's
+    internals; it is rejected with a message pointing at `.toList`.
+  - *Costs, measured.* The first version defined the searches in
+    `Leanto.Impl` over `toList` (O(n) per search, even from a position),
+    then over positions; `bin/test --perf` (benchmarks `posWalk`: get and
+    next over 2- and 3-byte text; `posFields`: a parser's `Pos.find` loop;
+    `posFresh`: five strings in turn) still measured growth exponents of
+    1.70 / 1.92 / 1.42 (TS / Java / Python) on `posWalk` and 1.90 / 1.97 /
+    1.70 / 1.86 (TS / Java / Python / Rust) on `posFields`, all linear in
+    Lean. Two causes. The UTF-8 caches were keyed by string contents, and
+    the benchmark builds an equal string per call, so every lookup compared
+    16,000 characters (JS `Map`, Python `dict` and Java `HashMap` all test
+    identity first and contents after); keying each entry by the object
+    last passed, behind a check of the last string, fixed it. And Rust
+    clones a `String` passed by value to a function and used again, so each
+    call of a `Leanto.Impl` search copied the string; the searches became
+    primitives taking `&str`, and `next`/`atEnd` are written out by Lower.
+    After: exponents 0.99–1.05 everywhere; at n = 16,000, ms per call:
+
+    | | Lean | TS | Ruby | Python | Java | Go | Rust |
+    |---|---|---|---|---|---|---|---|
+    | posWalk | 13.8 | 10.9 | 21.0 | 22.6 | 2.9 | 0.6 | 0.4 |
+    | posFields | 34.2 | 19.3 | 35.8 | 40.8 | 4.4 | 0.8 | 1.8 |
+    | posFresh | 8.4 | 242 | 6.5 | 171 | 185 | 1.0 | 0.7 |
+
+    (TS posFields was 310 ms before.) `posFresh` is the documented cost:
+    a string not among the 4 used last is copied again in TS, Python and
+    Java. Still O(n) per call in Rust: the `Option` and panicking forms
+    (`get?`, `next?`, `pos?`), which are `Leanto.Impl` functions; the
+    general fix is borrowed string parameters in the Rust backend.
+  - Clippy rejects `a + 1 <= b` (`int_plus_one`), which is how LCNF spells
+    `<` on positions (`Nat.ble (succ a) b`): `IR.peephole` now writes
+    `a < b`.
+  - Corpus rerun: 164 of 170 lowered, 161 correct in all six languages, as
+    before (no VERINA task uses positions under Lean 4.36: the ones that
+    did, `String.data` and `String.Iterator` code, do not elaborate).
 
 - **The code review fixes on top of the 0.2 work (2026-12-03).** The
   2026-11-29 fixes (entry below) were made against an older `main` and

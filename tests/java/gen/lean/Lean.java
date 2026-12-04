@@ -21,6 +21,9 @@ public final class Lean {
   /** Lean: `BEq` */
   public record BEq<A>(BiFunction<A, A, Boolean> beq) {}
 
+  /** Lean: `Substring.Raw` */
+  public record Substring_Raw(String str, BigInteger startPos, BigInteger stopPos) {}
+
   /** Lean: `ToString` */
   public record ToString<A>(Function<A, String> toString_) {}
 
@@ -52,6 +55,9 @@ public final class Lean {
     }
   }
 
+  /** Lean: `String.Legacy.Iterator` */
+  public record String_Legacy_Iterator(String s, BigInteger i) {}
+
   /** Lean: `Std.Legacy.Range` */
   public record Std_Legacy_Range(BigInteger start, BigInteger stop, BigInteger step) {}
 
@@ -78,6 +84,20 @@ public final class Lean {
   /** Lean: `instInhabitedNat` (Init/Prelude.lean:1373) */
   public static Inhabited<BigInteger> instInhabitedNat() {
     return new Inhabited<>(BigInteger.ZERO);
+  }
+
+  /** Lean: `Char.utf8Size` (Init/Prelude.lean:3047) */
+  public static BigInteger Char_utf8Size(int c) {
+    long v = Integer.toUnsignedLong(c);
+    if (v <= 127L) {
+      return BigInteger.ONE;
+    } else if (v <= 2047L) {
+      return BigInteger.TWO;
+    } else if (v <= 65535L) {
+      return BigInteger.valueOf(3);
+    } else {
+      return BigInteger.valueOf(4);
+    }
   }
 
   /** Lean: `instInhabitedList` (Init/Prelude.lean:3125) */
@@ -138,6 +158,18 @@ public final class Lean {
         }
       }
     }
+  }
+
+  /** Lean: `Substring.Raw.bsize` (Init/Prelude.lean:3777) */
+  public static BigInteger Substring_Raw_bsize(Substring_Raw x) {
+    BigInteger startPos = x.startPos();
+    BigInteger stopPos = x.stopPos();
+    return Rt.natSub(stopPos, startPos);
+  }
+
+  /** Lean: `String.toRawSubstring` (Init/Prelude.lean:3801) */
+  public static Substring_Raw String_toRawSubstring(String s) {
+    return new Substring_Raw(s, BigInteger.ZERO, Rt.stringUtf8Size(s));
   }
 
   /** Lean: `instBEqOption.beq` (Init/Core.lean:19) */
@@ -338,6 +370,11 @@ public final class Lean {
         return c == 0xD || c == 0xA;
       }
     }
+  }
+
+  /** Lean: `Char.isDigit` (Init/Data/Char/Basic.lean:124) */
+  public static boolean Char_isDigit(int c) {
+    return '0' <= c && c <= '9';
   }
 
   /** Lean: `Char.toLower` (Init/Data/Char/Basic.lean:149) */
@@ -567,6 +604,239 @@ public final class Lean {
         return "[" + inst.toString_().apply(head) + "]";
       } else {
         return Rt.foldl(tail, "[" + inst.toString_().apply(head), (String l, A r) -> l + ", " + inst.toString_().apply(r)) + Character.toString((int) ']');
+      }
+    }
+  }
+
+  /** Lean: `String.Pos.Raw.offsetOfPosAux` (Init/Data/String/Basic.lean:2949) */
+  public static BigInteger String_Pos_Raw_offsetOfPosAux(String s, BigInteger pos, BigInteger i, BigInteger offset) {
+    while (true) {
+      if (pos.compareTo(i) <= 0) {
+        return offset;
+      } else if (Rt.stringUtf8Size(s).compareTo(i) <= 0) {
+        return offset;
+      } else {
+        i = i.add(Char_utf8Size(Rt.stringGet(s, i)));
+        offset = offset.add(BigInteger.ONE);
+        continue;
+      }
+    }
+  }
+
+  /** Lean: `String.Pos.Raw.substrEq` (Init/Data/String/Basic.lean:2991) */
+  public static boolean String_Pos_Raw_substrEq(String s1, BigInteger pos1, String s2, BigInteger pos2, BigInteger sz) {
+    boolean x5 = pos1.add(sz).compareTo(Rt.stringUtf8Size(s1)) <= 0;
+    if (x5) {
+      return pos2.add(sz).compareTo(Rt.stringUtf8Size(s2)) <= 0 && _private_Init_Data_String_Basic_0_String_Pos_Raw_substrEq_loop(s1, s2, pos1, pos2, pos1.add(sz));
+    } else {
+      return x5;
+    }
+  }
+
+  /** Lean: `_private.Init.Data.String.Basic.0.String.Pos.Raw.substrEq.loop` (Init/Data/String/Basic.lean:3002) */
+  private static boolean _private_Init_Data_String_Basic_0_String_Pos_Raw_substrEq_loop(String s1, String s2, BigInteger off1, BigInteger off2, BigInteger stop1) {
+    while (true) {
+      if (off1.compareTo(stop1) < 0) {
+        int c_ = Rt.stringGet(s1, off1);
+        int c_2 = Rt.stringGet(s2, off2);
+        boolean x6 = c_ == c_2;
+        if (x6) {
+          BigInteger y;
+          long v = Integer.toUnsignedLong(c_);
+          if (v <= 127L) {
+            y = BigInteger.ONE;
+          } else if (v <= 2047L) {
+            y = BigInteger.TWO;
+          } else if (v <= 65535L) {
+            y = BigInteger.valueOf(3);
+          } else {
+            y = BigInteger.valueOf(4);
+          }
+          BigInteger y2;
+          long v2 = Integer.toUnsignedLong(c_2);
+          if (v2 <= 127L) {
+            y2 = BigInteger.ONE;
+          } else if (v2 <= 2047L) {
+            y2 = BigInteger.TWO;
+          } else if (v2 <= 65535L) {
+            y2 = BigInteger.valueOf(3);
+          } else {
+            y2 = BigInteger.valueOf(4);
+          }
+          off1 = off1.add(y);
+          off2 = off2.add(y2);
+          continue;
+        } else {
+          return x6;
+        }
+      } else {
+        return true;
+      }
+    }
+  }
+
+  /** Lean: `String.Legacy.mkIterator` (Init/Data/String/Iterator.lean:56) */
+  public static String_Legacy_Iterator String_Legacy_mkIterator(String s) {
+    return new String_Legacy_Iterator(s, BigInteger.ZERO);
+  }
+
+  /** Lean: `String.Legacy.Iterator.curr` (Init/Data/String/Iterator.lean:93) */
+  public static int String_Legacy_Iterator_curr(String_Legacy_Iterator x) {
+    String s = x.s();
+    BigInteger i = x.i();
+    return Rt.stringGet(s, i);
+  }
+
+  /** Lean: `String.Legacy.Iterator.next` (Init/Data/String/Iterator.lean:108) */
+  public static String_Legacy_Iterator String_Legacy_Iterator_next(String_Legacy_Iterator x) {
+    String s = x.s();
+    BigInteger i = x.i();
+    return new String_Legacy_Iterator(s, i.add(Char_utf8Size(Rt.stringGet(s, i))));
+  }
+
+  /** Lean: `String.Legacy.Iterator.hasNext` (Init/Data/String/Iterator.lean:136) */
+  public static boolean String_Legacy_Iterator_hasNext(String_Legacy_Iterator x) {
+    String s = x.s();
+    BigInteger i = x.i();
+    return i.compareTo(Rt.stringUtf8Size(s)) < 0;
+  }
+
+  /** Lean: `Substring.Raw.toSlice?` (Init/Data/String/Substring.lean:32) */
+  private static Optional<String> Substring_Raw_toSlice_(Substring_Raw s) {
+    String x = s.str();
+    BigInteger x2 = s.startPos();
+    if (Rt.stringIsValid(x, x2)) {
+      if (Rt.stringIsValid(s.str(), s.stopPos())) {
+        if (s.startPos().compareTo(s.stopPos()) <= 0) {
+          return Optional.of(Rt.stringExtract(x, x2, s.stopPos()));
+        } else {
+          return Optional.empty();
+        }
+      } else {
+        return Optional.empty();
+      }
+    } else {
+      return Optional.empty();
+    }
+  }
+
+  /** Lean: `Substring.Raw.toString` (Init/Data/String/Substring.lean:55) */
+  public static String Substring_Raw_toString(Substring_Raw x) {
+    String str = x.str();
+    BigInteger startPos = x.startPos();
+    BigInteger stopPos = x.stopPos();
+    return Rt.stringExtract(str, startPos, stopPos);
+  }
+
+  /** Lean: `Substring.Raw.next` (Init/Data/String/Substring.lean:80) */
+  private static BigInteger Substring_Raw_next(Substring_Raw x, BigInteger x2) {
+    String str = x.str();
+    BigInteger startPos = x.startPos();
+    BigInteger stopPos = x.stopPos();
+    BigInteger absP = startPos.add(x2);
+    if (absP.equals(stopPos)) {
+      return x2;
+    } else {
+      return Rt.natSub(absP.add(Char_utf8Size(Rt.stringGet(str, absP))), startPos);
+    }
+  }
+
+  /** Lean: `Substring.Raw.nextn` (Init/Data/String/Substring.lean:117) */
+  private static BigInteger Substring_Raw_nextn(Substring_Raw x, BigInteger x2, BigInteger x3) {
+    while (true) {
+      if (x2.equals(BigInteger.ZERO)) {
+        return x3;
+      } else {
+        BigInteger n = Rt.natSub(x2, BigInteger.ONE);
+        x2 = n;
+        x3 = Substring_Raw_next(x, x3);
+        continue;
+      }
+    }
+  }
+
+  /** Lean: `Substring.Raw.posOf` (Init/Data/String/Substring.lean:154) */
+  public static BigInteger Substring_Raw_posOf(Substring_Raw s, int c) {
+    Optional<BigInteger> x5 = Substring_Raw_toSlice_(s).map((String x) -> Rt.stringFind(x, (Integer c2) -> (int) c2 == c, BigInteger.ZERO).orElse(Rt.stringUtf8Size(x)));
+    if (x5.isEmpty()) {
+      return Substring_Raw_bsize(s);
+    } else {
+      BigInteger val = x5.get();
+      return val;
+    }
+  }
+
+  /** Lean: `Substring.Raw.drop` (Init/Data/String/Substring.lean:161) */
+  public static Substring_Raw Substring_Raw_drop(Substring_Raw x, BigInteger x2) {
+    String str = x.str();
+    BigInteger startPos = x.startPos();
+    BigInteger stopPos = x.stopPos();
+    return new Substring_Raw(str, startPos.add(Substring_Raw_nextn(x, x2, BigInteger.ZERO)), stopPos);
+  }
+
+  /** Lean: `Substring.Raw.extract` (Init/Data/String/Substring.lean:210) */
+  public static Substring_Raw Substring_Raw_extract(Substring_Raw x, BigInteger x2, BigInteger x3) {
+    String str = x.str();
+    BigInteger startPos = x.startPos();
+    BigInteger stopPos = x.stopPos();
+    if (x3.compareTo(x2) <= 0) {
+      return new Substring_Raw("", BigInteger.ZERO, BigInteger.ZERO);
+    } else {
+      return new Substring_Raw(str, stopPos.min(startPos.add(x2)), stopPos.min(startPos.add(x3)));
+    }
+  }
+
+  /** Lean: `Substring.Raw.takeWhileAux` (Init/Data/String/Substring.lean:299) */
+  private static BigInteger Substring_Raw_takeWhileAux(String s, BigInteger stopPos, Function<Integer, Boolean> p, BigInteger i) {
+    while (true) {
+      boolean x4 = i.compareTo(stopPos) < 0;
+      if (x4) {
+        if ((boolean) p.apply(Rt.stringGet(s, i)) == x4) {
+          i = i.add(Char_utf8Size(Rt.stringGet(s, i)));
+          continue;
+        } else {
+          return i;
+        }
+      } else {
+        return i;
+      }
+    }
+  }
+
+  /** Lean: `Substring.Raw.takeWhile` (Init/Data/String/Substring.lean:308) */
+  public static Substring_Raw Substring_Raw_takeWhile(Substring_Raw x, Function<Integer, Boolean> x2) {
+    String str = x.str();
+    BigInteger startPos = x.startPos();
+    BigInteger stopPos = x.stopPos();
+    BigInteger e = Substring_Raw_takeWhileAux(str, stopPos, x2, startPos);
+    return new Substring_Raw(str, startPos, e);
+  }
+
+  /** Lean: `Substring.Raw.dropWhile` (Init/Data/String/Substring.lean:321) */
+  public static Substring_Raw Substring_Raw_dropWhile(Substring_Raw x, Function<Integer, Boolean> x2) {
+    String str = x.str();
+    BigInteger startPos = x.startPos();
+    BigInteger stopPos = x.stopPos();
+    BigInteger b = Substring_Raw_takeWhileAux(str, stopPos, x2, startPos);
+    return new Substring_Raw(str, b, stopPos);
+  }
+
+  /** Lean: `String.splitAux` (Init/Data/String/Legacy.lean:22) */
+  public static List<String> String_splitAux(String s, Function<Integer, Boolean> p, BigInteger b, BigInteger i, List<String> r) {
+    while (true) {
+      if (Rt.stringUtf8Size(s).compareTo(i) <= 0) {
+        List<String> r2 = Rt.cons(Rt.stringExtract(s, b, i), r);
+        return r2.reversed();
+      } else if (p.apply(Rt.stringGet(s, i))) {
+        BigInteger i_ = i.add(Char_utf8Size(Rt.stringGet(s, i)));
+        List<String> rNext = Rt.cons(Rt.stringExtract(s, b, i), r);
+        b = i_;
+        i = i_;
+        r = rNext;
+        continue;
+      } else {
+        i = i.add(Char_utf8Size(Rt.stringGet(s, i)));
+        continue;
       }
     }
   }
@@ -819,5 +1089,198 @@ public final class Lean {
   /** Lean: `Leanto.Impl.stringTrimAsciiEnd` (Leanto/Impl.lean:224) */
   public static String Leanto_Impl_stringTrimAsciiEnd(String s) {
     return Rt.stringOfList(List_dropWhile((Integer c) -> Char_isWhitespace(c), Rt.stringToList(s).reversed()).reversed());
+  }
+
+  /** Lean: `Leanto.Impl.rawGet?` (Leanto/Impl.lean:241) */
+  public static Optional<Integer> Leanto_Impl_rawGet_(String s, BigInteger p) {
+    boolean y;
+    boolean x2 = p.compareTo(Rt.stringUtf8Size(s)) < 0;
+    if (x2) {
+      y = Rt.stringIsValid(s, p);
+    } else {
+      y = x2;
+    }
+    if (y) {
+      return Optional.of(Rt.stringGet(s, p));
+    } else {
+      return Optional.empty();
+    }
+  }
+
+  /** Lean: `Leanto.Impl.rawGetBang` (Leanto/Impl.lean:245) */
+  public static int Leanto_Impl_rawGetBang(String s, BigInteger p) {
+    boolean y;
+    boolean x3 = p.compareTo(Rt.stringUtf8Size(s)) < 0;
+    if (x3) {
+      y = Rt.stringIsValid(s, p);
+    } else {
+      y = x3;
+    }
+    if (y) {
+      return Rt.stringGet(s, p);
+    } else {
+      return Rt.panic("PANIC at " + "Leanto.Impl.rawGetBang" + " " + "Leanto.Impl" + ":" + BigInteger.valueOf(249).toString() + ":" + BigInteger.valueOf(7).toString() + ": " + "invalid `String.Pos` at `String.get!`", Char_instInhabited().default_());
+    }
+  }
+
+  /** Lean: `Leanto.Impl.posGet?` (Leanto/Impl.lean:255) */
+  public static Optional<Integer> Leanto_Impl_posGet_(String s, BigInteger p) {
+    if (p.equals(Rt.stringUtf8Size(s))) {
+      return Optional.empty();
+    } else {
+      return Optional.of(Rt.stringGet(s, p));
+    }
+  }
+
+  /** Lean: `Leanto.Impl.posGetBang` (Leanto/Impl.lean:259) */
+  public static int Leanto_Impl_posGetBang(String s, BigInteger p) {
+    if (p.equals(Rt.stringUtf8Size(s))) {
+      return Rt.panic("PANIC at " + "Leanto.Impl.posGetBang" + " " + "Leanto.Impl" + ":" + BigInteger.valueOf(261).toString() + ":" + BigInteger.valueOf(29).toString() + ": " + "Cannot retrieve character at end position", Char_instInhabited().default_());
+    } else {
+      return Rt.stringGet(s, p);
+    }
+  }
+
+  /** Lean: `Leanto.Impl.posNext?` (Leanto/Impl.lean:264) */
+  public static Optional<BigInteger> Leanto_Impl_posNext_(String s, BigInteger p) {
+    if (p.equals(Rt.stringUtf8Size(s))) {
+      return Optional.empty();
+    } else {
+      return Optional.of(p.add(Char_utf8Size(Rt.stringGet(s, p))));
+    }
+  }
+
+  /** Lean: `Leanto.Impl.posNextBang` (Leanto/Impl.lean:268) */
+  public static BigInteger Leanto_Impl_posNextBang(String s, BigInteger p) {
+    if (p.equals(Rt.stringUtf8Size(s))) {
+      return Rt.panic("PANIC at " + "Leanto.Impl.posNextBang" + " " + "Leanto.Impl" + ":" + BigInteger.valueOf(270).toString() + ":" + BigInteger.valueOf(29).toString() + ": " + "Cannot advance the end position", instInhabitedNat().default_());
+    } else {
+      return p.add(Char_utf8Size(Rt.stringGet(s, p)));
+    }
+  }
+
+  /** Lean: `Leanto.Impl.posPrev?` (Leanto/Impl.lean:275) */
+  public static Optional<BigInteger> Leanto_Impl_posPrev_(String s, BigInteger p) {
+    if (p.equals(BigInteger.ZERO)) {
+      return Optional.empty();
+    } else {
+      return Optional.of(Rt.stringPrev(s, p));
+    }
+  }
+
+  /** Lean: `Leanto.Impl.posPrevBang` (Leanto/Impl.lean:278) */
+  public static BigInteger Leanto_Impl_posPrevBang(String s, BigInteger p) {
+    if (p.equals(BigInteger.ZERO)) {
+      return Rt.panic("PANIC at " + "Leanto.Impl.posPrevBang" + " " + "Leanto.Impl" + ":" + BigInteger.valueOf(280).toString() + ":" + BigInteger.valueOf(16).toString() + ": " + "The start position has no previous position", instInhabitedNat().default_());
+    } else {
+      return Rt.stringPrev(s, p);
+    }
+  }
+
+  /** Lean: `Leanto.Impl.pos?` (Leanto/Impl.lean:282) */
+  public static Optional<BigInteger> Leanto_Impl_pos_(String s, BigInteger p) {
+    if (Rt.stringIsValid(s, p)) {
+      return Optional.of(p);
+    } else {
+      return Optional.empty();
+    }
+  }
+
+  /** Lean: `Leanto.Impl.posBang` (Leanto/Impl.lean:285) */
+  public static BigInteger Leanto_Impl_posBang(String s, BigInteger p) {
+    if (Rt.stringIsValid(s, p)) {
+      return p;
+    } else {
+      return Rt.panic("PANIC at " + "Leanto.Impl.posBang" + " " + "Leanto.Impl" + ":" + BigInteger.valueOf(287).toString() + ":" + BigInteger.valueOf(46).toString() + ": " + "Offset is not at a valid UTF-8 character boundary", instInhabitedNat().default_());
+    }
+  }
+
+  /** Lean: `Leanto.Impl.slice?` (Leanto/Impl.lean:299) */
+  public static Optional<String> Leanto_Impl_slice_(String s, BigInteger b, BigInteger e) {
+    if (b.compareTo(e) <= 0) {
+      return Optional.of(Rt.stringExtract(s, b, e));
+    } else {
+      return Optional.empty();
+    }
+  }
+
+  /** Lean: `Leanto.Impl.sliceBang` (Leanto/Impl.lean:302) */
+  public static String Leanto_Impl_sliceBang(String s, BigInteger b, BigInteger e) {
+    if (b.compareTo(e) <= 0) {
+      return Rt.stringExtract(s, b, e);
+    } else {
+      return Rt.panic("PANIC at " + "Leanto.Impl.sliceBang" + " " + "Leanto.Impl" + ":" + BigInteger.valueOf(304).toString() + ":" + BigInteger.valueOf(35).toString() + ": " + "Starting position must be less than or equal to end position.", String_instInhabited().default_());
+    }
+  }
+
+  /** Lean: `Leanto.Impl.splitFrom` (Leanto/Impl.lean:315) */
+  public static List<String> Leanto_Impl_splitFrom(Function<Integer, Boolean> p, boolean incl, List<Integer> x, List<Integer> x2, List<String> x3) {
+    x3 = Rt.revOwn(x3);
+    int i = 0;
+    while (true) {
+      boolean y;
+      if (i >= x.size()) {
+        if (incl) {
+          y = x2.isEmpty();
+        } else {
+          y = incl;
+        }
+      } else {
+        int head = x.get(i);
+        if (p.apply(head)) {
+          List<Integer> y2;
+          if (incl) {
+            y2 = Rt.cons(head, x2).reversed();
+          } else {
+            y2 = x2.reversed();
+          }
+          i = i + 1;
+          x2 = List.of();
+          x3 = Rt.pushOwned(x3, Rt.stringOfList(y2));
+          continue;
+        } else {
+          i = i + 1;
+          x2 = Rt.cons(head, x2);
+          continue;
+        }
+      }
+      if (y) {
+        return x3;
+      } else {
+        return Rt.cons(Rt.stringOfList(x2.reversed()), Rt.unrev(x3)).reversed();
+      }
+    }
+  }
+
+  /** Lean: `Leanto.Impl.stringSplitS` (Leanto/Impl.lean:330) */
+  public static List<String> Leanto_Impl_stringSplitS(String s, String p) {
+    if (p.equals("")) {
+      return Rt.cons("", Rt.append(Rt.map(Rt.stringToList(s), (Integer c) -> Character.toString(c)), Rt.cons("", List.of())));
+    } else {
+      return Rt.splitOn(s, p);
+    }
+  }
+
+  /** Lean: `Leanto.Impl.stringSplitInclusiveS` (Leanto/Impl.lean:341) */
+  public static List<String> Leanto_Impl_stringSplitInclusiveS(String s, String p) {
+    if (p.equals("")) {
+      return Rt.cons("", Rt.map(Rt.stringToList(s), (Integer c) -> Character.toString(c)));
+    } else {
+      List<String> parts = Rt.splitOn(s, p);
+      String y;
+      Optional<String> x11 = Rt.last(parts);
+      if (x11.isEmpty()) {
+        y = "";
+      } else {
+        String val = x11.get();
+        y = val;
+      }
+      List<String> x17 = Rt.map(Rt.take(Rt.natSub(BigInteger.valueOf(parts.size()), BigInteger.ONE), parts), (String x) -> x + p);
+      if (y.equals("")) {
+        return Rt.append(x17, List.of());
+      } else {
+        return Rt.append(x17, Rt.cons(y, List.of()));
+      }
+    }
   }
 }

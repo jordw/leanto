@@ -137,6 +137,33 @@ def lengthGo (s : String) (acc : Nat) : Nat → Nat
   | 0 => acc
   | k + 1 => lengthGo s (acc + s.length) k
 
+/-! ### String positions -/
+
+/-- The digits of `s`, walking its valid positions with `get` and `next`. -/
+def digitsGo (s : String) (p : s.Pos) (acc : Nat) : Nat → Nat
+  | 0 => acc
+  | k + 1 =>
+    if h : p = s.endPos then acc
+    else digitsGo s (p.next h) (if (p.get h).isDigit then acc + 1 else acc) k
+
+/-- The total size of the comma-separated fields of `s`, each found with
+`Pos.find` from the end of the last (a parser's loop). -/
+def fieldsGo (s : String) (p : s.Pos) (acc : Nat) : Nat → Nat
+  | 0 => acc
+  | k + 1 =>
+    let q := p.find ','
+    let acc := acc + (s.extract p q).length
+    if h : q = s.endPos then acc else fieldsGo s (q.next h) acc k
+
+/-- `utf8ByteSize` and a position read of five strings in turn (passed
+round in the parameters), more than the TypeScript, Java and Python
+runtimes keep the UTF-8 form of. -/
+def freshGo (a b c d e : String) (acc : Nat) : Nat → Nat
+  | 0 => acc
+  | k + 1 =>
+    let size := acc + a.utf8ByteSize + (String.Pos.Raw.get a ⟨1⟩).toNat
+    freshGo b c d e a size k
+
 /-! ### Maps -/
 
 abbrev M := Std.HashMap Nat Nat
@@ -179,6 +206,16 @@ def build (n : Nat) : M :=
   -- not Latin-1: Ruby counts an ASCII string's characters, and Java a
   -- Latin-1 one's, in constant time
   | "strLength" => lengthGo (String.ofList ('ā' :: List.replicate n 'a')) 0 n
+  -- string positions, on text with 2- and 3-byte characters
+  | "posWalk" =>
+    let s := String.ofList ((List.range n).map fun i => if i % 3 == 0 then '7' else if i % 3 == 1 then 'é' else '€')
+    digitsGo s s.startPos 0 (n + 1)
+  | "posFields" =>
+    let s := ",".intercalate ((List.range n).map fun i => if i % 2 == 0 then "é1" else "€")
+    fieldsGo s s.startPos 0 (n + 1)
+  | "posFresh" =>
+    let t (i : Nat) := String.ofList ('é' :: List.replicate n (Char.ofNat (97 + i)))
+    freshGo (t 0) (t 1) (t 2) (t 3) (t 4) 0 n
   -- maps
   | "mapInsert" => (build n).size
   | "mapShared" => insertSharedGo {} {} n

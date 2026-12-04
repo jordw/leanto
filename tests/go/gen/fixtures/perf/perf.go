@@ -6,6 +6,7 @@ package perf
 import (
 	"slices"
 
+	"leanto.gen/lean"
 	"leanto.gen/rt"
 )
 
@@ -294,7 +295,56 @@ func lengthGo(s string, acc rt.Nat, x rt.Nat) rt.Nat {
 	}
 }
 
-// insertSharedGo is Lean's `Fixtures.Perf.insertSharedGo` (Fixtures/Perf.lean:144).
+// digitsGo is Lean's `Fixtures.Perf.digitsGo` (Fixtures/Perf.lean:142).
+func digitsGo(s string, p rt.Nat, acc rt.Nat, x rt.Nat) rt.Nat {
+	for {
+		if x.IsZero() {
+			return acc
+		}
+		n := x.Sub(rt.NatOf(1))
+		if p == rt.StrUtf8Size(s) {
+			return acc
+		}
+		x6 := p.Add(lean.CharUtf8Size(rt.StrGet(s, p)))
+		if lean.CharIsDigit(rt.StrGet(s, p)) {
+			p, acc, x = x6, acc.Add(rt.NatOf(1)), n
+			continue
+		}
+		p, x = x6, n
+	}
+}
+
+// fieldsGo is Lean's `Fixtures.Perf.fieldsGo` (Fixtures/Perf.lean:149).
+func fieldsGo(s string, p rt.Nat, acc rt.Nat, x rt.Nat) rt.Nat {
+	for {
+		if x.IsZero() {
+			return acc
+		}
+		n := x.Sub(rt.NatOf(1))
+		q := rt.StrFind(s, func(c rune) bool {
+			return c == ','
+		}, p).GetD(rt.StrUtf8Size(s))
+		acc2 := acc.Add(rt.StrLength(rt.StrExtract(s, p, q)))
+		if q == rt.StrUtf8Size(s) {
+			return acc2
+		}
+		p, acc, x = q.Add(lean.CharUtf8Size(rt.StrGet(s, q))), acc2, n
+	}
+}
+
+// freshGo is Lean's `Fixtures.Perf.freshGo` (Fixtures/Perf.lean:158).
+func freshGo(a string, b string, c string, d string, e string, acc rt.Nat, x rt.Nat) rt.Nat {
+	for {
+		if x.IsZero() {
+			return acc
+		}
+		n := x.Sub(rt.NatOf(1))
+		size := acc.Add(rt.StrUtf8Size(a)).Add(rt.NatOf(uint64(rt.StrGet(a, rt.NatOf(1)))))
+		a, b, c, d, e, acc, x = b, c, d, e, a, size, n
+	}
+}
+
+// insertSharedGo is Lean's `Fixtures.Perf.insertSharedGo` (Fixtures/Perf.lean:171).
 func insertSharedGo(m rt.HashMap[rt.Nat, rt.Nat], prev rt.HashMap[rt.Nat, rt.Nat], x rt.Nat) rt.Nat {
 	for {
 		if x.IsZero() {
@@ -305,7 +355,7 @@ func insertSharedGo(m rt.HashMap[rt.Nat, rt.Nat], prev rt.HashMap[rt.Nat, rt.Nat
 	}
 }
 
-// build is Lean's `Fixtures.Perf.build` (Fixtures/Perf.lean:149).
+// build is Lean's `Fixtures.Perf.build` (Fixtures/Perf.lean:176).
 func build(n rt.Nat) rt.HashMap[rt.Nat, rt.Nat] {
 	var x6 rt.HashMap[rt.Nat, rt.Nat]
 	return rt.Foldl(rt.Range(n), x6, func(m rt.HashMap[rt.Nat, rt.Nat], i rt.Nat) rt.HashMap[rt.Nat, rt.Nat] {
@@ -313,14 +363,17 @@ func build(n rt.Nat) rt.HashMap[rt.Nat, rt.Nat] {
 	})
 }
 
-// RunPerf is Lean's `Fixtures.Perf.runPerf` (Fixtures/Perf.lean:152).
+// RunPerf is Lean's `Fixtures.Perf.runPerf` (Fixtures/Perf.lean:179).
 func RunPerf(w string, n rt.Nat) string {
+	t := func(i rt.Nat) string {
+		return string(rt.Cons('\u00e9', rt.Replicate(n, rt.CharOfNat(rt.NatOf(97).Add(i)))))
+	}
 	if w == "consLoop" {
 		return rt.Len(consGo(nil, n)).String()
 	}
 	if w == "consShared" {
-		var x13 []rt.Nat
-		return consSharedGo(x13, x13, n).String()
+		var x21 []rt.Nat
+		return consSharedGo(x21, x21, n).String()
 	}
 	if w == "consRec" {
 		return rt.Len(double(rt.Range(n))).String()
@@ -334,10 +387,10 @@ func RunPerf(w string, n rt.Nat) string {
 	if w == "dropLoop" {
 		return countDrop(n.Add(rt.NatOf(1)), rt.Range(n), rt.NatOf(0)).String()
 	}
-	x49 := w == "parserRest"
-	if x49 {
-		return countWords(n.Add(rt.NatOf(1)), rt.Map(rt.Range(rt.NatOf(2).Mul(n)), func(i rt.Nat) rune {
-			if i.Mod(rt.NatOf(2)).IsZero() == x49 {
+	x57 := w == "parserRest"
+	if x57 {
+		return countWords(n.Add(rt.NatOf(1)), rt.Map(rt.Range(rt.NatOf(2).Mul(n)), func(i2 rt.Nat) rune {
+			if i2.Mod(rt.NatOf(2)).IsZero() == x57 {
 				return 'a'
 			}
 			return ' '
@@ -355,8 +408,8 @@ func RunPerf(w string, n rt.Nat) string {
 		return rt.Len(pushGo(nil, n)).String()
 	}
 	if w == "pushShared" {
-		var x99 []rt.Nat
-		return pushSharedGo(x99, x99, n).String()
+		var x107 []rt.Nat
+		return pushSharedGo(x107, x107, n).String()
 	}
 	if w == "setLoop" {
 		return rt.Len(setGo(rt.Replicate(n, rt.NatOf(0)), n)).String()
@@ -365,14 +418,14 @@ func RunPerf(w string, n rt.Nat) string {
 		return rt.Len(pushCallsGo(nil, n)).String()
 	}
 	if w == "pushField" {
-		l2 := rt.Foldl(rt.Range(n), log{Log: nil, Count: rt.NatOf(0)}, func(l log, i2 rt.Nat) log {
-			return step(l, i2)
+		l2 := rt.Foldl(rt.Range(n), log{Log: nil, Count: rt.NatOf(0)}, func(l log, i3 rt.Nat) log {
+			return step(l, i3)
 		})
 		return rt.Len(l2.Log).Add(l2.Count).String()
 	}
 	if w == "setField" {
-		l4 := rt.Foldl(rt.Range(n), log{Log: rt.Replicate(n, rt.NatOf(0)), Count: rt.NatOf(0)}, func(l3 log, i3 rt.Nat) log {
-			return setStep(l3, i3)
+		l4 := rt.Foldl(rt.Range(n), log{Log: rt.Replicate(n, rt.NatOf(0)), Count: rt.NatOf(0)}, func(l3 log, i4 rt.Nat) log {
+			return setStep(l3, i4)
 		})
 		return rt.Len(l4.Log).Add(l4.Count).String()
 	}
@@ -385,18 +438,45 @@ func RunPerf(w string, n rt.Nat) string {
 	if w == "strLength" {
 		return lengthGo(string(rt.Cons('\u0101', rt.Replicate(n, 'a'))), rt.NatOf(0), n).String()
 	}
+	x182 := w == "posWalk"
+	if x182 {
+		s := string(rt.Map(rt.Range(n), func(i5 rt.Nat) rune {
+			x184 := i5.Mod(rt.NatOf(3))
+			if x184.IsZero() == x182 {
+				return '7'
+			}
+			if x184 == rt.NatOf(1) == x182 {
+				return '\u00e9'
+			}
+			return '\u20ac'
+		}))
+		return digitsGo(s, rt.NatOf(0), rt.NatOf(0), n.Add(rt.NatOf(1))).String()
+	}
+	x207 := w == "posFields"
+	if x207 {
+		s2 := rt.Intercalate(",", rt.Map(rt.Range(n), func(i6 rt.Nat) string {
+			if i6.Mod(rt.NatOf(2)).IsZero() == x207 {
+				return "é1"
+			}
+			return "€"
+		}))
+		return fieldsGo(s2, rt.NatOf(0), rt.NatOf(0), n.Add(rt.NatOf(1))).String()
+	}
+	if w == "posFresh" {
+		return freshGo(t(rt.NatOf(0)), t(rt.NatOf(1)), t(rt.NatOf(2)), t(rt.NatOf(3)), t(rt.NatOf(4)), rt.NatOf(0), n).String()
+	}
 	if w == "mapInsert" {
 		return build(n).Size().String()
 	}
 	if w == "mapShared" {
-		var x185 rt.HashMap[rt.Nat, rt.Nat]
-		return insertSharedGo(x185, x185, n).String()
+		var x252 rt.HashMap[rt.Nat, rt.Nat]
+		return insertSharedGo(x252, x252, n).String()
 	}
 	if w == "mapTwoVersions" {
 		m1 := build(n)
 		m2 := m1.Insert(n, n)
-		return rt.Foldl(rt.Range(n), rt.NatOf(0), func(acc rt.Nat, i4 rt.Nat) rt.Nat {
-			return acc.Add(m1.GetD(i4, rt.NatOf(0))).Add(m2.GetD(i4.Add(rt.NatOf(1)), rt.NatOf(0)))
+		return rt.Foldl(rt.Range(n), rt.NatOf(0), func(acc rt.Nat, i7 rt.Nat) rt.Nat {
+			return acc.Add(m1.GetD(i7, rt.NatOf(0))).Add(m2.GetD(i7.Add(rt.NatOf(1)), rt.NatOf(0)))
 		}).String()
 	}
 	return "0"
