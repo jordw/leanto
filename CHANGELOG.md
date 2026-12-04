@@ -20,6 +20,18 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 
 ### Added
 
+- `leanto explore`: bounded exhaustive exploration of your own state
+  machines. Write a `Leanto.Explore.Spec` (initial states, enabled
+  actions, step, and `.invariant`, `.transition` and `.reachable`
+  properties), tag it `@[leanto_explore]`, and `lake exe leanto explore
+  <Module> [<model>]` checks every property within the bounds and prints
+  the shortest run that breaks one, one changed field per line. A
+  configuration structure's `Nat` fields become command-line bounds
+  (`--orders 3`). Also `violates`, `witness`, `differ`, `scenario`,
+  `--timeout`, symmetry reduction (`canon`, `--no-symmetry`), and
+  `Leanto.Explore.Cli.main leanto_explore_models%` for a compiled explorer
+  (about 30 times faster). See docs/guide.md, "Exploring your own state
+  machines".
 - docs/costs.md: what every primitive and printer pattern costs in Lean
   and in each language, marking where a language is asymptotically worse.
   `bin/test` fails when a primitive has no row; `bin/test --perf` times 21
@@ -38,6 +50,12 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
   `Option` of its own type parameter is still rejected.
 
 ### Changed
+
+- `leanto-explore` (leanto's own Paxos and Raft models) is built on the
+  same API: the models are `@[leanto_explore]` declarations, the default
+  query is `check`, and the JSON form gains `timedOut`, `timeoutMs` and
+  per-step `reached`. Scenarios show reachable properties as "reached" or
+  "not reached" instead of "FAILS".
 
 - Maps and sets update in place in TypeScript, Python, Ruby, Java and Go,
   as in Lean and Rust: 16,000 inserts take milliseconds instead of seconds

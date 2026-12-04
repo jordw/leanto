@@ -155,6 +155,10 @@ and `u64`s.
   language's strictest checker (tsc strict, pyright strict, clippy, javac
   with warnings as errors, staticcheck, `ruby -w`), and reads like
   something a person wrote.
+- **Find the bug before the proof.** Tag a state machine
+  `@[leanto_explore]` and `leanto explore` tries every run within small
+  bounds, printing the shortest one that breaks a property
+  ([docs/guide.md](docs/guide.md#exploring-your-own-state-machines)).
 - **A good fit for AI-written code.** An agent can write the Lean and the
   proofs, and a person only has to review the short statements of what is
   proved. Lean that leanto can't translate fails with a clear message at
@@ -262,7 +266,7 @@ written in Lean. The design and the reasoning behind it are in
 
 | | |
 |---|---|
-| [docs/guide.md](docs/guide.md) | setting up a project, the commands, errors in your editor |
+| [docs/guide.md](docs/guide.md) | setting up a project, the commands, exploring state machines, errors in your editor |
 | [docs/typescript.md](docs/typescript.md) | using the generated TypeScript |
 | [docs/examples.md](docs/examples.md) | the example programs and what is proved about each |
 | [docs/limitations.md](docs/limitations.md) | what is not supported, in detail |

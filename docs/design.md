@@ -33,9 +33,10 @@ targets; Java, Go and Rust followed on the same Core IR without IR changes.
 - **Specs and proofs** for Paxos (agreement) and Raft (election safety) in
   `Specs/` and `Proofs/`, with an axiom check (`Proofs/Axioms.lean`: no
   `sorry`, only Lean's standard axioms).
-- **A bounded exhaustive explorer** (`leanto-explore`, §5): BFS over the
+- **A bounded exhaustive explorer** (`leanto explore`, §5): BFS over the
   reachable states of a Lean state machine, shortest counterexamples and
-  witnesses; models for Paxos and Raft and mutants that it must catch.
+  witnesses, for a user's own models (`@[leanto_explore]`) as well as
+  leanto's Paxos and Raft models and the mutants it must catch.
 - **A measurement corpus** (`corpus/`, `bin/corpus`): 170 VERINA tasks run
   through every backend against Lean's own results (findings.md).
 - **Demos** (`demo/`): a site with a browser page per example (the Raft console, Paxos, an OR-Set, rollouts, money, check digits, semver) running the generated TS.
@@ -666,10 +667,15 @@ Leanto.lean, Leanto/              the library
   Backend/Rust.lean               Core IR → a Cargo crate; ownership analysis
   Explore/Core.lean               the bounded exhaustive explorer (§5),
                                   namespace Leanto.Explore
+  Explore/Spec.lean               the user's model: Spec, Check, ModelEntry
+  Explore/Attr.lean               @[leanto_explore], leanto_explore_models%
+  Explore/Cli.lean                the explorer's command line (leanto
+                                  explore, and compiled explorers)
 Main.lean                         `leanto` CLI: list, dump-lcnf, dump-ir, gen,
                                   explore
 Examples/                         showcase programs: Billing, Paxos, Raft;
-  Explore/                        explorer models: Paxos, PaxosMutant, Raft
+  Explore/                        explorer models (@[leanto_explore]): Paxos,
+                                  PaxosMutant, Raft
 Fixtures.lean, Fixtures/          test inputs (Lean lib Fixtures): Spike, Lib,
                                   Classes, Numbers, Collections, Regress
                                   (corpus regressions), Semantics (§3.4 edge
@@ -701,7 +707,9 @@ tests/explore                     run.sh (explorer verdicts) and its snapshot
 tests/host                        a host Lean project requiring leanto by
                                   path: run.sh builds it, regenerates TS and
                                   Ruby (snapshot tests/host/gen), runs them,
-                                  and runs the binary outside Lake
+                                  and runs the binary outside Lake; its
+                                  model Shop/Stock.lean and compiled
+                                  explorer are run by tests/explore/run.sh
 corpus/, bin/corpus               VERINA corpus (vendored, Apache-2.0, Lean lib
                                   `Corpus`) and the measurement: results.json,
                                   REPORT.md (corpus/README.md)
@@ -757,30 +765,44 @@ for Lean's library, `src/rt.rs`).
 - `leanto gen <Module> --to ts|rb|py|java|go|rs --out <dir>`. A new backend ports every
   `tests/ts/*.test.ts` with the same expected values and replays the shared
   vectors in `tests/vectors/`; `bin/test` runs all of them.
-- **Exploring models** (`leanto-explore`; library `Leanto/Explore/Core.lean`,
-  models `Examples/Explore/`, not imported by `Examples`): a bounded
-  exhaustive explorer, Alloy's small-scope idea for Lean state machines. It
-  enumerates every reachable state of a model (BFS, compiled, 64-bit
-  fingerprints as in TLC, or `--exact`) and answers with the SHORTEST run.
-  It finds bugs and distinguishing scenarios; it never proves anything.
+- **Exploring models** (`leanto explore`; library `Leanto/Explore/`,
+  leanto's own models `Examples/Explore/`, not imported by `Examples`): a
+  bounded exhaustive explorer, Alloy's small-scope idea for Lean state
+  machines. It enumerates every reachable state of a model (BFS, compiled,
+  64-bit fingerprints as in TLC, or `--exact`) and answers with the
+  SHORTEST run. It finds bugs and distinguishing scenarios; it never proves
+  anything. A model is a `Leanto.Explore.Spec S E` (initial states, enabled
+  actions, step, properties: `.invariant`, `.transition`, `.reachable`;
+  printers default to `Repr`; optional `canon` for symmetry) tagged
+  `@[leanto_explore]`, or a function to one from a configuration structure
+  whose `Nat` fields (with defaults) become command-line bounds
+  (docs/guide.md, "Exploring your own state machines"). The attribute
+  defines `<decl>.exploreEntry`, the model with its types erased;
+  `leanto explore <Module>` imports the module and runs the entries in
+  Lean's interpreter, and `leanto_explore_models%` lists them for a
+  compiled explorer (`Leanto.Explore.Cli.main`), which `leanto-explore` is
+  for leanto's own models.
   ```
   bin/dev --dev lake exe leanto-explore list                       # models, properties
+  bin/dev --dev lake exe leanto-explore paxos --nodes 2            # check every property
   bin/dev --dev lake exe leanto-explore paxos --nodes 2 violates agreement
   bin/dev --dev lake exe leanto-explore paxos witness someDecided
   bin/dev --dev lake exe leanto-explore paxos differ agreement stableAgreement
   bin/dev --dev lake exe leanto-explore paxos-own-value --nodes 2 violates agreement
   bin/dev --dev lake exe leanto-explore paxos --nodes 2 scenario "n0 proposes v0" "deliver n0→n1 prepare 1.0"
   bin/dev --dev lake exe leanto-explore raft --requests 1 --heartbeats 1 violates stateMachineSafety
+  bin/dev --dev lake exe leanto explore Examples.Explore.Paxos paxos --nodes 2   # the same, interpreted
   ```
   Bounds: `--nodes --proposers --timeouts` (Paxos), `--nodes --timeouts
   --heartbeats --requests --restarts` (Raft); search limits `--depth`,
-  `--max-states`; `--json` for tools. The last line says whether every
-  reachable state was explored or a limit cut the search; time and
-  states/s go to stderr. A model is `Leanto.Explore.Model` (initial states, enabled
-  events, step, printers, optional `canon` for symmetry); properties are
-  `Property.ofState`/`ofStep` run invariants. Models are built on the
-  protocol's own `step`. Speed: 100-170k states/s for Paxos and ~35k for
-  Raft, at ~200 bytes per state; 3 GB holds about 10M Paxos states.
+  `--max-states`, `--timeout`; `--no-symmetry` ignores `canon`; `--json`
+  for tools. `check` (the default query) exits 1 when an invariant is
+  violated or a reachable property is not reached. The last line says
+  whether every reachable state was explored or a limit cut the search;
+  time and states/s go to stderr. Models are built on the protocol's own
+  `step`. Speed (compiled): 100-170k states/s for Paxos and ~35k for
+  Raft, at ~200 bytes per state; 3 GB holds about 10M Paxos states;
+  interpreted (`leanto explore`), about 30 times slower.
   Reach: Paxos 2 nodes × 2 proposers: 49,696 states, complete in 0.6 s.
   3 nodes × 1 proposer × 1 timeout: 11.3M states, complete. 3 × 2, no
   timeouts: depth 18 (8.7M states, 86 s) is the practical limit. Raft 3
@@ -851,7 +873,7 @@ first three.
 | M3 `Except`/`Id` do-blocks | **done, first cut**: `let mut`, `for`, early `return`, `Except` lowered to loops/results (findings.md, "Do-blocks") |
 | M4 `Step` workflows | **not started** |
 | M5 the agent loop | **partly**: elaboration-time `@[leanto]` checks, Specs↔Proofs pairing (`leanto check`, also run by `lake build` in Proofs/Axioms.lean), PR summaries (`leanto summary`) done (2026-11-29); **not done**: adapters, schema check, `leanto replay`, the `CLAUDE.md` snippet, the typed/tested/proven tiers beyond "proved / tested only" |
-| (new) explorer | **done**: `leanto-explore`, Paxos and Raft models, mutants |
+| (new) explorer | **done**: `leanto explore` on a user's own `@[leanto_explore]` models (2026-12-04), Paxos and Raft models, mutants, a host project's model in tests/host |
 
 ### M0: frontend spike + Core IR (done 2026-11-27)
 Done when `leanto dump-ir Examples.Billing` prints stable JSON IR for every
@@ -953,6 +975,13 @@ Status (2026-11-29), `Leanto/Specs.lean`, `Leanto/Summary.lean`:
 - Layout (2026-11-28): `Examples/` holds only showcase programs; every test
   input is in `Fixtures/`, generated from one root into `tests/<lang>/gen`;
   the explorer is part of the library and the `leanto` CLI.
+- Explorer for users' models (2026-12-04): a model is a value
+  (`Leanto.Explore.Spec`) tagged `@[leanto_explore]`, not a type class:
+  one state type can have several models (a protocol and its mutants),
+  and bounds are an ordinary configuration structure. `leanto explore`
+  interprets the user's module rather than requiring a compiled
+  executable, so it works with nothing but `lake build`; a compiled
+  explorer is one `main` away for big models (findings.md, 2026-12-04).
 - Positioning (2026-11-27): build our own compiler. Its edge over leanfran is
   native host values (no per-call conversion, no emulated Lean heap), stable
   diffs, typed output and located diagnostics; readability is a side effect,
