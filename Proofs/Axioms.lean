@@ -1,6 +1,7 @@
 import Lean
 import Proofs.Paxos
 import Proofs.Raft
+import Proofs.RaftKit
 import Proofs.FeatureFlags
 import Proofs.Money
 import Proofs.Validators
