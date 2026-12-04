@@ -185,6 +185,11 @@ leaves them out. The other commands:
 | `leanto-explore <model> <query>` | bounded exploration of an example model (`leanto-explore list`; a separate executable) |
 | `leanto check Specs Proofs` | every `Spec.*` has a proof, none uses `sorry` or a non-standard axiom (exit 1 otherwise) |
 | `leanto summary Specs Proofs` | the specs as Markdown for a PR description: statement, docstring, assumptions, proof status, axioms |
+| `leanto replay <trace.json>...` | run traces a host recorded through the Lean workflow they name; the first step that differs, with a JSON diff (exit 1), or that they agree (exit 0); [workflows.md](workflows.md) |
+
+For a coding agent working in your repository, [agents.md](agents.md) is a
+`CLAUDE.md` snippet: edit the Lean, not the generated code, and these
+commands.
 
 ## What gets generated
 

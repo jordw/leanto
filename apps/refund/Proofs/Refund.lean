@@ -19,14 +19,9 @@ human-owned `Specs/` is in README.md ("Proposed specs").
 namespace Refund.Proofs
 open Leanto Refund
 
-/-- A call to the provider. -/
-def isCall : Request → Bool
-  | .providerRefund .. => true
-  | _ => false
-
 /-- The step makes a call to the provider. -/
 def callsProvider : Step State Request Outcome → Bool
-  | .await _ q => isCall q
+  | .await _ q => Request.isProviderCall q
   | .done _ => false
 
 /-- Every step of the run for `input`: its state keeps `input`, and a call
@@ -61,9 +56,9 @@ theorem provider_calls_idempotent (input : RefundRequest) (responses : List Resp
 /-- The states the workflow is in, with what it asks for in each. -/
 def Inv : Step State Request Outcome → Prop
   | .await st q => match st.waiting with
-    | .provider n => n < maxAttempts ∧ isCall q = true
-    | .backoff n => n + 1 < maxAttempts ∧ isCall q = false
-    | _ => isCall q = false
+    | .provider n => n < maxAttempts ∧ Request.isProviderCall q = true
+    | .backoff n => n + 1 < maxAttempts ∧ Request.isProviderCall q = false
+    | _ => Request.isProviderCall q = false
   | .done _ => True
 
 /-- Calls to the provider still possible from a step, counting its own. -/
@@ -84,25 +79,25 @@ theorem resume_inv (st : State) (q : Request) (r : Response) (h : Inv (.await st
     obtain ⟨hn, hq⟩ := h
     have hb : 1 ≤ 3 - n := by omega
     cases r <;> simp only [resume, callProvider, finish] <;> (repeat' split) <;>
-      simp_all [Inv, budget, callsProvider, isCall, maxAttempts] <;> omega
+      simp_all [Inv, budget, callsProvider, Request.isProviderCall, maxAttempts] <;> omega
   all_goals
     cases r <;> simp only [resume, callProvider, finish] <;> (repeat' split) <;>
-      simp_all [Inv, budget, callsProvider, isCall, maxAttempts] <;> omega
+      simp_all [Inv, budget, callsProvider, Request.isProviderCall, maxAttempts] <;> omega
 
 theorem provider_calls_le (input : RefundRequest) (responses : List Response) :
-    ((workflow.requests input responses).filter isCall).length ≤ maxAttempts := by
+    ((workflow.requests input responses).filter Request.isProviderCall).length ≤ maxAttempts := by
   have h := workflow.countP_stepsFrom_le callsProvider budget Inv
     (fun st q r h => (resume_inv st q r h).1)
     (by intro s hs; cases s with
       | await st q =>
         obtain ⟨req, cust, w⟩ := st
-        cases w <;> cases q <;> simp_all [Inv, budget, callsProvider, isCall, maxAttempts] <;> omega
+        cases w <;> cases q <;> simp_all [Inv, budget, callsProvider, Request.isProviderCall, maxAttempts] <;> omega
       | done _ => simp [callsProvider])
     (fun st q r h => (resume_inv st q r h).2) responses (workflow.start input)
-    (by simp only [workflow, start]; split <;> simp [Inv, isCall])
+    (by simp only [workflow, start]; split <;> simp [Inv, Request.isProviderCall])
   have hb : budget (workflow.start input) ≤ maxAttempts := by
     simp only [workflow, start]; split <;> simp [budget]
-  have : ((workflow.requests input responses).filter isCall).length =
+  have : ((workflow.requests input responses).filter Request.isProviderCall).length =
       (workflow.steps input responses).countP callsProvider := by
     simp only [Workflow.requests, Workflow.steps]
     generalize workflow.stepsFrom (workflow.start input) responses = ss
@@ -110,7 +105,7 @@ theorem provider_calls_le (input : RefundRequest) (responses : List Response) :
     | nil => rfl
     | cons s ss ih =>
       cases s with
-      | await st q => cases h : isCall q <;> simp_all [callsProvider]
+      | await st q => cases h : Request.isProviderCall q <;> simp_all [callsProvider]
       | done _ => simp_all [callsProvider]
   simp only [Workflow.steps] at this
   omega

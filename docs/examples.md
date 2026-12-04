@@ -128,3 +128,15 @@ needs it (plans and seats, prorated plan changes, coupons, tax, account
 credit, invoices, refunds, retries of failed payments), used from
 TypeScript and Ruby host code. [Its README](../apps/billing/README.md) has
 the details.
+
+## A workflow with effects
+
+[`apps/refund/`](../apps/refund/) is a refund as a pure state machine
+(`Leanto.Step`): load the payment, check the amount, call the payment
+provider over HTTP with retries and backoff, record the refund, email the
+customer. **Proved:** whatever the database, provider and clock answer,
+every provider call carries the refund's idempotency key, payment and
+amount, and there are at most three. **Tested:** 51 runs computed by Lean
+are reproduced by the generated TypeScript, Ruby and Python, and the hosts'
+recorded traces agree with the model under `leanto replay`
+([docs/workflows.md](workflows.md)).

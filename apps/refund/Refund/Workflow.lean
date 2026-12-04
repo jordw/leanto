@@ -99,6 +99,11 @@ open Leanto
   waiting : Waiting
   deriving Repr, BEq, Inhabited, EncodeJson, DecodeJson
 
+/-- A call to the payment provider (for specs and proofs). -/
+def Request.isProviderCall : Request → Bool
+  | .providerRefund .. => true
+  | _ => false
+
 /-- Calls to the provider for one refund, at most. -/
 def maxAttempts : Nat := 3
 

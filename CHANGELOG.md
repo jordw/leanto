@@ -20,6 +20,34 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 
 ### Added
 
+- Workflows with effects (docs/workflows.md): `Leanto.Step` (`await state
+  request` / `done result`) and `Leanto.Workflow` (`start`, `resume`) in
+  Leanto/Workflow.lean. A workflow is a pure state machine; the host
+  performs each request and resumes it with the response. In Lean:
+  `Workflow.steps`/`requests` (the run for a list of responses, for specs
+  over every response sequence), `steps_invariant` and
+  `countP_stepsFrom_le` (the lemmas such proofs need), `Workflow.trace`
+  (vectors in the format hosts record).
+- `leanto replay <trace.json>... [--workflow <Name>] [--module <Module>]`:
+  runs traces a host recorded through the Lean workflow they name and
+  reports the first step where the host's step differs from the model's,
+  with the response that led there and the JSON paths that differ (exit 1),
+  or that every trace agrees (exit 0). A file may hold an array of traces.
+- TypeScript: for an `@[leanto]` definition of type `Leanto.Workflow`, the
+  codec module exports `<name>Recorder()`, the workflow's `start` and
+  `resume` recording every step and response as a trace; the runtime gains
+  `rt.Step`, `rt.WorkflowRecorder` and `rt.Trace`.
+- `Leanto.DecodeJson` (Leanto/JsonDecode.lean, `deriving Leanto.DecodeJson`):
+  reads the JSON encoding back into Lean values, as strictly as the
+  generated decoders and with their error messages.
+- apps/refund: a refund workflow (database, payment provider over HTTP with
+  retries and backoff, timer, email) run end to end by TypeScript, Ruby and
+  Python hosts, with proofs over every response sequence, 51 Lean-computed
+  trace vectors and `leanto replay` of the hosts' traces, run by `bin/test`.
+- docs/agents.md: a `CLAUDE.md` snippet for repositories that use leanto
+  (edit the Lean, not the generated code; specs are human-owned; `leanto
+  check`, `summary` and `replay`).
+
 - docs/costs.md: what every primitive and printer pattern costs in Lean
   and in each language, marking where a language is asymptotically worse.
   `bin/test` fails when a primitive has no row; `bin/test --perf` times 21
