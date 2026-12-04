@@ -63,6 +63,52 @@ def steps (w : Workflow ι σ ρ π α) (input : ι) (responses : List π) : Lis
 def requests (w : Workflow ι σ ρ π α) (input : ι) (responses : List π) : List ρ :=
   (w.steps input responses).filterMap fun | .await _ q => some q | .done _ => none
 
+/-- An invariant of the steps: if `P` holds of a step, and `resume` keeps it
+from any awaiting step whatever the response, it holds of every step from
+there on, for every sequence of responses. -/
+theorem stepsFrom_invariant (w : Workflow ι σ ρ π α) (P : Step σ ρ α → Prop)
+    (h : ∀ st q r, P (.await st q) → P (w.resume st r)) :
+    ∀ (rs : List π) (s : Step σ ρ α), P s → ∀ x ∈ w.stepsFrom s rs, P x := by
+  intro rs
+  induction rs with
+  | nil => intro s hs x hx; cases s <;> simp [stepsFrom] at hx <;> subst hx <;> exact hs
+  | cons r rs ih =>
+    intro s hs x hx
+    cases s with
+    | await st q =>
+      simp only [stepsFrom, List.mem_cons] at hx
+      rcases hx with rfl | hx
+      · exact hs
+      · exact ih _ (h _ _ _ hs) x hx
+    | done a => simp [stepsFrom] at hx; subst hx; exact hs
+
+/-- `stepsFrom_invariant` from the start: `P` holds of every step of every run. -/
+theorem steps_invariant (w : Workflow ι σ ρ π α) (P : Step σ ρ α → Prop) (input : ι)
+    (h0 : P (w.start input)) (h : ∀ st q r, P (.await st q) → P (w.resume st r)) :
+    ∀ (rs : List π), ∀ x ∈ w.steps input rs, P x :=
+  fun rs => w.stepsFrom_invariant P h rs _ h0
+
+/-- A bound on how many steps satisfy `p` (how many times a request is
+made, say): if `p` steps never exceed a measure `B` that pays for each one
+(`[p s] + B (resume …) ≤ B s`), a run from `s` has at most `B s` of them. -/
+theorem countP_stepsFrom_le (w : Workflow ι σ ρ π α) (p : Step σ ρ α → Bool) (B : Step σ ρ α → Nat)
+    (Inv : Step σ ρ α → Prop) (hinv : ∀ st q r, Inv (.await st q) → Inv (w.resume st r))
+    (hle : ∀ s, Inv s → (if p s then 1 else 0) ≤ B s)
+    (hstep : ∀ st q r, Inv (.await st q) → (if p (.await st q) then 1 else 0) + B (w.resume st r) ≤ B (.await st q)) :
+    ∀ (rs : List π) (s : Step σ ρ α), Inv s → (w.stepsFrom s rs).countP p ≤ B s := by
+  intro rs
+  induction rs with
+  | nil => intro s hs; cases s <;> simpa [stepsFrom, List.countP_cons] using hle _ hs
+  | cons r rs ih =>
+    intro s hs
+    cases s with
+    | await st q =>
+      have := ih _ (hinv st q r hs)
+      have := hstep st q r hs
+      simp only [stepsFrom, List.countP_cons]
+      split <;> simp_all <;> omega
+    | done a => simpa [stepsFrom, List.countP_cons] using hle _ hs
+
 /-- Run with `respond` answering every request (a model of the world), at
 most `fuel` requests: the steps and the responses given. -/
 def runWith (w : Workflow ι σ ρ π α) (respond : ρ → π) (input : ι) (fuel : Nat) :
