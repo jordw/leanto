@@ -202,7 +202,8 @@ to the app that uses it:
 [docs/guide.md](docs/guide.md) walks through each step, with the files to
 copy. [`apps/billing/`](apps/billing/) is a complete example: subscription
 billing written in Lean, with its proofs, and the TypeScript and Ruby code
-that uses it. For TypeScript specifics (imports, `bigint`, JSON) see
+that uses it. For TypeScript specifics (imports, `bigint`, JSON, the runtime as the npm
+package `@leanto/runtime` for apps with several generated trees) see
 [docs/typescript.md](docs/typescript.md).
 
 ## How we know the generated code is right

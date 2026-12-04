@@ -680,7 +680,9 @@ Fixtures.lean, Fixtures/          test inputs (Lean lib Fixtures): Spike, Lib,
 Specs/, Proofs/                   specs (human-owned) and proofs for Paxos and
                                   Raft; Proofs/Axioms.lean checks the axioms
 runtime/{ts,rb,py,java,go,rs}/    runtimes (embedded in the binary), with
-                                  unpublished package manifests
+                                  unpublished package manifests; runtime/ts
+                                  builds as the npm package @leanto/runtime
+                                  (pack.sh, tsconfig.json)
 tests/ir, tests/errors            snapshots: Core IR of Fixtures, located errors
                                   of Fixtures.Unsupported
 tests/vectors/*.lean → *.json     conformance vectors computed by Lean (Paxos,
@@ -698,6 +700,11 @@ tests/<lang>/gen                  snapshot of `leanto gen Fixtures --to <lang>`
                                   the generated crate `fixtures` (serde_json
                                   only in the tests, for the vectors)
 tests/explore                     run.sh (explorer verdicts) and its snapshot
+tests/npm                         run.sh: the TS runtime packed (npm pack),
+                                  installed by a host app that imports two
+                                  trees generated with --ts-runtime package;
+                                  tsc strict ("types": []), node against
+                                  Lean's results (Cases.lean)
 tests/host                        a host Lean project requiring leanto by
                                   path: run.sh builds it, regenerates TS and
                                   Ruby (snapshot tests/host/gen), runs them,
@@ -717,7 +724,8 @@ bin/test [--update]               build, snapshots, explorer checks, every
                                   language's checker and tests, tests/host
 bin/test --perf                   the scaling benchmarks (tests/perf/,
                                   docs/costs.md)
-bin/release [--native]            dist/leanto-<version>-<os>-<arch>.tar.gz
+bin/release [--native]            dist/leanto-<version>-<os>-<arch>.tar.gz and
+                                  (not --native) dist/leanto-runtime-<version>.tgz
 docs/design.md, docs/findings.md  this file; the dated findings log
 docs/costs.md                     what every primitive costs, per language
 ```
@@ -796,12 +804,20 @@ for Lean's library, `src/rt.rs`).
   The root package declares nothing else: leanto's examples, fixtures,
   specs, proofs, corpus and explorer are the separate package `dev/`, so
   no module of leanto's can take a host's name (`Specs.*`, `Examples.*`). The
-  runtime is written next to the generated code (no package);
-  `runtime/*/` hold package manifests (package.json, gemspec, pyproject,
-  go.mod, Cargo.toml, pom) for when they are published, which would also
-  need `gen` to import the package instead of the copied file, registry
-  names and credentials, and a versioning rule tying runtime and generator
-  versions together. tests/host covers this in bin/test.
+  runtime is written next to the generated code (no package) by default.
+  TypeScript can import it as the npm package `@leanto/runtime` instead
+  (`gen --to ts --ts-runtime package`, Leanto/Backend/TSPackage.lean, a
+  pass over the printed files): the package's name is one constant
+  (`Host.tsRuntimePackage`), its version is always leanto's (`Host.version`,
+  checked against runtime.ts's `VERSION` and package.json when leanto is
+  compiled), and generated code calls `rt.requireVersion("<version>")`,
+  whose parameter type is the installed runtime's version, so a mismatch
+  fails `tsc` and throws at load. `runtime/ts/pack.sh` builds it (tsc to
+  ES2022 + .d.ts with `"types": []`, `npm pack`, reproducible); bin/release
+  packs it and the release workflow publishes it on a tag when the secret
+  `NPM_TOKEN` exists. The other `runtime/*/` hold package manifests
+  (gemspec, pyproject, go.mod, Cargo.toml, pom) for when they are
+  published. tests/host and tests/npm cover this in bin/test.
 - **Lean version**: leanto supports exactly the Lean it pins (LCNF APIs
   change between releases). `Leanto/Host.lean` fails the build of a host
   using another Lean with a message naming the version to pin, and the
@@ -947,6 +963,14 @@ Status (2026-11-29), `Leanto/Specs.lean`, `Leanto/Summary.lean`:
   the stored `baseExt` decls (M0 spike, 2026-11-27; findings.md).
 - Backends written in Lean; Core IR has a JSON form for debugging.
 - Big integers everywhere; JSON encodes them as strings.
+- Runtime packages (2026-12-04): a runtime's package version is leanto's
+  own version, exactly, and generated code checks it (TypeScript:
+  `rt.requireVersion`, a type error and a load-time error). The runtime's
+  helpers are internal to leanto and change with any version, so no range
+  of versions is promised. Copying the runtime next to the code stays the
+  default in every language: it needs no registry and cannot drift; the
+  package is for apps with several generated trees. First for TypeScript
+  (`@leanto/runtime`); the plan for the others is in findings.md.
 - Dev toolchain runs in Docker.
 - License: MIT (2026-11-28). The vendored corpus keeps its own Apache-2.0
   license (corpus/README.md).
