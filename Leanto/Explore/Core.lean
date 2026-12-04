@@ -68,6 +68,9 @@ structure Limits where
   different states with the same fingerprint would wrongly be merged
   (expected number of such collisions ≈ states² / 2^65). -/
   exact : Bool := false
+  /-- Stop searching after this many milliseconds (0: no limit). Checked
+  every 1024 states, so the search may run slightly longer. -/
+  timeoutMs : Nat := 0
   deriving Repr
 
 structure Stats where
@@ -81,6 +84,8 @@ structure Stats where
   /-- `maxStates` was reached: some new states were dropped. A run found
   is then shortest only among the states kept. -/
   truncated : Bool := false
+  /-- `timeoutMs` ran out before the search finished. -/
+  timedOut : Bool := false
   ms : Nat := 0
   deriving Repr
 
@@ -215,10 +220,14 @@ def bfsWith (T : Type) [Seen T K] [Inhabited S] (key : S → K) (m : Model S E) 
         count := count + 1
   let mut transitions := 0
   let mut depth := 0
-  while found.isNone && !frontier.isEmpty do
+  let mut timedOut := false
+  let deadline := t0 + lim.timeoutMs
+  while found.isNone && !frontier.isEmpty && !timedOut do
     if depth ≥ lim.maxDepth then truncated := true; break
     let mut next : Array (S × Nat) := #[]
     for i in [0:frontier.size] do
+      if lim.timeoutMs != 0 && i % 1024 == 1023 then
+        if (← IO.monoMsNow) ≥ deadline then timedOut := true; break
       let (s, id) := frontier[i]!
       frontier := frontier.set! i default   -- free the level as it is expanded
       let mut k := 0
@@ -238,12 +247,13 @@ def bfsWith (T : Type) [Seen T K] [Inhabited S] (key : S → K) (m : Model S E) 
         parents := pushParent parents id (k - 1)
         count := count + 1
       if found.isSome then break
+    if timedOut then break
     frontier := next
     if found.isNone && !next.isEmpty then depth := depth + 1
   if let some t := found then depth := t.length
   let t1 ← IO.monoMsNow
-  return (found, { states := count, transitions, depth, complete := found.isNone && !truncated,
-                   truncated := count ≥ lim.maxStates, ms := t1 - t0 })
+  return (found, { states := count, transitions, depth, complete := found.isNone && !truncated && !timedOut,
+                   truncated := count ≥ lim.maxStates, timedOut, ms := t1 - t0 })
 
 /-- Breadth-first search: the first run found is a shortest one. -/
 def bfs [BEq S] [Hashable S] [Inhabited S] (m : Model S E) (lim : Limits) (q : Search S E) :
@@ -288,6 +298,7 @@ def traceLines (m : Model S E) (t : Trace S E) (checks : S → Option (E × S) �
 def statsLine (st : Stats) (lim : Limits) : String :=
   let scope :=
     if st.complete then "all reachable states explored"
+    else if st.timedOut then s!"stopped at --timeout {lim.timeoutMs / 1000} (seconds)"
     else if st.truncated then
       s!"hit --max-states {lim.maxStates}: states were dropped, so any run above is shortest only among those kept"
     else if st.depth ≥ lim.maxDepth then s!"stopped at --depth {lim.maxDepth}"
@@ -298,10 +309,11 @@ def timeLine (st : Stats) : String :=
   let rate := if st.ms == 0 then st.states * 1000 else st.states * 1000 / st.ms
   s!"{st.ms} ms, {rate} states/s"
 
-def Report.render (r : Report) : String := Id.run do
-  let mut out := s!"{r.model}: {r.query}\n{r.verdict}\n"
+/-- A trace as numbered lines, each followed by the state lines it changed. -/
+def renderTrace (trace : Array Line) : String := Id.run do
+  let mut out := ""
   let mut k := 0
-  for l in r.trace do
+  for l in trace do
     let head := if k == 0 then "  0. init" else s!"  {k}. {l.event}"
     let head := if l.note.isEmpty then head else s!"{head}  ({l.note})"
     out := out ++ head ++ "\n"
@@ -310,7 +322,10 @@ def Report.render (r : Report) : String := Id.run do
       let cs := l.checks.map fun (n, b) => s!"{n} {if b then "holds" else "FAILS"}"
       out := out ++ s!"       [{", ".intercalate cs}]\n"
     k := k + 1
-  return out ++ r.summary.getD (statsLine r.stats r.limits) ++ "\n"
+  return out
+
+def Report.render (r : Report) : String :=
+  s!"{r.model}: {r.query}\n{r.verdict}\n" ++ renderTrace r.trace ++ r.summary.getD (statsLine r.stats r.limits) ++ "\n"
 
 open Lean in
 def Report.toJson (r : Report) : Json :=
@@ -321,10 +336,10 @@ def Report.toJson (r : Report) : Json :=
       ("checks", Json.mkObj (l.checks.map fun (n, b) => (n, Json.bool b)))]),
     ("stats", Json.mkObj [
       ("states", r.stats.states), ("transitions", r.stats.transitions), ("depth", r.stats.depth),
-      ("complete", r.stats.complete), ("truncated", r.stats.truncated),
+      ("complete", r.stats.complete), ("truncated", r.stats.truncated), ("timedOut", r.stats.timedOut),
       ("ms", r.stats.ms)]),
     ("limits", Json.mkObj [("maxDepth", r.limits.maxDepth), ("maxStates", r.limits.maxStates),
-      ("exact", r.limits.exact)])]
+      ("exact", r.limits.exact), ("timeoutMs", r.limits.timeoutMs)])]
 
 /-! ## Queries -/
 
@@ -414,31 +429,92 @@ def explore (m : Model S E) (lim : Limits) : IO Report := do
 
 /-! ## Packaging models for a command line -/
 
+/-- What `check` does with a property: an `invariant` must hold on every
+run (initial state and every transition); a `reachable` property must hold somewhere (a
+run where it holds must exist, which shows the model and the invariants are
+not vacuous). -/
+inductive Kind where
+  | invariant
+  | reachable
+  deriving BEq, Repr, Inhabited
+
+/-- A named property with its role and a one-line description. -/
+structure Check (S E : Type) where
+  property : Property S E
+  kind : Kind := .invariant
+  doc : String := ""
+
+def Check.name (c : Check S E) : String := c.property.name
+
 inductive Query where
   | explore
   | violates (p : String)
   | witness (p : String)
   | differ (p q : String)
   | scenario (evs : List String)
+  /-- Every invariant has no violation and every reachable property a witness. -/
+  | check
+
+/-- `check`: one line per property, then the shortest run violating each
+violated invariant. Fails (`found`) when an invariant is violated or a reachable property
+is not reached. -/
+def checkAll (m : Model S E) (lim : Limits) (cs : List (Check S E)) : IO Report := do
+  let mut lines : Array String := #[]
+  let mut runs : Array (String × Report) := #[]
+  let mut failed := 0
+  let mut stats : Stats := { complete := true }
+  for c in cs do
+    let r ← match c.kind with
+      | .invariant => violates m lim c.property
+      | .reachable => witness m lim c.property
+    let bad := match c.kind with
+      | .invariant => r.found
+      | .reachable => !r.found
+    let what := match c.kind, r.found with
+      | .invariant, true => s!"violated after {r.trace.size - 1} steps"
+      | .invariant, false => if r.stats.complete then "holds in every reachable state" else "no violation within the bound"
+      | .reachable, true => s!"reached after {r.trace.size - 1} steps"
+      | .reachable, false => if r.stats.complete then "unreachable" else "not reached within the bound"
+    let kind := match c.kind with | .invariant => "invariant" | .reachable => "reachable"
+    lines := lines.push s!"  {if bad then "FAIL" else "ok  "} {kind} {c.name}: {what}"
+    if bad then failed := failed + 1
+    if c.kind == .invariant && r.found then runs := runs.push (c.name, r)
+    stats := { states := max stats.states r.stats.states, transitions := stats.transitions + r.stats.transitions,
+               depth := max stats.depth r.stats.depth, complete := stats.complete && r.stats.complete,
+               truncated := stats.truncated || r.stats.truncated, timedOut := stats.timedOut || r.stats.timedOut,
+               ms := stats.ms + r.stats.ms }
+  let head := if failed == 0 then s!"OK: all {cs.length} properties hold" else s!"FAILED: {failed} of {cs.length} properties"
+  let verdict := "\n".intercalate (head :: lines.toList)
+  -- each violated invariant's run, the first one as the report's trace
+  let header (n : String) (r : Report) := s!"shortest run violating {n} ({r.trace.size - 1} steps):"
+  let verdict := match runs[0]? with
+    | some (n, r) => verdict ++ "\n" ++ header n r
+    | none => verdict
+  let rest := (runs.toList.drop 1).map fun (n, r) => header n r ++ "\n" ++ renderTrace r.trace
+  return { model := m.name, query := "check", verdict, found := failed != 0,
+           trace := (runs[0]?.map (·.2.trace)).getD #[], stats, limits := lim,
+           summary := some (String.join rest ++ statsLine stats lim) }
 
 /-- A model with its properties, types erased. -/
 structure Packed where
   name : String
   description : String
-  properties : List (String × String)
+  /-- Name, kind and description of each property. -/
+  properties : List (String × Kind × String)
   run : Limits → Query → IO (Except String Report)
 
-def Packed.of (m : Model S E) (description : String) (props : List (Property S E × String)) : Packed where
+def Packed.of (m : Model S E) (description : String) (props : List (Check S E)) : Packed where
   name := m.name
   description := description
-  properties := props.map fun (p, d) => (p.name, d)
+  properties := props.map fun c => (c.name, c.kind, c.doc)
   run lim q := do
     let find (n : String) : Except String (Property S E) :=
-      match props.find? (·.1.name == n) with
-      | some (p, _) => .ok p
-      | none => .error s!"unknown property {n}; known: {", ".intercalate (props.map (·.1.name))}"
+      match props.find? (·.name == n) with
+      | some c => .ok c.property
+      | none => .error s!"unknown property {n}; known: {", ".intercalate (props.map (·.name))}"
     match q with
     | .explore => return .ok (← explore m lim)
+    | .check => return .ok (← checkAll m lim props)
     | .violates n => match find n with
       | .ok p => return .ok (← violates m lim p)
       | .error e => return .error e
@@ -448,6 +524,6 @@ def Packed.of (m : Model S E) (description : String) (props : List (Property S E
     | .differ a b => match find a, find b with
       | .ok p, .ok q => return .ok (← differ m lim p q)
       | .error e, _ | _, .error e => return .error e
-    | .scenario evs => return .ok (← scenario m lim (props.map (·.1)) evs)
+    | .scenario evs => return .ok (← scenario m lim (props.map (·.property)) evs)
 
 end Leanto.Explore

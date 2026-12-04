@@ -1,4 +1,4 @@
-import Leanto.Explore.Core
+import Leanto.Explore
 import Examples.Raft
 
 /-!
@@ -38,10 +38,15 @@ instance : BEq Node where
     peerMap a a.matchIndex == peerMap b b.matchIndex
 
 structure Config where
+  /-- nodes -/
   nodes : Nat := 3
+  /-- election timeouts that may fire in total -/
   timeouts : Nat := 2
+  /-- heartbeats a leader may send in total -/
   heartbeats : Nat := 0
+  /-- client requests in total, each a new command -/
   requests : Nat := 0
+  /-- crash-restarts in total -/
   restarts : Nat := 0
   deriving Repr
 
@@ -156,17 +161,6 @@ def note (s : State) (_ : Ev) (s' : State) : String :=
   let new := (s'.sent.take (s'.sent.length - s.sent.length)).reverse
   if new.isEmpty then "" else "sends " ++ ", ".intercalate (new.map fun p => s!"n{p.dst}: {showMsg p.msg}")
 
-def model (cfg : Config) (name := "raft") (stepFn : Node → Event → Node × List Packet := Examples.Raft.step) :
-    Model State Ev where
-  name := s!"{name} (nodes {cfg.nodes}, timeouts {cfg.timeouts}, heartbeats {cfg.heartbeats}, " ++
-    s!"requests {cfg.requests}, restarts {cfg.restarts})"
-  init := [State.init cfg]
-  events := events cfg
-  step := step stepFn
-  showEvent := showEv
-  showState := showState
-  note := note
-
 /-! ## Properties (as in `Examples.Raft`'s checkers, on explored states) -/
 
 def electionSafety (s : State) : Bool :=
@@ -186,12 +180,27 @@ def stateMachineSafety (s : State) : Bool :=
 def someLeader (s : State) : Bool := s.nodes.any (·.role == .leader)
 def someCommitted (s : State) : Bool := s.nodes.any (·.commitIndex > 0)
 
-def properties : List (Property State Ev × String) := [
-  (.ofState "electionSafety" electionSafety, "at most one leader per term, ever (ghost history)"),
-  (.ofState "logMatching" logMatching, "logs agreeing on an entry's index and term agree up to it"),
-  (.ofState "stateMachineSafety" stateMachineSafety, "committed logs are prefixes of each other"),
-  (.ofState "someLeader" someLeader, "some node is leader"),
-  (.ofState "someCommitted" someCommitted, "some node has committed an entry")]
+def properties : List (Check State Ev) := [
+  .invariant "electionSafety" electionSafety "at most one leader per term, ever (ghost history)",
+  .invariant "logMatching" logMatching "logs agreeing on an entry's index and term agree up to it",
+  .invariant "stateMachineSafety" stateMachineSafety "committed logs are prefixes of each other",
+  .reachable "someLeader" someLeader "some node is leader",
+  .reachable "someCommitted" someCommitted "some node has committed an entry"]
+
+/-- The model, with the protocol's step as a parameter (for the mutant). -/
+def spec (cfg : Config) (name := "raft") (stepFn : Node → Event → Node × List Packet := Examples.Raft.step) :
+    Spec State Ev where
+  name := name
+  init := [State.init cfg]
+  actions := events cfg
+  step := step stepFn
+  properties := properties
+  showAction := showEv
+  showState := showState
+  note := note
+
+/-- Raft (Examples.Raft.step) -/
+@[leanto_explore] def raft (cfg : Config) : Spec State Ev := spec cfg
 
 /-! ## Mutant: a voter that forgets whom it voted for -/
 
@@ -213,5 +222,8 @@ def stepForgetful (n : Node) : Event → Node × List Packet
     | .appendEntries t pi pt es c => onAppendEntries n src t pi pt es c
     | .appendReply t s i => onAppendReply n src t s i
   | e => Examples.Raft.step n e
+
+/-- mutant: a voter can vote twice in one term -/
+@[leanto_explore] def raftForgetfulVote (cfg : Config) : Spec State Ev := spec cfg "raft-forgetful-vote" stepForgetful
 
 end Examples.Explore.Raft
