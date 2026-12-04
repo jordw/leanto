@@ -120,6 +120,38 @@ def step (l : Log) (i : Nat) : Log :=
 def setStep (l : Log) (i : Nat) : Log :=
   { l with log := l.log.set! (i % (l.log.size + 1)) i, count := l.count + 1 }
 
+/-- `{ l with log := l.log.push k }`, `n` times: a structure's field pushed
+onto in a loop. -/
+def fieldPushGo (l : Log) : Nat → Log
+  | 0 => l
+  | k + 1 => fieldPushGo { l with log := l.log.push k, count := l.count + 1 } k
+
+/-- `setStep`, a step function that sets an element of its state's field,
+called in a loop. -/
+def stepLoopGo (l : Log) : Nat → Log
+  | 0 => l
+  | k + 1 => stepLoopGo (setStep l k) k
+
+/-- A field pushed onto while `prev` still holds the state before the push:
+Lean copies the array on every step too. -/
+def fieldSharedGo (l prev : Log) : Nat → Nat
+  | 0 => l.log.size + prev.log.size
+  | k + 1 => fieldSharedGo { l with log := l.log.push k } l k
+
+structure Inner where
+  buf : Array Nat
+  hits : Nat
+
+structure Outer where
+  inner : Inner
+  name : String
+
+/-- `{ o with inner := { o.inner with buf := o.inner.buf.push k } }`, `n`
+times: a field of a field. -/
+def nestedGo (o : Outer) : Nat → Outer
+  | 0 => o
+  | k + 1 => nestedGo { o with inner := { o.inner with buf := o.inner.buf.push k, hits := o.inner.hits + 1 } } k
+
 /-! ### Strings -/
 
 /-- `s.push 'a'`, `n` times. -/
@@ -173,6 +205,12 @@ def build (n : Nat) : M :=
   | "setField" =>
     let l := (List.range n).foldl setStep { log := Array.replicate n 0, count := 0 }
     l.log.size + l.count
+  | "fieldPush" => (fieldPushGo { log := #[], count := 0 } n).log.size
+  | "stepLoop" =>
+    let l := stepLoopGo { log := Array.replicate n 0, count := 0 } n
+    l.log.size + l.count
+  | "fieldShared" => fieldSharedGo { log := #[], count := 0 } { log := #[], count := 0 } n
+  | "nestedField" => (nestedGo { inner := { buf := #[], hits := 0 }, name := "o" } n).inner.buf.size
   -- strings
   | "strPush" => (pushStrGo "" n).length
   | "strAppend" => (appendStrGo "" n).length

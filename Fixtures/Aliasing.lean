@@ -82,6 +82,69 @@ def pushBoth (s : String) : Nat → String × String
   | 0 => (s, s ++ "!")
   | k + 1 => pushBoth (s ++ toString k) k
 
+/-! ### Arrays in structure fields (Leanto/Own.lean)
+
+A state threaded through step functions is updated in place when nothing
+else holds the old state. Each case below keeps an old state, or a part of
+one, and reads it after a step. -/
+
+structure St where
+  log : Array Nat
+  votes : Array Nat
+  items : List Nat
+  n : Nat
+
+structure Box where
+  st : St
+  tag : String
+
+def initSt : St := { log := #[], votes := #[0, 0, 0], items := [], n := 0 }
+
+/-- One step: a push onto one field, a set in another, an append to a list. -/
+def stepSt (s : St) (i : Nat) : St :=
+  { s with log := s.log.push i, votes := s.votes.set! (i % 3) i, items := s.items ++ [i], n := s.n + 1 }
+
+/-- `k` steps, threading the state (a loop). -/
+def runSt (s : St) : Nat → St
+  | 0 => s
+  | k + 1 => runSt (stepSt s k) k
+
+/-- A step only when `i` is even: otherwise the state as it was. -/
+def maybeStep (s : St) (i : Nat) : St :=
+  if i % 2 == 0 then stepSt s i else s
+
+/-- A push onto the state inside a box: a nested field. -/
+def stepBox (b : Box) (i : Nat) : Box :=
+  { b with st := { b.st with log := b.st.log.push i } }
+
+/-- The state after a step, and the one before it. -/
+def stepBoth (s : St) (i : Nat) : St × St := (stepSt s i, s)
+
+/-- A step that reads the field it updates after the update. -/
+def stepRead (s : St) (i : Nat) : St × Nat :=
+  let t := { s with log := s.log.push i }
+  (t, s.log.size + t.log.size)
+
+def showSt (s : St) : String := s!"{s.log}/{s.votes}/{s.items}/{s.n}"
+
+/-- What host code passes is never updated in place: `Hold` values come
+from the host (tests/*/regress tests call these twice on one value). -/
+@[leanto] structure Hold where
+  log : Array Nat
+  tags : List String
+  n : Nat
+
+def holdGo (h : Hold) : Nat → Hold
+  | 0 => h
+  | k + 1 => holdGo { h with log := h.log.push k, tags := h.tags ++ [toString k], n := h.n + 1 } k
+
+/-- `k` pushes onto the host's value's fields, in a loop. -/
+@[leanto] def holdRun (h : Hold) (k : Nat) : Hold := holdGo h k
+
+/-- One push and one set on the host's value. -/
+@[leanto] def holdStep (h : Hold) (i : Nat) : Hold :=
+  { h with log := (h.log.push i).set! 0 i, n := h.n + 1 }
+
 @[leanto] def runAlias (w : String) (n : Nat) : String :=
   match w with
   -- maps
@@ -212,6 +275,64 @@ def pushBoth (s : String) : Nat → String × String
       let f := fun (_ : Nat) => s.length
       s ++ toString (f 0 + i)) ""
     s!"{g 1} {g 2} {fs} {h}"
+  -- arrays in structure fields
+  | "fieldKeep" =>
+    let s0 := runSt initSt n
+    let s1 := stepSt s0 7
+    let s2 := stepSt s1 8
+    s!"{showSt s0} {showSt s1} {showSt s2}"
+  | "fieldTwice" =>
+    let s0 := runSt initSt n
+    let a := stepSt s0 1
+    let b := stepSt s0 2
+    s!"{showSt s0} {showSt a} {showSt b}"
+  | "fieldLoop" =>
+    let base := runSt initSt 2
+    let r := runSt base n
+    let r2 := runSt base 1
+    s!"{showSt base} {showSt r} {showSt r2}"
+  | "fieldFold" =>
+    let base := runSt initSt 1
+    let r := (List.range n).foldl maybeStep base
+    let r2 := (List.range n).foldl stepSt initSt
+    s!"{showSt base} {showSt r} {showSt r2} {showSt initSt}"
+  | "fieldAlias" =>
+    let s0 := runSt initSt n
+    let l := s0.log
+    let s1 := stepSt s0 9
+    s!"{l} {showSt s1}"
+  | "fieldClosure" =>
+    let s0 := runSt initSt n
+    let f := fun (k : Nat) => s0.log.size + k
+    let s1 := runSt s0 3
+    s!"{f 0} {showSt s1} {showSt s0}"
+  | "fieldBoth" =>
+    let (a, b) := stepBoth (runSt initSt n) 5
+    let c := stepSt b 6
+    s!"{showSt a} {showSt b} {showSt c}"
+  | "fieldRead" =>
+    let (t, k) := stepRead (runSt initSt n) 4
+    s!"{showSt t} {k}"
+  | "fieldNested" =>
+    let b0 : Box := { st := runSt initSt n, tag := "t" }
+    let b1 := (List.range n).foldl stepBox b0
+    let b2 := stepBox b1 1
+    s!"{showSt b0.st} {showSt b1.st} {showSt b2.st} {b2.tag}"
+  | "fieldInList" =>
+    let s0 := runSt initSt n
+    let ss := [s0, stepSt s0 1]
+    let s3 := stepSt (ss.headD initSt) 2
+    s!"{ss.map showSt} {showSt s3}"
+  | "fieldConst" =>
+    let a := runSt initSt n
+    let b := runSt initSt 1
+    s!"{showSt a} {showSt b} {showSt initSt}"
+  | "fieldHold" =>
+    let h : Hold := { log := #[n], tags := ["t"], n := 0 }
+    let a := holdRun h n
+    let b := holdStep a 3
+    let c := holdRun a 1
+    s!"{h.log}{h.tags} {a.log}{a.tags} {b.log} {c.log}{c.tags}"
   | _ => "unknown"
 
 end Fixtures.Aliasing

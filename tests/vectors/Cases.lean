@@ -76,12 +76,14 @@ def main : IO Unit := do
   let aliases := ["after", "branches", "inList", "closure", "snapshots", "field", "nested", "set", "union",
     "foldInit", "foldOther", "foldReads", "loopParam", "loopSet", "listAppend", "consShared",
     "consFold", "consReads", "consBoth", "consClosure", "double", "strShared", "strReads", "strFold",
-    "strClosure"].flatMap fun w =>
+    "strClosure", "fieldKeep", "fieldTwice", "fieldLoop", "fieldFold", "fieldAlias", "fieldClosure",
+    "fieldBoth", "fieldRead", "fieldNested", "fieldInList", "fieldConst", "fieldHold"].flatMap fun w =>
       [0, 1, 5].map fun k => (s!"alias.{w}", toString k)
   -- the scaling benchmarks at small sizes (`Fixtures.Perf`; the names are
   -- tests/perf/benches.tsv's)
   let perfs := ["consLoop", "consShared", "consRec", "matchRec", "tailHelper", "dropLoop", "parserRest", "loopRest", "prependLoop",
-    "pushLoop", "pushShared", "setLoop", "pushCalls", "pushField", "setField", "strPush", "strAppend", "strLength", "mapInsert",
+    "pushLoop", "pushShared", "setLoop", "pushCalls", "pushField", "setField", "fieldPush", "stepLoop", "nestedField",
+    "fieldShared", "strPush", "strAppend", "strLength", "mapInsert",
     "mapShared", "mapTwoVersions"].flatMap fun w => [0, 1, 7].map fun k => (s!"perf.{w}", toString k)
   let cases := (deep ++ parse ++ affixes ++ jps ++ enums ++ n53s ++ i53s ++ leases ++ fins ++ trees ++ nested ++ strs ++ arrays ++ generic ++ aliases ++ perfs).map fun (w, a) =>
     Json.mkObj [("which", .str w), ("arg", .str a), ("result", .str (run w a))]
