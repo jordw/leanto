@@ -51,28 +51,28 @@ module Refund
 
     module_function
 
-    # Lean: `Refund.maxAttempts` (Refund/Workflow.lean:102)
+    # Lean: `Refund.maxAttempts` (Refund/Workflow.lean:107)
     def max_attempts
       3
     end
 
-    # Lean: `Refund.backoffMs` (Refund/Workflow.lean:105)
+    # Lean: `Refund.backoffMs` (Refund/Workflow.lean:110)
     def backoff_ms(n)
       1000 * 2 ** n
     end
 
-    # Lean: `Refund.refundable` (Refund/Workflow.lean:108)
+    # Lean: `Refund.refundable` (Refund/Workflow.lean:113)
     def refundable(p)
       Leanto::Rt.nat_sub(p.amount_cents, p.refunded_cents)
     end
 
-    # Lean: `Refund.callProvider` (Refund/Workflow.lean:110)
+    # Lean: `Refund.callProvider` (Refund/Workflow.lean:115)
     def call_provider(s, n)
       x = s.request
       Lean::Leanto_Step::Await.new(state: State.new(request: x, customer: s.customer, waiting: Waiting::Provider.new(attempt: n)), request: Request::ProviderRefund.new(payment_id: x.payment_id, amount_cents: x.amount_cents, idempotency_key: x.refund_id))
     end
 
-    # Lean: `Refund.finish` (Refund/Workflow.lean:114)
+    # Lean: `Refund.finish` (Refund/Workflow.lean:119)
     def finish(s, o)
       case o
       when Outcome::Refunded
@@ -88,7 +88,7 @@ module Refund
       Lean::Leanto_Step::Await.new(state: State.new(request: s.request, customer: x28, waiting: Waiting::Notify.new(outcome: o)), request: Request::Notify.new(customer: x28, message: y))
     end
 
-    # Lean: `Refund.start` (Refund/Workflow.lean:122)
+    # Lean: `Refund.start` (Refund/Workflow.lean:127)
     def start(r)
       if r.amount_cents == 0
         Lean::Leanto_Step::Done.new(result: Outcome::Rejected.new(reason: "the amount must be positive"))
@@ -97,7 +97,7 @@ module Refund
       end
     end
 
-    # Lean: `Refund.resume` (Refund/Workflow.lean:126)
+    # Lean: `Refund.resume` (Refund/Workflow.lean:131)
     def resume(s, r)
       x2 = s.waiting
       case x2
@@ -173,7 +173,7 @@ module Refund
       Lean::Leanto_Step::Done.new(result: Outcome::Failed.new(reason: "the host answered with the wrong kind of response"))
     end
 
-    # Lean: `Refund.workflow` (Refund/Workflow.lean:146)
+    # Lean: `Refund.workflow` (Refund/Workflow.lean:151)
     def workflow
       Lean::Leanto_Workflow.new(start: ->(r) { start(r) }, resume: ->(s, r2) { resume(s, r2) })
     end

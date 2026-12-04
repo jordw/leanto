@@ -159,28 +159,28 @@ class State:
 
 
 def _max_attempts() -> int:
-    """Lean: `Refund.maxAttempts` (Refund/Workflow.lean:102)."""
+    """Lean: `Refund.maxAttempts` (Refund/Workflow.lean:107)."""
     return 3
 
 
 def _backoff_ms(n: int) -> int:
-    """Lean: `Refund.backoffMs` (Refund/Workflow.lean:105)."""
+    """Lean: `Refund.backoffMs` (Refund/Workflow.lean:110)."""
     return 1000 * 2 ** n
 
 
 def _refundable(p: Payment) -> int:
-    """Lean: `Refund.refundable` (Refund/Workflow.lean:108)."""
+    """Lean: `Refund.refundable` (Refund/Workflow.lean:113)."""
     return rt.nat_sub(p.amount_cents, p.refunded_cents)
 
 
 def _call_provider(s: State, n: int) -> Leanto_Step[State, Request, Outcome]:
-    """Lean: `Refund.callProvider` (Refund/Workflow.lean:110)."""
+    """Lean: `Refund.callProvider` (Refund/Workflow.lean:115)."""
     x = s.request
     return Await(state=State(request=x, customer=s.customer, waiting=WaitingProvider(attempt=n)), request=ProviderRefund(payment_id=x.payment_id, amount_cents=x.amount_cents, idempotency_key=x.refund_id))
 
 
 def _finish(s: State, o: Outcome) -> Leanto_Step[State, Request, Outcome]:
-    """Lean: `Refund.finish` (Refund/Workflow.lean:114)."""
+    """Lean: `Refund.finish` (Refund/Workflow.lean:119)."""
     y: str
     match o:
         case Refunded():
@@ -195,7 +195,7 @@ def _finish(s: State, o: Outcome) -> Leanto_Step[State, Request, Outcome]:
 
 
 def start(r: RefundRequest) -> Leanto_Step[State, Request, Outcome]:
-    """Lean: `Refund.start` (Refund/Workflow.lean:122)."""
+    """Lean: `Refund.start` (Refund/Workflow.lean:127)."""
     if r.amount_cents == 0:
         return Done(result=Rejected(reason="the amount must be positive"))
     else:
@@ -203,7 +203,7 @@ def start(r: RefundRequest) -> Leanto_Step[State, Request, Outcome]:
 
 
 def resume(s: State, r: Response) -> Leanto_Step[State, Request, Outcome]:
-    """Lean: `Refund.resume` (Refund/Workflow.lean:126)."""
+    """Lean: `Refund.resume` (Refund/Workflow.lean:131)."""
     x2 = s.waiting
     match x2:
         case WaitingPayment():
@@ -265,7 +265,7 @@ def resume(s: State, r: Response) -> Leanto_Step[State, Request, Outcome]:
 
 
 def workflow() -> Leanto_Workflow[RefundRequest, State, Request, Response, Outcome]:
-    """Lean: `Refund.workflow` (Refund/Workflow.lean:146)."""
+    """Lean: `Refund.workflow` (Refund/Workflow.lean:151)."""
     return Leanto_Workflow(start=start, resume=resume)
 
 

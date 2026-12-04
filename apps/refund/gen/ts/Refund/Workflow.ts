@@ -53,28 +53,28 @@ export interface State {
   readonly waiting: Waiting;
 }
 
-/** Lean: `Refund.maxAttempts` (Refund/Workflow.lean:102) */
+/** Lean: `Refund.maxAttempts` (Refund/Workflow.lean:107) */
 function maxAttempts(): bigint {
   return 3n;
 }
 
-/** Lean: `Refund.backoffMs` (Refund/Workflow.lean:105) */
+/** Lean: `Refund.backoffMs` (Refund/Workflow.lean:110) */
 function backoffMs(n: bigint): bigint {
   return 1000n * 2n ** n;
 }
 
-/** Lean: `Refund.refundable` (Refund/Workflow.lean:108) */
+/** Lean: `Refund.refundable` (Refund/Workflow.lean:113) */
 function refundable(p: Payment): bigint {
   return rt.natSub(p.amountCents, p.refundedCents);
 }
 
-/** Lean: `Refund.callProvider` (Refund/Workflow.lean:110) */
+/** Lean: `Refund.callProvider` (Refund/Workflow.lean:115) */
 function callProvider(s: State, n: bigint): Leanto_Step<State, Request, Outcome> {
   const x = s.request;
   return { tag: "await", state: { request: x, customer: s.customer, waiting: { tag: "provider", attempt: n } }, request: { tag: "providerRefund", paymentId: x.paymentId, amountCents: x.amountCents, idempotencyKey: x.refundId } };
 }
 
-/** Lean: `Refund.finish` (Refund/Workflow.lean:114) */
+/** Lean: `Refund.finish` (Refund/Workflow.lean:119) */
 function finish(s: State, o: Outcome): Leanto_Step<State, Request, Outcome> {
   let y: string;
   switch (o.tag) {
@@ -97,7 +97,7 @@ function finish(s: State, o: Outcome): Leanto_Step<State, Request, Outcome> {
   return { tag: "await", state: { request: s.request, customer: x28, waiting: { tag: "notify", outcome: o } }, request: { tag: "notify", customer: x28, message: y } };
 }
 
-/** Lean: `Refund.start` (Refund/Workflow.lean:122) */
+/** Lean: `Refund.start` (Refund/Workflow.lean:127) */
 export function start(r: RefundRequest): Leanto_Step<State, Request, Outcome> {
   if (r.amountCents === 0n) {
     return { tag: "done", result: { tag: "rejected", reason: "the amount must be positive" } };
@@ -106,7 +106,7 @@ export function start(r: RefundRequest): Leanto_Step<State, Request, Outcome> {
   }
 }
 
-/** Lean: `Refund.resume` (Refund/Workflow.lean:126) */
+/** Lean: `Refund.resume` (Refund/Workflow.lean:131) */
 export function resume(s: State, r: Response): Leanto_Step<State, Request, Outcome> {
   const x2 = s.waiting;
   switch (x2.tag) {
@@ -210,7 +210,7 @@ export function resume(s: State, r: Response): Leanto_Step<State, Request, Outco
   return { tag: "done", result: { tag: "failed", reason: "the host answered with the wrong kind of response" } };
 }
 
-/** Lean: `Refund.workflow` (Refund/Workflow.lean:146) */
+/** Lean: `Refund.workflow` (Refund/Workflow.lean:151) */
 export function workflow(): Leanto_Workflow<RefundRequest, State, Request, Response, Outcome> {
   return { start: (r: RefundRequest): Leanto_Step<State, Request, Outcome> => start(r), resume: (s: State, r2: Response): Leanto_Step<State, Request, Outcome> => resume(s, r2) };
 }
