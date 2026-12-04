@@ -37,14 +37,14 @@ function record(o: Outer, k: string, i: bigint): Outer {
   const x = o.last;
   if (x === null) {
     const x2 = o.inner;
-    return { inner: { ...x2, claims: rt.mapInsert(x2.claims, k, i) }, last: k, log: [...o.log, i] };
+    return { inner: { ...x2, claims: rt.mapInsert(x2.claims, k, i) }, last: k, log: rt.pushOwned(o.log, i) };
   } else {
     const val = x;
     if (val === k) {
       return o;
     } else {
       const x15 = o.inner;
-      return { inner: { ...x15, claims: rt.mapInsert(x15.claims, k, i) }, last: k, log: [...o.log, i] };
+      return { inner: { ...x15, claims: rt.mapInsert(x15.claims, k, i) }, last: k, log: rt.pushOwned(o.log, i) };
     }
   }
 }

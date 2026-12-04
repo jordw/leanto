@@ -361,7 +361,6 @@ function List_getLast<A>(x: readonly A[]): A {
 
 /** Lean: `List.foldl._at_.Array.appendList.spec_0` (Init/Data/Array/Basic.lean:1524) */
 /** @internal */ export function Array_appendList_foldl<A>(x: readonly A[], x2: readonly A[]): readonly A[] {
-  x = [...x];
   let i: number = 0;
   while (true) {
     if (i >= x2.length) {
@@ -399,7 +398,7 @@ function List_getLast<A>(x: readonly A[]): A {
 
 /** Lean: `Array.appendList` (Init/Data/Array/Basic.lean:1524) */
 function Array_appendList<A>(as2: readonly A[], bs: readonly A[]): readonly A[] {
-  return bs.reduce((xs: readonly A[], v: A): readonly A[] => rt.pushOwned(xs, v), [...as2]);
+  return bs.reduce((xs: readonly A[], v: A): readonly A[] => rt.pushOwned(xs, v), as2);
 }
 
 /** Lean: `List.getLast!` (Init/Data/List/BasicAux.lean:50) */
@@ -456,7 +455,6 @@ function Fin_foldr_loop<A>(_n: bigint, f: ((a0: bigint, a1: A) => A), i: bigint,
 
 /** Lean: `_private.Init.Data.List.Impl.0.List.setTR.go` (Init/Data/List/Impl.lean:73) */
 function _private_Init_Data_List_Impl_0_List_setTR_go<A>(l: readonly A[], a2: A, a3: readonly A[], a4: bigint, a5: readonly A[]): readonly A[] {
-  a5 = [...a5];
   let i: number = 0;
   while (true) {
     if (i >= a3.length) {
@@ -464,7 +462,7 @@ function _private_Init_Data_List_Impl_0_List_setTR_go<A>(l: readonly A[], a2: A,
     } else {
       const head: A = a3[i]!;
       if (a4 === 0n) {
-        return [...a5, a2, ...a3.slice(i + 1)];
+        return rt.appendOwned(a5, [a2, ...a3.slice(i + 1)]);
       } else {
         const n = rt.natSub(a4, 1n);
         [i, a4, a5] = [i + 1, n, rt.pushOwned(a5, head)];
@@ -500,7 +498,6 @@ function _private_Init_Data_List_Impl_0_List_flatMapTR_go<A, B>(f: ((a0: A) => r
 
 /** Lean: `_private.Init.Data.List.Impl.0.List.takeWhileTR.go` (Init/Data/List/Impl.lean:237) */
 function _private_Init_Data_List_Impl_0_List_takeWhileTR_go<A>(p: ((a0: A) => boolean), l: readonly A[], a2: readonly A[], a3: readonly A[]): readonly A[] {
-  a3 = [...a3];
   let i: number = 0;
   while (true) {
     if (i >= a2.length) {

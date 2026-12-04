@@ -48,7 +48,6 @@ module Fixtures
 
     # Lean: `List.forIn'.loop._at_.Fixtures.Regress.appendLoop.spec_0` (Fixtures/Regress.lean:419)
     def append_loop_for_in_loop(_as2, as_, b)
-      b = b.dup
       i = 0
       while true
         if i >= as_.length

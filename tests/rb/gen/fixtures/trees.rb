@@ -225,7 +225,7 @@ module Fixtures
       i = 0
       while true
         if i >= x.length
-          result = [].dup
+          result = []
           while true
             if depth == 0
               return result.reverse

@@ -661,7 +661,7 @@ func parseSet(set string) rt.Option[[]Comparator] {
 		return rt.None[[]Comparator]()
 	}
 	val := x13.Value()
-	return rt.Some(parseSetFlatMapTRGo(val, nil))
+	return rt.Some(parseSetFlatMapTRGo(val, []Comparator{}))
 }
 
 // RangeParse is Lean's `Examples.Semver.Range.parse` (Examples/Semver.lean:172).

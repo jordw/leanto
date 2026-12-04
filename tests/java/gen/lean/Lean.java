@@ -399,7 +399,6 @@ public final class Lean {
 
   /** Lean: `List.foldl._at_.Array.appendList.spec_0` (Init/Data/Array/Basic.lean:1524) */
   public static <A> List<A> Array_appendList_foldl(List<A> x, List<A> x2) {
-    x = Rt.own(x);
     int i = 0;
     while (true) {
       if (i >= x2.size()) {
@@ -438,7 +437,7 @@ public final class Lean {
 
   /** Lean: `Array.appendList` (Init/Data/Array/Basic.lean:1524) */
   private static <A> List<A> Array_appendList(List<A> as2, List<A> bs) {
-    return Rt.foldl(bs, Rt.own(as2), (List<A> xs, A v) -> Rt.pushOwned(xs, v));
+    return Rt.foldl(bs, as2, (List<A> xs, A v) -> Rt.pushOwned(xs, v));
   }
 
   /** Lean: `List.getLast!` (Init/Data/List/BasicAux.lean:50) */
@@ -491,12 +490,11 @@ public final class Lean {
 
   /** Lean: `List.setTR` (Init/Data/List/Impl.lean:60) */
   public static <A> List<A> List_setTR(List<A> l, BigInteger n, A a2) {
-    return _private_Init_Data_List_Impl_0_List_setTR_go(l, a2, l, n, List.of());
+    return _private_Init_Data_List_Impl_0_List_setTR_go(l, a2, l, n, Rt.own(List.of()));
   }
 
   /** Lean: `_private.Init.Data.List.Impl.0.List.setTR.go` (Init/Data/List/Impl.lean:73) */
   private static <A> List<A> _private_Init_Data_List_Impl_0_List_setTR_go(List<A> l, A a2, List<A> a3, BigInteger a4, List<A> a5) {
-    a5 = Rt.own(a5);
     int i = 0;
     while (true) {
       if (i >= a3.size()) {
@@ -504,7 +502,7 @@ public final class Lean {
       } else {
         A head = a3.get(i);
         if (a4.equals(BigInteger.ZERO)) {
-          return Rt.append(a5, Rt.cons(a2, a3.subList(i + 1, a3.size())));
+          return Rt.appendOwned(a5, Rt.cons(a2, a3.subList(i + 1, a3.size())));
         } else {
           BigInteger n = Rt.natSub(a4, BigInteger.ONE);
           i = i + 1;
@@ -518,7 +516,7 @@ public final class Lean {
 
   /** Lean: `List.flatMapTR` (Init/Data/List/Impl.lean:149) */
   public static <A, B> List<B> List_flatMapTR(Function<A, List<B>> f, List<A> as2) {
-    return _private_Init_Data_List_Impl_0_List_flatMapTR_go(f, as2, List.of());
+    return _private_Init_Data_List_Impl_0_List_flatMapTR_go(f, as2, Rt.own(List.of()));
   }
 
   /** Lean: `_private.Init.Data.List.Impl.0.List.flatMapTR.go` (Init/Data/List/Impl.lean:161) */
@@ -538,12 +536,11 @@ public final class Lean {
 
   /** Lean: `List.takeWhileTR` (Init/Data/List/Impl.lean:224) */
   public static <A> List<A> List_takeWhileTR(Function<A, Boolean> p, List<A> l) {
-    return _private_Init_Data_List_Impl_0_List_takeWhileTR_go(p, l, l, List.of());
+    return _private_Init_Data_List_Impl_0_List_takeWhileTR_go(p, l, l, Rt.own(List.of()));
   }
 
   /** Lean: `_private.Init.Data.List.Impl.0.List.takeWhileTR.go` (Init/Data/List/Impl.lean:237) */
   private static <A> List<A> _private_Init_Data_List_Impl_0_List_takeWhileTR_go(Function<A, Boolean> p, List<A> l, List<A> a2, List<A> a3) {
-    a3 = Rt.own(a3);
     int i = 0;
     while (true) {
       if (i >= a2.size()) {

@@ -4,8 +4,6 @@
 package lean
 
 import (
-	"slices"
-
 	"leanto.gen/rt"
 )
 
@@ -365,7 +363,6 @@ func InstToStringProd[A, B any](inst ToString[A], inst2 ToString[B]) ToString[rt
 
 // ArrayAppendListFoldl is Lean's `List.foldl._at_.Array.appendList.spec_0` (Init/Data/Array/Basic.lean:1524).
 func ArrayAppendListFoldl[A any](x []A, x2 []A) []A {
-	x = rt.Own(x)
 	i := 0
 	for {
 		if i >= len(x2) {
@@ -399,7 +396,7 @@ func ArrayIsEqvAux[A any](xs []A, ys []A, p func(A, A) bool, x rt.Nat) bool {
 
 // arrayAppendList is Lean's `Array.appendList` (Init/Data/Array/Basic.lean:1524).
 func arrayAppendList[A any](as2 []A, bs []A) []A {
-	return rt.Foldl(bs, rt.Own(as2), func(xs []A, v A) []A {
+	return rt.Foldl(bs, as2, func(xs []A, v A) []A {
 		return rt.PushOwned(xs, v)
 	})
 }
@@ -455,7 +452,6 @@ func ListSetTR[A any](l []A, n rt.Nat, a2 A) []A {
 
 // privateInitDataListImpl0ListSetTRGo is Lean's `_private.Init.Data.List.Impl.0.List.setTR.go` (Init/Data/List/Impl.lean:73).
 func privateInitDataListImpl0ListSetTRGo[A any](l []A, a2 A, a3 []A, a4 rt.Nat, a5 []A) []A {
-	a5 = rt.Own(a5)
 	i := 0
 	for {
 		if i >= len(a3) {
@@ -463,7 +459,7 @@ func privateInitDataListImpl0ListSetTRGo[A any](l []A, a2 A, a3 []A, a4 rt.Nat, 
 		}
 		head := a3[i]
 		if a4.IsZero() {
-			return slices.Concat(a5, rt.Cons(a2, a3[i+1:]))
+			return rt.AppendOwned(a5, rt.Cons(a2, a3[i+1:]))
 		}
 		n := a4.Sub(rt.NatOf(1))
 		i, a4, a5 = i+1, n, rt.PushOwned(a5, head)
@@ -494,7 +490,6 @@ func ListTakeWhileTR[A any](p func(A) bool, l []A) []A {
 
 // privateInitDataListImpl0ListTakeWhileTRGo is Lean's `_private.Init.Data.List.Impl.0.List.takeWhileTR.go` (Init/Data/List/Impl.lean:237).
 func privateInitDataListImpl0ListTakeWhileTRGo[A any](p func(A) bool, l []A, a2 []A, a3 []A) []A {
-	a3 = rt.Own(a3)
 	i := 0
 	for {
 		if i >= len(a2) {

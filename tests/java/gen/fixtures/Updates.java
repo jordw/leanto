@@ -42,14 +42,14 @@ public final class Updates {
     Optional<String> x = o.last();
     if (x.isEmpty()) {
       Table x2 = o.inner();
-      return new Outer(new Table(Rt.mapInsert(x2.claims(), k, i), x2.owners(), x2.n()), Optional.of(k), Rt.push(o.log(), i));
+      return new Outer(new Table(Rt.mapInsert(x2.claims(), k, i), x2.owners(), x2.n()), Optional.of(k), Rt.pushOwned(o.log(), i));
     } else {
       String val = x.get();
       if (val.equals(k)) {
         return o;
       } else {
         Table x15 = o.inner();
-        return new Outer(new Table(Rt.mapInsert(x15.claims(), k, i), x15.owners(), x15.n()), Optional.of(k), Rt.push(o.log(), i));
+        return new Outer(new Table(Rt.mapInsert(x15.claims(), k, i), x15.owners(), x15.n()), Optional.of(k), Rt.pushOwned(o.log(), i));
       }
     }
   }
@@ -57,7 +57,7 @@ public final class Updates {
   /** Lean: `Fixtures.Updates.recordAll` (Fixtures/Updates.lean:43) */
   public static BigInteger recordAll(BigInteger n) {
     Map<String, BigInteger> x5 = Rt.mapEmpty();
-    Outer o2 = Rt.foldl(Rt.range(n), new Outer(new Table(x5, List.of(), BigInteger.ZERO), Optional.empty(), List.of()), (Outer o, BigInteger i) -> record_(o, i.toString(), i));
+    Outer o2 = Rt.foldl(Rt.range(n), new Outer(new Table(x5, List.of(), BigInteger.ZERO), Optional.empty(), Rt.own(List.of())), (Outer o, BigInteger i) -> record_(o, i.toString(), i));
     return BigInteger.valueOf(o2.inner().claims().size()).add(BigInteger.valueOf(o2.log().size()));
   }
 

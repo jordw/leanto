@@ -412,7 +412,6 @@ func CrossCodec() rt.Codec[Cross] {
 
 // appendLoopForInLoop is Lean's `List.forIn'.loop._at_.Fixtures.Regress.appendLoop.spec_0` (Fixtures/Regress.lean:419).
 func appendLoopForInLoop(as2 [][]rt.Nat, as_ [][]rt.Nat, b []rt.Nat) []rt.Nat {
-	b = rt.Own(b)
 	i := 0
 	for {
 		if i >= len(as_) {
@@ -960,6 +959,6 @@ func LiveTag(adds []rt.Pair[string, rt.Nat], removed []rt.Pair[string, rt.Nat], 
 
 // AppendLoop is Lean's `Fixtures.Regress.appendLoop` (Fixtures/Regress.lean:419).
 func AppendLoop(xss [][]rt.Nat) []rt.Nat {
-	var out []rt.Nat
+	out := []rt.Nat{}
 	return appendLoopForInLoop(xss, xss, out)
 }

@@ -65,7 +65,6 @@ export interface Cross {
 
 /** Lean: `List.forIn'.loop._at_.Fixtures.Regress.appendLoop.spec_0` (Fixtures/Regress.lean:419) */
 function appendLoop_forInLoop(_as2: ReadonlyArray<readonly bigint[]>, as_: ReadonlyArray<readonly bigint[]>, b: readonly bigint[]): readonly bigint[] {
-  b = [...b];
   let i: number = 0;
   while (true) {
     if (i >= as_.length) {

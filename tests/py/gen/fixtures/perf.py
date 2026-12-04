@@ -16,6 +16,18 @@ class _Log:
     count: int
 
 
+@dataclass(frozen=True, slots=True)
+class _Inner:
+    buf: tuple[int, ...]
+    hits: int
+
+
+@dataclass(frozen=True, slots=True)
+class _Outer:
+    inner: _Inner
+    name: str
+
+
 def _cons_go(acc: tuple[int, ...], x: int) -> tuple[int, ...]:
     """Lean: `Fixtures.Perf.consGo` (Fixtures/Perf.lean:17)."""
     acc = rt.rev_own(acc)
@@ -255,8 +267,53 @@ def _set_step(l: _Log, i: int) -> _Log:
     return _Log(log=rt.panic_unless(x5 < len(x), "Error: index out of bounds", rt.array_set(x, x5, i)), count=l.count + 1)
 
 
+def _field_push_go(l: _Log, x: int) -> _Log:
+    """Lean: `Fixtures.Perf.fieldPushGo` (Fixtures/Perf.lean:123)."""
+    while True:
+        if x == 0:
+            return l
+        else:
+            n = rt.nat_sub(x, 1)
+            l, x = _Log(log=rt.array_push(l.log, n), count=l.count + 1), n
+            continue
+
+
+def _step_loop_go(l: _Log, x: int) -> _Log:
+    """Lean: `Fixtures.Perf.stepLoopGo` (Fixtures/Perf.lean:129)."""
+    while True:
+        if x == 0:
+            return l
+        else:
+            n = rt.nat_sub(x, 1)
+            l, x = _set_step(l, n), n
+            continue
+
+
+def _field_shared_go(l: _Log, prev: _Log, x: int) -> int:
+    """Lean: `Fixtures.Perf.fieldSharedGo` (Fixtures/Perf.lean:135)."""
+    while True:
+        if x == 0:
+            return len(l.log) + len(prev.log)
+        else:
+            n = rt.nat_sub(x, 1)
+            l, prev, x = _Log(log=rt.array_push(l.log, n), count=l.count), l, n
+            continue
+
+
+def _nested_go(o: _Outer, x: int) -> _Outer:
+    """Lean: `Fixtures.Perf.nestedGo` (Fixtures/Perf.lean:149)."""
+    while True:
+        if x == 0:
+            return o
+        else:
+            n = rt.nat_sub(x, 1)
+            x2 = o.inner
+            o, x = _Outer(inner=_Inner(buf=rt.array_push(x2.buf, n), hits=x2.hits + 1), name=o.name), n
+            continue
+
+
 def _push_str_go(s: str, x: int) -> str:
-    """Lean: `Fixtures.Perf.pushStrGo` (Fixtures/Perf.lean:125)."""
+    """Lean: `Fixtures.Perf.pushStrGo` (Fixtures/Perf.lean:157)."""
     s_buf: list[str] = [s]
     while True:
         if x == 0:
@@ -268,7 +325,7 @@ def _push_str_go(s: str, x: int) -> str:
 
 
 def _append_str_go(s: str, x: int) -> str:
-    """Lean: `Fixtures.Perf.appendStrGo` (Fixtures/Perf.lean:130)."""
+    """Lean: `Fixtures.Perf.appendStrGo` (Fixtures/Perf.lean:162)."""
     s_buf: list[str] = [s]
     while True:
         if x == 0:
@@ -280,7 +337,7 @@ def _append_str_go(s: str, x: int) -> str:
 
 
 def _length_go(s: str, acc: int, x: int) -> int:
-    """Lean: `Fixtures.Perf.lengthGo` (Fixtures/Perf.lean:135)."""
+    """Lean: `Fixtures.Perf.lengthGo` (Fixtures/Perf.lean:167)."""
     while True:
         if x == 0:
             return acc
@@ -291,7 +348,7 @@ def _length_go(s: str, acc: int, x: int) -> int:
 
 
 def _insert_shared_go(m: Mapping[int, int], prev: Mapping[int, int], x: int) -> int:
-    """Lean: `Fixtures.Perf.insertSharedGo` (Fixtures/Perf.lean:144)."""
+    """Lean: `Fixtures.Perf.insertSharedGo` (Fixtures/Perf.lean:176)."""
     while True:
         if x == 0:
             return len(m) + len(prev)
@@ -302,13 +359,13 @@ def _insert_shared_go(m: Mapping[int, int], prev: Mapping[int, int], x: int) -> 
 
 
 def _build(n: int) -> Mapping[int, int]:
-    """Lean: `Fixtures.Perf.build` (Fixtures/Perf.lean:149)."""
+    """Lean: `Fixtures.Perf.build` (Fixtures/Perf.lean:181)."""
     x6: Mapping[int, int] = {}
     return functools.reduce(lambda m, i: rt.map_insert(m, i, i), tuple(range(n)), x6)
 
 
 def run_perf(w: str, n: int) -> str:
-    """Lean: `Fixtures.Perf.runPerf` (Fixtures/Perf.lean:152)."""
+    """Lean: `Fixtures.Perf.runPerf` (Fixtures/Perf.lean:184)."""
     if w == "consLoop":
         return str(len(_cons_go((), n)))
     elif w == "consShared":
@@ -350,6 +407,16 @@ def run_perf(w: str, n: int) -> str:
         elif w == "setField":
             l4 = functools.reduce(_set_step, tuple(range(n)), _Log(log=(0,) * n, count=0))
             return str(len(l4.log) + l4.count)
+        elif w == "fieldPush":
+            return str(len(_field_push_go(_Log(log=(), count=0), n).log))
+        elif w == "stepLoop":
+            l5 = _step_loop_go(_Log(log=(0,) * n, count=0), n)
+            return str(len(l5.log) + l5.count)
+        elif w == "fieldShared":
+            x173 = _Log(log=(), count=0)
+            return str(_field_shared_go(x173, x173, n))
+        elif w == "nestedField":
+            return str(len(_nested_go(_Outer(inner=_Inner(buf=(), hits=0), name="o"), n).inner.buf))
         elif w == "strPush":
             return str(len(_push_str_go("", n)))
         elif w == "strAppend":
@@ -359,8 +426,8 @@ def run_perf(w: str, n: int) -> str:
         elif w == "mapInsert":
             return str(len(_build(n)))
         elif w == "mapShared":
-            x185: Mapping[int, int] = {}
-            return str(_insert_shared_go(x185, x185, n))
+            x230: Mapping[int, int] = {}
+            return str(_insert_shared_go(x230, x230, n))
         elif w == "mapTwoVersions":
             m1 = _build(n)
             m2 = rt.map_insert(m1, n, n)

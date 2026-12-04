@@ -9,6 +9,20 @@ pub(crate) struct Log {
     pub count: Nat,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[allow(dead_code)]
+pub(crate) struct Inner {
+    pub buf: List<Nat>,
+    pub hits: Nat,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[allow(dead_code)]
+pub(crate) struct Outer {
+    pub inner: Inner,
+    pub name: String,
+}
+
 /// Lean: `Fixtures.Perf.consGo` (Fixtures/Perf.lean:17)
 pub(crate) fn cons_go(mut acc: List<Nat>, mut x: Nat) -> List<Nat> {
     loop {
@@ -282,7 +296,60 @@ pub(crate) fn set_step(l: Log, i: Nat) -> Log {
     }
 }
 
-/// Lean: `Fixtures.Perf.pushStrGo` (Fixtures/Perf.lean:125)
+/// Lean: `Fixtures.Perf.fieldPushGo` (Fixtures/Perf.lean:123)
+pub(crate) fn field_push_go(mut l: Log, mut x: Nat) -> Log {
+    loop {
+        if x == 0 {
+            return l;
+        } else {
+            let n = x - 1;
+            (l, x) = (Log { log: l.log.push(n.clone()), count: l.count + 1 }, n);
+            continue;
+        }
+    }
+}
+
+/// Lean: `Fixtures.Perf.stepLoopGo` (Fixtures/Perf.lean:129)
+pub(crate) fn step_loop_go(mut l: Log, mut x: Nat) -> Log {
+    loop {
+        if x == 0 {
+            return l;
+        } else {
+            let n = x - 1;
+            (l, x) = (set_step(l, n.clone()), n);
+            continue;
+        }
+    }
+}
+
+/// Lean: `Fixtures.Perf.fieldSharedGo` (Fixtures/Perf.lean:135)
+pub(crate) fn field_shared_go(mut l: Log, mut prev: Log, mut x: Nat) -> Nat {
+    loop {
+        if x == 0 {
+            return l.log.length() + prev.log.length();
+        } else {
+            let n = x - 1;
+            (l, prev, x) = (Log { log: l.log.clone().push(n.clone()), count: l.count.clone() }, l, n);
+            continue;
+        }
+    }
+}
+
+/// Lean: `Fixtures.Perf.nestedGo` (Fixtures/Perf.lean:149)
+pub(crate) fn nested_go(mut o: Outer, mut x: Nat) -> Outer {
+    loop {
+        if x == 0 {
+            return o;
+        } else {
+            let n = x - 1;
+            let x2 = o.inner.clone();
+            (o, x) = (Outer { inner: Inner { buf: x2.buf.push(n.clone()), hits: x2.hits + 1 }, name: o.name }, n);
+            continue;
+        }
+    }
+}
+
+/// Lean: `Fixtures.Perf.pushStrGo` (Fixtures/Perf.lean:157)
 pub(crate) fn push_str_go(mut s: String, mut x: Nat) -> String {
     loop {
         if x == 0 {
@@ -295,7 +362,7 @@ pub(crate) fn push_str_go(mut s: String, mut x: Nat) -> String {
     }
 }
 
-/// Lean: `Fixtures.Perf.appendStrGo` (Fixtures/Perf.lean:130)
+/// Lean: `Fixtures.Perf.appendStrGo` (Fixtures/Perf.lean:162)
 pub(crate) fn append_str_go(mut s: String, mut x: Nat) -> String {
     loop {
         if x == 0 {
@@ -308,7 +375,7 @@ pub(crate) fn append_str_go(mut s: String, mut x: Nat) -> String {
     }
 }
 
-/// Lean: `Fixtures.Perf.lengthGo` (Fixtures/Perf.lean:135)
+/// Lean: `Fixtures.Perf.lengthGo` (Fixtures/Perf.lean:167)
 pub(crate) fn length_go(s: String, mut acc: Nat, mut x: Nat) -> Nat {
     loop {
         if x == 0 {
@@ -321,7 +388,7 @@ pub(crate) fn length_go(s: String, mut acc: Nat, mut x: Nat) -> Nat {
     }
 }
 
-/// Lean: `Fixtures.Perf.insertSharedGo` (Fixtures/Perf.lean:144)
+/// Lean: `Fixtures.Perf.insertSharedGo` (Fixtures/Perf.lean:176)
 pub(crate) fn insert_shared_go(mut m: Map<Nat, Nat>, mut prev: Map<Nat, Nat>, mut x: Nat) -> Nat {
     loop {
         if x == 0 {
@@ -334,13 +401,13 @@ pub(crate) fn insert_shared_go(mut m: Map<Nat, Nat>, mut prev: Map<Nat, Nat>, mu
     }
 }
 
-/// Lean: `Fixtures.Perf.build` (Fixtures/Perf.lean:149)
+/// Lean: `Fixtures.Perf.build` (Fixtures/Perf.lean:181)
 pub(crate) fn build(n: Nat) -> Map<Nat, Nat> {
     let x6: Map<Nat, Nat> = Map::new();
     List::range(&n).fold(x6, |m, i| m.insert(i.clone(), i.clone()))
 }
 
-/// Lean: `Fixtures.Perf.runPerf` (Fixtures/Perf.lean:152)
+/// Lean: `Fixtures.Perf.runPerf` (Fixtures/Perf.lean:184)
 pub fn run_perf(w: String, n: Nat) -> String {
     if w == "consLoop" { cons_go(List::new(), n).length().to_string() } else if w == "consShared" {
         let x13: List<Nat> = List::new();
@@ -368,6 +435,16 @@ pub fn run_perf(w: String, n: Nat) -> String {
         } else if w == "setField" {
             let l4 = List::range(&n).fold(Log { log: List::replicate(&n, Nat::from(0)), count: Nat::from(0) }, set_step);
             (l4.log.length() + l4.count).to_string()
+        } else if w == "fieldPush" {
+            field_push_go(Log { log: List::new(), count: Nat::from(0) }, n).log.length().to_string()
+        } else if w == "stepLoop" {
+            let l5 = step_loop_go(Log { log: List::replicate(&n, Nat::from(0)), count: Nat::from(0) }, n.clone());
+            (l5.log.length() + l5.count).to_string()
+        } else if w == "fieldShared" {
+            let x173 = Log { log: List::new(), count: Nat::from(0) };
+            field_shared_go(x173.clone(), x173.clone(), n).to_string()
+        } else if w == "nestedField" {
+            nested_go(Outer { inner: Inner { buf: List::new(), hits: Nat::from(0) }, name: String::from("o") }, n).inner.buf.length().to_string()
         } else if w == "strPush" {
             rt::str_length(&push_str_go(String::from(""), n)).to_string()
         } else if w == "strAppend" {
@@ -375,8 +452,8 @@ pub fn run_perf(w: String, n: Nat) -> String {
         } else if w == "strLength" {
             length_go(List::cons('\u{101}', List::replicate(&n, 'a')).iter().collect::<String>(), Nat::from(0), n.clone()).to_string()
         } else if w == "mapInsert" { build(n).size().to_string() } else if w == "mapShared" {
-            let x185: Map<Nat, Nat> = Map::new();
-            insert_shared_go(x185.clone(), x185.clone(), n).to_string()
+            let x230: Map<Nat, Nat> = Map::new();
+            insert_shared_go(x230.clone(), x230.clone(), n).to_string()
         } else if w == "mapTwoVersions" {
             let m1 = build(n.clone());
             let m2 = m1.clone().insert(n.clone(), n.clone());

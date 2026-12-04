@@ -7,6 +7,12 @@ require_relative "../lean"
 
 module Fixtures
   module Aliasing
+    St = ::Data.define(:log, :votes, :items, :n)
+
+    Box = ::Data.define(:st, :tag)
+
+    Hold = ::Data.define(:log, :tags, :n)
+
     module_function
 
     # Lean: `Fixtures.Aliasing.build` (Fixtures/Aliasing.lean:15)
@@ -50,8 +56,8 @@ module Fixtures
 
     # Lean: `Fixtures.Aliasing.appendEach` (Fixtures/Aliasing.lean:38)
     def append_each(acc, x)
-      acc = acc.dup
       i = 0
+      acc = acc.dup
       while true
         if i >= x.length
           return acc
@@ -188,7 +194,112 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Aliasing.runAlias` (Fixtures/Aliasing.lean:85)
+    # Lean: `Fixtures.Aliasing.initSt` (Fixtures/Aliasing.lean:101)
+    def init_st
+      St.new(log: [], votes: [*[*[*[], 0], 0], 0], items: [], n: 0)
+    end
+
+    # Lean: `Fixtures.Aliasing.stepSt` (Fixtures/Aliasing.lean:103)
+    def step_st(s, i)
+      x3 = s.votes
+      x5 = Leanto::Rt.nat_mod(i, 3)
+      St.new(log: [*s.log, i], votes: Leanto::Rt.panic_unless(x5 < x3.length, "Error: index out of bounds", Leanto::Rt.array_set(x3, x5, i)), items: s.items + [i, *[]], n: s.n + 1)
+    end
+
+    # Lean: `Fixtures.Aliasing.stepSt.owned` (Fixtures/Aliasing.lean:103)
+    def step_st_owned(s, i)
+      x3 = s.votes
+      x5 = Leanto::Rt.nat_mod(i, 3)
+      St.new(log: Leanto::Rt.push_owned(s.log, i), votes: Leanto::Rt.panic_unless(x5 < x3.length, "Error: index out of bounds", Leanto::Rt.array_set_owned(x3, x5, i)), items: Leanto::Rt.push_owned(s.items, i), n: s.n + 1)
+    end
+
+    # Lean: `Fixtures.Aliasing.stepSt.owned2` (Fixtures/Aliasing.lean:103)
+    def step_st_owned2(s, i)
+      x3 = s.votes
+      x5 = Leanto::Rt.nat_mod(i, 3)
+      St.new(log: [*s.log, i], votes: Leanto::Rt.panic_unless(x5 < x3.length, "Error: index out of bounds", Leanto::Rt.array_set_owned(x3, x5, i)), items: Leanto::Rt.push_owned(s.items, i), n: s.n + 1)
+    end
+
+    # Lean: `Fixtures.Aliasing.runSt` (Fixtures/Aliasing.lean:107)
+    def run_st(s, x)
+      s = St.new(log: s.log.dup, votes: s.votes.dup, items: s.items.dup, n: s.n)
+      while true
+        if x == 0
+          return s
+        else
+          n = Leanto::Rt.nat_sub(x, 1)
+          s, x = step_st_owned(s, n), n
+          next
+        end
+      end
+    end
+
+    # Lean: `Fixtures.Aliasing.maybeStep` (Fixtures/Aliasing.lean:112)
+    def maybe_step(s, i)
+      if Leanto::Rt.nat_mod(i, 2) == 0
+        step_st_owned(s, i)
+      else
+        s
+      end
+    end
+
+    # Lean: `Fixtures.Aliasing.stepBox` (Fixtures/Aliasing.lean:116)
+    def step_box(b, i)
+      x = b.st
+      Box.new(st: x.with(log: [*x.log, i]), tag: b.tag)
+    end
+
+    # Lean: `Fixtures.Aliasing.stepBox.owned` (Fixtures/Aliasing.lean:116)
+    def step_box_owned(b, i)
+      x = b.st
+      Box.new(st: x.with(log: Leanto::Rt.push_owned(x.log, i)), tag: b.tag)
+    end
+
+    # Lean: `Fixtures.Aliasing.stepBoth` (Fixtures/Aliasing.lean:120)
+    def step_both(s, i)
+      [step_st(s, i), s]
+    end
+
+    # Lean: `Fixtures.Aliasing.stepRead` (Fixtures/Aliasing.lean:123)
+    def step_read(s, i)
+      x = s.log
+      x2 = [*x, i]
+      t = s.with(log: x2)
+      [t, x.length + x2.length]
+    end
+
+    # Lean: `Fixtures.Aliasing.showSt` (Fixtures/Aliasing.lean:128)
+    def show_st(s)
+      x = Lean.inst_to_string_nat()
+      "\#" + Lean.list_to_string(x, s.log) + "/" + ("\#" + Lean.list_to_string(x, s.votes)) + "/" + Lean.list_to_string(x, s.items) + "/" + s.n.to_s
+    end
+
+    # Lean: `Fixtures.Aliasing.holdGo` (Fixtures/Aliasing.lean:137)
+    def hold_go(h, x)
+      h = Hold.new(log: h.log.dup, tags: h.tags.dup, n: h.n)
+      while true
+        if x == 0
+          return h
+        else
+          n = Leanto::Rt.nat_sub(x, 1)
+          h, x = Hold.new(log: Leanto::Rt.push_owned(h.log, n), tags: Leanto::Rt.push_owned(h.tags, n.to_s), n: h.n + 1), n
+          next
+        end
+      end
+    end
+
+    # Lean: `Fixtures.Aliasing.holdRun` (Fixtures/Aliasing.lean:141)
+    def hold_run(h, k)
+      hold_go(h, k)
+    end
+
+    # Lean: `Fixtures.Aliasing.holdStep` (Fixtures/Aliasing.lean:144)
+    def hold_step(h, i)
+      x2 = [*h.log, i]
+      Hold.new(log: Leanto::Rt.panic_unless(0 < x2.length, "Error: index out of bounds", Leanto::Rt.array_set(x2, 0, i)), tags: h.tags, n: h.n + 1)
+    end
+
+    # Lean: `Fixtures.Aliasing.runAlias` (Fixtures/Aliasing.lean:148)
     def run_alias(w, n)
       x27 = Lean.inst_to_string_string()
       x28 = Lean.inst_to_string_nat()
@@ -328,7 +439,7 @@ module Fixtures
             b4 = [*a6, 5]
             "\#" + Lean.list_to_string(x28, other) + " " + ("\#" + Lean.list_to_string(x28, a6)) + " " + ("\#" + Lean.list_to_string(x28, b4))
           elsif w == "foldReads"
-            a7 = (0...n).to_a.reduce([].dup) { |acc6, i8| Leanto::Rt.push_owned(acc6, acc6.length * 10 + i8) }
+            a7 = (0...n).to_a.reduce([]) { |acc6, i8| Leanto::Rt.push_owned(acc6, acc6.length * 10 + i8) }
             "\#" + Lean.list_to_string(x28, a7)
           elsif w == "loopParam"
             base2 = [*[], 1]
@@ -378,8 +489,8 @@ module Fixtures
               Lean.list_to_string(x28, fst3) + " " + Lean.list_to_string(x28, snd3)
             elsif w == "consClosure"
               x500 = (0...n).to_a
-              fs = x500.reduce([].dup) { |acc3, i5| Leanto::Rt.push_owned(acc3, ->(x12) { x12 + i5 }) }.reverse
-              held = x500.reduce([].dup) { |acc4, i6| Leanto::Rt.push_owned(acc4, acc4.length + i6) }.reverse
+              fs = x500.reduce([]) { |acc3, i5| Leanto::Rt.push_owned(acc3, ->(x12) { x12 + i5 }) }.reverse
+              held = x500.reduce([]) { |acc4, i6| Leanto::Rt.push_owned(acc4, acc4.length + i6) }.reverse
               Lean.list_to_string(x28, fs.map { |x18| x18.(1) }) + " " + Lean.list_to_string(x28, held)
             elsif w == "double"
               xs = (0...n).to_a
@@ -418,6 +529,73 @@ module Fixtures
                 g = ->(k) { fs2 + k.to_s }
                 h = x569.reduce("") { |s, i2| s + (s.length + i2).to_s }
                 g.(1) + " " + g.(2) + " " + fs2 + " " + h
+              elsif w == "fieldKeep"
+                s0 = run_st(init_st(), n)
+                s1 = step_st(s0, 7)
+                s24 = step_st(s1, 8)
+                show_st(s0) + " " + show_st(s1) + " " + show_st(s24)
+              elsif w == "fieldTwice"
+                s02 = run_st(init_st(), n)
+                a12 = step_st(s02, 1)
+                b9 = step_st(s02, 2)
+                show_st(s02) + " " + show_st(a12) + " " + show_st(b9)
+              elsif w == "fieldLoop"
+                base6 = run_st(init_st(), 2)
+                r4 = run_st(base6, n)
+                r22 = run_st(base6, 1)
+                show_st(base6) + " " + show_st(r4) + " " + show_st(r22)
+              elsif w == "fieldFold"
+                x628 = init_st()
+                base7 = run_st(x628, 1)
+                x631 = (0...n).to_a
+                r5 = x631.reduce(St.new(log: base7.log.dup, votes: base7.votes.dup, items: base7.items.dup, n: base7.n)) { |s10, i15| maybe_step(s10, i15) }
+                r23 = x631.reduce(St.new(log: x628.log.dup, votes: x628.votes.dup, items: x628.items.dup, n: x628.n)) { |s11, i16| step_st_owned(s11, i16) }
+                show_st(base7) + " " + show_st(r5) + " " + show_st(r23) + " " + show_st(x628)
+              elsif w == "fieldAlias"
+                s03 = run_st(init_st(), n)
+                l3 = s03.log
+                s12 = step_st_owned2(s03, 9)
+                "\#" + Lean.list_to_string(x28, l3) + " " + show_st(s12)
+              elsif w == "fieldClosure"
+                s04 = run_st(init_st(), n)
+                s13 = run_st(s04, 3)
+                s04.log.length.to_s + " " + show_st(s13) + " " + show_st(s04)
+              elsif w == "fieldBoth"
+                x678 = step_both(run_st(init_st(), n), 5)
+                fst5 = x678[0]
+                snd5 = x678[1]
+                c4 = step_st(snd5, 6)
+                show_st(fst5) + " " + show_st(snd5) + " " + show_st(c4)
+              elsif w == "fieldRead"
+                x694 = step_read(run_st(init_st(), n), 4)
+                fst6 = x694[0]
+                snd6 = x694[1]
+                show_st(fst6) + " " + snd6.to_s
+              elsif w == "fieldNested"
+                x704 = run_st(init_st(), n)
+                b0 = Box.new(st: x704, tag: "t")
+                b1 = (0...n).to_a.reduce(Box.new(st: St.new(log: b0.st.log.dup, votes: b0.st.votes, items: b0.st.items, n: b0.st.n), tag: b0.tag)) { |b10, i17| step_box_owned(b10, i17) }
+                b22 = step_box(b1, 1)
+                show_st(x704) + " " + show_st(b1.st) + " " + show_st(b22.st) + " " + b22.tag
+              elsif w == "fieldInList"
+                x725 = init_st()
+                s05 = run_st(x725, n)
+                ss = [s05, *[step_st(s05, 1), *[]]]
+                s33 = step_st(Leanto::Rt.head_d(ss, x725), 2)
+                Lean.list_to_string(x27, ss.map { |s14| show_st(s14) }) + " " + show_st(s33)
+              elsif w == "fieldConst"
+                x742 = init_st()
+                a13 = run_st(x742, n)
+                b11 = run_st(x742, 1)
+                show_st(a13) + " " + show_st(b11) + " " + show_st(x742)
+              elsif w == "fieldHold"
+                x757 = [*[], n]
+                x760 = ["t", *[]]
+                h2 = Hold.new(log: x757, tags: x760, n: 0)
+                a14 = hold_run(h2, n)
+                b12 = hold_step(a14, 3)
+                c5 = hold_run(a14, 1)
+                "\#" + Lean.list_to_string(x28, x757) + Lean.list_to_string(x27, x760) + " " + ("\#" + Lean.list_to_string(x28, a14.log)) + Lean.list_to_string(x27, a14.tags) + " " + ("\#" + Lean.list_to_string(x28, b12.log)) + " " + ("\#" + Lean.list_to_string(x28, c5.log)) + Lean.list_to_string(x27, c5.tags)
               else
                 "unknown"
               end
@@ -427,6 +605,29 @@ module Fixtures
       end
     end
 
-    private_class_method :build, :show_map, :push_n, :set_all, :append_each, :cons_n, :cons_len, :cons_head, :cons_both, :incr, :push_s, :push_len, :push_both
+    # JSON codec of `Hold` (Lean `Fixtures.Aliasing.Hold`, docs/design.md §3.5).
+    def hold_codec
+      @hold_codec ||= Leanto::Rt::Codec.new(
+        lambda do |v|
+          {
+            "log" => Leanto::Rt.list_codec(Leanto::Rt.nat_codec).encode_value(v.log),
+            "tags" => Leanto::Rt.list_codec(Leanto::Rt.string_codec).encode_value(v.tags),
+            "n" => Leanto::Rt.nat_codec.encode_value(v.n),
+          }
+        end,
+        lambda do |j, path|
+          o = Leanto::Rt.decode_object(j, path, "a Hold (an object)")
+          Hold.new(
+            log: Leanto::Rt.decode_field(o, path, "log", Leanto::Rt.list_codec(Leanto::Rt.nat_codec)),
+            tags: Leanto::Rt.decode_field(o, path, "tags", Leanto::Rt.list_codec(Leanto::Rt.string_codec)),
+            n: Leanto::Rt.decode_field(o, path, "n", Leanto::Rt.nat_codec),
+          )
+        end
+      )
+    end
+
+    private_constant :St, :Box
+
+    private_class_method :build, :show_map, :push_n, :set_all, :append_each, :cons_n, :cons_len, :cons_head, :cons_both, :incr, :push_s, :push_len, :push_both, :init_st, :step_st, :step_st_owned, :step_st_owned2, :run_st, :maybe_step, :step_box, :step_box_owned, :step_both, :step_read, :show_st, :hold_go
   end
 end

@@ -6,6 +6,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import lean.Lean;
+import leanto.rt.Codec;
+import leanto.rt.Codecs;
 import leanto.rt.Pair;
 import leanto.rt.Rt;
 import leanto.rt.Unit;
@@ -13,6 +15,44 @@ import leanto.rt.Unit;
 /** Lean module `Fixtures.Aliasing`. */
 public final class Aliasing {
   private Aliasing() {}
+
+  /** Lean: `Fixtures.Aliasing.St` */
+  private record St(List<BigInteger> log, List<BigInteger> votes, List<BigInteger> items, BigInteger n) {}
+
+  /** Lean: `Fixtures.Aliasing.Box` */
+  private record Box(St st, String tag) {}
+
+  /** Lean: `Fixtures.Aliasing.Hold` */
+  public record Hold(List<BigInteger> log, List<String> tags, BigInteger n) {
+    /** JSON codec of `Hold` (Lean `Fixtures.Aliasing.Hold`, docs/design.md §3.5). */
+    public static final Codec<Aliasing.Hold> CODEC = Codec.of(
+        (v, out) -> {
+          out.append('{');
+          Codecs.key(out, "log");
+          Codecs.list(Codecs.NAT).encodeInto(v.log(), out);
+          out.append(',');
+          Codecs.key(out, "tags");
+          Codecs.list(Codecs.STRING).encodeInto(v.tags(), out);
+          out.append(',');
+          Codecs.key(out, "n");
+          Codecs.NAT.encodeInto(v.n(), out);
+          out.append('}');
+        },
+        (j, path) -> {
+          var o = Codecs.decodeObject(j, path, "a Hold (an object)");
+          return new Aliasing.Hold(Codecs.decodeField(o, path, "log", Codecs.list(Codecs.NAT)), Codecs.decodeField(o, path, "tags", Codecs.list(Codecs.STRING)), Codecs.decodeField(o, path, "n", Codecs.NAT));
+        });
+
+    /** This value as JSON text (docs/design.md §3.5). */
+    public String toJson() {
+      return CODEC.encode(this);
+    }
+
+    /** A value from JSON text; throws `DecodeError` naming the JSON path of the first malformed value. */
+    public static Aliasing.Hold fromJson(String text) {
+      return CODEC.decode(text);
+    }
+  }
 
   /** Lean: `Fixtures.Aliasing.build` (Fixtures/Aliasing.lean:15) */
   private static Map<String, BigInteger> build(BigInteger n) {
@@ -57,8 +97,8 @@ public final class Aliasing {
 
   /** Lean: `Fixtures.Aliasing.appendEach` (Fixtures/Aliasing.lean:38) */
   private static List<BigInteger> appendEach(List<BigInteger> acc, List<BigInteger> x) {
-    acc = Rt.own(acc);
     int i = 0;
+    acc = Rt.own(acc);
     while (true) {
       if (i >= x.size()) {
         return acc;
@@ -203,7 +243,114 @@ public final class Aliasing {
     }
   }
 
-  /** Lean: `Fixtures.Aliasing.runAlias` (Fixtures/Aliasing.lean:85) */
+  /** Lean: `Fixtures.Aliasing.initSt` (Fixtures/Aliasing.lean:101) */
+  private static St initSt() {
+    return new St(List.of(), Rt.push(Rt.push(Rt.push(List.of(), BigInteger.ZERO), BigInteger.ZERO), BigInteger.ZERO), List.of(), BigInteger.ZERO);
+  }
+
+  /** Lean: `Fixtures.Aliasing.stepSt` (Fixtures/Aliasing.lean:103) */
+  private static St stepSt(St s, BigInteger i) {
+    List<BigInteger> x3 = s.votes();
+    BigInteger x5 = Rt.natMod(i, BigInteger.valueOf(3));
+    return new St(Rt.push(s.log(), i), Rt.panicUnless(x5.compareTo(BigInteger.valueOf(x3.size())) < 0, "Error: index out of bounds", Rt.set(x3, x5, i)), Rt.append(s.items(), Rt.cons(i, List.of())), s.n().add(BigInteger.ONE));
+  }
+
+  /** Lean: `Fixtures.Aliasing.stepSt.owned` (Fixtures/Aliasing.lean:103) */
+  private static St stepSt_owned(St s, BigInteger i) {
+    List<BigInteger> x3 = s.votes();
+    BigInteger x5 = Rt.natMod(i, BigInteger.valueOf(3));
+    return new St(Rt.pushOwned(s.log(), i), Rt.panicUnless(x5.compareTo(BigInteger.valueOf(x3.size())) < 0, "Error: index out of bounds", Rt.setOwned(x3, x5, i)), Rt.pushOwned(s.items(), i), s.n().add(BigInteger.ONE));
+  }
+
+  /** Lean: `Fixtures.Aliasing.stepSt.owned2` (Fixtures/Aliasing.lean:103) */
+  private static St stepSt_owned2(St s, BigInteger i) {
+    List<BigInteger> x3 = s.votes();
+    BigInteger x5 = Rt.natMod(i, BigInteger.valueOf(3));
+    return new St(Rt.push(s.log(), i), Rt.panicUnless(x5.compareTo(BigInteger.valueOf(x3.size())) < 0, "Error: index out of bounds", Rt.setOwned(x3, x5, i)), Rt.pushOwned(s.items(), i), s.n().add(BigInteger.ONE));
+  }
+
+  /** Lean: `Fixtures.Aliasing.runSt` (Fixtures/Aliasing.lean:107) */
+  private static St runSt(St s, BigInteger x) {
+    s = new St(Rt.own(s.log()), Rt.own(s.votes()), Rt.own(s.items()), s.n());
+    while (true) {
+      if (x.equals(BigInteger.ZERO)) {
+        return s;
+      } else {
+        BigInteger n = Rt.natSub(x, BigInteger.ONE);
+        s = stepSt_owned(s, n);
+        x = n;
+        continue;
+      }
+    }
+  }
+
+  /** Lean: `Fixtures.Aliasing.maybeStep` (Fixtures/Aliasing.lean:112) */
+  private static St maybeStep(St s, BigInteger i) {
+    if (Rt.natMod(i, BigInteger.TWO).equals(BigInteger.ZERO)) {
+      return stepSt_owned(s, i);
+    } else {
+      return s;
+    }
+  }
+
+  /** Lean: `Fixtures.Aliasing.stepBox` (Fixtures/Aliasing.lean:116) */
+  private static Box stepBox(Box b, BigInteger i) {
+    St x = b.st();
+    return new Box(new St(Rt.push(x.log(), i), x.votes(), x.items(), x.n()), b.tag());
+  }
+
+  /** Lean: `Fixtures.Aliasing.stepBox.owned` (Fixtures/Aliasing.lean:116) */
+  private static Box stepBox_owned(Box b, BigInteger i) {
+    St x = b.st();
+    return new Box(new St(Rt.pushOwned(x.log(), i), x.votes(), x.items(), x.n()), b.tag());
+  }
+
+  /** Lean: `Fixtures.Aliasing.stepBoth` (Fixtures/Aliasing.lean:120) */
+  private static Pair<St, St> stepBoth(St s, BigInteger i) {
+    return new Pair<>(stepSt(s, i), s);
+  }
+
+  /** Lean: `Fixtures.Aliasing.stepRead` (Fixtures/Aliasing.lean:123) */
+  private static Pair<St, BigInteger> stepRead(St s, BigInteger i) {
+    List<BigInteger> x = s.log();
+    List<BigInteger> x2 = Rt.push(x, i);
+    St t = new St(x2, s.votes(), s.items(), s.n());
+    return new Pair<>(t, BigInteger.valueOf(x.size()).add(BigInteger.valueOf(x2.size())));
+  }
+
+  /** Lean: `Fixtures.Aliasing.showSt` (Fixtures/Aliasing.lean:128) */
+  private static String showSt(St s) {
+    Lean.ToString<BigInteger> x = Lean.instToStringNat();
+    return "#" + Lean.List_toString(x, s.log()) + "/" + ("#" + Lean.List_toString(x, s.votes())) + "/" + Lean.List_toString(x, s.items()) + "/" + s.n().toString();
+  }
+
+  /** Lean: `Fixtures.Aliasing.holdGo` (Fixtures/Aliasing.lean:137) */
+  private static Hold holdGo(Hold h, BigInteger x) {
+    h = new Hold(Rt.own(h.log()), Rt.own(h.tags()), h.n());
+    while (true) {
+      if (x.equals(BigInteger.ZERO)) {
+        return h;
+      } else {
+        BigInteger n = Rt.natSub(x, BigInteger.ONE);
+        h = new Hold(Rt.pushOwned(h.log(), n), Rt.pushOwned(h.tags(), n.toString()), h.n().add(BigInteger.ONE));
+        x = n;
+        continue;
+      }
+    }
+  }
+
+  /** Lean: `Fixtures.Aliasing.holdRun` (Fixtures/Aliasing.lean:141) */
+  public static Hold holdRun(Hold h, BigInteger k) {
+    return holdGo(h, k);
+  }
+
+  /** Lean: `Fixtures.Aliasing.holdStep` (Fixtures/Aliasing.lean:144) */
+  public static Hold holdStep(Hold h, BigInteger i) {
+    List<BigInteger> x2 = Rt.push(h.log(), i);
+    return new Hold(Rt.panicUnless(BigInteger.ZERO.compareTo(BigInteger.valueOf(x2.size())) < 0, "Error: index out of bounds", Rt.set(x2, BigInteger.ZERO, i)), h.tags(), h.n().add(BigInteger.ONE));
+  }
+
+  /** Lean: `Fixtures.Aliasing.runAlias` (Fixtures/Aliasing.lean:148) */
   public static String runAlias(String w, BigInteger n) {
     Lean.ToString<String> x27 = Lean.instToStringString();
     Lean.ToString<BigInteger> x28 = Lean.instToStringNat();
@@ -442,6 +589,73 @@ public final class Aliasing {
               Function<BigInteger, String> g = (BigInteger k) -> fs2 + k.toString();
               String h = Rt.foldl(x569, "", (String s, BigInteger i2) -> s + Rt.stringLength(s).add(i2).toString());
               return g.apply(BigInteger.ONE) + " " + g.apply(BigInteger.TWO) + " " + fs2 + " " + h;
+            } else if (w.equals("fieldKeep")) {
+              St s0 = runSt(initSt(), n);
+              St s1 = stepSt(s0, BigInteger.valueOf(7));
+              St s24 = stepSt(s1, BigInteger.valueOf(8));
+              return showSt(s0) + " " + showSt(s1) + " " + showSt(s24);
+            } else if (w.equals("fieldTwice")) {
+              St s02 = runSt(initSt(), n);
+              St a12 = stepSt(s02, BigInteger.ONE);
+              St b9 = stepSt(s02, BigInteger.TWO);
+              return showSt(s02) + " " + showSt(a12) + " " + showSt(b9);
+            } else if (w.equals("fieldLoop")) {
+              St base6 = runSt(initSt(), BigInteger.TWO);
+              St r4 = runSt(base6, n);
+              St r22 = runSt(base6, BigInteger.ONE);
+              return showSt(base6) + " " + showSt(r4) + " " + showSt(r22);
+            } else if (w.equals("fieldFold")) {
+              St x628 = initSt();
+              St base7 = runSt(x628, BigInteger.ONE);
+              List<BigInteger> x631 = Rt.range(n);
+              St r5 = Rt.foldl(x631, new St(Rt.own(base7.log()), Rt.own(base7.votes()), Rt.own(base7.items()), base7.n()), (St s10, BigInteger i15) -> maybeStep(s10, i15));
+              St r23 = Rt.foldl(x631, new St(Rt.own(x628.log()), Rt.own(x628.votes()), Rt.own(x628.items()), x628.n()), (St s11, BigInteger i16) -> stepSt_owned(s11, i16));
+              return showSt(base7) + " " + showSt(r5) + " " + showSt(r23) + " " + showSt(x628);
+            } else if (w.equals("fieldAlias")) {
+              St s03 = runSt(initSt(), n);
+              List<BigInteger> l3 = s03.log();
+              St s12 = stepSt_owned2(s03, BigInteger.valueOf(9));
+              return "#" + Lean.List_toString(x28, l3) + " " + showSt(s12);
+            } else if (w.equals("fieldClosure")) {
+              St s04 = runSt(initSt(), n);
+              St s13 = runSt(s04, BigInteger.valueOf(3));
+              return BigInteger.valueOf(s04.log().size()).toString() + " " + showSt(s13) + " " + showSt(s04);
+            } else if (w.equals("fieldBoth")) {
+              Pair<St, St> x678 = stepBoth(runSt(initSt(), n), BigInteger.valueOf(5));
+              St fst5 = x678.fst();
+              St snd5 = x678.snd();
+              St c4 = stepSt(snd5, BigInteger.valueOf(6));
+              return showSt(fst5) + " " + showSt(snd5) + " " + showSt(c4);
+            } else if (w.equals("fieldRead")) {
+              Pair<St, BigInteger> x694 = stepRead(runSt(initSt(), n), BigInteger.valueOf(4));
+              St fst6 = x694.fst();
+              BigInteger snd6 = x694.snd();
+              return showSt(fst6) + " " + snd6.toString();
+            } else if (w.equals("fieldNested")) {
+              St x704 = runSt(initSt(), n);
+              Box b0 = new Box(x704, "t");
+              Box b1 = Rt.foldl(Rt.range(n), new Box(new St(Rt.own(b0.st().log()), b0.st().votes(), b0.st().items(), b0.st().n()), b0.tag()), (Box b10, BigInteger i17) -> stepBox_owned(b10, i17));
+              Box b22 = stepBox(b1, BigInteger.ONE);
+              return showSt(x704) + " " + showSt(b1.st()) + " " + showSt(b22.st()) + " " + b22.tag();
+            } else if (w.equals("fieldInList")) {
+              St x725 = initSt();
+              St s05 = runSt(x725, n);
+              List<St> ss = Rt.cons(s05, Rt.cons(stepSt(s05, BigInteger.ONE), List.of()));
+              St s33 = stepSt(Rt.headD(ss, x725), BigInteger.TWO);
+              return Lean.List_toString(x27, Rt.map(ss, (St s14) -> showSt(s14))) + " " + showSt(s33);
+            } else if (w.equals("fieldConst")) {
+              St x742 = initSt();
+              St a13 = runSt(x742, n);
+              St b11 = runSt(x742, BigInteger.ONE);
+              return showSt(a13) + " " + showSt(b11) + " " + showSt(x742);
+            } else if (w.equals("fieldHold")) {
+              List<BigInteger> x757 = Rt.push(List.of(), n);
+              List<String> x760 = Rt.cons("t", List.of());
+              Hold h2 = new Hold(x757, x760, BigInteger.ZERO);
+              Hold a14 = holdRun(h2, n);
+              Hold b12 = holdStep(a14, BigInteger.valueOf(3));
+              Hold c5 = holdRun(a14, BigInteger.ONE);
+              return "#" + Lean.List_toString(x28, x757) + Lean.List_toString(x27, x760) + " " + ("#" + Lean.List_toString(x28, a14.log())) + Lean.List_toString(x27, a14.tags()) + " " + ("#" + Lean.List_toString(x28, b12.log())) + " " + ("#" + Lean.List_toString(x28, c5.log())) + Lean.List_toString(x27, c5.tags());
             } else {
               return "unknown";
             }

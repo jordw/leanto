@@ -643,7 +643,7 @@ func ValueRenderPairs(x []rt.Pair[string, Value]) []string {
 	i := 0
 	for {
 		if i >= len(x) {
-			result := rt.Own([]string{})
+			result := []string{}
 			for {
 				if depth.IsZero() {
 					return rt.Reverse(result)
