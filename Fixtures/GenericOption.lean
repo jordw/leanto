@@ -103,6 +103,29 @@ def pickLast (xs : List (Option β)) : Option (Option β) := pick lastOf xs
 def pickMapped (f : β → γ) (xs : List (Option β)) : Option (Option γ) :=
   pick (fun ys => lastAcc none ys) (xs.map (·.map f))
 
+/-- A generic state whose array field a step pushes onto (Leanto/Own.lean),
+with a field `Option α`: at `α := Option β` both the type and the step are
+copies at `Option T`, and the step's owned variant is the copy's. -/
+structure Trail (α : Type) where
+  log : Array α
+  last : Option α
+
+def trailStep (t : Trail α) (x : α) : Trail α :=
+  { t with log := t.log.push x, last := some x }
+
+/-- The copy of `trailStep` folded over `xs`: its state is owned, so the
+log is pushed in place. -/
+def trailOpts (xs : List (Option β)) : Trail (Option β) :=
+  xs.foldl trailStep { log := #[], last := none }
+
+/-- A tail-recursive loop over the copy, from a state the caller passes. -/
+def trailLoop (t : Trail (Option β)) : List (Option β) → Trail (Option β)
+  | [] => t
+  | x :: xs => trailLoop (trailStep t x) xs
+
+def showTrail (t : Trail (Option Nat)) : String :=
+  s!"{t.log.toList.map showOpt} {showNested t.last}"
+
 def showNested3 : Option (Option (Option Nat)) → String
   | some o => s!"some {showNested o}"
   | none => "none"
@@ -142,6 +165,17 @@ def parseOpt (s : String) : Option Nat := if s == "-" then none else s.toNat?
   else if w == "boxes" then showBoxes (mkBoxes xs)
   else if w == "pickLast" then showNested (pickLast xs)
   else if w == "pickMapped" then showNested (pickMapped (· + 10) xs)
+  else if w == "trail" then showTrail (trailOpts xs)
+  else if w == "trailKeep" then
+    -- the state before a step is read after it: the step must not update
+    -- its log in place
+    let t := trailOpts xs
+    let u := trailStep t (some 9)
+    s!"{showTrail u} | {showTrail t}"
+  else if w == "trailLoop" then
+    let t := trailOpts xs
+    let u := trailLoop t (xs ++ [none])
+    s!"{showTrail u} | {showTrail t}"
   else "unknown"
 
 end Fixtures.GenericOption

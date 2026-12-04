@@ -7,6 +7,11 @@ export interface Holder_at_OptionT<T> {
   readonly all: ReadonlyArray<T | null>;
 }
 
+/** @internal */ export interface Trail_at_OptionT<T> {
+  readonly log: ReadonlyArray<T | null>;
+  readonly last: rt.Some<T | null> | null;
+}
+
 /** @internal */ export interface Boxes<B> {
   readonly inner: Holder_at_OptionT<B>;
   readonly count: bigint;
@@ -121,6 +126,16 @@ function someLast_at_OptionT<T>(xs: ReadonlyArray<T | null>): rt.Some<rt.Some<T 
   return lastOf_at_OptionOptionT(xs.map((val: T | null): rt.Some<T | null> | null => ({ some: val })));
 }
 
+/** Lean: `Fixtures.GenericOption.trailStep._boxed.OptionT` (Fixtures/GenericOption.lean:113) */
+function trailStep_at_OptionT<T>(t2: Trail_at_OptionT<T>, x: T | null): Trail_at_OptionT<T> {
+  return { log: [...t2.log, x], last: { some: x } };
+}
+
+/** Lean: `Fixtures.GenericOption.trailStep._boxed.OptionT.owned` (Fixtures/GenericOption.lean:113) */
+function trailStep_at_OptionT_owned<T>(t2: Trail_at_OptionT<T>, x: T | null): Trail_at_OptionT<T> {
+  return { log: rt.pushOwned(t2.log, x), last: { some: x } };
+}
+
 /** Lean: `Fixtures.GenericOption.showOpt` (Fixtures/GenericOption.lean:31) */
 function showOpt(x: bigint | null): string {
   if (x === null) {
@@ -211,7 +226,32 @@ function pickMapped<B, C>(f: ((a0: B) => C), xs: ReadonlyArray<B | null>): rt.So
   return pick_at_OptionT((ys: ReadonlyArray<C | null>): rt.Some<C | null> | null => lastAcc_at_OptionT(null, ys), xs.map((x3: B | null): C | null => rt.optionMap(f, x3)));
 }
 
-/** Lean: `Fixtures.GenericOption.showNested3` (Fixtures/GenericOption.lean:106) */
+/** Lean: `Fixtures.GenericOption.trailOpts` (Fixtures/GenericOption.lean:116) */
+function trailOpts<B>(xs: ReadonlyArray<B | null>): Trail_at_OptionT<B> {
+  return xs.reduce((t: Trail_at_OptionT<B>, x: B | null): Trail_at_OptionT<B> => trailStep_at_OptionT_owned(t, x), { log: [], last: null });
+}
+
+/** Lean: `Fixtures.GenericOption.trailLoop` (Fixtures/GenericOption.lean:121) */
+function trailLoop<B>(t: Trail_at_OptionT<B>, x: ReadonlyArray<B | null>): Trail_at_OptionT<B> {
+  let i: number = 0;
+  t = { log: [...t.log], last: t.last };
+  while (true) {
+    if (i >= x.length) {
+      return t;
+    } else {
+      const head: B | null = x[i]!;
+      [t, i] = [trailStep_at_OptionT_owned(t, head), i + 1];
+      continue;
+    }
+  }
+}
+
+/** Lean: `Fixtures.GenericOption.showTrail` (Fixtures/GenericOption.lean:126) */
+function showTrail(t: Trail_at_OptionT<bigint>): string {
+  return List_toString(instToStringString(), t.log.map((a: bigint | null): string => showOpt(a))) + " " + showNested(t.last);
+}
+
+/** Lean: `Fixtures.GenericOption.showNested3` (Fixtures/GenericOption.lean:129) */
 function showNested3(x: rt.Some<rt.Some<bigint | null> | null> | null): string {
   if (x === null) {
     return "none";
@@ -221,13 +261,13 @@ function showNested3(x: rt.Some<rt.Some<bigint | null> | null> | null): string {
   }
 }
 
-/** Lean: `Fixtures.GenericOption.showBoxes` (Fixtures/GenericOption.lean:110) */
+/** Lean: `Fixtures.GenericOption.showBoxes` (Fixtures/GenericOption.lean:133) */
 function showBoxes(b: Boxes<bigint>): string {
   const x8 = b.inner;
   return "count=" + String(b.count) + " v=" + showNested(x8.v) + " all=" + List_toString(instToStringString(), x8.all.map((a: bigint | null): string => showOpt(a)));
 }
 
-/** Lean: `Fixtures.GenericOption.parseOpt` (Fixtures/GenericOption.lean:113) */
+/** Lean: `Fixtures.GenericOption.parseOpt` (Fixtures/GenericOption.lean:136) */
 function parseOpt(s: string): bigint | null {
   if (s === "-") {
     return null;
@@ -236,7 +276,7 @@ function parseOpt(s: string): bigint | null {
   }
 }
 
-/** Lean: `Fixtures.GenericOption.parseOpts` (Fixtures/GenericOption.lean:115) */
+/** Lean: `Fixtures.GenericOption.parseOpts` (Fixtures/GenericOption.lean:138) */
 export function parseOpts(arg: string): ReadonlyArray<bigint | null> {
   if (arg === "") {
     return [];
@@ -245,7 +285,7 @@ export function parseOpts(arg: string): ReadonlyArray<bigint | null> {
   }
 }
 
-/** Lean: `Fixtures.GenericOption.runGeneric` (Fixtures/GenericOption.lean:119) */
+/** Lean: `Fixtures.GenericOption.runGeneric` (Fixtures/GenericOption.lean:142) */
 export function runGeneric(w: string, arg: string): string {
   const x18: BEq<string> = { beq: (a: string, b: string): boolean => a === b };
   const xs = parseOpts(arg);
@@ -307,6 +347,16 @@ export function runGeneric(w: string, arg: string): string {
     return showNested(pickLast(xs));
   } else if (w === "pickMapped") {
     return showNested(pickMapped((x: bigint): bigint => x + 10n, xs));
+  } else if (w === "trail") {
+    return showTrail(trailOpts(xs));
+  } else if (w === "trailKeep") {
+    const t = trailOpts(xs);
+    const u = trailStep_at_OptionT(t, 9n);
+    return showTrail(u) + " | " + showTrail(t);
+  } else if (w === "trailLoop") {
+    const t2 = trailOpts(xs);
+    const u2 = trailLoop(t2, [...xs, null]);
+    return showTrail(u2) + " | " + showTrail(t2);
   } else {
     return "unknown";
   }

@@ -9,6 +9,8 @@ module Fixtures
   module GenericOption
     Holder_at_OptionT = ::Data.define(:v, :all)
 
+    Trail_at_OptionT = ::Data.define(:log, :last)
+
     Boxes = ::Data.define(:inner, :count)
 
     module_function
@@ -122,6 +124,16 @@ module Fixtures
       last_of_at_option_option_t(xs.map { |val| Leanto::Rt::Some.new(val) })
     end
 
+    # Lean: `Fixtures.GenericOption.trailStep._boxed.OptionT` (Fixtures/GenericOption.lean:113)
+    def trail_step_at_option_t(t2, x)
+      Trail_at_OptionT.new(log: [*t2.log, x], last: Leanto::Rt::Some.new(x))
+    end
+
+    # Lean: `Fixtures.GenericOption.trailStep._boxed.OptionT.owned` (Fixtures/GenericOption.lean:113)
+    def trail_step_at_option_t_owned(t2, x)
+      Trail_at_OptionT.new(log: Leanto::Rt.push_owned(t2.log, x), last: Leanto::Rt::Some.new(x))
+    end
+
     # Lean: `Fixtures.GenericOption.showOpt` (Fixtures/GenericOption.lean:31)
     def show_opt(x)
       if x.nil?
@@ -212,7 +224,32 @@ module Fixtures
       pick_at_option_t(->(ys) { last_acc_at_option_t(nil, ys) }, xs.map { |x3| Leanto::Rt.option_map(f, x3) })
     end
 
-    # Lean: `Fixtures.GenericOption.showNested3` (Fixtures/GenericOption.lean:106)
+    # Lean: `Fixtures.GenericOption.trailOpts` (Fixtures/GenericOption.lean:116)
+    def trail_opts(xs)
+      xs.reduce(Trail_at_OptionT.new(log: [], last: nil)) { |t, x| trail_step_at_option_t_owned(t, x) }
+    end
+
+    # Lean: `Fixtures.GenericOption.trailLoop` (Fixtures/GenericOption.lean:121)
+    def trail_loop(t, x)
+      i = 0
+      t = Trail_at_OptionT.new(log: t.log.dup, last: t.last)
+      while true
+        if i >= x.length
+          return t
+        else
+          head = x[i]
+          t, i = trail_step_at_option_t_owned(t, head), i + 1
+          next
+        end
+      end
+    end
+
+    # Lean: `Fixtures.GenericOption.showTrail` (Fixtures/GenericOption.lean:126)
+    def show_trail(t)
+      Lean.list_to_string(Lean.inst_to_string_string(), t.log.map { |a| show_opt(a) }) + " " + show_nested(t.last)
+    end
+
+    # Lean: `Fixtures.GenericOption.showNested3` (Fixtures/GenericOption.lean:129)
     def show_nested3(x)
       if x.nil?
         "none"
@@ -222,13 +259,13 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.GenericOption.showBoxes` (Fixtures/GenericOption.lean:110)
+    # Lean: `Fixtures.GenericOption.showBoxes` (Fixtures/GenericOption.lean:133)
     def show_boxes(b)
       x8 = b.inner
       "count=" + b.count.to_s + " v=" + show_nested(x8.v) + " all=" + Lean.list_to_string(Lean.inst_to_string_string(), x8.all.map { |a| show_opt(a) })
     end
 
-    # Lean: `Fixtures.GenericOption.parseOpt` (Fixtures/GenericOption.lean:113)
+    # Lean: `Fixtures.GenericOption.parseOpt` (Fixtures/GenericOption.lean:136)
     def parse_opt(s)
       if s == "-"
         nil
@@ -237,7 +274,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.GenericOption.parseOpts` (Fixtures/GenericOption.lean:115)
+    # Lean: `Fixtures.GenericOption.parseOpts` (Fixtures/GenericOption.lean:138)
     def parse_opts(arg)
       if arg == ""
         []
@@ -246,7 +283,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.GenericOption.runGeneric` (Fixtures/GenericOption.lean:119)
+    # Lean: `Fixtures.GenericOption.runGeneric` (Fixtures/GenericOption.lean:142)
     def run_generic(w, arg)
       x18 = Lean::BEq.new(beq: ->(a, b) { a == b })
       xs = parse_opts(arg)
@@ -308,6 +345,16 @@ module Fixtures
         show_nested(pick_last(xs))
       elsif w == "pickMapped"
         show_nested(pick_mapped(->(x) { x + 10 }, xs))
+      elsif w == "trail"
+        show_trail(trail_opts(xs))
+      elsif w == "trailKeep"
+        t = trail_opts(xs)
+        u = trail_step_at_option_t(t, 9)
+        show_trail(u) + " | " + show_trail(t)
+      elsif w == "trailLoop"
+        t2 = trail_opts(xs)
+        u2 = trail_loop(t2, xs + [nil, *[]])
+        show_trail(u2) + " | " + show_trail(t2)
       else
         "unknown"
       end
@@ -332,8 +379,8 @@ module Fixtures
       )
     end
 
-    private_constant :Boxes
+    private_constant :Trail_at_OptionT, :Boxes
 
-    private_class_method :holder_last_at_option_t, :last_acc_at_option_t, :last_of_at_option_option_t, :last_of_at_option_t, :last_of_at_unit, :last_two_at_option_t, :lookup_at_option_t, :pick_at_option_t, :some_last_at_option_t, :show_opt, :show_nested, :last_of_opts, :last_of_opts2, :last_two_opts, :some_last, :lookup_opt, :holder_opts, :mk_boxes, :pick_last, :pick_mapped, :show_nested3, :show_boxes, :parse_opt
+    private_class_method :holder_last_at_option_t, :last_acc_at_option_t, :last_of_at_option_option_t, :last_of_at_option_t, :last_of_at_unit, :last_two_at_option_t, :lookup_at_option_t, :pick_at_option_t, :some_last_at_option_t, :trail_step_at_option_t, :trail_step_at_option_t_owned, :show_opt, :show_nested, :last_of_opts, :last_of_opts2, :last_two_opts, :some_last, :lookup_opt, :holder_opts, :mk_boxes, :pick_last, :pick_mapped, :trail_opts, :trail_loop, :show_trail, :show_nested3, :show_boxes, :parse_opt
   end
 end
