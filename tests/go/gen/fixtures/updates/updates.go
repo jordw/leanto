@@ -48,7 +48,7 @@ func record(o outer, k string, i rt.Nat) outer {
 		x2 := o.Inner
 		table2 := x2
 		table2.Claims = x2.Claims.Insert(k, i)
-		return outer{Inner: table2, Last: rt.Some(k), Log: rt.Push(o.Log, i)}
+		return outer{Inner: table2, Last: rt.Some(k), Log: rt.PushOwned(o.Log, i)}
 	}
 	val := x.Value()
 	if val == k {
@@ -57,13 +57,13 @@ func record(o outer, k string, i rt.Nat) outer {
 	x15 := o.Inner
 	table3 := x15
 	table3.Claims = x15.Claims.Insert(k, i)
-	return outer{Inner: table3, Last: rt.Some(k), Log: rt.Push(o.Log, i)}
+	return outer{Inner: table3, Last: rt.Some(k), Log: rt.PushOwned(o.Log, i)}
 }
 
 // RecordAll is Lean's `Fixtures.Updates.recordAll` (Fixtures/Updates.lean:43).
 func RecordAll(n rt.Nat) rt.Nat {
 	var x5 rt.HashMap[string, rt.Nat]
-	o2 := rt.Foldl(rt.Range(n), outer{Inner: table{Claims: x5, Owners: nil, N: rt.NatOf(0)}, Last: rt.None[string](), Log: nil}, func(o outer, i rt.Nat) outer {
+	o2 := rt.Foldl(rt.Range(n), outer{Inner: table{Claims: x5, Owners: nil, N: rt.NatOf(0)}, Last: rt.None[string](), Log: []rt.Nat{}}, func(o outer, i rt.Nat) outer {
 		return record(o, i.String(), i)
 	})
 	return o2.Inner.Claims.Size().Add(rt.Len(o2.Log))
@@ -71,7 +71,7 @@ func RecordAll(n rt.Nat) rt.Nat {
 
 // AppendAll is Lean's `Fixtures.Updates.appendAll` (Fixtures/Updates.lean:48).
 func AppendAll(n rt.Nat) rt.Nat {
-	return rt.Len(rt.Foldl(rt.Range(n), rt.Own([]rt.Nat{}), func(acc []rt.Nat, i rt.Nat) []rt.Nat {
+	return rt.Len(rt.Foldl(rt.Range(n), []rt.Nat{}, func(acc []rt.Nat, i rt.Nat) []rt.Nat {
 		return rt.PushOwned(acc, i)
 	}))
 }
@@ -116,7 +116,7 @@ func ConsAll(n rt.Nat) rt.Nat {
 
 // ConsFold is Lean's `Fixtures.Updates.consFold` (Fixtures/Updates.lean:71).
 func ConsFold(n rt.Nat) rt.Nat {
-	return rt.Len(rt.Foldl(rt.Range(n), rt.Own([]rt.Nat{}), func(acc []rt.Nat, i rt.Nat) []rt.Nat {
+	return rt.Len(rt.Foldl(rt.Range(n), []rt.Nat{}, func(acc []rt.Nat, i rt.Nat) []rt.Nat {
 		return rt.PushOwned(acc, i)
 	}))
 }

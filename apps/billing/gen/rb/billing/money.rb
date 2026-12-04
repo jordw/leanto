@@ -73,9 +73,9 @@ module Billing
           y = x3
         end
         if y
-          acc + [",", *[fst, *[]]]
+          Leanto::Rt.append_owned(acc, [",", *[fst, *[]]])
         else
-          acc + [fst, *[]]
+          Leanto::Rt.push_owned(acc, fst)
         end
       }).join
     end

@@ -4,6 +4,68 @@ use std::sync::Arc;
 use crate::rt::{self, List, Map, Nat};
 use crate::lean::{inst_to_string_nat, inst_to_string_string, list_to_string};
 
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[allow(dead_code)]
+pub(crate) struct St {
+    pub log: List<Nat>,
+    pub votes: List<Nat>,
+    pub items: List<Nat>,
+    pub n: Nat,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[allow(dead_code)]
+pub(crate) struct Box_ {
+    pub st: St,
+    pub tag: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Hold {
+    pub log: List<Nat>,
+    pub tags: List<String>,
+    pub n: Nat,
+}
+
+/// JSON codec of `Hold` (Lean `Fixtures.Aliasing.Hold`, docs/design.md §3.5).
+pub fn hold_codec() -> crate::rt::Codec<Hold> {
+    crate::rt::Codec::new(
+        |v: &Hold, out: &mut String| {
+            out.push('{');
+            crate::rt::json_key(out, "log");
+            crate::rt::list_codec(crate::rt::nat_codec()).encode_into(&v.log, out);
+            out.push(',');
+            crate::rt::json_key(out, "tags");
+            crate::rt::list_codec(crate::rt::string_codec()).encode_into(&v.tags, out);
+            out.push(',');
+            crate::rt::json_key(out, "n");
+            crate::rt::nat_codec().encode_into(&v.n, out);
+            out.push('}');
+        },
+        |j: &crate::rt::JsonValue, path: &str| -> Result<Hold, crate::rt::DecodeError> {
+            let o = crate::rt::decode_object(j, path, "a Hold (an object)")?;
+            Ok(Hold {
+                log: crate::rt::decode_field(o, path, "log", &crate::rt::list_codec(crate::rt::nat_codec()))?,
+                tags: crate::rt::decode_field(o, path, "tags", &crate::rt::list_codec(crate::rt::string_codec()))?,
+                n: crate::rt::decode_field(o, path, "n", &crate::rt::nat_codec())?,
+            })
+        },
+    )
+}
+
+impl Hold {
+    /// This value as JSON text (docs/design.md §3.5).
+    pub fn to_json(&self) -> String {
+        hold_codec().encode(self)
+    }
+
+    /// A value from JSON text; the error names the JSON path of the first
+    /// malformed value.
+    pub fn from_json(text: &str) -> Result<Hold, crate::rt::DecodeError> {
+        hold_codec().decode(text)
+    }
+}
+
 /// Lean: `Fixtures.Aliasing.build` (Fixtures/Aliasing.lean:15)
 pub(crate) fn build(n: Nat) -> Map<String, Nat> {
     let x5: Map<String, Nat> = Map::new();
@@ -176,7 +238,104 @@ pub(crate) fn push_both(mut s: String, mut x: Nat) -> (String, String) {
     }
 }
 
-/// Lean: `Fixtures.Aliasing.runAlias` (Fixtures/Aliasing.lean:85)
+/// Lean: `Fixtures.Aliasing.initSt` (Fixtures/Aliasing.lean:101)
+pub(crate) fn init_st() -> St {
+    St {
+        log: List::new(),
+        votes: List::new().push(Nat::from(0)).push(Nat::from(0)).push(Nat::from(0)),
+        items: List::new(),
+        n: Nat::from(0),
+    }
+}
+
+/// Lean: `Fixtures.Aliasing.stepSt` (Fixtures/Aliasing.lean:103)
+pub(crate) fn step_st(s: St, i: Nat) -> St {
+    let x5 = &i % 3;
+    St {
+        log: s.log.push(i.clone()),
+        votes: rt::panic_unless(x5 < s.votes.length(), &String::from("Error: index out of bounds"), s.votes.clone().set(&x5, i.clone())),
+        items: s.items.append(List::cons(i.clone(), List::new())),
+        n: s.n + 1,
+    }
+}
+
+/// Lean: `Fixtures.Aliasing.runSt` (Fixtures/Aliasing.lean:107)
+pub(crate) fn run_st(mut s: St, mut x: Nat) -> St {
+    loop {
+        if x == 0 {
+            return s;
+        } else {
+            let n = x - 1;
+            (s, x) = (step_st(s, n.clone()), n);
+            continue;
+        }
+    }
+}
+
+/// Lean: `Fixtures.Aliasing.maybeStep` (Fixtures/Aliasing.lean:112)
+pub(crate) fn maybe_step(s: St, i: Nat) -> St {
+    if &i % 2 == 0 { step_st(s, i) } else { s }
+}
+
+/// Lean: `Fixtures.Aliasing.stepBox` (Fixtures/Aliasing.lean:116)
+pub(crate) fn step_box(b: Box_, i: Nat) -> Box_ {
+    Box_ {
+        st: St { log: b.st.log.push(i), votes: b.st.votes, items: b.st.items, n: b.st.n },
+        tag: b.tag,
+    }
+}
+
+/// Lean: `Fixtures.Aliasing.stepBoth` (Fixtures/Aliasing.lean:120)
+pub(crate) fn step_both(s: St, i: Nat) -> (St, St) {
+    (step_st(s.clone(), i), s)
+}
+
+/// Lean: `Fixtures.Aliasing.stepRead` (Fixtures/Aliasing.lean:123)
+pub(crate) fn step_read(s: St, i: Nat) -> (St, Nat) {
+    let x2 = s.log.clone().push(i);
+    let t = St { log: x2.clone(), ..s.clone() };
+    (t, s.log.length() + x2.length())
+}
+
+/// Lean: `Fixtures.Aliasing.showSt` (Fixtures/Aliasing.lean:128)
+pub(crate) fn show_st(s: St) -> String {
+    let x = inst_to_string_nat();
+    String::from("#") + &list_to_string(x.clone(), s.log) + "/" + &(String::from("#") + &list_to_string(x.clone(), s.votes)) + "/" + &list_to_string(x.clone(), s.items) + "/" + &s.n.to_string()
+}
+
+/// Lean: `Fixtures.Aliasing.holdGo` (Fixtures/Aliasing.lean:137)
+pub(crate) fn hold_go(mut h: Hold, mut x: Nat) -> Hold {
+    loop {
+        if x == 0 {
+            return h;
+        } else {
+            let n = x - 1;
+            (h, x) = (Hold {
+                log: h.log.push(n.clone()),
+                tags: h.tags.append(List::cons(n.to_string(), List::new())),
+                n: h.n + 1,
+            }, n.clone());
+            continue;
+        }
+    }
+}
+
+/// Lean: `Fixtures.Aliasing.holdRun` (Fixtures/Aliasing.lean:141)
+pub fn hold_run(h: Hold, k: Nat) -> Hold {
+    hold_go(h, k)
+}
+
+/// Lean: `Fixtures.Aliasing.holdStep` (Fixtures/Aliasing.lean:144)
+pub fn hold_step(h: Hold, i: Nat) -> Hold {
+    let x2 = h.log.clone().push(i.clone());
+    Hold {
+        log: rt::panic_unless(0 < x2.length(), &String::from("Error: index out of bounds"), x2.clone().set(&Nat::from(0), i)),
+        tags: h.tags,
+        n: h.n + 1,
+    }
+}
+
+/// Lean: `Fixtures.Aliasing.runAlias` (Fixtures/Aliasing.lean:148)
 pub fn run_alias(w: String, n: Nat) -> String {
     let x27 = inst_to_string_string();
     let x28 = inst_to_string_nat();
@@ -341,6 +500,68 @@ pub fn run_alias(w: String, n: Nat) -> String {
                         let g = |k: Nat| fs2.clone() + &k.to_string();
                         let h = x569.fold(String::from(""), |s, i2| s.clone() + &(rt::str_length(&s) + i2).to_string());
                         g(Nat::from(1)) + " " + &g(Nat::from(2)) + " " + &fs2 + " " + &h
+                    } else if w == "fieldKeep" {
+                        let s0 = run_st(init_st(), n);
+                        let s1 = step_st(s0.clone(), Nat::from(7));
+                        let s24 = step_st(s1.clone(), Nat::from(8));
+                        show_st(s0) + " " + &show_st(s1) + " " + &show_st(s24)
+                    } else if w == "fieldTwice" {
+                        let s02 = run_st(init_st(), n);
+                        let a12 = step_st(s02.clone(), Nat::from(1));
+                        let b9 = step_st(s02.clone(), Nat::from(2));
+                        show_st(s02) + " " + &show_st(a12) + " " + &show_st(b9)
+                    } else if w == "fieldLoop" {
+                        let base6 = run_st(init_st(), Nat::from(2));
+                        let r4 = run_st(base6.clone(), n);
+                        let r22 = run_st(base6.clone(), Nat::from(1));
+                        show_st(base6) + " " + &show_st(r4) + " " + &show_st(r22)
+                    } else if w == "fieldFold" {
+                        let x628 = init_st();
+                        let base7 = run_st(x628.clone(), Nat::from(1));
+                        let x631 = List::range(&n);
+                        let r5 = x631.clone().fold(base7.clone(), maybe_step);
+                        let r23 = x631.fold(x628.clone(), step_st);
+                        show_st(base7) + " " + &show_st(r5) + " " + &show_st(r23) + " " + &show_st(x628)
+                    } else if w == "fieldAlias" {
+                        let s03 = run_st(init_st(), n);
+                        let s12 = step_st(s03.clone(), Nat::from(9));
+                        String::from("#") + &list_to_string(x28, s03.log) + " " + &show_st(s12)
+                    } else if w == "fieldClosure" {
+                        let s04 = run_st(init_st(), n);
+                        let s13 = run_st(s04.clone(), Nat::from(3));
+                        s04.log.length().to_string() + " " + &show_st(s13) + " " + &show_st(s04.clone())
+                    } else if w == "fieldBoth" {
+                        let x678 = step_both(run_st(init_st(), n), Nat::from(5));
+                        let c4 = step_st(x678.1.clone(), Nat::from(6));
+                        show_st(x678.0) + " " + &show_st(x678.1) + " " + &show_st(c4)
+                    } else if w == "fieldRead" {
+                        let x694 = step_read(run_st(init_st(), n), Nat::from(4));
+                        show_st(x694.0) + " " + &x694.1.to_string()
+                    } else if w == "fieldNested" {
+                        let x704 = run_st(init_st(), n.clone());
+                        let b0 = Box_ { st: x704.clone(), tag: String::from("t") };
+                        let b1 = List::range(&n).fold(b0, step_box);
+                        let b22 = step_box(b1.clone(), Nat::from(1));
+                        show_st(x704) + " " + &show_st(b1.st) + " " + &show_st(b22.st) + " " + &b22.tag
+                    } else if w == "fieldInList" {
+                        let x725 = init_st();
+                        let s05 = run_st(x725.clone(), n);
+                        let ss = List::cons(s05.clone(), List::cons(step_st(s05, Nat::from(1)), List::new()));
+                        let s33 = step_st(ss.head_d(x725), Nat::from(2));
+                        list_to_string(x27, ss.map(show_st)) + " " + &show_st(s33)
+                    } else if w == "fieldConst" {
+                        let x742 = init_st();
+                        let a13 = run_st(x742.clone(), n);
+                        let b11 = run_st(x742.clone(), Nat::from(1));
+                        show_st(a13) + " " + &show_st(b11) + " " + &show_st(x742)
+                    } else if w == "fieldHold" {
+                        let x757 = List::new().push(n.clone());
+                        let x760 = List::cons(String::from("t"), List::new());
+                        let h2 = Hold { log: x757.clone(), tags: x760.clone(), n: Nat::from(0) };
+                        let a14 = hold_run(h2, n);
+                        let b12 = hold_step(a14.clone(), Nat::from(3));
+                        let c5 = hold_run(a14.clone(), Nat::from(1));
+                        String::from("#") + &list_to_string(x28.clone(), x757) + &list_to_string(x27.clone(), x760) + " " + &(String::from("#") + &list_to_string(x28.clone(), a14.log)) + &list_to_string(x27.clone(), a14.tags) + " " + &(String::from("#") + &list_to_string(x28.clone(), b12.log)) + " " + &(String::from("#") + &list_to_string(x28.clone(), c5.log)) + &list_to_string(x27.clone(), c5.tags)
                     } else { String::from("unknown") }
                 }
             }

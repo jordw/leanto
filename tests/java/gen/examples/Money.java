@@ -20,7 +20,7 @@ public final class Money {
     BigInteger depth = BigInteger.ZERO;
     while (true) {
       if (n.compareTo(BigInteger.TEN) < 0) {
-        List<Integer> result = Rt.cons(Rt.charOfNat(BigInteger.valueOf(48).add(n)), List.of());
+        List<Integer> result = Rt.own(Rt.cons(Rt.charOfNat(BigInteger.valueOf(48).add(n)), List.of()));
         while (true) {
           if (depth.equals(BigInteger.ZERO)) {
             return result;
@@ -29,7 +29,7 @@ public final class Money {
             BigInteger n2 = Rt.stackTop(nStack);
             nStack = Rt.stackPop(nStack);
             List<Integer> r2 = result;
-            result = Rt.append(r2, Rt.cons(Rt.charOfNat(BigInteger.valueOf(48).add(Rt.natMod(n2, BigInteger.TEN))), List.of()));
+            result = Rt.pushOwned(r2, Rt.charOfNat(BigInteger.valueOf(48).add(Rt.natMod(n2, BigInteger.TEN))));
             continue;
           }
         }
@@ -50,7 +50,7 @@ public final class Money {
     while (true) {
       BigInteger x = BigInteger.valueOf(ds.size());
       if (x.compareTo(BigInteger.valueOf(3)) <= 0) {
-        List<Integer> result = ds;
+        List<Integer> result = Rt.own(ds);
         while (true) {
           if (depth.equals(BigInteger.ZERO)) {
             return result;
@@ -61,7 +61,7 @@ public final class Money {
             BigInteger x42 = Rt.stackTop(x4Stack);
             x4Stack = Rt.stackPop(x4Stack);
             List<Integer> r2 = result;
-            result = Rt.append(r2, Rt.cons((int) ',', Rt.drop(x42, ds2)));
+            result = Rt.appendOwned(r2, Rt.cons((int) ',', Rt.drop(x42, ds2)));
             continue;
           }
         }

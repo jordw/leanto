@@ -24,7 +24,7 @@ module Examples
               n2 = Leanto::Rt.stack_top(n_stack)
               n_stack = Leanto::Rt.stack_pop(n_stack)
               r2 = result
-              result = r2 + [Leanto::Rt.char_of_nat(48 + Leanto::Rt.nat_mod(n2, 10)), *[]]
+              result = Leanto::Rt.push_owned(r2, Leanto::Rt.char_of_nat(48 + Leanto::Rt.nat_mod(n2, 10)))
               next
             end
           end
@@ -45,7 +45,7 @@ module Examples
       while true
         x = ds.length
         if x <= 3
-          result = ds
+          result = ds.dup
           while true
             if depth == 0
               return result
@@ -56,7 +56,7 @@ module Examples
               x42 = Leanto::Rt.stack_top(x4_stack)
               x4_stack = Leanto::Rt.stack_pop(x4_stack)
               r2 = result
-              result = r2 + [",", *Leanto::Rt.drop(x42, ds2)]
+              result = Leanto::Rt.append_owned(r2, [",", *Leanto::Rt.drop(x42, ds2)])
               next
             end
           end

@@ -121,6 +121,43 @@ module Billing
       end
     end
 
+    # Lean: `Billing.Account.issue.owned` (Billing/Account.lean:101)
+    def issue_owned(a, lines, use_coupon)
+      if use_coupon
+        y = a.sub.coupon
+      else
+        y = nil
+      end
+      x11 = Billing::Invoice.build_invoice(a.next_number, a.today, a.currency, lines, y, a.tax, a.credit)
+      fst = x11[0]
+      snd = x11[1]
+      if y.nil?
+        y2 = a.sub
+      else
+        val = y
+        x13 = val.duration
+        case x13
+        when Billing::Invoice::CouponDuration::Forever
+          y2 = a.sub
+        else
+          x15 = a.sub
+          x16 = x15.coupon_cycles
+          if x16 <= 1
+            y2 = x15.with(coupon: nil, coupon_cycles: 0)
+          else
+            y2 = x15.with(coupon_cycles: Leanto::Rt.nat_sub(x16, 1))
+          end
+        end
+      end
+      a2 = a.with(credit: snd, sub: y2, invoices: Leanto::Rt.push_owned(a.invoices, fst), next_number: a.next_number + 1)
+      x53 = fst.amount_due
+      if 0 < x53
+        [a2, [Action::Charge.new(invoice: fst.number, amount: x53), *[]]]
+      else
+        [a2, []]
+      end
+    end
+
     # Lean: `Billing.openAccount` (Billing/Account.lean:119)
     def open_account(id, currency, tax, plan, seats, day)
       x3 = plan.currency
@@ -148,7 +185,7 @@ module Billing
           if x25
             Leanto::Rt::Ok.new([a, [Action::Notify.new(message: "Your " + x24.to_s + "-day trial of " + plan.name + " has started."), *[]]])
           else
-            Leanto::Rt::Ok.new(issue(a, [Billing::Invoice::Line.new(kind: :period, description: seats_text(plan, seats) + ", " + period_describe(y), amount: Billing::Plan.price(plan, seats)), *[]], true))
+            Leanto::Rt::Ok.new(issue_owned(a, [Billing::Invoice::Line.new(kind: :period, description: seats_text(plan, seats) + ", " + period_describe(y), amount: Billing::Plan.price(plan, seats)), *[]], true))
           end
         end
       end
@@ -177,7 +214,57 @@ module Billing
             x14 = s.cancel_at_period_end
             if x14
               x20 = s.plan
-              return [a.with(sub: s.with(plan: x20, status: x5, cancel_at_period_end: x14)), acts + [Action::Notify.new(message: "Your " + x20.name + " subscription has ended."), *[]]]
+              return [a.with(sub: s.with(plan: x20, status: x5, cancel_at_period_end: x14)), Leanto::Rt.push_owned(acts, Action::Notify.new(message: "Your " + x20.name + " subscription has ended."))]
+            else
+              x45 = x4 == :trialing
+              if x45
+                y2 = Billing::Calendar.date_of_days(s.period.stop).day
+              else
+                y2 = s.anchor_day
+              end
+              x51 = s.plan
+              period = Billing::Plan.period_from(x51.interval, y2, s.period.stop)
+              if x45
+                y3 = :active
+              else
+                y3 = x4
+              end
+              x60 = s.seats
+              a2 = a.with(sub: Subscription.new(plan: x51, seats: x60, period:, anchor_day: y2, status: y3, cancel_at_period_end: x14, coupon: s.coupon, coupon_cycles: s.coupon_cycles, failed_attempts: s.failed_attempts, retry_on: s.retry_on))
+              x80 = issue(a2, [Billing::Invoice::Line.new(kind: :period, description: seats_text(x51, x60) + ", " + period_describe(period), amount: Billing::Plan.price(x51, x60)), *[]], true)
+              fst = x80[0]
+              snd = x80[1]
+              a, acts, x = fst, Leanto::Rt.append_owned(acts, snd), n
+              next
+            end
+          end
+        end
+      end
+    end
+
+    # Lean: `Billing.Account.renew.owned` (Billing/Account.lean:138)
+    def renew_owned(a, acts, x)
+      while true
+        if x == 0
+          return [a, acts]
+        else
+          n = Leanto::Rt.nat_sub(x, 1)
+          s = a.sub
+          x4 = s.status
+          x5 = :canceled
+          x6 = x4 == x5
+          if x6
+            y = x6
+          else
+            y = a.today < s.period.stop
+          end
+          if y
+            return [a, acts]
+          else
+            x14 = s.cancel_at_period_end
+            if x14
+              x20 = s.plan
+              return [a.with(sub: s.with(plan: x20, status: x5, cancel_at_period_end: x14)), Leanto::Rt.push_owned(acts, Action::Notify.new(message: "Your " + x20.name + " subscription has ended."))]
             else
               x45 = x4 == :trialing
               if x45
@@ -319,7 +406,7 @@ module Billing
         else
           x44 = a.sub
           a2 = a.with(sub: x44, today: day)
-          x53 = renew(a2, [], Leanto::Rt.nat_sub(day, x44.period.start) + 1)
+          x53 = renew_owned(a2, [], Leanto::Rt.nat_sub(day, x44.period.start) + 1)
           fst = x53[0]
           snd = x53[1]
           x54 = retry_(fst)
@@ -649,6 +736,6 @@ module Billing
       )
     end
 
-    private_class_method :inst_inhabited_subscription_default
+    private_class_method :inst_inhabited_subscription_default, :issue_owned, :renew_owned
   end
 end

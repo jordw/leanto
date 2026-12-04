@@ -59,7 +59,7 @@ func walk(s string, p rt.Nat, x rt.Nat) []string {
 	depth := rt.NatOf(0)
 	for {
 		if x.IsZero() {
-			result := rt.Own([]string{})
+			result := []string{}
 			for {
 				if depth.IsZero() {
 					return rt.Reverse(result)
@@ -100,7 +100,7 @@ func walkBack(s string, p rt.Nat, x rt.Nat) []rt.Nat {
 	depth := rt.NatOf(0)
 	for {
 		if x.IsZero() {
-			result := rt.Own([]rt.Nat{})
+			result := []rt.Nat{}
 			for {
 				if depth.IsZero() {
 					return rt.Reverse(result)
@@ -114,7 +114,7 @@ func walkBack(s string, p rt.Nat, x rt.Nat) []rt.Nat {
 		n := x.Sub(rt.NatOf(1))
 		x3 := lean.LeantoImplPosPrev(s, p)
 		if x3.IsNone() {
-			result2 := rt.Own([]rt.Nat{})
+			result2 := []rt.Nat{}
 			for {
 				if depth.IsZero() {
 					return rt.Reverse(result2)
@@ -140,7 +140,7 @@ func walkSlice(sl string, p rt.Nat, x rt.Nat) []string {
 	depth := rt.NatOf(0)
 	for {
 		if x.IsZero() {
-			result := rt.Own([]string{})
+			result := []string{}
 			for {
 				if depth.IsZero() {
 					return rt.Reverse(result)
@@ -181,7 +181,7 @@ func walkIter(it lean.StringLegacyIterator, x rt.Nat) []string {
 	depth := rt.NatOf(0)
 	for {
 		if x.IsZero() {
-			result := rt.Own([]string{})
+			result := []string{}
 			for {
 				if depth.IsZero() {
 					return rt.Reverse(result)
@@ -218,7 +218,7 @@ func walkRaw(s string, p rt.Nat, x rt.Nat) []rt.Nat {
 	depth := rt.NatOf(0)
 	for {
 		if x.IsZero() {
-			result := rt.Own([]rt.Nat{})
+			result := []rt.Nat{}
 			for {
 				if depth.IsZero() {
 					return rt.Reverse(result)
@@ -254,7 +254,7 @@ func fields(s string, p rt.Nat, x rt.Nat) []string {
 	depth := rt.NatOf(0)
 	for {
 		if x.IsZero() {
-			result := rt.Own([]string{})
+			result := []string{}
 			for {
 				if depth.IsZero() {
 					return rt.Reverse(result)

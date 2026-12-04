@@ -4,9 +4,54 @@
 package aliasing
 
 import (
+	"slices"
+
 	"leanto.gen/lean"
 	"leanto.gen/rt"
 )
+
+// st is Lean's `Fixtures.Aliasing.St`.
+type st struct {
+	Log   []rt.Nat
+	Votes []rt.Nat
+	Items []rt.Nat
+	N     rt.Nat
+}
+
+// box is Lean's `Fixtures.Aliasing.Box`.
+type box struct {
+	St  st
+	Tag string
+}
+
+// Hold is Lean's `Fixtures.Aliasing.Hold`.
+type Hold struct {
+	Log  []rt.Nat
+	Tags []string
+	N    rt.Nat
+}
+
+// HoldCodec is the JSON codec of Hold (Lean `Fixtures.Aliasing.Hold`, docs/design.md §3.5).
+func HoldCodec() rt.Codec[Hold] {
+	return rt.Codec[Hold]{
+		Enc: func(v Hold, out *[]byte) {
+			*out = append(*out, '{')
+			rt.JSONKey(out, "log")
+			rt.ListCodec(rt.NatCodec()).Enc(v.Log, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "tags")
+			rt.ListCodec(rt.StringCodec()).Enc(v.Tags, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "n")
+			rt.NatCodec().Enc(v.N, out)
+			*out = append(*out, '}')
+		},
+		Dec: func(j rt.JSON, path string) Hold {
+			o := rt.DecodeObject(j, path, "a Hold (an object)")
+			return Hold{Log: rt.DecodeField(o, path, "log", rt.ListCodec(rt.NatCodec())), Tags: rt.DecodeField(o, path, "tags", rt.ListCodec(rt.StringCodec())), N: rt.DecodeField(o, path, "n", rt.NatCodec())}
+		},
+	}
+}
 
 // build is Lean's `Fixtures.Aliasing.build` (Fixtures/Aliasing.lean:15).
 func build(n rt.Nat) rt.HashMap[string, rt.Nat] {
@@ -54,8 +99,8 @@ func setAll(arr []rt.Nat, v rt.Nat, i rt.Nat) []rt.Nat {
 
 // appendEach is Lean's `Fixtures.Aliasing.appendEach` (Fixtures/Aliasing.lean:38).
 func appendEach(acc []rt.Nat, x []rt.Nat) []rt.Nat {
-	acc = rt.Own(acc)
 	i := 0
+	acc = rt.Own(acc)
 	for {
 		if i >= len(x) {
 			return acc
@@ -172,7 +217,112 @@ func pushBoth(s string, x rt.Nat) rt.Pair[string, string] {
 	}
 }
 
-// RunAlias is Lean's `Fixtures.Aliasing.runAlias` (Fixtures/Aliasing.lean:85).
+// initSt is Lean's `Fixtures.Aliasing.initSt` (Fixtures/Aliasing.lean:101).
+func initSt() st {
+	return st{Log: nil, Votes: rt.Push(rt.Push(rt.Push([]rt.Nat{}, rt.NatOf(0)), rt.NatOf(0)), rt.NatOf(0)), Items: nil, N: rt.NatOf(0)}
+}
+
+// stepSt is Lean's `Fixtures.Aliasing.stepSt` (Fixtures/Aliasing.lean:103).
+func stepSt(s st, i rt.Nat) st {
+	x3 := s.Votes
+	x5 := i.Mod(rt.NatOf(3))
+	return st{Log: rt.Push(s.Log, i), Votes: rt.PanicUnless(x5.Lt(rt.Len(x3)), "Error: index out of bounds", rt.Set(x3, x5, i)), Items: slices.Concat(s.Items, []rt.Nat{i}), N: s.N.Add(rt.NatOf(1))}
+}
+
+// stepStOwned is Lean's `Fixtures.Aliasing.stepSt.owned` (Fixtures/Aliasing.lean:103).
+func stepStOwned(s st, i rt.Nat) st {
+	x3 := s.Votes
+	x5 := i.Mod(rt.NatOf(3))
+	return st{Log: rt.PushOwned(s.Log, i), Votes: rt.PanicUnless(x5.Lt(rt.Len(x3)), "Error: index out of bounds", rt.SetOwned(x3, x5, i)), Items: rt.PushOwned(s.Items, i), N: s.N.Add(rt.NatOf(1))}
+}
+
+// stepStOwned2 is Lean's `Fixtures.Aliasing.stepSt.owned2` (Fixtures/Aliasing.lean:103).
+func stepStOwned2(s st, i rt.Nat) st {
+	x3 := s.Votes
+	x5 := i.Mod(rt.NatOf(3))
+	return st{Log: rt.Push(s.Log, i), Votes: rt.PanicUnless(x5.Lt(rt.Len(x3)), "Error: index out of bounds", rt.SetOwned(x3, x5, i)), Items: rt.PushOwned(s.Items, i), N: s.N.Add(rt.NatOf(1))}
+}
+
+// runSt is Lean's `Fixtures.Aliasing.runSt` (Fixtures/Aliasing.lean:107).
+func runSt(s st, x rt.Nat) st {
+	s = st{Log: rt.Own(s.Log), Votes: rt.Own(s.Votes), Items: rt.Own(s.Items), N: s.N}
+	for {
+		if x.IsZero() {
+			return s
+		}
+		n := x.Sub(rt.NatOf(1))
+		s, x = stepStOwned(s, n), n
+	}
+}
+
+// maybeStep is Lean's `Fixtures.Aliasing.maybeStep` (Fixtures/Aliasing.lean:112).
+func maybeStep(s st, i rt.Nat) st {
+	if i.Mod(rt.NatOf(2)).IsZero() {
+		return stepStOwned(s, i)
+	}
+	return s
+}
+
+// stepBox is Lean's `Fixtures.Aliasing.stepBox` (Fixtures/Aliasing.lean:116).
+func stepBox(b box, i rt.Nat) box {
+	x := b.St
+	st2 := x
+	st2.Log = rt.Push(x.Log, i)
+	return box{St: st2, Tag: b.Tag}
+}
+
+// stepBoxOwned is Lean's `Fixtures.Aliasing.stepBox.owned` (Fixtures/Aliasing.lean:116).
+func stepBoxOwned(b box, i rt.Nat) box {
+	x := b.St
+	st2 := x
+	st2.Log = rt.PushOwned(x.Log, i)
+	return box{St: st2, Tag: b.Tag}
+}
+
+// stepBoth is Lean's `Fixtures.Aliasing.stepBoth` (Fixtures/Aliasing.lean:120).
+func stepBoth(s st, i rt.Nat) rt.Pair[st, st] {
+	return rt.PairOf(stepSt(s, i), s)
+}
+
+// stepRead is Lean's `Fixtures.Aliasing.stepRead` (Fixtures/Aliasing.lean:123).
+func stepRead(s st, i rt.Nat) rt.Pair[st, rt.Nat] {
+	x := s.Log
+	x2 := rt.Push(x, i)
+	t := s
+	t.Log = x2
+	return rt.PairOf(t, rt.Len(x).Add(rt.Len(x2)))
+}
+
+// showSt is Lean's `Fixtures.Aliasing.showSt` (Fixtures/Aliasing.lean:128).
+func showSt(s st) string {
+	x := lean.InstToStringNat()
+	return "#" + lean.ListToString(x, s.Log) + "/" + ("#" + lean.ListToString(x, s.Votes)) + "/" + lean.ListToString(x, s.Items) + "/" + s.N.String()
+}
+
+// holdGo is Lean's `Fixtures.Aliasing.holdGo` (Fixtures/Aliasing.lean:137).
+func holdGo(h Hold, x rt.Nat) Hold {
+	h = Hold{Log: rt.Own(h.Log), Tags: rt.Own(h.Tags), N: h.N}
+	for {
+		if x.IsZero() {
+			return h
+		}
+		n := x.Sub(rt.NatOf(1))
+		h, x = Hold{Log: rt.PushOwned(h.Log, n), Tags: rt.PushOwned(h.Tags, n.String()), N: h.N.Add(rt.NatOf(1))}, n
+	}
+}
+
+// HoldRun is Lean's `Fixtures.Aliasing.holdRun` (Fixtures/Aliasing.lean:141).
+func HoldRun(h Hold, k rt.Nat) Hold {
+	return holdGo(h, k)
+}
+
+// HoldStep is Lean's `Fixtures.Aliasing.holdStep` (Fixtures/Aliasing.lean:144).
+func HoldStep(h Hold, i rt.Nat) Hold {
+	x2 := rt.Push(h.Log, i)
+	return Hold{Log: rt.PanicUnless(rt.Len(x2).Gt(rt.NatOf(0)), "Error: index out of bounds", rt.Set(x2, rt.NatOf(0), i)), Tags: h.Tags, N: h.N.Add(rt.NatOf(1))}
+}
+
+// RunAlias is Lean's `Fixtures.Aliasing.runAlias` (Fixtures/Aliasing.lean:148).
 func RunAlias(w string, n rt.Nat) string {
 	x27 := lean.InstToStringString()
 	x28 := lean.InstToStringNat()
@@ -334,7 +484,7 @@ func RunAlias(w string, n rt.Nat) string {
 		return "#" + lean.ListToString(x28, other) + " " + ("#" + lean.ListToString(x28, a6)) + " " + ("#" + lean.ListToString(x28, b4))
 	}
 	if w == "foldReads" {
-		a7 := rt.Foldl(rt.Range(n), rt.Own([]rt.Nat{}), func(acc6 []rt.Nat, i8 rt.Nat) []rt.Nat {
+		a7 := rt.Foldl(rt.Range(n), []rt.Nat{}, func(acc6 []rt.Nat, i8 rt.Nat) []rt.Nat {
 			return rt.PushOwned(acc6, rt.Len(acc6).Mul(rt.NatOf(10)).Add(i8))
 		})
 		return "#" + lean.ListToString(x28, a7)
@@ -396,12 +546,12 @@ func RunAlias(w string, n rt.Nat) string {
 	}
 	if w == "consClosure" {
 		x500 := rt.Range(n)
-		fs := rt.Reverse(rt.Foldl(x500, rt.Own([]func(rt.Nat) rt.Nat{}), func(acc3 []func(rt.Nat) rt.Nat, i5 rt.Nat) []func(rt.Nat) rt.Nat {
+		fs := rt.Reverse(rt.Foldl(x500, []func(rt.Nat) rt.Nat{}, func(acc3 []func(rt.Nat) rt.Nat, i5 rt.Nat) []func(rt.Nat) rt.Nat {
 			return rt.PushOwned(acc3, func(x12 rt.Nat) rt.Nat {
 				return x12.Add(i5)
 			})
 		}))
-		held := rt.Reverse(rt.Foldl(x500, rt.Own([]rt.Nat{}), func(acc4 []rt.Nat, i6 rt.Nat) []rt.Nat {
+		held := rt.Reverse(rt.Foldl(x500, []rt.Nat{}, func(acc4 []rt.Nat, i6 rt.Nat) []rt.Nat {
 			return rt.PushOwned(acc4, rt.Len(acc4).Add(i6))
 		}))
 		return lean.ListToString(x28, rt.Map(fs, func(x18 func(rt.Nat) rt.Nat) rt.Nat {
@@ -457,6 +607,93 @@ func RunAlias(w string, n rt.Nat) string {
 			return s + rt.StrLength(s).Add(i2).String()
 		})
 		return g(rt.NatOf(1)) + " " + g(rt.NatOf(2)) + " " + fs2 + " " + h
+	}
+	if w == "fieldKeep" {
+		s0 := runSt(initSt(), n)
+		s1 := stepSt(s0, rt.NatOf(7))
+		s24 := stepSt(s1, rt.NatOf(8))
+		return showSt(s0) + " " + showSt(s1) + " " + showSt(s24)
+	}
+	if w == "fieldTwice" {
+		s02 := runSt(initSt(), n)
+		a12 := stepSt(s02, rt.NatOf(1))
+		b9 := stepSt(s02, rt.NatOf(2))
+		return showSt(s02) + " " + showSt(a12) + " " + showSt(b9)
+	}
+	if w == "fieldLoop" {
+		base6 := runSt(initSt(), rt.NatOf(2))
+		r4 := runSt(base6, n)
+		r22 := runSt(base6, rt.NatOf(1))
+		return showSt(base6) + " " + showSt(r4) + " " + showSt(r22)
+	}
+	if w == "fieldFold" {
+		x628 := initSt()
+		base7 := runSt(x628, rt.NatOf(1))
+		x631 := rt.Range(n)
+		r5 := rt.Foldl(x631, st{Log: rt.Own(base7.Log), Votes: rt.Own(base7.Votes), Items: rt.Own(base7.Items), N: base7.N}, func(s10 st, i15 rt.Nat) st {
+			return maybeStep(s10, i15)
+		})
+		r23 := rt.Foldl(x631, st{Log: rt.Own(x628.Log), Votes: rt.Own(x628.Votes), Items: rt.Own(x628.Items), N: x628.N}, func(s11 st, i16 rt.Nat) st {
+			return stepStOwned(s11, i16)
+		})
+		return showSt(base7) + " " + showSt(r5) + " " + showSt(r23) + " " + showSt(x628)
+	}
+	if w == "fieldAlias" {
+		s03 := runSt(initSt(), n)
+		l3 := s03.Log
+		s12 := stepStOwned2(s03, rt.NatOf(9))
+		return "#" + lean.ListToString(x28, l3) + " " + showSt(s12)
+	}
+	if w == "fieldClosure" {
+		s04 := runSt(initSt(), n)
+		s13 := runSt(s04, rt.NatOf(3))
+		return rt.Len(s04.Log).String() + " " + showSt(s13) + " " + showSt(s04)
+	}
+	if w == "fieldBoth" {
+		x678 := stepBoth(runSt(initSt(), n), rt.NatOf(5))
+		fst5 := x678.Fst
+		snd5 := x678.Snd
+		c4 := stepSt(snd5, rt.NatOf(6))
+		return showSt(fst5) + " " + showSt(snd5) + " " + showSt(c4)
+	}
+	if w == "fieldRead" {
+		x694 := stepRead(runSt(initSt(), n), rt.NatOf(4))
+		fst6 := x694.Fst
+		snd6 := x694.Snd
+		return showSt(fst6) + " " + snd6.String()
+	}
+	if w == "fieldNested" {
+		x704 := runSt(initSt(), n)
+		b0 := box{St: x704, Tag: "t"}
+		b1 := rt.Foldl(rt.Range(n), box{St: st{Log: rt.Own(b0.St.Log), Votes: b0.St.Votes, Items: b0.St.Items, N: b0.St.N}, Tag: b0.Tag}, func(b10 box, i17 rt.Nat) box {
+			return stepBoxOwned(b10, i17)
+		})
+		b22 := stepBox(b1, rt.NatOf(1))
+		return showSt(x704) + " " + showSt(b1.St) + " " + showSt(b22.St) + " " + b22.Tag
+	}
+	if w == "fieldInList" {
+		x725 := initSt()
+		s05 := runSt(x725, n)
+		ss := []st{s05, stepSt(s05, rt.NatOf(1))}
+		s33 := stepSt(rt.HeadD(ss, x725), rt.NatOf(2))
+		return lean.ListToString(x27, rt.Map(ss, func(s14 st) string {
+			return showSt(s14)
+		})) + " " + showSt(s33)
+	}
+	if w == "fieldConst" {
+		x742 := initSt()
+		a13 := runSt(x742, n)
+		b11 := runSt(x742, rt.NatOf(1))
+		return showSt(a13) + " " + showSt(b11) + " " + showSt(x742)
+	}
+	if w == "fieldHold" {
+		x757 := rt.Push([]rt.Nat{}, n)
+		x760 := []string{"t"}
+		h2 := Hold{Log: x757, Tags: x760, N: rt.NatOf(0)}
+		a14 := HoldRun(h2, n)
+		b12 := HoldStep(a14, rt.NatOf(3))
+		c5 := HoldRun(a14, rt.NatOf(1))
+		return "#" + lean.ListToString(x28, x757) + lean.ListToString(x27, x760) + " " + ("#" + lean.ListToString(x28, a14.Log)) + lean.ListToString(x27, a14.Tags) + " " + ("#" + lean.ListToString(x28, b12.Log)) + " " + ("#" + lean.ListToString(x28, c5.Log)) + lean.ListToString(x27, c5.Tags)
 	}
 	return "unknown"
 }

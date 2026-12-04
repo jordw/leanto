@@ -92,7 +92,7 @@ public final class ArrayLoops {
         BigInteger a2 = as2.get(i.intValueExact());
         List<Pair<BigInteger, BigInteger>> a3;
         if (a.compareTo(a2) < 0) {
-          a3 = Rt.push(b, new Pair<>(a, a2));
+          a3 = Rt.pushOwned(b, new Pair<>(a, a2));
         } else {
           a3 = b;
         }
@@ -222,7 +222,7 @@ public final class ArrayLoops {
 
   /** Lean: `Fixtures.ArrayLoops.pairs` (Fixtures/ArrayLoops.lean:45) */
   public static List<Pair<BigInteger, BigInteger>> pairs(List<BigInteger> xs) {
-    List<Pair<BigInteger, BigInteger>> out = List.of();
+    List<Pair<BigInteger, BigInteger>> out = Rt.own(List.of());
     BigInteger sz = BigInteger.valueOf(xs.size());
     return pairs_forInUnsafeLoop2(xs, xs, sz, BigInteger.ZERO, out);
   }

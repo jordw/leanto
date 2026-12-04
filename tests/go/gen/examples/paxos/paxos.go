@@ -468,7 +468,7 @@ func clusterInitForInLoop(as2 []rt.Nat, as_ []rt.Nat, b Cluster) Cluster {
 			return b
 		}
 		head := as_[i]
-		i, b = i+1, ClusterApply(b, head, EventPropose{V: "v" + head.String()})
+		i, b = i+1, clusterApplyOwned(b, head, EventPropose{V: "v" + head.String()})
 	}
 }
 
@@ -858,10 +858,26 @@ func ClusterApply(c Cluster, i rt.Nat, e Event) Cluster {
 	return c
 }
 
+// clusterApplyOwned is Lean's `Examples.Paxos.Cluster.apply.owned` (Examples/Paxos.lean:193).
+func clusterApplyOwned(c Cluster, i rt.Nat, e Event) Cluster {
+	x := c.Nodes
+	if i.Lt(rt.Len(x)) {
+		x5 := Step(x[i.Int()], e)
+		fst := x5.Fst
+		snd := x5.Snd
+		x6 := c.Nodes
+		cluster := c
+		cluster.Nodes = rt.PanicUnless(i.Lt(rt.Len(x6)), "Error: index out of bounds", rt.Set(x6, i, fst))
+		cluster.Inflight = rt.AppendOwned(c.Inflight, snd)
+		return cluster
+	}
+	return c
+}
+
 // ClusterInit is Lean's `Examples.Paxos.Cluster.init` (Examples/Paxos.lean:200).
 func ClusterInit(cfg Config, seed uint64) Cluster {
 	ids := rt.Range(cfg.Size)
-	c := Cluster{Nodes: clusterInitMapTRLoop(ids, ids, nil), Inflight: nil, Seed: seed, Steps: rt.NatOf(0), Delivered: rt.NatOf(0), Dropped: rt.NatOf(0)}
+	c := Cluster{Nodes: clusterInitMapTRLoop(ids, ids, nil), Inflight: []Packet{}, Seed: seed, Steps: rt.NatOf(0), Delivered: rt.NatOf(0), Dropped: rt.NatOf(0)}
 	return clusterInitForInLoop(ids, ids, c)
 }
 

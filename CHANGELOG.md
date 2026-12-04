@@ -36,7 +36,7 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
   with located errors. Benchmarks `perf.posWalk`, `posFields`, `posFresh`.
 - docs/costs.md: what every primitive and printer pattern costs in Lean
   and in each language, marking where a language is asymptotically worse.
-  `bin/test` fails when a primitive has no row; `bin/test --perf` times 24
+  `bin/test` fails when a primitive has no row; `bin/test --perf` times 28
   scaling benchmarks (Fixtures/Perf.lean) in Lean and every language and
   fails when how their time grows disagrees with the table.
 - `for` loops over an `Array` (with `break`, `continue`, early `return` and
@@ -67,7 +67,15 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
   `Map`) instead of a plain host map. This breaks host code that mutates a
   map it got from generated code, or checks that it is a `Map`/`dict`/`Hash`.
 - Arrays and lists grown in a loop or a `foldl` update in place in
-  TypeScript, Ruby, Java and Go (`Leanto/InPlace.lean`).
+  TypeScript, Ruby, Java and Go, and so do arrays held in structure fields
+  (at any depth) and states threaded through step functions
+  (`s := step s e`, `{ s with log := s.log.push e }`) when the old value is
+  not used afterwards (`Leanto/Own.lean`, an ownership analysis across
+  calls). 16,000 steps of a state machine that pushes onto its state took
+  quadratic time; now 0.4 to 10 ms. Functions tagged `@[leanto]` never
+  update what host code passes them; internal calls that own their
+  argument call a hidden variant (`step_owned`), so generated files may
+  gain such functions.
 - Lists built with `::` are linear in every language: a loop or fold that
   conses onto its accumulator, and a recursion that conses onto its own
   result (`f (x :: xs) = g x :: f xs`), keep the list reversed in an array

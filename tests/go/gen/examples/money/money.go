@@ -25,7 +25,7 @@ func Digits(n rt.Nat) []rune {
 				n2 := rt.StackTop(nStack)
 				nStack = rt.StackPop(nStack)
 				r2 := result
-				result = slices.Concat(r2, []rune{rt.CharOfNat(rt.NatOf(48).Add(n2.Mod(rt.NatOf(10))))})
+				result = rt.PushOwned(r2, rt.CharOfNat(rt.NatOf(48).Add(n2.Mod(rt.NatOf(10)))))
 			}
 		}
 		nStack = rt.StackPush(nStack, n)
@@ -42,7 +42,7 @@ func GroupThousands(ds []rune) []rune {
 	for {
 		x := rt.Len(ds)
 		if x.Le(rt.NatOf(3)) {
-			result := ds
+			result := rt.Own(ds)
 			for {
 				if depth.IsZero() {
 					return result
@@ -53,7 +53,7 @@ func GroupThousands(ds []rune) []rune {
 				x42 := rt.StackTop(x4Stack)
 				x4Stack = rt.StackPop(x4Stack)
 				r2 := result
-				result = slices.Concat(r2, rt.Cons(',', rt.Drop(ds2, x42)))
+				result = rt.AppendOwned(r2, rt.Cons(',', rt.Drop(ds2, x42)))
 			}
 		}
 		x4 := x.Sub(rt.NatOf(3))

@@ -687,7 +687,7 @@ public final class Semver {
         return Optional.empty();
       } else {
         List<List<Comparator>> val = x13.get();
-        return Optional.of(parseSet_flatMapTRGo(val, List.of()));
+        return Optional.of(parseSet_flatMapTRGo(val, Rt.own(List.of())));
       }
     }
   }

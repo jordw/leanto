@@ -952,7 +952,13 @@ partial def prim (op : String) (as : List IR.Expr) (exp : Option Ty) (exact : Bo
     let et := (elemT xs).orElse fun _ => s v
     rtCall "Push" [← x xs (et.map .list), ← x v et]
   -- in-place updates of a slice nothing else holds (Leanto/InPlace.lean)
-  | "array_own", [xs] => rtCall "Own" [← x xs listT]
+  | "array_own", [xs] =>
+    -- a literal (`#[a, b]`, `[]`) is a fresh slice already (Leanto/Own.lean)
+    let rec freshLit : IR.Expr → Bool
+      | .prim "array_empty" _ | .prim "list_nil" [] => true
+      | .prim "array_push" [ys, _] | .prim "list_cons" [_, ys] => freshLit ys
+      | _ => false
+    if freshLit xs then x xs listT else rtCall "Own" [← x xs listT]
   | "array_push_owned", [xs, v] =>
     let et := (elemT xs).orElse fun _ => s v
     rtCall "PushOwned" [← x xs (et.map .list), ← x v et]

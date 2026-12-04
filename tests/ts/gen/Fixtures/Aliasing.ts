@@ -2,6 +2,24 @@
 import * as rt from "../runtime.ts";
 import { List_toString, type ToString, instToStringNat, instToStringString } from "../Lean.ts";
 
+/** @internal */ export interface St {
+  readonly log: readonly bigint[];
+  readonly votes: readonly bigint[];
+  readonly items: readonly bigint[];
+  readonly n: bigint;
+}
+
+/** @internal */ export interface Box {
+  readonly st: St;
+  readonly tag_: string;
+}
+
+export interface Hold {
+  readonly log: readonly bigint[];
+  readonly tags: readonly string[];
+  readonly n: bigint;
+}
+
 /** Lean: `Fixtures.Aliasing.build` (Fixtures/Aliasing.lean:15) */
 function build(n: bigint): ReadonlyMap<string, bigint> {
   const x5: ReadonlyMap<string, bigint> = rt.mapEmpty();
@@ -43,8 +61,8 @@ function setAll(arr: readonly bigint[], v: bigint, i: bigint): readonly bigint[]
 
 /** Lean: `Fixtures.Aliasing.appendEach` (Fixtures/Aliasing.lean:38) */
 function appendEach(acc: readonly bigint[], x: readonly bigint[]): readonly bigint[] {
-  acc = [...acc];
   let i: number = 0;
+  acc = [...acc];
   while (true) {
     if (i >= x.length) {
       return acc;
@@ -179,7 +197,112 @@ function pushBoth(s: string, x: bigint): readonly [string, string] {
   }
 }
 
-/** Lean: `Fixtures.Aliasing.runAlias` (Fixtures/Aliasing.lean:85) */
+/** Lean: `Fixtures.Aliasing.initSt` (Fixtures/Aliasing.lean:101) */
+function initSt(): St {
+  return { log: [], votes: [0n, 0n, 0n], items: [], n: 0n };
+}
+
+/** Lean: `Fixtures.Aliasing.stepSt` (Fixtures/Aliasing.lean:103) */
+function stepSt(s: St, i: bigint): St {
+  const x3 = s.votes;
+  const x5 = rt.natMod(i, 3n);
+  return { log: [...s.log, i], votes: rt.panicUnless(x5 < BigInt(x3.length), "Error: index out of bounds", rt.arraySet(x3, x5, i)), items: [...s.items, i], n: s.n + 1n };
+}
+
+/** Lean: `Fixtures.Aliasing.stepSt.owned` (Fixtures/Aliasing.lean:103) */
+function stepSt_owned(s: St, i: bigint): St {
+  const x3 = s.votes;
+  const x5 = rt.natMod(i, 3n);
+  return { log: rt.pushOwned(s.log, i), votes: rt.panicUnless(x5 < BigInt(x3.length), "Error: index out of bounds", rt.setOwned(x3, x5, i)), items: rt.pushOwned(s.items, i), n: s.n + 1n };
+}
+
+/** Lean: `Fixtures.Aliasing.stepSt.owned2` (Fixtures/Aliasing.lean:103) */
+function stepSt_owned2(s: St, i: bigint): St {
+  const x3 = s.votes;
+  const x5 = rt.natMod(i, 3n);
+  return { log: [...s.log, i], votes: rt.panicUnless(x5 < BigInt(x3.length), "Error: index out of bounds", rt.setOwned(x3, x5, i)), items: rt.pushOwned(s.items, i), n: s.n + 1n };
+}
+
+/** Lean: `Fixtures.Aliasing.runSt` (Fixtures/Aliasing.lean:107) */
+function runSt(s: St, x: bigint): St {
+  s = { log: [...s.log], votes: [...s.votes], items: [...s.items], n: s.n };
+  while (true) {
+    if (x === 0n) {
+      return s;
+    } else {
+      const n = rt.natSub(x, 1n);
+      [s, x] = [stepSt_owned(s, n), n];
+      continue;
+    }
+  }
+}
+
+/** Lean: `Fixtures.Aliasing.maybeStep` (Fixtures/Aliasing.lean:112) */
+function maybeStep(s: St, i: bigint): St {
+  if (rt.natMod(i, 2n) === 0n) {
+    return stepSt_owned(s, i);
+  } else {
+    return s;
+  }
+}
+
+/** Lean: `Fixtures.Aliasing.stepBox` (Fixtures/Aliasing.lean:116) */
+function stepBox(b: Box, i: bigint): Box {
+  const x = b.st;
+  return { st: { ...x, log: [...x.log, i] }, tag_: b.tag_ };
+}
+
+/** Lean: `Fixtures.Aliasing.stepBox.owned` (Fixtures/Aliasing.lean:116) */
+function stepBox_owned(b: Box, i: bigint): Box {
+  const x = b.st;
+  return { st: { ...x, log: rt.pushOwned(x.log, i) }, tag_: b.tag_ };
+}
+
+/** Lean: `Fixtures.Aliasing.stepBoth` (Fixtures/Aliasing.lean:120) */
+function stepBoth(s: St, i: bigint): readonly [St, St] {
+  return [stepSt(s, i), s] as const;
+}
+
+/** Lean: `Fixtures.Aliasing.stepRead` (Fixtures/Aliasing.lean:123) */
+function stepRead(s: St, i: bigint): readonly [St, bigint] {
+  const x = s.log;
+  const x2 = [...x, i];
+  const t: St = { ...s, log: x2 };
+  return [t, BigInt(x.length) + BigInt(x2.length)] as const;
+}
+
+/** Lean: `Fixtures.Aliasing.showSt` (Fixtures/Aliasing.lean:128) */
+function showSt(s: St): string {
+  const x: ToString<bigint> = instToStringNat();
+  return "#" + List_toString(x, s.log) + "/" + ("#" + List_toString(x, s.votes)) + "/" + List_toString(x, s.items) + "/" + String(s.n);
+}
+
+/** Lean: `Fixtures.Aliasing.holdGo` (Fixtures/Aliasing.lean:137) */
+function holdGo(h: Hold, x: bigint): Hold {
+  h = { log: [...h.log], tags: [...h.tags], n: h.n };
+  while (true) {
+    if (x === 0n) {
+      return h;
+    } else {
+      const n = rt.natSub(x, 1n);
+      [h, x] = [{ log: rt.pushOwned(h.log, n), tags: rt.pushOwned(h.tags, String(n)), n: h.n + 1n }, n];
+      continue;
+    }
+  }
+}
+
+/** Lean: `Fixtures.Aliasing.holdRun` (Fixtures/Aliasing.lean:141) */
+export function holdRun(h: Hold, k: bigint): Hold {
+  return holdGo(h, k);
+}
+
+/** Lean: `Fixtures.Aliasing.holdStep` (Fixtures/Aliasing.lean:144) */
+export function holdStep(h: Hold, i: bigint): Hold {
+  const x2 = [...h.log, i];
+  return { log: rt.panicUnless(0n < BigInt(x2.length), "Error: index out of bounds", rt.arraySet(x2, 0n, i)), tags: h.tags, n: h.n + 1n };
+}
+
+/** Lean: `Fixtures.Aliasing.runAlias` (Fixtures/Aliasing.lean:148) */
 export function runAlias(w: string, n: bigint): string {
   const x27: ToString<string> = instToStringString();
   const x28: ToString<bigint> = instToStringNat();
@@ -418,6 +541,73 @@ export function runAlias(w: string, n: bigint): string {
             const g = (k: bigint): string => fs2 + String(k);
             const h = x569.reduce((s: string, i2: bigint): string => s + String(rt.strLength(s) + i2), "");
             return g(1n) + " " + g(2n) + " " + fs2 + " " + h;
+          } else if (w === "fieldKeep") {
+            const s0 = runSt(initSt(), n);
+            const s1 = stepSt(s0, 7n);
+            const s24 = stepSt(s1, 8n);
+            return showSt(s0) + " " + showSt(s1) + " " + showSt(s24);
+          } else if (w === "fieldTwice") {
+            const s02 = runSt(initSt(), n);
+            const a12 = stepSt(s02, 1n);
+            const b9 = stepSt(s02, 2n);
+            return showSt(s02) + " " + showSt(a12) + " " + showSt(b9);
+          } else if (w === "fieldLoop") {
+            const base6 = runSt(initSt(), 2n);
+            const r4 = runSt(base6, n);
+            const r22 = runSt(base6, 1n);
+            return showSt(base6) + " " + showSt(r4) + " " + showSt(r22);
+          } else if (w === "fieldFold") {
+            const x628: St = initSt();
+            const base7 = runSt(x628, 1n);
+            const x631 = rt.range(n);
+            const r5 = x631.reduce((s10: St, i15: bigint): St => maybeStep(s10, i15), { log: [...base7.log], votes: [...base7.votes], items: [...base7.items], n: base7.n });
+            const r23 = x631.reduce((s11: St, i16: bigint): St => stepSt_owned(s11, i16), { log: [...x628.log], votes: [...x628.votes], items: [...x628.items], n: x628.n });
+            return showSt(base7) + " " + showSt(r5) + " " + showSt(r23) + " " + showSt(x628);
+          } else if (w === "fieldAlias") {
+            const s03 = runSt(initSt(), n);
+            const l3 = s03.log;
+            const s12 = stepSt_owned2(s03, 9n);
+            return "#" + List_toString(x28, l3) + " " + showSt(s12);
+          } else if (w === "fieldClosure") {
+            const s04 = runSt(initSt(), n);
+            const s13 = runSt(s04, 3n);
+            return String(BigInt(s04.log.length)) + " " + showSt(s13) + " " + showSt(s04);
+          } else if (w === "fieldBoth") {
+            const x678 = stepBoth(runSt(initSt(), n), 5n);
+            const fst5 = x678[0];
+            const snd5 = x678[1];
+            const c4 = stepSt(snd5, 6n);
+            return showSt(fst5) + " " + showSt(snd5) + " " + showSt(c4);
+          } else if (w === "fieldRead") {
+            const x694 = stepRead(runSt(initSt(), n), 4n);
+            const fst6 = x694[0];
+            const snd6 = x694[1];
+            return showSt(fst6) + " " + String(snd6);
+          } else if (w === "fieldNested") {
+            const x704 = runSt(initSt(), n);
+            const b0: Box = { st: x704, tag_: "t" };
+            const b1 = rt.range(n).reduce((b10: Box, i17: bigint): Box => stepBox_owned(b10, i17), { st: { log: [...b0.st.log], votes: b0.st.votes, items: b0.st.items, n: b0.st.n }, tag_: b0.tag_ });
+            const b22 = stepBox(b1, 1n);
+            return showSt(x704) + " " + showSt(b1.st) + " " + showSt(b22.st) + " " + b22.tag_;
+          } else if (w === "fieldInList") {
+            const x725: St = initSt();
+            const s05 = runSt(x725, n);
+            const ss = [s05, stepSt(s05, 1n)];
+            const s33 = stepSt(rt.headD(ss, x725), 2n);
+            return List_toString(x27, ss.map((s14: St): string => showSt(s14))) + " " + showSt(s33);
+          } else if (w === "fieldConst") {
+            const x742: St = initSt();
+            const a13 = runSt(x742, n);
+            const b11 = runSt(x742, 1n);
+            return showSt(a13) + " " + showSt(b11) + " " + showSt(x742);
+          } else if (w === "fieldHold") {
+            const x757 = [n];
+            const x760 = ["t"];
+            const h2: Hold = { log: x757, tags: x760, n: 0n };
+            const a14 = holdRun(h2, n);
+            const b12 = holdStep(a14, 3n);
+            const c5 = holdRun(a14, 1n);
+            return "#" + List_toString(x28, x757) + List_toString(x27, x760) + " " + ("#" + List_toString(x28, a14.log)) + List_toString(x27, a14.tags) + " " + ("#" + List_toString(x28, b12.log)) + " " + ("#" + List_toString(x28, c5.log)) + List_toString(x27, c5.tags);
           } else {
             return "unknown";
           }

@@ -444,14 +444,25 @@ them, and conformance vectors must include cases that exercise them: they are
   through variables, structures, lists, closures, other maps, or host code.
   Rust needs none of this (`Arc::make_mut` sees the count).
 - **Array updates in place.** Host arrays have no version or count, so
-  `Leanto/InPlace.lean` finds updates whose old array nothing else can see:
-  a loop variable (a tail call's parameter, or a `var_`) that is only
-  updated (`push`, `++`, `set`), read for an element or the size, or
-  returned; and a `foldl` accumulator that the step function only updates,
-  reads or returns. These get a private copy once (`array_own`) and update
-  it in place (`array_push_owned`, …). Anything else, including an array
-  updated through a structure field across calls, still copies. Not for
-  Python, whose lists are tuples, or Rust.
+  `Leanto/Own.lean` decides statically which arrays nothing else can see.
+  It tracks ownership per *place*: a variable and a chain of structure
+  fields (`s`, `s.log`, `s.a.b`). An update (`push`, `++`, `set`) whose
+  array is an owned place that is dead afterwards is done in place
+  (`array_push_owned`, …); a place moves with its value (a `let`, a field,
+  a `return`, an argument) only when it is dead after the statement, path
+  by path (`s.count` read later does not keep `s.log` alive), and occurs
+  nowhere else in it; any other use (an argument the callee does not
+  consume, a closure, a `match`) gives up ownership. Joins intersect;
+  loops and folds take a greatest fixpoint. Ownership starts only at a
+  private copy (`array_own`), placed on demand at a loop's or fold's entry
+  or at a literal, and written only when an in-place update consumes it.
+  Across calls, each function has the parameter places it consumes, and a
+  call that can pass those places owned (and dead) calls a hidden *owned
+  variant* of the callee (`step_owned`), whose result places are owned per
+  a summary (a greatest fixpoint over all variants). A `@[leanto]`
+  function, called by host code that may keep what it passes, never owns
+  its arguments: host values are never updated behind the host's back.
+  Not for Python, whose arrays are tuples, or Rust.
 - **Lists built by `::`.** `x :: xs` puts `x` in front, which copies a host
   array. A list variable (or `foldl` accumulator) that is only consed onto,
   and otherwise read only for its length or emptiness, holds a private array

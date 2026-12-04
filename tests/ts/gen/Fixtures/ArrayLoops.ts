@@ -50,7 +50,7 @@ function pairs_forInUnsafeLoop(a: bigint, as2: readonly bigint[], sz: bigint, i:
       const a2 = as2[Number(i)]!;
       let a3: ReadonlyArray<readonly [bigint, bigint]>;
       if (a < a2) {
-        a3 = [...b, [a, a2] as const];
+        a3 = rt.pushOwned(b, [a, a2] as const);
       } else {
         a3 = b;
       }

@@ -447,7 +447,7 @@ public final class Paxos {
       } else {
         BigInteger head = as_.get(i);
         i = i + 1;
-        b = Cluster_apply(b, head, new Event.Propose("v" + head.toString()));
+        b = Cluster_apply_owned(b, head, new Event.Propose("v" + head.toString()));
         continue;
       }
     }
@@ -821,10 +821,24 @@ public final class Paxos {
     }
   }
 
+  /** Lean: `Examples.Paxos.Cluster.apply.owned` (Examples/Paxos.lean:193) */
+  private static Cluster Cluster_apply_owned(Cluster c, BigInteger i, Event e) {
+    List<Node> x = c.nodes();
+    if (i.compareTo(BigInteger.valueOf(x.size())) < 0) {
+      Pair<Node, List<Packet>> x5 = step(x.get(i.intValueExact()), e);
+      Node fst = x5.fst();
+      List<Packet> snd = x5.snd();
+      List<Node> x6 = c.nodes();
+      return new Cluster(Rt.panicUnless(i.compareTo(BigInteger.valueOf(x6.size())) < 0, "Error: index out of bounds", Rt.set(x6, i, fst)), Rt.appendOwned(c.inflight(), snd), c.seed(), c.steps(), c.delivered(), c.dropped());
+    } else {
+      return c;
+    }
+  }
+
   /** Lean: `Examples.Paxos.Cluster.init` (Examples/Paxos.lean:200) */
   public static Cluster Cluster_init(Config cfg, long seed) {
     List<BigInteger> ids = Rt.range(cfg.size());
-    Cluster c = new Cluster(Cluster_init_mapTRLoop(ids, ids, List.of()), List.of(), seed, BigInteger.ZERO, BigInteger.ZERO, BigInteger.ZERO);
+    Cluster c = new Cluster(Cluster_init_mapTRLoop(ids, ids, List.of()), Rt.own(List.of()), seed, BigInteger.ZERO, BigInteger.ZERO, BigInteger.ZERO);
     return Cluster_init_forInLoop(ids, ids, c);
   }
 

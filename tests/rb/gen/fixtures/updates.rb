@@ -36,14 +36,14 @@ module Fixtures
       x = o.last
       if x.nil?
         x2 = o.inner
-        Outer.new(inner: x2.with(claims: Leanto::Rt.map_insert(x2.claims, k, i)), last: k, log: [*o.log, i])
+        Outer.new(inner: x2.with(claims: Leanto::Rt.map_insert(x2.claims, k, i)), last: k, log: Leanto::Rt.push_owned(o.log, i))
       else
         val = x
         if val == k
           o
         else
           x15 = o.inner
-          Outer.new(inner: x15.with(claims: Leanto::Rt.map_insert(x15.claims, k, i)), last: k, log: [*o.log, i])
+          Outer.new(inner: x15.with(claims: Leanto::Rt.map_insert(x15.claims, k, i)), last: k, log: Leanto::Rt.push_owned(o.log, i))
         end
       end
     end
@@ -57,7 +57,7 @@ module Fixtures
 
     # Lean: `Fixtures.Updates.appendAll` (Fixtures/Updates.lean:48)
     def append_all(n)
-      (0...n).to_a.reduce([].dup) { |acc, i| Leanto::Rt.push_owned(acc, i) }.length
+      (0...n).to_a.reduce([]) { |acc, i| Leanto::Rt.push_owned(acc, i) }.length
     end
 
     # Lean: `Fixtures.Updates.takeBelow` (Fixtures/Updates.lean:52)
@@ -96,7 +96,7 @@ module Fixtures
 
     # Lean: `Fixtures.Updates.consFold` (Fixtures/Updates.lean:71)
     def cons_fold(n)
-      (0...n).to_a.reduce([].dup) { |acc, i| Leanto::Rt.push_owned(acc, i) }.length
+      (0...n).to_a.reduce([]) { |acc, i| Leanto::Rt.push_owned(acc, i) }.length
     end
 
     # Lean: `Fixtures.Updates.double` (Fixtures/Updates.lean:75)

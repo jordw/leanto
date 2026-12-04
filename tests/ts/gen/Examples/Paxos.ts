@@ -84,7 +84,7 @@ function Cluster_init_forInLoop(_as2: readonly bigint[], as_: readonly bigint[],
       return b;
     } else {
       const head: bigint = as_[i]!;
-      [i, b] = [i + 1, Cluster_apply(b, head, { tag: "propose", v: "v" + String(head) })];
+      [i, b] = [i + 1, Cluster_apply_owned(b, head, { tag: "propose", v: "v" + String(head) })];
       continue;
     }
   }
@@ -466,6 +466,20 @@ export function Cluster_apply(c: Cluster, i: bigint, e: Event): Cluster {
     const snd = x5[1];
     const x6 = c.nodes;
     return { ...c, nodes: rt.panicUnless(i < BigInt(x6.length), "Error: index out of bounds", rt.arraySet(x6, i, fst)), inflight: [...c.inflight, ...snd] };
+  } else {
+    return c;
+  }
+}
+
+/** Lean: `Examples.Paxos.Cluster.apply.owned` (Examples/Paxos.lean:193) */
+function Cluster_apply_owned(c: Cluster, i: bigint, e: Event): Cluster {
+  const x = c.nodes;
+  if (i < BigInt(x.length)) {
+    const x5 = step(x[Number(i)]!, e);
+    const fst = x5[0];
+    const snd = x5[1];
+    const x6 = c.nodes;
+    return { ...c, nodes: rt.panicUnless(i < BigInt(x6.length), "Error: index out of bounds", rt.arraySet(x6, i, fst)), inflight: rt.appendOwned(c.inflight, snd) };
   } else {
     return c;
   }

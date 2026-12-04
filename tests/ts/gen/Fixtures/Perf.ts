@@ -7,6 +7,16 @@ import { Char_isDigit, Char_utf8Size } from "../Lean.ts";
   readonly count: bigint;
 }
 
+/** @internal */ export interface Inner {
+  readonly buf: readonly bigint[];
+  readonly hits: bigint;
+}
+
+/** @internal */ export interface Outer {
+  readonly inner: Inner;
+  readonly name: string;
+}
+
 /** Lean: `Fixtures.Perf.consGo` (Fixtures/Perf.lean:17) */
 function consGo(acc: readonly bigint[], x: bigint): readonly bigint[] {
   acc = [...acc].reverse();
@@ -223,7 +233,6 @@ function prependGo(acc: readonly bigint[], x: bigint): readonly bigint[] {
 
 /** Lean: `Fixtures.Perf.pushGo` (Fixtures/Perf.lean:90) */
 function pushGo(arr: readonly bigint[], x: bigint): readonly bigint[] {
-  arr = [...arr];
   while (true) {
     if (x === 0n) {
       return arr;
@@ -278,17 +287,71 @@ function pushCallsGo(arr: readonly bigint[], x: bigint): readonly bigint[] {
 
 /** Lean: `Fixtures.Perf.step` (Fixtures/Perf.lean:115) */
 function step(l: Log, i: bigint): Log {
-  return { log: [...l.log, i], count: l.count + 1n };
+  return { log: rt.pushOwned(l.log, i), count: l.count + 1n };
 }
 
 /** Lean: `Fixtures.Perf.setStep` (Fixtures/Perf.lean:119) */
 function setStep(l: Log, i: bigint): Log {
   const x = l.log;
   const x5 = rt.natMod(i, BigInt(x.length) + 1n);
-  return { log: rt.panicUnless(x5 < BigInt(x.length), "Error: index out of bounds", rt.arraySet(x, x5, i)), count: l.count + 1n };
+  return { log: rt.panicUnless(x5 < BigInt(x.length), "Error: index out of bounds", rt.setOwned(x, x5, i)), count: l.count + 1n };
 }
 
-/** Lean: `Fixtures.Perf.pushStrGo` (Fixtures/Perf.lean:125) */
+/** Lean: `Fixtures.Perf.fieldPushGo` (Fixtures/Perf.lean:123) */
+function fieldPushGo(l: Log, x: bigint): Log {
+  while (true) {
+    if (x === 0n) {
+      return l;
+    } else {
+      const n = rt.natSub(x, 1n);
+      [l, x] = [{ log: rt.pushOwned(l.log, n), count: l.count + 1n }, n];
+      continue;
+    }
+  }
+}
+
+/** Lean: `Fixtures.Perf.stepLoopGo` (Fixtures/Perf.lean:129) */
+function stepLoopGo(l: Log, x: bigint): Log {
+  l = { log: [...l.log], count: l.count };
+  while (true) {
+    if (x === 0n) {
+      return l;
+    } else {
+      const n = rt.natSub(x, 1n);
+      [l, x] = [setStep(l, n), n];
+      continue;
+    }
+  }
+}
+
+/** Lean: `Fixtures.Perf.fieldSharedGo` (Fixtures/Perf.lean:135) */
+function fieldSharedGo(l: Log, prev: Log, x: bigint): bigint {
+  while (true) {
+    if (x === 0n) {
+      return BigInt(l.log.length) + BigInt(prev.log.length);
+    } else {
+      const n = rt.natSub(x, 1n);
+      [l, prev, x] = [{ log: [...l.log, n], count: l.count }, l, n];
+      continue;
+    }
+  }
+}
+
+/** Lean: `Fixtures.Perf.nestedGo` (Fixtures/Perf.lean:149) */
+function nestedGo(o: Outer, x: bigint): Outer {
+  while (true) {
+    if (x === 0n) {
+      return o;
+    } else {
+      const n = rt.natSub(x, 1n);
+      const x2 = o.inner;
+      [o, x] = [{ inner: { buf: rt.pushOwned(x2.buf, n), hits: x2.hits + 1n }, name: o.name }, n];
+      continue;
+    }
+  }
+}
+
+/** Lean: `Fixtures.Perf.pushStrGo` (Fixtures/Perf.lean:157) */
 function pushStrGo(s: string, x: bigint): string {
   while (true) {
     if (x === 0n) {
@@ -301,7 +364,7 @@ function pushStrGo(s: string, x: bigint): string {
   }
 }
 
-/** Lean: `Fixtures.Perf.appendStrGo` (Fixtures/Perf.lean:130) */
+/** Lean: `Fixtures.Perf.appendStrGo` (Fixtures/Perf.lean:162) */
 function appendStrGo(s: string, x: bigint): string {
   while (true) {
     if (x === 0n) {
@@ -314,7 +377,7 @@ function appendStrGo(s: string, x: bigint): string {
   }
 }
 
-/** Lean: `Fixtures.Perf.lengthGo` (Fixtures/Perf.lean:135) */
+/** Lean: `Fixtures.Perf.lengthGo` (Fixtures/Perf.lean:167) */
 function lengthGo(s: string, acc: bigint, x: bigint): bigint {
   while (true) {
     if (x === 0n) {
@@ -327,7 +390,7 @@ function lengthGo(s: string, acc: bigint, x: bigint): bigint {
   }
 }
 
-/** Lean: `Fixtures.Perf.digitsGo` (Fixtures/Perf.lean:142) */
+/** Lean: `Fixtures.Perf.digitsGo` (Fixtures/Perf.lean:174) */
 function digitsGo(s: string, p: bigint, acc: bigint, x: bigint): bigint {
   while (true) {
     if (x === 0n) {
@@ -350,7 +413,7 @@ function digitsGo(s: string, p: bigint, acc: bigint, x: bigint): bigint {
   }
 }
 
-/** Lean: `Fixtures.Perf.fieldsGo` (Fixtures/Perf.lean:149) */
+/** Lean: `Fixtures.Perf.fieldsGo` (Fixtures/Perf.lean:181) */
 function fieldsGo(s: string, p: bigint, acc: bigint, x: bigint): bigint {
   while (true) {
     if (x === 0n) {
@@ -369,7 +432,7 @@ function fieldsGo(s: string, p: bigint, acc: bigint, x: bigint): bigint {
   }
 }
 
-/** Lean: `Fixtures.Perf.freshGo` (Fixtures/Perf.lean:158) */
+/** Lean: `Fixtures.Perf.freshGo` (Fixtures/Perf.lean:190) */
 function freshGo(a: string, b: string, c: string, d: string, e: string, acc: bigint, x: bigint): bigint {
   while (true) {
     if (x === 0n) {
@@ -383,7 +446,7 @@ function freshGo(a: string, b: string, c: string, d: string, e: string, acc: big
   }
 }
 
-/** Lean: `Fixtures.Perf.insertSharedGo` (Fixtures/Perf.lean:171) */
+/** Lean: `Fixtures.Perf.insertSharedGo` (Fixtures/Perf.lean:203) */
 function insertSharedGo(m: ReadonlyMap<bigint, bigint>, prev: ReadonlyMap<bigint, bigint>, x: bigint): bigint {
   while (true) {
     if (x === 0n) {
@@ -396,13 +459,13 @@ function insertSharedGo(m: ReadonlyMap<bigint, bigint>, prev: ReadonlyMap<bigint
   }
 }
 
-/** Lean: `Fixtures.Perf.build` (Fixtures/Perf.lean:176) */
+/** Lean: `Fixtures.Perf.build` (Fixtures/Perf.lean:208) */
 function build(n: bigint): ReadonlyMap<bigint, bigint> {
   const x6: ReadonlyMap<bigint, bigint> = rt.mapEmpty();
   return rt.range(n).reduce((m: ReadonlyMap<bigint, bigint>, i: bigint): ReadonlyMap<bigint, bigint> => rt.mapInsert(m, i, i), x6);
 }
 
-/** Lean: `Fixtures.Perf.runPerf` (Fixtures/Perf.lean:179) */
+/** Lean: `Fixtures.Perf.runPerf` (Fixtures/Perf.lean:211) */
 export function runPerf(w: string, n: bigint): string {
   const t = (i: bigint): string => ["é", ...rt.replicate(n, rt.charOfNat(97n + i))].join("");
   if (w === "consLoop") {
@@ -445,8 +508,18 @@ export function runPerf(w: string, n: bigint): string {
       const l2 = rt.range(n).reduce((l: Log, i3: bigint): Log => step(l, i3), { log: [], count: 0n });
       return String(BigInt(l2.log.length) + l2.count);
     } else if (w === "setField") {
-      const l4 = rt.range(n).reduce((l3: Log, i4: bigint): Log => setStep(l3, i4), { log: rt.replicate(n, 0n), count: 0n });
+      const l4 = rt.range(n).reduce((l3: Log, i4: bigint): Log => setStep(l3, i4), { log: [...rt.replicate(n, 0n)], count: 0n });
       return String(BigInt(l4.log.length) + l4.count);
+    } else if (w === "fieldPush") {
+      return String(BigInt(fieldPushGo({ log: [], count: 0n }, n).log.length));
+    } else if (w === "stepLoop") {
+      const l5 = stepLoopGo({ log: rt.replicate(n, 0n), count: 0n }, n);
+      return String(BigInt(l5.log.length) + l5.count);
+    } else if (w === "fieldShared") {
+      const x181: Log = { log: [], count: 0n };
+      return String(fieldSharedGo(x181, x181, n));
+    } else if (w === "nestedField") {
+      return String(BigInt(nestedGo({ inner: { buf: [], hits: 0n }, name: "o" }, n).inner.buf.length));
     } else if (w === "strPush") {
       return String(rt.strLength(pushStrGo("", n)));
     } else if (w === "strAppend") {
@@ -454,13 +527,13 @@ export function runPerf(w: string, n: bigint): string {
     } else if (w === "strLength") {
       return String(lengthGo(["ā", ...rt.replicate(n, "a")].join(""), 0n, n));
     } else {
-      const x182 = w === "posWalk";
-      if (x182) {
+      const x227 = w === "posWalk";
+      if (x227) {
         const s = rt.range(n).map((i5: bigint): string => {
-          const x184 = rt.natMod(i5, 3n);
-          if (x184 === 0n === x182) {
+          const x229 = rt.natMod(i5, 3n);
+          if (x229 === 0n === x227) {
             return "7";
-          } else if (x184 === 1n === x182) {
+          } else if (x229 === 1n === x227) {
             return "é";
           } else {
             return "€";
@@ -468,10 +541,10 @@ export function runPerf(w: string, n: bigint): string {
         }).join("");
         return String(digitsGo(s, 0n, 0n, n + 1n));
       } else {
-        const x207 = w === "posFields";
-        if (x207) {
+        const x252 = w === "posFields";
+        if (x252) {
           const s2 = rt.range(n).map((i6: bigint): string => {
-            if (rt.natMod(i6, 2n) === 0n === x207) {
+            if (rt.natMod(i6, 2n) === 0n === x252) {
               return "é1";
             } else {
               return "€";
@@ -483,8 +556,8 @@ export function runPerf(w: string, n: bigint): string {
         } else if (w === "mapInsert") {
           return String(BigInt(build(n).size));
         } else if (w === "mapShared") {
-          const x252: ReadonlyMap<bigint, bigint> = rt.mapEmpty();
-          return String(insertSharedGo(x252, x252, n));
+          const x297: ReadonlyMap<bigint, bigint> = rt.mapEmpty();
+          return String(insertSharedGo(x297, x297, n));
         } else if (w === "mapTwoVersions") {
           const m1 = build(n);
           const m2 = rt.mapInsert(m1, n, n);

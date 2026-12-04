@@ -75,7 +75,7 @@ func pairsForInUnsafeLoop(a rt.Nat, as2 []rt.Nat, sz rt.Nat, i rt.Nat, b []rt.Pa
 			a2 := as2[i.Int()]
 			var a3 []rt.Pair[rt.Nat, rt.Nat]
 			if a.Lt(a2) {
-				a3 = rt.Push(b, rt.PairOf(a, a2))
+				a3 = rt.PushOwned(b, rt.PairOf(a, a2))
 			} else {
 				a3 = b
 			}
@@ -197,7 +197,7 @@ func CheckArr(xs []rt.Nat) rt.Except[string, rt.Nat] {
 
 // Pairs is Lean's `Fixtures.ArrayLoops.pairs` (Fixtures/ArrayLoops.lean:45).
 func Pairs(xs []rt.Nat) []rt.Pair[rt.Nat, rt.Nat] {
-	var out []rt.Pair[rt.Nat, rt.Nat]
+	out := []rt.Pair[rt.Nat, rt.Nat]{}
 	sz := rt.Len(xs)
 	return pairsForInUnsafeLoop2(xs, xs, sz, rt.NatOf(0), out)
 }

@@ -15,6 +15,12 @@ public final class Perf {
   /** Lean: `Fixtures.Perf.Log` */
   private record Log(List<BigInteger> log, BigInteger count) {}
 
+  /** Lean: `Fixtures.Perf.Inner` */
+  private record Inner(List<BigInteger> buf, BigInteger hits) {}
+
+  /** Lean: `Fixtures.Perf.Outer` */
+  private record Outer(Inner inner, String name) {}
+
   /** Lean: `Fixtures.Perf.consGo` (Fixtures/Perf.lean:17) */
   private static List<BigInteger> consGo(List<BigInteger> acc, BigInteger x) {
     acc = Rt.revOwn(acc);
@@ -244,7 +250,6 @@ public final class Perf {
 
   /** Lean: `Fixtures.Perf.pushGo` (Fixtures/Perf.lean:90) */
   private static List<BigInteger> pushGo(List<BigInteger> arr, BigInteger x) {
-    arr = Rt.own(arr);
     while (true) {
       if (x.equals(BigInteger.ZERO)) {
         return arr;
@@ -305,17 +310,77 @@ public final class Perf {
 
   /** Lean: `Fixtures.Perf.step` (Fixtures/Perf.lean:115) */
   private static Log step(Log l, BigInteger i) {
-    return new Log(Rt.push(l.log(), i), l.count().add(BigInteger.ONE));
+    return new Log(Rt.pushOwned(l.log(), i), l.count().add(BigInteger.ONE));
   }
 
   /** Lean: `Fixtures.Perf.setStep` (Fixtures/Perf.lean:119) */
   private static Log setStep(Log l, BigInteger i) {
     List<BigInteger> x = l.log();
     BigInteger x5 = Rt.natMod(i, BigInteger.valueOf(x.size()).add(BigInteger.ONE));
-    return new Log(Rt.panicUnless(x5.compareTo(BigInteger.valueOf(x.size())) < 0, "Error: index out of bounds", Rt.set(x, x5, i)), l.count().add(BigInteger.ONE));
+    return new Log(Rt.panicUnless(x5.compareTo(BigInteger.valueOf(x.size())) < 0, "Error: index out of bounds", Rt.setOwned(x, x5, i)), l.count().add(BigInteger.ONE));
   }
 
-  /** Lean: `Fixtures.Perf.pushStrGo` (Fixtures/Perf.lean:125) */
+  /** Lean: `Fixtures.Perf.fieldPushGo` (Fixtures/Perf.lean:123) */
+  private static Log fieldPushGo(Log l, BigInteger x) {
+    while (true) {
+      if (x.equals(BigInteger.ZERO)) {
+        return l;
+      } else {
+        BigInteger n = Rt.natSub(x, BigInteger.ONE);
+        l = new Log(Rt.pushOwned(l.log(), n), l.count().add(BigInteger.ONE));
+        x = n;
+        continue;
+      }
+    }
+  }
+
+  /** Lean: `Fixtures.Perf.stepLoopGo` (Fixtures/Perf.lean:129) */
+  private static Log stepLoopGo(Log l, BigInteger x) {
+    l = new Log(Rt.own(l.log()), l.count());
+    while (true) {
+      if (x.equals(BigInteger.ZERO)) {
+        return l;
+      } else {
+        BigInteger n = Rt.natSub(x, BigInteger.ONE);
+        l = setStep(l, n);
+        x = n;
+        continue;
+      }
+    }
+  }
+
+  /** Lean: `Fixtures.Perf.fieldSharedGo` (Fixtures/Perf.lean:135) */
+  private static BigInteger fieldSharedGo(Log l, Log prev, BigInteger x) {
+    while (true) {
+      if (x.equals(BigInteger.ZERO)) {
+        return BigInteger.valueOf(l.log().size()).add(BigInteger.valueOf(prev.log().size()));
+      } else {
+        BigInteger n = Rt.natSub(x, BigInteger.ONE);
+        Log prevNext = l;
+        l = new Log(Rt.push(l.log(), n), l.count());
+        prev = prevNext;
+        x = n;
+        continue;
+      }
+    }
+  }
+
+  /** Lean: `Fixtures.Perf.nestedGo` (Fixtures/Perf.lean:149) */
+  private static Outer nestedGo(Outer o, BigInteger x) {
+    while (true) {
+      if (x.equals(BigInteger.ZERO)) {
+        return o;
+      } else {
+        BigInteger n = Rt.natSub(x, BigInteger.ONE);
+        Inner x2 = o.inner();
+        o = new Outer(new Inner(Rt.pushOwned(x2.buf(), n), x2.hits().add(BigInteger.ONE)), o.name());
+        x = n;
+        continue;
+      }
+    }
+  }
+
+  /** Lean: `Fixtures.Perf.pushStrGo` (Fixtures/Perf.lean:157) */
   private static String pushStrGo(String s, BigInteger x) {
     StringBuilder sBuf = new StringBuilder(s);
     while (true) {
@@ -330,7 +395,7 @@ public final class Perf {
     }
   }
 
-  /** Lean: `Fixtures.Perf.appendStrGo` (Fixtures/Perf.lean:130) */
+  /** Lean: `Fixtures.Perf.appendStrGo` (Fixtures/Perf.lean:162) */
   private static String appendStrGo(String s, BigInteger x) {
     StringBuilder sBuf = new StringBuilder(s);
     while (true) {
@@ -345,7 +410,7 @@ public final class Perf {
     }
   }
 
-  /** Lean: `Fixtures.Perf.lengthGo` (Fixtures/Perf.lean:135) */
+  /** Lean: `Fixtures.Perf.lengthGo` (Fixtures/Perf.lean:167) */
   private static BigInteger lengthGo(String s, BigInteger acc, BigInteger x) {
     while (true) {
       if (x.equals(BigInteger.ZERO)) {
@@ -359,7 +424,7 @@ public final class Perf {
     }
   }
 
-  /** Lean: `Fixtures.Perf.digitsGo` (Fixtures/Perf.lean:142) */
+  /** Lean: `Fixtures.Perf.digitsGo` (Fixtures/Perf.lean:174) */
   private static BigInteger digitsGo(String s, BigInteger p, BigInteger acc, BigInteger x) {
     while (true) {
       if (x.equals(BigInteger.ZERO)) {
@@ -385,7 +450,7 @@ public final class Perf {
     }
   }
 
-  /** Lean: `Fixtures.Perf.fieldsGo` (Fixtures/Perf.lean:149) */
+  /** Lean: `Fixtures.Perf.fieldsGo` (Fixtures/Perf.lean:181) */
   private static BigInteger fieldsGo(String s, BigInteger p, BigInteger acc, BigInteger x) {
     while (true) {
       if (x.equals(BigInteger.ZERO)) {
@@ -406,7 +471,7 @@ public final class Perf {
     }
   }
 
-  /** Lean: `Fixtures.Perf.freshGo` (Fixtures/Perf.lean:158) */
+  /** Lean: `Fixtures.Perf.freshGo` (Fixtures/Perf.lean:190) */
   private static BigInteger freshGo(String a, String b, String c, String d, String e, BigInteger acc, BigInteger x) {
     while (true) {
       if (x.equals(BigInteger.ZERO)) {
@@ -427,7 +492,7 @@ public final class Perf {
     }
   }
 
-  /** Lean: `Fixtures.Perf.insertSharedGo` (Fixtures/Perf.lean:171) */
+  /** Lean: `Fixtures.Perf.insertSharedGo` (Fixtures/Perf.lean:203) */
   private static BigInteger insertSharedGo(Map<BigInteger, BigInteger> m, Map<BigInteger, BigInteger> prev, BigInteger x) {
     while (true) {
       if (x.equals(BigInteger.ZERO)) {
@@ -443,13 +508,13 @@ public final class Perf {
     }
   }
 
-  /** Lean: `Fixtures.Perf.build` (Fixtures/Perf.lean:176) */
+  /** Lean: `Fixtures.Perf.build` (Fixtures/Perf.lean:208) */
   private static Map<BigInteger, BigInteger> build(BigInteger n) {
     Map<BigInteger, BigInteger> x6 = Rt.mapEmpty();
     return Rt.foldl(Rt.range(n), x6, (Map<BigInteger, BigInteger> m, BigInteger i) -> Rt.mapInsert(m, i, i));
   }
 
-  /** Lean: `Fixtures.Perf.runPerf` (Fixtures/Perf.lean:179) */
+  /** Lean: `Fixtures.Perf.runPerf` (Fixtures/Perf.lean:211) */
   public static String runPerf(String w, BigInteger n) {
     Function<BigInteger, String> t = (BigInteger i) -> Rt.stringOfList(Rt.cons(0xE9, Rt.replicate(n, Rt.charOfNat(BigInteger.valueOf(97).add(i)))));
     if (w.equals("consLoop")) {
@@ -480,20 +545,30 @@ public final class Perf {
       } else if (w.equals("prependLoop")) {
         return BigInteger.valueOf(prependGo(List.of(), n).size()).toString();
       } else if (w.equals("pushLoop")) {
-        return BigInteger.valueOf(pushGo(List.of(), n).size()).toString();
+        return BigInteger.valueOf(pushGo(Rt.own(List.of()), n).size()).toString();
       } else if (w.equals("pushShared")) {
         List<BigInteger> x107 = List.of();
         return pushSharedGo(x107, x107, n).toString();
       } else if (w.equals("setLoop")) {
         return BigInteger.valueOf(setGo(Rt.replicate(n, BigInteger.ZERO), n).size()).toString();
       } else if (w.equals("pushCalls")) {
-        return BigInteger.valueOf(pushCallsGo(List.of(), n).size()).toString();
+        return BigInteger.valueOf(pushCallsGo(Rt.own(List.of()), n).size()).toString();
       } else if (w.equals("pushField")) {
-        Log l2 = Rt.foldl(Rt.range(n), new Log(List.of(), BigInteger.ZERO), (Log l, BigInteger i3) -> step(l, i3));
+        Log l2 = Rt.foldl(Rt.range(n), new Log(Rt.own(List.of()), BigInteger.ZERO), (Log l, BigInteger i3) -> step(l, i3));
         return BigInteger.valueOf(l2.log().size()).add(l2.count()).toString();
       } else if (w.equals("setField")) {
-        Log l4 = Rt.foldl(Rt.range(n), new Log(Rt.replicate(n, BigInteger.ZERO), BigInteger.ZERO), (Log l3, BigInteger i4) -> setStep(l3, i4));
+        Log l4 = Rt.foldl(Rt.range(n), new Log(Rt.own(Rt.replicate(n, BigInteger.ZERO)), BigInteger.ZERO), (Log l3, BigInteger i4) -> setStep(l3, i4));
         return BigInteger.valueOf(l4.log().size()).add(l4.count()).toString();
+      } else if (w.equals("fieldPush")) {
+        return BigInteger.valueOf(fieldPushGo(new Log(Rt.own(List.of()), BigInteger.ZERO), n).log().size()).toString();
+      } else if (w.equals("stepLoop")) {
+        Log l5 = stepLoopGo(new Log(Rt.replicate(n, BigInteger.ZERO), BigInteger.ZERO), n);
+        return BigInteger.valueOf(l5.log().size()).add(l5.count()).toString();
+      } else if (w.equals("fieldShared")) {
+        Log x181 = new Log(List.of(), BigInteger.ZERO);
+        return fieldSharedGo(x181, x181, n).toString();
+      } else if (w.equals("nestedField")) {
+        return BigInteger.valueOf(nestedGo(new Outer(new Inner(Rt.own(List.of()), BigInteger.ZERO), "o"), n).inner().buf().size()).toString();
       } else if (w.equals("strPush")) {
         return Rt.stringLength(pushStrGo("", n)).toString();
       } else if (w.equals("strAppend")) {
@@ -501,13 +576,13 @@ public final class Perf {
       } else if (w.equals("strLength")) {
         return lengthGo(Rt.stringOfList(Rt.cons(0x101, Rt.replicate(n, (int) 'a'))), BigInteger.ZERO, n).toString();
       } else {
-        boolean x182 = w.equals("posWalk");
-        if (x182) {
+        boolean x227 = w.equals("posWalk");
+        if (x227) {
           String s = Rt.stringOfList(Rt.map(Rt.range(n), (BigInteger i5) -> {
-            BigInteger x184 = Rt.natMod(i5, BigInteger.valueOf(3));
-            if (x184.equals(BigInteger.ZERO) == x182) {
+            BigInteger x229 = Rt.natMod(i5, BigInteger.valueOf(3));
+            if (x229.equals(BigInteger.ZERO) == x227) {
               return (int) '7';
-            } else if (x184.equals(BigInteger.ONE) == x182) {
+            } else if (x229.equals(BigInteger.ONE) == x227) {
               return 0xE9;
             } else {
               return 0x20AC;
@@ -515,10 +590,10 @@ public final class Perf {
           }));
           return digitsGo(s, BigInteger.ZERO, BigInteger.ZERO, n.add(BigInteger.ONE)).toString();
         } else {
-          boolean x207 = w.equals("posFields");
-          if (x207) {
+          boolean x252 = w.equals("posFields");
+          if (x252) {
             String s2 = String.join(",", Rt.map(Rt.range(n), (BigInteger i6) -> {
-              if (Rt.natMod(i6, BigInteger.TWO).equals(BigInteger.ZERO) == x207) {
+              if (Rt.natMod(i6, BigInteger.TWO).equals(BigInteger.ZERO) == x252) {
                 return "é1";
               } else {
                 return "€";
@@ -530,8 +605,8 @@ public final class Perf {
           } else if (w.equals("mapInsert")) {
             return BigInteger.valueOf(build(n).size()).toString();
           } else if (w.equals("mapShared")) {
-            Map<BigInteger, BigInteger> x252 = Rt.mapEmpty();
-            return insertSharedGo(x252, x252, n).toString();
+            Map<BigInteger, BigInteger> x297 = Rt.mapEmpty();
+            return insertSharedGo(x297, x297, n).toString();
           } else if (w.equals("mapTwoVersions")) {
             Map<BigInteger, BigInteger> m1 = build(n);
             Map<BigInteger, BigInteger> m2 = Rt.mapInsert(m1, n, n);

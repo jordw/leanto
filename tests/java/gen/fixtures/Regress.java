@@ -466,7 +466,6 @@ public final class Regress {
 
   /** Lean: `List.forIn'.loop._at_.Fixtures.Regress.appendLoop.spec_0` (Fixtures/Regress.lean:419) */
   private static List<BigInteger> appendLoop_forInLoop(List<List<BigInteger>> as2, List<List<BigInteger>> as_, List<BigInteger> b) {
-    b = Rt.own(b);
     int i = 0;
     while (true) {
       if (i >= as_.size()) {
@@ -990,7 +989,7 @@ public final class Regress {
 
   /** Lean: `Fixtures.Regress.appendLoop` (Fixtures/Regress.lean:419) */
   public static List<BigInteger> appendLoop(List<List<BigInteger>> xss) {
-    List<BigInteger> out = List.of();
+    List<BigInteger> out = Rt.own(List.of());
     return appendLoop_forInLoop(xss, xss, out);
   }
 }

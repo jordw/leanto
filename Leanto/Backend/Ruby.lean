@@ -444,7 +444,13 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "list_get_bang", [inst, xs, i] => return (s!"{← rt "get_bang"}({← args [inst, xs, i]})", 19)
   | "array_set", [xs, i, v] => return (s!"{← rt "array_set"}({← args [xs, i, v]})", 19)
   -- in-place updates of an array nothing else holds (Leanto/InPlace.lean)
-  | "array_own", [xs] => return (s!"{← expr xs 19}.dup", 19)
+  | "array_own", [xs] =>
+    -- a literal (`#[a, b]`, `[]`) is a fresh array already (Leanto/Own.lean)
+    let rec freshLit : IR.Expr → Bool
+      | .prim "array_empty" _ | .prim "list_nil" [] => true
+      | .prim "array_push" [ys, _] | .prim "list_cons" [_, ys] => freshLit ys
+      | _ => false
+    if freshLit xs then return (← expr xs 19, 19) else return (s!"{← expr xs 19}.dup", 19)
   | "array_push_owned", [a, x] => return (s!"{← rt "push_owned"}({← args [a, x]})", 19)
   | "list_append_owned", [a, b] => return (s!"{← rt "append_owned"}({← args [a, b]})", 19)
   | "array_set_owned", [xs, i, v] => return (s!"{← rt "array_set_owned"}({← args [xs, i, v]})", 19)

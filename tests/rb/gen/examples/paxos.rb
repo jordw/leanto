@@ -64,7 +64,7 @@ module Examples
           return b
         else
           head = as_[i]
-          i, b = i + 1, cluster_apply(b, head, Event::Propose.new(v: "v" + head.to_s))
+          i, b = i + 1, cluster_apply_owned(b, head, Event::Propose.new(v: "v" + head.to_s))
           next
         end
       end
@@ -418,6 +418,20 @@ module Examples
       end
     end
 
+    # Lean: `Examples.Paxos.Cluster.apply.owned` (Examples/Paxos.lean:193)
+    def cluster_apply_owned(c, i, e)
+      x = c.nodes
+      if i < x.length
+        x5 = step(x[i], e)
+        fst = x5[0]
+        snd = x5[1]
+        x6 = c.nodes
+        c.with(nodes: Leanto::Rt.panic_unless(i < x6.length, "Error: index out of bounds", Leanto::Rt.array_set(x6, i, fst)), inflight: Leanto::Rt.append_owned(c.inflight, snd))
+      else
+        c
+      end
+    end
+
     # Lean: `Examples.Paxos.Cluster.init` (Examples/Paxos.lean:200)
     def cluster_init(cfg, seed)
       ids = (0...cfg.size).to_a
@@ -713,6 +727,6 @@ module Examples
       )
     end
 
-    private_class_method :inst_inhabited_ballot_default, :inst_inhabited_msg_default, :inst_inhabited_packet_default, :cluster_init_for_in_loop, :cluster_init_map_tr_loop, :inst_b_eq_ballot_beq, :ballot_lt, :ballot_le, :inst_inhabited_packet, :inst_b_eq_phase, :inst_b_eq_phase_beq, :quorum, :broadcast, :reply, :pick_value, :start_round, :on_prepare, :on_promise, :on_accept, :on_accepted, :on_nack
+    private_class_method :inst_inhabited_ballot_default, :inst_inhabited_msg_default, :inst_inhabited_packet_default, :cluster_init_for_in_loop, :cluster_init_map_tr_loop, :inst_b_eq_ballot_beq, :ballot_lt, :ballot_le, :inst_inhabited_packet, :inst_b_eq_phase, :inst_b_eq_phase_beq, :quorum, :broadcast, :reply, :pick_value, :start_round, :on_prepare, :on_promise, :on_accept, :on_accepted, :on_nack, :cluster_apply_owned
   end
 end

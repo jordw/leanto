@@ -120,6 +120,66 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
   - Corpus rerun: 164 of 170 lowered, 161 correct in all six languages, as
     before (no VERINA task uses positions under Lean 4.36: the ones that
     did, `String.data` and `String.Iterator` code, do not elaborate).
+- **Arrays in structure fields and across calls update in place
+  (2026-12-04).** Real models are state machines (`{ s with log := s.log.push e }`
+  on a state threaded through step functions), and the generated code copied
+  the array on every step outside Rust: quadratic.
+  Leanto/InPlace.lean only knew a loop's own variable and a fold's
+  accumulator. Leanto/Own.lean replaces those two rules (for TS, Ruby,
+  Java, Go) with an ownership analysis on *places* (a variable and a field
+  chain): an update of an owned place that is dead after the statement is
+  in place; a place moves with its value only when it is dead (path by
+  path) and occurs nowhere else in the statement; joins intersect, loops and
+  folds take a greatest fixpoint. Ownership only starts at a private copy
+  (`array_own`) placed on demand (a loop or fold entry, a literal) and
+  written only when an in-place update consumes it. Across calls: each
+  function's consumed parameter places, and *owned variants* of callees
+  (`stepSt_owned`) with return summaries, a greatest fixpoint over all
+  variants (sound by induction on the call tree: every Lean function
+  terminates). A non-exported function whose callers all pass owned values
+  becomes its owned variant under its own name.
+  - *The host boundary.* A `@[leanto]` function is the analysis with
+    nothing owned on entry, so a host value is never updated in place (it
+    is copied once on entry to a loop that updates it); internal callers
+    that own their argument call the hidden variant. tests/*/ownership
+    tests call `holdRun`/`holdStep` twice on one host value in every
+    language; Java's host lists are `List.of` (an update would throw), Go's
+    slices have room past their length (an append in place would write
+    there).
+  - *Judged differently from the brief.* No copy at the entry of every
+    exported function (that would copy whole states on every host call,
+    also where nothing is updated); no deep copy of a structure (only the
+    array places an update consumes are copied). Two versions of a
+    function only when both are used. Python is left out: its arrays are
+    tuples. Lists in fields update in place for `++ [x]`; `x :: s.items`
+    still copies (a builder needs the list reversed, which a field cannot
+    be).
+  - *Measured* (`bin/test --perf`, growth exponents, before → after; ms at
+    n = 16,000 after):
+
+    | benchmark | TS | Ruby | Java | Go |
+    |---|---|---|---|---|
+    | `pushField` (fold of a step that pushes) | 2.02 → 1.02, 2.0 ms | 1.74 → 1.00, 10 ms | 1.99 → 0.99, 0.6 ms | 1.95 → 1.25, 0.8 ms |
+    | `setField` (fold of a step that sets) | 1.70 → 1.01, 2.9 ms | 1.64 → 0.98, 13 ms | 2.00 → 1.02, 1.3 ms | 1.86 → 1.07, 0.7 ms |
+    | `pushCalls` (a pushing loop entered n times) | 2.06 → 1.09, 0.4 ms | 1.84 → 0.99, 3.3 ms | 1.98 → 0.98, 0.3 ms | 1.75 → 1.05, 0.5 ms |
+    | `fieldPush` (new: a field pushed in a loop) | 1.22, 0.7 ms | 1.00, 9.7 ms | 0.98, 0.4 ms | 1.07, 0.4 ms |
+    | `stepLoop` (new: a step that sets, called in a loop) | 0.99, 1.4 ms | 0.99, 12 ms | 1.00, 1.2 ms | 1.02, 0.5 ms |
+    | `nestedField` (new: `s.a.b` pushed in a loop) | 1.07, 0.6 ms | 1.00, 18 ms | 0.98, 0.5 ms | 1.15, 0.6 ms |
+
+    Lean takes 5 to 9 ms on each; Python 400 to 1,200 ms (quadratic, as
+    before). `fieldShared` (the old state kept) stays quadratic everywhere,
+    as in Lean. Rust is quadratic on `nestedField` (`o.inner` is cloned
+    because `o.name` is read after it: the Rust backend moves whole
+    variables, not fields) and, as before, on `setField`/`stepLoop` (an
+    index that reads the array).
+  - *Code it changes.* Snapshots: owned variants in Paxos
+    (`Cluster_apply_owned`), the billing app (`issue_owned`), and library
+    loops that no longer copy their accumulator on entry because every
+    caller passes a fresh one (`List.setTR.go`, `Array.appendList`). TS,
+    Ruby and Go print `array_own` of a literal as the literal.
+  - *Checked.* A mutation (moves ignoring liveness) fails the
+    `alias.*` vectors; the analysis falls back to "nothing owned" if a
+    fixpoint does not settle (never seen).
 
 - **The code review fixes on top of the 0.2 work (2026-12-03).** The
   2026-11-29 fixes (entry below) were made against an older `main` and

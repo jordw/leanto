@@ -387,7 +387,6 @@ module Lean
 
   # Lean: `List.foldl._at_.Array.appendList.spec_0` (Init/Data/Array/Basic.lean:1524)
   def array_append_list_foldl(x, x2)
-    x = x.dup
     i = 0
     while true
       if i >= x2.length
@@ -425,7 +424,7 @@ module Lean
 
   # Lean: `Array.appendList` (Init/Data/Array/Basic.lean:1524)
   def array_append_list(as2, bs)
-    bs.reduce(as2.dup) { |xs, v| Leanto::Rt.push_owned(xs, v) }
+    bs.reduce(as2) { |xs, v| Leanto::Rt.push_owned(xs, v) }
   end
 
   # Lean: `List.getLast!` (Init/Data/List/BasicAux.lean:50)
@@ -482,7 +481,6 @@ module Lean
 
   # Lean: `_private.Init.Data.List.Impl.0.List.setTR.go` (Init/Data/List/Impl.lean:73)
   def _private_init_data_list_impl_0_list_set_tr_go(l, a2, a3, a4, a5)
-    a5 = a5.dup
     i = 0
     while true
       if i >= a3.length
@@ -490,7 +488,7 @@ module Lean
       else
         head = a3[i]
         if a4 == 0
-          return a5 + [a2, *a3.drop(i + 1)]
+          return Leanto::Rt.append_owned(a5, [a2, *a3.drop(i + 1)])
         else
           n = Leanto::Rt.nat_sub(a4, 1)
           i, a4, a5 = i + 1, n, Leanto::Rt.push_owned(a5, head)
@@ -526,7 +524,6 @@ module Lean
 
   # Lean: `_private.Init.Data.List.Impl.0.List.takeWhileTR.go` (Init/Data/List/Impl.lean:237)
   def _private_init_data_list_impl_0_list_take_while_tr_go(p, l, a2, a3)
-    a3 = a3.dup
     i = 0
     while true
       if i >= a2.length

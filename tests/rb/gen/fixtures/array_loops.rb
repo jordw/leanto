@@ -52,7 +52,7 @@ module Fixtures
         if i < sz
           a2 = as2[i]
           if a < a2
-            a3 = [*b, [a, a2]]
+            a3 = Leanto::Rt.push_owned(b, [a, a2])
           else
             a3 = b
           end

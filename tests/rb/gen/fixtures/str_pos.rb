@@ -61,7 +61,7 @@ module Fixtures
       depth = 0
       while true
         if x == 0
-          result = [].dup
+          result = []
           while true
             if depth == 0
               return result.reverse
@@ -109,7 +109,7 @@ module Fixtures
       depth = 0
       while true
         if x == 0
-          result = [].dup
+          result = []
           while true
             if depth == 0
               return result.reverse
@@ -125,7 +125,7 @@ module Fixtures
           n = Leanto::Rt.nat_sub(x, 1)
           x3 = Lean.leanto_impl_pos_prev_(s, p)
           if x3.nil?
-            result2 = [].dup
+            result2 = []
             while true
               if depth == 0
                 return result2.reverse
@@ -155,7 +155,7 @@ module Fixtures
       depth = 0
       while true
         if x == 0
-          result = [].dup
+          result = []
           while true
             if depth == 0
               return result.reverse
@@ -203,7 +203,7 @@ module Fixtures
       depth = 0
       while true
         if x == 0
-          result = [].dup
+          result = []
           while true
             if depth == 0
               return result.reverse
@@ -246,7 +246,7 @@ module Fixtures
       depth = 0
       while true
         if x == 0
-          result = [].dup
+          result = []
           while true
             if depth == 0
               return result.reverse
@@ -289,7 +289,7 @@ module Fixtures
       depth = 0
       while true
         if x == 0
-          result = [].dup
+          result = []
           while true
             if depth == 0
               return result.reverse

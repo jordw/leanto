@@ -3,12 +3,34 @@ from __future__ import annotations
 
 import functools
 from collections.abc import Callable, Mapping
+from dataclasses import dataclass, replace
 from typing import cast
 
 from .. import leanto_rt as rt
 from ..lean import ToString, inst_to_string_nat, inst_to_string_string, list_to_string
 
-__all__: list[str] = ["run_alias"]
+__all__: list[str] = ["Hold", "hold_codec", "hold_run", "hold_step", "run_alias"]
+
+
+@dataclass(frozen=True, slots=True)
+class _St:
+    log: tuple[int, ...]
+    votes: tuple[int, ...]
+    items: tuple[int, ...]
+    n: int
+
+
+@dataclass(frozen=True, slots=True)
+class _Box:
+    st: _St
+    tag: str
+
+
+@dataclass(frozen=True, slots=True)
+class Hold:
+    log: tuple[int, ...]
+    tags: tuple[str, ...]
+    n: int
 
 
 def _build(n: int) -> Mapping[str, int]:
@@ -163,8 +185,86 @@ def _push_both(s: str, x: int) -> tuple[str, str]:
             continue
 
 
+def _init_st() -> _St:
+    """Lean: `Fixtures.Aliasing.initSt` (Fixtures/Aliasing.lean:101)."""
+    return _St(log=(), votes=rt.array_push(rt.array_push(rt.array_push((), 0), 0), 0), items=(), n=0)
+
+
+def _step_st(s: _St, i: int) -> _St:
+    """Lean: `Fixtures.Aliasing.stepSt` (Fixtures/Aliasing.lean:103)."""
+    x3 = s.votes
+    x5 = rt.nat_mod(i, 3)
+    return _St(log=rt.array_push(s.log, i), votes=rt.panic_unless(x5 < len(x3), "Error: index out of bounds", rt.array_set(x3, x5, i)), items=s.items + rt.list_cons(i, ()), n=s.n + 1)
+
+
+def _run_st(s: _St, x: int) -> _St:
+    """Lean: `Fixtures.Aliasing.runSt` (Fixtures/Aliasing.lean:107)."""
+    while True:
+        if x == 0:
+            return s
+        else:
+            n = rt.nat_sub(x, 1)
+            s, x = _step_st(s, n), n
+            continue
+
+
+def _maybe_step(s: _St, i: int) -> _St:
+    """Lean: `Fixtures.Aliasing.maybeStep` (Fixtures/Aliasing.lean:112)."""
+    if rt.nat_mod(i, 2) == 0:
+        return _step_st(s, i)
+    else:
+        return s
+
+
+def _step_box(b: _Box, i: int) -> _Box:
+    """Lean: `Fixtures.Aliasing.stepBox` (Fixtures/Aliasing.lean:116)."""
+    x = b.st
+    return _Box(st=replace(x, log=rt.array_push(x.log, i)), tag=b.tag)
+
+
+def _step_both(s: _St, i: int) -> tuple[_St, _St]:
+    """Lean: `Fixtures.Aliasing.stepBoth` (Fixtures/Aliasing.lean:120)."""
+    return (_step_st(s, i), s)
+
+
+def _step_read(s: _St, i: int) -> tuple[_St, int]:
+    """Lean: `Fixtures.Aliasing.stepRead` (Fixtures/Aliasing.lean:123)."""
+    x = s.log
+    x2 = rt.array_push(x, i)
+    t = replace(s, log=x2)
+    return (t, len(x) + len(x2))
+
+
+def _show_st(s: _St) -> str:
+    """Lean: `Fixtures.Aliasing.showSt` (Fixtures/Aliasing.lean:128)."""
+    x: ToString[int] = inst_to_string_nat()
+    return "#" + list_to_string(x, s.log) + "/" + ("#" + list_to_string(x, s.votes)) + "/" + list_to_string(x, s.items) + "/" + str(s.n)
+
+
+def _hold_go(h: Hold, x: int) -> Hold:
+    """Lean: `Fixtures.Aliasing.holdGo` (Fixtures/Aliasing.lean:137)."""
+    while True:
+        if x == 0:
+            return h
+        else:
+            n = rt.nat_sub(x, 1)
+            h, x = Hold(log=rt.array_push(h.log, n), tags=h.tags + rt.list_cons(str(n), ()), n=h.n + 1), n
+            continue
+
+
+def hold_run(h: Hold, k: int) -> Hold:
+    """Lean: `Fixtures.Aliasing.holdRun` (Fixtures/Aliasing.lean:141)."""
+    return _hold_go(h, k)
+
+
+def hold_step(h: Hold, i: int) -> Hold:
+    """Lean: `Fixtures.Aliasing.holdStep` (Fixtures/Aliasing.lean:144)."""
+    x2 = rt.array_push(h.log, i)
+    return Hold(log=rt.panic_unless(0 < len(x2), "Error: index out of bounds", rt.array_set(x2, 0, i)), tags=h.tags, n=h.n + 1)
+
+
 def run_alias(w: str, n: int) -> str:
-    """Lean: `Fixtures.Aliasing.runAlias` (Fixtures/Aliasing.lean:85)."""
+    """Lean: `Fixtures.Aliasing.runAlias` (Fixtures/Aliasing.lean:148)."""
     x27: ToString[str] = inst_to_string_string()
     x28: ToString[int] = inst_to_string_nat()
     if w == "after":
@@ -388,5 +488,95 @@ def run_alias(w: str, n: int) -> str:
                             return fs2 + str(k)
                         h = functools.reduce(lambda s, i2: s + str(len(s) + i2), x569, "")
                         return g(1) + " " + g(2) + " " + fs2 + " " + h
+                    elif w == "fieldKeep":
+                        s0 = _run_st(_init_st(), n)
+                        s1 = _step_st(s0, 7)
+                        s24 = _step_st(s1, 8)
+                        return _show_st(s0) + " " + _show_st(s1) + " " + _show_st(s24)
+                    elif w == "fieldTwice":
+                        s02 = _run_st(_init_st(), n)
+                        a12 = _step_st(s02, 1)
+                        b9 = _step_st(s02, 2)
+                        return _show_st(s02) + " " + _show_st(a12) + " " + _show_st(b9)
+                    elif w == "fieldLoop":
+                        base6 = _run_st(_init_st(), 2)
+                        r4 = _run_st(base6, n)
+                        r22 = _run_st(base6, 1)
+                        return _show_st(base6) + " " + _show_st(r4) + " " + _show_st(r22)
+                    elif w == "fieldFold":
+                        x628: _St = _init_st()
+                        base7 = _run_st(x628, 1)
+                        x631 = tuple(range(n))
+                        r5 = functools.reduce(_maybe_step, x631, base7)
+                        r23 = functools.reduce(_step_st, x631, x628)
+                        return _show_st(base7) + " " + _show_st(r5) + " " + _show_st(r23) + " " + _show_st(x628)
+                    elif w == "fieldAlias":
+                        s03 = _run_st(_init_st(), n)
+                        l3 = s03.log
+                        s12 = _step_st(s03, 9)
+                        return "#" + list_to_string(x28, l3) + " " + _show_st(s12)
+                    elif w == "fieldClosure":
+                        s04 = _run_st(_init_st(), n)
+                        s13 = _run_st(s04, 3)
+                        return str(len(s04.log)) + " " + _show_st(s13) + " " + _show_st(s04)
+                    elif w == "fieldBoth":
+                        x678 = _step_both(_run_st(_init_st(), n), 5)
+                        fst5 = x678[0]
+                        snd5 = x678[1]
+                        c4 = _step_st(snd5, 6)
+                        return _show_st(fst5) + " " + _show_st(snd5) + " " + _show_st(c4)
+                    elif w == "fieldRead":
+                        x694 = _step_read(_run_st(_init_st(), n), 4)
+                        fst6 = x694[0]
+                        snd6 = x694[1]
+                        return _show_st(fst6) + " " + str(snd6)
+                    elif w == "fieldNested":
+                        x704 = _run_st(_init_st(), n)
+                        b0 = _Box(st=x704, tag="t")
+                        b1 = functools.reduce(_step_box, tuple(range(n)), b0)
+                        b22 = _step_box(b1, 1)
+                        return _show_st(x704) + " " + _show_st(b1.st) + " " + _show_st(b22.st) + " " + b22.tag
+                    elif w == "fieldInList":
+                        x725: _St = _init_st()
+                        s05 = _run_st(x725, n)
+                        ss = rt.list_cons(s05, rt.list_cons(_step_st(s05, 1), ()))
+                        s33 = _step_st(rt.head_d(ss, x725), 2)
+                        return list_to_string(x27, tuple(_show_st(s14) for s14 in ss)) + " " + _show_st(s33)
+                    elif w == "fieldConst":
+                        x742: _St = _init_st()
+                        a13 = _run_st(x742, n)
+                        b11 = _run_st(x742, 1)
+                        return _show_st(a13) + " " + _show_st(b11) + " " + _show_st(x742)
+                    elif w == "fieldHold":
+                        x757 = rt.array_push((), n)
+                        x760 = rt.list_cons("t", ())
+                        h2 = Hold(log=x757, tags=x760, n=0)
+                        a14 = hold_run(h2, n)
+                        b12 = hold_step(a14, 3)
+                        c5 = hold_run(a14, 1)
+                        return "#" + list_to_string(x28, x757) + list_to_string(x27, x760) + " " + ("#" + list_to_string(x28, a14.log)) + list_to_string(x27, a14.tags) + " " + ("#" + list_to_string(x28, b12.log)) + " " + ("#" + list_to_string(x28, c5.log)) + list_to_string(x27, c5.tags)
                     else:
                         return "unknown"
+
+
+def _hold_codec() -> rt.Codec[Hold]:
+    def encode(v: Hold) -> rt.Json:
+        return {
+            "log": rt.list_codec(rt.nat_codec).encode_value(v.log),
+            "tags": rt.list_codec(rt.string_codec).encode_value(v.tags),
+            "n": rt.nat_codec.encode_value(v.n),
+        }
+
+    def decode(j: object, path: str) -> Hold:
+        o = rt.decode_object(j, path, "a Hold (an object)")
+        return Hold(
+            log=rt.decode_field(o, path, "log", rt.list_codec(rt.nat_codec)),
+            tags=rt.decode_field(o, path, "tags", rt.list_codec(rt.string_codec)),
+            n=rt.decode_field(o, path, "n", rt.nat_codec),
+        )
+
+    return rt.Codec(encode, decode)
+
+
+hold_codec: rt.Codec[Hold] = _hold_codec()
+"""JSON codec of `Hold` (Lean `Fixtures.Aliasing.Hold`, docs/design.md §3.5)."""
