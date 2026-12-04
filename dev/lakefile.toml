@@ -6,7 +6,7 @@
 # where they are, at the repository root (srcDir = ".."); build and run them
 # from here: `cd dev && lake build`, or bin/test.
 name = "leanto-dev"
-defaultTargets = ["Examples", "Fixtures", "Specs", "Proofs", "leanto-explore"]
+defaultTargets = ["Examples", "Fixtures", "Specs", "Proofs", "leanto-explore", "leanto-kit"]
 
 [[require]]
 name = "leanto"
@@ -49,3 +49,10 @@ root = "Explore"
 name = "Corpus"
 srcDir = "../corpus"
 globs = ["Corpus.+"]
+
+# Assumption kits (docs/assumptions.md): a model's properties under its
+# declared environment faults, stronger and weaker ones.
+[[lean_exe]]
+name = "leanto-kit"
+srcDir = ".."
+root = "Kit"
