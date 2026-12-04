@@ -52,6 +52,12 @@ def mkEntry (decl : Name) : TermElabM Expr := do
     unless body.getAppFn.isConstOf ``Spec do
       throwError "@[leanto_explore]: {decl} must be a Leanto.Explore.Spec S E, or a function from a \
         configuration structure to one; its type is {info.type}"
+    let S := body.getArg! 0
+    for cls in [``BEq, ``Hashable] do
+      let ok ← try pure (← synthInstance? (← mkAppM cls #[S])).isSome catch _ => pure false
+      unless ok do
+        throwError "@[leanto_explore]: the state type {S} needs BEq and Hashable instances, to tell \
+          states apart (add `deriving BEq, Hashable` to it)"
     match xs with
     | #[] => return none
     | #[x] =>
