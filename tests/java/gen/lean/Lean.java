@@ -211,6 +211,25 @@ public final class Lean {
     }
   }
 
+  /** Lean: `List.elem` (Init/Data/List/Basic.lean:774) */
+  public static <A> boolean List_elem(BEq<A> inst, A a2, List<A> x) {
+    int i = 0;
+    while (true) {
+      if (i >= x.size()) {
+        return false;
+      } else {
+        A head = x.get(i);
+        boolean x4 = inst.beq().apply(a2, head);
+        if (x4) {
+          return x4;
+        } else {
+          i = i + 1;
+          continue;
+        }
+      }
+    }
+  }
+
   /** Lean: `List.dropWhile` (Init/Data/List/Basic.lean:990) */
   public static <A> List<A> List_dropWhile(Function<A, Boolean> p, List<A> x) {
     int i = 0;
@@ -556,6 +575,31 @@ public final class Lean {
           continue;
         } else {
           return a3;
+        }
+      }
+    }
+  }
+
+  /** Lean: `List.eraseTR` (Init/Data/List/Impl.lean:421) */
+  public static <A> List<A> List_eraseTR(BEq<A> inst, List<A> l, A a2) {
+    return _private_Init_Data_List_Impl_0_List_eraseTR_go(inst, l, a2, l, List.of());
+  }
+
+  /** Lean: `_private.Init.Data.List.Impl.0.List.eraseTR.go` (Init/Data/List/Impl.lean:436) */
+  private static <A> List<A> _private_Init_Data_List_Impl_0_List_eraseTR_go(BEq<A> inst, List<A> l, A a2, List<A> a3, List<A> a4) {
+    a4 = Rt.own(a4);
+    int i = 0;
+    while (true) {
+      if (i >= a3.size()) {
+        return l;
+      } else {
+        A head = a3.get(i);
+        if (inst.beq().apply(head, a2)) {
+          return Rt.append(a4, a3.subList(i + 1, a3.size()));
+        } else {
+          i = i + 1;
+          a4 = Rt.pushOwned(a4, head);
+          continue;
         }
       }
     }

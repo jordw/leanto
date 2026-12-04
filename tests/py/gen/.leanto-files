@@ -6,6 +6,7 @@ examples/money.py
 examples/or_set.py
 examples/paxos.py
 examples/raft.py
+examples/raft_kit.py
 examples/semver.py
 examples/validators.py
 fixtures/__init__.py

@@ -4,6 +4,7 @@ examples/Money.java
 examples/ORSet.java
 examples/Paxos.java
 examples/Raft.java
+examples/RaftKit.java
 examples/Semver.java
 examples/Validators.java
 fixtures/Aliasing.java

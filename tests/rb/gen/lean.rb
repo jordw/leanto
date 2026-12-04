@@ -172,6 +172,25 @@ module Lean
     end
   end
 
+  # Lean: `List.elem` (Init/Data/List/Basic.lean:774)
+  def list_elem(inst, a2, x)
+    i = 0
+    while true
+      if i >= x.length
+        return false
+      else
+        head = x[i]
+        x4 = inst.beq.(a2, head)
+        if x4
+          return x4
+        else
+          i = i + 1
+          next
+        end
+      end
+    end
+  end
+
   # Lean: `List.dropWhile` (Init/Data/List/Basic.lean:990)
   def list_drop_while(p, x)
     i = 0
@@ -513,6 +532,30 @@ module Lean
     end
   end
 
+  # Lean: `List.eraseTR` (Init/Data/List/Impl.lean:421)
+  def list_erase_tr(inst, l, a2)
+    _private_init_data_list_impl_0_list_erase_tr_go(inst, l, a2, l, [])
+  end
+
+  # Lean: `_private.Init.Data.List.Impl.0.List.eraseTR.go` (Init/Data/List/Impl.lean:436)
+  def _private_init_data_list_impl_0_list_erase_tr_go(inst, l, a2, a3, a4)
+    a4 = a4.dup
+    i = 0
+    while true
+      if i >= a3.length
+        return l
+      else
+        head = a3[i]
+        if inst.beq.(head, a2)
+          return a4 + a3.drop(i + 1)
+        else
+          i, a4 = i + 1, Leanto::Rt.push_owned(a4, head)
+          next
+        end
+      end
+    end
+  end
+
   # Lean: `List.toString` (Init/Data/ToString/Extra.lean:14)
   def list_to_string(inst, x)
     if x.empty?
@@ -779,5 +822,5 @@ module Lean
     @ordering_codec ||= Leanto::Rt.enum_codec("Ordering", { "lt" => :lt, "eq" => :eq, "gt" => :gt }.freeze)
   end
 
-  private_class_method :list_get_last, :array_append_list, :fin_foldr_loop, :_private_init_data_list_impl_0_list_set_tr_go, :_private_init_data_list_impl_0_list_flat_map_tr_go, :_private_init_data_list_impl_0_list_take_while_tr_go, :leanto_impl_drop_copies
+  private_class_method :list_get_last, :array_append_list, :fin_foldr_loop, :_private_init_data_list_impl_0_list_set_tr_go, :_private_init_data_list_impl_0_list_flat_map_tr_go, :_private_init_data_list_impl_0_list_take_while_tr_go, :_private_init_data_list_impl_0_list_erase_tr_go, :leanto_impl_drop_copies
 end

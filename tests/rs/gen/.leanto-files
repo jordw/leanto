@@ -5,6 +5,7 @@ src/examples/money.rs
 src/examples/or_set.rs
 src/examples/paxos.rs
 src/examples/raft.rs
+src/examples/raft_kit.rs
 src/examples/semver.rs
 src/examples/validators.rs
 src/fixtures/aliasing.rs

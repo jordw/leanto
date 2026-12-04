@@ -23,6 +23,7 @@ pub mod examples {
     pub mod or_set;
     pub mod paxos;
     pub mod raft;
+    pub mod raft_kit;
     pub mod semver;
     pub mod validators;
 }

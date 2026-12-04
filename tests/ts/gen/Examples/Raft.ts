@@ -128,7 +128,7 @@ function Cluster_heartbeat_LegacyRangeForInLoop(range: Std_Legacy_Range, b: Clus
 }
 
 /** Lean: `Examples.Raft.instBEqEntry.beq` (Examples/Raft.lean:38) */
-function instBEqEntry_beq(x: Entry, x2: Entry): boolean {
+/** @internal */ export function instBEqEntry_beq(x: Entry, x2: Entry): boolean {
   const term = x.term;
   const cmd = x.cmd;
   const term2 = x2.term;
@@ -556,7 +556,7 @@ export function nextSeed(s: bigint): bigint {
 }
 
 /** Lean: `Examples.Raft.isPrefix` (Examples/Raft.lean:270) */
-function isPrefix(a: readonly Entry[], b: readonly Entry[]): boolean {
+/** @internal */ export function isPrefix(a: readonly Entry[], b: readonly Entry[]): boolean {
   const x3 = BigInt(a.length) <= BigInt(b.length);
   if (x3) {
     const x6 = b.slice(0, Number(BigInt(a.length)));

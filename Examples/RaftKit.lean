@@ -166,7 +166,10 @@ restart loses no persistent write that a packet already depended on.
   { Faults.none with loss := true, duplication := true, reordering := true, crash := true }
 
 /-- The faults `f` allows, by name. -/
-@[leanto] def Faults.names (f : Faults) : List String := (Fault.all.filter f.allows).map Fault.name
+@[leanto] def Faults.names (f : Faults) : List String :=
+  -- not `(Fault.all.filter f.allows).map Fault.name`: pyright widens the
+  -- filtered enum to `str` in the generated Python (docs/findings.md 2026-12-04)
+  Fault.all.filterMap fun k => if f.allows k then some k.name else Option.none
 
 /-! ## Persistent state -/
 
@@ -193,8 +196,10 @@ theorem recover_persistent (n : Node) : Node.recover n.id n.peers n.persistent =
 (the call to `step`, storage writes, the network's send and receive). -/
 @[leanto] inductive HostEvent where
   /-- Node `node`'s `step` returned: its persistent state is now `state`, it
-  is leader or not, has committed `commit` entries, and sent `out`. -/
-  | stepped (node : NodeId) (state : Persistent) (leader : Bool) (commit : Nat) (out : List Packet)
+  is leader or not, has committed `commit` entries, and returned the packets
+  `outbox`. (Not `out`: the Rust codec's buffer has that name, docs/findings.md
+  2026-12-04.) -/
+  | stepped (node : NodeId) (state : Persistent) (leader : Bool) (commit : Nat) (outbox : List Packet)
   /-- The host's storage wrote `state` for `node`. -/
   | stored (node : NodeId) (state : Persistent)
   /-- The network accepted `packet` from `node`, as transmission `id`
@@ -278,10 +283,11 @@ def showPacket (p : Packet) : String :=
     | .appendReply t s _ => s!"appendReply t{t} {if s then "ok" else "fail"}"
   s!"n{p.src}→n{p.dst} {kind}"
 
-/-- Remove the first occurrence of `p`; `none` if there is none. -/
-def takeOne (p : Packet) : List Packet → Option (List Packet)
-  | [] => none
-  | q :: qs => if q == p then some qs else (takeOne p qs).map (q :: ·)
+/-- Remove the first occurrence of `p`; `none` if there is none. (Not a
+recursion through `Option.map`: the TypeScript backend leaves its temporary
+untyped, docs/findings.md 2026-12-04.) -/
+def takeOne (p : Packet) (l : List Packet) : Option (List Packet) :=
+  if l.contains p then some (l.erase p) else none
 
 def Audit.onStepped (a : Audit) (i : NodeId) (st : Persistent) (leader : Bool) (commit : Nat)
     (out : List Packet) : Audit :=
@@ -298,7 +304,9 @@ def Audit.onStepped (a : Audit) (i : NodeId) (st : Persistent) (leader : Bool) (
            leading := a.leading.set! i leader, unsent := a.unsent.modify i (· ++ out) }
 
 def Audit.onSent (a : Audit) (id : Nat) (i : NodeId) (p : Packet) : Audit :=
-  let a := if id != a.sentCount then a.commit .forgery s!"transmission {id} out of sequence (expected {a.sentCount})"
+  -- `decide`, not `!=`: a shared Nat `BEq` instance would reach the map
+  -- insertions below un-erased (docs/findings.md 2026-12-04)
+  let a := if decide (id ≠ a.sentCount) then a.commit .forgery s!"transmission {id} out of sequence (expected {a.sentCount})"
     else a
   let a := match takeOne p (a.unsent.getD i []) with
     | some rest => { a with unsent := a.unsent.set! i rest }
