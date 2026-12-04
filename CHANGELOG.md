@@ -48,7 +48,15 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
   `Map`) instead of a plain host map. This breaks host code that mutates a
   map it got from generated code, or checks that it is a `Map`/`dict`/`Hash`.
 - Arrays and lists grown in a loop or a `foldl` update in place in
-  TypeScript, Ruby, Java and Go (`Leanto/InPlace.lean`).
+  TypeScript, Ruby, Java and Go, and so do arrays held in structure fields
+  (at any depth) and states threaded through step functions
+  (`s := step s e`, `{ s with log := s.log.push e }`) when the old value is
+  not used afterwards (`Leanto/Own.lean`, an ownership analysis across
+  calls). 16,000 steps of a state machine that pushes onto its state took
+  quadratic time; now 0.4 to 10 ms. Functions tagged `@[leanto]` never
+  update what host code passes them; internal calls that own their
+  argument call a hidden variant (`step_owned`), so generated files may
+  gain such functions.
 - Lists built with `::` are linear in every language: a loop or fold that
   conses onto its accumulator, and a recursion that conses onto its own
   result (`f (x :: xs) = g x :: f xs`), keep the list reversed in an array
