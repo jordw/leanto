@@ -147,4 +147,40 @@ def fields (s : String) (p : s.Pos) : Nat → List String
     | _ => "bad op"
   | _ => "bad arg"
 
+/-! `Leanto.Impl`'s definitions agree with Lean's own functions on every
+byte offset of text with 1- to 4-byte characters (checked when this file
+is built; the generated code is checked against Lean through
+tests/vectors/Cases.lean). -/
+
+def samples : List String := ["", "a", "é", "€", "😀", "aé€😀b", "x,1é,€2,😀,", "a,,b,", "héllo, wörld"]
+
+def offsetsOf (s : String) : List Nat := List.range (s.utf8ByteSize + 3)
+
+#guard samples.all fun s => (offsetsOf s).all fun i =>
+  Leanto.Impl.rawGet? s i == String.Pos.Raw.get? s ⟨i⟩ &&
+  Leanto.Impl.rawNext s i == (String.Pos.Raw.next s ⟨i⟩).byteIdx &&
+  Leanto.Impl.pos? s i == (s.pos? ⟨i⟩).map (·.offset.byteIdx) &&
+  (offsetsOf s).all fun j => Leanto.Impl.extract s i j == String.Pos.Raw.extract s ⟨i⟩ ⟨j⟩
+
+#guard samples.all fun s => (offsetsOf s).all fun i =>
+  match s.pos? ⟨i⟩ with
+  | some p =>
+    Leanto.Impl.posGet? s i == p.get? &&
+    Leanto.Impl.posNext? s i == p.next?.map (·.offset.byteIdx) &&
+    Leanto.Impl.posPrev? s i == p.prev?.map (·.offset.byteIdx) &&
+    Leanto.Impl.sliceFrom s i == (s.sliceFrom p).copy &&
+    Leanto.Impl.sliceTo s i == (s.sliceTo p).copy &&
+    Leanto.Impl.slice? s i s.utf8ByteSize == (s.slice? p s.endPos).map (·.copy) &&
+    Leanto.Impl.slice? s s.utf8ByteSize i == (s.slice? s.endPos p).map (·.copy)
+  | none => true
+
+#guard samples.all fun s => [",", "", "é", "😀", "ab", "l", ",,"].all fun pat =>
+  let c := pat.toList.headD ' '
+  Leanto.Impl.stringSplitS s pat == (s.split pat).toList.map (·.copy) &&
+  Leanto.Impl.stringSplitC s c == (s.split c).toList.map (·.copy) &&
+  Leanto.Impl.stringSplitP s Char.isDigit == (s.split Char.isDigit).toList.map (·.copy) &&
+  Leanto.Impl.stringSplitInclusiveS s pat == (s.splitInclusive pat).toList.map (·.copy) &&
+  Leanto.Impl.stringSplitInclusiveC s c == (s.splitInclusive c).toList.map (·.copy) &&
+  Leanto.Impl.stringSplitInclusiveP s Char.isDigit == (s.splitInclusive Char.isDigit).toList.map (·.copy)
+
 end Fixtures.StrPos
