@@ -717,8 +717,11 @@ partial def callE (f : Name) (as : List IR.Expr) (exp : Option Ty) : PM GoE := d
     if resolved && !inferable then
       let tys ← vars.mapM fun v => ty (s.getD v (.var v))
       return .call (.inst fe tys) (← (d.params.zip as).mapM fun ((_, pt), a) => gexpr a (subst s pt))
+    -- (only the unresolved variables: a resolved one may stand for a type
+    -- variable of the caller with the same name)
+    let open_ := vars.filter (!s.contains ·)
     return .call fe (← (d.params.zip as).mapM fun ((_, pt), a) =>
-      gexpr a (if hasVar vars (subst s pt) then none else some (subst s pt)) true)
+      gexpr a (if hasVar open_ (subst s pt) then none else some (subst s pt)) true)
 
 partial def construct (t : Name) (c : String) (fs : List (String × IR.Expr)) (exp : Option Ty)
     (exact : Bool) : PM GoE := do
