@@ -63,6 +63,9 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
   - Clippy rejects `a + 1 <= b` (`int_plus_one`), which is how LCNF spells
     `<` on positions (`Nat.ble (succ a) b`): `IR.peephole` now writes
     `a < b`.
+  - Corpus rerun: 164 of 170 lowered, 161 correct in all six languages, as
+    before (no VERINA task uses positions under Lean 4.36: the ones that
+    did, `String.data` and `String.Iterator` code, do not elaborate).
 
 - **The code review fixes on top of the 0.2 work (2026-12-03).** The
   2026-11-29 fixes (entry below) were made against an older `main` and
