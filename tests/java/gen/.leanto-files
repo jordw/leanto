@@ -22,6 +22,7 @@ fixtures/Perf.java
 fixtures/Regress.java
 fixtures/Semantics.java
 fixtures/Spike.java
+fixtures/StrPos.java
 fixtures/Strs.java
 fixtures/Trees.java
 fixtures/UnusedParam.java

@@ -707,6 +707,14 @@ partial def tySubstVars (sub : List (String × Ty)) : Ty → Ty
   | .map a b => .map (tySubstVars sub a) (tySubstVars sub b)
   | t => t
 
+/-- The iterator state of `String.split` (a `FilterMap` over a
+`SplitIterator`) or `String.splitInclusive`, exactly: an iterator built on
+one of those (`(s.split p).map f`) is not one. -/
+def isSplitIter (α : Expr) : Bool :=
+  α.getAppFn.isConstOf ``String.Slice.SplitInclusiveIterator ||
+    (α.getAppFn.isConstOf ``Std.Iterators.Types.FilterMap &&
+      (α.getAppArgs[0]?.map (·.getAppFn.isConstOf ``String.Slice.SplitIterator)).getD false)
+
 /-- Lower an LCNF type. `bvars` names the type parameters bound outside it
 (innermost first); `fvars` names type parameters introduced as fvars. -/
 partial def lowerTy (fvars : Std.HashMap FVarId String) (bvars : List String) (e : Expr) : M Ty := do
@@ -745,6 +753,14 @@ partial def lowerTy (fvars : Std.HashMap FVarId String) (bvars : List String) (e
     -- mapped (`take`, `dropPrefix?`, `trimAscii`, `copy`, …; see
     -- `sliceFns`), and taking one apart (its positions) is rejected
     | ``String.Slice, #[] => return .string
+    -- a position is its UTF-8 byte offset (a slice's from the slice's start;
+    -- the proof that it is valid is erased): `Leanto.Impl`, "Positions"
+    | ``String.Pos.Raw, #[] | ``String.Pos, #[_] | ``String.Slice.Pos, #[_] => return .nat
+    -- the pieces of `split`/`splitInclusive`, which only `toList` and
+    -- `toArray` take apart (`splitIterOf?`)
+    | ``Std.Iter, #[α, β] =>
+      if isSplitIter α then return .list (← go β)
+      throwError "unsupported type `{e}`"
     | ``Char, #[] => return .char
     | ``Unit, #[] | ``PUnit, _ => return .unit
     | ``UInt8, #[] => return .uint 8
@@ -995,6 +1011,11 @@ structure FnState where
   /-- `let`s of `iterOps` whose order cannot matter (`orderFreeLets`). -/
   orderFree : Std.HashSet FVarId := {}
   zeroPos : Std.HashSet FVarId := {}
+  /-- Lets of a slice's bounds in its string (`sl.startInclusive`,
+  `sl.endExclusive`, their offsets): the slice and whether it is the end.
+  Lean inlines `sl.utf8ByteSize` to the difference of the two, which is
+  the size of its contents; anything else that reads them is rejected. -/
+  sliceBounds : Std.HashMap FVarId (FVarId × Bool) := {}
   nils : Std.HashSet FVarId := {}
   /-- Lets of a natural-number literal. -/
   natLits : Std.HashMap FVarId Nat := {}
@@ -1042,16 +1063,24 @@ def bind (id : FVarId) (binder : Name) (ty : Ty) : FnM String := do
                            temps := if isTempBinder binder then s.temps.insert n else s.temps }
   return n
 
+def slicePositionsError : MessageData :=
+  m!"a `String.Slice`'s underlying string and its bounds in that string (`str`, `startInclusive`, `endExclusive`, `Slice.Pos.str`) are not supported: leanto represents a slice by its contents. Positions within the slice (`startPos`, `endPos`, `find?`, `Pos.get`, …) work, and `copy` gives the contents"
+
 def varOf (id : FVarId) : FnM IR.Expr := do
   match (← get).names[id]? with
   | some n => return .var n
-  | none => throwError "internal: unbound variable"
+  | none =>
+    if (← get).zeroPos.contains id then return .lit (.nat 0)
+    if (← get).sliceBounds.contains id then throwError slicePositionsError
+    throwError "internal: unbound variable"
 
 /-- The generated name of a bound variable. -/
 def nameOf (id : FVarId) : FnM String := do
   match (← get).names[id]? with
   | some n => return n
-  | none => throwError "internal: unbound variable"
+  | none =>
+    if (← get).sliceBounds.contains id then throwError slicePositionsError
+    throwError "internal: unbound variable"
 
 def tyOf (id : FVarId) : FnM Ty := do
   match (← get).tys[id]? with
@@ -1214,12 +1243,101 @@ def stringPlainFn? (n : Name) : Option (Option Name) :=
   else if n == ``String.Slice.copy || n == ``String.Slice.toString || n == ``String.toSlice then some none
   else none
 
+/-- What a function on string positions lowers to (a position is its byte
+offset, `Leanto.Impl`, "Positions"): a primitive, a definition in
+`Leanto.Impl`, or one of its value arguments. -/
+inductive PosFn where
+  | prim (op : String)
+  | impl (f : Name)
+  /-- the `i`th value argument from the end (`0`: the last) -/
+  | arg (i : Nat)
+  /-- `p = endPos`: `nat_eq p (string_utf8_size s)` on `[s, p]` -/
+  | atEnd
+  /-- `nat_eq` on the last two value arguments (after the string) -/
+  | eq
+  | zero
+
+/-- The functions on string positions, on a `String` or a `String.Slice`
+(whose positions count from its start, so that the same definitions
+apply to its contents). Proof arguments are erased; the string comes
+first, then the positions. -/
+def posFns : List (Name × PosFn) := [
+  -- sizes and bounds
+  (``String.utf8ByteSize, .prim "string_utf8_size"), (``String.Slice.utf8ByteSize, .prim "string_utf8_size"),
+  (``String.rawEndPos, .prim "string_utf8_size"), (``String.Slice.rawEndPos, .prim "string_utf8_size"),
+  (``String.endPos, .prim "string_utf8_size"), (``String.Slice.endPos, .prim "string_utf8_size"),
+  (``String.startPos, .zero), (``String.Slice.startPos, .zero),
+  -- the five primitives
+  (``String.Pos.Raw.get, .prim "string_get"), (``String.get, .prim "string_get"),
+  (``String.Pos.Raw.get', .prim "string_get"), (``String.get', .prim "string_get"),
+  (``String.decodeChar, .prim "string_get"),
+  (``String.Pos.get, .prim "string_get"), (``String.Slice.Pos.get, .prim "string_get"),
+  (``String.Pos.Raw.isValid, .prim "string_is_valid"), (``String.Pos.Raw.isValidForSlice, .prim "string_is_valid"),
+  (``String.Pos.Raw.prev, .prim "string_prev"), (``String.prev, .prim "string_prev"),
+  (``String.Pos.Raw.extract, .prim "string_extract"), (``String.extract, .prim "string_extract"),
+  -- raw positions
+  (``String.Pos.Raw.get?, .impl ``Leanto.Impl.rawGet?), (``String.get?, .impl ``Leanto.Impl.rawGet?),
+  (``String.Pos.Raw.get!, .impl ``Leanto.Impl.rawGetBang), (``String.get!, .impl ``Leanto.Impl.rawGetBang),
+  (``String.Pos.Raw.next, .impl ``Leanto.Impl.rawNext), (``String.next, .impl ``Leanto.Impl.rawNext),
+  (``String.Pos.Raw.next', .impl ``Leanto.Impl.rawNext), (``String.next', .impl ``Leanto.Impl.rawNext),
+  (``String.Pos.Raw.atEnd, .impl ``Leanto.Impl.rawAtEnd), (``String.atEnd, .impl ``Leanto.Impl.rawAtEnd),
+  -- valid positions, of a string or of a slice
+  (``String.Pos.next, .impl ``Leanto.Impl.rawNext), (``String.Slice.Pos.next, .impl ``Leanto.Impl.rawNext),
+  (``String.Slice.Pos.nextFast, .impl ``Leanto.Impl.rawNext),
+  (``String.Pos.get?, .impl ``Leanto.Impl.posGet?), (``String.Slice.Pos.get?, .impl ``Leanto.Impl.posGet?),
+  (``String.Pos.get!, .impl ``Leanto.Impl.posGetBang), (``String.Slice.Pos.get!, .impl ``Leanto.Impl.posGetBang),
+  (``String.Pos.next?, .impl ``Leanto.Impl.posNext?), (``String.Slice.Pos.next?, .impl ``Leanto.Impl.posNext?),
+  (``String.Pos.next!, .impl ``Leanto.Impl.posNextBang), (``String.Slice.Pos.next!, .impl ``Leanto.Impl.posNextBang),
+  (``String.Pos.prev, .impl ``Leanto.Impl.posPrev), (``String.Slice.Pos.prev, .impl ``Leanto.Impl.posPrev),
+  (``String.Pos.prev?, .impl ``Leanto.Impl.posPrev?), (``String.Slice.Pos.prev?, .impl ``Leanto.Impl.posPrev?),
+  (``String.Pos.prev!, .impl ``Leanto.Impl.posPrevBang), (``String.Slice.Pos.prev!, .impl ``Leanto.Impl.posPrevBang),
+  (``String.pos?, .impl ``Leanto.Impl.pos?), (``String.Slice.pos?, .impl ``Leanto.Impl.pos?),
+  (``String.pos!, .impl ``Leanto.Impl.posBang), (``String.Slice.pos!, .impl ``Leanto.Impl.posBang),
+  (``String.pos, .arg 0), (``String.Slice.pos, .arg 0),
+  (``String.Pos.toSlice, .arg 0), (``String.Pos.ofToSlice, .arg 0),
+  (``String.instDecidableEqPos, .eq), (``String.Slice.instDecidableEqPos, .eq),
+  (``instDecidableEqRaw, .eq),
+  (``String.instDecidableIsAtEnd, .atEnd), (``String.instDecidableIsAtEnd_1, .atEnd),
+  -- slices between positions (a slice is its contents)
+  (``String.sliceFrom, .impl ``Leanto.Impl.sliceFrom), (``String.Slice.sliceFrom, .impl ``Leanto.Impl.sliceFrom),
+  (``String.sliceTo, .impl ``Leanto.Impl.sliceTo), (``String.Slice.sliceTo, .impl ``Leanto.Impl.sliceTo),
+  (``String.slice, .prim "string_extract"), (``String.Slice.slice, .prim "string_extract"),
+  -- a slice built from its string and bounds is the contents between them
+  (``String.Slice.mk, .prim "string_extract"),
+  (``String.slice?, .impl ``Leanto.Impl.slice?), (``String.Slice.slice?, .impl ``Leanto.Impl.slice?),
+  (``String.slice!, .impl ``Leanto.Impl.sliceBang), (``String.Slice.slice!, .impl ``Leanto.Impl.sliceBang)]
+
+/-- A search or split with a pattern that takes positions or gives them
+(`String.find? s pat`, `String.Pos.find p pat`, `String.split s pat`): the
+operation's name in `Leanto.Impl` (`string{op}{kind}` or `pos{op}{kind}`),
+the index of the pattern's type and those of the value arguments (the
+string, the position if any, the pattern). -/
+def stringSearchFn? (n : Name) : Option (String × Nat × List Nat) :=
+  match n with
+  | ``String.find? | ``String.Slice.find? => some ("stringFind?", 0, [4, 5])
+  | ``String.find | ``String.Slice.find => some ("stringFind", 0, [4, 5])
+  | ``String.revFind? => some ("stringRevFind?", 0, [4, 5])
+  | ``String.Slice.revFind? => some ("stringRevFind?", 3, [4, 5])
+  | ``String.Pos.find | ``String.Slice.Pos.find => some ("posFind", 0, [4, 5, 6])
+  | ``String.Pos.revFind? | ``String.Slice.Pos.revFind? => some ("posRevFind?", 0, [4, 5, 6])
+  | ``String.split | ``String.Slice.split => some ("stringSplit", 0, [3, 4])
+  | ``String.splitInclusive | ``String.Slice.splitInclusive => some ("stringSplitInclusive", 0, [2, 3])
+  | _ => none
+
+/-- `Std.Iter.toList it` or `toArray` of the iterator of a `split`
+(`isSplitIter`). -/
+def splitIterOp? (n : Name) (args : Array (Arg .pure)) : Bool :=
+  (n == ``Std.Iter.toList || n == ``Std.Iter.toArray) &&
+    match args[0]? with | some (Arg.type α _) => isSplitIter α | _ => false
+
 def ensureFn (n : Name) (usedBy : Option Name := none) : M Unit := do
   unless (← get).fnSeen.contains n || (← get).skip n do
     modify fun s => { s with fnSeen := s.fnSeen.insert n, fnQueue := s.fnQueue.push n,
                              usedBy := match usedBy with | some u => s.usedBy.insert n u | none => s.usedBy }
 
 def typeInfo (n : Name) : FnM TypeInfo := do
+  -- a slice is its contents: its fields (and a `match` on them) are rejected
+  if n == ``String.Slice then throwError slicePositionsError
   lowerTy.ensureType n
   match (← getThe State).types[n]? with
   | some i => return i
@@ -1354,6 +1472,49 @@ def bangMessage (n : Name) : CoreM String := do
     return s!"PANIC at {str 3} {str 2}:{num 4}:{num 5}: {str 6}"
   | none => return "Error: index out of bounds"
 
+/-- A function on string positions (`posFns`), a search or split with a
+pattern (`stringSearchFn?`), a position's constructor, the size of a slice
+as Lean inlines it (`sliceBounds`), or the list of a split's pieces. -/
+def lowerPosConst? (n : Name) (args : Array (Arg .pure)) : FnM (Option IR.Expr) := do
+  -- `⟨n⟩ : Pos.Raw`, `⟨off, h⟩ : s.Pos`: the offset
+  if n == ``String.Pos.Raw.mk || n == ``String.Pos.mk || n == ``String.Slice.Pos.mk then
+    return some (← applyConst n args fun vs => vs.getLast?.getD (.lit (.nat 0)))
+  if n == ``Nat.sub then
+    if let #[.fvar a, .fvar b] := args then
+      let sb := (← get).sliceBounds
+      if let (some (sa, true), some (sb', false)) := (sb[a]?, sb[b]?) then
+        if sa == sb' then return some (.prim "string_utf8_size" [← varOf sa])
+  if let some f := posFns.lookup n then
+    let r ← match f with
+      | .prim op => applyConst n args (.prim op)
+      | .impl g =>
+        ensureFn g (← read).self
+        applyConst n args (.call g)
+      | .arg i => applyConst n args fun vs => vs.reverse[i]?.getD (.lit .unit)
+      | .atEnd => applyConst n args fun vs => match vs with
+        | [s, p] => .prim "nat_eq" [p, .prim "string_utf8_size" [s]]
+        | vs => .prim "nat_eq" vs
+      | .eq => applyConst n args fun vs => .prim "nat_eq" (vs.drop (vs.length - 2))
+      | .zero => applyConst n args fun _ => .lit (.nat 0)
+    return some r
+  if let some (op, ti, pos) := stringSearchFn? n then
+    let some (Arg.type ρ _) := args[ti]? | throwError "partial application of `{n}` is not supported"
+    let kind ← if ρ.isConstOf ``String || ρ.isConstOf ``String.Slice then pure "S"
+      else if ρ.isConstOf ``Char then pure "C"
+      else if ρ matches .forallE _ (.const ``Char _) (.const ``Bool _) _ then pure "P"
+      else throwError "`{n}` is supported with a `String`, `Char` or `Char → Bool` pattern (not `{ρ}`)"
+    unless pos.all (· < args.size) do throwError "partial application of `{n}` is not supported"
+    let impl := Name.mkStr `Leanto.Impl s!"{op}{kind}"
+    unless (← getEnv).contains impl do
+      throwError "`{n}` with a `{ρ}` pattern is not supported"
+    ensureFn impl (← read).self
+    return some (.call impl (← valueArgs (pos.toArray.map (args[·]!))))
+  if splitIterOp? n args then
+    let some (Arg.fvar it) := args[3]? | throwError "partial application of `{n}` is not supported"
+    let x ← varOf it
+    return some (if n == ``Std.Iter.toList then x else .prim "array_to_list" [x])
+  return none
+
 /-- `!` accessors out of range: like Lean, print its message, then go on with
 the value the primitive gives (`default`, the array unchanged or empty):
 `panic_unless ok msg value`. Every part is a value already bound (LCNF
@@ -1364,6 +1525,8 @@ def bangOps : List (Name × String × Bool) := [(``List.get!Internal, "list_get_
 
 /-- Lower a constant application `n args`. -/
 def lowerConst (n : Name) (args : Array (Arg .pure)) : FnM IR.Expr := do
+  -- string positions: byte offsets (`posFns`, `stringSearchFn?`)
+  if let some r ← lowerPosConst? n args then return r
   -- string slicing and patterns (`Leanto.Impl`, "Slicing and patterns")
   if let some impl := stringPlainFn? n then
     match impl with
@@ -1632,10 +1795,23 @@ partial def lowerCode (c : Code .pure) : FnM (List Stmt) := do
       if c == ``String.Pos.Raw.mk then
         if let #[.fvar z] := args then
           if (← get).zeros.contains z then
-            -- only ever an argument of `splitOnAux`, which drops it
+            -- an argument of `splitOnAux` (which drops it), or a position
+            -- like any other: the literal `0` where it is used (`varOf`)
             modify fun s => { s with zeroPos := s.zeroPos.insert decl.fvarId,
-                                     erased := s.erased.insert decl.fvarId }
+                                     tys := s.tys.insert decl.fvarId .nat }
             return (← lowerCode k)
+    | _ => pure ()
+    -- a slice's bounds, in `endExclusive - startInclusive` (`sliceBounds`)
+    match decl.value with
+    | .proj ``String.Slice i s _ =>
+      if i == 1 || i == 2 then
+        modify fun st => { st with sliceBounds := st.sliceBounds.insert decl.fvarId (s, i == 2) }
+        return (← lowerCode k)
+    | .proj tn 0 s _ =>
+      if tn == ``String.Pos || tn == ``String.Pos.Raw then
+        if let some b := (← get).sliceBounds[s]? then
+          modify fun st => { st with sliceBounds := st.sliceBounds.insert decl.fvarId b }
+          return (← lowerCode k)
     | _ => pure ()
     match decl.value with
     | .erased =>
@@ -1760,10 +1936,11 @@ partial def lowerLetValue (v : LetValue .pure) : FnM IR.Expr := do
   | .const n _ args _ => lowerConst n args
   | .fvar f args => return .apply (← varOf f) (← valueArgs args)
   | .proj tn i s _ =>
-    if tn == ``String.Slice then
-      throwError "the positions of a `String.Slice` are not supported: leanto represents a slice by its contents (use `copy`, `take`, `dropPrefix?`, …)"
+    if tn == ``String.Slice then throwError slicePositionsError
     let x ← varOf s
     if tn == ``Array || tn == ``Fin || tn == ``Vector then return x
+    -- a position is its byte offset (`p.offset`, `p.byteIdx`)
+    if tn == ``String.Pos || tn == ``String.Slice.Pos || tn == ``String.Pos.Raw then return x
     if tn == ``Subtype then return x
     if tn == ``Char then return .prim "char_val" [x]
     if tn == ``Leanto.Nat53 then return .prim "n53_to_nat" [x]
@@ -1877,9 +2054,10 @@ partial def lowerCases (cs : Cases .pure) : FnM (List Stmt) := do
     let nonNeg ← side ``Int.ofNat (.prim "int_to_nat" [d])
     let neg ← side ``Int.negSucc (.prim "int_to_nat" [.prim "int_sub" [.prim "int_neg" [d], .lit (.nat 1)]])
     return [.if_ (.prim "int_le" [.lit (.nat 0), d]) nonNeg neg]
-  | ``Fin | ``Vector =>
-    -- `Fin n` is its value, `Vector α n` its array; the proof is erased
-    let c := if cs.typeName == ``Fin then ``Fin.mk else ``Vector.mk
+  | ``Fin | ``Vector | ``String.Pos.Raw | ``String.Pos | ``String.Slice.Pos =>
+    -- `Fin n` is its value, `Vector α n` its array, a string position its
+    -- byte offset; the proof is erased
+    let c := if cs.typeName == ``Vector then ``Vector.mk else cs.typeName ++ `mk
     let some (ps, k) := findAlt c | return (← branch c)
     let p := ps[0]!
     for q in ps.toList.drop 1 do modify fun s => { s with erased := s.erased.insert q.fvarId }
@@ -1986,7 +2164,12 @@ partial def scanInsts (c : Code .pure) : StateRefT InstScan CoreM Unit := do
     let patternMachinery := (decl.type.find? fun e => match e.constName? with
       | some c => c == ``Std.Iterator || c == ``Std.IteratorLoop || (`String.Slice.Pattern).isPrefixOf c
       | none => false).isSome
-    if isInst || isHashMapInternal decl.type || patternMachinery then
+    -- a search or split (`String.find? s pat`) is a value, though its type
+    -- (a split's iterator) mentions the machinery
+    let isSearch := match decl.value with
+      | .const n .. => (stringSearchFn? n).isSome
+      | _ => false
+    if isInst || isHashMapInternal decl.type || (patternMachinery && !isSearch) then
       modify fun s => { s with classLets := s.classLets.insert decl.fvarId deps,
                                instLets := if isInst then s.instLets.insert decl.fvarId else s.instLets }
     else
@@ -1997,6 +2180,11 @@ partial def scanInsts (c : Code .pure) : StateRefT InstScan CoreM Unit := do
         if let some (_, si, pi, ri) := stringPatternFn? n then
           -- the pattern's instances and iterators are not uses
           use (fvarsOf (([si, pi] ++ ri.toList).toArray.filterMap (args[·]?)))
+        else if let some (_, _, pos) := stringSearchFn? n then
+          use (fvarsOf (pos.toArray.filterMap (args[·]?)))
+        else if splitIterOp? n args then
+          -- `(s.split p).toList`: the iterator, not its instance
+          use (fvarsOf ((args[3]?).toArray))
         else if (typedPrimOf? (← getEnv) n args).isSome || isHashOp n then
           -- instance arguments are not uses; the others are
           let insts := (← get).instLets
@@ -2067,6 +2255,28 @@ def trustedUnsafe (n : Name) : Bool :=
   | some b => (privateToUserName? b).getD b == `Array.forIn'Unsafe.loop
   | none => false
 
+/-- Whether `code` uses one of Lean's iterators (`Std.Iter`) other than
+as the pieces of a `split` taken as a list (`(s.split p).toList`): a `for`
+loop or fold over `s.split p` (which Lean inlines to the iterator's
+internals), `(s.split p).map f`, `s.positions`, `s.chars`. -/
+partial def usesIterator (code : Code .pure) : Bool :=
+  let internal (n : Name) : Bool :=
+    ((`String.Slice.SplitIterator).isPrefixOf n || (`String.Slice.SplitInclusiveIterator).isPrefixOf n) &&
+      !(n.getString!.startsWith "inst")
+  let iterTy (e : Expr) : Bool :=
+    e.getAppFn.isConstOf ``Std.Iter || e.getAppFn.isConstOf ``Std.IterM
+  match code with
+  | .let decl k =>
+    let bad := match decl.value with
+      | .const n _ args _ =>
+        internal n || (iterTy decl.type && (stringSearchFn? n).isNone) ||
+          ((n == ``Std.Iter.toList || n == ``Std.Iter.toArray) && !splitIterOp? n args)
+      | _ => iterTy decl.type
+    bad || usesIterator k
+  | .fun decl k | .jp decl k => usesIterator decl.value || usesIterator k
+  | .cases cs => cs.alts.any (usesIterator ·.getCode)
+  | _ => false
+
 /-- Lower one function from LCNF at `stage`. -/
 def lowerFnAt (stage : Leanto.Lcnf.Stage) (n : Name) (exported : Bool)
     (inst : Option (Name × Array (Option Expr)) := none) : M FnDecl := do
@@ -2080,6 +2290,8 @@ def lowerFnAt (stage : Leanto.Lcnf.Stage) (n : Name) (exported : Bool)
   if decl.safe == false && !trustedUnsafe src then
     throwError "`unsafe` and `partial` definitions are not supported"
   let dropped ← droppableInsts code
+  if usesIterator code then
+    throwError "Lean's iterators (`Std.Iter`: `s.split p` in a `for` loop or a fold, `(s.split p).map f`, `s.positions`, `s.chars`, …) are not supported, except the pieces of a split as a list: take `(s.split p).toList` (or `toArray`) and loop over that, or `s.toList` for the characters"
   let go : FnM FnDecl := do
     modify fun s => { s with erased := dropped.fold (·.insert ·) s.erased, orderFree := orderFreeLets code,
                              beqVals := beqLets code }

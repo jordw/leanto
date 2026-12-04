@@ -227,4 +227,199 @@ def stringTrimAsciiEnd (s : String) : String := stringDropEndWhileP s Char.isWhi
 /-- `String.trimAscii`. -/
 def stringTrimAscii (s : String) : String := stringTrimAsciiEnd (stringTrimAsciiStart s)
 
+/-! ### Positions
+
+A position (`String.Pos.Raw`, `String.Pos s`, `String.Slice.Pos s`) is its
+UTF-8 byte offset, a `Nat`: the proof that it is valid is erased, and a
+slice's positions count from the slice's start, which is consistent with a
+slice being its contents. Five functions are runtime primitives, on each
+host's own strings (docs/design.md §3.4, "String positions"):
+`String.utf8ByteSize`, `Pos.Raw.get`, `Pos.Raw.isValid`, `Pos.Raw.prev`
+and `Pos.Raw.extract`. Everything else is defined here, over those, with
+Lean's meaning on any offset (mid-character, past the end). -/
+
+/-- `String.Pos.Raw.get?`: the character starting at byte `p`. -/
+def rawGet? (s : String) (p : Nat) : Option Char :=
+  if p < s.utf8ByteSize && String.Pos.Raw.isValid s ⟨p⟩ then some (String.Pos.Raw.get s ⟨p⟩) else none
+
+/-- `String.Pos.Raw.get!`: `get`, which is `default` where `get?` is `none`,
+after a message. -/
+def rawGetBang (s : String) (p : Nat) : Char :=
+  if p < s.utf8ByteSize && String.Pos.Raw.isValid s ⟨p⟩ then String.Pos.Raw.get s ⟨p⟩
+  else panic! "invalid `String.Pos` at `String.get!`"
+
+/-- `String.Pos.Raw.next`: past the character at `p` (one byte past `p`
+where there is none). -/
+def rawNext (s : String) (p : Nat) : Nat := p + (String.Pos.Raw.get s ⟨p⟩).utf8Size
+
+/-- `String.Pos.Raw.atEnd`. -/
+def rawAtEnd (s : String) (p : Nat) : Bool := p ≥ s.utf8ByteSize
+
+/-- `String.Pos.get?` and `String.Slice.Pos.get?` (`p` valid). -/
+def posGet? (s : String) (p : Nat) : Option Char :=
+  if p = s.utf8ByteSize then none else some (String.Pos.Raw.get s ⟨p⟩)
+
+/-- `String.Pos.get!`. -/
+def posGetBang (s : String) (p : Nat) : Char :=
+  if p = s.utf8ByteSize then panic! "Cannot retrieve character at end position"
+  else String.Pos.Raw.get s ⟨p⟩
+
+/-- `String.Pos.next?`. -/
+def posNext? (s : String) (p : Nat) : Option Nat :=
+  if p = s.utf8ByteSize then none else some (rawNext s p)
+
+/-- `String.Pos.next!`. -/
+def posNextBang (s : String) (p : Nat) : Nat :=
+  if p = s.utf8ByteSize then panic! "Cannot advance the end position" else rawNext s p
+
+/-- `String.Pos.prev`, `String.Slice.Pos.prev` (`p` valid, not the start). -/
+def posPrev (s : String) (p : Nat) : Nat := (String.Pos.Raw.prev s ⟨p⟩).byteIdx
+
+/-- `String.Pos.prev?`. -/
+def posPrev? (s : String) (p : Nat) : Option Nat := if p = 0 then none else some (posPrev s p)
+
+/-- `String.Pos.prev!`. -/
+def posPrevBang (s : String) (p : Nat) : Nat :=
+  if p = 0 then panic! "The start position has no previous position" else posPrev s p
+
+/-- `String.pos?`, `String.Slice.pos?`: `p` if it is a valid position. -/
+def pos? (s : String) (p : Nat) : Option Nat := if String.Pos.Raw.isValid s ⟨p⟩ then some p else none
+
+/-- `String.pos!`. -/
+def posBang (s : String) (p : Nat) : Nat :=
+  if String.Pos.Raw.isValid s ⟨p⟩ then p else panic! "Offset is not at a valid UTF-8 character boundary"
+
+/-- `String.extract` and `String.Slice.slice` (valid positions): the bytes
+from `b` to `e`, nothing if `e ≤ b`. -/
+def extract (s : String) (b e : Nat) : String := String.Pos.Raw.extract s ⟨b⟩ ⟨e⟩
+
+/-- `String.sliceFrom`, `String.Slice.sliceFrom`. -/
+def sliceFrom (s : String) (p : Nat) : String := extract s p s.utf8ByteSize
+
+/-- `String.sliceTo`, `String.Slice.sliceTo`. -/
+def sliceTo (s : String) (p : Nat) : String := extract s 0 p
+
+/-- `String.slice?`, `String.Slice.slice?`. -/
+def slice? (s : String) (b e : Nat) : Option String := if b ≤ e then some (extract s b e) else none
+
+/-- `String.slice!`, `String.Slice.slice!`. -/
+def sliceBang (s : String) (b e : Nat) : String :=
+  if b ≤ e then extract s b e else panic! "Starting position must be less than or equal to end position."
+
+/-! Searching: `find?`, `find`, `revFind?` and the `find` of a position, with
+the three pattern kinds; positions are counted in UTF-8 bytes. Each walks
+the string by position from where it starts, so that a search costs what
+it skips, as in Lean (a parser that finds each field from the end of the
+last is linear). -/
+
+/-- The first position at or after `q` (a valid one) whose code point
+satisfies `p`; `fuel` is at least the bytes left. -/
+def findFromP (s : String) (p : Char → Bool) : Nat → Nat → Option Nat
+  | 0, _ => none
+  | fuel + 1, q =>
+    if q < s.utf8ByteSize then
+      let c := String.Pos.Raw.get s ⟨q⟩
+      if p c then some q else findFromP s p fuel (q + c.utf8Size)
+    else none
+
+/-- The last position before `q` (a valid one) whose code point satisfies
+`p`; `fuel` is at least `q`. -/
+def revFindFromP (s : String) (p : Char → Bool) : Nat → Nat → Option Nat
+  | 0, _ => none
+  | fuel + 1, q =>
+    if q = 0 then none else
+    let r := (String.Pos.Raw.prev s ⟨q⟩).byteIdx
+    if p (String.Pos.Raw.get s ⟨r⟩) then some r else revFindFromP s p fuel r
+
+/-- The first position at or after `q` (a valid one) where `pat` (not
+empty) occurs. -/
+def findFromS (s pat : String) : Nat → Nat → Option Nat
+  | 0, _ => none
+  | fuel + 1, q =>
+    if q + pat.utf8ByteSize ≤ s.utf8ByteSize then
+      if String.Pos.Raw.extract s ⟨q⟩ ⟨q + pat.utf8ByteSize⟩ == pat then some q
+      else findFromS s pat fuel (q + (String.Pos.Raw.get s ⟨q⟩).utf8Size)
+    else none
+
+/-- `String.find?` with a predicate. -/
+def stringFind?P (s : String) (p : Char → Bool) : Option Nat := findFromP s p (s.utf8ByteSize + 1) 0
+
+/-- `String.find?` with a `Char`. -/
+def stringFind?C (s : String) (c : Char) : Option Nat := stringFind?P s (· == c)
+
+/-- `String.find?` with a string: where the first occurrence starts (at 0
+for the empty string). -/
+def stringFind?S (s p : String) : Option Nat :=
+  if p.isEmpty then some 0 else findFromS s p (s.utf8ByteSize + 1) 0
+
+/-- `String.find` with a predicate: the end position where nothing matches. -/
+def stringFindP (s : String) (p : Char → Bool) : Nat := (stringFind?P s p).getD s.utf8ByteSize
+
+/-- `String.find` with a `Char`. -/
+def stringFindC (s : String) (c : Char) : Nat := (stringFind?C s c).getD s.utf8ByteSize
+
+/-- `String.find` with a string. -/
+def stringFindS (s p : String) : Nat := (stringFind?S s p).getD s.utf8ByteSize
+
+/-- `String.revFind?` with a predicate (Lean has no string pattern here). -/
+def stringRevFind?P (s : String) (p : Char → Bool) : Option Nat :=
+  revFindFromP s p (s.utf8ByteSize + 1) s.utf8ByteSize
+
+/-- `String.revFind?` with a `Char`. -/
+def stringRevFind?C (s : String) (c : Char) : Option Nat := stringRevFind?P s (· == c)
+
+/-- `String.Pos.find` with a predicate: the first match at or after `q`. -/
+def posFindP (s : String) (q : Nat) (p : Char → Bool) : Nat :=
+  (findFromP s p (s.utf8ByteSize + 1 - q) q).getD s.utf8ByteSize
+
+/-- `String.Pos.find` with a `Char`. -/
+def posFindC (s : String) (q : Nat) (c : Char) : Nat := posFindP s q (· == c)
+
+/-- `String.Pos.find` with a string. -/
+def posFindS (s : String) (q : Nat) (p : String) : Nat :=
+  if p.isEmpty then q else (findFromS s p (s.utf8ByteSize + 1 - q) q).getD s.utf8ByteSize
+
+/-- `String.Pos.revFind?` with a predicate: the last match before `q`. -/
+def posRevFind?P (s : String) (q : Nat) (p : Char → Bool) : Option Nat := revFindFromP s p (q + 1) q
+
+/-- `String.Pos.revFind?` with a `Char`. -/
+def posRevFind?C (s : String) (q : Nat) (c : Char) : Option Nat := posRevFind?P s q (· == c)
+
+/-! Splitting: `split` and `splitInclusive` give an iterator of slices,
+which leanto supports only through its `toList` or `toArray`: the list of
+the pieces. -/
+
+/-- The pieces of `l` between the code points satisfying `p` (`cur` is the
+current piece, reversed); with `incl`, each piece keeps the code point that
+ends it, and a last piece that is empty is dropped. -/
+def splitFrom (p : Char → Bool) (incl : Bool) : List Char → List Char → List String → List String
+  | [], cur, acc => (if incl && cur.isEmpty then acc else String.ofList cur.reverse :: acc).reverse
+  | c :: cs, cur, acc =>
+    if p c then splitFrom p incl cs [] (String.ofList (if incl then (c :: cur).reverse else cur.reverse) :: acc)
+    else splitFrom p incl cs (c :: cur) acc
+
+/-- `String.split` with a predicate. -/
+def stringSplitP (s : String) (p : Char → Bool) : List String := splitFrom p false s.toList [] []
+
+/-- `String.split` with a `Char`. -/
+def stringSplitC (s : String) (c : Char) : List String := stringSplitP s (· == c)
+
+/-- `String.split` with a string: `splitOn`, except that the empty string
+matches before every code point and at the end. -/
+def stringSplitS (s p : String) : List String :=
+  if p.isEmpty then "" :: (s.toList.map String.singleton ++ [""]) else s.splitOn p
+
+/-- `String.splitInclusive` with a predicate. -/
+def stringSplitInclusiveP (s : String) (p : Char → Bool) : List String := splitFrom p true s.toList [] []
+
+/-- `String.splitInclusive` with a `Char`. -/
+def stringSplitInclusiveC (s : String) (c : Char) : List String := stringSplitInclusiveP s (· == c)
+
+/-- `String.splitInclusive` with a string. -/
+def stringSplitInclusiveS (s p : String) : List String :=
+  if p.isEmpty then "" :: s.toList.map String.singleton else
+  let parts := s.splitOn p
+  let last := parts.getLast?.getD ""
+  (parts.take (parts.length - 1)).map (· ++ p) ++ (if last.isEmpty then [] else [last])
+
 end Leanto.Impl

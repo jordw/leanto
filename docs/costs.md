@@ -51,6 +51,8 @@ which the benchmarks cannot resolve.
 | `string_append` | O(m) unique, O(n + m) shared | O(1) (lazy) | O(n + m); O(m) in a loop or fold that only appends (a builder, `strbuf_append`) | same | same | same | O(m) when moved, O(n + m) when cloned | — | `perf.strAppend` |
 | `string_to_list`, `string_of_list`, `string_singleton`, `string_to_utf8`, `string_intercalate`, `string_split_on` | O(n) | O(n) | O(n) | O(n) | O(n) | O(n) | O(n) | — | |
 | `string_contains`, `string_replace` | O(n + m) | the host's substring search (O(n + m) typical; worst case not measured) | as TS | as TS | as TS | as TS | as TS | — | |
+| `string_utf8_size`, `string_get`, `string_is_valid`, `string_prev` (positions are UTF-8 byte offsets: design.md §3.4) | O(1) | O(1) on one of the 8 strings used last; O(n) for another (a UTF-8 copy, or an ASCII check, kept for the next calls) | O(1) (`bytesize`, `getbyte`) | O(1) for an ASCII string (`isascii`); otherwise as TS | as TS | O(1) | O(1) | TS, Python, Java (a string not among the 8 used last) | `perf.posWalk`, `perf.posFresh` |
+| `string_extract` | O(e − b) | O(e − b), and as `string_get` | O(e − b) (`byteslice`) | as TS | as TS | O(e − b) | O(e − b) | as `string_get` | |
 | `list_nil`, `array_empty` | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | — | |
 | `list_cons` | O(1) | O(n): a new array; O(1) in a loop, fold or unwinding recursion that only conses (a reversed builder, `list_rev_own`) | same | same | same | same | O(1) when the tail is unique (`push_front`); shared: see Patterns | — | `perf.consLoop`, `perf.consRec` |
 | `array_push` | O(1) unique, O(n) shared | O(n): a new array (in a loop: `array_push_owned`) | O(n) | O(n) | O(n) | O(n) | O(1) unique, O(n) shared | TS, Ruby, Python, Java, Go | `perf.pushField` |
@@ -97,3 +99,4 @@ how a value is shared rather than on the operation.
 | A structure update `{ s with f := v }` | O(1) unique (in place), O(fields) shared | O(fields) | O(fields) | O(fields) | O(fields) | O(fields) | O(1) when moved | — (fields are fixed per type) | |
 | A closure capturing a list, array or map | O(1) (one more reference) | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) (`Arc` clone) | — | |
 | A map key that is a structure, pair or enum | O(size of the key) to hash | O(size of the key) (`rt.ValueMap`) | O(size) | O(size) | O(size) | O(size) | O(size · log n) | — | |
+| A search on positions (`find?`, `find`, `revFind?`, `Pos.find`: `Leanto.Impl`, written over the position primitives), k the bytes it skips | O(k); O(k + m) with a string pattern of size m | O(k) (and the primitives' first use of a string); O(k · m) with a string pattern | same | same | same | same | same | — (with a string pattern, a factor m: not measured) | `perf.posFields` |

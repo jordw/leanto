@@ -774,6 +774,70 @@ pub fn str_intercalate(sep: &str, xs: &List<String>) -> String {
     out
 }
 
+// String positions (`String.Pos`): UTF-8 byte offsets, as in Lean, and a
+// Rust string's own bytes. Lean's meaning on any offset: mid-character and
+// past the end too (docs/design.md §3.4).
+
+#[cfg(feature = "bigint")]
+/// `p` as an index if it is below `n`.
+fn below(p: &Nat, n: usize) -> Option<usize> {
+    p.to_usize().filter(|&i| i < n)
+}
+
+#[cfg(feature = "bigint")]
+/// `String.utf8ByteSize`.
+pub fn str_utf8_size(s: &str) -> Nat {
+    Nat::from_usize(s.len())
+}
+
+#[cfg(feature = "bigint")]
+/// `String.Pos.Raw.isValid`: the end, or the start of a character.
+pub fn str_is_valid(s: &str, p: &Nat) -> bool {
+    match below(p, s.len()) {
+        Some(i) => s.is_char_boundary(i),
+        None => p.to_usize() == Some(s.len()),
+    }
+}
+
+#[cfg(feature = "bigint")]
+/// `String.Pos.Raw.get`: the character starting at byte `p`, else `'A'`.
+pub fn str_get(s: &str, p: &Nat) -> char {
+    match below(p, s.len()) {
+        Some(i) if s.is_char_boundary(i) => s[i..].chars().next().unwrap_or('A'),
+        _ => 'A',
+    }
+}
+
+#[cfg(feature = "bigint")]
+/// `String.Pos.Raw.prev`: the start of the character before `p` (of the one
+/// `p` is inside), `p - 1` past the end, `0` at `0`.
+pub fn str_prev(s: &str, p: &Nat) -> Nat {
+    match p.to_usize() {
+        Some(0) => Nat::from_usize(0),
+        Some(i) if i <= s.len() => {
+            let mut j = i - 1;
+            while j > 0 && !s.is_char_boundary(j) {
+                j -= 1;
+            }
+            Nat::from_usize(j)
+        }
+        _ => p.clone() - Nat::from_usize(1),
+    }
+}
+
+#[cfg(feature = "bigint")]
+/// `String.Pos.Raw.extract`: the bytes from `b` to `e`; nothing unless `b`
+/// starts a character before `e`, and up to the end if `e` is not a position.
+pub fn str_extract(s: &str, b: &Nat, e: &Nat) -> String {
+    match below(b, s.len()) {
+        Some(i) if b < e && s.is_char_boundary(i) => {
+            let end = below(e, s.len()).filter(|&j| s.is_char_boundary(j)).unwrap_or(s.len());
+            s[i..end].to_string()
+        }
+        _ => String::new(),
+    }
+}
+
 /// `String.splitOn`: an empty separator gives `[s]`; otherwise the parts
 /// between the leftmost non-overlapping occurrences.
 pub fn str_split_on(s: &str, sep: &str) -> List<String> {

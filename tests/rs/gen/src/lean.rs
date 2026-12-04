@@ -14,6 +14,14 @@ pub struct BEq<A> {
     pub beq: Arc<dyn Fn(A, A) -> bool>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[allow(dead_code)]
+pub(crate) struct SubstringRaw {
+    pub str: String,
+    pub start_pos: Nat,
+    pub stop_pos: Nat,
+}
+
 #[derive(Clone)]
 #[allow(dead_code)]
 pub(crate) struct ToString<A> {
@@ -25,6 +33,13 @@ pub enum Ordering {
     Lt,
     Eq,
     Gt,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[allow(dead_code)]
+pub(crate) struct StringLegacyIterator {
+    pub s: String,
+    pub i: Nat,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -89,6 +104,12 @@ pub(crate) fn inst_inhabited_nat() -> Inhabited<Nat> {
     Inhabited { default: Nat::from(0) }
 }
 
+/// Lean: `Char.utf8Size` (Init/Prelude.lean:3047)
+pub(crate) fn char_utf8_size(c: char) -> Nat {
+    let v = u32::from(c);
+    if v <= 127 { Nat::from(1) } else if v <= 2047 { Nat::from(2) } else if v <= 65535 { Nat::from(3) } else { Nat::from(4) }
+}
+
 /// Lean: `instInhabitedList` (Init/Prelude.lean:3125)
 pub(crate) fn inst_inhabited_list<A: Clone>() -> Inhabited<List<A>> {
     Inhabited { default: List::new() }
@@ -130,6 +151,16 @@ pub(crate) fn inst_decidable_eq_list<A: Clone + 'static>(inst: Arc<dyn Fn(A, A) 
             if inst(head2, head3) { list_beq(inst_b_eq_of_decidable_eq(inst), tail2, tail3) } else { false }
         }
     }
+}
+
+/// Lean: `Substring.Raw.bsize` (Init/Prelude.lean:3777)
+pub(crate) fn substring_raw_bsize(x: SubstringRaw) -> Nat {
+    x.stop_pos - x.start_pos
+}
+
+/// Lean: `String.toRawSubstring` (Init/Prelude.lean:3801)
+pub(crate) fn string_to_raw_substring(s: String) -> SubstringRaw {
+    SubstringRaw { str: s.clone(), start_pos: Nat::from(0), stop_pos: rt::str_utf8_size(&s) }
 }
 
 /// Lean: `instBEqOption.beq` (Init/Core.lean:19)
@@ -309,6 +340,11 @@ pub(crate) fn char_is_whitespace(c: char) -> bool {
         let x10 = c == '\t';
         if x10 { x10 } else { c == '\u{d}' || c == '\n' }
     }
+}
+
+/// Lean: `Char.isDigit` (Init/Data/Char/Basic.lean:124)
+pub(crate) fn char_is_digit(c: char) -> bool {
+    '0' <= c && c <= '9'
 }
 
 /// Lean: `Char.toLower` (Init/Data/Char/Basic.lean:149)
@@ -511,6 +547,179 @@ pub(crate) fn list_to_string<A: Clone + 'static>(inst: ToString<A>, x: List<A>) 
     }
 }
 
+/// Lean: `String.Pos.Raw.offsetOfPosAux` (Init/Data/String/Basic.lean:2949)
+pub(crate) fn string_pos_raw_offset_of_pos_aux(s: String, pos: Nat, mut i: Nat, mut offset: Nat) -> Nat {
+    loop {
+        if pos <= i {
+            return offset;
+        } else if rt::str_utf8_size(&s) <= i {
+            return offset;
+        } else {
+            (i, offset) = (&i + char_utf8_size(rt::str_get(&s, &i)), offset + 1);
+            continue;
+        }
+    }
+}
+
+/// Lean: `String.Pos.Raw.substrEq` (Init/Data/String/Basic.lean:2991)
+pub(crate) fn string_pos_raw_substr_eq(s1: String, pos1: Nat, s2: String, pos2: Nat, sz: Nat) -> bool {
+    let x5 = &pos1 + &sz <= rt::str_utf8_size(&s1);
+    if x5 {
+        &pos2 + &sz <= rt::str_utf8_size(&s2) && _private_init_data_string_basic_0_string_pos_raw_substr_eq_loop(s1, s2.clone(), pos1.clone(), pos2.clone(), &pos1 + &sz)
+    } else { x5 }
+}
+
+/// Lean: `_private.Init.Data.String.Basic.0.String.Pos.Raw.substrEq.loop` (Init/Data/String/Basic.lean:3002)
+pub(crate) fn _private_init_data_string_basic_0_string_pos_raw_substr_eq_loop(s1: String, s2: String, mut off1: Nat, mut off2: Nat, stop1: Nat) -> bool {
+    loop {
+        if off1 < stop1 {
+            let c_ = rt::str_get(&s1, &off1);
+            let c_2 = rt::str_get(&s2, &off2);
+            let x6 = c_ == c_2;
+            if x6 {
+                let v = u32::from(c_);
+                let y = if v <= 127 { Nat::from(1) } else if v <= 2047 { Nat::from(2) } else if v <= 65535 { Nat::from(3) } else { Nat::from(4) };
+                let v2 = u32::from(c_2);
+                let y2 = if v2 <= 127 { Nat::from(1) } else if v2 <= 2047 { Nat::from(2) } else if v2 <= 65535 { Nat::from(3) } else { Nat::from(4) };
+                (off1, off2) = (off1 + y, off2 + y2);
+                continue;
+            } else {
+                return x6;
+            }
+        } else {
+            return true;
+        }
+    }
+}
+
+/// Lean: `String.Legacy.mkIterator` (Init/Data/String/Iterator.lean:56)
+pub(crate) fn string_legacy_mk_iterator(s: String) -> StringLegacyIterator {
+    StringLegacyIterator { s, i: Nat::from(0) }
+}
+
+/// Lean: `String.Legacy.Iterator.curr` (Init/Data/String/Iterator.lean:93)
+pub(crate) fn string_legacy_iterator_curr(x: StringLegacyIterator) -> char {
+    rt::str_get(&x.s, &x.i)
+}
+
+/// Lean: `String.Legacy.Iterator.next` (Init/Data/String/Iterator.lean:108)
+pub(crate) fn string_legacy_iterator_next(x: StringLegacyIterator) -> StringLegacyIterator {
+    StringLegacyIterator { s: x.s.clone(), i: &x.i + char_utf8_size(rt::str_get(&x.s, &x.i)) }
+}
+
+/// Lean: `String.Legacy.Iterator.hasNext` (Init/Data/String/Iterator.lean:136)
+pub(crate) fn string_legacy_iterator_has_next(x: StringLegacyIterator) -> bool {
+    x.i < rt::str_utf8_size(&x.s)
+}
+
+/// Lean: `Substring.Raw.toSlice?` (Init/Data/String/Substring.lean:32)
+pub(crate) fn substring_raw_to_slice_(s: SubstringRaw) -> Option<String> {
+    if rt::str_is_valid(&s.str, &s.start_pos) {
+        if rt::str_is_valid(&s.str, &s.stop_pos) {
+            if s.start_pos <= s.stop_pos { Some(rt::str_extract(&s.str, &s.start_pos, &s.stop_pos)) } else { None }
+        } else { None }
+    } else { None }
+}
+
+/// Lean: `Substring.Raw.toString` (Init/Data/String/Substring.lean:55)
+pub(crate) fn substring_raw_to_string(x: SubstringRaw) -> String {
+    rt::str_extract(&x.str, &x.start_pos, &x.stop_pos)
+}
+
+/// Lean: `Substring.Raw.next` (Init/Data/String/Substring.lean:80)
+pub(crate) fn substring_raw_next(x: SubstringRaw, x2: Nat) -> Nat {
+    let abs_p = &x.start_pos + &x2;
+    if abs_p == x.stop_pos { x2 } else {
+        &abs_p + char_utf8_size(rt::str_get(&x.str, &abs_p)) - x.start_pos
+    }
+}
+
+/// Lean: `Substring.Raw.nextn` (Init/Data/String/Substring.lean:117)
+pub(crate) fn substring_raw_nextn(x: SubstringRaw, mut x2: Nat, mut x3: Nat) -> Nat {
+    loop {
+        if x2 == 0 {
+            return x3;
+        } else {
+            let n = x2 - 1;
+            (x2, x3) = (n, substring_raw_next(x.clone(), x3));
+            continue;
+        }
+    }
+}
+
+/// Lean: `Substring.Raw.posOf` (Init/Data/String/Substring.lean:154)
+pub(crate) fn substring_raw_pos_of(s: SubstringRaw, c: char) -> Nat {
+    let x5 = substring_raw_to_slice_(s.clone()).map(|x| leanto_impl_string_find_c(x, c));
+    x5.unwrap_or(substring_raw_bsize(s))
+}
+
+/// Lean: `Substring.Raw.drop` (Init/Data/String/Substring.lean:161)
+pub(crate) fn substring_raw_drop(x: SubstringRaw, x2: Nat) -> SubstringRaw {
+    SubstringRaw {
+        start_pos: &x.start_pos + substring_raw_nextn(x.clone(), x2, Nat::from(0)),
+        ..x.clone()
+    }
+}
+
+/// Lean: `Substring.Raw.extract` (Init/Data/String/Substring.lean:210)
+pub(crate) fn substring_raw_extract(x: SubstringRaw, x2: Nat, x3: Nat) -> SubstringRaw {
+    if x3 <= x2 {
+        SubstringRaw { str: String::from(""), start_pos: Nat::from(0), stop_pos: Nat::from(0) }
+    } else {
+        SubstringRaw {
+            str: x.str,
+            start_pos: x.stop_pos.clone().min(&x.start_pos + x2),
+            stop_pos: x.stop_pos.clone().min(&x.start_pos + x3),
+        }
+    }
+}
+
+/// Lean: `Substring.Raw.takeWhileAux` (Init/Data/String/Substring.lean:299)
+pub(crate) fn substring_raw_take_while_aux(s: String, stop_pos: Nat, p: Arc<dyn Fn(char) -> bool>, mut i: Nat) -> Nat {
+    loop {
+        let x4 = i < stop_pos;
+        if x4 {
+            if p(rt::str_get(&s, &i)) == x4 {
+                i = &i + char_utf8_size(rt::str_get(&s, &i));
+                continue;
+            } else {
+                return i;
+            }
+        } else {
+            return i;
+        }
+    }
+}
+
+/// Lean: `Substring.Raw.takeWhile` (Init/Data/String/Substring.lean:308)
+pub(crate) fn substring_raw_take_while(x: SubstringRaw, x2: Arc<dyn Fn(char) -> bool>) -> SubstringRaw {
+    let e = substring_raw_take_while_aux(x.str.clone(), x.stop_pos.clone(), x2, x.start_pos.clone());
+    SubstringRaw { stop_pos: e, ..x }
+}
+
+/// Lean: `Substring.Raw.dropWhile` (Init/Data/String/Substring.lean:321)
+pub(crate) fn substring_raw_drop_while(x: SubstringRaw, x2: Arc<dyn Fn(char) -> bool>) -> SubstringRaw {
+    let b = substring_raw_take_while_aux(x.str.clone(), x.stop_pos.clone(), x2, x.start_pos.clone());
+    SubstringRaw { start_pos: b, ..x }
+}
+
+/// Lean: `String.splitAux` (Init/Data/String/Legacy.lean:22)
+pub(crate) fn string_split_aux(s: String, p: Arc<dyn Fn(char) -> bool>, mut b: Nat, mut i: Nat, mut r: List<String>) -> List<String> {
+    loop {
+        if rt::str_utf8_size(&s) <= i {
+            let r2 = List::cons(rt::str_extract(&s, &b, &i), r);
+            return r2.reverse();
+        } else if p(rt::str_get(&s, &i)) {
+            let i_ = &i + char_utf8_size(rt::str_get(&s, &i));
+            (b, i, r) = (i_.clone(), i_, List::cons(rt::str_extract(&s, &b, &i), r));
+            continue;
+        } else {
+            i = &i + char_utf8_size(rt::str_get(&s, &i));
+            continue;
+        }
+    }
+}
+
 /// Lean: `Leanto.Impl.stringCompare` (Leanto/Impl.lean:15)
 pub(crate) fn leanto_impl_string_compare(a: String, b: String) -> Ordering {
     if a < b { Ordering::Lt } else if a == b { Ordering::Eq } else { Ordering::Gt }
@@ -697,4 +906,244 @@ pub(crate) fn leanto_impl_string_drop_suffix_s2(s: String, p: String) -> String 
 /// Lean: `Leanto.Impl.stringTrimAsciiEnd` (Leanto/Impl.lean:224)
 pub(crate) fn leanto_impl_string_trim_ascii_end(s: String) -> String {
     list_drop_while(Arc::new(char_is_whitespace), rt::str_chars(&s).reverse()).reverse().iter().collect::<String>()
+}
+
+/// Lean: `Leanto.Impl.rawGet?` (Leanto/Impl.lean:241)
+pub(crate) fn leanto_impl_raw_get_(s: String, p: Nat) -> Option<char> {
+    let x2 = p < rt::str_utf8_size(&s);
+    let y = if x2 { rt::str_is_valid(&s, &p) } else { x2 };
+    if y { Some(rt::str_get(&s, &p)) } else { None }
+}
+
+/// Lean: `Leanto.Impl.rawGetBang` (Leanto/Impl.lean:245)
+pub(crate) fn leanto_impl_raw_get_bang(s: String, p: Nat) -> char {
+    let x3 = p < rt::str_utf8_size(&s);
+    let y = if x3 { rt::str_is_valid(&s, &p) } else { x3 };
+    if y { rt::str_get(&s, &p) } else {
+        rt::panic(&(String::from("PANIC at ") + "Leanto.Impl.rawGetBang" + " " + "Leanto.Impl" + ":" + &Nat::from(249).to_string() + ":" + &Nat::from(7).to_string() + ": " + "invalid `String.Pos` at `String.get!`"), char_inst_inhabited().default)
+    }
+}
+
+/// Lean: `Leanto.Impl.posGet?` (Leanto/Impl.lean:258)
+pub(crate) fn leanto_impl_pos_get_(s: String, p: Nat) -> Option<char> {
+    if p == rt::str_utf8_size(&s) { None } else { Some(rt::str_get(&s, &p)) }
+}
+
+/// Lean: `Leanto.Impl.posGetBang` (Leanto/Impl.lean:262)
+pub(crate) fn leanto_impl_pos_get_bang(s: String, p: Nat) -> char {
+    if p == rt::str_utf8_size(&s) {
+        rt::panic(&(String::from("PANIC at ") + "Leanto.Impl.posGetBang" + " " + "Leanto.Impl" + ":" + &Nat::from(264).to_string() + ":" + &Nat::from(29).to_string() + ": " + "Cannot retrieve character at end position"), char_inst_inhabited().default)
+    } else { rt::str_get(&s, &p) }
+}
+
+/// Lean: `Leanto.Impl.posNext?` (Leanto/Impl.lean:267)
+pub(crate) fn leanto_impl_pos_next_(s: String, p: Nat) -> Option<Nat> {
+    if p == rt::str_utf8_size(&s) { None } else { Some(&p + char_utf8_size(rt::str_get(&s, &p))) }
+}
+
+/// Lean: `Leanto.Impl.posNextBang` (Leanto/Impl.lean:271)
+pub(crate) fn leanto_impl_pos_next_bang(s: String, p: Nat) -> Nat {
+    if p == rt::str_utf8_size(&s) {
+        rt::panic(&(String::from("PANIC at ") + "Leanto.Impl.posNextBang" + " " + "Leanto.Impl" + ":" + &Nat::from(273).to_string() + ":" + &Nat::from(29).to_string() + ": " + "Cannot advance the end position"), inst_inhabited_nat().default)
+    } else { &p + char_utf8_size(rt::str_get(&s, &p)) }
+}
+
+/// Lean: `Leanto.Impl.posPrev?` (Leanto/Impl.lean:278)
+pub(crate) fn leanto_impl_pos_prev_(s: String, p: Nat) -> Option<Nat> {
+    if p == 0 { None } else { Some(rt::str_prev(&s, &p)) }
+}
+
+/// Lean: `Leanto.Impl.posPrevBang` (Leanto/Impl.lean:281)
+pub(crate) fn leanto_impl_pos_prev_bang(s: String, p: Nat) -> Nat {
+    if p == 0 {
+        rt::panic(&(String::from("PANIC at ") + "Leanto.Impl.posPrevBang" + " " + "Leanto.Impl" + ":" + &Nat::from(283).to_string() + ":" + &Nat::from(16).to_string() + ": " + "The start position has no previous position"), inst_inhabited_nat().default)
+    } else { rt::str_prev(&s, &p) }
+}
+
+/// Lean: `Leanto.Impl.pos?` (Leanto/Impl.lean:285)
+pub(crate) fn leanto_impl_pos_(s: String, p: Nat) -> Option<Nat> {
+    if rt::str_is_valid(&s, &p) { Some(p) } else { None }
+}
+
+/// Lean: `Leanto.Impl.posBang` (Leanto/Impl.lean:288)
+pub(crate) fn leanto_impl_pos_bang(s: String, p: Nat) -> Nat {
+    if rt::str_is_valid(&s, &p) { p } else {
+        rt::panic(&(String::from("PANIC at ") + "Leanto.Impl.posBang" + " " + "Leanto.Impl" + ":" + &Nat::from(290).to_string() + ":" + &Nat::from(46).to_string() + ": " + "Offset is not at a valid UTF-8 character boundary"), inst_inhabited_nat().default)
+    }
+}
+
+/// Lean: `Leanto.Impl.slice?` (Leanto/Impl.lean:302)
+pub(crate) fn leanto_impl_slice_(s: String, b: Nat, e: Nat) -> Option<String> {
+    if b <= e { Some(rt::str_extract(&s, &b, &e)) } else { None }
+}
+
+/// Lean: `Leanto.Impl.sliceBang` (Leanto/Impl.lean:305)
+pub(crate) fn leanto_impl_slice_bang(s: String, b: Nat, e: Nat) -> String {
+    if b <= e { rt::str_extract(&s, &b, &e) } else {
+        rt::panic(&(String::from("PANIC at ") + "Leanto.Impl.sliceBang" + " " + "Leanto.Impl" + ":" + &Nat::from(307).to_string() + ":" + &Nat::from(35).to_string() + ": " + "Starting position must be less than or equal to end position."), string_inst_inhabited().default)
+    }
+}
+
+/// Lean: `Leanto.Impl.findFromP` (Leanto/Impl.lean:315)
+pub(crate) fn leanto_impl_find_from_p(s: String, p: Arc<dyn Fn(char) -> bool>, mut x: Nat, mut x2: Nat) -> Option<Nat> {
+    loop {
+        if x == 0 {
+            return None;
+        } else {
+            let n = x - 1;
+            let x5 = x2 < rt::str_utf8_size(&s);
+            if x5 {
+                let c = rt::str_get(&s, &x2);
+                if p(c) == x5 {
+                    return Some(x2);
+                } else {
+                    (x, x2) = (n, x2 + char_utf8_size(c));
+                    continue;
+                }
+            } else {
+                return None;
+            }
+        }
+    }
+}
+
+/// Lean: `Leanto.Impl.revFindFromP` (Leanto/Impl.lean:325)
+pub(crate) fn leanto_impl_rev_find_from_p(s: String, p: Arc<dyn Fn(char) -> bool>, mut x: Nat, mut x2: Nat) -> Option<Nat> {
+    loop {
+        if x == 0 {
+            return None;
+        } else {
+            let n = x - 1;
+            if x2 == 0 {
+                return None;
+            } else {
+                let r = rt::str_prev(&s, &x2);
+                if p(rt::str_get(&s, &r)) {
+                    return Some(r);
+                } else {
+                    (x, x2) = (n, r);
+                    continue;
+                }
+            }
+        }
+    }
+}
+
+/// Lean: `Leanto.Impl.findFromS` (Leanto/Impl.lean:334)
+pub(crate) fn leanto_impl_find_from_s(s: String, pat: String, mut x: Nat, mut x2: Nat) -> Option<Nat> {
+    loop {
+        if x == 0 {
+            return None;
+        } else {
+            let n = x - 1;
+            let x5 = &x2 + rt::str_utf8_size(&pat);
+            let x7 = x5 <= rt::str_utf8_size(&s);
+            if x7 {
+                let x8 = x2.clone();
+                if (rt::str_extract(&s, &x8, &x5) == pat) == x7 {
+                    return Some(x2);
+                } else {
+                    (x, x2) = (n, x2 + char_utf8_size(rt::str_get(&s, &x8)));
+                    continue;
+                }
+            } else {
+                return None;
+            }
+        }
+    }
+}
+
+/// Lean: `Leanto.Impl.stringFind?S` (Leanto/Impl.lean:350)
+pub(crate) fn leanto_impl_string_find_s(s: String, p: String) -> Option<Nat> {
+    if p.is_empty() { Some(Nat::from(0)) } else {
+        leanto_impl_find_from_s(s.clone(), p, rt::str_utf8_size(&s) + 1, Nat::from(0))
+    }
+}
+
+/// Lean: `Leanto.Impl.stringFindP` (Leanto/Impl.lean:355)
+pub(crate) fn leanto_impl_string_find_p(s: String, p: Arc<dyn Fn(char) -> bool>) -> Nat {
+    let x = leanto_impl_find_from_p(s.clone(), p, rt::str_utf8_size(&s) + 1, Nat::from(0));
+    x.unwrap_or(rt::str_utf8_size(&s))
+}
+
+/// Lean: `Leanto.Impl.stringFindC` (Leanto/Impl.lean:358)
+pub(crate) fn leanto_impl_string_find_c(s: String, c: char) -> Nat {
+    let x = leanto_impl_find_from_p(s.clone(), Arc::new(move |x_1: char| x_1 == c), rt::str_utf8_size(&s) + 1, Nat::from(0));
+    x.unwrap_or(rt::str_utf8_size(&s))
+}
+
+/// Lean: `Leanto.Impl.stringFindS` (Leanto/Impl.lean:361)
+pub(crate) fn leanto_impl_string_find_s2(s: String, p: String) -> Nat {
+    let x = leanto_impl_string_find_s(s.clone(), p);
+    x.unwrap_or(rt::str_utf8_size(&s))
+}
+
+/// Lean: `Leanto.Impl.stringRevFind?P` (Leanto/Impl.lean:364)
+pub(crate) fn leanto_impl_string_rev_find_p(s: String, p: Arc<dyn Fn(char) -> bool>) -> Option<Nat> {
+    let x = rt::str_utf8_size(&s);
+    leanto_impl_rev_find_from_p(s, p, &x + 1, x.clone())
+}
+
+/// Lean: `Leanto.Impl.posFindP` (Leanto/Impl.lean:371)
+pub(crate) fn leanto_impl_pos_find_p(s: String, q: Nat, p: Arc<dyn Fn(char) -> bool>) -> Nat {
+    let x5 = leanto_impl_find_from_p(s.clone(), p, rt::str_utf8_size(&s) + 1 - &q, q.clone());
+    x5.unwrap_or(rt::str_utf8_size(&s))
+}
+
+/// Lean: `Leanto.Impl.posFindS` (Leanto/Impl.lean:378)
+pub(crate) fn leanto_impl_pos_find_s(s: String, q: Nat, p: String) -> Nat {
+    if p.is_empty() { q } else {
+        let x8 = leanto_impl_find_from_s(s.clone(), p, rt::str_utf8_size(&s) + 1 - &q, q.clone());
+        x8.unwrap_or(rt::str_utf8_size(&s))
+    }
+}
+
+/// Lean: `Leanto.Impl.splitFrom` (Leanto/Impl.lean:392)
+pub(crate) fn leanto_impl_split_from(p: Arc<dyn Fn(char) -> bool>, incl: bool, x: List<char>, mut x2: List<char>, mut x3: List<String>) -> List<String> {
+    let mut i = 0;
+    loop {
+        let y: bool;
+        if i >= x.len() {
+            if incl {
+                y = x2.is_empty();
+            } else {
+                y = incl;
+            }
+        } else {
+            let head = x[i];
+            if p(head) {
+                let y2 = if incl { List::cons(head, x2).reverse() } else { x2.reverse() };
+                (i, x2, x3) = (i + 1, List::new(), List::cons(y2.iter().collect::<String>(), x3));
+                continue;
+            } else {
+                (i, x2) = (i + 1, List::cons(head, x2));
+                continue;
+            }
+        }
+        if y {
+            return x3.reverse();
+        } else {
+            return List::cons(x2.reverse().iter().collect::<String>(), x3).reverse();
+        }
+    }
+}
+
+/// Lean: `Leanto.Impl.stringSplitS` (Leanto/Impl.lean:407)
+pub(crate) fn leanto_impl_string_split_s(s: String, p: String) -> List<String> {
+    if p.is_empty() {
+        List::cons(String::from(""), rt::str_chars(&s).map(|c| c.to_string()).append(List::cons(String::from(""), List::new())))
+    } else { rt::str_split_on(&s, &p) }
+}
+
+/// Lean: `Leanto.Impl.stringSplitInclusiveS` (Leanto/Impl.lean:418)
+pub(crate) fn leanto_impl_string_split_inclusive_s(s: String, p: String) -> List<String> {
+    if p.is_empty() {
+        List::cons(String::from(""), rt::str_chars(&s).map(|c| c.to_string()))
+    } else {
+        let parts = rt::str_split_on(&s, &p);
+        let x11 = parts.last();
+        let y = x11.unwrap_or(String::from(""));
+        let x17 = parts.clone().take(&(parts.length() - 1)).map(|x| x + &p);
+        if y.is_empty() { x17.append(List::new()) } else { x17.append(List::cons(y, List::new())) }
+    }
 }

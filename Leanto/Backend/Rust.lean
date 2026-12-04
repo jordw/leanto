@@ -858,7 +858,10 @@ partial def primTy (op : String) (as : List Expr) : PM (Option Ty) := do
   | "string_to_utf8", _ => return some (.array (.uint 8))
   | "string_of_list", _ | "string_push", _ | "string_singleton", _ => return some .string
   | "string_split_on", _ => return some (.list .string)
-  | "string_contains", _ => return some .bool
+  | "string_contains", _ | "string_is_valid", _ => return some .bool
+  | "string_get", _ => return some .char
+  | "string_extract", _ => return some .string
+  | "string_utf8_size", _ | "string_prev", _ => return some .nat
   | "string_replace", _ => return some .string
   | "panic", [_, d] => typeOf d
   | "panic_unless", [_, _, d] => typeOf d
@@ -1427,6 +1430,21 @@ partial def primP (op : String) (as : List Expr) (exp : Option Ty) : PM (String 
   | "string_contains", [s, p] => do
     let _ ← useRt "self"
     return (s!"rt::str_contains({← rf s}, {← rf p})", 19)
+  | "string_utf8_size", [s] => do
+    let _ ← useRt "self"
+    return (s!"rt::str_utf8_size({← rf s})", 19)
+  | "string_get", [s, p] => do
+    let _ ← useRt "self"
+    return (s!"rt::str_get({← rf s}, {← rf p Ty.nat})", 19)
+  | "string_is_valid", [s, p] => do
+    let _ ← useRt "self"
+    return (s!"rt::str_is_valid({← rf s}, {← rf p Ty.nat})", 19)
+  | "string_prev", [s, p] => do
+    let _ ← useRt "self"
+    return (s!"rt::str_prev({← rf s}, {← rf p Ty.nat})", 19)
+  | "string_extract", [s, b, e] => do
+    let _ ← useRt "self"
+    return (s!"rt::str_extract({← rf s}, {← rf b Ty.nat}, {← rf e Ty.nat})", 19)
   | "string_replace", [s, p, r] => do
     let _ ← useRt "self"
     return (s!"rt::str_replace({← rf s}, {← rf p}, {← rf r})", 19)

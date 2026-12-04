@@ -43,6 +43,7 @@ pub mod fixtures {
     pub mod regress;
     pub mod semantics;
     pub mod spike;
+    pub mod str_pos;
     pub mod strs;
     pub mod trees;
     pub mod unused_param;

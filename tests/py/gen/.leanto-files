@@ -26,6 +26,7 @@ fixtures/regress/__init__.py
 fixtures/regress/child.py
 fixtures/semantics.py
 fixtures/spike.py
+fixtures/str_pos.py
 fixtures/strs.py
 fixtures/trees.py
 fixtures/unused_param.py

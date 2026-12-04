@@ -10,6 +10,8 @@ Fixtures/Unsupported.lean:97:1: error: `Std.HashMap` with keys of type `Fixtures
   in `Fixtures.Unsupported.keyed`
 Fixtures/Unsupported.lean:74:1: error: `Std.HashMap.toList` is not supported: its result depends on the order of the map's entries, which comes from Lean's hash table layout. Iterate over a list of the keys instead (e.g. `peers.map (m.getD · d)`), or only use the list in ways that ignore its order (`HashSet.ofList (m.keys.map f)`, `length`, `any`, `all`, `contains`)
   in `Fixtures.Unsupported.mapEntries`
+Fixtures/Unsupported.lean:249:1: error: Lean's iterators (`Std.Iter`: `s.split p` in a `for` loop or a fold, `(s.split p).map f`, `s.positions`, `s.chars`, …) are not supported, except the pieces of a split as a list: take `(s.split p).toList` (or `toArray`) and loop over that, or `s.toList` for the characters
+  in `Fixtures.Unsupported.positionsList`
 Fixtures/Unsupported.lean:137:1: error: fields of `Fixtures.Unsupported.Primes`: `a'` and `a_` would both be named `a_` in generated code; rename one of them
   in `Fixtures.Unsupported.primesSum`
 Fixtures/Unsupported.lean:178:1: error: `Std.HashSet.ofList` with keys of type `Fixtures.Unsupported.Release` is not supported: its `BEq` instance `Fixtures.Unsupported.instBEqRelease` is not equality by value (generated maps and sets compare keys field by field, like `deriving BEq` or `deriving DecidableEq`). Derive the instance, or key the map by a value that keeps only the fields that matter
@@ -20,14 +22,22 @@ Fixtures/Unsupported.lean:82:1: error: `Std.HashSet.toList` is not supported: it
   in `Fixtures.Unsupported.setElems`
 Fixtures/Unsupported.lean:27:1: error: type depends on a value (dependent types are not supported)
   in `Fixtures.Unsupported.sizedLen`
+Fixtures/Unsupported.lean:256:1: error: a `String.Slice`'s underlying string and its bounds in that string (`str`, `startInclusive`, `endExclusive`, `Slice.Pos.str`) are not supported: leanto represents a slice by its contents. Positions within the slice (`startPos`, `endPos`, `find?`, `Pos.get`, …) work, and `copy` gives the contents
+  in `Fixtures.Unsupported.sliceStr`
 Fixtures/Unsupported.lean:120:1: error: `for` over a `Subarray` (`arr[a:b]`) is not supported yet: loop over `arr.extract a b` instead
   in `Fixtures.Unsupported.sliceWarn`
+Fixtures/Unsupported.lean:229:1: error: Lean's iterators (`Std.Iter`: `s.split p` in a `for` loop or a fold, `(s.split p).map f`, `s.positions`, `s.chars`, …) are not supported, except the pieces of a split as a list: take `(s.split p).toList` (or `toArray`) and loop over that, or `s.toList` for the characters
+  in `Fixtures.Unsupported.splitLoop`
+Fixtures/Unsupported.lean:242:1: error: Lean's iterators (`Std.Iter`: `s.split p` in a `for` loop or a fold, `(s.split p).map f`, `s.positions`, `s.chars`, …) are not supported, except the pieces of a split as a list: take `(s.split p).toList` (or `toArray`) and loop over that, or `s.toList` for the characters
+  in `Fixtures.Unsupported.splitMap`
 Fixtures/Unsupported.lean:63:1: error: `for` over a `Subarray` (`arr[a:b]`) is not supported yet: loop over `arr.extract a b` instead
   in `Fixtures.Unsupported.sumSlice`
 Fixtures/Unsupported.lean:160:1: error: type depends on a value (dependent types are not supported)
   in `Fixtures.Unsupported.unchecked`
 Fixtures/Unsupported.lean:44:1: error: calling `Fixtures.Unsupported.lastOf` with type argument `Option α` is not supported yet: an `Option` of a type parameter, which generic code does not box, so `some none` and `none` would be the same value
   in `Fixtures.Unsupported.lastOfOpts`
+Fixtures/Unsupported.lean:264:1: error: a `String.Slice`'s underlying string and its bounds in that string (`str`, `startInclusive`, `endExclusive`, `Slice.Pos.str`) are not supported: leanto represents a slice by its contents. Positions within the slice (`startPos`, `endPos`, `find?`, `Pos.get`, …) work, and `copy` gives the contents
+  in `String.Slice.Pos.str`, needed by `Fixtures.Unsupported.slicePosStr`
 Fixtures/Unsupported.lean:217:1: error: `Fixtures.Unsupported.sq` has `@[implemented_by Fixtures.Unsupported.sqImpl]`, which leanto does not support: Lean's stored code for `List.forIn'.loop._at_.Fixtures.Unsupported.sumSq.spec_0` (used for do-blocks) already calls `Fixtures.Unsupported.sqImpl` instead of `Fixtures.Unsupported.sq`, and nothing checks that the two agree. Remove the attribute, or keep the call out of exported code
   in `List.forIn'.loop._at_.Fixtures.Unsupported.sumSq.spec_0`
 Fixtures/Unsupported.lean:101:1: error: `Std.HashMap.toList` is not supported: its result depends on the order of the map's entries, which comes from Lean's hash table layout. Iterate over a list of the keys instead (e.g. `peers.map (m.getD · d)`), or only use the list in ways that ignore its order (`HashSet.ofList (m.keys.map f)`, `length`, `any`, `all`, `contains`)

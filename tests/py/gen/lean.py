@@ -22,11 +22,24 @@ class BEq[A]:
 
 
 @dataclass(frozen=True, slots=True)
+class Substring_Raw:
+    str: str
+    start_pos: int
+    stop_pos: int
+
+
+@dataclass(frozen=True, slots=True)
 class ToString[A]:
     to_string: Callable[[A], str]
 
 
 type Ordering = Literal["lt", "eq", "gt"]
+
+
+@dataclass(frozen=True, slots=True)
+class String_Legacy_Iterator:
+    s: str
+    i: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,6 +71,19 @@ def inst_b_eq_of_decidable_eq[A](inst: Callable[[A, A], bool]) -> BEq[A]:
 def inst_inhabited_nat() -> Inhabited[int]:
     """Lean: `instInhabitedNat` (Init/Prelude.lean:1373)."""
     return Inhabited(default=0)
+
+
+def char_utf8_size(c: str) -> int:
+    """Lean: `Char.utf8Size` (Init/Prelude.lean:3047)."""
+    v = ord(c)
+    if v <= 127:
+        return 1
+    elif v <= 2047:
+        return 2
+    elif v <= 65535:
+        return 3
+    else:
+        return 4
 
 
 def inst_inhabited_list[A]() -> Inhabited[tuple[A, ...]]:  # pyright: ignore[reportInvalidTypeVarUse]
@@ -108,6 +134,18 @@ def inst_decidable_eq_list[A](inst: Callable[[A, A], bool], xs: tuple[A, ...], y
                 return list_beq(inst_b_eq_of_decidable_eq(inst), tail2, tail3)
             else:
                 return False
+
+
+def substring_raw_bsize(x: Substring_Raw) -> int:
+    """Lean: `Substring.Raw.bsize` (Init/Prelude.lean:3777)."""
+    start_pos = x.start_pos
+    stop_pos = x.stop_pos
+    return rt.nat_sub(stop_pos, start_pos)
+
+
+def string_to_raw_substring(s: str) -> Substring_Raw:
+    """Lean: `String.toRawSubstring` (Init/Prelude.lean:3801)."""
+    return Substring_Raw(str=s, start_pos=0, stop_pos=rt.string_utf8_size(s))
 
 
 def inst_b_eq_option_beq[A](inst: BEq[A], x: A | None, x2: A | None) -> bool:
@@ -285,6 +323,11 @@ def char_is_whitespace(c: str) -> bool:
             return x10
         else:
             return c == "\r" or c == "\n"
+
+
+def char_is_digit(c: str) -> bool:
+    """Lean: `Char.isDigit` (Init/Data/Char/Basic.lean:124)."""
+    return "0" <= c and c <= "9"
 
 
 def char_to_lower(c: str) -> str:
@@ -483,6 +526,212 @@ def list_to_string[A](inst: ToString[A], x: tuple[A, ...]) -> str:
             return "[" + inst.to_string(head) + "]"
         else:
             return functools.reduce(lambda l, r: l + ", " + inst.to_string(r), tail, "[" + inst.to_string(head)) + "]"
+
+
+def string_pos_raw_offset_of_pos_aux(s: str, pos: int, i: int, offset: int) -> int:
+    """Lean: `String.Pos.Raw.offsetOfPosAux` (Init/Data/String/Basic.lean:2949)."""
+    while True:
+        if pos <= i:
+            return offset
+        elif rt.string_utf8_size(s) <= i:
+            return offset
+        else:
+            i, offset = i + char_utf8_size(rt.string_get(s, i)), offset + 1
+            continue
+
+
+def string_pos_raw_substr_eq(s1: str, pos1: int, s2: str, pos2: int, sz: int) -> bool:
+    """Lean: `String.Pos.Raw.substrEq` (Init/Data/String/Basic.lean:2991)."""
+    x5 = pos1 + sz <= rt.string_utf8_size(s1)
+    if x5:
+        return pos2 + sz <= rt.string_utf8_size(s2) and _private_init_data_string_basic_0_string_pos_raw_substr_eq_loop(s1, s2, pos1, pos2, pos1 + sz)
+    else:
+        return x5
+
+
+def _private_init_data_string_basic_0_string_pos_raw_substr_eq_loop(s1: str, s2: str, off1: int, off2: int, stop1: int) -> bool:
+    """Lean: `_private.Init.Data.String.Basic.0.String.Pos.Raw.substrEq.loop` (Init/Data/String/Basic.lean:3002)."""
+    while True:
+        if off1 < stop1:
+            c_ = rt.string_get(s1, off1)
+            c_2 = rt.string_get(s2, off2)
+            x6 = c_ == c_2
+            if x6:
+                y: int
+                v = ord(c_)
+                if v <= 127:
+                    y = 1
+                elif v <= 2047:
+                    y = 2
+                elif v <= 65535:
+                    y = 3
+                else:
+                    y = 4
+                y2: int
+                v2 = ord(c_2)
+                if v2 <= 127:
+                    y2 = 1
+                elif v2 <= 2047:
+                    y2 = 2
+                elif v2 <= 65535:
+                    y2 = 3
+                else:
+                    y2 = 4
+                off1, off2 = off1 + y, off2 + y2
+                continue
+            else:
+                return x6
+        else:
+            return True
+
+
+def string_legacy_mk_iterator(s: str) -> String_Legacy_Iterator:
+    """Lean: `String.Legacy.mkIterator` (Init/Data/String/Iterator.lean:56)."""
+    return String_Legacy_Iterator(s=s, i=0)
+
+
+def string_legacy_iterator_curr(x: String_Legacy_Iterator) -> str:
+    """Lean: `String.Legacy.Iterator.curr` (Init/Data/String/Iterator.lean:93)."""
+    s = x.s
+    i = x.i
+    return rt.string_get(s, i)
+
+
+def string_legacy_iterator_next(x: String_Legacy_Iterator) -> String_Legacy_Iterator:
+    """Lean: `String.Legacy.Iterator.next` (Init/Data/String/Iterator.lean:108)."""
+    s = x.s
+    i = x.i
+    return String_Legacy_Iterator(s=s, i=i + char_utf8_size(rt.string_get(s, i)))
+
+
+def string_legacy_iterator_has_next(x: String_Legacy_Iterator) -> bool:
+    """Lean: `String.Legacy.Iterator.hasNext` (Init/Data/String/Iterator.lean:136)."""
+    s = x.s
+    i = x.i
+    return i < rt.string_utf8_size(s)
+
+
+def _substring_raw_to_slice_(s: Substring_Raw) -> str | None:
+    """Lean: `Substring.Raw.toSlice?` (Init/Data/String/Substring.lean:32)."""
+    x = s.str
+    x2 = s.start_pos
+    if rt.string_is_valid(x, x2):
+        if rt.string_is_valid(s.str, s.stop_pos):
+            if s.start_pos <= s.stop_pos:
+                return rt.string_extract(x, x2, s.stop_pos)
+            else:
+                return None
+        else:
+            return None
+    else:
+        return None
+
+
+def substring_raw_to_string(x: Substring_Raw) -> str:
+    """Lean: `Substring.Raw.toString` (Init/Data/String/Substring.lean:55)."""
+    str_ = x.str
+    start_pos = x.start_pos
+    stop_pos = x.stop_pos
+    return rt.string_extract(str_, start_pos, stop_pos)
+
+
+def _substring_raw_next(x: Substring_Raw, x2: int) -> int:
+    """Lean: `Substring.Raw.next` (Init/Data/String/Substring.lean:80)."""
+    str_ = x.str
+    start_pos = x.start_pos
+    stop_pos = x.stop_pos
+    abs_p = start_pos + x2
+    if abs_p == stop_pos:
+        return x2
+    else:
+        return rt.nat_sub(abs_p + char_utf8_size(rt.string_get(str_, abs_p)), start_pos)
+
+
+def _substring_raw_nextn(x: Substring_Raw, x2: int, x3: int) -> int:
+    """Lean: `Substring.Raw.nextn` (Init/Data/String/Substring.lean:117)."""
+    while True:
+        if x2 == 0:
+            return x3
+        else:
+            n = rt.nat_sub(x2, 1)
+            x2, x3 = n, _substring_raw_next(x, x3)
+            continue
+
+
+def substring_raw_pos_of(s: Substring_Raw, c: str) -> int:
+    """Lean: `Substring.Raw.posOf` (Init/Data/String/Substring.lean:154)."""
+    x5 = rt.option_map(lambda x: leanto_impl_string_find_c(x, c), _substring_raw_to_slice_(s))
+    if x5 is None:
+        return substring_raw_bsize(s)
+    else:
+        val = x5
+        return val
+
+
+def substring_raw_drop(x: Substring_Raw, x2: int) -> Substring_Raw:
+    """Lean: `Substring.Raw.drop` (Init/Data/String/Substring.lean:161)."""
+    str_ = x.str
+    start_pos = x.start_pos
+    stop_pos = x.stop_pos
+    return Substring_Raw(str=str_, start_pos=start_pos + _substring_raw_nextn(x, x2, 0), stop_pos=stop_pos)
+
+
+def substring_raw_extract(x: Substring_Raw, x2: int, x3: int) -> Substring_Raw:
+    """Lean: `Substring.Raw.extract` (Init/Data/String/Substring.lean:210)."""
+    str_ = x.str
+    start_pos = x.start_pos
+    stop_pos = x.stop_pos
+    if x3 <= x2:
+        return Substring_Raw(str="", start_pos=0, stop_pos=0)
+    else:
+        return Substring_Raw(str=str_, start_pos=min(stop_pos, start_pos + x2), stop_pos=min(stop_pos, start_pos + x3))
+
+
+def _substring_raw_take_while_aux(s: str, stop_pos: int, p: Callable[[str], bool], i: int) -> int:
+    """Lean: `Substring.Raw.takeWhileAux` (Init/Data/String/Substring.lean:299)."""
+    while True:
+        x4 = i < stop_pos
+        if x4:
+            if p(rt.string_get(s, i)) == x4:
+                i = i + char_utf8_size(rt.string_get(s, i))
+                continue
+            else:
+                return i
+        else:
+            return i
+
+
+def substring_raw_take_while(x: Substring_Raw, x2: Callable[[str], bool]) -> Substring_Raw:
+    """Lean: `Substring.Raw.takeWhile` (Init/Data/String/Substring.lean:308)."""
+    str_ = x.str
+    start_pos = x.start_pos
+    stop_pos = x.stop_pos
+    e = _substring_raw_take_while_aux(str_, stop_pos, x2, start_pos)
+    return Substring_Raw(str=str_, start_pos=start_pos, stop_pos=e)
+
+
+def substring_raw_drop_while(x: Substring_Raw, x2: Callable[[str], bool]) -> Substring_Raw:
+    """Lean: `Substring.Raw.dropWhile` (Init/Data/String/Substring.lean:321)."""
+    str_ = x.str
+    start_pos = x.start_pos
+    stop_pos = x.stop_pos
+    b = _substring_raw_take_while_aux(str_, stop_pos, x2, start_pos)
+    return Substring_Raw(str=str_, start_pos=b, stop_pos=stop_pos)
+
+
+def string_split_aux(s: str, p: Callable[[str], bool], b: int, i: int, r: tuple[str, ...]) -> tuple[str, ...]:
+    """Lean: `String.splitAux` (Init/Data/String/Legacy.lean:22)."""
+    while True:
+        if rt.string_utf8_size(s) <= i:
+            r2 = rt.list_cons(rt.string_extract(s, b, i), r)
+            return r2[::-1]
+        elif p(rt.string_get(s, i)):
+            i_ = i + char_utf8_size(rt.string_get(s, i))
+            b, i, r = i_, i_, rt.list_cons(rt.string_extract(s, b, i), r)
+            continue
+        else:
+            i = i + char_utf8_size(rt.string_get(s, i))
+            continue
 
 
 def leanto_impl_string_compare(a: str, b: str) -> Ordering:
@@ -702,6 +951,296 @@ def leanto_impl_string_drop_suffix_s2(s: str, p: str) -> str:
 def leanto_impl_string_trim_ascii_end(s: str) -> str:
     """Lean: `Leanto.Impl.stringTrimAsciiEnd` (Leanto/Impl.lean:224)."""
     return "".join(list_drop_while(char_is_whitespace, tuple(s)[::-1])[::-1])
+
+
+def leanto_impl_raw_get_(s: str, p: int) -> str | None:
+    """Lean: `Leanto.Impl.rawGet?` (Leanto/Impl.lean:241)."""
+    y: bool
+    x2 = p < rt.string_utf8_size(s)
+    if x2:
+        y = rt.string_is_valid(s, p)
+    else:
+        y = x2
+    if y:
+        return rt.string_get(s, p)
+    else:
+        return None
+
+
+def leanto_impl_raw_get_bang(s: str, p: int) -> str:
+    """Lean: `Leanto.Impl.rawGetBang` (Leanto/Impl.lean:245)."""
+    y: bool
+    x3 = p < rt.string_utf8_size(s)
+    if x3:
+        y = rt.string_is_valid(s, p)
+    else:
+        y = x3
+    if y:
+        return rt.string_get(s, p)
+    else:
+        return rt.panic("PANIC at " + "Leanto.Impl.rawGetBang" + " " + "Leanto.Impl" + ":" + str(249) + ":" + str(7) + ": " + "invalid `String.Pos` at `String.get!`", char_inst_inhabited().default)
+
+
+def leanto_impl_pos_get_(s: str, p: int) -> str | None:
+    """Lean: `Leanto.Impl.posGet?` (Leanto/Impl.lean:258)."""
+    if p == rt.string_utf8_size(s):
+        return None
+    else:
+        return rt.string_get(s, p)
+
+
+def leanto_impl_pos_get_bang(s: str, p: int) -> str:
+    """Lean: `Leanto.Impl.posGetBang` (Leanto/Impl.lean:262)."""
+    if p == rt.string_utf8_size(s):
+        return rt.panic("PANIC at " + "Leanto.Impl.posGetBang" + " " + "Leanto.Impl" + ":" + str(264) + ":" + str(29) + ": " + "Cannot retrieve character at end position", char_inst_inhabited().default)
+    else:
+        return rt.string_get(s, p)
+
+
+def leanto_impl_pos_next_(s: str, p: int) -> int | None:
+    """Lean: `Leanto.Impl.posNext?` (Leanto/Impl.lean:267)."""
+    if p == rt.string_utf8_size(s):
+        return None
+    else:
+        return p + char_utf8_size(rt.string_get(s, p))
+
+
+def leanto_impl_pos_next_bang(s: str, p: int) -> int:
+    """Lean: `Leanto.Impl.posNextBang` (Leanto/Impl.lean:271)."""
+    if p == rt.string_utf8_size(s):
+        return rt.panic("PANIC at " + "Leanto.Impl.posNextBang" + " " + "Leanto.Impl" + ":" + str(273) + ":" + str(29) + ": " + "Cannot advance the end position", inst_inhabited_nat().default)
+    else:
+        return p + char_utf8_size(rt.string_get(s, p))
+
+
+def leanto_impl_pos_prev_(s: str, p: int) -> int | None:
+    """Lean: `Leanto.Impl.posPrev?` (Leanto/Impl.lean:278)."""
+    if p == 0:
+        return None
+    else:
+        return rt.string_prev(s, p)
+
+
+def leanto_impl_pos_prev_bang(s: str, p: int) -> int:
+    """Lean: `Leanto.Impl.posPrevBang` (Leanto/Impl.lean:281)."""
+    if p == 0:
+        return rt.panic("PANIC at " + "Leanto.Impl.posPrevBang" + " " + "Leanto.Impl" + ":" + str(283) + ":" + str(16) + ": " + "The start position has no previous position", inst_inhabited_nat().default)
+    else:
+        return rt.string_prev(s, p)
+
+
+def leanto_impl_pos_(s: str, p: int) -> int | None:
+    """Lean: `Leanto.Impl.pos?` (Leanto/Impl.lean:285)."""
+    if rt.string_is_valid(s, p):
+        return p
+    else:
+        return None
+
+
+def leanto_impl_pos_bang(s: str, p: int) -> int:
+    """Lean: `Leanto.Impl.posBang` (Leanto/Impl.lean:288)."""
+    if rt.string_is_valid(s, p):
+        return p
+    else:
+        return rt.panic("PANIC at " + "Leanto.Impl.posBang" + " " + "Leanto.Impl" + ":" + str(290) + ":" + str(46) + ": " + "Offset is not at a valid UTF-8 character boundary", inst_inhabited_nat().default)
+
+
+def leanto_impl_slice_(s: str, b: int, e: int) -> str | None:
+    """Lean: `Leanto.Impl.slice?` (Leanto/Impl.lean:302)."""
+    if b <= e:
+        return rt.string_extract(s, b, e)
+    else:
+        return None
+
+
+def leanto_impl_slice_bang(s: str, b: int, e: int) -> str:
+    """Lean: `Leanto.Impl.sliceBang` (Leanto/Impl.lean:305)."""
+    if b <= e:
+        return rt.string_extract(s, b, e)
+    else:
+        return rt.panic("PANIC at " + "Leanto.Impl.sliceBang" + " " + "Leanto.Impl" + ":" + str(307) + ":" + str(35) + ": " + "Starting position must be less than or equal to end position.", string_inst_inhabited().default)
+
+
+def leanto_impl_find_from_p(s: str, p: Callable[[str], bool], x: int, x2: int) -> int | None:
+    """Lean: `Leanto.Impl.findFromP` (Leanto/Impl.lean:315)."""
+    while True:
+        if x == 0:
+            return None
+        else:
+            n = rt.nat_sub(x, 1)
+            x5 = x2 < rt.string_utf8_size(s)
+            if x5:
+                c = rt.string_get(s, x2)
+                if p(c) == x5:
+                    return x2
+                else:
+                    x, x2 = n, x2 + char_utf8_size(c)
+                    continue
+            else:
+                return None
+
+
+def leanto_impl_rev_find_from_p(s: str, p: Callable[[str], bool], x: int, x2: int) -> int | None:
+    """Lean: `Leanto.Impl.revFindFromP` (Leanto/Impl.lean:325)."""
+    while True:
+        if x == 0:
+            return None
+        else:
+            n = rt.nat_sub(x, 1)
+            if x2 == 0:
+                return None
+            else:
+                r = rt.string_prev(s, x2)
+                if p(rt.string_get(s, r)):
+                    return r
+                else:
+                    x, x2 = n, r
+                    continue
+
+
+def _leanto_impl_find_from_s(s: str, pat: str, x: int, x2: int) -> int | None:
+    """Lean: `Leanto.Impl.findFromS` (Leanto/Impl.lean:334)."""
+    while True:
+        if x == 0:
+            return None
+        else:
+            n = rt.nat_sub(x, 1)
+            x5 = x2 + rt.string_utf8_size(pat)
+            x7 = x5 <= rt.string_utf8_size(s)
+            if x7:
+                x8 = x2
+                if (rt.string_extract(s, x8, x5) == pat) == x7:
+                    return x2
+                else:
+                    x, x2 = n, x2 + char_utf8_size(rt.string_get(s, x8))
+                    continue
+            else:
+                return None
+
+
+def leanto_impl_string_find_s(s: str, p: str) -> int | None:
+    """Lean: `Leanto.Impl.stringFind?S` (Leanto/Impl.lean:350)."""
+    if p == "":
+        return 0
+    else:
+        return _leanto_impl_find_from_s(s, p, rt.string_utf8_size(s) + 1, 0)
+
+
+def leanto_impl_string_find_p(s: str, p: Callable[[str], bool]) -> int:
+    """Lean: `Leanto.Impl.stringFindP` (Leanto/Impl.lean:355)."""
+    x = leanto_impl_find_from_p(s, p, rt.string_utf8_size(s) + 1, 0)
+    if x is None:
+        return rt.string_utf8_size(s)
+    else:
+        val = x
+        return val
+
+
+def leanto_impl_string_find_c(s: str, c: str) -> int:
+    """Lean: `Leanto.Impl.stringFindC` (Leanto/Impl.lean:358)."""
+    x = leanto_impl_find_from_p(s, lambda x_1: x_1 == c, rt.string_utf8_size(s) + 1, 0)
+    if x is None:
+        return rt.string_utf8_size(s)
+    else:
+        val = x
+        return val
+
+
+def leanto_impl_string_find_s2(s: str, p: str) -> int:
+    """Lean: `Leanto.Impl.stringFindS` (Leanto/Impl.lean:361)."""
+    x = leanto_impl_string_find_s(s, p)
+    if x is None:
+        return rt.string_utf8_size(s)
+    else:
+        val = x
+        return val
+
+
+def leanto_impl_string_rev_find_p(s: str, p: Callable[[str], bool]) -> int | None:
+    """Lean: `Leanto.Impl.stringRevFind?P` (Leanto/Impl.lean:364)."""
+    x = rt.string_utf8_size(s)
+    return leanto_impl_rev_find_from_p(s, p, x + 1, x)
+
+
+def leanto_impl_pos_find_p(s: str, q: int, p: Callable[[str], bool]) -> int:
+    """Lean: `Leanto.Impl.posFindP` (Leanto/Impl.lean:371)."""
+    x5 = leanto_impl_find_from_p(s, p, rt.nat_sub(rt.string_utf8_size(s) + 1, q), q)
+    if x5 is None:
+        return rt.string_utf8_size(s)
+    else:
+        val = x5
+        return val
+
+
+def leanto_impl_pos_find_s(s: str, q: int, p: str) -> int:
+    """Lean: `Leanto.Impl.posFindS` (Leanto/Impl.lean:378)."""
+    if p == "":
+        return q
+    else:
+        x8 = _leanto_impl_find_from_s(s, p, rt.nat_sub(rt.string_utf8_size(s) + 1, q), q)
+        if x8 is None:
+            return rt.string_utf8_size(s)
+        else:
+            val = x8
+            return val
+
+
+def leanto_impl_split_from(p: Callable[[str], bool], incl: bool, x: tuple[str, ...], x2: tuple[str, ...], x3: tuple[str, ...]) -> tuple[str, ...]:
+    """Lean: `Leanto.Impl.splitFrom` (Leanto/Impl.lean:392)."""
+    x3 = rt.rev_own(x3)
+    i: int = 0
+    while True:
+        y: bool
+        if i >= len(x):
+            if incl:
+                y = len(x2) == 0
+            else:
+                y = incl
+        else:
+            head = x[i]
+            if p(head):
+                y2: tuple[str, ...]
+                if incl:
+                    y2 = rt.list_cons(head, x2)[::-1]
+                else:
+                    y2 = x2[::-1]
+                i, x2, x3 = i + 1, (), rt.push_owned(x3, "".join(y2))
+                continue
+            else:
+                i, x2 = i + 1, rt.list_cons(head, x2)
+                continue
+        if y:
+            return rt.freeze(x3)
+        else:
+            return rt.list_cons("".join(x2[::-1]), rt.unrev(x3))[::-1]
+
+
+def leanto_impl_string_split_s(s: str, p: str) -> tuple[str, ...]:
+    """Lean: `Leanto.Impl.stringSplitS` (Leanto/Impl.lean:407)."""
+    if p == "":
+        return rt.list_cons("", tuple(c for c in tuple(s)) + rt.list_cons("", ()))
+    else:
+        return rt.string_split_on(s, p)
+
+
+def leanto_impl_string_split_inclusive_s(s: str, p: str) -> tuple[str, ...]:
+    """Lean: `Leanto.Impl.stringSplitInclusiveS` (Leanto/Impl.lean:418)."""
+    if p == "":
+        return rt.list_cons("", tuple(c for c in tuple(s)))
+    else:
+        parts = rt.string_split_on(s, p)
+        y: str
+        x11 = parts[-1] if parts else None
+        if x11 is None:
+            y = ""
+        else:
+            val = x11
+            y = val
+        x17 = tuple(x + p for x in parts[:rt.nat_sub(len(parts), 1)])
+        if y == "":
+            return x17 + ()
+        else:
+            return x17 + rt.list_cons(y, ())
 
 
 ordering_codec: rt.Codec[Ordering] = rt.enum_codec("Ordering", ("lt", "eq", "gt"))

@@ -524,6 +524,75 @@ func PanicUnless[T any](ok bool, msg string, v T) T {
 	return v
 }
 
+// String positions (String.Pos): UTF-8 byte offsets, as in Lean, and a Go
+// string's own bytes. Lean's meaning on any offset: mid-character and past
+// the end too (docs/design.md §3.4).
+
+// below is p as an index if it is below n, else -1.
+func below(p Nat, n int) int {
+	if v, ok := p.Uint64(); ok && v < uint64(n) {
+		return int(v)
+	}
+	return -1
+}
+
+// charStart is whether byte i (below the size) starts a character.
+func charStart(s string, i int) bool { return s[i]&0xC0 != 0x80 }
+
+// StrUtf8Size is Lean's String.utf8ByteSize.
+func StrUtf8Size(s string) Nat { return NatOf(uint64(len(s))) }
+
+// StrIsValid is Lean's String.Pos.Raw.isValid: the end, or the start of a
+// character.
+func StrIsValid(s string, p Nat) bool {
+	if i := below(p, len(s)); i >= 0 {
+		return charStart(s, i)
+	}
+	return p == NatOf(uint64(len(s)))
+}
+
+// StrGet is Lean's String.Pos.Raw.get: the character starting at byte p,
+// else 'A'.
+func StrGet(s string, p Nat) rune {
+	i := below(p, len(s))
+	if i < 0 || !charStart(s, i) {
+		return 'A'
+	}
+	r, _ := utf8.DecodeRuneInString(s[i:])
+	return r
+}
+
+// StrPrev is Lean's String.Pos.Raw.prev: the start of the character before
+// p (of the one p is inside), p - 1 past the end, 0 at 0.
+func StrPrev(s string, p Nat) Nat {
+	if p.IsZero() {
+		return p
+	}
+	if p.Gt(NatOf(uint64(len(s)))) {
+		return p.Sub(NatOf(1))
+	}
+	i := p.Int() - 1
+	for i > 0 && !charStart(s, i) {
+		i--
+	}
+	return NatOf(uint64(i))
+}
+
+// StrExtract is Lean's String.Pos.Raw.extract: the bytes from b to e;
+// nothing unless b starts a character before e, and up to the end if e is
+// not a position.
+func StrExtract(s string, b, e Nat) string {
+	i := below(b, len(s))
+	if !b.Lt(e) || i < 0 || !charStart(s, i) {
+		return ""
+	}
+	end := len(s)
+	if j := below(e, len(s)); j >= 0 && charStart(s, j) {
+		end = j
+	}
+	return s[i:end]
+}
+
 // SplitOn is Lean's String.splitOn: an empty separator gives [s]; otherwise
 // the parts between the leftmost non-overlapping occurrences.
 func SplitOn(s, sep string) []string {

@@ -64,6 +64,19 @@ def main : IO Unit := do
     "any", "all", "replace", "slices", "lists", "helpers"]
   let strs := strOps.flatMap (fun op => strArgs.map (s!"strs.{op}", ·)) ++ (trims ++ strArgs).map ("strs.trim", ·) ++
     ["Hello World|Hello|, |1", "A z\t9_~@[|a|-|0", "Éé ÿ\n|Éé|+|3", "MID|MIDDLE||2"].map ("strs.helpers", ·)
+  -- string positions (`Fixtures.StrPos`): `s|p|n`, UTF-8 byte offsets on
+  -- 1-, 2-, 3- and 4-byte characters (é, €, ∃, 😀, 𝒫), so that `n` and the
+  -- `raw` walks land mid-character and past the end
+  let posStrs := ["", "a", "é", "€", "😀", "aé€😀b", "L∃∀N", "𝒫(A)", "x,1é,€2,😀,", "a,,b,", "12ab34", "😀😀", "héllo, wörld"]
+  let posPats := [",", "", "é", "😀", "ab", "l"]
+  let posPatArgs := posStrs.flatMap fun s => posPats.map fun p => s!"{s}|{p}|0"
+  let posNumArgs := posStrs.flatMap fun s => [",", "😀"].flatMap fun p => [0, 1, 2, 3, 5, 100].map fun n => s!"{s}|{p}|{n}"
+  -- the operations that ignore the pattern and the number run once per string
+  let posOnce := posStrs.map fun s => s!"{s}|,|0"
+  let pos := (["raw", "extract", "walk", "pos", "bangs"].flatMap fun w => posOnce.map (s!"pos.{w}", ·)) ++
+    (["find?", "find", "revFind?", "fields", "split", "splitInclusive", "splitArray"].flatMap
+      fun w => posPatArgs.map (s!"pos.{w}", ·)) ++
+    (["getBang", "arith", "posOps", "posFind", "slice", "substring"].flatMap fun w => posNumArgs.map (s!"pos.{w}", ·))
   -- `for` over an `Array` (`Fixtures.ArrayLoops`)
   let arrays := ["sum", "firstBig", "sumUntil", "check", "pairs"].flatMap
       (fun w => ["", "0", "3", "1,2,3", "4,6,9,2", "7,0,3", "2,4,6,0,5", "1,3,8,1"].map (s!"arrays.{w}", ·)) ++
@@ -81,8 +94,8 @@ def main : IO Unit := do
   -- the scaling benchmarks at small sizes (`Fixtures.Perf`; the names are
   -- tests/perf/benches.tsv's)
   let perfs := ["consLoop", "consShared", "consRec", "matchRec", "tailHelper", "dropLoop", "parserRest", "loopRest", "prependLoop",
-    "pushLoop", "pushShared", "setLoop", "pushCalls", "pushField", "setField", "strPush", "strAppend", "strLength", "mapInsert",
+    "pushLoop", "pushShared", "setLoop", "pushCalls", "pushField", "setField", "strPush", "strAppend", "strLength", "posWalk", "posFields", "posFresh", "mapInsert",
     "mapShared", "mapTwoVersions"].flatMap fun w => [0, 1, 7].map fun k => (s!"perf.{w}", toString k)
-  let cases := (deep ++ parse ++ affixes ++ jps ++ enums ++ n53s ++ i53s ++ leases ++ fins ++ trees ++ nested ++ strs ++ arrays ++ generic ++ aliases ++ perfs).map fun (w, a) =>
+  let cases := (deep ++ parse ++ affixes ++ jps ++ enums ++ n53s ++ i53s ++ leases ++ fins ++ trees ++ nested ++ strs ++ pos ++ arrays ++ generic ++ aliases ++ perfs).map fun (w, a) =>
     Json.mkObj [("which", .str w), ("arg", .str a), ("result", .str (run w a))]
   IO.println (Json.arr cases.toArray).pretty

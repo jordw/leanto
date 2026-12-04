@@ -98,6 +98,84 @@ export function strContains(s: string, p: string): boolean {
   return s.includes(p);
 }
 
+/* String positions (`String.Pos`): UTF-8 byte offsets, as in Lean. A JS
+string is UTF-16, so the functions below read a UTF-8 copy of it, made once
+and kept for the last few strings used (`utf8Of`); an ASCII string, where a
+byte offset is a UTF-16 index, needs none. Lean's meaning on any offset:
+mid-character and past the end too (docs/design.md §3.4). */
+
+// through globalThis, as `utf8` below: no DOM or Node types needed
+const utf8Codecs = globalThis as unknown as {
+  TextEncoder: new () => { encode(s: string): Uint8Array };
+  TextDecoder: new () => { decode(u: Uint8Array): string };
+};
+const utf8Encoder = new utf8Codecs.TextEncoder();
+const utf8Decoder = new utf8Codecs.TextDecoder();
+/** The UTF-8 bytes of recently used strings; `null` for an ASCII one. */
+const utf8Cache = new Map<string, Uint8Array | null>();
+
+function utf8Of(s: string): Uint8Array | null {
+  const hit = utf8Cache.get(s);
+  if (hit !== undefined) return hit;
+  const u = /^[\x00-\x7f]*$/.test(s) ? null : utf8Encoder.encode(s);
+  if (utf8Cache.size >= 8) utf8Cache.delete(utf8Cache.keys().next().value as string);
+  utf8Cache.set(s, u);
+  return u;
+}
+
+/** `String.utf8ByteSize`. */
+export function strUtf8Size(s: string): bigint {
+  const u = utf8Of(s);
+  return BigInt(u === null ? s.length : u.length);
+}
+
+/** Whether byte `i` (below the size) starts a character. */
+function charStart(u: Uint8Array | null, i: number): boolean {
+  return u === null || (u[i]! & 0xC0) !== 0x80;
+}
+
+/** `String.Pos.Raw.isValid`: the end, or the start of a character. */
+export function strIsValid(s: string, p: bigint): boolean {
+  const u = utf8Of(s);
+  const n = u === null ? s.length : u.length;
+  return p === BigInt(n) || (p < BigInt(n) && charStart(u, Number(p)));
+}
+
+/** `String.Pos.Raw.get`: the character starting at byte `p`, else `'A'`. */
+export function strGet(s: string, p: bigint): string {
+  const u = utf8Of(s);
+  const n = u === null ? s.length : u.length;
+  if (p >= BigInt(n)) return "A";
+  const i = Number(p);
+  if (u === null) return s[i]!;
+  const b = u[i]!;
+  if ((b & 0xC0) === 0x80) return "A";
+  const w = b < 0x80 ? 1 : b < 0xE0 ? 2 : b < 0xF0 ? 3 : 4;
+  return utf8Decoder.decode(u.subarray(i, i + w));
+}
+
+/** `String.Pos.Raw.prev`: the start of the character before `p` (of the
+one `p` is inside), `p - 1` past the end, `0` at `0`. */
+export function strPrev(s: string, p: bigint): bigint {
+  const u = utf8Of(s);
+  const n = u === null ? s.length : u.length;
+  if (p === 0n) return 0n;
+  if (p > BigInt(n)) return p - 1n;
+  let i = Number(p) - 1;
+  while (i > 0 && !charStart(u, i)) i--;
+  return BigInt(i);
+}
+
+/** `String.Pos.Raw.extract`: the bytes from `b` to `e`; nothing unless `b`
+starts a character before `e`, and up to the end if `e` is not a position. */
+export function strExtract(s: string, b: bigint, e: bigint): string {
+  const u = utf8Of(s);
+  const n = u === null ? s.length : u.length;
+  if (b >= e || b >= BigInt(n) || !charStart(u, Number(b))) return "";
+  const end = e < BigInt(n) && charStart(u, Number(e)) ? Number(e) : n;
+  return u === null ? s.slice(Number(b), end) : utf8Decoder.decode(u.subarray(Number(b), end));
+}
+
 /** `String.replace` with a string pattern: the leftmost non-overlapping
 occurrences, left to right; an empty pattern matches before every code point
 and at the end. `split`/`join`, not `replaceAll`, whose replacement reads

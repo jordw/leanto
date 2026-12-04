@@ -23,6 +23,7 @@ fixtures/regress/child/child.go
 fixtures/regress/regress.go
 fixtures/semantics/semantics.go
 fixtures/spike/spike.go
+fixtures/strpos/strpos.go
 fixtures/strs/strs.go
 fixtures/trees/trees.go
 fixtures/unusedparam/unusedparam.go

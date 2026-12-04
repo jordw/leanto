@@ -520,7 +520,10 @@ partial def synthPrim (ctx : Ctx) (op : String) (as : List IR.Expr) : Option Ty 
   | "string_of_list" | "string_push" | "string_singleton" | "strbuf_str" => some .string
   | "strbuf_of" | "strbuf_push" | "strbuf_append" => some .strBuf
   | "string_split_on" => some (.list .string)
-  | "string_contains" => some .bool
+  | "string_contains" | "string_is_valid" => some .bool
+  | "string_get" => some .char
+  | "string_extract" => some .string
+  | "string_utf8_size" | "string_prev" => some .nat
   | "string_replace" => some .string
   | "panic" => arg 1
   | "panic_unless" => arg 2
@@ -894,6 +897,12 @@ partial def prim (op : String) (as : List IR.Expr) (exp : Option Ty) (exact : Bo
   | "string_singleton", [v] => return .call (.atom "string") [← a v (some .char)]
   | "string_split_on", [l, r] => rtCall "SplitOn" [← a l (some .string), ← a r (some .string)]
   | "string_contains", [l, r] => rtCall "StrContains" [← a l (some .string), ← a r (some .string)]
+  | "string_utf8_size", [s] => rtCall "StrUtf8Size" [← a s (some .string)]
+  | "string_get", [s, p] => rtCall "StrGet" [← a s (some .string), ← a p (some .nat)]
+  | "string_is_valid", [s, p] => rtCall "StrIsValid" [← a s (some .string), ← a p (some .nat)]
+  | "string_prev", [s, p] => rtCall "StrPrev" [← a s (some .string), ← a p (some .nat)]
+  | "string_extract", [s, b, e] =>
+    rtCall "StrExtract" [← a s (some .string), ← a b (some .nat), ← a e (some .nat)]
   | "string_replace", [s, p, r] =>
     rtCall "StrReplace" [← a s (some .string), ← a p (some .string), ← a r (some .string)]
   | "panic", [m, d] => rtCall "Panic" [← a m (some .string), ← x d (exp.orElse fun _ => s d)]

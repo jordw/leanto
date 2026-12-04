@@ -187,6 +187,47 @@ module Leanto
     # of whitespace).
     def string_split_on(s, sep) = sep.empty? || s.empty? ? [s] : s.split(Regexp.new(Regexp.escape(sep)), -1)
 
+    # String positions (`String.Pos`): UTF-8 byte offsets, as in Lean, and a
+    # Ruby string's own bytes (`getbyte`, `byteslice`: O(1) per character).
+    # Lean's meaning on any offset: mid-character and past the end too
+    # (docs/design.md §3.4).
+
+    # `String.utf8ByteSize`.
+    def string_utf8_size(s) = s.bytesize
+
+    # Whether byte `i` (below the size) starts a character.
+    def char_start?(s, i) = s.getbyte(i) & 0xC0 != 0x80
+
+    # `String.Pos.Raw.isValid`: the end, or the start of a character.
+    def string_is_valid(s, p) = p == s.bytesize || (p < s.bytesize && char_start?(s, p))
+
+    # `String.Pos.Raw.get`: the character starting at byte `p`, else `'A'`.
+    def string_get(s, p)
+      return "A" if p >= s.bytesize || !char_start?(s, p)
+      b = s.getbyte(p)
+      s.byteslice(p, b < 0x80 ? 1 : b < 0xE0 ? 2 : b < 0xF0 ? 3 : 4)
+    end
+
+    # `String.Pos.Raw.prev`: the start of the character before `p` (of the
+    # one `p` is inside), `p - 1` past the end, `0` at `0`.
+    def string_prev(s, p)
+      return 0 if p.zero?
+      return p - 1 if p > s.bytesize
+      i = p - 1
+      i -= 1 while i.positive? && !char_start?(s, i)
+      i
+    end
+
+    # `String.Pos.Raw.extract`: the bytes from `b` to `e`; nothing unless `b`
+    # starts a character before `e`, and up to the end if `e` is not a
+    # position.
+    def string_extract(s, b, e)
+      n = s.bytesize
+      return "" if b >= e || b >= n || !char_start?(s, b)
+      e = n unless e < n && char_start?(s, e)
+      s.byteslice(b, e - b)
+    end
+
     # `String.contains` with a string pattern (the empty one occurs everywhere).
     def string_contains(s, p) = s.include?(p)
 

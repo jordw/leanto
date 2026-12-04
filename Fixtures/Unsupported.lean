@@ -219,4 +219,51 @@ error: `Fixtures.Unsupported.sq` has `@[implemented_by Fixtures.Unsupported.sqIm
   for x in xs do acc := acc + sq x
   return acc
 
+/-! String positions (`Fixtures.StrPos` has what works). -/
+
+/--
+error: Lean's iterators (`Std.Iter`: `s.split p` in a `for` loop or a fold, `(s.split p).map f`, `s.positions`, `s.chars`, …) are not supported, except the pieces of a split as a list: take `(s.split p).toList` (or `toArray`) and loop over that, or `s.toList` for the characters
+  in `Fixtures.Unsupported.splitLoop`
+-/
+#guard_msgs in
+/-- A `for` loop over the pieces of a split: Lean inlines the iterator's
+internals. -/
+@[leanto] def splitLoop (s : String) : Nat := Id.run do
+  let mut n := 0
+  for part in s.split ',' do
+    n := n + part.utf8ByteSize
+  return n
+
+/--
+error: Lean's iterators (`Std.Iter`: `s.split p` in a `for` loop or a fold, `(s.split p).map f`, `s.positions`, `s.chars`, …) are not supported, except the pieces of a split as a list: take `(s.split p).toList` (or `toArray`) and loop over that, or `s.toList` for the characters
+  in `Fixtures.Unsupported.splitMap`
+-/
+#guard_msgs in
+@[leanto] def splitMap (s : String) : List String := ((s.split ',').map (·.copy)).toList
+
+/--
+error: Lean's iterators (`Std.Iter`: `s.split p` in a `for` loop or a fold, `(s.split p).map f`, `s.positions`, `s.chars`, …) are not supported, except the pieces of a split as a list: take `(s.split p).toList` (or `toArray`) and loop over that, or `s.toList` for the characters
+  in `Fixtures.Unsupported.positionsList`
+-/
+#guard_msgs in
+@[leanto] def positionsList (s : String) : List Nat := s.positions.toList.map (·.val.offset.byteIdx)
+
+/--
+error: a `String.Slice`'s underlying string and its bounds in that string (`str`, `startInclusive`, `endExclusive`, `Slice.Pos.str`) are not supported: leanto represents a slice by its contents. Positions within the slice (`startPos`, `endPos`, `find?`, `Pos.get`, …) work, and `copy` gives the contents
+  in `Fixtures.Unsupported.sliceStr`
+-/
+#guard_msgs in
+/-- A slice passed in: its string and bounds are not known. -/
+@[leanto] def sliceStr (sl : String.Slice) : String := sl.str
+
+/--
+error: a `String.Slice`'s underlying string and its bounds in that string (`str`, `startInclusive`, `endExclusive`, `Slice.Pos.str`) are not supported: leanto represents a slice by its contents. Positions within the slice (`startPos`, `endPos`, `find?`, `Pos.get`, …) work, and `copy` gives the contents
+  in `String.Slice.Pos.str`, needed by `Fixtures.Unsupported.slicePosStr`
+-/
+#guard_msgs in
+/-- A slice's position as a position in its string. -/
+@[leanto] def slicePosStr (s : String) : Nat :=
+  let sl := s.toSlice.drop 1
+  sl.startPos.str.offset.byteIdx
+
 end Fixtures.Unsupported
