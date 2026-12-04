@@ -20,6 +20,15 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 
 ### Added
 
+- Assumption kits, prototyped on Raft (docs/assumptions.md): the
+  environment faults the Raft spec allows as a Lean value
+  (`Examples.RaftKit.Faults.spec`), proved equal to the spec's model and
+  carrying election safety to every stronger fault set
+  (`Proofs/RaftKit.lean`); `leanto-kit raft report` (dev package) shows
+  the shortest run breaking a safety property once each forbidden fault is
+  allowed; a generated host monitor (`Audit`) and a TypeScript
+  conformance harness (tests/ts/raftkit) that audits a host's network and
+  storage against the declaration.
 - docs/costs.md: what every primitive and printer pattern costs in Lean
   and in each language, marking where a language is asymptotically worse.
   `bin/test` fails when a primitive has no row; `bin/test --perf` times 21

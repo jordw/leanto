@@ -38,6 +38,10 @@ targets; Java, Go and Rust followed on the same Core IR without IR changes.
   witnesses; models for Paxos and Raft and mutants that it must catch.
 - **A measurement corpus** (`corpus/`, `bin/corpus`): 170 VERINA tasks run
   through every backend against Lean's own results (findings.md).
+- **An assumption kit for Raft** (§3.8, docs/assumptions.md): the
+  environment faults the spec allows as a Lean value proved equal to the
+  spec's model, `leanto-kit` showing which assumptions each safety
+  property needs, and a TS host harness auditing a host against them.
 - **Demos** (`demo/`): a site with a browser page per example (the Raft console, Paxos, an OR-Set, rollouts, money, check digits, semver) running the generated TS.
 
 ### Goals
@@ -638,6 +642,120 @@ are named inner functions (Python can't do multi-statement lambdas). The
 interpreter loops, so stack depth stays flat. Concurrency (races between two
 workflows) is outside the model; interpreters must lock/transaction.
 
+### 3.8 Assumption kits (prototype, 2026-12-04)
+
+A proof covers a model of the environment; a kit makes that model a value
+that the proofs, the explorer and the host can all be checked against
+(docs/assumptions.md is the user's view). Raft has the only one.
+
+**Pieces.**
+- `Examples/RaftKit.lean` (`@[leanto]`, generated in every language):
+  `Fault` (loss, duplication, reordering, misdelivery, forgery, crash,
+  loseTerm, loseVote, loseLog, sendBeforeSync), `Faults` (one flag per
+  fault: may the environment commit it), `Faults.spec` (the declaration:
+  loss, duplication, reordering, crash), `Faults.le`, `Persistent`,
+  `Node.persistent`/`Node.recover` (the host's restart from storage;
+  `recover_persistent`: it is `Node.restart`), `HostEvent` (a host's trace)
+  and `Audit` (the monitor).
+- `Examples/RaftEnv.lean`: the meaning of a `Faults`, as a relation
+  `EnvStep f size` over the spec's own `System` plus the history the
+  faults need (`previous`: each node's persistent state before its latest
+  step; `delivered`: transmission ids, i.e. positions in `System.sent`).
+  Duplication, FIFO order and loss are conditions on which positions may
+  be delivered; misdelivery and forgery add delivery to another node or of
+  any packet; `Restorable` says what a restart may come back with.
+- `Proofs/RaftKit.lean`: `reachable_of_env` (under any `f` with
+  `f.le Faults.spec`, every reachable world's system is `Spec.Reachable`),
+  hence `electionSafety_under`; and `env_of_reachable` (every spec-reachable
+  system is reached under `Faults.spec`). Together: the declaration is
+  exactly the spec's model, and the proof covers every stronger one.
+- `Examples/Explore/RaftKit.lean` and the `leanto-kit` executable
+  (`Kit.lean`): the explorer model with the environment as a parameter. The
+  network is a set when duplication and reordering are both allowed (the
+  spec's), a multiset when only reordering is, per-link FIFO queues
+  otherwise; misdelivery adds a delivery to every other node; restarts
+  come back exact, with term 0, no vote, an empty log, or as before the
+  last step, per allowed fault (the worst case of each). `report` runs the
+  safety properties under the declared set, stronger sets and each single
+  weakening, one combined search first (any property failing), then one
+  per property for its shortest run. tests/explore/kit.sh snapshots it.
+- `tests/ts/raftkit/`: a TypeScript host (seeded fault-injecting network,
+  storage, crashes, optional bugs), the harness feeding its events to the
+  generated `Audit.step`, a CLI (`run.ts`); tests/ts/raftkit.test.ts and
+  Lean vectors (tests/vectors/RaftKit.lean: traces built by a scripted
+  Lean host, one per fault, audited by Lean under four declarations).
+
+**The monitor.** It classifies each host event into the faults it commits
+(a delivery of an id already delivered is duplication; of an id below the
+highest delivered on its link, reordering; to a node other than `dst`,
+misdelivery; of a packet different from the transmission's, or a send of a
+packet no step returned, forgery; a send while storage differs from the
+node's state, sendBeforeSync; a restart, crash plus the lost fields;
+undelivered ids at `quiesced`, loss), counts them all, and keeps the first
+one the declaration forbids. A restart with two explanations (fields lost,
+or a stale store) is accepted when either is declared, as `Restorable`
+says. It also tracks the run's election and committed-log ghosts, so a
+report shows the broken assumption before the safety violation it causes.
+
+**What worked.** Writing the monitor in Lean and generating it: the
+harness and Lean agree by construction, and Lean's vectors pin it. Proving
+the declaration against the spec was cheap (the relation reuses
+`System.apply`/`update`, so both directions are a case split). The
+explorer found a shortest counterexample for every weakening it models
+(5 to 13 steps), and the TS harness caught each of six host bugs with the
+right assumption; the log-dropping store breaks state machine safety in a
+1,466-event run, 1,100 events after the monitor flagged it. Dogfooding the
+monitor through all six backends found four backend bugs (findings.md).
+
+**What did not, or not yet.**
+- Weakenings that only matter with client traffic are expensive: losing
+  the log needs 2 requests and 1 restart, 950k states to the 13-step run,
+  and proving the other properties hold at those bounds runs out of time.
+  The report caps each search (`--max-states`, default 500k) and says
+  "holds (bound)"; misdelivery's network is too large to finish even at 1
+  restart.
+- Loss cannot break a safety property on its own (a run with a packet
+  never delivered is a prefix of runs with it delivered later), so the
+  kit's "loss" only matters for FIFO links. The monitor can only see loss
+  when the host declares the network drained (`quiesced`).
+- Fault classification is per event and sometimes ambiguous (above); the
+  monitor follows the relation, but its messages pick one explanation.
+- The kit's vocabulary is Raft's: `Persistent` and the restart faults name
+  Raft's fields. A generic kit would take the persistent projection and
+  the packet type as parameters.
+
+**Proposed spec text (Specs/ is human-owned).** `electionSafety_under` and
+`env_of_reachable` are theorems about definitions outside `Specs/`. To make
+them part of the reviewed statement, add to `Specs/Raft.lean` (importing
+`Examples.RaftEnv`, or moving `World`/`EnvStep` there):
+
+```lean
+/-- Election safety in every environment that commits no fault outside
+`Faults.spec` (no misdelivery, forgery, lost persistent field, or send
+before sync). -/
+def electionSafetyUnderKit : Prop :=
+  ∀ f : Examples.RaftKit.Faults, f.le Examples.RaftKit.Faults.spec = true →
+    ∀ size w, Examples.RaftEnv.EnvReachable f size w →
+      ∀ t i j, (t, i) ∈ w.sys.elected → (t, j) ∈ w.sys.elected → i = j
+
+/-- The kit declares exactly the spec's environment. -/
+def kitIsSpec : Prop :=
+  ∀ size s, Reachable size s ↔
+    ∃ w, Examples.RaftEnv.EnvReachable Examples.RaftKit.Faults.spec size w ∧ w.sys = s
+```
+
+(`kitIsSpec` is `env_of_reachable` plus `reachable_of_env` at
+`Faults.spec`.)
+
+**For the explore API.** `Examples/Explore/RaftKit.lean` and `Kit.lean`
+are separate from `Explore.lean` because the explorer is being made
+attribute-registered. What should move onto it: the kit model as a model
+family parameterised by a `Faults` (the registry would need a way to pass
+`--allow`/`--forbid`), the report as a query over a family (`report`:
+every variant × every property, combined search then per property), and
+`Property` metadata saying which ones `Proofs/` proves. The fault
+vocabulary itself could become a library type once a second kit exists.
+
 ## 4. Repository layout (this repo)
 
 ```
@@ -669,7 +787,10 @@ Leanto.lean, Leanto/              the library
 Main.lean                         `leanto` CLI: list, dump-lcnf, dump-ir, gen,
                                   explore
 Examples/                         showcase programs: Billing, Paxos, Raft;
-  Explore/                        explorer models: Paxos, PaxosMutant, Raft
+                                  RaftKit, RaftEnv: Raft's assumption kit (§3.8)
+  Explore/                        explorer models: Paxos, PaxosMutant, Raft,
+                                  RaftKit (Raft under a fault set)
+Kit.lean                          `leanto-kit`: the kit report and queries (§3.8)
 Fixtures.lean, Fixtures/          test inputs (Lean lib Fixtures): Spike, Lib,
                                   Classes, Numbers, Collections, Regress
                                   (corpus regressions), Semantics (§3.4 edge
@@ -689,7 +810,8 @@ tests/vectors/*.lean → *.json     conformance vectors computed by Lean (Paxos,
 tests/<lang>/gen                  snapshot of `leanto gen Fixtures --to <lang>`
                                   (Examples/… and Fixtures/… inside), and the
                                   language's tests next to it:
-  tests/ts/*.test.ts              node:test
+  tests/ts/*.test.ts              node:test; tests/ts/raftkit/ is the Raft
+                                  kit's host and conformance harness (§3.8)
   tests/rb/*_test.rb              Minitest
   tests/py/*_test.py              pytest (pyright strict)
   tests/java/*Test.java           JUnit 5 (Json.java reads vectors)
@@ -697,7 +819,8 @@ tests/<lang>/gen                  snapshot of `leanto gen Fixtures --to <lang>`
   tests/rs/tests/*.rs             cargo test; tests/rs is a workspace holding
                                   the generated crate `fixtures` (serde_json
                                   only in the tests, for the vectors)
-tests/explore                     run.sh (explorer verdicts) and its snapshot
+tests/explore                     run.sh (explorer verdicts) and its snapshot;
+                                  kit.sh (leanto-kit) and its snapshot
 tests/host                        a host Lean project requiring leanto by
                                   path: run.sh builds it, regenerates TS and
                                   Ruby (snapshot tests/host/gen), runs them,
@@ -852,6 +975,7 @@ first three.
 | M4 `Step` workflows | **not started** |
 | M5 the agent loop | **partly**: elaboration-time `@[leanto]` checks, Specs↔Proofs pairing (`leanto check`, also run by `lake build` in Proofs/Axioms.lean), PR summaries (`leanto summary`) done (2026-11-29); **not done**: adapters, schema check, `leanto replay`, the `CLAUDE.md` snippet, the typed/tested/proven tiers beyond "proved / tested only" |
 | (new) explorer | **done**: `leanto-explore`, Paxos and Raft models, mutants |
+| (new) assumption kits | **prototype** (2026-12-04): Raft only (§3.8) |
 
 ### M0: frontend spike + Core IR (done 2026-11-27)
 Done when `leanto dump-ir Examples.Billing` prints stable JSON IR for every

@@ -121,6 +121,12 @@ Raft never has two leaders in one term, in any execution including
 crash-restarts. **Tested:** 240 Paxos and 180 Raft runs computed by Lean are
 reproduced step for step in all six languages.
 
+Raft also has an **assumption kit** ([`Examples/RaftKit.lean`](../Examples/RaftKit.lean),
+[assumptions.md](assumptions.md)): the network and storage faults its proof
+allows, stated in Lean and proved to be the spec's model; the explorer shows
+which forbidden fault breaks which property, and a TypeScript harness checks
+that a host stays within them.
+
 ## A whole app
 
 [`apps/billing/`](../apps/billing/) is subscription billing as a SaaS product
