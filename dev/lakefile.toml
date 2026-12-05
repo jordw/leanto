@@ -20,11 +20,12 @@ srcDir = ".."
 globs = ["Examples", "Examples.+"]
 
 # Test inputs: the root `Fixtures` (generated into tests/<lang>/gen) imports
-# Examples and the fixtures; Fixtures.Unsupported holds expected errors.
+# Examples and the fixtures; Fixtures.Unsupported holds expected errors,
+# Fixtures.SpecCheck the expected `#leanto_check_specs` problems.
 [[lean_lib]]
 name = "Fixtures"
 srcDir = ".."
-roots = ["Fixtures", "Fixtures.Unsupported", "Fixtures.PlainNumbers"]
+roots = ["Fixtures", "Fixtures.Unsupported", "Fixtures.PlainNumbers", "Fixtures.SpecCheck"]
 
 [[lean_lib]]
 name = "Specs"
