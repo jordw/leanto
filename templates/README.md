@@ -1,0 +1,19 @@
+# templates/
+
+The files `leanto init` writes into a host project (Leanto/Scaffold.lean
+embeds them with `include_str`, so the release binary carries them too).
+`{{key}}` is replaced when writing; the keys are listed in
+`Leanto.Scaffold.Config.vars`. `init.sh` at the repository root only
+bootstraps (elan, `lean-toolchain`, the `[[require]]` of leanto) and then
+runs `lake exe leanto init`, so it uses none of these.
+
+| Template | Written to |
+|---|---|
+| `lakefile-libs.toml` | appended to `<dir>/lakefile.toml` (the libraries) |
+| `gitignore` | `<dir>/.gitignore` |
+| `Root.lean` | `<dir>/<Name>.lean` |
+| `Specs.lean` | `<dir>/Specs/<Name>.lean` |
+| `Proofs.lean` | `<dir>/Proofs/<Name>.lean` |
+| `logic.yml` | `.github/workflows/logic.yml` |
+| `bin-logic` | `bin/logic` (hosts other than TypeScript) |
+| `agents.md` | between markers in `AGENTS.md` and `CLAUDE.md` |

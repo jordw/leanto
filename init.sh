@@ -1,0 +1,62 @@
+#!/bin/sh
+# Set up leanto in the project in the current directory:
+#   curl -sSfL https://raw.githubusercontent.com/jordw/leanto/v0.2.0/init.sh | sh -s -- [options]
+# This script only bootstraps. It
+#   1. installs elan, Lean's version manager (in ~/.elan, no sudo), if you agree;
+#   2. writes <dir>/lean-toolchain and a lakefile.toml requiring leanto;
+#   3. runs `lake exe leanto init` with all your options, which does the rest:
+#      the example rules, specs and proofs, your project's scripts, CI and
+#      agent instructions, then builds and generates (see its --help).
+# Its own options: --yes (install elan without asking), --dir <dir> (default
+# logic), --ref <tag|commit> (leanto's version), --leanto-path <dir> (a local
+# checkout instead), --force (replace these two files if they differ).
+set -eu
+ref=v0.2.0                          # the release this script belongs to
+toolchain=leanprover/lean4:v4.36.0  # the Lean version that release supports
+dir=logic yes=false force=false path= prev=
+for a in "$@"; do
+  case "$prev" in --dir) dir=$a;; --ref) ref=$a;; --leanto-path) path=$a;; esac
+  case "$a" in --yes|-y) yes=true;; --force) force=true;;
+    -h|--help) echo "init.sh [--yes] [--dir d] [--ref r] [--leanto-path p] [--force] [leanto init options]"
+      echo "(the comments at the top of init.sh explain; leanto init --help lists its options)"; exit 0;; esac
+  prev=$a
+done
+die() { echo "init.sh: $*" >&2; exit 1; }
+
+# 1. elan
+PATH="${ELAN_HOME:-$HOME/.elan}/bin:$PATH"
+if ! command -v lake >/dev/null 2>&1; then
+  echo "leanto needs elan, Lean's installer and version manager (like rustup or nvm)."
+  echo "It installs into ~/.elan without sudo; each project's lean-toolchain picks the Lean version."
+  if ! $yes; then
+    printf 'Install elan now? [y/N] '
+    ans=$( (read -r a </dev/tty && echo "$a") 2>/dev/null ) || ans=
+    case "$ans" in y|Y|yes) ;; *) die "rerun with --yes, or install elan yourself: https://lean-lang.org/install";; esac
+  fi
+  curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
+    | sh -s -- -y --default-toolchain none
+  command -v lake >/dev/null 2>&1 || die "elan installed, but lake is not on PATH"
+fi
+
+# 2. the smallest Lean project that can run leanto
+here=$(pwd)
+mkdir -p "$dir"
+if [ -n "$path" ]; then src="path = \"$path\""
+else src="git = \"https://github.com/jordw/leanto.git\"
+rev = \"$ref\""; fi
+pkg=$(basename "$dir" | tr -c 'A-Za-z0-9\n' '_')
+if [ -f "$dir/lean-toolchain" ] && [ "$(cat "$dir/lean-toolchain")" != "$toolchain" ] && ! $force; then
+  die "$dir/lean-toolchain says $(cat "$dir/lean-toolchain"), leanto needs $toolchain (--force replaces it)"
+fi
+echo "$toolchain" > "$dir/lean-toolchain"
+if [ -f "$dir/lakefile.toml" ] && ! grep -q '^name = "leanto"' "$dir/lakefile.toml" && ! $force; then
+  die "$dir/lakefile.toml exists and does not require leanto (--force replaces it)"
+fi
+if [ ! -f "$dir/lakefile.toml" ] || ! grep -q '^name = "leanto"' "$dir/lakefile.toml"; then
+  printf 'name = "%s"\n\n[[require]]\nname = "leanto"\n%s\n' "$pkg" "$src" > "$dir/lakefile.toml"
+fi
+
+# 3. the rest, in Lean (the first run downloads Lean and builds leanto: a few minutes)
+cd "$dir"
+echo "init.sh: running lake exe leanto init in $dir/ (the first time, Lake downloads Lean $toolchain and builds leanto)"
+exec lake exe leanto init --host "$here" --dir "$dir" "$@"

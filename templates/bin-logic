@@ -1,0 +1,12 @@
+#!/bin/sh
+# Written by leanto init. Builds {{dir}}/ (the Lean rules, specs and proofs), then
+#   bin/logic gen     regenerates {{out}}/ from it (commit the result)
+#   bin/logic check   checks that every promise in Specs/ is proved
+set -eu
+cd "$(dirname "$0")/../{{dir}}"
+lake build
+case "${1:-gen}" in
+  gen) lake exe leanto gen {{name}} --to {{lang}} --out {{out_from_dir}}{{gen_opts}} ;;
+  check) lake exe leanto check Specs Proofs ;;
+  *) echo "usage: bin/logic [gen|check]" >&2; exit 2 ;;
+esac

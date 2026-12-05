@@ -1,5 +1,6 @@
 import Lean
 import Leanto
+import Leanto.Scaffold
 
 open Lean
 
@@ -27,7 +28,9 @@ def usage : String :=
        leanto gen <Module> --to rb|py --out <dir> [--no-codecs]
                                                   --no-codecs skips the JSON codecs (<type>_codec)
        leanto check <Module|Dir>...               every Spec.* has a proof without sorry or extra axioms
-       leanto summary <Module|Dir>...             Markdown summary of the specs, for a PR description"
+       leanto summary <Module|Dir>...             Markdown summary of the specs, for a PR description
+       leanto init [options]                      set up a Lean project for leanto in a host
+                                                  repository (leanto init --help)"
 
 /-- Import `mod` with environment extensions loaded: without `loadExts`, matcher
 info, instances and other extension state are missing, and the LCNF passes
@@ -183,6 +186,7 @@ def run : List String → IO UInt32
     match style with
     | some style => gen mod.toName "ts" out (tsImports := style) (tsCodecs := codecs)
     | none => do IO.eprintln usage; return 2
+  | "init" :: rest => Leanto.Scaffold.main rest
   | "check" :: rest => checkSpecs rest
   | "summary" :: rest => summary rest
   | _ => do

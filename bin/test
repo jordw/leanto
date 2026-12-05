@@ -29,6 +29,8 @@
 #      -D warnings over it and the tests, cargo test (tests/rs)
 #  11. host: tests/host, a host Lean project requiring leanto by path,
 #      builds, regenerates TS and Ruby (snapshot tests/host/gen) and runs them
+#  11b. init: init.sh and `leanto init` in fresh TypeScript, Ruby and Python
+#      host projects: build, gen, check, run the output, idempotence
 #  12. docs/costs.md lists every primitive (tests/perf/check_costs.py)
 # `bin/test --update` rewrites the snapshots instead of comparing them.
 # `bin/test --perf` runs the scaling benchmarks instead (tests/perf/: a few
@@ -47,11 +49,13 @@ dev() { "$root/bin/dev" "$@"; }
 # Specs and Proofs are built; paths given to it are absolute (/work/...)
 devpkg() { "$root/bin/dev" --dev "$@"; }
 
-# The backends embed runtime/*/ with include_str, which Lake's content hashes
-# don't track: rebuild them whenever a runtime file changes.
-sum="$(find runtime -type f | sort | xargs cat | cksum)"
+# The backends embed runtime/*/, and `leanto init` templates/, with
+# include_str, which Lake's content hashes don't track: rebuild them whenever
+# one of those files changes.
+sum="$(find runtime templates -type f | sort | xargs cat | cksum)"
 if [ "$(cat .lake/runtime.cksum 2>/dev/null)" != "$sum" ]; then
   rm -rf .lake/build/lib/lean/Leanto/Backend .lake/build/ir/Leanto/Backend .lake/build/bin
+  rm -f .lake/build/lib/lean/Leanto/Scaffold.* .lake/build/ir/Leanto/Scaffold.*
   mkdir -p .lake && echo "$sum" > .lake/runtime.cksum
 fi
 
@@ -259,6 +263,10 @@ dev bash tests/visibility.sh
 echo "== host project (leanto as a Lake dependency: tests/host/run.sh)"
 if $update; then dev sh tests/host/run.sh --update; else dev sh tests/host/run.sh; fi
 # --- end host ---
+# --- init ---
+echo "== leanto init and init.sh (fresh host projects: tests/init/run.sh)"
+dev sh tests/init/run.sh
+# --- end init ---
 # --- apps ---
 echo "== apps/billing (a realistic app: apps/billing/run.sh)"
 if $update; then dev sh apps/billing/run.sh --update; else dev sh apps/billing/run.sh; fi
