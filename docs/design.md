@@ -657,14 +657,32 @@ floats `let x := panic! …` into the branch that uses it and drops an unused
 one, so a panic whose value is not needed can print in the generated code
 and not in compiled Lean, never the reverse.)
 
-`@[implemented_by g]` on a user function `f`: the `early` LCNF (§3.1) is taken
-without the replacement, so ordinary code translates `f`'s own definition,
-the one proofs are about. The stored LCNF that do-blocks fall back to is
-taken after it, where calls of `f` are already calls of `g`; there a user
-`@[implemented_by]` is rejected with an error naming `f` and `g`, since Lean
-never checks that `g` agrees with `f`. *Trust boundary:* library code
+`@[implemented_by g]` on a user function `f`, reached by exported code (its
+definition, not only a proof, uses `f`): rejected, with an error naming `f`
+and `g`, before any LCNF is taken (`checkTrusted` in Leanto/Lower.lean).
+Proofs are about `f`, Lean runs `g` (`#eval`, compiled code, and so every
+conformance vector Lean computes) and never checks that they agree, so
+there is no consistent choice: translating `f` (what the `early` LCNF has)
+would make the generated code disagree with Lean's own runs, translating `g`
+(what the stored LCNF has, sometimes inlined so that no call names it) with
+the proofs. Replacements Lean generates itself (`T.ctorIdx` by
+`T.ctorIdx._impl` for every inductive) are Lean's code and trusted.
+
+The same walk over the kernel definitions behind each lowered user function
+(and, transitively, the user declarations they use) rejects two more
+things: a dependency on `sorryAx`, in a value or in a proof
+(`Nat53.mk (max53 + 1) (by sorry)` would lower to a value its type rules
+out), and a call of a function that a user `@[csimp]` lemma replaces when
+that lemma's proof uses `sorryAx` or an axiom beyond `propext`,
+`Classical.choice` and `Quot.sound` (LCNF has the replacement, so an
+unproved lemma would silently change the code). A user `@[csimp]` lemma
+proved with the standard axioms is trusted: it is a proof that the two
+functions are equal. Kernel definitions are not recursive, so the walk is a
+DAG traversal, cached per constant; library declarations are not walked
+(they cannot use user ones). *Trust boundary:* library code
 (`Init`, `Std`) is trusted. Its stored LCNF, `@[implemented_by]`
-replacements and `@[csimp]` lemmas are taken as they are, and its `@[extern]`
+replacements and `@[csimp]` lemmas are taken as they are (user `@[csimp]`
+lemmas, which may replace library functions too, are checked as above), and its `@[extern]`
 functions map to primitives that are written to match their Lean
 definitions (`String.compare`, for one, is redirected to a Lean definition,
 see `Leanto.Impl`). A library replacement that disagrees with its
