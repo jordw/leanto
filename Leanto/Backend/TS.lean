@@ -701,6 +701,13 @@ end
 def typeParams (ps : List String) : String :=
   if ps.isEmpty then "" else s!"<{", ".intercalate (ps.map typeVar)}>"
 
+/-- A function's type parameters, each `extends {}`: generic code only runs
+at types that are not nullable (calls at `Option`/`Unit` go to copies,
+docs/design.md §3.3), and the bound makes tsc reject a host call such as
+`lastOf<bigint | null>` or `lastOf<undefined>` (TS audit #12). -/
+def fnTypeParams (ps : List String) : String :=
+  if ps.isEmpty then "" else s!"<{", ".intercalate (ps.map fun p => s!"{typeVar p} extends \{}")}>"
+
 /-- `export`, or for a declaration host code does not see, nothing (used
 only in its own file) or `/** @internal */ export` (another generated module
 uses it). Types are erased, so a hidden one is always exported as internal:
@@ -739,7 +746,7 @@ def fnDecl (f : FnDecl) : PM String := do
     | some l => s!" ({l.file}:{l.line})"
     | none => ""
   let exp ← exportKw f.name
-  return s!"/** Lean: `{f.name}`{src} */\n{exp}function {name}{typeParams f.typeParams}({", ".intercalate ps}): {← ty f.ret} \{\n{← block f.body 1}}\n"
+  return s!"/** Lean: `{f.name}`{src} */\n{exp}function {name}{fnTypeParams f.typeParams}({", ".intercalate ps}): {← ty f.ret} \{\n{← block f.body 1}}\n"
 
 /-- Print one module. -/
 def printModule (m : Module) (symbols : Std.HashMap Name Symbol) (types : Std.HashMap Name TypeDecl) : String :=

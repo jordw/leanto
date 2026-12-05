@@ -19,12 +19,12 @@ export interface Box<T2> {
 }
 
 /** Lean: `Fixtures.Collide.mkBox` (Fixtures/Collide.lean:26) */
-export function mkBox<T2>(x: T2, n: bigint): Box<T2> {
+export function mkBox<T2 extends {}>(x: T2, n: bigint): Box<T2> {
   return { item: x, other: { n } };
 }
 
 /** Lean: `Fixtures.Collide.twoParams` (Fixtures/Collide.lean:28) */
-export function twoParams<A, A2>(x: A, _y: A2): A {
+export function twoParams<A extends {}, A2 extends {}>(x: A, _y: A2): A {
   return x;
 }
 

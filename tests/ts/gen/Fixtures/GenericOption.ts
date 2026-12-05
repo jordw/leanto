@@ -18,13 +18,13 @@ export interface Holder_at_OptionT<T> {
 }
 
 /** Lean: `Fixtures.GenericOption.holderLast._boxed.OptionT` (Fixtures/GenericOption.lean:44) */
-function holderLast_at_OptionT<T>(h: Holder_at_OptionT<T>): Holder_at_OptionT<T> {
+function holderLast_at_OptionT<T extends {}>(h: Holder_at_OptionT<T>): Holder_at_OptionT<T> {
   const x = h.all;
   return { v: lastOf_at_OptionT(x), all: x };
 }
 
 /** Lean: `Fixtures.GenericOption.lastAcc._boxed.OptionT` (Fixtures/GenericOption.lean:17) */
-function lastAcc_at_OptionT<T>(acc: rt.Some<T | null> | null, x: ReadonlyArray<T | null>): rt.Some<T | null> | null {
+function lastAcc_at_OptionT<T extends {}>(acc: rt.Some<T | null> | null, x: ReadonlyArray<T | null>): rt.Some<T | null> | null {
   let i: number = 0;
   while (true) {
     if (i >= x.length) {
@@ -38,7 +38,7 @@ function lastAcc_at_OptionT<T>(acc: rt.Some<T | null> | null, x: ReadonlyArray<T
 }
 
 /** Lean: `Fixtures.GenericOption.lastOf._boxed.OptionOptionT` (Fixtures/GenericOption.lean:11) */
-function lastOf_at_OptionOptionT<T>(x: ReadonlyArray<rt.Some<T | null> | null>): rt.Some<rt.Some<T | null> | null> | null {
+function lastOf_at_OptionOptionT<T extends {}>(x: ReadonlyArray<rt.Some<T | null> | null>): rt.Some<rt.Some<T | null> | null> | null {
   let i: number = 0;
   while (true) {
     if (i >= x.length) {
@@ -56,7 +56,7 @@ function lastOf_at_OptionOptionT<T>(x: ReadonlyArray<rt.Some<T | null> | null>):
 }
 
 /** Lean: `Fixtures.GenericOption.lastOf._boxed.OptionT` (Fixtures/GenericOption.lean:11) */
-function lastOf_at_OptionT<T>(x: ReadonlyArray<T | null>): rt.Some<T | null> | null {
+function lastOf_at_OptionT<T extends {}>(x: ReadonlyArray<T | null>): rt.Some<T | null> | null {
   let i: number = 0;
   while (true) {
     if (i >= x.length) {
@@ -92,12 +92,12 @@ function lastOf_at_Unit(x: readonly undefined[]): rt.Some<undefined> | null {
 }
 
 /** Lean: `Fixtures.GenericOption.lastTwo._boxed.OptionT` (Fixtures/GenericOption.lean:27) */
-function lastTwo_at_OptionT<T>(xs: ReadonlyArray<T | null>): readonly [rt.Some<T | null> | null, rt.Some<T | null> | null] {
+function lastTwo_at_OptionT<T extends {}>(xs: ReadonlyArray<T | null>): readonly [rt.Some<T | null> | null, rt.Some<T | null> | null] {
   return [lastOf_at_OptionT(xs), lastOf_at_OptionT([...xs.slice(Number(1n))].reverse())] as const;
 }
 
 /** Lean: `Fixtures.GenericOption.lookup._boxed.OptionT` (Fixtures/GenericOption.lean:22) */
-function lookup_at_OptionT<A, T>(inst: BEq<A>, k: A, x: ReadonlyArray<readonly [A, T | null]>): rt.Some<T | null> | null {
+function lookup_at_OptionT<A extends {}, T extends {}>(inst: BEq<A>, k: A, x: ReadonlyArray<readonly [A, T | null]>): rt.Some<T | null> | null {
   let i: number = 0;
   while (true) {
     if (i >= x.length) {
@@ -117,22 +117,22 @@ function lookup_at_OptionT<A, T>(inst: BEq<A>, k: A, x: ReadonlyArray<readonly [
 }
 
 /** Lean: `Fixtures.GenericOption.pick._boxed.OptionT` (Fixtures/GenericOption.lean:96) */
-function pick_at_OptionT<T>(sel: ((a0: ReadonlyArray<T | null>) => rt.Some<T | null> | null), xs: ReadonlyArray<T | null>): rt.Some<T | null> | null {
+function pick_at_OptionT<T extends {}>(sel: ((a0: ReadonlyArray<T | null>) => rt.Some<T | null> | null), xs: ReadonlyArray<T | null>): rt.Some<T | null> | null {
   return sel(xs);
 }
 
 /** Lean: `Fixtures.GenericOption.someLast._boxed.OptionT` (Fixtures/GenericOption.lean:75) */
-function someLast_at_OptionT<T>(xs: ReadonlyArray<T | null>): rt.Some<rt.Some<T | null> | null> | null {
+function someLast_at_OptionT<T extends {}>(xs: ReadonlyArray<T | null>): rt.Some<rt.Some<T | null> | null> | null {
   return lastOf_at_OptionOptionT(xs.map((val: T | null): rt.Some<T | null> | null => ({ some: val })));
 }
 
 /** Lean: `Fixtures.GenericOption.trailStep._boxed.OptionT` (Fixtures/GenericOption.lean:113) */
-function trailStep_at_OptionT<T>(t2: Trail_at_OptionT<T>, x: T | null): Trail_at_OptionT<T> {
+function trailStep_at_OptionT<T extends {}>(t2: Trail_at_OptionT<T>, x: T | null): Trail_at_OptionT<T> {
   return { log: [...t2.log, x], last: { some: x } };
 }
 
 /** Lean: `Fixtures.GenericOption.trailStep._boxed.OptionT.owned` (Fixtures/GenericOption.lean:113) */
-function trailStep_at_OptionT_owned<T>(t2: Trail_at_OptionT<T>, x: T | null): Trail_at_OptionT<T> {
+function trailStep_at_OptionT_owned<T extends {}>(t2: Trail_at_OptionT<T>, x: T | null): Trail_at_OptionT<T> {
   return { log: rt.pushOwned(t2.log, x), last: { some: x } };
 }
 
@@ -167,12 +167,12 @@ export function showHolder(h: Holder_at_OptionT<bigint>): string {
 }
 
 /** Lean: `Fixtures.GenericOption.lastOfOpts` (Fixtures/GenericOption.lean:60) */
-function lastOfOpts<B>(xs: ReadonlyArray<B | null>): rt.Some<B | null> | null {
+function lastOfOpts<B extends {}>(xs: ReadonlyArray<B | null>): rt.Some<B | null> | null {
   return lastOf_at_OptionT(xs);
 }
 
 /** Lean: `Fixtures.GenericOption.lastOfOpts2` (Fixtures/GenericOption.lean:63) */
-function lastOfOpts2<C>(xs: ReadonlyArray<C | null>): rt.Some<C | null> | null {
+function lastOfOpts2<C extends {}>(xs: ReadonlyArray<C | null>): rt.Some<C | null> | null {
   const x = lastOfOpts(xs);
   if (x === null) {
     return x;
@@ -187,52 +187,52 @@ function lastOfOpts2<C>(xs: ReadonlyArray<C | null>): rt.Some<C | null> | null {
 }
 
 /** Lean: `Fixtures.GenericOption.lastTwoOpts` (Fixtures/GenericOption.lean:71) */
-function lastTwoOpts<B>(xs: ReadonlyArray<B | null>): readonly [rt.Some<B | null> | null, rt.Some<B | null> | null] {
+function lastTwoOpts<B extends {}>(xs: ReadonlyArray<B | null>): readonly [rt.Some<B | null> | null, rt.Some<B | null> | null] {
   return lastTwo_at_OptionT(xs);
 }
 
 /** Lean: `Fixtures.GenericOption.someLast` (Fixtures/GenericOption.lean:75) */
-function someLast<B>(xs: readonly B[]): rt.Some<B | null> | null {
+function someLast<B extends {}>(xs: readonly B[]): rt.Some<B | null> | null {
   return lastOf_at_OptionT(xs.map((val: B): B | null => val));
 }
 
 /** Lean: `Fixtures.GenericOption.lookupOpt` (Fixtures/GenericOption.lean:79) */
-function lookupOpt<K, D>(inst: BEq<K>, k2: K, ps: ReadonlyArray<readonly [K, D | null]>): rt.Some<D | null> | null {
+function lookupOpt<K extends {}, D extends {}>(inst: BEq<K>, k2: K, ps: ReadonlyArray<readonly [K, D | null]>): rt.Some<D | null> | null {
   return lookup_at_OptionT(inst, k2, ps);
 }
 
 /** Lean: `Fixtures.GenericOption.holderOpts` (Fixtures/GenericOption.lean:82) */
-function holderOpts<B>(xs: ReadonlyArray<B | null>): Holder_at_OptionT<B> {
+function holderOpts<B extends {}>(xs: ReadonlyArray<B | null>): Holder_at_OptionT<B> {
   return holderLast_at_OptionT({ v: null, all: xs });
 }
 
 /** Lean: `Fixtures.GenericOption.holderOfOpts` (Fixtures/GenericOption.lean:86) */
-export function holderOfOpts<B>(xs: ReadonlyArray<B | null>): Holder_at_OptionT<B> {
+export function holderOfOpts<B extends {}>(xs: ReadonlyArray<B | null>): Holder_at_OptionT<B> {
   return holderOpts(xs);
 }
 
 /** Lean: `Fixtures.GenericOption.mkBoxes` (Fixtures/GenericOption.lean:94) */
-function mkBoxes<B>(xs: ReadonlyArray<B | null>): Boxes<B> {
+function mkBoxes<B extends {}>(xs: ReadonlyArray<B | null>): Boxes<B> {
   return { inner: holderOpts(xs), count: BigInt(xs.length) };
 }
 
 /** Lean: `Fixtures.GenericOption.pickLast` (Fixtures/GenericOption.lean:99) */
-function pickLast<B>(xs: ReadonlyArray<B | null>): rt.Some<B | null> | null {
+function pickLast<B extends {}>(xs: ReadonlyArray<B | null>): rt.Some<B | null> | null {
   return pick_at_OptionT((a: ReadonlyArray<B | null>): rt.Some<B | null> | null => lastOf_at_OptionT(a), xs);
 }
 
 /** Lean: `Fixtures.GenericOption.pickMapped` (Fixtures/GenericOption.lean:102) */
-function pickMapped<B, C>(f: ((a0: B) => C), xs: ReadonlyArray<B | null>): rt.Some<C | null> | null {
+function pickMapped<B extends {}, C extends {}>(f: ((a0: B) => C), xs: ReadonlyArray<B | null>): rt.Some<C | null> | null {
   return pick_at_OptionT((ys: ReadonlyArray<C | null>): rt.Some<C | null> | null => lastAcc_at_OptionT(null, ys), xs.map((x3: B | null): C | null => rt.optionMap(f, x3)));
 }
 
 /** Lean: `Fixtures.GenericOption.trailOpts` (Fixtures/GenericOption.lean:116) */
-function trailOpts<B>(xs: ReadonlyArray<B | null>): Trail_at_OptionT<B> {
+function trailOpts<B extends {}>(xs: ReadonlyArray<B | null>): Trail_at_OptionT<B> {
   return xs.reduce((t: Trail_at_OptionT<B>, x: B | null): Trail_at_OptionT<B> => trailStep_at_OptionT_owned(t, x), { log: [], last: null });
 }
 
 /** Lean: `Fixtures.GenericOption.trailLoop` (Fixtures/GenericOption.lean:121) */
-function trailLoop<B>(t: Trail_at_OptionT<B>, x: ReadonlyArray<B | null>): Trail_at_OptionT<B> {
+function trailLoop<B extends {}>(t: Trail_at_OptionT<B>, x: ReadonlyArray<B | null>): Trail_at_OptionT<B> {
   let i: number = 0;
   t = { log: [...t.log], last: t.last };
   while (true) {
