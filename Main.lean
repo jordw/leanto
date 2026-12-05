@@ -186,10 +186,23 @@ def gen (mod : Name) (lang : String) (out : System.FilePath) (goModule := "leant
     | "rb" => pkg Leanto.Backend.Runtime.ruby (Leanto.Backend.Ruby.generate mods tsCodecs)
     | "rs" => pkg Leanto.Backend.Runtime.rust (Leanto.Backend.Rust.generate mod mods tsCodecs)
     | "py" => pkg Leanto.Backend.Runtime.python (Leanto.Backend.Python.generate mods tsCodecs)
-       leanto gen <Module> --to go ... [--module <path>] [--no-go-mod]
-                                                  the generated module's path (default leanto.gen);
-                                                  --no-go-mod writes no go.mod: the packages are
-                                                  part of the host's module (--module <its path>/<dir>)
+    -- `--no-go-mod`: the packages belong to the host's own Go module, whose
+    -- path `--module` extends (no nested module)
+    | "go" => (Leanto.Backend.Go.generate mods goModule tsCodecs runtime).filter
+        fun (p, _) => !(noGoMod && p == "go.mod")
+    | "java" => pkg Leanto.Backend.Runtime.java
+        (Leanto.Backend.Java.generate mods tsCodecs javaPackage (runtime == Leanto.Backend.Runtime.RuntimeMode.file))
+    | _ => Leanto.Backend.TSPackage.apply runtime (Leanto.Backend.TSCodec.generate mods tsImports tsCodecs)
+  -- Two modules written to one file lose one of them: Go lowercases package
+  -- directories (`Probe.CaseA`, `Probe.Casea`), and on macOS and Windows any
+  -- two paths that differ only in case are one file.
+  let mut seen : Std.HashMap String String := {}
+  for (p, _) in files do
+    if let some q := seen[p.toLower]? then
+      let key (n : Name) : String := (String.ofList (n.toString.toList.filter Char.isAlphanum)).toLower
+      let clash := mods.toList.filter fun m => mods.any fun m' => m'.name != m.name && key m'.name == key m.name
+      let which := if clash.isEmpty then "two modules" else " and ".intercalate (clash.map (s!"`{·.name}`"))
+      IO.eprintln s!"leanto: {which} would be written to one file ({if q == p then p else s!"{q}, {p}"}: paths equal up to letter case); rename one"
       return 1
     seen := seen.insert p.toLower p
   writeOut out files
