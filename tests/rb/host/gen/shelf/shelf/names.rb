@@ -56,6 +56,42 @@ module Shelf
       helper?(n)
     end
 
+    # Lean: `Shelf.Names.singletonMethodAdded` (Shelf/Names.lean:20)
+    def singleton_method_added_(n)
+      ::Leanto::Rt.nat!(n)
+      n + 20
+    end
+
+    # Lean: `Shelf.Names.privateClassMethod` (Shelf/Names.lean:21)
+    def private_class_method_(n)
+      ::Leanto::Rt.nat!(n)
+      n + 21
+    end
+
+    # Lean: `Shelf.Names.methodMissing` (Shelf/Names.lean:22)
+    def method_missing_(n)
+      ::Leanto::Rt.nat!(n)
+      n + 22
+    end
+
+    # Lean: `Shelf.Names.constMissing` (Shelf/Names.lean:23)
+    def const_missing_(n)
+      ::Leanto::Rt.nat!(n)
+      n + 23
+    end
+
+    # Lean: `Shelf.Names.respondToMissing?` (Shelf/Names.lean:24)
+    def respond_to_missing_?(n)
+      ::Leanto::Rt.nat!(n)
+      9 < n
+    end
+
+    # Lean: `Shelf.Names.included` (Shelf/Names.lean:25)
+    def included_(n)
+      ::Leanto::Rt.nat!(n)
+      n + 24
+    end
+
     private_class_method :helper?
   end
 end

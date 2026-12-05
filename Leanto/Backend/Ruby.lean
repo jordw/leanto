@@ -60,7 +60,14 @@ def moduleMethods : List String := dataMethods ++ [
   "protected", "private_constant", "attr", "attr_reader", "attr_writer", "attr_accessor",
   "module_eval", "class_eval", "refine", "using", "autoload", "new", "allocate",
   "require", "require_relative", "raise", "loop", "lambda", "proc", "puts", "print", "p",
-  "format", "sprintf", "binding", "catch", "throw", "block_given"]
+  "format", "sprintf", "binding", "catch", "throw", "block_given",
+  -- hooks Ruby itself calls on a module (`singleton_method_added` runs for
+  -- every later `def`), and module methods the generated file calls
+  "method_missing", "respond_to_missing", "const_missing", "const_added", "method_added",
+  "method_removed", "method_undefined", "singleton_method_added", "singleton_method_removed",
+  "singleton_method_undefined", "private_class_method", "public_class_method", "included",
+  "extended", "prepended", "inherited", "instance_methods", "ruby2_keywords", "module_function",
+  "remove_method", "undef_method", "alias_method", "private_instance_methods", "freeze"]
 
 /-- `unitCents` → `unit_cents`, `instBEqMoney` → `inst_b_eq_money`,
 `Cluster_init_forInLoop` → `cluster_init_for_in_loop`. -/
@@ -90,7 +97,11 @@ def member (n : String) : String :=
 /-- A module function. -/
 def methodName (n : String) : String :=
   let s := snake n
-  if keywords.contains s || moduleMethods.contains s then s ++ "_" else s
+  -- `nil?`, `respond_to_missing?`: the name without its `?` or `!` is the
+  -- one checked (`moduleMethods` lists them so), the `_` goes before it
+  let (base, suf) := if s.length > 1 && (s.endsWith "?" || s.endsWith "!") then
+      ((s.dropEnd 1).toString, (s.takeEnd 1).toString) else (s, "")
+  if keywords.contains base || moduleMethods.contains base then base ++ "_" ++ suf else s
 
 def constName (s : String) : String :=
   let s := TS.sanitize s

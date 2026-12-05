@@ -15,5 +15,17 @@ module Shelf
     def self.is_valid?: (::Integer) -> bool
 
     def self.even: (::Integer) -> bool
+
+    def self.singleton_method_added_: (::Integer) -> ::Integer
+
+    def self.private_class_method_: (::Integer) -> ::Integer
+
+    def self.method_missing_: (::Integer) -> ::Integer
+
+    def self.const_missing_: (::Integer) -> ::Integer
+
+    def self.respond_to_missing_?: (::Integer) -> bool
+
+    def self.included_: (::Integer) -> ::Integer
   end
 end
