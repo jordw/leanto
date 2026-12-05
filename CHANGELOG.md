@@ -46,6 +46,32 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
   repository has the secret `NPM_TOKEN`. Not published yet.
 - The TypeScript runtime exports `VERSION` and `requireVersion` (also in
   the `runtime.ts` file mode).
+- Every runtime installable straight from the GitHub repository at the
+  release tag, with no registry account: `leanto gen --runtime
+  file|package` for every `--to` (`--ts-runtime` stays as another name for
+  TypeScript). With `package` no runtime is written and the code imports the
+  installed one: the Go module `github.com/jordw/leanto/runtime/go` (tag
+  `runtime/go/v<version>`, required by the generated `go.mod`), the Rust
+  crate `leanto-rt` (a Cargo git dependency written into the generated
+  `Cargo.toml`, its `bigint` feature forwarded), the Python package
+  `leanto_rt` (`pip install "leanto-runtime @
+  git+https://github.com/jordw/leanto@v<version>#subdirectory=runtime/py"`,
+  with `py.typed`), the Ruby gem `leanto-runtime` (Bundler `git:` with
+  `glob: "runtime/rb/*.gemspec"`, `require "leanto/runtime"`), the Java jar
+  `com.github.jordw.leanto:leanto-runtime` built by JitPack (`jitpack.yml`;
+  the runtime targets Java 21), and the TypeScript tarball attached to the
+  GitHub release. Generated code checks the runtime is exactly its leanto
+  version: a compile error in Go, Rust and Java (`rt.Version_<v>`,
+  `rt::VERSION_<v>`, `Rt.VERSION_<v>`), pyright and an `ImportError` in
+  Python, a `LoadError` in Ruby. Every runtime's version is checked against
+  leanto's when leanto builds. `tests/runtimes` installs each one with its
+  own tool from a local copy of the repository at GitHub's layout and tags,
+  with no network, and runs two generated trees on it. Works from the first
+  release after 0.2.0 (the tag `v0.2.0` predates the layout); docs/guide.md,
+  "Install the runtime".
+- The release workflow pushes the Go runtime module's tag
+  `runtime/go/v<version>` and publishes `@leanto/runtime` to npm with
+  provenance (`--provenance`, `id-token: write`).
 - docs/costs.md: what every primitive and printer pattern costs in Lean
   and in each language, marking where a language is asymptotically worse.
   `bin/test` fails when a primitive has no row; `bin/test --perf` times 28
@@ -69,6 +95,14 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
   with an error at the call.
 
 ### Changed
+
+- The runtime manifests say MIT (as LICENSE does), not Apache-2.0, and
+  moved to installable layouts: runtime/go/go.mod (module
+  `github.com/jordw/leanto/runtime/go`, was `…/runtime/go/rt`),
+  runtime/py/leanto_rt/ (a package), runtime/rb/lib/leanto/runtime.rb. The
+  files written next to generated code are unchanged apart from the new
+  version constants.
+- The dev image has setuptools (pip builds the Python runtime offline).
 
 - Maps and sets update in place in TypeScript, Python, Ruby, Java and Go,
   as in Lean and Rust: 16,000 inserts take milliseconds instead of seconds

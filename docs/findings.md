@@ -7,6 +7,76 @@ written: before 2026-11-28 the test inputs (Spike, Lib, Classes, Numbers,
 Collections, Regress, Edge, EdgeClosures, Unsupported) lived in `Examples/`
 and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
 
+- **Every runtime installable from the GitHub repository (2026-12-05).** The
+  repository is public, so each runtime installs from it at the release tag
+  with the language's own tool and no registry account; `leanto gen
+  --runtime package` (any `--to`) imports it instead of writing it. This
+  carries out the plan in the npm entry below, with git instead of
+  registries.
+  - *Install forms, chosen per tool.* Go: the module proxy fetches a
+    subdirectory module by a prefixed tag, so runtime/go/go.mod became the
+    module `github.com/jordw/leanto/runtime/go` (it was at runtime/go/rt with
+    path `…/runtime/go/rt`) and the release pushes `runtime/go/v<version>`;
+    the generated `go.mod` requires it, so `go mod tidy` is the whole install.
+    Rust: a Cargo git dependency finds a package by name anywhere in the
+    repository, so `leanto-rt = { git, tag, default-features = false }` is
+    written into the generated `Cargo.toml` and the crate's `bigint` is
+    forwarded (`bigint = ["leanto-rt/bigint"]`; the num-* crates became
+    optional in the runtime crate). The brief said a `bignum` feature; the
+    name stays `bigint`, the one the runtime's `cfg`s, generated crates and
+    docs already use. Python: pip's `git+…@tag#subdirectory=runtime/py`;
+    the module became the package `leanto_rt/` with `py.typed` (pyright
+    strict needs it), and the file mode still writes `leanto_rt.py` from
+    its `__init__.py`. Ruby: Bundler's `git:` + `glob:`, the file moved to
+    lib/leanto/runtime.rb so the require is `leanto/runtime`, not a bare
+    `runtime`. Java: JitPack, the only no-account route; `jitpack.yml` runs
+    Maven on runtime/java/pom.xml only, coordinates
+    `com.github.jordw.leanto:leanto-runtime` (JitPack's module form), and the
+    pom builds for Java 21 (the runtime compiles with `--release 21
+    -Xlint:all -Werror`; JitPack's docs show JDKs up to 21; generated
+    code still needs 25). TypeScript: npm cannot install a subdirectory of a
+    git repository, so the form is the release's tarball URL.
+  - *Version check.* A constant only that version's runtime defines
+    (`rt.Version_0_2_0`, `rt::VERSION_0_2_0`, `Rt.VERSION_0_2_0`) makes another
+    version a compile error naming it; Go's minimal version selection could
+    otherwise silently pick a newer runtime required by another module. The
+    Go constant needs no `//lint:ignore ST1003`: staticcheck skips that check
+    in files marked `Code generated`, and then reports the directive as
+    unused (it failed apps/billing's staticcheck at first). Python's
+    `require_version(generated_by: Literal["0.2.0"])` is rejected by pyright
+    and raises `ImportError`; Ruby has only the load-time `LoadError`. In Java
+    the constant is inlined by javac, so the check is compile-time only.
+  - *Where the passes are.* Python, Ruby, Java and Rust are passes over the
+    printed files (Leanto/Backend/Runtime.lean), as TSPackage is. Go's import
+    path is chosen in the printer: gofmt sorts an import block's groups, so
+    the runtime's path gets a group of its own. Java keeps generating
+    `leanto/rt/Fn<k>.java` for arities the jar lacks (a split package, fine
+    on the class path).
+  - *Testing offline.* tests/runtimes/run.sh builds a git repository from
+    the working tree's runtime/, tags it as the release would, and points
+    `https://github.com/jordw/leanto` at it with git's `url.insteadOf`, so
+    Go (`GOPROXY=direct`, `GOPRIVATE`), Cargo (`net.git-fetch-with-cli`), pip
+    and Bundler fetch the exact URLs and tags the generated code and docs
+    name. It runs with `docker --network none` (bin/dev
+    `LEANTO_DEV_NETWORK=none`). Cargo would update the crates.io index to
+    resolve, so the host crate gets a Cargo.lock from a template with the
+    tag's commit filled in; pip needs setuptools without build isolation, now
+    in the dev image. Java has no Maven in the image: the jar is built with
+    javac and jar from the tagged checkout, so the Maven/JitPack build itself
+    is not tested. Each language runs two generated trees (Examples.Cart,
+    Examples.Semver) on one runtime against Lean's results, and code naming
+    another version must fail.
+  - *Against the real repository (by hand, 2026-12-05, at `main` = efa0ee2,
+    before this work is pushed).* The new layout is not on GitHub yet and no
+    tag has it: `go get …/runtime/go@main` fails (no module there; the old
+    `…/runtime/go/rt@main` resolves to a pseudo-version); Cargo fetches
+    `leanto-rt` from `main` and builds it, but it has no `VERSION` and no
+    `bigint` feature, so generated crates cannot use it; pip installs the old
+    single-module `leanto_rt` without `require_version`; Bundler installs the
+    gem but `require "leanto/runtime"` fails (old layout); JitPack's build of
+    `main` fails with "No build file found" (no jitpack.yml yet); the v0.2.0
+    release has no runtime tarball (404). The existing tag `v0.2.0` predates
+    the layout, so `--runtime package` works from the first release after it.
 - **Generic code at an `Option` of its own type parameter (2026-12-04).**
   Inside `def f (xs : List (Option β))`, `lastOf (α := Option β)` returns
   `Option (Option β)`, which TypeScript, Ruby and Python must box, but the
