@@ -588,9 +588,16 @@ module Leanto
       end
     end
 
+    # The deepest nesting of arrays and objects `parse_json` accepts: the codecs
+    # recurse once per level, so a deeper document is rejected (a DecodeError)
+    # before it can overflow the stack (docs/limitations.md).
+    MAX_JSON_DEPTH = 512
+
     # JSON text, parsed (deeply frozen).
     def parse_json(text)
-      JSON.parse(text, freeze: true, max_nesting: false, object_class: JsonObject)
+      JSON.parse(text, freeze: true, max_nesting: MAX_JSON_DEPTH, object_class: JsonObject)
+    rescue JSON::NestingError
+      raise DecodeError.new("$", "nested too deeply (more than #{MAX_JSON_DEPTH} arrays and objects)")
     rescue DuplicateKey => e
       raise DecodeError.new("$", "duplicate key #{JSON.generate(e.key)} in an object")
     rescue JSON::ParserError => e
@@ -745,6 +752,31 @@ module Leanto
         lambda { |j, path|
           fail_decode(path, "an array", j) unless j.is_a?(Array)
           j.each_with_index.map { |x, i| a.decode_value(x, "#{path}[#{i}]") }.freeze
+        }
+      )
+    end
+
+    # `Fin n`: a `Nat` below `n`.
+    def fin_codec(bound)
+      Codec.new(ENC_BIG, lambda { |j, path|
+        n = decode_big(j, path, "a Nat", false)
+        raise DecodeError.new(path, "#{n} is out of range for Fin #{bound}") if n >= bound
+
+        n
+      })
+    end
+
+    # `Vector α n`: a JSON array of exactly `n` elements.
+    def vector_codec(a, size)
+      list = list_codec(a)
+      Codec.new(
+        ->(v) { list.encode_value(v) },
+        lambda { |j, path|
+          if j.is_a?(Array) && j.length != size
+            raise DecodeError.new(path, "expected a Vector of #{size} elements, got an array of #{j.length}")
+          end
+
+          list.decode_value(j, path)
         }
       )
     end
