@@ -155,7 +155,7 @@ def _cluster_init_for_in_loop(as2: tuple[int, ...], as_: tuple[int, ...], b: Clu
             return b
         else:
             head = as_[i]
-            i, b = i + 1, cluster_apply(b, head, Propose(v="v" + str(head)))
+            i, b = i + 1, cluster_apply(b, head, Propose(v="v" + rt.int_str(head)))
             continue
 
 

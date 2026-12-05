@@ -157,6 +157,10 @@ class CodecTest {
           Codecs.prod(Codecs.uint(8), Codecs.prod(Codecs.uint(16), Codecs.prod(Codecs.uint(32), Codecs.uint(64)))),
           new Pair<>(255L, new Pair<>(65535L, new Pair<>(4294967295L, -1L))));
       case "builtin.ints" -> c(Codecs.list(Codecs.INT), List.of(n(0), n(-1), n(1), big("-18446744073709551617")));
+      case "builtin.bigNats" -> c(Codecs.list(Codecs.NAT), List.of(
+          n(7).pow(Integer.parseInt(args.get(0))), BigInteger.TEN.pow(Integer.parseInt(args.get(0))).add(n(1))));
+      case "builtin.bigInts" -> c(Codecs.list(Codecs.INT), List.of(
+          n(7).pow(Integer.parseInt(args.get(0))).negate(), BigInteger.TEN.pow(Integer.parseInt(args.get(0))).add(n(1)).negate()));
       case "builtin.map" -> c(Codecs.map(Codecs.prod(Codecs.STRING, Codecs.NAT), Codecs.BOOL), mapOf(List.of(
           new Pair<>(new Pair<>("b", n(2)), true), new Pair<>(new Pair<>("a", n(10)), false),
           new Pair<>(new Pair<>("a", n(9)), true))));
@@ -193,7 +197,7 @@ class CodecTest {
       kase(kind, args).accept((String) v.get("json"), kind + " " + String.join(" ", args));
     }
     // the TypeScript test's kinds: every one has vectors
-    assertEquals(42, seen.size(), "kinds seen: " + seen);
+    assertEquals(44, seen.size(), "kinds seen: " + seen);
   }
 
   // Random values: a small seeded generator (the TypeScript and Rust tests').
@@ -416,6 +420,15 @@ class CodecTest {
       d++;
     }
     return d;
+  }
+
+  @Test
+  void longNumbersDecodeInSubquadraticTime() {
+    // 200,000 digits: 1 s with new BigInteger(String), which is quadratic
+    String nines = "9".repeat(200_000);
+    assertEquals(BigInteger.TEN.pow(200_000).subtract(BigInteger.ONE), Codecs.NAT.decode("\"" + nines + "\""));
+    assertEquals(BigInteger.TEN.pow(200_000).negate(), Codecs.INT.decode("\"-1" + "0".repeat(200_000) + "\""));
+    assertEquals("$: " + nines + " is out of range for UInt64", err(Codecs.uint(64), "\"" + nines + "\""));
   }
 
   @Test

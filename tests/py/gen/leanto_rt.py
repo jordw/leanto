@@ -8,6 +8,7 @@ Python's int is arbitrary precision, like Lean's Nat and Int.
 
 from __future__ import annotations
 
+import functools
 import json
 import re
 import sys
@@ -957,14 +958,61 @@ _NAT = re.compile(r"0|[1-9][0-9]*")
 _INT = re.compile(r"0|-?[1-9][0-9]*")
 
 
+_STR_DIGITS = 4000
+"""Digits `int_of_digits` and `int_str` convert with `int` and `str`, below
+the limit Python 3.11+ puts on them (4300 digits by default,
+`sys.set_int_max_str_digits`; beyond it they raise `ValueError`). Longer
+numbers are split, in subquadratic time."""
+
+_STR_BIG = 10**_STR_DIGITS
+
+
+@functools.lru_cache(maxsize=64)
+def _pow10(k: int) -> int:
+    return 10**k
+
+
+def int_of_digits(s: str) -> int:
+    """`int(s)` for decimal digits with an optional `-`, of any length."""
+    if len(s) <= _STR_DIGITS:
+        return int(s)
+    if s[0] == "-":
+        return -int_of_digits(s[1:])
+    n = len(s)
+    k = _STR_DIGITS
+    while 2 * k < n:
+        k *= 2
+    return int_of_digits(s[: n - k]) * _pow10(k) + int_of_digits(s[n - k :])
+
+
+def int_str(v: int) -> str:
+    """`str(v)` for an integer of any size (`Nat.repr`, `Int.repr`)."""
+    if -_STR_BIG < v < _STR_BIG:
+        return str(v)
+    if v < 0:
+        return "-" + _digits_of(-v, 0)
+    return _digits_of(v, 0)
+
+
+def _digits_of(v: int, width: int) -> str:
+    """The digits of `v >= 0`, padded with zeros to `width`."""
+    if v < _STR_BIG:
+        return str(v).zfill(width)
+    k = _STR_DIGITS
+    while _pow10(2 * k) <= v:
+        k *= 2
+    hi, lo = divmod(v, _pow10(k))
+    return _digits_of(hi, max(width - k, 0)) + _digits_of(lo, k)
+
+
 def _decode_big(j: object, path: str, what: str, signed: bool) -> int:
     if not isinstance(j, str) or not (_INT if signed else _NAT).fullmatch(j):
         _fail(path, f"{what} as a string of decimal digits", j)
-    return int(j)
+    return int_of_digits(j)
 
 
 def _enc_big(v: int) -> Json:
-    return str(v)
+    return int_str(v)
 
 
 def _dec_nat(j: object, path: str) -> int:
@@ -990,10 +1038,11 @@ def uint_codec(bits: int) -> Codec[int]:
     if c is None:
 
         def dec(j: object, path: str) -> int:
-            n = _decode_big(j, path, f"a UInt{bits}", False)
-            if n >> bits:
-                raise DecodeError(path, f"{n} is out of range for UInt{bits}")
-            return n
+            # more than 20 digits is out of range (and not worth converting)
+            long = isinstance(j, str) and len(j) > 20 and _NAT.fullmatch(j) is not None
+            if long or _decode_big(j, path, f"a UInt{bits}", False) >> bits:
+                raise DecodeError(path, f"{j} is out of range for UInt{bits}")
+            return int(cast(str, j))
 
         c = _uint_codecs[bits] = Codec(_enc_big, dec)
     return c

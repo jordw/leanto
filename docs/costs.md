@@ -30,7 +30,9 @@ count argument; m the size of the second operand. Lean's costs assume its
 reference counting: an update is in place when nothing else holds the value
 ("unique") and copies otherwise ("shared"). Arbitrary-precision numbers
 cost O(digits) per operation everywhere; "O(1)" below means on numbers that
-fit a machine word. A `(log n)` entry is worse by a logarithmic factor only,
+fit a machine word. Converting a big number to or from decimal (`nat_repr`,
+`int_repr`, the JSON codecs) is subquadratic in every language (a million
+digits in under 2 s). A `(log n)` entry is worse by a logarithmic factor only,
 which the benchmarks cannot resolve.
 
 ## Primitives

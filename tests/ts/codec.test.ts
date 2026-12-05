@@ -126,6 +126,8 @@ const kinds: Record<string, (args: string[]) => Case> = {
   "builtin.uints": () => c(rt.prodCodec(rt.uintCodec(8), rt.prodCodec(rt.uintCodec(16), rt.prodCodec(rt.uintCodec(32), rt.uintCodec(64)))),
     [255n, [65535n, [4294967295n, 18446744073709551615n]]]),
   "builtin.ints": () => c(rt.listCodec(rt.intCodec), [0n, -1n, 1n, -18446744073709551617n]),
+  "builtin.bigNats": ([k]) => c(rt.listCodec(rt.natCodec), [7n ** BigInt(k!), 10n ** BigInt(k!) + 1n]),
+  "builtin.bigInts": ([k]) => c(rt.listCodec(rt.intCodec), [-(7n ** BigInt(k!)), -(10n ** BigInt(k!)) - 1n]),
   "builtin.map": () => c(rt.mapCodec(rt.prodCodec(rt.stringCodec, rt.natCodec), rt.boolCodec),
     rt.mapOf<readonly [string, bigint], boolean>([[["b", 2n], true], [["a", 10n], false], [["a", 9n], true]])),
   "builtin.set": () => c(rt.setCodec(rt.stringCodec), rt.setOfList(["z", "é", "𝄞", "", "a"])),

@@ -371,16 +371,16 @@ def opt_bang(o: int | None) -> int:
 def panic_str(n: int) -> str:
     """Lean: `Fixtures.Semantics.panicStr` (Fixtures/Semantics.lean:150)."""
     if n == 0:
-        return rt.panic("PANIC at " + "Fixtures.Semantics.panicStr" + " " + "Fixtures.Semantics" + ":" + str(150) + ":" + str(59) + ": " + "zero", string_inst_inhabited().default)
+        return rt.panic("PANIC at " + "Fixtures.Semantics.panicStr" + " " + "Fixtures.Semantics" + ":" + rt.int_str(150) + ":" + rt.int_str(59) + ": " + "zero", string_inst_inhabited().default)
     else:
-        return str(n)
+        return rt.int_str(n)
 
 
 def panic_tail(x: tuple[int, ...]) -> tuple[int, ...]:
     """Lean: `Fixtures.Semantics.panicTail` (Fixtures/Semantics.lean:152)."""
     x2: Inhabited[tuple[int, ...]] = inst_inhabited_list()
     if len(x) == 0:
-        return rt.panic("PANIC at " + "Fixtures.Semantics.panicTail" + " " + "Fixtures.Semantics" + ":" + str(153) + ":" + str(10) + ": " + "empty", x2.default)
+        return rt.panic("PANIC at " + "Fixtures.Semantics.panicTail" + " " + "Fixtures.Semantics" + ":" + rt.int_str(153) + ":" + rt.int_str(10) + ": " + "empty", x2.default)
     else:
         tail = x[1:]
         return tail

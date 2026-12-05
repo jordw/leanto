@@ -160,6 +160,12 @@ func kase(kind string, args []string) check {
 			pair(uint8(255), pair(uint16(65535), pair(uint32(4294967295), uint64(18446744073709551615)))))
 	case "builtin.ints":
 		return c(rt.ListCodec(rt.IntCodec()), []rt.Int{z(0), z(-1), z(1), rt.IntFromString("-18446744073709551617")})
+	case "builtin.bigNats":
+		k := natOf(args[0])
+		return c(rt.ListCodec(rt.NatCodec()), []rt.Nat{n(7).Pow(k), n(10).Pow(k).Add(n(1))})
+	case "builtin.bigInts":
+		k := natOf(args[0])
+		return c(rt.ListCodec(rt.IntCodec()), []rt.Int{n(7).Pow(k).ToInt().Neg(), n(10).Pow(k).Add(n(1)).ToInt().Neg()})
 	case "builtin.map":
 		return c(rt.MapCodec(rt.ProdCodec(rt.StringCodec(), rt.NatCodec()), rt.BoolCodec()), rt.MapOf(map[rt.Pair[string, rt.Nat]]bool{
 			pair("b", n(2)): true, pair("a", n(10)): false, pair("a", n(9)): true}))
@@ -208,7 +214,7 @@ func TestCodecsAgreeWithLeansEncodingOnEveryVector(t *testing.T) {
 		chk(t, v.JSON, v.Kind+" "+strings.Join(v.Args, " "))
 	}
 	// the TypeScript test's kinds: every one has vectors
-	eq(t, len(seen), 42, "kinds seen")
+	eq(t, len(seen), 44, "kinds seen")
 }
 
 // random is a small seeded generator (the TypeScript and Rust tests').
@@ -459,6 +465,19 @@ func TestDecodersRejectMalformedInputWithTheJSONPath(t *testing.T) {
 		eq(t, b[0], b[1])
 	}
 	eq(t, rt.KeyPath("$", "a b"), `$["a b"]`)
+}
+
+func TestLongNumbersAndStringsDecode(t *testing.T) {
+	// 200,000 digits: SetString is quadratic
+	nines := strings.Repeat("9", 200_000)
+	v, err := rt.NatCodec().Decode(`"` + nines + `"`)
+	if err != nil || v.String() != nines {
+		t.Fatal("200,000 nines", err)
+	}
+	w, err := rt.IntCodec().Decode(`"-1` + strings.Repeat("0", 200_000) + `"`)
+	if err != nil || w.String() != "-1"+strings.Repeat("0", 200_000) {
+		t.Fatal("-10^200000", err)
+	}
 }
 
 // deepTree is a Tree chain of n + 1 nodes: 2n + 2 nested arrays and objects.

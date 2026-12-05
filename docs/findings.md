@@ -7,7 +7,21 @@ written: before 2026-11-28 the test inputs (Spike, Lib, Classes, Numbers,
 Collections, Regress, Edge, EdgeClosures, Unsupported) lived in `Examples/`
 and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
 
-- **JSON nesting limits, per language (2026-12-05).** Audit J1: 10,000
+- **Big numbers in JSON, per language (2026-12-05).** Audit J3: decoding a
+  `Nat` of 10⁶ digits took 24 s in Java (`new BigInteger(String)` is
+  quadratic). Measured in every language before the fix (decode / encode
+  of 10⁶ digits): Ruby 0.06 / 0.09 s (GMP), TypeScript 0.1 / 0.25 s, Go
+  1.3 / 0.25 s (`SetString` quadratic), Rust 25 / 0.4 s (the parse was
+  fast after all: the JSON string scan called `str::from_utf8` on the rest
+  of the input for each character), Java 24 / 1 s, and Python failed past
+  4,300 digits: since 3.11 `int(str)` and `str(int)` raise `ValueError`
+  beyond `sys.get_int_max_str_digits()`, a process-wide setting a library
+  must not change. Splitting the digits (`hi * 10^k + lo`, k a power of two
+  times 1,024, powers of ten cached per call) lets the languages'
+  Karatsuba/Toom-Cook multiplication do the work: Java 0.56 / 1 s, Go
+  0.2 / 0.26 s, Rust 0.19 / 0.4 s, Python 0.9 / 1.7 s (chunks of 4,000
+  digits, `divmod` to print).
+ Audit J1: 10,000
   nested arrays overflowed Java's stack. Measured on the generated `Tree`
   codec (an object and an array per level) before the fix: Rust aborts
   (test thread, 2 MB) between 2,000 and 10,000 levels, Ruby raises

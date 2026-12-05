@@ -160,15 +160,39 @@ public final class Codecs {
     out.append('"').append(digits).append('"');
   }
 
+  /** Digits {@link #bigOf} converts directly; longer strings are split. */
+  private static final int SPLIT = 1024;
+
+  /**
+   * {@code new BigInteger(s)}, in subquadratic time: the constructor is quadratic in the number of
+   * digits (24 s for a million), so a longer string is split, {@code hi * 10^k + lo}, and {@code
+   * multiply} (Karatsuba, Toom-Cook) does the rest.
+   */
+  static BigInteger bigOf(String s) {
+    if (s.length() <= SPLIT) return new BigInteger(s);
+    if (s.charAt(0) == '-') return bigOf(s.substring(1)).negate();
+    return bigOf(s, 0, s.length(), new HashMap<>());
+  }
+
+  private static BigInteger bigOf(String s, int from, int to, Map<Integer, BigInteger> pow10) {
+    int n = to - from;
+    if (n <= SPLIT) return new BigInteger(s.substring(from, to));
+    int k = SPLIT;
+    while (2 * k < n) k *= 2;
+    BigInteger hi = bigOf(s, from, to - k, pow10);
+    BigInteger lo = bigOf(s, to - k, to, pow10);
+    return hi.multiply(pow10.computeIfAbsent(k, BigInteger.TEN::pow)).add(lo);
+  }
+
   /** {@code Nat}: a string of decimal digits, {@code "0"} or without leading zeros. */
   public static final Codec<BigInteger> NAT = Codec.of(
       (v, out) -> quoted(out, v.toString()),
-      (j, path) -> new BigInteger(digits(j, path, "a Nat", false)));
+      (j, path) -> bigOf(digits(j, path, "a Nat", false)));
 
   /** {@code Int}: a string of decimal digits with an optional {@code -} (never {@code "-0"}). */
   public static final Codec<BigInteger> INT = Codec.of(
       (v, out) -> quoted(out, v.toString()),
-      (j, path) -> new BigInteger(digits(j, path, "an Int", true)));
+      (j, path) -> bigOf(digits(j, path, "an Int", true)));
 
   /**
    * {@code UInt8}…{@code UInt64}: like {@code Nat}, below {@code 2^bits}; a {@code long} holding
@@ -180,9 +204,9 @@ public final class Codecs {
         (v, out) -> quoted(out, Long.toUnsignedString(v)),
         (j, path) -> {
           String s = digits(j, path, "a UInt" + bits, false);
-          BigInteger n = new BigInteger(s);
-          if (n.compareTo(bound) >= 0) throw new DecodeError(path, s + " is out of range for UInt" + bits);
-          return n.longValue();
+          // more than 20 digits is out of range (and not worth converting)
+          if (s.length() > 20 || new BigInteger(s).compareTo(bound) >= 0) throw new DecodeError(path, s + " is out of range for UInt" + bits);
+          return Long.parseUnsignedLong(s);
         });
   }
 

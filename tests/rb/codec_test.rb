@@ -122,6 +122,8 @@ class CodecTest < Minitest::Test
        [255, [65_535, [4_294_967_295, 18_446_744_073_709_551_615]]]]
     },
     "builtin.ints" => ->(_) { [Rt.list_codec(Rt.int_codec), [0, -1, 1, -18_446_744_073_709_551_617]] },
+    "builtin.bigNats" => ->(a) { [Rt.list_codec(Rt.nat_codec), [7**a[0].to_i, (10**a[0].to_i) + 1]] },
+    "builtin.bigInts" => ->(a) { [Rt.list_codec(Rt.int_codec), [-(7**a[0].to_i), -(10**a[0].to_i) - 1]] },
     "builtin.map" => lambda { |_|
       [Rt.map_codec(Rt.prod_codec(Rt.string_codec, Rt.nat_codec), Rt.bool_codec),
        { ["b", 2] => true, ["a", 10] => false, ["a", 9] => true }]
@@ -131,7 +133,7 @@ class CodecTest < Minitest::Test
   }.freeze
 
   def test_codecs_agree_with_leans_encoding_on_every_vector
-    assert_equal 107, VECTORS.size
+    assert_equal 109, VECTORS.size
     seen = {}
     VECTORS.each do |v|
       kind = v["kind"]

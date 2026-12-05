@@ -144,13 +144,43 @@ impl From<&Nat> for BigUint {
     }
 }
 
+/// The most digits `big_of_digits` converts directly.
+#[cfg(feature = "bigint")]
+const SPLIT_DIGITS: usize = 1024;
+
+/// `s.parse::<BigUint>()` in subquadratic time: num-bigint's parse is
+/// quadratic in the number of digits (25 s for a million), so a longer string
+/// is split, `hi * 10^k + lo`, and multiplication (Karatsuba, Toom-3) does
+/// the rest.
+#[cfg(feature = "bigint")]
+fn big_of_digits(s: &str) -> Result<BigUint, num_bigint::ParseBigIntError> {
+    fn conv(s: &str, pow10: &mut BTreeMap<usize, BigUint>) -> Result<BigUint, num_bigint::ParseBigIntError> {
+        let n = s.len();
+        if n <= SPLIT_DIGITS || !s.is_char_boundary(n - SPLIT_DIGITS) {
+            return s.parse::<BigUint>();
+        }
+        let mut k = SPLIT_DIGITS;
+        while 2 * k < n {
+            k *= 2;
+        }
+        if !s.is_char_boundary(n - k) {
+            return s.parse::<BigUint>();
+        }
+        let hi = conv(&s[..n - k], pow10)?;
+        let lo = conv(&s[n - k..], pow10)?;
+        let p = pow10.entry(k).or_insert_with(|| num_traits::pow(BigUint::from(10u32), k));
+        Ok(hi * &*p + lo)
+    }
+    conv(s, &mut BTreeMap::new())
+}
+
 #[cfg(feature = "bigint")]
 impl FromStr for Nat {
     type Err = num_bigint::ParseBigIntError;
     fn from_str(s: &str) -> Result<Nat, Self::Err> {
         match s.parse::<u64>() {
             Ok(n) => Ok(Nat(N::Small(n))),
-            Err(_) => s.parse::<BigUint>().map(Nat::of_big),
+            Err(_) => big_of_digits(s).map(Nat::of_big),
         }
     }
 }
@@ -527,7 +557,11 @@ impl FromStr for Int {
     fn from_str(s: &str) -> Result<Int, Self::Err> {
         match s.parse::<i64>() {
             Ok(n) => Ok(Int(I::Small(n))),
-            Err(_) => s.parse::<BigInt>().map(Int::of_big),
+            Err(_) => match s.strip_prefix('-') {
+                Some(d) if !d.starts_with(['-', '+']) => big_of_digits(d).map(|b| Int::of_big(-BigInt::from(b))),
+                _ if !s.starts_with('+') => big_of_digits(s).map(|b| Int::of_big(BigInt::from(b))),
+                _ => s.parse::<BigInt>().map(Int::of_big),
+            },
         }
     }
 }
@@ -1872,12 +1906,14 @@ impl JsonParser<'_> {
                 }
                 Some(&b) if b < 0x20 => return self.fail("control character in a string"),
                 Some(_) => {
-                    // one UTF-8 character (the input is a `&str`), as UTF-16 units
-                    let rest = std::str::from_utf8(&self.s[self.i..]).unwrap_or("");
-                    let Some(ch) = rest.chars().next() else { return self.fail("invalid UTF-8") };
-                    let mut buf = [0u16; 2];
-                    units.extend_from_slice(ch.encode_utf16(&mut buf));
-                    self.i += ch.len_utf8();
+                    // a run of plain characters (it ends at an ASCII byte, so
+                    // it is whole UTF-8 characters: the input is a `&str`)
+                    let start = self.i;
+                    while self.s.get(self.i).is_some_and(|&b| b >= 0x20 && b != b'"' && b != b'\\') {
+                        self.i += 1;
+                    }
+                    let Ok(run) = std::str::from_utf8(&self.s[start..self.i]) else { return self.fail("invalid UTF-8") };
+                    units.extend(run.encode_utf16());
                 }
             }
         }

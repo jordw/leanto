@@ -135,7 +135,7 @@ def _show_opt(x: int | None) -> str:
         return "-"
     else:
         val = x
-        return str(val)
+        return rt.int_str(val)
 
 
 def _show_nested(x: rt.Some[int | None] | None) -> str:
@@ -249,7 +249,7 @@ def _show_nested3(x: rt.Some[rt.Some[int | None] | None] | None) -> str:
 def _show_boxes(b: _Boxes[int]) -> str:
     """Lean: `Fixtures.GenericOption.showBoxes` (Fixtures/GenericOption.lean:133)."""
     x8 = b.inner
-    return "count=" + str(b.count) + " v=" + _show_nested(x8.v) + " all=" + list_to_string(inst_to_string_string(), tuple(_show_opt(a) for a in x8.all))
+    return "count=" + rt.int_str(b.count) + " v=" + _show_nested(x8.v) + " all=" + list_to_string(inst_to_string_string(), tuple(_show_opt(a) for a in x8.all))
 
 
 def _parse_opt(s: str) -> int | None:
@@ -280,7 +280,7 @@ def run_generic(w: str, arg: str) -> str:
         def _f(x13: tuple[int | None, int]) -> tuple[str, int | None]:
             fst2 = x13[0]
             snd2 = x13[1]
-            return ("k" + str(snd2), fst2)
+            return ("k" + rt.int_str(snd2), fst2)
         return _show_nested(_lookup_at_option_t(x18, "k1", tuple(map(_f, rt.list_zip_idx(xs, 0)))))
     elif w == "two":
         x43 = _last_two_at_option_t(xs)
@@ -318,7 +318,7 @@ def run_generic(w: str, arg: str) -> str:
         def _f3(x4: tuple[int | None, int]) -> tuple[str, int | None]:
             fst = x4[0]
             snd = x4[1]
-            return ("k" + str(snd), fst)
+            return ("k" + rt.int_str(snd), fst)
         return _show_nested(_lookup_opt(x18, "k1", tuple(map(_f3, rt.list_zip_idx(xs, 0)))))
     elif w == "holderOpts":
         return show_holder(holder_of_opts(xs))

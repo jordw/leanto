@@ -326,7 +326,7 @@ def label_of(x: Labeled) -> str:
     """Lean: `Fixtures.Regress.labelOf` (Fixtures/Regress.lean:152)."""
     match x:
         case Item(tag=tag, n=n):
-            return tag + str(n)
+            return tag + rt.int_str(n)
         case Blank():
             return "?"
 
@@ -392,7 +392,7 @@ def swatches(ns: tuple[int, ...]) -> int:
 
 def dec_keys(ns: tuple[int, ...]) -> int:
     """Lean: `Fixtures.Regress.decKeys` (Fixtures/Regress.lean:219)."""
-    return len(rt.set_of_list(tuple(DecKey(n=rt.nat_mod(n, 2), s=str(rt.nat_mod(n, 3))) for n in ns)))
+    return len(rt.set_of_list(tuple(DecKey(n=rt.nat_mod(n, 2), s=rt.int_str(rt.nat_mod(n, 3))) for n in ns)))
 
 
 def doubled_has(xs: tuple[int, ...], n: int) -> bool:

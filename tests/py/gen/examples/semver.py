@@ -290,14 +290,14 @@ def _ident_to_string(x: Ident) -> str:
     """Lean: `Examples.Semver.Ident.toString` (Examples/Semver.lean:85)."""
     match x:
         case Num(n=n):
-            return str(n)
+            return rt.int_str(n)
         case Alnum(s=s):
             return s
 
 
 def version_to_string(v: Version) -> str:
     """Lean: `Examples.Semver.Version.toString` (Examples/Semver.lean:89)."""
-    core = str(v.major) + "." + str(v.minor) + "." + str(v.patch)
+    core = rt.int_str(v.major) + "." + rt.int_str(v.minor) + "." + rt.int_str(v.patch)
     x11 = v.pre
     y: str
     if len(x11) == 0:

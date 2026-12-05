@@ -69,7 +69,7 @@ def split(os: tuple[Order, ...]) -> tuple[tuple[Order, ...], tuple[Order, ...]]:
 
 def label(n: int) -> str:
     """Lean: `Fixtures.Lib.label` (Fixtures/Lib.lean:37)."""
-    return "#" + str(n)
+    return "#" + rt.int_str(n)
 
 
 def twice(n: int) -> int:

@@ -105,7 +105,17 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 
 ### Fixed
 
-- J2: Java decoded a lone surrogate written raw in the JSON text (not as
+- J3: decoding a long `Nat` or `Int` was quadratic in Java (24 s for a
+  million digits), Rust (25 s: its JSON string scan re-checked the rest of
+  the input for every character, which made any long string quadratic) and
+  Go (1.3 s), and failed in Python past 4,300 digits with `ValueError`
+  (Python 3.11+'s limit on `int`/`str` conversions), in `toString` too.
+  Java, Go and Rust now split long digit strings (`hi * 10^k + lo`), Python
+  converts in chunks below the limit (`rt.int_of_digits`, `rt.int_str`,
+  which `Nat.repr` now prints as), and Rust scans a string's characters in
+  runs. A million digits decode in 0.2 to 0.9 s everywhere. A `UIntN` of
+  more than 20 digits is out of range without being converted.
+ a lone surrogate written raw in the JSON text (not as
   a `\u` escape) as `?`, since `getBytes(UTF_8)` replaces it; it is now kept,
   so the `String` and `Char` decoders reject it as they do an escaped one
   (`$[1]: a string with a lone surrogate is not a Lean String`). Go likewise

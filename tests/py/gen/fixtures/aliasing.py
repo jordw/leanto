@@ -36,13 +36,13 @@ class Hold:
 def _build(n: int) -> Mapping[str, int]:
     """Lean: `Fixtures.Aliasing.build` (Fixtures/Aliasing.lean:15)."""
     x5: Mapping[str, int] = {}
-    return functools.reduce(lambda m, i: rt.map_insert(m, str(i), i), tuple(range(n)), x5)
+    return functools.reduce(lambda m, i: rt.map_insert(m, rt.int_str(i), i), tuple(range(n)), x5)
 
 
 def _show_map(m: Mapping[str, int]) -> str:
     """Lean: `Fixtures.Aliasing.showMap` (Fixtures/Aliasing.lean:18)."""
-    ks = tuple(a for a in tuple(str(n) for n in tuple(range(12))) if a in m)
-    return str(len(m)) + ":" + ",".join(tuple(k + "=" + str(rt.map_get_d(m, k, 0)) for k in ks))
+    ks = tuple(a for a in tuple(rt.int_str(n) for n in tuple(range(12))) if a in m)
+    return rt.int_str(len(m)) + ":" + ",".join(tuple(k + "=" + rt.int_str(rt.map_get_d(m, k, 0)) for k in ks))
 
 
 def _push_n(arr: tuple[int, ...], x: int) -> tuple[int, ...]:
@@ -169,7 +169,7 @@ def _push_len(s: str, x: int) -> str:
             return s
         else:
             n = rt.nat_sub(x, 1)
-            s, x = s + str(len(s)), n
+            s, x = s + rt.int_str(len(s)), n
             continue
 
 
@@ -181,7 +181,7 @@ def _push_both(s: str, x: int) -> tuple[str, str]:
             return ("".join(s_buf), "".join(s_buf) + "!")
         else:
             n = rt.nat_sub(x, 1)
-            s_buf, x = rt.strbuf_add(s_buf, str(n)), n
+            s_buf, x = rt.strbuf_add(s_buf, rt.int_str(n)), n
             continue
 
 
@@ -238,7 +238,7 @@ def _step_read(s: _St, i: int) -> tuple[_St, int]:
 def _show_st(s: _St) -> str:
     """Lean: `Fixtures.Aliasing.showSt` (Fixtures/Aliasing.lean:128)."""
     x: ToString[int] = inst_to_string_nat()
-    return "#" + list_to_string(x, s.log) + "/" + ("#" + list_to_string(x, s.votes)) + "/" + list_to_string(x, s.items) + "/" + str(s.n)
+    return "#" + list_to_string(x, s.log) + "/" + ("#" + list_to_string(x, s.votes)) + "/" + list_to_string(x, s.items) + "/" + rt.int_str(s.n)
 
 
 def _hold_go(h: Hold, x: int) -> Hold:
@@ -248,7 +248,7 @@ def _hold_go(h: Hold, x: int) -> Hold:
             return h
         else:
             n = rt.nat_sub(x, 1)
-            h, x = Hold(log=rt.array_push(h.log, n), tags=h.tags + rt.list_cons(str(n), ()), n=h.n + 1), n
+            h, x = Hold(log=rt.array_push(h.log, n), tags=h.tags + rt.list_cons(rt.int_str(n), ()), n=h.n + 1), n
             continue
 
 
@@ -280,7 +280,7 @@ def run_alias(w: str, n: int) -> str:
         a2 = rt.map_insert(m3, "a", 1)
         b2 = rt.map_insert(rt.map_erase(m3, "0"), "b", 2)
         c = rt.map_insert(m3, "a", 3)
-        return _show_map(m3) + " " + _show_map(a2) + " " + _show_map(b2) + " " + _show_map(c) + " " + str(rt.map_get_d(a2, "a", 0))
+        return _show_map(m3) + " " + _show_map(a2) + " " + _show_map(b2) + " " + _show_map(c) + " " + rt.int_str(rt.map_get_d(a2, "a", 0))
     elif w == "inList":
         m4 = _build(n)
         ms = rt.list_cons(m4, rt.list_cons(rt.map_insert(m4, "1", 100), rt.list_cons(m4, ())))
@@ -310,9 +310,9 @@ def run_alias(w: str, n: int) -> str:
                 snd = x115[1]
                 y3: Mapping[str, int]
                 if (rt.nat_mod(i10, 4) == 3) == x114:
-                    y3 = rt.map_erase(fst, str(rt.nat_sub(i10, 2)))
+                    y3 = rt.map_erase(fst, rt.int_str(rt.nat_sub(i10, 2)))
                 else:
-                    y3 = rt.map_insert(fst, str(i10), i10)
+                    y3 = rt.map_insert(fst, rt.int_str(i10), i10)
                 if (rt.nat_mod(i10, 3) == 0) == x114:
                     return (y3, rt.list_cons(y3, snd))
                 else:
@@ -329,7 +329,7 @@ def run_alias(w: str, n: int) -> str:
                 y4 = "true"
             else:
                 y4 = "false"
-            return _show_map(x149) + " " + str(len(x152)) + " " + str(len(rt.array_push((), n))) + " " + _show_map(x158) + " " + y4 + " " + _show_map(rt.map_erase(x158, "0"))
+            return _show_map(x149) + " " + rt.int_str(len(x152)) + " " + rt.int_str(len(rt.array_push((), n))) + " " + _show_map(x158) + " " + y4 + " " + _show_map(rt.map_erase(x158, "0"))
         elif w == "nested":
             inner = _build(n)
             x189: Mapping[str, Mapping[str, int]] = {}
@@ -358,7 +358,7 @@ def run_alias(w: str, n: int) -> str:
                 y7 = "true"
             else:
                 y7 = "false"
-            x236 = str(len(s4)) + " " + y6 + " " + str(len(s22)) + " " + y7 + " "
+            x236 = rt.int_str(len(s4)) + " " + y6 + " " + rt.int_str(len(s22)) + " " + y7 + " "
             if 0 in s4:
                 return x236 + "true"
             else:
@@ -381,11 +381,11 @@ def run_alias(w: str, n: int) -> str:
                 y9 = "true"
             else:
                 y9 = "false"
-            return _show_map(a4) + " " + _show_map(u) + " " + y8 + " " + y9 + " " + str(len(s5)) + " " + str(len(s23))
+            return _show_map(a4) + " " + _show_map(u) + " " + y8 + " " + y9 + " " + rt.int_str(len(s5)) + " " + rt.int_str(len(s23))
         elif w == "foldInit":
             base = rt.array_push(rt.array_push((), 100), 200)
             a5 = functools.reduce(lambda acc, i: rt.array_push(acc, i), tuple(range(n)), base)
-            return "#" + list_to_string(x28, base) + " " + str(len(a5))
+            return "#" + list_to_string(x28, base) + " " + rt.int_str(len(a5))
         else:
             x310 = w == "foldOther"
             if x310:
@@ -437,7 +437,7 @@ def run_alias(w: str, n: int) -> str:
                             return rt.list_cons(i13, acc9)
                     b7 = functools.reduce(_f3, x445, base4)
                     r3 = a10[::-1]
-                    return list_to_string(x28, base4) + " " + list_to_string(x28, a10) + " " + list_to_string(x28, b7) + " " + list_to_string(x28, r3) + " " + str(len(a10)) + " " + list_to_string(x28, r3[::-1])
+                    return list_to_string(x28, base4) + " " + list_to_string(x28, a10) + " " + list_to_string(x28, b7) + " " + list_to_string(x28, r3) + " " + rt.int_str(len(a10)) + " " + list_to_string(x28, r3[::-1])
                 elif w == "consReads":
                     x468: tuple[int, ...] = ()
                     return list_to_string(x28, _cons_len(x468, n)) + " " + list_to_string(x28, _cons_len(rt.list_cons(5, x468), n)) + " " + list_to_string(x28, _cons_head(rt.list_cons(1, x468), n))
@@ -475,7 +475,7 @@ def run_alias(w: str, n: int) -> str:
                             if (i14 == 3) == x546:
                                 return [""]
                             else:
-                                return rt.strbuf_add(s7, str(i14))
+                                return rt.strbuf_add(s7, rt.int_str(i14))
                         s8 = "".join(functools.reduce(_f4, x554, ["<"]))
                         t2 = "".join(functools.reduce(lambda acc2, i4: rt.strbuf_add(acc2, rt.char_of_nat(65 + i4)), x554, ["z"]))
                         base5 = "q"
@@ -483,10 +483,10 @@ def run_alias(w: str, n: int) -> str:
                         return s8 + "|" + t2 + "|" + u3 + "|" + base5
                     elif w == "strClosure":
                         x569 = tuple(range(n))
-                        fs2 = "".join(functools.reduce(lambda s2, i3: rt.strbuf_add(s2, str(i3)), x569, [""]))
+                        fs2 = "".join(functools.reduce(lambda s2, i3: rt.strbuf_add(s2, rt.int_str(i3)), x569, [""]))
                         def g(k: int) -> str:
-                            return fs2 + str(k)
-                        h = functools.reduce(lambda s, i2: s + str(len(s) + i2), x569, "")
+                            return fs2 + rt.int_str(k)
+                        h = functools.reduce(lambda s, i2: s + rt.int_str(len(s) + i2), x569, "")
                         return g(1) + " " + g(2) + " " + fs2 + " " + h
                     elif w == "fieldKeep":
                         s0 = _run_st(_init_st(), n)
@@ -518,7 +518,7 @@ def run_alias(w: str, n: int) -> str:
                     elif w == "fieldClosure":
                         s04 = _run_st(_init_st(), n)
                         s13 = _run_st(s04, 3)
-                        return str(len(s04.log)) + " " + _show_st(s13) + " " + _show_st(s04)
+                        return rt.int_str(len(s04.log)) + " " + _show_st(s13) + " " + _show_st(s04)
                     elif w == "fieldBoth":
                         x678 = _step_both(_run_st(_init_st(), n), 5)
                         fst5 = x678[0]
@@ -529,7 +529,7 @@ def run_alias(w: str, n: int) -> str:
                         x694 = _step_read(_run_st(_init_st(), n), 4)
                         fst6 = x694[0]
                         snd6 = x694[1]
-                        return _show_st(fst6) + " " + str(snd6)
+                        return _show_st(fst6) + " " + rt.int_str(snd6)
                     elif w == "fieldNested":
                         x704 = _run_st(_init_st(), n)
                         b0 = _Box(st=x704, tag="t")
