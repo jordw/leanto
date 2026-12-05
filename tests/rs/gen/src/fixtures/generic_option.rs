@@ -141,12 +141,12 @@ pub(crate) fn lookup_at_option_t<A: Clone, T: Clone>(inst: BEq<A>, k: A, x: List
 }
 
 /// Lean: `Fixtures.GenericOption.pick._boxed.OptionT` (Fixtures/GenericOption.lean:96)
-pub(crate) fn pick_at_option_t<T: Clone + 'static>(sel: Arc<dyn Fn(List<Option<T>>) -> Option<Option<T>>>, xs: List<Option<T>>) -> Option<Option<T>> {
+pub(crate) fn pick_at_option_t<T: Clone + Send + Sync + 'static>(sel: Arc<dyn Fn(List<Option<T>>) -> Option<Option<T>> + Send + Sync>, xs: List<Option<T>>) -> Option<Option<T>> {
     sel(xs)
 }
 
 /// Lean: `Fixtures.GenericOption.someLast._boxed.OptionT` (Fixtures/GenericOption.lean:75)
-pub(crate) fn some_last_at_option_t<T: Clone + 'static>(xs: List<Option<T>>) -> Option<Option<Option<T>>> {
+pub(crate) fn some_last_at_option_t<T: Clone + Send + Sync + 'static>(xs: List<Option<T>>) -> Option<Option<Option<T>>> {
     last_of_at_option_option_t(xs.map(|val| Some(val)))
 }
 
@@ -203,7 +203,7 @@ pub(crate) fn last_two_opts<B: Clone>(xs: List<Option<B>>) -> (Option<Option<B>>
 }
 
 /// Lean: `Fixtures.GenericOption.someLast` (Fixtures/GenericOption.lean:75)
-pub(crate) fn some_last<B: Clone + 'static>(xs: List<B>) -> Option<Option<B>> {
+pub(crate) fn some_last<B: Clone + Send + Sync + 'static>(xs: List<B>) -> Option<Option<B>> {
     last_of_at_option_t(xs.map(|val| Some(val)))
 }
 
@@ -228,17 +228,17 @@ pub(crate) fn mk_boxes<B: Clone>(xs: List<Option<B>>) -> Boxes<B> {
 }
 
 /// Lean: `Fixtures.GenericOption.pickLast` (Fixtures/GenericOption.lean:99)
-pub(crate) fn pick_last<B: Clone + 'static>(xs: List<Option<B>>) -> Option<Option<B>> {
-    pick_at_option_t(Arc::new(last_of_at_option_t) as Arc<dyn Fn(List<Option<B>>) -> Option<Option<B>>>, xs)
+pub(crate) fn pick_last<B: Clone + Send + Sync + 'static>(xs: List<Option<B>>) -> Option<Option<B>> {
+    pick_at_option_t(Arc::new(last_of_at_option_t) as Arc<dyn Fn(List<Option<B>>) -> Option<Option<B>> + Send + Sync>, xs)
 }
 
 /// Lean: `Fixtures.GenericOption.pickMapped` (Fixtures/GenericOption.lean:102)
-pub(crate) fn pick_mapped<B: Clone + 'static, C: Clone + 'static>(f: Arc<dyn Fn(B) -> C>, xs: List<Option<B>>) -> Option<Option<C>> {
-    pick_at_option_t(Arc::new(move |ys: List<Option<C>>| last_acc_at_option_t(None, ys)) as Arc<dyn Fn(List<Option<C>>) -> Option<Option<C>>>, xs.map(|x3| x3.map(f.as_ref())))
+pub(crate) fn pick_mapped<B: Clone + Send + Sync + 'static, C: Clone + Send + Sync + 'static>(f: Arc<dyn Fn(B) -> C + Send + Sync>, xs: List<Option<B>>) -> Option<Option<C>> {
+    pick_at_option_t(Arc::new(move |ys: List<Option<C>>| last_acc_at_option_t(None, ys)) as Arc<dyn Fn(List<Option<C>>) -> Option<Option<C>> + Send + Sync>, xs.map(|x3| x3.map(f.as_ref())))
 }
 
 /// Lean: `Fixtures.GenericOption.trailOpts` (Fixtures/GenericOption.lean:116)
-pub(crate) fn trail_opts<B: Clone + 'static>(xs: List<Option<B>>) -> TrailAtOptionT<B> {
+pub(crate) fn trail_opts<B: Clone + Send + Sync + 'static>(xs: List<Option<B>>) -> TrailAtOptionT<B> {
     xs.fold(TrailAtOptionT { log: List::new(), last: None }, trail_step_at_option_t)
 }
 

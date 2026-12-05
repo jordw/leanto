@@ -18,7 +18,7 @@
 use std::collections::{BTreeMap, VecDeque};
 use std::fmt;
 use std::ops::Deref;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 // `Nat` and `Int` (and what takes or returns them) need the `bigint` feature,
 // which `leanto gen` turns on exactly when the generated code uses them: a
@@ -2070,8 +2070,11 @@ pub fn key_path(path: &str, key: &str) -> String {
     }
 }
 
-type Encoder<T> = Arc<dyn Fn(&T, &mut String)>;
-type Decoder<T> = Arc<dyn Fn(&JsonValue, &str) -> Result<T, DecodeError>>;
+// `Send + Sync` (the closures are pure), so that a codec can be shared
+// between threads and kept in a `static`: the codecs of the runtime's types
+// and of generated types without parameters are built once (`LazyLock`).
+type Encoder<T> = Arc<dyn Fn(&T, &mut String) + Send + Sync>;
+type Decoder<T> = Arc<dyn Fn(&JsonValue, &str) -> Result<T, DecodeError> + Send + Sync>;
 
 /// Encodes values of `T` as JSON text and decodes them back, validating.
 pub struct Codec<T> {
@@ -2090,8 +2093,8 @@ impl<T> Clone for Codec<T> {
 
 impl<T: 'static> Codec<T> {
     pub fn new(
-        enc: impl Fn(&T, &mut String) + 'static,
-        dec: impl Fn(&JsonValue, &str) -> Result<T, DecodeError> + 'static,
+        enc: impl Fn(&T, &mut String) + Send + Sync + 'static,
+        dec: impl Fn(&JsonValue, &str) -> Result<T, DecodeError> + Send + Sync + 'static,
     ) -> Codec<T> {
         Codec { enc: Arc::new(enc), dec: Arc::new(dec), nullable: false }
     }
@@ -2143,25 +2146,31 @@ fn decode_digits(j: &JsonValue, path: &str, what: &str, signed: bool) -> Result<
 /// `Nat`: a string of decimal digits, `"0"` or without leading zeros.
 #[cfg(feature = "bigint")]
 pub fn nat_codec() -> Codec<Nat> {
-    Codec::new(
-        |v: &Nat, out: &mut String| json_str(out, &v.to_string()),
-        |j: &JsonValue, path: &str| {
-            let s = decode_digits(j, path, "a Nat", false)?;
-            Ok(s.parse().unwrap_or_default())
-        },
-    )
+    static CODEC: LazyLock<Codec<Nat>> = LazyLock::new(|| {
+        Codec::new(
+            |v: &Nat, out: &mut String| json_str(out, &v.to_string()),
+            |j: &JsonValue, path: &str| {
+                let s = decode_digits(j, path, "a Nat", false)?;
+                Ok(s.parse().unwrap_or_default())
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 /// `Int`: a string of decimal digits with an optional `-` (never `"-0"`).
 #[cfg(feature = "bigint")]
 pub fn int_codec() -> Codec<Int> {
-    Codec::new(
-        |v: &Int, out: &mut String| json_str(out, &v.to_string()),
-        |j: &JsonValue, path: &str| {
-            let s = decode_digits(j, path, "an Int", true)?;
-            Ok(s.parse().unwrap_or_default())
-        },
-    )
+    static CODEC: LazyLock<Codec<Int>> = LazyLock::new(|| {
+        Codec::new(
+            |v: &Int, out: &mut String| json_str(out, &v.to_string()),
+            |j: &JsonValue, path: &str| {
+                let s = decode_digits(j, path, "an Int", true)?;
+                Ok(s.parse().unwrap_or_default())
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 fn uint_codec<T: TryFrom<u64> + Into<u64> + Copy + 'static>(bits: u32) -> Codec<T> {
@@ -2179,22 +2188,26 @@ fn uint_codec<T: TryFrom<u64> + Into<u64> + Copy + 'static>(bits: u32) -> Codec<
 
 /// `UInt8`: like `Nat`, below 2^8.
 pub fn uint8_codec() -> Codec<u8> {
-    uint_codec(8)
+    static CODEC: LazyLock<Codec<u8>> = LazyLock::new(|| uint_codec(8));
+    CODEC.clone()
 }
 
 /// `UInt16`: like `Nat`, below 2^16.
 pub fn uint16_codec() -> Codec<u16> {
-    uint_codec(16)
+    static CODEC: LazyLock<Codec<u16>> = LazyLock::new(|| uint_codec(16));
+    CODEC.clone()
 }
 
 /// `UInt32`: like `Nat`, below 2^32.
 pub fn uint32_codec() -> Codec<u32> {
-    uint_codec(32)
+    static CODEC: LazyLock<Codec<u32>> = LazyLock::new(|| uint_codec(32));
+    CODEC.clone()
 }
 
 /// `UInt64`: like `Nat`, below 2^64.
 pub fn uint64_codec() -> Codec<u64> {
-    uint_codec(64)
+    static CODEC: LazyLock<Codec<u64>> = LazyLock::new(|| uint_codec(64));
+    CODEC.clone()
 }
 
 /// A JSON number that is a whole number of magnitude at most 2^53 - 1.
@@ -2206,80 +2219,98 @@ fn safe_integer(j: &JsonValue) -> Option<i64> {
 
 /// `Nat53`: a JSON number.
 pub fn n53_codec() -> Codec<u64> {
-    Codec::new(
-        |v: &u64, out: &mut String| out.push_str(&v.to_string()),
-        |j: &JsonValue, path: &str| match safe_integer(j) {
-            Some(n) if n >= 0 => Ok(n as u64),
-            _ => expected(path, "a Nat53 (a whole number from 0 to 2^53 - 1)", Some(j)),
-        },
-    )
+    static CODEC: LazyLock<Codec<u64>> = LazyLock::new(|| {
+        Codec::new(
+            |v: &u64, out: &mut String| out.push_str(&v.to_string()),
+            |j: &JsonValue, path: &str| match safe_integer(j) {
+                Some(n) if n >= 0 => Ok(n as u64),
+                _ => expected(path, "a Nat53 (a whole number from 0 to 2^53 - 1)", Some(j)),
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 /// `Int53`: a JSON number.
 pub fn i53_codec() -> Codec<i64> {
-    Codec::new(
-        |v: &i64, out: &mut String| out.push_str(&v.to_string()),
-        |j: &JsonValue, path: &str| match safe_integer(j) {
-            Some(n) => Ok(n),
-            None => expected(path, "an Int53 (a whole number of magnitude below 2^53)", Some(j)),
-        },
-    )
+    static CODEC: LazyLock<Codec<i64>> = LazyLock::new(|| {
+        Codec::new(
+            |v: &i64, out: &mut String| out.push_str(&v.to_string()),
+            |j: &JsonValue, path: &str| match safe_integer(j) {
+                Some(n) => Ok(n),
+                None => expected(path, "an Int53 (a whole number of magnitude below 2^53)", Some(j)),
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 pub fn bool_codec() -> Codec<bool> {
-    Codec::new(
-        |v: &bool, out: &mut String| out.push_str(if *v { "true" } else { "false" }),
-        |j: &JsonValue, path: &str| match j {
-            JsonValue::Bool(b) => Ok(*b),
-            _ => expected(path, "a boolean", Some(j)),
-        },
-    )
+    static CODEC: LazyLock<Codec<bool>> = LazyLock::new(|| {
+        Codec::new(
+            |v: &bool, out: &mut String| out.push_str(if *v { "true" } else { "false" }),
+            |j: &JsonValue, path: &str| match j {
+                JsonValue::Bool(b) => Ok(*b),
+                _ => expected(path, "a boolean", Some(j)),
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 /// Lean strings are Unicode scalar values: a lone surrogate is rejected.
 pub fn string_codec() -> Codec<String> {
-    Codec::new(
-        |v: &String, out: &mut String| json_str(out, v),
-        |j: &JsonValue, path: &str| match j {
-            JsonValue::Str(u) => match String::from_utf16(u) {
-                Ok(s) => Ok(s),
-                Err(_) => decode_error(path, "a string with a lone surrogate is not a Lean String".to_string()),
+    static CODEC: LazyLock<Codec<String>> = LazyLock::new(|| {
+        Codec::new(
+            |v: &String, out: &mut String| json_str(out, v),
+            |j: &JsonValue, path: &str| match j {
+                JsonValue::Str(u) => match String::from_utf16(u) {
+                    Ok(s) => Ok(s),
+                    Err(_) => decode_error(path, "a string with a lone surrogate is not a Lean String".to_string()),
+                },
+                _ => expected(path, "a string", Some(j)),
             },
-            _ => expected(path, "a string", Some(j)),
-        },
-    )
+        )
+    });
+    CODEC.clone()
 }
 
 /// `Char`: a string of exactly one code point (not a surrogate).
 pub fn char_codec() -> Codec<char> {
-    Codec::new(
-        |v: &char, out: &mut String| {
-            out.push('"');
-            json_char(out, *v);
-            out.push('"');
-        },
-        |j: &JsonValue, path: &str| {
-            if let JsonValue::Str(u) = j {
-                let mut cs = char::decode_utf16(u.iter().copied());
-                if let (Some(Ok(c)), None) = (cs.next(), cs.next()) {
-                    return Ok(c);
+    static CODEC: LazyLock<Codec<char>> = LazyLock::new(|| {
+        Codec::new(
+            |v: &char, out: &mut String| {
+                out.push('"');
+                json_char(out, *v);
+                out.push('"');
+            },
+            |j: &JsonValue, path: &str| {
+                if let JsonValue::Str(u) = j {
+                    let mut cs = char::decode_utf16(u.iter().copied());
+                    if let (Some(Ok(c)), None) = (cs.next(), cs.next()) {
+                        return Ok(c);
+                    }
                 }
-            }
-            expected(path, "a Char (a string of one code point)", Some(j))
-        },
-    )
+                expected(path, "a Char (a string of one code point)", Some(j))
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 /// `Unit`: `null`.
 pub fn unit_codec() -> Codec<()> {
-    Codec::new(
-        |_: &(), out: &mut String| out.push_str("null"),
-        |j: &JsonValue, path: &str| match j {
-            JsonValue::Null => Ok(()),
-            _ => expected(path, "null (Unit)", Some(j)),
-        },
-    )
-    .with_nullable()
+    static CODEC: LazyLock<Codec<()>> = LazyLock::new(|| {
+        Codec::new(
+            |_: &(), out: &mut String| out.push_str("null"),
+            |j: &JsonValue, path: &str| match j {
+                JsonValue::Null => Ok(()),
+                _ => expected(path, "null (Unit)", Some(j)),
+            },
+        )
+        .with_nullable()
+    });
+    CODEC.clone()
 }
 
 /// `List α` / `Array α`: a JSON array.

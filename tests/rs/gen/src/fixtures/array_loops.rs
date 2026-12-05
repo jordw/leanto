@@ -12,28 +12,31 @@ pub struct Stats {
 
 /// JSON codec of `Stats` (Lean `Fixtures.ArrayLoops.Stats`, docs/design.md §3.5).
 pub fn stats_codec() -> crate::rt::Codec<Stats> {
-    crate::rt::Codec::new(
-        |v: &Stats, out: &mut String| {
-            out.push('{');
-            crate::rt::json_key(out, "count");
-            crate::rt::nat_codec().encode_into(&v.count, out);
-            out.push(',');
-            crate::rt::json_key(out, "max");
-            crate::rt::nat_codec().encode_into(&v.max, out);
-            out.push(',');
-            crate::rt::json_key(out, "names");
-            crate::rt::list_codec(crate::rt::string_codec()).encode_into(&v.names, out);
-            out.push('}');
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Stats, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a Stats (an object)")?;
-            Ok(Stats {
-                count: crate::rt::decode_field(o, path, "count", &crate::rt::nat_codec())?,
-                max: crate::rt::decode_field(o, path, "max", &crate::rt::nat_codec())?,
-                names: crate::rt::decode_field(o, path, "names", &crate::rt::list_codec(crate::rt::string_codec()))?,
-            })
-        },
-    )
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Stats>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Stats, out: &mut String| {
+                out.push('{');
+                crate::rt::json_key(out, "count");
+                crate::rt::nat_codec().encode_into(&v.count, out);
+                out.push(',');
+                crate::rt::json_key(out, "max");
+                crate::rt::nat_codec().encode_into(&v.max, out);
+                out.push(',');
+                crate::rt::json_key(out, "names");
+                crate::rt::list_codec(crate::rt::string_codec()).encode_into(&v.names, out);
+                out.push('}');
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Stats, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a Stats (an object)")?;
+                Ok(Stats {
+                    count: crate::rt::decode_field(o, path, "count", &crate::rt::nat_codec())?,
+                    max: crate::rt::decode_field(o, path, "max", &crate::rt::nat_codec())?,
+                    names: crate::rt::decode_field(o, path, "names", &crate::rt::list_codec(crate::rt::string_codec()))?,
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Stats {

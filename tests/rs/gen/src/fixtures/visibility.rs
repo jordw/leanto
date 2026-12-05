@@ -16,24 +16,27 @@ pub(crate) struct Scratch {
 
 /// JSON codec of `Quote` (Lean `Fixtures.Visibility.Quote`, docs/design.md §3.5).
 pub fn quote_codec() -> crate::rt::Codec<Quote> {
-    crate::rt::Codec::new(
-        |v: &Quote, out: &mut String| {
-            out.push('{');
-            crate::rt::json_key(out, "cents");
-            crate::rt::nat_codec().encode_into(&v.cents, out);
-            out.push(',');
-            crate::rt::json_key(out, "note");
-            crate::rt::string_codec().encode_into(&v.note, out);
-            out.push('}');
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Quote, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a Quote (an object)")?;
-            Ok(Quote {
-                cents: crate::rt::decode_field(o, path, "cents", &crate::rt::nat_codec())?,
-                note: crate::rt::decode_field(o, path, "note", &crate::rt::string_codec())?,
-            })
-        },
-    )
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Quote>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Quote, out: &mut String| {
+                out.push('{');
+                crate::rt::json_key(out, "cents");
+                crate::rt::nat_codec().encode_into(&v.cents, out);
+                out.push(',');
+                crate::rt::json_key(out, "note");
+                crate::rt::string_codec().encode_into(&v.note, out);
+                out.push('}');
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Quote, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a Quote (an object)")?;
+                Ok(Quote {
+                    cents: crate::rt::decode_field(o, path, "cents", &crate::rt::nat_codec())?,
+                    note: crate::rt::decode_field(o, path, "note", &crate::rt::string_codec())?,
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Quote {

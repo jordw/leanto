@@ -53,31 +53,34 @@ pub enum Chain {
 
 /// JSON codec of `Tree` (Lean `Fixtures.Trees.Tree`, docs/design.md §3.5).
 pub fn tree_codec() -> crate::rt::Codec<Tree> {
-    crate::rt::Codec::new(
-        |v: &Tree, out: &mut String| {
-            match v {
-                Tree::Node { label, children } => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "node");
-                    out.push(',');
-                    crate::rt::json_key(out, "label");
-                    crate::rt::string_codec().encode_into(label, out);
-                    out.push(',');
-                    crate::rt::json_key(out, "children");
-                    crate::rt::list_codec(tree_codec()).encode_into(children, out);
-                    out.push('}');
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Tree>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Tree, out: &mut String| {
+                match v {
+                    Tree::Node { label: f0, children: f1 } => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "node");
+                        out.push(',');
+                        crate::rt::json_key(out, "label");
+                        crate::rt::string_codec().encode_into(f0, out);
+                        out.push(',');
+                        crate::rt::json_key(out, "children");
+                        crate::rt::list_codec(tree_codec()).encode_into(f1, out);
+                        out.push('}');
+                    }
                 }
-            }
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Tree, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a Tree (an object with a \"tag\")")?;
-            crate::rt::decode_tag(o, path, "Tree", &["node"])?;
-            Ok(Tree::Node {
-                label: crate::rt::decode_field(o, path, "label", &crate::rt::string_codec())?,
-                children: crate::rt::decode_field(o, path, "children", &crate::rt::list_codec(tree_codec()))?,
-            })
-        },
-    )
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Tree, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a Tree (an object with a \"tag\")")?;
+                crate::rt::decode_tag(o, path, "Tree", &["node"])?;
+                Ok(Tree::Node {
+                    label: crate::rt::decode_field(o, path, "label", &crate::rt::string_codec())?,
+                    children: crate::rt::decode_field(o, path, "children", &crate::rt::list_codec(tree_codec()))?,
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Tree {
@@ -95,78 +98,81 @@ impl Tree {
 
 /// JSON codec of `Value` (Lean `Fixtures.Trees.Value`, docs/design.md §3.5).
 pub fn value_codec() -> crate::rt::Codec<Value> {
-    crate::rt::Codec::new(
-        |v: &Value, out: &mut String| {
-            match v {
-                Value::Null => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "null");
-                    out.push('}');
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Value>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Value, out: &mut String| {
+                match v {
+                    Value::Null => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "null");
+                        out.push('}');
+                    }
+                    Value::Bool { b: f0 } => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "bool");
+                        out.push(',');
+                        crate::rt::json_key(out, "b");
+                        crate::rt::bool_codec().encode_into(f0, out);
+                        out.push('}');
+                    }
+                    Value::Num { n: f0 } => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "num");
+                        out.push(',');
+                        crate::rt::json_key(out, "n");
+                        crate::rt::int_codec().encode_into(f0, out);
+                        out.push('}');
+                    }
+                    Value::Str { s: f0 } => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "str");
+                        out.push(',');
+                        crate::rt::json_key(out, "s");
+                        crate::rt::string_codec().encode_into(f0, out);
+                        out.push('}');
+                    }
+                    Value::Arr { xs: f0 } => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "arr");
+                        out.push(',');
+                        crate::rt::json_key(out, "xs");
+                        crate::rt::list_codec(value_codec()).encode_into(f0, out);
+                        out.push('}');
+                    }
+                    Value::Obj { kvs: f0 } => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "obj");
+                        out.push(',');
+                        crate::rt::json_key(out, "kvs");
+                        crate::rt::list_codec(crate::rt::prod_codec(crate::rt::string_codec(), value_codec())).encode_into(f0, out);
+                        out.push('}');
+                    }
                 }
-                Value::Bool { b } => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "bool");
-                    out.push(',');
-                    crate::rt::json_key(out, "b");
-                    crate::rt::bool_codec().encode_into(b, out);
-                    out.push('}');
-                }
-                Value::Num { n } => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "num");
-                    out.push(',');
-                    crate::rt::json_key(out, "n");
-                    crate::rt::int_codec().encode_into(n, out);
-                    out.push('}');
-                }
-                Value::Str { s } => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "str");
-                    out.push(',');
-                    crate::rt::json_key(out, "s");
-                    crate::rt::string_codec().encode_into(s, out);
-                    out.push('}');
-                }
-                Value::Arr { xs } => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "arr");
-                    out.push(',');
-                    crate::rt::json_key(out, "xs");
-                    crate::rt::list_codec(value_codec()).encode_into(xs, out);
-                    out.push('}');
-                }
-                Value::Obj { kvs } => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "obj");
-                    out.push(',');
-                    crate::rt::json_key(out, "kvs");
-                    crate::rt::list_codec(crate::rt::prod_codec(crate::rt::string_codec(), value_codec())).encode_into(kvs, out);
-                    out.push('}');
-                }
-            }
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Value, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a Value (an object with a \"tag\")")?;
-            Ok(match crate::rt::decode_tag(o, path, "Value", &["null", "bool", "num", "str", "arr", "obj"])? {
-                0 => Value::Null,
-                1 => Value::Bool {
-                    b: crate::rt::decode_field(o, path, "b", &crate::rt::bool_codec())?,
-                },
-                2 => Value::Num {
-                    n: crate::rt::decode_field(o, path, "n", &crate::rt::int_codec())?,
-                },
-                3 => Value::Str {
-                    s: crate::rt::decode_field(o, path, "s", &crate::rt::string_codec())?,
-                },
-                4 => Value::Arr {
-                    xs: crate::rt::decode_field(o, path, "xs", &crate::rt::list_codec(value_codec()))?,
-                },
-                _ => Value::Obj {
-                    kvs: crate::rt::decode_field(o, path, "kvs", &crate::rt::list_codec(crate::rt::prod_codec(crate::rt::string_codec(), value_codec())))?,
-                },
-            })
-        },
-    )
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Value, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a Value (an object with a \"tag\")")?;
+                Ok(match crate::rt::decode_tag(o, path, "Value", &["null", "bool", "num", "str", "arr", "obj"])? {
+                    0 => Value::Null,
+                    1 => Value::Bool {
+                        b: crate::rt::decode_field(o, path, "b", &crate::rt::bool_codec())?,
+                    },
+                    2 => Value::Num {
+                        n: crate::rt::decode_field(o, path, "n", &crate::rt::int_codec())?,
+                    },
+                    3 => Value::Str {
+                        s: crate::rt::decode_field(o, path, "s", &crate::rt::string_codec())?,
+                    },
+                    4 => Value::Arr {
+                        xs: crate::rt::decode_field(o, path, "xs", &crate::rt::list_codec(value_codec()))?,
+                    },
+                    _ => Value::Obj {
+                        kvs: crate::rt::decode_field(o, path, "kvs", &crate::rt::list_codec(crate::rt::prod_codec(crate::rt::string_codec(), value_codec())))?,
+                    },
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Value {
@@ -184,84 +190,87 @@ impl Value {
 
 /// JSON codec of `Expr` (Lean `Fixtures.Trees.Expr`, docs/design.md §3.5).
 pub fn expr_codec() -> crate::rt::Codec<Expr> {
-    crate::rt::Codec::new(
-        |v: &Expr, out: &mut String| {
-            match v {
-                Expr::Lit { n } => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "lit");
-                    out.push(',');
-                    crate::rt::json_key(out, "n");
-                    crate::rt::int_codec().encode_into(n, out);
-                    out.push('}');
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Expr>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Expr, out: &mut String| {
+                match v {
+                    Expr::Lit { n: f0 } => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "lit");
+                        out.push(',');
+                        crate::rt::json_key(out, "n");
+                        crate::rt::int_codec().encode_into(f0, out);
+                        out.push('}');
+                    }
+                    Expr::Var { x: f0 } => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "var");
+                        out.push(',');
+                        crate::rt::json_key(out, "x");
+                        crate::rt::string_codec().encode_into(f0, out);
+                        out.push('}');
+                    }
+                    Expr::Add { a: f0, b: f1 } => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "add");
+                        out.push(',');
+                        crate::rt::json_key(out, "a");
+                        crate::rt::box_codec(expr_codec()).encode_into(f0, out);
+                        out.push(',');
+                        crate::rt::json_key(out, "b");
+                        crate::rt::box_codec(expr_codec()).encode_into(f1, out);
+                        out.push('}');
+                    }
+                    Expr::Mul { a: f0, b: f1 } => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "mul");
+                        out.push(',');
+                        crate::rt::json_key(out, "a");
+                        crate::rt::box_codec(expr_codec()).encode_into(f0, out);
+                        out.push(',');
+                        crate::rt::json_key(out, "b");
+                        crate::rt::box_codec(expr_codec()).encode_into(f1, out);
+                        out.push('}');
+                    }
+                    Expr::Block { body: f0, result: f1 } => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "block");
+                        out.push(',');
+                        crate::rt::json_key(out, "body");
+                        crate::rt::list_codec(stmt_codec()).encode_into(f0, out);
+                        out.push(',');
+                        crate::rt::json_key(out, "result");
+                        crate::rt::box_codec(expr_codec()).encode_into(f1, out);
+                        out.push('}');
+                    }
                 }
-                Expr::Var { x } => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "var");
-                    out.push(',');
-                    crate::rt::json_key(out, "x");
-                    crate::rt::string_codec().encode_into(x, out);
-                    out.push('}');
-                }
-                Expr::Add { a, b } => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "add");
-                    out.push(',');
-                    crate::rt::json_key(out, "a");
-                    crate::rt::box_codec(expr_codec()).encode_into(a, out);
-                    out.push(',');
-                    crate::rt::json_key(out, "b");
-                    crate::rt::box_codec(expr_codec()).encode_into(b, out);
-                    out.push('}');
-                }
-                Expr::Mul { a, b } => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "mul");
-                    out.push(',');
-                    crate::rt::json_key(out, "a");
-                    crate::rt::box_codec(expr_codec()).encode_into(a, out);
-                    out.push(',');
-                    crate::rt::json_key(out, "b");
-                    crate::rt::box_codec(expr_codec()).encode_into(b, out);
-                    out.push('}');
-                }
-                Expr::Block { body, result } => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "block");
-                    out.push(',');
-                    crate::rt::json_key(out, "body");
-                    crate::rt::list_codec(stmt_codec()).encode_into(body, out);
-                    out.push(',');
-                    crate::rt::json_key(out, "result");
-                    crate::rt::box_codec(expr_codec()).encode_into(result, out);
-                    out.push('}');
-                }
-            }
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Expr, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a Expr (an object with a \"tag\")")?;
-            Ok(match crate::rt::decode_tag(o, path, "Expr", &["lit", "var", "add", "mul", "block"])? {
-                0 => Expr::Lit {
-                    n: crate::rt::decode_field(o, path, "n", &crate::rt::int_codec())?,
-                },
-                1 => Expr::Var {
-                    x: crate::rt::decode_field(o, path, "x", &crate::rt::string_codec())?,
-                },
-                2 => Expr::Add {
-                    a: crate::rt::decode_field(o, path, "a", &crate::rt::box_codec(expr_codec()))?,
-                    b: crate::rt::decode_field(o, path, "b", &crate::rt::box_codec(expr_codec()))?,
-                },
-                3 => Expr::Mul {
-                    a: crate::rt::decode_field(o, path, "a", &crate::rt::box_codec(expr_codec()))?,
-                    b: crate::rt::decode_field(o, path, "b", &crate::rt::box_codec(expr_codec()))?,
-                },
-                _ => Expr::Block {
-                    body: crate::rt::decode_field(o, path, "body", &crate::rt::list_codec(stmt_codec()))?,
-                    result: crate::rt::decode_field(o, path, "result", &crate::rt::box_codec(expr_codec()))?,
-                },
-            })
-        },
-    )
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Expr, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a Expr (an object with a \"tag\")")?;
+                Ok(match crate::rt::decode_tag(o, path, "Expr", &["lit", "var", "add", "mul", "block"])? {
+                    0 => Expr::Lit {
+                        n: crate::rt::decode_field(o, path, "n", &crate::rt::int_codec())?,
+                    },
+                    1 => Expr::Var {
+                        x: crate::rt::decode_field(o, path, "x", &crate::rt::string_codec())?,
+                    },
+                    2 => Expr::Add {
+                        a: crate::rt::decode_field(o, path, "a", &crate::rt::box_codec(expr_codec()))?,
+                        b: crate::rt::decode_field(o, path, "b", &crate::rt::box_codec(expr_codec()))?,
+                    },
+                    3 => Expr::Mul {
+                        a: crate::rt::decode_field(o, path, "a", &crate::rt::box_codec(expr_codec()))?,
+                        b: crate::rt::decode_field(o, path, "b", &crate::rt::box_codec(expr_codec()))?,
+                    },
+                    _ => Expr::Block {
+                        body: crate::rt::decode_field(o, path, "body", &crate::rt::list_codec(stmt_codec()))?,
+                        result: crate::rt::decode_field(o, path, "result", &crate::rt::box_codec(expr_codec()))?,
+                    },
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Expr {
@@ -279,57 +288,60 @@ impl Expr {
 
 /// JSON codec of `Stmt` (Lean `Fixtures.Trees.Stmt`, docs/design.md §3.5).
 pub fn stmt_codec() -> crate::rt::Codec<Stmt> {
-    crate::rt::Codec::new(
-        |v: &Stmt, out: &mut String| {
-            match v {
-                Stmt::Assign { x, e } => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "assign");
-                    out.push(',');
-                    crate::rt::json_key(out, "x");
-                    crate::rt::string_codec().encode_into(x, out);
-                    out.push(',');
-                    crate::rt::json_key(out, "e");
-                    expr_codec().encode_into(e, out);
-                    out.push('}');
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Stmt>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Stmt, out: &mut String| {
+                match v {
+                    Stmt::Assign { x: f0, e: f1 } => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "assign");
+                        out.push(',');
+                        crate::rt::json_key(out, "x");
+                        crate::rt::string_codec().encode_into(f0, out);
+                        out.push(',');
+                        crate::rt::json_key(out, "e");
+                        expr_codec().encode_into(f1, out);
+                        out.push('}');
+                    }
+                    Stmt::IfPos { cond: f0, then_s: f1, else_s: f2 } => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "ifPos");
+                        out.push(',');
+                        crate::rt::json_key(out, "cond");
+                        expr_codec().encode_into(f0, out);
+                        out.push(',');
+                        crate::rt::json_key(out, "thenS");
+                        crate::rt::list_codec(stmt_codec()).encode_into(f1, out);
+                        out.push(',');
+                        crate::rt::json_key(out, "elseS");
+                        crate::rt::list_codec(stmt_codec()).encode_into(f2, out);
+                        out.push('}');
+                    }
+                    Stmt::Skip => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "skip");
+                        out.push('}');
+                    }
                 }
-                Stmt::IfPos { cond, then_s, else_s } => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "ifPos");
-                    out.push(',');
-                    crate::rt::json_key(out, "cond");
-                    expr_codec().encode_into(cond, out);
-                    out.push(',');
-                    crate::rt::json_key(out, "thenS");
-                    crate::rt::list_codec(stmt_codec()).encode_into(then_s, out);
-                    out.push(',');
-                    crate::rt::json_key(out, "elseS");
-                    crate::rt::list_codec(stmt_codec()).encode_into(else_s, out);
-                    out.push('}');
-                }
-                Stmt::Skip => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "skip");
-                    out.push('}');
-                }
-            }
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Stmt, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a Stmt (an object with a \"tag\")")?;
-            Ok(match crate::rt::decode_tag(o, path, "Stmt", &["assign", "ifPos", "skip"])? {
-                0 => Stmt::Assign {
-                    x: crate::rt::decode_field(o, path, "x", &crate::rt::string_codec())?,
-                    e: crate::rt::decode_field(o, path, "e", &expr_codec())?,
-                },
-                1 => Stmt::IfPos {
-                    cond: crate::rt::decode_field(o, path, "cond", &expr_codec())?,
-                    then_s: crate::rt::decode_field(o, path, "thenS", &crate::rt::list_codec(stmt_codec()))?,
-                    else_s: crate::rt::decode_field(o, path, "elseS", &crate::rt::list_codec(stmt_codec()))?,
-                },
-                _ => Stmt::Skip,
-            })
-        },
-    )
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Stmt, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a Stmt (an object with a \"tag\")")?;
+                Ok(match crate::rt::decode_tag(o, path, "Stmt", &["assign", "ifPos", "skip"])? {
+                    0 => Stmt::Assign {
+                        x: crate::rt::decode_field(o, path, "x", &crate::rt::string_codec())?,
+                        e: crate::rt::decode_field(o, path, "e", &expr_codec())?,
+                    },
+                    1 => Stmt::IfPos {
+                        cond: crate::rt::decode_field(o, path, "cond", &expr_codec())?,
+                        then_s: crate::rt::decode_field(o, path, "thenS", &crate::rt::list_codec(stmt_codec()))?,
+                        else_s: crate::rt::decode_field(o, path, "elseS", &crate::rt::list_codec(stmt_codec()))?,
+                    },
+                    _ => Stmt::Skip,
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Stmt {
@@ -347,34 +359,37 @@ impl Stmt {
 
 /// JSON codec of `Even` (Lean `Fixtures.Trees.Even`, docs/design.md §3.5).
 pub fn even_codec() -> crate::rt::Codec<Even> {
-    crate::rt::Codec::new(
-        |v: &Even, out: &mut String| {
-            match v {
-                Even::Zero => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "zero");
-                    out.push('}');
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Even>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Even, out: &mut String| {
+                match v {
+                    Even::Zero => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "zero");
+                        out.push('}');
+                    }
+                    Even::Succ { o: f0 } => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "succ");
+                        out.push(',');
+                        crate::rt::json_key(out, "o");
+                        crate::rt::box_codec(odd_codec()).encode_into(f0, out);
+                        out.push('}');
+                    }
                 }
-                Even::Succ { o } => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "succ");
-                    out.push(',');
-                    crate::rt::json_key(out, "o");
-                    crate::rt::box_codec(odd_codec()).encode_into(o, out);
-                    out.push('}');
-                }
-            }
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Even, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a Even (an object with a \"tag\")")?;
-            Ok(match crate::rt::decode_tag(o, path, "Even", &["zero", "succ"])? {
-                0 => Even::Zero,
-                _ => Even::Succ {
-                    o: crate::rt::decode_field(o, path, "o", &crate::rt::box_codec(odd_codec()))?,
-                },
-            })
-        },
-    )
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Even, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a Even (an object with a \"tag\")")?;
+                Ok(match crate::rt::decode_tag(o, path, "Even", &["zero", "succ"])? {
+                    0 => Even::Zero,
+                    _ => Even::Succ {
+                        o: crate::rt::decode_field(o, path, "o", &crate::rt::box_codec(odd_codec()))?,
+                    },
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Even {
@@ -392,31 +407,34 @@ impl Even {
 
 /// JSON codec of `Odd` (Lean `Fixtures.Trees.Odd`, docs/design.md §3.5).
 pub fn odd_codec() -> crate::rt::Codec<Odd> {
-    crate::rt::Codec::new(
-        |v: &Odd, out: &mut String| {
-            match v {
-                Odd::Succ { e, alt } => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "succ");
-                    out.push(',');
-                    crate::rt::json_key(out, "e");
-                    crate::rt::box_codec(even_codec()).encode_into(e, out);
-                    out.push(',');
-                    crate::rt::json_key(out, "alt");
-                    crate::rt::box_codec(crate::rt::option_codec(even_codec())).encode_into(alt, out);
-                    out.push('}');
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Odd>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Odd, out: &mut String| {
+                match v {
+                    Odd::Succ { e: f0, alt: f1 } => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "succ");
+                        out.push(',');
+                        crate::rt::json_key(out, "e");
+                        crate::rt::box_codec(even_codec()).encode_into(f0, out);
+                        out.push(',');
+                        crate::rt::json_key(out, "alt");
+                        crate::rt::box_codec(crate::rt::option_codec(even_codec())).encode_into(f1, out);
+                        out.push('}');
+                    }
                 }
-            }
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Odd, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a Odd (an object with a \"tag\")")?;
-            crate::rt::decode_tag(o, path, "Odd", &["succ"])?;
-            Ok(Odd::Succ {
-                e: crate::rt::decode_field(o, path, "e", &crate::rt::box_codec(even_codec()))?,
-                alt: crate::rt::decode_field(o, path, "alt", &crate::rt::box_codec(crate::rt::option_codec(even_codec())))?,
-            })
-        },
-    )
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Odd, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a Odd (an object with a \"tag\")")?;
+                crate::rt::decode_tag(o, path, "Odd", &["succ"])?;
+                Ok(Odd::Succ {
+                    e: crate::rt::decode_field(o, path, "e", &crate::rt::box_codec(even_codec()))?,
+                    alt: crate::rt::decode_field(o, path, "alt", &crate::rt::box_codec(crate::rt::option_codec(even_codec())))?,
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Odd {
@@ -434,31 +452,34 @@ impl Odd {
 
 /// JSON codec of `Chain` (Lean `Fixtures.Trees.Chain`, docs/design.md §3.5).
 pub fn chain_codec() -> crate::rt::Codec<Chain> {
-    crate::rt::Codec::new(
-        |v: &Chain, out: &mut String| {
-            match v {
-                Chain::Link { n, next } => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "link");
-                    out.push(',');
-                    crate::rt::json_key(out, "n");
-                    crate::rt::nat_codec().encode_into(n, out);
-                    out.push(',');
-                    crate::rt::json_key(out, "next");
-                    crate::rt::box_codec(crate::rt::option_codec(chain_codec())).encode_into(next, out);
-                    out.push('}');
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Chain>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Chain, out: &mut String| {
+                match v {
+                    Chain::Link { n: f0, next: f1 } => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "link");
+                        out.push(',');
+                        crate::rt::json_key(out, "n");
+                        crate::rt::nat_codec().encode_into(f0, out);
+                        out.push(',');
+                        crate::rt::json_key(out, "next");
+                        crate::rt::box_codec(crate::rt::option_codec(chain_codec())).encode_into(f1, out);
+                        out.push('}');
+                    }
                 }
-            }
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Chain, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a Chain (an object with a \"tag\")")?;
-            crate::rt::decode_tag(o, path, "Chain", &["link"])?;
-            Ok(Chain::Link {
-                n: crate::rt::decode_field(o, path, "n", &crate::rt::nat_codec())?,
-                next: crate::rt::decode_field(o, path, "next", &crate::rt::box_codec(crate::rt::option_codec(chain_codec())))?,
-            })
-        },
-    )
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Chain, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a Chain (an object with a \"tag\")")?;
+                crate::rt::decode_tag(o, path, "Chain", &["link"])?;
+                Ok(Chain::Link {
+                    n: crate::rt::decode_field(o, path, "n", &crate::rt::nat_codec())?,
+                    next: crate::rt::decode_field(o, path, "next", &crate::rt::box_codec(crate::rt::option_codec(chain_codec())))?,
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Chain {
@@ -544,7 +565,7 @@ pub fn tree_depth(x: Tree) -> Nat {
 }
 
 /// Lean: `Fixtures.Trees.Tree.mapLabels` (Fixtures/Trees.lean:75)
-pub fn tree_map_labels(f: Arc<dyn Fn(String) -> String>, x: Tree) -> Tree {
+pub fn tree_map_labels(f: Arc<dyn Fn(String) -> String + Send + Sync>, x: Tree) -> Tree {
     match x {
         Tree::Node { label: label_, children } => Tree::Node { label: f(label_), children: children.map(|x2| tree_map_labels(f.clone(), x2)) },
     }

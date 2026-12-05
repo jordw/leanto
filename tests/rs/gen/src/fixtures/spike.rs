@@ -46,49 +46,52 @@ pub fn pair_codec<A: 'static>(c_a: crate::rt::Codec<A>) -> crate::rt::Codec<Pair
 
 /// JSON codec of `Shape` (Lean `Fixtures.Spike.Shape`, docs/design.md §3.5).
 pub fn shape_codec() -> crate::rt::Codec<Shape> {
-    crate::rt::Codec::new(
-        |v: &Shape, out: &mut String| {
-            match v {
-                Shape::Circle { r } => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "circle");
-                    out.push(',');
-                    crate::rt::json_key(out, "r");
-                    crate::rt::nat_codec().encode_into(r, out);
-                    out.push('}');
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Shape>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Shape, out: &mut String| {
+                match v {
+                    Shape::Circle { r: f0 } => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "circle");
+                        out.push(',');
+                        crate::rt::json_key(out, "r");
+                        crate::rt::nat_codec().encode_into(f0, out);
+                        out.push('}');
+                    }
+                    Shape::Rect { w: f0, h: f1 } => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "rect");
+                        out.push(',');
+                        crate::rt::json_key(out, "w");
+                        crate::rt::nat_codec().encode_into(f0, out);
+                        out.push(',');
+                        crate::rt::json_key(out, "h");
+                        crate::rt::nat_codec().encode_into(f1, out);
+                        out.push('}');
+                    }
+                    Shape::Empty => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "empty");
+                        out.push('}');
+                    }
                 }
-                Shape::Rect { w, h } => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "rect");
-                    out.push(',');
-                    crate::rt::json_key(out, "w");
-                    crate::rt::nat_codec().encode_into(w, out);
-                    out.push(',');
-                    crate::rt::json_key(out, "h");
-                    crate::rt::nat_codec().encode_into(h, out);
-                    out.push('}');
-                }
-                Shape::Empty => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "empty");
-                    out.push('}');
-                }
-            }
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Shape, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a Shape (an object with a \"tag\")")?;
-            Ok(match crate::rt::decode_tag(o, path, "Shape", &["circle", "rect", "empty"])? {
-                0 => Shape::Circle {
-                    r: crate::rt::decode_field(o, path, "r", &crate::rt::nat_codec())?,
-                },
-                1 => Shape::Rect {
-                    w: crate::rt::decode_field(o, path, "w", &crate::rt::nat_codec())?,
-                    h: crate::rt::decode_field(o, path, "h", &crate::rt::nat_codec())?,
-                },
-                _ => Shape::Empty,
-            })
-        },
-    )
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Shape, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a Shape (an object with a \"tag\")")?;
+                Ok(match crate::rt::decode_tag(o, path, "Shape", &["circle", "rect", "empty"])? {
+                    0 => Shape::Circle {
+                        r: crate::rt::decode_field(o, path, "r", &crate::rt::nat_codec())?,
+                    },
+                    1 => Shape::Rect {
+                        w: crate::rt::decode_field(o, path, "w", &crate::rt::nat_codec())?,
+                        h: crate::rt::decode_field(o, path, "h", &crate::rt::nat_codec())?,
+                    },
+                    _ => Shape::Empty,
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Shape {
@@ -106,20 +109,23 @@ impl Shape {
 
 /// JSON codec of `PosNat` (Lean `Fixtures.Spike.PosNat`, docs/design.md §3.5).
 pub fn pos_nat_codec() -> crate::rt::Codec<PosNat> {
-    crate::rt::Codec::new(
-        |v: &PosNat, out: &mut String| {
-            out.push('{');
-            crate::rt::json_key(out, "val");
-            crate::rt::nat_codec().encode_into(&v.val, out);
-            out.push('}');
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<PosNat, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a PosNat (an object)")?;
-            Ok(PosNat {
-                val: crate::rt::decode_field(o, path, "val", &crate::rt::nat_codec())?,
-            })
-        },
-    )
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<PosNat>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &PosNat, out: &mut String| {
+                out.push('{');
+                crate::rt::json_key(out, "val");
+                crate::rt::nat_codec().encode_into(&v.val, out);
+                out.push('}');
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<PosNat, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a PosNat (an object)")?;
+                Ok(PosNat {
+                    val: crate::rt::decode_field(o, path, "val", &crate::rt::nat_codec())?,
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl PosNat {
@@ -235,11 +241,11 @@ pub fn drop_small(x: List<Nat>) -> List<Nat> {
 }
 
 /// Lean: `Fixtures.Spike.adders` (Fixtures/Spike.lean:73)
-pub fn adders(x: List<Nat>, x2: Nat, x3: List<Arc<dyn Fn(Nat) -> Nat>>) -> List<Arc<dyn Fn(Nat) -> Nat>> {
+pub fn adders(x: List<Nat>, x2: Nat, x3: List<Arc<dyn Fn(Nat) -> Nat + Send + Sync>>) -> List<Arc<dyn Fn(Nat) -> Nat + Send + Sync>> {
     if x.is_empty() { x3 } else {
         let head = x[0].clone();
         let tail = x.skip(1);
-        adders(tail, &x2 + 1, List::cons({ let x2 = x2.clone(); Arc::new(move |y: Nat| y + &head + &x2) as Arc<dyn Fn(Nat) -> Nat> }, x3))
+        adders(tail, &x2 + 1, List::cons({ let x2 = x2.clone(); Arc::new(move |y: Nat| y + &head + &x2) as Arc<dyn Fn(Nat) -> Nat + Send + Sync> }, x3))
     }
 }
 

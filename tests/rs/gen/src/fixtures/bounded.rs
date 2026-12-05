@@ -10,24 +10,27 @@ pub struct Lease {
 
 /// JSON codec of `Lease` (Lean `Fixtures.Bounded.Lease`, docs/design.md §3.5).
 pub fn lease_codec() -> crate::rt::Codec<Lease> {
-    crate::rt::Codec::new(
-        |v: &Lease, out: &mut String| {
-            out.push('{');
-            crate::rt::json_key(out, "leaseFrom");
-            crate::rt::i53_codec().encode_into(&v.lease_from, out);
-            out.push(',');
-            crate::rt::json_key(out, "leaseMs");
-            crate::rt::n53_codec().encode_into(&v.lease_ms, out);
-            out.push('}');
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Lease, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a Lease (an object)")?;
-            Ok(Lease {
-                lease_from: crate::rt::decode_field(o, path, "leaseFrom", &crate::rt::i53_codec())?,
-                lease_ms: crate::rt::decode_field(o, path, "leaseMs", &crate::rt::n53_codec())?,
-            })
-        },
-    )
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Lease>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Lease, out: &mut String| {
+                out.push('{');
+                crate::rt::json_key(out, "leaseFrom");
+                crate::rt::i53_codec().encode_into(&v.lease_from, out);
+                out.push(',');
+                crate::rt::json_key(out, "leaseMs");
+                crate::rt::n53_codec().encode_into(&v.lease_ms, out);
+                out.push('}');
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Lease, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a Lease (an object)")?;
+                Ok(Lease {
+                    lease_from: crate::rt::decode_field(o, path, "leaseFrom", &crate::rt::i53_codec())?,
+                    lease_ms: crate::rt::decode_field(o, path, "leaseMs", &crate::rt::n53_codec())?,
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Lease {

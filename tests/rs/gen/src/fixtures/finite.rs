@@ -69,7 +69,7 @@ pub fn vec_map(v: List<Nat>) -> List<Nat> {
 }
 
 /// Lean: `Fixtures.Finite.AssocMap.find?` (Fixtures/Finite.lean:33)
-pub fn assoc_map_find_<K: Clone + 'static, V: Clone + 'static>(inst: BEq<K>, m: AssocMap<K, V>, k: K) -> Option<V> {
+pub fn assoc_map_find_<K: Clone + Send + Sync + 'static, V: Clone + Send + Sync + 'static>(inst: BEq<K>, m: AssocMap<K, V>, k: K) -> Option<V> {
     m.pairs.find(|x3| (inst.beq)(x3.0, k.clone())).map(|x| x.1)
 }
 

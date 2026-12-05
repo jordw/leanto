@@ -11,7 +11,7 @@ pub(crate) struct Inhabited<A> {
 
 #[derive(Clone)]
 pub struct BEq<A> {
-    pub beq: Arc<dyn Fn(A, A) -> bool>,
+    pub beq: Arc<dyn Fn(A, A) -> bool + Send + Sync>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -25,7 +25,7 @@ pub(crate) struct SubstringRaw {
 #[derive(Clone)]
 #[allow(dead_code)]
 pub(crate) struct ToString<A> {
-    pub to_string: Arc<dyn Fn(A) -> String>,
+    pub to_string: Arc<dyn Fn(A) -> String + Send + Sync>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -52,22 +52,25 @@ pub(crate) struct StdLegacyRange {
 
 /// JSON codec of `Ordering` (Lean `Ordering`, docs/design.md §3.5).
 pub fn ordering_codec() -> crate::rt::Codec<Ordering> {
-    crate::rt::Codec::new(
-        |v: &Ordering, out: &mut String| {
-            crate::rt::json_str(out, match v {
-                Ordering::Lt => "lt",
-                Ordering::Eq => "eq",
-                Ordering::Gt => "gt",
-            });
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Ordering, crate::rt::DecodeError> {
-            Ok(match crate::rt::decode_enum(j, path, "Ordering", &["lt", "eq", "gt"])? {
-                0 => Ordering::Lt,
-                1 => Ordering::Eq,
-                _ => Ordering::Gt,
-            })
-        },
-    )
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Ordering>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Ordering, out: &mut String| {
+                crate::rt::json_str(out, match v {
+                    Ordering::Lt => "lt",
+                    Ordering::Eq => "eq",
+                    Ordering::Gt => "gt",
+                });
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Ordering, crate::rt::DecodeError> {
+                Ok(match crate::rt::decode_enum(j, path, "Ordering", &["lt", "eq", "gt"])? {
+                    0 => Ordering::Lt,
+                    1 => Ordering::Eq,
+                    _ => Ordering::Gt,
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Ordering {
@@ -84,7 +87,7 @@ impl Ordering {
 }
 
 /// Lean: `Option.bind._boxed.OptionT` (Init/Data/Option/Basic.lean:100)
-pub(crate) fn option_bind_at_option_t<B: Clone + 'static, T: Clone + 'static>(x: Option<Option<T>>, x2: Arc<dyn Fn(Option<T>) -> Option<B>>) -> Option<B> {
+pub(crate) fn option_bind_at_option_t<B: Clone + Send + Sync + 'static, T: Clone + Send + Sync + 'static>(x: Option<Option<T>>, x2: Arc<dyn Fn(Option<T>) -> Option<B> + Send + Sync>) -> Option<B> {
     let val = x?;
     x2(val)
 }
@@ -95,7 +98,7 @@ pub(crate) fn inst_inhabited_bool() -> Inhabited<bool> {
 }
 
 /// Lean: `instBEqOfDecidableEq` (Init/Prelude.lean:1300)
-pub(crate) fn inst_b_eq_of_decidable_eq<A: Clone + 'static>(inst: Arc<dyn Fn(A, A) -> bool>) -> BEq<A> {
+pub(crate) fn inst_b_eq_of_decidable_eq<A: Clone + Send + Sync + 'static>(inst: Arc<dyn Fn(A, A) -> bool + Send + Sync>) -> BEq<A> {
     BEq { beq: inst }
 }
 
@@ -141,7 +144,7 @@ pub(crate) fn list_beq<A: Clone>(inst: BEq<A>, x: List<A>, x2: List<A>) -> bool 
 }
 
 /// Lean: `instDecidableEqList` (Init/Prelude.lean:3155)
-pub(crate) fn inst_decidable_eq_list<A: Clone + 'static>(inst: Arc<dyn Fn(A, A) -> bool>, xs: List<A>, ys: List<A>) -> bool {
+pub(crate) fn inst_decidable_eq_list<A: Clone + Send + Sync + 'static>(inst: Arc<dyn Fn(A, A) -> bool + Send + Sync>, xs: List<A>, ys: List<A>) -> bool {
     if xs.is_empty() { ys.is_empty() } else {
         let head2 = xs[0].clone();
         let tail2 = xs.skip(1);
@@ -179,14 +182,14 @@ pub(crate) fn inst_b_eq_option_beq<A: Clone>(inst: BEq<A>, x: Option<A>, x2: Opt
 }
 
 /// Lean: `Option.bind` (Init/Data/Option/Basic.lean:100)
-pub(crate) fn option_bind<A: Clone + 'static, B: Clone + 'static>(x: Option<A>, x2: Arc<dyn Fn(A) -> Option<B>>) -> Option<B> {
+pub(crate) fn option_bind<A: Clone + Send + Sync + 'static, B: Clone + Send + Sync + 'static>(x: Option<A>, x2: Arc<dyn Fn(A) -> Option<B> + Send + Sync>) -> Option<B> {
     let val = x?;
     x2(val)
 }
 
 /// Lean: `Option.join` (Init/Data/Option/Basic.lean:433)
-pub(crate) fn option_join<A: Clone + 'static>(x: Option<Option<A>>) -> Option<A> {
-    option_bind_at_option_t(x, Arc::new(move |a2: Option<A>| a2) as Arc<dyn Fn(Option<A>) -> Option<A>>)
+pub(crate) fn option_join<A: Clone + Send + Sync + 'static>(x: Option<Option<A>>) -> Option<A> {
+    option_bind_at_option_t(x, Arc::new(move |a2: Option<A>| a2) as Arc<dyn Fn(Option<A>) -> Option<A> + Send + Sync>)
 }
 
 /// Lean: `Int.instInhabited` (Init/Data/Int/Basic.lean:76)
@@ -218,7 +221,7 @@ pub(crate) fn list_get_last_d<A: Clone>(x: List<A>, x2: A) -> A {
 }
 
 /// Lean: `List.dropWhile` (Init/Data/List/Basic.lean:990)
-pub(crate) fn list_drop_while<A: Clone + 'static>(p: Arc<dyn Fn(A) -> bool>, x: List<A>) -> List<A> {
+pub(crate) fn list_drop_while<A: Clone + Send + Sync + 'static>(p: Arc<dyn Fn(A) -> bool + Send + Sync>, x: List<A>) -> List<A> {
     let mut i = 0;
     loop {
         if i >= x.len() {
@@ -285,12 +288,12 @@ pub(crate) fn list_is_prefix_of_<A: Clone>(inst: BEq<A>, x: List<A>, x2: List<A>
 }
 
 /// Lean: `List.isSuffixOf?` (Init/Data/List/Basic.lean:1201)
-pub(crate) fn list_is_suffix_of_<A: Clone + 'static>(inst: BEq<A>, l_: List<A>, l_2: List<A>) -> Option<List<A>> {
+pub(crate) fn list_is_suffix_of_<A: Clone + Send + Sync + 'static>(inst: BEq<A>, l_: List<A>, l_2: List<A>) -> Option<List<A>> {
     list_is_prefix_of_(inst, l_.reverse(), l_2.reverse()).map(|as2| as2.reverse())
 }
 
 /// Lean: `List.findIdx?.go` (Init/Data/List/Basic.lean:1730)
-pub(crate) fn list_find_idx_go<A: Clone + 'static>(p: Arc<dyn Fn(A) -> bool>, a2: List<A>, mut a3: Nat) -> Option<Nat> {
+pub(crate) fn list_find_idx_go<A: Clone + Send + Sync + 'static>(p: Arc<dyn Fn(A) -> bool + Send + Sync>, a2: List<A>, mut a3: Nat) -> Option<Nat> {
     let mut i = 0;
     loop {
         if i >= a2.len() {
@@ -383,12 +386,12 @@ pub(crate) fn inst_to_string_nat() -> ToString<Nat> {
 }
 
 /// Lean: `instToStringProd` (Init/Data/ToString/Basic.lean:100)
-pub(crate) fn inst_to_string_prod<A: Clone + 'static, B: Clone + 'static>(inst: ToString<A>, inst2: ToString<B>) -> ToString<(A, B)> {
+pub(crate) fn inst_to_string_prod<A: Clone + Send + Sync + 'static, B: Clone + Send + Sync + 'static>(inst: ToString<A>, inst2: ToString<B>) -> ToString<(A, B)> {
     ToString { to_string: Arc::new(move |x: (A, B)| {
             let fst = x.0.clone();
             let snd = x.1;
             String::from("(") + &(inst.to_string)(fst) + ", " + &(inst2.to_string)(snd) + ")"
-        }) as Arc<dyn Fn((A, B)) -> String> }
+        }) as Arc<dyn Fn((A, B)) -> String + Send + Sync> }
 }
 
 /// Lean: `List.foldl._at_.Array.appendList.spec_0` (Init/Data/Array/Basic.lean:1524)
@@ -411,7 +414,7 @@ pub(crate) fn array_inst_inhabited<A: Clone>() -> Inhabited<List<A>> {
 }
 
 /// Lean: `Array.isEqvAux` (Init/Data/Array/Basic.lean:318)
-pub(crate) fn array_is_eqv_aux<A: Clone + 'static>(xs: List<A>, ys: List<A>, p: Arc<dyn Fn(A, A) -> bool>, mut x: Nat) -> bool {
+pub(crate) fn array_is_eqv_aux<A: Clone + Send + Sync + 'static>(xs: List<A>, ys: List<A>, p: Arc<dyn Fn(A, A) -> bool + Send + Sync>, mut x: Nat) -> bool {
     loop {
         if x == 0 {
             return true;
@@ -429,7 +432,7 @@ pub(crate) fn array_is_eqv_aux<A: Clone + 'static>(xs: List<A>, ys: List<A>, p: 
 }
 
 /// Lean: `Array.appendList` (Init/Data/Array/Basic.lean:1524)
-pub(crate) fn array_append_list<A: Clone + 'static>(as2: List<A>, bs: List<A>) -> List<A> {
+pub(crate) fn array_append_list<A: Clone + Send + Sync + 'static>(as2: List<A>, bs: List<A>) -> List<A> {
     bs.fold(as2, |xs, v| xs.push(v))
 }
 
@@ -448,7 +451,7 @@ pub(crate) fn list_head_<A: Clone>(inst: Inhabited<A>, x: List<A>) -> A {
 }
 
 /// Lean: `Fin.foldr.loop` (Init/Data/Fin/Fold.lean:49)
-pub(crate) fn fin_foldr_loop<A: Clone + 'static>(_n: Nat, f: Arc<dyn Fn(Nat, A) -> A>, mut i: Nat, mut a2: A) -> A {
+pub(crate) fn fin_foldr_loop<A: Clone + Send + Sync + 'static>(_n: Nat, f: Arc<dyn Fn(Nat, A) -> A + Send + Sync>, mut i: Nat, mut a2: A) -> A {
     loop {
         if i == 0 {
             return a2;
@@ -466,8 +469,8 @@ pub(crate) fn option_get_<A: Clone>(inst: Inhabited<A>, x: Option<A>) -> A {
 }
 
 /// Lean: `List.ofFn` (Init/Data/List/OfFn.lean:27)
-pub(crate) fn list_of_fn<A: Clone + 'static>(n: Nat, f: Arc<dyn Fn(Nat) -> A>) -> List<A> {
-    fin_foldr_loop(n.clone(), Arc::new(move |x1: Nat, x2: List<A>| List::cons(f(x1), x2)) as Arc<dyn Fn(Nat, List<A>) -> List<A>>, n, List::new())
+pub(crate) fn list_of_fn<A: Clone + Send + Sync + 'static>(n: Nat, f: Arc<dyn Fn(Nat) -> A + Send + Sync>) -> List<A> {
+    fin_foldr_loop(n.clone(), Arc::new(move |x1: Nat, x2: List<A>| List::cons(f(x1), x2)) as Arc<dyn Fn(Nat, List<A>) -> List<A> + Send + Sync>, n, List::new())
 }
 
 /// Lean: `List.setTR` (Init/Data/List/Impl.lean:60)
@@ -495,12 +498,12 @@ pub(crate) fn _private_init_data_list_impl_0_list_set_tr_go<A: Clone>(l: List<A>
 }
 
 /// Lean: `List.flatMapTR` (Init/Data/List/Impl.lean:149)
-pub(crate) fn list_flat_map_tr<A: Clone + 'static, B: Clone + 'static>(f: Arc<dyn Fn(A) -> List<B>>, as2: List<A>) -> List<B> {
+pub(crate) fn list_flat_map_tr<A: Clone + Send + Sync + 'static, B: Clone + Send + Sync + 'static>(f: Arc<dyn Fn(A) -> List<B> + Send + Sync>, as2: List<A>) -> List<B> {
     _private_init_data_list_impl_0_list_flat_map_tr_go(f, as2, List::new())
 }
 
 /// Lean: `_private.Init.Data.List.Impl.0.List.flatMapTR.go` (Init/Data/List/Impl.lean:161)
-pub(crate) fn _private_init_data_list_impl_0_list_flat_map_tr_go<A: Clone + 'static, B: Clone + 'static>(f: Arc<dyn Fn(A) -> List<B>>, a2: List<A>, mut a3: List<B>) -> List<B> {
+pub(crate) fn _private_init_data_list_impl_0_list_flat_map_tr_go<A: Clone + Send + Sync + 'static, B: Clone + Send + Sync + 'static>(f: Arc<dyn Fn(A) -> List<B> + Send + Sync>, a2: List<A>, mut a3: List<B>) -> List<B> {
     let mut i = 0;
     loop {
         if i >= a2.len() {
@@ -514,12 +517,12 @@ pub(crate) fn _private_init_data_list_impl_0_list_flat_map_tr_go<A: Clone + 'sta
 }
 
 /// Lean: `List.takeWhileTR` (Init/Data/List/Impl.lean:224)
-pub(crate) fn list_take_while_tr<A: Clone + 'static>(p: Arc<dyn Fn(A) -> bool>, l: List<A>) -> List<A> {
+pub(crate) fn list_take_while_tr<A: Clone + Send + Sync + 'static>(p: Arc<dyn Fn(A) -> bool + Send + Sync>, l: List<A>) -> List<A> {
     _private_init_data_list_impl_0_list_take_while_tr_go(p, l.clone(), l, List::new())
 }
 
 /// Lean: `_private.Init.Data.List.Impl.0.List.takeWhileTR.go` (Init/Data/List/Impl.lean:237)
-pub(crate) fn _private_init_data_list_impl_0_list_take_while_tr_go<A: Clone + 'static>(p: Arc<dyn Fn(A) -> bool>, l: List<A>, a2: List<A>, mut a3: List<A>) -> List<A> {
+pub(crate) fn _private_init_data_list_impl_0_list_take_while_tr_go<A: Clone + Send + Sync + 'static>(p: Arc<dyn Fn(A) -> bool + Send + Sync>, l: List<A>, a2: List<A>, mut a3: List<A>) -> List<A> {
     let mut i = 0;
     loop {
         if i >= a2.len() {
@@ -537,7 +540,7 @@ pub(crate) fn _private_init_data_list_impl_0_list_take_while_tr_go<A: Clone + 's
 }
 
 /// Lean: `List.toString` (Init/Data/ToString/Extra.lean:14)
-pub(crate) fn list_to_string<A: Clone + 'static>(inst: ToString<A>, x: List<A>) -> String {
+pub(crate) fn list_to_string<A: Clone + Send + Sync + 'static>(inst: ToString<A>, x: List<A>) -> String {
     if x.is_empty() { String::from("[]") } else {
         let head = x[0].clone();
         let tail = x.skip(1);
@@ -675,7 +678,7 @@ pub(crate) fn substring_raw_extract(x: SubstringRaw, x2: Nat, x3: Nat) -> Substr
 }
 
 /// Lean: `Substring.Raw.takeWhileAux` (Init/Data/String/Substring.lean:299)
-pub(crate) fn substring_raw_take_while_aux(s: String, stop_pos: Nat, p: Arc<dyn Fn(char) -> bool>, mut i: Nat) -> Nat {
+pub(crate) fn substring_raw_take_while_aux(s: String, stop_pos: Nat, p: Arc<dyn Fn(char) -> bool + Send + Sync>, mut i: Nat) -> Nat {
     loop {
         let x4 = i < stop_pos;
         if x4 {
@@ -692,19 +695,19 @@ pub(crate) fn substring_raw_take_while_aux(s: String, stop_pos: Nat, p: Arc<dyn 
 }
 
 /// Lean: `Substring.Raw.takeWhile` (Init/Data/String/Substring.lean:308)
-pub(crate) fn substring_raw_take_while(x: SubstringRaw, x2: Arc<dyn Fn(char) -> bool>) -> SubstringRaw {
+pub(crate) fn substring_raw_take_while(x: SubstringRaw, x2: Arc<dyn Fn(char) -> bool + Send + Sync>) -> SubstringRaw {
     let e = substring_raw_take_while_aux(x.str.clone(), x.stop_pos.clone(), x2, x.start_pos.clone());
     SubstringRaw { stop_pos: e, ..x }
 }
 
 /// Lean: `Substring.Raw.dropWhile` (Init/Data/String/Substring.lean:321)
-pub(crate) fn substring_raw_drop_while(x: SubstringRaw, x2: Arc<dyn Fn(char) -> bool>) -> SubstringRaw {
+pub(crate) fn substring_raw_drop_while(x: SubstringRaw, x2: Arc<dyn Fn(char) -> bool + Send + Sync>) -> SubstringRaw {
     let b = substring_raw_take_while_aux(x.str.clone(), x.stop_pos.clone(), x2, x.start_pos.clone());
     SubstringRaw { start_pos: b, ..x }
 }
 
 /// Lean: `String.splitAux` (Init/Data/String/Legacy.lean:22)
-pub(crate) fn string_split_aux(s: String, p: Arc<dyn Fn(char) -> bool>, mut b: Nat, mut i: Nat, mut r: List<String>) -> List<String> {
+pub(crate) fn string_split_aux(s: String, p: Arc<dyn Fn(char) -> bool + Send + Sync>, mut b: Nat, mut i: Nat, mut r: List<String>) -> List<String> {
     loop {
         if rt::str_utf8_size(&s) <= i {
             let r2 = List::cons(rt::str_extract(&s, &b, &i), r);
@@ -804,7 +807,7 @@ pub(crate) fn leanto_impl_string_drop_end(s: String, n: Nat) -> String {
 }
 
 /// Lean: `Leanto.Impl.stringDropPrefix?P` (Leanto/Impl.lean:103)
-pub(crate) fn leanto_impl_string_drop_prefix_p(s: String, p: Arc<dyn Fn(char) -> bool>) -> Option<String> {
+pub(crate) fn leanto_impl_string_drop_prefix_p(s: String, p: Arc<dyn Fn(char) -> bool + Send + Sync>) -> Option<String> {
     let x = rt::str_chars(&s);
     if x.is_empty() { None } else {
         let head = x[0];
@@ -814,7 +817,7 @@ pub(crate) fn leanto_impl_string_drop_prefix_p(s: String, p: Arc<dyn Fn(char) ->
 }
 
 /// Lean: `Leanto.Impl.stringDropSuffix?P` (Leanto/Impl.lean:110)
-pub(crate) fn leanto_impl_string_drop_suffix_p(s: String, p: Arc<dyn Fn(char) -> bool>) -> Option<String> {
+pub(crate) fn leanto_impl_string_drop_suffix_p(s: String, p: Arc<dyn Fn(char) -> bool + Send + Sync>) -> Option<String> {
     let x2 = rt::str_chars(&s).reverse();
     if x2.is_empty() { None } else {
         let head = x2[0];
@@ -824,7 +827,7 @@ pub(crate) fn leanto_impl_string_drop_suffix_p(s: String, p: Arc<dyn Fn(char) ->
 }
 
 /// Lean: `Leanto.Impl.stringReplaceP` (Leanto/Impl.lean:128)
-pub(crate) fn leanto_impl_string_replace_p(s: String, p: Arc<dyn Fn(char) -> bool>, r: String) -> String {
+pub(crate) fn leanto_impl_string_replace_p(s: String, p: Arc<dyn Fn(char) -> bool + Send + Sync>, r: String) -> String {
     rt::str_chars(&s).fold(String::from(""), |acc, c| {
         if p(c) { acc + &r } else { rt::str_push(acc, c) }
     })
@@ -880,13 +883,13 @@ pub(crate) fn leanto_impl_string_drop_suffix_s(s: String, p: String) -> Option<S
 }
 
 /// Lean: `Leanto.Impl.stringDropPrefixP` (Leanto/Impl.lean:174)
-pub(crate) fn leanto_impl_string_drop_prefix_p2(s: String, p: Arc<dyn Fn(char) -> bool>) -> String {
+pub(crate) fn leanto_impl_string_drop_prefix_p2(s: String, p: Arc<dyn Fn(char) -> bool + Send + Sync>) -> String {
     let x = leanto_impl_string_drop_prefix_p(s.clone(), p);
     x.unwrap_or(s)
 }
 
 /// Lean: `Leanto.Impl.stringDropSuffixP` (Leanto/Impl.lean:177)
-pub(crate) fn leanto_impl_string_drop_suffix_p2(s: String, p: Arc<dyn Fn(char) -> bool>) -> String {
+pub(crate) fn leanto_impl_string_drop_suffix_p2(s: String, p: Arc<dyn Fn(char) -> bool + Send + Sync>) -> String {
     let x = leanto_impl_string_drop_suffix_p(s.clone(), p);
     x.unwrap_or(s)
 }
@@ -985,7 +988,7 @@ pub(crate) fn leanto_impl_slice_bang(s: String, b: Nat, e: Nat) -> String {
 }
 
 /// Lean: `Leanto.Impl.splitFrom` (Leanto/Impl.lean:315)
-pub(crate) fn leanto_impl_split_from(p: Arc<dyn Fn(char) -> bool>, incl: bool, x: List<char>, mut x2: List<char>, mut x3: List<String>) -> List<String> {
+pub(crate) fn leanto_impl_split_from(p: Arc<dyn Fn(char) -> bool + Send + Sync>, incl: bool, x: List<char>, mut x2: List<char>, mut x3: List<String>) -> List<String> {
     let mut i = 0;
     loop {
         let y: bool;

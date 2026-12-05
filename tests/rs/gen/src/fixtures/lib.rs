@@ -13,28 +13,31 @@ pub struct Order {
 
 /// JSON codec of `Order` (Lean `Fixtures.Lib.Order`, docs/design.md §3.5).
 pub fn order_codec() -> crate::rt::Codec<Order> {
-    crate::rt::Codec::new(
-        |v: &Order, out: &mut String| {
-            out.push('{');
-            crate::rt::json_key(out, "id");
-            crate::rt::string_codec().encode_into(&v.id, out);
-            out.push(',');
-            crate::rt::json_key(out, "cents");
-            crate::rt::nat_codec().encode_into(&v.cents, out);
-            out.push(',');
-            crate::rt::json_key(out, "paid");
-            crate::rt::bool_codec().encode_into(&v.paid, out);
-            out.push('}');
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Order, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a Order (an object)")?;
-            Ok(Order {
-                id: crate::rt::decode_field(o, path, "id", &crate::rt::string_codec())?,
-                cents: crate::rt::decode_field(o, path, "cents", &crate::rt::nat_codec())?,
-                paid: crate::rt::decode_field(o, path, "paid", &crate::rt::bool_codec())?,
-            })
-        },
-    )
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Order>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Order, out: &mut String| {
+                out.push('{');
+                crate::rt::json_key(out, "id");
+                crate::rt::string_codec().encode_into(&v.id, out);
+                out.push(',');
+                crate::rt::json_key(out, "cents");
+                crate::rt::nat_codec().encode_into(&v.cents, out);
+                out.push(',');
+                crate::rt::json_key(out, "paid");
+                crate::rt::bool_codec().encode_into(&v.paid, out);
+                out.push('}');
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Order, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a Order (an object)")?;
+                Ok(Order {
+                    id: crate::rt::decode_field(o, path, "id", &crate::rt::string_codec())?,
+                    cents: crate::rt::decode_field(o, path, "cents", &crate::rt::nat_codec())?,
+                    paid: crate::rt::decode_field(o, path, "paid", &crate::rt::bool_codec())?,
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Order {

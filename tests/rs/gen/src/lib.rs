@@ -2,7 +2,6 @@
 
 #![allow(
     clippy::type_complexity,
-    clippy::arc_with_non_send_sync,
     clippy::if_same_then_else,
     clippy::let_and_return,
     clippy::manual_map,
