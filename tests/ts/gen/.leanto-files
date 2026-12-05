@@ -8,6 +8,8 @@ Examples/Paxos.codec.ts
 Examples/Paxos.ts
 Examples/Raft.codec.ts
 Examples/Raft.ts
+Examples/RaftKit.codec.ts
+Examples/RaftKit.ts
 Examples/Semver.codec.ts
 Examples/Semver.ts
 Examples/Validators.ts

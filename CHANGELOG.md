@@ -65,6 +65,11 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
   last. Other uses of Lean's iterators (`for` over `s.split p`,
   `s.positions`) and a slice's underlying string and bounds are rejected
   with located errors. Benchmarks `perf.posWalk`, `posFields`, `posFresh`.
+- `proposals/`: proposed specs, kept proved by bin/test and the build until
+  a person moves them into the human-owned `Specs/`. The first,
+  `Spec.stableAgreement` (proposals/PaxosStable.lean, proved in
+  Proofs/PaxosStable.lean): once any Paxos node has chosen a value, no node
+  ever chooses a different one, at any later point of any execution.
 - The TypeScript runtime as an npm package, `@leanto/runtime`, at
   leanto's own version: `leanto gen --to ts --ts-runtime package` imports
   it instead of writing `runtime.ts`, so several generated trees (or
@@ -77,6 +82,54 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
   repository has the secret `NPM_TOKEN`. Not published yet.
 - The TypeScript runtime exports `VERSION` and `requireVersion` (also in
   the `runtime.ts` file mode).
+- `leanto explore`: bounded exhaustive exploration of your own state
+  machines. Write a `Leanto.Explore.Spec` (initial states, enabled
+  actions, step, and `.invariant`, `.transition` and `.reachable`
+  properties), tag it `@[leanto_explore]`, and `lake exe leanto explore
+  <Module> [<model>]` checks every property within the bounds and prints
+  the shortest run that breaks one, one changed field per line. A
+  configuration structure's `Nat` fields become command-line bounds
+  (`--orders 3`). Also `violates`, `witness`, `differ`, `scenario`,
+  `--timeout`, symmetry reduction (`canon`, `--no-symmetry`), and
+  `Leanto.Explore.Cli.main leanto_explore_models%` for a compiled explorer
+  (about 30 times faster). See docs/guide.md, "Exploring your own state
+  machines".
+- Assumption kits, prototyped on Raft (docs/assumptions.md): the
+  environment faults the Raft spec allows as a Lean value
+  (`Examples.RaftKit.Faults.spec`), proved equal to the spec's model and
+  carrying election safety to every stronger fault set
+  (`Proofs/RaftKit.lean`); `leanto-kit raft report` (dev package) shows
+  the shortest run breaking a safety property once each forbidden fault is
+  allowed; a generated host monitor (`Audit`) and a TypeScript
+  conformance harness (tests/ts/raftkit) that audits a host's network and
+  storage against the declaration.
+- Workflows with effects (docs/workflows.md): `Leanto.Step` (`await state
+  request` / `done result`) and `Leanto.Workflow` (`start`, `resume`) in
+  Leanto/Workflow.lean. A workflow is a pure state machine; the host
+  performs each request and resumes it with the response. In Lean:
+  `Workflow.steps`/`requests` (the run for a list of responses, for specs
+  over every response sequence), `steps_invariant` and
+  `countP_stepsFrom_le` (the lemmas such proofs need), `Workflow.trace`
+  (vectors in the format hosts record).
+- `leanto replay <trace.json>... [--workflow <Name>] [--module <Module>]`:
+  runs traces a host recorded through the Lean workflow they name and
+  reports the first step where the host's step differs from the model's,
+  with the response that led there and the JSON paths that differ (exit 1),
+  or that every trace agrees (exit 0). A file may hold an array of traces.
+- TypeScript: for an `@[leanto]` definition of type `Leanto.Workflow`, the
+  codec module exports `<name>Recorder()`, the workflow's `start` and
+  `resume` recording every step and response as a trace; the runtime gains
+  `rt.Step`, `rt.WorkflowRecorder` and `rt.Trace`.
+- `Leanto.DecodeJson` (Leanto/JsonDecode.lean, `deriving Leanto.DecodeJson`):
+  reads the JSON encoding back into Lean values, as strictly as the
+  generated decoders and with their error messages.
+- apps/refund: a refund workflow (database, payment provider over HTTP with
+  retries and backoff, timer, email) run end to end by TypeScript, Ruby and
+  Python hosts, with proofs over every response sequence, 51 Lean-computed
+  trace vectors and `leanto replay` of the hosts' traces, run by `bin/test`.
+- docs/agents.md: a `CLAUDE.md` snippet for repositories that use leanto
+  (edit the Lean, not the generated code; specs are human-owned; `leanto
+  check`, `summary` and `replay`).
 - Every runtime installable straight from the GitHub repository at the
   release tag, with no registry account: `leanto gen --runtime
   file|package` for every `--to` (`--ts-runtime` stays as another name for
@@ -151,6 +204,11 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 - Rust: a string search from an offset that is not a valid position
   (mid-character, past the end) returns `None`, as Lean's search from a
   `String.Pos.Raw` does, instead of panicking.
+- `leanto-explore` (leanto's own Paxos and Raft models) is built on the
+  same API: the models are `@[leanto_explore]` declarations, the default
+  query is `check`, and the JSON form gains `timedOut`, `timeoutMs` and
+  per-step `reached`. Scenarios show reachable properties as "reached" or
+  "not reached" instead of "FAILS".
 - Ruby, from the audit of the Ruby backend (audit/rb/REPORT.md), each a
   wrong result, crash or load failure before:
   - generated code names `::Leanto::Rt`, `::String`, `::Array` and other

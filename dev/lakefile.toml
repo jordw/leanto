@@ -6,7 +6,7 @@
 # where they are, at the repository root (srcDir = ".."); build and run them
 # from here: `cd dev && lake build`, or bin/test.
 name = "leanto-dev"
-defaultTargets = ["Examples", "Fixtures", "Specs", "Proofs", "leanto-explore"]
+defaultTargets = ["Examples", "Fixtures", "Specs", "Proposals", "Proofs", "leanto-explore", "leanto-kit"]
 
 [[require]]
 name = "leanto"
@@ -22,17 +22,25 @@ globs = ["Examples", "Examples.+"]
 # Test inputs: the root `Fixtures` (generated into tests/<lang>/gen) imports
 # Examples and the fixtures; Fixtures.Unsupported holds expected errors,
 # Fixtures.ModuleClash(.Root) modules that would share a generated file,
-# Fixtures.SpecCheck the expected `#leanto_check_specs` problems.
+# Fixtures.Explore the checks of @[leanto_explore], Fixtures.SpecCheck the
+# expected `#leanto_check_specs` problems.
 [[lean_lib]]
 name = "Fixtures"
 srcDir = ".."
 roots = ["Fixtures", "Fixtures.Unsupported", "Fixtures.PlainNumbers", "Fixtures.PlainStrPos", "Fixtures.ModuleClash",
-  "Fixtures.ModuleClash.Root", "Fixtures.PyOnly", "Fixtures.PyClash", "Fixtures.SpecCheck"]
+  "Fixtures.ModuleClash.Root", "Fixtures.Explore", "Fixtures.PyOnly", "Fixtures.PyClash", "Fixtures.SpecCheck"]
 
 [[lean_lib]]
 name = "Specs"
 srcDir = ".."
 globs = ["Specs.+"]
+
+# Proposed specs (proposals/): spec text a human has not yet moved into the
+# human-owned Specs/; proved in Proofs/ like any other spec.
+[[lean_lib]]
+name = "Proposals"
+srcDir = ".."
+globs = ["proposals.+"]
 
 [[lean_lib]]
 name = "Proofs"
@@ -52,3 +60,10 @@ root = "Explore"
 name = "Corpus"
 srcDir = "../corpus"
 globs = ["Corpus.+"]
+
+# Assumption kits (docs/assumptions.md): a model's properties under its
+# declared environment faults, stronger and weaker ones.
+[[lean_exe]]
+name = "leanto-kit"
+srcDir = ".."
+root = "Kit"

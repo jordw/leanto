@@ -310,9 +310,38 @@ language. Where the generated code still grows faster than the Lean
 
 ## Tooling
 
+Workflow trace recorders are generated for TypeScript only; Ruby and Python
+hosts record traces with the generated codecs (a few lines,
+apps/refund/host/). `leanto replay` needs `Leanto.EncodeJson` and
+`Leanto.DecodeJson` for the workflow's types, and `DecodeJson` cannot be
+derived for a type with a proof field (`Nat53`, a structure with an
+invariant).
+
 Not yet: runtimes on package registries (npm, crates.io, PyPI, RubyGems,
 Maven Central), and more than one `--to` per `leanto gen` run. Every
 runtime is a file written next to the generated code by default; with
 `--runtime package` it is installed straight from the GitHub repository at
 the release tag ([guide.md](guide.md#install-the-runtime)), which works from
 the first release after 0.2.0 (the tag `v0.2.0` predates that layout).
+
+## The explorer
+
+`leanto explore` (docs/guide.md, "Exploring your own state machines")
+checks small bounds, not every case:
+
+- **Safety only.** Properties are about states and single steps, and
+  `.reachable` asks for one run reaching a state. "Eventually" and
+  fairness (liveness) are not checked.
+- **Interpreted.** `leanto explore` runs your model in Lean's
+  interpreter, about 30 times slower than compiled code (thousands of
+  states per second); compile your own explorer for millions of states.
+- **Bounds are `Nat`s.** A configuration structure's fields must all be
+  `Nat` with defaults; a `Bool` switch is a `Nat` read as 0 or 1.
+- **Fingerprints.** States are told apart by a 64-bit hash unless you
+  pass `--exact`; two states with the same hash would be merged (about
+  states² / 2⁶⁵ expected collisions).
+- **Symmetry is yours to get right.** `canon` must map equivalent states
+  to one representative; `--no-symmetry` checks that the answer is the same
+  without it.
+- **One worker.** The search runs on one core, and `--timeout` is checked
+  every 1024 states.

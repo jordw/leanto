@@ -1,0 +1,74 @@
+"""The Python host with in-memory effects. With REFUND_TRACES set (run.sh),
+the runs' traces are written there for `leanto replay`."""
+from __future__ import annotations
+
+import dataclasses
+import os
+import pathlib
+
+from logic.refund import workflow as w
+from refunds import Trace, refund
+
+
+class World:
+    def __init__(self, *script: w.ProviderResult) -> None:
+        self.payments = {"pay_1": w.Payment(id="pay_1", customer="cus_1", amount_cents=5000, refunded_cents=1000)}
+        self.script = list(script)
+        self.keys: list[str] = []
+        self.slept: list[int] = []
+        self.mail: list[str] = []
+
+    def load_payment(self, payment_id: str) -> w.Payment | None:
+        return self.payments.get(payment_id)
+
+    def provider_refund(self, payment_id: str, amount_cents: int, idempotency_key: str) -> w.ProviderResult:
+        self.keys.append(idempotency_key)
+        return self.script.pop(0) if self.script else w.Accepted(ref=f"pr_{idempotency_key}")
+
+    def record_refund(self, refund_id: str, payment_id: str, amount_cents: int, provider_ref: str) -> None:
+        p = self.payments[payment_id]
+        self.payments[payment_id] = dataclasses.replace(p, refunded_cents=p.refunded_cents + amount_cents)
+
+    def sleep(self, ms: int) -> None:
+        self.slept.append(ms)
+
+    def email(self, customer: str, message: str) -> None:
+        self.mail.append(f"{customer}: {message}")
+
+
+def request(rid: str, cents: int) -> w.RefundRequest:
+    return w.RefundRequest(refund_id=rid, payment_id="pay_1", amount_cents=cents, reason="damaged")
+
+
+def save(name: str, trace: Trace) -> None:
+    d = os.environ.get("REFUND_TRACES")
+    if d:
+        pathlib.Path(d).mkdir(parents=True, exist_ok=True)
+        (pathlib.Path(d) / f"py-{name}.json").write_text(trace.text())
+
+
+def test_retried_then_refunded() -> None:
+    world = World(w.Unavailable(), w.Unavailable())
+    trace = Trace(request("re_1", 2500))
+    assert refund(world, request("re_1", 2500), trace) == w.Refunded(provider_ref="pr_re_1")
+    assert world.keys == ["re_1", "re_1", "re_1"]
+    assert world.slept == [1000, 2000]
+    assert world.payments["pay_1"].refunded_cents == 3500
+    assert world.mail == ["cus_1: We refunded 2500 cents of payment pay_1."]
+    save("retried", trace)
+
+
+def test_given_up() -> None:
+    world = World(w.Unavailable(), w.Unavailable(), w.Unavailable())
+    trace = Trace(request("re_1", 2500))
+    assert refund(world, request("re_1", 2500), trace) == w.Failed(reason="the provider was unavailable 3 times")
+    assert world.payments["pay_1"].refunded_cents == 1000
+    save("given-up", trace)
+
+
+def test_no_such_payment() -> None:
+    world = World()
+    trace = Trace(dataclasses.replace(request("re_1", 10), payment_id="pay_404"))
+    out = refund(world, dataclasses.replace(request("re_1", 10), payment_id="pay_404"), trace)
+    assert out == w.Rejected(reason="no payment pay_404")
+    save("no-payment", trace)

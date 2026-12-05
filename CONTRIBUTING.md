@@ -30,6 +30,7 @@ bin/fuzz --time 600         # differential fuzzing against Lean, every language 
 | `Examples/` | Cart, Paxos, Raft, FeatureFlags, Money and Validators, plus explorer models (`Examples/Explore/`) |
 | `Specs/`, `Proofs/` | specifications and their proofs |
 | `apps/billing/` | a realistic app built on leanto, laid out as a host repository would be |
+| `apps/refund/` | a workflow with effects (`Leanto.Step`) run by TypeScript, Ruby and Python hosts, and `leanto replay` of their traces |
 | `Fixtures/` | test inputs, including the semantics edge cases and expected errors |
 | `tests/` | generated-code snapshots and each language's test suite; `tests/vectors/` computes the expected values with Lean |
 | `corpus/` | the VERINA measurement (`bin/corpus`, about 30 minutes) |
@@ -44,14 +45,19 @@ anything the first one wrote). It:
 
 - builds everything, which also runs `@[leanto]`'s elaboration-time checks and
   the `#guard_msgs` expectations in `Fixtures/Unsupported.lean`;
-- runs `leanto check Specs Proofs` (every spec proved, no `sorry`, standard
-  axioms only);
+- runs `leanto check Specs proposals Proofs` (every spec proved, no
+  `sorry`, standard axioms only; `proposals/` holds proposed specs not yet
+  moved into the human-owned `Specs/`, see proposals/README.md);
 - compares generated code with the committed snapshots (`tests/ir`,
-  `tests/errors`, `tests/<lang>/gen`, `tests/host/gen`, `apps/billing/gen`);
+  `tests/errors`, `tests/<lang>/gen`, `tests/host/gen`, `apps/billing/gen`,
+  `apps/refund/gen`);
 - runs each language's strictest checker over the generated code and its
   tests, and the tests themselves;
 - replays the conformance vectors (`tests/vectors/*.json`, computed by Lean);
-- builds the demo site and runs [`apps/billing/run.sh`](apps/billing/run.sh).
+- runs the Lean-side tests in `tests/lean/` (the JSON decoder, workflow
+  replay);
+- builds the demo site and runs [`apps/billing/run.sh`](apps/billing/run.sh)
+  and [`apps/refund/run.sh`](apps/refund/run.sh).
 
 CI runs the same `bin/test` on every push and pull request.
 
@@ -101,10 +107,12 @@ in `Proofs/Axioms.lean`. (The Examples, Fixtures, Specs and Proofs libraries
 belong to the `dev/` package, not to leanto itself, so a host project's own
 `Specs/` never clashes with them.)
 
-`leanto check Specs Proofs` must pass (`bin/dev --dev lake exe leanto --root
-.. check Specs Proofs`, or `bin/test`). A spec checked only by tests is marked
+`leanto check Specs proposals Proofs` must pass (`bin/dev --dev lake exe
+leanto --root .. check Specs proposals Proofs`, or `bin/test`). `Specs/` is
+human-owned: propose a new spec in `proposals/` (proposals/README.md) and
+let a person move it. A spec checked only by tests is marked
 `@[leanto_unproved]`, with a docstring saying how it is tested. When specs
-change, paste `leanto summary Specs Proofs` into the pull request.
+change, paste `leanto summary Specs proposals Proofs` into the pull request.
 
 Use core Lean only (no Mathlib): `omega`, `simp`, `decide`, `grind`.
 

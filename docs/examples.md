@@ -121,6 +121,12 @@ Raft never has two leaders in one term, in any execution including
 crash-restarts. **Tested:** 240 Paxos and 180 Raft runs computed by Lean are
 reproduced step for step in all six languages.
 
+Raft also has an **assumption kit** ([`Examples/RaftKit.lean`](../Examples/RaftKit.lean),
+[assumptions.md](assumptions.md)): the network and storage faults its proof
+allows, stated in Lean and proved to be the spec's model; the explorer shows
+which forbidden fault breaks which property, and a TypeScript harness checks
+that a host stays within them.
+
 ## A whole app
 
 [`apps/billing/`](../apps/billing/) is subscription billing as a SaaS product
@@ -128,3 +134,15 @@ needs it (plans and seats, prorated plan changes, coupons, tax, account
 credit, invoices, refunds, retries of failed payments), used from
 TypeScript and Ruby host code. [Its README](../apps/billing/README.md) has
 the details.
+
+## A workflow with effects
+
+[`apps/refund/`](../apps/refund/) is a refund as a pure state machine
+(`Leanto.Step`): load the payment, check the amount, call the payment
+provider over HTTP with retries and backoff, record the refund, email the
+customer. **Proved:** whatever the database, provider and clock answer,
+every provider call carries the refund's idempotency key, payment and
+amount, and there are at most three. **Tested:** 51 runs computed by Lean
+are reproduced by the generated TypeScript, Ruby and Python, and the hosts'
+recorded traces agree with the model under `leanto replay`
+([docs/workflows.md](workflows.md)).

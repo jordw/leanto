@@ -1,0 +1,6 @@
+.lake/traces/patched.json: Refund.workflow: diverges at step 2 (after the response recorded for step 1)
+  response: {"tag":"provider","result":{"tag":"unavailable"}}
+  model:    {"tag":"await","state":{"request":{"refundId":"re_9","paymentId":"pay_1","amountCents":"2500","reason":"damaged"},"customer":"cus_1","waiting":{"tag":"backoff","attempt":"0"}},"request":{"tag":"sleep","ms":"1000"}}
+  host:     {"tag":"await","state":{"request":{"refundId":"re_9","paymentId":"pay_1","amountCents":"2500","reason":"damaged"},"customer":"cus_1","waiting":{"tag":"backoff","attempt":"0"}},"request":{"tag":"sleep","ms":"1500"}}
+  differences:
+    $.request.ms: model "1000", host "1500"

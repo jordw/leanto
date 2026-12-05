@@ -155,6 +155,10 @@ and `u64`s.
   language's strictest checker (tsc strict, pyright strict, clippy, javac
   with warnings as errors, staticcheck, `ruby -w`), and reads like
   something a person wrote.
+- **Find the bug before the proof.** Tag a state machine
+  `@[leanto_explore]` and `leanto explore` tries every run within small
+  bounds, printing the shortest one that breaks a property
+  ([docs/guide.md](docs/guide.md#exploring-your-own-state-machines)).
 - **A good fit for AI-written code.** An agent can write the Lean and the
   proofs, and a person only has to review the short statements of what is
   proved. Lean that leanto can't translate fails with a clear message at
@@ -285,17 +289,33 @@ written in Lean. The design and the reasoning behind it are in
 
 | | |
 |---|---|
-| [docs/guide.md](docs/guide.md) | setting up a project, the commands, errors in your editor |
+| [docs/guide.md](docs/guide.md) | setting up a project, the commands, exploring state machines, errors in your editor |
 | [docs/typescript.md](docs/typescript.md) | using the generated TypeScript |
+| [docs/workflows.md](docs/workflows.md) | workflows with effects, trace recording, `leanto replay` |
+| [docs/agents.md](docs/agents.md) | a `CLAUDE.md` snippet for repositories that use leanto |
 | [docs/examples.md](docs/examples.md) | the example programs and what is proved about each |
 | [docs/limitations.md](docs/limitations.md) | what is not supported, in detail |
+| [docs/assumptions.md](docs/assumptions.md) | assumption kits: what a proof assumes about the network and storage, and checking your host delivers it |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | how to work on leanto, and the repository layout |
 | [CHANGELOG.md](CHANGELOG.md) | what changed, and the versioning policy |
 
+## Workflows with side effects
+
+A workflow (load, decide, call a service, wait, write) is a pure state
+machine in Lean: it returns the next request for your app to perform (an
+HTTP call, a database write, a timer) and is resumed with the response, so
+you can prove things like "whatever the payment provider answers, every
+retry uses the same idempotency key". Your app records what it did, and
+`leanto replay trace.json` runs that trace through the Lean model and shows
+the first step where production differed. [docs/workflows.md](docs/workflows.md)
+explains it; [`apps/refund/`](apps/refund/) runs one in TypeScript, Ruby and
+Python. For coding agents in your repository,
+[docs/agents.md](docs/agents.md) is a `CLAUDE.md` snippet.
+
 ## What's next
 
-- Multi-step workflows with side effects, written and proved in Lean while
-  your app performs the effects.
+- Adapters between your database rows and the generated types, checked
+  against your schema.
 - Closing the remaining gaps the benchmark finds.
 
 ## Contributing

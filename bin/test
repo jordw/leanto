@@ -2,8 +2,11 @@
 # Run leanto's checks inside the dev container:
 #   1. lake build of the dev package (dev/: the examples, fixtures, specs
 #      and proofs; it also runs the @[leanto] elaboration-time checks and
-#      Proofs/Axioms.lean), then `leanto check Specs Proofs` and
-#      `leanto summary Specs Proofs`
+#      Proofs/Axioms.lean), then `leanto check Specs proposals Proofs` and
+#      `leanto summary Specs proposals Proofs` (proposals/: proposed specs
+#      not yet moved into the human-owned Specs/)
+#   1b. tests/lean/*.lean: #guard tests of Leanto.DecodeJson and
+#      Leanto.Workflow (runs, traces, replay verdicts)
 #   2. snapshots: Core IR (tests/ir), located errors (tests/errors, and
 #      tests/errors/ModuleClash.txt: modules that would share a file),
 #      generated TypeScript (tests/ts/gen) and Ruby (tests/rb/gen), and the
@@ -29,7 +32,8 @@
 #      -Xlint:all -Werror, the JUnit 5 tests
 #   2b. explore: tests/explore/run.sh (Paxos and its mutants, bounded
 #      exhaustive exploration) must give the expected verdicts, and its
-#      output must match tests/explore/explore.txt
+#      output must match tests/explore/explore.txt; likewise
+#      tests/explore/kit.sh (leanto-kit, the Raft assumption kit)
 #   9. Python: snapshot of the generated package (tests/py/gen, and
 #      tests/py/pyonly from Fixtures/PyOnly.lean),
 #      pyright --strict over it and
@@ -42,7 +46,10 @@
 #      then tests/hardening: the standalone binary refuses a lean-toolchain
 #      naming another toolchain, and never writes or removes outside --out
 #  12. docs/costs.md lists every primitive (tests/perf/check_costs.py)
-#  13. differential fuzzing, a fixed seed (tests/fuzz/, bin/fuzz): inputs
+#  13. apps/billing and apps/refund (apps/*/run.sh): host-style projects,
+#      their proofs, generated code, vectors, hosts; refund also replays its
+#      hosts' recorded traces with `leanto replay`
+#  14. differential fuzzing, a fixed seed (tests/fuzz/, bin/fuzz): inputs
 #      Lean generates and evaluates, run through every language's generated
 #      code; known open bugs are listed in tests/fuzz/expected.tsv
 # `bin/test --update` rewrites the snapshots instead of comparing them.
@@ -121,11 +128,14 @@ fi
 # --- end perf ---
 
 # --- specs ---
-echo "== leanto check Specs Proofs (every spec proved, no sorry, standard axioms)"
-if out="$(devpkg lake exe leanto --root .. check Specs Proofs)"; then echo "$out" | tail -n 1
+echo "== leanto check Specs proposals Proofs (every spec proved, no sorry, standard axioms)"
+if out="$(devpkg lake exe leanto --root .. check Specs proposals Proofs)"; then echo "$out" | tail -n 1
 else echo "$out"; exit 1; fi
-devpkg lake exe leanto --root .. summary Specs Proofs > /dev/null
+devpkg lake exe leanto --root .. summary Specs proposals Proofs > /dev/null
 # --- end specs ---
+
+echo "== Lean-side tests (tests/lean: the JSON decoder, workflow runs and replay)"
+for f in tests/lean/*.lean; do devpkg lake env lean "/work/$f"; done
 
 tmp="$(mktemp -d "$root/.lake/test.XXXXXX")"
 trap 'rm -rf "$tmp"' EXIT
@@ -178,6 +188,9 @@ done
 echo "== explore (bounded exhaustive exploration: tests/explore/run.sh)"
 dev sh tests/explore/run.sh > "$tmp/explore.txt"
 check "$tmp/explore.txt" tests/explore/explore.txt
+echo "== assumption kit (leanto-kit: tests/explore/kit.sh)"
+dev sh tests/explore/kit.sh > "$tmp/kit.txt"
+check "$tmp/kit.txt" tests/explore/kit.txt
 # --- end explore ---
 if $failed; then
   echo "snapshots differ (bin/test --update rewrites them)" >&2
@@ -325,5 +338,7 @@ dev sh tests/hardening/run.sh
 # --- apps ---
 echo "== apps/billing (a realistic app: apps/billing/run.sh)"
 if $update; then dev sh apps/billing/run.sh --update; else dev sh apps/billing/run.sh; fi
+echo "== apps/refund (a workflow with effects; leanto replay: apps/refund/run.sh)"
+if $update; then dev sh apps/refund/run.sh --update; else dev sh apps/refund/run.sh; fi
 # --- end apps ---
 echo "all checks passed"

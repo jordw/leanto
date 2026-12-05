@@ -184,7 +184,7 @@ def _cluster_heartbeat_legacy_range_for_in_loop(range_: Std_Legacy_Range, b: Clu
             return b
 
 
-def _inst_b_eq_entry_beq(x: Entry, x2: Entry) -> bool:
+def inst_b_eq_entry_beq(x: Entry, x2: Entry) -> bool:
     """Lean: `Examples.Raft.instBEqEntry.beq` (Examples/Raft.lean:38)."""
     term = x.term
     cmd = x.cmd
@@ -552,13 +552,13 @@ def next_seed(s: int) -> int:
     return (((s * 6364136223846793005) & 0xFFFF_FFFF_FFFF_FFFF) + 1442695040888963407) & 0xFFFF_FFFF_FFFF_FFFF
 
 
-def _is_prefix(a: tuple[Entry, ...], b: tuple[Entry, ...]) -> bool:
+def is_prefix(a: tuple[Entry, ...], b: tuple[Entry, ...]) -> bool:
     """Lean: `Examples.Raft.isPrefix` (Examples/Raft.lean:270)."""
     x3 = len(a) <= len(b)
     if x3:
         x6 = b[:len(a)]
         x10 = len(x6)
-        return x10 == len(a) and array_is_eqv_aux(x6, a, _inst_b_eq_entry_beq, x10)
+        return x10 == len(a) and array_is_eqv_aux(x6, a, inst_b_eq_entry_beq, x10)
     else:
         return x3
 
@@ -581,7 +581,7 @@ def _cluster_observe(c: Cluster, before: Node, after: Node) -> Cluster:
         y3: bool
         x34 = c.complete
         if x34:
-            y3 = _is_prefix(x32, after.log)
+            y3 = is_prefix(x32, after.log)
         else:
             y3 = x34
         y2 = replace(c, elections=rt.list_cons((after.current_term, after.id), c.elections), committed=x32, complete=y3)
@@ -589,10 +589,10 @@ def _cluster_observe(c: Cluster, before: Node, after: Node) -> Cluster:
         y2 = c
     mine = node_committed(after)
     x38 = y2.committed
-    if _is_prefix(mine, x38):
+    if is_prefix(mine, x38):
         return y2
     else:
-        x42 = _is_prefix(x38, mine)
+        x42 = is_prefix(x38, mine)
         if x42:
             return replace(y2, committed=mine)
         else:
@@ -777,7 +777,7 @@ def cluster_log_matching(c: Cluster) -> bool:
                 x20 = x9[:val]
                 x21 = x11[:val]
                 x25 = len(x20)
-                return x25 == len(x21) and array_is_eqv_aux(x20, x21, _inst_b_eq_entry_beq, x25)
+                return x25 == len(x21) and array_is_eqv_aux(x20, x21, inst_b_eq_entry_beq, x25)
         return all(map(_f2, x))
     return all(map(_f, x))
 
@@ -787,7 +787,7 @@ def cluster_state_machine_safety(c: Cluster) -> bool:
     x = c.safe
     if x:
         x2 = c.nodes
-        return all(all(_is_prefix(node_committed(a), node_committed(b)) or _is_prefix(node_committed(b), node_committed(a)) for b in x2) for a in x2)
+        return all(all(is_prefix(node_committed(a), node_committed(b)) or is_prefix(node_committed(b), node_committed(a)) for b in x2) for a in x2)
     else:
         return x
 

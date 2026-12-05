@@ -33,11 +33,16 @@ targets; Java, Go and Rust followed on the same Core IR without IR changes.
 - **Specs and proofs** for Paxos (agreement) and Raft (election safety) in
   `Specs/` and `Proofs/`, with an axiom check (`Proofs/Axioms.lean`: no
   `sorry`, only Lean's standard axioms).
-- **A bounded exhaustive explorer** (`leanto-explore`, §5): BFS over the
+- **A bounded exhaustive explorer** (`leanto explore`, §5): BFS over the
   reachable states of a Lean state machine, shortest counterexamples and
-  witnesses; models for Paxos and Raft and mutants that it must catch.
+  witnesses, for a user's own models (`@[leanto_explore]`) as well as
+  leanto's Paxos and Raft models and the mutants it must catch.
 - **A measurement corpus** (`corpus/`, `bin/corpus`): 170 VERINA tasks run
   through every backend against Lean's own results (findings.md).
+- **An assumption kit for Raft** (§3.8, docs/assumptions.md): the
+  environment faults the spec allows as a Lean value proved equal to the
+  spec's model, `leanto-kit` showing which assumptions each safety
+  property needs, and a TS host harness auditing a host against them.
 - **Demos** (`demo/`): a site with a browser page per example (the Raft console, Paxos, an OR-Set, rollouts, money, check digits, semver) running the generated TS.
 
 ### Goals
@@ -776,22 +781,170 @@ later declarations compile (the IR snapshot caught it).
 ### 3.7 Effects (M4): workflows as data
 
 Most app behaviour is workflows that interleave logic and IO. Lean code never
-performs effects; it returns a `Step` value describing the next request and a
-continuation. Each host app writes one small interpreter per effect set.
+performs effects. A workflow is a pure state machine (Leanto/Workflow.lean,
+guide: [workflows.md](workflows.md)):
 
 ```lean
-inductive Step (α : Type) where
-  | done        : α → Step α
-  | fail        : AppError → Step α
-  | loadPayment : PaymentId → (Option Payment → Step α) → Step α
-  | charge      : PaymentId → Nat → (ChargeResult → Step α) → Step α
+inductive Step (σ ρ α : Type) where
+  | await (state : σ) (request : ρ)   -- perform request, then resume state response
+  | done (result : α)
+
+structure Workflow (Input State Request Response Result : Type) where
+  start : Input → Step State Request Result
+  resume : State → Response → Step State Request Result
 ```
 
-`Step` is a monad so `do` notation works. Specs can quantify over every
-possible response sequence ("charges at most once"). Generated continuations
-are named inner functions (Python can't do multi-statement lambdas). The
-interpreter loops, so stack depth stays flat. Concurrency (races between two
-workflows) is outside the model; interpreters must lock/transaction.
+The user's `start` and `resume` are ordinary `@[leanto]` functions; `Step`
+is a generic union, generated into the `Lean` module like any library type
+(`Leanto_Step` in TypeScript). Requests and responses are the user's own
+types, one constructor per effect. The host's interpreter is a loop
+(perform the request, `resume` with the response, until `done`), so stack
+depth stays flat, and the state is plain data with a codec, so a host can
+store it between steps (a timer that fires tomorrow). Concurrency (races
+between two workflows) is outside the model; interpreters must
+lock/transaction.
+
+*Decided (2026-12-04): a state machine, not the continuation monad sketched
+here before* (`loadPayment : PaymentId → (Option Payment → Step α) →
+Step α`, `do` notation). Continuations are closures: they have no JSON
+encoding, so the host could not store a paused workflow, record a trace or
+replay one, and every target would need closures in data. The price is
+that a workflow is written as `match state.waiting, response` instead of a
+`do` block; proofs are about the same either way.
+
+`Workflow.steps w input responses` is the run for a list of responses, so
+specs quantify over every response sequence; `steps_invariant` and
+`countP_stepsFrom_le` are the two lemmas such proofs need
+(apps/refund/Proofs/Refund.lean). `Workflow.trace` writes a run as a
+trace: the workflow's Lean name, the input, each step with the response the
+host gave it. Vectors are arrays of traces computed by Lean; hosts record
+traces in the same format (TypeScript: `<f>Recorder()`, generated in the
+codec module for each `@[leanto]` definition of type `Leanto.Workflow`,
+over `rt.WorkflowRecorder`).
+
+`leanto replay <trace.json>...` (M5) imports the module holding the named
+workflow, elaborates `Leanto.Workflow.replayText <name>` and evaluates it
+(`Meta.evalExpr`; the interpreter runs the host project's compiled IR). It
+starts the model on the recorded input, compares each step's JSON with the
+recorded step (a structural JSON diff, by field name and array index), and
+resumes with the recorded response: exit 0 agrees, 1 diverges (step,
+response, both steps, differing paths), 2 unreadable. Reading host JSON
+back needs `Leanto.DecodeJson` (Leanto/JsonDecode.lean, derivable), the
+inverse of `EncodeJson` with the generated decoders' errors.
+
+### 3.8 Assumption kits (prototype, 2026-12-04)
+
+A proof covers a model of the environment; a kit makes that model a value
+that the proofs, the explorer and the host can all be checked against
+(docs/assumptions.md is the user's view). Raft has the only one.
+
+**Pieces.**
+- `Examples/RaftKit.lean` (`@[leanto]`, generated in every language):
+  `Fault` (loss, duplication, reordering, misdelivery, forgery, crash,
+  loseTerm, loseVote, loseLog, sendBeforeSync), `Faults` (one flag per
+  fault: may the environment commit it), `Faults.spec` (the declaration:
+  loss, duplication, reordering, crash), `Faults.le`, `Persistent`,
+  `Node.persistent`/`Node.recover` (the host's restart from storage;
+  `recover_persistent`: it is `Node.restart`), `HostEvent` (a host's trace)
+  and `Audit` (the monitor).
+- `Examples/RaftEnv.lean`: the meaning of a `Faults`, as a relation
+  `EnvStep f size` over the spec's own `System` plus the history the
+  faults need (`previous`: each node's persistent state before its latest
+  step; `delivered`: transmission ids, i.e. positions in `System.sent`).
+  Duplication, FIFO order and loss are conditions on which positions may
+  be delivered; misdelivery and forgery add delivery to another node or of
+  any packet; `Restorable` says what a restart may come back with.
+- `Proofs/RaftKit.lean`: `reachable_of_env` (under any `f` with
+  `f.le Faults.spec`, every reachable world's system is `Spec.Reachable`),
+  hence `electionSafety_under`; and `env_of_reachable` (every spec-reachable
+  system is reached under `Faults.spec`). Together: the declaration is
+  exactly the spec's model, and the proof covers every stronger one.
+- `Examples/Explore/RaftKit.lean` and the `leanto-kit` executable
+  (`Kit.lean`): the explorer model with the environment as a parameter. The
+  network is a set when duplication and reordering are both allowed (the
+  spec's), a multiset when only reordering is, per-link FIFO queues
+  otherwise; misdelivery adds a delivery to every other node; restarts
+  come back exact, with term 0, no vote, an empty log, or as before the
+  last step, per allowed fault (the worst case of each). `report` runs the
+  safety properties under the declared set, stronger sets and each single
+  weakening, one combined search first (any property failing), then one
+  per property for its shortest run. tests/explore/kit.sh snapshots it.
+- `tests/ts/raftkit/`: a TypeScript host (seeded fault-injecting network,
+  storage, crashes, optional bugs), the harness feeding its events to the
+  generated `Audit.step`, a CLI (`run.ts`); tests/ts/raftkit.test.ts and
+  Lean vectors (tests/vectors/RaftKit.lean: traces built by a scripted
+  Lean host, one per fault, audited by Lean under four declarations).
+
+**The monitor.** It classifies each host event into the faults it commits
+(a delivery of an id already delivered is duplication; of an id below the
+highest delivered on its link, reordering; to a node other than `dst`,
+misdelivery; of a packet different from the transmission's, or a send of a
+packet no step returned, forgery; a send while storage differs from the
+node's state, sendBeforeSync; a restart, crash plus the lost fields;
+undelivered ids at `quiesced`, loss), counts them all, and keeps the first
+one the declaration forbids. A restart with two explanations (fields lost,
+or a stale store) is accepted when either is declared, as `Restorable`
+says. It also tracks the run's election and committed-log ghosts, so a
+report shows the broken assumption before the safety violation it causes.
+
+**What worked.** Writing the monitor in Lean and generating it: the
+harness and Lean agree by construction, and Lean's vectors pin it. Proving
+the declaration against the spec was cheap (the relation reuses
+`System.apply`/`update`, so both directions are a case split). The
+explorer found a shortest counterexample for every weakening it models
+(5 to 13 steps), and the TS harness caught each of six host bugs with the
+right assumption; the log-dropping store breaks state machine safety in a
+1,466-event run, 1,100 events after the monitor flagged it. Dogfooding the
+monitor through all six backends found four backend bugs (findings.md).
+
+**What did not, or not yet.**
+- Weakenings that only matter with client traffic are expensive: losing
+  the log needs 2 requests and 1 restart, 950k states to the 13-step run,
+  and proving the other properties hold at those bounds runs out of time.
+  The report caps each search (`--max-states`, default 500k) and says
+  "holds (bound)"; misdelivery's network is too large to finish even at 1
+  restart.
+- Loss cannot break a safety property on its own (a run with a packet
+  never delivered is a prefix of runs with it delivered later), so the
+  kit's "loss" only matters for FIFO links. The monitor can only see loss
+  when the host declares the network drained (`quiesced`).
+- Fault classification is per event and sometimes ambiguous (above); the
+  monitor follows the relation, but its messages pick one explanation.
+- The kit's vocabulary is Raft's: `Persistent` and the restart faults name
+  Raft's fields. A generic kit would take the persistent projection and
+  the packet type as parameters.
+
+**Proposed spec text (Specs/ is human-owned).** `electionSafety_under` and
+`env_of_reachable` are theorems about definitions outside `Specs/`. To make
+them part of the reviewed statement, add to `Specs/Raft.lean` (importing
+`Examples.RaftEnv`, or moving `World`/`EnvStep` there):
+
+```lean
+/-- Election safety in every environment that commits no fault outside
+`Faults.spec` (no misdelivery, forgery, lost persistent field, or send
+before sync). -/
+def electionSafetyUnderKit : Prop :=
+  ∀ f : Examples.RaftKit.Faults, f.le Examples.RaftKit.Faults.spec = true →
+    ∀ size w, Examples.RaftEnv.EnvReachable f size w →
+      ∀ t i j, (t, i) ∈ w.sys.elected → (t, j) ∈ w.sys.elected → i = j
+
+/-- The kit declares exactly the spec's environment. -/
+def kitIsSpec : Prop :=
+  ∀ size s, Reachable size s ↔
+    ∃ w, Examples.RaftEnv.EnvReachable Examples.RaftKit.Faults.spec size w ∧ w.sys = s
+```
+
+(`kitIsSpec` is `env_of_reachable` plus `reachable_of_env` at
+`Faults.spec`.)
+
+**For the explore API.** `Examples/Explore/RaftKit.lean` and `Kit.lean`
+are separate from `Explore.lean` because the explorer is being made
+attribute-registered. What should move onto it: the kit model as a model
+family parameterised by a `Faults` (the registry would need a way to pass
+`--allow`/`--forbid`), the report as a query over a family (`report`:
+every variant × every property, combined search then per property), and
+`Property` metadata saying which ones `Proofs/` proves. The fault
+vocabulary itself could become a library type once a second kit exists.
 
 ## 4. Repository layout (this repo)
 
@@ -800,8 +953,9 @@ lakefile.toml, lean-toolchain     the package hosts require: the Leanto library
                                   and the leanto command, Lean v4.36.0
 dev/lakefile.toml                 leanto's development package (requires
                                   leanto by path): Examples, Fixtures, Specs,
-                                  Proofs, Corpus and leanto-explore, sources
-                                  at the repo root (srcDir = "..")
+                                  Proposals, Proofs, Corpus, leanto-explore
+                                  and leanto-kit, sources at the repo root
+                                  (srcDir = "..")
 Leanto.lean, Leanto/              the library
   Host.lean                       the pinned Lean version (checked when
                                   leanto is compiled and against a host's
@@ -819,12 +973,23 @@ Leanto.lean, Leanto/              the library
   Backend/Java.lean               Core IR → Java 25 (mirrors TS.lean)
   Backend/Go.lean                 Core IR → Go (type-directed; gofmt's spacing)
   Backend/Rust.lean               Core IR → a Cargo crate; ownership analysis
+  Json.lean, JsonDecode.lean      the JSON encoding in Lean (§3.5): EncodeJson,
+                                  DecodeJson (both derivable)
+  Workflow.lean                   Step, Workflow, traces, replay (§3.7)
   Explore/Core.lean               the bounded exhaustive explorer (§5),
                                   namespace Leanto.Explore
+  Explore/Spec.lean               the user's model: Spec, Check, ModelEntry
+  Explore/Attr.lean               @[leanto_explore], leanto_explore_models%
+  Explore/Cli.lean                the explorer's command line (leanto
+                                  explore, and compiled explorers)
 Main.lean                         `leanto` CLI: list, dump-lcnf, dump-ir, gen,
-                                  explore
+                                  check, summary, replay
 Examples/                         showcase programs: Billing, Paxos, Raft;
-  Explore/                        explorer models: Paxos, PaxosMutant, Raft
+                                  RaftKit, RaftEnv: Raft's assumption kit (§3.8)
+  Explore/                        explorer models (@[leanto_explore]): Paxos,
+                                  PaxosMutant, Raft; RaftKit (Raft under a
+                                  fault set, run by leanto-kit)
+Kit.lean                          `leanto-kit`: the kit report and queries (§3.8)
 Fixtures.lean, Fixtures/          test inputs (Lean lib Fixtures): Spike, Lib,
                                   Classes, Numbers, Collections, Regress
                                   (corpus regressions), Semantics (§3.4 edge
@@ -834,6 +999,8 @@ Fixtures.lean, Fixtures/          test inputs (Lean lib Fixtures): Spike, Lib,
                                   Unsupported: it is the one generation root
 Specs/, Proofs/                   specs (human-owned) and proofs for Paxos and
                                   Raft; Proofs/Axioms.lean checks the axioms
+proposals/                        proposed specs not yet moved into Specs/
+                                  (proved in Proofs/, checked the same way)
 runtime/{ts,rb,py,java,go,rs}/    runtimes (embedded in the binary), with
                                   unpublished package manifests; runtime/ts
                                   builds as the npm package @leanto/runtime
@@ -846,7 +1013,8 @@ tests/vectors/*.lean → *.json     conformance vectors computed by Lean (Paxos,
 tests/<lang>/gen                  snapshot of `leanto gen Fixtures --to <lang>`
                                   (Examples/… and Fixtures/… inside), and the
                                   language's tests next to it:
-  tests/ts/*.test.ts              node:test
+  tests/ts/*.test.ts              node:test; tests/ts/raftkit/ is the Raft
+                                  kit's host and conformance harness (§3.8)
   tests/rb/*_test.rb              Minitest
   tests/py/*_test.py              pytest (pyright strict)
   tests/java/*Test.java           JUnit 5 (Json.java reads vectors)
@@ -854,7 +1022,9 @@ tests/<lang>/gen                  snapshot of `leanto gen Fixtures --to <lang>`
   tests/rs/tests/*.rs             cargo test; tests/rs is a workspace holding
                                   the generated crate `fixtures` (serde_json
                                   only in the tests, for the vectors)
-tests/explore                     run.sh (explorer verdicts) and its snapshot
+tests/lean                        #guard tests of DecodeJson and Workflow replay
+tests/explore                     run.sh (explorer verdicts) and its snapshot;
+                                  kit.sh (leanto-kit) and its snapshot
 tests/npm                         run.sh: the TS runtime packed (npm pack),
                                   installed by a host app that imports two
                                   trees generated with --ts-runtime package;
@@ -869,13 +1039,19 @@ tests/runtimes                    run.sh: the Go, Rust, Python, Ruby and Java
 tests/host                        a host Lean project requiring leanto by
                                   path: run.sh builds it, regenerates TS and
                                   Ruby (snapshot tests/host/gen), runs them,
-                                  and runs the binary outside Lake
+                                  and runs the binary outside Lake; its
+                                  model Shop/Stock.lean and compiled
+                                  explorer are run by tests/explore/run.sh
 corpus/, bin/corpus               VERINA corpus (vendored, Apache-2.0, Lean lib
                                   `Corpus`) and the measurement: results.json,
                                   REPORT.md (corpus/README.md)
 demo/                             the demo site (demo/build, published by
                                   .github/workflows/pages.yml): one page per
                                   example running tests/ts/gen/Examples/*.ts
+apps/billing, apps/refund         host-style projects (requiring leanto by path)
+                                  with run.sh, run by bin/test: billing (TS and
+                                  Ruby hosts) and a refund workflow (TS, Ruby,
+                                  Python hosts; leanto replay of their traces)
 docker/Dockerfile, bin/dev        dev environment (elan, Node 24, tsc, Ruby 3.4,
                                   Temurin JDK 25, JUnit 5 console launcher,
                                   Go 1.27.4 + staticcheck 2026.2.2,
@@ -929,30 +1105,44 @@ for Lean's library, `src/rt.rs`).
 - `leanto gen <Module> --to ts|rb|py|java|go|rs --out <dir>`. A new backend ports every
   `tests/ts/*.test.ts` with the same expected values and replays the shared
   vectors in `tests/vectors/`; `bin/test` runs all of them.
-- **Exploring models** (`leanto-explore`; library `Leanto/Explore/Core.lean`,
-  models `Examples/Explore/`, not imported by `Examples`): a bounded
-  exhaustive explorer, Alloy's small-scope idea for Lean state machines. It
-  enumerates every reachable state of a model (BFS, compiled, 64-bit
-  fingerprints as in TLC, or `--exact`) and answers with the SHORTEST run.
-  It finds bugs and distinguishing scenarios; it never proves anything.
+- **Exploring models** (`leanto explore`; library `Leanto/Explore/`,
+  leanto's own models `Examples/Explore/`, not imported by `Examples`): a
+  bounded exhaustive explorer, Alloy's small-scope idea for Lean state
+  machines. It enumerates every reachable state of a model (BFS, compiled,
+  64-bit fingerprints as in TLC, or `--exact`) and answers with the
+  SHORTEST run. It finds bugs and distinguishing scenarios; it never proves
+  anything. A model is a `Leanto.Explore.Spec S E` (initial states, enabled
+  actions, step, properties: `.invariant`, `.transition`, `.reachable`;
+  printers default to `Repr`; optional `canon` for symmetry) tagged
+  `@[leanto_explore]`, or a function to one from a configuration structure
+  whose `Nat` fields (with defaults) become command-line bounds
+  (docs/guide.md, "Exploring your own state machines"). The attribute
+  defines `<decl>.exploreEntry`, the model with its types erased;
+  `leanto explore <Module>` imports the module and runs the entries in
+  Lean's interpreter, and `leanto_explore_models%` lists them for a
+  compiled explorer (`Leanto.Explore.Cli.main`), which `leanto-explore` is
+  for leanto's own models.
   ```
   bin/dev --dev lake exe leanto-explore list                       # models, properties
+  bin/dev --dev lake exe leanto-explore paxos --nodes 2            # check every property
   bin/dev --dev lake exe leanto-explore paxos --nodes 2 violates agreement
   bin/dev --dev lake exe leanto-explore paxos witness someDecided
   bin/dev --dev lake exe leanto-explore paxos differ agreement stableAgreement
   bin/dev --dev lake exe leanto-explore paxos-own-value --nodes 2 violates agreement
   bin/dev --dev lake exe leanto-explore paxos --nodes 2 scenario "n0 proposes v0" "deliver n0→n1 prepare 1.0"
   bin/dev --dev lake exe leanto-explore raft --requests 1 --heartbeats 1 violates stateMachineSafety
+  bin/dev --dev lake exe leanto explore Examples.Explore.Paxos paxos --nodes 2   # the same, interpreted
   ```
   Bounds: `--nodes --proposers --timeouts` (Paxos), `--nodes --timeouts
   --heartbeats --requests --restarts` (Raft); search limits `--depth`,
-  `--max-states`; `--json` for tools. The last line says whether every
-  reachable state was explored or a limit cut the search; time and
-  states/s go to stderr. A model is `Leanto.Explore.Model` (initial states, enabled
-  events, step, printers, optional `canon` for symmetry); properties are
-  `Property.ofState`/`ofStep` run invariants. Models are built on the
-  protocol's own `step`. Speed: 100-170k states/s for Paxos and ~35k for
-  Raft, at ~200 bytes per state; 3 GB holds about 10M Paxos states.
+  `--max-states`, `--timeout`; `--no-symmetry` ignores `canon`; `--json`
+  for tools. `check` (the default query) exits 1 when an invariant is
+  violated or a reachable property is not reached. The last line says
+  whether every reachable state was explored or a limit cut the search;
+  time and states/s go to stderr. Models are built on the protocol's own
+  `step`. Speed (compiled): 100-170k states/s for Paxos and ~35k for
+  Raft, at ~200 bytes per state; 3 GB holds about 10M Paxos states;
+  interpreted (`leanto explore`), about 30 times slower.
   Reach: Paxos 2 nodes × 2 proposers: 49,696 states, complete in 0.6 s.
   3 nodes × 1 proposer × 1 timeout: 11.3M states, complete. 3 × 2, no
   timeouts: depth 18 (8.7M states, 86 s) is the practical limit. Raft 3
@@ -1027,7 +1217,7 @@ for Lean's library, `src/rt.rs`).
 
 ## 6. Milestones
 
-Status on 2026-11-28. The milestones were planned for TS, Ruby and Python;
+Status on 2026-12-04. The milestones were planned for TS, Ruby and Python;
 Java, Go and Rust were added on the way and are at the same level as the
 first three.
 
@@ -1037,9 +1227,10 @@ first three.
 | M1 types + JSON codecs | **done** in all six languages (codecs checked against Lean's `Leanto.EncodeJson`, §3.5) |
 | M2 pure functions + conformance | **mostly done**: pure functions, runtimes for §3.4, Lean-computed vectors (Paxos, Raft, Semantics) replayed in all six languages, differential corpus (VERINA). **Not done**: `leanto vectors` (vectors from random inputs per exported function) |
 | M3 `Except`/`Id` do-blocks | **done, first cut**: `let mut`, `for`, early `return`, `Except` lowered to loops/results (findings.md, "Do-blocks") |
-| M4 `Step` workflows | **not started** |
-| M5 the agent loop | **partly**: elaboration-time `@[leanto]` checks, Specs↔Proofs pairing (`leanto check`, also run by `lake build` in Proofs/Axioms.lean), PR summaries (`leanto summary`) done (2026-11-29); **not done**: adapters, schema check, `leanto replay`, the `CLAUDE.md` snippet, the typed/tested/proven tiers beyond "proved / tested only" |
-| (new) explorer | **done**: `leanto-explore`, Paxos and Raft models, mutants |
+| M4 `Step` workflows | **done** (2026-12-04): `Leanto.Step`/`Workflow` as a state machine (§3.7), apps/refund run end to end by TS, Ruby and Python hosts, trace vectors computed by Lean |
+| M5 the agent loop | **mostly done**: elaboration-time `@[leanto]` checks, Specs↔Proofs pairing (`leanto check`, also run by `lake build` in Proofs/Axioms.lean), PR summaries (`leanto summary`) done (2026-11-29); `leanto replay`, generated TS trace recorders, the `CLAUDE.md` snippet (docs/agents.md) done (2026-12-04); **not done**: adapters, schema check against `db/schema.rb`, the typed/tested/proven tiers beyond "proved / tested only" |
+| (new) explorer | **done**: `leanto explore` on a user's own `@[leanto_explore]` models (2026-12-04), Paxos and Raft models, mutants, a host project's model in tests/host |
+| (new) assumption kits | **prototype** (2026-12-04): Raft only (§3.8) |
 
 ### M0: frontend spike + Core IR (done 2026-11-27)
 Done when `leanto dump-ir Examples.Billing` prints stable JSON IR for every
@@ -1090,10 +1281,26 @@ No recursion-limit failures on long lists.
 A refund workflow example runs end to end in all three languages with sample
 interpreters; trace-based vectors (given these responses, expect these requests).
 
+Status (2026-12-04): done, apps/refund. The workflow loads a payment, calls
+a payment provider over HTTP with retries and backoff (a timer), records
+the refund and emails the customer. Hosts: TypeScript (real HTTP to a local
+server in its test, the generated recorder), Ruby (durable jobs, state
+stored as JSON between timer firings), Python (a loop). Proved for every
+response sequence: provider calls are idempotent (same key, payment and
+amount) and at most 3. Vectors: 51 traces (11 scenarios, 40 seeded random
+runs) replayed by the generated TS, Ruby and Python, which also check that
+the TS recorder writes Lean's trace text exactly. Java, Go and Rust
+generate too; Go compiles, Java and Rust hit two backend bugs (findings.md,
+2026-12-04).
+
 ### M5: the agent loop
 `Specs/` ↔ `Proofs/` check, `#print axioms` check, generated adapters + schema
 check against `db/schema.rb`, `leanto replay <incident.json>`, PR spec summary,
 a `CLAUDE.md` snippet for host repos.
+
+Status (2026-12-04): `leanto replay` and the TS trace recorders (§3.7), and
+the `CLAUDE.md` snippet for host repos ([agents.md](agents.md)). Adapters and
+the schema check are not done.
 
 Status (2026-11-29), `Leanto/Specs.lean`, `Leanto/Summary.lean`:
 - A spec is a `def` of type `Prop` with a `Spec` namespace component, in a
@@ -1111,6 +1318,10 @@ Status (2026-11-29), `Leanto/Specs.lean`, `Leanto/Summary.lean`:
   failing on a `sorry` (no extra step to forget), the CLI gives the
   per-spec listing and the summary. Proof files must still be imported in
   Proofs/Axioms.lean; `leanto check Specs Proofs` does not depend on that.
+- `proposals/` (2026-12-04): specs an agent proposes, since `Specs/` is
+  human-owned. Same `Spec` namespace conventions; Proofs/Axioms.lean runs
+  `#leanto_check_specs proposals Proofs` and bin/test runs `leanto check
+  Specs proposals Proofs`. Adopting one means moving its text into `Specs/`.
 - `leanto summary <Module|Dir>...`: Markdown for a PR description. Per spec
   module, its heading and the sentences of its module doc that state
   assumptions (a heuristic: paragraphs, list items or sentences mentioning
@@ -1149,6 +1360,18 @@ Status (2026-11-29), `Leanto/Specs.lean`, `Leanto/Summary.lean`:
 - Layout (2026-11-28): `Examples/` holds only showcase programs; every test
   input is in `Fixtures/`, generated from one root into `tests/<lang>/gen`;
   the explorer is part of the library and the `leanto` CLI.
+- Explorer for users' models (2026-12-04): a model is a value
+  (`Leanto.Explore.Spec`) tagged `@[leanto_explore]`, not a type class:
+  one state type can have several models (a protocol and its mutants),
+  and bounds are an ordinary configuration structure. `leanto explore`
+  interprets the user's module rather than requiring a compiled
+  executable, so it works with nothing but `lake build`; a compiled
+  explorer is one `main` away for big models (findings.md, 2026-12-04).
+- Workflows (2026-12-04): a pure state machine (`Step.await state request`
+  / `Step.done`), not a continuation monad: the state is data the host can
+  store, record and replay (§3.7). `leanto replay` evaluates the user's
+  workflow in Lean through `Meta.evalExpr`, not through generated code: it
+  checks production against the model, not one translation against another.
 - Positioning (2026-11-27): build our own compiler. Its edge over leanfran is
   native host values (no per-call conversion, no emulated Lean heap), stable
   diffs, typed output and located diagnostics; readability is a side effect,

@@ -1082,6 +1082,25 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
     `alias.*` vectors; the analysis falls back to "nothing owned" if a
     fixpoint does not settle (never seen).
 
+- **Stable agreement for Paxos, proved (2026-12-04).** Follow-up to the
+  "Spec review note (Paxos)" below. `Spec.stableAgreement`
+  (proposals/PaxosStable.lean) quantifies over executions: for a reachable
+  `s` and any `s'` reached from it by `Steps` (zero or more `Step`s), a
+  value chosen by any node in `s` equals any value chosen by any node in
+  `s'`. With zero steps it is `Spec.agreement`. The proof
+  (Proofs/PaxosStable.lean, ~45 lines) reuses `Proof.Inv` unchanged: a
+  chosen value is `Decided` (a quorum's `accepted` packets plus its
+  `accept`), `sent` only grows so it stays `Decided`, and `inv_step` keeps
+  `Inv` with the same peers, so `decided_agree` in `s'` finishes it. As the
+  2026-11-28 exploration predicted, it was cheap: the invariant already
+  talked about history, not about the current `chosen` fields. Since
+  `Specs/` is human-owned it lives in a new `proposals/` directory (its own
+  `Proposals` library in dev/), checked like `Specs/` by
+  Proofs/Axioms.lean (`#leanto_check_specs proposals Proofs`) and by
+  bin/test (`leanto check Specs proposals Proofs`); a `sorry` in the proof
+  fails `lake build` (tried). Checklist item for M5 spec review still open:
+  a safety spec stated per state should ask "and does it stay true along
+  the run?".
 - **The TypeScript runtime as an npm package (2026-12-04).** `leanto gen
   --to ts --ts-runtime package` imports `@leanto/runtime` instead of
   writing `runtime.ts`; `--ts-runtime file` stays the default.
@@ -1201,6 +1220,184 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
     - Before any of them is published: reserve the names (npm scope
       `@leanto`, gem `leanto-runtime`, PyPI `leanto-runtime`, a Maven
       groupId, crate `leanto-rt`) and fix the license fields.
+- **The explorer on users' own models (2026-12-04).** `leanto explore`
+  used to know only leanto's Paxos and Raft models, wired into
+  `Explore.lean` by hand. A user now writes a `Leanto.Explore.Spec`, tags it
+  `@[leanto_explore]`, and runs `lake exe leanto explore <Module>`; the
+  Paxos, Paxos-mutant and Raft models are ported onto it and reproduce
+  tests/explore/explore.txt line for line (the JSON only gains fields).
+  What was learned:
+  - *A value, not a type class.* One state type has several models (Paxos
+    and its two mutants share `State`), and bounds are a configuration
+    structure; a class keyed on the state type would allow one. The
+    attribute turns `(cfg : Config) → Spec S E` into an entry with the
+    types erased (`<decl>.exploreEntry`), reading `Config`'s `Nat` fields,
+    defaults and docstrings as the command-line bounds, so the generic CLI
+    prints `paxos (nodes 2, proposers 2, timeouts 0)` exactly as the
+    hand-written one did.
+  - *Defaults that need instances: autoParams.* `showState : S → List
+    String := by exact Leanto.Explore.reprLines` runs at the user's
+    structure instance, where `S` is concrete, so the printer comes from
+    `Repr` with no class constraint on `Spec`, and a missing `Repr` is a
+    plain "failed to synthesize Repr State" at the model. A derived
+    `Repr` prints `Shop.Stock.Phase.waiting`; the default printer drops the
+    namespaces and puts a structure's fields on separate lines, so a trace
+    shows `orders := [checked, waiting]`, only for the fields that changed.
+  - *Running a user's model: the interpreter.* `leanto` is compiled before
+    the user's code exists, so `leanto explore` imports the module and
+    evaluates the entries (`evalConst`). The entry calls `Spec.pack` at the
+    user's types, so the compiler specializes the whole search into the
+    user's module and the interpreter runs all of it: the Paxos mutant at 2
+    nodes (34,675 states to the violation) takes 10.3 s, 3,400 states/s,
+    against 0.38 s, 92,000 states/s, compiled (`leanto-explore`): 27 times
+    slower.
+    Marking `Spec.pack` `@[nospecialize]` keeps the search in leanto's
+    compiled code but made it twice as slow (17.2 s, 2,000 states/s): each call
+    into the model crosses from compiled code into the interpreter, and
+    there are several per transition. For big models a project compiles
+    the same CLI (`Leanto.Explore.Cli.main "x" leanto_explore_models%`,
+    a term elaborator listing every entry in scope); tests/host has one and
+    tests/explore checks that it prints exactly what `leanto explore`
+    prints.
+  - *Stale specializations.* Because the search is specialized into the
+    user's module, `lake exe leanto explore` after changing leanto, without
+    `lake build` of the user's project, ran the old search. Lake rebuilds
+    it on `lake build`; the guide says to build first.
+  - *`check` and vacuity.* The default query checks every `.invariant` and
+    `.transition` property and asks for a witness of every `.reachable`
+    one. On the first run it reported Raft's `someCommitted` unreachable
+    at the default bounds (no client requests): the invariants about
+    committed entries hold there only vacuously. tests/explore keeps that
+    run as the example.
+  - *Names.* `Entry` and `Param` clashed with Raft's `Entry` once the
+    explorer was imported with `open Leanto.Explore`; they are
+    `ModelEntry` and `Bound`. A user's model is likely to have its own
+    `Entry`, `State`, `Action`.
+  - *Stretch goals.* `--timeout SECONDS` (checked every 1024 states) and
+    symmetry reduction: `Model.canon` existed but no model used it; `Spec`
+    exposes it and `--no-symmetry` turns it off to check a reduction.
+    tests/host's atomic order model with 4 orders explores 5 states with
+    it and 19 without, with the same answers.
+  - *Not done:* liveness, parallel search, `Bool` or `String` bounds, and
+    running a user's model compiled without a `lean_exe` (Lake's
+    `precompileModules` with `--load-dynlib` might do it; not tried).
+- **Assumption kits, prototyped on Raft (2026-12-04).** design.md §3.8,
+  docs/assumptions.md. The Raft spec's environment as a Lean value
+  (`Faults.spec`: loss, duplication, reordering, crash), proved to be
+  exactly the spec's `Step` model (`Proofs/RaftKit.lean`, both
+  directions, standard axioms), with election safety carried to every
+  stronger fault set.
+  - *What each assumption buys* (`leanto-kit raft report`, 3 nodes, 2
+    timeouts, 1 restart): allowing misdelivery breaks election safety in 5
+    steps (a vote for n1 also reaches n0); loseTerm, loseVote and
+    sendBeforeSync each in 7 (a voter that comes back without its vote, or
+    with term 0 so that the next term clears it, votes again); loseLog
+    breaks state machine safety in 13 with 2 client requests (947,759
+    states, 17 s). The declared set and two stronger ones (no faults; FIFO,
+    at most once) hold with every state explored. No assumption of the
+    spec is unneeded, and none of its allowed faults hurts.
+  - *Loss alone is invisible to safety*: a run that never delivers a
+    packet is a prefix of runs that deliver it later. It only matters on
+    FIFO links, where it lets a later packet overtake.
+  - *State spaces*: the spec's network (a set) under single weakenings is
+    36k to 93k states at 1 restart; misdelivery multiplies deliveries by
+    the cluster size and does not finish 2M states at 1 restart, so the
+    report caps each search and says "holds (bound)".
+  - *The host harness* (tests/ts/raftkit): over 25 seeds × 500 steps a
+    correct host conforms and commits every declared fault (loss,
+    duplication, reordering, crash); each of six host bugs (misdelivering
+    or corrupting network, write-behind storage, a store dropping
+    currentTerm, votedFor or the log) is flagged with its assumption on
+    seed 1; the log-dropping store also breaks state machine safety, at
+    event 1,420, after the monitor flagged loseLog at event 313.
+  - *Monitor semantics*: a restart can have two explanations (fields
+    lost, or a store that lags one step); first written to prefer the
+    stale-store reading, it then rejected a run under `spec+loseLog` that
+    the relation allows. It now accepts a restart when either explanation
+    is declared, as `RaftEnv.Restorable` does.
+  - *Backend bugs found by generating the monitor*, each worked around in
+    `Examples/RaftKit.lean` (comments there) and not fixed, since the
+    backends were being changed in parallel:
+    1. TS: a recursion through `Option.map` (`takeOne p qs |>.map (q :: ·)`)
+       compiles to a loop whose temporary (`const r2 = result`) has no type
+       annotation; tsc strict reports TS7022 (implicit any).
+    2. TS: when a `Nat` `BEq` instance is shared by CSE between `id !=
+       a.sentCount` and `HashMap.insert`, the insert is printed as the
+       unmapped primitive `rt.map_insert(x2, m, k, v)` with the instance as
+       an argument (not erased); `decide (id ≠ …)` avoids it.
+    3. Rust: a constructor field named `out` (`HostEvent.stepped … (out :
+       List Packet)`) collides with the JSON encoder's `out: &mut String`
+       buffer (18 errors).
+    4. TS: a lambda destructuring a pair whose second half is unused
+       (`fun (k, _) => …`) declares `const snd2 = x[1]`, rejected by
+       `noUnusedLocals` (TS6133).
+    Also Python (pyright strict): `(Fault.all.filter f.allows).map
+    Fault.name` becomes `tuple(fault_name(a) for a in tuple(a2 for a2 in
+    fault_all() if …))`, and pyright widens the inner tuple's `Literal`
+    enum type to `str`, so `fault_name(a)` is rejected.
+- **Workflows and `leanto replay` (M4, M5; 2026-12-04).** design.md §3.7,
+  docs/workflows.md, apps/refund.
+  - *A state machine, not continuations.* The §3.7 sketch had `Step` carry a
+    continuation (`loadPayment : PaymentId → (Option Payment → Step α) →
+    Step α`). Closures have no JSON encoding, so a paused workflow could not
+    be stored by the host, recorded or replayed, and each backend would need
+    closures inside data. `Step σ ρ α` is `await state request | done
+    result`, with the user's `start`/`resume`; the cost is writing `match
+    s.waiting, response` instead of a `do` block. No IR or backend change was
+    needed for the workflow itself: `Leanto.Step` is a generic union like any
+    library type (`Leanto_Step` in TS, `Lean::Leanto_Step::Await` in Ruby,
+    `Await`/`Done` in `lean.py`), and an `@[leanto] def workflow : Workflow
+    …` is a structure of closures, which every backend already generated.
+  - *Replay evaluates the Lean, not generated code.* `leanto replay`
+    imports the module that holds the workflow, elaborates
+    `Leanto.Workflow.replayText <name>` and runs it with `Meta.evalExpr`;
+    the interpreter runs the host project's compiled IR from its `.olean`
+    files, so nothing is generated or compiled per project. About 1.1 s to
+    start (import, elaborate, compile the call) and 0.3 ms per trace (2040
+    traces in 1.8 s). Elaboration must run under `withoutErrToSorry`:
+    otherwise a name that is not a workflow elaborates to `sorry` with the
+    error only logged.
+  - *Reading host JSON in Lean.* Replay decodes recorded inputs and
+    responses, so `Leanto.DecodeJson` (derivable, the inverse of
+    `EncodeJson`) now exists, with the generated decoders' messages
+    (`$.qty: expected a Nat as a string of decimal digits, got the number
+    3`). Steps are compared as JSON, not decoded: a structural diff by field
+    name and array index gives paths for the report, and the host's step is
+    shown in declaration order when it decodes (Lean's `Json` objects sort
+    their keys).
+  - *The recorder writes Lean's text exactly.* The TS conformance test
+    records each vector through the generated `workflowRecorder()` and
+    compares `run.text()` with the vector's JSON text: byte for byte, so
+    `JSON.stringify` of the codecs' output and `EncodeJson` agree on field
+    order and escaping for these types. Ruby and Python hosts record with
+    the generated codecs; their traces replay clean too.
+  - *Proof notes.* `simp_all` after `split` on `resume`'s match dropped the
+    hypothesis `n < maxAttempts` in three goals (left `1 ≤ 3 - n`
+    unprovable); stating the arithmetic consequence (`1 ≤ 3 - n`) before the
+    split fixed it. `omega` does not see through an `abbrev` of a `Bool`
+    function used in `List.filter` (two atoms for one count). The count
+    bound needed a measure (`budget`: calls still possible, counting the
+    current one) and an invariant on states (`Inv`), which
+    `countP_stepsFrom_le` takes as arguments.
+  - *Backend bugs the example found (not fixed here; Java and Rust are not
+    part of the example's checks).* **Java:** a constructor named like a
+    type of the same module clashes: `Response.payment (payment : Option
+    Payment)` makes a nested record `Response.Payment`, and inside
+    `Response` the field's type `Payment` resolves to that record
+    (`Optional<Response.Payment> cannot be converted to
+    Optional<Workflow.Payment>`, three javac errors); the type needs
+    qualifying (`Workflow.Payment`) where a nested name shadows it.
+    **Rust:** `resume`'s `match s.waiting, r` with a catch-all becomes, per
+    state, a `match r { Response::X => return …, _ => {} }`, which `cargo
+    clippy -D warnings` rejects (`single_match`, five times); the printer
+    could emit `if let` for a one-arm match with an empty wildcard, or allow
+    the lint. Go compiles (gofmt, vet, staticcheck clean).
+  - *Not done:* adapters and the `db/schema.rb` check (M5; not cheap: they
+    need a schema reader and a mapping language), trace recorders generated
+    for Ruby and Python, replay of a trace whose state was edited by the
+    host between steps (the recorder does not record the state `resume` was
+    given; a lossy store shows up one step later, as a different step).
+
 - **The code review fixes on top of the 0.2 work (2026-12-03).** The
   2026-11-29 fixes (entry below) were made against an older `main` and
   merged after the in-place updates, linear list and string building,

@@ -4,6 +4,7 @@ examples/money/money.go
 examples/orset/orset.go
 examples/paxos/paxos.go
 examples/raft/raft.go
+examples/raftkit/raftkit.go
 examples/semver/semver.go
 examples/validators/validators.go
 fixtures/aliasing/aliasing.go

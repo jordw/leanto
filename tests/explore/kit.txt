@@ -1,0 +1,155 @@
+$ leanto-kit raft list
+Raft (Examples.RaftKit): the environment faults, and the declared set Faults.spec
+  allowed   loss: absent means "every packet is delivered at least once"
+  allowed   duplication: absent means "no packet is delivered twice"
+  allowed   reordering: absent means "each link delivers in sending order"
+  forbidden misdelivery: absent means "a packet reaches only its destination"
+  forbidden forgery: absent means "every packet delivered was sent, unaltered, by the node it names"
+  allowed   crash: absent means "nodes never crash"
+  forbidden loseTerm: absent means "a restart keeps currentTerm"
+  forbidden loseVote: absent means "a restart keeps votedFor"
+  forbidden loseLog: absent means "a restart keeps the log"
+  forbidden sendBeforeSync: absent means "a step's persistent state is stored before its packets are sent"
+
+properties:
+  electionSafety: at most one leader per term, ever (ghost history)
+  logMatching: logs agreeing on an entry's index and term agree up to it
+  stateMachineSafety: committed logs are prefixes of each other
+  someLeader: some node is leader
+  someCommitted: some node has committed an entry
+
+$ leanto-kit raft --restarts 1 --max-states 100000 report
+Raft assumption report (nodes 3, timeouts 2, heartbeats 0, requests 0, restarts 1)
+
+declared: Faults.spec allows loss, duplication, reordering, crash, nothing else
+  (what Specs/Raft.lean's Step relation allows: Proofs/RaftKit.lean, env_of_reachable)
+  proved under it and every stronger set: electionSafety (electionSafety_under)
+
+environment                     electionSafety      logMatching         stateMachineSafety  
+declared (Faults.spec)          holds               holds               holds               
+stronger: no faults             holds               holds               holds               
+stronger: FIFO, at most once    holds               holds               holds               
+weaker: + misdelivery           FAILS in 5          holds (bound)       holds (bound)       
+weaker: + loseTerm              FAILS in 7          holds               holds               
+weaker: + loseVote              FAILS in 7          holds               holds               
+weaker: + loseLog               holds               holds               holds               
+weaker: + sendBeforeSync        FAILS in 7          holds               holds               
+
+"FAILS in n": the shortest run that breaks it has n steps; "holds": every reachable state
+explored; "holds (bound)": a --depth or --max-states limit cut the search.
+
+Assumptions the properties depend on (within these bounds):
+  a packet reaches only its destination: without it, electionSafety (5 steps) fails
+  a restart keeps currentTerm: without it, electionSafety (7 steps) fails
+  a restart keeps votedFor: without it, electionSafety (7 steps) fails
+  a restart keeps the log: nothing broke without it within these bounds
+  a step's persistent state is stored before its packets are sent: without it, electionSafety (7 steps) fails
+Allowed by the declaration (the properties hold with them): loss, duplication, reordering, crash
+Not explored: forgery (any packet could arrive); the host monitor checks it.
+
+$ leanto-kit raft --restarts 1 --requests 2 --allow loseLog violates stateMachineSafety
+raft under faults [loss, duplication, reordering, crash, loseLog] (nodes 3, timeouts 2, heartbeats 0, requests 2, restarts 1): violates stateMachineSafety
+VIOLATED: stateMachineSafety fails after 13 steps (shortest run)
+  0. init
+       n0: follower t0, voted -, votes [], log [], commit 0
+       n1: follower t0, voted -, votes [], log [], commit 0
+       n2: follower t0, voted -, votes [], log [], commit 0
+  1. n0 election timeout  (sends n1: requestVote t1 (last 0@t0), n2: requestVote t1 (last 0@t0))
+       n0: candidate t1, voted n0, votes [n0], log [], commit 0
+  2. deliver n0→n1 requestVote t1 (last 0@t0)  (sends n0: vote t1 yes)
+       n1: follower t1, voted n0, votes [], log [], commit 0, heard
+  3. deliver n1→n0 vote t1 yes  (sends n2: append t1 after 0@t0 [] commit 0, n1: append t1 after 0@t0 [] commit 0)
+       n0: leader t1, voted n0, votes [n0, n1], log [], commit 0
+       elections: t1 n0
+  4. n0 client request c0  (sends n2: append t1 after 0@t0 [1:c0] commit 0, n1: append t1 after 0@t0 [1:c0] commit 0)
+       n0: leader t1, voted n0, votes [n0, n1], log [1:c0], commit 0
+  5. deliver n0→n2 append t1 after 0@t0 [1:c0] commit 0  (sends n0: appendReply t1 ok 1)
+       n2: follower t1, voted -, votes [], log [1:c0], commit 0, heard
+  6. n2 restarts losing its log
+       n2: follower t1, voted -, votes [], log [], commit 0
+  7. n2 election timeout  (sends n1: requestVote t2 (last 0@t0), n0: requestVote t2 (last 0@t0))
+       n2: candidate t2, voted n2, votes [n2], log [], commit 0
+  8. deliver n2→n0 appendReply t1 ok 1
+       n0: leader t1, voted n0, votes [n0, n1], log [1:c0], commit 1
+  9. deliver n2→n1 requestVote t2 (last 0@t0)  (sends n2: vote t2 yes)
+       n1: follower t2, voted n2, votes [], log [], commit 0, heard
+  10. deliver n1→n2 vote t2 yes  (sends n1: append t2 after 0@t0 [] commit 0, n0: append t2 after 0@t0 [] commit 0)
+       n2: leader t2, voted n2, votes [n2, n1], log [], commit 0
+       elections: t1 n0, t2 n2
+  11. n2 client request c1  (sends n1: append t2 after 0@t0 [2:c1] commit 0, n0: append t2 after 0@t0 [2:c1] commit 0)
+       n2: leader t2, voted n2, votes [n2, n1], log [2:c1], commit 0
+  12. deliver n2→n1 append t2 after 0@t0 [2:c1] commit 0  (sends n2: appendReply t2 ok 1)
+       n1: follower t2, voted n2, votes [], log [2:c1], commit 0, heard
+  13. deliver n1→n2 appendReply t2 ok 1
+       n2: leader t2, voted n2, votes [n2, n1], log [2:c1], commit 1
+947759 states, 6834201 transitions, depth 13; stopped at the first match
+
+$ leanto-kit raft --allow misdelivery violates electionSafety
+raft under faults [loss, duplication, reordering, misdelivery, crash] (nodes 3, timeouts 2, heartbeats 0, requests 0, restarts 0): violates electionSafety
+VIOLATED: electionSafety fails after 5 steps (shortest run)
+  0. init
+       n0: follower t0, voted -, votes [], log [], commit 0
+       n1: follower t0, voted -, votes [], log [], commit 0
+       n2: follower t0, voted -, votes [], log [], commit 0
+  1. n0 election timeout  (sends n1: requestVote t1 (last 0@t0), n2: requestVote t1 (last 0@t0))
+       n0: candidate t1, voted n0, votes [n0], log [], commit 0
+  2. n1 election timeout  (sends n0: requestVote t1 (last 0@t0), n2: requestVote t1 (last 0@t0))
+       n1: candidate t1, voted n1, votes [n1], log [], commit 0
+  3. deliver n1→n0 MISDELIVERED to n2 requestVote t1 (last 0@t0)  (sends n1: vote t1 yes)
+       n2: follower t1, voted n1, votes [], log [], commit 0, heard
+  4. deliver n2→n1 vote t1 yes  (sends n0: append t1 after 0@t0 [] commit 0, n2: append t1 after 0@t0 [] commit 0)
+       n1: leader t1, voted n1, votes [n1, n2], log [], commit 0
+       elections: t1 n1
+  5. deliver n2→n1 MISDELIVERED to n0 vote t1 yes  (sends n2: append t1 after 0@t0 [] commit 0, n1: append t1 after 0@t0 [] commit 0)
+       n0: leader t1, voted n0, votes [n0, n2], log [], commit 0
+       elections: t1 n0, t1 n1
+494 states, 1964 transitions, depth 5; stopped at the first match
+
+$ leanto-kit raft --restarts 1 --allow sendBeforeSync violates electionSafety
+raft under faults [loss, duplication, reordering, crash, sendBeforeSync] (nodes 3, timeouts 2, heartbeats 0, requests 0, restarts 1): violates electionSafety
+VIOLATED: electionSafety fails after 7 steps (shortest run)
+  0. init
+       n0: follower t0, voted -, votes [], log [], commit 0
+       n1: follower t0, voted -, votes [], log [], commit 0
+       n2: follower t0, voted -, votes [], log [], commit 0
+  1. n0 election timeout  (sends n1: requestVote t1 (last 0@t0), n2: requestVote t1 (last 0@t0))
+       n0: candidate t1, voted n0, votes [n0], log [], commit 0
+  2. n1 election timeout  (sends n0: requestVote t1 (last 0@t0), n2: requestVote t1 (last 0@t0))
+       n1: candidate t1, voted n1, votes [n1], log [], commit 0
+  3. deliver n1→n2 requestVote t1 (last 0@t0)  (sends n1: vote t1 yes)
+       n2: follower t1, voted n1, votes [], log [], commit 0, heard
+  4. n2 restarts as before its last step
+       n2: follower t0, voted -, votes [], log [], commit 0
+  5. deliver n0→n2 requestVote t1 (last 0@t0)  (sends n0: vote t1 yes)
+       n2: follower t1, voted n0, votes [], log [], commit 0, heard
+  6. deliver n2→n0 vote t1 yes  (sends n2: append t1 after 0@t0 [] commit 0, n1: append t1 after 0@t0 [] commit 0)
+       n0: leader t1, voted n0, votes [n0, n2], log [], commit 0
+       elections: t1 n0
+  7. deliver n2→n1 vote t1 yes  (sends n0: append t1 after 0@t0 [] commit 0, n2: append t1 after 0@t0 [] commit 0)
+       n1: leader t1, voted n1, votes [n1, n2], log [], commit 0
+       elections: t1 n0, t1 n1
+5299 states, 17419 transitions, depth 7; stopped at the first match
+
+$ leanto-kit raft --forbid duplication,reordering --requests 1 --heartbeats 1 witness someCommitted
+raft under faults [loss, crash] (nodes 3, timeouts 2, heartbeats 1, requests 1, restarts 0): witness someCommitted
+WITNESS: someCommitted holds after 7 steps (shortest run)
+  0. init
+       n0: follower t0, voted -, votes [], log [], commit 0
+       n1: follower t0, voted -, votes [], log [], commit 0
+       n2: follower t0, voted -, votes [], log [], commit 0
+  1. n0 election timeout  (sends n1: requestVote t1 (last 0@t0), n2: requestVote t1 (last 0@t0))
+       n0: candidate t1, voted n0, votes [n0], log [], commit 0
+  2. deliver n0→n1 requestVote t1 (last 0@t0)  (sends n0: vote t1 yes)
+       n1: follower t1, voted n0, votes [], log [], commit 0, heard
+  3. deliver n1→n0 vote t1 yes  (sends n1: append t1 after 0@t0 [] commit 0, n2: append t1 after 0@t0 [] commit 0)
+       n0: leader t1, voted n0, votes [n0, n1], log [], commit 0
+       elections: t1 n0
+  4. n0 client request c0  (sends n1: append t1 after 0@t0 [1:c0] commit 0, n2: append t1 after 0@t0 [1:c0] commit 0)
+       n0: leader t1, voted n0, votes [n0, n1], log [1:c0], commit 0
+  5. drop n0→n1 append t1 after 0@t0 [] commit 0
+  6. deliver n0→n1 append t1 after 0@t0 [1:c0] commit 0  (sends n0: appendReply t1 ok 1)
+       n1: follower t1, voted n0, votes [], log [1:c0], commit 0, heard
+  7. deliver n1→n0 appendReply t1 ok 1
+       n0: leader t1, voted n0, votes [n0, n1], log [1:c0], commit 1
+3022 states, 7612 transitions, depth 7; stopped at the first match
+

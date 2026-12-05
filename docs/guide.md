@@ -210,9 +210,152 @@ The other commands:
 |---|---|
 | `leanto list <Module>` | the declarations tagged `@[leanto]` |
 | `leanto dump-ir <Module>` | the intermediate representation, as JSON |
-| `leanto-explore <model> <query>` | bounded exploration of an example model (`leanto-explore list`; a separate executable) |
+| `leanto explore <Module> [<model>] [query]` | bounded exhaustive exploration of your own state machine (below) |
 | `leanto check Specs Proofs` | every `Spec.*` has a proof, none uses `sorry` or a non-standard axiom (exit 1 otherwise) |
 | `leanto summary Specs Proofs` | the specs as Markdown for a PR description: statement, docstring, assumptions, proof status, axioms |
+| `leanto replay <trace.json>...` | run traces a host recorded through the Lean workflow they name; the first step that differs, with a JSON diff (exit 1), or that they agree (exit 0); [workflows.md](workflows.md) |
+
+For a coding agent working in your repository, [agents.md](agents.md) is a
+`CLAUDE.md` snippet: edit the Lean, not the generated code, and these
+commands.
+
+## Exploring your own state machines
+
+Before you prove something about a state machine (or instead of it), you
+can have leanto try every run of it within small bounds and show you the
+shortest one that breaks a property. Write the model as a
+`Leanto.Explore.Spec` and tag it `@[leanto_explore]`:
+
+```lean
+import Leanto.Explore
+
+namespace Shop.Stock
+
+structure Config where
+  /-- units in stock at the start -/
+  stock : Nat := 3
+  /-- concurrent orders -/
+  orders : Nat := 2
+  /-- units each order wants -/
+  qty : Nat := 2
+
+inductive Phase where
+  | waiting | checked | shipped | rejected
+  deriving BEq, Hashable, Repr
+
+structure State where
+  stock : Nat
+  sold : Nat
+  orders : List Phase
+  deriving BEq, Hashable, Repr
+
+inductive Action where
+  | check (order : Nat)
+  | take (order : Nat)
+  deriving Repr
+
+/-- orders checked, then taken, concurrently -/
+@[leanto_explore] def orders (cfg : Config) : Leanto.Explore.Spec State Action where
+  init := [{ stock := cfg.stock, sold := 0, orders := List.replicate cfg.orders .waiting }]
+  actions s := s.orders.zipIdx.flatMap fun (p, i) =>
+    match p with
+    | .waiting => [.check i]
+    | .checked => [.take i]
+    | _ => []
+  step s
+    | .check i => { s with orders := s.orders.set i (if s.stock ≥ cfg.qty then .checked else .rejected) }
+    | .take i => { stock := s.stock - cfg.qty, sold := s.sold + cfg.qty, orders := s.orders.set i .shipped }
+  properties := [
+    .invariant "noOversell" (fun s => s.sold ≤ cfg.stock) "never sells more units than were in stock",
+    .transition "soldGrows" (fun s _ s' => s.sold ≤ s'.sold) "units sold are never returned",
+    .reachable "someShipped" (fun s => s.orders.contains .shipped) "an order can ship"]
+```
+
+- `init` are the initial states, `actions s` the actions enabled in `s`
+  (a finite list: this is where the bounds live), `step` the state after one.
+- `.invariant` properties must hold in every reachable state,
+  `.transition` ones (`s`, the action, `s'`) on every step, and
+  `.reachable` ones in some reachable state: if none is reached, the model
+  or its bounds cannot do what they should and the invariants hold
+  vacuously, and `check` fails.
+- The state type needs `BEq` and `Hashable` (states are deduplicated by
+  64-bit fingerprint, or exactly with `--exact`), and `Repr` for the
+  printed trace unless you give `showState` (and `showAction`). A structure
+  prints one field per line, and a trace shows only the fields each step
+  changed.
+- A configuration structure of `Nat` fields with defaults (`Config` above)
+  becomes the model's command-line bounds, documented by the fields'
+  docstrings. Without one, the declaration is just a `Spec State Action`.
+- `canon` maps a state to a representative of its symmetry class (for
+  example, interchangeable clients sorted), so equivalent states are
+  explored once. `--no-symmetry` ignores it, to check that the answer is
+  the same.
+
+Then, after `lake build` (`tests/host/Shop/Stock.lean` in leanto's
+repository is this model with more properties and a fixed version):
+
+```sh
+lake exe leanto explore Shop.Stock                    # the module's models, bounds, properties
+lake exe leanto explore Shop.Stock orders             # check every property (exit 1 if one fails)
+lake exe leanto explore Shop.Stock orders --orders 3 --stock 5 violates noOversell
+lake exe leanto explore Shop.Stock.orders scenario "check 0" "check 1" "take 0"
+```
+
+```
+orders (stock 3, orders 2, qty 2): check
+FAILED: 1 of 3 properties
+  FAIL invariant noOversell: violated after 4 steps
+  ok   transition soldGrows: holds on every reachable run
+  ok   reachable someShipped: reached after 2 steps
+shortest run violating noOversell (4 steps):
+  0. init
+       stock := 3
+       sold := 0
+       orders := [waiting, waiting]
+  1. check 0
+       orders := [checked, waiting]
+  2. check 1
+       orders := [checked, checked]
+  3. take 0
+       stock := 1
+       sold := 2
+       orders := [shipped, checked]
+  4. take 1
+       stock := 0
+       sold := 4
+       orders := [shipped, shipped]
+11 states, 23 transitions, depth 4; stopped at the first match
+```
+
+The queries are `check` (the default), `violates P` and `witness P` (the
+shortest run breaking, or reaching, one property), `differ P Q` (the
+shortest run one property allows and the other forbids), `scenario
+ACTION...` (is this sequence of actions possible, and which properties hold
+along it) and `explore` (just count the reachable states). The limits are
+`--depth D`, `--max-states M` and `--timeout SECONDS`; the last line says
+whether every reachable state was explored or a limit stopped the search.
+`--json` prints the answer as JSON. Finding no violation proves nothing
+beyond the bounds explored; it is a reason to write the proof, not a
+substitute for it.
+
+`leanto explore` runs your model in Lean's interpreter, about 30 times
+slower than compiled code: fine for thousands of states, slow for
+millions. For a big model, compile the same command line into an
+executable of your project:
+
+```lean
+-- ShopExplore.lean, with [[lean_exe]] name = "shop-explore", root = "ShopExplore"
+import Leanto.Explore
+import Shop.Stock
+
+def main (args : List String) : IO UInt32 :=
+  Leanto.Explore.Cli.main "shop-explore" leanto_explore_models% args
+```
+
+`lake exe shop-explore orders --orders 3` then prints the same as `lake
+exe leanto explore Shop.Stock orders --orders 3`. `tests/host/` in leanto's
+repository has both, and leanto's own Paxos and Raft models
+(`Examples/Explore/`) are written the same way.
 
 ## Install the runtime
 

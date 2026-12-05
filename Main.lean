@@ -28,8 +28,17 @@ def usage : String :=
        leanto gen <Module> --to rb ... [--rb-namespace <A::B>]
                                                   nest every generated module in A::B (needed
                                                   when a root module is named like Ruby's own)
+       leanto explore <Module> [<model>] [--<bound> N]... [--depth D] [--max-states M] [--timeout S]
+                      [--exact] [--no-symmetry] [--json] [query]
+                                                  explore a model tagged @[leanto_explore] (Leanto.Explore):
+                                                  check (default) | violates P | witness P | differ P Q
+                                                  | scenario ACTION... | explore | list
        leanto check <Module|Dir>...               every Spec.* has a proof without sorry or extra axioms
-       leanto summary <Module|Dir>...             Markdown summary of the specs, for a PR description"
+       leanto summary <Module|Dir>...             Markdown summary of the specs, for a PR description
+       leanto replay <trace.json>... [--workflow <Name>] [--module <Module>]
+                                                  run a trace a host recorded through the Lean
+                                                  workflow; report the first step that differs
+                                                  (exit 1), or that it agrees (exit 0)"
 
 initialize rootRef : IO.Ref (Option System.FilePath) ← IO.mkRef none
 
@@ -305,7 +314,134 @@ def genOptions (lang : String) : List String → GenOptions → Option GenOption
   | "--no-codecs" :: rest, o => if o.noCodecs then none else genOptions lang rest { o with noCodecs := true }
   | _, _ => none
 
-def run : List String → IO UInt32
+/-! ## `leanto explore`: models tagged `@[leanto_explore]` (Leanto/Explore) -/
+
+/-- The longest prefix of `n` (`n` itself included) that is a built module. -/
+def findModule (n : Name) : IO (Option Name) := do
+  let mut cur := n
+  while !cur.isAnonymous do
+    try
+      if ← (← findOLean cur).pathExists then return some cur
+    catch _ => pure ()
+    cur := cur.getPrefix
+  return none
+
+/-- `leanto explore <Module> [<model>] ...` or `leanto explore <Module>.<decl> ...`:
+import the module, evaluate the `@[leanto_explore]` entries it sees (Lean's
+interpreter runs the model; the search itself is compiled into leanto), and
+run the explorer's command line (`Leanto.Explore.Cli`) on them. -/
+unsafe def explore : List String → IO UInt32
+  | [] | ["--help"] => do IO.eprintln usage; return 2
+  | target :: rest => do
+    let (sysroot, sp) ← Leanto.Host.setup (← rootRef.get)
+    initSearchPath sysroot sp
+    let some mod ← findModule target.toName
+      | IO.eprintln s!"leanto explore: no built module {target} or prefix of it (run `lake build` first?)"; return 2
+    let env ← importModules #[{ module := mod }] {} (trustLevel := 1024) (loadExts := true)
+    let decls := Leanto.Explore.exploreDecls env
+    let mut found := #[]
+    for d in decls do
+      match env.evalConst Leanto.Explore.ModelEntry {} (Leanto.Explore.entryName d) (checkMeta := false) with
+      | .ok e => found := found.push e
+      | .error err => IO.eprintln s!"leanto explore: {d}: {err}"; return 2
+    let entries := found.toList
+    let prog := s!"leanto explore {mod}"
+    if entries.isEmpty then
+      IO.eprintln s!"leanto explore: no model tagged @[leanto_explore] in {mod} or its imports"; return 2
+    if mod.toString != target then
+      return ← Leanto.Explore.Cli.run prog entries (target :: rest)
+    match rest, entries with
+    | m :: _, _ =>
+      if entries.any (Leanto.Explore.Cli.ModelEntry.answers · m) then Leanto.Explore.Cli.run prog entries rest
+      else if let [e] := entries then Leanto.Explore.Cli.run prog entries (e.name :: rest)
+      else if m == "list" then Leanto.Explore.Cli.run prog entries ["list"]
+      else do
+        IO.eprintln s!"leanto explore: no model {m} in {mod}; known: {", ".intercalate (entries.map (·.name))}"
+        return 2
+    | [], [e] => Leanto.Explore.Cli.run prog entries [e.name]
+    | [], _ => Leanto.Explore.Cli.run prog entries ["list"]
+
+/-! ## `leanto replay`: a host's trace against the Lean model (Leanto/Workflow.lean) -/
+
+/-- The longest prefix of `n` that is a module on the search path. -/
+def moduleOf? (n : Name) : IO (Option Name) := do
+  let sp ← searchPathRef.get
+  let mut p := n.getPrefix
+  while !p.isAnonymous do
+    if (← sp.findModuleWithExt "olean" p).isSome then return some p
+    p := p.getPrefix
+  return none
+
+/-- Elaborate `Leanto.Workflow.replayText <wf> "<wf>"` in `env` and evaluate
+it: the replay function of the workflow named `wf`. -/
+unsafe def replayFn (env : Environment) (wf : Name) : IO (Except String (String → Leanto.Workflow.Report)) := do
+  let act : CoreM (Except String (String → Leanto.Workflow.Report)) := do
+    let ty ← `(String → Leanto.Workflow.Report)
+    let stx ← `(Leanto.Workflow.replayText $(mkIdent wf) $(quote wf.toString))
+    let r ← (Elab.Term.TermElabM.run' do
+      try
+        let some _ := (← getEnv).find? wf | return Except.error s!"no declaration {wf}"
+        let t ← Elab.Term.elabType ty
+        let e ← Elab.Term.withoutErrToSorry do
+          let e ← Elab.Term.elabTermEnsuringType stx t
+          Elab.Term.synthesizeSyntheticMVarsNoPostponing
+          instantiateMVars e
+        if e.hasMVar || e.hasSorry then return .error s!"{wf}: cannot elaborate its replay"
+        return .ok (← Meta.evalExpr (String → Leanto.Workflow.Report) t e)
+      catch ex => return .error s!"{wf} is not a Leanto.Workflow whose types have Leanto.EncodeJson and Leanto.DecodeJson instances: {← ex.toMessageData.toString}").run'
+    return r
+  runCore env act
+
+unsafe def replay (args : List String) : IO UInt32 := do
+  let (files, opts) := args.span (!·.startsWith "--")
+  let (wfOpt, modOpt) ← match opts with
+    | [] => pure (none, none)
+    | ["--workflow", w] => pure (some w.toName, none)
+    | ["--module", m] => pure (none, some m.toName)
+    | ["--workflow", w, "--module", m] | ["--module", m, "--workflow", w] => pure (some w.toName, some m.toName)
+    | _ => IO.eprintln usage; return 2
+  if files.isEmpty then IO.eprintln usage; return 2
+  let (sysroot, sp) ← Leanto.Host.setup (← rootRef.get)
+  initSearchPath sysroot sp
+  let mut code : UInt32 := 0
+  -- one environment per module, one replay function per workflow
+  let mut envs : Std.HashMap Name Environment := {}
+  let mut fns : Std.HashMap Name (String → Leanto.Workflow.Report) := {}
+  for file in files do
+    -- a trace, or an array of traces (a vectors file)
+    let text ← try IO.FS.readFile file catch e => IO.eprintln s!"{file}: {e}"; return 2
+    let traces ← match Json.parse text with
+      | .ok (.arr ts) => pure (ts.toList.zipIdx.map fun (t, i) => (s!"{file}[{i}]", t))
+      | .ok t => pure [(file, t)]
+      | .error e => IO.eprintln s!"{file}: not JSON: {e}"; return 2
+    for (label, trace) in traces do
+      let wf ← match wfOpt, trace.getObjVal? "workflow" with
+        | some w, _ => pure w
+        | none, .ok (.str w) => pure w.toName
+        | none, _ => IO.eprintln s!"{label}: no \"workflow\" (the workflow's Lean name): pass --workflow <Name>"; return 2
+      let fn ← match fns[wf]? with
+        | some f => pure f
+        | none =>
+          let some mod ← match modOpt with
+              | some m => pure (some m)
+              | none => moduleOf? wf
+            | IO.eprintln s!"{label}: no module on the search path holds {wf}: pass --module <Module>"; return 2
+          let env ← match envs[mod]? with
+            | some e => pure e
+            | none => importModules #[{ module := mod }, { module := `Leanto.Workflow }] {} (trustLevel := 1024) (loadExts := true)
+          envs := envs.insert mod env
+          match ← replayFn env wf with
+          | .ok f => fns := fns.insert wf f; pure f
+          | .error e => IO.eprintln s!"{label}: {e}"; return 2
+      let r := fn trace.compress
+      IO.print s!"{label}: {r.text}"
+      match r.verdict with
+      | .agrees .. => pure ()
+      | .diverges .. => code := max code 1
+      | .invalid _ => code := 2
+  return code
+
+unsafe def run : List String → IO UInt32
   | ["list", mod] => do
     let env ← loadEnv mod.toName
     for n in Leanto.exportedDecls env do
@@ -321,6 +457,8 @@ def run : List String → IO UInt32
     | _, _ => do IO.eprintln usage; return 2
   | "check" :: rest => checkSpecs rest
   | "summary" :: rest => summary rest
+  | "explore" :: rest => explore rest
+  | "replay" :: rest => unsafe replay rest
   | _ => do
     IO.eprintln usage
     return 2

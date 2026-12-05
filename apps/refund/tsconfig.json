@@ -1,0 +1,23 @@
+{
+  // The strictest settings a host is likely to use: the generated code, the
+  // checks and the host code must type-check under all of them.
+  "compilerOptions": {
+    "target": "es2022",
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "verbatimModuleSyntax": true,
+    "erasableSyntaxOnly": true,
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
+    "types": ["node"],
+    "typeRoots": ["/opt/node/lib/node_modules/@types"]
+  },
+  "include": ["gen/ts", "check/*.ts", "host/ts"]
+}

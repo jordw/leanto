@@ -4,6 +4,7 @@ examples/money.rb
 examples/or_set.rb
 examples/paxos.rb
 examples/raft.rb
+examples/raft_kit.rb
 examples/semver.rb
 examples/validators.rb
 fixtures/aliasing.rb
@@ -53,6 +54,7 @@ sig/examples/money.rbs
 sig/examples/or_set.rbs
 sig/examples/paxos.rbs
 sig/examples/raft.rbs
+sig/examples/raft_kit.rbs
 sig/examples/semver.rbs
 sig/examples/validators.rbs
 sig/fixtures/aliasing.rbs
