@@ -64,12 +64,12 @@ pub(crate) fn contains_elem(a: u8, x: List<u8>) -> bool {
 
 /// Lean: `Probe.ULit.inList` (Probe/ULit.lean:8)
 pub fn in_list() -> List<u8> {
-    List::cons(Nat::from(1), List::cons(Nat::from(2), List::new()))
+    List::cons(1_u8, List::cons(2_u8, List::new()))
 }
 
 /// Lean: `Probe.ULit.inArray` (Probe/ULit.lean:9)
 pub fn in_array() -> List<u32> {
-    List::new().push(Nat::from(1)).push(Nat::from(2))
+    List::new().push(1_u32).push(2_u32)
 }
 
 /// Lean: `Probe.ULit.inPair` (Probe/ULit.lean:10)
@@ -94,27 +94,27 @@ pub fn in_ok() -> Result<u8, String> {
 
 /// Lean: `Probe.ULit.mapKey` (Probe/ULit.lean:14)
 pub fn map_key(m: Map<u8, Nat>) -> Map<u8, Nat> {
-    m.insert(Nat::from(5), Nat::from(1))
+    m.insert(5, Nat::from(1))
 }
 
 /// Lean: `Probe.ULit.mapVal` (Probe/ULit.lean:15)
 pub fn map_val(m: Map<Nat, u8>) -> Map<Nat, u8> {
-    m.insert(Nat::from(5), Nat::from(1))
+    m.insert(Nat::from(5), 1)
 }
 
 /// Lean: `Probe.ULit.mapGet` (Probe/ULit.lean:16)
 pub fn map_get(m: Map<u8, Nat>) -> Nat {
-    m.get_d(&Nat::from(5), Nat::from(0))
+    m.get_d(&5, Nat::from(0))
 }
 
 /// Lean: `Probe.ULit.push` (Probe/ULit.lean:17)
 pub fn push(xs: List<u8>) -> List<u8> {
-    xs.push(7)
+    xs.push(7_u8)
 }
 
 /// Lean: `Probe.ULit.cons` (Probe/ULit.lean:18)
 pub fn cons(xs: List<u16>) -> List<u16> {
-    List::cons(7, xs)
+    List::cons(7_u16, xs)
 }
 
 /// Lean: `Probe.ULit.contains` (Probe/ULit.lean:19)
@@ -139,7 +139,7 @@ pub fn opt_d(o: Option<u32>) -> u32 {
 
 /// Lean: `Probe.ULit.mkS` (Probe/ULit.lean:26)
 pub fn mk_s() -> S {
-    S { a: 1, b: List::cons(Nat::from(2), List::cons(Nat::from(3), List::new())) }
+    S { a: 1, b: List::cons(2_u8, List::cons(3_u8, List::new())) }
 }
 
 /// Lean: `Probe.ULit.gen` (Probe/ULit.lean:27)
@@ -149,12 +149,12 @@ pub fn gen_<A: Clone>(x: A) -> List<A> {
 
 /// Lean: `Probe.ULit.genAt` (Probe/ULit.lean:28)
 pub fn gen_at() -> List<u8> {
-    gen_(Nat::from(3))
+    gen_(3)
 }
 
 /// Lean: `Probe.ULit.lam` (Probe/ULit.lean:29)
 pub fn lam() -> List<u8> {
-    List::cons(Nat::from(1), List::cons(Nat::from(2), List::new())).map(|x| x.wrapping_add(1))
+    List::cons(1_u8, List::cons(2_u8, List::new())).map(|x| x.wrapping_add(1))
 }
 
 /// Lean: `Probe.ULit.foldU` (Probe/ULit.lean:30)

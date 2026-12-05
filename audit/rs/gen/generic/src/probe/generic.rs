@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 use crate::rt::{self, List, Nat};
-use crate::lean::{Ord, Ordering, except_bind_at_option_nat, inst_ord_nat, inst_to_string_string, list_to_string};
+use crate::lean::{Ord, Ordering, except_bind_at_option_t, inst_ord_nat, inst_to_string_string, list_to_string};
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Pair<A, B> {
@@ -112,7 +112,7 @@ pub fn parse(s: String) -> Result<Option<Nat>, String> {
 
 /// Lean: `Probe.Generic.chain` (Probe/Generic.lean:47)
 pub fn chain(s: String, t: String) -> Result<Nat, String> {
-    except_bind_at_option_nat(parse(s), Arc::new(move |a: Option<Nat>| except_bind_at_option_nat(parse(t.clone()), Arc::new(move |b: Option<Nat>| {
+    except_bind_at_option_t(parse(s), Arc::new(move |a: Option<Nat>| except_bind_at_option_t(parse(t.clone()), Arc::new(move |b: Option<Nat>| {
         let y = a.clone().unwrap_or(Nat::from(0));
         let y2 = b.unwrap_or(Nat::from(0));
         Ok(y + y2)

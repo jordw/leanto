@@ -268,6 +268,15 @@ partial def substTy (s : List (String × Ty)) : Ty → Ty
   | .named n as => .named n (as.map (substTy s))
   | t => t
 
+/-- Type arguments that make `pat` match `t` (the first binding wins). -/
+partial def unifyTy (s : List (String × Ty)) : Ty → Ty → List (String × Ty)
+  | .var n, t => if (s.lookup n).isSome then s else (n, t) :: s
+  | .list a, .list b | .array a, .array b | .option a, .option b => unifyTy s a b
+  | .except a b, .except c d | .prod a b, .prod c d | .map a b, .map c d => unifyTy (unifyTy s a c) b d
+  | .fn as r, .fn bs r2 => (as.zip bs).foldl (fun s (a, b) => unifyTy s a b) (unifyTy s r r2)
+  | .named n as, .named m bs => if n == m then (as.zip bs).foldl (fun s (a, b) => unifyTy s a b) s else s
+  | _, _ => s
+
 /-! ## Expressions -/
 
 def strLit (s : String) : String := Id.run do
@@ -410,7 +419,13 @@ partial def exprP (e : IR.Expr) (ty : Option Ty) : PM (String × Nat) := do
   | .lit (.bool b) => return (toString b, 20)
   | .lit .unit => return (s!"{← jdk "Unit" "leanto.rt.Unit"}.UNIT", 19)
   | .call f as =>
-    let tys := match (← read).sigs[f]? with | some (ps, _) => ps | none => []
+    -- a generic function's parameters at the expected result type: an
+    -- argument that is a literal (`twice 3` at `List UInt8`) has no type of its own
+    let tys := match (← read).sigs[f]? with
+      | some (ps, r) => match ty with
+        | some t => ps.map (substTy (unifyTy [] r t))
+        | none => ps
+      | none => []
     return (s!"{← useSymbol f}({← args as tys})", 19)
   | .apply f as =>
     let tys ← match f with
@@ -587,7 +602,13 @@ partial def prim (op : String) (as : List IR.Expr) (ty : Option Ty) : PM (String
     return (s!"String.join({← expr sep 1 (some .string)}, {← expr xs 1 (some (.list .string))})", 19)
   -- lists
   | "list_foldl", [f, init, xs] => return (s!"{← rt "foldl"}({← expr xs 1}, {← expr init 1 ty}, {← fnArg f})", 19)
-  | "list_map", [f, xs] => return (s!"{← rt "map"}({← expr xs 1}, {← fnArg f})", 19)
+  | "list_map", [f, xs] =>
+    -- the list's elements are the function's parameter (`[1, 2].map (· + 1)` at `UInt8`)
+    let pt : Option Ty ← match f with
+      | .lambda ((_, t) :: _) _ _ => pure (some t)
+      | .var x => pure (match (← get).locals[x]? with | some (.fn (t :: _) _, _) => some t | _ => none)
+      | _ => pure none
+    return (s!"{← rt "map"}({← expr xs 1 (pt.map .list)}, {← fnArg f})", 19)
   | "list_filter", [p, xs] => return (s!"{← rt "filter"}({← expr xs 1}, {← fnArg p})", 19)
   | "list_any", [xs, p] => return (s!"{← rt "any"}({← expr xs 1}, {← fnArg p})", 19)
   | "list_all", [xs, p] => return (s!"{← rt "all"}({← expr xs 1}, {← fnArg p})", 19)
@@ -696,7 +717,11 @@ partial def prim (op : String) (as : List IR.Expr) (ty : Option Ty) : PM (String
   | "map_insert_if_new", [m, k, v] => call "mapInsertIfNew" [m, k, v] (mapTys ty)
   | "map_get", [m, k] => call "mapGet" [m, k]
   | "map_get_present", [m, k] => method m "get" [k]
-  | "map_get_d", [m, k, d] => call "mapGetD" [m, k, d] [.unit, .unit, ty.getD .nat]
+  | "map_get_d", [m, k, d] =>
+    let kt : Ty ← match m with
+      | .var x => pure (match (← get).locals[x]? with | some (.map k _, _) => k | _ => .unit)
+      | _ => pure .unit
+    call "mapGetD" [m, k, d] [.unit, kt, ty.getD .nat]
   | "map_contains", [m, k] => method m "containsKey" [k]
   | "map_erase", [m, k] => call "mapErase" [m, k]
   | "map_size", [m] => return (s!"{← bigInt}.valueOf({← expr m 19}.size())", 19)

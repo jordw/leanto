@@ -19,6 +19,7 @@ fixtures/deep.py
 fixtures/finite.py
 fixtures/generic_option.py
 fixtures/lib.py
+fixtures/literals.py
 fixtures/nested_option.py
 fixtures/numbers.py
 fixtures/perf.py

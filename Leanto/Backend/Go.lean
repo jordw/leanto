@@ -1025,7 +1025,15 @@ partial def prim (op : String) (as : List IR.Expr) (exp : Option Ty) (exact : Bo
     let acc ← x init ((exp.orElse fun _ => s init).orElse fun _ => fnRet (s f))
     if full then rtCall "Foldl" [← x xs, acc, ← x f]
     else rtCall "FoldlRange" [← x xs, acc, ← x f, ← a i (some .nat), ← a j (some .nat)]
-  | "list_map", [f, xs] => rtCall "Map" [← x xs, ← x f]
+  | "list_map", [f, xs] =>
+    -- the list's elements are the function's parameter (`[1, 2].map (· + 1)`
+    -- at `UInt8`: the literal alone would be a `Nat` list)
+    let pt : Option Ty := match f with
+      | .lambda ((_, t) :: _) _ _ => some t
+      | _ => match s f with
+        | some (.fn (t :: _) _) => some t
+        | _ => none
+    rtCall "Map" [← x xs (pt.map .list), ← x f]
   | "list_filter", [p, xs] => rtCall "Filter" [← x xs listT, ← x p]
   | "list_filter_map", [f, xs] => rtCall "FilterMap" [← x xs, ← x f]
   | "list_any", [xs, p] => rtCall "Any" [← x xs, ← x p]

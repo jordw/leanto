@@ -155,7 +155,7 @@ pub fn list_ops(xs: List<Option<Nat>>) -> String {
 /// Lean: `Fixtures.NestedOption.mapOps` (Fixtures/NestedOption.lean:64)
 pub fn map_ops(entries: List<(String, Option<Nat>)>, k: String) -> String {
     let m = Map::new().insert_many(entries);
-    let bumped = m.clone().alter(k.clone(), |x| {
+    let bumped_ = m.clone().alter(k.clone(), |x| {
         match x {
             None => Some(None),
             Some(val) => {
@@ -169,7 +169,7 @@ pub fn map_ops(entries: List<(String, Option<Nat>)>, k: String) -> String {
         }
     });
     let y = if m.contains_key(&k) { String::from("true") } else { String::from("false") };
-    String::from("get=") + &show_nested(m.get_opt(&k)) + " get?=" + &show_nested(m.get_opt(&k)) + " getD=" + &show_opt(m.get_d(&k, Some(Nat::from(7)))) + " contains=" + &y + " alter=" + &show_nested(bumped.get_opt(&k)) + " size=" + &bumped.size().to_string()
+    String::from("get=") + &show_nested(m.get_opt(&k)) + " get?=" + &show_nested(m.get_opt(&k)) + " getD=" + &show_opt(m.get_d(&k, Some(Nat::from(7)))) + " contains=" + &y + " alter=" + &show_nested(bumped_.get_opt(&k)) + " size=" + &bumped_.size().to_string()
 }
 
 /// Lean: `Fixtures.NestedOption.mkSlots` (Fixtures/NestedOption.lean:80)

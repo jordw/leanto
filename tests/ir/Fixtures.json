@@ -45,7 +45,8 @@
     "Fixtures.Aliasing"],
    "instToStringProd": ["Fixtures.ArrayLoops"],
    "instToStringNat":
-   ["Fixtures.ArrayLoops",
+   ["Fixtures.Literals",
+    "Fixtures.ArrayLoops",
     "Fixtures.StrPos",
     "Fixtures.Aliasing",
     "Fixtures.Cases"],
@@ -67,7 +68,8 @@
     "Fixtures.Cases",
     "Fixtures.Semantics"],
    "ToString":
-   ["Fixtures.ArrayLoops",
+   ["Fixtures.Literals",
+    "Fixtures.ArrayLoops",
     "Fixtures.StrPos",
     "Fixtures.Aliasing",
     "Fixtures.Cases",
@@ -97,7 +99,8 @@
    "Option.bind._boxed.OptionT": ["Fixtures.NestedOption"],
    "Option.bind": ["Fixtures.Lib"],
    "List.toString":
-   ["Fixtures.GenericOption",
+   ["Fixtures.Literals",
+    "Fixtures.GenericOption",
     "Fixtures.NestedOption",
     "Fixtures.ArrayLoops",
     "Fixtures.StrPos",
@@ -26658,7 +26661,7 @@
   "hidden": [],
   "fns":
   [{"typeParams": [],
-    "source": {"line": 48, "file": "Fixtures/Cases.lean", "col": 1},
+    "source": {"line": 49, "file": "Fixtures/Cases.lean", "col": 1},
     "ret": "bool",
     "params":
     [{"ty": {"name": "Fixtures.Cases.Action", "k": "named", "args": []},
@@ -26677,7 +26680,7 @@
          "args": {}}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 49, "file": "Fixtures/Cases.lean", "col": 1},
+    "source": {"line": 50, "file": "Fixtures/Cases.lean", "col": 1},
     "ret": "bool",
     "params":
     [{"ty": {"name": "Fixtures.Cases.Action", "k": "named", "args": []},
@@ -26696,7 +26699,7 @@
          "args": [{"name": "a", "k": "var"}, {"name": "b", "k": "var"}]}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 50, "file": "Fixtures/Cases.lean", "col": 1},
+    "source": {"line": 51, "file": "Fixtures/Cases.lean", "col": 1},
     "ret": "bool",
     "params":
     [{"ty": {"name": "Fixtures.Cases.Action", "k": "named", "args": []},
@@ -26712,7 +26715,7 @@
        "args": [{"name": "a", "k": "var"}, {"name": "b", "k": "var"}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 52, "file": "Fixtures/Cases.lean", "col": 1},
+    "source": {"line": 53, "file": "Fixtures/Cases.lean", "col": 1},
     "ret":
     {"of": {"name": "Fixtures.Cases.Action", "k": "named", "args": []},
      "k": "option"},
@@ -26813,7 +26816,7 @@
        [{"name": "s", "k": "var"},
         {"lit": {"value": "stop", "k": "str"}, "k": "lit"}]}}]},
    {"typeParams": [],
-    "source": {"line": 63, "file": "Fixtures/Cases.lean", "col": 1},
+    "source": {"line": 64, "file": "Fixtures/Cases.lean", "col": 1},
     "ret":
     {"snd": "nat",
      "k": "prod",
@@ -27104,7 +27107,7 @@
            "args": [{"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}]}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 78, "file": "Fixtures/Cases.lean", "col": 1},
+    "source": {"line": 79, "file": "Fixtures/Cases.lean", "col": 1},
     "ret": "string",
     "params": [{"ty": {"of": "string", "k": "option"}, "name": "o"}],
     "name": "Fixtures.Cases.showOpt",
@@ -27131,7 +27134,7 @@
           "k": "return"}],
         "binds": {"val": "val"}}]}]},
    {"typeParams": [],
-    "source": {"line": 83, "file": "Fixtures/Cases.lean", "col": 1},
+    "source": {"line": 84, "file": "Fixtures/Cases.lean", "col": 1},
     "ret": "string",
     "params": [{"ty": "string", "name": "w"}, {"ty": "string", "name": "arg"}],
     "name": "Fixtures.Cases.trees",
@@ -27687,7 +27690,7 @@
        [{"name": "w", "k": "var"},
         {"lit": {"value": "full", "k": "str"}, "k": "lit"}]}}]},
    {"typeParams": [],
-    "source": {"line": 111, "file": "Fixtures/Cases.lean", "col": 1},
+    "source": {"line": 112, "file": "Fixtures/Cases.lean", "col": 1},
     "ret": "string",
     "params": [{"ty": "string", "name": "which"}, {"ty": "nat", "name": "n"}],
     "name": "Fixtures.Cases.deep",
@@ -27936,7 +27939,7 @@
        [{"name": "which", "k": "var"},
         {"lit": {"value": "sumList", "k": "str"}, "k": "lit"}]}}]},
    {"typeParams": [],
-    "source": {"line": 129, "file": "Fixtures/Cases.lean", "col": 1},
+    "source": {"line": 130, "file": "Fixtures/Cases.lean", "col": 1},
     "ret": "string",
     "params":
     [{"ty": "string", "name": "which"}, {"ty": "string", "name": "arg"}],
@@ -27944,19 +27947,6 @@
     "exported": true,
     "body":
     [{"value":
-      {"ret": "int",
-       "params": [{"ty": "unit", "name": "x"}],
-       "k": "lambda",
-       "body":
-       [{"value":
-         {"op": "int_of_nat",
-          "k": "prim",
-          "args": [{"lit": {"value": "0", "k": "nat"}, "k": "lit"}]},
-         "k": "return"}]},
-      "ty": {"ret": "int", "k": "fn", "args": ["unit"]},
-      "name": "f",
-      "k": "let"},
-     {"value":
       {"ret": "string",
        "params": [{"ty": "nat", "name": "n"}],
        "k": "lambda",
@@ -27965,6 +27955,19 @@
          {"op": "nat_repr", "k": "prim", "args": [{"name": "n", "k": "var"}]},
          "k": "return"}]},
       "ty": {"ret": "string", "k": "fn", "args": ["nat"]},
+      "name": "f",
+      "k": "let"},
+     {"value":
+      {"ret": "int",
+       "params": [{"ty": "unit", "name": "x2"}],
+       "k": "lambda",
+       "body":
+       [{"value":
+         {"op": "int_of_nat",
+          "k": "prim",
+          "args": [{"lit": {"value": "0", "k": "nat"}, "k": "lit"}]},
+         "k": "return"}]},
+      "ty": {"ret": "int", "k": "fn", "args": ["unit"]},
       "name": "f2",
       "k": "let"},
      {"value": {"k": "call", "fn": "instToStringNat", "args": []},
@@ -28250,7 +28253,7 @@
               [{"op": "option_map",
                 "k": "prim",
                 "args":
-                [{"name": "f2", "k": "var"},
+                [{"name": "f", "k": "var"},
                  {"k": "call",
                   "fn": "Leanto.Impl.stringToNat?",
                   "args": [{"name": "arg", "k": "var"}]}]}]},
@@ -28460,7 +28463,7 @@
                                   [{"targets":
                                     {"y10":
                                      {"k": "apply",
-                                      "fn": {"name": "f", "k": "var"},
+                                      "fn": {"name": "f2", "k": "var"},
                                       "args":
                                       [{"lit": {"k": "unit"}, "k": "lit"}]}},
                                     "k": "assign"}],
@@ -28547,7 +28550,7 @@
                                           "fn": {"name": "jp2", "k": "var"},
                                           "args":
                                           [{"k": "apply",
-                                            "fn": {"name": "f", "k": "var"},
+                                            "fn": {"name": "f2", "k": "var"},
                                             "args":
                                             [{"lit": {"k": "unit"},
                                               "k": "lit"}]}]},
@@ -30809,10 +30812,102 @@
                               "binds": {"tail": "tail24", "head": "head24"}}]}],
                           "k": "if",
                           "else":
-                          [{"value":
+                          [{"ty": {"of": "string", "k": "list"},
+                            "name": "y35",
+                            "k": "declare"},
+                           {"then":
+                            [{"ty": {"of": "string", "k": "list"},
+                              "scrut": {"name": "tail15", "k": "var"},
+                              "k": "match",
+                              "default": null,
+                              "arms":
+                              [{"ctor": "nil",
+                                "body":
+                                [{"targets":
+                                  {"y35":
+                                   {"op": "list_cons",
+                                    "k": "prim",
+                                    "args":
+                                    [{"lit": {"value": "lits", "k": "str"},
+                                      "k": "lit"},
+                                     {"name": "tail15", "k": "var"}]}},
+                                  "k": "assign"}],
+                                "binds": {}},
+                               {"ctor": "cons",
+                                "body":
+                                [{"ty": {"of": "string", "k": "list"},
+                                  "scrut": {"name": "tail25", "k": "var"},
+                                  "k": "match",
+                                  "default": null,
+                                  "arms":
+                                  [{"ctor": "nil",
+                                    "body":
+                                    [{"value":
+                                      {"k": "call",
+                                       "fn": "Leanto.Impl.stringToNat?",
+                                       "args": [{"name": "arg", "k": "var"}]},
+                                      "ty": {"of": "nat", "k": "option"},
+                                      "name": "x387",
+                                      "k": "let"},
+                                     {"ty": {"of": "nat", "k": "option"},
+                                      "scrut": {"name": "x387", "k": "var"},
+                                      "k": "match",
+                                      "default": null,
+                                      "arms":
+                                      [{"ctor": "none",
+                                        "body":
+                                        [{"value":
+                                          {"k": "call",
+                                           "fn": "Fixtures.Literals.runLits",
+                                           "args":
+                                           [{"name": "head25", "k": "var"},
+                                            {"lit": {"value": "0", "k": "nat"},
+                                             "k": "lit"}]},
+                                          "k": "return"}],
+                                        "binds": {}},
+                                       {"ctor": "some",
+                                        "body":
+                                        [{"value":
+                                          {"k": "call",
+                                           "fn": "Fixtures.Literals.runLits",
+                                           "args":
+                                           [{"name": "head25", "k": "var"},
+                                            {"name": "val19", "k": "var"}]},
+                                          "k": "return"}],
+                                        "binds": {"val": "val19"}}]}],
+                                    "binds": {}},
+                                   {"ctor": "cons",
+                                    "body":
+                                    [{"targets":
+                                      {"y35":
+                                       {"op": "list_cons",
+                                        "k": "prim",
+                                        "args":
+                                        [{"lit": {"value": "lits", "k": "str"},
+                                          "k": "lit"},
+                                         {"name": "tail15", "k": "var"}]}},
+                                      "k": "assign"}],
+                                    "binds": {}}]}],
+                                "binds":
+                                {"tail": "tail25", "head": "head25"}}]}],
+                            "k": "if",
+                            "else":
+                            [{"value":
+                              {"k": "apply",
+                               "fn": {"name": "f3", "k": "var"},
+                               "args": [{"name": "x316", "k": "var"}]},
+                              "k": "return"}],
+                            "cond":
+                            {"op": "string_eq",
+                             "k": "prim",
+                             "args":
+                             [{"name": "head15", "k": "var"},
+                              {"lit": {"value": "lits", "k": "str"},
+                               "k": "lit"}]}},
+                           {"value":
                             {"k": "apply",
                              "fn": {"name": "f3", "k": "var"},
-                             "args": [{"name": "x316", "k": "var"}]},
+                             "args": [{"name": "y35", "k": "var"}]},
                             "k": "return"}],
                           "cond":
                           {"op": "string_eq",
@@ -36447,6 +36542,608 @@
        [{"lit": {"value": "1", "k": "nat"}, "k": "lit"},
         {"lit": {"value": "2", "k": "nat"}, "k": "lit"}]},
       "k": "return"}]}],
+  "classes": []},
+ {"types":
+  [{"params": [],
+    "name": "Fixtures.Literals.Bytes",
+    "k": "struct",
+    "fields":
+    [{"ty": {"k": "uint", "bits": 8}, "name": "tag"},
+     {"ty": {"of": {"k": "uint", "bits": 8}, "k": "list"}, "name": "body"}]}],
+  "shared": {"Fixtures.Literals.runLits": ["Fixtures.Cases"]},
+  "module": "Fixtures.Literals",
+  "hidden":
+  ["Fixtures.Literals.Bytes",
+   "Fixtures.Literals.inList",
+   "Fixtures.Literals.inArray",
+   "Fixtures.Literals.mapKey",
+   "Fixtures.Literals.mapVal",
+   "Fixtures.Literals.mapGet",
+   "Fixtures.Literals.mkBytes",
+   "Fixtures.Literals.twice",
+   "Fixtures.Literals.twiceAt",
+   "Fixtures.Literals.bumped",
+   "Fixtures.Literals.cons16",
+   "Fixtures.Literals.runLits"],
+  "fns":
+  [{"typeParams": [],
+    "source": {"line": 12, "file": "Fixtures/Literals.lean", "col": 1},
+    "ret": {"of": {"k": "uint", "bits": 8}, "k": "list"},
+    "params": [],
+    "name": "Fixtures.Literals.inList",
+    "exported": false,
+    "body":
+    [{"value":
+      {"op": "list_cons",
+       "k": "prim",
+       "args":
+       [{"lit": {"value": "1", "k": "nat"}, "k": "lit"},
+        {"op": "list_cons",
+         "k": "prim",
+         "args":
+         [{"lit": {"value": "2", "k": "nat"}, "k": "lit"},
+          {"op": "list_cons",
+           "k": "prim",
+           "args":
+           [{"lit": {"value": "255", "k": "nat"}, "k": "lit"},
+            {"op": "list_nil", "k": "prim", "args": []}]}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 13, "file": "Fixtures/Literals.lean", "col": 1},
+    "ret": {"of": {"k": "uint", "bits": 32}, "k": "array"},
+    "params": [],
+    "name": "Fixtures.Literals.inArray",
+    "exported": false,
+    "body":
+    [{"value":
+      {"op": "array_push",
+       "k": "prim",
+       "args":
+       [{"op": "array_push",
+         "k": "prim",
+         "args":
+         [{"op": "array_push",
+           "k": "prim",
+           "args":
+           [{"op": "array_empty",
+             "k": "prim",
+             "args": [{"lit": {"value": "3", "k": "nat"}, "k": "lit"}]},
+            {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
+          {"lit": {"value": "2", "k": "nat"}, "k": "lit"}]},
+        {"lit": {"value": "4000000000", "k": "nat"}, "k": "lit"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 14, "file": "Fixtures/Literals.lean", "col": 1},
+    "ret": {"value": "nat", "key": {"k": "uint", "bits": 8}, "k": "map"},
+    "params":
+    [{"ty": {"value": "nat", "key": {"k": "uint", "bits": 8}, "k": "map"},
+      "name": "m"}],
+    "name": "Fixtures.Literals.mapKey",
+    "exported": false,
+    "body":
+    [{"value":
+      {"op": "map_insert",
+       "k": "prim",
+       "args":
+       [{"name": "m", "k": "var"},
+        {"lit": {"value": "5", "k": "nat"}, "k": "lit"},
+        {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 15, "file": "Fixtures/Literals.lean", "col": 1},
+    "ret": {"value": {"k": "uint", "bits": 8}, "key": "nat", "k": "map"},
+    "params":
+    [{"ty": {"value": {"k": "uint", "bits": 8}, "key": "nat", "k": "map"},
+      "name": "m"}],
+    "name": "Fixtures.Literals.mapVal",
+    "exported": false,
+    "body":
+    [{"value":
+      {"op": "map_insert",
+       "k": "prim",
+       "args":
+       [{"name": "m", "k": "var"},
+        {"lit": {"value": "5", "k": "nat"}, "k": "lit"},
+        {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 16, "file": "Fixtures/Literals.lean", "col": 1},
+    "ret": "nat",
+    "params":
+    [{"ty": {"value": "nat", "key": {"k": "uint", "bits": 8}, "k": "map"},
+      "name": "m"}],
+    "name": "Fixtures.Literals.mapGet",
+    "exported": false,
+    "body":
+    [{"value":
+      {"op": "map_get_d",
+       "k": "prim",
+       "args":
+       [{"name": "m", "k": "var"},
+        {"lit": {"value": "5", "k": "nat"}, "k": "lit"},
+        {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 22, "file": "Fixtures/Literals.lean", "col": 1},
+    "ret": {"name": "Fixtures.Literals.Bytes", "k": "named", "args": []},
+    "params": [],
+    "name": "Fixtures.Literals.mkBytes",
+    "exported": false,
+    "body":
+    [{"value":
+      {"ty": "Fixtures.Literals.Bytes",
+       "k": "construct",
+       "ctor": "mk",
+       "args":
+       {"tag": {"lit": {"value": "1", "k": "nat"}, "k": "lit"},
+        "body":
+        {"op": "list_cons",
+         "k": "prim",
+         "args":
+         [{"lit": {"value": "2", "k": "nat"}, "k": "lit"},
+          {"op": "list_cons",
+           "k": "prim",
+           "args":
+           [{"lit": {"value": "3", "k": "nat"}, "k": "lit"},
+            {"op": "list_nil", "k": "prim", "args": []}]}]}}},
+      "k": "return"}]},
+   {"typeParams": ["a"],
+    "source": {"line": 23, "file": "Fixtures/Literals.lean", "col": 1},
+    "ret": {"of": {"name": "a", "k": "var"}, "k": "list"},
+    "params": [{"ty": {"name": "a", "k": "var"}, "name": "x"}],
+    "name": "Fixtures.Literals.twice",
+    "exported": false,
+    "body":
+    [{"value":
+      {"op": "list_cons",
+       "k": "prim",
+       "args":
+       [{"name": "x", "k": "var"},
+        {"op": "list_cons",
+         "k": "prim",
+         "args":
+         [{"name": "x", "k": "var"},
+          {"op": "list_nil", "k": "prim", "args": []}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 24, "file": "Fixtures/Literals.lean", "col": 1},
+    "ret": {"of": {"k": "uint", "bits": 8}, "k": "list"},
+    "params": [],
+    "name": "Fixtures.Literals.twiceAt",
+    "exported": false,
+    "body":
+    [{"value":
+      {"k": "call",
+       "fn": "Fixtures.Literals.twice",
+       "args": [{"lit": {"value": "3", "k": "nat"}, "k": "lit"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 25, "file": "Fixtures/Literals.lean", "col": 1},
+    "ret": {"of": {"k": "uint", "bits": 8}, "k": "list"},
+    "params": [],
+    "name": "Fixtures.Literals.bumped",
+    "exported": false,
+    "body":
+    [{"value":
+      {"op": "list_map",
+       "k": "prim",
+       "args":
+       [{"ret": {"k": "uint", "bits": 8},
+         "params": [{"ty": {"k": "uint", "bits": 8}, "name": "x"}],
+         "k": "lambda",
+         "body":
+         [{"value":
+           {"op": "uint8_add",
+            "k": "prim",
+            "args":
+            [{"name": "x", "k": "var"},
+             {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
+           "k": "return"}]},
+        {"op": "list_cons",
+         "k": "prim",
+         "args":
+         [{"lit": {"value": "1", "k": "nat"}, "k": "lit"},
+          {"op": "list_cons",
+           "k": "prim",
+           "args":
+           [{"lit": {"value": "2", "k": "nat"}, "k": "lit"},
+            {"op": "list_cons",
+             "k": "prim",
+             "args":
+             [{"lit": {"value": "255", "k": "nat"}, "k": "lit"},
+              {"op": "list_nil", "k": "prim", "args": []}]}]}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 26, "file": "Fixtures/Literals.lean", "col": 1},
+    "ret": {"of": {"k": "uint", "bits": 16}, "k": "list"},
+    "params":
+    [{"ty": {"of": {"k": "uint", "bits": 16}, "k": "list"}, "name": "xs"}],
+    "name": "Fixtures.Literals.cons16",
+    "exported": false,
+    "body":
+    [{"value":
+      {"op": "list_cons",
+       "k": "prim",
+       "args":
+       [{"lit": {"value": "65535", "k": "nat"}, "k": "lit"},
+        {"name": "xs", "k": "var"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 28, "file": "Fixtures/Literals.lean", "col": 1},
+    "ret": "string",
+    "params": [{"ty": "string", "name": "w"}, {"ty": "nat", "name": "k"}],
+    "name": "Fixtures.Literals.runLits",
+    "exported": false,
+    "body":
+    [{"value": {"k": "call", "fn": "instToStringNat", "args": []},
+      "ty": {"name": "ToString", "k": "named", "args": ["nat"]},
+      "name": "x17",
+      "k": "let"},
+     {"value":
+      {"op": "uint8_of_nat", "k": "prim", "args": [{"name": "k", "k": "var"}]},
+      "ty": {"k": "uint", "bits": 8},
+      "name": "u",
+      "k": "let"},
+     {"then":
+      [{"value":
+        {"k": "call",
+         "fn": "List.toString",
+         "args":
+         [{"name": "x17", "k": "var"},
+          {"op": "list_map",
+           "k": "prim",
+           "args":
+           [{"ret": "nat",
+             "params": [{"ty": {"k": "uint", "bits": 8}, "name": "x"}],
+             "k": "lambda",
+             "body":
+             [{"value":
+               {"op": "uint8_to_nat",
+                "k": "prim",
+                "args": [{"name": "x", "k": "var"}]},
+               "k": "return"}]},
+            {"op": "list_map",
+             "k": "prim",
+             "args":
+             [{"ret": {"k": "uint", "bits": 8},
+               "params": [{"ty": {"k": "uint", "bits": 8}, "name": "x18"}],
+               "k": "lambda",
+               "body":
+               [{"value":
+                 {"op": "uint8_add",
+                  "k": "prim",
+                  "args":
+                  [{"name": "x18", "k": "var"}, {"name": "u", "k": "var"}]},
+                 "k": "return"}]},
+              {"k": "call", "fn": "Fixtures.Literals.inList", "args": []}]}]}]},
+        "k": "return"}],
+      "k": "if",
+      "else":
+      [{"then":
+        [{"value":
+          {"k": "call",
+           "fn": "List.toString",
+           "args":
+           [{"name": "x17", "k": "var"},
+            {"op": "list_map",
+             "k": "prim",
+             "args":
+             [{"ret": "nat",
+               "params": [{"ty": {"k": "uint", "bits": 32}, "name": "x3"}],
+               "k": "lambda",
+               "body":
+               [{"value":
+                 {"op": "uint32_to_nat",
+                  "k": "prim",
+                  "args": [{"name": "x3", "k": "var"}]},
+                 "k": "return"}]},
+              {"op": "array_to_list",
+               "k": "prim",
+               "args":
+               [{"op": "array_push",
+                 "k": "prim",
+                 "args":
+                 [{"k": "call", "fn": "Fixtures.Literals.inArray", "args": []},
+                  {"op": "uint32_of_nat",
+                   "k": "prim",
+                   "args": [{"name": "k", "k": "var"}]}]}]}]}]},
+          "k": "return"}],
+        "k": "if",
+        "else":
+        [{"then":
+          [{"value": {"op": "map_empty", "k": "prim", "args": []},
+            "ty": {"value": "nat", "key": {"k": "uint", "bits": 8}, "k": "map"},
+            "name": "x40",
+            "k": "let"},
+           {"value":
+            {"k": "call",
+             "fn": "Fixtures.Literals.mapKey",
+             "args":
+             [{"op": "map_insert",
+               "k": "prim",
+               "args":
+               [{"name": "x40", "k": "var"},
+                {"name": "u", "k": "var"},
+                {"name": "k", "k": "var"}]}]},
+            "ty": {"value": "nat", "key": {"k": "uint", "bits": 8}, "k": "map"},
+            "name": "a",
+            "k": "let"},
+           {"value": {"op": "map_empty", "k": "prim", "args": []},
+            "ty": {"value": {"k": "uint", "bits": 8}, "key": "nat", "k": "map"},
+            "name": "x45",
+            "k": "let"},
+           {"value":
+            {"k": "call",
+             "fn": "Fixtures.Literals.mapVal",
+             "args":
+             [{"op": "map_insert",
+               "k": "prim",
+               "args":
+               [{"name": "x45", "k": "var"},
+                {"name": "k", "k": "var"},
+                {"name": "u", "k": "var"}]}]},
+            "ty": {"value": {"k": "uint", "bits": 8}, "key": "nat", "k": "map"},
+            "name": "b2",
+            "k": "let"},
+           {"value":
+            {"op": "string_append",
+             "k": "prim",
+             "args":
+             [{"op": "string_append",
+               "k": "prim",
+               "args":
+               [{"op": "string_append",
+                 "k": "prim",
+                 "args":
+                 [{"op": "string_append",
+                   "k": "prim",
+                   "args":
+                   [{"op": "string_append",
+                     "k": "prim",
+                     "args":
+                     [{"op": "string_append",
+                       "k": "prim",
+                       "args":
+                       [{"op": "nat_repr",
+                         "k": "prim",
+                         "args":
+                         [{"k": "call",
+                           "fn": "Fixtures.Literals.mapGet",
+                           "args": [{"name": "a", "k": "var"}]}]},
+                        {"lit": {"value": " ", "k": "str"}, "k": "lit"}]},
+                      {"op": "nat_repr",
+                       "k": "prim",
+                       "args":
+                       [{"op": "map_size",
+                         "k": "prim",
+                         "args": [{"name": "a", "k": "var"}]}]}]},
+                    {"lit": {"value": " ", "k": "str"}, "k": "lit"}]},
+                  {"op": "nat_repr",
+                   "k": "prim",
+                   "args":
+                   [{"op": "uint8_to_nat",
+                     "k": "prim",
+                     "args":
+                     [{"op": "map_get_d",
+                       "k": "prim",
+                       "args":
+                       [{"name": "b2", "k": "var"},
+                        {"lit": {"value": "5", "k": "nat"}, "k": "lit"},
+                        {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}]}]}]},
+                {"lit": {"value": " ", "k": "str"}, "k": "lit"}]},
+              {"op": "nat_repr",
+               "k": "prim",
+               "args":
+               [{"op": "map_size",
+                 "k": "prim",
+                 "args": [{"name": "b2", "k": "var"}]}]}]},
+            "k": "return"}],
+          "k": "if",
+          "else":
+          [{"then":
+            [{"value":
+              {"k": "call", "fn": "Fixtures.Literals.mkBytes", "args": []},
+              "ty":
+              {"name": "Fixtures.Literals.Bytes", "k": "named", "args": []},
+              "name": "b3",
+              "k": "let"},
+             {"value":
+              {"op": "string_append",
+               "k": "prim",
+               "args":
+               [{"op": "string_append",
+                 "k": "prim",
+                 "args":
+                 [{"op": "nat_repr",
+                   "k": "prim",
+                   "args":
+                   [{"op": "nat_add",
+                     "k": "prim",
+                     "args":
+                     [{"op": "uint8_to_nat",
+                       "k": "prim",
+                       "args":
+                       [{"of": {"name": "b3", "k": "var"},
+                         "k": "field",
+                         "field": "tag"}]},
+                      {"name": "k", "k": "var"}]}]},
+                  {"lit": {"value": " ", "k": "str"}, "k": "lit"}]},
+                {"k": "call",
+                 "fn": "List.toString",
+                 "args":
+                 [{"name": "x17", "k": "var"},
+                  {"op": "list_map",
+                   "k": "prim",
+                   "args":
+                   [{"ret": "nat",
+                     "params": [{"ty": {"k": "uint", "bits": 8}, "name": "x5"}],
+                     "k": "lambda",
+                     "body":
+                     [{"value":
+                       {"op": "uint8_to_nat",
+                        "k": "prim",
+                        "args": [{"name": "x5", "k": "var"}]},
+                       "k": "return"}]},
+                    {"of": {"name": "b3", "k": "var"},
+                     "k": "field",
+                     "field": "body"}]}]}]},
+              "k": "return"}],
+            "k": "if",
+            "else":
+            [{"then":
+              [{"value":
+                {"k": "call",
+                 "fn": "List.toString",
+                 "args":
+                 [{"name": "x17", "k": "var"},
+                  {"op": "list_map",
+                   "k": "prim",
+                   "args":
+                   [{"ret": "nat",
+                     "params": [{"ty": {"k": "uint", "bits": 8}, "name": "x7"}],
+                     "k": "lambda",
+                     "body":
+                     [{"value":
+                       {"op": "uint8_to_nat",
+                        "k": "prim",
+                        "args": [{"name": "x7", "k": "var"}]},
+                       "k": "return"}]},
+                    {"op": "list_append",
+                     "k": "prim",
+                     "args":
+                     [{"k": "call",
+                       "fn": "Fixtures.Literals.twiceAt",
+                       "args": []},
+                      {"k": "call",
+                       "fn": "Fixtures.Literals.twice",
+                       "args": [{"name": "u", "k": "var"}]}]}]}]},
+                "k": "return"}],
+              "k": "if",
+              "else":
+              [{"then":
+                [{"value":
+                  {"k": "call",
+                   "fn": "List.toString",
+                   "args":
+                   [{"name": "x17", "k": "var"},
+                    {"op": "list_map",
+                     "k": "prim",
+                     "args":
+                     [{"ret": "nat",
+                       "params":
+                       [{"ty": {"k": "uint", "bits": 8}, "name": "x9"}],
+                       "k": "lambda",
+                       "body":
+                       [{"value":
+                         {"op": "nat_add",
+                          "k": "prim",
+                          "args":
+                          [{"op": "uint8_to_nat",
+                            "k": "prim",
+                            "args": [{"name": "x9", "k": "var"}]},
+                           {"name": "k", "k": "var"}]},
+                         "k": "return"}]},
+                      {"k": "call",
+                       "fn": "Fixtures.Literals.bumped",
+                       "args": []}]}]},
+                  "k": "return"}],
+                "k": "if",
+                "else":
+                [{"then":
+                  [{"value":
+                    {"k": "call",
+                     "fn": "List.toString",
+                     "args":
+                     [{"name": "x17", "k": "var"},
+                      {"op": "list_map",
+                       "k": "prim",
+                       "args":
+                       [{"ret": "nat",
+                         "params":
+                         [{"ty": {"k": "uint", "bits": 16}, "name": "x15"}],
+                         "k": "lambda",
+                         "body":
+                         [{"value":
+                           {"op": "uint16_to_nat",
+                            "k": "prim",
+                            "args": [{"name": "x15", "k": "var"}]},
+                           "k": "return"}]},
+                        {"op": "list_map",
+                         "k": "prim",
+                         "args":
+                         [{"ret": {"k": "uint", "bits": 16},
+                           "params":
+                           [{"ty": {"k": "uint", "bits": 16}, "name": "x12"}],
+                           "k": "lambda",
+                           "body":
+                           [{"value":
+                             {"op": "uint16_add",
+                              "k": "prim",
+                              "args":
+                              [{"name": "x12", "k": "var"},
+                               {"lit": {"value": "1", "k": "nat"},
+                                "k": "lit"}]},
+                             "k": "return"}]},
+                          {"k": "call",
+                           "fn": "Fixtures.Literals.cons16",
+                           "args":
+                           [{"op": "list_cons",
+                             "k": "prim",
+                             "args":
+                             [{"op": "uint16_of_nat",
+                               "k": "prim",
+                               "args": [{"name": "k", "k": "var"}]},
+                              {"op": "list_nil",
+                               "k": "prim",
+                               "args": []}]}]}]}]}]},
+                    "k": "return"}],
+                  "k": "if",
+                  "else":
+                  [{"value":
+                    {"lit": {"value": "bad which", "k": "str"}, "k": "lit"},
+                    "k": "return"}],
+                  "cond":
+                  {"op": "string_eq",
+                   "k": "prim",
+                   "args":
+                   [{"name": "w", "k": "var"},
+                    {"lit": {"value": "cons", "k": "str"}, "k": "lit"}]}}],
+                "cond":
+                {"op": "string_eq",
+                 "k": "prim",
+                 "args":
+                 [{"name": "w", "k": "var"},
+                  {"lit": {"value": "map2", "k": "str"}, "k": "lit"}]}}],
+              "cond":
+              {"op": "string_eq",
+               "k": "prim",
+               "args":
+               [{"name": "w", "k": "var"},
+                {"lit": {"value": "generic", "k": "str"}, "k": "lit"}]}}],
+            "cond":
+            {"op": "string_eq",
+             "k": "prim",
+             "args":
+             [{"name": "w", "k": "var"},
+              {"lit": {"value": "struct", "k": "str"}, "k": "lit"}]}}],
+          "cond":
+          {"op": "string_eq",
+           "k": "prim",
+           "args":
+           [{"name": "w", "k": "var"},
+            {"lit": {"value": "map", "k": "str"}, "k": "lit"}]}}],
+        "cond":
+        {"op": "string_eq",
+         "k": "prim",
+         "args":
+         [{"name": "w", "k": "var"},
+          {"lit": {"value": "array", "k": "str"}, "k": "lit"}]}}],
+      "cond":
+      {"op": "string_eq",
+       "k": "prim",
+       "args":
+       [{"name": "w", "k": "var"},
+        {"lit": {"value": "list", "k": "str"}, "k": "lit"}]}}]}],
   "classes": []},
  {"types":
   [{"params": [],

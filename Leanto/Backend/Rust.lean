@@ -1066,7 +1066,7 @@ partial def litP (l : Lit) (m : Mode) (exp : Option Ty) : PM (String × Nat) := 
       | .opnd | .cmp => return (toString n, 20)
       | .ref => return (s!"&{i}::from({n})", 17)
       | _ => return (s!"{i}::from({n})", 19)
-    | some (.uint _) | some .index => return (toString n, 20)
+    | some (.uint _) | some .index => return if m == .ref then (s!"&{n}", 17) else (toString n, 20)
     | _ =>
       -- a bare literal (operand of an operator) needs no import
       if n < 2 ^ 64 && (m == .opnd || m == .cmp) then return (toString n, 20)
@@ -1102,7 +1102,7 @@ partial def recv (e : Expr) : PM String := v e none 19
 
 partial def exprP (e : Expr) (exp : Option Ty) : PM (String × Nat) := do
   match e with
-  | .call f as => callP f as
+  | .call f as => callP f as exp
   | .apply f as => applyP f as
   | .field b f => return (s!"{← pl b}.{member f}", 19)
   | .construct t c fs => constructP t c fs exp
@@ -1120,14 +1120,25 @@ partial def argStr (a : Expr) (t : Option Ty) : PM String := do
     return paren p 1 s
   | _ => v a t
 
-partial def callP (f : Name) (as : List Expr) : PM (String × Nat) := do
+/-- An element of a list or array literal: a `uN` literal gets its suffix, so
+that a closure over the elements (`.map(|x| x.wrapping_add(1))`) knows its
+type. -/
+partial def elemStr (a : Expr) (t : Option Ty) : PM String := do
+  match a, t with
+  | .lit (.nat n), some (.uint bits) => return s!"{n}_u{bits}"
+  | _, _ => argStr a t
+
+partial def callP (f : Name) (as : List Expr) (exp : Option Ty := none) : PM (String × Nat) := do
   let id ← useSymbol f
   let pts ← match (← read).sigs[f]? with
     | some d => do
       let ats ← as.mapM typeOf
+      -- the expected result type first: an argument's own type may be a
+      -- literal's guess (`gen 3` at `List UInt8` is not at `Nat`)
+      let s0 := match exp with | some e => unify [] d.ret e | none => []
       let s := (d.params.zip ats).foldl (fun s ((_, p), a) => match a with
         | some a => unify s p a
-        | none => s) []
+        | none => s) s0
       pure (d.params.map fun (_, p) => some (subst s p))
     | none => pure []
   let args ← as.mapIdxM fun i a => argStr a (pts[i]?.getD none)
@@ -1373,6 +1384,18 @@ partial def shiftAmt (b : Expr) (bits : Nat) : PM String := do
   if bits == 64 then return s!"{← v b (some (.uint bits)) 16} as u32"
   return s!"u32::from({s})"
 
+/-- A map's type: the expected one first (a literal's guess otherwise). -/
+partial def mapTyOf (m : Expr) (exp : Option Ty) : PM (Option Ty) := do
+  match exp with
+  | some (.map k v) => return some (.map k v)
+  | _ => typeOf m
+
+/-- A map's key and value types. -/
+partial def mapKV (m : Expr) (exp : Option Ty) : PM (Option Ty × Option Ty) := do
+  match ← mapTyOf m exp with
+  | some (.map k v) => return (some k, some v)
+  | _ => return (none, none)
+
 partial def elemTy (xs : Expr) : PM (Option Ty) := do
   match ← typeOf xs with
   | some (.list t) | some (.array t) => return some t
@@ -1524,18 +1547,26 @@ partial def primP (op : String) (as : List Expr) (exp : Option Ty) : PM (String 
   | "list_drop", [xs, i] => return (s!"{← recv xs}.skip({← v i Ty.index})", 19)
   | "list_nil", [] | "array_empty", _ => return (s!"{← useRt "List"}::new()", 19)
   | "list_cons", [h, t] =>
-    let et ← match ← typeOf t with
-      | some (.list et) => pure (some et)
-      | _ => listTy
+    -- the expected type first: the tail's own type may be a literal's guess
+    -- (`[1, 2] : List UInt8`)
+    let et ← match ← listTy with
+      | some et => pure (some et)
+      | none => match ← typeOf t with
+        | some (.list et) => pure (some et)
+        | _ => pure none
     -- `cons(head: T, tail: List<T>)` takes `T` from the head: a closure
     -- must be cast to `Arc<dyn Fn>` there (no coercion to the tail's type)
     let h ← match h with
       | .prim "&lam" [.lit (.str pre), .lambda ps r b] => do
         let (s, p) ← arcLambda ps r b pre true
         pure (paren p 1 s)
-      | _ => argStr h et
-    return (s!"{← useRt "List"}::cons({h}, {← v t})", 19)
-  | "array_push", [a, x] => return (s!"{← recv a}.push({← argStr x (← elemTy a)})", 19)
+      | _ => elemStr h et
+    return (s!"{← useRt "List"}::cons({h}, {← v t (et.map .list)})", 19)
+  | "array_push", [a, x] =>
+    let et ← match ← listTy with
+      | some et => pure (some et)
+      | none => elemTy a
+    return (s!"{← v a (et.map .array) 19}.push({← elemStr x et})", 19)
   | "n53_add", [x, y] => return (s!"{← useRt "add_n53"}({← v x (Ty.bounded false) 0}, {← v y (Ty.bounded false) 0})", 19)
   | "n53_sub", [x, y] => return (s!"{← useRt "sub_n53"}({← v x (Ty.bounded false) 0}, {← v y (Ty.bounded false) 0})", 19)
   | "n53_mul", [x, y] => return (s!"{← useRt "mul_n53"}({← v x (Ty.bounded false) 0}, {← v y (Ty.bounded false) 0})", 19)
@@ -1581,7 +1612,15 @@ partial def primP (op : String) (as : List Expr) (exp : Option Ty) : PM (String 
   | "list_sum", [xs] => return (s!"{← pl xs}.sum()", 19)
   | "list_contains", [xs, x] => return (s!"{← pl xs}.contains({← rf x (← elemTy xs)})", 19)
   | "list_foldl", [f, init, xs] => return (s!"{← recv xs}.fold({← v init exp}, {← fnArg f})", 19)
-  | "list_map", [f, xs] => return (s!"{← recv xs}.map({← fnArg f})", 19)
+  | "list_map", [f, xs] => do
+    -- the list's elements are the function's parameter (`[1, 2].map (· + 1)`
+    -- at `UInt8`)
+    let pt ← match f with
+      | .prim "&lam" [_, .lambda ((_, t) :: _) _ _] | .lambda ((_, t) :: _) _ _ => pure (some t)
+      | _ => match ← typeOf f with
+        | some (.fn (t :: _) _) => pure (some t)
+        | _ => pure none
+    return (s!"{← v xs (pt.map .list) 19}.map({← fnArg f})", 19)
   | "list_filter", [p, xs] => return (s!"{← recv xs}.filter({← fnArg p})", 19)
   | "list_filter_map", [f, xs] => return (s!"{← recv xs}.filter_map({← fnArg f})", 19)
   | "list_any", [xs, p] => return (s!"{← pl xs}.any({← fnArg p})", 19)
@@ -1647,11 +1686,17 @@ partial def primP (op : String) (as : List Expr) (exp : Option Ty) : PM (String 
     let t := match exp with | some (.except e _) => some e | _ => none
     return (s!"Err({← argStr x t})", 19)
   | "map_empty", [] => return (s!"{← useRt "Map"}::new()", 19)
-  | "map_insert", [m, k, x] => return (s!"{← recv m}.insert({← v k}, {← v x})", 19)
-  | "map_insert_if_new", [m, k, x] => return (s!"{← recv m}.insert_if_new({← v k}, {← v x})", 19)
+  | "map_insert", [m, k, x] => do
+    let (kt, vt) ← mapKV m exp
+    return (s!"{← v m (← mapTyOf m exp) 19}.insert({← v k kt}, {← v x vt})", 19)
+  | "map_insert_if_new", [m, k, x] => do
+    let (kt, vt) ← mapKV m exp
+    return (s!"{← v m (← mapTyOf m exp) 19}.insert_if_new({← v k kt}, {← v x vt})", 19)
   | "map_get", [m, k] => return (s!"{← pl m}.get_opt({← rf k})", 19)
   | "map_get_present", [m, k] => return (s!"{← pl m}.at({← rf k})", 19)
-  | "map_get_d", [m, k, d] => return (s!"{← pl m}.get_d({← rf k}, {← v d})", 19)
+  | "map_get_d", [m, k, d] => do
+    let (kt, vt) ← mapKV m none
+    return (s!"{← pl m}.get_d({← rf k kt}, {← v d vt})", 19)
   | "map_contains", [m, k] => return (s!"{← pl m}.contains_key({← rf k})", 19)
   | "map_erase", [m, k] => return (s!"{← recv m}.erase({← rf k})", 19)
   | "map_size", [m] => return (s!"{← pl m}.size()", 19)
