@@ -66,6 +66,11 @@ public final class Semver {
 
   /** Lean: `Examples.Semver.Version` */
   public record Version(BigInteger major, BigInteger minor, BigInteger patch, List<Ident> pre, List<String> build) {
+    public Version {
+      pre = Rt.inList(pre);
+      build = Rt.inList(build);
+    }
+
     /** JSON codec of `Version` (Lean `Examples.Semver.Version`, docs/design.md §3.5). */
     public static final Codec<Semver.Version> CODEC = Codec.of(
         (v, out) -> {
@@ -701,6 +706,7 @@ public final class Semver {
 
   /** Lean: `Examples.Semver.Range.test` (Examples/Semver.lean:175) */
   public static boolean Range_test(List<List<Comparator>> r, Version v) {
+    r = Rt.inList(r, in$0 -> Rt.inList(in$0));
     Function<Comparator, Boolean> f = (Comparator x) -> Comparator_test(x, v);
     return Rt.any(r, (List<Comparator> set) -> Rt.all(set, f));
   }

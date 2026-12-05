@@ -495,6 +495,17 @@ pub(crate) fn array_is_eqv_aux<A: Clone + 'static>(xs: List<A>, ys: List<A>, p: 
     }
 }
 
+/// Lean: `Array.isEqv` (Init/Data/Array/Basic.lean:325)
+pub(crate) fn array_is_eqv<A: Clone + 'static>(xs: List<A>, ys: List<A>, p: Arc<dyn Fn(A, A) -> bool>) -> bool {
+    let x = xs.length();
+    x == ys.length() && array_is_eqv_aux(xs, ys.clone(), p, x.clone())
+}
+
+/// Lean: `Array.instBEq` (Init/Data/Array/Basic.lean:341)
+pub(crate) fn array_inst_b_eq<A: Clone + 'static>(inst: BEq<A>) -> BEq<List<A>> {
+    BEq { beq: Arc::new(move |xs: List<A>, ys: List<A>| array_is_eqv(xs, ys, inst.beq.clone())) as Arc<dyn Fn(List<A>, List<A>) -> bool> }
+}
+
 /// Lean: `Array.appendList` (Init/Data/Array/Basic.lean:1524)
 pub(crate) fn array_append_list<A: Clone + 'static>(as2: List<A>, bs: List<A>) -> List<A> {
     bs.fold(as2, |xs, v| xs.push(v))
@@ -635,6 +646,11 @@ pub(crate) fn list_to_string<A: Clone + 'static>(inst: ToString<A>, x: List<A>) 
             rt::str_push(tail.fold(String::from("[") + &(inst.to_string)(head), |l, r| l + ", " + &(inst.to_string)(r)), ']')
         }
     }
+}
+
+/// Lean: `instToStringArray` (Init/Data/ToString/Extra.lean:36)
+pub(crate) fn inst_to_string_array<A: Clone + 'static>(inst: ToString<A>) -> ToString<List<A>> {
+    ToString { to_string: Arc::new(move |xs: List<A>| String::from("#") + &list_to_string(inst.clone(), xs)) as Arc<dyn Fn(List<A>) -> String> }
 }
 
 /// Lean: `String.Pos.Raw.offsetOfPosAux` (Init/Data/String/Basic.lean:2949)

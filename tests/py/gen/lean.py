@@ -425,7 +425,7 @@ def inst_to_string_bool() -> ToString[bool]:
 
 def inst_to_string_nat() -> ToString[int]:
     """Lean: `instToStringNat` (Init/Data/ToString/Basic.lean:60)."""
-    return ToString(to_string=lambda n: str(n))
+    return ToString(to_string=lambda n: rt.int_str(n))
 
 
 def inst_to_string_prod[A, B](inst: ToString[A], inst2: ToString[B]) -> ToString[tuple[A, B]]:
@@ -445,7 +445,7 @@ def array_append_list_foldl[A](x: tuple[A, ...], x2: tuple[A, ...]) -> tuple[A, 
             return x
         else:
             head = x2[i]
-            x, i = rt.array_push(x, head), i + 1
+            x, i = rt.push_owned(x, head), i + 1
             continue
 
 
@@ -469,15 +469,26 @@ def array_is_eqv_aux[A](xs: tuple[A, ...], ys: tuple[A, ...], p: Callable[[A, A]
                 return x5
 
 
+def _array_is_eqv[A](xs: tuple[A, ...], ys: tuple[A, ...], p: Callable[[A, A], bool]) -> bool:
+    """Lean: `Array.isEqv` (Init/Data/Array/Basic.lean:325)."""
+    x = len(xs)
+    return x == len(ys) and array_is_eqv_aux(xs, ys, p, x)
+
+
+def array_inst_b_eq[A](inst: BEq[A]) -> BEq[tuple[A, ...]]:
+    """Lean: `Array.instBEq` (Init/Data/Array/Basic.lean:341)."""
+    return BEq(beq=lambda xs, ys: _array_is_eqv(xs, ys, inst.beq))
+
+
 def _array_append_list[A](as2: tuple[A, ...], bs: tuple[A, ...]) -> tuple[A, ...]:
     """Lean: `Array.appendList` (Init/Data/Array/Basic.lean:1524)."""
-    return functools.reduce(lambda xs, v: rt.array_push(xs, v), bs, as2)
+    return functools.reduce(lambda xs, v: rt.push_owned(xs, v), bs, as2)
 
 
 def list_get_last_[A](inst: Inhabited[A], x: tuple[A, ...]) -> A:
     """Lean: `List.getLast!` (Init/Data/List/BasicAux.lean:50)."""
     if len(x) == 0:
-        return rt.panic("PANIC at " + "List.getLast!" + " " + "Init.Data.List.BasicAux" + ":" + str(64) + ":" + str(13) + ": " + "empty list", inst.default)
+        return rt.panic("PANIC at " + "List.getLast!" + " " + "Init.Data.List.BasicAux" + ":" + rt.int_str(64) + ":" + rt.int_str(13) + ": " + "empty list", inst.default)
     else:
         return _list_get_last(x)
 
@@ -485,7 +496,7 @@ def list_get_last_[A](inst: Inhabited[A], x: tuple[A, ...]) -> A:
 def list_head_[A](inst: Inhabited[A], x: tuple[A, ...]) -> A:
     """Lean: `List.head!` (Init/Data/List/BasicAux.lean:71)."""
     if len(x) == 0:
-        return rt.panic("PANIC at " + "List.head!" + " " + "Init.Data.List.BasicAux" + ":" + str(80) + ":" + str(12) + ": " + "empty list", inst.default)
+        return rt.panic("PANIC at " + "List.head!" + " " + "Init.Data.List.BasicAux" + ":" + rt.int_str(80) + ":" + rt.int_str(12) + ": " + "empty list", inst.default)
     else:
         head = x[0]
         return head
@@ -505,7 +516,7 @@ def _fin_foldr_loop[A](n: int, f: Callable[[int, A], A], i: int, a2: A) -> A:
 def option_get_[A](inst: Inhabited[A], x: A | None) -> A:
     """Lean: `Option.get!` (Init/Data/Option/BasicAux.lean:17)."""
     if x is None:
-        return rt.panic("PANIC at " + "Option.get!" + " " + "Init.Data.Option.BasicAux" + ":" + str(22) + ":" + str(14) + ": " + "value is none", inst.default)
+        return rt.panic("PANIC at " + "Option.get!" + " " + "Init.Data.Option.BasicAux" + ":" + rt.int_str(22) + ":" + rt.int_str(14) + ": " + "value is none", inst.default)
     else:
         val = x
         return val
@@ -518,7 +529,7 @@ def list_of_fn[A](n: int, f: Callable[[int], A]) -> tuple[A, ...]:
 
 def list_set_tr[A](l: tuple[A, ...], n: int, a2: A) -> tuple[A, ...]:
     """Lean: `List.setTR` (Init/Data/List/Impl.lean:60)."""
-    return _private_init_data_list_impl_0_list_set_tr_go(l, a2, l, n, ())
+    return _private_init_data_list_impl_0_list_set_tr_go(l, a2, l, n, rt.own(()))
 
 
 def _private_init_data_list_impl_0_list_set_tr_go[A](l: tuple[A, ...], a2: A, a3: tuple[A, ...], a4: int, a5: tuple[A, ...]) -> tuple[A, ...]:
@@ -530,16 +541,16 @@ def _private_init_data_list_impl_0_list_set_tr_go[A](l: tuple[A, ...], a2: A, a3
         else:
             head = a3[i]
             if a4 == 0:
-                return a5 + rt.list_cons(a2, a3[i + 1:])
+                return rt.freeze(rt.append_owned(a5, rt.list_cons(a2, a3[i + 1:])))
             else:
                 n = rt.nat_sub(a4, 1)
-                i, a4, a5 = i + 1, n, rt.array_push(a5, head)
+                i, a4, a5 = i + 1, n, rt.push_owned(a5, head)
                 continue
 
 
 def list_flat_map_tr[A, B](f: Callable[[A], tuple[B, ...]], as2: tuple[A, ...]) -> tuple[B, ...]:
     """Lean: `List.flatMapTR` (Init/Data/List/Impl.lean:149)."""
-    return _private_init_data_list_impl_0_list_flat_map_tr_go(f, as2, ())
+    return _private_init_data_list_impl_0_list_flat_map_tr_go(f, as2, rt.own(()))
 
 
 def _private_init_data_list_impl_0_list_flat_map_tr_go[A, B](f: Callable[[A], tuple[B, ...]], a2: tuple[A, ...], a3: tuple[B, ...]) -> tuple[B, ...]:
@@ -547,6 +558,7 @@ def _private_init_data_list_impl_0_list_flat_map_tr_go[A, B](f: Callable[[A], tu
     i: int = 0
     while True:
         if i >= len(a2):
+            a3 = rt.freeze(a3)
             return a3
         else:
             head = a2[i]
@@ -556,7 +568,7 @@ def _private_init_data_list_impl_0_list_flat_map_tr_go[A, B](f: Callable[[A], tu
 
 def list_take_while_tr[A](p: Callable[[A], bool], l: tuple[A, ...]) -> tuple[A, ...]:
     """Lean: `List.takeWhileTR` (Init/Data/List/Impl.lean:224)."""
-    return _private_init_data_list_impl_0_list_take_while_tr_go(p, l, l, ())
+    return _private_init_data_list_impl_0_list_take_while_tr_go(p, l, l, rt.own(()))
 
 
 def _private_init_data_list_impl_0_list_take_while_tr_go[A](p: Callable[[A], bool], l: tuple[A, ...], a2: tuple[A, ...], a3: tuple[A, ...]) -> tuple[A, ...]:
@@ -568,9 +580,10 @@ def _private_init_data_list_impl_0_list_take_while_tr_go[A](p: Callable[[A], boo
         else:
             head = a2[i]
             if p(head):
-                i, a3 = i + 1, rt.array_push(a3, head)
+                i, a3 = i + 1, rt.push_owned(a3, head)
                 continue
             else:
+                a3 = rt.freeze(a3)
                 return a3
 
 
@@ -605,6 +618,11 @@ def list_to_string[A](inst: ToString[A], x: tuple[A, ...]) -> str:
             return "[" + inst.to_string(head) + "]"
         else:
             return functools.reduce(lambda l, r: l + ", " + inst.to_string(r), tail, "[" + inst.to_string(head)) + "]"
+
+
+def inst_to_string_array[A](inst: ToString[A]) -> ToString[tuple[A, ...]]:
+    """Lean: `instToStringArray` (Init/Data/ToString/Extra.lean:36)."""
+    return ToString(to_string=lambda xs: "#" + list_to_string(inst, xs))
 
 
 def string_pos_raw_offset_of_pos_aux(s: str, pos: int, i: int, offset: int) -> int:
@@ -1057,7 +1075,7 @@ def leanto_impl_raw_get_bang(s: str, p: int) -> str:
     if y:
         return rt.string_get(s, p)
     else:
-        return rt.panic("PANIC at " + "Leanto.Impl.rawGetBang" + " " + "Leanto.Impl" + ":" + str(249) + ":" + str(7) + ": " + "invalid `String.Pos` at `String.get!`", char_inst_inhabited().default)
+        return rt.panic("PANIC at " + "Leanto.Impl.rawGetBang" + " " + "Leanto.Impl" + ":" + rt.int_str(249) + ":" + rt.int_str(7) + ": " + "invalid `String.Pos` at `String.get!`", char_inst_inhabited().default)
 
 
 def leanto_impl_pos_get_(s: str, p: int) -> str | None:
@@ -1071,7 +1089,7 @@ def leanto_impl_pos_get_(s: str, p: int) -> str | None:
 def leanto_impl_pos_get_bang(s: str, p: int) -> str:
     """Lean: `Leanto.Impl.posGetBang` (Leanto/Impl.lean:259)."""
     if p == rt.string_utf8_size(s):
-        return rt.panic("PANIC at " + "Leanto.Impl.posGetBang" + " " + "Leanto.Impl" + ":" + str(261) + ":" + str(29) + ": " + "Cannot retrieve character at end position", char_inst_inhabited().default)
+        return rt.panic("PANIC at " + "Leanto.Impl.posGetBang" + " " + "Leanto.Impl" + ":" + rt.int_str(261) + ":" + rt.int_str(29) + ": " + "Cannot retrieve character at end position", char_inst_inhabited().default)
     else:
         return rt.string_get(s, p)
 
@@ -1087,7 +1105,7 @@ def leanto_impl_pos_next_(s: str, p: int) -> int | None:
 def leanto_impl_pos_next_bang(s: str, p: int) -> int:
     """Lean: `Leanto.Impl.posNextBang` (Leanto/Impl.lean:268)."""
     if p == rt.string_utf8_size(s):
-        return rt.panic("PANIC at " + "Leanto.Impl.posNextBang" + " " + "Leanto.Impl" + ":" + str(270) + ":" + str(29) + ": " + "Cannot advance the end position", inst_inhabited_nat().default)
+        return rt.panic("PANIC at " + "Leanto.Impl.posNextBang" + " " + "Leanto.Impl" + ":" + rt.int_str(270) + ":" + rt.int_str(29) + ": " + "Cannot advance the end position", inst_inhabited_nat().default)
     else:
         return p + char_utf8_size(rt.string_get(s, p))
 
@@ -1103,7 +1121,7 @@ def leanto_impl_pos_prev_(s: str, p: int) -> int | None:
 def leanto_impl_pos_prev_bang(s: str, p: int) -> int:
     """Lean: `Leanto.Impl.posPrevBang` (Leanto/Impl.lean:278)."""
     if p == 0:
-        return rt.panic("PANIC at " + "Leanto.Impl.posPrevBang" + " " + "Leanto.Impl" + ":" + str(280) + ":" + str(16) + ": " + "The start position has no previous position", inst_inhabited_nat().default)
+        return rt.panic("PANIC at " + "Leanto.Impl.posPrevBang" + " " + "Leanto.Impl" + ":" + rt.int_str(280) + ":" + rt.int_str(16) + ": " + "The start position has no previous position", inst_inhabited_nat().default)
     else:
         return rt.string_prev(s, p)
 
@@ -1121,7 +1139,7 @@ def leanto_impl_pos_bang(s: str, p: int) -> int:
     if rt.string_is_valid(s, p):
         return p
     else:
-        return rt.panic("PANIC at " + "Leanto.Impl.posBang" + " " + "Leanto.Impl" + ":" + str(287) + ":" + str(46) + ": " + "Offset is not at a valid UTF-8 character boundary", inst_inhabited_nat().default)
+        return rt.panic("PANIC at " + "Leanto.Impl.posBang" + " " + "Leanto.Impl" + ":" + rt.int_str(287) + ":" + rt.int_str(46) + ": " + "Offset is not at a valid UTF-8 character boundary", inst_inhabited_nat().default)
 
 
 def leanto_impl_slice_(s: str, b: int, e: int) -> str | None:
@@ -1137,7 +1155,7 @@ def leanto_impl_slice_bang(s: str, b: int, e: int) -> str:
     if b <= e:
         return rt.string_extract(s, b, e)
     else:
-        return rt.panic("PANIC at " + "Leanto.Impl.sliceBang" + " " + "Leanto.Impl" + ":" + str(304) + ":" + str(35) + ": " + "Starting position must be less than or equal to end position.", string_inst_inhabited().default)
+        return rt.panic("PANIC at " + "Leanto.Impl.sliceBang" + " " + "Leanto.Impl" + ":" + rt.int_str(304) + ":" + rt.int_str(35) + ": " + "Starting position must be less than or equal to end position.", string_inst_inhabited().default)
 
 
 def leanto_impl_split_from(p: Callable[[str], bool], incl: bool, x: tuple[str, ...], x2: tuple[str, ...], x3: tuple[str, ...]) -> tuple[str, ...]:

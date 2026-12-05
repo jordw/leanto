@@ -54,7 +54,7 @@ def n53_ops(a: int, b: int) -> str:
     else:
         y4 = "false"
     x80 = 1
-    return "add=" + str(rt.add_n53(a, b)) + " sub=" + str(rt.sub_n53(a, b)) + " mul=" + str(rt.mul_n53(a, b)) + " div=" + str(rt.div_n53(a, b)) + " mod=" + str(rt.mod_n53(a, b)) + " " + ("min=" + str(min(a, b)) + " max=" + str(max(a, b)) + " lt=" + y + " le=" + y2 + " eq=" + y3 + " ") + ("ne=" + y4 + " toInt53=" + str(a) + " succ=" + str(rt.add_n53(a, x80)) + " pred=" + str(rt.sub_n53(a, x80)))
+    return "add=" + rt.int_str(rt.add_n53(a, b)) + " sub=" + rt.int_str(rt.sub_n53(a, b)) + " mul=" + rt.int_str(rt.mul_n53(a, b)) + " div=" + rt.int_str(rt.div_n53(a, b)) + " mod=" + rt.int_str(rt.mod_n53(a, b)) + " " + ("min=" + rt.int_str(min(a, b)) + " max=" + rt.int_str(max(a, b)) + " lt=" + y + " le=" + y2 + " eq=" + y3 + " ") + ("ne=" + y4 + " toInt53=" + rt.int_str(a) + " succ=" + rt.int_str(rt.add_n53(a, x80)) + " pred=" + rt.int_str(rt.sub_n53(a, x80)))
 
 
 def i53_ops(a: int, b: int) -> str:
@@ -75,7 +75,7 @@ def i53_ops(a: int, b: int) -> str:
     else:
         y3 = "false"
     x79 = 1
-    return "add=" + str(rt.add_i53(a, b)) + " sub=" + str(rt.sub_i53(a, b)) + " mul=" + str(rt.mul_i53(a, b)) + " div=" + str(rt.div_i53(a, b)) + " mod=" + str(rt.mod_i53(a, b)) + " " + ("neg=" + str((-a)) + " min=" + str(min(a, b)) + " max=" + str(max(a, b)) + " lt=" + y + " le=" + y2 + " ") + ("eq=" + y3 + " toNat53=" + str(max(a, 0)) + " succ=" + str(rt.add_i53(a, x79)) + " pred=" + str(rt.sub_i53(a, x79)))
+    return "add=" + rt.int_str(rt.add_i53(a, b)) + " sub=" + rt.int_str(rt.sub_i53(a, b)) + " mul=" + rt.int_str(rt.mul_i53(a, b)) + " div=" + rt.int_str(rt.div_i53(a, b)) + " mod=" + rt.int_str(rt.mod_i53(a, b)) + " " + ("neg=" + rt.int_str((-a)) + " min=" + rt.int_str(min(a, b)) + " max=" + rt.int_str(max(a, b)) + " lt=" + y + " le=" + y2 + " ") + ("eq=" + y3 + " toNat53=" + rt.int_str(max(a, 0)) + " succ=" + rt.int_str(rt.add_i53(a, x79)) + " pred=" + rt.int_str(rt.sub_i53(a, x79)))
 
 
 def _lease_codec() -> rt.Codec[Lease]:

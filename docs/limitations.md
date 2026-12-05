@@ -64,7 +64,34 @@ hit the first two items below.
   not Lean's, and go on with the same value.
 - **Deep recursion:** recursion with one recursive call per step becomes a
   loop, at any depth. Two recursive calls on one path (tree recursion) and
-  mutual recursion still use the host's call stack.
+  mutual recursion still use the host's call stack. So do, in Java, the
+  JSON codecs (one or two frames per level), a recursion through a lambda
+  (`Rose.depth` folding over children: three frames per level, the
+  function, `Rt.foldl` and the lambda), and the methods the JVM generates
+  for records (`equals`, `hashCode`, `toString`, which host code also calls,
+  for instance by putting values in a `HashSet`); derived `==` on a
+  recursive type is a loop. Measured on a value nested n levels deep
+  (audit/java, `StackOverflowError` from the first n listed):
+
+  | Java, n levels deep | default thread stack | `-Xss512k` (common for thread pools) |
+  |---|---|---|
+  | tree or mutual recursion | 100,000 | 3,000 (tree), 30,000 (mutual) |
+  | through `foldl` and a lambda | 10,000 | 1,000 |
+  | `toJson`, `fromJson` | 10,000 (decoding is now refused past 512 levels) | 3,000 (`toJson`), 1,000 (`fromJson`) |
+  | record `hashCode`, `toString` | 10,000 | 1,000 |
+  | record `equals` | 3,000 | 1,000 |
+
+  Lean runs all of these at 100,000. For deeper values run the work on a
+  thread with a bigger stack (`new Thread(null, task, "deep", 512 << 20)`).
+- **JSON nesting:** decoders reject JSON nested more than 512 arrays and
+  objects deep (`$: nested too deeply (more than 512 arrays and objects)`),
+  the same in every language, so that a hostile document cannot overflow
+  the stack: the codecs recurse once per level. A recursive value deeper
+  than that (a `Chain` of more than about 250 links, a tree of depth above
+  about 250 whose node is an object holding an array of children) encodes
+  but does not decode. TypeScript's decoders take `JSON.parse`'s output, so
+  they count only the levels they decode: deeper content in a field the
+  type does not have is ignored there and rejected elsewhere.
 - **Nested and mutual inductive types** (a tree whose nodes hold a `List` of
   children, a JSON-like value nested through `Array` and pairs, `mutual`
   expression and statement types) work, with structural or mutual recursion,
@@ -83,6 +110,14 @@ hit the first two items below.
   returns `null` where Lean returns `some none`. Call it at a non-`Option`
   type, or export a function at the concrete `Option` type, which leanto
   then copies.
+- **Java lists and maps from host code** are copied when a `@[leanto]`
+  function or a record constructor receives a mutable one (`ArrayList`,
+  `HashMap`, `LinkedList`; O(n)), so later host changes cannot reach a Lean
+  value; immutable JDK collections and lists leanto built are kept as they
+  are (guide.md, "Lists and maps your code passes in"). Not covered: lists
+  inside a value of a generic type parameter (`Pair<A, B>` at `A :=
+  List Nat` passed where the function is generic) and lists returned by a
+  host function value: the host must not change those afterwards.
 - **`panic!`** and the `!` accessors print Lean's message to stderr and
   return the type's `default`, as Lean does.
 - **JSON codecs check what Lean's types promise.** `Fin n`, `Vector α n`,
@@ -112,14 +147,16 @@ hit the first two items below.
 
 Maps and sets update in place in every language, however they are held:
 building one with 16,000 inserts takes milliseconds. Arrays and lists
-update in place in Rust always, and in TypeScript, Ruby, Java and Go when
-nothing else can see the old value (Leanto/Own.lean): a loop's variable, a
+update in place in Rust always, and in TypeScript, Ruby, Python, Java and
+Go when nothing else can see the old value (Leanto/Own.lean): a loop's variable, a
 `foldl`'s accumulator, a structure's field (at any depth,
 `{ s with log := s.log.push e }`, `s.a.b`), and a state threaded through
 step functions (`s := step s e`, in a loop or a fold), as long as the old
 value is not used afterwards. Functions tagged `@[leanto]` never update
 what host code passes them; they copy an array once on entry to a loop that
-updates it. Lists built with `x :: acc` in a loop or a fold (the
+updates it. In Python an array updated in place is a list, made a tuple
+again (O(n), once) wherever other code sees it, so host code still only
+ever gets tuples. Lists built with `x :: acc` in a loop or a fold (the
 accumulator idiom), or by a recursion like `f (x :: xs) = g x :: f xs`, and
 strings built with `push` or `++` in a loop or a fold, are linear in every
 language. Where the generated code still grows faster than the Lean
@@ -128,7 +165,6 @@ language. Where the generated code still grows faster than the Lean
 - consing onto a list that is also read in other ways (its head, an
   element), or whose tail is held elsewhere, and `[x] ++ xs`; consing onto
   a list held in a structure field;
-- every array update in Python (its arrays are tuples);
 - an array update that the analysis cannot prove unique: the old structure
   or array is used after the update, captured by a closure, stored in a
   list or an inductive's constructor, taken apart by a `match`, or passed

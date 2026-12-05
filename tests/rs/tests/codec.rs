@@ -209,6 +209,15 @@ fn case(kind: &str, args: &[String]) -> Option<Case> {
             (255, (65535, (4294967295, u64::MAX))),
         ),
         "builtin.ints" => c(rt::list_codec(rt::int_codec()), ints(&["0", "-1", "1", "-18446744073709551617"])),
+        "builtin.bigNats" => {
+            let k = nat(arg(0));
+            c(rt::list_codec(rt::nat_codec()), [Nat::from(7).pow(&k), Nat::from(10).pow(&k) + Nat::from(1)].into_iter().collect())
+        }
+        "builtin.bigInts" => {
+            let k = nat(arg(0));
+            let (a, b) = (Nat::from(7).pow(&k), Nat::from(10).pow(&k) + Nat::from(1));
+            c(rt::list_codec(rt::int_codec()), [-Int::from(a), -Int::from(b)].into_iter().collect())
+        }
         "builtin.map" => c(
             rt::map_codec(rt::prod_codec(rt::string_codec(), rt::nat_codec()), rt::bool_codec()),
             [
@@ -241,7 +250,7 @@ fn codecs_agree_with_leans_encoding_on_every_vector() {
         check(s(v, "json"), &format!("{kind} {}", args.join(" ")));
     }
     // the TypeScript test's kinds: every one has vectors
-    assert_eq!(seen.len(), 42, "kinds seen: {seen:?}");
+    assert_eq!(seen.len(), 44, "kinds seen: {seen:?}");
 }
 
 // Random values: a small seeded generator (the TypeScript test's).
@@ -400,6 +409,41 @@ fn to_json_and_from_json_for_types_without_parameters() {
 fn err<T: Debug + 'static>(codec: Codec<T>, j: &str) -> String {
     let e: DecodeError = codec.decode(j).expect_err(j);
     e.to_string()
+}
+
+#[test]
+fn long_numbers_and_strings_decode_in_subquadratic_time() {
+    // 200,000 digits (num-bigint's parse is quadratic) and characters (the
+    // string scan was quadratic)
+    let nines = "9".repeat(200_000);
+    assert_eq!(rt::nat_codec().decode(&format!("\"{nines}\"")).unwrap().to_string(), nines);
+    let ten = format!("-1{}", "0".repeat(200_000));
+    assert_eq!(rt::int_codec().decode(&format!("\"{ten}\"")).unwrap().to_string(), ten);
+    let s = "é𝄞".repeat(100_000);
+    assert_eq!(rt::string_codec().decode(&format!("\"{s}\"")).unwrap(), s);
+}
+
+/// A Tree chain of n + 1 nodes: 2n + 2 nested arrays and objects.
+fn deep_tree(n: usize) -> String {
+    let node = r#"{"tag":"node","label":"","children":["#;
+    node.repeat(n + 1) + &"]}".repeat(n + 1)
+}
+
+#[test]
+fn deeply_nested_json_is_a_decode_error_not_a_stack_overflow() {
+    let too_deep = "$: nested too deeply (more than 512 arrays and objects)";
+    // 512 levels decode; 513 do not
+    assert!(trees::tree_codec().decode(&deep_tree(255)).is_ok());
+    assert_eq!(err(trees::tree_codec(), &deep_tree(256)), too_deep);
+    assert_eq!(
+        err(rt::list_codec(rt::nat_codec()), &("[".repeat(512) + &"]".repeat(512))),
+        "$[0]: expected a Nat as a string of decimal digits, got an array"
+    );
+    for n in [513, 10_000, 100_000] {
+        assert_eq!(err(rt::list_codec(rt::nat_codec()), &("[".repeat(n) + &"]".repeat(n))), too_deep);
+        assert_eq!(err(rt::unit_codec(), &(r#"{"a":"#.repeat(n) + "null" + &"}".repeat(n))), too_deep);
+        assert_eq!(err(trees::tree_codec(), &deep_tree(n)), too_deep);
+    }
 }
 
 #[test]

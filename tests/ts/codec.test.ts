@@ -126,6 +126,8 @@ const kinds: Record<string, (args: string[]) => Case> = {
   "builtin.uints": () => c(rt.prodCodec(rt.uintCodec(8), rt.prodCodec(rt.uintCodec(16), rt.prodCodec(rt.uintCodec(32), rt.uintCodec(64)))),
     [255n, [65535n, [4294967295n, 18446744073709551615n]]]),
   "builtin.ints": () => c(rt.listCodec(rt.intCodec), [0n, -1n, 1n, -18446744073709551617n]),
+  "builtin.bigNats": ([k]) => c(rt.listCodec(rt.natCodec), [7n ** BigInt(k!), 10n ** BigInt(k!) + 1n]),
+  "builtin.bigInts": ([k]) => c(rt.listCodec(rt.intCodec), [-(7n ** BigInt(k!)), -(10n ** BigInt(k!)) - 1n]),
   "builtin.map": () => c(rt.mapCodec(rt.prodCodec(rt.stringCodec, rt.natCodec), rt.boolCodec),
     rt.mapOf<readonly [string, bigint], boolean>([[["b", 2n], true], [["a", 10n], false], [["a", 9n], true]])),
   "builtin.set": () => c(rt.setCodec(rt.stringCodec), rt.setOfList(["z", "é", "𝄞", "", "a"])),
@@ -211,6 +213,24 @@ test("encodeT/decodeT for types without parameters", () => {
   const item = { sku: "a", unitCents: 1n, qty: 2n };
   assert.deepEqual(encodeLineItem(item), { sku: "a", unitCents: "1", qty: "2" });
   assert.deepEqual(decodeLineItem({ sku: "a", unitCents: "1", qty: "2", extra: 1 }), item);
+});
+
+/** A Tree chain of n + 1 nodes: 2n + 2 nested arrays and objects. */
+const deepTree = (n: number): string => '{"tag":"node","label":"","children":['.repeat(n + 1) + "]}".repeat(n + 1);
+
+test("deeply nested JSON is a DecodeError, not a stack overflow", () => {
+  const tooDeep = "$: nested too deeply (more than 512 arrays and objects)";
+  // 512 levels decode; 513 do not (JSON.parse has no limit: the codecs count)
+  TreeCodec.decode(JSON.parse(deepTree(255)));
+  for (const n of [256, 513, 10_000, 100_000]) {
+    assert.throws(() => TreeCodec.decode(JSON.parse(deepTree(n))), (e: unknown) => {
+      assert.ok(e instanceof rt.DecodeError);
+      assert.equal(e.message, tooDeep);
+      return true;
+    }, String(n));
+  }
+  // the count is back to 0 after an error
+  TreeCodec.decode(JSON.parse(deepTree(255)));
 });
 
 test("decoders reject malformed input with the JSON path", () => {

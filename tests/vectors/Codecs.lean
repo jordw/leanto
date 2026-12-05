@@ -137,6 +137,10 @@ def fixed : List Json :=
   case "generic.holderOpts" ["-,3"] (Fixtures.GenericOption.holderOfOpts (Fixtures.GenericOption.parseOpts "-,3")),
   case "builtin.uints" [] ((255 : UInt8), (65535 : UInt16), (4294967295 : UInt32), (18446744073709551615 : UInt64)),
   case "builtin.ints" [] ([0, -1, 1, -18446744073709551617] : List Int),
+  -- numbers longer than Python's 4300-digit `int`/`str` limit, and than the
+  -- chunks Java, Go and Rust convert directly (zeros at a chunk's start)
+  case "builtin.bigNats" ["20000"] ([7 ^ 20000, 10 ^ 20000 + 1] : List Nat),
+  case "builtin.bigInts" ["20000"] ([-(7 ^ 20000), -(10 ^ 20000) - 1] : List Int),
   case "builtin.map" [] (Std.HashMap.ofList [(("b", 2), true), (("a", 10), false), (("a", 9), true)] : Std.HashMap (String × Nat) Bool),
   case "builtin.set" [] (Std.HashSet.ofList ["z", "é", "𝄞", "", "a"] : Std.HashSet String),
   case "builtin.unit" [] ()]

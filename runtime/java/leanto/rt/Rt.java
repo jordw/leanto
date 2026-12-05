@@ -35,6 +35,240 @@ public final class Rt {
 
   private static final BigInteger INT_MAX = BigInteger.valueOf(Integer.MAX_VALUE);
 
+  // Lists and maps at the boundary with host code (docs/guide.md, "Java"):
+  // every list leanto builds is a Frozen or an Owned, which host code cannot
+  // change, or an immutable JDK list. A list or map that host code passes in
+  // (a `@[leanto]` function's parameter, a record component) is copied unless
+  // it is one of those, so that later changes by the host cannot reach a
+  // Lean value: the copy is O(n), its check O(1).
+
+  /** A list leanto built: a read-only view of a list nothing else changes. */
+  public static final class Frozen<A> extends java.util.AbstractList<A> implements java.util.RandomAccess {
+    private final List<A> xs;
+
+    Frozen(List<A> xs) {
+      this.xs = xs;
+    }
+
+    @Override
+    public A get(int i) {
+      return xs.get(i);
+    }
+
+    @Override
+    public int size() {
+      return xs.size();
+    }
+
+    @Override
+    public List<A> subList(int from, int to) {
+      return new Frozen<>(xs.subList(from, to));
+    }
+  }
+
+  /**
+   * A list that leanto updates in place while nothing else holds it (Leanto/InPlace.lean, {@link
+   * #own}). Host code reads it as any list; its {@code List} mutators throw.
+   */
+  public static final class Owned<A> extends ArrayList<A> {
+    private static final long serialVersionUID = 1L;
+
+    Owned(java.util.Collection<? extends A> xs) {
+      super(xs);
+    }
+
+    void push(A x) {
+      super.add(x);
+    }
+
+    void pushAll(java.util.Collection<? extends A> ys) {
+      super.addAll(ys);
+    }
+
+    void put(int i, A x) {
+      super.set(i, x);
+    }
+
+    private static UnsupportedOperationException readOnly() {
+      return new UnsupportedOperationException("a list leanto built cannot be changed");
+    }
+
+    @Override
+    public boolean add(A x) {
+      throw readOnly();
+    }
+
+    @Override
+    public void add(int i, A x) {
+      throw readOnly();
+    }
+
+    @Override
+    public boolean addAll(java.util.Collection<? extends A> c) {
+      throw readOnly();
+    }
+
+    @Override
+    public boolean addAll(int i, java.util.Collection<? extends A> c) {
+      throw readOnly();
+    }
+
+    @Override
+    public A set(int i, A x) {
+      throw readOnly();
+    }
+
+    @Override
+    public A remove(int i) {
+      throw readOnly();
+    }
+
+    @Override
+    public boolean remove(Object o) {
+      throw readOnly();
+    }
+
+    @Override
+    public boolean removeAll(java.util.Collection<?> c) {
+      throw readOnly();
+    }
+
+    @Override
+    public boolean retainAll(java.util.Collection<?> c) {
+      throw readOnly();
+    }
+
+    @Override
+    public boolean removeIf(java.util.function.Predicate<? super A> p) {
+      throw readOnly();
+    }
+
+    @Override
+    public void replaceAll(java.util.function.UnaryOperator<A> f) {
+      throw readOnly();
+    }
+
+    @Override
+    public void sort(java.util.Comparator<? super A> c) {
+      throw readOnly();
+    }
+
+    @Override
+    public void clear() {
+      throw readOnly();
+    }
+
+    @Override
+    protected void removeRange(int from, int to) {
+      throw readOnly();
+    }
+
+    @Override
+    public A removeFirst() {
+      throw readOnly();
+    }
+
+    @Override
+    public A removeLast() {
+      throw readOnly();
+    }
+
+    @Override
+    public void addFirst(A x) {
+      throw readOnly();
+    }
+
+    @Override
+    public void addLast(A x) {
+      throw readOnly();
+    }
+
+    @Override
+    public List<A> subList(int from, int to) {
+      return new Frozen<>(super.subList(from, to));
+    }
+  }
+
+  /** {@code out}, which nothing else holds, as a list leanto built. */
+  static <A> List<A> frozen(List<A> out) {
+    return new Frozen<>(out);
+  }
+
+  // the JDK's immutable lists and maps (whose elements may still be host lists)
+  private static final Set<Class<?>> IMMUTABLE = Set.copyOf(List.of(
+      List.of().getClass(), List.of(1).getClass(), List.of(1, 2, 3).getClass(),
+      List.of(1, 2, 3).subList(0, 2).getClass(), Collections.nCopies(2, 1).getClass(),
+      Collections.emptyList().getClass(), Collections.singletonList(1).getClass(),
+      Map.of().getClass(), Map.of(1, 1).getClass(), Map.of(1, 1, 2, 2).getClass(),
+      Collections.emptyMap().getClass()));
+
+  /** A list or map parameter or component from host code, kept or copied. */
+  public static <A> List<A> inList(List<A> xs) {
+    if (xs instanceof Frozen || xs instanceof Owned || IMMUTABLE.contains(xs.getClass())) return xs;
+    return new Frozen<>(new ArrayList<>(xs));
+  }
+
+  /** {@link #inList} of a list whose elements may be host lists or maps ({@code in}). */
+  public static <A> List<A> inList(List<A> xs, java.util.function.UnaryOperator<A> in) {
+    if (xs instanceof Frozen || xs instanceof Owned) return xs;
+    ArrayList<A> out = new ArrayList<>(xs.size());
+    boolean same = IMMUTABLE.contains(xs.getClass());
+    for (A x : xs) {
+      A y = in.apply(x);
+      same &= y == x;
+      out.add(y);
+    }
+    return same ? xs : new Frozen<>(out);
+  }
+
+  /** {@link #inList} for a map. */
+  public static <K, V> Map<K, V> inMap(Map<K, V> m) {
+    if (m instanceof PMap || IMMUTABLE.contains(m.getClass())) return m;
+    return PMap.of(new HashMap<>(m));
+  }
+
+  /** {@link #inMap} of a map whose keys or values may be host lists or maps. */
+  public static <K, V> Map<K, V> inMap(Map<K, V> m, java.util.function.UnaryOperator<K> k, java.util.function.UnaryOperator<V> v) {
+    if (m instanceof PMap) return m;
+    HashMap<K, V> out = new HashMap<>();
+    boolean same = IMMUTABLE.contains(m.getClass());
+    for (Map.Entry<K, V> e : m.entrySet()) {
+      K k2 = k.apply(e.getKey());
+      V v2 = v.apply(e.getValue());
+      same &= k2 == e.getKey() && v2 == e.getValue();
+      out.put(k2, v2);
+    }
+    return same ? m : PMap.of(out);
+  }
+
+  /** An {@code Option} of a list or map from host code. */
+  public static <A> Optional<A> inOption(Optional<A> o, java.util.function.UnaryOperator<A> in) {
+    if (o.isEmpty()) return o;
+    A y = in.apply(o.get());
+    return y == o.get() ? o : Optional.of(y);
+  }
+
+  /** A pair holding a list or map from host code. */
+  public static <A, B> Pair<A, B> inPair(Pair<A, B> p, java.util.function.UnaryOperator<A> a, java.util.function.UnaryOperator<B> b) {
+    A x = a.apply(p.fst());
+    B y = b.apply(p.snd());
+    return x == p.fst() && y == p.snd() ? p : new Pair<>(x, y);
+  }
+
+  /** An {@code Except} holding a list or map from host code. */
+  public static <E, A> Result<E, A> inResult(Result<E, A> r, java.util.function.UnaryOperator<E> e, java.util.function.UnaryOperator<A> a) {
+    return switch (r) {
+      case Result.Ok<E, A>(A x) -> {
+        A y = a.apply(x);
+        yield y == x ? r : new Result.Ok<>(y);
+      }
+      case Result.Err<E, A>(E x) -> {
+        E y = e.apply(x);
+        yield y == x ? r : new Result.Err<>(y);
+      }
+    };
+  }
+
   // Nat and Int
 
   /** `Nat` subtraction truncates at zero: `3 - 5 = 0`. */
@@ -118,7 +352,7 @@ public final class Rt {
   public static List<Long> stringToUtf8(String s) {
     List<Long> out = new ArrayList<>();
     for (byte b : s.getBytes(java.nio.charset.StandardCharsets.UTF_8)) out.add((long) (b & 0xff));
-    return Collections.unmodifiableList(out);
+    return frozen(out);
   }
 
   /** `String.mk`/`String.ofList`. */
@@ -307,7 +541,7 @@ public final class Rt {
       from = i + sep.length();
     }
     out.add(s.substring(from));
-    return Collections.unmodifiableList(out);
+    return frozen(out);
   }
 
   /** `panic!`, `get!`, `xs[i]!` out of range: like Lean, print the message and
@@ -365,14 +599,14 @@ public final class Rt {
   public static <A, B> List<B> map(List<A> xs, Function<A, B> f) {
     List<B> out = new ArrayList<>(xs.size());
     for (A x : xs) out.add(f.apply(x));
-    return Collections.unmodifiableList(out);
+    return frozen(out);
   }
 
   /** `List.filter p xs`. */
   public static <A> List<A> filter(List<A> xs, Function<A, Boolean> p) {
     List<A> out = new ArrayList<>();
     for (A x : xs) if (p.apply(x)) out.add(x);
-    return Collections.unmodifiableList(out);
+    return frozen(out);
   }
 
   /** `List.any xs p`. */
@@ -398,7 +632,7 @@ public final class Rt {
     List<A> out = new ArrayList<>(xs.size() + 1);
     out.add(x);
     out.addAll(xs);
-    return Collections.unmodifiableList(out);
+    return frozen(out);
   }
 
   /** `xs ++ ys`. */
@@ -408,7 +642,7 @@ public final class Rt {
     List<A> out = new ArrayList<>(xs.size() + ys.size());
     out.addAll(xs);
     out.addAll(ys);
-    return Collections.unmodifiableList(out);
+    return frozen(out);
   }
 
   /** `Array.push xs x`. */
@@ -495,14 +729,14 @@ public final class Rt {
     List<A> out = new ArrayList<>(xs.size() + 1);
     out.addAll(xs);
     out.add(x);
-    return Collections.unmodifiableList(out);
+    return frozen(out);
   }
 
   /** `List.filterMap f xs`. */
   public static <A, B> List<B> filterMap(List<A> xs, Function<A, Optional<B>> f) {
     List<B> out = new ArrayList<>();
     for (A x : xs) f.apply(x).ifPresent(out::add);
-    return Collections.unmodifiableList(out);
+    return frozen(out);
   }
 
   /** `List.eraseIdx xs i`: out of range leaves the list unchanged. */
@@ -510,7 +744,7 @@ public final class Rt {
     if (i.compareTo(BigInteger.valueOf(xs.size())) >= 0) return xs;
     List<A> out = new ArrayList<>(xs);
     out.remove(i.intValue());
-    return Collections.unmodifiableList(out);
+    return frozen(out);
   }
 
   /** `List.range n` = `[0, …, n-1]`. */
@@ -518,7 +752,7 @@ public final class Rt {
     int k = smallCount(n);
     List<BigInteger> out = new ArrayList<>(k);
     for (int i = 0; i < k; i++) out.add(BigInteger.valueOf(i));
-    return Collections.unmodifiableList(out);
+    return frozen(out);
   }
 
   /** `List.replicate n a`. */
@@ -554,7 +788,7 @@ public final class Rt {
     if (i.compareTo(BigInteger.valueOf(xs.size())) >= 0) return xs;
     List<A> out = new ArrayList<>(xs);
     out.set(i.intValue(), v);
-    return Collections.unmodifiableList(out);
+    return frozen(out);
   }
 
   // Updates of a list that nothing else holds (Leanto/InPlace.lean decides
@@ -563,12 +797,13 @@ public final class Rt {
 
   /** A modifiable copy of {@code xs}. */
   public static <A> List<A> own(List<A> xs) {
-    return new ArrayList<>(xs);
+    return new Owned<>(xs);
   }
 
   /** `xs.push x` on a list from {@link #own}. */
   public static <A> List<A> pushOwned(List<A> xs, A x) {
-    xs.add(x);
+    if (xs instanceof Owned<A> o) o.push(x);
+    else xs.add(x);
     return xs;
   }
 
@@ -577,25 +812,29 @@ public final class Rt {
   public static <A> List<A> revOwn(List<A> xs) {
     List<A> out = new ArrayList<>(xs);
     Collections.reverse(out);
-    return out;
+    return new Owned<>(out);
   }
 
   /** The list a {@link #revOwn} builder holds (a reversed copy). */
   public static <A> List<A> unrev(List<A> xs) {
     List<A> out = new ArrayList<>(xs);
     Collections.reverse(out);
-    return Collections.unmodifiableList(out);
+    return frozen(out);
   }
 
   /** `xs ++ ys` on a list from {@link #own}. */
   public static <A> List<A> appendOwned(List<A> xs, List<A> ys) {
-    xs.addAll(ys);
+    if (xs instanceof Owned<A> o) o.pushAll(ys);
+    else xs.addAll(ys);
     return xs;
   }
 
   /** `xs.set i v` on a list from {@link #own}. */
   public static <A> List<A> setOwned(List<A> xs, BigInteger i, A v) {
-    if (i.compareTo(BigInteger.valueOf(xs.size())) < 0) xs.set(i.intValue(), v);
+    if (i.compareTo(BigInteger.valueOf(xs.size())) < 0) {
+      if (xs instanceof Owned<A> o) o.put(i.intValue(), v);
+      else xs.set(i.intValue(), v);
+    }
     return xs;
   }
 
@@ -632,14 +871,14 @@ public final class Rt {
   public static <A, B> List<B> mapIdx(List<A> xs, BiFunction<BigInteger, A, B> f) {
     List<B> out = new ArrayList<>(xs.size());
     for (int i = 0; i < xs.size(); i++) out.add(f.apply(BigInteger.valueOf(i), xs.get(i)));
-    return Collections.unmodifiableList(out);
+    return frozen(out);
   }
 
   /** `List.zipIdx xs n`: each element with its index plus `n`. */
   public static <A> List<Pair<A, BigInteger>> zipIdx(List<A> xs, BigInteger n) {
     List<Pair<A, BigInteger>> out = new ArrayList<>(xs.size());
     for (int i = 0; i < xs.size(); i++) out.add(new Pair<>(xs.get(i), n.add(BigInteger.valueOf(i))));
-    return Collections.unmodifiableList(out);
+    return frozen(out);
   }
 
   /** `List.zipWith f xs ys`: up to the shorter length. */
@@ -647,7 +886,7 @@ public final class Rt {
     int n = Math.min(xs.size(), ys.size());
     List<C> out = new ArrayList<>(n);
     for (int i = 0; i < n; i++) out.add(f.apply(xs.get(i), ys.get(i)));
-    return Collections.unmodifiableList(out);
+    return frozen(out);
   }
 
   /** `List.partition p xs`: (elements satisfying `p`, the rest), order kept. */
@@ -655,7 +894,7 @@ public final class Rt {
     List<A> yes = new ArrayList<>();
     List<A> no = new ArrayList<>();
     for (A x : xs) (p.apply(x) ? yes : no).add(x);
-    return new Pair<>(Collections.unmodifiableList(yes), Collections.unmodifiableList(no));
+    return new Pair<>(frozen(yes), frozen(no));
   }
 
   /** `Array.eraseIdx!`: out of range, Lean panics and returns `default`, the empty array. */
@@ -695,7 +934,7 @@ public final class Rt {
     int end = clampStop(xs, stop);
     List<A> out = new ArrayList<>();
     for (int i = clampStop(xs, start); i < end; i++) if (p.apply(xs.get(i))) out.add(xs.get(i));
-    return Collections.unmodifiableList(out);
+    return frozen(out);
   }
 
   /** `Array.extract xs start stop`. */
@@ -710,7 +949,7 @@ public final class Rt {
     if (i.compareTo(BigInteger.valueOf(xs.size())) >= 0) return xs;
     List<A> out = new ArrayList<>(xs);
     out.set(i.intValue(), f.apply(xs.get(i.intValue())));
-    return Collections.unmodifiableList(out);
+    return frozen(out);
   }
 
   /** `xs.getD i d`. */
@@ -737,7 +976,7 @@ public final class Rt {
     }
     while (i < l.size()) out.add(l.get(i++));
     while (j < r.size()) out.add(r.get(j++));
-    return Collections.unmodifiableList(out);
+    return frozen(out);
   }
 
   // `Std.HashMap` with keys of a builtin type (compared with `equals`). An

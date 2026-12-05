@@ -45,6 +45,11 @@ public final class ORSet {
 
   /** Lean: `Examples.ORSet.State` */
   public record State(Map<Pair<String, Tag>, Unit> adds, Map<Pair<String, Tag>, Unit> removed) {
+    public State {
+      adds = Rt.inMap(adds);
+      removed = Rt.inMap(removed);
+    }
+
     /** JSON codec of `State` (Lean `Examples.ORSet.State`, docs/design.md §3.5). */
     public static final Codec<ORSet.State> CODEC = Codec.of(
         (v, out) -> {
@@ -219,6 +224,7 @@ public final class ORSet {
 
   /** Lean: `Examples.ORSet.step` (Examples/ORSet.lean:88) */
   public static List<Replica> step(List<Replica> rs, Op x) {
+    rs = Rt.inList(rs);
     switch (x) {
       case Op.Add(var replica, var elem) -> {
         return Rt.arrayModify(rs, replica, (Replica x2) -> Replica_add(x2, elem));
@@ -239,6 +245,7 @@ public final class ORSet {
 
   /** Lean: `Examples.ORSet.run` (Examples/ORSet.lean:95) */
   public static List<Replica> run(BigInteger n, List<Op> ops) {
+    ops = Rt.inList(ops);
     return Rt.foldl(ops, Rt.map(Rt.range(n), (BigInteger id) -> Replica_init(id)), (List<Replica> rs, Op a) -> step(rs, a));
   }
 }

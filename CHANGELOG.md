@@ -20,6 +20,16 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 
 ### Added
 
+- K1: `leanto gen --to java --package <prefix>` puts every generated
+  package under a prefix (`com.acme.billing`), the Lean library helpers
+  (`<prefix>.lean.Lean`) and, with `--runtime file`, the runtime
+  (`<prefix>.leanto.rt`) included. Two libraries generated separately used
+  to ship the same `lean.Lean` and `leanto.rt` with different contents and
+  break each other on one classpath (`NoSuchMethodError`); with different
+  prefixes they share nothing (with `--runtime package`, only the versioned
+  runtime jar). `tests/java/packages` runs two such libraries on one
+  classpath in both runtime modes.
+
 - String positions: `String.Pos`, `String.Slice.Pos` and `String.Pos.Raw`
   are UTF-8 byte offsets (a `Nat`) in every language, with Lean's results
   on any offset, mid-character and past the end included: `startPos`,
@@ -94,6 +104,10 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
   calls itself at a deeper `Option` (polymorphic recursion) is rejected
   with an error at the call.
 
+- A weekly workflow (`slow.yml`) runs the scaling benchmarks (`bin/test
+  --perf`) and the corpus (`bin/corpus`, informational: its report is
+  kept as an artifact).
+
 ### Changed
 
 - The runtime manifests say MIT (as LICENSE does), not Apache-2.0, and
@@ -122,6 +136,16 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
   update what host code passes them; internal calls that own their
   argument call a hidden variant (`step_owned`), so generated files may
   gain such functions.
+- Arrays update in place in Python too, with the same ownership analysis
+  as TypeScript, Ruby, Java and Go (`Leanto/Own.lean`, "Python"): an array
+  only one place holds is a private list (`rt.Owned`), typed as the tuple
+  it stands for, and is made a tuple again wherever other code can see it
+  (`rt.freeze`, `rt.freeze_fields`, once). Public types are unchanged
+  (`tuple[T, ...]`), host code only ever receives tuples, and an `Owned`
+  list raises if it is ever compared. 16,000 pushes onto a state's field
+  in a loop: 0.49 s → 14 ms; 16,000 `set!`s through a step function:
+  1.1 s → 19 ms. Generated Python gains owned variants (`_step_st_owned`),
+  `rt.own` copies on entry to loops and freezes where ownership ends.
 - Lists built with `::` are linear in every language: a loop or fold that
   conses onto its accumulator, and a recursion that conses onto its own
   result (`f (x :: xs) = g x :: f xs`), keep the list reversed in an array
@@ -217,6 +241,74 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
   runtimes' `finCodec`/`vectorCodec` (each language's spelling) and, for
   types with proof fields, the `_ok` functions (docs/limitations.md, "JSON
   codecs"). `Leanto.EncodeJson` encodes `Fin`, `Vector` and subtypes.
+
+### Security
+
+- The standalone binary accepts only `leanprover/lean4:v4.36.0` (or
+  `leanprover/lean4:4.36.0`, `v4.36.0`, `4.36.0`) in a project's
+  `lean-toolchain`. It used to read only the version after the `:`, so
+  `someone/evil-lean:v4.36.0` passed and `lean --print-prefix` made elan
+  download and run that toolchain. `lean --print-prefix` now runs with
+  `ELAN_TOOLCHAIN` pinned, so a `lean-toolchain` in a parent directory is
+  never used either.
+- `leanto gen` writes and removes only regular files inside `--out`, through
+  real directories. It used to follow symlinks in `--out` (writing or
+  deleting files outside it, through a symlinked directory, file or
+  `.leanto-files`), and crashed with EISDIR when `.leanto-files` named `.`
+  or a directory. Manifest entries with `\`, `:` or empty components are
+  now ignored, along with `..` and absolute paths.
+- Imports use trust level 0 instead of 1024, so declarations leanto adds
+  are kernel-checked. SECURITY.md ("Running leanto on a project") says why
+  every command runs the project's initializers.
+- CI: every GitHub Action pinned to a commit SHA; elan installed from a
+  pinned, checksummed release (`docker/install-elan.sh`) instead of piping
+  `elan-init.sh` from elan's master into `sh`; `test.yml` read-only; the
+  Pages write permissions only on the deploy job; `.gitignore` covers
+  `.env`, keys, `.npmrc` and `.claude/settings.local.json`.
+
+### Fixed
+
+- H1, H2, H3, P2 (Java): values crossing the boundary with host code.
+  A `@[leanto]` function's result could be a view of the host's list
+  (`xs.take 3`, `xs.extract`; a later host change threw
+  `ConcurrentModificationException`), a function or record kept the host's
+  own `ArrayList`/`HashMap` (a later host change broke an invariant a smart
+  constructor had checked), an array built in place was returned as a
+  mutable `ArrayList`, and a host `LinkedList` made index loops quadratic.
+  Exported functions and generated records now keep a list or map only if
+  leanto built it or it is an immutable JDK one, and copy anything else
+  (into a random-access list) at any depth of lists, maps, `Option`s,
+  pairs and `Except`; every list leanto builds is read-only to host code
+  (`Rt.Frozen`, `Rt.Owned`; their mutators throw), and decoded maps are
+  leanto maps. A list leanto built crosses back in without a copy.
+- J3: decoding a long `Nat` or `Int` was quadratic in Java (24 s for a
+  million digits), Rust (25 s: its JSON string scan re-checked the rest of
+  the input for every character, which made any long string quadratic) and
+  Go (1.3 s), and failed in Python past 4,300 digits with `ValueError`
+  (Python 3.11+'s limit on `int`/`str` conversions), in `toString` too.
+  Java, Go and Rust now split long digit strings (`hi * 10^k + lo`), Python
+  converts in chunks below the limit (`rt.int_of_digits`, `rt.int_str`,
+  which `Nat.repr` now prints as), and Rust scans a string's characters in
+  runs. A million digits decode in 0.2 to 0.9 s everywhere. A `UIntN` of
+  more than 20 digits is out of range without being converted.
+- J2: Java decoded a lone surrogate written raw in the JSON text (not as
+  a `\u` escape) as `?`, since `getBytes(UTF_8)` replaces it; it is now kept,
+  so the `String` and `Char` decoders reject it as they do an escaped one
+  (`$[1]: a string with a lone surrogate is not a Lean String`). Go likewise
+  turned bytes that are not UTF-8 into U+FFFD: a surrogate in UTF-8's form
+  is now rejected the same way, other bytes are `not JSON: invalid UTF-8`.
+- J1: JSON nested more than 512 arrays and objects deep is a `DecodeError`
+  (`$: nested too deeply (more than 512 arrays and objects)`) in all six
+  languages, where it overflowed the stack (Java `StackOverflowError`, Rust
+  abort, Python `RecursionError`, Ruby `SystemStackError`, TypeScript
+  `RangeError`) or, in Go, ran out of memory, somewhere between 2,000 and
+  100,000 levels depending on the language. Java, Go and Rust count in
+  their parser, Ruby passes `max_nesting: 512` to `JSON.parse`, Python counts after
+  `json.loads`, and TypeScript, whose decoders take `JSON.parse`'s output,
+  counts in the codecs.
+- `leanto check` and `leanto summary` accept paths: `Specs/`,
+  `./Specs/Money.lean` and `Specs/Money` used to fail ("import failed,
+  trying to import module with anonymous name").
 
 ## [0.2.0] - 2026-11-30
 

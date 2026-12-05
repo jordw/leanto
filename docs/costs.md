@@ -25,12 +25,25 @@ Two checks keep it true:
   "Worse than Lean" column is that expectation: fixing a row means
   changing its cell, and the benchmark then proves the fix.
 
+**Constant factors.** The asymptotic costs below hide one large constant:
+`Nat` and `Int` are arbitrary-precision in every language, and Java's
+`BigInteger` allocates on every operation where Lean computes on unboxed
+small numbers (Go and Rust have a 64-bit fast path; the other languages
+were not measured). Measured (audit/java, `Probe/Bench.lean`,
+best of 3): Collatz step counts for 1..10⁶ in `Nat` take 580 ms in compiled
+Lean and 6.7 s in Java (11.5×); in `UInt64` with a `Nat` fuel counter, 149
+ms and 2.1 s. In a hot arithmetic loop whose values fit, use `UInt64`,
+`Nat53` or `Int53` (`Leanto.Nat53`: the host's plain number, a `long` in
+Java) and keep `Nat` for values that can grow.
+
 Notation: n is the size of the list, array, map or string; k an index or
 count argument; m the size of the second operand. Lean's costs assume its
 reference counting: an update is in place when nothing else holds the value
 ("unique") and copies otherwise ("shared"). Arbitrary-precision numbers
 cost O(digits) per operation everywhere; "O(1)" below means on numbers that
-fit a machine word. A `(log n)` entry is worse by a logarithmic factor only,
+fit a machine word. Converting a big number to or from decimal (`nat_repr`,
+`int_repr`, the JSON codecs) is subquadratic in every language (a million
+digits in under 2 s). A `(log n)` entry is worse by a logarithmic factor only,
 which the benchmarks cannot resolve.
 
 ## Primitives
@@ -55,12 +68,13 @@ which the benchmarks cannot resolve.
 | `string_find`, `string_rev_find` (`String.find?`, `String.find`, `revFind?`, `Pos.find`, `Pos.revFind?` with a `Char` or a predicate), `string_find_str` (with a string of size m) | O(k): the bytes skipped, from the position the search starts at; O(k + m) with a string | O(k), and as `string_get`; with a string, `indexOf` on an ASCII string, else a byte search, O(k · m) worst case | O(k) (`byteindex`) | O(k) (`str.find`, `bytes.find`), and as `string_get` | as TS | O(k) (`strings.Index`) | O(k) (`str::find`) | — (a string pattern: O(k · m) worst case in TS and Java, not measured) | `perf.posFields` |
 | `list_nil`, `array_empty` | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | — | |
 | `list_cons` | O(1) | O(n): a new array; O(1) in a loop, fold or unwinding recursion that only conses (a reversed builder, `list_rev_own`) | same | same | same | same | O(1) when the tail is unique (`push_front`); shared: see Patterns | — | `perf.consLoop`, `perf.consRec` |
-| `array_push` | O(1) unique, O(n) shared | O(n): a new array; O(1) where Leanto/Own.lean proves it unique (`array_push_owned`, Patterns below) | same | O(n) | same | same | O(1) unique, O(n) shared | Python | `perf.pushField` |
-| `array_set`, `array_modify` | O(1) unique, O(n) shared | O(n); `array_set` O(1) where Leanto/Own.lean proves it unique (`array_set_owned`); `array_modify` always O(n) | same | O(n) | same | same | O(1) unique, O(n) shared; O(n) when the index or value reads the array (`arr.clone().set(… arr.length() …)`) | Python, Rust | `perf.setField` |
-| `array_own` (Leanto/Own.lean: the private copy a loop or fold makes on entry, when nothing owned is passed in) | — (no copy) | O(n) per entry into the loop; none when the caller passes an array it owns (an owned variant, `pushGo_owned`) | same | not used (but every push copies, `array_push`) | same | same | not used | Python | `perf.pushCalls` |
-| `array_push_owned`, `array_set_owned`, `list_append_owned` | O(1), O(1), O(m) (unique) | O(1), O(1), O(m), in place | same | not used | same | same | not used | — | |
+| `array_push` | O(1) unique, O(n) shared | O(n): a new array; O(1) where Leanto/Own.lean proves it unique (`array_push_owned`, Patterns below) | same | same (a new tuple; in place on a list) | same | same | O(1) unique, O(n) shared | — | `perf.pushField` |
+| `array_set`, `array_modify` | O(1) unique, O(n) shared | O(n); `array_set` O(1) where Leanto/Own.lean proves it unique (`array_set_owned`); `array_modify` always O(n) | same | same | same | same | O(1) unique, O(n) shared; O(n) when the index or value reads the array (`arr.clone().set(… arr.length() …)`) | Rust | `perf.setField` |
+| `array_own` (Leanto/Own.lean: the private copy a loop or fold makes on entry, when nothing owned is passed in) | — (no copy) | O(n) per entry into the loop; none when the caller passes an array it owns (an owned variant, `pushGo_owned`) | same | same (a list, `rt.own`) | same | same | not used | — | `perf.pushCalls` |
+| `array_push_owned`, `array_set_owned`, `list_append_owned` | O(1), O(1), O(m) (unique) | O(1), O(1), O(m), in place | same | same (on the list) | same | same | not used | — | |
 | `list_rev_own`, `list_unrev` (Leanto/InPlace.lean: a list built by cons is held reversed in a private array, copied on entry into the loop and reversed back where it is returned) | — (no copy) | O(n) per entry and per return | O(n) | O(n) | O(n) | O(n) | not used | TS, Ruby, Python, Java, Go (only for a loop entered many times with a long list; one entry is linear overall) | |
-| `array_freeze` (the builder returned reversed, which Lean computes in O(n)) | — | O(1): the array itself | O(1) | O(n): `tuple(…)` | O(1) | O(1) | not used | — | |
+| `array_freeze` (the builder returned reversed, which Lean computes in O(n)); in Python also an owned array where ownership ends (Leanto/Own.lean, "Python") | — | O(1): the array itself | O(1) | O(n): `tuple(…)`, once where ownership ends (the next update would copy too); O(1) on a tuple | O(1) | O(1) | not used | — | |
+| `freeze_fields` (Python: the owned arrays under a structure made tuples where ownership ends, Leanto/Own.lean) | — | not used | not used | O(n) per array, O(fields) per structure on the path, once where ownership ends | not used | not used | not used | — | |
 | `strbuf_of`, `strbuf_str` (Leanto/InPlace.lean: a string built by push or append gets a builder on entry into the loop, read back where it is returned) | — (no copy) | not used | O(n) per entry (`String.new`), O(1) | O(1), O(n) (`"".join`) | O(n) per entry and per return | O(n), O(1) | not used | Ruby, Python, Java, Go (only for a loop entered many times with a long string, as `list_rev_own`) | |
 | `strbuf_push`, `strbuf_append` | O(1), O(m) (unique) | not used | O(1), O(m), in place | O(1): appends a piece | O(1), O(m) | O(1), O(m) | not used | — | |
 | `list_append` | O(n): copies the first list, shares the second | O(n + m) | O(n + m) | O(n + m) | O(n + m) | O(n + m) | O(m) (extends the first list) | TS, Ruby, Python, Java, Go, Rust | `perf.prependLoop` |
@@ -92,12 +106,13 @@ how a value is shared rather than on the operation.
 | A `match` taking `x :: xs` apart outside a loop (the tail) | O(1) | O(n): `xs.slice(1)` | O(1): `drop(1)` shares | O(n): `xs[1:]` | O(1): `subList` | O(1): a slice | O(n) when another branch uses the list (`x.clone().skip(1)`), else O(1) | TS, Python, Rust | `perf.tailHelper`, `perf.parserRest` |
 | A list walked in a loop, or by a recursion made a loop (Unrecurse) | O(1) per step | O(1): an index | O(1) | O(1) | O(1) | O(1) | O(1) | — | `perf.matchRec` |
 | `x :: xs` while something else still holds `xs` | O(1): the tail is shared | O(n) | O(n) | O(n) | O(n) | O(n) | O(n): `make_mut` copies | TS, Ruby, Python, Java, Go, Rust | `perf.consShared` |
-| An array pushed to in a loop (Leanto/Own.lean) | O(1) unique | O(1), in place | O(1) | O(n): tuples cannot change | O(1) | O(1) | O(1) unique | Python | `perf.pushLoop` |
-| An array set in a loop (Leanto/Own.lean) | O(1) unique | O(1), in place | O(1) | O(n) | O(1) | O(1) | O(n) when the index or value reads the array (`arr.clone().set(… arr.length() …)`), else O(1) | Python, Rust | `perf.setLoop` |
+| An array pushed to in a loop (Leanto/Own.lean) | O(1) unique | O(1), in place | O(1) | O(1): a list | O(1) | O(1) | O(1) unique | — | `perf.pushLoop` |
+| An array set in a loop (Leanto/Own.lean) | O(1) unique | O(1), in place | O(1) | O(1) | O(1) | O(1) | O(n) when the index or value reads the array (`arr.clone().set(… arr.length() …)`), else O(1) | Rust | `perf.setLoop` |
 | An array pushed to while something else holds it | O(n): copies | O(n) | O(n) | O(n) | O(n) | O(n) | O(n) | — | `perf.pushShared` |
-| A structure's array field pushed to in a loop (`{ s with log := s.log.push x }`; Leanto/Own.lean) | O(1) unique | O(1), in place | O(1) | O(n) | O(1) | O(1) | O(1) when moved | Python | `perf.fieldPush` |
-| A field of a field pushed to in a loop (`{ o with inner := { o.inner with buf := o.inner.buf.push x } }`) | O(1) unique | O(1), in place | O(1) | O(n) | O(1) | O(1) | O(n): `o.inner` is cloned when another field of `o` is read after it (Rust moves whole variables, not fields) | Python, Rust | `perf.nestedField` |
-| A step function that updates its state's array, called in a loop (`s := step s i`: an owned variant, `step_owned`) | O(1) unique | O(1), in place | O(1) | O(n) | O(1) | O(1) | O(n) when the index reads the array, as `array_set` | Python, Rust | `perf.stepLoop` |
+| A structure's array field pushed to in a loop (`{ s with log := s.log.push x }`; Leanto/Own.lean) | O(1) unique | O(1), in place | O(1) | O(1) | O(1) | O(1) | O(1) when moved | — | `perf.fieldPush` |
+| A field of a field pushed to in a loop (`{ o with inner := { o.inner with buf := o.inner.buf.push x } }`) | O(1) unique | O(1), in place | O(1) | O(1) | O(1) | O(1) | O(n): `o.inner` is cloned when another field of `o` is read after it (Rust moves whole variables, not fields) | Rust | `perf.nestedField` |
+| A step function that updates its state's array, called in a loop (`s := step s i`: an owned variant, `step_owned`) | O(1) unique | O(1), in place | O(1) | O(1) | O(1) | O(1) | O(n) when the index reads the array, as `array_set` | Rust | `perf.stepLoop` |
+| An array updated in place, then seen where nothing owns it (returned by a `@[leanto]` function, passed to a function that does not update it, stored, compared, captured) | O(1) | O(1): the array itself | O(1) | O(n) once: the list made a tuple (`array_freeze`, `freeze_fields`) | O(1) | O(1) | O(1) | — (once per escape; where it recurs in a loop, the next update copies everywhere) | |
 | A structure's array field updated while something else holds the old structure | O(n): copies | O(n) | O(n) | O(n) | O(n) | O(n) | O(n) | — | `perf.fieldShared` |
 | A map inserted into while something else holds it | O(n): copies | O(1): versions | O(1) | O(1) | O(1) | O(1) | O(n) | — | `perf.mapShared` |
 | A structure update `{ s with f := v }` | O(1) unique (in place), O(fields) shared | O(fields) | O(fields) | O(fields) | O(fields) | O(fields) | O(1) when moved | — (fields are fixed per type) | |

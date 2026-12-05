@@ -18,6 +18,10 @@ public final class ArrayLoops {
 
   /** Lean: `Fixtures.ArrayLoops.Stats` */
   public record Stats(BigInteger count, BigInteger max, List<String> names) {
+    public Stats {
+      names = Rt.inList(names);
+    }
+
     /** JSON codec of `Stats` (Lean `Fixtures.ArrayLoops.Stats`, docs/design.md §3.5). */
     public static final Codec<ArrayLoops.Stats> CODEC = Codec.of(
         (v, out) -> {
@@ -181,6 +185,7 @@ public final class ArrayLoops {
 
   /** Lean: `Fixtures.ArrayLoops.sumArr` (Fixtures/ArrayLoops.lean:11) */
   public static BigInteger sumArr(List<BigInteger> xs) {
+    xs = Rt.inList(xs);
     BigInteger acc = BigInteger.ZERO;
     BigInteger sz = BigInteger.valueOf(xs.size());
     return sumArr_forInUnsafeLoop(xs, sz, BigInteger.ZERO, acc);
@@ -188,6 +193,7 @@ public final class ArrayLoops {
 
   /** Lean: `Fixtures.ArrayLoops.firstBig` (Fixtures/ArrayLoops.lean:17) */
   public static Optional<BigInteger> firstBig(List<BigInteger> xs, BigInteger k) {
+    xs = Rt.inList(xs);
     BigInteger sz = BigInteger.valueOf(xs.size());
     Optional<Optional<BigInteger>> x6 = firstBig_forInUnsafeLoop(k, xs, sz, BigInteger.ZERO, new Pair<>(Optional.empty(), Unit.UNIT)).fst();
     if (x6.isEmpty()) {
@@ -200,6 +206,7 @@ public final class ArrayLoops {
 
   /** Lean: `Fixtures.ArrayLoops.sumUntil` (Fixtures/ArrayLoops.lean:22) */
   public static BigInteger sumUntil(List<BigInteger> xs) {
+    xs = Rt.inList(xs);
     BigInteger acc = BigInteger.ZERO;
     BigInteger sz = BigInteger.valueOf(xs.size());
     return sumUntil_forInUnsafeLoop(xs, sz, BigInteger.ZERO, acc);
@@ -207,6 +214,7 @@ public final class ArrayLoops {
 
   /** Lean: `Fixtures.ArrayLoops.sumRange` (Fixtures/ArrayLoops.lean:30) */
   public static BigInteger sumRange(List<BigInteger> xs, BigInteger a, BigInteger b) {
+    xs = Rt.inList(xs);
     BigInteger acc = BigInteger.ZERO;
     List<BigInteger> x = Rt.extract(xs, a, b);
     BigInteger sz = BigInteger.valueOf(x.size());
@@ -215,6 +223,7 @@ public final class ArrayLoops {
 
   /** Lean: `Fixtures.ArrayLoops.checkArr` (Fixtures/ArrayLoops.lean:38) */
   public static Result<String, BigInteger> checkArr(List<BigInteger> xs) {
+    xs = Rt.inList(xs);
     BigInteger acc = BigInteger.ZERO;
     BigInteger sz = BigInteger.valueOf(xs.size());
     return checkArr_forInUnsafeLoop(xs, sz, BigInteger.ZERO, acc);
@@ -222,6 +231,7 @@ public final class ArrayLoops {
 
   /** Lean: `Fixtures.ArrayLoops.pairs` (Fixtures/ArrayLoops.lean:45) */
   public static List<Pair<BigInteger, BigInteger>> pairs(List<BigInteger> xs) {
+    xs = Rt.inList(xs);
     List<Pair<BigInteger, BigInteger>> out = Rt.own(List.of());
     BigInteger sz = BigInteger.valueOf(xs.size());
     return pairs_forInUnsafeLoop2(xs, xs, sz, BigInteger.ZERO, out);
@@ -229,6 +239,7 @@ public final class ArrayLoops {
 
   /** Lean: `Fixtures.ArrayLoops.stats` (Fixtures/ArrayLoops.lean:58) */
   public static Stats stats(List<String> ws) {
+    ws = Rt.inList(ws);
     BigInteger seen = BigInteger.ZERO;
     Stats s = new Stats(seen, seen, List.of());
     BigInteger sz = BigInteger.valueOf(ws.size());

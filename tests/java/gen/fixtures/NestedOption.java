@@ -19,6 +19,10 @@ public final class NestedOption {
 
   /** Lean: `Fixtures.NestedOption.Slots` */
   public record Slots(Optional<Optional<BigInteger>> nested, Optional<Unit> unit, List<Optional<Optional<String>>> values) {
+    public Slots {
+      values = Rt.inList(values);
+    }
+
     /** JSON codec of `Slots` (Lean `Fixtures.NestedOption.Slots`, docs/design.md §3.5). */
     public static final Codec<NestedOption.Slots> CODEC = Codec.of(
         (v, out) -> {
@@ -181,6 +185,7 @@ public final class NestedOption {
 
   /** Lean: `Fixtures.NestedOption.unitOps` (Fixtures/NestedOption.lean:51) */
   public static String unitOps(boolean b, List<Unit> xs) {
+    xs = Rt.inList(xs);
     Optional<Unit> y;
     if (b) {
       y = Optional.of(Unit.UNIT);
@@ -200,6 +205,7 @@ public final class NestedOption {
 
   /** Lean: `Fixtures.NestedOption.listOps` (Fixtures/NestedOption.lean:56) */
   public static String listOps(List<Optional<BigInteger>> xs) {
+    xs = Rt.inList(xs);
     Function<BigInteger, BigInteger> f3 = (BigInteger x6) -> x6.add(BigInteger.ONE);
     Optional<Optional<BigInteger>> firstNone = Rt.find(xs, (Optional<BigInteger> x) -> x.isEmpty());
     Optional<Optional<BigInteger>> firstBig = Rt.find(xs, (Optional<BigInteger> o) -> {
@@ -224,6 +230,7 @@ public final class NestedOption {
 
   /** Lean: `Fixtures.NestedOption.mapOps` (Fixtures/NestedOption.lean:64) */
   public static String mapOps(List<Pair<String, Optional<BigInteger>>> entries, String k) {
+    entries = Rt.inList(entries);
     Map<String, Optional<BigInteger>> m = Rt.mapOfList(entries);
     Map<String, Optional<BigInteger>> bumped = Rt.mapAlter(m, k, (Optional<Optional<BigInteger>> x) -> {
       if (x.isEmpty()) {

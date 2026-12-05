@@ -11,6 +11,7 @@ public final class FeatureFlags {
 
   /** Lean: `Examples.FeatureFlags.fnv1a` (Examples/FeatureFlags.lean:15) */
   public static long fnv1a(List<Long> bytes) {
+    bytes = Rt.inList(bytes);
     return Rt.foldl(bytes, 2166136261L, (Long h, Long b) -> ((h ^ (BigInteger.valueOf(b).longValue() & 0xFFFF_FFFFL)) * 16777619L) & 0xFFFF_FFFFL);
   }
 

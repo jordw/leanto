@@ -9,14 +9,15 @@ Python's int is arbitrary precision, like Lean's Nat and Int.
 
 from __future__ import annotations
 
+import functools
 import json
 import re
 import sys
 import threading
 
 from collections.abc import Callable, Iterable, Iterator, Mapping
-from dataclasses import dataclass
-from typing import Final, Literal, Never, NoReturn, Protocol, cast, override
+from dataclasses import dataclass, replace
+from typing import Any, Final, Literal, Never, NoReturn, Protocol, cast, override
 
 VERSION: Final = "0.2.0"
 """The leanto version this runtime belongs to."""
@@ -327,20 +328,38 @@ def get_bang[A](inst: Inhabited[A], xs: tuple[A, ...], i: int) -> A:
     return xs[i] if i < len(xs) else inst.default
 
 
-# A list built by `::` holds its elements in reverse, in a Python list of its
-# own that the generated code types as the tuple it stands for
-# (Leanto/InPlace.lean): `x :: xs` is a push. Nothing else sees the list:
-# `unrev` and `freeze` give tuples.
+# An array that only one place holds is updated in place: a Python list of
+# its own (`Owned`) that the generated code types as the tuple it stands for
+# (Leanto/Own.lean, "Python"). A list built by `::` holds its elements in
+# reverse in one (Leanto/InPlace.lean): `x :: xs` is a push. Nothing else
+# sees such a list: where ownership ends, `freeze`, `freeze_fields` and
+# `unrev` give tuples.
+
+
+class Owned[A](list[A]):
+    """A list that only its owner sees. Comparing one is a bug in leanto (a
+    list never equals the tuple it stands for), so it fails loudly instead of
+    answering `False`."""
+
+    __slots__ = ()
+
+    @override
+    def __eq__(self, other: object) -> bool:
+        raise AssertionError("leanto: an array updated in place was compared")
+
+    @override
+    def __ne__(self, other: object) -> bool:
+        raise AssertionError("leanto: an array updated in place was compared")
 
 
 def own[A](xs: tuple[A, ...]) -> tuple[A, ...]:
     """A private, growable copy of `xs`."""
-    return cast(tuple[A, ...], list(xs))
+    return cast(tuple[A, ...], Owned(xs))
 
 
 def rev_own[A](xs: tuple[A, ...]) -> tuple[A, ...]:
     """A private, growable copy of `xs` in reverse."""
-    return cast(tuple[A, ...], list(reversed(xs)))
+    return cast(tuple[A, ...], Owned(reversed(xs)))
 
 
 def push_owned[A](xs: tuple[A, ...], x: A) -> tuple[A, ...]:
@@ -349,13 +368,43 @@ def push_owned[A](xs: tuple[A, ...], x: A) -> tuple[A, ...]:
     return xs
 
 
+def set_owned[A](xs: tuple[A, ...], i: int, v: A) -> tuple[A, ...]:
+    """`Array.set!` on a list from `own`: out of range leaves it unchanged."""
+    if i < len(xs):
+        cast(list[A], xs)[i] = v
+    return xs
+
+
+def append_owned[A](xs: tuple[A, ...], ys: tuple[A, ...]) -> tuple[A, ...]:
+    """`xs ++ ys` on a list from `own`."""
+    cast(list[A], xs).extend(ys)
+    return xs
+
+
+def freeze_fields[T](x: T, *paths: str) -> T:
+    """`x` with the lists at the field paths `paths` (`"log"`, `"inner.buf"`)
+    made tuples: a structure whose arrays were updated in place, where
+    something that does not own them sees it (Leanto/Own.lean, "Python")."""
+    for p in paths:
+        x = _freeze_at(x, p.split("."))
+    return x
+
+
+def _freeze_at[T](x: T, path: list[str]) -> T:
+    if not path:
+        return cast(T, tuple(cast(tuple[object, ...], x)))
+    f = path[0]
+    return cast(T, replace(cast(Any, x), **{f: _freeze_at(getattr(x, f), path[1:])}))
+
+
 def unrev[A](xs: tuple[A, ...]) -> tuple[A, ...]:
     """The list a `rev_own` builder holds."""
     return tuple(reversed(xs))
 
 
 def freeze[A](xs: tuple[A, ...]) -> tuple[A, ...]:
-    """A builder as the tuple of its elements."""
+    """A builder, or an array updated in place, as the tuple of its elements
+    (the tuple itself when it is one already)."""
     return tuple(xs)
 
 
@@ -791,12 +840,46 @@ def _no_constant(name: str) -> Never:
     raise ValueError(f"{name} is not JSON")
 
 
+MAX_JSON_DEPTH = 512
+"""The deepest nesting of arrays and objects `parse_json` accepts: the codecs
+recurse once per level, so a deeper document is rejected (a `DecodeError`)
+before it can exhaust the stack. Every backend has the same limit
+(docs/limitations.md)."""
+
+
+def _too_deep() -> DecodeError:
+    return DecodeError("$", f"nested too deeply (more than {MAX_JSON_DEPTH} arrays and objects)")
+
+
 def parse_json(text: str | bytes) -> object:
     """JSON text, parsed (`NaN` and `Infinity` are rejected, as in JSON)."""
     try:
-        return json.loads(text, parse_constant=_no_constant)
+        j: object = json.loads(text, parse_constant=_no_constant)
     except ValueError as e:
         raise DecodeError("$", f"not JSON: {e}") from None
+    except RecursionError:
+        # `json.loads` recurses in C, with its own limit (a few thousand)
+        raise _too_deep() from None
+    # `json.loads` has no depth limit of its own: count without recursing
+    # (unless there are too few brackets for it to matter)
+    if isinstance(text, str):
+        if text.count("[") + text.count("{") <= MAX_JSON_DEPTH:
+            return j
+    elif text.count(b"[") + text.count(b"{") <= MAX_JSON_DEPTH:
+        return j
+    todo: list[tuple[object, int]] = [(j, 1)]
+    while todo:
+        x, d = todo.pop()
+        if isinstance(x, list):
+            ys = cast(list[object], x)
+        elif isinstance(x, dict):
+            ys = cast(dict[str, object], x).values()
+        else:
+            continue
+        if d > MAX_JSON_DEPTH:
+            raise _too_deep()
+        todo.extend((cast(object, y), d + 1) for y in ys if isinstance(y, (list, dict)))
+    return j
 
 
 _DEEP = 100_000
@@ -940,14 +1023,61 @@ _NAT = re.compile(r"0|[1-9][0-9]*")
 _INT = re.compile(r"0|-?[1-9][0-9]*")
 
 
+_STR_DIGITS = 4000
+"""Digits `int_of_digits` and `int_str` convert with `int` and `str`, below
+the limit Python 3.11+ puts on them (4300 digits by default,
+`sys.set_int_max_str_digits`; beyond it they raise `ValueError`). Longer
+numbers are split, in subquadratic time."""
+
+_STR_BIG = 10**_STR_DIGITS
+
+
+@functools.lru_cache(maxsize=64)
+def _pow10(k: int) -> int:
+    return 10**k
+
+
+def int_of_digits(s: str) -> int:
+    """`int(s)` for decimal digits with an optional `-`, of any length."""
+    if len(s) <= _STR_DIGITS:
+        return int(s)
+    if s[0] == "-":
+        return -int_of_digits(s[1:])
+    n = len(s)
+    k = _STR_DIGITS
+    while 2 * k < n:
+        k *= 2
+    return int_of_digits(s[: n - k]) * _pow10(k) + int_of_digits(s[n - k :])
+
+
+def int_str(v: int) -> str:
+    """`str(v)` for an integer of any size (`Nat.repr`, `Int.repr`)."""
+    if -_STR_BIG < v < _STR_BIG:
+        return str(v)
+    if v < 0:
+        return "-" + _digits_of(-v, 0)
+    return _digits_of(v, 0)
+
+
+def _digits_of(v: int, width: int) -> str:
+    """The digits of `v >= 0`, padded with zeros to `width`."""
+    if v < _STR_BIG:
+        return str(v).zfill(width)
+    k = _STR_DIGITS
+    while _pow10(2 * k) <= v:
+        k *= 2
+    hi, lo = divmod(v, _pow10(k))
+    return _digits_of(hi, max(width - k, 0)) + _digits_of(lo, k)
+
+
 def _decode_big(j: object, path: str, what: str, signed: bool) -> int:
     if not isinstance(j, str) or not (_INT if signed else _NAT).fullmatch(j):
         _fail(path, f"{what} as a string of decimal digits", j)
-    return int(j)
+    return int_of_digits(j)
 
 
 def _enc_big(v: int) -> Json:
-    return str(v)
+    return int_str(v)
 
 
 def _dec_nat(j: object, path: str) -> int:
@@ -973,10 +1103,11 @@ def uint_codec(bits: int) -> Codec[int]:
     if c is None:
 
         def dec(j: object, path: str) -> int:
-            n = _decode_big(j, path, f"a UInt{bits}", False)
-            if n >> bits:
-                raise DecodeError(path, f"{n} is out of range for UInt{bits}")
-            return n
+            # more than 20 digits is out of range (and not worth converting)
+            long = isinstance(j, str) and len(j) > 20 and _NAT.fullmatch(j) is not None
+            if long or _decode_big(j, path, f"a UInt{bits}", False) >> bits:
+                raise DecodeError(path, f"{j} is out of range for UInt{bits}")
+            return int(cast(str, j))
 
         c = _uint_codecs[bits] = Codec(_enc_big, dec)
     return c

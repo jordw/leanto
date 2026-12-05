@@ -100,6 +100,8 @@ KINDS: dict[str, Callable[[list[str]], Case[Any]] | None] = {
     "builtin.uints": lambda _: c(rt.prod_codec(U8, rt.prod_codec(U16, rt.prod_codec(U32, U64))),
                                  (255, (65535, (4294967295, 18446744073709551615)))),
     "builtin.ints": lambda _: c(rt.list_codec(rt.int_codec), (0, -1, 1, -18446744073709551617)),
+    "builtin.bigNats": lambda a: c(rt.list_codec(rt.nat_codec), (7 ** int(a[0]), 10 ** int(a[0]) + 1)),
+    "builtin.bigInts": lambda a: c(rt.list_codec(rt.int_codec), (-(7 ** int(a[0])), -(10 ** int(a[0])) - 1)),
     "builtin.map": lambda _: c(rt.map_codec(rt.prod_codec(rt.string_codec, rt.nat_codec), rt.bool_codec),
                                {("b", 2): True, ("a", 10): False, ("a", 9): True}),
     "builtin.set": lambda _: c(rt.set_codec(rt.string_codec), rt.set_of_list(("z", "é", "𝄞", "\ue000", "a"))),
@@ -108,7 +110,7 @@ KINDS: dict[str, Callable[[list[str]], Case[Any]] | None] = {
 
 
 def test_codecs_agree_with_leans_encoding_on_every_vector() -> None:
-    assert len(VECTORS) == 107
+    assert len(VECTORS) == 109
     seen: set[str] = set()
     for v in VECTORS:
         kind: str = v["kind"]
@@ -311,6 +313,43 @@ def test_decoders_reject_malformed_input_with_the_json_path() -> None:
     with pytest.raises(rt.DecodeError) as e:
         rt.decode_field({"a b": 1}, "$", "a b", rt.nat_codec)
     assert str(e.value) == '$["a b"]: expected a Nat as a string of decimal digits, got the number 1'
+
+
+def test_numbers_past_pythons_4300_digit_limit_decode_and_encode() -> None:
+    nines = "9" * 200_000
+    assert rt.nat_codec.decode(f'"{nines}"') == 10**200_000 - 1
+    assert rt.nat_codec.encode(10**200_000 - 1) == f'"{nines}"'
+    assert rt.int_codec.encode(-(10**200_000)) == f'"-1{"0" * 200_000}"'
+    assert rt.int_str(-(10**9000) - 7) == "-1" + "0" * 8999 + "7"
+    with pytest.raises(rt.DecodeError) as e:
+        rt.uint_codec(64).decode(f'"{nines}"')
+    assert str(e.value) == f"$: {nines} is out of range for UInt64"
+
+
+def _deep_tree(n: int) -> str:
+    """A Tree chain of n + 1 nodes: 2n + 2 nested arrays and objects."""
+    return '{"tag":"node","label":"","children":[' * (n + 1) + "]}" * (n + 1)
+
+
+def test_deeply_nested_json_is_a_decode_error_not_a_recursion_error() -> None:
+    too_deep = "$: nested too deeply (more than 512 arrays and objects)"
+    # 512 levels decode; 513 do not
+    T.tree_codec.decode(_deep_tree(255))
+    cases: list[tuple[rt.Codec[Any], str, str]] = [
+        (T.tree_codec, _deep_tree(256), too_deep),
+        (rt.list_codec(rt.nat_codec), "[" * 512 + "]" * 512,
+         "$[0]: expected a Nat as a string of decimal digits, got an array"),
+    ]
+    for n in (513, 10_000, 100_000):
+        cases += [
+            (rt.list_codec(rt.nat_codec), "[" * n + "]" * n, too_deep),
+            (rt.unit_codec, '{"a":' * n + "null" + "}" * n, too_deep),
+            (T.tree_codec, _deep_tree(n), too_deep),
+        ]
+    for codec, text, message in cases:
+        with pytest.raises(rt.DecodeError) as e:
+            codec.decode(text)
+        assert str(e.value) == message, text[:20]
 
 
 def test_decode_errors_carry_path_and_message() -> None:

@@ -567,9 +567,17 @@ module Leanto
       def decode_value(j, path = "$") = @dec.(j, path)
     end
 
+    # The deepest nesting of arrays and objects `parse_json` accepts: the codecs
+    # recurse once per level, so a deeper document is rejected (a DecodeError)
+    # before it can overflow the stack. Every backend has the same limit
+    # (docs/limitations.md).
+    MAX_JSON_DEPTH = 512
+
     # JSON text, parsed (deeply frozen).
     def parse_json(text)
-      JSON.parse(text, freeze: true, max_nesting: false)
+      JSON.parse(text, freeze: true, max_nesting: MAX_JSON_DEPTH)
+    rescue JSON::NestingError
+      raise DecodeError.new("$", "nested too deeply (more than #{MAX_JSON_DEPTH} arrays and objects)")
     rescue JSON::ParserError => e
       raise DecodeError.new("$", "not JSON: #{e.message}")
     end

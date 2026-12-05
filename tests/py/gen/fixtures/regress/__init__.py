@@ -120,7 +120,7 @@ def _append_loop_for_in_loop(as2: tuple[tuple[int, ...], ...], as_: tuple[tuple[
             return b
         else:
             head = as_[i]
-            i, b = i + 1, b + head
+            i, b = i + 1, rt.append_owned(b, head)
             continue
 
 
@@ -326,7 +326,7 @@ def label_of(x: Labeled) -> str:
     """Lean: `Fixtures.Regress.labelOf` (Fixtures/Regress.lean:152)."""
     match x:
         case Item(tag=tag, n=n):
-            return tag + str(n)
+            return tag + rt.int_str(n)
         case Blank():
             return "?"
 
@@ -392,7 +392,7 @@ def swatches(ns: tuple[int, ...]) -> int:
 
 def dec_keys(ns: tuple[int, ...]) -> int:
     """Lean: `Fixtures.Regress.decKeys` (Fixtures/Regress.lean:219)."""
-    return len(rt.set_of_list(tuple(DecKey(n=rt.nat_mod(n, 2), s=str(rt.nat_mod(n, 3))) for n in ns)))
+    return len(rt.set_of_list(tuple(DecKey(n=rt.nat_mod(n, 2), s=rt.int_str(rt.nat_mod(n, 3))) for n in ns)))
 
 
 def doubled_has(xs: tuple[int, ...], n: int) -> bool:
@@ -606,8 +606,8 @@ def live_tag(adds: tuple[tuple[str, int], ...], removed: tuple[tuple[str, int], 
 
 def append_loop(xss: tuple[tuple[int, ...], ...]) -> tuple[int, ...]:
     """Lean: `Fixtures.Regress.appendLoop` (Fixtures/Regress.lean:419)."""
-    out: tuple[int, ...] = ()
-    return _append_loop_for_in_loop(xss, xss, out)
+    out: tuple[int, ...] = rt.own(())
+    return rt.freeze(_append_loop_for_in_loop(xss, xss, out))
 
 
 def _pt_codec() -> rt.Codec[Pt]:

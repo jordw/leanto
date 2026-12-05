@@ -129,13 +129,18 @@ def _trail_step_at_option_t[T](t2: _Trail_at_OptionT[T], x: T | None) -> _Trail_
     return _Trail_at_OptionT(log=rt.array_push(t2.log, x), last=rt.Some(x))
 
 
+def _trail_step_at_option_t_owned[T](t2: _Trail_at_OptionT[T], x: T | None) -> _Trail_at_OptionT[T]:
+    """Lean: `Fixtures.GenericOption.trailStep._boxed.OptionT.owned` (Fixtures/GenericOption.lean:113)."""
+    return _Trail_at_OptionT(log=rt.push_owned(t2.log, x), last=rt.Some(x))
+
+
 def _show_opt(x: int | None) -> str:
     """Lean: `Fixtures.GenericOption.showOpt` (Fixtures/GenericOption.lean:31)."""
     if x is None:
         return "-"
     else:
         val = x
-        return str(val)
+        return rt.int_str(val)
 
 
 def _show_nested(x: rt.Some[int | None] | None) -> str:
@@ -217,18 +222,19 @@ def _pick_mapped[B, C](f: Callable[[B], C], xs: tuple[B | None, ...]) -> rt.Some
 
 def _trail_opts[B](xs: tuple[B | None, ...]) -> _Trail_at_OptionT[B]:
     """Lean: `Fixtures.GenericOption.trailOpts` (Fixtures/GenericOption.lean:116)."""
-    return functools.reduce(_trail_step_at_option_t, xs, _Trail_at_OptionT(log=(), last=None))
+    return functools.reduce(_trail_step_at_option_t_owned, xs, _Trail_at_OptionT(log=rt.own(()), last=None))
 
 
 def _trail_loop[B](t: _Trail_at_OptionT[B], x: tuple[B | None, ...]) -> _Trail_at_OptionT[B]:
     """Lean: `Fixtures.GenericOption.trailLoop` (Fixtures/GenericOption.lean:121)."""
     i: int = 0
+    t = _Trail_at_OptionT(log=rt.own(t.log), last=t.last)
     while True:
         if i >= len(x):
             return t
         else:
             head = x[i]
-            t, i = _trail_step_at_option_t(t, head), i + 1
+            t, i = _trail_step_at_option_t_owned(t, head), i + 1
             continue
 
 
@@ -249,7 +255,7 @@ def _show_nested3(x: rt.Some[rt.Some[int | None] | None] | None) -> str:
 def _show_boxes(b: _Boxes[int]) -> str:
     """Lean: `Fixtures.GenericOption.showBoxes` (Fixtures/GenericOption.lean:133)."""
     x8 = b.inner
-    return "count=" + str(b.count) + " v=" + _show_nested(x8.v) + " all=" + list_to_string(inst_to_string_string(), tuple(_show_opt(a) for a in x8.all))
+    return "count=" + rt.int_str(b.count) + " v=" + _show_nested(x8.v) + " all=" + list_to_string(inst_to_string_string(), tuple(_show_opt(a) for a in x8.all))
 
 
 def _parse_opt(s: str) -> int | None:
@@ -280,7 +286,7 @@ def run_generic(w: str, arg: str) -> str:
         def _f(x13: tuple[int | None, int]) -> tuple[str, int | None]:
             fst2 = x13[0]
             snd2 = x13[1]
-            return ("k" + str(snd2), fst2)
+            return ("k" + rt.int_str(snd2), fst2)
         return _show_nested(_lookup_at_option_t(x18, "k1", tuple(map(_f, rt.list_zip_idx(xs, 0)))))
     elif w == "two":
         x43 = _last_two_at_option_t(xs)
@@ -318,7 +324,7 @@ def run_generic(w: str, arg: str) -> str:
         def _f3(x4: tuple[int | None, int]) -> tuple[str, int | None]:
             fst = x4[0]
             snd = x4[1]
-            return ("k" + str(snd), fst)
+            return ("k" + rt.int_str(snd), fst)
         return _show_nested(_lookup_opt(x18, "k1", tuple(map(_f3, rt.list_zip_idx(xs, 0)))))
     elif w == "holderOpts":
         return show_holder(holder_of_opts(xs))
@@ -329,14 +335,17 @@ def run_generic(w: str, arg: str) -> str:
     elif w == "pickMapped":
         return _show_nested(_pick_mapped(lambda x: x + 10, xs))
     elif w == "trail":
-        return _show_trail(_trail_opts(xs))
+        return _show_trail(rt.freeze_fields(_trail_opts(xs), "log"))
     elif w == "trailKeep":
         t = _trail_opts(xs)
+        t = rt.freeze_fields(t, "log")
         u = _trail_step_at_option_t(t, 9)
         return _show_trail(u) + " | " + _show_trail(t)
     elif w == "trailLoop":
         t2 = _trail_opts(xs)
+        t2 = rt.freeze_fields(t2, "log")
         u2 = _trail_loop(t2, xs + rt.list_cons(None, ()))
+        u2 = rt.freeze_fields(u2, "log")
         return _show_trail(u2) + " | " + _show_trail(t2)
     else:
         return "unknown"

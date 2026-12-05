@@ -25,7 +25,8 @@
 #      behaviour tests (go test in tests/go)
 #   8. Java: snapshot (tests/java/gen), javac (also over Fixtures.JavaTypeVars,
 #      generated on its own: Java only)
-#      -Xlint:all -Werror, the JUnit 5 tests
+#      -Xlint:all -Werror, the JUnit 5 tests; two libraries generated with
+#      different --package prefixes on one classpath (tests/java/packages)
 #   2b. explore: tests/explore/run.sh (Paxos and its mutants, bounded
 #      exhaustive exploration) must give the expected verdicts, and its
 #      output must match tests/explore/explore.txt
@@ -35,7 +36,9 @@
 #  10. Rust: snapshot of the generated crate (tests/rs/gen), cargo clippy
 #      -D warnings over it and the tests, cargo test (tests/rs)
 #  11. host: tests/host, a host Lean project requiring leanto by path,
-#      builds, regenerates TS and Ruby (snapshot tests/host/gen) and runs them
+#      builds, regenerates TS and Ruby (snapshot tests/host/gen) and runs them;
+#      then tests/hardening: the standalone binary refuses a lean-toolchain
+#      naming another toolchain, and never writes or removes outside --out
 #  12. docs/costs.md lists every primitive (tests/perf/check_costs.py)
 # `bin/test --update` rewrites the snapshots instead of comparing them.
 # `bin/test --perf` runs the scaling benchmarks instead (tests/perf/: a few
@@ -268,6 +271,8 @@ dev sh -c 'set -e
 echo "== junit"
 dev java -jar /opt/junit/junit-platform-console-standalone.jar execute --class-path "$rel/jout" \
   --scan-class-path --fail-if-no-tests --disable-banner --disable-ansi-colors --details=summary
+echo "== java: two libraries with --package prefixes on one classpath (tests/java/packages/run.sh)"
+dev sh tests/java/packages/run.sh "$rel"
 # --- end java ---
 echo "== pyright --strict"
 dev pyright -p tests/py/pyrightconfig.json
@@ -283,6 +288,8 @@ dev bash tests/visibility.sh
 echo "== host project (leanto as a Lake dependency: tests/host/run.sh)"
 if $update; then dev sh tests/host/run.sh --update; else dev sh tests/host/run.sh; fi
 # --- end host ---
+echo "== hardening (lean-toolchain, --out, module arguments: tests/hardening/run.sh)"
+dev sh tests/hardening/run.sh
 # --- apps ---
 echo "== apps/billing (a realistic app: apps/billing/run.sh)"
 if $update; then dev sh apps/billing/run.sh --update; else dev sh apps/billing/run.sh; fi

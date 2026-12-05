@@ -122,6 +122,8 @@ class CodecTest < Minitest::Test
        [255, [65_535, [4_294_967_295, 18_446_744_073_709_551_615]]]]
     },
     "builtin.ints" => ->(_) { [Rt.list_codec(Rt.int_codec), [0, -1, 1, -18_446_744_073_709_551_617]] },
+    "builtin.bigNats" => ->(a) { [Rt.list_codec(Rt.nat_codec), [7**a[0].to_i, (10**a[0].to_i) + 1]] },
+    "builtin.bigInts" => ->(a) { [Rt.list_codec(Rt.int_codec), [-(7**a[0].to_i), -(10**a[0].to_i) - 1]] },
     "builtin.map" => lambda { |_|
       [Rt.map_codec(Rt.prod_codec(Rt.string_codec, Rt.nat_codec), Rt.bool_codec),
        { ["b", 2] => true, ["a", 10] => false, ["a", 9] => true }]
@@ -131,7 +133,7 @@ class CodecTest < Minitest::Test
   }.freeze
 
   def test_codecs_agree_with_leans_encoding_on_every_vector
-    assert_equal 107, VECTORS.size
+    assert_equal 109, VECTORS.size
     seen = {}
     VECTORS.each do |v|
       kind = v["kind"]
@@ -320,6 +322,29 @@ class CodecTest < Minitest::Test
     assert e.message.start_with?("$: not JSON: "), e.message
     e = assert_raises(Rt::DecodeError) { Rt.decode_field({ "a b" => 1 }, "$", "a b", Rt.nat_codec) }
     assert_equal "$[\"a b\"]: #{nat}, got the number 1", e.message
+  end
+
+  # A Tree chain of n + 1 nodes: 2n + 2 nested arrays and objects.
+  def deep_tree(n) = ('{"tag":"node","label":"","children":[' * (n + 1)) + ("]}" * (n + 1))
+
+  def test_deeply_nested_json_is_a_decode_error_not_a_stack_overflow
+    too_deep = "$: nested too deeply (more than 512 arrays and objects)"
+    # 512 levels decode; 513 do not
+    Fixtures::Trees.tree_codec.decode(deep_tree(255))
+    cases = [
+      [Fixtures::Trees.tree_codec, deep_tree(256), too_deep],
+      [Rt.list_codec(Rt.nat_codec), ("[" * 512) + ("]" * 512),
+       "$[0]: expected a Nat as a string of decimal digits, got an array"]
+    ]
+    [513, 10_000, 100_000].each do |n|
+      cases << [Rt.list_codec(Rt.nat_codec), ("[" * n) + ("]" * n), too_deep]
+      cases << [Rt.unit_codec, ('{"a":' * n) + "null" + ("}" * n), too_deep]
+      cases << [Fixtures::Trees.tree_codec, deep_tree(n), too_deep]
+    end
+    cases.each do |codec, text, message|
+      e = assert_raises(Rt::DecodeError) { codec.decode(text) }
+      assert_equal message, e.message, text[0, 20]
+    end
   end
 
   def test_decode_errors_carry_path_and_reason

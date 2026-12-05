@@ -38,7 +38,7 @@ def _show_opt(x: int | None) -> str:
         return "-"
     else:
         val = x
-        return str(val)
+        return rt.int_str(val)
 
 
 def show_nested(x: rt.Some[int | None] | None) -> str:
@@ -190,7 +190,7 @@ def map_ops(entries: tuple[tuple[str, int | None], ...], k: str) -> str:
         y = "true"
     else:
         y = "false"
-    return "get=" + show_nested(rt.map_get_boxed(m, k)) + " get?=" + show_nested(rt.map_get_boxed(m, k)) + " getD=" + _show_opt(rt.map_get_d(m, k, 7)) + " contains=" + y + " alter=" + show_nested(rt.map_get_boxed(bumped, k)) + " size=" + str(len(bumped))
+    return "get=" + show_nested(rt.map_get_boxed(m, k)) + " get?=" + show_nested(rt.map_get_boxed(m, k)) + " getD=" + _show_opt(rt.map_get_d(m, k, 7)) + " contains=" + y + " alter=" + show_nested(rt.map_get_boxed(bumped, k)) + " size=" + rt.int_str(len(bumped))
 
 
 def mk_slots(o: rt.Some[int | None] | None, b: bool) -> Slots:
@@ -205,7 +205,7 @@ def mk_slots(o: rt.Some[int | None] | None, b: bool) -> Slots:
 
 def describe_slots(s: Slots) -> str:
     """Lean: `Fixtures.NestedOption.describeSlots` (Fixtures/NestedOption.lean:83)."""
-    return show_nested(s.nested) + " " + _show_unit(s.unit) + " " + str(len(s.values))
+    return show_nested(s.nested) + " " + _show_unit(s.unit) + " " + rt.int_str(len(s.values))
 
 
 def run_nested(w: str, arg: str) -> str:
@@ -259,7 +259,7 @@ def run_nested(w: str, arg: str) -> str:
         def _f(x: tuple[str, int]) -> tuple[str, int | None]:
             fst = x[0]
             snd = x[1]
-            return ("k" + str(snd), _parse_opt(fst))
+            return ("k" + rt.int_str(snd), _parse_opt(fst))
         x55 = tuple(map(_f, rt.list_zip_idx(vs, 0)))
         x56 = items[-1] if items else None
         if x56 is None:

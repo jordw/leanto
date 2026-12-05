@@ -4,6 +4,7 @@ package fixtures;
 import java.math.BigInteger;
 import leanto.rt.Codec;
 import leanto.rt.Codecs;
+import leanto.rt.Rt;
 
 /** Lean module `Fixtures.UnusedParam`. */
 public final class UnusedParam {

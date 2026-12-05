@@ -7,7 +7,7 @@ from dataclasses import dataclass, replace
 from typing import cast
 
 from .. import leanto_rt as rt
-from ..lean import ToString, inst_to_string_nat, inst_to_string_string, list_to_string
+from ..lean import BEq, ToString, array_inst_b_eq, array_is_eqv_aux, inst_b_eq_of_decidable_eq, inst_to_string_array, inst_to_string_nat, inst_to_string_string, list_beq, list_elem, list_to_string
 
 __all__: list[str] = ["Hold", "hold_codec", "hold_run", "hold_step", "run_alias"]
 
@@ -33,34 +33,53 @@ class Hold:
     n: int
 
 
+@dataclass(frozen=True, slots=True)
+class _Tally:
+    hits: tuple[int, ...]
+    names: tuple[int, ...]
+
+
 def _build(n: int) -> Mapping[str, int]:
     """Lean: `Fixtures.Aliasing.build` (Fixtures/Aliasing.lean:15)."""
     x5: Mapping[str, int] = {}
-    return functools.reduce(lambda m, i: rt.map_insert(m, str(i), i), tuple(range(n)), x5)
+    return functools.reduce(lambda m, i: rt.map_insert(m, rt.int_str(i), i), tuple(range(n)), x5)
 
 
 def _show_map(m: Mapping[str, int]) -> str:
     """Lean: `Fixtures.Aliasing.showMap` (Fixtures/Aliasing.lean:18)."""
-    ks = tuple(a for a in tuple(str(n) for n in tuple(range(12))) if a in m)
-    return str(len(m)) + ":" + ",".join(tuple(k + "=" + str(rt.map_get_d(m, k, 0)) for k in ks))
+    ks = tuple(a for a in tuple(rt.int_str(n) for n in tuple(range(12))) if a in m)
+    return rt.int_str(len(m)) + ":" + ",".join(tuple(k + "=" + rt.int_str(rt.map_get_d(m, k, 0)) for k in ks))
 
 
 def _push_n(arr: tuple[int, ...], x: int) -> tuple[int, ...]:
     """Lean: `Fixtures.Aliasing.pushN` (Fixtures/Aliasing.lean:27)."""
+    arr = rt.own(arr)
     while True:
         if x == 0:
             return arr
         else:
             n = rt.nat_sub(x, 1)
-            arr, x = rt.array_push(arr, n), n
+            arr, x = rt.push_owned(arr, n), n
+            continue
+
+
+def _push_n_owned(arr: tuple[int, ...], x: int) -> tuple[int, ...]:
+    """Lean: `Fixtures.Aliasing.pushN.owned` (Fixtures/Aliasing.lean:27)."""
+    while True:
+        if x == 0:
+            return arr
+        else:
+            n = rt.nat_sub(x, 1)
+            arr, x = rt.push_owned(arr, n), n
             continue
 
 
 def _set_all(arr: tuple[int, ...], v: int, i: int) -> tuple[int, ...]:
     """Lean: `Fixtures.Aliasing.setAll` (Fixtures/Aliasing.lean:32)."""
+    arr = rt.own(arr)
     while True:
         if i < len(arr):
-            arr, i = rt.array_set(arr, i, v), i + 1
+            arr, i = rt.set_owned(arr, i, v), i + 1
             continue
         else:
             return arr
@@ -69,12 +88,13 @@ def _set_all(arr: tuple[int, ...], v: int, i: int) -> tuple[int, ...]:
 def _append_each(acc: tuple[int, ...], x: tuple[int, ...]) -> tuple[int, ...]:
     """Lean: `Fixtures.Aliasing.appendEach` (Fixtures/Aliasing.lean:38)."""
     i: int = 0
+    acc = rt.own(acc)
     while True:
         if i >= len(x):
             return acc
         else:
             head = x[i]
-            acc, i = acc + rt.list_cons(head, ()), i + 1
+            acc, i = rt.push_owned(acc, head), i + 1
             continue
 
 
@@ -169,7 +189,7 @@ def _push_len(s: str, x: int) -> str:
             return s
         else:
             n = rt.nat_sub(x, 1)
-            s, x = s + str(len(s)), n
+            s, x = s + rt.int_str(len(s)), n
             continue
 
 
@@ -181,7 +201,7 @@ def _push_both(s: str, x: int) -> tuple[str, str]:
             return ("".join(s_buf), "".join(s_buf) + "!")
         else:
             n = rt.nat_sub(x, 1)
-            s_buf, x = rt.strbuf_add(s_buf, str(n)), n
+            s_buf, x = rt.strbuf_add(s_buf, rt.int_str(n)), n
             continue
 
 
@@ -197,21 +217,36 @@ def _step_st(s: _St, i: int) -> _St:
     return _St(log=rt.array_push(s.log, i), votes=rt.panic_unless(x5 < len(x3), "Error: index out of bounds", rt.array_set(x3, x5, i)), items=s.items + rt.list_cons(i, ()), n=s.n + 1)
 
 
+def _step_st_owned(s: _St, i: int) -> _St:
+    """Lean: `Fixtures.Aliasing.stepSt.owned` (Fixtures/Aliasing.lean:103)."""
+    x3 = s.votes
+    x5 = rt.nat_mod(i, 3)
+    return _St(log=rt.push_owned(s.log, i), votes=rt.panic_unless(x5 < len(x3), "Error: index out of bounds", rt.set_owned(x3, x5, i)), items=rt.push_owned(s.items, i), n=s.n + 1)
+
+
+def _step_st_owned2(s: _St, i: int) -> _St:
+    """Lean: `Fixtures.Aliasing.stepSt.owned2` (Fixtures/Aliasing.lean:103)."""
+    x3 = s.votes
+    x5 = rt.nat_mod(i, 3)
+    return _St(log=rt.array_push(s.log, i), votes=rt.panic_unless(x5 < len(x3), "Error: index out of bounds", rt.set_owned(x3, x5, i)), items=rt.push_owned(s.items, i), n=s.n + 1)
+
+
 def _run_st(s: _St, x: int) -> _St:
     """Lean: `Fixtures.Aliasing.runSt` (Fixtures/Aliasing.lean:107)."""
+    s = _St(log=rt.own(s.log), votes=rt.own(s.votes), items=rt.own(s.items), n=s.n)
     while True:
         if x == 0:
             return s
         else:
             n = rt.nat_sub(x, 1)
-            s, x = _step_st(s, n), n
+            s, x = _step_st_owned(s, n), n
             continue
 
 
 def _maybe_step(s: _St, i: int) -> _St:
     """Lean: `Fixtures.Aliasing.maybeStep` (Fixtures/Aliasing.lean:112)."""
     if rt.nat_mod(i, 2) == 0:
-        return _step_st(s, i)
+        return _step_st_owned(s, i)
     else:
         return s
 
@@ -220,6 +255,12 @@ def _step_box(b: _Box, i: int) -> _Box:
     """Lean: `Fixtures.Aliasing.stepBox` (Fixtures/Aliasing.lean:116)."""
     x = b.st
     return _Box(st=replace(x, log=rt.array_push(x.log, i)), tag=b.tag)
+
+
+def _step_box_owned(b: _Box, i: int) -> _Box:
+    """Lean: `Fixtures.Aliasing.stepBox.owned` (Fixtures/Aliasing.lean:116)."""
+    x = b.st
+    return _Box(st=replace(x, log=rt.push_owned(x.log, i)), tag=b.tag)
 
 
 def _step_both(s: _St, i: int) -> tuple[_St, _St]:
@@ -238,23 +279,24 @@ def _step_read(s: _St, i: int) -> tuple[_St, int]:
 def _show_st(s: _St) -> str:
     """Lean: `Fixtures.Aliasing.showSt` (Fixtures/Aliasing.lean:128)."""
     x: ToString[int] = inst_to_string_nat()
-    return "#" + list_to_string(x, s.log) + "/" + ("#" + list_to_string(x, s.votes)) + "/" + list_to_string(x, s.items) + "/" + str(s.n)
+    return "#" + list_to_string(x, s.log) + "/" + ("#" + list_to_string(x, s.votes)) + "/" + list_to_string(x, s.items) + "/" + rt.int_str(s.n)
 
 
 def _hold_go(h: Hold, x: int) -> Hold:
     """Lean: `Fixtures.Aliasing.holdGo` (Fixtures/Aliasing.lean:137)."""
+    h = Hold(log=rt.own(h.log), tags=rt.own(h.tags), n=h.n)
     while True:
         if x == 0:
             return h
         else:
             n = rt.nat_sub(x, 1)
-            h, x = Hold(log=rt.array_push(h.log, n), tags=h.tags + rt.list_cons(str(n), ()), n=h.n + 1), n
+            h, x = Hold(log=rt.push_owned(h.log, n), tags=rt.push_owned(h.tags, rt.int_str(n)), n=h.n + 1), n
             continue
 
 
 def hold_run(h: Hold, k: int) -> Hold:
     """Lean: `Fixtures.Aliasing.holdRun` (Fixtures/Aliasing.lean:141)."""
-    return _hold_go(h, k)
+    return rt.freeze_fields(_hold_go(h, k), "log", "tags")
 
 
 def hold_step(h: Hold, i: int) -> Hold:
@@ -263,8 +305,259 @@ def hold_step(h: Hold, i: int) -> Hold:
     return Hold(log=rt.panic_unless(0 < len(x2), "Error: index out of bounds", rt.array_set(x2, 0, i)), tags=h.tags, n=h.n + 1)
 
 
+def _inst_b_eq_tally() -> BEq[_Tally]:
+    """Lean: `Fixtures.Aliasing.instBEqTally` (Fixtures/Aliasing.lean:157)."""
+    return BEq(beq=_inst_b_eq_tally_beq)
+
+
+def _inst_b_eq_tally_beq(x: _Tally, x2: _Tally) -> bool:
+    """Lean: `Fixtures.Aliasing.instBEqTally.beq` (Fixtures/Aliasing.lean:157)."""
+    hits = x.hits
+    names = x.names
+    hits2 = x2.hits
+    names2 = x2.names
+    x4 = len(hits)
+    x6 = x4 == len(hits2)
+    if x6:
+        return array_is_eqv_aux(hits, hits2, lambda a, b: a == b, x4) and list_beq(inst_b_eq_of_decidable_eq(lambda a2, b2: a2 == b2), names, names2)
+    else:
+        return x6
+
+
+def _push_until(arr: tuple[int, ...], target: tuple[int, ...], x: int) -> int:
+    """Lean: `Fixtures.Aliasing.pushUntil` (Fixtures/Aliasing.lean:159)."""
+    while True:
+        if x == 0:
+            return len(arr)
+        else:
+            n = rt.nat_sub(x, 1)
+            y: bool
+            x4 = len(arr)
+            x6 = x4 == len(target)
+            if x6:
+                y = array_is_eqv_aux(arr, target, lambda a, b: a == b, x4)
+            else:
+                y = x6
+            if y:
+                return len(arr)
+            else:
+                arr, x = rt.array_push(arr, len(arr)), n
+                continue
+
+
+def _tally_go(t: _Tally, x: int) -> _Tally:
+    """Lean: `Fixtures.Aliasing.tallyGo` (Fixtures/Aliasing.lean:164)."""
+    t = _Tally(hits=rt.own(t.hits), names=rt.own(t.names))
+    while True:
+        if x == 0:
+            return t
+        else:
+            n = rt.nat_sub(x, 1)
+            t, x = _Tally(hits=rt.push_owned(t.hits, n), names=rt.push_owned(t.names, n * 2)), n
+            continue
+
+
+def _no_tally() -> _Tally:
+    """Lean: `Fixtures.Aliasing.noTally` (Fixtures/Aliasing.lean:169)."""
+    return _Tally(hits=(), names=())
+
+
+def _join_set(b: bool, other: tuple[int, ...], k: int) -> tuple[int, ...]:
+    """Lean: `Fixtures.Aliasing.joinSet` (Fixtures/Aliasing.lean:171)."""
+    y: tuple[int, ...]
+    if b:
+        y = _push_n_owned(rt.own(()), k)
+        y = rt.freeze(y)
+    else:
+        y = other
+    return rt.panic_unless(0 < len(y), "Error: index out of bounds", rt.array_set(y, 0, 7))
+
+
+def _set_copy(a: tuple[int, ...], i: int) -> int:
+    """Lean: `Fixtures.Aliasing.setCopy` (Fixtures/Aliasing.lean:176)."""
+    b = rt.panic_unless(0 < len(a), "Error: index out of bounds", rt.array_set(a, 0, i))
+    return functools.reduce(lambda x1, x2: x1 + x2, b, 0)
+
+
+def _push_self(arr: tuple[int, ...], x: int) -> tuple[int, ...]:
+    """Lean: `Fixtures.Aliasing.pushSelf` (Fixtures/Aliasing.lean:181)."""
+    while True:
+        if x == 0:
+            return arr
+        else:
+            n = rt.nat_sub(x, 1)
+            arr, x = rt.array_push(arr, _set_copy(arr, n)), n
+            continue
+
+
+def _mix_go(arr: tuple[int, ...], other: tuple[int, ...], x: int) -> tuple[int, ...]:
+    """Lean: `Fixtures.Aliasing.mixGo` (Fixtures/Aliasing.lean:187)."""
+    while True:
+        if x == 0:
+            return arr
+        else:
+            n = rt.nat_sub(x, 1)
+            if rt.nat_mod(n, 2) == 0:
+                arr, x = other, n
+                continue
+            else:
+                arr, x = _push_n_owned(rt.own(()), n), n
+                arr = rt.freeze(arr)
+                continue
+
+
+def _run_compared(w: str, n: int) -> str:
+    """Lean: `Fixtures.Aliasing.runCompared` (Fixtures/Aliasing.lean:192)."""
+    x7: ToString[int] = inst_to_string_nat()
+    if w == "eqArr":
+        x13: tuple[int, ...] = ()
+        a5 = _push_n(x13, n)
+        y: str
+        y2: bool
+        x35 = len(a5)
+        x37 = x35 == len(a5)
+        if x37:
+            a5 = rt.freeze(a5)
+            y2 = array_is_eqv_aux(a5, a5, lambda a4, b4: a4 == b4, x35)
+        else:
+            y2 = x37
+            a5 = rt.freeze(a5)
+        if y2:
+            y = "true"
+        else:
+            y = "false"
+        y3: str
+        y4: bool
+        x45 = rt.array_push((), 0)
+        x46 = len(a5)
+        x48 = x46 == len(x45)
+        if x48:
+            y4 = array_is_eqv_aux(a5, x45, lambda a3, b3: a3 == b3, x46)
+        else:
+            y4 = x48
+        if y4:
+            y3 = "true"
+        else:
+            y3 = "false"
+        x53 = rt.int_str(_push_until(x13, rt.array_push(rt.array_push(rt.array_push((), 0), 1), 2), n)) + " " + rt.int_str(_push_until(x13, rt.array_push(rt.array_push((), 0), 5), n)) + " " + y + " " + y3 + " "
+        x54 = _push_n(a5, 1)
+        x55 = len(x54)
+        if x55 == len(a5):
+            x54 = rt.freeze(x54)
+            if array_is_eqv_aux(x54, a5, lambda a2, b2: a2 == b2, x55):
+                return x53 + "true"
+        return x53 + "false"
+    elif w == "eqTally":
+        a6 = _tally_go(_no_tally(), n)
+        a6 = rt.freeze_fields(a6, "hits", "names")
+        c = _tally_go(a6, 1)
+        y5: str
+        if _inst_b_eq_tally_beq(a6, a6):
+            y5 = "true"
+        else:
+            y5 = "false"
+        y6: str
+        c = rt.freeze_fields(c, "hits", "names")
+        if _inst_b_eq_tally_beq(a6, c):
+            y6 = "true"
+        else:
+            y6 = "false"
+        y7: str
+        if _inst_b_eq_tally_beq(c, c):
+            y7 = "true"
+        else:
+            y7 = "false"
+        x86 = a6.hits
+        y8: str
+        y9: bool
+        x87 = len(x86)
+        x89 = x87 == len(x86)
+        if x89:
+            y9 = array_is_eqv_aux(x86, x86, lambda a, b: a == b, x87)
+        else:
+            y9 = x89
+        if y9:
+            y8 = "true"
+        else:
+            y8 = "false"
+        y10: str
+        if list_beq(inst_b_eq_of_decidable_eq(lambda a7, b5: a7 == b5), a6.names, c.names):
+            y10 = "true"
+        else:
+            y10 = "false"
+        return y5 + " " + y6 + " " + y7 + " " + y8 + " " + y10 + " " + ("#" + list_to_string(x7, x86))
+    elif w == "inMap":
+        a8 = _tally_go(_no_tally(), n)
+        x113: Mapping[str, _Tally] = {}
+        a8 = rt.freeze_fields(a8, "hits", "names")
+        m = rt.map_insert(x113, "a", a8)
+        a22 = _tally_go(a8, 2)
+        a22 = rt.freeze_fields(a22, "hits", "names")
+        m2 = rt.map_insert(m, "b", a22)
+        y11: tuple[int, ...]
+        x118 = rt.option_map(lambda x2: x2.hits, m2.get("a"))
+        if x118 is None:
+            y11 = rt.array_push((), 9)
+        else:
+            val = x118
+            y11 = val
+        x129 = rt.map_get_d(m2, "b", a8)
+        y12: str
+        if _inst_b_eq_tally_beq(rt.map_get_d(m, "a", a22), a8):
+            y12 = "true"
+        else:
+            y12 = "false"
+        x139 = "#" + list_to_string(x7, y11) + " " + list_to_string(x7, x129.names) + " " + y12 + " "
+        if _inst_b_eq_tally_beq(x129, a22):
+            return x139 + "true"
+        else:
+            return x139 + "false"
+    else:
+        x148 = w == "arrInList"
+        if x148:
+            a9 = _push_n_owned(rt.own(()), n)
+            a9 = rt.freeze(a9)
+            xs = rt.list_cons(a9, rt.list_cons(rt.array_push((), 7), ()))
+            x158 = _tally_go(_no_tally(), n)
+            x158 = rt.freeze_fields(x158, "hits", "names")
+            ts = rt.list_cons(x158, ())
+            x162: BEq[tuple[int, ...]] = array_inst_b_eq(inst_b_eq_of_decidable_eq(lambda a10, b6: a10 == b6))
+            y13: str
+            if list_elem(x162, a9, xs):
+                y13 = "true"
+            else:
+                y13 = "false"
+            y14: str
+            if list_elem(x162, rt.freeze(_push_n_owned(rt.own(rt.array_push((), 1)), n)), xs):
+                y14 = "true"
+            else:
+                y14 = "false"
+            y15: str
+            if list_elem(_inst_b_eq_tally(), x158, ts):
+                y15 = "true"
+            else:
+                y15 = "false"
+            return y13 + " " + y14 + " " + y15 + " " + list_to_string(inst_to_string_array(x7), xs)
+        else:
+            x187 = w == "joinSet"
+            if x187:
+                o = rt.array_push(rt.array_push((), 1), 2)
+                return "#" + list_to_string(x7, _join_set(x187, o, n)) + " " + ("#" + list_to_string(x7, _join_set(x148, o, n))) + " " + ("#" + list_to_string(x7, o))
+            elif w == "pushSelf":
+                o2 = rt.array_push(rt.array_push((), 1), 2)
+                return "#" + list_to_string(x7, _push_self((), n)) + " " + ("#" + list_to_string(x7, _push_self(o2, n))) + " " + ("#" + list_to_string(x7, o2))
+            elif w == "backEdge":
+                o3 = rt.array_push(rt.array_push((), 1), 2)
+                x251 = _mix_go((), o3, n)
+                x254 = rt.panic_unless(0 < len(x251), "Error: index out of bounds", rt.array_set(x251, 0, 7))
+                x266 = _mix_go(rt.array_push((), 3), o3, n + 1)
+                return "#" + list_to_string(x7, x254) + " " + ("#" + list_to_string(x7, rt.panic_unless(1 < len(x266), "Error: index out of bounds", rt.array_set(x266, 1, 8)))) + " " + ("#" + list_to_string(x7, o3))
+            else:
+                return "unknown"
+
+
 def run_alias(w: str, n: int) -> str:
-    """Lean: `Fixtures.Aliasing.runAlias` (Fixtures/Aliasing.lean:148)."""
+    """Lean: `Fixtures.Aliasing.runAlias` (Fixtures/Aliasing.lean:225)."""
     x27: ToString[str] = inst_to_string_string()
     x28: ToString[int] = inst_to_string_nat()
     if w == "after":
@@ -280,7 +573,7 @@ def run_alias(w: str, n: int) -> str:
         a2 = rt.map_insert(m3, "a", 1)
         b2 = rt.map_insert(rt.map_erase(m3, "0"), "b", 2)
         c = rt.map_insert(m3, "a", 3)
-        return _show_map(m3) + " " + _show_map(a2) + " " + _show_map(b2) + " " + _show_map(c) + " " + str(rt.map_get_d(a2, "a", 0))
+        return _show_map(m3) + " " + _show_map(a2) + " " + _show_map(b2) + " " + _show_map(c) + " " + rt.int_str(rt.map_get_d(a2, "a", 0))
     elif w == "inList":
         m4 = _build(n)
         ms = rt.list_cons(m4, rt.list_cons(rt.map_insert(m4, "1", 100), rt.list_cons(m4, ())))
@@ -310,9 +603,9 @@ def run_alias(w: str, n: int) -> str:
                 snd = x115[1]
                 y3: Mapping[str, int]
                 if (rt.nat_mod(i10, 4) == 3) == x114:
-                    y3 = rt.map_erase(fst, str(rt.nat_sub(i10, 2)))
+                    y3 = rt.map_erase(fst, rt.int_str(rt.nat_sub(i10, 2)))
                 else:
-                    y3 = rt.map_insert(fst, str(i10), i10)
+                    y3 = rt.map_insert(fst, rt.int_str(i10), i10)
                 if (rt.nat_mod(i10, 3) == 0) == x114:
                     return (y3, rt.list_cons(y3, snd))
                 else:
@@ -329,7 +622,7 @@ def run_alias(w: str, n: int) -> str:
                 y4 = "true"
             else:
                 y4 = "false"
-            return _show_map(x149) + " " + str(len(x152)) + " " + str(len(rt.array_push((), n))) + " " + _show_map(x158) + " " + y4 + " " + _show_map(rt.map_erase(x158, "0"))
+            return _show_map(x149) + " " + rt.int_str(len(x152)) + " " + rt.int_str(len(rt.array_push((), n))) + " " + _show_map(x158) + " " + y4 + " " + _show_map(rt.map_erase(x158, "0"))
         elif w == "nested":
             inner = _build(n)
             x189: Mapping[str, Mapping[str, int]] = {}
@@ -358,7 +651,7 @@ def run_alias(w: str, n: int) -> str:
                 y7 = "true"
             else:
                 y7 = "false"
-            x236 = str(len(s4)) + " " + y6 + " " + str(len(s22)) + " " + y7 + " "
+            x236 = rt.int_str(len(s4)) + " " + y6 + " " + rt.int_str(len(s22)) + " " + y7 + " "
             if 0 in s4:
                 return x236 + "true"
             else:
@@ -381,11 +674,11 @@ def run_alias(w: str, n: int) -> str:
                 y9 = "true"
             else:
                 y9 = "false"
-            return _show_map(a4) + " " + _show_map(u) + " " + y8 + " " + y9 + " " + str(len(s5)) + " " + str(len(s23))
+            return _show_map(a4) + " " + _show_map(u) + " " + y8 + " " + y9 + " " + rt.int_str(len(s5)) + " " + rt.int_str(len(s23))
         elif w == "foldInit":
             base = rt.array_push(rt.array_push((), 100), 200)
-            a5 = functools.reduce(lambda acc, i: rt.array_push(acc, i), tuple(range(n)), base)
-            return "#" + list_to_string(x28, base) + " " + str(len(a5))
+            a5 = functools.reduce(lambda acc, i: rt.push_owned(acc, i), tuple(range(n)), rt.own(base))
+            return "#" + list_to_string(x28, base) + " " + rt.int_str(len(a5))
         else:
             x310 = w == "foldOther"
             if x310:
@@ -399,23 +692,29 @@ def run_alias(w: str, n: int) -> str:
                 b4 = rt.array_push(a6, 5)
                 return "#" + list_to_string(x28, other) + " " + ("#" + list_to_string(x28, a6)) + " " + ("#" + list_to_string(x28, b4))
             elif w == "foldReads":
-                a7 = functools.reduce(lambda acc6, i8: rt.array_push(acc6, len(acc6) * 10 + i8), tuple(range(n)), ())
+                a7 = functools.reduce(lambda acc6, i8: rt.push_owned(acc6, len(acc6) * 10 + i8), tuple(range(n)), cast(tuple[int, ...], rt.own(())))
+                a7 = rt.freeze(a7)
                 return "#" + list_to_string(x28, a7)
             elif w == "loopParam":
                 base2 = rt.array_push((), 1)
                 r = _push_n(base2, n)
+                r = rt.freeze(r)
                 r2 = _push_n(r, 2)
+                r2 = rt.freeze(r2)
                 return "#" + list_to_string(x28, base2) + " " + ("#" + list_to_string(x28, r)) + " " + ("#" + list_to_string(x28, r2))
             elif w == "loopSet":
                 a8 = rt.array_push(rt.array_push(rt.array_push(rt.array_push((), 0), 1), 2), 3)
                 b5 = _set_all(a8, n, 0)
+                b5 = rt.freeze(b5)
                 return "#" + list_to_string(x28, a8) + " " + ("#" + list_to_string(x28, b5))
             elif w == "listAppend":
                 x401: tuple[int, ...] = ()
                 base3 = rt.list_cons(7, x401)
                 x404 = tuple(range(n))
-                l = functools.reduce(lambda acc8, i12: acc8 + rt.list_cons(i12, x401), x404, base3)
+                l = functools.reduce(lambda acc8, i12: rt.append_owned(acc8, rt.list_cons(i12, x401)), x404, rt.own(base3))
                 l2 = _append_each(base3, x404)
+                l = rt.freeze(l)
+                l2 = rt.freeze(l2)
                 return list_to_string(x28, base3) + " " + list_to_string(x28, l) + " " + list_to_string(x28, l2)
             elif w == "consShared":
                 t = rt.list_cons(100, rt.list_cons(200, ()))
@@ -437,7 +736,7 @@ def run_alias(w: str, n: int) -> str:
                             return rt.list_cons(i13, acc9)
                     b7 = functools.reduce(_f3, x445, base4)
                     r3 = a10[::-1]
-                    return list_to_string(x28, base4) + " " + list_to_string(x28, a10) + " " + list_to_string(x28, b7) + " " + list_to_string(x28, r3) + " " + str(len(a10)) + " " + list_to_string(x28, r3[::-1])
+                    return list_to_string(x28, base4) + " " + list_to_string(x28, a10) + " " + list_to_string(x28, b7) + " " + list_to_string(x28, r3) + " " + rt.int_str(len(a10)) + " " + list_to_string(x28, r3[::-1])
                 elif w == "consReads":
                     x468: tuple[int, ...] = ()
                     return list_to_string(x28, _cons_len(x468, n)) + " " + list_to_string(x28, _cons_len(rt.list_cons(5, x468), n)) + " " + list_to_string(x28, _cons_head(rt.list_cons(1, x468), n))
@@ -475,7 +774,7 @@ def run_alias(w: str, n: int) -> str:
                             if (i14 == 3) == x546:
                                 return [""]
                             else:
-                                return rt.strbuf_add(s7, str(i14))
+                                return rt.strbuf_add(s7, rt.int_str(i14))
                         s8 = "".join(functools.reduce(_f4, x554, ["<"]))
                         t2 = "".join(functools.reduce(lambda acc2, i4: rt.strbuf_add(acc2, rt.char_of_nat(65 + i4)), x554, ["z"]))
                         base5 = "q"
@@ -483,62 +782,77 @@ def run_alias(w: str, n: int) -> str:
                         return s8 + "|" + t2 + "|" + u3 + "|" + base5
                     elif w == "strClosure":
                         x569 = tuple(range(n))
-                        fs2 = "".join(functools.reduce(lambda s2, i3: rt.strbuf_add(s2, str(i3)), x569, [""]))
+                        fs2 = "".join(functools.reduce(lambda s2, i3: rt.strbuf_add(s2, rt.int_str(i3)), x569, [""]))
                         def g(k: int) -> str:
-                            return fs2 + str(k)
-                        h = functools.reduce(lambda s, i2: s + str(len(s) + i2), x569, "")
+                            return fs2 + rt.int_str(k)
+                        h = functools.reduce(lambda s, i2: s + rt.int_str(len(s) + i2), x569, "")
                         return g(1) + " " + g(2) + " " + fs2 + " " + h
                     elif w == "fieldKeep":
                         s0 = _run_st(_init_st(), n)
+                        s0 = rt.freeze_fields(s0, "log", "votes", "items")
                         s1 = _step_st(s0, 7)
                         s24 = _step_st(s1, 8)
                         return _show_st(s0) + " " + _show_st(s1) + " " + _show_st(s24)
                     elif w == "fieldTwice":
                         s02 = _run_st(_init_st(), n)
+                        s02 = rt.freeze_fields(s02, "log", "votes", "items")
                         a12 = _step_st(s02, 1)
                         b9 = _step_st(s02, 2)
                         return _show_st(s02) + " " + _show_st(a12) + " " + _show_st(b9)
                     elif w == "fieldLoop":
                         base6 = _run_st(_init_st(), 2)
+                        base6 = rt.freeze_fields(base6, "log", "votes", "items")
                         r4 = _run_st(base6, n)
                         r22 = _run_st(base6, 1)
+                        r4 = rt.freeze_fields(r4, "log", "votes", "items")
+                        r22 = rt.freeze_fields(r22, "log", "votes", "items")
                         return _show_st(base6) + " " + _show_st(r4) + " " + _show_st(r22)
                     elif w == "fieldFold":
                         x628: _St = _init_st()
                         base7 = _run_st(x628, 1)
                         x631 = tuple(range(n))
-                        r5 = functools.reduce(_maybe_step, x631, base7)
-                        r23 = functools.reduce(_step_st, x631, x628)
+                        base7 = rt.freeze_fields(base7, "log", "votes", "items")
+                        r5 = functools.reduce(_maybe_step, x631, _St(log=rt.own(base7.log), votes=rt.own(base7.votes), items=rt.own(base7.items), n=base7.n))
+                        r23 = functools.reduce(_step_st_owned, x631, _St(log=rt.own(x628.log), votes=rt.own(x628.votes), items=rt.own(x628.items), n=x628.n))
+                        r5 = rt.freeze_fields(r5, "log", "votes", "items")
+                        r23 = rt.freeze_fields(r23, "log", "votes", "items")
                         return _show_st(base7) + " " + _show_st(r5) + " " + _show_st(r23) + " " + _show_st(x628)
                     elif w == "fieldAlias":
                         s03 = _run_st(_init_st(), n)
+                        s03 = rt.freeze_fields(s03, "log")
                         l3 = s03.log
-                        s12 = _step_st(s03, 9)
+                        s12 = _step_st_owned2(s03, 9)
+                        s12 = rt.freeze_fields(s12, "votes", "items")
                         return "#" + list_to_string(x28, l3) + " " + _show_st(s12)
                     elif w == "fieldClosure":
                         s04 = _run_st(_init_st(), n)
+                        s04 = rt.freeze_fields(s04, "log", "votes", "items")
                         s13 = _run_st(s04, 3)
-                        return str(len(s04.log)) + " " + _show_st(s13) + " " + _show_st(s04)
+                        s13 = rt.freeze_fields(s13, "log", "votes", "items")
+                        return rt.int_str(len(s04.log)) + " " + _show_st(s13) + " " + _show_st(s04)
                     elif w == "fieldBoth":
-                        x678 = _step_both(_run_st(_init_st(), n), 5)
+                        x678 = _step_both(rt.freeze_fields(_run_st(_init_st(), n), "log", "votes", "items"), 5)
                         fst5 = x678[0]
                         snd5 = x678[1]
                         c4 = _step_st(snd5, 6)
                         return _show_st(fst5) + " " + _show_st(snd5) + " " + _show_st(c4)
                     elif w == "fieldRead":
-                        x694 = _step_read(_run_st(_init_st(), n), 4)
+                        x694 = _step_read(rt.freeze_fields(_run_st(_init_st(), n), "log", "votes", "items"), 4)
                         fst6 = x694[0]
                         snd6 = x694[1]
-                        return _show_st(fst6) + " " + str(snd6)
+                        return _show_st(fst6) + " " + rt.int_str(snd6)
                     elif w == "fieldNested":
                         x704 = _run_st(_init_st(), n)
+                        x704 = rt.freeze_fields(x704, "log", "votes", "items")
                         b0 = _Box(st=x704, tag="t")
-                        b1 = functools.reduce(_step_box, tuple(range(n)), b0)
+                        b1 = functools.reduce(_step_box_owned, tuple(range(n)), _Box(st=_St(log=rt.own(b0.st.log), votes=b0.st.votes, items=b0.st.items, n=b0.st.n), tag=b0.tag))
+                        b1 = rt.freeze_fields(b1, "st.log")
                         b22 = _step_box(b1, 1)
                         return _show_st(x704) + " " + _show_st(b1.st) + " " + _show_st(b22.st) + " " + b22.tag
                     elif w == "fieldInList":
                         x725: _St = _init_st()
                         s05 = _run_st(x725, n)
+                        s05 = rt.freeze_fields(s05, "log", "votes", "items")
                         ss = rt.list_cons(s05, rt.list_cons(_step_st(s05, 1), ()))
                         s33 = _step_st(rt.head_d(ss, x725), 2)
                         return list_to_string(x27, tuple(_show_st(s14) for s14 in ss)) + " " + _show_st(s33)
@@ -546,6 +860,8 @@ def run_alias(w: str, n: int) -> str:
                         x742: _St = _init_st()
                         a13 = _run_st(x742, n)
                         b11 = _run_st(x742, 1)
+                        a13 = rt.freeze_fields(a13, "log", "votes", "items")
+                        b11 = rt.freeze_fields(b11, "log", "votes", "items")
                         return _show_st(a13) + " " + _show_st(b11) + " " + _show_st(x742)
                     elif w == "fieldHold":
                         x757 = rt.array_push((), n)
@@ -556,7 +872,7 @@ def run_alias(w: str, n: int) -> str:
                         c5 = hold_run(a14, 1)
                         return "#" + list_to_string(x28, x757) + list_to_string(x27, x760) + " " + ("#" + list_to_string(x28, a14.log)) + list_to_string(x27, a14.tags) + " " + ("#" + list_to_string(x28, b12.log)) + " " + ("#" + list_to_string(x28, c5.log)) + list_to_string(x27, c5.tags)
                     else:
-                        return "unknown"
+                        return _run_compared(w, n)
 
 
 def _hold_codec() -> rt.Codec[Hold]:

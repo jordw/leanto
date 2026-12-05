@@ -54,9 +54,49 @@ type Nat struct {
 // NatOf returns n as a Nat.
 func NatOf(n uint64) Nat { return Nat{small: n} }
 
+// splitDigits is the most digits bigOfDigits converts directly.
+const splitDigits = 1024
+
+// bigOfDigits is SetString(s, 10) in subquadratic time: SetString is
+// quadratic in the number of digits (1.3 s for a million), so a longer
+// string is split, hi*10^k + lo, and Mul (Karatsuba) does the rest.
+func bigOfDigits(s string) (*big.Int, bool) {
+	if len(s) <= splitDigits {
+		return new(big.Int).SetString(s, 10)
+	}
+	if s[0] == '-' {
+		b, ok := bigOfDigits(s[1:])
+		return b.Neg(b), ok
+	}
+	pow10 := map[int]*big.Int{}
+	var conv func(s string) (*big.Int, bool)
+	conv = func(s string) (*big.Int, bool) {
+		n := len(s)
+		if n <= splitDigits {
+			return new(big.Int).SetString(s, 10)
+		}
+		k := splitDigits
+		for 2*k < n {
+			k *= 2
+		}
+		hi, ok1 := conv(s[:n-k])
+		lo, ok2 := conv(s[n-k:])
+		if !ok1 || !ok2 {
+			return nil, false
+		}
+		p, ok := pow10[k]
+		if !ok {
+			p = new(big.Int).Exp(big.NewInt(10), big.NewInt(int64(k)), nil)
+			pow10[k] = p
+		}
+		return hi.Add(hi.Mul(hi, p), lo), true
+	}
+	return conv(s)
+}
+
 // NatFromString parses a decimal literal; it panics on anything else.
 func NatFromString(s string) Nat {
-	b, ok := new(big.Int).SetString(s, 10)
+	b, ok := bigOfDigits(s)
 	if !ok || b.Sign() < 0 {
 		panic(fmt.Sprintf("rt.NatFromString: %q", s))
 	}
@@ -297,7 +337,7 @@ func IntOf(n int64) Int { return Int{small: n} }
 
 // IntFromString parses a decimal literal; it panics on anything else.
 func IntFromString(s string) Int {
-	b, ok := new(big.Int).SetString(s, 10)
+	b, ok := bigOfDigits(s)
 	if !ok {
 		panic(fmt.Sprintf("rt.IntFromString: %q", s))
 	}

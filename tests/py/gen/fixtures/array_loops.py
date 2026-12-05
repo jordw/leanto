@@ -52,7 +52,7 @@ def _pairs_for_in_unsafe_loop(a: int, as2: tuple[int, ...], sz: int, i: int, b: 
             a2 = as2[i]
             a3: tuple[tuple[int, int], ...]
             if a < a2:
-                a3 = rt.array_push(b, (a, a2))
+                a3 = rt.push_owned(b, (a, a2))
             else:
                 a3 = b
             i, b = i + 1, a3
@@ -163,9 +163,9 @@ def check_arr(xs: tuple[int, ...]) -> rt.Except[str, int]:
 
 def pairs(xs: tuple[int, ...]) -> tuple[tuple[int, int], ...]:
     """Lean: `Fixtures.ArrayLoops.pairs` (Fixtures/ArrayLoops.lean:45)."""
-    out: tuple[tuple[int, int], ...] = ()
+    out: tuple[tuple[int, int], ...] = rt.own(())
     sz = len(xs)
-    return _pairs_for_in_unsafe_loop2(xs, xs, sz, 0, out)
+    return rt.freeze(_pairs_for_in_unsafe_loop2(xs, xs, sz, 0, out))
 
 
 def stats(ws: tuple[str, ...]) -> Stats:
@@ -199,25 +199,25 @@ def run_arrays(w: str, arg: str) -> str:
     y: tuple[str, ...]
     xs = _nums(arg)
     if w == "sum":
-        return str(sum_arr(xs))
+        return rt.int_str(sum_arr(xs))
     elif w == "firstBig":
         x14 = first_big(xs, 5)
         if x14 is None:
             return "none"
         else:
             val = x14
-            return "some " + str(val)
+            return "some " + rt.int_str(val)
     elif w == "sumUntil":
-        return str(sum_until(xs))
+        return rt.int_str(sum_until(xs))
     elif w == "sumRange":
         n = len(xs)
         x29 = rt.nat_sub(n, 2)
-        return str(sum_range(xs[:x29], rt.array_get_d(xs, x29, 0), rt.array_get_d(xs, rt.nat_sub(n, 1), 0)))
+        return rt.int_str(sum_range(xs[:x29], rt.array_get_d(xs, x29, 0), rt.array_get_d(xs, rt.nat_sub(n, 1), 0)))
     elif w == "check":
         x40 = check_arr(xs)
         match x40:
             case rt.Ok(value=a2):
-                return "ok " + str(a2)
+                return "ok " + rt.int_str(a2)
             case rt.Err(error=a):
                 return "error " + a
     elif w == "pairs":
@@ -230,7 +230,7 @@ def run_arrays(w: str, arg: str) -> str:
     else:
         return "unknown"
     s = stats(y)
-    return str(s.count) + " " + str(s.max) + " " + list_to_string(inst_to_string_string(), s.names)
+    return rt.int_str(s.count) + " " + rt.int_str(s.max) + " " + list_to_string(inst_to_string_string(), s.names)
 
 
 def _stats_codec() -> rt.Codec[Stats]:
