@@ -1303,6 +1303,11 @@ _SURROGATE = re.compile("[\ud800-\udfff]")
 
 
 def _enc_str(v: str) -> Json:
+    # a host string can hold one (`surrogateescape` file names): the JSON
+    # would hold it raw, unwritable as UTF-8 and rejected by the decoders
+    m = _SURROGATE.search(v)
+    if m is not None:
+        raise ValueError(f"leanto: a string with a lone surrogate (U+{ord(m.group()):04X} at index {m.start()}) is not a Lean String")
     return v
 
 

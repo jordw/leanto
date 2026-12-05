@@ -372,3 +372,14 @@ def test_json_deeper_than_the_c_parser_goes() -> None:
     with pytest.raises(rt.DecodeError) as e:
         rt.list_codec(rt.nat_codec).decode("[" * 10_000 + "]" * 9_999)
     assert str(e.value).startswith("$: not JSON: ")
+
+
+def test_encoding_a_lone_surrogate_is_an_error() -> None:
+    # audit/py F12: a host string from surrogateescape encoded as raw lone
+    # surrogates, which the decoders (like Lean's) reject
+    s = b"caf\xe9".decode("utf-8", "surrogateescape")
+    with pytest.raises(ValueError, match=r"lone surrogate \(U\+DCE9 at index 3\)"):
+        rt.string_codec.encode(s)
+    with pytest.raises(ValueError, match="lone surrogate"):
+        rt.char_codec.encode("\ud800")
+    assert rt.string_codec.encode("café 😀") == '"café 😀"'
