@@ -813,6 +813,9 @@ bin/test [--update]               build, snapshots, explorer checks, every
                                   language's checker and tests, tests/host
 bin/test --perf                   the scaling benchmarks (tests/perf/,
                                   docs/costs.md)
+bin/fuzz [--seed N] [--time S]    differential fuzzing: random inputs Lean
+                                  evaluates (tests/fuzz/Gen.lean), run in every
+                                  language and diffed (tests/fuzz/README.md)
 bin/release [--native]            dist/leanto-<version>-<os>-<arch>.tar.gz and
                                   (not --native) dist/leanto-runtime-<version>.tgz
 docs/design.md, docs/findings.md  this file; the dated findings log

@@ -17,6 +17,7 @@ fixtures/classes.py
 fixtures/collections.py
 fixtures/deep.py
 fixtures/finite.py
+fixtures/fuzz.py
 fixtures/generic_option.py
 fixtures/lib.py
 fixtures/nested_option.py

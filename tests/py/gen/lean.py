@@ -193,6 +193,17 @@ def int_inst_inhabited() -> Inhabited[int]:
     return Inhabited(default=0)
 
 
+def int_pow(x: int, x2: int) -> int:
+    """Lean: `Int.pow` (Init/Data/Int/Basic.lean:394)."""
+    if 0 <= x:
+        a = max(x, 0)
+        return a ** x2
+    elif rt.nat_mod(x2, 2) == 0:
+        return abs(x) ** x2
+    else:
+        return -abs(x) ** x2
+
+
 def _list_get_last[A](x: tuple[A, ...]) -> A:
     """Lean: `List.getLast` (Init/Data/List/Basic.lean:296)."""
     i: int = 0
@@ -293,6 +304,18 @@ def list_is_suffix_of_[A](inst: BEq[A], l_: tuple[A, ...], l_2: tuple[A, ...]) -
     return rt.option_map(lambda as2: as2[::-1], list_is_prefix_of_(inst, l_[::-1], l_2[::-1]))
 
 
+def list_rotate_left[A](xs: tuple[A, ...], i: int) -> tuple[A, ...]:
+    """Lean: `List.rotateLeft` (Init/Data/List/Basic.lean:1294)."""
+    len_ = len(xs)
+    if len_ <= 1:
+        return xs
+    else:
+        i2 = rt.nat_mod(i, len_)
+        ys = xs[:i2]
+        zs = xs[i2:]
+        return zs + ys
+
+
 def list_find_idx__go[A](p: Callable[[A], bool], a2: tuple[A, ...], a3: int) -> int | None:
     """Lean: `List.findIdx?.go` (Init/Data/List/Basic.lean:1730)."""
     i: int = 0
@@ -306,6 +329,11 @@ def list_find_idx__go[A](p: Callable[[A], bool], a2: tuple[A, ...], a3: int) -> 
             else:
                 i, a3 = i + 1, a3 + 1
                 continue
+
+
+def list_idx_of_[A](inst: BEq[A], a2: A, l: tuple[A, ...]) -> int | None:
+    """Lean: `List.idxOf?` (Init/Data/List/Basic.lean:1736)."""
+    return list_find_idx__go(lambda x: inst.beq(x, a2), l, 0)
 
 
 def fin_add(n: int, x: int, x2: int) -> int:
@@ -400,6 +428,22 @@ def inst_to_string_prod[A, B](inst: ToString[A], inst2: ToString[B]) -> ToString
     return ToString(to_string=_f)
 
 
+def list_get_internal[A](x: tuple[A, ...], x2: int) -> A | None:
+    """Lean: `List.get?Internal` (Init/GetElem.lean:320)."""
+    i: int = 0
+    while True:
+        if i >= len(x):
+            return None
+        else:
+            head = x[i]
+            if x2 == 0:
+                return head
+            else:
+                n = rt.nat_sub(x2, 1)
+                i, x2 = i + 1, n
+                continue
+
+
 def array_append_list_foldl[A](x: tuple[A, ...], x2: tuple[A, ...]) -> tuple[A, ...]:
     """Lean: `List.foldl._at_.Array.appendList.spec_0` (Init/Data/Array/Basic.lean:1524)."""
     i: int = 0
@@ -446,6 +490,16 @@ def array_inst_b_eq[A](inst: BEq[A]) -> BEq[tuple[A, ...]]:
 def _array_append_list[A](as2: tuple[A, ...], bs: tuple[A, ...]) -> tuple[A, ...]:
     """Lean: `Array.appendList` (Init/Data/Array/Basic.lean:1524)."""
     return functools.reduce(lambda xs, v: rt.push_owned(xs, v), bs, as2)
+
+
+def int_bmod(x: int, m: int) -> int:
+    """Lean: `Int.bmod` (Init/Data/Int/DivMod/Basic.lean:297)."""
+    x3 = m
+    r = rt.int_mod(x, x3)
+    if r < rt.int_div(x3 + 1, 2):
+        return r
+    else:
+        return r - x3
 
 
 def list_get_last_[A](inst: Inhabited[A], x: tuple[A, ...]) -> A:
@@ -550,6 +604,48 @@ def _private_init_data_list_impl_0_list_take_while_tr_go[A](p: Callable[[A], boo
                 return a3
 
 
+def list_insert_idx_tr[A](l: tuple[A, ...], n: int, a2: A) -> tuple[A, ...]:
+    """Lean: `List.insertIdxTR` (Init/Data/List/Impl.lean:390)."""
+    return _private_init_data_list_impl_0_list_insert_idx_tr_go(a2, n, l, rt.own(()))
+
+
+def _private_init_data_list_impl_0_list_insert_idx_tr_go[A](a2: A, a3: int, a4: tuple[A, ...], a5: tuple[A, ...]) -> tuple[A, ...]:
+    """Lean: `_private.Init.Data.List.Impl.0.List.insertIdxTR.go` (Init/Data/List/Impl.lean:407)."""
+    i: int = 0
+    while True:
+        if a3 == 0:
+            return rt.freeze(rt.append_owned(a5, rt.list_cons(a2, a4[i:])))
+        else:
+            n = rt.nat_sub(a3, 1)
+            if i >= len(a4):
+                a5 = rt.freeze(a5)
+                return a5
+            else:
+                head = a4[i]
+                a3, i, a5 = n, i + 1, rt.push_owned(a5, head)
+                continue
+
+
+def list_erase_tr[A](inst: BEq[A], l: tuple[A, ...], a2: A) -> tuple[A, ...]:
+    """Lean: `List.eraseTR` (Init/Data/List/Impl.lean:421)."""
+    return _private_init_data_list_impl_0_list_erase_tr_go(inst, l, a2, l, rt.own(()))
+
+
+def _private_init_data_list_impl_0_list_erase_tr_go[A](inst: BEq[A], l: tuple[A, ...], a2: A, a3: tuple[A, ...], a4: tuple[A, ...]) -> tuple[A, ...]:
+    """Lean: `_private.Init.Data.List.Impl.0.List.eraseTR.go` (Init/Data/List/Impl.lean:436)."""
+    i: int = 0
+    while True:
+        if i >= len(a3):
+            return l
+        else:
+            head = a3[i]
+            if inst.beq(head, a2):
+                return rt.freeze(rt.append_owned(a4, a3[i + 1:]))
+            else:
+                i, a4 = i + 1, rt.push_owned(a4, head)
+                continue
+
+
 def list_to_string[A](inst: ToString[A], x: tuple[A, ...]) -> str:
     """Lean: `List.toString` (Init/Data/ToString/Extra.lean:14)."""
     if len(x) == 0:
@@ -623,6 +719,26 @@ def _private_init_data_string_basic_0_string_pos_raw_substr_eq_loop(s1: str, s2:
                 return x6
         else:
             return True
+
+
+def string_slice_front(s: str) -> str:
+    """Lean: `String.Slice.front` (Init/Data/String/Slice.lean:1054)."""
+    x = leanto_impl_pos_get_(s, 0)
+    if x is None:
+        return "A"
+    else:
+        val = x
+        return val
+
+
+def string_slice_back(s: str) -> str:
+    """Lean: `String.Slice.back` (Init/Data/String/Slice.lean:1157)."""
+    x = option_bind(leanto_impl_pos_prev_(s, rt.string_utf8_size(s)), lambda x_1: leanto_impl_pos_get_(s, x_1))
+    if x is None:
+        return "A"
+    else:
+        val = x
+        return val
 
 
 def string_legacy_mk_iterator(s: str) -> String_Legacy_Iterator:
