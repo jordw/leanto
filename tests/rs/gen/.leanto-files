@@ -17,6 +17,7 @@ src/fixtures/collections.rs
 src/fixtures/deep.rs
 src/fixtures/defaults.rs
 src/fixtures/finite.rs
+src/fixtures/fuzz.rs
 src/fixtures/generic_option.rs
 src/fixtures/lib.rs
 src/fixtures/literals.rs

@@ -16,6 +16,7 @@ fixtures/collections/collections.go
 fixtures/deep/deep.go
 fixtures/defaults/defaults.go
 fixtures/finite/finite.go
+fixtures/fuzz/fuzz.go
 fixtures/genericoption/genericoption.go
 fixtures/lib/lib.go
 fixtures/literals/literals.go

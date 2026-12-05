@@ -16,6 +16,7 @@ and rebuilds when `docker/` changes:
 bin/dev lake build          # leanto itself (what a host project gets)
 bin/dev --dev lake build    # the examples, fixtures, specs and proofs (dev/)
 bin/test                    # every check, in every language (a few minutes warm)
+bin/fuzz --time 600         # differential fuzzing against Lean, every language (tests/fuzz/)
 ```
 
 ## Repository layout
@@ -33,7 +34,7 @@ bin/test                    # every check, in every language (a few minutes warm
 | `tests/` | generated-code snapshots and each language's test suite; `tests/vectors/` computes the expected values with Lean |
 | `corpus/` | the VERINA measurement (`bin/corpus`, about 30 minutes) |
 | `demo/` | the demo site: one page per example (`demo/build`) |
-| `bin/` | `dev` (run anything in the dev container), `test`, `corpus`, `release` (a standalone binary and the npm runtime tarball) |
+| `bin/` | `dev` (run anything in the dev container), `test`, `fuzz` (differential fuzzing, tests/fuzz/), `corpus`, `release` (a standalone binary and the npm runtime tarball) |
 | `docs/` | design, findings, and what every primitive costs (`costs.md`) |
 
 ## The bar: `bin/test`, twice

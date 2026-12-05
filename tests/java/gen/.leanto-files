@@ -16,6 +16,7 @@ fixtures/Collections.java
 fixtures/Deep.java
 fixtures/Defaults.java
 fixtures/Finite.java
+fixtures/Fuzz.java
 fixtures/GenericOption.java
 fixtures/Lib.java
 fixtures/Literals.java
