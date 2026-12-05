@@ -1,0 +1,9 @@
+# JitPack (https://jitpack.io) builds the Java runtime of leanto from this
+# repository at a tag or commit, so a Maven or Gradle build can depend on
+#   com.github.jordw.leanto:leanto-runtime:v<version>
+# with the repository https://jitpack.io (docs/guide.md, "Install the
+# runtime"). Only runtime/java is built.
+jdk:
+  - openjdk21
+install:
+  - mvn -B -q -f runtime/java/pom.xml install -DskipTests
