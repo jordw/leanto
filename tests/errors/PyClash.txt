@@ -1,1 +1,1 @@
-Fixtures/PyClash/HttpUtil.lean:1:0: error: Python: modules `Fixtures.PyClash.HTTPUtil` and `Fixtures.PyClash.HttpUtil` would both be written to `fixtures/py_clash/http_util.py`; rename one of them
+leanto: `Fixtures.PyClash.HTTPUtil` and `Fixtures.PyClash.HttpUtil` would be written to one file (fixtures/py_clash/http_util.py: paths equal up to letter case); rename one
