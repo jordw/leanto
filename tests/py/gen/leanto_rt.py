@@ -848,20 +848,16 @@ def parse_json(text: str | bytes) -> object:
 _DEEP = 100_000
 
 
-def _deep[R](f: Callable[[], R]) -> R:
-    """`f()` with a recursion limit of at least `_DEEP`. Codecs recurse a few
+def _deep() -> None:
+    """Raise the recursion limit to at least `_DEEP`. Codecs recurse a few
     frames per level of the data, so a tree a few hundred levels deep (valid
     data, which the TypeScript and Rust codecs read) would pass Python's
     default limit of 1000. Python frames live on the heap since 3.11, and the
-    C stack has its own limit, so a higher limit costs only memory."""
-    old = sys.getrecursionlimit()
-    if old >= _DEEP:
-        return f()
-    sys.setrecursionlimit(_DEEP)
-    try:
-        return f()
-    finally:
-        sys.setrecursionlimit(old)
+    C stack has its own limit (3.12), so a higher limit costs only memory.
+    The limit is process-wide: it is only ever raised, never restored, so a
+    codec in one thread cannot lower it under another (audit/py F7)."""
+    if sys.getrecursionlimit() < _DEEP:
+        sys.setrecursionlimit(_DEEP)
 
 
 class Codec[T]:
@@ -877,20 +873,24 @@ class Codec[T]:
 
     def encode(self, v: T) -> str:
         """`v` as JSON text."""
-        return _deep(lambda: _dumps(self._enc(v)))
+        _deep()
+        return _dumps(self._enc(v))
 
     def encode_value(self, v: T) -> Json:
         """`v` as JSON data (for `json.dumps` along with other data)."""
-        return _deep(lambda: self._enc(v))
+        _deep()
+        return self._enc(v)
 
     def decode(self, text: str | bytes) -> T:
         """A value from JSON text. Raises `DecodeError` naming the JSON path
         (`$.items[2].qty`) of the first malformed value."""
-        return _deep(lambda: self._dec(parse_json(text), "$"))
+        _deep()
+        return self._dec(parse_json(text), "$")
 
     def decode_value(self, j: object, path: str = "$") -> T:
         """A value from parsed JSON (`json.loads`), `path` being where `j` is."""
-        return _deep(lambda: self._dec(j, path))
+        _deep()
+        return self._dec(j, path)
 
 
 _ESCAPES = {'"': '\\"', "\\": "\\\\", "\n": "\\n", "\r": "\\r", "\t": "\\t", "\b": "\\b", "\f": "\\f"}
