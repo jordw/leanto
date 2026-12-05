@@ -65138,6 +65138,1337 @@
     [{"value": {"k": "call", "fn": "Fixtures.Visibility.leanto", "args": []},
       "k": "return"}]}],
   "classes": []},
+ {"types":
+  [{"params": [],
+    "name": "Fixtures.JavaNames.Ctors.Payment",
+    "k": "struct",
+    "fields": [{"ty": "nat", "name": "cents"}]},
+   {"params": [],
+    "name": "Fixtures.JavaNames.Ctors.Response",
+    "k": "union",
+    "ctors":
+    [{"name": "payment",
+      "fields":
+      [{"ty":
+        {"name": "Fixtures.JavaNames.Ctors.Payment", "k": "named", "args": []},
+        "name": "p"}]},
+     {"name": "refused", "fields": [{"ty": "string", "name": "reason"}]}]},
+   {"params": [],
+    "name": "Fixtures.JavaNames.Ctors.JVal",
+    "k": "union",
+    "ctors":
+    [{"name": "bigInteger", "fields": [{"ty": "nat", "name": "n"}]},
+     {"name": "list",
+      "fields":
+      [{"ty":
+        {"of":
+         {"name": "Fixtures.JavaNames.Ctors.JVal", "k": "named", "args": []},
+         "k": "list"},
+        "name": "xs"}]},
+     {"name": "optional",
+      "fields": [{"ty": {"of": "nat", "k": "option"}, "name": "o"}]},
+     {"name": "map",
+      "fields":
+      [{"ty": {"value": "nat", "key": "string", "k": "map"}, "name": "m"}]},
+     {"name": "string", "fields": [{"ty": "string", "name": "s"}]},
+     {"name": "stringBuilder", "fields": [{"ty": "string", "name": "s"}]},
+     {"name": "long",
+      "fields":
+      [{"ty": {"of": {"k": "uint", "bits": 64}, "k": "list"}, "name": "xs"}]},
+     {"name": "boolean",
+      "fields": [{"ty": {"of": "bool", "k": "list"}, "name": "xs"}]},
+     {"name": "integer",
+      "fields": [{"ty": {"of": "char", "k": "list"}, "name": "cs"}]},
+     {"name": "character", "fields": [{"ty": "char", "name": "c"}]},
+     {"name": "math",
+      "fields": [{"ty": {"signed": false, "k": "bounded"}, "name": "n"}]},
+     {"name": "object", "fields": []},
+     {"name": "rt", "fields": [{"ty": "nat", "name": "n"}]},
+     {"name": "unit", "fields": [{"ty": "unit", "name": "u"}]},
+     {"name": "result",
+      "fields":
+      [{"ty": {"ok": "nat", "k": "except", "error": "string"}, "name": "r"}]},
+     {"name": "pair",
+      "fields":
+      [{"ty": {"snd": "string", "k": "prod", "fst": "nat"}, "name": "p"}]},
+     {"name": "codec", "fields": [{"ty": "nat", "name": "n"}]},
+     {"name": "codecs", "fields": [{"ty": "nat", "name": "n"}]},
+     {"name": "types",
+      "fields":
+      [{"ty":
+        {"name": "Fixtures.JavaNames.Types.String", "k": "named", "args": []},
+        "name": "s"}]},
+     {"name": "payment",
+      "fields":
+      [{"ty":
+        {"name": "Fixtures.JavaNames.Ctors.Payment", "k": "named", "args": []},
+        "name": "p"}]}]},
+   {"params": [],
+    "name": "Fixtures.JavaNames.Ctors.Fns",
+    "k": "union",
+    "ctors":
+    [{"name": "function",
+      "fields":
+      [{"ty": {"ret": "nat", "k": "fn", "args": ["nat"]}, "name": "f"}]},
+     {"name": "biFunction",
+      "fields":
+      [{"ty": {"ret": "nat", "k": "fn", "args": ["nat", "nat"]}, "name": "f"}]},
+     {"name": "fn3",
+      "fields":
+      [{"ty": {"ret": "nat", "k": "fn", "args": ["nat", "nat", "nat"]},
+        "name": "f"}]},
+     {"name": "supplier", "fields": [{"ty": "nat", "name": "n"}]}]},
+   {"name": "Fixtures.JavaNames.Ctors.Kind",
+    "k": "enum",
+    "ctors":
+    ["Codecs",
+     "Codec",
+     "String",
+     "Rt",
+     "BigInteger",
+     "List",
+     "Ctors",
+     "Types"]},
+   {"params": [],
+    "name": "Fixtures.JavaNames.Ctors.Fields",
+    "k": "struct",
+    "fields":
+    [{"ty": "string", "name": "String"},
+     {"ty": {"of": "nat", "k": "list"}, "name": "List"},
+     {"ty": "nat", "name": "Codecs"},
+     {"ty": "nat", "name": "Codec"},
+     {"ty": "nat", "name": "Rt"},
+     {"ty": "nat", "name": "BigInteger"},
+     {"ty": "nat", "name": "Ctors"},
+     {"ty":
+      {"name": "Fixtures.JavaNames.Types.String", "k": "named", "args": []},
+      "name": "Types"},
+     {"ty": {"name": "Fixtures.JavaNames.Ctors.Kind", "k": "named", "args": []},
+      "name": "Kind"}]},
+   {"params": [],
+    "name": "Fixtures.JavaNames.Ctors.Coded",
+    "k": "struct",
+    "fields":
+    [{"ty": "nat", "name": "CODEC"}, {"ty": "string", "name": "name"}]}],
+  "shared": {},
+  "module": "Fixtures.JavaNames.Ctors",
+  "hidden": [],
+  "fns":
+  [{"typeParams": [],
+    "source": {"line": 23, "file": "Fixtures/JavaNames/Ctors.lean", "col": 1},
+    "ret": "string",
+    "params":
+    [{"ty":
+      {"name": "Fixtures.JavaNames.Ctors.Response", "k": "named", "args": []},
+      "name": "x"}],
+    "name": "Fixtures.JavaNames.Ctors.describe",
+    "exported": true,
+    "body":
+    [{"ty":
+      {"name": "Fixtures.JavaNames.Ctors.Response", "k": "named", "args": []},
+      "scrut": {"name": "x", "k": "var"},
+      "k": "match",
+      "default": null,
+      "arms":
+      [{"ctor": "payment",
+        "body":
+        [{"value":
+          {"op": "nat_repr",
+           "k": "prim",
+           "args":
+           [{"of": {"name": "p", "k": "var"}, "k": "field", "field": "cents"}]},
+          "k": "return"}],
+        "binds": {"p": "p"}},
+       {"ctor": "refused",
+        "body": [{"value": {"name": "reason", "k": "var"}, "k": "return"}],
+        "binds": {"reason": "reason"}}]}]},
+   {"typeParams": [],
+    "source": {"line": 52, "file": "Fixtures/JavaNames/Ctors.lean", "col": 1},
+    "ret": "nat",
+    "params":
+    [{"ty": {"name": "Fixtures.JavaNames.Ctors.JVal", "k": "named", "args": []},
+      "name": "x"}],
+    "name": "Fixtures.JavaNames.Ctors.jsize",
+    "exported": true,
+    "body":
+    [{"ty": {"name": "Fixtures.JavaNames.Ctors.JVal", "k": "named", "args": []},
+      "scrut": {"name": "x", "k": "var"},
+      "k": "match",
+      "default": null,
+      "arms":
+      [{"ctor": "bigInteger",
+        "body": [{"value": {"name": "n", "k": "var"}, "k": "return"}],
+        "binds": {"n": "n"}},
+       {"ctor": "list",
+        "body":
+        [{"value":
+          {"op": "list_length",
+           "k": "prim",
+           "args": [{"name": "xs", "k": "var"}]},
+          "k": "return"}],
+        "binds": {"xs": "xs"}},
+       {"ctor": "optional",
+        "body":
+        [{"ty": {"of": "nat", "k": "option"},
+          "scrut": {"name": "o", "k": "var"},
+          "k": "match",
+          "default": null,
+          "arms":
+          [{"ctor": "none",
+            "body":
+            [{"value": {"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+              "k": "return"}],
+            "binds": {}},
+           {"ctor": "some",
+            "body": [{"value": {"name": "val", "k": "var"}, "k": "return"}],
+            "binds": {"val": "val"}}]}],
+        "binds": {"o": "o"}},
+       {"ctor": "map",
+        "body":
+        [{"value":
+          {"op": "map_size", "k": "prim", "args": [{"name": "m", "k": "var"}]},
+          "k": "return"}],
+        "binds": {"m": "m"}},
+       {"ctor": "string",
+        "body":
+        [{"value":
+          {"op": "string_length",
+           "k": "prim",
+           "args": [{"name": "s", "k": "var"}]},
+          "k": "return"}],
+        "binds": {"s": "s"}},
+       {"ctor": "stringBuilder",
+        "body":
+        [{"value":
+          {"op": "string_length",
+           "k": "prim",
+           "args": [{"name": "s2", "k": "var"}]},
+          "k": "return"}],
+        "binds": {"s": "s2"}},
+       {"ctor": "long",
+        "body":
+        [{"value":
+          {"op": "list_length",
+           "k": "prim",
+           "args": [{"name": "xs2", "k": "var"}]},
+          "k": "return"}],
+        "binds": {"xs": "xs2"}},
+       {"ctor": "boolean",
+        "body":
+        [{"value":
+          {"op": "list_length",
+           "k": "prim",
+           "args": [{"name": "xs3", "k": "var"}]},
+          "k": "return"}],
+        "binds": {"xs": "xs3"}},
+       {"ctor": "integer",
+        "body":
+        [{"value":
+          {"op": "list_length",
+           "k": "prim",
+           "args": [{"name": "cs", "k": "var"}]},
+          "k": "return"}],
+        "binds": {"cs": "cs"}},
+       {"ctor": "character",
+        "body":
+        [{"value":
+          {"op": "char_to_nat",
+           "k": "prim",
+           "args": [{"name": "c", "k": "var"}]},
+          "k": "return"}],
+        "binds": {"c": "c"}},
+       {"ctor": "math",
+        "body":
+        [{"value":
+          {"op": "n53_to_nat",
+           "k": "prim",
+           "args": [{"name": "n2", "k": "var"}]},
+          "k": "return"}],
+        "binds": {"n": "n2"}},
+       {"ctor": "object",
+        "body":
+        [{"value": {"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+          "k": "return"}],
+        "binds": {}},
+       {"ctor": "rt",
+        "body": [{"value": {"name": "n3", "k": "var"}, "k": "return"}],
+        "binds": {"n": "n3"}},
+       {"ctor": "unit",
+        "body":
+        [{"value": {"lit": {"value": "1", "k": "nat"}, "k": "lit"},
+          "k": "return"}],
+        "binds": {"u": "u"}},
+       {"ctor": "result",
+        "body":
+        [{"ty": {"ok": "nat", "k": "except", "error": "string"},
+          "scrut": {"name": "r", "k": "var"},
+          "k": "match",
+          "default": null,
+          "arms":
+          [{"ctor": "error",
+            "body":
+            [{"value": {"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+              "k": "return"}],
+            "binds": {"error": "a"}},
+           {"ctor": "ok",
+            "body": [{"value": {"name": "a2", "k": "var"}, "k": "return"}],
+            "binds": {"ok": "a2"}}]}],
+        "binds": {"r": "r"}},
+       {"ctor": "pair",
+        "body":
+        [{"value":
+          {"op": "prod_fst", "k": "prim", "args": [{"name": "p", "k": "var"}]},
+          "k": "return"}],
+        "binds": {"p": "p"}},
+       {"ctor": "codec",
+        "body": [{"value": {"name": "n4", "k": "var"}, "k": "return"}],
+        "binds": {"n": "n4"}},
+       {"ctor": "codecs",
+        "body": [{"value": {"name": "n5", "k": "var"}, "k": "return"}],
+        "binds": {"n": "n5"}},
+       {"ctor": "types",
+        "body":
+        [{"value":
+          {"op": "string_length",
+           "k": "prim",
+           "args":
+           [{"of": {"name": "s3", "k": "var"}, "k": "field", "field": "s"}]},
+          "k": "return"}],
+        "binds": {"s": "s3"}},
+       {"ctor": "payment",
+        "body":
+        [{"value":
+          {"of": {"name": "p2", "k": "var"}, "k": "field", "field": "cents"},
+          "k": "return"}],
+        "binds": {"p": "p2"}}]}]},
+   {"typeParams": [],
+    "source": {"line": 71, "file": "Fixtures/JavaNames/Ctors.lean", "col": 1},
+    "ret": {"name": "Fixtures.JavaNames.Ctors.JVal", "k": "named", "args": []},
+    "params": [{"ty": "string", "name": "s"}],
+    "name": "Fixtures.JavaNames.Ctors.mkString",
+    "exported": true,
+    "body":
+    [{"value":
+      {"ty": "Fixtures.JavaNames.Ctors.JVal",
+       "k": "construct",
+       "ctor": "string",
+       "args":
+       {"s":
+        {"op": "string_push",
+         "k": "prim",
+         "args":
+         [{"name": "s", "k": "var"},
+          {"lit": {"value": 33, "k": "char"}, "k": "lit"}]}}},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 80, "file": "Fixtures/JavaNames/Ctors.lean", "col": 1},
+    "ret": "nat",
+    "params":
+    [{"ty": "nat", "name": "x"},
+     {"ty": {"name": "Fixtures.JavaNames.Ctors.Fns", "k": "named", "args": []},
+      "name": "x2"}],
+    "name": "Fixtures.JavaNames.Ctors.runFn",
+    "exported": true,
+    "body":
+    [{"ty": {"name": "Fixtures.JavaNames.Ctors.Fns", "k": "named", "args": []},
+      "scrut": {"name": "x2", "k": "var"},
+      "k": "match",
+      "default": null,
+      "arms":
+      [{"ctor": "function",
+        "body":
+        [{"value":
+          {"k": "apply",
+           "fn": {"name": "f", "k": "var"},
+           "args": [{"name": "x", "k": "var"}]},
+          "k": "return"}],
+        "binds": {"f": "f"}},
+       {"ctor": "biFunction",
+        "body":
+        [{"value":
+          {"k": "apply",
+           "fn": {"name": "f2", "k": "var"},
+           "args": [{"name": "x", "k": "var"}, {"name": "x", "k": "var"}]},
+          "k": "return"}],
+        "binds": {"f": "f2"}},
+       {"ctor": "fn3",
+        "body":
+        [{"value":
+          {"k": "apply",
+           "fn": {"name": "f3", "k": "var"},
+           "args":
+           [{"name": "x", "k": "var"},
+            {"name": "x", "k": "var"},
+            {"name": "x", "k": "var"}]},
+          "k": "return"}],
+        "binds": {"f": "f3"}},
+       {"ctor": "supplier",
+        "body": [{"value": {"name": "n", "k": "var"}, "k": "return"}],
+        "binds": {"n": "n"}}]}]},
+   {"typeParams": [],
+    "source": {"line": 91, "file": "Fixtures/JavaNames/Ctors.lean", "col": 1},
+    "ret": "nat",
+    "params":
+    [{"ty": {"name": "Fixtures.JavaNames.Ctors.Kind", "k": "named", "args": []},
+      "name": "x"}],
+    "name": "Fixtures.JavaNames.Ctors.kindRank",
+    "exported": true,
+    "body":
+    [{"ty": {"name": "Fixtures.JavaNames.Ctors.Kind", "k": "named", "args": []},
+      "scrut": {"name": "x", "k": "var"},
+      "k": "match",
+      "default": null,
+      "arms":
+      [{"ctor": "Codecs",
+        "body":
+        [{"value": {"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+          "k": "return"}],
+        "binds": {}},
+       {"ctor": "Codec",
+        "body":
+        [{"value": {"lit": {"value": "1", "k": "nat"}, "k": "lit"},
+          "k": "return"}],
+        "binds": {}},
+       {"ctor": "String",
+        "body":
+        [{"value": {"lit": {"value": "2", "k": "nat"}, "k": "lit"},
+          "k": "return"}],
+        "binds": {}},
+       {"ctor": "Rt",
+        "body":
+        [{"value": {"lit": {"value": "3", "k": "nat"}, "k": "lit"},
+          "k": "return"}],
+        "binds": {}},
+       {"ctor": "BigInteger",
+        "body":
+        [{"value": {"lit": {"value": "4", "k": "nat"}, "k": "lit"},
+          "k": "return"}],
+        "binds": {}},
+       {"ctor": "List",
+        "body":
+        [{"value": {"lit": {"value": "5", "k": "nat"}, "k": "lit"},
+          "k": "return"}],
+        "binds": {}},
+       {"ctor": "Ctors",
+        "body":
+        [{"value": {"lit": {"value": "6", "k": "nat"}, "k": "lit"},
+          "k": "return"}],
+        "binds": {}},
+       {"ctor": "Types",
+        "body":
+        [{"value": {"lit": {"value": "7", "k": "nat"}, "k": "lit"},
+          "k": "return"}],
+        "binds": {}}]}]},
+   {"typeParams": [],
+    "source": {"line": 108, "file": "Fixtures/JavaNames/Ctors.lean", "col": 1},
+    "ret": "nat",
+    "params":
+    [{"ty":
+      {"name": "Fixtures.JavaNames.Ctors.Fields", "k": "named", "args": []},
+      "name": "f"}],
+    "name": "Fixtures.JavaNames.Ctors.fieldsSum",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "nat_add",
+       "k": "prim",
+       "args":
+       [{"op": "nat_add",
+         "k": "prim",
+         "args":
+         [{"op": "nat_add",
+           "k": "prim",
+           "args":
+           [{"op": "nat_add",
+             "k": "prim",
+             "args":
+             [{"op": "nat_add",
+               "k": "prim",
+               "args":
+               [{"op": "nat_add",
+                 "k": "prim",
+                 "args":
+                 [{"op": "nat_add",
+                   "k": "prim",
+                   "args":
+                   [{"op": "nat_add",
+                     "k": "prim",
+                     "args":
+                     [{"op": "string_length",
+                       "k": "prim",
+                       "args":
+                       [{"of": {"name": "f", "k": "var"},
+                         "k": "field",
+                         "field": "String"}]},
+                      {"op": "list_length",
+                       "k": "prim",
+                       "args":
+                       [{"of": {"name": "f", "k": "var"},
+                         "k": "field",
+                         "field": "List"}]}]},
+                    {"of": {"name": "f", "k": "var"},
+                     "k": "field",
+                     "field": "Codecs"}]},
+                  {"of": {"name": "f", "k": "var"},
+                   "k": "field",
+                   "field": "Codec"}]},
+                {"of": {"name": "f", "k": "var"},
+                 "k": "field",
+                 "field": "Rt"}]},
+              {"of": {"name": "f", "k": "var"},
+               "k": "field",
+               "field": "BigInteger"}]},
+            {"of": {"name": "f", "k": "var"}, "k": "field", "field": "Ctors"}]},
+          {"op": "string_length",
+           "k": "prim",
+           "args":
+           [{"of":
+             {"of": {"name": "f", "k": "var"}, "k": "field", "field": "Types"},
+             "k": "field",
+             "field": "s"}]}]},
+        {"k": "call",
+         "fn": "Fixtures.JavaNames.Ctors.kindRank",
+         "args":
+         [{"of": {"name": "f", "k": "var"}, "k": "field", "field": "Kind"}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 117, "file": "Fixtures/JavaNames/Ctors.lean", "col": 1},
+    "ret": "nat",
+    "params":
+    [{"ty":
+      {"name": "Fixtures.JavaNames.Ctors.Coded", "k": "named", "args": []},
+      "name": "c"}],
+    "name": "Fixtures.JavaNames.Ctors.codedSum",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "nat_add",
+       "k": "prim",
+       "args":
+       [{"of": {"name": "c", "k": "var"}, "k": "field", "field": "CODEC"},
+        {"op": "string_length",
+         "k": "prim",
+         "args":
+         [{"of": {"name": "c", "k": "var"}, "k": "field", "field": "name"}]}]},
+      "k": "return"}]}],
+  "classes": []},
+ {"types": [],
+  "shared": {},
+  "module": "Fixtures.JavaNames.ObjectMethods",
+  "hidden": [],
+  "fns":
+  [{"typeParams": [],
+    "source":
+    {"line": 8, "file": "Fixtures/JavaNames/ObjectMethods.lean", "col": 1},
+    "ret": "nat",
+    "params": [],
+    "name": "Fixtures.JavaNames.ObjectMethods.hashCode",
+    "exported": true,
+    "body":
+    [{"value": {"lit": {"value": "42", "k": "nat"}, "k": "lit"},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source":
+    {"line": 9, "file": "Fixtures/JavaNames/ObjectMethods.lean", "col": 1},
+    "ret": "string",
+    "params": [],
+    "name": "Fixtures.JavaNames.ObjectMethods.toString",
+    "exported": true,
+    "body":
+    [{"value": {"lit": {"value": "x", "k": "str"}, "k": "lit"},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source":
+    {"line": 10, "file": "Fixtures/JavaNames/ObjectMethods.lean", "col": 1},
+    "ret": "nat",
+    "params": [],
+    "name": "Fixtures.JavaNames.ObjectMethods.getClass",
+    "exported": true,
+    "body":
+    [{"value": {"lit": {"value": "1", "k": "nat"}, "k": "lit"},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source":
+    {"line": 11, "file": "Fixtures/JavaNames/ObjectMethods.lean", "col": 1},
+    "ret": "nat",
+    "params": [],
+    "name": "Fixtures.JavaNames.ObjectMethods.notify",
+    "exported": true,
+    "body":
+    [{"value": {"lit": {"value": "2", "k": "nat"}, "k": "lit"},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source":
+    {"line": 12, "file": "Fixtures/JavaNames/ObjectMethods.lean", "col": 1},
+    "ret": "nat",
+    "params": [],
+    "name": "Fixtures.JavaNames.ObjectMethods.notifyAll",
+    "exported": true,
+    "body":
+    [{"value": {"lit": {"value": "3", "k": "nat"}, "k": "lit"},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source":
+    {"line": 13, "file": "Fixtures/JavaNames/ObjectMethods.lean", "col": 1},
+    "ret": {"k": "uint", "bits": 64},
+    "params": [{"ty": {"k": "uint", "bits": 64}, "name": "ms"}],
+    "name": "Fixtures.JavaNames.ObjectMethods.wait",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "uint64_add",
+       "k": "prim",
+       "args":
+       [{"name": "ms", "k": "var"},
+        {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source":
+    {"line": 14, "file": "Fixtures/JavaNames/ObjectMethods.lean", "col": 1},
+    "ret": "bool",
+    "params": [{"ty": "string", "name": "s"}],
+    "name": "Fixtures.JavaNames.ObjectMethods.equals",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "string_eq",
+       "k": "prim",
+       "args":
+       [{"name": "s", "k": "var"},
+        {"lit": {"value": "x", "k": "str"}, "k": "lit"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source":
+    {"line": 15, "file": "Fixtures/JavaNames/ObjectMethods.lean", "col": 1},
+    "ret": "nat",
+    "params": [],
+    "name": "Fixtures.JavaNames.ObjectMethods.clone",
+    "exported": true,
+    "body":
+    [{"value": {"lit": {"value": "4", "k": "nat"}, "k": "lit"},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source":
+    {"line": 16, "file": "Fixtures/JavaNames/ObjectMethods.lean", "col": 1},
+    "ret": "nat",
+    "params": [],
+    "name": "Fixtures.JavaNames.ObjectMethods.finalize",
+    "exported": true,
+    "body":
+    [{"value": {"lit": {"value": "5", "k": "nat"}, "k": "lit"},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source":
+    {"line": 18, "file": "Fixtures/JavaNames/ObjectMethods.lean", "col": 1},
+    "ret": "nat",
+    "params": [{"ty": {"k": "uint", "bits": 64}, "name": "ms"}],
+    "name": "Fixtures.JavaNames.ObjectMethods.useAll",
+    "exported": true,
+    "body":
+    [{"ty": "nat", "name": "y", "k": "declare"},
+     {"then":
+      [{"targets": {"y": {"lit": {"value": "1", "k": "nat"}, "k": "lit"}},
+        "k": "assign"}],
+      "k": "if",
+      "else":
+      [{"targets": {"y": {"lit": {"value": "0", "k": "nat"}, "k": "lit"}},
+        "k": "assign"}],
+      "cond":
+      {"k": "call",
+       "fn": "Fixtures.JavaNames.ObjectMethods.equals",
+       "args": [{"lit": {"value": "x", "k": "str"}, "k": "lit"}]}},
+     {"value":
+      {"op": "nat_add",
+       "k": "prim",
+       "args":
+       [{"op": "nat_add",
+         "k": "prim",
+         "args":
+         [{"op": "nat_add",
+           "k": "prim",
+           "args":
+           [{"op": "nat_add",
+             "k": "prim",
+             "args":
+             [{"op": "nat_add",
+               "k": "prim",
+               "args":
+               [{"op": "nat_add",
+                 "k": "prim",
+                 "args":
+                 [{"op": "nat_add",
+                   "k": "prim",
+                   "args":
+                   [{"op": "nat_add",
+                     "k": "prim",
+                     "args":
+                     [{"k": "call",
+                       "fn": "Fixtures.JavaNames.ObjectMethods.hashCode",
+                       "args": []},
+                      {"op": "string_length",
+                       "k": "prim",
+                       "args":
+                       [{"k": "call",
+                         "fn": "Fixtures.JavaNames.ObjectMethods.toString",
+                         "args": []}]}]},
+                    {"k": "call",
+                     "fn": "Fixtures.JavaNames.ObjectMethods.getClass",
+                     "args": []}]},
+                  {"k": "call",
+                   "fn": "Fixtures.JavaNames.ObjectMethods.notify",
+                   "args": []}]},
+                {"k": "call",
+                 "fn": "Fixtures.JavaNames.ObjectMethods.notifyAll",
+                 "args": []}]},
+              {"op": "uint64_to_nat",
+               "k": "prim",
+               "args":
+               [{"k": "call",
+                 "fn": "Fixtures.JavaNames.ObjectMethods.wait",
+                 "args": [{"name": "ms", "k": "var"}]}]}]},
+            {"name": "y", "k": "var"}]},
+          {"k": "call",
+           "fn": "Fixtures.JavaNames.ObjectMethods.clone",
+           "args": []}]},
+        {"k": "call",
+         "fn": "Fixtures.JavaNames.ObjectMethods.finalize",
+         "args": []}]},
+      "k": "return"}]}],
+  "classes": []},
+ {"types":
+  [{"params": [],
+    "name": "Fixtures.JavaNames.String.Greeting",
+    "k": "struct",
+    "fields":
+    [{"ty": "string", "name": "text"},
+     {"ty": {"of": "string", "k": "list"}, "name": "names"}]}],
+  "shared": {},
+  "module": "Fixtures.JavaNames.String",
+  "hidden": [],
+  "fns":
+  [{"typeParams": [],
+    "source": {"line": 12, "file": "Fixtures/JavaNames/String.lean", "col": 1},
+    "ret": "string",
+    "params":
+    [{"ty":
+      {"name": "Fixtures.JavaNames.String.Greeting", "k": "named", "args": []},
+      "name": "g"}],
+    "name": "Fixtures.JavaNames.String.greet",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "string_append",
+       "k": "prim",
+       "args":
+       [{"of": {"name": "g", "k": "var"}, "k": "field", "field": "text"},
+        {"op": "string_intercalate",
+         "k": "prim",
+         "args":
+         [{"lit": {"value": ", ", "k": "str"}, "k": "lit"},
+          {"of": {"name": "g", "k": "var"}, "k": "field", "field": "names"}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 14, "file": "Fixtures/JavaNames/String.lean", "col": 1},
+    "ret": "string",
+    "params": [{"ty": "string", "name": "s"}],
+    "name": "Fixtures.JavaNames.String.bang",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "string_push",
+       "k": "prim",
+       "args":
+       [{"name": "s", "k": "var"},
+        {"lit": {"value": 33, "k": "char"}, "k": "lit"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 16, "file": "Fixtures/JavaNames/String.lean", "col": 1},
+    "ret": "nat",
+    "params": [{"ty": "nat", "name": "n"}],
+    "name": "Fixtures.JavaNames.String.Rt",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "nat_add",
+       "k": "prim",
+       "args":
+       [{"name": "n", "k": "var"},
+        {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 18, "file": "Fixtures/JavaNames/String.lean", "col": 1},
+    "ret": "nat",
+    "params": [{"ty": "nat", "name": "n"}],
+    "name": "Fixtures.JavaNames.String.Codecs",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "nat_add",
+       "k": "prim",
+       "args":
+       [{"k": "call",
+         "fn": "Fixtures.JavaNames.String.Rt",
+         "args": [{"name": "n", "k": "var"}]},
+        {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 19, "file": "Fixtures/JavaNames/String.lean", "col": 1},
+    "ret": "nat",
+    "params": [{"ty": "nat", "name": "n"}],
+    "name": "Fixtures.JavaNames.String.List",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "nat_add",
+       "k": "prim",
+       "args":
+       [{"k": "call",
+         "fn": "Fixtures.JavaNames.String.Codecs",
+         "args": [{"name": "n", "k": "var"}]},
+        {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
+      "k": "return"}]}],
+  "classes": []},
+ {"types":
+  [{"params": [],
+    "name": "Fixtures.JavaNames.Types.BigInteger",
+    "k": "struct",
+    "fields": [{"ty": "nat", "name": "v"}]},
+   {"params": [],
+    "name": "Fixtures.JavaNames.Types.List",
+    "k": "struct",
+    "fields": [{"ty": "nat", "name": "v"}]},
+   {"params": [],
+    "name": "Fixtures.JavaNames.Types.Optional",
+    "k": "struct",
+    "fields": [{"ty": "nat", "name": "v"}]},
+   {"params": [],
+    "name": "Fixtures.JavaNames.Types.Map",
+    "k": "struct",
+    "fields": [{"ty": "nat", "name": "v"}]},
+   {"params": [],
+    "name": "Fixtures.JavaNames.Types.Supplier",
+    "k": "struct",
+    "fields": [{"ty": "nat", "name": "v"}]},
+   {"params": [],
+    "name": "Fixtures.JavaNames.Types.Function",
+    "k": "struct",
+    "fields": [{"ty": "nat", "name": "v"}]},
+   {"params": [],
+    "name": "Fixtures.JavaNames.Types.BiFunction",
+    "k": "struct",
+    "fields": [{"ty": "nat", "name": "v"}]},
+   {"params": [],
+    "name": "Fixtures.JavaNames.Types.String",
+    "k": "struct",
+    "fields": [{"ty": "string", "name": "s"}]},
+   {"params": [],
+    "name": "Fixtures.JavaNames.Types.StringBuilder",
+    "k": "struct",
+    "fields": [{"ty": "nat", "name": "v"}]},
+   {"params": [],
+    "name": "Fixtures.JavaNames.Types.Character",
+    "k": "struct",
+    "fields": [{"ty": "string", "name": "name"}, {"ty": "nat", "name": "hp"}]},
+   {"params": [],
+    "name": "Fixtures.JavaNames.Types.Long",
+    "k": "struct",
+    "fields": [{"ty": "nat", "name": "v"}]},
+   {"params": [],
+    "name": "Fixtures.JavaNames.Types.Boolean",
+    "k": "struct",
+    "fields": [{"ty": "bool", "name": "v"}]},
+   {"params": [],
+    "name": "Fixtures.JavaNames.Types.Integer",
+    "k": "struct",
+    "fields": [{"ty": "nat", "name": "v"}]},
+   {"params": [],
+    "name": "Fixtures.JavaNames.Types.Math",
+    "k": "struct",
+    "fields": [{"ty": "nat", "name": "v"}]},
+   {"params": [],
+    "name": "Fixtures.JavaNames.Types.Object",
+    "k": "struct",
+    "fields": [{"ty": "nat", "name": "v"}]},
+   {"params": [],
+    "name": "Fixtures.JavaNames.Types.Rt",
+    "k": "struct",
+    "fields": [{"ty": "nat", "name": "v"}]},
+   {"params": [],
+    "name": "Fixtures.JavaNames.Types.Unit",
+    "k": "struct",
+    "fields": [{"ty": "nat", "name": "v"}]},
+   {"params": [],
+    "name": "Fixtures.JavaNames.Types.Result",
+    "k": "struct",
+    "fields": [{"ty": "nat", "name": "v"}]},
+   {"params": [],
+    "name": "Fixtures.JavaNames.Types.Pair",
+    "k": "struct",
+    "fields": [{"ty": "nat", "name": "v"}]},
+   {"params": [],
+    "name": "Fixtures.JavaNames.Types.Codec",
+    "k": "struct",
+    "fields": [{"ty": "nat", "name": "v"}]},
+   {"params": [],
+    "name": "Fixtures.JavaNames.Types.Codecs",
+    "k": "struct",
+    "fields": [{"ty": "nat", "name": "v"}]},
+   {"params": [],
+    "name": "Fixtures.JavaNames.Types.Fn3",
+    "k": "struct",
+    "fields": [{"ty": "nat", "name": "v"}]},
+   {"params": [],
+    "name": "Fixtures.JavaNames.Types.Uses",
+    "k": "struct",
+    "fields":
+    [{"ty": "nat", "name": "n"},
+     {"ty": "string", "name": "s"},
+     {"ty": {"of": {"k": "uint", "bits": 64}, "k": "list"}, "name": "xs"},
+     {"ty": {"of": "bool", "k": "list"}, "name": "bs"},
+     {"ty": {"of": "char", "k": "list"}, "name": "cs"},
+     {"ty": {"of": "nat", "k": "option"}, "name": "o"},
+     {"ty": {"value": "nat", "key": "string", "k": "map"}, "name": "m"},
+     {"ty": {"ok": "nat", "k": "except", "error": "string"}, "name": "e"},
+     {"ty": {"snd": "string", "k": "prod", "fst": "nat"}, "name": "p"},
+     {"ty": "unit", "name": "u"},
+     {"ty": {"signed": false, "k": "bounded"}, "name": "b53"},
+     {"ty": {"name": "Fixtures.JavaNames.Types.Rt", "k": "named", "args": []},
+      "name": "rt"},
+     {"ty":
+      {"name": "Fixtures.JavaNames.Types.String", "k": "named", "args": []},
+      "name": "str"}]}],
+  "shared": {},
+  "module": "Fixtures.JavaNames.Types",
+  "hidden": [],
+  "fns":
+  [{"typeParams": [],
+    "source": {"line": 78, "file": "Fixtures/JavaNames/Types.lean", "col": 1},
+    "ret": "string",
+    "params":
+    [{"ty":
+      {"name": "Fixtures.JavaNames.Types.Character", "k": "named", "args": []},
+      "name": "c"}],
+    "name": "Fixtures.JavaNames.Types.shout",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "string_push",
+       "k": "prim",
+       "args":
+       [{"of": {"name": "c", "k": "var"}, "k": "field", "field": "name"},
+        {"lit": {"value": 33, "k": "char"}, "k": "lit"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 80, "file": "Fixtures/JavaNames/Types.lean", "col": 1},
+    "ret": {"k": "uint", "bits": 64},
+    "params":
+    [{"ty": {"of": {"k": "uint", "bits": 64}, "k": "list"}, "name": "xs"},
+     {"ty": {"name": "Fixtures.JavaNames.Types.Long", "k": "named", "args": []},
+      "name": "l"}],
+    "name": "Fixtures.JavaNames.Types.firstWord",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "uint64_add",
+       "k": "prim",
+       "args":
+       [{"op": "list_head_d",
+         "k": "prim",
+         "args":
+         [{"name": "xs", "k": "var"},
+          {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]},
+        {"op": "uint64_of_nat",
+         "k": "prim",
+         "args":
+         [{"of": {"name": "l", "k": "var"}, "k": "field", "field": "v"}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 82, "file": "Fixtures/JavaNames/Types.lean", "col": 1},
+    "ret": "bool",
+    "params":
+    [{"ty": {"of": "bool", "k": "list"}, "name": "xs"},
+     {"ty":
+      {"name": "Fixtures.JavaNames.Types.Boolean", "k": "named", "args": []},
+      "name": "b"}],
+    "name": "Fixtures.JavaNames.Types.firstFlag",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "list_head_d",
+       "k": "prim",
+       "args":
+       [{"name": "xs", "k": "var"},
+        {"of": {"name": "b", "k": "var"}, "k": "field", "field": "v"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 84, "file": "Fixtures/JavaNames/Types.lean", "col": 1},
+    "ret": "nat",
+    "params":
+    [{"ty": {"of": "char", "k": "list"}, "name": "cs"},
+     {"ty":
+      {"name": "Fixtures.JavaNames.Types.Integer", "k": "named", "args": []},
+      "name": "i"}],
+    "name": "Fixtures.JavaNames.Types.firstChar",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "nat_add",
+       "k": "prim",
+       "args":
+       [{"op": "char_to_nat",
+         "k": "prim",
+         "args":
+         [{"op": "list_head_d",
+           "k": "prim",
+           "args":
+           [{"name": "cs", "k": "var"},
+            {"lit": {"value": 97, "k": "char"}, "k": "lit"}]}]},
+        {"of": {"name": "i", "k": "var"}, "k": "field", "field": "v"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 86, "file": "Fixtures/JavaNames/Types.lean", "col": 1},
+    "ret": "string",
+    "params":
+    [{"ty": {"of": "string", "k": "list"}, "name": "xs"},
+     {"ty":
+      {"name": "Fixtures.JavaNames.Types.String", "k": "named", "args": []},
+      "name": "s"}],
+    "name": "Fixtures.JavaNames.Types.joinAll",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "string_append",
+       "k": "prim",
+       "args":
+       [{"op": "string_append",
+         "k": "prim",
+         "args":
+         [{"of": {"name": "s", "k": "var"}, "k": "field", "field": "s"},
+          {"op": "string_intercalate",
+           "k": "prim",
+           "args":
+           [{"lit": {"value": ", ", "k": "str"}, "k": "lit"},
+            {"name": "xs", "k": "var"}]}]},
+        {"op": "string_singleton",
+         "k": "prim",
+         "args": [{"lit": {"value": 120, "k": "char"}, "k": "lit"}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 89, "file": "Fixtures/JavaNames/Types.lean", "col": 1},
+    "ret": "bool",
+    "params":
+    [{"ty": {"k": "uint", "bits": 64}, "name": "a"},
+     {"ty": {"k": "uint", "bits": 64}, "name": "b"}],
+    "name": "Fixtures.JavaNames.Types.below",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "bool_and",
+       "k": "prim",
+       "args":
+       [{"op": "uint64_lt",
+         "k": "prim",
+         "args": [{"name": "a", "k": "var"}, {"name": "b", "k": "var"}]},
+        {"op": "uint64_le",
+         "k": "prim",
+         "args": [{"name": "a", "k": "var"}, {"name": "b", "k": "var"}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 91, "file": "Fixtures/JavaNames/Types.lean", "col": 1},
+    "ret": {"k": "uint", "bits": 32},
+    "params": [{"ty": "char", "name": "c"}],
+    "name": "Fixtures.JavaNames.Types.codeOf",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "char_val", "k": "prim", "args": [{"name": "c", "k": "var"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 93, "file": "Fixtures/JavaNames/Types.lean", "col": 1},
+    "ret": {"signed": false, "k": "bounded"},
+    "params":
+    [{"ty": {"signed": false, "k": "bounded"}, "name": "a"},
+     {"ty": {"signed": false, "k": "bounded"}, "name": "b"},
+     {"ty": {"signed": true, "k": "bounded"}, "name": "c"},
+     {"ty": {"name": "Fixtures.JavaNames.Types.Math", "k": "named", "args": []},
+      "name": "m"}],
+    "name": "Fixtures.JavaNames.Types.spread",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "n53_add",
+       "k": "prim",
+       "args":
+       [{"op": "n53_add",
+         "k": "prim",
+         "args":
+         [{"op": "n53_sub",
+           "k": "prim",
+           "args":
+           [{"op": "n53_max",
+             "k": "prim",
+             "args": [{"name": "a", "k": "var"}, {"name": "b", "k": "var"}]},
+            {"op": "n53_min",
+             "k": "prim",
+             "args": [{"name": "a", "k": "var"}, {"name": "b", "k": "var"}]}]},
+          {"op": "i53_to_n53",
+           "k": "prim",
+           "args": [{"name": "c", "k": "var"}]}]},
+        {"op": "n53_of_nat",
+         "k": "prim",
+         "args":
+         [{"of": {"name": "m", "k": "var"}, "k": "field", "field": "v"}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 96, "file": "Fixtures/JavaNames/Types.lean", "col": 1},
+    "ret": "string",
+    "params":
+    [{"ty": "nat", "name": "n"},
+     {"ty":
+      {"name": "Fixtures.JavaNames.Types.StringBuilder",
+       "k": "named",
+       "args": []},
+      "name": "sb"}],
+    "name": "Fixtures.JavaNames.Types.stars",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "list_foldl",
+       "k": "prim",
+       "args":
+       [{"ret": "string",
+         "params": [{"ty": "string", "name": "s"}, {"ty": "nat", "name": "x"}],
+         "k": "lambda",
+         "body":
+         [{"value":
+           {"op": "string_push",
+            "k": "prim",
+            "args":
+            [{"name": "s", "k": "var"},
+             {"lit": {"value": 42, "k": "char"}, "k": "lit"}]},
+           "k": "return"}]},
+        {"lit": {"value": "", "k": "str"}, "k": "lit"},
+        {"op": "list_range",
+         "k": "prim",
+         "args":
+         [{"op": "nat_add",
+           "k": "prim",
+           "args":
+           [{"name": "n", "k": "var"},
+            {"of": {"name": "sb", "k": "var"},
+             "k": "field",
+             "field": "v"}]}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 99, "file": "Fixtures/JavaNames/Types.lean", "col": 1},
+    "ret": {"of": "nat", "k": "option"},
+    "params":
+    [{"ty": {"value": "nat", "key": "string", "k": "map"}, "name": "m"},
+     {"ty": "string", "name": "k"},
+     {"ty": {"name": "Fixtures.JavaNames.Types.Map", "k": "named", "args": []},
+      "name": "x"}],
+    "name": "Fixtures.JavaNames.Types.lookup",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "option_map",
+       "k": "prim",
+       "args":
+       [{"ret": "nat",
+         "params": [{"ty": "nat", "name": "x2"}],
+         "k": "lambda",
+         "body":
+         [{"value":
+           {"op": "nat_add",
+            "k": "prim",
+            "args":
+            [{"name": "x2", "k": "var"},
+             {"of": {"name": "x", "k": "var"}, "k": "field", "field": "v"}]},
+           "k": "return"}]},
+        {"op": "map_get",
+         "k": "prim",
+         "args": [{"name": "m", "k": "var"}, {"name": "k", "k": "var"}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 102, "file": "Fixtures/JavaNames/Types.lean", "col": 1},
+    "ret": "nat",
+    "params":
+    [{"ty": {"of": "nat", "k": "option"}, "name": "o"},
+     {"ty":
+      {"name": "Fixtures.JavaNames.Types.Optional", "k": "named", "args": []},
+      "name": "x"}],
+    "name": "Fixtures.JavaNames.Types.orZero",
+    "exported": true,
+    "body":
+    [{"ty": {"of": "nat", "k": "option"},
+      "scrut": {"name": "o", "k": "var"},
+      "k": "match",
+      "default": null,
+      "arms":
+      [{"ctor": "none",
+        "body":
+        [{"value":
+          {"of": {"name": "x", "k": "var"}, "k": "field", "field": "v"},
+          "k": "return"}],
+        "binds": {}},
+       {"ctor": "some",
+        "body": [{"value": {"name": "val", "k": "var"}, "k": "return"}],
+        "binds": {"val": "val"}}]}]},
+   {"typeParams": [],
+    "source": {"line": 104, "file": "Fixtures/JavaNames/Types.lean", "col": 1},
+    "ret": {"ok": "nat", "k": "except", "error": "string"},
+    "params":
+    [{"ty": "nat", "name": "n"},
+     {"ty":
+      {"name": "Fixtures.JavaNames.Types.Result", "k": "named", "args": []},
+      "name": "r"}],
+    "name": "Fixtures.JavaNames.Types.checked",
+    "exported": true,
+    "body":
+    [{"then":
+      [{"value":
+        {"op": "except_ok", "k": "prim", "args": [{"name": "n", "k": "var"}]},
+        "k": "return"}],
+      "k": "if",
+      "else":
+      [{"value":
+        {"op": "except_error",
+         "k": "prim",
+         "args": [{"lit": {"value": "small", "k": "str"}, "k": "lit"}]},
+        "k": "return"}],
+      "cond":
+      {"op": "nat_lt",
+       "k": "prim",
+       "args":
+       [{"of": {"name": "r", "k": "var"}, "k": "field", "field": "v"},
+        {"name": "n", "k": "var"}]}}]},
+   {"typeParams": [],
+    "source": {"line": 107, "file": "Fixtures/JavaNames/Types.lean", "col": 1},
+    "ret": {"snd": "nat", "k": "prod", "fst": "string"},
+    "params":
+    [{"ty": {"snd": "string", "k": "prod", "fst": "nat"}, "name": "p"},
+     {"ty": {"name": "Fixtures.JavaNames.Types.Pair", "k": "named", "args": []},
+      "name": "x"}],
+    "name": "Fixtures.JavaNames.Types.swap",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "prod_mk",
+       "k": "prim",
+       "args":
+       [{"op": "prod_snd", "k": "prim", "args": [{"name": "p", "k": "var"}]},
+        {"op": "nat_add",
+         "k": "prim",
+         "args":
+         [{"op": "prod_fst", "k": "prim", "args": [{"name": "p", "k": "var"}]},
+          {"of": {"name": "x", "k": "var"}, "k": "field", "field": "v"}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 109, "file": "Fixtures/JavaNames/Types.lean", "col": 1},
+    "ret": "nat",
+    "params":
+    [{"ty": {"ret": "nat", "k": "fn", "args": ["nat", "nat", "nat"]},
+      "name": "f"},
+     {"ty": {"name": "Fixtures.JavaNames.Types.Fn3", "k": "named", "args": []},
+      "name": "x"}],
+    "name": "Fixtures.JavaNames.Types.apply3",
+    "exported": true,
+    "body":
+    [{"value":
+      {"k": "apply",
+       "fn": {"name": "f", "k": "var"},
+       "args":
+       [{"of": {"name": "x", "k": "var"}, "k": "field", "field": "v"},
+        {"lit": {"value": "1", "k": "nat"}, "k": "lit"},
+        {"lit": {"value": "2", "k": "nat"}, "k": "lit"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 111, "file": "Fixtures/JavaNames/Types.lean", "col": 1},
+    "ret": "nat",
+    "params":
+    [{"ty": {"ret": "nat", "k": "fn", "args": ["nat", "nat"]}, "name": "f"},
+     {"ty":
+      {"name": "Fixtures.JavaNames.Types.BiFunction", "k": "named", "args": []},
+      "name": "x"},
+     {"ty":
+      {"name": "Fixtures.JavaNames.Types.Function", "k": "named", "args": []},
+      "name": "y"}],
+    "name": "Fixtures.JavaNames.Types.apply2",
+    "exported": true,
+    "body":
+    [{"value":
+      {"k": "apply",
+       "fn": {"name": "f", "k": "var"},
+       "args":
+       [{"of": {"name": "x", "k": "var"}, "k": "field", "field": "v"},
+        {"of": {"name": "y", "k": "var"}, "k": "field", "field": "v"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 113, "file": "Fixtures/JavaNames/Types.lean", "col": 1},
+    "ret": "nat",
+    "params":
+    [{"ty":
+      {"name": "Fixtures.JavaNames.Types.BigInteger", "k": "named", "args": []},
+      "name": "x"},
+     {"ty": {"name": "Fixtures.JavaNames.Types.Unit", "k": "named", "args": []},
+      "name": "u"},
+     {"ty":
+      {"name": "Fixtures.JavaNames.Types.Object", "k": "named", "args": []},
+      "name": "o"},
+     {"ty":
+      {"name": "Fixtures.JavaNames.Types.Codec", "k": "named", "args": []},
+      "name": "c"}],
+    "name": "Fixtures.JavaNames.Types.sumA",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "nat_add",
+       "k": "prim",
+       "args":
+       [{"op": "nat_add",
+         "k": "prim",
+         "args":
+         [{"op": "nat_add",
+           "k": "prim",
+           "args":
+           [{"of": {"name": "x", "k": "var"}, "k": "field", "field": "v"},
+            {"of": {"name": "u", "k": "var"}, "k": "field", "field": "v"}]},
+          {"of": {"name": "o", "k": "var"}, "k": "field", "field": "v"}]},
+        {"of": {"name": "c", "k": "var"}, "k": "field", "field": "v"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 115, "file": "Fixtures/JavaNames/Types.lean", "col": 1},
+    "ret": "nat",
+    "params":
+    [{"ty":
+      {"name": "Fixtures.JavaNames.Types.Codecs", "k": "named", "args": []},
+      "name": "cs"},
+     {"ty": {"name": "Fixtures.JavaNames.Types.Rt", "k": "named", "args": []},
+      "name": "r"},
+     {"ty":
+      {"name": "Fixtures.JavaNames.Types.Supplier", "k": "named", "args": []},
+      "name": "s"},
+     {"ty": {"name": "Fixtures.JavaNames.Types.List", "k": "named", "args": []},
+      "name": "l"}],
+    "name": "Fixtures.JavaNames.Types.sumB",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "nat_add",
+       "k": "prim",
+       "args":
+       [{"op": "nat_add",
+         "k": "prim",
+         "args":
+         [{"op": "nat_add",
+           "k": "prim",
+           "args":
+           [{"of": {"name": "cs", "k": "var"}, "k": "field", "field": "v"},
+            {"of": {"name": "r", "k": "var"}, "k": "field", "field": "v"}]},
+          {"of": {"name": "s", "k": "var"}, "k": "field", "field": "v"}]},
+        {"of": {"name": "l", "k": "var"}, "k": "field", "field": "v"}]},
+      "k": "return"}]}],
+  "classes": []},
  {"types": [],
   "shared": {},
   "module": "Fixtures.Regress.Child",

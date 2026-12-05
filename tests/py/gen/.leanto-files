@@ -18,6 +18,11 @@ fixtures/collections.py
 fixtures/deep.py
 fixtures/finite.py
 fixtures/generic_option.py
+fixtures/java_names/__init__.py
+fixtures/java_names/ctors.py
+fixtures/java_names/object_methods.py
+fixtures/java_names/string.py
+fixtures/java_names/types.py
 fixtures/lib.py
 fixtures/map_keys.py
 fixtures/nested_option.py

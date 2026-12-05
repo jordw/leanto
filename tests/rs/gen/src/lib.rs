@@ -36,6 +36,12 @@ pub mod fixtures {
     pub mod deep;
     pub mod finite;
     pub mod generic_option;
+    pub mod java_names {
+        pub mod ctors;
+        pub mod object_methods;
+        pub mod string;
+        pub mod types;
+    }
     pub mod lib;
     pub mod map_keys;
     pub mod nested_option;

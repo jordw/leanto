@@ -511,16 +511,16 @@ public final class Raft {
   /** Lean: `Examples.Raft.Msg.term` (Examples/Raft.lean:51) */
   private static BigInteger Msg_term(Msg x) {
     switch (x) {
-      case Msg.RequestVote(var term, _, _) -> {
+      case Msg.RequestVote(var term, var unused, var unused2) -> {
         return term;
       }
-      case Msg.Vote(var term2, _) -> {
+      case Msg.Vote(var term2, var unused3) -> {
         return term2;
       }
-      case Msg.AppendEntries(var term3, _, _, _, _) -> {
+      case Msg.AppendEntries(var term3, var unused4, var unused5, var unused6, var unused7) -> {
         return term3;
       }
-      case Msg.AppendReply(var term4, _, _) -> {
+      case Msg.AppendReply(var term4, var unused8, var unused9) -> {
         return term4;
       }
     }

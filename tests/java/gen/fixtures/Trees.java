@@ -439,7 +439,7 @@ public final class Trees {
   /** Lean: `Fixtures.Trees.Tree.size` (Fixtures/Trees.lean:59) */
   public static BigInteger Tree_size(Tree x) {
     switch (x) {
-      case Tree.Node(_, var children) -> {
+      case Tree.Node(var unused, var children) -> {
         return BigInteger.ONE.add(Tree_sizeList(children));
       }
     }
@@ -487,7 +487,7 @@ public final class Trees {
   /** Lean: `Fixtures.Trees.Tree.depth` (Fixtures/Trees.lean:71) */
   public static BigInteger Tree_depth(Tree x) {
     switch (x) {
-      case Tree.Node(_, var children) -> {
+      case Tree.Node(var unused, var children) -> {
         return BigInteger.ONE.add(Rt.foldl(Rt.map(children, (Tree x4) -> Tree_depth(x4)), BigInteger.ZERO, (BigInteger x2, BigInteger y) -> {
           if (x2.compareTo(y) <= 0) {
             return y;

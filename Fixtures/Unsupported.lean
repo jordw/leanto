@@ -349,4 +349,23 @@ error: a `String.Slice`'s underlying string and its bounds in that string (`str`
   let sl := s.toSlice.drop 1
   sl.startPos.str.offset.byteIdx
 
+/-! Java: two modules differing only in case would be one file
+(`fixtures/cases/Util.java`); `leanto gen --to java` stops with this error
+instead of letting one overwrite the other. (Modules differing only in case
+cannot be checked in here: they would be one file on case-insensitive
+checkouts, so the check runs on the IR.) -/
+#guard Leanto.Backend.Java.pathClash?
+    #[{ name := `Fixtures.Cases.Util, types := [], fns := [] },
+      { name := `Fixtures.Cases.util, types := [], fns := [] }] ==
+  some "modules `Fixtures.Cases.Util` and `Fixtures.Cases.util` would both be written to \
+    `fixtures/cases/Util.java` (Java packages are lowercase, classes capitalised); rename one of them"
+#guard Leanto.Backend.Java.pathClash?
+    #[{ name := `Fixtures.Util.Helpers, types := [], fns := [] },
+      { name := `Fixtures.util.Helpers, types := [], fns := [] }] ==
+  some "modules `Fixtures.Util.Helpers` and `Fixtures.util.Helpers` would both be written to \
+    `fixtures/util/Helpers.java` (Java packages are lowercase, classes capitalised); rename one of them"
+#guard Leanto.Backend.Java.pathClash?
+    #[{ name := `Fixtures.Cases.Util, types := [], fns := [] },
+      { name := `Fixtures.Cases.Utils, types := [], fns := [] }] == none
+
 end Fixtures.Unsupported

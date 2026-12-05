@@ -20,6 +20,28 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
   stored-LCNF fallback silently undoes it. `checkTableKeys` now scans the
   whole function first, every hash table constant that takes a `BEq` and
   every table type, before anything else can fail.
+- **Java names that hide JDK types (2026-12-05).** Generated Java writes
+  JDK and runtime types by their simple names (`String`, `List`, `Long`,
+  `Codecs`) and imports them, so any generated name equal to one of them
+  breaks the build: a type `Character` makes `Character.toString(…)` call
+  into the user's record, a module `….String` makes `String.join` resolve to
+  its own class. The Java audit (audit/java/REPORT.md, N2) found eight
+  places that printed a `java.lang` name literally, past the one function
+  (`jdk`) that qualifies a name when a module type takes it. Every JDK name
+  now goes through it; `Fixtures/JavaNames/` names a type, a function and a
+  module after each of them, and javac checks the snapshot. Shadowing is per
+  scope, not per module (N1): a constructor is a record nested in its sealed
+  interface and hides a type of its name only inside that body, an enum
+  constant or a record component obscures a type in `Codecs.NAT`-style
+  expressions only in its own body, and a module class hides `java.lang`
+  types in its whole package (same-package classes beat `java.lang`'s
+  implicit import). The printer keeps the names each nested body binds
+  (`Ctx.scope`) and qualifies JDK, runtime and module types there
+  (`Shadow.Payment` inside `Response`), so ordinary names keep their
+  simple form everywhere else. A type parameter hides a type too (N3:
+  `pick<A>(A a, A y)` with a structure `A`); Java renames the parameter
+  (`A_`). TypeScript has the same bug (`pick<A>(a2: A, y: A)` fails tsc),
+  so that fixture, `Fixtures/JavaTypeVars.lean`, is Java only for now.
 - **Every runtime installable from the GitHub repository (2026-12-05).** The
   repository is public, so each runtime installs from it at the release tag
   with the language's own tool and no registry account; `leanto gen

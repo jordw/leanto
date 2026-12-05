@@ -16,6 +16,10 @@ src/fixtures/collections.rs
 src/fixtures/deep.rs
 src/fixtures/finite.rs
 src/fixtures/generic_option.rs
+src/fixtures/java_names/ctors.rs
+src/fixtures/java_names/object_methods.rs
+src/fixtures/java_names/string.rs
+src/fixtures/java_names/types.rs
 src/fixtures/lib.rs
 src/fixtures/map_keys.rs
 src/fixtures/nested_option.rs

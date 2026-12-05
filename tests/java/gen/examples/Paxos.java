@@ -767,7 +767,7 @@ public final class Paxos {
           case Phase.Preparing() -> {
             return startRound(n);
           }
-          case Phase.Accepting(_) -> {
+          case Phase.Accepting(var unused) -> {
             return startRound(n);
           }
           default -> {

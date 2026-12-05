@@ -34,6 +34,11 @@ hit the first two items below.
   is its contents. Positions within the slice work.
 - **`for` over a `Subarray`** (`for x in arr[a:b]`): loop over
   `arr.extract a b` instead. `for` over an `Array` works.
+- **Modules whose names differ only in case** (`App.Util` and `App.util`):
+  Java packages are lowercase and Rust and Python modules snake_case, so
+  both would be one file. `leanto gen` stops with an error naming both
+  modules (any language whose two output paths would be equal, or equal but
+  for case, which is one file on macOS and Windows). Rename one.
 - **Polymorphic recursion through `Option`**: a function that calls
   itself at a deeper `Option` (`f n (some a)` inside `f : Nat → α → Nat`).
   TypeScript, Ruby and Python need a copy of generic code per depth of
@@ -123,6 +128,9 @@ language. Where the generated code still grows faster than the Lean
 [findings.md](findings.md) the measurements.
 
 ## Tooling
+
+Generated Java needs Java 21 or later (record patterns in `switch`,
+`List.getFirst`/`reversed`); bin/test compiles it with `javac --release 21`.
 
 Not yet: runtimes on package registries (npm, crates.io, PyPI, RubyGems,
 Maven Central), and more than one `--to` per `leanto gen` run. Every

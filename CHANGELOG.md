@@ -148,6 +148,46 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
   the `Lean` module goes from 126 functions to 61 (TypeScript 1131 lines to
   725, Ruby 1121 to 727, Python 1044 to 660, Rust 1020 to 656, Java 1156 to
   769, Go 1131 to 710), with a new conformance case covering the helpers.
+- Generated Java targets Java 21 (the oldest LTS with record patterns)
+  instead of 25: an unused component of a record pattern is a named
+  variable (`var unused`), not Java 22's `_`. bin/test and the runtime's
+  `pom.xml` compile with `--release 21`.
+
+### Fixed
+
+- Java: a Lean type or module named like a JDK type the generated code
+  uses by its simple name (a game's `Character`, a `Long`, a module
+  `….String`) no longer breaks compilation: boxed `Long`/`Boolean`/`Integer`,
+  `Character.toString`, `String.join`, `Long.compareUnsigned`,
+  `Integer.toUnsignedLong`, `Math.max`/`min`, `new StringBuilder` and the
+  codecs' `String` are written `java.lang.…` where such a name hides them,
+  as the other JDK and runtime types already were
+  (`Fixtures/JavaNames/Types.lean`, `Fixtures/JavaNames/String.lean`).
+- Java: constructors, enum constants and fields named like a type the
+  generated code uses no longer break compilation. A constructor `string`,
+  `list`, `pair`, `map`, `result`, `codecs`… is a record nested in its sealed
+  interface, which hid `java.lang.String`, `java.util.List`,
+  `leanto.rt.Pair`… inside that body; the known case, `Response.payment`
+  holding a `Payment`, gave `record Payment(Payment p)`. Inside such a body
+  the printer now writes those types qualified (`java.lang.String`,
+  `Shadow.Payment`), and so it does for a module class named like a JDK type
+  in the same package (`Fixtures/JavaNames/Ctors.lean`).
+- Java: a type named like a type parameter (`A`, `B`, `T`…; Lean's `α`
+  prints as `A`) is no longer hidden by a generic function's or type's own
+  parameter: that parameter is renamed (`A_`).
+- Java: a function named like one of `Object`'s methods (`hashCode`,
+  `toString`, `wait`, `equals`…) compiles: it is exported as `hashCode_()`,
+  as fields of those names already were.
+- Java: a structure field named `CODEC` no longer clashes with the record's
+  static codec field: the component is `CODEC_()` (its JSON key stays
+  `"CODEC"`).
+- `leanto gen` stops with an error when two modules would be written to the
+  same file (Java: `X.Util` and `X.util` are both `x/Util.java`; Rust:
+  both `util.rs`; any language: paths equal but for case) instead of
+  silently keeping only the last one.
+- Java: a string literal containing `leanto.rt.Fn` no longer makes
+  `leanto gen` print a `PANIC … Nat expected` backtrace, or write an unused
+  `leanto/rt/Fn9.java` for `"leanto.rt.Fn9"`.
 
 ### Fixed
 
