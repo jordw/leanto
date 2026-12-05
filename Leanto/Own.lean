@@ -8,8 +8,8 @@ Lean updates an array in place when nothing else holds it; a host array has
 no reference count, so `{ s with log := s.log.push e }` copies `s.log`, and
 a state machine that threads its state through a step function is quadratic
 (docs/findings.md). This pass decides statically which arrays the generated
-code may update in place, for TypeScript, Ruby, Java and Go (Rust counts
-references itself; Python's tuples cannot change). It replaces the loop and
+code may update in place, for TypeScript, Ruby, Java, Go and Python (Rust
+counts references itself). It replaces the loop and
 fold rules for arrays that Leanto/InPlace.lean had (that file keeps lists
 built by `::` and strings); everything here ends in the same primitives:
 `array_own` (a private copy), `array_push_owned`, `array_set_owned` and
@@ -77,6 +77,33 @@ separate, hidden variant (`step_owned`). A non-exported function whose every
 call passes owned arguments has only its owned variant, under its own name.
 Values the generated code returns to the host may be arrays it updated in
 place before returning; it never updates them afterwards.
+
+## Python
+
+Python's arrays are tuples, which cannot change. An owned array is a list
+instead (`rt.own`, an `Owned` list), which the generated code types as the
+tuple it stands for: no other code may see it, since a list never equals a
+tuple, cannot be hashed and cannot be concatenated with one. So in Python
+(`freeze`) ownership never just ends: wherever an owned place stops being
+owned while its value is still seen, the list is made a tuple again
+(`array_freeze`, or `freeze_fields` for the arrays under a structure,
+`tuple(…)`, O(n) once, where the next update would have copied anyway):
+
+* a place that loses ownership in a statement (an escape, a second use) is
+  rebound frozen before the statement (`s = rt.freeze_fields(s, "log")`);
+* a value that owns arrays and flows where nothing owns it (an argument
+  that is not consumed, an element, a closure's capture) is frozen there;
+* at a join or a loop's way back, the places owned on that path but not
+  after it are frozen at the end of the path (where still live);
+* a `return` freezes what its caller does not own: everything, for an
+  exported function (host code gets tuples) or a constant, and for a lambda;
+  the summary's places otherwise; a fold's head in a fold's function.
+
+A freeze is a placeholder until the copies are known, like `__own?`: a place
+whose ownership comes only from copies that were not made holds a tuple
+(ownership that needs no copy has origin `always`). An update in place also
+needs every other read of its array in the same statement to be a reader's
+(`allowed`): `arr.push (f arr)` would pass `f` the list.
 -/
 
 namespace Leanto.IR.Own
@@ -229,6 +256,10 @@ def keyStr (f : Name) (k : Key) : String := s!"{f}|{k}"
 /-- The placeholder name of a call to an owned variant (renamed at the end). -/
 def variantRef (f : Name) (k : Key) : Name := .str f s!"__own{k}"
 
+/-- The origin of ownership that needs no copy: an owned parameter, the
+result of an update in place or of an owned call. Always "used". -/
+def always : Nat := 1000000000
+
 structure Own where
   var : String
   path : Path
@@ -244,6 +275,9 @@ structure Ctx where
   fns : Std.HashMap Name FnDecl
   consumable : Std.HashMap Name Key
   rets : Std.HashMap String (List Path)
+  /-- Python: an owned array is a list, which must never reach anything that
+  does not own it (see "Python" above): freeze it where ownership ends. -/
+  freeze : Bool := false
 
 structure St where
   owned : List Own := []
@@ -257,6 +291,16 @@ structure St where
   occ : Live := []
   /-- The places live after the current statement (old values). -/
   la : Live := []
+  /-- Python: owned places that lost ownership in the current statement
+  while it reads them, frozen before it. -/
+  pre : List Own := []
+  /-- Python: the places of a returned value that stay owned (the function's
+  summary, a fold's head); the others are frozen. -/
+  keep : List Path := []
+  /-- The enclosing loop's head (Python: what `continue` keeps owned) and the
+  places live there. -/
+  head : List Own := []
+  headLive : Live := []
 
 abbrev M := ReaderT Ctx (StateM St)
 
@@ -274,6 +318,42 @@ def dropOverlap (v : String) (p : Path) : M Unit :=
 
 def killVar (v : String) : M Unit :=
   modify fun s => { s with owned := s.owned.filter (·.var != v) }
+
+/-- Python: the owned places overlapping `(v, p)` lose ownership while the
+statement reads them: frozen before it. -/
+def dropFreeze (v : String) (p : Path) : M Unit := do
+  if (← read).freeze then
+    modify fun s => { s with pre := s.pre ++ s.owned.filter fun o => o.var == v && overlaps p o.path }
+  dropOverlap v p
+
+/-- `e` with its array places `r` frozen: a placeholder, resolved once the
+copies made are known (a place whose copies were not made holds a tuple). -/
+def frzPure (e : Expr) (r : Res) : Expr :=
+  if r.isEmpty then e else
+  .prim "__freeze?" (e :: r.map fun (p, o) => .prim "__fz" (.lit (.str (".".intercalate p)) :: o.map (.lit <| .nat ·)))
+
+/-- Python: `e`, whose value owns `r` but flows where nothing owns it. -/
+def frz (e : Expr) (r : Res) : M Expr := do
+  if (← read).freeze then return frzPure e r else return e
+
+def sameOwn (a b : Own) : Bool := a.var == b.var && a.path == b.path
+
+/-- Statements freezing the places `os` (a variable rebound per variable). -/
+def freezeStmts (os : List Own) : List Stmt :=
+  (os.map (·.var)).eraseDups.map fun v =>
+    .assign [(v, frzPure (.var v) ((os.filter (·.var == v)).map fun o => (o.path, o.origins)))]
+
+/-- Python: freezes of the places owned in `now` but not in `kept`, where
+they are live (`live`). -/
+def dropped (now kept : List Own) (live : Live) : M (List Stmt) := do
+  if !(← read).freeze then return []
+  return freezeStmts (now.filter fun o => !kept.any (sameOwn o) && isLive live o.var o.path)
+
+/-- The freezes the current statement needs before it. -/
+def takePre : M (List Stmt) := do
+  let s ← get
+  set { s with pre := [] }
+  return freezeStmts s.pre
 
 def addOwned (v : String) (r : Res) : M Unit :=
   modify fun s => { s with owned := s.owned ++ r.map fun (p, o) => { var := v, path := p, origins := o } }
@@ -301,6 +381,22 @@ partial def isLiteral : Expr → Bool
   | .prim "array_empty" _ | .prim "list_nil" [] => true
   | .prim "array_push" [ys, _] | .prim "list_cons" [_, ys] => isLiteral ys
   | _ => false
+
+/-- Every occurrence in `e` of a place overlapping `(v, p)` is the array a
+reader reads (Python: a list read there is never seen as a tuple). -/
+partial def readOnly (v : String) (p : Path) (e : Expr) : Bool :=
+  match place? e with
+  | some (w, q) => !(w == v && overlaps p q)
+  | none =>
+    match e with
+    | .prim op (a :: rest) =>
+      (readers.contains op && (place? a).isSome || readOnly v p a) && rest.all (readOnly v p)
+    | .field x _ => readOnly v p x
+    | .call _ as | .prim _ as => as.all (readOnly v p)
+    | .apply f as => readOnly v p f && as.all (readOnly v p)
+    | .construct _ _ as => as.all (readOnly v p ·.2)
+    | .lambda _ _ b => !(usesB [] b).any fun (w, q) => w == v && overlaps p q
+    | .lit _ | .var _ => true
 
 /-- Folds read their list (third argument) element by element. -/
 def isFold (op : String) : Bool := op == "list_foldl" || op == "array_foldl"
@@ -335,6 +431,15 @@ partial def readUses (acc : Live) (e : Expr) : Live :=
     | .apply f as => as.foldl readUses (readUses acc f)
     | .construct _ _ as => as.foldl (fun a (_, x) => readUses a x) acc
     | .lit _ | .var _ | .lambda .. => acc
+
+/-- Occurrences of `(v, p)` in `es`, the other arguments of an update of
+it, that the update may leave behind: those that only read the array
+(`readUses`), or with `keepsNothing` (a `Bool` test and a `String` message,
+whose values cannot hold it) all of them; none in Python when one is not a
+reader's (the update would run on a list that code sees). -/
+def allowed (fz : Bool) (es : List Expr) (v : String) (p : Path) (keepsNothing := false) : Nat :=
+  if fz && !es.all (readOnly v p) then 0
+  else countOverlap (es.foldl (if keepsNothing then usesE else readUses) []) v p
 
 /-- The paths of `r` under field `f`, relative to it. -/
 def under (f : String) (r : Res) : Res :=
@@ -387,12 +492,13 @@ partial def ex (k : Kind) (e : Expr) (extra : Nat := 0) : M (Expr × Res) := do
     match k with
     | .borrow => return (e, [])
     | .escape =>
-      if hit then dropOverlap v p
+      if hit then dropFreeze v p
       return (e, [])
     | .consume =>
-      if hit then dropOverlap v p
       if !mine.isEmpty && !isLive s.la v p && countOverlap s.occ v p == 1 + extra then
+        dropOverlap v p
         return (e, mine.map fun o => (o.path.drop p.length, o.origins))
+      if hit then dropFreeze v p
       return (e, [])
   | none =>
   match e with
@@ -402,8 +508,8 @@ partial def ex (k : Kind) (e : Expr) (extra : Nat := 0) : M (Expr × Res) := do
   | .lit _ | .var _ => return (e, [])
   | .lambda ps r b => return (← lambdaE ps r b, [])
   | .apply f as =>
-    let (f', _) ← ex .escape f
-    let as' ← as.mapM fun a => return (← ex .escape a).1
+    let f' ← escE f
+    let as' ← as.mapM escE
     return (.apply f' as', [])
   | .construct t c as =>
     if (← read).te.decls[t]? matches some (.struct ..) then
@@ -415,15 +521,20 @@ partial def ex (k : Kind) (e : Expr) (extra : Nat := 0) : M (Expr × Res) := do
         res := res ++ r.map fun (p, o) => (f :: p, o)
       return (.construct t c out.toList, res)
     else
-      let as' ← as.mapM fun (f, x) => return (f, (← ex .escape x).1)
+      let as' ← as.mapM fun (f, x) => return (f, ← escE x)
       return (.construct t c as', [])
   | .call f as => callE f as
   | .prim op as => primE k op as
 
+/-- `e` where its value flows on and nothing owns it. -/
+partial def escE (e : Expr) : M Expr := do
+  let (e', r) ← ex .escape e
+  frz e' r
+
 partial def callE (f : Name) (as : List Expr) : M (Expr × Res) := do
   let ctx ← read
   let some fd := ctx.fns[f]?
-    | return (.call f (← as.mapM fun a => return (← ex .escape a).1), [])
+    | return (.call f (← as.mapM escE), [])
   -- a constant: the host may cache it
   if fd.params.isEmpty then return (.call f as, [])
   let cons := ctx.consumable.getD f (fd.params.map fun _ => [])
@@ -432,25 +543,26 @@ partial def callE (f : Name) (as : List Expr) : M (Expr × Res) := do
   for a in as, i in [0:as.length] do
     let ci := cons.getD i []
     if ci.isEmpty then
-      out := out.push (← ex .escape a).1
+      out := out.push (← escE a)
       key := key ++ [[]]
     else
       let (a', r) ← ex .consume a
-      out := out.push a'
       let ki := ci.filter fun p => r.any (·.1 == p)
+      out := out.push (← frz a' (r.filter fun (p, _) => !ki.contains p))
       for (p, o) in r do
         if ki.contains p then markUsed o
       key := key ++ [ki]
   let retOf (k : Key) := ctx.rets.getD (keyStr f k) (seqPaths ctx.te fd.ret)
   if key.all (·.isEmpty) then
-    return (.call f out.toList, (retOf key).map (·, []))
+    return (.call f out.toList, (retOf key).map (·, [always]))
   modify fun s => { s with calls := s.calls ++ [(f, key)] }
-  return (.call (variantRef f key) out.toList, (retOf key).map (·, []))
+  return (.call (variantRef f key) out.toList, (retOf key).map (·, [always]))
 
 /-- An update with an in-place form, of array `a0`. -/
 partial def updE (op : String) (a0 : Expr) (rest : List Expr) (extraOuter : Nat) : M (Expr × Res) := do
+  let fz := (← read).freeze
   let extra := match place? a0 with
-    | some (v, p) => extraOuter + countOverlap (rest.foldl readUses []) v p
+    | some (v, p) => extraOuter + allowed fz rest v p
     | none => 0
   -- `[x] ++ xs` copies `xs` either way: left as it is
   let (a0', r) ← ex (if isLiteral a0 then .escape else .consume) a0 extra
@@ -458,21 +570,22 @@ partial def updE (op : String) (a0 : Expr) (rest : List Expr) (extraOuter : Nat)
   | some (_, o) =>
     markUsed o
     -- `appendOwned` copies the elements of its second list
-    let rest' ← rest.mapM fun a => return (← ex (if op == "list_append" then .borrow else .escape) a).1
-    return (toOwned (.prim op (a0' :: rest')), [([], [])])
+    let rest' ← rest.mapM fun a => if op == "list_append" then return (← ex .borrow a).1 else escE a
+    return (toOwned (.prim op (a0' :: rest')), [([], [always])])
   | none =>
-    let rest' ← rest.mapM fun a => return (← ex .escape a).1
+    let rest' ← rest.mapM escE
     return (.prim op (a0' :: rest'), [])
 
 partial def primE (k : Kind) (op : String) (as : List Expr) : M (Expr × Res) := do
   match op, as with
   | "panic_unless", [ok, msg, .prim u (a0 :: rest)] =>
     if (ownedOp u).isSome then
+      let fz := (← read).freeze
       let extra := match place? a0 with
-        | some (v, p) => countOverlap (usesE (usesE [] ok) msg) v p
+        | some (v, p) => allowed fz [ok, msg] v p (keepsNothing := true)
         | none => 0
-      let ok' := (← ex .escape ok).1
-      let msg' := (← ex .escape msg).1
+      let ok' ← escE ok
+      let msg' ← escE msg
       let (u', r) ← updE u a0 rest extra
       return (.prim op [ok', msg', u'], r)
     else genericE op as
@@ -488,8 +601,8 @@ partial def primE (k : Kind) (op : String) (as : List Expr) : M (Expr × Res) :=
 
 partial def literalE : Expr → M Expr
   | .prim op [ys, y] => do
-    if op == "array_push" then return .prim op [← literalE ys, (← ex .escape y).1]
-    else return .prim op [(← ex .escape ys).1, ← literalE y]
+    if op == "array_push" then return .prim op [← literalE ys, ← escE y]
+    else return .prim op [← escE ys, ← literalE y]
   | e => return e
 
 partial def primE2 (k : Kind) (op : String) (as : List Expr) : M (Expr × Res) := do
@@ -503,7 +616,7 @@ partial def primE2 (k : Kind) (op : String) (as : List Expr) : M (Expr × Res) :
     if (ownedOp op).isSome then updE op a0 rest 0
     else if readers.contains op then
       let a0' := (← ex .borrow a0).1
-      return (.prim op (a0' :: (← rest.mapM fun a => return (← ex .escape a).1)), [])
+      return (.prim op (a0' :: (← rest.mapM escE)), [])
     else if isFold op then
       match a0, rest with
       | .lambda ((acc, t) :: ps) r body, init :: xs :: more =>
@@ -518,12 +631,12 @@ partial def genericE (op : String) (as : List Expr) : M (Expr × Res) := do
       -- the list is read element by element
       match as with
       | [f, init, xs] =>
-        let f' := (← ex .escape f).1
-        let init' := (← ex .escape init).1
+        let f' ← escE f
+        let init' ← escE init
         let xs' := (← ex .borrow xs).1
         return (.prim op [f', init', xs'], [])
       | _ => pure ()
-    return (.prim op (← as.mapM fun a => return (← ex .escape a).1), [])
+    return (.prim op (← as.mapM escE), [])
 
 /-- A fold whose accumulator holds arrays: a loop (see `loopS`) whose way
 back is the function's returns, entered with `init`. -/
@@ -531,7 +644,7 @@ partial def foldE (op : String) (acc : String) (t : Ty) (ps : List (String × Ty
     (body : List Stmt) (init xs : Expr) (more : List Expr) : M (Expr × Res) := do
   let te := (← read).te
   let xs' := (← ex .borrow xs).1
-  let more' ← more.mapM fun a => return (← ex .escape a).1
+  let more' ← more.mapM escE
   let (init', ri) ← ex .consume init
   escapeCaptured ((acc, t) :: ps) body
   let paths := seqPaths te t
@@ -551,7 +664,7 @@ partial def foldE (op : String) (acc : String) (t : Ty) (ps : List (String × Ty
     if i == 40 then h := []
     let owned := h.map fun (p, o) => ({ var := acc, path := p, origins := o } : Own)
     let tys := ((acc, t) :: ps).foldl (fun m (n, ty) => m.insert n ty) save.tys
-    set { save with used := save.used, owned, rets := [], conts := [], tys }
+    set { save with used := save.used, owned, rets := [], conts := [], tys, keep := h.map (fun (pr : Path × List Nat) => pr.1), pre := [] }
     let (b, _) ← block body [] []
     body' := b
     let backs := (← get).rets
@@ -566,7 +679,7 @@ partial def foldE (op : String) (acc : String) (t : Ty) (ps : List (String × Ty
   let calls := (← get).calls
   set { save with used, next, calls }
   let need := cands.filter fun (p, _) => h.any (·.1 == p)
-  let init'' := adoptE te init' t need
+  let init'' ← frz (adoptE te init' t need) (ri.filter fun (pr : Path × List Nat) => !h.any (·.1 == pr.1))
   return (.prim op (.lambda ((acc, t) :: ps) r body' :: init'' :: xs' :: more'), h)
 
 /-- Places of the enclosing function that a lambda captures lose ownership. -/
@@ -574,14 +687,14 @@ partial def escapeCaptured (params : List (String × Ty)) (body : List Stmt) : M
   for (v, p) in usesB [] body do
     if !params.any (·.1 == v) then
       let s ← get
-      if s.owned.any fun o => o.var == v && overlaps p o.path then dropOverlap v p
+      if s.owned.any fun o => o.var == v && overlaps p o.path then dropFreeze v p
 
 /-- A lambda: analysed on its own, owning nothing on entry. -/
 partial def lambdaE (ps : List (String × Ty)) (r : Ty) (b : List Stmt) : M Expr := do
   escapeCaptured ps b
   let save ← get
   let tys := ps.foldl (fun m (n, ty) => m.insert n ty) save.tys
-  set { save with owned := [], rets := [], conts := [], tys }
+  set { save with owned := [], rets := [], conts := [], tys, keep := [], pre := [] }
   let (b', _) ← block b [] []
   let s ← get
   set { save with used := s.used, next := s.next, calls := s.calls }
@@ -607,17 +720,19 @@ partial def stmt (st : Stmt) (la head : Live) : M (List Stmt × Bool) := do
   | .let_ n t e =>
     setStmt (usesE [] e) (kill la n)
     let (e', r) ← ex .consume e
+    let pre ← takePre
     killVar n
     addOwned n r
     modify fun s => { s with tys := s.tys.insert n t }
-    return ([.let_ n t e'], true)
+    return (pre ++ [.let_ n t e'], true)
   | .var_ n t e =>
     setStmt (usesE [] e) (kill la n)
     let (e', r) ← ex .consume e
+    let pre ← takePre
     killVar n
     addOwned n r
     modify fun s => { s with tys := s.tys.insert n t }
-    return ([.var_ n t e'], true)
+    return (pre ++ [.var_ n t e'], true)
   | .declare n t =>
     killVar n
     modify fun s => { s with tys := s.tys.insert n t }
@@ -630,17 +745,27 @@ partial def stmt (st : Stmt) (la head : Live) : M (List Stmt × Bool) := do
       let (e', r) ← ex .consume e
       out := out.push (n, e')
       news := news.push (n, r)
+    let pre ← takePre
     for (n, _) in ts do killVar n
     for (n, r) in news do addOwned n r
-    return ([.assign out.toList], true)
+    return (pre ++ [.assign out.toList], true)
   | .return_ e =>
     setStmt (usesE [] e) []
     let (e', r) ← ex .consume e
+    let pre ← takePre
+    if (← read).freeze then
+      -- what the caller does not own is frozen
+      let keep := (← get).keep
+      let e'' ← frz e' (r.filter fun (p, _) => !keep.contains p)
+      let r := r.filter fun (p, _) => keep.contains p
+      modify fun s => { s with rets := s.rets ++ [r] }
+      return (pre ++ [.return_ e''], false)
     modify fun s => { s with rets := s.rets ++ [r] }
     return ([.return_ e'], false)
   | .if_ c t e =>
     setStmt (usesE [] c) la
-    let (c', _) ← ex .escape c
+    let c' ← escE c
+    let pre ← takePre
     let s0 ← get
     let (t', ft) ← block t la head
     let o1 := (← get).owned
@@ -648,11 +773,17 @@ partial def stmt (st : Stmt) (la head : Live) : M (List Stmt × Bool) := do
     let (e', fe) ← block e la head
     let o2 := (← get).owned
     let outs := (if ft then [o1] else []) ++ (if fe then [o2] else [])
-    modify fun s => { s with owned := meet outs, tys := s0.tys }
-    return ([.if_ c' t' e'], ft || fe)
+    let m := meet outs
+    let d1 ← dropped o1 m la
+    let d2 ← dropped o2 m la
+    let t' := if ft then t' ++ d1 else t'
+    let e' := if fe then e' ++ d2 else e'
+    modify fun s => { s with owned := m, tys := s0.tys }
+    return (pre ++ [.if_ c' t' e'], ft || fe)
   | .match_ sc ty arms d =>
     setStmt (usesE [] sc) la
-    let (sc', _) ← ex .escape sc
+    let sc' ← escE sc
+    let pre ← takePre
     let s0 ← get
     let mut outs := []
     let mut arms' := #[]
@@ -661,22 +792,31 @@ partial def stmt (st : Stmt) (la head : Live) : M (List Stmt × Bool) := do
       let .mk c bs body := arm
       modify fun s => { s with owned := s0.owned.filter (fun o => !bs.any (·.2 == o.var)), tys := s0.tys }
       let (body', f) ← block body la head
-      if f then outs := outs ++ [(← get).owned]
+      let o := (← get).owned
+      if f then outs := outs ++ [o]
       falls := falls || f
-      arms' := arms'.push (Arm.mk c bs body')
+      arms' := arms'.push (c, bs, body', f, o)
     let mut d' := none
     if let some db := d then
       modify fun s => { s with owned := s0.owned, tys := s0.tys }
       let (db', f) ← block db la head
-      if f then outs := outs ++ [(← get).owned]
+      let o := (← get).owned
+      if f then outs := outs ++ [o]
       falls := falls || f
-      d' := some db'
-    modify fun s => { s with owned := meet outs, tys := s0.tys }
-    return ([.match_ sc' ty arms'.toList d'], falls)
+      d' := some (db', f, o)
+    let m := meet outs
+    let close (b : List Stmt) (f : Bool) (o : List Own) : M (List Stmt) := do
+      if f then return b ++ (← dropped o m la) else return b
+    let arms'' ← arms'.toList.mapM fun (c, bs, b, f, o) => return Arm.mk c bs (← close b f o)
+    let d'' ← d'.mapM fun (b, f, o) => close b f o
+    modify fun s => { s with owned := m, tys := s0.tys }
+    return (pre ++ [.match_ sc' ty arms'' d''], falls)
   | .loop body => loopS body
   | .continue_ =>
+    let s ← get
+    let fr ← dropped s.owned s.head s.headLive
     modify fun s => { s with conts := s.conts ++ [s.owned] }
-    return ([st], false)
+    return (fr ++ [st], false)
   | .unreachable_ => return ([st], false)
 
 /-- A loop: the places owned at its head are those owned on entry, or by a
@@ -697,16 +837,17 @@ partial def loopS (body : List Stmt) : M (List Stmt × Bool) := do
   for i in [0:41] do
     -- not settled (never seen): nothing owned at the head, which is safe
     if i == 40 then h := []
-    modify fun s => { s with owned := h, conts := [], used := usedBefore, tys := s0.tys }
+    modify fun s => { s with owned := h, conts := [], used := usedBefore, tys := s0.tys, head := h, headLive := lh }
     let (b, falls) ← block body lh lh
-    body' := b
     let s ← get
+    let back ← dropped s.owned h lh
+    body' := if falls then b ++ back else b
     let backs := s.conts ++ (if falls then [s.owned] else [])
     let h' := meet (h :: backs)
     if i == 40 || h'.length == h.length && (h'.zip h).all (fun (a, b) => a.origins.length == b.origins.length) then break
     h := h'
   let s ← get
-  set { s with conts := s0.conts, tys := s0.tys, owned := [] }
+  set { s with conts := s0.conts, tys := s0.tys, owned := [], head := s0.head, headLive := s0.headLive }
   -- the candidate copies on entry
   let mut pre : List Stmt := []
   for v in carried do
@@ -714,7 +855,9 @@ partial def loopS (body : List Stmt) : M (List Stmt × Bool) := do
       if w == v && h.any (fun o => o.var == v && o.path == p) then some (p, id) else none
     if !need.isEmpty then
       pre := pre ++ [.let_ "__adopt" .unit (.prim "__adopt" [.var v, adoptE te (.var v) (s0.tys.getD v .unit) need])]
-  return (pre ++ [.loop body'], false)
+  -- Python: what was owned on entry but is not at the head
+  let entry ← dropped s0.owned h lh
+  return (pre ++ entry ++ [.loop body'], false)
 end
 
 /-! ## Resolving placeholders -/
@@ -724,6 +867,16 @@ partial def resolveE (used : Std.HashSet Nat) : Expr → Expr
   | .prim "__own?" [.lit (.nat id), e] =>
     let e := resolveE used e
     if used.contains id then .prim "array_own" [e] else e
+  | .prim "__freeze?" (e :: es) =>
+    let e := resolveE used e
+    -- a place holds a list only if one of the copies it may come from was made
+    let ps := es.filterMap fun
+      | .prim "__fz" (.lit (.str p) :: ids) =>
+        if ids.isEmpty || ids.any (fun | .lit (.nat i) => used.contains i | _ => true) then some p else none
+      | _ => none
+    if ps.isEmpty then e
+    else if ps == [""] then .prim "array_freeze" [e]
+    else .prim "freeze_fields" (e :: ps.map (.lit <| .str ·))
   | .prim op as => .prim op (as.map (resolveE used))
   | .call f as => .call f (as.map (resolveE used))
   | .apply f as => .apply (resolveE used f) (as.map (resolveE used))
@@ -744,6 +897,10 @@ partial def resolveB (used : Std.HashSet Nat) : List Stmt → List Stmt
       .var_ v t (.prim "array_own" [resolveE used init]) :: resolveB used rest
     else resolveS used (.var_ v t init) :: resolveB used
       (.let_ "__adopt" .unit (.prim "__adopt" [.var w, .prim "__own?" [.lit (.nat id), .var w']]) :: rest)
+  | .assign [(v, x@(.prim "__freeze?" _))] :: rest =>
+    match resolveE used x with
+    | .var w => if w == v then resolveB used rest else .assign [(v, .var w)] :: resolveB used rest
+    | e => .assign [(v, e)] :: resolveB used rest
   | st :: rest => resolveS used st :: resolveB used rest
 
 partial def resolveS (used : Std.HashSet Nat) : Stmt → Stmt
@@ -781,11 +938,13 @@ def analyze (ctx : Ctx) (f : FnDecl) (key : Key) (ids : List (List (Path × Nat)
   let owned := (f.params.zip key).zipIdx.flatMap fun (((p, _), ps), i) =>
     ps.map fun path =>
       let o := match ids[i]? with
-        | some l => ((l.find? (·.1 == path)).map fun (_, id) => [id]).getD []
-        | none => []
+        | some l => ((l.find? (·.1 == path)).map fun (_, id) => [id]).getD [always]
+        | none => [always]
       { var := p, path, origins := o : Own }
   let next := ids.foldl (fun m l => l.foldl (fun m (_, id) => max m (id + 1)) m) 0
-  let st : St := { owned, next, tys := f.params.foldl (fun m (n, t) => m.insert n t) {} }
+  let keep := ctx.rets.getD (keyStr f.name key) (seqPaths ctx.te f.ret)
+  let st : St := { owned, next, tys := f.params.foldl (fun m (n, t) => m.insert n t) {},
+                   used := ({} : Std.HashSet Nat).insert always, keep }
   let ((body, _), s) := (block f.body [] [] ctx).run st
   let ok (o : List Nat) := o.all s.used.contains
   let ret := match s.rets with
@@ -843,8 +1002,8 @@ partial def ctorsE (acc : Std.HashMap Name String) : Expr → Std.HashMap Name S
   | .lambda _ _ b => (exprsOf b).foldl ctorsE acc
   | _ => acc
 
-/-- The pass (TypeScript, Ruby, Java and Go). -/
-def run (mods : Array Module) : Array Module := Id.run do
+/-- The pass (TypeScript, Ruby, Java and Go; Python with `freeze`). -/
+def run (mods : Array Module) (freeze := false) : Array Module := Id.run do
   let allFns := mods.toList.flatMap (·.fns)
   let mut te : TyEnv := {}
   for m in mods do
@@ -852,7 +1011,12 @@ def run (mods : Array Module) : Array Module := Id.run do
   for f in allFns do
     for e in exprsOf f.body do te := { te with ctors := ctorsE te.ctors e }
   let fns : Std.HashMap Name FnDecl := allFns.foldl (fun m f => m.insert f.name f) {}
-  let mut ctx : Ctx := { te, fns, consumable := {}, rets := {} }
+  let mut ctx : Ctx := { te, fns, consumable := {}, rets := {}, freeze }
+  -- Python: host code gets tuples (and a constant's value may be cached)
+  if freeze then
+    for f in allFns do
+      if f.exported || f.params.isEmpty then
+        ctx := { ctx with rets := ctx.rets.insert (keyStr f.name (f.params.map fun _ => [])) [] }
   -- optimistic start: every parameter array consumed
   for f in allFns do
     ctx := { ctx with consumable := ctx.consumable.insert f.name (f.params.map fun (_, t) => seqPaths te t) }

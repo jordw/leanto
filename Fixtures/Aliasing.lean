@@ -181,10 +181,10 @@ def pushInto (s : St) : Nat → St × List St
     let (t, rest) := pushInto { s with log := s.log.push k } k
     (t, s :: rest)
 
-/-- Pushes the array onto itself. -/
-def pushSelf (a : Array (Array Nat)) : Nat → Array (Array Nat)
+/-- Pushes an element of the array, and its size, onto it. -/
+def pushElem (a : Array (Array Nat)) : Nat → Array (Array Nat)
   | 0 => a
-  | k + 1 => pushSelf (a.push (a.getD 0 #[]) |>.push #[a.size]) k
+  | k + 1 => pushElem (a.push (a.getD 0 #[]) |>.push #[a.size]) k
 
 def hundred (_ : Unit) : Nat := 100
 
@@ -202,6 +202,83 @@ def pushReads (a : Array Nat) : Nat → Array Nat
 def strSelf (s : String) : Nat → String
   | 0 => s
   | k + 1 => strSelf ((s ++ s).push (Char.ofNat (97 + k))) k
+
+/-! ### Arrays compared and stored after updates in place
+
+In Python an array updated in place is a list, which never equals the tuple
+it stands for: each case below compares or stores one its owner built in
+place (Leanto/Own.lean, "Python"). -/
+
+structure Tally where
+  hits : Array Nat
+  names : List Nat
+  deriving BEq
+
+/-- Pushes until the array equals `target`: compared at every step. -/
+def pushUntil (arr target : Array Nat) : Nat → Nat
+  | 0 => arr.size
+  | k + 1 => if arr == target then arr.size else pushUntil (arr.push arr.size) target k
+
+/-- `k` steps pushing onto both fields, in a loop. -/
+def tallyGo (t : Tally) : Nat → Tally
+  | 0 => t
+  | k + 1 => tallyGo { t with hits := t.hits.push k, names := t.names ++ [k * 2] } k
+
+def noTally : Tally := { hits := #[], names := [] }
+
+/-- Built in place on one branch only: after the join, nothing owns `a`. -/
+def joinSet (b : Bool) (other : Array Nat) (k : Nat) : Array Nat :=
+  let a := if b then pushN #[] k else other
+  a.set! 0 7
+
+/-- Sets a copy of `a`: its own array must be a tuple here. -/
+def setCopy (a : Array Nat) (i : Nat) : Nat :=
+  let b := a.set! 0 i
+  b.foldl (· + ·) 0
+
+/-- Pushes a value computed from the array it pushes onto (passed to a
+function, not only read): no update in place in Python. -/
+def pushSelf (arr : Array Nat) : Nat → Array Nat
+  | 0 => arr
+  | k + 1 => pushSelf (arr.push (setCopy arr k)) k
+
+/-- `arr` built in place on one way back to the loop's head only. -/
+def mixGo (arr other : Array Nat) : Nat → Array Nat
+  | 0 => arr
+  | k + 1 => if k % 2 == 0 then mixGo other other k else mixGo (pushN #[] k) other k
+
+/-- The cases of `runAlias` that compare or store arrays built in place. -/
+def runCompared (w : String) (n : Nat) : String :=
+  match w with
+  | "eqArr" =>
+    let a := pushN #[] n
+    s!"{pushUntil #[] #[0, 1, 2] n} {pushUntil #[] #[0, 5] n} {a == pushN #[] n} {a == #[0]} {pushN a 1 == a}"
+  | "eqTally" =>
+    let a := tallyGo noTally n
+    let b := tallyGo noTally n
+    let c := tallyGo a 1
+    s!"{a == b} {a == c} {c == tallyGo b 1} {a.hits == b.hits} {a.names == c.names} {a.hits}"
+  | "inMap" =>
+    let a := tallyGo noTally n
+    let m : Std.HashMap String Tally := ({} : Std.HashMap String Tally).insert "a" a
+    let a2 := tallyGo a 2
+    let m2 := m.insert "b" a2
+    s!"{((m2.get? "a").map (·.hits)).getD #[9]} {(m2.getD "b" a).names} {m.getD "a" a2 == a} {m2.getD "b" a == a2}"
+  | "arrInList" =>
+    let a := pushN #[] n
+    let xs := [pushN #[] n, #[7]]
+    let ts := [tallyGo noTally n]
+    s!"{xs.contains a} {xs.contains (pushN #[1] n)} {ts.contains (tallyGo noTally n)} {xs}"
+  | "joinSet" =>
+    let o := #[1, 2]
+    s!"{joinSet true o n} {joinSet false o n} {o}"
+  | "pushSelf" =>
+    let o := #[1, 2]
+    s!"{pushSelf #[] n} {pushSelf o n} {o}"
+  | "backEdge" =>
+    let o := #[1, 2]
+    s!"{(mixGo #[] o n).set! 0 7} {(mixGo #[3] o (n + 1)).set! 1 8} {o}"
+  | _ => "unknown"
 
 @[leanto] def runAlias (w : String) (n : Nat) : String :=
   match w with
@@ -407,8 +484,8 @@ def strSelf (s : String) : Nat → String
   | "pushInto" =>
     let (t, ss) := pushInto initSt n
     s!"{showSt t} {ss.map showSt}"
-  | "pushSelf" =>
-    s!"{pushSelf #[#[1]] n} {pushSelf #[] n}"
+  | "pushElem" =>
+    s!"{pushElem #[#[1]] n} {pushElem #[] n}"
   | "setClosure" =>
     let a := setClosure #[hundred] n
     s!"{a.toList.map (· ())}"
@@ -417,6 +494,6 @@ def strSelf (s : String) : Nat → String
   | "strSelf" =>
     let (a, b) := (List.range n).foldl (fun (s, t) i => (s ++ s ++ toString i, t ++ s)) ("x", "")
     s!"{strSelf "ab" n} {a} {b}"
-  | _ => "unknown"
+  | _ => runCompared w n
 
 end Fixtures.Aliasing

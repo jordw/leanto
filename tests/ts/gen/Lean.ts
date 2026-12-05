@@ -208,6 +208,25 @@ function List_getLast<A>(x: readonly A[]): A {
   }
 }
 
+/** Lean: `List.elem` (Init/Data/List/Basic.lean:774) */
+/** @internal */ export function List_elem<A>(inst: BEq<A>, a2: A, x: readonly A[]): boolean {
+  let i: number = 0;
+  while (true) {
+    if (i >= x.length) {
+      return false;
+    } else {
+      const head: A = x[i]!;
+      const x4 = inst.beq(a2, head);
+      if (x4) {
+        return x4;
+      } else {
+        i = i + 1;
+        continue;
+      }
+    }
+  }
+}
+
 /** Lean: `List.dropWhile` (Init/Data/List/Basic.lean:990) */
 /** @internal */ export function List_dropWhile<A>(p: ((a0: A) => boolean), x: readonly A[]): readonly A[] {
   let i: number = 0;
@@ -431,6 +450,17 @@ function List_getLast<A>(x: readonly A[]): A {
       }
     }
   }
+}
+
+/** Lean: `Array.isEqv` (Init/Data/Array/Basic.lean:325) */
+function Array_isEqv<A>(xs: readonly A[], ys: readonly A[], p: ((a0: A, a1: A) => boolean)): boolean {
+  const x = BigInt(xs.length);
+  return x === BigInt(ys.length) && Array_isEqvAux(xs, ys, p, x);
+}
+
+/** Lean: `Array.instBEq` (Init/Data/Array/Basic.lean:341) */
+/** @internal */ export function Array_instBEq<A>(inst: BEq<A>): BEq<readonly A[]> {
+  return { beq: (xs: readonly A[], ys: readonly A[]): boolean => Array_isEqv(xs, ys, inst.beq) };
 }
 
 /** Lean: `Array.appendList` (Init/Data/Array/Basic.lean:1524) */
