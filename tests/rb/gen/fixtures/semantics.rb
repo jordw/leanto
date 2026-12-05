@@ -689,7 +689,7 @@ module Fixtures
 
     # JSON codec of `Pt` (Lean `Fixtures.Semantics.Pt`, docs/design.md §3.5).
     def pt_codec
-      @pt_codec ||= ::Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@pt_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
             "x" => ::Leanto::Rt.int_codec.encode_value(v.x),
@@ -703,17 +703,17 @@ module Fixtures
             y: ::Leanto::Rt.decode_field(o, path, "y", ::Leanto::Rt.nat_codec),
           )
         end
-      )
+      ) }
     end
 
     # JSON codec of `Suit` (Lean `Fixtures.Semantics.Suit`, docs/design.md §3.5).
     def suit_codec
-      @suit_codec ||= ::Leanto::Rt.enum_codec("Suit", { "hearts" => :hearts, "spades" => :spades }.freeze)
+      ::Leanto::Rt.memo(self, :@suit_codec) { ::Leanto::Rt.enum_codec("Suit", { "hearts" => :hearts, "spades" => :spades }.freeze) }
     end
 
     # JSON codec of `Color` (Lean `Fixtures.Semantics.Color`, docs/design.md §3.5).
     def color_codec
-      @color_codec ||= ::Leanto::Rt.enum_codec("Color", { "red" => :red, "green" => :green, "blue" => :blue }.freeze)
+      ::Leanto::Rt.memo(self, :@color_codec) { ::Leanto::Rt.enum_codec("Color", { "red" => :red, "green" => :green, "blue" => :blue }.freeze) }
     end
 
     private_class_method :capture_loop_foldl, :capture_loop_for_inprime_loop, :closures_for_inprime_loop, :distinct_chars_for_inprime_loop, :self_refs_for_inprime_loop, :capture_loop_map_tr_loop, :closures_map_tr_loop, :self_refs_map_tr_loop, :observe, :observe_map

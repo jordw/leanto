@@ -57,7 +57,7 @@ module Shelf
 
     # JSON codec of `Leanto` (Lean `Shelf.Consts.Leanto`, docs/design.md §3.5).
     def leanto_codec
-      @leanto_codec ||= ::Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@leanto_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           { "n" => ::Leanto::Rt.nat_codec.encode_value(v.n) }
         end,
@@ -65,12 +65,12 @@ module Shelf
           o = ::Leanto::Rt.decode_object(j, path, "a Leanto (an object)")
           Leanto.new(n: ::Leanto::Rt.decode_field(o, path, "n", ::Leanto::Rt.nat_codec))
         end
-      )
+      ) }
     end
 
     # JSON codec of `Shelf` (Lean `Shelf.Consts.Shelf`, docs/design.md §3.5).
     def shelf_codec
-      @shelf_codec ||= ::Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@shelf_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           { "v" => ::Leanto::Rt.nat_codec.encode_value(v.v) }
         end,
@@ -78,7 +78,7 @@ module Shelf
           o = ::Leanto::Rt.decode_object(j, path, "a Shelf (an object)")
           Shelf.new(v: ::Leanto::Rt.decode_field(o, path, "v", ::Leanto::Rt.nat_codec))
         end
-      )
+      ) }
     end
 
     private_class_method :str_build_legacy_range_for_inprime_loop

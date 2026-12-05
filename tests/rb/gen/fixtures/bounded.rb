@@ -79,7 +79,7 @@ module Fixtures
 
     # JSON codec of `Lease` (Lean `Fixtures.Bounded.Lease`, docs/design.md §3.5).
     def lease_codec
-      @lease_codec ||= ::Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@lease_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
             "leaseFrom" => ::Leanto::Rt.i53_codec.encode_value(v.lease_from),
@@ -93,7 +93,7 @@ module Fixtures
             lease_ms: ::Leanto::Rt.decode_field(o, path, "leaseMs", ::Leanto::Rt.n53_codec),
           )
         end
-      )
+      ) }
     end
   end
 end

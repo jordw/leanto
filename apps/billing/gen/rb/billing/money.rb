@@ -13,9 +13,7 @@ module Billing
 
     # Lean: `Billing.instBEqCurrency` (Billing/Money.lean:20)
     def inst_b_eq_currency
-      return @inst_b_eq_currency if defined?(@inst_b_eq_currency)
-
-      @inst_b_eq_currency = ::Leanto::Rt.frozen(::Billing::LeanLib::BEq.new(beq: ->(x, y) { x == y }))
+      ::Leanto::Rt.memo(self, :@inst_b_eq_currency) { ::Leanto::Rt.frozen(::Billing::LeanLib::BEq.new(beq: ->(x, y) { x == y })) }
     end
 
     # Lean: `Billing.Currency.code` (Billing/Money.lean:22)
@@ -118,7 +116,7 @@ module Billing
 
     # JSON codec of `Currency` (Lean `Billing.Currency`, docs/design.md §3.5).
     def currency_codec
-      @currency_codec ||= ::Leanto::Rt.enum_codec("Currency", { "usd" => :usd, "eur" => :eur, "gbp" => :gbp }.freeze)
+      ::Leanto::Rt.memo(self, :@currency_codec) { ::Leanto::Rt.enum_codec("Currency", { "usd" => :usd, "eur" => :eur, "gbp" => :gbp }.freeze) }
     end
 
     private_class_method :group_digits

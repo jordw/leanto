@@ -259,7 +259,7 @@ module Fixtures
     # JSON codec of `Stats` (Lean `Fixtures.ArrayLoops.Stats`, docs/design.md §3.5).
     def stats_codec
       fc1 = nil
-      @stats_codec ||= ::Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@stats_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
             "count" => ::Leanto::Rt.nat_codec.encode_value(v.count),
@@ -275,7 +275,7 @@ module Fixtures
             names: ::Leanto::Rt.decode_field(o, path, "names", (fc1 ||= ::Leanto::Rt.list_codec(::Leanto::Rt.string_codec))),
           )
         end
-      )
+      ) }
     end
 
     private_class_method :check_arr_for_inprime_unsafe_loop, :first_big_for_inprime_unsafe_loop, :pairs_for_inprime_unsafe_loop, :pairs_for_inprime_unsafe_loop2, :stats_for_inprime_unsafe_loop, :sum_arr_for_inprime_unsafe_loop, :sum_until_for_inprime_unsafe_loop, :nums

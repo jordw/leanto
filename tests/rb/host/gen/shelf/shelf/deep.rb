@@ -47,7 +47,7 @@ module Shelf
     # JSON codec of `Ev` (Lean `Shelf.Deep.Ev`, docs/design.md §3.5).
     def ev_codec
       fc1 = nil
-      @ev_codec ||= ::Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@ev_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           case v
           when Ev::Leaf then { "tag" => "leaf", "n" => ::Leanto::Rt.nat_codec.encode_value(v.n) }
@@ -69,7 +69,7 @@ module Shelf
           )
           end
         end
-      )
+      ) }
     end
 
     private_class_method :nest

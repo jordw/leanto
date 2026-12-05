@@ -661,7 +661,7 @@ module Fixtures
     # JSON codec of `Tree` (Lean `Fixtures.Trees.Tree`, docs/design.md §3.5).
     def tree_codec
       fc1 = nil
-      @tree_codec ||= ::Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@tree_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
             "tag" => "node",
@@ -677,14 +677,14 @@ module Fixtures
             children: ::Leanto::Rt.decode_field(o, path, "children", (fc1 ||= ::Leanto::Rt.list_codec(tree_codec))),
           )
         end
-      )
+      ) }
     end
 
     # JSON codec of `Value` (Lean `Fixtures.Trees.Value`, docs/design.md §3.5).
     def value_codec
       fc1 = nil
       fc2 = nil
-      @value_codec ||= ::Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@value_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           case v
           when Value::Null then { "tag" => "null" }
@@ -723,13 +723,13 @@ module Fixtures
           )
           end
         end
-      )
+      ) }
     end
 
     # JSON codec of `Expr` (Lean `Fixtures.Trees.Expr`, docs/design.md §3.5).
     def expr_codec
       fc1 = nil
-      @expr_codec ||= ::Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@expr_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           case v
           when Expr::Lit then { "tag" => "lit", "n" => ::Leanto::Rt.int_codec.encode_value(v.n) }
@@ -775,13 +775,13 @@ module Fixtures
           )
           end
         end
-      )
+      ) }
     end
 
     # JSON codec of `Stmt` (Lean `Fixtures.Trees.Stmt`, docs/design.md §3.5).
     def stmt_codec
       fc1 = nil
-      @stmt_codec ||= ::Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@stmt_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           case v
           when Stmt::Assign then {
@@ -814,12 +814,12 @@ module Fixtures
           else Stmt::Skip.new
           end
         end
-      )
+      ) }
     end
 
     # JSON codec of `Even` (Lean `Fixtures.Trees.Even`, docs/design.md §3.5).
     def even_codec
-      @even_codec ||= ::Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@even_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           case v
           when Even::Zero then { "tag" => "zero" }
@@ -834,13 +834,13 @@ module Fixtures
           else Even::Succ.new(o: ::Leanto::Rt.decode_field(o, path, "o", odd_codec))
           end
         end
-      )
+      ) }
     end
 
     # JSON codec of `Odd` (Lean `Fixtures.Trees.Odd`, docs/design.md §3.5).
     def odd_codec
       fc1 = nil
-      @odd_codec ||= ::Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@odd_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
             "tag" => "succ",
@@ -856,13 +856,13 @@ module Fixtures
             alt: ::Leanto::Rt.decode_field(o, path, "alt", (fc1 ||= ::Leanto::Rt.option_codec(even_codec))),
           )
         end
-      )
+      ) }
     end
 
     # JSON codec of `Chain` (Lean `Fixtures.Trees.Chain`, docs/design.md §3.5).
     def chain_codec
       fc1 = nil
-      @chain_codec ||= ::Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@chain_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
             "tag" => "link",
@@ -878,7 +878,7 @@ module Fixtures
             next_: ::Leanto::Rt.decode_field(o, path, "next", (fc1 ||= ::Leanto::Rt.option_codec(chain_codec))),
           )
         end
-      )
+      ) }
     end
 
     private_class_method :value_sum_for_inprime_loop

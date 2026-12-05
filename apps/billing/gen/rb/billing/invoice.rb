@@ -37,33 +37,25 @@ module Billing
 
     # Lean: `Billing.instInhabitedCoupon.default`
     def inst_inhabited_coupon_default
-      return @inst_inhabited_coupon_default if defined?(@inst_inhabited_coupon_default)
-
-      @inst_inhabited_coupon_default = ::Leanto::Rt.frozen(Coupon.new(code: "", kind: inst_inhabited_discount_kind_default(), duration: CouponDuration::Once.new))
+      ::Leanto::Rt.memo(self, :@inst_inhabited_coupon_default) { ::Leanto::Rt.frozen(Coupon.new(code: "", kind: inst_inhabited_discount_kind_default(), duration: CouponDuration::Once.new)) }
     end
 
     # Lean: `Billing.instInhabitedDiscountKind.default`
     def inst_inhabited_discount_kind_default
-      return @inst_inhabited_discount_kind_default if defined?(@inst_inhabited_discount_kind_default)
-
-      @inst_inhabited_discount_kind_default = ::Leanto::Rt.frozen(DiscountKind::Percent.new(bps: 0))
+      ::Leanto::Rt.memo(self, :@inst_inhabited_discount_kind_default) { ::Leanto::Rt.frozen(DiscountKind::Percent.new(bps: 0)) }
     end
 
     # Lean: `Billing.instInhabitedInvoice.default`
     def inst_inhabited_invoice_default
-      return @inst_inhabited_invoice_default if defined?(@inst_inhabited_invoice_default)
-
-      @inst_inhabited_invoice_default = ::Leanto::Rt.frozen(-> {
+      ::Leanto::Rt.memo(self, :@inst_inhabited_invoice_default) { ::Leanto::Rt.frozen(-> {
         x5 = 0
         Invoice.new(number: 0, day: 0, currency: :usd, lines: [], subtotal: x5, discount: x5, tax: x5, tax_mode: :exclusive, total: x5, credit_applied: 0, amount_due: 0, status: :open, amount_paid: 0, refunded: 0)
-      }.())
+      }.()) }
     end
 
     # Lean: `Billing.instInhabitedTaxRate.default`
     def inst_inhabited_tax_rate_default
-      return @inst_inhabited_tax_rate_default if defined?(@inst_inhabited_tax_rate_default)
-
-      @inst_inhabited_tax_rate_default = ::Leanto::Rt.frozen(TaxRate.new(region: "", bps: 0, mode: :exclusive))
+      ::Leanto::Rt.memo(self, :@inst_inhabited_tax_rate_default) { ::Leanto::Rt.frozen(TaxRate.new(region: "", bps: 0, mode: :exclusive)) }
     end
 
     # Lean: `Billing.instBEqCouponDuration.beq` (Billing/Invoice.lean:33)
@@ -99,9 +91,7 @@ module Billing
 
     # Lean: `Billing.instInhabitedCoupon` (Billing/Invoice.lean:39)
     def inst_inhabited_coupon
-      return @inst_inhabited_coupon if defined?(@inst_inhabited_coupon)
-
-      @inst_inhabited_coupon = ::Leanto::Rt.frozen(::Billing::LeanLib::Inhabited.new(default: inst_inhabited_coupon_default()))
+      ::Leanto::Rt.memo(self, :@inst_inhabited_coupon) { ::Leanto::Rt.frozen(::Billing::LeanLib::Inhabited.new(default: inst_inhabited_coupon_default())) }
     end
 
     # Lean: `Billing.discountOf` (Billing/Invoice.lean:41)
@@ -141,9 +131,7 @@ module Billing
 
     # Lean: `Billing.instInhabitedTaxRate` (Billing/Invoice.lean:58)
     def inst_inhabited_tax_rate
-      return @inst_inhabited_tax_rate if defined?(@inst_inhabited_tax_rate)
-
-      @inst_inhabited_tax_rate = ::Leanto::Rt.frozen(::Billing::LeanLib::Inhabited.new(default: inst_inhabited_tax_rate_default()))
+      ::Leanto::Rt.memo(self, :@inst_inhabited_tax_rate) { ::Leanto::Rt.frozen(::Billing::LeanLib::Inhabited.new(default: inst_inhabited_tax_rate_default())) }
     end
 
     # Lean: `Billing.taxOf` (Billing/Invoice.lean:60)
@@ -162,9 +150,7 @@ module Billing
 
     # Lean: `Billing.instBEqInvoiceStatus` (Billing/Invoice.lean:84)
     def inst_b_eq_invoice_status
-      return @inst_b_eq_invoice_status if defined?(@inst_b_eq_invoice_status)
-
-      @inst_b_eq_invoice_status = ::Leanto::Rt.frozen(::Billing::LeanLib::BEq.new(beq: ->(x, y) { x == y }))
+      ::Leanto::Rt.memo(self, :@inst_b_eq_invoice_status) { ::Leanto::Rt.frozen(::Billing::LeanLib::BEq.new(beq: ->(x, y) { x == y })) }
     end
 
     # Lean: `Billing.InvoiceStatus.name` (Billing/Invoice.lean:86)
@@ -197,9 +183,7 @@ module Billing
 
     # Lean: `Billing.instInhabitedInvoice` (Billing/Invoice.lean:111)
     def inst_inhabited_invoice
-      return @inst_inhabited_invoice if defined?(@inst_inhabited_invoice)
-
-      @inst_inhabited_invoice = ::Leanto::Rt.frozen(::Billing::LeanLib::Inhabited.new(default: inst_inhabited_invoice_default()))
+      ::Leanto::Rt.memo(self, :@inst_inhabited_invoice) { ::Leanto::Rt.frozen(::Billing::LeanLib::Inhabited.new(default: inst_inhabited_invoice_default())) }
     end
 
     # Lean: `Billing.couponDiscount` (Billing/Invoice.lean:113)
@@ -282,7 +266,7 @@ module Billing
 
     # JSON codec of `DiscountKind` (Lean `Billing.DiscountKind`, docs/design.md §3.5).
     def discount_kind_codec
-      @discount_kind_codec ||= ::Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@discount_kind_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           case v
           when DiscountKind::Percent then {
@@ -307,12 +291,12 @@ module Billing
           )
           end
         end
-      )
+      ) }
     end
 
     # JSON codec of `CouponDuration` (Lean `Billing.CouponDuration`, docs/design.md §3.5).
     def coupon_duration_codec
-      @coupon_duration_codec ||= ::Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@coupon_duration_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           case v
           when CouponDuration::Once then { "tag" => "once" }
@@ -334,12 +318,12 @@ module Billing
           else CouponDuration::Forever.new
           end
         end
-      )
+      ) }
     end
 
     # JSON codec of `Coupon` (Lean `Billing.Coupon`, docs/design.md §3.5).
     def coupon_codec
-      @coupon_codec ||= ::Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@coupon_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
             "code" => v.code,
@@ -355,17 +339,17 @@ module Billing
             duration: ::Leanto::Rt.decode_field(o, path, "duration", coupon_duration_codec),
           )
         end
-      )
+      ) }
     end
 
     # JSON codec of `TaxMode` (Lean `Billing.TaxMode`, docs/design.md §3.5).
     def tax_mode_codec
-      @tax_mode_codec ||= ::Leanto::Rt.enum_codec("TaxMode", { "exclusive" => :exclusive, "inclusive" => :inclusive }.freeze)
+      ::Leanto::Rt.memo(self, :@tax_mode_codec) { ::Leanto::Rt.enum_codec("TaxMode", { "exclusive" => :exclusive, "inclusive" => :inclusive }.freeze) }
     end
 
     # JSON codec of `TaxRate` (Lean `Billing.TaxRate`, docs/design.md §3.5).
     def tax_rate_codec
-      @tax_rate_codec ||= ::Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@tax_rate_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
             "region" => v.region,
@@ -381,17 +365,17 @@ module Billing
             mode: ::Leanto::Rt.decode_field(o, path, "mode", tax_mode_codec),
           )
         end
-      )
+      ) }
     end
 
     # JSON codec of `LineKind` (Lean `Billing.LineKind`, docs/design.md §3.5).
     def line_kind_codec
-      @line_kind_codec ||= ::Leanto::Rt.enum_codec("LineKind", { "period" => :period, "prorationCharge" => :proration_charge, "prorationCredit" => :proration_credit }.freeze)
+      ::Leanto::Rt.memo(self, :@line_kind_codec) { ::Leanto::Rt.enum_codec("LineKind", { "period" => :period, "prorationCharge" => :proration_charge, "prorationCredit" => :proration_credit }.freeze) }
     end
 
     # JSON codec of `Line` (Lean `Billing.Line`, docs/design.md §3.5).
     def line_codec
-      @line_codec ||= ::Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@line_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
             "kind" => line_kind_codec.encode_value(v.kind),
@@ -407,18 +391,18 @@ module Billing
             amount: ::Leanto::Rt.decode_field(o, path, "amount", ::Leanto::Rt.int_codec),
           )
         end
-      )
+      ) }
     end
 
     # JSON codec of `InvoiceStatus` (Lean `Billing.InvoiceStatus`, docs/design.md §3.5).
     def invoice_status_codec
-      @invoice_status_codec ||= ::Leanto::Rt.enum_codec("InvoiceStatus", { "open" => :open, "paid" => :paid, "void" => :void }.freeze)
+      ::Leanto::Rt.memo(self, :@invoice_status_codec) { ::Leanto::Rt.enum_codec("InvoiceStatus", { "open" => :open, "paid" => :paid, "void" => :void }.freeze) }
     end
 
     # JSON codec of `Invoice` (Lean `Billing.Invoice`, docs/design.md §3.5).
     def invoice_codec
       fc1 = nil
-      @invoice_codec ||= ::Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@invoice_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
             "number" => ::Leanto::Rt.nat_codec.encode_value(v.number),
@@ -456,7 +440,7 @@ module Billing
             refunded: ::Leanto::Rt.decode_field(o, path, "refunded", ::Leanto::Rt.nat_codec),
           )
         end
-      )
+      ) }
     end
 
     private_class_method :inst_inhabited_coupon_default, :inst_inhabited_discount_kind_default, :inst_inhabited_invoice_default, :inst_b_eq_invoice_status

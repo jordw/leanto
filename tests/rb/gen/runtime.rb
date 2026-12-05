@@ -562,6 +562,21 @@ module Leanto
     def stack_top(s) = s.last
     def stack_pop(s) = s.tap(&:pop)
 
+    # The value `mod` keeps as `ivar` (a generated constant or codec), from
+    # the block the first time: once per Ractor, since only the main one may
+    # set a module's instance variables (the others keep theirs in
+    # Ractor-local storage).
+    def memo(mod, ivar)
+      if Ractor.current.equal?(Ractor.main)
+        return mod.instance_variable_get(ivar) if mod.instance_variable_defined?(ivar)
+
+        return mod.instance_variable_set(ivar, yield)
+      end
+      vals = (Ractor.current[:leanto_memo] ||= {}.compare_by_identity)
+      vals = (vals[mod] ||= {})
+      vals.fetch(ivar) { vals[ivar] = yield }
+    end
+
     # The value of a constant (a function without parameters), which the
     # generated code computes once and shares: frozen, with the arrays,
     # strings and structures in it, so that nothing can change it.
@@ -1004,6 +1019,13 @@ module Leanto
     def decode_tag(o, path, type, tags)
       t = o.fetch("tag", MISSING)
       tags.include?(t) ? t : fail_decode(key_path(path, "tag"), constructors(type, tags), t)
+    end
+
+    # The runtime's constants (the builtin codecs among them) can be used
+    # from any Ractor.
+    constants.each do |c|
+      v = const_get(c)
+      Ractor.make_shareable(v) unless v.is_a?(Module)
     end
   end
 end

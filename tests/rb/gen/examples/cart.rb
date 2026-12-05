@@ -33,12 +33,12 @@ module Examples
 
     # JSON codec of `Tier` (Lean `Examples.Cart.Tier`, docs/design.md §3.5).
     def tier_codec
-      @tier_codec ||= ::Leanto::Rt.enum_codec("Tier", { "basic" => :basic, "silver" => :silver, "gold" => :gold }.freeze)
+      ::Leanto::Rt.memo(self, :@tier_codec) { ::Leanto::Rt.enum_codec("Tier", { "basic" => :basic, "silver" => :silver, "gold" => :gold }.freeze) }
     end
 
     # JSON codec of `LineItem` (Lean `Examples.Cart.LineItem`, docs/design.md §3.5).
     def line_item_codec
-      @line_item_codec ||= ::Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@line_item_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
             "sku" => v.sku,
@@ -54,7 +54,7 @@ module Examples
             qty: ::Leanto::Rt.decode_field(o, path, "qty", ::Leanto::Rt.nat_codec),
           )
         end
-      )
+      ) }
     end
   end
 end

@@ -37,27 +37,21 @@ module Examples
 
     # Lean: `Examples.Raft.instInhabitedMsg.default`
     def inst_inhabited_msg_default
-      return @inst_inhabited_msg_default if defined?(@inst_inhabited_msg_default)
-
-      @inst_inhabited_msg_default = ::Leanto::Rt.frozen(Msg::RequestVote.new(term: 0, last_index: 0, last_term: 0))
+      ::Leanto::Rt.memo(self, :@inst_inhabited_msg_default) { ::Leanto::Rt.frozen(Msg::RequestVote.new(term: 0, last_index: 0, last_term: 0)) }
     end
 
     # Lean: `Examples.Raft.instInhabitedNode.default`
     def inst_inhabited_node_default
-      return @inst_inhabited_node_default if defined?(@inst_inhabited_node_default)
-
-      @inst_inhabited_node_default = ::Leanto::Rt.frozen(-> {
+      ::Leanto::Rt.memo(self, :@inst_inhabited_node_default) { ::Leanto::Rt.frozen(-> {
         x4 = nil
         x13 = ::Leanto::Rt.map_empty()
         Node.new(id: 0, peers: [], current_term: 0, voted_for: x4, log: [], role: :follower, commit_index: 0, leader: x4, heard: false, votes: [], next_index: x13, match_index: x13)
-      }.())
+      }.()) }
     end
 
     # Lean: `Examples.Raft.instInhabitedPacket.default`
     def inst_inhabited_packet_default
-      return @inst_inhabited_packet_default if defined?(@inst_inhabited_packet_default)
-
-      @inst_inhabited_packet_default = ::Leanto::Rt.frozen(Packet.new(src: 0, dst: 0, msg: inst_inhabited_msg_default()))
+      ::Leanto::Rt.memo(self, :@inst_inhabited_packet_default) { ::Leanto::Rt.frozen(Packet.new(src: 0, dst: 0, msg: inst_inhabited_msg_default())) }
     end
 
     # Lean: `_private.Init.Data.Range.Basic.0.Std.Legacy.Range.forIn'.loop._at_.Examples.Raft.mergeEntries.spec_0` (Examples/Raft.lean:168)
@@ -128,23 +122,17 @@ module Examples
 
     # Lean: `Examples.Raft.instInhabitedPacket` (Examples/Raft.lean:58)
     def inst_inhabited_packet
-      return @inst_inhabited_packet if defined?(@inst_inhabited_packet)
-
-      @inst_inhabited_packet = ::Leanto::Rt.frozen(::Fixtures::LeanLib::Inhabited.new(default: inst_inhabited_packet_default()))
+      ::Leanto::Rt.memo(self, :@inst_inhabited_packet) { ::Leanto::Rt.frozen(::Fixtures::LeanLib::Inhabited.new(default: inst_inhabited_packet_default())) }
     end
 
     # Lean: `Examples.Raft.instBEqRole` (Examples/Raft.lean:64)
     def inst_b_eq_role
-      return @inst_b_eq_role if defined?(@inst_b_eq_role)
-
-      @inst_b_eq_role = ::Leanto::Rt.frozen(::Fixtures::LeanLib::BEq.new(beq: ->(x, y) { x == y }))
+      ::Leanto::Rt.memo(self, :@inst_b_eq_role) { ::Leanto::Rt.frozen(::Fixtures::LeanLib::BEq.new(beq: ->(x, y) { x == y })) }
     end
 
     # Lean: `Examples.Raft.instInhabitedNode` (Examples/Raft.lean:85)
     def inst_inhabited_node
-      return @inst_inhabited_node if defined?(@inst_inhabited_node)
-
-      @inst_inhabited_node = ::Leanto::Rt.frozen(::Fixtures::LeanLib::Inhabited.new(default: inst_inhabited_node_default()))
+      ::Leanto::Rt.memo(self, :@inst_inhabited_node) { ::Leanto::Rt.frozen(::Fixtures::LeanLib::Inhabited.new(default: inst_inhabited_node_default())) }
     end
 
     # Lean: `Examples.Raft.Node.init` (Examples/Raft.lean:94)
@@ -780,7 +768,7 @@ module Examples
 
     # JSON codec of `Entry` (Lean `Examples.Raft.Entry`, docs/design.md §3.5).
     def entry_codec
-      @entry_codec ||= ::Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@entry_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           { "term" => ::Leanto::Rt.nat_codec.encode_value(v.term), "cmd" => v.cmd }
         end,
@@ -791,13 +779,13 @@ module Examples
             cmd: ::Leanto::Rt.decode_field(o, path, "cmd", ::Leanto::Rt.string_codec),
           )
         end
-      )
+      ) }
     end
 
     # JSON codec of `Msg` (Lean `Examples.Raft.Msg`, docs/design.md §3.5).
     def msg_codec
       fc1 = nil
-      @msg_codec ||= ::Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@msg_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           case v
           when Msg::RequestVote then {
@@ -854,12 +842,12 @@ module Examples
           )
           end
         end
-      )
+      ) }
     end
 
     # JSON codec of `Packet` (Lean `Examples.Raft.Packet`, docs/design.md §3.5).
     def packet_codec
-      @packet_codec ||= ::Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@packet_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
             "src" => ::Leanto::Rt.nat_codec.encode_value(v.src),
@@ -875,12 +863,12 @@ module Examples
             msg: ::Leanto::Rt.decode_field(o, path, "msg", msg_codec),
           )
         end
-      )
+      ) }
     end
 
     # JSON codec of `Role` (Lean `Examples.Raft.Role`, docs/design.md §3.5).
     def role_codec
-      @role_codec ||= ::Leanto::Rt.enum_codec("Role", { "follower" => :follower, "candidate" => :candidate, "leader" => :leader }.freeze)
+      ::Leanto::Rt.memo(self, :@role_codec) { ::Leanto::Rt.enum_codec("Role", { "follower" => :follower, "candidate" => :candidate, "leader" => :leader }.freeze) }
     end
 
     # JSON codec of `Node` (Lean `Examples.Raft.Node`, docs/design.md §3.5).
@@ -889,7 +877,7 @@ module Examples
       fc2 = nil
       fc3 = nil
       fc4 = nil
-      @node_codec ||= ::Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@node_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
             "id" => ::Leanto::Rt.nat_codec.encode_value(v.id),
@@ -923,12 +911,12 @@ module Examples
             match_index: ::Leanto::Rt.decode_field(o, path, "matchIndex", (fc4 ||= ::Leanto::Rt.map_codec(::Leanto::Rt.nat_codec, ::Leanto::Rt.nat_codec))),
           )
         end
-      )
+      ) }
     end
 
     # JSON codec of `Event` (Lean `Examples.Raft.Event`, docs/design.md §3.5).
     def event_codec
-      @event_codec ||= ::Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@event_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           case v
           when Event::ElectionTimeout then { "tag" => "electionTimeout" }
@@ -949,12 +937,12 @@ module Examples
           else Event::Recv.new(p: ::Leanto::Rt.decode_field(o, path, "p", packet_codec))
           end
         end
-      )
+      ) }
     end
 
     # JSON codec of `Config` (Lean `Examples.Raft.Config`, docs/design.md §3.5).
     def config_codec
-      @config_codec ||= ::Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@config_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
             "size" => ::Leanto::Rt.nat_codec.encode_value(v.size),
@@ -980,7 +968,7 @@ module Examples
             dup_pct: ::Leanto::Rt.decode_field(o, path, "dupPct", ::Leanto::Rt.nat_codec),
           )
         end
-      )
+      ) }
     end
 
     # JSON codec of `Cluster` (Lean `Examples.Raft.Cluster`, docs/design.md §3.5).
@@ -991,7 +979,7 @@ module Examples
       fc4 = nil
       fc5 = nil
       fc6 = nil
-      @cluster_codec ||= ::Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@cluster_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
             "nodes" => (fc1 ||= ::Leanto::Rt.list_codec(node_codec)).encode_value(v.nodes),
@@ -1033,7 +1021,7 @@ module Examples
             complete: ::Leanto::Rt.decode_field(o, path, "complete", ::Leanto::Rt.bool_codec),
           )
         end
-      )
+      ) }
     end
 
     private_class_method :inst_inhabited_msg_default, :inst_inhabited_node_default, :inst_inhabited_packet_default, :merge_entries_legacy_range_for_inprime_loop, :cluster_heartbeat_legacy_range_for_inprime_loop, :inst_b_eq_entry_beq, :msg_term, :inst_inhabited_packet, :inst_b_eq_role, :inst_inhabited_node, :term_at, :node_last_index, :node_last_term, :quorum, :send_, :append_for, :replicate, :advance_commit, :become_leader, :start_election, :observe_term, :on_request_vote, :on_vote, :merge_entries, :on_append_entries, :on_append_reply, :is_prefix, :cluster_observe

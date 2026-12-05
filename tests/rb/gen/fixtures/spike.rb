@@ -219,7 +219,7 @@ module Fixtures
 
     # JSON codec of `Shape` (Lean `Fixtures.Spike.Shape`, docs/design.md §3.5).
     def shape_codec
-      @shape_codec ||= ::Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@shape_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           case v
           when Shape::Circle then {
@@ -248,12 +248,12 @@ module Fixtures
           else Shape::Empty.new
           end
         end
-      )
+      ) }
     end
 
     # JSON codec of `PosNat` (Lean `Fixtures.Spike.PosNat`, docs/design.md §3.5).
     def pos_nat_codec
-      @pos_nat_codec ||= ::Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@pos_nat_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           { "val" => ::Leanto::Rt.nat_codec.encode_value(v.val) }
         end,
@@ -261,7 +261,7 @@ module Fixtures
           o = ::Leanto::Rt.decode_object(j, path, "a PosNat (an object)")
           PosNat.new(val: ::Leanto::Rt.decode_field(o, path, "val", ::Leanto::Rt.nat_codec))
         end
-      )
+      ) }
     end
   end
 end

@@ -59,12 +59,12 @@ module Shelf
 
     # JSON codec of `Level` (Lean `Shelf.Host.Level`, docs/design.md §3.5).
     def level_codec
-      @level_codec ||= ::Leanto::Rt.enum_codec("Level", { "low" => :low, "mid" => :mid, "high" => :high }.freeze)
+      ::Leanto::Rt.memo(self, :@level_codec) { ::Leanto::Rt.enum_codec("Level", { "low" => :low, "mid" => :mid, "high" => :high }.freeze) }
     end
 
     # JSON codec of `Shape` (Lean `Shelf.Host.Shape`, docs/design.md §3.5).
     def shape_codec
-      @shape_codec ||= ::Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@shape_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           case v
           when Shape::Circle then {
@@ -93,12 +93,12 @@ module Shelf
           else Shape::Dot.new
           end
         end
-      )
+      ) }
     end
 
     # JSON codec of `Item` (Lean `Shelf.Host.Item`, docs/design.md §3.5).
     def item_codec
-      @item_codec ||= ::Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@item_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
             "qty" => ::Leanto::Rt.nat_codec.encode_value(v.qty),
@@ -112,7 +112,7 @@ module Shelf
             delta: ::Leanto::Rt.decode_field(o, path, "delta", ::Leanto::Rt.int_codec),
           )
         end
-      )
+      ) }
     end
   end
 end

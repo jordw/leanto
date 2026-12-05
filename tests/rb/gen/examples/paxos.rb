@@ -43,23 +43,17 @@ module Examples
 
     # Lean: `Examples.Paxos.instInhabitedBallot.default`
     def inst_inhabited_ballot_default
-      return @inst_inhabited_ballot_default if defined?(@inst_inhabited_ballot_default)
-
-      @inst_inhabited_ballot_default = ::Leanto::Rt.frozen(Ballot.new(round: 0, node: 0))
+      ::Leanto::Rt.memo(self, :@inst_inhabited_ballot_default) { ::Leanto::Rt.frozen(Ballot.new(round: 0, node: 0)) }
     end
 
     # Lean: `Examples.Paxos.instInhabitedMsg.default`
     def inst_inhabited_msg_default
-      return @inst_inhabited_msg_default if defined?(@inst_inhabited_msg_default)
-
-      @inst_inhabited_msg_default = ::Leanto::Rt.frozen(Msg::Prepare.new(b: inst_inhabited_ballot_default()))
+      ::Leanto::Rt.memo(self, :@inst_inhabited_msg_default) { ::Leanto::Rt.frozen(Msg::Prepare.new(b: inst_inhabited_ballot_default())) }
     end
 
     # Lean: `Examples.Paxos.instInhabitedPacket.default`
     def inst_inhabited_packet_default
-      return @inst_inhabited_packet_default if defined?(@inst_inhabited_packet_default)
-
-      @inst_inhabited_packet_default = ::Leanto::Rt.frozen(Packet.new(src: 0, dst: 0, msg: inst_inhabited_msg_default()))
+      ::Leanto::Rt.memo(self, :@inst_inhabited_packet_default) { ::Leanto::Rt.frozen(Packet.new(src: 0, dst: 0, msg: inst_inhabited_msg_default())) }
     end
 
     # Lean: `List.forIn'.loop._at_.Examples.Paxos.Cluster.init.spec_1` (Examples/Paxos.lean:200)
@@ -117,16 +111,12 @@ module Examples
 
     # Lean: `Examples.Paxos.instInhabitedPacket` (Examples/Paxos.lean:51)
     def inst_inhabited_packet
-      return @inst_inhabited_packet if defined?(@inst_inhabited_packet)
-
-      @inst_inhabited_packet = ::Leanto::Rt.frozen(::Fixtures::LeanLib::Inhabited.new(default: inst_inhabited_packet_default()))
+      ::Leanto::Rt.memo(self, :@inst_inhabited_packet) { ::Leanto::Rt.frozen(::Fixtures::LeanLib::Inhabited.new(default: inst_inhabited_packet_default())) }
     end
 
     # Lean: `Examples.Paxos.instBEqPhase` (Examples/Paxos.lean:58)
     def inst_b_eq_phase
-      return @inst_b_eq_phase if defined?(@inst_b_eq_phase)
-
-      @inst_b_eq_phase = ::Leanto::Rt.frozen(::Fixtures::LeanLib::BEq.new(beq: ->(x, x2) { inst_b_eq_phase_beq(x, x2) }))
+      ::Leanto::Rt.memo(self, :@inst_b_eq_phase) { ::Leanto::Rt.frozen(::Fixtures::LeanLib::BEq.new(beq: ->(x, x2) { inst_b_eq_phase_beq(x, x2) })) }
     end
 
     # Lean: `Examples.Paxos.instBEqPhase.beq` (Examples/Paxos.lean:58)
@@ -527,7 +517,7 @@ module Examples
 
     # JSON codec of `Ballot` (Lean `Examples.Paxos.Ballot`, docs/design.md §3.5).
     def ballot_codec
-      @ballot_codec ||= ::Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@ballot_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
             "round" => ::Leanto::Rt.nat_codec.encode_value(v.round),
@@ -541,13 +531,13 @@ module Examples
             node: ::Leanto::Rt.decode_field(o, path, "node", ::Leanto::Rt.nat_codec),
           )
         end
-      )
+      ) }
     end
 
     # JSON codec of `Msg` (Lean `Examples.Paxos.Msg`, docs/design.md §3.5).
     def msg_codec
       fc1 = nil
-      @msg_codec ||= ::Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@msg_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           case v
           when Msg::Prepare then { "tag" => "prepare", "b" => ballot_codec.encode_value(v.b) }
@@ -597,12 +587,12 @@ module Examples
           )
           end
         end
-      )
+      ) }
     end
 
     # JSON codec of `Packet` (Lean `Examples.Paxos.Packet`, docs/design.md §3.5).
     def packet_codec
-      @packet_codec ||= ::Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@packet_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
             "src" => ::Leanto::Rt.nat_codec.encode_value(v.src),
@@ -618,12 +608,12 @@ module Examples
             msg: ::Leanto::Rt.decode_field(o, path, "msg", msg_codec),
           )
         end
-      )
+      ) }
     end
 
     # JSON codec of `Phase` (Lean `Examples.Paxos.Phase`, docs/design.md §3.5).
     def phase_codec
-      @phase_codec ||= ::Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@phase_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           case v
           when Phase::Idle then { "tag" => "idle" }
@@ -644,7 +634,7 @@ module Examples
           else Phase::Done.new
           end
         end
-      )
+      ) }
     end
 
     # JSON codec of `Node` (Lean `Examples.Paxos.Node`, docs/design.md §3.5).
@@ -654,7 +644,7 @@ module Examples
       fc3 = nil
       fc4 = nil
       fc5 = nil
-      @node_codec ||= ::Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@node_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
             "id" => ::Leanto::Rt.nat_codec.encode_value(v.id),
@@ -686,12 +676,12 @@ module Examples
             chosen: ::Leanto::Rt.decode_field(o, path, "chosen", (fc4 ||= ::Leanto::Rt.option_codec(::Leanto::Rt.string_codec))),
           )
         end
-      )
+      ) }
     end
 
     # JSON codec of `Event` (Lean `Examples.Paxos.Event`, docs/design.md §3.5).
     def event_codec
-      @event_codec ||= ::Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@event_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           case v
           when Event::Propose then { "tag" => "propose", "v" => v.v }
@@ -710,7 +700,7 @@ module Examples
           else Event::Recv.new(p: ::Leanto::Rt.decode_field(o, path, "p", packet_codec))
           end
         end
-      )
+      ) }
     end
 
     # JSON codec of `Cluster` (Lean `Examples.Paxos.Cluster`, docs/design.md §3.5).
@@ -718,7 +708,7 @@ module Examples
       fc1 = nil
       fc2 = nil
       fc3 = nil
-      @cluster_codec ||= ::Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@cluster_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
             "nodes" => (fc1 ||= ::Leanto::Rt.list_codec(node_codec)).encode_value(v.nodes),
@@ -740,12 +730,12 @@ module Examples
             dropped: ::Leanto::Rt.decode_field(o, path, "dropped", ::Leanto::Rt.nat_codec),
           )
         end
-      )
+      ) }
     end
 
     # JSON codec of `Config` (Lean `Examples.Paxos.Config`, docs/design.md §3.5).
     def config_codec
-      @config_codec ||= ::Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@config_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
             "size" => ::Leanto::Rt.nat_codec.encode_value(v.size),
@@ -761,7 +751,7 @@ module Examples
             timeout_pct: ::Leanto::Rt.decode_field(o, path, "timeoutPct", ::Leanto::Rt.nat_codec),
           )
         end
-      )
+      ) }
     end
 
     private_class_method :inst_inhabited_ballot_default, :inst_inhabited_msg_default, :inst_inhabited_packet_default, :cluster_init_for_inprime_loop, :cluster_init_map_tr_loop, :inst_b_eq_ballot_beq, :ballot_lt, :ballot_le, :inst_inhabited_packet, :inst_b_eq_phase, :inst_b_eq_phase_beq, :quorum, :broadcast, :reply, :pick_value, :start_round, :on_prepare, :on_promise, :on_accept, :on_accepted, :on_nack, :cluster_apply_owned

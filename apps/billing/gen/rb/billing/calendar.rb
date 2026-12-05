@@ -233,7 +233,7 @@ module Billing
 
     # JSON codec of `Date` (Lean `Billing.Date`, docs/design.md §3.5).
     def date_codec
-      @date_codec ||= ::Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@date_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
             "year" => ::Leanto::Rt.nat_codec.encode_value(v.year),
@@ -249,7 +249,7 @@ module Billing
             day: ::Leanto::Rt.decode_field(o, path, "day", ::Leanto::Rt.nat_codec),
           )
         end
-      )
+      ) }
     end
 
     private_class_method :pad2

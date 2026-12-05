@@ -638,7 +638,7 @@ module Fixtures
 
     # JSON codec of `Pt` (Lean `Fixtures.Regress.Pt`, docs/design.md §3.5).
     def pt_codec
-      @pt_codec ||= ::Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@pt_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
             "x" => ::Leanto::Rt.nat_codec.encode_value(v.x),
@@ -652,12 +652,12 @@ module Fixtures
             y: ::Leanto::Rt.decode_field(o, path, "y", ::Leanto::Rt.int_codec),
           )
         end
-      )
+      ) }
     end
 
     # JSON codec of `Wide` (Lean `Fixtures.Regress.Wide`, docs/design.md §3.5).
     def wide_codec
-      @wide_codec ||= ::Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@wide_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
             "a" => ::Leanto::Rt.nat_codec.encode_value(v.a),
@@ -673,12 +673,12 @@ module Fixtures
             c: ::Leanto::Rt.decode_field(o, path, "c", ::Leanto::Rt.nat_codec),
           )
         end
-      )
+      ) }
     end
 
     # JSON codec of `Narrow` (Lean `Fixtures.Regress.Narrow`, docs/design.md §3.5).
     def narrow_codec
-      @narrow_codec ||= ::Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@narrow_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
             "a" => ::Leanto::Rt.nat_codec.encode_value(v.a),
@@ -692,12 +692,12 @@ module Fixtures
             b: ::Leanto::Rt.decode_field(o, path, "b", ::Leanto::Rt.nat_codec),
           )
         end
-      )
+      ) }
     end
 
     # JSON codec of `Labeled` (Lean `Fixtures.Regress.Labeled`, docs/design.md §3.5).
     def labeled_codec
-      @labeled_codec ||= ::Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@labeled_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           case v
           when Labeled::Item then {
@@ -719,18 +719,18 @@ module Fixtures
           else Labeled::Blank.new
           end
         end
-      )
+      ) }
     end
 
     # JSON codec of `Shade` (Lean `Fixtures.Regress.Shade`, docs/design.md §3.5).
     def shade_codec
-      @shade_codec ||= ::Leanto::Rt.enum_codec("Shade", { "light" => :light, "dark" => :dark }.freeze)
+      ::Leanto::Rt.memo(self, :@shade_codec) { ::Leanto::Rt.enum_codec("Shade", { "light" => :light, "dark" => :dark }.freeze) }
     end
 
     # JSON codec of `Swatch` (Lean `Fixtures.Regress.Swatch`, docs/design.md §3.5).
     def swatch_codec
       fc1 = nil
-      @swatch_codec ||= ::Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@swatch_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
             "n" => ::Leanto::Rt.nat_codec.encode_value(v.n),
@@ -746,12 +746,12 @@ module Fixtures
             name: ::Leanto::Rt.decode_field(o, path, "name", (fc1 ||= ::Leanto::Rt.prod_codec(::Leanto::Rt.string_codec, ::Leanto::Rt.nat_codec))),
           )
         end
-      )
+      ) }
     end
 
     # JSON codec of `DecKey` (Lean `Fixtures.Regress.DecKey`, docs/design.md §3.5).
     def dec_key_codec
-      @dec_key_codec ||= ::Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@dec_key_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           { "n" => ::Leanto::Rt.nat_codec.encode_value(v.n), "s" => v.s }
         end,
@@ -762,12 +762,12 @@ module Fixtures
             s: ::Leanto::Rt.decode_field(o, path, "s", ::Leanto::Rt.string_codec),
           )
         end
-      )
+      ) }
     end
 
     # JSON codec of `Shape` (Lean `Fixtures.Regress.Shape`, docs/design.md §3.5).
     def shape_codec
-      @shape_codec ||= ::Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@shape_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           case v
           when Shape::Circle then {
@@ -787,12 +787,12 @@ module Fixtures
           else Shape::Dot.new
           end
         end
-      )
+      ) }
     end
 
     # JSON codec of `Mark` (Lean `Fixtures.Regress.Mark`, docs/design.md §3.5).
     def mark_codec
-      @mark_codec ||= ::Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@mark_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           case v
           when Mark::Dot then { "tag" => "dot" }
@@ -810,12 +810,12 @@ module Fixtures
           else Mark::Cross.new(n: ::Leanto::Rt.decode_field(o, path, "n", ::Leanto::Rt.nat_codec))
           end
         end
-      )
+      ) }
     end
 
     # JSON codec of `Circle` (Lean `Fixtures.Regress.Circle`, docs/design.md §3.5).
     def circle_codec
-      @circle_codec ||= ::Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@circle_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           { "r" => ::Leanto::Rt.nat_codec.encode_value(v.r) }
         end,
@@ -823,12 +823,12 @@ module Fixtures
           o = ::Leanto::Rt.decode_object(j, path, "a Circle (an object)")
           Circle.new(r: ::Leanto::Rt.decode_field(o, path, "r", ::Leanto::Rt.nat_codec))
         end
-      )
+      ) }
     end
 
     # JSON codec of `Point_2d` (Lean `Fixtures.Regress.Point_2d`, docs/design.md §3.5).
     def point_2d_codec
-      @point_2d_codec ||= ::Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@point_2d_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           { "x" => ::Leanto::Rt.nat_codec.encode_value(v.x) }
         end,
@@ -836,12 +836,12 @@ module Fixtures
           o = ::Leanto::Rt.decode_object(j, path, "a Point_2d (an object)")
           Point_2d.new(x: ::Leanto::Rt.decode_field(o, path, "x", ::Leanto::Rt.nat_codec))
         end
-      )
+      ) }
     end
 
     # JSON codec of `Point2d` (Lean `Fixtures.Regress.Point2d`, docs/design.md §3.5).
     def point2d_codec
-      @point2d_codec ||= ::Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@point2d_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           { "y" => ::Leanto::Rt.nat_codec.encode_value(v.y) }
         end,
@@ -849,12 +849,12 @@ module Fixtures
           o = ::Leanto::Rt.decode_object(j, path, "a Point2d (an object)")
           Point2d.new(y: ::Leanto::Rt.decode_field(o, path, "y", ::Leanto::Rt.nat_codec))
         end
-      )
+      ) }
     end
 
     # JSON codec of `low_pt` (Lean `Fixtures.Regress.low_pt`, docs/design.md §3.5).
     def low_pt_codec
-      @low_pt_codec ||= ::Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@low_pt_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           { "v" => ::Leanto::Rt.nat_codec.encode_value(v.v) }
         end,
@@ -862,12 +862,12 @@ module Fixtures
           o = ::Leanto::Rt.decode_object(j, path, "a low_pt (an object)")
           Low_pt.new(v: ::Leanto::Rt.decode_field(o, path, "v", ::Leanto::Rt.nat_codec))
         end
-      )
+      ) }
     end
 
     # JSON codec of `Cross` (Lean `Fixtures.Regress.Cross`, docs/design.md §3.5).
     def cross_codec
-      @cross_codec ||= ::Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@cross_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           { "k" => ::Leanto::Rt.nat_codec.encode_value(v.k) }
         end,
@@ -875,7 +875,7 @@ module Fixtures
           o = ::Leanto::Rt.decode_object(j, path, "a Cross (an object)")
           Cross.new(k: ::Leanto::Rt.decode_field(o, path, "k", ::Leanto::Rt.nat_codec))
         end
-      )
+      ) }
     end
 
     private_class_method :append_loop_for_inprime_loop, :is_pow2_aux, :inst_decidable_eq_pt, :inst_decidable_eq_pt_dec_eq, :is_sublist_check, :square_root_loop

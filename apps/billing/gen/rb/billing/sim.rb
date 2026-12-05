@@ -213,7 +213,7 @@ module Billing
       fc1 = nil
       fc2 = nil
       fc3 = nil
-      @run_codec ||= ::Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@run_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
             "account" => ::Billing::Account.account_codec.encode_value(v.account),
@@ -235,7 +235,7 @@ module Billing
             actions: ::Leanto::Rt.decode_field(o, path, "actions", ::Leanto::Rt.nat_codec),
           )
         end
-      )
+      ) }
     end
   end
 end

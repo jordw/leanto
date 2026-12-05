@@ -196,9 +196,7 @@ module Fixtures
 
     # Lean: `Fixtures.Aliasing.initSt` (Fixtures/Aliasing.lean:101)
     def init_st
-      return @init_st if defined?(@init_st)
-
-      @init_st = ::Leanto::Rt.frozen(St.new(log: [], votes: [0, 0, 0], items: [], n: 0))
+      ::Leanto::Rt.memo(self, :@init_st) { ::Leanto::Rt.frozen(St.new(log: [], votes: [0, 0, 0], items: [], n: 0)) }
     end
 
     # Lean: `Fixtures.Aliasing.stepSt` (Fixtures/Aliasing.lean:103)
@@ -615,7 +613,7 @@ module Fixtures
     def hold_codec
       fc1 = nil
       fc2 = nil
-      @hold_codec ||= ::Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@hold_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
             "log" => (fc1 ||= ::Leanto::Rt.list_codec(::Leanto::Rt.nat_codec)).encode_value(v.log),
@@ -631,7 +629,7 @@ module Fixtures
             n: ::Leanto::Rt.decode_field(o, path, "n", ::Leanto::Rt.nat_codec),
           )
         end
-      )
+      ) }
     end
 
     private_constant :St, :Box

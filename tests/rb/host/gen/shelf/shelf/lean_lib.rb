@@ -14,9 +14,7 @@ module Shelf
 
     # Lean: `instInhabitedNat` (Init/Prelude.lean:1373)
     def inst_inhabited_nat
-      return @inst_inhabited_nat if defined?(@inst_inhabited_nat)
-
-      @inst_inhabited_nat = ::Leanto::Rt.frozen(Inhabited.new(default: 0))
+      ::Leanto::Rt.memo(self, :@inst_inhabited_nat) { ::Leanto::Rt.frozen(Inhabited.new(default: 0)) }
     end
 
     # Lean: `List.get?Internal` (Init/GetElem.lean:320)

@@ -24,7 +24,7 @@ module Shop
 
     # JSON codec of `LineItem` (Lean `Shop.Cart.LineItem`, docs/design.md §3.5).
     def line_item_codec
-      @line_item_codec ||= ::Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@line_item_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
             "sku" => v.sku,
@@ -40,7 +40,7 @@ module Shop
             qty: ::Leanto::Rt.decode_field(o, path, "qty", ::Leanto::Rt.nat_codec),
           )
         end
-      )
+      ) }
     end
   end
 end

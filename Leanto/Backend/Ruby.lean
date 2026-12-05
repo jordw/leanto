@@ -795,7 +795,7 @@ def fnDecl (f : FnDecl) (ind : Nat) : PM String := do
       | [.return_ e] => withReader ({ · with ind := ind + 1 }) (expr e 1)
       | b => pure s!"-> \{\n{← block b (ind + 2) true}{pad1}}.()"
     let frozen ← rt "frozen"
-    return head ++ s!"{pad1}return {memo} if defined?({memo})\n\n{pad1}{memo} = {frozen}({value})\n{pad}end\n"
+    return head ++ s!"{pad1}{← rt "memo"}(self, :{memo}) \{ {frozen}({value}) }\n{pad}end\n"
   -- arguments from host code: numbers of the parameter's kind, strings in UTF-8
   let checks ← if !f.exported then pure "" else do
     let mut out := ""
@@ -942,12 +942,12 @@ def codecDecl (d : TypeDecl) (ind : Nat) : PM String := do
   match d, TSCodec.params d with
   | .enum _ cs, _ =>
     let table := ", ".intercalate (cs.map fun c => s!"{strLit c} => :{localId c}")
-    return doc ++ s!"{pad}def {name}\n{pad}  @{name} ||= {← rt "enum_codec"}({strLit tsName}, \{ {table} }.freeze)\n{pad}end\n"
+    return doc ++ s!"{pad}def {name}\n{pad}  {← rt "memo"}(self, :@{name}) \{ {← rt "enum_codec"}({strLit tsName}, \{ {table} }.freeze) }\n{pad}end\n"
   | _, [] =>
     modify fun st => { st with fieldCodecs := [] }
     let body ← codecNew d tsName (ind + 1)
     let locals := String.join ((← get).fieldCodecs.map fun (_, v) => s!"{pad}  {v} = nil\n")
-    return doc ++ s!"{pad}def {name}\n{locals}{pad}  @{name} ||= {body}\n{pad}end\n"
+    return doc ++ s!"{pad}def {name}\n{locals}{pad}  {← rt "memo"}(self, :@{name}) \{ {body} }\n{pad}end\n"
   | _, ps =>
     let vars := ps.map fun p => (p, codecVar p)
     modify fun st => { st with fieldCodecs := [] }

@@ -52,7 +52,7 @@ module Fixtures
 
     # JSON codec of `Quote` (Lean `Fixtures.Visibility.Quote`, docs/design.md §3.5).
     def quote_codec
-      @quote_codec ||= ::Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@quote_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           { "cents" => ::Leanto::Rt.nat_codec.encode_value(v.cents), "note" => v.note }
         end,
@@ -63,7 +63,7 @@ module Fixtures
             note: ::Leanto::Rt.decode_field(o, path, "note", ::Leanto::Rt.string_codec),
           )
         end
-      )
+      ) }
     end
 
     private_constant :Scratch

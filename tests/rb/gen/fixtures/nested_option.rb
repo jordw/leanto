@@ -319,7 +319,7 @@ module Fixtures
       fc1 = nil
       fc2 = nil
       fc3 = nil
-      @slots_codec ||= ::Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@slots_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
             "nested" => (fc1 ||= ::Leanto::Rt.boxed_option_codec(::Leanto::Rt.option_codec(::Leanto::Rt.nat_codec))).encode_value(v.nested),
@@ -335,7 +335,7 @@ module Fixtures
             values: ::Leanto::Rt.decode_field(o, path, "values", (fc3 ||= ::Leanto::Rt.list_codec(::Leanto::Rt.boxed_option_codec(::Leanto::Rt.option_codec(::Leanto::Rt.string_codec))))),
           )
         end
-      )
+      ) }
     end
 
     private_class_method :parse_opt, :show_opt, :show_unit

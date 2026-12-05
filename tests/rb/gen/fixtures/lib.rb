@@ -101,7 +101,7 @@ module Fixtures
 
     # JSON codec of `Order` (Lean `Fixtures.Lib.Order`, docs/design.md §3.5).
     def order_codec
-      @order_codec ||= ::Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@order_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
             "id" => v.id,
@@ -117,7 +117,7 @@ module Fixtures
             paid: ::Leanto::Rt.decode_field(o, path, "paid", ::Leanto::Rt.bool_codec),
           )
         end
-      )
+      ) }
     end
   end
 end

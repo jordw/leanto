@@ -762,17 +762,17 @@ module Fixtures
 
     # JSON codec of `Mode` (Lean `Fixtures.Cases.Mode`, docs/design.md §3.5).
     def mode_codec
-      @mode_codec ||= ::Leanto::Rt.enum_codec("Mode", { "a" => :a, "b" => :b }.freeze)
+      ::Leanto::Rt.memo(self, :@mode_codec) { ::Leanto::Rt.enum_codec("Mode", { "a" => :a, "b" => :b }.freeze) }
     end
 
     # JSON codec of `Action` (Lean `Fixtures.Cases.Action`, docs/design.md §3.5).
     def action_codec
-      @action_codec ||= ::Leanto::Rt.enum_codec("Action", { "stop" => :stop, "wake" => :wake, "move" => :move, "close" => :close, "pause" => :pause }.freeze)
+      ::Leanto::Rt.memo(self, :@action_codec) { ::Leanto::Rt.enum_codec("Action", { "stop" => :stop, "wake" => :wake, "move" => :move, "close" => :close, "pause" => :pause }.freeze) }
     end
 
     # JSON codec of `Result` (Lean `Fixtures.Cases.Result`, docs/design.md §3.5).
     def result_codec
-      @result_codec ||= ::Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@result_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
             "d" => ::Leanto::Rt.int_codec.encode_value(v.d),
@@ -790,7 +790,7 @@ module Fixtures
             paid: ::Leanto::Rt.decode_field(o, path, "paid", ::Leanto::Rt.bool_codec),
           )
         end
-      )
+      ) }
     end
   end
 end

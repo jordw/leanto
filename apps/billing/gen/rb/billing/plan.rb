@@ -19,23 +19,17 @@ module Billing
 
     # Lean: `Billing.instInhabitedPeriod.default`
     def inst_inhabited_period_default
-      return @inst_inhabited_period_default if defined?(@inst_inhabited_period_default)
-
-      @inst_inhabited_period_default = ::Leanto::Rt.frozen(Period.new(start: 0, stop: 0))
+      ::Leanto::Rt.memo(self, :@inst_inhabited_period_default) { ::Leanto::Rt.frozen(Period.new(start: 0, stop: 0)) }
     end
 
     # Lean: `Billing.instInhabitedPlan.default`
     def inst_inhabited_plan_default
-      return @inst_inhabited_plan_default if defined?(@inst_inhabited_plan_default)
-
-      @inst_inhabited_plan_default = ::Leanto::Rt.frozen(Plan.new(id: "", name: "", currency: :usd, interval: :month, base_price: 0, seat_price: 0, included_seats: 0, trial_days: 0))
+      ::Leanto::Rt.memo(self, :@inst_inhabited_plan_default) { ::Leanto::Rt.frozen(Plan.new(id: "", name: "", currency: :usd, interval: :month, base_price: 0, seat_price: 0, included_seats: 0, trial_days: 0)) }
     end
 
     # Lean: `Billing.instInhabitedPlan` (Billing/Plan.lean:30)
     def inst_inhabited_plan
-      return @inst_inhabited_plan if defined?(@inst_inhabited_plan)
-
-      @inst_inhabited_plan = ::Leanto::Rt.frozen(::Billing::LeanLib::Inhabited.new(default: inst_inhabited_plan_default()))
+      ::Leanto::Rt.memo(self, :@inst_inhabited_plan) { ::Leanto::Rt.frozen(::Billing::LeanLib::Inhabited.new(default: inst_inhabited_plan_default())) }
     end
 
     # Lean: `Billing.instBEqPlan.beq` (Billing/Plan.lean:30)
@@ -146,12 +140,12 @@ module Billing
 
     # JSON codec of `Interval` (Lean `Billing.Interval`, docs/design.md §3.5).
     def interval_codec
-      @interval_codec ||= ::Leanto::Rt.enum_codec("Interval", { "month" => :month, "year" => :year }.freeze)
+      ::Leanto::Rt.memo(self, :@interval_codec) { ::Leanto::Rt.enum_codec("Interval", { "month" => :month, "year" => :year }.freeze) }
     end
 
     # JSON codec of `Plan` (Lean `Billing.Plan`, docs/design.md §3.5).
     def plan_codec
-      @plan_codec ||= ::Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@plan_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
             "id" => v.id,
@@ -177,12 +171,12 @@ module Billing
             trial_days: ::Leanto::Rt.decode_field(o, path, "trialDays", ::Leanto::Rt.nat_codec),
           )
         end
-      )
+      ) }
     end
 
     # JSON codec of `Period` (Lean `Billing.Period`, docs/design.md §3.5).
     def period_codec
-      @period_codec ||= ::Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@period_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
             "start" => ::Leanto::Rt.nat_codec.encode_value(v.start),
@@ -196,7 +190,7 @@ module Billing
             stop: ::Leanto::Rt.decode_field(o, path, "stop", ::Leanto::Rt.nat_codec),
           )
         end
-      )
+      ) }
     end
   end
 end

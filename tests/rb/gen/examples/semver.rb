@@ -570,7 +570,7 @@ module Examples
 
     # JSON codec of `Ident` (Lean `Examples.Semver.Ident`, docs/design.md §3.5).
     def ident_codec
-      @ident_codec ||= ::Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@ident_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           case v
           when Ident::Num then { "tag" => "num", "n" => ::Leanto::Rt.nat_codec.encode_value(v.n) }
@@ -589,14 +589,14 @@ module Examples
           )
           end
         end
-      )
+      ) }
     end
 
     # JSON codec of `Version` (Lean `Examples.Semver.Version`, docs/design.md §3.5).
     def version_codec
       fc1 = nil
       fc2 = nil
-      @version_codec ||= ::Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@version_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
             "major" => ::Leanto::Rt.nat_codec.encode_value(v.major),
@@ -616,17 +616,17 @@ module Examples
             build: ::Leanto::Rt.decode_field(o, path, "build", (fc2 ||= ::Leanto::Rt.list_codec(::Leanto::Rt.string_codec))),
           )
         end
-      )
+      ) }
     end
 
     # JSON codec of `Op` (Lean `Examples.Semver.Op`, docs/design.md §3.5).
     def op_codec
-      @op_codec ||= ::Leanto::Rt.enum_codec("Op", { "lt" => :lt, "le" => :le, "gt" => :gt, "ge" => :ge, "eq" => :eq }.freeze)
+      ::Leanto::Rt.memo(self, :@op_codec) { ::Leanto::Rt.enum_codec("Op", { "lt" => :lt, "le" => :le, "gt" => :gt, "ge" => :ge, "eq" => :eq }.freeze) }
     end
 
     # JSON codec of `Comparator` (Lean `Examples.Semver.Comparator`, docs/design.md §3.5).
     def comparator_codec
-      @comparator_codec ||= ::Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@comparator_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
             "op" => op_codec.encode_value(v.op),
@@ -640,7 +640,7 @@ module Examples
             version: ::Leanto::Rt.decode_field(o, path, "version", version_codec),
           )
         end
-      )
+      ) }
     end
 
     private_class_method :parse_set_filter_tr_loop, :parse_set_map_m_loop, :parse_set_flat_map_tr_go, :range_parse_map_m_loop, :version_parse_map_m_loop, :version_parse_map_m_loop2, :is_ident_char, :parse_num, :parse_ident, :parse_build, :ident_to_string, :ident_compare, :compare_pre, :comparator_test, :between, :parse_comparator, :parse_set

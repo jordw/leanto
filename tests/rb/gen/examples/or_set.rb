@@ -103,7 +103,7 @@ module Examples
 
     # JSON codec of `Tag` (Lean `Examples.ORSet.Tag`, docs/design.md §3.5).
     def tag_codec
-      @tag_codec ||= ::Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@tag_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
             "replica" => ::Leanto::Rt.nat_codec.encode_value(v.replica),
@@ -117,13 +117,13 @@ module Examples
             counter: ::Leanto::Rt.decode_field(o, path, "counter", ::Leanto::Rt.nat_codec),
           )
         end
-      )
+      ) }
     end
 
     # JSON codec of `State` (Lean `Examples.ORSet.State`, docs/design.md §3.5).
     def state_codec
       fc1 = nil
-      @state_codec ||= ::Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@state_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
             "adds" => (fc1 ||= ::Leanto::Rt.set_codec(::Leanto::Rt.prod_codec(::Leanto::Rt.string_codec, tag_codec))).encode_value(v.adds),
@@ -137,12 +137,12 @@ module Examples
             removed: ::Leanto::Rt.decode_field(o, path, "removed", (fc1 ||= ::Leanto::Rt.set_codec(::Leanto::Rt.prod_codec(::Leanto::Rt.string_codec, tag_codec)))),
           )
         end
-      )
+      ) }
     end
 
     # JSON codec of `Replica` (Lean `Examples.ORSet.Replica`, docs/design.md §3.5).
     def replica_codec
-      @replica_codec ||= ::Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@replica_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
             "id" => ::Leanto::Rt.nat_codec.encode_value(v.id),
@@ -158,12 +158,12 @@ module Examples
             state: ::Leanto::Rt.decode_field(o, path, "state", state_codec),
           )
         end
-      )
+      ) }
     end
 
     # JSON codec of `Op` (Lean `Examples.ORSet.Op`, docs/design.md §3.5).
     def op_codec
-      @op_codec ||= ::Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@op_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           case v
           when Op::Add then {
@@ -201,7 +201,7 @@ module Examples
           )
           end
         end
-      )
+      ) }
     end
   end
 end

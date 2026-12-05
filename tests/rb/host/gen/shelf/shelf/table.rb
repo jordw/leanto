@@ -26,9 +26,7 @@ module Shelf
 
     # Lean: `Shelf.Table.tbl` (Shelf/Table.lean:6)
     def tbl
-      return @tbl if defined?(@tbl)
-
-      @tbl = ::Leanto::Rt.frozen([
+      ::Leanto::Rt.memo(self, :@tbl) { ::Leanto::Rt.frozen([
         637, 261, 759, 367, 814, 707, 965, 861, 757, 667, 944, 542, 29, 860, 476, 794, 965, 255, 664,
         53, 922, 160, 115, 380, 480, 889, 252, 389, 556, 104, 587, 255, 13, 748, 221, 417, 286, 186,
         938, 888, 784, 398, 163, 780, 816, 73, 142, 632, 632, 455, 129, 135, 1, 995, 892, 5, 214,
@@ -45,14 +43,12 @@ module Shelf
         534, 464, 983, 499, 705, 747, 325, 490, 280, 298, 481, 413, 923, 150, 115, 386, 841, 544,
         982, 183, 642, 959, 511, 888, 346, 184, 91, 503, 278, 527, 800, 561, 888, 514, 369, 64, 804,
         814, 793, 364, 711, 601, 679, 35, 777, 313, 372, 572, 721, 684, 287, 855, 497, 271
-      ])
+      ]) }
     end
 
     # Lean: `Shelf.Table.lst` (Shelf/Table.lean:8)
     def lst
-      return @lst if defined?(@lst)
-
-      @lst = ::Leanto::Rt.frozen(-> {
+      ::Leanto::Rt.memo(self, :@lst) { ::Leanto::Rt.frozen(-> {
         y = [45, 52, 59, 66, 73]
         y2 = [10, 17, 24, 31, 38, *y]
         y3 = [75, 82, 89, 96, 3, *y2]
@@ -61,7 +57,7 @@ module Shelf
         y6 = [70, 77, 84, 91, 98, *y5]
         y7 = [35, 42, 49, 56, 63, *y6]
         [0, 7, 14, 21, 28, *y7]
-      }.())
+      }.()) }
     end
 
     # Lean: `Shelf.Table.nothing` (Shelf/Table.lean:10)
@@ -71,9 +67,7 @@ module Shelf
 
     # Lean: `Shelf.Table.startLog` (Shelf/Table.lean:16)
     def start_log
-      return @start_log if defined?(@start_log)
-
-      @start_log = ::Leanto::Rt.frozen(Log.new(items: [1, 2, 3], n: 3))
+      ::Leanto::Rt.memo(self, :@start_log) { ::Leanto::Rt.frozen(Log.new(items: [1, 2, 3], n: 3)) }
     end
 
     # Lean: `Shelf.Table.lookup` (Shelf/Table.lean:18)
@@ -124,7 +118,7 @@ module Shelf
     # JSON codec of `Log` (Lean `Shelf.Table.Log`, docs/design.md §3.5).
     def log_codec
       fc1 = nil
-      @log_codec ||= ::Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@log_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
             "items" => (fc1 ||= ::Leanto::Rt.list_codec(::Leanto::Rt.nat_codec)).encode_value(v.items),
@@ -138,7 +132,7 @@ module Shelf
             n: ::Leanto::Rt.decode_field(o, path, "n", ::Leanto::Rt.nat_codec),
           )
         end
-      )
+      ) }
     end
 
     private_class_method :grow_legacy_range_for_inprime_loop, :tbl, :lst, :nothing, :start_log

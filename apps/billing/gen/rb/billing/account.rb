@@ -38,16 +38,12 @@ module Billing
 
     # Lean: `Billing.instInhabitedAccount.default`
     def inst_inhabited_account_default
-      return @inst_inhabited_account_default if defined?(@inst_inhabited_account_default)
-
-      @inst_inhabited_account_default = ::Leanto::Rt.frozen(Account.new(id: "", currency: :usd, tax: ::Billing::Invoice.inst_inhabited_tax_rate_default(), credit: 0, sub: inst_inhabited_subscription_default(), invoices: [], next_number: 0, today: 0))
+      ::Leanto::Rt.memo(self, :@inst_inhabited_account_default) { ::Leanto::Rt.frozen(Account.new(id: "", currency: :usd, tax: ::Billing::Invoice.inst_inhabited_tax_rate_default(), credit: 0, sub: inst_inhabited_subscription_default(), invoices: [], next_number: 0, today: 0)) }
     end
 
     # Lean: `Billing.instInhabitedSubscription.default`
     def inst_inhabited_subscription_default
-      return @inst_inhabited_subscription_default if defined?(@inst_inhabited_subscription_default)
-
-      @inst_inhabited_subscription_default = ::Leanto::Rt.frozen(Subscription.new(plan: ::Billing::Plan.inst_inhabited_plan_default(), seats: 0, period: ::Billing::Plan.inst_inhabited_period_default(), anchor_day: 0, status: :trialing, cancel_at_period_end: false, coupon: nil, coupon_cycles: 0, failed_attempts: 0, retry_on: nil))
+      ::Leanto::Rt.memo(self, :@inst_inhabited_subscription_default) { ::Leanto::Rt.frozen(Subscription.new(plan: ::Billing::Plan.inst_inhabited_plan_default(), seats: 0, period: ::Billing::Plan.inst_inhabited_period_default(), anchor_day: 0, status: :trialing, cancel_at_period_end: false, coupon: nil, coupon_cycles: 0, failed_attempts: 0, retry_on: nil)) }
     end
 
     # Lean: `Billing.Status.name` (Billing/Account.lean:63)
@@ -576,14 +572,14 @@ module Billing
 
     # JSON codec of `Status` (Lean `Billing.Status`, docs/design.md §3.5).
     def status_codec
-      @status_codec ||= ::Leanto::Rt.enum_codec("Status", { "trialing" => :trialing, "active" => :active, "pastDue" => :past_due, "canceled" => :canceled }.freeze)
+      ::Leanto::Rt.memo(self, :@status_codec) { ::Leanto::Rt.enum_codec("Status", { "trialing" => :trialing, "active" => :active, "pastDue" => :past_due, "canceled" => :canceled }.freeze) }
     end
 
     # JSON codec of `Subscription` (Lean `Billing.Subscription`, docs/design.md §3.5).
     def subscription_codec
       fc1 = nil
       fc2 = nil
-      @subscription_codec ||= ::Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@subscription_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
             "plan" => ::Billing::Plan.plan_codec.encode_value(v.plan),
@@ -613,13 +609,13 @@ module Billing
             retry_on: ::Leanto::Rt.decode_field(o, path, "retryOn", (fc2 ||= ::Leanto::Rt.option_codec(::Leanto::Rt.nat_codec))),
           )
         end
-      )
+      ) }
     end
 
     # JSON codec of `Account` (Lean `Billing.Account`, docs/design.md §3.5).
     def account_codec
       fc1 = nil
-      @account_codec ||= ::Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@account_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
             "id" => v.id,
@@ -645,12 +641,12 @@ module Billing
             today: ::Leanto::Rt.decode_field(o, path, "today", ::Leanto::Rt.nat_codec),
           )
         end
-      )
+      ) }
     end
 
     # JSON codec of `Action` (Lean `Billing.Action`, docs/design.md §3.5).
     def action_codec
-      @action_codec ||= ::Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@action_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           case v
           when Action::Charge then {
@@ -674,12 +670,12 @@ module Billing
           )
           end
         end
-      )
+      ) }
     end
 
     # JSON codec of `Event` (Lean `Billing.Event`, docs/design.md §3.5).
     def event_codec
-      @event_codec ||= ::Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@event_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           case v
           when Event::Advance then {
@@ -756,7 +752,7 @@ module Billing
           )
           end
         end
-      )
+      ) }
     end
 
     private_class_method :inst_inhabited_subscription_default, :issue_owned, :renew_owned
