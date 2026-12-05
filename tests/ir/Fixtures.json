@@ -42343,7 +42343,9 @@
    "Fixtures.Regress.instDecidableEqPt",
    "Fixtures.Regress.instDecidableEqPt.decEq",
    "Fixtures.Regress.isSublist.check",
-   "Fixtures.Regress.SquareRoot.loop"],
+   "Fixtures.Regress.SquareRoot.loop",
+   "Fixtures.Regress.init",
+   "Fixtures.Regress.main"],
   "fns":
   [{"typeParams": [],
     "source": {"line": 419, "file": "Fixtures/Regress.lean", "col": 1},
@@ -44613,6 +44615,49 @@
        [{"name": "xss", "k": "var"},
         {"name": "xss", "k": "var"},
         {"name": "out", "k": "var"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 427, "file": "Fixtures/Regress.lean", "col": 1},
+    "ret": "nat",
+    "params": [{"ty": "nat", "name": "n"}],
+    "name": "Fixtures.Regress.init",
+    "exported": false,
+    "body":
+    [{"value":
+      {"op": "nat_add",
+       "k": "prim",
+       "args":
+       [{"name": "n", "k": "var"},
+        {"lit": {"value": "100", "k": "nat"}, "k": "lit"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 431, "file": "Fixtures/Regress.lean", "col": 1},
+    "ret": "nat",
+    "params": [{"ty": "nat", "name": "n"}],
+    "name": "Fixtures.Regress.main",
+    "exported": false,
+    "body":
+    [{"value":
+      {"op": "nat_mul",
+       "k": "prim",
+       "args":
+       [{"name": "n", "k": "var"},
+        {"lit": {"value": "2", "k": "nat"}, "k": "lit"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 433, "file": "Fixtures/Regress.lean", "col": 1},
+    "ret": "nat",
+    "params": [{"ty": "nat", "name": "n"}],
+    "name": "Fixtures.Regress.usesInit",
+    "exported": true,
+    "body":
+    [{"value":
+      {"k": "call",
+       "fn": "Fixtures.Regress.main",
+       "args":
+       [{"k": "call",
+         "fn": "Fixtures.Regress.init",
+         "args": [{"name": "n", "k": "var"}]}]},
       "k": "return"}]}],
   "classes": []},
  {"types":
