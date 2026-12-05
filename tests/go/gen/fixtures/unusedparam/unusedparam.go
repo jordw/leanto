@@ -31,7 +31,7 @@ func TaggedCodec() rt.Codec[Tagged] {
 // Either is Lean's `Fixtures.UnusedParam.Either`.
 // It is one of the structs below, which implement it.
 type Either[A any] interface {
-	isEither()
+	isEither(A)
 }
 
 // EitherLeft is `Fixtures.UnusedParam.Either.left`.
@@ -39,12 +39,12 @@ type EitherLeft[A any] struct {
 	A A
 }
 
-func (EitherLeft[A]) isEither() {}
+func (EitherLeft[A]) isEither(A) {}
 
 // EitherNone is `Fixtures.UnusedParam.Either.none`.
 type EitherNone[A any] struct{}
 
-func (EitherNone[A]) isEither() {}
+func (EitherNone[A]) isEither(A) {}
 
 // EitherCodec is the JSON codec of Either (Lean `Fixtures.UnusedParam.Either`, docs/design.md §3.5).
 func EitherCodec[A any](cA rt.Codec[A]) rt.Codec[Either[A]] {

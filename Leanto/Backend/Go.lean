@@ -716,6 +716,17 @@ partial def callE (f : Name) (as : List IR.Expr) (exp : Option Ty) : PM GoE := d
     let s := match exp with | some t => unify vars d.ret t {} | none => {}
     let s := (d.params.zip as).foldl (init := s) fun s ((_, pt), a) =>
       match synth ctx a with | some t => unify vars pt t s | none => s
+    -- A variable seen only through empty values (`none`, `[]`, `{}`) has no
+    -- type Go could infer, and none the function can observe (Go's generic
+    -- code is parametric here): instantiate it at `rt.Unit`.
+    let emptyArg : IR.Expr → Bool
+      | .prim "option_none" [] | .prim "list_nil" _ | .prim "array_empty" _ | .prim "map_empty" [] => true
+      | _ => false
+    let s := vars.foldl (init := s) fun s v =>
+      let uses := (d.params.zip as).filter fun ((_, pt), _) => hasVar [v] pt
+      if !s.contains v && !uses.isEmpty && uses.all (emptyArg ·.2) && !hasVar [v] d.ret then
+        s.insert v .unit
+      else s
     let resolved := vars.all s.contains
     let inferable := vars.all fun v => d.params.any fun (_, pt) => hasVar [v] pt
     if resolved && !inferable then
@@ -1560,12 +1571,16 @@ def typeShape (d : TypeDecl) : PM String := do
   | .union n ps cs =>
     let marker := "is" ++ name
     let tps := if ps.isEmpty then "" else s!"[{", ".intercalate (ps.map typeVar)}]"
+    -- The marker takes the type parameters: Go infers a type argument
+    -- through an interface only from its method set, so `f(t)` with
+    -- `t : Tree[A]` would otherwise fail ("cannot infer A").
+    let mps := ", ".intercalate (ps.map typeVar)
     let mut out := docLine name n none ++
-      s!"// It is one of the structs below, which implement it.\ntype {name}{typeParams ps} interface \{\n\t{marker}()\n}\n"
+      s!"// It is one of the structs below, which implement it.\ntype {name}{typeParams ps} interface \{\n\t{marker}({mps})\n}\n"
     for c in cs do
       let cn ← ctorOf n c.name
       out := out ++ s!"\n// {cn} is `{n}.{c.name}`.\ntype {cn}{typeParams ps} {structBody (← fields c.fields)}\n"
-      out := out ++ s!"\nfunc ({cn}{tps}) {marker}() \{}\n"
+      out := out ++ s!"\nfunc ({cn}{tps}) {marker}({mps}) \{}\n"
     return out
 
 def typeDecl (d : TypeDecl) : PM String := do

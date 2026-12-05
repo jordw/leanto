@@ -43,6 +43,12 @@ public final class GenericOption {
   /** Lean: `Fixtures.GenericOption.Boxes` */
   private record Boxes<B>(Holder_at_OptionT<B> inner, BigInteger count) {}
 
+  /** Lean: `Fixtures.GenericOption.Tree` */
+  private sealed interface Tree<A> {
+    record Leaf<A>() implements Tree<A> {}
+    record Node<A>(Tree<A> l, A v, Tree<A> r) implements Tree<A> {}
+  }
+
   /** Lean: `Fixtures.GenericOption.holderLast._boxed.OptionT` (Fixtures/GenericOption.lean:44) */
   private static <T> Holder_at_OptionT<T> holderLast_at_OptionT(Holder_at_OptionT<T> h) {
     List<Optional<T>> x = h.all();
@@ -295,7 +301,148 @@ public final class GenericOption {
     return "count=" + b.count().toString() + " v=" + showNested(x8.v()) + " all=" + Lean.List_toString(Lean.instToStringString(), Rt.map(x8.all(), (Optional<BigInteger> a) -> showOpt(a)));
   }
 
-  /** Lean: `Fixtures.GenericOption.parseOpt` (Fixtures/GenericOption.lean:136) */
+  /** Lean: `Fixtures.GenericOption.Tree.insert` (Fixtures/GenericOption.lean:144) */
+  private static Tree<BigInteger> Tree_insert(Tree<BigInteger> x, BigInteger x2) {
+    List<Tree<BigInteger>> rStack = Rt.stackNew();
+    List<BigInteger> vStack = Rt.stackNew();
+    List<Tree<BigInteger>> lStack = Rt.stackNew();
+    List<BigInteger> siteStack = Rt.stackNew();
+    BigInteger depth = BigInteger.ZERO;
+    while (true) {
+      switch (x) {
+        case Tree.Leaf() -> {
+          Tree<BigInteger> result = new Tree.Node<>(x, x2, x);
+          while (true) {
+            if (depth.equals(BigInteger.ZERO)) {
+              return result;
+            } else {
+              depth = Rt.natSub(depth, BigInteger.ONE);
+              BigInteger site = Rt.stackTop(siteStack);
+              siteStack = Rt.stackPop(siteStack);
+              if (site.equals(BigInteger.ZERO)) {
+                Tree<BigInteger> r4 = Rt.stackTop(rStack);
+                rStack = Rt.stackPop(rStack);
+                BigInteger v2 = Rt.stackTop(vStack);
+                vStack = Rt.stackPop(vStack);
+                Tree<BigInteger> r22 = result;
+                result = new Tree.Node<>(r22, v2, r4);
+                continue;
+              } else if (site.equals(BigInteger.ONE)) {
+                Tree<BigInteger> l2 = Rt.stackTop(lStack);
+                lStack = Rt.stackPop(lStack);
+                BigInteger v3 = Rt.stackTop(vStack);
+                vStack = Rt.stackPop(vStack);
+                Tree<BigInteger> r32 = result;
+                result = new Tree.Node<>(l2, v3, r32);
+                continue;
+              } else {
+                throw Rt.unreachable();
+              }
+            }
+          }
+        }
+        case Tree.Node(var l, var v, var r) -> {
+          if (x2.compareTo(v) < 0) {
+            rStack = Rt.stackPush(rStack, r);
+            vStack = Rt.stackPush(vStack, v);
+            siteStack = Rt.stackPush(siteStack, BigInteger.ZERO);
+            depth = depth.add(BigInteger.ONE);
+            x = l;
+            continue;
+          } else if (v.compareTo(x2) < 0) {
+            lStack = Rt.stackPush(lStack, l);
+            vStack = Rt.stackPush(vStack, v);
+            siteStack = Rt.stackPush(siteStack, BigInteger.ONE);
+            depth = depth.add(BigInteger.ONE);
+            x = r;
+            continue;
+          } else {
+            Tree<BigInteger> result2 = x;
+            while (true) {
+              if (depth.equals(BigInteger.ZERO)) {
+                return result2;
+              } else {
+                depth = Rt.natSub(depth, BigInteger.ONE);
+                BigInteger site2 = Rt.stackTop(siteStack);
+                siteStack = Rt.stackPop(siteStack);
+                if (site2.equals(BigInteger.ZERO)) {
+                  Tree<BigInteger> r5 = Rt.stackTop(rStack);
+                  rStack = Rt.stackPop(rStack);
+                  BigInteger v4 = Rt.stackTop(vStack);
+                  vStack = Rt.stackPop(vStack);
+                  Tree<BigInteger> r23 = result2;
+                  result2 = new Tree.Node<>(r23, v4, r5);
+                  continue;
+                } else if (site2.equals(BigInteger.ONE)) {
+                  Tree<BigInteger> l3 = Rt.stackTop(lStack);
+                  lStack = Rt.stackPop(lStack);
+                  BigInteger v5 = Rt.stackTop(vStack);
+                  vStack = Rt.stackPop(vStack);
+                  Tree<BigInteger> r33 = result2;
+                  result2 = new Tree.Node<>(l3, v5, r33);
+                  continue;
+                } else {
+                  throw Rt.unreachable();
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  /** Lean: `Fixtures.GenericOption.Tree.toList` (Fixtures/GenericOption.lean:149) */
+  private static <A> List<A> Tree_toList(Tree<A> x) {
+    switch (x) {
+      case Tree.Leaf() -> {
+        return List.of();
+      }
+      case Tree.Node(var l, var v, var r) -> {
+        return Rt.append(Rt.append(Tree_toList(l), Rt.cons(v, List.of())), Tree_toList(r));
+      }
+    }
+  }
+
+  /** Lean: `Fixtures.GenericOption.Tree.isLeaf` (Fixtures/GenericOption.lean:154) */
+  private static <A> boolean Tree_isLeaf(Tree<A> x) {
+    switch (x) {
+      case Tree.Leaf() -> {
+        return true;
+      }
+      case Tree.Node(_, _, _) -> {
+        return false;
+      }
+    }
+  }
+
+  /** Lean: `Fixtures.GenericOption.Tree.map` (Fixtures/GenericOption.lean:159) */
+  private static <A, B> Tree<B> Tree_map(Function<A, B> f, Tree<A> x) {
+    switch (x) {
+      case Tree.Leaf() -> {
+        return new Tree.Leaf<>();
+      }
+      case Tree.Node(var l, var v, var r) -> {
+        return new Tree.Node<>(Tree_map(f, l), f.apply(v), Tree_map(f, r));
+      }
+    }
+  }
+
+  /** Lean: `Fixtures.GenericOption.treeOpt` (Fixtures/GenericOption.lean:164) */
+  private static <A> String treeOpt(Optional<Tree<A>> x) {
+    if (x.isEmpty()) {
+      return "none";
+    } else {
+      Tree<A> val = x.get();
+      if (Tree_isLeaf(val)) {
+        return "leaf";
+      } else {
+        return "node";
+      }
+    }
+  }
+
+  /** Lean: `Fixtures.GenericOption.parseOpt` (Fixtures/GenericOption.lean:169) */
   private static Optional<BigInteger> parseOpt(String s) {
     if (s.equals("-")) {
       return Optional.empty();
@@ -304,7 +451,7 @@ public final class GenericOption {
     }
   }
 
-  /** Lean: `Fixtures.GenericOption.parseOpts` (Fixtures/GenericOption.lean:138) */
+  /** Lean: `Fixtures.GenericOption.parseOpts` (Fixtures/GenericOption.lean:171) */
   public static List<Optional<BigInteger>> parseOpts(String arg) {
     if (arg.equals("")) {
       return List.of();
@@ -313,28 +460,28 @@ public final class GenericOption {
     }
   }
 
-  /** Lean: `Fixtures.GenericOption.runGeneric` (Fixtures/GenericOption.lean:142) */
+  /** Lean: `Fixtures.GenericOption.runGeneric` (Fixtures/GenericOption.lean:175) */
   public static String runGeneric(String w, String arg) {
-    Lean.BEq<String> x18 = new Lean.BEq<>((String a, String b) -> a.equals(b));
+    Lean.BEq<String> x21 = new Lean.BEq<>((String a, String b) -> a.equals(b));
     List<Optional<BigInteger>> xs = parseOpts(arg);
     if (w.equals("last")) {
       return showNested(lastOf_at_OptionT(xs));
     } else if (w.equals("acc")) {
       return showNested(lastAcc_at_OptionT(Optional.empty(), xs));
     } else if (w.equals("lookup")) {
-      return showNested(lookup_at_OptionT(x18, "k1", Rt.map(Rt.zipIdx(xs, BigInteger.ZERO), (Pair<Optional<BigInteger>, BigInteger> x13) -> {
-        Optional<BigInteger> fst2 = x13.fst();
-        BigInteger snd2 = x13.snd();
+      return showNested(lookup_at_OptionT(x21, "k1", Rt.map(Rt.zipIdx(xs, BigInteger.ZERO), (Pair<Optional<BigInteger>, BigInteger> x16) -> {
+        Optional<BigInteger> fst2 = x16.fst();
+        BigInteger snd2 = x16.snd();
         return new Pair<>("k" + snd2.toString(), fst2);
       })));
     } else if (w.equals("two")) {
-      Pair<Optional<Optional<BigInteger>>, Optional<Optional<BigInteger>>> x43 = lastTwo_at_OptionT(xs);
-      Optional<Optional<BigInteger>> fst3 = x43.fst();
-      Optional<Optional<BigInteger>> snd3 = x43.snd();
+      Pair<Optional<Optional<BigInteger>>, Optional<Optional<BigInteger>>> x48 = lastTwo_at_OptionT(xs);
+      Optional<Optional<BigInteger>> fst3 = x48.fst();
+      Optional<Optional<BigInteger>> snd3 = x48.snd();
       return showNested(fst3) + " " + showNested(snd3);
     } else if (w.equals("unit")) {
-      Optional<Unit> x53 = lastOf_at_Unit(Rt.map(xs, (Optional<BigInteger> x11) -> Unit.UNIT));
-      if (x53.isEmpty()) {
+      Optional<Unit> x58 = lastOf_at_Unit(Rt.map(xs, (Optional<BigInteger> x14) -> Unit.UNIT));
+      if (x58.isEmpty()) {
         return "none";
       } else {
         return "some ()";
@@ -346,25 +493,25 @@ public final class GenericOption {
     } else if (w.equals("opts2")) {
       return showNested(lastOfOpts2(xs));
     } else if (w.equals("twoOpts")) {
-      Pair<Optional<Optional<BigInteger>>, Optional<Optional<BigInteger>>> x74 = lastTwoOpts(xs);
-      Optional<Optional<BigInteger>> fst4 = x74.fst();
-      Optional<Optional<BigInteger>> snd4 = x74.snd();
+      Pair<Optional<Optional<BigInteger>>, Optional<Optional<BigInteger>>> x79 = lastTwoOpts(xs);
+      Optional<Optional<BigInteger>> fst4 = x79.fst();
+      Optional<Optional<BigInteger>> snd4 = x79.snd();
       return showNested(fst4) + " " + showNested(snd4);
     } else if (w.equals("someLast")) {
-      return showNested(someLast(Rt.map(xs, (Optional<BigInteger> x9) -> {
-        if (x9.isEmpty()) {
+      return showNested(someLast(Rt.map(xs, (Optional<BigInteger> x12) -> {
+        if (x12.isEmpty()) {
           return BigInteger.ZERO;
         } else {
-          BigInteger val = x9.get();
-          return val;
+          BigInteger val2 = x12.get();
+          return val2;
         }
       })));
     } else if (w.equals("someLast3")) {
       return showNested3(someLast_at_OptionT(xs));
     } else if (w.equals("lookupOpt")) {
-      return showNested(lookupOpt(x18, "k1", Rt.map(Rt.zipIdx(xs, BigInteger.ZERO), (Pair<Optional<BigInteger>, BigInteger> x4) -> {
-        Optional<BigInteger> fst = x4.fst();
-        BigInteger snd = x4.snd();
+      return showNested(lookupOpt(x21, "k1", Rt.map(Rt.zipIdx(xs, BigInteger.ZERO), (Pair<Optional<BigInteger>, BigInteger> x7) -> {
+        Optional<BigInteger> fst = x7.fst();
+        BigInteger snd = x7.snd();
         return new Pair<>("k" + snd.toString(), fst);
       })));
     } else if (w.equals("holderOpts")) {
@@ -374,7 +521,7 @@ public final class GenericOption {
     } else if (w.equals("pickLast")) {
       return showNested(pickLast(xs));
     } else if (w.equals("pickMapped")) {
-      return showNested(pickMapped((BigInteger x) -> x.add(BigInteger.TEN), xs));
+      return showNested(pickMapped((BigInteger x4) -> x4.add(BigInteger.TEN), xs));
     } else if (w.equals("trail")) {
       return showTrail(trailOpts(xs));
     } else if (w.equals("trailKeep")) {
@@ -385,6 +532,28 @@ public final class GenericOption {
       Trail_at_OptionT<BigInteger> t2 = trailOpts(xs);
       Trail_at_OptionT<BigInteger> u2 = trailLoop(t2, Rt.append(xs, Rt.cons(Optional.empty(), List.of())));
       return showTrail(u2) + " | " + showTrail(t2);
+    } else if (w.equals("tree")) {
+      Tree<BigInteger> t3 = Rt.foldl(Rt.map(xs, (Optional<BigInteger> x2) -> {
+        if (x2.isEmpty()) {
+          return BigInteger.ZERO;
+        } else {
+          BigInteger val = x2.get();
+          return val;
+        }
+      }), new Tree.Leaf<>(), (Tree<BigInteger> a, BigInteger a2) -> Tree_insert(a, a2));
+      String y;
+      if (Tree_isLeaf(t3)) {
+        y = "true";
+      } else {
+        y = "false";
+      }
+      Optional<Tree<BigInteger>> y2;
+      if (xs.isEmpty()) {
+        y2 = Optional.empty();
+      } else {
+        y2 = Optional.of(t3);
+      }
+      return Lean.List_toString(Lean.instToStringNat(), Tree_toList(t3)) + " " + Lean.List_toString(Lean.instToStringString(), Tree_toList(Tree_map((BigInteger n) -> n.toString(), t3))) + " " + y + " " + treeOpt(y2) + " " + treeOpt(Optional.empty());
     } else {
       return "unknown";
     }
