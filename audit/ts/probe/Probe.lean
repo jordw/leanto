@@ -4,3 +4,8 @@ import Probe.Data
 import Probe.Misc
 import Probe.Collide
 import Probe.Deep
+import Probe.Host
+import Probe.Alias
+import Probe.Alias2
+import Probe.Gen
+import Probe.Fields

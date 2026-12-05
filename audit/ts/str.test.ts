@@ -1,6 +1,6 @@
 // Strings and chars (probe/Probe/Str.lean).
-import * as rt from "./probe/out/ts/runtime.ts";
-import * as M from "./probe/out/ts/Probe/Str.ts";
+import * as rt from "./probe/cur/ts/runtime.ts";
+import * as M from "./probe/cur/ts/Probe/Str.ts";
 import { check, n, i, s, b, c, plain } from "./harness.ts";
 const ls = rt.listCodec(s), lc = rt.listCodec(c), on = rt.optionCodec(n), oi = rt.optionCodec(i);
 check("Str", {

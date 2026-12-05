@@ -1,5 +1,5 @@
 // Numbers (probe/Probe/Num.lean): Int division, UIntN, USize, Fin, shifts.
-import * as M from "./probe/out/ts/Probe/Num.ts";
+import * as M from "./probe/cur/ts/Probe/Num.ts";
 import { check, n, i, b, u, plain } from "./harness.ts";
 const u8 = u(8), u16 = u(16), u32 = u(32), u64 = u(64);
 check("Num", {

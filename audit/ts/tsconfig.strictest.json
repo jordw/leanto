@@ -9,5 +9,5 @@
     "useUnknownInCatchVariables": true, "erasableSyntaxOnly": true, "noUncheckedSideEffectImports": true,
     "forceConsistentCasingInFileNames": true, "skipLibCheck": false, "lib": ["es2022"]
   },
-  "include": ["probe/out/ts/**/*.ts"]
+  "include": ["probe/cur/ts/**/*.ts"]
 }

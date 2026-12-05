@@ -3,7 +3,7 @@
 // the generated function runs on the decoded arguments and its result,
 // encoded with the codec given here, must be the same JSON as Lean's.
 import { readFileSync } from "node:fs";
-import * as rt from "./probe/out/ts/runtime.ts";
+import * as rt from "./probe/cur/ts/runtime.ts";
 
 export type Entry = { args: rt.Codec<any>[]; r: rt.Codec<any>; fn: (...a: any[]) => unknown };
 type Case = { f: string; args: unknown[]; r: unknown };

@@ -394,6 +394,11 @@ function Nat_digitChar(n: bigint): string {
   }
 }
 
+/** Lean: `Array.instInhabited` (Init/Data/Array/Basic.lean:301) */
+/** @internal */ export function Array_instInhabited<A>(): Inhabited<readonly A[]> {
+  return { default: [] };
+}
+
 /** Lean: `Int.bmod` (Init/Data/Int/DivMod/Basic.lean:297) */
 /** @internal */ export function Int_bmod(x: bigint, m: bigint): bigint {
   const x3 = m;

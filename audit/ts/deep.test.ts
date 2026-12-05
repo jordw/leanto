@@ -1,8 +1,8 @@
 // Depth (probe/Probe/Deep.lean): recursion shapes at 10^5 and the codecs of
 // deep values. Lean (#eval) computed every result at every size.
-import * as rt from "./probe/out/ts/runtime.ts";
-import * as M from "./probe/out/ts/Probe/Deep.ts";
-import { ChainCodec, TreeCodec } from "./probe/out/ts/Probe/Deep.codec.ts";
+import * as rt from "./probe/cur/ts/runtime.ts";
+import * as M from "./probe/cur/ts/Probe/Deep.ts";
+import { ChainCodec, TreeCodec } from "./probe/cur/ts/Probe/Deep.codec.ts";
 import { check, n, b } from "./harness.ts";
 check("Deep", {
   sumChainN: { args: [n], r: n, fn: (k: bigint) => M.sumChain(M.build(k)) }, chainLenN: { args: [n], r: n, fn: (k: bigint) => M.chainLen(M.build(k)) },

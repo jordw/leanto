@@ -1,7 +1,7 @@
 // Partial application, identifier collisions (probe/Probe/Misc.lean).
-import * as rt from "./probe/out/ts/runtime.ts";
-import * as M from "./probe/out/ts/Probe/Misc.ts";
-import * as C from "./probe/out/ts/Probe/Misc.codec.ts";
+import * as rt from "./probe/cur/ts/runtime.ts";
+import * as M from "./probe/cur/ts/Probe/Misc.ts";
+import * as C from "./probe/cur/ts/Probe/Misc.codec.ts";
 import { check, n, s, plain } from "./harness.ts";
 const L = rt.listCodec;
 const tagged = (C as any).TaggedCodec as rt.Codec<M.Tagged>, weird = (C as any).WeirdCodec as rt.Codec<M.Weird>;

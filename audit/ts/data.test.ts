@@ -1,8 +1,8 @@
 // Compound values (probe/Probe/Data.lean): equality, ordering, map keys,
 // nested Option, Except, panics.
-import * as rt from "./probe/out/ts/runtime.ts";
-import * as M from "./probe/out/ts/Probe/Data.ts";
-import { PtCodec as P, ShapeCodec as S, ColorCodec as C, KeyCodec as K } from "./probe/out/ts/Probe/Data.codec.ts";
+import * as rt from "./probe/cur/ts/runtime.ts";
+import * as M from "./probe/cur/ts/Probe/Data.ts";
+import { PtCodec as P, ShapeCodec as S, ColorCodec as C, KeyCodec as K } from "./probe/cur/ts/Probe/Data.codec.ts";
 import { check, n, s, b, plain } from "./harness.ts";
 const L = rt.listCodec, pr = rt.prodCodec, on = rt.optionCodec(n), oon = rt.boxedOptionCodec(on);
 const ns = pr(n, s);
