@@ -1,2 +1,10 @@
 import Probe.Names
 import Probe.Keys
+import Probe.Host
+import Probe.Deep
+import Probe.Bench
+import Probe.Fuzz
+import Probe.Fns
+import Probe.Panics
+import Probe.Shadow
+import Probe.Keywords

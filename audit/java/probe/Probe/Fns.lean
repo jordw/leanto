@@ -20,8 +20,7 @@ namespace Probe.Fns
 
 @[leanto] def useAdder (xs : List Nat) : List Nat := xs.map (adder 5)
 
-/-- A curried function value applied one argument at a time. -/
-@[leanto] def curried (f : Nat → Nat → Nat) (xs : List Nat) : List Nat := xs.map (f 3)
+-- A function value applied to fewer arguments: Probe/FnsPartial.lean.
 
 /-- A function stored in a structure (no codec). -/
 @[leanto] structure Op where
@@ -36,7 +35,6 @@ namespace Probe.Fns
 #eval partial7 sum7
 #eval mapPartial [1, 2]
 #eval useAdder [1, 2]
-#eval curried (· * 10 + ·) [1, 2]
 #eval runOp ⟨"sub", (· - ·)⟩ 3 5
 
 end Probe.Fns
