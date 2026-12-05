@@ -16,7 +16,9 @@
 #      host app using two generated trees, tsc strict, node (tests/npm/run.sh);
 #      every other runtime installed with its language's tool from a local
 #      repository at the layout and tags of GitHub's, with no network, under
-#      two trees generated with --runtime package (tests/runtimes/run.sh)
+#      two trees generated with --runtime package (tests/runtimes/run.sh;
+#      the crates leanto-rt depends on are fetched first, with network, by
+#      tests/runtimes/fetch.sh)
 #   5. ruby -wc (syntax, no warnings) over the generated Ruby
 #   6. the Ruby behaviour tests (Minitest, with warnings on)
 #   7. Go: generated code (tests/go/gen) is gofmt-clean
@@ -186,6 +188,7 @@ echo "== ts runtime as an npm package (tests/npm/run.sh)"
 dev sh tests/npm/run.sh "$rel"
 
 echo "== every runtime installed from the repository's layout, offline (tests/runtimes/run.sh)"
+dev sh tests/runtimes/fetch.sh "$rel"
 LEANTO_DEV_NETWORK=none dev sh tests/runtimes/run.sh "$rel"
 
 echo "== demo site (demo/build: the generated TS compiles into every page)"
