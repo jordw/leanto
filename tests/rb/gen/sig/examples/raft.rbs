@@ -136,6 +136,8 @@ module Examples
                   | (nodes: ::Array[::Examples::Raft::Node], inflight: ::Array[::Examples::Raft::Packet], seed: ::Integer, side: ::Array[bool], heal_at: ::Integer, steps: ::Integer, delivered: ::Integer, dropped: ::Integer, duplicated: ::Integer, crashes: ::Integer, partitions: ::Integer, requests: ::Integer, elections: ::Array[[::Integer, ::Integer]], committed: ::Array[::Examples::Raft::Entry], safe: bool, complete: bool) -> instance
     end
 
+    def self.inst_b_eq_entry_beq: (::Examples::Raft::Entry, ::Examples::Raft::Entry) -> bool
+
     def self.node_init: (::Integer, ::Array[::Integer]) -> ::Examples::Raft::Node
 
     def self.node_restart: (::Examples::Raft::Node) -> ::Examples::Raft::Node
@@ -145,6 +147,8 @@ module Examples
     def self.step: (::Examples::Raft::Node, ::Examples::Raft::Event) -> [::Examples::Raft::Node, ::Array[::Examples::Raft::Packet]]
 
     def self.next_seed: (::Integer) -> ::Integer
+
+    def self.is_prefix: (::Array[::Examples::Raft::Entry], ::Array[::Examples::Raft::Entry]) -> bool
 
     def self.cluster_apply: (::Examples::Raft::Cluster, ::Integer, ::Examples::Raft::Event) -> ::Examples::Raft::Cluster
 

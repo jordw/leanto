@@ -7,7 +7,7 @@ require_relative "../gen/rb/refund/workflow"
 
 class ConformanceTest < Minitest::Test
   W = Refund::Workflow
-  STEP = Lean.leanto_step_codec(W.state_codec, W.request_codec, W.outcome_codec)
+  STEP = Refund::LeanLib.leanto_step_codec(W.state_codec, W.request_codec, W.outcome_codec)
 
   def test_vectors
     vectors = JSON.parse(File.read(File.join(__dir__, "../vectors/refund.json")))

@@ -39,6 +39,7 @@ sig/examples/money.rbs
 sig/examples/or_set.rbs
 sig/examples/paxos.rbs
 sig/examples/raft.rbs
+sig/examples/raft_kit.rbs
 sig/examples/semver.rbs
 sig/examples/validators.rbs
 sig/fixtures/aliasing.rbs

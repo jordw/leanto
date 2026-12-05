@@ -9,8 +9,8 @@ require_relative "../../gen/rb/refund/workflow"
 
 class RefundJobs
   W = Refund::Workflow
-  Step = Lean::Leanto_Step
-  STEP_CODEC = Lean.leanto_step_codec(W.state_codec, W.request_codec, W.outcome_codec)
+  Step = Refund::LeanLib::Leanto_Step
+  STEP_CODEC = Refund::LeanLib.leanto_step_codec(W.state_codec, W.request_codec, W.outcome_codec)
 
   # store: id → row (a Hash: "state", "outcome", "trace", all JSON text);
   # payments: #find(id) → Payment or nil, #record_refund(refund_id:,
