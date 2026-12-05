@@ -8,3 +8,21 @@ def test_type_parameter_named_like_a_class() -> None:
     # audit/py F4: `{α}` and `structure A` both printed as `A`
     assert P.pair_with_a("s", 3) == ("s", P.A(x=3))
     assert P.box_tag(P.box_a("abc")) == 10
+
+
+def test_host_dicts_are_copied_at_the_boundary() -> None:
+    # audit/py F8: a host dict kept as is inside an immutable value changed
+    # with it; Lean: regGet (mkReg {a ↦ 1} "me") "a" = 1
+    d = {"a": 1}
+    reg = P.mk_reg(d, "me")
+    d["a"] = 99
+    assert P.reg_get(reg, "a") == 1
+    d2 = {"a": 1}
+    reg2 = P.Reg(m=d2, owner="host")  # built by host code
+    d2["a"] = 99
+    assert P.reg_get(reg2, "a") == 1
+    assert P.mk_reg(reg.m, "x").m is reg.m  # a map leanto made is not copied
+    # decoders return read-only maps
+    r3 = P.reg_codec.decode('{"m":[["a","1"]],"owner":"x"}')
+    assert not hasattr(r3.m, "__setitem__")
+    assert P.reg_get(r3, "a") == 1

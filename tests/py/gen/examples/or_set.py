@@ -21,6 +21,10 @@ class State:
     adds: Mapping[tuple[str, Tag], None]
     removed: Mapping[tuple[str, Tag], None]
 
+    def __post_init__(self) -> None:
+        rt.freeze_map_field(self, "adds", self.adds)
+        rt.freeze_map_field(self, "removed", self.removed)
+
 
 @dataclass(frozen=True, slots=True)
 class Replica:

@@ -901,7 +901,14 @@ def dataclass (name : String) (ps : List String) (fs : List Field) : PM String :
   let dc ← useStd "dataclass"
   let lines ← fs.mapM fun f => return s!"    {member f.name}: {← ty f.ty}\n"
   let body := if lines.isEmpty then "    pass\n" else String.join lines
-  return s!"@{dc}(frozen=True, slots=True)\nclass {name}{← typeParams ps}:\n{body}"
+  -- a map from host code (a `dict` is a `Mapping`) is copied once, so the
+  -- host changing its dict later cannot change this value (audit/py F8)
+  let maps := fs.filter fun f => match f.ty with | .map .. => true | _ => false
+  let post ← if maps.isEmpty then pure "" else do
+    let fz ← rt "freeze_map_field"
+    let ls := maps.map fun f => s!"        {fz}(self, {strLit (member f.name)}, self.{member f.name})\n"
+    pure s!"\n    def __post_init__(self) -> None:\n{String.join ls}"
+  return s!"@{dc}(frozen=True, slots=True)\nclass {name}{← typeParams ps}:\n{body}{post}"
 
 def typeDecl (d : TypeDecl) : PM (List String) := do
   let name ← useSymbol d.name
@@ -937,6 +944,20 @@ def fnDecl (f : FnDecl) : PM String := do
     | none => ""
   let doc := s!"Lean: `{f.name}`{src}." |>.replace "\\" "\\\\" |>.replace "\"" "\\\""
   let body ← block f.body 1
+  -- a map host code passes (a `dict`) is copied once, so the host changing
+  -- it later cannot change a value that holds it (audit/py F8)
+  -- (only where the result can hold it: a lookup copies nothing)
+  let rec holds : Ty → Bool
+    | .map .. | .named .. | .var _ | .fn .. => true
+    | .list t | .array t | .option t => holds t
+    | .except e a | .prod e a => holds e || holds a
+    | _ => false
+  let body ← if !f.exported || !holds f.ret then pure body else do
+    let ins ← f.params.filterMapM fun (n, t) => do
+      match t with
+      | .map .. => return some s!"    {← localId n} = {← rt "map_in"}({← localId n})\n"
+      | _ => return none
+    pure (String.join ins ++ body)
   -- a type parameter only in the result (`instInhabitedList : Inhabited (List α)`)
   -- is instantiated by the caller's annotation; pyright flags it as unsolvable,
   -- and one that occurs once in the signature, not as a type argument

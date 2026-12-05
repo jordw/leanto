@@ -18,6 +18,9 @@ class _Table:
     owners: tuple[str, ...]
     n: int
 
+    def __post_init__(self) -> None:
+        rt.freeze_map_field(self, "claims", self.claims)
+
 
 @dataclass(frozen=True, slots=True)
 class _Outer:

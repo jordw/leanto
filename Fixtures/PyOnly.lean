@@ -1,4 +1,5 @@
 import Leanto
+import Std.Data.HashMap
 /-! Shapes only the Python backend is tested on so far (audit/py, 2026-12-05):
 other backends print type parameters the same way (`α` → `A`) and would need
 the same fixes before these can move into the `Fixtures` root. bin/test
@@ -27,5 +28,18 @@ must be renamed, or `A(x=n)` calls the `TypeVar` (audit/py F4). -/
 @[leanto] def boxTag (b : Box String) : Nat := b.tag.x + b.item.length
 
 #guard boxTag (boxA "abc") = 10
+
+/-- A structure holding a map host code passes: Python copies a host `dict`
+once (`rt.map_in`, `__post_init__`), so changing the dict later cannot change
+the value (audit/py F8). -/
+@[leanto] structure Reg where
+  m : Std.HashMap String Nat
+  owner : String
+
+@[leanto] def mkReg (m : Std.HashMap String Nat) (owner : String) : Reg := ⟨m, owner⟩
+
+@[leanto] def regGet (r : Reg) (k : String) : Nat := r.m.getD k 0
+
+#guard regGet (mkReg (Std.HashMap.ofList [("a", 1)]) "me") "a" = 1
 
 end Fixtures.PyOnly

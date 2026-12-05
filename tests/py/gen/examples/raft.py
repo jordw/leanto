@@ -75,6 +75,10 @@ class Node:
     next_index: Mapping[int, int]
     match_index: Mapping[int, int]
 
+    def __post_init__(self) -> None:
+        rt.freeze_map_field(self, "next_index", self.next_index)
+        rt.freeze_map_field(self, "match_index", self.match_index)
+
 
 @dataclass(frozen=True, slots=True)
 class ElectionTimeout:

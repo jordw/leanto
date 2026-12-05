@@ -669,6 +669,19 @@ class PMap[K, V](Mapping[K, V]):
         return f"PMap({self.snapshot()!r})"
 
 
+def map_in[K, V](m: Mapping[K, V]) -> Mapping[K, V]:
+    """A map from host code, as generated code holds it: a `PMap` as is,
+    any other `Mapping` (a host `dict`) copied once, so the host changing it
+    later cannot change a value holding it."""
+    return m if isinstance(m, PMap) else PMap(dict(m))
+
+
+def freeze_map_field[K, V](obj: object, name: str, m: Mapping[K, V]) -> None:
+    """`__post_init__` of a dataclass with a map field: `map_in` on it."""
+    if not isinstance(m, PMap):
+        object.__setattr__(obj, name, PMap(dict(m)))
+
+
 def _update[K, V](m: Mapping[K, V], sets: Iterable[tuple[K, V]] = (), dels: Iterable[K] = ()) -> Mapping[K, V]:
     """`m` with the entries `sets` set and the keys `dels` deleted: in place
     when `m` is a `PMap`, otherwise on a copy (a host `dict` never changes)."""
@@ -1433,7 +1446,7 @@ def map_codec[K, V](k: Codec[K], v: Codec[V]) -> Codec[Mapping[K, V]]:
             out[x] = v.decode_in(kv[1], path, f"[{i}][1]")
         if len(out) != len(es):
             raise DecodeError(path, "duplicate key in a map")
-        return out
+        return PMap(out)
 
     return Codec(enc, dec)
 
@@ -1452,7 +1465,7 @@ def set_codec[K](k: Codec[K]) -> Codec[Mapping[K, None]]:
         out = {k.decode_in(x, path, f"[{i}]"): None for i, x in enumerate(xs)}
         if len(out) != len(xs):
             raise DecodeError(path, "duplicate element in a set")
-        return out
+        return PMap(out)
 
     return Codec(enc, dec)
 
