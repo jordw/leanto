@@ -38,6 +38,7 @@ pub mod fixtures {
     pub mod generic_option;
     pub mod java_names {
         pub mod ctors;
+        pub mod object_methods;
         pub mod string;
         pub mod types;
     }

@@ -129,6 +129,9 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 - Java: a type named like a type parameter (`A`, `B`, `T`…; Lean's `α`
   prints as `A`) is no longer hidden by a generic function's or type's own
   parameter: that parameter is renamed (`A_`).
+- Java: a function named like one of `Object`'s methods (`hashCode`,
+  `toString`, `wait`, `equals`…) compiles: it is exported as `hashCode_()`,
+  as fields of those names already were.
 
 ## [0.2.0] - 2026-11-30
 

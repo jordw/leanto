@@ -100,6 +100,11 @@ def escape (s : String) : String := if keywords.contains s then s ++ "_" else s
 
 def localId (n : String) : String := escape (TS.sanitize n)
 
+/-- A static method: a keyword, or a name of `Object`'s methods (a static
+`hashCode()` or `wait(long)` cannot hide the instance method), gets `_`. -/
+def methodId (s : String) : String :=
+  if keywords.contains s || objectMethods.contains s then s ++ "_" else s
+
 def member (n : String) : String :=
   let s := TS.sanitize n
   if keywords.contains s || objectMethods.contains s then s ++ "_" else s
@@ -1279,10 +1284,10 @@ def generate (mods : Array Module) (codecs : Bool := true) : Array (String × St
     -- `foo?` and `foo_` are both `foo_`: number one of them, exported
     -- (`@[leanto]`) functions keeping their names first
     let order := m.fns.filter (·.exported) ++ m.fns.filter (!·.exported)
-    let ids := IR.declIdents (TS.declIdent m.name) escape (order.map (·.name))
+    let ids := IR.declIdents (TS.declIdent m.name) methodId (order.map (·.name))
     for f in m.fns do
       let id := ids.getD f.name (TS.declIdent m.name f.name)
-      symbols := symbols.insert f.name { module := m.name, ident := escape id, isType := false }
+      symbols := symbols.insert f.name { module := m.name, ident := methodId id, isType := false }
       sigs := sigs.insert f.name (f.params.map (·.2), f.ret)
   -- JSON codecs for every type with no function inside (as in TypeScript)
   let all := mods.toList.flatMap (·.types)

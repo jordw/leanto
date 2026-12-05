@@ -18,6 +18,7 @@ import Fixtures.Visibility
 import Fixtures.JavaNames.Types
 import Fixtures.JavaNames.String
 import Fixtures.JavaNames.Ctors
+import Fixtures.JavaNames.ObjectMethods
 
 /-!
 # Fixtures: every test input

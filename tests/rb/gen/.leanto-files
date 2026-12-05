@@ -16,6 +16,7 @@ fixtures/deep.rb
 fixtures/finite.rb
 fixtures/generic_option.rb
 fixtures/java_names/ctors.rb
+fixtures/java_names/object_methods.rb
 fixtures/java_names/string.rb
 fixtures/java_names/types.rb
 fixtures/lib.rb

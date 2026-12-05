@@ -62157,6 +62157,189 @@
         "body": [{"value": {"name": "n", "k": "var"}, "k": "return"}],
         "binds": {"n": "n"}}]}]}],
   "classes": []},
+ {"types": [],
+  "shared": {},
+  "module": "Fixtures.JavaNames.ObjectMethods",
+  "hidden": [],
+  "fns":
+  [{"typeParams": [],
+    "source":
+    {"line": 8, "file": "Fixtures/JavaNames/ObjectMethods.lean", "col": 1},
+    "ret": "nat",
+    "params": [],
+    "name": "Fixtures.JavaNames.ObjectMethods.hashCode",
+    "exported": true,
+    "body":
+    [{"value": {"lit": {"value": "42", "k": "nat"}, "k": "lit"},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source":
+    {"line": 9, "file": "Fixtures/JavaNames/ObjectMethods.lean", "col": 1},
+    "ret": "string",
+    "params": [],
+    "name": "Fixtures.JavaNames.ObjectMethods.toString",
+    "exported": true,
+    "body":
+    [{"value": {"lit": {"value": "x", "k": "str"}, "k": "lit"},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source":
+    {"line": 10, "file": "Fixtures/JavaNames/ObjectMethods.lean", "col": 1},
+    "ret": "nat",
+    "params": [],
+    "name": "Fixtures.JavaNames.ObjectMethods.getClass",
+    "exported": true,
+    "body":
+    [{"value": {"lit": {"value": "1", "k": "nat"}, "k": "lit"},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source":
+    {"line": 11, "file": "Fixtures/JavaNames/ObjectMethods.lean", "col": 1},
+    "ret": "nat",
+    "params": [],
+    "name": "Fixtures.JavaNames.ObjectMethods.notify",
+    "exported": true,
+    "body":
+    [{"value": {"lit": {"value": "2", "k": "nat"}, "k": "lit"},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source":
+    {"line": 12, "file": "Fixtures/JavaNames/ObjectMethods.lean", "col": 1},
+    "ret": "nat",
+    "params": [],
+    "name": "Fixtures.JavaNames.ObjectMethods.notifyAll",
+    "exported": true,
+    "body":
+    [{"value": {"lit": {"value": "3", "k": "nat"}, "k": "lit"},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source":
+    {"line": 13, "file": "Fixtures/JavaNames/ObjectMethods.lean", "col": 1},
+    "ret": {"k": "uint", "bits": 64},
+    "params": [{"ty": {"k": "uint", "bits": 64}, "name": "ms"}],
+    "name": "Fixtures.JavaNames.ObjectMethods.wait",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "uint64_add",
+       "k": "prim",
+       "args":
+       [{"name": "ms", "k": "var"},
+        {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source":
+    {"line": 14, "file": "Fixtures/JavaNames/ObjectMethods.lean", "col": 1},
+    "ret": "bool",
+    "params": [{"ty": "string", "name": "s"}],
+    "name": "Fixtures.JavaNames.ObjectMethods.equals",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "string_eq",
+       "k": "prim",
+       "args":
+       [{"name": "s", "k": "var"},
+        {"lit": {"value": "x", "k": "str"}, "k": "lit"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source":
+    {"line": 15, "file": "Fixtures/JavaNames/ObjectMethods.lean", "col": 1},
+    "ret": "nat",
+    "params": [],
+    "name": "Fixtures.JavaNames.ObjectMethods.clone",
+    "exported": true,
+    "body":
+    [{"value": {"lit": {"value": "4", "k": "nat"}, "k": "lit"},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source":
+    {"line": 16, "file": "Fixtures/JavaNames/ObjectMethods.lean", "col": 1},
+    "ret": "nat",
+    "params": [],
+    "name": "Fixtures.JavaNames.ObjectMethods.finalize",
+    "exported": true,
+    "body":
+    [{"value": {"lit": {"value": "5", "k": "nat"}, "k": "lit"},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source":
+    {"line": 18, "file": "Fixtures/JavaNames/ObjectMethods.lean", "col": 1},
+    "ret": "nat",
+    "params": [{"ty": {"k": "uint", "bits": 64}, "name": "ms"}],
+    "name": "Fixtures.JavaNames.ObjectMethods.useAll",
+    "exported": true,
+    "body":
+    [{"ty": "nat", "name": "y", "k": "declare"},
+     {"then":
+      [{"targets": {"y": {"lit": {"value": "1", "k": "nat"}, "k": "lit"}},
+        "k": "assign"}],
+      "k": "if",
+      "else":
+      [{"targets": {"y": {"lit": {"value": "0", "k": "nat"}, "k": "lit"}},
+        "k": "assign"}],
+      "cond":
+      {"k": "call",
+       "fn": "Fixtures.JavaNames.ObjectMethods.equals",
+       "args": [{"lit": {"value": "x", "k": "str"}, "k": "lit"}]}},
+     {"value":
+      {"op": "nat_add",
+       "k": "prim",
+       "args":
+       [{"op": "nat_add",
+         "k": "prim",
+         "args":
+         [{"op": "nat_add",
+           "k": "prim",
+           "args":
+           [{"op": "nat_add",
+             "k": "prim",
+             "args":
+             [{"op": "nat_add",
+               "k": "prim",
+               "args":
+               [{"op": "nat_add",
+                 "k": "prim",
+                 "args":
+                 [{"op": "nat_add",
+                   "k": "prim",
+                   "args":
+                   [{"op": "nat_add",
+                     "k": "prim",
+                     "args":
+                     [{"k": "call",
+                       "fn": "Fixtures.JavaNames.ObjectMethods.hashCode",
+                       "args": []},
+                      {"op": "string_length",
+                       "k": "prim",
+                       "args":
+                       [{"k": "call",
+                         "fn": "Fixtures.JavaNames.ObjectMethods.toString",
+                         "args": []}]}]},
+                    {"k": "call",
+                     "fn": "Fixtures.JavaNames.ObjectMethods.getClass",
+                     "args": []}]},
+                  {"k": "call",
+                   "fn": "Fixtures.JavaNames.ObjectMethods.notify",
+                   "args": []}]},
+                {"k": "call",
+                 "fn": "Fixtures.JavaNames.ObjectMethods.notifyAll",
+                 "args": []}]},
+              {"op": "uint64_to_nat",
+               "k": "prim",
+               "args":
+               [{"k": "call",
+                 "fn": "Fixtures.JavaNames.ObjectMethods.wait",
+                 "args": [{"name": "ms", "k": "var"}]}]}]},
+            {"name": "y", "k": "var"}]},
+          {"k": "call",
+           "fn": "Fixtures.JavaNames.ObjectMethods.clone",
+           "args": []}]},
+        {"k": "call",
+         "fn": "Fixtures.JavaNames.ObjectMethods.finalize",
+         "args": []}]},
+      "k": "return"}]}],
+  "classes": []},
  {"types":
   [{"params": [],
     "name": "Fixtures.JavaNames.String.Greeting",
