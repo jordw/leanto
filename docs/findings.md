@@ -35,6 +35,76 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
   default (Ruby's is 100, Rust's serde_json 128, Go's encoding/json 10,000).
   Python's check walks the parsed value again (about 4× `json.loads` on
   bracket-heavy text, skipped when the text has at most 512 brackets).
+- **Every runtime installable from the GitHub repository (2026-12-05).** The
+  repository is public, so each runtime installs from it at the release tag
+  with the language's own tool and no registry account; `leanto gen
+  --runtime package` (any `--to`) imports it instead of writing it. This
+  carries out the plan in the npm entry below, with git instead of
+  registries.
+  - *Install forms, chosen per tool.* Go: the module proxy fetches a
+    subdirectory module by a prefixed tag, so runtime/go/go.mod became the
+    module `github.com/jordw/leanto/runtime/go` (it was at runtime/go/rt with
+    path `…/runtime/go/rt`) and the release pushes `runtime/go/v<version>`;
+    the generated `go.mod` requires it, so `go mod tidy` is the whole install.
+    Rust: a Cargo git dependency finds a package by name anywhere in the
+    repository, so `leanto-rt = { git, tag, default-features = false }` is
+    written into the generated `Cargo.toml` and the crate's `bigint` is
+    forwarded (`bigint = ["leanto-rt/bigint"]`; the num-* crates became
+    optional in the runtime crate). The brief said a `bignum` feature; the
+    name stays `bigint`, the one the runtime's `cfg`s, generated crates and
+    docs already use. Python: pip's `git+…@tag#subdirectory=runtime/py`;
+    the module became the package `leanto_rt/` with `py.typed` (pyright
+    strict needs it), and the file mode still writes `leanto_rt.py` from
+    its `__init__.py`. Ruby: Bundler's `git:` + `glob:`, the file moved to
+    lib/leanto/runtime.rb so the require is `leanto/runtime`, not a bare
+    `runtime`. Java: JitPack, the only no-account route; `jitpack.yml` runs
+    Maven on runtime/java/pom.xml only, coordinates
+    `com.github.jordw.leanto:leanto-runtime` (JitPack's module form), and the
+    pom builds for Java 21 (the runtime compiles with `--release 21
+    -Xlint:all -Werror`; JitPack's docs show JDKs up to 21; generated
+    code still needs 25). TypeScript: npm cannot install a subdirectory of a
+    git repository, so the form is the release's tarball URL.
+  - *Version check.* A constant only that version's runtime defines
+    (`rt.Version_0_2_0`, `rt::VERSION_0_2_0`, `Rt.VERSION_0_2_0`) makes another
+    version a compile error naming it; Go's minimal version selection could
+    otherwise silently pick a newer runtime required by another module. The
+    Go constant needs no `//lint:ignore ST1003`: staticcheck skips that check
+    in files marked `Code generated`, and then reports the directive as
+    unused (it failed apps/billing's staticcheck at first). Python's
+    `require_version(generated_by: Literal["0.2.0"])` is rejected by pyright
+    and raises `ImportError`; Ruby has only the load-time `LoadError`. In Java
+    the constant is inlined by javac, so the check is compile-time only.
+  - *Where the passes are.* Python, Ruby, Java and Rust are passes over the
+    printed files (Leanto/Backend/Runtime.lean), as TSPackage is. Go's import
+    path is chosen in the printer: gofmt sorts an import block's groups, so
+    the runtime's path gets a group of its own. Java keeps generating
+    `leanto/rt/Fn<k>.java` for arities the jar lacks (a split package, fine
+    on the class path).
+  - *Testing offline.* tests/runtimes/run.sh builds a git repository from
+    the working tree's runtime/, tags it as the release would, and points
+    `https://github.com/jordw/leanto` at it with git's `url.insteadOf`, so
+    Go (`GOPROXY=direct`, `GOPRIVATE`), Cargo (`net.git-fetch-with-cli`), pip
+    and Bundler fetch the exact URLs and tags the generated code and docs
+    name. It runs with `docker --network none` (bin/dev
+    `LEANTO_DEV_NETWORK=none`). Cargo would update the crates.io index to
+    resolve, so the host crate gets a Cargo.lock from a template with the
+    tag's commit filled in; pip needs setuptools without build isolation, now
+    in the dev image. Java has no Maven in the image: the jar is built with
+    javac and jar from the tagged checkout, so the Maven/JitPack build itself
+    is not tested. Each language runs two generated trees (Examples.Cart,
+    Examples.Semver) on one runtime against Lean's results, and code naming
+    another version must fail.
+  - *Against the real repository (by hand, 2026-12-05, at `main` = efa0ee2,
+    before this work is pushed).* The new layout is not on GitHub yet and no
+    tag has it: `go get …/runtime/go@main` fails (no module there; the old
+    `…/runtime/go/rt@main` resolves to a pseudo-version); Cargo fetches
+    `leanto-rt` from `main` and builds it, but it has no `VERSION` and no
+    `bigint` feature, so generated crates cannot use it; pip installs the old
+    single-module `leanto_rt` without `require_version`; Bundler installs the
+    gem but `require "leanto/runtime"` fails (old layout); JitPack's build of
+    `main` fails with "No build file found" (no jitpack.yml yet); the v0.2.0
+    release has no runtime tarball (404). The existing tag `v0.2.0` predates
+    the layout, so `--runtime package` works from the first release after it.
 - **Generic code at an `Option` of its own type parameter (2026-12-04).**
   Inside `def f (xs : List (Option β))`, `lastOf (α := Option β)` returns
   `Option (Option β)`, which TypeScript, Ruby and Python must box, but the
@@ -209,6 +279,125 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
     `alias.*` vectors; the analysis falls back to "nothing owned" if a
     fixpoint does not settle (never seen).
 
+- **The TypeScript runtime as an npm package (2026-12-04).** `leanto gen
+  --to ts --ts-runtime package` imports `@leanto/runtime` instead of
+  writing `runtime.ts`; `--ts-runtime file` stays the default.
+  - *Why the file stays the default.* It needs no registry, no install
+    step and no network, and the runtime cannot be a different version
+    from the code: it is regenerated with it. The package only pays off
+    when an app has more than one generated tree (two `gen` roots, or two
+    projects in one bundle): with two copies of the runtime, `instanceof
+    rt.DecodeError` is false for the other copy's errors and the copies'
+    maps are different classes. tests/npm checks exactly that across two
+    trees on one package. Also, nothing is published yet, so a default
+    that needs the package would not install.
+  - *How it is done.* A pass over the printed files
+    (`Leanto/Backend/TSPackage.lean`, like `TSImports`): it rewrites the
+    one `import * as rt from "…runtime…"` line of each file to the package
+    and adds `rt.requireVersion("0.2.0");` after the imports. TS.lean and
+    TSCodec.lean are untouched. Files that use no runtime (`Examples/Cart.ts`)
+    import nothing, so they check nothing.
+  - *The version check is a type.* `export const VERSION = "0.2.0"` has the
+    literal type `"0.2.0"`, and `requireVersion(generatedBy: typeof
+    VERSION)` takes only that literal: code generated by another leanto
+    fails `tsc` with TS2345 against the installed `.d.ts`, and throws at
+    load when it is not type-checked (plain JavaScript, a bundler without
+    type checks). The same check in the `runtime.ts` mode always passes;
+    it is only emitted in package mode, so file-mode output is unchanged
+    except for the two new runtime exports.
+  - *One version, enforced at build time.* `Host.version`, runtime.ts's
+    `VERSION` and package.json's `"version"` must agree, and package.json's
+    `"name"` must be `Host.tsRuntimePackage` (the one place the name lives):
+    a `run_cmd` in TSPackage.lean fails leanto's own build otherwise. The
+    runtime's helpers are leanto's internals (new primitives in any minor
+    version), so the package promises no range: generated code needs
+    exactly its version, and the docs say `npm install --save-exact`.
+  - *The package.* `runtime/ts/pack.sh` copies runtime.ts, package.json,
+    tsconfig.json, README.md and LICENSE to a stage, compiles with
+    `"types": []` and `lib: ["es2022"]` (the runtime already reached
+    `console` and `TextEncoder` through `globalThis`, so no ambient types
+    were needed), and runs `npm pack`: `dist/runtime.js` and
+    `dist/runtime.d.ts`, `"exports"` with `types`/`default`, `"sideEffects":
+    false`, 15 KB. `npm pack` dates every entry 1985-10-26, so two builds
+    give the same SHA-256. The manifest said `Apache-2.0` while the
+    repository is MIT: fixed for npm; the other five manifests still say
+    Apache-2.0 and need the same fix before they are published.
+  - *Lake does not track `include_str`.* Editing runtime.ts left the built
+    `TS.runtimeSource` stale, so the new build-time check fired against
+    the old text until `.lake/build/{lib/lean,ir}/Leanto/Backend` was removed
+    (bin/test does this when a runtime file's checksum changes; TSPackage.lean
+    is in that directory, so its `include_str` of package.json is covered).
+  - *Release.* bin/release (dev container only: it needs tsc and npm) writes
+    `dist/leanto-runtime-<version>.tgz`; the release workflow uploads it from
+    the linux-x64 job, attaches it to the GitHub release, then a separate
+    `npm` job publishes it with `NPM_TOKEN`, or leaves a notice when the
+    secret is missing. Not run: no tag was pushed, nothing was published.
+    The `@leanto` scope must be created on npm first.
+  - *The plan for the other languages* (not implemented). The same shape
+    each time: a `gen` flag (`--<lang>-runtime file|package`, file the
+    default), the package's version exactly leanto's, checked at leanto's
+    build, a version marker in generated code that fails the host's
+    compiler where it can and fails at load where it cannot, a `tests/<pkg>`
+    host project installing the locally built artifact offline, and a
+    release job behind one secret.
+    - *Ruby gem `leanto-runtime`.* runtime.rb already defines `Leanto::Rt`;
+      move it to `lib/leanto/runtime.rb`, add `Leanto::Rt::VERSION` and
+      `Leanto::Rt.require_version!`. Generated files `require
+      "leanto/runtime"` instead of `require_relative "../runtime"` and call
+      `Leanto::Rt.require_version!("0.2.0")` (load-time only: Ruby has no
+      compile step). Two trees loaded today would both define
+      `Leanto::Rt` (presumably constant-redefinition warnings under `ruby
+      -w`; not tried): the gem removes that. Pin `gem "leanto-runtime", "= 0.2.0"`.
+      Release: `gem build`, `gem push` with `RUBYGEMS_API_KEY` (or
+      RubyGems trusted publishing, no secret). Test: `gem install --local
+      --install-dir`, two trees, `ruby -w`.
+    - *PyPI `leanto-runtime`* (module `leanto_rt`). Generated code does
+      `from .. import leanto_rt as rt`; package mode writes `import
+      leanto_rt as rt` and no file. Ship `py.typed` (pyright strict needs it)
+      and `VERSION: Final = "0.2.0"`; generated modules call
+      `rt.require_version("0.2.0")` with the parameter typed
+      `Literal["0.2.0"]`, so pyright strict rejects another version, as tsc
+      does. Build sdist and wheel with `python -m build` (the image has no
+      network: vendor the build backend or use `pip wheel --no-build-isolation`);
+      publish with PyPI trusted publishing (OIDC, no secret) or
+      `PYPI_TOKEN`. Pin `leanto-runtime==0.2.0`. Test: a venv, `pip install
+      --no-index` the wheel, pyright strict and pytest over two trees.
+    - *Maven `leanto-runtime`.* The groupId needs a namespace verified on
+      Maven Central (`dev.leanto` only if that domain is ours, else
+      `io.github.jordw`). Package mode stops writing `leanto/rt/*.java`.
+      Version marker: a class `leanto.rt.Version_0_2_0` that only that
+      version's jar has, referenced from each generated class (`javac`:
+      "cannot find symbol" for another version), plus `Rt.requireVersion` in
+      a static initializer. Central requires sources and javadoc jars and
+      GPG signatures: secrets for the Central Portal token and the signing
+      key. Test: build the jar with `jar` (no Maven in the image), `javac
+      -Xlint:all -Werror -cp` it over two trees, JUnit.
+    - *Go module `github.com/jordw/leanto/runtime/go`* (package `rt`). No
+      registry: the module proxy fetches a tag, so the release pushes a
+      second tag `runtime/go/v<version>` (Go's tag form for a module in a
+      subdirectory; no secret, `contents: write`). runtime/go/go.mod's path
+      changes from its placeholder. Package mode writes `require …
+      v0.2.0` into the generated go.mod and imports `…/runtime/go/rt`
+      instead of `<module>/rt`. Version marker: `var _ =
+      rt.Version_0_2_0` in each package, a compile error with another
+      version; Go's minimal version selection picks the highest version two
+      generated modules require, so the marker is what catches it. Test:
+      `GOPROXY=file://…` over a module zip built locally, `GOFLAGS=-mod=mod`,
+      `go vet` and `go test`.
+    - *Rust crate `leanto-rt`.* rt.rs becomes the crate's lib.rs; its
+      bignum dependencies move behind the crate's own `bigint` feature
+      (generated crates without `Nat` enable none, as today). The generated
+      lib.rs keeps every path working with `pub use leanto_rt as rt;`
+      instead of `pub mod rt;`, and Cargo.toml says `leanto-rt = { version
+      = "=0.2.0", default-features = false, features = […] }`. Cargo lets
+      two 0.x minors coexist, so add a marker (`const _: () =
+      rt::assert_version("0.2.0")`, a const fn that fails compilation).
+      Drop `publish = false`; release with `cargo publish` and
+      `CARGO_REGISTRY_TOKEN`. Test: a `path` dependency (works offline with
+      the registry volume), clippy `-D warnings`, cargo test.
+    - Before any of them is published: reserve the names (npm scope
+      `@leanto`, gem `leanto-runtime`, PyPI `leanto-runtime`, a Maven
+      groupId, crate `leanto-rt`) and fix the license fields.
 - **The code review fixes on top of the 0.2 work (2026-12-03).** The
   2026-11-29 fixes (entry below) were made against an older `main` and
   merged after the in-place updates, linear list and string building,
