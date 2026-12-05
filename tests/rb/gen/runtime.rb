@@ -9,8 +9,24 @@
 
 require "json"
 
+# Every generated library ships this file, and a process may load several
+# (two gems, or a gem and an app, each with generated code). The first one
+# loaded defines `Leanto::Rt`; a later copy of the same file is skipped. A
+# different file (from another leanto version) would replace `Ok`, `Err` and
+# `Some` under the values the first one made, so loading it fails instead.
+if defined?(Leanto::Rt::SOURCE_HASH)
+  return if Leanto::Rt::SOURCE_HASH == File.binread(__FILE__).hash
+
+  raise LoadError, "leanto: #{__FILE__} is a different leanto runtime from the one already loaded " \
+                   "(#{Leanto::Rt::SOURCE_PATH}): generate every library loaded together with the same leanto"
+end
+
 module Leanto
   module Rt
+    # This file, to recognise a copy of it (see above).
+    SOURCE_PATH = __FILE__
+    SOURCE_HASH = File.binread(__FILE__).hash
+
     # The leanto version this runtime belongs to.
     VERSION = "0.2.0"
 
@@ -65,7 +81,20 @@ module Leanto
       end
 
       def [](k) = @lock.synchronize { own[k] }
-      def fetch(...) = to_h.fetch(...)
+      # `Hash#fetch`, without copying the entries (the block runs unlocked)
+      def fetch(k, *default)
+        found = true
+        v = @lock.synchronize do
+          d = own
+          d.key?(k) ? d[k] : (found = false)
+        end
+        return v if found
+        return yield(k) if block_given?
+        return default[0] unless default.empty?
+
+        raise KeyError.new("key not found: #{k.inspect}", receiver: self, key: k)
+      end
+
       def key?(k) = @lock.synchronize { own.key?(k) }
       alias include? key?
       alias member? key?
