@@ -553,11 +553,21 @@ version a note of how to undo the change. So a map updated in a loop, through
 a structure field or across calls costs what Lean's does (Lean updates in
 place when nothing else holds the map). Reading an older version first gives
 it its own copy, which is what every update cost before. Iterators run over a
-copy, so the `Map` never changes while it is being read. */
+copy, so the `Map` never changes while it is being read.
+
+An older version reaches every later one through its notes, so a version
+the host keeps would keep every update made after it. So the line is cut:
+once the notes since the line's last copy outnumber twice the map's size
+(and 16), the next update copies the map instead (O(n), so O(1) per update
+amortized), and the version before it keeps its own entries. A kept version
+then holds at most one such stretch of notes and one copy: O(n), however
+many updates follow. */
 class PMap<K, V> implements ReadonlyMap<K, V> {
   #data: Map<K, V> | null;
   #next: PMap<K, V> | null = null;
   #undo: Undo<K, V> = [];
+  /** The notes left since this line's last copy (newest version only). */
+  #run = 0;
 
   constructor(data: Map<K, V>) {
     this.#data = data;
@@ -588,6 +598,7 @@ class PMap<K, V> implements ReadonlyMap<K, V> {
     this.#data = data;
     this.#next = null;
     this.#undo = [];
+    this.#run = 0;
     return data;
   }
 
@@ -604,6 +615,10 @@ class PMap<K, V> implements ReadonlyMap<K, V> {
     let undo: Undo<K, V> | null = old !== null ? [] : null;
     if (objectKeys && !(data instanceof ValueMap)) {
       data = new ValueMap(data);
+      undo = null;
+    } else if (old !== null && old.#run > 2 * data.size + 16) {
+      // cut the line: `old` keeps its entries, the update gets a copy
+      data = copyMap(data);
       undo = null;
     }
     const d = data;
@@ -623,9 +638,11 @@ class PMap<K, V> implements ReadonlyMap<K, V> {
       },
     );
     const out = new PMap(d);
+    out.#run = old.#run + u.length;
     old.#data = null;
     old.#next = out;
     old.#undo = u;
+    old.#run = 0;
     return out;
   }
 
