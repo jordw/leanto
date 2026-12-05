@@ -20,6 +20,13 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 
 ### Added
 
+- Proofs/Impl.lean: most of the `Leanto.Impl` definitions Lower uses in
+  place of a library string function are proved equal to it (compare,
+  `isNat`/`toNat?`/`isInt`/`toInt?`, `startsWith`/`endsWith`, `take`/`drop`,
+  the predicate and `Char` pattern functions, `trimAscii`, `split`, and the
+  `String` position functions); the rest are listed in docs/design.md §3.6
+  as checked by conformance vectors only.
+
 - String positions: `String.Pos`, `String.Slice.Pos` and `String.Pos.Raw`
   are UTF-8 byte offsets (a `Nat`) in every language, with Lean's results
   on any offset, mid-character and past the end included: `startPos`,
