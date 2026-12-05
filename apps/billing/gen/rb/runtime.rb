@@ -330,6 +330,7 @@ module Leanto
     # decides which): in place, returning the array.
     def push_owned(xs, x) = xs << x
 
+    # `ys` may be `xs` itself (`a ++ a`): `concat` copies it first
     def append_owned(xs, ys) = xs.concat(ys)
 
     def array_set_owned(xs, i, v)

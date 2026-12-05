@@ -305,6 +305,37 @@ partial def isLiteral : Expr → Bool
 /-- Folds read their list (third argument) element by element. -/
 def isFold (op : String) : Bool := op == "list_foldl" || op == "array_foldl"
 
+/-- The occurrences of places in `e` that only *read* the array there and
+keep nothing of it once evaluated: the array argument of a reader (a size,
+an element, a test) or of a fold, outside any lambda. Only these may stand
+in the other arguments of an update that consumes the same place (they are
+evaluated before it). Any other occurrence keeps the array itself: `a ++ a`
+appends `a` to itself, `a.push (fun _ => a.size)` and `a.push (Node.mk a)`
+capture it, `xs.push xs` stores it; updating `a` in place would change
+what they hold. -/
+partial def readUses (acc : Live) (e : Expr) : Live :=
+  match place? e with
+  | some _ => acc
+  | none =>
+    match e with
+    | .prim op as =>
+      let arr? : Option Nat :=
+        if readers.contains op then some 0
+        else if isFold op && as.length ≥ 3 then some 2
+        else none
+      let (acc, _) := as.foldl (init := (acc, 0)) fun (acc, i) a =>
+        if arr? == some i then
+          match place? a with
+          | some pl => (pl :: acc, i + 1)
+          | none => (readUses acc a, i + 1)
+        else (readUses acc a, i + 1)
+      acc
+    | .field inner _ => readUses acc inner
+    | .call _ as => as.foldl readUses acc
+    | .apply f as => as.foldl readUses (readUses acc f)
+    | .construct _ _ as => as.foldl (fun a (_, x) => readUses a x) acc
+    | .lit _ | .var _ | .lambda .. => acc
+
 /-- The paths of `r` under field `f`, relative to it. -/
 def under (f : String) (r : Res) : Res :=
   r.filterMap fun (p, o) => match p with
@@ -419,7 +450,7 @@ partial def callE (f : Name) (as : List Expr) : M (Expr × Res) := do
 /-- An update with an in-place form, of array `a0`. -/
 partial def updE (op : String) (a0 : Expr) (rest : List Expr) (extraOuter : Nat) : M (Expr × Res) := do
   let extra := match place? a0 with
-    | some (v, p) => extraOuter + countOverlap (rest.foldl usesE []) v p
+    | some (v, p) => extraOuter + countOverlap (rest.foldl readUses []) v p
     | none => 0
   -- `[x] ++ xs` copies `xs` either way: left as it is
   let (a0', r) ← ex (if isLiteral a0 then .escape else .consume) a0 extra

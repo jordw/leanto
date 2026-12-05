@@ -555,6 +555,11 @@ module Lean
     end
   end
 
+  # Lean: `instToStringArray` (Init/Data/ToString/Extra.lean:36)
+  def inst_to_string_array(inst)
+    ToString.new(to_string: ->(xs) { "\#" + list_to_string(inst, xs) })
+  end
+
   # Lean: `String.Pos.Raw.offsetOfPosAux` (Init/Data/String/Basic.lean:2949)
   def string_pos_raw_offset_of_pos_aux(s, pos, i, offset)
     while true

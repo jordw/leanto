@@ -564,6 +564,13 @@ func ListToString[A any](inst ToString[A], x []A) string {
 	}) + string(']')
 }
 
+// InstToStringArray is Lean's `instToStringArray` (Init/Data/ToString/Extra.lean:36).
+func InstToStringArray[A any](inst ToString[A]) ToString[[]A] {
+	return ToString[[]A]{ToString: func(xs []A) string {
+		return "#" + ListToString(inst, xs)
+	}}
+}
+
 // StringPosRawOffsetOfPosAux is Lean's `String.Pos.Raw.offsetOfPosAux` (Init/Data/String/Basic.lean:2949).
 func StringPosRawOffsetOfPosAux(s string, pos rt.Nat, i rt.Nat, offset rt.Nat) rt.Nat {
 	for {

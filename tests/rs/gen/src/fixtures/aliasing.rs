@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 use crate::rt::{self, List, Map, Nat};
-use crate::lean::{inst_to_string_nat, inst_to_string_string, list_to_string};
+use crate::lean::{inst_to_string_array, inst_to_string_nat, inst_to_string_string, list_to_string};
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[allow(dead_code)]
@@ -335,15 +335,148 @@ pub fn hold_step(h: Hold, i: Nat) -> Hold {
     }
 }
 
-/// Lean: `Fixtures.Aliasing.runAlias` (Fixtures/Aliasing.lean:148)
+/// Lean: `Fixtures.Aliasing.selfAppend` (Fixtures/Aliasing.lean:155)
+pub(crate) fn self_append(mut a: List<Nat>, mut x: Nat) -> List<Nat> {
+    loop {
+        if x == 0 {
+            return a;
+        } else {
+            let n = x - 1;
+            (a, x) = (a.clone().append(a), n);
+            continue;
+        }
+    }
+}
+
+/// Lean: `Fixtures.Aliasing.selfAppendField` (Fixtures/Aliasing.lean:160)
+pub(crate) fn self_append_field(mut s: St, mut x: Nat) -> St {
+    loop {
+        if x == 0 {
+            return s;
+        } else {
+            let n = x - 1;
+            let x4 = s.items.clone();
+            (s, x) = (St { items: x4.clone().append(x4.clone()), ..s }, n);
+            continue;
+        }
+    }
+}
+
+/// Lean: `Fixtures.Aliasing.pushClosure` (Fixtures/Aliasing.lean:165)
+pub(crate) fn push_closure(a: List<Arc<dyn Fn(()) -> Nat>>, x: Nat) -> List<Arc<dyn Fn(()) -> Nat>> {
+    if x == 0 { a } else {
+        let n = x - 1;
+        push_closure(a.clone().push({ let a = a.clone(); Arc::new(move |_x2: ()| a.length()) }), n)
+    }
+}
+
+/// Lean: `Fixtures.Aliasing.pushHolder` (Fixtures/Aliasing.lean:170)
+pub(crate) fn push_holder(mut a: List<Nat>, mut hs: List<St>, mut x: Nat) -> (List<Nat>, List<St>) {
+    loop {
+        if x == 0 {
+            return (a, hs);
+        } else {
+            let n = x - 1;
+            let h = St { log: a.clone(), votes: List::new(), items: List::new(), n: n.clone() };
+            (a, hs, x) = (a.push(n.clone()), List::cons(h, hs), n);
+            continue;
+        }
+    }
+}
+
+/// Lean: `Fixtures.Aliasing.pushInto` (Fixtures/Aliasing.lean:177)
+pub(crate) fn push_into(mut s: St, mut x: Nat) -> (St, List<St>) {
+    let mut s_stack: List<St> = List::new();
+    let mut depth = Nat::from(0);
+    loop {
+        if x == 0 {
+            let mut result = (s, List::new());
+            loop {
+                if depth == 0 {
+                    return result;
+                } else {
+                    depth = depth - 1;
+                    let s2 = s_stack.last().unwrap();
+                    s_stack = s_stack.pop();
+                    let r2 = result;
+                    let x102 = r2;
+                    result = (x102.0, List::cons(s2, x102.1));
+                    continue;
+                }
+            }
+        } else {
+            let n = x - 1;
+            s_stack = s_stack.push(s.clone());
+            depth = depth + 1;
+            (s, x) = (St { log: s.log.push(n.clone()), ..s }, n);
+            continue;
+        }
+    }
+}
+
+/// Lean: `Fixtures.Aliasing.pushSelf` (Fixtures/Aliasing.lean:184)
+pub(crate) fn push_self(mut a: List<List<Nat>>, mut x: Nat) -> List<List<Nat>> {
+    loop {
+        if x == 0 {
+            return a;
+        } else {
+            let n = x - 1;
+            (a, x) = (a.clone().push(a.get_d(&Nat::from(0), List::new())).push(List::new().push(a.length())), n);
+            continue;
+        }
+    }
+}
+
+/// Lean: `Fixtures.Aliasing.hundred` (Fixtures/Aliasing.lean:189)
+pub(crate) fn hundred(_x: ()) -> Nat {
+    Nat::from(100)
+}
+
+/// Lean: `Fixtures.Aliasing.setClosure` (Fixtures/Aliasing.lean:191)
+pub(crate) fn set_closure(a: List<Arc<dyn Fn(()) -> Nat>>, x: Nat) -> List<Arc<dyn Fn(()) -> Nat>> {
+    if x == 0 { a } else {
+        let n = x - 1;
+        set_closure(rt::panic_unless(0 < a.length(), &String::from("Error: index out of bounds"), a.clone().set(&Nat::from(0), { let a = a.clone(); let n = n.clone(); Arc::new(move |_x2: ()| a.length() + &n) })), n.clone())
+    }
+}
+
+/// Lean: `Fixtures.Aliasing.pushReads` (Fixtures/Aliasing.lean:196)
+pub(crate) fn push_reads(mut a: List<Nat>, mut x: Nat) -> List<Nat> {
+    loop {
+        if x == 0 {
+            return a;
+        } else {
+            let n = x - 1;
+            let x4 = a.length();
+            (a, x) = (a.clone().push(&x4 + a.get_d(&Nat::from(0), Nat::from(0)) + a.clone().fold_range(Nat::from(0), |x1, x2| x1 + x2, &Nat::from(0), &x4)), n);
+            continue;
+        }
+    }
+}
+
+/// Lean: `Fixtures.Aliasing.strSelf` (Fixtures/Aliasing.lean:201)
+pub(crate) fn str_self(mut s: String, mut x: Nat) -> String {
+    loop {
+        if x == 0 {
+            return s;
+        } else {
+            let n = x - 1;
+            (s, x) = (rt::str_push(s.clone() + &s, rt::char_of_nat(&(97 + &n))), n.clone());
+            continue;
+        }
+    }
+}
+
+/// Lean: `Fixtures.Aliasing.runAlias` (Fixtures/Aliasing.lean:206)
 pub fn run_alias(w: String, n: Nat) -> String {
-    let x27 = inst_to_string_string();
-    let x28 = inst_to_string_nat();
+    let x39 = inst_to_string_string();
+    let x40 = inst_to_string_nat();
+    let x43 = inst_to_string_array(x40.clone());
     if w == "after" {
         let m = build(n);
         let m2 = m.clone().insert(String::from("x"), Nat::from(7));
-        let x40 = show_map(m.clone()) + " " + &show_map(m2) + " ";
-        if m.contains_key(&String::from("x")) { x40 + "true" } else { x40 + "false" }
+        let x53 = show_map(m.clone()) + " " + &show_map(m2) + " ";
+        if m.contains_key(&String::from("x")) { x53 + "true" } else { x53 + "false" }
     } else if w == "branches" {
         let m3 = build(n);
         let a2 = m3.clone().insert(String::from("a"), Nat::from(1));
@@ -353,9 +486,9 @@ pub fn run_alias(w: String, n: Nat) -> String {
     } else if w == "inList" {
         let m4 = build(n);
         let ms = List::cons(m4.clone(), List::cons(m4.clone().insert(String::from("1"), Nat::from(100)), List::cons(m4.clone(), List::new())));
-        let x84: Map<String, Nat> = Map::new();
-        let m32 = ms.head_d(x84).insert(String::from("0"), Nat::from(50));
-        list_to_string(x27, ms.map(show_map)) + " " + &show_map(m32)
+        let x97: Map<String, Nat> = Map::new();
+        let m32 = ms.head_d(x97).insert(String::from("0"), Nat::from(50));
+        list_to_string(x39, ms.map(show_map)) + " " + &show_map(m32)
     } else if w == "closure" {
         let m6 = build(n);
         let m22 = m6.clone().insert(String::from("new"), Nat::from(1));
@@ -363,117 +496,117 @@ pub fn run_alias(w: String, n: Nat) -> String {
         let y2 = if m22.contains_key(&String::from("new")) { String::from("true") } else { String::from("false") };
         y + " " + &y2 + " " + &show_map(m6)
     } else {
-        let x114 = w == "snapshots";
-        if x114 {
-            let x136: Map<String, Nat> = Map::new();
-            let x142 = List::range(&(n * 3)).fold((x136, List::new()), |x115, i10| {
-                let fst = x115.0.clone();
-                let snd = x115.1;
-                let y3 = if (&i10 % 4 == 3) == x114 { fst.erase(&(&i10 - 2).to_string()) } else { fst.insert(i10.to_string(), i10.clone()) };
-                if (i10 % 3 == 0) == x114 { (y3.clone(), List::cons(y3, snd)) } else { (y3, snd) }
+        let x127 = w == "snapshots";
+        if x127 {
+            let x149: Map<String, Nat> = Map::new();
+            let x155 = List::range(&(n * 3)).fold((x149, List::new()), |x128, i11| {
+                let fst2 = x128.0.clone();
+                let snd2 = x128.1;
+                let y3 = if (&i11 % 4 == 3) == x127 { fst2.erase(&(&i11 - 2).to_string()) } else { fst2.insert(i11.to_string(), i11.clone()) };
+                if (i11 % 3 == 0) == x127 { (y3.clone(), List::cons(y3, snd2)) } else { (y3, snd2) }
             });
-            list_to_string(x27, x142.1.map(show_map))
+            list_to_string(x39, x155.1.map(show_map))
         } else if w == "field" {
-            let x149 = build(n.clone());
-            let x152: Map<String, ()> = Map::new();
-            let x158 = x149.clone().insert(String::from("z"), Nat::from(1));
-            let y4 = if x152.clone().insert(String::from("t"), ()).contains_key(&String::from("t")) { String::from("true") } else { String::from("false") };
-            show_map(x149) + " " + &x152.size().to_string() + " " + &List::new().push(n).length().to_string() + " " + &show_map(x158.clone()) + " " + &y4 + " " + &show_map(x158.clone().erase(&String::from("0")))
+            let x162 = build(n.clone());
+            let x165: Map<String, ()> = Map::new();
+            let x171 = x162.clone().insert(String::from("z"), Nat::from(1));
+            let y4 = if x165.clone().insert(String::from("t"), ()).contains_key(&String::from("t")) { String::from("true") } else { String::from("false") };
+            show_map(x162) + " " + &x165.size().to_string() + " " + &List::new().push(n).length().to_string() + " " + &show_map(x171.clone()) + " " + &y4 + " " + &show_map(x171.clone().erase(&String::from("0")))
         } else if w == "nested" {
             let inner = build(n);
-            let x189: Map<String, Map<String, Nat>> = Map::new();
-            let outer = x189.insert(String::from("i"), inner.clone());
-            let x193: Map<String, Nat> = Map::new();
-            let x194 = outer.get_d(&String::from("i"), x193.clone());
-            let outer2 = outer.insert(String::from("i"), x194.clone().insert(String::from("deep"), Nat::from(9)));
-            let y5 = if outer2.get_d(&String::from("i"), x193).contains_key(&String::from("deep")) { String::from("true") } else { String::from("false") };
-            show_map(x194) + " " + &y5 + " " + &show_map(inner)
+            let x202: Map<String, Map<String, Nat>> = Map::new();
+            let outer = x202.insert(String::from("i"), inner.clone());
+            let x206: Map<String, Nat> = Map::new();
+            let x207 = outer.get_d(&String::from("i"), x206.clone());
+            let outer2 = outer.insert(String::from("i"), x207.clone().insert(String::from("deep"), Nat::from(9)));
+            let y5 = if outer2.get_d(&String::from("i"), x206).contains_key(&String::from("deep")) { String::from("true") } else { String::from("false") };
+            show_map(x207) + " " + &y5 + " " + &show_map(inner)
         } else if w == "set" {
-            let x215: Map<Nat, ()> = Map::new();
-            let s4 = List::range(&n).fold(x215, |s3, i9| s3.insert(i9, ()));
+            let x228: Map<Nat, ()> = Map::new();
+            let s4 = List::range(&n).fold(x228, |s3, i10| s3.insert(i10, ()));
             let s22 = s4.clone().insert(Nat::from(1000), ());
             let s32 = s4.clone().erase(&Nat::from(0));
             let y6 = if s4.contains_key(&Nat::from(1000)) { String::from("true") } else { String::from("false") };
             let y7 = if s32.contains_key(&Nat::from(0)) { String::from("true") } else { String::from("false") };
-            let x236 = s4.size().to_string() + " " + &y6 + " " + &s22.size().to_string() + " " + &y7 + " ";
-            if s4.contains_key(&Nat::from(0)) { x236 + "true" } else { x236 + "false" }
+            let x249 = s4.size().to_string() + " " + &y6 + " " + &s22.size().to_string() + " " + &y7 + " ";
+            if s4.contains_key(&Nat::from(0)) { x249 + "true" } else { x249 + "false" }
         } else if w == "union" {
             let a4 = build(n);
             let u = a4.clone().insert_many(List::cons((String::from("u"), Nat::from(5)), List::cons((String::from("1"), Nat::from(11)), List::new())));
             let u2 = u.clone().insert(String::from("v"), Nat::from(6));
-            let x259: Map<String, ()> = Map::new();
-            let x262: List<String> = List::new();
-            let s5 = x259.set_insert_many(List::cons(String::from("p"), List::cons(String::from("q"), x262.clone())));
-            let s23 = s5.clone().set_insert_many(List::cons(String::from("r"), x262));
+            let x272: Map<String, ()> = Map::new();
+            let x275: List<String> = List::new();
+            let s5 = x272.set_insert_many(List::cons(String::from("p"), List::cons(String::from("q"), x275.clone())));
+            let s23 = s5.clone().set_insert_many(List::cons(String::from("r"), x275));
             let y8 = if u2.contains_key(&String::from("v")) { String::from("true") } else { String::from("false") };
             let y9 = if u.contains_key(&String::from("v")) { String::from("true") } else { String::from("false") };
             show_map(a4) + " " + &show_map(u) + " " + &y8 + " " + &y9 + " " + &s5.size().to_string() + " " + &s23.size().to_string()
         } else if w == "foldInit" {
             let base = List::new().push(Nat::from(100)).push(Nat::from(200));
             let a5 = List::range(&n).fold(base.clone(), |acc, i| acc.push(i));
-            String::from("#") + &list_to_string(x28, base) + " " + &a5.length().to_string()
+            String::from("#") + &list_to_string(x40, base) + " " + &a5.length().to_string()
         } else {
-            let x310 = w == "foldOther";
-            if x310 {
+            let x323 = w == "foldOther";
+            if x323 {
                 let other = List::new().push(Nat::from(9)).push(Nat::from(9));
-                let a6 = List::range(&n).fold(List::new(), |acc7, i11| {
-                    if (i11 == 2) == x310 { other.clone() } else { acc7.push(i11) }
+                let a6 = List::range(&n).fold(List::new(), |acc7, i12| {
+                    if (i12 == 2) == x323 { other.clone() } else { acc7.push(i12) }
                 });
                 let b4 = a6.clone().push(Nat::from(5));
-                String::from("#") + &list_to_string(x28.clone(), other) + " " + &(String::from("#") + &list_to_string(x28.clone(), a6)) + " " + &(String::from("#") + &list_to_string(x28.clone(), b4))
+                String::from("#") + &list_to_string(x40.clone(), other) + " " + &(String::from("#") + &list_to_string(x40.clone(), a6)) + " " + &(String::from("#") + &list_to_string(x40.clone(), b4))
             } else if w == "foldReads" {
-                let a7 = List::range(&n).fold(List::new(), |acc6, i8| acc6.clone().push(acc6.length() * 10 + i8));
-                String::from("#") + &list_to_string(x28, a7)
+                let a7 = List::range(&n).fold(List::new(), |acc6, i9| acc6.clone().push(acc6.length() * 10 + i9));
+                String::from("#") + &list_to_string(x40, a7)
             } else if w == "loopParam" {
                 let base2 = List::new().push(Nat::from(1));
                 let r = push_n(base2.clone(), n);
                 let r2 = push_n(r.clone(), Nat::from(2));
-                String::from("#") + &list_to_string(x28.clone(), base2) + " " + &(String::from("#") + &list_to_string(x28.clone(), r)) + " " + &(String::from("#") + &list_to_string(x28.clone(), r2))
+                String::from("#") + &list_to_string(x40.clone(), base2) + " " + &(String::from("#") + &list_to_string(x40.clone(), r)) + " " + &(String::from("#") + &list_to_string(x40.clone(), r2))
             } else if w == "loopSet" {
                 let a8 = List::new().push(Nat::from(0)).push(Nat::from(1)).push(Nat::from(2)).push(Nat::from(3));
                 let b5 = set_all(a8.clone(), n, Nat::from(0));
-                String::from("#") + &list_to_string(x28.clone(), a8) + " " + &(String::from("#") + &list_to_string(x28.clone(), b5))
+                String::from("#") + &list_to_string(x40.clone(), a8) + " " + &(String::from("#") + &list_to_string(x40.clone(), b5))
             } else if w == "listAppend" {
-                let x401: List<Nat> = List::new();
-                let base3 = List::cons(Nat::from(7), x401.clone());
-                let x404 = List::range(&n);
-                let l = x404.clone().fold(base3.clone(), |acc8, i12| acc8.append(List::cons(i12, x401.clone())));
-                let l2 = append_each(base3.clone(), x404);
-                list_to_string(x28.clone(), base3) + " " + &list_to_string(x28.clone(), l) + " " + &list_to_string(x28.clone(), l2)
+                let x414: List<Nat> = List::new();
+                let base3 = List::cons(Nat::from(7), x414.clone());
+                let x417 = List::range(&n);
+                let l = x417.clone().fold(base3.clone(), |acc8, i13| acc8.append(List::cons(i13, x414.clone())));
+                let l2 = append_each(base3.clone(), x417);
+                list_to_string(x40.clone(), base3) + " " + &list_to_string(x40.clone(), l) + " " + &list_to_string(x40.clone(), l2)
             } else if w == "consShared" {
                 let t = List::cons(Nat::from(100), List::cons(Nat::from(200), List::new()));
                 let a9 = cons_n(t.clone(), n.clone());
                 let b6 = cons_n(t.clone(), n + 1);
                 let c2 = cons_n(a9.clone(), Nat::from(2));
-                list_to_string(x28.clone(), t) + " " + &list_to_string(x28.clone(), a9) + " " + &list_to_string(x28.clone(), b6) + " " + &list_to_string(x28.clone(), c2)
+                list_to_string(x40.clone(), t) + " " + &list_to_string(x40.clone(), a9) + " " + &list_to_string(x40.clone(), b6) + " " + &list_to_string(x40.clone(), c2)
             } else {
-                let x436 = w == "consFold";
-                if x436 {
-                    let x439: List<Nat> = List::new();
-                    let base4 = List::cons(Nat::from(7), List::cons(Nat::from(8), x439.clone()));
-                    let x445 = List::range(&n);
-                    let a10 = x445.clone().fold(base4.clone(), |acc5, i7| List::cons(i7, acc5));
-                    let b7 = x445.fold(base4.clone(), |acc9, i13| {
-                        if (i13 == 1) == x436 { x439.clone() } else { List::cons(i13, acc9) }
+                let x449 = w == "consFold";
+                if x449 {
+                    let x452: List<Nat> = List::new();
+                    let base4 = List::cons(Nat::from(7), List::cons(Nat::from(8), x452.clone()));
+                    let x458 = List::range(&n);
+                    let a10 = x458.clone().fold(base4.clone(), |acc5, i8| List::cons(i8, acc5));
+                    let b7 = x458.fold(base4.clone(), |acc9, i14| {
+                        if (i14 == 1) == x449 { x452.clone() } else { List::cons(i14, acc9) }
                     });
                     let r3 = a10.clone().reverse();
-                    list_to_string(x28.clone(), base4) + " " + &list_to_string(x28.clone(), a10.clone()) + " " + &list_to_string(x28.clone(), b7) + " " + &list_to_string(x28.clone(), r3.clone()) + " " + &a10.length().to_string() + " " + &list_to_string(x28.clone(), r3.clone().reverse())
+                    list_to_string(x40.clone(), base4) + " " + &list_to_string(x40.clone(), a10.clone()) + " " + &list_to_string(x40.clone(), b7) + " " + &list_to_string(x40.clone(), r3.clone()) + " " + &a10.length().to_string() + " " + &list_to_string(x40.clone(), r3.clone().reverse())
                 } else if w == "consReads" {
-                    let x468: List<Nat> = List::new();
-                    list_to_string(x28.clone(), cons_len(x468.clone(), n.clone())) + " " + &list_to_string(x28.clone(), cons_len(List::cons(Nat::from(5), x468.clone()), n.clone())) + " " + &list_to_string(x28.clone(), cons_head(List::cons(Nat::from(1), x468.clone()), n.clone()))
+                    let x481: List<Nat> = List::new();
+                    list_to_string(x40.clone(), cons_len(x481.clone(), n.clone())) + " " + &list_to_string(x40.clone(), cons_len(List::cons(Nat::from(5), x481.clone()), n.clone())) + " " + &list_to_string(x40.clone(), cons_head(List::cons(Nat::from(1), x481.clone()), n.clone()))
                 } else if w == "consBoth" {
-                    let x490 = cons_both(List::cons(Nat::from(9), List::new()), n);
-                    list_to_string(x28.clone(), x490.0) + " " + &list_to_string(x28.clone(), x490.1)
+                    let x503 = cons_both(List::cons(Nat::from(9), List::new()), n);
+                    list_to_string(x40.clone(), x503.0) + " " + &list_to_string(x40.clone(), x503.1)
                 } else if w == "consClosure" {
-                    let x500 = List::range(&n);
-                    let fs = x500.clone().fold(List::new(), |acc3, i5| List::cons(Arc::new(move |x12: Nat| x12 + &i5) as Arc<dyn Fn(Nat) -> Nat>, acc3));
-                    let held = x500.fold(List::new(), |acc4, i6| List::cons(acc4.length() + i6, acc4.clone()));
-                    list_to_string(x28.clone(), fs.map(|x18| x18(Nat::from(1)))) + " " + &list_to_string(x28.clone(), held)
+                    let x513 = List::range(&n);
+                    let fs = x513.clone().fold(List::new(), |acc3, i6| List::cons(Arc::new(move |x24: Nat| x24 + &i6) as Arc<dyn Fn(Nat) -> Nat>, acc3));
+                    let held = x513.fold(List::new(), |acc4, i7| List::cons(acc4.length() + i7, acc4.clone()));
+                    list_to_string(x40.clone(), fs.map(|x30| x30(Nat::from(1)))) + " " + &list_to_string(x40.clone(), held)
                 } else if w == "double" {
                     let xs = List::range(&n);
                     let ys = incr(xs.clone());
                     let zs = incr(ys.clone());
-                    list_to_string(x28.clone(), xs) + " " + &list_to_string(x28.clone(), ys) + " " + &list_to_string(x28.clone(), zs)
+                    list_to_string(x40.clone(), xs) + " " + &list_to_string(x40.clone(), ys) + " " + &list_to_string(x40.clone(), zs)
                 } else if w == "strShared" {
                     let s6 = String::from("ab");
                     let a11 = push_s(s6.clone(), n.clone());
@@ -481,24 +614,24 @@ pub fn run_alias(w: String, n: Nat) -> String {
                     let c3 = push_s(a11.clone(), Nat::from(1));
                     String::from("ab ") + &a11 + " " + &b8 + " " + &c3
                 } else if w == "strReads" {
-                    let x536 = push_both(String::from("y"), n.clone());
-                    push_len(String::from("x"), n) + " " + &x536.0 + " " + &x536.1
+                    let x549 = push_both(String::from("y"), n.clone());
+                    push_len(String::from("x"), n) + " " + &x549.0 + " " + &x549.1
                 } else {
-                    let x546 = w == "strFold";
-                    if x546 {
-                        let x554 = List::range(&n);
-                        let s8 = x554.clone().fold(String::from("<"), |s7, i14| {
-                            if (i14 == 3) == x546 { String::from("") } else { s7 + &i14.to_string() }
+                    let x559 = w == "strFold";
+                    if x559 {
+                        let x567 = List::range(&n);
+                        let s8 = x567.clone().fold(String::from("<"), |s7, i15| {
+                            if (i15 == 3) == x559 { String::from("") } else { s7 + &i15.to_string() }
                         });
-                        let t2 = x554.clone().fold(String::from("z"), |acc2, i4| rt::str_push(acc2, rt::char_of_nat(&(65 + i4))));
+                        let t2 = x567.clone().fold(String::from("z"), |acc2, i5| rt::str_push(acc2, rt::char_of_nat(&(65 + i5))));
                         let base5 = String::from("q");
-                        let u3 = x554.fold(base5.clone(), |s9, _x556| s9 + &base5);
+                        let u3 = x567.fold(base5.clone(), |s9, _x569| s9 + &base5);
                         s8 + "|" + &t2 + "|" + &u3 + "|" + &base5
                     } else if w == "strClosure" {
-                        let x569 = List::range(&n);
-                        let fs2 = x569.clone().fold(String::from(""), |s2, i3| s2 + &i3.to_string());
+                        let x582 = List::range(&n);
+                        let fs2 = x582.clone().fold(String::from(""), |s2, i3| s2 + &i3.to_string());
                         let g = |k: Nat| fs2.clone() + &k.to_string();
-                        let h = x569.fold(String::from(""), |s, i2| s.clone() + &(rt::str_length(&s) + i2).to_string());
+                        let h = x582.fold(String::from(""), |s, i2| s.clone() + &(rt::str_length(&s) + i2).to_string());
                         g(Nat::from(1)) + " " + &g(Nat::from(2)) + " " + &fs2 + " " + &h
                     } else if w == "fieldKeep" {
                         let s0 = run_st(init_st(), n);
@@ -516,52 +649,86 @@ pub fn run_alias(w: String, n: Nat) -> String {
                         let r22 = run_st(base6.clone(), Nat::from(1));
                         show_st(base6) + " " + &show_st(r4) + " " + &show_st(r22)
                     } else if w == "fieldFold" {
-                        let x628 = init_st();
-                        let base7 = run_st(x628.clone(), Nat::from(1));
-                        let x631 = List::range(&n);
-                        let r5 = x631.clone().fold(base7.clone(), maybe_step);
-                        let r23 = x631.fold(x628.clone(), step_st);
-                        show_st(base7) + " " + &show_st(r5) + " " + &show_st(r23) + " " + &show_st(x628)
+                        let x641 = init_st();
+                        let base7 = run_st(x641.clone(), Nat::from(1));
+                        let x644 = List::range(&n);
+                        let r5 = x644.clone().fold(base7.clone(), maybe_step);
+                        let r23 = x644.fold(x641.clone(), step_st);
+                        show_st(base7) + " " + &show_st(r5) + " " + &show_st(r23) + " " + &show_st(x641)
                     } else if w == "fieldAlias" {
                         let s03 = run_st(init_st(), n);
                         let s12 = step_st(s03.clone(), Nat::from(9));
-                        String::from("#") + &list_to_string(x28, s03.log) + " " + &show_st(s12)
+                        String::from("#") + &list_to_string(x40, s03.log) + " " + &show_st(s12)
                     } else if w == "fieldClosure" {
                         let s04 = run_st(init_st(), n);
                         let s13 = run_st(s04.clone(), Nat::from(3));
                         s04.log.length().to_string() + " " + &show_st(s13) + " " + &show_st(s04.clone())
                     } else if w == "fieldBoth" {
-                        let x678 = step_both(run_st(init_st(), n), Nat::from(5));
-                        let c4 = step_st(x678.1.clone(), Nat::from(6));
-                        show_st(x678.0) + " " + &show_st(x678.1) + " " + &show_st(c4)
+                        let x691 = step_both(run_st(init_st(), n), Nat::from(5));
+                        let c4 = step_st(x691.1.clone(), Nat::from(6));
+                        show_st(x691.0) + " " + &show_st(x691.1) + " " + &show_st(c4)
                     } else if w == "fieldRead" {
-                        let x694 = step_read(run_st(init_st(), n), Nat::from(4));
-                        show_st(x694.0) + " " + &x694.1.to_string()
+                        let x707 = step_read(run_st(init_st(), n), Nat::from(4));
+                        show_st(x707.0) + " " + &x707.1.to_string()
                     } else if w == "fieldNested" {
-                        let x704 = run_st(init_st(), n.clone());
-                        let b0 = Box_ { st: x704.clone(), tag: String::from("t") };
+                        let x717 = run_st(init_st(), n.clone());
+                        let b0 = Box_ { st: x717.clone(), tag: String::from("t") };
                         let b1 = List::range(&n).fold(b0, step_box);
                         let b22 = step_box(b1.clone(), Nat::from(1));
-                        show_st(x704) + " " + &show_st(b1.st) + " " + &show_st(b22.st) + " " + &b22.tag
+                        show_st(x717) + " " + &show_st(b1.st) + " " + &show_st(b22.st) + " " + &b22.tag
                     } else if w == "fieldInList" {
-                        let x725 = init_st();
-                        let s05 = run_st(x725.clone(), n);
+                        let x738 = init_st();
+                        let s05 = run_st(x738.clone(), n);
                         let ss = List::cons(s05.clone(), List::cons(step_st(s05, Nat::from(1)), List::new()));
-                        let s33 = step_st(ss.head_d(x725), Nat::from(2));
-                        list_to_string(x27, ss.map(show_st)) + " " + &show_st(s33)
+                        let s33 = step_st(ss.head_d(x738), Nat::from(2));
+                        list_to_string(x39, ss.map(show_st)) + " " + &show_st(s33)
                     } else if w == "fieldConst" {
-                        let x742 = init_st();
-                        let a13 = run_st(x742.clone(), n);
-                        let b11 = run_st(x742.clone(), Nat::from(1));
-                        show_st(a13) + " " + &show_st(b11) + " " + &show_st(x742)
+                        let x755 = init_st();
+                        let a13 = run_st(x755.clone(), n);
+                        let b11 = run_st(x755.clone(), Nat::from(1));
+                        show_st(a13) + " " + &show_st(b11) + " " + &show_st(x755)
                     } else if w == "fieldHold" {
-                        let x757 = List::new().push(n.clone());
-                        let x760 = List::cons(String::from("t"), List::new());
-                        let h2 = Hold { log: x757.clone(), tags: x760.clone(), n: Nat::from(0) };
+                        let x770 = List::new().push(n.clone());
+                        let x773 = List::cons(String::from("t"), List::new());
+                        let h2 = Hold { log: x770.clone(), tags: x773.clone(), n: Nat::from(0) };
                         let a14 = hold_run(h2, n);
                         let b12 = hold_step(a14.clone(), Nat::from(3));
                         let c5 = hold_run(a14.clone(), Nat::from(1));
-                        String::from("#") + &list_to_string(x28.clone(), x757) + &list_to_string(x27.clone(), x760) + " " + &(String::from("#") + &list_to_string(x28.clone(), a14.log)) + &list_to_string(x27.clone(), a14.tags) + " " + &(String::from("#") + &list_to_string(x28.clone(), b12.log)) + " " + &(String::from("#") + &list_to_string(x28.clone(), c5.log)) + &list_to_string(x27.clone(), c5.tags)
+                        String::from("#") + &list_to_string(x40.clone(), x770) + &list_to_string(x39.clone(), x773) + " " + &(String::from("#") + &list_to_string(x40.clone(), a14.log)) + &list_to_string(x39.clone(), a14.tags) + " " + &(String::from("#") + &list_to_string(x40.clone(), b12.log)) + " " + &(String::from("#") + &list_to_string(x40.clone(), c5.log)) + &list_to_string(x39.clone(), c5.tags)
+                    } else if w == "selfAppend" {
+                        let x816: List<Nat> = List::new();
+                        let base8 = List::cons(Nat::from(1), List::cons(Nat::from(2), x816.clone()));
+                        list_to_string(x40.clone(), base8.clone()) + " " + &list_to_string(x40.clone(), self_append(base8.clone(), n.clone())) + " " + &list_to_string(x40.clone(), self_append(x816.clone(), n.clone())) + " " + &self_append(List::cons(Nat::from(3), x816.clone()), n.clone()).length().to_string()
+                    } else if w == "selfAppendField" {
+                        let x838 = init_st();
+                        let s15 = self_append_field(St {
+                            items: List::cons(Nat::from(4), List::cons(Nat::from(5), List::new())),
+                            ..x838
+                        }, n);
+                        show_st(s15)
+                    } else if w == "pushClosure" {
+                        let a15 = push_closure(List::new(), n);
+                        list_to_string(x40, a15.map(|x8| x8(())))
+                    } else if w == "pushHolder" {
+                        let x865 = push_holder(List::new().push(Nat::from(7)), List::new(), n);
+                        String::from("#") + &list_to_string(x40, x865.0) + " " + &list_to_string(x39, x865.1.map(show_st))
+                    } else if w == "pushInto" {
+                        let x880 = push_into(init_st(), n);
+                        show_st(x880.0) + " " + &list_to_string(x39, x880.1.map(show_st))
+                    } else if w == "pushSelf" {
+                        String::from("#") + &list_to_string(x43.clone(), push_self(List::new().push(List::new().push(Nat::from(1))), n.clone())) + " " + &(String::from("#") + &list_to_string(x43.clone(), push_self(List::new(), n.clone())))
+                    } else if w == "setClosure" {
+                        let a16 = set_closure(List::new().push(Arc::new(hundred) as Arc<dyn Fn(()) -> Nat>), n);
+                        list_to_string(x40, a16.map(|x11| x11(())))
+                    } else if w == "pushReads" {
+                        String::from("#") + &list_to_string(x40, push_reads(List::new().push(Nat::from(1)), n))
+                    } else if w == "strSelf" {
+                        let x943 = List::range(&n).fold((String::from("x"), String::from("")), |x14, i4| {
+                            let fst = x14.0.clone();
+                            let snd = x14.1;
+                            (fst.clone() + &fst + &i4.to_string(), snd + &fst)
+                        });
+                        str_self(String::from("ab"), n) + " " + &x943.0 + " " + &x943.1
                     } else { String::from("unknown") }
                 }
             }

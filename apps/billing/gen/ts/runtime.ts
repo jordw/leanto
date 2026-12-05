@@ -456,7 +456,9 @@ export function pushOwned<A>(xs: readonly A[], x: A): readonly A[] {
 }
 
 export function appendOwned<A>(xs: readonly A[], ys: readonly A[]): readonly A[] {
-  for (const y of ys) (xs as A[]).push(y);
+  // `ys` may be `xs` itself (`a ++ a`): stop at its length on entry
+  const n = ys.length;
+  for (let i = 0; i < n; i++) (xs as A[]).push(ys[i] as A);
   return xs;
 }
 

@@ -605,6 +605,11 @@ public final class Lean {
     }
   }
 
+  /** Lean: `instToStringArray` (Init/Data/ToString/Extra.lean:36) */
+  public static <A> ToString<List<A>> instToStringArray(ToString<A> inst) {
+    return new ToString<>((List<A> xs) -> "#" + List_toString(inst, xs));
+  }
+
   /** Lean: `String.Pos.Raw.offsetOfPosAux` (Init/Data/String/Basic.lean:2949) */
   public static BigInteger String_Pos_Raw_offsetOfPosAux(String s, BigInteger pos, BigInteger i, BigInteger offset) {
     while (true) {

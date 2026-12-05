@@ -547,6 +547,11 @@ pub(crate) fn list_to_string<A: Clone + 'static>(inst: ToString<A>, x: List<A>) 
     }
 }
 
+/// Lean: `instToStringArray` (Init/Data/ToString/Extra.lean:36)
+pub(crate) fn inst_to_string_array<A: Clone + 'static>(inst: ToString<A>) -> ToString<List<A>> {
+    ToString { to_string: Arc::new(move |xs: List<A>| String::from("#") + &list_to_string(inst.clone(), xs)) as Arc<dyn Fn(List<A>) -> String> }
+}
+
 /// Lean: `String.Pos.Raw.offsetOfPosAux` (Init/Data/String/Basic.lean:2949)
 pub(crate) fn string_pos_raw_offset_of_pos_aux(s: String, pos: Nat, mut i: Nat, mut offset: Nat) -> Nat {
     loop {

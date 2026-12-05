@@ -566,6 +566,11 @@ function _private_Init_Data_List_Impl_0_List_takeWhileTR_go<A>(p: ((a0: A) => bo
   }
 }
 
+/** Lean: `instToStringArray` (Init/Data/ToString/Extra.lean:36) */
+/** @internal */ export function instToStringArray<A>(inst: ToString<A>): ToString<readonly A[]> {
+  return { toString: (xs: readonly A[]): string => "#" + List_toString(inst, xs) };
+}
+
 /** Lean: `String.Pos.Raw.offsetOfPosAux` (Init/Data/String/Basic.lean:2949) */
 /** @internal */ export function String_Pos_Raw_offsetOfPosAux(s: string, pos: bigint, i: bigint, offset: bigint): bigint {
   while (true) {

@@ -524,6 +524,11 @@ def list_to_string[A](inst: ToString[A], x: tuple[A, ...]) -> str:
             return functools.reduce(lambda l, r: l + ", " + inst.to_string(r), tail, "[" + inst.to_string(head)) + "]"
 
 
+def inst_to_string_array[A](inst: ToString[A]) -> ToString[tuple[A, ...]]:
+    """Lean: `instToStringArray` (Init/Data/ToString/Extra.lean:36)."""
+    return ToString(to_string=lambda xs: "#" + list_to_string(inst, xs))
+
+
 def string_pos_raw_offset_of_pos_aux(s: str, pos: int, i: int, offset: int) -> int:
     """Lean: `String.Pos.Raw.offsetOfPosAux` (Init/Data/String/Basic.lean:2949)."""
     while True:
