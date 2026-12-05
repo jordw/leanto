@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"leanto.gen/examples/raft"
+	"leanto.gen/internal/leanfn"
 	"leanto.gen/lean"
 	"leanto.gen/rt"
 )
@@ -31,9 +32,9 @@ const (
 func FaultCodec() rt.Codec[Fault] {
 	return rt.Codec[Fault]{
 		Enc: func(v Fault, out *[]byte) {
-			rt.JSONStr(out, string(v))
+			rt.JSONEnum(out, string(v), "Fault", "loss", "duplication", "reordering", "misdelivery", "forgery", "crash", "loseTerm", "loseVote", "loseLog", "sendBeforeSync")
 		},
-		Dec: func(j rt.JSON, path string) Fault {
+		Dec: func(j rt.JSON, path *rt.Path) Fault {
 			return []Fault{FaultLoss, FaultDuplication, FaultReordering, FaultMisdelivery, FaultForgery, FaultCrash, FaultLoseTerm, FaultLoseVote, FaultLoseLog, FaultSendBeforeSync}[rt.DecodeEnum(j, path, "Fault", "loss", "duplication", "reordering", "misdelivery", "forgery", "crash", "loseTerm", "loseVote", "loseLog", "sendBeforeSync")]
 		},
 	}
@@ -89,7 +90,7 @@ func FaultsCodec() rt.Codec[Faults] {
 			rt.BoolCodec().Enc(v.SendBeforeSync, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Faults {
+		Dec: func(j rt.JSON, path *rt.Path) Faults {
 			o := rt.DecodeObject(j, path, "a Faults (an object)")
 			return Faults{Loss: rt.DecodeField(o, path, "loss", rt.BoolCodec()), Duplication: rt.DecodeField(o, path, "duplication", rt.BoolCodec()), Reordering: rt.DecodeField(o, path, "reordering", rt.BoolCodec()), Misdelivery: rt.DecodeField(o, path, "misdelivery", rt.BoolCodec()), Forgery: rt.DecodeField(o, path, "forgery", rt.BoolCodec()), Crash: rt.DecodeField(o, path, "crash", rt.BoolCodec()), LoseTerm: rt.DecodeField(o, path, "loseTerm", rt.BoolCodec()), LoseVote: rt.DecodeField(o, path, "loseVote", rt.BoolCodec()), LoseLog: rt.DecodeField(o, path, "loseLog", rt.BoolCodec()), SendBeforeSync: rt.DecodeField(o, path, "sendBeforeSync", rt.BoolCodec())}
 		},
@@ -118,7 +119,7 @@ func PersistentCodec() rt.Codec[Persistent] {
 			rt.ListCodec(raft.EntryCodec()).Enc(v.Log, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Persistent {
+		Dec: func(j rt.JSON, path *rt.Path) Persistent {
 			o := rt.DecodeObject(j, path, "a Persistent (an object)")
 			return Persistent{CurrentTerm: rt.DecodeField(o, path, "currentTerm", rt.NatCodec()), VotedFor: rt.DecodeField(o, path, "votedFor", rt.OptionCodec(rt.NatCodec())), Log: rt.DecodeField(o, path, "log", rt.ListCodec(raft.EntryCodec()))}
 		},
@@ -249,9 +250,11 @@ func HostEventCodec() rt.Codec[HostEvent] {
 			case HostEventQuiesced:
 				rt.JSONTag(out, "quiesced")
 				*out = append(*out, '}')
+			default:
+				panic(rt.InvalidValue("HostEvent", v))
 			}
 		},
-		Dec: func(j rt.JSON, path string) HostEvent {
+		Dec: func(j rt.JSON, path *rt.Path) HostEvent {
 			o := rt.DecodeObject(j, path, "a HostEvent (an object with a \"tag\")")
 			switch rt.DecodeTag(o, path, "HostEvent", "stepped", "stored", "sent", "delivered", "restarted", "quiesced") {
 			case 0:
@@ -293,7 +296,7 @@ func ViolationCodec() rt.Codec[Violation] {
 			rt.StringCodec().Enc(v.Detail, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Violation {
+		Dec: func(j rt.JSON, path *rt.Path) Violation {
 			o := rt.DecodeObject(j, path, "a Violation (an object)")
 			return Violation{Index: rt.DecodeField(o, path, "index", rt.NatCodec()), Fault: rt.DecodeField(o, path, "fault", FaultCodec()), Detail: rt.DecodeField(o, path, "detail", rt.StringCodec())}
 		},
@@ -378,7 +381,7 @@ func AuditCodec() rt.Codec[Audit] {
 			rt.OptionCodec(rt.ProdCodec(rt.NatCodec(), rt.StringCodec())).Enc(v.Broken, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Audit {
+		Dec: func(j rt.JSON, path *rt.Path) Audit {
 			o := rt.DecodeObject(j, path, "a Audit (an object)")
 			return Audit{Size: rt.DecodeField(o, path, "size", rt.NatCodec()), Declared: rt.DecodeField(o, path, "declared", FaultsCodec()), Events: rt.DecodeField(o, path, "events", rt.NatCodec()), SentCount: rt.DecodeField(o, path, "sentCount", rt.NatCodec()), Packets: rt.DecodeField(o, path, "packets", rt.MapCodec(rt.NatCodec(), raft.PacketCodec())), Deliveries: rt.DecodeField(o, path, "deliveries", rt.MapCodec(rt.NatCodec(), rt.NatCodec())), LinkTop: rt.DecodeField(o, path, "linkTop", rt.MapCodec(rt.ProdCodec(rt.NatCodec(), rt.NatCodec()), rt.NatCodec())), Current: rt.DecodeField(o, path, "current", rt.ListCodec(PersistentCodec())), Previous: rt.DecodeField(o, path, "previous", rt.ListCodec(PersistentCodec())), Stored: rt.DecodeField(o, path, "stored", rt.ListCodec(PersistentCodec())), Unsent: rt.DecodeField(o, path, "unsent", rt.ListCodec(rt.ListCodec(raft.PacketCodec()))), Leading: rt.DecodeField(o, path, "leading", rt.ListCodec(rt.BoolCodec())), Counts: rt.DecodeField(o, path, "counts", rt.ListCodec(rt.NatCodec())), Violation: rt.DecodeField(o, path, "violation", rt.OptionCodec(ViolationCodec())), Elections: rt.DecodeField(o, path, "elections", rt.ListCodec(rt.ProdCodec(rt.NatCodec(), rt.NatCodec()))), Committed: rt.DecodeField(o, path, "committed", rt.ListCodec(raft.EntryCodec())), Broken: rt.DecodeField(o, path, "broken", rt.OptionCodec(rt.ProdCodec(rt.NatCodec(), rt.StringCodec())))}
 		},
@@ -444,7 +447,7 @@ func FaultName(x Fault) string {
 	case FaultSendBeforeSync:
 		return "sendBeforeSync"
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Examples.RaftKit.Fault", x))
 	}
 }
 
@@ -472,7 +475,7 @@ func FaultAssumption(x Fault) string {
 	case FaultSendBeforeSync:
 		return "a step's persistent state is stored before its packets are sent"
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Examples.RaftKit.Fault", x))
 	}
 }
 
@@ -500,7 +503,7 @@ func faultIndex(x Fault) rt.Nat {
 	case FaultSendBeforeSync:
 		return rt.NatOf(9)
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Examples.RaftKit.Fault", x))
 	}
 }
 
@@ -528,7 +531,7 @@ func FaultsAllows(f Faults, x Fault) bool {
 	case FaultSendBeforeSync:
 		return f.SendBeforeSync
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Examples.RaftKit.Fault", x))
 	}
 }
 
@@ -576,7 +579,7 @@ func FaultsSet(f Faults, k Fault, b bool) Faults {
 		faults10.SendBeforeSync = b
 		return faults10
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Examples.RaftKit.Fault", k))
 	}
 }
 
@@ -623,12 +626,12 @@ func instBEqPersistentBeq(x Persistent, x2 Persistent) bool {
 	log2 := x2.Log
 	x3 := currentTerm == currentTerm2
 	if x3 {
-		x6 := lean.InstBEqOptionBeq(lean.InstBEqOfDecidableEq(func(a rt.Nat, b rt.Nat) bool {
+		x6 := leanfn.InstBEqOptionBeq(leanfn.InstBEqOfDecidableEq(func(a rt.Nat, b rt.Nat) bool {
 			return a == b
 		}), votedFor, votedFor2)
 		if x6 {
 			x10 := rt.Len(log)
-			return x10 == rt.Len(log2) && lean.ArrayIsEqvAux(log, log2, func(x7 raft.Entry, x8 raft.Entry) bool {
+			return x10 == rt.Len(log2) && leanfn.ArrayIsEqvAux(log, log2, func(x7 raft.Entry, x8 raft.Entry) bool {
 				return raft.InstBEqEntryBeq(x7, x8)
 			}, x10)
 		}
@@ -669,8 +672,10 @@ func instBEqMsgBeq(x raft.Msg, x2 raft.Msg) bool {
 				return lastIndex == lastIndex2 && lastTerm == lastTerm2
 			}
 			return x3
-		default:
+		case raft.MsgVote, raft.MsgAppendEntries, raft.MsgAppendReply:
 			return false
+		default:
+			panic(rt.InvalidValue("Examples.Raft.Msg", x2))
 		}
 	case raft.MsgVote:
 		term3 := x.Term
@@ -680,8 +685,10 @@ func instBEqMsgBeq(x raft.Msg, x2 raft.Msg) bool {
 			term4 := x2.Term
 			granted2 := x2.Granted
 			return term3 == term4 && granted == granted2
-		default:
+		case raft.MsgRequestVote, raft.MsgAppendEntries, raft.MsgAppendReply:
 			return false
+		default:
+			panic(rt.InvalidValue("Examples.Raft.Msg", x2))
 		}
 	case raft.MsgAppendEntries:
 		term5 := x.Term
@@ -705,7 +712,7 @@ func instBEqMsgBeq(x raft.Msg, x2 raft.Msg) bool {
 						x16 := rt.Len(entries)
 						x18 := x16 == rt.Len(entries2)
 						if x18 {
-							return lean.ArrayIsEqvAux(entries, entries2, func(x13 raft.Entry, x14 raft.Entry) bool {
+							return leanfn.ArrayIsEqvAux(entries, entries2, func(x13 raft.Entry, x14 raft.Entry) bool {
 								return raft.InstBEqEntryBeq(x13, x14)
 							}, x16) && commit == commit2
 						}
@@ -716,8 +723,10 @@ func instBEqMsgBeq(x raft.Msg, x2 raft.Msg) bool {
 				return x11
 			}
 			return x10
-		default:
+		case raft.MsgRequestVote, raft.MsgVote, raft.MsgAppendReply:
 			return false
+		default:
+			panic(rt.InvalidValue("Examples.Raft.Msg", x2))
 		}
 	case raft.MsgAppendReply:
 		term7 := x.Term
@@ -733,11 +742,13 @@ func instBEqMsgBeq(x raft.Msg, x2 raft.Msg) bool {
 				return success == success2 && index == index2
 			}
 			return x22
-		default:
+		case raft.MsgRequestVote, raft.MsgVote, raft.MsgAppendEntries:
 			return false
+		default:
+			panic(rt.InvalidValue("Examples.Raft.Msg", x2))
 		}
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Examples.Raft.Msg", x))
 	}
 }
 
@@ -858,7 +869,7 @@ func showPacket(p raft.Packet) string {
 			y = x23 + "fail"
 		}
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Examples.Raft.Msg", x))
 	}
 	return "n" + p.Src.String() + "→n" + p.Dst.String() + " " + y
 }
@@ -866,8 +877,8 @@ func showPacket(p raft.Packet) string {
 // takeOne is Lean's `Examples.RaftKit.takeOne` (Examples/RaftKit.lean:286).
 func takeOne(p raft.Packet, l []raft.Packet) rt.Option[[]raft.Packet] {
 	x := instBEqPacket()
-	if lean.ListElem(x, p, l) {
-		return rt.Some(lean.ListEraseTR(x, l, p))
+	if leanfn.ListElem(x, p, l) {
+		return rt.Some(leanfn.ListEraseTR(x, l, p))
 	}
 	return rt.None[[]raft.Packet]()
 }
@@ -1054,7 +1065,7 @@ func auditOnRestarted(a Audit, i rt.Nat, st Persistent) Audit {
 	var y3 []rt.Pair[Fault, string]
 	x59 := st.VotedFor
 	x60 := cur.VotedFor
-	if lean.InstBEqOptionBeq(lean.InstBEqOfDecidableEq(func(a4 rt.Nat, b rt.Nat) bool {
+	if leanfn.InstBEqOptionBeq(leanfn.InstBEqOfDecidableEq(func(a4 rt.Nat, b rt.Nat) bool {
 		return a4 == b
 	}), x59, x60) {
 		y3 = nil
@@ -1068,7 +1079,7 @@ func auditOnRestarted(a Audit, i rt.Nat, st Persistent) Audit {
 	x82 := rt.Len(x77)
 	x84 := x82 == rt.Len(x78)
 	if x84 {
-		y5 = lean.ArrayIsEqvAux(x77, x78, func(x79 raft.Entry, x80 raft.Entry) bool {
+		y5 = leanfn.ArrayIsEqvAux(x77, x78, func(x79 raft.Entry, x80 raft.Entry) bool {
 			return raft.InstBEqEntryBeq(x79, x80)
 		}, x82)
 	} else {
@@ -1148,7 +1159,7 @@ func AuditStep(a Audit, e HostEvent) Audit {
 	case HostEventQuiesced:
 		y = auditOnQuiesced(a)
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Examples.RaftKit.HostEvent", e))
 	}
 	audit2 := y
 	audit2.Events = y.Events.Add(rt.NatOf(1))
