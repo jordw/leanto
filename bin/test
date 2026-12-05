@@ -22,7 +22,8 @@
 #   2b. explore: tests/explore/run.sh (Paxos and its mutants, bounded
 #      exhaustive exploration) must give the expected verdicts, and its
 #      output must match tests/explore/explore.txt
-#   9. Python: snapshot of the generated package (tests/py/gen),
+#   9. Python: snapshot of the generated package (tests/py/gen, and
+#      tests/py/pyonly from Fixtures/PyOnly.lean),
 #      pyright --strict over it and
 #      the tests, every module imported with warnings as errors, pytest
 #  10. Rust: snapshot of the generated crate (tests/rs/gen), cargo clippy
@@ -221,6 +222,9 @@ check "$tmp/javagen" tests/java/gen
 echo "== python: snapshot"
 devpkg lake exe leanto gen Fixtures --to py --out "/work/$rel/pygen" > /dev/null
 check "$tmp/pygen" tests/py/gen
+# shapes only Python is tested on so far (Fixtures/PyOnly.lean)
+devpkg lake exe leanto gen Fixtures.PyOnly --to py --out "/work/$rel/pyonly" > /dev/null
+check "$tmp/pyonly" tests/py/pyonly
 if $failed; then
   echo "snapshots differ (bin/test --update rewrites them)" >&2
   exit 1

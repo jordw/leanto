@@ -174,6 +174,17 @@ def padOf (ind : Nat) : String := String.join (List.replicate ind "    ")
 
 /-! ## Types -/
 
+/-- A type parameter: `α` → `A`, with `_` added while it names a class or
+anything else at module level (`structure A` and `{α}`: audit/py F4). -/
+def typeVarM (n : String) : PM String := do
+  let globals := (← read).globals
+  let mut v := typeVar n
+  while globals.contains v do v := v ++ "_"
+  return v
+
+def typeParams (ps : List String) : PM String := do
+  if ps.isEmpty then return "" else return s!"[{", ".intercalate (← ps.mapM typeVarM)}]"
+
 partial def ty : Ty → PM String
   | .nat | .int | .uint _ | .index => return "int"
   | .bounded _ => return "int"
@@ -192,7 +203,7 @@ partial def ty : Ty → PM String
   | .fn as r => return s!"{← useStd "Callable"}[[{", ".intercalate (← as.mapM ty)}], {← ty r}]"
   | .named n [] => useSymbol n
   | .named n as => return s!"{← useSymbol n}[{", ".intercalate (← as.mapM ty)}]"
-  | .var n => return typeVar n
+  | .var n => typeVarM n
 
 /-- Substitute type arguments for type parameters. -/
 partial def substTy (s : List (String × Ty)) : Ty → Ty
@@ -865,14 +876,11 @@ end
 
 /-! ## Declarations -/
 
-def typeParams (ps : List String) : String :=
-  if ps.isEmpty then "" else s!"[{", ".intercalate (ps.map typeVar)}]"
-
 def dataclass (name : String) (ps : List String) (fs : List Field) : PM String := do
   let dc ← useStd "dataclass"
   let lines ← fs.mapM fun f => return s!"    {member f.name}: {← ty f.ty}\n"
   let body := if lines.isEmpty then "    pass\n" else String.join lines
-  return s!"@{dc}(frozen=True, slots=True)\nclass {name}{typeParams ps}:\n{body}"
+  return s!"@{dc}(frozen=True, slots=True)\nclass {name}{← typeParams ps}:\n{body}"
 
 def typeDecl (d : TypeDecl) : PM (List String) := do
   let name ← useSymbol d.name
@@ -889,8 +897,9 @@ def typeDecl (d : TypeDecl) : PM (List String) := do
       let used := c.fields.flatMap (tyVars ·.ty)
       let cps := ps.filter used.contains
       let cls ← useSymbol (n ++ Name.mkSimple c.name)
-      return if cps.isEmpty then cls else s!"{cls}[{", ".intercalate (cps.map typeVar)}]"
-    return classes ++ [s!"type {name}{typeParams ps} = {" | ".intercalate alts}\n"]
+      let vs ← cps.mapM typeVarM
+      return if cps.isEmpty then cls else s!"{cls}[{", ".intercalate vs}]"
+    return classes ++ [s!"type {name}{← typeParams ps} = {" | ".intercalate alts}\n"]
 
 def fnDecl (f : FnDecl) : PM String := do
   -- `N` and `n` are both `n` in Python
@@ -919,7 +928,7 @@ def fnDecl (f : FnDecl) : PM String := do
     | _ => false
   let once (v : String) : Bool := (sigVars.filter (· == v)).length == 1 && bare v
   let ignore := if f.typeParams.any (fun v => !argVars.contains v || once v) then "  # pyright: ignore[reportInvalidTypeVarUse]" else ""
-  return s!"def {name}{typeParams f.typeParams}({", ".intercalate ps}) -> {← ty f.ret}:{ignore}\n    \"\"\"{doc}\"\"\"\n{body}"
+  return s!"def {name}{← typeParams f.typeParams}({", ".intercalate ps}) -> {← ty f.ret}:{ignore}\n    \"\"\"{doc}\"\"\"\n{body}"
 
 /-! ## JSON codecs (docs/design.md §3.5)
 
@@ -1029,8 +1038,8 @@ def codecDecl (d : TypeDecl) : PM String := do
   | _, ps =>
     let t ← ty (.named d.name (ps.map .var))
     let body ← withReader ({ · with codecVars := ps.map fun p => (p, codecVar p) }) (codecBody d tsName t)
-    let args ← ps.mapM fun p => return s!"{codecVar p}: {codec}[{typeVar p}]"
-    return s!"def {name}{typeParams ps}({", ".intercalate args}) -> {codec}[{t}]:\n    \"\"\"{doc}\"\"\"\n\n{body}"
+    let args ← ps.mapM fun p => return s!"{codecVar p}: {codec}[{← typeVarM p}]"
+    return s!"def {name}{← typeParams ps}({", ".intercalate args}) -> {codec}[{t}]:\n    \"\"\"{doc}\"\"\"\n\n{body}"
 
 /-- The file of a Lean module, relative to the output root. A module that
 also has submodules is its package's `__init__.py`. -/

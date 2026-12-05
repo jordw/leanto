@@ -24,7 +24,7 @@ globs = ["Examples", "Examples.+"]
 [[lean_lib]]
 name = "Fixtures"
 srcDir = ".."
-roots = ["Fixtures", "Fixtures.Unsupported", "Fixtures.PlainNumbers"]
+roots = ["Fixtures", "Fixtures.Unsupported", "Fixtures.PlainNumbers", "Fixtures.PyOnly"]
 
 [[lean_lib]]
 name = "Specs"
