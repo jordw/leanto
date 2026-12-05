@@ -11,20 +11,23 @@ pub struct Money {
 
 /// JSON codec of `Money` (Lean `Fixtures.Classes.Money`, docs/design.md §3.5).
 pub fn money_codec() -> crate::rt::Codec<Money> {
-    crate::rt::Codec::new(
-        |v: &Money, out: &mut String| {
-            out.push('{');
-            crate::rt::json_key(out, "cents");
-            crate::rt::nat_codec().encode_into(&v.cents, out);
-            out.push('}');
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Money, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a Money (an object)")?;
-            Ok(Money {
-                cents: crate::rt::decode_field(o, path, "cents", &crate::rt::nat_codec())?,
-            })
-        },
-    )
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Money>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Money, out: &mut String| {
+                out.push('{');
+                crate::rt::json_key(out, "cents");
+                crate::rt::nat_codec().encode_into(&v.cents, out);
+                out.push('}');
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Money, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a Money (an object)")?;
+                Ok(Money {
+                    cents: crate::rt::decode_field(o, path, "cents", &crate::rt::nat_codec())?,
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Money {
@@ -56,7 +59,7 @@ pub fn same_amount(a: Money, b: Money) -> bool {
 }
 
 /// Lean: `Fixtures.Classes.countEq` (Fixtures/Classes.lean:15)
-pub fn count_eq<A: Clone + 'static>(inst: BEq<A>, x: A, xs: List<A>) -> Nat {
+pub fn count_eq<A: Clone + Send + Sync + 'static>(inst: BEq<A>, x: A, xs: List<A>) -> Nat {
     xs.fold(Nat::from(0), |n, y| {
         if (inst.beq)(x.clone(), y) { n + 1 } else { n }
     })

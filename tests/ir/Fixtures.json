@@ -31298,6 +31298,196 @@
           {"name": "ys", "k": "var"}]}]},
       "k": "return"}]}],
   "classes": []},
+ {"types":
+  [{"params": [],
+    "name": "Fixtures.CodecNames.Sink",
+    "k": "union",
+    "ctors":
+    [{"name": "buf",
+      "fields": [{"ty": "string", "name": "out"}, {"ty": "nat", "name": "v"}]},
+     {"name": "read",
+      "fields":
+      [{"ty": "nat", "name": "j"},
+       {"ty": "string", "name": "o"},
+       {"ty": {"of": "nat", "k": "list"}, "name": "path"}]},
+     {"name": "swap",
+      "fields": [{"ty": "nat", "name": "f1"}, {"ty": "string", "name": "f0"}]},
+     {"name": "empty", "fields": []}]},
+   {"params": [],
+    "name": "Fixtures.CodecNames.Frame",
+    "k": "struct",
+    "fields":
+    [{"ty": "nat", "name": "out"},
+     {"ty": "string", "name": "v"},
+     {"ty": "bool", "name": "j"},
+     {"ty":
+      {"of": {"name": "Fixtures.CodecNames.Sink", "k": "named", "args": []},
+       "k": "list"},
+      "name": "o"}]},
+   {"params": ["a"],
+    "name": "Fixtures.CodecNames.Wrap",
+    "k": "union",
+    "ctors":
+    [{"name": "one",
+      "fields":
+      [{"ty": {"name": "a", "k": "var"}, "name": "e_a"},
+       {"ty": {"of": {"name": "a", "k": "var"}, "k": "list"}, "name": "out"}]},
+     {"name": "none", "fields": []}]}],
+  "shared": {},
+  "module": "Fixtures.CodecNames",
+  "hidden": [],
+  "fns":
+  [{"typeParams": [],
+    "source": {"line": 31, "file": "Fixtures/CodecNames.lean", "col": 1},
+    "ret":
+    {"of": {"name": "Fixtures.CodecNames.Sink", "k": "named", "args": []},
+     "k": "list"},
+    "params": [{"ty": "nat", "name": "k"}],
+    "name": "Fixtures.CodecNames.sinks",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "list_cons",
+       "k": "prim",
+       "args":
+       [{"ty": "Fixtures.CodecNames.Sink",
+         "k": "construct",
+         "ctor": "buf",
+         "args":
+         {"v": {"name": "k", "k": "var"},
+          "out": {"lit": {"value": "x\"y", "k": "str"}, "k": "lit"}}},
+        {"op": "list_cons",
+         "k": "prim",
+         "args":
+         [{"ty": "Fixtures.CodecNames.Sink",
+           "k": "construct",
+           "ctor": "read",
+           "args":
+           {"path":
+            {"op": "list_cons",
+             "k": "prim",
+             "args":
+             [{"name": "k", "k": "var"},
+              {"op": "list_cons",
+               "k": "prim",
+               "args":
+               [{"lit": {"value": "2", "k": "nat"}, "k": "lit"},
+                {"op": "list_nil", "k": "prim", "args": []}]}]},
+            "o": {"lit": {"value": "o", "k": "str"}, "k": "lit"},
+            "j":
+            {"op": "nat_add",
+             "k": "prim",
+             "args":
+             [{"name": "k", "k": "var"},
+              {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}}},
+          {"op": "list_cons",
+           "k": "prim",
+           "args":
+           [{"ty": "Fixtures.CodecNames.Sink",
+             "k": "construct",
+             "ctor": "swap",
+             "args":
+             {"f1": {"lit": {"value": "7", "k": "nat"}, "k": "lit"},
+              "f0": {"lit": {"value": "f", "k": "str"}, "k": "lit"}}},
+            {"op": "list_cons",
+             "k": "prim",
+             "args":
+             [{"ty": "Fixtures.CodecNames.Sink",
+               "k": "construct",
+               "ctor": "empty",
+               "args": {}},
+              {"op": "list_nil", "k": "prim", "args": []}]}]}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 34, "file": "Fixtures/CodecNames.lean", "col": 1},
+    "ret":
+    {"snd":
+     {"name": "Fixtures.CodecNames.Wrap",
+      "k": "named",
+      "args": [{"name": "Fixtures.CodecNames.Sink", "k": "named", "args": []}]},
+     "k": "prod",
+     "fst": {"name": "Fixtures.CodecNames.Frame", "k": "named", "args": []}},
+    "params": [{"ty": "nat", "name": "k"}],
+    "name": "Fixtures.CodecNames.samples",
+    "exported": true,
+    "body":
+    [{"value":
+      {"k": "call",
+       "fn": "Fixtures.CodecNames.sinks",
+       "args": [{"name": "k", "k": "var"}]},
+      "ty":
+      {"of": {"name": "Fixtures.CodecNames.Sink", "k": "named", "args": []},
+       "k": "list"},
+      "name": "xs",
+      "k": "let"},
+     {"value":
+      {"ty": "Fixtures.CodecNames.Frame",
+       "k": "construct",
+       "ctor": "mk",
+       "args":
+       {"v": {"lit": {"value": "v", "k": "str"}, "k": "lit"},
+        "out": {"name": "k", "k": "var"},
+        "o":
+        {"op": "list_dropn",
+         "k": "prim",
+         "args":
+         [{"op": "nat_mod",
+           "k": "prim",
+           "args":
+           [{"name": "k", "k": "var"},
+            {"lit": {"value": "3", "k": "nat"}, "k": "lit"}]},
+          {"name": "xs", "k": "var"}]},
+        "j":
+        {"op": "nat_eq",
+         "k": "prim",
+         "args":
+         [{"op": "nat_mod",
+           "k": "prim",
+           "args":
+           [{"name": "k", "k": "var"},
+            {"lit": {"value": "2", "k": "nat"}, "k": "lit"}]},
+          {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}}},
+      "ty": {"name": "Fixtures.CodecNames.Frame", "k": "named", "args": []},
+      "name": "x9",
+      "k": "let"},
+     {"then":
+      [{"value":
+        {"op": "prod_mk",
+         "k": "prim",
+         "args":
+         [{"name": "x9", "k": "var"},
+          {"ty": "Fixtures.CodecNames.Wrap",
+           "k": "construct",
+           "ctor": "none",
+           "args": {}}]},
+        "k": "return"}],
+      "k": "if",
+      "else":
+      [{"value":
+        {"op": "prod_mk",
+         "k": "prim",
+         "args":
+         [{"name": "x9", "k": "var"},
+          {"ty": "Fixtures.CodecNames.Wrap",
+           "k": "construct",
+           "ctor": "one",
+           "args":
+           {"out": {"name": "xs", "k": "var"},
+            "e_a":
+            {"ty": "Fixtures.CodecNames.Sink",
+             "k": "construct",
+             "ctor": "buf",
+             "args":
+             {"v": {"name": "k", "k": "var"},
+              "out": {"lit": {"value": "out", "k": "str"}, "k": "lit"}}}}}]},
+        "k": "return"}],
+      "cond":
+      {"op": "nat_eq",
+       "k": "prim",
+       "args":
+       [{"name": "k", "k": "var"},
+        {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}}]}],
+  "classes": []},
  {"types": [],
   "shared": {},
   "module": "Fixtures.Collections",

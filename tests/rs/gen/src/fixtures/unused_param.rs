@@ -15,20 +15,23 @@ pub enum Either<A> {
 
 /// JSON codec of `Tagged` (Lean `Fixtures.UnusedParam.Tagged`, docs/design.md §3.5).
 pub fn tagged_codec() -> crate::rt::Codec<Tagged> {
-    crate::rt::Codec::new(
-        |v: &Tagged, out: &mut String| {
-            out.push('{');
-            crate::rt::json_key(out, "n");
-            crate::rt::nat_codec().encode_into(&v.n, out);
-            out.push('}');
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Tagged, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a Tagged (an object)")?;
-            Ok(Tagged {
-                n: crate::rt::decode_field(o, path, "n", &crate::rt::nat_codec())?,
-            })
-        },
-    )
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Tagged>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Tagged, out: &mut String| {
+                out.push('{');
+                crate::rt::json_key(out, "n");
+                crate::rt::nat_codec().encode_into(&v.n, out);
+                out.push('}');
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Tagged, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a Tagged (an object)")?;
+                Ok(Tagged {
+                    n: crate::rt::decode_field(o, path, "n", &crate::rt::nat_codec())?,
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Tagged {
@@ -50,12 +53,12 @@ pub fn either_codec<A: 'static>(c_a: crate::rt::Codec<A>) -> crate::rt::Codec<Ei
     crate::rt::Codec::new(
         move |v: &Either<A>, out: &mut String| {
             match v {
-                Either::Left { a } => {
+                Either::Left { a: f0 } => {
                     out.push_str("{\"tag\":");
                     crate::rt::json_str(out, "left");
                     out.push(',');
                     crate::rt::json_key(out, "a");
-                    e_a.encode_into(a, out);
+                    e_a.encode_into(f0, out);
                     out.push('}');
                 }
                 Either::None_ => {

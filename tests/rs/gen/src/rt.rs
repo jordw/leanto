@@ -18,26 +18,34 @@
 use std::collections::{BTreeMap, VecDeque};
 use std::fmt;
 use std::ops::Deref;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 // `Nat` and `Int` (and what takes or returns them) need the `bigint` feature,
 // which `leanto gen` turns on exactly when the generated code uses them: a
 // crate over fixed-width integers, strings and collections has no num-* crate.
+#[cfg(feature = "bigint")]
 use std::cmp::Ordering;
+#[cfg(feature = "bigint")]
 use std::ops::{Add, BitAnd, BitOr, BitXor, Div, Mul, Neg, Rem, Shl, Shr, Sub};
+#[cfg(feature = "bigint")]
 use std::str::FromStr;
 
+#[cfg(feature = "bigint")]
 use num_bigint::{BigInt, BigUint};
+#[cfg(feature = "bigint")]
 use num_integer::Integer;
+#[cfg(feature = "bigint")]
 use num_traits::{Signed, ToPrimitive};
 
 // ---------------------------------------------------------------------------
 // Nat
 
+#[cfg(feature = "bigint")]
 /// Lean's `Nat`: a natural number of any size.
 #[derive(Clone, PartialEq, Eq, Hash)]
 pub struct Nat(N);
 
+#[cfg(feature = "bigint")]
 /// Invariant: `Big` only holds values above `u64::MAX`.
 #[derive(Clone, PartialEq, Eq, Hash)]
 enum N {
@@ -45,6 +53,7 @@ enum N {
     Big(Arc<BigUint>),
 }
 
+#[cfg(feature = "bigint")]
 impl Nat {
     pub const ZERO: Nat = Nat(N::Small(0));
 
@@ -107,40 +116,84 @@ impl Nat {
     }
 }
 
+#[cfg(feature = "bigint")]
 impl Default for Nat {
     fn default() -> Nat {
         Nat::ZERO
     }
 }
 
+#[cfg(feature = "bigint")]
 impl From<u64> for Nat {
     fn from(n: u64) -> Nat {
         Nat(N::Small(n))
     }
 }
 
+#[cfg(feature = "bigint")]
 impl From<BigUint> for Nat {
     fn from(b: BigUint) -> Nat {
         Nat::of_big(b)
     }
 }
 
+#[cfg(feature = "bigint")]
 impl From<&Nat> for BigUint {
     fn from(n: &Nat) -> BigUint {
         n.to_big()
     }
 }
 
+#[cfg(feature = "bigint")]
 impl FromStr for Nat {
     type Err = num_bigint::ParseBigIntError;
     fn from_str(s: &str) -> Result<Nat, Self::Err> {
         match s.parse::<u64>() {
             Ok(n) => Ok(Nat(N::Small(n))),
+            Err(_) if s.len() > DIGITS_DIRECT && s.bytes().all(|b| b.is_ascii_digit()) => {
+                Ok(Nat::of_big(parse_decimal(s.as_bytes())))
+            }
             Err(_) => s.parse::<BigUint>().map(Nat::of_big),
         }
     }
 }
 
+/// Digit strings up to this long are parsed by num-bigint directly.
+#[cfg(feature = "bigint")]
+const DIGITS_DIRECT: usize = 1000;
+
+/// The value of a string of ASCII decimal digits. num-bigint's own parse is
+/// quadratic in the length (a 400,000-digit JSON string took 4 s); this one
+/// splits the digits in two (the low half `DIGITS_DIRECT · 2^k` digits
+/// long), parses each half, and combines them as `high · 10^(that) + low`
+/// with the powers computed once by squaring: M(n) log n, as fast as
+/// num-bigint's multiplication allows (docs/costs.md).
+#[cfg(feature = "bigint")]
+fn parse_decimal(d: &[u8]) -> BigUint {
+    // pows[k] = 10^(DIGITS_DIRECT · 2^k), up to the first at least as long as `d`
+    let mut pows = vec![BigUint::from(10u32).pow(DIGITS_DIRECT as u32)];
+    while DIGITS_DIRECT << pows.len() < d.len() {
+        let last = &pows[pows.len() - 1];
+        let next = last * last;
+        pows.push(next);
+    }
+    fn go(d: &[u8], pows: &[BigUint]) -> BigUint {
+        if d.len() <= DIGITS_DIRECT {
+            return BigUint::parse_bytes(d, 10).unwrap_or_default();
+        }
+        // the largest k with DIGITS_DIRECT · 2^k < len: the high part is at
+        // most as long as the low one
+        let mut k = 0;
+        while DIGITS_DIRECT << (k + 1) < d.len() {
+            k += 1;
+        }
+        let (hi, lo) = d.split_at(d.len() - (DIGITS_DIRECT << k));
+        go(hi, pows) * &pows[k] + go(lo, pows)
+    }
+    go(d, &pows)
+}
+
+#[cfg(feature = "bigint")]
 impl fmt::Display for Nat {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match &self.0 {
@@ -150,12 +203,14 @@ impl fmt::Display for Nat {
     }
 }
 
+#[cfg(feature = "bigint")]
 impl fmt::Debug for Nat {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         fmt::Display::fmt(self, f)
     }
 }
 
+#[cfg(feature = "bigint")]
 impl Ord for Nat {
     fn cmp(&self, other: &Nat) -> Ordering {
         match (&self.0, &other.0) {
@@ -167,36 +222,42 @@ impl Ord for Nat {
     }
 }
 
+#[cfg(feature = "bigint")]
 impl PartialOrd for Nat {
     fn partial_cmp(&self, other: &Nat) -> Option<Ordering> {
         Some(self.cmp(other))
     }
 }
 
+#[cfg(feature = "bigint")]
 impl PartialEq<u64> for Nat {
     fn eq(&self, other: &u64) -> bool {
         self.0 == N::Small(*other)
     }
 }
 
+#[cfg(feature = "bigint")]
 impl PartialEq<Nat> for u64 {
     fn eq(&self, other: &Nat) -> bool {
         other == self
     }
 }
 
+#[cfg(feature = "bigint")]
 impl PartialOrd<u64> for Nat {
     fn partial_cmp(&self, other: &u64) -> Option<Ordering> {
         Some(self.cmp(&Nat::from(*other)))
     }
 }
 
+#[cfg(feature = "bigint")]
 impl PartialOrd<Nat> for u64 {
     fn partial_cmp(&self, other: &Nat) -> Option<Ordering> {
         Some(Nat::from(*self).cmp(other))
     }
 }
 
+#[cfg(feature = "bigint")]
 fn nat_add(a: &Nat, b: &Nat) -> Nat {
     if let (N::Small(x), N::Small(y)) = (&a.0, &b.0)
         && let Some(z) = x.checked_add(*y)
@@ -206,6 +267,7 @@ fn nat_add(a: &Nat, b: &Nat) -> Nat {
     Nat::of_big(a.to_big() + b.to_big())
 }
 
+#[cfg(feature = "bigint")]
 /// Truncates at zero: `3 - 5 = 0`.
 fn nat_sub(a: &Nat, b: &Nat) -> Nat {
     if a <= b {
@@ -217,6 +279,7 @@ fn nat_sub(a: &Nat, b: &Nat) -> Nat {
     Nat::of_big(a.to_big() - b.to_big())
 }
 
+#[cfg(feature = "bigint")]
 fn nat_mul(a: &Nat, b: &Nat) -> Nat {
     if let (N::Small(x), N::Small(y)) = (&a.0, &b.0)
         && let Some(z) = x.checked_mul(*y)
@@ -226,6 +289,7 @@ fn nat_mul(a: &Nat, b: &Nat) -> Nat {
     Nat::of_big(a.to_big() * b.to_big())
 }
 
+#[cfg(feature = "bigint")]
 /// Division by zero is zero.
 fn nat_div(a: &Nat, b: &Nat) -> Nat {
     if *b == 0 {
@@ -237,6 +301,7 @@ fn nat_div(a: &Nat, b: &Nat) -> Nat {
     Nat::of_big(a.to_big() / b.to_big())
 }
 
+#[cfg(feature = "bigint")]
 /// Modulo zero is the dividend.
 fn nat_rem(a: &Nat, b: &Nat) -> Nat {
     if *b == 0 {
@@ -248,6 +313,7 @@ fn nat_rem(a: &Nat, b: &Nat) -> Nat {
     Nat::of_big(a.to_big() % b.to_big())
 }
 
+#[cfg(feature = "bigint")]
 fn nat_shl(a: &Nat, b: &Nat) -> Nat {
     if *a == 0 {
         return Nat::ZERO;
@@ -262,6 +328,7 @@ fn nat_shl(a: &Nat, b: &Nat) -> Nat {
     Nat::of_big(a.to_big() << s)
 }
 
+#[cfg(feature = "bigint")]
 fn nat_shr(a: &Nat, b: &Nat) -> Nat {
     let Some(s) = b.to_u64() else {
         return Nat::ZERO;
@@ -275,6 +342,7 @@ fn nat_shr(a: &Nat, b: &Nat) -> Nat {
     }
 }
 
+#[cfg(feature = "bigint")]
 fn nat_and(a: &Nat, b: &Nat) -> Nat {
     if let (N::Small(x), N::Small(y)) = (&a.0, &b.0) {
         return Nat(N::Small(x & y));
@@ -282,6 +350,7 @@ fn nat_and(a: &Nat, b: &Nat) -> Nat {
     Nat::of_big(a.to_big() & b.to_big())
 }
 
+#[cfg(feature = "bigint")]
 fn nat_or(a: &Nat, b: &Nat) -> Nat {
     if let (N::Small(x), N::Small(y)) = (&a.0, &b.0) {
         return Nat(N::Small(x | y));
@@ -289,6 +358,7 @@ fn nat_or(a: &Nat, b: &Nat) -> Nat {
     Nat::of_big(a.to_big() | b.to_big())
 }
 
+#[cfg(feature = "bigint")]
 fn nat_xor(a: &Nat, b: &Nat) -> Nat {
     if let (N::Small(x), N::Small(y)) = (&a.0, &b.0) {
         return Nat(N::Small(x ^ y));
@@ -296,6 +366,7 @@ fn nat_xor(a: &Nat, b: &Nat) -> Nat {
     Nat::of_big(a.to_big() ^ b.to_big())
 }
 
+#[cfg(feature = "bigint")]
 impl Nat {
     /// `Nat.pow`: `0 ^ 0 = 1`.
     pub fn pow(&self, e: &Nat) -> Nat {
@@ -315,6 +386,7 @@ impl Nat {
     }
 }
 
+#[cfg(feature = "bigint")]
 /// `impl Op<R> for L` for owned and borrowed operands, through `f(&L, &R)`.
 macro_rules! binop {
     ($ty:ty, $tr:ident, $m:ident, $f:ident, $lit:ty) => {
@@ -369,24 +441,36 @@ macro_rules! binop {
     };
 }
 
+#[cfg(feature = "bigint")]
 binop!(Nat, Add, add, nat_add, u64);
+#[cfg(feature = "bigint")]
 binop!(Nat, Sub, sub, nat_sub, u64);
+#[cfg(feature = "bigint")]
 binop!(Nat, Mul, mul, nat_mul, u64);
+#[cfg(feature = "bigint")]
 binop!(Nat, Div, div, nat_div, u64);
+#[cfg(feature = "bigint")]
 binop!(Nat, Rem, rem, nat_rem, u64);
+#[cfg(feature = "bigint")]
 binop!(Nat, Shl, shl, nat_shl, u64);
+#[cfg(feature = "bigint")]
 binop!(Nat, Shr, shr, nat_shr, u64);
+#[cfg(feature = "bigint")]
 binop!(Nat, BitAnd, bitand, nat_and, u64);
+#[cfg(feature = "bigint")]
 binop!(Nat, BitOr, bitor, nat_or, u64);
+#[cfg(feature = "bigint")]
 binop!(Nat, BitXor, bitxor, nat_xor, u64);
 
 // ---------------------------------------------------------------------------
 // Int
 
+#[cfg(feature = "bigint")]
 /// Lean's `Int`: an integer of any size.
 #[derive(Clone, PartialEq, Eq, Hash)]
 pub struct Int(I);
 
+#[cfg(feature = "bigint")]
 /// Invariant: `Big` only holds values outside the `i64` range.
 #[derive(Clone, PartialEq, Eq, Hash)]
 enum I {
@@ -394,6 +478,7 @@ enum I {
     Big(Arc<BigInt>),
 }
 
+#[cfg(feature = "bigint")]
 impl Int {
     pub const ZERO: Int = Int(I::Small(0));
 
@@ -440,18 +525,21 @@ impl Int {
     }
 }
 
+#[cfg(feature = "bigint")]
 impl Default for Int {
     fn default() -> Int {
         Int::ZERO
     }
 }
 
+#[cfg(feature = "bigint")]
 impl From<i64> for Int {
     fn from(n: i64) -> Int {
         Int(I::Small(n))
     }
 }
 
+#[cfg(feature = "bigint")]
 impl From<Nat> for Int {
     fn from(n: Nat) -> Int {
         match n.0 {
@@ -464,22 +552,36 @@ impl From<Nat> for Int {
     }
 }
 
+#[cfg(feature = "bigint")]
 impl From<BigInt> for Int {
     fn from(b: BigInt) -> Int {
         Int::of_big(b)
     }
 }
 
+#[cfg(feature = "bigint")]
 impl FromStr for Int {
     type Err = num_bigint::ParseBigIntError;
     fn from_str(s: &str) -> Result<Int, Self::Err> {
         match s.parse::<i64>() {
             Ok(n) => Ok(Int(I::Small(n))),
-            Err(_) => s.parse::<BigInt>().map(Int::of_big),
+            Err(_) => {
+                let (neg, d) = match s.strip_prefix('-') {
+                    Some(d) => (true, d),
+                    None => (false, s),
+                };
+                if d.len() > DIGITS_DIRECT && d.bytes().all(|b| b.is_ascii_digit()) {
+                    let m = BigInt::from(parse_decimal(d.as_bytes()));
+                    Ok(Int::of_big(if neg { -m } else { m }))
+                } else {
+                    s.parse::<BigInt>().map(Int::of_big)
+                }
+            }
         }
     }
 }
 
+#[cfg(feature = "bigint")]
 impl fmt::Display for Int {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match &self.0 {
@@ -489,12 +591,14 @@ impl fmt::Display for Int {
     }
 }
 
+#[cfg(feature = "bigint")]
 impl fmt::Debug for Int {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         fmt::Display::fmt(self, f)
     }
 }
 
+#[cfg(feature = "bigint")]
 impl Ord for Int {
     fn cmp(&self, other: &Int) -> Ordering {
         match (&self.0, &other.0) {
@@ -504,36 +608,42 @@ impl Ord for Int {
     }
 }
 
+#[cfg(feature = "bigint")]
 impl PartialOrd for Int {
     fn partial_cmp(&self, other: &Int) -> Option<Ordering> {
         Some(self.cmp(other))
     }
 }
 
+#[cfg(feature = "bigint")]
 impl PartialEq<i64> for Int {
     fn eq(&self, other: &i64) -> bool {
         self.0 == I::Small(*other)
     }
 }
 
+#[cfg(feature = "bigint")]
 impl PartialEq<Int> for i64 {
     fn eq(&self, other: &Int) -> bool {
         other == self
     }
 }
 
+#[cfg(feature = "bigint")]
 impl PartialOrd<i64> for Int {
     fn partial_cmp(&self, other: &i64) -> Option<Ordering> {
         Some(self.cmp(&Int::from(*other)))
     }
 }
 
+#[cfg(feature = "bigint")]
 impl PartialOrd<Int> for i64 {
     fn partial_cmp(&self, other: &Int) -> Option<Ordering> {
         Some(Int::from(*self).cmp(other))
     }
 }
 
+#[cfg(feature = "bigint")]
 fn int_add(a: &Int, b: &Int) -> Int {
     if let (I::Small(x), I::Small(y)) = (&a.0, &b.0)
         && let Some(z) = x.checked_add(*y)
@@ -543,6 +653,7 @@ fn int_add(a: &Int, b: &Int) -> Int {
     Int::of_big(a.to_big() + b.to_big())
 }
 
+#[cfg(feature = "bigint")]
 fn int_sub(a: &Int, b: &Int) -> Int {
     if let (I::Small(x), I::Small(y)) = (&a.0, &b.0)
         && let Some(z) = x.checked_sub(*y)
@@ -552,6 +663,7 @@ fn int_sub(a: &Int, b: &Int) -> Int {
     Int::of_big(a.to_big() - b.to_big())
 }
 
+#[cfg(feature = "bigint")]
 fn int_mul(a: &Int, b: &Int) -> Int {
     if let (I::Small(x), I::Small(y)) = (&a.0, &b.0)
         && let Some(z) = x.checked_mul(*y)
@@ -561,6 +673,7 @@ fn int_mul(a: &Int, b: &Int) -> Int {
     Int::of_big(a.to_big() * b.to_big())
 }
 
+#[cfg(feature = "bigint")]
 /// Euclidean division (`Int.ediv`): the remainder is never negative.
 /// Division by zero is zero.
 fn int_div(a: &Int, b: &Int) -> Int {
@@ -581,6 +694,7 @@ fn int_div(a: &Int, b: &Int) -> Int {
     })
 }
 
+#[cfg(feature = "bigint")]
 /// Euclidean remainder (`Int.emod`): in `[0, |b|)`. Modulo zero is the
 /// dividend.
 fn int_rem(a: &Int, b: &Int) -> Int {
@@ -597,6 +711,7 @@ fn int_rem(a: &Int, b: &Int) -> Int {
     Int::of_big(if r.is_negative() { r + b.abs() } else { r })
 }
 
+#[cfg(feature = "bigint")]
 fn int_neg(a: &Int) -> Int {
     if let I::Small(x) = &a.0
         && let Some(z) = x.checked_neg()
@@ -606,12 +721,18 @@ fn int_neg(a: &Int) -> Int {
     Int::of_big(-a.to_big())
 }
 
+#[cfg(feature = "bigint")]
 binop!(Int, Add, add, int_add, i64);
+#[cfg(feature = "bigint")]
 binop!(Int, Sub, sub, int_sub, i64);
+#[cfg(feature = "bigint")]
 binop!(Int, Mul, mul, int_mul, i64);
+#[cfg(feature = "bigint")]
 binop!(Int, Div, div, int_div, i64);
+#[cfg(feature = "bigint")]
 binop!(Int, Rem, rem, int_rem, i64);
 
+#[cfg(feature = "bigint")]
 impl Neg for Int {
     type Output = Int;
     fn neg(self) -> Int {
@@ -619,6 +740,7 @@ impl Neg for Int {
     }
 }
 
+#[cfg(feature = "bigint")]
 impl Neg for &Int {
     type Output = Int;
     fn neg(self) -> Int {
@@ -629,11 +751,13 @@ impl Neg for &Int {
 // ---------------------------------------------------------------------------
 // String
 
+#[cfg(feature = "bigint")]
 /// `String.length` counts Unicode code points.
 pub fn str_length(s: &str) -> Nat {
     Nat::from_usize(s.chars().count())
 }
 
+#[cfg(feature = "bigint")]
 /// `Char.ofNat`: `'\0'` unless `n` is a Unicode scalar value (not a
 /// surrogate, at most U+10FFFF). A `Char` is a `char`.
 pub fn char_of_nat(n: &Nat) -> char {
@@ -703,16 +827,19 @@ pub fn str_intercalate(sep: &str, xs: &List<String>) -> String {
 // Rust string's own bytes. Lean's meaning on any offset: mid-character and
 // past the end too (docs/design.md §3.4).
 
+#[cfg(feature = "bigint")]
 /// `p` as an index if it is below `n`.
 fn below(p: &Nat, n: usize) -> Option<usize> {
     p.to_usize().filter(|&i| i < n)
 }
 
+#[cfg(feature = "bigint")]
 /// `String.utf8ByteSize`.
 pub fn str_utf8_size(s: &str) -> Nat {
     Nat::from_usize(s.len())
 }
 
+#[cfg(feature = "bigint")]
 /// `String.Pos.Raw.isValid`: the end, or the start of a character.
 pub fn str_is_valid(s: &str, p: &Nat) -> bool {
     match below(p, s.len()) {
@@ -721,6 +848,7 @@ pub fn str_is_valid(s: &str, p: &Nat) -> bool {
     }
 }
 
+#[cfg(feature = "bigint")]
 /// `String.Pos.Raw.get`: the character starting at byte `p`, else `'A'`.
 pub fn str_get(s: &str, p: &Nat) -> char {
     match below(p, s.len()) {
@@ -729,6 +857,7 @@ pub fn str_get(s: &str, p: &Nat) -> char {
     }
 }
 
+#[cfg(feature = "bigint")]
 /// `String.Pos.Raw.prev`: the start of the character before `p` (of the one
 /// `p` is inside), `p - 1` past the end, `0` at `0`.
 pub fn str_prev(s: &str, p: &Nat) -> Nat {
@@ -745,6 +874,7 @@ pub fn str_prev(s: &str, p: &Nat) -> Nat {
     }
 }
 
+#[cfg(feature = "bigint")]
 /// `String.Pos.Raw.extract`: the bytes from `b` to `e`; nothing unless `b`
 /// starts a character before `e`, and up to the end if `e` is not a position.
 pub fn str_extract(s: &str, b: &Nat, e: &Nat) -> String {
@@ -757,24 +887,36 @@ pub fn str_extract(s: &str, b: &Nat, e: &Nat) -> String {
     }
 }
 
+#[cfg(feature = "bigint")]
+/// `p` as an index if it is a valid position of `s` (the start of a
+/// character, or the end). A search from any other offset (only a host
+/// passing a bare `Nat` has one) finds nothing, as Lean's searches from a
+/// `String.Pos.Raw` do (`Substring.Raw.toSlice?` is `none`).
+fn valid_pos(s: &str, p: &Nat) -> Option<usize> {
+    p.to_usize().filter(|&i| i <= s.len() && s.is_char_boundary(i))
+}
+
+#[cfg(feature = "bigint")]
 /// `find?` and `Pos.find` with a `Char` or a predicate: the first position at
-/// or after `q` (a valid one) whose character satisfies `p`.
+/// or after `q` whose character satisfies `p`.
 pub fn str_find(s: &str, p: &dyn Fn(char) -> bool, q: &Nat) -> Option<Nat> {
-    let i = q.to_usize().filter(|&i| i <= s.len())?;
+    let i = valid_pos(s, q)?;
     s[i..].char_indices().find(|&(_, c)| p(c)).map(|(j, _)| Nat::from_usize(i + j))
 }
 
-/// `revFind?` and `Pos.revFind?`: the last position before `q` (a valid one)
-/// whose character satisfies `p`.
+#[cfg(feature = "bigint")]
+/// `revFind?` and `Pos.revFind?`: the last position before `q` whose
+/// character satisfies `p`.
 pub fn str_rev_find(s: &str, p: &dyn Fn(char) -> bool, q: &Nat) -> Option<Nat> {
-    let i = q.to_usize().unwrap_or(s.len()).min(s.len());
+    let i = valid_pos(s, q)?;
     s[..i].char_indices().rev().find(|&(_, c)| p(c)).map(|(j, _)| Nat::from_usize(j))
 }
 
+#[cfg(feature = "bigint")]
 /// `find?` and `Pos.find` with a string: where `pat` first occurs at or after
-/// `q` (a valid position; the empty string occurs at `q`).
+/// `q` (the empty string occurs at `q`).
 pub fn str_find_str(s: &str, pat: &str, q: &Nat) -> Option<Nat> {
-    let i = q.to_usize().filter(|&i| i <= s.len())?;
+    let i = valid_pos(s, q)?;
     s[i..].find(pat).map(|j| Nat::from_usize(i + j))
 }
 
@@ -803,6 +945,7 @@ impl<T> List<T> {
         List(Arc::new(VecDeque::new()))
     }
 
+    #[cfg(feature = "bigint")]
     /// `List.length` / `Array.size`.
     pub fn length(&self) -> Nat {
         Nat::from_usize(self.0.len())
@@ -919,6 +1062,7 @@ impl<T: Clone> IntoIterator for List<T> {
     }
 }
 
+#[cfg(feature = "bigint")]
 /// A `start`/`stop` range of an `Array` function: `stop` is clamped to the
 /// size, and an empty range is empty.
 fn range_of(len: usize, start: &Nat, stop: &Nat) -> std::ops::Range<usize> {
@@ -1017,11 +1161,13 @@ impl<T: Clone> List<T> {
         xs.into_iter().rev().fold(init, |acc, x| f(x, acc))
     }
 
+    #[cfg(feature = "bigint")]
     /// `List.mapIdx`/`Array.mapIdx`: `f` gets each element's index.
     pub fn map_idx<U>(self, mut f: impl FnMut(Nat, T) -> U) -> List<U> {
         self.into_iter().enumerate().map(|(i, x)| f(Nat::from_usize(i), x)).collect()
     }
 
+    #[cfg(feature = "bigint")]
     /// `List.zipIdx xs n`: each element with its index plus `n`.
     pub fn zip_idx(self, n: &Nat) -> List<(T, Nat)> {
         self.into_iter().enumerate().map(|(i, x)| (x, n.clone() + Nat::from_usize(i))).collect()
@@ -1047,22 +1193,26 @@ impl<T: Clone> List<T> {
         self.head().unwrap_or(d)
     }
 
+    #[cfg(feature = "bigint")]
     /// `xs[i]` with a proof that `i` is in range.
     pub fn at(&self, i: &Nat) -> T {
         self.get_nat(i).expect("leanto: index in range")
     }
 
+    #[cfg(feature = "bigint")]
     /// `xs[i]?`.
     pub fn get_nat(&self, i: &Nat) -> Option<T> {
         i.to_usize().and_then(|i| self.get(i)).cloned()
     }
 
+    #[cfg(feature = "bigint")]
     /// `xs.getD i d`, and `xs[i]!` (out of range, Lean panics: it prints a
     /// message, then continues with `default`; this returns `default`).
     pub fn get_d(&self, i: &Nat, d: T) -> T {
         self.get_nat(i).unwrap_or(d)
     }
 
+    #[cfg(feature = "bigint")]
     /// `List.take`.
     pub fn take(self, n: &Nat) -> List<T> {
         let n = n.to_usize().unwrap_or(usize::MAX);
@@ -1074,6 +1224,7 @@ impl<T: Clone> List<T> {
         List(Arc::new(v))
     }
 
+    #[cfg(feature = "bigint")]
     /// `List.drop`.
     pub fn drop(self, n: &Nat) -> List<T> {
         self.skip(n.to_usize().unwrap_or(usize::MAX))
@@ -1092,6 +1243,7 @@ impl<T: Clone> List<T> {
         List(Arc::new(v))
     }
 
+    #[cfg(feature = "bigint")]
     /// `Array.extract xs start stop`.
     pub fn extract(self, start: &Nat, stop: &Nat) -> List<T> {
         let r = range_of(self.len(), start, stop);
@@ -1101,6 +1253,7 @@ impl<T: Clone> List<T> {
         self.iter().skip(r.start).take(r.len()).cloned().collect()
     }
 
+    #[cfg(feature = "bigint")]
     /// `List.eraseIdx`: out of range leaves the list unchanged.
     pub fn erase_idx(mut self, i: &Nat) -> List<T> {
         if let Some(i) = i.to_usize().filter(|i| *i < self.len()) {
@@ -1109,6 +1262,7 @@ impl<T: Clone> List<T> {
         self
     }
 
+    #[cfg(feature = "bigint")]
     /// `Array.eraseIdx!`: out of range, Lean panics and returns `default`,
     /// the empty array; this returns the empty array.
     pub fn erase_idx_bang(self, i: &Nat) -> List<T> {
@@ -1118,6 +1272,7 @@ impl<T: Clone> List<T> {
         }
     }
 
+    #[cfg(feature = "bigint")]
     /// `Array.set!`: out of range leaves the array unchanged.
     pub fn set(mut self, i: &Nat, v: T) -> List<T> {
         if let Some(i) = i.to_usize().filter(|i| *i < self.len()) {
@@ -1126,6 +1281,7 @@ impl<T: Clone> List<T> {
         self
     }
 
+    #[cfg(feature = "bigint")]
     /// `Array.modify`: out of range leaves the array unchanged.
     pub fn modify(mut self, i: &Nat, f: impl FnOnce(T) -> T) -> List<T> {
         if let Some(i) = i.to_usize().filter(|i| *i < self.len()) {
@@ -1135,30 +1291,35 @@ impl<T: Clone> List<T> {
         self
     }
 
+    #[cfg(feature = "bigint")]
     /// `Array.foldl f init xs start stop`.
     pub fn fold_range<B>(self, init: B, f: impl FnMut(B, T) -> B, start: &Nat, stop: &Nat) -> B {
         let r = range_of(self.len(), start, stop);
         self.into_iter().skip(r.start).take(r.len()).fold(init, f)
     }
 
+    #[cfg(feature = "bigint")]
     /// `Array.any xs p start stop`.
     pub fn any_range(&self, mut p: impl FnMut(T) -> bool, start: &Nat, stop: &Nat) -> bool {
         let r = range_of(self.len(), start, stop);
         self.range(r).any(|x| p(x.clone()))
     }
 
+    #[cfg(feature = "bigint")]
     /// `Array.all xs p start stop`.
     pub fn all_range(&self, mut p: impl FnMut(T) -> bool, start: &Nat, stop: &Nat) -> bool {
         let r = range_of(self.len(), start, stop);
         self.range(r).all(|x| p(x.clone()))
     }
 
+    #[cfg(feature = "bigint")]
     /// `Array.filter p xs start stop`.
     pub fn filter_range(self, mut p: impl FnMut(T) -> bool, start: &Nat, stop: &Nat) -> List<T> {
         let r = range_of(self.len(), start, stop);
         self.range(r).filter(|x| p((*x).clone())).cloned().collect()
     }
 
+    #[cfg(feature = "bigint")]
     /// `List.replicate n a`.
     pub fn replicate(n: &Nat, a: T) -> List<T> {
         let n = n.to_usize().expect("leanto: length out of range");
@@ -1195,6 +1356,7 @@ impl<T: Clone> List<T> {
     }
 }
 
+#[cfg(feature = "bigint")]
 impl List<Nat> {
     /// `List.range n` = `[0, …, n-1]`.
     pub fn range(n: &Nat) -> List<Nat> {
@@ -1207,6 +1369,7 @@ impl List<Nat> {
     }
 }
 
+#[cfg(feature = "bigint")]
 impl List<Int> {
     pub fn sum(&self) -> Int {
         self.iter().fold(Int::ZERO, |a, b| a + b)
@@ -1227,6 +1390,7 @@ impl<K, V> Map<K, V> {
         Map(Arc::new(BTreeMap::new()))
     }
 
+    #[cfg(feature = "bigint")]
     pub fn size(&self) -> Nat {
         Nat::from_usize(self.0.len())
     }
@@ -1445,76 +1609,100 @@ impl<K: Ord + Clone> Map<K, ()> {
 
 // `Leanto.Nat53` and `Leanto.Int53` (Leanto/Bounded.lean): integers of
 // magnitude at most 2^53 - 1, as u64/i64, saturating at the bound as in Lean.
+// A host can pass any u64/i64, past the bound too (Lean's proof that a value
+// is in range has no Rust counterpart): each operation then computes Lean's
+// definition on the values as given, exactly (in 128 bits: never an
+// overflow), and saturates the result as `Nat53.ofNat`/`Int53.ofInt` do, so
+// every result is in range (docs/limitations.md).
 
 /// The bound of `Nat53` and `Int53`: 2^53 - 1.
 pub const MAX53: u64 = 9007199254740991;
+#[cfg(feature = "bigint")]
 const MAX53_I: i64 = MAX53 as i64;
 
-fn sat53(x: i64) -> i64 {
-    x.clamp(-MAX53_I, MAX53_I)
+/// `Int53.ofInt` on an exact result.
+fn sat53(x: i128) -> i64 {
+    x.clamp(-(MAX53 as i128), MAX53 as i128) as i64
+}
+
+/// `Nat53.ofNat` on an exact result.
+fn satn53(x: u128) -> u64 {
+    x.min(MAX53 as u128) as u64
 }
 
 /// `Nat53.ofNat`: `n`, or the bound.
+#[cfg(feature = "bigint")]
 pub fn n53_of_nat(n: &Nat) -> u64 {
     n.to_u64().map_or(MAX53, |v| v.min(MAX53))
 }
 
 /// `Int53.ofInt`: `n`, clamped to ±the bound.
+#[cfg(feature = "bigint")]
 pub fn i53_of_int(n: &Int) -> i64 {
     match n.to_i64() {
-        Some(v) => sat53(v),
+        Some(v) => sat53(v as i128),
         None if *n > 0i64 => MAX53_I,
         None => -MAX53_I,
     }
 }
 
 pub fn add_n53(a: u64, b: u64) -> u64 {
-    (a + b).min(MAX53)
+    satn53(a as u128 + b as u128)
 }
 
 /// Truncated at zero, as on `Nat`.
 pub fn sub_n53(a: u64, b: u64) -> u64 {
-    a.saturating_sub(b)
+    a.saturating_sub(b).min(MAX53)
 }
 
 pub fn mul_n53(a: u64, b: u64) -> u64 {
-    a.checked_mul(b).map_or(MAX53, |p| p.min(MAX53))
+    satn53(a as u128 * b as u128)
 }
 
 /// By zero gives zero.
 pub fn div_n53(a: u64, b: u64) -> u64 {
-    a.checked_div(b).unwrap_or(0)
+    a.checked_div(b).unwrap_or(0).min(MAX53)
 }
 
 /// By zero gives `a`.
 pub fn mod_n53(a: u64, b: u64) -> u64 {
-    a.checked_rem(b).unwrap_or(a)
+    a.checked_rem(b).unwrap_or(a).min(MAX53)
 }
 
 pub fn add_i53(a: i64, b: i64) -> i64 {
-    sat53(a + b)
+    sat53(a as i128 + b as i128)
 }
 
 pub fn sub_i53(a: i64, b: i64) -> i64 {
-    sat53(a - b)
+    sat53(a as i128 - b as i128)
 }
 
 pub fn mul_i53(a: i64, b: i64) -> i64 {
-    match a.checked_mul(b) {
-        Some(p) => sat53(p),
-        None if (a < 0) == (b < 0) => MAX53_I,
-        None => -MAX53_I,
-    }
+    sat53(a as i128 * b as i128)
+}
+
+pub fn neg_i53(a: i64) -> i64 {
+    sat53(-(a as i128))
 }
 
 /// Euclidean, as `Int`'s `/`; by zero gives zero.
 pub fn div_i53(a: i64, b: i64) -> i64 {
-    if b == 0 { 0 } else { sat53(a.div_euclid(b)) }
+    if b == 0 { 0 } else { sat53((a as i128).div_euclid(b as i128)) }
 }
 
 /// Euclidean (never negative), as `Int`'s `%`; by zero gives `a`.
 pub fn mod_i53(a: i64, b: i64) -> i64 {
-    if b == 0 { a } else { a.rem_euclid(b) }
+    if b == 0 { sat53(a as i128) } else { sat53((a as i128).rem_euclid(b as i128)) }
+}
+
+/// `Nat53.toInt53`.
+pub fn n53_to_i53(a: u64) -> i64 {
+    a.min(MAX53) as i64
+}
+
+/// `Int53.toNat53`: negatives are zero.
+pub fn i53_to_n53(a: i64) -> u64 {
+    (a.max(0) as u64).min(MAX53)
 }
 
 // ---------------------------------------------------------------------------
@@ -1558,9 +1746,16 @@ fn decode_error<T>(path: &str, message: String) -> Result<T, DecodeError> {
     Err(DecodeError { path: path.to_string(), message })
 }
 
+/// How deep arrays and objects may nest in JSON text given to a decoder:
+/// deeper input is a [`DecodeError`], not a stack overflow (which aborts the
+/// process). Every value of this encoding nests less deeply than its type
+/// does, except recursive types: a recursive value deeper than this cannot be
+/// decoded (docs/limitations.md).
+pub const MAX_JSON_DEPTH: usize = 512;
+
 /// Parse JSON text.
 pub fn parse_json(text: &str) -> Result<JsonValue, DecodeError> {
-    let mut p = JsonParser { s: text.as_bytes(), i: 0 };
+    let mut p = JsonParser { s: text.as_bytes(), i: 0, depth: 0 };
     p.ws();
     let v = p.value()?;
     p.ws();
@@ -1573,6 +1768,8 @@ pub fn parse_json(text: &str) -> Result<JsonValue, DecodeError> {
 struct JsonParser<'a> {
     s: &'a [u8],
     i: usize,
+    /// Arrays and objects open around the current position.
+    depth: usize,
 }
 
 impl JsonParser<'_> {
@@ -1602,61 +1799,72 @@ impl JsonParser<'_> {
             Some(b't') => self.lit("true", JsonValue::Bool(true)),
             Some(b'f') => self.lit("false", JsonValue::Bool(false)),
             Some(b'"') => Ok(JsonValue::Str(self.string()?)),
-            Some(b'[') => {
-                self.i += 1;
-                let mut xs = Vec::new();
-                self.ws();
-                if self.s.get(self.i) == Some(&b']') {
+            Some(b'[' | b'{') => {
+                if self.depth == MAX_JSON_DEPTH {
+                    return self.fail(&format!("nested more than {MAX_JSON_DEPTH} deep"));
+                }
+                self.depth += 1;
+                let v = if self.s[self.i] == b'[' { self.array() } else { self.object() };
+                self.depth -= 1;
+                v
+            }
+            Some(_) => self.number(),
+        }
+    }
+
+    fn array(&mut self) -> Result<JsonValue, DecodeError> {
+        self.i += 1;
+        let mut xs = Vec::new();
+        self.ws();
+        if self.s.get(self.i) == Some(&b']') {
+            self.i += 1;
+            return Ok(JsonValue::Array(xs));
+        }
+        loop {
+            self.ws();
+            xs.push(self.value()?);
+            self.ws();
+            match self.s.get(self.i) {
+                Some(b',') => self.i += 1,
+                Some(b']') => {
                     self.i += 1;
                     return Ok(JsonValue::Array(xs));
                 }
-                loop {
-                    self.ws();
-                    xs.push(self.value()?);
-                    self.ws();
-                    match self.s.get(self.i) {
-                        Some(b',') => self.i += 1,
-                        Some(b']') => {
-                            self.i += 1;
-                            return Ok(JsonValue::Array(xs));
-                        }
-                        _ => return self.fail("expected , or ]"),
-                    }
-                }
+                _ => return self.fail("expected , or ]"),
             }
-            Some(b'{') => {
-                self.i += 1;
-                let mut kvs = Vec::new();
-                self.ws();
-                if self.s.get(self.i) == Some(&b'}') {
+        }
+    }
+
+    fn object(&mut self) -> Result<JsonValue, DecodeError> {
+        self.i += 1;
+        let mut kvs = Vec::new();
+        self.ws();
+        if self.s.get(self.i) == Some(&b'}') {
+            self.i += 1;
+            return Ok(JsonValue::Object(kvs));
+        }
+        loop {
+            self.ws();
+            if self.s.get(self.i) != Some(&b'"') {
+                return self.fail("expected a key");
+            }
+            let k = String::from_utf16_lossy(&self.string()?);
+            self.ws();
+            if self.s.get(self.i) != Some(&b':') {
+                return self.fail("expected :");
+            }
+            self.i += 1;
+            self.ws();
+            kvs.push((k, self.value()?));
+            self.ws();
+            match self.s.get(self.i) {
+                Some(b',') => self.i += 1,
+                Some(b'}') => {
                     self.i += 1;
                     return Ok(JsonValue::Object(kvs));
                 }
-                loop {
-                    self.ws();
-                    if self.s.get(self.i) != Some(&b'"') {
-                        return self.fail("expected a key");
-                    }
-                    let k = String::from_utf16_lossy(&self.string()?);
-                    self.ws();
-                    if self.s.get(self.i) != Some(&b':') {
-                        return self.fail("expected :");
-                    }
-                    self.i += 1;
-                    self.ws();
-                    kvs.push((k, self.value()?));
-                    self.ws();
-                    match self.s.get(self.i) {
-                        Some(b',') => self.i += 1,
-                        Some(b'}') => {
-                            self.i += 1;
-                            return Ok(JsonValue::Object(kvs));
-                        }
-                        _ => return self.fail("expected , or }"),
-                    }
-                }
+                _ => return self.fail("expected , or }"),
             }
-            Some(_) => self.number(),
         }
     }
 
@@ -1742,13 +1950,22 @@ impl JsonParser<'_> {
                     units.push(c);
                 }
                 Some(&b) if b < 0x20 => return self.fail("control character in a string"),
-                Some(_) => {
-                    // one UTF-8 character (the input is a `&str`), as UTF-16 units
-                    let rest = std::str::from_utf8(&self.s[self.i..]).unwrap_or("");
-                    let Some(ch) = rest.chars().next() else { return self.fail("invalid UTF-8") };
+                Some(&b) if b < 0x80 => {
+                    units.push(b as u16);
+                    self.i += 1;
+                }
+                Some(&b) => {
+                    // one UTF-8 character (the input is a `&str`), as UTF-16
+                    // units; only its own bytes are read, so a string costs
+                    // its length
+                    let w = if b >= 0xF0 { 4 } else if b >= 0xE0 { 3 } else { 2 };
+                    let bytes = self.s.get(self.i..self.i + w).unwrap_or(&[]);
+                    let Some(ch) = std::str::from_utf8(bytes).ok().and_then(|c| c.chars().next()) else {
+                        return self.fail("invalid UTF-8");
+                    };
                     let mut buf = [0u16; 2];
                     units.extend_from_slice(ch.encode_utf16(&mut buf));
-                    self.i += ch.len_utf8();
+                    self.i += w;
                 }
             }
         }
@@ -1853,8 +2070,11 @@ pub fn key_path(path: &str, key: &str) -> String {
     }
 }
 
-type Encoder<T> = Arc<dyn Fn(&T, &mut String)>;
-type Decoder<T> = Arc<dyn Fn(&JsonValue, &str) -> Result<T, DecodeError>>;
+// `Send + Sync` (the closures are pure), so that a codec can be shared
+// between threads and kept in a `static`: the codecs of the runtime's types
+// and of generated types without parameters are built once (`LazyLock`).
+type Encoder<T> = Arc<dyn Fn(&T, &mut String) + Send + Sync>;
+type Decoder<T> = Arc<dyn Fn(&JsonValue, &str) -> Result<T, DecodeError> + Send + Sync>;
 
 /// Encodes values of `T` as JSON text and decodes them back, validating.
 pub struct Codec<T> {
@@ -1873,8 +2093,8 @@ impl<T> Clone for Codec<T> {
 
 impl<T: 'static> Codec<T> {
     pub fn new(
-        enc: impl Fn(&T, &mut String) + 'static,
-        dec: impl Fn(&JsonValue, &str) -> Result<T, DecodeError> + 'static,
+        enc: impl Fn(&T, &mut String) + Send + Sync + 'static,
+        dec: impl Fn(&JsonValue, &str) -> Result<T, DecodeError> + Send + Sync + 'static,
     ) -> Codec<T> {
         Codec { enc: Arc::new(enc), dec: Arc::new(dec), nullable: false }
     }
@@ -1924,25 +2144,33 @@ fn decode_digits(j: &JsonValue, path: &str, what: &str, signed: bool) -> Result<
 }
 
 /// `Nat`: a string of decimal digits, `"0"` or without leading zeros.
+#[cfg(feature = "bigint")]
 pub fn nat_codec() -> Codec<Nat> {
-    Codec::new(
-        |v: &Nat, out: &mut String| json_str(out, &v.to_string()),
-        |j: &JsonValue, path: &str| {
-            let s = decode_digits(j, path, "a Nat", false)?;
-            Ok(s.parse().unwrap_or_default())
-        },
-    )
+    static CODEC: LazyLock<Codec<Nat>> = LazyLock::new(|| {
+        Codec::new(
+            |v: &Nat, out: &mut String| json_str(out, &v.to_string()),
+            |j: &JsonValue, path: &str| {
+                let s = decode_digits(j, path, "a Nat", false)?;
+                Ok(s.parse().unwrap_or_default())
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 /// `Int`: a string of decimal digits with an optional `-` (never `"-0"`).
+#[cfg(feature = "bigint")]
 pub fn int_codec() -> Codec<Int> {
-    Codec::new(
-        |v: &Int, out: &mut String| json_str(out, &v.to_string()),
-        |j: &JsonValue, path: &str| {
-            let s = decode_digits(j, path, "an Int", true)?;
-            Ok(s.parse().unwrap_or_default())
-        },
-    )
+    static CODEC: LazyLock<Codec<Int>> = LazyLock::new(|| {
+        Codec::new(
+            |v: &Int, out: &mut String| json_str(out, &v.to_string()),
+            |j: &JsonValue, path: &str| {
+                let s = decode_digits(j, path, "an Int", true)?;
+                Ok(s.parse().unwrap_or_default())
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 fn uint_codec<T: TryFrom<u64> + Into<u64> + Copy + 'static>(bits: u32) -> Codec<T> {
@@ -1960,22 +2188,26 @@ fn uint_codec<T: TryFrom<u64> + Into<u64> + Copy + 'static>(bits: u32) -> Codec<
 
 /// `UInt8`: like `Nat`, below 2^8.
 pub fn uint8_codec() -> Codec<u8> {
-    uint_codec(8)
+    static CODEC: LazyLock<Codec<u8>> = LazyLock::new(|| uint_codec(8));
+    CODEC.clone()
 }
 
 /// `UInt16`: like `Nat`, below 2^16.
 pub fn uint16_codec() -> Codec<u16> {
-    uint_codec(16)
+    static CODEC: LazyLock<Codec<u16>> = LazyLock::new(|| uint_codec(16));
+    CODEC.clone()
 }
 
 /// `UInt32`: like `Nat`, below 2^32.
 pub fn uint32_codec() -> Codec<u32> {
-    uint_codec(32)
+    static CODEC: LazyLock<Codec<u32>> = LazyLock::new(|| uint_codec(32));
+    CODEC.clone()
 }
 
 /// `UInt64`: like `Nat`, below 2^64.
 pub fn uint64_codec() -> Codec<u64> {
-    uint_codec(64)
+    static CODEC: LazyLock<Codec<u64>> = LazyLock::new(|| uint_codec(64));
+    CODEC.clone()
 }
 
 /// A JSON number that is a whole number of magnitude at most 2^53 - 1.
@@ -1987,80 +2219,98 @@ fn safe_integer(j: &JsonValue) -> Option<i64> {
 
 /// `Nat53`: a JSON number.
 pub fn n53_codec() -> Codec<u64> {
-    Codec::new(
-        |v: &u64, out: &mut String| out.push_str(&v.to_string()),
-        |j: &JsonValue, path: &str| match safe_integer(j) {
-            Some(n) if n >= 0 => Ok(n as u64),
-            _ => expected(path, "a Nat53 (a whole number from 0 to 2^53 - 1)", Some(j)),
-        },
-    )
+    static CODEC: LazyLock<Codec<u64>> = LazyLock::new(|| {
+        Codec::new(
+            |v: &u64, out: &mut String| out.push_str(&v.to_string()),
+            |j: &JsonValue, path: &str| match safe_integer(j) {
+                Some(n) if n >= 0 => Ok(n as u64),
+                _ => expected(path, "a Nat53 (a whole number from 0 to 2^53 - 1)", Some(j)),
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 /// `Int53`: a JSON number.
 pub fn i53_codec() -> Codec<i64> {
-    Codec::new(
-        |v: &i64, out: &mut String| out.push_str(&v.to_string()),
-        |j: &JsonValue, path: &str| match safe_integer(j) {
-            Some(n) => Ok(n),
-            None => expected(path, "an Int53 (a whole number of magnitude below 2^53)", Some(j)),
-        },
-    )
+    static CODEC: LazyLock<Codec<i64>> = LazyLock::new(|| {
+        Codec::new(
+            |v: &i64, out: &mut String| out.push_str(&v.to_string()),
+            |j: &JsonValue, path: &str| match safe_integer(j) {
+                Some(n) => Ok(n),
+                None => expected(path, "an Int53 (a whole number of magnitude below 2^53)", Some(j)),
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 pub fn bool_codec() -> Codec<bool> {
-    Codec::new(
-        |v: &bool, out: &mut String| out.push_str(if *v { "true" } else { "false" }),
-        |j: &JsonValue, path: &str| match j {
-            JsonValue::Bool(b) => Ok(*b),
-            _ => expected(path, "a boolean", Some(j)),
-        },
-    )
+    static CODEC: LazyLock<Codec<bool>> = LazyLock::new(|| {
+        Codec::new(
+            |v: &bool, out: &mut String| out.push_str(if *v { "true" } else { "false" }),
+            |j: &JsonValue, path: &str| match j {
+                JsonValue::Bool(b) => Ok(*b),
+                _ => expected(path, "a boolean", Some(j)),
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 /// Lean strings are Unicode scalar values: a lone surrogate is rejected.
 pub fn string_codec() -> Codec<String> {
-    Codec::new(
-        |v: &String, out: &mut String| json_str(out, v),
-        |j: &JsonValue, path: &str| match j {
-            JsonValue::Str(u) => match String::from_utf16(u) {
-                Ok(s) => Ok(s),
-                Err(_) => decode_error(path, "a string with a lone surrogate is not a Lean String".to_string()),
+    static CODEC: LazyLock<Codec<String>> = LazyLock::new(|| {
+        Codec::new(
+            |v: &String, out: &mut String| json_str(out, v),
+            |j: &JsonValue, path: &str| match j {
+                JsonValue::Str(u) => match String::from_utf16(u) {
+                    Ok(s) => Ok(s),
+                    Err(_) => decode_error(path, "a string with a lone surrogate is not a Lean String".to_string()),
+                },
+                _ => expected(path, "a string", Some(j)),
             },
-            _ => expected(path, "a string", Some(j)),
-        },
-    )
+        )
+    });
+    CODEC.clone()
 }
 
 /// `Char`: a string of exactly one code point (not a surrogate).
 pub fn char_codec() -> Codec<char> {
-    Codec::new(
-        |v: &char, out: &mut String| {
-            out.push('"');
-            json_char(out, *v);
-            out.push('"');
-        },
-        |j: &JsonValue, path: &str| {
-            if let JsonValue::Str(u) = j {
-                let mut cs = char::decode_utf16(u.iter().copied());
-                if let (Some(Ok(c)), None) = (cs.next(), cs.next()) {
-                    return Ok(c);
+    static CODEC: LazyLock<Codec<char>> = LazyLock::new(|| {
+        Codec::new(
+            |v: &char, out: &mut String| {
+                out.push('"');
+                json_char(out, *v);
+                out.push('"');
+            },
+            |j: &JsonValue, path: &str| {
+                if let JsonValue::Str(u) = j {
+                    let mut cs = char::decode_utf16(u.iter().copied());
+                    if let (Some(Ok(c)), None) = (cs.next(), cs.next()) {
+                        return Ok(c);
+                    }
                 }
-            }
-            expected(path, "a Char (a string of one code point)", Some(j))
-        },
-    )
+                expected(path, "a Char (a string of one code point)", Some(j))
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 /// `Unit`: `null`.
 pub fn unit_codec() -> Codec<()> {
-    Codec::new(
-        |_: &(), out: &mut String| out.push_str("null"),
-        |j: &JsonValue, path: &str| match j {
-            JsonValue::Null => Ok(()),
-            _ => expected(path, "null (Unit)", Some(j)),
-        },
-    )
-    .with_nullable()
+    static CODEC: LazyLock<Codec<()>> = LazyLock::new(|| {
+        Codec::new(
+            |_: &(), out: &mut String| out.push_str("null"),
+            |j: &JsonValue, path: &str| match j {
+                JsonValue::Null => Ok(()),
+                _ => expected(path, "null (Unit)", Some(j)),
+            },
+        )
+        .with_nullable()
+    });
+    CODEC.clone()
 }
 
 /// `List α` / `Array α`: a JSON array.

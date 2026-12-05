@@ -13,28 +13,31 @@ pub struct Slots {
 
 /// JSON codec of `Slots` (Lean `Fixtures.NestedOption.Slots`, docs/design.md §3.5).
 pub fn slots_codec() -> crate::rt::Codec<Slots> {
-    crate::rt::Codec::new(
-        |v: &Slots, out: &mut String| {
-            out.push('{');
-            crate::rt::json_key(out, "nested");
-            crate::rt::option_codec(crate::rt::option_codec(crate::rt::nat_codec())).encode_into(&v.nested, out);
-            out.push(',');
-            crate::rt::json_key(out, "unit");
-            crate::rt::option_codec(crate::rt::unit_codec()).encode_into(&v.unit, out);
-            out.push(',');
-            crate::rt::json_key(out, "values");
-            crate::rt::list_codec(crate::rt::option_codec(crate::rt::option_codec(crate::rt::string_codec()))).encode_into(&v.values, out);
-            out.push('}');
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Slots, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a Slots (an object)")?;
-            Ok(Slots {
-                nested: crate::rt::decode_field(o, path, "nested", &crate::rt::option_codec(crate::rt::option_codec(crate::rt::nat_codec())))?,
-                unit: crate::rt::decode_field(o, path, "unit", &crate::rt::option_codec(crate::rt::unit_codec()))?,
-                values: crate::rt::decode_field(o, path, "values", &crate::rt::list_codec(crate::rt::option_codec(crate::rt::option_codec(crate::rt::string_codec()))))?,
-            })
-        },
-    )
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Slots>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Slots, out: &mut String| {
+                out.push('{');
+                crate::rt::json_key(out, "nested");
+                crate::rt::option_codec(crate::rt::option_codec(crate::rt::nat_codec())).encode_into(&v.nested, out);
+                out.push(',');
+                crate::rt::json_key(out, "unit");
+                crate::rt::option_codec(crate::rt::unit_codec()).encode_into(&v.unit, out);
+                out.push(',');
+                crate::rt::json_key(out, "values");
+                crate::rt::list_codec(crate::rt::option_codec(crate::rt::option_codec(crate::rt::string_codec()))).encode_into(&v.values, out);
+                out.push('}');
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Slots, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a Slots (an object)")?;
+                Ok(Slots {
+                    nested: crate::rt::decode_field(o, path, "nested", &crate::rt::option_codec(crate::rt::option_codec(crate::rt::nat_codec())))?,
+                    unit: crate::rt::decode_field(o, path, "unit", &crate::rt::option_codec(crate::rt::unit_codec()))?,
+                    values: crate::rt::decode_field(o, path, "values", &crate::rt::list_codec(crate::rt::option_codec(crate::rt::option_codec(crate::rt::string_codec()))))?,
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Slots {

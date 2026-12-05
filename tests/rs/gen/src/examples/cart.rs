@@ -18,22 +18,25 @@ pub struct LineItem {
 
 /// JSON codec of `Tier` (Lean `Examples.Cart.Tier`, docs/design.md §3.5).
 pub fn tier_codec() -> crate::rt::Codec<Tier> {
-    crate::rt::Codec::new(
-        |v: &Tier, out: &mut String| {
-            crate::rt::json_str(out, match v {
-                Tier::Basic => "basic",
-                Tier::Silver => "silver",
-                Tier::Gold => "gold",
-            });
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Tier, crate::rt::DecodeError> {
-            Ok(match crate::rt::decode_enum(j, path, "Tier", &["basic", "silver", "gold"])? {
-                0 => Tier::Basic,
-                1 => Tier::Silver,
-                _ => Tier::Gold,
-            })
-        },
-    )
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Tier>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Tier, out: &mut String| {
+                crate::rt::json_str(out, match v {
+                    Tier::Basic => "basic",
+                    Tier::Silver => "silver",
+                    Tier::Gold => "gold",
+                });
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Tier, crate::rt::DecodeError> {
+                Ok(match crate::rt::decode_enum(j, path, "Tier", &["basic", "silver", "gold"])? {
+                    0 => Tier::Basic,
+                    1 => Tier::Silver,
+                    _ => Tier::Gold,
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Tier {
@@ -51,28 +54,31 @@ impl Tier {
 
 /// JSON codec of `LineItem` (Lean `Examples.Cart.LineItem`, docs/design.md §3.5).
 pub fn line_item_codec() -> crate::rt::Codec<LineItem> {
-    crate::rt::Codec::new(
-        |v: &LineItem, out: &mut String| {
-            out.push('{');
-            crate::rt::json_key(out, "sku");
-            crate::rt::string_codec().encode_into(&v.sku, out);
-            out.push(',');
-            crate::rt::json_key(out, "unitCents");
-            crate::rt::nat_codec().encode_into(&v.unit_cents, out);
-            out.push(',');
-            crate::rt::json_key(out, "qty");
-            crate::rt::nat_codec().encode_into(&v.qty, out);
-            out.push('}');
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<LineItem, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a LineItem (an object)")?;
-            Ok(LineItem {
-                sku: crate::rt::decode_field(o, path, "sku", &crate::rt::string_codec())?,
-                unit_cents: crate::rt::decode_field(o, path, "unitCents", &crate::rt::nat_codec())?,
-                qty: crate::rt::decode_field(o, path, "qty", &crate::rt::nat_codec())?,
-            })
-        },
-    )
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<LineItem>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &LineItem, out: &mut String| {
+                out.push('{');
+                crate::rt::json_key(out, "sku");
+                crate::rt::string_codec().encode_into(&v.sku, out);
+                out.push(',');
+                crate::rt::json_key(out, "unitCents");
+                crate::rt::nat_codec().encode_into(&v.unit_cents, out);
+                out.push(',');
+                crate::rt::json_key(out, "qty");
+                crate::rt::nat_codec().encode_into(&v.qty, out);
+                out.push('}');
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<LineItem, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a LineItem (an object)")?;
+                Ok(LineItem {
+                    sku: crate::rt::decode_field(o, path, "sku", &crate::rt::string_codec())?,
+                    unit_cents: crate::rt::decode_field(o, path, "unitCents", &crate::rt::nat_codec())?,
+                    qty: crate::rt::decode_field(o, path, "qty", &crate::rt::nat_codec())?,
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl LineItem {

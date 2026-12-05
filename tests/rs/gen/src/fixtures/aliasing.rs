@@ -29,28 +29,31 @@ pub struct Hold {
 
 /// JSON codec of `Hold` (Lean `Fixtures.Aliasing.Hold`, docs/design.md §3.5).
 pub fn hold_codec() -> crate::rt::Codec<Hold> {
-    crate::rt::Codec::new(
-        |v: &Hold, out: &mut String| {
-            out.push('{');
-            crate::rt::json_key(out, "log");
-            crate::rt::list_codec(crate::rt::nat_codec()).encode_into(&v.log, out);
-            out.push(',');
-            crate::rt::json_key(out, "tags");
-            crate::rt::list_codec(crate::rt::string_codec()).encode_into(&v.tags, out);
-            out.push(',');
-            crate::rt::json_key(out, "n");
-            crate::rt::nat_codec().encode_into(&v.n, out);
-            out.push('}');
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Hold, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a Hold (an object)")?;
-            Ok(Hold {
-                log: crate::rt::decode_field(o, path, "log", &crate::rt::list_codec(crate::rt::nat_codec()))?,
-                tags: crate::rt::decode_field(o, path, "tags", &crate::rt::list_codec(crate::rt::string_codec()))?,
-                n: crate::rt::decode_field(o, path, "n", &crate::rt::nat_codec())?,
-            })
-        },
-    )
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Hold>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Hold, out: &mut String| {
+                out.push('{');
+                crate::rt::json_key(out, "log");
+                crate::rt::list_codec(crate::rt::nat_codec()).encode_into(&v.log, out);
+                out.push(',');
+                crate::rt::json_key(out, "tags");
+                crate::rt::list_codec(crate::rt::string_codec()).encode_into(&v.tags, out);
+                out.push(',');
+                crate::rt::json_key(out, "n");
+                crate::rt::nat_codec().encode_into(&v.n, out);
+                out.push('}');
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Hold, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a Hold (an object)")?;
+                Ok(Hold {
+                    log: crate::rt::decode_field(o, path, "log", &crate::rt::list_codec(crate::rt::nat_codec()))?,
+                    tags: crate::rt::decode_field(o, path, "tags", &crate::rt::list_codec(crate::rt::string_codec()))?,
+                    n: crate::rt::decode_field(o, path, "n", &crate::rt::nat_codec())?,
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Hold {
@@ -466,7 +469,7 @@ pub fn run_alias(w: String, n: Nat) -> String {
                     list_to_string(x28.clone(), x490.0) + " " + &list_to_string(x28.clone(), x490.1)
                 } else if w == "consClosure" {
                     let x500 = List::range(&n);
-                    let fs = x500.clone().fold(List::new(), |acc3, i5| List::cons(Arc::new(move |x12: Nat| x12 + &i5) as Arc<dyn Fn(Nat) -> Nat>, acc3));
+                    let fs = x500.clone().fold(List::new(), |acc3, i5| List::cons(Arc::new(move |x12: Nat| x12 + &i5) as Arc<dyn Fn(Nat) -> Nat + Send + Sync>, acc3));
                     let held = x500.fold(List::new(), |acc4, i6| List::cons(acc4.length() + i6, acc4.clone()));
                     list_to_string(x28.clone(), fs.map(|x18| x18(Nat::from(1)))) + " " + &list_to_string(x28.clone(), held)
                 } else if w == "double" {

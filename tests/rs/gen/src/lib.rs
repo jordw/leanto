@@ -2,7 +2,6 @@
 
 #![allow(
     clippy::type_complexity,
-    clippy::arc_with_non_send_sync,
     clippy::if_same_then_else,
     clippy::let_and_return,
     clippy::manual_map,
@@ -32,6 +31,7 @@ pub mod fixtures {
     pub mod bounded;
     pub mod cases;
     pub mod classes;
+    pub mod codec_names;
     pub mod collections;
     pub mod deep;
     pub mod finite;

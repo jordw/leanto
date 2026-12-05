@@ -105,3 +105,14 @@ how a value is shared rather than on the operation.
 | A closure capturing a list, array or map | O(1) (one more reference) | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) (`Arc` clone) | — | |
 | A map key that is a structure, pair or enum | O(size of the key) to hash | O(size of the key) (`rt.ValueMap`) | O(size) | O(size) | O(size) | O(size) | O(size · log n) | — | |
 | A string's positions walked with `get` and `next` (`if h : p = s.endPos then … else … p.next h`) | O(1) per step | O(1) per step (one UTF-8 copy of the string) | O(1) | O(1) | O(1) | O(1) | O(1) | — | `perf.posWalk` |
+
+At the host boundary (the JSON codecs, design.md §3.5, which Lean does not
+have): decoding a `Nat` or `Int` of d digits costs O(M(d) log d) in Rust,
+M being num-bigint's multiplication (Karatsuba/Toom-3), well below
+quadratic: the digits are parsed by halves and combined with cached powers
+of ten (400,000 digits in 0.06 s, where num-bigint's own parse took 4 s);
+parsing a JSON string costs its length. In Rust the codec of a type without
+parameters and of each runtime type is built once (a `LazyLock`) and cloned
+(an `Arc` increment) per use; the codec of a generic type at its arguments
+(`list_codec(nat_codec())`) is still built per call, and inside an encoder
+per encoded field value.

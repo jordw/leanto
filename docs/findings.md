@@ -43,6 +43,56 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
   cannot be committed as files, macOS checkouts would merge them) and
   tests/errors/ModuleClash.txt, `leanto gen` on modules differing by an
   underscore in all six languages.
+- **Rust audit fixes at the host boundary (2026-12-05).** Six findings of
+  audit/rs/REPORT.md, each with a regression test in tests/rs:
+  - *R2, nested JSON aborted the process.* `JsonParser::value` recursed
+    once per `[`/`{`: 20 KB of `[` on a 2 MiB thread was a stack overflow,
+    an abort no `catch_unwind` stops. The parser now stops at 512 levels
+    with a `DecodeError` (`rt::MAX_JSON_DEPTH`; serde_json stops at 128);
+    tests/rs/tests/json_depth.rs decodes 1,000,000 levels on a 256 KiB
+    thread. Encoding deep values of recursive types still recurses (R3).
+  - *R9, `Nat53`/`Int53` past the bound.* A host's `u64::MAX + 1` panicked
+    in a debug build and wrapped in a release one, `-i64::MIN` too. Each
+    operation now computes in 128 bits and saturates like `Nat53.ofNat`/
+    `Int53.ofInt`; `-x`, `toInt53` and `toNat53` are runtime functions.
+    tests/vectors/Bounded.lean writes Lean's definitions over `Nat`/`Int`
+    (checking first that in range they are `n53Ops`/`i53Ops` exactly) at
+    values up to 2^64 − 1 and −2^63.
+  - *R10, decoding a long `Nat` was quadratic* (4 s for 400,000 digits),
+    twice over: num-bigint's decimal parse, and the JSON string parser,
+    which validated the rest of the input as UTF-8 at every character.
+    Now 0.06 s (audit/rs/host nat_digits: ×2.4–2.9 per doubling, from ×4):
+    the digits are parsed by halves against cached powers of ten
+    (`parse_decimal`), and a character reads only its own bytes.
+    tests/vectors/Digits.lean has Lean's remainders of 1,000- to
+    10,000-digit numbers.
+  - *R20, searches from a mid-character position panicked* (`s[i..]`).
+    Lean 4.36 searches from a `String.Pos.Raw` through
+    `Substring.Raw.toSlice?`, which is `none` unless the offset is a valid
+    position: so `str_find`, `str_rev_find` and `str_find_str` now return
+    `None` for such an offset (and past the end). audit/rs/pos compares
+    them with that at every byte offset of six strings (786 lines agree)
+    and now calls runtime/rs/rt.rs itself. The other runtimes are not
+    checked at such offsets.
+  - *R11, function values and codecs were not `Send + Sync`.* Closures are
+    now `Arc<dyn Fn(…) + Send + Sync>` (Lean's are pure; a generic function
+    with closures bounds its parameters `Send + Sync`), so is `Codec`, and
+    the codecs of types without parameters and of the runtime's types are
+    built once in a `LazyLock`. `clippy::arc_with_non_send_sync` is no
+    longer allowed.
+  - *A constructor field named `out`* shadowed the Rust encoder's buffer
+    (`Ctor { out } => … out.push(…)`): the generated codec did not compile.
+    A union's fields are now bound to `f0`, `f1`, …, which no field can
+    shadow (a field named `f0` is bound as `f0: f1`). Fixtures/CodecNames.lean
+    has fields `out`, `v`, `j`, `o`, `path`, `e_a`, `f0`, `f1` in a union, a
+    structure and a generic union; every language generates and compiles
+    them, tests/rs/tests/codec_names.rs checks Lean's encoding. Writing it
+    found two TypeScript bugs, not fixed here: a `let` bound to a list of a
+    union's constructors (`let xs := [Sink.buf …, .read …]`) is a `const`
+    without a type, whose `tag`s widen to `string` (tsc error); and a local
+    named like a function of the module (`let sinks := sinks k`) shadows it
+    in its own initializer (tsc error).
+
 - **Generic code at an `Option` of its own type parameter (2026-12-04).**
   Inside `def f (xs : List (Option β))`, `lastOf (α := Option β)` returns
   `Option (Option β)`, which TypeScript, Ruby and Python must box, but the

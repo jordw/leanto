@@ -14,6 +14,7 @@ fixtures/array_loops.py
 fixtures/bounded.py
 fixtures/cases.py
 fixtures/classes.py
+fixtures/codec_names.py
 fixtures/collections.py
 fixtures/deep.py
 fixtures/finite.py
