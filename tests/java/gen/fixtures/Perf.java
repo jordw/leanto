@@ -602,11 +602,15 @@ public final class Perf {
             return fieldsGo(s2, BigInteger.ZERO, BigInteger.ZERO, n.add(BigInteger.ONE)).toString();
           } else if (w.equals("posFresh")) {
             return freshGo(t.apply(BigInteger.ZERO), t.apply(BigInteger.ONE), t.apply(BigInteger.TWO), t.apply(BigInteger.valueOf(3)), t.apply(BigInteger.valueOf(4)), BigInteger.ZERO, n).toString();
+          } else if (w.equals("posFindStr")) {
+            String s3 = Rt.stringOfList(Rt.cons(0xE9, Rt.replicate(n, (int) 'a')));
+            String p = Rt.stringOfList(Rt.append(Rt.replicate(n.shiftRight(2), (int) 'a'), Rt.cons((int) 'b', List.of())));
+            return Rt.stringFindStr(s3, p, BigInteger.ZERO).orElse(Rt.stringUtf8Size(s3)).toString();
           } else if (w.equals("mapInsert")) {
             return BigInteger.valueOf(build(n).size()).toString();
           } else if (w.equals("mapShared")) {
-            Map<BigInteger, BigInteger> x297 = Rt.mapEmpty();
-            return insertSharedGo(x297, x297, n).toString();
+            Map<BigInteger, BigInteger> x318 = Rt.mapEmpty();
+            return insertSharedGo(x318, x318, n).toString();
           } else if (w.equals("mapTwoVersions")) {
             Map<BigInteger, BigInteger> m1 = build(n);
             Map<BigInteger, BigInteger> m2 = Rt.mapInsert(m1, n, n);

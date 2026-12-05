@@ -228,8 +228,14 @@ test("decoders reject malformed input with the JSON path", () => {
     [rt.natCodec as rt.Codec<unknown>, "007", `$: expected a Nat as a string of decimal digits, got the string "007"`],
     [rt.intCodec as rt.Codec<unknown>, "-0", `$: expected an Int as a string of decimal digits, got the string "-0"`],
     [rt.uintCodec(8) as rt.Codec<unknown>, "256", "$: 256 is out of range for UInt8"],
+    // more digits than the bound: rejected before parsing, and not echoed (TS audit #17)
+    [rt.uintCodec(8) as rt.Codec<unknown>, "1234", "$: 123… (4 digits) is out of range for UInt8"],
+    [rt.uintCodec(64) as rt.Codec<unknown>, "9".repeat(1_000_000), `$: ${"9".repeat(20)}… (1000000 digits) is out of range for UInt64`],
+    [rt.uintCodec(8) as rt.Codec<unknown>, "0256", `$: expected a UInt8 as a string of decimal digits, got the string "0256"`],
     [ShapeCodec as rt.Codec<unknown>, { tag: "square" }, `$.tag: expected a constructor of Shape ("circle", "rect", "empty"), got the string "square"`],
     [ShapeCodec as rt.Codec<unknown>, { tag: "rect", w: "1" }, `$: missing field "h"`],
+    // an inherited tag is not the value's own (TS audit #17)
+    [ShapeCodec as rt.Codec<unknown>, Object.create({ tag: "rect" }), `$.tag: expected a constructor of Shape ("circle", "rect", "empty"), got nothing`],
     [TierCodec as rt.Codec<unknown>, "platinum", `$: expected a constructor of Tier ("basic", "silver", "gold"), got the string "platinum"`],
     [rt.charCodec as rt.Codec<unknown>, "ab", `$: expected a Char (a string of one code point), got the string "ab"`],
     [rt.charCodec as rt.Codec<unknown>, "\uD800", `$: expected a Char (a string of one code point), got the string "\\ud800"`],

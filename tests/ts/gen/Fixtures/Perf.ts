@@ -447,7 +447,7 @@ function freshGo(a: string, b: string, c: string, d: string, e: string, acc: big
 }
 
 /** Lean: `Fixtures.Perf.insertSharedGo` (Fixtures/Perf.lean:203) */
-function insertSharedGo(m: rt.HashMap<bigint, bigint>, prev: rt.HashMap<bigint, bigint>, x: bigint): bigint {
+function insertSharedGo(m: ReadonlyMap<bigint, bigint>, prev: ReadonlyMap<bigint, bigint>, x: bigint): bigint {
   while (true) {
     if (x === 0n) {
       return BigInt(m.size) + BigInt(prev.size);
@@ -460,9 +460,9 @@ function insertSharedGo(m: rt.HashMap<bigint, bigint>, prev: rt.HashMap<bigint, 
 }
 
 /** Lean: `Fixtures.Perf.build` (Fixtures/Perf.lean:208) */
-function build(n: bigint): rt.HashMap<bigint, bigint> {
-  const x6: rt.HashMap<bigint, bigint> = rt.mapEmpty();
-  return rt.range(n).reduce((m: rt.HashMap<bigint, bigint>, i: bigint): rt.HashMap<bigint, bigint> => rt.mapInsert(m, i, i), x6);
+function build(n: bigint): ReadonlyMap<bigint, bigint> {
+  const x6: ReadonlyMap<bigint, bigint> = rt.mapEmpty();
+  return rt.range(n).reduce((m: ReadonlyMap<bigint, bigint>, i: bigint): ReadonlyMap<bigint, bigint> => rt.mapInsert(m, i, i), x6);
 }
 
 /** Lean: `Fixtures.Perf.runPerf` (Fixtures/Perf.lean:211) */
@@ -553,11 +553,15 @@ export function runPerf(w: string, n: bigint): string {
           return String(fieldsGo(s2, 0n, 0n, n + 1n));
         } else if (w === "posFresh") {
           return String(freshGo(t(0n), t(1n), t(2n), t(3n), t(4n), 0n, n));
+        } else if (w === "posFindStr") {
+          const s3 = ["é", ...rt.replicate(n, "a")].join("");
+          const p = [...rt.replicate(n >> 2n, "a"), "b"].join("");
+          return String(rt.strFindStr(s3, p, 0n) ?? rt.strUtf8Size(s3));
         } else if (w === "mapInsert") {
           return String(BigInt(build(n).size));
         } else if (w === "mapShared") {
-          const x297: rt.HashMap<bigint, bigint> = rt.mapEmpty();
-          return String(insertSharedGo(x297, x297, n));
+          const x318: ReadonlyMap<bigint, bigint> = rt.mapEmpty();
+          return String(insertSharedGo(x318, x318, n));
         } else if (w === "mapTwoVersions") {
           const m1 = build(n);
           const m2 = rt.mapInsert(m1, n, n);

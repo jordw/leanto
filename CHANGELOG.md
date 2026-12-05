@@ -20,6 +20,9 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 
 ### Added
 
+- TypeScript: `rt.mapEquals`, `rt.valueEquals` and `rt.toMap`, to compare
+  maps from generated code in host tests: `assert.deepStrictEqual` says any
+  two such maps are equal (docs/typescript.md) (TS audit #6).
 - String positions: `String.Pos`, `String.Slice.Pos` and `String.Pos.Raw`
   are UTF-8 byte offsets (a `Nat`) in every language, with Lean's results
   on any offset, mid-character and past the end included: `startPos`,
@@ -148,6 +151,27 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
   the `Lean` module goes from 126 functions to 61 (TypeScript 1131 lines to
   725, Ruby 1121 to 727, Python 1044 to 660, Rust 1020 to 656, Java 1156 to
   769, Go 1131 to 710), with a new conformance case covering the helpers.
+
+### Fixed
+
+- TypeScript: `String.find`/`find?`/`Pos.find` with a string pattern is
+  linear on non-ASCII text (the host's `indexOf`); it compared the pattern
+  at every byte offset, 2.3 s at 80 KB (TS audit #4).
+- TypeScript: a map version the host keeps no longer keeps every later
+  update of the map (+36 MB per 100,000 updates of a 10-key map); it holds
+  O(n) (TS audit #5).
+- TypeScript: the UTF-8 copies of strings whose positions were read are
+  dropped once the host's synchronous code is done, instead of staying
+  held by the runtime module (~200 MB after four searches in 20 MB
+  strings); `TextEncoder`/`TextDecoder` are made on first use, not at
+  import (TS audit #13).
+- TypeScript: a bundler drops the runtime's map code (`PMap`, `ValueMap`)
+  from a program that uses no map: the `console.log` hook is installed on
+  the first map made instead of being a computed method name (TS audit #16).
+- TypeScript codecs: `UInt8`…`UInt64` reject a string with more digits than
+  the type's bound before parsing it (a 10^6-digit string took 350 ms and
+  was echoed in full in the error), and a union's `tag` must be the
+  object's own property, as fields already were (TS audit #17).
 
 ## [0.2.0] - 2026-11-30
 

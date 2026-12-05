@@ -117,7 +117,13 @@ const total: bigint = subtotal(items);
   `readonly A[]`;
 - `HashMap`/`HashSet` are `ReadonlyMap`s (a set maps to `undefined`). Keys
   compare by value: build a map whose keys are objects or tuples with
-  `rt.mapOf(entries)`, not `new Map`, which compares objects by identity;
+  `rt.mapOf(entries)`, not `new Map`, which compares objects by identity.
+  A map from generated code is not a `Map` and keeps its entries private:
+  `assert.deepStrictEqual` says any two such maps are equal, and
+  `structuredClone`/`JSON.stringify` give `{}`. Compare them with
+  `rt.mapEquals(a, b)` (or `rt.valueEquals` on values that contain maps),
+  and give host tools `rt.toMap(m)`, a `Map` copy that `deepStrictEqual`
+  and `structuredClone` handle;
 - functions never modify their arguments and keep no state between
   calls; values they return can be shared freely;
 - `panic!` and out-of-range `xs[i]!` behave as in Lean: print the message

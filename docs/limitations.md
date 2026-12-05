@@ -78,6 +78,12 @@ hit the first two items below.
   then copies.
 - **`panic!`** and the `!` accessors print Lean's message to stderr and
   return the type's `default`, as Lean does.
+- **Maps in host tests (TypeScript):** a map from generated code is not a
+  `Map` and keeps its entries private, so `assert.deepStrictEqual` says any
+  two are equal (a test comparing them passes when it should fail), and
+  `structuredClone` and `JSON.stringify` give `{}`. Compare them with
+  `rt.mapEquals` / `rt.valueEquals`, or convert with `rt.toMap`
+  ([typescript.md](typescript.md)).
 
 ## Performance
 
@@ -110,7 +116,8 @@ language. Where the generated code still grows faster than the Lean
   and Python;
 - `String.length` in a loop, everywhere but Python (Lean stores it);
 - string positions in TypeScript, Python and Java on a string other than
-  the 4 used last (its UTF-8 copy is made again: O(n)), and in Rust the
+  the 4 used last (its UTF-8 copy is made again: O(n); in TypeScript also
+  on the first read in each synchronous run of host code), and in Rust the
   `Option` and panicking position functions (`p.get?`, `p.next?`,
   `s.pos? off`, …), which clone the string: in a loop, test
   `if h : p = s.endPos` and use `p.get h`, `p.next h`;
