@@ -196,7 +196,7 @@ def lakefile (c : Config) : M Unit := do
   let old ← if created then pure (lakefileHeader pkg c.source) else IO.FS.readFile p
   if !(old.splitOn "name = \"leanto\"").length > 1 then
     keep rel "it does not require leanto"; return
-  if (old.splitOn s!"name = \"{c.name}\"").length > 1 then
+  if (old.splitOn s!"[[lean_lib]]\nname = \"{c.name}\"").length > 1 then
     note "unchanged" rel; return
   -- complete it: default targets (top-level, so after the `name = ` line)
   -- and the libraries (appended)
@@ -239,7 +239,7 @@ def packageJson (c : Config) : M Unit := do
     | none => missing := missing.push (k, v)
   if !missing.isEmpty then
     -- indentation: that of the file's second line
-    let ind := ((text.splitOn "\n").getD 1 "").takeWhile (· == ' ') |>.toString
+    let ind := ((text.splitOn "\n").getD 1 "").takeWhile (fun ch => ch == ' ' || ch == '\t') |>.toString
     let ind := if ind.isEmpty then "  " else ind
     let entries (pad : String) := ",\n".intercalate
       (missing.toList.map fun (k, v) => pad ++ (Json.str k).compress ++ ": " ++ (Json.str v).compress)
