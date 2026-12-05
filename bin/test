@@ -274,6 +274,8 @@ dev --dev lake exe leanto gen Fixtures.PlainStrPos --to rs --out "/work/$rel/pla
 dev env CARGO_TARGET_DIR=/work/.lake/rs-target RUSTFLAGS="-D warnings" sh -c "cd $rel/plainposrs && cargo clippy -q --offline -- -D warnings"
 echo "== rust: --no-default-features builds a crate that uses Nat (audit/rs R17: features only add)"
 rs "cargo build -q --locked -p fixtures --no-default-features"
+# and a dependent that asks for `bigint` (as before R17) still resolves
+rs "cargo build -q --locked -p fixtures --features bigint"
 dev env CARGO_TARGET_DIR=/work/.lake/rs-target RUSTFLAGS="-D warnings" sh -c "cd $rel/plainrs && cargo clippy -q --offline --all-features -- -D warnings"
 echo "== rust: a type parameter named like a type of the crate (Fixtures/PyOnly.lean: α is A_ next to struct A)"
 dev --dev lake exe leanto gen Fixtures.PyOnly --to rs --out "/work/$rel/pyonlyrs" > /dev/null

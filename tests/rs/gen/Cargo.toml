@@ -11,3 +11,6 @@ publish = false
 num-bigint = "0.5"
 num-integer = "0.1"
 num-traits = "0.2"
+
+[features]
+bigint = []

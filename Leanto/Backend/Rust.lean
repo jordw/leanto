@@ -2915,7 +2915,10 @@ def generate (root : Name) (mods : Array Module) (codecs : Bool := true) : Array
   let uses := files.any (usesBigint ·.2)
   let num := [("num-bigint", "0.5"), ("num-integer", "0.1"), ("num-traits", "0.2")]
   let cargo := head ++ "[dependencies]\n" ++
-    (if uses then String.join (num.map fun (c, v) => s!"{c} = \"{v}\"\n")
+    (if uses then String.join (num.map fun (c, v) => s!"{c} = \"{v}\"\n") ++
+      -- kept, empty, for dependents that ask for it (`features = ["bigint"]`):
+      -- `Nat`/`Int` are always on here
+      "\n[features]\nbigint = []\n"
     else String.join (num.map fun (c, v) => s!"{c} = \{ version = \"{v}\", optional = true }\n") ++
       "\n[features]\n# no `Nat` or `Int` in this crate's code\ndefault = []\n" ++
       "bigint = [\"dep:num-bigint\", \"dep:num-integer\", \"dep:num-traits\"]\n")
