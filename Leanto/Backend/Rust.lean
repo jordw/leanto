@@ -285,7 +285,11 @@ def finPrims : List String :=
    "n53_eq", "n53_lt", "n53_le", "i53_eq", "i53_lt", "i53_le",
    "array_size", "list_length", "string_length", "string_utf8_size", "map_size",
    "list_is_empty", "map_is_empty", "map_contains", "list_contains", "list_elem",
-   "string_contains", "option_is_some", "option_is_none"]
+   "string_contains", "option_is_some", "option_is_none",
+   -- arithmetic: a fresh number (`acc.length() + i`)
+   "nat_add", "nat_sub", "nat_mul", "nat_div", "nat_mod", "nat_pow", "nat_shl", "nat_shr",
+   "nat_land", "nat_lor", "nat_xor", "nat_max", "nat_min", "nat_repr",
+   "int_add", "int_sub", "int_mul", "int_div", "int_mod", "int_neg", "int_repr"]
 
 /-- The reads of `e`, in evaluation order. -/
 partial def occs (k : LCtx) (vc ic : Bool) (acc : Array Occ) (e : Expr) : Array Occ :=

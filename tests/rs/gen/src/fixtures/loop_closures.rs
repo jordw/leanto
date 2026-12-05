@@ -48,7 +48,7 @@ pub(crate) fn cap_acc(mut acc: Nat, mut fs: List<Arc<dyn Fn(Nat) -> Nat + Send +
             return fs;
         } else {
             let n = x - 1;
-            (acc, fs, x) = (&acc + &n, List::cons({ let acc = acc.clone(); Arc::new(move |x2: Nat| x2 + &acc) as Arc<dyn Fn(Nat) -> Nat + Send + Sync> }, fs), n.clone());
+            (acc, fs, x) = (&acc + &n, List::cons({ let acc = acc.clone(); Arc::new(move |x2: Nat| x2 + &acc) as Arc<dyn Fn(Nat) -> Nat + Send + Sync> }, fs), n);
             continue;
         }
     }

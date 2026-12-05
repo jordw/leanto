@@ -153,7 +153,7 @@ pub fn swap<A: Clone>(p: Pair<A>) -> Pair<A> {
 
 /// Lean: `Fixtures.Spike.stdOps` (Fixtures/Spike.lean:18)
 pub fn std_ops(s: String, n: Nat, xs: List<Nat>, a: List<Nat>) -> (Nat, List<Nat>) {
-    (rt::str_length(&s) + (&n - 3) + xs.length(), a.push(n.clone()))
+    (rt::str_length(&s) + (&n - 3) + xs.length(), a.push(n))
 }
 
 /// Lean: `Fixtures.Spike.area` (Fixtures/Spike.lean:27)

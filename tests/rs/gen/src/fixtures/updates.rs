@@ -75,7 +75,7 @@ pub fn record_all(n: Nat) -> Nat {
         inner: Table { claims: x5, owners: List::new(), n: Nat::from(0) },
         last: None,
         log: List::new(),
-    }, |o, i| record(o, i.to_string(), i.clone()));
+    }, |o, i| record(o, i.to_string(), i));
     o2.inner.claims.size() + o2.log.length()
 }
 

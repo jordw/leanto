@@ -1116,7 +1116,7 @@ pub fn cluster_tick(cfg: Config, c: Cluster) -> Cluster {
             Cluster {
                 side: List::range(&cfg.size).map(|i| (&r3 >> i) % 2 == 1),
                 heal_at: &x72 + 20 + &r3 % 80,
-                steps: x72.clone(),
+                steps: x72,
                 partitions: y.partitions + 1,
                 ..y
             }

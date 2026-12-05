@@ -160,7 +160,7 @@ pub(crate) fn cons_head(mut acc: List<Nat>, mut x: Nat) -> List<Nat> {
             return acc;
         } else {
             let n = x - 1;
-            (acc, x) = (List::cons(acc.head_d(Nat::from(0)) + &n, acc.clone()), n.clone());
+            (acc, x) = (List::cons(acc.head_d(Nat::from(0)) + &n, acc), n);
             continue;
         }
     }
@@ -324,7 +324,7 @@ pub(crate) fn hold_go(mut h: Hold, mut x: Nat) -> Hold {
                 log: h.log.push(n.clone()),
                 tags: h.tags.append(List::cons(n.to_string(), List::new())),
                 n: h.n + 1,
-            }, n.clone());
+            }, n);
             continue;
         }
     }
@@ -391,7 +391,7 @@ pub(crate) fn tally_go(mut t: Tally, mut x: Nat) -> Tally {
             (t, x) = (Tally {
                 hits: t.hits.push(n.clone()),
                 names: t.names.append(List::cons(&n * 2, List::new())),
-            }, n.clone());
+            }, n);
             continue;
         }
     }
@@ -662,7 +662,7 @@ pub fn run_alias(w: String, n: Nat) -> String {
                 } else if w == "consClosure" {
                     let x500 = List::range(&n);
                     let fs = x500.clone().fold(List::new(), |acc3, i5| List::cons(Arc::new(move |x12: Nat| x12 + &i5) as Arc<dyn Fn(Nat) -> Nat + Send + Sync>, acc3));
-                    let held = x500.fold(List::new(), |acc4, i6| List::cons(acc4.length() + i6, acc4.clone()));
+                    let held = x500.fold(List::new(), |acc4, i6| List::cons(acc4.length() + i6, acc4));
                     list_to_string(x28.clone(), fs.map(|x18| x18(Nat::from(1)))) + " " + &list_to_string(x28.clone(), held)
                 } else if w == "double" {
                     let xs = List::range(&n);
