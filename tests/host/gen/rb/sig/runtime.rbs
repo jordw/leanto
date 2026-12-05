@@ -51,6 +51,14 @@ module Leanto
       def each: () { ([K, V]) -> void } -> self
               | () -> Enumerator[[K, V], self]
       def each_key: () { (K) -> void } -> Hash[K, V]
+      alias each_pair each
+      def select: () { (K, V) -> boolish } -> Hash[K, V]
+      alias filter select
+      def reject: () { (K, V) -> boolish } -> Hash[K, V]
+      def filter_map: [U] () { ([K, V]) -> U } -> Array[U]
+      def transform_values: [U] () { (V) -> U } -> Hash[K, U]
+      def to_json: (*untyped) -> String
+      def dig: (K, *untyped) -> untyped
     end
 
     # A map from generated code: a `PMap`, or a frozen Hash.

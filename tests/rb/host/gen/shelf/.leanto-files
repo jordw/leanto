@@ -4,6 +4,7 @@ shelf/consts.rb
 shelf/deep.rb
 shelf/host.rb
 shelf/lean_lib.rb
+shelf/maps.rb
 shelf/names.rb
 shelf/string.rb
 shelf/table.rb
@@ -14,6 +15,7 @@ sig/shelf/consts.rbs
 sig/shelf/deep.rbs
 sig/shelf/host.rbs
 sig/shelf/lean_lib.rbs
+sig/shelf/maps.rbs
 sig/shelf/names.rbs
 sig/shelf/string.rbs
 sig/shelf/table.rbs

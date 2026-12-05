@@ -116,6 +116,21 @@ module Leanto
       end
 
       def each_key(&) = to_h.each_key(&)
+      alias each_pair each
+
+      # Hash methods, with Hash results (Enumerable's give arrays of pairs).
+      def select(&) = block_given? ? to_h.select(&) : enum_for(:select)
+      alias filter select
+      def reject(&) = block_given? ? to_h.reject(&) : enum_for(:reject)
+      def filter_map(&) = to_h.filter_map(&)
+      def transform_values(&) = to_h.transform_values(&)
+      def to_json(*) = to_h.to_json(*)
+
+      def dig(k, *rest)
+        v = self[k]
+        rest.empty? || v.nil? ? v : v.dig(*rest)
+      end
+
       def ==(other) = (other.is_a?(PMap) || other.is_a?(Hash)) && to_h == other.to_h
       alias eql? ==
       def hash = to_h.hash
@@ -410,7 +425,7 @@ module Leanto
     def map_get_present(m, k) = m.fetch(k)
 
     # `m.getD k d`; correct for any value, including nil.
-    def map_get_d(m, k, d) = m.key?(k) ? m[k] : d
+    def map_get_d(m, k, d) = m.fetch(k, d)
 
     def map_contains(m, k) = m.key?(k)
 

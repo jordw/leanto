@@ -7,3 +7,4 @@ import Shelf.Deep
 import Shelf.Host
 import Shelf.Text
 import Shelf.Names
+import Shelf.Maps
