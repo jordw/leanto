@@ -900,7 +900,12 @@ partial def matchStmt (d : IR.Expr) (t : Ty) (arms : List Arm) (dflt : Option (L
     let covered := ctors.all fun c => arms.any fun | .mk n _ _ => n == c
     match dflt with
     | some b => out := out ++ s!"{pad}    case _:\n{← block b (ind + 2)}"
-    | none => if !covered then out := out ++ s!"{pad}    case _:\n{pad}        {← rt "unreachable"}()\n"
+    | none =>
+      if !covered then out := out ++ s!"{pad}    case _:\n{pad}        {← rt "unreachable"}()\n"
+      -- every constructor has an arm: anything else is a value host code
+      -- made outside the type (`"blue"`, another class), which would
+      -- otherwise fall through and return `None` (audit/py F10)
+      else out := out ++ s!"{pad}    case _:\n{pad}        {← rt "not_a_value"}({← expr d 1}, {strLit n.toString})\n"
     return out
   | _ => return s!"{pad}{← rt "unreachable"}()  # unsupported match\n"
 end

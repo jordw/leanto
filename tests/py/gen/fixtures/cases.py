@@ -84,6 +84,8 @@ def join_points(o: int | None, m: Mode, x: int, credit: int) -> tuple[Result, in
             y2 = y3 + 1
         case "b":
             y2 = y3
+        case _:
+            rt.not_a_value(m, "Fixtures.Cases.Mode")
     def jp(y4: int) -> tuple[Result, int]:
         due = rt.nat_sub(max(y2, 0), y4)
         credit_ = rt.nat_sub(credit, y4) + max(-y2, 0)
@@ -112,6 +114,8 @@ def join_points(o: int | None, m: Mode, x: int, credit: int) -> tuple[Result, in
             else:
                 val3 = o
                 return jp2(x - val3)
+        case _:
+            rt.not_a_value(m, "Fixtures.Cases.Mode")
     return jp2(x - y6 + 1)
 
 

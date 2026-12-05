@@ -67,6 +67,8 @@ def area(x: Shape) -> int:
             return w * h
         case Empty():
             return 0
+        case _:
+            rt.not_a_value(x, "Fixtures.Spike.Shape")
 
 
 def pair_fst(p: Pair[int]) -> int:

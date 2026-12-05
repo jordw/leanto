@@ -329,6 +329,8 @@ def label_of(x: Labeled) -> str:
             return tag + rt.nat_repr(n)
         case Blank():
             return "?"
+        case _:
+            rt.not_a_value(x, "Fixtures.Regress.Labeled")
 
 
 def foo_(n: int) -> int:
@@ -567,6 +569,8 @@ def shape_key(x: Shape) -> int:
             return r
         case ShapeDot():
             return 0
+        case _:
+            rt.not_a_value(x, "Fixtures.Regress.Shape")
 
 
 def mark_key(x: Mark) -> int:
@@ -576,6 +580,8 @@ def mark_key(x: Mark) -> int:
             return 1
         case MarkCross(n=n):
             return n + 2
+        case _:
+            rt.not_a_value(x, "Fixtures.Regress.Mark")
 
 
 def circle_r(c: Circle) -> int:

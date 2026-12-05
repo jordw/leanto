@@ -836,6 +836,12 @@ def merge_sort[A](xs: tuple[A, ...], le: Callable[[A, A], bool]) -> tuple[A, ...
     return (*out, *left[i:], *right[j:])
 
 
+def not_a_value(x: object, type_: str) -> NoReturn:
+    """A `match` on a value of a Lean type that is none of its constructors:
+    host code made it (`"blue"` for an enum, an instance of another class)."""
+    raise TypeError(f"leanto: {x!r} is not a value of {type_}")
+
+
 def unreachable() -> NoReturn:
     """Code that Lean proved unreachable."""
     raise AssertionError("leanto: unreachable code was reached")

@@ -31,3 +31,16 @@ def test_host_dicts_are_copied_at_the_boundary() -> None:
 def test_enum_constants_in_a_list_literal() -> None:
     # audit/py F9 (pyright --strict over tests/py/pyonly is the real check)
     assert P.kw_codes() == (0, 1, 2, 3)
+
+
+def test_a_value_outside_the_type_raises() -> None:
+    # audit/py F10: a complete match had no `case _`, so a value host code
+    # made outside the type fell through and the function returned None
+    import pytest
+
+    from gen.fixtures import spike as X
+
+    with pytest.raises(TypeError, match="'blue' is not a value of Fixtures.PyOnly.Kw"):
+        P.kw_code("blue")  # type: ignore[arg-type]
+    with pytest.raises(TypeError, match="is not a value of Fixtures.Spike.Shape"):
+        X.area(P.A(x=1))  # type: ignore[arg-type]

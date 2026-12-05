@@ -232,6 +232,8 @@ def _inst_b_eq_phase_beq(x: Phase, x2: Phase) -> bool:
                     return True
                 case _:
                     return False
+        case _:
+            rt.not_a_value(x, "Examples.Paxos.Phase")
 
 
 def node_init(id_: int, peers: tuple[int, ...]) -> Node:
@@ -445,6 +447,10 @@ def step(n: Node, x: Event) -> tuple[Node, tuple[Packet, ...]]:
                     return _on_accepted(n, src, b5)
                 case Decided(v=v4):
                     return (replace(n, phase=Done(), chosen=v4), ())
+                case _:
+                    rt.not_a_value(msg, "Examples.Paxos.Msg")
+        case _:
+            rt.not_a_value(x, "Examples.Paxos.Event")
 
 
 def next_seed(s: int) -> int:

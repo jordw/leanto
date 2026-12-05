@@ -70,6 +70,8 @@ def kw_code(x: Kw) -> int:
             return 2
         case "import":
             return 3
+        case _:
+            rt.not_a_value(x, "Fixtures.PyOnly.Kw")
 
 
 def kw_codes() -> tuple[int, ...]:

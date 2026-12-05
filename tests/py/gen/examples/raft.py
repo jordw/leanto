@@ -204,6 +204,8 @@ def _msg_term(x: Msg) -> int:
             return term3
         case AppendReply(term=term4):
             return term4
+        case _:
+            rt.not_a_value(x, "Examples.Raft.Msg")
 
 
 def _inst_inhabited_packet() -> Inhabited[Packet]:
@@ -539,6 +541,10 @@ def step(n: Node, x: Event) -> tuple[Node, tuple[Packet, ...]]:
                     return _on_append_entries(n3, src, term3, prev_index, prev_term, entries, commit)
                 case AppendReply(term=term4, success=success, index=index):
                     return _on_append_reply(n3, src, term4, success, index)
+                case _:
+                    rt.not_a_value(msg, "Examples.Raft.Msg")
+        case _:
+            rt.not_a_value(x, "Examples.Raft.Event")
 
 
 def next_seed(s: int) -> int:

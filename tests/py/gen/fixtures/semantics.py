@@ -506,6 +506,8 @@ def pick(c: Color, n: int) -> int:
             y = n * 2
         case "blue":
             y = n + 7
+        case _:
+            rt.not_a_value(c, "Fixtures.Semantics.Color")
     return y * y + y
 
 

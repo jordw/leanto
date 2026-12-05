@@ -293,6 +293,8 @@ def _ident_to_string(x: Ident) -> str:
             return rt.nat_repr(n)
         case Alnum(s=s):
             return s
+        case _:
+            rt.not_a_value(x, "Examples.Semver.Ident")
 
 
 def version_to_string(v: Version) -> str:
@@ -325,12 +327,18 @@ def _ident_compare(x: Ident, x2: Ident) -> Ordering:
                         return "gt"
                 case Alnum():
                     return "lt"
+                case _:
+                    rt.not_a_value(x2, "Examples.Semver.Ident")
         case Alnum(s=s2):
             match x2:
                 case Num():
                     return "gt"
                 case Alnum(s=s3):
                     return leanto_impl_string_compare(s2, s3)
+                case _:
+                    rt.not_a_value(x2, "Examples.Semver.Ident")
+        case _:
+            rt.not_a_value(x, "Examples.Semver.Ident")
 
 
 def _compare_pre(x: tuple[Ident, ...], x2: tuple[Ident, ...]) -> Ordering:
@@ -411,6 +419,8 @@ def _comparator_test(c: Comparator, v: Version) -> bool:
             return o != "lt"
         case "eq":
             return o == "eq"
+        case _:
+            rt.not_a_value(x2, "Examples.Semver.Op")
 
 
 def _between(v: Version, major: int, minor: int, patch: int) -> tuple[Comparator, ...]:

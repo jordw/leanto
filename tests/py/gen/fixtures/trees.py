@@ -153,6 +153,8 @@ def tree_size(x: Tree) -> int:
     match x:
         case Node(children=children):
             return 1 + tree_size_list(children)
+        case _:
+            rt.not_a_value(x, "Fixtures.Trees.Tree")
 
 
 def tree_size_list(x: tuple[Tree, ...]) -> int:
@@ -186,6 +188,8 @@ def tree_labels(x: Tree) -> tuple[str, ...]:
     match x:
         case Node(label=label, children=children):
             return rt.list_cons(label, list_flat_map_tr(tree_labels, children))
+        case _:
+            rt.not_a_value(x, "Fixtures.Trees.Tree")
 
 
 def tree_depth(x: Tree) -> int:
@@ -198,6 +202,8 @@ def tree_depth(x: Tree) -> int:
                 else:
                     return x2
             return 1 + functools.reduce(_f, tuple(tree_depth(x4) for x4 in children), 0)
+        case _:
+            rt.not_a_value(x, "Fixtures.Trees.Tree")
 
 
 def tree_map_labels(f: Callable[[str], str], x: Tree) -> Tree:
@@ -205,6 +211,8 @@ def tree_map_labels(f: Callable[[str], str], x: Tree) -> Tree:
     match x:
         case Node(label=label, children=children):
             return Node(label=f(label), children=tuple(tree_map_labels(f, x2) for x2 in children))
+        case _:
+            rt.not_a_value(x, "Fixtures.Trees.Tree")
 
 
 def tree_render(x: Tree) -> str:
@@ -215,6 +223,8 @@ def tree_render(x: Tree) -> str:
                 return label
             else:
                 return label + "(" + ",".join(tuple(tree_render(x2) for x2 in children)) + ")"
+        case _:
+            rt.not_a_value(x, "Fixtures.Trees.Tree")
 
 
 def tree_full(width: int, x: int, x2: str) -> Tree:
@@ -269,6 +279,8 @@ def value_render(x: Value) -> str:
             return "[" + ",".join(tuple(value_render(x2) for x2 in xs)) + "]"
         case Obj(kvs=kvs):
             return "{" + ",".join(value_render_pairs(kvs)) + "}"
+        case _:
+            rt.not_a_value(x, "Fixtures.Trees.Value")
 
 
 def value_render_pairs(x: tuple[tuple[str, Value], ...]) -> tuple[str, ...]:
@@ -399,6 +411,8 @@ def expr_eval(env: tuple[tuple[str, int], ...], x: Expr) -> int:
             case Block(body=body, result=result):
                 env, x = stmt_exec_list(env, body), result
                 continue
+            case _:
+                rt.not_a_value(x, "Fixtures.Trees.Expr")
 
 
 def stmt_exec(env: tuple[tuple[str, int], ...], x: Stmt) -> tuple[tuple[str, int], ...]:
@@ -413,6 +427,8 @@ def stmt_exec(env: tuple[tuple[str, int], ...], x: Stmt) -> tuple[tuple[str, int
                 return stmt_exec_list(env, else_s)
         case Skip():
             return env
+        case _:
+            rt.not_a_value(x, "Fixtures.Trees.Stmt")
 
 
 def stmt_exec_list(env: tuple[tuple[str, int], ...], x: tuple[Stmt, ...]) -> tuple[tuple[str, int], ...]:
@@ -440,6 +456,8 @@ def expr_render(x: Expr) -> str:
             return expr_render(a2) + " * " + expr_render(b2)
         case Block(body=body, result=result):
             return "{ " + stmt_render_list(body) + expr_render(result) + " }"
+        case _:
+            rt.not_a_value(x, "Fixtures.Trees.Expr")
 
 
 def stmt_render(x: Stmt) -> str:
@@ -451,6 +469,8 @@ def stmt_render(x: Stmt) -> str:
             return "if " + expr_render(cond) + " { " + stmt_render_list(then_s) + "} else { " + stmt_render_list(else_s) + "}"
         case Skip():
             return "skip"
+        case _:
+            rt.not_a_value(x, "Fixtures.Trees.Stmt")
 
 
 def stmt_render_list(x: tuple[Stmt, ...]) -> str:
@@ -524,6 +544,8 @@ def even_count(x: Even) -> tuple[int, int]:
             fst = x5[0]
             snd = x5[1]
             return (fst + 1, snd)
+        case _:
+            rt.not_a_value(x, "Fixtures.Trees.Even")
 
 
 def odd_count(x: Odd) -> tuple[int, int]:
@@ -539,6 +561,8 @@ def odd_count(x: Odd) -> tuple[int, int]:
             else:
                 y = 0
             return (fst + 1, snd + y)
+        case _:
+            rt.not_a_value(x, "Fixtures.Trees.Odd")
 
 
 def chain_down(x: int) -> Chain:
@@ -591,6 +615,8 @@ def chain_sum(x: Chain) -> int:
                     depth = depth + 1
                     x = val
                     continue
+            case _:
+                rt.not_a_value(x, "Fixtures.Trees.Chain")
 
 
 def _tree_codec() -> rt.Codec[Tree]:
