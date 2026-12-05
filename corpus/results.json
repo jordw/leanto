@@ -1,7 +1,7 @@
 {
  "corpus": "VERINA (sunblaze-ucb/verina@66b3ce5)",
- "leanto": "42395d9b",
- "seconds": 2547,
+ "leanto": "b53203d8",
+ "seconds": 2573,
  "jobs": 2,
  "excluded": [
   {
@@ -120,17 +120,17 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 267
+     "ms": 388
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 86
+     "ms": 321
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 108
+     "ms": 191
     },
     "go": {
      "status": "pass",
@@ -140,15 +140,15 @@
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 84
+     "ms": 147
     },
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 3
+     "ms": 9
     }
    },
-   "ms": 43570
+   "ms": 57635
   },
   {
    "id": "verina_advanced_5",
@@ -176,17 +176,17 @@
     "ts": {
      "status": "pass",
      "cases": 4,
-     "ms": 228
+     "ms": 300
     },
     "rb": {
      "status": "pass",
      "cases": 4,
-     "ms": 80
+     "ms": 308
     },
     "java": {
      "status": "pass",
      "cases": 4,
-     "ms": 114
+     "ms": 234
     },
     "go": {
      "status": "pass",
@@ -196,15 +196,15 @@
     "py": {
      "status": "pass",
      "cases": 4,
-     "ms": 61
+     "ms": 94
     },
     "rs": {
      "status": "pass",
      "cases": 4,
-     "ms": 3
+     "ms": 60
     }
    },
-   "ms": 43613
+   "ms": 57472
   },
   {
    "id": "verina_advanced_7",
@@ -225,27 +225,27 @@
     "ts": {
      "status": "pass",
      "cases": 6,
-     "ms": 282
+     "ms": 234
     },
     "rb": {
      "status": "pass",
      "cases": 6,
-     "ms": 80
+     "ms": 108
     },
     "java": {
      "status": "pass",
      "cases": 6,
-     "ms": 94
+     "ms": 148
     },
     "go": {
      "status": "pass",
      "cases": 6,
-     "ms": 4
+     "ms": 5
     },
     "py": {
      "status": "pass",
      "cases": 6,
-     "ms": 71
+     "ms": 97
     },
     "rs": {
      "status": "pass",
@@ -253,7 +253,7 @@
      "ms": 3
     }
    },
-   "ms": 33880
+   "ms": 33102
   },
   {
    "id": "verina_advanced_8",
@@ -278,27 +278,27 @@
     "ts": {
      "status": "pass",
      "cases": 7,
-     "ms": 217
+     "ms": 267
     },
     "rb": {
      "status": "pass",
      "cases": 7,
-     "ms": 67
+     "ms": 76
     },
     "java": {
      "status": "pass",
      "cases": 7,
-     "ms": 132
+     "ms": 93
     },
     "go": {
      "status": "pass",
      "cases": 7,
-     "ms": 2
+     "ms": 4
     },
     "py": {
      "status": "pass",
      "cases": 7,
-     "ms": 31
+     "ms": 33
     },
     "rs": {
      "status": "pass",
@@ -306,7 +306,7 @@
      "ms": 3
     }
    },
-   "ms": 33999
+   "ms": 33217
   },
   {
    "id": "verina_advanced_9",
@@ -325,35 +325,35 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 211
+     "ms": 267
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 69
+     "ms": 72
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 101
+     "ms": 148
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 6
+     "ms": 3
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 117
+     "ms": 128
     },
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 8
+     "ms": 4
     }
    },
-   "ms": 34707
+   "ms": 32160
   },
   {
    "id": "verina_advanced_10",
@@ -388,7 +388,7 @@
      "reason": "no Lean results (vectors did not run)"
     }
    },
-   "ms": 1952
+   "ms": 1988
   },
   {
    "id": "verina_advanced_11",
@@ -409,35 +409,35 @@
     "ts": {
      "status": "pass",
      "cases": 7,
-     "ms": 82
+     "ms": 86
     },
     "rb": {
      "status": "pass",
      "cases": 7,
-     "ms": 63
+     "ms": 64
     },
     "java": {
      "status": "pass",
      "cases": 7,
-     "ms": 102
+     "ms": 110
     },
     "go": {
      "status": "pass",
      "cases": 7,
-     "ms": 9
+     "ms": 3
     },
     "py": {
      "status": "pass",
      "cases": 7,
-     "ms": 43
+     "ms": 34
     },
     "rs": {
      "status": "pass",
      "cases": 7,
-     "ms": 2
+     "ms": 4
     }
    },
-   "ms": 32852
+   "ms": 32726
   },
   {
    "id": "verina_advanced_12",
@@ -461,35 +461,35 @@
     "ts": {
      "status": "pass",
      "cases": 8,
-     "ms": 108
+     "ms": 83
     },
     "rb": {
      "status": "pass",
      "cases": 8,
-     "ms": 66
+     "ms": 72
     },
     "java": {
      "status": "pass",
      "cases": 8,
-     "ms": 175
+     "ms": 109
     },
     "go": {
      "status": "pass",
      "cases": 8,
-     "ms": 7
+     "ms": 3
     },
     "py": {
      "status": "pass",
      "cases": 8,
-     "ms": 85
+     "ms": 67
     },
     "rs": {
      "status": "pass",
      "cases": 8,
-     "ms": 5
+     "ms": 3
     }
    },
-   "ms": 32084
+   "ms": 31475
   },
   {
    "id": "verina_advanced_13",
@@ -514,35 +514,35 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 240
+     "ms": 229
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 67
+     "ms": 160
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 99
+     "ms": 68
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 3
+     "ms": 4
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 62
+     "ms": 81
     },
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 2
+     "ms": 3
     }
    },
-   "ms": 32203
+   "ms": 32916
   },
   {
    "id": "verina_advanced_14",
@@ -560,35 +560,35 @@
     "ts": {
      "status": "pass",
      "cases": 13,
-     "ms": 232
+     "ms": 244
     },
     "rb": {
      "status": "pass",
      "cases": 13,
-     "ms": 67
+     "ms": 81
     },
     "java": {
      "status": "pass",
      "cases": 13,
-     "ms": 128
+     "ms": 129
     },
     "go": {
      "status": "pass",
      "cases": 13,
-     "ms": 10
+     "ms": 4
     },
     "py": {
      "status": "pass",
      "cases": 13,
-     "ms": 89
+     "ms": 81
     },
     "rs": {
      "status": "pass",
      "cases": 13,
-     "ms": 16
+     "ms": 3
     }
    },
-   "ms": 33763
+   "ms": 33259
   },
   {
    "id": "verina_advanced_15",
@@ -609,35 +609,35 @@
     "ts": {
      "status": "pass",
      "cases": 7,
-     "ms": 92
+     "ms": 85
     },
     "rb": {
      "status": "pass",
      "cases": 7,
-     "ms": 60
+     "ms": 69
     },
     "java": {
      "status": "pass",
      "cases": 7,
-     "ms": 56
+     "ms": 103
     },
     "go": {
      "status": "pass",
      "cases": 7,
-     "ms": 5
+     "ms": 3
     },
     "py": {
      "status": "pass",
      "cases": 7,
-     "ms": 42
+     "ms": 35
     },
     "rs": {
      "status": "pass",
      "cases": 7,
-     "ms": 4
+     "ms": 3
     }
    },
-   "ms": 33435
+   "ms": 31981
   },
   {
    "id": "verina_advanced_16",
@@ -661,27 +661,27 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 176
+     "ms": 229
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 63
+     "ms": 76
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 119
+     "ms": 109
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 5
+     "ms": 3
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 61
+     "ms": 75
     },
     "rs": {
      "status": "pass",
@@ -689,7 +689,7 @@
      "ms": 3
     }
    },
-   "ms": 30546
+   "ms": 33659
   },
   {
    "id": "verina_advanced_17",
@@ -713,35 +713,35 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 218
+     "ms": 212
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 66
+     "ms": 94
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 87
+     "ms": 81
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 2
+     "ms": 3
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 62
+     "ms": 84
     },
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 2
+     "ms": 4
     }
    },
-   "ms": 30381
+   "ms": 33201
   },
   {
    "id": "verina_advanced_18",
@@ -759,35 +759,35 @@
     "ts": {
      "status": "pass",
      "cases": 6,
-     "ms": 199
+     "ms": 228
     },
     "rb": {
      "status": "pass",
      "cases": 6,
-     "ms": 71
+     "ms": 83
     },
     "java": {
      "status": "pass",
      "cases": 6,
-     "ms": 171
+     "ms": 165
     },
     "go": {
      "status": "pass",
      "cases": 6,
-     "ms": 6
+     "ms": 7
     },
     "py": {
      "status": "pass",
      "cases": 6,
-     "ms": 102
+     "ms": 82
     },
     "rs": {
      "status": "pass",
      "cases": 6,
-     "ms": 2
+     "ms": 3
     }
    },
-   "ms": 33472
+   "ms": 36584
   },
   {
    "id": "verina_advanced_19",
@@ -805,17 +805,17 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 224
+     "ms": 223
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 67
+     "ms": 104
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 122
+     "ms": 167
     },
     "go": {
      "status": "pass",
@@ -825,15 +825,15 @@
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 86
+     "ms": 88
     },
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 3
+     "ms": 2
     }
    },
-   "ms": 33717
+   "ms": 36546
   },
   {
    "id": "verina_advanced_20",
@@ -851,35 +851,35 @@
     "ts": {
      "status": "pass",
      "cases": 10,
-     "ms": 241
+     "ms": 226
     },
     "rb": {
      "status": "pass",
      "cases": 10,
-     "ms": 71
+     "ms": 90
     },
     "java": {
      "status": "pass",
      "cases": 10,
-     "ms": 76
+     "ms": 134
     },
     "go": {
      "status": "pass",
      "cases": 10,
-     "ms": 2
+     "ms": 7
     },
     "py": {
      "status": "pass",
      "cases": 10,
-     "ms": 65
+     "ms": 83
     },
     "rs": {
      "status": "pass",
      "cases": 10,
-     "ms": 2
+     "ms": 8
     }
    },
-   "ms": 29866
+   "ms": 34833
   },
   {
    "id": "verina_advanced_21",
@@ -897,35 +897,35 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 226
+     "ms": 213
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 76
+     "ms": 91
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 88
+     "ms": 144
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 3
+     "ms": 6
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 73
+     "ms": 67
     },
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 2
+     "ms": 4
     }
    },
-   "ms": 29995
+   "ms": 33996
   },
   {
    "id": "verina_advanced_22",
@@ -946,35 +946,35 @@
     "ts": {
      "status": "pass",
      "cases": 6,
-     "ms": 138
+     "ms": 141
     },
     "rb": {
      "status": "pass",
      "cases": 6,
-     "ms": 74
+     "ms": 77
     },
     "java": {
      "status": "pass",
      "cases": 6,
-     "ms": 144
+     "ms": 229
     },
     "go": {
      "status": "pass",
      "cases": 6,
-     "ms": 4
+     "ms": 3
     },
     "py": {
      "status": "pass",
      "cases": 6,
-     "ms": 36
+     "ms": 47
     },
     "rs": {
      "status": "pass",
      "cases": 6,
-     "ms": 14
+     "ms": 3
     }
    },
-   "ms": 32170
+   "ms": 34656
   },
   {
    "id": "verina_advanced_23",
@@ -992,27 +992,27 @@
     "ts": {
      "status": "pass",
      "cases": 7,
-     "ms": 162
+     "ms": 177
     },
     "rb": {
      "status": "pass",
      "cases": 7,
-     "ms": 81
+     "ms": 71
     },
     "java": {
      "status": "pass",
      "cases": 7,
-     "ms": 90
+     "ms": 255
     },
     "go": {
      "status": "pass",
      "cases": 7,
-     "ms": 2
+     "ms": 11
     },
     "py": {
      "status": "pass",
      "cases": 7,
-     "ms": 60
+     "ms": 69
     },
     "rs": {
      "status": "pass",
@@ -1020,7 +1020,7 @@
      "ms": 3
     }
    },
-   "ms": 31661
+   "ms": 35298
   },
   {
    "id": "verina_advanced_24",
@@ -1041,35 +1041,35 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 195
+     "ms": 260
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 67
+     "ms": 78
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 136
+     "ms": 134
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 11
+     "ms": 3
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 70
+     "ms": 118
     },
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 2
+     "ms": 13
     }
    },
-   "ms": 29728
+   "ms": 35818
   },
   {
    "id": "verina_advanced_26",
@@ -1090,35 +1090,35 @@
     "ts": {
      "status": "pass",
      "cases": 7,
-     "ms": 190
+     "ms": 207
     },
     "rb": {
      "status": "pass",
      "cases": 7,
-     "ms": 68
+     "ms": 70
     },
     "java": {
      "status": "pass",
      "cases": 7,
-     "ms": 80
+     "ms": 115
     },
     "go": {
      "status": "pass",
      "cases": 7,
-     "ms": 4
+     "ms": 5
     },
     "py": {
      "status": "pass",
      "cases": 7,
-     "ms": 61
+     "ms": 77
     },
     "rs": {
      "status": "pass",
      "cases": 7,
-     "ms": 2
+     "ms": 4
     }
    },
-   "ms": 30110
+   "ms": 35793
   },
   {
    "id": "verina_advanced_28",
@@ -1139,35 +1139,35 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 213
+     "ms": 316
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 73
+     "ms": 78
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 194
+     "ms": 269
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 4
+     "ms": 15
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 78
+     "ms": 88
     },
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 5
+     "ms": 2
     }
    },
-   "ms": 32014
+   "ms": 36414
   },
   {
    "id": "verina_advanced_29",
@@ -1208,7 +1208,7 @@
      "reason": "not lowered"
     }
    },
-   "ms": 2100
+   "ms": 3267
   },
   {
    "id": "verina_advanced_30",
@@ -1229,35 +1229,35 @@
     "ts": {
      "status": "pass",
      "cases": 6,
-     "ms": 83
+     "ms": 115
     },
     "rb": {
      "status": "pass",
      "cases": 6,
-     "ms": 60
+     "ms": 73
     },
     "java": {
      "status": "pass",
      "cases": 6,
-     "ms": 69
+     "ms": 82
     },
     "go": {
      "status": "pass",
      "cases": 6,
-     "ms": 3
+     "ms": 4
     },
     "py": {
      "status": "pass",
      "cases": 6,
-     "ms": 30
+     "ms": 31
     },
     "rs": {
      "status": "pass",
      "cases": 6,
-     "ms": 5
+     "ms": 2
     }
    },
-   "ms": 29938
+   "ms": 33801
   },
   {
    "id": "verina_advanced_31",
@@ -1278,17 +1278,17 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 195
+     "ms": 227
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 71
+     "ms": 70
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 76
+     "ms": 187
     },
     "go": {
      "status": "pass",
@@ -1298,15 +1298,15 @@
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 59
+     "ms": 82
     },
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 2
+     "ms": 3
     }
    },
-   "ms": 30524
+   "ms": 32987
   },
   {
    "id": "verina_advanced_32",
@@ -1327,22 +1327,22 @@
     "ts": {
      "status": "pass",
      "cases": 8,
-     "ms": 183
+     "ms": 206
     },
     "rb": {
      "status": "pass",
      "cases": 8,
-     "ms": 67
+     "ms": 99
     },
     "java": {
      "status": "pass",
      "cases": 8,
-     "ms": 73
+     "ms": 95
     },
     "go": {
      "status": "pass",
      "cases": 8,
-     "ms": 3
+     "ms": 9
     },
     "py": {
      "status": "pass",
@@ -1352,10 +1352,10 @@
     "rs": {
      "status": "pass",
      "cases": 8,
-     "ms": 2
+     "ms": 7
     }
    },
-   "ms": 30241
+   "ms": 32588
   },
   {
    "id": "verina_advanced_33",
@@ -1376,17 +1376,17 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 221
+     "ms": 234
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 77
+     "ms": 81
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 69
+     "ms": 110
     },
     "go": {
      "status": "pass",
@@ -1396,15 +1396,15 @@
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 66
+     "ms": 140
     },
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 4
+     "ms": 7
     }
    },
-   "ms": 32382
+   "ms": 34651
   },
   {
    "id": "verina_advanced_34",
@@ -1425,27 +1425,27 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 239
+     "ms": 182
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 77
+     "ms": 71
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 120
+     "ms": 112
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 3
+     "ms": 6
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 67
+     "ms": 69
     },
     "rs": {
      "status": "pass",
@@ -1453,7 +1453,7 @@
      "ms": 2
     }
    },
-   "ms": 31288
+   "ms": 33546
   },
   {
    "id": "verina_advanced_35",
@@ -1494,7 +1494,7 @@
      "reason": "not lowered"
     }
    },
-   "ms": 2163
+   "ms": 2205
   },
   {
    "id": "verina_advanced_36",
@@ -1515,35 +1515,35 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 212
+     "ms": 226
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 66
+     "ms": 74
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 66
+     "ms": 131
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 2
+     "ms": 3
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 58
+     "ms": 87
     },
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 2
+     "ms": 5
     }
    },
-   "ms": 29898
+   "ms": 31473
   },
   {
    "id": "verina_advanced_37",
@@ -1564,35 +1564,35 @@
     "ts": {
      "status": "pass",
      "cases": 10,
-     "ms": 162
+     "ms": 195
     },
     "rb": {
      "status": "pass",
      "cases": 10,
-     "ms": 66
+     "ms": 77
     },
     "java": {
      "status": "pass",
      "cases": 10,
-     "ms": 94
+     "ms": 77
     },
     "go": {
      "status": "pass",
      "cases": 10,
-     "ms": 2
+     "ms": 3
     },
     "py": {
      "status": "pass",
      "cases": 10,
-     "ms": 60
+     "ms": 68
     },
     "rs": {
      "status": "pass",
      "cases": 10,
-     "ms": 9
+     "ms": 3
     }
    },
-   "ms": 28860
+   "ms": 32032
   },
   {
    "id": "verina_advanced_38",
@@ -1617,35 +1617,35 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 231
+     "ms": 201
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 67
+     "ms": 73
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 84
+     "ms": 195
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 2
+     "ms": 3
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 61
+     "ms": 84
     },
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 2
+     "ms": 3
     }
    },
-   "ms": 29245
+   "ms": 32611
   },
   {
    "id": "verina_advanced_39",
@@ -1666,35 +1666,35 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 298
+     "ms": 182
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 65
+     "ms": 83
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 74
+     "ms": 88
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 3
+     "ms": 4
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 62
+     "ms": 64
     },
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 2
+     "ms": 3
     }
    },
-   "ms": 29159
+   "ms": 32086
   },
   {
    "id": "verina_advanced_40",
@@ -1715,35 +1715,35 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 179
+     "ms": 222
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 66
+     "ms": 72
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 67
+     "ms": 150
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 3
+     "ms": 6
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 59
+     "ms": 97
     },
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 2
+     "ms": 7
     }
    },
-   "ms": 27802
+   "ms": 32106
   },
   {
    "id": "verina_advanced_41",
@@ -1768,17 +1768,17 @@
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 67
+     "ms": 68
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 81
+     "ms": 109
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 3
+     "ms": 4
     },
     "py": {
      "status": "pass",
@@ -1788,10 +1788,10 @@
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 2
+     "ms": 3
     }
    },
-   "ms": 27396
+   "ms": 31627
   },
   {
    "id": "verina_advanced_42",
@@ -1812,17 +1812,17 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 203
+     "ms": 202
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 77
+     "ms": 68
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 100
+     "ms": 120
     },
     "go": {
      "status": "pass",
@@ -1832,7 +1832,7 @@
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 73
+     "ms": 66
     },
     "rs": {
      "status": "pass",
@@ -1840,7 +1840,7 @@
      "ms": 2
     }
    },
-   "ms": 29912
+   "ms": 32002
   },
   {
    "id": "verina_advanced_43",
@@ -1861,17 +1861,17 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 158
+     "ms": 198
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 68
+     "ms": 72
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 178
+     "ms": 103
     },
     "go": {
      "status": "pass",
@@ -1881,15 +1881,15 @@
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 64
+     "ms": 70
     },
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 2
+     "ms": 3
     }
    },
-   "ms": 30121
+   "ms": 32629
   },
   {
    "id": "verina_advanced_45",
@@ -1910,35 +1910,35 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 131
+     "ms": 91
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 58
+     "ms": 115
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 119
+     "ms": 150
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 2
+     "ms": 4
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 32
+     "ms": 54
     },
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 2
+     "ms": 3
     }
    },
-   "ms": 28697
+   "ms": 30694
   },
   {
    "id": "verina_advanced_46",
@@ -1959,27 +1959,27 @@
     "ts": {
      "status": "pass",
      "cases": 8,
-     "ms": 170
+     "ms": 162
     },
     "rb": {
      "status": "pass",
      "cases": 8,
-     "ms": 64
+     "ms": 69
     },
     "java": {
      "status": "pass",
      "cases": 8,
-     "ms": 72
+     "ms": 80
     },
     "go": {
      "status": "pass",
      "cases": 8,
-     "ms": 3
+     "ms": 5
     },
     "py": {
      "status": "pass",
      "cases": 8,
-     "ms": 30
+     "ms": 33
     },
     "rs": {
      "status": "pass",
@@ -1987,7 +1987,7 @@
      "ms": 3
     }
    },
-   "ms": 28135
+   "ms": 30546
   },
   {
    "id": "verina_advanced_47",
@@ -2019,35 +2019,35 @@
     "ts": {
      "status": "pass",
      "cases": 7,
-     "ms": 202
+     "ms": 340
     },
     "rb": {
      "status": "pass",
      "cases": 7,
-     "ms": 64
+     "ms": 77
     },
     "java": {
      "status": "pass",
      "cases": 7,
-     "ms": 74
+     "ms": 185
     },
     "go": {
      "status": "pass",
      "cases": 7,
-     "ms": 7
+     "ms": 3
     },
     "py": {
      "status": "pass",
      "cases": 7,
-     "ms": 64
+     "ms": 77
     },
     "rs": {
      "status": "pass",
      "cases": 7,
-     "ms": 2
+     "ms": 3
     }
    },
-   "ms": 30642
+   "ms": 32096
   },
   {
    "id": "verina_advanced_48",
@@ -2071,17 +2071,17 @@
     "ts": {
      "status": "pass",
      "cases": 8,
-     "ms": 170
+     "ms": 212
     },
     "rb": {
      "status": "pass",
      "cases": 8,
-     "ms": 65
+     "ms": 93
     },
     "java": {
      "status": "pass",
      "cases": 8,
-     "ms": 154
+     "ms": 83
     },
     "go": {
      "status": "pass",
@@ -2091,15 +2091,15 @@
     "py": {
      "status": "pass",
      "cases": 8,
-     "ms": 119
+     "ms": 69
     },
     "rs": {
      "status": "pass",
      "cases": 8,
-     "ms": 2
+     "ms": 3
     }
    },
-   "ms": 30251
+   "ms": 32441
   },
   {
    "id": "verina_advanced_49",
@@ -2127,27 +2127,27 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 287
+     "ms": 218
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 74
+     "ms": 72
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 142
+     "ms": 130
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 3
+     "ms": 8
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 60
+     "ms": 73
     },
     "rs": {
      "status": "pass",
@@ -2155,7 +2155,7 @@
      "ms": 3
     }
    },
-   "ms": 30602
+   "ms": 31983
   },
   {
    "id": "verina_advanced_50",
@@ -2183,35 +2183,35 @@
     "ts": {
      "status": "pass",
      "cases": 8,
-     "ms": 149
+     "ms": 203
     },
     "rb": {
      "status": "pass",
      "cases": 8,
-     "ms": 78
+     "ms": 72
     },
     "java": {
      "status": "pass",
      "cases": 8,
-     "ms": 75
+     "ms": 85
     },
     "go": {
      "status": "pass",
      "cases": 8,
-     "ms": 4
+     "ms": 5
     },
     "py": {
      "status": "pass",
      "cases": 8,
-     "ms": 63
+     "ms": 72
     },
     "rs": {
      "status": "pass",
      "cases": 8,
-     "ms": 2
+     "ms": 3
     }
    },
-   "ms": 29972
+   "ms": 32114
   },
   {
    "id": "verina_advanced_51",
@@ -2239,27 +2239,27 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 225
+     "ms": 215
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 66
+     "ms": 74
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 78
+     "ms": 154
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 3
+     "ms": 4
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 63
+     "ms": 75
     },
     "rs": {
      "status": "pass",
@@ -2267,7 +2267,7 @@
      "ms": 3
     }
    },
-   "ms": 30193
+   "ms": 32031
   },
   {
    "id": "verina_advanced_52",
@@ -2289,35 +2289,35 @@
     "ts": {
      "status": "pass",
      "cases": 8,
-     "ms": 78
+     "ms": 84
     },
     "rb": {
      "status": "pass",
      "cases": 8,
-     "ms": 63
+     "ms": 82
     },
     "java": {
      "status": "pass",
      "cases": 8,
-     "ms": 80
+     "ms": 94
     },
     "go": {
      "status": "pass",
      "cases": 8,
-     "ms": 2
+     "ms": 11
     },
     "py": {
      "status": "pass",
      "cases": 8,
-     "ms": 69
+     "ms": 66
     },
     "rs": {
      "status": "pass",
      "cases": 8,
-     "ms": 2
+     "ms": 3
     }
    },
-   "ms": 29921
+   "ms": 31509
   },
   {
    "id": "verina_advanced_53",
@@ -2338,17 +2338,17 @@
     "ts": {
      "status": "pass",
      "cases": 8,
-     "ms": 81
+     "ms": 87
     },
     "rb": {
      "status": "pass",
      "cases": 8,
-     "ms": 60
+     "ms": 63
     },
     "java": {
      "status": "pass",
      "cases": 8,
-     "ms": 69
+     "ms": 98
     },
     "go": {
      "status": "pass",
@@ -2358,15 +2358,15 @@
     "py": {
      "status": "pass",
      "cases": 8,
-     "ms": 60
+     "ms": 66
     },
     "rs": {
      "status": "pass",
      "cases": 8,
-     "ms": 2
+     "ms": 3
     }
    },
-   "ms": 28411
+   "ms": 30731
   },
   {
    "id": "verina_advanced_54",
@@ -2392,22 +2392,22 @@
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 71
+     "ms": 74
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 109
+     "ms": 76
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 4
+     "ms": 3
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 62
+     "ms": 64
     },
     "rs": {
      "status": "pass",
@@ -2415,7 +2415,7 @@
      "ms": 2
     }
    },
-   "ms": 28376
+   "ms": 30938
   },
   {
    "id": "verina_advanced_55",
@@ -2461,7 +2461,7 @@
      "reason": "not lowered"
     }
    },
-   "ms": 1786
+   "ms": 2190
   },
   {
    "id": "verina_advanced_56",
@@ -2485,27 +2485,27 @@
     "ts": {
      "status": "pass",
      "cases": 9,
-     "ms": 78
+     "ms": 85
     },
     "rb": {
      "status": "pass",
      "cases": 9,
-     "ms": 56
+     "ms": 111
     },
     "java": {
      "status": "pass",
      "cases": 9,
-     "ms": 118
+     "ms": 148
     },
     "go": {
      "status": "pass",
      "cases": 9,
-     "ms": 5
+     "ms": 9
     },
     "py": {
      "status": "pass",
      "cases": 9,
-     "ms": 30
+     "ms": 39
     },
     "rs": {
      "status": "pass",
@@ -2513,7 +2513,7 @@
      "ms": 3
     }
    },
-   "ms": 28750
+   "ms": 32064
   },
   {
    "id": "verina_advanced_57",
@@ -2541,27 +2541,27 @@
     "ts": {
      "status": "pass",
      "cases": 7,
-     "ms": 197
+     "ms": 185
     },
     "rb": {
      "status": "pass",
      "cases": 7,
-     "ms": 62
+     "ms": 70
     },
     "java": {
      "status": "pass",
      "cases": 7,
-     "ms": 97
+     "ms": 85
     },
     "go": {
      "status": "pass",
      "cases": 7,
-     "ms": 10
+     "ms": 3
     },
     "py": {
      "status": "pass",
      "cases": 7,
-     "ms": 77
+     "ms": 69
     },
     "rs": {
      "status": "pass",
@@ -2569,7 +2569,7 @@
      "ms": 2
     }
    },
-   "ms": 30358
+   "ms": 32538
   },
   {
    "id": "verina_advanced_58",
@@ -2587,17 +2587,17 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 189
+     "ms": 233
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 65
+     "ms": 70
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 77
+     "ms": 112
     },
     "go": {
      "status": "pass",
@@ -2607,15 +2607,15 @@
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 67
+     "ms": 66
     },
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 3
+     "ms": 9
     }
    },
-   "ms": 29866
+   "ms": 31019
   },
   {
    "id": "verina_advanced_60",
@@ -2646,27 +2646,27 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 196
+     "ms": 178
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 113
+     "ms": 93
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 80
+     "ms": 85
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 5
+     "ms": 3
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 61
+     "ms": 68
     },
     "rs": {
      "status": "pass",
@@ -2674,7 +2674,7 @@
      "ms": 3
     }
    },
-   "ms": 28337
+   "ms": 31948
   },
   {
    "id": "verina_advanced_61",
@@ -2698,27 +2698,27 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 200
+     "ms": 264
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 69
+     "ms": 91
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 190
+     "ms": 137
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 2
+     "ms": 4
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 64
+     "ms": 68
     },
     "rs": {
      "status": "pass",
@@ -2726,7 +2726,7 @@
      "ms": 3
     }
    },
-   "ms": 31933
+   "ms": 32692
   },
   {
    "id": "verina_advanced_62",
@@ -2747,27 +2747,27 @@
     "ts": {
      "status": "pass",
      "cases": 6,
-     "ms": 156
+     "ms": 214
     },
     "rb": {
      "status": "pass",
      "cases": 6,
-     "ms": 70
+     "ms": 72
     },
     "java": {
      "status": "pass",
      "cases": 6,
-     "ms": 74
+     "ms": 94
     },
     "go": {
      "status": "pass",
      "cases": 6,
-     "ms": 6
+     "ms": 5
     },
     "py": {
      "status": "pass",
      "cases": 6,
-     "ms": 76
+     "ms": 70
     },
     "rs": {
      "status": "pass",
@@ -2775,7 +2775,7 @@
      "ms": 2
     }
    },
-   "ms": 30008
+   "ms": 31299
   },
   {
    "id": "verina_advanced_63",
@@ -2796,35 +2796,35 @@
     "ts": {
      "status": "pass",
      "cases": 11,
-     "ms": 104
+     "ms": 89
     },
     "rb": {
      "status": "pass",
      "cases": 11,
-     "ms": 61
+     "ms": 64
     },
     "java": {
      "status": "pass",
      "cases": 11,
-     "ms": 79
+     "ms": 121
     },
     "go": {
      "status": "pass",
      "cases": 11,
-     "ms": 7
+     "ms": 18
     },
     "py": {
      "status": "pass",
      "cases": 11,
-     "ms": 29
+     "ms": 49
     },
     "rs": {
      "status": "pass",
      "cases": 11,
-     "ms": 2
+     "ms": 3
     }
    },
-   "ms": 29335
+   "ms": 30775
   },
   {
    "id": "verina_advanced_64",
@@ -2849,35 +2849,35 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 180
+     "ms": 215
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 64
+     "ms": 69
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 87
+     "ms": 130
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 2
+     "ms": 3
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 61
+     "ms": 74
     },
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 2
+     "ms": 3
     }
    },
-   "ms": 29301
+   "ms": 30894
   },
   {
    "id": "verina_advanced_65",
@@ -2895,35 +2895,35 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 200
+     "ms": 214
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 99
+     "ms": 87
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 80
+     "ms": 112
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 10
+     "ms": 4
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 60
+     "ms": 67
     },
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 2
+     "ms": 7
     }
    },
-   "ms": 29491
+   "ms": 30651
   },
   {
    "id": "verina_advanced_66",
@@ -2941,17 +2941,17 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 197
+     "ms": 303
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 74
+     "ms": 72
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 104
+     "ms": 78
     },
     "go": {
      "status": "pass",
@@ -2961,7 +2961,7 @@
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 85
+     "ms": 63
     },
     "rs": {
      "status": "pass",
@@ -2969,7 +2969,7 @@
      "ms": 2
     }
    },
-   "ms": 29152
+   "ms": 31030
   },
   {
    "id": "verina_advanced_69",
@@ -2991,17 +2991,17 @@
     "ts": {
      "status": "pass",
      "cases": 7,
-     "ms": 88
+     "ms": 162
     },
     "rb": {
      "status": "pass",
      "cases": 7,
-     "ms": 65
+     "ms": 94
     },
     "java": {
      "status": "pass",
      "cases": 7,
-     "ms": 94
+     "ms": 221
     },
     "go": {
      "status": "pass",
@@ -3011,15 +3011,15 @@
     "py": {
      "status": "pass",
      "cases": 7,
-     "ms": 31
+     "ms": 37
     },
     "rs": {
      "status": "pass",
      "cases": 7,
-     "ms": 2
+     "ms": 3
     }
    },
-   "ms": 29074
+   "ms": 31197
   },
   {
    "id": "verina_advanced_70",
@@ -3040,35 +3040,35 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 192
+     "ms": 187
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 64
+     "ms": 73
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 82
+     "ms": 83
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 2
+     "ms": 3
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 69
+     "ms": 80
     },
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 11
+     "ms": 4
     }
    },
-   "ms": 28646
+   "ms": 30971
   },
   {
    "id": "verina_advanced_72",
@@ -3086,17 +3086,17 @@
     "ts": {
      "status": "pass",
      "cases": 7,
-     "ms": 210
+     "ms": 268
     },
     "rb": {
      "status": "pass",
      "cases": 7,
-     "ms": 69
+     "ms": 71
     },
     "java": {
      "status": "pass",
      "cases": 7,
-     "ms": 64
+     "ms": 162
     },
     "go": {
      "status": "pass",
@@ -3106,15 +3106,15 @@
     "py": {
      "status": "pass",
      "cases": 7,
-     "ms": 64
+     "ms": 66
     },
     "rs": {
      "status": "pass",
      "cases": 7,
-     "ms": 3
+     "ms": 2
     }
    },
-   "ms": 29225
+   "ms": 31534
   },
   {
    "id": "verina_advanced_73",
@@ -3135,35 +3135,35 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 132
+     "ms": 85
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 62
+     "ms": 61
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 100
+     "ms": 72
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 2
+     "ms": 3
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 30
+     "ms": 34
     },
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 2
+     "ms": 4
     }
    },
-   "ms": 28987
+   "ms": 31516
   },
   {
    "id": "verina_advanced_74",
@@ -3184,35 +3184,35 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 181
+     "ms": 235
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 69
+     "ms": 73
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 117
+     "ms": 157
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 3
+     "ms": 6
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 63
+     "ms": 68
     },
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 2
+     "ms": 3
     }
    },
-   "ms": 29033
+   "ms": 31986
   },
   {
    "id": "verina_advanced_75",
@@ -3233,27 +3233,27 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 106
+     "ms": 85
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 59
+     "ms": 68
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 73
+     "ms": 79
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 4
+     "ms": 7
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 38
+     "ms": 32
     },
     "rs": {
      "status": "pass",
@@ -3261,7 +3261,7 @@
      "ms": 3
     }
    },
-   "ms": 28398
+   "ms": 31176
   },
   {
    "id": "verina_advanced_76",
@@ -3286,35 +3286,35 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 196
+     "ms": 209
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 69
+     "ms": 77
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 210
+     "ms": 100
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 2
+     "ms": 3
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 61
+     "ms": 70
     },
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 2
+     "ms": 3
     }
    },
-   "ms": 30006
+   "ms": 32584
   },
   {
    "id": "verina_advanced_77",
@@ -3335,27 +3335,27 @@
     "ts": {
      "status": "pass",
      "cases": 6,
-     "ms": 180
+     "ms": 219
     },
     "rb": {
      "status": "pass",
      "cases": 6,
-     "ms": 65
+     "ms": 71
     },
     "java": {
      "status": "pass",
      "cases": 6,
-     "ms": 105
+     "ms": 113
     },
     "go": {
      "status": "pass",
      "cases": 6,
-     "ms": 6
+     "ms": 4
     },
     "py": {
      "status": "pass",
      "cases": 6,
-     "ms": 81
+     "ms": 72
     },
     "rs": {
      "status": "pass",
@@ -3363,7 +3363,7 @@
      "ms": 2
     }
    },
-   "ms": 29464
+   "ms": 31756
   },
   {
    "id": "verina_advanced_78",
@@ -3389,35 +3389,35 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 185
+     "ms": 236
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 73
+     "ms": 71
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 75
+     "ms": 107
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 4
+     "ms": 6
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 71
+     "ms": 70
     },
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 5
+     "ms": 3
     }
    },
-   "ms": 29497
+   "ms": 32464
   },
   {
    "id": "verina_advanced_79",
@@ -3446,17 +3446,17 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 93
+     "ms": 83
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 76
+     "ms": 72
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 115
+     "ms": 91
     },
     "go": {
      "status": "pass",
@@ -3466,7 +3466,7 @@
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 29
+     "ms": 32
     },
     "rs": {
      "status": "pass",
@@ -3474,7 +3474,7 @@
      "ms": 2
     }
    },
-   "ms": 29704
+   "ms": 31998
   },
   {
    "id": "verina_advanced_80",
@@ -3499,27 +3499,27 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 265
+     "ms": 244
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 71
+     "ms": 72
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 79
+     "ms": 152
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 3
+     "ms": 11
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 90
+     "ms": 67
     },
     "rs": {
      "status": "pass",
@@ -3527,7 +3527,7 @@
      "ms": 2
     }
    },
-   "ms": 30726
+   "ms": 31566
   },
   {
    "id": "verina_advanced_81",
@@ -3551,17 +3551,17 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 184
+     "ms": 222
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 81
+     "ms": 75
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 79
+     "ms": 75
     },
     "go": {
      "status": "pass",
@@ -3571,15 +3571,15 @@
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 64
+     "ms": 66
     },
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 3
+     "ms": 2
     }
    },
-   "ms": 30365
+   "ms": 32801
   },
   {
    "id": "verina_basic_1",
@@ -3598,35 +3598,35 @@
     "ts": {
      "status": "pass",
      "cases": 11,
-     "ms": 84
+     "ms": 82
     },
     "rb": {
      "status": "pass",
      "cases": 11,
-     "ms": 66
+     "ms": 78
     },
     "java": {
      "status": "pass",
      "cases": 11,
-     "ms": 72
+     "ms": 89
     },
     "go": {
      "status": "pass",
      "cases": 11,
-     "ms": 3
+     "ms": 4
     },
     "py": {
      "status": "pass",
      "cases": 11,
-     "ms": 29
+     "ms": 32
     },
     "rs": {
      "status": "pass",
      "cases": 11,
-     "ms": 3
+     "ms": 9
     }
    },
-   "ms": 28413
+   "ms": 31164
   },
   {
    "id": "verina_basic_2",
@@ -3650,17 +3650,17 @@
     "ts": {
      "status": "pass",
      "cases": 8,
-     "ms": 77
+     "ms": 115
     },
     "rb": {
      "status": "pass",
      "cases": 8,
-     "ms": 64
+     "ms": 86
     },
     "java": {
      "status": "pass",
      "cases": 8,
-     "ms": 126
+     "ms": 85
     },
     "go": {
      "status": "pass",
@@ -3670,7 +3670,7 @@
     "py": {
      "status": "pass",
      "cases": 8,
-     "ms": 66
+     "ms": 47
     },
     "rs": {
      "status": "pass",
@@ -3678,7 +3678,7 @@
      "ms": 2
     }
    },
-   "ms": 28370
+   "ms": 32681
   },
   {
    "id": "verina_basic_3",
@@ -3696,17 +3696,17 @@
     "ts": {
      "status": "pass",
      "cases": 12,
-     "ms": 185
+     "ms": 238
     },
     "rb": {
      "status": "pass",
      "cases": 12,
-     "ms": 63
+     "ms": 73
     },
     "java": {
      "status": "pass",
      "cases": 12,
-     "ms": 101
+     "ms": 86
     },
     "go": {
      "status": "pass",
@@ -3716,7 +3716,7 @@
     "py": {
      "status": "pass",
      "cases": 12,
-     "ms": 114
+     "ms": 74
     },
     "rs": {
      "status": "pass",
@@ -3724,7 +3724,7 @@
      "ms": 2
     }
    },
-   "ms": 30202
+   "ms": 31820
   },
   {
    "id": "verina_basic_4",
@@ -3746,17 +3746,17 @@
     "ts": {
      "status": "pass",
      "cases": 10,
-     "ms": 173
+     "ms": 194
     },
     "rb": {
      "status": "pass",
      "cases": 10,
-     "ms": 65
+     "ms": 109
     },
     "java": {
      "status": "pass",
      "cases": 10,
-     "ms": 83
+     "ms": 78
     },
     "go": {
      "status": "pass",
@@ -3766,15 +3766,15 @@
     "py": {
      "status": "pass",
      "cases": 10,
-     "ms": 82
+     "ms": 72
     },
     "rs": {
      "status": "pass",
      "cases": 10,
-     "ms": 4
+     "ms": 3
     }
    },
-   "ms": 30450
+   "ms": 31426
   },
   {
    "id": "verina_basic_5",
@@ -3793,27 +3793,27 @@
     "ts": {
      "status": "pass",
      "cases": 7,
-     "ms": 98
+     "ms": 129
     },
     "rb": {
      "status": "pass",
      "cases": 7,
-     "ms": 68
+     "ms": 84
     },
     "java": {
      "status": "pass",
      "cases": 7,
-     "ms": 67
+     "ms": 117
     },
     "go": {
      "status": "pass",
      "cases": 7,
-     "ms": 2
+     "ms": 3
     },
     "py": {
      "status": "pass",
      "cases": 7,
-     "ms": 38
+     "ms": 34
     },
     "rs": {
      "status": "pass",
@@ -3821,7 +3821,7 @@
      "ms": 3
     }
    },
-   "ms": 28101
+   "ms": 33377
   },
   {
    "id": "verina_basic_6",
@@ -3841,17 +3841,17 @@
     "ts": {
      "status": "pass",
      "cases": 9,
-     "ms": 77
+     "ms": 117
     },
     "rb": {
      "status": "pass",
      "cases": 9,
-     "ms": 64
+     "ms": 77
     },
     "java": {
      "status": "pass",
      "cases": 9,
-     "ms": 109
+     "ms": 73
     },
     "go": {
      "status": "pass",
@@ -3861,15 +3861,15 @@
     "py": {
      "status": "pass",
      "cases": 9,
-     "ms": 29
+     "ms": 44
     },
     "rs": {
      "status": "pass",
      "cases": 9,
-     "ms": 2
+     "ms": 3
     }
    },
-   "ms": 27889
+   "ms": 32192
   },
   {
    "id": "verina_basic_7",
@@ -3887,27 +3887,27 @@
     "ts": {
      "status": "pass",
      "cases": 7,
-     "ms": 184
+     "ms": 191
     },
     "rb": {
      "status": "pass",
      "cases": 7,
-     "ms": 68
+     "ms": 90
     },
     "java": {
      "status": "pass",
      "cases": 7,
-     "ms": 89
+     "ms": 196
     },
     "go": {
      "status": "pass",
      "cases": 7,
-     "ms": 2
+     "ms": 4
     },
     "py": {
      "status": "pass",
      "cases": 7,
-     "ms": 76
+     "ms": 72
     },
     "rs": {
      "status": "pass",
@@ -3915,7 +3915,7 @@
      "ms": 2
     }
    },
-   "ms": 29261
+   "ms": 32001
   },
   {
    "id": "verina_basic_8",
@@ -3934,35 +3934,35 @@
     "ts": {
      "status": "pass",
      "cases": 8,
-     "ms": 95
+     "ms": 112
     },
     "rb": {
      "status": "pass",
      "cases": 8,
-     "ms": 68
+     "ms": 110
     },
     "java": {
      "status": "pass",
      "cases": 8,
-     "ms": 70
+     "ms": 158
     },
     "go": {
      "status": "pass",
      "cases": 8,
-     "ms": 3
+     "ms": 7
     },
     "py": {
      "status": "pass",
      "cases": 8,
-     "ms": 31
+     "ms": 32
     },
     "rs": {
      "status": "pass",
      "cases": 8,
-     "ms": 3
+     "ms": 11
     }
    },
-   "ms": 29070
+   "ms": 32846
   },
   {
    "id": "verina_basic_9",
@@ -3987,35 +3987,35 @@
     "ts": {
      "status": "pass",
      "cases": 8,
-     "ms": 74
+     "ms": 101
     },
     "rb": {
      "status": "pass",
      "cases": 8,
-     "ms": 86
+     "ms": 72
     },
     "java": {
      "status": "pass",
      "cases": 8,
-     "ms": 74
+     "ms": 104
     },
     "go": {
      "status": "pass",
      "cases": 8,
-     "ms": 3
+     "ms": 4
     },
     "py": {
      "status": "pass",
      "cases": 8,
-     "ms": 29
+     "ms": 40
     },
     "rs": {
      "status": "pass",
      "cases": 8,
-     "ms": 2
+     "ms": 3
     }
    },
-   "ms": 29388
+   "ms": 32090
   },
   {
    "id": "verina_basic_10",
@@ -4037,35 +4037,35 @@
     "ts": {
      "status": "pass",
      "cases": 7,
-     "ms": 122
+     "ms": 82
     },
     "rb": {
      "status": "pass",
      "cases": 7,
-     "ms": 85
+     "ms": 91
     },
     "java": {
      "status": "pass",
      "cases": 7,
-     "ms": 92
+     "ms": 103
     },
     "go": {
      "status": "pass",
      "cases": 7,
-     "ms": 5
+     "ms": 7
     },
     "py": {
      "status": "pass",
      "cases": 7,
-     "ms": 45
+     "ms": 33
     },
     "rs": {
      "status": "pass",
      "cases": 7,
-     "ms": 2
+     "ms": 3
     }
    },
-   "ms": 29147
+   "ms": 32098
   },
   {
    "id": "verina_basic_11",
@@ -4083,22 +4083,22 @@
     "ts": {
      "status": "pass",
      "cases": 8,
-     "ms": 197
+     "ms": 215
     },
     "rb": {
      "status": "pass",
      "cases": 8,
-     "ms": 71
+     "ms": 95
     },
     "java": {
      "status": "pass",
      "cases": 8,
-     "ms": 129
+     "ms": 154
     },
     "go": {
      "status": "pass",
      "cases": 8,
-     "ms": 3
+     "ms": 4
     },
     "py": {
      "status": "pass",
@@ -4108,10 +4108,10 @@
     "rs": {
      "status": "pass",
      "cases": 8,
-     "ms": 3
+     "ms": 9
     }
    },
-   "ms": 30077
+   "ms": 33174
   },
   {
    "id": "verina_basic_12",
@@ -4129,35 +4129,35 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 84
+     "ms": 101
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 73
+     "ms": 72
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 54
+     "ms": 85
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 3
+     "ms": 4
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 42
+     "ms": 34
     },
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 2
+     "ms": 3
     }
    },
-   "ms": 29579
+   "ms": 32189
   },
   {
    "id": "verina_basic_13",
@@ -4181,35 +4181,35 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 78
+     "ms": 91
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 60
+     "ms": 63
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 85
+     "ms": 181
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 2
+     "ms": 3
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 37
+     "ms": 35
     },
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 2
+     "ms": 3
     }
    },
-   "ms": 29299
+   "ms": 32500
   },
   {
    "id": "verina_basic_14",
@@ -4227,35 +4227,35 @@
     "ts": {
      "status": "pass",
      "cases": 9,
-     "ms": 79
+     "ms": 83
     },
     "rb": {
      "status": "pass",
      "cases": 9,
-     "ms": 69
+     "ms": 70
     },
     "java": {
      "status": "pass",
      "cases": 9,
-     "ms": 103
+     "ms": 89
     },
     "go": {
      "status": "pass",
      "cases": 9,
-     "ms": 2
+     "ms": 4
     },
     "py": {
      "status": "pass",
      "cases": 9,
-     "ms": 33
+     "ms": 32
     },
     "rs": {
      "status": "pass",
      "cases": 9,
-     "ms": 2
+     "ms": 3
     }
    },
-   "ms": 28842
+   "ms": 31666
   },
   {
    "id": "verina_basic_15",
@@ -4276,35 +4276,35 @@
     "ts": {
      "status": "pass",
      "cases": 8,
-     "ms": 165
+     "ms": 259
     },
     "rb": {
      "status": "pass",
      "cases": 8,
-     "ms": 72
+     "ms": 77
     },
     "java": {
      "status": "pass",
      "cases": 8,
-     "ms": 138
+     "ms": 114
     },
     "go": {
      "status": "pass",
      "cases": 8,
-     "ms": 14
+     "ms": 4
     },
     "py": {
      "status": "pass",
      "cases": 8,
-     "ms": 76
+     "ms": 72
     },
     "rs": {
      "status": "pass",
      "cases": 8,
-     "ms": 2
+     "ms": 3
     }
    },
-   "ms": 30209
+   "ms": 34090
   },
   {
    "id": "verina_basic_16",
@@ -4324,17 +4324,17 @@
     "ts": {
      "status": "pass",
      "cases": 7,
-     "ms": 91
+     "ms": 86
     },
     "rb": {
      "status": "pass",
      "cases": 7,
-     "ms": 66
+     "ms": 76
     },
     "java": {
      "status": "pass",
      "cases": 7,
-     "ms": 111
+     "ms": 160
     },
     "go": {
      "status": "pass",
@@ -4344,15 +4344,15 @@
     "py": {
      "status": "pass",
      "cases": 7,
-     "ms": 58
+     "ms": 31
     },
     "rs": {
      "status": "pass",
      "cases": 7,
-     "ms": 2
+     "ms": 3
     }
    },
-   "ms": 29866
+   "ms": 33751
   },
   {
    "id": "verina_basic_17",
@@ -4370,35 +4370,35 @@
     "ts": {
      "status": "pass",
      "cases": 6,
-     "ms": 173
+     "ms": 253
     },
     "rb": {
      "status": "pass",
      "cases": 6,
-     "ms": 118
+     "ms": 77
     },
     "java": {
      "status": "pass",
      "cases": 6,
-     "ms": 96
+     "ms": 89
     },
     "go": {
      "status": "pass",
      "cases": 6,
-     "ms": 4
+     "ms": 9
     },
     "py": {
      "status": "pass",
      "cases": 6,
-     "ms": 59
+     "ms": 70
     },
     "rs": {
      "status": "pass",
      "cases": 6,
-     "ms": 2
+     "ms": 3
     }
    },
-   "ms": 28892
+   "ms": 32120
   },
   {
    "id": "verina_basic_18",
@@ -4416,35 +4416,35 @@
     "ts": {
      "status": "pass",
      "cases": 6,
-     "ms": 213
+     "ms": 243
     },
     "rb": {
      "status": "pass",
      "cases": 6,
-     "ms": 118
+     "ms": 74
     },
     "java": {
      "status": "pass",
      "cases": 6,
-     "ms": 66
+     "ms": 95
     },
     "go": {
      "status": "pass",
      "cases": 6,
-     "ms": 3
+     "ms": 4
     },
     "py": {
      "status": "pass",
      "cases": 6,
-     "ms": 61
+     "ms": 67
     },
     "rs": {
      "status": "pass",
      "cases": 6,
-     "ms": 2
+     "ms": 4
     }
    },
-   "ms": 28600
+   "ms": 31766
   },
   {
    "id": "verina_basic_19",
@@ -4465,35 +4465,35 @@
     "ts": {
      "status": "pass",
      "cases": 7,
-     "ms": 228
+     "ms": 192
     },
     "rb": {
      "status": "pass",
      "cases": 7,
-     "ms": 65
+     "ms": 70
     },
     "java": {
      "status": "pass",
      "cases": 7,
-     "ms": 62
+     "ms": 109
     },
     "go": {
      "status": "pass",
      "cases": 7,
-     "ms": 2
+     "ms": 3
     },
     "py": {
      "status": "pass",
      "cases": 7,
-     "ms": 60
+     "ms": 69
     },
     "rs": {
      "status": "pass",
      "cases": 7,
-     "ms": 2
+     "ms": 3
     }
    },
-   "ms": 28069
+   "ms": 30897
   },
   {
    "id": "verina_basic_21",
@@ -4518,17 +4518,17 @@
     "ts": {
      "status": "pass",
      "cases": 8,
-     "ms": 112
+     "ms": 93
     },
     "rb": {
      "status": "pass",
      "cases": 8,
-     "ms": 65
+     "ms": 69
     },
     "java": {
      "status": "pass",
      "cases": 8,
-     "ms": 84
+     "ms": 74
     },
     "go": {
      "status": "pass",
@@ -4538,15 +4538,15 @@
     "py": {
      "status": "pass",
      "cases": 8,
-     "ms": 41
+     "ms": 44
     },
     "rs": {
      "status": "pass",
      "cases": 8,
-     "ms": 2
+     "ms": 3
     }
    },
-   "ms": 27972
+   "ms": 30923
   },
   {
    "id": "verina_basic_22",
@@ -4587,7 +4587,7 @@
      "reason": "not lowered"
     }
    },
-   "ms": 1803
+   "ms": 1956
   },
   {
    "id": "verina_basic_23",
@@ -4608,17 +4608,17 @@
     "ts": {
      "status": "pass",
      "cases": 6,
-     "ms": 246
+     "ms": 213
     },
     "rb": {
      "status": "pass",
      "cases": 6,
-     "ms": 62
+     "ms": 70
     },
     "java": {
      "status": "pass",
      "cases": 6,
-     "ms": 177
+     "ms": 204
     },
     "go": {
      "status": "pass",
@@ -4628,7 +4628,7 @@
     "py": {
      "status": "pass",
      "cases": 6,
-     "ms": 79
+     "ms": 106
     },
     "rs": {
      "status": "pass",
@@ -4636,7 +4636,7 @@
      "ms": 3
     }
    },
-   "ms": 29109
+   "ms": 31425
   },
   {
    "id": "verina_basic_24",
@@ -4657,35 +4657,35 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 197
+     "ms": 206
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 65
+     "ms": 70
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 72
+     "ms": 89
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 3
+     "ms": 4
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 67
+     "ms": 69
     },
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 3
+     "ms": 2
     }
    },
-   "ms": 28095
+   "ms": 31203
   },
   {
    "id": "verina_basic_25",
@@ -4727,7 +4727,7 @@
      "reason": "not lowered"
     }
    },
-   "ms": 1987
+   "ms": 2173
   },
   {
    "id": "verina_basic_26",
@@ -4745,27 +4745,27 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 190
+     "ms": 209
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 72
+     "ms": 67
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 67
+     "ms": 111
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 3
+     "ms": 17
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 67
+     "ms": 76
     },
     "rs": {
      "status": "pass",
@@ -4773,7 +4773,7 @@
      "ms": 3
     }
    },
-   "ms": 29413
+   "ms": 31014
   },
   {
    "id": "verina_basic_28",
@@ -4791,17 +4791,17 @@
     "ts": {
      "status": "pass",
      "cases": 8,
-     "ms": 177
+     "ms": 198
     },
     "rb": {
      "status": "pass",
      "cases": 8,
-     "ms": 65
+     "ms": 73
     },
     "java": {
      "status": "pass",
      "cases": 8,
-     "ms": 119
+     "ms": 75
     },
     "go": {
      "status": "pass",
@@ -4811,7 +4811,7 @@
     "py": {
      "status": "pass",
      "cases": 8,
-     "ms": 61
+     "ms": 63
     },
     "rs": {
      "status": "pass",
@@ -4819,7 +4819,7 @@
      "ms": 2
     }
    },
-   "ms": 28312
+   "ms": 31406
   },
   {
    "id": "verina_basic_29",
@@ -4844,17 +4844,17 @@
     "ts": {
      "status": "pass",
      "cases": 4,
-     "ms": 217
+     "ms": 219
     },
     "rb": {
      "status": "pass",
      "cases": 4,
-     "ms": 65
+     "ms": 76
     },
     "java": {
      "status": "pass",
      "cases": 4,
-     "ms": 72
+     "ms": 177
     },
     "go": {
      "status": "pass",
@@ -4864,15 +4864,15 @@
     "py": {
      "status": "pass",
      "cases": 4,
-     "ms": 61
+     "ms": 108
     },
     "rs": {
      "status": "pass",
      "cases": 4,
-     "ms": 19
+     "ms": 2
     }
    },
-   "ms": 28526
+   "ms": 31629
   },
   {
    "id": "verina_basic_30",
@@ -4900,17 +4900,17 @@
     "ts": {
      "status": "pass",
      "cases": 3,
-     "ms": 202
+     "ms": 218
     },
     "rb": {
      "status": "pass",
      "cases": 3,
-     "ms": 65
+     "ms": 72
     },
     "java": {
      "status": "pass",
      "cases": 3,
-     "ms": 115
+     "ms": 83
     },
     "go": {
      "status": "pass",
@@ -4920,7 +4920,7 @@
     "py": {
      "status": "pass",
      "cases": 3,
-     "ms": 72
+     "ms": 67
     },
     "rs": {
      "status": "pass",
@@ -4928,7 +4928,7 @@
      "ms": 2
     }
    },
-   "ms": 28425
+   "ms": 30866
   },
   {
    "id": "verina_basic_31",
@@ -4946,27 +4946,27 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 215
+     "ms": 246
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 69
+     "ms": 73
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 70
+     "ms": 76
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 7
+     "ms": 3
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 64
+     "ms": 66
     },
     "rs": {
      "status": "pass",
@@ -4974,7 +4974,7 @@
      "ms": 2
     }
    },
-   "ms": 28658
+   "ms": 30981
   },
   {
    "id": "verina_basic_32",
@@ -4998,7 +4998,7 @@
     "ts": {
      "status": "pass",
      "cases": 4,
-     "ms": 192
+     "ms": 220
     },
     "rb": {
      "status": "pass",
@@ -5008,17 +5008,17 @@
     "java": {
      "status": "pass",
      "cases": 4,
-     "ms": 73
+     "ms": 164
     },
     "go": {
      "status": "pass",
      "cases": 4,
-     "ms": 2
+     "ms": 3
     },
     "py": {
      "status": "pass",
      "cases": 4,
-     "ms": 62
+     "ms": 67
     },
     "rs": {
      "status": "pass",
@@ -5026,7 +5026,7 @@
      "ms": 2
     }
    },
-   "ms": 28780
+   "ms": 30979
   },
   {
    "id": "verina_basic_33",
@@ -5047,35 +5047,35 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 82
+     "ms": 84
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 68
+     "ms": 66
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 68
+     "ms": 133
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 2
+     "ms": 3
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 29
+     "ms": 33
     },
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 2
+     "ms": 7
     }
    },
-   "ms": 28355
+   "ms": 30954
   },
   {
    "id": "verina_basic_34",
@@ -5099,17 +5099,17 @@
     "ts": {
      "status": "pass",
      "cases": 6,
-     "ms": 179
+     "ms": 198
     },
     "rb": {
      "status": "pass",
      "cases": 6,
-     "ms": 82
+     "ms": 73
     },
     "java": {
      "status": "pass",
      "cases": 6,
-     "ms": 98
+     "ms": 82
     },
     "go": {
      "status": "pass",
@@ -5119,15 +5119,15 @@
     "py": {
      "status": "pass",
      "cases": 6,
-     "ms": 77
+     "ms": 64
     },
     "rs": {
      "status": "pass",
      "cases": 6,
-     "ms": 4
+     "ms": 2
     }
    },
-   "ms": 28761
+   "ms": 31137
   },
   {
    "id": "verina_basic_35",
@@ -5151,7 +5151,7 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 102
+     "ms": 101
     },
     "rb": {
      "status": "pass",
@@ -5161,17 +5161,17 @@
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 87
+     "ms": 179
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 3
+     "ms": 7
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 32
+     "ms": 38
     },
     "rs": {
      "status": "pass",
@@ -5179,7 +5179,7 @@
      "ms": 3
     }
    },
-   "ms": 28911
+   "ms": 30985
   },
   {
    "id": "verina_basic_36",
@@ -5202,30 +5202,30 @@
     "rb": {
      "status": "pass",
      "cases": 4,
-     "ms": 70
+     "ms": 73
     },
     "java": {
      "status": "pass",
      "cases": 4,
-     "ms": 70
+     "ms": 88
     },
     "go": {
      "status": "pass",
      "cases": 4,
-     "ms": 4
+     "ms": 3
     },
     "py": {
      "status": "pass",
      "cases": 4,
-     "ms": 30
+     "ms": 58
     },
     "rs": {
      "status": "pass",
      "cases": 4,
-     "ms": 3
+     "ms": 2
     }
    },
-   "ms": 27939
+   "ms": 30262
   },
   {
    "id": "verina_basic_37",
@@ -5247,35 +5247,35 @@
     "ts": {
      "status": "pass",
      "cases": 6,
-     "ms": 164
+     "ms": 237
     },
     "rb": {
      "status": "pass",
      "cases": 6,
-     "ms": 66
+     "ms": 73
     },
     "java": {
      "status": "pass",
      "cases": 6,
-     "ms": 112
+     "ms": 120
     },
     "go": {
      "status": "pass",
      "cases": 6,
-     "ms": 2
+     "ms": 5
     },
     "py": {
      "status": "pass",
      "cases": 6,
-     "ms": 63
+     "ms": 98
     },
     "rs": {
      "status": "pass",
      "cases": 6,
-     "ms": 2
+     "ms": 4
     }
    },
-   "ms": 29637
+   "ms": 31146
   },
   {
    "id": "verina_basic_38",
@@ -5293,35 +5293,35 @@
     "ts": {
      "status": "pass",
      "cases": 6,
-     "ms": 121
+     "ms": 85
     },
     "rb": {
      "status": "pass",
      "cases": 6,
-     "ms": 72
+     "ms": 68
     },
     "java": {
      "status": "pass",
      "cases": 6,
-     "ms": 107
+     "ms": 80
     },
     "go": {
      "status": "pass",
      "cases": 6,
-     "ms": 4
+     "ms": 3
     },
     "py": {
      "status": "pass",
      "cases": 6,
-     "ms": 29
+     "ms": 53
     },
     "rs": {
      "status": "pass",
      "cases": 6,
-     "ms": 2
+     "ms": 6
     }
    },
-   "ms": 28958
+   "ms": 31186
   },
   {
    "id": "verina_basic_39",
@@ -5346,12 +5346,12 @@
     "ts": {
      "status": "pass",
      "cases": 4,
-     "ms": 195
+     "ms": 208
     },
     "rb": {
      "status": "pass",
      "cases": 4,
-     "ms": 66
+     "ms": 74
     },
     "java": {
      "status": "pass",
@@ -5366,15 +5366,15 @@
     "py": {
      "status": "pass",
      "cases": 4,
-     "ms": 61
+     "ms": 66
     },
     "rs": {
      "status": "pass",
      "cases": 4,
-     "ms": 3
+     "ms": 2
     }
    },
-   "ms": 28437
+   "ms": 31380
   },
   {
    "id": "verina_basic_40",
@@ -5395,17 +5395,17 @@
     "ts": {
      "status": "pass",
      "cases": 6,
-     "ms": 173
+     "ms": 241
     },
     "rb": {
      "status": "pass",
      "cases": 6,
-     "ms": 66
+     "ms": 82
     },
     "java": {
      "status": "pass",
      "cases": 6,
-     "ms": 70
+     "ms": 76
     },
     "go": {
      "status": "pass",
@@ -5415,15 +5415,15 @@
     "py": {
      "status": "pass",
      "cases": 6,
-     "ms": 62
+     "ms": 66
     },
     "rs": {
      "status": "pass",
      "cases": 6,
-     "ms": 3
+     "ms": 2
     }
    },
-   "ms": 28886
+   "ms": 31280
   },
   {
    "id": "verina_basic_41",
@@ -5444,17 +5444,17 @@
     "ts": {
      "status": "pass",
      "cases": 6,
-     "ms": 191
+     "ms": 252
     },
     "rb": {
      "status": "pass",
      "cases": 6,
-     "ms": 86
+     "ms": 70
     },
     "java": {
      "status": "pass",
      "cases": 6,
-     "ms": 91
+     "ms": 218
     },
     "go": {
      "status": "pass",
@@ -5464,7 +5464,7 @@
     "py": {
      "status": "pass",
      "cases": 6,
-     "ms": 66
+     "ms": 73
     },
     "rs": {
      "status": "pass",
@@ -5472,7 +5472,7 @@
      "ms": 2
     }
    },
-   "ms": 27814
+   "ms": 30977
   },
   {
    "id": "verina_basic_42",
@@ -5490,17 +5490,17 @@
     "ts": {
      "status": "pass",
      "cases": 7,
-     "ms": 72
+     "ms": 107
     },
     "rb": {
      "status": "pass",
      "cases": 7,
-     "ms": 64
+     "ms": 71
     },
     "java": {
      "status": "pass",
      "cases": 7,
-     "ms": 70
+     "ms": 74
     },
     "go": {
      "status": "pass",
@@ -5510,15 +5510,15 @@
     "py": {
      "status": "pass",
      "cases": 7,
-     "ms": 30
+     "ms": 35
     },
     "rs": {
      "status": "pass",
      "cases": 7,
-     "ms": 2
+     "ms": 3
     }
    },
-   "ms": 27020
+   "ms": 30498
   },
   {
    "id": "verina_basic_43",
@@ -5536,35 +5536,35 @@
     "ts": {
      "status": "pass",
      "cases": 6,
-     "ms": 215
+     "ms": 216
     },
     "rb": {
      "status": "pass",
      "cases": 6,
-     "ms": 71
+     "ms": 69
     },
     "java": {
      "status": "pass",
      "cases": 6,
-     "ms": 97
+     "ms": 71
     },
     "go": {
      "status": "pass",
      "cases": 6,
-     "ms": 4
+     "ms": 3
     },
     "py": {
      "status": "pass",
      "cases": 6,
-     "ms": 67
+     "ms": 63
     },
     "rs": {
      "status": "pass",
      "cases": 6,
-     "ms": 2
+     "ms": 3
     }
    },
-   "ms": 26559
+   "ms": 30430
   },
   {
    "id": "verina_basic_44",
@@ -5585,35 +5585,35 @@
     "ts": {
      "status": "pass",
      "cases": 7,
-     "ms": 176
+     "ms": 208
     },
     "rb": {
      "status": "pass",
      "cases": 7,
-     "ms": 65
+     "ms": 85
     },
     "java": {
      "status": "pass",
      "cases": 7,
-     "ms": 66
+     "ms": 74
     },
     "go": {
      "status": "pass",
      "cases": 7,
-     "ms": 4
+     "ms": 12
     },
     "py": {
      "status": "pass",
      "cases": 7,
-     "ms": 59
+     "ms": 70
     },
     "rs": {
      "status": "pass",
      "cases": 7,
-     "ms": 2
+     "ms": 3
     }
    },
-   "ms": 27219
+   "ms": 30553
   },
   {
    "id": "verina_basic_45",
@@ -5634,35 +5634,35 @@
     "ts": {
      "status": "pass",
      "cases": 3,
-     "ms": 212
+     "ms": 231
     },
     "rb": {
      "status": "pass",
      "cases": 3,
-     "ms": 61
+     "ms": 67
     },
     "java": {
      "status": "pass",
      "cases": 3,
-     "ms": 144
+     "ms": 76
     },
     "go": {
      "status": "pass",
      "cases": 3,
-     "ms": 4
+     "ms": 3
     },
     "py": {
      "status": "pass",
      "cases": 3,
-     "ms": 63
+     "ms": 66
     },
     "rs": {
      "status": "pass",
      "cases": 3,
-     "ms": 2
+     "ms": 3
     }
    },
-   "ms": 28171
+   "ms": 30355
   },
   {
    "id": "verina_basic_46",
@@ -5684,35 +5684,35 @@
     "ts": {
      "status": "pass",
      "cases": 7,
-     "ms": 160
+     "ms": 192
     },
     "rb": {
      "status": "pass",
      "cases": 7,
-     "ms": 68
+     "ms": 67
     },
     "java": {
      "status": "pass",
      "cases": 7,
-     "ms": 80
+     "ms": 142
     },
     "go": {
      "status": "pass",
      "cases": 7,
-     "ms": 3
+     "ms": 4
     },
     "py": {
      "status": "pass",
      "cases": 7,
-     "ms": 72
+     "ms": 78
     },
     "rs": {
      "status": "pass",
      "cases": 7,
-     "ms": 2
+     "ms": 3
     }
    },
-   "ms": 27424
+   "ms": 29771
   },
   {
    "id": "verina_basic_47",
@@ -5733,27 +5733,27 @@
     "ts": {
      "status": "pass",
      "cases": 4,
-     "ms": 88
+     "ms": 100
     },
     "rb": {
      "status": "pass",
      "cases": 4,
-     "ms": 59
+     "ms": 61
     },
     "java": {
      "status": "pass",
      "cases": 4,
-     "ms": 73
+     "ms": 110
     },
     "go": {
      "status": "pass",
      "cases": 4,
-     "ms": 4
+     "ms": 3
     },
     "py": {
      "status": "pass",
      "cases": 4,
-     "ms": 29
+     "ms": 45
     },
     "rs": {
      "status": "pass",
@@ -5761,7 +5761,7 @@
      "ms": 2
     }
    },
-   "ms": 27244
+   "ms": 30678
   },
   {
    "id": "verina_basic_48",
@@ -5779,17 +5779,17 @@
     "ts": {
      "status": "pass",
      "cases": 10,
-     "ms": 170
+     "ms": 243
     },
     "rb": {
      "status": "pass",
      "cases": 10,
-     "ms": 64
+     "ms": 65
     },
     "java": {
      "status": "pass",
      "cases": 10,
-     "ms": 74
+     "ms": 72
     },
     "go": {
      "status": "pass",
@@ -5799,15 +5799,15 @@
     "py": {
      "status": "pass",
      "cases": 10,
-     "ms": 68
+     "ms": 63
     },
     "rs": {
      "status": "pass",
      "cases": 10,
-     "ms": 3
+     "ms": 2
     }
    },
-   "ms": 27510
+   "ms": 30023
   },
   {
    "id": "verina_basic_49",
@@ -5831,27 +5831,27 @@
     "ts": {
      "status": "pass",
      "cases": 6,
-     "ms": 201
+     "ms": 233
     },
     "rb": {
      "status": "pass",
      "cases": 6,
-     "ms": 63
+     "ms": 121
     },
     "java": {
      "status": "pass",
      "cases": 6,
-     "ms": 86
+     "ms": 93
     },
     "go": {
      "status": "pass",
      "cases": 6,
-     "ms": 3
+     "ms": 7
     },
     "py": {
      "status": "pass",
      "cases": 6,
-     "ms": 63
+     "ms": 79
     },
     "rs": {
      "status": "pass",
@@ -5859,7 +5859,7 @@
      "ms": 3
     }
    },
-   "ms": 30331
+   "ms": 29899
   },
   {
    "id": "verina_basic_50",
@@ -5877,17 +5877,17 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 77
+     "ms": 94
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 101
+     "ms": 86
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 123
+     "ms": 69
     },
     "go": {
      "status": "pass",
@@ -5897,7 +5897,7 @@
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 35
+     "ms": 31
     },
     "rs": {
      "status": "pass",
@@ -5905,7 +5905,7 @@
      "ms": 2
     }
    },
-   "ms": 29961
+   "ms": 30259
   },
   {
    "id": "verina_basic_51",
@@ -5927,7 +5927,7 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 224
+     "ms": 271
     },
     "rb": {
      "status": "pass",
@@ -5937,25 +5937,25 @@
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 160
+     "ms": 94
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 4
+     "ms": 3
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 94
+     "ms": 83
     },
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 2
+     "ms": 3
     }
    },
-   "ms": 29994
+   "ms": 30449
   },
   {
    "id": "verina_basic_52",
@@ -5979,22 +5979,22 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 231
+     "ms": 258
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 65
+     "ms": 68
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 92
+     "ms": 75
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 3
+     "ms": 7
     },
     "py": {
      "status": "pass",
@@ -6007,7 +6007,7 @@
      "ms": 2
     }
    },
-   "ms": 29931
+   "ms": 29594
   },
   {
    "id": "verina_basic_53",
@@ -6025,35 +6025,35 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 249
+     "ms": 233
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 66
+     "ms": 74
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 129
+     "ms": 88
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 3
+     "ms": 2
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 118
+     "ms": 87
     },
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 2
+     "ms": 3
     }
    },
-   "ms": 34000
+   "ms": 29677
   },
   {
    "id": "verina_basic_54",
@@ -6078,27 +6078,27 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 252
+     "ms": 268
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 73
+     "ms": 101
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 104
+     "ms": 71
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 3
+     "ms": 4
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 75
+     "ms": 63
     },
     "rs": {
      "status": "pass",
@@ -6106,7 +6106,7 @@
      "ms": 2
     }
    },
-   "ms": 34109
+   "ms": 29825
   },
   {
    "id": "verina_basic_55",
@@ -6125,7 +6125,7 @@
     "ts": {
      "status": "pass",
      "cases": 2,
-     "ms": 111
+     "ms": 118
     },
     "rb": {
      "status": "pass",
@@ -6135,7 +6135,7 @@
     "java": {
      "status": "pass",
      "cases": 2,
-     "ms": 85
+     "ms": 97
     },
     "go": {
      "status": "pass",
@@ -6145,7 +6145,7 @@
     "py": {
      "status": "pass",
      "cases": 2,
-     "ms": 30
+     "ms": 33
     },
     "rs": {
      "status": "pass",
@@ -6153,7 +6153,7 @@
      "ms": 2
     }
    },
-   "ms": 30279
+   "ms": 29402
   },
   {
    "id": "verina_basic_56",
@@ -6184,17 +6184,17 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 206
+     "ms": 205
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 72
+     "ms": 68
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 107
+     "ms": 102
     },
     "go": {
      "status": "pass",
@@ -6209,10 +6209,10 @@
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 11
+     "ms": 3
     }
    },
-   "ms": 30527
+   "ms": 29900
   },
   {
    "id": "verina_basic_57",
@@ -6234,35 +6234,35 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 257
+     "ms": 263
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 83
+     "ms": 66
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 83
+     "ms": 77
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 3
+     "ms": 7
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 77
+     "ms": 64
     },
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 2
+     "ms": 4
     }
    },
-   "ms": 33409
+   "ms": 29838
   },
   {
    "id": "verina_basic_58",
@@ -6286,35 +6286,35 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 198
+     "ms": 181
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 78
+     "ms": 65
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 100
+     "ms": 78
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 2
+     "ms": 3
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 70
+     "ms": 73
     },
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 2
+     "ms": 3
     }
    },
-   "ms": 33176
+   "ms": 29161
   },
   {
    "id": "verina_basic_59",
@@ -6336,27 +6336,27 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 126
+     "ms": 158
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 123
+     "ms": 79
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 71
+     "ms": 65
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 3
+     "ms": 2
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 33
+     "ms": 34
     },
     "rs": {
      "status": "pass",
@@ -6364,7 +6364,7 @@
      "ms": 3
     }
    },
-   "ms": 31361
+   "ms": 29941
   },
   {
    "id": "verina_basic_60",
@@ -6388,35 +6388,35 @@
     "ts": {
      "status": "pass",
      "cases": 7,
-     "ms": 179
+     "ms": 194
     },
     "rb": {
      "status": "pass",
      "cases": 7,
-     "ms": 119
+     "ms": 86
     },
     "java": {
      "status": "pass",
      "cases": 7,
-     "ms": 79
+     "ms": 124
     },
     "go": {
      "status": "pass",
      "cases": 7,
-     "ms": 2
+     "ms": 3
     },
     "py": {
      "status": "pass",
      "cases": 7,
-     "ms": 63
+     "ms": 64
     },
     "rs": {
      "status": "pass",
      "cases": 7,
-     "ms": 3
+     "ms": 2
     }
    },
-   "ms": 31347
+   "ms": 29905
   },
   {
    "id": "verina_basic_62",
@@ -6438,35 +6438,35 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 319
+     "ms": 235
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 102
+     "ms": 67
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 187
+     "ms": 140
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 3
+     "ms": 4
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 65
+     "ms": 64
     },
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 3
+     "ms": 2
     }
    },
-   "ms": 33556
+   "ms": 29436
   },
   {
    "id": "verina_basic_63",
@@ -6508,7 +6508,7 @@
      "reason": "not lowered"
     }
    },
-   "ms": 1981
+   "ms": 1868
   },
   {
    "id": "verina_basic_65",
@@ -6526,35 +6526,35 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 195
+     "ms": 177
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 80
+     "ms": 78
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 85
+     "ms": 74
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 9
+     "ms": 8
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 65
+     "ms": 62
     },
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 3
+     "ms": 2
     }
    },
-   "ms": 31494
+   "ms": 28518
   },
   {
    "id": "verina_basic_66",
@@ -6572,17 +6572,17 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 220
+     "ms": 260
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 65
+     "ms": 85
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 78
+     "ms": 190
     },
     "go": {
      "status": "pass",
@@ -6592,15 +6592,15 @@
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 86
+     "ms": 81
     },
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 18
+     "ms": 2
     }
    },
-   "ms": 30824
+   "ms": 29842
   },
   {
    "id": "verina_basic_67",
@@ -6621,35 +6621,35 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 218
+     "ms": 237
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 65
+     "ms": 69
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 81
+     "ms": 67
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 10
+     "ms": 3
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 93
+     "ms": 64
     },
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 23
+     "ms": 2
     }
    },
-   "ms": 30769
+   "ms": 29844
   },
   {
    "id": "verina_basic_68",
@@ -6671,27 +6671,27 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 238
+     "ms": 210
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 84
+     "ms": 66
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 112
+     "ms": 146
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 19
+     "ms": 8
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 67
+     "ms": 100
     },
     "rs": {
      "status": "pass",
@@ -6699,7 +6699,7 @@
      "ms": 2
     }
    },
-   "ms": 38168
+   "ms": 30295
   },
   {
    "id": "verina_basic_69",
@@ -6721,17 +6721,17 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 267
+     "ms": 186
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 80
+     "ms": 66
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 216
+     "ms": 78
     },
     "go": {
      "status": "pass",
@@ -6741,15 +6741,15 @@
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 71
+     "ms": 61
     },
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 3
+     "ms": 2
     }
    },
-   "ms": 37746
+   "ms": 29949
   },
   {
    "id": "verina_basic_70",
@@ -6784,7 +6784,7 @@
      "reason": "no Lean results (vectors did not run)"
     }
    },
-   "ms": 2731
+   "ms": 2032
   },
   {
    "id": "verina_basic_71",
@@ -6812,17 +6812,17 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 314
+     "ms": 301
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 81
+     "ms": 71
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 99
+     "ms": 234
     },
     "go": {
      "status": "pass",
@@ -6832,15 +6832,15 @@
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 129
+     "ms": 86
     },
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 2
+     "ms": 3
     }
    },
-   "ms": 43074
+   "ms": 29663
   },
   {
    "id": "verina_basic_72",
@@ -6865,17 +6865,17 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 193
+     "ms": 177
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 83
+     "ms": 69
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 89
+     "ms": 163
     },
     "go": {
      "status": "pass",
@@ -6885,7 +6885,7 @@
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 79
+     "ms": 65
     },
     "rs": {
      "status": "pass",
@@ -6893,7 +6893,7 @@
      "ms": 3
     }
    },
-   "ms": 40917
+   "ms": 30380
   },
   {
    "id": "verina_basic_73",
@@ -6912,22 +6912,22 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 220
+     "ms": 208
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 131
+     "ms": 70
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 112
+     "ms": 151
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 3
+     "ms": 9
     },
     "py": {
      "status": "pass",
@@ -6940,7 +6940,7 @@
      "ms": 3
     }
    },
-   "ms": 45787
+   "ms": 29237
   },
   {
    "id": "verina_basic_74",
@@ -6961,35 +6961,35 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 251
+     "ms": 178
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 130
+     "ms": 66
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 137
+     "ms": 90
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 12
+     "ms": 4
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 80
+     "ms": 65
     },
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 4
+     "ms": 7
     }
    },
-   "ms": 45584
+   "ms": 29470
   },
   {
    "id": "verina_basic_75",
@@ -7010,27 +7010,27 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 250
+     "ms": 247
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 77
+     "ms": 69
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 78
+     "ms": 151
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 2
+     "ms": 6
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 68
+     "ms": 70
     },
     "rs": {
      "status": "pass",
@@ -7038,7 +7038,7 @@
      "ms": 3
     }
    },
-   "ms": 36259
+   "ms": 31138
   },
   {
    "id": "verina_basic_76",
@@ -7057,27 +7057,27 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 79
+     "ms": 76
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 84
+     "ms": 66
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 70
+     "ms": 80
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 5
+     "ms": 3
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 74
+     "ms": 33
     },
     "rs": {
      "status": "pass",
@@ -7085,7 +7085,7 @@
      "ms": 2
     }
    },
-   "ms": 35726
+   "ms": 31383
   },
   {
    "id": "verina_basic_77",
@@ -7118,17 +7118,17 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 228
+     "ms": 259
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 110
+     "ms": 77
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 121
+     "ms": 182
     },
     "go": {
      "status": "pass",
@@ -7138,7 +7138,7 @@
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 74
+     "ms": 72
     },
     "rs": {
      "status": "pass",
@@ -7146,7 +7146,7 @@
      "ms": 2
     }
    },
-   "ms": 46899
+   "ms": 32361
   },
   {
    "id": "verina_basic_78",
@@ -7169,27 +7169,27 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 78
+     "ms": 79
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 101
+     "ms": 74
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 119
+     "ms": 170
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 3
+     "ms": 17
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 47
+     "ms": 44
     },
     "rs": {
      "status": "pass",
@@ -7197,7 +7197,7 @@
      "ms": 2
     }
    },
-   "ms": 46319
+   "ms": 30958
   },
   {
    "id": "verina_basic_79",
@@ -7223,35 +7223,35 @@
     "ts": {
      "status": "pass",
      "cases": 7,
-     "ms": 272
+     "ms": 227
     },
     "rb": {
      "status": "pass",
      "cases": 7,
-     "ms": 79
+     "ms": 67
     },
     "java": {
      "status": "pass",
      "cases": 7,
-     "ms": 128
+     "ms": 169
     },
     "go": {
      "status": "pass",
      "cases": 7,
-     "ms": 3
+     "ms": 20
     },
     "py": {
      "status": "pass",
      "cases": 7,
-     "ms": 61
+     "ms": 91
     },
     "rs": {
      "status": "pass",
      "cases": 7,
-     "ms": 2
+     "ms": 5
     }
    },
-   "ms": 36994
+   "ms": 32247
   },
   {
    "id": "verina_basic_80",
@@ -7273,27 +7273,27 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 95
+     "ms": 84
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 89
+     "ms": 69
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 78
+     "ms": 99
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 3
+     "ms": 4
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 32
+     "ms": 35
     },
     "rs": {
      "status": "pass",
@@ -7301,7 +7301,7 @@
      "ms": 2
     }
    },
-   "ms": 37091
+   "ms": 31367
   },
   {
    "id": "verina_basic_81",
@@ -7324,35 +7324,35 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 204
+     "ms": 223
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 88
+     "ms": 66
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 62
+     "ms": 121
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 3
+     "ms": 4
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 66
+     "ms": 62
     },
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 2
+     "ms": 8
     }
    },
-   "ms": 31897
+   "ms": 29420
   },
   {
    "id": "verina_basic_82",
@@ -7376,17 +7376,17 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 208
+     "ms": 182
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 71
+     "ms": 66
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 91
+     "ms": 83
     },
     "go": {
      "status": "pass",
@@ -7396,15 +7396,15 @@
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 71
+     "ms": 66
     },
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 3
+     "ms": 2
     }
    },
-   "ms": 31795
+   "ms": 29794
   },
   {
    "id": "verina_basic_84",
@@ -7429,17 +7429,17 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 209
+     "ms": 214
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 70
+     "ms": 89
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 97
+     "ms": 117
     },
     "go": {
      "status": "pass",
@@ -7449,15 +7449,15 @@
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 63
+     "ms": 103
     },
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 6
+     "ms": 4
     }
    },
-   "ms": 31665
+   "ms": 30546
   },
   {
    "id": "verina_basic_85",
@@ -7481,27 +7481,27 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 203
+     "ms": 204
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 69
+     "ms": 68
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 69
+     "ms": 97
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 3
+     "ms": 8
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 73
+     "ms": 63
     },
     "rs": {
      "status": "pass",
@@ -7509,7 +7509,7 @@
      "ms": 2
     }
    },
-   "ms": 32083
+   "ms": 30145
   },
   {
    "id": "verina_basic_87",
@@ -7533,35 +7533,35 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 296
+     "ms": 229
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 87
+     "ms": 70
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 83
+     "ms": 78
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 4
+     "ms": 3
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 62
+     "ms": 63
     },
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 2
+     "ms": 3
     }
    },
-   "ms": 32520
+   "ms": 29555
   },
   {
    "id": "verina_basic_88",
@@ -7585,17 +7585,17 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 86
+     "ms": 78
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 64
+     "ms": 66
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 93
+     "ms": 112
     },
     "go": {
      "status": "pass",
@@ -7605,15 +7605,15 @@
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 34
+     "ms": 31
     },
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 3
+     "ms": 2
     }
    },
-   "ms": 31842
+   "ms": 28729
   },
   {
    "id": "verina_basic_89",
@@ -7637,7 +7637,7 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 202
+     "ms": 217
     },
     "rb": {
      "status": "pass",
@@ -7647,7 +7647,7 @@
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 322
+     "ms": 126
     },
     "go": {
      "status": "pass",
@@ -7657,7 +7657,7 @@
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 63
+     "ms": 79
     },
     "rs": {
      "status": "pass",
@@ -7665,7 +7665,7 @@
      "ms": 2
     }
    },
-   "ms": 31555
+   "ms": 30628
   },
   {
    "id": "verina_basic_90",
@@ -7694,35 +7694,35 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 187
+     "ms": 200
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 68
+     "ms": 66
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 115
+     "ms": 86
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 2
+     "ms": 3
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 69
+     "ms": 65
     },
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 2
+     "ms": 3
     }
    },
-   "ms": 32162
+   "ms": 30055
   },
   {
    "id": "verina_basic_91",
@@ -7745,35 +7745,35 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 90
+     "ms": 91
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 89
+     "ms": 65
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 86
+     "ms": 180
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 6
+     "ms": 3
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 31
+     "ms": 40
     },
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 18
+     "ms": 3
     }
    },
-   "ms": 34724
+   "ms": 28928
   },
   {
    "id": "verina_basic_92",
@@ -7796,17 +7796,17 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 78
+     "ms": 73
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 78
+     "ms": 70
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 85
+     "ms": 81
     },
     "go": {
      "status": "pass",
@@ -7816,15 +7816,15 @@
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 30
+     "ms": 29
     },
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 4
+     "ms": 2
     }
    },
-   "ms": 33803
+   "ms": 28868
   },
   {
    "id": "verina_basic_93",
@@ -7859,35 +7859,35 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 90
+     "ms": 74
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 69
+     "ms": 67
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 218
+     "ms": 108
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 2
+     "ms": 5
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 44
+     "ms": 33
     },
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 6
+     "ms": 4
     }
    },
-   "ms": 36547
+   "ms": 29112
   },
   {
    "id": "verina_basic_94",
@@ -7911,27 +7911,27 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 227
+     "ms": 191
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 69
+     "ms": 70
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 184
+     "ms": 104
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 2
+     "ms": 3
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 132
+     "ms": 63
     },
     "rs": {
      "status": "pass",
@@ -7939,7 +7939,7 @@
      "ms": 3
     }
    },
-   "ms": 37025
+   "ms": 29778
   },
   {
    "id": "verina_basic_95",
@@ -7965,27 +7965,27 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 354
+     "ms": 234
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 76
+     "ms": 67
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 154
+     "ms": 102
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 9
+     "ms": 3
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 84
+     "ms": 76
     },
     "rs": {
      "status": "pass",
@@ -7993,7 +7993,7 @@
      "ms": 2
     }
    },
-   "ms": 38968
+   "ms": 29700
   },
   {
    "id": "verina_basic_96",
@@ -8016,35 +8016,35 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 93
+     "ms": 76
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 97
+     "ms": 65
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 74
+     "ms": 66
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 6
+     "ms": 3
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 34
+     "ms": 29
     },
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 2
+     "ms": 3
     }
    },
-   "ms": 38413
+   "ms": 28887
   },
   {
    "id": "verina_basic_97",
@@ -8069,35 +8069,35 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 240
+     "ms": 184
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 73
+     "ms": 70
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 173
+     "ms": 92
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 4
+     "ms": 3
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 73
+     "ms": 68
     },
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 10
+     "ms": 3
     }
    },
-   "ms": 33693
+   "ms": 30231
   },
   {
    "id": "verina_basic_98",
@@ -8115,27 +8115,27 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 78
+     "ms": 94
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 80
+     "ms": 71
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 75
+     "ms": 76
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 5
+     "ms": 3
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 61
+     "ms": 31
     },
     "rs": {
      "status": "pass",
@@ -8143,7 +8143,7 @@
      "ms": 2
     }
    },
-   "ms": 33736
+   "ms": 29941
   },
   {
    "id": "verina_basic_99",
@@ -8161,35 +8161,35 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 190
+     "ms": 199
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 68
+     "ms": 72
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 74
+     "ms": 77
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 4
+     "ms": 3
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 84
+     "ms": 63
     },
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 2
+     "ms": 3
     }
    },
-   "ms": 34176
+   "ms": 30269
   },
   {
    "id": "verina_basic_100",
@@ -8207,7 +8207,7 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 77
+     "ms": 100
     },
     "rb": {
      "status": "pass",
@@ -8217,25 +8217,25 @@
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 156
+     "ms": 101
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 3
+     "ms": 4
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 38
+     "ms": 35
     },
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 2
+     "ms": 3
     }
    },
-   "ms": 34394
+   "ms": 29768
   },
   {
    "id": "verina_basic_101",
@@ -8253,17 +8253,17 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 105
+     "ms": 85
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 118
+     "ms": 70
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 74
+     "ms": 66
     },
     "go": {
      "status": "pass",
@@ -8273,15 +8273,15 @@
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 31
+     "ms": 44
     },
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 5
+     "ms": 3
     }
    },
-   "ms": 35691
+   "ms": 30772
   },
   {
    "id": "verina_basic_102",
@@ -8307,35 +8307,35 @@
     "ts": {
      "status": "pass",
      "cases": 7,
-     "ms": 249
+     "ms": 209
     },
     "rb": {
      "status": "pass",
      "cases": 7,
-     "ms": 114
+     "ms": 72
     },
     "java": {
      "status": "pass",
      "cases": 7,
-     "ms": 125
+     "ms": 96
     },
     "go": {
      "status": "pass",
      "cases": 7,
-     "ms": 6
+     "ms": 4
     },
     "py": {
      "status": "pass",
      "cases": 7,
-     "ms": 69
+     "ms": 96
     },
     "rs": {
      "status": "pass",
      "cases": 7,
-     "ms": 4
+     "ms": 3
     }
    },
-   "ms": 35364
+   "ms": 30550
   },
   {
    "id": "verina_basic_103",
@@ -8359,35 +8359,35 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 199
+     "ms": 242
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 71
+     "ms": 67
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 123
+     "ms": 118
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 2
+     "ms": 3
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 67
+     "ms": 63
     },
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 2
+     "ms": 13
     }
    },
-   "ms": 31049
+   "ms": 29176
   },
   {
    "id": "verina_basic_104",
@@ -8422,7 +8422,7 @@
      "reason": "no Lean results (vectors did not run)"
     }
    },
-   "ms": 2062
+   "ms": 1849
   },
   {
    "id": "verina_basic_107",
@@ -8441,17 +8441,17 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 171
+     "ms": 167
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 113
+     "ms": 100
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 124
+     "ms": 73
     },
     "go": {
      "status": "pass",
@@ -8461,7 +8461,7 @@
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 83
+     "ms": 60
     },
     "rs": {
      "status": "pass",
@@ -8469,7 +8469,7 @@
      "ms": 2
     }
    },
-   "ms": 31585
+   "ms": 28784
   },
   {
    "id": "verina_basic_108",
@@ -8497,27 +8497,27 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 153
+     "ms": 190
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 72
+     "ms": 70
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 75
+     "ms": 66
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 2
+     "ms": 3
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 60
+     "ms": 61
     },
     "rs": {
      "status": "pass",
@@ -8525,7 +8525,7 @@
      "ms": 2
     }
    },
-   "ms": 22457
+   "ms": 20951
   }
  ]
 }
