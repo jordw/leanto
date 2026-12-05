@@ -20,6 +20,16 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 
 ### Added
 
+- K1: `leanto gen --to java --package <prefix>` puts every generated
+  package under a prefix (`com.acme.billing`), the Lean library helpers
+  (`<prefix>.lean.Lean`) and, with `--runtime file`, the runtime
+  (`<prefix>.leanto.rt`) included. Two libraries generated separately used
+  to ship the same `lean.Lean` and `leanto.rt` with different contents and
+  break each other on one classpath (`NoSuchMethodError`); with different
+  prefixes they share nothing (with `--runtime package`, only the versioned
+  runtime jar). `tests/java/packages` runs two such libraries on one
+  classpath in both runtime modes.
+
 - String positions: `String.Pos`, `String.Slice.Pos` and `String.Pos.Raw`
   are UTF-8 byte offsets (a `Nat`) in every language, with Lean's results
   on any offset, mid-character and past the end included: `startPos`,

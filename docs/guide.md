@@ -275,6 +275,30 @@ Everything leanto generates from Lean's own library goes into one file:
 `Lean.ts`, `lean.rb`, `lean.py`, `lean/Lean.java`, package `lean` in Go,
 module `lean` in Rust.
 
+### Several Java libraries in one application
+
+Java packages are global to a classpath. By default the generated packages
+are named after your Lean modules (`billing`, `examples`), the Lean library
+helpers a library uses go into class `lean.Lean`, and the runtime into
+`leanto.rt`: fine for one generated library, but a second one, generated
+separately, has its own `lean.Lean` (with other helpers) and the two break
+each other (`NoSuchMethodError`). Give each library its own prefix:
+
+```sh
+leanto gen Billing --to java --out gen --package com.acme.billing
+```
+
+Every generated package then lives under the prefix
+(`com.acme.billing.billing.Invoice`, `com.acme.billing.lean.Lean`), and so
+does the runtime when it is written next to the code (`--runtime file`, the
+default): `com.acme.billing.leanto.rt`. Two prefixed libraries share
+nothing, whichever leanto version generated each. With `--runtime package`
+both use the one runtime jar (`leanto.rt`, exactly one leanto version on the
+classpath, checked when compiling: [Install the runtime](#install-the-runtime))
+and keep their own helpers under their prefixes. JPMS modules work the same
+way: each library's packages are its own. `--package` exists for Java only
+(Go's `--module` plays this part there).
+
 ### Lists and maps your code passes in (Java)
 
 Lean values never change, but a Java `List` or `Map` can. A `@[leanto]`

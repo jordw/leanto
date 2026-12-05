@@ -7,6 +7,18 @@ written: before 2026-11-28 the test inputs (Spike, Lib, Classes, Numbers,
 Collections, Regress, Edge, EdgeClosures, Unsupported) lived in `Examples/`
 and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
 
+- **Java packages are global (2026-12-05).** Audit K1: two libraries
+  generated separately each wrote `lean.Lean` (the Lean library helpers that
+  library needs: a different set each time) and `leanto.rt`, so whichever
+  came first on the classpath broke the other (`NoSuchMethodError`), and
+  JPMS refuses the split packages outright. Go has the same issue solved by
+  `--module`; Java now has `--package <prefix>`. With `--runtime file` the
+  runtime goes under the prefix too, so libraries from different leanto
+  versions can coexist; with `--runtime package` they share the versioned
+  jar, which the compile-time `Rt.VERSION_<v>` check already pins to one
+  version. The generated `Fn<k>` interfaces (k > 6) are not in the jar, so
+  they go under the prefix in both modes. Without a prefix nothing changes
+  (the snapshots are byte for byte the same).
 - **Java: copying at the boundary needs to know which lists are leanto's
   (2026-12-05).** Audit H1–H3: host lists passed in were stored and
   returned as is. `List.copyOf` at every entry is free only for the JDK's
