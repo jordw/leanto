@@ -52,6 +52,24 @@ export interface Fields {
   readonly Kind: Kind;
 }
 
+export interface A {
+  readonly x: bigint;
+}
+
+export interface B {
+  readonly y: bigint;
+}
+
+export interface Boxed<A, B> {
+  readonly first: A;
+  readonly second: B;
+  readonly a: A;
+}
+
+export type Tagged<A> =
+  | { readonly tag: "a"; readonly v: A }
+  | { readonly tag: "b"; readonly n: bigint };
+
 /** Lean: `Fixtures.JavaNames.Ctors.describe` (Fixtures/JavaNames/Ctors.lean:23) */
 export function describe(x: Response): string {
   switch (x.tag) {
@@ -220,4 +238,28 @@ export function kindRank(x: Kind): bigint {
 /** Lean: `Fixtures.JavaNames.Ctors.fieldsSum` (Fixtures/JavaNames/Ctors.lean:108) */
 export function fieldsSum(f: Fields): bigint {
   return rt.strLength(f.String) + BigInt(f.List.length) + f.Codecs + f.Codec + f.Rt + f.BigInteger + f.Ctors + rt.strLength(f.Types.s) + kindRank(f.Kind);
+}
+
+/** Lean: `Fixtures.JavaNames.Ctors.pick` (Fixtures/JavaNames/Ctors.lean:123) */
+export function pick<A>(a2: A, y: A): readonly [A, bigint] {
+  return [y, a2.x] as const;
+}
+
+/** Lean: `Fixtures.JavaNames.Ctors.boxedSum` (Fixtures/JavaNames/Ctors.lean:130) */
+export function boxedSum<B>(b2: Boxed<bigint, B>, bb: B): bigint {
+  return b2.first + b2.a.x + bb.y;
+}
+
+/** Lean: `Fixtures.JavaNames.Ctors.taggedN` (Fixtures/JavaNames/Ctors.lean:137) */
+export function taggedN(x: Tagged<string>): bigint {
+  switch (x.tag) {
+    case "a": {
+      const v = x.v;
+      return rt.strLength(v);
+    }
+    case "b": {
+      const n = x.n;
+      return n;
+    }
+  }
 }

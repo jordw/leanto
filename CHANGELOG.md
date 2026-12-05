@@ -126,6 +126,9 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
   the printer now writes those types qualified (`java.lang.String`,
   `Shadow.Payment`), and so it does for a module class named like a JDK type
   in the same package (`Fixtures/JavaNames/Ctors.lean`).
+- Java: a type named like a type parameter (`A`, `B`, `T`…; Lean's `α`
+  prints as `A`) is no longer hidden by a generic function's or type's own
+  parameter: that parameter is renamed (`A_`).
 
 ## [0.2.0] - 2026-11-30
 

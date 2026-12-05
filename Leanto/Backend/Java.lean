@@ -110,7 +110,11 @@ def pascal (s : String) : String :=
   | c :: rest => if c.isAlpha then String.ofList (c.toUpper :: rest) else "C" ++ s
   | [] => "C"
 
-def typeVar (n : String) : String := pascal n
+/-- A type parameter: `α` is `A`, or `A_` where a type of that name is in scope. -/
+def typeVarIn (avoid : Std.HashSet String) (n : String) : String := Id.run do
+  let mut v := pascal n
+  while avoid.contains v do v := v ++ "_"
+  return v
 
 /-- The class of a Lean module (`Examples.Billing` → `Billing`). -/
 def className (m : Name) : String :=
@@ -144,6 +148,12 @@ def ctorIdent (iface cls c : String) : String :=
   let n := pascal c
   if n == iface || n == cls then n ++ "_" else n
 
+/-- The JDK and runtime types the printer writes by their simple names. -/
+def jdkNames : List String := [
+  "BigInteger", "List", "Optional", "Map", "Supplier", "Function", "BiFunction",
+  "String", "StringBuilder", "Long", "Boolean", "Integer", "Character", "Math", "Object",
+  "Rt", "Unit", "Result", "Pair", "Codec", "Codecs", "Fn3", "Fn4", "Fn5", "Fn6"]
+
 /-! ## Printer state -/
 
 structure Symbol where
@@ -172,6 +182,10 @@ structure Ctx where
   a record. JDK, runtime and module types and module classes with these names
   are written qualified there. -/
   scope : Std.HashSet String := {}
+  /-- Names a type parameter must not take: the types and classes it would
+  hide (module types, constructor records, module classes, JDK and runtime
+  types). -/
+  tyAvoid : Std.HashSet String := {}
   /-- Locals of the current function that are reassigned (not effectively final). -/
   mutable : Std.HashSet String := {}
   /-- Types that get a JSON codec (no function inside; codecs on). -/
@@ -252,6 +266,8 @@ def fresh (base : String) : PM String := do
 
 /-! ## Types -/
 
+def typeVar (n : String) : PM String := do return typeVarIn (← read).tyAvoid n
+
 partial def jty (t : Ty) (boxed : Bool := false) : PM String := do
   match t with
   | .nat | .int => bigInt
@@ -279,7 +295,7 @@ partial def jty (t : Ty) (boxed : Bool := false) : PM String := do
     return s!"{ifc}<{", ".intercalate ps}>"
   | .named n [] => useSymbol n
   | .named n as => return s!"{← useSymbol n}<{", ".intercalate (← as.mapM (jty · true))}>"
-  | .var n => return typeVar n
+  | .var n => return typeVarIn (← read).tyAvoid n
 
 /-- The method that calls a function value of `n` arguments. -/
 def applyMethod (n : Nat) : String := if n == 0 then "get" else "apply"
@@ -1094,8 +1110,9 @@ def codecMembers (d : TypeDecl) (pad : String) : PM String := do
   let codecT ← jdk "Codec" "leanto.rt.Codec"
   let str ← lang "String"
   let ps := TSCodec.params d
-  let vars := ps.map fun p => (p, "c" ++ typeVar p)
-  let tp := if ps.isEmpty then "" else s!"<{", ".intercalate (ps.map typeVar)}>"
+  let tvs ← ps.mapM typeVar
+  let vars := ps.zip (tvs.map ("c" ++ ·))
+  let tp := if ps.isEmpty then "" else s!"<{", ".intercalate tvs}>"
   let selfTy := self ++ tp
   -- `ls` as lines indented by `pad` and `n` more levels
   let ind (n : Nat) (ls : List String) : String :=
@@ -1147,7 +1164,7 @@ def codecMembers (d : TypeDecl) (pad : String) : PM String := do
     ind 3 dec ++ ind 2 ["});"]
   let doc := s!"{pad}/** JSON codec of `{tsName}` (Lean `{d.name}`, docs/design.md §3.5). */\n"
   if !ps.isEmpty then
-    let args := ", ".intercalate (ps.map fun p => s!"{codecT}<{typeVar p}> c{typeVar p}")
+    let args := ", ".intercalate (tvs.map fun v => s!"{codecT}<{v}> c{v}")
     return doc ++ s!"{pad}public static {tp} {codecT}<{selfTy}> codec({args}) \{\n" ++
       s!"{pad}  return {build}{pad}}\n"
   let fields : List Field := match d with
@@ -1165,8 +1182,8 @@ def codecMembers (d : TypeDecl) (pad : String) : PM String := do
 
 /-! ## Declarations -/
 
-def typeParams (ps : List String) : String :=
-  if ps.isEmpty then "" else s!"<{", ".intercalate (ps.map typeVar)}>"
+def typeParams (ps : List String) : PM String := do
+  if ps.isEmpty then return "" else return s!"<{", ".intercalate (← ps.mapM typeVar)}>"
 
 def typeDecl (d : TypeDecl) (ind : Nat) : PM String := do
   let pad := padOf ind
@@ -1188,13 +1205,13 @@ def typeDecl (d : TypeDecl) (ind : Nat) : PM String := do
   match d with
   | .struct _ ps fs =>
     let body := if codec.isEmpty then "{}" else s!"\{\n{codec}{pad}}"
-    return s!"{doc}{pad}{access (← read).mod d.name}record {name}{typeParams ps}({← comps fs}) {body}\n"
+    return s!"{doc}{pad}{access (← read).mod d.name}record {name}{← typeParams ps}({← comps fs}) {body}\n"
   | .enum _ cs =>
     let consts := ", ".intercalate (cs.map (escape ∘ TS.sanitize))
     let consts := if codec.isEmpty then consts else consts ++ ";\n\n" ++ String.ofList (codec.toList.reverse.dropWhile (· == '\n')).reverse
     return s!"{doc}{pad}{access (← read).mod d.name}enum {name} \{\n{pad}  {consts}\n{pad}}\n"
   | .union n ps cs =>
-    let tp := typeParams ps
+    let tp ← typeParams ps
     let lines ← cs.mapM fun c => do
       pure s!"{pad}  record {← ctorName n c.name}{tp}({← comps c.fields}) implements {name}{tp} \{}\n"
     let codec := if codec.isEmpty then "" else "\n" ++ codec
@@ -1213,7 +1230,7 @@ def fnDecl (f : FnDecl) (ind : Nat) : PM String := do
   let src := match f.source with
     | some l => s!" ({l.file}:{l.line})"
     | none => ""
-  let tp := if f.typeParams.isEmpty then "" else typeParams f.typeParams ++ " "
+  let tp := (← typeParams f.typeParams) ++ (if f.typeParams.isEmpty then "" else " ")
   let body ← withReader ({ · with ret := f.ret, mutable := mutableVars f.body }) (block f.body (ind + 1))
   return s!"{pad}/** Lean: `{f.name}`{src} */\n{pad}{access (← read).mod f.name}static {tp}{← jty f.ret} {name}({", ".intercalate ps}) \{\n{body}{pad}}\n"
 
@@ -1224,11 +1241,15 @@ def printModule (m : Module) (ctx0 : Ctx) : String :=
   let pkg := (ctx0.packages[packageOf m.name]?).getD []
   let own : Std.HashSet String := (Std.HashSet.emptyWithCapacity.insertMany nested).insert cls
   let shadowed := own.insertMany pkg
+  let ctors := m.types.flatMap fun
+    | .union n _ cs => cs.map (ctorIdent ((ctx0.symbols[n]?.map (·.ident)).getD "") cls ·.name)
+    | _ => []
+  let tyAvoid := (ctx0.tyAvoid.insertMany shadowed).insertMany ctors
   let body : PM String := do
     let ts ← m.types.mapM (typeDecl · 1)
     let fs ← m.fns.mapM (fnDecl · 1)
     return "\n".intercalate ([s!"  private {cls}() \{}\n"] ++ ts ++ fs)
-  let ctx := { ctx0 with module := m.name, shadowed, mod := m }
+  let ctx := { ctx0 with module := m.name, shadowed, tyAvoid, mod := m }
   -- first pass: which modules and JDK names are used
   let (_, st0) := (body.run ctx).run {}
   let refs := st0.requires.toList
@@ -1275,7 +1296,9 @@ def generate (mods : Array Module) (codecs : Bool := true) : Array (String × St
         changed := true
   let packages := mods.foldl (init := {}) fun (acc : Std.HashMap String (List String)) m =>
     acc.alter (packageOf m.name) fun cs => some (className m.name :: cs.getD [])
-  let ctx0 : Ctx := { module := .anonymous, symbols, types, sigs, codable, packages }
+  -- a type parameter must not hide a module class or a JDK or runtime type
+  let tyAvoid := Std.HashSet.ofList (jdkNames ++ mods.toList.map (className ·.name))
+  let ctx0 : Ctx := { module := .anonymous, symbols, types, sigs, codable, packages, tyAvoid }
   let files := mods.map fun m => (modulePath m.name, printModule m ctx0)
   return files ++ runtimeFiles.toArray ++ (if codecs then codecRuntimeFiles.toArray else #[]) ++
     (fnArities files).map fun k => (s!"leanto/rt/Fn{k}.java", fnInterface k)

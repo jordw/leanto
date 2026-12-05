@@ -9,7 +9,7 @@ from ... import leanto_rt as rt
 from ...fixtures.java_names.types import string_codec
 from ...fixtures.java_names import types as fixtures_java_names_types
 
-__all__: list[str] = ["BiFunction", "BigInteger", "Boolean", "Character", "Codec", "Codecs", "Fields", "Fn3", "Fns", "Function", "Integer", "JVal", "JValPayment", "Kind", "List", "Long", "Map", "Math", "Object", "Optional", "Pair", "Payment", "Refused", "Response", "ResponsePayment", "Result", "Rt", "String", "StringBuilder", "Supplier", "Types", "Unit", "describe", "fields_codec", "fields_sum", "j_val_codec", "jsize", "kind_codec", "kind_rank", "mk_string", "payment_codec", "response_codec", "run_fn"]
+__all__: list[str] = ["A", "B", "BiFunction", "BigInteger", "Boolean", "Boxed", "Character", "Codec", "Codecs", "Fields", "Fn3", "Fns", "Function", "Integer", "JVal", "JValPayment", "Kind", "List", "Long", "Map", "Math", "Object", "Optional", "Pair", "Payment", "Refused", "Response", "ResponsePayment", "Result", "Rt", "String", "StringBuilder", "Supplier", "Tagged", "TaggedA", "TaggedB", "Types", "Unit", "a_codec", "b_codec", "boxed_codec", "boxed_sum", "describe", "fields_codec", "fields_sum", "j_val_codec", "jsize", "kind_codec", "kind_rank", "mk_string", "payment_codec", "pick", "response_codec", "run_fn", "tagged_codec", "tagged_n"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -172,6 +172,36 @@ class Fields:
     kind: Kind
 
 
+@dataclass(frozen=True, slots=True)
+class A:
+    x: int
+
+
+@dataclass(frozen=True, slots=True)
+class B:
+    y: int
+
+
+@dataclass(frozen=True, slots=True)
+class Boxed[A, B]:
+    first: A
+    second: B
+    a: A
+
+
+@dataclass(frozen=True, slots=True)
+class TaggedA[A]:
+    v: A
+
+
+@dataclass(frozen=True, slots=True)
+class TaggedB:
+    n: int
+
+
+type Tagged[A] = TaggedA[A] | TaggedB
+
+
 def describe(x: Response) -> str:
     """Lean: `Fixtures.JavaNames.Ctors.describe` (Fixtures/JavaNames/Ctors.lean:23)."""
     match x:
@@ -276,6 +306,25 @@ def kind_rank(x: Kind) -> int:
 def fields_sum(f: Fields) -> int:
     """Lean: `Fixtures.JavaNames.Ctors.fieldsSum` (Fixtures/JavaNames/Ctors.lean:108)."""
     return len(f.string) + len(f.list) + f.codecs + f.codec + f.rt + f.big_integer + f.ctors + len(f.types.s) + kind_rank(f.kind)
+
+
+def pick[A](a2: A, y: A) -> tuple[A, int]:
+    """Lean: `Fixtures.JavaNames.Ctors.pick` (Fixtures/JavaNames/Ctors.lean:123)."""
+    return (y, a2.x)
+
+
+def boxed_sum[B](b2: Boxed[int, B], bb: B) -> int:
+    """Lean: `Fixtures.JavaNames.Ctors.boxedSum` (Fixtures/JavaNames/Ctors.lean:130)."""
+    return b2.first + b2.a.x + bb.y
+
+
+def tagged_n(x: Tagged[str]) -> int:
+    """Lean: `Fixtures.JavaNames.Ctors.taggedN` (Fixtures/JavaNames/Ctors.lean:137)."""
+    match x:
+        case TaggedA(v=v):
+            return len(v)
+        case TaggedB(n=n):
+            return n
 
 
 def _payment_codec() -> rt.Codec[Payment]:
@@ -553,3 +602,90 @@ def _fields_codec() -> rt.Codec[Fields]:
 
 fields_codec: rt.Codec[Fields] = _fields_codec()
 """JSON codec of `Fields` (Lean `Fixtures.JavaNames.Ctors.Fields`, docs/design.md §3.5)."""
+
+
+def _a_codec() -> rt.Codec[A]:
+    def encode(v: A) -> rt.Json:
+        return {
+            "x": rt.nat_codec.encode_value(v.x),
+        }
+
+    def decode(j: object, path: str) -> A:
+        o = rt.decode_object(j, path, "a A (an object)")
+        return A(
+            x=rt.decode_field(o, path, "x", rt.nat_codec),
+        )
+
+    return rt.Codec(encode, decode)
+
+
+a_codec: rt.Codec[A] = _a_codec()
+"""JSON codec of `A` (Lean `Fixtures.JavaNames.Ctors.A`, docs/design.md §3.5)."""
+
+
+def _b_codec() -> rt.Codec[B]:
+    def encode(v: B) -> rt.Json:
+        return {
+            "y": rt.nat_codec.encode_value(v.y),
+        }
+
+    def decode(j: object, path: str) -> B:
+        o = rt.decode_object(j, path, "a B (an object)")
+        return B(
+            y=rt.decode_field(o, path, "y", rt.nat_codec),
+        )
+
+    return rt.Codec(encode, decode)
+
+
+b_codec: rt.Codec[B] = _b_codec()
+"""JSON codec of `B` (Lean `Fixtures.JavaNames.Ctors.B`, docs/design.md §3.5)."""
+
+
+def boxed_codec[A, B](c_a: rt.Codec[A], c_b: rt.Codec[B]) -> rt.Codec[Boxed[A, B]]:
+    """JSON codec of `Boxed` (Lean `Fixtures.JavaNames.Ctors.Boxed`, docs/design.md §3.5)."""
+
+    def encode(v: Boxed[A, B]) -> rt.Json:
+        return {
+            "first": c_a.encode_value(v.first),
+            "second": c_b.encode_value(v.second),
+            "a": a_codec.encode_value(v.a),
+        }
+
+    def decode(j: object, path: str) -> Boxed[A, B]:
+        o = rt.decode_object(j, path, "a Boxed (an object)")
+        return Boxed(
+            first=rt.decode_field(o, path, "first", c_a),
+            second=rt.decode_field(o, path, "second", c_b),
+            a=rt.decode_field(o, path, "a", a_codec),
+        )
+
+    return rt.Codec(encode, decode)
+
+
+def tagged_codec[A](c_a: rt.Codec[A]) -> rt.Codec[Tagged[A]]:
+    """JSON codec of `Tagged` (Lean `Fixtures.JavaNames.Ctors.Tagged`, docs/design.md §3.5)."""
+
+    def encode(v: Tagged[A]) -> rt.Json:
+        if isinstance(v, TaggedA):
+            return {
+                "tag": "a",
+                "v": c_a.encode_value(v.v),
+            }
+        return {
+            "tag": "b",
+            "n": rt.nat_codec.encode_value(v.n),
+        }
+
+    def decode(j: object, path: str) -> Tagged[A]:
+        o = rt.decode_object(j, path, "a Tagged (an object with a \"tag\")")
+        tag = rt.decode_tag(o, path, "Tagged", ("a", "b"))
+        if tag == "a":
+            return TaggedA(
+                v=rt.decode_field(o, path, "v", c_a),
+            )
+        return TaggedB(
+            n=rt.decode_field(o, path, "n", rt.nat_codec),
+        )
+
+    return rt.Codec(encode, decode)

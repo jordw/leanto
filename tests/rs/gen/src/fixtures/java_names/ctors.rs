@@ -72,6 +72,29 @@ pub struct Fields {
     pub kind: Kind,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct A {
+    pub x: Nat,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct B {
+    pub y: Nat,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Boxed<A, B> {
+    pub first: A,
+    pub second: B,
+    pub a: A,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Tagged<A> {
+    A { v: A },
+    B { n: Nat },
+}
+
 /// JSON codec of `Payment` (Lean `Fixtures.JavaNames.Ctors.Payment`, docs/design.md §3.5).
 pub fn payment_codec() -> crate::rt::Codec<Payment> {
     crate::rt::Codec::new(
@@ -502,6 +525,134 @@ impl Fields {
     }
 }
 
+/// JSON codec of `A` (Lean `Fixtures.JavaNames.Ctors.A`, docs/design.md §3.5).
+pub fn a_codec() -> crate::rt::Codec<A> {
+    crate::rt::Codec::new(
+        |v: &A, out: &mut String| {
+            out.push('{');
+            crate::rt::json_key(out, "x");
+            crate::rt::nat_codec().encode_into(&v.x, out);
+            out.push('}');
+        },
+        |j: &crate::rt::JsonValue, path: &str| -> Result<A, crate::rt::DecodeError> {
+            let o = crate::rt::decode_object(j, path, "a A (an object)")?;
+            Ok(A {
+                x: crate::rt::decode_field(o, path, "x", &crate::rt::nat_codec())?,
+            })
+        },
+    )
+}
+
+impl A {
+    /// This value as JSON text (docs/design.md §3.5).
+    pub fn to_json(&self) -> String {
+        a_codec().encode(self)
+    }
+
+    /// A value from JSON text; the error names the JSON path of the first
+    /// malformed value.
+    pub fn from_json(text: &str) -> Result<A, crate::rt::DecodeError> {
+        a_codec().decode(text)
+    }
+}
+
+/// JSON codec of `B` (Lean `Fixtures.JavaNames.Ctors.B`, docs/design.md §3.5).
+pub fn b_codec() -> crate::rt::Codec<B> {
+    crate::rt::Codec::new(
+        |v: &B, out: &mut String| {
+            out.push('{');
+            crate::rt::json_key(out, "y");
+            crate::rt::nat_codec().encode_into(&v.y, out);
+            out.push('}');
+        },
+        |j: &crate::rt::JsonValue, path: &str| -> Result<B, crate::rt::DecodeError> {
+            let o = crate::rt::decode_object(j, path, "a B (an object)")?;
+            Ok(B {
+                y: crate::rt::decode_field(o, path, "y", &crate::rt::nat_codec())?,
+            })
+        },
+    )
+}
+
+impl B {
+    /// This value as JSON text (docs/design.md §3.5).
+    pub fn to_json(&self) -> String {
+        b_codec().encode(self)
+    }
+
+    /// A value from JSON text; the error names the JSON path of the first
+    /// malformed value.
+    pub fn from_json(text: &str) -> Result<B, crate::rt::DecodeError> {
+        b_codec().decode(text)
+    }
+}
+
+/// JSON codec of `Boxed` (Lean `Fixtures.JavaNames.Ctors.Boxed`, docs/design.md §3.5).
+pub fn boxed_codec<A: 'static, B: 'static>(c_a: crate::rt::Codec<A>, c_b: crate::rt::Codec<B>) -> crate::rt::Codec<Boxed<A, B>> {
+    let (e_a, d_a) = (c_a.clone(), c_a);
+    let (e_b, d_b) = (c_b.clone(), c_b);
+    crate::rt::Codec::new(
+        move |v: &Boxed<A, B>, out: &mut String| {
+            out.push('{');
+            crate::rt::json_key(out, "first");
+            e_a.encode_into(&v.first, out);
+            out.push(',');
+            crate::rt::json_key(out, "second");
+            e_b.encode_into(&v.second, out);
+            out.push(',');
+            crate::rt::json_key(out, "a");
+            a_codec().encode_into(&v.a, out);
+            out.push('}');
+        },
+        move |j: &crate::rt::JsonValue, path: &str| -> Result<Boxed<A, B>, crate::rt::DecodeError> {
+            let o = crate::rt::decode_object(j, path, "a Boxed (an object)")?;
+            Ok(Boxed {
+                first: crate::rt::decode_field(o, path, "first", &d_a)?,
+                second: crate::rt::decode_field(o, path, "second", &d_b)?,
+                a: crate::rt::decode_field(o, path, "a", &a_codec())?,
+            })
+        },
+    )
+}
+
+/// JSON codec of `Tagged` (Lean `Fixtures.JavaNames.Ctors.Tagged`, docs/design.md §3.5).
+pub fn tagged_codec<A: 'static>(c_a: crate::rt::Codec<A>) -> crate::rt::Codec<Tagged<A>> {
+    let (e_a, d_a) = (c_a.clone(), c_a);
+    crate::rt::Codec::new(
+        move |v: &Tagged<A>, out: &mut String| {
+            match v {
+                Tagged::A { v } => {
+                    out.push_str("{\"tag\":");
+                    crate::rt::json_str(out, "a");
+                    out.push(',');
+                    crate::rt::json_key(out, "v");
+                    e_a.encode_into(v, out);
+                    out.push('}');
+                }
+                Tagged::B { n } => {
+                    out.push_str("{\"tag\":");
+                    crate::rt::json_str(out, "b");
+                    out.push(',');
+                    crate::rt::json_key(out, "n");
+                    crate::rt::nat_codec().encode_into(n, out);
+                    out.push('}');
+                }
+            }
+        },
+        move |j: &crate::rt::JsonValue, path: &str| -> Result<Tagged<A>, crate::rt::DecodeError> {
+            let o = crate::rt::decode_object(j, path, "a Tagged (an object with a \"tag\")")?;
+            Ok(match crate::rt::decode_tag(o, path, "Tagged", &["a", "b"])? {
+                0 => Tagged::A {
+                    v: crate::rt::decode_field(o, path, "v", &d_a)?,
+                },
+                _ => Tagged::B {
+                    n: crate::rt::decode_field(o, path, "n", &crate::rt::nat_codec())?,
+                },
+            })
+        },
+    )
+}
+
 /// Lean: `Fixtures.JavaNames.Ctors.describe` (Fixtures/JavaNames/Ctors.lean:23)
 pub fn describe(x: Response) -> String {
     match x {
@@ -575,4 +726,22 @@ pub fn kind_rank(x: Kind) -> Nat {
 /// Lean: `Fixtures.JavaNames.Ctors.fieldsSum` (Fixtures/JavaNames/Ctors.lean:108)
 pub fn fields_sum(f: Fields) -> Nat {
     rt::str_length(&f.string) + f.list.length() + f.codecs + f.codec + f.rt_ + f.big_integer + f.ctors + rt::str_length(&f.types.s) + kind_rank(f.kind)
+}
+
+/// Lean: `Fixtures.JavaNames.Ctors.pick` (Fixtures/JavaNames/Ctors.lean:123)
+pub fn pick<A: Clone>(a2: A, y: A) -> (A, Nat) {
+    (y, a2.x)
+}
+
+/// Lean: `Fixtures.JavaNames.Ctors.boxedSum` (Fixtures/JavaNames/Ctors.lean:130)
+pub fn boxed_sum<B: Clone>(b2: Boxed<Nat, B>, bb: B) -> Nat {
+    b2.first + b2.a.x + bb.y
+}
+
+/// Lean: `Fixtures.JavaNames.Ctors.taggedN` (Fixtures/JavaNames/Ctors.lean:137)
+pub fn tagged_n(x: Tagged<String>) -> Nat {
+    match x {
+        Tagged::A { v } => rt::str_length(&v),
+        Tagged::B { n } => n,
+    }
 }
