@@ -22,23 +22,28 @@ pub(crate) fn inst_b_eq_pt_beq(x: Pt, x2: Pt) -> bool {
 }
 
 /// Lean: `Fixtures.Partial.filterBy` (Fixtures/Partial.lean:16)
-pub fn filter_by(f: Arc<dyn Fn(Nat, Nat) -> bool>, k: Nat, xs: List<Nat>) -> List<Nat> {
+pub fn filter_by(f: Arc<dyn Fn(Nat, Nat) -> bool + Send + Sync>, k: Nat, xs: List<Nat>) -> List<Nat> {
     xs.filter(|a| f(k.clone(), a))
 }
 
 /// Lean: `Fixtures.Partial.mapBy` (Fixtures/Partial.lean:19)
-pub fn map_by(g: Arc<dyn Fn(Nat, Nat) -> Nat>, xs: List<Nat>) -> List<Nat> {
+pub fn map_by(g: Arc<dyn Fn(Nat, Nat) -> Nat + Send + Sync>, xs: List<Nat>) -> List<Nat> {
     xs.map(|a| g(Nat::from(10), a))
 }
 
+/// Three arguments, applied one at a time.
+///
 /// Lean: `Fixtures.Partial.curry3` (Fixtures/Partial.lean:22)
-pub fn curry3(h: Arc<dyn Fn(Nat, Nat, Nat) -> Nat>, a: Nat, b: Nat, xs: List<Nat>) -> List<Nat> {
+pub fn curry3(h: Arc<dyn Fn(Nat, Nat, Nat) -> Nat + Send + Sync>, a: Nat, b: Nat, xs: List<Nat>) -> List<Nat> {
     let q = Arc::new(move |a2: Nat| h(a.clone(), b.clone(), a2));
     xs.map(&*q)
 }
 
+/// A function whose result is a function, applied to all its arguments at
+/// once (more arguments than its type's first arrow takes).
+///
 /// Lean: `Fixtures.Partial.overApply` (Fixtures/Partial.lean:28)
-pub fn over_apply(mk: Arc<dyn Fn(Nat, Nat) -> Nat>, a: Nat, b: Nat) -> Nat {
+pub fn over_apply(mk: Arc<dyn Fn(Nat, Nat) -> Nat + Send + Sync>, a: Nat, b: Nat) -> Nat {
     mk(a, b)
 }
 
@@ -57,21 +62,23 @@ pub(crate) fn erase_dups_pt(xs: List<Pt>) -> List<Pt> {
     list_erase_dups(inst_b_eq_pt(), xs)
 }
 
+/// A thunk: a function of `Unit`, called.
+///
 /// Lean: `Fixtures.Partial.force` (Fixtures/Partial.lean:39)
-pub fn force(t: Arc<dyn Fn(()) -> Nat>, n: Nat) -> Nat {
+pub fn force(t: Arc<dyn Fn(()) -> Nat + Send + Sync>, n: Nat) -> Nat {
     t(()) + n
 }
 
 /// Lean: `Fixtures.Partial.nums` (Fixtures/Partial.lean:42)
-pub(crate) fn nums(arg: String) -> List<Nat> {
-    rt::str_split_on(&arg, &String::from(",")).filter_map(leanto_impl_string_to_nat_)
+pub(crate) fn nums(arg: &str) -> List<Nat> {
+    rt::str_split_on(arg, &String::from(",")).filter_map(|s| leanto_impl_string_to_nat_(&s))
 }
 
 /// Lean: `Fixtures.Partial.runPartial` (Fixtures/Partial.lean:45)
 pub fn run_partial(w: String, arg: String) -> String {
     let f6 = Arc::new(move |a: Nat, b: Nat| a * 7 + b);
     let x41 = inst_to_string_nat();
-    let xs = nums(arg);
+    let xs = nums(&arg);
     if w == "filterBy" {
         list_to_string(x41, filter_by(Arc::new(move |k2: Nat, x39: Nat| k2 < x39), Nat::from(3), xs))
     } else if w == "filterMod" {

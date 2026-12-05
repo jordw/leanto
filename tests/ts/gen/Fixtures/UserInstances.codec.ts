@@ -101,10 +101,18 @@ export function decodeColor(j: unknown): Color {
 
 /** JSON codec of `Tagged` (Lean `Fixtures.UserInstances.Tagged`, docs/design.md §3.5). */
 export const TaggedCodec: rt.Codec<Tagged> = {
-  encode: (v): rt.Json => ({ key: KeyCodec.encode(v.key), n: rt.natCodec.encode(v.n) }),
+  encode: (v): rt.Json => rt.inCodec ? ({ key: KeyCodec.encode(v.key), n: rt.natCodec.encode(v.n) }) : rt.encodeOutermost(TaggedCodec, v),
   decode: (j, path = "$") => {
+    if (!rt.inCodec) return rt.decodeOutermost(TaggedCodec, j, path);
     const o = rt.decodeObject(j, path, "a Tagged (an object)");
     return { key: rt.decodeField(o, path, "key", KeyCodec), n: rt.decodeField(o, path, "n", rt.natCodec) };
+  },
+  *encodeSteps(v): rt.Steps<rt.Json> {
+    return { key: yield* rt.encodeStep(KeyCodec, v.key), n: rt.natCodec.encode(v.n) };
+  },
+  *decodeSteps(j, path) {
+    const o = rt.decodeObject(j, path, "a Tagged (an object)");
+    return { key: yield* rt.decodeFieldStep(o, path, "key", KeyCodec), n: rt.decodeField(o, path, "n", rt.natCodec) };
   },
 };
 
@@ -137,11 +145,20 @@ export function decodeCfg(j: unknown): Cfg {
 
 /** JSON codec of `Wrap` (Lean `Fixtures.UserInstances.Wrap`, docs/design.md §3.5). */
 export function WrapCodec<A>(cA: rt.Codec<A>): rt.Codec<Wrap<A>> {
-  return {
-    encode: (v): rt.Json => ({ val: cA.encode(v.val) }),
+  const self: rt.Codec<Wrap<A>> = {
+    encode: (v): rt.Json => rt.inCodec ? ({ val: cA.encode(v.val) }) : rt.encodeOutermost(self, v),
     decode: (j, path = "$") => {
+      if (!rt.inCodec) return rt.decodeOutermost(self, j, path);
       const o = rt.decodeObject(j, path, "a Wrap (an object)");
       return { val: rt.decodeField(o, path, "val", cA) };
     },
+    *encodeSteps(v): rt.Steps<rt.Json> {
+      return { val: yield* rt.encodeStep(cA, v.val) };
+    },
+    *decodeSteps(j, path) {
+      const o = rt.decodeObject(j, path, "a Wrap (an object)");
+      return { val: yield* rt.decodeFieldStep(o, path, "val", cA) };
+    },
   };
+  return self;
 }

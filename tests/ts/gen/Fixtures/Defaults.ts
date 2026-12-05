@@ -23,9 +23,9 @@ function strOr(o: string | null): string {
 }
 
 /** Lean: `Fixtures.Defaults.mapOr` (Fixtures/Defaults.lean:13) */
-function mapOr(o: ReadonlyMap<string, bigint> | null): ReadonlyMap<string, bigint> {
+function mapOr(o: rt.HashMap<string, bigint> | null): rt.HashMap<string, bigint> {
   if (o === null) {
-    const x3: ReadonlyMap<string, bigint> = rt.mapEmpty();
+    const x3: rt.HashMap<string, bigint> = rt.mapEmpty();
     return x3;
   } else {
     const val = o;
@@ -56,8 +56,8 @@ function matchOr(o: readonly bigint[] | null): readonly bigint[] {
   } else if (w === "str") {
     return strOr(rt.optionMap((n2: bigint): string => String(n2), y)) + "|";
   } else if (w === "map") {
-    return String(rt.mapGetD(mapOr(rt.optionMap((k: bigint): ReadonlyMap<string, bigint> => {
-      const x10: ReadonlyMap<string, bigint> = rt.mapEmpty();
+    return String(rt.mapGetD(mapOr(rt.optionMap((k: bigint): rt.HashMap<string, bigint> => {
+      const x10: rt.HashMap<string, bigint> = rt.mapEmpty();
       return rt.mapInsert(x10, "k", k);
     }, y)), "k", 0n));
   } else {

@@ -311,39 +311,72 @@ export function decodeChain(j: unknown): Chain {
 
 /** JSON codec of `Wrap` (Lean `Fixtures.Trees.Wrap`, docs/design.md §3.5). */
 export function WrapCodec<A>(cA: rt.Codec<A>): rt.Codec<Wrap<A>> {
-  return {
-    encode: (v): rt.Json => ({ val: cA.encode(v.val) }),
+  const self: rt.Codec<Wrap<A>> = {
+    encode: (v): rt.Json => rt.inCodec ? ({ val: cA.encode(v.val) }) : rt.encodeOutermost(self, v),
     decode: (j, path = "$") => {
+      if (!rt.inCodec) return rt.decodeOutermost(self, j, path);
       const o = rt.decodeObject(j, path, "a Wrap (an object)");
       return { val: rt.decodeField(o, path, "val", cA) };
     },
+    *encodeSteps(v): rt.Steps<rt.Json> {
+      return { val: yield* rt.encodeStep(cA, v.val) };
+    },
+    *decodeSteps(j, path) {
+      const o = rt.decodeObject(j, path, "a Wrap (an object)");
+      return { val: yield* rt.decodeFieldStep(o, path, "val", cA) };
+    },
   };
+  return self;
 }
 
 /** JSON codec of `Hold` (Lean `Fixtures.Trees.Hold`, docs/design.md §3.5). */
 export function HoldCodec<A>(cA: rt.Codec<A>): rt.Codec<Hold<A>> {
-  return {
-    encode: (v): rt.Json => ({ w: WrapCodec(cA).encode(v.w) }),
+  const self: rt.Codec<Hold<A>> = {
+    encode: (v): rt.Json => rt.inCodec ? ({ w: WrapCodec(cA).encode(v.w) }) : rt.encodeOutermost(self, v),
     decode: (j, path = "$") => {
+      if (!rt.inCodec) return rt.decodeOutermost(self, j, path);
       const o = rt.decodeObject(j, path, "a Hold (an object)");
       return { w: rt.decodeField(o, path, "w", WrapCodec(cA)) };
     },
+    *encodeSteps(v): rt.Steps<rt.Json> {
+      return { w: yield* rt.encodeStep(WrapCodec(cA), v.w) };
+    },
+    *decodeSteps(j, path) {
+      const o = rt.decodeObject(j, path, "a Hold (an object)");
+      return { w: yield* rt.decodeFieldStep(o, path, "w", WrapCodec(cA)) };
+    },
   };
+  return self;
 }
 
 /** JSON codec of `Held` (Lean `Fixtures.Trees.Held`, docs/design.md §3.5). */
 export const HeldCodec: rt.Codec<Held> = {
   encode: (v): rt.Json => {
+    if (!rt.inCodec) return rt.encodeOutermost(HeldCodec, v);
     switch (v.tag) {
       case "stop": return { tag: "stop" };
       case "held": return { tag: "held", n: rt.natCodec.encode(v.n), next: HoldCodec(HeldCodec).encode(v.next) };
     }
   },
   decode: (j, path = "$") => {
+    if (!rt.inCodec) return rt.decodeOutermost(HeldCodec, j, path);
     const o = rt.decodeObject(j, path, "a Held (an object with a \"tag\")");
     switch (rt.decodeTag(o, path, "Held", ["stop", "held"])) {
       case "stop": return { tag: "stop" };
       case "held": return { tag: "held", n: rt.decodeField(o, path, "n", rt.natCodec), next: rt.decodeField(o, path, "next", HoldCodec(HeldCodec)) };
+    }
+  },
+  *encodeSteps(v): rt.Steps<rt.Json> {
+    switch (v.tag) {
+      case "stop": return { tag: "stop" };
+      case "held": return { tag: "held", n: rt.natCodec.encode(v.n), next: yield* rt.encodeStep(HoldCodec(HeldCodec), v.next) };
+    }
+  },
+  *decodeSteps(j, path) {
+    const o = rt.decodeObject(j, path, "a Held (an object with a \"tag\")");
+    switch (rt.decodeTag(o, path, "Held", ["stop", "held"])) {
+      case "stop": return { tag: "stop" };
+      case "held": return { tag: "held", n: rt.decodeField(o, path, "n", rt.natCodec), next: yield* rt.decodeFieldStep(o, path, "next", HoldCodec(HeldCodec)) };
     }
   },
 };

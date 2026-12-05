@@ -55,7 +55,7 @@ function modifyStrs_LegacyRangeForInLoop(n: bigint, range: Std_Legacy_Range, b: 
       const x9 = rt.natSub(n, i);
       if (x9 < BigInt(y.length)) {
         const v2 = y[Number(x9)]!;
-        const xs_2 = y;
+        const xs_2: readonly string[] = y;
         a = rt.setOwned(xs_2, x9, v2 + "?");
       } else {
         a = y;

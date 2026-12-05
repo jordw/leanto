@@ -5,16 +5,16 @@ use crate::rt::{self, List, Nat};
 use crate::lean::{BEq, inst_b_eq_of_decidable_eq, inst_b_eq_option, inst_to_string_nat, inst_to_string_string, leanto_impl_string_to_nat_, list_elem_at_option_t, list_to_string};
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct HolderAtOptionT<T> {
-    pub v: Option<Option<T>>,
-    pub all: List<Option<T>>,
+pub struct HolderAtOptionT<T_> {
+    pub v: Option<Option<T_>>,
+    pub all: List<Option<T_>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[allow(dead_code)]
-pub(crate) struct TrailAtOptionT<T> {
-    pub log: List<Option<T>>,
-    pub last: Option<Option<T>>,
+pub(crate) struct TrailAtOptionT<T_> {
+    pub log: List<Option<T_>>,
+    pub last: Option<Option<T_>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -32,35 +32,35 @@ pub(crate) enum Tree<A> {
 }
 
 /// JSON codec of `HolderAtOptionT` (Lean `Fixtures.GenericOption.Holder._boxed.OptionT`, docs/design.md §3.5).
-pub fn holder_at_option_t_codec<T: 'static>(c_t: crate::rt::Codec<T>) -> crate::rt::Codec<HolderAtOptionT<T>> {
-    let (e_t, d_t) = (c_t.clone(), c_t);
+pub fn holder_at_option_t_codec<T_: 'static>(c_t_: crate::rt::Codec<T_>) -> crate::rt::Codec<HolderAtOptionT<T_>> {
+    let (e_t_, d_t_) = (c_t_.clone(), c_t_);
     crate::rt::Codec::new(
-        move |v: &HolderAtOptionT<T>, out: &mut String| {
+        move |v: &HolderAtOptionT<T_>, out: &mut String| {
             out.push('{');
             crate::rt::json_key(out, "v");
-            crate::rt::option_codec(crate::rt::option_codec(e_t.clone())).encode_into(&v.v, out);
+            crate::rt::option_codec(crate::rt::option_codec(e_t_.clone())).encode_into(&v.v, out);
             out.push(',');
             crate::rt::json_key(out, "all");
-            crate::rt::list_codec(crate::rt::option_codec(e_t.clone())).encode_into(&v.all, out);
+            crate::rt::list_codec(crate::rt::option_codec(e_t_.clone())).encode_into(&v.all, out);
             out.push('}');
         },
-        move |j: &crate::rt::JsonValue, path: &str| -> Result<HolderAtOptionT<T>, crate::rt::DecodeError> {
+        move |j: &crate::rt::JsonValue, path: &str| -> Result<HolderAtOptionT<T_>, crate::rt::DecodeError> {
             let o = crate::rt::decode_object(j, path, "a Holder_at_OptionT (an object)")?;
             Ok(HolderAtOptionT {
-                v: crate::rt::decode_field(o, path, "v", &crate::rt::option_codec(crate::rt::option_codec(d_t.clone())))?,
-                all: crate::rt::decode_field(o, path, "all", &crate::rt::list_codec(crate::rt::option_codec(d_t.clone())))?,
+                v: crate::rt::decode_field(o, path, "v", &crate::rt::option_codec(crate::rt::option_codec(d_t_.clone())))?,
+                all: crate::rt::decode_field(o, path, "all", &crate::rt::list_codec(crate::rt::option_codec(d_t_.clone())))?,
             })
         },
     )
 }
 
 /// Lean: `Fixtures.GenericOption.holderLast._boxed.OptionT` (Fixtures/GenericOption.lean:54)
-pub(crate) fn holder_last_at_option_t<T: Clone>(h: HolderAtOptionT<T>) -> HolderAtOptionT<T> {
+pub(crate) fn holder_last_at_option_t<T_: Clone>(h: HolderAtOptionT<T_>) -> HolderAtOptionT<T_> {
     HolderAtOptionT { v: last_of_at_option_t(h.all.clone()), all: h.all.clone() }
 }
 
 /// Lean: `Fixtures.GenericOption.lastAcc._boxed.OptionT` (Fixtures/GenericOption.lean:17)
-pub(crate) fn last_acc_at_option_t<T: Clone>(mut acc: Option<Option<T>>, x: List<Option<T>>) -> Option<Option<T>> {
+pub(crate) fn last_acc_at_option_t<T_: Clone>(mut acc: Option<Option<T_>>, x: List<Option<T_>>) -> Option<Option<T_>> {
     let mut i = 0;
     loop {
         if i >= x.len() {
@@ -74,7 +74,7 @@ pub(crate) fn last_acc_at_option_t<T: Clone>(mut acc: Option<Option<T>>, x: List
 }
 
 /// Lean: `Fixtures.GenericOption.lastOf._boxed.OptionOptionT` (Fixtures/GenericOption.lean:11)
-pub(crate) fn last_of_at_option_option_t<T: Clone>(x: List<Option<Option<T>>>) -> Option<Option<Option<T>>> {
+pub(crate) fn last_of_at_option_option_t<T_: Clone>(x: List<Option<Option<T_>>>) -> Option<Option<Option<T_>>> {
     let mut i = 0;
     loop {
         if i >= x.len() {
@@ -92,7 +92,7 @@ pub(crate) fn last_of_at_option_option_t<T: Clone>(x: List<Option<Option<T>>>) -
 }
 
 /// Lean: `Fixtures.GenericOption.lastOf._boxed.OptionT` (Fixtures/GenericOption.lean:11)
-pub(crate) fn last_of_at_option_t<T: Clone>(x: List<Option<T>>) -> Option<Option<T>> {
+pub(crate) fn last_of_at_option_t<T_: Clone>(x: List<Option<T_>>) -> Option<Option<T_>> {
     let mut i = 0;
     loop {
         if i >= x.len() {
@@ -125,12 +125,12 @@ pub(crate) fn last_of_at_unit(x: List<()>) -> Option<()> {
 }
 
 /// Lean: `Fixtures.GenericOption.lastTwo._boxed.OptionT` (Fixtures/GenericOption.lean:27)
-pub(crate) fn last_two_at_option_t<T: Clone>(xs: List<Option<T>>) -> (Option<Option<T>>, Option<Option<T>>) {
+pub(crate) fn last_two_at_option_t<T_: Clone>(xs: List<Option<T_>>) -> (Option<Option<T_>>, Option<Option<T_>>) {
     (last_of_at_option_t(xs.clone()), last_of_at_option_t(xs.clone().drop(&Nat::from(1)).reverse()))
 }
 
 /// Lean: `Fixtures.GenericOption.lookup._boxed.OptionT` (Fixtures/GenericOption.lean:22)
-pub(crate) fn lookup_at_option_t<A: Clone, T: Clone>(inst: BEq<A>, k: A, x: List<(A, Option<T>)>) -> Option<Option<T>> {
+pub(crate) fn lookup_at_option_t<A: Clone, T_: Clone>(inst: BEq<A>, k: A, x: List<(A, Option<T_>)>) -> Option<Option<T_>> {
     let mut i = 0;
     loop {
         if i >= x.len() {
@@ -148,17 +148,17 @@ pub(crate) fn lookup_at_option_t<A: Clone, T: Clone>(inst: BEq<A>, k: A, x: List
 }
 
 /// Lean: `Fixtures.GenericOption.pick._boxed.OptionT` (Fixtures/GenericOption.lean:106)
-pub(crate) fn pick_at_option_t<T: Clone + Send + Sync + 'static>(sel: Arc<dyn Fn(List<Option<T>>) -> Option<Option<T>> + Send + Sync>, xs: List<Option<T>>) -> Option<Option<T>> {
+pub(crate) fn pick_at_option_t<T_: Clone + Send + Sync + 'static>(sel: Arc<dyn Fn(List<Option<T_>>) -> Option<Option<T_>> + Send + Sync>, xs: List<Option<T_>>) -> Option<Option<T_>> {
     sel(xs)
 }
 
 /// Lean: `Fixtures.GenericOption.someLast._boxed.OptionT` (Fixtures/GenericOption.lean:85)
-pub(crate) fn some_last_at_option_t<T: Clone + Send + Sync + 'static>(xs: List<Option<T>>) -> Option<Option<Option<T>>> {
+pub(crate) fn some_last_at_option_t<T_: Clone + Send + Sync + 'static>(xs: List<Option<T_>>) -> Option<Option<Option<T_>>> {
     last_of_at_option_option_t(xs.map(|val| Some(val)))
 }
 
 /// Lean: `Fixtures.GenericOption.trailStep._boxed.OptionT` (Fixtures/GenericOption.lean:123)
-pub(crate) fn trail_step_at_option_t<T: Clone>(t2: TrailAtOptionT<T>, x: Option<T>) -> TrailAtOptionT<T> {
+pub(crate) fn trail_step_at_option_t<T_: Clone>(t2: TrailAtOptionT<T_>, x: Option<T_>) -> TrailAtOptionT<T_> {
     TrailAtOptionT { log: t2.log.push(x.clone()), last: Some(x.clone()) }
 }
 

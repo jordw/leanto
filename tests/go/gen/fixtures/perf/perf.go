@@ -8,6 +8,7 @@ import (
 
 	"leanto.gen/fixtures/treerec"
 	"leanto.gen/internal/leanfn"
+	"leanto.gen/lean"
 	"leanto.gen/rt"
 )
 
@@ -27,6 +28,37 @@ type inner struct {
 type outer struct {
 	Inner inner
 	Name  string
+}
+
+// spine is Lean's `Fixtures.Perf.Spine`.
+// It is one of the structs below, which implement it.
+type spine interface {
+	isspine()
+}
+
+// spineStop is `Fixtures.Perf.Spine.stop`.
+type spineStop struct{}
+
+func (spineStop) isspine() {}
+
+// spineStep is `Fixtures.Perf.Spine.step`.
+type spineStep struct {
+	N    rt.Nat
+	Rest spine
+}
+
+func (spineStep) isspine() {}
+
+// setForLegacyRangeForInLoop is Lean's `_private.Init.Data.Range.Basic.0.Std.Legacy.Range.forIn'.loop._at_.Fixtures.Perf.setFor.spec_0` (Fixtures/Perf.lean:129).
+func setForLegacyRangeForInLoop(range_ lean.StdLegacyRange, b []rt.Nat, i rt.Nat) []rt.Nat {
+	b = rt.Own(b)
+	for {
+		if i.Lt(range_.Stop) {
+			b, i = rt.PanicUnless(i.Lt(rt.Len(b)), "Error: index out of bounds", rt.SetOwned(b, i, i.Add(rt.NatOf(1)))), i.Add(range_.Step)
+			continue
+		}
+		return b
+	}
 }
 
 // log2 is Lean's `Fixtures.Perf.log2` (Fixtures/Perf.lean:16).
@@ -295,7 +327,15 @@ func setGo(arr []rt.Nat, x rt.Nat) []rt.Nat {
 	}
 }
 
-// pushCallsGo is Lean's `Fixtures.Perf.pushCallsGo` (Fixtures/Perf.lean:129).
+// setFor is Lean's `Fixtures.Perf.setFor` (Fixtures/Perf.lean:129).
+func setFor(n rt.Nat) rt.Nat {
+	arr := rt.Replicate(n, rt.NatOf(0))
+	x5 := setForLegacyRangeForInLoop(lean.StdLegacyRange{Start: rt.NatOf(0), Stop: n, Step: rt.NatOf(1)}, arr, rt.NatOf(0))
+	x7 := n.Shr(rt.NatOf(1))
+	return rt.Len(x5).Add(rt.PanicUnless(x7.Lt(rt.Len(x5)), "Error: index out of bounds", rt.GetD(x5, x7, leanfn.InstInhabitedNat().Default)))
+}
+
+// pushCallsGo is Lean's `Fixtures.Perf.pushCallsGo` (Fixtures/Perf.lean:137).
 func pushCallsGo(arr []rt.Nat, x rt.Nat) []rt.Nat {
 	for {
 		if x.IsZero() {
@@ -306,19 +346,19 @@ func pushCallsGo(arr []rt.Nat, x rt.Nat) []rt.Nat {
 	}
 }
 
-// step is Lean's `Fixtures.Perf.step` (Fixtures/Perf.lean:138).
+// step is Lean's `Fixtures.Perf.step` (Fixtures/Perf.lean:146).
 func step(l log, i rt.Nat) log {
 	return log{Log: rt.PushOwned(l.Log, i), Count: l.Count.Add(rt.NatOf(1))}
 }
 
-// setStep is Lean's `Fixtures.Perf.setStep` (Fixtures/Perf.lean:142).
+// setStep is Lean's `Fixtures.Perf.setStep` (Fixtures/Perf.lean:150).
 func setStep(l log, i rt.Nat) log {
 	x := l.Log
 	x5 := i.Mod(rt.Len(x).Add(rt.NatOf(1)))
 	return log{Log: rt.PanicUnless(x5.Lt(rt.Len(x)), "Error: index out of bounds", rt.SetOwned(x, x5, i)), Count: l.Count.Add(rt.NatOf(1))}
 }
 
-// fieldPushGo is Lean's `Fixtures.Perf.fieldPushGo` (Fixtures/Perf.lean:146).
+// fieldPushGo is Lean's `Fixtures.Perf.fieldPushGo` (Fixtures/Perf.lean:154).
 func fieldPushGo(l log, x rt.Nat) log {
 	for {
 		if x.IsZero() {
@@ -329,7 +369,7 @@ func fieldPushGo(l log, x rt.Nat) log {
 	}
 }
 
-// stepLoopGo is Lean's `Fixtures.Perf.stepLoopGo` (Fixtures/Perf.lean:152).
+// stepLoopGo is Lean's `Fixtures.Perf.stepLoopGo` (Fixtures/Perf.lean:160).
 func stepLoopGo(l log, x rt.Nat) log {
 	l = log{Log: rt.Own(l.Log), Count: l.Count}
 	for {
@@ -341,7 +381,7 @@ func stepLoopGo(l log, x rt.Nat) log {
 	}
 }
 
-// fieldSharedGo is Lean's `Fixtures.Perf.fieldSharedGo` (Fixtures/Perf.lean:158).
+// fieldSharedGo is Lean's `Fixtures.Perf.fieldSharedGo` (Fixtures/Perf.lean:166).
 func fieldSharedGo(l log, prev log, x rt.Nat) rt.Nat {
 	for {
 		if x.IsZero() {
@@ -352,7 +392,7 @@ func fieldSharedGo(l log, prev log, x rt.Nat) rt.Nat {
 	}
 }
 
-// nestedGo is Lean's `Fixtures.Perf.nestedGo` (Fixtures/Perf.lean:172).
+// nestedGo is Lean's `Fixtures.Perf.nestedGo` (Fixtures/Perf.lean:180).
 func nestedGo(o outer, x rt.Nat) outer {
 	for {
 		if x.IsZero() {
@@ -364,7 +404,7 @@ func nestedGo(o outer, x rt.Nat) outer {
 	}
 }
 
-// pushStrGo is Lean's `Fixtures.Perf.pushStrGo` (Fixtures/Perf.lean:180).
+// pushStrGo is Lean's `Fixtures.Perf.pushStrGo` (Fixtures/Perf.lean:188).
 func pushStrGo(s string, x rt.Nat) string {
 	sBuf := rt.StrBufOf(s)
 	for {
@@ -376,7 +416,7 @@ func pushStrGo(s string, x rt.Nat) string {
 	}
 }
 
-// appendStrGo is Lean's `Fixtures.Perf.appendStrGo` (Fixtures/Perf.lean:185).
+// appendStrGo is Lean's `Fixtures.Perf.appendStrGo` (Fixtures/Perf.lean:193).
 func appendStrGo(s string, x rt.Nat) string {
 	sBuf := rt.StrBufOf(s)
 	for {
@@ -388,7 +428,7 @@ func appendStrGo(s string, x rt.Nat) string {
 	}
 }
 
-// lengthGo is Lean's `Fixtures.Perf.lengthGo` (Fixtures/Perf.lean:190).
+// lengthGo is Lean's `Fixtures.Perf.lengthGo` (Fixtures/Perf.lean:198).
 func lengthGo(s string, acc rt.Nat, x rt.Nat) rt.Nat {
 	for {
 		if x.IsZero() {
@@ -399,7 +439,7 @@ func lengthGo(s string, acc rt.Nat, x rt.Nat) rt.Nat {
 	}
 }
 
-// digitsGo is Lean's `Fixtures.Perf.digitsGo` (Fixtures/Perf.lean:197).
+// digitsGo is Lean's `Fixtures.Perf.digitsGo` (Fixtures/Perf.lean:205).
 func digitsGo(s string, p rt.Nat, acc rt.Nat, x rt.Nat) rt.Nat {
 	for {
 		if x.IsZero() {
@@ -418,7 +458,33 @@ func digitsGo(s string, p rt.Nat, acc rt.Nat, x rt.Nat) rt.Nat {
 	}
 }
 
-// fieldsGo is Lean's `Fixtures.Perf.fieldsGo` (Fixtures/Perf.lean:204).
+// optGo is Lean's `Fixtures.Perf.optGo` (Fixtures/Perf.lean:212).
+func optGo(s string, p rt.Nat, acc rt.Nat, x rt.Nat) rt.Nat {
+	for {
+		if x.IsZero() {
+			return acc
+		}
+		n := x.Sub(rt.NatOf(1))
+		x2 := leanfn.LeantoImplPosGet(s, p)
+		if x2.IsNone() {
+			return acc
+		}
+		val := x2.Value()
+		x3 := leanfn.LeantoImplPosNext(s, p)
+		if x3.IsNone() {
+			return acc
+		}
+		val2 := x3.Value()
+		if '0' <= val && val <= '9' {
+			p, acc, x = val2, acc.Add(rt.NatOf(1)), n
+			continue
+		}
+		p, x = val2, n
+		continue
+	}
+}
+
+// fieldsGo is Lean's `Fixtures.Perf.fieldsGo` (Fixtures/Perf.lean:222).
 func fieldsGo(s string, p rt.Nat, acc rt.Nat, x rt.Nat) rt.Nat {
 	for {
 		if x.IsZero() {
@@ -436,7 +502,7 @@ func fieldsGo(s string, p rt.Nat, acc rt.Nat, x rt.Nat) rt.Nat {
 	}
 }
 
-// freshGo is Lean's `Fixtures.Perf.freshGo` (Fixtures/Perf.lean:213).
+// freshGo is Lean's `Fixtures.Perf.freshGo` (Fixtures/Perf.lean:231).
 func freshGo(a string, b string, c string, d string, e string, acc rt.Nat, x rt.Nat) rt.Nat {
 	for {
 		if x.IsZero() {
@@ -448,7 +514,7 @@ func freshGo(a string, b string, c string, d string, e string, acc rt.Nat, x rt.
 	}
 }
 
-// insertSharedGo is Lean's `Fixtures.Perf.insertSharedGo` (Fixtures/Perf.lean:226).
+// insertSharedGo is Lean's `Fixtures.Perf.insertSharedGo` (Fixtures/Perf.lean:244).
 func insertSharedGo(m rt.HashMap[rt.Nat, rt.Nat], prev rt.HashMap[rt.Nat, rt.Nat], x rt.Nat) rt.Nat {
 	for {
 		if x.IsZero() {
@@ -459,7 +525,7 @@ func insertSharedGo(m rt.HashMap[rt.Nat, rt.Nat], prev rt.HashMap[rt.Nat, rt.Nat
 	}
 }
 
-// build is Lean's `Fixtures.Perf.build` (Fixtures/Perf.lean:231).
+// build is Lean's `Fixtures.Perf.build` (Fixtures/Perf.lean:249).
 func build(n rt.Nat) rt.HashMap[rt.Nat, rt.Nat] {
 	var x6 rt.HashMap[rt.Nat, rt.Nat]
 	return rt.Foldl(rt.Range(n), x6, func(m rt.HashMap[rt.Nat, rt.Nat], i rt.Nat) rt.HashMap[rt.Nat, rt.Nat] {
@@ -467,7 +533,66 @@ func build(n rt.Nat) rt.HashMap[rt.Nat, rt.Nat] {
 	})
 }
 
-// RunPerf is Lean's `Fixtures.Perf.runPerf` (Fixtures/Perf.lean:234).
+// spineGo is Lean's `Fixtures.Perf.spineGo` (Fixtures/Perf.lean:258).
+func spineGo(acc spine, x rt.Nat) spine {
+	for {
+		if x.IsZero() {
+			return acc
+		}
+		n := x.Sub(rt.NatOf(1))
+		acc, x = spineStep{N: n, Rest: acc}, n
+	}
+}
+
+// spineIsStop is Lean's `Fixtures.Perf.spineIsStop` (Fixtures/Perf.lean:263).
+func spineIsStop(x spine) bool {
+	switch x.(type) {
+	case spineStop:
+		return true
+	case spineStep:
+		return false
+	default:
+		panic(rt.InvalidValue("Fixtures.Perf.Spine", x))
+	}
+}
+
+// countSteps is Lean's `Fixtures.Perf.countSteps` (Fixtures/Perf.lean:267).
+func countSteps(x spine) rt.Nat {
+	yStack := []rt.Nat{}
+	depth := rt.NatOf(0)
+	for {
+		switch v := x.(type) {
+		case spineStop:
+			result := rt.NatOf(0)
+			for {
+				if depth.IsZero() {
+					return result
+				}
+				depth = depth.Sub(rt.NatOf(1))
+				y2 := rt.StackTop(yStack)
+				yStack = rt.StackPop(yStack)
+				r2 := result
+				result = y2.Add(r2)
+			}
+		case spineStep:
+			rest_ := v.Rest
+			var y rt.Nat
+			if spineIsStop(rest_) {
+				y = rt.NatOf(0)
+			} else {
+				y = rt.NatOf(1)
+			}
+			yStack = rt.StackPush(yStack, y)
+			depth = depth.Add(rt.NatOf(1))
+			x = rest_
+			continue
+		default:
+			panic(rt.InvalidValue("Fixtures.Perf.Spine", x))
+		}
+	}
+}
+
+// RunPerf is Lean's `Fixtures.Perf.runPerf` (Fixtures/Perf.lean:274).
 func RunPerf(w string, n rt.Nat) string {
 	t := func(i rt.Nat) string {
 		return string(rt.Cons('\u00e9', rt.Replicate(n, rt.CharOfNat(rt.NatOf(97).Add(i)))))
@@ -518,6 +643,12 @@ func RunPerf(w string, n rt.Nat) string {
 	if w == "setLoop" {
 		return rt.Len(setGo(rt.Replicate(n, rt.NatOf(0)), n)).String()
 	}
+	if w == "setFor" {
+		return setFor(n).String()
+	}
+	if w == "recShare" {
+		return countSteps(spineGo(spineStop{}, n)).String()
+	}
 	if w == "pushCalls" {
 		return rt.Len(pushCallsGo([]rt.Nat{}, n)).String()
 	}
@@ -541,8 +672,8 @@ func RunPerf(w string, n rt.Nat) string {
 		return rt.Len(l5.Log).Add(l5.Count).String()
 	}
 	if w == "fieldShared" {
-		x181 := log{Log: nil, Count: rt.NatOf(0)}
-		return fieldSharedGo(x181, x181, n).String()
+		x193 := log{Log: nil, Count: rt.NatOf(0)}
+		return fieldSharedGo(x193, x193, n).String()
 	}
 	if w == "nestedField" {
 		return rt.Len(nestedGo(outer{Inner: inner{Buf: []rt.Nat{}, Hits: rt.NatOf(0)}, Name: "o"}, n).Inner.Buf).String()
@@ -574,50 +705,64 @@ func RunPerf(w string, n rt.Nat) string {
 	if w == "strLength" {
 		return lengthGo(string(rt.Cons('\u0101', rt.Replicate(n, 'a'))), rt.NatOf(0), n).String()
 	}
-	x257 := w == "posWalk"
-	if x257 {
+	x269 := w == "posWalk"
+	if x269 {
 		s := string(rt.Map(rt.Range(n), func(i5 rt.Nat) rune {
-			x259 := i5.Mod(rt.NatOf(3))
-			if x259.IsZero() == x257 {
+			x271 := i5.Mod(rt.NatOf(3))
+			if x271.IsZero() == x269 {
 				return '7'
 			}
-			if x259 == rt.NatOf(1) == x257 {
+			if x271 == rt.NatOf(1) == x269 {
 				return '\u00e9'
 			}
 			return '\u20ac'
 		}))
 		return digitsGo(s, rt.NatOf(0), rt.NatOf(0), n.Add(rt.NatOf(1))).String()
 	}
-	x282 := w == "posFields"
-	if x282 {
-		s2 := rt.Intercalate(",", rt.Map(rt.Range(n), func(i6 rt.Nat) string {
-			if i6.Mod(rt.NatOf(2)).IsZero() == x282 {
+	x294 := w == "posOpt"
+	if x294 {
+		s2 := string(rt.Map(rt.Range(n), func(i6 rt.Nat) rune {
+			x296 := i6.Mod(rt.NatOf(3))
+			if x296.IsZero() == x294 {
+				return '7'
+			}
+			if x296 == rt.NatOf(1) == x294 {
+				return '\u00e9'
+			}
+			return '\u20ac'
+		}))
+		return optGo(s2, rt.NatOf(0), rt.NatOf(0), n.Add(rt.NatOf(1))).String()
+	}
+	x319 := w == "posFields"
+	if x319 {
+		s3 := rt.Intercalate(",", rt.Map(rt.Range(n), func(i7 rt.Nat) string {
+			if i7.Mod(rt.NatOf(2)).IsZero() == x319 {
 				return "é1"
 			}
 			return "€"
 		}))
-		return fieldsGo(s2, rt.NatOf(0), rt.NatOf(0), n.Add(rt.NatOf(1))).String()
+		return fieldsGo(s3, rt.NatOf(0), rt.NatOf(0), n.Add(rt.NatOf(1))).String()
 	}
 	if w == "posFresh" {
 		return freshGo(t(rt.NatOf(0)), t(rt.NatOf(1)), t(rt.NatOf(2)), t(rt.NatOf(3)), t(rt.NatOf(4)), rt.NatOf(0), n).String()
 	}
 	if w == "posFindStr" {
-		s3 := string(rt.Cons('\u00e9', rt.Replicate(n, 'a')))
+		s4 := string(rt.Cons('\u00e9', rt.Replicate(n, 'a')))
 		p := string(slices.Concat(rt.Replicate(n.Shr(rt.NatOf(2)), 'a'), []rune{'b'}))
-		return rt.StrFindStr(s3, p, rt.NatOf(0)).GetD(rt.StrUtf8Size(s3)).String()
+		return rt.StrFindStr(s4, p, rt.NatOf(0)).GetD(rt.StrUtf8Size(s4)).String()
 	}
 	if w == "mapInsert" {
 		return build(n).Size().String()
 	}
 	if w == "mapShared" {
-		var x348 rt.HashMap[rt.Nat, rt.Nat]
-		return insertSharedGo(x348, x348, n).String()
+		var x385 rt.HashMap[rt.Nat, rt.Nat]
+		return insertSharedGo(x385, x385, n).String()
 	}
 	if w == "mapTwoVersions" {
 		m1 := build(n)
 		m2 := m1.Insert(n, n)
-		return rt.Foldl(rt.Range(n), rt.NatOf(0), func(acc rt.Nat, i7 rt.Nat) rt.Nat {
-			return acc.Add(m1.GetD(i7, rt.NatOf(0))).Add(m2.GetD(i7.Add(rt.NatOf(1)), rt.NatOf(0)))
+		return rt.Foldl(rt.Range(n), rt.NatOf(0), func(acc rt.Nat, i8 rt.Nat) rt.Nat {
+			return acc.Add(m1.GetD(i8, rt.NatOf(0))).Add(m2.GetD(i8.Add(rt.NatOf(1)), rt.NatOf(0)))
 		}).String()
 	}
 	if w == "mapGetPresent" {

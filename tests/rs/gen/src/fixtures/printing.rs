@@ -26,22 +26,25 @@ pub(crate) struct Audit {
 
 /// JSON codec of `Fault` (Lean `Fixtures.Printing.Fault`, docs/design.md §3.5).
 pub fn fault_codec() -> crate::rt::Codec<Fault> {
-    crate::rt::Codec::new(
-        |v: &Fault, out: &mut String| {
-            crate::rt::json_str(out, match v {
-                Fault::Loss => "loss",
-                Fault::Dup => "dup",
-                Fault::Crash => "crash",
-            });
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Fault, crate::rt::DecodeError> {
-            Ok(match crate::rt::decode_enum(j, path, "Fault", &["loss", "dup", "crash"])? {
-                0 => Fault::Loss,
-                1 => Fault::Dup,
-                _ => Fault::Crash,
-            })
-        },
-    )
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Fault>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Fault, out: &mut String| {
+                crate::rt::json_str(out, match v {
+                    Fault::Loss => "loss",
+                    Fault::Dup => "dup",
+                    Fault::Crash => "crash",
+                });
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Fault, crate::rt::DecodeError> {
+                Ok(match crate::rt::decode_enum(j, path, "Fault", &["loss", "dup", "crash"])? {
+                    0 => Fault::Loss,
+                    1 => Fault::Dup,
+                    _ => Fault::Crash,
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Fault {
@@ -59,24 +62,27 @@ impl Fault {
 
 /// JSON codec of `Decl` (Lean `Fixtures.Printing.Decl`, docs/design.md §3.5).
 pub fn decl_codec() -> crate::rt::Codec<Decl> {
-    crate::rt::Codec::new(
-        |v: &Decl, out: &mut String| {
-            out.push('{');
-            crate::rt::json_key(out, "loss");
-            crate::rt::bool_codec().encode_into(&v.loss, out);
-            out.push(',');
-            crate::rt::json_key(out, "dup");
-            crate::rt::bool_codec().encode_into(&v.dup, out);
-            out.push('}');
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Decl, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a Decl (an object)")?;
-            Ok(Decl {
-                loss: crate::rt::decode_field(o, path, "loss", &crate::rt::bool_codec())?,
-                dup: crate::rt::decode_field(o, path, "dup", &crate::rt::bool_codec())?,
-            })
-        },
-    )
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Decl>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Decl, out: &mut String| {
+                out.push('{');
+                crate::rt::json_key(out, "loss");
+                crate::rt::bool_codec().encode_into(&v.loss, out);
+                out.push(',');
+                crate::rt::json_key(out, "dup");
+                crate::rt::bool_codec().encode_into(&v.dup, out);
+                out.push('}');
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Decl, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a Decl (an object)")?;
+                Ok(Decl {
+                    loss: crate::rt::decode_field(o, path, "loss", &crate::rt::bool_codec())?,
+                    dup: crate::rt::decode_field(o, path, "dup", &crate::rt::bool_codec())?,
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Decl {
@@ -92,6 +98,9 @@ impl Decl {
     }
 }
 
+/// `o.getD d` (`o ?? d`) as an operand of `||` / `&&`: JavaScript rejects
+/// `??` mixed with either without parentheses.
+///
 /// Lean: `Fixtures.Printing.getDOr` (Fixtures/Printing.lean:10)
 pub fn get_d_or(o: Option<bool>, b: bool) -> bool {
     match o {
@@ -143,6 +152,8 @@ pub fn find_and(xs: List<bool>, b: bool) -> bool {
     } else { b }
 }
 
+/// A pair's unused half in a lambda that calls another function.
+///
 /// Lean: `Fixtures.Printing.big` (Fixtures/Printing.lean:19)
 pub(crate) fn big(k: Nat) -> bool {
     2 < k
@@ -192,6 +203,10 @@ pub fn restarted(d: Decl, lost: List<(Fault, String)>, n: Nat, same_: bool) -> N
     }
 }
 
+/// An unused parameter gets a `_` prefix in every backend; `η` was `_` and
+/// `ηη` `__`, so the unused `η` and the used `ηη` were both `__` (a duplicate
+/// parameter: a SyntaxError in TS, the wrong argument in Ruby).
+///
 /// Lean: `Fixtures.Printing.underscores` (Fixtures/Printing.lean:37)
 pub fn underscores(_x_: Nat, x_2: Nat) -> Nat {
     x_2 + 1
@@ -205,6 +220,9 @@ pub fn fold_first(ps: List<(Nat, String)>) -> Nat {
     })
 }
 
+/// A recursion through `Option.map`: its loop's temporary was untyped
+/// (TS7022).
+///
 /// Lean: `Fixtures.Printing.takeOne` (Fixtures/Printing.lean:43)
 pub(crate) fn take_one(p: Nat, x: List<Nat>) -> Option<List<Nat>> {
     let mut head_stack: List<Nat> = List::new();
@@ -249,12 +267,17 @@ pub(crate) fn take_one(p: Nat, x: List<Nat>) -> Option<List<Nat>> {
     }
 }
 
+/// `!=` on `Nat` next to `HashMap.insert`: a `BEq Nat` instance shared by
+/// both reached the insert un-erased (`rt.map_insert(inst, …)`).
+///
 /// Lean: `Fixtures.Printing.onSent` (Fixtures/Printing.lean:54)
 pub(crate) fn on_sent(a: Audit, id: Nat) -> Audit {
     let y = if id != a.count { Audit { bad: a.bad + 1, ..a } } else { a };
     Audit { count: y.count + 1, bad: y.bad, seen: y.seen.insert(id, Nat::from(0)) }
 }
 
+/// A lambda over a pair whose second half is unused (TS6133).
+///
 /// Lean: `Fixtures.Printing.allFirst` (Fixtures/Printing.lean:60)
 pub(crate) fn all_first(ps: List<(Nat, String)>) -> bool {
     ps.all(|x| {
@@ -264,19 +287,19 @@ pub(crate) fn all_first(ps: List<(Nat, String)>) -> bool {
 }
 
 /// Lean: `Fixtures.Printing.nums` (Fixtures/Printing.lean:63)
-pub(crate) fn nums(arg: String) -> List<Nat> {
-    rt::str_split_on(&arg, &String::from(",")).filter_map(leanto_impl_string_to_nat_)
+pub(crate) fn nums(arg: &str) -> List<Nat> {
+    rt::str_split_on(arg, &String::from(",")).filter_map(|s| leanto_impl_string_to_nat_(&s))
 }
 
 /// Lean: `Fixtures.Printing.optBool` (Fixtures/Printing.lean:65)
-pub(crate) fn opt_bool(s: String) -> Option<bool> {
+pub(crate) fn opt_bool(s: &str) -> Option<bool> {
     let x4 = s == "t";
     if x4 { Some(true) } else if s == "f" { Some(x4) } else { None }
 }
 
 /// Lean: `Fixtures.Printing.runPrinting` (Fixtures/Printing.lean:68)
 pub fn run_printing(w: String, arg: String) -> String {
-    let xs = nums(arg.clone());
+    let xs = nums(&arg);
     if w == "getD" {
         let x35 = rt::str_split_on(&arg, &String::from(","));
         if x35.is_empty() { String::from("bad arg") } else {
@@ -286,7 +309,7 @@ pub fn run_printing(w: String, arg: String) -> String {
                 let head2 = tail[0].clone();
                 let tail2 = tail.skip(1);
                 if tail2.is_empty() {
-                    let x38 = opt_bool(head);
+                    let x38 = opt_bool(&head);
                     let x40 = head2 == "t";
                     let y3 = if get_d_or(x38, x40) { String::from("true") } else { String::from("false") };
                     let y4 = if get_d_and(x38, x40) { String::from("true") } else { String::from("false") };

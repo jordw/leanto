@@ -21,11 +21,14 @@ Fixtures/Cases.codec.ts
 Fixtures/Cases.ts
 Fixtures/Classes.codec.ts
 Fixtures/Classes.ts
+Fixtures/CodecNames.codec.ts
+Fixtures/CodecNames.ts
 Fixtures/Collections.codec.ts
 Fixtures/Collections.ts
 Fixtures/Collide.codec.ts
 Fixtures/Collide.ts
 Fixtures/Deep.ts
+Fixtures/Defaults.ts
 Fixtures/Finite.codec.ts
 Fixtures/Finite.ts
 Fixtures/Fuzz.codec.ts
@@ -37,6 +40,9 @@ Fixtures/JsonNames.codec.ts
 Fixtures/JsonNames.ts
 Fixtures/Lib.codec.ts
 Fixtures/Lib.ts
+Fixtures/Literals.ts
+Fixtures/LoopClosures.ts
+Fixtures/Modify.ts
 Fixtures/NestedOption.codec.ts
 Fixtures/NestedOption.ts
 Fixtures/Numbers.ts
@@ -64,6 +70,8 @@ Fixtures/USizes.ts
 Fixtures/UnusedParam.codec.ts
 Fixtures/UnusedParam.ts
 Fixtures/Updates.ts
+Fixtures/UserInstances.codec.ts
+Fixtures/UserInstances.ts
 Fixtures/Visibility.codec.ts
 Fixtures/Visibility.ts
 Lean.codec.ts

@@ -23,9 +23,9 @@ pub enum Value {
 pub enum Expr {
     Lit { n: Int },
     Var { x: String },
-    Add { a: Box<Expr>, b: Box<Expr> },
-    Mul { a: Box<Expr>, b: Box<Expr> },
-    Block { body: List<Stmt>, result: Box<Expr> },
+    Add { a: Arc<Expr>, b: Arc<Expr> },
+    Mul { a: Arc<Expr>, b: Arc<Expr> },
+    Block { body: List<Stmt>, result: Arc<Expr> },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -38,46 +38,65 @@ pub enum Stmt {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Even {
     Zero,
-    Succ { o: Box<Odd> },
+    Succ { o: Arc<Odd> },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Odd {
-    Succ { e: Box<Even>, alt: Box<Option<Even>> },
+    Succ { e: Arc<Even>, alt: Arc<Option<Even>> },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Chain {
-    Link { n: Nat, next: Box<Option<Chain>> },
+    Link { n: Nat, next: Arc<Option<Chain>> },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Wrap<A> {
+    pub val: A,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Hold<A> {
+    pub w: Wrap<A>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Held {
+    Stop,
+    Held { n: Nat, next: Arc<Hold<Held>> },
 }
 
 /// JSON codec of `Tree` (Lean `Fixtures.Trees.Tree`, docs/design.md §3.5).
 pub fn tree_codec() -> crate::rt::Codec<Tree> {
-    crate::rt::Codec::new(
-        |v: &Tree, out: &mut String| {
-            match v {
-                Tree::Node { label, children } => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "node");
-                    out.push(',');
-                    crate::rt::json_key(out, "label");
-                    crate::rt::string_codec().encode_into(label, out);
-                    out.push(',');
-                    crate::rt::json_key(out, "children");
-                    crate::rt::list_codec(tree_codec()).encode_into(children, out);
-                    out.push('}');
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Tree>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Tree, out: &mut String| {
+                match v {
+                    Tree::Node { label: f0, children: f1 } => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "node");
+                        out.push(',');
+                        crate::rt::json_key(out, "label");
+                        crate::rt::string_codec().encode_into(f0, out);
+                        out.push(',');
+                        crate::rt::json_key(out, "children");
+                        crate::rt::list_codec(tree_codec()).encode_into(f1, out);
+                        out.push('}');
+                    }
                 }
-            }
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Tree, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a Tree (an object with a \"tag\")")?;
-            crate::rt::decode_tag(o, path, "Tree", &["node"])?;
-            Ok(Tree::Node {
-                label: crate::rt::decode_field(o, path, "label", &crate::rt::string_codec())?,
-                children: crate::rt::decode_field(o, path, "children", &crate::rt::list_codec(tree_codec()))?,
-            })
-        },
-    )
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Tree, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a Tree (an object with a \"tag\")")?;
+                crate::rt::decode_tag(o, path, "Tree", &["node"])?;
+                Ok(Tree::Node {
+                    label: crate::rt::decode_field(o, path, "label", &crate::rt::string_codec())?,
+                    children: crate::rt::decode_field(o, path, "children", &crate::rt::list_codec(tree_codec()))?,
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Tree {
@@ -95,78 +114,81 @@ impl Tree {
 
 /// JSON codec of `Value` (Lean `Fixtures.Trees.Value`, docs/design.md §3.5).
 pub fn value_codec() -> crate::rt::Codec<Value> {
-    crate::rt::Codec::new(
-        |v: &Value, out: &mut String| {
-            match v {
-                Value::Null => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "null");
-                    out.push('}');
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Value>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Value, out: &mut String| {
+                match v {
+                    Value::Null => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "null");
+                        out.push('}');
+                    }
+                    Value::Bool { b: f0 } => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "bool");
+                        out.push(',');
+                        crate::rt::json_key(out, "b");
+                        crate::rt::bool_codec().encode_into(f0, out);
+                        out.push('}');
+                    }
+                    Value::Num { n: f0 } => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "num");
+                        out.push(',');
+                        crate::rt::json_key(out, "n");
+                        crate::rt::int_codec().encode_into(f0, out);
+                        out.push('}');
+                    }
+                    Value::Str { s: f0 } => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "str");
+                        out.push(',');
+                        crate::rt::json_key(out, "s");
+                        crate::rt::string_codec().encode_into(f0, out);
+                        out.push('}');
+                    }
+                    Value::Arr { xs: f0 } => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "arr");
+                        out.push(',');
+                        crate::rt::json_key(out, "xs");
+                        crate::rt::list_codec(value_codec()).encode_into(f0, out);
+                        out.push('}');
+                    }
+                    Value::Obj { kvs: f0 } => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "obj");
+                        out.push(',');
+                        crate::rt::json_key(out, "kvs");
+                        crate::rt::list_codec(crate::rt::prod_codec(crate::rt::string_codec(), value_codec())).encode_into(f0, out);
+                        out.push('}');
+                    }
                 }
-                Value::Bool { b } => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "bool");
-                    out.push(',');
-                    crate::rt::json_key(out, "b");
-                    crate::rt::bool_codec().encode_into(b, out);
-                    out.push('}');
-                }
-                Value::Num { n } => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "num");
-                    out.push(',');
-                    crate::rt::json_key(out, "n");
-                    crate::rt::int_codec().encode_into(n, out);
-                    out.push('}');
-                }
-                Value::Str { s } => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "str");
-                    out.push(',');
-                    crate::rt::json_key(out, "s");
-                    crate::rt::string_codec().encode_into(s, out);
-                    out.push('}');
-                }
-                Value::Arr { xs } => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "arr");
-                    out.push(',');
-                    crate::rt::json_key(out, "xs");
-                    crate::rt::list_codec(value_codec()).encode_into(xs, out);
-                    out.push('}');
-                }
-                Value::Obj { kvs } => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "obj");
-                    out.push(',');
-                    crate::rt::json_key(out, "kvs");
-                    crate::rt::list_codec(crate::rt::prod_codec(crate::rt::string_codec(), value_codec())).encode_into(kvs, out);
-                    out.push('}');
-                }
-            }
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Value, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a Value (an object with a \"tag\")")?;
-            Ok(match crate::rt::decode_tag(o, path, "Value", &["null", "bool", "num", "str", "arr", "obj"])? {
-                0 => Value::Null,
-                1 => Value::Bool {
-                    b: crate::rt::decode_field(o, path, "b", &crate::rt::bool_codec())?,
-                },
-                2 => Value::Num {
-                    n: crate::rt::decode_field(o, path, "n", &crate::rt::int_codec())?,
-                },
-                3 => Value::Str {
-                    s: crate::rt::decode_field(o, path, "s", &crate::rt::string_codec())?,
-                },
-                4 => Value::Arr {
-                    xs: crate::rt::decode_field(o, path, "xs", &crate::rt::list_codec(value_codec()))?,
-                },
-                _ => Value::Obj {
-                    kvs: crate::rt::decode_field(o, path, "kvs", &crate::rt::list_codec(crate::rt::prod_codec(crate::rt::string_codec(), value_codec())))?,
-                },
-            })
-        },
-    )
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Value, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a Value (an object with a \"tag\")")?;
+                Ok(match crate::rt::decode_tag(o, path, "Value", &["null", "bool", "num", "str", "arr", "obj"])? {
+                    0 => Value::Null,
+                    1 => Value::Bool {
+                        b: crate::rt::decode_field(o, path, "b", &crate::rt::bool_codec())?,
+                    },
+                    2 => Value::Num {
+                        n: crate::rt::decode_field(o, path, "n", &crate::rt::int_codec())?,
+                    },
+                    3 => Value::Str {
+                        s: crate::rt::decode_field(o, path, "s", &crate::rt::string_codec())?,
+                    },
+                    4 => Value::Arr {
+                        xs: crate::rt::decode_field(o, path, "xs", &crate::rt::list_codec(value_codec()))?,
+                    },
+                    _ => Value::Obj {
+                        kvs: crate::rt::decode_field(o, path, "kvs", &crate::rt::list_codec(crate::rt::prod_codec(crate::rt::string_codec(), value_codec())))?,
+                    },
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Value {
@@ -184,84 +206,87 @@ impl Value {
 
 /// JSON codec of `Expr` (Lean `Fixtures.Trees.Expr`, docs/design.md §3.5).
 pub fn expr_codec() -> crate::rt::Codec<Expr> {
-    crate::rt::Codec::new(
-        |v: &Expr, out: &mut String| {
-            match v {
-                Expr::Lit { n } => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "lit");
-                    out.push(',');
-                    crate::rt::json_key(out, "n");
-                    crate::rt::int_codec().encode_into(n, out);
-                    out.push('}');
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Expr>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Expr, out: &mut String| {
+                match v {
+                    Expr::Lit { n: f0 } => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "lit");
+                        out.push(',');
+                        crate::rt::json_key(out, "n");
+                        crate::rt::int_codec().encode_into(f0, out);
+                        out.push('}');
+                    }
+                    Expr::Var { x: f0 } => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "var");
+                        out.push(',');
+                        crate::rt::json_key(out, "x");
+                        crate::rt::string_codec().encode_into(f0, out);
+                        out.push('}');
+                    }
+                    Expr::Add { a: f0, b: f1 } => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "add");
+                        out.push(',');
+                        crate::rt::json_key(out, "a");
+                        crate::rt::arc_codec(expr_codec()).encode_into(f0, out);
+                        out.push(',');
+                        crate::rt::json_key(out, "b");
+                        crate::rt::arc_codec(expr_codec()).encode_into(f1, out);
+                        out.push('}');
+                    }
+                    Expr::Mul { a: f0, b: f1 } => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "mul");
+                        out.push(',');
+                        crate::rt::json_key(out, "a");
+                        crate::rt::arc_codec(expr_codec()).encode_into(f0, out);
+                        out.push(',');
+                        crate::rt::json_key(out, "b");
+                        crate::rt::arc_codec(expr_codec()).encode_into(f1, out);
+                        out.push('}');
+                    }
+                    Expr::Block { body: f0, result: f1 } => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "block");
+                        out.push(',');
+                        crate::rt::json_key(out, "body");
+                        crate::rt::list_codec(stmt_codec()).encode_into(f0, out);
+                        out.push(',');
+                        crate::rt::json_key(out, "result");
+                        crate::rt::arc_codec(expr_codec()).encode_into(f1, out);
+                        out.push('}');
+                    }
                 }
-                Expr::Var { x } => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "var");
-                    out.push(',');
-                    crate::rt::json_key(out, "x");
-                    crate::rt::string_codec().encode_into(x, out);
-                    out.push('}');
-                }
-                Expr::Add { a, b } => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "add");
-                    out.push(',');
-                    crate::rt::json_key(out, "a");
-                    crate::rt::box_codec(expr_codec()).encode_into(a, out);
-                    out.push(',');
-                    crate::rt::json_key(out, "b");
-                    crate::rt::box_codec(expr_codec()).encode_into(b, out);
-                    out.push('}');
-                }
-                Expr::Mul { a, b } => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "mul");
-                    out.push(',');
-                    crate::rt::json_key(out, "a");
-                    crate::rt::box_codec(expr_codec()).encode_into(a, out);
-                    out.push(',');
-                    crate::rt::json_key(out, "b");
-                    crate::rt::box_codec(expr_codec()).encode_into(b, out);
-                    out.push('}');
-                }
-                Expr::Block { body, result } => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "block");
-                    out.push(',');
-                    crate::rt::json_key(out, "body");
-                    crate::rt::list_codec(stmt_codec()).encode_into(body, out);
-                    out.push(',');
-                    crate::rt::json_key(out, "result");
-                    crate::rt::box_codec(expr_codec()).encode_into(result, out);
-                    out.push('}');
-                }
-            }
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Expr, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a Expr (an object with a \"tag\")")?;
-            Ok(match crate::rt::decode_tag(o, path, "Expr", &["lit", "var", "add", "mul", "block"])? {
-                0 => Expr::Lit {
-                    n: crate::rt::decode_field(o, path, "n", &crate::rt::int_codec())?,
-                },
-                1 => Expr::Var {
-                    x: crate::rt::decode_field(o, path, "x", &crate::rt::string_codec())?,
-                },
-                2 => Expr::Add {
-                    a: crate::rt::decode_field(o, path, "a", &crate::rt::box_codec(expr_codec()))?,
-                    b: crate::rt::decode_field(o, path, "b", &crate::rt::box_codec(expr_codec()))?,
-                },
-                3 => Expr::Mul {
-                    a: crate::rt::decode_field(o, path, "a", &crate::rt::box_codec(expr_codec()))?,
-                    b: crate::rt::decode_field(o, path, "b", &crate::rt::box_codec(expr_codec()))?,
-                },
-                _ => Expr::Block {
-                    body: crate::rt::decode_field(o, path, "body", &crate::rt::list_codec(stmt_codec()))?,
-                    result: crate::rt::decode_field(o, path, "result", &crate::rt::box_codec(expr_codec()))?,
-                },
-            })
-        },
-    )
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Expr, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a Expr (an object with a \"tag\")")?;
+                Ok(match crate::rt::decode_tag(o, path, "Expr", &["lit", "var", "add", "mul", "block"])? {
+                    0 => Expr::Lit {
+                        n: crate::rt::decode_field(o, path, "n", &crate::rt::int_codec())?,
+                    },
+                    1 => Expr::Var {
+                        x: crate::rt::decode_field(o, path, "x", &crate::rt::string_codec())?,
+                    },
+                    2 => Expr::Add {
+                        a: crate::rt::decode_field(o, path, "a", &crate::rt::arc_codec(expr_codec()))?,
+                        b: crate::rt::decode_field(o, path, "b", &crate::rt::arc_codec(expr_codec()))?,
+                    },
+                    3 => Expr::Mul {
+                        a: crate::rt::decode_field(o, path, "a", &crate::rt::arc_codec(expr_codec()))?,
+                        b: crate::rt::decode_field(o, path, "b", &crate::rt::arc_codec(expr_codec()))?,
+                    },
+                    _ => Expr::Block {
+                        body: crate::rt::decode_field(o, path, "body", &crate::rt::list_codec(stmt_codec()))?,
+                        result: crate::rt::decode_field(o, path, "result", &crate::rt::arc_codec(expr_codec()))?,
+                    },
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Expr {
@@ -279,57 +304,60 @@ impl Expr {
 
 /// JSON codec of `Stmt` (Lean `Fixtures.Trees.Stmt`, docs/design.md §3.5).
 pub fn stmt_codec() -> crate::rt::Codec<Stmt> {
-    crate::rt::Codec::new(
-        |v: &Stmt, out: &mut String| {
-            match v {
-                Stmt::Assign { x, e } => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "assign");
-                    out.push(',');
-                    crate::rt::json_key(out, "x");
-                    crate::rt::string_codec().encode_into(x, out);
-                    out.push(',');
-                    crate::rt::json_key(out, "e");
-                    expr_codec().encode_into(e, out);
-                    out.push('}');
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Stmt>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Stmt, out: &mut String| {
+                match v {
+                    Stmt::Assign { x: f0, e: f1 } => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "assign");
+                        out.push(',');
+                        crate::rt::json_key(out, "x");
+                        crate::rt::string_codec().encode_into(f0, out);
+                        out.push(',');
+                        crate::rt::json_key(out, "e");
+                        expr_codec().encode_into(f1, out);
+                        out.push('}');
+                    }
+                    Stmt::IfPos { cond: f0, then_s: f1, else_s: f2 } => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "ifPos");
+                        out.push(',');
+                        crate::rt::json_key(out, "cond");
+                        expr_codec().encode_into(f0, out);
+                        out.push(',');
+                        crate::rt::json_key(out, "thenS");
+                        crate::rt::list_codec(stmt_codec()).encode_into(f1, out);
+                        out.push(',');
+                        crate::rt::json_key(out, "elseS");
+                        crate::rt::list_codec(stmt_codec()).encode_into(f2, out);
+                        out.push('}');
+                    }
+                    Stmt::Skip => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "skip");
+                        out.push('}');
+                    }
                 }
-                Stmt::IfPos { cond, then_s, else_s } => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "ifPos");
-                    out.push(',');
-                    crate::rt::json_key(out, "cond");
-                    expr_codec().encode_into(cond, out);
-                    out.push(',');
-                    crate::rt::json_key(out, "thenS");
-                    crate::rt::list_codec(stmt_codec()).encode_into(then_s, out);
-                    out.push(',');
-                    crate::rt::json_key(out, "elseS");
-                    crate::rt::list_codec(stmt_codec()).encode_into(else_s, out);
-                    out.push('}');
-                }
-                Stmt::Skip => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "skip");
-                    out.push('}');
-                }
-            }
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Stmt, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a Stmt (an object with a \"tag\")")?;
-            Ok(match crate::rt::decode_tag(o, path, "Stmt", &["assign", "ifPos", "skip"])? {
-                0 => Stmt::Assign {
-                    x: crate::rt::decode_field(o, path, "x", &crate::rt::string_codec())?,
-                    e: crate::rt::decode_field(o, path, "e", &expr_codec())?,
-                },
-                1 => Stmt::IfPos {
-                    cond: crate::rt::decode_field(o, path, "cond", &expr_codec())?,
-                    then_s: crate::rt::decode_field(o, path, "thenS", &crate::rt::list_codec(stmt_codec()))?,
-                    else_s: crate::rt::decode_field(o, path, "elseS", &crate::rt::list_codec(stmt_codec()))?,
-                },
-                _ => Stmt::Skip,
-            })
-        },
-    )
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Stmt, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a Stmt (an object with a \"tag\")")?;
+                Ok(match crate::rt::decode_tag(o, path, "Stmt", &["assign", "ifPos", "skip"])? {
+                    0 => Stmt::Assign {
+                        x: crate::rt::decode_field(o, path, "x", &crate::rt::string_codec())?,
+                        e: crate::rt::decode_field(o, path, "e", &expr_codec())?,
+                    },
+                    1 => Stmt::IfPos {
+                        cond: crate::rt::decode_field(o, path, "cond", &expr_codec())?,
+                        then_s: crate::rt::decode_field(o, path, "thenS", &crate::rt::list_codec(stmt_codec()))?,
+                        else_s: crate::rt::decode_field(o, path, "elseS", &crate::rt::list_codec(stmt_codec()))?,
+                    },
+                    _ => Stmt::Skip,
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Stmt {
@@ -347,34 +375,37 @@ impl Stmt {
 
 /// JSON codec of `Even` (Lean `Fixtures.Trees.Even`, docs/design.md §3.5).
 pub fn even_codec() -> crate::rt::Codec<Even> {
-    crate::rt::Codec::new(
-        |v: &Even, out: &mut String| {
-            match v {
-                Even::Zero => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "zero");
-                    out.push('}');
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Even>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Even, out: &mut String| {
+                match v {
+                    Even::Zero => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "zero");
+                        out.push('}');
+                    }
+                    Even::Succ { o: f0 } => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "succ");
+                        out.push(',');
+                        crate::rt::json_key(out, "o");
+                        crate::rt::arc_codec(odd_codec()).encode_into(f0, out);
+                        out.push('}');
+                    }
                 }
-                Even::Succ { o } => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "succ");
-                    out.push(',');
-                    crate::rt::json_key(out, "o");
-                    crate::rt::box_codec(odd_codec()).encode_into(o, out);
-                    out.push('}');
-                }
-            }
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Even, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a Even (an object with a \"tag\")")?;
-            Ok(match crate::rt::decode_tag(o, path, "Even", &["zero", "succ"])? {
-                0 => Even::Zero,
-                _ => Even::Succ {
-                    o: crate::rt::decode_field(o, path, "o", &crate::rt::box_codec(odd_codec()))?,
-                },
-            })
-        },
-    )
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Even, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a Even (an object with a \"tag\")")?;
+                Ok(match crate::rt::decode_tag(o, path, "Even", &["zero", "succ"])? {
+                    0 => Even::Zero,
+                    _ => Even::Succ {
+                        o: crate::rt::decode_field(o, path, "o", &crate::rt::arc_codec(odd_codec()))?,
+                    },
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Even {
@@ -392,31 +423,34 @@ impl Even {
 
 /// JSON codec of `Odd` (Lean `Fixtures.Trees.Odd`, docs/design.md §3.5).
 pub fn odd_codec() -> crate::rt::Codec<Odd> {
-    crate::rt::Codec::new(
-        |v: &Odd, out: &mut String| {
-            match v {
-                Odd::Succ { e, alt } => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "succ");
-                    out.push(',');
-                    crate::rt::json_key(out, "e");
-                    crate::rt::box_codec(even_codec()).encode_into(e, out);
-                    out.push(',');
-                    crate::rt::json_key(out, "alt");
-                    crate::rt::box_codec(crate::rt::option_codec(even_codec())).encode_into(alt, out);
-                    out.push('}');
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Odd>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Odd, out: &mut String| {
+                match v {
+                    Odd::Succ { e: f0, alt: f1 } => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "succ");
+                        out.push(',');
+                        crate::rt::json_key(out, "e");
+                        crate::rt::arc_codec(even_codec()).encode_into(f0, out);
+                        out.push(',');
+                        crate::rt::json_key(out, "alt");
+                        crate::rt::arc_codec(crate::rt::option_codec(even_codec())).encode_into(f1, out);
+                        out.push('}');
+                    }
                 }
-            }
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Odd, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a Odd (an object with a \"tag\")")?;
-            crate::rt::decode_tag(o, path, "Odd", &["succ"])?;
-            Ok(Odd::Succ {
-                e: crate::rt::decode_field(o, path, "e", &crate::rt::box_codec(even_codec()))?,
-                alt: crate::rt::decode_field(o, path, "alt", &crate::rt::box_codec(crate::rt::option_codec(even_codec())))?,
-            })
-        },
-    )
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Odd, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a Odd (an object with a \"tag\")")?;
+                crate::rt::decode_tag(o, path, "Odd", &["succ"])?;
+                Ok(Odd::Succ {
+                    e: crate::rt::decode_field(o, path, "e", &crate::rt::arc_codec(even_codec()))?,
+                    alt: crate::rt::decode_field(o, path, "alt", &crate::rt::arc_codec(crate::rt::option_codec(even_codec())))?,
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Odd {
@@ -434,31 +468,34 @@ impl Odd {
 
 /// JSON codec of `Chain` (Lean `Fixtures.Trees.Chain`, docs/design.md §3.5).
 pub fn chain_codec() -> crate::rt::Codec<Chain> {
-    crate::rt::Codec::new(
-        |v: &Chain, out: &mut String| {
-            match v {
-                Chain::Link { n, next } => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "link");
-                    out.push(',');
-                    crate::rt::json_key(out, "n");
-                    crate::rt::nat_codec().encode_into(n, out);
-                    out.push(',');
-                    crate::rt::json_key(out, "next");
-                    crate::rt::box_codec(crate::rt::option_codec(chain_codec())).encode_into(next, out);
-                    out.push('}');
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Chain>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Chain, out: &mut String| {
+                match v {
+                    Chain::Link { n: f0, next: f1 } => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "link");
+                        out.push(',');
+                        crate::rt::json_key(out, "n");
+                        crate::rt::nat_codec().encode_into(f0, out);
+                        out.push(',');
+                        crate::rt::json_key(out, "next");
+                        crate::rt::arc_codec(crate::rt::option_codec(chain_codec())).encode_into(f1, out);
+                        out.push('}');
+                    }
                 }
-            }
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Chain, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a Chain (an object with a \"tag\")")?;
-            crate::rt::decode_tag(o, path, "Chain", &["link"])?;
-            Ok(Chain::Link {
-                n: crate::rt::decode_field(o, path, "n", &crate::rt::nat_codec())?,
-                next: crate::rt::decode_field(o, path, "next", &crate::rt::box_codec(crate::rt::option_codec(chain_codec())))?,
-            })
-        },
-    )
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Chain, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a Chain (an object with a \"tag\")")?;
+                crate::rt::decode_tag(o, path, "Chain", &["link"])?;
+                Ok(Chain::Link {
+                    n: crate::rt::decode_field(o, path, "n", &crate::rt::nat_codec())?,
+                    next: crate::rt::decode_field(o, path, "next", &crate::rt::arc_codec(crate::rt::option_codec(chain_codec())))?,
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Chain {
@@ -474,7 +511,97 @@ impl Chain {
     }
 }
 
-/// Lean: `List.forIn'.loop._at_.Fixtures.Trees.Value.sum.spec_0.loop` (Fixtures/Trees.lean:112)
+/// JSON codec of `Wrap` (Lean `Fixtures.Trees.Wrap`, docs/design.md §3.5).
+pub fn wrap_codec<A: 'static>(c_a: crate::rt::Codec<A>) -> crate::rt::Codec<Wrap<A>> {
+    let (e_a, d_a) = (c_a.clone(), c_a);
+    crate::rt::Codec::new(
+        move |v: &Wrap<A>, out: &mut String| {
+            out.push('{');
+            crate::rt::json_key(out, "val");
+            e_a.encode_into(&v.val, out);
+            out.push('}');
+        },
+        move |j: &crate::rt::JsonValue, path: &str| -> Result<Wrap<A>, crate::rt::DecodeError> {
+            let o = crate::rt::decode_object(j, path, "a Wrap (an object)")?;
+            Ok(Wrap {
+                val: crate::rt::decode_field(o, path, "val", &d_a)?,
+            })
+        },
+    )
+}
+
+/// JSON codec of `Hold` (Lean `Fixtures.Trees.Hold`, docs/design.md §3.5).
+pub fn hold_codec<A: 'static>(c_a: crate::rt::Codec<A>) -> crate::rt::Codec<Hold<A>> {
+    let (e_a, d_a) = (c_a.clone(), c_a);
+    crate::rt::Codec::new(
+        move |v: &Hold<A>, out: &mut String| {
+            out.push('{');
+            crate::rt::json_key(out, "w");
+            wrap_codec(e_a.clone()).encode_into(&v.w, out);
+            out.push('}');
+        },
+        move |j: &crate::rt::JsonValue, path: &str| -> Result<Hold<A>, crate::rt::DecodeError> {
+            let o = crate::rt::decode_object(j, path, "a Hold (an object)")?;
+            Ok(Hold {
+                w: crate::rt::decode_field(o, path, "w", &wrap_codec(d_a.clone()))?,
+            })
+        },
+    )
+}
+
+/// JSON codec of `Held` (Lean `Fixtures.Trees.Held`, docs/design.md §3.5).
+pub fn held_codec() -> crate::rt::Codec<Held> {
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Held>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Held, out: &mut String| {
+                match v {
+                    Held::Stop => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "stop");
+                        out.push('}');
+                    }
+                    Held::Held { n: f0, next: f1 } => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "held");
+                        out.push(',');
+                        crate::rt::json_key(out, "n");
+                        crate::rt::nat_codec().encode_into(f0, out);
+                        out.push(',');
+                        crate::rt::json_key(out, "next");
+                        crate::rt::arc_codec(hold_codec(held_codec())).encode_into(f1, out);
+                        out.push('}');
+                    }
+                }
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Held, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a Held (an object with a \"tag\")")?;
+                Ok(match crate::rt::decode_tag(o, path, "Held", &["stop", "held"])? {
+                    0 => Held::Stop,
+                    _ => Held::Held {
+                        n: crate::rt::decode_field(o, path, "n", &crate::rt::nat_codec())?,
+                        next: crate::rt::decode_field(o, path, "next", &crate::rt::arc_codec(hold_codec(held_codec())))?,
+                    },
+                })
+            },
+        )
+    });
+    CODEC.clone()
+}
+
+impl Held {
+    /// This value as JSON text (docs/design.md §3.5).
+    pub fn to_json(&self) -> String {
+        held_codec().encode(self)
+    }
+
+    /// A value from JSON text; the error names the JSON path of the first
+    /// malformed value.
+    pub fn from_json(text: &str) -> Result<Held, crate::rt::DecodeError> {
+        held_codec().decode(text)
+    }
+}
+
+/// Lean: `List.forIn'.loop._at_.Fixtures.Trees.Value.sum.spec_0.loop` (Fixtures/Trees.lean:126)
 pub(crate) fn value_sum_spec_0_for_in_loop(as2: List<Value>, as_: List<Value>, b: Int) -> Int {
     let mut frames: List<u64> = List::new();
     let mut value_stack: List<Value> = List::new();
@@ -601,24 +728,35 @@ pub(crate) fn value_sum_spec_0_for_in_loop(as2: List<Value>, as_: List<Value>, b
     }
 }
 
-/// Lean: `List.forIn'.loop._at_.Fixtures.Trees.Value.sum.spec_0.rec` (Fixtures/Trees.lean:112)
-pub(crate) fn value_sum_spec_0_for_in_loop2(as2: List<Value>, as_: List<Value>, b: Int, depth: usize) -> Int {
-    if as_.is_empty() { b } else {
-        let head = as_[0].clone();
-        let tail = as_.skip(1);
-        let sum2 = if depth < 200 { value_sum_rec(head, depth + 1) } else { value_sum_loop(head) };
-        if depth < 200 {
-            value_sum_spec_0_for_in_loop2(as2, tail, b + sum2, depth + 1)
-        } else { value_sum_spec_0_for_in_loop(as2, tail, b + sum2) }
+/// Lean: `List.forIn'.loop._at_.Fixtures.Trees.Value.sum.spec_0.rec` (Fixtures/Trees.lean:126)
+pub(crate) fn value_sum_spec_0_for_in_loop2(as2: List<Value>, mut as_: List<Value>, mut b: Int, mut depth: usize) -> Int {
+    loop {
+        if as_.is_empty() {
+            return b;
+        } else {
+            let head = as_[0].clone();
+            let tail = as_.skip(1);
+            let sum2 = if depth < 200 { value_sum_rec(head, depth + 1) } else { value_sum_loop(head) };
+            if depth < 200 {
+                (as_, b, depth) = (tail, b + sum2, depth + 1);
+                continue;
+            } else {
+                return value_sum_spec_0_for_in_loop(as2, tail, b + sum2);
+            }
+        }
     }
 }
 
-/// Lean: `Fixtures.Trees.Tree.size` (Fixtures/Trees.lean:59)
+/// Nodes in a tree (mutual recursion with `sizeList`).
+///
+/// Lean: `Fixtures.Trees.Tree.size` (Fixtures/Trees.lean:73)
 pub fn tree_size(x: Tree) -> Nat {
     tree_size_rec(x, 0)
 }
 
-/// Lean: `Fixtures.Trees.Tree.size.loop` (Fixtures/Trees.lean:59)
+/// Nodes in a tree (mutual recursion with `sizeList`).
+///
+/// Lean: `Fixtures.Trees.Tree.size.loop` (Fixtures/Trees.lean:73)
 pub(crate) fn tree_size_loop(x: Tree) -> Nat {
     let mut frames: List<u64> = List::new();
     let mut tree_stack: List<Tree> = List::new();
@@ -690,7 +828,9 @@ pub(crate) fn tree_size_loop(x: Tree) -> Nat {
     }
 }
 
-/// Lean: `Fixtures.Trees.Tree.size.rec` (Fixtures/Trees.lean:59)
+/// Nodes in a tree (mutual recursion with `sizeList`).
+///
+/// Lean: `Fixtures.Trees.Tree.size.rec` (Fixtures/Trees.lean:73)
 pub(crate) fn tree_size_rec(x: Tree, depth: usize) -> Nat {
     match x {
         Tree::Node { children, .. } => {
@@ -700,12 +840,12 @@ pub(crate) fn tree_size_rec(x: Tree, depth: usize) -> Nat {
     }
 }
 
-/// Lean: `Fixtures.Trees.Tree.sizeList` (Fixtures/Trees.lean:62)
+/// Lean: `Fixtures.Trees.Tree.sizeList` (Fixtures/Trees.lean:76)
 pub fn tree_size_list(x: List<Tree>) -> Nat {
     tree_size_list_rec(x, 0)
 }
 
-/// Lean: `Fixtures.Trees.Tree.sizeList.loop` (Fixtures/Trees.lean:62)
+/// Lean: `Fixtures.Trees.Tree.sizeList.loop` (Fixtures/Trees.lean:76)
 pub(crate) fn tree_size_list_loop(x: List<Tree>) -> Nat {
     let mut frames: List<u64> = List::new();
     let mut tree_stack: List<Tree> = List::new();
@@ -777,7 +917,7 @@ pub(crate) fn tree_size_list_loop(x: List<Tree>) -> Nat {
     }
 }
 
-/// Lean: `Fixtures.Trees.Tree.sizeList.rec` (Fixtures/Trees.lean:62)
+/// Lean: `Fixtures.Trees.Tree.sizeList.rec` (Fixtures/Trees.lean:76)
 pub(crate) fn tree_size_list_rec(x: List<Tree>, depth: usize) -> Nat {
     if x.is_empty() { Nat::from(0) } else {
         let head = x[0].clone();
@@ -788,14 +928,18 @@ pub(crate) fn tree_size_list_rec(x: List<Tree>, depth: usize) -> Nat {
     }
 }
 
-/// Lean: `Fixtures.Trees.Tree.labels` (Fixtures/Trees.lean:67)
+/// Labels in pre-order (recursion through `attach`).
+///
+/// Lean: `Fixtures.Trees.Tree.labels` (Fixtures/Trees.lean:81)
 pub fn tree_labels(x: Tree) -> List<String> {
     match x {
         Tree::Node { label: label_, children } => List::cons(label_, list_flat_map_tr(Arc::new(tree_labels), children)),
     }
 }
 
-/// Lean: `Fixtures.Trees.Tree.depth` (Fixtures/Trees.lean:71)
+/// Depth: through `attach.map` and a fold.
+///
+/// Lean: `Fixtures.Trees.Tree.depth` (Fixtures/Trees.lean:85)
 pub fn tree_depth(x: Tree) -> Nat {
     match x {
         Tree::Node { children, .. } => {
@@ -806,14 +950,18 @@ pub fn tree_depth(x: Tree) -> Nat {
     }
 }
 
-/// Lean: `Fixtures.Trees.Tree.mapLabels` (Fixtures/Trees.lean:75)
-pub fn tree_map_labels(f: Arc<dyn Fn(String) -> String>, x: Tree) -> Tree {
+/// The same tree with every label changed by `f`.
+///
+/// Lean: `Fixtures.Trees.Tree.mapLabels` (Fixtures/Trees.lean:89)
+pub fn tree_map_labels(f: Arc<dyn Fn(String) -> String + Send + Sync>, x: Tree) -> Tree {
     match x {
         Tree::Node { label: label_, children } => Tree::Node { label: f(label_), children: children.map(|x2| tree_map_labels(f.clone(), x2)) },
     }
 }
 
-/// Lean: `Fixtures.Trees.Tree.render` (Fixtures/Trees.lean:79)
+/// `a(b,c(d))`.
+///
+/// Lean: `Fixtures.Trees.Tree.render` (Fixtures/Trees.lean:93)
 pub fn tree_render(x: Tree) -> String {
     match x {
         Tree::Node { label: label_, children } => {
@@ -824,7 +972,9 @@ pub fn tree_render(x: Tree) -> String {
     }
 }
 
-/// Lean: `Fixtures.Trees.Tree.full` (Fixtures/Trees.lean:84)
+/// A complete tree: `width` children per node, `depth` levels.
+///
+/// Lean: `Fixtures.Trees.Tree.full` (Fixtures/Trees.lean:98)
 pub fn tree_full(width: Nat, x: Nat, x2: String) -> Tree {
     if x == 0 { Tree::Node { label: x2, children: List::new() } } else {
         let n = x - 1;
@@ -835,7 +985,9 @@ pub fn tree_full(width: Nat, x: Nat, x2: String) -> Tree {
     }
 }
 
-/// Lean: `Fixtures.Trees.Tree.path` (Fixtures/Trees.lean:89)
+/// A path of `n` nodes (a deep tree).
+///
+/// Lean: `Fixtures.Trees.Tree.path` (Fixtures/Trees.lean:103)
 pub fn tree_path(mut x: Nat) -> Tree {
     let mut n_stack: List<Nat> = List::new();
     let mut depth = Nat::from(0);
@@ -863,7 +1015,10 @@ pub fn tree_path(mut x: Nat) -> Tree {
     }
 }
 
-/// Lean: `Fixtures.Trees.Value.render` (Fixtures/Trees.lean:97)
+/// Compact JSON text (`attach` over the array, mutual recursion over the
+/// object's pairs).
+///
+/// Lean: `Fixtures.Trees.Value.render` (Fixtures/Trees.lean:111)
 pub fn value_render(x: Value) -> String {
     match x {
         Value::Null => String::from("null"),
@@ -877,7 +1032,7 @@ pub fn value_render(x: Value) -> String {
     }
 }
 
-/// Lean: `Fixtures.Trees.Value.renderPairs` (Fixtures/Trees.lean:106)
+/// Lean: `Fixtures.Trees.Value.renderPairs` (Fixtures/Trees.lean:120)
 pub fn value_render_pairs(x: List<(String, Value)>) -> List<String> {
     let mut fst_stack: List<String> = List::new();
     let mut snd_stack: List<Value> = List::new();
@@ -900,7 +1055,7 @@ pub fn value_render_pairs(x: List<(String, Value)>) -> List<String> {
             }
         } else {
             let head = x[i].clone();
-            fst_stack = fst_stack.push(head.0.clone());
+            fst_stack = fst_stack.push(head.0);
             snd_stack = snd_stack.push(head.1);
             depth = depth + 1;
             i += 1;
@@ -909,12 +1064,16 @@ pub fn value_render_pairs(x: List<(String, Value)>) -> List<String> {
     }
 }
 
-/// Lean: `Fixtures.Trees.Value.sum` (Fixtures/Trees.lean:112)
+/// Every number in a value, summed (a `for` loop over the array's elements).
+///
+/// Lean: `Fixtures.Trees.Value.sum` (Fixtures/Trees.lean:126)
 pub fn value_sum(x: Value) -> Int {
     value_sum_rec(x, 0)
 }
 
-/// Lean: `Fixtures.Trees.Value.sum.loop` (Fixtures/Trees.lean:112)
+/// Every number in a value, summed (a `for` loop over the array's elements).
+///
+/// Lean: `Fixtures.Trees.Value.sum.loop` (Fixtures/Trees.lean:126)
 pub(crate) fn value_sum_loop(x: Value) -> Int {
     let mut frames: List<u64> = List::new();
     let mut value_stack: List<Value> = List::new();
@@ -1039,7 +1198,9 @@ pub(crate) fn value_sum_loop(x: Value) -> Int {
     }
 }
 
-/// Lean: `Fixtures.Trees.Value.sum.rec` (Fixtures/Trees.lean:112)
+/// Every number in a value, summed (a `for` loop over the array's elements).
+///
+/// Lean: `Fixtures.Trees.Value.sum.rec` (Fixtures/Trees.lean:126)
 pub(crate) fn value_sum_rec(x: Value, depth: usize) -> Int {
     match x {
         Value::Num { n } => n,
@@ -1055,12 +1216,12 @@ pub(crate) fn value_sum_rec(x: Value, depth: usize) -> Int {
     }
 }
 
-/// Lean: `Fixtures.Trees.Value.sumPairs` (Fixtures/Trees.lean:122)
+/// Lean: `Fixtures.Trees.Value.sumPairs` (Fixtures/Trees.lean:136)
 pub fn value_sum_pairs(x: List<(String, Value)>) -> Int {
     value_sum_pairs_rec(x, 0)
 }
 
-/// Lean: `Fixtures.Trees.Value.sumPairs.loop` (Fixtures/Trees.lean:122)
+/// Lean: `Fixtures.Trees.Value.sumPairs.loop` (Fixtures/Trees.lean:136)
 pub(crate) fn value_sum_pairs_loop(x: List<(String, Value)>) -> Int {
     let mut frames: List<u64> = List::new();
     let mut value_stack: List<Value> = List::new();
@@ -1185,7 +1346,7 @@ pub(crate) fn value_sum_pairs_loop(x: List<(String, Value)>) -> Int {
     }
 }
 
-/// Lean: `Fixtures.Trees.Value.sumPairs.rec` (Fixtures/Trees.lean:122)
+/// Lean: `Fixtures.Trees.Value.sumPairs.rec` (Fixtures/Trees.lean:136)
 pub(crate) fn value_sum_pairs_rec(x: List<(String, Value)>, depth: usize) -> Int {
     if x.is_empty() { Int::from(0) } else {
         let head = x[0].clone();
@@ -1196,7 +1357,10 @@ pub(crate) fn value_sum_pairs_rec(x: List<(String, Value)>, depth: usize) -> Int
     }
 }
 
-/// Lean: `Fixtures.Trees.Value.sample` (Fixtures/Trees.lean:127)
+/// A value with every shape: an object holding arrays of numbers, strings
+/// and nested objects, `n` deep.
+///
+/// Lean: `Fixtures.Trees.Value.sample` (Fixtures/Trees.lean:141)
 pub fn value_sample(mut x: Nat) -> Value {
     let mut n_stack: List<Nat> = List::new();
     let mut depth = Nat::from(0);
@@ -1228,7 +1392,9 @@ pub fn value_sample(mut x: Nat) -> Value {
     }
 }
 
-/// Lean: `Fixtures.Trees.Value.get?` (Fixtures/Trees.lean:133)
+/// `obj[k]`, if `v` is an object with that key.
+///
+/// Lean: `Fixtures.Trees.Value.get?` (Fixtures/Trees.lean:147)
 pub fn value_get_(v: Value, k: String) -> Option<Value> {
     match v {
         Value::Obj { kvs } => kvs.find(|x3| x3.0 == k).map(|x| x.1),
@@ -1236,12 +1402,16 @@ pub fn value_get_(v: Value, k: String) -> Option<Value> {
     }
 }
 
-/// Lean: `Fixtures.Trees.Expr.eval` (Fixtures/Trees.lean:142)
+/// The value of an expression in an environment (unknown variables are 0).
+///
+/// Lean: `Fixtures.Trees.Expr.eval` (Fixtures/Trees.lean:156)
 pub fn expr_eval(env: List<(String, Int)>, x: Expr) -> Int {
     expr_eval_rec(env, x, 0)
 }
 
-/// Lean: `Fixtures.Trees.Expr.eval.loop` (Fixtures/Trees.lean:142)
+/// The value of an expression in an environment (unknown variables are 0).
+///
+/// Lean: `Fixtures.Trees.Expr.eval.loop` (Fixtures/Trees.lean:156)
 pub(crate) fn expr_eval_loop(env: List<(String, Int)>, x: Expr) -> Int {
     let mut frames: List<u64> = List::new();
     let mut expr_stack: List<Expr> = List::new();
@@ -1294,8 +1464,8 @@ pub(crate) fn expr_eval_loop(env: List<(String, Int)>, x: Expr) -> Int {
                     }
                 }
                 Expr::Add { a: a3, b: b3 } => {
-                    let a3 = *a3;
-                    let b3 = *b3;
+                    let a3 = Arc::unwrap_or_clone(a3);
+                    let b3 = Arc::unwrap_or_clone(b3);
                     pair_list_stack = pair_list_stack.push(env2.clone());
                     expr_stack = expr_stack.push(b3);
                     frames = frames.push(3u64);
@@ -1305,8 +1475,8 @@ pub(crate) fn expr_eval_loop(env: List<(String, Int)>, x: Expr) -> Int {
                     continue;
                 }
                 Expr::Mul { a: a4, b: b4 } => {
-                    let a4 = *a4;
-                    let b4 = *b4;
+                    let a4 = Arc::unwrap_or_clone(a4);
+                    let b4 = Arc::unwrap_or_clone(b4);
                     pair_list_stack = pair_list_stack.push(env2.clone());
                     expr_stack = expr_stack.push(b4);
                     frames = frames.push(4u64);
@@ -1316,7 +1486,7 @@ pub(crate) fn expr_eval_loop(env: List<(String, Int)>, x: Expr) -> Int {
                     continue;
                 }
                 Expr::Block { body: body2, result: result2 } => {
-                    let result2 = *result2;
+                    let result2 = Arc::unwrap_or_clone(result2);
                     expr_stack = expr_stack.push(result2);
                     frames = frames.push(5u64);
                     pair_list_stack = pair_list_stack.push(env2);
@@ -1457,7 +1627,9 @@ pub(crate) fn expr_eval_loop(env: List<(String, Int)>, x: Expr) -> Int {
     }
 }
 
-/// Lean: `Fixtures.Trees.Expr.eval.rec` (Fixtures/Trees.lean:142)
+/// The value of an expression in an environment (unknown variables are 0).
+///
+/// Lean: `Fixtures.Trees.Expr.eval.rec` (Fixtures/Trees.lean:156)
 pub(crate) fn expr_eval_rec(env: List<(String, Int)>, x: Expr, depth: usize) -> Int {
     match x {
         Expr::Lit { n } => n,
@@ -1466,33 +1638,37 @@ pub(crate) fn expr_eval_rec(env: List<(String, Int)>, x: Expr, depth: usize) -> 
             x9.unwrap_or(Int::from(0))
         }
         Expr::Add { a, b } => {
-            let a = *a;
-            let b = *b;
+            let a = Arc::unwrap_or_clone(a);
+            let b = Arc::unwrap_or_clone(b);
             let eval2 = if depth < 200 { expr_eval_rec(env.clone(), a, depth + 1) } else { expr_eval_loop(env.clone(), a) };
             let eval3 = if depth < 200 { expr_eval_rec(env, b, depth + 1) } else { expr_eval_loop(env, b) };
             eval2 + eval3
         }
         Expr::Mul { a: a2, b: b2 } => {
-            let a2 = *a2;
-            let b2 = *b2;
+            let a2 = Arc::unwrap_or_clone(a2);
+            let b2 = Arc::unwrap_or_clone(b2);
             let eval4 = if depth < 200 { expr_eval_rec(env.clone(), a2, depth + 1) } else { expr_eval_loop(env.clone(), a2) };
             let eval5 = if depth < 200 { expr_eval_rec(env, b2, depth + 1) } else { expr_eval_loop(env, b2) };
             eval4 * eval5
         }
         Expr::Block { body, result } => {
-            let result = *result;
+            let result = Arc::unwrap_or_clone(result);
             let exec_list = if depth < 200 { stmt_exec_list_rec(env, body, depth + 1) } else { stmt_exec_list_loop(env, body) };
             if depth < 200 { expr_eval_rec(exec_list, result, depth + 1) } else { expr_eval_loop(exec_list, result) }
         }
     }
 }
 
-/// Lean: `Fixtures.Trees.Stmt.exec` (Fixtures/Trees.lean:149)
+/// The environment after a statement.
+///
+/// Lean: `Fixtures.Trees.Stmt.exec` (Fixtures/Trees.lean:163)
 pub fn stmt_exec(env: List<(String, Int)>, x: Stmt) -> List<(String, Int)> {
     stmt_exec_rec(env, x, 0)
 }
 
-/// Lean: `Fixtures.Trees.Stmt.exec.loop` (Fixtures/Trees.lean:149)
+/// The environment after a statement.
+///
+/// Lean: `Fixtures.Trees.Stmt.exec.loop` (Fixtures/Trees.lean:163)
 pub(crate) fn stmt_exec_loop(env: List<(String, Int)>, x: Stmt) -> List<(String, Int)> {
     let mut frames: List<u64> = List::new();
     let mut expr_stack: List<Expr> = List::new();
@@ -1533,8 +1709,8 @@ pub(crate) fn stmt_exec_loop(env: List<(String, Int)>, x: Stmt) -> List<(String,
                     }
                 }
                 Expr::Add { a: a3, b: b3 } => {
-                    let a3 = *a3;
-                    let b3 = *b3;
+                    let a3 = Arc::unwrap_or_clone(a3);
+                    let b3 = Arc::unwrap_or_clone(b3);
                     pair_list_stack = pair_list_stack.push(env2.clone());
                     expr_stack = expr_stack.push(b3);
                     frames = frames.push(3u64);
@@ -1544,8 +1720,8 @@ pub(crate) fn stmt_exec_loop(env: List<(String, Int)>, x: Stmt) -> List<(String,
                     continue;
                 }
                 Expr::Mul { a: a4, b: b4 } => {
-                    let a4 = *a4;
-                    let b4 = *b4;
+                    let a4 = Arc::unwrap_or_clone(a4);
+                    let b4 = Arc::unwrap_or_clone(b4);
                     pair_list_stack = pair_list_stack.push(env2.clone());
                     expr_stack = expr_stack.push(b4);
                     frames = frames.push(4u64);
@@ -1555,7 +1731,7 @@ pub(crate) fn stmt_exec_loop(env: List<(String, Int)>, x: Stmt) -> List<(String,
                     continue;
                 }
                 Expr::Block { body: body2, result: result2 } => {
-                    let result2 = *result2;
+                    let result2 = Arc::unwrap_or_clone(result2);
                     expr_stack = expr_stack.push(result2);
                     frames = frames.push(5u64);
                     pair_list_stack = pair_list_stack.push(env2);
@@ -1700,7 +1876,9 @@ pub(crate) fn stmt_exec_loop(env: List<(String, Int)>, x: Stmt) -> List<(String,
     }
 }
 
-/// Lean: `Fixtures.Trees.Stmt.exec.rec` (Fixtures/Trees.lean:149)
+/// The environment after a statement.
+///
+/// Lean: `Fixtures.Trees.Stmt.exec.rec` (Fixtures/Trees.lean:163)
 pub(crate) fn stmt_exec_rec(env: List<(String, Int)>, x: Stmt, depth: usize) -> List<(String, Int)> {
     match x {
         Stmt::Assign { x: x2, e } => {
@@ -1717,12 +1895,16 @@ pub(crate) fn stmt_exec_rec(env: List<(String, Int)>, x: Stmt, depth: usize) -> 
     }
 }
 
-/// Lean: `Fixtures.Trees.Stmt.execList` (Fixtures/Trees.lean:154)
+/// The environment after statements in order.
+///
+/// Lean: `Fixtures.Trees.Stmt.execList` (Fixtures/Trees.lean:168)
 pub fn stmt_exec_list(env: List<(String, Int)>, x: List<Stmt>) -> List<(String, Int)> {
     stmt_exec_list_rec(env, x, 0)
 }
 
-/// Lean: `Fixtures.Trees.Stmt.execList.loop` (Fixtures/Trees.lean:154)
+/// The environment after statements in order.
+///
+/// Lean: `Fixtures.Trees.Stmt.execList.loop` (Fixtures/Trees.lean:168)
 pub(crate) fn stmt_exec_list_loop(env: List<(String, Int)>, x: List<Stmt>) -> List<(String, Int)> {
     let mut frames: List<u64> = List::new();
     let mut expr_stack: List<Expr> = List::new();
@@ -1763,8 +1945,8 @@ pub(crate) fn stmt_exec_list_loop(env: List<(String, Int)>, x: List<Stmt>) -> Li
                     }
                 }
                 Expr::Add { a: a3, b: b3 } => {
-                    let a3 = *a3;
-                    let b3 = *b3;
+                    let a3 = Arc::unwrap_or_clone(a3);
+                    let b3 = Arc::unwrap_or_clone(b3);
                     pair_list_stack = pair_list_stack.push(env2.clone());
                     expr_stack = expr_stack.push(b3);
                     frames = frames.push(3u64);
@@ -1774,8 +1956,8 @@ pub(crate) fn stmt_exec_list_loop(env: List<(String, Int)>, x: List<Stmt>) -> Li
                     continue;
                 }
                 Expr::Mul { a: a4, b: b4 } => {
-                    let a4 = *a4;
-                    let b4 = *b4;
+                    let a4 = Arc::unwrap_or_clone(a4);
+                    let b4 = Arc::unwrap_or_clone(b4);
                     pair_list_stack = pair_list_stack.push(env2.clone());
                     expr_stack = expr_stack.push(b4);
                     frames = frames.push(4u64);
@@ -1785,7 +1967,7 @@ pub(crate) fn stmt_exec_list_loop(env: List<(String, Int)>, x: List<Stmt>) -> Li
                     continue;
                 }
                 Expr::Block { body: body2, result: result2 } => {
-                    let result2 = *result2;
+                    let result2 = Arc::unwrap_or_clone(result2);
                     expr_stack = expr_stack.push(result2);
                     frames = frames.push(5u64);
                     pair_list_stack = pair_list_stack.push(env2);
@@ -1930,22 +2112,37 @@ pub(crate) fn stmt_exec_list_loop(env: List<(String, Int)>, x: List<Stmt>) -> Li
     }
 }
 
-/// Lean: `Fixtures.Trees.Stmt.execList.rec` (Fixtures/Trees.lean:154)
-pub(crate) fn stmt_exec_list_rec(env: List<(String, Int)>, x: List<Stmt>, depth: usize) -> List<(String, Int)> {
-    if x.is_empty() { env } else {
-        let head = x[0].clone();
-        let tail = x.skip(1);
-        let exec = if depth < 200 { stmt_exec_rec(env, head, depth + 1) } else { stmt_exec_loop(env, head) };
-        if depth < 200 { stmt_exec_list_rec(exec, tail, depth + 1) } else { stmt_exec_list_loop(exec, tail) }
+/// The environment after statements in order.
+///
+/// Lean: `Fixtures.Trees.Stmt.execList.rec` (Fixtures/Trees.lean:168)
+pub(crate) fn stmt_exec_list_rec(mut env: List<(String, Int)>, mut x: List<Stmt>, mut depth: usize) -> List<(String, Int)> {
+    loop {
+        if x.is_empty() {
+            return env;
+        } else {
+            let head = x[0].clone();
+            let tail = x.skip(1);
+            let exec = if depth < 200 { stmt_exec_rec(env, head, depth + 1) } else { stmt_exec_loop(env, head) };
+            if depth < 200 {
+                (env, x, depth) = (exec, tail, depth + 1);
+                continue;
+            } else {
+                return stmt_exec_list_loop(exec, tail);
+            }
+        }
     }
 }
 
-/// Lean: `Fixtures.Trees.Expr.render` (Fixtures/Trees.lean:161)
+/// Source text.
+///
+/// Lean: `Fixtures.Trees.Expr.render` (Fixtures/Trees.lean:175)
 pub fn expr_render(x: Expr) -> String {
     expr_render_rec(x, 0)
 }
 
-/// Lean: `Fixtures.Trees.Expr.render.loop` (Fixtures/Trees.lean:161)
+/// Source text.
+///
+/// Lean: `Fixtures.Trees.Expr.render.loop` (Fixtures/Trees.lean:175)
 pub(crate) fn expr_render_loop(x: Expr) -> String {
     let mut frames: List<u64> = List::new();
     let mut expr_stack: List<Expr> = List::new();
@@ -1979,8 +2176,8 @@ pub(crate) fn expr_render_loop(x: Expr) -> String {
                     }
                 }
                 Expr::Add { a: a3, b: b3 } => {
-                    let a3 = *a3;
-                    let b3 = *b3;
+                    let a3 = Arc::unwrap_or_clone(a3);
+                    let b3 = Arc::unwrap_or_clone(b3);
                     expr_stack = expr_stack.push(b3);
                     frames = frames.push(3u64);
                     expr_stack = expr_stack.push(a3);
@@ -1988,8 +2185,8 @@ pub(crate) fn expr_render_loop(x: Expr) -> String {
                     continue;
                 }
                 Expr::Mul { a: a4, b: b4 } => {
-                    let a4 = *a4;
-                    let b4 = *b4;
+                    let a4 = Arc::unwrap_or_clone(a4);
+                    let b4 = Arc::unwrap_or_clone(b4);
                     expr_stack = expr_stack.push(b4);
                     frames = frames.push(4u64);
                     expr_stack = expr_stack.push(a4);
@@ -1997,7 +2194,7 @@ pub(crate) fn expr_render_loop(x: Expr) -> String {
                     continue;
                 }
                 Expr::Block { body: body2, result: result2 } => {
-                    let result2 = *result2;
+                    let result2 = Arc::unwrap_or_clone(result2);
                     expr_stack = expr_stack.push(result2);
                     frames = frames.push(5u64);
                     stmt_list_stack = stmt_list_stack.push(body2);
@@ -2177,27 +2374,29 @@ pub(crate) fn expr_render_loop(x: Expr) -> String {
     }
 }
 
-/// Lean: `Fixtures.Trees.Expr.render.rec` (Fixtures/Trees.lean:161)
+/// Source text.
+///
+/// Lean: `Fixtures.Trees.Expr.render.rec` (Fixtures/Trees.lean:175)
 pub(crate) fn expr_render_rec(x: Expr, depth: usize) -> String {
     match x {
         Expr::Lit { n } => n.to_string(),
         Expr::Var { x: x3 } => x3,
         Expr::Add { a, b } => {
-            let a = *a;
-            let b = *b;
+            let a = Arc::unwrap_or_clone(a);
+            let b = Arc::unwrap_or_clone(b);
             let render = if depth < 200 { expr_render_rec(a, depth + 1) } else { expr_render_loop(a) };
             let render2 = if depth < 200 { expr_render_rec(b, depth + 1) } else { expr_render_loop(b) };
             String::from("(") + &render + " + " + &render2 + ")"
         }
         Expr::Mul { a: a2, b: b2 } => {
-            let a2 = *a2;
-            let b2 = *b2;
+            let a2 = Arc::unwrap_or_clone(a2);
+            let b2 = Arc::unwrap_or_clone(b2);
             let render3 = if depth < 200 { expr_render_rec(a2, depth + 1) } else { expr_render_loop(a2) };
             let render4 = if depth < 200 { expr_render_rec(b2, depth + 1) } else { expr_render_loop(b2) };
             render3 + " * " + &render4
         }
         Expr::Block { body, result } => {
-            let result = *result;
+            let result = Arc::unwrap_or_clone(result);
             let render_list = if depth < 200 { stmt_render_list_rec(body, depth + 1) } else { stmt_render_list_loop(body) };
             let render5 = if depth < 200 { expr_render_rec(result, depth + 1) } else { expr_render_loop(result) };
             String::from("{ ") + &render_list + &render5 + " }"
@@ -2205,12 +2404,12 @@ pub(crate) fn expr_render_rec(x: Expr, depth: usize) -> String {
     }
 }
 
-/// Lean: `Fixtures.Trees.Stmt.render` (Fixtures/Trees.lean:168)
+/// Lean: `Fixtures.Trees.Stmt.render` (Fixtures/Trees.lean:182)
 pub fn stmt_render(x: Stmt) -> String {
     stmt_render_rec(x, 0)
 }
 
-/// Lean: `Fixtures.Trees.Stmt.render.loop` (Fixtures/Trees.lean:168)
+/// Lean: `Fixtures.Trees.Stmt.render.loop` (Fixtures/Trees.lean:182)
 pub(crate) fn stmt_render_loop(x: Stmt) -> String {
     let mut frames: List<u64> = List::new();
     let mut expr_stack: List<Expr> = List::new();
@@ -2244,8 +2443,8 @@ pub(crate) fn stmt_render_loop(x: Stmt) -> String {
                     }
                 }
                 Expr::Add { a: a3, b: b3 } => {
-                    let a3 = *a3;
-                    let b3 = *b3;
+                    let a3 = Arc::unwrap_or_clone(a3);
+                    let b3 = Arc::unwrap_or_clone(b3);
                     expr_stack = expr_stack.push(b3);
                     frames = frames.push(3u64);
                     expr_stack = expr_stack.push(a3);
@@ -2253,8 +2452,8 @@ pub(crate) fn stmt_render_loop(x: Stmt) -> String {
                     continue;
                 }
                 Expr::Mul { a: a4, b: b4 } => {
-                    let a4 = *a4;
-                    let b4 = *b4;
+                    let a4 = Arc::unwrap_or_clone(a4);
+                    let b4 = Arc::unwrap_or_clone(b4);
                     expr_stack = expr_stack.push(b4);
                     frames = frames.push(4u64);
                     expr_stack = expr_stack.push(a4);
@@ -2262,7 +2461,7 @@ pub(crate) fn stmt_render_loop(x: Stmt) -> String {
                     continue;
                 }
                 Expr::Block { body: body2, result: result2 } => {
-                    let result2 = *result2;
+                    let result2 = Arc::unwrap_or_clone(result2);
                     expr_stack = expr_stack.push(result2);
                     frames = frames.push(5u64);
                     stmt_list_stack = stmt_list_stack.push(body2);
@@ -2442,7 +2641,7 @@ pub(crate) fn stmt_render_loop(x: Stmt) -> String {
     }
 }
 
-/// Lean: `Fixtures.Trees.Stmt.render.rec` (Fixtures/Trees.lean:168)
+/// Lean: `Fixtures.Trees.Stmt.render.rec` (Fixtures/Trees.lean:182)
 pub(crate) fn stmt_render_rec(x: Stmt, depth: usize) -> String {
     match x {
         Stmt::Assign { x: x2, e } => {
@@ -2459,12 +2658,12 @@ pub(crate) fn stmt_render_rec(x: Stmt, depth: usize) -> String {
     }
 }
 
-/// Lean: `Fixtures.Trees.Stmt.renderList` (Fixtures/Trees.lean:172)
+/// Lean: `Fixtures.Trees.Stmt.renderList` (Fixtures/Trees.lean:186)
 pub fn stmt_render_list(x: List<Stmt>) -> String {
     stmt_render_list_rec(x, 0)
 }
 
-/// Lean: `Fixtures.Trees.Stmt.renderList.loop` (Fixtures/Trees.lean:172)
+/// Lean: `Fixtures.Trees.Stmt.renderList.loop` (Fixtures/Trees.lean:186)
 pub(crate) fn stmt_render_list_loop(x: List<Stmt>) -> String {
     let mut frames: List<u64> = List::new();
     let mut expr_stack: List<Expr> = List::new();
@@ -2498,8 +2697,8 @@ pub(crate) fn stmt_render_list_loop(x: List<Stmt>) -> String {
                     }
                 }
                 Expr::Add { a: a3, b: b3 } => {
-                    let a3 = *a3;
-                    let b3 = *b3;
+                    let a3 = Arc::unwrap_or_clone(a3);
+                    let b3 = Arc::unwrap_or_clone(b3);
                     expr_stack = expr_stack.push(b3);
                     frames = frames.push(3u64);
                     expr_stack = expr_stack.push(a3);
@@ -2507,8 +2706,8 @@ pub(crate) fn stmt_render_list_loop(x: List<Stmt>) -> String {
                     continue;
                 }
                 Expr::Mul { a: a4, b: b4 } => {
-                    let a4 = *a4;
-                    let b4 = *b4;
+                    let a4 = Arc::unwrap_or_clone(a4);
+                    let b4 = Arc::unwrap_or_clone(b4);
                     expr_stack = expr_stack.push(b4);
                     frames = frames.push(4u64);
                     expr_stack = expr_stack.push(a4);
@@ -2516,7 +2715,7 @@ pub(crate) fn stmt_render_list_loop(x: List<Stmt>) -> String {
                     continue;
                 }
                 Expr::Block { body: body2, result: result2 } => {
-                    let result2 = *result2;
+                    let result2 = Arc::unwrap_or_clone(result2);
                     expr_stack = expr_stack.push(result2);
                     frames = frames.push(5u64);
                     stmt_list_stack = stmt_list_stack.push(body2);
@@ -2696,7 +2895,7 @@ pub(crate) fn stmt_render_list_loop(x: List<Stmt>) -> String {
     }
 }
 
-/// Lean: `Fixtures.Trees.Stmt.renderList.rec` (Fixtures/Trees.lean:172)
+/// Lean: `Fixtures.Trees.Stmt.renderList.rec` (Fixtures/Trees.lean:186)
 pub(crate) fn stmt_render_list_rec(x: List<Stmt>, depth: usize) -> String {
     if x.is_empty() { String::from("") } else {
         let head = x[0].clone();
@@ -2707,7 +2906,9 @@ pub(crate) fn stmt_render_list_rec(x: List<Stmt>, depth: usize) -> String {
     }
 }
 
-/// Lean: `Fixtures.Trees.Expr.chain` (Fixtures/Trees.lean:177)
+/// `x0 := 1; x1 := x0 + 1; …` (`n` assignments), then `x(n-1) * 2`.
+///
+/// Lean: `Fixtures.Trees.Expr.chain` (Fixtures/Trees.lean:191)
 pub fn expr_chain(n: Nat) -> Expr {
     let assigns = List::range(&n).map(|i| {
         let x3 = String::from("x") + &i.to_string();
@@ -2715,8 +2916,8 @@ pub fn expr_chain(n: Nat) -> Expr {
             Stmt::Assign {
                 x: x3,
                 e: Expr::Add {
-                    a: Box::new(Expr::Var { x: String::from("x") + &(i - 1).to_string() }),
-                    b: Box::new(Expr::Lit { n: Int::from(1) }),
+                    a: Arc::new(Expr::Var { x: String::from("x") + &(i - 1).to_string() }),
+                    b: Arc::new(Expr::Lit { n: Int::from(1) }),
                 },
             }
         }
@@ -2728,19 +2929,19 @@ pub fn expr_chain(n: Nat) -> Expr {
             then_s: List::cons(Stmt::Assign { x: String::from("y"), e: Expr::Lit { n: Int::from(7) } }, x29.clone()),
             else_s: List::cons(Stmt::Skip, x29.clone()),
         }, x29.clone())),
-        result: Box::new(Expr::Mul {
-            a: Box::new(Expr::Var { x: String::from("x") + &(n - 1).to_string() }),
-            b: Box::new(Expr::Lit { n: Int::from(2) }),
+        result: Arc::new(Expr::Mul {
+            a: Arc::new(Expr::Var { x: String::from("x") + &(n - 1).to_string() }),
+            b: Arc::new(Expr::Lit { n: Int::from(2) }),
         }),
     }
 }
 
-/// Lean: `Fixtures.Trees.Even.ofNat` (Fixtures/Trees.lean:186)
+/// Lean: `Fixtures.Trees.Even.ofNat` (Fixtures/Trees.lean:200)
 pub fn even_of_nat(x: Nat) -> Even {
     even_of_nat_rec(x, 0)
 }
 
-/// Lean: `Fixtures.Trees.Even.ofNat.loop` (Fixtures/Trees.lean:186)
+/// Lean: `Fixtures.Trees.Even.ofNat.loop` (Fixtures/Trees.lean:200)
 pub(crate) fn even_of_nat_loop(x: Nat) -> Even {
     let mut frames: List<u64> = List::new();
     let mut nat_stack: List<Nat> = List::new();
@@ -2770,7 +2971,7 @@ pub(crate) fn even_of_nat_loop(x: Nat) -> Even {
         } else if pc == 1u64 {
             let x3 = nat_stack.take_last();
             if x3 == 0 {
-                odd_stack = odd_stack.push(Odd::Succ { e: Box::new(Even::Zero), alt: Box::new(None) });
+                odd_stack = odd_stack.push(Odd::Succ { e: Arc::new(Even::Zero), alt: Arc::new(None) });
                 pc = frames.last().unwrap();
                 frames = frames.pop();
                 continue;
@@ -2785,9 +2986,9 @@ pub(crate) fn even_of_nat_loop(x: Nat) -> Even {
         } else if pc == 2u64 {
             let of_nat3 = odd_stack.take_last();
             if frames.is_empty() {
-                return Even::Succ { o: Box::new(of_nat3) };
+                return Even::Succ { o: Arc::new(of_nat3) };
             } else {
-                even_stack = even_stack.push(Even::Succ { o: Box::new(of_nat3) });
+                even_stack = even_stack.push(Even::Succ { o: Arc::new(of_nat3) });
                 pc = frames.last().unwrap();
                 frames = frames.pop();
                 continue;
@@ -2796,12 +2997,12 @@ pub(crate) fn even_of_nat_loop(x: Nat) -> Even {
             let x6 = even_stack.take_last();
             let n4 = nat_stack.take_last();
             if n4 % 3 == 0 {
-                odd_stack = odd_stack.push(Odd::Succ { e: Box::new(x6), alt: Box::new(Some(Even::Zero)) });
+                odd_stack = odd_stack.push(Odd::Succ { e: Arc::new(x6), alt: Arc::new(Some(Even::Zero)) });
                 pc = frames.last().unwrap();
                 frames = frames.pop();
                 continue;
             } else {
-                odd_stack = odd_stack.push(Odd::Succ { e: Box::new(x6), alt: Box::new(None) });
+                odd_stack = odd_stack.push(Odd::Succ { e: Arc::new(x6), alt: Arc::new(None) });
                 pc = frames.last().unwrap();
                 frames = frames.pop();
                 continue;
@@ -2810,21 +3011,21 @@ pub(crate) fn even_of_nat_loop(x: Nat) -> Even {
     }
 }
 
-/// Lean: `Fixtures.Trees.Even.ofNat.rec` (Fixtures/Trees.lean:186)
+/// Lean: `Fixtures.Trees.Even.ofNat.rec` (Fixtures/Trees.lean:200)
 pub(crate) fn even_of_nat_rec(x: Nat, depth: usize) -> Even {
     if x == 0 { Even::Zero } else {
         let n = x - 1;
         let of_nat_ = if depth < 200 { odd_of_nat_rec(n, depth + 1) } else { odd_of_nat_loop(n) };
-        Even::Succ { o: Box::new(of_nat_) }
+        Even::Succ { o: Arc::new(of_nat_) }
     }
 }
 
-/// Lean: `Fixtures.Trees.Odd.ofNat` (Fixtures/Trees.lean:189)
+/// Lean: `Fixtures.Trees.Odd.ofNat` (Fixtures/Trees.lean:203)
 pub fn odd_of_nat(x: Nat) -> Odd {
     odd_of_nat_rec(x, 0)
 }
 
-/// Lean: `Fixtures.Trees.Odd.ofNat.loop` (Fixtures/Trees.lean:189)
+/// Lean: `Fixtures.Trees.Odd.ofNat.loop` (Fixtures/Trees.lean:203)
 pub(crate) fn odd_of_nat_loop(x: Nat) -> Odd {
     let mut frames: List<u64> = List::new();
     let mut nat_stack: List<Nat> = List::new();
@@ -2851,9 +3052,9 @@ pub(crate) fn odd_of_nat_loop(x: Nat) -> Odd {
             let x3 = nat_stack.take_last();
             if x3 == 0 {
                 if frames.is_empty() {
-                    return Odd::Succ { e: Box::new(Even::Zero), alt: Box::new(None) };
+                    return Odd::Succ { e: Arc::new(Even::Zero), alt: Arc::new(None) };
                 } else {
-                    odd_stack = odd_stack.push(Odd::Succ { e: Box::new(Even::Zero), alt: Box::new(None) });
+                    odd_stack = odd_stack.push(Odd::Succ { e: Arc::new(Even::Zero), alt: Arc::new(None) });
                     pc = frames.last().unwrap();
                     frames = frames.pop();
                     continue;
@@ -2868,7 +3069,7 @@ pub(crate) fn odd_of_nat_loop(x: Nat) -> Odd {
             }
         } else if pc == 2u64 {
             let of_nat3 = odd_stack.take_last();
-            even_stack = even_stack.push(Even::Succ { o: Box::new(of_nat3) });
+            even_stack = even_stack.push(Even::Succ { o: Arc::new(of_nat3) });
             pc = frames.last().unwrap();
             frames = frames.pop();
             continue;
@@ -2877,17 +3078,17 @@ pub(crate) fn odd_of_nat_loop(x: Nat) -> Odd {
             let n4 = nat_stack.take_last();
             if n4 % 3 == 0 {
                 if frames.is_empty() {
-                    return Odd::Succ { e: Box::new(x6), alt: Box::new(Some(Even::Zero)) };
+                    return Odd::Succ { e: Arc::new(x6), alt: Arc::new(Some(Even::Zero)) };
                 } else {
-                    odd_stack = odd_stack.push(Odd::Succ { e: Box::new(x6), alt: Box::new(Some(Even::Zero)) });
+                    odd_stack = odd_stack.push(Odd::Succ { e: Arc::new(x6), alt: Arc::new(Some(Even::Zero)) });
                     pc = frames.last().unwrap();
                     frames = frames.pop();
                     continue;
                 }
             } else if frames.is_empty() {
-                return Odd::Succ { e: Box::new(x6), alt: Box::new(None) };
+                return Odd::Succ { e: Arc::new(x6), alt: Arc::new(None) };
             } else {
-                odd_stack = odd_stack.push(Odd::Succ { e: Box::new(x6), alt: Box::new(None) });
+                odd_stack = odd_stack.push(Odd::Succ { e: Arc::new(x6), alt: Arc::new(None) });
                 pc = frames.last().unwrap();
                 frames = frames.pop();
                 continue;
@@ -2896,23 +3097,27 @@ pub(crate) fn odd_of_nat_loop(x: Nat) -> Odd {
     }
 }
 
-/// Lean: `Fixtures.Trees.Odd.ofNat.rec` (Fixtures/Trees.lean:189)
+/// Lean: `Fixtures.Trees.Odd.ofNat.rec` (Fixtures/Trees.lean:203)
 pub(crate) fn odd_of_nat_rec(x: Nat, depth: usize) -> Odd {
-    if x == 0 { Odd::Succ { e: Box::new(Even::Zero), alt: Box::new(None) } } else {
+    if x == 0 { Odd::Succ { e: Arc::new(Even::Zero), alt: Arc::new(None) } } else {
         let n = x - 1;
         let x5 = if depth < 200 { even_of_nat_rec(n.clone(), depth + 1) } else { even_of_nat_loop(n.clone()) };
         if n % 3 == 0 {
-            Odd::Succ { e: Box::new(x5), alt: Box::new(Some(Even::Zero)) }
-        } else { Odd::Succ { e: Box::new(x5), alt: Box::new(None) } }
+            Odd::Succ { e: Arc::new(x5), alt: Arc::new(Some(Even::Zero)) }
+        } else { Odd::Succ { e: Arc::new(x5), alt: Arc::new(None) } }
     }
 }
 
-/// Lean: `Fixtures.Trees.Even.count` (Fixtures/Trees.lean:195)
+/// Constructors on the main path, and the alternatives seen.
+///
+/// Lean: `Fixtures.Trees.Even.count` (Fixtures/Trees.lean:209)
 pub fn even_count(x: Even) -> (Nat, Nat) {
     even_count_rec(x, 0)
 }
 
-/// Lean: `Fixtures.Trees.Even.count.loop` (Fixtures/Trees.lean:195)
+/// Constructors on the main path, and the alternatives seen.
+///
+/// Lean: `Fixtures.Trees.Even.count.loop` (Fixtures/Trees.lean:209)
 pub(crate) fn even_count_loop(x: Even) -> (Nat, Nat) {
     let mut frames: List<u64> = List::new();
     let mut even_stack: List<Even> = List::new();
@@ -2936,7 +3141,7 @@ pub(crate) fn even_count_loop(x: Even) -> (Nat, Nat) {
                     }
                 }
                 Even::Succ { o: o2 } => {
-                    let o2 = *o2;
+                    let o2 = Arc::unwrap_or_clone(o2);
                     frames = frames.push(2u64);
                     odd_stack = odd_stack.push(o2);
                     pc = 1u64;
@@ -2947,8 +3152,8 @@ pub(crate) fn even_count_loop(x: Even) -> (Nat, Nat) {
             let x6 = odd_stack.take_last();
             match x6 {
                 Odd::Succ { e: e2, alt: alt2 } => {
-                    let e2 = *e2;
-                    let alt2 = *alt2;
+                    let e2 = Arc::unwrap_or_clone(e2);
+                    let alt2 = Arc::unwrap_or_clone(alt2);
                     even_opt_stack = even_opt_stack.push(alt2);
                     frames = frames.push(3u64);
                     even_stack = even_stack.push(e2);
@@ -2982,26 +3187,28 @@ pub(crate) fn even_count_loop(x: Even) -> (Nat, Nat) {
     }
 }
 
-/// Lean: `Fixtures.Trees.Even.count.rec` (Fixtures/Trees.lean:195)
+/// Constructors on the main path, and the alternatives seen.
+///
+/// Lean: `Fixtures.Trees.Even.count.rec` (Fixtures/Trees.lean:209)
 pub(crate) fn even_count_rec(x: Even, depth: usize) -> (Nat, Nat) {
     match x {
         Even::Zero => (Nat::from(1), Nat::from(0)),
         Even::Succ { o } => {
-            let o = *o;
+            let o = Arc::unwrap_or_clone(o);
             let x5 = if depth < 200 { odd_count_rec(o, depth + 1) } else { odd_count_loop(o) };
-            let fst = x5.0.clone();
+            let fst = x5.0;
             let snd = x5.1;
             (fst + 1, snd)
         }
     }
 }
 
-/// Lean: `Fixtures.Trees.Odd.count` (Fixtures/Trees.lean:199)
+/// Lean: `Fixtures.Trees.Odd.count` (Fixtures/Trees.lean:213)
 pub fn odd_count(x: Odd) -> (Nat, Nat) {
     odd_count_rec(x, 0)
 }
 
-/// Lean: `Fixtures.Trees.Odd.count.loop` (Fixtures/Trees.lean:199)
+/// Lean: `Fixtures.Trees.Odd.count.loop` (Fixtures/Trees.lean:213)
 pub(crate) fn odd_count_loop(x: Odd) -> (Nat, Nat) {
     let mut frames: List<u64> = List::new();
     let mut even_stack: List<Even> = List::new();
@@ -3025,7 +3232,7 @@ pub(crate) fn odd_count_loop(x: Odd) -> (Nat, Nat) {
                     }
                 }
                 Even::Succ { o: o2 } => {
-                    let o2 = *o2;
+                    let o2 = Arc::unwrap_or_clone(o2);
                     frames = frames.push(2u64);
                     odd_stack = odd_stack.push(o2);
                     pc = 1u64;
@@ -3036,8 +3243,8 @@ pub(crate) fn odd_count_loop(x: Odd) -> (Nat, Nat) {
             let x6 = odd_stack.take_last();
             match x6 {
                 Odd::Succ { e: e2, alt: alt2 } => {
-                    let e2 = *e2;
-                    let alt2 = *alt2;
+                    let e2 = Arc::unwrap_or_clone(e2);
+                    let alt2 = Arc::unwrap_or_clone(alt2);
                     even_opt_stack = even_opt_stack.push(alt2);
                     frames = frames.push(3u64);
                     even_stack = even_stack.push(e2);
@@ -3071,14 +3278,14 @@ pub(crate) fn odd_count_loop(x: Odd) -> (Nat, Nat) {
     }
 }
 
-/// Lean: `Fixtures.Trees.Odd.count.rec` (Fixtures/Trees.lean:199)
+/// Lean: `Fixtures.Trees.Odd.count.rec` (Fixtures/Trees.lean:213)
 pub(crate) fn odd_count_rec(x: Odd, depth: usize) -> (Nat, Nat) {
     match x {
         Odd::Succ { e, alt } => {
-            let e = *e;
-            let alt = *alt;
+            let e = Arc::unwrap_or_clone(e);
+            let alt = Arc::unwrap_or_clone(alt);
             let x2 = if depth < 200 { even_count_rec(e, depth + 1) } else { even_count_loop(e) };
-            let fst = x2.0.clone();
+            let fst = x2.0;
             let snd = x2.1;
             let y = if alt.is_some() { Nat::from(1) } else { Nat::from(0) };
             (fst + 1, snd + y)
@@ -3086,13 +3293,15 @@ pub(crate) fn odd_count_rec(x: Odd, depth: usize) -> (Nat, Nat) {
     }
 }
 
-/// Lean: `Fixtures.Trees.Chain.down` (Fixtures/Trees.lean:203)
+/// `n`, `n-1`, …, `0`.
+///
+/// Lean: `Fixtures.Trees.Chain.down` (Fixtures/Trees.lean:217)
 pub fn chain_down(mut x: Nat) -> Chain {
     let mut n_stack: List<Nat> = List::new();
     let mut depth = Nat::from(0);
     loop {
         if x == 0 {
-            let mut result = Chain::Link { n: Nat::from(0), next: Box::new(None) };
+            let mut result = Chain::Link { n: Nat::from(0), next: Arc::new(None) };
             loop {
                 if depth == 0 {
                     return result;
@@ -3100,7 +3309,7 @@ pub fn chain_down(mut x: Nat) -> Chain {
                     depth = depth - 1;
                     let n2 = n_stack.take_last();
                     let r2 = result;
-                    result = Chain::Link { n: n2 + 1, next: Box::new(Some(r2)) };
+                    result = Chain::Link { n: n2 + 1, next: Arc::new(Some(r2)) };
                     continue;
                 }
             }
@@ -3114,14 +3323,16 @@ pub fn chain_down(mut x: Nat) -> Chain {
     }
 }
 
-/// Lean: `Fixtures.Trees.Chain.sum` (Fixtures/Trees.lean:208)
+/// The sum of the links.
+///
+/// Lean: `Fixtures.Trees.Chain.sum` (Fixtures/Trees.lean:222)
 pub fn chain_sum(mut x: Chain) -> Nat {
     let mut n_stack: List<Nat> = List::new();
     let mut depth = Nat::from(0);
     loop {
         match x {
             Chain::Link { n, next: next2 } => {
-                let next2 = *next2;
+                let next2 = Arc::unwrap_or_clone(next2);
                 match next2 {
                     None => {
                         let mut result = n;
@@ -3144,6 +3355,69 @@ pub fn chain_sum(mut x: Chain) -> Nat {
                         continue;
                     }
                 }
+            }
+        }
+    }
+}
+
+/// `n`, `n-1`, …, `1`, then `stop`.
+///
+/// Lean: `Fixtures.Trees.Held.down` (Fixtures/Trees.lean:227)
+pub fn held_down(mut x: Nat) -> Held {
+    let mut n_stack: List<Nat> = List::new();
+    let mut depth = Nat::from(0);
+    loop {
+        if x == 0 {
+            let mut result = Held::Stop;
+            loop {
+                if depth == 0 {
+                    return result;
+                } else {
+                    depth = depth - 1;
+                    let n2 = n_stack.take_last();
+                    let r2 = result;
+                    result = Held::Held { n: n2 + 1, next: Arc::new(Hold { w: Wrap { val: r2 } }) };
+                    continue;
+                }
+            }
+        } else {
+            let n = x - 1;
+            n_stack = n_stack.push(n.clone());
+            depth = depth + 1;
+            x = n;
+            continue;
+        }
+    }
+}
+
+/// The sum of the links.
+///
+/// Lean: `Fixtures.Trees.Held.sum` (Fixtures/Trees.lean:232)
+pub fn held_sum(mut x: Held) -> Nat {
+    let mut n_stack: List<Nat> = List::new();
+    let mut depth = Nat::from(0);
+    loop {
+        match x {
+            Held::Stop => {
+                let mut result = Nat::from(0);
+                loop {
+                    if depth == 0 {
+                        return result;
+                    } else {
+                        depth = depth - 1;
+                        let n2 = n_stack.take_last();
+                        let r2 = result;
+                        result = n2 + r2;
+                        continue;
+                    }
+                }
+            }
+            Held::Held { n, next: next2 } => {
+                let next2 = Arc::unwrap_or_clone(next2);
+                n_stack = n_stack.push(n);
+                depth = depth + 1;
+                x = next2.w.val;
+                continue;
             }
         }
     }

@@ -18,17 +18,17 @@ function inArray(): readonly bigint[] {
 }
 
 /** Lean: `Fixtures.Literals.mapKey` (Fixtures/Literals.lean:14) */
-function mapKey(m: ReadonlyMap<bigint, bigint>): ReadonlyMap<bigint, bigint> {
+function mapKey(m: rt.HashMap<bigint, bigint>): rt.HashMap<bigint, bigint> {
   return rt.mapInsert(m, 5n, 1n);
 }
 
 /** Lean: `Fixtures.Literals.mapVal` (Fixtures/Literals.lean:15) */
-function mapVal(m: ReadonlyMap<bigint, bigint>): ReadonlyMap<bigint, bigint> {
+function mapVal(m: rt.HashMap<bigint, bigint>): rt.HashMap<bigint, bigint> {
   return rt.mapInsert(m, 5n, 1n);
 }
 
 /** Lean: `Fixtures.Literals.mapGet` (Fixtures/Literals.lean:16) */
-function mapGet(m: ReadonlyMap<bigint, bigint>): bigint {
+function mapGet(m: rt.HashMap<bigint, bigint>): bigint {
   return rt.mapGetD(m, 5n, 0n);
 }
 
@@ -38,7 +38,7 @@ function mkBytes(): Bytes {
 }
 
 /** Lean: `Fixtures.Literals.twice` (Fixtures/Literals.lean:23) */
-function twice<A>(x: A): readonly A[] {
+function twice<A extends {}>(x: A): readonly A[] {
   return [x, x];
 }
 
@@ -66,9 +66,9 @@ function cons16(xs: readonly bigint[]): readonly bigint[] {
   } else if (w === "array") {
     return List_toString(x17, [...inArray(), BigInt.asUintN(32, k)].map((x3: bigint): bigint => x3));
   } else if (w === "map") {
-    const x40: ReadonlyMap<bigint, bigint> = rt.mapEmpty();
+    const x40: rt.HashMap<bigint, bigint> = rt.mapEmpty();
     const a = mapKey(rt.mapInsert(x40, u, k));
-    const x45: ReadonlyMap<bigint, bigint> = rt.mapEmpty();
+    const x45: rt.HashMap<bigint, bigint> = rt.mapEmpty();
     const b2 = mapVal(rt.mapInsert(x45, k, u));
     return String(mapGet(a)) + " " + String(BigInt(a.size)) + " " + String(rt.mapGetD(b2, 5n, 0n)) + " " + String(BigInt(b2.size));
   } else if (w === "struct") {

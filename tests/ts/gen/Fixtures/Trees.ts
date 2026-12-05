@@ -3322,7 +3322,7 @@ export function Held_down(x: bigint): Held {
           depth = rt.natSub(depth, 1n);
           const n2 = rt.stackTop(nStack);
           nStack = rt.stackPop(nStack);
-          const r2 = result as Held;
+          const r2: Held = result as Held;
           result = { tag: "held", n: n2 + 1n, next: { w: { val: r2 } } };
           continue;
         }
@@ -3352,12 +3352,11 @@ export function Held_sum(x: Held): bigint {
             depth = rt.natSub(depth, 1n);
             const n2 = rt.stackTop(nStack);
             nStack = rt.stackPop(nStack);
-            const r2 = result;
+            const r2: bigint = result;
             result = n2 + r2;
             continue;
           }
         }
-        break;
       }
       case "held": {
         const n = x.n;

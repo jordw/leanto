@@ -74,6 +74,8 @@ pub fn lit() -> u64 {
     6
 }
 
+/// Conversions to and from the other widths.
+///
 /// Lean: `Fixtures.USizes.widths` (Fixtures/USizes.lean:25)
 pub fn widths(a: u64) -> (Nat, (Nat, (Nat, Nat))) {
     let x3 = Nat::from(a).to_u32_wrapping();
@@ -89,6 +91,9 @@ pub fn widths(a: u64) -> (Nat, (Nat, (Nat, Nat))) {
     )
 }
 
+/// A `USize` as the state of a `for` loop over an array: the loop's index
+/// is a `Nat`, its state a `UInt64`.
+///
 /// Lean: `Fixtures.USizes.sumScaled` (Fixtures/USizes.lean:29)
 pub fn sum_scaled(xs: List<Nat>, k: u64) -> u64 {
     let acc = 0;
@@ -96,6 +101,8 @@ pub fn sum_scaled(xs: List<Nat>, k: u64) -> u64 {
     sum_scaled_for_in_unsafe_loop(k, xs, sz, Nat::from(0), acc)
 }
 
+/// The user's own `usize` and `uget`.
+///
 /// Lean: `Fixtures.USizes.sizeTimes` (Fixtures/USizes.lean:37)
 pub fn size_times(xs: List<Nat>, k: u64) -> u64 {
     xs.length().to_u64_wrapping().wrapping_mul(k)
@@ -106,6 +113,9 @@ pub fn get_at(xs: List<Nat>, i: u64) -> Nat {
     if i < xs.length() { xs.at(&Nat::from(i)) } else { Nat::from(0) }
 }
 
+/// `xs.usize` in a function with a `for` loop over `xs`: Lean's compiler
+/// shares it with the loop's size, which stays a `Nat` for the loop.
+///
 /// Lean: `Fixtures.USizes.loopAndSize` (Fixtures/USizes.lean:42)
 pub fn loop_and_size(xs: List<Nat>, k: u64) -> (Nat, u64) {
     let acc = Nat::from(0);
@@ -116,6 +126,8 @@ pub fn loop_and_size(xs: List<Nat>, k: u64) -> (Nat, u64) {
     )
 }
 
+/// `xs.usize` as the initial state of a loop over `xs`.
+///
 /// Lean: `Fixtures.USizes.sizeAsState` (Fixtures/USizes.lean:50)
 pub fn size_as_state(xs: List<Nat>, k: u64) -> u64 {
     let acc = xs.length().to_u64_wrapping();
@@ -123,8 +135,8 @@ pub fn size_as_state(xs: List<Nat>, k: u64) -> u64 {
 }
 
 /// Lean: `Fixtures.USizes.nums` (Fixtures/USizes.lean:62)
-pub(crate) fn nums(arg: String) -> List<Nat> {
-    rt::str_split_on(&arg, &String::from(",")).filter_map(leanto_impl_string_to_nat_)
+pub(crate) fn nums(arg: &str) -> List<Nat> {
+    rt::str_split_on(arg, &String::from(",")).filter_map(|s| leanto_impl_string_to_nat_(&s))
 }
 
 /// Lean: `Fixtures.USizes.showNats` (Fixtures/USizes.lean:64)
@@ -132,9 +144,12 @@ pub(crate) fn show_nats(xs: List<Nat>) -> String {
     rt::str_intercalate(&String::from(","), &xs.map(|n| n.to_string()))
 }
 
+/// `w` on the numbers in `arg` (`a,b`, or `k,x₁,x₂,…` for the array
+/// functions), each read as a `USize` with `USize.ofNat` (wrapping).
+///
 /// Lean: `Fixtures.USizes.runUSize` (Fixtures/USizes.lean:66)
 pub fn run_u_size(w: String, arg: String) -> String {
-    let ns = nums(arg);
+    let ns = nums(&arg);
     let x2 = ns.head_d(Nat::from(0));
     let a = x2.to_u64_wrapping();
     let x4 = ns.drop(&Nat::from(1));

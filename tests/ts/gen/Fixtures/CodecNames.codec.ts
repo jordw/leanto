@@ -5,6 +5,7 @@ import type { Frame, Sink, Wrap } from "../Fixtures/CodecNames.ts";
 /** JSON codec of `Sink` (Lean `Fixtures.CodecNames.Sink`, docs/design.md §3.5). */
 export const SinkCodec: rt.Codec<Sink> = {
   encode: (v): rt.Json => {
+    if (!rt.inCodec) return rt.encodeOutermost(SinkCodec, v);
     switch (v.tag) {
       case "buf": return { tag: "buf", out: v.out, v: rt.natCodec.encode(v.v) };
       case "read": return { tag: "read", j: rt.natCodec.encode(v.j), o: v.o, path: rt.listCodec(rt.natCodec).encode(v.path) };
@@ -13,10 +14,28 @@ export const SinkCodec: rt.Codec<Sink> = {
     }
   },
   decode: (j, path = "$") => {
+    if (!rt.inCodec) return rt.decodeOutermost(SinkCodec, j, path);
     const o = rt.decodeObject(j, path, "a Sink (an object with a \"tag\")");
     switch (rt.decodeTag(o, path, "Sink", ["buf", "read", "swap", "empty"])) {
       case "buf": return { tag: "buf", out: rt.decodeField(o, path, "out", rt.stringCodec), v: rt.decodeField(o, path, "v", rt.natCodec) };
       case "read": return { tag: "read", j: rt.decodeField(o, path, "j", rt.natCodec), o: rt.decodeField(o, path, "o", rt.stringCodec), path: rt.decodeField(o, path, "path", rt.listCodec(rt.natCodec)) };
+      case "swap": return { tag: "swap", f1: rt.decodeField(o, path, "f1", rt.natCodec), f0: rt.decodeField(o, path, "f0", rt.stringCodec) };
+      case "empty": return { tag: "empty" };
+    }
+  },
+  *encodeSteps(v): rt.Steps<rt.Json> {
+    switch (v.tag) {
+      case "buf": return { tag: "buf", out: v.out, v: rt.natCodec.encode(v.v) };
+      case "read": return { tag: "read", j: rt.natCodec.encode(v.j), o: v.o, path: yield* rt.encodeStep(rt.listCodec(rt.natCodec), v.path) };
+      case "swap": return { tag: "swap", f1: rt.natCodec.encode(v.f1), f0: v.f0 };
+      case "empty": return { tag: "empty" };
+    }
+  },
+  *decodeSteps(j, path) {
+    const o = rt.decodeObject(j, path, "a Sink (an object with a \"tag\")");
+    switch (rt.decodeTag(o, path, "Sink", ["buf", "read", "swap", "empty"])) {
+      case "buf": return { tag: "buf", out: rt.decodeField(o, path, "out", rt.stringCodec), v: rt.decodeField(o, path, "v", rt.natCodec) };
+      case "read": return { tag: "read", j: rt.decodeField(o, path, "j", rt.natCodec), o: rt.decodeField(o, path, "o", rt.stringCodec), path: yield* rt.decodeFieldStep(o, path, "path", rt.listCodec(rt.natCodec)) };
       case "swap": return { tag: "swap", f1: rt.decodeField(o, path, "f1", rt.natCodec), f0: rt.decodeField(o, path, "f0", rt.stringCodec) };
       case "empty": return { tag: "empty" };
     }
@@ -34,10 +53,18 @@ export function decodeSink(j: unknown): Sink {
 
 /** JSON codec of `Frame` (Lean `Fixtures.CodecNames.Frame`, docs/design.md §3.5). */
 export const FrameCodec: rt.Codec<Frame> = {
-  encode: (v): rt.Json => ({ out: rt.natCodec.encode(v.out), v: v.v, j: v.j, o: rt.listCodec(SinkCodec).encode(v.o) }),
+  encode: (v): rt.Json => rt.inCodec ? ({ out: rt.natCodec.encode(v.out), v: v.v, j: v.j, o: rt.listCodec(SinkCodec).encode(v.o) }) : rt.encodeOutermost(FrameCodec, v),
   decode: (j, path = "$") => {
+    if (!rt.inCodec) return rt.decodeOutermost(FrameCodec, j, path);
     const o = rt.decodeObject(j, path, "a Frame (an object)");
     return { out: rt.decodeField(o, path, "out", rt.natCodec), v: rt.decodeField(o, path, "v", rt.stringCodec), j: rt.decodeField(o, path, "j", rt.boolCodec), o: rt.decodeField(o, path, "o", rt.listCodec(SinkCodec)) };
+  },
+  *encodeSteps(v): rt.Steps<rt.Json> {
+    return { out: rt.natCodec.encode(v.out), v: v.v, j: v.j, o: yield* rt.encodeStep(rt.listCodec(SinkCodec), v.o) };
+  },
+  *decodeSteps(j, path) {
+    const o = rt.decodeObject(j, path, "a Frame (an object)");
+    return { out: rt.decodeField(o, path, "out", rt.natCodec), v: rt.decodeField(o, path, "v", rt.stringCodec), j: rt.decodeField(o, path, "j", rt.boolCodec), o: yield* rt.decodeFieldStep(o, path, "o", rt.listCodec(SinkCodec)) };
   },
 };
 
@@ -52,19 +79,35 @@ export function decodeFrame(j: unknown): Frame {
 
 /** JSON codec of `Wrap` (Lean `Fixtures.CodecNames.Wrap`, docs/design.md §3.5). */
 export function WrapCodec<A>(cA: rt.Codec<A>): rt.Codec<Wrap<A>> {
-  return {
+  const self: rt.Codec<Wrap<A>> = {
     encode: (v): rt.Json => {
+      if (!rt.inCodec) return rt.encodeOutermost(self, v);
       switch (v.tag) {
         case "one": return { tag: "one", e_a: cA.encode(v.e_a), out: rt.listCodec(cA).encode(v.out) };
         case "none": return { tag: "none" };
       }
     },
     decode: (j, path = "$") => {
+      if (!rt.inCodec) return rt.decodeOutermost(self, j, path);
       const o = rt.decodeObject(j, path, "a Wrap (an object with a \"tag\")");
       switch (rt.decodeTag(o, path, "Wrap", ["one", "none"])) {
         case "one": return { tag: "one", e_a: rt.decodeField(o, path, "e_a", cA), out: rt.decodeField(o, path, "out", rt.listCodec(cA)) };
         case "none": return { tag: "none" };
       }
     },
+    *encodeSteps(v): rt.Steps<rt.Json> {
+      switch (v.tag) {
+        case "one": return { tag: "one", e_a: yield* rt.encodeStep(cA, v.e_a), out: yield* rt.encodeStep(rt.listCodec(cA), v.out) };
+        case "none": return { tag: "none" };
+      }
+    },
+    *decodeSteps(j, path) {
+      const o = rt.decodeObject(j, path, "a Wrap (an object with a \"tag\")");
+      switch (rt.decodeTag(o, path, "Wrap", ["one", "none"])) {
+        case "one": return { tag: "one", e_a: yield* rt.decodeFieldStep(o, path, "e_a", cA), out: yield* rt.decodeFieldStep(o, path, "out", rt.listCodec(cA)) };
+        case "none": return { tag: "none" };
+      }
+    },
   };
+  return self;
 }

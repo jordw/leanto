@@ -37,7 +37,7 @@ export type Ordering = "lt" | "eq" | "gt";
 }
 
 /** Lean: `List.elem._boxed.OptionT` (Init/Data/List/Basic.lean:774) */
-/** @internal */ export function List_elem_at_OptionT<T>(inst: BEq<T | null>, a: T | null, x: ReadonlyArray<T | null>): boolean {
+/** @internal */ export function List_elem_at_OptionT<T extends {}>(inst: BEq<T | null>, a: T | null, x: ReadonlyArray<T | null>): boolean {
   let i: number = 0;
   while (true) {
     if (i >= x.length) {
@@ -166,7 +166,7 @@ export type Ordering = "lt" | "eq" | "gt";
 }
 
 /** Lean: `instBEqOption` (Init/Core.lean:19) */
-/** @internal */ export function instBEqOption<A>(inst: BEq<A>): BEq<A | null> {
+/** @internal */ export function instBEqOption<A extends {}>(inst: BEq<A>): BEq<A | null> {
   return { beq: (x: A | null, x2: A | null): boolean => instBEqOption_beq(inst, x, x2) };
 }
 
