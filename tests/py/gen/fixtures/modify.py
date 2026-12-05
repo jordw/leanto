@@ -22,13 +22,14 @@ def _modify_strs_map_tr_loop(a: tuple[int, ...], a2: tuple[str, ...]) -> tuple[s
 
 def _modify_loop_legacy_range_for_in_loop(range_: Std_Legacy_Range, b: tuple[int, ...], i: int) -> tuple[int, ...]:
     """Lean: `_private.Init.Data.Range.Basic.0.Std.Legacy.Range.forIn'.loop._at_.Fixtures.Modify.modifyLoop.spec_0` (Fixtures/Modify.lean:8)."""
+    b = rt.own(b)
     while True:
         if i < range_.stop:
             a: tuple[int, ...]
             if i < len(b):
                 v = b[i]
                 xs_ = b
-                a = rt.array_set(xs_, i, v + i + 1)
+                a = rt.set_owned(xs_, i, v + i + 1)
             else:
                 a = b
             b, i = a, i + range_.step
@@ -39,6 +40,7 @@ def _modify_loop_legacy_range_for_in_loop(range_: Std_Legacy_Range, b: tuple[int
 
 def _modify_strs_legacy_range_for_in_loop(n: int, range_: Std_Legacy_Range, b: tuple[str, ...], i: int) -> tuple[str, ...]:
     """Lean: `_private.Init.Data.Range.Basic.0.Std.Legacy.Range.forIn'.loop._at_.Fixtures.Modify.modifyStrs.spec_1` (Fixtures/Modify.lean:14)."""
+    b = rt.own(b)
     while True:
         if i < range_.stop:
             a: tuple[str, ...]
@@ -46,14 +48,14 @@ def _modify_strs_legacy_range_for_in_loop(n: int, range_: Std_Legacy_Range, b: t
             if i < len(b):
                 v = b[i]
                 xs_ = b
-                y = rt.array_set(xs_, i, v + "!")
+                y = rt.set_owned(xs_, i, v + "!")
             else:
                 y = b
             x9 = rt.nat_sub(n, i)
             if x9 < len(y):
                 v2 = y[x9]
                 xs_2 = y
-                a = rt.array_set(xs_2, x9, v2 + "?")
+                a = rt.set_owned(xs_2, x9, v2 + "?")
             else:
                 a = y
             b, i = a, i + range_.step
@@ -77,8 +79,8 @@ def _modify_strs(n: int) -> tuple[str, ...]:
 def run_modify(w: str, n: int) -> str:
     """Lean: `Fixtures.Modify.runModify` (Fixtures/Modify.lean:22)."""
     if w == "nats":
-        return "#" + list_to_string(inst_to_string_nat(), _modify_loop(n))
+        return "#" + list_to_string(inst_to_string_nat(), rt.freeze(_modify_loop(n)))
     elif w == "strs":
-        return "#" + list_to_string(inst_to_string_string(), _modify_strs(n))
+        return "#" + list_to_string(inst_to_string_string(), rt.freeze(_modify_strs(n)))
     else:
         return "bad which"

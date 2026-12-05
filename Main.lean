@@ -26,15 +26,21 @@ def usage : String :=
        leanto check <Module|Dir>...               every Spec.* has a proof without sorry or extra axioms
        leanto summary <Module|Dir>...             Markdown summary of the specs, for a PR description"
 
+initialize rootRef : IO.Ref (Option System.FilePath) ← IO.mkRef none
+
+/-- The trust level leanto imports with: 0, so any declaration leanto itself
+adds to the environment is checked by the kernel. (Imported declarations are
+never re-checked by `importModules`, at any trust level: `leanto check`
+trusts the `.olean` files `lake build` wrote.) -/
+def trustLevel : UInt32 := 0
+
 /-- Import `mod` with environment extensions loaded: without `loadExts`, matcher
 info, instances and other extension state are missing, and the LCNF passes
 silently do less (e.g. `match_1` is not inlined into `cases`). -/
-initialize rootRef : IO.Ref (Option System.FilePath) ← IO.mkRef none
-
 def loadEnv (mod : Name) : IO Environment := do
   let (sysroot, sp) ← Leanto.Host.setup (← rootRef.get)
   initSearchPath sysroot sp
-  importModules #[{ module := mod }] {} (trustLevel := 1024) (loadExts := true)
+  importModules #[{ module := mod }] {} (trustLevel := trustLevel) (loadExts := true)
 
 def runCore (env : Environment) (x : CoreM α) : IO α := do
   let (a, _) ← x.toIO { fileName := "<leanto>", fileMap := default } { env }
@@ -61,6 +67,81 @@ def dumpIr (mod : Name) : IO UInt32 := do
   IO.println (Lean.toJson mods).pretty
   return 0
 
+/-! ## Writing into `--out`
+
+`--out` may hold anything (it is often a directory in the user's repository,
+which a pull request can fill with symlinks), so leanto writes and removes
+only regular files reached through real directories inside it: never through a
+symlink, never a directory, never a path that leaves it. -/
+
+/-- The name of the file in `--out` that lists what the last run wrote. -/
+def manifestName : String := ".leanto-files"
+
+/-- A plain relative path: components separated by `/`, none empty, `.` or
+`..`, and no `\\` or `:` (Windows separators and drive letters), so it
+cannot leave the directory it is joined to. -/
+def safeRelative (p : String) : Bool :=
+  !p.isEmpty && (p.splitOn "/").all fun c =>
+    !c.isEmpty && c != "." && c != ".." && !c.any (fun ch => ch == '\\' || ch == ':' || ch == '\x00')
+
+/-- The type of the entry at `p` itself (a symlink is `.symlink`, not what it
+points to), or `none` if there is none. -/
+def entryType? (p : System.FilePath) : IO (Option IO.FS.FileType) := do
+  try return some (← p.symlinkMetadata).type
+  catch | .noFileOrDirectory .. => return none
+        | e => throw e
+
+/-- `out / rel` if every directory between them is a real directory (not a
+symlink): missing ones are created with `create`, else give `none`. Throws if
+`rel` is not `safeRelative` or a directory on the way is not a directory. -/
+def underOut (out : System.FilePath) (rel : String) (create : Bool) :
+    IO (Option System.FilePath) := do
+  unless safeRelative rel do
+    throw <| IO.userError s!"{rel}: not a plain relative path inside {out}"
+  let mut dir := out
+  for part in (rel.splitOn "/").dropLast do
+    dir := dir / part
+    match ← entryType? dir with
+    | some .dir => pure ()
+    | none => if create then IO.FS.createDir dir else return none
+    | some _ => throw <| IO.userError <|
+        s!"{dir}: not a directory (a symlink or a file): leanto writes only inside {out}"
+  return some (out / rel)
+
+/-- Write `files` into `out`, then the manifest. `.leanto-files` in `out` lists
+what the previous run wrote: files it lists that this run does not write
+are stale and removed. Files leanto did not write are never touched; neither is
+anything the manifest names that is not a regular file inside `out` (the
+manifest is a file in the user's tree, so it is not trusted). -/
+def writeOut (out : System.FilePath) (files : Array (String × String)) : IO Unit := do
+  let paths := files.map (·.1)
+  IO.FS.createDirAll out
+  let manifest := out / manifestName
+  let old ← match ← entryType? manifest with
+    | none => pure #[]
+    | some .file => IO.FS.lines manifest
+    | some _ => throw <| IO.userError s!"{manifest}: not a regular file (a symlink or a directory)"
+  for p in old do
+    if p.isEmpty || paths.contains p then continue
+    try
+      let some file ← underOut out p (create := false) | continue
+      match ← entryType? file with
+      | none => pure ()
+      | some .file =>
+        IO.FS.removeFile file
+        IO.println s!"removed {file}"
+      | some _ => throw <| IO.userError s!"{file}: not a regular file (a symlink or a directory)"
+    catch e => IO.eprintln s!"leanto: not removed: {e}"
+  for (path, contents) in files do
+    let some file ← underOut out path (create := true) | unreachable!
+    match ← entryType? file with
+    | none | some .file => IO.FS.writeFile file contents
+    | some _ => throw <| IO.userError <|
+        s!"{file}: not a regular file (a symlink or a directory): leanto writes only inside {out}"
+    IO.println s!"wrote {file}"
+  IO.FS.writeFile manifest <| String.join <|
+    (paths.qsort (· < ·)).toList.map (· ++ "\n")
+
 def gen (mod : Name) (lang : String) (out : System.FilePath) (goModule := "leanto.gen")
     (tsImports : Leanto.Backend.TSImports.ImportStyle := .ts)
     (runtime : Leanto.Backend.Runtime.RuntimeMode := .file) (tsCodecs := true) : IO UInt32 := do
@@ -83,8 +164,10 @@ def gen (mod : Name) (lang : String) (out : System.FilePath) (goModule := "leant
   -- arrays nothing else holds, in variables, structure fields and across
   -- calls, are updated in place (Leanto/Own.lean); lists built by `::` and
   -- strings too (Leanto/InPlace.lean). Rust counts references itself,
-  -- Python's tuples cannot change, JavaScript's strings are ropes
-  let mods := if ["ts", "rb", "java", "go"].contains lang then Leanto.IR.Own.run mods else mods
+  -- JavaScript's strings are ropes. Python's owned arrays are lists, frozen
+  -- to tuples where ownership ends (Leanto/Own.lean, "Python")
+  let mods := if ["ts", "rb", "java", "go"].contains lang then Leanto.IR.Own.run mods
+    else if lang == "py" then Leanto.IR.Own.run mods (freeze := true) else mods
   let mods := if lang == "rs" then mods else Leanto.IR.InPlace.inPlace
     { arrays := false, conses := true, strings := lang != "ts" } mods
   let pkg (f : Array (String × String) → Array (String × String)) (files : Array (String × String)) :=
@@ -98,49 +181,38 @@ def gen (mod : Name) (lang : String) (out : System.FilePath) (goModule := "leant
     | _ => Leanto.Backend.TSPackage.apply runtime (Leanto.Backend.TSCodec.generate mods tsImports tsCodecs)
   if let some e := Leanto.Backend.Paths.fileClash lang (mods.map (·.name)) (files.map (·.1)) then
     IO.eprintln s!"error: {e}"; return 1
-  -- `.leanto-files` in `out` lists what the previous run wrote: files it
-  -- listed that this run does not write are stale and removed. Files leanto
-  -- did not write are never touched.
-  let manifest := out / manifestName
-  let old ← if ← manifest.pathExists then IO.FS.lines manifest else pure #[]
-  let paths := files.map (·.1)
-  for p in old do
-    if p.isEmpty || paths.contains p || !safeRelative p then continue
-    let file := out / p
-    if ← file.pathExists then
-      IO.FS.removeFile file
-      IO.println s!"removed {file}"
-  for (path, contents) in files do
-    let file := out / path
-    if let some dir := file.parent then IO.FS.createDirAll dir
-    IO.FS.writeFile file contents
-    IO.println s!"wrote {file}"
-  IO.FS.writeFile manifest <| String.join <|
-    (paths.qsort (· < ·)).toList.map (· ++ "\n")
+  writeOut out files
   return 0
-where
-  manifestName := ".leanto-files"
-  /-- A path inside `out`: relative, no `..` (the manifest is a file in the
-  user's tree, so do not trust it to stay inside `out`). -/
-  safeRelative (p : String) : Bool :=
-    !p.startsWith "/" && !(p.splitOn "/").contains ".."
 
 /-! ## `leanto check` and `leanto summary`: Specs ↔ Proofs (Leanto/Specs.lean) -/
+
+/-- A `check`/`summary` argument as a module name: `Specs`, `Specs.Money`,
+and the path forms `Specs/`, `./Specs/Money.lean` all work. `none` if it is
+not one (empty, or a component that is empty, `.` or `..`). -/
+def moduleArg? (arg : String) : Option String := Id.run do
+  let mut a := arg
+  while a.startsWith "./" do a := (a.drop 2).toString
+  while a.endsWith "/" do a := (a.dropEnd 1).toString
+  if a.endsWith ".lean" then a := (a.dropEnd 5).toString
+  let parts := a.splitOn "/" |>.flatMap (·.splitOn ".")
+  if parts.any (·.isEmpty) then return none
+  return some (".".intercalate parts)
 
 /-- `Specs` names the module `Specs.lean` if it exists, plus every module in
 the directory `Specs/`. -/
 partial def expandModule (root : System.FilePath) (arg : String) : IO (Array Name) := do
-  let base : System.FilePath := root / (arg.replace "." "/")
-  let pre := root.toString ++ "/"
+  let some m := moduleArg? arg
+    | throw <| IO.userError s!"{arg}: not a module name (Specs.Money) or a path to one (Specs/Money.lean)"
+  let base : System.FilePath := root / (m.replace "." "/")
+  let pre := base.toString ++ "/"
   let mut mods := #[]
-  if ← (base.addExtension "lean").pathExists then mods := mods.push arg.toName
+  if ← (base.addExtension "lean").pathExists then mods := mods.push m.toName
   if ← base.isDir then
     let files ← base.walkDir
     for f in files.qsort (·.toString < ·.toString) do
-      if f.extension == some "lean" then
-        let rel := (f.withExtension "").toString
-        let rel := if rel.startsWith pre then (rel.drop pre.length).toString else rel
-        mods := mods.push (rel.replace "/" ".").toName
+      let rel := (f.withExtension "").toString
+      if f.extension == some "lean" && rel.startsWith pre then
+        mods := mods.push (m ++ "." ++ (rel.drop pre.length).toString.replace "/" ".").toName
   if mods.isEmpty then throw <| IO.userError s!"no module or directory {arg} in {root}"
   return mods
 
@@ -151,7 +223,7 @@ def specReport (args : List String) : IO (Option (Environment × Leanto.Specs.Re
   let mods ← args.toArray.flatMapM (expandModule (root?.getD "."))
   let (sysroot, sp) ← Leanto.Host.setup root?
   initSearchPath sysroot sp
-  let env ← importModules (mods.map ({ module := · })) {} (trustLevel := 1024) (loadExts := true)
+  let env ← importModules (mods.map ({ module := · })) {} (trustLevel := trustLevel) (loadExts := true)
   let r ← runCore env (Leanto.Specs.check mods.contains mods.contains)
   return some (env, r)
 
@@ -213,6 +285,13 @@ def run : List String → IO UInt32
     IO.eprintln usage
     return 2
 
+/-- Every command but `--version` imports the host's modules with their
+environment extensions loaded (`loadExts := true`: the `@[leanto]` attribute,
+matcher info, instances), which Lean allows only after
+`enableInitializersExecution`, because loading them runs the `initialize`
+declarations of the imported modules. So leanto runs the host project's
+initializers, as `lean` and `lake build` do: run it only on projects whose
+code you would build (SECURITY.md, "Running leanto on a project"). -/
 unsafe def main (args : List String) : IO UInt32 := do
   enableInitializersExecution
   match args with
