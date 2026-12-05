@@ -76,6 +76,24 @@ hit the first two items below.
   returns `null` where Lean returns `some none`. Call it at a non-`Option`
   type, or export a function at the concrete `Option` type, which leanto
   then copies.
+- **JSON from the host** (the generated codecs, design.md §3.5) may nest
+  arrays and objects at most 512 deep (`rt::MAX_JSON_DEPTH` in Rust):
+  deeper text is a decode error, so a value of a recursive type nested
+  deeper than that cannot be decoded. Encoding (`to_json`), `Debug`, `==`
+  and dropping a deep value of a recursive type still recurse on the host's
+  stack in Rust (R3/R19 of audit/rs/REPORT.md).
+- **Host values past a bound** (Rust): `Nat53`/`Int53` are `u64`/`i64`, and
+  nothing stops a host from passing a value past 2^53 − 1, which no Lean
+  value is. Arithmetic then computes Lean's definition on the value as
+  given, exactly, and saturates as `Nat53.ofNat`/`Int53.ofInt` do (never an
+  overflow or a panic); comparisons, `min` and `max` see the value as given.
+  A search (`find?`, `revFind?`, `Pos.find`) from a position that is not a
+  valid one (mid-character, or past the end), which only a host passing a
+  bare `Nat` can make, finds nothing, as Lean's searches from a
+  `String.Pos.Raw` do. Both are checked in Rust only (tests/rs, audit/rs/pos).
+- **Function values and codecs are `Send + Sync`** in Rust
+  (`Arc<dyn Fn(…) + Send + Sync>`): a generic function that builds or takes
+  a closure requires `T: Send + Sync` of its type parameters.
 - **`panic!`** and the `!` accessors print Lean's message to stderr and
   return the type's `default`, as Lean does.
 

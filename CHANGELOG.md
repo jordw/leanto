@@ -58,6 +58,17 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 
 ### Changed
 
+- Rust: function values are `Arc<dyn Fn(…) + Send + Sync>` and codecs are
+  `Send + Sync`, so structures with function fields and codecs can cross
+  threads; the codecs of types without parameters are built once. A generic
+  function that builds or takes a closure requires `Send + Sync` of its type
+  parameters.
+- Rust: `Nat53`/`Int53` arithmetic on host values past 2^53 − 1 saturates
+  (as `Nat53.ofNat`/`Int53.ofInt`) instead of overflowing; `-x`,
+  `toInt53` and `toNat53` call runtime functions.
+- Rust: a string search from an offset that is not a valid position
+  (mid-character, past the end) returns `None`, as Lean's search from a
+  `String.Pos.Raw` does, instead of panicking.
 - Maps and sets update in place in TypeScript, Python, Ruby, Java and Go,
   as in Lean and Rust: 16,000 inserts take milliseconds instead of seconds
   (13 s in TypeScript, 17 s in Go). An update still leaves the old map
@@ -102,6 +113,16 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
   the `Lean` module goes from 126 functions to 61 (TypeScript 1131 lines to
   725, Ruby 1121 to 727, Python 1044 to 660, Rust 1020 to 656, Java 1156 to
   769, Go 1131 to 710), with a new conformance case covering the helpers.
+
+### Fixed
+
+- Rust: JSON nested more than 512 deep is a `DecodeError`
+  (`rt::MAX_JSON_DEPTH`) instead of a stack overflow that aborted the
+  process.
+- Rust: decoding a long `Nat`/`Int` from JSON is no longer quadratic
+  (400,000 digits: 0.06 s, was 4 s), nor is parsing a long JSON string.
+- Rust: a constructor field named `out` (the encoder's buffer) made the
+  generated JSON codec fail to compile.
 
 ## [0.2.0] - 2026-11-30
 
