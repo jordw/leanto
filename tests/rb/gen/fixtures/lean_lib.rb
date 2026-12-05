@@ -34,7 +34,9 @@ module Fixtures
 
     # Lean: `instInhabitedBool` (Init/Prelude.lean:904)
     def inst_inhabited_bool
-      Inhabited.new(default: false)
+      return @inst_inhabited_bool if defined?(@inst_inhabited_bool)
+
+      @inst_inhabited_bool = ::Leanto::Rt.frozen(Inhabited.new(default: false))
     end
 
     # Lean: `instBEqOfDecidableEq` (Init/Prelude.lean:1300)
@@ -44,7 +46,9 @@ module Fixtures
 
     # Lean: `instInhabitedNat` (Init/Prelude.lean:1373)
     def inst_inhabited_nat
-      Inhabited.new(default: 0)
+      return @inst_inhabited_nat if defined?(@inst_inhabited_nat)
+
+      @inst_inhabited_nat = ::Leanto::Rt.frozen(Inhabited.new(default: 0))
     end
 
     # Lean: `Char.utf8Size` (Init/Prelude.lean:3047)
@@ -63,7 +67,9 @@ module Fixtures
 
     # Lean: `instInhabitedList` (Init/Prelude.lean:3125)
     def inst_inhabited_list
-      Inhabited.new(default: [])
+      return @inst_inhabited_list if defined?(@inst_inhabited_list)
+
+      @inst_inhabited_list = ::Leanto::Rt.frozen(Inhabited.new(default: []))
     end
 
     # Lean: `List.beq` (Init/Prelude.lean:3128)
@@ -168,7 +174,9 @@ module Fixtures
 
     # Lean: `Int.instInhabited` (Init/Data/Int/Basic.lean:76)
     def int_inst_inhabited
-      Inhabited.new(default: 0)
+      return @int_inst_inhabited if defined?(@int_inst_inhabited)
+
+      @int_inst_inhabited = ::Leanto::Rt.frozen(Inhabited.new(default: 0))
     end
 
     # Lean: `List.getLast` (Init/Data/List/Basic.lean:296)
@@ -311,7 +319,9 @@ module Fixtures
 
     # Lean: `Char.instInhabited` (Init/Data/Char/Basic.lean:90)
     def char_inst_inhabited
-      Inhabited.new(default: "A")
+      return @char_inst_inhabited if defined?(@char_inst_inhabited)
+
+      @char_inst_inhabited = ::Leanto::Rt.frozen(Inhabited.new(default: "A"))
     end
 
     # Lean: `Char.isWhitespace` (Init/Data/Char/Basic.lean:93)
@@ -364,17 +374,23 @@ module Fixtures
 
     # Lean: `String.instInhabited` (Init/Data/String/Bootstrap.lean:20)
     def string_inst_inhabited
-      Inhabited.new(default: "")
+      return @string_inst_inhabited if defined?(@string_inst_inhabited)
+
+      @string_inst_inhabited = ::Leanto::Rt.frozen(Inhabited.new(default: ""))
     end
 
     # Lean: `instToStringString` (Init/Data/ToString/Basic.lean:37)
     def inst_to_string_string
-      ToString.new(to_string: ->(s) { s })
+      return @inst_to_string_string if defined?(@inst_to_string_string)
+
+      @inst_to_string_string = ::Leanto::Rt.frozen(ToString.new(to_string: ->(s) { s }))
     end
 
     # Lean: `instToStringNat` (Init/Data/ToString/Basic.lean:60)
     def inst_to_string_nat
-      ToString.new(to_string: ->(n) { n.to_s })
+      return @inst_to_string_nat if defined?(@inst_to_string_nat)
+
+      @inst_to_string_nat = ::Leanto::Rt.frozen(ToString.new(to_string: ->(n) { n.to_s }))
     end
 
     # Lean: `instToStringProd` (Init/Data/ToString/Basic.lean:100)
@@ -402,7 +418,9 @@ module Fixtures
 
     # Lean: `Array.instInhabited` (Init/Data/Array/Basic.lean:301)
     def array_inst_inhabited
-      Inhabited.new(default: [])
+      return @array_inst_inhabited if defined?(@array_inst_inhabited)
+
+      @array_inst_inhabited = ::Leanto::Rt.frozen(Inhabited.new(default: []))
     end
 
     # Lean: `Array.isEqvAux` (Init/Data/Array/Basic.lean:318)
@@ -1184,7 +1202,7 @@ module Fixtures
     # Lean: `Leanto.Impl.stringSplitS` (Leanto/Impl.lean:330)
     def leanto_impl_string_split_s(s, p)
       if p == ""
-        ["", *(s.chars.map { |c| c } + ["", *[]])]
+        ["", *(s.chars.map { |c| c } + [""])]
       else
         ::Leanto::Rt.string_split_on(s, p)
       end
@@ -1207,7 +1225,7 @@ module Fixtures
         if y == ""
           x17 + []
         else
-          x17 + [y, *[]]
+          x17 + [y]
         end
       end
     end

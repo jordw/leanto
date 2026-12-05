@@ -140,7 +140,7 @@ module Examples
                       if x13
                         x16 = tail4.length <= 30
                         if x16
-                          tail4.all? { |c| "0" <= c && c <= "9" || "A" <= c && c <= "Z" } && mod97(tail4 + [head, *[head2, *[head3, *[head4, *[]]]]]) == 1
+                          tail4.all? { |c| "0" <= c && c <= "9" || "A" <= c && c <= "Z" } && mod97(tail4 + [head, head2, head3, head4]) == 1
                         else
                           x16
                         end
@@ -168,9 +168,9 @@ module Examples
     # Lean: `Examples.Validators.ibanCheckDigits` (Examples/Validators.lean:70)
     def iban_check_digits(country, bban)
       x6 = []
-      r = mod97(bban.chars + country.chars + ["0", *["0", *x6]])
+      r = mod97(bban.chars + country.chars + ["0", "0", *x6])
       d = ::Leanto::Rt.nat_sub(98, r)
-      [digit_char(::Leanto::Rt.nat_div(d, 10)), *[digit_char(::Leanto::Rt.nat_mod(d, 10)), *x6]].join
+      [digit_char(::Leanto::Rt.nat_div(d, 10)), digit_char(::Leanto::Rt.nat_mod(d, 10)), *x6].join
     end
   end
 end

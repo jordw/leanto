@@ -78,7 +78,7 @@ module Fixtures
         else
           n = ::Leanto::Rt.nat_sub(x, 1)
           if p == ::Leanto::Rt.string_utf8_size(s)
-            result2 = [p.to_s + "$", *[]].reverse
+            result2 = [p.to_s + "$"].reverse
             while true
               if depth == 0
                 return result2.reverse
@@ -172,7 +172,7 @@ module Fixtures
         else
           n = ::Leanto::Rt.nat_sub(x, 1)
           if p == ::Leanto::Rt.string_utf8_size(sl)
-            result2 = [p.to_s + "$", *[]].reverse
+            result2 = [p.to_s + "$"].reverse
             while true
               if depth == 0
                 return result2.reverse
@@ -223,7 +223,7 @@ module Fixtures
             it, x = ::Fixtures::LeanLib.string_legacy_iterator_next(it), n
             next
           else
-            result2 = [it.i.to_s + "$", *[]].reverse
+            result2 = [it.i.to_s + "$"].reverse
             while true
               if depth == 0
                 return result2.reverse
@@ -261,7 +261,7 @@ module Fixtures
         else
           n = ::Leanto::Rt.nat_sub(x, 1)
           if ::Leanto::Rt.string_utf8_size(s) <= p
-            result2 = [p, *[]].reverse
+            result2 = [p].reverse
             while true
               if depth == 0
                 return result2.reverse
@@ -306,7 +306,7 @@ module Fixtures
           q = ::Leanto::Rt.get_d(::Leanto::Rt.string_find(s, ->(c) { c == "," }, p), ::Leanto::Rt.string_utf8_size(s))
           f = ::Leanto::Rt.string_extract(s, p, q)
           if q == ::Leanto::Rt.string_utf8_size(s)
-            result2 = [f, *[]].reverse
+            result2 = [f].reverse
             while true
               if depth == 0
                 return result2.reverse

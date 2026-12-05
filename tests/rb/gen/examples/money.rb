@@ -15,7 +15,7 @@ module Examples
       depth = 0
       while true
         if n < 10
-          result = [::Leanto::Rt.char_of_nat(48 + n), *[]]
+          result = [::Leanto::Rt.char_of_nat(48 + n)]
           while true
             if depth == 0
               return result

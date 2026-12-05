@@ -19,17 +19,23 @@ module Billing
 
     # Lean: `Billing.instInhabitedPeriod.default`
     def inst_inhabited_period_default
-      Period.new(start: 0, stop: 0)
+      return @inst_inhabited_period_default if defined?(@inst_inhabited_period_default)
+
+      @inst_inhabited_period_default = ::Leanto::Rt.frozen(Period.new(start: 0, stop: 0))
     end
 
     # Lean: `Billing.instInhabitedPlan.default`
     def inst_inhabited_plan_default
-      Plan.new(id: "", name: "", currency: :usd, interval: :month, base_price: 0, seat_price: 0, included_seats: 0, trial_days: 0)
+      return @inst_inhabited_plan_default if defined?(@inst_inhabited_plan_default)
+
+      @inst_inhabited_plan_default = ::Leanto::Rt.frozen(Plan.new(id: "", name: "", currency: :usd, interval: :month, base_price: 0, seat_price: 0, included_seats: 0, trial_days: 0))
     end
 
     # Lean: `Billing.instInhabitedPlan` (Billing/Plan.lean:30)
     def inst_inhabited_plan
-      ::Billing::LeanLib::Inhabited.new(default: inst_inhabited_plan_default())
+      return @inst_inhabited_plan if defined?(@inst_inhabited_plan)
+
+      @inst_inhabited_plan = ::Leanto::Rt.frozen(::Billing::LeanLib::Inhabited.new(default: inst_inhabited_plan_default()))
     end
 
     # Lean: `Billing.instBEqPlan.beq` (Billing/Plan.lean:30)

@@ -38,12 +38,16 @@ module Billing
 
     # Lean: `Billing.instInhabitedAccount.default`
     def inst_inhabited_account_default
-      Account.new(id: "", currency: :usd, tax: ::Billing::Invoice.inst_inhabited_tax_rate_default(), credit: 0, sub: inst_inhabited_subscription_default(), invoices: [], next_number: 0, today: 0)
+      return @inst_inhabited_account_default if defined?(@inst_inhabited_account_default)
+
+      @inst_inhabited_account_default = ::Leanto::Rt.frozen(Account.new(id: "", currency: :usd, tax: ::Billing::Invoice.inst_inhabited_tax_rate_default(), credit: 0, sub: inst_inhabited_subscription_default(), invoices: [], next_number: 0, today: 0))
     end
 
     # Lean: `Billing.instInhabitedSubscription.default`
     def inst_inhabited_subscription_default
-      Subscription.new(plan: ::Billing::Plan.inst_inhabited_plan_default(), seats: 0, period: ::Billing::Plan.inst_inhabited_period_default(), anchor_day: 0, status: :trialing, cancel_at_period_end: false, coupon: nil, coupon_cycles: 0, failed_attempts: 0, retry_on: nil)
+      return @inst_inhabited_subscription_default if defined?(@inst_inhabited_subscription_default)
+
+      @inst_inhabited_subscription_default = ::Leanto::Rt.frozen(Subscription.new(plan: ::Billing::Plan.inst_inhabited_plan_default(), seats: 0, period: ::Billing::Plan.inst_inhabited_period_default(), anchor_day: 0, status: :trialing, cancel_at_period_end: false, coupon: nil, coupon_cycles: 0, failed_attempts: 0, retry_on: nil))
     end
 
     # Lean: `Billing.Status.name` (Billing/Account.lean:63)
@@ -62,7 +66,7 @@ module Billing
 
     # Lean: `Billing.retryDelays` (Billing/Account.lean:88)
     def retry_delays
-      [3, *[5, *[7, *[]]]]
+      [3, 5, 7]
     end
 
     # Lean: `Billing.maxAttempts` (Billing/Account.lean:91)
@@ -112,10 +116,10 @@ module Billing
           end
         end
       end
-      a2 = a.with(credit: snd, sub: y2, invoices: a.invoices + [fst, *[]], next_number: a.next_number + 1)
+      a2 = a.with(credit: snd, sub: y2, invoices: a.invoices + [fst], next_number: a.next_number + 1)
       x53 = fst.amount_due
       if 0 < x53
-        [a2, [Action::Charge.new(invoice: fst.number, amount: x53), *[]]]
+        [a2, [Action::Charge.new(invoice: fst.number, amount: x53)]]
       else
         [a2, []]
       end
@@ -152,7 +156,7 @@ module Billing
       a2 = a.with(credit: snd, sub: y2, invoices: ::Leanto::Rt.push_owned(a.invoices, fst), next_number: a.next_number + 1)
       x53 = fst.amount_due
       if 0 < x53
-        [a2, [Action::Charge.new(invoice: fst.number, amount: x53), *[]]]
+        [a2, [Action::Charge.new(invoice: fst.number, amount: x53)]]
       else
         [a2, []]
       end
@@ -183,9 +187,9 @@ module Billing
           end
           a = Account.new(id:, currency:, tax:, credit: 0, sub: Subscription.new(plan:, seats:, period: y, anchor_day:, status: y2, cancel_at_period_end: x20, coupon: nil, coupon_cycles: 0, failed_attempts: 0, retry_on: nil), invoices: [], next_number: 1, today: day)
           if x25
-            ::Leanto::Rt::Ok.new([a, [Action::Notify.new(message: "Your " + x24.to_s + "-day trial of " + plan.name + " has started."), *[]]])
+            ::Leanto::Rt::Ok.new([a, [Action::Notify.new(message: "Your " + x24.to_s + "-day trial of " + plan.name + " has started.")]])
           else
-            ::Leanto::Rt::Ok.new(issue_owned(a, [::Billing::Invoice::Line.new(kind: :period, description: seats_text(plan, seats) + ", " + period_describe(y), amount: ::Billing::Plan.price(plan, seats)), *[]], true))
+            ::Leanto::Rt::Ok.new(issue_owned(a, [::Billing::Invoice::Line.new(kind: :period, description: seats_text(plan, seats) + ", " + period_describe(y), amount: ::Billing::Plan.price(plan, seats))], true))
           end
         end
       end
@@ -231,7 +235,7 @@ module Billing
               end
               x60 = s.seats
               a2 = a.with(sub: Subscription.new(plan: x51, seats: x60, period:, anchor_day: y2, status: y3, cancel_at_period_end: x14, coupon: s.coupon, coupon_cycles: s.coupon_cycles, failed_attempts: s.failed_attempts, retry_on: s.retry_on))
-              x80 = issue(a2, [::Billing::Invoice::Line.new(kind: :period, description: seats_text(x51, x60) + ", " + period_describe(period), amount: ::Billing::Plan.price(x51, x60)), *[]], true)
+              x80 = issue(a2, [::Billing::Invoice::Line.new(kind: :period, description: seats_text(x51, x60) + ", " + period_describe(period), amount: ::Billing::Plan.price(x51, x60))], true)
               fst = x80[0]
               snd = x80[1]
               a, acts, x = fst, ::Leanto::Rt.append_owned(acts, snd), n
@@ -281,7 +285,7 @@ module Billing
               end
               x60 = s.seats
               a2 = a.with(sub: Subscription.new(plan: x51, seats: x60, period:, anchor_day: y2, status: y3, cancel_at_period_end: x14, coupon: s.coupon, coupon_cycles: s.coupon_cycles, failed_attempts: s.failed_attempts, retry_on: s.retry_on))
-              x80 = issue(a2, [::Billing::Invoice::Line.new(kind: :period, description: seats_text(x51, x60) + ", " + period_describe(period), amount: ::Billing::Plan.price(x51, x60)), *[]], true)
+              x80 = issue(a2, [::Billing::Invoice::Line.new(kind: :period, description: seats_text(x51, x60) + ", " + period_describe(period), amount: ::Billing::Plan.price(x51, x60))], true)
               fst = x80[0]
               snd = x80[1]
               a, acts, x = fst, ::Leanto::Rt.append_owned(acts, snd), n
@@ -314,7 +318,7 @@ module Billing
           else
             val2 = x19
             x45 = a.sub
-            [a.with(sub: x45.with(retry_on: nil), today: x9), [Action::Charge.new(invoice: val2.number, amount: val2.amount_due), *[]]]
+            [a.with(sub: x45.with(retry_on: nil), today: x9), [Action::Charge.new(invoice: val2.number, amount: val2.amount_due)]]
           end
         else
           [a, []]
@@ -360,12 +364,12 @@ module Billing
                 x71 = x68 == x30.interval
                 if x71
                   charge = ::Billing::Invoice::Line.new(kind: :proration_charge, description: "Remaining time on " + seats_text(plan, seats), amount: ::Billing::Plan.prorate(::Billing::Plan.price(plan, seats), x64, x65))
-                  ::Leanto::Rt::Ok.new(issue(a.with(currency: x11, sub: s.with(plan:, seats:, period: x64, status: x3), today: x65), [credit, *[charge, *[]]], x40))
+                  ::Leanto::Rt::Ok.new(issue(a.with(currency: x11, sub: s.with(plan:, seats:, period: x64, status: x3), today: x65), [credit, charge], x40))
                 else
                   anchor_day = ::Billing::Calendar.date_of_days(x65).day
                   period = ::Billing::Plan.period_from(x68, anchor_day, x65)
                   charge2 = ::Billing::Invoice::Line.new(kind: :period, description: seats_text(plan, seats) + ", " + period_describe(period), amount: ::Billing::Plan.price(plan, seats))
-                  ::Leanto::Rt::Ok.new(issue(a.with(currency: x11, sub: s.with(plan:, seats:, period:, anchor_day:, status: x3), today: x65), [credit, *[charge2, *[]]], x71))
+                  ::Leanto::Rt::Ok.new(issue(a.with(currency: x11, sub: s.with(plan:, seats:, period:, anchor_day:, status: x3), today: x65), [credit, charge2], x71))
                 end
               end
             end
@@ -457,9 +461,9 @@ module Billing
           ::Leanto::Rt::Err.new("the subscription is already canceled")
         elsif at_period_end
           x116 = x104.period
-          ::Leanto::Rt::Ok.new([a.with(sub: x104.with(period: x116, status: x105, cancel_at_period_end: at_period_end)), [Action::Notify.new(message: "Your subscription will end on " + ::Billing::Calendar.date_to_string(::Billing::Calendar.date_of_days(x116.stop)) + "."), *[]]])
+          ::Leanto::Rt::Ok.new([a.with(sub: x104.with(period: x116, status: x105, cancel_at_period_end: at_period_end)), [Action::Notify.new(message: "Your subscription will end on " + ::Billing::Calendar.date_to_string(::Billing::Calendar.date_of_days(x116.stop)) + ".")]])
         else
-          ::Leanto::Rt::Ok.new([a.with(sub: x104.with(status: x106, retry_on: nil)), [Action::Notify.new(message: "Your subscription has been canceled."), *[]]])
+          ::Leanto::Rt::Ok.new([a.with(sub: x104.with(status: x106, retry_on: nil)), [Action::Notify.new(message: "Your subscription has been canceled.")]])
         end
       when Event::Resume
         x163 = a.sub
@@ -516,7 +520,7 @@ module Billing
                 end
               })
               x243 = x238.sub
-              ::Leanto::Rt::Ok.new([x238.with(sub: x243.with(status: :canceled, failed_attempts: x235, retry_on: nil)), [Action::Notify.new(message: "We could not collect invoice " + invoice2.to_s + " after " + x235.to_s + " attempts; your subscription has been canceled."), *[]]])
+              ::Leanto::Rt::Ok.new([x238.with(sub: x243.with(status: :canceled, failed_attempts: x235, retry_on: nil)), [Action::Notify.new(message: "We could not collect invoice " + invoice2.to_s + " after " + x235.to_s + " attempts; your subscription has been canceled.")]])
             else
               x277 = :canceled
               if x232.status == x277
@@ -526,7 +530,7 @@ module Billing
               end
               x291 = a.today
               x292 = x291 + ::Leanto::Rt.array_get_d(retry_delays(), ::Leanto::Rt.nat_sub(x235, 1), 7)
-              ::Leanto::Rt::Ok.new([a.with(sub: x232.with(status: y3, failed_attempts: x235, retry_on: x292), today: x291), [Action::Notify.new(message: "Payment for invoice " + invoice2.to_s + " failed; we will retry on " + ::Billing::Calendar.date_to_string(::Billing::Calendar.date_of_days(x292)) + "."), *[]]])
+              ::Leanto::Rt::Ok.new([a.with(sub: x232.with(status: y3, failed_attempts: x235, retry_on: x292), today: x291), [Action::Notify.new(message: "Payment for invoice " + invoice2.to_s + " failed; we will retry on " + ::Billing::Calendar.date_to_string(::Billing::Calendar.date_of_days(x292)) + ".")]])
             end
           else
             ::Leanto::Rt::Err.new("invoice " + invoice2.to_s + " is not open")

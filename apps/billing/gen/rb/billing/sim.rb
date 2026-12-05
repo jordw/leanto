@@ -24,19 +24,35 @@ module Billing
     def catalog
       x3 = :usd
       x4 = :month
-      [::Billing::Plan::Plan.new(id: "starter-m", name: "Starter", currency: x3, interval: x4, base_price: 900, seat_price: 0, included_seats: 1, trial_days: 14), *[::Billing::Plan::Plan.new(id: "team-m", name: "Team", currency: x3, interval: x4, base_price: 2900, seat_price: 1200, included_seats: 3, trial_days: 0), *[::Billing::Plan::Plan.new(id: "team-y", name: "Team (yearly)", currency: x3, interval: :year, base_price: 29000, seat_price: 12000, included_seats: 3, trial_days: 0), *[::Billing::Plan::Plan.new(id: "business-m", name: "Business", currency: x3, interval: x4, base_price: 9900, seat_price: 1999, included_seats: 5, trial_days: 0), *[::Billing::Plan::Plan.new(id: "euro-m", name: "Team (EUR)", currency: :eur, interval: x4, base_price: 2700, seat_price: 1100, included_seats: 3, trial_days: 0), *[]]]]]]
+      [
+        ::Billing::Plan::Plan.new(id: "starter-m", name: "Starter", currency: x3, interval: x4, base_price: 900, seat_price: 0, included_seats: 1, trial_days: 14),
+        ::Billing::Plan::Plan.new(id: "team-m", name: "Team", currency: x3, interval: x4, base_price: 2900, seat_price: 1200, included_seats: 3, trial_days: 0),
+        ::Billing::Plan::Plan.new(id: "team-y", name: "Team (yearly)", currency: x3, interval: :year, base_price: 29000, seat_price: 12000, included_seats: 3, trial_days: 0),
+        ::Billing::Plan::Plan.new(id: "business-m", name: "Business", currency: x3, interval: x4, base_price: 9900, seat_price: 1999, included_seats: 5, trial_days: 0),
+        ::Billing::Plan::Plan.new(id: "euro-m", name: "Team (EUR)", currency: :eur, interval: x4, base_price: 2700, seat_price: 1100, included_seats: 3, trial_days: 0)
+      ]
     end
 
     # Lean: `Billing.coupons` (Billing/Sim.lean:29)
     def coupons
-      [::Billing::Invoice::Coupon.new(code: "WELCOME25", kind: ::Billing::Invoice::DiscountKind::Percent.new(bps: 2500), duration: ::Billing::Invoice::CouponDuration::Repeating.new(cycles: 3)), *[::Billing::Invoice::Coupon.new(code: "TENOFF", kind: ::Billing::Invoice::DiscountKind::Amount.new(cents: 1000), duration: ::Billing::Invoice::CouponDuration::Once.new), *[::Billing::Invoice::Coupon.new(code: "NONPROFIT", kind: ::Billing::Invoice::DiscountKind::Percent.new(bps: 5000), duration: ::Billing::Invoice::CouponDuration::Forever.new), *[::Billing::Invoice::Coupon.new(code: "THIRD", kind: ::Billing::Invoice::DiscountKind::Percent.new(bps: 3333), duration: ::Billing::Invoice::CouponDuration::Repeating.new(cycles: 2)), *[]]]]]
+      [
+        ::Billing::Invoice::Coupon.new(code: "WELCOME25", kind: ::Billing::Invoice::DiscountKind::Percent.new(bps: 2500), duration: ::Billing::Invoice::CouponDuration::Repeating.new(cycles: 3)),
+        ::Billing::Invoice::Coupon.new(code: "TENOFF", kind: ::Billing::Invoice::DiscountKind::Amount.new(cents: 1000), duration: ::Billing::Invoice::CouponDuration::Once.new),
+        ::Billing::Invoice::Coupon.new(code: "NONPROFIT", kind: ::Billing::Invoice::DiscountKind::Percent.new(bps: 5000), duration: ::Billing::Invoice::CouponDuration::Forever.new),
+        ::Billing::Invoice::Coupon.new(code: "THIRD", kind: ::Billing::Invoice::DiscountKind::Percent.new(bps: 3333), duration: ::Billing::Invoice::CouponDuration::Repeating.new(cycles: 2))
+      ]
     end
 
     # Lean: `Billing.taxRates` (Billing/Sim.lean:35)
     def tax_rates
       x3 = :exclusive
       x10 = :inclusive
-      [::Billing::Invoice::TaxRate.new(region: "US-OR", bps: 0, mode: x3), *[::Billing::Invoice::TaxRate.new(region: "US-NY", bps: 888, mode: x3), *[::Billing::Invoice::TaxRate.new(region: "GB", bps: 2000, mode: x10), *[::Billing::Invoice::TaxRate.new(region: "DE", bps: 1900, mode: x10), *[]]]]]
+      [
+        ::Billing::Invoice::TaxRate.new(region: "US-OR", bps: 0, mode: x3),
+        ::Billing::Invoice::TaxRate.new(region: "US-NY", bps: 888, mode: x3),
+        ::Billing::Invoice::TaxRate.new(region: "GB", bps: 2000, mode: x10),
+        ::Billing::Invoice::TaxRate.new(region: "DE", bps: 1900, mode: x10)
+      ]
     end
 
     # Lean: `Billing.Run.apply` (Billing/Sim.lean:51)
@@ -58,7 +74,7 @@ module Billing
         Run.new(account: fst, seed: r.seed, pending: r.pending + charged, events: r.events + 1, errors: r.errors, actions: r.actions + snd.length)
       else
         a = x5.error
-        r.with(events: r.events + 1, errors: r.errors + [a, *[]])
+        r.with(events: r.events + 1, errors: r.errors + [a])
       end
     end
 
@@ -175,9 +191,9 @@ module Billing
         y = []
       else
         val = x73
-        y = ["coupon " + val.code + " cycles=" + s.coupon_cycles.to_s, *[]]
+        y = ["coupon " + val.code + " cycles=" + s.coupon_cycles.to_s]
       end
-      ([head, *[]] + y + a.invoices.map { |x4| invoice_summary(x4) } + r.errors.map { |x| "error " + x }).join("\n")
+      ([head] + y + a.invoices.map { |x4| invoice_summary(x4) } + r.errors.map { |x| "error " + x }).join("\n")
     end
 
     # JSON codec of `Run` (Lean `Billing.Run`, docs/design.md §3.5).

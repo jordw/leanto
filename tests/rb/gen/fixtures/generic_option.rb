@@ -353,7 +353,7 @@ module Fixtures
         show_trail(u) + " | " + show_trail(t)
       elsif w == "trailLoop"
         t2 = trail_opts(xs)
-        u2 = trail_loop(t2, xs + [nil, *[]])
+        u2 = trail_loop(t2, xs + [nil])
         show_trail(u2) + " | " + show_trail(t2)
       else
         "unknown"

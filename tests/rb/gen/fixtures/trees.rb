@@ -176,7 +176,7 @@ module Fixtures
               n2 = ::Leanto::Rt.stack_top(n_stack)
               n_stack = ::Leanto::Rt.stack_pop(n_stack)
               r2 = result
-              result = Tree::Node.new(label: n2.to_s, children: [r2, *[]])
+              result = Tree::Node.new(label: n2.to_s, children: [r2])
               next
             end
           end
@@ -308,7 +308,10 @@ module Fixtures
       depth = 0
       while true
         if x == 0
-          result = Value::Arr.new(xs: [*[*[*[*[*[], Value::Num.new(n: 1)], Value::Num.new(n: -2)], Value::Null.new], Value::Bool.new(b: true)], Value::Str.new(s: "x")])
+          result = Value::Arr.new(xs: [
+            Value::Num.new(n: 1), Value::Num.new(n: -2), Value::Null.new, Value::Bool.new(b: true),
+            Value::Str.new(s: "x")
+          ])
           while true
             if depth == 0
               return result
@@ -318,7 +321,10 @@ module Fixtures
               n_stack = ::Leanto::Rt.stack_pop(n_stack)
               r2 = result
               x282 = r2
-              result = Value::Obj.new(kvs: [["n", Value::Num.new(n: n2)], *[["inner", x282], *[["list", Value::Arr.new(xs: [*[*[], x282], Value::Num.new(n: 10)])], *[]]]])
+              result = Value::Obj.new(kvs: [
+                ["n", Value::Num.new(n: n2)], ["inner", x282],
+                ["list", Value::Arr.new(xs: [x282, Value::Num.new(n: 10)])]
+              ])
               next
             end
           end

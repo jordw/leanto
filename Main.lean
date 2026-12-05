@@ -75,7 +75,7 @@ def gen (mod : Name) (lang : String) (out : System.FilePath) (goModule := "leant
   -- calls, are updated in place (Leanto/Own.lean); lists built by `::` and
   -- strings too (Leanto/InPlace.lean). Rust counts references itself,
   -- Python's tuples cannot change, JavaScript's strings are ropes
-  let mods := if ["ts", "rb", "java", "go"].contains lang then Leanto.IR.Own.run mods else mods
+  let mods := if ["ts", "rb", "java", "go"].contains lang then Leanto.IR.Own.run mods (sharedConsts := lang == "rb") else mods
   let mods := if lang == "rs" then mods else Leanto.IR.InPlace.inPlace
     { arrays := false, conses := true, strings := lang != "ts" } mods
   let pkg (f : Array (String × String) → Array (String × String)) (files : Array (String × String)) :=

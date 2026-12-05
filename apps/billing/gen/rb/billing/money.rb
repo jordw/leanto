@@ -13,7 +13,9 @@ module Billing
 
     # Lean: `Billing.instBEqCurrency` (Billing/Money.lean:20)
     def inst_b_eq_currency
-      ::Billing::LeanLib::BEq.new(beq: ->(x, y) { x == y })
+      return @inst_b_eq_currency if defined?(@inst_b_eq_currency)
+
+      @inst_b_eq_currency = ::Leanto::Rt.frozen(::Billing::LeanLib::BEq.new(beq: ->(x, y) { x == y }))
     end
 
     # Lean: `Billing.Currency.code` (Billing/Money.lean:22)
@@ -73,7 +75,7 @@ module Billing
           y = x3
         end
         if y
-          ::Leanto::Rt.append_owned(acc, [",", *[fst, *[]]])
+          ::Leanto::Rt.append_owned(acc, [",", fst])
         else
           ::Leanto::Rt.push_owned(acc, fst)
         end

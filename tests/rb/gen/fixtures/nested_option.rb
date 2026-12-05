@@ -212,7 +212,7 @@ module Fixtures
       else
         y = nil
       end
-      Slots.new(nested: o, unit: y, values: [nil, *[::Leanto::Rt::Some.new(nil), *[::Leanto::Rt::Some.new("s"), *[]]]])
+      Slots.new(nested: o, unit: y, values: [nil, ::Leanto::Rt::Some.new(nil), ::Leanto::Rt::Some.new("s")])
     end
 
     # Lean: `Fixtures.NestedOption.describeSlots` (Fixtures/NestedOption.lean:83)

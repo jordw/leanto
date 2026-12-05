@@ -450,12 +450,12 @@ module Examples
 
     # Lean: `Examples.Semver.between` (Examples/Semver.lean:148)
     def between(v, major, minor, patch)
-      [Comparator.new(op: :ge, version: v), *[Comparator.new(op: :lt, version: Version.new(major:, minor:, patch:, pre: [], build: [])), *[]]]
+      [Comparator.new(op: :ge, version: v), Comparator.new(op: :lt, version: Version.new(major:, minor:, patch:, pre: [], build: []))]
     end
 
     # Lean: `Examples.Semver.parseComparator` (Examples/Semver.lean:152)
     def parse_comparator(s)
-      f3 = ->(v3) { [Comparator.new(op: :eq, version: v3), *[]] }
+      f3 = ->(v3) { [Comparator.new(op: :eq, version: v3)] }
       jp = -> { ::Leanto::Rt.option_map(f3, version_parse(s)) }
       x48 = s.chars
       if x48.empty?
@@ -470,7 +470,7 @@ module Examples
             head2 = tail[0]
             tail2 = tail.drop(1)
             if head2 == "="
-              return version_parse(tail2.join)&.then { |v| [Comparator.new(op: :ge, version: v), *[]] }
+              return version_parse(tail2.join)&.then { |v| [Comparator.new(op: :ge, version: v)] }
             else
               y = tail
             end
@@ -483,13 +483,13 @@ module Examples
               head3 = tail[0]
               tail3 = tail.drop(1)
               if head3 == "="
-                return version_parse(tail3.join)&.then { |v8| [Comparator.new(op: :le, version: v8), *[]] }
+                return version_parse(tail3.join)&.then { |v8| [Comparator.new(op: :le, version: v8)] }
               else
                 y2 = tail
               end
             end
           elsif head == "="
-            return version_parse(tail.join)&.then { |v6| [Comparator.new(op: :eq, version: v6), *[]] }
+            return version_parse(tail.join)&.then { |v6| [Comparator.new(op: :eq, version: v6)] }
           elsif head == "^"
             return ::Leanto::Rt.option_map(->(v5) {
               x22 = v5.major
@@ -509,9 +509,9 @@ module Examples
           else
             return jp.()
           end
-          return version_parse(y2.join)&.then { |v7| [Comparator.new(op: :lt, version: v7), *[]] }
+          return version_parse(y2.join)&.then { |v7| [Comparator.new(op: :lt, version: v7)] }
         end
-        version_parse(y.join)&.then { |v2| [Comparator.new(op: :gt, version: v2), *[]] }
+        version_parse(y.join)&.then { |v2| [Comparator.new(op: :gt, version: v2)] }
       end
     end
 

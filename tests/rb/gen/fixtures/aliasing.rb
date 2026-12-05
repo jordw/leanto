@@ -196,14 +196,16 @@ module Fixtures
 
     # Lean: `Fixtures.Aliasing.initSt` (Fixtures/Aliasing.lean:101)
     def init_st
-      St.new(log: [], votes: [*[*[*[], 0], 0], 0], items: [], n: 0)
+      return @init_st if defined?(@init_st)
+
+      @init_st = ::Leanto::Rt.frozen(St.new(log: [], votes: [0, 0, 0], items: [], n: 0))
     end
 
     # Lean: `Fixtures.Aliasing.stepSt` (Fixtures/Aliasing.lean:103)
     def step_st(s, i)
       x3 = s.votes
       x5 = ::Leanto::Rt.nat_mod(i, 3)
-      St.new(log: [*s.log, i], votes: ::Leanto::Rt.panic_unless(x5 < x3.length, "Error: index out of bounds", ::Leanto::Rt.array_set(x3, x5, i)), items: s.items + [i, *[]], n: s.n + 1)
+      St.new(log: [*s.log, i], votes: ::Leanto::Rt.panic_unless(x5 < x3.length, "Error: index out of bounds", ::Leanto::Rt.array_set(x3, x5, i)), items: s.items + [i], n: s.n + 1)
     end
 
     # Lean: `Fixtures.Aliasing.stepSt.owned` (Fixtures/Aliasing.lean:103)
@@ -320,7 +322,7 @@ module Fixtures
         show_map(m3) + " " + show_map(a2) + " " + show_map(b2) + " " + show_map(c) + " " + ::Leanto::Rt.map_get_d(a2, "a", 0).to_s
       elsif w == "inList"
         m4 = build(n)
-        ms = [m4, *[::Leanto::Rt.map_insert(m4, "1", 100), *[m4, *[]]]]
+        ms = [m4, ::Leanto::Rt.map_insert(m4, "1", 100), m4]
         x84 = ::Leanto::Rt.map_empty()
         m32 = ::Leanto::Rt.map_insert(::Leanto::Rt.head_d(ms, x84), "0", 50)
         ::Fixtures::LeanLib.list_to_string(x27, ms.map { |m5| show_map(m5) }) + " " + show_map(m32)
@@ -367,7 +369,7 @@ module Fixtures
           else
             y4 = "false"
           end
-          show_map(x149) + " " + ::Leanto::Rt.map_size(x152).to_s + " " + [*[], n].length.to_s + " " + show_map(x158) + " " + y4 + " " + show_map(::Leanto::Rt.map_erase(x158, "0"))
+          show_map(x149) + " " + ::Leanto::Rt.map_size(x152).to_s + " " + [n].length.to_s + " " + show_map(x158) + " " + y4 + " " + show_map(::Leanto::Rt.map_erase(x158, "0"))
         elsif w == "nested"
           inner = build(n)
           x189 = ::Leanto::Rt.map_empty()
@@ -404,11 +406,11 @@ module Fixtures
           end
         elsif w == "union"
           a4 = build(n)
-          u = ::Leanto::Rt.map_insert_many(a4, [["u", 5], *[["1", 11], *[]]])
+          u = ::Leanto::Rt.map_insert_many(a4, [["u", 5], ["1", 11]])
           u2 = ::Leanto::Rt.map_insert(u, "v", 6)
           x259 = ::Leanto::Rt.map_empty()
           x262 = []
-          s5 = ::Leanto::Rt.set_insert_many(x259, ["p", *["q", *x262]])
+          s5 = ::Leanto::Rt.set_insert_many(x259, ["p", "q", *x262])
           s23 = ::Leanto::Rt.set_insert_many(s5, ["r", *x262])
           if ::Leanto::Rt.map_contains(u2, "v")
             y8 = "true"
@@ -422,13 +424,13 @@ module Fixtures
           end
           show_map(a4) + " " + show_map(u) + " " + y8 + " " + y9 + " " + ::Leanto::Rt.map_size(s5).to_s + " " + ::Leanto::Rt.map_size(s23).to_s
         elsif w == "foldInit"
-          base = [*[*[], 100], 200]
+          base = [100, 200]
           a5 = (0...n).to_a.reduce(base.dup) { |acc, i| ::Leanto::Rt.push_owned(acc, i) }
           "\#" + ::Fixtures::LeanLib.list_to_string(x28, base) + " " + a5.length.to_s
         else
           x310 = w == "foldOther"
           if x310
-            other = [*[*[], 9], 9]
+            other = [9, 9]
             a6 = (0...n).to_a.reduce([], &->(acc7, i11) {
               if (i11 == 2) == x310
                 other
@@ -442,12 +444,12 @@ module Fixtures
             a7 = (0...n).to_a.reduce([]) { |acc6, i8| ::Leanto::Rt.push_owned(acc6, acc6.length * 10 + i8) }
             "\#" + ::Fixtures::LeanLib.list_to_string(x28, a7)
           elsif w == "loopParam"
-            base2 = [*[], 1]
+            base2 = [1]
             r = push_n(base2, n)
             r2 = push_n(r, 2)
             "\#" + ::Fixtures::LeanLib.list_to_string(x28, base2) + " " + ("\#" + ::Fixtures::LeanLib.list_to_string(x28, r)) + " " + ("\#" + ::Fixtures::LeanLib.list_to_string(x28, r2))
           elsif w == "loopSet"
-            a8 = [*[*[*[*[], 0], 1], 2], 3]
+            a8 = [0, 1, 2, 3]
             b5 = set_all(a8, n, 0)
             "\#" + ::Fixtures::LeanLib.list_to_string(x28, a8) + " " + ("\#" + ::Fixtures::LeanLib.list_to_string(x28, b5))
           elsif w == "listAppend"
@@ -458,7 +460,7 @@ module Fixtures
             l2 = append_each(base3, x404)
             ::Fixtures::LeanLib.list_to_string(x28, base3) + " " + ::Fixtures::LeanLib.list_to_string(x28, l) + " " + ::Fixtures::LeanLib.list_to_string(x28, l2)
           elsif w == "consShared"
-            t = [100, *[200, *[]]]
+            t = [100, 200]
             a9 = cons_n(t, n)
             b6 = cons_n(t, n + 1)
             c2 = cons_n(a9, 2)
@@ -467,7 +469,7 @@ module Fixtures
             x436 = w == "consFold"
             if x436
               x439 = []
-              base4 = [7, *[8, *x439]]
+              base4 = [7, 8, *x439]
               x445 = (0...n).to_a
               a10 = x445.reduce(base4.reverse) { |acc5, i7| ::Leanto::Rt.push_owned(acc5, i7) }.reverse
               b7 = x445.reduce(base4, &->(acc9, i13) {
@@ -483,7 +485,7 @@ module Fixtures
               x468 = []
               ::Fixtures::LeanLib.list_to_string(x28, cons_len(x468, n)) + " " + ::Fixtures::LeanLib.list_to_string(x28, cons_len([5, *x468], n)) + " " + ::Fixtures::LeanLib.list_to_string(x28, cons_head([1, *x468], n))
             elsif w == "consBoth"
-              x490 = cons_both([9, *[]], n)
+              x490 = cons_both([9], n)
               fst3 = x490[0]
               snd3 = x490[1]
               ::Fixtures::LeanLib.list_to_string(x28, fst3) + " " + ::Fixtures::LeanLib.list_to_string(x28, snd3)
@@ -580,7 +582,7 @@ module Fixtures
               elsif w == "fieldInList"
                 x725 = init_st()
                 s05 = run_st(x725, n)
-                ss = [s05, *[step_st(s05, 1), *[]]]
+                ss = [s05, step_st(s05, 1)]
                 s33 = step_st(::Leanto::Rt.head_d(ss, x725), 2)
                 ::Fixtures::LeanLib.list_to_string(x27, ss.map { |s14| show_st(s14) }) + " " + show_st(s33)
               elsif w == "fieldConst"
@@ -589,8 +591,8 @@ module Fixtures
                 b11 = run_st(x742, 1)
                 show_st(a13) + " " + show_st(b11) + " " + show_st(x742)
               elsif w == "fieldHold"
-                x757 = [*[], n]
-                x760 = ["t", *[]]
+                x757 = [n]
+                x760 = ["t"]
                 h2 = Hold.new(log: x757, tags: x760, n: 0)
                 a14 = hold_run(h2, n)
                 b12 = hold_step(a14, 3)

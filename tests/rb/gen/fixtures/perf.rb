@@ -223,7 +223,7 @@ module Fixtures
           return acc
         else
           n = ::Leanto::Rt.nat_sub(x, 1)
-          acc, x = [n, *[]] + acc, n
+          acc, x = [n] + acc, n
           next
         end
       end

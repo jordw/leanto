@@ -43,17 +43,23 @@ module Examples
 
     # Lean: `Examples.Paxos.instInhabitedBallot.default`
     def inst_inhabited_ballot_default
-      Ballot.new(round: 0, node: 0)
+      return @inst_inhabited_ballot_default if defined?(@inst_inhabited_ballot_default)
+
+      @inst_inhabited_ballot_default = ::Leanto::Rt.frozen(Ballot.new(round: 0, node: 0))
     end
 
     # Lean: `Examples.Paxos.instInhabitedMsg.default`
     def inst_inhabited_msg_default
-      Msg::Prepare.new(b: inst_inhabited_ballot_default())
+      return @inst_inhabited_msg_default if defined?(@inst_inhabited_msg_default)
+
+      @inst_inhabited_msg_default = ::Leanto::Rt.frozen(Msg::Prepare.new(b: inst_inhabited_ballot_default()))
     end
 
     # Lean: `Examples.Paxos.instInhabitedPacket.default`
     def inst_inhabited_packet_default
-      Packet.new(src: 0, dst: 0, msg: inst_inhabited_msg_default())
+      return @inst_inhabited_packet_default if defined?(@inst_inhabited_packet_default)
+
+      @inst_inhabited_packet_default = ::Leanto::Rt.frozen(Packet.new(src: 0, dst: 0, msg: inst_inhabited_msg_default()))
     end
 
     # Lean: `List.forIn'.loop._at_.Examples.Paxos.Cluster.init.spec_1` (Examples/Paxos.lean:200)
@@ -111,12 +117,16 @@ module Examples
 
     # Lean: `Examples.Paxos.instInhabitedPacket` (Examples/Paxos.lean:51)
     def inst_inhabited_packet
-      ::Fixtures::LeanLib::Inhabited.new(default: inst_inhabited_packet_default())
+      return @inst_inhabited_packet if defined?(@inst_inhabited_packet)
+
+      @inst_inhabited_packet = ::Leanto::Rt.frozen(::Fixtures::LeanLib::Inhabited.new(default: inst_inhabited_packet_default()))
     end
 
     # Lean: `Examples.Paxos.instBEqPhase` (Examples/Paxos.lean:58)
     def inst_b_eq_phase
-      ::Fixtures::LeanLib::BEq.new(beq: ->(x, x2) { inst_b_eq_phase_beq(x, x2) })
+      return @inst_b_eq_phase if defined?(@inst_b_eq_phase)
+
+      @inst_b_eq_phase = ::Leanto::Rt.frozen(::Fixtures::LeanLib::BEq.new(beq: ->(x, x2) { inst_b_eq_phase_beq(x, x2) }))
     end
 
     # Lean: `Examples.Paxos.instBEqPhase.beq` (Examples/Paxos.lean:58)
@@ -173,7 +183,7 @@ module Examples
 
     # Lean: `Examples.Paxos.reply` (Examples/Paxos.lean:90)
     def reply(n, dst, m)
-      [Packet.new(src: n.id, dst:, msg: m), *[]]
+      [Packet.new(src: n.id, dst:, msg: m)]
     end
 
     # Lean: `Examples.Paxos.pickValue` (Examples/Paxos.lean:92)

@@ -33,7 +33,7 @@ module Fixtures
 
     # Lean: `Fixtures.Finite.vec` (Fixtures/Finite.lean:22)
     def vec
-      [*[*[*[], 1], 2], 3]
+      [1, 2, 3]
     end
 
     # Lean: `Fixtures.Finite.vecOps` (Fixtures/Finite.lean:24)
@@ -54,7 +54,7 @@ module Fixtures
 
     # Lean: `Fixtures.Finite.assocTest` (Fixtures/Finite.lean:36)
     def assoc_test(k)
-      assoc_map_find_(::Fixtures::LeanLib::BEq.new(beq: ->(a, b) { a == b }), AssocMap.new(pairs: [["a", 1], *[["b", 2], *[]]]), k)
+      assoc_map_find_(::Fixtures::LeanLib::BEq.new(beq: ->(a, b) { a == b }), AssocMap.new(pairs: [["a", 1], ["b", 2]]), k)
     end
 
     # JSON codec of `AssocMap` (Lean `Fixtures.Finite.AssocMap`, docs/design.md §3.5).

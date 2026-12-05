@@ -547,6 +547,18 @@ module Leanto
     def stack_top(s) = s.last
     def stack_pop(s) = s.tap(&:pop)
 
+    # The value of a constant (a function without parameters), which the
+    # generated code computes once and shares: frozen, with the arrays,
+    # strings and structures in it, so that nothing can change it.
+    def frozen(v)
+      case v
+      when Array then v.each { |x| frozen(x) }
+      when Data then v.to_h.each_value { |x| frozen(x) }
+      end
+      v.freeze unless v.is_a?(PMap) || v.is_a?(Proc)
+      v
+    end
+
     # Code that Lean proved unreachable.
     def unreachable = raise("leanto: unreachable code was reached")
 

@@ -200,7 +200,7 @@ module Fixtures
       elsif which == "evens"
         ::Fixtures::Deep.describe(::Fixtures::Deep.evens(xs))
       elsif which == "addDigits"
-        ::Fixtures::Deep.describe(::Fixtures::Deep.add_digits(::Array.new(n, 9), [1, *[]], 0))
+        ::Fixtures::Deep.describe(::Fixtures::Deep.add_digits(::Array.new(n, 9), [1], 0))
       elsif which == "triangle"
         ::Fixtures::Deep.triangle(n).to_s
       elsif which == "isort"
@@ -377,7 +377,7 @@ module Fixtures
                   y14 = "false"
                 end
                 x119 = ::Leanto::Rt.map_empty()
-                "endsAt=" + x99.to_s + " liveAtStart=" + y13 + " liveAtEnd=" + y14 + " total=" + ::Fixtures::Bounded.total_ms(::Leanto::Rt.map_insert(::Leanto::Rt.map_insert(x119, "a", x97), "b", 3), ["a", *["b", *["c", *["a", *tail4]]]]).to_s
+                "endsAt=" + x99.to_s + " liveAtStart=" + y13 + " liveAtEnd=" + y14 + " total=" + ::Fixtures::Bounded.total_ms(::Leanto::Rt.map_insert(::Leanto::Rt.map_insert(x119, "a", x97), "b", 3), ["a", "b", "c", "a", *tail4]).to_s
               end
             end
           elsif which == "fin"
@@ -430,7 +430,7 @@ module Fixtures
               end
             end
           elsif which == "finIdx"
-            xs = [*[*[*[*[], "zero"], "one"], "two"], "three"]
+            xs = ["zero", "one", "two", "three"]
             x193 = ::Fixtures::LeanLib.leanto_impl_string_to_nat_(arg)
             if x193.nil?
               y18 = 0

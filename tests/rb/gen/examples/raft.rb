@@ -37,19 +37,27 @@ module Examples
 
     # Lean: `Examples.Raft.instInhabitedMsg.default`
     def inst_inhabited_msg_default
-      Msg::RequestVote.new(term: 0, last_index: 0, last_term: 0)
+      return @inst_inhabited_msg_default if defined?(@inst_inhabited_msg_default)
+
+      @inst_inhabited_msg_default = ::Leanto::Rt.frozen(Msg::RequestVote.new(term: 0, last_index: 0, last_term: 0))
     end
 
     # Lean: `Examples.Raft.instInhabitedNode.default`
     def inst_inhabited_node_default
-      x4 = nil
-      x13 = ::Leanto::Rt.map_empty()
-      Node.new(id: 0, peers: [], current_term: 0, voted_for: x4, log: [], role: :follower, commit_index: 0, leader: x4, heard: false, votes: [], next_index: x13, match_index: x13)
+      return @inst_inhabited_node_default if defined?(@inst_inhabited_node_default)
+
+      @inst_inhabited_node_default = ::Leanto::Rt.frozen(-> {
+        x4 = nil
+        x13 = ::Leanto::Rt.map_empty()
+        Node.new(id: 0, peers: [], current_term: 0, voted_for: x4, log: [], role: :follower, commit_index: 0, leader: x4, heard: false, votes: [], next_index: x13, match_index: x13)
+      }.())
     end
 
     # Lean: `Examples.Raft.instInhabitedPacket.default`
     def inst_inhabited_packet_default
-      Packet.new(src: 0, dst: 0, msg: inst_inhabited_msg_default())
+      return @inst_inhabited_packet_default if defined?(@inst_inhabited_packet_default)
+
+      @inst_inhabited_packet_default = ::Leanto::Rt.frozen(Packet.new(src: 0, dst: 0, msg: inst_inhabited_msg_default()))
     end
 
     # Lean: `_private.Init.Data.Range.Basic.0.Std.Legacy.Range.forIn'.loop._at_.Examples.Raft.mergeEntries.spec_0` (Examples/Raft.lean:168)
@@ -118,17 +126,23 @@ module Examples
 
     # Lean: `Examples.Raft.instInhabitedPacket` (Examples/Raft.lean:58)
     def inst_inhabited_packet
-      ::Fixtures::LeanLib::Inhabited.new(default: inst_inhabited_packet_default())
+      return @inst_inhabited_packet if defined?(@inst_inhabited_packet)
+
+      @inst_inhabited_packet = ::Leanto::Rt.frozen(::Fixtures::LeanLib::Inhabited.new(default: inst_inhabited_packet_default()))
     end
 
     # Lean: `Examples.Raft.instBEqRole` (Examples/Raft.lean:64)
     def inst_b_eq_role
-      ::Fixtures::LeanLib::BEq.new(beq: ->(x, y) { x == y })
+      return @inst_b_eq_role if defined?(@inst_b_eq_role)
+
+      @inst_b_eq_role = ::Leanto::Rt.frozen(::Fixtures::LeanLib::BEq.new(beq: ->(x, y) { x == y }))
     end
 
     # Lean: `Examples.Raft.instInhabitedNode` (Examples/Raft.lean:85)
     def inst_inhabited_node
-      ::Fixtures::LeanLib::Inhabited.new(default: inst_inhabited_node_default())
+      return @inst_inhabited_node if defined?(@inst_inhabited_node)
+
+      @inst_inhabited_node = ::Leanto::Rt.frozen(::Fixtures::LeanLib::Inhabited.new(default: inst_inhabited_node_default()))
     end
 
     # Lean: `Examples.Raft.Node.init` (Examples/Raft.lean:94)
@@ -228,7 +242,7 @@ module Examples
       x = n.id
       x2 = n.peers
       x5 = n.current_term + 1
-      x13 = [x, *[]]
+      x13 = [x]
       n2 = Node.new(id: x, peers: x2, current_term: x5, voted_for: x, log: n.log, role: :candidate, commit_index: n.commit_index, leader: nil, heard: false, votes: x13, next_index: n.next_index, match_index: n.match_index)
       if quorum(n2) <= x13.length
         become_leader(n2)
@@ -281,9 +295,9 @@ module Examples
       end
       x13 = y3
       if x13
-        [n.with(current_term: x10, voted_for: src, heard: true), [send_(n, src, Msg::Vote.new(term: x10, granted: true)), *[]]]
+        [n.with(current_term: x10, voted_for: src, heard: true), [send_(n, src, Msg::Vote.new(term: x10, granted: true))]]
       else
-        [n, [send_(n, src, Msg::Vote.new(term: x10, granted: x13)), *[]]]
+        [n, [send_(n, src, Msg::Vote.new(term: x10, granted: x13))]]
       end
     end
 
@@ -329,7 +343,7 @@ module Examples
       x = n.current_term
       x2 = term < x
       if x2
-        [n, [send_(n, src, Msg::AppendReply.new(term: x, success: false, index: 0)), *[]]]
+        [n, [send_(n, src, Msg::AppendReply.new(term: x, success: false, index: 0))]]
       else
         x10 = n.id
         x11 = n.peers
@@ -368,9 +382,9 @@ module Examples
             y3 = x15
           end
           n3 = Node.new(id: x10, peers: x11, current_term: x, voted_for: x12, log: merge_entries(x13, prev_index, entries), role: x14, commit_index: y3, leader: x16, heard: true, votes: x18, next_index: x19, match_index: x20)
-          return [n3, [send_(n3, src, Msg::AppendReply.new(term: x, success: true, index: last)), *[]]]
+          return [n3, [send_(n3, src, Msg::AppendReply.new(term: x, success: true, index: last))]]
         end
-        [n2, [send_(n2, src, Msg::AppendReply.new(term: x, success: x2, index: y)), *[]]]
+        [n2, [send_(n2, src, Msg::AppendReply.new(term: x, success: x2, index: y))]]
       end
     end
 
@@ -419,7 +433,7 @@ module Examples
           y4 = 1
         end
         n3 = n.with(role: x2, next_index: ::Leanto::Rt.map_insert(x39, src, y4))
-        [n3, [append_for(n3, src), *[]]]
+        [n3, [append_for(n3, src)]]
       end
     end
 

@@ -430,10 +430,15 @@ module Fixtures
       x3 = ::Leanto::Rt.map_empty()
       t = ::Leanto::Rt.set_insert_many(x3, ys)
       x6 = 0
-      probe = xs + ys + [x6, *[1, *[]]]
+      probe = xs + ys + [x6, 1]
       x19 = ::Leanto::Rt.map_union(s, t)
       x23 = ::Leanto::Rt.map_diff(s, t)
-      [[observe(probe, x19), *[observe(probe, ::Leanto::Rt.map_inter(s, t)), *[observe(probe, x23), *[observe(probe, ::Leanto::Rt.set_filter(->(x9) { ::Leanto::Rt.int_mod(x9, 2) == x6 }, s)), *[observe(probe, ::Leanto::Rt.set_insert_many(t, xs)), *[observe(probe, ::Leanto::Rt.set_of_list(ys)), *[]]]]]]], [::Leanto::Rt.set_all(s, ->(x7) { x6 < x7 }), [::Leanto::Rt.set_any(s, ->(a) { ::Leanto::Rt.map_contains(t, a) }), [::Leanto::Rt.set_eq(s, t), [::Leanto::Rt.set_eq(x19, ::Leanto::Rt.map_union(t, s)), ::Leanto::Rt.map_is_empty(x23)]]]]]
+      [[
+        observe(probe, x19), observe(probe, ::Leanto::Rt.map_inter(s, t)), observe(probe, x23),
+        observe(probe, ::Leanto::Rt.set_filter(->(x9) { ::Leanto::Rt.int_mod(x9, 2) == x6 }, s)),
+        observe(probe, ::Leanto::Rt.set_insert_many(t, xs)),
+        observe(probe, ::Leanto::Rt.set_of_list(ys))
+      ], [::Leanto::Rt.set_all(s, ->(x7) { x6 < x7 }), [::Leanto::Rt.set_any(s, ->(a) { ::Leanto::Rt.map_contains(t, a) }), [::Leanto::Rt.set_eq(s, t), [::Leanto::Rt.set_eq(x19, ::Leanto::Rt.map_union(t, s)), ::Leanto::Rt.map_is_empty(x23)]]]]]
     end
 
     # Lean: `Fixtures.Semantics.observeMap` (Fixtures/Semantics.lean:199)
@@ -448,8 +453,14 @@ module Fixtures
       x5 = ::Leanto::Rt.map_empty()
       n = ::Leanto::Rt.map_insert_many(x5, ys)
       x15 = 0
-      probe = xs.map(&f) + ys.map(&f) + [x15, *[1, *[]]]
-      [[observe_map(probe, ::Leanto::Rt.map_union(m, n)), *[observe_map(probe, ::Leanto::Rt.map_inter(m, n)), *[observe_map(probe, ::Leanto::Rt.map_diff(m, n)), *[observe_map(probe, ::Leanto::Rt.map_filter(->(k3, v3) { ::Leanto::Rt.int_mod(k3, 2) == x15 || 5 < v3 }, m)), *[observe_map(probe, ::Leanto::Rt.map_insert_many(n, xs)), *[]]]]]], [::Leanto::Rt.map_all(m, ->(k2, v2) { x15 <= k2 && 0 < v2 }), ::Leanto::Rt.map_any(m, ->(k, v) { ::Fixtures::LeanLib.inst_b_eq_option_beq(::Fixtures::LeanLib.inst_b_eq_of_decidable_eq(->(a, b) { a == b }), ::Leanto::Rt.map_get(n, k), v) })]]
+      probe = xs.map(&f) + ys.map(&f) + [x15, 1]
+      [[
+        observe_map(probe, ::Leanto::Rt.map_union(m, n)),
+        observe_map(probe, ::Leanto::Rt.map_inter(m, n)),
+        observe_map(probe, ::Leanto::Rt.map_diff(m, n)),
+        observe_map(probe, ::Leanto::Rt.map_filter(->(k3, v3) { ::Leanto::Rt.int_mod(k3, 2) == x15 || 5 < v3 }, m)),
+        observe_map(probe, ::Leanto::Rt.map_insert_many(n, xs))
+      ], [::Leanto::Rt.map_all(m, ->(k2, v2) { x15 <= k2 && 0 < v2 }), ::Leanto::Rt.map_any(m, ->(k, v) { ::Fixtures::LeanLib.inst_b_eq_option_beq(::Fixtures::LeanLib.inst_b_eq_of_decidable_eq(->(a, b) { a == b }), ::Leanto::Rt.map_get(n, k), v) })]]
     end
 
     # Lean: `Fixtures.Semantics.valueKeys` (Fixtures/Semantics.lean:227)
@@ -477,7 +488,7 @@ module Fixtures
         fst3 = x13[0]
         snd3 = x13[1]
         ::Leanto::Rt.map_contains(pts, Pt.new(x: fst3, y: snd3 + 1))
-      }) + qs.map { |x18| ::Leanto::Rt.map_contains(pairs2, x18) }, [::Leanto::Rt.map_size(pts), [::Leanto::Rt.map_size(::Leanto::Rt.map_union(pairs, pairs2)), [qs.map { |x26| ::Leanto::Rt.map_get_d(m3, x26, 0) } + [::Leanto::Rt.map_get_d(suits2, x32, 0), *[::Leanto::Rt.map_get_d(suits2, x34, 0), *[]]], [::Leanto::Rt.set_eq(pairs2, pairs), ::Leanto::Rt.map_size(::Leanto::Rt.set_filter(->(x46) { 0 < x46.x }, pts))]]]]]
+      }) + qs.map { |x18| ::Leanto::Rt.map_contains(pairs2, x18) }, [::Leanto::Rt.map_size(pts), [::Leanto::Rt.map_size(::Leanto::Rt.map_union(pairs, pairs2)), [qs.map { |x26| ::Leanto::Rt.map_get_d(m3, x26, 0) } + [::Leanto::Rt.map_get_d(suits2, x32, 0), ::Leanto::Rt.map_get_d(suits2, x34, 0)], [::Leanto::Rt.set_eq(pairs2, pairs), ::Leanto::Rt.map_size(::Leanto::Rt.set_filter(->(x46) { 0 < x46.x }, pts))]]]]]
     end
 
     # Lean: `Fixtures.Semantics.orderFree` (Fixtures/Semantics.lean:246)
@@ -488,12 +499,12 @@ module Fixtures
       doubled = ::Leanto::Rt.set_of_list(x18.map { |x| x * 2 })
       big = ::Leanto::Rt.set_of_list(::Leanto::Rt.map_to_list(m).select { |x7| 1 < x7[1] }.map { |x5| x5[0] })
       x44 = ::Leanto::Rt.map_keys(m)
-      [x18.length, [x18.any? { |x11| 3 < x11 }, [::Leanto::Rt.map_values(m).all? { |x15| 0 < x15 }, [(xs + [0, *[2, *[4, *[8, *[]]]]]).map { |a| ::Leanto::Rt.map_contains(doubled, a) }, [::Leanto::Rt.map_size(big), [::Leanto::Rt.map_size(::Leanto::Rt.set_of_list(x44)), x44.include?("b")]]]]]]
+      [x18.length, [x18.any? { |x11| 3 < x11 }, [::Leanto::Rt.map_values(m).all? { |x15| 0 < x15 }, [(xs + [0, 2, 4, 8]).map { |a| ::Leanto::Rt.map_contains(doubled, a) }, [::Leanto::Rt.map_size(big), [::Leanto::Rt.map_size(::Leanto::Rt.set_of_list(x44)), x44.include?("b")]]]]]]
     end
 
     # Lean: `Fixtures.Semantics.foldrOps` (Fixtures/Semantics.lean:261)
     def foldr_ops(xs)
-      [::Leanto::Rt.list_foldr(->(x, acc) { acc + [x, *[]] }, [], xs), ::Leanto::Rt.list_foldr(->(x5, acc2) { ::Leanto::Rt.nat_sub(x5, acc2) }, 0, xs)]
+      [::Leanto::Rt.list_foldr(->(x, acc) { acc + [x] }, [], xs), ::Leanto::Rt.list_foldr(->(x5, acc2) { ::Leanto::Rt.nat_sub(x5, acc2) }, 0, xs)]
     end
 
     # Lean: `Fixtures.Semantics.idxOps` (Fixtures/Semantics.lean:265)

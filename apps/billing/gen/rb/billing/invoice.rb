@@ -37,23 +37,33 @@ module Billing
 
     # Lean: `Billing.instInhabitedCoupon.default`
     def inst_inhabited_coupon_default
-      Coupon.new(code: "", kind: inst_inhabited_discount_kind_default(), duration: CouponDuration::Once.new)
+      return @inst_inhabited_coupon_default if defined?(@inst_inhabited_coupon_default)
+
+      @inst_inhabited_coupon_default = ::Leanto::Rt.frozen(Coupon.new(code: "", kind: inst_inhabited_discount_kind_default(), duration: CouponDuration::Once.new))
     end
 
     # Lean: `Billing.instInhabitedDiscountKind.default`
     def inst_inhabited_discount_kind_default
-      DiscountKind::Percent.new(bps: 0)
+      return @inst_inhabited_discount_kind_default if defined?(@inst_inhabited_discount_kind_default)
+
+      @inst_inhabited_discount_kind_default = ::Leanto::Rt.frozen(DiscountKind::Percent.new(bps: 0))
     end
 
     # Lean: `Billing.instInhabitedInvoice.default`
     def inst_inhabited_invoice_default
-      x5 = 0
-      Invoice.new(number: 0, day: 0, currency: :usd, lines: [], subtotal: x5, discount: x5, tax: x5, tax_mode: :exclusive, total: x5, credit_applied: 0, amount_due: 0, status: :open, amount_paid: 0, refunded: 0)
+      return @inst_inhabited_invoice_default if defined?(@inst_inhabited_invoice_default)
+
+      @inst_inhabited_invoice_default = ::Leanto::Rt.frozen(-> {
+        x5 = 0
+        Invoice.new(number: 0, day: 0, currency: :usd, lines: [], subtotal: x5, discount: x5, tax: x5, tax_mode: :exclusive, total: x5, credit_applied: 0, amount_due: 0, status: :open, amount_paid: 0, refunded: 0)
+      }.())
     end
 
     # Lean: `Billing.instInhabitedTaxRate.default`
     def inst_inhabited_tax_rate_default
-      TaxRate.new(region: "", bps: 0, mode: :exclusive)
+      return @inst_inhabited_tax_rate_default if defined?(@inst_inhabited_tax_rate_default)
+
+      @inst_inhabited_tax_rate_default = ::Leanto::Rt.frozen(TaxRate.new(region: "", bps: 0, mode: :exclusive))
     end
 
     # Lean: `Billing.instBEqCouponDuration.beq` (Billing/Invoice.lean:33)
@@ -87,7 +97,9 @@ module Billing
 
     # Lean: `Billing.instInhabitedCoupon` (Billing/Invoice.lean:39)
     def inst_inhabited_coupon
-      ::Billing::LeanLib::Inhabited.new(default: inst_inhabited_coupon_default())
+      return @inst_inhabited_coupon if defined?(@inst_inhabited_coupon)
+
+      @inst_inhabited_coupon = ::Leanto::Rt.frozen(::Billing::LeanLib::Inhabited.new(default: inst_inhabited_coupon_default()))
     end
 
     # Lean: `Billing.discountOf` (Billing/Invoice.lean:41)
@@ -124,7 +136,9 @@ module Billing
 
     # Lean: `Billing.instInhabitedTaxRate` (Billing/Invoice.lean:58)
     def inst_inhabited_tax_rate
-      ::Billing::LeanLib::Inhabited.new(default: inst_inhabited_tax_rate_default())
+      return @inst_inhabited_tax_rate if defined?(@inst_inhabited_tax_rate)
+
+      @inst_inhabited_tax_rate = ::Leanto::Rt.frozen(::Billing::LeanLib::Inhabited.new(default: inst_inhabited_tax_rate_default()))
     end
 
     # Lean: `Billing.taxOf` (Billing/Invoice.lean:60)
@@ -140,7 +154,9 @@ module Billing
 
     # Lean: `Billing.instBEqInvoiceStatus` (Billing/Invoice.lean:84)
     def inst_b_eq_invoice_status
-      ::Billing::LeanLib::BEq.new(beq: ->(x, y) { x == y })
+      return @inst_b_eq_invoice_status if defined?(@inst_b_eq_invoice_status)
+
+      @inst_b_eq_invoice_status = ::Leanto::Rt.frozen(::Billing::LeanLib::BEq.new(beq: ->(x, y) { x == y }))
     end
 
     # Lean: `Billing.InvoiceStatus.name` (Billing/Invoice.lean:86)
@@ -169,7 +185,9 @@ module Billing
 
     # Lean: `Billing.instInhabitedInvoice` (Billing/Invoice.lean:111)
     def inst_inhabited_invoice
-      ::Billing::LeanLib::Inhabited.new(default: inst_inhabited_invoice_default())
+      return @inst_inhabited_invoice if defined?(@inst_inhabited_invoice)
+
+      @inst_inhabited_invoice = ::Leanto::Rt.frozen(::Billing::LeanLib::Inhabited.new(default: inst_inhabited_invoice_default()))
     end
 
     # Lean: `Billing.couponDiscount` (Billing/Invoice.lean:113)

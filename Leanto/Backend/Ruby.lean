@@ -249,6 +249,36 @@ def capturesLoopLocal (b : List Stmt) : Bool :=
   let refs := lambdaRefsBlock false {} b
   refs.toList.any bound.contains
 
+/-- The elements of a chain of `list_cons`, and its tail unless it is `[]`. -/
+def consChain : IR.Expr → List IR.Expr × Option IR.Expr
+  | .prim "list_cons" [h, t] => let (hs, r) := consChain t; (h :: hs, r)
+  | .prim "list_nil" [] => ([], none)
+  | e => ([], some e)
+
+/-- The base of a chain of `array_push` unless it is empty, and the elements
+pushed, in order. -/
+def pushChain : IR.Expr → Option IR.Expr × List IR.Expr
+  | .prim "array_push" [a, x] => let (b, xs) := pushChain a; (b, xs ++ [x])
+  | .prim "array_empty" _ | .prim "list_nil" [] => (none, [])
+  | e => (some e, [])
+
+/-- `[a, b, c]`, broken into lines of about 100 columns when long (in a
+statement at indentation `ind`). -/
+def arrayLit (items : List String) (ind : Nat) : String := Id.run do
+  let one := "[" ++ ", ".intercalate items ++ "]"
+  if one.length ≤ 100 || items.length < 3 || items.any (·.contains '\n') then return one
+  let mut lines : Array String := #[]
+  let mut cur := ""
+  for it in items do
+    if cur.isEmpty then cur := it
+    else if 2 * ind + cur.length + it.length + 4 > 100 then
+      lines := lines.push (cur ++ ",")
+      cur := it
+    else cur := cur ++ ", " ++ it
+  lines := lines.push cur
+  let pad := String.join (List.replicate ind "  ")
+  return "[\n" ++ "\n".intercalate (lines.toList.map (pad ++ "  " ++ ·)) ++ "\n" ++ pad ++ "]"
+
 mutual
 partial def expr (e : IR.Expr) (prec : Nat := 0) : PM String := do
   let (s, p) ← exprP e
@@ -426,8 +456,21 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "list_length", [xs] | "array_size", [xs] => return (s!"{← expr xs 19}.length", 19)
   | "list_reverse", [xs] => return (s!"{← expr xs 19}.reverse", 19)
   | "list_nil", [] => return ("[]", 20)
-  | "list_cons", [h, t] => return (s!"[{← expr h 1}, *{← expr t 19}]", 20)
-  | "array_push", [a, x] => return (s!"[*{← expr a 19}, {← expr x 1}]", 20)
+  -- a chain of `::` or `push` is one literal: `[a, b, *t]`, `[*a, x, y]`
+  | "list_cons", [h, t] =>
+    let (xs, rest) := consChain t
+    let items ← (h :: xs).mapM (expr · 1)
+    let items ← match rest with
+      | some r => pure (items ++ ["*" ++ (← expr r 19)])
+      | none => pure items
+    return (arrayLit items (← read).ind, 20)
+  | "array_push", [a, x] =>
+    let (base, xs) := pushChain a
+    let items ← (xs ++ [x]).mapM (expr · 1)
+    let items ← match base with
+      | some b => pure (("*" ++ (← expr b 19)) :: items)
+      | none => pure items
+    return (arrayLit items (← read).ind, 20)
   | "n53_add", [x, y] => return (s!"{← rt "add_n53"}({← expr x 1}, {← expr y 1})", 20)
   | "n53_sub", [x, y] => return (s!"{← rt "sub_n53"}({← expr x 1}, {← expr y 1})", 20)
   | "n53_mul", [x, y] => return (s!"{← rt "mul_n53"}({← expr x 1}, {← expr y 1})", 20)
@@ -669,8 +712,22 @@ def fnDecl (f : FnDecl) (ind : Nat) : PM String := do
     | some l => s!" ({l.file}:{l.line})"
     | none => ""
   let sig := if ps.isEmpty then name else s!"{name}({", ".intercalate ps})"
+  let head := s!"{pad}# Lean: `{f.name}`{src}\n{pad}def {sig}\n"
+  -- a constant the host does not call: computed once, as Lean does, and
+  -- shared, frozen (Leanto/Own.lean then never updates it in place)
+  let atomic := match f.body with
+    | [.return_ (.lit _)] | [.return_ (.var _)] | [.return_ (.prim _ [])] => true
+    | _ => false
+  if ps.isEmpty && !f.exported && !atomic then
+    let memo := "@" ++ String.ofList ((name.splitOn ".").getLast!.toList.filter fun c => c.isAlphanum || c == '_')
+    let pad1 := padOf (ind + 1)
+    let value ← match f.body with
+      | [.return_ e] => withReader ({ · with ind := ind + 1 }) (expr e 1)
+      | b => pure s!"-> \{\n{← block b (ind + 2) true}{pad1}}.()"
+    let frozen ← rt "frozen"
+    return head ++ s!"{pad1}return {memo} if defined?({memo})\n\n{pad1}{memo} = {frozen}({value})\n{pad}end\n"
   let body ← block f.body (ind + 1) true
-  return s!"{pad}# Lean: `{f.name}`{src}\n{pad}def {sig}\n{body}{pad}end\n"
+  return head ++ s!"{body}{pad}end\n"
 
 /-! ## JSON codecs (docs/design.md §3.5)
 

@@ -182,7 +182,13 @@ module Fixtures
                             }
                             if x279
                               cs = head.chars
-                              flags = cs.map { |c11| [::Fixtures::LeanLib.char_is_whitespace(c11), *["A" <= c11 && c11 <= "Z", *["a" <= c11 && c11 <= "z", *["A" <= c11 && c11 <= "Z" || "a" <= c11 && c11 <= "z", *["A" <= c11 && c11 <= "Z" || "a" <= c11 && c11 <= "z" || "0" <= c11 && c11 <= "9", *["0" <= c11 && c11 <= "9", *[]]]]]]].map(&f3).join + [::Fixtures::LeanLib.char_to_upper(c11), *[::Fixtures::LeanLib.char_to_lower(c11), *[]]].join }
+                              flags = cs.map { |c11| [
+                                ::Fixtures::LeanLib.char_is_whitespace(c11),
+                                "A" <= c11 && c11 <= "Z", "a" <= c11 && c11 <= "z",
+                                "A" <= c11 && c11 <= "Z" || "a" <= c11 && c11 <= "z",
+                                "A" <= c11 && c11 <= "Z" || "a" <= c11 && c11 <= "z" || "0" <= c11 && c11 <= "9",
+                                "0" <= c11 && c11 <= "9"
+                              ].map(&f3).join + [::Fixtures::LeanLib.char_to_upper(c11), ::Fixtures::LeanLib.char_to_lower(c11)].join }
                               o2 = ::Fixtures::LeanLib.leanto_impl_string_compare(head, head2)
                               i = y - 3
                               if o2 == :lt

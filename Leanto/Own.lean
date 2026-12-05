@@ -812,8 +812,10 @@ partial def ctorsE (acc : Std.HashMap Name String) : Expr → Std.HashMap Name S
   | .lambda _ _ b => (exprsOf b).foldl ctorsE acc
   | _ => acc
 
-/-- The pass (TypeScript, Ruby, Java and Go). -/
-def run (mods : Array Module) : Array Module := Id.run do
+/-- The pass (TypeScript, Ruby, Java and Go). `sharedConsts`: the backend
+computes each constant (a function without parameters) once and shares its
+value (Ruby), so no caller owns a constant's result. -/
+def run (mods : Array Module) (sharedConsts := false) : Array Module := Id.run do
   let allFns := mods.toList.flatMap (·.fns)
   let mut te : TyEnv := {}
   for m in mods do
@@ -851,7 +853,7 @@ def run (mods : Array Module) : Array Module := Id.run do
       let r := analyze ctx f key
       results := results.insert ks (fn, key, r)
       let old := ctx.rets.getD ks (seqPaths te f.ret)
-      let new := old.filter r.ret.contains
+      let new := if sharedConsts && f.params.isEmpty then [] else old.filter r.ret.contains
       if new != old || !ctx.rets.contains ks then
         if new != old then changed := true
         ctx := { ctx with rets := ctx.rets.insert ks new }
