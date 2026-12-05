@@ -18380,7 +18380,7 @@
     "fields":
     [{"ty": {"name": "Fixtures.Aliasing.St", "k": "named", "args": []},
       "name": "st"},
-     {"ty": "string", "name": "tag"}]},
+     {"ty": "string", "name": "tag", "json": "tag_"}]},
    {"params": [],
     "name": "Fixtures.Aliasing.Hold",
     "k": "struct",
@@ -36226,6 +36226,200 @@
   "classes": []},
  {"types":
   [{"params": [],
+    "name": "Fixtures.JsonNames.Rate",
+    "k": "struct",
+    "fields":
+    [{"ty": "nat", "name": "d", "json": "δ"},
+     {"ty": "nat", "name": "x_", "json": "x'"},
+     {"ty": "nat", "name": "hidden", "json": "_hidden"},
+     {"ty": "string", "name": "proto__", "json": "__proto__"}]},
+   {"params": [],
+    "name": "Fixtures.JsonNames.Shape",
+    "k": "union",
+    "ctors":
+    [{"name": "circle_",
+      "json": "circle'",
+      "fields": [{"ty": "nat", "name": "r"}]},
+     {"name": "square",
+      "json": "_square",
+      "fields": [{"ty": "nat", "name": "side"}]},
+     {"name": "c",
+      "json": "γ",
+      "fields":
+      [{"ty": "nat", "name": "d", "json": "δ"},
+       {"ty": "string", "name": "x_", "json": "x'"}]}]},
+   {"name": "Fixtures.JsonNames.Dir",
+    "k": "enum",
+    "json": ["north'", "_south", "η"],
+    "ctors": ["north_", "south", "_"]}],
+  "shared": {},
+  "module": "Fixtures.JsonNames",
+  "hidden": [],
+  "fns":
+  [{"typeParams": [],
+    "source": {"line": 28, "file": "Fixtures/JsonNames.lean", "col": 1},
+    "ret": {"name": "Fixtures.JsonNames.Rate", "k": "named", "args": []},
+    "params": [{"ty": "nat", "name": "n"}],
+    "name": "Fixtures.JsonNames.mkRate",
+    "exported": true,
+    "body":
+    [{"value":
+      {"ty": "Fixtures.JsonNames.Rate",
+       "k": "construct",
+       "ctor": "mk",
+       "args":
+       {"x_":
+        {"op": "nat_add",
+         "k": "prim",
+         "args":
+         [{"name": "n", "k": "var"},
+          {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
+        "proto__":
+        {"op": "string_append",
+         "k": "prim",
+         "args":
+         [{"lit": {"value": "p", "k": "str"}, "k": "lit"},
+          {"op": "nat_repr",
+           "k": "prim",
+           "args": [{"name": "n", "k": "var"}]}]},
+        "hidden":
+        {"op": "nat_add",
+         "k": "prim",
+         "args":
+         [{"name": "n", "k": "var"},
+          {"lit": {"value": "2", "k": "nat"}, "k": "lit"}]},
+        "d": {"name": "n", "k": "var"}}},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 31, "file": "Fixtures/JsonNames.lean", "col": 1},
+    "ret":
+    {"of": {"name": "Fixtures.JsonNames.Shape", "k": "named", "args": []},
+     "k": "list"},
+    "params": [{"ty": "nat", "name": "n"}],
+    "name": "Fixtures.JsonNames.mkShapes",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "list_cons",
+       "k": "prim",
+       "args":
+       [{"ty": "Fixtures.JsonNames.Shape",
+         "k": "construct",
+         "ctor": "circle_",
+         "args": {"r": {"name": "n", "k": "var"}}},
+        {"op": "list_cons",
+         "k": "prim",
+         "args":
+         [{"ty": "Fixtures.JsonNames.Shape",
+           "k": "construct",
+           "ctor": "square",
+           "args":
+           {"side":
+            {"op": "nat_add",
+             "k": "prim",
+             "args":
+             [{"name": "n", "k": "var"},
+              {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}}},
+          {"op": "list_cons",
+           "k": "prim",
+           "args":
+           [{"ty": "Fixtures.JsonNames.Shape",
+             "k": "construct",
+             "ctor": "c",
+             "args":
+             {"x_": {"lit": {"value": "x", "k": "str"}, "k": "lit"},
+              "d":
+              {"op": "nat_add",
+               "k": "prim",
+               "args":
+               [{"name": "n", "k": "var"},
+                {"lit": {"value": "2", "k": "nat"}, "k": "lit"}]}}},
+            {"op": "list_nil", "k": "prim", "args": []}]}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 34, "file": "Fixtures/JsonNames.lean", "col": 1},
+    "ret": {"name": "Fixtures.JsonNames.Dir", "k": "named", "args": []},
+    "params": [{"ty": "nat", "name": "n"}],
+    "name": "Fixtures.JsonNames.mkDir",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "nat_mod",
+       "k": "prim",
+       "args":
+       [{"name": "n", "k": "var"},
+        {"lit": {"value": "3", "k": "nat"}, "k": "lit"}]},
+      "ty": "nat",
+      "name": "x2",
+      "k": "let"},
+     {"then":
+      [{"value":
+        {"ty": "Fixtures.JsonNames.Dir",
+         "k": "construct",
+         "ctor": "north_",
+         "args": {}},
+        "k": "return"}],
+      "k": "if",
+      "else":
+      [{"then":
+        [{"value":
+          {"ty": "Fixtures.JsonNames.Dir",
+           "k": "construct",
+           "ctor": "south",
+           "args": {}},
+          "k": "return"}],
+        "k": "if",
+        "else":
+        [{"value":
+          {"ty": "Fixtures.JsonNames.Dir",
+           "k": "construct",
+           "ctor": "_",
+           "args": {}},
+          "k": "return"}],
+        "cond":
+        {"op": "nat_eq",
+         "k": "prim",
+         "args":
+         [{"name": "x2", "k": "var"},
+          {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}}],
+      "cond":
+      {"op": "nat_eq",
+       "k": "prim",
+       "args":
+       [{"name": "x2", "k": "var"},
+        {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}}]},
+   {"typeParams": [],
+    "source": {"line": 40, "file": "Fixtures/JsonNames.lean", "col": 1},
+    "ret": "nat",
+    "params":
+    [{"ty": {"name": "Fixtures.JsonNames.Rate", "k": "named", "args": []},
+      "name": "r"}],
+    "name": "Fixtures.JsonNames.rateSum",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "nat_add",
+       "k": "prim",
+       "args":
+       [{"op": "nat_add",
+         "k": "prim",
+         "args":
+         [{"op": "nat_add",
+           "k": "prim",
+           "args":
+           [{"of": {"name": "r", "k": "var"}, "k": "field", "field": "d"},
+            {"of": {"name": "r", "k": "var"}, "k": "field", "field": "x_"}]},
+          {"of": {"name": "r", "k": "var"}, "k": "field", "field": "hidden"}]},
+        {"op": "string_length",
+         "k": "prim",
+         "args":
+         [{"of": {"name": "r", "k": "var"},
+           "k": "field",
+           "field": "proto__"}]}]},
+      "k": "return"}]}],
+  "classes": []},
+ {"types":
+  [{"params": [],
     "name": "Fixtures.Lib.Order",
     "k": "struct",
     "fields":
@@ -42260,7 +42454,9 @@
     "k": "union",
     "ctors":
     [{"name": "item",
-      "fields": [{"ty": "string", "name": "tag"}, {"ty": "nat", "name": "n"}]},
+      "fields":
+      [{"ty": "string", "name": "tag", "json": "tag_"},
+       {"ty": "nat", "name": "n"}]},
      {"name": "blank", "fields": []}]},
    {"name": "Fixtures.Regress.Shade", "k": "enum", "ctors": ["light", "dark"]},
    {"params": [],

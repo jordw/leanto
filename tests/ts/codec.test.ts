@@ -33,6 +33,8 @@ import { mkSlots, parseNested } from "./gen/Fixtures/NestedOption.ts";
 import { SlotsCodec } from "./gen/Fixtures/NestedOption.codec.ts";
 import { holderOfOpts, mkHolder, parseOpts } from "./gen/Fixtures/GenericOption.ts";
 import { Holder_at_OptionTCodec } from "./gen/Fixtures/GenericOption.codec.ts";
+import { mkDir, mkRate, mkShapes } from "./gen/Fixtures/JsonNames.ts";
+import { DirCodec as NDirCodec, RateCodec as NRateCodec, ShapeCodec as NShapeCodec } from "./gen/Fixtures/JsonNames.codec.ts";
 import { OrderingCodec } from "./gen/Lean.codec.ts";
 
 interface Vector { kind: string; args: string[]; json: string }
@@ -129,6 +131,10 @@ const kinds: Record<string, (args: string[]) => Case> = {
   "builtin.map": () => c(rt.mapCodec(rt.prodCodec(rt.stringCodec, rt.natCodec), rt.boolCodec),
     rt.mapOf<readonly [string, bigint], boolean>([[["b", 2n], true], [["a", 10n], false], [["a", 9n], true]])),
   "builtin.set": () => c(rt.setCodec(rt.stringCodec), rt.setOfList(["z", "é", "𝄞", "", "a"])),
+  // JSON keys and tags are Lean's names, not the generated identifiers (`δ`, not `d`)
+  "names.rate": ([n]) => c(NRateCodec, mkRate(BigInt(n!))),
+  "names.shapes": ([n]) => c(rt.listCodec(NShapeCodec), mkShapes(BigInt(n!))),
+  "names.dir": ([n]) => c(NDirCodec, mkDir(BigInt(n!))),
   "builtin.unit": () => c(rt.unitCodec, undefined),
 };
 

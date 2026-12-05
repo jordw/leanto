@@ -12,6 +12,7 @@ import Fixtures.Regress
 import Fixtures.Semantics
 import Fixtures.Spike
 import Fixtures.Trees
+import Fixtures.JsonNames
 
 /-! Ground truth for the generated JSON codecs (docs/design.md §3.5): Lean
 computes values of the fixture and example types and writes them with
@@ -45,6 +46,7 @@ deriving instance EncodeJson for Fixtures.Trees.Expr, Fixtures.Trees.Stmt
 deriving instance EncodeJson for Fixtures.Spike.Pair, Fixtures.Spike.Shape, Fixtures.Spike.PosNat
 deriving instance EncodeJson for Fixtures.NestedOption.Slots
 deriving instance EncodeJson for Fixtures.GenericOption.Holder
+deriving instance EncodeJson for Fixtures.JsonNames.Rate, Fixtures.JsonNames.Shape, Fixtures.JsonNames.Dir
 
 def case [EncodeJson α] (kind : String) (args : List String) (v : α) : Json :=
   Json.mkObj [("kind", .str kind), ("args", .arr (args.map Json.str).toArray), ("json", .str (encodeJson v))]
@@ -139,6 +141,12 @@ def fixed : List Json :=
   case "builtin.ints" [] ([0, -1, 1, -18446744073709551617] : List Int),
   case "builtin.map" [] (Std.HashMap.ofList [(("b", 2), true), (("a", 10), false), (("a", 9), true)] : Std.HashMap (String × Nat) Bool),
   case "builtin.set" [] (Std.HashSet.ofList ["z", "é", "𝄞", "", "a"] : Std.HashSet String),
+  -- names that are not identifiers everywhere: JSON keys and tags are Lean's
+  case "names.rate" ["7"] (Fixtures.JsonNames.mkRate 7),
+  case "names.shapes" ["7"] (Fixtures.JsonNames.mkShapes 7),
+  case "names.dir" ["0"] (Fixtures.JsonNames.mkDir 0),
+  case "names.dir" ["1"] (Fixtures.JsonNames.mkDir 1),
+  case "names.dir" ["2"] (Fixtures.JsonNames.mkDir 2),
   case "builtin.unit" [] ()]
 
 def main : IO Unit :=

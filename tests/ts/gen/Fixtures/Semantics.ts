@@ -466,8 +466,8 @@ export function valueKeys(ps: ReadonlyArray<readonly [bigint, bigint]>, qs: Read
   const x31: ReadonlyMap<Suit, bigint> = rt.mapEmpty();
   const x32: Suit = "hearts";
   const x34: Suit = "spades";
-  const suits = rt.mapInsert(rt.mapInsert(x31, x32, 1n), x34, 2n);
-  const suits2 = rt.mapInsert(suits, x32, 3n);
+  const suits: ReadonlyMap<Suit, bigint> = rt.mapInsert(rt.mapInsert(x31, x32, 1n), x34, 2n);
+  const suits2: ReadonlyMap<Suit, bigint> = rt.mapInsert(suits, x32, 3n);
   return [[...[...ps.map((x4: readonly [bigint, bigint]): boolean => {
     const fst2 = x4[0];
     const snd2 = x4[1];

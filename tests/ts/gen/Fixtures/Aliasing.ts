@@ -418,7 +418,7 @@ export function runAlias(w: string, n: bigint): string {
       const u2 = rt.mapInsert(u, "v", 6n);
       const x259: ReadonlyMap<string, undefined> = rt.mapEmpty();
       const x262: readonly string[] = [];
-      const s5 = rt.setInsertMany(x259, ["p", ...["q", ...x262]]);
+      const s5 = rt.setInsertMany(x259, ["p", "q", ...x262]);
       const s23 = rt.setInsertMany(s5, ["r", ...x262]);
       let y8: string;
       if (u2.has("v")) {
@@ -479,7 +479,7 @@ export function runAlias(w: string, n: bigint): string {
         const x436 = w === "consFold";
         if (x436) {
           const x439: readonly bigint[] = [];
-          const base4 = [7n, ...[8n, ...x439]];
+          const base4 = [7n, 8n, ...x439];
           const x445 = rt.range(n);
           const a10 = [...x445.reduce((acc5: readonly bigint[], i7: bigint): readonly bigint[] => rt.pushOwned(acc5, i7), [...base4].reverse())].reverse();
           const b7 = x445.reduce((acc9: readonly bigint[], i13: bigint): readonly bigint[] => {

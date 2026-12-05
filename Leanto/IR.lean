@@ -56,17 +56,23 @@ inductive Lit where
 structure Field where
   name : String
   ty : Ty
+  /-- Its JSON key, the one `deriving Leanto.EncodeJson` writes: the Lean
+  name as written (`δ`, `x'`, `_hidden`; `tag` is `tag_`), which `name` (an
+  identifier in every language) may not be. -/
+  json : String := name
   deriving Inhabited, BEq, Repr
 
 structure Ctor where
   name : String
   fields : List Field
+  /-- Its JSON tag: the Lean constructor name as written (see `Field.json`). -/
+  json : String := name
   deriving Inhabited, BEq, Repr
 
 inductive TypeDecl where
   | struct (n : Name) (params : List String) (fields : List Field)
   /-- An inductive whose constructors carry no fields. -/
-  | enum (n : Name) (ctors : List String)
+  | enum (n : Name) (ctors : List String) (json : List String)
   | union (n : Name) (params : List String) (ctors : List Ctor)
   deriving Inhabited, BEq, Repr
 
@@ -873,7 +879,7 @@ def dropUnusedTypeParams (mods : Array Module) : Array Module := Id.run do
       let (n, ps, fields) : Name × List String × List Ty := match d with
         | .struct n ps fs => (n, ps, fs.map Field.ty)
         | .union n ps cs => (n, ps, cs.flatMap fun (c : Ctor) => c.fields.map Field.ty)
-        | .enum n _ => (n, [], [])
+        | .enum n _ _ => (n, [], [])
       let used := ps.zipIdx.filterMap fun (p, i) => if fields.any (Ty.mentions p) then some i else none
       if used.length != ps.length then keep := keep.insert n used
   if keep.isEmpty then return mods
@@ -930,14 +936,17 @@ instance : ToJson Lit where
     | .bool b => obj "bool" [("value", b)]
     | .unit => obj "unit" []
 
-instance : ToJson Field := ⟨fun f => Json.mkObj [("name", f.name), ("ty", toJson f.ty)]⟩
+instance : ToJson Field := ⟨fun f => Json.mkObj ([("name", toJson f.name), ("ty", toJson f.ty)] ++
+  if f.json == f.name then [] else [("json", toJson f.json)])⟩
 
 instance : ToJson TypeDecl where
   toJson
     | .struct n ps fs => obj "struct" [("name", n.toString), ("params", toJson ps), ("fields", toJson fs)]
-    | .enum n cs => obj "enum" [("name", n.toString), ("ctors", toJson cs)]
+    | .enum n cs js => obj "enum" ([("name", toJson n.toString), ("ctors", toJson cs)] ++
+        if js == cs then [] else [("json", toJson js)])
     | .union n ps cs => obj "union" [("name", n.toString), ("params", toJson ps),
-        ("ctors", .arr (cs.map fun c => Json.mkObj [("name", c.name), ("fields", toJson c.fields)]).toArray)]
+        ("ctors", .arr (cs.map fun c => Json.mkObj ([("name", toJson c.name), ("fields", toJson c.fields)] ++
+          if c.json == c.name then [] else [("json", toJson c.json)])).toArray)]
 
 private def params (ps : List (String × Ty)) : Json :=
   .arr (ps.map fun (n, t) => Json.mkObj [("name", n), ("ty", toJson t)]).toArray

@@ -1431,7 +1431,7 @@ def codecDecl (d : TypeDecl) : PM String := do
   let decodeObject ← rtName "DecodeObject"
   let decodeField ← rtName "DecodeField"
   let comma := "*out = append(*out, ',')"
-  let key (f : Field) : String := strLit (TS.fieldId f.name)
+  let key (f : Field) : String := strLit f.json
   -- `"key":<value>` for each field, comma-separated (after the tag: `first` false)
   let encFields (recv : String) (fs : List Field) (first : Bool) : PM (List String) := do
     let parts ← fs.zipIdx.mapM fun (f, i) => do
@@ -1450,20 +1450,24 @@ def codecDecl (d : TypeDecl) : PM String := do
       else
         let enc := ["*out = append(*out, '{')"] ++ (← encFields "v" fs true) ++ ["*out = append(*out, '}')"]
         pure (enc, [s!"o := {decodeObject}(j, path, {what})", s!"return {selfTy}\{{← decFields fs}}"])
-    | .enum n cs =>
+    | .enum n cs js =>
       let consts ← cs.mapM (ctorOf n)
-      let tags := ", ".intercalate (cs.map strLit)
-      pure ([s!"{← rtName "JSONStr"}(out, string(v))"],
+      let tags := ", ".intercalate (js.map strLit)
+      let str ← rtName "JSONStr"
+      -- Lean's constructor names, when a generated one differs (`δ`, `x'`)
+      let enc := if cs == js then [s!"{str}(out, string(v))"] else
+        ["switch v {"] ++ (consts.zip js).flatMap (fun (c, j) => [s!"case {c}:", s!"\t{str}(out, {strLit j})"]) ++ ["}"]
+      pure (enc,
         [s!"return []{name}\{{", ".intercalate consts}}[{← rtName "DecodeEnum"}(j, path, {strLit tsName}, {tags})]"])
     | .union n _ cs =>
       let tag ← rtName "JSONTag"
       let arms ← cs.mapM fun c => do
         let cn ← ctorOf n c.name
-        let body := [s!"{tag}(out, {strLit c.name})"] ++ (← encFields "c" c.fields false) ++ ["*out = append(*out, '}')"]
+        let body := [s!"{tag}(out, {strLit c.json})"] ++ (← encFields "c" c.fields false) ++ ["*out = append(*out, '}')"]
         return s!"case {cn}{tps}:" :: body.map ("\t" ++ ·)
       let sw := if cs.any (!·.fields.isEmpty) then "switch c := v.(type) {" else "switch v.(type) {"
       let what := strLit s!"a {tsName} (an object with a \"tag\")"
-      let tags := ", ".intercalate (cs.map (strLit ·.name))
+      let tags := ", ".intercalate (cs.map (strLit ·.json))
       let build (c : Ctor) : PM String := do
         return s!"{← ctorOf n c.name}{tps}\{{← decFields c.fields}}"
       let call := s!"{← rtName "DecodeTag"}(o, path, {strLit tsName}, {tags})"
@@ -1551,7 +1555,7 @@ def typeShape (d : TypeDecl) : PM String := do
   match d with
   | .struct n ps fs =>
     return docLine name n none ++ s!"type {name}{typeParams ps} {structBody (← fields fs)}\n"
-  | .enum n cs =>
+  | .enum n cs _ =>
     let consts ← cs.mapM fun c => ctorOf n c
     let w := consts.foldl (fun m c => max m c.length) 0
     let lines := (consts.zip cs).map fun (k, c) =>
@@ -1644,7 +1648,7 @@ def assignNames (m : Module) (symbols : Std.HashMap Name Symbol) (ctors : Std.Ha
   for t in m.types do
     let tn := (symbols[t.name]?.map (·.ident)).getD ""
     let cs := match t with
-      | .enum _ cs => cs
+      | .enum _ cs _ => cs
       | .union _ _ cs => cs.map (fun (c : Ctor) => c.name)
       | _ => []
     for c in cs do

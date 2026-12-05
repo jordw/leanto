@@ -16,6 +16,7 @@ import examples.Semver;
 import fixtures.Bounded;
 import fixtures.Classes;
 import fixtures.GenericOption;
+import fixtures.JsonNames;
 import fixtures.Lib;
 import fixtures.NestedOption;
 import fixtures.Regress;
@@ -171,6 +172,10 @@ class CodecTest {
           GenericOption.mkHolder(GenericOption.parseOpts(args.get(0))));
       case "generic.holderOpts" -> c(GenericOption.Holder_at_OptionT.codec(Codecs.NAT),
           GenericOption.holderOfOpts(GenericOption.parseOpts(args.get(0))));
+      // JSON keys and tags are Lean's names, not the generated identifiers
+      case "names.rate" -> c(JsonNames.Rate.CODEC, JsonNames.mkRate(big(args.get(0))));
+      case "names.shapes" -> c(Codecs.list(JsonNames.Shape.CODEC), JsonNames.mkShapes(big(args.get(0))));
+      case "names.dir" -> c(JsonNames.Dir.CODEC, JsonNames.mkDir(big(args.get(0))));
       case "trees.full" -> c(Trees.Tree.CODEC, Trees.Tree_full(big(args.get(0)), big(args.get(1)), "n"));
       case "trees.path" -> c(Trees.Tree.CODEC, Trees.Tree_path(big(args.get(0))));
       case "trees.value" -> c(Trees.Value.CODEC, Trees.Value_sample(big(args.get(0))));
@@ -192,7 +197,7 @@ class CodecTest {
       kase(kind, args).accept((String) v.get("json"), kind + " " + String.join(" ", args));
     }
     // the TypeScript test's kinds: every one has vectors
-    assertEquals(42, seen.size(), "kinds seen: " + seen);
+    assertEquals(45, seen.size(), "kinds seen: " + seen);
   }
 
   // Random values: a small seeded generator (the TypeScript and Rust tests').

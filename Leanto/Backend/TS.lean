@@ -368,13 +368,15 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "list_cons", [h, t] =>
     -- `[a, ...[b, ...[]]]` as `[a, b]`, which also keeps the elements
     -- contextually typed (enum literals stay literals)
-    let rec lit : IR.Expr → Option (List IR.Expr)
-      | .prim "list_nil" [] => some []
-      | .prim "list_cons" [x, xs] => (lit xs).map (x :: ·)
-      | _ => none
-    match lit t with
-    | some xs => return (s!"[{← args (h :: xs)}]", 20)
-    | none => return (s!"[{← expr h 1}, ...{← expr t 19}]", 20)
+    -- (and `[a, ...[b, ...t]]` as `[a, b, ...t]`)
+    let rec consParts : IR.Expr → List IR.Expr × Option IR.Expr
+      | .prim "list_nil" [] => ([], none)
+      | .prim "list_cons" [x, xs] => let (ys, t) := consParts xs; (x :: ys, t)
+      | e => ([], some e)
+    let (xs, rest) := consParts t
+    match rest with
+    | none => return (s!"[{← args (h :: xs)}]", 20)
+    | some t => return (s!"[{← args (h :: xs)}, ...{← expr t 19}]", 20)
   | "array_push", [a, x] =>
     -- `#[a, b]` (pushes onto `#[]`) as `[a, b]`, as for lists above
     let rec pushes : IR.Expr → Option (List IR.Expr)
@@ -561,13 +563,16 @@ partial def stmt (s : Stmt) (ind : Nat) : PM String := withReader ({ · with ind
   let pad := String.join (List.replicate ind "  ")
   match s with
   | .let_ n t e =>
-    let annot ← if needsAnnot e then (do pure s!": {← ty t}") else pure ""
+    -- (and where a list, option, … holds an enum: `["north", ...x]` would
+    -- widen to `string[]`, TS2322)
+    let types := (← read).types
+    let annot ← if needsAnnot e || (mentionsEnum types t && !(t matches .named ..) && !(e matches .var _)) then (do pure s!": {← ty t}")
+      else pure ""
     let v ← expr e 1
     -- a copy of a union-typed variable assigned in a loop is cast to its
     -- type: TS would narrow it by the loop's assignments, which can depend
     -- on the copy (TS7022), and an annotation alone still narrows
     let muts := (← get).mutables
-    let types := (← read).types
     let isUnion := match t with
       | .named tn _ => match types.get? tn with | some (.union ..) => true | _ => false
       | _ => false
@@ -656,6 +661,14 @@ partial def terminates (b : List Stmt) : Bool :=
     arms.all (fun | .mk _ _ b => terminates b) && (d.map terminates).getD true
   | _ => false
 
+/-- Whether `t` contains an enum type (a union of string literals, which
+tsc widens to `string` in an unannotated array or object). -/
+partial def mentionsEnum (types : Std.HashMap Name TypeDecl) : Ty → Bool
+  | .named n as => (match types.get? n with | some (.enum ..) => true | _ => false) || as.any (mentionsEnum types)
+  | .list t | .array t | .option t => mentionsEnum types t
+  | .except a b | .prod a b | .map a b => mentionsEnum types a || mentionsEnum types b
+  | _ => false
+
 partial def needsAnnot : IR.Expr → Bool
   | .prim "list_at" _ | .prim "list_nil" _ | .prim "array_empty" _ | .prim "map_empty" _ | .prim "option_none" _ | .prim "except_ok" _ | .prim "except_error" _ => true
   | .prim "array_own" [e] => needsAnnot e
@@ -689,7 +702,7 @@ def typeDecl (d : TypeDecl) : PM String := do
   | .struct _ ps fs =>
     let lines ← fields fs
     return s!"{exp}interface {name}{typeParams ps} \{\n{String.join (lines.map (s!"  {·};\n"))}}\n"
-  | .enum _ cs => return s!"{exp}type {name} = {" | ".intercalate (cs.map jsonString)};\n"
+  | .enum _ cs _ => return s!"{exp}type {name} = {" | ".intercalate (cs.map jsonString)};\n"
   | .union _ ps cs =>
     let alts ← cs.mapM fun c => do
       let fs ← fields c.fields

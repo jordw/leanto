@@ -36,6 +36,7 @@ pub mod fixtures {
     pub mod deep;
     pub mod finite;
     pub mod generic_option;
+    pub mod json_names;
     pub mod lib;
     pub mod nested_option;
     pub mod numbers;

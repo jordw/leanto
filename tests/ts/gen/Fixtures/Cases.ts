@@ -401,7 +401,7 @@ export function run(which: string, arg: string): string {
               y14 = "false";
             }
             const x119: ReadonlyMap<string, number> = rt.mapEmpty();
-            return "endsAt=" + String(BigInt(x99)) + " liveAtStart=" + y13 + " liveAtEnd=" + y14 + " total=" + String(BigInt(totalMs(rt.mapInsert(rt.mapInsert(x119, "a", x97), "b", 3), ["a", ...["b", ...["c", ...["a", ...tail4]]]])));
+            return "endsAt=" + String(BigInt(x99)) + " liveAtStart=" + y13 + " liveAtEnd=" + y14 + " total=" + String(BigInt(totalMs(rt.mapInsert(rt.mapInsert(x119, "a", x97), "b", 3), ["a", "b", "c", "a", ...tail4])));
           }
         }
       } else if (which === "fin") {
@@ -502,7 +502,7 @@ export function run(which: string, arg: string): string {
           } else {
             const tail8 = tail7.slice(1);
             if (tail8.length === 0) {
-              const x243 = x239.map((s: string): Action | null => action_(s));
+              const x243: ReadonlyArray<Action | null> = x239.map((s: string): Action | null => action_(s));
               if (x243.length === 0) {
                 return "bad arg";
               } else {

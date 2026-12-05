@@ -367,4 +367,14 @@
   "json": "[[[\"a\",\"10\"],false],[[\"a\",\"9\"],true],[[\"b\",\"2\"],true]]",
   "args": []},
  {"kind": "builtin.set", "json": "[\"a\",\"z\",\"é\",\"\",\"𝄞\"]", "args": []},
+ {"kind": "names.rate",
+  "json": "{\"δ\":\"7\",\"x'\":\"8\",\"_hidden\":\"9\",\"__proto__\":\"p7\"}",
+  "args": ["7"]},
+ {"kind": "names.shapes",
+  "json":
+  "[{\"tag\":\"circle'\",\"r\":\"7\"},{\"tag\":\"_square\",\"side\":\"8\"},{\"tag\":\"γ\",\"δ\":\"9\",\"x'\":\"x\"}]",
+  "args": ["7"]},
+ {"kind": "names.dir", "json": "\"north'\"", "args": ["0"]},
+ {"kind": "names.dir", "json": "\"_south\"", "args": ["1"]},
+ {"kind": "names.dir", "json": "\"η\"", "args": ["2"]},
  {"kind": "builtin.unit", "json": "null", "args": []}]

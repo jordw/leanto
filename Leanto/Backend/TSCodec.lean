@@ -90,16 +90,24 @@ partial def codecOf : Ty → CM String
   | .var v => return ((← read).vars.lookup v).getD "undefined"
   | .fn .. | .index | .strBuf => return "undefined"
 
-/-- `key: <encoded v.key>` -/
+/-- A JSON key as a property name of an object literal: quoted unless it is
+the property's own identifier; `__proto__` computed (a literal `"__proto__":`
+would set the object's prototype). -/
+def keyLit (json k : String) : String :=
+  if json == k then k else if json == "__proto__" then s!"[{jsonString json}]" else jsonString json
+
+/-- `key: <encoded v.key>`: the JSON key is Lean's (`Field.json`), the
+property the generated identifier. -/
 def encField (f : Field) : CM String := do
   let k := fieldId f.name
+  let key := keyLit f.json k
   match f.ty with
-  | .string | .bool | .char => return s!"{k}: v.{k}"
-  | t => return s!"{k}: {← codecOf t}.encode(v.{k})"
+  | .string | .bool | .char => return s!"{key}: v.{k}"
+  | t => return s!"{key}: {← codecOf t}.encode(v.{k})"
 
 def decField (f : Field) : CM String := do
   let k := fieldId f.name
-  return s!"{k}: rt.decodeField(o, path, {jsonString k}, {← codecOf f.ty})"
+  return s!"{k}: rt.decodeField(o, path, {jsonString f.json}, {← codecOf f.ty})"
 
 def obj (fs : List String) : String :=
   if fs.isEmpty then "{}" else s!"\{ {", ".intercalate fs} }"
@@ -113,15 +121,21 @@ def members (d : TypeDecl) (name : String) (ind : String) : CM String := do
     return s!"{ind}encode: (v): rt.Json => ({obj enc}),\n" ++
       s!"{ind}decode: (j, path = \"$\") => \{\n{ind}  const o = rt.decodeObject(j, path, {jsonString s!"a {name} (an object)"});\n" ++
       s!"{ind}  return {obj dec};\n{ind}},\n"
-  | .enum _ cs =>
-    return s!"{ind}encode: (v) => v,\n" ++
-      s!"{ind}decode: (j, path = \"$\") => rt.decodeEnum(j, path, {jsonString name}, [{", ".intercalate (cs.map jsonString)}]),\n"
+  | .enum _ cs js =>
+    let dec := s!"rt.decodeEnum(j, path, {jsonString name}, [{", ".intercalate (js.map jsonString)}])"
+    if cs == js then
+      return s!"{ind}encode: (v) => v,\n{ind}decode: (j, path = \"$\") => {dec},\n"
+    -- a constructor whose generated name is not Lean's (`δ`, `x'`): mapped
+    let sw (pairs : List (String × String)) : String :=
+      String.join (pairs.map fun (a, b) => s!"{ind}    case {jsonString a}: return {jsonString b};\n")
+    return s!"{ind}encode: (v) => \{\n{ind}  switch (v) \{\n{sw (cs.zip js)}{ind}  }\n{ind}},\n" ++
+      s!"{ind}decode: (j, path = \"$\") => \{\n{ind}  switch ({dec}) \{\n{sw (js.zip cs)}{ind}  }\n{ind}},\n"
   | .union _ _ cs =>
     let encs ← cs.mapM fun c => do
-      return s!"{ind}    case {jsonString c.name}: return {obj (s!"tag: {jsonString c.name}" :: (← c.fields.mapM encField))};\n"
+      return s!"{ind}    case {jsonString c.name}: return {obj (s!"tag: {jsonString c.json}" :: (← c.fields.mapM encField))};\n"
     let decs ← cs.mapM fun c => do
-      return s!"{ind}    case {jsonString c.name}: return {obj (s!"tag: {jsonString c.name}" :: (← c.fields.mapM decField))};\n"
-    let tags := ", ".intercalate (cs.map (jsonString ·.name))
+      return s!"{ind}    case {jsonString c.json}: return {obj (s!"tag: {jsonString c.name}" :: (← c.fields.mapM decField))};\n"
+    let tags := ", ".intercalate (cs.map (jsonString ·.json))
     return s!"{ind}encode: (v): rt.Json => \{\n{ind}  switch (v.tag) \{\n{String.join encs}{ind}  }\n{ind}},\n" ++
       s!"{ind}decode: (j, path = \"$\") => \{\n{ind}  const o = rt.decodeObject(j, path, {jsonString s!"a {name} (an object with a \"tag\")"});\n" ++
       s!"{ind}  switch (rt.decodeTag(o, path, {jsonString name}, [{tags}])) \{\n{String.join decs}{ind}  }\n{ind}},\n"

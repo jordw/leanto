@@ -18,6 +18,7 @@ fixtures/collections.py
 fixtures/deep.py
 fixtures/finite.py
 fixtures/generic_option.py
+fixtures/json_names.py
 fixtures/lib.py
 fixtures/nested_option.py
 fixtures/numbers.py

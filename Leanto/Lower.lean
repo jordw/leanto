@@ -955,14 +955,15 @@ where
         (fields.filterMap id |>.map fun (o, f) => (o, f.name))
       params := ps
       ctors := ctors ++ [(c, fields.map (·.map (·.2.name)))]
-      irCtors := irCtors ++ [{ name := localBase (Name.mkSimple c.getString!), fields := fields.filterMap (·.map (·.2)) }]
+      irCtors := irCtors ++ [{ name := localBase (Name.mkSimple c.getString!), fields := fields.filterMap (·.map (·.2)),
+                               json := c.eraseMacroScopes.getString! }]
     checkDistinct s!"constructors of `{n}`"
       (iv.ctors.map fun c => (Name.mkSimple c.getString!, localBase (Name.mkSimple c.getString!)))
     let isStruct := isStructure env n
     let isEnum := !isStruct && params.isEmpty && irCtors.all (·.fields.isEmpty)
     let decl :=
       if isStruct then .struct n params (irCtors.head!.fields)
-      else if isEnum then .enum n (irCtors.map (·.name))
+      else if isEnum then .enum n (irCtors.map (·.name)) (irCtors.map (·.json))
       else .union n params irCtors
     modify fun s => { s with
       types := s.types.insert n { decl, numParams := iv.numParams, ctors, isStruct, isEnum }
@@ -1006,7 +1007,10 @@ where
           fields := fields ++ [none]
           bvs := "_" :: bvs
         else
-          fields := fields ++ [some (b, { name := localBase b, ty := ← lowerTy {} bvs d })]
+          -- the JSON key is `deriving Leanto.EncodeJson`'s (Leanto/Json.lean `key`)
+          let key := b.eraseMacroScopes.toString
+          fields := fields ++ [some (b, { name := localBase b, ty := ← lowerTy {} bvs d,
+                                          json := if key == "tag" then "tag_" else key })]
           bvs := "_" :: bvs
         e := body
         i := i + 1

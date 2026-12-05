@@ -164,5 +164,5 @@ export function ibanCheckDigits(country: string, bban: string): string {
   const x6: readonly string[] = [];
   const r = mod97([...[...[...bban], ...[...country]], "0", "0", ...x6]);
   const d = rt.natSub(98n, r);
-  return [digitChar(rt.natDiv(d, 10n)), ...[digitChar(rt.natMod(d, 10n)), ...x6]].join("");
+  return [digitChar(rt.natDiv(d, 10n)), digitChar(rt.natMod(d, 10n)), ...x6].join("");
 }

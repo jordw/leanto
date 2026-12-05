@@ -27,6 +27,8 @@ Fixtures/Finite.codec.ts
 Fixtures/Finite.ts
 Fixtures/GenericOption.codec.ts
 Fixtures/GenericOption.ts
+Fixtures/JsonNames.codec.ts
+Fixtures/JsonNames.ts
 Fixtures/Lib.codec.ts
 Fixtures/Lib.ts
 Fixtures/NestedOption.codec.ts

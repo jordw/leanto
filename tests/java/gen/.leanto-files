@@ -15,6 +15,7 @@ fixtures/Collections.java
 fixtures/Deep.java
 fixtures/Finite.java
 fixtures/GenericOption.java
+fixtures/JsonNames.java
 fixtures/Lib.java
 fixtures/NestedOption.java
 fixtures/Numbers.java

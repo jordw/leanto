@@ -20,6 +20,7 @@ import (
 	"leanto.gen/fixtures/bounded"
 	"leanto.gen/fixtures/classes"
 	"leanto.gen/fixtures/genericoption"
+	"leanto.gen/fixtures/jsonnames"
 	"leanto.gen/fixtures/lib"
 	"leanto.gen/fixtures/nestedoption"
 	"leanto.gen/fixtures/regress"
@@ -179,6 +180,13 @@ func kase(kind string, args []string) check {
 		return c(genericoption.HolderAtOptionTCodec(rt.NatCodec()), genericoption.MkHolder(genericoption.ParseOpts(args[0])))
 	case "generic.holderOpts":
 		return c(genericoption.HolderAtOptionTCodec(rt.NatCodec()), genericoption.HolderOfOpts(genericoption.ParseOpts(args[0])))
+	// JSON keys and tags are Lean's names, not the generated identifiers
+	case "names.rate":
+		return c(jsonnames.RateCodec(), jsonnames.MkRate(natOf(args[0])))
+	case "names.shapes":
+		return c(rt.ListCodec(jsonnames.ShapeCodec()), jsonnames.MkShapes(natOf(args[0])))
+	case "names.dir":
+		return c(jsonnames.DirCodec(), jsonnames.MkDir(natOf(args[0])))
 	case "trees.full":
 		return c(trees.TreeCodec(), trees.TreeFull(natOf(args[0]), natOf(args[1]), "n"))
 	case "trees.path":
@@ -208,7 +216,7 @@ func TestCodecsAgreeWithLeansEncodingOnEveryVector(t *testing.T) {
 		chk(t, v.JSON, v.Kind+" "+strings.Join(v.Args, " "))
 	}
 	// the TypeScript test's kinds: every one has vectors
-	eq(t, len(seen), 42, "kinds seen")
+	eq(t, len(seen), 45, "kinds seen")
 }
 
 // random is a small seeded generator (the TypeScript and Rust tests').

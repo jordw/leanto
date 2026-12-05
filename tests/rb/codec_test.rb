@@ -19,6 +19,7 @@ require_relative "gen/fixtures/classes"
 require_relative "gen/fixtures/lib"
 require_relative "gen/fixtures/nested_option"
 require_relative "gen/fixtures/generic_option"
+require_relative "gen/fixtures/json_names"
 require_relative "gen/fixtures/regress"
 require_relative "gen/fixtures/semantics"
 require_relative "gen/fixtures/spike"
@@ -40,6 +41,7 @@ class CodecTest < Minitest::Test
   X = Fixtures::Spike
   N = Fixtures::NestedOption
   GO = Fixtures::GenericOption
+  JN = Fixtures::JsonNames
   T = Fixtures::Trees
   VECTORS = JSON.parse(File.read(File.join(__dir__, "../vectors/codecs.json")))
 
@@ -113,6 +115,10 @@ class CodecTest < Minitest::Test
     "nested.slots" => ->(a) { [N.slots_codec, N.mk_slots(N.parse_nested(a[0]), a[1] == "t")] },
     "generic.holder" => ->(a) { [GO.holder_at_option_t_codec(Rt.nat_codec), GO.mk_holder(GO.parse_opts(a[0]))] },
     "generic.holderOpts" => ->(a) { [GO.holder_at_option_t_codec(Rt.nat_codec), GO.holder_of_opts(GO.parse_opts(a[0]))] },
+    # JSON keys and tags are Lean's names, not the generated identifiers
+    "names.rate" => ->(a) { [JN.rate_codec, JN.mk_rate(Integer(a[0]))] },
+    "names.shapes" => ->(a) { [Rt.list_codec(JN.shape_codec), JN.mk_shapes(Integer(a[0]))] },
+    "names.dir" => ->(a) { [JN.dir_codec, JN.mk_dir(Integer(a[0]))] },
     "trees.full" => ->(a) { [T.tree_codec, T.tree_full(Integer(a[0]), Integer(a[1]), "n")] },
     "trees.path" => ->(a) { [T.tree_codec, T.tree_path(Integer(a[0]))] },
     "trees.value" => ->(a) { [T.value_codec, T.value_sample(Integer(a[0]))] },
@@ -131,7 +137,7 @@ class CodecTest < Minitest::Test
   }.freeze
 
   def test_codecs_agree_with_leans_encoding_on_every_vector
-    assert_equal 107, VECTORS.size
+    assert_equal 112, VECTORS.size
     seen = {}
     VECTORS.each do |v|
       kind = v["kind"]
