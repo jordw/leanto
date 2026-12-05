@@ -456,6 +456,25 @@ func TestDecodersRejectMalformedInputWithTheJSONPath(t *testing.T) {
 	eq(t, rt.KeyPath("$", "a b"), `$["a b"]`)
 }
 
+// Nesting beyond rt.MaxJSONDepth is a DecodeError, not a fatal stack
+// overflow (audit/go G2); deep valid values decode, and the path of an
+// error deep inside one is rendered only then (G3).
+func TestDeepNesting(t *testing.T) {
+	d := rt.MaxJSONDepth + 1
+	eq(t, decodeErr(rt.ListCodec(rt.NatCodec()), strings.Repeat("[", d)+strings.Repeat("]", d)),
+		"$: not JSON: nesting deeper than "+strconv.Itoa(rt.MaxJSONDepth)+" at byte "+strconv.Itoa(rt.MaxJSONDepth))
+	node := `{"tag":"node","label":"a","children":[`
+	deep := func(n int, leaf string) string {
+		return strings.Repeat(node, n) + leaf + strings.Repeat("]}", n)
+	}
+	n := rt.MaxJSONDepth/2 - 1
+	if _, err := trees.TreeCodec().Decode(deep(n, `{"tag":"node","label":"b","children":[]}`)); err != nil {
+		t.Fatal(err)
+	}
+	eq(t, decodeErr(trees.TreeCodec(), deep(3, `{"tag":"node","label":1,"children":[]}`)),
+		"$"+strings.Repeat(".children[0]", 3)+".label: expected a string, got the number 1")
+}
+
 func TestDecodeErrorsCarryPathAndMessage(t *testing.T) {
 	_, err := classes.MoneyCodec().Decode("{}")
 	var de *rt.DecodeError

@@ -46,7 +46,7 @@ func OrderingCodec() rt.Codec[Ordering] {
 		Enc: func(v Ordering, out *[]byte) {
 			rt.JSONStr(out, string(v))
 		},
-		Dec: func(j rt.JSON, path string) Ordering {
+		Dec: func(j rt.JSON, path *rt.Path) Ordering {
 			return []Ordering{OrderingLt, OrderingEq, OrderingGt}[rt.DecodeEnum(j, path, "Ordering", "lt", "eq", "gt")]
 		},
 	}

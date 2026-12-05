@@ -24,7 +24,7 @@ func MoneyCodec() rt.Codec[Money] {
 			rt.NatCodec().Enc(v.Cents, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Money {
+		Dec: func(j rt.JSON, path *rt.Path) Money {
 			o := rt.DecodeObject(j, path, "a Money (an object)")
 			return Money{Cents: rt.DecodeField(o, path, "cents", rt.NatCodec())}
 		},

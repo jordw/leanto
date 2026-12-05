@@ -28,7 +28,7 @@ func PtCodec() rt.Codec[Pt] {
 			rt.NatCodec().Enc(v.Y, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Pt {
+		Dec: func(j rt.JSON, path *rt.Path) Pt {
 			o := rt.DecodeObject(j, path, "a Pt (an object)")
 			return Pt{X: rt.DecodeField(o, path, "x", rt.IntCodec()), Y: rt.DecodeField(o, path, "y", rt.NatCodec())}
 		},
@@ -49,7 +49,7 @@ func SuitCodec() rt.Codec[Suit] {
 		Enc: func(v Suit, out *[]byte) {
 			rt.JSONStr(out, string(v))
 		},
-		Dec: func(j rt.JSON, path string) Suit {
+		Dec: func(j rt.JSON, path *rt.Path) Suit {
 			return []Suit{SuitHearts, SuitSpades}[rt.DecodeEnum(j, path, "Suit", "hearts", "spades")]
 		},
 	}
@@ -70,7 +70,7 @@ func ColorCodec() rt.Codec[Color] {
 		Enc: func(v Color, out *[]byte) {
 			rt.JSONStr(out, string(v))
 		},
-		Dec: func(j rt.JSON, path string) Color {
+		Dec: func(j rt.JSON, path *rt.Path) Color {
 			return []Color{ColorRed, ColorGreen, ColorBlue}[rt.DecodeEnum(j, path, "Color", "red", "green", "blue")]
 		},
 	}

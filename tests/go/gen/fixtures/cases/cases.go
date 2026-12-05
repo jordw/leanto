@@ -33,7 +33,7 @@ func ModeCodec() rt.Codec[Mode] {
 		Enc: func(v Mode, out *[]byte) {
 			rt.JSONStr(out, string(v))
 		},
-		Dec: func(j rt.JSON, path string) Mode {
+		Dec: func(j rt.JSON, path *rt.Path) Mode {
 			return []Mode{ModeA, ModeB}[rt.DecodeEnum(j, path, "Mode", "a", "b")]
 		},
 	}
@@ -56,7 +56,7 @@ func ActionCodec() rt.Codec[Action] {
 		Enc: func(v Action, out *[]byte) {
 			rt.JSONStr(out, string(v))
 		},
-		Dec: func(j rt.JSON, path string) Action {
+		Dec: func(j rt.JSON, path *rt.Path) Action {
 			return []Action{ActionStop, ActionWake, ActionMove, ActionClose, ActionPause}[rt.DecodeEnum(j, path, "Action", "stop", "wake", "move", "close", "pause")]
 		},
 	}
@@ -88,7 +88,7 @@ func ResultCodec() rt.Codec[Result] {
 			rt.BoolCodec().Enc(v.Paid, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Result {
+		Dec: func(j rt.JSON, path *rt.Path) Result {
 			o := rt.DecodeObject(j, path, "a Result (an object)")
 			return Result{D: rt.DecodeField(o, path, "d", rt.IntCodec()), Total: rt.DecodeField(o, path, "total", rt.IntCodec()), Due: rt.DecodeField(o, path, "due", rt.NatCodec()), Paid: rt.DecodeField(o, path, "paid", rt.BoolCodec())}
 		},

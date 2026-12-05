@@ -1442,6 +1442,7 @@ def codecDecl (d : TypeDecl) : PM String := do
   let selfTy := name ++ tps
   let codecT ← rtName "Codec"
   let jsonT ← rtName "JSON"
+  let pathT ← rtName "Path"
   let jsonKey ← rtName "JSONKey"
   let decodeObject ← rtName "DecodeObject"
   let decodeField ← rtName "DecodeField"
@@ -1495,7 +1496,7 @@ def codecDecl (d : TypeDecl) : PM String := do
     s!"func {fn}{typeParams ps}({args}) {codecT}[{selfTy}] \{\n" ++
     s!"\treturn {codecT}[{selfTy}]\{\n" ++
     s!"\t\tEnc: func(v {selfTy}, out *[]byte) \{\n{lines 3 enc}\t\t},\n" ++
-    s!"\t\tDec: func(j {jsonT}, path string) {selfTy} \{\n{lines 3 dec}\t\t},\n" ++
+    s!"\t\tDec: func(j {jsonT}, path *{pathT}) {selfTy} \{\n{lines 3 dec}\t\t},\n" ++
     "\t}\n}\n"
 
 /-! ## Declarations -/

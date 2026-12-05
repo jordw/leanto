@@ -22,7 +22,7 @@ func AssocMapCodec[K, V any](cK rt.Codec[K], cV rt.Codec[V]) rt.Codec[AssocMap[K
 			rt.ListCodec(rt.ProdCodec(cK, cV)).Enc(v.Pairs, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) AssocMap[K, V] {
+		Dec: func(j rt.JSON, path *rt.Path) AssocMap[K, V] {
 			o := rt.DecodeObject(j, path, "a AssocMap (an object)")
 			return AssocMap[K, V]{Pairs: rt.DecodeField(o, path, "pairs", rt.ListCodec(rt.ProdCodec(cK, cV)))}
 		},

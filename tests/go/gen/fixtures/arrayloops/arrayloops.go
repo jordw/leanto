@@ -30,7 +30,7 @@ func StatsCodec() rt.Codec[Stats] {
 			rt.ListCodec(rt.StringCodec()).Enc(v.Names, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Stats {
+		Dec: func(j rt.JSON, path *rt.Path) Stats {
 			o := rt.DecodeObject(j, path, "a Stats (an object)")
 			return Stats{Count: rt.DecodeField(o, path, "count", rt.NatCodec()), Max: rt.DecodeField(o, path, "max", rt.NatCodec()), Names: rt.DecodeField(o, path, "names", rt.ListCodec(rt.StringCodec()))}
 		},

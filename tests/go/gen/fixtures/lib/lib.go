@@ -30,7 +30,7 @@ func OrderCodec() rt.Codec[Order] {
 			rt.BoolCodec().Enc(v.Paid, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Order {
+		Dec: func(j rt.JSON, path *rt.Path) Order {
 			o := rt.DecodeObject(j, path, "a Order (an object)")
 			return Order{ID: rt.DecodeField(o, path, "id", rt.StringCodec()), Cents: rt.DecodeField(o, path, "cents", rt.NatCodec()), Paid: rt.DecodeField(o, path, "paid", rt.BoolCodec())}
 		},

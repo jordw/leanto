@@ -22,7 +22,7 @@ func TierCodec() rt.Codec[Tier] {
 		Enc: func(v Tier, out *[]byte) {
 			rt.JSONStr(out, string(v))
 		},
-		Dec: func(j rt.JSON, path string) Tier {
+		Dec: func(j rt.JSON, path *rt.Path) Tier {
 			return []Tier{TierBasic, TierSilver, TierGold}[rt.DecodeEnum(j, path, "Tier", "basic", "silver", "gold")]
 		},
 	}
@@ -50,7 +50,7 @@ func LineItemCodec() rt.Codec[LineItem] {
 			rt.NatCodec().Enc(v.Qty, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) LineItem {
+		Dec: func(j rt.JSON, path *rt.Path) LineItem {
 			o := rt.DecodeObject(j, path, "a LineItem (an object)")
 			return LineItem{Sku: rt.DecodeField(o, path, "sku", rt.StringCodec()), UnitCents: rt.DecodeField(o, path, "unitCents", rt.NatCodec()), Qty: rt.DecodeField(o, path, "qty", rt.NatCodec())}
 		},

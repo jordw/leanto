@@ -28,7 +28,7 @@ func BallotCodec() rt.Codec[Ballot] {
 			rt.NatCodec().Enc(v.Node, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Ballot {
+		Dec: func(j rt.JSON, path *rt.Path) Ballot {
 			o := rt.DecodeObject(j, path, "a Ballot (an object)")
 			return Ballot{Round: rt.DecodeField(o, path, "round", rt.NatCodec()), Node: rt.DecodeField(o, path, "node", rt.NatCodec())}
 		},
@@ -138,7 +138,7 @@ func MsgCodec() rt.Codec[Msg] {
 				*out = append(*out, '}')
 			}
 		},
-		Dec: func(j rt.JSON, path string) Msg {
+		Dec: func(j rt.JSON, path *rt.Path) Msg {
 			o := rt.DecodeObject(j, path, "a Msg (an object with a \"tag\")")
 			switch rt.DecodeTag(o, path, "Msg", "prepare", "promise", "nack", "accept", "accepted", "decided") {
 			case 0:
@@ -180,7 +180,7 @@ func PacketCodec() rt.Codec[Packet] {
 			MsgCodec().Enc(v.Msg, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Packet {
+		Dec: func(j rt.JSON, path *rt.Path) Packet {
 			o := rt.DecodeObject(j, path, "a Packet (an object)")
 			return Packet{Src: rt.DecodeField(o, path, "src", rt.NatCodec()), Dst: rt.DecodeField(o, path, "dst", rt.NatCodec()), Msg: rt.DecodeField(o, path, "msg", MsgCodec())}
 		},
@@ -237,7 +237,7 @@ func PhaseCodec() rt.Codec[Phase] {
 				*out = append(*out, '}')
 			}
 		},
-		Dec: func(j rt.JSON, path string) Phase {
+		Dec: func(j rt.JSON, path *rt.Path) Phase {
 			o := rt.DecodeObject(j, path, "a Phase (an object with a \"tag\")")
 			switch rt.DecodeTag(o, path, "Phase", "idle", "preparing", "accepting", "done") {
 			case 0:
@@ -307,7 +307,7 @@ func NodeCodec() rt.Codec[Node] {
 			rt.OptionCodec(rt.StringCodec()).Enc(v.Chosen, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Node {
+		Dec: func(j rt.JSON, path *rt.Path) Node {
 			o := rt.DecodeObject(j, path, "a Node (an object)")
 			return Node{ID: rt.DecodeField(o, path, "id", rt.NatCodec()), Peers: rt.DecodeField(o, path, "peers", rt.ListCodec(rt.NatCodec())), Promised: rt.DecodeField(o, path, "promised", rt.OptionCodec(BallotCodec())), Accepted: rt.DecodeField(o, path, "accepted", rt.OptionCodec(rt.ProdCodec(BallotCodec(), rt.StringCodec()))), Ballot: rt.DecodeField(o, path, "ballot", BallotCodec()), Proposal: rt.DecodeField(o, path, "proposal", rt.OptionCodec(rt.StringCodec())), Phase: rt.DecodeField(o, path, "phase", PhaseCodec()), Promises: rt.DecodeField(o, path, "promises", rt.ListCodec(rt.ProdCodec(rt.NatCodec(), rt.OptionCodec(rt.ProdCodec(BallotCodec(), rt.StringCodec()))))), Acks: rt.DecodeField(o, path, "acks", rt.ListCodec(rt.NatCodec())), MaxRound: rt.DecodeField(o, path, "maxRound", rt.NatCodec()), Chosen: rt.DecodeField(o, path, "chosen", rt.OptionCodec(rt.StringCodec()))}
 		},
@@ -361,7 +361,7 @@ func EventCodec() rt.Codec[Event] {
 				*out = append(*out, '}')
 			}
 		},
-		Dec: func(j rt.JSON, path string) Event {
+		Dec: func(j rt.JSON, path *rt.Path) Event {
 			o := rt.DecodeObject(j, path, "a Event (an object with a \"tag\")")
 			switch rt.DecodeTag(o, path, "Event", "propose", "timeout", "recv") {
 			case 0:
@@ -409,7 +409,7 @@ func ClusterCodec() rt.Codec[Cluster] {
 			rt.NatCodec().Enc(v.Dropped, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Cluster {
+		Dec: func(j rt.JSON, path *rt.Path) Cluster {
 			o := rt.DecodeObject(j, path, "a Cluster (an object)")
 			return Cluster{Nodes: rt.DecodeField(o, path, "nodes", rt.ListCodec(NodeCodec())), Inflight: rt.DecodeField(o, path, "inflight", rt.ListCodec(PacketCodec())), Seed: rt.DecodeField(o, path, "seed", rt.Uint64Codec()), Steps: rt.DecodeField(o, path, "steps", rt.NatCodec()), Delivered: rt.DecodeField(o, path, "delivered", rt.NatCodec()), Dropped: rt.DecodeField(o, path, "dropped", rt.NatCodec())}
 		},
@@ -438,7 +438,7 @@ func ConfigCodec() rt.Codec[Config] {
 			rt.NatCodec().Enc(v.TimeoutPct, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Config {
+		Dec: func(j rt.JSON, path *rt.Path) Config {
 			o := rt.DecodeObject(j, path, "a Config (an object)")
 			return Config{Size: rt.DecodeField(o, path, "size", rt.NatCodec()), DropPct: rt.DecodeField(o, path, "dropPct", rt.NatCodec()), TimeoutPct: rt.DecodeField(o, path, "timeoutPct", rt.NatCodec())}
 		},

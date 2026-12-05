@@ -30,7 +30,7 @@ func SlotsCodec() rt.Codec[Slots] {
 			rt.ListCodec(rt.OptionCodec(rt.OptionCodec(rt.StringCodec()))).Enc(v.Values, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Slots {
+		Dec: func(j rt.JSON, path *rt.Path) Slots {
 			o := rt.DecodeObject(j, path, "a Slots (an object)")
 			return Slots{Nested: rt.DecodeField(o, path, "nested", rt.OptionCodec(rt.OptionCodec(rt.NatCodec()))), Unit: rt.DecodeField(o, path, "unit", rt.OptionCodec(rt.UnitCodec())), Values: rt.DecodeField(o, path, "values", rt.ListCodec(rt.OptionCodec(rt.OptionCodec(rt.StringCodec()))))}
 		},

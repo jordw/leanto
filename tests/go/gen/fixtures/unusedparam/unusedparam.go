@@ -21,7 +21,7 @@ func TaggedCodec() rt.Codec[Tagged] {
 			rt.NatCodec().Enc(v.N, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Tagged {
+		Dec: func(j rt.JSON, path *rt.Path) Tagged {
 			o := rt.DecodeObject(j, path, "a Tagged (an object)")
 			return Tagged{N: rt.DecodeField(o, path, "n", rt.NatCodec())}
 		},
@@ -62,7 +62,7 @@ func EitherCodec[A any](cA rt.Codec[A]) rt.Codec[Either[A]] {
 				*out = append(*out, '}')
 			}
 		},
-		Dec: func(j rt.JSON, path string) Either[A] {
+		Dec: func(j rt.JSON, path *rt.Path) Either[A] {
 			o := rt.DecodeObject(j, path, "a Either (an object with a \"tag\")")
 			switch rt.DecodeTag(o, path, "Either", "left", "none") {
 			case 0:

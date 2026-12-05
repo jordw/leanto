@@ -28,7 +28,7 @@ func HolderAtOptionTCodec[T any](cT rt.Codec[T]) rt.Codec[HolderAtOptionT[T]] {
 			rt.ListCodec(rt.OptionCodec(cT)).Enc(v.All, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) HolderAtOptionT[T] {
+		Dec: func(j rt.JSON, path *rt.Path) HolderAtOptionT[T] {
 			o := rt.DecodeObject(j, path, "a Holder_at_OptionT (an object)")
 			return HolderAtOptionT[T]{V: rt.DecodeField(o, path, "v", rt.OptionCodec(rt.OptionCodec(cT))), All: rt.DecodeField(o, path, "all", rt.ListCodec(rt.OptionCodec(cT)))}
 		},

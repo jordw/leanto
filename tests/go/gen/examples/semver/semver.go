@@ -47,7 +47,7 @@ func IdentCodec() rt.Codec[Ident] {
 				*out = append(*out, '}')
 			}
 		},
-		Dec: func(j rt.JSON, path string) Ident {
+		Dec: func(j rt.JSON, path *rt.Path) Ident {
 			o := rt.DecodeObject(j, path, "a Ident (an object with a \"tag\")")
 			switch rt.DecodeTag(o, path, "Ident", "num", "alnum") {
 			case 0:
@@ -89,7 +89,7 @@ func VersionCodec() rt.Codec[Version] {
 			rt.ListCodec(rt.StringCodec()).Enc(v.Build, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Version {
+		Dec: func(j rt.JSON, path *rt.Path) Version {
 			o := rt.DecodeObject(j, path, "a Version (an object)")
 			return Version{Major: rt.DecodeField(o, path, "major", rt.NatCodec()), Minor: rt.DecodeField(o, path, "minor", rt.NatCodec()), Patch: rt.DecodeField(o, path, "patch", rt.NatCodec()), Pre: rt.DecodeField(o, path, "pre", rt.ListCodec(IdentCodec())), Build: rt.DecodeField(o, path, "build", rt.ListCodec(rt.StringCodec()))}
 		},
@@ -113,7 +113,7 @@ func OpCodec() rt.Codec[Op] {
 		Enc: func(v Op, out *[]byte) {
 			rt.JSONStr(out, string(v))
 		},
-		Dec: func(j rt.JSON, path string) Op {
+		Dec: func(j rt.JSON, path *rt.Path) Op {
 			return []Op{OpLt, OpLe, OpGt, OpGe, OpEq}[rt.DecodeEnum(j, path, "Op", "lt", "le", "gt", "ge", "eq")]
 		},
 	}
@@ -137,7 +137,7 @@ func ComparatorCodec() rt.Codec[Comparator] {
 			VersionCodec().Enc(v.Version, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Comparator {
+		Dec: func(j rt.JSON, path *rt.Path) Comparator {
 			o := rt.DecodeObject(j, path, "a Comparator (an object)")
 			return Comparator{Op: rt.DecodeField(o, path, "op", OpCodec()), Version: rt.DecodeField(o, path, "version", VersionCodec())}
 		},

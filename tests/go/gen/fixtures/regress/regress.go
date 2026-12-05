@@ -28,7 +28,7 @@ func PtCodec() rt.Codec[Pt] {
 			rt.IntCodec().Enc(v.Y, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Pt {
+		Dec: func(j rt.JSON, path *rt.Path) Pt {
 			o := rt.DecodeObject(j, path, "a Pt (an object)")
 			return Pt{X: rt.DecodeField(o, path, "x", rt.NatCodec()), Y: rt.DecodeField(o, path, "y", rt.IntCodec())}
 		},
@@ -57,7 +57,7 @@ func WideCodec() rt.Codec[Wide] {
 			rt.NatCodec().Enc(v.C, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Wide {
+		Dec: func(j rt.JSON, path *rt.Path) Wide {
 			o := rt.DecodeObject(j, path, "a Wide (an object)")
 			return Wide{A: rt.DecodeField(o, path, "a", rt.NatCodec()), B: rt.DecodeField(o, path, "b", rt.NatCodec()), C: rt.DecodeField(o, path, "c", rt.NatCodec())}
 		},
@@ -82,7 +82,7 @@ func NarrowCodec() rt.Codec[Narrow] {
 			rt.NatCodec().Enc(v.B, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Narrow {
+		Dec: func(j rt.JSON, path *rt.Path) Narrow {
 			o := rt.DecodeObject(j, path, "a Narrow (an object)")
 			return Narrow{A: rt.DecodeField(o, path, "a", rt.NatCodec()), B: rt.DecodeField(o, path, "b", rt.NatCodec())}
 		},
@@ -127,7 +127,7 @@ func LabeledCodec() rt.Codec[Labeled] {
 				*out = append(*out, '}')
 			}
 		},
-		Dec: func(j rt.JSON, path string) Labeled {
+		Dec: func(j rt.JSON, path *rt.Path) Labeled {
 			o := rt.DecodeObject(j, path, "a Labeled (an object with a \"tag\")")
 			switch rt.DecodeTag(o, path, "Labeled", "item", "blank") {
 			case 0:
@@ -153,7 +153,7 @@ func ShadeCodec() rt.Codec[Shade] {
 		Enc: func(v Shade, out *[]byte) {
 			rt.JSONStr(out, string(v))
 		},
-		Dec: func(j rt.JSON, path string) Shade {
+		Dec: func(j rt.JSON, path *rt.Path) Shade {
 			return []Shade{ShadeLight, ShadeDark}[rt.DecodeEnum(j, path, "Shade", "light", "dark")]
 		},
 	}
@@ -181,7 +181,7 @@ func SwatchCodec() rt.Codec[Swatch] {
 			rt.ProdCodec(rt.StringCodec(), rt.NatCodec()).Enc(v.Name, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Swatch {
+		Dec: func(j rt.JSON, path *rt.Path) Swatch {
 			o := rt.DecodeObject(j, path, "a Swatch (an object)")
 			return Swatch{N: rt.DecodeField(o, path, "n", rt.NatCodec()), Shade: rt.DecodeField(o, path, "shade", ShadeCodec()), Name: rt.DecodeField(o, path, "name", rt.ProdCodec(rt.StringCodec(), rt.NatCodec()))}
 		},
@@ -206,7 +206,7 @@ func DecKeyCodec() rt.Codec[DecKey] {
 			rt.StringCodec().Enc(v.S, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) DecKey {
+		Dec: func(j rt.JSON, path *rt.Path) DecKey {
 			o := rt.DecodeObject(j, path, "a DecKey (an object)")
 			return DecKey{N: rt.DecodeField(o, path, "n", rt.NatCodec()), S: rt.DecodeField(o, path, "s", rt.StringCodec())}
 		},
@@ -247,7 +247,7 @@ func ShapeCodec() rt.Codec[Shape] {
 				*out = append(*out, '}')
 			}
 		},
-		Dec: func(j rt.JSON, path string) Shape {
+		Dec: func(j rt.JSON, path *rt.Path) Shape {
 			o := rt.DecodeObject(j, path, "a Shape (an object with a \"tag\")")
 			switch rt.DecodeTag(o, path, "Shape", "circle", "dot") {
 			case 0:
@@ -293,7 +293,7 @@ func MarkCodec() rt.Codec[Mark] {
 				*out = append(*out, '}')
 			}
 		},
-		Dec: func(j rt.JSON, path string) Mark {
+		Dec: func(j rt.JSON, path *rt.Path) Mark {
 			o := rt.DecodeObject(j, path, "a Mark (an object with a \"tag\")")
 			switch rt.DecodeTag(o, path, "Mark", "dot", "cross") {
 			case 0:
@@ -319,7 +319,7 @@ func CircleCodec() rt.Codec[Circle] {
 			rt.NatCodec().Enc(v.R, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Circle {
+		Dec: func(j rt.JSON, path *rt.Path) Circle {
 			o := rt.DecodeObject(j, path, "a Circle (an object)")
 			return Circle{R: rt.DecodeField(o, path, "r", rt.NatCodec())}
 		},
@@ -340,7 +340,7 @@ func Point2dCodec() rt.Codec[Point2d] {
 			rt.NatCodec().Enc(v.X, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Point2d {
+		Dec: func(j rt.JSON, path *rt.Path) Point2d {
 			o := rt.DecodeObject(j, path, "a Point_2d (an object)")
 			return Point2d{X: rt.DecodeField(o, path, "x", rt.NatCodec())}
 		},
@@ -361,7 +361,7 @@ func Point2d2Codec() rt.Codec[Point2d2] {
 			rt.NatCodec().Enc(v.Y, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Point2d2 {
+		Dec: func(j rt.JSON, path *rt.Path) Point2d2 {
 			o := rt.DecodeObject(j, path, "a Point2d (an object)")
 			return Point2d2{Y: rt.DecodeField(o, path, "y", rt.NatCodec())}
 		},
@@ -382,7 +382,7 @@ func LowPtCodec() rt.Codec[LowPt] {
 			rt.NatCodec().Enc(v.V, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) LowPt {
+		Dec: func(j rt.JSON, path *rt.Path) LowPt {
 			o := rt.DecodeObject(j, path, "a low_pt (an object)")
 			return LowPt{V: rt.DecodeField(o, path, "v", rt.NatCodec())}
 		},
@@ -403,7 +403,7 @@ func CrossCodec() rt.Codec[Cross] {
 			rt.NatCodec().Enc(v.K, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Cross {
+		Dec: func(j rt.JSON, path *rt.Path) Cross {
 			o := rt.DecodeObject(j, path, "a Cross (an object)")
 			return Cross{K: rt.DecodeField(o, path, "k", rt.NatCodec())}
 		},

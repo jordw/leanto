@@ -46,7 +46,7 @@ func HoldCodec() rt.Codec[Hold] {
 			rt.NatCodec().Enc(v.N, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Hold {
+		Dec: func(j rt.JSON, path *rt.Path) Hold {
 			o := rt.DecodeObject(j, path, "a Hold (an object)")
 			return Hold{Log: rt.DecodeField(o, path, "log", rt.ListCodec(rt.NatCodec())), Tags: rt.DecodeField(o, path, "tags", rt.ListCodec(rt.StringCodec())), N: rt.DecodeField(o, path, "n", rt.NatCodec())}
 		},

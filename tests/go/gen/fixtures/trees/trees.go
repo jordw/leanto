@@ -40,7 +40,7 @@ func TreeCodec() rt.Codec[Tree] {
 				*out = append(*out, '}')
 			}
 		},
-		Dec: func(j rt.JSON, path string) Tree {
+		Dec: func(j rt.JSON, path *rt.Path) Tree {
 			o := rt.DecodeObject(j, path, "a Tree (an object with a \"tag\")")
 			rt.DecodeTag(o, path, "Tree", "node")
 			return TreeNode{Label: rt.DecodeField(o, path, "label", rt.StringCodec()), Children: rt.DecodeField(o, path, "children", rt.ListCodec(TreeCodec()))}
@@ -134,7 +134,7 @@ func ValueCodec() rt.Codec[Value] {
 				*out = append(*out, '}')
 			}
 		},
-		Dec: func(j rt.JSON, path string) Value {
+		Dec: func(j rt.JSON, path *rt.Path) Value {
 			o := rt.DecodeObject(j, path, "a Value (an object with a \"tag\")")
 			switch rt.DecodeTag(o, path, "Value", "null", "bool", "num", "str", "arr", "obj") {
 			case 0:
@@ -244,7 +244,7 @@ func ExprCodec() rt.Codec[Expr] {
 				*out = append(*out, '}')
 			}
 		},
-		Dec: func(j rt.JSON, path string) Expr {
+		Dec: func(j rt.JSON, path *rt.Path) Expr {
 			o := rt.DecodeObject(j, path, "a Expr (an object with a \"tag\")")
 			switch rt.DecodeTag(o, path, "Expr", "lit", "var", "add", "mul", "block") {
 			case 0:
@@ -321,7 +321,7 @@ func StmtCodec() rt.Codec[Stmt] {
 				*out = append(*out, '}')
 			}
 		},
-		Dec: func(j rt.JSON, path string) Stmt {
+		Dec: func(j rt.JSON, path *rt.Path) Stmt {
 			o := rt.DecodeObject(j, path, "a Stmt (an object with a \"tag\")")
 			switch rt.DecodeTag(o, path, "Stmt", "assign", "ifPos", "skip") {
 			case 0:
@@ -369,7 +369,7 @@ func EvenCodec() rt.Codec[Even] {
 				*out = append(*out, '}')
 			}
 		},
-		Dec: func(j rt.JSON, path string) Even {
+		Dec: func(j rt.JSON, path *rt.Path) Even {
 			o := rt.DecodeObject(j, path, "a Even (an object with a \"tag\")")
 			switch rt.DecodeTag(o, path, "Even", "zero", "succ") {
 			case 0:
@@ -411,7 +411,7 @@ func OddCodec() rt.Codec[Odd] {
 				*out = append(*out, '}')
 			}
 		},
-		Dec: func(j rt.JSON, path string) Odd {
+		Dec: func(j rt.JSON, path *rt.Path) Odd {
 			o := rt.DecodeObject(j, path, "a Odd (an object with a \"tag\")")
 			rt.DecodeTag(o, path, "Odd", "succ")
 			return OddSucc{E: rt.DecodeField(o, path, "e", EvenCodec()), Alt: rt.DecodeField(o, path, "alt", rt.OptionCodec(EvenCodec()))}
@@ -449,7 +449,7 @@ func ChainCodec() rt.Codec[Chain] {
 				*out = append(*out, '}')
 			}
 		},
-		Dec: func(j rt.JSON, path string) Chain {
+		Dec: func(j rt.JSON, path *rt.Path) Chain {
 			o := rt.DecodeObject(j, path, "a Chain (an object with a \"tag\")")
 			rt.DecodeTag(o, path, "Chain", "link")
 			return ChainLink{N: rt.DecodeField(o, path, "n", rt.NatCodec()), Next: rt.DecodeField(o, path, "next", rt.OptionCodec(ChainCodec()))}
