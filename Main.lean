@@ -80,6 +80,10 @@ def gen (mod : Name) (lang : String) (out : System.FilePath) (goModule := "leant
   let mods := if ["ts", "rb", "java", "go"].contains lang then Leanto.IR.Own.run mods else mods
   let mods := if lang == "rs" then mods else Leanto.IR.InPlace.inPlace
     { arrays := false, conses := true, strings := lang != "ts" } mods
+  if lang == "java" then
+    if let some err := Leanto.Backend.Java.pathClash? mods then
+      IO.eprintln s!"error: {err}"
+      return 1
   let files := match lang with
     | "rb" => Leanto.Backend.Ruby.generate mods tsCodecs
     | "rs" => Leanto.Backend.Rust.generate mod mods tsCodecs
@@ -87,6 +91,14 @@ def gen (mod : Name) (lang : String) (out : System.FilePath) (goModule := "leant
     | "go" => Leanto.Backend.Go.generate mods goModule tsCodecs
     | "java" => Leanto.Backend.Java.generate mods tsCodecs
     | _ => Leanto.Backend.TSCodec.generate mods tsImports tsCodecs
+  -- two files at one path (or paths equal but for case, one file on macOS
+  -- and Windows): one would silently overwrite the other
+  let mut seen : Std.HashMap String String := {}
+  for (p, _) in files do
+    if let some q := seen[p.toLower]? then
+      IO.eprintln s!"error: two generated files would be written to `{q}`{if q == p then "" else s!" and `{p}`"}; rename one of the modules"
+      return 1
+    seen := seen.insert p.toLower p
   -- `.leanto-files` in `out` lists what the previous run wrote: files it
   -- listed that this run does not write are stale and removed. Files leanto
   -- did not write are never touched.

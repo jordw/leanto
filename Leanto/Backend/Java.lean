@@ -1271,6 +1271,20 @@ def printModule (m : Module) (ctx0 : Ctx) : String :=
   let imps := if imports.isEmpty then "" else "\n" ++ String.join (imports.map (s!"import {·};\n"))
   s!"{header}{imps}\n/** Lean module `{m.name}`. */\npublic final class {cls} \{\n{body}}\n"
 
+/-- Two modules whose classes would be the same file: packages are lowercase
+and classes capitalised (`X.Util` and `X.util` are both `x/Util.java`), and
+paths that differ only in case are one file on a case-insensitive file
+system. An error naming both modules, or `none`. -/
+def pathClash? (mods : Array Module) : Option String := Id.run do
+  let mut seen : Std.HashMap String Name := {}
+  for m in mods do
+    let p := modulePath m.name
+    if let some prev := seen[p.toLower]? then
+      return some s!"modules `{prev}` and `{m.name}` would both be written to `{modulePath prev}` \
+        (Java packages are lowercase, classes capitalised); rename one of them"
+    seen := seen.insert p.toLower m.name
+  return none
+
 /-- All generated files: (root-relative path, contents). -/
 def generate (mods : Array Module) (codecs : Bool := true) : Array (String × String) := Id.run do
   let mut symbols : Std.HashMap Name Symbol := {}

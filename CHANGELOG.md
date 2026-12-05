@@ -135,6 +135,10 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 - Java: a structure field named `CODEC` no longer clashes with the record's
   static codec field: the component is `CODEC_()` (its JSON key stays
   `"CODEC"`).
+- `leanto gen` stops with an error when two modules would be written to the
+  same file (Java: `X.Util` and `X.util` are both `x/Util.java`; Rust:
+  both `util.rs`; any language: paths equal but for case) instead of
+  silently keeping only the last one.
 
 ## [0.2.0] - 2026-11-30
 

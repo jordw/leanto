@@ -32,6 +32,11 @@ hit the first two items below.
   is its contents. Positions within the slice work.
 - **`for` over a `Subarray`** (`for x in arr[a:b]`): loop over
   `arr.extract a b` instead. `for` over an `Array` works.
+- **Modules whose names differ only in case** (`App.Util` and `App.util`):
+  Java packages are lowercase and Rust and Python modules snake_case, so
+  both would be one file. `leanto gen` stops with an error naming both
+  modules (any language whose two output paths would be equal, or equal but
+  for case, which is one file on macOS and Windows). Rename one.
 - **Polymorphic recursion through `Option`**: a function that calls
   itself at a deeper `Option` (`f n (some a)` inside `f : Nat → α → Nat`).
   TypeScript, Ruby and Python need a copy of generic code per depth of
