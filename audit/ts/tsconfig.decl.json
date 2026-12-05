@@ -1,0 +1,6 @@
+{
+  "extends": "./tsconfig.strictest.json",
+  "compilerOptions": { "noEmit": false, "declaration": true, "emitDeclarationOnly": true, "isolatedDeclarations": true,
+    "rewriteRelativeImportExtensions": true, "outDir": "/tmp/decl" },
+  "include": ["probe/out-merged/ts/runtime.ts", "probe/out-merged/ts/Probe/Host.ts", "probe/out-merged/ts/Probe/Host.codec.ts", "probe/out-merged/ts/Probe/Data.ts", "probe/out-merged/ts/Probe/Data.codec.ts"]
+}

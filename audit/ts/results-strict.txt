@@ -1,0 +1,89 @@
+== tsc strictest over probe/out
+probe/cur/ts/Lean.ts(253,19): error TS2554: Expected 2 arguments, but got 1.
+probe/cur/ts/Lean.ts(253,19): error TS2345: Argument of type 'boolean' is not assignable to parameter of type '(value: A, index: number, array: readonly A[]) => unknown'.
+probe/cur/ts/Probe/Collide.codec.ts(6,14): error TS2451: Cannot redeclare block-scoped variable 'P_Codec'.
+probe/cur/ts/Probe/Collide.codec.ts(8,3): error TS2322: Type '(j: unknown, path?: string | undefined) => { a: bigint; }' is not assignable to type '(j: unknown, path?: string | undefined) => P_'.
+  Property 'b' is missing in type '{ a: bigint; }' but required in type 'P_'.
+probe/cur/ts/Probe/Collide.codec.ts(14,17): error TS2323: Cannot redeclare exported variable 'encodeP_'.
+probe/cur/ts/Probe/Collide.codec.ts(14,17): error TS2393: Duplicate function implementation.
+probe/cur/ts/Probe/Collide.codec.ts(19,17): error TS2323: Cannot redeclare exported variable 'decodeP_'.
+probe/cur/ts/Probe/Collide.codec.ts(19,17): error TS2393: Duplicate function implementation.
+probe/cur/ts/Probe/Collide.codec.ts(24,14): error TS2451: Cannot redeclare block-scoped variable 'P_Codec'.
+probe/cur/ts/Probe/Collide.codec.ts(26,3): error TS2322: Type '(j: unknown, path?: string | undefined) => { b: string; }' is not assignable to type '(j: unknown, path?: string | undefined) => P_'.
+  Property 'a' is missing in type '{ b: string; }' but required in type 'P_'.
+probe/cur/ts/Probe/Collide.codec.ts(32,17): error TS2323: Cannot redeclare exported variable 'encodeP_'.
+probe/cur/ts/Probe/Collide.codec.ts(32,17): error TS2393: Duplicate function implementation.
+probe/cur/ts/Probe/Collide.codec.ts(37,17): error TS2323: Cannot redeclare exported variable 'decodeP_'.
+probe/cur/ts/Probe/Collide.codec.ts(37,17): error TS2393: Duplicate function implementation.
+probe/cur/ts/Probe/Collide.codec.ts(62,76): error TS2345: Argument of type 'T' is not assignable to parameter of type 'import("/work/audit/ts/probe/cur/ts/Probe/Collide", { with: { "resolution-mode": "import" } }).T'.
+probe/cur/ts/Probe/Collide.codec.ts(63,5): error TS2322: Type '(j: unknown, path?: string) => { val: T; other: T; }' is not assignable to type '(j: unknown, path?: string | undefined) => Box<T>'.
+  Call signature return types '{ val: T; other: T; }' and 'Box<T>' are incompatible.
+    The types of 'other' are incompatible between these types.
+      Type 'import("/work/audit/ts/probe/cur/ts/Probe/Collide", { with: { "resolution-mode": "import" } }).T' is not assignable to type 'T'.
+        'T' could be instantiated with an arbitrary type which could be unrelated to 'import("/work/audit/ts/probe/cur/ts/Probe/Collide", { with: { "resolution-mode": "import" } }).T'.
+probe/cur/ts/Probe/Collide.ts(22,11): error TS2741: Property 'b' is missing in type '{ readonly a: bigint; }' but required in type 'P_'.
+probe/cur/ts/Probe/Collide.ts(22,21): error TS2741: Property 'a' is missing in type '{ readonly b: string; }' but required in type 'P_'.
+probe/cur/ts/Probe/Collide.ts(27,20): error TS2322: Type '{ v: bigint; }' is not assignable to type 'bigint'.
+probe/cur/ts/Probe/Collide.ts(32,26): error TS2339: Property 'v' does not exist on type 'bigint'.
+probe/cur/ts/Probe/Collide.ts(36,30): error TS2300: Duplicate identifier 'A'.
+probe/cur/ts/Probe/Collide.ts(42,23): error TS2345: Argument of type 'string' is not assignable to parameter of type 'bigint'.
+probe/cur/ts/Probe/Deep.ts(165,9): error TS7027: Unreachable code detected.
+probe/cur/ts/Probe/Deep.ts(202,9): error TS7027: Unreachable code detected.
+probe/cur/ts/Probe/Misc.ts(17,20): error TS2554: Expected 2 arguments, but got 1.
+probe/cur/ts/Probe/Misc.ts(17,20): error TS2769: No overload matches this call.
+  Overload 1 of 2, '(predicate: (value: bigint, index: number, array: readonly bigint[]) => value is bigint, thisArg?: any): bigint[]', gave the following error.
+    Argument of type 'boolean' is not assignable to parameter of type '(value: bigint, index: number, array: readonly bigint[]) => value is bigint'.
+  Overload 2 of 2, '(predicate: (value: bigint, index: number, array: readonly bigint[]) => unknown, thisArg?: any): bigint[]', gave the following error.
+    Argument of type 'boolean' is not assignable to parameter of type '(value: bigint, index: number, array: readonly bigint[]) => unknown'.
+probe/cur/ts/Probe/Misc.ts(27,17): error TS2554: Expected 2 arguments, but got 1.
+probe/cur/ts/Probe/Misc.ts(27,17): error TS2345: Argument of type 'bigint' is not assignable to parameter of type '(value: bigint, index: number, array: readonly bigint[]) => bigint'.
+probe/cur/ts/Probe/Misc.ts(37,52): error TS2554: Expected 2 arguments, but got 1.
+probe/cur/ts/Probe/Misc.ts(37,52): error TS2345: Argument of type 'boolean' is not assignable to parameter of type '(value: bigint, index: number, array: readonly bigint[]) => unknown'.
+probe/cur/ts/Probe/Misc.ts(101,3): error TS2322: Type 'bigint' is not assignable to type 'string'.
+probe/cur/ts/Probe/Misc.ts(101,60): error TS2345: Argument of type 'number' is not assignable to parameter of type 'bigint'.
+== tsc strictest over probe/out-merged
+probe/cur/ts/Lean.ts(253,19): error TS2554: Expected 2 arguments, but got 1.
+probe/cur/ts/Lean.ts(253,19): error TS2345: Argument of type 'boolean' is not assignable to parameter of type '(value: A, index: number, array: readonly A[]) => unknown'.
+probe/cur/ts/Probe/Collide.codec.ts(6,14): error TS2451: Cannot redeclare block-scoped variable 'P_Codec'.
+probe/cur/ts/Probe/Collide.codec.ts(8,3): error TS2322: Type '(j: unknown, path?: string | undefined) => { a: bigint; }' is not assignable to type '(j: unknown, path?: string | undefined) => P_'.
+  Property 'b' is missing in type '{ a: bigint; }' but required in type 'P_'.
+probe/cur/ts/Probe/Collide.codec.ts(14,17): error TS2323: Cannot redeclare exported variable 'encodeP_'.
+probe/cur/ts/Probe/Collide.codec.ts(14,17): error TS2393: Duplicate function implementation.
+probe/cur/ts/Probe/Collide.codec.ts(19,17): error TS2323: Cannot redeclare exported variable 'decodeP_'.
+probe/cur/ts/Probe/Collide.codec.ts(19,17): error TS2393: Duplicate function implementation.
+probe/cur/ts/Probe/Collide.codec.ts(24,14): error TS2451: Cannot redeclare block-scoped variable 'P_Codec'.
+probe/cur/ts/Probe/Collide.codec.ts(26,3): error TS2322: Type '(j: unknown, path?: string | undefined) => { b: string; }' is not assignable to type '(j: unknown, path?: string | undefined) => P_'.
+  Property 'a' is missing in type '{ b: string; }' but required in type 'P_'.
+probe/cur/ts/Probe/Collide.codec.ts(32,17): error TS2323: Cannot redeclare exported variable 'encodeP_'.
+probe/cur/ts/Probe/Collide.codec.ts(32,17): error TS2393: Duplicate function implementation.
+probe/cur/ts/Probe/Collide.codec.ts(37,17): error TS2323: Cannot redeclare exported variable 'decodeP_'.
+probe/cur/ts/Probe/Collide.codec.ts(37,17): error TS2393: Duplicate function implementation.
+probe/cur/ts/Probe/Collide.codec.ts(62,76): error TS2345: Argument of type 'T' is not assignable to parameter of type 'import("/work/audit/ts/probe/cur/ts/Probe/Collide", { with: { "resolution-mode": "import" } }).T'.
+probe/cur/ts/Probe/Collide.codec.ts(63,5): error TS2322: Type '(j: unknown, path?: string) => { val: T; other: T; }' is not assignable to type '(j: unknown, path?: string | undefined) => Box<T>'.
+  Call signature return types '{ val: T; other: T; }' and 'Box<T>' are incompatible.
+    The types of 'other' are incompatible between these types.
+      Type 'import("/work/audit/ts/probe/cur/ts/Probe/Collide", { with: { "resolution-mode": "import" } }).T' is not assignable to type 'T'.
+        'T' could be instantiated with an arbitrary type which could be unrelated to 'import("/work/audit/ts/probe/cur/ts/Probe/Collide", { with: { "resolution-mode": "import" } }).T'.
+probe/cur/ts/Probe/Collide.ts(22,11): error TS2741: Property 'b' is missing in type '{ readonly a: bigint; }' but required in type 'P_'.
+probe/cur/ts/Probe/Collide.ts(22,21): error TS2741: Property 'a' is missing in type '{ readonly b: string; }' but required in type 'P_'.
+probe/cur/ts/Probe/Collide.ts(27,20): error TS2322: Type '{ v: bigint; }' is not assignable to type 'bigint'.
+probe/cur/ts/Probe/Collide.ts(32,26): error TS2339: Property 'v' does not exist on type 'bigint'.
+probe/cur/ts/Probe/Collide.ts(36,30): error TS2300: Duplicate identifier 'A'.
+probe/cur/ts/Probe/Collide.ts(42,23): error TS2345: Argument of type 'string' is not assignable to parameter of type 'bigint'.
+probe/cur/ts/Probe/Deep.ts(164,9): error TS7027: Unreachable code detected.
+probe/cur/ts/Probe/Deep.ts(201,9): error TS7027: Unreachable code detected.
+probe/cur/ts/Probe/Misc.ts(17,20): error TS2554: Expected 2 arguments, but got 1.
+probe/cur/ts/Probe/Misc.ts(17,20): error TS2769: No overload matches this call.
+  Overload 1 of 2, '(predicate: (value: bigint, index: number, array: readonly bigint[]) => value is bigint, thisArg?: any): bigint[]', gave the following error.
+    Argument of type 'boolean' is not assignable to parameter of type '(value: bigint, index: number, array: readonly bigint[]) => value is bigint'.
+  Overload 2 of 2, '(predicate: (value: bigint, index: number, array: readonly bigint[]) => unknown, thisArg?: any): bigint[]', gave the following error.
+    Argument of type 'boolean' is not assignable to parameter of type '(value: bigint, index: number, array: readonly bigint[]) => unknown'.
+probe/cur/ts/Probe/Misc.ts(27,17): error TS2554: Expected 2 arguments, but got 1.
+probe/cur/ts/Probe/Misc.ts(27,17): error TS2345: Argument of type 'bigint' is not assignable to parameter of type '(value: bigint, index: number, array: readonly bigint[]) => bigint'.
+probe/cur/ts/Probe/Misc.ts(37,52): error TS2554: Expected 2 arguments, but got 1.
+probe/cur/ts/Probe/Misc.ts(37,52): error TS2345: Argument of type 'boolean' is not assignable to parameter of type '(value: bigint, index: number, array: readonly bigint[]) => unknown'.
+probe/cur/ts/Probe/Misc.ts(101,3): error TS2322: Type 'bigint' is not assignable to type 'string'.
+probe/cur/ts/Probe/Misc.ts(101,60): error TS2345: Argument of type 'number' is not assignable to parameter of type 'bigint'.
+== declaration emit (isolatedDeclarations) over probe/out-merged
+probe/out-merged/ts/Lean.ts(253,19): error TS2554: Expected 2 arguments, but got 1.
+probe/out-merged/ts/Lean.ts(253,19): error TS2345: Argument of type 'boolean' is not assignable to parameter of type '(value: A, index: number, array: readonly A[]) => unknown'.
