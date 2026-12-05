@@ -115,6 +115,33 @@ module Fixtures
                   | (k: ::Integer) -> instance
     end
 
+    Mode: ::Array[::Symbol]
+    type mode = :on_ | :off
+
+    module Move
+      class Go_ < ::Data
+        include ::Fixtures::Regress::Move
+        attr_reader steps: ::Integer
+        def self.new: (::Integer) -> instance
+                    | (steps: ::Integer) -> instance
+      end
+
+      class Stay < ::Data
+        include ::Fixtures::Regress::Move
+        def self.new: () -> instance
+      end
+    end
+
+    class Odd < ::Data
+      attr_reader get_: ::Integer?
+      attr_reader head_: ::String
+      attr_reader tag: ::String
+      attr_reader mode: ::Fixtures::Regress::mode
+      attr_reader move: ::Fixtures::Regress::Move
+      def self.new: (::Integer?, ::String, ::String, ::Fixtures::Regress::mode, ::Fixtures::Regress::Move) -> instance
+                  | (get_: ::Integer?, head_: ::String, tag: ::String, mode: ::Fixtures::Regress::mode, move: ::Fixtures::Regress::Move) -> instance
+    end
+
     def self.is_odd: (::Integer) -> bool
 
     def self.not_below: (::Integer, ::Integer) -> bool
@@ -265,6 +292,8 @@ module Fixtures
 
     def self.append_loop: (::Array[::Array[::Integer]]) -> ::Array[::Integer]
 
+    def self.odd_sample: () -> ::Array[::Fixtures::Regress::Odd]
+
     def self.uses_init: (::Integer) -> ::Integer
 
     def self.pt_codec: () -> ::Leanto::Rt::Codec[::Fixtures::Regress::Pt]
@@ -294,5 +323,11 @@ module Fixtures
     def self.low_pt_codec: () -> ::Leanto::Rt::Codec[::Fixtures::Regress::Low_pt]
 
     def self.cross_codec: () -> ::Leanto::Rt::Codec[::Fixtures::Regress::Cross]
+
+    def self.mode_codec: () -> ::Leanto::Rt::Codec[::Fixtures::Regress::mode]
+
+    def self.move_codec: () -> ::Leanto::Rt::Codec[::Fixtures::Regress::Move]
+
+    def self.odd_codec: () -> ::Leanto::Rt::Codec[::Fixtures::Regress::Odd]
   end
 end

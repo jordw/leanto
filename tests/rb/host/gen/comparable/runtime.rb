@@ -374,6 +374,7 @@ module Leanto
     # decides which): in place, returning the array.
     def push_owned(xs, x) = xs << x
 
+    # `ys` may be `xs` itself (`a ++ a`): `concat` copies it first
     def append_owned(xs, ys) = xs.concat(ys)
 
     def array_set_owned(xs, i, v)
@@ -736,34 +737,40 @@ module Leanto
       raise DecodeError.new("$", "a string with a lone surrogate is not a Lean String") if high_end
     end
 
-    # The objects `parse_json` builds when the json gem cannot reject a
-    # duplicate key itself (before 2.13): a duplicate raises.
-    class StrictObject < Hash
+    # A repeated key in a JSON object, which Lean's parser rejects.
+    class DuplicateKey < StandardError
+      attr_reader :key
+
+      def initialize(key)
+        super(key)
+        @key = key
+      end
+    end
+
+    # The objects `parse_json` builds: a `Hash` that rejects a repeated key
+    # (docs/design.md §3.5; `JSON.parse` keeps the last).
+    class JsonObject < Hash
       def []=(key, value)
-        raise DecodeError.new("$", "duplicate key #{Rt.js_string(key)} in an object") if key?(key)
+        raise DuplicateKey.new(key) if key?(key)
 
         super
       end
     end
-
-    STRICT = if Gem::Version.new(JSON::VERSION) >= Gem::Version.new("2.13.0")
-               { allow_duplicate_key: false }.freeze
-             else
-               { object_class: StrictObject }.freeze
-             end
 
     # JSON text, parsed (deeply frozen). Stricter than the json gem: a
     # duplicate key (which would hide the first value) and a comment (which
     # JSON does not have) are errors.
     def parse_json(text)
       check_escapes(text) if text.include?("\\")
-      j = JSON.parse(text, freeze: true, max_nesting: MAX_NESTING, **STRICT)
+      j = JSON.parse(text, freeze: true, max_nesting: MAX_NESTING, object_class: JsonObject)
       # parsed, so a `/` outside the strings starts a comment
       if text.include?("/") && text.gsub(/"(?:[^"\\]|\\.)*"/m, "").include?("/")
         raise DecodeError.new("$", "not JSON: a comment")
       end
 
       j
+    rescue DuplicateKey => e
+      raise DecodeError.new("$", "duplicate key #{JSON.generate(e.key)} in an object")
     rescue JSON::NestingError
       raise DecodeError.new("$", "nested deeper than #{MAX_NESTING} levels")
     rescue JSON::ParserError => e
@@ -958,8 +965,9 @@ module Leanto
         ->(v) { v.is_a?(Ok) ? { "ok" => a.encode_value(v.value) } : { "error" => e.encode_value(v.error) } },
         lambda { |j, path|
           o = decode_object(j, path, EXCEPT_SHAPE)
-          if o.key?("ok") && o.key?("error") then fail_decode(path, EXCEPT_SHAPE, j)
-          elsif o.key?("ok") then Ok.new(a.decode_value(o["ok"], key_path(path, "ok")))
+          # exactly one of the two (docs/design.md §3.5)
+          fail_decode(path, EXCEPT_SHAPE, j) if o.key?("ok") && o.key?("error")
+          if o.key?("ok") then Ok.new(a.decode_value(o["ok"], key_path(path, "ok")))
           elsif o.key?("error") then Err.new(e.decode_value(o["error"], key_path(path, "error")))
           else fail_decode(path, EXCEPT_SHAPE, j)
           end
