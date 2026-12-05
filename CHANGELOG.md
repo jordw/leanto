@@ -34,6 +34,11 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
   last. Other uses of Lean's iterators (`for` over `s.split p`,
   `s.positions`) and a slice's underlying string and bounds are rejected
   with located errors. Benchmarks `perf.posWalk`, `posFields`, `posFresh`.
+- `proposals/`: proposed specs, kept proved by bin/test and the build until
+  a person moves them into the human-owned `Specs/`. The first,
+  `Spec.stableAgreement` (proposals/PaxosStable.lean, proved in
+  Proofs/PaxosStable.lean): once any Paxos node has chosen a value, no node
+  ever chooses a different one, at any later point of any execution.
 - docs/costs.md: what every primitive and printer pattern costs in Lean
   and in each language, marking where a language is asymptotically worse.
   `bin/test` fails when a primitive has no row; `bin/test --perf` times 28

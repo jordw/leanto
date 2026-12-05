@@ -12,5 +12,5 @@
 - [ ] Snapshot changes (`bin/test --update`) reviewed and explained above
 - [ ] Expected values computed by Lean (`tests/vectors/`), not written by hand
 - [ ] New unsupported cases added to `Fixtures/Unsupported.lean` with their error
-- [ ] If specs changed: `leanto check Specs Proofs` passes, and `leanto summary Specs Proofs` is pasted below
+- [ ] If specs changed: `leanto check Specs proposals Proofs` passes, and `leanto summary Specs proposals Proofs` is pasted below
 - [ ] `CHANGELOG.md` "Unreleased" updated if users will notice

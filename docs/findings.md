@@ -181,6 +181,25 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
     `alias.*` vectors; the analysis falls back to "nothing owned" if a
     fixpoint does not settle (never seen).
 
+- **Stable agreement for Paxos, proved (2026-12-04).** Follow-up to the
+  "Spec review note (Paxos)" below. `Spec.stableAgreement`
+  (proposals/PaxosStable.lean) quantifies over executions: for a reachable
+  `s` and any `s'` reached from it by `Steps` (zero or more `Step`s), a
+  value chosen by any node in `s` equals any value chosen by any node in
+  `s'`. With zero steps it is `Spec.agreement`. The proof
+  (Proofs/PaxosStable.lean, ~45 lines) reuses `Proof.Inv` unchanged: a
+  chosen value is `Decided` (a quorum's `accepted` packets plus its
+  `accept`), `sent` only grows so it stays `Decided`, and `inv_step` keeps
+  `Inv` with the same peers, so `decided_agree` in `s'` finishes it. As the
+  2026-11-28 exploration predicted, it was cheap: the invariant already
+  talked about history, not about the current `chosen` fields. Since
+  `Specs/` is human-owned it lives in a new `proposals/` directory (its own
+  `Proposals` library in dev/), checked like `Specs/` by
+  Proofs/Axioms.lean (`#leanto_check_specs proposals Proofs`) and by
+  bin/test (`leanto check Specs proposals Proofs`); a `sorry` in the proof
+  fails `lake build` (tried). Checklist item for M5 spec review still open:
+  a safety spec stated per state should ask "and does it stay true along
+  the run?".
 - **The code review fixes on top of the 0.2 work (2026-12-03).** The
   2026-11-29 fixes (entry below) were made against an older `main` and
   merged after the in-place updates, linear list and string building,
