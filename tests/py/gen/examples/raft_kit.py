@@ -616,9 +616,9 @@ def _audit_on_restarted(a: Audit, i: int, st: Persistent) -> Audit:
     x42 = cur.current_term
     y2: tuple[tuple[Fault, str], ...]
     if x41 == x42:
-        y2 = ()
+        y2 = rt.own(())
     else:
-        y2 = rt.list_cons(("loseTerm", x30 + " restarted with term " + str(x41) + ", had " + str(x42)), ())
+        y2 = rt.own(rt.list_cons(("loseTerm", x30 + " restarted with term " + str(x41) + ", had " + str(x42)), ()))
     y3: tuple[tuple[Fault, str], ...]
     x59 = st.voted_for
     x60 = cur.voted_for
@@ -640,7 +640,7 @@ def _audit_on_restarted(a: Audit, i: int, st: Persistent) -> Audit:
         y4 = ()
     else:
         y4 = rt.list_cons(("loseLog", x30 + " restarted with " + str(len(x77)) + " log entries, had " + str(len(x78))), ())
-    lost: tuple[tuple[Fault, str], ...] = y2 + y3 + y4
+    lost: tuple[tuple[Fault, str], ...] = rt.append_owned(rt.append_owned(y2, y3), y4)
     y6: bool
     x103 = len(lost) == 0
     y7: bool

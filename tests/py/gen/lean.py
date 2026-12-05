@@ -542,7 +542,7 @@ def _private_init_data_list_impl_0_list_take_while_tr_go[A](p: Callable[[A], boo
 
 def list_erase_tr[A](inst: BEq[A], l: tuple[A, ...], a2: A) -> tuple[A, ...]:
     """Lean: `List.eraseTR` (Init/Data/List/Impl.lean:421)."""
-    return _private_init_data_list_impl_0_list_erase_tr_go(inst, l, a2, l, ())
+    return _private_init_data_list_impl_0_list_erase_tr_go(inst, l, a2, l, rt.own(()))
 
 
 def _private_init_data_list_impl_0_list_erase_tr_go[A](inst: BEq[A], l: tuple[A, ...], a2: A, a3: tuple[A, ...], a4: tuple[A, ...]) -> tuple[A, ...]:
@@ -554,9 +554,9 @@ def _private_init_data_list_impl_0_list_erase_tr_go[A](inst: BEq[A], l: tuple[A,
         else:
             head = a3[i]
             if inst.beq(head, a2):
-                return a4 + a3[i + 1:]
+                return rt.freeze(rt.append_owned(a4, a3[i + 1:]))
             else:
-                i, a4 = i + 1, rt.array_push(a4, head)
+                i, a4 = i + 1, rt.push_owned(a4, head)
                 continue
 
 
