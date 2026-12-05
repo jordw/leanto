@@ -348,7 +348,7 @@ pub(crate) fn fields(s: &str, mut p: Nat, mut x: Nat) -> List<String> {
 }
 
 /// Lean: `Fixtures.StrPos.runPos` (Fixtures/StrPos.lean:71)
-pub fn run_pos(op: &str, arg: &str) -> String {
+pub fn run_pos(op: String, arg: String) -> String {
     let f = Arc::new(move |x: String| x);
     let f2 = Arc::new(move |x3: Nat| x3);
     let f3 = Arc::new(move |x6: Nat| x6);
@@ -360,7 +360,7 @@ pub fn run_pos(op: &str, arg: &str) -> String {
     let f10 = Arc::new(move |x23: Nat| x23);
     let f11 = Arc::new(move |x26: Nat| x26);
     let x29 = inst_to_string_nat();
-    let x31 = rt::str_split_on(arg, &String::from("|"));
+    let x31 = rt::str_split_on(&arg, &String::from("|"));
     if x31.is_empty() { String::from("bad arg") } else {
         let head = x31[0].clone();
         let tail = x31.skip(1);

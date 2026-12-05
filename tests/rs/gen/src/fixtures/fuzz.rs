@@ -3268,12 +3268,12 @@ pub fn str_probe(x: StrIn) -> StrOut {
 
 /// Lean: `Fixtures.Fuzz.strsProbe` (Fixtures/Fuzz.lean:389)
 pub fn strs_probe(x: OpIn) -> Text {
-    Text { text: run_strs(&x.op, &(x.s + "|" + &x.p + "|" + &x.r + "|" + &x.n.to_string())) }
+    Text { text: run_strs(x.op, x.s + "|" + &x.p + "|" + &x.r + "|" + &x.n.to_string()) }
 }
 
 /// Lean: `Fixtures.Fuzz.posProbe` (Fixtures/Fuzz.lean:392)
 pub fn pos_probe(x: OpIn) -> Text {
-    Text { text: run_pos(&x.op, &(x.s + "|" + &x.p + "|" + &x.n.to_string())) }
+    Text { text: run_pos(x.op, x.s + "|" + &x.p + "|" + &x.n.to_string()) }
 }
 
 /// Lean: `Fixtures.Fuzz.casesProbe` (Fixtures/Fuzz.lean:395)

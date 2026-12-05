@@ -104,9 +104,9 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
   still to be read (a partial move), instead of cloned: a field of a field
   updated in a loop (`{ o with inner := { o.inner with … } }`) is O(1) per
   step instead of copying it.
-- Rust: a `String` parameter that a function only reads is `&str`
-  (audit/rs R16), public functions included: hosts pass `&s` or a literal,
-  and the generated code no longer clones a string to pass it. The
+- Rust: a `String` parameter that a crate-internal function only reads is
+  `&str` (audit/rs R16), so the generated code no longer clones a string to
+  pass it. Public (`@[leanto]`) functions keep taking `String`. The
   `Option` and panicking string position functions (`p.get?`, `p.next?`,
   `s.pos? off`, …) are O(1) per call instead of copying the string.
 - Rust: function values are `Arc<dyn Fn(…) + Send + Sync>` and codecs are

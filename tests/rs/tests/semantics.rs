@@ -172,7 +172,7 @@ fn run(f: &str, a: &[Value]) -> Option<Value> {
             let u64s = |i| list(a, i, |x| x.parse::<u64>().expect("a UInt64"));
             sem::u64_pairs_eq(u64s(0), u64s(1)).json()
         }
-        "strLen" => sem::str_len(arg(a, 0)).json(),
+        "strLen" => sem::str_len(arg(a, 0).to_string()).json(),
         "pick" => sem::pick(color(arg(a, 0)), n(1)).json(),
         "swapLoop" => sem::swap_loop(n(0), n(1), n(2)).json(),
         "captureLoop" => sem::capture_loop(nats(0)).json(),
@@ -180,14 +180,14 @@ fn run(f: &str, a: &[Value]) -> Option<Value> {
         "selfRefs" => sem::self_refs(nats(0)).json(),
         "adders" => sem::adders(nats(0), n(1)).json(),
         "pickers" => sem::pickers(nats(0), n(1)).json(),
-        "strChars" => sem::str_chars(arg(a, 0)).json(),
+        "strChars" => sem::str_chars(arg(a, 0).to_string()).json(),
         "strOfChars" => {
             sem::str_of_chars(list(a, 0, |x| x.chars().next().expect("a character"))).json()
         }
-        "strUpper" => sem::str_upper(arg(a, 0)).json(),
+        "strUpper" => sem::str_upper(arg(a, 0).to_string()).json(),
         "strPush" => sem::str_push(arg(a, 0).to_string(), ch(a, 1)).json(),
-        "strSplitOn" => sem::str_split_on(arg(a, 0), arg(a, 1)).json(),
-        "charsOps" => sem::chars_ops(arg(a, 0), ch(a, 1)).json(),
+        "strSplitOn" => sem::str_split_on(arg(a, 0).to_string(), arg(a, 1).to_string()).json(),
+        "charsOps" => sem::chars_ops(arg(a, 0).to_string(), ch(a, 1)).json(),
         "charCode" => sem::char_code(ch(a, 0)).json(),
         "charOfNat" => sem::char_of_nat(n(0)).json(),
         "charCmp" => sem::char_cmp(ch(a, 0), ch(a, 1)).json(),
@@ -199,9 +199,9 @@ fn run(f: &str, a: &[Value]) -> Option<Value> {
         "optBang" => sem::opt_bang(if a[0].is_null() { None } else { Some(z(0)) }).json(),
         "panicStr" => sem::panic_str(n(0)).json(),
         "panicTail" => sem::panic_tail(nats(0)).json(),
-        "panicChar" => sem::panic_char(arg(a, 0)).json(),
+        "panicChar" => sem::panic_char(arg(a, 0).to_string()).json(),
         "setOps" => sem::set_ops(list(a, 0, int), list(a, 1, int)).json(),
-        "distinctChars" => sem::distinct_chars(arg(a, 0)).json(),
+        "distinctChars" => sem::distinct_chars(arg(a, 0).to_string()).json(),
         "foldrOps" => sem::foldr_ops(nats(0)).json(),
         "idxOps" => sem::idx_ops(list(a, 0, int)).json(),
         "setAlgebra" => sem::set_algebra(list(a, 0, int), list(a, 1, int)).json(),

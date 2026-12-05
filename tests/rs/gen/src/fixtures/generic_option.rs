@@ -499,16 +499,16 @@ pub(crate) fn parse_opt(s: &str) -> Option<Nat> {
 /// Comma-separated numbers, `-` for `none`.
 ///
 /// Lean: `Fixtures.GenericOption.parseOpts` (Fixtures/GenericOption.lean:181)
-pub fn parse_opts(arg: &str) -> List<Option<Nat>> {
+pub fn parse_opts(arg: String) -> List<Option<Nat>> {
     if arg.is_empty() { List::new() } else {
-        rt::str_split_on(arg, &String::from(",")).map(|s| parse_opt(&s))
+        rt::str_split_on(&arg, &String::from(",")).map(|s| parse_opt(&s))
     }
 }
 
 /// `runGeneric w arg`: `arg` is `parseOpts`'s.
 ///
 /// Lean: `Fixtures.GenericOption.runGeneric` (Fixtures/GenericOption.lean:185)
-pub fn run_generic(w: &str, arg: &str) -> String {
+pub fn run_generic(w: String, arg: String) -> String {
     let x21 = BEq { beq: Arc::new(move |a: String, b: String| a == b) };
     let xs = parse_opts(arg);
     if w == "last" { show_nested(last_of_at_option_t(xs)) } else if w == "acc" { show_nested(last_acc_at_option_t(None, xs)) } else if w == "lookup" {

@@ -154,8 +154,8 @@ pub fn swap<A: Clone>(p: Pair<A>) -> Pair<A> {
 /// Uses `@[extern]`/`implemented_by` stdlib ops.
 ///
 /// Lean: `Fixtures.Spike.stdOps` (Fixtures/Spike.lean:18)
-pub fn std_ops(s: &str, n: Nat, xs: List<Nat>, a: List<Nat>) -> (Nat, List<Nat>) {
-    (rt::str_length(s) + (&n - 3) + xs.length(), a.push(n))
+pub fn std_ops(s: String, n: Nat, xs: List<Nat>, a: List<Nat>) -> (Nat, List<Nat>) {
+    (rt::str_length(&s) + (&n - 3) + xs.length(), a.push(n))
 }
 
 /// Lean: `Fixtures.Spike.area` (Fixtures/Spike.lean:27)
@@ -191,8 +191,8 @@ pub fn sum_acc(x: List<Nat>, mut x2: Nat) -> Nat {
 /// A `match` with a shared continuation, to see join points.
 ///
 /// Lean: `Fixtures.Spike.classify` (Fixtures/Spike.lean:39)
-pub fn classify(n: Nat, s: &str) -> String {
-    if 10 < n { String::from("big") + s } else { String::from("small") + s }
+pub fn classify(n: Nat, s: String) -> String {
+    if 10 < n { String::from("big") + &s } else { String::from("small") + &s }
 }
 
 /// Lean: `Fixtures.Spike.PosNat.one` (Fixtures/Spike.lean:49)

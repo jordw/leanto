@@ -234,9 +234,9 @@ pub(crate) fn nums(arg: &str) -> List<Nat> {
 /// two are the bounds; `stats`: words).
 ///
 /// Lean: `Fixtures.ArrayLoops.runArrays` (Fixtures/ArrayLoops.lean:71)
-pub fn run_arrays(w: &str, arg: &str) -> String {
+pub fn run_arrays(w: String, arg: String) -> String {
     let x = inst_to_string_nat();
-    let xs = nums(arg);
+    let xs = nums(&arg);
     let y = if w == "sum" {
         return sum_arr(xs).to_string();
     } else if w == "firstBig" {
@@ -260,7 +260,7 @@ pub fn run_arrays(w: &str, arg: &str) -> String {
     } else if w == "pairs" {
         return list_to_string(inst_to_string_prod(x.clone(), x), pairs(xs));
     } else if w == "stats" {
-        if arg.is_empty() { List::new() } else { rt::str_split_on(arg, &String::from(",")) }
+        if arg.is_empty() { List::new() } else { rt::str_split_on(&arg, &String::from(",")) }
     } else {
         return String::from("unknown");
     };

@@ -660,7 +660,7 @@ pub fn not_below(a: Nat, b: Nat) -> bool {
 }
 
 /// Lean: `Fixtures.Regress.differ` (Fixtures/Regress.lean:44)
-pub fn differ(a: &str, b: &str) -> bool {
+pub fn differ(a: String, b: String) -> bool {
     a != b
 }
 
@@ -885,14 +885,14 @@ pub fn doubles(double_: Nat, double_2: Nat) -> Nat {
 }
 
 /// Lean: `Fixtures.Regress.utf8Sum` (Fixtures/Regress.lean:176)
-pub fn utf8_sum(s: &str) -> Nat {
-    let x4 = rt::str_utf8(s);
+pub fn utf8_sum(s: String) -> Nat {
+    let x4 = rt::str_utf8(&s);
     x4.fold(Nat::from(0), |acc, b| acc + Nat::from(u64::from(b)))
 }
 
 /// Lean: `Fixtures.Regress.utf8Size` (Fixtures/Regress.lean:178)
-pub fn utf8_size(s: &str) -> Nat {
-    rt::str_utf8(s).length()
+pub fn utf8_size(s: String) -> Nat {
+    rt::str_utf8(&s).length()
 }
 
 /// Lean: `Fixtures.Regress.widths` (Fixtures/Regress.lean:180)

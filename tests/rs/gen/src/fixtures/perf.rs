@@ -666,7 +666,7 @@ pub(crate) fn count_steps(mut x: Spine) -> Nat {
 }
 
 /// Lean: `Fixtures.Perf.runPerf` (Fixtures/Perf.lean:251)
-pub fn run_perf(w: &str, n: Nat) -> String {
+pub fn run_perf(w: String, n: Nat) -> String {
     let t = |i: Nat| List::cons('\u{e9}', List::replicate(&n, rt::char_of_nat(&(97 + i)))).iter().collect::<String>();
     if w == "consLoop" { cons_go(List::new(), n).length().to_string() } else if w == "consShared" {
         let x21: List<Nat> = List::new();

@@ -2884,7 +2884,9 @@ def generate (root : Name) (mods : Array Module) (codecs : Bool := true) : Array
         changed := true
   let statics := staticFns (mods.toList.flatMap (·.fns))
   -- the parameters and bodies as `fnDecl` prints them
-  let borrowed := borrowedParams (mods.toList.flatMap fun m => m.fns.map fun f =>
+  -- crate-internal functions only: a public (`@[leanto]`) function keeps
+  -- taking `String`, the signature hosts already call
+  let borrowed := borrowedParams (mods.toList.flatMap fun m => (m.fns.filter (m.isHidden ·.name)).map fun f =>
     let f := markRecursionOnly (f.uniqueLocals (localIdent fnIdents))
     (f.name, f.params, normB (inlineProjections f.body)))
   let mut files := #[]

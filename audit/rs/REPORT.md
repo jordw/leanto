@@ -44,7 +44,7 @@ run.sh regenerates them).
 | R13 | fixed (docs) | Hypotheses and `Fin`/subtype parameters of an `@[leanto]` function are listed under "Requires" in its Rust doc comment. No `debug_assert!` was added. |
 | R14 | not fixed | `_at_Option` copies remain distinct types in Rust. |
 | R15 | partly | Function docstrings become `///` comments. Open: types, fields, constructors. |
-| R16 | partly | A `String` parameter a function only reads is `&str` (108 parameters in the fixture crate, public functions included; `perf.posOpt`). Open: other read-only types are still by value; `Clone` bounds, dictionaries instead of traits, eta-expansion unchanged. |
+| R16 | partly | A `String` parameter a crate-internal function only reads is `&str` (`perf.posOpt`: the `Option` position functions no longer copy the string). Open: public functions keep `String` (changing them broke existing hosts, e.g. bin/corpus's harness); other read-only types are still by value; `Clone` bounds, dictionaries instead of traits, eta-expansion unchanged. |
 | R17 | fixed | `rust-version = "1.88"`, `license = "MIT"`, no non-additive feature for crates that use `Nat`/`Int` (package mode asks leanto-rt for `bigint`). |
 | R18 | partly | 21 clones removed in tests/rs/gen by the R1 rules; clippy's `redundant_clone` still counts about 127 (closures, string concatenations; some are needed). |
 | R19 | not fixed | Documented (limitations.md). |

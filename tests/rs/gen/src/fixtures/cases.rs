@@ -178,7 +178,7 @@ pub fn same(a: Action, b: Action) -> bool {
 }
 
 /// Lean: `Fixtures.Cases.action?` (Fixtures/Cases.lean:56)
-pub fn action_(s: &str) -> Option<Action> {
+pub fn action_(s: String) -> Option<Action> {
     if s == "stop" { Some(Action::Stop) } else if s == "wake" { Some(Action::Wake) } else if s == "move" { Some(Action::Move) } else if s == "close" { Some(Action::Close) } else if s == "pause" { Some(Action::Pause) } else { None }
 }
 
@@ -238,8 +238,8 @@ pub fn show_opt(o: Option<String>) -> String {
 /// `arg` its numbers (`width,depth` for a full tree).
 ///
 /// Lean: `Fixtures.Cases.trees` (Fixtures/Cases.lean:87)
-pub fn trees(w: &str, arg: &str) -> String {
-    let ns = rt::str_split_on(arg, &String::from(",")).map(|x4| {
+pub fn trees(w: String, arg: String) -> String {
+    let ns = rt::str_split_on(&arg, &String::from(",")).map(|x4| {
         let x5 = leanto_impl_string_to_nat_(&x4);
         x5.unwrap_or(Nat::from(0))
     });
@@ -276,7 +276,7 @@ pub fn trees(w: &str, arg: &str) -> String {
 /// The `Fixtures.Deep` recursions on inputs `n` deep.
 ///
 /// Lean: `Fixtures.Cases.deep` (Fixtures/Cases.lean:116)
-pub fn deep(which: &str, n: Nat) -> String {
+pub fn deep(which: String, n: Nat) -> String {
     let x6 = List::range(&n);
     let xs = x6.clone().map(|i| i * 7919 % 1000);
     if which == "sumList" { sum_list(xs).to_string() } else if which == "doubleAll" { describe(double_all(xs)) } else if which == "maxList" { max_list(xs).to_string() } else if which == "alternate" { alternate(xs, true).to_string() } else if which == "evens" { describe(evens(xs)) } else if which == "addDigits" {
@@ -441,7 +441,7 @@ pub fn run(which: String, arg: String) -> String {
                     if tail7.is_empty() { String::from("bad arg") } else {
                         let tail8 = tail7.skip(1);
                         if tail8.is_empty() {
-                            let x243 = x239.map(|s| action_(&s));
+                            let x243 = x239.map(action_);
                             if x243.is_empty() { String::from("bad arg") } else {
                                 let head9 = x243[0];
                                 let tail9 = x243.skip(1);
@@ -516,8 +516,8 @@ pub fn run(which: String, arg: String) -> String {
                 if tail16.is_empty() {
                     let x321 = leanto_impl_string_to_nat_(&arg);
                     match x321 {
-                        None => return deep(&head16, Nat::from(0)),
-                        Some(val16) => return deep(&head16, val16),
+                        None => return deep(head16, Nat::from(0)),
+                        Some(val16) => return deep(head16, val16),
                     }
                 } else {
                     y26 = List::cons(String::from("deep"), tail15);
@@ -532,7 +532,7 @@ pub fn run(which: String, arg: String) -> String {
                     let head17 = tail15[0].clone();
                     let tail17 = tail15.clone().skip(1);
                     if tail17.is_empty() {
-                        return trees(&head17, &arg);
+                        return trees(head17, arg);
                     } else {
                         y27 = List::cons(String::from("trees"), tail15);
                     }
@@ -546,7 +546,7 @@ pub fn run(which: String, arg: String) -> String {
                         let head18 = tail15[0].clone();
                         let tail18 = tail15.clone().skip(1);
                         if tail18.is_empty() {
-                            return run_nested(&head18, &arg);
+                            return run_nested(head18, arg);
                         } else {
                             y28 = List::cons(String::from("nested"), tail15);
                         }
@@ -560,7 +560,7 @@ pub fn run(which: String, arg: String) -> String {
                             let head19 = tail15[0].clone();
                             let tail19 = tail15.clone().skip(1);
                             if tail19.is_empty() {
-                                return run_strs(&head19, &arg);
+                                return run_strs(head19, arg);
                             } else {
                                 y29 = List::cons(String::from("strs"), tail15);
                             }
@@ -574,7 +574,7 @@ pub fn run(which: String, arg: String) -> String {
                                 let head20 = tail15[0].clone();
                                 let tail20 = tail15.clone().skip(1);
                                 if tail20.is_empty() {
-                                    return run_pos(&head20, &arg);
+                                    return run_pos(head20, arg);
                                 } else {
                                     y30 = List::cons(String::from("pos"), tail15);
                                 }
@@ -588,7 +588,7 @@ pub fn run(which: String, arg: String) -> String {
                                     let head21 = tail15[0].clone();
                                     let tail21 = tail15.clone().skip(1);
                                     if tail21.is_empty() {
-                                        return run_arrays(&head21, &arg);
+                                        return run_arrays(head21, arg);
                                     } else {
                                         y31 = List::cons(String::from("arrays"), tail15);
                                     }
@@ -602,7 +602,7 @@ pub fn run(which: String, arg: String) -> String {
                                         let head22 = tail15[0].clone();
                                         let tail22 = tail15.clone().skip(1);
                                         if tail22.is_empty() {
-                                            return run_generic(&head22, &arg);
+                                            return run_generic(head22, arg);
                                         } else {
                                             y32 = List::cons(String::from("generic"), tail15);
                                         }
@@ -618,8 +618,8 @@ pub fn run(which: String, arg: String) -> String {
                                             if tail23.is_empty() {
                                                 let x367 = leanto_impl_string_to_nat_(&arg);
                                                 match x367 {
-                                                    None => return run_alias(&head23, Nat::from(0)),
-                                                    Some(val17) => return run_alias(&head23, val17),
+                                                    None => return run_alias(head23, Nat::from(0)),
+                                                    Some(val17) => return run_alias(head23, val17),
                                                 }
                                             } else {
                                                 y33 = List::cons(String::from("alias"), tail15);
@@ -636,8 +636,8 @@ pub fn run(which: String, arg: String) -> String {
                                                 if tail24.is_empty() {
                                                     let x377 = leanto_impl_string_to_nat_(&arg);
                                                     match x377 {
-                                                        None => return run_perf(&head24, Nat::from(0)),
-                                                        Some(val18) => return run_perf(&head24, val18),
+                                                        None => return run_perf(head24, Nat::from(0)),
+                                                        Some(val18) => return run_perf(head24, val18),
                                                     }
                                                 } else {
                                                     y34 = List::cons(String::from("perf"), tail15);

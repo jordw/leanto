@@ -586,7 +586,7 @@ pub(crate) fn run_compared(w: &str, n: Nat) -> String {
 }
 
 /// Lean: `Fixtures.Aliasing.runAlias` (Fixtures/Aliasing.lean:225)
-pub fn run_alias(w: &str, n: Nat) -> String {
+pub fn run_alias(w: String, n: Nat) -> String {
     let x27 = inst_to_string_string();
     let x28 = inst_to_string_nat();
     if w == "after" {
@@ -812,7 +812,7 @@ pub fn run_alias(w: &str, n: Nat) -> String {
                         let b12 = hold_step(a14.clone(), Nat::from(3));
                         let c5 = hold_run(a14.clone(), Nat::from(1));
                         String::from("#") + &list_to_string(x28.clone(), x757) + &list_to_string(x27.clone(), x760) + " " + &(String::from("#") + &list_to_string(x28.clone(), a14.log)) + &list_to_string(x27.clone(), a14.tags) + " " + &(String::from("#") + &list_to_string(x28.clone(), b12.log)) + " " + &(String::from("#") + &list_to_string(x28.clone(), c5.log)) + &list_to_string(x27.clone(), c5.tags)
-                    } else { run_compared(w, n) }
+                    } else { run_compared(&w, n) }
                 }
             }
         }

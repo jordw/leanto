@@ -25,11 +25,11 @@ pub(crate) fn kinds(str: String, chr: &str, prd: &str) -> String {
 }
 
 /// Lean: `Fixtures.Strs.runStrs` (Fixtures/Strs.lean:20)
-pub fn run_strs(op: &str, arg: &str) -> String {
+pub fn run_strs(op: String, arg: String) -> String {
     let shw = |o: Option<List<char>>| br_opt(o.map(|data| data.iter().collect::<String>()));
     let f = Arc::new(move |x4: String| x4);
     let f2 = Arc::new(move |x6: String| x6);
-    let x11 = rt::str_split_on(arg, &String::from("|"));
+    let x11 = rt::str_split_on(&arg, &String::from("|"));
     if x11.is_empty() { String::from("bad arg") } else {
         let head = x11[0].clone();
         let tail = x11.skip(1);

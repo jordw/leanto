@@ -105,10 +105,12 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
   a borrowed parameter as a borrow that lasts through the call, so
   `f(&x, x)` clones the second. A function with a borrowed parameter is
   never eta-reduced into a function value (`|s| f(&s)`). Public
-  (`@[leanto]`) functions borrow too: hosts pass `&str` (`version_parse("1.2.3")`,
-  `parse(&f)`), which R16 asked for; the hand-written tests changed
-  accordingly (tests/rs/tests, tests/runtimes/rs). In the fixture crate,
-  108 parameters became `&str`, and 45 fewer `.clone()`s remain. Benchmark
+  (`@[leanto]`) functions borrowed too at first, but that changed the
+  signature every host calls (bin/corpus's harness, which passes `String`,
+  failed to build on every task), so only crate-internal functions borrow;
+  a public one passes `&x` on to them. In the fixture crate (with public
+  functions included) 108 parameters became `&str`, and 45 fewer
+  `.clone()`s remained. Benchmark
   `perf.posOpt` (Fixtures/Perf.lean: a walk with `p.get?` and `p.next?`)
   measures it: growth exponent 0.99 in Rust (Lean 0.95), 0.38 ms per call
   at n = 16,000 (Lean 15.7 ms); not measured before the change, when each

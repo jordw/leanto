@@ -63,8 +63,8 @@ pub(crate) fn parse_opt(s: &str) -> Option<Nat> {
 /// `x` is `none`, `-` is `some none`, `5` is `some (some 5)`.
 ///
 /// Lean: `Fixtures.NestedOption.parseNested` (Fixtures/NestedOption.lean:18)
-pub fn parse_nested(s: &str) -> Option<Option<Nat>> {
-    if s == "x" { None } else { Some(parse_opt(s)) }
+pub fn parse_nested(s: String) -> Option<Option<Nat>> {
+    if s == "x" { None } else { Some(parse_opt(&s)) }
 }
 
 /// Lean: `Fixtures.NestedOption.showOpt` (Fixtures/NestedOption.lean:21)
@@ -210,8 +210,8 @@ pub fn describe_slots(s: Slots) -> String {
 /// (`map`'s keys are `k0`, `k1`, …, and the last item is the key looked up).
 ///
 /// Lean: `Fixtures.NestedOption.runNested` (Fixtures/NestedOption.lean:86)
-pub fn run_nested(w: &str, arg: &str) -> String {
-    let items = rt::str_split_on(arg, &String::from(","));
+pub fn run_nested(w: String, arg: String) -> String {
+    let items = rt::str_split_on(&arg, &String::from(","));
     if w == "ops" { nested_ops(parse_nested(arg)) } else if w == "eq" {
         if items.is_empty() { String::from("bad arg") } else {
             let head = items[0].clone();
@@ -220,7 +220,7 @@ pub fn run_nested(w: &str, arg: &str) -> String {
                 let head2 = tail[0].clone();
                 let tail2 = tail.skip(1);
                 if tail2.is_empty() {
-                    if nested_eq(parse_nested(&head), parse_nested(&head2)) { String::from("true") } else { String::from("false") }
+                    if nested_eq(parse_nested(head), parse_nested(head2)) { String::from("true") } else { String::from("false") }
                 } else { String::from("bad arg") }
             }
         }
@@ -256,7 +256,7 @@ pub fn run_nested(w: &str, arg: &str) -> String {
             if tail5.is_empty() { String::from("bad arg") } else {
                 let head6 = tail5[0].clone();
                 let tail6 = tail5.skip(1);
-                if tail6.is_empty() { describe_slots(mk_slots(parse_nested(&head5), head6 == "t")) } else { String::from("bad arg") }
+                if tail6.is_empty() { describe_slots(mk_slots(parse_nested(head5), head6 == "t")) } else { String::from("bad arg") }
             }
         }
     } else { String::from("unknown") }

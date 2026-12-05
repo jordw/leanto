@@ -62,8 +62,8 @@ pub fn luhn_sum(x: List<Nat>, mut x2: bool) -> Nat {
 /// A nonempty string of decimal digits whose Luhn sum is a multiple of 10.
 ///
 /// Lean: `Examples.Validators.luhnValid` (Examples/Validators.lean:37)
-pub fn luhn_valid(s: &str) -> bool {
-    let cs = rt::str_chars(s);
+pub fn luhn_valid(s: String) -> bool {
+    let cs = rt::str_chars(&s);
     let x2 = !cs.is_empty();
     if x2 {
         cs.all(|c| '0' <= c && c <= '9') && luhn_sum(cs.clone().reverse().map(digit_val), false) % 10 == 0
@@ -73,8 +73,8 @@ pub fn luhn_valid(s: &str) -> bool {
 /// The digit that makes `s ++ [d]` Luhn-valid (for a string of digits).
 ///
 /// Lean: `Examples.Validators.luhnCheckDigit` (Examples/Validators.lean:42)
-pub fn luhn_check_digit(s: &str) -> char {
-    digit_char((10 - luhn_sum(rt::str_chars(s).reverse().map(digit_val), true) % 10) % 10)
+pub fn luhn_check_digit(s: String) -> char {
+    digit_char((10 - luhn_sum(rt::str_chars(&s).reverse().map(digit_val), true) % 10) % 10)
 }
 
 /// A letter or digit's value in the IBAN check: `0`–`9` are 0–9, `A`–`Z` are 10–35.
@@ -97,14 +97,14 @@ pub fn mod97(cs: List<char>) -> Nat {
 /// Upper case, without spaces.
 ///
 /// Lean: `Examples.Validators.normalize` (Examples/Validators.lean:57)
-pub fn normalize(s: &str) -> List<char> {
-    rt::str_chars(s).filter(|x| x != ' ').map(char_to_upper)
+pub fn normalize(s: String) -> List<char> {
+    rt::str_chars(&s).filter(|x| x != ' ').map(char_to_upper)
 }
 
 /// Is `s` an IBAN with correct check digits?
 ///
 /// Lean: `Examples.Validators.ibanValid` (Examples/Validators.lean:61)
-pub fn iban_valid(s: &str) -> bool {
+pub fn iban_valid(s: String) -> bool {
     let x3 = normalize(s);
     if x3.is_empty() { false } else {
         let head = x3[0];
@@ -146,9 +146,9 @@ pub fn iban_valid(s: &str) -> bool {
 /// The two check digits for a country code and a BBAN (both upper case).
 ///
 /// Lean: `Examples.Validators.ibanCheckDigits` (Examples/Validators.lean:70)
-pub fn iban_check_digits(country: &str, bban: &str) -> String {
+pub fn iban_check_digits(country: String, bban: String) -> String {
     let x6: List<char> = List::new();
-    let r = mod97(rt::str_chars(bban).append(rt::str_chars(country)).append(List::cons('0', List::cons('0', x6.clone()))));
+    let r = mod97(rt::str_chars(&bban).append(rt::str_chars(&country)).append(List::cons('0', List::cons('0', x6.clone()))));
     let d = 98 - r;
     List::cons(digit_char(&d / 10), List::cons(digit_char(&d % 10), x6)).iter().collect::<String>()
 }
