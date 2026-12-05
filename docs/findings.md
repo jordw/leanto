@@ -7,6 +7,74 @@ written: before 2026-11-28 the test inputs (Spike, Lib, Classes, Numbers,
 Collections, Regress, Edge, EdgeClosures, Unsupported) lived in `Examples/`
 and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
 
+- **Security and CI hardening: an external review's hypotheses checked
+  (2026-12-05).** Each was reproduced before anything changed; all were
+  confirmed except where noted. Regression test: tests/hardening/run.sh (in
+  bin/test), which fails on every point with the binary from before.
+  - *lean-toolchain origin (confirmed).* `toolchainVersion` kept only what
+    followed the `:`, so `attacker/evil-lean:v4.36.0` passed, and the
+    standalone binary's `lean --print-prefix` made elan request
+    `github.com/attacker/evil-lean/releases/…/v4.36.0` (seen in the dev
+    image). Now only the four spellings elan resolves to leanprover/lean4
+    v4.36.0 pass (`leanprover/lean4:v4.36.0`, `leanprover/lean4:4.36.0`,
+    `v4.36.0`, `4.36.0`; each checked to resolve to the same toolchain
+    directory), and lean runs with `ELAN_TOOLCHAIN` pinned. That also settles
+    the "no lean-toolchain, LEAN_PATH set" case the review flagged: elan
+    walks up to a parent directory's `lean-toolchain` there (reproduced:
+    it fetched `attacker/evil`). Requiring a lean-toolchain would break
+    `lake env`-style setups, so the case stays allowed, with elan pinned.
+    The error message prints the file's first line with control
+    characters replaced (no terminal escapes from a hostile file).
+  - *--out escapes (confirmed, more than reported).* With the old binary:
+    a manifest entry through a symlinked directory deleted a file outside
+    `--out`; a symlinked `shop/` directory or `shop/cart.rb` made gen write
+    outside; a symlinked `.leanto-files` was overwritten through; `.` or a
+    directory in the manifest crashed gen with EISDIR. Backslashes and
+    drive letters only matter on Windows, which has no release binary, but
+    are refused too. The fix walks each path with `symlinkMetadata`
+    (lstat): every directory on the way must be a real directory, created
+    one at a time (so `createDirAll` never creates anything through a
+    symlink), and the last entry a regular file or absent. `--out` itself
+    may be a symlink: that is the user's choice. Unsafe manifest entries
+    are reported on stderr and skipped (the old behaviour skipped `..`
+    silently); unsafe write targets fail the run. Not covered: another
+    process racing gen in `--out` (TOCTOU).
+  - *Initializers on read-only commands (partly wrong).* The premise that
+    `list`, `check` and `summary` need less is wrong: every command imports
+    with `loadExts := true` (the `@[leanto]` attribute and spec tags live in
+    extension state), and Lean throws unless `enableInitializersExecution`
+    ran first, because loading extensions runs imported modules' `[init]`
+    declarations. So leanto runs the project's initializers by design, like
+    `lean` and `lake build`; documented in SECURITY.md and at `main`. The
+    trust level, though, was needlessly 1024 (above Lean's "believer"
+    level: declarations added without kernel checks). It only affects
+    declarations leanto adds, since imports are never re-checked; it is 0
+    now and bin/test is unchanged.
+  - *CI (confirmed).* Pinning elan-init.sh to a commit would not have been
+    enough: the script downloads `releases/latest` with no checksum. The
+    dev image and workflows now download elan v4.4.0's release tarball
+    and check its SHA-256 (docker/install-elan.sh; the sums match GitHub's
+    asset digests). lean-latest.yml had the same pipe. Every Action is
+    pinned to the commit of the newest tag in its major. test.yml had no
+    `permissions:` (the repository default applied); it is `contents:
+    read`. pages.yml gave `pages: write`/`id-token: write` to the build job
+    as well; only deploy has them now. release.yml was already least
+    privilege: `id-token: write` only on the npm job, which provenance
+    needs, and `contents: write` only on publish. npm trusted publishing
+    (OIDC, no `NPM_TOKEN`) would remove the long-lived token: worth doing
+    when the package is first configured on npmjs.com.
+  - *Slow checks (done).* `bin/test --perf` and `bin/corpus` run weekly
+    (slow.yml), not per push; the corpus is ~30 min on 2 cores, well within
+    a hosted runner's 6 hours. Not run on GitHub yet (nothing is pushed).
+  - *.gitignore (confirmed missing).* Added `.env`, `.env.*`, `*.pem`,
+    `*.key`, `.npmrc`, `.claude/settings.local.json`; no tracked file
+    matches them.
+  - *expandModule trailing slash (confirmed).* `leanto check Specs/` (and
+    `Specs//`, `Specs/Money`) failed with "import failed, trying to import
+    module with anonymous name"; `./Specs` with "no module or directory".
+    Arguments are now normalised (leading `./`, trailing `/`, `.lean`, `/`
+    as the separator) and empty components are refused.
+
 - **Every runtime installable from the GitHub repository (2026-12-05).** The
   repository is public, so each runtime installs from it at the release tag
   with the language's own tool and no registry account; `leanto gen
