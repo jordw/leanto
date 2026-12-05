@@ -116,7 +116,7 @@
    "List.getLastD": ["Fixtures.Deep", "Fixtures.Cases"],
    "List.getLast!": ["Fixtures.Semantics"],
    "List.foldl._at_.Array.appendList.spec_0": ["Examples.Semver"],
-   "List.flatMapTR": ["Fixtures.Trees", "Fixtures.StrPos"],
+   "List.flatMapTR": ["Fixtures.StrPos", "Fixtures.Trees"],
    "List.findIdx?.go": ["Fixtures.Regress"],
    "List.dropWhile": ["Fixtures.Strs", "Examples.Money"],
    "List.beq": ["Examples.Money", "Fixtures.Semantics"],
@@ -27601,64 +27601,88 @@
               "else":
               [{"then":
                 [{"value":
-                  {"k": "call",
-                   "fn": "Fixtures.Trees.Even.count",
-                   "args":
-                   [{"k": "call",
-                     "fn": "Fixtures.Trees.Even.ofNat",
-                     "args":
-                     [{"op": "nat_mul",
-                       "k": "prim",
-                       "args":
-                       [{"lit": {"value": "2", "k": "nat"}, "k": "lit"},
-                        {"name": "a", "k": "var"}]}]}]},
-                  "ty": {"snd": "nat", "k": "prod", "fst": "nat"},
-                  "name": "x132",
-                  "k": "let"},
-                 {"value":
-                  {"op": "prod_fst",
-                   "k": "prim",
-                   "args": [{"name": "x132", "k": "var"}]},
-                  "ty": "nat",
-                  "name": "fst",
-                  "k": "let"},
-                 {"value":
-                  {"op": "prod_snd",
-                   "k": "prim",
-                   "args": [{"name": "x132", "k": "var"}]},
-                  "ty": "nat",
-                  "name": "snd",
-                  "k": "let"},
-                 {"value":
                   {"op": "string_append",
                    "k": "prim",
                    "args":
-                   [{"op": "string_append",
+                   [{"lit": {"value": "sum=", "k": "str"}, "k": "lit"},
+                    {"op": "nat_repr",
+                     "k": "prim",
+                     "args":
+                     [{"k": "call",
+                       "fn": "Fixtures.Trees.Held.sum",
+                       "args":
+                       [{"k": "call",
+                         "fn": "Fixtures.Trees.Held.down",
+                         "args": [{"name": "a", "k": "var"}]}]}]}]},
+                  "k": "return"}],
+                "k": "if",
+                "else":
+                [{"then":
+                  [{"value":
+                    {"k": "call",
+                     "fn": "Fixtures.Trees.Even.count",
+                     "args":
+                     [{"k": "call",
+                       "fn": "Fixtures.Trees.Even.ofNat",
+                       "args":
+                       [{"op": "nat_mul",
+                         "k": "prim",
+                         "args":
+                         [{"lit": {"value": "2", "k": "nat"}, "k": "lit"},
+                          {"name": "a", "k": "var"}]}]}]},
+                    "ty": {"snd": "nat", "k": "prod", "fst": "nat"},
+                    "name": "x140",
+                    "k": "let"},
+                   {"value":
+                    {"op": "prod_fst",
+                     "k": "prim",
+                     "args": [{"name": "x140", "k": "var"}]},
+                    "ty": "nat",
+                    "name": "fst",
+                    "k": "let"},
+                   {"value":
+                    {"op": "prod_snd",
+                     "k": "prim",
+                     "args": [{"name": "x140", "k": "var"}]},
+                    "ty": "nat",
+                    "name": "snd",
+                    "k": "let"},
+                   {"value":
+                    {"op": "string_append",
                      "k": "prim",
                      "args":
                      [{"op": "string_append",
                        "k": "prim",
                        "args":
-                       [{"lit": {"value": "path=", "k": "str"}, "k": "lit"},
-                        {"op": "nat_repr",
+                       [{"op": "string_append",
                          "k": "prim",
-                         "args": [{"name": "fst", "k": "var"}]}]},
-                      {"lit": {"value": " alts=", "k": "str"}, "k": "lit"}]},
-                    {"op": "nat_repr",
-                     "k": "prim",
-                     "args": [{"name": "snd", "k": "var"}]}]},
-                  "k": "return"}],
-                "k": "if",
-                "else":
-                [{"value":
-                  {"lit": {"value": "unknown", "k": "str"}, "k": "lit"},
-                  "k": "return"}],
+                         "args":
+                         [{"lit": {"value": "path=", "k": "str"}, "k": "lit"},
+                          {"op": "nat_repr",
+                           "k": "prim",
+                           "args": [{"name": "fst", "k": "var"}]}]},
+                        {"lit": {"value": " alts=", "k": "str"}, "k": "lit"}]},
+                      {"op": "nat_repr",
+                       "k": "prim",
+                       "args": [{"name": "snd", "k": "var"}]}]},
+                    "k": "return"}],
+                  "k": "if",
+                  "else":
+                  [{"value":
+                    {"lit": {"value": "unknown", "k": "str"}, "k": "lit"},
+                    "k": "return"}],
+                  "cond":
+                  {"op": "string_eq",
+                   "k": "prim",
+                   "args":
+                   [{"name": "w", "k": "var"},
+                    {"lit": {"value": "even", "k": "str"}, "k": "lit"}]}}],
                 "cond":
                 {"op": "string_eq",
                  "k": "prim",
                  "args":
                  [{"name": "w", "k": "var"},
-                  {"lit": {"value": "even", "k": "str"}, "k": "lit"}]}}],
+                  {"lit": {"value": "held", "k": "str"}, "k": "lit"}]}}],
               "cond":
               {"op": "string_eq",
                "k": "prim",
@@ -27690,7 +27714,7 @@
        [{"name": "w", "k": "var"},
         {"lit": {"value": "full", "k": "str"}, "k": "lit"}]}}]},
    {"typeParams": [],
-    "source": {"line": 112, "file": "Fixtures/Cases.lean", "col": 1},
+    "source": {"line": 113, "file": "Fixtures/Cases.lean", "col": 1},
     "ret": "string",
     "params": [{"ty": "string", "name": "which"}, {"ty": "nat", "name": "n"}],
     "name": "Fixtures.Cases.deep",
@@ -27939,7 +27963,7 @@
        [{"name": "which", "k": "var"},
         {"lit": {"value": "sumList", "k": "str"}, "k": "lit"}]}}]},
    {"typeParams": [],
-    "source": {"line": 130, "file": "Fixtures/Cases.lean", "col": 1},
+    "source": {"line": 131, "file": "Fixtures/Cases.lean", "col": 1},
     "ret": "string",
     "params":
     [{"ty": "string", "name": "which"}, {"ty": "string", "name": "arg"}],
@@ -59078,13 +59102,39 @@
        {"ty":
         {"of": {"name": "Fixtures.Trees.Chain", "k": "named", "args": []},
          "k": "option"},
+        "name": "next"}]}]},
+   {"params": ["a"],
+    "name": "Fixtures.Trees.Wrap",
+    "k": "struct",
+    "fields": [{"ty": {"name": "a", "k": "var"}, "name": "val"}]},
+   {"params": ["a"],
+    "name": "Fixtures.Trees.Hold",
+    "k": "struct",
+    "fields":
+    [{"ty":
+      {"name": "Fixtures.Trees.Wrap",
+       "k": "named",
+       "args": [{"name": "a", "k": "var"}]},
+      "name": "w"}]},
+   {"params": [],
+    "name": "Fixtures.Trees.Held",
+    "k": "union",
+    "ctors":
+    [{"name": "stop", "fields": []},
+     {"name": "link",
+      "fields":
+      [{"ty": "nat", "name": "n"},
+       {"ty":
+        {"name": "Fixtures.Trees.Hold",
+         "k": "named",
+         "args": [{"name": "Fixtures.Trees.Held", "k": "named", "args": []}]},
         "name": "next"}]}]}],
   "shared": {},
   "module": "Fixtures.Trees",
   "hidden": ["List.forIn'.loop._at_.Fixtures.Trees.Value.sum.spec_0"],
   "fns":
   [{"typeParams": [],
-    "source": {"line": 112, "file": "Fixtures/Trees.lean", "col": 1},
+    "source": {"line": 124, "file": "Fixtures/Trees.lean", "col": 1},
     "ret": "int",
     "params":
     [{"ty":
@@ -59137,7 +59187,7 @@
          "k": "prim",
          "args": [{"name": "as_", "k": "var"}, {"name": "i", "k": "var"}]}}]}]},
    {"typeParams": [],
-    "source": {"line": 59, "file": "Fixtures/Trees.lean", "col": 1},
+    "source": {"line": 71, "file": "Fixtures/Trees.lean", "col": 1},
     "ret": "nat",
     "params":
     [{"ty": {"name": "Fixtures.Trees.Tree", "k": "named", "args": []},
@@ -59163,7 +59213,7 @@
           "k": "return"}],
         "binds": {"label": "label", "children": "children"}}]}]},
    {"typeParams": [],
-    "source": {"line": 62, "file": "Fixtures/Trees.lean", "col": 1},
+    "source": {"line": 74, "file": "Fixtures/Trees.lean", "col": 1},
     "ret": "nat",
     "params":
     [{"ty":
@@ -59279,7 +59329,7 @@
          "k": "prim",
          "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]}}]}]},
    {"typeParams": [],
-    "source": {"line": 67, "file": "Fixtures/Trees.lean", "col": 1},
+    "source": {"line": 79, "file": "Fixtures/Trees.lean", "col": 1},
     "ret": {"of": "string", "k": "list"},
     "params":
     [{"ty": {"name": "Fixtures.Trees.Tree", "k": "named", "args": []},
@@ -59318,7 +59368,7 @@
           "k": "return"}],
         "binds": {"label": "label", "children": "children"}}]}]},
    {"typeParams": [],
-    "source": {"line": 71, "file": "Fixtures/Trees.lean", "col": 1},
+    "source": {"line": 83, "file": "Fixtures/Trees.lean", "col": 1},
     "ret": "nat",
     "params":
     [{"ty": {"name": "Fixtures.Trees.Tree", "k": "named", "args": []},
@@ -59374,7 +59424,7 @@
           "k": "return"}],
         "binds": {"label": "label", "children": "children"}}]}]},
    {"typeParams": [],
-    "source": {"line": 75, "file": "Fixtures/Trees.lean", "col": 1},
+    "source": {"line": 87, "file": "Fixtures/Trees.lean", "col": 1},
     "ret": {"name": "Fixtures.Trees.Tree", "k": "named", "args": []},
     "params":
     [{"ty": {"ret": "string", "k": "fn", "args": ["string"]}, "name": "f"},
@@ -59420,7 +59470,7 @@
           "k": "return"}],
         "binds": {"label": "label", "children": "children"}}]}]},
    {"typeParams": [],
-    "source": {"line": 79, "file": "Fixtures/Trees.lean", "col": 1},
+    "source": {"line": 91, "file": "Fixtures/Trees.lean", "col": 1},
     "ret": "string",
     "params":
     [{"ty": {"name": "Fixtures.Trees.Tree", "k": "named", "args": []},
@@ -59486,7 +59536,7 @@
             "binds": {}}]}],
         "binds": {"label": "label", "children": "children"}}]}]},
    {"typeParams": [],
-    "source": {"line": 84, "file": "Fixtures/Trees.lean", "col": 1},
+    "source": {"line": 96, "file": "Fixtures/Trees.lean", "col": 1},
     "ret": {"name": "Fixtures.Trees.Tree", "k": "named", "args": []},
     "params":
     [{"ty": "nat", "name": "width"},
@@ -59554,7 +59604,7 @@
        [{"name": "x", "k": "var"},
         {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}}]},
    {"typeParams": [],
-    "source": {"line": 89, "file": "Fixtures/Trees.lean", "col": 1},
+    "source": {"line": 101, "file": "Fixtures/Trees.lean", "col": 1},
     "ret": {"name": "Fixtures.Trees.Tree", "k": "named", "args": []},
     "params": [{"ty": "nat", "name": "x"}],
     "name": "Fixtures.Trees.Tree.path",
@@ -59670,7 +59720,7 @@
          [{"name": "x", "k": "var"},
           {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}}]}]},
    {"typeParams": [],
-    "source": {"line": 97, "file": "Fixtures/Trees.lean", "col": 1},
+    "source": {"line": 109, "file": "Fixtures/Trees.lean", "col": 1},
     "ret": "string",
     "params":
     [{"ty": {"name": "Fixtures.Trees.Value", "k": "named", "args": []},
@@ -59775,7 +59825,7 @@
           "k": "return"}],
         "binds": {"kvs": "kvs"}}]}]},
    {"typeParams": [],
-    "source": {"line": 106, "file": "Fixtures/Trees.lean", "col": 1},
+    "source": {"line": 118, "file": "Fixtures/Trees.lean", "col": 1},
     "ret": {"of": "string", "k": "list"},
     "params":
     [{"ty":
@@ -59947,7 +59997,7 @@
          "k": "prim",
          "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]}}]}]},
    {"typeParams": [],
-    "source": {"line": 112, "file": "Fixtures/Trees.lean", "col": 1},
+    "source": {"line": 124, "file": "Fixtures/Trees.lean", "col": 1},
     "ret": "int",
     "params":
     [{"ty": {"name": "Fixtures.Trees.Value", "k": "named", "args": []},
@@ -60004,7 +60054,7 @@
           "k": "return"}],
         "binds": {"kvs": "kvs"}}]}]},
    {"typeParams": [],
-    "source": {"line": 122, "file": "Fixtures/Trees.lean", "col": 1},
+    "source": {"line": 134, "file": "Fixtures/Trees.lean", "col": 1},
     "ret": "int",
     "params":
     [{"ty":
@@ -60136,7 +60186,7 @@
          "k": "prim",
          "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]}}]}]},
    {"typeParams": [],
-    "source": {"line": 127, "file": "Fixtures/Trees.lean", "col": 1},
+    "source": {"line": 139, "file": "Fixtures/Trees.lean", "col": 1},
     "ret": {"name": "Fixtures.Trees.Value", "k": "named", "args": []},
     "params": [{"ty": "nat", "name": "x"}],
     "name": "Fixtures.Trees.Value.sample",
@@ -60359,7 +60409,7 @@
          [{"name": "x", "k": "var"},
           {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}}]}]},
    {"typeParams": [],
-    "source": {"line": 133, "file": "Fixtures/Trees.lean", "col": 1},
+    "source": {"line": 145, "file": "Fixtures/Trees.lean", "col": 1},
     "ret":
     {"of": {"name": "Fixtures.Trees.Value", "k": "named", "args": []},
      "k": "option"},
@@ -60424,7 +60474,7 @@
           "k": "return"}],
         "binds": {"kvs": "kvs"}}]}]},
    {"typeParams": [],
-    "source": {"line": 142, "file": "Fixtures/Trees.lean", "col": 1},
+    "source": {"line": 154, "file": "Fixtures/Trees.lean", "col": 1},
     "ret": "int",
     "params":
     [{"ty": {"of": {"snd": "int", "k": "prod", "fst": "string"}, "k": "list"},
@@ -60545,7 +60595,7 @@
            {"k": "continue"}],
           "binds": {"result": "result", "body": "body"}}]}]}]},
    {"typeParams": [],
-    "source": {"line": 149, "file": "Fixtures/Trees.lean", "col": 1},
+    "source": {"line": 161, "file": "Fixtures/Trees.lean", "col": 1},
     "ret": {"of": {"snd": "int", "k": "prod", "fst": "string"}, "k": "list"},
     "params":
     [{"ty": {"of": {"snd": "int", "k": "prod", "fst": "string"}, "k": "list"},
@@ -60610,7 +60660,7 @@
         "body": [{"value": {"name": "env", "k": "var"}, "k": "return"}],
         "binds": {}}]}]},
    {"typeParams": [],
-    "source": {"line": 154, "file": "Fixtures/Trees.lean", "col": 1},
+    "source": {"line": 166, "file": "Fixtures/Trees.lean", "col": 1},
     "ret": {"of": {"snd": "int", "k": "prod", "fst": "string"}, "k": "list"},
     "params":
     [{"ty": {"of": {"snd": "int", "k": "prod", "fst": "string"}, "k": "list"},
@@ -60657,7 +60707,7 @@
          "k": "prim",
          "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]}}]}]},
    {"typeParams": [],
-    "source": {"line": 161, "file": "Fixtures/Trees.lean", "col": 1},
+    "source": {"line": 173, "file": "Fixtures/Trees.lean", "col": 1},
     "ret": "string",
     "params":
     [{"ty": {"name": "Fixtures.Trees.Expr", "k": "named", "args": []},
@@ -60746,7 +60796,7 @@
           "k": "return"}],
         "binds": {"result": "result", "body": "body"}}]}]},
    {"typeParams": [],
-    "source": {"line": 168, "file": "Fixtures/Trees.lean", "col": 1},
+    "source": {"line": 180, "file": "Fixtures/Trees.lean", "col": 1},
     "ret": "string",
     "params":
     [{"ty": {"name": "Fixtures.Trees.Stmt", "k": "named", "args": []},
@@ -60817,7 +60867,7 @@
           "k": "return"}],
         "binds": {}}]}]},
    {"typeParams": [],
-    "source": {"line": 172, "file": "Fixtures/Trees.lean", "col": 1},
+    "source": {"line": 184, "file": "Fixtures/Trees.lean", "col": 1},
     "ret": "string",
     "params":
     [{"ty":
@@ -60937,7 +60987,7 @@
          "k": "prim",
          "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]}}]}]},
    {"typeParams": [],
-    "source": {"line": 177, "file": "Fixtures/Trees.lean", "col": 1},
+    "source": {"line": 189, "file": "Fixtures/Trees.lean", "col": 1},
     "ret": {"name": "Fixtures.Trees.Expr", "k": "named", "args": []},
     "params": [{"ty": "nat", "name": "n"}],
     "name": "Fixtures.Trees.Expr.chain",
@@ -61130,7 +61180,7 @@
             {"name": "x29", "k": "var"}]}]}}},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 186, "file": "Fixtures/Trees.lean", "col": 1},
+    "source": {"line": 198, "file": "Fixtures/Trees.lean", "col": 1},
     "ret": {"name": "Fixtures.Trees.Even", "k": "named", "args": []},
     "params": [{"ty": "nat", "name": "x"}],
     "name": "Fixtures.Trees.Even.ofNat",
@@ -61171,7 +61221,7 @@
        [{"name": "x", "k": "var"},
         {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}}]},
    {"typeParams": [],
-    "source": {"line": 189, "file": "Fixtures/Trees.lean", "col": 1},
+    "source": {"line": 201, "file": "Fixtures/Trees.lean", "col": 1},
     "ret": {"name": "Fixtures.Trees.Odd", "k": "named", "args": []},
     "params": [{"ty": "nat", "name": "x"}],
     "name": "Fixtures.Trees.Odd.ofNat",
@@ -61251,7 +61301,7 @@
        [{"name": "x", "k": "var"},
         {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}}]},
    {"typeParams": [],
-    "source": {"line": 195, "file": "Fixtures/Trees.lean", "col": 1},
+    "source": {"line": 207, "file": "Fixtures/Trees.lean", "col": 1},
     "ret": {"snd": "nat", "k": "prod", "fst": "nat"},
     "params":
     [{"ty": {"name": "Fixtures.Trees.Even", "k": "named", "args": []},
@@ -61306,7 +61356,7 @@
           "k": "return"}],
         "binds": {"o": "o"}}]}]},
    {"typeParams": [],
-    "source": {"line": 199, "file": "Fixtures/Trees.lean", "col": 1},
+    "source": {"line": 211, "file": "Fixtures/Trees.lean", "col": 1},
     "ret": {"snd": "nat", "k": "prod", "fst": "nat"},
     "params":
     [{"ty": {"name": "Fixtures.Trees.Odd", "k": "named", "args": []},
@@ -61366,7 +61416,7 @@
           "k": "return"}],
         "binds": {"e": "e", "alt": "alt"}}]}]},
    {"typeParams": [],
-    "source": {"line": 203, "file": "Fixtures/Trees.lean", "col": 1},
+    "source": {"line": 215, "file": "Fixtures/Trees.lean", "col": 1},
     "ret": {"name": "Fixtures.Trees.Chain", "k": "named", "args": []},
     "params": [{"ty": "nat", "name": "x"}],
     "name": "Fixtures.Trees.Chain.down",
@@ -61482,7 +61532,7 @@
          [{"name": "x", "k": "var"},
           {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}}]}]},
    {"typeParams": [],
-    "source": {"line": 208, "file": "Fixtures/Trees.lean", "col": 1},
+    "source": {"line": 220, "file": "Fixtures/Trees.lean", "col": 1},
     "ret": "nat",
     "params":
     [{"ty": {"name": "Fixtures.Trees.Chain", "k": "named", "args": []},
@@ -61587,6 +61637,228 @@
                {"targets": {"x": {"name": "val", "k": "var"}}, "k": "assign"},
                {"k": "continue"}],
               "binds": {"val": "val"}}]}],
+          "binds": {"next": "next2", "n": "n"}}]}]}]},
+   {"typeParams": [],
+    "source": {"line": 225, "file": "Fixtures/Trees.lean", "col": 1},
+    "ret": {"name": "Fixtures.Trees.Held", "k": "named", "args": []},
+    "params": [{"ty": "nat", "name": "x"}],
+    "name": "Fixtures.Trees.Held.down",
+    "exported": true,
+    "body":
+    [{"value": {"op": "stack_new", "k": "prim", "args": []},
+      "ty": {"of": "nat", "k": "list"},
+      "name": "nStack",
+      "k": "var"},
+     {"value": {"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+      "ty": "nat",
+      "name": "depth",
+      "k": "var"},
+     {"k": "loop",
+      "body":
+      [{"then":
+        [{"value":
+          {"ty": "Fixtures.Trees.Held",
+           "k": "construct",
+           "ctor": "stop",
+           "args": {}},
+          "ty": {"name": "Fixtures.Trees.Held", "k": "named", "args": []},
+          "name": "result",
+          "k": "var"},
+         {"k": "loop",
+          "body":
+          [{"then": [{"value": {"name": "result", "k": "var"}, "k": "return"}],
+            "k": "if",
+            "else":
+            [{"targets":
+              {"depth":
+               {"op": "nat_sub",
+                "k": "prim",
+                "args":
+                [{"name": "depth", "k": "var"},
+                 {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}},
+              "k": "assign"},
+             {"value":
+              {"op": "stack_top",
+               "k": "prim",
+               "args": [{"name": "nStack", "k": "var"}]},
+              "ty": "nat",
+              "name": "n2",
+              "k": "let"},
+             {"targets":
+              {"nStack":
+               {"op": "stack_pop",
+                "k": "prim",
+                "args": [{"name": "nStack", "k": "var"}]}},
+              "k": "assign"},
+             {"value": {"name": "result", "k": "var"},
+              "ty": {"name": "Fixtures.Trees.Held", "k": "named", "args": []},
+              "name": "r2",
+              "k": "let"},
+             {"targets":
+              {"result":
+               {"ty": "Fixtures.Trees.Held",
+                "k": "construct",
+                "ctor": "link",
+                "args":
+                {"next":
+                 {"ty": "Fixtures.Trees.Hold",
+                  "k": "construct",
+                  "ctor": "mk",
+                  "args":
+                  {"w":
+                   {"ty": "Fixtures.Trees.Wrap",
+                    "k": "construct",
+                    "ctor": "mk",
+                    "args": {"val": {"name": "r2", "k": "var"}}}}},
+                 "n":
+                 {"op": "nat_add",
+                  "k": "prim",
+                  "args":
+                  [{"name": "n2", "k": "var"},
+                   {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}}}},
+              "k": "assign"},
+             {"k": "continue"}],
+            "cond":
+            {"op": "nat_eq",
+             "k": "prim",
+             "args":
+             [{"name": "depth", "k": "var"},
+              {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}}]}],
+        "k": "if",
+        "else":
+        [{"value":
+          {"op": "nat_sub",
+           "k": "prim",
+           "args":
+           [{"name": "x", "k": "var"},
+            {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
+          "ty": "nat",
+          "name": "n",
+          "k": "let"},
+         {"targets":
+          {"nStack":
+           {"op": "stack_push",
+            "k": "prim",
+            "args":
+            [{"name": "nStack", "k": "var"}, {"name": "n", "k": "var"}]}},
+          "k": "assign"},
+         {"targets":
+          {"depth":
+           {"op": "nat_add",
+            "k": "prim",
+            "args":
+            [{"name": "depth", "k": "var"},
+             {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}},
+          "k": "assign"},
+         {"targets": {"x": {"name": "n", "k": "var"}}, "k": "assign"},
+         {"k": "continue"}],
+        "cond":
+        {"op": "nat_eq",
+         "k": "prim",
+         "args":
+         [{"name": "x", "k": "var"},
+          {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}}]}]},
+   {"typeParams": [],
+    "source": {"line": 230, "file": "Fixtures/Trees.lean", "col": 1},
+    "ret": "nat",
+    "params":
+    [{"ty": {"name": "Fixtures.Trees.Held", "k": "named", "args": []},
+      "name": "x"}],
+    "name": "Fixtures.Trees.Held.sum",
+    "exported": true,
+    "body":
+    [{"value": {"op": "stack_new", "k": "prim", "args": []},
+      "ty": {"of": "nat", "k": "list"},
+      "name": "nStack",
+      "k": "var"},
+     {"value": {"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+      "ty": "nat",
+      "name": "depth",
+      "k": "var"},
+     {"k": "loop",
+      "body":
+      [{"ty": {"name": "Fixtures.Trees.Held", "k": "named", "args": []},
+        "scrut": {"name": "x", "k": "var"},
+        "k": "match",
+        "default": null,
+        "arms":
+        [{"ctor": "stop",
+          "body":
+          [{"value": {"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+            "ty": "nat",
+            "name": "result",
+            "k": "var"},
+           {"k": "loop",
+            "body":
+            [{"then":
+              [{"value": {"name": "result", "k": "var"}, "k": "return"}],
+              "k": "if",
+              "else":
+              [{"targets":
+                {"depth":
+                 {"op": "nat_sub",
+                  "k": "prim",
+                  "args":
+                  [{"name": "depth", "k": "var"},
+                   {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}},
+                "k": "assign"},
+               {"value":
+                {"op": "stack_top",
+                 "k": "prim",
+                 "args": [{"name": "nStack", "k": "var"}]},
+                "ty": "nat",
+                "name": "n2",
+                "k": "let"},
+               {"targets":
+                {"nStack":
+                 {"op": "stack_pop",
+                  "k": "prim",
+                  "args": [{"name": "nStack", "k": "var"}]}},
+                "k": "assign"},
+               {"value": {"name": "result", "k": "var"},
+                "ty": "nat",
+                "name": "r2",
+                "k": "let"},
+               {"targets":
+                {"result":
+                 {"op": "nat_add",
+                  "k": "prim",
+                  "args":
+                  [{"name": "n2", "k": "var"}, {"name": "r2", "k": "var"}]}},
+                "k": "assign"},
+               {"k": "continue"}],
+              "cond":
+              {"op": "nat_eq",
+               "k": "prim",
+               "args":
+               [{"name": "depth", "k": "var"},
+                {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}}]}],
+          "binds": {}},
+         {"ctor": "link",
+          "body":
+          [{"targets":
+            {"nStack":
+             {"op": "stack_push",
+              "k": "prim",
+              "args":
+              [{"name": "nStack", "k": "var"}, {"name": "n", "k": "var"}]}},
+            "k": "assign"},
+           {"targets":
+            {"depth":
+             {"op": "nat_add",
+              "k": "prim",
+              "args":
+              [{"name": "depth", "k": "var"},
+               {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}},
+            "k": "assign"},
+           {"targets":
+            {"x":
+             {"of":
+              {"of": {"name": "next2", "k": "var"}, "k": "field", "field": "w"},
+              "k": "field",
+              "field": "val"}},
+            "k": "assign"},
+           {"k": "continue"}],
           "binds": {"next": "next2", "n": "n"}}]}]}]}],
   "classes": []},
  {"types":

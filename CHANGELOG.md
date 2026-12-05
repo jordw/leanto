@@ -162,6 +162,11 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 
 ### Fixed
 
+- Rust: a type holding itself through a generic structure that keeps its
+  parameter inline in another one (`Held` in `Hold Held`, with
+  `structure Hold (α) where w : Wrap α`) was not boxed: rustc E0072,
+  recursive type without indirection. Parameters held inline are now
+  followed through named types (Fixtures/Trees.lean, `trees.held`).
 - Rust: a crate that used string positions but never named `Nat` or `Int`
   (`s.endPos.prev h`, `s.utf8ByteSize == t.utf8ByteSize`) was generated
   with `Nat` behind the off-by-default `bigint` feature and did not build

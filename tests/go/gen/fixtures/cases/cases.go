@@ -263,16 +263,19 @@ func Trees(w string, arg string) string {
 	if w == "chain" {
 		return "sum=" + trees.ChainSum(trees.ChainDown(a)).String()
 	}
+	if w == "held" {
+		return "sum=" + trees.HeldSum(trees.HeldDown(a)).String()
+	}
 	if w == "even" {
-		x132 := trees.EvenCount(trees.EvenOfNat(rt.NatOf(2).Mul(a)))
-		fst := x132.Fst
-		snd := x132.Snd
+		x140 := trees.EvenCount(trees.EvenOfNat(rt.NatOf(2).Mul(a)))
+		fst := x140.Fst
+		snd := x140.Snd
 		return "path=" + fst.String() + " alts=" + snd.String()
 	}
 	return "unknown"
 }
 
-// Deep is Lean's `Fixtures.Cases.deep` (Fixtures/Cases.lean:112).
+// Deep is Lean's `Fixtures.Cases.deep` (Fixtures/Cases.lean:113).
 func Deep(which string, n rt.Nat) string {
 	x6 := rt.Range(n)
 	xs := rt.Map(x6, func(i rt.Nat) rt.Nat {
@@ -311,7 +314,7 @@ func Deep(which string, n rt.Nat) string {
 	return "unknown"
 }
 
-// Run is Lean's `Fixtures.Cases.run` (Fixtures/Cases.lean:130).
+// Run is Lean's `Fixtures.Cases.run` (Fixtures/Cases.lean:131).
 func Run(which string, arg string) string {
 	f := func(n rt.Nat) string {
 		return n.String()

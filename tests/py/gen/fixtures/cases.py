@@ -17,7 +17,7 @@ from ..fixtures.nested_option import run_nested
 from ..fixtures.perf import run_perf
 from ..fixtures.str_pos import run_pos
 from ..fixtures.strs import run_strs
-from ..fixtures.trees import chain_down, chain_sum, even_count, even_of_nat, expr_chain, expr_eval, expr_render, tree_depth, tree_full, tree_labels, tree_map_labels, tree_path, tree_render, tree_size, value_get_, value_render, value_sample, value_sum
+from ..fixtures.trees import chain_down, chain_sum, even_count, even_of_nat, expr_chain, expr_eval, expr_render, held_down, held_sum, tree_depth, tree_full, tree_labels, tree_map_labels, tree_path, tree_render, tree_size, value_get_, value_render, value_sample, value_sum
 from ..lean import ToString, inst_b_eq_of_decidable_eq, inst_b_eq_option_beq, inst_to_string_nat, leanto_impl_string_is_int, leanto_impl_string_is_nat_go, leanto_impl_string_to_int_, leanto_impl_string_to_nat_, list_get_last_d, list_is_prefix_of, list_to_string
 
 __all__: list[str] = ["Action", "Mode", "Result", "action_", "action_codec", "deep", "differ", "is_close", "join_points", "mode_codec", "result_codec", "run", "same", "show_opt", "trees"]
@@ -177,17 +177,19 @@ def trees(w: str, arg: str) -> str:
             return x112 + "…"
     elif w == "chain":
         return "sum=" + str(chain_sum(chain_down(a)))
+    elif w == "held":
+        return "sum=" + str(held_sum(held_down(a)))
     elif w == "even":
-        x132 = even_count(even_of_nat(2 * a))
-        fst = x132[0]
-        snd = x132[1]
+        x140 = even_count(even_of_nat(2 * a))
+        fst = x140[0]
+        snd = x140[1]
         return "path=" + str(fst) + " alts=" + str(snd)
     else:
         return "unknown"
 
 
 def deep(which: str, n: int) -> str:
-    """Lean: `Fixtures.Cases.deep` (Fixtures/Cases.lean:112)."""
+    """Lean: `Fixtures.Cases.deep` (Fixtures/Cases.lean:113)."""
     x6 = tuple(range(n))
     xs = tuple(rt.nat_mod(i * 7919, 1000) for i in x6)
     if which == "sumList":
@@ -214,7 +216,7 @@ def deep(which: str, n: int) -> str:
 
 
 def run(which: str, arg: str) -> str:
-    """Lean: `Fixtures.Cases.run` (Fixtures/Cases.lean:130)."""
+    """Lean: `Fixtures.Cases.run` (Fixtures/Cases.lean:131)."""
     def f(n: int) -> str:
         return str(n)
     def f2(x2: None) -> int:

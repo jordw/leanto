@@ -53,6 +53,18 @@ end
 @[leanto] inductive Chain where
   | link (n : Nat) (next : Option Chain)
 
+/-- A value held in a field: `Hold` keeps its parameter inline through
+`Wrap`, so a `Held` holds a `Held` inline (Rust boxes the field). -/
+@[leanto] structure Wrap (α : Type) where
+  val : α
+@[leanto] structure Hold (α : Type) where
+  w : Wrap α
+
+/-- Nested through `Hold`: a chain of links held two structures deep. -/
+@[leanto] inductive Held where
+  | stop
+  | link (n : Nat) (next : Hold Held)
+
 /-! ## Trees -/
 
 mutual
@@ -209,5 +221,15 @@ end
 @[leanto] def Chain.sum : Chain → Nat
   | .link n none => n
   | .link n (some c) => n + c.sum
+
+/-- `n`, `n-1`, …, `1`, then `stop`. -/
+@[leanto] def Held.down : Nat → Held
+  | 0 => .stop
+  | n + 1 => .link (n + 1) ⟨⟨Held.down n⟩⟩
+
+/-- The sum of the links. -/
+@[leanto] def Held.sum : Held → Nat
+  | .stop => 0
+  | .link n h => n + h.w.val.sum
 
 end Fixtures.Trees

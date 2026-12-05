@@ -43,7 +43,8 @@ def main : IO Unit := do
     ("trees.path", "300"), ("trees.value", "0"), ("trees.value", "1"), ("trees.value", "2"),
     ("trees.value", "6"), ("trees.expr", "0"), ("trees.expr", "1"), ("trees.expr", "2"),
     ("trees.expr", "300"), ("trees.even", "0"), ("trees.even", "1"), ("trees.even", "10"),
-    ("trees.even", "150"), ("trees.chain", "0"), ("trees.chain", "200")]
+    ("trees.even", "150"), ("trees.chain", "0"), ("trees.chain", "200"),
+    ("trees.held", "0"), ("trees.held", "1"), ("trees.held", "200")]
   -- nested `Option`s: `x` is `none`, `-` is `some none` (`Fixtures.NestedOption`)
   let opts := ["x", "-", "0", "5"]
   let nested := opts.map ("nested.ops", ·) ++

@@ -1796,6 +1796,9 @@
  {"which": "trees.even", "result": "path=301 alts=50", "arg": "150"},
  {"which": "trees.chain", "result": "sum=0", "arg": "0"},
  {"which": "trees.chain", "result": "sum=20100", "arg": "200"},
+ {"which": "trees.held", "result": "sum=0", "arg": "0"},
+ {"which": "trees.held", "result": "sum=1", "arg": "1"},
+ {"which": "trees.held", "result": "sum=20100", "arg": "200"},
  {"which": "nested.ops",
   "result":
   "show=none getD=99 isSome=false isNone=true map=none mapOut=- mapIn=none bind=- join=-",

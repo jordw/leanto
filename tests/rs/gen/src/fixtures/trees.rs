@@ -51,6 +51,22 @@ pub enum Chain {
     Link { n: Nat, next: Box<Option<Chain>> },
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Wrap<A> {
+    pub val: A,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Hold<A> {
+    pub w: Wrap<A>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Held {
+    Stop,
+    Link { n: Nat, next: Box<Hold<Held>> },
+}
+
 /// JSON codec of `Tree` (Lean `Fixtures.Trees.Tree`, docs/design.md §3.5).
 pub fn tree_codec() -> crate::rt::Codec<Tree> {
     static CODEC: std::sync::LazyLock<crate::rt::Codec<Tree>> = std::sync::LazyLock::new(|| {
@@ -495,7 +511,97 @@ impl Chain {
     }
 }
 
-/// Lean: `List.forIn'.loop._at_.Fixtures.Trees.Value.sum.spec_0` (Fixtures/Trees.lean:112)
+/// JSON codec of `Wrap` (Lean `Fixtures.Trees.Wrap`, docs/design.md §3.5).
+pub fn wrap_codec<A: 'static>(c_a: crate::rt::Codec<A>) -> crate::rt::Codec<Wrap<A>> {
+    let (e_a, d_a) = (c_a.clone(), c_a);
+    crate::rt::Codec::new(
+        move |v: &Wrap<A>, out: &mut String| {
+            out.push('{');
+            crate::rt::json_key(out, "val");
+            e_a.encode_into(&v.val, out);
+            out.push('}');
+        },
+        move |j: &crate::rt::JsonValue, path: &str| -> Result<Wrap<A>, crate::rt::DecodeError> {
+            let o = crate::rt::decode_object(j, path, "a Wrap (an object)")?;
+            Ok(Wrap {
+                val: crate::rt::decode_field(o, path, "val", &d_a)?,
+            })
+        },
+    )
+}
+
+/// JSON codec of `Hold` (Lean `Fixtures.Trees.Hold`, docs/design.md §3.5).
+pub fn hold_codec<A: 'static>(c_a: crate::rt::Codec<A>) -> crate::rt::Codec<Hold<A>> {
+    let (e_a, d_a) = (c_a.clone(), c_a);
+    crate::rt::Codec::new(
+        move |v: &Hold<A>, out: &mut String| {
+            out.push('{');
+            crate::rt::json_key(out, "w");
+            wrap_codec(e_a.clone()).encode_into(&v.w, out);
+            out.push('}');
+        },
+        move |j: &crate::rt::JsonValue, path: &str| -> Result<Hold<A>, crate::rt::DecodeError> {
+            let o = crate::rt::decode_object(j, path, "a Hold (an object)")?;
+            Ok(Hold {
+                w: crate::rt::decode_field(o, path, "w", &wrap_codec(d_a.clone()))?,
+            })
+        },
+    )
+}
+
+/// JSON codec of `Held` (Lean `Fixtures.Trees.Held`, docs/design.md §3.5).
+pub fn held_codec() -> crate::rt::Codec<Held> {
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Held>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Held, out: &mut String| {
+                match v {
+                    Held::Stop => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "stop");
+                        out.push('}');
+                    }
+                    Held::Link { n: f0, next: f1 } => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "link");
+                        out.push(',');
+                        crate::rt::json_key(out, "n");
+                        crate::rt::nat_codec().encode_into(f0, out);
+                        out.push(',');
+                        crate::rt::json_key(out, "next");
+                        crate::rt::box_codec(hold_codec(held_codec())).encode_into(f1, out);
+                        out.push('}');
+                    }
+                }
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Held, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a Held (an object with a \"tag\")")?;
+                Ok(match crate::rt::decode_tag(o, path, "Held", &["stop", "link"])? {
+                    0 => Held::Stop,
+                    _ => Held::Link {
+                        n: crate::rt::decode_field(o, path, "n", &crate::rt::nat_codec())?,
+                        next: crate::rt::decode_field(o, path, "next", &crate::rt::box_codec(hold_codec(held_codec())))?,
+                    },
+                })
+            },
+        )
+    });
+    CODEC.clone()
+}
+
+impl Held {
+    /// This value as JSON text (docs/design.md §3.5).
+    pub fn to_json(&self) -> String {
+        held_codec().encode(self)
+    }
+
+    /// A value from JSON text; the error names the JSON path of the first
+    /// malformed value.
+    pub fn from_json(text: &str) -> Result<Held, crate::rt::DecodeError> {
+        held_codec().decode(text)
+    }
+}
+
+/// Lean: `List.forIn'.loop._at_.Fixtures.Trees.Value.sum.spec_0` (Fixtures/Trees.lean:124)
 pub(crate) fn value_sum_for_in_loop(_as2: List<Value>, as_: List<Value>, mut b: Int) -> Int {
     let mut i = 0;
     loop {
@@ -509,14 +615,14 @@ pub(crate) fn value_sum_for_in_loop(_as2: List<Value>, as_: List<Value>, mut b: 
     }
 }
 
-/// Lean: `Fixtures.Trees.Tree.size` (Fixtures/Trees.lean:59)
+/// Lean: `Fixtures.Trees.Tree.size` (Fixtures/Trees.lean:71)
 pub fn tree_size(x: Tree) -> Nat {
     match x {
         Tree::Node { children, .. } => 1 + tree_size_list(children),
     }
 }
 
-/// Lean: `Fixtures.Trees.Tree.sizeList` (Fixtures/Trees.lean:62)
+/// Lean: `Fixtures.Trees.Tree.sizeList` (Fixtures/Trees.lean:74)
 pub fn tree_size_list(x: List<Tree>) -> Nat {
     let mut head_stack: List<Tree> = List::new();
     let mut depth = Nat::from(0);
@@ -546,14 +652,14 @@ pub fn tree_size_list(x: List<Tree>) -> Nat {
     }
 }
 
-/// Lean: `Fixtures.Trees.Tree.labels` (Fixtures/Trees.lean:67)
+/// Lean: `Fixtures.Trees.Tree.labels` (Fixtures/Trees.lean:79)
 pub fn tree_labels(x: Tree) -> List<String> {
     match x {
         Tree::Node { label: label_, children } => List::cons(label_, list_flat_map_tr(Arc::new(tree_labels), children)),
     }
 }
 
-/// Lean: `Fixtures.Trees.Tree.depth` (Fixtures/Trees.lean:71)
+/// Lean: `Fixtures.Trees.Tree.depth` (Fixtures/Trees.lean:83)
 pub fn tree_depth(x: Tree) -> Nat {
     match x {
         Tree::Node { children, .. } => {
@@ -564,14 +670,14 @@ pub fn tree_depth(x: Tree) -> Nat {
     }
 }
 
-/// Lean: `Fixtures.Trees.Tree.mapLabels` (Fixtures/Trees.lean:75)
+/// Lean: `Fixtures.Trees.Tree.mapLabels` (Fixtures/Trees.lean:87)
 pub fn tree_map_labels(f: Arc<dyn Fn(String) -> String + Send + Sync>, x: Tree) -> Tree {
     match x {
         Tree::Node { label: label_, children } => Tree::Node { label: f(label_), children: children.map(|x2| tree_map_labels(f.clone(), x2)) },
     }
 }
 
-/// Lean: `Fixtures.Trees.Tree.render` (Fixtures/Trees.lean:79)
+/// Lean: `Fixtures.Trees.Tree.render` (Fixtures/Trees.lean:91)
 pub fn tree_render(x: Tree) -> String {
     match x {
         Tree::Node { label: label_, children } => {
@@ -582,7 +688,7 @@ pub fn tree_render(x: Tree) -> String {
     }
 }
 
-/// Lean: `Fixtures.Trees.Tree.full` (Fixtures/Trees.lean:84)
+/// Lean: `Fixtures.Trees.Tree.full` (Fixtures/Trees.lean:96)
 pub fn tree_full(width: Nat, x: Nat, x2: String) -> Tree {
     if x == 0 { Tree::Node { label: x2, children: List::new() } } else {
         let n = x - 1;
@@ -593,7 +699,7 @@ pub fn tree_full(width: Nat, x: Nat, x2: String) -> Tree {
     }
 }
 
-/// Lean: `Fixtures.Trees.Tree.path` (Fixtures/Trees.lean:89)
+/// Lean: `Fixtures.Trees.Tree.path` (Fixtures/Trees.lean:101)
 pub fn tree_path(mut x: Nat) -> Tree {
     let mut n_stack: List<Nat> = List::new();
     let mut depth = Nat::from(0);
@@ -622,7 +728,7 @@ pub fn tree_path(mut x: Nat) -> Tree {
     }
 }
 
-/// Lean: `Fixtures.Trees.Value.render` (Fixtures/Trees.lean:97)
+/// Lean: `Fixtures.Trees.Value.render` (Fixtures/Trees.lean:109)
 pub fn value_render(x: Value) -> String {
     match x {
         Value::Null => String::from("null"),
@@ -636,7 +742,7 @@ pub fn value_render(x: Value) -> String {
     }
 }
 
-/// Lean: `Fixtures.Trees.Value.renderPairs` (Fixtures/Trees.lean:106)
+/// Lean: `Fixtures.Trees.Value.renderPairs` (Fixtures/Trees.lean:118)
 pub fn value_render_pairs(x: List<(String, Value)>) -> List<String> {
     let mut fst_stack: List<String> = List::new();
     let mut snd_stack: List<Value> = List::new();
@@ -670,7 +776,7 @@ pub fn value_render_pairs(x: List<(String, Value)>) -> List<String> {
     }
 }
 
-/// Lean: `Fixtures.Trees.Value.sum` (Fixtures/Trees.lean:112)
+/// Lean: `Fixtures.Trees.Value.sum` (Fixtures/Trees.lean:124)
 pub fn value_sum(x: Value) -> Int {
     match x {
         Value::Num { n } => n,
@@ -684,7 +790,7 @@ pub fn value_sum(x: Value) -> Int {
     }
 }
 
-/// Lean: `Fixtures.Trees.Value.sumPairs` (Fixtures/Trees.lean:122)
+/// Lean: `Fixtures.Trees.Value.sumPairs` (Fixtures/Trees.lean:134)
 pub fn value_sum_pairs(x: List<(String, Value)>) -> Int {
     let mut snd_stack: List<Value> = List::new();
     let mut depth = Nat::from(0);
@@ -714,7 +820,7 @@ pub fn value_sum_pairs(x: List<(String, Value)>) -> Int {
     }
 }
 
-/// Lean: `Fixtures.Trees.Value.sample` (Fixtures/Trees.lean:127)
+/// Lean: `Fixtures.Trees.Value.sample` (Fixtures/Trees.lean:139)
 pub fn value_sample(mut x: Nat) -> Value {
     let mut n_stack: List<Nat> = List::new();
     let mut depth = Nat::from(0);
@@ -747,7 +853,7 @@ pub fn value_sample(mut x: Nat) -> Value {
     }
 }
 
-/// Lean: `Fixtures.Trees.Value.get?` (Fixtures/Trees.lean:133)
+/// Lean: `Fixtures.Trees.Value.get?` (Fixtures/Trees.lean:145)
 pub fn value_get_(v: Value, k: String) -> Option<Value> {
     match v {
         Value::Obj { kvs } => kvs.find(|x3| x3.0 == k).map(|x| x.1),
@@ -755,7 +861,7 @@ pub fn value_get_(v: Value, k: String) -> Option<Value> {
     }
 }
 
-/// Lean: `Fixtures.Trees.Expr.eval` (Fixtures/Trees.lean:142)
+/// Lean: `Fixtures.Trees.Expr.eval` (Fixtures/Trees.lean:154)
 pub fn expr_eval(mut env: List<(String, Int)>, mut x: Expr) -> Int {
     loop {
         match x {
@@ -783,7 +889,7 @@ pub fn expr_eval(mut env: List<(String, Int)>, mut x: Expr) -> Int {
     }
 }
 
-/// Lean: `Fixtures.Trees.Stmt.exec` (Fixtures/Trees.lean:149)
+/// Lean: `Fixtures.Trees.Stmt.exec` (Fixtures/Trees.lean:161)
 pub fn stmt_exec(env: List<(String, Int)>, x: Stmt) -> List<(String, Int)> {
     match x {
         Stmt::Assign { x: x2, e } => List::cons((x2, expr_eval(env.clone(), e)), env),
@@ -794,7 +900,7 @@ pub fn stmt_exec(env: List<(String, Int)>, x: Stmt) -> List<(String, Int)> {
     }
 }
 
-/// Lean: `Fixtures.Trees.Stmt.execList` (Fixtures/Trees.lean:154)
+/// Lean: `Fixtures.Trees.Stmt.execList` (Fixtures/Trees.lean:166)
 pub fn stmt_exec_list(mut env: List<(String, Int)>, x: List<Stmt>) -> List<(String, Int)> {
     let mut i = 0;
     loop {
@@ -808,7 +914,7 @@ pub fn stmt_exec_list(mut env: List<(String, Int)>, x: List<Stmt>) -> List<(Stri
     }
 }
 
-/// Lean: `Fixtures.Trees.Expr.render` (Fixtures/Trees.lean:161)
+/// Lean: `Fixtures.Trees.Expr.render` (Fixtures/Trees.lean:173)
 pub fn expr_render(x: Expr) -> String {
     match x {
         Expr::Lit { n } => n.to_string(),
@@ -830,7 +936,7 @@ pub fn expr_render(x: Expr) -> String {
     }
 }
 
-/// Lean: `Fixtures.Trees.Stmt.render` (Fixtures/Trees.lean:168)
+/// Lean: `Fixtures.Trees.Stmt.render` (Fixtures/Trees.lean:180)
 pub fn stmt_render(x: Stmt) -> String {
     match x {
         Stmt::Assign { x: x2, e } => x2 + " := " + &expr_render(e),
@@ -839,7 +945,7 @@ pub fn stmt_render(x: Stmt) -> String {
     }
 }
 
-/// Lean: `Fixtures.Trees.Stmt.renderList` (Fixtures/Trees.lean:172)
+/// Lean: `Fixtures.Trees.Stmt.renderList` (Fixtures/Trees.lean:184)
 pub fn stmt_render_list(x: List<Stmt>) -> String {
     let mut head_stack: List<Stmt> = List::new();
     let mut depth = Nat::from(0);
@@ -869,7 +975,7 @@ pub fn stmt_render_list(x: List<Stmt>) -> String {
     }
 }
 
-/// Lean: `Fixtures.Trees.Expr.chain` (Fixtures/Trees.lean:177)
+/// Lean: `Fixtures.Trees.Expr.chain` (Fixtures/Trees.lean:189)
 pub fn expr_chain(n: Nat) -> Expr {
     let assigns = List::range(&n).map(|i| {
         let x3 = String::from("x") + &i.to_string();
@@ -897,7 +1003,7 @@ pub fn expr_chain(n: Nat) -> Expr {
     }
 }
 
-/// Lean: `Fixtures.Trees.Even.ofNat` (Fixtures/Trees.lean:186)
+/// Lean: `Fixtures.Trees.Even.ofNat` (Fixtures/Trees.lean:198)
 pub fn even_of_nat(x: Nat) -> Even {
     if x == 0 { Even::Zero } else {
         let n = x - 1;
@@ -905,7 +1011,7 @@ pub fn even_of_nat(x: Nat) -> Even {
     }
 }
 
-/// Lean: `Fixtures.Trees.Odd.ofNat` (Fixtures/Trees.lean:189)
+/// Lean: `Fixtures.Trees.Odd.ofNat` (Fixtures/Trees.lean:201)
 pub fn odd_of_nat(x: Nat) -> Odd {
     if x == 0 { Odd::Succ { e: Box::new(Even::Zero), alt: Box::new(None) } } else {
         let n = x - 1;
@@ -916,7 +1022,7 @@ pub fn odd_of_nat(x: Nat) -> Odd {
     }
 }
 
-/// Lean: `Fixtures.Trees.Even.count` (Fixtures/Trees.lean:195)
+/// Lean: `Fixtures.Trees.Even.count` (Fixtures/Trees.lean:207)
 pub fn even_count(x: Even) -> (Nat, Nat) {
     match x {
         Even::Zero => (Nat::from(1), Nat::from(0)),
@@ -928,7 +1034,7 @@ pub fn even_count(x: Even) -> (Nat, Nat) {
     }
 }
 
-/// Lean: `Fixtures.Trees.Odd.count` (Fixtures/Trees.lean:199)
+/// Lean: `Fixtures.Trees.Odd.count` (Fixtures/Trees.lean:211)
 pub fn odd_count(x: Odd) -> (Nat, Nat) {
     match x {
         Odd::Succ { e, alt } => {
@@ -941,7 +1047,7 @@ pub fn odd_count(x: Odd) -> (Nat, Nat) {
     }
 }
 
-/// Lean: `Fixtures.Trees.Chain.down` (Fixtures/Trees.lean:203)
+/// Lean: `Fixtures.Trees.Chain.down` (Fixtures/Trees.lean:215)
 pub fn chain_down(mut x: Nat) -> Chain {
     let mut n_stack: List<Nat> = List::new();
     let mut depth = Nat::from(0);
@@ -970,7 +1076,7 @@ pub fn chain_down(mut x: Nat) -> Chain {
     }
 }
 
-/// Lean: `Fixtures.Trees.Chain.sum` (Fixtures/Trees.lean:208)
+/// Lean: `Fixtures.Trees.Chain.sum` (Fixtures/Trees.lean:220)
 pub fn chain_sum(mut x: Chain) -> Nat {
     let mut n_stack: List<Nat> = List::new();
     let mut depth = Nat::from(0);
@@ -1001,6 +1107,67 @@ pub fn chain_sum(mut x: Chain) -> Nat {
                         continue;
                     }
                 }
+            }
+        }
+    }
+}
+
+/// Lean: `Fixtures.Trees.Held.down` (Fixtures/Trees.lean:225)
+pub fn held_down(mut x: Nat) -> Held {
+    let mut n_stack: List<Nat> = List::new();
+    let mut depth = Nat::from(0);
+    loop {
+        if x == 0 {
+            let mut result = Held::Stop;
+            loop {
+                if depth == 0 {
+                    return result;
+                } else {
+                    depth = depth - 1;
+                    let n2 = n_stack.last().unwrap();
+                    n_stack = n_stack.pop();
+                    let r2 = result;
+                    result = Held::Link { n: n2 + 1, next: Box::new(Hold { w: Wrap { val: r2 } }) };
+                    continue;
+                }
+            }
+        } else {
+            let n = x - 1;
+            n_stack = n_stack.push(n.clone());
+            depth = depth + 1;
+            x = n;
+            continue;
+        }
+    }
+}
+
+/// Lean: `Fixtures.Trees.Held.sum` (Fixtures/Trees.lean:230)
+pub fn held_sum(mut x: Held) -> Nat {
+    let mut n_stack: List<Nat> = List::new();
+    let mut depth = Nat::from(0);
+    loop {
+        match x {
+            Held::Stop => {
+                let mut result = Nat::from(0);
+                loop {
+                    if depth == 0 {
+                        return result;
+                    } else {
+                        depth = depth - 1;
+                        let n2 = n_stack.last().unwrap();
+                        n_stack = n_stack.pop();
+                        let r2 = result;
+                        result = n2 + r2;
+                        continue;
+                    }
+                }
+            }
+            Held::Link { n, next: next2 } => {
+                let next2 = *next2;
+                n_stack = n_stack.push(n);
+                depth = depth + 1;
+                x = next2.w.val;
+                continue;
             }
         }
     }

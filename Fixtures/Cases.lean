@@ -104,6 +104,7 @@ structure Result where
     let e := Expr.chain (a + 1)
     s!"eval={e.eval []} len={e.render.length} render={if a ≤ 2 then e.render else "…"}"
   else if w == "chain" then s!"sum={(Chain.down a).sum}"
+  else if w == "held" then s!"sum={(Held.down a).sum}"
   else if w == "even" then
     let (a, b) := (Even.ofNat (2 * a)).count
     s!"path={a} alts={b}"

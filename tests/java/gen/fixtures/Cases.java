@@ -270,17 +270,19 @@ public final class Cases {
       }
     } else if (w.equals("chain")) {
       return "sum=" + Trees.Chain_sum(Trees.Chain_down(a)).toString();
+    } else if (w.equals("held")) {
+      return "sum=" + Trees.Held_sum(Trees.Held_down(a)).toString();
     } else if (w.equals("even")) {
-      Pair<BigInteger, BigInteger> x132 = Trees.Even_count(Trees.Even_ofNat(BigInteger.TWO.multiply(a)));
-      BigInteger fst = x132.fst();
-      BigInteger snd = x132.snd();
+      Pair<BigInteger, BigInteger> x140 = Trees.Even_count(Trees.Even_ofNat(BigInteger.TWO.multiply(a)));
+      BigInteger fst = x140.fst();
+      BigInteger snd = x140.snd();
       return "path=" + fst.toString() + " alts=" + snd.toString();
     } else {
       return "unknown";
     }
   }
 
-  /** Lean: `Fixtures.Cases.deep` (Fixtures/Cases.lean:112) */
+  /** Lean: `Fixtures.Cases.deep` (Fixtures/Cases.lean:113) */
   public static String deep(String which, BigInteger n) {
     List<BigInteger> x6 = Rt.range(n);
     List<BigInteger> xs = Rt.map(x6, (BigInteger i) -> Rt.natMod(i.multiply(BigInteger.valueOf(7919)), BigInteger.valueOf(1000)));
@@ -308,7 +310,7 @@ public final class Cases {
     }
   }
 
-  /** Lean: `Fixtures.Cases.run` (Fixtures/Cases.lean:130) */
+  /** Lean: `Fixtures.Cases.run` (Fixtures/Cases.lean:131) */
   public static String run(String which, String arg) {
     Function<BigInteger, String> f = (BigInteger n) -> n.toString();
     Function<Unit, BigInteger> f2 = (Unit x2) -> BigInteger.ZERO;

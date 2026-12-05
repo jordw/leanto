@@ -176,17 +176,19 @@ module Fixtures
         end
       elsif w == "chain"
         "sum=" + Fixtures::Trees.chain_sum(Fixtures::Trees.chain_down(a)).to_s
+      elsif w == "held"
+        "sum=" + Fixtures::Trees.held_sum(Fixtures::Trees.held_down(a)).to_s
       elsif w == "even"
-        x132 = Fixtures::Trees.even_count(Fixtures::Trees.even_of_nat(2 * a))
-        fst = x132[0]
-        snd = x132[1]
+        x140 = Fixtures::Trees.even_count(Fixtures::Trees.even_of_nat(2 * a))
+        fst = x140[0]
+        snd = x140[1]
         "path=" + fst.to_s + " alts=" + snd.to_s
       else
         "unknown"
       end
     end
 
-    # Lean: `Fixtures.Cases.deep` (Fixtures/Cases.lean:112)
+    # Lean: `Fixtures.Cases.deep` (Fixtures/Cases.lean:113)
     def deep(which, n)
       x6 = (0...n).to_a
       xs = x6.map { |i| Leanto::Rt.nat_mod(i * 7919, 1000) }
@@ -214,7 +216,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Cases.run` (Fixtures/Cases.lean:130)
+    # Lean: `Fixtures.Cases.run` (Fixtures/Cases.lean:131)
     def run(which, arg)
       f = ->(n) { n.to_s }
       f2 = ->(_x2) { 0 }

@@ -14,7 +14,7 @@ use crate::fixtures::nested_option::run_nested;
 use crate::fixtures::perf::run_perf;
 use crate::fixtures::str_pos::run_pos;
 use crate::fixtures::strs::run_strs;
-use crate::fixtures::trees::{chain_down, chain_sum, even_count, even_of_nat, expr_chain, expr_eval, expr_render, tree_depth, tree_full, tree_labels, tree_map_labels, tree_path, tree_render, tree_size, value_get_, value_render, value_sample, value_sum};
+use crate::fixtures::trees::{chain_down, chain_sum, even_count, even_of_nat, expr_chain, expr_eval, expr_render, held_down, held_sum, tree_depth, tree_full, tree_labels, tree_map_labels, tree_path, tree_render, tree_size, value_get_, value_render, value_sample, value_sum};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Mode {
@@ -258,13 +258,13 @@ pub fn trees(w: String, arg: String) -> String {
         let x107 = expr_render(e.clone());
         let x112 = String::from("eval=") + &expr_eval(List::new(), e).to_string() + " len=" + &rt::str_length(&x107).to_string() + " render=";
         if a <= 2 { x112 + &x107 } else { x112 + "…" }
-    } else if w == "chain" { String::from("sum=") + &chain_sum(chain_down(a)).to_string() } else if w == "even" {
-        let x132 = even_count(even_of_nat(2 * a));
-        String::from("path=") + &x132.0.to_string() + " alts=" + &x132.1.to_string()
+    } else if w == "chain" { String::from("sum=") + &chain_sum(chain_down(a)).to_string() } else if w == "held" { String::from("sum=") + &held_sum(held_down(a)).to_string() } else if w == "even" {
+        let x140 = even_count(even_of_nat(2 * a));
+        String::from("path=") + &x140.0.to_string() + " alts=" + &x140.1.to_string()
     } else { String::from("unknown") }
 }
 
-/// Lean: `Fixtures.Cases.deep` (Fixtures/Cases.lean:112)
+/// Lean: `Fixtures.Cases.deep` (Fixtures/Cases.lean:113)
 pub fn deep(which: String, n: Nat) -> String {
     let x6 = List::range(&n);
     let xs = x6.clone().map(|i| i * 7919 % 1000);
@@ -276,7 +276,7 @@ pub fn deep(which: String, n: Nat) -> String {
     } else { String::from("unknown") }
 }
 
-/// Lean: `Fixtures.Cases.run` (Fixtures/Cases.lean:130)
+/// Lean: `Fixtures.Cases.run` (Fixtures/Cases.lean:131)
 pub fn run(which: String, arg: String) -> String {
     let f = Arc::new(move |n: Nat| n.to_string());
     let f2 = |_x2: ()| Int::from(0);

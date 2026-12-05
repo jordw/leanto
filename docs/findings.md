@@ -15,6 +15,12 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
   their `Nat` offsets need never be named, so a crate on positions alone
   kept `bigint` off and failed with E0425. They now turn `Nat` on
   (Fixtures/PlainStrPos.lean, which bin/test builds with clippy).
+  (2) Confirmed, fixed: `inlineNamed` saw a parameter held inline only
+  as a field `α`, `Option α`, pair or `Except`, not as `Wrap α` of
+  another type that holds it inline, so `inductive Held | link (next :
+  Hold Held)` with `structure Hold (α) where w : Wrap α` was not boxed
+  (E0072 in a probe). `inlineParams`/`inlineVars` now follow named types
+  (with a visited list); Fixtures/Trees.lean `trees.held`, 200 deep.
 - **Cargo.toml: MSRV, license, additive features (2026-12-05, audit/rs
   R17).** rt.rs uses let-chains, stable in Rust 1.88 (edition 2024 alone
   says 1.85): checked with rustup toolchains 1.87.0 and 1.88.0 on the

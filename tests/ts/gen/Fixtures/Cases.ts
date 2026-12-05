@@ -12,7 +12,7 @@ import { runNested } from "../Fixtures/NestedOption.ts";
 import { runPerf } from "../Fixtures/Perf.ts";
 import { runPos } from "../Fixtures/StrPos.ts";
 import { runStrs } from "../Fixtures/Strs.ts";
-import { Chain_down, Chain_sum, Even_count, Even_ofNat, Expr_chain, Expr_eval, Expr_render, Tree_depth, Tree_full, Tree_labels, Tree_mapLabels, Tree_path, Tree_render, Tree_size, type Value, Value_get_, Value_render, Value_sample, Value_sum } from "../Fixtures/Trees.ts";
+import { Chain_down, Chain_sum, Even_count, Even_ofNat, Expr_chain, Expr_eval, Expr_render, Held_down, Held_sum, Tree_depth, Tree_full, Tree_labels, Tree_mapLabels, Tree_path, Tree_render, Tree_size, type Value, Value_get_, Value_render, Value_sample, Value_sum } from "../Fixtures/Trees.ts";
 
 export type Mode = "a" | "b";
 
@@ -187,17 +187,19 @@ export function trees(w: string, arg: string): string {
     }
   } else if (w === "chain") {
     return "sum=" + String(Chain_sum(Chain_down(a)));
+  } else if (w === "held") {
+    return "sum=" + String(Held_sum(Held_down(a)));
   } else if (w === "even") {
-    const x132 = Even_count(Even_ofNat(2n * a));
-    const fst = x132[0];
-    const snd = x132[1];
+    const x140 = Even_count(Even_ofNat(2n * a));
+    const fst = x140[0];
+    const snd = x140[1];
     return "path=" + String(fst) + " alts=" + String(snd);
   } else {
     return "unknown";
   }
 }
 
-/** Lean: `Fixtures.Cases.deep` (Fixtures/Cases.lean:112) */
+/** Lean: `Fixtures.Cases.deep` (Fixtures/Cases.lean:113) */
 export function deep(which: string, n: bigint): string {
   const x6 = rt.range(n);
   const xs = x6.map((i: bigint): bigint => rt.natMod(i * 7919n, 1000n));
@@ -225,7 +227,7 @@ export function deep(which: string, n: bigint): string {
   }
 }
 
-/** Lean: `Fixtures.Cases.run` (Fixtures/Cases.lean:130) */
+/** Lean: `Fixtures.Cases.run` (Fixtures/Cases.lean:131) */
 export function run(which: string, arg: string): string {
   const f = (n: bigint): string => String(n);
   const f2 = (_x2: undefined): bigint => 0n;

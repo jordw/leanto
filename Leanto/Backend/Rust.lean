@@ -679,24 +679,41 @@ def declFields : TypeDecl → List String × List Field
   | .union _ ps cs => (ps, cs.flatMap (·.fields))
   | .enum .. => ([], [])
 
+mutual
+/-- The parameters of the named type `n` that it holds inline: a field that
+is the parameter itself, or holds it in an `Option`, pair, `Except` or an
+argument of another named type that holds that argument inline
+(`structure Hold (α) where w : Wrap α`). `seen`: the types being visited (a
+type reached again adds nothing). -/
+partial def inlineParams (types : Std.HashMap Name TypeDecl) (seen : List Name) (n : Name) : List String :=
+  if seen.contains n then [] else
+  let (ps, fs) := (types.get? n).map declFields |>.getD ([], [])
+  let vs := fs.flatMap (inlineVars types (n :: seen) ·.ty)
+  ps.filter vs.contains
+
+/-- The type variables a value of `t` holds inline. -/
+partial def inlineVars (types : Std.HashMap Name TypeDecl) (seen : List Name) : Ty → List String
+  | .var v => [v]
+  | .option t => inlineVars types seen t
+  | .except e a | .prod e a => inlineVars types seen e ++ inlineVars types seen a
+  | .named m as =>
+    let ps := (types.get? m).map (declFields · |>.1) |>.getD []
+    let ips := inlineParams types seen m
+    ((ps.zip as).filter (ips.contains ·.1)).flatMap (inlineVars types seen ·.2)
+  | _ => []
+end
+
 /-- The named types a value of `t` holds inline (not behind a `List`,
 `Array`, map or function, which are on the heap): `Option`, pairs and
 `Except` are inline, and so is an argument of a named type that stores its
-parameter inline. -/
+parameter inline (directly or through another named type). -/
 partial def inlineNamed (types : Std.HashMap Name TypeDecl) : Ty → List Name
   | .option t => inlineNamed types t
   | .except e a | .prod e a => inlineNamed types e ++ inlineNamed types a
   | .named n as =>
-    let (ps, fs) := (types.get? n).map declFields |>.getD ([], [])
-    -- the parameters `n` holds inline (a field that is the parameter itself
-    -- or holds it in an `Option`, pair, …)
-    let rec inlineVars : Ty → List String
-      | .var v => [v]
-      | .option t => inlineVars t
-      | .except e a | .prod e a => inlineVars e ++ inlineVars a
-      | _ => []
-    let vs := fs.flatMap (inlineVars ·.ty)
-    n :: ((ps.zip as).filter (vs.contains ·.1)).flatMap (inlineNamed types ·.2)
+    let ps := (types.get? n).map (declFields · |>.1) |>.getD []
+    let ips := inlineParams types [] n
+    n :: ((ps.zip as).filter (ips.contains ·.1)).flatMap (inlineNamed types ·.2)
   | _ => []
 
 /-- Fields that hold, inline, a value of the type itself (directly, or
