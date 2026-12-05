@@ -51,11 +51,20 @@ code calls each of them as before. A group is left as it was when a member
 calls another inside a lambda or under a lazy `&&`/`||`, loops on its own,
 or has type parameters the others do not share.
 
-Which groups: every mutual group (mutual tail calls get cheaper, not
-dearer), and tree recursion only when it may be deep: when a member takes a
-value of a recursive type (a tree, a list of trees). Tree recursion over
-numbers only (`fib`) is exponential, so it never gets deep; it keeps the
-host's stack and its speed (docs/costs.md, "Tree recursion").
+**Shallow calls stay calls.** The machine costs more per call than the
+host's own calls (up to 5 times in Python and Rust: findings.md), and most
+trees are shallow. So a group with calls that are not tail calls keeps its
+recursive code, counting the depth: `f` calls `f.rec x 0`, which runs `f`'s
+own body with every call of the group `g a` as `if depth < 200 then g.rec a
+(depth + 1) else g.loop a`, and `g.loop` is the machine. The host's stack
+holds at most 200 frames of the group (Python allows 1,000), and a call
+deeper than that runs its whole subtree in the loop. A group of tail calls
+only (`isEven`/`isOdd`) is the loop alone: it is cheaper than the calls.
+
+Which groups: every mutual group, and a function with tree recursion when
+it may be deep: when a member takes a value of a recursive type (a tree, a
+list of trees). Tree recursion over numbers only (`fib`) is exponential, so
+it never gets deep; it stays as it was.
 -/
 
 namespace Leanto.IR

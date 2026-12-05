@@ -20,6 +20,13 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 
 ### Added
 
+- Tree recursion over a recursive type (`l.size + r.size`) and mutual
+  recursion (`isEven`/`isOdd`, evaluators over `mutual` types) no longer
+  use the host's stack below a depth of 200: deeper calls run as a loop
+  with explicit stacks (Leanto/Machine.lean), so a tree 100,000 deep works
+  in every language; shallow calls cost what they did. Mutual tail calls
+  are a loop. Each function of such a group gets two private helpers,
+  `f.rec` and `f.loop` (`f_rec`, `f_loop`, …).
 - String positions: `String.Pos`, `String.Slice.Pos` and `String.Pos.Raw`
   are UTF-8 byte offsets (a `Nat`) in every language, with Lean's results
   on any offset, mid-character and past the end included: `startPos`,
