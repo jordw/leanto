@@ -38,9 +38,9 @@ and its probe stays in place; delete the line with the fix.
 |---|---|---|---|---|
 | FZ-01 | all six | dusty-panda (shared core / codec spec) | duplicate object keys accepted (Lean rejects) | low (spec gap) |
 | FZ-02 | all six | dusty-panda | `Except` with both `ok` and `error` accepted as `ok` | low (spec gap) |
-| FZ-03 | all six | dusty-panda | field named `get?` is `"get?"` in `Leanto.EncodeJson`, `"get_"` in generated codecs | medium (interop) |
-| FZ-04 | TS | early-rabbit | U+FEFF dropped: `TextDecoder` strips it as a BOM → wrong `String` results and a crash | high (silent wrong output) |
-| FZ-05 | TS | early-rabbit | decoding ≥ ~4000-deep value: `RangeError` (crash), not `DecodeError` | medium |
+| FZ-03 | all six | dusty-panda | field named `get?` is `"get?"` in `Leanto.EncodeJson`, `"get_"` in generated codecs | medium (interop); **fixed** 2026-12-05 (TS audit #2: codecs use Lean's names, all six) |
+| FZ-04 | TS | early-rabbit | U+FEFF dropped: `TextDecoder` strips it as a BOM → wrong `String` results and a crash | high (silent wrong output); **fixed** 2026-12-05 (`ignoreBOM: true`) |
+| FZ-05 | TS | early-rabbit | decoding ≥ ~4000-deep value: `RangeError` (crash), not `DecodeError` | medium; **fixed** 2026-12-05 (TS audit #9; the fuzz driver's own `JSON.stringify` was the last overflow) |
 | FZ-06 | Ruby | kind-horse | invalid escapes (`\x41`, `\U0041`, stray `\`) accepted | medium |
 | FZ-07 | Ruby | kind-horse | lone low surrogate: `ArgumentError` crash; high surrogate + non-low accepted | medium |
 | FZ-08 | Ruby | kind-horse | decoding ≥ ~3000-deep value: `SystemStackError` (crash) | medium |

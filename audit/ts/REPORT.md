@@ -32,6 +32,13 @@ default), brisk-crane's in-place updates (38 aliasing shapes + host values passe
 prototype pollution through the codecs (none possible), and declaration emit with
 `isolatedDeclarations` (clean; no `any` in the `.d.ts` surface).
 
+## Status (2026-12-05)
+
+Fixes on main after this report, one commit per finding (`git log --grep "TS audit #"`): the last
+column of the table below says **fixed**, **partly** or **not**, and docs/findings.md (2026-12-05,
+"The TypeScript audit's fixes") what was learned. Every fix has a regression case: a six-language
+fixture where the bug was in Lower or the IR, otherwise a TypeScript test.
+
 ## Ranked findings
 
 Severity: **wrong** = wrong result, **crash** = exception where Lean returns, **type** = unsound or
@@ -40,25 +47,25 @@ here; **suspected** = read in the code, not run.
 
 | # | Severity | Finding | Status |
 |---|---|---|---|
-| 1 | crash, type | Partial application of a function value prints as a call with too few arguments (`List.eraseDups` crashes on every type) | confirmed |
-| 2 | wrong | Field and constructor names renamed in TS (`δ`→`d`, `x'`→`x_`, `_hidden`→`hidden`, `__proto__`→`proto__`) but not in Lean's JSON: codecs reject Lean's output | confirmed |
-| 3 | wrong, type | Value-keyed maps break at the host boundary: a host `new Map`, or a key with an extra property (legal by structural typing, no cast), silently misses or duplicates keys | confirmed |
-| 4 | perf (DoS) | rustic-crow `strFindStr` is O(n·m) on non-ASCII strings: 2.3 s vs Lean's 1.1 ms at 80 KB | confirmed (merged) |
-| 5 | perf (memory) | Keeping an old version of a map retains every later update (`PMap` undo chain): +36 MB per 100k updates of a 10-key map | confirmed |
-| 6 | ergo (test integrity) | Generated maps are opaque to host tools: `assert.deepStrictEqual` says any two maps are equal, `structuredClone` gives `{}`, `instanceof Map` is false | confirmed |
-| 7 | wrong | `USize` is lowered as `Nat`: `USize` arithmetic never wraps | confirmed |
-| 8 | crash | A Lean declaration named `String`, `BigInt`, `Number`, `Math`, … shadows the JS global the generated code calls | confirmed |
-| 9 | crash | Codecs recurse on the JS stack: decode fails at ~4k nesting, encode at ~9k, with `RangeError`, not `DecodeError` (Lean encodes 100k) | confirmed |
-| 10 | perf | A state machine the host drives (`s = step(s, e)`) is quadratic: every exported call copies the arrays it updates | confirmed |
-| 11 | type | Identifier collisions emit non-compiling TS instead of a located error (types sanitized to one name, type parameter vs type, `{a A}`) | confirmed |
+| 1 | crash, type | Partial application of a function value prints as a call with too few arguments (`List.eraseDups` crashes on every type) | confirmed; **fixed** (Lower `applyVar`, all six; Fixtures/Partial.lean) |
+| 2 | wrong | Field and constructor names renamed in TS (`δ`→`d`, `x'`→`x_`, `_hidden`→`hidden`, `__proto__`→`proto__`) but not in Lean's JSON: codecs reject Lean's output | confirmed; **fixed** (IR `Field.json`/`Ctor.json`, all six codecs; Fixtures/JsonNames.lean) |
+| 3 | wrong, type | Value-keyed maps break at the host boundary: a host `new Map`, or a key with an extra property (legal by structural typing, no cast), silently misses or duplicates keys | confirmed; **partly**: `rt.HashMap` brand + `TypeError` on a host `Map` with object keys; a key with an extra property still differs |
+| 4 | perf (DoS) | rustic-crow `strFindStr` is O(n·m) on non-ASCII strings: 2.3 s vs Lean's 1.1 ms at 80 KB | confirmed (merged); **fixed** (TS; Java's search is still O(n·m)) |
+| 5 | perf (memory) | Keeping an old version of a map retains every later update (`PMap` undo chain): +36 MB per 100k updates of a 10-key map | confirmed; **fixed** (TS; Ruby/Python/Java/Go PMaps not) |
+| 6 | ergo (test integrity) | Generated maps are opaque to host tools: `assert.deepStrictEqual` says any two maps are equal, `structuredClone` gives `{}`, `instanceof Map` is false | confirmed; **partly**: `rt.mapEquals`/`rt.valueEquals`/`rt.toMap`, documented; `PMap` is not a `Map` |
+| 7 | wrong | `USize` is lowered as `Nat`: `USize` arithmetic never wraps | confirmed; **fixed** (`USize` = `UInt64` in all six; loop index stays `Nat`) |
+| 8 | crash | A Lean declaration named `String`, `BigInt`, `Number`, `Math`, … shadows the JS global the generated code calls | confirmed; **fixed** (`String_`; Fixtures/Globals.lean) |
+| 9 | crash | Codecs recurse on the JS stack: decode fails at ~4k nesting, encode at ~9k, with `RangeError`, not `DecodeError` (Lean encodes 100k) | confirmed; **fixed** (work-stack fallback, `DecodeError` on overflow, `rt.stringifyJson`; TS only) |
+| 10 | perf | A state machine the host drives (`s = step(s, e)`) is quadratic: every exported call copies the arrays it updates | confirmed; **not** (documented in costs.md and limitations.md) |
+| 11 | type | Identifier collisions emit non-compiling TS instead of a located error (types sanitized to one name, type parameter vs type, `{a A}`) | confirmed; **fixed** (types numbered in TS/Ruby/Python/Java, type parameters renamed in all six; Fixtures/Collide.lean) |
 | 12 | type | Generic exported functions accept nullable type arguments that change their meaning (`lastOf<bigint \| null>`, `lastOf<undefined>`) | confirmed (merged; documented for `Option`) |
-| 13 | perf (memory) | rustic-crow's module-level UTF-8 cache retains the last strings and their copies: ~200 MB after four 20 MB searches | confirmed (merged) |
-| 14 | type | `break;` after `while (true)` fails `allowUnreachableCode: false` | confirmed |
-| 15 | ergo | No runtime guard at the boundary: `number` for `bigint` throws deep inside or returns a `number`; out-of-range `UIntN`, negative `Nat`, lone surrogates, invalid union tags flow through | confirmed (partly documented) |
-| 16 | perf | Tree-shaking keeps `PMap`, `ValueMap`, `keyOf` (and on merged, `new TextEncoder()` at import) in a bundle that uses only `natSub` | confirmed |
-| 17 | ergo | Codec edge cases: `uintCodec` parses a 1 MB digit string before its range check and echoes all of it in the error; `decodeTag` accepts an inherited `tag` | confirmed |
-| 18 | perf | Structure keys (`ValueMap`) cost ~4.6× bigint keys (stringified key per operation) | confirmed (constant factor) |
-| 19 | style | Readability of generated code: `X_LegacyRangeForInLoop` helpers with `Range` objects instead of `for`, compiler temporaries (`x53`, `y2`), panic messages concatenated at runtime, redundant spread fields | confirmed |
+| 13 | perf (memory) | rustic-crow's module-level UTF-8 cache retains the last strings and their copies: ~200 MB after four 20 MB searches | confirmed (merged); **fixed** |
+| 14 | type | `break;` after `while (true)` fails `allowUnreachableCode: false` | confirmed; **fixed** (tests/ts/tsconfig.json has the strictest settings) |
+| 15 | ergo | No runtime guard at the boundary: `number` for `bigint` throws deep inside or returns a `number`; out-of-range `UIntN`, negative `Nat`, lone surrogates, invalid union tags flow through | confirmed (partly documented); **partly**: `rt.uint`, `rt.str`, documented; no dev-mode argument check, no default arm for a bad tag |
+| 16 | perf | Tree-shaking keeps `PMap`, `ValueMap`, `keyOf` (and on merged, `new TextEncoder()` at import) in a bundle that uses only `natSub` | confirmed; **fixed** (cheap part: maps and UTF-8 codecs drop out of a bundle) |
+| 17 | ergo | Codec edge cases: `uintCodec` parses a 1 MB digit string before its range check and echoes all of it in the error; `decodeTag` accepts an inherited `tag` | confirmed; **fixed** (length check, `hasOwn`, hoisted `rt.uint8Codec`…) |
+| 18 | perf | Structure keys (`ValueMap`) cost ~4.6× bigint keys (stringified key per operation) | confirmed (constant factor); **not** (constant factor, documented; wants a per-type key function, as #3) |
+| 19 | style | Readability of generated code: `X_LegacyRangeForInLoop` helpers with `Range` objects instead of `for`, compiler temporaries (`x53`, `y2`), panic messages concatenated at runtime, redundant spread fields | confirmed; **not** |
 | — | known | Tree recursion and mutual recursion overflow at 10^5 (documented in limitations.md) | confirmed, documented |
 
 ### Top 5 to fix first

@@ -7,6 +7,101 @@ written: before 2026-11-28 the test inputs (Spike, Lib, Classes, Numbers,
 Collections, Regress, Edge, EdgeClosures, Unsupported) lived in `Examples/`
 and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
 
+- **The TypeScript audit's fixes (2026-12-05).** audit/ts/REPORT.md ranked
+  19 findings; REPORT.md now marks each fixed, partly or not. What was
+  learned fixing them:
+  - *Partial application was a Lower bug, not a TypeScript one (#1).* A
+    function value applied to fewer arguments than its type takes
+    (`xs.filter (f k)`) was lowered to a call with too few arguments in all
+    six languages; constants were eta-expanded (`applyConst`), local
+    function values were not. Lean's own `List.eraseDups` does this in its
+    loop, so it crashed on every type. `applyVar` compares the arguments
+    with the variable's IR type. No fixture had a partially applied
+    parameter, so bin/test never saw it.
+  - *JSON names belong in the IR (#2).* Generated identifiers are
+    `localBase` of the Lean name (`δ` is `d`, `x'` is `x_`, a leading `_`
+    dropped), and every backend's codec used that identifier as the JSON
+    key, so none of the six read Lean's JSON for such a field. Fields,
+    constructors and enum constructors now carry Lean's own name
+    (`Field.json`, `Ctor.json`), set by Lower exactly as
+    `deriving Leanto.EncodeJson` writes it; the backends use it for keys
+    and tags only. A TypeScript object literal must not write
+    `"__proto__": v` (it sets the prototype): it is computed.
+  - *A brand, not a guard alone, for host maps (#3).* A host
+    `new Map([[{x, y}, v]])` type-checked as a generated map and compared
+    keys by identity. Generated map types are now `rt.HashMap<K, V>`, a
+    `ReadonlyMap` with a type-only brand (a `declare`d `unique symbol`
+    property on `PMap`, erased at run time), and `map_get`/`map_contains`
+    go through `rt.mapGet`/`rt.mapHas`, which throw on an object key and a
+    map that is not the runtime's. Still open: a key with an extra property
+    hashes differently from the same key without it (`keyOf` reads every
+    own property; a per-type key function from the codecs' field lists
+    would fix it and the ~4.6× cost of structure keys, #18).
+  - *Fixtures in six languages find bugs in the others.* The fixtures
+    written for TypeScript findings (Fixtures/JsonNames, Collide, Printing)
+    run in every language through `Fixtures.Cases.run`, and found: Ruby
+    silently replacing one of two classes whose names collide (`P₁`, `P₂`);
+    Go failing to compile a generic structure whose type parameter
+    capitalizes like a module type; and Ruby passing the wrong argument
+    when an unused parameter's `_` prefix produced a duplicate name (Ruby
+    accepts duplicate `_`-prefixed parameters, and the first wins). The
+    last came from `localBase` itself: `η` was `_`, `ηη` `__`. A name no
+    longer starts with `_`.
+  - *Bugs found by generating real code (2026-12-04 entry, RaftKit).* A
+    pair's unused half was bound whenever Lower took a pair apart (TS6133);
+    a loop temporary copying a reassigned variable needed a type (TS7022);
+    `Std.HashMap.insert` takes `BEq`/`Hashable` as plain implicit arguments,
+    so a `BEq Nat` instance shared with `!=` was passed on as a value
+    (`rt.map_insert(inst, …)`). Each now has a `print.*` case.
+  - *An external review's hypotheses, checked.* Confirmed and fixed:
+    `HashMap.union` keyed a plain map's object keys by identity (only past
+    the brand now); `all`/`any`/set equality copied the whole map before
+    the first test (a scan in place, with updates during the scan copying);
+    the `_` prefix collision above. Not reproduced: `??` mixed with `||`
+    or `&&` without parentheses (wrong precedence in the printer, fixed
+    anyway, but Lean's compiler turns `Bool` `getD` into a `match`, so no
+    Lean source reached it); `strFindStr` at a start past the end or with
+    an empty pattern (its start is always a valid `s.Pos`; vectors with
+    `""` from every position agree with Lean).
+  - *USize is UInt64 (#7).* Lean's `for x in arr` reads the array by a
+    `USize` index, which is why `USize` was lowered as `Nat`; that made
+    user `USize` arithmetic never wrap. It is now `.uint 64` (leanto
+    assumes a 64-bit platform; Fixtures/USizes.lean checks
+    `System.Platform.numBits`), and a pass keeps the loop's own index and
+    size `Nat`, so loops generate the same code. Lean shares (CSE) a
+    `USize` literal or `xs.usize` between the loop and user code, so the
+    typing is per use, not per variable.
+  - *Codec depth (#9).* Generated codecs recurse as before (the fast path)
+    and, when that overflows, start again on an explicit work stack
+    (generated `encodeSteps`/`decodeSteps` generators); a remaining
+    overflow is a `DecodeError`. A wrapper layer around every codec call
+    made the fast path 2–3× slower (megamorphic calls); an inline flag
+    check does not. Node 24's `JSON.stringify` itself overflows on deep
+    values (about 4,000 levels of a tree, fuzz FZ-05, where the fuzz
+    driver's own `stringify` was the last crash), while `JSON.parse`
+    takes 10^6: `rt.stringifyJson` writes at any depth. The other
+    languages' codecs still recurse on the native stack (fuzz FZ-08 to
+    FZ-13).
+  - *A byte-order mark is a character (fuzz FZ-04).* `new TextDecoder()`
+    drops a leading U+FEFF; positions decoded from UTF-8 lost it
+    (`ignoreBOM: true` now).
+  - *Runtime findings (#4, #5, #6, #13, #16, #17).* A UTF-16 `indexOf`
+    match of well-formed text is a code-point match, so string search
+    needs only the byte↔UTF-16 conversion of its start and result. An old
+    map version reaches every later one through the undo chain (Baker's
+    trick); every ~2n updates the newest copies once and cuts the chain,
+    so a kept version holds O(n) (Ruby, Python, Java and Go have the same
+    design and the same retention, not fixed). A module-level cache of
+    host strings is scoped to one synchronous run by a queued microtask.
+    esbuild keeps a class whose method key is a call (`[Symbol.for(…)]`),
+    and everything it references. Node's `deepStrictEqual` sees only own
+    enumerable properties, so any two maps with private storage are
+    "equal": `rt.mapEquals`/`rt.toMap` are the way to compare them.
+  - *Still open:* a structure key with an extra property (#3, and the
+    ~4.6× cost of structure keys, #18: both want a per-type key function);
+    `PMap extends Map` (#6); exported owned variants for host-driven step
+    loops (#10, documented in costs.md); a dev-mode argument check in
+    generated code (#15; `rt.uint`/`rt.str` added); readability (#19).
 - **Python arrays update in place (2026-12-05).** Python was the one
   language left out of Leanto/Own.lean (2026-12-04 entry below): its arrays
   are tuples, so every update copied, and the state-machine benchmarks took
