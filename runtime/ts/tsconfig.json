@@ -1,0 +1,27 @@
+{
+  // Builds the npm package @leanto/runtime (bin/pack-ts-runtime, run on a
+  // copy of this directory): dist/runtime.js (ES2022 module) and
+  // dist/runtime.d.ts. No ambient types: the runtime needs neither Node's
+  // nor the DOM's.
+  "compilerOptions": {
+    "target": "es2022",
+    "lib": ["es2022"],
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "types": [],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noImplicitOverride": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "declaration": true,
+    "rootDir": ".",
+    "outDir": "dist"
+  },
+  "files": ["runtime.ts"]
+}
