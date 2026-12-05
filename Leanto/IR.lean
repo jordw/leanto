@@ -56,19 +56,36 @@ inductive Lit where
 structure Field where
   name : String
   ty : Ty
+  /-- Its JSON key (docs/design.md §3.5): Lean's field name as written
+  (`get?`), which `name`, an identifier, may not be (`get_`); empty: `name`,
+  with `tag` written `tag_`. -/
+  key : String := ""
   deriving Inhabited, BEq, Repr
+
+/-- The JSON key of a field: Lean's name (`Leanto.EncodeJson`). -/
+def Field.jsonKey (f : Field) : String :=
+  if !f.key.isEmpty then f.key else if f.name == "tag" then "tag_" else f.name
 
 structure Ctor where
   name : String
   fields : List Field
+  /-- Its JSON tag: Lean's constructor name (`mk'`); empty: `name`. -/
+  tag : String := ""
   deriving Inhabited, BEq, Repr
+
+def Ctor.jsonTag (c : Ctor) : String := if c.tag.isEmpty then c.name else c.tag
 
 inductive TypeDecl where
   | struct (n : Name) (params : List String) (fields : List Field)
-  /-- An inductive whose constructors carry no fields. -/
-  | enum (n : Name) (ctors : List String)
+  /-- An inductive whose constructors carry no fields; `tags`: their JSON
+  strings, Lean's names (empty: the same as `ctors`). -/
+  | enum (n : Name) (ctors : List String) (tags : List String)
   | union (n : Name) (params : List String) (ctors : List Ctor)
   deriving Inhabited, BEq, Repr
+
+/-- The JSON string of enum constructor `c` (Lean's name). -/
+def enumTag (cs tags : List String) (c : String) : String :=
+  ((cs.zip tags).lookup c).getD c
 
 def TypeDecl.name : TypeDecl → Name
   | .struct n .. | .enum n .. | .union n .. => n
@@ -903,7 +920,7 @@ def dropUnusedTypeParams (mods : Array Module) : Array Module := Id.run do
       let (n, ps, fields) : Name × List String × List Ty := match d with
         | .struct n ps fs => (n, ps, fs.map Field.ty)
         | .union n ps cs => (n, ps, cs.flatMap fun (c : Ctor) => c.fields.map Field.ty)
-        | .enum n _ => (n, [], [])
+        | .enum n _ _ => (n, [], [])
       let used := ps.zipIdx.filterMap fun (p, i) => if fields.any (Ty.mentions p) then some i else none
       if used.length != ps.length then keep := keep.insert n used
   if keep.isEmpty then return mods
@@ -960,14 +977,17 @@ instance : ToJson Lit where
     | .bool b => obj "bool" [("value", b)]
     | .unit => obj "unit" []
 
-instance : ToJson Field := ⟨fun f => Json.mkObj [("name", f.name), ("ty", toJson f.ty)]⟩
+instance : ToJson Field := ⟨fun f => Json.mkObj ([("name", toJson f.name), ("ty", toJson f.ty)] ++
+  (if f.jsonKey == (if f.name == "tag" then "tag_" else f.name) then [] else [("key", toJson f.key)]))⟩
 
 instance : ToJson TypeDecl where
   toJson
     | .struct n ps fs => obj "struct" [("name", n.toString), ("params", toJson ps), ("fields", toJson fs)]
-    | .enum n cs => obj "enum" [("name", n.toString), ("ctors", toJson cs)]
+    | .enum n cs tags => obj "enum" ([("name", toJson n.toString), ("ctors", toJson cs)] ++
+        (if tags.isEmpty || tags == cs then [] else [("tags", toJson tags)]))
     | .union n ps cs => obj "union" [("name", n.toString), ("params", toJson ps),
-        ("ctors", .arr (cs.map fun c => Json.mkObj [("name", c.name), ("fields", toJson c.fields)]).toArray)]
+        ("ctors", .arr (cs.map fun c => Json.mkObj ([("name", toJson c.name), ("fields", toJson c.fields)] ++
+          (if c.tag.isEmpty || c.tag == c.name then [] else [("tag", toJson c.tag)]))).toArray)]
 
 private def params (ps : List (String × Ty)) : Json :=
   .arr (ps.map fun (n, t) => Json.mkObj [("name", n), ("ty", toJson t)]).toArray

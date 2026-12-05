@@ -255,6 +255,12 @@ func (p *jsonParser) value() JSON {
 				p.fail("expected a key")
 			}
 			k := string(utf16.Decode(p.str()))
+			// Lean's parser rejects a repeated key (docs/design.md §3.5)
+			if _, dup := kvs[k]; dup {
+				var q []byte
+				JSONStr(&q, k)
+				decodeFail(nil, fmt.Sprintf("duplicate key %s in an object", q))
+			}
 			p.ws()
 			if p.peek() != ':' {
 				p.fail("expected :")
@@ -834,6 +840,12 @@ func ExceptCodec[E, A any](e Codec[E], a Codec[A]) Codec[Except[E, A]] {
 		},
 		Dec: func(j JSON, path *Path) Except[E, A] {
 			o := DecodeObject(j, path, what)
+			_, hasOk := o["ok"]
+			_, hasErr := o["error"]
+			// exactly one of the two (docs/design.md §3.5)
+			if hasOk && hasErr {
+				expected(path, what, j)
+			}
 			if x, ok := o["ok"]; ok {
 				return Ok[E](a.Dec(x, path.Key("ok")))
 			}

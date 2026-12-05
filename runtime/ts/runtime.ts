@@ -456,7 +456,9 @@ export function pushOwned<A>(xs: readonly A[], x: A): readonly A[] {
 }
 
 export function appendOwned<A>(xs: readonly A[], ys: readonly A[]): readonly A[] {
-  for (const y of ys) (xs as A[]).push(y);
+  // `ys` may be `xs` itself (`a ++ a`): stop at its length on entry
+  const n = ys.length;
+  for (let i = 0; i < n; i++) (xs as A[]).push(ys[i] as A);
   return xs;
 }
 
@@ -972,6 +974,46 @@ function fail(path: string, expected: string, j: unknown): never {
 }
 
 /** `path` extended by an object key. */
+/**
+ * JSON text, parsed as `JSON.parse` does, except that an object with a
+ * repeated key is rejected with a `DecodeError` (as Lean's parser does;
+ * `JSON.parse` keeps the last value, docs/design.md §3.5). Decode JSON text
+ * received from elsewhere with `codec.decode(rt.parseJson(text))`.
+ */
+export function parseJson(text: string): Json {
+  const v = JSON.parse(text) as Json; // a SyntaxError for malformed text
+  // valid JSON now: find the keys of each object, without recursion
+  const keys: (Set<string> | null)[] = [];
+  let expectKey = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === "{") {
+      keys.push(new Set());
+      expectKey = true;
+    } else if (c === "[") {
+      keys.push(null);
+      expectKey = false;
+    } else if (c === "}" || c === "]") {
+      keys.pop();
+      expectKey = false;
+    } else if (c === ",") {
+      expectKey = keys[keys.length - 1] !== null;
+    } else if (c === '"') {
+      let j = i + 1;
+      while (text[j] !== '"') j += text[j] === "\\" ? 2 : 1;
+      if (expectKey) {
+        const k = JSON.parse(text.slice(i, j + 1)) as string;
+        const seen = keys[keys.length - 1] as Set<string>;
+        if (seen.has(k)) throw new DecodeError("$", `duplicate key ${JSON.stringify(k)} in an object`);
+        seen.add(k);
+        expectKey = false;
+      }
+      i = j;
+    }
+  }
+  return v;
+}
+
 export function keyPath(path: string, key: string): string {
   return /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(key) ? `${path}.${key}` : `${path}[${JSON.stringify(key)}]`;
 }
@@ -1111,6 +1153,8 @@ export function exceptCodec<E, A>(e: Codec<E>, a: Codec<A>): Codec<Except<E, A>>
     encode: (v): Json => "ok" in v ? { ok: a.encode(v.ok) } : { error: e.encode(v.error) },
     decode: (j, path = "$") => {
       const o = decodeObject(j, path, `{"ok": ...} or {"error": ...}`);
+      // exactly one of the two (docs/design.md §3.5)
+      if (Object.hasOwn(o, "ok") && Object.hasOwn(o, "error")) fail(path, `{"ok": ...} or {"error": ...}`, j);
       if (Object.hasOwn(o, "ok")) return { ok: a.decode(o["ok"], keyPath(path, "ok")) };
       if (Object.hasOwn(o, "error")) return { error: e.decode(o["error"], keyPath(path, "error")) };
       return fail(path, `{"ok": ...} or {"error": ...}`, j);

@@ -1,7 +1,7 @@
 {
  "corpus": "VERINA (sunblaze-ucb/verina@66b3ce5)",
- "leanto": "0a13916b",
- "seconds": 2208,
+ "leanto": "ec359a1b",
+ "seconds": 1759,
  "jobs": 2,
  "excluded": [
   {
@@ -120,27 +120,27 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 161
+     "ms": 190
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 73
+     "ms": 90
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 75
+     "ms": 94
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 3
+     "ms": 6
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 57
+     "ms": 103
     },
     "rs": {
      "status": "pass",
@@ -148,7 +148,7 @@
      "ms": 2
     }
    },
-   "ms": 32316
+   "ms": 44129
   },
   {
    "id": "verina_advanced_5",
@@ -176,35 +176,35 @@
     "ts": {
      "status": "pass",
      "cases": 4,
-     "ms": 233
+     "ms": 150
     },
     "rb": {
      "status": "pass",
      "cases": 4,
-     "ms": 73
+     "ms": 79
     },
     "java": {
      "status": "pass",
      "cases": 4,
-     "ms": 82
+     "ms": 94
     },
     "go": {
      "status": "pass",
      "cases": 4,
-     "ms": 4
+     "ms": 9
     },
     "py": {
      "status": "pass",
      "cases": 4,
-     "ms": 67
+     "ms": 86
     },
     "rs": {
      "status": "pass",
      "cases": 4,
-     "ms": 3
+     "ms": 2
     }
    },
-   "ms": 32264
+   "ms": 44224
   },
   {
    "id": "verina_advanced_7",
@@ -225,35 +225,35 @@
     "ts": {
      "status": "pass",
      "cases": 6,
-     "ms": 161
+     "ms": 143
     },
     "rb": {
      "status": "pass",
      "cases": 6,
-     "ms": 77
+     "ms": 68
     },
     "java": {
      "status": "pass",
      "cases": 6,
-     "ms": 74
+     "ms": 105
     },
     "go": {
      "status": "pass",
      "cases": 6,
-     "ms": 2
+     "ms": 3
     },
     "py": {
      "status": "pass",
      "cases": 6,
-     "ms": 56
+     "ms": 73
     },
     "rs": {
      "status": "pass",
      "cases": 6,
-     "ms": 9
+     "ms": 2
     }
    },
-   "ms": 27313
+   "ms": 33805
   },
   {
    "id": "verina_advanced_8",
@@ -278,35 +278,35 @@
     "ts": {
      "status": "pass",
      "cases": 7,
-     "ms": 169
+     "ms": 137
     },
     "rb": {
      "status": "pass",
      "cases": 7,
-     "ms": 77
+     "ms": 75
     },
     "java": {
      "status": "pass",
      "cases": 7,
-     "ms": 71
+     "ms": 117
     },
     "go": {
      "status": "pass",
      "cases": 7,
-     "ms": 7
+     "ms": 10
     },
     "py": {
      "status": "pass",
      "cases": 7,
-     "ms": 30
+     "ms": 32
     },
     "rs": {
      "status": "pass",
      "cases": 7,
-     "ms": 3
+     "ms": 2
     }
    },
-   "ms": 27469
+   "ms": 33745
   },
   {
    "id": "verina_advanced_9",
@@ -325,35 +325,35 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 165
+     "ms": 174
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 66
+     "ms": 120
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 94
+     "ms": 127
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 8
+     "ms": 3
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 63
+     "ms": 73
     },
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 2
+     "ms": 3
     }
    },
-   "ms": 26055
+   "ms": 31055
   },
   {
    "id": "verina_advanced_10",
@@ -388,7 +388,7 @@
      "reason": "no Lean results (vectors did not run)"
     }
    },
-   "ms": 1810
+   "ms": 2402
   },
   {
    "id": "verina_advanced_11",
@@ -409,35 +409,35 @@
     "ts": {
      "status": "pass",
      "cases": 7,
-     "ms": 80
+     "ms": 89
     },
     "rb": {
      "status": "pass",
      "cases": 7,
-     "ms": 58
+     "ms": 246
     },
     "java": {
      "status": "pass",
      "cases": 7,
-     "ms": 61
+     "ms": 91
     },
     "go": {
      "status": "pass",
      "cases": 7,
-     "ms": 5
+     "ms": 4
     },
     "py": {
      "status": "pass",
      "cases": 7,
-     "ms": 29
+     "ms": 33
     },
     "rs": {
      "status": "pass",
      "cases": 7,
-     "ms": 2
+     "ms": 4
     }
    },
-   "ms": 25887
+   "ms": 31827
   },
   {
    "id": "verina_advanced_12",
@@ -461,17 +461,17 @@
     "ts": {
      "status": "pass",
      "cases": 8,
-     "ms": 93
+     "ms": 149
     },
     "rb": {
      "status": "pass",
      "cases": 8,
-     "ms": 60
+     "ms": 69
     },
     "java": {
      "status": "pass",
      "cases": 8,
-     "ms": 125
+     "ms": 104
     },
     "go": {
      "status": "pass",
@@ -481,15 +481,15 @@
     "py": {
      "status": "pass",
      "cases": 8,
-     "ms": 68
+     "ms": 112
     },
     "rs": {
      "status": "pass",
      "cases": 8,
-     "ms": 3
+     "ms": 2
     }
    },
-   "ms": 27132
+   "ms": 32176
   },
   {
    "id": "verina_advanced_13",
@@ -514,35 +514,35 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 151
+     "ms": 181
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 68
+     "ms": 71
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 73
+     "ms": 126
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 2
+     "ms": 3
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 58
+     "ms": 140
     },
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 2
+     "ms": 4
     }
    },
-   "ms": 27156
+   "ms": 33130
   },
   {
    "id": "verina_advanced_14",
@@ -560,35 +560,35 @@
     "ts": {
      "status": "pass",
      "cases": 13,
-     "ms": 157
+     "ms": 167
     },
     "rb": {
      "status": "pass",
      "cases": 13,
-     "ms": 72
+     "ms": 110
     },
     "java": {
      "status": "pass",
      "cases": 13,
-     "ms": 162
+     "ms": 167
     },
     "go": {
      "status": "pass",
      "cases": 13,
-     "ms": 10
+     "ms": 3
     },
     "py": {
      "status": "pass",
      "cases": 13,
-     "ms": 59
+     "ms": 65
     },
     "rs": {
      "status": "pass",
      "cases": 13,
-     "ms": 3
+     "ms": 9
     }
    },
-   "ms": 27063
+   "ms": 32856
   },
   {
    "id": "verina_advanced_15",
@@ -609,7 +609,7 @@
     "ts": {
      "status": "pass",
      "cases": 7,
-     "ms": 80
+     "ms": 96
     },
     "rb": {
      "status": "pass",
@@ -619,17 +619,17 @@
     "java": {
      "status": "pass",
      "cases": 7,
-     "ms": 103
+     "ms": 159
     },
     "go": {
      "status": "pass",
      "cases": 7,
-     "ms": 27
+     "ms": 13
     },
     "py": {
      "status": "pass",
      "cases": 7,
-     "ms": 35
+     "ms": 32
     },
     "rs": {
      "status": "pass",
@@ -637,7 +637,7 @@
      "ms": 2
     }
    },
-   "ms": 26323
+   "ms": 31353
   },
   {
    "id": "verina_advanced_16",
@@ -661,27 +661,27 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 162
+     "ms": 226
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 63
+     "ms": 142
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 209
+     "ms": 143
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 3
+     "ms": 10
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 80
+     "ms": 89
     },
     "rs": {
      "status": "pass",
@@ -689,7 +689,7 @@
      "ms": 3
     }
    },
-   "ms": 27676
+   "ms": 39010
   },
   {
    "id": "verina_advanced_17",
@@ -713,27 +713,27 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 155
+     "ms": 178
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 76
+     "ms": 71
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 70
+     "ms": 259
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 2
+     "ms": 7
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 55
+     "ms": 152
     },
     "rs": {
      "status": "pass",
@@ -741,7 +741,7 @@
      "ms": 2
     }
    },
-   "ms": 27387
+   "ms": 38208
   },
   {
    "id": "verina_advanced_18",
@@ -759,27 +759,27 @@
     "ts": {
      "status": "pass",
      "cases": 6,
-     "ms": 165
+     "ms": 240
     },
     "rb": {
      "status": "pass",
      "cases": 6,
-     "ms": 91
+     "ms": 74
     },
     "java": {
      "status": "pass",
      "cases": 6,
-     "ms": 127
+     "ms": 120
     },
     "go": {
      "status": "pass",
      "cases": 6,
-     "ms": 5
+     "ms": 12
     },
     "py": {
      "status": "pass",
      "cases": 6,
-     "ms": 75
+     "ms": 79
     },
     "rs": {
      "status": "pass",
@@ -787,7 +787,7 @@
      "ms": 2
     }
    },
-   "ms": 27116
+   "ms": 35324
   },
   {
    "id": "verina_advanced_19",
@@ -805,35 +805,35 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 164
+     "ms": 180
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 73
+     "ms": 85
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 73
+     "ms": 161
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 3
+     "ms": 19
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 58
+     "ms": 130
     },
     "rs": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 2
+     "status": "fail",
+     "kind": "build",
+     "detail": "error[E0308]: mismatched types\n  --> src/main.rs:8:83\n   |\n 8 |     (enc_bool)(gen_crate::corpus::verina::verina_advanced_19::is_clean_palindrome((dec_str)(&args[0])))\n   |                ------------------------------------------------------------------ ^^^^^^^^^^^^^^^^^^^ expected `&str`, found `String`\n   |                |\n   |                arguments to this function are incorrect\n   |\nnote: function defined here\n  --> /work/.lake/corpus/verina_advanced_19/rs/src/corpus/verina/verina_advanced_19.rs:52:8\n   |\n52 | pub fn is_clean_palindrome(s: &str) -> bool {\n   |        ^^^^^^^^^^^^^^^^^^^\nhelp: consider borrowing here\n   |\n 8 |     (enc_bool)(gen_crate::corpus::verina::verina_advanced_19::is_clean_palindrome(&(dec_str)(&args[0])))\n   |                                                                                   +\n\nFor more information about this error, try `rustc --explain E0308`.\nerror: could not compile `corpus-harness` (bin \"corpus-harness\") due to 1 previous error\n"
     }
    },
-   "ms": 27064
+   "ms": 33425
   },
   {
    "id": "verina_advanced_20",
@@ -851,35 +851,35 @@
     "ts": {
      "status": "pass",
      "cases": 10,
-     "ms": 170
+     "ms": 265
     },
     "rb": {
      "status": "pass",
      "cases": 10,
-     "ms": 64
+     "ms": 67
     },
     "java": {
      "status": "pass",
      "cases": 10,
-     "ms": 92
+     "ms": 170
     },
     "go": {
      "status": "pass",
      "cases": 10,
-     "ms": 3
+     "ms": 9
     },
     "py": {
      "status": "pass",
      "cases": 10,
-     "ms": 69
+     "ms": 120
     },
     "rs": {
      "status": "pass",
      "cases": 10,
-     "ms": 3
+     "ms": 4
     }
    },
-   "ms": 26688
+   "ms": 34227
   },
   {
    "id": "verina_advanced_21",
@@ -897,35 +897,35 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 143
+     "ms": 239
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 65
+     "ms": 66
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 66
+     "ms": 164
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 4
+     "ms": 3
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 62
+     "ms": 71
     },
     "rs": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 3
+     "status": "fail",
+     "kind": "build",
+     "detail": "error[E0308]: mismatched types\n  --> src/main.rs:8:77\n   |\n 8 |     (enc_bool)(gen_crate::corpus::verina::verina_advanced_21::is_palindrome((dec_str)(&args[0])))\n   |                ------------------------------------------------------------ ^^^^^^^^^^^^^^^^^^^ expected `&str`, found `String`\n   |                |\n   |                arguments to this function are incorrect\n   |\nnote: function defined here\n  --> /work/.lake/corpus/verina_advanced_21/rs/src/corpus/verina/verina_advanced_21.rs:11:8\n   |\n11 | pub fn is_palindrome(s: &str) -> bool {\n   |        ^^^^^^^^^^^^^\nhelp: consider borrowing here\n   |\n 8 |     (enc_bool)(gen_crate::corpus::verina::verina_advanced_21::is_palindrome(&(dec_str)(&args[0])))\n   |                                                                             +\n\nFor more information about this error, try `rustc --explain E0308`.\nerror: could not compile `corpus-harness` (bin \"corpus-harness\") due to 1 previous error\n"
     }
    },
-   "ms": 26636
+   "ms": 33688
   },
   {
    "id": "verina_advanced_22",
@@ -946,22 +946,22 @@
     "ts": {
      "status": "pass",
      "cases": 6,
-     "ms": 95
+     "ms": 119
     },
     "rb": {
      "status": "pass",
      "cases": 6,
-     "ms": 60
+     "ms": 75
     },
     "java": {
      "status": "pass",
      "cases": 6,
-     "ms": 132
+     "ms": 272
     },
     "go": {
      "status": "pass",
      "cases": 6,
-     "ms": 3
+     "ms": 5
     },
     "py": {
      "status": "pass",
@@ -974,7 +974,7 @@
      "ms": 2
     }
    },
-   "ms": 26804
+   "ms": 33864
   },
   {
    "id": "verina_advanced_23",
@@ -992,27 +992,27 @@
     "ts": {
      "status": "pass",
      "cases": 7,
-     "ms": 163
+     "ms": 150
     },
     "rb": {
      "status": "pass",
      "cases": 7,
-     "ms": 62
+     "ms": 70
     },
     "java": {
      "status": "pass",
      "cases": 7,
-     "ms": 72
+     "ms": 144
     },
     "go": {
      "status": "pass",
      "cases": 7,
-     "ms": 3
+     "ms": 12
     },
     "py": {
      "status": "pass",
      "cases": 7,
-     "ms": 56
+     "ms": 63
     },
     "rs": {
      "status": "pass",
@@ -1020,7 +1020,7 @@
      "ms": 2
     }
    },
-   "ms": 27098
+   "ms": 34029
   },
   {
    "id": "verina_advanced_24",
@@ -1041,27 +1041,27 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 171
+     "ms": 337
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 78
+     "ms": 71
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 113
+     "ms": 100
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 3
+     "ms": 7
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 55
+     "ms": 74
     },
     "rs": {
      "status": "pass",
@@ -1069,7 +1069,7 @@
      "ms": 2
     }
    },
-   "ms": 27257
+   "ms": 32751
   },
   {
    "id": "verina_advanced_26",
@@ -1090,12 +1090,12 @@
     "ts": {
      "status": "pass",
      "cases": 7,
-     "ms": 134
+     "ms": 163
     },
     "rb": {
      "status": "pass",
      "cases": 7,
-     "ms": 83
+     "ms": 79
     },
     "java": {
      "status": "pass",
@@ -1105,20 +1105,20 @@
     "go": {
      "status": "pass",
      "cases": 7,
-     "ms": 3
+     "ms": 9
     },
     "py": {
      "status": "pass",
      "cases": 7,
-     "ms": 56
+     "ms": 66
     },
     "rs": {
-     "status": "pass",
-     "cases": 7,
-     "ms": 2
+     "status": "fail",
+     "kind": "build",
+     "detail": "error[E0308]: mismatched types\n  --> src/main.rs:8:113\n   |\n 8 |     (|x: List<String>| enc_list(x, enc_str))(gen_crate::corpus::verina::verina_advanced_26::letter_combinations((dec_str)(&args[0])))\n   |                                              ------------------------------------------------------------------ ^^^^^^^^^^^^^^^^^^^ expected `&str`, found `String`\n   |                                              |\n   |                                              arguments to this function are incorrect\n   |\nnote: function defined here\n  --> /work/.lake/corpus/verina_advanced_26/rs/src/corpus/verina/verina_advanced_26.rs:32:8\n   |\n32 | pub fn letter_combinations(digits: &str) -> List<String> {\n   |        ^^^^^^^^^^^^^^^^^^^\nhelp: consider borrowing here\n   |\n 8 |     (|x: List<String>| enc_list(x, enc_str))(gen_crate::corpus::verina::verina_advanced_26::letter_combinations(&(dec_str)(&args[0])))\n   |                                                                                                                 +\n\nFor more information about this error, try `rustc --explain E0308`.\nerror: could not compile `corpus-harness` (bin \"corpus-harness\") due to 1 previous error\n"
     }
    },
-   "ms": 27093
+   "ms": 32606
   },
   {
    "id": "verina_advanced_28",
@@ -1144,12 +1144,12 @@
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 70
+     "ms": 68
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 90
+     "ms": 91
     },
     "go": {
      "status": "pass",
@@ -1159,15 +1159,15 @@
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 56
+     "ms": 117
     },
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 2
+     "ms": 3
     }
    },
-   "ms": 26915
+   "ms": 33787
   },
   {
    "id": "verina_advanced_29",
@@ -1208,7 +1208,7 @@
      "reason": "not lowered"
     }
    },
-   "ms": 1821
+   "ms": 2116
   },
   {
    "id": "verina_advanced_30",
@@ -1229,17 +1229,17 @@
     "ts": {
      "status": "pass",
      "cases": 6,
-     "ms": 80
+     "ms": 86
     },
     "rb": {
      "status": "pass",
      "cases": 6,
-     "ms": 98
+     "ms": 117
     },
     "java": {
      "status": "pass",
      "cases": 6,
-     "ms": 66
+     "ms": 111
     },
     "go": {
      "status": "pass",
@@ -1249,7 +1249,7 @@
     "py": {
      "status": "pass",
      "cases": 6,
-     "ms": 68
+     "ms": 35
     },
     "rs": {
      "status": "pass",
@@ -1257,7 +1257,7 @@
      "ms": 2
     }
    },
-   "ms": 26977
+   "ms": 32563
   },
   {
    "id": "verina_advanced_31",
@@ -1278,35 +1278,35 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 161
+     "ms": 196
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 88
+     "ms": 95
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 130
+     "ms": 126
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 11
+     "ms": 3
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 57
+     "ms": 65
     },
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 2
+     "ms": 7
     }
    },
-   "ms": 26730
+   "ms": 34139
   },
   {
    "id": "verina_advanced_32",
@@ -1327,27 +1327,27 @@
     "ts": {
      "status": "pass",
      "cases": 8,
-     "ms": 177
+     "ms": 203
     },
     "rb": {
      "status": "pass",
      "cases": 8,
-     "ms": 63
+     "ms": 90
     },
     "java": {
      "status": "pass",
      "cases": 8,
-     "ms": 83
+     "ms": 173
     },
     "go": {
      "status": "pass",
      "cases": 8,
-     "ms": 4
+     "ms": 5
     },
     "py": {
      "status": "pass",
      "cases": 8,
-     "ms": 105
+     "ms": 65
     },
     "rs": {
      "status": "pass",
@@ -1355,7 +1355,7 @@
      "ms": 3
     }
    },
-   "ms": 26945
+   "ms": 33361
   },
   {
    "id": "verina_advanced_33",
@@ -1376,27 +1376,27 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 162
+     "ms": 201
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 91
+     "ms": 65
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 113
+     "ms": 181
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 3
+     "ms": 6
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 75
+     "ms": 68
     },
     "rs": {
      "status": "pass",
@@ -1404,7 +1404,7 @@
      "ms": 3
     }
    },
-   "ms": 28619
+   "ms": 31950
   },
   {
    "id": "verina_advanced_34",
@@ -1425,27 +1425,27 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 131
+     "ms": 150
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 73
+     "ms": 101
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 73
+     "ms": 121
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 3
+     "ms": 4
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 63
+     "ms": 83
     },
     "rs": {
      "status": "pass",
@@ -1453,7 +1453,7 @@
      "ms": 2
     }
    },
-   "ms": 28275
+   "ms": 32379
   },
   {
    "id": "verina_advanced_35",
@@ -1494,7 +1494,7 @@
      "reason": "not lowered"
     }
    },
-   "ms": 2484
+   "ms": 2530
   },
   {
    "id": "verina_advanced_36",
@@ -1515,17 +1515,17 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 154
+     "ms": 238
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 67
+     "ms": 77
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 129
+     "ms": 130
     },
     "go": {
      "status": "pass",
@@ -1535,7 +1535,7 @@
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 80
+     "ms": 68
     },
     "rs": {
      "status": "pass",
@@ -1543,7 +1543,7 @@
      "ms": 2
     }
    },
-   "ms": 26911
+   "ms": 30800
   },
   {
    "id": "verina_advanced_37",
@@ -1564,12 +1564,12 @@
     "ts": {
      "status": "pass",
      "cases": 10,
-     "ms": 165
+     "ms": 178
     },
     "rb": {
      "status": "pass",
      "cases": 10,
-     "ms": 66
+     "ms": 79
     },
     "java": {
      "status": "pass",
@@ -1579,12 +1579,12 @@
     "go": {
      "status": "pass",
      "cases": 10,
-     "ms": 4
+     "ms": 17
     },
     "py": {
      "status": "pass",
      "cases": 10,
-     "ms": 54
+     "ms": 72
     },
     "rs": {
      "status": "pass",
@@ -1592,7 +1592,7 @@
      "ms": 2
     }
    },
-   "ms": 27762
+   "ms": 30491
   },
   {
    "id": "verina_advanced_38",
@@ -1617,35 +1617,35 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 165
+     "ms": 148
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 64
+     "ms": 72
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 139
+     "ms": 170
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 3
+     "ms": 15
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 58
+     "ms": 82
     },
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 2
+     "ms": 6
     }
    },
-   "ms": 27923
+   "ms": 31653
   },
   {
    "id": "verina_advanced_39",
@@ -1666,136 +1666,39 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 148
+     "ms": 153
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 66
+     "ms": 70
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 70
+     "ms": 80
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 3
+     "ms": 11
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 60
+     "ms": 84
     },
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 2
+     "ms": 3
     }
    },
-   "ms": 26985
+   "ms": 30851
   },
   {
    "id": "verina_advanced_40",
    "name": "maxOfList",
-   "upstream": "ok",
-   "tests": 5,
-   "lowered": true,
-   "sig": {
-    "params": [
-     {
-      "of": "nat",
-      "k": "list"
-     }
-    ],
-    "ret": "nat"
-   },
-   "langs": {
-    "ts": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 160
-    },
-    "rb": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 70
-    },
-    "java": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 70
-    },
-    "go": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 4
-    },
-    "py": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 68
-    },
-    "rs": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 2
-    }
-   },
-   "ms": 27170
-  },
-  {
-   "id": "verina_advanced_41",
-   "name": "maxOfThree",
-   "upstream": "ok",
-   "tests": 5,
-   "lowered": true,
-   "sig": {
-    "params": [
-     "int",
-     "int",
-     "int"
-    ],
-    "ret": "int"
-   },
-   "langs": {
-    "ts": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 87
-    },
-    "rb": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 60
-    },
-    "java": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 67
-    },
-    "go": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 3
-    },
-    "py": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 34
-    },
-    "rs": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 2
-    }
-   },
-   "ms": 27397
-  },
-  {
-   "id": "verina_advanced_42",
-   "name": "maxProfit",
    "upstream": "ok",
    "tests": 5,
    "lowered": true,
@@ -1817,12 +1720,109 @@
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 68
+     "ms": 65
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 73
+     "ms": 158
+    },
+    "go": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 4
+    },
+    "py": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 71
+    },
+    "rs": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 3
+    }
+   },
+   "ms": 30006
+  },
+  {
+   "id": "verina_advanced_41",
+   "name": "maxOfThree",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     "int",
+     "int",
+     "int"
+    ],
+    "ret": "int"
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 85
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 58
+    },
+    "java": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 77
+    },
+    "go": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 2
+    },
+    "py": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 29
+    },
+    "rs": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 10
+    }
+   },
+   "ms": 29065
+  },
+  {
+   "id": "verina_advanced_42",
+   "name": "maxProfit",
+   "upstream": "ok",
+   "tests": 5,
+   "lowered": true,
+   "sig": {
+    "params": [
+     {
+      "of": "nat",
+      "k": "list"
+     }
+    ],
+    "ret": "nat"
+   },
+   "langs": {
+    "ts": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 191
+    },
+    "rb": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 72
+    },
+    "java": {
+     "status": "pass",
+     "cases": 5,
+     "ms": 166
     },
     "go": {
      "status": "pass",
@@ -1832,15 +1832,15 @@
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 81
+     "ms": 89
     },
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 4
+     "ms": 3
     }
    },
-   "ms": 27619
+   "ms": 31517
   },
   {
    "id": "verina_advanced_43",
@@ -1861,27 +1861,27 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 182
+     "ms": 157
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 67
+     "ms": 77
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 189
+     "ms": 92
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 4
+     "ms": 3
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 64
+     "ms": 62
     },
     "rs": {
      "status": "pass",
@@ -1889,7 +1889,7 @@
      "ms": 3
     }
    },
-   "ms": 27903
+   "ms": 32229
   },
   {
    "id": "verina_advanced_45",
@@ -1910,35 +1910,35 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 95
+     "ms": 99
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 61
+     "ms": 66
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 154
+     "ms": 99
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 7
+     "ms": 3
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 39
+     "ms": 36
     },
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 2
+     "ms": 3
     }
    },
-   "ms": 26763
+   "ms": 52851
   },
   {
    "id": "verina_advanced_46",
@@ -1959,35 +1959,35 @@
     "ts": {
      "status": "pass",
      "cases": 8,
-     "ms": 154
+     "ms": 142
     },
     "rb": {
      "status": "pass",
      "cases": 8,
-     "ms": 66
+     "ms": 68
     },
     "java": {
      "status": "pass",
      "cases": 8,
-     "ms": 65
+     "ms": 72
     },
     "go": {
      "status": "pass",
      "cases": 8,
-     "ms": 3
+     "ms": 2
     },
     "py": {
      "status": "pass",
      "cases": 8,
-     "ms": 31
+     "ms": 64
     },
     "rs": {
      "status": "pass",
      "cases": 8,
-     "ms": 2
+     "ms": 3
     }
    },
-   "ms": 26599
+   "ms": 51744
   },
   {
    "id": "verina_advanced_47",
@@ -2019,17 +2019,17 @@
     "ts": {
      "status": "pass",
      "cases": 7,
-     "ms": 170
+     "ms": 288
     },
     "rb": {
      "status": "pass",
      "cases": 7,
-     "ms": 62
+     "ms": 145
     },
     "java": {
      "status": "pass",
      "cases": 7,
-     "ms": 121
+     "ms": 100
     },
     "go": {
      "status": "pass",
@@ -2037,17 +2037,17 @@
      "ms": 3
     },
     "py": {
-     "status": "pass",
-     "cases": 7,
-     "ms": 56
+     "status": "fail",
+     "kind": "gen",
+     "detail": "could not execute external process '/work/.lake/build/bin/leanto'\n"
     },
     "rs": {
-     "status": "pass",
-     "cases": 7,
-     "ms": 3
+     "status": "fail",
+     "kind": "gen",
+     "detail": "could not execute external process '/work/.lake/build/bin/leanto'\n"
     }
    },
-   "ms": 28256
+   "ms": 49984
   },
   {
    "id": "verina_advanced_48",
@@ -2071,35 +2071,35 @@
     "ts": {
      "status": "pass",
      "cases": 8,
-     "ms": 176
+     "ms": 344
     },
     "rb": {
      "status": "pass",
      "cases": 8,
-     "ms": 66
+     "ms": 118
     },
     "java": {
      "status": "pass",
      "cases": 8,
-     "ms": 62
+     "ms": 146
     },
     "go": {
      "status": "pass",
      "cases": 8,
-     "ms": 2
+     "ms": 5
     },
     "py": {
-     "status": "pass",
-     "cases": 8,
-     "ms": 59
+     "status": "fail",
+     "kind": "gen",
+     "detail": "could not execute external process '/work/.lake/build/bin/leanto'\n"
     },
     "rs": {
-     "status": "pass",
-     "cases": 8,
-     "ms": 2
+     "status": "fail",
+     "kind": "gen",
+     "detail": "could not execute external process '/work/.lake/build/bin/leanto'\n"
     }
    },
-   "ms": 27816
+   "ms": 49919
   },
   {
    "id": "verina_advanced_49",
@@ -2127,35 +2127,35 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 169
+     "ms": 490
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 64
+     "ms": 384
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 71
+     "ms": 184
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 3
+     "ms": 7
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 55
+     "ms": 131
     },
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 3
+     "ms": 4
     }
    },
-   "ms": 26974
+   "ms": 84278
   },
   {
    "id": "verina_advanced_50",
@@ -2183,35 +2183,35 @@
     "ts": {
      "status": "pass",
      "cases": 8,
-     "ms": 154
+     "ms": 499
     },
     "rb": {
      "status": "pass",
      "cases": 8,
-     "ms": 73
+     "ms": 349
     },
     "java": {
      "status": "pass",
      "cases": 8,
-     "ms": 94
+     "ms": 334
     },
     "go": {
      "status": "pass",
      "cases": 8,
-     "ms": 3
+     "ms": 11
     },
     "py": {
      "status": "pass",
      "cases": 8,
-     "ms": 57
+     "ms": 195
     },
     "rs": {
      "status": "pass",
      "cases": 8,
-     "ms": 3
+     "ms": 51
     }
    },
-   "ms": 26968
+   "ms": 84272
   },
   {
    "id": "verina_advanced_51",
@@ -2239,35 +2239,35 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 192
+     "ms": 301
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 66
+     "ms": 122
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 100
+     "ms": 756
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 3
+     "ms": 7
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 57
+     "ms": 89
     },
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 3
+     "ms": 6
     }
    },
-   "ms": 26257
+   "ms": 62065
   },
   {
    "id": "verina_advanced_52",
@@ -2289,35 +2289,35 @@
     "ts": {
      "status": "pass",
      "cases": 8,
-     "ms": 83
+     "ms": 306
     },
     "rb": {
      "status": "pass",
      "cases": 8,
-     "ms": 62
+     "ms": 181
     },
     "java": {
      "status": "pass",
      "cases": 8,
-     "ms": 75
+     "ms": 260
     },
     "go": {
      "status": "pass",
      "cases": 8,
-     "ms": 2
+     "ms": 3
     },
     "py": {
      "status": "pass",
      "cases": 8,
-     "ms": 61
+     "ms": 224
     },
     "rs": {
      "status": "pass",
      "cases": 8,
-     "ms": 3
+     "ms": 57
     }
    },
-   "ms": 26447
+   "ms": 62092
   },
   {
    "id": "verina_advanced_53",
@@ -2338,17 +2338,17 @@
     "ts": {
      "status": "pass",
      "cases": 8,
-     "ms": 141
+     "ms": 322
     },
     "rb": {
      "status": "pass",
      "cases": 8,
-     "ms": 65
+     "ms": 260
     },
     "java": {
      "status": "pass",
      "cases": 8,
-     "ms": 130
+     "ms": 128
     },
     "go": {
      "status": "pass",
@@ -2358,15 +2358,15 @@
     "py": {
      "status": "pass",
      "cases": 8,
-     "ms": 60
+     "ms": 274
     },
     "rs": {
      "status": "pass",
      "cases": 8,
-     "ms": 3
+     "ms": 5
     }
    },
-   "ms": 26853
+   "ms": 104348
   },
   {
    "id": "verina_advanced_54",
@@ -2387,35 +2387,35 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 130
+     "ms": 581
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 64
+     "ms": 264
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 69
+     "ms": 188
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 2
+     "ms": 13
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 55
+     "ms": 453
     },
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 2
+     "ms": 22
     }
    },
-   "ms": 26453
+   "ms": 103471
   },
   {
    "id": "verina_advanced_55",
@@ -2461,7 +2461,7 @@
      "reason": "not lowered"
     }
    },
-   "ms": 1846
+   "ms": 44316
   },
   {
    "id": "verina_advanced_56",
@@ -2485,35 +2485,35 @@
     "ts": {
      "status": "pass",
      "cases": 9,
-     "ms": 78
+     "ms": 199
     },
     "rb": {
      "status": "pass",
      "cases": 9,
-     "ms": 65
+     "ms": 321
     },
     "java": {
      "status": "pass",
      "cases": 9,
-     "ms": 130
+     "ms": 339
     },
     "go": {
      "status": "pass",
      "cases": 9,
-     "ms": 3
+     "ms": 6
     },
     "py": {
      "status": "pass",
      "cases": 9,
-     "ms": 64
+     "ms": 91
     },
     "rs": {
      "status": "pass",
      "cases": 9,
-     "ms": 3
+     "ms": 2
     }
    },
-   "ms": 26473
+   "ms": 97938
   },
   {
    "id": "verina_advanced_57",
@@ -2541,35 +2541,35 @@
     "ts": {
      "status": "pass",
      "cases": 7,
-     "ms": 131
+     "ms": 298
     },
     "rb": {
      "status": "pass",
      "cases": 7,
-     "ms": 63
+     "ms": 267
     },
     "java": {
      "status": "pass",
      "cases": 7,
-     "ms": 71
+     "ms": 165
     },
     "go": {
      "status": "pass",
      "cases": 7,
-     "ms": 3
+     "ms": 9
     },
     "py": {
      "status": "pass",
      "cases": 7,
-     "ms": 57
+     "ms": 77
     },
     "rs": {
      "status": "pass",
      "cases": 7,
-     "ms": 2
+     "ms": 3
     }
    },
-   "ms": 26718
+   "ms": 54847
   },
   {
    "id": "verina_advanced_58",
@@ -2587,27 +2587,27 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 149
+     "ms": 221
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 91
+     "ms": 69
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 112
+     "ms": 101
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 7
+     "ms": 14
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 67
+     "ms": 81
     },
     "rs": {
      "status": "pass",
@@ -2615,7 +2615,7 @@
      "ms": 2
     }
    },
-   "ms": 28040
+   "ms": 57514
   },
   {
    "id": "verina_advanced_60",
@@ -2646,35 +2646,35 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 143
+     "ms": 237
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 92
+     "ms": 182
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 69
+     "ms": 186
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 3
+     "ms": 10
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 57
+     "ms": 77
     },
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 3
+     "ms": 2
     }
    },
-   "ms": 26817
+   "ms": 56874
   },
   {
    "id": "verina_advanced_61",
@@ -2698,35 +2698,35 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 165
+     "ms": 273
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 62
+     "ms": 80
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 117
+     "ms": 283
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 7
+     "ms": 8
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 72
+     "ms": 98
     },
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 36
+     "ms": 8
     }
    },
-   "ms": 27156
+   "ms": 55291
   },
   {
    "id": "verina_advanced_62",
@@ -2747,35 +2747,35 @@
     "ts": {
      "status": "pass",
      "cases": 6,
-     "ms": 133
+     "ms": 367
     },
     "rb": {
      "status": "pass",
      "cases": 6,
-     "ms": 63
+     "ms": 135
     },
     "java": {
      "status": "pass",
      "cases": 6,
-     "ms": 69
+     "ms": 300
     },
     "go": {
      "status": "pass",
      "cases": 6,
-     "ms": 3
+     "ms": 9
     },
     "py": {
      "status": "pass",
      "cases": 6,
-     "ms": 57
+     "ms": 132
     },
     "rs": {
      "status": "pass",
      "cases": 6,
-     "ms": 2
+     "ms": 3
     }
    },
-   "ms": 27186
+   "ms": 54322
   },
   {
    "id": "verina_advanced_63",
@@ -2796,35 +2796,35 @@
     "ts": {
      "status": "pass",
      "cases": 11,
-     "ms": 96
+     "ms": 167
     },
     "rb": {
      "status": "pass",
      "cases": 11,
-     "ms": 63
+     "ms": 122
     },
     "java": {
      "status": "pass",
      "cases": 11,
-     "ms": 140
+     "ms": 234
     },
     "go": {
      "status": "pass",
      "cases": 11,
-     "ms": 3
+     "ms": 12
     },
     "py": {
      "status": "pass",
      "cases": 11,
-     "ms": 47
+     "ms": 59
     },
     "rs": {
      "status": "pass",
      "cases": 11,
-     "ms": 4
+     "ms": 5
     }
    },
-   "ms": 26954
+   "ms": 51312
   },
   {
    "id": "verina_advanced_64",
@@ -2849,35 +2849,35 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 136
+     "ms": 201
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 64
+     "ms": 63
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 81
+     "ms": 229
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 3
+     "ms": 5
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 56
+     "ms": 174
     },
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 4
+     "ms": 10
     }
    },
-   "ms": 26752
+   "ms": 51157
   },
   {
    "id": "verina_advanced_65",
@@ -2895,35 +2895,35 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 138
+     "ms": 283
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 64
+     "ms": 168
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 120
+     "ms": 224
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 3
+     "ms": 29
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 87
+     "ms": 100
     },
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 3
+     "ms": 5
     }
    },
-   "ms": 25965
+   "ms": 53887
   },
   {
    "id": "verina_advanced_66",
@@ -2941,27 +2941,27 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 145
+     "ms": 225
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 66
+     "ms": 78
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 67
+     "ms": 388
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 2
+     "ms": 28
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 56
+     "ms": 94
     },
     "rs": {
      "status": "pass",
@@ -2969,7 +2969,7 @@
      "ms": 3
     }
    },
-   "ms": 26044
+   "ms": 53151
   },
   {
    "id": "verina_advanced_69",
@@ -2991,35 +2991,35 @@
     "ts": {
      "status": "pass",
      "cases": 7,
-     "ms": 87
+     "ms": 129
     },
     "rb": {
      "status": "pass",
      "cases": 7,
-     "ms": 58
+     "ms": 126
     },
     "java": {
      "status": "pass",
      "cases": 7,
-     "ms": 130
+     "ms": 277
     },
     "go": {
      "status": "pass",
      "cases": 7,
-     "ms": 3
+     "ms": 10
     },
     "py": {
      "status": "pass",
      "cases": 7,
-     "ms": 30
+     "ms": 77
     },
     "rs": {
      "status": "pass",
      "cases": 7,
-     "ms": 5
+     "ms": 13
     }
    },
-   "ms": 25648
+   "ms": 57917
   },
   {
    "id": "verina_advanced_70",
@@ -3040,35 +3040,35 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 130
+     "ms": 222
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 68
+     "ms": 140
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 76
+     "ms": 225
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 3
+     "ms": 24
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 55
+     "ms": 155
     },
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 2
+     "ms": 5
     }
    },
-   "ms": 26412
+   "ms": 57348
   },
   {
    "id": "verina_advanced_72",
@@ -3086,35 +3086,35 @@
     "ts": {
      "status": "pass",
      "cases": 7,
-     "ms": 142
+     "ms": 209
     },
     "rb": {
      "status": "pass",
      "cases": 7,
-     "ms": 65
+     "ms": 184
     },
     "java": {
      "status": "pass",
      "cases": 7,
-     "ms": 80
+     "ms": 116
     },
     "go": {
      "status": "pass",
      "cases": 7,
-     "ms": 8
+     "ms": 20
     },
     "py": {
      "status": "pass",
      "cases": 7,
-     "ms": 58
+     "ms": 183
     },
     "rs": {
      "status": "pass",
      "cases": 7,
-     "ms": 3
+     "ms": 2
     }
    },
-   "ms": 27133
+   "ms": 53197
   },
   {
    "id": "verina_advanced_73",
@@ -3135,35 +3135,35 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 86
+     "ms": 96
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 60
+     "ms": 72
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 63
+     "ms": 93
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 2
+     "ms": 11
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 29
+     "ms": 81
     },
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 2
+     "ms": 7
     }
    },
-   "ms": 26506
+   "ms": 52732
   },
   {
    "id": "verina_advanced_74",
@@ -3184,35 +3184,35 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 180
+     "ms": 324
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 94
+     "ms": 137
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 201
+     "ms": 875
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 12
+     "ms": 8
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 62
+     "ms": 148
     },
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 2
+     "ms": 59
     }
    },
-   "ms": 26838
+   "ms": 118521
   },
   {
    "id": "verina_advanced_75",
@@ -3233,35 +3233,35 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 80
+     "ms": 136
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 60
+     "ms": 78
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 68
+     "ms": 103
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 3
+     "ms": 4
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 30
+     "ms": 83
     },
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 2
+     "ms": 4
     }
    },
-   "ms": 25977
+   "ms": 118350
   },
   {
    "id": "verina_advanced_76",
@@ -3286,35 +3286,35 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 168
+     "ms": 287
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 67
+     "ms": 339
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 86
+     "ms": 400
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 2
+     "ms": 3
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 55
+     "ms": 133
     },
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 2
+     "ms": 10
     }
    },
-   "ms": 26952
+   "ms": 59760
   },
   {
    "id": "verina_advanced_77",
@@ -3335,35 +3335,35 @@
     "ts": {
      "status": "pass",
      "cases": 6,
-     "ms": 162
+     "ms": 715
     },
     "rb": {
      "status": "pass",
      "cases": 6,
-     "ms": 64
+     "ms": 324
     },
     "java": {
      "status": "pass",
      "cases": 6,
-     "ms": 134
+     "ms": 204
     },
     "go": {
      "status": "pass",
      "cases": 6,
-     "ms": 4
+     "ms": 10
     },
     "py": {
      "status": "pass",
      "cases": 6,
-     "ms": 64
+     "ms": 186
     },
     "rs": {
      "status": "pass",
      "cases": 6,
-     "ms": 3
+     "ms": 7
     }
    },
-   "ms": 26077
+   "ms": 59351
   },
   {
    "id": "verina_advanced_78",
@@ -3389,27 +3389,27 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 204
+     "ms": 481
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 63
+     "ms": 226
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 121
+     "ms": 99
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 3
+     "ms": 11
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 68
+     "ms": 144
     },
     "rs": {
      "status": "pass",
@@ -3417,7 +3417,7 @@
      "ms": 2
     }
    },
-   "ms": 26703
+   "ms": 103153
   },
   {
    "id": "verina_advanced_79",
@@ -3446,35 +3446,35 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 78
+     "ms": 320
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 59
+     "ms": 260
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 77
+     "ms": 313
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 3
+     "ms": 8
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 30
+     "ms": 58
     },
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 2
+     "ms": 7
     }
    },
-   "ms": 26227
+   "ms": 103095
   },
   {
    "id": "verina_advanced_80",
@@ -3499,35 +3499,35 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 168
+     "ms": 309
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 63
+     "ms": 168
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 83
+     "ms": 242
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 2
+     "ms": 5
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 59
+     "ms": 252
     },
     "rs": {
      "status": "pass",
      "cases": 5,
-     "ms": 3
+     "ms": 6
     }
    },
-   "ms": 27219
+   "ms": 54776
   },
   {
    "id": "verina_advanced_81",
@@ -3551,27 +3551,27 @@
     "ts": {
      "status": "pass",
      "cases": 5,
-     "ms": 152
+     "ms": 289
     },
     "rb": {
      "status": "pass",
      "cases": 5,
-     "ms": 65
+     "ms": 63
     },
     "java": {
      "status": "pass",
      "cases": 5,
-     "ms": 75
+     "ms": 356
     },
     "go": {
      "status": "pass",
      "cases": 5,
-     "ms": 4
+     "ms": 6
     },
     "py": {
      "status": "pass",
      "cases": 5,
-     "ms": 58
+     "ms": 99
     },
     "rs": {
      "status": "pass",
@@ -3579,7 +3579,7 @@
      "ms": 2
     }
    },
-   "ms": 26742
+   "ms": 54602
   },
   {
    "id": "verina_basic_1",
@@ -3598,35 +3598,35 @@
     "ts": {
      "status": "pass",
      "cases": 11,
-     "ms": 78
+     "ms": 202
     },
     "rb": {
      "status": "pass",
      "cases": 11,
-     "ms": 59
+     "ms": 176
     },
     "java": {
      "status": "pass",
      "cases": 11,
-     "ms": 151
+     "ms": 200
     },
     "go": {
      "status": "pass",
      "cases": 11,
-     "ms": 3
+     "ms": 2
     },
     "py": {
      "status": "pass",
      "cases": 11,
-     "ms": 31
+     "ms": 30
     },
     "rs": {
      "status": "pass",
      "cases": 11,
-     "ms": 2
+     "ms": 6
     }
    },
-   "ms": 25865
+   "ms": 41522
   },
   {
    "id": "verina_basic_2",
@@ -3650,17 +3650,17 @@
     "ts": {
      "status": "pass",
      "cases": 8,
-     "ms": 86
+     "ms": 175
     },
     "rb": {
      "status": "pass",
      "cases": 8,
-     "ms": 57
+     "ms": 82
     },
     "java": {
      "status": "pass",
      "cases": 8,
-     "ms": 70
+     "ms": 81
     },
     "go": {
      "status": "pass",
@@ -3670,7 +3670,7 @@
     "py": {
      "status": "pass",
      "cases": 8,
-     "ms": 41
+     "ms": 61
     },
     "rs": {
      "status": "pass",
@@ -3678,7 +3678,7 @@
      "ms": 2
     }
    },
-   "ms": 26436
+   "ms": 43129
   },
   {
    "id": "verina_basic_3",
@@ -3696,35 +3696,35 @@
     "ts": {
      "status": "pass",
      "cases": 12,
-     "ms": 130
+     "ms": 390
     },
     "rb": {
-     "status": "pass",
-     "cases": 12,
-     "ms": 64
+     "status": "fail",
+     "kind": "gen",
+     "detail": "error: lakefile.toml:24:0: error: expected end of input\n\n"
     },
     "java": {
-     "status": "pass",
-     "cases": 12,
-     "ms": 142
+     "status": "fail",
+     "kind": "gen",
+     "detail": "error: lakefile.toml:24:0: error: expected end of input\n\n"
     },
     "go": {
-     "status": "pass",
-     "cases": 12,
-     "ms": 4
+     "status": "fail",
+     "kind": "gen",
+     "detail": "error: lakefile.toml:24:0: error: expected end of input\n\n"
     },
     "py": {
-     "status": "pass",
-     "cases": 12,
-     "ms": 74
+     "status": "fail",
+     "kind": "gen",
+     "detail": "error: lakefile.toml:24:0: error: expected end of input\n\n"
     },
     "rs": {
-     "status": "pass",
-     "cases": 12,
-     "ms": 3
+     "status": "fail",
+     "kind": "gen",
+     "detail": "error: lakefile.toml:24:0: error: expected end of input\n\n"
     }
    },
-   "ms": 26318
+   "ms": 11962
   },
   {
    "id": "verina_basic_4",
@@ -3746,819 +3746,686 @@
     "ts": {
      "status": "pass",
      "cases": 10,
-     "ms": 126
+     "ms": 363
     },
     "rb": {
-     "status": "pass",
-     "cases": 10,
-     "ms": 64
+     "status": "fail",
+     "kind": "gen",
+     "detail": "error: lakefile.toml:24:0: error: expected end of input\n\n"
     },
     "java": {
-     "status": "pass",
-     "cases": 10,
-     "ms": 112
+     "status": "fail",
+     "kind": "gen",
+     "detail": "error: lakefile.toml:24:0: error: expected end of input\n\n"
     },
     "go": {
-     "status": "pass",
-     "cases": 10,
-     "ms": 3
+     "status": "fail",
+     "kind": "gen",
+     "detail": "error: lakefile.toml:24:0: error: expected end of input\n\n"
     },
     "py": {
-     "status": "pass",
-     "cases": 10,
-     "ms": 58
+     "status": "fail",
+     "kind": "gen",
+     "detail": "error: lakefile.toml:24:0: error: expected end of input\n\n"
     },
     "rs": {
-     "status": "pass",
-     "cases": 10,
-     "ms": 2
+     "status": "fail",
+     "kind": "gen",
+     "detail": "error: lakefile.toml:24:0: error: expected end of input\n\n"
     }
    },
-   "ms": 26208
+   "ms": 13827
   },
   {
    "id": "verina_basic_5",
    "name": "multiply",
    "upstream": "ok",
    "tests": 7,
-   "lowered": true,
-   "sig": {
-    "params": [
-     "int",
-     "int"
-    ],
-    "ret": "int"
-   },
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
+    }
+   ],
    "langs": {
     "ts": {
-     "status": "pass",
-     "cases": 7,
-     "ms": 86
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rb": {
-     "status": "pass",
-     "cases": 7,
-     "ms": 63
+     "status": "skip",
+     "reason": "not lowered"
     },
     "java": {
-     "status": "pass",
-     "cases": 7,
-     "ms": 113
+     "status": "skip",
+     "reason": "not lowered"
     },
     "go": {
-     "status": "pass",
-     "cases": 7,
-     "ms": 4
+     "status": "skip",
+     "reason": "not lowered"
     },
     "py": {
-     "status": "pass",
-     "cases": 7,
-     "ms": 33
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rs": {
-     "status": "pass",
-     "cases": 7,
-     "ms": 3
+     "status": "skip",
+     "reason": "not lowered"
     }
    },
-   "ms": 26539
+   "ms": 313
   },
   {
    "id": "verina_basic_6",
    "name": "minOfThree",
    "upstream": "ok",
    "tests": 9,
-   "lowered": true,
-   "sig": {
-    "params": [
-     "int",
-     "int",
-     "int"
-    ],
-    "ret": "int"
-   },
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
+    }
+   ],
    "langs": {
     "ts": {
-     "status": "pass",
-     "cases": 9,
-     "ms": 91
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rb": {
-     "status": "pass",
-     "cases": 9,
-     "ms": 59
+     "status": "skip",
+     "reason": "not lowered"
     },
     "java": {
-     "status": "pass",
-     "cases": 9,
-     "ms": 67
+     "status": "skip",
+     "reason": "not lowered"
     },
     "go": {
-     "status": "pass",
-     "cases": 9,
-     "ms": 3
+     "status": "skip",
+     "reason": "not lowered"
     },
     "py": {
-     "status": "pass",
-     "cases": 9,
-     "ms": 33
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rs": {
-     "status": "pass",
-     "cases": 9,
-     "ms": 3
+     "status": "skip",
+     "reason": "not lowered"
     }
    },
-   "ms": 26453
+   "ms": 277
   },
   {
    "id": "verina_basic_7",
    "name": "sumOfSquaresOfFirstNOddNumbers",
    "upstream": "ok",
    "tests": 7,
-   "lowered": true,
-   "sig": {
-    "params": [
-     "nat"
-    ],
-    "ret": "nat"
-   },
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
+    }
+   ],
    "langs": {
     "ts": {
-     "status": "pass",
-     "cases": 7,
-     "ms": 183
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rb": {
-     "status": "pass",
-     "cases": 7,
-     "ms": 65
+     "status": "skip",
+     "reason": "not lowered"
     },
     "java": {
-     "status": "pass",
-     "cases": 7,
-     "ms": 59
+     "status": "skip",
+     "reason": "not lowered"
     },
     "go": {
-     "status": "pass",
-     "cases": 7,
-     "ms": 4
+     "status": "skip",
+     "reason": "not lowered"
     },
     "py": {
-     "status": "pass",
-     "cases": 7,
-     "ms": 55
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rs": {
-     "status": "pass",
-     "cases": 7,
-     "ms": 2
+     "status": "skip",
+     "reason": "not lowered"
     }
    },
-   "ms": 26448
+   "ms": 415
   },
   {
    "id": "verina_basic_8",
    "name": "myMin",
    "upstream": "ok",
    "tests": 8,
-   "lowered": true,
-   "sig": {
-    "params": [
-     "int",
-     "int"
-    ],
-    "ret": "int"
-   },
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
+    }
+   ],
    "langs": {
     "ts": {
-     "status": "pass",
-     "cases": 8,
-     "ms": 80
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rb": {
-     "status": "pass",
-     "cases": 8,
-     "ms": 65
+     "status": "skip",
+     "reason": "not lowered"
     },
     "java": {
-     "status": "pass",
-     "cases": 8,
-     "ms": 106
+     "status": "skip",
+     "reason": "not lowered"
     },
     "go": {
-     "status": "pass",
-     "cases": 8,
-     "ms": 3
+     "status": "skip",
+     "reason": "not lowered"
     },
     "py": {
-     "status": "pass",
-     "cases": 8,
-     "ms": 44
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rs": {
-     "status": "pass",
-     "cases": 8,
-     "ms": 2
+     "status": "skip",
+     "reason": "not lowered"
     }
    },
-   "ms": 25753
+   "ms": 322
   },
   {
    "id": "verina_basic_9",
    "name": "hasCommonElement",
    "upstream": "ok",
    "tests": 8,
-   "lowered": true,
-   "sig": {
-    "params": [
-     {
-      "of": "int",
-      "k": "array"
-     },
-     {
-      "of": "int",
-      "k": "array"
-     }
-    ],
-    "ret": "bool"
-   },
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
+    }
+   ],
    "langs": {
     "ts": {
-     "status": "pass",
-     "cases": 8,
-     "ms": 84
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rb": {
-     "status": "pass",
-     "cases": 8,
-     "ms": 62
+     "status": "skip",
+     "reason": "not lowered"
     },
     "java": {
-     "status": "pass",
-     "cases": 8,
-     "ms": 66
+     "status": "skip",
+     "reason": "not lowered"
     },
     "go": {
-     "status": "pass",
-     "cases": 8,
-     "ms": 3
+     "status": "skip",
+     "reason": "not lowered"
     },
     "py": {
-     "status": "pass",
-     "cases": 8,
-     "ms": 33
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rs": {
-     "status": "pass",
-     "cases": 8,
-     "ms": 2
+     "status": "skip",
+     "reason": "not lowered"
     }
    },
-   "ms": 26067
+   "ms": 260
   },
   {
    "id": "verina_basic_10",
    "name": "isGreater",
    "upstream": "ok",
    "tests": 7,
-   "lowered": true,
-   "sig": {
-    "params": [
-     "int",
-     {
-      "of": "int",
-      "k": "array"
-     }
-    ],
-    "ret": "bool"
-   },
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
+    }
+   ],
    "langs": {
     "ts": {
-     "status": "pass",
-     "cases": 7,
-     "ms": 80
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rb": {
-     "status": "pass",
-     "cases": 7,
-     "ms": 63
+     "status": "skip",
+     "reason": "not lowered"
     },
     "java": {
-     "status": "pass",
-     "cases": 7,
-     "ms": 91
+     "status": "skip",
+     "reason": "not lowered"
     },
     "go": {
-     "status": "pass",
-     "cases": 7,
-     "ms": 4
+     "status": "skip",
+     "reason": "not lowered"
     },
     "py": {
-     "status": "pass",
-     "cases": 7,
-     "ms": 33
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rs": {
-     "status": "pass",
-     "cases": 7,
-     "ms": 4
+     "status": "skip",
+     "reason": "not lowered"
     }
    },
-   "ms": 25789
+   "ms": 413
   },
   {
    "id": "verina_basic_11",
    "name": "lastDigit",
    "upstream": "ok",
    "tests": 8,
-   "lowered": true,
-   "sig": {
-    "params": [
-     "nat"
-    ],
-    "ret": "nat"
-   },
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
+    }
+   ],
    "langs": {
     "ts": {
-     "status": "pass",
-     "cases": 8,
-     "ms": 142
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rb": {
-     "status": "pass",
-     "cases": 8,
-     "ms": 60
+     "status": "skip",
+     "reason": "not lowered"
     },
     "java": {
-     "status": "pass",
-     "cases": 8,
-     "ms": 67
+     "status": "skip",
+     "reason": "not lowered"
     },
     "go": {
-     "status": "pass",
-     "cases": 8,
-     "ms": 3
+     "status": "skip",
+     "reason": "not lowered"
     },
     "py": {
-     "status": "pass",
-     "cases": 8,
-     "ms": 54
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rs": {
-     "status": "pass",
-     "cases": 8,
-     "ms": 38
+     "status": "skip",
+     "reason": "not lowered"
     }
    },
-   "ms": 25632
+   "ms": 244
   },
   {
    "id": "verina_basic_12",
    "name": "cubeSurfaceArea",
    "upstream": "ok",
    "tests": 5,
-   "lowered": true,
-   "sig": {
-    "params": [
-     "nat"
-    ],
-    "ret": "nat"
-   },
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
+    }
+   ],
    "langs": {
     "ts": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 80
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rb": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 55
+     "status": "skip",
+     "reason": "not lowered"
     },
     "java": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 68
+     "status": "skip",
+     "reason": "not lowered"
     },
     "go": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 2
+     "status": "skip",
+     "reason": "not lowered"
     },
     "py": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 36
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rs": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 3
+     "status": "skip",
+     "reason": "not lowered"
     }
    },
-   "ms": 25359
+   "ms": 186
   },
   {
    "id": "verina_basic_13",
    "name": "cubeElements",
    "upstream": "ok",
    "tests": 5,
-   "lowered": true,
-   "sig": {
-    "params": [
-     {
-      "of": "int",
-      "k": "array"
-     }
-    ],
-    "ret": {
-     "of": "int",
-     "k": "array"
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
     }
-   },
+   ],
    "langs": {
     "ts": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 79
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rb": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 60
+     "status": "skip",
+     "reason": "not lowered"
     },
     "java": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 108
+     "status": "skip",
+     "reason": "not lowered"
     },
     "go": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 3
+     "status": "skip",
+     "reason": "not lowered"
     },
     "py": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 35
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rs": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 3
+     "status": "skip",
+     "reason": "not lowered"
     }
    },
-   "ms": 26030
+   "ms": 240
   },
   {
    "id": "verina_basic_14",
    "name": "containsZ",
    "upstream": "ok",
    "tests": 9,
-   "lowered": true,
-   "sig": {
-    "params": [
-     "string"
-    ],
-    "ret": "bool"
-   },
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
+    }
+   ],
    "langs": {
     "ts": {
-     "status": "pass",
-     "cases": 9,
-     "ms": 81
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rb": {
-     "status": "pass",
-     "cases": 9,
-     "ms": 66
+     "status": "skip",
+     "reason": "not lowered"
     },
     "java": {
-     "status": "pass",
-     "cases": 9,
-     "ms": 87
+     "status": "skip",
+     "reason": "not lowered"
     },
     "go": {
-     "status": "pass",
-     "cases": 9,
-     "ms": 3
+     "status": "skip",
+     "reason": "not lowered"
     },
     "py": {
-     "status": "pass",
-     "cases": 9,
-     "ms": 52
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rs": {
-     "status": "pass",
-     "cases": 9,
-     "ms": 2
+     "status": "skip",
+     "reason": "not lowered"
     }
    },
-   "ms": 25704
+   "ms": 228
   },
   {
    "id": "verina_basic_15",
    "name": "containsConsecutiveNumbers",
    "upstream": "ok",
    "tests": 8,
-   "lowered": true,
-   "sig": {
-    "params": [
-     {
-      "of": "int",
-      "k": "array"
-     }
-    ],
-    "ret": "bool"
-   },
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
+    }
+   ],
    "langs": {
     "ts": {
-     "status": "pass",
-     "cases": 8,
-     "ms": 237
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rb": {
-     "status": "pass",
-     "cases": 8,
-     "ms": 61
+     "status": "skip",
+     "reason": "not lowered"
     },
     "java": {
-     "status": "pass",
-     "cases": 8,
-     "ms": 190
+     "status": "skip",
+     "reason": "not lowered"
     },
     "go": {
-     "status": "pass",
-     "cases": 8,
-     "ms": 3
+     "status": "skip",
+     "reason": "not lowered"
     },
     "py": {
-     "status": "pass",
-     "cases": 8,
-     "ms": 66
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rs": {
-     "status": "pass",
-     "cases": 8,
-     "ms": 3
+     "status": "skip",
+     "reason": "not lowered"
     }
    },
-   "ms": 26226
+   "ms": 307
   },
   {
    "id": "verina_basic_16",
    "name": "replaceChars",
    "upstream": "ok",
    "tests": 7,
-   "lowered": true,
-   "sig": {
-    "params": [
-     "string",
-     "char",
-     "char"
-    ],
-    "ret": "string"
-   },
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
+    }
+   ],
    "langs": {
     "ts": {
-     "status": "pass",
-     "cases": 7,
-     "ms": 80
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rb": {
-     "status": "pass",
-     "cases": 7,
-     "ms": 62
+     "status": "skip",
+     "reason": "not lowered"
     },
     "java": {
-     "status": "pass",
-     "cases": 7,
-     "ms": 93
+     "status": "skip",
+     "reason": "not lowered"
     },
     "go": {
-     "status": "pass",
-     "cases": 7,
-     "ms": 2
+     "status": "skip",
+     "reason": "not lowered"
     },
     "py": {
-     "status": "pass",
-     "cases": 7,
-     "ms": 28
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rs": {
-     "status": "pass",
-     "cases": 7,
-     "ms": 3
+     "status": "skip",
+     "reason": "not lowered"
     }
    },
-   "ms": 26115
+   "ms": 279
   },
   {
    "id": "verina_basic_17",
    "name": "toLowercase",
    "upstream": "ok",
    "tests": 6,
-   "lowered": true,
-   "sig": {
-    "params": [
-     "string"
-    ],
-    "ret": "string"
-   },
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
+    }
+   ],
    "langs": {
     "ts": {
-     "status": "pass",
-     "cases": 6,
-     "ms": 170
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rb": {
-     "status": "pass",
-     "cases": 6,
-     "ms": 70
+     "status": "skip",
+     "reason": "not lowered"
     },
     "java": {
-     "status": "pass",
-     "cases": 6,
-     "ms": 132
+     "status": "skip",
+     "reason": "not lowered"
     },
     "go": {
-     "status": "pass",
-     "cases": 6,
-     "ms": 3
+     "status": "skip",
+     "reason": "not lowered"
     },
     "py": {
-     "status": "pass",
-     "cases": 6,
-     "ms": 63
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rs": {
-     "status": "pass",
-     "cases": 6,
-     "ms": 2
+     "status": "skip",
+     "reason": "not lowered"
     }
    },
-   "ms": 26773
+   "ms": 237
   },
   {
    "id": "verina_basic_18",
    "name": "sumOfDigits",
    "upstream": "ok",
    "tests": 6,
-   "lowered": true,
-   "sig": {
-    "params": [
-     "nat"
-    ],
-    "ret": "nat"
-   },
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
+    }
+   ],
    "langs": {
     "ts": {
-     "status": "pass",
-     "cases": 6,
-     "ms": 140
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rb": {
-     "status": "pass",
-     "cases": 6,
-     "ms": 65
+     "status": "skip",
+     "reason": "not lowered"
     },
     "java": {
-     "status": "pass",
-     "cases": 6,
-     "ms": 76
+     "status": "skip",
+     "reason": "not lowered"
     },
     "go": {
-     "status": "pass",
-     "cases": 6,
-     "ms": 3
+     "status": "skip",
+     "reason": "not lowered"
     },
     "py": {
-     "status": "pass",
-     "cases": 6,
-     "ms": 60
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rs": {
-     "status": "pass",
-     "cases": 6,
-     "ms": 2
+     "status": "skip",
+     "reason": "not lowered"
     }
    },
-   "ms": 27535
+   "ms": 303
   },
   {
    "id": "verina_basic_19",
    "name": "isSorted",
    "upstream": "ok",
    "tests": 7,
-   "lowered": true,
-   "sig": {
-    "params": [
-     {
-      "of": "int",
-      "k": "array"
-     }
-    ],
-    "ret": "bool"
-   },
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
+    }
+   ],
    "langs": {
     "ts": {
-     "status": "pass",
-     "cases": 7,
-     "ms": 149
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rb": {
-     "status": "pass",
-     "cases": 7,
-     "ms": 63
+     "status": "skip",
+     "reason": "not lowered"
     },
     "java": {
-     "status": "pass",
-     "cases": 7,
-     "ms": 166
+     "status": "skip",
+     "reason": "not lowered"
     },
     "go": {
-     "status": "pass",
-     "cases": 7,
-     "ms": 3
+     "status": "skip",
+     "reason": "not lowered"
     },
     "py": {
-     "status": "pass",
-     "cases": 7,
-     "ms": 67
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rs": {
-     "status": "pass",
-     "cases": 7,
-     "ms": 2
+     "status": "skip",
+     "reason": "not lowered"
     }
    },
-   "ms": 27716
+   "ms": 173
   },
   {
    "id": "verina_basic_21",
    "name": "isSublist",
    "upstream": "ok",
    "tests": 8,
-   "lowered": true,
-   "sig": {
-    "params": [
-     {
-      "of": "int",
-      "k": "list"
-     },
-     {
-      "of": "int",
-      "k": "list"
-     }
-    ],
-    "ret": "bool"
-   },
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
+    }
+   ],
    "langs": {
     "ts": {
-     "status": "pass",
-     "cases": 8,
-     "ms": 83
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rb": {
-     "status": "pass",
-     "cases": 8,
-     "ms": 63
+     "status": "skip",
+     "reason": "not lowered"
     },
     "java": {
-     "status": "pass",
-     "cases": 8,
-     "ms": 72
+     "status": "skip",
+     "reason": "not lowered"
     },
     "go": {
-     "status": "pass",
-     "cases": 8,
-     "ms": 3
+     "status": "skip",
+     "reason": "not lowered"
     },
     "py": {
-     "status": "pass",
-     "cases": 8,
-     "ms": 42
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rs": {
-     "status": "pass",
-     "cases": 8,
-     "ms": 2
+     "status": "skip",
+     "reason": "not lowered"
     }
    },
-   "ms": 26822
+   "ms": 252
   },
   {
    "id": "verina_basic_22",
    "name": "dissimilarElements",
    "upstream": "ok",
    "tests": 8,
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
    "lowered": false,
    "errors": [
     {
-     "loc": "Corpus/Verina/verina_basic_22.lean:26:1",
-     "msg": "`Std.HashSet.toList` is not supported: its result depends on the order of the set's elements, which comes from Lean's hash table layout. Keep a list of the elements alongside the set instead, or only use the list in ways that ignore its order (`HashSet.ofList (s.toList.map f)`, `length`, `any`, `all`, `contains`)",
-     "in": "dissimilarElements"
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
     }
    ],
    "langs": {
@@ -4587,118 +4454,98 @@
      "reason": "not lowered"
     }
    },
-   "ms": 1837
+   "ms": 341
   },
   {
    "id": "verina_basic_23",
    "name": "differenceMinMax",
    "upstream": "ok",
    "tests": 6,
-   "lowered": true,
-   "sig": {
-    "params": [
-     {
-      "of": "int",
-      "k": "array"
-     }
-    ],
-    "ret": "int"
-   },
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
+    }
+   ],
    "langs": {
     "ts": {
-     "status": "pass",
-     "cases": 6,
-     "ms": 158
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rb": {
-     "status": "pass",
-     "cases": 6,
-     "ms": 64
+     "status": "skip",
+     "reason": "not lowered"
     },
     "java": {
-     "status": "pass",
-     "cases": 6,
-     "ms": 66
+     "status": "skip",
+     "reason": "not lowered"
     },
     "go": {
-     "status": "pass",
-     "cases": 6,
-     "ms": 3
+     "status": "skip",
+     "reason": "not lowered"
     },
     "py": {
-     "status": "pass",
-     "cases": 6,
-     "ms": 59
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rs": {
-     "status": "pass",
-     "cases": 6,
-     "ms": 3
+     "status": "skip",
+     "reason": "not lowered"
     }
    },
-   "ms": 26148
+   "ms": 208
   },
   {
    "id": "verina_basic_24",
    "name": "firstEvenOddDifference",
    "upstream": "ok",
    "tests": 5,
-   "lowered": true,
-   "sig": {
-    "params": [
-     {
-      "of": "int",
-      "k": "array"
-     }
-    ],
-    "ret": "int"
-   },
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
+    }
+   ],
    "langs": {
     "ts": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 145
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rb": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 65
+     "status": "skip",
+     "reason": "not lowered"
     },
     "java": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 88
+     "status": "skip",
+     "reason": "not lowered"
     },
     "go": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 4
+     "status": "skip",
+     "reason": "not lowered"
     },
     "py": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 56
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rs": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 2
+     "status": "skip",
+     "reason": "not lowered"
     }
    },
-   "ms": 26372
+   "ms": 248
   },
   {
    "id": "verina_basic_25",
    "name": "sumAndAverage",
    "upstream": "ok",
    "tests": 4,
-   "vectorsError": "/work/corpus/vectors/verina_basic_25.lean:7:40: error(lean.synthInstanceFailed): failed to synthesize instance of type class\n  Corpus.Enc (Int × Float)\n\nHint: Type class instance resolution failures can be inspected with the `set_option trace.Meta.synthInstance true` command.\n/work/corpus/vectors/verina_basic_25.lean:8:40: error(lean.synthInstanceFailed): failed to synthesize instance of type class\n  Corpus.Enc (Int × Float)\n\nHint: Type class instance resolution failures can be inspected with the `set_option trace.Meta.synthInstance true` command.\n/work/corpus/vectors/verina_basic_25.lean:9:41: error(lean.synthInstanceFailed): failed to synthesize instance of type class\n  Corpus.Enc (Int × Float)\n\nHint: Type class instance resolution failures can be inspected with the `set_option trace.Met…",
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
    "lowered": false,
    "errors": [
     {
-     "loc": "Corpus/Verina/verina_basic_25.lean:52:1",
-     "msg": "`Float` is not supported: use `Int` cents or fixed-point",
-     "in": "sumAndAverage"
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
     }
    ],
    "langs": {
@@ -4727,1759 +4574,18 @@
      "reason": "not lowered"
     }
    },
-   "ms": 2202
+   "ms": 244
   },
   {
    "id": "verina_basic_26",
    "name": "isEven",
    "upstream": "ok",
    "tests": 5,
-   "lowered": true,
-   "sig": {
-    "params": [
-     "int"
-    ],
-    "ret": "bool"
-   },
-   "langs": {
-    "ts": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 164
-    },
-    "rb": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 63
-    },
-    "java": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 131
-    },
-    "go": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 3
-    },
-    "py": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 54
-    },
-    "rs": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 2
-    }
-   },
-   "ms": 25927
-  },
-  {
-   "id": "verina_basic_28",
-   "name": "isPrime",
-   "upstream": "ok",
-   "tests": 8,
-   "lowered": true,
-   "sig": {
-    "params": [
-     "nat"
-    ],
-    "ret": "bool"
-   },
-   "langs": {
-    "ts": {
-     "status": "pass",
-     "cases": 8,
-     "ms": 147
-    },
-    "rb": {
-     "status": "pass",
-     "cases": 8,
-     "ms": 66
-    },
-    "java": {
-     "status": "pass",
-     "cases": 8,
-     "ms": 58
-    },
-    "go": {
-     "status": "pass",
-     "cases": 8,
-     "ms": 3
-    },
-    "py": {
-     "status": "pass",
-     "cases": 8,
-     "ms": 55
-    },
-    "rs": {
-     "status": "pass",
-     "cases": 8,
-     "ms": 2
-    }
-   },
-   "ms": 26324
-  },
-  {
-   "id": "verina_basic_29",
-   "name": "removeElement",
-   "upstream": "ok",
-   "tests": 4,
-   "lowered": true,
-   "sig": {
-    "params": [
-     {
-      "of": "int",
-      "k": "array"
-     },
-     "nat"
-    ],
-    "ret": {
-     "of": "int",
-     "k": "array"
-    }
-   },
-   "langs": {
-    "ts": {
-     "status": "pass",
-     "cases": 4,
-     "ms": 185
-    },
-    "rb": {
-     "status": "pass",
-     "cases": 4,
-     "ms": 64
-    },
-    "java": {
-     "status": "pass",
-     "cases": 4,
-     "ms": 160
-    },
-    "go": {
-     "status": "pass",
-     "cases": 4,
-     "ms": 3
-    },
-    "py": {
-     "status": "pass",
-     "cases": 4,
-     "ms": 74
-    },
-    "rs": {
-     "status": "pass",
-     "cases": 4,
-     "ms": 2
-    }
-   },
-   "ms": 26184
-  },
-  {
-   "id": "verina_basic_30",
-   "name": "elementWiseModulo",
-   "upstream": "ok",
-   "tests": 3,
-   "lowered": true,
-   "sig": {
-    "params": [
-     {
-      "of": "int",
-      "k": "array"
-     },
-     {
-      "of": "int",
-      "k": "array"
-     }
-    ],
-    "ret": {
-     "of": "int",
-     "k": "array"
-    }
-   },
-   "langs": {
-    "ts": {
-     "status": "pass",
-     "cases": 3,
-     "ms": 141
-    },
-    "rb": {
-     "status": "pass",
-     "cases": 3,
-     "ms": 64
-    },
-    "java": {
-     "status": "pass",
-     "cases": 3,
-     "ms": 67
-    },
-    "go": {
-     "status": "pass",
-     "cases": 3,
-     "ms": 3
-    },
-    "py": {
-     "status": "pass",
-     "cases": 3,
-     "ms": 56
-    },
-    "rs": {
-     "status": "pass",
-     "cases": 3,
-     "ms": 2
-    }
-   },
-   "ms": 26048
-  },
-  {
-   "id": "verina_basic_31",
-   "name": "toUppercase",
-   "upstream": "ok",
-   "tests": 5,
-   "lowered": true,
-   "sig": {
-    "params": [
-     "string"
-    ],
-    "ret": "string"
-   },
-   "langs": {
-    "ts": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 157
-    },
-    "rb": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 63
-    },
-    "java": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 95
-    },
-    "go": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 3
-    },
-    "py": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 73
-    },
-    "rs": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 2
-    }
-   },
-   "ms": 26824
-  },
-  {
-   "id": "verina_basic_32",
-   "name": "swapFirstAndLast",
-   "upstream": "ok",
-   "tests": 4,
-   "lowered": true,
-   "sig": {
-    "params": [
-     {
-      "of": "int",
-      "k": "array"
-     }
-    ],
-    "ret": {
-     "of": "int",
-     "k": "array"
-    }
-   },
-   "langs": {
-    "ts": {
-     "status": "pass",
-     "cases": 4,
-     "ms": 139
-    },
-    "rb": {
-     "status": "pass",
-     "cases": 4,
-     "ms": 62
-    },
-    "java": {
-     "status": "pass",
-     "cases": 4,
-     "ms": 69
-    },
-    "go": {
-     "status": "pass",
-     "cases": 4,
-     "ms": 3
-    },
-    "py": {
-     "status": "pass",
-     "cases": 4,
-     "ms": 56
-    },
-    "rs": {
-     "status": "pass",
-     "cases": 4,
-     "ms": 3
-    }
-   },
-   "ms": 27338
-  },
-  {
-   "id": "verina_basic_33",
-   "name": "smallestMissingNumber",
-   "upstream": "ok",
-   "tests": 5,
-   "lowered": true,
-   "sig": {
-    "params": [
-     {
-      "of": "nat",
-      "k": "list"
-     }
-    ],
-    "ret": "nat"
-   },
-   "langs": {
-    "ts": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 81
-    },
-    "rb": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 58
-    },
-    "java": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 69
-    },
-    "go": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 3
-    },
-    "py": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 31
-    },
-    "rs": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 3
-    }
-   },
-   "ms": 27705
-  },
-  {
-   "id": "verina_basic_34",
-   "name": "findEvenNumbers",
-   "upstream": "ok",
-   "tests": 6,
-   "lowered": true,
-   "sig": {
-    "params": [
-     {
-      "of": "int",
-      "k": "array"
-     }
-    ],
-    "ret": {
-     "of": "int",
-     "k": "array"
-    }
-   },
-   "langs": {
-    "ts": {
-     "status": "pass",
-     "cases": 6,
-     "ms": 149
-    },
-    "rb": {
-     "status": "pass",
-     "cases": 6,
-     "ms": 67
-    },
-    "java": {
-     "status": "pass",
-     "cases": 6,
-     "ms": 109
-    },
-    "go": {
-     "status": "pass",
-     "cases": 6,
-     "ms": 3
-    },
-    "py": {
-     "status": "pass",
-     "cases": 6,
-     "ms": 55
-    },
-    "rs": {
-     "status": "pass",
-     "cases": 6,
-     "ms": 2
-    }
-   },
-   "ms": 26953
-  },
-  {
-   "id": "verina_basic_35",
-   "name": "MoveZeroesToEnd",
-   "upstream": "ok",
-   "tests": 5,
-   "lowered": true,
-   "sig": {
-    "params": [
-     {
-      "of": "int",
-      "k": "array"
-     }
-    ],
-    "ret": {
-     "of": "int",
-     "k": "array"
-    }
-   },
-   "langs": {
-    "ts": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 139
-    },
-    "rb": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 56
-    },
-    "java": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 78
-    },
-    "go": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 3
-    },
-    "py": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 30
-    },
-    "rs": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 2
-    }
-   },
-   "ms": 26767
-  },
-  {
-   "id": "verina_basic_36",
-   "name": "replaceWithColon",
-   "upstream": "ok",
-   "tests": 4,
-   "lowered": true,
-   "sig": {
-    "params": [
-     "string"
-    ],
-    "ret": "string"
-   },
-   "langs": {
-    "ts": {
-     "status": "pass",
-     "cases": 4,
-     "ms": 90
-    },
-    "rb": {
-     "status": "pass",
-     "cases": 4,
-     "ms": 61
-    },
-    "java": {
-     "status": "pass",
-     "cases": 4,
-     "ms": 113
-    },
-    "go": {
-     "status": "pass",
-     "cases": 4,
-     "ms": 3
-    },
-    "py": {
-     "status": "pass",
-     "cases": 4,
-     "ms": 31
-    },
-    "rs": {
-     "status": "pass",
-     "cases": 4,
-     "ms": 2
-    }
-   },
-   "ms": 26437
-  },
-  {
-   "id": "verina_basic_37",
-   "name": "findFirstOccurrence",
-   "upstream": "ok",
-   "tests": 6,
-   "lowered": true,
-   "sig": {
-    "params": [
-     {
-      "of": "int",
-      "k": "array"
-     },
-     "int"
-    ],
-    "ret": "int"
-   },
-   "langs": {
-    "ts": {
-     "status": "pass",
-     "cases": 6,
-     "ms": 145
-    },
-    "rb": {
-     "status": "pass",
-     "cases": 6,
-     "ms": 72
-    },
-    "java": {
-     "status": "pass",
-     "cases": 6,
-     "ms": 68
-    },
-    "go": {
-     "status": "pass",
-     "cases": 6,
-     "ms": 3
-    },
-    "py": {
-     "status": "pass",
-     "cases": 6,
-     "ms": 56
-    },
-    "rs": {
-     "status": "pass",
-     "cases": 6,
-     "ms": 3
-    }
-   },
-   "ms": 26147
-  },
-  {
-   "id": "verina_basic_38",
-   "name": "allCharactersSame",
-   "upstream": "ok",
-   "tests": 6,
-   "lowered": true,
-   "sig": {
-    "params": [
-     "string"
-    ],
-    "ret": "bool"
-   },
-   "langs": {
-    "ts": {
-     "status": "pass",
-     "cases": 6,
-     "ms": 75
-    },
-    "rb": {
-     "status": "pass",
-     "cases": 6,
-     "ms": 62
-    },
-    "java": {
-     "status": "pass",
-     "cases": 6,
-     "ms": 119
-    },
-    "go": {
-     "status": "pass",
-     "cases": 6,
-     "ms": 3
-    },
-    "py": {
-     "status": "pass",
-     "cases": 6,
-     "ms": 30
-    },
-    "rs": {
-     "status": "pass",
-     "cases": 6,
-     "ms": 2
-    }
-   },
-   "ms": 25631
-  },
-  {
-   "id": "verina_basic_39",
-   "name": "rotateRight",
-   "upstream": "ok",
-   "tests": 4,
-   "lowered": true,
-   "sig": {
-    "params": [
-     {
-      "of": "int",
-      "k": "list"
-     },
-     "nat"
-    ],
-    "ret": {
-     "of": "int",
-     "k": "list"
-    }
-   },
-   "langs": {
-    "ts": {
-     "status": "pass",
-     "cases": 4,
-     "ms": 169
-    },
-    "rb": {
-     "status": "pass",
-     "cases": 4,
-     "ms": 67
-    },
-    "java": {
-     "status": "pass",
-     "cases": 4,
-     "ms": 80
-    },
-    "go": {
-     "status": "pass",
-     "cases": 4,
-     "ms": 2
-    },
-    "py": {
-     "status": "pass",
-     "cases": 4,
-     "ms": 56
-    },
-    "rs": {
-     "status": "pass",
-     "cases": 4,
-     "ms": 6
-    }
-   },
-   "ms": 27340
-  },
-  {
-   "id": "verina_basic_40",
-   "name": "secondSmallest",
-   "upstream": "ok",
-   "tests": 6,
-   "lowered": true,
-   "sig": {
-    "params": [
-     {
-      "of": "int",
-      "k": "array"
-     }
-    ],
-    "ret": "int"
-   },
-   "langs": {
-    "ts": {
-     "status": "pass",
-     "cases": 6,
-     "ms": 145
-    },
-    "rb": {
-     "status": "pass",
-     "cases": 6,
-     "ms": 67
-    },
-    "java": {
-     "status": "pass",
-     "cases": 6,
-     "ms": 85
-    },
-    "go": {
-     "status": "pass",
-     "cases": 6,
-     "ms": 2
-    },
-    "py": {
-     "status": "pass",
-     "cases": 6,
-     "ms": 61
-    },
-    "rs": {
-     "status": "pass",
-     "cases": 6,
-     "ms": 3
-    }
-   },
-   "ms": 26814
-  },
-  {
-   "id": "verina_basic_41",
-   "name": "hasOnlyOneDistinctElement",
-   "upstream": "ok",
-   "tests": 6,
-   "lowered": true,
-   "sig": {
-    "params": [
-     {
-      "of": "int",
-      "k": "array"
-     }
-    ],
-    "ret": "bool"
-   },
-   "langs": {
-    "ts": {
-     "status": "pass",
-     "cases": 6,
-     "ms": 146
-    },
-    "rb": {
-     "status": "pass",
-     "cases": 6,
-     "ms": 66
-    },
-    "java": {
-     "status": "pass",
-     "cases": 6,
-     "ms": 64
-    },
-    "go": {
-     "status": "pass",
-     "cases": 6,
-     "ms": 2
-    },
-    "py": {
-     "status": "pass",
-     "cases": 6,
-     "ms": 58
-    },
-    "rs": {
-     "status": "pass",
-     "cases": 6,
-     "ms": 2
-    }
-   },
-   "ms": 26723
-  },
-  {
-   "id": "verina_basic_42",
-   "name": "countDigits",
-   "upstream": "ok",
-   "tests": 7,
-   "lowered": true,
-   "sig": {
-    "params": [
-     "string"
-    ],
-    "ret": "nat"
-   },
-   "langs": {
-    "ts": {
-     "status": "pass",
-     "cases": 7,
-     "ms": 83
-    },
-    "rb": {
-     "status": "pass",
-     "cases": 7,
-     "ms": 61
-    },
-    "java": {
-     "status": "pass",
-     "cases": 7,
-     "ms": 70
-    },
-    "go": {
-     "status": "pass",
-     "cases": 7,
-     "ms": 8
-    },
-    "py": {
-     "status": "pass",
-     "cases": 7,
-     "ms": 31
-    },
-    "rs": {
-     "status": "pass",
-     "cases": 7,
-     "ms": 2
-    }
-   },
-   "ms": 26611
-  },
-  {
-   "id": "verina_basic_43",
-   "name": "sumOfFourthPowerOfOddNumbers",
-   "upstream": "ok",
-   "tests": 6,
-   "lowered": true,
-   "sig": {
-    "params": [
-     "nat"
-    ],
-    "ret": "nat"
-   },
-   "langs": {
-    "ts": {
-     "status": "pass",
-     "cases": 6,
-     "ms": 169
-    },
-    "rb": {
-     "status": "pass",
-     "cases": 6,
-     "ms": 68
-    },
-    "java": {
-     "status": "pass",
-     "cases": 6,
-     "ms": 71
-    },
-    "go": {
-     "status": "pass",
-     "cases": 6,
-     "ms": 3
-    },
-    "py": {
-     "status": "pass",
-     "cases": 6,
-     "ms": 55
-    },
-    "rs": {
-     "status": "pass",
-     "cases": 6,
-     "ms": 3
-    }
-   },
-   "ms": 26406
-  },
-  {
-   "id": "verina_basic_44",
-   "name": "isOddAtIndexOdd",
-   "upstream": "ok",
-   "tests": 7,
-   "lowered": true,
-   "sig": {
-    "params": [
-     {
-      "of": "int",
-      "k": "array"
-     }
-    ],
-    "ret": "bool"
-   },
-   "langs": {
-    "ts": {
-     "status": "pass",
-     "cases": 7,
-     "ms": 145
-    },
-    "rb": {
-     "status": "pass",
-     "cases": 7,
-     "ms": 66
-    },
-    "java": {
-     "status": "pass",
-     "cases": 7,
-     "ms": 66
-    },
-    "go": {
-     "status": "pass",
-     "cases": 7,
-     "ms": 3
-    },
-    "py": {
-     "status": "pass",
-     "cases": 7,
-     "ms": 55
-    },
-    "rs": {
-     "status": "pass",
-     "cases": 7,
-     "ms": 3
-    }
-   },
-   "ms": 26542
-  },
-  {
-   "id": "verina_basic_45",
-   "name": "findProduct",
-   "upstream": "ok",
-   "tests": 3,
-   "lowered": true,
-   "sig": {
-    "params": [
-     {
-      "of": "int",
-      "k": "list"
-     }
-    ],
-    "ret": "int"
-   },
-   "langs": {
-    "ts": {
-     "status": "pass",
-     "cases": 3,
-     "ms": 182
-    },
-    "rb": {
-     "status": "pass",
-     "cases": 3,
-     "ms": 90
-    },
-    "java": {
-     "status": "pass",
-     "cases": 3,
-     "ms": 65
-    },
-    "go": {
-     "status": "pass",
-     "cases": 3,
-     "ms": 4
-    },
-    "py": {
-     "status": "pass",
-     "cases": 3,
-     "ms": 56
-    },
-    "rs": {
-     "status": "pass",
-     "cases": 3,
-     "ms": 2
-    }
-   },
-   "ms": 28544
-  },
-  {
-   "id": "verina_basic_46",
-   "name": "lastPosition",
-   "upstream": "ok",
-   "tests": 7,
-   "lowered": true,
-   "sig": {
-    "params": [
-     {
-      "of": "int",
-      "k": "array"
-     },
-     "int"
-    ],
-    "ret": "int"
-   },
-   "langs": {
-    "ts": {
-     "status": "pass",
-     "cases": 7,
-     "ms": 141
-    },
-    "rb": {
-     "status": "pass",
-     "cases": 7,
-     "ms": 73
-    },
-    "java": {
-     "status": "pass",
-     "cases": 7,
-     "ms": 154
-    },
-    "go": {
-     "status": "pass",
-     "cases": 7,
-     "ms": 4
-    },
-    "py": {
-     "status": "pass",
-     "cases": 7,
-     "ms": 57
-    },
-    "rs": {
-     "status": "pass",
-     "cases": 7,
-     "ms": 2
-    }
-   },
-   "ms": 28215
-  },
-  {
-   "id": "verina_basic_47",
-   "name": "arraySum",
-   "upstream": "ok",
-   "tests": 4,
-   "lowered": true,
-   "sig": {
-    "params": [
-     {
-      "of": "int",
-      "k": "array"
-     }
-    ],
-    "ret": "int"
-   },
-   "langs": {
-    "ts": {
-     "status": "pass",
-     "cases": 4,
-     "ms": 92
-    },
-    "rb": {
-     "status": "pass",
-     "cases": 4,
-     "ms": 61
-    },
-    "java": {
-     "status": "pass",
-     "cases": 4,
-     "ms": 108
-    },
-    "go": {
-     "status": "pass",
-     "cases": 4,
-     "ms": 5
-    },
-    "py": {
-     "status": "pass",
-     "cases": 4,
-     "ms": 30
-    },
-    "rs": {
-     "status": "pass",
-     "cases": 4,
-     "ms": 2
-    }
-   },
-   "ms": 26150
-  },
-  {
-   "id": "verina_basic_48",
-   "name": "isPerfectSquare",
-   "upstream": "ok",
-   "tests": 10,
-   "lowered": true,
-   "sig": {
-    "params": [
-     "nat"
-    ],
-    "ret": "bool"
-   },
-   "langs": {
-    "ts": {
-     "status": "pass",
-     "cases": 10,
-     "ms": 128
-    },
-    "rb": {
-     "status": "pass",
-     "cases": 10,
-     "ms": 65
-    },
-    "java": {
-     "status": "pass",
-     "cases": 10,
-     "ms": 65
-    },
-    "go": {
-     "status": "pass",
-     "cases": 10,
-     "ms": 3
-    },
-    "py": {
-     "status": "pass",
-     "cases": 10,
-     "ms": 59
-    },
-    "rs": {
-     "status": "pass",
-     "cases": 10,
-     "ms": 3
-    }
-   },
-   "ms": 26228
-  },
-  {
-   "id": "verina_basic_49",
-   "name": "findFirstOdd",
-   "upstream": "ok",
-   "tests": 6,
-   "lowered": true,
-   "sig": {
-    "params": [
-     {
-      "of": "int",
-      "k": "array"
-     }
-    ],
-    "ret": {
-     "of": "nat",
-     "k": "option"
-    }
-   },
-   "langs": {
-    "ts": {
-     "status": "pass",
-     "cases": 6,
-     "ms": 200
-    },
-    "rb": {
-     "status": "pass",
-     "cases": 6,
-     "ms": 69
-    },
-    "java": {
-     "status": "pass",
-     "cases": 6,
-     "ms": 112
-    },
-    "go": {
-     "status": "pass",
-     "cases": 6,
-     "ms": 2
-    },
-    "py": {
-     "status": "pass",
-     "cases": 6,
-     "ms": 56
-    },
-    "rs": {
-     "status": "pass",
-     "cases": 6,
-     "ms": 2
-    }
-   },
-   "ms": 27539
-  },
-  {
-   "id": "verina_basic_50",
-   "name": "Abs",
-   "upstream": "ok",
-   "tests": 5,
-   "lowered": true,
-   "sig": {
-    "params": [
-     "int"
-    ],
-    "ret": "int"
-   },
-   "langs": {
-    "ts": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 90
-    },
-    "rb": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 56
-    },
-    "java": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 56
-    },
-    "go": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 3
-    },
-    "py": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 33
-    },
-    "rs": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 14
-    }
-   },
-   "ms": 27184
-  },
-  {
-   "id": "verina_basic_51",
-   "name": "BinarySearch",
-   "upstream": "ok",
-   "tests": 5,
-   "lowered": true,
-   "sig": {
-    "params": [
-     {
-      "of": "int",
-      "k": "array"
-     },
-     "int"
-    ],
-    "ret": "nat"
-   },
-   "langs": {
-    "ts": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 175
-    },
-    "rb": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 69
-    },
-    "java": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 136
-    },
-    "go": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 3
-    },
-    "py": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 75
-    },
-    "rs": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 7
-    }
-   },
-   "ms": 28225
-  },
-  {
-   "id": "verina_basic_52",
-   "name": "BubbleSort",
-   "upstream": "ok",
-   "tests": 5,
-   "lowered": true,
-   "sig": {
-    "params": [
-     {
-      "of": "int",
-      "k": "array"
-     }
-    ],
-    "ret": {
-     "of": "int",
-     "k": "array"
-    }
-   },
-   "langs": {
-    "ts": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 132
-    },
-    "rb": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 65
-    },
-    "java": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 70
-    },
-    "go": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 4
-    },
-    "py": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 67
-    },
-    "rs": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 3
-    }
-   },
-   "ms": 28340
-  },
-  {
-   "id": "verina_basic_53",
-   "name": "CalSum",
-   "upstream": "ok",
-   "tests": 5,
-   "lowered": true,
-   "sig": {
-    "params": [
-     "nat"
-    ],
-    "ret": "nat"
-   },
-   "langs": {
-    "ts": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 172
-    },
-    "rb": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 71
-    },
-    "java": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 112
-    },
-    "go": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 3
-    },
-    "py": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 66
-    },
-    "rs": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 3
-    }
-   },
-   "ms": 30392
-  },
-  {
-   "id": "verina_basic_54",
-   "name": "CanyonSearch",
-   "upstream": "ok",
-   "tests": 5,
-   "lowered": true,
-   "sig": {
-    "params": [
-     {
-      "of": "int",
-      "k": "array"
-     },
-     {
-      "of": "int",
-      "k": "array"
-     }
-    ],
-    "ret": "nat"
-   },
-   "langs": {
-    "ts": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 138
-    },
-    "rb": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 78
-    },
-    "java": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 70
-    },
-    "go": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 3
-    },
-    "py": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 62
-    },
-    "rs": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 3
-    }
-   },
-   "ms": 30097
-  },
-  {
-   "id": "verina_basic_55",
-   "name": "Compare",
-   "upstream": "ok",
-   "tests": 2,
-   "lowered": true,
-   "sig": {
-    "params": [
-     "int",
-     "int"
-    ],
-    "ret": "bool"
-   },
-   "langs": {
-    "ts": {
-     "status": "pass",
-     "cases": 2,
-     "ms": 94
-    },
-    "rb": {
-     "status": "pass",
-     "cases": 2,
-     "ms": 66
-    },
-    "java": {
-     "status": "pass",
-     "cases": 2,
-     "ms": 84
-    },
-    "go": {
-     "status": "pass",
-     "cases": 2,
-     "ms": 4
-    },
-    "py": {
-     "status": "pass",
-     "cases": 2,
-     "ms": 31
-    },
-    "rs": {
-     "status": "pass",
-     "cases": 2,
-     "ms": 3
-    }
-   },
-   "ms": 30349
-  },
-  {
-   "id": "verina_basic_56",
-   "name": "copy",
-   "upstream": "ok",
-   "tests": 5,
-   "lowered": true,
-   "sig": {
-    "params": [
-     {
-      "of": "int",
-      "k": "array"
-     },
-     "nat",
-     {
-      "of": "int",
-      "k": "array"
-     },
-     "nat",
-     "nat"
-    ],
-    "ret": {
-     "of": "int",
-     "k": "array"
-    }
-   },
-   "langs": {
-    "ts": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 144
-    },
-    "rb": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 70
-    },
-    "java": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 159
-    },
-    "go": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 3
-    },
-    "py": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 114
-    },
-    "rs": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 3
-    }
-   },
-   "ms": 30762
-  },
-  {
-   "id": "verina_basic_57",
-   "name": "CountLessThan",
-   "upstream": "ok",
-   "tests": 5,
-   "lowered": true,
-   "sig": {
-    "params": [
-     {
-      "of": "int",
-      "k": "array"
-     },
-     "int"
-    ],
-    "ret": "nat"
-   },
-   "langs": {
-    "ts": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 182
-    },
-    "rb": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 79
-    },
-    "java": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 152
-    },
-    "go": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 3
-    },
-    "py": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 68
-    },
-    "rs": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 3
-    }
-   },
-   "ms": 30321
-  },
-  {
-   "id": "verina_basic_58",
-   "name": "double_array_elements",
-   "upstream": "ok",
-   "tests": 5,
-   "lowered": true,
-   "sig": {
-    "params": [
-     {
-      "of": "int",
-      "k": "array"
-     }
-    ],
-    "ret": {
-     "of": "int",
-     "k": "array"
-    }
-   },
-   "langs": {
-    "ts": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 142
-    },
-    "rb": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 72
-    },
-    "java": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 74
-    },
-    "go": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 4
-    },
-    "py": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 65
-    },
-    "rs": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 3
-    }
-   },
-   "ms": 30318
-  },
-  {
-   "id": "verina_basic_59",
-   "name": "DoubleQuadruple",
-   "upstream": "ok",
-   "tests": 5,
-   "lowered": true,
-   "sig": {
-    "params": [
-     "int"
-    ],
-    "ret": {
-     "snd": "int",
-     "k": "prod",
-     "fst": "int"
-    }
-   },
-   "langs": {
-    "ts": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 86
-    },
-    "rb": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 74
-    },
-    "java": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 73
-    },
-    "go": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 6
-    },
-    "py": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 35
-    },
-    "rs": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 2
-    }
-   },
-   "ms": 30142
-  },
-  {
-   "id": "verina_basic_60",
-   "name": "FindEvenNumbers",
-   "upstream": "ok",
-   "tests": 7,
-   "lowered": true,
-   "sig": {
-    "params": [
-     {
-      "of": "int",
-      "k": "array"
-     }
-    ],
-    "ret": {
-     "of": "int",
-     "k": "array"
-    }
-   },
-   "langs": {
-    "ts": {
-     "status": "pass",
-     "cases": 7,
-     "ms": 146
-    },
-    "rb": {
-     "status": "pass",
-     "cases": 7,
-     "ms": 73
-    },
-    "java": {
-     "status": "pass",
-     "cases": 7,
-     "ms": 94
-    },
-    "go": {
-     "status": "pass",
-     "cases": 7,
-     "ms": 4
-    },
-    "py": {
-     "status": "pass",
-     "cases": 7,
-     "ms": 70
-    },
-    "rs": {
-     "status": "pass",
-     "cases": 7,
-     "ms": 3
-    }
-   },
-   "ms": 29881
-  },
-  {
-   "id": "verina_basic_62",
-   "name": "Find",
-   "upstream": "ok",
-   "tests": 5,
-   "lowered": true,
-   "sig": {
-    "params": [
-     {
-      "of": "int",
-      "k": "array"
-     },
-     "int"
-    ],
-    "ret": "int"
-   },
-   "langs": {
-    "ts": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 193
-    },
-    "rb": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 76
-    },
-    "java": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 109
-    },
-    "go": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 3
-    },
-    "py": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 63
-    },
-    "rs": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 19
-    }
-   },
-   "ms": 29184
-  },
-  {
-   "id": "verina_basic_63",
-   "name": "has_close_elements",
-   "upstream": "ok",
-   "tests": 5,
-   "vectorsError": "/work/corpus/vectors/verina_basic_63.lean:7:17: error(lean.synthInstanceFailed): failed to synthesize instance of type class\n  Corpus.Enc (List Float)\n\nHint: Type class instance resolution failures can be inspected with the `set_option trace.Meta.synthInstance true` command.\n/work/corpus/vectors/verina_basic_63.lean:7:60: error(lean.synthInstanceFailed): failed to synthesize instance of type class\n  Corpus.Enc Float\n\nHint: Type class instance resolution failures can be inspected with the `set_option trace.Meta.synthInstance true` command.\n/work/corpus/vectors/verina_basic_63.lean:8:17: error(lean.synthInstanceFailed): failed to synthesize instance of type class\n  Corpus.Enc (List Float)\n\nHint: Type class instance resolution failures can be inspected with the `set_option trace.Meta.synthIns…",
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
    "lowered": false,
    "errors": [
     {
-     "loc": "Corpus/Verina/verina_basic_63.lean:53:1",
-     "msg": "`Float` is not supported: use `Int` cents or fixed-point",
-     "in": "has_close_elements"
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
     }
    ],
    "langs": {
@@ -6508,2024 +4614,3007 @@
      "reason": "not lowered"
     }
    },
-   "ms": 2047
+   "ms": 218
+  },
+  {
+   "id": "verina_basic_28",
+   "name": "isPrime",
+   "upstream": "ok",
+   "tests": 8,
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
+    }
+   ],
+   "langs": {
+    "ts": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rb": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "java": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "go": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "py": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rs": {
+     "status": "skip",
+     "reason": "not lowered"
+    }
+   },
+   "ms": 261
+  },
+  {
+   "id": "verina_basic_29",
+   "name": "removeElement",
+   "upstream": "ok",
+   "tests": 4,
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
+    }
+   ],
+   "langs": {
+    "ts": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rb": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "java": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "go": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "py": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rs": {
+     "status": "skip",
+     "reason": "not lowered"
+    }
+   },
+   "ms": 250
+  },
+  {
+   "id": "verina_basic_30",
+   "name": "elementWiseModulo",
+   "upstream": "ok",
+   "tests": 3,
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
+    }
+   ],
+   "langs": {
+    "ts": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rb": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "java": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "go": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "py": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rs": {
+     "status": "skip",
+     "reason": "not lowered"
+    }
+   },
+   "ms": 268
+  },
+  {
+   "id": "verina_basic_31",
+   "name": "toUppercase",
+   "upstream": "ok",
+   "tests": 5,
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
+    }
+   ],
+   "langs": {
+    "ts": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rb": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "java": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "go": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "py": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rs": {
+     "status": "skip",
+     "reason": "not lowered"
+    }
+   },
+   "ms": 241
+  },
+  {
+   "id": "verina_basic_32",
+   "name": "swapFirstAndLast",
+   "upstream": "ok",
+   "tests": 4,
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
+    }
+   ],
+   "langs": {
+    "ts": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rb": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "java": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "go": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "py": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rs": {
+     "status": "skip",
+     "reason": "not lowered"
+    }
+   },
+   "ms": 224
+  },
+  {
+   "id": "verina_basic_33",
+   "name": "smallestMissingNumber",
+   "upstream": "ok",
+   "tests": 5,
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
+    }
+   ],
+   "langs": {
+    "ts": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rb": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "java": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "go": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "py": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rs": {
+     "status": "skip",
+     "reason": "not lowered"
+    }
+   },
+   "ms": 248
+  },
+  {
+   "id": "verina_basic_34",
+   "name": "findEvenNumbers",
+   "upstream": "ok",
+   "tests": 6,
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
+    }
+   ],
+   "langs": {
+    "ts": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rb": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "java": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "go": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "py": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rs": {
+     "status": "skip",
+     "reason": "not lowered"
+    }
+   },
+   "ms": 265
+  },
+  {
+   "id": "verina_basic_35",
+   "name": "MoveZeroesToEnd",
+   "upstream": "ok",
+   "tests": 5,
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
+    }
+   ],
+   "langs": {
+    "ts": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rb": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "java": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "go": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "py": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rs": {
+     "status": "skip",
+     "reason": "not lowered"
+    }
+   },
+   "ms": 283
+  },
+  {
+   "id": "verina_basic_36",
+   "name": "replaceWithColon",
+   "upstream": "ok",
+   "tests": 4,
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
+    }
+   ],
+   "langs": {
+    "ts": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rb": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "java": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "go": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "py": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rs": {
+     "status": "skip",
+     "reason": "not lowered"
+    }
+   },
+   "ms": 323
+  },
+  {
+   "id": "verina_basic_37",
+   "name": "findFirstOccurrence",
+   "upstream": "ok",
+   "tests": 6,
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
+    }
+   ],
+   "langs": {
+    "ts": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rb": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "java": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "go": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "py": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rs": {
+     "status": "skip",
+     "reason": "not lowered"
+    }
+   },
+   "ms": 161
+  },
+  {
+   "id": "verina_basic_38",
+   "name": "allCharactersSame",
+   "upstream": "ok",
+   "tests": 6,
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
+    }
+   ],
+   "langs": {
+    "ts": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rb": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "java": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "go": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "py": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rs": {
+     "status": "skip",
+     "reason": "not lowered"
+    }
+   },
+   "ms": 276
+  },
+  {
+   "id": "verina_basic_39",
+   "name": "rotateRight",
+   "upstream": "ok",
+   "tests": 4,
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
+    }
+   ],
+   "langs": {
+    "ts": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rb": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "java": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "go": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "py": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rs": {
+     "status": "skip",
+     "reason": "not lowered"
+    }
+   },
+   "ms": 256
+  },
+  {
+   "id": "verina_basic_40",
+   "name": "secondSmallest",
+   "upstream": "ok",
+   "tests": 6,
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
+    }
+   ],
+   "langs": {
+    "ts": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rb": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "java": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "go": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "py": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rs": {
+     "status": "skip",
+     "reason": "not lowered"
+    }
+   },
+   "ms": 246
+  },
+  {
+   "id": "verina_basic_41",
+   "name": "hasOnlyOneDistinctElement",
+   "upstream": "ok",
+   "tests": 6,
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
+    }
+   ],
+   "langs": {
+    "ts": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rb": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "java": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "go": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "py": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rs": {
+     "status": "skip",
+     "reason": "not lowered"
+    }
+   },
+   "ms": 214
+  },
+  {
+   "id": "verina_basic_42",
+   "name": "countDigits",
+   "upstream": "ok",
+   "tests": 7,
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
+    }
+   ],
+   "langs": {
+    "ts": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rb": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "java": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "go": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "py": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rs": {
+     "status": "skip",
+     "reason": "not lowered"
+    }
+   },
+   "ms": 201
+  },
+  {
+   "id": "verina_basic_43",
+   "name": "sumOfFourthPowerOfOddNumbers",
+   "upstream": "ok",
+   "tests": 6,
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
+    }
+   ],
+   "langs": {
+    "ts": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rb": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "java": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "go": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "py": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rs": {
+     "status": "skip",
+     "reason": "not lowered"
+    }
+   },
+   "ms": 222
+  },
+  {
+   "id": "verina_basic_44",
+   "name": "isOddAtIndexOdd",
+   "upstream": "ok",
+   "tests": 7,
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
+    }
+   ],
+   "langs": {
+    "ts": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rb": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "java": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "go": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "py": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rs": {
+     "status": "skip",
+     "reason": "not lowered"
+    }
+   },
+   "ms": 256
+  },
+  {
+   "id": "verina_basic_45",
+   "name": "findProduct",
+   "upstream": "ok",
+   "tests": 3,
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
+    }
+   ],
+   "langs": {
+    "ts": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rb": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "java": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "go": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "py": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rs": {
+     "status": "skip",
+     "reason": "not lowered"
+    }
+   },
+   "ms": 255
+  },
+  {
+   "id": "verina_basic_46",
+   "name": "lastPosition",
+   "upstream": "ok",
+   "tests": 7,
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
+    }
+   ],
+   "langs": {
+    "ts": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rb": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "java": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "go": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "py": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rs": {
+     "status": "skip",
+     "reason": "not lowered"
+    }
+   },
+   "ms": 225
+  },
+  {
+   "id": "verina_basic_47",
+   "name": "arraySum",
+   "upstream": "ok",
+   "tests": 4,
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
+    }
+   ],
+   "langs": {
+    "ts": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rb": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "java": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "go": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "py": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rs": {
+     "status": "skip",
+     "reason": "not lowered"
+    }
+   },
+   "ms": 275
+  },
+  {
+   "id": "verina_basic_48",
+   "name": "isPerfectSquare",
+   "upstream": "ok",
+   "tests": 10,
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
+    }
+   ],
+   "langs": {
+    "ts": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rb": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "java": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "go": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "py": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rs": {
+     "status": "skip",
+     "reason": "not lowered"
+    }
+   },
+   "ms": 178
+  },
+  {
+   "id": "verina_basic_49",
+   "name": "findFirstOdd",
+   "upstream": "ok",
+   "tests": 6,
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
+    }
+   ],
+   "langs": {
+    "ts": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rb": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "java": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "go": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "py": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rs": {
+     "status": "skip",
+     "reason": "not lowered"
+    }
+   },
+   "ms": 229
+  },
+  {
+   "id": "verina_basic_50",
+   "name": "Abs",
+   "upstream": "ok",
+   "tests": 5,
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
+    }
+   ],
+   "langs": {
+    "ts": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rb": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "java": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "go": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "py": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rs": {
+     "status": "skip",
+     "reason": "not lowered"
+    }
+   },
+   "ms": 282
+  },
+  {
+   "id": "verina_basic_51",
+   "name": "BinarySearch",
+   "upstream": "ok",
+   "tests": 5,
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
+    }
+   ],
+   "langs": {
+    "ts": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rb": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "java": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "go": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "py": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rs": {
+     "status": "skip",
+     "reason": "not lowered"
+    }
+   },
+   "ms": 235
+  },
+  {
+   "id": "verina_basic_52",
+   "name": "BubbleSort",
+   "upstream": "ok",
+   "tests": 5,
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
+    }
+   ],
+   "langs": {
+    "ts": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rb": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "java": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "go": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "py": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rs": {
+     "status": "skip",
+     "reason": "not lowered"
+    }
+   },
+   "ms": 217
+  },
+  {
+   "id": "verina_basic_53",
+   "name": "CalSum",
+   "upstream": "ok",
+   "tests": 5,
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
+    }
+   ],
+   "langs": {
+    "ts": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rb": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "java": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "go": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "py": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rs": {
+     "status": "skip",
+     "reason": "not lowered"
+    }
+   },
+   "ms": 209
+  },
+  {
+   "id": "verina_basic_54",
+   "name": "CanyonSearch",
+   "upstream": "ok",
+   "tests": 5,
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
+    }
+   ],
+   "langs": {
+    "ts": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rb": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "java": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "go": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "py": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rs": {
+     "status": "skip",
+     "reason": "not lowered"
+    }
+   },
+   "ms": 226
+  },
+  {
+   "id": "verina_basic_55",
+   "name": "Compare",
+   "upstream": "ok",
+   "tests": 2,
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
+    }
+   ],
+   "langs": {
+    "ts": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rb": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "java": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "go": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "py": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rs": {
+     "status": "skip",
+     "reason": "not lowered"
+    }
+   },
+   "ms": 246
+  },
+  {
+   "id": "verina_basic_56",
+   "name": "copy",
+   "upstream": "ok",
+   "tests": 5,
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
+    }
+   ],
+   "langs": {
+    "ts": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rb": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "java": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "go": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "py": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rs": {
+     "status": "skip",
+     "reason": "not lowered"
+    }
+   },
+   "ms": 301
+  },
+  {
+   "id": "verina_basic_57",
+   "name": "CountLessThan",
+   "upstream": "ok",
+   "tests": 5,
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
+    }
+   ],
+   "langs": {
+    "ts": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rb": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "java": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "go": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "py": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rs": {
+     "status": "skip",
+     "reason": "not lowered"
+    }
+   },
+   "ms": 232
+  },
+  {
+   "id": "verina_basic_58",
+   "name": "double_array_elements",
+   "upstream": "ok",
+   "tests": 5,
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
+    }
+   ],
+   "langs": {
+    "ts": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rb": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "java": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "go": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "py": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rs": {
+     "status": "skip",
+     "reason": "not lowered"
+    }
+   },
+   "ms": 311
+  },
+  {
+   "id": "verina_basic_59",
+   "name": "DoubleQuadruple",
+   "upstream": "ok",
+   "tests": 5,
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
+    }
+   ],
+   "langs": {
+    "ts": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rb": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "java": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "go": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "py": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rs": {
+     "status": "skip",
+     "reason": "not lowered"
+    }
+   },
+   "ms": 220
+  },
+  {
+   "id": "verina_basic_60",
+   "name": "FindEvenNumbers",
+   "upstream": "ok",
+   "tests": 7,
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
+    }
+   ],
+   "langs": {
+    "ts": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rb": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "java": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "go": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "py": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rs": {
+     "status": "skip",
+     "reason": "not lowered"
+    }
+   },
+   "ms": 280
+  },
+  {
+   "id": "verina_basic_62",
+   "name": "Find",
+   "upstream": "ok",
+   "tests": 5,
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
+    }
+   ],
+   "langs": {
+    "ts": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rb": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "java": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "go": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "py": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rs": {
+     "status": "skip",
+     "reason": "not lowered"
+    }
+   },
+   "ms": 201
+  },
+  {
+   "id": "verina_basic_63",
+   "name": "has_close_elements",
+   "upstream": "ok",
+   "tests": 5,
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
+    }
+   ],
+   "langs": {
+    "ts": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rb": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "java": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "go": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "py": {
+     "status": "skip",
+     "reason": "not lowered"
+    },
+    "rs": {
+     "status": "skip",
+     "reason": "not lowered"
+    }
+   },
+   "ms": 330
   },
   {
    "id": "verina_basic_65",
    "name": "SquareRoot",
    "upstream": "ok",
    "tests": 5,
-   "lowered": true,
-   "sig": {
-    "params": [
-     "nat"
-    ],
-    "ret": "nat"
-   },
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
+    }
+   ],
    "langs": {
     "ts": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 147
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rb": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 80
+     "status": "skip",
+     "reason": "not lowered"
     },
     "java": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 80
+     "status": "skip",
+     "reason": "not lowered"
     },
     "go": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 3
+     "status": "skip",
+     "reason": "not lowered"
     },
     "py": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 56
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rs": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 2
+     "status": "skip",
+     "reason": "not lowered"
     }
    },
-   "ms": 29212
+   "ms": 234
   },
   {
    "id": "verina_basic_66",
    "name": "ComputeIsEven",
    "upstream": "ok",
    "tests": 5,
-   "lowered": true,
-   "sig": {
-    "params": [
-     "int"
-    ],
-    "ret": "bool"
-   },
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
+    }
+   ],
    "langs": {
     "ts": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 176
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rb": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 63
+     "status": "skip",
+     "reason": "not lowered"
     },
     "java": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 110
+     "status": "skip",
+     "reason": "not lowered"
     },
     "go": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 3
+     "status": "skip",
+     "reason": "not lowered"
     },
     "py": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 58
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rs": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 3
+     "status": "skip",
+     "reason": "not lowered"
     }
    },
-   "ms": 28034
+   "ms": 346
   },
   {
    "id": "verina_basic_67",
    "name": "IsPalindrome",
    "upstream": "ok",
    "tests": 5,
-   "lowered": true,
-   "sig": {
-    "params": [
-     {
-      "of": "char",
-      "k": "list"
-     }
-    ],
-    "ret": "bool"
-   },
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
+    }
+   ],
    "langs": {
     "ts": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 218
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rb": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 495
+     "status": "skip",
+     "reason": "not lowered"
     },
     "java": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 68
+     "status": "skip",
+     "reason": "not lowered"
     },
     "go": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 5
+     "status": "skip",
+     "reason": "not lowered"
     },
     "py": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 67
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rs": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 4
+     "status": "skip",
+     "reason": "not lowered"
     }
    },
-   "ms": 36973
+   "ms": 372
   },
   {
    "id": "verina_basic_68",
    "name": "LinearSearch",
    "upstream": "ok",
    "tests": 5,
-   "lowered": true,
-   "sig": {
-    "params": [
-     {
-      "of": "int",
-      "k": "array"
-     },
-     "int"
-    ],
-    "ret": "nat"
-   },
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
+    }
+   ],
    "langs": {
     "ts": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 165
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rb": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 77
+     "status": "skip",
+     "reason": "not lowered"
     },
     "java": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 143
+     "status": "skip",
+     "reason": "not lowered"
     },
     "go": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 3
+     "status": "skip",
+     "reason": "not lowered"
     },
     "py": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 57
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rs": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 2
+     "status": "skip",
+     "reason": "not lowered"
     }
    },
-   "ms": 28121
+   "ms": 269
   },
   {
    "id": "verina_basic_69",
    "name": "LinearSearch",
    "upstream": "ok",
    "tests": 5,
-   "lowered": true,
-   "sig": {
-    "params": [
-     {
-      "of": "int",
-      "k": "array"
-     },
-     "int"
-    ],
-    "ret": "nat"
-   },
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
+    }
+   ],
    "langs": {
     "ts": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 124
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rb": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 66
+     "status": "skip",
+     "reason": "not lowered"
     },
     "java": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 75
+     "status": "skip",
+     "reason": "not lowered"
     },
     "go": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 3
+     "status": "skip",
+     "reason": "not lowered"
     },
     "py": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 76
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rs": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 2
+     "status": "skip",
+     "reason": "not lowered"
     }
    },
-   "ms": 27404
+   "ms": 216
   },
   {
    "id": "verina_basic_70",
    "name": "LinearSearch3",
    "upstream": "ok",
    "tests": 5,
-   "vectorsError": "/work/corpus/vectors/verina_basic_70.lean:7:57: error(lean.synthInstanceFailed): failed to synthesize instance of type class\n  Corpus.Enc (Int → Bool)\n\nHint: Type class instance resolution failures can be inspected with the `set_option trace.Meta.synthInstance true` command.\n/work/corpus/vectors/verina_basic_70.lean:8:61: error(lean.synthInstanceFailed): failed to synthesize instance of type class\n  Corpus.Enc (Int → Bool)\n\nHint: Type class instance resolution failures can be inspected with the `set_option trace.Meta.synthInstance true` command.\n/work/corpus/vectors/verina_basic_70.lean:9:57: error(lean.synthInstanceFailed): failed to synthesize instance of type class\n  Corpus.Enc (Int → Bool)\n\nHint: Type class instance resolution failures can be inspected with the `set_option trace.Meta.s…",
-   "lowered": true,
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
+    }
+   ],
    "langs": {
     "ts": {
      "status": "skip",
-     "reason": "no Lean results (vectors did not run)"
+     "reason": "not lowered"
     },
     "rb": {
      "status": "skip",
-     "reason": "no Lean results (vectors did not run)"
+     "reason": "not lowered"
     },
     "java": {
      "status": "skip",
-     "reason": "no Lean results (vectors did not run)"
+     "reason": "not lowered"
     },
     "go": {
      "status": "skip",
-     "reason": "no Lean results (vectors did not run)"
+     "reason": "not lowered"
     },
     "py": {
      "status": "skip",
-     "reason": "no Lean results (vectors did not run)"
+     "reason": "not lowered"
     },
     "rs": {
      "status": "skip",
-     "reason": "no Lean results (vectors did not run)"
+     "reason": "not lowered"
     }
    },
-   "ms": 1932
+   "ms": 273
   },
   {
    "id": "verina_basic_71",
    "name": "LongestCommonPrefix",
    "upstream": "ok",
    "tests": 5,
-   "lowered": true,
-   "sig": {
-    "params": [
-     {
-      "of": "char",
-      "k": "list"
-     },
-     {
-      "of": "char",
-      "k": "list"
-     }
-    ],
-    "ret": {
-     "of": "char",
-     "k": "list"
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
     }
-   },
+   ],
    "langs": {
     "ts": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 134
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rb": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 492
+     "status": "skip",
+     "reason": "not lowered"
     },
     "java": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 131
+     "status": "skip",
+     "reason": "not lowered"
     },
     "go": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 3
+     "status": "skip",
+     "reason": "not lowered"
     },
     "py": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 57
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rs": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 3
+     "status": "skip",
+     "reason": "not lowered"
     }
    },
-   "ms": 36961
+   "ms": 324
   },
   {
    "id": "verina_basic_72",
    "name": "append",
    "upstream": "ok",
    "tests": 5,
-   "lowered": true,
-   "sig": {
-    "params": [
-     {
-      "of": "int",
-      "k": "array"
-     },
-     "int"
-    ],
-    "ret": {
-     "of": "int",
-     "k": "array"
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
     }
-   },
+   ],
    "langs": {
     "ts": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 135
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rb": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 65
+     "status": "skip",
+     "reason": "not lowered"
     },
     "java": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 75
+     "status": "skip",
+     "reason": "not lowered"
     },
     "go": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 4
+     "status": "skip",
+     "reason": "not lowered"
     },
     "py": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 61
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rs": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 2
+     "status": "skip",
+     "reason": "not lowered"
     }
    },
-   "ms": 28722
+   "ms": 260
   },
   {
    "id": "verina_basic_73",
    "name": "Match",
    "upstream": "ok",
    "tests": 5,
-   "lowered": true,
-   "sig": {
-    "params": [
-     "string",
-     "string"
-    ],
-    "ret": "bool"
-   },
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
+    }
+   ],
    "langs": {
     "ts": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 167
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rb": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 64
+     "status": "skip",
+     "reason": "not lowered"
     },
     "java": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 82
+     "status": "skip",
+     "reason": "not lowered"
     },
     "go": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 3
+     "status": "skip",
+     "reason": "not lowered"
     },
     "py": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 58
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rs": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 3
+     "status": "skip",
+     "reason": "not lowered"
     }
    },
-   "ms": 28034
+   "ms": 276
   },
   {
    "id": "verina_basic_74",
    "name": "maxArray",
    "upstream": "ok",
    "tests": 5,
-   "lowered": true,
-   "sig": {
-    "params": [
-     {
-      "of": "int",
-      "k": "array"
-     }
-    ],
-    "ret": "int"
-   },
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
+    }
+   ],
    "langs": {
     "ts": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 140
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rb": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 69
+     "status": "skip",
+     "reason": "not lowered"
     },
     "java": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 175
+     "status": "skip",
+     "reason": "not lowered"
     },
     "go": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 5
+     "status": "skip",
+     "reason": "not lowered"
     },
     "py": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 67
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rs": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 2
+     "status": "skip",
+     "reason": "not lowered"
     }
    },
-   "ms": 26780
+   "ms": 294
   },
   {
    "id": "verina_basic_75",
    "name": "minArray",
    "upstream": "ok",
    "tests": 5,
-   "lowered": true,
-   "sig": {
-    "params": [
-     {
-      "of": "int",
-      "k": "array"
-     }
-    ],
-    "ret": "int"
-   },
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
+    }
+   ],
    "langs": {
     "ts": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 123
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rb": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 64
+     "status": "skip",
+     "reason": "not lowered"
     },
     "java": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 78
+     "status": "skip",
+     "reason": "not lowered"
     },
     "go": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 3
+     "status": "skip",
+     "reason": "not lowered"
     },
     "py": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 66
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rs": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 2
+     "status": "skip",
+     "reason": "not lowered"
     }
    },
-   "ms": 26681
+   "ms": 275
   },
   {
    "id": "verina_basic_76",
    "name": "myMin",
    "upstream": "ok",
    "tests": 5,
-   "lowered": true,
-   "sig": {
-    "params": [
-     "int",
-     "int"
-    ],
-    "ret": "int"
-   },
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
+    }
+   ],
    "langs": {
     "ts": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 99
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rb": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 63
+     "status": "skip",
+     "reason": "not lowered"
     },
     "java": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 58
+     "status": "skip",
+     "reason": "not lowered"
     },
     "go": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 3
+     "status": "skip",
+     "reason": "not lowered"
     },
     "py": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 33
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rs": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 2
+     "status": "skip",
+     "reason": "not lowered"
     }
    },
-   "ms": 26525
+   "ms": 287
   },
   {
    "id": "verina_basic_77",
    "name": "modify_array_element",
    "upstream": "ok",
    "tests": 5,
-   "lowered": true,
-   "sig": {
-    "params": [
-     {
-      "of": {
-       "of": "nat",
-       "k": "array"
-      },
-      "k": "array"
-     },
-     "nat",
-     "nat",
-     "nat"
-    ],
-    "ret": {
-     "of": {
-      "of": "nat",
-      "k": "array"
-     },
-     "k": "array"
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
     }
-   },
+   ],
    "langs": {
     "ts": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 156
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rb": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 65
+     "status": "skip",
+     "reason": "not lowered"
     },
     "java": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 107
+     "status": "skip",
+     "reason": "not lowered"
     },
     "go": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 3
+     "status": "skip",
+     "reason": "not lowered"
     },
     "py": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 56
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rs": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 3
+     "status": "skip",
+     "reason": "not lowered"
     }
    },
-   "ms": 28500
+   "ms": 301
   },
   {
    "id": "verina_basic_78",
    "name": "MultipleReturns",
    "upstream": "ok",
    "tests": 5,
-   "lowered": true,
-   "sig": {
-    "params": [
-     "int",
-     "int"
-    ],
-    "ret": {
-     "snd": "int",
-     "k": "prod",
-     "fst": "int"
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
     }
-   },
+   ],
    "langs": {
     "ts": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 78
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rb": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 62
+     "status": "skip",
+     "reason": "not lowered"
     },
     "java": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 113
+     "status": "skip",
+     "reason": "not lowered"
     },
     "go": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 3
+     "status": "skip",
+     "reason": "not lowered"
     },
     "py": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 33
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rs": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 3
+     "status": "skip",
+     "reason": "not lowered"
     }
    },
-   "ms": 27456
+   "ms": 338
   },
   {
    "id": "verina_basic_79",
    "name": "onlineMax",
    "upstream": "ok",
    "tests": 7,
-   "lowered": true,
-   "sig": {
-    "params": [
-     {
-      "of": "int",
-      "k": "array"
-     },
-     "nat"
-    ],
-    "ret": {
-     "snd": "nat",
-     "k": "prod",
-     "fst": "int"
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
     }
-   },
+   ],
    "langs": {
     "ts": {
-     "status": "pass",
-     "cases": 7,
-     "ms": 157
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rb": {
-     "status": "pass",
-     "cases": 7,
-     "ms": 68
+     "status": "skip",
+     "reason": "not lowered"
     },
     "java": {
-     "status": "pass",
-     "cases": 7,
-     "ms": 82
+     "status": "skip",
+     "reason": "not lowered"
     },
     "go": {
-     "status": "pass",
-     "cases": 7,
-     "ms": 3
+     "status": "skip",
+     "reason": "not lowered"
     },
     "py": {
-     "status": "pass",
-     "cases": 7,
-     "ms": 58
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rs": {
-     "status": "pass",
-     "cases": 7,
-     "ms": 2
+     "status": "skip",
+     "reason": "not lowered"
     }
    },
-   "ms": 27941
+   "ms": 215
   },
   {
    "id": "verina_basic_80",
    "name": "only_once",
    "upstream": "ok",
    "tests": 5,
-   "lowered": true,
-   "sig": {
-    "params": [
-     {
-      "of": "int",
-      "k": "array"
-     },
-     "int"
-    ],
-    "ret": "bool"
-   },
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
+    }
+   ],
    "langs": {
     "ts": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 83
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rb": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 66
+     "status": "skip",
+     "reason": "not lowered"
     },
     "java": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 99
+     "status": "skip",
+     "reason": "not lowered"
     },
     "go": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 3
+     "status": "skip",
+     "reason": "not lowered"
     },
     "py": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 35
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rs": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 8
+     "status": "skip",
+     "reason": "not lowered"
     }
    },
-   "ms": 26806
+   "ms": 255
   },
   {
    "id": "verina_basic_81",
    "name": "DivisionFunction",
    "upstream": "ok",
    "tests": 5,
-   "lowered": true,
-   "sig": {
-    "params": [
-     "nat",
-     "nat"
-    ],
-    "ret": {
-     "snd": "int",
-     "k": "prod",
-     "fst": "int"
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
     }
-   },
+   ],
    "langs": {
     "ts": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 160
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rb": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 66
+     "status": "skip",
+     "reason": "not lowered"
     },
     "java": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 123
+     "status": "skip",
+     "reason": "not lowered"
     },
     "go": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 4
+     "status": "skip",
+     "reason": "not lowered"
     },
     "py": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 59
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rs": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 3
+     "status": "skip",
+     "reason": "not lowered"
     }
    },
-   "ms": 27343
+   "ms": 357
   },
   {
    "id": "verina_basic_82",
    "name": "remove_front",
    "upstream": "ok",
    "tests": 5,
-   "lowered": true,
-   "sig": {
-    "params": [
-     {
-      "of": "int",
-      "k": "array"
-     }
-    ],
-    "ret": {
-     "of": "int",
-     "k": "array"
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
     }
-   },
+   ],
    "langs": {
     "ts": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 124
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rb": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 63
+     "status": "skip",
+     "reason": "not lowered"
     },
     "java": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 63
+     "status": "skip",
+     "reason": "not lowered"
     },
     "go": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 3
+     "status": "skip",
+     "reason": "not lowered"
     },
     "py": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 56
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rs": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 3
+     "status": "skip",
+     "reason": "not lowered"
     }
    },
-   "ms": 27048
+   "ms": 458
   },
   {
    "id": "verina_basic_84",
    "name": "replace",
    "upstream": "ok",
    "tests": 5,
-   "lowered": true,
-   "sig": {
-    "params": [
-     {
-      "of": "int",
-      "k": "array"
-     },
-     "int"
-    ],
-    "ret": {
-     "of": "int",
-     "k": "array"
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
     }
-   },
+   ],
    "langs": {
     "ts": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 209
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rb": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 64
+     "status": "skip",
+     "reason": "not lowered"
     },
     "java": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 85
+     "status": "skip",
+     "reason": "not lowered"
     },
     "go": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 3
+     "status": "skip",
+     "reason": "not lowered"
     },
     "py": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 67
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rs": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 2
+     "status": "skip",
+     "reason": "not lowered"
     }
    },
-   "ms": 28410
+   "ms": 344
   },
   {
    "id": "verina_basic_85",
    "name": "reverse",
    "upstream": "ok",
    "tests": 5,
-   "lowered": true,
-   "sig": {
-    "params": [
-     {
-      "of": "int",
-      "k": "array"
-     }
-    ],
-    "ret": {
-     "of": "int",
-     "k": "array"
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
     }
-   },
+   ],
    "langs": {
     "ts": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 139
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rb": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 67
+     "status": "skip",
+     "reason": "not lowered"
     },
     "java": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 74
+     "status": "skip",
+     "reason": "not lowered"
     },
     "go": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 2
+     "status": "skip",
+     "reason": "not lowered"
     },
     "py": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 57
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rs": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 3
+     "status": "skip",
+     "reason": "not lowered"
     }
    },
-   "ms": 28228
+   "ms": 263
   },
   {
    "id": "verina_basic_87",
    "name": "SelectionSort",
    "upstream": "ok",
    "tests": 5,
-   "lowered": true,
-   "sig": {
-    "params": [
-     {
-      "of": "int",
-      "k": "array"
-     }
-    ],
-    "ret": {
-     "of": "int",
-     "k": "array"
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
     }
-   },
+   ],
    "langs": {
     "ts": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 143
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rb": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 66
+     "status": "skip",
+     "reason": "not lowered"
     },
     "java": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 72
+     "status": "skip",
+     "reason": "not lowered"
     },
     "go": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 4
+     "status": "skip",
+     "reason": "not lowered"
     },
     "py": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 58
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rs": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 2
+     "status": "skip",
+     "reason": "not lowered"
     }
    },
-   "ms": 27648
+   "ms": 371
   },
   {
    "id": "verina_basic_88",
    "name": "ToArray",
    "upstream": "ok",
    "tests": 5,
-   "lowered": true,
-   "sig": {
-    "params": [
-     {
-      "of": "int",
-      "k": "list"
-     }
-    ],
-    "ret": {
-     "of": "int",
-     "k": "array"
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
     }
-   },
+   ],
    "langs": {
     "ts": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 80
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rb": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 62
+     "status": "skip",
+     "reason": "not lowered"
     },
     "java": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 109
+     "status": "skip",
+     "reason": "not lowered"
     },
     "go": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 4
+     "status": "skip",
+     "reason": "not lowered"
     },
     "py": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 30
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rs": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 2
+     "status": "skip",
+     "reason": "not lowered"
     }
    },
-   "ms": 27392
+   "ms": 315
   },
   {
    "id": "verina_basic_89",
    "name": "SetToSeq",
    "upstream": "ok",
    "tests": 5,
-   "lowered": true,
-   "sig": {
-    "params": [
-     {
-      "of": "int",
-      "k": "list"
-     }
-    ],
-    "ret": {
-     "of": "int",
-     "k": "list"
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
     }
-   },
+   ],
    "langs": {
     "ts": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 244
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rb": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 71
+     "status": "skip",
+     "reason": "not lowered"
     },
     "java": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 133
+     "status": "skip",
+     "reason": "not lowered"
     },
     "go": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 7
+     "status": "skip",
+     "reason": "not lowered"
     },
     "py": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 68
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rs": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 3
+     "status": "skip",
+     "reason": "not lowered"
     }
    },
-   "ms": 28265
+   "ms": 351
   },
   {
    "id": "verina_basic_90",
    "name": "SlopeSearch",
    "upstream": "ok",
    "tests": 5,
-   "lowered": true,
-   "sig": {
-    "params": [
-     {
-      "of": {
-       "of": "int",
-       "k": "array"
-      },
-      "k": "array"
-     },
-     "int"
-    ],
-    "ret": {
-     "snd": "int",
-     "k": "prod",
-     "fst": "int"
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
     }
-   },
+   ],
    "langs": {
     "ts": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 141
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rb": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 68
+     "status": "skip",
+     "reason": "not lowered"
     },
     "java": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 86
+     "status": "skip",
+     "reason": "not lowered"
     },
     "go": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 4
+     "status": "skip",
+     "reason": "not lowered"
     },
     "py": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 57
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rs": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 2
+     "status": "skip",
+     "reason": "not lowered"
     }
    },
-   "ms": 27917
+   "ms": 350
   },
   {
    "id": "verina_basic_91",
    "name": "Swap",
    "upstream": "ok",
    "tests": 5,
-   "lowered": true,
-   "sig": {
-    "params": [
-     "int",
-     "int"
-    ],
-    "ret": {
-     "snd": "int",
-     "k": "prod",
-     "fst": "int"
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
     }
-   },
+   ],
    "langs": {
     "ts": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 98
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rb": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 62
+     "status": "skip",
+     "reason": "not lowered"
     },
     "java": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 119
+     "status": "skip",
+     "reason": "not lowered"
     },
     "go": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 3
+     "status": "skip",
+     "reason": "not lowered"
     },
     "py": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 36
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rs": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 3
+     "status": "skip",
+     "reason": "not lowered"
     }
    },
-   "ms": 28712
+   "ms": 219
   },
   {
    "id": "verina_basic_92",
    "name": "SwapArithmetic",
    "upstream": "ok",
    "tests": 5,
-   "lowered": true,
-   "sig": {
-    "params": [
-     "int",
-     "int"
-    ],
-    "ret": {
-     "snd": "int",
-     "k": "prod",
-     "fst": "int"
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
     }
-   },
+   ],
    "langs": {
     "ts": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 77
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rb": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 62
+     "status": "skip",
+     "reason": "not lowered"
     },
     "java": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 66
+     "status": "skip",
+     "reason": "not lowered"
     },
     "go": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 3
+     "status": "skip",
+     "reason": "not lowered"
     },
     "py": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 37
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rs": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 8
+     "status": "skip",
+     "reason": "not lowered"
     }
    },
-   "ms": 28364
+   "ms": 205
   },
   {
    "id": "verina_basic_93",
    "name": "SwapBitvectors",
    "upstream": "ok",
    "tests": 5,
-   "lowered": true,
-   "sig": {
-    "params": [
-     {
-      "k": "uint",
-      "bits": 8
-     },
-     {
-      "k": "uint",
-      "bits": 8
-     }
-    ],
-    "ret": {
-     "snd": {
-      "k": "uint",
-      "bits": 8
-     },
-     "k": "prod",
-     "fst": {
-      "k": "uint",
-      "bits": 8
-     }
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
     }
-   },
+   ],
    "langs": {
     "ts": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 141
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rb": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 79
+     "status": "skip",
+     "reason": "not lowered"
     },
     "java": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 181
+     "status": "skip",
+     "reason": "not lowered"
     },
     "go": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 3
+     "status": "skip",
+     "reason": "not lowered"
     },
     "py": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 30
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rs": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 2
+     "status": "skip",
+     "reason": "not lowered"
     }
    },
-   "ms": 26759
+   "ms": 335
   },
   {
    "id": "verina_basic_94",
    "name": "iter_copy",
    "upstream": "ok",
    "tests": 5,
-   "lowered": true,
-   "sig": {
-    "params": [
-     {
-      "of": "int",
-      "k": "array"
-     }
-    ],
-    "ret": {
-     "of": "int",
-     "k": "array"
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
     }
-   },
+   ],
    "langs": {
     "ts": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 140
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rb": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 66
+     "status": "skip",
+     "reason": "not lowered"
     },
     "java": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 75
+     "status": "skip",
+     "reason": "not lowered"
     },
     "go": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 3
+     "status": "skip",
+     "reason": "not lowered"
     },
     "py": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 59
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rs": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 2
+     "status": "skip",
+     "reason": "not lowered"
     }
    },
-   "ms": 27296
+   "ms": 335
   },
   {
    "id": "verina_basic_95",
    "name": "swap",
    "upstream": "ok",
    "tests": 5,
-   "lowered": true,
-   "sig": {
-    "params": [
-     {
-      "of": "int",
-      "k": "array"
-     },
-     "int",
-     "int"
-    ],
-    "ret": {
-     "of": "int",
-     "k": "array"
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
     }
-   },
+   ],
    "langs": {
     "ts": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 175
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rb": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 64
+     "status": "skip",
+     "reason": "not lowered"
     },
     "java": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 77
+     "status": "skip",
+     "reason": "not lowered"
     },
     "go": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 3
+     "status": "skip",
+     "reason": "not lowered"
     },
     "py": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 57
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rs": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 3
+     "status": "skip",
+     "reason": "not lowered"
     }
    },
-   "ms": 26907
+   "ms": 228
   },
   {
    "id": "verina_basic_96",
    "name": "SwapSimultaneous",
    "upstream": "ok",
    "tests": 5,
-   "lowered": true,
-   "sig": {
-    "params": [
-     "int",
-     "int"
-    ],
-    "ret": {
-     "snd": "int",
-     "k": "prod",
-     "fst": "int"
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
     }
-   },
+   ],
    "langs": {
     "ts": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 78
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rb": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 57
+     "status": "skip",
+     "reason": "not lowered"
     },
     "java": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 115
+     "status": "skip",
+     "reason": "not lowered"
     },
     "go": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 2
+     "status": "skip",
+     "reason": "not lowered"
     },
     "py": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 33
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rs": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 3
+     "status": "skip",
+     "reason": "not lowered"
     }
    },
-   "ms": 26190
+   "ms": 296
   },
   {
    "id": "verina_basic_97",
    "name": "TestArrayElements",
    "upstream": "ok",
    "tests": 5,
-   "lowered": true,
-   "sig": {
-    "params": [
-     {
-      "of": "int",
-      "k": "array"
-     },
-     "nat"
-    ],
-    "ret": {
-     "of": "int",
-     "k": "array"
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
     }
-   },
+   ],
    "langs": {
     "ts": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 154
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rb": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 67
+     "status": "skip",
+     "reason": "not lowered"
     },
     "java": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 89
+     "status": "skip",
+     "reason": "not lowered"
     },
     "go": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 3
+     "status": "skip",
+     "reason": "not lowered"
     },
     "py": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 74
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rs": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 3
+     "status": "skip",
+     "reason": "not lowered"
     }
    },
-   "ms": 27344
+   "ms": 255
   },
   {
    "id": "verina_basic_98",
    "name": "Triple",
    "upstream": "ok",
    "tests": 5,
-   "lowered": true,
-   "sig": {
-    "params": [
-     "int"
-    ],
-    "ret": "int"
-   },
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
+    }
+   ],
    "langs": {
     "ts": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 81
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rb": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 60
+     "status": "skip",
+     "reason": "not lowered"
     },
     "java": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 126
+     "status": "skip",
+     "reason": "not lowered"
     },
     "go": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 3
+     "status": "skip",
+     "reason": "not lowered"
     },
     "py": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 31
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rs": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 3
+     "status": "skip",
+     "reason": "not lowered"
     }
    },
-   "ms": 27157
+   "ms": 286
   },
   {
    "id": "verina_basic_99",
    "name": "Triple",
    "upstream": "ok",
    "tests": 5,
-   "lowered": true,
-   "sig": {
-    "params": [
-     "int"
-    ],
-    "ret": "int"
-   },
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
+    }
+   ],
    "langs": {
     "ts": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 160
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rb": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 78
+     "status": "skip",
+     "reason": "not lowered"
     },
     "java": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 66
+     "status": "skip",
+     "reason": "not lowered"
     },
     "go": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 2
+     "status": "skip",
+     "reason": "not lowered"
     },
     "py": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 55
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rs": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 2
+     "status": "skip",
+     "reason": "not lowered"
     }
    },
-   "ms": 26767
+   "ms": 225
   },
   {
    "id": "verina_basic_100",
    "name": "Triple",
    "upstream": "ok",
    "tests": 5,
-   "lowered": true,
-   "sig": {
-    "params": [
-     "int"
-    ],
-    "ret": "int"
-   },
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
+    }
+   ],
    "langs": {
     "ts": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 82
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rb": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 75
+     "status": "skip",
+     "reason": "not lowered"
     },
     "java": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 93
+     "status": "skip",
+     "reason": "not lowered"
     },
     "go": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 4
+     "status": "skip",
+     "reason": "not lowered"
     },
     "py": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 38
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rs": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 2
+     "status": "skip",
+     "reason": "not lowered"
     }
    },
-   "ms": 26666
+   "ms": 287
   },
   {
    "id": "verina_basic_101",
    "name": "Triple",
    "upstream": "ok",
    "tests": 5,
-   "lowered": true,
-   "sig": {
-    "params": [
-     "int"
-    ],
-    "ret": "int"
-   },
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
+    }
+   ],
    "langs": {
     "ts": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 87
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rb": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 64
+     "status": "skip",
+     "reason": "not lowered"
     },
     "java": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 108
+     "status": "skip",
+     "reason": "not lowered"
     },
     "go": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 3
+     "status": "skip",
+     "reason": "not lowered"
     },
     "py": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 32
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rs": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 4
+     "status": "skip",
+     "reason": "not lowered"
     }
    },
-   "ms": 27216
+   "ms": 267
   },
   {
    "id": "verina_basic_102",
    "name": "twoSum",
    "upstream": "ok",
    "tests": 7,
-   "lowered": true,
-   "sig": {
-    "params": [
-     {
-      "of": "int",
-      "k": "array"
-     },
-     "int"
-    ],
-    "ret": {
-     "snd": "nat",
-     "k": "prod",
-     "fst": "nat"
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
     }
-   },
+   ],
    "langs": {
     "ts": {
-     "status": "pass",
-     "cases": 7,
-     "ms": 139
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rb": {
-     "status": "pass",
-     "cases": 7,
-     "ms": 67
+     "status": "skip",
+     "reason": "not lowered"
     },
     "java": {
-     "status": "pass",
-     "cases": 7,
-     "ms": 86
+     "status": "skip",
+     "reason": "not lowered"
     },
     "go": {
-     "status": "pass",
-     "cases": 7,
-     "ms": 3
+     "status": "skip",
+     "reason": "not lowered"
     },
     "py": {
-     "status": "pass",
-     "cases": 7,
-     "ms": 58
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rs": {
-     "status": "pass",
-     "cases": 7,
-     "ms": 10
+     "status": "skip",
+     "reason": "not lowered"
     }
    },
-   "ms": 27189
+   "ms": 287
   },
   {
    "id": "verina_basic_103",
    "name": "UpdateElements",
    "upstream": "ok",
    "tests": 5,
-   "lowered": true,
-   "sig": {
-    "params": [
-     {
-      "of": "int",
-      "k": "array"
-     }
-    ],
-    "ret": {
-     "of": "int",
-     "k": "array"
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
     }
-   },
+   ],
    "langs": {
     "ts": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 160
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rb": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 66
+     "status": "skip",
+     "reason": "not lowered"
     },
     "java": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 69
+     "status": "skip",
+     "reason": "not lowered"
     },
     "go": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 4
+     "status": "skip",
+     "reason": "not lowered"
     },
     "py": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 87
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rs": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 3
+     "status": "skip",
+     "reason": "not lowered"
     }
    },
-   "ms": 26634
+   "ms": 264
   },
   {
    "id": "verina_basic_104",
    "name": "update_map",
    "upstream": "ok",
    "tests": 5,
-   "vectorsError": "/work/corpus/vectors/verina_basic_104.lean:7:17: error(lean.synthInstanceFailed): failed to synthesize instance of type class\n  Corpus.Enc (Map Int Int)\n\nHint: Type class instance resolution failures can be inspected with the `set_option trace.Meta.synthInstance true` command.\n/work/corpus/vectors/verina_basic_104.lean:7:66: error(lean.synthInstanceFailed): failed to synthesize instance of type class\n  Corpus.Enc (Map Int Int)\n\nHint: Type class instance resolution failures can be inspected with the `set_option trace.Meta.synthInstance true` command.\n/work/corpus/vectors/verina_basic_104.lean:7:116: error(lean.synthInstanceFailed): failed to synthesize instance of type class\n  Corpus.Enc (Map Int Int)\n\nHint: Type class instance resolution failures can be inspected with the `set_option trace…",
-   "lowered": true,
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
+    }
+   ],
    "langs": {
     "ts": {
      "status": "skip",
-     "reason": "no Lean results (vectors did not run)"
+     "reason": "not lowered"
     },
     "rb": {
      "status": "skip",
-     "reason": "no Lean results (vectors did not run)"
+     "reason": "not lowered"
     },
     "java": {
      "status": "skip",
-     "reason": "no Lean results (vectors did not run)"
+     "reason": "not lowered"
     },
     "go": {
      "status": "skip",
-     "reason": "no Lean results (vectors did not run)"
+     "reason": "not lowered"
     },
     "py": {
      "status": "skip",
-     "reason": "no Lean results (vectors did not run)"
+     "reason": "not lowered"
     },
     "rs": {
      "status": "skip",
-     "reason": "no Lean results (vectors did not run)"
+     "reason": "not lowered"
     }
    },
-   "ms": 2022
+   "ms": 327
   },
   {
    "id": "verina_basic_107",
    "name": "ComputeAvg",
    "upstream": "ok",
    "tests": 5,
-   "lowered": true,
-   "sig": {
-    "params": [
-     "int",
-     "int"
-    ],
-    "ret": "int"
-   },
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
+    }
+   ],
    "langs": {
     "ts": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 147
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rb": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 65
+     "status": "skip",
+     "reason": "not lowered"
     },
     "java": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 73
+     "status": "skip",
+     "reason": "not lowered"
     },
     "go": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 4
+     "status": "skip",
+     "reason": "not lowered"
     },
     "py": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 59
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rs": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 2
+     "status": "skip",
+     "reason": "not lowered"
     }
    },
-   "ms": 25917
+   "ms": 265
   },
   {
    "id": "verina_basic_108",
    "name": "below_zero",
    "upstream": "ok",
    "tests": 5,
-   "lowered": true,
-   "sig": {
-    "params": [
-     {
-      "of": "int",
-      "k": "list"
-     }
-    ],
-    "ret": {
-     "snd": "bool",
-     "k": "prod",
-     "fst": {
-      "of": "int",
-      "k": "array"
-     }
+   "vectorsError": "error: lakefile.toml:24:0: error: expected end of input\n\n",
+   "lowered": false,
+   "errors": [
+    {
+     "msg": "error: lakefile.toml:24:0: error: expected end of input\n\n"
     }
-   },
+   ],
    "langs": {
     "ts": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 143
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rb": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 64
+     "status": "skip",
+     "reason": "not lowered"
     },
     "java": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 66
+     "status": "skip",
+     "reason": "not lowered"
     },
     "go": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 3
+     "status": "skip",
+     "reason": "not lowered"
     },
     "py": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 53
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rs": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 2
+     "status": "skip",
+     "reason": "not lowered"
     }
    },
-   "ms": 20509
+   "ms": 236
   }
  ]
 }

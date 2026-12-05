@@ -63,6 +63,20 @@ export interface Cross {
   readonly k: bigint;
 }
 
+export type Mode = "on'" | "off";
+
+export type Move =
+  | { readonly tag: "go'"; readonly steps: bigint }
+  | { readonly tag: "stay" };
+
+export interface Odd {
+  readonly get_: bigint | null;
+  readonly head_: string;
+  readonly tag_: string;
+  readonly mode: Mode;
+  readonly move: Move;
+}
+
 /** Lean: `List.forIn'.loop._at_.Fixtures.Regress.appendLoop.spec_0` (Fixtures/Regress.lean:419) */
 function appendLoop_forInLoop(_as2: ReadonlyArray<readonly bigint[]>, as_: ReadonlyArray<readonly bigint[]>, b: readonly bigint[]): readonly bigint[] {
   let i: number = 0;
@@ -592,17 +606,22 @@ export function appendLoop(xss: ReadonlyArray<readonly bigint[]>): readonly bigi
   return appendLoop_forInLoop(xss, xss, out);
 }
 
-/** Lean: `Fixtures.Regress.init` (Fixtures/Regress.lean:427) */
+/** Lean: `Fixtures.Regress.oddSample` (Fixtures/Regress.lean:450) */
+export function oddSample(): readonly Odd[] {
+  return [{ get_: 3n, head_: "h", tag_: "t", mode: "on'", move: { tag: "go'", steps: 2n } }, { get_: null, head_: "", tag_: "", mode: "off", move: { tag: "stay" } }];
+}
+
+/** Lean: `Fixtures.Regress.init` (Fixtures/Regress.lean:456) */
 function init(n: bigint): bigint {
   return n + 100n;
 }
 
-/** Lean: `Fixtures.Regress.main` (Fixtures/Regress.lean:431) */
+/** Lean: `Fixtures.Regress.main` (Fixtures/Regress.lean:460) */
 function main(n: bigint): bigint {
   return n * 2n;
 }
 
-/** Lean: `Fixtures.Regress.usesInit` (Fixtures/Regress.lean:433) */
+/** Lean: `Fixtures.Regress.usesInit` (Fixtures/Regress.lean:462) */
 export function usesInit(n: bigint): bigint {
   return main(init(n));
 }
