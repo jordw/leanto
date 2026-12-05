@@ -76,6 +76,7 @@ KINDS: dict[str, Callable[[list[str]], Case[Any]] | None] = {
     "regress.wide": lambda _: c(rt.prod_codec(G.narrow_codec, G.wide_codec), (G.narrow(G.bump_a(WIDE)), G.bump_a(WIDE))),
     "regress.pt": lambda _: c(rt.list_codec(G.pt_codec), (G.Pt(0, -5), G.Pt(7, 123456789012345678901234567890))),
     "regress.widths": lambda _: c(rt.prod_codec(U8, U64), G.widths(4294967295)),
+    "regress.meters": lambda a: c(rt.list_codec(G.meter_codec), G.meters(int(a[0]))),
     "semantics.pt": lambda _: c(M.pt_codec, M.Pt(-1, 1)),
     "semantics.enums": lambda _: c(rt.prod_codec(M.suit_codec, rt.list_codec(M.color_codec)), ("spades", ("red", "blue"))),
     "lib.split": lambda _: c(rt.prod_codec(rt.list_codec(L.order_codec), rt.list_codec(L.order_codec)),
@@ -113,7 +114,7 @@ KINDS: dict[str, Callable[[list[str]], Case[Any]] | None] = {
 
 
 def test_codecs_agree_with_leans_encoding_on_every_vector() -> None:
-    assert len(VECTORS) == 112
+    assert len(VECTORS) == 113
     seen: set[str] = set()
     for v in VECTORS:
         kind: str = v["kind"]

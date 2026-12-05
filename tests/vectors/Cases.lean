@@ -92,6 +92,14 @@ def main : IO Unit := do
   let partials := ["filterBy", "filterMod", "mapBy", "curry3", "overApply", "eraseDups", "eraseDupsStr",
       "eraseDupsPt", "force"].flatMap
     fun w => ["", "0", "3", "1,2,1,3,2", "5,4,3,2,1,0", "7,7,7"].map (s!"partial.{w}", ·)
+  -- `USize` arithmetic, which wraps at 2^64 (`Fixtures.USizes`): pairs of
+  -- edge values, and arrays with a factor
+  let edges : List Nat := [0, 1, 7, 2 ^ 32, 2 ^ 63, 2 ^ 64 - 1, 2 ^ 64, 2 ^ 64 + 5, 3 * 10 ^ 19]
+  let usizes := (["add", "sub", "mul", "divMod", "bits", "compare"].flatMap fun w =>
+      edges.flatMap fun a => edges.map fun b => (s!"usize.{w}", s!"{a},{b}")) ++
+    (["ofNat", "toNat", "lit", "widths"].flatMap fun w => edges.map fun a => (s!"usize.{w}", toString a)) ++
+    (["sumScaled", "sizeTimes", "getAt", "loopAndSize", "sizeAsState"].flatMap fun w =>
+      ["0", "1", "3,4,5", s!"{2 ^ 63},2,3", s!"{2 ^ 64 - 1},1,2,3", s!"{2 ^ 64 + 2},10,20,30"].map (s!"usize.{w}", ·))
   -- TypeScript printer edge cases (`Fixtures.Printing`)
   let prints := (["t,t", "t,f", "f,t", "f,f", "x,t", "x,f"].map ("print.getD", ·)) ++
     (["takeOne", "onSent", "allFirst", "underscores", "allAllowed", "restarted", "headOr"].flatMap fun w =>
@@ -112,6 +120,6 @@ def main : IO Unit := do
     "pushLoop", "pushShared", "setLoop", "pushCalls", "pushField", "setField", "fieldPush", "stepLoop", "nestedField",
     "fieldShared", "strPush", "strAppend", "strLength", "posWalk", "posFields", "posFresh", "posFindStr", "mapInsert",
     "mapShared", "mapTwoVersions"].flatMap fun w => [0, 1, 7].map fun k => (s!"perf.{w}", toString k)
-  let cases := (deep ++ parse ++ affixes ++ jps ++ enums ++ n53s ++ i53s ++ leases ++ fins ++ trees ++ nested ++ strs ++ pos ++ arrays ++ generic ++ partials ++ prints ++ globals ++ aliases ++ perfs).map fun (w, a) =>
+  let cases := (deep ++ parse ++ affixes ++ jps ++ enums ++ n53s ++ i53s ++ leases ++ fins ++ trees ++ nested ++ strs ++ pos ++ arrays ++ generic ++ partials ++ usizes ++ prints ++ globals ++ aliases ++ perfs).map fun (w, a) =>
     Json.mkObj [("which", .str w), ("arg", .str a), ("result", .str (run w a))]
   IO.println (Json.arr cases.toArray).pretty

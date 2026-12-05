@@ -272,6 +272,12 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
   `RangeError`. Generated codecs use `rt.uint8Codec`…`rt.uint64Codec`
   instead of calling `rt.uintCodec(b)` per value, and `rt.listCodec(c)` and
   the other combinators return one codec per argument (TS audit #9, #17).
+- `USize` is a `UInt64` in every language, as in Lean on a 64-bit platform
+  (the only kind leanto supports): its arithmetic wraps at 2^64 (`(1 :
+  USize) + (2^64 - 1)` was `2^64`, now `0`), `USize.ofNat` wraps, the
+  conversions to and from `UInt8`…`UInt64` work, and a `USize` field's
+  codec is `UInt64`'s (below 2^64). The index of a `for` loop over an
+  array stays a `Nat`: loops generate the same code (TS audit #7).
 
 ## [0.2.0] - 2026-11-30
 

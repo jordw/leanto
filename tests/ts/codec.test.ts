@@ -22,8 +22,8 @@ import { order } from "./gen/Fixtures/Classes.ts";
 import { MoneyCodec } from "./gen/Fixtures/Classes.codec.ts";
 import { split } from "./gen/Fixtures/Lib.ts";
 import { OrderCodec } from "./gen/Fixtures/Lib.codec.ts";
-import { bumpA, mkItem, narrow, widths } from "./gen/Fixtures/Regress.ts";
-import { LabeledCodec, NarrowCodec, PtCodec as RPtCodec, WideCodec } from "./gen/Fixtures/Regress.codec.ts";
+import { bumpA, meters, mkItem, narrow, widths } from "./gen/Fixtures/Regress.ts";
+import { LabeledCodec, MeterCodec, NarrowCodec, PtCodec as RPtCodec, WideCodec } from "./gen/Fixtures/Regress.codec.ts";
 import { ColorCodec, PtCodec as SPtCodec, SuitCodec } from "./gen/Fixtures/Semantics.codec.ts";
 import { PosNat_one, swap } from "./gen/Fixtures/Spike.ts";
 import { PairCodec, PosNatCodec, ShapeCodec } from "./gen/Fixtures/Spike.codec.ts";
@@ -106,6 +106,7 @@ const kinds: Record<string, (args: string[]) => Case> = {
   "regress.wide": () => c(rt.prodCodec(NarrowCodec, WideCodec), [narrow(bumpA(wide)), bumpA(wide)]),
   "regress.pt": () => c(rt.listCodec(RPtCodec), [{ x: 0n, y: -5n }, { x: 7n, y: 123456789012345678901234567890n }]),
   "regress.widths": () => c(rt.prodCodec(rt.uintCodec(8), rt.uintCodec(64)), widths(4294967295n)),
+  "regress.meters": ([n]) => c(rt.listCodec(MeterCodec), meters(BigInt(n!))),
   "semantics.pt": () => c(SPtCodec, { x: -1n, y: 1n }),
   "semantics.enums": () => c(rt.prodCodec(SuitCodec, rt.listCodec(ColorCodec)), ["spades", ["red", "blue"]]),
   "lib.split": () => c(rt.prodCodec(rt.listCodec(OrderCodec), rt.listCodec(OrderCodec)), split([

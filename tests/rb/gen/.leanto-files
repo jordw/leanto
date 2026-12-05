@@ -31,6 +31,7 @@ fixtures/spike.rb
 fixtures/str_pos.rb
 fixtures/strs.rb
 fixtures/trees.rb
+fixtures/u_sizes.rb
 fixtures/unused_param.rb
 fixtures/updates.rb
 fixtures/visibility.rb

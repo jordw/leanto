@@ -88,6 +88,7 @@ class CodecTest < Minitest::Test
       [Rt.list_codec(G.pt_codec), [G::Pt.new(0, -5), G::Pt.new(7, 123_456_789_012_345_678_901_234_567_890)]]
     },
     "regress.widths" => ->(_) { [Rt.prod_codec(U8, U64), G.widths(4_294_967_295)] },
+    "regress.meters" => ->(a) { [Rt.list_codec(G.meter_codec), G.meters(Integer(a[0]))] },
     "semantics.pt" => ->(_) { [M.pt_codec, M::Pt.new(-1, 1)] },
     "semantics.enums" => ->(_) { [Rt.prod_codec(M.suit_codec, Rt.list_codec(M.color_codec)), [:spades, %i[red blue]]] },
     "lib.split" => lambda { |_|
@@ -137,7 +138,7 @@ class CodecTest < Minitest::Test
   }.freeze
 
   def test_codecs_agree_with_leans_encoding_on_every_vector
-    assert_equal 112, VECTORS.size
+    assert_equal 113, VECTORS.size
     seen = {}
     VECTORS.each do |v|
       kind = v["kind"]

@@ -152,6 +152,7 @@ fn case(kind: &str, args: &[String]) -> Option<Case> {
             ]),
         ),
         "regress.widths" => c(rt::prod_codec(rt::uint8_codec(), rt::uint64_codec()), widths(4294967295)),
+        "regress.meters" => c(rt::list_codec(regress::meter_codec()), regress::meters(nat(arg(0)))),
         "semantics.pt" => c(semantics::pt_codec(), semantics::Pt { x: int("-1"), y: Nat::from(1) }),
         "semantics.enums" => c(
             rt::prod_codec(suit_codec(), rt::list_codec(color_codec())),
@@ -246,7 +247,7 @@ fn codecs_agree_with_leans_encoding_on_every_vector() {
         check(s(v, "json"), &format!("{kind} {}", args.join(" ")));
     }
     // the TypeScript test's kinds: every one has vectors
-    assert_eq!(seen.len(), 45, "kinds seen: {seen:?}");
+    assert_eq!(seen.len(), 46, "kinds seen: {seen:?}");
 }
 
 // Random values: a small seeded generator (the TypeScript test's).

@@ -8,6 +8,7 @@ import Fixtures.StrPos
 import Fixtures.ArrayLoops
 import Fixtures.GenericOption
 import Fixtures.Partial
+import Fixtures.USizes
 import Fixtures.Printing
 import Fixtures.Globals
 import Fixtures.Collide
@@ -36,6 +37,7 @@ small harness per language covers them all.
 * `arrays.*`: `for` loops over an `Array` (`Fixtures.ArrayLoops`);
 * `generic.*`: generic code used at an `Option` type (`Fixtures.GenericOption`);
 * `partial.*`: function values applied to too few or too many arguments (`Fixtures.Partial`);
+* `usize.*`: `USize` arithmetic, which wraps at 2^64 (`Fixtures.USizes`);
 * `print.*`: TypeScript printer edge cases (`Fixtures.Printing`);
 * `globals.*`: declarations named like JavaScript globals (`Fixtures.Globals`);
 * `collide.*`: names that collide once printed (`Fixtures.Collide`);
@@ -144,6 +146,7 @@ structure Result where
   | ["arrays", w] => Fixtures.ArrayLoops.runArrays w arg
   | ["generic", w] => Fixtures.GenericOption.runGeneric w arg
   | ["partial", w] => Fixtures.Partial.runPartial w arg
+  | ["usize", w] => Fixtures.USizes.runUSize w arg
   | ["print", w] => Fixtures.Printing.runPrinting w arg
   | ["globals", w] => Fixtures.Globals.runGlobals w arg
   | ["collide", w] => Fixtures.Collide.runCollide w arg

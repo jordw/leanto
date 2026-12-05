@@ -53,6 +53,7 @@ Fixtures/StrPos.ts
 Fixtures/Strs.ts
 Fixtures/Trees.codec.ts
 Fixtures/Trees.ts
+Fixtures/USizes.ts
 Fixtures/UnusedParam.codec.ts
 Fixtures/UnusedParam.ts
 Fixtures/Updates.ts
