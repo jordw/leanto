@@ -1156,6 +1156,10 @@ func MergeSort[A any](xs []A, le func(A, A) bool) []A {
 // first gives it its own copy, which is what every update cost before. The
 // versions of one line share a lock, so goroutines may share them as they
 // would any immutable value.
+//
+// == on two HashMaps (or on structs holding them) compares versions, not
+// entries: two maps with the same entries are != unless one is the other.
+// Equal compares entries.
 type HashMap[K comparable, V any] struct {
 	v *mapVersion[K, V]
 }
@@ -1512,6 +1516,26 @@ func SetInsertMany[K comparable](s HashMap[K, Unit], xs []K) HashMap[K, Unit] {
 // SetOfList is HashSet.ofList xs.
 func SetOfList[K comparable](xs []K) HashMap[K, Unit] {
 	return SetInsertMany(HashMap[K, Unit]{}, xs)
+}
+
+// Equal is whether h and o have the same keys, with values equal by eq
+// (for comparable values, MapEqual).
+func (h HashMap[K, V]) Equal(o HashMap[K, V], eq func(V, V) bool) bool {
+	if h.Len() != o.Len() {
+		return false
+	}
+	for k, v := range h.entries() {
+		w, ok := o.lookup(k)
+		if !ok || !eq(v, w) {
+			return false
+		}
+	}
+	return true
+}
+
+// MapEqual is whether a and b have the same entries.
+func MapEqual[K, V comparable](a, b HashMap[K, V]) bool {
+	return a.Equal(b, func(x, y V) bool { return x == y })
 }
 
 // SetEq is s₁ == s₂ on sets: the same elements.

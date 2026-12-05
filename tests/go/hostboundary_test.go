@@ -50,3 +50,19 @@ func TestEncodingJSONOnRuntimeTypes(t *testing.T) {
 		t.Errorf("Option: unmarshalled")
 	}
 }
+
+// == on maps compares versions; Equal and MapEqual compare entries.
+func TestMapEquality(t *testing.T) {
+	a := rt.HashMap[string, rt.Nat]{}.Insert("x", n(1)).Insert("y", n(2))
+	b := rt.HashMap[string, rt.Nat]{}.Insert("y", n(2)).Insert("x", n(1))
+	c := b.Insert("y", n(3))
+	if !rt.MapEqual(a, b) || !a.Equal(b, func(x, y rt.Nat) bool { return x == y }) {
+		t.Errorf("maps with the same entries are not Equal")
+	}
+	if rt.MapEqual(a, c) || rt.MapEqual(a, a.Erase("x")) {
+		t.Errorf("maps with different entries are Equal")
+	}
+	if !rt.MapEqual(b, b.Insert("z", n(0)).Erase("z")) {
+		t.Errorf("an old version and an undone update are not Equal")
+	}
+}
