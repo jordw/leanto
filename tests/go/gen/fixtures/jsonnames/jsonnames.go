@@ -116,7 +116,7 @@ type Dir string
 const (
 	DirNorth Dir = "north_"
 	DirSouth Dir = "south"
-	DirX     Dir = "_"
+	DirX     Dir = "x_"
 )
 
 // DirCodec is the JSON codec of Dir (Lean `Fixtures.JsonNames.Dir`, docs/design.md §3.5).

@@ -450,10 +450,10 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "list_filter", [p, xs] => return (s!"{← expr xs 19}.filter({← expr p 1})", 19)
   | "list_any", [xs, p] => return (s!"{← expr xs 19}.some({← expr p 1})", 19)
   | "list_all", [xs, p] => return (s!"{← expr xs 19}.every({← expr p 1})", 19)
-  | "list_find", [p, xs] => return (s!"{← expr xs 19}.find({← expr p 1}) ?? null", 4)
+  | "list_find", [p, xs] => return (s!"{← expr xs 19}.find({← expr p 1}) ?? null", 2)
   | "list_is_empty", [xs] => return (s!"{← expr xs 19}.length === 0", 8)
-  | "list_head", [xs] => return (s!"{← expr xs 19}[0] ?? null", 4)
-  | "list_last", [xs] => return (s!"{← expr xs 19}.at(-1) ?? null", 4)
+  | "list_head", [xs] => return (s!"{← expr xs 19}[0] ?? null", 2)
+  | "list_last", [xs] => return (s!"{← expr xs 19}.at(-1) ?? null", 2)
   | "list_zip_with", [f, xs, ys] => return (s!"{← rt "zipWith"}({← args [f, xs, ys]})", 19)
   | "list_foldr", [f, init, xs] => return (s!"{← rt "foldr"}({← args [f, init, xs]})", 19)
   | "list_map_idx", [f, xs] => return (s!"{← rt "mapIdx"}({← args [f, xs]})", 19)
@@ -464,7 +464,9 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "list_zip", [xs, ys] => return (s!"{← rt "zip"}({← args [xs, ys]})", 19)
   | "list_replicate", [n, a] => return (s!"{← rt "replicate"}({← args [n, a]})", 19)
   | "option_map", [f, o] => return (s!"{← rt "optionMap"}({← args [f, o]})", 19)
-  | "option_get_d", [o, d] => return (s!"{← expr o 5} ?? {← expr d 5}", 4)
+  -- `??` binds like `||` but cannot be mixed with `||` or `&&` unparenthesized
+  -- (a SyntaxError): precedence 2 makes them parenthesize it
+  | "option_get_d", [o, d] => return (s!"{← expr o 5} ?? {← expr d 5}", 2)
   | "option_is_some", [o] => return (s!"{← expr o 9} !== null", 8)
   | "option_is_none", [o] => return (s!"{← expr o 9} === null", 8)
   | "array_empty", _ => return ("[]", 20)
@@ -566,8 +568,12 @@ partial def stmt (s : Stmt) (ind : Nat) : PM String := withReader ({ · with ind
     -- (and where a list, option, … holds an enum: `["north", ...x]` would
     -- widen to `string[]`, TS2322)
     let types := (← read).types
-    let annot ← if needsAnnot e || (mentionsEnum types t && !(t matches .named ..) && !(e matches .var _)) then (do pure s!": {← ty t}")
-      else pure ""
+    -- (and a copy of a variable the loop reassigns from the copy:
+    -- `const r = result; result = f(r)` is TS7022 without one)
+    let mutables := (← get).mutables
+    let copiesMutable := match e with | .var x => mutables.contains x | _ => false
+    let annot ← if needsAnnot e || copiesMutable || (mentionsEnum types t && !(t matches .named ..) && !(e matches .var _))
+      then (do pure s!": {← ty t}") else pure ""
     let v ← expr e 1
     -- a copy of a union-typed variable assigned in a loop is cast to its
     -- type: TS would narrow it by the loop's assignments, which can depend

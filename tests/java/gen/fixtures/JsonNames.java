@@ -110,7 +110,7 @@ public final class JsonNames {
 
   /** Lean: `Fixtures.JsonNames.Dir` */
   public enum Dir {
-    north_, south, __;
+    north_, south, x_;
 
     /** JSON codec of `Dir` (Lean `Fixtures.JsonNames.Dir`, docs/design.md §3.5). */
     public static final Codec<JsonNames.Dir> CODEC = Codec.of(
@@ -118,7 +118,7 @@ public final class JsonNames {
           Codecs.str(out, switch (v) {
             case north_ -> "north'";
             case south -> "_south";
-            case __ -> "η";
+            case x_ -> "η";
           });
         },
         (j, path) -> {
@@ -154,7 +154,7 @@ public final class JsonNames {
     } else if (x2.equals(BigInteger.ONE)) {
       return Dir.south;
     } else {
-      return Dir.__;
+      return Dir.x_;
     }
   }
 

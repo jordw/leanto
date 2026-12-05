@@ -36,7 +36,7 @@ class C:
 type Shape = Circle_ | Square | C
 
 
-type Dir = Literal["north_", "south", "_"]
+type Dir = Literal["north_", "south", "x_"]
 
 
 def mk_rate(n: int) -> Rate:
@@ -57,7 +57,7 @@ def mk_dir(n: int) -> Dir:
     elif x2 == 1:
         return "south"
     else:
-        return "_"
+        return "x_"
 
 
 def rate_sum(r: Rate) -> int:
@@ -131,5 +131,5 @@ shape_codec: rt.Codec[Shape] = _shape_codec()
 """JSON codec of `Shape` (Lean `Fixtures.JsonNames.Shape`, docs/design.md §3.5)."""
 
 
-dir_codec: rt.Codec[Dir] = rt.enum_codec("Dir", ("north_", "south", "_"), ("north'", "_south", "η"))
+dir_codec: rt.Codec[Dir] = rt.enum_codec("Dir", ("north_", "south", "x_"), ("north'", "_south", "η"))
 """JSON codec of `Dir` (Lean `Fixtures.JsonNames.Dir`, docs/design.md §3.5)."""

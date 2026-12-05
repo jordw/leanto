@@ -37,6 +37,8 @@ Fixtures/NestedOption.ts
 Fixtures/Numbers.ts
 Fixtures/Partial.ts
 Fixtures/Perf.ts
+Fixtures/Printing.codec.ts
+Fixtures/Printing.ts
 Fixtures/Regress.codec.ts
 Fixtures/Regress.ts
 Fixtures/Regress/Child.ts

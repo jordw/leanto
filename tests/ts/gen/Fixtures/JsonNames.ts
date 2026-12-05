@@ -13,7 +13,7 @@ export type Shape =
   | { readonly tag: "square"; readonly side: bigint }
   | { readonly tag: "c"; readonly d: bigint; readonly x_: string };
 
-export type Dir = "north_" | "south" | "_";
+export type Dir = "north_" | "south" | "x_";
 
 /** Lean: `Fixtures.JsonNames.mkRate` (Fixtures/JsonNames.lean:28) */
 export function mkRate(n: bigint): Rate {
@@ -33,7 +33,7 @@ export function mkDir(n: bigint): Dir {
   } else if (x2 === 1n) {
     return "south";
   } else {
-    return "_";
+    return "x_";
   }
 }
 

@@ -317,8 +317,7 @@ def run_alias(w: str, n: int) -> str:
                     return (y3, rt.list_cons(y3, snd))
                 else:
                     return (y3, snd)
-            x142 = functools.reduce(_f, tuple(range(n * 3)), (x136, ()))
-            snd2 = x142[1]
+            snd2 = functools.reduce(_f, tuple(range(n * 3)), (x136, ()))[1]
             return list_to_string(x27, tuple(_show_map(m7) for m7 in snd2))
         elif w == "field":
             x149 = _build(n)

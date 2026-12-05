@@ -21,7 +21,7 @@ pub enum Shape {
 pub enum Dir {
     North,
     South,
-    T,
+    X,
 }
 
 /// JSON codec of `Rate` (Lean `Fixtures.JsonNames.Rate`, docs/design.md §3.5).
@@ -139,14 +139,14 @@ pub fn dir_codec() -> crate::rt::Codec<Dir> {
             crate::rt::json_str(out, match v {
                 Dir::North => "north'",
                 Dir::South => "_south",
-                Dir::T => "η",
+                Dir::X => "η",
             });
         },
         |j: &crate::rt::JsonValue, path: &str| -> Result<Dir, crate::rt::DecodeError> {
             Ok(match crate::rt::decode_enum(j, path, "Dir", &["north'", "_south", "η"])? {
                 0 => Dir::North,
                 1 => Dir::South,
-                _ => Dir::T,
+                _ => Dir::X,
             })
         },
     )
@@ -178,7 +178,7 @@ pub fn mk_shapes(n: Nat) -> List<Shape> {
 /// Lean: `Fixtures.JsonNames.mkDir` (Fixtures/JsonNames.lean:34)
 pub fn mk_dir(n: Nat) -> Dir {
     let x2 = n % 3;
-    if x2 == 0 { Dir::North } else if x2 == 1 { Dir::South } else { Dir::T }
+    if x2 == 0 { Dir::North } else if x2 == 1 { Dir::South } else { Dir::X }
 }
 
 /// Lean: `Fixtures.JsonNames.rateSum` (Fixtures/JsonNames.lean:40)

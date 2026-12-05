@@ -42,6 +42,7 @@ pub mod fixtures {
     pub mod numbers;
     pub mod partial;
     pub mod perf;
+    pub mod printing;
     pub mod regress;
     pub mod semantics;
     pub mod spike;

@@ -22,6 +22,7 @@ src/fixtures/nested_option.rs
 src/fixtures/numbers.rs
 src/fixtures/partial.rs
 src/fixtures/perf.rs
+src/fixtures/printing.rs
 src/fixtures/regress.rs
 src/fixtures/regress/child.rs
 src/fixtures/semantics.rs

@@ -326,7 +326,7 @@ function onRequestVote(n: Node, src: bigint, term: bigint, lastIndex: bigint, la
   } else {
     y3 = y4;
   }
-  const x13 = y3;
+  const x13: boolean = y3;
   if (x13) {
     return [{ ...n, currentTerm: x10, votedFor: src, heard: true }, [send(n, src, { tag: "vote", term: x10, granted: true })]] as const;
   } else {

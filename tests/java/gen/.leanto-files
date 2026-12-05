@@ -21,6 +21,7 @@ fixtures/NestedOption.java
 fixtures/Numbers.java
 fixtures/Partial.java
 fixtures/Perf.java
+fixtures/Printing.java
 fixtures/Regress.java
 fixtures/Semantics.java
 fixtures/Spike.java

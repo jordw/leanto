@@ -537,9 +537,11 @@ def localBase (n : Name) : String :=
   let cs := cs.map fun c => match greek.lookup c with
     | some l => l
     | none => if c.isAlphanum then c else '_'
+  -- never a leading `_` either (`η` would be `_`): the backends mark an
+  -- unused parameter with one, and `_` + `_` is `__`, the name of `ηη`
   let cs := match cs with
     | [] => ['x']
-    | c :: _ => if c.isDigit then 'x' :: cs else cs
+    | c :: _ => if c.isDigit || c == '_' then 'x' :: cs else cs
   String.ofList cs
 
 def isTempBinder (n : Name) : Bool :=
@@ -1476,7 +1478,9 @@ def tablePrim (n : Name) (args : Array (Arg .pure)) (op : String) (withUnit := f
   for a in args do
     match ty with
     | .forallE _ d b bi =>
-      if bi.isInstImplicit then insts := insts.push a
+      -- (`Std.HashMap.insert` takes its `BEq`/`Hashable` as plain implicit
+      -- arguments: an instance a `let` shares with `!=` is a value there)
+      if bi.isInstImplicit || d.isAppOf ``BEq || d.isAppOf ``Hashable then insts := insts.push a
       -- the `BEq` instance the operation is given (a local one too, as a
       -- `let`; one that is not a closed term is rejected unless it comes
       -- from `deriving DecidableEq`)
@@ -2210,8 +2214,12 @@ partial def lowerCases (cs : Cases .pure) : FnM (List Stmt) := do
     let mut out := #[]
     for (p, op) in ps.toList.zip ["prod_fst", "prod_snd"] do
       let t ← ty p.type
-      out := out.push (Stmt.let_ (← bind p.fvarId p.binderName t) t (.prim op [d]))
-    return out.toList ++ (← lowerCode k)
+      out := out.push (← bind p.fvarId p.binderName t, t, op)
+    let body ← lowerCode k
+    -- only the halves the body reads (`fun (k, _) => …` binds both;
+    -- TypeScript's `noUnusedLocals` rejects the other, TS6133)
+    let used := IR.countBlock none {} body
+    return (out.toList.filter (used.contains ·.1)).map (fun (n, t, op) => Stmt.let_ n t (.prim op [d])) ++ body
   | ``List | ``Option | ``Except =>
     let ctors : List (Name × List (Option String)) := match cs.typeName with
       | ``List => [(``List.nil, []), (``List.cons, [some "head", some "tail"])]

@@ -395,7 +395,7 @@ public final class Aliasing {
       boolean x114 = w.equals("snapshots");
       if (x114) {
         Map<String, BigInteger> x136 = Rt.mapEmpty();
-        Pair<Map<String, BigInteger>, List<Map<String, BigInteger>>> x142 = Rt.foldl(Rt.range(n.multiply(BigInteger.valueOf(3))), new Pair<>(x136, List.of()), (Pair<Map<String, BigInteger>, List<Map<String, BigInteger>>> x115, BigInteger i10) -> {
+        List<Map<String, BigInteger>> snd2 = Rt.foldl(Rt.range(n.multiply(BigInteger.valueOf(3))), new Pair<>(x136, List.of()), (Pair<Map<String, BigInteger>, List<Map<String, BigInteger>>> x115, BigInteger i10) -> {
           Map<String, BigInteger> fst = x115.fst();
           List<Map<String, BigInteger>> snd = x115.snd();
           Map<String, BigInteger> y3;
@@ -409,8 +409,7 @@ public final class Aliasing {
           } else {
             return new Pair<>(y3, snd);
           }
-        });
-        List<Map<String, BigInteger>> snd2 = x142.snd();
+        }).snd();
         return Lean.List_toString(x27, Rt.map(snd2, (Map<String, BigInteger> m7) -> showMap(m7)));
       } else if (w.equals("field")) {
         Map<String, BigInteger> x149 = build(n);

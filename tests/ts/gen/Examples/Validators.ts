@@ -37,7 +37,7 @@ export function luhnSum(x: readonly bigint[], x2: boolean): bigint {
           depth = rt.natSub(depth, 1n);
           const y2 = rt.stackTop(yStack);
           yStack = rt.stackPop(yStack);
-          const r2 = result;
+          const r2: bigint = result;
           result = y2 + r2;
           continue;
         }

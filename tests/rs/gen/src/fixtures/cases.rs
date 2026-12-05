@@ -12,6 +12,7 @@ use crate::fixtures::generic_option::run_generic;
 use crate::fixtures::nested_option::run_nested;
 use crate::fixtures::partial::run_partial;
 use crate::fixtures::perf::run_perf;
+use crate::fixtures::printing::run_printing;
 use crate::fixtures::str_pos::run_pos;
 use crate::fixtures::strs::run_strs;
 use crate::fixtures::trees::{chain_down, chain_sum, even_count, even_of_nat, expr_chain, expr_eval, expr_render, tree_depth, tree_full, tree_labels, tree_map_labels, tree_path, tree_render, tree_size, value_get_, value_render, value_sample, value_sum};
@@ -150,27 +151,27 @@ impl Result_ {
     }
 }
 
-/// Lean: `Fixtures.Cases.isClose` (Fixtures/Cases.lean:50)
+/// Lean: `Fixtures.Cases.isClose` (Fixtures/Cases.lean:52)
 pub fn is_close(a: Action) -> bool {
     a == Action::Close
 }
 
-/// Lean: `Fixtures.Cases.differ` (Fixtures/Cases.lean:51)
+/// Lean: `Fixtures.Cases.differ` (Fixtures/Cases.lean:53)
 pub fn differ(a: Action, b: Action) -> bool {
     a != b
 }
 
-/// Lean: `Fixtures.Cases.same` (Fixtures/Cases.lean:52)
+/// Lean: `Fixtures.Cases.same` (Fixtures/Cases.lean:54)
 pub fn same(a: Action, b: Action) -> bool {
     a == b
 }
 
-/// Lean: `Fixtures.Cases.action?` (Fixtures/Cases.lean:54)
+/// Lean: `Fixtures.Cases.action?` (Fixtures/Cases.lean:56)
 pub fn action_(s: String) -> Option<Action> {
     if s == "stop" { Some(Action::Stop) } else if s == "wake" { Some(Action::Wake) } else if s == "move" { Some(Action::Move) } else if s == "close" { Some(Action::Close) } else if s == "pause" { Some(Action::Pause) } else { None }
 }
 
-/// Lean: `Fixtures.Cases.joinPoints` (Fixtures/Cases.lean:65)
+/// Lean: `Fixtures.Cases.joinPoints` (Fixtures/Cases.lean:67)
 pub fn join_points(o: Option<Nat>, m: Mode, x: Int, credit: Nat) -> (Result_, Nat) {
     let f = |_x2: ()| Int::from(0);
     let y = match o.clone() {
@@ -211,7 +212,7 @@ pub fn join_points(o: Option<Nat>, m: Mode, x: Int, credit: Nat) -> (Result_, Na
     jp2(x - y6 + 1)
 }
 
-/// Lean: `Fixtures.Cases.showOpt` (Fixtures/Cases.lean:80)
+/// Lean: `Fixtures.Cases.showOpt` (Fixtures/Cases.lean:82)
 pub fn show_opt(o: Option<String>) -> String {
     match o {
         None => String::from("none"),
@@ -219,7 +220,7 @@ pub fn show_opt(o: Option<String>) -> String {
     }
 }
 
-/// Lean: `Fixtures.Cases.trees` (Fixtures/Cases.lean:85)
+/// Lean: `Fixtures.Cases.trees` (Fixtures/Cases.lean:87)
 pub fn trees(w: String, arg: String) -> String {
     let ns = rt::str_split_on(&arg, &String::from(",")).map(|x4| {
         let x5 = leanto_impl_string_to_nat_(x4);
@@ -255,7 +256,7 @@ pub fn trees(w: String, arg: String) -> String {
     } else { String::from("unknown") }
 }
 
-/// Lean: `Fixtures.Cases.deep` (Fixtures/Cases.lean:113)
+/// Lean: `Fixtures.Cases.deep` (Fixtures/Cases.lean:115)
 pub fn deep(which: String, n: Nat) -> String {
     let x6 = List::range(&n);
     let xs = x6.clone().map(|i| i * 7919 % 1000);
@@ -267,10 +268,10 @@ pub fn deep(which: String, n: Nat) -> String {
     } else { String::from("unknown") }
 }
 
-/// Lean: `Fixtures.Cases.run` (Fixtures/Cases.lean:131)
+/// Lean: `Fixtures.Cases.run` (Fixtures/Cases.lean:133)
 pub fn run(which: String, arg: String) -> String {
-    let f = Arc::new(move |n: Nat| n.to_string());
-    let f2 = |_x2: ()| Int::from(0);
+    let f = |_x: ()| Int::from(0);
+    let f2 = Arc::new(move |n: Nat| n.to_string());
     let x5 = inst_to_string_nat();
     let f3 = |_x6: List<String>| {
         let x8 = which == "startsWith";
@@ -303,7 +304,7 @@ pub fn run(which: String, arg: String) -> String {
                 }
             }
         } else if which == "toNat?" {
-            show_opt(leanto_impl_string_to_nat_(arg.clone()).map(f.as_ref()))
+            show_opt(leanto_impl_string_to_nat_(arg.clone()).map(f2.as_ref()))
         } else if which == "toInt?" {
             show_opt(leanto_impl_string_to_int_(arg.clone()).map(|a| a.to_string()))
         } else if which == "isNat" {
@@ -329,7 +330,7 @@ pub fn run(which: String, arg: String) -> String {
                         };
                         let jp2 = |y9: Int| {
                             let x76 = leanto_impl_string_to_int_(head4.clone());
-                            let y10 = x76.unwrap_or(f2(()));
+                            let y10 = x76.unwrap_or(f(()));
                             i53_ops(i53_of_int(&y9), i53_of_int(&y10))
                         };
                         let y11 = if tail4.is_empty() {
@@ -342,7 +343,7 @@ pub fn run(which: String, arg: String) -> String {
                             } else if which == "i53" {
                                 let x87 = leanto_impl_string_to_int_(head3);
                                 match x87 {
-                                    None => return jp2(f2(())),
+                                    None => return jp2(f(())),
                                     Some(val4) => return jp2(val4),
                                 }
                             } else {
@@ -604,36 +605,52 @@ pub fn run(which: String, arg: String) -> String {
                                             }
                                         }
                                     } else {
-                                        let y34 = if head15 == "alias" {
-                                            if tail15.is_empty() { List::cons(String::from("alias"), tail15) } else {
+                                        let y34: List<String>;
+                                        if head15 == "print" {
+                                            if tail15.is_empty() {
+                                                y34 = List::cons(String::from("print"), tail15);
+                                            } else {
                                                 let head24 = tail15[0].clone();
                                                 let tail24 = tail15.clone().skip(1);
                                                 if tail24.is_empty() {
-                                                    let x373 = leanto_impl_string_to_nat_(arg);
-                                                    match x373 {
-                                                        None => return run_alias(head24, Nat::from(0)),
-                                                        Some(val17) => return run_alias(head24, val17),
-                                                    }
-                                                } else { List::cons(String::from("alias"), tail15) }
+                                                    return run_printing(head24, arg);
+                                                } else {
+                                                    y34 = List::cons(String::from("print"), tail15);
+                                                }
                                             }
                                         } else {
-                                            let y35 = if head15 == "perf" {
-                                                if tail15.is_empty() { List::cons(String::from("perf"), tail15) } else {
+                                            let y35 = if head15 == "alias" {
+                                                if tail15.is_empty() { List::cons(String::from("alias"), tail15) } else {
                                                     let head25 = tail15[0].clone();
                                                     let tail25 = tail15.clone().skip(1);
                                                     if tail25.is_empty() {
-                                                        let x383 = leanto_impl_string_to_nat_(arg);
-                                                        match x383 {
-                                                            None => return run_perf(head25, Nat::from(0)),
-                                                            Some(val18) => return run_perf(head25, val18),
+                                                        let x379 = leanto_impl_string_to_nat_(arg);
+                                                        match x379 {
+                                                            None => return run_alias(head25, Nat::from(0)),
+                                                            Some(val17) => return run_alias(head25, val17),
                                                         }
-                                                    } else { List::cons(String::from("perf"), tail15) }
+                                                    } else { List::cons(String::from("alias"), tail15) }
                                                 }
                                             } else {
-                                                return f3(x316);
+                                                let y36 = if head15 == "perf" {
+                                                    if tail15.is_empty() { List::cons(String::from("perf"), tail15) } else {
+                                                        let head26 = tail15[0].clone();
+                                                        let tail26 = tail15.clone().skip(1);
+                                                        if tail26.is_empty() {
+                                                            let x389 = leanto_impl_string_to_nat_(arg);
+                                                            match x389 {
+                                                                None => return run_perf(head26, Nat::from(0)),
+                                                                Some(val18) => return run_perf(head26, val18),
+                                                            }
+                                                        } else { List::cons(String::from("perf"), tail15) }
+                                                    }
+                                                } else {
+                                                    return f3(x316);
+                                                };
+                                                return f3(y36);
                                             };
                                             return f3(y35);
-                                        };
+                                        }
                                         return f3(y34);
                                     }
                                     return f3(y33);

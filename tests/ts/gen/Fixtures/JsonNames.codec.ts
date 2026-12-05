@@ -54,14 +54,14 @@ export const DirCodec: rt.Codec<Dir> = {
     switch (v) {
       case "north_": return "north'";
       case "south": return "_south";
-      case "_": return "η";
+      case "x_": return "η";
     }
   },
   decode: (j, path = "$") => {
     switch (rt.decodeEnum(j, path, "Dir", ["north'", "_south", "η"])) {
       case "north'": return "north_";
       case "_south": return "south";
-      case "η": return "_";
+      case "η": return "x_";
     }
   },
 };

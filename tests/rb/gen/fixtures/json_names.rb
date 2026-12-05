@@ -14,7 +14,7 @@ module Fixtures
       C = ::Data.define(:d, :x_)
     end
 
-    Dir = %i[north_ south _].freeze
+    Dir = %i[north_ south x_].freeze
 
     module_function
 
@@ -36,7 +36,7 @@ module Fixtures
       elsif x2 == 1
         :south
       else
-        :_
+        :x_
       end
     end
 
@@ -104,7 +104,7 @@ module Fixtures
 
     # JSON codec of `Dir` (Lean `Fixtures.JsonNames.Dir`, docs/design.md §3.5).
     def dir_codec
-      @dir_codec ||= Leanto::Rt.enum_codec("Dir", { "north'" => :north_, "_south" => :south, "η" => :_ }.freeze)
+      @dir_codec ||= Leanto::Rt.enum_codec("Dir", { "north'" => :north_, "_south" => :south, "η" => :x_ }.freeze)
     end
   end
 end

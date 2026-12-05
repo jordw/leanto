@@ -16,7 +16,7 @@ export function digits(n: bigint): readonly string[] {
           depth = rt.natSub(depth, 1n);
           const n2 = rt.stackTop(nStack);
           nStack = rt.stackPop(nStack);
-          const r2 = result;
+          const r2: readonly string[] = result;
           result = rt.pushOwned(r2, rt.charOfNat(48n + rt.natMod(n2, 10n)));
           continue;
         }
@@ -48,7 +48,7 @@ export function groupThousands(ds: readonly string[]): readonly string[] {
           dsStack = rt.stackPop(dsStack);
           const x42 = rt.stackTop(x4Stack);
           x4Stack = rt.stackPop(x4Stack);
-          const r2 = result;
+          const r2: readonly string[] = result;
           result = rt.appendOwned(r2, [",", ...ds2.slice(Number(x42))]);
           continue;
         }

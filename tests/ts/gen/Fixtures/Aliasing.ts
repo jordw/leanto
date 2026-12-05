@@ -347,7 +347,7 @@ export function runAlias(w: string, n: bigint): string {
     const x114 = w === "snapshots";
     if (x114) {
       const x136: rt.HashMap<string, bigint> = rt.mapEmpty();
-      const x142 = rt.range(n * 3n).reduce((x115: readonly [rt.HashMap<string, bigint>, ReadonlyArray<rt.HashMap<string, bigint>>], i10: bigint): readonly [rt.HashMap<string, bigint>, ReadonlyArray<rt.HashMap<string, bigint>>] => {
+      const snd2 = rt.range(n * 3n).reduce((x115: readonly [rt.HashMap<string, bigint>, ReadonlyArray<rt.HashMap<string, bigint>>], i10: bigint): readonly [rt.HashMap<string, bigint>, ReadonlyArray<rt.HashMap<string, bigint>>] => {
         const fst = x115[0];
         const snd = x115[1];
         let y3: rt.HashMap<string, bigint>;
@@ -361,8 +361,7 @@ export function runAlias(w: string, n: bigint): string {
         } else {
           return [y3, snd] as const;
         }
-      }, [x136, []] as const);
-      const snd2 = x142[1];
+      }, [x136, []] as const)[1];
       return List_toString(x27, snd2.map((m7: rt.HashMap<string, bigint>): string => showMap(m7)));
     } else if (w === "field") {
       const x149 = build(n);
