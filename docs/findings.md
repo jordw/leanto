@@ -7,6 +7,66 @@ written: before 2026-11-28 the test inputs (Spike, Lib, Classes, Numbers,
 Collections, Regress, Edge, EdgeClosures, Unsupported) lived in `Examples/`
 and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
 
+- **Soundness loopholes from an external review, checked one by one
+  (2026-12-05).** An external review (Gemini) listed hypotheses; each was
+  reproduced before any fix, and one commit per item carries a regression
+  test.
+  - *Confirmed: in-place updates whose other arguments hold the array.*
+    Leanto/Own.lean allowed the consumed place to occur in the update's
+    other arguments, on the reasoning that they are evaluated first. That
+    holds for reads, not for values that keep the array: `a ++ a` became
+    `appendOwned(a, a)` (TypeScript: `RangeError: Invalid array length`),
+    and a closure pushed or set into `a` saw the array after later pushes
+    (`pushClosure 5`: `[5,5,5,5,5]` in place of Lean's `[0,1,2,3,4]`).
+    Only a reader's or a fold's array argument outside lambdas counts now
+    (`readUses`, like Leanto/InPlace.lean's `borrowsOnly`). The fold
+    primitive has five arguments (`f, init, xs, start, stop`): matching
+    only three would have lost the in-place push in `pushReads`. Other
+    shapes tried: a structure holding the array built beside the push
+    (copied, correct), strings built in place (`s ++ s`: immutable,
+    correct). Python's `pyright --strict` rejects an unannotated lambda
+    inside an array literal (`#[fun _ => 100]`); the fixture uses a named
+    function, and that backend gap is left to the Python audit.
+  - *Confirmed: `@[csimp]`.* A user `@[csimp] theorem bad : @f = @g :=
+    sorry` passed `leanto check` and `gen` lowered `g` for `f` (`useF n` was
+    `n + 2` where `f n = n + 1`).
+  - *Confirmed: `@[implemented_by]`.* The stored-path check looked for
+    calls of `g`; Lean inlines a small `g` (`cube`/`cubeImpl`: the stored
+    loop computes `n*n*n + 1` and names neither), and on the early path
+    `gen` translated `f` while `#eval` ran `g` (`useFSpec 5`: 10 generated,
+    15 in Lean). Decision, as the reviewer suggested: reject any user
+    `@[implemented_by]` reached by code, before LCNF. It rejected one
+    legitimate thing at first, Lean's own `T.ctorIdx` (implemented by
+    `T.ctorIdx._impl` for every inductive, reached through derived `BEq`):
+    replacements whose name ends in a `_`-component are Lean's and trusted.
+  - *Confirmed: `sorry` in proof arguments.* `Nat53.mk (max53 + 1) (by
+    sorry)` lowered; nothing ran `collectAxioms` on lowered code. One
+    cached walk over the kernel definitions (`checkTrusted`) now handles
+    all three: kernel definitions are not recursive, so it is a DAG walk;
+    library declarations are not walked.
+  - *Confirmed: duplicate spec proofs and universe levels.* With a good
+    and a `sorry` proof of one spec, the `sorry` one was in neither list;
+    `theorem t : Spec.p.{0}` counted for a polymorphic `Spec.p`
+    (Fixtures/SpecCheck.lean reported nothing before the fix).
+  - *Confirmed: pipes.* apps/billing/run.sh's `check | tail -n 1` under
+    sh (no pipefail) passed a failing check; apps/billing had no
+    `#leanto_check_specs`. The same pattern in bin/test (`cargo tree |
+    grep -q`, inside `sh -c`) and tests/explore/run.sh. `bin/test`'s own
+    `lake build | grep … || true` is followed by an unpiped build, so it
+    masks nothing.
+  - *Confirmed: explorer statistics and packing.* `truncated` was
+    `count ≥ maxStates`: at exactly the reachable count (Paxos, 2 nodes,
+    49696) a search that dropped nothing said truncated and not complete,
+    and `--max-states 0` still kept and expanded the initial state. The
+    6-byte parent pointer wrapped silently: a state with 65537 events
+    replayed event 0 (`#[1]` for the run `#[65537, 65538]`). The state
+    index is 32 bits; `bfs` now caps the states it keeps below that, and
+    stops with an error past 2^16 events. Raft's `Hashable State` hashed
+    the elections as a list while `BEq` compares them as sets
+    (reproduced: equal states, different hashes); no explore count
+    changed at the tested bounds.
+  - *Item 8, `Leanto.Impl`*: see the next entry.
+
 - **`Leanto.Impl` proved against Lean's library (2026-12-05).** The ~60
   definitions Lower calls instead of a library string function were checked
   only by conformance vectors; Proofs/Impl.lean now proves most of them equal

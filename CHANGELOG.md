@@ -156,6 +156,38 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
   725, Ruby 1121 to 727, Python 1044 to 660, Rust 1020 to 656, Java 1156 to
   769, Go 1131 to 710), with a new conformance case covering the helpers.
 
+### Fixed
+
+- In-place updates (TypeScript, Ruby, Java, Go): an update whose other
+  arguments hold the array it updates is no longer done in place. `a ++ a`
+  looped until it ran out of memory in TypeScript, and
+  `a.push (fun _ => a.size)` or `a.set! i (fun _ => a.size)` changed what
+  the closure saw. Only reads (a size, an element, a fold) may appear there
+  now; TypeScript's `appendOwned` is also safe on `xs ++ xs`.
+- `sorry` in exported code or its dependencies, proofs included
+  (`Nat53.mk (max53 + 1) (by sorry)`), is a located error, as
+  docs/design.md §3.6 always said; it used to lower.
+- A user `@[implemented_by g]` reached by exported code is rejected
+  wherever it is called (it was only caught as a call of `g` in a
+  do-block's stored code, which missed an inlined `g`, while ordinary code
+  translated `f` and Lean's runs used `g`). A user `@[csimp]` lemma proved
+  with `sorry` or a non-standard axiom is rejected where the function it
+  replaces is called (its replacement used to be lowered silently).
+- `leanto check` / `#leanto_check_specs`: a second proof of a spec that
+  uses `sorry` is reported (it was hidden by the good one), and a theorem
+  at one universe (`Spec.p.{0}`) no longer counts as a proof of a
+  universe-polymorphic spec.
+- apps/billing/run.sh no longer hides a failing `leanto check` behind
+  `| tail` (sh has no pipefail), and the billing proofs run
+  `#leanto_check_specs`; two more such pipes in bin/test and
+  tests/explore/run.sh.
+- Explorer: `truncated` is true only when a new state was dropped (it was
+  `states ≥ --max-states`, so a search that kept exactly every reachable
+  state said it was cut short), `--max-states 0` keeps no state, and a
+  state with more than 65536 events stops the search with an error instead
+  of replaying a different run. The Raft model hashes its ghost elections
+  as a set, as its `BEq` compares them.
+
 ## [0.2.0] - 2026-11-30
 
 For Lean v4.36.0. Two changes break host code (see Changed): calling an
