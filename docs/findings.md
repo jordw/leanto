@@ -7,6 +7,25 @@ written: before 2026-11-28 the test inputs (Spike, Lib, Classes, Numbers,
 Collections, Regress, Edge, EdgeClosures, Unsupported) lived in `Examples/`
 and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
 
+- **Module file names collide (2026-12-05, audit/rs R6).** Every backend
+  derives a module's file from its name, and the renamings are not
+  injective: Ruby, Python and Rust snake-case each component (`HTTPServer`,
+  `HttpServer` and `Http_Server` are all `http_server`), Go lower-cases it
+  (`httpserver`), Java lower-cases the package and puts a one-component
+  module in a package of its own name (`A` and `A.A` are both `a/A.java`).
+  `leanto gen` wrote both files to one path and the second won: the audit's
+  probe returned `[8080, 8080]` where Lean returns `[80, 8080]`. Fields and
+  functions already had this check in Lower.lean; module paths are checked
+  once, in Leanto/Backend/Paths.lean, for every target, with each backend's
+  own path function and a case-insensitive comparison (TypeScript's
+  `HTTPServer.ts` and `HttpServer.ts` are one file on macOS), plus a check
+  over every file of the run (a top-level `Runtime` module would overwrite
+  Ruby's `runtime.rb`). Rejecting, rather than renaming the second module
+  (`http_server_2`), keeps host-visible paths a function of the module name
+  alone. Tests: `#guard_msgs` in Fixtures/ModuleClash.lean (case-only pairs
+  cannot be committed as files, macOS checkouts would merge them) and
+  tests/errors/ModuleClash.txt, `leanto gen` on modules differing by an
+  underscore in all six languages.
 - **Generic code at an `Option` of its own type parameter (2026-12-04).**
   Inside `def f (xs : List (Option β))`, `lastOf (α := Option β)` returns
   `Option (Option β)`, which TypeScript, Ruby and Python must box, but the

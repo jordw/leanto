@@ -176,7 +176,9 @@ and refuses a project whose `lean-toolchain` names another Lean version.
 `leanto gen <Module> --to ts|rb|py|java|go|rs --out <dir>` writes one file
 (or package) per Lean module plus a small runtime. In every language it also
 writes JSON codecs for your types (docs/design.md §3.5); `--no-codecs`
-leaves them out. The other commands:
+leaves them out. Two modules that would get one file (names that differ
+only in case or underscores, docs/limitations.md) are an error, before
+anything is written. The other commands:
 
 | Command | What it does |
 |---|---|

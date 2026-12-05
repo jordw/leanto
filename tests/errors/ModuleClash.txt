@@ -1,0 +1,9 @@
+ts: ok
+rb: failed
+error: modules `Fixtures.ModuleClash.HttpServer` and `Fixtures.ModuleClash.Http_Server` in generated Ruby both map to `fixtures/module_clash/http_server.rb`: their names differ only in case or underscores, which generated file names do not keep apart; rename one of them
+py: failed
+error: modules `Fixtures.ModuleClash.HttpServer` and `Fixtures.ModuleClash.Http_Server` in generated Python both map to `fixtures/module_clash/http_server.py`: their names differ only in case or underscores, which generated file names do not keep apart; rename one of them
+go: ok
+java: ok
+rs: failed
+error: modules `Fixtures.ModuleClash.HttpServer` and `Fixtures.ModuleClash.Http_Server` in generated Rust both map to `src/fixtures/module_clash/http_server.rs`: their names differ only in case or underscores, which generated file names do not keep apart; rename one of them

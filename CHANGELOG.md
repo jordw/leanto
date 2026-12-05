@@ -103,6 +103,16 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
   725, Ruby 1121 to 727, Python 1044 to 660, Rust 1020 to 656, Java 1156 to
   769, Go 1131 to 710), with a new conformance case covering the helpers.
 
+### Fixed
+
+- R6 (audit/rs): two Lean modules whose names differ only in case or
+  underscores (`HTTPServer` and `HttpServer`) got one file in Ruby, Python,
+  Rust and Go (and in TypeScript and Java on case-insensitive file systems),
+  and the second silently overwrote the first. `leanto gen` now rejects them
+  before writing anything, naming both modules; so are Java's `A` and `A.A`
+  (both `a/A.java`) and a module that would overwrite a runtime file (Ruby's
+  top-level `Runtime`).
+
 ## [0.2.0] - 2026-11-30
 
 For Lean v4.36.0. Two changes break host code (see Changed): calling an
