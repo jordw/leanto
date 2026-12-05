@@ -6,6 +6,8 @@
 #   bin/dev --dev lake build                            # and everything in dev/
 #   bin/dev --dev lake exe leanto list Examples.Cart
 # LEANTO_DEV_NETWORK=none runs it with no network (bin/test's offline steps).
+# LEANTO_DEV_CARGO_VOLUME names the volume kept as Cargo's registry (default
+# leanto-cargo-registry): a new name starts from an empty one, as CI does.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 workdir=/work
@@ -32,5 +34,5 @@ exec docker run --rm ${tty[@]+"${tty[@]}"} ${net[@]+"${net[@]}"} \
   --user "$(id -u):$(id -g)" -e HOME=/tmp -e PYTHONDONTWRITEBYTECODE=1 \
   -v "$root":/work -w "$workdir" \
   -v leanto-elan-toolchains:/elan/toolchains \
-  -v leanto-cargo-registry:/opt/cargo/registry \
+  -v "${LEANTO_DEV_CARGO_VOLUME:-leanto-cargo-registry}":/opt/cargo/registry \
   "$image" "$@"
