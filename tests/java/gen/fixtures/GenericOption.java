@@ -431,7 +431,7 @@ public final class GenericOption {
     return Tree_toList_rec(x, 0);
   }
 
-  /** Lean: `Fixtures.GenericOption.Tree.toList.loop` (Fixtures/GenericOption.lean:149) */
+  /** Lean: `Fixtures.GenericOption.Tree.toList.loop` (Fixtures/GenericOption.lean:159) */
   private static <A> List<A> Tree_toList_loop(Tree<A> x) {
     List<Long> frames = Rt.stackNew();
     List<Tree<A>> treeStack = Rt.stackNew();
@@ -495,7 +495,7 @@ public final class GenericOption {
     }
   }
 
-  /** Lean: `Fixtures.GenericOption.Tree.toList.rec` (Fixtures/GenericOption.lean:149) */
+  /** Lean: `Fixtures.GenericOption.Tree.toList.rec` (Fixtures/GenericOption.lean:159) */
   private static <A> List<A> Tree_toList_rec(Tree<A> x, int depth) {
     switch (x) {
       case Tree.Leaf() -> {
@@ -536,7 +536,7 @@ public final class GenericOption {
     return Tree_map_rec(f, x, 0);
   }
 
-  /** Lean: `Fixtures.GenericOption.Tree.map.loop` (Fixtures/GenericOption.lean:159) */
+  /** Lean: `Fixtures.GenericOption.Tree.map.loop` (Fixtures/GenericOption.lean:169) */
   private static <A, B> Tree<B> Tree_map_loop(Function<A, B> f, Tree<A> x) {
     List<Long> frames = Rt.stackNew();
     List<Tree<A>> treeStack = Rt.stackNew();
@@ -612,7 +612,7 @@ public final class GenericOption {
     }
   }
 
-  /** Lean: `Fixtures.GenericOption.Tree.map.rec` (Fixtures/GenericOption.lean:159) */
+  /** Lean: `Fixtures.GenericOption.Tree.map.rec` (Fixtures/GenericOption.lean:169) */
   private static <A, B> Tree<B> Tree_map_rec(Function<A, B> f, Tree<A> x, int depth) {
     switch (x) {
       case Tree.Leaf() -> {

@@ -519,7 +519,7 @@ module Fixtures
       tree_size_rec(x, 0)
     end
 
-    # Lean: `Fixtures.Fuzz.Tree.size.loop` (Fixtures/Fuzz.lean:611)
+    # Lean: `Fixtures.Fuzz.Tree.size.loop` (Fixtures/Fuzz.lean:613)
     def tree_size_loop(x)
       frames = ::Leanto::Rt.stack_new
       tree_stack = ::Leanto::Rt.stack_new
@@ -578,7 +578,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Fuzz.Tree.size.rec` (Fixtures/Fuzz.lean:611)
+    # Lean: `Fixtures.Fuzz.Tree.size.rec` (Fixtures/Fuzz.lean:613)
     def tree_size_rec(x, depth)
       case x
       when Tree::Leaf
@@ -607,7 +607,7 @@ module Fixtures
       tree_sum_rec(x, 0)
     end
 
-    # Lean: `Fixtures.Fuzz.Tree.sum.loop` (Fixtures/Fuzz.lean:615)
+    # Lean: `Fixtures.Fuzz.Tree.sum.loop` (Fixtures/Fuzz.lean:617)
     def tree_sum_loop(x)
       frames = ::Leanto::Rt.stack_new
       tree_stack = ::Leanto::Rt.stack_new
@@ -673,7 +673,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Fuzz.Tree.sum.rec` (Fixtures/Fuzz.lean:615)
+    # Lean: `Fixtures.Fuzz.Tree.sum.rec` (Fixtures/Fuzz.lean:617)
     def tree_sum_rec(x, depth)
       case x
       when Tree::Leaf

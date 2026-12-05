@@ -5,14 +5,18 @@ import { runAlias } from "../Fixtures/Aliasing.ts";
 import { runArrays } from "../Fixtures/ArrayLoops.ts";
 import { type Lease, Lease_endsAt, Lease_live, i53Ops, n53Ops, totalMs } from "../Fixtures/Bounded.ts";
 import { addDigits, alternate, describe, doubleAll, evens, isort, joinWith, maxList, sumList, triangle } from "../Fixtures/Deep.ts";
+import { runDefaults } from "../Fixtures/Defaults.ts";
 import { assocTest, at_, finAdd, finOps, sumFin, vec, vecMap, vecOps } from "../Fixtures/Finite.ts";
 import { runGeneric } from "../Fixtures/GenericOption.ts";
+import { runLits } from "../Fixtures/Literals.ts";
+import { runLoopFns } from "../Fixtures/LoopClosures.ts";
+import { runModify } from "../Fixtures/Modify.ts";
 import { runNested } from "../Fixtures/NestedOption.ts";
 import { runPerf } from "../Fixtures/Perf.ts";
 import { runPos } from "../Fixtures/StrPos.ts";
 import { runStrs } from "../Fixtures/Strs.ts";
 import { runRec } from "../Fixtures/TreeRec.ts";
-import { Chain_down, Chain_sum, Even_count, Even_ofNat, Expr_chain, Expr_eval, Expr_render, Tree_depth, Tree_full, Tree_labels, Tree_mapLabels, Tree_path, Tree_render, Tree_size, type Value, Value_get_, Value_render, Value_sample, Value_sum } from "../Fixtures/Trees.ts";
+import { Chain_down, Chain_sum, Even_count, Even_ofNat, Expr_chain, Expr_eval, Expr_render, Held_down, Held_sum, Tree_depth, Tree_full, Tree_labels, Tree_mapLabels, Tree_path, Tree_render, Tree_size, type Value, Value_get_, Value_render, Value_sample, Value_sum } from "../Fixtures/Trees.ts";
 
 export type Mode = "a" | "b";
 
@@ -25,22 +29,22 @@ export interface Result {
   readonly paid: boolean;
 }
 
-/** Lean: `Fixtures.Cases.isClose` (Fixtures/Cases.lean:50) */
+/** Lean: `Fixtures.Cases.isClose` (Fixtures/Cases.lean:54) */
 export function isClose(a: Action): boolean {
   return a === "close";
 }
 
-/** Lean: `Fixtures.Cases.differ` (Fixtures/Cases.lean:51) */
+/** Lean: `Fixtures.Cases.differ` (Fixtures/Cases.lean:55) */
 export function differ(a: Action, b: Action): boolean {
   return a !== b;
 }
 
-/** Lean: `Fixtures.Cases.same` (Fixtures/Cases.lean:52) */
+/** Lean: `Fixtures.Cases.same` (Fixtures/Cases.lean:56) */
 export function same(a: Action, b: Action): boolean {
   return a === b;
 }
 
-/** Lean: `Fixtures.Cases.action?` (Fixtures/Cases.lean:54) */
+/** Lean: `Fixtures.Cases.action?` (Fixtures/Cases.lean:58) */
 export function action_(s: string): Action | null {
   if (s === "stop") {
     return "stop";
@@ -57,7 +61,7 @@ export function action_(s: string): Action | null {
   }
 }
 
-/** Lean: `Fixtures.Cases.joinPoints` (Fixtures/Cases.lean:65) */
+/** Lean: `Fixtures.Cases.joinPoints` (Fixtures/Cases.lean:69) */
 export function joinPoints(o: bigint | null, m: Mode, x: bigint, credit: bigint): readonly [Result, bigint] {
   const f = (_x2: undefined): bigint => 0n;
   let y: bigint;
@@ -120,7 +124,7 @@ export function joinPoints(o: bigint | null, m: Mode, x: bigint, credit: bigint)
   return jp2(x - y6 + 1n);
 }
 
-/** Lean: `Fixtures.Cases.showOpt` (Fixtures/Cases.lean:80) */
+/** Lean: `Fixtures.Cases.showOpt` (Fixtures/Cases.lean:84) */
 export function showOpt(o: string | null): string {
   if (o === null) {
     return "none";
@@ -130,7 +134,7 @@ export function showOpt(o: string | null): string {
   }
 }
 
-/** Lean: `Fixtures.Cases.trees` (Fixtures/Cases.lean:85) */
+/** Lean: `Fixtures.Cases.trees` (Fixtures/Cases.lean:89) */
 export function trees(w: string, arg: string): string {
   const ns = rt.splitOn(arg, ",").map((x4: string): bigint => {
     const x5 = Leanto_Impl_stringToNat_(x4);
@@ -187,17 +191,19 @@ export function trees(w: string, arg: string): string {
     }
   } else if (w === "chain") {
     return "sum=" + String(Chain_sum(Chain_down(a)));
+  } else if (w === "held") {
+    return "sum=" + String(Held_sum(Held_down(a)));
   } else if (w === "even") {
-    const x132 = Even_count(Even_ofNat(2n * a));
-    const fst = x132[0];
-    const snd = x132[1];
+    const x140 = Even_count(Even_ofNat(2n * a));
+    const fst = x140[0];
+    const snd = x140[1];
     return "path=" + String(fst) + " alts=" + String(snd);
   } else {
     return "unknown";
   }
 }
 
-/** Lean: `Fixtures.Cases.deep` (Fixtures/Cases.lean:113) */
+/** Lean: `Fixtures.Cases.deep` (Fixtures/Cases.lean:118) */
 export function deep(which: string, n: bigint): string {
   const x6 = rt.range(n);
   const xs = x6.map((i: bigint): bigint => rt.natMod(i * 7919n, 1000n));
@@ -225,7 +231,7 @@ export function deep(which: string, n: bigint): string {
   }
 }
 
-/** Lean: `Fixtures.Cases.run` (Fixtures/Cases.lean:131) */
+/** Lean: `Fixtures.Cases.run` (Fixtures/Cases.lean:136) */
 export function run(which: string, arg: string): string {
   const f = (n: bigint): string => String(n);
   const f2 = (_x2: undefined): bigint => 0n;
@@ -789,7 +795,95 @@ export function run(which: string, arg: string): string {
                           }
                         }
                       } else {
-                        return f3(x316);
+                        let y36: readonly string[];
+                        if (head15 === "lits") {
+                          if (tail15.length === 0) {
+                            y36 = ["lits", ...tail15];
+                          } else {
+                            const head26 = tail15[0] as string;
+                            const tail26 = tail15.slice(1);
+                            if (tail26.length === 0) {
+                              const x397 = Leanto_Impl_stringToNat_(arg);
+                              if (x397 === null) {
+                                return runLits(head26, 0n);
+                              } else {
+                                const val20 = x397;
+                                return runLits(head26, val20);
+                              }
+                            } else {
+                              y36 = ["lits", ...tail15];
+                            }
+                          }
+                        } else {
+                          let y37: readonly string[];
+                          if (head15 === "loopfn") {
+                            if (tail15.length === 0) {
+                              y37 = ["loopfn", ...tail15];
+                            } else {
+                              const head27 = tail15[0] as string;
+                              const tail27 = tail15.slice(1);
+                              if (tail27.length === 0) {
+                                const x407 = Leanto_Impl_stringToNat_(arg);
+                                if (x407 === null) {
+                                  return runLoopFns(head27, 0n);
+                                } else {
+                                  const val21 = x407;
+                                  return runLoopFns(head27, val21);
+                                }
+                              } else {
+                                y37 = ["loopfn", ...tail15];
+                              }
+                            }
+                          } else {
+                            let y38: readonly string[];
+                            if (head15 === "modify") {
+                              if (tail15.length === 0) {
+                                y38 = ["modify", ...tail15];
+                              } else {
+                                const head28 = tail15[0] as string;
+                                const tail28 = tail15.slice(1);
+                                if (tail28.length === 0) {
+                                  const x417 = Leanto_Impl_stringToNat_(arg);
+                                  if (x417 === null) {
+                                    return runModify(head28, 0n);
+                                  } else {
+                                    const val22 = x417;
+                                    return runModify(head28, val22);
+                                  }
+                                } else {
+                                  y38 = ["modify", ...tail15];
+                                }
+                              }
+                            } else {
+                              let y39: readonly string[];
+                              if (head15 === "defaults") {
+                                if (tail15.length === 0) {
+                                  y39 = ["defaults", ...tail15];
+                                } else {
+                                  const head29 = tail15[0] as string;
+                                  const tail29 = tail15.slice(1);
+                                  if (tail29.length === 0) {
+                                    const x427 = Leanto_Impl_stringToNat_(arg);
+                                    if (x427 === null) {
+                                      return runDefaults(head29, 0n);
+                                    } else {
+                                      const val23 = x427;
+                                      return runDefaults(head29, val23);
+                                    }
+                                  } else {
+                                    y39 = ["defaults", ...tail15];
+                                  }
+                                }
+                              } else {
+                                return f3(x316);
+                              }
+                              return f3(y39);
+                            }
+                            return f3(y38);
+                          }
+                          return f3(y37);
+                        }
+                        return f3(y36);
                       }
                       return f3(y35);
                     }

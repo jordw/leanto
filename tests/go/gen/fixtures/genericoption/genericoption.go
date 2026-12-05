@@ -442,7 +442,7 @@ func treeToList[A any](x tree[A]) []A {
 	return treeToListRec(x, 0)
 }
 
-// treeToListLoop is Lean's `Fixtures.GenericOption.Tree.toList.loop` (Fixtures/GenericOption.lean:149).
+// treeToListLoop is Lean's `Fixtures.GenericOption.Tree.toList.loop` (Fixtures/GenericOption.lean:159).
 func treeToListLoop[A any](x tree[A]) []A {
 	frames := []uint64{}
 	treeStack := []tree[A]{}
@@ -506,7 +506,7 @@ func treeToListLoop[A any](x tree[A]) []A {
 	}
 }
 
-// treeToListRec is Lean's `Fixtures.GenericOption.Tree.toList.rec` (Fixtures/GenericOption.lean:149).
+// treeToListRec is Lean's `Fixtures.GenericOption.Tree.toList.rec` (Fixtures/GenericOption.lean:159).
 func treeToListRec[A any](x tree[A], depth int) []A {
 	switch x := x.(type) {
 	case treeLeaf[A]:
@@ -550,7 +550,7 @@ func treeMap[A, B any](f func(A) B, x tree[A]) tree[B] {
 	return treeMapRec(f, x, 0)
 }
 
-// treeMapLoop is Lean's `Fixtures.GenericOption.Tree.map.loop` (Fixtures/GenericOption.lean:159).
+// treeMapLoop is Lean's `Fixtures.GenericOption.Tree.map.loop` (Fixtures/GenericOption.lean:169).
 func treeMapLoop[A, B any](f func(A) B, x tree[A]) tree[B] {
 	frames := []uint64{}
 	treeStack := []tree[A]{}
@@ -626,7 +626,7 @@ func treeMapLoop[A, B any](f func(A) B, x tree[A]) tree[B] {
 	}
 }
 
-// treeMapRec is Lean's `Fixtures.GenericOption.Tree.map.rec` (Fixtures/GenericOption.lean:159).
+// treeMapRec is Lean's `Fixtures.GenericOption.Tree.map.rec` (Fixtures/GenericOption.lean:169).
 func treeMapRec[A, B any](f func(A) B, x tree[A], depth int) tree[B] {
 	switch x := x.(type) {
 	case treeLeaf[A]:

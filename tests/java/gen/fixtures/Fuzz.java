@@ -2314,7 +2314,7 @@ public final class Fuzz {
     return Tree_size_rec(x, 0);
   }
 
-  /** Lean: `Fixtures.Fuzz.Tree.size.loop` (Fixtures/Fuzz.lean:611) */
+  /** Lean: `Fixtures.Fuzz.Tree.size.loop` (Fixtures/Fuzz.lean:613) */
   private static BigInteger Tree_size_loop(Tree x) {
     List<Long> frames = Rt.stackNew();
     List<Tree> treeStack = Rt.stackNew();
@@ -2371,7 +2371,7 @@ public final class Fuzz {
     }
   }
 
-  /** Lean: `Fixtures.Fuzz.Tree.size.rec` (Fixtures/Fuzz.lean:611) */
+  /** Lean: `Fixtures.Fuzz.Tree.size.rec` (Fixtures/Fuzz.lean:613) */
   private static BigInteger Tree_size_rec(Tree x, int depth) {
     switch (x) {
       case Tree.Leaf() -> {
@@ -2400,7 +2400,7 @@ public final class Fuzz {
     return Tree_sum_rec(x, 0);
   }
 
-  /** Lean: `Fixtures.Fuzz.Tree.sum.loop` (Fixtures/Fuzz.lean:615) */
+  /** Lean: `Fixtures.Fuzz.Tree.sum.loop` (Fixtures/Fuzz.lean:617) */
   private static BigInteger Tree_sum_loop(Tree x) {
     List<Long> frames = Rt.stackNew();
     List<Tree> treeStack = Rt.stackNew();
@@ -2463,7 +2463,7 @@ public final class Fuzz {
     }
   }
 
-  /** Lean: `Fixtures.Fuzz.Tree.sum.rec` (Fixtures/Fuzz.lean:615) */
+  /** Lean: `Fixtures.Fuzz.Tree.sum.rec` (Fixtures/Fuzz.lean:617) */
   private static BigInteger Tree_sum_rec(Tree x, int depth) {
     switch (x) {
       case Tree.Leaf() -> {

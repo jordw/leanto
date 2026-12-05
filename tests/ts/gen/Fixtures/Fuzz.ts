@@ -863,7 +863,7 @@ function Tree_size(x: Tree): bigint {
   return Tree_size_rec(x, 0);
 }
 
-/** Lean: `Fixtures.Fuzz.Tree.size.loop` (Fixtures/Fuzz.lean:611) */
+/** Lean: `Fixtures.Fuzz.Tree.size.loop` (Fixtures/Fuzz.lean:613) */
 function Tree_size_loop(x: Tree): bigint {
   let frames: readonly number[] = rt.stackNew();
   let treeStack: readonly Tree[] = rt.stackNew();
@@ -922,7 +922,7 @@ function Tree_size_loop(x: Tree): bigint {
   }
 }
 
-/** Lean: `Fixtures.Fuzz.Tree.size.rec` (Fixtures/Fuzz.lean:611) */
+/** Lean: `Fixtures.Fuzz.Tree.size.rec` (Fixtures/Fuzz.lean:613) */
 function Tree_size_rec(x: Tree, depth: number): bigint {
   switch (x.tag) {
     case "leaf": {
@@ -953,7 +953,7 @@ function Tree_sum(x: Tree): bigint {
   return Tree_sum_rec(x, 0);
 }
 
-/** Lean: `Fixtures.Fuzz.Tree.sum.loop` (Fixtures/Fuzz.lean:615) */
+/** Lean: `Fixtures.Fuzz.Tree.sum.loop` (Fixtures/Fuzz.lean:617) */
 function Tree_sum_loop(x: Tree): bigint {
   let frames: readonly number[] = rt.stackNew();
   let treeStack: readonly Tree[] = rt.stackNew();
@@ -1019,7 +1019,7 @@ function Tree_sum_loop(x: Tree): bigint {
   }
 }
 
-/** Lean: `Fixtures.Fuzz.Tree.sum.rec` (Fixtures/Fuzz.lean:615) */
+/** Lean: `Fixtures.Fuzz.Tree.sum.rec` (Fixtures/Fuzz.lean:617) */
 function Tree_sum_rec(x: Tree, depth: number): bigint {
   switch (x.tag) {
     case "leaf": {

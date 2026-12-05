@@ -406,7 +406,7 @@ function Tree_toList<A>(x: Tree<A>): readonly A[] {
   return Tree_toList_rec(x, 0);
 }
 
-/** Lean: `Fixtures.GenericOption.Tree.toList.loop` (Fixtures/GenericOption.lean:149) */
+/** Lean: `Fixtures.GenericOption.Tree.toList.loop` (Fixtures/GenericOption.lean:159) */
 function Tree_toList_loop<A>(x: Tree<A>): readonly A[] {
   let frames: readonly number[] = rt.stackNew();
   let treeStack: readonly Tree<A>[] = rt.stackNew();
@@ -473,7 +473,7 @@ function Tree_toList_loop<A>(x: Tree<A>): readonly A[] {
   }
 }
 
-/** Lean: `Fixtures.GenericOption.Tree.toList.rec` (Fixtures/GenericOption.lean:149) */
+/** Lean: `Fixtures.GenericOption.Tree.toList.rec` (Fixtures/GenericOption.lean:159) */
 function Tree_toList_rec<A>(x: Tree<A>, depth: number): readonly A[] {
   switch (x.tag) {
     case "leaf": {
@@ -517,7 +517,7 @@ function Tree_map<A, B>(f: ((a0: A) => B), x: Tree<A>): Tree<B> {
   return Tree_map_rec(f, x, 0);
 }
 
-/** Lean: `Fixtures.GenericOption.Tree.map.loop` (Fixtures/GenericOption.lean:159) */
+/** Lean: `Fixtures.GenericOption.Tree.map.loop` (Fixtures/GenericOption.lean:169) */
 function Tree_map_loop<A, B>(f: ((a0: A) => B), x: Tree<A>): Tree<B> {
   let frames: readonly number[] = rt.stackNew();
   let treeStack: readonly Tree<A>[] = rt.stackNew();
@@ -596,7 +596,7 @@ function Tree_map_loop<A, B>(f: ((a0: A) => B), x: Tree<A>): Tree<B> {
   }
 }
 
-/** Lean: `Fixtures.GenericOption.Tree.map.rec` (Fixtures/GenericOption.lean:159) */
+/** Lean: `Fixtures.GenericOption.Tree.map.rec` (Fixtures/GenericOption.lean:169) */
 function Tree_map_rec<A, B>(f: ((a0: A) => B), x: Tree<A>, depth: number): Tree<B> {
   switch (x.tag) {
     case "leaf": {

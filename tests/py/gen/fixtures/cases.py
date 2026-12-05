@@ -10,14 +10,18 @@ from ..fixtures.aliasing import run_alias
 from ..fixtures.array_loops import run_arrays
 from ..fixtures.bounded import Lease, i53_ops, lease_ends_at, lease_live, n53_ops, total_ms
 from ..fixtures.deep import add_digits, alternate, describe, double_all, evens, isort, join_with, max_list, sum_list, triangle
+from ..fixtures.defaults import run_defaults
 from ..fixtures.finite import assoc_test, at_, fin_add, fin_ops, sum_fin, vec, vec_map, vec_ops
 from ..fixtures.generic_option import run_generic
+from ..fixtures.literals import run_lits
+from ..fixtures.loop_closures import run_loop_fns
+from ..fixtures.modify import run_modify
 from ..fixtures.nested_option import run_nested
 from ..fixtures.perf import run_perf
 from ..fixtures.str_pos import run_pos
 from ..fixtures.strs import run_strs
 from ..fixtures.tree_rec import run_rec
-from ..fixtures.trees import chain_down, chain_sum, even_count, even_of_nat, expr_chain, expr_eval, expr_render, tree_depth, tree_full, tree_labels, tree_map_labels, tree_path, tree_render, tree_size, value_get_, value_render, value_sample, value_sum
+from ..fixtures.trees import chain_down, chain_sum, even_count, even_of_nat, expr_chain, expr_eval, expr_render, held_down, held_sum, tree_depth, tree_full, tree_labels, tree_map_labels, tree_path, tree_render, tree_size, value_get_, value_render, value_sample, value_sum
 from ..lean import ToString, inst_b_eq_of_decidable_eq, inst_b_eq_option_beq, inst_to_string_nat, leanto_impl_string_is_int, leanto_impl_string_is_nat_go, leanto_impl_string_to_int_, leanto_impl_string_to_nat_, list_get_last_d, list_is_prefix_of, list_to_string
 
 __all__: list[str] = ["Action", "Mode", "Result", "action_", "action_codec", "deep", "differ", "is_close", "join_points", "mode_codec", "result_codec", "run", "same", "show_opt", "trees"]
@@ -38,22 +42,22 @@ class Result:
 
 
 def is_close(a: Action) -> bool:
-    """Lean: `Fixtures.Cases.isClose` (Fixtures/Cases.lean:50)."""
+    """Lean: `Fixtures.Cases.isClose` (Fixtures/Cases.lean:54)."""
     return a == "close"
 
 
 def differ(a: Action, b: Action) -> bool:
-    """Lean: `Fixtures.Cases.differ` (Fixtures/Cases.lean:51)."""
+    """Lean: `Fixtures.Cases.differ` (Fixtures/Cases.lean:55)."""
     return a != b
 
 
 def same(a: Action, b: Action) -> bool:
-    """Lean: `Fixtures.Cases.same` (Fixtures/Cases.lean:52)."""
+    """Lean: `Fixtures.Cases.same` (Fixtures/Cases.lean:56)."""
     return a == b
 
 
 def action_(s: str) -> Action | None:
-    """Lean: `Fixtures.Cases.action?` (Fixtures/Cases.lean:54)."""
+    """Lean: `Fixtures.Cases.action?` (Fixtures/Cases.lean:58)."""
     if s == "stop":
         return "stop"
     elif s == "wake":
@@ -69,7 +73,7 @@ def action_(s: str) -> Action | None:
 
 
 def join_points(o: int | None, m: Mode, x: int, credit: int) -> tuple[Result, int]:
-    """Lean: `Fixtures.Cases.joinPoints` (Fixtures/Cases.lean:65)."""
+    """Lean: `Fixtures.Cases.joinPoints` (Fixtures/Cases.lean:69)."""
     def f(x2: None) -> int:
         return 0
     y: int
@@ -121,7 +125,7 @@ def join_points(o: int | None, m: Mode, x: int, credit: int) -> tuple[Result, in
 
 
 def show_opt(o: str | None) -> str:
-    """Lean: `Fixtures.Cases.showOpt` (Fixtures/Cases.lean:80)."""
+    """Lean: `Fixtures.Cases.showOpt` (Fixtures/Cases.lean:84)."""
     if o is None:
         return "none"
     else:
@@ -130,7 +134,7 @@ def show_opt(o: str | None) -> str:
 
 
 def trees(w: str, arg: str) -> str:
-    """Lean: `Fixtures.Cases.trees` (Fixtures/Cases.lean:85)."""
+    """Lean: `Fixtures.Cases.trees` (Fixtures/Cases.lean:89)."""
     def _f(x4: str) -> int:
         x5 = leanto_impl_string_to_nat_(x4)
         if x5 is None:
@@ -181,17 +185,19 @@ def trees(w: str, arg: str) -> str:
             return x112 + "…"
     elif w == "chain":
         return "sum=" + rt.nat_repr(chain_sum(chain_down(a)))
+    elif w == "held":
+        return "sum=" + rt.nat_repr(held_sum(held_down(a)))
     elif w == "even":
-        x132 = even_count(even_of_nat(2 * a))
-        fst = x132[0]
-        snd = x132[1]
+        x140 = even_count(even_of_nat(2 * a))
+        fst = x140[0]
+        snd = x140[1]
         return "path=" + rt.nat_repr(fst) + " alts=" + rt.nat_repr(snd)
     else:
         return "unknown"
 
 
 def deep(which: str, n: int) -> str:
-    """Lean: `Fixtures.Cases.deep` (Fixtures/Cases.lean:113)."""
+    """Lean: `Fixtures.Cases.deep` (Fixtures/Cases.lean:118)."""
     x6 = tuple(range(n))
     xs = tuple(rt.nat_mod(i * 7919, 1000) for i in x6)
     if which == "sumList":
@@ -218,7 +224,7 @@ def deep(which: str, n: int) -> str:
 
 
 def run(which: str, arg: str) -> str:
-    """Lean: `Fixtures.Cases.run` (Fixtures/Cases.lean:131)."""
+    """Lean: `Fixtures.Cases.run` (Fixtures/Cases.lean:136)."""
     def f(n: int) -> str:
         return rt.nat_repr(n)
     def f2(x2: None) -> int:
@@ -701,7 +707,79 @@ def run(which: str, arg: str) -> str:
                                                     else:
                                                         y35 = rt.list_cons("perf", tail15)
                                             else:
-                                                return f3(x316)
+                                                y36: tuple[str, ...]
+                                                if head15 == "lits":
+                                                    if len(tail15) == 0:
+                                                        y36 = rt.list_cons("lits", tail15)
+                                                    else:
+                                                        head26 = tail15[0]
+                                                        tail26 = tail15[1:]
+                                                        if len(tail26) == 0:
+                                                            x397 = leanto_impl_string_to_nat_(arg)
+                                                            if x397 is None:
+                                                                return run_lits(head26, 0)
+                                                            else:
+                                                                val20 = x397
+                                                                return run_lits(head26, val20)
+                                                        else:
+                                                            y36 = rt.list_cons("lits", tail15)
+                                                else:
+                                                    y37: tuple[str, ...]
+                                                    if head15 == "loopfn":
+                                                        if len(tail15) == 0:
+                                                            y37 = rt.list_cons("loopfn", tail15)
+                                                        else:
+                                                            head27 = tail15[0]
+                                                            tail27 = tail15[1:]
+                                                            if len(tail27) == 0:
+                                                                x407 = leanto_impl_string_to_nat_(arg)
+                                                                if x407 is None:
+                                                                    return run_loop_fns(head27, 0)
+                                                                else:
+                                                                    val21 = x407
+                                                                    return run_loop_fns(head27, val21)
+                                                            else:
+                                                                y37 = rt.list_cons("loopfn", tail15)
+                                                    else:
+                                                        y38: tuple[str, ...]
+                                                        if head15 == "modify":
+                                                            if len(tail15) == 0:
+                                                                y38 = rt.list_cons("modify", tail15)
+                                                            else:
+                                                                head28 = tail15[0]
+                                                                tail28 = tail15[1:]
+                                                                if len(tail28) == 0:
+                                                                    x417 = leanto_impl_string_to_nat_(arg)
+                                                                    if x417 is None:
+                                                                        return run_modify(head28, 0)
+                                                                    else:
+                                                                        val22 = x417
+                                                                        return run_modify(head28, val22)
+                                                                else:
+                                                                    y38 = rt.list_cons("modify", tail15)
+                                                        else:
+                                                            y39: tuple[str, ...]
+                                                            if head15 == "defaults":
+                                                                if len(tail15) == 0:
+                                                                    y39 = rt.list_cons("defaults", tail15)
+                                                                else:
+                                                                    head29 = tail15[0]
+                                                                    tail29 = tail15[1:]
+                                                                    if len(tail29) == 0:
+                                                                        x427 = leanto_impl_string_to_nat_(arg)
+                                                                        if x427 is None:
+                                                                            return run_defaults(head29, 0)
+                                                                        else:
+                                                                            val23 = x427
+                                                                            return run_defaults(head29, val23)
+                                                                    else:
+                                                                        y39 = rt.list_cons("defaults", tail15)
+                                                            else:
+                                                                return f3(x316)
+                                                            return f3(y39)
+                                                        return f3(y38)
+                                                    return f3(y37)
+                                                return f3(y36)
                                             return f3(y35)
                                         return f3(y34)
                                     return f3(y33)

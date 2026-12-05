@@ -8,8 +8,12 @@ import (
 	"leanto.gen/fixtures/arrayloops"
 	"leanto.gen/fixtures/bounded"
 	"leanto.gen/fixtures/deep"
+	"leanto.gen/fixtures/defaults"
 	"leanto.gen/fixtures/finite"
 	"leanto.gen/fixtures/genericoption"
+	"leanto.gen/fixtures/literals"
+	"leanto.gen/fixtures/loopclosures"
+	"leanto.gen/fixtures/modify"
 	"leanto.gen/fixtures/nestedoption"
 	"leanto.gen/fixtures/perf"
 	"leanto.gen/fixtures/strpos"
@@ -96,22 +100,22 @@ func ResultCodec() rt.Codec[Result] {
 	}
 }
 
-// IsClose is Lean's `Fixtures.Cases.isClose` (Fixtures/Cases.lean:50).
+// IsClose is Lean's `Fixtures.Cases.isClose` (Fixtures/Cases.lean:54).
 func IsClose(a Action) bool {
 	return a == ActionClose
 }
 
-// Differ is Lean's `Fixtures.Cases.differ` (Fixtures/Cases.lean:51).
+// Differ is Lean's `Fixtures.Cases.differ` (Fixtures/Cases.lean:55).
 func Differ(a Action, b Action) bool {
 	return a != b
 }
 
-// Same is Lean's `Fixtures.Cases.same` (Fixtures/Cases.lean:52).
+// Same is Lean's `Fixtures.Cases.same` (Fixtures/Cases.lean:56).
 func Same(a Action, b Action) bool {
 	return a == b
 }
 
-// Action2 is Lean's `Fixtures.Cases.action?` (Fixtures/Cases.lean:54).
+// Action2 is Lean's `Fixtures.Cases.action?` (Fixtures/Cases.lean:58).
 func Action2(s string) rt.Option[Action] {
 	if s == "stop" {
 		return rt.Some(ActionStop)
@@ -131,7 +135,7 @@ func Action2(s string) rt.Option[Action] {
 	return rt.None[Action]()
 }
 
-// JoinPoints is Lean's `Fixtures.Cases.joinPoints` (Fixtures/Cases.lean:65).
+// JoinPoints is Lean's `Fixtures.Cases.joinPoints` (Fixtures/Cases.lean:69).
 func JoinPoints(o rt.Option[rt.Nat], m Mode, x rt.Int, credit rt.Nat) rt.Pair[Result, rt.Nat] {
 	f := func(x2 rt.Unit) rt.Int {
 		return rt.IntOf(0)
@@ -190,7 +194,7 @@ func JoinPoints(o rt.Option[rt.Nat], m Mode, x rt.Int, credit rt.Nat) rt.Pair[Re
 	return jp2(x.Sub(y6).Add(rt.IntOf(1)))
 }
 
-// ShowOpt is Lean's `Fixtures.Cases.showOpt` (Fixtures/Cases.lean:80).
+// ShowOpt is Lean's `Fixtures.Cases.showOpt` (Fixtures/Cases.lean:84).
 func ShowOpt(o rt.Option[string]) string {
 	if o.IsNone() {
 		return "none"
@@ -199,7 +203,7 @@ func ShowOpt(o rt.Option[string]) string {
 	return "some " + val
 }
 
-// Trees is Lean's `Fixtures.Cases.trees` (Fixtures/Cases.lean:85).
+// Trees is Lean's `Fixtures.Cases.trees` (Fixtures/Cases.lean:89).
 func Trees(w string, arg string) string {
 	ns := rt.Map(rt.SplitOn(arg, ","), func(x4 string) rt.Nat {
 		x5 := leanfn.LeantoImplStringToNat(x4)
@@ -263,16 +267,19 @@ func Trees(w string, arg string) string {
 	if w == "chain" {
 		return "sum=" + trees.ChainSum(trees.ChainDown(a)).String()
 	}
+	if w == "held" {
+		return "sum=" + trees.HeldSum(trees.HeldDown(a)).String()
+	}
 	if w == "even" {
-		x132 := trees.EvenCount(trees.EvenOfNat(rt.NatOf(2).Mul(a)))
-		fst := x132.Fst
-		snd := x132.Snd
+		x140 := trees.EvenCount(trees.EvenOfNat(rt.NatOf(2).Mul(a)))
+		fst := x140.Fst
+		snd := x140.Snd
 		return "path=" + fst.String() + " alts=" + snd.String()
 	}
 	return "unknown"
 }
 
-// Deep is Lean's `Fixtures.Cases.deep` (Fixtures/Cases.lean:113).
+// Deep is Lean's `Fixtures.Cases.deep` (Fixtures/Cases.lean:118).
 func Deep(which string, n rt.Nat) string {
 	x6 := rt.Range(n)
 	xs := rt.Map(x6, func(i rt.Nat) rt.Nat {
@@ -311,7 +318,7 @@ func Deep(which string, n rt.Nat) string {
 	return "unknown"
 }
 
-// Run is Lean's `Fixtures.Cases.run` (Fixtures/Cases.lean:131).
+// Run is Lean's `Fixtures.Cases.run` (Fixtures/Cases.lean:136).
 func Run(which string, arg string) string {
 	f := func(n rt.Nat) string {
 		return n.String()
@@ -858,7 +865,87 @@ func Run(which string, arg string) string {
 												y35 = rt.Cons("perf", tail15)
 											}
 										} else {
-											return f3(x316)
+											var y36 []string
+											if head15 == "lits" {
+												if len(tail15) == 0 {
+													y36 = rt.Cons("lits", tail15)
+												} else {
+													head26 := tail15[0]
+													tail26 := tail15[1:]
+													if len(tail26) == 0 {
+														x397 := leanfn.LeantoImplStringToNat(arg)
+														if x397.IsNone() {
+															return literals.RunLits(head26, rt.NatOf(0))
+														}
+														val20 := x397.Value()
+														return literals.RunLits(head26, val20)
+													}
+													y36 = rt.Cons("lits", tail15)
+												}
+											} else {
+												var y37 []string
+												if head15 == "loopfn" {
+													if len(tail15) == 0 {
+														y37 = rt.Cons("loopfn", tail15)
+													} else {
+														head27 := tail15[0]
+														tail27 := tail15[1:]
+														if len(tail27) == 0 {
+															x407 := leanfn.LeantoImplStringToNat(arg)
+															if x407.IsNone() {
+																return loopclosures.RunLoopFns(head27, rt.NatOf(0))
+															}
+															val21 := x407.Value()
+															return loopclosures.RunLoopFns(head27, val21)
+														}
+														y37 = rt.Cons("loopfn", tail15)
+													}
+												} else {
+													var y38 []string
+													if head15 == "modify" {
+														if len(tail15) == 0 {
+															y38 = rt.Cons("modify", tail15)
+														} else {
+															head28 := tail15[0]
+															tail28 := tail15[1:]
+															if len(tail28) == 0 {
+																x417 := leanfn.LeantoImplStringToNat(arg)
+																if x417.IsNone() {
+																	return modify.RunModify(head28, rt.NatOf(0))
+																}
+																val22 := x417.Value()
+																return modify.RunModify(head28, val22)
+															}
+															y38 = rt.Cons("modify", tail15)
+														}
+													} else {
+														var y39 []string
+														if head15 == "defaults" {
+															if len(tail15) == 0 {
+																y39 = rt.Cons("defaults", tail15)
+															} else {
+																head29 := tail15[0]
+																tail29 := tail15[1:]
+																if len(tail29) == 0 {
+																	x427 := leanfn.LeantoImplStringToNat(arg)
+																	if x427.IsNone() {
+																		return defaults.RunDefaults(head29, rt.NatOf(0))
+																	}
+																	val23 := x427.Value()
+																	return defaults.RunDefaults(head29, val23)
+																}
+																y39 = rt.Cons("defaults", tail15)
+															}
+														} else {
+															return f3(x316)
+														}
+														return f3(y39)
+													}
+													return f3(y38)
+												}
+												return f3(y37)
+											}
+											return f3(y36)
 										}
 										return f3(y35)
 									}

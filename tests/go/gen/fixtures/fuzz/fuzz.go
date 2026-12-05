@@ -2577,7 +2577,7 @@ func treeSize(x Tree) rt.Nat {
 	return treeSizeRec(x, 0)
 }
 
-// treeSizeLoop is Lean's `Fixtures.Fuzz.Tree.size.loop` (Fixtures/Fuzz.lean:611).
+// treeSizeLoop is Lean's `Fixtures.Fuzz.Tree.size.loop` (Fixtures/Fuzz.lean:613).
 func treeSizeLoop(x Tree) rt.Nat {
 	frames := []uint64{}
 	treeStack := []Tree{}
@@ -2633,7 +2633,7 @@ func treeSizeLoop(x Tree) rt.Nat {
 	}
 }
 
-// treeSizeRec is Lean's `Fixtures.Fuzz.Tree.size.rec` (Fixtures/Fuzz.lean:611).
+// treeSizeRec is Lean's `Fixtures.Fuzz.Tree.size.rec` (Fixtures/Fuzz.lean:613).
 func treeSizeRec(x Tree, depth int) rt.Nat {
 	switch x := x.(type) {
 	case TreeLeaf:
@@ -2664,7 +2664,7 @@ func treeSum(x Tree) rt.Int {
 	return treeSumRec(x, 0)
 }
 
-// treeSumLoop is Lean's `Fixtures.Fuzz.Tree.sum.loop` (Fixtures/Fuzz.lean:615).
+// treeSumLoop is Lean's `Fixtures.Fuzz.Tree.sum.loop` (Fixtures/Fuzz.lean:617).
 func treeSumLoop(x Tree) rt.Int {
 	frames := []uint64{}
 	treeStack := []Tree{}
@@ -2727,7 +2727,7 @@ func treeSumLoop(x Tree) rt.Int {
 	}
 }
 
-// treeSumRec is Lean's `Fixtures.Fuzz.Tree.sum.rec` (Fixtures/Fuzz.lean:615).
+// treeSumRec is Lean's `Fixtures.Fuzz.Tree.sum.rec` (Fixtures/Fuzz.lean:617).
 func treeSumRec(x Tree, depth int) rt.Int {
 	switch x := x.(type) {
 	case TreeLeaf:
