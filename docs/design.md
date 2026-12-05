@@ -847,8 +847,8 @@ that the proofs, the explorer and the host can all be checked against
   `Node.persistent`/`Node.recover` (the host's restart from storage;
   `recover_persistent`: it is `Node.restart`), `HostEvent` (a host's trace)
   and `Audit` (the monitor).
-- `Examples/RaftEnv.lean`: the meaning of a `Faults`, as a relation
-  `EnvStep f size` over the spec's own `System` plus the history the
+- `Specs/Raft.lean` (namespace `Examples.RaftEnv`): the meaning of a
+  `Faults`, as a relation `EnvStep f size` over the spec's own `System` plus the history the
   faults need (`previous`: each node's persistent state before its latest
   step; `delivered`: transmission ids, i.e. positions in `System.sent`).
   Duplication, FIFO order and loss are conditions on which positions may
@@ -914,20 +914,23 @@ monitor through all six backends found four backend bugs (findings.md).
   Raft's fields. A generic kit would take the persistent projection and
   the packet type as parameters.
 
-**Proposed spec text (Specs/ is human-owned).** `electionSafety_under` and
-`env_of_reachable` are theorems about definitions outside `Specs/`. To make
-them part of the reviewed statement, add to `Specs/Raft.lean` (importing
-`Examples.RaftEnv`, or moving `World`/`EnvStep` there):
+**Spec text.** `electionSafety_under` and `env_of_reachable` are theorems
+about definitions outside the reviewed statement unless the relation is in
+`Specs/`. Adopted (2026-12-05): `Specs/Raft.lean` now holds `World`,
+`EnvStep` and `EnvReachable` (moved from `Examples/RaftEnv.lean`, which
+imported the spec, so the spec could not import it; names unchanged) and
 
 ```lean
-/-- Election safety in every environment that commits no fault outside
-`Faults.spec` (no misdelivery, forgery, lost persistent field, or send
-before sync). -/
 def electionSafetyUnderKit : Prop :=
   ∀ f : Examples.RaftKit.Faults, f.le Examples.RaftKit.Faults.spec = true →
     ∀ size w, Examples.RaftEnv.EnvReachable f size w →
       ∀ t i j, (t, i) ∈ w.sys.elected → (t, j) ∈ w.sys.elected → i = j
+```
 
+proved in `Proofs/RaftKit.lean`. Still proposed, on hold until the kit
+design settles:
+
+```lean
 /-- The kit declares exactly the spec's environment. -/
 def kitIsSpec : Prop :=
   ∀ size s, Reachable size s ↔
@@ -985,7 +988,7 @@ Leanto.lean, Leanto/              the library
 Main.lean                         `leanto` CLI: list, dump-lcnf, dump-ir, gen,
                                   check, summary, replay
 Examples/                         showcase programs: Billing, Paxos, Raft;
-                                  RaftKit, RaftEnv: Raft's assumption kit (§3.8)
+                                  RaftKit: Raft's assumption kit (§3.8)
   Explore/                        explorer models (@[leanto_explore]): Paxos,
                                   PaxosMutant, Raft; RaftKit (Raft under a
                                   fault set, run by leanto-kit)

@@ -5,7 +5,7 @@
 # gen/, and the hosts' interpreters under host/. apps/refund/run.sh builds and
 # checks all of it; bin/test runs it.
 name = "refund"
-defaultTargets = ["Refund", "Proofs"]
+defaultTargets = ["Refund", "Specs", "Proofs"]
 
 [[require]]
 name = "leanto"
@@ -13,6 +13,10 @@ path = "../.."
 
 [[lean_lib]]
 name = "Refund"
+
+[[lean_lib]]
+name = "Specs"
+globs = ["Specs.+"]
 
 [[lean_lib]]
 name = "Proofs"

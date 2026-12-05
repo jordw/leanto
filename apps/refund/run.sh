@@ -12,10 +12,12 @@ same() { # same <committed> <fresh>: equal, or rewritten with --update
   if $update; then rm -rf "$1"; cp -r "$2" "$1"; else diff -ru "$1" "$2"; fi
 }
 
-echo "== refund: lake build (workflow, proofs)"
+echo "== refund: lake build (workflow, specs, proofs)"
 lake build -q
-echo "== refund: leanto check Proofs"
-lake exe leanto check Proofs | tail -n 1
+echo "== refund: leanto check Specs Proofs"
+# (not `| tail`: sh has no pipefail, so the pipe would hide a failure)
+if out="$(lake exe leanto check Specs Proofs)"; then echo "$out" | tail -n 1
+else echo "$out"; exit 1; fi
 
 echo "== refund: committed generated code is current (gen/ts, gen/rb, gen/py/logic)"
 rm -rf .lake/regen

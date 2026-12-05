@@ -1,8 +1,8 @@
 import Proofs.Paxos
-import proposals.PaxosStable
+import Specs.Paxos
 
 /-!
-# Proof: Paxos agreement is stable (proposals/PaxosStable.lean)
+# Proof: Paxos agreement is stable (Specs/Paxos.lean)
 
 `stableAgreement : Spec.stableAgreement`, from the agreement proof's
 invariant `Proof.Inv` (Proofs/Paxos.lean). A chosen value is `Decided`: a

@@ -22,7 +22,7 @@ assumption: `Fault.assumption` says it in words.
 `Faults.spec` is what the Raft spec's model allows: loss, duplication,
 reordering and crashes, nothing else. That is not taken on trust:
 `Proofs/RaftKit.lean` proves that the environment `Faults.spec` describes
-(`Examples/RaftEnv.lean`) has exactly the runs of the spec's `Step`, and
+(`Examples.RaftEnv.EnvStep`, in `Specs/Raft.lean`) has exactly the runs of the spec's `Step`, and
 that election safety holds under every fault set no weaker than it (for
 example a FIFO, exactly-once network, or one without crashes).
 

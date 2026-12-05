@@ -1,16 +1,16 @@
 import Proofs.Raft
-import Examples.RaftEnv
 
 /-!
 # Proof: the Raft kit declares what the spec assumes
 
 `Examples.RaftKit.Faults.spec` claims to be the environment that
 `Specs/Raft.lean`'s `Step` describes. Here that claim is checked both ways
-against the relational environment `Examples.RaftEnv.EnvStep`:
+against the relational environment `Examples.RaftEnv.EnvStep` (Specs/Raft.lean):
 
 * `reachable_of_env`: under any fault set at most as weak as `Faults.spec`
   (`f.le Faults.spec`), every reachable world's system is reachable in the
-  spec, so `electionSafety_under` follows from the spec's proof. A host that
+  spec, so `electionSafety_under` follows from the spec's proof; it proves
+  `Spec.electionSafetyUnderKit`. A host that
   commits only those faults is covered by the proof.
 * `env_of_reachable`: every system the spec reaches is reached under
   `Faults.spec`: the declaration allows no less than the spec.
@@ -94,3 +94,7 @@ theorem env_of_reachable {size : Nat} {s : System} (h : Reachable size s) :
       simp only [recover_persistent]
 
 end Examples.RaftKit.Proof
+
+open Examples.RaftKit.Proof in
+theorem Examples.Raft.electionSafetyUnderKit : Examples.Raft.Spec.electionSafetyUnderKit :=
+  fun _ hf => electionSafety_under hf

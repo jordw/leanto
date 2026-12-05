@@ -1,4 +1,5 @@
-import Refund
+import Specs.Refund
+import Leanto.Specs
 
 /-!
 # What the refund workflow promises, for every sequence of responses
@@ -12,8 +13,8 @@ in whatever order (including answers of the wrong kind):
 * `provider_calls_le`: there are at most `maxAttempts` calls to the
   provider in a run.
 
-These are stated directly as theorems: proposed `Spec` text for a
-human-owned `Specs/` is in README.md ("Proposed specs").
+They prove `Refund.Spec.providerCallsIdempotent` and
+`Refund.Spec.providerCallsBounded` (Specs/Refund.lean).
 -/
 
 namespace Refund.Proofs
@@ -111,3 +112,13 @@ theorem provider_calls_le (input : RefundRequest) (responses : List Response) :
   omega
 
 end Refund.Proofs
+
+theorem Refund.providerCallsIdempotent : Refund.Spec.providerCallsIdempotent :=
+  Refund.Proofs.provider_calls_idempotent
+
+theorem Refund.providerCallsBounded : Refund.Spec.providerCallsBounded :=
+  Refund.Proofs.provider_calls_le
+
+/- `lake build` fails unless every spec in `Specs/` is proved and no theorem
+in `Proofs/` uses `sorryAx` or a non-standard axiom. -/
+#leanto_check_specs Specs Proofs

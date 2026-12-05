@@ -18,6 +18,41 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 
 ## [Unreleased]
 
+### Breaking changes since 0.2
+
+Regenerate your code and review the diff (see Versioning); these change
+what host code sees:
+
+- Maps and sets from generated code are persistent maps (`PMap`), not host
+  maps: TypeScript `rt.HashMap<K, V>` (a branded `ReadonlyMap`; tsc rejects
+  a host `new Map(...)` where one is expected), Python a `Mapping`, Ruby a
+  frozen-`Hash`-like `PMap` (`to_h` gives a `Hash`), Java an unmodifiable
+  `Map`. Host code that mutates them or checks for `Map`/`dict`/`Hash`
+  breaks.
+- JSON keys and union tags are Lean's own names in every language (`get?`,
+  not `get_`; `δ`, not `d`), and duplicate keys are rejected: JSON stored by
+  0.2 code for such fields does not decode.
+- `USize` is a `UInt64` in every language: it wraps at 2^64, and its codec
+  is `UInt64`'s.
+- Ruby: method names keep `?` and `!` (`foo?` was `foo_`), `'` is
+  `_prime`; Lean's library helpers moved from `::Lean` (`lean.rb`) to
+  `<Module>::LeanLib` (`<module>/lean_lib.rb`).
+- Go: a codec's `Dec` takes a `*rt.Path` (was a `string`); Lean's library
+  functions moved from package `lean` to `internal/leanfn`; the runtime
+  module is `github.com/jordw/leanto/runtime/go` (was `…/runtime/go/rt`).
+- Rust: types with a hand-written `BEq`, `Ord`, `Hashable` or `Inhabited`
+  call it from `PartialEq`, `Ord`, `Hash` and `Default` (they were derived
+  field by field), or drop the trait; recursive types hold `Arc`s, not
+  `Box`es; function values are `Arc<dyn Fn(…) + Send + Sync>`; a crate
+  that uses `Nat`/`Int` no longer has a `bigint` feature.
+- TypeScript: exported generic functions bound their type parameters
+  `extends {}` (`lastOf<bigint | null>` no longer type-checks).
+- Python: the generated package raises `ImportError` below Python 3.12.
+- The runtimes moved to installable layouts (runtime/go/go.mod,
+  runtime/py/leanto_rt/, runtime/rb/lib/leanto/runtime.rb) and are
+  versioned: generated code checks its runtime is exactly its leanto
+  version.
+
 ### Added
 
 - TypeScript: `rt.uint(bits, n)` and `rt.str(s)` for app input, beside
@@ -29,7 +64,7 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
   two such maps are equal (docs/typescript.md) (TS audit #6).
 - Tree recursion over a recursive type (`l.size + r.size`) and mutual
   recursion (`isEven`/`isOdd`, evaluators over `mutual` types) no longer
-  use the host's stack below a depth of 200: deeper calls run as a loop
+  use the host's stack past a depth of 200: deeper calls run as a loop
   with explicit stacks (Leanto/Machine.lean), so a tree 100,000 deep works
   in every language; shallow calls cost what they did. Mutual tail calls
   are a loop. Each function of such a group gets two private helpers,
@@ -50,7 +85,6 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
   the predicate and `Char` pattern functions, `trimAscii`, `split`, and the
   `String` position functions); the rest are listed in docs/design.md §3.6
   as checked by conformance vectors only.
-
 - String positions: `String.Pos`, `String.Slice.Pos` and `String.Pos.Raw`
   are UTF-8 byte offsets (a `Nat`) in every language, with Lean's results
   on any offset, mid-character and past the end included: `startPos`,
@@ -66,10 +100,16 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
   `s.positions`) and a slice's underlying string and bounds are rejected
   with located errors. Benchmarks `perf.posWalk`, `posFields`, `posFresh`.
 - `proposals/`: proposed specs, kept proved by bin/test and the build until
-  a person moves them into the human-owned `Specs/`. The first,
-  `Spec.stableAgreement` (proposals/PaxosStable.lean, proved in
+  a person moves them into the human-owned `Specs/`.
+- Specs: `Spec.stableAgreement` (Specs/Paxos.lean, proved in
   Proofs/PaxosStable.lean): once any Paxos node has chosen a value, no node
   ever chooses a different one, at any later point of any execution.
+  `Spec.electionSafetyUnderKit` (Specs/Raft.lean, proved in
+  Proofs/RaftKit.lean): election safety under every fault set no weaker than
+  the Raft kit's declaration; the kit's environment relation (`World`,
+  `EnvStep`, `EnvReachable`) moved from Examples/RaftEnv.lean into the spec.
+  apps/refund has `Specs/Refund.lean` (`providerCallsIdempotent`,
+  `providerCallsBounded`), checked by `#leanto_check_specs`.
 - The TypeScript runtime as an npm package, `@leanto/runtime`, at
   leanto's own version: `leanto gen --to ts --ts-runtime package` imports
   it instead of writing `runtime.ts`, so several generated trees (or
@@ -177,10 +217,11 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
   in Java, …), whether concrete or generic code builds it. A function that
   calls itself at a deeper `Option` (polymorphic recursion) is rejected
   with an error at the call.
-
 - A weekly workflow (`slow.yml`) runs the scaling benchmarks (`bin/test
   --perf`) and the corpus (`bin/corpus`, informational: its report is
   kept as an artifact).
+- Go: `leanto gen --to go --no-go-mod` writes no `go.mod`, for output inside the
+  host's own module.
 
 ### Changed
 
@@ -238,7 +279,6 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
     comments and `{"ok", "error"}` together (#15); compound field codecs
     are built once (#16); constants and codecs work in non-main Ractors
     (#17); the runtime gem ships its RBS (#20).
-
 - Python: list literals print as tuple literals; generated code passes
   `mypy --strict` but for one mypy limitation (docs/limitations.md); the
   generated package raises a clear `ImportError` below Python 3.12; PMap
@@ -250,7 +290,6 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
   files written next to generated code are unchanged apart from the new
   version constants.
 - The dev image has setuptools (pip builds the Python runtime offline).
-
 - Maps and sets update in place in TypeScript, Python, Ruby, Java and Go,
   as in Lean and Rust: 16,000 inserts take milliseconds instead of seconds
   (13 s in TypeScript, 17 s in Go). An update still leaves the old map
@@ -315,6 +354,13 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
   `extends {}`, so tsc rejects `lastOf<bigint | null>` and
   `lastOf<undefined>`, which changed what `Option` means inside (TS audit
   #12).
+- Go: Lean's library functions are generated into `internal/leanfn` (they were
+  exported from package `lean`, owned variants that update their argument
+  in place among them); package `lean` keeps the library's types.
+- Go: a codec's `Dec` takes a `*rt.Path` (was a `string`): hand-written codecs
+  must change their signature. `Codec.DecodeJSON` still takes a string.
+- Go: `HashMap.Equal` and `rt.MapEqual` compare entries (`==` compares
+  versions, now documented).
 
 ### Fixed
 
@@ -336,37 +382,33 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
   deep recursive values; the runtime's UTF-8 cache under threads; tree
   and mutual recursion past 1000 levels (audit/fuzz FZ-09: the runtime
   raises the recursion limit when imported).
-
-From the Go backend audit (audit/go/REPORT.md):
-
-- Generic functions over a generic inductive compile (`Tree.toList`: Go
+- Go audit (audit/go/REPORT.md): Generic functions over a generic inductive compile (`Tree.toList`: Go
   said `cannot infer A`): a union's marker method takes its type
   parameters (`isTree(A)`), and a type parameter seen only through `none`
   or an empty collection is instantiated at `rt.Unit` (Go) or `()` (Rust,
   which failed the same way). New conformance case `generic.tree`.
-- JSON nested deeper than `rt.MaxJSONDepth` (100,000) is a `DecodeError`
+- Go audit (audit/go/REPORT.md): JSON nested deeper than `rt.MaxJSONDepth` (100,000) is a `DecodeError`
   in Go; 1.5 MB of `[` used to end the process (a fatal stack overflow).
-- Decoding deeply nested JSON is linear in Go: decoders build a value's
+- Go audit (audit/go/REPORT.md): Decoding deeply nested JSON is linear in Go: decoders build a value's
   JSON path only when decoding fails (it was O(depth²) in time and memory:
   440 KB took 2.9 GB).
-- Go encoders reject what is no Lean value (a `nil` union, an enum
+- Go audit (audit/go/REPORT.md): Go encoders reject what is no Lean value (a `nil` union, an enum
   conversion naming no constructor, a rune that is no scalar value,
   invalid UTF-8) with an `*rt.InvalidValueError` instead of writing text
   that is not JSON; `Codec.TryEncode` returns it. A match meeting such a
   value panics with it, naming the Lean type and the value, instead of
   `rt.ErrUnreachable`, and a match with a wildcard no longer sends it to
   the wildcard's arm.
-- Go names: a private helper named `init` or `main` (`init_`), a helper
+- Go audit (audit/go/REPORT.md): Go names: a private helper named `init` or `main` (`init_`), a helper
   named like an imported package, a module ending in `.Main` (was `package
   main`), a top-level module `Rt` (was written into the runtime's `rt/`)
   all compile now. Two modules whose files differ only in letter case are
   rejected by `leanto gen` (in every language) instead of one overwriting
   the other.
-- `encoding/json` on `rt.Nat` and `rt.Int` writes what the codecs write;
+- Go audit (audit/go/REPORT.md): `encoding/json` on `rt.Nat` and `rt.Int` writes what the codecs write;
   on `rt.Option`, `rt.Except` and `rt.HashMap` it returns an error (it
   wrote `{}` and read back zero values without one).
-- `rt.StackPop` clears the slot it pops (it kept the value alive).
-
+- Go audit (audit/go/REPORT.md): `rt.StackPop` clears the slot it pops (it kept the value alive).
 - TypeScript: `String.find`/`find?`/`Pos.find` with a string pattern is
   linear on non-ASCII text (the host's `indexOf`); it compared the pattern
   at every byte offset, 2.3 s at 80 KB (TS audit #4).
@@ -436,45 +478,6 @@ From the Go backend audit (audit/go/REPORT.md):
   conversions to and from `UInt8`…`UInt64` work, and a `USize` field's
   codec is `UInt64`'s (below 2^64). The index of a `for` loop over an
   array stays a `Nat`: loops generate the same code (TS audit #7).
-
-### Changed (Go)
-
-- Lean's library functions are generated into `internal/leanfn` (they were
-  exported from package `lean`, owned variants that update their argument
-  in place among them); package `lean` keeps the library's types.
-- A codec's `Dec` takes a `*rt.Path` (was a `string`): hand-written codecs
-  must change their signature. `Codec.DecodeJSON` still takes a string.
-- `leanto gen --to go --no-go-mod` writes no `go.mod`, for output inside the
-  host's own module.
-- `HashMap.Equal` and `rt.MapEqual` compare entries (`==` compares
-  versions, now documented).
-
-### Security
-
-- The standalone binary accepts only `leanprover/lean4:v4.36.0` (or
-  `leanprover/lean4:4.36.0`, `v4.36.0`, `4.36.0`) in a project's
-  `lean-toolchain`. It used to read only the version after the `:`, so
-  `someone/evil-lean:v4.36.0` passed and `lean --print-prefix` made elan
-  download and run that toolchain. `lean --print-prefix` now runs with
-  `ELAN_TOOLCHAIN` pinned, so a `lean-toolchain` in a parent directory is
-  never used either.
-- `leanto gen` writes and removes only regular files inside `--out`, through
-  real directories. It used to follow symlinks in `--out` (writing or
-  deleting files outside it, through a symlinked directory, file or
-  `.leanto-files`), and crashed with EISDIR when `.leanto-files` named `.`
-  or a directory. Manifest entries with `\`, `:` or empty components are
-  now ignored, along with `..` and absolute paths.
-- Imports use trust level 0 instead of 1024, so declarations leanto adds
-  are kernel-checked. SECURITY.md ("Running leanto on a project") says why
-  every command runs the project's initializers.
-- CI: every GitHub Action pinned to a commit SHA; elan installed from a
-  pinned, checksummed release (`docker/install-elan.sh`) instead of piping
-  `elan-init.sh` from elan's master into `sh`; `test.yml` read-only; the
-  Pages write permissions only on the deploy job; `.gitignore` covers
-  `.env`, keys, `.npmrc` and `.claude/settings.local.json`.
-
-### Fixed
-
 - Rust (audit/rs R1): `arr.set! i x` (and `eraseIdx!`, a field's `set!`)
   in a loop no longer copies the whole array: a bounds check or size read
   before the update no longer keeps it from moving.
@@ -542,7 +545,6 @@ From the Go backend audit (audit/go/REPORT.md):
   (400,000 digits: 0.06 s, was 4 s), nor is parsing a long JSON string.
 - Rust: a constructor field named `out` (the encoder's buffer) made the
   generated JSON codec fail to compile.
-
 - R8 (audit/rs): Rust types derived `PartialEq`, `Ord` and `Hash` field by
   field even when the Lean type has its own `BEq`, `Ord` or `Hashable`, so
   a host's `==`, `<`, `sort`, `BTreeMap` or `HashSet` disagreed with Lean.
@@ -555,8 +557,6 @@ From the Go backend audit (audit/go/REPORT.md):
   traits from a hand-written instance of a generic type. Generated code
   changes: such types lose those derives and gain `impl` blocks (e.g.
   `Examples.Semver.Version`'s `Ord` is semver order).
-### Fixed (soundness review, fuzz FZ-01..03)
-
 - In-place updates (TypeScript, Ruby, Java, Go, and Python now that it
   updates arrays in place): an update whose other
   arguments hold the array it updates is no longer done in place. `a ++ a`
@@ -596,6 +596,30 @@ From the Go backend audit (audit/go/REPORT.md):
   state with more than 65536 events stops the search with an error instead
   of replaying a different run. The Raft model hashes its ghost elections
   as a set, as its `BEq` compares them.
+
+### Security
+
+- The standalone binary accepts only `leanprover/lean4:v4.36.0` (or
+  `leanprover/lean4:4.36.0`, `v4.36.0`, `4.36.0`) in a project's
+  `lean-toolchain`. It used to read only the version after the `:`, so
+  `someone/evil-lean:v4.36.0` passed and `lean --print-prefix` made elan
+  download and run that toolchain. `lean --print-prefix` now runs with
+  `ELAN_TOOLCHAIN` pinned, so a `lean-toolchain` in a parent directory is
+  never used either.
+- `leanto gen` writes and removes only regular files inside `--out`, through
+  real directories. It used to follow symlinks in `--out` (writing or
+  deleting files outside it, through a symlinked directory, file or
+  `.leanto-files`), and crashed with EISDIR when `.leanto-files` named `.`
+  or a directory. Manifest entries with `\`, `:` or empty components are
+  now ignored, along with `..` and absolute paths.
+- Imports use trust level 0 instead of 1024, so declarations leanto adds
+  are kernel-checked. SECURITY.md ("Running leanto on a project") says why
+  every command runs the project's initializers.
+- CI: every GitHub Action pinned to a commit SHA; elan installed from a
+  pinned, checksummed release (`docker/install-elan.sh`) instead of piping
+  `elan-init.sh` from elan's master into `sh`; `test.yml` read-only; the
+  Pages write permissions only on the deploy job; `.gitignore` covers
+  `.env`, keys, `.npmrc` and `.claude/settings.local.json`.
 
 ## [0.2.0] - 2026-11-30
 

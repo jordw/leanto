@@ -49,4 +49,18 @@ def agreement : Prop :=
   ∀ s, Reachable s → ∀ i j v w,
     (s.nodes i).chosen = some v → (s.nodes j).chosen = some w → v = w
 
+/-- `s'` follows `s` after zero or more transitions. -/
+inductive Steps : System → System → Prop
+  | refl (s : System) : Steps s s
+  | step {s s' s'' : System} : Step s s' → Steps s' s'' → Steps s s''
+
+/-- Stable agreement: if node `i` has chosen `v` in a reachable state `s`,
+then in `s` and in every state `s'` reachable from it, any value chosen by
+any node `j` is `v`. `agreement` compares two nodes in one state; this also
+rules out a value chosen later, after every node holding `v` has moved on.
+Taking `s' = s` (no steps), it implies `agreement`. -/
+def stableAgreement : Prop :=
+  ∀ s, Reachable s → ∀ s', Steps s s' → ∀ i j v w,
+    (s.nodes i).chosen = some v → (s'.nodes j).chosen = some w → v = w
+
 end Examples.Paxos.Spec

@@ -255,7 +255,8 @@ partial def expandModule (root : System.FilePath) (arg : String) : IO (Array Nam
       let rel := (f.withExtension "").toString
       if f.extension == some "lean" && rel.startsWith pre then
         mods := mods.push (m ++ "." ++ (rel.drop pre.length).toString.replace "/" ".").toName
-  if mods.isEmpty then throw <| IO.userError s!"no module or directory {arg} in {root}"
+  -- an existing directory with no modules (proposals/ with none open) is empty
+  if mods.isEmpty && !(← base.isDir) then throw <| IO.userError s!"no module or directory {arg} in {root}"
   return mods
 
 def specReport (args : List String) : IO (Option (Environment × Leanto.Specs.Report)) := do

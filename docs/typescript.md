@@ -32,7 +32,9 @@ errors. With `--runtime package` (or `--ts-runtime package`) the generated code 
 package `@leanto/runtime` instead, and no `runtime.ts` is written:
 
 ```sh
-npm install --save-exact @leanto/runtime@0.2.0     # exactly leanto's version
+# exactly leanto's version: the tarball attached to its GitHub release
+# (the package is not on npm yet)
+npm install --save-exact https://github.com/jordw/leanto/releases/download/v0.2.0/leanto-runtime-0.2.0.tgz
 leanto gen MyApp.Billing --to ts --out src/gen/billing --runtime package
 leanto gen MyApp.Rollout --to ts --out src/gen/rollout --runtime package
 ```

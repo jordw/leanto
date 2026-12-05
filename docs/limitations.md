@@ -80,14 +80,19 @@ hit the first two items below.
   parameters stays a recursion in TypeScript, Ruby, Python, Java and Go,
   whose closures would see the loop's later values; Rust, whose closures
   capture a clone, runs it as a loop (`Leanto.IR.tailLoops`, audit/rs R5).
-- **JSON codecs of deep values:** TypeScript's codecs handle any depth (a
-  work stack once the call stack runs out; `rt.stringifyJson` for the text,
-  docs/typescript.md). The other languages' codecs and JSON parsers recurse
-  on the host's stack. On values nested some thousands deep, Python raises
-  `RecursionError` (its `json` module too, by 20,000), Ruby
-  `SystemStackError` and Java `StackOverflowError`, not their `DecodeError`.
-  Go's stack grows to 1 GB. Rust's parser stops at 512 levels with a
-  `DecodeError` (audit/rs R2; see "JSON from the host" below).
+- **JSON codecs of deep values:** how deep a value the generated codecs
+  decode, per language:
+  - TypeScript: any depth (a work stack once the call stack runs out;
+    `rt.stringifyJson` for the text, docs/typescript.md).
+  - Python: a `DecodeError` (`nested too deeply`), never a
+    `RecursionError`, past about 35,000 levels (a chain of structures).
+  - Ruby: a `DecodeError` past 10,000 levels (`MAX_NESTING`), or earlier if
+    Ruby's stack runs out first.
+  - Go: a `DecodeError` past 100,000 levels (`rt.MaxJSONDepth`).
+  - Rust: a `DecodeError` past 512 levels (`rt::MAX_JSON_DEPTH`; see "Deep values
+    in Rust" below).
+  - Java: a `StackOverflowError` on values nested some thousands deep, not
+    a `DecodeError` (still open).
 - **Nested and mutual inductive types** (a tree whose nodes hold a `List` of
   children, a JSON-like value nested through `Array` and pairs, `mutual`
   expression and statement types) work, with structural or mutual recursion,
@@ -115,10 +120,9 @@ hit the first two items below.
   and `A.A` (both `a/A.java`) or a top-level module named like a runtime
   file (Ruby's `Runtime`). `leanto gen` rejects them, naming both modules;
   rename one (Leanto/Backend/Paths.lean).
-- **JSON from the host** (the generated codecs, design.md §3.5) may nest
-  arrays and objects at most 512 deep (`rt::MAX_JSON_DEPTH` in Rust):
-  deeper text is a decode error, so a value of a recursive type nested
-  deeper than that cannot be decoded. Encoding (`to_json`), `Debug`, `==`
+- **Deep values in Rust:** decoding stops at 512 levels (the JSON codecs
+  above), so a value of a recursive type nested deeper than that cannot be
+  decoded. Encoding (`to_json`), `Debug`, `==`
   and dropping a deep value of a recursive type still recurse on the host's
   stack in Rust (R3/R19 of audit/rs/REPORT.md): dropping a 1,000,000-link
   chain overflows the main thread's stack. Recursive fields are `Arc`s
@@ -193,9 +197,11 @@ hit the first two items below.
   inside a loop (`…Const.modify._at_…spec_0 has no native mapping`), though
   the message lists them as supported (audit/rb/REPORT.md #21).
 - **Python** (3.12 or later; audit/py/REPORT.md):
-  - Importing generated code raises the process's recursion limit to
-    200,000 (it is never lowered), so tree and mutual recursion run tens of
-    thousands of levels deep, as in Lean; recursion through a generator
+  - Tree recursion over a recursive type and mutual recursion run as a
+    loop past a depth of 200 (Leanto/Machine.lean), so they need no stack.
+    Importing generated code raises the process's recursion limit to
+    200,000 (it is never lowered); that now matters only for recursion
+    through a lambda, which stays recursive. Recursion through a generator
     inside `tuple(...)` still meets CPython's C limit (a few thousand).
     `==`, `hash` and `repr` of recursive types are iterative, at any depth.
     The JSON codecs read and write JSON nested deeper than Python's `json`
@@ -220,8 +226,10 @@ hit the first two items below.
   one. Strings and runes from the host must be valid UTF-8 and scalar
   values (not checked on entry). Slices passed in are kept, not copied.
   `==` on maps compares versions. Exported names that collide are
-  numbered (`FooBar2`). Tree and mutual recursion end the process (Go's
-  stack limit is not a panic) around 10^6–10^7 levels deep.
+  numbered (`FooBar2`). Recursion through a lambda stays on the
+  goroutine's stack and ends the process (Go's stack limit is not a panic)
+  around 10^6–10^7 levels deep; tree recursion over a recursive type and
+  mutual recursion run as a loop past a depth of 200.
 
 ### Ruby
 
@@ -243,11 +251,11 @@ hit the first two items below.
 - **A root module named like one of Ruby's** (`Comparable`, `Data`, `Set`,
   `JSON`, …) is refused by `leanto gen --to rb`; `--rb-namespace App::Rules`
   nests the generated modules in one of yours.
-- **Ruby's stack is small**: recursion that stays recursive (tree and
-  mutual recursion, recursion over a nested inductive) fails with
-  SystemStackError at about 10,000 frames for mutual recursion
-  (`isEven`/`isOdd`) and about 3,600 levels of a nested inductive; Lean
-  goes to 100,000. A JSON document deeper than the decoder can follow (about
+- **Ruby's stack is small**: recursion that stays recursive (through a
+  lambda, such as recursion over a nested inductive through `attach.map`)
+  fails with SystemStackError at about 3,600 levels of a nested inductive;
+  Lean goes to 100,000. Tree recursion over a recursive type and mutual
+  recursion run as a loop past a depth of 200 (Leanto/Machine.lean). A JSON document deeper than the decoder can follow (about
   900 levels of a nested inductive, or deeper than 10,000) is a
   `DecodeError`, and a value too deep to encode an `EncodeError`. For more
   stack, start Ruby with `RUBY_THREAD_VM_STACK_SIZE` set (bytes, read at

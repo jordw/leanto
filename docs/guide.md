@@ -182,6 +182,21 @@ names anything else: `leanprover/lean4:v4.36.0`, `leanprover/lean4:4.36.0`,
 `v4.36.0` and `4.36.0` are accepted, `someone/lean4:v4.36.0` (a toolchain
 elan would download from someone else's GitHub releases) is not.
 
+## Supported versions
+
+What the generated code (and its runtime) needs, for each `--to`:
+
+| `--to` | Needs | Where it is stated |
+|---|---|---|
+| `ts` | Node 18+; tsconfig `"target": "es2020"` or later | `engines` in runtime/ts/package.json; [typescript.md](typescript.md) |
+| `py` | Python 3.12+ (older ones get an `ImportError` on import) | the generated `__init__.py`; `requires-python` in runtime/py/pyproject.toml |
+| `rb` | Ruby 3.2+ | `required_ruby_version` in runtime/rb/leanto-runtime.gemspec |
+| `go` | Go 1.23+ | `go 1.23` in the generated `go.mod` |
+| `rs` | Rust 1.88+ | `rust-version = "1.88"` in the generated `Cargo.toml` |
+| `java` | Java 25+ for the generated code; the runtime jar targets Java 21 | runtime/java/pom.xml |
+
+leanto itself needs exactly Lean v4.36.0 (above).
+
 ## Commands
 
 `leanto gen <Module> --to ts|rb|py|java|go|rs --out <dir>` writes one file
@@ -376,7 +391,7 @@ the version is always leanto's own):
 | `rs` | nothing: the generated `Cargo.toml` has `leanto-rt = { git = "https://github.com/jordw/leanto", tag = "v0.2.0", default-features = false }` (with `features = ["bigint"]` when the code uses `Nat` or `Int`) | `pub use leanto_rt as rt;` (host code: `<crate>::rt`) |
 | `py` | `pip install "leanto-runtime @ git+https://github.com/jordw/leanto@v0.2.0#subdirectory=runtime/py"` (the same line in `requirements.txt` or `pyproject.toml` dependencies) | `import leanto_rt as rt` (typed: `py.typed`; Python 3.12+) |
 | `rb` | Gemfile: `gem "leanto-runtime", git: "https://github.com/jordw/leanto", tag: "v0.2.0", glob: "runtime/rb/*.gemspec"` | `require "leanto/runtime"` |
-| `java` | JitPack: repository `https://jitpack.io`, dependency `com.github.jordw.leanto:leanto-runtime:v0.2.0` (Gradle: `implementation("com.github.jordw.leanto:leanto-runtime:v0.2.0")`) | `leanto.rt.*` from the jar (Java 21+) |
+| `java` | JitPack: repository `https://jitpack.io`, dependency `com.github.jordw.leanto:leanto-runtime:v0.2.0` (Gradle: `implementation("com.github.jordw.leanto:leanto-runtime:v0.2.0")`) | `leanto.rt.*` from the jar (generated code needs Java 25; the jar targets Java 21) |
 
 The runtime's helpers are leanto's internals and change between versions,
 so generated code needs the runtime of exactly the leanto version that
@@ -481,8 +496,12 @@ are no Lean value. Generated code assumes it never gets one:
   constructor `Shape.circle`; a function `fooCodec` next to `Foo`'s codec),
   the later one gets a number (`FooBar2`). Lean module names map to
   lowercase directories; two modules equal up to case are rejected.
-- **Deep recursion.** Tree and mutual recursion use the goroutine's stack.
-  Go's limit (1 GB by default, `debug.SetMaxStack`) is reached around
+- **Deep recursion.** Tree recursion over a recursive type and mutual
+  recursion run as a loop past a depth of 200 (Leanto/Machine.lean), so
+  they never run out of stack. What still uses the goroutine's stack:
+  recursion through a lambda (or under a lazy `&&`/`||`), and tree
+  recursion over numbers only (`fib`, exponential, so never deep). Go's
+  limit (1 GB by default, `debug.SetMaxStack`) is reached around
   10^6–10^7 levels, and exceeding it ends the process (not a panic);
   compiled Lean goes about ten times deeper.
 
@@ -493,8 +512,8 @@ unsupported construct shows up as an error in your editor (and fails
 `lake build`) at the attribute, with the message `leanto gen` would give:
 
 ```
-Fixtures/Unsupported.lean:39:2: error: `Option` of `Option Nat` is not supported yet: generated code represents `none` as `null`, so the nesting would collapse
-  in `Fixtures.Unsupported.nested`
+Fixtures/Unsupported.lean:55:2: error: `for` over a `Subarray` (`arr[a:b]`) is not supported yet: loop over `arr.extract a b` instead
+  in `Fixtures.Unsupported.sumSlice`
 ```
 
 `set_option leanto.check.warn true` reports warnings instead;

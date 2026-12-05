@@ -16,7 +16,7 @@ other function. Nothing from Lean ships with your app.
 > and 161 programs from a public benchmark produce the same results as Lean
 > in all six languages. Only part of Lean is supported, and leanto needs
 > exactly Lean v4.36.0. [v0.2.0](https://github.com/jordw/leanto/releases/tag/v0.2.0)
-> has binaries for macOS and Linux.
+> has binaries for macOS (Apple silicon) and Linux (x64, arm64).
 
 ## A small example
 
@@ -246,7 +246,7 @@ bugs, and four kinds of checks run on every change:
   that translates and runs gives Lean's results in all six languages
   ([corpus/REPORT.md](corpus/REPORT.md)).
 - **Inputs deep enough to break things.** Recursion runs 20,000 levels
-  deep, numbers go past 2⁶⁴, and strings include every UTF-8 width.
+  deep (linear) and 100,000 (tree and mutual), numbers go past 2⁶⁴, and strings include every UTF-8 width.
 - **Strict checkers.** All generated code passes each language's strictest
   type checker and linter.
 
@@ -257,9 +257,7 @@ bugs, and four kinds of checks run on every change:
 - **Iterating a hash map in Lean's order**, which comes from Lean's hash
   table internals. Membership, insertion, set operations and so on all work.
 - **Some kinds of types:** types that depend on values other than `Fin n`
-  and `Vector α n`. In TypeScript, Ruby and Python, `Option (Option α)`
-  works, but your own generic functions and types can't be used with an
-  `Option` as the type argument yet.
+  and `Vector α n`.
 - **Arrays the analysis can't prove unshared.** Maps update in place
   everywhere. Arrays update in place in every language when nothing else
   holds the old value, including a state record threaded through step

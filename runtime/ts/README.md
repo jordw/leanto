@@ -8,10 +8,11 @@ generated with
 leanto gen MyApp.Domain --to ts --out src/gen --ts-runtime package
 ```
 
-Install exactly the version of leanto that generated the code:
+Install exactly the version of leanto that generated the code, from the
+tarball attached to its GitHub release (the package is not on npm yet):
 
 ```sh
-npm install --save-exact @leanto/runtime@0.2.0
+npm install --save-exact https://github.com/jordw/leanto/releases/download/v0.2.0/leanto-runtime-0.2.0.tgz
 ```
 
 Generated code checks this when it is type-checked and when it is loaded

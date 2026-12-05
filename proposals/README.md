@@ -11,6 +11,19 @@ drops it.
 To adopt one: move its definitions into the `Specs/` module it extends,
 delete the proposal file, and point the proof's import at that module.
 
+No proposal is open.
+
 | Proposal | Extends | Proof |
 |---|---|---|
-| `PaxosStable.lean`: `Spec.stableAgreement` | `Specs/Paxos.lean` | `Proofs/PaxosStable.lean` |
+
+Adopted (2026-12-05):
+
+- `Spec.stableAgreement` (was `PaxosStable.lean`): `Specs/Paxos.lean`,
+  proved in `Proofs/PaxosStable.lean`.
+- `Spec.electionSafetyUnderKit` (was text in docs/design.md §3.8):
+  `Specs/Raft.lean`, proved in `Proofs/RaftKit.lean`.
+- apps/refund's `Spec.providerCallsIdempotent` and
+  `Spec.providerCallsBounded` (were text in apps/refund/README.md):
+  `apps/refund/Specs/Refund.lean`.
+
+`kitIsSpec` (docs/design.md §3.8) is on hold until the kit design settles.

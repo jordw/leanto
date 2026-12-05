@@ -9,7 +9,8 @@ effects. See [docs/workflows.md](../../docs/workflows.md) for the pattern.
 | Path | Contents |
 |---|---|
 | `Refund/Workflow.lean` | the workflow: `start`, `resume` (`Leanto.Step`), the request and response types |
-| `Proofs/Refund.lean` | for every sequence of responses: every provider call is idempotent, and there are at most 3 |
+| `Specs/Refund.lean` | what it promises, for every sequence of responses: every provider call is idempotent, and there are at most 3 |
+| `Proofs/Refund.lean` | the proofs (`leanto check Specs Proofs` pairs them up) |
 | `gen/ts`, `gen/rb`, `gen/py/logic` | generated code, committed, regenerated and diffed by `run.sh` |
 | `host/ts` | an interpreter over real HTTP (`fetch`), using the generated trace recorder; its test runs a provider on a local port |
 | `host/rb` | durable jobs: the state is stored as JSON between steps, a timer resumes the job later |
@@ -31,30 +32,13 @@ lake exe leanto replay vectors/refund.json        # all 51 vectors agree
 lake exe leanto replay path/to/trace.json
 ```
 
-## Proposed specs
+## Specs
 
-`Proofs/Refund.lean` proves these as plain theorems: this app has no
-`Specs/` (specs are human-owned). As `Spec` definitions they would read:
-
-```lean
-namespace Spec
-
-/-- Every call to the payment provider is for the requested payment and
-amount, and carries the refund's id as its idempotency key: retrying after
-a timeout cannot refund twice. -/
-def providerCallsIdempotent : Prop :=
-  ∀ (input : RefundRequest) (responses : List Response) p a k,
-    .providerRefund p a k ∈ workflow.requests input responses →
-      p = input.paymentId ∧ a = input.amountCents ∧ k = input.refundId
-
-/-- At most `maxAttempts` calls to the provider per refund, whatever it
-answers. -/
-def providerCallsBounded : Prop :=
-  ∀ (input : RefundRequest) (responses : List Response),
-    ((workflow.requests input responses).filter Request.isProviderCall).length ≤ maxAttempts
-
-end Spec
-```
+`Specs/Refund.lean` states `Spec.providerCallsIdempotent` (every provider
+call is for the requested payment and amount, keyed by the refund's id) and
+`Spec.providerCallsBounded` (at most `maxAttempts` provider calls);
+`Proofs/Refund.lean` proves both, and `lake build` fails if either loses its
+proof (`#leanto_check_specs`).
 
 Not proved, and worth a spec: that `recordRefund` is only requested after
 the provider accepted (its `providerRef` is the accepted one), and that a
