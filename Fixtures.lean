@@ -15,6 +15,8 @@ import Fixtures.NestedOption
 import Fixtures.Updates
 import Fixtures.UnusedParam
 import Fixtures.Visibility
+import Fixtures.JavaNames.Types
+import Fixtures.JavaNames.String
 
 /-!
 # Fixtures: every test input

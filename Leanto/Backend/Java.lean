@@ -186,6 +186,10 @@ def jdk (simple fqn : String) : PM String := do
     modify fun st => { st with imports := st.imports.insert fqn }
   return simple
 
+/-- A `java.lang` type: every one goes through `jdk`, since a generated type,
+constructor or module class can take its simple name. -/
+def lang (simple : String) : PM String := jdk simple s!"java.lang.{simple}"
+
 def rt (f : String) : PM String := do return s!"{← jdk "Rt" "leanto.rt.Rt"}.{f}"
 def bigInt : PM String := jdk "BigInteger" "java.math.BigInteger"
 def listT : PM String := jdk "List" "java.util.List"
@@ -226,14 +230,14 @@ def fresh (base : String) : PM String := do
 partial def jty (t : Ty) (boxed : Bool := false) : PM String := do
   match t with
   | .nat | .int => bigInt
-  | .uint _ => return if boxed then "Long" else "long"
-  | .bounded _ => return if boxed then "Long" else "long"
-  | .bool => return if boxed then "Boolean" else "boolean"
-  | .index => return if boxed then "Integer" else "int"
+  | .uint _ => if boxed then lang "Long" else return "long"
+  | .bounded _ => if boxed then lang "Long" else return "long"
+  | .bool => if boxed then lang "Boolean" else return "boolean"
+  | .index => if boxed then lang "Integer" else return "int"
   -- a code point: Java's `char` is a UTF-16 unit and cannot hold astral ones
-  | .char => return if boxed then "Integer" else "int"
-  | .string => jdk "String" "java.lang.String"
-  | .strBuf => jdk "StringBuilder" "java.lang.StringBuilder"
+  | .char => if boxed then lang "Integer" else return "int"
+  | .string => lang "String"
+  | .strBuf => lang "StringBuilder"
   | .unit => jdk "Unit" "leanto.rt.Unit"
   | .list t | .array t => return s!"{← listT}<{← jty t true}>"
   | .option t => return s!"{← optionalT}<{← jty t true}>"
@@ -478,10 +482,10 @@ partial def uintPrim (bits : Nat) (name : String) (as : List IR.Expr) : PM (Opti
     return some (if wide then (s!"~{s}", 17) else (s!"~{s} & {mask bits}", 8))
   | "eq", [a, b] => return some (s!"{← unboxed a "long" u} == {← unboxed b "long" u}", 9)
   | "lt", [a, b] =>
-    if wide then return some (s!"Long.compareUnsigned({← args [a, b] [u, u]}) < 0", 10)
+    if wide then return some (s!"{← lang "Long"}.compareUnsigned({← args [a, b] [u, u]}) < 0", 10)
     else return some (← bin "<" 11, 10)
   | "le", [a, b] =>
-    if wide then return some (s!"Long.compareUnsigned({← args [a, b] [u, u]}) <= 0", 10)
+    if wide then return some (s!"{← lang "Long"}.compareUnsigned({← args [a, b] [u, u]}) <= 0", 10)
     else return some (← bin "<=" 11, 10)
   | "to_nat", [a] =>
     if wide then return some (s!"{← rt "uint64ToNat"}({← expr a 1 u})", 19)
@@ -545,12 +549,12 @@ partial def prim (op : String) (as : List IR.Expr) (ty : Option Ty) : PM (String
   | "char_le", [a, b] => return (s!"{← charOpnd a false} <= {← charOpnd b false}", 10)
   | "char_of_nat", [a] => call "charOfNat" [a] [.nat]
   | "char_to_nat", [c] => return (s!"{← bigInt}.valueOf({← expr c 1 (some .char)})", 19)
-  | "char_val", [c] => return (s!"Integer.toUnsignedLong({← expr c 1 (some .char)})", 19)
+  | "char_val", [c] => return (s!"{← lang "Integer"}.toUnsignedLong({← expr c 1 (some .char)})", 19)
   | "string_to_list", [s] => call "stringToList" [s]
   | "string_to_utf8", [s] => call "stringToUtf8" [s]
   | "string_of_list", [cs] => call "stringOfList" [cs]
-  | "string_push", [s, c] => return (s!"{← expr s 14} + Character.toString({← expr c 1 (some .char)})", 14)
-  | "string_singleton", [c] => return (s!"Character.toString({← expr c 1 (some .char)})", 19)
+  | "string_push", [s, c] => return (s!"{← expr s 14} + {← lang "Character"}.toString({← expr c 1 (some .char)})", 14)
+  | "string_singleton", [c] => return (s!"{← lang "Character"}.toString({← expr c 1 (some .char)})", 19)
   | "string_split_on", [s, sep] => call "splitOn" [s, sep]
   | "string_contains", [s, p] => call "stringContains" [s, p]
   | "string_replace", [s, p, r] => call "stringReplace" [s, p, r]
@@ -584,7 +588,7 @@ partial def prim (op : String) (as : List IR.Expr) (ty : Option Ty) : PM (String
   | "nat_repr", [a] => method a "toString" [] [.nat]
   | "int_repr", [a] => method a "toString" [] [.int]
   | "string_intercalate", [sep, xs] =>
-    return (s!"String.join({← expr sep 1 (some .string)}, {← expr xs 1 (some (.list .string))})", 19)
+    return (s!"{← lang "String"}.join({← expr sep 1 (some .string)}, {← expr xs 1 (some (.list .string))})", 19)
   -- lists
   | "list_foldl", [f, init, xs] => return (s!"{← rt "foldl"}({← expr xs 1}, {← expr init 1 ty}, {← fnArg f})", 19)
   | "list_map", [f, xs] => return (s!"{← rt "map"}({← expr xs 1}, {← fnArg f})", 19)
@@ -620,9 +624,9 @@ partial def prim (op : String) (as : List IR.Expr) (ty : Option Ty) : PM (String
   | "i53_of_int", [x] | "i53_of_nat", [x] => return (s!"{← rt "i53"}({← expr x 1})", 19)
   | "n53_to_nat", [x] | "i53_to_int", [x] => return (s!"{← bigInt}.valueOf({← expr x 1})", 19)
   | "n53_to_i53", [x] => return (← expr x 19, 19)
-  | "i53_to_n53", [x] => return (s!"Math.max({← expr x 1}, 0L)", 19)
-  | "n53_min", [x, y] | "i53_min", [x, y] => return (s!"Math.min({← expr x 1}, {← expr y 1})", 19)
-  | "n53_max", [x, y] | "i53_max", [x, y] => return (s!"Math.max({← expr x 1}, {← expr y 1})", 19)
+  | "i53_to_n53", [x] => return (s!"{← lang "Math"}.max({← expr x 1}, 0L)", 19)
+  | "n53_min", [x, y] | "i53_min", [x, y] => return (s!"{← lang "Math"}.min({← expr x 1}, {← expr y 1})", 19)
+  | "n53_max", [x, y] | "i53_max", [x, y] => return (s!"{← lang "Math"}.max({← expr x 1}, {← expr y 1})", 19)
   | "i53_neg", [x] => return (s!"-{← expr x 17}", 16)
   | "n53_eq", [x, y] | "i53_eq", [x, y] =>
     return (s!"{← unboxed x "long" (.bounded false)} == {← unboxed y "long" (.bounded false)}", 9)
@@ -654,7 +658,7 @@ partial def prim (op : String) (as : List IR.Expr) (ty : Option Ty) : PM (String
   | "list_rev_own", [xs] => call "revOwn" [xs] [ty.getD .unit]
   | "list_unrev", [xs] => call "unrev" [xs] [ty.getD .unit]
   | "array_freeze", [xs] => exprP xs ty
-  | "strbuf_of", [s] => return (s!"new StringBuilder({← expr s 1 (some .string)})", 19)
+  | "strbuf_of", [s] => return (s!"new {← lang "StringBuilder"}({← expr s 1 (some .string)})", 19)
   | "strbuf_push", [b, c] => method b "appendCodePoint" [c] [.strBuf, .char]
   | "strbuf_append", [b, t] => method b "append" [t] [.strBuf, .string]
   | "strbuf_str", [b] => method b "toString" [] [.strBuf]
@@ -1064,6 +1068,7 @@ def codecMembers (d : TypeDecl) (pad : String) : PM String := do
   let tsName := TS.declIdent sym.module d.name
   let cs ← codecsRef
   let codecT ← jdk "Codec" "leanto.rt.Codec"
+  let str ← lang "String"
   let ps := TSCodec.params d
   let vars := ps.map fun p => (p, "c" ++ typeVar p)
   let tp := if ps.isEmpty then "" else s!"<{", ".intercalate (ps.map typeVar)}>"
@@ -1129,10 +1134,10 @@ def codecMembers (d : TypeDecl) (pad : String) : PM String := do
   let toJson := if fields.any (member ·.name == "toJson") then "" else
     let mods := match d with | .union .. => "default" | _ => "public"
     s!"\n{pad}/** This value as JSON text (docs/design.md §3.5). */\n" ++
-    s!"{pad}{mods} String toJson() \{\n{pad}  return CODEC.encode(this);\n{pad}}\n"
+    s!"{pad}{mods} {str} toJson() \{\n{pad}  return CODEC.encode(this);\n{pad}}\n"
   return doc ++ s!"{pad}public static final {codecT}<{selfTy}> CODEC = {build}" ++ toJson ++
     s!"\n{pad}/** A value from JSON text; throws `DecodeError` naming the JSON path of the first malformed value. */\n" ++
-    s!"{pad}public static {selfTy} fromJson(String text) \{\n{pad}  return CODEC.decode(text);\n{pad}}\n"
+    s!"{pad}public static {selfTy} fromJson({str} text) \{\n{pad}  return CODEC.decode(text);\n{pad}}\n"
 
 /-! ## Declarations -/
 

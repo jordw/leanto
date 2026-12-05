@@ -15,6 +15,8 @@ fixtures/collections/collections.go
 fixtures/deep/deep.go
 fixtures/finite/finite.go
 fixtures/genericoption/genericoption.go
+fixtures/javanames/string/string_.go
+fixtures/javanames/types/types.go
 fixtures/lib/lib.go
 fixtures/nestedoption/nestedoption.go
 fixtures/numbers/numbers.go

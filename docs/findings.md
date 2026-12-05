@@ -7,6 +7,16 @@ written: before 2026-11-28 the test inputs (Spike, Lib, Classes, Numbers,
 Collections, Regress, Edge, EdgeClosures, Unsupported) lived in `Examples/`
 and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
 
+- **Java names that hide JDK types (2026-12-05).** Generated Java writes
+  JDK and runtime types by their simple names (`String`, `List`, `Long`,
+  `Codecs`) and imports them, so any generated name equal to one of them
+  breaks the build: a type `Character` makes `Character.toString(…)` call
+  into the user's record, a module `….String` makes `String.join` resolve to
+  its own class. The Java audit (audit/java/REPORT.md, N2) found eight
+  places that printed a `java.lang` name literally, past the one function
+  (`jdk`) that qualifies a name when a module type takes it. Every JDK name
+  now goes through it; `Fixtures/JavaNames/` names a type, a function and a
+  module after each of them, and javac checks the snapshot.
 - **Generic code at an `Option` of its own type parameter (2026-12-04).**
   Inside `def f (xs : List (Option β))`, `lastOf (α := Option β)` returns
   `Option (Option β)`, which TypeScript, Ruby and Python must box, but the

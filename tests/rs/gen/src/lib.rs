@@ -36,6 +36,10 @@ pub mod fixtures {
     pub mod deep;
     pub mod finite;
     pub mod generic_option;
+    pub mod java_names {
+        pub mod string;
+        pub mod types;
+    }
     pub mod lib;
     pub mod nested_option;
     pub mod numbers;

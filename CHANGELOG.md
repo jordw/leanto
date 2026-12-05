@@ -107,6 +107,17 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
   variable (`var unused`), not Java 22's `_`. bin/test and the runtime's
   `pom.xml` compile with `--release 21`.
 
+### Fixed
+
+- Java: a Lean type or module named like a JDK type the generated code
+  uses by its simple name (a game's `Character`, a `Long`, a module
+  `….String`) no longer breaks compilation: boxed `Long`/`Boolean`/`Integer`,
+  `Character.toString`, `String.join`, `Long.compareUnsigned`,
+  `Integer.toUnsignedLong`, `Math.max`/`min`, `new StringBuilder` and the
+  codecs' `String` are written `java.lang.…` where such a name hides them,
+  as the other JDK and runtime types already were
+  (`Fixtures/JavaNames/Types.lean`, `Fixtures/JavaNames/String.lean`).
+
 ## [0.2.0] - 2026-11-30
 
 For Lean v4.36.0. Two changes break host code (see Changed): calling an

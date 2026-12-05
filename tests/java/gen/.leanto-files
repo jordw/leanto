@@ -28,6 +28,8 @@ fixtures/Trees.java
 fixtures/UnusedParam.java
 fixtures/Updates.java
 fixtures/Visibility.java
+fixtures/javanames/String.java
+fixtures/javanames/Types.java
 fixtures/regress/Child.java
 lean/Lean.java
 leanto/rt/Codec.java
