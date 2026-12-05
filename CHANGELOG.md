@@ -116,6 +116,9 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
   held by the runtime module (~200 MB after four searches in 20 MB
   strings); `TextEncoder`/`TextDecoder` are made on first use, not at
   import (TS audit #13).
+- TypeScript: a bundler drops the runtime's map code (`PMap`, `ValueMap`)
+  from a program that uses no map: the `console.log` hook is installed on
+  the first map made instead of being a computed method name (TS audit #16).
 
 ## [0.2.0] - 2026-11-30
 

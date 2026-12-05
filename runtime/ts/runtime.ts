@@ -591,6 +591,7 @@ class PMap<K, V> implements ReadonlyMap<K, V> {
 
   constructor(data: Map<K, V>) {
     this.#data = data;
+    if (!inspectInstalled) installInspect();
   }
 
   static byValue<K, V>(m: PMap<K, V>): boolean {
@@ -697,11 +698,21 @@ class PMap<K, V> implements ReadonlyMap<K, V> {
   [Symbol.iterator](): ReturnType<Map<K, V>["entries"]> {
     return this.entries();
   }
+}
 
-  /** Node's `console.log` shows the entries. */
-  [Symbol.for("nodejs.util.inspect.custom")](): Map<K, V> {
-    return new Map(this.#own());
-  }
+/** Node's `console.log` shows a map's entries. Installed on the first map
+made, not as a method: bundlers keep a class with a computed method name
+(`[Symbol.for(…)]`), and with it the map code, in a program with no map. */
+let inspectInstalled = false;
+function installInspect(): void {
+  inspectInstalled = true;
+  Object.defineProperty(PMap.prototype, Symbol.for("nodejs.util.inspect.custom"), {
+    value: function (this: ReadonlyMap<unknown, unknown>): Map<unknown, unknown> {
+      return new Map(this);
+    },
+    writable: true,
+    configurable: true,
+  });
 }
 
 /** A map from host entries; use it for maps whose keys are objects. */
