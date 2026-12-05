@@ -107,6 +107,11 @@ class Audit:
     committed: tuple[Entry, ...]
     broken: tuple[int, str] | None
 
+    def __post_init__(self) -> None:
+        rt.freeze_map_field(self, "packets", self.packets)
+        rt.freeze_map_field(self, "deliveries", self.deliveries)
+        rt.freeze_map_field(self, "link_top", self.link_top)
+
 
 def _inst_inhabited_persistent_default() -> Persistent:
     """Lean: `Examples.RaftKit.instInhabitedPersistent.default`."""
@@ -126,7 +131,7 @@ def _audit_on_quiesced_legacy_range_for_in_loop(range_: Std_Legacy_Range, b: Aud
                 else:
                     val = x14
                     y = _show_packet(val)
-                a = _audit_commit(b, "loss", "transmission " + str(i) + " (" + y + ") was never delivered")
+                a = _audit_commit(b, "loss", "transmission " + rt.nat_repr(i) + " (" + y + ") was never delivered")
             else:
                 a = b
             b, i = a, i + range_.step
@@ -137,7 +142,7 @@ def _audit_on_quiesced_legacy_range_for_in_loop(range_: Std_Legacy_Range, b: Aud
 
 def fault_all() -> tuple[Fault, ...]:
     """Lean: `Examples.RaftKit.Fault.all` (Examples/RaftKit.lean:66)."""
-    return rt.list_cons("loss", rt.list_cons("duplication", rt.list_cons("reordering", rt.list_cons("misdelivery", rt.list_cons("forgery", rt.list_cons("crash", rt.list_cons("loseTerm", rt.list_cons("loseVote", rt.list_cons("loseLog", rt.list_cons("sendBeforeSync", ()))))))))))
+    return ("loss", "duplication", "reordering", "misdelivery", "forgery", "crash", "loseTerm", "loseVote", "loseLog", "sendBeforeSync")
 
 
 def fault_name(x: Fault) -> str:
@@ -163,6 +168,8 @@ def fault_name(x: Fault) -> str:
             return "loseLog"
         case "sendBeforeSync":
             return "sendBeforeSync"
+        case _:
+            rt.not_a_value(x, "Examples.RaftKit.Fault")
 
 
 def fault_assumption(x: Fault) -> str:
@@ -188,6 +195,8 @@ def fault_assumption(x: Fault) -> str:
             return "a restart keeps the log"
         case "sendBeforeSync":
             return "a step's persistent state is stored before its packets are sent"
+        case _:
+            rt.not_a_value(x, "Examples.RaftKit.Fault")
 
 
 def _fault_index(x: Fault) -> int:
@@ -213,6 +222,8 @@ def _fault_index(x: Fault) -> int:
             return 8
         case "sendBeforeSync":
             return 9
+        case _:
+            rt.not_a_value(x, "Examples.RaftKit.Fault")
 
 
 def faults_allows(f: Faults, x: Fault) -> bool:
@@ -238,6 +249,8 @@ def faults_allows(f: Faults, x: Fault) -> bool:
             return f.lose_log
         case "sendBeforeSync":
             return f.send_before_sync
+        case _:
+            rt.not_a_value(x, "Examples.RaftKit.Fault")
 
 
 def faults_set(f: Faults, k: Fault, b: bool) -> Faults:
@@ -263,6 +276,8 @@ def faults_set(f: Faults, k: Fault, b: bool) -> Faults:
             return replace(f, lose_log=b)
         case "sendBeforeSync":
             return replace(f, send_before_sync=b)
+        case _:
+            rt.not_a_value(k, "Examples.RaftKit.Fault")
 
 
 def faults_le(f: Faults, g: Faults) -> bool:
@@ -374,6 +389,8 @@ def _inst_b_eq_msg_beq(x: Msg, x2: Msg) -> bool:
                         return x22
                 case _:
                     return False
+        case _:
+            rt.not_a_value(x, "Examples.Raft.Msg")
 
 
 def _inst_b_eq_packet() -> BEq[Packet]:
@@ -453,22 +470,24 @@ def _show_packet(p: Packet) -> str:
     x = p.msg
     match x:
         case RequestVote(term=term):
-            y = "requestVote t" + str(term)
+            y = "requestVote t" + rt.nat_repr(term)
         case Vote(term=term2, granted=granted):
-            x9 = "vote t" + str(term2) + " "
+            x9 = "vote t" + rt.nat_repr(term2) + " "
             if granted:
                 y = x9 + "yes"
             else:
                 y = x9 + "no"
         case AppendEntries(term=term3):
-            y = "append t" + str(term3)
+            y = "append t" + rt.nat_repr(term3)
         case AppendReply(term=term4, success=success):
-            x23 = "appendReply t" + str(term4) + " "
+            x23 = "appendReply t" + rt.nat_repr(term4) + " "
             if success:
                 y = x23 + "ok"
             else:
                 y = x23 + "fail"
-    return "n" + str(p.src) + "→n" + str(p.dst) + " " + y
+        case _:
+            rt.not_a_value(x, "Examples.Raft.Msg")
+    return "n" + rt.nat_repr(p.src) + "→n" + rt.nat_repr(p.dst) + " " + y
 
 
 def _take_one(p: Packet, l: tuple[Packet, ...]) -> tuple[Packet, ...] | None:
@@ -508,7 +527,7 @@ def _audit_on_stepped(a: Audit, i: int, st: Persistent, leader: bool, commit: in
         elif is_prefix(x48, mine):
             return jp(replace(y3, committed=mine))
         else:
-            return jp(_audit_mark_broken(y3, "stateMachineSafety: n" + str(i) + " committed a log that disagrees with another node's"))
+            return jp(_audit_mark_broken(y3, "stateMachineSafety: n" + rt.nat_repr(i) + " committed a log that disagrees with another node's"))
     y4: Audit
     if y2:
         def _f(x27: tuple[int, int]) -> bool:
@@ -516,7 +535,7 @@ def _audit_on_stepped(a: Audit, i: int, st: Persistent, leader: bool, commit: in
             snd = x27[1]
             return fst == st.current_term and snd != i
         if any(map(_f, a.elections)):
-            y4 = _audit_mark_broken(a, "electionSafety: two leaders in term " + str(st.current_term))
+            y4 = _audit_mark_broken(a, "electionSafety: two leaders in term " + rt.nat_repr(st.current_term))
         else:
             y4 = a
     else:
@@ -531,12 +550,12 @@ def _audit_on_sent(a: Audit, id_: int, i: int, p: Packet) -> Audit:
     y2: Audit
     y3: Audit
     if id_ != x:
-        y3 = _audit_commit(a, "forgery", "transmission " + str(id_) + " out of sequence (expected " + str(x) + ")")
+        y3 = _audit_commit(a, "forgery", "transmission " + rt.nat_repr(id_) + " out of sequence (expected " + rt.nat_repr(x) + ")")
     else:
         y3 = a
     x20 = _take_one(p, rt.array_get_d(y3.unsent, i, ()))
     if x20 is None:
-        y2 = _audit_commit(y3, "forgery", "n" + str(i) + " sent " + _show_packet(p) + ", which none of its steps returned")
+        y2 = _audit_commit(y3, "forgery", "n" + rt.nat_repr(i) + " sent " + _show_packet(p) + ", which none of its steps returned")
     else:
         val = x20
         x42 = y3.unsent
@@ -545,7 +564,7 @@ def _audit_on_sent(a: Audit, id_: int, i: int, p: Packet) -> Audit:
     if _inst_b_eq_persistent_beq(rt.array_get_d(y2.stored, i, x52), rt.array_get_d(y2.current, i, x52)):
         y = y2
     else:
-        y = _audit_commit(y2, "sendBeforeSync", "n" + str(i) + " sent " + _show_packet(p) + " before storing its persistent state")
+        y = _audit_commit(y2, "sendBeforeSync", "n" + rt.nat_repr(i) + " sent " + _show_packet(p) + " before storing its persistent state")
     return replace(y, sent_count=y.sent_count + 1, packets=rt.map_insert(y.packets, id_, p), deliveries=rt.map_insert(y.deliveries, id_, 0))
 
 
@@ -556,19 +575,19 @@ def _audit_on_delivered(a: Audit, id_: int, i: int, p: Packet) -> Audit:
     if i == x3:
         y = a
     else:
-        y = _audit_commit(a, "misdelivery", _show_packet(p) + " delivered to n" + str(i))
+        y = _audit_commit(a, "misdelivery", _show_packet(p) + " delivered to n" + rt.nat_repr(i))
     x15 = y.packets.get(id_)
     if x15 is None:
-        return _audit_commit(y, "forgery", _show_packet(p) + " delivered to n" + str(i) + " as transmission " + str(id_) + ", which was never sent")
+        return _audit_commit(y, "forgery", _show_packet(p) + " delivered to n" + rt.nat_repr(i) + " as transmission " + rt.nat_repr(id_) + ", which was never sent")
     else:
         val = x15
         if not _inst_b_eq_packet().beq(val, p):
-            return _audit_commit(y, "forgery", "transmission " + str(id_) + " was " + _show_packet(val) + ", delivered as " + _show_packet(p))
+            return _audit_commit(y, "forgery", "transmission " + rt.nat_repr(id_) + " was " + _show_packet(val) + ", delivered as " + _show_packet(p))
         else:
             n = rt.map_get_d(y.deliveries, id_, 0)
             y2: Audit
             if 0 < n:
-                y2 = _audit_commit(y, "duplication", _show_packet(p) + " (transmission " + str(id_) + ") delivered again")
+                y2 = _audit_commit(y, "duplication", _show_packet(p) + " (transmission " + rt.nat_repr(id_) + ") delivered again")
             else:
                 y2 = y
             x58 = (p.src, x3)
@@ -576,7 +595,7 @@ def _audit_on_delivered(a: Audit, id_: int, i: int, p: Packet) -> Audit:
             x60 = id_ + 1
             y3: Audit
             if x60 < top:
-                y3 = _audit_commit(y2, "reordering", _show_packet(p) + " (transmission " + str(id_) + ") delivered after transmission " + str(rt.nat_sub(top, 1)))
+                y3 = _audit_commit(y2, "reordering", _show_packet(p) + " (transmission " + rt.nat_repr(id_) + ") delivered after transmission " + rt.nat_repr(rt.nat_sub(top, 1)))
             else:
                 y3 = y2
             y4: int
@@ -593,7 +612,7 @@ def _show_vote(x: int | None) -> str:
         return "nobody"
     else:
         val = x
-        return "n" + str(val)
+        return "n" + rt.nat_repr(val)
 
 
 def _audit_on_restarted(a: Audit, i: int, st: Persistent) -> Audit:
@@ -607,7 +626,7 @@ def _audit_on_restarted(a: Audit, i: int, st: Persistent) -> Audit:
         x17 = rt.panic_unless(i < len(x15), "Error: index out of bounds", rt.array_set(x15, i, ()))
         x18 = y.leading
         return replace(y, current=x11, previous=x13, unsent=x17, leading=rt.panic_unless(i < len(x18), "Error: index out of bounds", rt.array_set(x18, i, False)))
-    x30 = "n" + str(i)
+    x30 = "n" + rt.nat_repr(i)
     a3 = _audit_commit(a, "crash", x30 + " crashed")
     x37: Persistent = _inst_inhabited_persistent_default()
     cur = rt.array_get_d(a3.current, i, x37)
@@ -618,14 +637,14 @@ def _audit_on_restarted(a: Audit, i: int, st: Persistent) -> Audit:
     if x41 == x42:
         y2 = rt.own(())
     else:
-        y2 = rt.own(rt.list_cons(("loseTerm", x30 + " restarted with term " + str(x41) + ", had " + str(x42)), ()))
+        y2 = rt.own((("loseTerm", x30 + " restarted with term " + rt.nat_repr(x41) + ", had " + rt.nat_repr(x42)),))
     y3: tuple[tuple[Fault, str], ...]
     x59 = st.voted_for
     x60 = cur.voted_for
     if inst_b_eq_option_beq(inst_b_eq_of_decidable_eq(lambda a4, b: a4 == b), x59, x60):
         y3 = ()
     else:
-        y3 = rt.list_cons(("loseVote", x30 + " restarted having voted for " + _show_vote(x59) + ", had voted for " + _show_vote(x60)), ())
+        y3 = (("loseVote", x30 + " restarted having voted for " + _show_vote(x59) + ", had voted for " + _show_vote(x60)),)
     y4: tuple[tuple[Fault, str], ...]
     x77 = st.log
     x78 = cur.log
@@ -639,7 +658,7 @@ def _audit_on_restarted(a: Audit, i: int, st: Persistent) -> Audit:
     if y5:
         y4 = ()
     else:
-        y4 = rt.list_cons(("loseLog", x30 + " restarted with " + str(len(x77)) + " log entries, had " + str(len(x78))), ())
+        y4 = (("loseLog", x30 + " restarted with " + rt.nat_repr(len(x77)) + " log entries, had " + rt.nat_repr(len(x78))),)
     lost: tuple[tuple[Fault, str], ...] = rt.append_owned(rt.append_owned(y2, y3), y4)
     y6: bool
     x103 = len(lost) == 0
@@ -686,6 +705,8 @@ def audit_step(a: Audit, e: HostEvent) -> Audit:
             y = _audit_on_restarted(a, node5, state3)
         case Quiesced():
             y = _audit_on_quiesced(a)
+        case _:
+            rt.not_a_value(e, "Examples.RaftKit.HostEvent")
     return replace(y, events=y.events + 1)
 
 

@@ -165,7 +165,7 @@ def _max_attempts() -> int:
 
 def _backoff_ms(n: int) -> int:
     """Lean: `Refund.backoffMs` (Refund/Workflow.lean:110)."""
-    return 1000 * 2 ** n
+    return 1000 * rt.nat_pow(2, n)
 
 
 def _refundable(p: Payment) -> int:
@@ -185,11 +185,13 @@ def _finish(s: State, o: Outcome) -> Leanto_Step[State, Request, Outcome]:
     match o:
         case Refunded():
             x2 = s.request
-            y = "We refunded " + str(x2.amount_cents) + " cents of payment " + x2.payment_id + "."
+            y = "We refunded " + rt.nat_repr(x2.amount_cents) + " cents of payment " + x2.payment_id + "."
         case Rejected(reason=reason):
             y = "We could not refund payment " + s.request.payment_id + ": " + reason + "."
         case Failed():
             y = "Your refund for payment " + s.request.payment_id + " could not be issued yet; support will contact you."
+        case _:
+            rt.not_a_value(o, "Refund.Outcome")
     x28 = s.customer
     return Await(state=State(request=s.request, customer=x28, waiting=WaitingNotify(outcome=o)), request=RequestNotify(customer=x28, message=y))
 
@@ -221,7 +223,7 @@ def resume(s: State, r: Response) -> Leanto_Step[State, Request, Outcome]:
                         else:
                             x22 = _refundable(val)
                             if x22 < x10.amount_cents:
-                                return Done(result=Rejected(reason="at most " + str(x22) + " cents of payment " + x9 + " can be refunded"))
+                                return Done(result=Rejected(reason="at most " + rt.nat_repr(x22) + " cents of payment " + x9 + " can be refunded"))
                             else:
                                 return _call_provider(State(request=x10, customer=val.customer, waiting=s.waiting), 0)
                 case _:
@@ -240,7 +242,9 @@ def resume(s: State, r: Response) -> Leanto_Step[State, Request, Outcome]:
                             if attempt + 1 < x55:
                                 return Await(state=replace(s, waiting=Backoff(attempt=attempt)), request=Sleep(ms=_backoff_ms(attempt)))
                             else:
-                                return _finish(s, Failed(reason="the provider was unavailable " + str(x55) + " times"))
+                                return _finish(s, Failed(reason="the provider was unavailable " + rt.nat_repr(x55) + " times"))
+                        case _:
+                            rt.not_a_value(result, "Refund.ProviderResult")
                 case _:
                     pass
         case Backoff(attempt=attempt2):
@@ -261,6 +265,8 @@ def resume(s: State, r: Response) -> Leanto_Step[State, Request, Outcome]:
                     return Done(result=outcome)
                 case _:
                     pass
+        case _:
+            rt.not_a_value(x2, "Refund.Waiting")
     return Done(result=Failed(reason="the host answered with the wrong kind of response"))
 
 
