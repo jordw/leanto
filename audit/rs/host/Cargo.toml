@@ -1,0 +1,20 @@
+# Host-side repros for the audit (audit/rs/REPORT.md): Rust programs calling
+# the generated crates in ../gen/* the way an application would.
+[package]
+name = "audit_host"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+perf = { path = "../gen/perf", package = "probe_perf" }
+deep = { path = "../gen/deep", package = "probe_deep" }
+bounded = { path = "../gen/bounded", package = "probe_bounded" }
+eq = { path = "../gen/eq", package = "probe_eq" }
+generic = { path = "../gen/generic", package = "probe_generic" }
+boxclone = { path = "../gen/boxclone", package = "probe_box_clone" }
+
+[workspace]
+
+[profile.release]
+debug = false
