@@ -1,0 +1,30 @@
+# Written by leanto init: check that every promise in {{dir}}/Specs is
+# proved, and that the code generated from {{dir}}/ is current.
+name: logic
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  logic:
+    runs-on: ubuntu-latest
+    steps:
+      # for a hardened setup, pin actions to commit SHAs and elan to a
+      # checksummed release, as leanto's own CI does (docker/install-elan.sh)
+      - uses: actions/checkout@v4
+      - name: Install elan ({{dir}}/lean-toolchain picks the Lean version)
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
+            | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - uses: actions/cache@v4
+        with:
+          path: {{dir}}/.lake
+          key: lake-${{ hashFiles('{{dir}}/lean-toolchain', '{{dir}}/lake-manifest.json') }}
+      - name: Every promise is proved
+        run: {{check}}
+      - name: Regenerate {{out}}
+        run: {{gen}}
+      - name: Generated code matches {{dir}}/
+        run: |
+          git add -A -N {{out}}
+          git diff --exit-code -- {{out}}

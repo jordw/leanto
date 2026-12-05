@@ -18,6 +18,28 @@ other function. Nothing from Lean ships with your app.
 > exactly Lean v4.36.0. [v0.2.0](https://github.com/jordw/leanto/releases/tag/v0.2.0)
 > has binaries for macOS (Apple silicon) and Linux (x64, arm64).
 
+## Quick start
+
+In your project's directory (a TypeScript project with a `package.json`, or
+Ruby, Python, Go, Rust or Java), run:
+
+```sh
+curl -sSfL https://raw.githubusercontent.com/jordw/leanto/main/init.sh | sh -s -- --ref main
+```
+
+It installs [elan](https://github.com/leanprover/elan), Lean's version
+manager, if you don't have it (it asks first; nothing needs sudo), creates
+a Lean project in `logic/` with an example rule, a promise about it and its
+proof, adds `npm run logic:gen` and `npm run logic:check` to your
+`package.json`, a CI check, and instructions for coding agents in
+`AGENTS.md` and `CLAUDE.md`, then generates the TypeScript into
+`src/logic/`. It is safe to run again: it only adds what is missing. The
+script is [short](init.sh) and worth reading before you pipe it to `sh`;
+it sets up the Lean side and hands the rest to `leanto init` (options:
+`--lang`, `--dir`, `--out`, `--name`, `--yes`, `--force`; see
+[docs/guide.md](docs/guide.md#quick-start-leanto-init)). Until v0.3.0 is
+released, `--ref main` picks the development version.
+
 ## A small example
 
 You write Lean, and mark what your app calls with `@[leanto]`:
@@ -188,8 +210,9 @@ bin/test                                            # run every check in every l
 
 ## Using it in your own project
 
-Your Lean code lives in a small Lean project inside your repository, next
-to the app that uses it:
+The [quick start](#quick-start) sets this up for you. Your Lean code lives
+in a small Lean project inside your repository, next to the app that uses
+it:
 
 1. Create the Lean project, pinned to Lean v4.36.0, and add leanto as a
    dependency.
