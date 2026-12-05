@@ -46,6 +46,8 @@ Fixtures/Spike.codec.ts
 Fixtures/Spike.ts
 Fixtures/StrPos.ts
 Fixtures/Strs.ts
+Fixtures/TreeRec.codec.ts
+Fixtures/TreeRec.ts
 Fixtures/Trees.codec.ts
 Fixtures/Trees.ts
 Fixtures/UnusedParam.codec.ts

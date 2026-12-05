@@ -542,7 +542,11 @@ them, and conformance vectors must include cases that exercise them: they are
   generated `equals`/`hash`.
 - **Recursion depth**: Python's default limit is 1000. Self tail calls are
   loops; other linear self recursion becomes a loop with explicit stacks
-  (`Leanto/Unrecurse.lean`). Tree recursion and calls inside lambdas still
+  (`Leanto/Unrecurse.lean`). Tree recursion over a recursive type and
+  mutual recursion become a loop over the bodies of the group, with a state
+  number and typed stacks (`Leanto/Machine.lean`), entered only below a
+  depth of 200 so that shallow calls stay calls; mutual tail calls are a
+  loop outright. Calls inside lambdas (`cs.attach.map fun c => f c`) still
   use the host stack.
 
 ### 3.5 JSON encoding (generated codecs in all six languages)

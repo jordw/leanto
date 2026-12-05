@@ -32,8 +32,7 @@ pub fn luhn_sum(x: List<Nat>, mut x2: bool) -> Nat {
                     return result;
                 } else {
                     depth = depth - 1;
-                    let y2 = y_stack.last().unwrap();
-                    y_stack = y_stack.pop();
+                    let y2 = y_stack.take_last();
                     let r2 = result;
                     result = y2 + r2;
                     continue;

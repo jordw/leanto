@@ -22,6 +22,12 @@ module Fixtures
                   | (str: ::String, start_pos: ::Integer, stop_pos: ::Integer) -> instance
     end
 
+    class NatCast[R] < ::Data
+      attr_reader nat_cast: ^(::Integer) -> R
+      def self.new: [R] (^(::Integer) -> R) -> NatCast[R]
+                  | [R] (nat_cast: ^(::Integer) -> R) -> NatCast[R]
+    end
+
     class ToString[A] < ::Data
       attr_reader to_string: ^(A) -> ::String
       def self.new: [A] (^(A) -> ::String) -> ToString[A]
@@ -71,6 +77,8 @@ module Fixtures
     def self.option_bind: [A, B] (A?, ^(A) -> B?) -> B?
 
     def self.option_join: [A] (::Leanto::Rt::Some[A?]?) -> A?
+
+    def self.inst_nat_cast_int: () -> ::Fixtures::LeanLib::NatCast[::Integer]
 
     def self.int_inst_inhabited: () -> ::Fixtures::LeanLib::Inhabited[::Integer]
 

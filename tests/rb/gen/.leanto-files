@@ -28,6 +28,7 @@ fixtures/semantics.rb
 fixtures/spike.rb
 fixtures/str_pos.rb
 fixtures/strs.rb
+fixtures/tree_rec.rb
 fixtures/trees.rb
 fixtures/unused_param.rb
 fixtures/updates.rb
@@ -63,6 +64,7 @@ sig/fixtures/semantics.rbs
 sig/fixtures/spike.rbs
 sig/fixtures/str_pos.rbs
 sig/fixtures/strs.rbs
+sig/fixtures/tree_rec.rbs
 sig/fixtures/trees.rbs
 sig/fixtures/unused_param.rbs
 sig/fixtures/updates.rbs

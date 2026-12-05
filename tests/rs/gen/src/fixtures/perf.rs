@@ -2,6 +2,7 @@
 
 use crate::rt::{self, List, Map, Nat};
 use crate::lean::{char_is_digit, char_utf8_size};
+use crate::fixtures::tree_rec::{b_tree_complete, b_tree_left_path, b_tree_size, b_tree_sum, even_sum, is_even, term_eval, term_left_sum, term_sum_to};
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[allow(dead_code)]
@@ -24,7 +25,40 @@ pub(crate) struct Outer {
     pub name: String,
 }
 
-/// Lean: `Fixtures.Perf.consGo` (Fixtures/Perf.lean:17)
+/// Lean: `Fixtures.Perf.log2` (Fixtures/Perf.lean:16)
+pub(crate) fn log2(mut n: Nat, mut acc: Nat) -> Nat {
+    loop {
+        if n < 2 {
+            return acc;
+        } else {
+            (n, acc) = (n >> 1, acc + 1);
+            continue;
+        }
+    }
+}
+
+/// Lean: `Fixtures.Perf.recBench` (Fixtures/Perf.lean:21)
+pub(crate) fn rec_bench(w: String, n: Nat) -> Nat {
+    if w == "treeDeep" { b_tree_size(b_tree_left_path(n)) } else if w == "treeSmall" {
+        List::range(&(n / 7)).fold(Nat::from(0), |acc2, i2| acc2 + b_tree_sum(b_tree_complete(Nat::from(3), i2)))
+    } else if w == "treeBalanced" {
+        b_tree_sum(b_tree_complete(log2(n, Nat::from(0)), Nat::from(1)))
+    } else {
+        let x34 = w == "mutualDeep";
+        let y = if x34 {
+            if is_even(n.clone()) == x34 { Nat::from(1) } else { Nat::from(0) }
+        } else if w == "evalDeep" {
+            return term_eval(List::new(), term_sum_to(n)).to_nat();
+        } else if w == "evalSmall" {
+            return List::range(&(n >> 2)).fold(Nat::from(0), |acc, i| acc + term_eval(List::new(), term_left_sum(i % 4)).nat_abs());
+        } else {
+            return Nat::from(0);
+        };
+        y + even_sum(n)
+    }
+}
+
+/// Lean: `Fixtures.Perf.consGo` (Fixtures/Perf.lean:40)
 pub(crate) fn cons_go(mut acc: List<Nat>, mut x: Nat) -> List<Nat> {
     loop {
         if x == 0 {
@@ -37,7 +71,7 @@ pub(crate) fn cons_go(mut acc: List<Nat>, mut x: Nat) -> List<Nat> {
     }
 }
 
-/// Lean: `Fixtures.Perf.consSharedGo` (Fixtures/Perf.lean:22)
+/// Lean: `Fixtures.Perf.consSharedGo` (Fixtures/Perf.lean:45)
 pub(crate) fn cons_shared_go(mut acc: List<Nat>, mut prev: List<Nat>, mut x: Nat) -> Nat {
     loop {
         if x == 0 {
@@ -50,7 +84,7 @@ pub(crate) fn cons_shared_go(mut acc: List<Nat>, mut prev: List<Nat>, mut x: Nat
     }
 }
 
-/// Lean: `Fixtures.Perf.double` (Fixtures/Perf.lean:28)
+/// Lean: `Fixtures.Perf.double` (Fixtures/Perf.lean:51)
 pub(crate) fn double(x: List<Nat>) -> List<Nat> {
     let mut head_stack: List<Nat> = List::new();
     let mut depth = Nat::from(0);
@@ -63,8 +97,7 @@ pub(crate) fn double(x: List<Nat>) -> List<Nat> {
                     return result;
                 } else {
                     depth = depth - 1;
-                    let head2 = head_stack.last().unwrap();
-                    head_stack = head_stack.pop();
+                    let head2 = head_stack.take_last();
                     let r2 = result;
                     result = List::cons(2 * head2, r2);
                     continue;
@@ -80,7 +113,7 @@ pub(crate) fn double(x: List<Nat>) -> List<Nat> {
     }
 }
 
-/// Lean: `Fixtures.Perf.sumRec` (Fixtures/Perf.lean:34)
+/// Lean: `Fixtures.Perf.sumRec` (Fixtures/Perf.lean:57)
 pub(crate) fn sum_rec(x: List<Nat>) -> Nat {
     let mut head_stack: List<Nat> = List::new();
     let mut depth = Nat::from(0);
@@ -93,8 +126,7 @@ pub(crate) fn sum_rec(x: List<Nat>) -> Nat {
                     return result;
                 } else {
                     depth = depth - 1;
-                    let head2 = head_stack.last().unwrap();
-                    head_stack = head_stack.pop();
+                    let head2 = head_stack.take_last();
                     let r2 = result;
                     result = head2 + r2;
                     continue;
@@ -110,7 +142,7 @@ pub(crate) fn sum_rec(x: List<Nat>) -> Nat {
     }
 }
 
-/// Lean: `Fixtures.Perf.rest` (Fixtures/Perf.lean:40)
+/// Lean: `Fixtures.Perf.rest` (Fixtures/Perf.lean:63)
 pub(crate) fn rest(x: List<Nat>) -> List<Nat> {
     if x.is_empty() { x } else {
         let tail = x.clone().skip(1);
@@ -118,7 +150,7 @@ pub(crate) fn rest(x: List<Nat>) -> List<Nat> {
     }
 }
 
-/// Lean: `Fixtures.Perf.countRest` (Fixtures/Perf.lean:45)
+/// Lean: `Fixtures.Perf.countRest` (Fixtures/Perf.lean:68)
 pub(crate) fn count_rest(mut x: Nat, mut x2: List<Nat>, mut x3: Nat) -> Nat {
     loop {
         if x == 0 {
@@ -135,7 +167,7 @@ pub(crate) fn count_rest(mut x: Nat, mut x2: List<Nat>, mut x3: Nat) -> Nat {
     }
 }
 
-/// Lean: `Fixtures.Perf.countDrop` (Fixtures/Perf.lean:50)
+/// Lean: `Fixtures.Perf.countDrop` (Fixtures/Perf.lean:73)
 pub(crate) fn count_drop(mut x: Nat, mut x2: List<Nat>, mut x3: Nat) -> Nat {
     loop {
         if x == 0 {
@@ -152,16 +184,25 @@ pub(crate) fn count_drop(mut x: Nat, mut x2: List<Nat>, mut x3: Nat) -> Nat {
     }
 }
 
-/// Lean: `Fixtures.Perf.skipSpaces` (Fixtures/Perf.lean:55)
-pub(crate) fn skip_spaces(x: List<char>) -> List<char> {
-    if x.is_empty() { x } else {
-        let head = x[0];
-        let tail = x.clone().skip(1);
-        if head == ' ' { skip_spaces(tail) } else { x }
+/// Lean: `Fixtures.Perf.skipSpaces` (Fixtures/Perf.lean:78)
+pub(crate) fn skip_spaces(mut x: List<char>) -> List<char> {
+    loop {
+        if x.is_empty() {
+            return x;
+        } else {
+            let head = x[0];
+            let tail = x.clone().skip(1);
+            if head == ' ' {
+                x = tail;
+                continue;
+            } else {
+                return x;
+            }
+        }
     }
 }
 
-/// Lean: `Fixtures.Perf.countWords` (Fixtures/Perf.lean:61)
+/// Lean: `Fixtures.Perf.countWords` (Fixtures/Perf.lean:84)
 pub(crate) fn count_words(mut x: Nat, mut x2: List<char>, mut x3: Nat) -> Nat {
     loop {
         if x == 0 {
@@ -180,7 +221,7 @@ pub(crate) fn count_words(mut x: Nat, mut x2: List<char>, mut x3: Nat) -> Nat {
     }
 }
 
-/// Lean: `Fixtures.Perf.skipBelow` (Fixtures/Perf.lean:69)
+/// Lean: `Fixtures.Perf.skipBelow` (Fixtures/Perf.lean:92)
 pub(crate) fn skip_below(k: Nat, xs: List<Nat>) -> List<Nat> {
     let mut i = 0;
     loop {
@@ -198,7 +239,7 @@ pub(crate) fn skip_below(k: Nat, xs: List<Nat>) -> List<Nat> {
     }
 }
 
-/// Lean: `Fixtures.Perf.countSkips` (Fixtures/Perf.lean:75)
+/// Lean: `Fixtures.Perf.countSkips` (Fixtures/Perf.lean:98)
 pub(crate) fn count_skips(mut x: Nat, mut x2: List<Nat>, mut x3: Nat) -> Nat {
     loop {
         if x == 0 {
@@ -217,7 +258,7 @@ pub(crate) fn count_skips(mut x: Nat, mut x2: List<Nat>, mut x3: Nat) -> Nat {
     }
 }
 
-/// Lean: `Fixtures.Perf.prependGo` (Fixtures/Perf.lean:83)
+/// Lean: `Fixtures.Perf.prependGo` (Fixtures/Perf.lean:106)
 pub(crate) fn prepend_go(mut acc: List<Nat>, mut x: Nat) -> List<Nat> {
     loop {
         if x == 0 {
@@ -230,7 +271,7 @@ pub(crate) fn prepend_go(mut acc: List<Nat>, mut x: Nat) -> List<Nat> {
     }
 }
 
-/// Lean: `Fixtures.Perf.pushGo` (Fixtures/Perf.lean:90)
+/// Lean: `Fixtures.Perf.pushGo` (Fixtures/Perf.lean:113)
 pub(crate) fn push_go(mut arr: List<Nat>, mut x: Nat) -> List<Nat> {
     loop {
         if x == 0 {
@@ -243,7 +284,7 @@ pub(crate) fn push_go(mut arr: List<Nat>, mut x: Nat) -> List<Nat> {
     }
 }
 
-/// Lean: `Fixtures.Perf.pushSharedGo` (Fixtures/Perf.lean:95)
+/// Lean: `Fixtures.Perf.pushSharedGo` (Fixtures/Perf.lean:118)
 pub(crate) fn push_shared_go(mut arr: List<Nat>, mut prev: List<Nat>, mut x: Nat) -> Nat {
     loop {
         if x == 0 {
@@ -256,7 +297,7 @@ pub(crate) fn push_shared_go(mut arr: List<Nat>, mut prev: List<Nat>, mut x: Nat
     }
 }
 
-/// Lean: `Fixtures.Perf.setGo` (Fixtures/Perf.lean:101)
+/// Lean: `Fixtures.Perf.setGo` (Fixtures/Perf.lean:124)
 pub(crate) fn set_go(mut arr: List<Nat>, mut x: Nat) -> List<Nat> {
     loop {
         if x == 0 {
@@ -270,7 +311,7 @@ pub(crate) fn set_go(mut arr: List<Nat>, mut x: Nat) -> List<Nat> {
     }
 }
 
-/// Lean: `Fixtures.Perf.pushCallsGo` (Fixtures/Perf.lean:106)
+/// Lean: `Fixtures.Perf.pushCallsGo` (Fixtures/Perf.lean:129)
 pub(crate) fn push_calls_go(mut arr: List<Nat>, mut x: Nat) -> List<Nat> {
     loop {
         if x == 0 {
@@ -283,12 +324,12 @@ pub(crate) fn push_calls_go(mut arr: List<Nat>, mut x: Nat) -> List<Nat> {
     }
 }
 
-/// Lean: `Fixtures.Perf.step` (Fixtures/Perf.lean:115)
+/// Lean: `Fixtures.Perf.step` (Fixtures/Perf.lean:138)
 pub(crate) fn step(l: Log, i: Nat) -> Log {
     Log { log: l.log.push(i), count: l.count + 1 }
 }
 
-/// Lean: `Fixtures.Perf.setStep` (Fixtures/Perf.lean:119)
+/// Lean: `Fixtures.Perf.setStep` (Fixtures/Perf.lean:142)
 pub(crate) fn set_step(l: Log, i: Nat) -> Log {
     let x5 = &i % (l.log.length() + 1);
     Log {
@@ -297,7 +338,7 @@ pub(crate) fn set_step(l: Log, i: Nat) -> Log {
     }
 }
 
-/// Lean: `Fixtures.Perf.fieldPushGo` (Fixtures/Perf.lean:123)
+/// Lean: `Fixtures.Perf.fieldPushGo` (Fixtures/Perf.lean:146)
 pub(crate) fn field_push_go(mut l: Log, mut x: Nat) -> Log {
     loop {
         if x == 0 {
@@ -310,7 +351,7 @@ pub(crate) fn field_push_go(mut l: Log, mut x: Nat) -> Log {
     }
 }
 
-/// Lean: `Fixtures.Perf.stepLoopGo` (Fixtures/Perf.lean:129)
+/// Lean: `Fixtures.Perf.stepLoopGo` (Fixtures/Perf.lean:152)
 pub(crate) fn step_loop_go(mut l: Log, mut x: Nat) -> Log {
     loop {
         if x == 0 {
@@ -323,7 +364,7 @@ pub(crate) fn step_loop_go(mut l: Log, mut x: Nat) -> Log {
     }
 }
 
-/// Lean: `Fixtures.Perf.fieldSharedGo` (Fixtures/Perf.lean:135)
+/// Lean: `Fixtures.Perf.fieldSharedGo` (Fixtures/Perf.lean:158)
 pub(crate) fn field_shared_go(mut l: Log, mut prev: Log, mut x: Nat) -> Nat {
     loop {
         if x == 0 {
@@ -336,7 +377,7 @@ pub(crate) fn field_shared_go(mut l: Log, mut prev: Log, mut x: Nat) -> Nat {
     }
 }
 
-/// Lean: `Fixtures.Perf.nestedGo` (Fixtures/Perf.lean:149)
+/// Lean: `Fixtures.Perf.nestedGo` (Fixtures/Perf.lean:172)
 pub(crate) fn nested_go(mut o: Outer, mut x: Nat) -> Outer {
     loop {
         if x == 0 {
@@ -350,7 +391,7 @@ pub(crate) fn nested_go(mut o: Outer, mut x: Nat) -> Outer {
     }
 }
 
-/// Lean: `Fixtures.Perf.pushStrGo` (Fixtures/Perf.lean:157)
+/// Lean: `Fixtures.Perf.pushStrGo` (Fixtures/Perf.lean:180)
 pub(crate) fn push_str_go(mut s: String, mut x: Nat) -> String {
     loop {
         if x == 0 {
@@ -363,7 +404,7 @@ pub(crate) fn push_str_go(mut s: String, mut x: Nat) -> String {
     }
 }
 
-/// Lean: `Fixtures.Perf.appendStrGo` (Fixtures/Perf.lean:162)
+/// Lean: `Fixtures.Perf.appendStrGo` (Fixtures/Perf.lean:185)
 pub(crate) fn append_str_go(mut s: String, mut x: Nat) -> String {
     loop {
         if x == 0 {
@@ -376,7 +417,7 @@ pub(crate) fn append_str_go(mut s: String, mut x: Nat) -> String {
     }
 }
 
-/// Lean: `Fixtures.Perf.lengthGo` (Fixtures/Perf.lean:167)
+/// Lean: `Fixtures.Perf.lengthGo` (Fixtures/Perf.lean:190)
 pub(crate) fn length_go(s: String, mut acc: Nat, mut x: Nat) -> Nat {
     loop {
         if x == 0 {
@@ -389,7 +430,7 @@ pub(crate) fn length_go(s: String, mut acc: Nat, mut x: Nat) -> Nat {
     }
 }
 
-/// Lean: `Fixtures.Perf.digitsGo` (Fixtures/Perf.lean:174)
+/// Lean: `Fixtures.Perf.digitsGo` (Fixtures/Perf.lean:197)
 pub(crate) fn digits_go(s: String, mut p: Nat, mut acc: Nat, mut x: Nat) -> Nat {
     loop {
         if x == 0 {
@@ -412,7 +453,7 @@ pub(crate) fn digits_go(s: String, mut p: Nat, mut acc: Nat, mut x: Nat) -> Nat 
     }
 }
 
-/// Lean: `Fixtures.Perf.fieldsGo` (Fixtures/Perf.lean:181)
+/// Lean: `Fixtures.Perf.fieldsGo` (Fixtures/Perf.lean:204)
 pub(crate) fn fields_go(s: String, mut p: Nat, mut acc: Nat, mut x: Nat) -> Nat {
     loop {
         if x == 0 {
@@ -431,7 +472,7 @@ pub(crate) fn fields_go(s: String, mut p: Nat, mut acc: Nat, mut x: Nat) -> Nat 
     }
 }
 
-/// Lean: `Fixtures.Perf.freshGo` (Fixtures/Perf.lean:190)
+/// Lean: `Fixtures.Perf.freshGo` (Fixtures/Perf.lean:213)
 pub(crate) fn fresh_go(mut a: String, mut b: String, mut c: String, mut d: String, mut e: String, mut acc: Nat, mut x: Nat) -> Nat {
     loop {
         if x == 0 {
@@ -445,7 +486,7 @@ pub(crate) fn fresh_go(mut a: String, mut b: String, mut c: String, mut d: Strin
     }
 }
 
-/// Lean: `Fixtures.Perf.insertSharedGo` (Fixtures/Perf.lean:203)
+/// Lean: `Fixtures.Perf.insertSharedGo` (Fixtures/Perf.lean:226)
 pub(crate) fn insert_shared_go(mut m: Map<Nat, Nat>, mut prev: Map<Nat, Nat>, mut x: Nat) -> Nat {
     loop {
         if x == 0 {
@@ -458,13 +499,13 @@ pub(crate) fn insert_shared_go(mut m: Map<Nat, Nat>, mut prev: Map<Nat, Nat>, mu
     }
 }
 
-/// Lean: `Fixtures.Perf.build` (Fixtures/Perf.lean:208)
+/// Lean: `Fixtures.Perf.build` (Fixtures/Perf.lean:231)
 pub(crate) fn build(n: Nat) -> Map<Nat, Nat> {
     let x6: Map<Nat, Nat> = Map::new();
     List::range(&n).fold(x6, |m, i| m.insert(i.clone(), i.clone()))
 }
 
-/// Lean: `Fixtures.Perf.runPerf` (Fixtures/Perf.lean:211)
+/// Lean: `Fixtures.Perf.runPerf` (Fixtures/Perf.lean:234)
 pub fn run_perf(w: String, n: Nat) -> String {
     let t = |i: Nat| List::cons('\u{e9}', List::replicate(&n, rt::char_of_nat(&(97 + i)))).iter().collect::<String>();
     if w == "consLoop" { cons_go(List::new(), n).length().to_string() } else if w == "consShared" {
@@ -503,32 +544,32 @@ pub fn run_perf(w: String, n: Nat) -> String {
             field_shared_go(x181.clone(), x181.clone(), n).to_string()
         } else if w == "nestedField" {
             nested_go(Outer { inner: Inner { buf: List::new(), hits: Nat::from(0) }, name: String::from("o") }, n).inner.buf.length().to_string()
-        } else if w == "strPush" {
+        } else if w == "treeDeep" { rec_bench(w, n).to_string() } else if w == "treeSmall" { rec_bench(w, n).to_string() } else if w == "treeBalanced" { rec_bench(w, n).to_string() } else if w == "mutualDeep" { rec_bench(w, n).to_string() } else if w == "evalDeep" { rec_bench(w, n).to_string() } else if w == "evalSmall" { rec_bench(w, n).to_string() } else if w == "strPush" {
             rt::str_length(&push_str_go(String::from(""), n)).to_string()
         } else if w == "strAppend" {
             rt::str_length(&append_str_go(String::from(""), n)).to_string()
         } else if w == "strLength" {
             length_go(List::cons('\u{101}', List::replicate(&n, 'a')).iter().collect::<String>(), Nat::from(0), n.clone()).to_string()
         } else {
-            let x227 = w == "posWalk";
-            if x227 {
+            let x257 = w == "posWalk";
+            if x257 {
                 let s = List::range(&n).map(|i5| {
-                    let x229 = i5 % 3;
-                    if (x229 == 0) == x227 { '7' } else if (x229 == 1) == x227 { '\u{e9}' } else { '\u{20ac}' }
+                    let x259 = i5 % 3;
+                    if (x259 == 0) == x257 { '7' } else if (x259 == 1) == x257 { '\u{e9}' } else { '\u{20ac}' }
                 }).iter().collect::<String>();
                 digits_go(s, Nat::from(0), Nat::from(0), n + 1).to_string()
             } else {
-                let x252 = w == "posFields";
-                if x252 {
+                let x282 = w == "posFields";
+                if x282 {
                     let s2 = rt::str_intercalate(&String::from(","), &List::range(&n).map(|i6| {
-                        if (i6 % 2 == 0) == x252 { String::from("é1") } else { String::from("€") }
+                        if (i6 % 2 == 0) == x282 { String::from("é1") } else { String::from("€") }
                     }));
                     fields_go(s2, Nat::from(0), Nat::from(0), n + 1).to_string()
                 } else if w == "posFresh" {
                     fresh_go(t(Nat::from(0)), t(Nat::from(1)), t(Nat::from(2)), t(Nat::from(3)), t(Nat::from(4)), Nat::from(0), n.clone()).to_string()
                 } else if w == "mapInsert" { build(n).size().to_string() } else if w == "mapShared" {
-                    let x297: Map<Nat, Nat> = Map::new();
-                    insert_shared_go(x297.clone(), x297.clone(), n).to_string()
+                    let x327: Map<Nat, Nat> = Map::new();
+                    insert_shared_go(x327.clone(), x327.clone(), n).to_string()
                 } else if w == "mapTwoVersions" {
                     let m1 = build(n.clone());
                     let m2 = m1.clone().insert(n.clone(), n.clone());

@@ -3386,24 +3386,150 @@ pub fn echo_tree(x: TreeIn) -> TreeIn {
 
 /// Lean: `Fixtures.Fuzz.Tree.size` (Fixtures/Fuzz.lean:611)
 pub(crate) fn tree_size(x: Tree) -> Nat {
+    tree_size_rec(x, 0)
+}
+
+/// Lean: `Fixtures.Fuzz.Tree.size.loop` (Fixtures/Fuzz.lean:611)
+pub(crate) fn tree_size_loop(x: Tree) -> Nat {
+    let mut frames: List<u64> = List::new();
+    let mut tree_stack: List<Tree> = List::new();
+    let mut nat_stack: List<Nat> = List::new();
+    tree_stack = tree_stack.push(x);
+    let mut pc = 0u64;
+    loop {
+        if pc == 0u64 {
+            let x2 = tree_stack.take_last();
+            match x2 {
+                Tree::Leaf => {
+                    if frames.is_empty() {
+                        return Nat::from(0);
+                    } else {
+                        nat_stack = nat_stack.push(Nat::from(0));
+                        pc = frames.last().unwrap();
+                        frames = frames.pop();
+                        continue;
+                    }
+                }
+                Tree::Node { l: l2, r: r2, .. } => {
+                    let l2 = *l2;
+                    let r2 = *r2;
+                    tree_stack = tree_stack.push(r2);
+                    frames = frames.push(1u64);
+                    tree_stack = tree_stack.push(l2);
+                    pc = 0u64;
+                    continue;
+                }
+            }
+        } else if pc == 1u64 {
+            let size5 = nat_stack.take_last();
+            let r3 = tree_stack.take_last();
+            nat_stack = nat_stack.push(size5);
+            frames = frames.push(2u64);
+            tree_stack = tree_stack.push(r3);
+            pc = 0u64;
+            continue;
+        } else {
+            let size7 = nat_stack.take_last();
+            let size8 = nat_stack.take_last();
+            if frames.is_empty() {
+                return size8 + 1 + size7;
+            } else {
+                nat_stack = nat_stack.push(size8 + 1 + size7);
+                pc = frames.last().unwrap();
+                frames = frames.pop();
+                continue;
+            }
+        }
+    }
+}
+
+/// Lean: `Fixtures.Fuzz.Tree.size.rec` (Fixtures/Fuzz.lean:611)
+pub(crate) fn tree_size_rec(x: Tree, depth: usize) -> Nat {
     match x {
         Tree::Leaf => Nat::from(0),
         Tree::Node { l, r, .. } => {
             let l = *l;
             let r = *r;
-            tree_size(l) + 1 + tree_size(r)
+            let size = if depth < 200 { tree_size_rec(l, depth + 1) } else { tree_size_loop(l) };
+            let size2 = if depth < 200 { tree_size_rec(r, depth + 1) } else { tree_size_loop(r) };
+            size + 1 + size2
         }
     }
 }
 
 /// Lean: `Fixtures.Fuzz.Tree.sum` (Fixtures/Fuzz.lean:615)
 pub(crate) fn tree_sum(x: Tree) -> Int {
+    tree_sum_rec(x, 0)
+}
+
+/// Lean: `Fixtures.Fuzz.Tree.sum.loop` (Fixtures/Fuzz.lean:615)
+pub(crate) fn tree_sum_loop(x: Tree) -> Int {
+    let mut frames: List<u64> = List::new();
+    let mut tree_stack: List<Tree> = List::new();
+    let mut int_stack: List<Int> = List::new();
+    tree_stack = tree_stack.push(x);
+    let mut pc = 0u64;
+    loop {
+        if pc == 0u64 {
+            let x2 = tree_stack.take_last();
+            match x2 {
+                Tree::Leaf => {
+                    if frames.is_empty() {
+                        return Int::from(0);
+                    } else {
+                        int_stack = int_stack.push(Int::from(0));
+                        pc = frames.last().unwrap();
+                        frames = frames.pop();
+                        continue;
+                    }
+                }
+                Tree::Node { l: l2, v: v2, r: r2 } => {
+                    let l2 = *l2;
+                    let r2 = *r2;
+                    int_stack = int_stack.push(v2);
+                    tree_stack = tree_stack.push(r2);
+                    frames = frames.push(1u64);
+                    tree_stack = tree_stack.push(l2);
+                    pc = 0u64;
+                    continue;
+                }
+            }
+        } else if pc == 1u64 {
+            let sum5 = int_stack.take_last();
+            let r3 = tree_stack.take_last();
+            let v3 = int_stack.take_last();
+            int_stack = int_stack.push(sum5);
+            int_stack = int_stack.push(v3);
+            frames = frames.push(2u64);
+            tree_stack = tree_stack.push(r3);
+            pc = 0u64;
+            continue;
+        } else {
+            let sum7_ = int_stack.take_last();
+            let v4 = int_stack.take_last();
+            let sum8 = int_stack.take_last();
+            if frames.is_empty() {
+                return sum8 + v4 + sum7_;
+            } else {
+                int_stack = int_stack.push(sum8 + v4 + sum7_);
+                pc = frames.last().unwrap();
+                frames = frames.pop();
+                continue;
+            }
+        }
+    }
+}
+
+/// Lean: `Fixtures.Fuzz.Tree.sum.rec` (Fixtures/Fuzz.lean:615)
+pub(crate) fn tree_sum_rec(x: Tree, depth: usize) -> Int {
     match x {
         Tree::Leaf => Int::from(0),
         Tree::Node { l, v, r } => {
             let l = *l;
             let r = *r;
-            tree_sum(l) + v + tree_sum(r)
+            let sum = if depth < 200 { tree_sum_rec(l, depth + 1) } else { tree_sum_loop(l) };
+            let sum2 = if depth < 200 { tree_sum_rec(r, depth + 1) } else { tree_sum_loop(r) };
+            sum + v + sum2
         }
     }
 }
