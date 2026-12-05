@@ -139,6 +139,11 @@ def access (m : Module) (n : Name) : String :=
     | [] => "private "
     | us => if us.all (packageOf · == packageOf m.name) then "" else "public "
 
+/-- The record of constructor `c` of the sealed interface `iface` in class `cls`. -/
+def ctorIdent (iface cls c : String) : String :=
+  let n := pascal c
+  if n == iface || n == cls then n ++ "_" else n
+
 /-! ## Printer state -/
 
 structure Symbol where
@@ -155,11 +160,18 @@ structure Ctx where
   sigs : Std.HashMap Name (List Ty × Ty)
   /-- Return type of the function or lambda being printed. -/
   ret : Ty := .unit
+  /-- The class names of the generated modules, by package. -/
+  packages : Std.HashMap String (List String) := {}
   /-- Modules referred to by their fully qualified class name. -/
   qualified : Std.HashSet Name := {}
   /-- Simple names a nested type or the module class takes: JDK and runtime
   types with these names are written fully qualified. -/
   shadowed : Std.HashSet String := {}
+  /-- Simple names the nested scope being printed binds: the constructor
+  records of a sealed interface, the constants of an enum, the components of
+  a record. JDK, runtime and module types and module classes with these names
+  are written qualified there. -/
+  scope : Std.HashSet String := {}
   /-- Locals of the current function that are reassigned (not effectively final). -/
   mutable : Std.HashSet String := {}
   /-- Types that get a JSON codec (no function inside; codecs on). -/
@@ -178,9 +190,16 @@ structure St where
 
 abbrev PM := ReaderT Ctx (StateM St)
 
+/-- Is the simple name `n` taken where we print: by a nested type or the
+module class, by the nested scope (`Ctx.scope`), or by a local of the
+function (which would obscure a type in `n.member`)? -/
+def hidden (n : String) : PM Bool := do
+  let ctx ← read
+  return ctx.shadowed.contains n || ctx.scope.contains n || (← get).taken.contains n
+
 /-- A JDK or runtime type: imported, or qualified when a generated name shadows it. -/
 def jdk (simple fqn : String) : PM String := do
-  if (← read).shadowed.contains simple then return fqn
+  if ← hidden simple then return fqn
   modify fun st => { st with jdkUsed := st.jdkUsed.insert simple }
   if !fqn.startsWith "java.lang." then
     modify fun st => { st with imports := st.imports.insert fqn }
@@ -198,9 +217,10 @@ def optionalT : PM String := jdk "Optional" "java.util.Optional"
 /-- How module `m`'s class is written in the current module. -/
 def classRef (m : Name) : PM String := do
   let ctx ← read
-  if m == ctx.module then return className m
+  let obscured := ctx.scope.contains (className m) || (← get).taken.contains (className m)
+  if m == ctx.module then return if obscured then fqClass m else className m
   modify fun st => { st with requires := st.requires.insert m }
-  if ctx.qualified.contains m then return fqClass m
+  if ctx.qualified.contains m || obscured then return fqClass m
   if packageOf m != packageOf ctx.module then
     modify fun st => { st with imports := st.imports.insert (fqClass m) }
   return className m
@@ -208,7 +228,12 @@ def classRef (m : Name) : PM String := do
 def useSymbol (n : Name) : PM String := do
   let ctx ← read
   match ctx.symbols[n]? with
-  | some s => if s.module == ctx.module then return s.ident else return s!"{← classRef s.module}.{s.ident}"
+  | some s =>
+    -- a type of this module whose name a nested scope rebinds is written
+    -- through the module class (`Shadow.Payment` inside `Response`)
+    if s.module == ctx.module && !(s.isType && (ctx.scope.contains s.ident || (← get).taken.contains s.ident)) then
+      return s.ident
+    else return s!"{← classRef s.module}.{s.ident}"
   | none => return escape (TS.declIdent ctx.module n)
 
 def addLocal (n : String) (t : Ty) (boxed : Bool := false) : PM Unit :=
@@ -443,8 +468,7 @@ partial def exprP (e : IR.Expr) (ty : Option Ty) : PM (String × Nat) := do
 /-- The record of constructor `c` of union `t`. -/
 partial def ctorName (t : Name) (c : String) : PM String := do
   let iface := ((← read).symbols[t]?.map (·.ident)).getD ""
-  let n := pascal c
-  return if n == iface || n == className (← read).module then n ++ "_" else n
+  return ctorIdent iface (className (← read).module) c
 
 /-- A function argument of a stream-like helper. -/
 partial def fnArg (f : IR.Expr) : PM String := expr f 1
@@ -1033,7 +1057,7 @@ constructor record nested where the codec is printed could shadow its simple nam
 def typeRef (n : Name) : PM String := do
   let ctx ← read
   match ctx.symbols[n]? with
-  | some s => if s.module == ctx.module then return s!"{className s.module}.{s.ident}" else useSymbol n
+  | some s => if s.module == ctx.module then return s!"{← classRef s.module}.{s.ident}" else useSymbol n
   | none => useSymbol n
 
 /-- The codec of `t`; `vars` gives the codec parameter of each type variable. -/
@@ -1150,6 +1174,16 @@ def typeDecl (d : TypeDecl) (ind : Nat) : PM String := do
   let comps (fs : List Field) : PM String := do
     return ", ".intercalate (← fs.mapM fun f => do pure s!"{← jty f.ty} {member f.name}")
   let doc := s!"{pad}/** Lean: `{d.name}` */\n"
+  -- the names this type's body binds: its components (a variable obscures a
+  -- type in `Codecs.NAT`), its enum constants, its constructor records
+  let scope : List String := match d with
+    | .struct _ _ fs => fs.map (member ·.name)
+    | .enum _ cs => cs.map (escape ∘ TS.sanitize)
+    | .union .. => []
+  let ctors ← match d with
+    | .union n _ cs => cs.mapM (ctorName n ·.name)
+    | _ => pure []
+  withReader (fun ctx => { ctx with scope := ctx.scope.insertMany (scope ++ ctors) }) do
   let codec ← if (← read).codable.contains d.name then codecMembers d (pad ++ "  ") else pure ""
   match d with
   | .struct _ ps fs =>
@@ -1186,7 +1220,10 @@ def fnDecl (f : FnDecl) (ind : Nat) : PM String := do
 def printModule (m : Module) (ctx0 : Ctx) : String :=
   let cls := className m.name
   let nested := m.types.filterMap fun t => ctx0.symbols[t.name]?.map (·.ident)
-  let shadowed : Std.HashSet String := (Std.HashSet.emptyWithCapacity.insertMany nested).insert cls
+  -- the classes of the module's package hide `java.lang` types too
+  let pkg := (ctx0.packages[packageOf m.name]?).getD []
+  let own : Std.HashSet String := (Std.HashSet.emptyWithCapacity.insertMany nested).insert cls
+  let shadowed := own.insertMany pkg
   let body : PM String := do
     let ts ← m.types.mapM (typeDecl · 1)
     let fs ← m.fns.mapM (fnDecl · 1)
@@ -1197,7 +1234,7 @@ def printModule (m : Module) (ctx0 : Ctx) : String :=
   let refs := st0.requires.toList
   let clash (r : Name) : Bool :=
     let s := className r
-    shadowed.contains s || st0.jdkUsed.contains s ||
+    own.contains s || st0.jdkUsed.contains s ||
       refs.any fun r' => r' != r && className r' == s
   let qualified : Std.HashSet Name := Std.HashSet.emptyWithCapacity.insertMany (refs.filter clash)
   let (body, st) := (body.run { ctx with qualified }).run {}
@@ -1236,7 +1273,9 @@ def generate (mods : Array Module) (codecs : Bool := true) : Array (String × St
       if codable.contains d.name && !(TSCodec.fieldTys d).all (TSCodec.codable codable.contains) then
         codable := codable.erase d.name
         changed := true
-  let ctx0 : Ctx := { module := .anonymous, symbols, types, sigs, codable }
+  let packages := mods.foldl (init := {}) fun (acc : Std.HashMap String (List String)) m =>
+    acc.alter (packageOf m.name) fun cs => some (className m.name :: cs.getD [])
+  let ctx0 : Ctx := { module := .anonymous, symbols, types, sigs, codable, packages }
   let files := mods.map fun m => (modulePath m.name, printModule m ctx0)
   return files ++ runtimeFiles.toArray ++ (if codecs then codecRuntimeFiles.toArray else #[]) ++
     (fnArities files).map fun k => (s!"leanto/rt/Fn{k}.java", fnInterface k)

@@ -117,6 +117,15 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
   codecs' `String` are written `java.lang.…` where such a name hides them,
   as the other JDK and runtime types already were
   (`Fixtures/JavaNames/Types.lean`, `Fixtures/JavaNames/String.lean`).
+- Java: constructors, enum constants and fields named like a type the
+  generated code uses no longer break compilation. A constructor `string`,
+  `list`, `pair`, `map`, `result`, `codecs`… is a record nested in its sealed
+  interface, which hid `java.lang.String`, `java.util.List`,
+  `leanto.rt.Pair`… inside that body; the known case, `Response.payment`
+  holding a `Payment`, gave `record Payment(Payment p)`. Inside such a body
+  the printer now writes those types qualified (`java.lang.String`,
+  `Shadow.Payment`), and so it does for a module class named like a JDK type
+  in the same package (`Fixtures/JavaNames/Ctors.lean`).
 
 ## [0.2.0] - 2026-11-30
 

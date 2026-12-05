@@ -27,6 +27,8 @@ Fixtures/Finite.codec.ts
 Fixtures/Finite.ts
 Fixtures/GenericOption.codec.ts
 Fixtures/GenericOption.ts
+Fixtures/JavaNames/Ctors.codec.ts
+Fixtures/JavaNames/Ctors.ts
 Fixtures/JavaNames/String.codec.ts
 Fixtures/JavaNames/String.ts
 Fixtures/JavaNames/Types.codec.ts

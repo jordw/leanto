@@ -16,7 +16,16 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
   places that printed a `java.lang` name literally, past the one function
   (`jdk`) that qualifies a name when a module type takes it. Every JDK name
   now goes through it; `Fixtures/JavaNames/` names a type, a function and a
-  module after each of them, and javac checks the snapshot.
+  module after each of them, and javac checks the snapshot. Shadowing is per
+  scope, not per module (N1): a constructor is a record nested in its sealed
+  interface and hides a type of its name only inside that body, an enum
+  constant or a record component obscures a type in `Codecs.NAT`-style
+  expressions only in its own body, and a module class hides `java.lang`
+  types in its whole package (same-package classes beat `java.lang`'s
+  implicit import). The printer keeps the names each nested body binds
+  (`Ctx.scope`) and qualifies JDK, runtime and module types there
+  (`Shadow.Payment` inside `Response`), so ordinary names keep their
+  simple form everywhere else.
 - **Generic code at an `Option` of its own type parameter (2026-12-04).**
   Inside `def f (xs : List (Option β))`, `lastOf (α := Option β)` returns
   `Option (Option β)`, which TypeScript, Ruby and Python must box, but the
