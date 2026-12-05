@@ -838,8 +838,13 @@ func StackPush[T any](s []T, x T) []T { return append(s, x) }
 // StackTop is the last element pushed.
 func StackTop[T any](s []T) T { return s[len(s)-1] }
 
-// StackPop drops the last element pushed.
-func StackPop[T any](s []T) []T { return s[:len(s)-1] }
+// StackPop drops the last element pushed, clearing its slot so that the
+// backing array no longer keeps what it held alive.
+func StackPop[T any](s []T) []T {
+	var zero T
+	s[len(s)-1] = zero
+	return s[:len(s)-1]
+}
 
 // Reverse is a reversed copy.
 func Reverse[T any](xs []T) []T {
