@@ -23,11 +23,14 @@ Fixtures/Classes.codec.ts
 Fixtures/Classes.ts
 Fixtures/Collections.codec.ts
 Fixtures/Collections.ts
+Fixtures/Collide.codec.ts
+Fixtures/Collide.ts
 Fixtures/Deep.ts
 Fixtures/Finite.codec.ts
 Fixtures/Finite.ts
 Fixtures/GenericOption.codec.ts
 Fixtures/GenericOption.ts
+Fixtures/Globals.ts
 Fixtures/JsonNames.codec.ts
 Fixtures/JsonNames.ts
 Fixtures/Lib.codec.ts

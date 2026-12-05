@@ -801,12 +801,14 @@ def printModule (m : Module) (symbols : Std.HashMap Name Symbol) (types : Std.Ha
 
 /-- All generated files: (root-relative path, contents). -/
 def generate (mods : Array Module) (codecs := true) : Array (String × String) := Id.run do
+  -- types numbered where their identifiers collide (`P₁`, `P₂`: `P_`, `P_2`)
+  let tids := TS.typeIdents mods
   let codable := if codecs then codableTypes mods else {}
   let mut symbols : Std.HashMap Name Symbol := {}
   let mut types : Std.HashMap Name TypeDecl := {}
   for m in mods do
     for t in m.types do
-      symbols := symbols.insert t.name { module := m.name, ident := constName (TS.declIdent m.name t.name), isType := true }
+      symbols := symbols.insert t.name { module := m.name, ident := constName (tids.getD t.name (TS.declIdent m.name t.name)), isType := true }
       types := types.insert t.name t
     -- `CountBelow` and `countBelow` are both `count_below`: number one of
     -- them, exported (`@[leanto]`) functions keeping their names first
@@ -819,7 +821,7 @@ def generate (mods : Array Module) (codecs := true) : Array (String × String) :
     let mut taken : Std.HashSet String := Std.HashSet.ofList (m.fns.filterMap fun f => symbols[f.name]?.map (·.ident))
     for t in m.types do
       if codable.contains t.name then
-        let mut id := snake (TS.declIdent m.name t.name) ++ "_codec"
+        let mut id := snake (tids.getD t.name (TS.declIdent m.name t.name)) ++ "_codec"
         while taken.contains id do id := id ++ "_"
         taken := taken.insert id
         symbols := symbols.insert (codecSym t.name) { module := m.name, ident := id, isType := false }

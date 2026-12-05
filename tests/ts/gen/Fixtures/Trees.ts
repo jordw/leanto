@@ -635,7 +635,6 @@ export function Chain_sum(x: Chain): bigint {
           x = val;
           continue;
         }
-        break;
       }
     }
   }

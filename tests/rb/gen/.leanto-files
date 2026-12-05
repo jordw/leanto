@@ -12,9 +12,11 @@ fixtures/bounded.rb
 fixtures/cases.rb
 fixtures/classes.rb
 fixtures/collections.rb
+fixtures/collide.rb
 fixtures/deep.rb
 fixtures/finite.rb
 fixtures/generic_option.rb
+fixtures/globals.rb
 fixtures/json_names.rb
 fixtures/lib.rb
 fixtures/nested_option.rb

@@ -70,7 +70,8 @@ def main : IO Unit := do
   let posStrs := ["", "a", "é", "€", "😀", "aé€😀b", "L∃∀N", "𝒫(A)", "x,1é,€2,😀,", "a,,b,", "12ab34", "😀😀", "héllo, wörld"]
   let posPats := [",", "", "é", "😀", "ab", "l"]
   let posPatArgs := posStrs.flatMap fun s => posPats.map fun p => s!"{s}|{p}|0"
-  let posNumArgs := posStrs.flatMap fun s => [",", "😀"].flatMap fun p => [0, 1, 2, 3, 5, 100].map fun n => s!"{s}|{p}|{n}"
+  -- (`""` too: a search for the empty pattern from every position)
+  let posNumArgs := posStrs.flatMap fun s => [",", "😀", ""].flatMap fun p => [0, 1, 2, 3, 5, 100].map fun n => s!"{s}|{p}|{n}"
   -- the operations that ignore the pattern and the number run once per string
   let posOnce := posStrs.map fun s => s!"{s}|,|0"
   let pos := (["raw", "extract", "walk", "pos", "bangs"].flatMap fun w => posOnce.map (s!"pos.{w}", ·)) ++
@@ -95,6 +96,8 @@ def main : IO Unit := do
   let prints := (["t,t", "t,f", "f,t", "f,f", "x,t", "x,f"].map ("print.getD", ·)) ++
     (["takeOne", "onSent", "allFirst", "underscores", "allAllowed", "restarted", "headOr"].flatMap fun w =>
       ["", "3", "1,2", "1,3,5", "5,4,3,3,1", "0,1,2,9"].map (s!"print.{w}", ·))
+  let globals := ["", "4", "1,2,3", "9,8,7,6"].map ("globals.all", ·) ++
+    (["both", "box", "two"].flatMap fun w => ["", "x", "héllo"].map (s!"collide.{w}", ·))
   -- old maps and arrays read after an update (`Fixtures.Aliasing`)
   let aliases := ["after", "branches", "inList", "closure", "snapshots", "field", "nested", "set", "union",
     "foldInit", "foldOther", "foldReads", "loopParam", "loopSet", "listAppend", "consShared",
@@ -108,6 +111,6 @@ def main : IO Unit := do
     "pushLoop", "pushShared", "setLoop", "pushCalls", "pushField", "setField", "fieldPush", "stepLoop", "nestedField",
     "fieldShared", "strPush", "strAppend", "strLength", "posWalk", "posFields", "posFresh", "posFindStr", "mapInsert",
     "mapShared", "mapTwoVersions"].flatMap fun w => [0, 1, 7].map fun k => (s!"perf.{w}", toString k)
-  let cases := (deep ++ parse ++ affixes ++ jps ++ enums ++ n53s ++ i53s ++ leases ++ fins ++ trees ++ nested ++ strs ++ pos ++ arrays ++ generic ++ partials ++ prints ++ aliases ++ perfs).map fun (w, a) =>
+  let cases := (deep ++ parse ++ affixes ++ jps ++ enums ++ n53s ++ i53s ++ leases ++ fins ++ trees ++ nested ++ strs ++ pos ++ arrays ++ generic ++ partials ++ prints ++ globals ++ aliases ++ perfs).map fun (w, a) =>
     Json.mkObj [("which", .str w), ("arg", .str a), ("result", .str (run w a))]
   IO.println (Json.arr cases.toArray).pretty

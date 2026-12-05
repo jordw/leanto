@@ -7,9 +7,11 @@ import (
 	"leanto.gen/fixtures/aliasing"
 	"leanto.gen/fixtures/arrayloops"
 	"leanto.gen/fixtures/bounded"
+	"leanto.gen/fixtures/collide"
 	"leanto.gen/fixtures/deep"
 	"leanto.gen/fixtures/finite"
 	"leanto.gen/fixtures/genericoption"
+	"leanto.gen/fixtures/globals"
 	"leanto.gen/fixtures/nestedoption"
 	"leanto.gen/fixtures/partial"
 	"leanto.gen/fixtures/perf"
@@ -97,22 +99,22 @@ func ResultCodec() rt.Codec[Result] {
 	}
 }
 
-// IsClose is Lean's `Fixtures.Cases.isClose` (Fixtures/Cases.lean:52).
+// IsClose is Lean's `Fixtures.Cases.isClose` (Fixtures/Cases.lean:56).
 func IsClose(a Action) bool {
 	return a == ActionClose
 }
 
-// Differ is Lean's `Fixtures.Cases.differ` (Fixtures/Cases.lean:53).
+// Differ is Lean's `Fixtures.Cases.differ` (Fixtures/Cases.lean:57).
 func Differ(a Action, b Action) bool {
 	return a != b
 }
 
-// Same is Lean's `Fixtures.Cases.same` (Fixtures/Cases.lean:54).
+// Same is Lean's `Fixtures.Cases.same` (Fixtures/Cases.lean:58).
 func Same(a Action, b Action) bool {
 	return a == b
 }
 
-// Action2 is Lean's `Fixtures.Cases.action?` (Fixtures/Cases.lean:56).
+// Action2 is Lean's `Fixtures.Cases.action?` (Fixtures/Cases.lean:60).
 func Action2(s string) rt.Option[Action] {
 	if s == "stop" {
 		return rt.Some(ActionStop)
@@ -132,7 +134,7 @@ func Action2(s string) rt.Option[Action] {
 	return rt.None[Action]()
 }
 
-// JoinPoints is Lean's `Fixtures.Cases.joinPoints` (Fixtures/Cases.lean:67).
+// JoinPoints is Lean's `Fixtures.Cases.joinPoints` (Fixtures/Cases.lean:71).
 func JoinPoints(o rt.Option[rt.Nat], m Mode, x rt.Int, credit rt.Nat) rt.Pair[Result, rt.Nat] {
 	f := func(x2 rt.Unit) rt.Int {
 		return rt.IntOf(0)
@@ -191,7 +193,7 @@ func JoinPoints(o rt.Option[rt.Nat], m Mode, x rt.Int, credit rt.Nat) rt.Pair[Re
 	return jp2(x.Sub(y6).Add(rt.IntOf(1)))
 }
 
-// ShowOpt is Lean's `Fixtures.Cases.showOpt` (Fixtures/Cases.lean:82).
+// ShowOpt is Lean's `Fixtures.Cases.showOpt` (Fixtures/Cases.lean:86).
 func ShowOpt(o rt.Option[string]) string {
 	if o.IsNone() {
 		return "none"
@@ -200,7 +202,7 @@ func ShowOpt(o rt.Option[string]) string {
 	return "some " + val
 }
 
-// Trees is Lean's `Fixtures.Cases.trees` (Fixtures/Cases.lean:87).
+// Trees is Lean's `Fixtures.Cases.trees` (Fixtures/Cases.lean:91).
 func Trees(w string, arg string) string {
 	ns := rt.Map(rt.SplitOn(arg, ","), func(x4 string) rt.Nat {
 		x5 := lean.LeantoImplStringToNat(x4)
@@ -273,7 +275,7 @@ func Trees(w string, arg string) string {
 	return "unknown"
 }
 
-// Deep is Lean's `Fixtures.Cases.deep` (Fixtures/Cases.lean:115).
+// Deep is Lean's `Fixtures.Cases.deep` (Fixtures/Cases.lean:119).
 func Deep(which string, n rt.Nat) string {
 	x6 := rt.Range(n)
 	xs := rt.Map(x6, func(i rt.Nat) rt.Nat {
@@ -312,7 +314,7 @@ func Deep(which string, n rt.Nat) string {
 	return "unknown"
 }
 
-// Run is Lean's `Fixtures.Cases.run` (Fixtures/Cases.lean:133).
+// Run is Lean's `Fixtures.Cases.run` (Fixtures/Cases.lean:137).
 func Run(which string, arg string) string {
 	f := func(x rt.Unit) rt.Int {
 		return rt.IntOf(0)
@@ -832,42 +834,72 @@ func Run(which string, arg string) string {
 										}
 									} else {
 										var y35 []string
-										if head15 == "alias" {
+										if head15 == "globals" {
 											if len(tail15) == 0 {
-												y35 = rt.Cons("alias", tail15)
+												y35 = rt.Cons("globals", tail15)
 											} else {
 												head25 := tail15[0]
 												tail25 := tail15[1:]
 												if len(tail25) == 0 {
-													x379 := lean.LeantoImplStringToNat(arg)
-													if x379.IsNone() {
-														return aliasing.RunAlias(head25, rt.NatOf(0))
-													}
-													val17 := x379.Value()
-													return aliasing.RunAlias(head25, val17)
+													return globals.RunGlobals(head25, arg)
 												}
-												y35 = rt.Cons("alias", tail15)
+												y35 = rt.Cons("globals", tail15)
 											}
 										} else {
 											var y36 []string
-											if head15 == "perf" {
+											if head15 == "collide" {
 												if len(tail15) == 0 {
-													y36 = rt.Cons("perf", tail15)
+													y36 = rt.Cons("collide", tail15)
 												} else {
 													head26 := tail15[0]
 													tail26 := tail15[1:]
 													if len(tail26) == 0 {
-														x389 := lean.LeantoImplStringToNat(arg)
-														if x389.IsNone() {
-															return perf.RunPerf(head26, rt.NatOf(0))
-														}
-														val18 := x389.Value()
-														return perf.RunPerf(head26, val18)
+														return collide.RunCollide(head26, arg)
 													}
-													y36 = rt.Cons("perf", tail15)
+													y36 = rt.Cons("collide", tail15)
 												}
 											} else {
-												return f3(x316)
+												var y37 []string
+												if head15 == "alias" {
+													if len(tail15) == 0 {
+														y37 = rt.Cons("alias", tail15)
+													} else {
+														head27 := tail15[0]
+														tail27 := tail15[1:]
+														if len(tail27) == 0 {
+															x391 := lean.LeantoImplStringToNat(arg)
+															if x391.IsNone() {
+																return aliasing.RunAlias(head27, rt.NatOf(0))
+															}
+															val17 := x391.Value()
+															return aliasing.RunAlias(head27, val17)
+														}
+														y37 = rt.Cons("alias", tail15)
+													}
+												} else {
+													var y38 []string
+													if head15 == "perf" {
+														if len(tail15) == 0 {
+															y38 = rt.Cons("perf", tail15)
+														} else {
+															head28 := tail15[0]
+															tail28 := tail15[1:]
+															if len(tail28) == 0 {
+																x401 := lean.LeantoImplStringToNat(arg)
+																if x401.IsNone() {
+																	return perf.RunPerf(head28, rt.NatOf(0))
+																}
+																val18 := x401.Value()
+																return perf.RunPerf(head28, val18)
+															}
+															y38 = rt.Cons("perf", tail15)
+														}
+													} else {
+														return f3(x316)
+													}
+													return f3(y38)
+												}
+												return f3(y37)
 											}
 											return f3(y36)
 										}

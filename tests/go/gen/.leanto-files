@@ -12,9 +12,11 @@ fixtures/bounded/bounded.go
 fixtures/cases/cases.go
 fixtures/classes/classes.go
 fixtures/collections/collections.go
+fixtures/collide/collide.go
 fixtures/deep/deep.go
 fixtures/finite/finite.go
 fixtures/genericoption/genericoption.go
+fixtures/globals/globals.go
 fixtures/jsonnames/jsonnames.go
 fixtures/lib/lib.go
 fixtures/nestedoption/nestedoption.go

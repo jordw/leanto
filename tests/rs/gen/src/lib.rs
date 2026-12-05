@@ -33,9 +33,11 @@ pub mod fixtures {
     pub mod cases;
     pub mod classes;
     pub mod collections;
+    pub mod collide;
     pub mod deep;
     pub mod finite;
     pub mod generic_option;
+    pub mod globals;
     pub mod json_names;
     pub mod lib;
     pub mod nested_option;

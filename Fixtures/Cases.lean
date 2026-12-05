@@ -9,6 +9,8 @@ import Fixtures.ArrayLoops
 import Fixtures.GenericOption
 import Fixtures.Partial
 import Fixtures.Printing
+import Fixtures.Globals
+import Fixtures.Collide
 import Fixtures.Aliasing
 import Fixtures.Perf
 
@@ -35,6 +37,8 @@ small harness per language covers them all.
 * `generic.*`: generic code used at an `Option` type (`Fixtures.GenericOption`);
 * `partial.*`: function values applied to too few or too many arguments (`Fixtures.Partial`);
 * `print.*`: TypeScript printer edge cases (`Fixtures.Printing`);
+* `globals.*`: declarations named like JavaScript globals (`Fixtures.Globals`);
+* `collide.*`: names that collide once printed (`Fixtures.Collide`);
 * `alias.*`: old maps and arrays read after an update (`Fixtures.Aliasing`);
 * `perf.*`: the scaling benchmarks (`Fixtures.Perf`, tests/perf/). -/
 
@@ -141,6 +145,8 @@ structure Result where
   | ["generic", w] => Fixtures.GenericOption.runGeneric w arg
   | ["partial", w] => Fixtures.Partial.runPartial w arg
   | ["print", w] => Fixtures.Printing.runPrinting w arg
+  | ["globals", w] => Fixtures.Globals.runGlobals w arg
+  | ["collide", w] => Fixtures.Collide.runCollide w arg
   | ["alias", w] => Fixtures.Aliasing.runAlias w (arg.toNat?.getD 0)
   | ["perf", w] => Fixtures.Perf.runPerf w (arg.toNat?.getD 0)
   | _ =>

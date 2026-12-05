@@ -15,9 +15,11 @@ fixtures/bounded.py
 fixtures/cases.py
 fixtures/classes.py
 fixtures/collections.py
+fixtures/collide.py
 fixtures/deep.py
 fixtures/finite.py
 fixtures/generic_option.py
+fixtures/globals.py
 fixtures/json_names.py
 fixtures/lib.py
 fixtures/nested_option.py

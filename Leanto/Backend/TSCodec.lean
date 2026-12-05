@@ -192,6 +192,9 @@ def printCodecModule (m : Module) (decls : List TypeDecl) (types : Std.HashMap N
 
 /-- The codec files of `mods`: one per module that has a codable type. -/
 def codecFiles (mods : Array Module) : Array (String × String) := Id.run do
+  -- the same type identifiers and type parameters as `TS.generate`'s
+  let mods := TS.renameTyVars mods
+  let tids := TS.typeIdents mods
   let all := mods.toList.flatMap fun m => m.types.map (m.name, ·)
   -- drop types with function fields, then whatever contains a dropped type
   let mut ok : Std.HashSet Name := Std.HashSet.ofList (IR.codecCandidates mods)
@@ -203,7 +206,7 @@ def codecFiles (mods : Array Module) : Array (String × String) := Id.run do
         ok := ok.erase d.name
         changed := true
   let types : Std.HashMap Name (Name × String) := Std.HashMap.ofList <|
-    all.filter (ok.contains ·.2.name) |>.map fun (m, d) => (d.name, (m, declIdent m d.name))
+    all.filter (ok.contains ·.2.name) |>.map fun (m, d) => (d.name, (m, tids.getD d.name (declIdent m d.name)))
   let mut out := #[]
   for m in mods do
     let decls := m.types.filter (ok.contains ·.name)

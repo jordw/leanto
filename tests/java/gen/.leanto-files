@@ -12,9 +12,11 @@ fixtures/Bounded.java
 fixtures/Cases.java
 fixtures/Classes.java
 fixtures/Collections.java
+fixtures/Collide.java
 fixtures/Deep.java
 fixtures/Finite.java
 fixtures/GenericOption.java
+fixtures/Globals.java
 fixtures/JsonNames.java
 fixtures/Lib.java
 fixtures/NestedOption.java

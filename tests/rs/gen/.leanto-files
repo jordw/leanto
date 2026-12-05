@@ -13,9 +13,11 @@ src/fixtures/bounded.rs
 src/fixtures/cases.rs
 src/fixtures/classes.rs
 src/fixtures/collections.rs
+src/fixtures/collide.rs
 src/fixtures/deep.rs
 src/fixtures/finite.rs
 src/fixtures/generic_option.rs
+src/fixtures/globals.rs
 src/fixtures/json_names.rs
 src/fixtures/lib.rs
 src/fixtures/nested_option.rs
