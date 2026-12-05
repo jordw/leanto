@@ -455,6 +455,19 @@ func ArrayIsEqvAux[A any](xs []A, ys []A, p func(A, A) bool, x rt.Nat) bool {
 	}
 }
 
+// arrayIsEqv is Lean's `Array.isEqv` (Init/Data/Array/Basic.lean:325).
+func arrayIsEqv[A any](xs []A, ys []A, p func(A, A) bool) bool {
+	x := rt.Len(xs)
+	return x == rt.Len(ys) && ArrayIsEqvAux(xs, ys, p, x)
+}
+
+// ArrayInstBEq is Lean's `Array.instBEq` (Init/Data/Array/Basic.lean:341).
+func ArrayInstBEq[A any](inst BEq[A]) BEq[[]A] {
+	return BEq[[]A]{Beq: func(xs []A, ys []A) bool {
+		return arrayIsEqv(xs, ys, inst.Beq)
+	}}
+}
+
 // arrayAppendList is Lean's `Array.appendList` (Init/Data/Array/Basic.lean:1524).
 func arrayAppendList[A any](as2 []A, bs []A) []A {
 	return rt.Foldl(bs, as2, func(xs []A, v A) []A {
@@ -598,6 +611,13 @@ func ListToString[A any](inst ToString[A], x []A) string {
 	return rt.Foldl(tail, "["+inst.ToString(head), func(l string, r A) string {
 		return l + ", " + inst.ToString(r)
 	}) + string(']')
+}
+
+// InstToStringArray is Lean's `instToStringArray` (Init/Data/ToString/Extra.lean:36).
+func InstToStringArray[A any](inst ToString[A]) ToString[[]A] {
+	return ToString[[]A]{ToString: func(xs []A) string {
+		return "#" + ListToString(inst, xs)
+	}}
 }
 
 // StringPosRawOffsetOfPosAux is Lean's `String.Pos.Raw.offsetOfPosAux` (Init/Data/String/Basic.lean:2949).

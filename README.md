@@ -260,12 +260,14 @@ bugs, and four kinds of checks run on every change:
   and `Vector α n`. In TypeScript, Ruby and Python, `Option (Option α)`
   works, but your own generic functions and types can't be used with an
   `Option` as the type argument yet.
-- **Large arrays in Python, and arrays whose old value is still used.**
-  Maps update in place everywhere. Arrays update in place in TypeScript,
-  Ruby, Java, Go and Rust when nothing else holds the old value, including
-  a state record threaded through step functions (`{ s with log := s.log.push e }`);
-  Python's arrays are tuples, copied on each update. That's fine for
-  hundreds of elements, slow for tens of thousands.
+- **Arrays the analysis can't prove unshared.** Maps update in place
+  everywhere. Arrays update in place in every language when nothing else
+  holds the old value, including a state record threaded through step
+  functions (`{ s with log := s.log.push e }`; in Python a private list,
+  made a tuple again wherever other code sees it). An array that is also
+  captured by a closure, taken apart by a `match` or passed to a function
+  that doesn't update it is copied on its next update, where Lean might
+  still update it in place.
 
 The full list, with workarounds, is in
 [docs/limitations.md](docs/limitations.md).

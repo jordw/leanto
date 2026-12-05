@@ -467,7 +467,15 @@ them, and conformance vectors must include cases that exercise them: they are
   a summary (a greatest fixpoint over all variants). A `@[leanto]`
   function, called by host code that may keep what it passes, never owns
   its arguments: host values are never updated behind the host's back.
-  Not for Python, whose arrays are tuples, or Rust.
+  Not for Rust, which counts references itself. In Python, whose arrays
+  are tuples, an owned array is a list (`rt.own`, an `rt.Owned` list typed
+  as the tuple it stands for), and ownership never just ends: wherever an
+  owned place stops being owned while its value is still seen (an escape,
+  a join or loop back edge that does not keep it, a `return` its caller
+  does not own, every `return` of a `@[leanto]` function), it is made a
+  tuple again (`array_freeze`, `freeze_fields`). Lists therefore never
+  reach host code, `==`, hashing or a codec; an `Owned` list raises if
+  compared, so a mistake fails loudly instead of answering `False`.
 - **Lists built by `::`.** `x :: xs` puts `x` in front, which copies a host
   array. A list variable (or `foldl` accumulator) that is only consed onto,
   and otherwise read only for its length or emptiness, holds a private array

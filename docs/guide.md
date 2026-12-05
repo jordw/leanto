@@ -132,10 +132,14 @@ lake exe leanto gen Billing --to ts --out ../app/javascript/logic
 # .github/workflows/logic.yml
 name: logic
 on: [push, pull_request]
+permissions:
+  contents: read
 jobs:
   generated-code-is-current:
     runs-on: ubuntu-latest
     steps:
+      # for a hardened setup, pin actions to commit SHAs and elan to a
+      # checksummed release, as leanto's own CI does (docker/install-elan.sh)
       - uses: actions/checkout@v4
       - name: Install elan (lean-toolchain picks the Lean version)
         run: |
@@ -171,8 +175,12 @@ leanto --version        # leanto 0.2.0 (Lean 4.36.0)
 
 It finds the project's build output (`.lake/build/lib/lean`, and that of each
 package in `lake-manifest.json`) and the toolchain (`LEAN_SYSROOT`, or `lean
---print-prefix` run in the project, so elan honours its `lean-toolchain`),
-and refuses a project whose `lean-toolchain` names another Lean version.
+--print-prefix` run in the project with `ELAN_TOOLCHAIN` set to
+`leanprover/lean4:v4.36.0`, so elan runs exactly that Lean and never one a
+`lean-toolchain` file names), and refuses a project whose `lean-toolchain`
+names anything else: `leanprover/lean4:v4.36.0`, `leanprover/lean4:4.36.0`,
+`v4.36.0` and `4.36.0` are accepted, `someone/lean4:v4.36.0` (a toolchain
+elan would download from someone else's GitHub releases) is not.
 
 ## Commands
 
