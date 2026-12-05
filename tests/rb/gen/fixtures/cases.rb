@@ -11,6 +11,7 @@ require_relative "../fixtures/deep"
 require_relative "../fixtures/finite"
 require_relative "../fixtures/generic_option"
 require_relative "../fixtures/nested_option"
+require_relative "../fixtures/partial"
 require_relative "../fixtures/perf"
 require_relative "../fixtures/str_pos"
 require_relative "../fixtures/strs"
@@ -26,22 +27,22 @@ module Fixtures
 
     module_function
 
-    # Lean: `Fixtures.Cases.isClose` (Fixtures/Cases.lean:48)
+    # Lean: `Fixtures.Cases.isClose` (Fixtures/Cases.lean:50)
     def is_close(a)
       a == :close
     end
 
-    # Lean: `Fixtures.Cases.differ` (Fixtures/Cases.lean:49)
+    # Lean: `Fixtures.Cases.differ` (Fixtures/Cases.lean:51)
     def differ(a, b)
       a != b
     end
 
-    # Lean: `Fixtures.Cases.same` (Fixtures/Cases.lean:50)
+    # Lean: `Fixtures.Cases.same` (Fixtures/Cases.lean:52)
     def same(a, b)
       a == b
     end
 
-    # Lean: `Fixtures.Cases.action?` (Fixtures/Cases.lean:52)
+    # Lean: `Fixtures.Cases.action?` (Fixtures/Cases.lean:54)
     def action_(s)
       if s == "stop"
         :stop
@@ -58,7 +59,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Cases.joinPoints` (Fixtures/Cases.lean:63)
+    # Lean: `Fixtures.Cases.joinPoints` (Fixtures/Cases.lean:65)
     def join_points(o, m, x, credit)
       f = ->(_x2) { 0 }
       if o.nil?
@@ -111,7 +112,7 @@ module Fixtures
       jp2.(x - y6 + 1)
     end
 
-    # Lean: `Fixtures.Cases.showOpt` (Fixtures/Cases.lean:78)
+    # Lean: `Fixtures.Cases.showOpt` (Fixtures/Cases.lean:80)
     def show_opt(o)
       if o.nil?
         "none"
@@ -121,7 +122,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Cases.trees` (Fixtures/Cases.lean:83)
+    # Lean: `Fixtures.Cases.trees` (Fixtures/Cases.lean:85)
     def trees(w, arg)
       ns = Leanto::Rt.string_split_on(arg, ",").map(&->(x4) {
         x5 = Lean.leanto_impl_string_to_nat_(x4)
@@ -185,7 +186,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Cases.deep` (Fixtures/Cases.lean:111)
+    # Lean: `Fixtures.Cases.deep` (Fixtures/Cases.lean:113)
     def deep(which, n)
       x6 = (0...n).to_a
       xs = x6.map { |i| Leanto::Rt.nat_mod(i * 7919, 1000) }
@@ -213,10 +214,10 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Cases.run` (Fixtures/Cases.lean:129)
+    # Lean: `Fixtures.Cases.run` (Fixtures/Cases.lean:131)
     def run(which, arg)
-      f = ->(_x) { 0 }
-      f2 = ->(n) { n.to_s }
+      f = ->(n) { n.to_s }
+      f2 = ->(_x2) { 0 }
       x5 = Lean.inst_to_string_nat()
       f3 = ->(_x6) {
         x8 = which == "startsWith"
@@ -267,7 +268,7 @@ module Fixtures
             end
           end
         elsif which == "toNat?"
-          show_opt(Leanto::Rt.option_map(f2, Lean.leanto_impl_string_to_nat_(arg)))
+          show_opt(Leanto::Rt.option_map(f, Lean.leanto_impl_string_to_nat_(arg)))
         elsif which == "toInt?"
           show_opt(Lean.leanto_impl_string_to_int_(arg)&.then { |a| a.to_s })
         elsif which == "isNat"
@@ -319,7 +320,7 @@ module Fixtures
                 jp2 = ->(y9) {
                   x76 = Lean.leanto_impl_string_to_int_(head4)
                   if x76.nil?
-                    y10 = f.(nil)
+                    y10 = f2.(nil)
                   else
                     val2 = x76
                     y10 = val2
@@ -338,7 +339,7 @@ module Fixtures
                   elsif which == "i53"
                     x87 = Lean.leanto_impl_string_to_int_(head3)
                     if x87.nil?
-                      return jp2.(f.(nil))
+                      return jp2.(f2.(nil))
                     else
                       val4 = x87
                       return jp2.(val4)
@@ -687,45 +688,60 @@ module Fixtures
                         end
                       end
                     else
-                      if head15 == "alias"
+                      if head15 == "partial"
                         if tail15.empty?
-                          y33 = ["alias", *tail15]
+                          y33 = ["partial", *tail15]
                         else
                           head23 = tail15[0]
                           tail23 = tail15.drop(1)
                           if tail23.empty?
-                            x367 = Lean.leanto_impl_string_to_nat_(arg)
-                            if x367.nil?
-                              return Fixtures::Aliasing.run_alias(head23, 0)
-                            else
-                              val17 = x367
-                              return Fixtures::Aliasing.run_alias(head23, val17)
-                            end
+                            return Fixtures::Partial.run_partial(head23, arg)
                           else
-                            y33 = ["alias", *tail15]
+                            y33 = ["partial", *tail15]
                           end
                         end
                       else
-                        if head15 == "perf"
+                        if head15 == "alias"
                           if tail15.empty?
-                            y34 = ["perf", *tail15]
+                            y34 = ["alias", *tail15]
                           else
                             head24 = tail15[0]
                             tail24 = tail15.drop(1)
                             if tail24.empty?
-                              x377 = Lean.leanto_impl_string_to_nat_(arg)
-                              if x377.nil?
-                                return Fixtures::Perf.run_perf(head24, 0)
+                              x373 = Lean.leanto_impl_string_to_nat_(arg)
+                              if x373.nil?
+                                return Fixtures::Aliasing.run_alias(head24, 0)
                               else
-                                val18 = x377
-                                return Fixtures::Perf.run_perf(head24, val18)
+                                val17 = x373
+                                return Fixtures::Aliasing.run_alias(head24, val17)
                               end
                             else
-                              y34 = ["perf", *tail15]
+                              y34 = ["alias", *tail15]
                             end
                           end
                         else
-                          return f3.(x316)
+                          if head15 == "perf"
+                            if tail15.empty?
+                              y35 = ["perf", *tail15]
+                            else
+                              head25 = tail15[0]
+                              tail25 = tail15.drop(1)
+                              if tail25.empty?
+                                x383 = Lean.leanto_impl_string_to_nat_(arg)
+                                if x383.nil?
+                                  return Fixtures::Perf.run_perf(head25, 0)
+                                else
+                                  val18 = x383
+                                  return Fixtures::Perf.run_perf(head25, val18)
+                                end
+                              else
+                                y35 = ["perf", *tail15]
+                              end
+                            end
+                          else
+                            return f3.(x316)
+                          end
+                          return f3.(y35)
                         end
                         return f3.(y34)
                       end

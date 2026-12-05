@@ -18,6 +18,7 @@ fixtures/generic_option.rb
 fixtures/lib.rb
 fixtures/nested_option.rb
 fixtures/numbers.rb
+fixtures/partial.rb
 fixtures/perf.rb
 fixtures/regress.rb
 fixtures/regress/child.rb

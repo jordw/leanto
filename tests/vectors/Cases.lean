@@ -87,6 +87,10 @@ def main : IO Unit := do
       "someLast3", "lookupOpt", "holderOpts", "boxes", "pickLast", "pickMapped",
       "trail", "trailKeep", "trailLoop"].flatMap
     fun w => ["", "-", "3", "3,-", "-,3", "1,-,2", "-,-", "4,5,6"].map (s!"generic.{w}", ·)
+  -- function values applied to too few or too many arguments (`Fixtures.Partial`)
+  let partials := ["filterBy", "filterMod", "mapBy", "curry3", "overApply", "eraseDups", "eraseDupsStr",
+      "eraseDupsPt", "force"].flatMap
+    fun w => ["", "0", "3", "1,2,1,3,2", "5,4,3,2,1,0", "7,7,7"].map (s!"partial.{w}", ·)
   -- old maps and arrays read after an update (`Fixtures.Aliasing`)
   let aliases := ["after", "branches", "inList", "closure", "snapshots", "field", "nested", "set", "union",
     "foldInit", "foldOther", "foldReads", "loopParam", "loopSet", "listAppend", "consShared",
@@ -100,6 +104,6 @@ def main : IO Unit := do
     "pushLoop", "pushShared", "setLoop", "pushCalls", "pushField", "setField", "fieldPush", "stepLoop", "nestedField",
     "fieldShared", "strPush", "strAppend", "strLength", "posWalk", "posFields", "posFresh", "mapInsert",
     "mapShared", "mapTwoVersions"].flatMap fun w => [0, 1, 7].map fun k => (s!"perf.{w}", toString k)
-  let cases := (deep ++ parse ++ affixes ++ jps ++ enums ++ n53s ++ i53s ++ leases ++ fins ++ trees ++ nested ++ strs ++ pos ++ arrays ++ generic ++ aliases ++ perfs).map fun (w, a) =>
+  let cases := (deep ++ parse ++ affixes ++ jps ++ enums ++ n53s ++ i53s ++ leases ++ fins ++ trees ++ nested ++ strs ++ pos ++ arrays ++ generic ++ partials ++ aliases ++ perfs).map fun (w, a) =>
     Json.mkObj [("which", .str w), ("arg", .str a), ("result", .str (run w a))]
   IO.println (Json.arr cases.toArray).pretty

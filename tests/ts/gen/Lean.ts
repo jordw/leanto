@@ -298,6 +298,41 @@ function List_getLast<A>(x: readonly A[]): A {
   }
 }
 
+/** Lean: `List.eraseDupsBy.loop` (Init/Data/List/Basic.lean:2271) */
+function List_eraseDupsBy_loop<A>(r: ((a0: A, a1: A) => boolean), a2: readonly A[], a3: readonly A[]): readonly A[] {
+  if (a2.length === 0) {
+    return [...a3].reverse();
+  } else {
+    const head = a2[0] as A;
+    const tail = a2.slice(1);
+    if (a3.some((a4: A): boolean => r(head, a4))) {
+      return List_eraseDupsBy_loop(r, tail, a3);
+    } else {
+      return List_eraseDupsBy_loop(r, tail, [head, ...a3]);
+    }
+  }
+}
+
+/** Lean: `List.eraseDupsBy.loop.owned` (Init/Data/List/Basic.lean:2271) */
+function List_eraseDupsBy_loop_owned<A>(r: ((a0: A, a1: A) => boolean), a2: readonly A[], a3: readonly A[]): readonly A[] {
+  if (a2.length === 0) {
+    return [...a3].reverse();
+  } else {
+    const head = a2[0] as A;
+    const tail = a2.slice(1);
+    if (a3.some((a4: A): boolean => r(head, a4))) {
+      return List_eraseDupsBy_loop_owned(r, tail, a3);
+    } else {
+      return List_eraseDupsBy_loop(r, tail, [head, ...a3]);
+    }
+  }
+}
+
+/** Lean: `List.eraseDups` (Init/Data/List/Basic.lean:2279) */
+/** @internal */ export function List_eraseDups<A>(inst: BEq<A>, as2: readonly A[]): readonly A[] {
+  return List_eraseDupsBy_loop_owned((x1: A, x2: A): boolean => inst.beq(x1, x2), as2, []);
+}
+
 /** Lean: `Fin.add` (Init/Data/Fin/Basic.lean:82) */
 /** @internal */ export function Fin_add(n: bigint, x: bigint, x2: bigint): bigint {
   const val = x;

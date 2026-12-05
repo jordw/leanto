@@ -1862,6 +1862,24 @@ def lowerConst (n : Name) (args : Array (Arg .pure)) : FnM IR.Expr := do
     applyConst n args (.call n) (some d.type)
   | _ => throwError "`{n}` is not supported"
 
+/-- A function value applied to arguments, `f a₁ … aₙ`, against the arity of
+its type: with fewer arguments than it takes (`xs.filter (f k)`, Lean's own
+`List.eraseDups`), a lambda over the missing ones, as `applyConst` does for
+constants; with more (its result is a function), a call of the call. -/
+def applyVar (f : FVarId) (args : Array (Arg .pure)) : FnM IR.Expr := do
+  let fv ← varOf f
+  let vs ← valueArgs args
+  match (← get).tys[f]? with
+  | some (.fn ps r) =>
+    if vs.length == ps.length then return .apply fv vs
+    if vs.length > ps.length then
+      return .apply (.apply fv (vs.take ps.length)) (vs.drop ps.length)
+    let mut xs := #[]
+    for t in ps.drop vs.length do
+      xs := xs.push (← fresh `a, t)
+    return .lambda xs.toList r [.return_ (.apply fv (vs ++ xs.toList.map (.var ·.1)))]
+  | _ => return .apply fv vs
+
 mutual
 
 partial def lowerCode (c : Code .pure) : FnM (List Stmt) := do
@@ -2048,7 +2066,7 @@ partial def lowerLetValue (v : LetValue .pure) : FnM IR.Expr := do
   | .lit (.uint64 v) => return .lit (.nat v.toNat)
   | .lit (.usize v) => return .lit (.nat v.toNat)
   | .const n _ args _ => lowerConst n args
-  | .fvar f args => return .apply (← varOf f) (← valueArgs args)
+  | .fvar f args => applyVar f args
   | .proj tn i s _ =>
     if tn == ``String.Slice then throwError slicePositionsError
     let x ← varOf s

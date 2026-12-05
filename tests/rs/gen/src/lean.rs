@@ -307,6 +307,20 @@ pub(crate) fn list_find_idx_go<A: Clone + 'static>(p: Arc<dyn Fn(A) -> bool>, a2
     }
 }
 
+/// Lean: `List.eraseDupsBy.loop` (Init/Data/List/Basic.lean:2271)
+pub(crate) fn list_erase_dups_by_loop<A: Clone + 'static>(r: Arc<dyn Fn(A, A) -> bool>, a2: List<A>, a3: List<A>) -> List<A> {
+    if a2.is_empty() { a3.reverse() } else {
+        let head = a2[0].clone();
+        let tail = a2.skip(1);
+        if a3.any(|a4| r(head.clone(), a4)) { list_erase_dups_by_loop(r, tail, a3) } else { list_erase_dups_by_loop(r, tail, List::cons(head, a3)) }
+    }
+}
+
+/// Lean: `List.eraseDups` (Init/Data/List/Basic.lean:2279)
+pub(crate) fn list_erase_dups<A: Clone + 'static>(inst: BEq<A>, as2: List<A>) -> List<A> {
+    list_erase_dups_by_loop(inst.beq.clone(), as2, List::new())
+}
+
 /// Lean: `Fin.add` (Init/Data/Fin/Basic.lean:82)
 pub(crate) fn fin_add(n: Nat, x: Nat, x2: Nat) -> Nat {
     let val = x;

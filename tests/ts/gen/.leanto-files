@@ -32,6 +32,7 @@ Fixtures/Lib.ts
 Fixtures/NestedOption.codec.ts
 Fixtures/NestedOption.ts
 Fixtures/Numbers.ts
+Fixtures/Partial.ts
 Fixtures/Perf.ts
 Fixtures/Regress.codec.ts
 Fixtures/Regress.ts

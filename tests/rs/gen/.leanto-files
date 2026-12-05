@@ -19,6 +19,7 @@ src/fixtures/generic_option.rs
 src/fixtures/lib.rs
 src/fixtures/nested_option.rs
 src/fixtures/numbers.rs
+src/fixtures/partial.rs
 src/fixtures/perf.rs
 src/fixtures/regress.rs
 src/fixtures/regress/child.rs

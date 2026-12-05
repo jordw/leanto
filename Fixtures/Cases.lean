@@ -7,6 +7,7 @@ import Fixtures.Strs
 import Fixtures.StrPos
 import Fixtures.ArrayLoops
 import Fixtures.GenericOption
+import Fixtures.Partial
 import Fixtures.Aliasing
 import Fixtures.Perf
 
@@ -31,6 +32,7 @@ small harness per language covers them all.
 * `pos.*`: string positions, searching and splitting (`Fixtures.StrPos`);
 * `arrays.*`: `for` loops over an `Array` (`Fixtures.ArrayLoops`);
 * `generic.*`: generic code used at an `Option` type (`Fixtures.GenericOption`);
+* `partial.*`: function values applied to too few or too many arguments (`Fixtures.Partial`);
 * `alias.*`: old maps and arrays read after an update (`Fixtures.Aliasing`);
 * `perf.*`: the scaling benchmarks (`Fixtures.Perf`, tests/perf/). -/
 
@@ -135,6 +137,7 @@ structure Result where
   | ["pos", w] => Fixtures.StrPos.runPos w arg
   | ["arrays", w] => Fixtures.ArrayLoops.runArrays w arg
   | ["generic", w] => Fixtures.GenericOption.runGeneric w arg
+  | ["partial", w] => Fixtures.Partial.runPartial w arg
   | ["alias", w] => Fixtures.Aliasing.runAlias w (arg.toNat?.getD 0)
   | ["perf", w] => Fixtures.Perf.runPerf w (arg.toNat?.getD 0)
   | _ =>

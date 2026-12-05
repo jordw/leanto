@@ -18,6 +18,7 @@ fixtures/genericoption/genericoption.go
 fixtures/lib/lib.go
 fixtures/nestedoption/nestedoption.go
 fixtures/numbers/numbers.go
+fixtures/partial/partial.go
 fixtures/perf/perf.go
 fixtures/regress/child/child.go
 fixtures/regress/regress.go
