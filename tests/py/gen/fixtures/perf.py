@@ -509,5 +509,13 @@ def run_perf(w: str, n: int) -> str:
                     m1 = _build(n)
                     m2 = rt.map_insert(m1, n, n)
                     return rt.nat_repr(functools.reduce(lambda acc, i7: acc + rt.map_get_d(m1, i7, 0) + rt.map_get_d(m2, i7 + 1, 0), tuple(range(n)), 0))
+                elif w == "mapGetPresent":
+                    m = _build(n)
+                    def _f4(acc2: int, k: int) -> int:
+                        if k in m:
+                            return acc2 + m[k]
+                        else:
+                            return acc2
+                    return rt.nat_repr(functools.reduce(_f4, tuple(range(n + 1)), 0))
                 else:
                     return "0"
