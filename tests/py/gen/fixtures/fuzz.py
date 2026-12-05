@@ -608,7 +608,7 @@ def nat_probe(x: NatIn) -> NatOut:
     else:
         y2 = b
     x31 = a
-    return NatOut(add=a + b, sub=rt.nat_sub(a, b), mul=a * b, div=rt.nat_div(a, b), mod=rt.nat_mod(a, b), shl=a << rt.nat_mod(x8, 300), shr=a >> x8, land=a & b, lor=a | b, xor=a ^ b, pow=a ** rt.nat_mod(x8, 9), lt=a < b, le=a <= b, eq=a == b, max=y, min=y2, pred=rt.nat_sub(a, 1), repr=str(a), to_u8=a & 0xFF, to_u16=a & 0xFFFF, to_u32=a & 0xFFFF_FFFF, to_u64=a & 0xFFFF_FFFF_FFFF_FFFF, to_int=x31, sub_int=x31 - b)
+    return NatOut(add=a + b, sub=rt.nat_sub(a, b), mul=a * b, div=rt.nat_div(a, b), mod=rt.nat_mod(a, b), shl=a << rt.nat_mod(x8, 300), shr=a >> x8, land=a & b, lor=a | b, xor=a ^ b, pow=a ** rt.nat_mod(x8, 9), lt=a < b, le=a <= b, eq=a == b, max=y, min=y2, pred=rt.nat_sub(a, 1), repr=rt.int_str(a), to_u8=a & 0xFF, to_u16=a & 0xFFFF, to_u32=a & 0xFFFF_FFFF, to_u64=a & 0xFFFF_FFFF_FFFF_FFFF, to_int=x31, sub_int=x31 - b)
 
 
 def int_probe(x: IntIn) -> IntOut:
@@ -627,7 +627,7 @@ def int_probe(x: IntIn) -> IntOut:
         y2 = a
     else:
         y2 = b
-    return IntOut(add=a + b, sub=a - b, mul=a * b, div=rt.int_div(a, b), mod=rt.int_mod(a, b), ediv=rt.int_div(a, b), emod=rt.int_mod(a, b), bmod=int_bmod(a, x3), neg=-a, to_nat=max(a, 0), nat_abs=abs(a), lt=a < b, le=a <= b, eq=a == b, max=y, min=y2, pow=int_pow(a, rt.nat_mod(x3, 7)), repr=str(a), div_nat=rt.int_div(a, n), mod_nat=rt.int_mod(a, n))
+    return IntOut(add=a + b, sub=a - b, mul=a * b, div=rt.int_div(a, b), mod=rt.int_mod(a, b), ediv=rt.int_div(a, b), emod=rt.int_mod(a, b), bmod=int_bmod(a, x3), neg=-a, to_nat=max(a, 0), nat_abs=abs(a), lt=a < b, le=a <= b, eq=a == b, max=y, min=y2, pow=int_pow(a, rt.nat_mod(x3, 7)), repr=rt.int_str(a), div_nat=rt.int_div(a, n), mod_nat=rt.int_mod(a, n))
 
 
 def uint_probe(x: UIn) -> UOut:
@@ -672,7 +672,7 @@ def opt_probe(x: OptIn) -> OptOut:
                 else:
                     val = a2
                     if x.d < val:
-                        y2 = rt.Err("big " + str(val))
+                        y2 = rt.Err("big " + rt.int_str(val))
                     else:
                         y2 = rt.Ok(val + 1)
             case rt.Err():
@@ -750,12 +750,12 @@ def str_probe(x: StrIn) -> StrOut:
 
 def strs_probe(x: OpIn) -> Text:
     """Lean: `Fixtures.Fuzz.strsProbe` (Fixtures/Fuzz.lean:387)."""
-    return Text(text=run_strs(x.op, x.s + "|" + x.p + "|" + x.r + "|" + str(x.n)))
+    return Text(text=run_strs(x.op, x.s + "|" + x.p + "|" + x.r + "|" + rt.int_str(x.n)))
 
 
 def pos_probe(x: OpIn) -> Text:
     """Lean: `Fixtures.Fuzz.posProbe` (Fixtures/Fuzz.lean:390)."""
-    return Text(text=run_pos(x.op, x.s + "|" + x.p + "|" + str(x.n)))
+    return Text(text=run_pos(x.op, x.s + "|" + x.p + "|" + rt.int_str(x.n)))
 
 
 def cases_probe(x: OpIn) -> Text:

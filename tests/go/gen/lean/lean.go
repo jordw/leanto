@@ -206,6 +206,18 @@ func IntInstInhabited() Inhabited[rt.Int] {
 	return Inhabited[rt.Int]{Default: rt.IntOf(0)}
 }
 
+// IntPow is Lean's `Int.pow` (Init/Data/Int/Basic.lean:394).
+func IntPow(x rt.Int, x2 rt.Nat) rt.Int {
+	if x.Ge(rt.IntOf(0)) {
+		a := x.ToNat()
+		return a.Pow(x2).ToInt()
+	}
+	if x2.Mod(rt.NatOf(2)).IsZero() {
+		return x.NatAbs().Pow(x2).ToInt()
+	}
+	return x.NatAbs().Pow(x2).ToInt().Neg()
+}
+
 // listGetLast is Lean's `List.getLast` (Init/Data/List/Basic.lean:296).
 func listGetLast[A any](x []A) A {
 	i := 0
@@ -311,6 +323,18 @@ func ListIsSuffixOf[A any](inst BEq[A], l_ []A, l_2 []A) rt.Option[[]A] {
 	})
 }
 
+// ListRotateLeft is Lean's `List.rotateLeft` (Init/Data/List/Basic.lean:1294).
+func ListRotateLeft[A any](xs []A, i rt.Nat) []A {
+	len_ := rt.Len(xs)
+	if len_.Le(rt.NatOf(1)) {
+		return xs
+	}
+	i2 := i.Mod(len_)
+	ys := rt.Take(xs, i2)
+	zs := rt.Drop(xs, i2)
+	return slices.Concat(zs, ys)
+}
+
 // listFindIdxGo is Lean's `List.findIdx.go` (Init/Data/List/Basic.lean:1693).
 func listFindIdxGo[A any](p func(A) bool, a2 []A, a3 rt.Nat) rt.Nat {
 	i := 0
@@ -346,6 +370,13 @@ func ListFindIdxGo[A any](p func(A) bool, a2 []A, a3 rt.Nat) rt.Option[rt.Nat] {
 		}
 		i, a3 = i+1, a3.Add(rt.NatOf(1))
 	}
+}
+
+// ListIdxOf2 is Lean's `List.idxOf?` (Init/Data/List/Basic.lean:1736).
+func ListIdxOf2[A any](inst BEq[A], a2 A, l []A) rt.Option[rt.Nat] {
+	return ListFindIdxGo(func(x A) bool {
+		return inst.Beq(x, a2)
+	}, l, rt.NatOf(0))
 }
 
 // ListLookup is Lean's `List.lookup` (Init/Data/List/Basic.lean:1816).
@@ -471,6 +502,22 @@ func InstToStringProd[A, B any](inst ToString[A], inst2 ToString[B]) ToString[rt
 	}}
 }
 
+// ListGetInternal is Lean's `List.get?Internal` (Init/GetElem.lean:320).
+func ListGetInternal[A any](x []A, x2 rt.Nat) rt.Option[A] {
+	i := 0
+	for {
+		if i >= len(x) {
+			return rt.None[A]()
+		}
+		head := x[i]
+		if x2.IsZero() {
+			return rt.Some(head)
+		}
+		n := x2.Sub(rt.NatOf(1))
+		i, x2 = i+1, n
+	}
+}
+
 // ArrayAppendListFoldl is Lean's `List.foldl._at_.Array.appendList.spec_0` (Init/Data/Array/Basic.lean:1524).
 func ArrayAppendListFoldl[A any](x []A, x2 []A) []A {
 	i := 0
@@ -522,6 +569,16 @@ func arrayAppendList[A any](as2 []A, bs []A) []A {
 	return rt.Foldl(bs, as2, func(xs []A, v A) []A {
 		return rt.PushOwned(xs, v)
 	})
+}
+
+// IntBmod is Lean's `Int.bmod` (Init/Data/Int/DivMod/Basic.lean:297).
+func IntBmod(x rt.Int, m rt.Nat) rt.Int {
+	x3 := m.ToInt()
+	r := x.Mod(x3)
+	if r.Lt(x3.Add(rt.IntOf(1)).Div(rt.IntOf(2))) {
+		return r
+	}
+	return r.Sub(x3)
 }
 
 // ListGetLast is Lean's `List.getLast!` (Init/Data/List/BasicAux.lean:50).
@@ -627,6 +684,27 @@ func privateInitDataListImpl0ListTakeWhileTRGo[A any](p func(A) bool, l []A, a2 
 	}
 }
 
+// ListInsertIdxTR is Lean's `List.insertIdxTR` (Init/Data/List/Impl.lean:390).
+func ListInsertIdxTR[A any](l []A, n rt.Nat, a2 A) []A {
+	return privateInitDataListImpl0ListInsertIdxTRGo(a2, n, l, []A{})
+}
+
+// privateInitDataListImpl0ListInsertIdxTRGo is Lean's `_private.Init.Data.List.Impl.0.List.insertIdxTR.go` (Init/Data/List/Impl.lean:407).
+func privateInitDataListImpl0ListInsertIdxTRGo[A any](a2 A, a3 rt.Nat, a4 []A, a5 []A) []A {
+	i := 0
+	for {
+		if a3.IsZero() {
+			return rt.AppendOwned(a5, rt.Cons(a2, a4[i:]))
+		}
+		n := a3.Sub(rt.NatOf(1))
+		if i >= len(a4) {
+			return a5
+		}
+		head := a4[i]
+		a3, i, a5 = n, i+1, rt.PushOwned(a5, head)
+	}
+}
+
 // ListEraseTR is Lean's `List.eraseTR` (Init/Data/List/Impl.lean:421).
 func ListEraseTR[A any](inst BEq[A], l []A, a2 A) []A {
 	return privateInitDataListImpl0ListEraseTRGo(inst, l, a2, l, []A{})
@@ -728,6 +806,28 @@ func privateInitDataStringBasic0StringPosRawSubstrEqLoop(s1 string, s2 string, o
 		}
 		return true
 	}
+}
+
+// StringSliceFront is Lean's `String.Slice.front` (Init/Data/String/Slice.lean:1054).
+func StringSliceFront(s string) rune {
+	x := LeantoImplPosGet(s, rt.NatOf(0))
+	if x.IsNone() {
+		return 'A'
+	}
+	val := x.Value()
+	return val
+}
+
+// StringSliceBack is Lean's `String.Slice.back` (Init/Data/String/Slice.lean:1157).
+func StringSliceBack(s string) rune {
+	x := OptionBind(LeantoImplPosPrev(s, rt.StrUtf8Size(s)), func(x_1 rt.Nat) rt.Option[rune] {
+		return LeantoImplPosGet(s, x_1)
+	})
+	if x.IsNone() {
+		return 'A'
+	}
+	val := x.Value()
+	return val
 }
 
 // StringLegacyMkIterator is Lean's `String.Legacy.mkIterator` (Init/Data/String/Iterator.lean:56).

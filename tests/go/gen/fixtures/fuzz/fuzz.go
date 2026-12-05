@@ -2337,7 +2337,7 @@ func ListProbe(x ListIn) ListOut {
 		return x2.Mod(rt.NatOf(2)).IsZero()
 	}), Sum: rt.Foldl(xs, rt.NatOf(0), func(x1 rt.Nat, x22 rt.Nat) rt.Nat {
 		return x1.Add(x22)
-	}), Replicate: rt.Replicate(i.Mod(rt.NatOf(20)), v), Range: rt.Range(j.Mod(rt.NatOf(20))), Contains: slices.Contains(xs, v), Idx: lean.ListIdxOf(x42, v, xs), Erase: lean.ListEraseTR(x42, xs, v), Sorted: rt.MergeSort(xs, func(x12 rt.Nat, x23 rt.Nat) bool {
+	}), Replicate: rt.Replicate(i.Mod(rt.NatOf(20)), v), Range: rt.Range(j.Mod(rt.NatOf(20))), Contains: slices.Contains(xs, v), Idx: lean.ListIdxOf2(x42, v, xs), Erase: lean.ListEraseTR(x42, xs, v), Sorted: rt.MergeSort(xs, func(x12 rt.Nat, x23 rt.Nat) bool {
 		return x12.Le(x23)
 	}), Rotate: lean.ListRotateLeft(xs, i), AGetOpt: y2, APush: rt.Push(ys, x53), APop: rt.Extract(ys, rt.NatOf(0), x55.Sub(rt.NatOf(1))), ASet: rt.Set(ys, i, x53), AModify: rt.Modify(ys, i, func(x57 rt.Int) rt.Int {
 		return x57.Mul(rt.IntOf(2)).Sub(rt.IntOf(1))
