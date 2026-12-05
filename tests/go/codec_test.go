@@ -8,6 +8,7 @@ package tests
 
 import (
 	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 	"testing"
@@ -483,4 +484,42 @@ func TestDecodeErrorsCarryPathAndMessage(t *testing.T) {
 	}
 	eq(t, de.Path, "$")
 	eq(t, de.Message, `missing field "cents"`)
+}
+
+// Go values that are no Lean value (a zero value, a conversion) are
+// rejected by the encoders, not written as text that is not JSON or that
+// no decoder accepts (audit/go G4, G14).
+func TestEncodersRejectInvalidValues(t *testing.T) {
+	invalid := func(label string, f func() (string, error), want string) {
+		t.Helper()
+		text, err := f()
+		var e *rt.InvalidValueError
+		if !errors.As(err, &e) {
+			t.Errorf("%s: wrote %q, err %v", label, text, err)
+			return
+		}
+		eq(t, e.Error(), want)
+	}
+	invalid("nil union", func() (string, error) { return paxos.PacketCodec().TryEncode(paxos.Packet{}) },
+		"leanto: <nil> is not a value of the Lean type Msg (a zero value, or a conversion?)")
+	invalid("enum", func() (string, error) { return cart.TierCodec().TryEncode(cart.Tier("purple")) },
+		`leanto: "purple" is not a value of the Lean type Tier (a zero value, or a conversion?)`)
+	invalid("zero enum", func() (string, error) { return cart.TierCodec().TryEncode(cart.Tier("")) },
+		`leanto: "" is not a value of the Lean type Tier (a zero value, or a conversion?)`)
+	for _, c := range []rune{-1, 0xd800, 0xdfff, 0x110000} {
+		invalid("rune", func() (string, error) { return rt.CharCodec().TryEncode(c) },
+			fmt.Sprintf("leanto: %d is not a value of the Lean type Char (a Unicode scalar value) (a zero value, or a conversion?)", c))
+	}
+	invalid("string", func() (string, error) { return rt.StringCodec().TryEncode("a\xffb") },
+		`leanto: "a\xffb" is not a value of the Lean type String (valid UTF-8) (a zero value, or a conversion?)`)
+	for _, c := range []rune{0, 0xd7ff, 0xe000, 0x10ffff} {
+		text, err := rt.CharCodec().TryEncode(c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		back, err := rt.CharCodec().Decode(text)
+		if err != nil || back != c {
+			t.Errorf("%x: %q decodes to %x, %v", c, text, back, err)
+		}
+	}
 }

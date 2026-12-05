@@ -60,6 +60,8 @@ func EitherCodec[A any](cA rt.Codec[A]) rt.Codec[Either[A]] {
 			case EitherNone[A]:
 				rt.JSONTag(out, "none")
 				*out = append(*out, '}')
+			default:
+				rt.InvalidValue("Either", v)
 			}
 		},
 		Dec: func(j rt.JSON, path *rt.Path) Either[A] {

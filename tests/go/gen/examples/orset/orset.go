@@ -148,6 +148,8 @@ func OpCodec() rt.Codec[Op] {
 				rt.JSONKey(out, "src")
 				rt.NatCodec().Enc(c.Src, out)
 				*out = append(*out, '}')
+			default:
+				rt.InvalidValue("Op", v)
 			}
 		},
 		Dec: func(j rt.JSON, path *rt.Path) Op {

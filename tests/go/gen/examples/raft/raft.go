@@ -134,6 +134,8 @@ func MsgCodec() rt.Codec[Msg] {
 				rt.JSONKey(out, "index")
 				rt.NatCodec().Enc(c.Index, out)
 				*out = append(*out, '}')
+			default:
+				rt.InvalidValue("Msg", v)
 			}
 		},
 		Dec: func(j rt.JSON, path *rt.Path) Msg {
@@ -194,7 +196,7 @@ const (
 func RoleCodec() rt.Codec[Role] {
 	return rt.Codec[Role]{
 		Enc: func(v Role, out *[]byte) {
-			rt.JSONStr(out, string(v))
+			rt.JSONEnum(out, string(v), "Role", "follower", "candidate", "leader")
 		},
 		Dec: func(j rt.JSON, path *rt.Path) Role {
 			return []Role{RoleFollower, RoleCandidate, RoleLeader}[rt.DecodeEnum(j, path, "Role", "follower", "candidate", "leader")]
@@ -320,6 +322,8 @@ func EventCodec() rt.Codec[Event] {
 				rt.JSONKey(out, "p")
 				PacketCodec().Enc(c.P, out)
 				*out = append(*out, '}')
+			default:
+				rt.InvalidValue("Event", v)
 			}
 		},
 		Dec: func(j rt.JSON, path *rt.Path) Event {

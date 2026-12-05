@@ -136,6 +136,8 @@ func MsgCodec() rt.Codec[Msg] {
 				rt.JSONKey(out, "v")
 				rt.StringCodec().Enc(c.V, out)
 				*out = append(*out, '}')
+			default:
+				rt.InvalidValue("Msg", v)
 			}
 		},
 		Dec: func(j rt.JSON, path *rt.Path) Msg {
@@ -235,6 +237,8 @@ func PhaseCodec() rt.Codec[Phase] {
 			case PhaseDone:
 				rt.JSONTag(out, "done")
 				*out = append(*out, '}')
+			default:
+				rt.InvalidValue("Phase", v)
 			}
 		},
 		Dec: func(j rt.JSON, path *rt.Path) Phase {
@@ -359,6 +363,8 @@ func EventCodec() rt.Codec[Event] {
 				rt.JSONKey(out, "p")
 				PacketCodec().Enc(c.P, out)
 				*out = append(*out, '}')
+			default:
+				rt.InvalidValue("Event", v)
 			}
 		},
 		Dec: func(j rt.JSON, path *rt.Path) Event {

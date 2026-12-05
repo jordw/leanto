@@ -31,7 +31,7 @@ const (
 func ModeCodec() rt.Codec[Mode] {
 	return rt.Codec[Mode]{
 		Enc: func(v Mode, out *[]byte) {
-			rt.JSONStr(out, string(v))
+			rt.JSONEnum(out, string(v), "Mode", "a", "b")
 		},
 		Dec: func(j rt.JSON, path *rt.Path) Mode {
 			return []Mode{ModeA, ModeB}[rt.DecodeEnum(j, path, "Mode", "a", "b")]
@@ -54,7 +54,7 @@ const (
 func ActionCodec() rt.Codec[Action] {
 	return rt.Codec[Action]{
 		Enc: func(v Action, out *[]byte) {
-			rt.JSONStr(out, string(v))
+			rt.JSONEnum(out, string(v), "Action", "stop", "wake", "move", "close", "pause")
 		},
 		Dec: func(j rt.JSON, path *rt.Path) Action {
 			return []Action{ActionStop, ActionWake, ActionMove, ActionClose, ActionPause}[rt.DecodeEnum(j, path, "Action", "stop", "wake", "move", "close", "pause")]

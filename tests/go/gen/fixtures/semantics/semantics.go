@@ -47,7 +47,7 @@ const (
 func SuitCodec() rt.Codec[Suit] {
 	return rt.Codec[Suit]{
 		Enc: func(v Suit, out *[]byte) {
-			rt.JSONStr(out, string(v))
+			rt.JSONEnum(out, string(v), "Suit", "hearts", "spades")
 		},
 		Dec: func(j rt.JSON, path *rt.Path) Suit {
 			return []Suit{SuitHearts, SuitSpades}[rt.DecodeEnum(j, path, "Suit", "hearts", "spades")]
@@ -68,7 +68,7 @@ const (
 func ColorCodec() rt.Codec[Color] {
 	return rt.Codec[Color]{
 		Enc: func(v Color, out *[]byte) {
-			rt.JSONStr(out, string(v))
+			rt.JSONEnum(out, string(v), "Color", "red", "green", "blue")
 		},
 		Dec: func(j rt.JSON, path *rt.Path) Color {
 			return []Color{ColorRed, ColorGreen, ColorBlue}[rt.DecodeEnum(j, path, "Color", "red", "green", "blue")]

@@ -42,6 +42,32 @@ type Unit struct{}
 // ErrUnreachable is the panic value of code that Lean proved unreachable.
 var ErrUnreachable = fmt.Errorf("leanto: unreachable code was reached")
 
+// InvalidValueError is the panic value of generated code given a Go value
+// that is no value of its Lean type: a nil union (the zero value of a
+// union field or variable), an enum conversion naming no constructor
+// (Color("purple"), or Color's zero value ""), a string that is not UTF-8,
+// a rune that is no Unicode scalar value. Lean code never makes one; a
+// host does, by leaving a field out or by a conversion.
+type InvalidValueError struct {
+	Type  string // the Lean type
+	Value any
+}
+
+func (e *InvalidValueError) Error() string {
+	return fmt.Sprintf("leanto: %#v is not a value of the Lean type %s (a zero value, or a conversion?)", e.Value, e.Type)
+}
+
+// InvalidValue panics with an *InvalidValueError.
+func InvalidValue(typ string, v any) {
+	panic(&InvalidValueError{Type: typ, Value: v})
+}
+
+// IsScalar is whether c is a Unicode scalar value, a Lean Char: not
+// negative, not a surrogate, at most U+10FFFF.
+func IsScalar(c rune) bool {
+	return c >= 0 && c <= 0x10ffff && (c < 0xd800 || c > 0xdfff)
+}
+
 // Nat is Lean's Nat: an arbitrary-precision natural number. Values below 2^64
 // are a plain uint64; larger ones keep their big-endian bytes in a string, so a
 // Nat is immutable, never shares a mutable big.Int, and compares with ==

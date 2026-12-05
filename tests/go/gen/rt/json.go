@@ -95,11 +95,29 @@ type Codec[T any] struct {
 	Nullable bool
 }
 
-// Encode is v as JSON text.
+// Encode is v as JSON text. It panics with an *InvalidValueError when v
+// (or a value inside it) is no Lean value: a nil union (the zero value of a
+// union field), an enum conversion that names no constructor
+// (Color("purple")), a string that is not UTF-8, a rune that is no Unicode
+// scalar value. TryEncode returns that error instead.
 func (c Codec[T]) Encode(v T) string {
 	var out []byte
 	c.Enc(v, &out)
 	return string(out)
+}
+
+// TryEncode is Encode returning an *InvalidValueError instead of panicking.
+func (c Codec[T]) TryEncode(v T) (text string, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			e, ok := r.(*InvalidValueError)
+			if !ok {
+				panic(r)
+			}
+			err = e
+		}
+	}()
+	return c.Encode(v), nil
 }
 
 func recoverDecode(err *error) {
@@ -405,10 +423,24 @@ func jsonRune(out *[]byte, c rune) {
 // Lean's EncodeJson.str escape it.
 func JSONStr(out *[]byte, s string) {
 	*out = append(*out, '"')
-	for _, c := range s {
+	for i, c := range s {
+		if c == utf8.RuneError {
+			if _, n := utf8.DecodeRuneInString(s[i:]); n == 1 {
+				InvalidValue("String (valid UTF-8)", s)
+			}
+		}
 		jsonRune(out, c)
 	}
 	*out = append(*out, '"')
+}
+
+// JSONEnum appends the JSON of an enum value, which must be one of its
+// constructors' tags (typ is the Lean type, for the error).
+func JSONEnum(out *[]byte, v, typ string, tags ...string) {
+	if !slices.Contains(tags, v) {
+		InvalidValue(typ, v)
+	}
+	JSONStr(out, v)
 }
 
 // JSONKey appends "key":, starting an object member.
@@ -686,6 +718,9 @@ func StringCodec() Codec[string] {
 func CharCodec() Codec[rune] {
 	return Codec[rune]{
 		Enc: func(v rune, out *[]byte) {
+			if !IsScalar(v) {
+				InvalidValue("Char (a Unicode scalar value)", v)
+			}
 			*out = append(*out, '"')
 			jsonRune(out, v)
 			*out = append(*out, '"')

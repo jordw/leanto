@@ -1469,7 +1469,7 @@ def codecDecl (d : TypeDecl) : PM String := do
     | .enum n cs =>
       let consts ← cs.mapM (ctorOf n)
       let tags := ", ".intercalate (cs.map strLit)
-      pure ([s!"{← rtName "JSONStr"}(out, string(v))"],
+      pure ([s!"{← rtName "JSONEnum"}(out, string(v), {strLit tsName}, {tags})"],
         [s!"return []{name}\{{", ".intercalate consts}}[{← rtName "DecodeEnum"}(j, path, {strLit tsName}, {tags})]"])
     | .union n _ cs =>
       let tag ← rtName "JSONTag"
@@ -1489,7 +1489,9 @@ def codecDecl (d : TypeDecl) : PM String := do
           let darms ← cs.zipIdx.mapM fun (c, i) => do
             return [if i + 1 == cs.length then "default:" else s!"case {i}:", s!"\treturn {← build c}"]
           pure ([s!"switch {call} \{"] ++ darms.flatten ++ ["}"])
-      pure ([sw] ++ arms.flatten ++ ["}"], s!"o := {decodeObject}(j, path, {what})" :: dec)
+      -- a nil union (a zero value) is no Lean value: no JSON for it
+      let dflt := ["default:", s!"\t{← rtName "InvalidValue"}({strLit tsName}, v)"]
+      pure ([sw] ++ arms.flatten ++ dflt ++ ["}"], s!"o := {decodeObject}(j, path, {what})" :: dec)
   let lines (n : Nat) (ls : List String) : String := String.join (ls.map fun l => s!"{padOf n}{l}\n")
   let args := ", ".intercalate (ps.map fun p => s!"c{typeVar p} {codecT}[{typeVar p}]")
   return s!"// {fn} is the JSON codec of {name} (Lean `{d.name}`, docs/design.md §3.5).\n" ++

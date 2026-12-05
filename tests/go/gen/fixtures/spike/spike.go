@@ -81,6 +81,8 @@ func ShapeCodec() rt.Codec[Shape] {
 			case ShapeEmpty:
 				rt.JSONTag(out, "empty")
 				*out = append(*out, '}')
+			default:
+				rt.InvalidValue("Shape", v)
 			}
 		},
 		Dec: func(j rt.JSON, path *rt.Path) Shape {

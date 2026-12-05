@@ -45,6 +45,8 @@ func IdentCodec() rt.Codec[Ident] {
 				rt.JSONKey(out, "s")
 				rt.StringCodec().Enc(c.S, out)
 				*out = append(*out, '}')
+			default:
+				rt.InvalidValue("Ident", v)
 			}
 		},
 		Dec: func(j rt.JSON, path *rt.Path) Ident {
@@ -111,7 +113,7 @@ const (
 func OpCodec() rt.Codec[Op] {
 	return rt.Codec[Op]{
 		Enc: func(v Op, out *[]byte) {
-			rt.JSONStr(out, string(v))
+			rt.JSONEnum(out, string(v), "Op", "lt", "le", "gt", "ge", "eq")
 		},
 		Dec: func(j rt.JSON, path *rt.Path) Op {
 			return []Op{OpLt, OpLe, OpGt, OpGe, OpEq}[rt.DecodeEnum(j, path, "Op", "lt", "le", "gt", "ge", "eq")]

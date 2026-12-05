@@ -20,7 +20,7 @@ const (
 func TierCodec() rt.Codec[Tier] {
 	return rt.Codec[Tier]{
 		Enc: func(v Tier, out *[]byte) {
-			rt.JSONStr(out, string(v))
+			rt.JSONEnum(out, string(v), "Tier", "basic", "silver", "gold")
 		},
 		Dec: func(j rt.JSON, path *rt.Path) Tier {
 			return []Tier{TierBasic, TierSilver, TierGold}[rt.DecodeEnum(j, path, "Tier", "basic", "silver", "gold")]

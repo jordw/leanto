@@ -38,6 +38,8 @@ func TreeCodec() rt.Codec[Tree] {
 				rt.JSONKey(out, "children")
 				rt.ListCodec(TreeCodec()).Enc(c.Children, out)
 				*out = append(*out, '}')
+			default:
+				rt.InvalidValue("Tree", v)
 			}
 		},
 		Dec: func(j rt.JSON, path *rt.Path) Tree {
@@ -132,6 +134,8 @@ func ValueCodec() rt.Codec[Value] {
 				rt.JSONKey(out, "kvs")
 				rt.ListCodec(rt.ProdCodec(rt.StringCodec(), ValueCodec())).Enc(c.Kvs, out)
 				*out = append(*out, '}')
+			default:
+				rt.InvalidValue("Value", v)
 			}
 		},
 		Dec: func(j rt.JSON, path *rt.Path) Value {
@@ -242,6 +246,8 @@ func ExprCodec() rt.Codec[Expr] {
 				rt.JSONKey(out, "result")
 				ExprCodec().Enc(c.Result, out)
 				*out = append(*out, '}')
+			default:
+				rt.InvalidValue("Expr", v)
 			}
 		},
 		Dec: func(j rt.JSON, path *rt.Path) Expr {
@@ -319,6 +325,8 @@ func StmtCodec() rt.Codec[Stmt] {
 			case StmtSkip:
 				rt.JSONTag(out, "skip")
 				*out = append(*out, '}')
+			default:
+				rt.InvalidValue("Stmt", v)
 			}
 		},
 		Dec: func(j rt.JSON, path *rt.Path) Stmt {
@@ -367,6 +375,8 @@ func EvenCodec() rt.Codec[Even] {
 				rt.JSONKey(out, "o")
 				OddCodec().Enc(c.O, out)
 				*out = append(*out, '}')
+			default:
+				rt.InvalidValue("Even", v)
 			}
 		},
 		Dec: func(j rt.JSON, path *rt.Path) Even {
@@ -409,6 +419,8 @@ func OddCodec() rt.Codec[Odd] {
 				rt.JSONKey(out, "alt")
 				rt.OptionCodec(EvenCodec()).Enc(c.Alt, out)
 				*out = append(*out, '}')
+			default:
+				rt.InvalidValue("Odd", v)
 			}
 		},
 		Dec: func(j rt.JSON, path *rt.Path) Odd {
@@ -447,6 +459,8 @@ func ChainCodec() rt.Codec[Chain] {
 				rt.JSONKey(out, "next")
 				rt.OptionCodec(ChainCodec()).Enc(c.Next, out)
 				*out = append(*out, '}')
+			default:
+				rt.InvalidValue("Chain", v)
 			}
 		},
 		Dec: func(j rt.JSON, path *rt.Path) Chain {

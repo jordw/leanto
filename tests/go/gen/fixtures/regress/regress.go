@@ -125,6 +125,8 @@ func LabeledCodec() rt.Codec[Labeled] {
 			case LabeledBlank:
 				rt.JSONTag(out, "blank")
 				*out = append(*out, '}')
+			default:
+				rt.InvalidValue("Labeled", v)
 			}
 		},
 		Dec: func(j rt.JSON, path *rt.Path) Labeled {
@@ -151,7 +153,7 @@ const (
 func ShadeCodec() rt.Codec[Shade] {
 	return rt.Codec[Shade]{
 		Enc: func(v Shade, out *[]byte) {
-			rt.JSONStr(out, string(v))
+			rt.JSONEnum(out, string(v), "Shade", "light", "dark")
 		},
 		Dec: func(j rt.JSON, path *rt.Path) Shade {
 			return []Shade{ShadeLight, ShadeDark}[rt.DecodeEnum(j, path, "Shade", "light", "dark")]
@@ -245,6 +247,8 @@ func ShapeCodec() rt.Codec[Shape] {
 			case ShapeDot:
 				rt.JSONTag(out, "dot")
 				*out = append(*out, '}')
+			default:
+				rt.InvalidValue("Shape", v)
 			}
 		},
 		Dec: func(j rt.JSON, path *rt.Path) Shape {
@@ -291,6 +295,8 @@ func MarkCodec() rt.Codec[Mark] {
 				rt.JSONKey(out, "n")
 				rt.NatCodec().Enc(c.N, out)
 				*out = append(*out, '}')
+			default:
+				rt.InvalidValue("Mark", v)
 			}
 		},
 		Dec: func(j rt.JSON, path *rt.Path) Mark {
