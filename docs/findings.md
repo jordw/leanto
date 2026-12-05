@@ -25,6 +25,9 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
   clones (pair components `let fst = x.0;`, `match p.msg`,
   `version_compare(v, c.version)`, `..s` in place of `..s.clone()`); the
   borrow checker accepts all of them (cargo clippy, cargo test).
+  `bin/test --perf`: Rust's growth exponent on `perf.nestedField` is 0.97
+  (Lean 1.04), 0.37 ms per call at n = 16,000 (Lean 6.6 ms); the audit
+  measured ×7.1 per doubling before.
 - **Rust borrows read-only string parameters (2026-12-05, audit/rs R16).**
   Rust cloned a `String` passed by value to a function and used again:
   `leanto_impl_pos_prev_(s.clone(), p)`, so each call of the `Option` and
@@ -47,7 +50,9 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
   accordingly (tests/rs/tests, tests/runtimes/rs). In the fixture crate,
   108 parameters became `&str`, and 45 fewer `.clone()`s remain. Benchmark
   `perf.posOpt` (Fixtures/Perf.lean: a walk with `p.get?` and `p.next?`)
-  measures it.
+  measures it: growth exponent 0.99 in Rust (Lean 0.95), 0.38 ms per call
+  at n = 16,000 (Lean 15.7 ms); not measured before the change, when each
+  step copied the 16,000-character string twice.
 - **External review of the Rust backend (2026-12-05).** Eight claims from
   a review (Gemini), each reproduced against Lean before any change.
   (1) Confirmed, fixed: `usesBigint` missed the string position functions
