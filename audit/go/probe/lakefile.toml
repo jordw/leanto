@@ -1,0 +1,20 @@
+# Probe programs for the Go backend audit (audit/go/REPORT.md): a host
+# project requiring leanto by path, as tests/host does.
+name = "probe"
+defaultTargets = ["Probe", "Rt"]
+
+[[require]]
+name = "leanto"
+path = "../../.."
+
+[[lean_lib]]
+name = "Probe"
+
+# a top-level module whose Go package directory is the runtime's (rt/)
+[[lean_lib]]
+name = "Rt"
+
+# Lean's own (compiled) behaviour on deep recursion, against Go's (G-DEEP)
+[[lean_exe]]
+name = "deepmain"
+root = "DeepMain"
