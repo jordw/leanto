@@ -70,7 +70,7 @@ def main : IO Unit := do
   let posStrs := ["", "a", "é", "€", "😀", "aé€😀b", "L∃∀N", "𝒫(A)", "x,1é,€2,😀,", "a,,b,", "12ab34", "😀😀", "héllo, wörld"]
   let posPats := [",", "", "é", "😀", "ab", "l"]
   let posPatArgs := posStrs.flatMap fun s => posPats.map fun p => s!"{s}|{p}|0"
-  let posNumArgs := posStrs.flatMap fun s => [",", "😀"].flatMap fun p => [0, 1, 2, 3, 5, 100].map fun n => s!"{s}|{p}|{n}"
+  let posNumArgs := posStrs.flatMap fun s => [",", "😀"].flatMap fun p => [0, 1, 2, 3, 5, 100, 4294967297, 18446744073709551616].map fun n => s!"{s}|{p}|{n}"
   -- the operations that ignore the pattern and the number run once per string
   let posOnce := posStrs.map fun s => s!"{s}|,|0"
   let pos := (["raw", "extract", "walk", "pos", "bangs"].flatMap fun w => posOnce.map (s!"pos.{w}", ·)) ++
