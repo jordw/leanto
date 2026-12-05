@@ -94,7 +94,7 @@ def gen (mod : Name) (lang : String) (out : System.FilePath) (goModule := "leant
     if !errs.isEmpty then return 1
     for c in Leanto.Backend.Ruby.fnClashes mods do IO.eprintln c
   let files := match lang with
-    | "rb" => pkg Leanto.Backend.Runtime.ruby (Leanto.Backend.Ruby.generate mods tsCodecs mod.getRoot rbNs)
+    | "rb" => pkg Leanto.Backend.Runtime.ruby (Leanto.Backend.Ruby.generate mods tsCodecs mod rbNs)
     | "rs" => pkg Leanto.Backend.Runtime.rust (Leanto.Backend.Rust.generate mod mods tsCodecs)
     | "py" => pkg Leanto.Backend.Runtime.python (Leanto.Backend.Python.generate mods tsCodecs)
     | "go" => Leanto.Backend.Go.generate mods goModule tsCodecs runtime

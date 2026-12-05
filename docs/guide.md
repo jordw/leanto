@@ -273,9 +273,10 @@ can still use it:
 
 Everything leanto generates from Lean's own library goes into one file:
 `Lean.ts`, `lean.py`, `lean/Lean.java`, package `lean` in Go, module `lean`
-in Rust. In Ruby it is `<root>/lean_lib.rb`, module `<Root>::LeanLib` (for
-`leanto gen Billing`: `Billing::LeanLib`), so that two generated libraries
-loaded into one process never share it.
+in Rust. In Ruby it is the module `<Module>::LeanLib` of the module given to
+`leanto gen` (for `leanto gen Billing`: `Billing::LeanLib`, in
+`billing/lean_lib.rb`), so that two generated trees loaded into one process
+never share it.
 
 ## Errors in your editor
 

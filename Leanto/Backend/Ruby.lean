@@ -112,8 +112,9 @@ def constName (s : String) : String :=
 /-- Where the generated modules go. -/
 structure Layout where
   /-- The Ruby module of the IR module `Lean` (what the code uses from Lean's
-  library): under the generated library's own root (`Billing::LeanLib`), so
-  that two generated libraries loaded in one process never share it. -/
+  library): under the module generated (`leanto gen Billing`:
+  `Billing::LeanLib`), so that two generated trees loaded in one process
+  never share it. -/
   lib : Name := `Lean
   /-- Modules every generated module is nested in (`--rb-namespace`). -/
   ns : List String := []
@@ -1152,7 +1153,7 @@ def rootClashes (mods : Array Module) (ns : List String) : List String :=
       some s!"error: the Lean module `{r}` would be the Ruby module `{r}`, which is Ruby's own: generated code would reopen it. Pass --rb-namespace <Module> to nest the generated code in a module of yours, or rename the Lean module"
     else none
 
-/-- The Ruby home of Lean's library helpers for a library rooted at `root`:
+/-- The Ruby home of Lean's library helpers for `leanto gen <root>`:
 `<root>::LeanLib`, numbered if the library has a module of that name. -/
 def libModule (mods : Array Module) (root : Name) : Name := Id.run do
   let mut n : Name := .str root "LeanLib"
@@ -1162,8 +1163,9 @@ def libModule (mods : Array Module) (root : Name) : Name := Id.run do
     i := i + 1
   return n
 
-/-- All generated files: (root-relative path, contents). `root` is the root
-module of the library generated (where Lean's library helpers go). -/
+/-- All generated files: (root-relative path, contents). `root` is the module
+generated (`leanto gen <root>`: Lean's library helpers go under it), `ns`
+the modules of `--rb-namespace`. -/
 def generate (mods : Array Module) (codecs := true) (root : Name := `Lean) (ns : List String := []) :
     Array (String × String) := Id.run do
   let layout : Layout := { lib := if root == `Lean then `Lean else libModule mods root, ns }
