@@ -15,6 +15,7 @@
 #      REPORT.md fail on purpose, one per finding
 set -u
 cd "$(dirname "$0")/probe"
+mkdir -p expected
 lake build 2>&1 | grep -v '^✔' | grep -v '^trace' | grep -v '^info:' | grep -v '^ℹ' | grep -v '^/elan' | grep -v '^backtrace' | grep -v '^Error: index'
 rm -rf gen
 /work/.lake/build/bin/leanto gen Probe --to go --out gen 2>&1 | grep -v '^wrote'
