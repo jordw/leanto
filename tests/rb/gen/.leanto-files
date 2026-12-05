@@ -24,6 +24,7 @@ fixtures/map_keys.rb
 fixtures/nested_option.rb
 fixtures/numbers.rb
 fixtures/perf.rb
+fixtures/refined.rb
 fixtures/regress.rb
 fixtures/regress/child.rb
 fixtures/semantics.rb

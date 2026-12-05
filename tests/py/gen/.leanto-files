@@ -28,6 +28,7 @@ fixtures/map_keys.py
 fixtures/nested_option.py
 fixtures/numbers.py
 fixtures/perf.py
+fixtures/refined.py
 fixtures/regress/__init__.py
 fixtures/regress/child.py
 fixtures/semantics.py

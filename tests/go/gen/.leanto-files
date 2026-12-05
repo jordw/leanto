@@ -24,6 +24,7 @@ fixtures/mapkeys/mapkeys.go
 fixtures/nestedoption/nestedoption.go
 fixtures/numbers/numbers.go
 fixtures/perf/perf.go
+fixtures/refined/refined.go
 fixtures/regress/child/child.go
 fixtures/regress/regress.go
 fixtures/semantics/semantics.go

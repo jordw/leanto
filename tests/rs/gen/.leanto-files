@@ -25,6 +25,7 @@ src/fixtures/map_keys.rs
 src/fixtures/nested_option.rs
 src/fixtures/numbers.rs
 src/fixtures/perf.rs
+src/fixtures/refined.rs
 src/fixtures/regress.rs
 src/fixtures/regress/child.rs
 src/fixtures/semantics.rs

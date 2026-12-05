@@ -113,9 +113,18 @@ func PosNatCodec() rt.Codec[PosNat] {
 		},
 		Dec: func(j rt.JSON, path string) PosNat {
 			o := rt.DecodeObject(j, path, "a PosNat (an object)")
-			return PosNat{Val: rt.DecodeField(o, path, "val", rt.NatCodec())}
+			v := PosNat{Val: rt.DecodeField(o, path, "val", rt.NatCodec())}
+			if !posNatPosOk(v.Val) {
+				panic(&rt.DecodeError{Path: path, Message: "violates pos (val > 0)"})
+			}
+			return v
 		},
 	}
+}
+
+// posNatPosOk is Lean's `Fixtures.Spike.PosNat.pos_ok`.
+func posNatPosOk(val rt.Nat) bool {
+	return val.Gt(rt.NatOf(0))
 }
 
 // FirstOr is Lean's `Fixtures.Spike.firstOr` (Fixtures/Spike.lean:7).

@@ -68,6 +68,13 @@ def gen (mod : Name) (lang : String) (out : System.FilePath) (goModule := "leant
   -- a type parameter no field uses is an error in Rust and in strict
   -- TypeScript; it carries nothing at run time, so no language gets it
   let mods := Leanto.IR.dropUnusedTypeParams mods
+  -- a codec that could not check what Lean's types promise is not written
+  -- (docs/limitations.md, "JSON codecs")
+  if tsCodecs then
+    let errs := Leanto.IR.codecErrors mods
+    unless errs.isEmpty do
+      for e in errs do IO.eprintln e.render
+      return 1
   -- Java, Go and Rust options nest natively: no boxed `Option`s (IR.lean)
   let mods := if ["java", "go", "rs"].contains lang then Leanto.IR.eraseOptionBoxes mods else mods
   let mods := if lang == "rs" then Leanto.IR.dropUnitLets (Leanto.IR.dropEmptyMatches mods) else mods

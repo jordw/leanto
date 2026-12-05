@@ -678,7 +678,8 @@ some are named only by the code of other files' signatures. -/
 def exportKw (n : Name) (isType : Bool := false) : PM String := do
   let m := (← read).mod
   if !m.isHidden n then return "export "
-  if m.isLocal n && !isType then return ""
+  -- an invariant's check is called by the codec file
+  if m.isLocal n && !isType && !m.checkFns.contains n then return ""
   return "/** @internal */ export "
 
 def typeDecl (d : TypeDecl) : PM String := do

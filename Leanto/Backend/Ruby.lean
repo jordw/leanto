@@ -142,6 +142,8 @@ structure Ctx where
   dataConst : String := "Data"
   /-- Codec expressions of the type parameters of the codec being printed. -/
   codecVars : List (String × String) := []
+  /-- The module: the invariants its decoders check. -/
+  mod : Module := default
 
 structure St where
   requires : Std.HashSet Name := {}
@@ -688,6 +690,29 @@ partial def codecOf : Ty → PM String
   | .var v => return ((← read).codecVars.lookup v).getD "nil"
   | .fn .. | .index | .strBuf => return "nil"
 
+/-- The codec of `t`, checking what `r` refines (`Fin`'s bound, `Vector`'s
+size) when it decodes. -/
+partial def codecOfR (r : Refine) (t : Ty) : PM String := do
+  match r, t with
+  | .plain, t => codecOf t
+  | .fin n, _ => return s!"{← rt "fin_codec"}({n})"
+  | .vector n e, .array t => return s!"{← rt "vector_codec"}({← codecOfR e t}, {n})"
+  | r, t =>
+    let rs := match r with | .args rs => rs | _ => []
+    let sub (i : Nat) (t : Ty) : PM String := codecOfR (rs.getD i .plain) t
+    match t with
+    | .list t | .array t => return s!"{← rt "list_codec"}({← sub 0 t})"
+    | .option t =>
+      let f := if t.nullable then "boxed_option_codec" else "option_codec"
+      return s!"{← rt f}({← sub 0 t})"
+    | .except e a => return s!"{← rt "except_codec"}({← sub 0 e}, {← sub 1 a})"
+    | .prod a b => return s!"{← rt "prod_codec"}({← sub 0 a}, {← sub 1 b})"
+    | .map k .unit => return s!"{← rt "set_codec"}({← sub 0 k})"
+    | .map k v => return s!"{← rt "map_codec"}({← sub 0 k}, {← sub 1 v})"
+    | .named n as@(_ :: _) =>
+      return s!"{← useSymbol (codecSym n)}({", ".intercalate (← as.zipIdx.mapM fun (a, i) => sub i a)})"
+    | t => codecOf t
+
 /-- `"key" => <v.field, encoded>` -/
 def encField (f : Field) : PM String := do
   let v := s!"v.{member f.name}"
@@ -697,7 +722,14 @@ def encField (f : Field) : PM String := do
   return s!"{strLit (TS.fieldId f.name)} => {e}"
 
 def decField (f : Field) : PM String := do
-  return s!"{member f.name}: {← rt "decode_field"}(o, path, {strLit (TS.fieldId f.name)}, {← codecOf f.ty})"
+  return s!"{member f.name}: {← rt "decode_field"}(o, path, {strLit (TS.fieldId f.name)}, {← codecOfR f.refine f.ty})"
+
+/-- For each invariant of constructor `ctor` of type `n`, a line at `pad`
+that raises unless its check holds of the decoded value `v`. -/
+def checkLines (n : Name) (ctor : String) (pad : String) : PM (List String) := do
+  ((← read).mod.checksOf n ctor).mapM fun (i, f, as) => do
+    let args := ", ".intercalate (as.map fun a => s!"v.{member a}")
+    return s!"{pad}raise {← rtConst "DecodeError"}.new(path, {strLit i.message}) unless {← useSymbol f}({args})\n"
 
 /-- `opn items cls` on one line when it fits in 100 columns (after `col`
 columns), else one item per line at indentation `ind + 1`. -/
@@ -723,8 +755,13 @@ def codecNew (d : TypeDecl) (tsName : String) (ind : Nat) : PM String := do
       let cls ← useSymbol d.name
       let what := strLit s!"a {tsName} (an object)"
       let decs ← fs.mapM decField
-      let dec := if fs.isEmpty then s!"{pad}    {obj}(j, path, {what})\n{pad}    {cls}.new\n"
-        else s!"{pad}    o = {obj}(j, path, {what})\n{pad}    {newCall cls decs (ind + 2) 0}\n"
+      let chk ← checkLines d.name "" s!"{pad}    "
+      let dec := if fs.isEmpty then
+          if chk.isEmpty then s!"{pad}    {obj}(j, path, {what})\n{pad}    {cls}.new\n"
+          else s!"{pad}    {obj}(j, path, {what})\n{pad}    v = {cls}.new\n" ++ String.join chk ++ s!"{pad}    v\n"
+        else if chk.isEmpty then s!"{pad}    o = {obj}(j, path, {what})\n{pad}    {newCall cls decs (ind + 2) 0}\n"
+        else s!"{pad}    o = {obj}(j, path, {what})\n{pad}    v = {newCall cls decs (ind + 2) 4}\n" ++
+          String.join chk ++ s!"{pad}    v\n"
       pure (s!"{pad}    {hashLit (← fs.mapM encField) (ind + 2) 0}\n", dec)
     | .union n _ cs =>
       let tyRef ← useSymbol n
@@ -738,7 +775,12 @@ def codecNew (d : TypeDecl) (tsName : String) (ind : Nat) : PM String := do
       let dec0 := s!"{pad}    o = {obj}(j, path, {what})\n"
       match cs with
       | [c] =>
-        pure (s!"{pad}    {← encArm c (ind + 2) 0}\n", dec0 ++ s!"{pad}    {decTag}\n{pad}    {← decArm c (ind + 2) 0}\n")
+        let chk ← checkLines n c.name s!"{pad}    "
+        let a0 ← decArm c (ind + 2) 0
+        let a4 ← decArm c (ind + 2) 4
+        let body := if chk.isEmpty then s!"{pad}    {a0}\n"
+          else s!"{pad}    v = {a4}\n" ++ String.join chk ++ s!"{pad}    v\n"
+        pure (s!"{pad}    {← encArm c (ind + 2) 0}\n", dec0 ++ s!"{pad}    {decTag}\n" ++ body)
       | _ =>
         let mut enc := s!"{pad}    case v\n"
         let mut dec := dec0 ++ s!"{pad}    case {decTag}\n"
@@ -747,7 +789,12 @@ def codecNew (d : TypeDecl) (tsName : String) (ind : Nat) : PM String := do
           let encW := if isLast then "else " else s!"when {tyRef}::{ctorConst c.name} then "
           let decW := if isLast then "else " else s!"when {strLit c.name} then "
           enc := enc ++ s!"{pad}    {encW}{← encArm c (ind + 2) encW.length}\n"
-          dec := dec ++ s!"{pad}    {decW}{← decArm c (ind + 2) decW.length}\n"
+          let chk ← checkLines n c.name s!"{pad}      "
+          if chk.isEmpty then
+            dec := dec ++ s!"{pad}    {decW}{← decArm c (ind + 2) decW.length}\n"
+          else
+            let decW := if isLast then "else" else s!"when {strLit c.name}"
+            dec := dec ++ s!"{pad}    {decW}\n{pad}      v = {← decArm c (ind + 3) 4}\n" ++ String.join chk ++ s!"{pad}      v\n"
         pure (enc ++ s!"{pad}    end\n", dec ++ s!"{pad}    end\n")
     | .enum .. => pure ("", "")
   return s!"{codec}.new(\n{pad}  lambda do |v|\n{enc}{pad}  end,\n{pad}  lambda do |j, path|\n{dec}{pad}  end\n{pad})"
@@ -789,7 +836,7 @@ def printModule (m : Module) (symbols : Std.HashMap Name Symbol) (types : Std.Ha
   -- always `::Data`: inside `module Init`, a generated `Init::Data` module
   -- (from `Init.Data.*`, loaded first or not) would shadow the class
   let dataConst := "::Data"
-  let ctx : Ctx := { module := m.name, symbols, types, dataConst }
+  let ctx : Ctx := { module := m.name, symbols, types, dataConst, mod := m }
   let (body, st) := (body.run ctx).run {}
   let rtReq := if st.usesRt then [relRequire m.name "runtime.rb"] else []
   let reqs := st.requires.toArray.qsort (fun a b => a.lt b) |>.toList.map fun mod => relRequire m.name (modulePath mod)

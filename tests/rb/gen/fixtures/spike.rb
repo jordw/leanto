@@ -18,6 +18,11 @@ module Fixtures
 
     module_function
 
+    # Lean: `Fixtures.Spike.PosNat.pos_ok`
+    def pos_nat_pos_ok(val)
+      0 < val
+    end
+
     # Lean: `Fixtures.Spike.firstOr` (Fixtures/Spike.lean:7)
     def first_or(xs, d)
       if xs.empty?
@@ -244,9 +249,13 @@ module Fixtures
         end,
         lambda do |j, path|
           o = Leanto::Rt.decode_object(j, path, "a PosNat (an object)")
-          PosNat.new(val: Leanto::Rt.decode_field(o, path, "val", Leanto::Rt.nat_codec))
+          v = PosNat.new(val: Leanto::Rt.decode_field(o, path, "val", Leanto::Rt.nat_codec))
+          raise Leanto::Rt::DecodeError.new(path, "violates pos (val > 0)") unless pos_nat_pos_ok(v.val)
+          v
         end
       )
     end
+
+    private_class_method :pos_nat_pos_ok
   end
 end

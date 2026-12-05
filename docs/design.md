@@ -545,6 +545,13 @@ vectors:
   `Char` → a string of one code point; `Unit` → `null`.
 - Structures → objects keyed by Lean field names (camelCase as written),
   in declaration order; proof fields are left out.
+- `Fin n` → its value (a `Nat`), `Vector α n` → an array, `{x // p x}` →
+  `x`. Decoders check what the types promise and the encoding drops: a
+  `Fin n` below `n`, a `Vector` of `n` elements, and each proof field
+  (`decide p` over the decoded fields, a generated `T.<field>_ok`). An
+  invariant they cannot check (not decidable, a bound leanto cannot
+  compute) makes `leanto gen` refuse the type's codec with a located error
+  (docs/limitations.md, "JSON codecs").
 - Enums → strings. Unions → `{"tag": "<ctor>", ...fields}`. A field named
   `tag` is written `tag_`, in structures and unions alike (as the TS
   property is).

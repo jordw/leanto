@@ -726,6 +726,31 @@ module Leanto
       )
     end
 
+    # `Fin n`: a `Nat` below `n`.
+    def fin_codec(bound)
+      Codec.new(ENC_BIG, lambda { |j, path|
+        n = decode_big(j, path, "a Nat", false)
+        raise DecodeError.new(path, "#{n} is out of range for Fin #{bound}") if n >= bound
+
+        n
+      })
+    end
+
+    # `Vector α n`: a JSON array of exactly `n` elements.
+    def vector_codec(a, size)
+      list = list_codec(a)
+      Codec.new(
+        ->(v) { list.encode_value(v) },
+        lambda { |j, path|
+          if j.is_a?(Array) && j.length != size
+            raise DecodeError.new(path, "expected a Vector of #{size} elements, got an array of #{j.length}")
+          end
+
+          list.decode_value(j, path)
+        }
+      )
+    end
+
     # `Option α` for an `α` whose encoding is never `null`: `nil` for `none`,
     # the value for `some`. A nullable `α` takes `boxed_option_codec`.
     def option_codec(a)

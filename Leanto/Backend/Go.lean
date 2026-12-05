@@ -311,6 +311,8 @@ structure Ctx where
   ret : Ty := .unit
   /-- The codec function of each type that has a JSON codec (codecs on). -/
   codecNames : Std.HashMap Name String := {}
+  /-- The module: the invariants its decoders check. -/
+  mod : Module := default
 
 structure St where
   imports : Std.HashSet Name := {}
@@ -1417,6 +1419,27 @@ partial def codecOf (vars : List (String × String)) : Ty → PM String
     | some c => return c
     | none => return s!"{← rtName "UnitCodec"}()"
 
+/-- The codec of `t`, checking what `r` refines (`Fin`'s bound, `Vector`'s
+size) when it decodes. -/
+partial def codecOfR (vars : List (String × String)) (r : Refine) (t : Ty) : PM String := do
+  match r, t with
+  | .plain, t => codecOf vars t
+  | .fin n, _ => return s!"{← rtName "FinCodec"}({strLit (toString n)})"
+  | .vector n e, .array t => return s!"{← rtName "VectorCodec"}({← codecOfR vars e t}, {min n 9223372036854775807})"
+  | r, t =>
+    let rs := match r with | .args rs => rs | _ => []
+    let sub (i : Nat) (t : Ty) : PM String := codecOfR vars (rs.getD i .plain) t
+    match t with
+    | .list t | .array t => return s!"{← rtName "ListCodec"}({← sub 0 t})"
+    | .option t => return s!"{← rtName "OptionCodec"}({← sub 0 t})"
+    | .except e a => return s!"{← rtName "ExceptCodec"}({← sub 0 e}, {← sub 1 a})"
+    | .prod a b => return s!"{← rtName "ProdCodec"}({← sub 0 a}, {← sub 1 b})"
+    | .map k .unit => return s!"{← rtName "SetCodec"}({← sub 0 k})"
+    | .map k v => return s!"{← rtName "MapCodec"}({← sub 0 k}, {← sub 1 v})"
+    | .named n as@(_ :: _) =>
+      return s!"{← codecRef n}({", ".intercalate (← as.zipIdx.mapM fun (a, i) => sub i a)})"
+    | t => codecOf vars t
+
 /-- The codec function of codable type `d`. -/
 def codecDecl (d : TypeDecl) : PM String := do
   let ctx ← read
@@ -1444,16 +1467,25 @@ def codecDecl (d : TypeDecl) : PM String := do
     return parts.flatten
   let decFields (fs : List Field) : PM String := do
     let parts ← fs.mapM fun f => do
-      return s!"{exportName f.name}: {decodeField}(o, path, {key f}, {← codecOf vars f.ty})"
+      return s!"{exportName f.name}: {decodeField}(o, path, {key f}, {← codecOfR vars f.refine f.ty})"
     return ", ".intercalate parts
+  -- `v := <e>`, a check of each invariant of constructor `c` (`""`: the
+  -- structure's) on `v` that panics with a `DecodeError`, and `return v`
+  let checked (c : String) (e : String) : PM (List String) := do
+    let chk ← (ctx.mod.checksOf d.name c).mapM fun (i, f, as) => do
+      let args := ", ".intercalate (as.map fun a => s!"v.{exportName a}")
+      return [s!"if !{← symbolOf f}({args}) \{",
+        s!"\tpanic(&{← rtName "DecodeError"}\{Path: path, Message: {strLit i.message}})", "}"]
+    if chk.isEmpty then return [s!"return {e}"]
+    return [s!"v := {e}"] ++ chk.flatten ++ ["return v"]
   let (enc, dec) ← match d with
     | .struct _ _ fs =>
       let what := strLit s!"a {tsName} (an object)"
       if fs.isEmpty then
-        pure (["*out = append(*out, \"{}\"...)"], [s!"{decodeObject}(j, path, {what})", s!"return {selfTy}\{}"])
+        pure (["*out = append(*out, \"{}\"...)"], s!"{decodeObject}(j, path, {what})" :: (← checked "" s!"{selfTy}\{}"))
       else
         let enc := ["*out = append(*out, '{')"] ++ (← encFields "v" fs true) ++ ["*out = append(*out, '}')"]
-        pure (enc, [s!"o := {decodeObject}(j, path, {what})", s!"return {selfTy}\{{← decFields fs}}"])
+        pure (enc, s!"o := {decodeObject}(j, path, {what})" :: (← checked "" s!"{selfTy}\{{← decFields fs}}"))
     | .enum n cs =>
       let consts ← cs.mapM (ctorOf n)
       let tags := ", ".intercalate (cs.map strLit)
@@ -1472,10 +1504,11 @@ def codecDecl (d : TypeDecl) : PM String := do
         return s!"{← ctorOf n c.name}{tps}\{{← decFields c.fields}}"
       let call := s!"{← rtName "DecodeTag"}(o, path, {strLit tsName}, {tags})"
       let dec ← match cs with
-        | [c] => pure [call, s!"return {← build c}"]
+        | [c] => pure (call :: (← checked c.name (← build c)))
         | _ => do
           let darms ← cs.zipIdx.mapM fun (c, i) => do
-            return [if i + 1 == cs.length then "default:" else s!"case {i}:", s!"\treturn {← build c}"]
+            return [if i + 1 == cs.length then "default:" else s!"case {i}:"] ++
+              (← checked c.name (← build c)).map ("\t" ++ ·)
           pure ([s!"switch {call} \{"] ++ darms.flatten ++ ["}"])
       pure ([sw] ++ arms.flatten ++ ["}"], s!"o := {decodeObject}(j, path, {what})" :: dec)
   let lines (n : Nat) (ls : List String) : String := String.join (ls.map fun l => s!"{padOf n}{l}\n")
@@ -1715,7 +1748,7 @@ def generate (mods : Array Module) (modPath : String := "leanto.gen") (codecs : 
         used := used.insert c
         codecNames := codecNames.insert t.name c
   let files := mods.map fun m =>
-    let ctx : Ctx := { module := m.name, modPath, runtime, symbols, ctors, types, fns, codecNames }
+    let ctx : Ctx := { module := m.name, modPath, runtime, symbols, ctors, types, fns, codecNames, mod := m }
     (s!"{pkgDir m.name}/{pkgName m.name}.go", printModule m ctx)
   if runtime == .package then
     -- the runtime module at leanto's version (its tag `runtime/go/v<version>`)

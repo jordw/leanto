@@ -42,6 +42,24 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
   `pick<A>(A a, A y)` with a structure `A`); Java renames the parameter
   (`A_`). TypeScript has the same bug (`pick<A>(a2: A, y: A)` fails tsc),
   so that fixture, `Fixtures/JavaTypeVars.lean`, is Java only for now.
+- **Decoders and refinements (2026-12-05).** Lower erases `Fin n` to a
+  `Nat`, `Vector α n` to an array and proof fields entirely: right for
+  code, where the proofs have done their work, but a decoder is where
+  values enter from outside, and the Java audit (H5) built a `Table` with
+  `cursor = 7` that crashed `t.cells[t.cursor]`. Lean itself has no
+  `FromJson (Fin n)` or `FromJson (Vector α n)`, and `deriving FromJson`
+  fails on a structure with a proof field, so Lean's answer is simply that
+  such JSON denotes no value. Bounds that are numbers ride on the IR field
+  (`Field.refine`, a tree mirroring the `Ty`); everything else (proof
+  fields, bounds that are other fields, subtypes) becomes a proposition
+  over the constructor's fields. leanto adds `fun fields => decide p` to the
+  environment as `T.<field>_ok` and lowers it like any function, so the
+  check is Lean's own decision procedure in every language; if
+  `Decidable p` has no instance or the decision does not translate, the
+  codec is refused (at `leanto gen`, not `@[leanto]`: `--no-codecs` users
+  are unaffected). A surprise: `Std.Legacy.Range` (behind `for i in
+  [a:b]`) has a proof field `step_pos`; the checks are generated only for
+  types that get a codec.
 - **Every runtime installable from the GitHub repository (2026-12-05).** The
   repository is public, so each runtime installs from it at the release tag
   with the language's own tool and no registry account; `leanto gen

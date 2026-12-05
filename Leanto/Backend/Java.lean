@@ -965,7 +965,7 @@ partial def matchStmt (d : IR.Expr) (t : Ty) (arms : List Arm) (dflt : Option (L
     let mut out := s!"{pad}switch ({x}) \{\n"
     for .mk c bs b in arms do
       let (cls, f, fty) := if c == "ok" then (s!"{res}.Ok", "value", a) else (s!"{res}.Err", "error", e)
-      let pat ← recordPattern cls [⟨f, fty⟩] (fun _ => true) (bs.map fun (_, l) => (f, l)) b (·.ty)
+      let pat ← recordPattern cls [{ name := f, ty := fty }] (fun _ => true) (bs.map fun (_, l) => (f, l)) b (·.ty)
       out := out ++ (← arm pat b)
     return out ++ (← dfltArm) ++ s!"{pad}}\n"
   | .named n targs =>
@@ -1111,6 +1111,36 @@ partial def codecOf (vars : List (String × String)) : Ty → PM String
     | some c => return c
     | none => return s!"{← codecsRef}.UNIT"
 
+/-- The codec of `t`, checking what `r` refines (`Fin`'s bound, `Vector`'s
+size) when it decodes. -/
+partial def codecOfR (vars : List (String × String)) (r : Refine) (t : Ty) : PM String := do
+  let cs ← codecsRef
+  match r, t with
+  | .plain, t => codecOf vars t
+  | .fin n, _ => return s!"{cs}.fin(\"{n}\")"
+  | .vector n e, .array t => return s!"{cs}.vector({← codecOfR vars e t}, {min n 9223372036854775807}L)"
+  | r, t =>
+    let rs := match r with | .args rs => rs | _ => []
+    let sub (i : Nat) (t : Ty) : PM String := codecOfR vars (rs.getD i .plain) t
+    match t with
+    | .list t | .array t => return s!"{cs}.list({← sub 0 t})"
+    | .option t => return s!"{cs}.option({← sub 0 t})"
+    | .except e a => return s!"{cs}.except({← sub 0 e}, {← sub 1 a})"
+    | .prod a b => return s!"{cs}.prod({← sub 0 a}, {← sub 1 b})"
+    | .map k .unit => return s!"{cs}.set({← sub 0 k})"
+    | .map k v => return s!"{cs}.map({← sub 0 k}, {← sub 1 v})"
+    | .named n as@(_ :: _) =>
+      return s!"{← typeRef n}.codec({", ".intercalate (← as.zipIdx.mapM fun (a, i) => sub i a)})"
+    | t => codecOf vars t
+
+/-- A function of this module, qualified by its class (a constructor record
+nested where the codec is printed could shadow its simple name). -/
+def fnRef (n : Name) : PM String := do
+  let ctx ← read
+  match ctx.symbols[n]? with
+  | some s => if s.module == ctx.module then return s!"{className s.module}.{s.ident}" else useSymbol n
+  | none => useSymbol n
+
 /-- The codec members of codable type `d`, each line indented by `pad`. -/
 def codecMembers (d : TypeDecl) (pad : String) : PM String := do
   let ctx ← read
@@ -1138,16 +1168,29 @@ def codecMembers (d : TypeDecl) (pad : String) : PM String := do
     return parts.flatten
   let decArgs (fs : List Field) : PM String := do
     let as ← fs.mapM fun f => do
-      return s!"{cs}.decodeField(o, path, {strLit (TS.fieldId f.name)}, {← codecOf vars f.ty})"
+      return s!"{cs}.decodeField(o, path, {strLit (TS.fieldId f.name)}, {← codecOfR vars f.refine f.ty})"
     return ", ".intercalate as
+  -- the invariants of constructor `c` (`""`: the structure's), checked on `v`
+  let checks (c : String) : PM (List String) := do
+    (ctx.mod.checksOf d.name c).mapM fun (i, f, as) => do
+      let err ← jdk "DecodeError" "leanto.rt.DecodeError"
+      let args := ", ".intercalate (as.map fun a => s!"v.{member a}()")
+      return s!"if (!{← fnRef f}({args})) throw new {err}(path, {strLit i.message});"
   let (enc, dec) ← match d with
     | .struct _ _ fs =>
       let what := strLit s!"a {tsName} (an object)"
       if fs.isEmpty then
-        pure (["out.append(\"{}\");"], [s!"{cs}.decodeObject(j, path, {what});", s!"return new {selfTy}();"])
+        let chk ← checks ""
+        let ret := if chk.isEmpty then [s!"return new {selfTy}();"] else
+          [s!"var v = new {selfTy}();"] ++ chk ++ ["return v;"]
+        pure (["out.append(\"{}\");"], s!"{cs}.decodeObject(j, path, {what});" :: ret)
       else
         let enc := ["out.append('{');"] ++ (← encFields fs (fun f => s!"v.{member f.name}()") true) ++ ["out.append('}');"]
-        pure (enc, [s!"var o = {cs}.decodeObject(j, path, {what});", s!"return new {selfTy}({← decArgs fs});"])
+        let chk ← checks ""
+        let args ← decArgs fs
+        let ret := if chk.isEmpty then [s!"return new {selfTy}({args});"] else
+          [s!"var v = new {selfTy}({args});"] ++ chk ++ ["return v;"]
+        pure (enc, s!"var o = {cs}.decodeObject(j, path, {what});" :: ret)
     | .enum _ ctors =>
       let arms := ctors.map fun c => s!"  case {escape (TS.sanitize c)} -> {strLit c};"
       let tags := ", ".intercalate (ctors.map strLit)
@@ -1165,11 +1208,17 @@ def codecMembers (d : TypeDecl) (pad : String) : PM String := do
         return s!"new {self}.{← ctorName d.name c.name}{tp}({← decArgs c.fields})"
       let call := s!"{cs}.decodeTag(o, path, {strLit tsName}, {tags})"
       let dec ← match ctors with
-        | [c] => pure [s!"{call};", s!"return {← build c};"]
+        | [c] => do
+          let chk ← checks c.name
+          if chk.isEmpty then pure [s!"{call};", s!"return {← build c};"]
+          else pure ([s!"{call};", s!"var v = {← build c};"] ++ chk ++ ["return v;"])
         | _ => do
           let darms ← ctors.zipIdx.mapM fun (c, i) => do
-            return s!"  {if i + 1 == ctors.length then "default" else s!"case {i}"} -> {← build c};"
-          pure ([s!"return switch ({call}) \{"] ++ darms ++ ["};"])
+            let lbl := if i + 1 == ctors.length then "default" else s!"case {i}"
+            let chk ← checks c.name
+            if chk.isEmpty then return [s!"  {lbl} -> {← build c};"]
+            return [s!"  {lbl} -> \{", s!"    var v = {← build c};"] ++ chk.map ("    " ++ ·) ++ ["    yield v;", "  }"]
+          pure ([s!"return switch ({call}) \{"] ++ darms.flatten ++ ["};"])
       pure (["switch (v) {"] ++ arms.flatten ++ ["}"], s!"var o = {cs}.decodeObject(j, path, {what});" :: dec)
   -- `Codec.of(encoder, decoder)`, its first line unindented
   let build := s!"{codecT}.of(\n" ++ ind 2 ["(v, out) -> {"] ++ ind 3 enc ++ ind 2 ["},", "(j, path) -> {"] ++
