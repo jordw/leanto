@@ -216,7 +216,13 @@ def _utf8(s: str) -> bytes:
     if u is None:
         u = s.encode()
         if len(_utf8_cache) >= 4:
-            _utf8_cache.pop(next(iter(_utf8_cache)), None)
+            # no lock: every entry is right whichever thread wrote it, and
+            # eviction is best-effort (another thread can change the dict
+            # between `iter` and `next`: then drop the 4 entries)
+            try:
+                _utf8_cache.pop(next(iter(_utf8_cache)), None)
+            except (RuntimeError, StopIteration):
+                _utf8_cache.clear()
     _utf8_cache[s] = u
     _utf8_last = (s, u)
     return u
