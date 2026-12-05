@@ -1093,6 +1093,11 @@ def term_eval(env: tuple[tuple[str, int], ...], x: Term) -> int:
     return _term_eval_rec(env, x, 0)
 
 
+def term_eval_owned(env: tuple[tuple[str, int], ...], x: Term) -> int:
+    """Lean: `Fixtures.TreeRec.Term.eval.owned` (Fixtures/TreeRec.lean:135)."""
+    return _term_eval_rec_owned(env, x, 0)
+
+
 def _term_eval_loop(env: tuple[tuple[str, int], ...], x: Term) -> int:
     """Lean: `Fixtures.TreeRec.Term.eval.loop` (Fixtures/TreeRec.lean:135)."""
     frames: tuple[int, ...] = rt.stack_new()
@@ -1327,6 +1332,54 @@ def _term_eval_rec(env: tuple[tuple[str, int], ...], x: Term, depth: int) -> int
                 return _term_eval_loop(exec2, body)
 
 
+def _term_eval_rec_owned(env: tuple[tuple[str, int], ...], x: Term, depth: int) -> int:
+    """Lean: `Fixtures.TreeRec.Term.eval.rec.owned` (Fixtures/TreeRec.lean:135)."""
+    match x:
+        case Num(n=n):
+            return n
+        case Var(x=x4):
+            env = rt.freeze(env)
+            x9 = rt.option_map(lambda x2: x2[1], next((x5 for x5 in env if x5[0] == x4), None))
+            if x9 is None:
+                return 0
+            else:
+                val = x9
+                return val
+        case Add(a=a, b=b):
+            eval4: int
+            if depth < 200:
+                env = rt.freeze(env)
+                eval4 = _term_eval_rec(env, a, depth + 1)
+            else:
+                env = rt.freeze(env)
+                eval4 = _term_eval_loop(env, a)
+            eval5: int
+            if depth < 200:
+                eval5 = _term_eval_rec(env, b, depth + 1)
+            else:
+                eval5 = _term_eval_loop(env, b)
+            return eval4 + eval5
+        case Neg(a=a2):
+            eval6: int
+            if depth < 200:
+                eval6 = _term_eval_rec_owned(env, a2, depth + 1)
+            else:
+                env = rt.freeze(env)
+                eval6 = _term_eval_loop(env, a2)
+            return -eval6
+        case Seq(s=s, body=body):
+            exec2: tuple[tuple[str, int], ...]
+            if depth < 200:
+                exec2 = _cmd_exec_rec_owned(env, s, depth + 1)
+            else:
+                env = rt.freeze(env)
+                exec2 = _cmd_exec_loop(env, s)
+            if depth < 200:
+                return _term_eval_rec(exec2, body, depth + 1)
+            else:
+                return _term_eval_loop(exec2, body)
+
+
 def cmd_exec(env: tuple[tuple[str, int], ...], x: Cmd) -> tuple[tuple[str, int], ...]:
     """Lean: `Fixtures.TreeRec.Cmd.exec` (Fixtures/TreeRec.lean:142)."""
     return _cmd_exec_rec(env, x, 0)
@@ -1552,6 +1605,51 @@ def _cmd_exec_rec(env: tuple[tuple[str, int], ...], x: Cmd, depth: int) -> tuple
                 return _cmd_exec_loop(exec_, b)
         case Skip():
             return env
+
+
+def _cmd_exec_rec_owned(env: tuple[tuple[str, int], ...], x: Cmd, depth: int) -> tuple[tuple[str, int], ...]:
+    """Lean: `Fixtures.TreeRec.Cmd.exec.rec.owned` (Fixtures/TreeRec.lean:142)."""
+    x2: BEq[str] = BEq(beq=lambda a, b: a == b)
+    match x:
+        case Set(x=x3, t=t):
+            eval2: int
+            if depth < 200:
+                env = rt.freeze(env)
+                eval2 = _term_eval_rec(env, t, depth + 1)
+            else:
+                env = rt.freeze(env)
+                eval2 = _term_eval_loop(env, t)
+            return rt.list_cons((x3, eval2), tuple(x4 for x4 in env if not x2.beq(x4[0], x3)))
+        case IfPos(c=c, t=t2, e=e):
+            eval3: int
+            if depth < 200:
+                env = rt.freeze(env)
+                eval3 = _term_eval_rec(env, c, depth + 1)
+            else:
+                env = rt.freeze(env)
+                eval3 = _term_eval_loop(env, c)
+            if 0 < eval3:
+                if depth < 200:
+                    return _cmd_exec_rec(env, t2, depth + 1)
+                else:
+                    return _cmd_exec_loop(env, t2)
+            elif depth < 200:
+                return _cmd_exec_rec(env, e, depth + 1)
+            else:
+                return _cmd_exec_loop(env, e)
+        case Both(a=a, b=b):
+            exec_: tuple[tuple[str, int], ...]
+            if depth < 200:
+                exec_ = _cmd_exec_rec_owned(env, a, depth + 1)
+            else:
+                env = rt.freeze(env)
+                exec_ = _cmd_exec_loop(env, a)
+            if depth < 200:
+                return _cmd_exec_rec(exec_, b, depth + 1)
+            else:
+                return _cmd_exec_loop(exec_, b)
+        case Skip():
+            return rt.freeze(env)
 
 
 def term_size(x: Term) -> int:
@@ -2201,13 +2299,13 @@ def run_rec(which: str, n: int) -> str:
         return "sum=" + str(even_sum(n)) + " words=" + list_to_string(inst_to_string_nat(), odd_words(n))
     elif which == "sumTo":
         t = term_sum_to(n)
-        return "eval=" + str(term_eval((), t)) + " size=" + str(term_size(t))
+        return "eval=" + str(term_eval_owned(rt.own(()), t)) + " size=" + str(term_size(t))
     elif which == "leftSum":
         t2 = term_left_sum(n)
-        return "eval=" + str(term_eval((), t2)) + " size=" + str(term_size(t2))
+        return "eval=" + str(term_eval_owned(rt.own(()), t2)) + " size=" + str(term_size(t2))
     elif which == "cmds":
         t3 = term_nested_cmds(n)
-        return "eval=" + str(term_eval((), t3)) + " size=" + str(term_size(t3))
+        return "eval=" + str(term_eval_owned(rt.own(()), t3)) + " size=" + str(term_size(t3))
     else:
         return "unknown"
 
