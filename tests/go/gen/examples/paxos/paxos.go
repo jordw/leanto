@@ -137,7 +137,7 @@ func MsgCodec() rt.Codec[Msg] {
 				rt.StringCodec().Enc(c.V, out)
 				*out = append(*out, '}')
 			default:
-				rt.InvalidValue("Msg", v)
+				panic(rt.InvalidValue("Msg", v))
 			}
 		},
 		Dec: func(j rt.JSON, path *rt.Path) Msg {
@@ -238,7 +238,7 @@ func PhaseCodec() rt.Codec[Phase] {
 				rt.JSONTag(out, "done")
 				*out = append(*out, '}')
 			default:
-				rt.InvalidValue("Phase", v)
+				panic(rt.InvalidValue("Phase", v))
 			}
 		},
 		Dec: func(j rt.JSON, path *rt.Path) Phase {
@@ -364,7 +364,7 @@ func EventCodec() rt.Codec[Event] {
 				PacketCodec().Enc(c.P, out)
 				*out = append(*out, '}')
 			default:
-				rt.InvalidValue("Event", v)
+				panic(rt.InvalidValue("Event", v))
 			}
 		},
 		Dec: func(j rt.JSON, path *rt.Path) Event {
@@ -533,15 +533,19 @@ func instBEqPhaseBeq(x Phase, x2 Phase) bool {
 		switch x2.(type) {
 		case PhaseIdle:
 			return true
-		default:
+		case PhasePreparing, PhaseAccepting, PhaseDone:
 			return false
+		default:
+			panic(rt.InvalidValue("Examples.Paxos.Phase", x2))
 		}
 	case PhasePreparing:
 		switch x2.(type) {
 		case PhasePreparing:
 			return true
-		default:
+		case PhaseIdle, PhaseAccepting, PhaseDone:
 			return false
+		default:
+			panic(rt.InvalidValue("Examples.Paxos.Phase", x2))
 		}
 	case PhaseAccepting:
 		v := x.V
@@ -549,18 +553,22 @@ func instBEqPhaseBeq(x Phase, x2 Phase) bool {
 		case PhaseAccepting:
 			v2 := x2.V
 			return v == v2
-		default:
+		case PhaseIdle, PhasePreparing, PhaseDone:
 			return false
+		default:
+			panic(rt.InvalidValue("Examples.Paxos.Phase", x2))
 		}
 	case PhaseDone:
 		switch x2.(type) {
 		case PhaseDone:
 			return true
-		default:
+		case PhaseIdle, PhasePreparing, PhaseAccepting:
 			return false
+		default:
+			panic(rt.InvalidValue("Examples.Paxos.Phase", x2))
 		}
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Examples.Paxos.Phase", x))
 	}
 }
 
@@ -758,8 +766,10 @@ func onAccepted(n Node, src rt.Nat, b Ballot) rt.Pair[Node, []Packet] {
 		node2.Acks = acks
 		node2.Chosen = rt.Some(v)
 		return rt.PairOf(node2, broadcast(n, MsgDecided{V: v}))
-	default:
+	case PhaseIdle, PhasePreparing, PhaseDone:
 		return rt.PairOf(n, []Packet{})
+	default:
+		panic(rt.InvalidValue("Examples.Paxos.Phase", x))
 	}
 }
 
@@ -803,8 +813,10 @@ func Step(n Node, x Event) rt.Pair[Node, []Packet] {
 			return startRound(n)
 		case PhaseAccepting:
 			return startRound(n)
-		default:
+		case PhaseIdle, PhaseDone:
 			return rt.PairOf(n, []Packet{})
+		default:
+			panic(rt.InvalidValue("Examples.Paxos.Phase", x20))
 		}
 	case EventRecv:
 		p := x.P
@@ -836,10 +848,10 @@ func Step(n Node, x Event) rt.Pair[Node, []Packet] {
 			node2.Chosen = rt.Some(v4)
 			return rt.PairOf(node2, []Packet{})
 		default:
-			panic(rt.ErrUnreachable)
+			panic(rt.InvalidValue("Examples.Paxos.Msg", msg))
 		}
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Examples.Paxos.Event", x))
 	}
 }
 

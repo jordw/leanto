@@ -74,6 +74,6 @@ func TierPct(x Tier) rt.Nat {
 	case TierGold:
 		return rt.NatOf(15)
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Examples.Cart.Tier", x))
 	}
 }

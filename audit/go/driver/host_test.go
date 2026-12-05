@@ -21,21 +21,23 @@ import (
 // G1: the zero value of a struct with an enum or union field (what `var o
 // host.Order` or a missing field in a host literal gives) encodes to text
 // that is not JSON, without an error.
+// Fixed (REPORT.md G4): TryEncode returns an *rt.InvalidValueError.
 func TestZeroValueEncode(t *testing.T) {
 	var o host.Order
-	text := host.OrderCodec().Encode(o)
-	t.Logf("Encode(host.Order{}) = %s", text)
-	if _, err := host.OrderCodec().Decode(text); err != nil {
-		t.Errorf("round trip of the zero Order fails: %v", err)
+	text, err := host.OrderCodec().TryEncode(o)
+	t.Logf("TryEncode(host.Order{}) = %q, %v", text, err)
+	if err == nil {
+		t.Errorf("the zero Order encoded without an error")
 	}
 }
 
 // G2: an enum value that is no constructor encodes silently.
+// Fixed (REPORT.md G4): TryEncode returns an *rt.InvalidValueError.
 func TestInvalidEnumEncode(t *testing.T) {
-	text := host.ColorCodec().Encode(host.Color("purple"))
-	t.Logf("Encode(Color(\"purple\")) = %s", text)
-	if _, err := host.ColorCodec().Decode(text); err != nil {
-		t.Errorf("Encode accepted a Color that Decode rejects: %v", err)
+	text, err := host.ColorCodec().TryEncode(host.Color("purple"))
+	t.Logf("TryEncode(Color(\"purple\")) = %q, %v", text, err)
+	if err == nil {
+		t.Errorf("Encode accepted a Color that Decode rejects")
 	}
 }
 
@@ -60,19 +62,18 @@ func TestInvalidUTF8(t *testing.T) {
 	if f[1] != f[2] {
 		t.Errorf("utf8ByteSize %s != sum of utf8Size over toList %s", f[1], f[2])
 	}
-	enc := rt.StringCodec().Encode("a\xffb")
-	t.Logf("StringCodec().Encode(\"a\\xffb\") = %s (silently U+FFFD)", enc)
+	enc, err := rt.StringCodec().TryEncode("a\xffb")
+	t.Logf("StringCodec().TryEncode(\"a\\xffb\") = %q, %v (G4: an error, was silently U+FFFD)", enc, err)
 }
 
 // G5: a rune that is not a Unicode scalar value passed as a Char.
 func TestInvalidChar(t *testing.T) {
 	for _, c := range []rune{0xD800, 0x110000, -1} {
 		got := host.CharInfo(c)
-		enc := rt.CharCodec().Encode(c)
-		_, err := rt.CharCodec().Decode(enc)
-		t.Logf("CharInfo(%#x) = %q, Encode = %s, decode back: %v", c, got, enc, err)
-		if err != nil {
-			t.Errorf("CharCodec encodes %#x to text it rejects", c)
+		enc, err := rt.CharCodec().TryEncode(c)
+		t.Logf("CharInfo(%#x) = %q, TryEncode = %q, %v", c, got, enc, err)
+		if err == nil {
+			t.Errorf("CharCodec encodes %#x", c)
 		}
 	}
 }

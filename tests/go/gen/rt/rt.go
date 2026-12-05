@@ -57,9 +57,10 @@ func (e *InvalidValueError) Error() string {
 	return fmt.Sprintf("leanto: %#v is not a value of the Lean type %s (a zero value, or a conversion?)", e.Value, e.Type)
 }
 
-// InvalidValue panics with an *InvalidValueError.
-func InvalidValue(typ string, v any) {
-	panic(&InvalidValueError{Type: typ, Value: v})
+// InvalidValue is the error of v, a Go value that is no value of the
+// Lean type typ: generated code panics with it.
+func InvalidValue(typ string, v any) *InvalidValueError {
+	return &InvalidValueError{Type: typ, Value: v}
 }
 
 // IsScalar is whether c is a Unicode scalar value, a Lean Char: not

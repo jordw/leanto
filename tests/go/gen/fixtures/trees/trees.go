@@ -39,7 +39,7 @@ func TreeCodec() rt.Codec[Tree] {
 				rt.ListCodec(TreeCodec()).Enc(c.Children, out)
 				*out = append(*out, '}')
 			default:
-				rt.InvalidValue("Tree", v)
+				panic(rt.InvalidValue("Tree", v))
 			}
 		},
 		Dec: func(j rt.JSON, path *rt.Path) Tree {
@@ -135,7 +135,7 @@ func ValueCodec() rt.Codec[Value] {
 				rt.ListCodec(rt.ProdCodec(rt.StringCodec(), ValueCodec())).Enc(c.Kvs, out)
 				*out = append(*out, '}')
 			default:
-				rt.InvalidValue("Value", v)
+				panic(rt.InvalidValue("Value", v))
 			}
 		},
 		Dec: func(j rt.JSON, path *rt.Path) Value {
@@ -247,7 +247,7 @@ func ExprCodec() rt.Codec[Expr] {
 				ExprCodec().Enc(c.Result, out)
 				*out = append(*out, '}')
 			default:
-				rt.InvalidValue("Expr", v)
+				panic(rt.InvalidValue("Expr", v))
 			}
 		},
 		Dec: func(j rt.JSON, path *rt.Path) Expr {
@@ -326,7 +326,7 @@ func StmtCodec() rt.Codec[Stmt] {
 				rt.JSONTag(out, "skip")
 				*out = append(*out, '}')
 			default:
-				rt.InvalidValue("Stmt", v)
+				panic(rt.InvalidValue("Stmt", v))
 			}
 		},
 		Dec: func(j rt.JSON, path *rt.Path) Stmt {
@@ -376,7 +376,7 @@ func EvenCodec() rt.Codec[Even] {
 				OddCodec().Enc(c.O, out)
 				*out = append(*out, '}')
 			default:
-				rt.InvalidValue("Even", v)
+				panic(rt.InvalidValue("Even", v))
 			}
 		},
 		Dec: func(j rt.JSON, path *rt.Path) Even {
@@ -420,7 +420,7 @@ func OddCodec() rt.Codec[Odd] {
 				rt.OptionCodec(EvenCodec()).Enc(c.Alt, out)
 				*out = append(*out, '}')
 			default:
-				rt.InvalidValue("Odd", v)
+				panic(rt.InvalidValue("Odd", v))
 			}
 		},
 		Dec: func(j rt.JSON, path *rt.Path) Odd {
@@ -460,7 +460,7 @@ func ChainCodec() rt.Codec[Chain] {
 				rt.OptionCodec(ChainCodec()).Enc(c.Next, out)
 				*out = append(*out, '}')
 			default:
-				rt.InvalidValue("Chain", v)
+				panic(rt.InvalidValue("Chain", v))
 			}
 		},
 		Dec: func(j rt.JSON, path *rt.Path) Chain {
@@ -490,7 +490,7 @@ func TreeSize(x Tree) rt.Nat {
 		children := x.Children
 		return rt.NatOf(1).Add(TreeSizeList(children))
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Fixtures.Trees.Tree", x))
 	}
 }
 
@@ -530,7 +530,7 @@ func TreeLabels(x Tree) []string {
 			return TreeLabels(x2)
 		}, children))
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Fixtures.Trees.Tree", x))
 	}
 }
 
@@ -548,7 +548,7 @@ func TreeDepth(x Tree) rt.Nat {
 			return x2
 		}))
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Fixtures.Trees.Tree", x))
 	}
 }
 
@@ -562,7 +562,7 @@ func TreeMapLabels(f func(string) string, x Tree) Tree {
 			return TreeMapLabels(f, x2)
 		})}
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Fixtures.Trees.Tree", x))
 	}
 }
 
@@ -579,7 +579,7 @@ func TreeRender(x Tree) string {
 			return TreeRender(x2)
 		})) + ")"
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Fixtures.Trees.Tree", x))
 	}
 }
 
@@ -645,7 +645,7 @@ func ValueRender(x Value) string {
 		kvs := x.Kvs
 		return "{" + rt.Intercalate(",", ValueRenderPairs(kvs)) + "}"
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Fixtures.Trees.Value", x))
 	}
 }
 
@@ -694,8 +694,10 @@ func ValueSum(x Value) rt.Int {
 	case ValueObj:
 		kvs := x.Kvs
 		return ValueSumPairs(kvs)
-	default:
+	case ValueNull, ValueBool, ValueStr:
 		return rt.IntOf(0)
+	default:
+		panic(rt.InvalidValue("Fixtures.Trees.Value", x))
 	}
 }
 
@@ -762,8 +764,10 @@ func ValueGet(v Value, k string) rt.Option[Value] {
 		}), func(x rt.Pair[string, Value]) Value {
 			return x.Snd
 		})
-	default:
+	case ValueNull, ValueBool, ValueNum, ValueStr, ValueArr:
 		return rt.None[Value]()
+	default:
+		panic(rt.InvalidValue("Fixtures.Trees.Value", v))
 	}
 }
 
@@ -800,7 +804,7 @@ func ExprEval(env []rt.Pair[string, rt.Int], x Expr) rt.Int {
 			env, x = StmtExecList(env, body), result
 			continue
 		default:
-			panic(rt.ErrUnreachable)
+			panic(rt.InvalidValue("Fixtures.Trees.Expr", x))
 		}
 	}
 }
@@ -823,7 +827,7 @@ func StmtExec(env []rt.Pair[string, rt.Int], x Stmt) []rt.Pair[string, rt.Int] {
 	case StmtSkip:
 		return env
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Fixtures.Trees.Stmt", x))
 	}
 }
 
@@ -861,7 +865,7 @@ func ExprRender(x Expr) string {
 		result := x.Result
 		return "{ " + StmtRenderList(body) + ExprRender(result) + " }"
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Fixtures.Trees.Expr", x))
 	}
 }
 
@@ -880,7 +884,7 @@ func StmtRender(x Stmt) string {
 	case StmtSkip:
 		return "skip"
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Fixtures.Trees.Stmt", x))
 	}
 }
 
@@ -957,7 +961,7 @@ func EvenCount(x Even) rt.Pair[rt.Nat, rt.Nat] {
 		snd := x5.Snd
 		return rt.PairOf(fst.Add(rt.NatOf(1)), snd)
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Fixtures.Trees.Even", x))
 	}
 }
 
@@ -978,7 +982,7 @@ func OddCount(x Odd) rt.Pair[rt.Nat, rt.Nat] {
 		}
 		return rt.PairOf(fst.Add(rt.NatOf(1)), snd.Add(y))
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Fixtures.Trees.Odd", x))
 	}
 }
 
@@ -1035,7 +1039,7 @@ func ChainSum(x Chain) rt.Nat {
 			x = val
 			continue
 		default:
-			panic(rt.ErrUnreachable)
+			panic(rt.InvalidValue("Fixtures.Trees.Chain", x))
 		}
 	}
 }

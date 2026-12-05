@@ -1336,13 +1336,32 @@ partial def matchStmt (d : IR.Expr) (t : Ty) (arms : List Arm) (dflt : Option (L
     let decl := (← read).types[n]?
     if arms.isEmpty then return ← block (dflt.getD [.unreachable_]) ind
     let x ← gexpr d (some t)
-    let dfltB := dflt.getD [.unreachable_]
+    -- Lean's wildcard arm covers the constructors no arm names, listed in
+    -- one `case`; Go's `default` is then only a value that is no Lean
+    -- value (a nil union, an enum conversion such as Color("purple")),
+    -- made by a host: an rt.InvalidValue panic naming the type and value
+    let ctorNames : List String := match decl with
+      | some (.enum _ cs) => cs
+      | some (.union _ _ cs) => cs.map (·.name)
+      | _ => []
+    let named := arms.map fun | .mk c _ _ => c
+    let rest := ctorNames.filter (!named.contains ·)
+    let invalid ← if ctorNames.isEmpty then
+        pure s!"{pad}default:\n{← block (dflt.getD [.unreachable_]) (ind + 1)}"
+      else pure s!"{pad}default:\n{pad}\tpanic({render (← rtE "InvalidValue")}({strLit n.toString}, {render x}))\n"
+    let restArm (tyArgs : String) : PM String := do
+      match dflt with
+      | some b =>
+        if rest.isEmpty then return ""
+        let cs ← rest.mapM fun c => return (← ctorOf n c) ++ tyArgs
+        return s!"{pad}case {", ".intercalate cs}:\n{← block b (ind + 1)}"
+      | none => return ""
     match decl with
     | some (.enum ..) =>
       let mut out := s!"{pad}switch {render x} \{\n"
       for .mk c _ b in arms do
         out := out ++ s!"{pad}case {← ctorOf n c}:\n{← block b (ind + 1)}"
-      out := out ++ s!"{pad}default:\n{← block dfltB (ind + 1)}"
+      out := out ++ (← restArm "") ++ invalid
       return out ++ s!"{pad}}\n"
     | _ =>
       -- a type switch; it binds the scrutinee at the constructor's type when
@@ -1370,7 +1389,7 @@ partial def matchStmt (d : IR.Expr) (t : Ty) (arms : List Arm) (dflt : Option (L
           | some bn => withLocal bn t (bindLets t c bs b fun f => .field (.var bn) f)
           | none => pure []
         out := out ++ s!"{pad}case {← ctorOf n c}{tyArgs}:\n{← withLocal' binder t (block (lets ++ b) (ind + 1))}"
-      out := out ++ s!"{pad}default:\n{← block dfltB (ind + 1)}"
+      out := out ++ (← restArm tyArgs) ++ invalid
       return out ++ s!"{pad}}\n"
   | _ => return s!"{pad}panic({render (← rtE "ErrUnreachable")}) // unsupported match\n"
 
@@ -1501,7 +1520,7 @@ def codecDecl (d : TypeDecl) : PM String := do
             return [if i + 1 == cs.length then "default:" else s!"case {i}:", s!"\treturn {← build c}"]
           pure ([s!"switch {call} \{"] ++ darms.flatten ++ ["}"])
       -- a nil union (a zero value) is no Lean value: no JSON for it
-      let dflt := ["default:", s!"\t{← rtName "InvalidValue"}({strLit tsName}, v)"]
+      let dflt := ["default:", s!"\tpanic({← rtName "InvalidValue"}({strLit tsName}, v))"]
       pure ([sw] ++ arms.flatten ++ dflt ++ ["}"], s!"o := {decodeObject}(j, path, {what})" :: dec)
   let lines (n : Nat) (ls : List String) : String := String.join (ls.map fun l => s!"{padOf n}{l}\n")
   let args := ", ".intercalate (ps.map fun p => s!"c{typeVar p} {codecT}[{typeVar p}]")

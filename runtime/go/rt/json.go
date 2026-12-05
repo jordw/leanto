@@ -426,7 +426,7 @@ func JSONStr(out *[]byte, s string) {
 	for i, c := range s {
 		if c == utf8.RuneError {
 			if _, n := utf8.DecodeRuneInString(s[i:]); n == 1 {
-				InvalidValue("String (valid UTF-8)", s)
+				panic(InvalidValue("String (valid UTF-8)", s))
 			}
 		}
 		jsonRune(out, c)
@@ -438,7 +438,7 @@ func JSONStr(out *[]byte, s string) {
 // constructors' tags (typ is the Lean type, for the error).
 func JSONEnum(out *[]byte, v, typ string, tags ...string) {
 	if !slices.Contains(tags, v) {
-		InvalidValue(typ, v)
+		panic(InvalidValue(typ, v))
 	}
 	JSONStr(out, v)
 }
@@ -719,7 +719,7 @@ func CharCodec() Codec[rune] {
 	return Codec[rune]{
 		Enc: func(v rune, out *[]byte) {
 			if !IsScalar(v) {
-				InvalidValue("Char (a Unicode scalar value)", v)
+				panic(InvalidValue("Char (a Unicode scalar value)", v))
 			}
 			*out = append(*out, '"')
 			jsonRune(out, v)

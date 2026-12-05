@@ -625,7 +625,7 @@ func Pick(c Color, n rt.Nat) rt.Nat {
 	case ColorBlue:
 		y = n.Add(rt.NatOf(7))
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Fixtures.Semantics.Color", c))
 	}
 	return y.Mul(y).Add(y)
 }

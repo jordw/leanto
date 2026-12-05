@@ -150,7 +150,7 @@ func JoinPoints(o rt.Option[rt.Nat], m Mode, x rt.Int, credit rt.Nat) rt.Pair[Re
 	case ModeB:
 		y2 = y3
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Fixtures.Cases.Mode", m))
 	}
 	jp := func(y4 rt.Nat) rt.Pair[Result, rt.Nat] {
 		due := y2.ToNat().Sub(y4)
@@ -184,7 +184,7 @@ func JoinPoints(o rt.Option[rt.Nat], m Mode, x rt.Int, credit rt.Nat) rt.Pair[Re
 		val3 := o.Value()
 		return jp2(x.Sub(val3.ToInt()))
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Fixtures.Cases.Mode", m))
 	}
 	return jp2(x.Sub(y6).Add(rt.IntOf(1)))
 }

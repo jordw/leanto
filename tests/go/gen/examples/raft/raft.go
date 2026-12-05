@@ -135,7 +135,7 @@ func MsgCodec() rt.Codec[Msg] {
 				rt.NatCodec().Enc(c.Index, out)
 				*out = append(*out, '}')
 			default:
-				rt.InvalidValue("Msg", v)
+				panic(rt.InvalidValue("Msg", v))
 			}
 		},
 		Dec: func(j rt.JSON, path *rt.Path) Msg {
@@ -323,7 +323,7 @@ func EventCodec() rt.Codec[Event] {
 				PacketCodec().Enc(c.P, out)
 				*out = append(*out, '}')
 			default:
-				rt.InvalidValue("Event", v)
+				panic(rt.InvalidValue("Event", v))
 			}
 		},
 		Dec: func(j rt.JSON, path *rt.Path) Event {
@@ -550,7 +550,7 @@ func msgTerm(x Msg) rt.Nat {
 		term4 := x.Term
 		return term4
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Examples.Raft.Msg", x))
 	}
 }
 
@@ -975,10 +975,10 @@ func Step(n Node, x Event) rt.Pair[Node, []Packet] {
 			index := msg.Index
 			return onAppendReply(n3, src, term4, success, index)
 		default:
-			panic(rt.ErrUnreachable)
+			panic(rt.InvalidValue("Examples.Raft.Msg", msg))
 		}
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Examples.Raft.Event", x))
 	}
 }
 

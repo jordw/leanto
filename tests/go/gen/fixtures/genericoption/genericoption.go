@@ -401,7 +401,7 @@ func treeInsert(x tree[rt.Nat], x2 rt.Nat) tree[rt.Nat] {
 				panic(rt.ErrUnreachable)
 			}
 		default:
-			panic(rt.ErrUnreachable)
+			panic(rt.InvalidValue("Fixtures.GenericOption.Tree", x))
 		}
 	}
 }
@@ -417,7 +417,7 @@ func treeToList[A any](x tree[A]) []A {
 		r := x.R
 		return slices.Concat(slices.Concat(treeToList(l), []A{v}), treeToList(r))
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Fixtures.GenericOption.Tree", x))
 	}
 }
 
@@ -429,7 +429,7 @@ func treeIsLeaf[A any](x tree[A]) bool {
 	case treeNode[A]:
 		return false
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Fixtures.GenericOption.Tree", x))
 	}
 }
 
@@ -444,7 +444,7 @@ func treeMap[A, B any](f func(A) B, x tree[A]) tree[B] {
 		r := x.R
 		return treeNode[B]{L: treeMap(f, l), V: f(v), R: treeMap(f, r)}
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Fixtures.GenericOption.Tree", x))
 	}
 }
 

@@ -46,7 +46,7 @@ func IdentCodec() rt.Codec[Ident] {
 				rt.StringCodec().Enc(c.S, out)
 				*out = append(*out, '}')
 			default:
-				rt.InvalidValue("Ident", v)
+				panic(rt.InvalidValue("Ident", v))
 			}
 		},
 		Dec: func(j rt.JSON, path *rt.Path) Ident {
@@ -423,7 +423,7 @@ func identToString(x Ident) string {
 		s := x.S
 		return s
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Examples.Semver.Ident", x))
 	}
 }
 
@@ -464,7 +464,7 @@ func identCompare(x Ident, x2 Ident) lean.Ordering {
 		case IdentAlnum:
 			return lean.OrderingLt
 		default:
-			panic(rt.ErrUnreachable)
+			panic(rt.InvalidValue("Examples.Semver.Ident", x2))
 		}
 	case IdentAlnum:
 		s2 := x.S
@@ -475,10 +475,10 @@ func identCompare(x Ident, x2 Ident) lean.Ordering {
 			s3 := x2.S
 			return lean.LeantoImplStringCompare(s2, s3)
 		default:
-			panic(rt.ErrUnreachable)
+			panic(rt.InvalidValue("Examples.Semver.Ident", x2))
 		}
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Examples.Semver.Ident", x))
 	}
 }
 
@@ -503,8 +503,10 @@ func comparePre(x []Ident, x2 []Ident) lean.Ordering {
 		case lean.OrderingEq:
 			i, i2 = i+1, i2+1
 			continue
-		default:
+		case lean.OrderingLt, lean.OrderingGt:
 			return x6
+		default:
+			panic(rt.InvalidValue("Ordering", x6))
 		}
 	}
 }
@@ -566,7 +568,7 @@ func comparatorTest(c Comparator, v Version) bool {
 	case OpEq:
 		return o == lean.OrderingEq
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Examples.Semver.Op", x2))
 	}
 }
 

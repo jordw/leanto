@@ -82,7 +82,7 @@ func ShapeCodec() rt.Codec[Shape] {
 				rt.JSONTag(out, "empty")
 				*out = append(*out, '}')
 			default:
-				rt.InvalidValue("Shape", v)
+				panic(rt.InvalidValue("Shape", v))
 			}
 		},
 		Dec: func(j rt.JSON, path *rt.Path) Shape {
@@ -152,7 +152,7 @@ func Area(x Shape) rt.Nat {
 	case ShapeEmpty:
 		return rt.NatOf(0)
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Fixtures.Spike.Shape", x))
 	}
 }
 

@@ -149,7 +149,7 @@ func OpCodec() rt.Codec[Op] {
 				rt.NatCodec().Enc(c.Src, out)
 				*out = append(*out, '}')
 			default:
-				rt.InvalidValue("Op", v)
+				panic(rt.InvalidValue("Op", v))
 			}
 		},
 		Dec: func(j rt.JSON, path *rt.Path) Op {
@@ -247,7 +247,7 @@ func Step(rs []Replica, x Op) []Replica {
 		}
 		return rs
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Examples.ORSet.Op", x))
 	}
 }
 

@@ -126,7 +126,7 @@ func LabeledCodec() rt.Codec[Labeled] {
 				rt.JSONTag(out, "blank")
 				*out = append(*out, '}')
 			default:
-				rt.InvalidValue("Labeled", v)
+				panic(rt.InvalidValue("Labeled", v))
 			}
 		},
 		Dec: func(j rt.JSON, path *rt.Path) Labeled {
@@ -248,7 +248,7 @@ func ShapeCodec() rt.Codec[Shape] {
 				rt.JSONTag(out, "dot")
 				*out = append(*out, '}')
 			default:
-				rt.InvalidValue("Shape", v)
+				panic(rt.InvalidValue("Shape", v))
 			}
 		},
 		Dec: func(j rt.JSON, path *rt.Path) Shape {
@@ -296,7 +296,7 @@ func MarkCodec() rt.Codec[Mark] {
 				rt.NatCodec().Enc(c.N, out)
 				*out = append(*out, '}')
 			default:
-				rt.InvalidValue("Mark", v)
+				panic(rt.InvalidValue("Mark", v))
 			}
 		},
 		Dec: func(j rt.JSON, path *rt.Path) Mark {
@@ -651,7 +651,7 @@ func LabelOf(x Labeled) string {
 	case LabeledBlank:
 		return "?"
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Fixtures.Regress.Labeled", x))
 	}
 }
 
@@ -918,7 +918,7 @@ func ShapeKey(x Shape) rt.Nat {
 	case ShapeDot:
 		return rt.NatOf(0)
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Fixtures.Regress.Shape", x))
 	}
 }
 
@@ -931,7 +931,7 @@ func MarkKey(x Mark) rt.Nat {
 		n := x.N
 		return n.Add(rt.NatOf(2))
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Fixtures.Regress.Mark", x))
 	}
 }
 
@@ -967,4 +967,19 @@ func LiveTag(adds []rt.Pair[string, rt.Nat], removed []rt.Pair[string, rt.Nat], 
 func AppendLoop(xss [][]rt.Nat) []rt.Nat {
 	out := []rt.Nat{}
 	return appendLoopForInLoop(xss, xss, out)
+}
+
+// init_ is Lean's `Fixtures.Regress.init` (Fixtures/Regress.lean:427).
+func init_(n rt.Nat) rt.Nat {
+	return n.Add(rt.NatOf(100))
+}
+
+// main_ is Lean's `Fixtures.Regress.main` (Fixtures/Regress.lean:431).
+func main_(n rt.Nat) rt.Nat {
+	return n.Mul(rt.NatOf(2))
+}
+
+// UsesInit is Lean's `Fixtures.Regress.usesInit` (Fixtures/Regress.lean:433).
+func UsesInit(n rt.Nat) rt.Nat {
+	return main_(init_(n))
 }

@@ -61,7 +61,7 @@ func EitherCodec[A any](cA rt.Codec[A]) rt.Codec[Either[A]] {
 				rt.JSONTag(out, "none")
 				*out = append(*out, '}')
 			default:
-				rt.InvalidValue("Either", v)
+				panic(rt.InvalidValue("Either", v))
 			}
 		},
 		Dec: func(j rt.JSON, path *rt.Path) Either[A] {
@@ -90,7 +90,7 @@ func LeftOr(e Either[rt.Nat], d rt.Nat) rt.Nat {
 	case EitherNone[rt.Nat]:
 		return d
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Fixtures.UnusedParam.Either", e))
 	}
 }
 
