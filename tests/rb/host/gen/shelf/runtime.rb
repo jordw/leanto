@@ -592,27 +592,49 @@ module Leanto
         freeze
       end
 
-      # `v` as JSON text.
+      # `v` as JSON text. A value nested too deeply for Ruby's stack (a few
+      # thousand levels) raises `EncodeError`.
       # no nesting limit (`JSON`'s default is 100): a deep tree is valid data
-      def encode(v) = JSON.generate(@enc.(v), max_nesting: false)
+      def encode(v)
+        JSON.generate(@enc.(v), max_nesting: false)
+      rescue SystemStackError
+        raise EncodeError, "leanto: the value is nested too deeply to encode on Ruby's stack"
+      end
 
       # `v` as JSON data (Hash, Array, String, …; for `JSON.generate` along
       # with other data).
       def encode_value(v) = @enc.(v)
 
       # A value from JSON text. Raises `DecodeError` naming the JSON path
-      # (`$.items[2].qty`) of the first malformed value.
-      def decode(text) = @dec.(Rt.parse_json(text), "$")
+      # (`$.items[2].qty`) of the first malformed value, and for a document
+      # nested deeper than `MAX_NESTING` or than Ruby's stack allows.
+      def decode(text) = decode_value(Rt.parse_json(text))
 
       # A value from parsed JSON (`JSON.parse`), `path` being where `j` is.
-      def decode_value(j, path = "$") = @dec.(j, path)
+      def decode_value(j, path = "$")
+        @dec.(j, path)
+      rescue SystemStackError
+        raise DecodeError.new(path, "nested too deeply to decode on Ruby's stack")
+      end
     end
+
+    # A value that `Codec#encode` cannot write.
+    class EncodeError < StandardError; end
+
+    # The deepest JSON document a decoder parses. Generated decoders recurse,
+    # and Ruby's stack ends before this in most of them: either way the
+    # result is a `DecodeError`.
+    MAX_NESTING = 10_000
 
     # JSON text, parsed (deeply frozen).
     def parse_json(text)
-      JSON.parse(text, freeze: true, max_nesting: false)
+      JSON.parse(text, freeze: true, max_nesting: MAX_NESTING)
+    rescue JSON::NestingError
+      raise DecodeError.new("$", "nested deeper than #{MAX_NESTING} levels")
     rescue JSON::ParserError => e
       raise DecodeError.new("$", "not JSON: #{e.message}")
+    rescue SystemStackError
+      raise DecodeError.new("$", "nested too deeply to parse on Ruby's stack")
     end
 
     JSON_ESCAPES = { '"' => '\\"', "\\" => "\\\\", "\n" => "\\n", "\r" => "\\r", "\t" => "\\t",

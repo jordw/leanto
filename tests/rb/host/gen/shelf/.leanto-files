@@ -1,6 +1,7 @@
 runtime.rb
 shelf/array.rb
 shelf/consts.rb
+shelf/deep.rb
 shelf/lean_lib.rb
 shelf/string.rb
 shelf/table.rb
