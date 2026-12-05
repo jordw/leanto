@@ -40,15 +40,15 @@ and its probe stays in place; delete the line with the fix.
 | FZ-02 | all six | dusty-panda | `Except` with both `ok` and `error` accepted as `ok` | low (spec gap) |
 | FZ-03 | all six | dusty-panda | field named `get?` is `"get?"` in `Leanto.EncodeJson`, `"get_"` in generated codecs | medium (interop) |
 | FZ-04 | TS | early-rabbit | U+FEFF dropped: `TextDecoder` strips it as a BOM → wrong `String` results and a crash | high (silent wrong output) |
-| FZ-05 | TS | early-rabbit | decoding ≥ ~4000-deep value: `RangeError` (crash), not `DecodeError` | medium |
+| FZ-05 | TS | early-rabbit | decoding ≥ ~4000-deep value: `RangeError` (crash), not `DecodeError` | medium; **Fixed 2026-12-05** by the Java audit's J1: a 512-level nesting limit with a `DecodeError` in all six languages (deep cases now reject, which the fuzz accepts) |
 | FZ-06 | Ruby | kind-horse | invalid escapes (`\x41`, `\U0041`, stray `\`) accepted | medium |
 | FZ-07 | Ruby | kind-horse | lone low surrogate: `ArgumentError` crash; high surrogate + non-low accepted | medium |
-| FZ-08 | Ruby | kind-horse | decoding ≥ ~3000-deep value: `SystemStackError` (crash) | medium |
-| FZ-09 | Python | bold-sparrow | non-tail recursion over a ≥1000-deep tree: `RecursionError` (Lean: fine) | high (Lean program fails) |
-| FZ-10 | Python | bold-sparrow | JSON ≥ ~10,000 deep: `RecursionError` from `json.loads` (crash) | medium |
-| FZ-11 | Java | coral-yak | decoding ≥ ~8000-deep value: `StackOverflowError` (crash) | medium |
-| FZ-12 | Rust | rapid-wren | decoding deep values is quadratic (10k: 6 s, 20k: 26 s) then aborts on stack overflow | high (process abort, DoS) |
-| FZ-13 | Go | plain-toad | decoding deep values is quadratic (100k-deep: 11 s) | low (perf) |
+| FZ-08 | Ruby | kind-horse | decoding ≥ ~3000-deep value: `SystemStackError` (crash) | medium; **Fixed 2026-12-05** by the Java audit's J1: a 512-level nesting limit with a `DecodeError` in all six languages (deep cases now reject, which the fuzz accepts) |
+| FZ-09 | Python | bold-sparrow | non-tail recursion over a ≥1000-deep tree: `RecursionError` (Lean: fine) | high (Lean program fails); not fixed: decoding now stops at 512 levels (J1), so the fuzz no longer reaches it, but a deep tree built by Lean code still overflows; its expected.tsv line is kept |
+| FZ-10 | Python | bold-sparrow | JSON ≥ ~10,000 deep: `RecursionError` from `json.loads` (crash) | medium; **Fixed 2026-12-05** by the Java audit's J1: a 512-level nesting limit with a `DecodeError` in all six languages (deep cases now reject, which the fuzz accepts) |
+| FZ-11 | Java | coral-yak | decoding ≥ ~8000-deep value: `StackOverflowError` (crash) | medium; **Fixed 2026-12-05** by the Java audit's J1: a 512-level nesting limit with a `DecodeError` in all six languages (deep cases now reject, which the fuzz accepts) |
+| FZ-12 | Rust | rapid-wren | decoding deep values is quadratic (10k: 6 s, 20k: 26 s) then aborts on stack overflow | high (process abort, DoS); **Fixed 2026-12-05** by the Java audit's J1: a 512-level nesting limit with a `DecodeError` in all six languages (deep cases now reject, which the fuzz accepts) |
+| FZ-13 | Go | plain-toad | decoding deep values is quadratic (100k-deep: 11 s) | low (perf); **Fixed 2026-12-05** by the Java audit's J1: a 512-level nesting limit with a `DecodeError` in all six languages (deep cases now reject, which the fuzz accepts) |
 | FZ-14 | Rust | rapid-wren | generated code not clippy-clean (`question_mark`, `manual_ok`, `map_identity`) | low (bin/test would fail) |
 
 Depth thresholds (from the sweep; `.` = agrees with Lean, `C` = crash, `X`
