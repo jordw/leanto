@@ -4,7 +4,8 @@
 #      and proofs; it also runs the @[leanto] elaboration-time checks and
 #      Proofs/Axioms.lean), then `leanto check Specs Proofs` and
 #      `leanto summary Specs Proofs`
-#   2. snapshots: Core IR (tests/ir), located errors (tests/errors),
+#   2. snapshots: Core IR (tests/ir), located errors (tests/errors, and
+#      tests/errors/ModuleClash.txt: modules that would share a file),
 #      generated TypeScript (tests/ts/gen) and Ruby (tests/rb/gen), and the
 #      conformance vectors computed by Lean (tests/vectors/*.lean →
 #      tests/vectors/*.json, shared by both languages) must match what is
@@ -121,6 +122,12 @@ echo "== snapshots"
 # the Examples), so each gets one tree: tests/<lang>/gen.
 devpkg lake exe leanto dump-ir Fixtures > "$tmp/Fixtures.json"
 devpkg lake exe leanto dump-ir Fixtures.Unsupported > /dev/null 2> "$tmp/Unsupported.txt" || true
+# two modules that get one file in some languages (Fixtures/ModuleClash.lean)
+for l in ts rb py go java rs; do
+  if devpkg lake exe leanto gen Fixtures.ModuleClash.Root --to "$l" --out "/work/$rel/clash/$l" > /dev/null 2> "$tmp/clash.err"
+  then echo "$l: ok"; else echo "$l: failed"; fi >> "$tmp/ModuleClash.txt"
+  cat "$tmp/clash.err" >> "$tmp/ModuleClash.txt"
+done
 devpkg lake exe leanto gen Fixtures --to ts --out "/work/$rel/gen" > /dev/null
 devpkg lake exe leanto gen Fixtures --to rb --out "/work/$rel/rbgen" > /dev/null
 # --- go: generate ---
@@ -143,6 +150,7 @@ check() { # check <actual> <snapshot>
 }
 check "$tmp/Fixtures.json" tests/ir/Fixtures.json
 check "$tmp/Unsupported.txt" tests/errors/Unsupported.txt
+check "$tmp/ModuleClash.txt" tests/errors/ModuleClash.txt
 check "$tmp/gen" tests/ts/gen
 check "$tmp/rbgen" tests/rb/gen
 # --- go: snapshot ---
@@ -232,6 +240,9 @@ echo "== rust: a crate of plain numbers has no bignum dependency (Fixtures/Plain
 dev --dev lake exe leanto gen Fixtures.PlainNumbers --to rs --out "/work/$rel/plainrs" > /dev/null
 grep -q '^default = \[\]' "$tmp/plainrs/Cargo.toml" || { echo "Fixtures.PlainNumbers: the crate enables bigint" >&2; exit 1; }
 dev env CARGO_TARGET_DIR=/work/.lake/rs-target RUSTFLAGS="-D warnings" sh -c "cd $rel/plainrs && cargo clippy -q --offline -- -D warnings && ! cargo tree --offline -e normal | grep -q num-"
+echo "== rust: --no-default-features builds a crate that uses Nat (audit/rs R17: features only add)"
+rs "cargo build -q --locked -p fixtures --no-default-features"
+dev env CARGO_TARGET_DIR=/work/.lake/rs-target RUSTFLAGS="-D warnings" sh -c "cd $rel/plainrs && cargo clippy -q --offline --all-features -- -D warnings"
 echo "== rust: cargo test"
 rs "cargo test -q --locked"
 # --- end rust ---

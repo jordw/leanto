@@ -76,6 +76,14 @@ hit the first two items below.
   returns `null` where Lean returns `some none`. Call it at a non-`Option`
   type, or export a function at the concrete `Option` type, which leanto
   then copies.
+- **Module names** must stay apart after each language's renaming: two
+  modules whose names differ only in case or underscores (`HTTPServer`,
+  `HttpServer`, `Http_Server`) would share a file (Ruby, Python and Rust
+  snake-case each component, Go lower-cases it; TypeScript and Java keep the
+  case, but macOS and Windows file systems do not), and so would Java's `A`
+  and `A.A` (both `a/A.java`) or a top-level module named like a runtime
+  file (Ruby's `Runtime`). `leanto gen` rejects them, naming both modules;
+  rename one (Leanto/Backend/Paths.lean).
 - **`panic!`** and the `!` accessors print Lean's message to stderr and
   return the type's `default`, as Lean does.
 

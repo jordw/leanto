@@ -97,7 +97,7 @@ lake exe leanto gen Billing --to ts --out ../app/javascript/logic
 | `py` | a package (`billing/refund.py`, `__init__.py`, `py.typed`) and `leanto_rt.py` |
 | `java` | `billing/Refund.java`-style sources and the runtime package `leanto/rt/` |
 | `go` | a Go module (`go.mod`, one package per module, runtime package `rt`); `--module <path>` sets its path (default `leanto.gen`) |
-| `rs` | a Cargo crate (`Cargo.toml`, `src/lib.rs`, `src/rt.rs`) |
+| `rs` | a Cargo crate (`Cargo.toml`, `src/lib.rs`, `src/rt.rs`): Rust 1.88 or later (`rust-version`), MIT like its runtime; num-bigint & co. only when the code uses `Nat` or `Int` (otherwise an optional `bigint` feature, off by default, adds them) |
 
 Each run writes the code reachable from its root module, plus the runtime.
 That can include one `Lean` module, with the functions from Lean's library
@@ -176,7 +176,9 @@ and refuses a project whose `lean-toolchain` names another Lean version.
 `leanto gen <Module> --to ts|rb|py|java|go|rs --out <dir>` writes one file
 (or package) per Lean module plus a small runtime. In every language it also
 writes JSON codecs for your types (docs/design.md §3.5); `--no-codecs`
-leaves them out. The other commands:
+leaves them out. Two modules that would get one file (names that differ
+only in case or underscores, docs/limitations.md) are an error, before
+anything is written. The other commands:
 
 | Command | What it does |
 |---|---|

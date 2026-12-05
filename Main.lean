@@ -69,6 +69,10 @@ def gen (mod : Name) (lang : String) (out : System.FilePath) (goModule := "leant
   let some mods ← lowerModule mod | return 1
   -- a type parameter no field uses is an error in Rust and in strict
   -- TypeScript; it carries nothing at run time, so no language gets it
+  -- two modules whose names differ only in case or underscores would get one
+  -- file (Leanto/Backend/Paths.lean): reject before writing anything
+  if let some e := Leanto.Backend.Paths.moduleClash lang (mods.map (·.name)) then
+    IO.eprintln s!"error: {e}"; return 1
   let mods := Leanto.IR.dropUnusedTypeParams mods
   -- Java, Go and Rust options nest natively: no boxed `Option`s (IR.lean)
   let mods := if ["java", "go", "rs"].contains lang then Leanto.IR.eraseOptionBoxes mods else mods
@@ -87,6 +91,8 @@ def gen (mod : Name) (lang : String) (out : System.FilePath) (goModule := "leant
     | "go" => Leanto.Backend.Go.generate mods goModule tsCodecs
     | "java" => Leanto.Backend.Java.generate mods tsCodecs
     | _ => Leanto.Backend.TSCodec.generate mods tsImports tsCodecs
+  if let some e := Leanto.Backend.Paths.fileClash lang (mods.map (·.name)) (files.map (·.1)) then
+    IO.eprintln s!"error: {e}"; return 1
   -- `.leanto-files` in `out` lists what the previous run wrote: files it
   -- listed that this run does not write are stale and removed. Files leanto
   -- did not write are never touched.
