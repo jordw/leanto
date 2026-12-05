@@ -99,6 +99,8 @@ lake exe leanto gen Billing --to ts --out ../app/javascript/logic
 | `go` | a Go module (`go.mod`, one package per module, runtime package `rt`); `--module <path>` sets its path (default `leanto.gen`) |
 | `rs` | a Cargo crate (`Cargo.toml`, `src/lib.rs`, `src/rt.rs`): Rust 1.88 or later (`rust-version`), MIT like its runtime; num-bigint & co. only when the code uses `Nat` or `Int` (otherwise an optional `bigint` feature, off by default, adds them) |
 
+With `--runtime package`, every language leaves the runtime out and imports the installed one ([Install the runtime](#install-the-runtime)).
+
 Each run writes the code reachable from its root module, plus the runtime.
 That can include one `Lean` module, with the functions from Lean's library
 and leanto's helpers that the code uses and that are more than one expression
@@ -106,7 +108,8 @@ and leanto's helpers that the code uses and that are more than one expression
 output directory.
 
 **6. Commit the generated code**, runtime included. The runtime is a small
-file written next to the code, so there is no package to install. Files
+file written next to the code, so there is no package to install (unless
+you choose `--runtime package`: [Install the runtime](#install-the-runtime)). Files
 start with `@generated`; mark the directories as generated (e.g.
 `.gitattributes`: `app/logic/generated/** linguist-generated`) and never edit
 them by hand. `gen` records what it wrote in `<out>/.leanto-files` (commit
@@ -176,9 +179,11 @@ and refuses a project whose `lean-toolchain` names another Lean version.
 `leanto gen <Module> --to ts|rb|py|java|go|rs --out <dir>` writes one file
 (or package) per Lean module plus a small runtime. In every language it also
 writes JSON codecs for your types (docs/design.md §3.5); `--no-codecs`
-leaves them out. Two modules that would get one file (names that differ
-only in case or underscores, docs/limitations.md) are an error, before
-anything is written. The other commands:
+leaves them out. `--runtime package` imports the runtime installed from
+this repository instead of writing it ([Install the runtime](#install-the-runtime)).
+Two modules that would get one file (names that differ only in case or
+underscores, docs/limitations.md) are an error, before anything is
+written. The other commands:
 
 | Command | What it does |
 |---|---|
@@ -187,6 +192,53 @@ anything is written. The other commands:
 | `leanto-explore <model> <query>` | bounded exploration of an example model (`leanto-explore list`; a separate executable) |
 | `leanto check Specs Proofs` | every `Spec.*` has a proof, none uses `sorry` or a non-standard axiom (exit 1 otherwise) |
 | `leanto summary Specs Proofs` | the specs as Markdown for a PR description: statement, docstring, assumptions, proof status, axioms |
+
+## Install the runtime
+
+By default the runtime is a file written next to the generated code
+(`runtime.ts`, `runtime.rb`, `leanto_rt.py`, `leanto/rt/`, `rt/`,
+`src/rt.rs`): nothing to install. With `leanto gen … --runtime package`
+leanto writes no runtime and the code imports one installed as a package,
+so several generated trees (two `gen` roots, or two projects in one app)
+share one runtime: one `DecodeError`, one map type, one copy of the code.
+Every runtime installs straight from this public repository at the release
+tag `v<version>`, with no registry account (the forms for leanto 0.2.0;
+the version is always leanto's own):
+
+| `--to` | install the runtime | generated code imports |
+|---|---|---|
+| `ts` | `npm install --save-exact https://github.com/jordw/leanto/releases/download/v0.2.0/leanto-runtime-0.2.0.tgz` (the release's tarball of `@leanto/runtime`) | `@leanto/runtime` |
+| `go` | `go get github.com/jordw/leanto/runtime/go@v0.2.0` (or `go mod tidy`: the generated `go.mod` already requires it; Go fetches the tag `runtime/go/v0.2.0`) | `github.com/jordw/leanto/runtime/go/rt` |
+| `rs` | nothing: the generated `Cargo.toml` has `leanto-rt = { git = "https://github.com/jordw/leanto", tag = "v0.2.0", default-features = false }`, and its `bigint` feature turns on the runtime's | `pub use leanto_rt as rt;` (host code: `<crate>::rt`) |
+| `py` | `pip install "leanto-runtime @ git+https://github.com/jordw/leanto@v0.2.0#subdirectory=runtime/py"` (the same line in `requirements.txt` or `pyproject.toml` dependencies) | `import leanto_rt as rt` (typed: `py.typed`) |
+| `rb` | Gemfile: `gem "leanto-runtime", git: "https://github.com/jordw/leanto", tag: "v0.2.0", glob: "runtime/rb/*.gemspec"` | `require "leanto/runtime"` |
+| `java` | JitPack: repository `https://jitpack.io`, dependency `com.github.jordw.leanto:leanto-runtime:v0.2.0` (Gradle: `implementation("com.github.jordw.leanto:leanto-runtime:v0.2.0")`) | `leanto.rt.*` from the jar (Java 21+) |
+
+The runtime's helpers are leanto's internals and change between versions,
+so generated code needs the runtime of exactly the leanto version that
+generated it: pin the tag (never a branch), and regenerate and bump it in
+one change. Each language checks it: code naming another version fails to
+compile (`rt.Version_0_2_0` in Go, `rt::VERSION_0_2_0` in Rust,
+`Rt.VERSION_0_2_0` in Java; `tsc` and pyright reject the
+`requireVersion("0.2.0")`/`require_version("0.2.0")` call, whose parameter
+is typed with the installed version) and, where nothing compiles it, to load
+(TypeScript, Python, Ruby), naming both versions.
+
+`--runtime file` stays the default: no install step, no network, and the
+runtime cannot get out of step with the code. `--ts-runtime` is another name
+for `--runtime` with `--to ts`.
+
+**Availability.** The package layout is new after 0.2.0: the tag `v0.2.0`
+predates it, so these installs work from the first release that includes
+it (the forms above with that version). Until then, build from a checkout
+(`bin/release` writes the npm tarball; the other forms take a local path or
+`file://` URL in place of the GitHub one). Registries (npm, crates.io, PyPI,
+RubyGems, Maven Central, a Go vanity path) are future work: the names are
+`@leanto/runtime`, `leanto-rt`, `leanto-runtime` and
+`com.github.jordw.leanto:leanto-runtime`. [`tests/runtimes/`](../tests/runtimes/)
+installs every runtime this way from a local copy of the repository, offline,
+and runs two generated trees on it; [`tests/npm/`](../tests/npm/) does the
+same for TypeScript.
 
 ## What gets generated
 
