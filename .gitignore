@@ -8,3 +8,10 @@ __pycache__/
 /.claude/worktrees/
 /tests/rb/host/.lake/
 /audit/rb/probe/.lake/
+# secrets and local settings: never committed
+.env
+.env.*
+*.pem
+*.key
+.npmrc
+.claude/settings.local.json
