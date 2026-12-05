@@ -1,0 +1,241 @@
+#!/bin/sh
+# Change leanto's release version everywhere it is written (docs/releasing.md).
+#   bin/bump-version 0.3.0           rewrite every place from the current
+#                                    version (lakefile.toml's) to 0.3.0
+#   bin/bump-version --check 0.3.0   change nothing: list each line it would
+#                                    change, and exit 1 if a place is missed
+#
+# The places are PLACES below (the version leanto, each runtime and each
+# manifest name, which leanto checks when it builds; the install snippets in
+# the docs) and SNAPSHOTS (generated files that embed a runtime: bin/test
+# compares them with what leanto generates, so a bump that misses one fails
+# there). Every other tracked file that names the current version must be in
+# EXCLUDE (history: CHANGELOG.md, findings, audit reports), or --check (and
+# the bump itself) stops: add it to PLACES or EXCLUDE.
+#
+# A line that tells history ("the first release after 0.2.0", "the tag
+# v0.2.0 predates ...") is kept as it is: one containing "after <old>" or
+# "predates". A version is replaced only where it is not part of a longer
+# number (0.2.0 in 10.2.0 or 0.2.01 is not), and its identifier form
+# (0_2_0, as in rt.Version_0_2_0) with it.
+#
+# Run with --check NEW again after the bump: with lakefile.toml already at
+# NEW, it checks that every place names NEW.
+set -eu
+
+root="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$root"
+
+# The version is in each of these (each must change).
+PLACES='lakefile.toml
+Leanto/Host.lean
+Leanto/Backend/Runtime.lean
+runtime/ts/runtime.ts
+runtime/ts/package.json
+runtime/ts/README.md
+runtime/go/rt/rt.go
+runtime/rs/rt.rs
+runtime/rs/Cargo.toml
+runtime/py/leanto_rt/__init__.py
+runtime/py/pyproject.toml
+runtime/rb/lib/leanto/runtime.rb
+runtime/rb/leanto-runtime.gemspec
+runtime/java/leanto/rt/Rt.java
+runtime/java/pom.xml
+README.md
+docs/guide.md
+docs/typescript.md
+tests/runtimes/rb/Gemfile'
+
+# Generated files (copies of a runtime): changed when they name the version.
+# Shell patterns over tracked paths.
+SNAPSHOTS='tests/*/gen/*
+tests/*/*/gen/*
+tests/*/*/*/gen/*
+tests/py/pyonly/*
+apps/*/gen/*'
+
+# Never changed: the version here is history.
+EXCLUDE='CHANGELOG.md
+docs/findings.md
+audit/*'
+
+# Lines (leading blanks ignored) that must be in a file once it is bumped:
+# the versions leanto checks when it builds (Leanto/Backend/Runtime.lean,
+# TSPackage.lean) and the other manifests. @V@ is the version, @ID@ its
+# identifier form (0_3_0). A manifest left at some other version fails here.
+REQUIRED='lakefile.toml|version = "@V@"
+Leanto/Host.lean|def version : String := "@V@"
+runtime/ts/runtime.ts|export const VERSION = "@V@";
+runtime/ts/package.json|"version": "@V@",
+runtime/go/rt/rt.go|const Version = "@V@"
+runtime/go/rt/rt.go|const Version_@ID@ = Version
+runtime/rs/rt.rs|pub const VERSION: &str = "@V@";
+runtime/rs/rt.rs|pub const VERSION_@ID@: &str = VERSION;
+runtime/rs/Cargo.toml|version = "@V@"
+runtime/py/leanto_rt/__init__.py|VERSION: Final = "@V@"
+runtime/py/leanto_rt/__init__.py|def require_version(generated_by: Literal["@V@"]) -> None:
+runtime/py/pyproject.toml|version = "@V@"
+runtime/rb/lib/leanto/runtime.rb|VERSION = "@V@"
+runtime/rb/leanto-runtime.gemspec|s.version = "@V@"
+runtime/java/leanto/rt/Rt.java|public static final String VERSION = "@V@";
+runtime/java/leanto/rt/Rt.java|public static final String VERSION_@ID@ = VERSION;
+runtime/java/pom.xml|<version>@V@</version>
+tests/runtimes/rb/Gemfile|gem "leanto-runtime", git: "https://github.com/jordw/leanto", tag: "v@V@", glob: "runtime/rb/*.gemspec"'
+
+usage() { echo "usage: bin/bump-version [--check] <major.minor.patch>" >&2; exit 2; }
+check=false
+[ "${1:-}" = "--check" ] && { check=true; shift; }
+[ $# -eq 1 ] || usage
+new="$1"
+echo "$new" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || usage
+
+old="$(sed -n 's/^version = "\(.*\)"$/\1/p' lakefile.toml)"
+[ -n "$old" ] || { echo "no version = \"...\" in lakefile.toml" >&2; exit 1; }
+ident() { echo "$1" | tr -c '[:alnum:]\n' _; }
+oldid="$(ident "$old")"
+newid="$(ident "$new")"
+
+matches() { # matches <path> <newline-separated patterns>
+  _p="$1"
+  while IFS= read -r _pat; do
+    # shellcheck disable=SC2254
+    case "$_p" in $_pat) return 0;; esac
+  done <<EOF
+$2
+EOF
+  return 1
+}
+
+# The bumped text of a file, on stdout.
+rewrite() {
+  awk -v old="$old" -v new="$new" -v oldid="$oldid" -v newid="$newid" '
+    function rep(s, pat, by,   out, i, n, pc, nc, nc2, ok) {
+      n = length(pat); out = ""
+      while ((i = index(s, pat)) > 0) {
+        pc = (i > 1) ? substr(s, i - 1, 1) : substr(out, length(out), 1)
+        nc = substr(s, i + n, 1); nc2 = substr(s, i + n + 1, 1)
+        ok = pc !~ /[0-9.]/ && nc !~ /[0-9]/ && !((nc == "." || nc == "_") && nc2 ~ /[0-9]/)
+        out = out substr(s, 1, i - 1) (ok ? by : pat)
+        s = substr(s, i + n)
+      }
+      return out s
+    }
+    index($0, "after " old) || index($0, "predates") { print; next }
+    { print rep(rep($0, old, new), oldid, newid) }' "$1"
+}
+
+tmp="$(mktemp -d "${TMPDIR:-/tmp}/bump-version.XXXXXX")"
+trap 'rm -rf "$tmp"' EXIT INT TERM
+
+# Every tracked file naming the current version (either form), outside lines
+# that tell history.
+git ls-files -z | xargs -0 grep -nF -e "$old" -e "$oldid" -- 2>/dev/null \
+  | grep -v -e "after $old" -e predates | cut -d: -f1 | LC_ALL=C sort -u > "$tmp/naming" || true
+
+problems=0
+problem() { echo "MISSED: $*" >&2; problems=$((problems + 1)); }
+
+# check_required <dir>: the REQUIRED lines for the new version, in <dir>/<file>.
+# Prints one line per missing one.
+check_required() {
+  echo "$REQUIRED" | while IFS='|' read -r f l; do
+    l="$(printf '%s\n' "$l" | sed "s/@V@/$new/g; s/@ID@/$newid/g")"
+    if [ ! -f "$1/$f" ] || ! sed 's/^[[:space:]]*//' "$1/$f" | grep -qxF -e "$l"; then
+      echo "$f must contain the line: $l"
+    fi
+  done
+}
+
+if [ "$old" = "$new" ]; then
+  # Already bumped: each place must name the version.
+  echo "lakefile.toml is at $new already: checking that every place names it"
+  echo "$PLACES" | while IFS= read -r f; do
+    if [ ! -f "$f" ]; then echo "MISSED: $f does not exist" >&2; echo x
+    elif ! grep -qF "$new" "$f"; then echo "MISSED: $f does not name $new" >&2; echo x; fi
+  done > "$tmp/bad"
+  check_required . | sed 's/^/MISSED: /' >&2
+  check_required . | grep -q . && echo x >> "$tmp/bad"
+  [ ! -s "$tmp/bad" ] || exit 1
+  echo "every place names $new, and each manifest is at $new"
+  exit 0
+fi
+
+# The files to change: PLACES, plus snapshots naming the version.
+: > "$tmp/files"
+echo "$PLACES" | while IFS= read -r f; do
+  if [ ! -f "$f" ]; then echo "MISSED: $f is in PLACES but does not exist" >&2; echo "$f" >> "$tmp/gone"
+  else echo "$f" >> "$tmp/files"; fi
+done
+[ ! -s "$tmp/gone" ] 2>/dev/null || problems=$((problems + $(wc -l < "$tmp/gone")))
+while IFS= read -r f; do
+  if matches "$f" "$PLACES"; then :
+  elif matches "$f" "$EXCLUDE"; then :
+  elif matches "$f" "$SNAPSHOTS"; then echo "$f" >> "$tmp/files"
+  else problem "$f names $old but is in neither PLACES, SNAPSHOTS nor EXCLUDE (bin/bump-version)"; grep -nF -e "$old" -e "$oldid" "$f" | sed 's/^/    /' >&2
+  fi
+done < "$tmp/naming"
+
+# Rewrite each into $tmp/out/<path>; list the changes; check what is left.
+changed=0
+while IFS= read -r f; do
+  mkdir -p "$tmp/out/$(dirname "$f")"
+  rewrite "$f" > "$tmp/out/$f"
+  if cmp -s "$f" "$tmp/out/$f"; then
+    matches "$f" "$PLACES" && problem "$f: no '$old' to change (is the place still right, or was it changed by hand?)"
+    continue
+  fi
+  changed=$((changed + 1))
+  if $check; then
+    # file:line, then the line before and after
+    diff "$f" "$tmp/out/$f" | awk -v f="$f" '
+      /^[0-9]/ { split($0, a, /[acd]/); print f ":" a[1] ":"; next }
+      /^< / { print "  - " substr($0, 3); next }
+      /^> / { print "  + " substr($0, 3) }'
+  fi
+  # what still names the old version, outside lines that tell history
+  if grep -nF -e "$old" -e "$oldid" "$tmp/out/$f" | grep -v -e "after $old" -e predates > "$tmp/left"; then
+    sed "s|^|$f:|" "$tmp/left" > "$tmp/left2"
+    while IFS= read -r l; do
+      # a longer number (e.g. 10.2.0) is not the version: only report whole ones
+      rest="$(echo "$l" | cut -d: -f3-)"
+      if echo "$rest" | awk -v o="$old" -v oi="$oldid" '
+          function whole(s, pat,   i, n, pc, nc, nc2) {
+            n = length(pat)
+            while ((i = index(s, pat)) > 0) {
+              pc = substr(s, i - 1, 1); nc = substr(s, i + n, 1); nc2 = substr(s, i + n + 1, 1)
+              if (pc !~ /[0-9.]/ && nc !~ /[0-9]/ && !((nc == "." || nc == "_") && nc2 ~ /[0-9]/)) return 1
+              s = substr(s, i + n)
+            }
+            return 0
+          }
+          { exit !(whole($0, o) || whole($0, oi)) }'; then
+        problem "$l (still $old after the bump)"
+      fi
+    done < "$tmp/left2"
+  fi
+done < "$tmp/files"
+
+# Once bumped, every manifest must be at the new version (one changed only in
+# a comment, its version left at another, is caught here).
+mkdir -p "$tmp/out"
+echo "$REQUIRED" | cut -d'|' -f1 | sort -u | while IFS= read -r f; do
+  [ -f "$tmp/out/$f" ] || { [ -f "$f" ] && mkdir -p "$tmp/out/$(dirname "$f")" && cp "$f" "$tmp/out/$f"; }
+done
+check_required "$tmp/out" > "$tmp/req"
+while IFS= read -r l; do problem "$l (after the bump)"; done < "$tmp/req"
+
+if [ "$problems" -gt 0 ]; then
+  echo "bin/bump-version: $problems place(s) missed; nothing changed" >&2
+  exit 1
+fi
+
+if $check; then
+  echo "bin/bump-version --check: $old -> $new would change $changed file(s); nothing missed"
+  exit 0
+fi
+
+while IFS= read -r f; do
+  if ! cmp -s "$f" "$tmp/out/$f"; then cat "$tmp/out/$f" > "$f"; fi
+done < "$tmp/files"
+echo "bumped $old -> $new in $changed file(s). Next: docs/releasing.md, step 2"
