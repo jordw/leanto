@@ -15,9 +15,6 @@ rb	bad:string spelled "\ud800":crash	FZ-07
 rb	bad:string spelled "\ud83d\u0041":accepted	FZ-07
 rb	deep:	FZ-08
 rb	bad:extra field:crash	FZ-08
-py	deep:treeSummary:crash	FZ-09
-py	deep:echoTree:crash	FZ-10
-py	bad:extra field:crash	FZ-10
 java	deep:	FZ-11
 java	bad:extra field:crash	FZ-11
 rs	deep:	FZ-12

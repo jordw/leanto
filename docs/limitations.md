@@ -79,13 +79,14 @@ hit the first two items below.
 - **`panic!`** and the `!` accessors print Lean's message to stderr and
   return the type's `default`, as Lean does.
 - **Python** (3.12 or later; audit/py/REPORT.md):
-  - Generated functions recurse on Python's stack (limit 1000) where they
-    recurse at all (tree and mutual recursion, above). `==`, `hash` and
-    `repr` of recursive types are iterative, at any depth. The JSON codecs
-    raise the process's recursion limit to 200,000 (never lower it) and read
-    and write JSON nested deeper than Python's `json` goes; values nested
-    deeper than about 35,000 levels fail with `DecodeError` ("nested too
-    deeply").
+  - Importing generated code raises the process's recursion limit to
+    200,000 (it is never lowered), so tree and mutual recursion run tens of
+    thousands of levels deep, as in Lean; recursion through a generator
+    inside `tuple(...)` still meets CPython's C limit (a few thousand).
+    `==`, `hash` and `repr` of recursive types are iterative, at any depth.
+    The JSON codecs read and write JSON nested deeper than Python's `json`
+    goes; values nested deeper than about 35,000 levels fail with
+    `DecodeError` ("nested too deeply").
   - Host values are not validated beyond their types: a map host code
     passes is copied once where it enters (a map field of a structure it
     builds, a map argument of a `@[leanto]` function whose result can hold

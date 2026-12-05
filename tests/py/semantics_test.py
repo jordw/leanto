@@ -168,3 +168,16 @@ def test_utf8_cache_is_thread_safe() -> None:
     finally:
         sys.setswitchinterval(old)
     assert errors == []
+
+
+def test_structural_recursion_thousands_deep() -> None:
+    # audit/fuzz FZ-09: Tree.size/Tree.sum (plain structural recursion,
+    # Fixtures/Fuzz.lean) on a tree built by host code 50,000 levels deep:
+    # Python's default limit (1000) stopped it; Lean runs it
+    from gen.fixtures import fuzz as F
+
+    t: F.Tree = F.Leaf()
+    for _ in range(50_000):
+        t = F.Node(l=t, v=1, r=F.Leaf())
+    s = F.tree_summary(F.TreeIn(t=t))
+    assert (s.size, s.sum) == (50_000, 50_000)

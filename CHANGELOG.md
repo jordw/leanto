@@ -209,7 +209,9 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
   an enum or union raises `TypeError` instead of returning `None`; two
   modules that would be one file (`HTTPUtil`, `HttpUtil`) are an error;
   encoding a lone surrogate raises `ValueError`; `==`/`hash`/`repr` of
-  deep recursive values; the runtime's UTF-8 cache under threads.
+  deep recursive values; the runtime's UTF-8 cache under threads; tree
+  and mutual recursion past 1000 levels (audit/fuzz FZ-09: the runtime
+  raises the recursion limit when imported).
 
 ## [0.2.0] - 2026-11-30
 

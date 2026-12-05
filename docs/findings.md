@@ -39,8 +39,12 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
     module object" (wrong: it bound the module's `__init__` method-wrapper,
     an AttributeError); a local `_` colliding with an unused parameter `_`
     (wrong: every shape tried matched Lean).
-  - Left to other work: recursion of generated functions on the host
-    stack (tree, mutual: moving off the stack), helper names taken from
+  - *Fuzzing (FZ-09)*: a tree 1000 deep built by host code failed (the
+    fuzz harness passed only because decoding its input had raised the
+    limit). The runtime now raises the recursion limit when imported, never
+    lowering it: 50,000 deep works.
+  - Left to other work: recursion through C (generators inside
+    `tuple(...)`; moving recursion off the stack), helper names taken from
     Lean specializations, `while True` loops where `for` would do (F15).
 - **Python arrays update in place (2026-12-05).** Python was the one
   language left out of Leanto/Own.lean (2026-12-04 entry below): its arrays

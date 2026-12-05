@@ -187,11 +187,11 @@ def int_pow(x: int, x2: int) -> int:
     """Lean: `Int.pow` (Init/Data/Int/Basic.lean:394)."""
     if 0 <= x:
         a = max(x, 0)
-        return a ** x2
+        return rt.nat_pow(a, x2)
     elif rt.nat_mod(x2, 2) == 0:
-        return abs(x) ** x2
+        return rt.nat_pow(abs(x), x2)
     else:
-        return -abs(x) ** x2
+        return -rt.nat_pow(abs(x), x2)
 
 
 def _list_get_last[A](x: tuple[A, ...]) -> A:

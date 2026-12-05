@@ -1277,7 +1277,8 @@ _DEEP = 200_000
 
 
 def _deep() -> None:
-    """Raise the recursion limit to at least `_DEEP`. Codecs recurse a few
+    """Raise the recursion limit to at least `_DEEP` (at import, and again
+    before each codec call in case host code lowered it). Codecs recurse a few
     frames per level of the data, so a tree a few hundred levels deep (valid
     data, which the TypeScript and Rust codecs read) would pass Python's
     default limit of 1000. Python frames live on the heap since 3.11, and the
@@ -1286,6 +1287,13 @@ def _deep() -> None:
     codec in one thread cannot lower it under another (audit/py F7)."""
     if sys.getrecursionlimit() < _DEEP:
         sys.setrecursionlimit(_DEEP)
+
+
+# Generated functions recurse where Lean does (a tree's size, a fold over an
+# expression), and Lean runs those thousands of levels deep: so does Python
+# once the limit is raised, its frames living on the heap since 3.11
+# (audit/fuzz FZ-09). Raised when generated code is imported, never lowered.
+_deep()
 
 
 class Codec[T]:
