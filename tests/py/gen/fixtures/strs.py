@@ -216,7 +216,7 @@ def run_strs(op: str, arg: str) -> str:
                                                         y18 = "true"
                                                     else:
                                                         y18 = "false"
-                                                    x360 = head3.join(flags) + " " + str(i) + " " + str(i) + " " + ("" + rt.array_get_d(cs, y, "?")) + " " + y12 + " " + y13 + " " + y14 + " " + y15 + " " + y16 + " " + y17 + " " + y18 + " "
+                                                    x360 = head3.join(flags) + " " + rt.nat_repr(i) + " " + rt.nat_repr(i) + " " + ("" + rt.array_get_d(cs, y, "?")) + " " + y12 + " " + y13 + " " + y14 + " " + y15 + " " + y16 + " " + y17 + " " + y18 + " "
                                                     if y != 3:
                                                         return x360 + "true"
                                                     else:

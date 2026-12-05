@@ -624,7 +624,7 @@ def cluster_request(c: Cluster, start: int) -> Cluster:
     else:
         val = x10
         x14 = c.requests
-        x18 = cluster_apply(c, rt.nat_mod(start + val, n), ClientRequest(cmd="c" + str(x14)))
+        x18 = cluster_apply(c, rt.nat_mod(start + val, n), ClientRequest(cmd="c" + rt.nat_repr(x14)))
         return replace(x18, requests=x14 + 1)
 
 

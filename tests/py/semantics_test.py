@@ -11,13 +11,14 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from gen import leanto_rt as rt
 from gen.fixtures import semantics as S
 
 CASES: list[dict[str, Any]] = json.loads((Path(__file__).parent / "../vectors/semantics.json").read_text())
 
 
 def nat(v: Any) -> int:
-    return int(v)
+    return rt.int_codec.decode_value(v)  # past the 4300-digit limit of int(str)
 
 
 def nats(v: Any) -> tuple[int, ...]:

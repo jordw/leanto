@@ -318,3 +318,21 @@ def test_decode_errors_carry_path_and_message() -> None:
         K.money_codec.decode("{}")
     assert isinstance(e.value, ValueError)
     assert (e.value.path, e.value.message) == ("$", 'missing field "cents"')
+
+
+def test_big_nat_past_cpython_digit_limit() -> None:
+    # audit/py F1: CPython limits int <-> str to 4300 digits by default; the
+    # codecs and toString must not. Lean's text: toString (2^20000) and
+    # 10^4300 - 1 (tests/vectors/semantics.json, `panicStr` cases).
+    sem: list[dict[str, Any]] = json.loads((Path(__file__).parent / "../vectors/semantics.json").read_text())
+    bigs = [c["result"] for c in sem if c["fn"] == "panicStr" and len(c["result"]) >= 4300]
+    assert len(bigs) == 3
+    for digits in bigs:
+        text = json.dumps(digits)
+        for codec in (rt.nat_codec, rt.int_codec):
+            n = codec.decode(text)
+            assert codec.encode(n) == text
+            assert rt.int_codec.encode(-n) == json.dumps("-" + digits)
+        with pytest.raises(rt.DecodeError) as e:
+            rt.uint_codec(64).decode(text)
+        assert str(e.value) == f"$: {digits} is out of range for UInt64"

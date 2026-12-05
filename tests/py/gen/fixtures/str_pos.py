@@ -18,7 +18,7 @@ def _show_opt(o: int | None) -> str:
         return "none"
     else:
         val = o
-        return str(val)
+        return rt.nat_repr(val)
 
 
 def _show_char_(o: str | None) -> str:
@@ -66,12 +66,12 @@ def _walk(s: str, p: int, x: int) -> tuple[str, ...]:
                     p_stack = rt.stack_pop(p_stack)
                     s2 = rt.stack_top(s_stack)
                     s_stack = rt.stack_pop(s_stack)
-                    result = rt.push_owned(result, str(p2) + ("" + rt.string_get(s2, p2)))
+                    result = rt.push_owned(result, rt.nat_repr(p2) + ("" + rt.string_get(s2, p2)))
                     continue
         else:
             n = rt.nat_sub(x, 1)
             if p == rt.string_utf8_size(s):
-                result2: tuple[str, ...] = rt.rev_own(rt.list_cons(str(p) + "$", ()))
+                result2: tuple[str, ...] = rt.rev_own(rt.list_cons(rt.nat_repr(p) + "$", ()))
                 while True:
                     if depth == 0:
                         return rt.unrev(result2)
@@ -81,7 +81,7 @@ def _walk(s: str, p: int, x: int) -> tuple[str, ...]:
                         p_stack = rt.stack_pop(p_stack)
                         s3 = rt.stack_top(s_stack)
                         s_stack = rt.stack_pop(s_stack)
-                        result2 = rt.push_owned(result2, str(p3) + ("" + rt.string_get(s3, p3)))
+                        result2 = rt.push_owned(result2, rt.nat_repr(p3) + ("" + rt.string_get(s3, p3)))
                         continue
             else:
                 p_stack = rt.stack_push(p_stack, p)
@@ -146,12 +146,12 @@ def _walk_slice(sl: str, p: int, x: int) -> tuple[str, ...]:
                     p_stack = rt.stack_pop(p_stack)
                     sl2 = rt.stack_top(sl_stack)
                     sl_stack = rt.stack_pop(sl_stack)
-                    result = rt.push_owned(result, str(p2) + ("" + rt.string_get(sl2, p2)))
+                    result = rt.push_owned(result, rt.nat_repr(p2) + ("" + rt.string_get(sl2, p2)))
                     continue
         else:
             n = rt.nat_sub(x, 1)
             if p == rt.string_utf8_size(sl):
-                result2: tuple[str, ...] = rt.rev_own(rt.list_cons(str(p) + "$", ()))
+                result2: tuple[str, ...] = rt.rev_own(rt.list_cons(rt.nat_repr(p) + "$", ()))
                 while True:
                     if depth == 0:
                         return rt.unrev(result2)
@@ -161,7 +161,7 @@ def _walk_slice(sl: str, p: int, x: int) -> tuple[str, ...]:
                         p_stack = rt.stack_pop(p_stack)
                         sl3 = rt.stack_top(sl_stack)
                         sl_stack = rt.stack_pop(sl_stack)
-                        result2 = rt.push_owned(result2, str(p3) + ("" + rt.string_get(sl3, p3)))
+                        result2 = rt.push_owned(result2, rt.nat_repr(p3) + ("" + rt.string_get(sl3, p3)))
                         continue
             else:
                 p_stack = rt.stack_push(p_stack, p)
@@ -185,7 +185,7 @@ def _walk_iter(it: String_Legacy_Iterator, x: int) -> tuple[str, ...]:
                     depth = rt.nat_sub(depth, 1)
                     it2 = rt.stack_top(it_stack)
                     it_stack = rt.stack_pop(it_stack)
-                    result = rt.push_owned(result, str(it2.i) + ("" + string_legacy_iterator_curr(it2)))
+                    result = rt.push_owned(result, rt.nat_repr(it2.i) + ("" + string_legacy_iterator_curr(it2)))
                     continue
         else:
             n = rt.nat_sub(x, 1)
@@ -195,7 +195,7 @@ def _walk_iter(it: String_Legacy_Iterator, x: int) -> tuple[str, ...]:
                 it, x = string_legacy_iterator_next(it), n
                 continue
             else:
-                result2: tuple[str, ...] = rt.rev_own(rt.list_cons(str(it.i) + "$", ()))
+                result2: tuple[str, ...] = rt.rev_own(rt.list_cons(rt.nat_repr(it.i) + "$", ()))
                 while True:
                     if depth == 0:
                         return rt.unrev(result2)
@@ -203,7 +203,7 @@ def _walk_iter(it: String_Legacy_Iterator, x: int) -> tuple[str, ...]:
                         depth = rt.nat_sub(depth, 1)
                         it3 = rt.stack_top(it_stack)
                         it_stack = rt.stack_pop(it_stack)
-                        result2 = rt.push_owned(result2, str(it3.i) + ("" + string_legacy_iterator_curr(it3)))
+                        result2 = rt.push_owned(result2, rt.nat_repr(it3.i) + ("" + string_legacy_iterator_curr(it3)))
                         continue
 
 
@@ -339,7 +339,7 @@ def run_pos(op: str, arg: str) -> str:
                                 y = "true"
                             else:
                                 y = "false"
-                            x60 = str(i) + ":" + ("" + rt.string_get(head, q)) + "/" + _show_char_(leanto_impl_raw_get_(head, q)) + "/" + y + "/" + str(q + char_utf8_size(rt.string_get(head, q))) + "/" + str(rt.string_prev(head, q)) + "/"
+                            x60 = rt.nat_repr(i) + ":" + ("" + rt.string_get(head, q)) + "/" + _show_char_(leanto_impl_raw_get_(head, q)) + "/" + y + "/" + rt.nat_repr(q + char_utf8_size(rt.string_get(head, q))) + "/" + rt.nat_repr(rt.string_prev(head, q)) + "/"
                             if rt.string_utf8_size(head) <= q:
                                 return x60 + "true"
                             else:
@@ -387,7 +387,7 @@ def run_pos(op: str, arg: str) -> str:
                             y7 = "true"
                         else:
                             y7 = "false"
-                        x195 = str(y2 + y3) + " " + str(y2 + rt.string_utf8_size(head2)) + " " + str(rt.nat_sub(y2, y4)) + " " + str(size + q2) + " " + str(q2 + 2) + " " + str(rt.nat_sub(q2, 2)) + " " + str(q2 + 1) + " " + str(rt.nat_sub(q2, 1)) + " " + str(rt.nat_sub(x169, q2)) + " " + str(string_pos_raw_offset_of_pos_aux(head, q2, 0, 0)) + " " + y5 + " " + y6 + " " + y7 + " "
+                        x195 = rt.nat_repr(y2 + y3) + " " + rt.nat_repr(y2 + rt.string_utf8_size(head2)) + " " + rt.nat_repr(rt.nat_sub(y2, y4)) + " " + rt.nat_repr(size + q2) + " " + rt.nat_repr(q2 + 2) + " " + rt.nat_repr(rt.nat_sub(q2, 2)) + " " + rt.nat_repr(q2 + 1) + " " + rt.nat_repr(rt.nat_sub(q2, 1)) + " " + rt.nat_repr(rt.nat_sub(x169, q2)) + " " + rt.nat_repr(string_pos_raw_offset_of_pos_aux(head, q2, 0, 0)) + " " + y5 + " " + y6 + " " + y7 + " "
                         if string_pos_raw_substr_eq(head, q2, head2, 0, rt.string_utf8_size(head2)):
                             return x195 + "true"
                         else:
@@ -398,7 +398,7 @@ def run_pos(op: str, arg: str) -> str:
                         return " ".join(_walk(head, 0, x210)) + " back=" + list_to_string(x29, _walk_back(head, rt.string_utf8_size(head), x210)) + " raw=" + list_to_string(x29, _walk_raw(head, 0, x223)) + " iter=" + " ".join(_walk_iter(string_legacy_mk_iterator(head), x223))
                     elif op == "pos":
                         ps = tuple(_show_opt(rt.option_map(f11, leanto_impl_pos_(head, i2))) for i2 in offsets)
-                        return " ".join(ps) + " bang=" + str(leanto_impl_pos_bang(head, y2))
+                        return " ".join(ps) + " bang=" + rt.nat_repr(leanto_impl_pos_bang(head, y2))
                     elif op == "posOps":
                         x250 = leanto_impl_pos_(head, y2)
                         if x250 is None:
@@ -431,11 +431,11 @@ def run_pos(op: str, arg: str) -> str:
                             return "get?=" + _show_char_(leanto_impl_pos_get_(head, val2)) + " next?=" + _show_opt(nx) + " prev?=" + _show_opt(pv) + " end=" + y8 + " start=" + y9 + " lt=" + y10 + " le=" + y11 + " from=" + _br(rt.string_extract(head, val2, rt.string_utf8_size(head))) + " to=" + _br(rt.string_extract(head, 0, val2)) + " ext=" + _br(rt.string_extract(head, 0, val2)) + " slice?=" + _show_str_(rt.option_map(f, leanto_impl_slice_(head, val2, x285))) + " back?=" + _show_str_(rt.option_map(f, leanto_impl_slice_(head, x285, val2)))
                     elif op == "bangs":
                         x337 = rt.string_utf8_size(head)
-                        return "" + leanto_impl_pos_get_bang(head, x337) + " " + str(leanto_impl_pos_next_bang(head, x337)) + " " + str(leanto_impl_pos_prev_bang(head, 0)) + " " + _br(leanto_impl_slice_bang(head, x337, 0))
+                        return "" + leanto_impl_pos_get_bang(head, x337) + " " + rt.nat_repr(leanto_impl_pos_next_bang(head, x337)) + " " + rt.nat_repr(leanto_impl_pos_prev_bang(head, 0)) + " " + _br(leanto_impl_slice_bang(head, x337, 0))
                     elif op == "find?":
                         return _kinds(_show_opt(rt.option_map(f3, rt.string_find_str(head, head2, 0))), _show_opt(rt.option_map(f3, rt.string_find(head, lambda c2: c2 == c, 0))), _show_opt(rt.option_map(f3, rt.string_find(head, lambda c3: "0" <= c3 and c3 <= "9", 0))))
                     elif op == "find":
-                        return _kinds(str(rt.get_d(rt.string_find_str(head, head2, 0), rt.string_utf8_size(head))), str(rt.get_d(rt.string_find(head, lambda c4: c4 == c, 0), rt.string_utf8_size(head))), str(rt.get_d(rt.string_find(head, lambda c5: "0" <= c5 and c5 <= "9", 0), rt.string_utf8_size(head))))
+                        return _kinds(rt.nat_repr(rt.get_d(rt.string_find_str(head, head2, 0), rt.string_utf8_size(head))), rt.nat_repr(rt.get_d(rt.string_find(head, lambda c4: c4 == c, 0), rt.string_utf8_size(head))), rt.nat_repr(rt.get_d(rt.string_find(head, lambda c5: "0" <= c5 and c5 <= "9", 0), rt.string_utf8_size(head))))
                     elif op == "revFind?":
                         return _kinds("-", _show_opt(rt.option_map(f4, rt.string_rev_find(head, lambda c6: c6 == c, rt.string_utf8_size(head)))), _show_opt(rt.option_map(f4, rt.string_rev_find(head, lambda c7: "0" <= c7 and c7 <= "9", rt.string_utf8_size(head)))))
                     elif op == "posFind":
@@ -446,7 +446,7 @@ def run_pos(op: str, arg: str) -> str:
                             val3 = x407
                             def x418(c9: str) -> bool:
                                 return "0" <= c9 and c9 <= "9"
-                            return _kinds(str(rt.get_d(rt.string_find_str(head, head2, val3), rt.string_utf8_size(head))), str(rt.get_d(rt.string_find(head, lambda c8: c8 == c, val3), rt.string_utf8_size(head))), str(rt.get_d(rt.string_find(head, x418, val3), rt.string_utf8_size(head)))) + (" rev=" + _show_opt(rt.option_map(f10, rt.string_rev_find(head, lambda c10: c10 == c, val3))) + " revPred=" + _show_opt(rt.option_map(f10, rt.string_rev_find(head, x418, val3))))
+                            return _kinds(rt.nat_repr(rt.get_d(rt.string_find_str(head, head2, val3), rt.string_utf8_size(head))), rt.nat_repr(rt.get_d(rt.string_find(head, lambda c8: c8 == c, val3), rt.string_utf8_size(head))), rt.nat_repr(rt.get_d(rt.string_find(head, x418, val3), rt.string_utf8_size(head)))) + (" rev=" + _show_opt(rt.option_map(f10, rt.string_rev_find(head, lambda c10: c10 == c, val3))) + " revPred=" + _show_opt(rt.option_map(f10, rt.string_rev_find(head, x418, val3))))
                     elif op == "fields":
                         return _pieces(_fields(head, 0, size + 1))
                     elif op == "split":
@@ -455,19 +455,19 @@ def run_pos(op: str, arg: str) -> str:
                         return _kinds(_pieces(tuple(map(f6, leanto_impl_string_split_inclusive_s(head, head2)))), _pieces(tuple(map(f6, leanto_impl_split_from(lambda x_2: x_2 == c, True, tuple(head), (), ())))), _pieces(tuple(map(f6, leanto_impl_split_from(lambda c14: "0" <= c14 and c14 <= "9", True, tuple(head), (), ())))))
                     elif op == "splitArray":
                         a = tuple(x21 for x21 in leanto_impl_split_from(lambda x_3: x_3 == c, False, tuple(head), (), ()))
-                        return str(len(a)) + " " + _pieces(a) + " legacy=" + _pieces(string_split_aux(head, lambda x75: x75 == c, 0, 0, ()))
+                        return rt.nat_repr(len(a)) + " " + _pieces(a) + " legacy=" + _pieces(string_split_aux(head, lambda x75: x75 == c, 0, 0, ()))
                     elif op == "slice":
                         sl = leanto_impl_string_drop_end("".join(tuple(head)[1:]), 1)
                         found = rt.option_map(f8, rt.string_find(sl, lambda c16: c16 == c, 0))
                         rev = rt.option_map(f8, rt.string_rev_find(sl, lambda c17: c17 == c, rt.string_utf8_size(sl)))
                         parts = tuple(map(f7, leanto_impl_split_from(lambda x_4: x_4 == c, False, tuple(sl), (), ())))
                         at_ = rt.option_map(lambda q3: _show_char_(leanto_impl_pos_get_(sl, q3)) + "/" + _br(rt.string_extract(sl, q3, rt.string_utf8_size(sl))) + "/" + _br(rt.string_extract(sl, 0, q3)), leanto_impl_pos_(sl, y2))
-                        return " ".join(_walk_slice(sl, 0, size + 1)) + " size=" + str(rt.string_utf8_size(sl)) + " end=" + str(rt.string_utf8_size(sl)) + " find?=" + _show_opt(found) + " rev=" + _show_opt(rev) + " split=" + _pieces(parts) + " at=" + _show_str_(at_) + " ins=" + _pieces(tuple(map(f7, leanto_impl_split_from(lambda x_5: x_5 == c, True, tuple(sl), (), ()))))
+                        return " ".join(_walk_slice(sl, 0, size + 1)) + " size=" + rt.nat_repr(rt.string_utf8_size(sl)) + " end=" + rt.nat_repr(rt.string_utf8_size(sl)) + " find?=" + _show_opt(found) + " rev=" + _show_opt(rev) + " split=" + _pieces(parts) + " at=" + _show_str_(at_) + " ins=" + _pieces(tuple(map(f7, leanto_impl_split_from(lambda x_5: x_5 == c, True, tuple(sl), (), ()))))
                     elif op == "substring":
                         sub = substring_raw_drop(string_to_raw_substring(head), 1)
                         def x567(c20: str) -> bool:
                             return "A" <= c20 and c20 <= "Z" or "a" <= c20 and c20 <= "z"
-                        return _br(substring_raw_to_string(substring_raw_take_while(sub, x567))) + " " + _br(substring_raw_to_string(substring_raw_drop_while(sub, x567))) + " " + str(substring_raw_bsize(sub)) + " " + str(substring_raw_pos_of(sub, c)) + " " + _br(substring_raw_to_string(substring_raw_extract(sub, 0, y2)))
+                        return _br(substring_raw_to_string(substring_raw_take_while(sub, x567))) + " " + _br(substring_raw_to_string(substring_raw_drop_while(sub, x567))) + " " + rt.nat_repr(substring_raw_bsize(sub)) + " " + rt.nat_repr(substring_raw_pos_of(sub, c)) + " " + _br(substring_raw_to_string(substring_raw_extract(sub, 0, y2)))
                     else:
                         return "bad op"
                 else:

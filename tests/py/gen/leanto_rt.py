@@ -80,6 +80,57 @@ def char_of_nat(n: int) -> str:
     return chr(n) if n < 0xD800 or 0xDFFF < n <= 0x10FFFF else "\0"
 
 
+# CPython limits int <-> str conversion to 4300 digits by default
+# (`sys.set_int_max_str_digits`, process-wide); Lean's `toString` and the
+# codecs have no limit. These convert in chunks of `_CHUNK` digits, each below
+# any limit a program can set (the least is 640), dividing and conquering so
+# the cost stays subquadratic.
+_CHUNK = 500
+_CHUNK_POW = 10**_CHUNK
+
+
+def nat_repr(n: int) -> str:
+    """`toString n` (`Nat` or `Int`), at any size."""
+    try:
+        return str(n)
+    except ValueError:
+        pass
+    if n < 0:
+        return "-" + nat_repr(-n)
+    pows = [_CHUNK_POW]  # pows[i] = 10 ** (_CHUNK * 2**i)
+    while pows[-1] <= n:
+        pows.append(pows[-1] * pows[-1])
+    out: list[str] = []
+
+    def go(n: int, i: int, pad: bool) -> None:
+        # n < pows[i + 1]: its digits, padded to _CHUNK * 2**(i + 1) if `pad`
+        if i < 0:
+            s = str(n)
+            out.append(s.zfill(_CHUNK) if pad else s)
+            return
+        hi, lo = divmod(n, pows[i])
+        if hi or pad:
+            go(hi, i - 1, pad)
+            go(lo, i - 1, True)
+        else:
+            go(lo, i - 1, False)
+
+    go(n, len(pows) - 2, False)
+    return "".join(out)
+
+
+def _parse_digits(s: str) -> int:
+    """`int(s)` for a string of ASCII digits (an optional `-`), at any size."""
+    if len(s) <= _CHUNK:
+        return int(s)
+    if s[0] == "-":
+        return -_parse_digits(s[1:])
+    k = _CHUNK
+    while 2 * k < len(s):
+        k *= 2
+    return _parse_digits(s[:-k]) * 10**k + _parse_digits(s[-k:])
+
+
 def panic_unless[A](ok: bool, msg: str, v: A) -> A:
     """A `!` accessor (`xs[i]!`, `Array.set!`, …): when `ok` is false (out of
     range), print Lean's panic message; the value is the accessor's own."""
@@ -926,11 +977,11 @@ _INT = re.compile(r"0|-?[1-9][0-9]*")
 def _decode_big(j: object, path: str, what: str, signed: bool) -> int:
     if not isinstance(j, str) or not (_INT if signed else _NAT).fullmatch(j):
         _fail(path, f"{what} as a string of decimal digits", j)
-    return int(j)
+    return _parse_digits(j)
 
 
 def _enc_big(v: int) -> Json:
-    return str(v)
+    return nat_repr(v)
 
 
 def _dec_nat(j: object, path: str) -> int:
@@ -956,6 +1007,8 @@ def uint_codec(bits: int) -> Codec[int]:
     if c is None:
 
         def dec(j: object, path: str) -> int:
+            if isinstance(j, str) and len(j) > 20 and _NAT.fullmatch(j):  # >= 10^20 > 2^64
+                raise DecodeError(path, f"{j} is out of range for UInt{bits}")
             n = _decode_big(j, path, f"a UInt{bits}", False)
             if n >> bits:
                 raise DecodeError(path, f"{n} is out of range for UInt{bits}")

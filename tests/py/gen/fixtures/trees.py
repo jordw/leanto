@@ -223,7 +223,7 @@ def tree_full(width: int, x: int, x2: str) -> Tree:
         return Node(label=x2, children=())
     else:
         n = rt.nat_sub(x, 1)
-        return Node(label=x2, children=tuple(tree_full(width, n, x2 + str(i)) for i in tuple(range(width))))
+        return Node(label=x2, children=tuple(tree_full(width, n, x2 + rt.nat_repr(i)) for i in tuple(range(width))))
 
 
 def tree_path(x: int) -> Tree:
@@ -241,7 +241,7 @@ def tree_path(x: int) -> Tree:
                     n2 = rt.stack_top(n_stack)
                     n_stack = rt.stack_pop(n_stack)
                     r2 = result
-                    result = Node(label=str(n2), children=rt.list_cons(r2, ()))
+                    result = Node(label=rt.nat_repr(n2), children=rt.list_cons(r2, ()))
                     continue
         else:
             n = rt.nat_sub(x, 1)
@@ -262,7 +262,7 @@ def value_render(x: Value) -> str:
             else:
                 return "false"
         case Num(n=n):
-            return str(n)
+            return rt.nat_repr(n)
         case Str(s=s):
             return "\"" + s + "\""
         case Arr(xs=xs):
@@ -431,7 +431,7 @@ def expr_render(x: Expr) -> str:
     """Lean: `Fixtures.Trees.Expr.render` (Fixtures/Trees.lean:161)."""
     match x:
         case Lit(n=n):
-            return str(n)
+            return rt.nat_repr(n)
         case Var(x=x3):
             return x3
         case Add(a=a, b=b):
@@ -482,14 +482,14 @@ def stmt_render_list(x: tuple[Stmt, ...]) -> str:
 def expr_chain(n: int) -> Expr:
     """Lean: `Fixtures.Trees.Expr.chain` (Fixtures/Trees.lean:177)."""
     def _f(i: int) -> Stmt:
-        x3 = "x" + str(i)
+        x3 = "x" + rt.nat_repr(i)
         if i == 0:
             return Assign(x=x3, e=Lit(n=1))
         else:
-            return Assign(x=x3, e=Add(a=Var(x="x" + str(rt.nat_sub(i, 1))), b=Lit(n=1)))
+            return Assign(x=x3, e=Add(a=Var(x="x" + rt.nat_repr(rt.nat_sub(i, 1))), b=Lit(n=1)))
     assigns = tuple(map(_f, tuple(range(n))))
     x29: tuple[Stmt, ...] = ()
-    return Block(body=assigns + rt.list_cons(IfPos(cond=Var(x="x0"), then_s=rt.list_cons(Assign(x="y", e=Lit(n=7)), x29), else_s=rt.list_cons(Skip(), x29)), x29), result=Mul(a=Var(x="x" + str(rt.nat_sub(n, 1))), b=Lit(n=2)))
+    return Block(body=assigns + rt.list_cons(IfPos(cond=Var(x="x0"), then_s=rt.list_cons(Assign(x="y", e=Lit(n=7)), x29), else_s=rt.list_cons(Skip(), x29)), x29), result=Mul(a=Var(x="x" + rt.nat_repr(rt.nat_sub(n, 1))), b=Lit(n=2)))
 
 
 def even_of_nat(x: int) -> Even:
