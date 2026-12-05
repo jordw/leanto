@@ -130,6 +130,9 @@ language. Where the generated code still grows faster than the Lean
 Generated Java needs Java 21 or later (record patterns in `switch`,
 `List.getFirst`/`reversed`); bin/test compiles it with `javac --release 21`.
 
-Not yet: published runtime packages (each runtime is a file written next to
-the generated code; manifests are in `runtime/*/`) and more than one `--to`
-per `leanto gen` run.
+Not yet: runtimes on package registries (npm, crates.io, PyPI, RubyGems,
+Maven Central), and more than one `--to` per `leanto gen` run. Every
+runtime is a file written next to the generated code by default; with
+`--runtime package` it is installed straight from the GitHub repository at
+the release tag ([guide.md](guide.md#install-the-runtime)), which works from
+the first release after 0.2.0 (the tag `v0.2.0` predates that layout).
