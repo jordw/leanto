@@ -23,7 +23,7 @@ is installable straight from the public GitHub repository at the tag
 | rs | crate `leanto-rt` (Cargo git dependency) | `pub use leanto_rt as rt;` |
 | py | `leanto-runtime` (pip, git URL) | `import leanto_rt as rt` |
 | rb | gem `leanto-runtime` (Bundler, git) | `require "leanto/runtime"` |
-| java | `com.github.jordw.leanto:leanto-runtime` (JitPack) | `leanto.rt.*` from the jar |
+| java | `com.github.jordw:leanto` (JitPack) | `leanto.rt.*` from the jar |
 
 A runtime's helpers are leanto's internals (any version may add or change
 one), so generated code needs the runtime of exactly its own leanto version.

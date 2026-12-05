@@ -155,7 +155,7 @@ someone asks for it. Ask for it now, so the first user does not wait or hit
 a failed build:
 
 ```sh
-curl -fsS "https://jitpack.io/com/github/jordw/leanto/leanto-runtime/v$V/leanto-runtime-v$V.pom" -o /dev/null; echo $?
+curl -fsS "https://jitpack.io/com/github/jordw/leanto/v$V/leanto-v$V.pom" -o /dev/null; echo $?
 curl -fsS "https://jitpack.io/com/github/jordw/leanto/v$V/build.log" | tail -20
 ```
 
@@ -206,8 +206,8 @@ mkdir rb && (cd rb &&
 
 # Java 21+: JitPack (step 7 first)
 mvn -q dependency:get -DremoteRepositories=https://jitpack.io \
-  -Dartifact="com.github.jordw.leanto:leanto-runtime:v$V" &&
-  javap -constants -cp ~/.m2/repository/com/github/jordw/leanto/leanto-runtime/v$V/leanto-runtime-v$V.jar leanto.rt.Rt | grep VERSION_
+  -Dartifact="com.github.jordw:leanto:v$V" &&
+  javap -constants -cp ~/.m2/repository/com/github/jordw/leanto/v$V/leanto-v$V.jar leanto.rt.Rt | grep VERSION_
 
 # Lake: a host project requiring leanto at the tag
 mkdir host && (cd host &&

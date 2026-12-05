@@ -239,7 +239,7 @@ repository at the release tag, with no registry account
 | Rust | `leanto-rt = { git = "https://github.com/jordw/leanto", tag = "v0.3.0" }` (written into the generated `Cargo.toml`) |
 | Python (3.12+) | `pip install "leanto-runtime @ git+https://github.com/jordw/leanto@v0.3.0#subdirectory=runtime/py"` |
 | Ruby | `gem "leanto-runtime", git: "https://github.com/jordw/leanto", tag: "v0.3.0", glob: "runtime/rb/*.gemspec"` |
-| Java | `com.github.jordw.leanto:leanto-runtime:v0.3.0` from `https://jitpack.io` |
+| Java | `com.github.jordw:leanto:v0.3.0` from `https://jitpack.io` |
 
 The version is always leanto's own, checked by the generated code. These
 installs work from 0.3.0 on (the `v0.2.0` tag predates the package layout);

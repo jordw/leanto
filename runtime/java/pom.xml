@@ -4,7 +4,7 @@
      instead (the default, "runtime file", copies them next to the code). Not on Maven
      Central: JitPack builds it from the repository at the tag v<version>
      (jitpack.yml at the repository root), as
-       com.github.jordw.leanto:leanto-runtime:v0.3.0
+       com.github.jordw:leanto:v0.3.0
      from the repository https://jitpack.io (docs/guide.md, "Install the runtime"). -->
 <project xmlns="http://maven.apache.org/POM/4.0.0"
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"

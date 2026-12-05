@@ -309,7 +309,7 @@ the version is always leanto's own):
 | `rs` | nothing: the generated `Cargo.toml` has `leanto-rt = { git = "https://github.com/jordw/leanto", tag = "v0.3.0", default-features = false }` (with `features = ["bigint"]` when the code uses `Nat` or `Int`) | `pub use leanto_rt as rt;` (host code: `<crate>::rt`) |
 | `py` | `pip install "leanto-runtime @ git+https://github.com/jordw/leanto@v0.3.0#subdirectory=runtime/py"` (the same line in `requirements.txt` or `pyproject.toml` dependencies) | `import leanto_rt as rt` (typed: `py.typed`; Python 3.12+) |
 | `rb` | Gemfile: `gem "leanto-runtime", git: "https://github.com/jordw/leanto", tag: "v0.3.0", glob: "runtime/rb/*.gemspec"` | `require "leanto/runtime"` |
-| `java` | JitPack: repository `https://jitpack.io`, dependency `com.github.jordw.leanto:leanto-runtime:v0.3.0` (Gradle: `implementation("com.github.jordw.leanto:leanto-runtime:v0.3.0")`) | `leanto.rt.*` from the jar (Java 21+) |
+| `java` | JitPack: repository `https://jitpack.io`, dependency `com.github.jordw:leanto:v0.3.0` (Gradle: `implementation("com.github.jordw:leanto:v0.3.0")`) | `leanto.rt.*` from the jar (Java 21+) |
 
 The runtime's helpers are leanto's internals and change between versions,
 so generated code needs the runtime of exactly the leanto version that
