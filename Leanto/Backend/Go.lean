@@ -1743,7 +1743,8 @@ def generate (mods : Array Module) (modPath : String := "leanto.gen") (codecs : 
     let tys := m.types.map (·.name)
     let shared := m.shared.map fun (n, us) => if tys.contains n then (n, us ++ [leanFns]) else (n, us)
     let shared := shared ++ (tys.filter fun n => !m.shared.any (·.1 == n)).map (·, [leanFns])
-    #[{ m with fns := [], shared }, { m with name := leanFns, types := [] }]
+    let fnMod := { m with name := leanFns, types := [] }
+    if m.types.isEmpty then #[fnMod] else #[{ m with fns := [], shared }, fnMod]
   let mut symbols : Std.HashMap Name Symbol := {}
   let mut ctors : Std.HashMap (Name × String) String := {}
   let mut types : Std.HashMap Name TypeDecl := {}
