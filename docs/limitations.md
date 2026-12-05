@@ -14,7 +14,9 @@ hit the first two items below.
   hash table layout and insertion history, which host maps don't reproduce.
   Membership, insertion, removal, size, `∪`, `∩`, `\`, `filter`, `all`,
   `any`, `==`, `ofList` and `insertMany` work; keys can be pairs, structures
-  and enums; and `toList`/`keys`/`values` are allowed when the result only
+  and enums whose `BEq` is equality by value (derived, or from `deriving
+  DecidableEq`: a hand-written `BEq` on a key type is rejected, wherever the
+  table lives, since generated maps compare keys field by field); and `toList`/`keys`/`values` are allowed when the result only
   reaches order-blind code (`HashSet.ofList (s.toList.map f)`, `any`,
   `length`). Otherwise keep a list of the keys next to the map.
 - **`Float`, `IO` and `partial` definitions**, on purpose (2 corpus programs
@@ -32,6 +34,11 @@ hit the first two items below.
   is its contents. Positions within the slice work.
 - **`for` over a `Subarray`** (`for x in arr[a:b]`): loop over
   `arr.extract a b` instead. `for` over an `Array` works.
+- **Modules whose names differ only in case** (`App.Util` and `App.util`):
+  Java packages are lowercase and Rust and Python modules snake_case, so
+  both would be one file. `leanto gen` stops with an error naming both
+  modules (any language whose two output paths would be equal, or equal but
+  for case, which is one file on macOS and Windows). Rename one.
 - **`sorry`, user `@[implemented_by]`, and unproved user `@[csimp]`
   lemmas** behind exported code, on purpose: a `sorry` (even in a proof,
   `Nat53.mk n (by sorry)`) lets a value break its type; `@[implemented_by
@@ -80,19 +87,41 @@ hit the first two items below.
   parameters stays a recursion in TypeScript, Ruby, Python, Java and Go,
   whose closures would see the loop's later values; Rust, whose closures
   capture a clone, runs it as a loop (`Leanto.IR.tailLoops`, audit/rs R5).
-- **JSON codecs of deep values:** how deep a value the generated codecs
-  decode, per language:
-  - TypeScript: any depth (a work stack once the call stack runs out;
+  In Java, the JSON codecs also use the host's stack (one or two frames
+  per level), as do a recursion through a lambda (`Rose.depth` folding over
+  children: three frames per level, the function, `Rt.foldl` and the
+  lambda) and the methods the JVM generates
+  for records (`equals`, `hashCode`, `toString`, which host code also calls,
+  for instance by putting values in a `HashSet`); derived `==` on a
+  recursive type is a loop. Measured on a value nested n levels deep
+  (audit/java, `StackOverflowError` from the first n listed):
+
+  | Java, n levels deep | default thread stack | `-Xss512k` (common for thread pools) |
+  |---|---|---|
+  | through `foldl` and a lambda | 10,000 | 1,000 |
+  | `toJson`, `fromJson` | 10,000 (decoding is now refused past 512 levels) | 3,000 (`toJson`), 1,000 (`fromJson`) |
+  | record `hashCode`, `toString` | 10,000 | 1,000 |
+  | record `equals` | 3,000 | 1,000 |
+
+  Lean runs all of these at 100,000. For deeper values run the work on a
+  thread with a bigger stack (`new Thread(null, task, "deep", 512 << 20)`).
+- **JSON nesting:** decoders never overflow the stack on deep JSON; past
+  a limit they throw their `DecodeError`. Lean has no limit. Per language:
+  - TypeScript: none (a work stack once the call stack runs out;
     `rt.stringifyJson` for the text, docs/typescript.md).
-  - Python: a `DecodeError` (`nested too deeply`), never a
-    `RecursionError`, past about 35,000 levels (a chain of structures).
-  - Ruby: a `DecodeError` past 10,000 levels (`MAX_NESTING`), or earlier if
-    Ruby's stack runs out first.
-  - Go: a `DecodeError` past 100,000 levels (`rt.MaxJSONDepth`).
-  - Rust: a `DecodeError` past 512 levels (`rt::MAX_JSON_DEPTH`; see "Deep values
-    in Rust" below).
-  - Java: a `StackOverflowError` on values nested some thousands deep, not
-    a `DecodeError` (still open).
+  - Python: about 35,000 levels (`nested too deeply`, never a
+    `RecursionError`).
+  - Ruby: 10,000 (`MAX_NESTING`; less if Ruby's stack runs out first, also
+    a `DecodeError`).
+  - Go: 100,000 (`rt.MaxJSONDepth`).
+  - Rust: 512 arrays and objects (`rt::MAX_JSON_DEPTH`; see "Deep values in
+    Rust" below).
+  - Java: 512 arrays and objects (`$: nested too deeply (more than 512
+    arrays and objects)`).
+
+  So in Java and Rust a recursive value deeper than that (a `Chain` of more
+  than about 250 links, a tree of depth above about 250 whose node is an
+  object holding an array of children) encodes but does not decode.
 - **Nested and mutual inductive types** (a tree whose nodes hold a `List` of
   children, a JSON-like value nested through `Array` and pairs, `mutual`
   expression and statement types) work, with structural or mutual recursion,
@@ -108,6 +137,48 @@ hit the first two items below.
   shows them (`mkHolder` returns a `Holder_at_OptionT<bigint>`). Host code
   must not instantiate a generic `@[leanto]` function's own type parameter
   with a nullable type itself: in TypeScript `lastOf<bigint | null>([null])`
+  returns `null` where Lean returns `some none`. Call it at a non-`Option`
+  type, or export a function at the concrete `Option` type, which leanto
+  then copies.
+- **Java lists and maps from host code** are copied when a `@[leanto]`
+  function or a record constructor receives a mutable one (`ArrayList`,
+  `HashMap`, `LinkedList`; O(n)), so later host changes cannot reach a Lean
+  value; immutable JDK collections and lists leanto built are kept as they
+  are (guide.md, "Lists and maps your code passes in"). Not covered: lists
+  inside a value of a generic type parameter (`Pair<A, B>` at `A :=
+  List Nat` passed where the function is generic) and lists returned by a
+  host function value: the host must not change those afterwards.
+- **`panic!`** and the `!` accessors print Lean's message to stderr and
+  return the type's `default`, as Lean does.
+- **JSON codecs check what Lean's types promise.** `Fin n`, `Vector α n`,
+  subtypes and proof fields have no counterpart in the generated types (a
+  `Fin 3` is a `Nat`), so decoders check them, in every language, and throw
+  the language's `DecodeError` with the JSON path:
+  - `Fin n`: below `n` (`$.cursor: 7 is out of range for Fin 3`), also
+    inside lists, options, pairs, maps and generic types (`List (Fin 4)`,
+    `Box (Fin 5)`);
+  - `Vector α n`: exactly `n` elements (`$.cells: expected a Vector of 3
+    elements, got an array of 1`), then the elements;
+  - a proof field, a `Fin`/`Vector` whose bound is another field (`pos :
+    Fin len`) and a subtype field: `decide` of the proposition, generated
+    from Lean as a function `T.<field>_ok` of the fields it reads, after the
+    constructor's fields are decoded (`$: violates pos (n > 0)`).
+
+  When a decoder cannot check one (the proposition is not decidable, as
+  `∃ k, n = 2 * k`; `decide` of it does not translate; a bound inside
+  another type is not a number, as `List (Fin len)`; a subtype or
+  `String.Pos` inside another type), `leanto gen` refuses to write codecs
+  and reports where. Generate with `--no-codecs` and decode into a type
+  without the refinement, then build values with a function that checks
+  it. Values built by generated code always hold; host code that builds a
+  record or object directly (not through a decoder) is not checked.
+- **Values host code passes in must be in their Lean type.** Records and
+  `@[leanto]` functions do not check scalars on entry: a negative `Nat` or
+  `Int` where a `Nat` is expected, a `UInt8` of 300, a surrogate `Char`, a
+  `Fin 3` of 7, or a structure whose proof field is false gives a result
+  Lean cannot (in Java, `natFact(-1)` is `false` for a theorem that holds
+  for every `Nat`). Decode untrusted input with the generated codecs,
+  which check all of these.
   would return `null` where Lean returns `some none`, so TypeScript bounds
   those parameters `extends {}` and tsc rejects it (Ruby and Python cannot
   check it). Call it at a non-`Option` type, or export a function at the
@@ -324,6 +395,9 @@ apps/refund/host/). `leanto replay` needs `Leanto.EncodeJson` and
 `Leanto.DecodeJson` for the workflow's types, and `DecodeJson` cannot be
 derived for a type with a proof field (`Nat53`, a structure with an
 invariant).
+
+Generated Java needs Java 21 or later (record patterns in `switch`,
+`List.getFirst`/`reversed`); bin/test compiles it with `javac --release 21`.
 
 Not yet: runtimes on package registries (npm, crates.io, PyPI, RubyGems,
 Maven Central), and more than one `--to` per `leanto gen` run. Every

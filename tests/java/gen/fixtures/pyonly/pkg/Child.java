@@ -3,6 +3,7 @@ package fixtures.pyonly.pkg;
 
 import fixtures.pyonly.Pkg;
 import java.math.BigInteger;
+import leanto.rt.Rt;
 
 /** Lean module `Fixtures.PyOnly.Pkg.Child`. */
 public final class Child {

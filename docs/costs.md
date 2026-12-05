@@ -25,12 +25,25 @@ Two checks keep it true:
   "Worse than Lean" column is that expectation: fixing a row means
   changing its cell, and the benchmark then proves the fix.
 
+**Constant factors.** The asymptotic costs below hide one large constant:
+`Nat` and `Int` are arbitrary-precision in every language, and Java's
+`BigInteger` allocates on every operation where Lean computes on unboxed
+small numbers (Go and Rust have a 64-bit fast path; the other languages
+were not measured). Measured (audit/java, `Probe/Bench.lean`,
+best of 3): Collatz step counts for 1..10⁶ in `Nat` take 580 ms in compiled
+Lean and 6.7 s in Java (11.5×); in `UInt64` with a `Nat` fuel counter, 149
+ms and 2.1 s. In a hot arithmetic loop whose values fit, use `UInt64`,
+`Nat53` or `Int53` (`Leanto.Nat53`: the host's plain number, a `long` in
+Java) and keep `Nat` for values that can grow.
+
 Notation: n is the size of the list, array, map or string; k an index or
 count argument; m the size of the second operand. Lean's costs assume its
 reference counting: an update is in place when nothing else holds the value
 ("unique") and copies otherwise ("shared"). Arbitrary-precision numbers
 cost O(digits) per operation everywhere; "O(1)" below means on numbers that
-fit a machine word. A `(log n)` entry is worse by a logarithmic factor only,
+fit a machine word. Converting a big number to or from decimal (`nat_repr`,
+`int_repr`, the JSON codecs) is subquadratic in every language (a million
+digits in under 2 s). A `(log n)` entry is worse by a logarithmic factor only,
 which the benchmarks cannot resolve.
 
 Constant factors are not in the tables. One worth knowing: Go's `rt.Nat`

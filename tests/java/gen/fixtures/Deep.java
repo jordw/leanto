@@ -12,6 +12,7 @@ public final class Deep {
 
   /** Lean: `Fixtures.Deep.sumList` (Fixtures/Deep.lean:10) */
   public static BigInteger sumList(List<BigInteger> x) {
+    x = Rt.inList(x);
     List<BigInteger> headStack = Rt.stackNew();
     BigInteger depth = BigInteger.ZERO;
     int i = 0;
@@ -42,6 +43,7 @@ public final class Deep {
 
   /** Lean: `Fixtures.Deep.doubleAll` (Fixtures/Deep.lean:15) */
   public static List<BigInteger> doubleAll(List<BigInteger> x) {
+    x = Rt.inList(x);
     List<BigInteger> headStack = Rt.stackNew();
     BigInteger depth = BigInteger.ZERO;
     int i = 0;
@@ -71,6 +73,7 @@ public final class Deep {
 
   /** Lean: `Fixtures.Deep.maxList` (Fixtures/Deep.lean:20) */
   public static BigInteger maxList(List<BigInteger> x) {
+    x = Rt.inList(x);
     List<BigInteger> headStack = Rt.stackNew();
     BigInteger depth = BigInteger.ZERO;
     int i = 0;
@@ -107,6 +110,7 @@ public final class Deep {
 
   /** Lean: `Fixtures.Deep.alternate` (Fixtures/Deep.lean:27) */
   public static BigInteger alternate(List<BigInteger> x, boolean x2) {
+    x = Rt.inList(x);
     List<BigInteger> headStack = Rt.stackNew();
     List<BigInteger> siteStack = Rt.stackNew();
     BigInteger depth = BigInteger.ZERO;
@@ -161,6 +165,7 @@ public final class Deep {
 
   /** Lean: `Fixtures.Deep.evens` (Fixtures/Deep.lean:33) */
   public static List<BigInteger> evens(List<BigInteger> x) {
+    x = Rt.inList(x);
     List<BigInteger> headStack = Rt.stackNew();
     BigInteger depth = BigInteger.ZERO;
     int i = 0;
@@ -195,6 +200,8 @@ public final class Deep {
 
   /** Lean: `Fixtures.Deep.addDigits` (Fixtures/Deep.lean:38) */
   public static List<BigInteger> addDigits(List<BigInteger> x, List<BigInteger> x2, BigInteger x3) {
+    x = Rt.inList(x);
+    x2 = Rt.inList(x2);
     List<BigInteger> x7Stack = Rt.stackNew();
     List<BigInteger> x13Stack = Rt.stackNew();
     List<BigInteger> x20Stack = Rt.stackNew();
@@ -330,6 +337,7 @@ public final class Deep {
 
   /** Lean: `Fixtures.Deep.insert` (Fixtures/Deep.lean:52) */
   public static List<BigInteger> insert(BigInteger x, List<BigInteger> x2) {
+    x2 = Rt.inList(x2);
     List<BigInteger> headStack = Rt.stackNew();
     BigInteger depth = BigInteger.ZERO;
     int i = 0;
@@ -374,6 +382,7 @@ public final class Deep {
 
   /** Lean: `Fixtures.Deep.isort` (Fixtures/Deep.lean:57) */
   public static List<BigInteger> isort(List<BigInteger> x) {
+    x = Rt.inList(x);
     List<BigInteger> headStack = Rt.stackNew();
     BigInteger depth = BigInteger.ZERO;
     int i = 0;
@@ -404,6 +413,7 @@ public final class Deep {
 
   /** Lean: `Fixtures.Deep.joinWith` (Fixtures/Deep.lean:61) */
   public static String joinWith(String sep, List<String> x) {
+    x = Rt.inList(x);
     List<String> headStack = Rt.stackNew();
     List<String> sepStack = Rt.stackNew();
     BigInteger depth = BigInteger.ZERO;
@@ -456,6 +466,7 @@ public final class Deep {
 
   /** Lean: `Fixtures.Deep.describe` (Fixtures/Deep.lean:67) */
   public static String describe(List<BigInteger> xs) {
+    xs = Rt.inList(xs);
     return "len=" + BigInteger.valueOf(xs.size()).toString() + " sum=" + Rt.foldl(xs, BigInteger.ZERO, (BigInteger x1, BigInteger x2) -> x1.add(x2)).toString() + " first=" + Rt.headD(xs, BigInteger.ZERO).toString() + " last=" + Lean.List_getLastD(xs, BigInteger.ZERO).toString();
   }
 }

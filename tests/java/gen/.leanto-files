@@ -25,12 +25,14 @@ fixtures/JsonNames.java
 fixtures/Lib.java
 fixtures/Literals.java
 fixtures/LoopClosures.java
+fixtures/MapKeys.java
 fixtures/Modify.java
 fixtures/NestedOption.java
 fixtures/Numbers.java
 fixtures/Partial.java
 fixtures/Perf.java
 fixtures/Printing.java
+fixtures/Refined.java
 fixtures/Regress.java
 fixtures/Semantics.java
 fixtures/Spike.java
@@ -43,6 +45,10 @@ fixtures/UnusedParam.java
 fixtures/Updates.java
 fixtures/UserInstances.java
 fixtures/Visibility.java
+fixtures/javanames/Ctors.java
+fixtures/javanames/ObjectMethods.java
+fixtures/javanames/String.java
+fixtures/javanames/Types.java
 fixtures/pyonly/Pkg.java
 fixtures/pyonly/pkg/Child.java
 fixtures/regress/Child.java

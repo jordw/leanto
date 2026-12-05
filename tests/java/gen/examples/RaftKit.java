@@ -106,6 +106,10 @@ public final class RaftKit {
 
   /** Lean: `Examples.RaftKit.Persistent` */
   public record Persistent(BigInteger currentTerm, Optional<BigInteger> votedFor, List<Raft.Entry> log) {
+    public Persistent {
+      log = Rt.inList(log);
+    }
+
     /** JSON codec of `Persistent` (Lean `Examples.RaftKit.Persistent`, docs/design.md §3.5). */
     public static final Codec<RaftKit.Persistent> CODEC = Codec.of(
         (v, out) -> {
@@ -138,7 +142,11 @@ public final class RaftKit {
 
   /** Lean: `Examples.RaftKit.HostEvent` */
   public sealed interface HostEvent {
-    record Stepped(BigInteger node, Persistent state, boolean leader, BigInteger commit, List<Raft.Packet> outbox) implements HostEvent {}
+    record Stepped(BigInteger node, Persistent state, boolean leader, BigInteger commit, List<Raft.Packet> outbox) implements HostEvent {
+      public Stepped {
+        outbox = Rt.inList(outbox);
+      }
+    }
     record Stored(BigInteger node, Persistent state) implements HostEvent {}
     record Sent(BigInteger id, BigInteger node, Raft.Packet packet) implements HostEvent {}
     record Delivered(BigInteger id, BigInteger node, Raft.Packet packet) implements HostEvent {}
@@ -289,6 +297,20 @@ public final class RaftKit {
 
   /** Lean: `Examples.RaftKit.Audit` */
   public record Audit(BigInteger size, Faults declared, BigInteger events, BigInteger sentCount, Map<BigInteger, Raft.Packet> packets, Map<BigInteger, BigInteger> deliveries, Map<Pair<BigInteger, BigInteger>, BigInteger> linkTop, List<Persistent> current, List<Persistent> previous, List<Persistent> stored, List<List<Raft.Packet>> unsent, List<Boolean> leading, List<BigInteger> counts, Optional<Violation> violation, List<Pair<BigInteger, BigInteger>> elections, List<Raft.Entry> committed, Optional<Pair<BigInteger, String>> broken) {
+    public Audit {
+      packets = Rt.inMap(packets);
+      deliveries = Rt.inMap(deliveries);
+      linkTop = Rt.inMap(linkTop);
+      current = Rt.inList(current);
+      previous = Rt.inList(previous);
+      stored = Rt.inList(stored);
+      unsent = Rt.inList(unsent, in$0 -> Rt.inList(in$0));
+      leading = Rt.inList(leading);
+      counts = Rt.inList(counts);
+      elections = Rt.inList(elections);
+      committed = Rt.inList(committed);
+    }
+
     /** JSON codec of `Audit` (Lean `Examples.RaftKit.Audit`, docs/design.md §3.5). */
     public static final Codec<RaftKit.Audit> CODEC = Codec.of(
         (v, out) -> {
@@ -534,6 +556,7 @@ public final class RaftKit {
 
   /** Lean: `Examples.Raft.Node.recover` (Examples/RaftKit.lean:186) */
   public static Raft.Node Raft_Node_recover(BigInteger id, List<BigInteger> peers, Persistent p) {
+    peers = Rt.inList(peers);
     Raft.Node x = Raft.Node_init(id, peers);
     return new Raft.Node(x.id(), x.peers(), p.currentTerm(), p.votedFor(), p.log(), x.role(), x.commitIndex(), x.leader(), x.heard(), x.votes(), x.nextIndex(), x.matchIndex());
   }
@@ -695,7 +718,7 @@ public final class RaftKit {
     String y;
     Raft.Msg x = p.msg();
     switch (x) {
-      case Raft.Msg.RequestVote(var term, _, _) -> {
+      case Raft.Msg.RequestVote(var term, var unused, var unused2) -> {
         y = "requestVote t" + term.toString();
       }
       case Raft.Msg.Vote(var term2, var granted) -> {
@@ -706,10 +729,10 @@ public final class RaftKit {
           y = x9 + "no";
         }
       }
-      case Raft.Msg.AppendEntries(var term3, _, _, _, _) -> {
+      case Raft.Msg.AppendEntries(var term3, var unused3, var unused4, var unused5, var unused6) -> {
         y = "append t" + term3.toString();
       }
-      case Raft.Msg.AppendReply(var term4, var success, _) -> {
+      case Raft.Msg.AppendReply(var term4, var success, var unused7) -> {
         String x23 = "appendReply t" + term4.toString() + " ";
         if (success) {
           y = x23 + "ok";
@@ -973,6 +996,7 @@ public final class RaftKit {
 
   /** Lean: `Examples.RaftKit.audit` (Examples/RaftKit.lean:381) */
   public static Audit audit(Faults declared, BigInteger size, List<HostEvent> trace) {
+    trace = Rt.inList(trace);
     return Rt.foldl(trace, Audit_init(declared, size), (Audit a, HostEvent e) -> Audit_step(a, e));
   }
 

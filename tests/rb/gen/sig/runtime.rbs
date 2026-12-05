@@ -92,6 +92,8 @@ module Leanto
     def self.char_codec: () -> Codec[String]
     def self.unit_codec: () -> Codec[nil]
     def self.list_codec: [A] (Codec[A]) -> Codec[Array[A]]
+    def self.fin_codec: (Integer bound) -> Codec[Integer]
+    def self.vector_codec: [A] (Codec[A], Integer size) -> Codec[Array[A]]
     def self.option_codec: [A] (Codec[A]) -> Codec[A?]
     def self.boxed_option_codec: [A] (Codec[A]) -> Codec[Some[A]?]
     def self.except_codec: [E, A] (Codec[E], Codec[A]) -> Codec[Ok[A] | Err[E]]

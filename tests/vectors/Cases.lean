@@ -81,7 +81,7 @@ def main : IO Unit := do
   let posPats := [",", "", "é", "😀", "ab", "l"]
   let posPatArgs := posStrs.flatMap fun s => posPats.map fun p => s!"{s}|{p}|0"
   -- (`""` too: a search for the empty pattern from every position)
-  let posNumArgs := posStrs.flatMap fun s => [",", "😀", ""].flatMap fun p => [0, 1, 2, 3, 5, 100].map fun n => s!"{s}|{p}|{n}"
+  let posNumArgs := posStrs.flatMap fun s => [",", "😀", ""].flatMap fun p => [0, 1, 2, 3, 5, 100, 4294967297, 18446744073709551616].map fun n => s!"{s}|{p}|{n}"
   -- the operations that ignore the pattern and the number run once per string
   let posOnce := posStrs.map fun s => s!"{s}|,|0"
   let pos := (["raw", "extract", "walk", "pos", "bangs"].flatMap fun w => posOnce.map (s!"pos.{w}", ·)) ++
@@ -132,6 +132,9 @@ def main : IO Unit := do
     "pushLoop", "pushShared", "setLoop", "setFor", "recShare", "pushCalls", "pushField", "setField", "fieldPush", "stepLoop", "nestedField",
     "fieldShared", "strPush", "strAppend", "strLength", "posWalk", "posOpt", "posFields", "posFresh", "posFindStr", "mapInsert",
     "mapShared", "mapTwoVersions", "mapGetPresent"].flatMap fun w => [0, 1, 7].map fun k => (s!"perf.{w}", toString k)
+  -- hash tables in locals keyed by value (`Fixtures.MapKeys`)
+  let keys := ["struct", "nested", "enum", "decEq", "pair", "strings", "loop", "lists"].flatMap fun w =>
+    ["", "a", "ab,ab", "abc,xyz,abc,de", "héllo,😀,hello,𝄞x,ab,abcdefg,abc", "x,y,x,yy,zzz,y"].map (s!"keys.{w}", ·)
   let perfs := perfs ++ ["treeDeep", "treeSmall", "treeBalanced", "mutualDeep", "evalDeep", "evalSmall"].flatMap
     fun w => [0, 1, 7, 30].map fun k => (s!"perf.{w}", toString k)
   -- `UIntN` literals typed by their context (`Fixtures.Literals`)
@@ -144,6 +147,6 @@ def main : IO Unit := do
   let modifies := ["nats", "strs"].flatMap fun w => [0, 1, 4].map fun k => (s!"modify.{w}", toString k)
   -- `Option.getD` with an empty default (`Fixtures.Defaults`)
   let defaults := ["list", "str", "map"].flatMap fun w => [0, 3].map fun k => (s!"defaults.{w}", toString k)
-  let cases := (deep ++ recs ++ parse ++ affixes ++ jps ++ enums ++ n53s ++ i53s ++ leases ++ fins ++ trees ++ nested ++ strs ++ pos ++ arrays ++ generic ++ partials ++ usizes ++ prints ++ globals ++ aliases ++ perfs ++ lits ++ loopfns ++ modifies ++ defaults).map fun (w, a) =>
+  let cases := (deep ++ recs ++ parse ++ affixes ++ jps ++ enums ++ n53s ++ i53s ++ leases ++ fins ++ trees ++ nested ++ strs ++ pos ++ arrays ++ generic ++ partials ++ usizes ++ prints ++ globals ++ aliases ++ keys ++ perfs ++ lits ++ loopfns ++ modifies ++ defaults).map fun (w, a) =>
     Json.mkObj [("which", .str w), ("arg", .str a), ("result", .str (run w a))]
   IO.println (Json.arr cases.toArray).pretty

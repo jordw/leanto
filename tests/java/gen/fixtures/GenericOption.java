@@ -18,6 +18,10 @@ public final class GenericOption {
 
   /** Lean: `Fixtures.GenericOption.Holder._boxed.OptionT` */
   public record Holder_at_OptionT<T>(Optional<Optional<T>> v, List<Optional<T>> all) {
+    public Holder_at_OptionT {
+      all = Rt.inList(all);
+    }
+
     /** JSON codec of `Holder_at_OptionT` (Lean `Fixtures.GenericOption.Holder._boxed.OptionT`, docs/design.md §3.5). */
     public static <T> Codec<GenericOption.Holder_at_OptionT<T>> codec(Codec<T> cT) {
       return Codec.of(
@@ -225,6 +229,7 @@ public final class GenericOption {
 
   /** Lean: `Fixtures.GenericOption.mkHolder` (Fixtures/GenericOption.lean:57) */
   public static Holder_at_OptionT<BigInteger> mkHolder(List<Optional<BigInteger>> xs) {
+    xs = Rt.inList(xs);
     return holderLast_at_OptionT(new Holder_at_OptionT<>(Optional.empty(), xs));
   }
 
@@ -275,6 +280,7 @@ public final class GenericOption {
 
   /** Lean: `Fixtures.GenericOption.holderOfOpts` (Fixtures/GenericOption.lean:96) */
   public static <B> Holder_at_OptionT<B> holderOfOpts(List<Optional<B>> xs) {
+    xs = Rt.inList(xs);
     return holderOpts(xs);
   }
 
@@ -525,7 +531,7 @@ public final class GenericOption {
       case Tree.Leaf() -> {
         return true;
       }
-      case Tree.Node(_, _, _) -> {
+      case Tree.Node(var unused, var unused2, var unused3) -> {
         return false;
       }
     }

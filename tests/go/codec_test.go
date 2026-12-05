@@ -166,6 +166,12 @@ func kase(kind string, args []string) check {
 			pair(uint8(255), pair(uint16(65535), pair(uint32(4294967295), uint64(18446744073709551615)))))
 	case "builtin.ints":
 		return c(rt.ListCodec(rt.IntCodec()), []rt.Int{z(0), z(-1), z(1), rt.IntFromString("-18446744073709551617")})
+	case "builtin.bigNats":
+		k := natOf(args[0])
+		return c(rt.ListCodec(rt.NatCodec()), []rt.Nat{n(7).Pow(k), n(10).Pow(k).Add(n(1))})
+	case "builtin.bigInts":
+		k := natOf(args[0])
+		return c(rt.ListCodec(rt.IntCodec()), []rt.Int{n(7).Pow(k).ToInt().Neg(), n(10).Pow(k).Add(n(1)).ToInt().Neg()})
 	case "builtin.map":
 		return c(rt.MapCodec(rt.ProdCodec(rt.StringCodec(), rt.NatCodec()), rt.BoolCodec()), rt.MapOf(map[rt.Pair[string, rt.Nat]]bool{
 			pair("b", n(2)): true, pair("a", n(10)): false, pair("a", n(9)): true}))
@@ -221,7 +227,7 @@ func TestCodecsAgreeWithLeansEncodingOnEveryVector(t *testing.T) {
 		chk(t, v.JSON, v.Kind+" "+strings.Join(v.Args, " "))
 	}
 	// the TypeScript test's kinds: every one has vectors
-	eq(t, len(seen), 47, "kinds seen")
+	eq(t, len(seen), 49, "kinds seen")
 }
 
 // random is a small seeded generator (the TypeScript and Rust tests').
@@ -457,6 +463,11 @@ func TestDecodersRejectMalformedInputWithTheJSONPath(t *testing.T) {
 		{decodeErr(rt.MapCodec(rt.StringCodec(), rt.NatCodec()), `[["a",true]]`), "$[0][1]: expected a Nat as a string of decimal digits, got the boolean true"},
 		{decodeErr(rt.ListCodec(classes.MoneyCodec()), `[{"cents":"1"},{"cents":null}]`), "$[1].cents: expected a Nat as a string of decimal digits, got null"},
 		{decodeErr(spike.ShapeCodec(), "{}"), `$.tag: expected a constructor of Shape ("circle", "rect", "empty"), got nothing`},
+		// text that is not UTF-8: a surrogate in UTF-8's form (a Go string of a lone
+		// surrogate) is rejected as an escaped one is; other bytes are not JSON
+		{decodeErr(rt.StringCodec(), "\"a\xed\xa0\x80b\""), "$: a string with a lone surrogate is not a Lean String"},
+		{decodeErr(rt.ListCodec(rt.StringCodec()), "[\"é😀\",\"\xed\xb0\x80\"]"), "$[1]: a string with a lone surrogate is not a Lean String"},
+		{decodeErr(rt.StringCodec(), "\"aé\xffb\""), "$: not JSON: invalid UTF-8 at byte 4"},
 		{decodeErr(rt.UnitCodec(), "nul"), "$: not JSON: unexpected character at byte 0"},
 		{decodeErr(rt.ListCodec(rt.StringCodec()), `["é",]`), "$: not JSON: unexpected character at byte 6"},
 		{decodeErr(rt.UnitCodec(), "null x"), "$: not JSON: trailing input at byte 5"},
@@ -467,6 +478,19 @@ func TestDecodersRejectMalformedInputWithTheJSONPath(t *testing.T) {
 		eq(t, b[0], b[1])
 	}
 	eq(t, rt.KeyPath("$", "a b"), `$["a b"]`)
+}
+
+func TestLongNumbersAndStringsDecode(t *testing.T) {
+	// 200,000 digits: SetString is quadratic
+	nines := strings.Repeat("9", 200_000)
+	v, err := rt.NatCodec().Decode(`"` + nines + `"`)
+	if err != nil || v.String() != nines {
+		t.Fatal("200,000 nines", err)
+	}
+	w, err := rt.IntCodec().Decode(`"-1` + strings.Repeat("0", 200_000) + `"`)
+	if err != nil || w.String() != "-1"+strings.Repeat("0", 200_000) {
+		t.Fatal("-10^200000", err)
+	}
 }
 
 // Nesting beyond rt.MaxJSONDepth is a DecodeError, not a fatal stack

@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.function.Function;
 import leanto.rt.Codec;
 import leanto.rt.Codecs;
+import leanto.rt.DecodeError;
 import leanto.rt.Rt;
 
 /** Lean module `Fixtures.Spike`. */
@@ -104,7 +105,9 @@ public final class Spike {
         },
         (j, path) -> {
           var o = Codecs.decodeObject(j, path, "a PosNat (an object)");
-          return new Spike.PosNat(Codecs.decodeField(o, path, "val", Codecs.NAT));
+          var v = new Spike.PosNat(Codecs.decodeField(o, path, "val", Codecs.NAT));
+          if (!Spike.PosNat_pos_ok(v.val())) throw new DecodeError(path, "violates pos (val > 0)");
+          return v;
         });
 
     /** This value as JSON text (docs/design.md §3.5). */
@@ -118,8 +121,14 @@ public final class Spike {
     }
   }
 
+  /** Lean: `Fixtures.Spike.PosNat.pos_ok` */
+  private static boolean PosNat_pos_ok(BigInteger val) {
+    return BigInteger.ZERO.compareTo(val) < 0;
+  }
+
   /** Lean: `Fixtures.Spike.firstOr` (Fixtures/Spike.lean:7) */
   public static <A> A firstOr(List<A> xs, A d) {
+    xs = Rt.inList(xs);
     if (xs.isEmpty()) {
       return d;
     } else {
@@ -135,6 +144,8 @@ public final class Spike {
 
   /** Lean: `Fixtures.Spike.stdOps` (Fixtures/Spike.lean:18) */
   public static leanto.rt.Pair<BigInteger, List<BigInteger>> stdOps(String s, BigInteger n, List<BigInteger> xs, List<BigInteger> a) {
+    xs = Rt.inList(xs);
+    a = Rt.inList(a);
     return new leanto.rt.Pair<>(Rt.stringLength(s).add(Rt.natSub(n, BigInteger.valueOf(3))).add(BigInteger.valueOf(xs.size())), Rt.push(a, n));
   }
 
@@ -160,6 +171,7 @@ public final class Spike {
 
   /** Lean: `Fixtures.Spike.sumAcc` (Fixtures/Spike.lean:34) */
   public static BigInteger sumAcc(List<BigInteger> x, BigInteger x2) {
+    x = Rt.inList(x);
     int i = 0;
     while (true) {
       if (i >= x.size()) {
@@ -194,6 +206,7 @@ public final class Spike {
 
   /** Lean: `Fixtures.Spike.safeHead` (Fixtures/Spike.lean:53) */
   public static <A> A safeHead(List<A> xs) {
+    xs = Rt.inList(xs);
     if (xs.isEmpty()) {
       throw Rt.unreachable();
     } else {
@@ -225,6 +238,7 @@ public final class Spike {
 
   /** Lean: `Fixtures.Spike.dropSmall` (Fixtures/Spike.lean:67) */
   public static List<BigInteger> dropSmall(List<BigInteger> x) {
+    x = Rt.inList(x);
     int i = 0;
     while (true) {
       if (i >= x.size()) {
@@ -243,6 +257,8 @@ public final class Spike {
 
   /** Lean: `Fixtures.Spike.adders` (Fixtures/Spike.lean:73) */
   public static List<Function<BigInteger, BigInteger>> adders(List<BigInteger> x, BigInteger x2, List<Function<BigInteger, BigInteger>> x3) {
+    x = Rt.inList(x);
+    x3 = Rt.inList(x3);
     if (x.isEmpty()) {
       return x3;
     } else {
@@ -254,6 +270,7 @@ public final class Spike {
 
   /** Lean: `Fixtures.Spike.pairProducts` (Fixtures/Spike.lean:79) */
   public static BigInteger pairProducts(List<BigInteger> x, BigInteger x2) {
+    x = Rt.inList(x);
     int i = 0;
     while (true) {
       if (i >= x.size()) {
@@ -274,6 +291,7 @@ public final class Spike {
 
   /** Lean: `Fixtures.Spike.lastOr` (Fixtures/Spike.lean:84) */
   public static BigInteger lastOr(BigInteger d, List<BigInteger> x) {
+    x = Rt.inList(x);
     int i = 0;
     while (true) {
       if (i >= x.size()) {

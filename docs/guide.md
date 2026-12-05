@@ -193,7 +193,7 @@ What the generated code (and its runtime) needs, for each `--to`:
 | `rb` | Ruby 3.2+ | `required_ruby_version` in runtime/rb/leanto-runtime.gemspec |
 | `go` | Go 1.23+ | `go 1.23` in the generated `go.mod` |
 | `rs` | Rust 1.88+ | `rust-version = "1.88"` in the generated `Cargo.toml` |
-| `java` | Java 25+ for the generated code; the runtime jar targets Java 21 | runtime/java/pom.xml |
+| `java` | Java 21+ (generated code and the runtime jar) | `--release 21` in runtime/java/pom.xml; [limitations.md](limitations.md) |
 
 leanto itself needs exactly Lean v4.36.0 (above).
 
@@ -391,7 +391,7 @@ the version is always leanto's own):
 | `rs` | nothing: the generated `Cargo.toml` has `leanto-rt = { git = "https://github.com/jordw/leanto", tag = "v0.2.0", default-features = false }` (with `features = ["bigint"]` when the code uses `Nat` or `Int`) | `pub use leanto_rt as rt;` (host code: `<crate>::rt`) |
 | `py` | `pip install "leanto-runtime @ git+https://github.com/jordw/leanto@v0.2.0#subdirectory=runtime/py"` (the same line in `requirements.txt` or `pyproject.toml` dependencies) | `import leanto_rt as rt` (typed: `py.typed`; Python 3.12+) |
 | `rb` | Gemfile: `gem "leanto-runtime", git: "https://github.com/jordw/leanto", tag: "v0.2.0", glob: "runtime/rb/*.gemspec"` | `require "leanto/runtime"` |
-| `java` | JitPack: repository `https://jitpack.io`, dependency `com.github.jordw.leanto:leanto-runtime:v0.2.0` (Gradle: `implementation("com.github.jordw.leanto:leanto-runtime:v0.2.0")`) | `leanto.rt.*` from the jar (generated code needs Java 25; the jar targets Java 21) |
+| `java` | JitPack: repository `https://jitpack.io`, dependency `com.github.jordw.leanto:leanto-runtime:v0.2.0` (Gradle: `implementation("com.github.jordw.leanto:leanto-runtime:v0.2.0")`) | `leanto.rt.*` from the jar (Java 21+) |
 
 The runtime's helpers are leanto's internals and change between versions,
 so generated code needs the runtime of exactly the leanto version that
@@ -504,6 +504,44 @@ are no Lean value. Generated code assumes it never gets one:
   limit (1 GB by default, `debug.SetMaxStack`) is reached around
   10^6–10^7 levels, and exceeding it ends the process (not a panic);
   compiled Lean goes about ten times deeper.
+
+### Several Java libraries in one application
+
+Java packages are global to a classpath. By default the generated packages
+are named after your Lean modules (`billing`, `examples`), the Lean library
+helpers a library uses go into class `lean.Lean`, and the runtime into
+`leanto.rt`: fine for one generated library, but a second one, generated
+separately, has its own `lean.Lean` (with other helpers) and the two break
+each other (`NoSuchMethodError`). Give each library its own prefix:
+
+```sh
+leanto gen Billing --to java --out gen --package com.acme.billing
+```
+
+Every generated package then lives under the prefix
+(`com.acme.billing.billing.Invoice`, `com.acme.billing.lean.Lean`), and so
+does the runtime when it is written next to the code (`--runtime file`, the
+default): `com.acme.billing.leanto.rt`. Two prefixed libraries share
+nothing, whichever leanto version generated each. With `--runtime package`
+both use the one runtime jar (`leanto.rt`, exactly one leanto version on the
+classpath, checked when compiling: [Install the runtime](#install-the-runtime))
+and keep their own helpers under their prefixes. JPMS modules work the same
+way: each library's packages are its own. `--package` exists for Java only
+(Go's `--module` plays this part there).
+
+### Lists and maps your code passes in (Java)
+
+Lean values never change, but a Java `List` or `Map` can. A `@[leanto]`
+function keeps the lists and maps your code passes it, and a generated
+record its components, only if your code cannot change them afterwards: a
+list leanto built, or an immutable JDK list or map (`List.of`, `List.copyOf`,
+`Map.of`). Anything else (an `ArrayList`, a `HashMap`, a `LinkedList`) is
+copied on the way in, at any depth of lists, maps, `Optional`s and pairs: an
+O(n) copy where `List.copyOf` costs nothing. So pass immutable lists where
+you can. The lists leanto returns are read-only: their mutators throw
+`UnsupportedOperationException`, and none is a view of yours. Not followed:
+a list inside a value of a generic type parameter, and the lists a function
+value of yours returns to leanto; keep those unchanged.
 
 ## Errors in your editor
 

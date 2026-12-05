@@ -45,6 +45,12 @@ what host code sees:
   field by field), or drop the trait; recursive types hold `Arc`s, not
   `Box`es; function values are `Arc<dyn Fn(…) + Send + Sync>`; a crate
   that uses `Nat`/`Int` no longer has a `bigint` feature.
+- JSON decoders check what Lean's types promise (`Fin` bounds, `Vector`
+  sizes, proof fields): JSON that 0.2 decoders accepted may now be a
+  `DecodeError`, and a type whose invariant no decoder can check gets no
+  codec (`leanto gen` stops with a located error unless `--no-codecs`).
+- Java: lists leanto builds are read-only to host code (their mutators
+  throw), and lists and maps from the host are copied where they enter.
 - TypeScript: exported generic functions bound their type parameters
   `extends {}` (`lastOf<bigint | null>` no longer type-checks).
 - Python: the generated package raises `ImportError` below Python 3.12.
@@ -55,6 +61,15 @@ what host code sees:
 
 ### Added
 
+- K1: `leanto gen --to java --package <prefix>` puts every generated
+  package under a prefix (`com.acme.billing`), the Lean library helpers
+  (`<prefix>.lean.Lean`) and, with `--runtime file`, the runtime
+  (`<prefix>.leanto.rt`) included. Two libraries generated separately used
+  to ship the same `lean.Lean` and `leanto.rt` with different contents and
+  break each other on one classpath (`NoSuchMethodError`); with different
+  prefixes they share nothing (with `--runtime package`, only the versioned
+  runtime jar). `tests/java/packages` runs two such libraries on one
+  classpath in both runtime modes.
 - TypeScript: `rt.uint(bits, n)` and `rt.str(s)` for app input, beside
   `rt.nat` and `rt.int`: an out-of-range `UInt8`…`UInt64` or a string with
   a lone surrogate throws a `RangeError` at the boundary instead of flowing
@@ -354,6 +369,10 @@ what host code sees:
   `extends {}`, so tsc rejects `lastOf<bigint | null>` and
   `lastOf<undefined>`, which changed what `Option` means inside (TS audit
   #12).
+- Generated Java targets Java 21 (the oldest LTS with record patterns)
+  instead of 25: an unused component of a record pattern is a named
+  variable (`var unused`), not Java 22's `_`. bin/test and the runtime's
+  `pom.xml` compile with `--release 21`.
 - Go: Lean's library functions are generated into `internal/leanfn` (they were
   exported from package `lean`, owned variants that update their argument
   in place among them); package `lean` keeps the library's types.
@@ -364,6 +383,98 @@ what host code sees:
 
 ### Fixed
 
+- Java: a Lean type or module named like a JDK type the generated code
+  uses by its simple name (a game's `Character`, a `Long`, a module
+  `….String`) no longer breaks compilation: boxed `Long`/`Boolean`/`Integer`,
+  `Character.toString`, `String.join`, `Long.compareUnsigned`,
+  `Integer.toUnsignedLong`, `Math.max`/`min`, `new StringBuilder` and the
+  codecs' `String` are written `java.lang.…` where such a name hides them,
+  as the other JDK and runtime types already were
+  (`Fixtures/JavaNames/Types.lean`, `Fixtures/JavaNames/String.lean`).
+- Java: constructors, enum constants and fields named like a type the
+  generated code uses no longer break compilation. A constructor `string`,
+  `list`, `pair`, `map`, `result`, `codecs`… is a record nested in its sealed
+  interface, which hid `java.lang.String`, `java.util.List`,
+  `leanto.rt.Pair`… inside that body; the known case, `Response.payment`
+  holding a `Payment`, gave `record Payment(Payment p)`. Inside such a body
+  the printer now writes those types qualified (`java.lang.String`,
+  `Shadow.Payment`), and so it does for a module class named like a JDK type
+  in the same package (`Fixtures/JavaNames/Ctors.lean`).
+- Java: a type named like a type parameter (`A`, `B`, `T`…; Lean's `α`
+  prints as `A`) is no longer hidden by a generic function's or type's own
+  parameter: that parameter is renamed (`A_`).
+- Java: a function named like one of `Object`'s methods (`hashCode`,
+  `toString`, `wait`, `equals`…) compiles: it is exported as `hashCode_()`,
+  as fields of those names already were.
+- Java: a structure field named `CODEC` no longer clashes with the record's
+  static codec field: the component is `CODEC_()` (its JSON key stays
+  `"CODEC"`).
+- `leanto gen` stops with an error when two modules would be written to the
+  same file (Java: `X.Util` and `X.util` are both `x/Util.java`; Rust:
+  both `util.rs`; any language: paths equal but for case) instead of
+  silently keeping only the last one.
+- Java: a string literal containing `leanto.rt.Fn` no longer makes
+  `leanto gen` print a `PANIC … Nat expected` backtrace, or write an unused
+  `leanto/rt/Fn9.java` for `"leanto.rt.Fn9"`.
+- A `Std.HashMap` or `HashSet` whose key type has a hand-written `BEq`
+  that is not equality by value (`a.s.length == b.s.length`) gave wrong
+  results in every language when the table only lived in a local, built
+  from `∅`, `{}` or `emptyWithCapacity`: the generated maps compared keys
+  field by field and ignored the instance (`ciMap "Ab" "aB"` was `none`,
+  `some 1` in Lean). Such tables are now rejected with a located error
+  naming the operation and the instance, whatever form the instance takes
+  (a constant, a local `let`, a derived instance on a structure with such a
+  field), as they already were in a signature or through `ofList`.
+- JSON decoders accepted values Lean's types exclude, in all six languages
+  (audit finding H5): a `Fin 3` of `7`, a `Vector Nat 3` of one element, a
+  structure whose proof field is false (`pos : n > 0` with `n = 0`). Code
+  proved safe for every such value then crashed (Java:
+  `IndexOutOfBoundsException` in `t.cells[t.cursor]`) or returned results
+  Lean cannot. Decoders now check `Fin` bounds, `Vector` sizes and each
+  proof field (`decide` of it, generated as a hidden `T.<field>_ok`
+  function), with a `DecodeError` at the JSON path; valid JSON is
+  unchanged. A type whose invariant no decoder can check (not decidable,
+  or a bound leanto cannot compute) gets no codec: `leanto gen` reports a
+  located error unless `--no-codecs`. Generated code gains the
+  runtimes' `finCodec`/`vectorCodec` (each language's spelling) and, for
+  types with proof fields, the `_ok` functions (docs/limitations.md, "JSON
+  codecs"). `Leanto.EncodeJson` encodes `Fin`, `Vector` and subtypes.
+- H1, H2, H3, P2 (Java): values crossing the boundary with host code.
+  A `@[leanto]` function's result could be a view of the host's list
+  (`xs.take 3`, `xs.extract`; a later host change threw
+  `ConcurrentModificationException`), a function or record kept the host's
+  own `ArrayList`/`HashMap` (a later host change broke an invariant a smart
+  constructor had checked), an array built in place was returned as a
+  mutable `ArrayList`, and a host `LinkedList` made index loops quadratic.
+  Exported functions and generated records now keep a list or map only if
+  leanto built it or it is an immutable JDK one, and copy anything else
+  (into a random-access list) at any depth of lists, maps, `Option`s,
+  pairs and `Except`; every list leanto builds is read-only to host code
+  (`Rt.Frozen`, `Rt.Owned`; their mutators throw), and decoded maps are
+  leanto maps. A list leanto built crosses back in without a copy.
+- J3: decoding a long `Nat` or `Int` was quadratic in Java (24 s for a
+  million digits), Rust (25 s: its JSON string scan re-checked the rest of
+  the input for every character, which made any long string quadratic) and
+  Go (1.3 s), and failed in Python past 4,300 digits with `ValueError`
+  (Python 3.11+'s limit on `int`/`str` conversions), in `toString` too.
+  Java, Go and Rust now split long digit strings (`hi * 10^k + lo`), Python
+  converts in chunks below the limit (`rt.int_of_digits`, `rt.int_str`,
+  which `Nat.repr` now prints as), and Rust scans a string's characters in
+  runs. A million digits decode in 0.2 to 0.9 s everywhere. A `UIntN` of
+  more than 20 digits is out of range without being converted.
+- J2: Java decoded a lone surrogate written raw in the JSON text (not as
+  a `\u` escape) as `?`, since `getBytes(UTF_8)` replaces it; it is now kept,
+  so the `String` and `Char` decoders reject it as they do an escaped one
+  (`$[1]: a string with a lone surrogate is not a Lean String`). Go likewise
+  turned bytes that are not UTF-8 into U+FFFD: a surrogate in UTF-8's form
+  is now rejected the same way, other bytes are `not JSON: invalid UTF-8`.
+- J1: JSON nested more than 512 arrays and objects deep is a `DecodeError`
+  (`$: nested too deeply (more than 512 arrays and objects)`) in Java and
+  Rust, where it overflowed the stack (Java `StackOverflowError`, Rust
+  abort) somewhere between 2,000 and 10,000 levels; both count in their
+  parser. (TypeScript, Go, Python and Ruby, fixed by their own audits,
+  accept deeper values: any depth, 100,000, about 35,000 and 10,000
+  levels.)
 - `leanto check` and `leanto summary` accept paths: `Specs/`,
   `./Specs/Money.lean` and `Specs/Money` used to fail ("import failed,
   trying to import module with anonymous name").

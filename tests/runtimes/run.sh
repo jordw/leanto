@@ -172,7 +172,7 @@ release="$(sed -n 's|.*<maven.compiler.release>\(.*\)</maven.compiler.release>.*
 javac --release "$release" -Xlint:all -Werror -encoding UTF-8 -d "$d/rtclasses" \
   $(find "$d/checkout/runtime/java/leanto" -name '*.java' | sort)
 jar --create --file "$d/leanto-runtime.jar" -C "$d/rtclasses" .
-jc() { javac --release 25 -Xlint:all -Werror -encoding UTF-8 -cp "$d/leanto-runtime.jar" "$@"; }
+jc() { javac --release 21 -Xlint:all -Werror -encoding UTF-8 -cp "$d/leanto-runtime.jar" "$@"; }
 jc -d "$d/jout" $(find "$app/gen" "$app/Main.java" -name '*.java' | sort)
 java -cp "$d/jout:$d/leanto-runtime.jar" Main < "$d/expected.txt" > "$d/java.out"
 same java "$d/java.out"

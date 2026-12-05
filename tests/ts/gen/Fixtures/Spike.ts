@@ -15,6 +15,11 @@ export interface PosNat {
   readonly val: bigint;
 }
 
+/** Lean: `Fixtures.Spike.PosNat.pos_ok` */
+/** @internal */ export function PosNat_pos_ok(val: bigint): boolean {
+  return 0n < val;
+}
+
 /** Lean: `Fixtures.Spike.firstOr` (Fixtures/Spike.lean:7) */
 export function firstOr<A extends {}>(xs: readonly A[], d: A): A {
   if (xs.length === 0) {

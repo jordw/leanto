@@ -1565,6 +1565,42 @@ export function listCodec<A>(a: Codec<A>): Codec<readonly A[]> {
   });
 }
 
+/** `Fin n`: a `Nat` below `n` (the value is a `bigint`, as `Nat`'s). */
+export function finCodec(n: bigint): Codec<bigint> {
+  return {
+    encode: (v) => v.toString(),
+    decode: (j, path = "$") => {
+      const v = decodeBig(j, path, "a Nat", false);
+      if (v >= n) throw new DecodeError(path, `${v} is out of range for Fin ${n}`);
+      return v;
+    },
+  };
+}
+
+/** `Vector α n`: a JSON array of exactly `n` elements. */
+export function vectorCodec<A>(a: Codec<A>, n: number): Codec<readonly A[]> {
+  const list = listCodec(a);
+  const size = (j: unknown, path: string): void => {
+    if (Array.isArray(j) && j.length !== n) {
+      throw new DecodeError(path, `expected a Vector of ${n} elements, got an array of ${j.length}`);
+    }
+  };
+  return {
+    encode: list.encode,
+    decode: (j, path = "$") => {
+      size(j, path);
+      return list.decode(j, path);
+    },
+    *encodeSteps(v) {
+      return yield* list.encodeSteps!(v);
+    },
+    *decodeSteps(j, path) {
+      size(j, path);
+      return yield* list.decodeSteps!(j, path);
+    },
+  };
+}
+
 /** `Option α` for an `α` whose encoding is never `null`: `null` for `none`,
 `v` for `some v`. A nullable `α` takes `boxedOptionCodec`. */
 export function optionCodec<A>(a: Codec<A>): Codec<A | null> {

@@ -177,6 +177,97 @@ error: `Std.HashSet.ofList` with keys of type `Nat` is not supported: its `BEq` 
 /-- The same through an instance passed explicitly. -/
 @[leanto] def anyMajor (xs : List Nat) : Nat := (@Std.HashSet.ofList Nat ⟨fun _ _ => true⟩ _ xs).size
 
+/-! The same keys in a table that only lives in a local, built from `∅` or
+`emptyWithCapacity` (W1, audit/java/REPORT.md): no signature or `ofList`
+names its type, and Lean's stored code builds the instance into the table
+operations' specialisations, so the keys are checked on every operation. -/
+
+/--
+error: `Std.HashMap.insert` with keys of type `Fixtures.Unsupported.Release` is not supported: its `BEq` instance `Fixtures.Unsupported.instBEqRelease` is not equality by value (generated maps and sets compare keys field by field, like `deriving BEq` or `deriving DecidableEq`). Derive the instance, or key the map by a value that keeps only the fields that matter
+  in `Fixtures.Unsupported.localGet`
+-/
+#guard_msgs in
+@[leanto] def localGet (a b : Release) : Option Nat := ((∅ : Std.HashMap Release Nat).insert a 1)[b]?
+
+/--
+error: `Std.HashMap.emptyWithCapacity` with keys of type `Fixtures.Unsupported.Release` is not supported: its `BEq` instance `Fixtures.Unsupported.instBEqRelease` is not equality by value (generated maps and sets compare keys field by field, like `deriving BEq` or `deriving DecidableEq`). Derive the instance, or key the map by a value that keeps only the fields that matter
+  in `Fixtures.Unsupported.localCapacity`
+-/
+#guard_msgs in
+@[leanto] def localCapacity (a b : Release) : Bool :=
+  ((Std.HashMap.emptyWithCapacity 8 : Std.HashMap Release Nat).insert a 1).contains b
+
+/--
+error: `Std.HashMap.insert` with keys of type `Fixtures.Unsupported.Release` is not supported: its `BEq` instance `Fixtures.Unsupported.instBEqRelease` is not equality by value (generated maps and sets compare keys field by field, like `deriving BEq` or `deriving DecidableEq`). Derive the instance, or key the map by a value that keeps only the fields that matter
+  in `Fixtures.Unsupported.localGetD`
+-/
+#guard_msgs in
+@[leanto] def localGetD (a b : Release) : Nat := ((∅ : Std.HashMap Release Nat).insert a 1).getD b 0
+
+/--
+error: `Std.HashMap.insert` with keys of type `Fixtures.Unsupported.Release` is not supported: its `BEq` instance `Fixtures.Unsupported.instBEqRelease` is not equality by value (generated maps and sets compare keys field by field, like `deriving BEq` or `deriving DecidableEq`). Derive the instance, or key the map by a value that keeps only the fields that matter
+  in `Fixtures.Unsupported.localErase`
+-/
+#guard_msgs in
+@[leanto] def localErase (a b : Release) : Nat := (((∅ : Std.HashMap Release Nat).insert a 1).erase b).size
+
+/--
+error: `Std.HashMap.insert` with keys of type `Fixtures.Unsupported.Release` is not supported: its `BEq` instance `Fixtures.Unsupported.instBEqRelease` is not equality by value (generated maps and sets compare keys field by field, like `deriving BEq` or `deriving DecidableEq`). Derive the instance, or key the map by a value that keeps only the fields that matter
+  in `Fixtures.Unsupported.localFold`
+-/
+#guard_msgs in
+@[leanto] def localFold (xs : List Release) : Nat :=
+  (xs.foldl (fun (m : Std.HashMap Release Nat) r => m.insert r r.major) ∅).size
+
+/--
+error: `Std.HashMap.insert` with keys of type `Fixtures.Unsupported.Release` is not supported: its `BEq` instance `Fixtures.Unsupported.instBEqRelease` is not equality by value (generated maps and sets compare keys field by field, like `deriving BEq` or `deriving DecidableEq`). Derive the instance, or key the map by a value that keeps only the fields that matter
+  in `Fixtures.Unsupported.localLoop`
+-/
+#guard_msgs in
+@[leanto] def localLoop (xs : List Release) : Nat := Id.run do
+  let mut m : Std.HashMap Release Nat := {}
+  for x in xs do
+    m := m.insert x 1
+  return m.size
+
+/--
+error: `Std.HashSet.insert` with keys of type `Fixtures.Unsupported.Release` is not supported: its `BEq` instance `Fixtures.Unsupported.instBEqRelease` is not equality by value (generated maps and sets compare keys field by field, like `deriving BEq` or `deriving DecidableEq`). Derive the instance, or key the map by a value that keeps only the fields that matter
+  in `Fixtures.Unsupported.localSet`
+-/
+#guard_msgs in
+@[leanto] def localSet (a b : Release) : Bool := ((∅ : Std.HashSet Release).insert a).contains b
+
+/--
+error: `Std.HashSet.emptyWithCapacity` with keys of type `Fixtures.Unsupported.Release` is not supported: its `BEq` instance `Fixtures.Unsupported.instBEqRelease` is not equality by value (generated maps and sets compare keys field by field, like `deriving BEq` or `deriving DecidableEq`). Derive the instance, or key the map by a value that keeps only the fields that matter
+  in `Fixtures.Unsupported.localSetCapacity`
+-/
+#guard_msgs in
+@[leanto] def localSetCapacity (a b : Release) : Nat := (((Std.HashSet.emptyWithCapacity 4 : Std.HashSet Release).insert a).erase b).size
+
+/--
+error: `Std.HashSet.emptyWithCapacity` with keys of type `Nat` is not supported: its `BEq` instance (a hand-written `BEq.mk …`) is not equality by value (generated maps and sets compare keys field by field, like `deriving BEq` or `deriving DecidableEq`). Derive the instance, or key the map by a value that keeps only the fields that matter
+  in `Fixtures.Unsupported.localInstance`
+-/
+#guard_msgs in
+/-- A hand-written instance in a local `let`, passed explicitly. -/
+@[leanto] def localInstance (a b : Nat) : Bool :=
+  let parity : BEq Nat := ⟨fun x y => x % 2 == y % 2⟩
+  @Std.HashSet.contains Nat parity _ (@Std.HashSet.insert Nat parity _ (@Std.HashSet.emptyWithCapacity Nat parity _ 8) a) b
+
+/-- A derived instance on a structure with a `Release` field: it compares
+that field with `Release`'s hand-written `BEq`. -/
+structure Tagged where
+  r : Release
+  n : Nat
+  deriving BEq, Hashable
+
+/--
+error: `Std.HashSet.insert` with keys of type `Fixtures.Unsupported.Tagged` is not supported: its `BEq` instance `Fixtures.Unsupported.instBEqRelease` is not equality by value (generated maps and sets compare keys field by field, like `deriving BEq` or `deriving DecidableEq`). Derive the instance, or key the map by a value that keeps only the fields that matter
+  in `Fixtures.Unsupported.localDerived`
+-/
+#guard_msgs in
+@[leanto] def localDerived (a b : Tagged) : Bool := ((∅ : Std.HashSet Tagged).insert a).contains b
+
 /--
 error: `Std.HashSet.toList` is not supported: its result depends on the order of the set's elements, which comes from Lean's hash table layout. Keep a list of the elements alongside the set instead, or only use the list in ways that ignore its order (`HashSet.ofList (s.toList.map f)`, `length`, `any`, `all`, `contains`)
   in `Fixtures.Unsupported.seenAsList`
@@ -322,5 +413,24 @@ error: a `String.Slice`'s underlying string and its bounds in that string (`str`
 @[leanto] def slicePosStr (s : String) : Nat :=
   let sl := s.toSlice.drop 1
   sl.startPos.str.offset.byteIdx
+
+/-! Java: two modules differing only in case would be one file
+(`fixtures/cases/Util.java`); `leanto gen --to java` stops with this error
+instead of letting one overwrite the other. (Modules differing only in case
+cannot be checked in here: they would be one file on case-insensitive
+checkouts, so the check runs on the IR.) -/
+#guard Leanto.Backend.Java.pathClash?
+    #[{ name := `Fixtures.Cases.Util, types := [], fns := [] },
+      { name := `Fixtures.Cases.util, types := [], fns := [] }] ==
+  some "modules `Fixtures.Cases.Util` and `Fixtures.Cases.util` would both be written to \
+    `fixtures/cases/Util.java` (Java packages are lowercase, classes capitalised); rename one of them"
+#guard Leanto.Backend.Java.pathClash?
+    #[{ name := `Fixtures.Util.Helpers, types := [], fns := [] },
+      { name := `Fixtures.util.Helpers, types := [], fns := [] }] ==
+  some "modules `Fixtures.Util.Helpers` and `Fixtures.util.Helpers` would both be written to \
+    `fixtures/util/Helpers.java` (Java packages are lowercase, classes capitalised); rename one of them"
+#guard Leanto.Backend.Java.pathClash?
+    #[{ name := `Fixtures.Cases.Util, types := [], fns := [] },
+      { name := `Fixtures.Cases.Utils, types := [], fns := [] }] == none
 
 end Fixtures.Unsupported

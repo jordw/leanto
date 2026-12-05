@@ -6,7 +6,7 @@ import Leanto.Backend.TSCodec
 /-!
 # Java backend
 
-Prints Core IR as Java 25 over native values (docs/design.md §3.3), mirroring the
+Prints Core IR as Java 21 over native values (docs/design.md §3.3), mirroring the
 TypeScript printer. One Java class per Lean module (`Examples.Billing` →
 `examples/Billing.java`, class `examples.Billing`) holding the functions as
 static methods and the types as nested types: structures are records, enum-like
@@ -16,7 +16,9 @@ per constructor (matched with an exhaustive pattern `switch`). `Nat`/`Int` are
 pattern), `Option` is `Optional`, `Except` is `leanto.rt.Result`, `Prod` is
 `leanto.rt.Pair`, `List`/`Array` are immutable `java.util.List`s,
 `Std.HashMap` is an immutable `java.util.Map`. The runtime is the package
-`leanto.rt` at the output root. JSON codecs (§3.5) are static members of the
+`leanto.rt` at the output root; `--package <prefix>` puts every generated
+package under the prefix, and the runtime too when it is written next to the
+code (`generate`). JSON codecs (§3.5) are static members of the
 types: `LineItem.CODEC`, `Pair.codec(cA)` for a generic type, and `toJson()` /
 `fromJson(text)` for a type without parameters.
 
@@ -70,12 +72,17 @@ public interface Fn{k}<{", ".intercalate as}, R> \{
 }
 "
 
-/-- The arities past 6 of the `leanto.rt.Fn…` interfaces that `files` use. -/
+/-- The arities past 6 of the `leanto.rt.Fn…` interfaces that `files` use
+(`leanto.rt.Fn7<…>`, `import leanto.rt.Fn7;`). Other text, such as a string
+literal `"leanto.rt.Fnx"`, is skipped, or at worst adds an unused interface. -/
 def fnArities (files : Array (String × String)) : Array Nat := Id.run do
   let mut ks : Array Nat := #[]
   for (_, src) in files do
     for part in (src.splitOn "leanto.rt.Fn").drop 1 do
-      let k := (part.takeWhile Char.isDigit).toNat!
+      let digits := (part.takeWhile Char.isDigit).toString
+      let some k := digits.toNat? | continue
+      let rest := part.drop digits.length
+      if !(rest.startsWith "<" || rest.startsWith ";") then continue
       if k > 6 && !ks.contains k then ks := ks.push k
   return ks.qsort (· < ·)
 
@@ -100,9 +107,16 @@ def escape (s : String) : String := if keywords.contains s then s ++ "_" else s
 
 def localId (n : String) : String := escape (TS.sanitize n)
 
+/-- A static method: a keyword, or a name of `Object`'s methods (a static
+`hashCode()` or `wait(long)` cannot hide the instance method), gets `_`. -/
+def methodId (s : String) : String :=
+  if keywords.contains s || objectMethods.contains s then s ++ "_" else s
+
+/-- A record component (and its accessor): not a keyword, not an `Object`
+method, and not `CODEC`, the static codec field of a codable record. -/
 def member (n : String) : String :=
   let s := TS.sanitize n
-  if keywords.contains s || objectMethods.contains s then s ++ "_" else s
+  if keywords.contains s || objectMethods.contains s || s == "CODEC" then s ++ "_" else s
 
 def pascal (s : String) : String :=
   let s := TS.sanitize s
@@ -110,7 +124,11 @@ def pascal (s : String) : String :=
   | c :: rest => if c.isAlpha then String.ofList (c.toUpper :: rest) else "C" ++ s
   | [] => "C"
 
-def typeVar (n : String) : String := pascal n
+/-- A type parameter: `α` is `A`, or `A_` where a type of that name is in scope. -/
+def typeVarIn (avoid : Std.HashSet String) (n : String) : String := Id.run do
+  let mut v := pascal n
+  while avoid.contains v do v := v ++ "_"
+  return v
 
 /-- The class of a Lean module (`Examples.Billing` → `Billing`). -/
 def className (m : Name) : String :=
@@ -139,6 +157,17 @@ def access (m : Module) (n : Name) : String :=
     | [] => "private "
     | us => if us.all (packageOf · == packageOf m.name) then "" else "public "
 
+/-- The record of constructor `c` of the sealed interface `iface` in class `cls`. -/
+def ctorIdent (iface cls c : String) : String :=
+  let n := pascal c
+  if n == iface || n == cls then n ++ "_" else n
+
+/-- The JDK and runtime types the printer writes by their simple names. -/
+def jdkNames : List String := [
+  "BigInteger", "List", "Optional", "Map", "Supplier", "Function", "BiFunction",
+  "String", "StringBuilder", "Long", "Boolean", "Integer", "Character", "Math", "Object",
+  "Rt", "Unit", "Result", "Pair", "Codec", "Codecs", "Fn3", "Fn4", "Fn5", "Fn6"]
+
 /-! ## Printer state -/
 
 structure Symbol where
@@ -155,17 +184,36 @@ structure Ctx where
   sigs : Std.HashMap Name (List Ty × Ty)
   /-- Return type of the function or lambda being printed. -/
   ret : Ty := .unit
+  /-- The class names of the generated modules, by package. -/
+  packages : Std.HashMap String (List String) := {}
   /-- Modules referred to by their fully qualified class name. -/
   qualified : Std.HashSet Name := {}
   /-- Simple names a nested type or the module class takes: JDK and runtime
   types with these names are written fully qualified. -/
   shadowed : Std.HashSet String := {}
+  /-- Simple names the nested scope being printed binds: the constructor
+  records of a sealed interface, the constants of an enum, the components of
+  a record. JDK, runtime and module types and module classes with these names
+  are written qualified there. -/
+  scope : Std.HashSet String := {}
+  /-- Names a type parameter must not take: the types and classes it would
+  hide (module types, constructor records, module classes, JDK and runtime
+  types). -/
+  tyAvoid : Std.HashSet String := {}
   /-- Locals of the current function that are reassigned (not effectively final). -/
   mutable : Std.HashSet String := {}
   /-- Types that get a JSON codec (no function inside; codecs on). -/
   codable : Std.HashSet Name := {}
   /-- The module's visibility (`IR.Module.hidden`, `shared`). -/
   mod : Module := default
+  /-- `--package`: prefixed to every generated package (`com.acme.`), or "". -/
+  pkgPrefix : String := ""
+  /-- The runtime's package: `leanto.rt`, or under the prefix
+  (`com.acme.leanto.rt`) when the runtime is written next to the code. -/
+  rtPkg : String := "leanto.rt"
+  /-- The package of the generated `Fn{k}` interfaces (k > 6): under the
+  prefix whenever there is one (they are generated, not in the runtime jar). -/
+  fnPkg : String := "leanto.rt"
 
 structure St where
   requires : Std.HashSet Name := {}
@@ -178,15 +226,29 @@ structure St where
 
 abbrev PM := ReaderT Ctx (StateM St)
 
+/-- Is the simple name `n` taken where we print: by a nested type or the
+module class, by the nested scope (`Ctx.scope`), or by a local of the
+function (which would obscure a type in `n.member`)? -/
+def hidden (n : String) : PM Bool := do
+  let ctx ← read
+  return ctx.shadowed.contains n || ctx.scope.contains n || (← get).taken.contains n
+
 /-- A JDK or runtime type: imported, or qualified when a generated name shadows it. -/
 def jdk (simple fqn : String) : PM String := do
-  if (← read).shadowed.contains simple then return fqn
+  if ← hidden simple then return fqn
   modify fun st => { st with jdkUsed := st.jdkUsed.insert simple }
   if !fqn.startsWith "java.lang." then
     modify fun st => { st with imports := st.imports.insert fqn }
   return simple
 
-def rt (f : String) : PM String := do return s!"{← jdk "Rt" "leanto.rt.Rt"}.{f}"
+/-- A `java.lang` type: every one goes through `jdk`, since a generated type,
+constructor or module class can take its simple name. -/
+def lang (simple : String) : PM String := jdk simple s!"java.lang.{simple}"
+
+/-- A runtime type (`leanto.rt.X`, or under the `--package` prefix). -/
+def rtJdk (simple : String) : PM String := do jdk simple s!"{(← read).rtPkg}.{simple}"
+
+def rt (f : String) : PM String := do return s!"{← rtJdk "Rt"}.{f}"
 def bigInt : PM String := jdk "BigInteger" "java.math.BigInteger"
 def listT : PM String := jdk "List" "java.util.List"
 def optionalT : PM String := jdk "Optional" "java.util.Optional"
@@ -194,17 +256,23 @@ def optionalT : PM String := jdk "Optional" "java.util.Optional"
 /-- How module `m`'s class is written in the current module. -/
 def classRef (m : Name) : PM String := do
   let ctx ← read
-  if m == ctx.module then return className m
+  let obscured := ctx.scope.contains (className m) || (← get).taken.contains (className m)
+  if m == ctx.module then return if obscured then ctx.pkgPrefix ++ fqClass m else className m
   modify fun st => { st with requires := st.requires.insert m }
-  if ctx.qualified.contains m then return fqClass m
+  if ctx.qualified.contains m || obscured then return ctx.pkgPrefix ++ fqClass m
   if packageOf m != packageOf ctx.module then
-    modify fun st => { st with imports := st.imports.insert (fqClass m) }
+    modify fun st => { st with imports := st.imports.insert (ctx.pkgPrefix ++ fqClass m) }
   return className m
 
 def useSymbol (n : Name) : PM String := do
   let ctx ← read
   match ctx.symbols[n]? with
-  | some s => if s.module == ctx.module then return s.ident else return s!"{← classRef s.module}.{s.ident}"
+  | some s =>
+    -- a type of this module whose name a nested scope rebinds is written
+    -- through the module class (`Shadow.Payment` inside `Response`)
+    if s.module == ctx.module && !(s.isType && (ctx.scope.contains s.ident || (← get).taken.contains s.ident)) then
+      return s.ident
+    else return s!"{← classRef s.module}.{s.ident}"
   | none => return escape (TS.declIdent ctx.module n)
 
 def addLocal (n : String) (t : Ty) (boxed : Bool := false) : PM Unit :=
@@ -223,22 +291,24 @@ def fresh (base : String) : PM String := do
 
 /-! ## Types -/
 
+def typeVar (n : String) : PM String := do return typeVarIn (← read).tyAvoid n
+
 partial def jty (t : Ty) (boxed : Bool := false) : PM String := do
   match t with
   | .nat | .int => bigInt
-  | .uint _ => return if boxed then "Long" else "long"
-  | .bounded _ => return if boxed then "Long" else "long"
-  | .bool => return if boxed then "Boolean" else "boolean"
-  | .index => return if boxed then "Integer" else "int"
+  | .uint _ => if boxed then lang "Long" else return "long"
+  | .bounded _ => if boxed then lang "Long" else return "long"
+  | .bool => if boxed then lang "Boolean" else return "boolean"
+  | .index => if boxed then lang "Integer" else return "int"
   -- a code point: Java's `char` is a UTF-16 unit and cannot hold astral ones
-  | .char => return if boxed then "Integer" else "int"
-  | .string => jdk "String" "java.lang.String"
-  | .strBuf => jdk "StringBuilder" "java.lang.StringBuilder"
-  | .unit => jdk "Unit" "leanto.rt.Unit"
+  | .char => if boxed then lang "Integer" else return "int"
+  | .string => lang "String"
+  | .strBuf => lang "StringBuilder"
+  | .unit => rtJdk "Unit"
   | .list t | .array t => return s!"{← listT}<{← jty t true}>"
   | .option t => return s!"{← optionalT}<{← jty t true}>"
-  | .except e a => return s!"{← jdk "Result" "leanto.rt.Result"}<{← jty e true}, {← jty a true}>"
-  | .prod a b => return s!"{← jdk "Pair" "leanto.rt.Pair"}<{← jty a true}, {← jty b true}>"
+  | .except e a => return s!"{← rtJdk "Result"}<{← jty e true}, {← jty a true}>"
+  | .prod a b => return s!"{← rtJdk "Pair"}<{← jty a true}, {← jty b true}>"
   | .map k v => return s!"{← jdk "Map" "java.util.Map"}<{← jty k true}, {← jty v true}>"
   | .fn as r =>
     let ps ← (as ++ [r]).mapM (jty · true)
@@ -246,11 +316,11 @@ partial def jty (t : Ty) (boxed : Bool := false) : PM String := do
       | 0 => jdk "Supplier" "java.util.function.Supplier"
       | 1 => jdk "Function" "java.util.function.Function"
       | 2 => jdk "BiFunction" "java.util.function.BiFunction"
-      | n => jdk s!"Fn{n}" s!"leanto.rt.Fn{n}"
+      | n => if n ≤ 6 then rtJdk s!"Fn{n}" else jdk s!"Fn{n}" s!"{(← read).fnPkg}.Fn{n}"
     return s!"{ifc}<{", ".intercalate ps}>"
   | .named n [] => useSymbol n
   | .named n as => return s!"{← useSymbol n}<{", ".intercalate (← as.mapM (jty · true))}>"
-  | .var n => return typeVar n
+  | .var n => return typeVarIn (← read).tyAvoid n
 
 /-- The method that calls a function value of `n` arguments. -/
 def applyMethod (n : Nat) : String := if n == 0 then "get" else "apply"
@@ -417,7 +487,7 @@ partial def exprP (e : IR.Expr) (ty : Option Ty) : PM (String × Nat) := do
   | .lit (.str s) => return (strLit s, 20)
   | .lit (.char c) => return (charLit c, 17)
   | .lit (.bool b) => return (toString b, 20)
-  | .lit .unit => return (s!"{← jdk "Unit" "leanto.rt.Unit"}.UNIT", 19)
+  | .lit .unit => return (s!"{← rtJdk "Unit"}.UNIT", 19)
   | .call f as =>
     -- a generic function's parameters at the expected result type: an
     -- argument that is a literal (`twice 3` at `List UInt8`) has no type of its own
@@ -454,8 +524,7 @@ partial def exprP (e : IR.Expr) (ty : Option Ty) : PM (String × Nat) := do
 /-- The record of constructor `c` of union `t`. -/
 partial def ctorName (t : Name) (c : String) : PM String := do
   let iface := ((← read).symbols[t]?.map (·.ident)).getD ""
-  let n := pascal c
-  return if n == iface || n == className (← read).module then n ++ "_" else n
+  return ctorIdent iface (className (← read).module) c
 
 /-- A function argument of a stream-like helper. -/
 partial def fnArg (f : IR.Expr) : PM String := expr f 1
@@ -493,10 +562,10 @@ partial def uintPrim (bits : Nat) (name : String) (as : List IR.Expr) : PM (Opti
     return some (if wide then (s!"~{s}", 17) else (s!"~{s} & {mask bits}", 8))
   | "eq", [a, b] => return some (s!"{← unboxed a "long" u} == {← unboxed b "long" u}", 9)
   | "lt", [a, b] =>
-    if wide then return some (s!"Long.compareUnsigned({← args [a, b] [u, u]}) < 0", 10)
+    if wide then return some (s!"{← lang "Long"}.compareUnsigned({← args [a, b] [u, u]}) < 0", 10)
     else return some (← bin "<" 11, 10)
   | "le", [a, b] =>
-    if wide then return some (s!"Long.compareUnsigned({← args [a, b] [u, u]}) <= 0", 10)
+    if wide then return some (s!"{← lang "Long"}.compareUnsigned({← args [a, b] [u, u]}) <= 0", 10)
     else return some (← bin "<=" 11, 10)
   | "to_nat", [a] =>
     if wide then return some (s!"{← rt "uint64ToNat"}({← expr a 1 u})", 19)
@@ -560,12 +629,12 @@ partial def prim (op : String) (as : List IR.Expr) (ty : Option Ty) : PM (String
   | "char_le", [a, b] => return (s!"{← charOpnd a false} <= {← charOpnd b false}", 10)
   | "char_of_nat", [a] => call "charOfNat" [a] [.nat]
   | "char_to_nat", [c] => return (s!"{← bigInt}.valueOf({← expr c 1 (some .char)})", 19)
-  | "char_val", [c] => return (s!"Integer.toUnsignedLong({← expr c 1 (some .char)})", 19)
+  | "char_val", [c] => return (s!"{← lang "Integer"}.toUnsignedLong({← expr c 1 (some .char)})", 19)
   | "string_to_list", [s] => call "stringToList" [s]
   | "string_to_utf8", [s] => call "stringToUtf8" [s]
   | "string_of_list", [cs] => call "stringOfList" [cs]
-  | "string_push", [s, c] => return (s!"{← expr s 14} + Character.toString({← expr c 1 (some .char)})", 14)
-  | "string_singleton", [c] => return (s!"Character.toString({← expr c 1 (some .char)})", 19)
+  | "string_push", [s, c] => return (s!"{← expr s 14} + {← lang "Character"}.toString({← expr c 1 (some .char)})", 14)
+  | "string_singleton", [c] => return (s!"{← lang "Character"}.toString({← expr c 1 (some .char)})", 19)
   | "string_split_on", [s, sep] => call "splitOn" [s, sep]
   | "string_contains", [s, p] => call "stringContains" [s, p]
   | "string_replace", [s, p, r] => call "stringReplace" [s, p, r]
@@ -599,7 +668,7 @@ partial def prim (op : String) (as : List IR.Expr) (ty : Option Ty) : PM (String
   | "nat_repr", [a] => method a "toString" [] [.nat]
   | "int_repr", [a] => method a "toString" [] [.int]
   | "string_intercalate", [sep, xs] =>
-    return (s!"String.join({← expr sep 1 (some .string)}, {← expr xs 1 (some (.list .string))})", 19)
+    return (s!"{← lang "String"}.join({← expr sep 1 (some .string)}, {← expr xs 1 (some (.list .string))})", 19)
   -- lists
   | "list_foldl", [f, init, xs] => return (s!"{← rt "foldl"}({← expr xs 1}, {← expr init 1 ty}, {← fnArg f})", 19)
   | "list_map", [f, xs] =>
@@ -641,9 +710,9 @@ partial def prim (op : String) (as : List IR.Expr) (ty : Option Ty) : PM (String
   | "i53_of_int", [x] | "i53_of_nat", [x] => return (s!"{← rt "i53"}({← expr x 1})", 19)
   | "n53_to_nat", [x] | "i53_to_int", [x] => return (s!"{← bigInt}.valueOf({← expr x 1})", 19)
   | "n53_to_i53", [x] => return (← expr x 19, 19)
-  | "i53_to_n53", [x] => return (s!"Math.max({← expr x 1}, 0L)", 19)
-  | "n53_min", [x, y] | "i53_min", [x, y] => return (s!"Math.min({← expr x 1}, {← expr y 1})", 19)
-  | "n53_max", [x, y] | "i53_max", [x, y] => return (s!"Math.max({← expr x 1}, {← expr y 1})", 19)
+  | "i53_to_n53", [x] => return (s!"{← lang "Math"}.max({← expr x 1}, 0L)", 19)
+  | "n53_min", [x, y] | "i53_min", [x, y] => return (s!"{← lang "Math"}.min({← expr x 1}, {← expr y 1})", 19)
+  | "n53_max", [x, y] | "i53_max", [x, y] => return (s!"{← lang "Math"}.max({← expr x 1}, {← expr y 1})", 19)
   | "i53_neg", [x] => return (s!"-{← expr x 17}", 16)
   | "n53_eq", [x, y] | "i53_eq", [x, y] =>
     return (s!"{← unboxed x "long" (.bounded false)} == {← unboxed y "long" (.bounded false)}", 9)
@@ -676,7 +745,7 @@ partial def prim (op : String) (as : List IR.Expr) (ty : Option Ty) : PM (String
   | "list_rev_own", [xs] => call "revOwn" [xs] [ty.getD .unit]
   | "list_unrev", [xs] => call "unrev" [xs] [ty.getD .unit]
   | "array_freeze", [xs] => exprP xs ty
-  | "strbuf_of", [s] => return (s!"new StringBuilder({← expr s 1 (some .string)})", 19)
+  | "strbuf_of", [s] => return (s!"new {← lang "StringBuilder"}({← expr s 1 (some .string)})", 19)
   | "strbuf_push", [b, c] => method b "appendCodePoint" [c] [.strBuf, .char]
   | "strbuf_append", [b, t] => method b "append" [t] [.strBuf, .string]
   | "strbuf_str", [b] => method b "toString" [] [.strBuf]
@@ -757,15 +826,15 @@ partial def prim (op : String) (as : List IR.Expr) (ty : Option Ty) : PM (String
     return (s!"{← optionalT}.of({← expr x 1 inner})", 19)
   | "prod_mk", [a, b] =>
     let (ta, tb) := match ty with | some (.prod a b) => (some a, some b) | _ => (none, none)
-    return (s!"new {← jdk "Pair" "leanto.rt.Pair"}<>({← expr a 1 ta}, {← expr b 1 tb})", 19)
+    return (s!"new {← rtJdk "Pair"}<>({← expr a 1 ta}, {← expr b 1 tb})", 19)
   | "prod_fst", [p] => method p "fst" []
   | "prod_snd", [p] => method p "snd" []
   | "except_ok", [x] =>
     let t := match ty with | some (.except _ a) => some a | _ => none
-    return (s!"new {← jdk "Result" "leanto.rt.Result"}.Ok<>({← expr x 1 t})", 19)
+    return (s!"new {← rtJdk "Result"}.Ok<>({← expr x 1 t})", 19)
   | "except_error", [x] =>
     let t := match ty with | some (.except e _) => some e | _ => none
-    return (s!"new {← jdk "Result" "leanto.rt.Result"}.Err<>({← expr x 1 t})", 19)
+    return (s!"new {← rtJdk "Result"}.Err<>({← expr x 1 t})", 19)
   | op, as =>
     -- not mapped: a runtime call javac will reject, as in the other backends
     let camel := match op.splitOn "_" with
@@ -889,8 +958,9 @@ partial def armOf (arms : List Arm) (dflt : Option (List Stmt)) (c : String) :
   | some (.mk _ bs b) => (bs, b)
   | none => ([], dflt.getD [.unreachable_])
 
-/-- A record pattern `R(var a, _, var c)` binding the fields the body uses.
-Pattern variables are boxed exactly when the component's type is generic. -/
+/-- A record pattern `R(var a, var unused, var c)` binding the fields the body
+uses; an unused component gets a fresh name, not `_` (an unnamed pattern needs
+Java 22). Pattern variables are boxed exactly when the component's type is generic. -/
 partial def recordPattern (cls : String) (fields : List Field) (generic : Field → Bool)
     (bs : List (String × String)) (body : List Stmt) (fieldTy : Field → Ty) : PM String := do
   let counts := countBlock none {} body
@@ -900,8 +970,8 @@ partial def recordPattern (cls : String) (fields : List Field) (generic : Field 
       if counts.contains l then
         addLocal l (fieldTy f) (generic f)
         pure s!"var {localId l}"
-      else pure "_"
-    | none => pure "_"
+      else pure s!"var {← fresh "unused"}"
+    | none => pure s!"var {← fresh "unused"}"
   return s!"{cls}({", ".intercalate comps})"
 
 partial def matchStmt (d : IR.Expr) (t : Ty) (arms : List Arm) (dflt : Option (List Stmt))
@@ -930,7 +1000,7 @@ partial def matchStmt (d : IR.Expr) (t : Ty) (arms : List Arm) (dflt : Option (L
       (fun f => if f == "head" then et else .list et)
   | .option et => twoWay s!"{x}.isEmpty()" "none" "some" (fun _ => pure "") (fun _ => pure s!"{x}.get()") none' (fun _ => et)
   | .except e a =>
-    let res ← jdk "Result" "leanto.rt.Result"
+    let res ← rtJdk "Result"
     let mut out := s!"{pad}switch ({x}) \{\n"
     for .mk c bs b in arms do
       let (cls, f, fty) := if c == "ok" then (s!"{res}.Ok", "value", a) else (s!"{res}.Err", "error", e)
@@ -1047,14 +1117,14 @@ type `codec(cA, …)` taking its parameters' codecs, built from the runtime's
 `fromJson(text)`. The text is the TypeScript codecs' and Lean's
 `Leanto.EncodeJson`'s. -/
 
-def codecsRef : PM String := jdk "Codecs" "leanto.rt.Codecs"
+def codecsRef : PM String := rtJdk "Codecs"
 
 /-- A generated type, qualified by its module's class in its own module too: a
 constructor record nested where the codec is printed could shadow its simple name. -/
 def typeRef (n : Name) : PM String := do
   let ctx ← read
   match ctx.symbols[n]? with
-  | some s => if s.module == ctx.module then return s!"{className s.module}.{s.ident}" else useSymbol n
+  | some s => if s.module == ctx.module then return s!"{← classRef s.module}.{s.ident}" else useSymbol n
   | none => useSymbol n
 
 /-- The codec of `t`; `vars` gives the codec parameter of each type variable. -/
@@ -1080,6 +1150,36 @@ partial def codecOf (vars : List (String × String)) : Ty → PM String
     | some c => return c
     | none => return s!"{← codecsRef}.UNIT"
 
+/-- The codec of `t`, checking what `r` refines (`Fin`'s bound, `Vector`'s
+size) when it decodes. -/
+partial def codecOfR (vars : List (String × String)) (r : Refine) (t : Ty) : PM String := do
+  let cs ← codecsRef
+  match r, t with
+  | .plain, t => codecOf vars t
+  | .fin n, _ => return s!"{cs}.fin(\"{n}\")"
+  | .vector n e, .array t => return s!"{cs}.vector({← codecOfR vars e t}, {min n 9223372036854775807}L)"
+  | r, t =>
+    let rs := match r with | .args rs => rs | _ => []
+    let sub (i : Nat) (t : Ty) : PM String := codecOfR vars (rs.getD i .plain) t
+    match t with
+    | .list t | .array t => return s!"{cs}.list({← sub 0 t})"
+    | .option t => return s!"{cs}.option({← sub 0 t})"
+    | .except e a => return s!"{cs}.except({← sub 0 e}, {← sub 1 a})"
+    | .prod a b => return s!"{cs}.prod({← sub 0 a}, {← sub 1 b})"
+    | .map k .unit => return s!"{cs}.set({← sub 0 k})"
+    | .map k v => return s!"{cs}.map({← sub 0 k}, {← sub 1 v})"
+    | .named n as@(_ :: _) =>
+      return s!"{← typeRef n}.codec({", ".intercalate (← as.zipIdx.mapM fun (a, i) => sub i a)})"
+    | t => codecOf vars t
+
+/-- A function of this module, qualified by its class (a constructor record
+nested where the codec is printed could shadow its simple name). -/
+def fnRef (n : Name) : PM String := do
+  let ctx ← read
+  match ctx.symbols[n]? with
+  | some s => if s.module == ctx.module then return s!"{className s.module}.{s.ident}" else useSymbol n
+  | none => useSymbol n
+
 /-- The codec members of codable type `d`, each line indented by `pad`. -/
 def codecMembers (d : TypeDecl) (pad : String) : PM String := do
   let ctx ← read
@@ -1088,10 +1188,12 @@ def codecMembers (d : TypeDecl) (pad : String) : PM String := do
   -- errors name the type as the TypeScript codecs do
   let tsName := TS.declIdent sym.module d.name
   let cs ← codecsRef
-  let codecT ← jdk "Codec" "leanto.rt.Codec"
+  let codecT ← rtJdk "Codec"
+  let str ← lang "String"
   let ps := TSCodec.params d
-  let vars := ps.map fun p => (p, "c" ++ typeVar p)
-  let tp := if ps.isEmpty then "" else s!"<{", ".intercalate (ps.map typeVar)}>"
+  let tvs ← ps.mapM typeVar
+  let vars := ps.zip (tvs.map ("c" ++ ·))
+  let tp := if ps.isEmpty then "" else s!"<{", ".intercalate tvs}>"
   let selfTy := self ++ tp
   -- `ls` as lines indented by `pad` and `n` more levels
   let ind (n : Nat) (ls : List String) : String :=
@@ -1105,16 +1207,29 @@ def codecMembers (d : TypeDecl) (pad : String) : PM String := do
     return parts.flatten
   let decArgs (fs : List Field) : PM String := do
     let as ← fs.mapM fun f => do
-      return s!"{cs}.decodeField(o, path, {strLit f.jsonKey}, {← codecOf vars f.ty})"
+      return s!"{cs}.decodeField(o, path, {strLit f.jsonKey}, {← codecOfR vars f.refine f.ty})"
     return ", ".intercalate as
+  -- the invariants of constructor `c` (`""`: the structure's), checked on `v`
+  let checks (c : String) : PM (List String) := do
+    (ctx.mod.checksOf d.name c).mapM fun (i, f, as) => do
+      let err ← rtJdk "DecodeError"
+      let args := ", ".intercalate (as.map fun a => s!"v.{member a}()")
+      return s!"if (!{← fnRef f}({args})) throw new {err}(path, {strLit i.message});"
   let (enc, dec) ← match d with
     | .struct _ _ fs =>
       let what := strLit s!"a {tsName} (an object)"
       if fs.isEmpty then
-        pure (["out.append(\"{}\");"], [s!"{cs}.decodeObject(j, path, {what});", s!"return new {selfTy}();"])
+        let chk ← checks ""
+        let ret := if chk.isEmpty then [s!"return new {selfTy}();"] else
+          [s!"var v = new {selfTy}();"] ++ chk ++ ["return v;"]
+        pure (["out.append(\"{}\");"], s!"{cs}.decodeObject(j, path, {what});" :: ret)
       else
         let enc := ["out.append('{');"] ++ (← encFields fs (fun f => s!"v.{member f.name}()") true) ++ ["out.append('}');"]
-        pure (enc, [s!"var o = {cs}.decodeObject(j, path, {what});", s!"return new {selfTy}({← decArgs fs});"])
+        let chk ← checks ""
+        let args ← decArgs fs
+        let ret := if chk.isEmpty then [s!"return new {selfTy}({args});"] else
+          [s!"var v = new {selfTy}({args});"] ++ chk ++ ["return v;"]
+        pure (enc, s!"var o = {cs}.decodeObject(j, path, {what});" :: ret)
     | .enum _ ctors ts =>
       let arms := ctors.map fun c => s!"  case {escape (TS.sanitize c)} -> {strLit (enumTag ctors ts c)};"
       let tags := ", ".intercalate (ctors.map (strLit ∘ enumTag ctors ts))
@@ -1132,18 +1247,24 @@ def codecMembers (d : TypeDecl) (pad : String) : PM String := do
         return s!"new {self}.{← ctorName d.name c.name}{tp}({← decArgs c.fields})"
       let call := s!"{cs}.decodeTag(o, path, {strLit tsName}, {tags})"
       let dec ← match ctors with
-        | [c] => pure [s!"{call};", s!"return {← build c};"]
+        | [c] => do
+          let chk ← checks c.name
+          if chk.isEmpty then pure [s!"{call};", s!"return {← build c};"]
+          else pure ([s!"{call};", s!"var v = {← build c};"] ++ chk ++ ["return v;"])
         | _ => do
           let darms ← ctors.zipIdx.mapM fun (c, i) => do
-            return s!"  {if i + 1 == ctors.length then "default" else s!"case {i}"} -> {← build c};"
-          pure ([s!"return switch ({call}) \{"] ++ darms ++ ["};"])
+            let lbl := if i + 1 == ctors.length then "default" else s!"case {i}"
+            let chk ← checks c.name
+            if chk.isEmpty then return [s!"  {lbl} -> {← build c};"]
+            return [s!"  {lbl} -> \{", s!"    var v = {← build c};"] ++ chk.map ("    " ++ ·) ++ ["    yield v;", "  }"]
+          pure ([s!"return switch ({call}) \{"] ++ darms.flatten ++ ["};"])
       pure (["switch (v) {"] ++ arms.flatten ++ ["}"], s!"var o = {cs}.decodeObject(j, path, {what});" :: dec)
   -- `Codec.of(encoder, decoder)`, its first line unindented
   let build := s!"{codecT}.of(\n" ++ ind 2 ["(v, out) -> {"] ++ ind 3 enc ++ ind 2 ["},", "(j, path) -> {"] ++
     ind 3 dec ++ ind 2 ["});"]
   let doc := s!"{pad}/** JSON codec of `{tsName}` (Lean `{d.name}`, docs/design.md §3.5). */\n"
   if !ps.isEmpty then
-    let args := ", ".intercalate (ps.map fun p => s!"{codecT}<{typeVar p}> c{typeVar p}")
+    let args := ", ".intercalate (tvs.map fun v => s!"{codecT}<{v}> c{v}")
     return doc ++ s!"{pad}public static {tp} {codecT}<{selfTy}> codec({args}) \{\n" ++
       s!"{pad}  return {build}{pad}}\n"
   let fields : List Field := match d with
@@ -1154,15 +1275,64 @@ def codecMembers (d : TypeDecl) (pad : String) : PM String := do
   let toJson := if fields.any (member ·.name == "toJson") then "" else
     let mods := match d with | .union .. => "default" | _ => "public"
     s!"\n{pad}/** This value as JSON text (docs/design.md §3.5). */\n" ++
-    s!"{pad}{mods} String toJson() \{\n{pad}  return CODEC.encode(this);\n{pad}}\n"
+    s!"{pad}{mods} {str} toJson() \{\n{pad}  return CODEC.encode(this);\n{pad}}\n"
   return doc ++ s!"{pad}public static final {codecT}<{selfTy}> CODEC = {build}" ++ toJson ++
     s!"\n{pad}/** A value from JSON text; throws `DecodeError` naming the JSON path of the first malformed value. */\n" ++
-    s!"{pad}public static {selfTy} fromJson(String text) \{\n{pad}  return CODEC.decode(text);\n{pad}}\n"
+    s!"{pad}public static {selfTy} fromJson({str} text) \{\n{pad}  return CODEC.decode(text);\n{pad}}\n"
 
 /-! ## Declarations -/
 
-def typeParams (ps : List String) : String :=
-  if ps.isEmpty then "" else s!"<{", ".intercalate (ps.map typeVar)}>"
+def typeParams (ps : List String) : PM String := do
+  if ps.isEmpty then return "" else return s!"<{", ".intercalate (← ps.mapM typeVar)}>"
+
+/-- How a value of type `t` that host code passes in is kept or copied
+(`Rt.inList`, `Rt.inMap`…), so that the host changing its own list or map
+afterwards cannot change a Lean value (a `@[leanto]` function's parameters,
+a record's components); `none` when the type holds no list or map outside
+a record (records copy their own components). A list leanto built is kept as
+is: the check is O(1). Type variables and function values are not
+followed (docs/guide.md). -/
+partial def hostIn (t : Ty) (depth : Nat := 0) : PM (Option (String → String)) := do
+  let x := s!"in${depth}"
+  let lam (t : Ty) : PM String := do
+    match ← hostIn t (depth + 1) with
+    | some f => pure s!"{x} -> {f x}"
+    | none => pure s!"{x} -> {x}"
+  let rtc ← rt ""
+  match t with
+  | .list a | .array a =>
+    if (← hostIn a (depth + 1)).isNone then return some fun e => s!"{rtc}inList({e})"
+    let l ← lam a
+    return some fun e => s!"{rtc}inList({e}, {l})"
+  | .map k v =>
+    if (← hostIn k (depth + 1)).isNone && (← hostIn v (depth + 1)).isNone then
+      return some fun e => s!"{rtc}inMap({e})"
+    let (lk, lv) := (← lam k, ← lam v)
+    return some fun e => s!"{rtc}inMap({e}, {lk}, {lv})"
+  | .option a =>
+    if (← hostIn a (depth + 1)).isNone then return none
+    let l ← lam a
+    return some fun e => s!"{rtc}inOption({e}, {l})"
+  | .prod a b =>
+    if (← hostIn a (depth + 1)).isNone && (← hostIn b (depth + 1)).isNone then return none
+    let (la, lb) := (← lam a, ← lam b)
+    return some fun e => s!"{rtc}inPair({e}, {la}, {lb})"
+  | .except e a =>
+    if (← hostIn e (depth + 1)).isNone && (← hostIn a (depth + 1)).isNone then return none
+    let (le, la) := (← lam e, ← lam a)
+    return some fun v => s!"{rtc}inResult({v}, {le}, {la})"
+  | _ => return none
+
+/-- The compact constructor of a record whose components need `hostIn`
+(empty if none do). -/
+def compactCtor (name acc : String) (fs : List Field) (pad : String) : PM String := do
+  let mut lines := ""
+  for f in fs do
+    if let some g ← hostIn f.ty then
+      let m := member f.name
+      lines := lines ++ s!"{pad}  {m} = {g m};\n"
+  if lines.isEmpty then return ""
+  return s!"{pad}{acc}{name} \{\n{lines}{pad}}\n"
 
 def typeDecl (d : TypeDecl) (ind : Nat) : PM String := do
   let pad := padOf ind
@@ -1170,19 +1340,36 @@ def typeDecl (d : TypeDecl) (ind : Nat) : PM String := do
   let comps (fs : List Field) : PM String := do
     return ", ".intercalate (← fs.mapM fun f => do pure s!"{← jty f.ty} {member f.name}")
   let doc := s!"{pad}/** Lean: `{d.name}` */\n"
+  -- the names this type's body binds: its components (a variable obscures a
+  -- type in `Codecs.NAT`), its enum constants, its constructor records
+  let scope : List String := match d with
+    | .struct _ _ fs => fs.map (member ·.name)
+    | .enum _ cs _ => cs.map (escape ∘ TS.sanitize)
+    | .union .. => []
+  let ctors ← match d with
+    | .union n _ cs => cs.mapM (ctorName n ·.name)
+    | _ => pure []
+  withReader (fun ctx => { ctx with scope := ctx.scope.insertMany (scope ++ ctors) }) do
   let codec ← if (← read).codable.contains d.name then codecMembers d (pad ++ "  ") else pure ""
   match d with
   | .struct _ ps fs =>
-    let body := if codec.isEmpty then "{}" else s!"\{\n{codec}{pad}}"
-    return s!"{doc}{pad}{access (← read).mod d.name}record {name}{typeParams ps}({← comps fs}) {body}\n"
+    -- only host code can pass a host list: records it can construct
+    let acc := access (← read).mod d.name
+    let ctor ← if acc == "public " then compactCtor name acc fs (pad ++ "  ") else pure ""
+    let inner := if ctor.isEmpty || codec.isEmpty then ctor ++ codec else ctor ++ "\n" ++ codec
+    let body := if inner.isEmpty then "{}" else s!"\{\n{inner}{pad}}"
+    return s!"{doc}{pad}{access (← read).mod d.name}record {name}{← typeParams ps}({← comps fs}) {body}\n"
   | .enum _ cs _ =>
     let consts := ", ".intercalate (cs.map (escape ∘ TS.sanitize))
     let consts := if codec.isEmpty then consts else consts ++ ";\n\n" ++ String.ofList (codec.toList.reverse.dropWhile (· == '\n')).reverse
     return s!"{doc}{pad}{access (← read).mod d.name}enum {name} \{\n{pad}  {consts}\n{pad}}\n"
   | .union n ps cs =>
-    let tp := typeParams ps
+    let tp ← typeParams ps
     let lines ← cs.mapM fun c => do
-      pure s!"{pad}  record {← ctorName n c.name}{tp}({← comps c.fields}) implements {name}{tp} \{}\n"
+      let rn ← ctorName n c.name
+      let ctor ← if access (← read).mod d.name == "public " then compactCtor rn "public " c.fields (pad ++ "    ") else pure ""
+      let body := if ctor.isEmpty then "{}" else s!"\{\n{ctor}{pad}  }"
+      pure s!"{pad}  record {rn}{tp}({← comps c.fields}) implements {name}{tp} {body}\n"
     let codec := if codec.isEmpty then "" else "\n" ++ codec
     return s!"{doc}{pad}{access (← read).mod d.name}sealed interface {name}{tp} \{\n{String.join lines}{codec}{pad}}\n"
 
@@ -1199,35 +1386,72 @@ def fnDecl (f : FnDecl) (ind : Nat) : PM String := do
   let src := match f.source with
     | some l => s!" ({l.file}:{l.line})"
     | none => ""
-  let tp := if f.typeParams.isEmpty then "" else typeParams f.typeParams ++ " "
-  let body ← withReader ({ · with ret := f.ret, mutable := mutableVars f.body }) (block f.body (ind + 1))
+  let tp := (← typeParams f.typeParams) ++ (if f.typeParams.isEmpty then "" else " ")
+  -- an exported function keeps or copies the lists and maps host code passes
+  -- (`hostIn`): the host may change its own afterwards
+  let mut entry := ""
+  let mut copied : List String := []
+  if f.exported then
+    for (n, t) in f.params do
+      if let some g ← hostIn t then
+        entry := entry ++ s!"{pad}  {localId n} = {g (localId n)};\n"
+        copied := n :: copied
+  let mutable := (mutableVars f.body).insertMany copied
+  let body ← withReader ({ · with ret := f.ret, mutable }) (block f.body (ind + 1))
+  let body := entry ++ body
   return s!"{pad}/** Lean: `{f.name}`{src} */\n{pad}{access (← read).mod f.name}static {tp}{← jty f.ret} {name}({", ".intercalate ps}) \{\n{body}{pad}}\n"
 
 def printModule (m : Module) (ctx0 : Ctx) : String :=
   let cls := className m.name
   let nested := m.types.filterMap fun t => ctx0.symbols[t.name]?.map (·.ident)
-  let shadowed : Std.HashSet String := (Std.HashSet.emptyWithCapacity.insertMany nested).insert cls
+  -- the classes of the module's package hide `java.lang` types too
+  let pkg := (ctx0.packages[packageOf m.name]?).getD []
+  let own : Std.HashSet String := (Std.HashSet.emptyWithCapacity.insertMany nested).insert cls
+  let shadowed := own.insertMany pkg
+  let ctors := m.types.flatMap fun
+    | .union n _ cs => cs.map (ctorIdent ((ctx0.symbols[n]?.map (·.ident)).getD "") cls ·.name)
+    | _ => []
+  let tyAvoid := (ctx0.tyAvoid.insertMany shadowed).insertMany ctors
   let body : PM String := do
     let ts ← m.types.mapM (typeDecl · 1)
     let fs ← m.fns.mapM (fnDecl · 1)
     return "\n".intercalate ([s!"  private {cls}() \{}\n"] ++ ts ++ fs)
-  let ctx := { ctx0 with module := m.name, shadowed, mod := m }
+  let ctx := { ctx0 with module := m.name, shadowed, tyAvoid, mod := m }
   -- first pass: which modules and JDK names are used
   let (_, st0) := (body.run ctx).run {}
   let refs := st0.requires.toList
   let clash (r : Name) : Bool :=
     let s := className r
-    shadowed.contains s || st0.jdkUsed.contains s ||
+    own.contains s || st0.jdkUsed.contains s ||
       refs.any fun r' => r' != r && className r' == s
   let qualified : Std.HashSet Name := Std.HashSet.emptyWithCapacity.insertMany (refs.filter clash)
   let (body, st) := (body.run { ctx with qualified }).run {}
   let imports := st.imports.toArray.qsort (· < ·) |>.toList
-  let header := s!"// @generated by leanto from `{m.name}`. Do not edit.\npackage {packageOf m.name};\n"
+  let header := s!"// @generated by leanto from `{m.name}`. Do not edit.\npackage {ctx0.pkgPrefix}{packageOf m.name};\n"
   let imps := if imports.isEmpty then "" else "\n" ++ String.join (imports.map (s!"import {·};\n"))
   s!"{header}{imps}\n/** Lean module `{m.name}`. */\npublic final class {cls} \{\n{body}}\n"
 
-/-- All generated files: (root-relative path, contents). -/
-def generate (mods : Array Module) (codecs : Bool := true) : Array (String × String) := Id.run do
+/-- Two modules whose classes would be the same file: packages are lowercase
+and classes capitalised (`X.Util` and `X.util` are both `x/Util.java`), and
+paths that differ only in case are one file on a case-insensitive file
+system. An error naming both modules, or `none`. -/
+def pathClash? (mods : Array Module) : Option String := Id.run do
+  let mut seen : Std.HashMap String Name := {}
+  for m in mods do
+    let p := modulePath m.name
+    if let some prev := seen[p.toLower]? then
+      return some s!"modules `{prev}` and `{m.name}` would both be written to `{modulePath prev}` \
+        (Java packages are lowercase, classes capitalised); rename one of them"
+    seen := seen.insert p.toLower m.name
+  return none
+
+/-- All generated files: (root-relative path, contents). With `pkgPrefix`
+(`--package com.acme`), every generated package, the Lean library's `lean`
+included, is under it, and so is the runtime when `prefixRuntime` (it is
+written next to the code): two libraries generated with different prefixes
+share nothing and can be on one classpath (docs/guide.md). -/
+def generate (mods : Array Module) (codecs : Bool := true) (pkgPrefix : String := "")
+    (prefixRuntime : Bool := false) : Array (String × String) := Id.run do
   -- types numbered where their identifiers collide (`P₁`, `P₂`: `P_`, `P_2`)
   let tids := TS.typeIdents mods
   let mut symbols : Std.HashMap Name Symbol := {}
@@ -1243,10 +1467,10 @@ def generate (mods : Array Module) (codecs : Bool := true) : Array (String × St
     -- `foo?` and `foo_` are both `foo_`: number one of them, exported
     -- (`@[leanto]`) functions keeping their names first
     let order := m.fns.filter (·.exported) ++ m.fns.filter (!·.exported)
-    let ids := IR.declIdents (TS.declIdent m.name) escape (order.map (·.name))
+    let ids := IR.declIdents (TS.declIdent m.name) methodId (order.map (·.name))
     for f in m.fns do
       let id := ids.getD f.name (TS.declIdent m.name f.name)
-      symbols := symbols.insert f.name { module := m.name, ident := escape id, isType := false }
+      symbols := symbols.insert f.name { module := m.name, ident := methodId id, isType := false }
       sigs := sigs.insert f.name (f.params.map (·.2), f.ret)
   -- JSON codecs for every type with no function inside (as in TypeScript)
   let all := mods.toList.flatMap (·.types)
@@ -1258,9 +1482,22 @@ def generate (mods : Array Module) (codecs : Bool := true) : Array (String × St
       if codable.contains d.name && !(TSCodec.fieldTys d).all (TSCodec.codable codable.contains) then
         codable := codable.erase d.name
         changed := true
-  let ctx0 : Ctx := { module := .anonymous, symbols, types, sigs, codable }
-  let files := mods.map fun m => (modulePath m.name, printModule m ctx0)
-  return files ++ runtimeFiles.toArray ++ (if codecs then codecRuntimeFiles.toArray else #[]) ++
-    (fnArities files).map fun k => (s!"leanto/rt/Fn{k}.java", fnInterface k)
+  let packages := mods.foldl (init := {}) fun (acc : Std.HashMap String (List String)) m =>
+    acc.alter (packageOf m.name) fun cs => some (className m.name :: cs.getD [])
+  -- a type parameter must not hide a module class or a JDK or runtime type
+  let tyAvoid := Std.HashSet.ofList (jdkNames ++ mods.toList.map (className ·.name))
+  let pfx := if pkgPrefix.isEmpty then "" else pkgPrefix ++ "."
+  let dir := pfx.replace "." "/"
+  let rtPkg := if prefixRuntime then pfx ++ "leanto.rt" else "leanto.rt"
+  let fnPkg := pfx ++ "leanto.rt"
+  let ctx0 : Ctx := { module := .anonymous, symbols, types, sigs, codable, packages, tyAvoid,
+                      pkgPrefix := pfx, rtPkg, fnPkg }
+  let files := mods.map fun m => (dir ++ modulePath m.name, printModule m ctx0)
+  let under (pkg : String) (f : String × String) : String × String :=
+    if pkg == "leanto.rt" then f
+    else (dir ++ f.1, "\n".intercalate ((f.2.splitOn "\n").map fun l =>
+      if l == "package leanto.rt;" then s!"package {pkg};" else l))
+  return files ++ (runtimeFiles.toArray ++ (if codecs then codecRuntimeFiles.toArray else #[])).map (under rtPkg) ++
+    (fnArities files).map fun k => under fnPkg (s!"leanto/rt/Fn{k}.java", fnInterface k)
 
 end Leanto.Backend.Java

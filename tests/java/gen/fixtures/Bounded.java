@@ -53,7 +53,10 @@ public final class Bounded {
 
   /** Lean: `Fixtures.Bounded.totalMs` (Fixtures/Bounded.lean:21) */
   public static long totalMs(Map<String, Long> leases, List<String> holders) {
-    return Rt.foldl(holders, 0L, (Long acc, String h) -> Rt.addN53(acc, Rt.mapGetD(leases, h, 0L)));
+    leases = Rt.inMap(leases);
+    holders = Rt.inList(holders);
+    Map<String, Long> leasesNow = leases;
+    return Rt.foldl(holders, 0L, (Long acc, String h) -> Rt.addN53(acc, Rt.mapGetD(leasesNow, h, 0L)));
   }
 
   /** Lean: `Fixtures.Bounded.n53Ops` (Fixtures/Bounded.lean:25) */

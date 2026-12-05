@@ -7,6 +7,111 @@ written: before 2026-11-28 the test inputs (Spike, Lib, Classes, Numbers,
 Collections, Regress, Edge, EdgeClosures, Unsupported) lived in `Examples/`
 and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
 
+- **Map keys checked on every operation (2026-12-05).** The check that a
+  map's key `BEq` is equality by value (`nonValueBEq?`) ran on table types
+  and on `ofList`, so a table that only lived in a local slipped through
+  with a hand-written instance (W1, audit/java/REPORT.md). The check did
+  fire on the early LCNF, but `lowerFn` takes any error there as a reason
+  to retry from the stored LCNF, and there Lean has specialised the table
+  operations with the instance built in (`Raw₀.insert._at_.f.spec_0`): no
+  instance argument is left, and the internal `DHashMap.Raw` type was
+  lowered without a check. Lesson: a check that only runs where a construct
+  is still visible must make its error final (`isKeyBEqError`), or the
+  stored-LCNF fallback silently undoes it. `checkTableKeys` now scans the
+  whole function first, every hash table constant that takes a `BEq` and
+  every table type, before anything else can fail.
+- **Java names that hide JDK types (2026-12-05).** Generated Java writes
+  JDK and runtime types by their simple names (`String`, `List`, `Long`,
+  `Codecs`) and imports them, so any generated name equal to one of them
+  breaks the build: a type `Character` makes `Character.toString(…)` call
+  into the user's record, a module `….String` makes `String.join` resolve to
+  its own class. The Java audit (audit/java/REPORT.md, N2) found eight
+  places that printed a `java.lang` name literally, past the one function
+  (`jdk`) that qualifies a name when a module type takes it. Every JDK name
+  now goes through it; `Fixtures/JavaNames/` names a type, a function and a
+  module after each of them, and javac checks the snapshot. Shadowing is per
+  scope, not per module (N1): a constructor is a record nested in its sealed
+  interface and hides a type of its name only inside that body, an enum
+  constant or a record component obscures a type in `Codecs.NAT`-style
+  expressions only in its own body, and a module class hides `java.lang`
+  types in its whole package (same-package classes beat `java.lang`'s
+  implicit import). The printer keeps the names each nested body binds
+  (`Ctx.scope`) and qualifies JDK, runtime and module types there
+  (`Shadow.Payment` inside `Response`), so ordinary names keep their
+  simple form everywhere else. A type parameter hides a type too (N3:
+  `pick<A>(A a, A y)` with a structure `A`); Java renames the parameter
+  (`A_`). TypeScript has the same bug (`pick<A>(a2: A, y: A)` fails tsc),
+  so that fixture, `Fixtures/JavaTypeVars.lean`, is Java only for now.
+- **Decoders and refinements (2026-12-05).** Lower erases `Fin n` to a
+  `Nat`, `Vector α n` to an array and proof fields entirely: right for
+  code, where the proofs have done their work, but a decoder is where
+  values enter from outside, and the Java audit (H5) built a `Table` with
+  `cursor = 7` that crashed `t.cells[t.cursor]`. Lean itself has no
+  `FromJson (Fin n)` or `FromJson (Vector α n)`, and `deriving FromJson`
+  fails on a structure with a proof field, so Lean's answer is simply that
+  such JSON denotes no value. Bounds that are numbers ride on the IR field
+  (`Field.refine`, a tree mirroring the `Ty`); everything else (proof
+  fields, bounds that are other fields, subtypes) becomes a proposition
+  over the constructor's fields. leanto adds `fun fields => decide p` to the
+  environment as `T.<field>_ok` and lowers it like any function, so the
+  check is Lean's own decision procedure in every language; if
+  `Decidable p` has no instance or the decision does not translate, the
+  codec is refused (at `leanto gen`, not `@[leanto]`: `--no-codecs` users
+  are unaffected). A surprise: `Std.Legacy.Range` (behind `for i in
+  [a:b]`) has a proof field `step_pos`; the checks are generated only for
+  types that get a codec.
+- **Java packages are global (2026-12-05).** Audit K1: two libraries
+  generated separately each wrote `lean.Lean` (the Lean library helpers that
+  library needs: a different set each time) and `leanto.rt`, so whichever
+  came first on the classpath broke the other (`NoSuchMethodError`), and
+  JPMS refuses the split packages outright. Go has the same issue solved by
+  `--module`; Java now has `--package <prefix>`. With `--runtime file` the
+  runtime goes under the prefix too, so libraries from different leanto
+  versions can coexist; with `--runtime package` they share the versioned
+  jar, which the compile-time `Rt.VERSION_<v>` check already pins to one
+  version. The generated `Fn<k>` interfaces (k > 6) are not in the jar, so
+  they go under the prefix in both modes. Without a prefix nothing changes
+  (the snapshots are byte for byte the same).
+- **Java: copying at the boundary needs to know which lists are leanto's
+  (2026-12-05).** Audit H1–H3: host lists passed in were stored and
+  returned as is. `List.copyOf` at every entry is free only for the JDK's
+  own immutable lists, not for the `Collections.unmodifiableList` wrappers
+  the runtime returned (a host can wrap its own `ArrayList` the same way),
+  and record constructors run on every internal `new`, where a copy per
+  construction would make the in-place field updates (Leanto/Own.lean)
+  O(n) per step. So the runtime now marks what it builds: `Rt.Frozen` (a
+  view of a list nothing else changes) and `Rt.Owned` (the `ArrayList`
+  updated in place, whose public mutators throw). The check at entry and in
+  compact constructors is then `instanceof` (O(1)); only host lists are
+  copied. `bin/test --perf` is unchanged.
+- **Big numbers in JSON, per language (2026-12-05).** Audit J3: decoding a
+  `Nat` of 10⁶ digits took 24 s in Java (`new BigInteger(String)` is
+  quadratic). Measured in every language before the fix (decode / encode
+  of 10⁶ digits): Ruby 0.06 / 0.09 s (GMP), TypeScript 0.1 / 0.25 s, Go
+  1.3 / 0.25 s (`SetString` quadratic), Rust 25 / 0.4 s (the parse was
+  fast after all: the JSON string scan called `str::from_utf8` on the rest
+  of the input for each character), Java 24 / 1 s, and Python failed past
+  4,300 digits: since 3.11 `int(str)` and `str(int)` raise `ValueError`
+  beyond `sys.get_int_max_str_digits()`, a process-wide setting a library
+  must not change. Splitting the digits (`hi * 10^k + lo`, k a power of two
+  times 1,024, powers of ten cached per call) lets the languages'
+  Karatsuba/Toom-Cook multiplication do the work: Java 0.56 / 1 s, Go
+  0.2 / 0.26 s, Rust 0.19 / 0.4 s, Python 0.9 / 1.7 s (chunks of 4,000
+  digits, `divmod` to print).
+- **JSON nesting limits, per language (2026-12-05).** Audit J1: 10,000
+  nested arrays overflowed Java's stack. Measured on the generated `Tree`
+  codec (an object and an array per level) before the fix: Rust aborts
+  (test thread, 2 MB) between 2,000 and 10,000 levels, Ruby raises
+  `SystemStackError` from 2,000 (and `JSON.parse` itself at 100,000 with
+  `max_nesting: false`), Python `RecursionError` from 10,000 (`json.loads`
+  recurses in C with its own limit, whatever `sys.setrecursionlimit`
+  says), TypeScript `RangeError` from 10,000 (V8's `JSON.parse` is
+  iterative; the codecs are not), and Go, whose stacks grow, was killed at
+  100,000 for memory: each level builds its path string (`$.children[0]…`),
+  so the paths alone are quadratic. All six now stop at 512 levels, a common
+  default (Ruby's is 100, Rust's serde_json 128, Go's encoding/json 10,000).
+  Python's check walks the parsed value again (about 4× `json.loads` on
+  bracket-heavy text, skipped when the text has at most 512 brackets).
 - **More Rust fixes (2026-12-05): audit/rs R13, R15, R18, audit/fuzz
   FZ-12, FZ-14, type parameters named like types.**
   - *R13/R15.* An `@[leanto]` function's Rust doc comment now carries its

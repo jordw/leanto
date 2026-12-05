@@ -7,8 +7,9 @@
 #      not yet moved into the human-owned Specs/)
 #   1b. tests/lean/*.lean: #guard tests of Leanto.DecodeJson and
 #      Leanto.Workflow (runs, traces, replay verdicts)
-#   2. snapshots: Core IR (tests/ir), located errors (tests/errors, and
-#      tests/errors/ModuleClash.txt: modules that would share a file),
+#   2. snapshots: Core IR (tests/ir), located errors (tests/errors: of
+#      lowering, and of codecs leanto gen refuses; tests/errors/ModuleClash.txt:
+#      modules that would share a file),
 #      generated TypeScript (tests/ts/gen) and Ruby (tests/rb/gen), and the
 #      conformance vectors computed by Lean (tests/vectors/*.lean →
 #      tests/vectors/*.json, shared by both languages) must match what is
@@ -28,8 +29,10 @@
 #   7. Go: generated code (tests/go/gen) is gofmt-clean
 #      and passes go vet, staticcheck -checks all and go build; then the Go
 #      behaviour tests (go test in tests/go)
-#   8. Java: snapshot (tests/java/gen), javac
-#      -Xlint:all -Werror, the JUnit 5 tests
+#   8. Java: snapshot (tests/java/gen), javac (also over Fixtures.JavaTypeVars,
+#      generated on its own: Java only)
+#      -Xlint:all -Werror, the JUnit 5 tests; two libraries generated with
+#      different --package prefixes on one classpath (tests/java/packages)
 #   2b. explore: tests/explore/run.sh (Paxos and its mutants, bounded
 #      exhaustive exploration) must give the expected verdicts, and its
 #      output must match tests/explore/explore.txt; likewise
@@ -115,7 +118,7 @@ if $perf; then
   dev sh -c 'cd tests/py && python perf.py "../../$1"' sh "$b" > "$out/py.tsv"
   echo "== perf: Java"
   dev sh -c 'set -e
-    javac --release 25 -encoding UTF-8 -d "$1/jout" $(find tests/java/gen -name "*.java" | sort) tests/java/Perf.java
+    javac --release 21 -encoding UTF-8 -d "$1/jout" $(find tests/java/gen -name "*.java" | sort) tests/java/Perf.java
     java -cp "$1/jout" Perf "$2"' sh "$out" "$b" > "$out/java.tsv"
   echo "== perf: Go"
   dev sh -c 'cd tests/go && go run ./perf "../../$1"' sh "$b" > "$out/go.tsv"
@@ -146,6 +149,12 @@ echo "== snapshots"
 # the Examples), so each gets one tree: tests/<lang>/gen.
 devpkg lake exe leanto dump-ir Fixtures > "$tmp/Fixtures.json"
 devpkg lake exe leanto dump-ir Fixtures.Unsupported > /dev/null 2> "$tmp/Unsupported.txt" || true
+# codecs that could not check what the types promise are refused, with located
+# errors (tests/errors/CodecUnsupported.txt); --no-codecs generates the rest
+if devpkg lake exe leanto gen Fixtures.CodecUnsupported --to ts --out "/work/$rel/cu" > /dev/null 2> "$tmp/CodecUnsupported.txt"; then
+  echo "leanto gen Fixtures.CodecUnsupported wrote codecs that cannot check its types" >&2; exit 1
+fi
+devpkg lake exe leanto gen Fixtures.CodecUnsupported --to ts --out "/work/$rel/cu" --no-codecs > /dev/null
 # two modules that get one file in some languages (Fixtures/ModuleClash.lean)
 for l in ts rb py go java rs; do
   if devpkg lake exe leanto gen Fixtures.ModuleClash.Root --to "$l" --out "/work/$rel/clash/$l" > /dev/null 2> "$tmp/clash.err"
@@ -174,6 +183,7 @@ check() { # check <actual> <snapshot>
 }
 check "$tmp/Fixtures.json" tests/ir/Fixtures.json
 check "$tmp/Unsupported.txt" tests/errors/Unsupported.txt
+check "$tmp/CodecUnsupported.txt" tests/errors/CodecUnsupported.txt
 check "$tmp/ModuleClash.txt" tests/errors/ModuleClash.txt
 check "$tmp/gen" tests/ts/gen
 check "$tmp/rbgen" tests/rb/gen
@@ -263,6 +273,9 @@ dev sh -c 'set -e
 echo "== java snapshot"
 devpkg lake exe leanto gen Fixtures --to java --out "/work/$rel/javagen" > /dev/null
 check "$tmp/javagen" tests/java/gen
+# Java only: types named like type parameters (Fixtures/JavaTypeVars.lean),
+# compiled on its own below
+devpkg lake exe leanto gen Fixtures.JavaTypeVars --to java --out "/work/$rel/javatv" > /dev/null
 # --- python ---
 echo "== python: snapshot"
 devpkg lake exe leanto gen Fixtures --to py --out "/work/$rel/pygen" > /dev/null
@@ -304,12 +317,15 @@ rs "cargo test -q --locked"
 
 echo "== javac -Xlint:all -Werror"
 dev sh -c 'set -e
-  jc() { javac --release 25 -Xlint:all -Werror -encoding UTF-8 "$@"; }
+  jc() { javac --release 21 -Xlint:all -Werror -encoding UTF-8 "$@"; }
   jc -d "$1/jout" $(find "$1/javagen" -name "*.java" | sort)
+  jc -d "$1/jtvout" $(find "$1/javatv" -name "*.java" | sort)
   jc -cp "$1/jout:$JUNIT_JAR" -d "$1/jout" tests/java/*.java' sh "$rel"
 echo "== junit"
 dev java -jar /opt/junit/junit-platform-console-standalone.jar execute --class-path "$rel/jout" \
   --scan-class-path --fail-if-no-tests --disable-banner --disable-ansi-colors --details=summary
+echo "== java: two libraries with --package prefixes on one classpath (tests/java/packages/run.sh)"
+dev sh tests/java/packages/run.sh "$rel"
 # --- end java ---
 echo "== pyright --strict"
 dev pyright -p tests/py/pyrightconfig.json

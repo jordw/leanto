@@ -92,6 +92,7 @@ public final class USizes {
 
   /** Lean: `Fixtures.USizes.sumScaled` (Fixtures/USizes.lean:29) */
   public static long sumScaled(List<BigInteger> xs, long k) {
+    xs = Rt.inList(xs);
     long acc = 0L;
     BigInteger sz = BigInteger.valueOf(xs.size());
     return sumScaled_forInUnsafeLoop(k, xs, sz, BigInteger.ZERO, acc);
@@ -99,11 +100,13 @@ public final class USizes {
 
   /** Lean: `Fixtures.USizes.sizeTimes` (Fixtures/USizes.lean:37) */
   public static long sizeTimes(List<BigInteger> xs, long k) {
+    xs = Rt.inList(xs);
     return BigInteger.valueOf(xs.size()).longValue() * k;
   }
 
   /** Lean: `Fixtures.USizes.getAt` (Fixtures/USizes.lean:39) */
   public static BigInteger getAt(List<BigInteger> xs, long i) {
+    xs = Rt.inList(xs);
     if (Rt.uint64ToNat(i).compareTo(BigInteger.valueOf(xs.size())) < 0) {
       return xs.get(Rt.uint64ToNat(i).intValueExact());
     } else {
@@ -113,6 +116,7 @@ public final class USizes {
 
   /** Lean: `Fixtures.USizes.loopAndSize` (Fixtures/USizes.lean:42) */
   public static Pair<BigInteger, Long> loopAndSize(List<BigInteger> xs, long k) {
+    xs = Rt.inList(xs);
     BigInteger acc = BigInteger.ZERO;
     long sz = BigInteger.valueOf(xs.size()).longValue();
     return new Pair<>(loopAndSize_forInUnsafeLoop(xs, BigInteger.valueOf(xs.size()), BigInteger.ZERO, acc), sz * k);
@@ -120,6 +124,7 @@ public final class USizes {
 
   /** Lean: `Fixtures.USizes.sizeAsState` (Fixtures/USizes.lean:50) */
   public static long sizeAsState(List<BigInteger> xs, long k) {
+    xs = Rt.inList(xs);
     long acc = BigInteger.valueOf(xs.size()).longValue();
     return sumScaled_forInUnsafeLoop(k, xs, BigInteger.valueOf(xs.size()), BigInteger.ZERO, acc) + 1L;
   }

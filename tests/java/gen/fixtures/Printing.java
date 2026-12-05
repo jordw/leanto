@@ -119,6 +119,7 @@ public final class Printing {
 
   /** Lean: `Fixtures.Printing.headOr` (Fixtures/Printing.lean:15) */
   public static boolean headOr(List<BigInteger> xs, boolean b) {
+    xs = Rt.inList(xs);
     Optional<Boolean> x5 = Rt.head(xs).map((BigInteger x) -> BigInteger.TWO.compareTo(x) < 0);
     if (x5.isEmpty()) {
       return b;
@@ -134,6 +135,7 @@ public final class Printing {
 
   /** Lean: `Fixtures.Printing.firstOr` (Fixtures/Printing.lean:16) */
   public static boolean firstOr(List<Boolean> xs, boolean b) {
+    xs = Rt.inList(xs);
     if (BigInteger.ZERO.compareTo(BigInteger.valueOf(xs.size())) < 0) {
       boolean x4 = xs.get(BigInteger.ZERO.intValueExact());
       if (x4) {
@@ -148,6 +150,7 @@ public final class Printing {
 
   /** Lean: `Fixtures.Printing.findAnd` (Fixtures/Printing.lean:17) */
   public static boolean findAnd(List<Boolean> xs, boolean b) {
+    xs = Rt.inList(xs);
     if (b) {
       Optional<Boolean> x2 = Rt.find(xs, (Boolean a) -> a);
       if (x2.isEmpty()) {
@@ -168,6 +171,7 @@ public final class Printing {
 
   /** Lean: `Fixtures.Printing.allBig` (Fixtures/Printing.lean:21) */
   public static boolean allBig(List<Pair<BigInteger, String>> ps) {
+    ps = Rt.inList(ps);
     return Rt.all(ps, (Pair<BigInteger, String> x) -> {
       BigInteger fst = x.fst();
       return big(fst);
@@ -185,6 +189,7 @@ public final class Printing {
 
   /** Lean: `Fixtures.Printing.allAllowed` (Fixtures/Printing.lean:31) */
   public static boolean allAllowed(Decl d, List<Pair<Fault, String>> lost, boolean b) {
+    lost = Rt.inList(lost);
     return !Rt.all(lost, (Pair<Fault, String> x) -> {
       Fault fst = x.fst();
       return Decl_allows(d, fst);
@@ -193,6 +198,7 @@ public final class Printing {
 
   /** Lean: `Fixtures.Printing.restarted` (Fixtures/Printing.lean:33) */
   public static BigInteger restarted(Decl d, List<Pair<Fault, String>> lost, BigInteger n, boolean same) {
+    lost = Rt.inList(lost);
     boolean y;
     boolean x13 = lost.isEmpty();
     boolean y2;
@@ -233,6 +239,7 @@ public final class Printing {
 
   /** Lean: `Fixtures.Printing.foldFirst` (Fixtures/Printing.lean:41) */
   public static BigInteger foldFirst(List<Pair<BigInteger, String>> ps) {
+    ps = Rt.inList(ps);
     return Rt.foldl(ps, BigInteger.ZERO, (BigInteger acc, Pair<BigInteger, String> x) -> {
       BigInteger fst = x.fst();
       return acc.add(fst);

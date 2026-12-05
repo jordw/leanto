@@ -337,6 +337,26 @@ def list_rotate_left[A](xs: tuple[A, ...], i: int) -> tuple[A, ...]:
         return zs + ys
 
 
+def _list_find_idx_go[A](p: Callable[[A], bool], a2: tuple[A, ...], a3: int) -> int:
+    """Lean: `List.findIdx.go` (Init/Data/List/Basic.lean:1693)."""
+    i: int = 0
+    while True:
+        if i >= len(a2):
+            return a3
+        else:
+            head = a2[i]
+            if p(head):
+                return a3
+            else:
+                i, a3 = i + 1, a3 + 1
+                continue
+
+
+def list_idx_of[A](inst: BEq[A], a2: A, l: tuple[A, ...]) -> int:
+    """Lean: `List.idxOf` (Init/Data/List/Basic.lean:1701)."""
+    return _list_find_idx_go(lambda x: inst.beq(x, a2), l, 0)
+
+
 def list_find_idx__go[A](p: Callable[[A], bool], a2: tuple[A, ...], a3: int) -> int | None:
     """Lean: `List.findIdx?.go` (Init/Data/List/Basic.lean:1730)."""
     i: int = 0
@@ -355,6 +375,23 @@ def list_find_idx__go[A](p: Callable[[A], bool], a2: tuple[A, ...], a3: int) -> 
 def list_idx_of_[A](inst: BEq[A], a2: A, l: tuple[A, ...]) -> int | None:
     """Lean: `List.idxOf?` (Init/Data/List/Basic.lean:1736)."""
     return list_find_idx__go(lambda x: inst.beq(x, a2), l, 0)
+
+
+def list_lookup[A, B](inst: BEq[A], x: A, x2: tuple[tuple[A, B], ...]) -> B | None:
+    """Lean: `List.lookup` (Init/Data/List/Basic.lean:1816)."""
+    i: int = 0
+    while True:
+        if i >= len(x2):
+            return None
+        else:
+            head = x2[i]
+            fst = head[0]
+            snd = head[1]
+            if inst.beq(x, fst):
+                return snd
+            else:
+                i = i + 1
+                continue
 
 
 def _list_erase_dups_by_loop[A](r: Callable[[A, A], bool], a2: tuple[A, ...], a3: tuple[A, ...]) -> tuple[A, ...]:
@@ -466,6 +503,16 @@ def string_inst_inhabited() -> Inhabited[str]:
 def inst_to_string_string() -> ToString[str]:
     """Lean: `instToStringString` (Init/Data/ToString/Basic.lean:37)."""
     return ToString(to_string=lambda s: s)
+
+
+def inst_to_string_bool() -> ToString[bool]:
+    """Lean: `instToStringBool` (Init/Data/ToString/Basic.lean:46)."""
+    def _f(b: bool) -> str:
+        if b:
+            return "true"
+        else:
+            return "false"
+    return ToString(to_string=_f)
 
 
 def inst_to_string_nat() -> ToString[int]:
@@ -1327,6 +1374,31 @@ def leanto_impl_string_split_inclusive_s(s: str, p: str) -> tuple[str, ...]:
             return x17 + ()
         else:
             return x17 + (y,)
+
+
+def leanto_ir_own_key_str_to_string_to_string_to_string(x: tuple[str, ...]) -> str:
+    """Lean: `List.toString._at_.List.toString._at_.List.toString._at_.Leanto.IR.Own.keyStr.spec_0.spec_0.spec_1` (Leanto/Own.lean:254)."""
+    if len(x) == 0:
+        return "[]"
+    else:
+        head = x[0]
+        tail = x[1:]
+        if len(tail) == 0:
+            return "[" + head + "]"
+        else:
+            return _leanto_ir_own_key_str_to_string_to_string_to_string_foldl("[" + head, tail) + "]"
+
+
+def _leanto_ir_own_key_str_to_string_to_string_to_string_foldl(x: str, x2: tuple[str, ...]) -> str:
+    """Lean: `List.foldl._at_.List.toString._at_.List.toString._at_.List.toString._at_.Leanto.IR.Own.keyStr.spec_0.spec_0.spec_1.spec_2` (Leanto/Own.lean:254)."""
+    i: int = 0
+    while True:
+        if i >= len(x2):
+            return x
+        else:
+            head = x2[i]
+            x, i = x + ", " + head, i + 1
+            continue
 
 
 ordering_codec: rt.Codec[Ordering] = rt.enum_codec("Ordering", ("lt", "eq", "gt"))

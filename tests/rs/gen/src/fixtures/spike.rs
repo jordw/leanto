@@ -119,8 +119,12 @@ pub fn pos_nat_codec() -> crate::rt::Codec<PosNat> {
             },
             |j: &crate::rt::JsonValue, path: &str| -> Result<PosNat, crate::rt::DecodeError> {
                 let o = crate::rt::decode_object(j, path, "a PosNat (an object)")?;
-                Ok(PosNat {
-                    val: crate::rt::decode_field(o, path, "val", &crate::rt::nat_codec())?,
+                Ok({
+                    let f_val = crate::rt::decode_field(o, path, "val", &crate::rt::nat_codec())?;
+                    if !pos_nat_pos_ok(f_val.clone()) {
+                        return Err(crate::rt::DecodeError { path: path.to_string(), message: "violates pos (val > 0)".to_string() });
+                    }
+                    PosNat { val: f_val }
                 })
             },
         )
@@ -139,6 +143,11 @@ impl PosNat {
     pub fn from_json(text: &str) -> Result<PosNat, crate::rt::DecodeError> {
         pos_nat_codec().decode(text)
     }
+}
+
+/// Lean: `Fixtures.Spike.PosNat.pos_ok`
+pub(crate) fn pos_nat_pos_ok(val: Nat) -> bool {
+    0 < val
 }
 
 /// Lean: `Fixtures.Spike.firstOr` (Fixtures/Spike.lean:7)

@@ -68,6 +68,7 @@ public final class Updates {
 
   /** Lean: `Fixtures.Updates.takeBelow` (Fixtures/Updates.lean:52) */
   public static List<BigInteger> takeBelow(BigInteger limit, List<BigInteger> xs) {
+    xs = Rt.inList(xs);
     return Lean.List_takeWhileTR((BigInteger x) -> x.compareTo(limit) < 0, xs);
   }
 

@@ -23,7 +23,7 @@ that contains it (`LowerError`). All errors are collected, not just the first.
 namespace Leanto.Lower
 
 open Lean Compiler LCNF
-open Leanto.IR (Ty Stmt Arm Field Ctor TypeDecl FnDecl SourceLoc)
+open Leanto.IR (Ty Stmt Arm Field Ctor TypeDecl FnDecl SourceLoc Refine Invariant)
 
 /-! ## Runtime primitives -/
 
@@ -498,6 +498,8 @@ structure TypeInfo where
   ctors : List (Name × List (Option String))
   isStruct : Bool
   isEnum : Bool
+  /-- What decoders check beyond the fields' types (`ctorChecks`). -/
+  invariants : List Invariant := []
   deriving Inhabited
 
 /-- Why the kernel definition of a constant cannot be trusted to mean what
@@ -748,6 +750,172 @@ def isSplitIter (α : Expr) : Bool :=
     (α.getAppFn.isConstOf ``Std.Iterators.Types.FilterMap &&
       (α.getAppArgs[0]?.map (·.getAppFn.isConstOf ``String.Slice.SplitIterator)).getD false)
 
+/-! ## What decoders check (docs/limitations.md, "JSON codecs")
+
+`Fin n` lowers to `.nat`, `Vector α n` to `.array α`, and proof fields are
+erased: the refinements are proofs, which generated code has no use for.
+A decoder, though, builds values from untrusted JSON, and must not build one
+Lean has not: code proved safe for every `Fin 3` would index out of bounds
+with a `7`. So each field keeps what its type refines (`IR.Refine`: a
+literal bound or size), and each constructor its propositions
+(`IR.Invariant`: proof fields, and bounds that depend on another field),
+which the decoder decides with a function generated from `decide p`. -/
+
+/-- A natural number literal `b` stands for, if leanto can compute it
+(closed: no parameter or field in it). -/
+def natValue? (b : Expr) : MetaM (Option Nat) := do
+  let b ← instantiateMVars b
+  if b.hasFVar || b.hasLooseBVars || b.hasMVar then return none
+  if let some n ← (Meta.evalNat b).run then return some n
+  let b ← Meta.whnf b
+  if let some n := b.rawNatLit? then return some n
+  return none
+
+/-- What a decoder must check of a value of kernel type `e` (lowered as `t`)
+beyond `t`; an error when it cannot (a bound it cannot compute, a subtype
+inside another type). -/
+partial def refineOf (e : Expr) (t : Ty) : MetaM (Except String Refine) := do
+  let e ← Meta.whnfR e
+  let some n := e.getAppFn.constName? | return .ok .plain
+  let as := e.getAppArgs
+  let args (pairs : List (Expr × Ty)) : MetaM (Except String Refine) := do
+    let mut rs := #[]
+    for (a, t) in pairs do
+      match ← refineOf a t with
+      | .ok r => rs := rs.push r
+      | .error m => return .error m
+    return .ok (if rs.all (·.isPlain) then .plain else .args rs.toList)
+  match n, as, t with
+  | ``Fin, #[b], _ =>
+    match ← natValue? b with
+    | some k => return .ok (.fin k)
+    | none => return .error s!"the bound of `{← Meta.ppExpr e}` inside another type is not a number leanto can compute"
+  | ``Vector, #[a, b], .array t' =>
+    let some k ← natValue? b
+      | return .error s!"the size of `{← Meta.ppExpr e}` inside another type is not a number leanto can compute"
+    return (← refineOf a t').map (.vector k ·)
+  | ``Subtype, #[_, p], _ =>
+    return .error s!"the proposition of a subtype inside another type (`{← Meta.ppExpr p}`) is not checked"
+  | ``String.Pos, _, _ | ``String.Slice.Pos, _, _ =>
+    return .error s!"whether a `{n}` is a valid position is not checked"
+  | ``List, #[a], .list t' | ``Array, #[a], .array t' | ``Option, #[a], .option t' => args [(a, t')]
+  | ``Prod, #[a, b], .prod ta tb | ``Except, #[a, b], .except ta tb => args [(a, ta), (b, tb)]
+  | ``Std.HashMap, #[k, v, _, _], .map tk tv => args [(k, tk), (v, tv)]
+  | ``Std.HashSet, #[k, _, _], .map tk _ => args [(k, tk)]
+  | _, _, .named m tys =>
+    let some (.inductInfo iv) := (← getEnv).find? n | return .ok .plain
+    let inst := instParams iv
+    let as := as.toList.zipIdx.filterMap fun (a, i) => if inst.contains i then none else some a
+    if m == n && as.length == tys.length then return ← args (as.zip tys)
+    -- a copy at other arguments (`namedTy`): only if nothing is refined
+    match ← args (as.map (·, Ty.unit)) with
+    | .ok .plain => return .ok .plain
+    | .ok _ => return .error s!"`{← Meta.ppExpr e}` at these arguments has a copy whose decoder would not check them"
+    | .error m => return .error m
+  | _, _, _ => return .ok .plain
+
+/-- A field's refinement, and the proposition about it a decoder must check
+on the decoded fields when its bound depends on another field (`Fin n`,
+`Vector α n`, `{x // p x}` at the top of the field). -/
+def fieldRefine (x : Expr) (t : Ty) : MetaM (Except String Refine × Option Expr) := do
+  let e ← Meta.whnfR (← Meta.inferType x)
+  let as := e.getAppArgs
+  match e.getAppFn.constName?, as, t with
+  | some ``Fin, #[b], _ =>
+    if (← natValue? b).isNone && b.hasFVar then
+      return (.ok .plain, some (← Meta.mkAppM ``LT.lt #[← Meta.mkAppM ``Fin.val #[x], b]))
+    return (← refineOf e t, none)
+  | some ``Vector, #[a, b], .array t' =>
+    if (← natValue? b).isNone && b.hasFVar then
+      let r := (← refineOf a t').map fun r => if r.isPlain then .plain else .args [r]
+      return (r, some (← Meta.mkEq (← Meta.mkAppM ``Vector.size #[x]) b))
+    return (← refineOf e t, none)
+  | some ``Subtype, #[a, p], _ =>
+    return (← refineOf a t, some (Expr.headBeta (.app p (← Meta.mkAppM ``Subtype.val #[x]))))
+  | _, _, _ => return (← refineOf e t, none)
+
+/-- `{type ++ field}_ok` (`_ok2`, … if taken): the function deciding a
+constructor's invariant about `field`. -/
+def checkName (base : Name) (field : String) : CoreM Name := do
+  let mut n := base.str s!"{field}_ok"
+  let mut i := 2
+  while (← getEnv).contains n do
+    n := base.str s!"{field}_ok{i}"
+    i := i + 1
+  return n
+
+/-- The invariants of constructor `cv` of type `ty` (IR constructor name
+`ctor`), and the refinements of its data fields (`fields`, as `ctorFields`
+gives them: `none` for a proof). Adds the functions deciding them to the
+environment (`T.<field>_ok`, `Bool`-valued, over the fields they read). -/
+def ctorChecks (ty : Name) (ctor : String) (cv : ConstructorVal) (isStruct : Bool)
+    (fields : List (Option (Name × Field))) : CoreM (List (Option (Name × Field)) × List Invariant) := do
+  let loc (field : Name) : CoreM (Option SourceLoc) := do
+    if let some l ← sourceLoc? (if isStruct then ty ++ field else cv.name) then return some l
+    sourceLoc? ty
+  let (fs, pending) ← Meta.MetaM.run' <| Meta.forallTelescope cv.type fun xs _ => do
+    let params := xs.extract 0 cv.numParams
+    let xs := xs.extract cv.numParams xs.size
+    if xs.size != fields.length then
+      throwError "internal: `{cv.name}` has {xs.size} fields, its LCNF type {fields.length}"
+    let mut out := #[]
+    -- (field, proposition as printed, the value of the check or why there is none)
+    let mut pending : Array (Name × String × Except String (Expr × List String)) := #[]
+    for (x, f?) in xs.toList.zip fields do
+      let lname := (← x.fvarId!.getDecl).userName
+      let prop? ← match f? with
+        | none => pure (some (← Meta.inferType x))
+        | some (b, f) =>
+          let (r, p?) ← fieldRefine x f.ty
+          match r with
+          | .ok r => out := out.push (some (b, { f with refine := r }))
+          | .error m =>
+            out := out.push f?
+            pending := pending.push (lname, ← (do return toString (← Meta.ppExpr (← Meta.inferType x))), .error m)
+          pure p?
+      let some p := prop? | continue
+      let text := (toString (← Meta.ppExpr p)).replace "\n" " "
+      let text := " ".intercalate ((text.splitOn " ").filter (· != ""))
+      pending := pending.push (lname, text, ← decideFn params xs fields p)
+      if f?.isNone then out := out.push none
+    return (out.toList, pending)
+  let mut invs := []
+  for (field, prop, chk) in pending do
+    let check ← match chk with
+      | .error m => pure (.error m)
+      | .ok (value, args) =>
+        let base := if isStruct then ty else cv.name
+        let n ← checkName base (localBase field)
+        let vty ← Meta.MetaM.run' (Meta.inferType value)
+        let dv : DefinitionVal := { name := n, levelParams := cv.levelParams, type := vty, value := value, hints := ReducibilityHints.abbrev, safety := DefinitionSafety.safe }
+        addDecl (Declaration.defnDecl dv)
+        pure (.ok (n, args))
+    invs := invs ++ [{ type := ty, ctor := ctor, field := field.toString, prop := prop, check := check, loc := (← loc field) : Invariant }]
+  return (fs, invs)
+where
+  /-- `fun <type params> <fields p reads> => decide p`, and the IR names of
+  those fields; or why there is none. -/
+  decideFn (params xs : Array Expr) (fields : List (Option (Name × Field))) (p : Expr) :
+      MetaM (Except String (Expr × List String)) := do
+    let uses (e : Expr) (x : Expr) : Bool := e.containsFVar x.fvarId!
+    let used := (xs.toList.zip fields).filter fun (x, _) => uses p x
+    if used.any (·.2.isNone) then return .error "it is about another proof field"
+    let used := used.filterMap fun (x, f?) => f?.map fun (_, f) => (x, f.name)
+    let mut needed := #[]
+    for q in params do
+      let mut need := uses p q
+      for (x, _) in used do
+        if uses (← Meta.inferType x) q then need := true
+      if need then
+        unless (← Meta.inferType q).isSort do return .error "it depends on a parameter of the type that is not a type"
+        needed := needed.push q
+    let dec ← try Meta.mkDecide p
+      catch _ => return .error "it is not decidable (no `Decidable` instance)"
+    let value ← instantiateMVars (← Meta.mkLambdaFVars (needed ++ used.toArray.map (·.1)) dec)
+    if value.hasFVar || value.hasMVar then
+      return .error "deciding it needs an instance parameter of the type"
+    return .ok (value, used.map (·.2))
+
 /-- Lower an LCNF type. `bvars` names the type parameters bound outside it
 (innermost first); `fvars` names type parameters introduced as fvars. -/
 partial def lowerTy (fvars : Std.HashMap FVarId String) (bvars : List String) (e : Expr) : M Ty := do
@@ -910,7 +1078,20 @@ where
       | .struct _ _ fs => pure (TypeDecl.struct m ps' (← fs.mapM fix))
       | .union _ _ cs => pure (TypeDecl.union m ps' (← cs.mapM fun c => do return { c with fields := ← c.fields.mapM fix }))
       | d => pure d
-    modify fun s => { s with types := s.types.insert m { info with decl }, typeOrder := s.typeOrder.push m }
+    -- the copy boxes values its checks (generic code) would read unboxed,
+    -- and its field types may be copies too, with other arguments
+    let refined := match info.decl with
+      | .struct _ _ fs => fs.any (!·.refine.isPlain)
+      | .union _ _ cs => cs.any (·.fields.any (!·.refine.isPlain))
+      | _ => false
+    let why := "it is a copy of the type at an `Option` type argument, which leanto's decoders do not check"
+    let invariants := info.invariants.map fun i =>
+      { i with type := m, check := if i.check matches .ok _ then .error why else i.check }
+    let loc ← sourceLoc? n
+    let invariants := if refined then
+        invariants ++ [{ type := m, ctor := "", field := "_", prop := "its refined fields", check := .error why, loc }]
+      else invariants
+    modify fun s => { s with types := s.types.insert m { info with decl, invariants }, typeOrder := s.typeOrder.push m }
     return m
   /-- A field type after substitution: its user types at nullable arguments
   are copies too. -/
@@ -975,26 +1156,32 @@ where
     let mut params : List String := []
     let mut ctors : List (Name × List (Option String)) := []
     let mut irCtors : List Ctor := []
+    let mut invariants : List Invariant := []
     for c in iv.ctors do
       let some (.ctorInfo cv) := env.find? c | throwError "constructor `{c}` not found"
       let ty ← Meta.MetaM.run' (toLCNFType cv.type)
       let (ps, fields) ← ctorFields cv.numParams ty
       checkDistinct s!"fields of `{if iv.ctors.length == 1 then n else c}`"
         (fields.filterMap id |>.map fun (o, f) => (o, f.name))
+      let ctorName := localBase (Name.mkSimple c.getString!)
+      let (fields, invs) ← ctorChecks n (if isStructure env n then "" else ctorName) cv (isStructure env n) fields
+      invariants := invariants ++ invs
       params := ps
       ctors := ctors ++ [(c, fields.map (·.map (·.2.name)))]
-      irCtors := irCtors ++ [{ name := localBase (Name.mkSimple c.getString!), fields := fields.filterMap (·.map (·.2)),
-                               tag := c.getString! }]
+      irCtors := irCtors ++ [{ name := ctorName, fields := fields.filterMap (·.map (·.2)), tag := c.getString! }]
     checkDistinct s!"constructors of `{n}`"
       (iv.ctors.map fun c => (Name.mkSimple c.getString!, localBase (Name.mkSimple c.getString!)))
     let isStruct := isStructure env n
     let isEnum := !isStruct && params.isEmpty && irCtors.all (·.fields.isEmpty)
+    -- an enum's decoder reads a constructor name: nothing to check against
+    if isEnum then
+      invariants := invariants.map fun i => { i with check := .error "a constructor of an enum-like type (no data fields) has nothing it could be checked against" }
     let decl :=
       if isStruct then .struct n params (irCtors.head!.fields)
       else if isEnum then .enum n (irCtors.map (·.name)) (irCtors.map (·.jsonTag))
       else .union n params irCtors
     modify fun s => { s with
-      types := s.types.insert n { decl, numParams := iv.numParams, ctors, isStruct, isEnum }
+      types := s.types.insert n { decl, numParams := iv.numParams, ctors, isStruct, isEnum, invariants }
       typeOrder := s.typeOrder.push n }
   /-- Generated code names fields and constructors by `localBase` of their
   Lean names, which is not injective (`a'` and `a_` are both `a_`), and the
@@ -1557,6 +1744,86 @@ def tablePrim (n : Name) (args : Array (Arg .pure)) (op : String) (withUnit := f
     let vs := vs.filter fun | .var x => !instVs.contains x | _ => true
     let vs := if arrayArgOps.contains op then listOfCollection n args vs else vs
     .prim op (if withUnit then vs ++ [.lit .unit] else vs)
+
+/-- Is `e` an error of `keyBEqError?`? Such an error is final: `lowerFn` does
+not retry the function from its stored LCNF, where the table operations are
+specialisations with the instance built in (`Raw₀.insert._at_.f.spec_0`) and
+no instance argument is left to check. -/
+def isKeyBEqError (e : Exception) : CoreM Bool := do
+  return ((← e.toMessageData.toString).splitOn "is not equality by value").length > 1
+
+/-- The hash table (`Std.HashMap`, `HashSet`, `DHashMap` and their internals)
+that constant `c` works on, for messages, and how well that names what the
+user wrote: 3 for an operation (`HashSet.insert`), 2 for a constructor
+(`HashSet.mk`, from `∅`), 0 for an internal Lean inlined (`DHashMap.mk`,
+`Raw₀.insert`). -/
+def hashTableOf? (c : Name) : Option (String × Nat) :=
+  if c == ``Std.HashSet.mk then some ("`Std.HashSet`", 2)
+  else if c == ``Std.HashMap.mk then some ("`Std.HashMap`", 2)
+  else if (`Std.HashSet).isPrefixOf c || (`Std.HashMap).isPrefixOf c then some (s!"`{c}`", 3)
+  else if (`Std.DHashMap).isPrefixOf c then some ("`Std.HashMap`", 0)
+  else none
+
+/-- Check the keys of every hash table in `code` (W1, audit/java/REPORT.md):
+each `Std.HashMap`/`HashSet` operation, constructor and internal that takes a
+`BEq` instance, whatever the instance is (a constant such as `instBEqCI`, an
+application such as `instBEqProd …`, a local `let`; `beqVals` holds their
+values), and each table type. A table that only lives in a local (built from
+`∅` or `emptyWithCapacity`, never in a signature) reaches no other check:
+its operations' instances are built into specialisations in the stored LCNF.
+The first error that best names what the user wrote (`hashTableOf?`; a
+table type: 1) is thrown. -/
+partial def checkTableKeys (code : Code .pure) : FnM Unit := do
+  let errs ← (go code).run #[]
+  let best := errs.2.foldl (init := none) fun acc (p, m) =>
+    match acc with
+    | some (q, _) => if p > q then some (p, m) else acc
+    | none => some (p, m)
+  if let some (_, m) := best then throwError m
+where
+  check (what : String) (rank : Nat) (k : Expr) (inst? : Option Expr) :
+      StateT (Array (Nat × MessageData)) FnM Unit := do
+    let k ← substTy k
+    if k.hasFVar || k.hasLooseBVars || !isValueKey (← getEnv) k then return
+    if let some m ← Meta.MetaM.run' (keyBEqError? what k inst?) then
+      modify (·.push (rank, m))
+  /-- A table type in `t` (a `let`'s or a parameter's): its key with the
+  type's own instance. -/
+  checkTy (t : Expr) : StateT (Array (Nat × MessageData)) FnM Unit := do
+    let found := t.find? fun e => match e.getAppFn.constName? with
+      | some n => n == ``Std.HashMap || n == ``Std.HashSet || n == ``Std.DHashMap ||
+          n == ``Std.DHashMap.Raw
+      | none => false
+    let some e := found | return
+    let some k := e.getAppArgs[0]? | return
+    let what := if e.isAppOf ``Std.HashSet then "`Std.HashSet`" else "`Std.HashMap`"
+    check what (if e.isAppOf ``Std.HashSet || e.isAppOf ``Std.HashMap then 1 else 0) k none
+  go (code : Code .pure) : StateT (Array (Nat × MessageData)) FnM Unit := do
+    match code with
+    | .let decl k =>
+      checkTy decl.type
+      if let .const c _ args _ := decl.value then
+        if let some (what, rank) := hashTableOf? c then
+          if let some ci := (← getEnv).find? c then
+            let mut ty := ci.type
+            for a in args do
+              let .forallE _ d b _ := ty | break
+              if d.isAppOf ``BEq then
+                if let some k := d.getAppArgs[0]? then
+                  -- the instance's value, if a `let` gives it; otherwise (a
+                  -- parameter) the key type's own instance
+                  let vals := (← getThe FnState).beqVals
+                  let inst? := match a with
+                    | .fvar i => vals[i]?
+                    | _ => none
+                  check what rank k inst?
+              ty := b.instantiate1 a.toExpr
+      go k
+    | .fun decl k | .jp decl k =>
+      for p in decl.params do checkTy p.type
+      go decl.value; go k
+    | .cases cs => for alt in cs.alts do go alt.getCode
+    | _ => pure ()
 
 /-- `T.ctorIdx a`, or `getObjTagNat a` with `a : T`, for a user inductive `T`:
 `(T, a)`. -/
@@ -2691,6 +2958,8 @@ def lowerFnAt (stage : Leanto.Lcnf.Stage) (n : Name) (exported : Bool)
   let go (plain := false) : FnM (FnDecl × Std.HashMap String Ty) := do
     modify fun s => { s with erased := dropped.fold (·.insert ·) s.erased, orderFree := orderFreeLets code,
                              beqVals := beqLets code, natIdx }
+    -- every hash table's keys, before anything else can fail (W1)
+    checkTableKeys code
     -- an instance at types that mention its callers' type parameters
     -- (`instCall?`): those are type parameters of its own
     let mut extra := #[]
@@ -2921,6 +3190,9 @@ def lowerFn (n : Name) (exported : Bool) : M FnDecl := do
   try lowerFnAt .early n exported inst
   catch e =>
     set saved
+    -- (a map key whose `BEq` is not equality by value: the stored LCNF hides
+    -- the instance in specialisations, so it would not see it)
+    if ← isKeyBEqError e then throw e
     try checkStoredImplementedBy (← lowerFnAt .stored n exported inst)
     catch e2 =>
       set saved
@@ -2951,26 +3223,19 @@ where
     | none =>
       match env.getModuleIdxFor? n with
       | some idx => env.header.moduleNames[idx.toNat]!
-      | none => env.mainModule
+      | none =>
+        -- a function leanto added (`ctorChecks`: `T.<field>_ok`): its type's
+        match n with
+        | .str p _ => if !p.isAnonymous && (env.getModuleIdxFor? p).isSome then moduleOf env p else env.mainModule
+        | _ => env.mainModule
 
 /-- An error's message on one line per paragraph (no wrapping at 120 columns). -/
 def errorText (e : Exception) : CoreM String := do
   return (← e.toMessageData.format).pretty 100000
 
-/-- Lower `roots` (types and functions) and every function they reach, collecting
-errors in the state. Functions already in `fnSeen` are skipped. -/
-def lowerRoots (roots : Array Name) (exported : Name → Bool) : M Unit := do
+/-- Lower the queued functions from index `start` on (and what they queue). -/
+def drainQueue (start : Nat) (exported : Name → Bool) : M Unit := do
   let env ← getEnv
-  -- (only what these roots queue: an earlier call lowered the rest)
-  let start := (← get).fnQueue.size
-  for n in roots do
-    match env.find? n with
-    | some (.inductInfo _) =>
-      try lowerTy.ensureType n
-      catch e =>
-        let msg ← errorText e
-        modify fun s => { s with errors := s.errors.push { decl := n, msg, loc := none } }
-    | _ => ensureFn n
   let mut i := start
   while i < (← get).fnQueue.size do
     let n := (← get).fnQueue[i]!
@@ -2989,6 +3254,43 @@ def lowerRoots (roots : Array Name) (exported : Name → Bool) : M Unit := do
         cur := u
       let loc ← sourceLoc? cur
       modify fun s => { s with errors := s.errors.push { decl := n, msg, loc, via := via.toList } }
+
+
+/-- Lower `roots` (types and functions) and every function they reach, collecting
+errors in the state. Functions already in `fnSeen` are skipped. -/
+def lowerRoots (roots : Array Name) (exported : Name → Bool) : M Unit := do
+  let env ← getEnv
+  -- (only what these roots queue: an earlier call lowered the rest)
+  let start := (← get).fnQueue.size
+  for n in roots do
+    match env.find? n with
+    | some (.inductInfo _) =>
+      try lowerTy.ensureType n
+      catch e =>
+        let msg ← errorText e
+        modify fun s => { s with errors := s.errors.push { decl := n, msg, loc := none } }
+    | _ => ensureFn n
+  drainQueue start exported
+
+/-- Lower the functions deciding the invariants of the lowered types
+(`ctorChecks`). One that cannot be lowered is no error of the program: its
+type's codec cannot check it (`IR.codecErrors`), and nothing it queued is kept. -/
+def lowerChecks : M Unit := do
+  for n in (← get).typeOrder do
+    let some info := (← get).types[n]? | continue
+    if info.invariants.isEmpty then continue
+    let mut invs := []
+    for inv in info.invariants do
+      let .ok (f, _) := inv.check | invs := invs ++ [inv]; continue
+      let saved ← get
+      ensureFn f
+      drainQueue saved.fnQueue.size (fun _ => false)
+      if let some e := (← get).errors[saved.errors.size]? then
+        set saved
+        invs := invs ++ [{ inv with check := .error s!"leanto cannot translate `decide` of it: {e.msg}" }]
+      else
+        invs := invs ++ [inv]
+    modify fun s => { s with types := s.types.insert n { info with invariants := invs } }
 
 /-- Strongly connected components of a graph on `0 … n-1` (Tarjan), each in
 increasing order. -/
@@ -3489,6 +3791,7 @@ def lowerAll (traits : Bool := false) : CoreM (Array IR.Module × Array LowerErr
     machinePass
     return impls
   let (impls, s) ← go.run {}
+  let ((), s) ← lowerChecks.run s
   -- calls of a function that is just `a == b` on an enum-like inductive (a
   -- derived `BEq`): the comparison itself, where it is used
   let eqFns : NameSet := s.fns.foldl (init := {}) fun acc f =>
@@ -3503,6 +3806,7 @@ def lowerAll (traits : Bool := false) : CoreM (Array IR.Module × Array LowerErr
   -- comparison that is now `===`), are dropped
   let pubRoots := tagged.filter (Leanto.isPublic env)
   let s := { s with fns := inlineSmallLib (libraryModule env · == `Lean) s.fns }
+  let allFns := s.fns
   -- and the types those functions and the public types name, with the types
   -- of their fields
   let closeTypes (s : State) (start : List Name) : NameSet := Id.run do
@@ -3531,6 +3835,17 @@ def lowerAll (traits : Bool := false) : CoreM (Array IR.Module × Array LowerErr
     if pubRoots.contains f.name then acc.insert f.name else acc
   let publicTypes := closeTypes s (pubRoots.toList ++
     (s.fns.filter (publicFns.contains ·.name)).toList.flatMap IR.FnDecl.sigNames)
+  -- the functions deciding the invariants of the types that get a codec
+  -- (public, not a class), for their decoders, with what they call and the
+  -- types they name
+  let checkFns : NameSet := publicTypes.foldl (init := {}) fun acc n =>
+    if isClass env n then acc else
+    ((s.types[n]?.map (·.invariants)).getD []).foldl (init := acc) fun acc i =>
+      match i.check with | .ok (f, _) => acc.insert f | .error _ => acc
+  let s := if checkFns.isEmpty then s else
+    { s with fns := reachableFns (fun n => pubRoots.contains n || implFns.contains n || checkFns.contains n) allFns }
+  let keptTypes := if checkFns.isEmpty then keptTypes else
+    closeTypes s (pubRoots.toList ++ s.fns.toList.flatMap IR.FnDecl.names)
   -- source order within each module; Lean's library (`Init`, `Std`, …) is one
   -- module, `Lean`, in the order Lean imports it (dependencies first)
   let lib := libraryModule env
@@ -3591,6 +3906,7 @@ def lowerAll (traits : Bool := false) : CoreM (Array IR.Module × Array LowerErr
     { name := m, types := mtypes, fns := mfns, hidden := hid,
       shared := hid.filterMap fun n => (users[n]?).map (n, ·),
       classes := mtypes.filterMap fun d => if isClass env d.name then some d.name else none
+      invariants := (mtypes.filter (!hidden ·.name)).flatMap fun d => (s.types[d.name]?.map (·.invariants)).getD []
       traitImpls := impls.filter (modOf ·.1 == m) : IR.Module }
   let errors ← s.errors.mapM fun e => do
     if e.loc.isSome then return e else return { e with loc := (← sourceLoc? e.decl) }
