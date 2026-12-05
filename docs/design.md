@@ -697,22 +697,56 @@ later declarations compile (the IR snapshot caught it).
 ### 3.7 Effects (M4): workflows as data
 
 Most app behaviour is workflows that interleave logic and IO. Lean code never
-performs effects; it returns a `Step` value describing the next request and a
-continuation. Each host app writes one small interpreter per effect set.
+performs effects. A workflow is a pure state machine (Leanto/Workflow.lean,
+guide: [workflows.md](workflows.md)):
 
 ```lean
-inductive Step (α : Type) where
-  | done        : α → Step α
-  | fail        : AppError → Step α
-  | loadPayment : PaymentId → (Option Payment → Step α) → Step α
-  | charge      : PaymentId → Nat → (ChargeResult → Step α) → Step α
+inductive Step (σ ρ α : Type) where
+  | await (state : σ) (request : ρ)   -- perform request, then resume state response
+  | done (result : α)
+
+structure Workflow (Input State Request Response Result : Type) where
+  start : Input → Step State Request Result
+  resume : State → Response → Step State Request Result
 ```
 
-`Step` is a monad so `do` notation works. Specs can quantify over every
-possible response sequence ("charges at most once"). Generated continuations
-are named inner functions (Python can't do multi-statement lambdas). The
-interpreter loops, so stack depth stays flat. Concurrency (races between two
-workflows) is outside the model; interpreters must lock/transaction.
+The user's `start` and `resume` are ordinary `@[leanto]` functions; `Step`
+is a generic union, generated into the `Lean` module like any library type
+(`Leanto_Step` in TypeScript). Requests and responses are the user's own
+types, one constructor per effect. The host's interpreter is a loop
+(perform the request, `resume` with the response, until `done`), so stack
+depth stays flat, and the state is plain data with a codec, so a host can
+store it between steps (a timer that fires tomorrow). Concurrency (races
+between two workflows) is outside the model; interpreters must
+lock/transaction.
+
+*Decided (2026-12-04): a state machine, not the continuation monad sketched
+here before* (`loadPayment : PaymentId → (Option Payment → Step α) →
+Step α`, `do` notation). Continuations are closures: they have no JSON
+encoding, so the host could not store a paused workflow, record a trace or
+replay one, and every target would need closures in data. The price is
+that a workflow is written as `match state.waiting, response` instead of a
+`do` block; proofs are about the same either way.
+
+`Workflow.steps w input responses` is the run for a list of responses, so
+specs quantify over every response sequence; `steps_invariant` and
+`countP_stepsFrom_le` are the two lemmas such proofs need
+(apps/refund/Proofs/Refund.lean). `Workflow.trace` writes a run as a
+trace: the workflow's Lean name, the input, each step with the response the
+host gave it. Vectors are arrays of traces computed by Lean; hosts record
+traces in the same format (TypeScript: `<f>Recorder()`, generated in the
+codec module for each `@[leanto]` definition of type `Leanto.Workflow`,
+over `rt.WorkflowRecorder`).
+
+`leanto replay <trace.json>...` (M5) imports the module holding the named
+workflow, elaborates `Leanto.Workflow.replayText <name>` and evaluates it
+(`Meta.evalExpr`; the interpreter runs the host project's compiled IR). It
+starts the model on the recorded input, compares each step's JSON with the
+recorded step (a structural JSON diff, by field name and array index), and
+resumes with the recorded response: exit 0 agrees, 1 diverges (step,
+response, both steps, differing paths), 2 unreadable. Reading host JSON
+back needs `Leanto.DecodeJson` (Leanto/JsonDecode.lean, derivable), the
+inverse of `EncodeJson` with the generated decoders' errors.
 
 ### 3.8 Assumption kits (prototype, 2026-12-04)
 
@@ -854,6 +888,9 @@ Leanto.lean, Leanto/              the library
   Backend/Java.lean               Core IR → Java 25 (mirrors TS.lean)
   Backend/Go.lean                 Core IR → Go (type-directed; gofmt's spacing)
   Backend/Rust.lean               Core IR → a Cargo crate; ownership analysis
+  Json.lean, JsonDecode.lean      the JSON encoding in Lean (§3.5): EncodeJson,
+                                  DecodeJson (both derivable)
+  Workflow.lean                   Step, Workflow, traces, replay (§3.7)
   Explore/Core.lean               the bounded exhaustive explorer (§5),
                                   namespace Leanto.Explore
   Explore/Spec.lean               the user's model: Spec, Check, ModelEntry
@@ -861,7 +898,7 @@ Leanto.lean, Leanto/              the library
   Explore/Cli.lean                the explorer's command line (leanto
                                   explore, and compiled explorers)
 Main.lean                         `leanto` CLI: list, dump-lcnf, dump-ir, gen,
-                                  explore
+                                  check, summary, replay
 Examples/                         showcase programs: Billing, Paxos, Raft;
                                   RaftKit, RaftEnv: Raft's assumption kit (§3.8)
   Explore/                        explorer models (@[leanto_explore]): Paxos,
@@ -900,6 +937,7 @@ tests/<lang>/gen                  snapshot of `leanto gen Fixtures --to <lang>`
   tests/rs/tests/*.rs             cargo test; tests/rs is a workspace holding
                                   the generated crate `fixtures` (serde_json
                                   only in the tests, for the vectors)
+tests/lean                        #guard tests of DecodeJson and Workflow replay
 tests/explore                     run.sh (explorer verdicts) and its snapshot;
                                   kit.sh (leanto-kit) and its snapshot
 tests/npm                         run.sh: the TS runtime packed (npm pack),
@@ -919,6 +957,10 @@ corpus/, bin/corpus               VERINA corpus (vendored, Apache-2.0, Lean lib
 demo/                             the demo site (demo/build, published by
                                   .github/workflows/pages.yml): one page per
                                   example running tests/ts/gen/Examples/*.ts
+apps/billing, apps/refund         host-style projects (requiring leanto by path)
+                                  with run.sh, run by bin/test: billing (TS and
+                                  Ruby hosts) and a refund workflow (TS, Ruby,
+                                  Python hosts; leanto replay of their traces)
 docker/Dockerfile, bin/dev        dev environment (elan, Node 24, tsc, Ruby 3.4,
                                   Temurin JDK 25, JUnit 5 console launcher,
                                   Go 1.27.4 + staticcheck 2026.2.2,
@@ -1073,7 +1115,7 @@ for Lean's library, `src/rt.rs`).
 
 ## 6. Milestones
 
-Status on 2026-11-28. The milestones were planned for TS, Ruby and Python;
+Status on 2026-12-04. The milestones were planned for TS, Ruby and Python;
 Java, Go and Rust were added on the way and are at the same level as the
 first three.
 
@@ -1083,8 +1125,8 @@ first three.
 | M1 types + JSON codecs | **done** in all six languages (codecs checked against Lean's `Leanto.EncodeJson`, §3.5) |
 | M2 pure functions + conformance | **mostly done**: pure functions, runtimes for §3.4, Lean-computed vectors (Paxos, Raft, Semantics) replayed in all six languages, differential corpus (VERINA). **Not done**: `leanto vectors` (vectors from random inputs per exported function) |
 | M3 `Except`/`Id` do-blocks | **done, first cut**: `let mut`, `for`, early `return`, `Except` lowered to loops/results (findings.md, "Do-blocks") |
-| M4 `Step` workflows | **not started** |
-| M5 the agent loop | **partly**: elaboration-time `@[leanto]` checks, Specs↔Proofs pairing (`leanto check`, also run by `lake build` in Proofs/Axioms.lean), PR summaries (`leanto summary`) done (2026-11-29); **not done**: adapters, schema check, `leanto replay`, the `CLAUDE.md` snippet, the typed/tested/proven tiers beyond "proved / tested only" |
+| M4 `Step` workflows | **done** (2026-12-04): `Leanto.Step`/`Workflow` as a state machine (§3.7), apps/refund run end to end by TS, Ruby and Python hosts, trace vectors computed by Lean |
+| M5 the agent loop | **mostly done**: elaboration-time `@[leanto]` checks, Specs↔Proofs pairing (`leanto check`, also run by `lake build` in Proofs/Axioms.lean), PR summaries (`leanto summary`) done (2026-11-29); `leanto replay`, generated TS trace recorders, the `CLAUDE.md` snippet (docs/agents.md) done (2026-12-04); **not done**: adapters, schema check against `db/schema.rb`, the typed/tested/proven tiers beyond "proved / tested only" |
 | (new) explorer | **done**: `leanto explore` on a user's own `@[leanto_explore]` models (2026-12-04), Paxos and Raft models, mutants, a host project's model in tests/host |
 | (new) assumption kits | **prototype** (2026-12-04): Raft only (§3.8) |
 
@@ -1137,10 +1179,26 @@ No recursion-limit failures on long lists.
 A refund workflow example runs end to end in all three languages with sample
 interpreters; trace-based vectors (given these responses, expect these requests).
 
+Status (2026-12-04): done, apps/refund. The workflow loads a payment, calls
+a payment provider over HTTP with retries and backoff (a timer), records
+the refund and emails the customer. Hosts: TypeScript (real HTTP to a local
+server in its test, the generated recorder), Ruby (durable jobs, state
+stored as JSON between timer firings), Python (a loop). Proved for every
+response sequence: provider calls are idempotent (same key, payment and
+amount) and at most 3. Vectors: 51 traces (11 scenarios, 40 seeded random
+runs) replayed by the generated TS, Ruby and Python, which also check that
+the TS recorder writes Lean's trace text exactly. Java, Go and Rust
+generate too; Go compiles, Java and Rust hit two backend bugs (findings.md,
+2026-12-04).
+
 ### M5: the agent loop
 `Specs/` ↔ `Proofs/` check, `#print axioms` check, generated adapters + schema
 check against `db/schema.rb`, `leanto replay <incident.json>`, PR spec summary,
 a `CLAUDE.md` snippet for host repos.
+
+Status (2026-12-04): `leanto replay` and the TS trace recorders (§3.7), and
+the `CLAUDE.md` snippet for host repos ([agents.md](agents.md)). Adapters and
+the schema check are not done.
 
 Status (2026-11-29), `Leanto/Specs.lean`, `Leanto/Summary.lean`:
 - A spec is a `def` of type `Prop` with a `Spec` namespace component, in a
@@ -1207,6 +1265,11 @@ Status (2026-11-29), `Leanto/Specs.lean`, `Leanto/Summary.lean`:
   interprets the user's module rather than requiring a compiled
   executable, so it works with nothing but `lake build`; a compiled
   explorer is one `main` away for big models (findings.md, 2026-12-04).
+- Workflows (2026-12-04): a pure state machine (`Step.await state request`
+  / `Step.done`), not a continuation monad: the state is data the host can
+  store, record and replay (§3.7). `leanto replay` evaluates the user's
+  workflow in Lean through `Meta.evalExpr`, not through generated code: it
+  checks production against the model, not one translation against another.
 - Positioning (2026-11-27): build our own compiler. Its edge over leanfran is
   native host values (no per-call conversion, no emulated Lean heap), stable
   diffs, typed output and located diagnostics; readability is a side effect,

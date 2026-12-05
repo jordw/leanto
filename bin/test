@@ -5,6 +5,8 @@
 #      Proofs/Axioms.lean), then `leanto check Specs proposals Proofs` and
 #      `leanto summary Specs proposals Proofs` (proposals/: proposed specs
 #      not yet moved into the human-owned Specs/)
+#   1b. tests/lean/*.lean: #guard tests of Leanto.DecodeJson and
+#      Leanto.Workflow (runs, traces, replay verdicts)
 #   2. snapshots: Core IR (tests/ir), located errors (tests/errors),
 #      generated TypeScript (tests/ts/gen) and Ruby (tests/rb/gen), and the
 #      conformance vectors computed by Lean (tests/vectors/*.lean →
@@ -34,6 +36,9 @@
 #  11. host: tests/host, a host Lean project requiring leanto by path,
 #      builds, regenerates TS and Ruby (snapshot tests/host/gen) and runs them
 #  12. docs/costs.md lists every primitive (tests/perf/check_costs.py)
+#  13. apps/billing and apps/refund (apps/*/run.sh): host-style projects,
+#      their proofs, generated code, vectors, hosts; refund also replays its
+#      hosts' recorded traces with `leanto replay`
 # `bin/test --update` rewrites the snapshots instead of comparing them.
 # `bin/test --perf` runs the scaling benchmarks instead (tests/perf/: a few
 # minutes): how each one's time grows in every language against Lean's, as
@@ -115,6 +120,9 @@ if out="$(devpkg lake exe leanto --root .. check Specs proposals Proofs)"; then 
 else echo "$out"; exit 1; fi
 devpkg lake exe leanto --root .. summary Specs proposals Proofs > /dev/null
 # --- end specs ---
+
+echo "== Lean-side tests (tests/lean: the JSON decoder, workflow runs and replay)"
+for f in tests/lean/*.lean; do devpkg lake env lean "/work/$f"; done
 
 tmp="$(mktemp -d "$root/.lake/test.XXXXXX")"
 trap 'rm -rf "$tmp"' EXIT
@@ -272,5 +280,7 @@ if $update; then dev sh tests/host/run.sh --update; else dev sh tests/host/run.s
 # --- apps ---
 echo "== apps/billing (a realistic app: apps/billing/run.sh)"
 if $update; then dev sh apps/billing/run.sh --update; else dev sh apps/billing/run.sh; fi
+echo "== apps/refund (a workflow with effects; leanto replay: apps/refund/run.sh)"
+if $update; then dev sh apps/refund/run.sh --update; else dev sh apps/refund/run.sh; fi
 # --- end apps ---
 echo "all checks passed"

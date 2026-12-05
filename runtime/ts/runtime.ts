@@ -1199,3 +1199,90 @@ export function decodeEnum<const T extends readonly string[]>(j: unknown, path: 
   if (typeof j === "string" && tags.includes(j)) return j;
   return fail(path, `a constructor of ${type} (${tags.map((x) => JSON.stringify(x)).join(", ")})`, j);
 }
+
+// Workflows (Leanto.Step, Leanto.Workflow): recording what a host did, for
+// `leanto replay` (docs/workflows.md).
+
+/** `Leanto.Step` (the generated `Leanto_Step` is the same type). */
+export type Step<S, R, A> =
+  | { readonly tag: "await"; readonly state: S; readonly request: R }
+  | { readonly tag: "done"; readonly result: A };
+
+/** The codecs a trace is written with. */
+export interface WorkflowCodecs<I, S, R, P, A> {
+  readonly input: Codec<I>;
+  readonly step: Codec<Step<S, R, A>>;
+  readonly response: Codec<P>;
+}
+
+/** A recorded run: `leanto replay` reads it (Lean `Leanto.Workflow.Trace`). */
+export interface Trace {
+  readonly workflow: string;
+  readonly input: Json;
+  readonly steps: readonly { readonly step: Json; readonly response: Json }[];
+}
+
+/**
+ * A workflow's `start` and `resume` that record every step and response into
+ * a trace. Use it in place of the generated functions:
+ *
+ *     const run = workflowRecorder();          // generated, in <Module>.codec.ts
+ *     let step = run.start(input);
+ *     while (step.tag === "await") step = run.resume(step.state, await perform(step.request));
+ *     log(run.text());                          // a trace for `leanto replay`
+ *
+ * `resume` is recorded as the answer to the last step, whatever state it is
+ * given: resume from the state that step returned.
+ */
+export class WorkflowRecorder<I, S, R, P, A> {
+  readonly #name: string;
+  readonly #workflow: { readonly start: (i: I) => Step<S, R, A>; readonly resume: (s: S, p: P) => Step<S, R, A> };
+  readonly #codecs: WorkflowCodecs<I, S, R, P, A>;
+  #input: Json = null;
+  #steps: { step: Json; response: Json }[] = [];
+
+  constructor(
+    name: string,
+    workflow: { readonly start: (i: I) => Step<S, R, A>; readonly resume: (s: S, p: P) => Step<S, R, A> },
+    codecs: WorkflowCodecs<I, S, R, P, A>,
+  ) {
+    this.#name = name;
+    this.#workflow = workflow;
+    this.#codecs = codecs;
+  }
+
+  /** The workflow's Lean name (what `leanto replay` runs). */
+  get name(): string {
+    return this.#name;
+  }
+
+  start(input: I): Step<S, R, A> {
+    this.#input = this.#codecs.input.encode(input);
+    this.#steps = [];
+    return this.#record(this.#workflow.start(input));
+  }
+
+  resume(state: S, response: P): Step<S, R, A> {
+    const last = this.#steps[this.#steps.length - 1];
+    if (last === undefined) throw new Error(`${this.#name}: resume before start`);
+    const r = this.#codecs.response.encode(response);
+    // Lean's `Option` of the response: boxed when the response can be null
+    last.response = this.#codecs.response.nullable ? { some: r } : r;
+    return this.#record(this.#workflow.resume(state, response));
+  }
+
+  #record(step: Step<S, R, A>): Step<S, R, A> {
+    this.#steps.push({ step: this.#codecs.step.encode(step), response: null });
+    return step;
+  }
+
+  /** The trace so far. */
+  trace(): Trace {
+    return { workflow: this.#name, input: this.#input, steps: this.#steps.map((e) => ({ ...e })) };
+  }
+
+  /** The trace so far as JSON text, the file `leanto replay` reads. */
+  text(): string {
+    return JSON.stringify(this.trace());
+  }
+}

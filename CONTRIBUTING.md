@@ -29,6 +29,7 @@ bin/test                    # every check, in every language (a few minutes warm
 | `Examples/` | Cart, Paxos, Raft, FeatureFlags, Money and Validators, plus explorer models (`Examples/Explore/`) |
 | `Specs/`, `Proofs/` | specifications and their proofs |
 | `apps/billing/` | a realistic app built on leanto, laid out as a host repository would be |
+| `apps/refund/` | a workflow with effects (`Leanto.Step`) run by TypeScript, Ruby and Python hosts, and `leanto replay` of their traces |
 | `Fixtures/` | test inputs, including the semantics edge cases and expected errors |
 | `tests/` | generated-code snapshots and each language's test suite; `tests/vectors/` computes the expected values with Lean |
 | `corpus/` | the VERINA measurement (`bin/corpus`, about 30 minutes) |
@@ -47,11 +48,15 @@ anything the first one wrote). It:
   `sorry`, standard axioms only; `proposals/` holds proposed specs not yet
   moved into the human-owned `Specs/`, see proposals/README.md);
 - compares generated code with the committed snapshots (`tests/ir`,
-  `tests/errors`, `tests/<lang>/gen`, `tests/host/gen`, `apps/billing/gen`);
+  `tests/errors`, `tests/<lang>/gen`, `tests/host/gen`, `apps/billing/gen`,
+  `apps/refund/gen`);
 - runs each language's strictest checker over the generated code and its
   tests, and the tests themselves;
 - replays the conformance vectors (`tests/vectors/*.json`, computed by Lean);
-- builds the demo site and runs [`apps/billing/run.sh`](apps/billing/run.sh).
+- runs the Lean-side tests in `tests/lean/` (the JSON decoder, workflow
+  replay);
+- builds the demo site and runs [`apps/billing/run.sh`](apps/billing/run.sh)
+  and [`apps/refund/run.sh`](apps/refund/run.sh).
 
 CI runs the same `bin/test` on every push and pull request.
 

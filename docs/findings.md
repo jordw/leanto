@@ -434,6 +434,68 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
     Fault.name` becomes `tuple(fault_name(a) for a in tuple(a2 for a2 in
     fault_all() if …))`, and pyright widens the inner tuple's `Literal`
     enum type to `str`, so `fault_name(a)` is rejected.
+- **Workflows and `leanto replay` (M4, M5; 2026-12-04).** design.md §3.7,
+  docs/workflows.md, apps/refund.
+  - *A state machine, not continuations.* The §3.7 sketch had `Step` carry a
+    continuation (`loadPayment : PaymentId → (Option Payment → Step α) →
+    Step α`). Closures have no JSON encoding, so a paused workflow could not
+    be stored by the host, recorded or replayed, and each backend would need
+    closures inside data. `Step σ ρ α` is `await state request | done
+    result`, with the user's `start`/`resume`; the cost is writing `match
+    s.waiting, response` instead of a `do` block. No IR or backend change was
+    needed for the workflow itself: `Leanto.Step` is a generic union like any
+    library type (`Leanto_Step` in TS, `Lean::Leanto_Step::Await` in Ruby,
+    `Await`/`Done` in `lean.py`), and an `@[leanto] def workflow : Workflow
+    …` is a structure of closures, which every backend already generated.
+  - *Replay evaluates the Lean, not generated code.* `leanto replay`
+    imports the module that holds the workflow, elaborates
+    `Leanto.Workflow.replayText <name>` and runs it with `Meta.evalExpr`;
+    the interpreter runs the host project's compiled IR from its `.olean`
+    files, so nothing is generated or compiled per project. About 1.1 s to
+    start (import, elaborate, compile the call) and 0.3 ms per trace (2040
+    traces in 1.8 s). Elaboration must run under `withoutErrToSorry`:
+    otherwise a name that is not a workflow elaborates to `sorry` with the
+    error only logged.
+  - *Reading host JSON in Lean.* Replay decodes recorded inputs and
+    responses, so `Leanto.DecodeJson` (derivable, the inverse of
+    `EncodeJson`) now exists, with the generated decoders' messages
+    (`$.qty: expected a Nat as a string of decimal digits, got the number
+    3`). Steps are compared as JSON, not decoded: a structural diff by field
+    name and array index gives paths for the report, and the host's step is
+    shown in declaration order when it decodes (Lean's `Json` objects sort
+    their keys).
+  - *The recorder writes Lean's text exactly.* The TS conformance test
+    records each vector through the generated `workflowRecorder()` and
+    compares `run.text()` with the vector's JSON text: byte for byte, so
+    `JSON.stringify` of the codecs' output and `EncodeJson` agree on field
+    order and escaping for these types. Ruby and Python hosts record with
+    the generated codecs; their traces replay clean too.
+  - *Proof notes.* `simp_all` after `split` on `resume`'s match dropped the
+    hypothesis `n < maxAttempts` in three goals (left `1 ≤ 3 - n`
+    unprovable); stating the arithmetic consequence (`1 ≤ 3 - n`) before the
+    split fixed it. `omega` does not see through an `abbrev` of a `Bool`
+    function used in `List.filter` (two atoms for one count). The count
+    bound needed a measure (`budget`: calls still possible, counting the
+    current one) and an invariant on states (`Inv`), which
+    `countP_stepsFrom_le` takes as arguments.
+  - *Backend bugs the example found (not fixed here; Java and Rust are not
+    part of the example's checks).* **Java:** a constructor named like a
+    type of the same module clashes: `Response.payment (payment : Option
+    Payment)` makes a nested record `Response.Payment`, and inside
+    `Response` the field's type `Payment` resolves to that record
+    (`Optional<Response.Payment> cannot be converted to
+    Optional<Workflow.Payment>`, three javac errors); the type needs
+    qualifying (`Workflow.Payment`) where a nested name shadows it.
+    **Rust:** `resume`'s `match s.waiting, r` with a catch-all becomes, per
+    state, a `match r { Response::X => return …, _ => {} }`, which `cargo
+    clippy -D warnings` rejects (`single_match`, five times); the printer
+    could emit `if let` for a one-arm match with an empty wildcard, or allow
+    the lint. Go compiles (gofmt, vet, staticcheck clean).
+  - *Not done:* adapters and the `db/schema.rb` check (M5; not cheap: they
+    need a schema reader and a mapping language), trace recorders generated
+    for Ruby and Python, replay of a trace whose state was edited by the
+    host between steps (the recorder does not record the state `resume` was
+    given; a lossy store shows up one step later, as a different step).
 
 - **The code review fixes on top of the 0.2 work (2026-12-03).** The
   2026-11-29 fixes (entry below) were made against an older `main` and

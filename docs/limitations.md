@@ -122,6 +122,13 @@ language. Where the generated code still grows faster than the Lean
 
 ## Tooling
 
+Workflow trace recorders are generated for TypeScript only; Ruby and Python
+hosts record traces with the generated codecs (a few lines,
+apps/refund/host/). `leanto replay` needs `Leanto.EncodeJson` and
+`Leanto.DecodeJson` for the workflow's types, and `DecodeJson` cannot be
+derived for a type with a proof field (`Nat53`, a structure with an
+invariant).
+
 Not yet: published runtime packages other than TypeScript's (each runtime
 is a file written next to the generated code; manifests are in
 `runtime/*/`), and more than one `--to` per `leanto gen` run. TypeScript's

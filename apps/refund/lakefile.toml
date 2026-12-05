@@ -1,0 +1,19 @@
+# A workflow with effects, written in Lean and run by hosts in TypeScript,
+# Ruby and Python (docs/design.md §3.7). Laid out as a host project would be:
+# a Lean project requiring leanto (by path here, by git in a real repo), the
+# workflow in Refund/, proofs beside it, the generated code committed under
+# gen/, and the hosts' interpreters under host/. apps/refund/run.sh builds and
+# checks all of it; bin/test runs it.
+name = "refund"
+defaultTargets = ["Refund", "Proofs"]
+
+[[require]]
+name = "leanto"
+path = "../.."
+
+[[lean_lib]]
+name = "Refund"
+
+[[lean_lib]]
+name = "Proofs"
+globs = ["Proofs.+"]
