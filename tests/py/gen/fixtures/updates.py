@@ -18,6 +18,9 @@ class _Table:
     owners: tuple[str, ...]
     n: int
 
+    def __post_init__(self) -> None:
+        rt.freeze_map_field(self, "claims", self.claims)
+
 
 @dataclass(frozen=True, slots=True)
 class _Outer:
@@ -39,7 +42,7 @@ def _claim(t: _Table, k: str) -> _Table:
 def claim_all(n: int) -> int:
     """Lean: `Fixtures.Updates.claimAll` (Fixtures/Updates.lean:22)."""
     x10: Mapping[str, int] = {}
-    t2 = functools.reduce(lambda t, i: _claim(t, str(rt.nat_mod(i, (n >> 1) + 1))), tuple(range(n)), _Table(claims=x10, owners=(), n=0))
+    t2 = functools.reduce(lambda t, i: _claim(t, rt.nat_repr(rt.nat_mod(i, (n >> 1) + 1))), tuple(range(n)), _Table(claims=x10, owners=(), n=0))
     return len(t2.claims) + len(t2.owners)
 
 
@@ -61,7 +64,7 @@ def _record(o: _Outer, k: str, i: int) -> _Outer:
 def record_all(n: int) -> int:
     """Lean: `Fixtures.Updates.recordAll` (Fixtures/Updates.lean:43)."""
     x5: Mapping[str, int] = {}
-    o2 = functools.reduce(lambda o, i: _record(o, str(i), i), tuple(range(n)), _Outer(inner=_Table(claims=x5, owners=(), n=0), last=None, log=rt.own(())))
+    o2 = functools.reduce(lambda o, i: _record(o, rt.nat_repr(i), i), tuple(range(n)), _Outer(inner=_Table(claims=x5, owners=(), n=0), last=None, log=rt.own(())))
     return len(o2.inner.claims) + len(o2.log)
 
 
@@ -81,7 +84,7 @@ def insert_all(n: int) -> int:
     x11 = tuple(range(n))
     m2 = functools.reduce(lambda m, i: rt.map_insert(m, i, i * 7), x11, x10)
     x14: Mapping[str, None] = {}
-    s2 = functools.reduce(lambda s, i2: rt.map_insert(s, str(i2), None), x11, x14)
+    s2 = functools.reduce(lambda s, i2: rt.map_insert(s, rt.nat_repr(i2), None), x11, x14)
     return len(m2) + len(s2)
 
 
@@ -156,4 +159,4 @@ def push_all(n: int) -> int:
 
 def append_strs(n: int) -> int:
     """Lean: `Fixtures.Updates.appendStrs` (Fixtures/Updates.lean:92)."""
-    return len("".join(functools.reduce(lambda s, i: rt.strbuf_add(s, str(rt.nat_mod(i, 10))), tuple(range(n)), [""])))
+    return len(rt.strbuf_str(functools.reduce(lambda s, i: rt.strbuf_add(s, rt.nat_repr(rt.nat_mod(i, 10))), tuple(range(n)), [""])))

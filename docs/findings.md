@@ -111,6 +111,45 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
     without consuming, so `startsWith_dropWhile` does not apply), the
     `String` split and every `splitInclusive`. These stay checked by
     tests/vectors/Semantics.lean.
+- **Python audit fixes (2026-12-05).** audit/py/REPORT.md's F1–F15 (one
+  commit each; the REPORT marks each). What was learned:
+  - *CPython's int ↔ str limit (4300 digits) is a correctness bug for a
+    Lean translator*: `toString (2^20000)` raised. `rt.nat_repr` and the
+    codecs convert in 500-digit chunks by divide and conquer, below any
+    limit a program can set (the least is 640). No cap on decoded digits:
+    a million digits take about 1 s each way; bound request sizes.
+  - *Deep JSON*: `json.loads`/`dumps` recurse in C and stop a few thousand
+    levels down whatever the recursion limit; on `RecursionError` the
+    runtime falls back to an iterative parser and writer. Measuring this
+    found that decoders built a path string per level, quadratic in depth
+    (a 0.5 MB, 19,000-deep value took 907 MB; a hostile 66,000-deep one
+    3.4 GB): a `DecodeError` now collects the path's steps as it unwinds
+    (49 MB). The recursion limit is raised (to 200,000) and never lowered:
+    restoring it raced between threads (12 of 200 deep decodes failed).
+  - *PMap reads without the lock*: an update detaches the old version
+    (`_data = None`) before changing the shared dict, and a read checks
+    after reading that the dict is still its version's. Sound under the
+    GIL; the stress test needs dataclass keys (Python `__hash__`/`__eq__`)
+    to switch threads mid-read: with int keys a broken variant passes too.
+    `k in m` 13x a dict → 3.4x; `get` misses 12x → 2x.
+  - *mypy --strict*: 15 of 16 errors were the printer's (a fold's `()`
+    initial value typed the accumulator `tuple[()]`; `"".join` typed a fold
+    of builders `Iterable[str]`; `a ** b` is `Any`). The last is mypy's:
+    solving `A | None` against `B | C | None` gives `A = object`.
+  - *External review (Gemini), checked*: the UTF-8 cache's eviction raced
+    (`next(iter(dict))`, confirmed: RuntimeError in 7 of 8 threads; fixed
+    lock-free); `_deep` mutating the limit per node (half right: only the
+    outermost call set and restored it, the race above); F3 making "a second
+    module object" (wrong: it bound the module's `__init__` method-wrapper,
+    an AttributeError); a local `_` colliding with an unused parameter `_`
+    (wrong: every shape tried matched Lean).
+  - *Fuzzing (FZ-09)*: a tree 1000 deep built by host code failed (the
+    fuzz harness passed only because decoding its input had raised the
+    limit). The runtime now raises the recursion limit when imported, never
+    lowering it: 50,000 deep works.
+  - Left to other work: recursion through C (generators inside
+    `tuple(...)`; moving recursion off the stack), helper names taken from
+    Lean specializations, `while True` loops where `for` would do (F15).
 - **Go backend audit, fixed (2026-12-05).** audit/go/REPORT.md (G1–G20,
   each with a reproduction under audit/go; `bin/dev sh audit/go/run.sh
   --test` reruns them) found what the fixtures never exercised:

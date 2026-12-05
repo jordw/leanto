@@ -185,7 +185,9 @@ elan would download from someone else's GitHub releases) is not.
 ## Commands
 
 `leanto gen <Module> --to ts|rb|py|java|go|rs --out <dir>` writes one file
-(or package) per Lean module plus a small runtime. In every language it also
+(or package) per Lean module plus a small runtime. Generated Python needs
+Python 3.12 or later (it uses `type` aliases and `class C[T]`; importing it
+on an older Python raises an `ImportError` saying so). In every language it also
 writes JSON codecs for your types (docs/design.md §3.5); `--no-codecs`
 leaves them out. `--runtime package` imports the runtime installed from
 this repository instead of writing it ([Install the runtime](#install-the-runtime)). The other commands:
@@ -215,7 +217,7 @@ the version is always leanto's own):
 | `ts` | `npm install --save-exact https://github.com/jordw/leanto/releases/download/v0.2.0/leanto-runtime-0.2.0.tgz` (the release's tarball of `@leanto/runtime`) | `@leanto/runtime` |
 | `go` | `go get github.com/jordw/leanto/runtime/go@v0.2.0` (or `go mod tidy`: the generated `go.mod` already requires it; Go fetches the tag `runtime/go/v0.2.0`) | `github.com/jordw/leanto/runtime/go/rt` |
 | `rs` | nothing: the generated `Cargo.toml` has `leanto-rt = { git = "https://github.com/jordw/leanto", tag = "v0.2.0", default-features = false }`, and its `bigint` feature turns on the runtime's | `pub use leanto_rt as rt;` (host code: `<crate>::rt`) |
-| `py` | `pip install "leanto-runtime @ git+https://github.com/jordw/leanto@v0.2.0#subdirectory=runtime/py"` (the same line in `requirements.txt` or `pyproject.toml` dependencies) | `import leanto_rt as rt` (typed: `py.typed`) |
+| `py` | `pip install "leanto-runtime @ git+https://github.com/jordw/leanto@v0.2.0#subdirectory=runtime/py"` (the same line in `requirements.txt` or `pyproject.toml` dependencies) | `import leanto_rt as rt` (typed: `py.typed`; Python 3.12+) |
 | `rb` | Gemfile: `gem "leanto-runtime", git: "https://github.com/jordw/leanto", tag: "v0.2.0", glob: "runtime/rb/*.gemspec"` | `require "leanto/runtime"` |
 | `java` | JitPack: repository `https://jitpack.io`, dependency `com.github.jordw.leanto:leanto-runtime:v0.2.0` (Gradle: `implementation("com.github.jordw.leanto:leanto-runtime:v0.2.0")`) | `leanto.rt.*` from the jar (Java 21+) |
 
