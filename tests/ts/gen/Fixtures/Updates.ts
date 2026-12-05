@@ -3,7 +3,7 @@ import * as rt from "../runtime.ts";
 import { List_takeWhileTR } from "../Lean.ts";
 
 /** @internal */ export interface Table {
-  readonly claims: ReadonlyMap<string, bigint>;
+  readonly claims: rt.HashMap<string, bigint>;
   readonly owners: readonly string[];
   readonly n: bigint;
 }
@@ -17,7 +17,7 @@ import { List_takeWhileTR } from "../Lean.ts";
 /** Lean: `Fixtures.Updates.claim` (Fixtures/Updates.lean:17) */
 function claim(t: Table, k: string): Table {
   const x = t.claims;
-  if (x.has(k)) {
+  if (rt.mapHas(x, k)) {
     return t;
   } else {
     const x5 = t.n;
@@ -27,7 +27,7 @@ function claim(t: Table, k: string): Table {
 
 /** Lean: `Fixtures.Updates.claimAll` (Fixtures/Updates.lean:22) */
 export function claimAll(n: bigint): bigint {
-  const x10: ReadonlyMap<string, bigint> = rt.mapEmpty();
+  const x10: rt.HashMap<string, bigint> = rt.mapEmpty();
   const t2 = rt.range(n).reduce((t: Table, i: bigint): Table => claim(t, String(rt.natMod(i, (n >> 1n) + 1n))), { claims: x10, owners: [], n: 0n });
   return BigInt(t2.claims.size) + BigInt(t2.owners.length);
 }
@@ -51,7 +51,7 @@ function record(o: Outer, k: string, i: bigint): Outer {
 
 /** Lean: `Fixtures.Updates.recordAll` (Fixtures/Updates.lean:43) */
 export function recordAll(n: bigint): bigint {
-  const x5: ReadonlyMap<string, bigint> = rt.mapEmpty();
+  const x5: rt.HashMap<string, bigint> = rt.mapEmpty();
   const o2 = rt.range(n).reduce((o: Outer, i: bigint): Outer => record(o, String(i), i), { inner: { claims: x5, owners: [], n: 0n }, last: null, log: [] });
   return BigInt(o2.inner.claims.size) + BigInt(o2.log.length);
 }
@@ -68,11 +68,11 @@ export function takeBelow(limit: bigint, xs: readonly bigint[]): readonly bigint
 
 /** Lean: `Fixtures.Updates.insertAll` (Fixtures/Updates.lean:57) */
 export function insertAll(n: bigint): bigint {
-  const x10: ReadonlyMap<bigint, bigint> = rt.mapEmpty();
+  const x10: rt.HashMap<bigint, bigint> = rt.mapEmpty();
   const x11 = rt.range(n);
-  const m2 = x11.reduce((m: ReadonlyMap<bigint, bigint>, i: bigint): ReadonlyMap<bigint, bigint> => rt.mapInsert(m, i, i * 7n), x10);
-  const x14: ReadonlyMap<string, undefined> = rt.mapEmpty();
-  const s2 = x11.reduce((s: ReadonlyMap<string, undefined>, i2: bigint): ReadonlyMap<string, undefined> => rt.mapInsert(s, String(i2), undefined), x14);
+  const m2 = x11.reduce((m: rt.HashMap<bigint, bigint>, i: bigint): rt.HashMap<bigint, bigint> => rt.mapInsert(m, i, i * 7n), x10);
+  const x14: rt.HashMap<string, undefined> = rt.mapEmpty();
+  const s2 = x11.reduce((s: rt.HashMap<string, undefined>, i2: bigint): rt.HashMap<string, undefined> => rt.mapInsert(s, String(i2), undefined), x14);
   return BigInt(m2.size) + BigInt(s2.size);
 }
 

@@ -12,6 +12,7 @@ import Fixtures.Regress
 import Fixtures.Semantics
 import Fixtures.Spike
 import Fixtures.Trees
+import Fixtures.JsonNames
 
 /-! Ground truth for the generated JSON codecs (docs/design.md §3.5): Lean
 computes values of the fixture and example types and writes them with
@@ -36,8 +37,8 @@ deriving instance EncodeJson for Examples.Semver.Ident, Examples.Semver.Version,
   Examples.Semver.Op, Examples.Semver.Comparator
 deriving instance EncodeJson for Fixtures.Classes.Money, Fixtures.Lib.Order, Ordering
 deriving instance EncodeJson for Fixtures.Regress.Pt, Fixtures.Regress.Wide,
-  Fixtures.Regress.Narrow, Fixtures.Regress.Labeled, Fixtures.Regress.Mode, Fixtures.Regress.Move,
-  Fixtures.Regress.Odd
+  Fixtures.Regress.Narrow, Fixtures.Regress.Labeled, Fixtures.Regress.Meter, Fixtures.Regress.Mode,
+  Fixtures.Regress.Move, Fixtures.Regress.Odd
 deriving instance EncodeJson for Fixtures.Semantics.Pt, Fixtures.Semantics.Suit,
   Fixtures.Semantics.Color
 deriving instance EncodeJson for Fixtures.Trees.Tree
@@ -46,6 +47,7 @@ deriving instance EncodeJson for Fixtures.Trees.Expr, Fixtures.Trees.Stmt
 deriving instance EncodeJson for Fixtures.Spike.Pair, Fixtures.Spike.Shape, Fixtures.Spike.PosNat
 deriving instance EncodeJson for Fixtures.NestedOption.Slots
 deriving instance EncodeJson for Fixtures.GenericOption.Holder
+deriving instance EncodeJson for Fixtures.JsonNames.Rate, Fixtures.JsonNames.Shape, Fixtures.JsonNames.Dir
 
 def case [EncodeJson α] (kind : String) (args : List String) (v : α) : Json :=
   Json.mkObj [("kind", .str kind), ("args", .arr (args.map Json.str).toArray), ("json", .str (encodeJson v))]
@@ -112,6 +114,7 @@ def fixed : List Json :=
   case "regress.wide" [] (Regress.narrow (Regress.bumpA { a := 1, b := 2, c := 3 }), Regress.bumpA { a := 1, b := 2, c := 3 }),
   case "regress.pt" [] ([{ x := 0, y := -5 }, { x := 7, y := 123456789012345678901234567890 }] : List Regress.Pt),
   case "regress.widths" [] (Regress.widths 4294967295),
+  case "regress.meters" ["5"] (Regress.meters 5),
   case "regress.odd" [] Regress.oddSample,
   case "semantics.pt" [] ({ x := -1, y := 1 } : Semantics.Pt),
   case "semantics.enums" [] (Semantics.Suit.spades, [Semantics.Color.red, .blue]),
@@ -141,6 +144,12 @@ def fixed : List Json :=
   case "builtin.ints" [] ([0, -1, 1, -18446744073709551617] : List Int),
   case "builtin.map" [] (Std.HashMap.ofList [(("b", 2), true), (("a", 10), false), (("a", 9), true)] : Std.HashMap (String × Nat) Bool),
   case "builtin.set" [] (Std.HashSet.ofList ["z", "é", "𝄞", "", "a"] : Std.HashSet String),
+  -- names that are not identifiers everywhere: JSON keys and tags are Lean's
+  case "names.rate" ["7"] (Fixtures.JsonNames.mkRate 7),
+  case "names.shapes" ["7"] (Fixtures.JsonNames.mkShapes 7),
+  case "names.dir" ["0"] (Fixtures.JsonNames.mkDir 0),
+  case "names.dir" ["1"] (Fixtures.JsonNames.mkDir 1),
+  case "names.dir" ["2"] (Fixtures.JsonNames.mkDir 2),
   case "builtin.unit" [] ()]
 
 def main : IO Unit :=

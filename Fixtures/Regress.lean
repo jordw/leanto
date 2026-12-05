@@ -185,6 +185,17 @@ typed a fold's literal initial value as `Nat` whatever the fold's type. -/
 #guard widths 0xFFFF_FF01 = (1, 0x2_FFFF_FD03)
 #guard foldU16 [200, 255, 1] = 15427
 
+/-- A `USize` field: a `UInt64` (TS audit #7), so its codec is `UInt64`'s,
+and `meters` wraps. -/
+structure Meter where
+  ticks : USize
+  label : String
+
+@[leanto] def meters (n : Nat) : List Meter :=
+  [n, n + 2 ^ 64 - 1, 2 ^ 64 + 5].map fun k => { ticks := USize.ofNat k * 3, label := toString k }
+
+#guard (meters 1).map (·.ticks.toNat) = [3, 0, 15]
+
 /-- The size of an empty literal, whose element type Rust and Go cannot
 infer from the size alone. -/
 @[leanto] def emptySizes (xs : Array Nat) : Nat × Bool :=

@@ -4,13 +4,22 @@ import type { Pair, PosNat, Shape } from "../Fixtures/Spike.ts";
 
 /** JSON codec of `Pair` (Lean `Fixtures.Spike.Pair`, docs/design.md §3.5). */
 export function PairCodec<A>(cA: rt.Codec<A>): rt.Codec<Pair<A>> {
-  return {
-    encode: (v): rt.Json => ({ fst: cA.encode(v.fst), snd: cA.encode(v.snd) }),
+  const self: rt.Codec<Pair<A>> = {
+    encode: (v): rt.Json => rt.inCodec ? ({ fst: cA.encode(v.fst), snd: cA.encode(v.snd) }) : rt.encodeOutermost(self, v),
     decode: (j, path = "$") => {
+      if (!rt.inCodec) return rt.decodeOutermost(self, j, path);
       const o = rt.decodeObject(j, path, "a Pair (an object)");
       return { fst: rt.decodeField(o, path, "fst", cA), snd: rt.decodeField(o, path, "snd", cA) };
     },
+    *encodeSteps(v): rt.Steps<rt.Json> {
+      return { fst: yield* rt.encodeStep(cA, v.fst), snd: yield* rt.encodeStep(cA, v.snd) };
+    },
+    *decodeSteps(j, path) {
+      const o = rt.decodeObject(j, path, "a Pair (an object)");
+      return { fst: yield* rt.decodeFieldStep(o, path, "fst", cA), snd: yield* rt.decodeFieldStep(o, path, "snd", cA) };
+    },
   };
+  return self;
 }
 
 /** JSON codec of `Shape` (Lean `Fixtures.Spike.Shape`, docs/design.md §3.5). */

@@ -16,7 +16,7 @@ export interface PosNat {
 }
 
 /** Lean: `Fixtures.Spike.firstOr` (Fixtures/Spike.lean:7) */
-export function firstOr<A>(xs: readonly A[], d: A): A {
+export function firstOr<A extends {}>(xs: readonly A[], d: A): A {
   if (xs.length === 0) {
     return d;
   } else {
@@ -26,7 +26,7 @@ export function firstOr<A>(xs: readonly A[], d: A): A {
 }
 
 /** Lean: `Fixtures.Spike.swap` (Fixtures/Spike.lean:16) */
-export function swap<A>(p: Pair<A>): Pair<A> {
+export function swap<A extends {}>(p: Pair<A>): Pair<A> {
   return { fst: p.snd, snd: p.fst };
 }
 
@@ -92,7 +92,7 @@ export function PosNat_pred(p: PosNat): bigint {
 }
 
 /** Lean: `Fixtures.Spike.safeHead` (Fixtures/Spike.lean:53) */
-export function safeHead<A>(xs: readonly A[]): A {
+export function safeHead<A extends {}>(xs: readonly A[]): A {
   if (xs.length === 0) {
     return rt.unreachable();
   } else {

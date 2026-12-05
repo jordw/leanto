@@ -498,7 +498,7 @@ export function Tree_path(x: bigint): Tree {
           depth = rt.natSub(depth, 1n);
           const n2 = rt.stackTop(nStack);
           nStack = rt.stackPop(nStack);
-          const r2 = result as Tree;
+          const r2: Tree = result as Tree;
           result = { tag: "node", label: String(n2), children: [r2] };
           continue;
         }
@@ -944,7 +944,7 @@ export function Value_sample(x: bigint): Value {
           depth = rt.natSub(depth, 1n);
           const n2 = rt.stackTop(nStack);
           nStack = rt.stackPop(nStack);
-          const r2 = result as Value;
+          const r2: Value = result as Value;
           const x282 = r2;
           result = { tag: "obj", kvs: [["n", { tag: "num", n: n2 }] as const, ["inner", x282] as const, ["list", { tag: "arr", xs: [x282, { tag: "num", n: 10n }] }] as const] };
           continue;
@@ -3258,7 +3258,7 @@ export function Chain_down(x: bigint): Chain {
           depth = rt.natSub(depth, 1n);
           const n2 = rt.stackTop(nStack);
           nStack = rt.stackPop(nStack);
-          const r2 = result as Chain;
+          const r2: Chain = result as Chain;
           result = { tag: "link", n: n2 + 1n, next: r2 };
           continue;
         }
@@ -3291,7 +3291,7 @@ export function Chain_sum(x: Chain): bigint {
               depth = rt.natSub(depth, 1n);
               const n2 = rt.stackTop(nStack);
               nStack = rt.stackPop(nStack);
-              const r2 = result;
+              const r2: bigint = result;
               result = n2 + r2;
               continue;
             }
@@ -3303,7 +3303,6 @@ export function Chain_sum(x: Chain): bigint {
           x = val;
           continue;
         }
-        break;
       }
     }
   }

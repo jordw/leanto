@@ -1,0 +1,10 @@
+# Audit probes for the TypeScript backend (audit/ts/REPORT.md).
+name = "probe"
+defaultTargets = ["Probe"]
+
+[[require]]
+name = "leanto"
+path = "../../.."
+
+[[lean_lib]]
+name = "Probe"

@@ -59,10 +59,18 @@ export function decodeCouponDuration(j: unknown): CouponDuration {
 
 /** JSON codec of `Coupon` (Lean `Billing.Coupon`, docs/design.md §3.5). */
 export const CouponCodec: rt.Codec<Coupon> = {
-  encode: (v): rt.Json => ({ code: v.code, kind: DiscountKindCodec.encode(v.kind), duration: CouponDurationCodec.encode(v.duration) }),
+  encode: (v): rt.Json => rt.inCodec ? ({ code: v.code, kind: DiscountKindCodec.encode(v.kind), duration: CouponDurationCodec.encode(v.duration) }) : rt.encodeOutermost(CouponCodec, v),
   decode: (j, path = "$") => {
+    if (!rt.inCodec) return rt.decodeOutermost(CouponCodec, j, path);
     const o = rt.decodeObject(j, path, "a Coupon (an object)");
     return { code: rt.decodeField(o, path, "code", rt.stringCodec), kind: rt.decodeField(o, path, "kind", DiscountKindCodec), duration: rt.decodeField(o, path, "duration", CouponDurationCodec) };
+  },
+  *encodeSteps(v): rt.Steps<rt.Json> {
+    return { code: v.code, kind: yield* rt.encodeStep(DiscountKindCodec, v.kind), duration: yield* rt.encodeStep(CouponDurationCodec, v.duration) };
+  },
+  *decodeSteps(j, path) {
+    const o = rt.decodeObject(j, path, "a Coupon (an object)");
+    return { code: rt.decodeField(o, path, "code", rt.stringCodec), kind: yield* rt.decodeFieldStep(o, path, "kind", DiscountKindCodec), duration: yield* rt.decodeFieldStep(o, path, "duration", CouponDurationCodec) };
   },
 };
 
@@ -92,10 +100,18 @@ export function decodeTaxMode(j: unknown): TaxMode {
 
 /** JSON codec of `TaxRate` (Lean `Billing.TaxRate`, docs/design.md §3.5). */
 export const TaxRateCodec: rt.Codec<TaxRate> = {
-  encode: (v): rt.Json => ({ region: v.region, bps: rt.natCodec.encode(v.bps), mode: TaxModeCodec.encode(v.mode) }),
+  encode: (v): rt.Json => rt.inCodec ? ({ region: v.region, bps: rt.natCodec.encode(v.bps), mode: TaxModeCodec.encode(v.mode) }) : rt.encodeOutermost(TaxRateCodec, v),
   decode: (j, path = "$") => {
+    if (!rt.inCodec) return rt.decodeOutermost(TaxRateCodec, j, path);
     const o = rt.decodeObject(j, path, "a TaxRate (an object)");
     return { region: rt.decodeField(o, path, "region", rt.stringCodec), bps: rt.decodeField(o, path, "bps", rt.natCodec), mode: rt.decodeField(o, path, "mode", TaxModeCodec) };
+  },
+  *encodeSteps(v): rt.Steps<rt.Json> {
+    return { region: v.region, bps: rt.natCodec.encode(v.bps), mode: yield* rt.encodeStep(TaxModeCodec, v.mode) };
+  },
+  *decodeSteps(j, path) {
+    const o = rt.decodeObject(j, path, "a TaxRate (an object)");
+    return { region: rt.decodeField(o, path, "region", rt.stringCodec), bps: rt.decodeField(o, path, "bps", rt.natCodec), mode: yield* rt.decodeFieldStep(o, path, "mode", TaxModeCodec) };
   },
 };
 
@@ -125,10 +141,18 @@ export function decodeLineKind(j: unknown): LineKind {
 
 /** JSON codec of `Line` (Lean `Billing.Line`, docs/design.md §3.5). */
 export const LineCodec: rt.Codec<Line> = {
-  encode: (v): rt.Json => ({ kind: LineKindCodec.encode(v.kind), description: v.description, amount: rt.intCodec.encode(v.amount) }),
+  encode: (v): rt.Json => rt.inCodec ? ({ kind: LineKindCodec.encode(v.kind), description: v.description, amount: rt.intCodec.encode(v.amount) }) : rt.encodeOutermost(LineCodec, v),
   decode: (j, path = "$") => {
+    if (!rt.inCodec) return rt.decodeOutermost(LineCodec, j, path);
     const o = rt.decodeObject(j, path, "a Line (an object)");
     return { kind: rt.decodeField(o, path, "kind", LineKindCodec), description: rt.decodeField(o, path, "description", rt.stringCodec), amount: rt.decodeField(o, path, "amount", rt.intCodec) };
+  },
+  *encodeSteps(v): rt.Steps<rt.Json> {
+    return { kind: yield* rt.encodeStep(LineKindCodec, v.kind), description: v.description, amount: rt.intCodec.encode(v.amount) };
+  },
+  *decodeSteps(j, path) {
+    const o = rt.decodeObject(j, path, "a Line (an object)");
+    return { kind: yield* rt.decodeFieldStep(o, path, "kind", LineKindCodec), description: rt.decodeField(o, path, "description", rt.stringCodec), amount: rt.decodeField(o, path, "amount", rt.intCodec) };
   },
 };
 
@@ -158,10 +182,18 @@ export function decodeInvoiceStatus(j: unknown): InvoiceStatus {
 
 /** JSON codec of `Invoice` (Lean `Billing.Invoice`, docs/design.md §3.5). */
 export const InvoiceCodec: rt.Codec<Invoice> = {
-  encode: (v): rt.Json => ({ number: rt.natCodec.encode(v.number), day: rt.natCodec.encode(v.day), currency: CurrencyCodec.encode(v.currency), lines: rt.listCodec(LineCodec).encode(v.lines), subtotal: rt.intCodec.encode(v.subtotal), discount: rt.intCodec.encode(v.discount), tax: rt.intCodec.encode(v.tax), taxMode: TaxModeCodec.encode(v.taxMode), total: rt.intCodec.encode(v.total), creditApplied: rt.natCodec.encode(v.creditApplied), amountDue: rt.natCodec.encode(v.amountDue), status: InvoiceStatusCodec.encode(v.status), amountPaid: rt.natCodec.encode(v.amountPaid), refunded: rt.natCodec.encode(v.refunded) }),
+  encode: (v): rt.Json => rt.inCodec ? ({ number: rt.natCodec.encode(v.number), day: rt.natCodec.encode(v.day), currency: CurrencyCodec.encode(v.currency), lines: rt.listCodec(LineCodec).encode(v.lines), subtotal: rt.intCodec.encode(v.subtotal), discount: rt.intCodec.encode(v.discount), tax: rt.intCodec.encode(v.tax), taxMode: TaxModeCodec.encode(v.taxMode), total: rt.intCodec.encode(v.total), creditApplied: rt.natCodec.encode(v.creditApplied), amountDue: rt.natCodec.encode(v.amountDue), status: InvoiceStatusCodec.encode(v.status), amountPaid: rt.natCodec.encode(v.amountPaid), refunded: rt.natCodec.encode(v.refunded) }) : rt.encodeOutermost(InvoiceCodec, v),
   decode: (j, path = "$") => {
+    if (!rt.inCodec) return rt.decodeOutermost(InvoiceCodec, j, path);
     const o = rt.decodeObject(j, path, "a Invoice (an object)");
     return { number: rt.decodeField(o, path, "number", rt.natCodec), day: rt.decodeField(o, path, "day", rt.natCodec), currency: rt.decodeField(o, path, "currency", CurrencyCodec), lines: rt.decodeField(o, path, "lines", rt.listCodec(LineCodec)), subtotal: rt.decodeField(o, path, "subtotal", rt.intCodec), discount: rt.decodeField(o, path, "discount", rt.intCodec), tax: rt.decodeField(o, path, "tax", rt.intCodec), taxMode: rt.decodeField(o, path, "taxMode", TaxModeCodec), total: rt.decodeField(o, path, "total", rt.intCodec), creditApplied: rt.decodeField(o, path, "creditApplied", rt.natCodec), amountDue: rt.decodeField(o, path, "amountDue", rt.natCodec), status: rt.decodeField(o, path, "status", InvoiceStatusCodec), amountPaid: rt.decodeField(o, path, "amountPaid", rt.natCodec), refunded: rt.decodeField(o, path, "refunded", rt.natCodec) };
+  },
+  *encodeSteps(v): rt.Steps<rt.Json> {
+    return { number: rt.natCodec.encode(v.number), day: rt.natCodec.encode(v.day), currency: yield* rt.encodeStep(CurrencyCodec, v.currency), lines: yield* rt.encodeStep(rt.listCodec(LineCodec), v.lines), subtotal: rt.intCodec.encode(v.subtotal), discount: rt.intCodec.encode(v.discount), tax: rt.intCodec.encode(v.tax), taxMode: yield* rt.encodeStep(TaxModeCodec, v.taxMode), total: rt.intCodec.encode(v.total), creditApplied: rt.natCodec.encode(v.creditApplied), amountDue: rt.natCodec.encode(v.amountDue), status: yield* rt.encodeStep(InvoiceStatusCodec, v.status), amountPaid: rt.natCodec.encode(v.amountPaid), refunded: rt.natCodec.encode(v.refunded) };
+  },
+  *decodeSteps(j, path) {
+    const o = rt.decodeObject(j, path, "a Invoice (an object)");
+    return { number: rt.decodeField(o, path, "number", rt.natCodec), day: rt.decodeField(o, path, "day", rt.natCodec), currency: yield* rt.decodeFieldStep(o, path, "currency", CurrencyCodec), lines: yield* rt.decodeFieldStep(o, path, "lines", rt.listCodec(LineCodec)), subtotal: rt.decodeField(o, path, "subtotal", rt.intCodec), discount: rt.decodeField(o, path, "discount", rt.intCodec), tax: rt.decodeField(o, path, "tax", rt.intCodec), taxMode: yield* rt.decodeFieldStep(o, path, "taxMode", TaxModeCodec), total: rt.decodeField(o, path, "total", rt.intCodec), creditApplied: rt.decodeField(o, path, "creditApplied", rt.natCodec), amountDue: rt.decodeField(o, path, "amountDue", rt.natCodec), status: yield* rt.decodeFieldStep(o, path, "status", InvoiceStatusCodec), amountPaid: rt.decodeField(o, path, "amountPaid", rt.natCodec), refunded: rt.decodeField(o, path, "refunded", rt.natCodec) };
   },
 };
 

@@ -1572,6 +1572,16 @@ partial def arith (o : String) (p : Nat) (t : Ty) (a b : Expr) : PM (String × N
   return (s!"{l} {o} {r}", p)
 
 partial def cmpOp (o : String) (t : Option Ty) (a b : Expr) : PM (String × Nat) := do
+  -- a `UInt64` (or `USize`) as a `Nat` against another `Nat`: the runtime
+  -- compares `u64` with `Nat` directly (no `Nat::from`, clippy's `cmp_owned`)
+  match a, b with
+  | .prim "uint64_to_nat" [x], _ =>
+    if !isLit b && !(b matches .prim "uint64_to_nat" _) then
+      return (s!"{← v x (some (.uint 64)) 10} {o} {← useE b .cmp t 10}", 9)
+  | _, .prim "uint64_to_nat" [y] =>
+    if !isLit a then
+      return (s!"{← useE a .cmp t 10} {o} {← v y (some (.uint 64)) 10}", 9)
+  | _, _ => pure ()
   let l ← if isLit a && isLit b then useE a .val t 10 else useE a .cmp t 10
   let r ← useE b .cmp t 10
   return (s!"{l} {o} {r}", 9)

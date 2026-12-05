@@ -1,0 +1,303 @@
+################ out
+== num.test.ts
+MISMATCH Num.usizeAdd("1", "18446744073709551615"): Lean "0", TS "18446744073709551616"
+MISMATCH Num.usizeAdd("9223372036854775808", "9223372036854775808"): Lean "0", TS "18446744073709551616"
+MISMATCH Num.usizeAdd("9223372036854775808", "18446744073709551615"): Lean "9223372036854775807", TS "27670116110564327423"
+MISMATCH Num.usizeAdd("18446744073709551615", "1"): Lean "0", TS "18446744073709551616"
+Num: 1962 cases, 6 mismatches in usizeAdd (6)
+== str.test.ts
+Str: 14711 cases, 0 mismatches
+== data.test.ts
+MISMATCH Data.eraseDup([{"x":"0","y":"0"},{"x":"1","y":"0"},{"x":"0","y":"1"},{"x":"-1","y":"5"},{"x":"1","y":"0"}]): Lean [{"x":"0","y":"0"},{"x":"1","y":"0"},{"x":"0","y":"1"},{"x":"-1","y":"5"}], TS THREW TypeError: Cannot read properties of undefined (reading 'x')
+Data: 293 cases, 1 mismatches in eraseDup (1)
+== misc.test.ts
+MISMATCH Misc.useFilterBy("0", ["1","5","9","2"]): Lean ["1","5","9","2"], TS THREW TypeError: boolean false is not a function
+MISMATCH Misc.useFilterBy("3", ["1","5","9","2"]): Lean ["5","9"], TS THREW TypeError: boolean false is not a function
+MISMATCH Misc.useFilterBy("7", ["1","5","9","2"]): Lean ["9"], TS THREW TypeError: boolean false is not a function
+MISMATCH Misc.useMapBy(["1","5","20"]): Lean ["9","5","0"], TS THREW TypeError: bigint is not a function
+MISMATCH Misc.useAnyBy(["1","2","3"], ["2","3","4"]): Lean ["2","3"], TS THREW TypeError: boolean false is not a function
+MISMATCH Misc.eraseDupsNat(["1","2","1","3","2"]): Lean ["1","2","3"], TS THREW TypeError: boolean false is not a function
+MISMATCH Misc.useGlobals("4", ["7","8","9"]): Lean "439", TS THREW TypeError: Cannot mix BigInt and other types, use explicit conversions
+MISMATCH Misc.mkTagged("5"): Lean {"tag":"u","constructor":"5","toString":"6","__proto__":"7","hasOwnProperty":"8"}, TS {"tag":"u","constructor":"5","toString":"6","proto__":"7","hasOwnProperty":"8"}
+MISMATCH Misc.tagSum({"tag":"u","constructor":"5","toString":"6","__proto__":"7","hasOwnProperty":"8"}): Lean "26", TS THREW DecodeError: $: missing field "proto__"
+MISMATCH Misc.mkWeird("1"): Lean {"constructor":"1","__proto__":"2","valueOf":"3"}, TS {"constructor":"1","proto__":"2","valueOf":"3"}
+MISMATCH Misc.weirdSum({"constructor":"1","__proto__":"2","valueOf":"3"}): Lean "321", TS THREW DecodeError: $: missing field "proto__"
+Misc: 20 cases, 11 mismatches in useFilterBy (3), useMapBy (1), useAnyBy (1), eraseDupsNat (1), useGlobals (1), mkTagged (1), tagSum (1), mkWeird (1), weirdSum (1)
+== fields.test.ts
+MISMATCH Fields.mk("1"): Lean {"δ":"1","x'":"2","_hidden":"3"}, TS {"d":"1","x_":"2","hidden":"3"}
+MISMATCH Fields.total({"δ":"1","x'":"2","_hidden":"3"}): Lean "321", TS THREW DecodeError: $: missing field "d"
+Fields: 2 cases, 2 mismatches in mk (1), total (1)
+== deep.test.ts
+MISMATCH Deep.spineSum("100000"): Lean "5000050000", TS THREW RangeError: Maximum call stack size exceeded
+MISMATCH Deep.spineEq("100000"): Lean true, TS THREW RangeError: Maximum call stack size exceeded
+MISMATCH Deep.isEven("100000"): Lean true, TS THREW RangeError: Maximum call stack size exceeded
+Deep: 53 cases, 3 mismatches in spineSum (1), spineEq (1), isEven (1)
+ChainCodec.encode deepest: 9215 (then RangeError (not a DecodeError))
+JSON.parse deepest: 1048575 (then )
+ChainCodec.decode deepest: 3839 (then RangeError (not a DecodeError))
+chainEq (derived ==) at 100000: true
+== codec.test.ts
+== big numbers (a Nat is a string of digits: no length limit)
+natCodec.decode of a 10000-digit string: 10000-digit bigint  [1 ms]
+natCodec.decode of a 100000-digit string: 100000-digit bigint  [21 ms]
+natCodec.decode of a 1000000-digit string: 1000000-digit bigint  [413 ms]
+uintCodec(8).decode of a 1e6-digit string (parsed in full before the range check): THREW DecodeError: $: 999999999999999999999999999999999999999999999999999999999999999999999999999999999999999  [350 ms]
+n53Codec.decode(JSON.parse('9007199254740993'))   // rounds in JSON.parse to 2^53: THREW DecodeError: $: expected a Nat53 (a whole number from 0 to 2^53 - 1), got the number 9007199254740992  [0 ms]
+n53Codec.decode(JSON.parse('1e3')): 1000  [0 ms]
+n53Codec.decode(JSON.parse('4.0')): 4  [0 ms]
+== duplicate keys: JSON.parse keeps the last silently
+PtCodec.decode(JSON.parse('{"x":"1","x":"2","y":"0"}')): {"x":"2n","y":"0n"}  [0 ms]
+mapCodec rejects duplicate map keys: [["1","a"],["1","b"]]: THREW DecodeError: $: duplicate key in a map  [1 ms]
+mapCodec with struct keys, duplicate by value: THREW DecodeError: $: duplicate key in a map  [0 ms]
+== prototype keys
+PtCodec.decode(JSON.parse('{"__proto__":{"x":"9","y":"9"}}')): THREW DecodeError: $: missing field "x"  [0 ms]
+PtCodec.decode(Object.create({x:'1', y:'2'}))   // inherited fields: THREW DecodeError: $: missing field "x"  [0 ms]
+ShapeCodec.decode({tag:"constructor"}): THREW DecodeError: $.tag: expected a constructor of Shape ("circle", "rect", "dot"), got the string "construc  [0 ms]
+ShapeCodec.decode(Object.create({tag:"dot"}))   // inherited tag accepted: {"tag":"dot"}  [0 ms]
+({} as any).polluted after decoding {"__proto__":{"polluted":1}} everywhere: "not polluted"  [0 ms]
+== depth (see deep.test.ts for the generated codecs)
+a 20000-deep List (List (… Nat)) value through rt.listCodec nested 20000 times: THREW RangeError (not a DecodeError): Maximum call stack size exceeded  [8 ms]
+== error messages carry attacker text
+natCodec.decode of a 1e6-char string: message length: 107  [0 ms]
+keyPath on a long hostile key (decodeField path): 100019  [0 ms]
+== boundary.test.ts
+== maps with object keys
+lookup(new Map([[{x:1n,y:2n}, 5n]]), {x:1n,y:2n})   // a host-built Map: compiles, keys compare by identity
+    TS:   null
+    Lean: "5" (some 5)
+lookupPair(new Map([[[1n, 2n], 'a']]), [1n, 2n])
+    TS:   null
+    Lean: "a"
+lookup(rt.mapOf([[{x:1n,y:2n}, 5n]]), {x:1n,y:2n})  // documented way
+    TS:   "5n"
+    Lean: "5"
+lookup(rt.mapOf([[k, 5n]]), wide)   // wide: {x,y,label}, a legal Pt by structural typing
+    TS:   null
+    Lean: "5"
+ptEq(k, wide)   // generated == compares the fields only
+    TS:   true
+    Lean: true
+bump(bump(new Map(), wide), k).get(k)   // a key with an extra field is a different key
+    TS:   [2,"1n"]
+    Lean: [1, 2] (one key, count 2)
+== number where bigint is expected (JSON.parse without a codec, any)
+lookup(rt.mapOf([[k, 5n]]), {x:1,y:2})
+    TS:   null
+    Lean: "5"
+ptEq({x:1,y:2}, {x:1n,y:2n})
+    TS:   false
+    Lean: true
+dec(5)   // a number goes in, a number comes out
+    TS:   THREW TypeError: Cannot mix BigInt and other types, use explicit conversions
+    Lean: 4 (a Nat)
+isZero(0)
+    TS:   false
+    Lean: true
+total([1, 2])
+    TS:   THREW TypeError: Cannot mix BigInt and other types, use explicit conversions
+    Lean: 3
+== invalid union and enum values
+area({tag:'triangle', r: 2n})
+    TS:   "<undefined>"
+    Lean: (no such value in Lean)
+area({tag:'circle'})   // missing field
+    TS:   THREW TypeError: Cannot mix BigInt and other types, use explicit conversions
+    Lean: (no such value in Lean)
+== strings that are not Lean strings (lone surrogates; e.g. s.slice(0, k) cutting a pair)
+len('😀'.slice(0, 1))
+    TS:   "1n"
+    Lean: (no such String in Lean; String.fromUTF8 rejects it)
+chars('a' + lone + 'b')
+    TS:   ["a","\ud83d","b"]
+    Lean: (no such String)
+rt.stringCodec.encode(lone) then decode
+    TS:   THREW DecodeError: $: a string with a lone surrogate is not a Lean String
+    Lean: DecodeError (the codec rejects what generated code accepted)
+== UIntN out of range
+u8inc(300n)
+    TS:   "45n"
+    Lean: (no UInt8 is 300)
+u8le(256n, 1n)
+    TS:   false
+    Lean: (no UInt8 is 256)
+== aliasing: results share the host's arrays
+const xs = [1n]; const r = keep(xs); xs.push(2n); r   // (xs, xs.length) no longer agree
+    TS:   [["1n","2n"],"1n"]
+    Lean: ([1], 1) whatever the host does later
+Object.isFrozen(keep([1n])[0])
+    TS:   false
+    Lean: (readonly is compile-time only)
+== hostmaps.test.ts
+a has {1,2}→1, b has {9,9}→2; assert.deepStrictEqual(a, b) passes?: passes (the maps differ)
+assert.notDeepStrictEqual(a, b): THREW AssertionError: Expected "actual" not to be strictly deep-equal to:
+a instanceof Map: false
+structuredClone(a).size: undefined
+JSON.stringify(a): {}
+new Map(a).get({x:1n,y:2n})   // a copy made the usual way loses value keys: undefined
+################ out-merged
+== num.test.ts
+MISMATCH Num.usizeAdd("1", "18446744073709551615"): Lean "0", TS "18446744073709551616"
+MISMATCH Num.usizeAdd("9223372036854775808", "9223372036854775808"): Lean "0", TS "18446744073709551616"
+MISMATCH Num.usizeAdd("9223372036854775808", "18446744073709551615"): Lean "9223372036854775807", TS "27670116110564327423"
+MISMATCH Num.usizeAdd("18446744073709551615", "1"): Lean "0", TS "18446744073709551616"
+Num: 1962 cases, 6 mismatches in usizeAdd (6)
+== str.test.ts
+Str: 14711 cases, 0 mismatches
+== data.test.ts
+MISMATCH Data.eraseDup([{"x":"0","y":"0"},{"x":"1","y":"0"},{"x":"0","y":"1"},{"x":"-1","y":"5"},{"x":"1","y":"0"}]): Lean [{"x":"0","y":"0"},{"x":"1","y":"0"},{"x":"0","y":"1"},{"x":"-1","y":"5"}], TS THREW TypeError: Cannot read properties of undefined (reading 'x')
+Data: 293 cases, 1 mismatches in eraseDup (1)
+== misc.test.ts
+MISMATCH Misc.useFilterBy("0", ["1","5","9","2"]): Lean ["1","5","9","2"], TS THREW TypeError: boolean false is not a function
+MISMATCH Misc.useFilterBy("3", ["1","5","9","2"]): Lean ["5","9"], TS THREW TypeError: boolean false is not a function
+MISMATCH Misc.useFilterBy("7", ["1","5","9","2"]): Lean ["9"], TS THREW TypeError: boolean false is not a function
+MISMATCH Misc.useMapBy(["1","5","20"]): Lean ["9","5","0"], TS THREW TypeError: bigint is not a function
+MISMATCH Misc.useAnyBy(["1","2","3"], ["2","3","4"]): Lean ["2","3"], TS THREW TypeError: boolean false is not a function
+MISMATCH Misc.eraseDupsNat(["1","2","1","3","2"]): Lean ["1","2","3"], TS THREW TypeError: boolean false is not a function
+MISMATCH Misc.useGlobals("4", ["7","8","9"]): Lean "439", TS THREW TypeError: Cannot mix BigInt and other types, use explicit conversions
+MISMATCH Misc.mkTagged("5"): Lean {"tag":"u","constructor":"5","toString":"6","__proto__":"7","hasOwnProperty":"8"}, TS {"tag":"u","constructor":"5","toString":"6","proto__":"7","hasOwnProperty":"8"}
+MISMATCH Misc.tagSum({"tag":"u","constructor":"5","toString":"6","__proto__":"7","hasOwnProperty":"8"}): Lean "26", TS THREW DecodeError: $: missing field "proto__"
+MISMATCH Misc.mkWeird("1"): Lean {"constructor":"1","__proto__":"2","valueOf":"3"}, TS {"constructor":"1","proto__":"2","valueOf":"3"}
+MISMATCH Misc.weirdSum({"constructor":"1","__proto__":"2","valueOf":"3"}): Lean "321", TS THREW DecodeError: $: missing field "proto__"
+Misc: 20 cases, 11 mismatches in useFilterBy (3), useMapBy (1), useAnyBy (1), eraseDupsNat (1), useGlobals (1), mkTagged (1), tagSum (1), mkWeird (1), weirdSum (1)
+== fields.test.ts
+MISMATCH Fields.mk("1"): Lean {"δ":"1","x'":"2","_hidden":"3"}, TS {"d":"1","x_":"2","hidden":"3"}
+MISMATCH Fields.total({"δ":"1","x'":"2","_hidden":"3"}): Lean "321", TS THREW DecodeError: $: missing field "d"
+Fields: 2 cases, 2 mismatches in mk (1), total (1)
+== deep.test.ts
+MISMATCH Deep.spineSum("100000"): Lean "5000050000", TS THREW RangeError: Maximum call stack size exceeded
+MISMATCH Deep.spineEq("100000"): Lean true, TS THREW RangeError: Maximum call stack size exceeded
+MISMATCH Deep.isEven("100000"): Lean true, TS THREW RangeError: Maximum call stack size exceeded
+Deep: 53 cases, 3 mismatches in spineSum (1), spineEq (1), isEven (1)
+ChainCodec.encode deepest: 9215 (then RangeError (not a DecodeError))
+JSON.parse deepest: 1048575 (then )
+ChainCodec.decode deepest: 3839 (then RangeError (not a DecodeError))
+chainEq (derived ==) at 100000: true
+== codec.test.ts
+== big numbers (a Nat is a string of digits: no length limit)
+natCodec.decode of a 10000-digit string: 10000-digit bigint  [1 ms]
+natCodec.decode of a 100000-digit string: 100000-digit bigint  [20 ms]
+natCodec.decode of a 1000000-digit string: 1000000-digit bigint  [378 ms]
+uintCodec(8).decode of a 1e6-digit string (parsed in full before the range check): THREW DecodeError: $: 999999999999999999999999999999999999999999999999999999999999999999999999999999999999999  [393 ms]
+n53Codec.decode(JSON.parse('9007199254740993'))   // rounds in JSON.parse to 2^53: THREW DecodeError: $: expected a Nat53 (a whole number from 0 to 2^53 - 1), got the number 9007199254740992  [0 ms]
+n53Codec.decode(JSON.parse('1e3')): 1000  [0 ms]
+n53Codec.decode(JSON.parse('4.0')): 4  [0 ms]
+== duplicate keys: JSON.parse keeps the last silently
+PtCodec.decode(JSON.parse('{"x":"1","x":"2","y":"0"}')): {"x":"2n","y":"0n"}  [0 ms]
+mapCodec rejects duplicate map keys: [["1","a"],["1","b"]]: THREW DecodeError: $: duplicate key in a map  [1 ms]
+mapCodec with struct keys, duplicate by value: THREW DecodeError: $: duplicate key in a map  [0 ms]
+== prototype keys
+PtCodec.decode(JSON.parse('{"__proto__":{"x":"9","y":"9"}}')): THREW DecodeError: $: missing field "x"  [0 ms]
+PtCodec.decode(Object.create({x:'1', y:'2'}))   // inherited fields: THREW DecodeError: $: missing field "x"  [0 ms]
+ShapeCodec.decode({tag:"constructor"}): THREW DecodeError: $.tag: expected a constructor of Shape ("circle", "rect", "dot"), got the string "construc  [0 ms]
+ShapeCodec.decode(Object.create({tag:"dot"}))   // inherited tag accepted: {"tag":"dot"}  [0 ms]
+({} as any).polluted after decoding {"__proto__":{"polluted":1}} everywhere: "not polluted"  [0 ms]
+== depth (see deep.test.ts for the generated codecs)
+a 20000-deep List (List (… Nat)) value through rt.listCodec nested 20000 times: THREW RangeError (not a DecodeError): Maximum call stack size exceeded  [10 ms]
+== error messages carry attacker text
+natCodec.decode of a 1e6-char string: message length: 107  [0 ms]
+keyPath on a long hostile key (decodeField path): 100019  [0 ms]
+== boundary.test.ts
+== maps with object keys
+lookup(new Map([[{x:1n,y:2n}, 5n]]), {x:1n,y:2n})   // a host-built Map: compiles, keys compare by identity
+    TS:   null
+    Lean: "5" (some 5)
+lookupPair(new Map([[[1n, 2n], 'a']]), [1n, 2n])
+    TS:   null
+    Lean: "a"
+lookup(rt.mapOf([[{x:1n,y:2n}, 5n]]), {x:1n,y:2n})  // documented way
+    TS:   "5n"
+    Lean: "5"
+lookup(rt.mapOf([[k, 5n]]), wide)   // wide: {x,y,label}, a legal Pt by structural typing
+    TS:   null
+    Lean: "5"
+ptEq(k, wide)   // generated == compares the fields only
+    TS:   true
+    Lean: true
+bump(bump(new Map(), wide), k).get(k)   // a key with an extra field is a different key
+    TS:   [2,"1n"]
+    Lean: [1, 2] (one key, count 2)
+== number where bigint is expected (JSON.parse without a codec, any)
+lookup(rt.mapOf([[k, 5n]]), {x:1,y:2})
+    TS:   null
+    Lean: "5"
+ptEq({x:1,y:2}, {x:1n,y:2n})
+    TS:   false
+    Lean: true
+dec(5)   // a number goes in, a number comes out
+    TS:   THREW TypeError: Cannot mix BigInt and other types, use explicit conversions
+    Lean: 4 (a Nat)
+isZero(0)
+    TS:   false
+    Lean: true
+total([1, 2])
+    TS:   THREW TypeError: Cannot mix BigInt and other types, use explicit conversions
+    Lean: 3
+== invalid union and enum values
+area({tag:'triangle', r: 2n})
+    TS:   "<undefined>"
+    Lean: (no such value in Lean)
+area({tag:'circle'})   // missing field
+    TS:   THREW TypeError: Cannot mix BigInt and other types, use explicit conversions
+    Lean: (no such value in Lean)
+== strings that are not Lean strings (lone surrogates; e.g. s.slice(0, k) cutting a pair)
+len('😀'.slice(0, 1))
+    TS:   "1n"
+    Lean: (no such String in Lean; String.fromUTF8 rejects it)
+chars('a' + lone + 'b')
+    TS:   ["a","\ud83d","b"]
+    Lean: (no such String)
+rt.stringCodec.encode(lone) then decode
+    TS:   THREW DecodeError: $: a string with a lone surrogate is not a Lean String
+    Lean: DecodeError (the codec rejects what generated code accepted)
+== UIntN out of range
+u8inc(300n)
+    TS:   "45n"
+    Lean: (no UInt8 is 300)
+u8le(256n, 1n)
+    TS:   false
+    Lean: (no UInt8 is 256)
+== aliasing: results share the host's arrays
+const xs = [1n]; const r = keep(xs); xs.push(2n); r   // (xs, xs.length) no longer agree
+    TS:   [["1n","2n"],"1n"]
+    Lean: ([1], 1) whatever the host does later
+Object.isFrozen(keep([1n])[0])
+    TS:   false
+    Lean: (readonly is compile-time only)
+== hostmaps.test.ts
+a has {1,2}→1, b has {9,9}→2; assert.deepStrictEqual(a, b) passes?: passes (the maps differ)
+assert.notDeepStrictEqual(a, b): THREW AssertionError: Expected "actual" not to be strictly deep-equal to:
+a instanceof Map: false
+structuredClone(a).size: undefined
+JSON.stringify(a): {}
+new Map(a).get({x:1n,y:2n})   // a copy made the usual way loses value keys: undefined
+== gen.test.ts
+lastOfOpts([null])        (leanto's copy at Option): {"some":null}   Lean: {"some":null}
+lastOf<bigint | null>([null]) (host instantiation): null   Lean: some none
+lastOf<undefined>([undefined])  (A := Unit):      null   Lean: some ()
+isSet<bigint | null>({ v: null }) (some none or none?): false   Lean: some none is set (true); the host cannot even write some none
+== alias.test.ts
+Alias: 63 cases, 0 mismatches
+ok   hostRun(s, 3) twice
+ok   hostPush(a, 3) twice
+ok   hostPair({a: s, b: s}) twice
+ok   viaCallback(() => held, 2) twice
+ok   listToArr(xs) twice
+== alias2.test.ts
+Alias2: 20 cases, 0 mismatches
+== perf.test.ts
+== a state machine the host drives: s = step(s, e), one call per event
+host loop over step(): n=4000 11.3ms, n=8000 37.6ms, n=16000 452.2ms, n=32000 2374.9ms  → exponent 2.57
+steps(s, n) (the loop inside Lean): n=4000 0.5ms, n=8000 0.5ms, n=16000 0.4ms, n=32000 0.9ms  → exponent 0.30
+== a map the host updates while it keeps an old version (a snapshot)
+  100000 updates of a 10-key map, snapshot kept: heap +36.0 MB; first read of the snapshot 11.6 ms; map size 10
+  200000 updates of a 10-key map, snapshot kept: heap +71.9 MB; first read of the snapshot 14.9 ms; map size 10
+  400000 updates of a 10-key map, snapshot kept: heap +143.7 MB; first read of the snapshot 28.2 ms; map size 10
+  (Lean: the first update copies the 10-key map once, then updates in place: memory and the snapshot read are O(10))
+== maps with structure keys (rt.ValueMap) against bigint keys
+  100000 inserts + 100000 lookups: bigint keys 115 ms, {x, y} keys 665 ms (5.8x)
+== string search (rw/rustic-crow strFindStr) on a non-ASCII string: é + a×n, pattern a×(n/4) + b
+findAt (TS): n=20000 146.8ms, n=40000 581.2ms, n=80000 2357.6ms  → exponent 2.00
+  Lean (expected/PerfLean.jsonl, #eval): n=20000 0.3ms, n=40000 0.6ms, n=80000 1.1ms
+findAt (TS), ASCII string (indexOf): n=20000 0.1ms, n=40000 0.2ms, n=80000 0.4ms  → exponent 0.99
+== utf8cache.test.ts
+after 4 searches in 20 MB strings, nothing held by the caller: heap +60 MB, external (UTF-8 copies) +154 MB

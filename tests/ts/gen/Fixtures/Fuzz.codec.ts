@@ -59,10 +59,10 @@ export function decodeNatIn(j: unknown): NatIn {
 
 /** JSON codec of `NatOut` (Lean `Fixtures.Fuzz.NatOut`, docs/design.md §3.5). */
 export const NatOutCodec: rt.Codec<NatOut> = {
-  encode: (v): rt.Json => ({ add: rt.natCodec.encode(v.add), sub: rt.natCodec.encode(v.sub), mul: rt.natCodec.encode(v.mul), div: rt.natCodec.encode(v.div), mod: rt.natCodec.encode(v.mod), shl: rt.natCodec.encode(v.shl), shr: rt.natCodec.encode(v.shr), land: rt.natCodec.encode(v.land), lor: rt.natCodec.encode(v.lor), xor: rt.natCodec.encode(v.xor), pow: rt.natCodec.encode(v.pow), lt: v.lt, le: v.le, eq: v.eq, max: rt.natCodec.encode(v.max), min: rt.natCodec.encode(v.min), pred: rt.natCodec.encode(v.pred), repr: v.repr, toU8: rt.uintCodec(8).encode(v.toU8), toU16: rt.uintCodec(16).encode(v.toU16), toU32: rt.uintCodec(32).encode(v.toU32), toU64: rt.uintCodec(64).encode(v.toU64), toInt: rt.intCodec.encode(v.toInt), subInt: rt.intCodec.encode(v.subInt) }),
+  encode: (v): rt.Json => ({ add: rt.natCodec.encode(v.add), sub: rt.natCodec.encode(v.sub), mul: rt.natCodec.encode(v.mul), div: rt.natCodec.encode(v.div), mod: rt.natCodec.encode(v.mod), shl: rt.natCodec.encode(v.shl), shr: rt.natCodec.encode(v.shr), land: rt.natCodec.encode(v.land), lor: rt.natCodec.encode(v.lor), xor: rt.natCodec.encode(v.xor), pow: rt.natCodec.encode(v.pow), lt: v.lt, le: v.le, eq: v.eq, max: rt.natCodec.encode(v.max), min: rt.natCodec.encode(v.min), pred: rt.natCodec.encode(v.pred), repr: v.repr, toU8: rt.uint8Codec.encode(v.toU8), toU16: rt.uint16Codec.encode(v.toU16), toU32: rt.uint32Codec.encode(v.toU32), toU64: rt.uint64Codec.encode(v.toU64), toInt: rt.intCodec.encode(v.toInt), subInt: rt.intCodec.encode(v.subInt) }),
   decode: (j, path = "$") => {
     const o = rt.decodeObject(j, path, "a NatOut (an object)");
-    return { add: rt.decodeField(o, path, "add", rt.natCodec), sub: rt.decodeField(o, path, "sub", rt.natCodec), mul: rt.decodeField(o, path, "mul", rt.natCodec), div: rt.decodeField(o, path, "div", rt.natCodec), mod: rt.decodeField(o, path, "mod", rt.natCodec), shl: rt.decodeField(o, path, "shl", rt.natCodec), shr: rt.decodeField(o, path, "shr", rt.natCodec), land: rt.decodeField(o, path, "land", rt.natCodec), lor: rt.decodeField(o, path, "lor", rt.natCodec), xor: rt.decodeField(o, path, "xor", rt.natCodec), pow: rt.decodeField(o, path, "pow", rt.natCodec), lt: rt.decodeField(o, path, "lt", rt.boolCodec), le: rt.decodeField(o, path, "le", rt.boolCodec), eq: rt.decodeField(o, path, "eq", rt.boolCodec), max: rt.decodeField(o, path, "max", rt.natCodec), min: rt.decodeField(o, path, "min", rt.natCodec), pred: rt.decodeField(o, path, "pred", rt.natCodec), repr: rt.decodeField(o, path, "repr", rt.stringCodec), toU8: rt.decodeField(o, path, "toU8", rt.uintCodec(8)), toU16: rt.decodeField(o, path, "toU16", rt.uintCodec(16)), toU32: rt.decodeField(o, path, "toU32", rt.uintCodec(32)), toU64: rt.decodeField(o, path, "toU64", rt.uintCodec(64)), toInt: rt.decodeField(o, path, "toInt", rt.intCodec), subInt: rt.decodeField(o, path, "subInt", rt.intCodec) };
+    return { add: rt.decodeField(o, path, "add", rt.natCodec), sub: rt.decodeField(o, path, "sub", rt.natCodec), mul: rt.decodeField(o, path, "mul", rt.natCodec), div: rt.decodeField(o, path, "div", rt.natCodec), mod: rt.decodeField(o, path, "mod", rt.natCodec), shl: rt.decodeField(o, path, "shl", rt.natCodec), shr: rt.decodeField(o, path, "shr", rt.natCodec), land: rt.decodeField(o, path, "land", rt.natCodec), lor: rt.decodeField(o, path, "lor", rt.natCodec), xor: rt.decodeField(o, path, "xor", rt.natCodec), pow: rt.decodeField(o, path, "pow", rt.natCodec), lt: rt.decodeField(o, path, "lt", rt.boolCodec), le: rt.decodeField(o, path, "le", rt.boolCodec), eq: rt.decodeField(o, path, "eq", rt.boolCodec), max: rt.decodeField(o, path, "max", rt.natCodec), min: rt.decodeField(o, path, "min", rt.natCodec), pred: rt.decodeField(o, path, "pred", rt.natCodec), repr: rt.decodeField(o, path, "repr", rt.stringCodec), toU8: rt.decodeField(o, path, "toU8", rt.uint8Codec), toU16: rt.decodeField(o, path, "toU16", rt.uint16Codec), toU32: rt.decodeField(o, path, "toU32", rt.uint32Codec), toU64: rt.decodeField(o, path, "toU64", rt.uint64Codec), toInt: rt.decodeField(o, path, "toInt", rt.intCodec), subInt: rt.decodeField(o, path, "subInt", rt.intCodec) };
   },
 };
 
@@ -113,10 +113,10 @@ export function decodeIntOut(j: unknown): IntOut {
 
 /** JSON codec of `UIn` (Lean `Fixtures.Fuzz.UIn`, docs/design.md §3.5). */
 export const UInCodec: rt.Codec<UIn> = {
-  encode: (v): rt.Json => ({ a8: rt.uintCodec(8).encode(v.a8), b8: rt.uintCodec(8).encode(v.b8), a16: rt.uintCodec(16).encode(v.a16), b16: rt.uintCodec(16).encode(v.b16), a32: rt.uintCodec(32).encode(v.a32), b32: rt.uintCodec(32).encode(v.b32), a64: rt.uintCodec(64).encode(v.a64), b64: rt.uintCodec(64).encode(v.b64), n: rt.natCodec.encode(v.n) }),
+  encode: (v): rt.Json => ({ a8: rt.uint8Codec.encode(v.a8), b8: rt.uint8Codec.encode(v.b8), a16: rt.uint16Codec.encode(v.a16), b16: rt.uint16Codec.encode(v.b16), a32: rt.uint32Codec.encode(v.a32), b32: rt.uint32Codec.encode(v.b32), a64: rt.uint64Codec.encode(v.a64), b64: rt.uint64Codec.encode(v.b64), n: rt.natCodec.encode(v.n) }),
   decode: (j, path = "$") => {
     const o = rt.decodeObject(j, path, "a UIn (an object)");
-    return { a8: rt.decodeField(o, path, "a8", rt.uintCodec(8)), b8: rt.decodeField(o, path, "b8", rt.uintCodec(8)), a16: rt.decodeField(o, path, "a16", rt.uintCodec(16)), b16: rt.decodeField(o, path, "b16", rt.uintCodec(16)), a32: rt.decodeField(o, path, "a32", rt.uintCodec(32)), b32: rt.decodeField(o, path, "b32", rt.uintCodec(32)), a64: rt.decodeField(o, path, "a64", rt.uintCodec(64)), b64: rt.decodeField(o, path, "b64", rt.uintCodec(64)), n: rt.decodeField(o, path, "n", rt.natCodec) };
+    return { a8: rt.decodeField(o, path, "a8", rt.uint8Codec), b8: rt.decodeField(o, path, "b8", rt.uint8Codec), a16: rt.decodeField(o, path, "a16", rt.uint16Codec), b16: rt.decodeField(o, path, "b16", rt.uint16Codec), a32: rt.decodeField(o, path, "a32", rt.uint32Codec), b32: rt.decodeField(o, path, "b32", rt.uint32Codec), a64: rt.decodeField(o, path, "a64", rt.uint64Codec), b64: rt.decodeField(o, path, "b64", rt.uint64Codec), n: rt.decodeField(o, path, "n", rt.natCodec) };
   },
 };
 
@@ -131,10 +131,10 @@ export function decodeUIn(j: unknown): UIn {
 
 /** JSON codec of `U8Out` (Lean `Fixtures.Fuzz.U8Out`, docs/design.md §3.5). */
 export const U8OutCodec: rt.Codec<U8Out> = {
-  encode: (v): rt.Json => ({ add: rt.uintCodec(8).encode(v.add), sub: rt.uintCodec(8).encode(v.sub), mul: rt.uintCodec(8).encode(v.mul), div: rt.uintCodec(8).encode(v.div), mod: rt.uintCodec(8).encode(v.mod), land: rt.uintCodec(8).encode(v.land), lor: rt.uintCodec(8).encode(v.lor), xor: rt.uintCodec(8).encode(v.xor), shl: rt.uintCodec(8).encode(v.shl), shr: rt.uintCodec(8).encode(v.shr), compl: rt.uintCodec(8).encode(v.compl), neg: rt.uintCodec(8).encode(v.neg), lt: v.lt, le: v.le, eq: v.eq, toNat: rt.natCodec.encode(v.toNat), ofNat: rt.uintCodec(8).encode(v.ofNat) }),
+  encode: (v): rt.Json => ({ add: rt.uint8Codec.encode(v.add), sub: rt.uint8Codec.encode(v.sub), mul: rt.uint8Codec.encode(v.mul), div: rt.uint8Codec.encode(v.div), mod: rt.uint8Codec.encode(v.mod), land: rt.uint8Codec.encode(v.land), lor: rt.uint8Codec.encode(v.lor), xor: rt.uint8Codec.encode(v.xor), shl: rt.uint8Codec.encode(v.shl), shr: rt.uint8Codec.encode(v.shr), compl: rt.uint8Codec.encode(v.compl), neg: rt.uint8Codec.encode(v.neg), lt: v.lt, le: v.le, eq: v.eq, toNat: rt.natCodec.encode(v.toNat), ofNat: rt.uint8Codec.encode(v.ofNat) }),
   decode: (j, path = "$") => {
     const o = rt.decodeObject(j, path, "a U8Out (an object)");
-    return { add: rt.decodeField(o, path, "add", rt.uintCodec(8)), sub: rt.decodeField(o, path, "sub", rt.uintCodec(8)), mul: rt.decodeField(o, path, "mul", rt.uintCodec(8)), div: rt.decodeField(o, path, "div", rt.uintCodec(8)), mod: rt.decodeField(o, path, "mod", rt.uintCodec(8)), land: rt.decodeField(o, path, "land", rt.uintCodec(8)), lor: rt.decodeField(o, path, "lor", rt.uintCodec(8)), xor: rt.decodeField(o, path, "xor", rt.uintCodec(8)), shl: rt.decodeField(o, path, "shl", rt.uintCodec(8)), shr: rt.decodeField(o, path, "shr", rt.uintCodec(8)), compl: rt.decodeField(o, path, "compl", rt.uintCodec(8)), neg: rt.decodeField(o, path, "neg", rt.uintCodec(8)), lt: rt.decodeField(o, path, "lt", rt.boolCodec), le: rt.decodeField(o, path, "le", rt.boolCodec), eq: rt.decodeField(o, path, "eq", rt.boolCodec), toNat: rt.decodeField(o, path, "toNat", rt.natCodec), ofNat: rt.decodeField(o, path, "ofNat", rt.uintCodec(8)) };
+    return { add: rt.decodeField(o, path, "add", rt.uint8Codec), sub: rt.decodeField(o, path, "sub", rt.uint8Codec), mul: rt.decodeField(o, path, "mul", rt.uint8Codec), div: rt.decodeField(o, path, "div", rt.uint8Codec), mod: rt.decodeField(o, path, "mod", rt.uint8Codec), land: rt.decodeField(o, path, "land", rt.uint8Codec), lor: rt.decodeField(o, path, "lor", rt.uint8Codec), xor: rt.decodeField(o, path, "xor", rt.uint8Codec), shl: rt.decodeField(o, path, "shl", rt.uint8Codec), shr: rt.decodeField(o, path, "shr", rt.uint8Codec), compl: rt.decodeField(o, path, "compl", rt.uint8Codec), neg: rt.decodeField(o, path, "neg", rt.uint8Codec), lt: rt.decodeField(o, path, "lt", rt.boolCodec), le: rt.decodeField(o, path, "le", rt.boolCodec), eq: rt.decodeField(o, path, "eq", rt.boolCodec), toNat: rt.decodeField(o, path, "toNat", rt.natCodec), ofNat: rt.decodeField(o, path, "ofNat", rt.uint8Codec) };
   },
 };
 
@@ -149,10 +149,10 @@ export function decodeU8Out(j: unknown): U8Out {
 
 /** JSON codec of `U16Out` (Lean `Fixtures.Fuzz.U16Out`, docs/design.md §3.5). */
 export const U16OutCodec: rt.Codec<U16Out> = {
-  encode: (v): rt.Json => ({ add: rt.uintCodec(16).encode(v.add), sub: rt.uintCodec(16).encode(v.sub), mul: rt.uintCodec(16).encode(v.mul), div: rt.uintCodec(16).encode(v.div), mod: rt.uintCodec(16).encode(v.mod), land: rt.uintCodec(16).encode(v.land), lor: rt.uintCodec(16).encode(v.lor), xor: rt.uintCodec(16).encode(v.xor), shl: rt.uintCodec(16).encode(v.shl), shr: rt.uintCodec(16).encode(v.shr), compl: rt.uintCodec(16).encode(v.compl), neg: rt.uintCodec(16).encode(v.neg), lt: v.lt, le: v.le, eq: v.eq, toNat: rt.natCodec.encode(v.toNat), ofNat: rt.uintCodec(16).encode(v.ofNat) }),
+  encode: (v): rt.Json => ({ add: rt.uint16Codec.encode(v.add), sub: rt.uint16Codec.encode(v.sub), mul: rt.uint16Codec.encode(v.mul), div: rt.uint16Codec.encode(v.div), mod: rt.uint16Codec.encode(v.mod), land: rt.uint16Codec.encode(v.land), lor: rt.uint16Codec.encode(v.lor), xor: rt.uint16Codec.encode(v.xor), shl: rt.uint16Codec.encode(v.shl), shr: rt.uint16Codec.encode(v.shr), compl: rt.uint16Codec.encode(v.compl), neg: rt.uint16Codec.encode(v.neg), lt: v.lt, le: v.le, eq: v.eq, toNat: rt.natCodec.encode(v.toNat), ofNat: rt.uint16Codec.encode(v.ofNat) }),
   decode: (j, path = "$") => {
     const o = rt.decodeObject(j, path, "a U16Out (an object)");
-    return { add: rt.decodeField(o, path, "add", rt.uintCodec(16)), sub: rt.decodeField(o, path, "sub", rt.uintCodec(16)), mul: rt.decodeField(o, path, "mul", rt.uintCodec(16)), div: rt.decodeField(o, path, "div", rt.uintCodec(16)), mod: rt.decodeField(o, path, "mod", rt.uintCodec(16)), land: rt.decodeField(o, path, "land", rt.uintCodec(16)), lor: rt.decodeField(o, path, "lor", rt.uintCodec(16)), xor: rt.decodeField(o, path, "xor", rt.uintCodec(16)), shl: rt.decodeField(o, path, "shl", rt.uintCodec(16)), shr: rt.decodeField(o, path, "shr", rt.uintCodec(16)), compl: rt.decodeField(o, path, "compl", rt.uintCodec(16)), neg: rt.decodeField(o, path, "neg", rt.uintCodec(16)), lt: rt.decodeField(o, path, "lt", rt.boolCodec), le: rt.decodeField(o, path, "le", rt.boolCodec), eq: rt.decodeField(o, path, "eq", rt.boolCodec), toNat: rt.decodeField(o, path, "toNat", rt.natCodec), ofNat: rt.decodeField(o, path, "ofNat", rt.uintCodec(16)) };
+    return { add: rt.decodeField(o, path, "add", rt.uint16Codec), sub: rt.decodeField(o, path, "sub", rt.uint16Codec), mul: rt.decodeField(o, path, "mul", rt.uint16Codec), div: rt.decodeField(o, path, "div", rt.uint16Codec), mod: rt.decodeField(o, path, "mod", rt.uint16Codec), land: rt.decodeField(o, path, "land", rt.uint16Codec), lor: rt.decodeField(o, path, "lor", rt.uint16Codec), xor: rt.decodeField(o, path, "xor", rt.uint16Codec), shl: rt.decodeField(o, path, "shl", rt.uint16Codec), shr: rt.decodeField(o, path, "shr", rt.uint16Codec), compl: rt.decodeField(o, path, "compl", rt.uint16Codec), neg: rt.decodeField(o, path, "neg", rt.uint16Codec), lt: rt.decodeField(o, path, "lt", rt.boolCodec), le: rt.decodeField(o, path, "le", rt.boolCodec), eq: rt.decodeField(o, path, "eq", rt.boolCodec), toNat: rt.decodeField(o, path, "toNat", rt.natCodec), ofNat: rt.decodeField(o, path, "ofNat", rt.uint16Codec) };
   },
 };
 
@@ -167,10 +167,10 @@ export function decodeU16Out(j: unknown): U16Out {
 
 /** JSON codec of `U32Out` (Lean `Fixtures.Fuzz.U32Out`, docs/design.md §3.5). */
 export const U32OutCodec: rt.Codec<U32Out> = {
-  encode: (v): rt.Json => ({ add: rt.uintCodec(32).encode(v.add), sub: rt.uintCodec(32).encode(v.sub), mul: rt.uintCodec(32).encode(v.mul), div: rt.uintCodec(32).encode(v.div), mod: rt.uintCodec(32).encode(v.mod), land: rt.uintCodec(32).encode(v.land), lor: rt.uintCodec(32).encode(v.lor), xor: rt.uintCodec(32).encode(v.xor), shl: rt.uintCodec(32).encode(v.shl), shr: rt.uintCodec(32).encode(v.shr), compl: rt.uintCodec(32).encode(v.compl), neg: rt.uintCodec(32).encode(v.neg), lt: v.lt, le: v.le, eq: v.eq, toNat: rt.natCodec.encode(v.toNat), ofNat: rt.uintCodec(32).encode(v.ofNat) }),
+  encode: (v): rt.Json => ({ add: rt.uint32Codec.encode(v.add), sub: rt.uint32Codec.encode(v.sub), mul: rt.uint32Codec.encode(v.mul), div: rt.uint32Codec.encode(v.div), mod: rt.uint32Codec.encode(v.mod), land: rt.uint32Codec.encode(v.land), lor: rt.uint32Codec.encode(v.lor), xor: rt.uint32Codec.encode(v.xor), shl: rt.uint32Codec.encode(v.shl), shr: rt.uint32Codec.encode(v.shr), compl: rt.uint32Codec.encode(v.compl), neg: rt.uint32Codec.encode(v.neg), lt: v.lt, le: v.le, eq: v.eq, toNat: rt.natCodec.encode(v.toNat), ofNat: rt.uint32Codec.encode(v.ofNat) }),
   decode: (j, path = "$") => {
     const o = rt.decodeObject(j, path, "a U32Out (an object)");
-    return { add: rt.decodeField(o, path, "add", rt.uintCodec(32)), sub: rt.decodeField(o, path, "sub", rt.uintCodec(32)), mul: rt.decodeField(o, path, "mul", rt.uintCodec(32)), div: rt.decodeField(o, path, "div", rt.uintCodec(32)), mod: rt.decodeField(o, path, "mod", rt.uintCodec(32)), land: rt.decodeField(o, path, "land", rt.uintCodec(32)), lor: rt.decodeField(o, path, "lor", rt.uintCodec(32)), xor: rt.decodeField(o, path, "xor", rt.uintCodec(32)), shl: rt.decodeField(o, path, "shl", rt.uintCodec(32)), shr: rt.decodeField(o, path, "shr", rt.uintCodec(32)), compl: rt.decodeField(o, path, "compl", rt.uintCodec(32)), neg: rt.decodeField(o, path, "neg", rt.uintCodec(32)), lt: rt.decodeField(o, path, "lt", rt.boolCodec), le: rt.decodeField(o, path, "le", rt.boolCodec), eq: rt.decodeField(o, path, "eq", rt.boolCodec), toNat: rt.decodeField(o, path, "toNat", rt.natCodec), ofNat: rt.decodeField(o, path, "ofNat", rt.uintCodec(32)) };
+    return { add: rt.decodeField(o, path, "add", rt.uint32Codec), sub: rt.decodeField(o, path, "sub", rt.uint32Codec), mul: rt.decodeField(o, path, "mul", rt.uint32Codec), div: rt.decodeField(o, path, "div", rt.uint32Codec), mod: rt.decodeField(o, path, "mod", rt.uint32Codec), land: rt.decodeField(o, path, "land", rt.uint32Codec), lor: rt.decodeField(o, path, "lor", rt.uint32Codec), xor: rt.decodeField(o, path, "xor", rt.uint32Codec), shl: rt.decodeField(o, path, "shl", rt.uint32Codec), shr: rt.decodeField(o, path, "shr", rt.uint32Codec), compl: rt.decodeField(o, path, "compl", rt.uint32Codec), neg: rt.decodeField(o, path, "neg", rt.uint32Codec), lt: rt.decodeField(o, path, "lt", rt.boolCodec), le: rt.decodeField(o, path, "le", rt.boolCodec), eq: rt.decodeField(o, path, "eq", rt.boolCodec), toNat: rt.decodeField(o, path, "toNat", rt.natCodec), ofNat: rt.decodeField(o, path, "ofNat", rt.uint32Codec) };
   },
 };
 
@@ -185,10 +185,10 @@ export function decodeU32Out(j: unknown): U32Out {
 
 /** JSON codec of `U64Out` (Lean `Fixtures.Fuzz.U64Out`, docs/design.md §3.5). */
 export const U64OutCodec: rt.Codec<U64Out> = {
-  encode: (v): rt.Json => ({ add: rt.uintCodec(64).encode(v.add), sub: rt.uintCodec(64).encode(v.sub), mul: rt.uintCodec(64).encode(v.mul), div: rt.uintCodec(64).encode(v.div), mod: rt.uintCodec(64).encode(v.mod), land: rt.uintCodec(64).encode(v.land), lor: rt.uintCodec(64).encode(v.lor), xor: rt.uintCodec(64).encode(v.xor), shl: rt.uintCodec(64).encode(v.shl), shr: rt.uintCodec(64).encode(v.shr), compl: rt.uintCodec(64).encode(v.compl), neg: rt.uintCodec(64).encode(v.neg), lt: v.lt, le: v.le, eq: v.eq, toNat: rt.natCodec.encode(v.toNat), ofNat: rt.uintCodec(64).encode(v.ofNat) }),
+  encode: (v): rt.Json => ({ add: rt.uint64Codec.encode(v.add), sub: rt.uint64Codec.encode(v.sub), mul: rt.uint64Codec.encode(v.mul), div: rt.uint64Codec.encode(v.div), mod: rt.uint64Codec.encode(v.mod), land: rt.uint64Codec.encode(v.land), lor: rt.uint64Codec.encode(v.lor), xor: rt.uint64Codec.encode(v.xor), shl: rt.uint64Codec.encode(v.shl), shr: rt.uint64Codec.encode(v.shr), compl: rt.uint64Codec.encode(v.compl), neg: rt.uint64Codec.encode(v.neg), lt: v.lt, le: v.le, eq: v.eq, toNat: rt.natCodec.encode(v.toNat), ofNat: rt.uint64Codec.encode(v.ofNat) }),
   decode: (j, path = "$") => {
     const o = rt.decodeObject(j, path, "a U64Out (an object)");
-    return { add: rt.decodeField(o, path, "add", rt.uintCodec(64)), sub: rt.decodeField(o, path, "sub", rt.uintCodec(64)), mul: rt.decodeField(o, path, "mul", rt.uintCodec(64)), div: rt.decodeField(o, path, "div", rt.uintCodec(64)), mod: rt.decodeField(o, path, "mod", rt.uintCodec(64)), land: rt.decodeField(o, path, "land", rt.uintCodec(64)), lor: rt.decodeField(o, path, "lor", rt.uintCodec(64)), xor: rt.decodeField(o, path, "xor", rt.uintCodec(64)), shl: rt.decodeField(o, path, "shl", rt.uintCodec(64)), shr: rt.decodeField(o, path, "shr", rt.uintCodec(64)), compl: rt.decodeField(o, path, "compl", rt.uintCodec(64)), neg: rt.decodeField(o, path, "neg", rt.uintCodec(64)), lt: rt.decodeField(o, path, "lt", rt.boolCodec), le: rt.decodeField(o, path, "le", rt.boolCodec), eq: rt.decodeField(o, path, "eq", rt.boolCodec), toNat: rt.decodeField(o, path, "toNat", rt.natCodec), ofNat: rt.decodeField(o, path, "ofNat", rt.uintCodec(64)) };
+    return { add: rt.decodeField(o, path, "add", rt.uint64Codec), sub: rt.decodeField(o, path, "sub", rt.uint64Codec), mul: rt.decodeField(o, path, "mul", rt.uint64Codec), div: rt.decodeField(o, path, "div", rt.uint64Codec), mod: rt.decodeField(o, path, "mod", rt.uint64Codec), land: rt.decodeField(o, path, "land", rt.uint64Codec), lor: rt.decodeField(o, path, "lor", rt.uint64Codec), xor: rt.decodeField(o, path, "xor", rt.uint64Codec), shl: rt.decodeField(o, path, "shl", rt.uint64Codec), shr: rt.decodeField(o, path, "shr", rt.uint64Codec), compl: rt.decodeField(o, path, "compl", rt.uint64Codec), neg: rt.decodeField(o, path, "neg", rt.uint64Codec), lt: rt.decodeField(o, path, "lt", rt.boolCodec), le: rt.decodeField(o, path, "le", rt.boolCodec), eq: rt.decodeField(o, path, "eq", rt.boolCodec), toNat: rt.decodeField(o, path, "toNat", rt.natCodec), ofNat: rt.decodeField(o, path, "ofNat", rt.uint64Codec) };
   },
 };
 
@@ -203,10 +203,18 @@ export function decodeU64Out(j: unknown): U64Out {
 
 /** JSON codec of `UOut` (Lean `Fixtures.Fuzz.UOut`, docs/design.md §3.5). */
 export const UOutCodec: rt.Codec<UOut> = {
-  encode: (v): rt.Json => ({ w8: U8OutCodec.encode(v.w8), w16: U16OutCodec.encode(v.w16), w32: U32OutCodec.encode(v.w32), w64: U64OutCodec.encode(v.w64), conv: rt.listCodec(rt.natCodec).encode(v.conv) }),
+  encode: (v): rt.Json => rt.inCodec ? ({ w8: U8OutCodec.encode(v.w8), w16: U16OutCodec.encode(v.w16), w32: U32OutCodec.encode(v.w32), w64: U64OutCodec.encode(v.w64), conv: rt.listCodec(rt.natCodec).encode(v.conv) }) : rt.encodeOutermost(UOutCodec, v),
   decode: (j, path = "$") => {
+    if (!rt.inCodec) return rt.decodeOutermost(UOutCodec, j, path);
     const o = rt.decodeObject(j, path, "a UOut (an object)");
     return { w8: rt.decodeField(o, path, "w8", U8OutCodec), w16: rt.decodeField(o, path, "w16", U16OutCodec), w32: rt.decodeField(o, path, "w32", U32OutCodec), w64: rt.decodeField(o, path, "w64", U64OutCodec), conv: rt.decodeField(o, path, "conv", rt.listCodec(rt.natCodec)) };
+  },
+  *encodeSteps(v): rt.Steps<rt.Json> {
+    return { w8: yield* rt.encodeStep(U8OutCodec, v.w8), w16: yield* rt.encodeStep(U16OutCodec, v.w16), w32: yield* rt.encodeStep(U32OutCodec, v.w32), w64: yield* rt.encodeStep(U64OutCodec, v.w64), conv: yield* rt.encodeStep(rt.listCodec(rt.natCodec), v.conv) };
+  },
+  *decodeSteps(j, path) {
+    const o = rt.decodeObject(j, path, "a UOut (an object)");
+    return { w8: yield* rt.decodeFieldStep(o, path, "w8", U8OutCodec), w16: yield* rt.decodeFieldStep(o, path, "w16", U16OutCodec), w32: yield* rt.decodeFieldStep(o, path, "w32", U32OutCodec), w64: yield* rt.decodeFieldStep(o, path, "w64", U64OutCodec), conv: yield* rt.decodeFieldStep(o, path, "conv", rt.listCodec(rt.natCodec)) };
   },
 };
 
@@ -221,10 +229,18 @@ export function decodeUOut(j: unknown): UOut {
 
 /** JSON codec of `OptIn` (Lean `Fixtures.Fuzz.OptIn`, docs/design.md §3.5). */
 export const OptInCodec: rt.Codec<OptIn> = {
-  encode: (v): rt.Json => ({ xs: rt.listCodec(rt.boxedOptionCodec(rt.optionCodec(rt.natCodec))).encode(v.xs), e: rt.exceptCodec(rt.stringCodec, rt.optionCodec(rt.natCodec)).encode(v.e), o: rt.boxedOptionCodec(rt.boxedOptionCodec(rt.optionCodec(rt.intCodec))).encode(v.o), u: rt.boxedOptionCodec(rt.unitCodec).encode(v.u), d: rt.natCodec.encode(v.d) }),
+  encode: (v): rt.Json => rt.inCodec ? ({ xs: rt.listCodec(rt.boxedOptionCodec(rt.optionCodec(rt.natCodec))).encode(v.xs), e: rt.exceptCodec(rt.stringCodec, rt.optionCodec(rt.natCodec)).encode(v.e), o: rt.boxedOptionCodec(rt.boxedOptionCodec(rt.optionCodec(rt.intCodec))).encode(v.o), u: rt.boxedOptionCodec(rt.unitCodec).encode(v.u), d: rt.natCodec.encode(v.d) }) : rt.encodeOutermost(OptInCodec, v),
   decode: (j, path = "$") => {
+    if (!rt.inCodec) return rt.decodeOutermost(OptInCodec, j, path);
     const o = rt.decodeObject(j, path, "a OptIn (an object)");
     return { xs: rt.decodeField(o, path, "xs", rt.listCodec(rt.boxedOptionCodec(rt.optionCodec(rt.natCodec)))), e: rt.decodeField(o, path, "e", rt.exceptCodec(rt.stringCodec, rt.optionCodec(rt.natCodec))), o: rt.decodeField(o, path, "o", rt.boxedOptionCodec(rt.boxedOptionCodec(rt.optionCodec(rt.intCodec)))), u: rt.decodeField(o, path, "u", rt.boxedOptionCodec(rt.unitCodec)), d: rt.decodeField(o, path, "d", rt.natCodec) };
+  },
+  *encodeSteps(v): rt.Steps<rt.Json> {
+    return { xs: yield* rt.encodeStep(rt.listCodec(rt.boxedOptionCodec(rt.optionCodec(rt.natCodec))), v.xs), e: yield* rt.encodeStep(rt.exceptCodec(rt.stringCodec, rt.optionCodec(rt.natCodec)), v.e), o: yield* rt.encodeStep(rt.boxedOptionCodec(rt.boxedOptionCodec(rt.optionCodec(rt.intCodec))), v.o), u: yield* rt.encodeStep(rt.boxedOptionCodec(rt.unitCodec), v.u), d: rt.natCodec.encode(v.d) };
+  },
+  *decodeSteps(j, path) {
+    const o = rt.decodeObject(j, path, "a OptIn (an object)");
+    return { xs: yield* rt.decodeFieldStep(o, path, "xs", rt.listCodec(rt.boxedOptionCodec(rt.optionCodec(rt.natCodec)))), e: yield* rt.decodeFieldStep(o, path, "e", rt.exceptCodec(rt.stringCodec, rt.optionCodec(rt.natCodec))), o: yield* rt.decodeFieldStep(o, path, "o", rt.boxedOptionCodec(rt.boxedOptionCodec(rt.optionCodec(rt.intCodec)))), u: yield* rt.decodeFieldStep(o, path, "u", rt.boxedOptionCodec(rt.unitCodec)), d: rt.decodeField(o, path, "d", rt.natCodec) };
   },
 };
 
@@ -239,10 +255,18 @@ export function decodeOptIn(j: unknown): OptIn {
 
 /** JSON codec of `OptOut` (Lean `Fixtures.Fuzz.OptOut`, docs/design.md §3.5). */
 export const OptOutCodec: rt.Codec<OptOut> = {
-  encode: (v): rt.Json => ({ xs: rt.listCodec(rt.boxedOptionCodec(rt.optionCodec(rt.natCodec))).encode(v.xs), flat: rt.listCodec(rt.optionCodec(rt.natCodec)).encode(v.flat), somes: rt.natCodec.encode(v.somes), firstSome: rt.boxedOptionCodec(rt.boxedOptionCodec(rt.optionCodec(rt.natCodec))).encode(v.firstSome), sum: rt.natCodec.encode(v.sum), e: rt.exceptCodec(rt.stringCodec, rt.optionCodec(rt.natCodec)).encode(v.e), eMapped: rt.exceptCodec(rt.stringCodec, rt.natCodec).encode(v.eMapped), eBound: rt.exceptCodec(rt.stringCodec, rt.optionCodec(rt.natCodec)).encode(v.eBound), eOpt: rt.boxedOptionCodec(rt.optionCodec(rt.natCodec)).encode(v.eOpt), o: rt.boxedOptionCodec(rt.boxedOptionCodec(rt.optionCodec(rt.intCodec))).encode(v.o), oJoin: rt.optionCodec(rt.intCodec).encode(v.oJoin), oDepth: rt.natCodec.encode(v.oDepth), u: rt.boxedOptionCodec(rt.unitCodec).encode(v.u), uSome: v.uSome }),
+  encode: (v): rt.Json => rt.inCodec ? ({ xs: rt.listCodec(rt.boxedOptionCodec(rt.optionCodec(rt.natCodec))).encode(v.xs), flat: rt.listCodec(rt.optionCodec(rt.natCodec)).encode(v.flat), somes: rt.natCodec.encode(v.somes), firstSome: rt.boxedOptionCodec(rt.boxedOptionCodec(rt.optionCodec(rt.natCodec))).encode(v.firstSome), sum: rt.natCodec.encode(v.sum), e: rt.exceptCodec(rt.stringCodec, rt.optionCodec(rt.natCodec)).encode(v.e), eMapped: rt.exceptCodec(rt.stringCodec, rt.natCodec).encode(v.eMapped), eBound: rt.exceptCodec(rt.stringCodec, rt.optionCodec(rt.natCodec)).encode(v.eBound), eOpt: rt.boxedOptionCodec(rt.optionCodec(rt.natCodec)).encode(v.eOpt), o: rt.boxedOptionCodec(rt.boxedOptionCodec(rt.optionCodec(rt.intCodec))).encode(v.o), oJoin: rt.optionCodec(rt.intCodec).encode(v.oJoin), oDepth: rt.natCodec.encode(v.oDepth), u: rt.boxedOptionCodec(rt.unitCodec).encode(v.u), uSome: v.uSome }) : rt.encodeOutermost(OptOutCodec, v),
   decode: (j, path = "$") => {
+    if (!rt.inCodec) return rt.decodeOutermost(OptOutCodec, j, path);
     const o = rt.decodeObject(j, path, "a OptOut (an object)");
     return { xs: rt.decodeField(o, path, "xs", rt.listCodec(rt.boxedOptionCodec(rt.optionCodec(rt.natCodec)))), flat: rt.decodeField(o, path, "flat", rt.listCodec(rt.optionCodec(rt.natCodec))), somes: rt.decodeField(o, path, "somes", rt.natCodec), firstSome: rt.decodeField(o, path, "firstSome", rt.boxedOptionCodec(rt.boxedOptionCodec(rt.optionCodec(rt.natCodec)))), sum: rt.decodeField(o, path, "sum", rt.natCodec), e: rt.decodeField(o, path, "e", rt.exceptCodec(rt.stringCodec, rt.optionCodec(rt.natCodec))), eMapped: rt.decodeField(o, path, "eMapped", rt.exceptCodec(rt.stringCodec, rt.natCodec)), eBound: rt.decodeField(o, path, "eBound", rt.exceptCodec(rt.stringCodec, rt.optionCodec(rt.natCodec))), eOpt: rt.decodeField(o, path, "eOpt", rt.boxedOptionCodec(rt.optionCodec(rt.natCodec))), o: rt.decodeField(o, path, "o", rt.boxedOptionCodec(rt.boxedOptionCodec(rt.optionCodec(rt.intCodec)))), oJoin: rt.decodeField(o, path, "oJoin", rt.optionCodec(rt.intCodec)), oDepth: rt.decodeField(o, path, "oDepth", rt.natCodec), u: rt.decodeField(o, path, "u", rt.boxedOptionCodec(rt.unitCodec)), uSome: rt.decodeField(o, path, "uSome", rt.boolCodec) };
+  },
+  *encodeSteps(v): rt.Steps<rt.Json> {
+    return { xs: yield* rt.encodeStep(rt.listCodec(rt.boxedOptionCodec(rt.optionCodec(rt.natCodec))), v.xs), flat: yield* rt.encodeStep(rt.listCodec(rt.optionCodec(rt.natCodec)), v.flat), somes: rt.natCodec.encode(v.somes), firstSome: yield* rt.encodeStep(rt.boxedOptionCodec(rt.boxedOptionCodec(rt.optionCodec(rt.natCodec))), v.firstSome), sum: rt.natCodec.encode(v.sum), e: yield* rt.encodeStep(rt.exceptCodec(rt.stringCodec, rt.optionCodec(rt.natCodec)), v.e), eMapped: yield* rt.encodeStep(rt.exceptCodec(rt.stringCodec, rt.natCodec), v.eMapped), eBound: yield* rt.encodeStep(rt.exceptCodec(rt.stringCodec, rt.optionCodec(rt.natCodec)), v.eBound), eOpt: yield* rt.encodeStep(rt.boxedOptionCodec(rt.optionCodec(rt.natCodec)), v.eOpt), o: yield* rt.encodeStep(rt.boxedOptionCodec(rt.boxedOptionCodec(rt.optionCodec(rt.intCodec))), v.o), oJoin: yield* rt.encodeStep(rt.optionCodec(rt.intCodec), v.oJoin), oDepth: rt.natCodec.encode(v.oDepth), u: yield* rt.encodeStep(rt.boxedOptionCodec(rt.unitCodec), v.u), uSome: v.uSome };
+  },
+  *decodeSteps(j, path) {
+    const o = rt.decodeObject(j, path, "a OptOut (an object)");
+    return { xs: yield* rt.decodeFieldStep(o, path, "xs", rt.listCodec(rt.boxedOptionCodec(rt.optionCodec(rt.natCodec)))), flat: yield* rt.decodeFieldStep(o, path, "flat", rt.listCodec(rt.optionCodec(rt.natCodec))), somes: rt.decodeField(o, path, "somes", rt.natCodec), firstSome: yield* rt.decodeFieldStep(o, path, "firstSome", rt.boxedOptionCodec(rt.boxedOptionCodec(rt.optionCodec(rt.natCodec)))), sum: rt.decodeField(o, path, "sum", rt.natCodec), e: yield* rt.decodeFieldStep(o, path, "e", rt.exceptCodec(rt.stringCodec, rt.optionCodec(rt.natCodec))), eMapped: yield* rt.decodeFieldStep(o, path, "eMapped", rt.exceptCodec(rt.stringCodec, rt.natCodec)), eBound: yield* rt.decodeFieldStep(o, path, "eBound", rt.exceptCodec(rt.stringCodec, rt.optionCodec(rt.natCodec))), eOpt: yield* rt.decodeFieldStep(o, path, "eOpt", rt.boxedOptionCodec(rt.optionCodec(rt.natCodec))), o: yield* rt.decodeFieldStep(o, path, "o", rt.boxedOptionCodec(rt.boxedOptionCodec(rt.optionCodec(rt.intCodec)))), oJoin: yield* rt.decodeFieldStep(o, path, "oJoin", rt.optionCodec(rt.intCodec)), oDepth: rt.decodeField(o, path, "oDepth", rt.natCodec), u: yield* rt.decodeFieldStep(o, path, "u", rt.boxedOptionCodec(rt.unitCodec)), uSome: rt.decodeField(o, path, "uSome", rt.boolCodec) };
   },
 };
 
@@ -311,10 +335,18 @@ export function decodeStrIn(j: unknown): StrIn {
 
 /** JSON codec of `StrOut` (Lean `Fixtures.Fuzz.StrOut`, docs/design.md §3.5). */
 export const StrOutCodec: rt.Codec<StrOut> = {
-  encode: (v): rt.Json => ({ length: rt.natCodec.encode(v.length), bytes: rt.natCodec.encode(v.bytes), push: v.push, append: v.append, chars: rt.listCodec(rt.charCodec).encode(v.chars), rev: v.rev, splitOn: rt.listCodec(rt.stringCodec).encode(v.splitOn), replace: v.replace, startsWith: v.startsWith, endsWith: v.endsWith, contains: v.contains, containsStr: v.containsStr, isPrefixOf: v.isPrefixOf, take: v.take, drop: v.drop, takeEnd: v.takeEnd, dropEnd: v.dropEnd, join: v.join, lt: v.lt, le: v.le, eq: v.eq, cmp: OrderingCodec.encode(v.cmp), toNatOpt: rt.optionCodec(rt.natCodec).encode(v.toNatOpt), toIntOpt: rt.optionCodec(rt.intCodec).encode(v.toIntOpt), trim: v.trim, front: v.front, back: v.back, get: v.get, findC: rt.optionCodec(rt.natCodec).encode(v.findC) }),
+  encode: (v): rt.Json => rt.inCodec ? ({ length: rt.natCodec.encode(v.length), bytes: rt.natCodec.encode(v.bytes), push: v.push, append: v.append, chars: rt.listCodec(rt.charCodec).encode(v.chars), rev: v.rev, splitOn: rt.listCodec(rt.stringCodec).encode(v.splitOn), replace: v.replace, startsWith: v.startsWith, endsWith: v.endsWith, contains: v.contains, containsStr: v.containsStr, isPrefixOf: v.isPrefixOf, take: v.take, drop: v.drop, takeEnd: v.takeEnd, dropEnd: v.dropEnd, join: v.join, lt: v.lt, le: v.le, eq: v.eq, cmp: OrderingCodec.encode(v.cmp), toNatOpt: rt.optionCodec(rt.natCodec).encode(v.toNatOpt), toIntOpt: rt.optionCodec(rt.intCodec).encode(v.toIntOpt), trim: v.trim, front: v.front, back: v.back, get: v.get, findC: rt.optionCodec(rt.natCodec).encode(v.findC) }) : rt.encodeOutermost(StrOutCodec, v),
   decode: (j, path = "$") => {
+    if (!rt.inCodec) return rt.decodeOutermost(StrOutCodec, j, path);
     const o = rt.decodeObject(j, path, "a StrOut (an object)");
     return { length: rt.decodeField(o, path, "length", rt.natCodec), bytes: rt.decodeField(o, path, "bytes", rt.natCodec), push: rt.decodeField(o, path, "push", rt.stringCodec), append: rt.decodeField(o, path, "append", rt.stringCodec), chars: rt.decodeField(o, path, "chars", rt.listCodec(rt.charCodec)), rev: rt.decodeField(o, path, "rev", rt.stringCodec), splitOn: rt.decodeField(o, path, "splitOn", rt.listCodec(rt.stringCodec)), replace: rt.decodeField(o, path, "replace", rt.stringCodec), startsWith: rt.decodeField(o, path, "startsWith", rt.boolCodec), endsWith: rt.decodeField(o, path, "endsWith", rt.boolCodec), contains: rt.decodeField(o, path, "contains", rt.boolCodec), containsStr: rt.decodeField(o, path, "containsStr", rt.boolCodec), isPrefixOf: rt.decodeField(o, path, "isPrefixOf", rt.boolCodec), take: rt.decodeField(o, path, "take", rt.stringCodec), drop: rt.decodeField(o, path, "drop", rt.stringCodec), takeEnd: rt.decodeField(o, path, "takeEnd", rt.stringCodec), dropEnd: rt.decodeField(o, path, "dropEnd", rt.stringCodec), join: rt.decodeField(o, path, "join", rt.stringCodec), lt: rt.decodeField(o, path, "lt", rt.boolCodec), le: rt.decodeField(o, path, "le", rt.boolCodec), eq: rt.decodeField(o, path, "eq", rt.boolCodec), cmp: rt.decodeField(o, path, "cmp", OrderingCodec), toNatOpt: rt.decodeField(o, path, "toNatOpt", rt.optionCodec(rt.natCodec)), toIntOpt: rt.decodeField(o, path, "toIntOpt", rt.optionCodec(rt.intCodec)), trim: rt.decodeField(o, path, "trim", rt.stringCodec), front: rt.decodeField(o, path, "front", rt.charCodec), back: rt.decodeField(o, path, "back", rt.charCodec), get: rt.decodeField(o, path, "get", rt.charCodec), findC: rt.decodeField(o, path, "findC", rt.optionCodec(rt.natCodec)) };
+  },
+  *encodeSteps(v): rt.Steps<rt.Json> {
+    return { length: rt.natCodec.encode(v.length), bytes: rt.natCodec.encode(v.bytes), push: v.push, append: v.append, chars: yield* rt.encodeStep(rt.listCodec(rt.charCodec), v.chars), rev: v.rev, splitOn: yield* rt.encodeStep(rt.listCodec(rt.stringCodec), v.splitOn), replace: v.replace, startsWith: v.startsWith, endsWith: v.endsWith, contains: v.contains, containsStr: v.containsStr, isPrefixOf: v.isPrefixOf, take: v.take, drop: v.drop, takeEnd: v.takeEnd, dropEnd: v.dropEnd, join: v.join, lt: v.lt, le: v.le, eq: v.eq, cmp: yield* rt.encodeStep(OrderingCodec, v.cmp), toNatOpt: yield* rt.encodeStep(rt.optionCodec(rt.natCodec), v.toNatOpt), toIntOpt: yield* rt.encodeStep(rt.optionCodec(rt.intCodec), v.toIntOpt), trim: v.trim, front: v.front, back: v.back, get: v.get, findC: yield* rt.encodeStep(rt.optionCodec(rt.natCodec), v.findC) };
+  },
+  *decodeSteps(j, path) {
+    const o = rt.decodeObject(j, path, "a StrOut (an object)");
+    return { length: rt.decodeField(o, path, "length", rt.natCodec), bytes: rt.decodeField(o, path, "bytes", rt.natCodec), push: rt.decodeField(o, path, "push", rt.stringCodec), append: rt.decodeField(o, path, "append", rt.stringCodec), chars: yield* rt.decodeFieldStep(o, path, "chars", rt.listCodec(rt.charCodec)), rev: rt.decodeField(o, path, "rev", rt.stringCodec), splitOn: yield* rt.decodeFieldStep(o, path, "splitOn", rt.listCodec(rt.stringCodec)), replace: rt.decodeField(o, path, "replace", rt.stringCodec), startsWith: rt.decodeField(o, path, "startsWith", rt.boolCodec), endsWith: rt.decodeField(o, path, "endsWith", rt.boolCodec), contains: rt.decodeField(o, path, "contains", rt.boolCodec), containsStr: rt.decodeField(o, path, "containsStr", rt.boolCodec), isPrefixOf: rt.decodeField(o, path, "isPrefixOf", rt.boolCodec), take: rt.decodeField(o, path, "take", rt.stringCodec), drop: rt.decodeField(o, path, "drop", rt.stringCodec), takeEnd: rt.decodeField(o, path, "takeEnd", rt.stringCodec), dropEnd: rt.decodeField(o, path, "dropEnd", rt.stringCodec), join: rt.decodeField(o, path, "join", rt.stringCodec), lt: rt.decodeField(o, path, "lt", rt.boolCodec), le: rt.decodeField(o, path, "le", rt.boolCodec), eq: rt.decodeField(o, path, "eq", rt.boolCodec), cmp: yield* rt.decodeFieldStep(o, path, "cmp", OrderingCodec), toNatOpt: yield* rt.decodeFieldStep(o, path, "toNatOpt", rt.optionCodec(rt.natCodec)), toIntOpt: yield* rt.decodeFieldStep(o, path, "toIntOpt", rt.optionCodec(rt.intCodec)), trim: rt.decodeField(o, path, "trim", rt.stringCodec), front: rt.decodeField(o, path, "front", rt.charCodec), back: rt.decodeField(o, path, "back", rt.charCodec), get: rt.decodeField(o, path, "get", rt.charCodec), findC: yield* rt.decodeFieldStep(o, path, "findC", rt.optionCodec(rt.natCodec)) };
   },
 };
 
@@ -365,10 +397,18 @@ export function decodeText(j: unknown): Text {
 
 /** JSON codec of `ListIn` (Lean `Fixtures.Fuzz.ListIn`, docs/design.md §3.5). */
 export const ListInCodec: rt.Codec<ListIn> = {
-  encode: (v): rt.Json => ({ xs: rt.listCodec(rt.natCodec).encode(v.xs), ys: rt.listCodec(rt.intCodec).encode(v.ys), i: rt.natCodec.encode(v.i), j: rt.natCodec.encode(v.j), v: rt.natCodec.encode(v.v) }),
+  encode: (v): rt.Json => rt.inCodec ? ({ xs: rt.listCodec(rt.natCodec).encode(v.xs), ys: rt.listCodec(rt.intCodec).encode(v.ys), i: rt.natCodec.encode(v.i), j: rt.natCodec.encode(v.j), v: rt.natCodec.encode(v.v) }) : rt.encodeOutermost(ListInCodec, v),
   decode: (j, path = "$") => {
+    if (!rt.inCodec) return rt.decodeOutermost(ListInCodec, j, path);
     const o = rt.decodeObject(j, path, "a ListIn (an object)");
     return { xs: rt.decodeField(o, path, "xs", rt.listCodec(rt.natCodec)), ys: rt.decodeField(o, path, "ys", rt.listCodec(rt.intCodec)), i: rt.decodeField(o, path, "i", rt.natCodec), j: rt.decodeField(o, path, "j", rt.natCodec), v: rt.decodeField(o, path, "v", rt.natCodec) };
+  },
+  *encodeSteps(v): rt.Steps<rt.Json> {
+    return { xs: yield* rt.encodeStep(rt.listCodec(rt.natCodec), v.xs), ys: yield* rt.encodeStep(rt.listCodec(rt.intCodec), v.ys), i: rt.natCodec.encode(v.i), j: rt.natCodec.encode(v.j), v: rt.natCodec.encode(v.v) };
+  },
+  *decodeSteps(j, path) {
+    const o = rt.decodeObject(j, path, "a ListIn (an object)");
+    return { xs: yield* rt.decodeFieldStep(o, path, "xs", rt.listCodec(rt.natCodec)), ys: yield* rt.decodeFieldStep(o, path, "ys", rt.listCodec(rt.intCodec)), i: rt.decodeField(o, path, "i", rt.natCodec), j: rt.decodeField(o, path, "j", rt.natCodec), v: rt.decodeField(o, path, "v", rt.natCodec) };
   },
 };
 
@@ -383,10 +423,18 @@ export function decodeListIn(j: unknown): ListIn {
 
 /** JSON codec of `ListOut` (Lean `Fixtures.Fuzz.ListOut`, docs/design.md §3.5). */
 export const ListOutCodec: rt.Codec<ListOut> = {
-  encode: (v): rt.Json => ({ getOpt: rt.optionCodec(rt.natCodec).encode(v.getOpt), getD: rt.natCodec.encode(v.getD), set: rt.listCodec(rt.natCodec).encode(v.set), take: rt.listCodec(rt.natCodec).encode(v.take), drop: rt.listCodec(rt.natCodec).encode(v.drop), extract: rt.listCodec(rt.natCodec).encode(v.extract), eraseIdx: rt.listCodec(rt.natCodec).encode(v.eraseIdx), insertIdx: rt.listCodec(rt.natCodec).encode(v.insertIdx), rev: rt.listCodec(rt.natCodec).encode(v.rev), twice: rt.listCodec(rt.natCodec).encode(v.twice), zip: rt.listCodec(rt.prodCodec(rt.natCodec, rt.intCodec)).encode(v.zip), headOpt: rt.optionCodec(rt.natCodec).encode(v.headOpt), lastOpt: rt.optionCodec(rt.natCodec).encode(v.lastOpt), evens: rt.listCodec(rt.natCodec).encode(v.evens), sum: rt.natCodec.encode(v.sum), replicate: rt.listCodec(rt.natCodec).encode(v.replicate), range: rt.listCodec(rt.natCodec).encode(v.range), contains: v.contains, idx: rt.optionCodec(rt.natCodec).encode(v.idx), erase: rt.listCodec(rt.natCodec).encode(v.erase), sorted: rt.listCodec(rt.natCodec).encode(v.sorted), rotate: rt.listCodec(rt.natCodec).encode(v.rotate), aGetOpt: rt.optionCodec(rt.intCodec).encode(v.aGetOpt), aPush: rt.listCodec(rt.intCodec).encode(v.aPush), aPop: rt.listCodec(rt.intCodec).encode(v.aPop), aSet: rt.listCodec(rt.intCodec).encode(v.aSet), aModify: rt.listCodec(rt.intCodec).encode(v.aModify), aBackOpt: rt.optionCodec(rt.intCodec).encode(v.aBackOpt), aExtract: rt.listCodec(rt.intCodec).encode(v.aExtract), aErase: rt.listCodec(rt.intCodec).encode(v.aErase), aRev: rt.listCodec(rt.intCodec).encode(v.aRev), aAppend: rt.listCodec(rt.intCodec).encode(v.aAppend), aSum: rt.intCodec.encode(v.aSum), aFilter: rt.listCodec(rt.intCodec).encode(v.aFilter), aSize: rt.natCodec.encode(v.aSize) }),
+  encode: (v): rt.Json => rt.inCodec ? ({ getOpt: rt.optionCodec(rt.natCodec).encode(v.getOpt), getD: rt.natCodec.encode(v.getD), set: rt.listCodec(rt.natCodec).encode(v.set), take: rt.listCodec(rt.natCodec).encode(v.take), drop: rt.listCodec(rt.natCodec).encode(v.drop), extract: rt.listCodec(rt.natCodec).encode(v.extract), eraseIdx: rt.listCodec(rt.natCodec).encode(v.eraseIdx), insertIdx: rt.listCodec(rt.natCodec).encode(v.insertIdx), rev: rt.listCodec(rt.natCodec).encode(v.rev), twice: rt.listCodec(rt.natCodec).encode(v.twice), zip: rt.listCodec(rt.prodCodec(rt.natCodec, rt.intCodec)).encode(v.zip), headOpt: rt.optionCodec(rt.natCodec).encode(v.headOpt), lastOpt: rt.optionCodec(rt.natCodec).encode(v.lastOpt), evens: rt.listCodec(rt.natCodec).encode(v.evens), sum: rt.natCodec.encode(v.sum), replicate: rt.listCodec(rt.natCodec).encode(v.replicate), range: rt.listCodec(rt.natCodec).encode(v.range), contains: v.contains, idx: rt.optionCodec(rt.natCodec).encode(v.idx), erase: rt.listCodec(rt.natCodec).encode(v.erase), sorted: rt.listCodec(rt.natCodec).encode(v.sorted), rotate: rt.listCodec(rt.natCodec).encode(v.rotate), aGetOpt: rt.optionCodec(rt.intCodec).encode(v.aGetOpt), aPush: rt.listCodec(rt.intCodec).encode(v.aPush), aPop: rt.listCodec(rt.intCodec).encode(v.aPop), aSet: rt.listCodec(rt.intCodec).encode(v.aSet), aModify: rt.listCodec(rt.intCodec).encode(v.aModify), aBackOpt: rt.optionCodec(rt.intCodec).encode(v.aBackOpt), aExtract: rt.listCodec(rt.intCodec).encode(v.aExtract), aErase: rt.listCodec(rt.intCodec).encode(v.aErase), aRev: rt.listCodec(rt.intCodec).encode(v.aRev), aAppend: rt.listCodec(rt.intCodec).encode(v.aAppend), aSum: rt.intCodec.encode(v.aSum), aFilter: rt.listCodec(rt.intCodec).encode(v.aFilter), aSize: rt.natCodec.encode(v.aSize) }) : rt.encodeOutermost(ListOutCodec, v),
   decode: (j, path = "$") => {
+    if (!rt.inCodec) return rt.decodeOutermost(ListOutCodec, j, path);
     const o = rt.decodeObject(j, path, "a ListOut (an object)");
     return { getOpt: rt.decodeField(o, path, "getOpt", rt.optionCodec(rt.natCodec)), getD: rt.decodeField(o, path, "getD", rt.natCodec), set: rt.decodeField(o, path, "set", rt.listCodec(rt.natCodec)), take: rt.decodeField(o, path, "take", rt.listCodec(rt.natCodec)), drop: rt.decodeField(o, path, "drop", rt.listCodec(rt.natCodec)), extract: rt.decodeField(o, path, "extract", rt.listCodec(rt.natCodec)), eraseIdx: rt.decodeField(o, path, "eraseIdx", rt.listCodec(rt.natCodec)), insertIdx: rt.decodeField(o, path, "insertIdx", rt.listCodec(rt.natCodec)), rev: rt.decodeField(o, path, "rev", rt.listCodec(rt.natCodec)), twice: rt.decodeField(o, path, "twice", rt.listCodec(rt.natCodec)), zip: rt.decodeField(o, path, "zip", rt.listCodec(rt.prodCodec(rt.natCodec, rt.intCodec))), headOpt: rt.decodeField(o, path, "headOpt", rt.optionCodec(rt.natCodec)), lastOpt: rt.decodeField(o, path, "lastOpt", rt.optionCodec(rt.natCodec)), evens: rt.decodeField(o, path, "evens", rt.listCodec(rt.natCodec)), sum: rt.decodeField(o, path, "sum", rt.natCodec), replicate: rt.decodeField(o, path, "replicate", rt.listCodec(rt.natCodec)), range: rt.decodeField(o, path, "range", rt.listCodec(rt.natCodec)), contains: rt.decodeField(o, path, "contains", rt.boolCodec), idx: rt.decodeField(o, path, "idx", rt.optionCodec(rt.natCodec)), erase: rt.decodeField(o, path, "erase", rt.listCodec(rt.natCodec)), sorted: rt.decodeField(o, path, "sorted", rt.listCodec(rt.natCodec)), rotate: rt.decodeField(o, path, "rotate", rt.listCodec(rt.natCodec)), aGetOpt: rt.decodeField(o, path, "aGetOpt", rt.optionCodec(rt.intCodec)), aPush: rt.decodeField(o, path, "aPush", rt.listCodec(rt.intCodec)), aPop: rt.decodeField(o, path, "aPop", rt.listCodec(rt.intCodec)), aSet: rt.decodeField(o, path, "aSet", rt.listCodec(rt.intCodec)), aModify: rt.decodeField(o, path, "aModify", rt.listCodec(rt.intCodec)), aBackOpt: rt.decodeField(o, path, "aBackOpt", rt.optionCodec(rt.intCodec)), aExtract: rt.decodeField(o, path, "aExtract", rt.listCodec(rt.intCodec)), aErase: rt.decodeField(o, path, "aErase", rt.listCodec(rt.intCodec)), aRev: rt.decodeField(o, path, "aRev", rt.listCodec(rt.intCodec)), aAppend: rt.decodeField(o, path, "aAppend", rt.listCodec(rt.intCodec)), aSum: rt.decodeField(o, path, "aSum", rt.intCodec), aFilter: rt.decodeField(o, path, "aFilter", rt.listCodec(rt.intCodec)), aSize: rt.decodeField(o, path, "aSize", rt.natCodec) };
+  },
+  *encodeSteps(v): rt.Steps<rt.Json> {
+    return { getOpt: yield* rt.encodeStep(rt.optionCodec(rt.natCodec), v.getOpt), getD: rt.natCodec.encode(v.getD), set: yield* rt.encodeStep(rt.listCodec(rt.natCodec), v.set), take: yield* rt.encodeStep(rt.listCodec(rt.natCodec), v.take), drop: yield* rt.encodeStep(rt.listCodec(rt.natCodec), v.drop), extract: yield* rt.encodeStep(rt.listCodec(rt.natCodec), v.extract), eraseIdx: yield* rt.encodeStep(rt.listCodec(rt.natCodec), v.eraseIdx), insertIdx: yield* rt.encodeStep(rt.listCodec(rt.natCodec), v.insertIdx), rev: yield* rt.encodeStep(rt.listCodec(rt.natCodec), v.rev), twice: yield* rt.encodeStep(rt.listCodec(rt.natCodec), v.twice), zip: yield* rt.encodeStep(rt.listCodec(rt.prodCodec(rt.natCodec, rt.intCodec)), v.zip), headOpt: yield* rt.encodeStep(rt.optionCodec(rt.natCodec), v.headOpt), lastOpt: yield* rt.encodeStep(rt.optionCodec(rt.natCodec), v.lastOpt), evens: yield* rt.encodeStep(rt.listCodec(rt.natCodec), v.evens), sum: rt.natCodec.encode(v.sum), replicate: yield* rt.encodeStep(rt.listCodec(rt.natCodec), v.replicate), range: yield* rt.encodeStep(rt.listCodec(rt.natCodec), v.range), contains: v.contains, idx: yield* rt.encodeStep(rt.optionCodec(rt.natCodec), v.idx), erase: yield* rt.encodeStep(rt.listCodec(rt.natCodec), v.erase), sorted: yield* rt.encodeStep(rt.listCodec(rt.natCodec), v.sorted), rotate: yield* rt.encodeStep(rt.listCodec(rt.natCodec), v.rotate), aGetOpt: yield* rt.encodeStep(rt.optionCodec(rt.intCodec), v.aGetOpt), aPush: yield* rt.encodeStep(rt.listCodec(rt.intCodec), v.aPush), aPop: yield* rt.encodeStep(rt.listCodec(rt.intCodec), v.aPop), aSet: yield* rt.encodeStep(rt.listCodec(rt.intCodec), v.aSet), aModify: yield* rt.encodeStep(rt.listCodec(rt.intCodec), v.aModify), aBackOpt: yield* rt.encodeStep(rt.optionCodec(rt.intCodec), v.aBackOpt), aExtract: yield* rt.encodeStep(rt.listCodec(rt.intCodec), v.aExtract), aErase: yield* rt.encodeStep(rt.listCodec(rt.intCodec), v.aErase), aRev: yield* rt.encodeStep(rt.listCodec(rt.intCodec), v.aRev), aAppend: yield* rt.encodeStep(rt.listCodec(rt.intCodec), v.aAppend), aSum: rt.intCodec.encode(v.aSum), aFilter: yield* rt.encodeStep(rt.listCodec(rt.intCodec), v.aFilter), aSize: rt.natCodec.encode(v.aSize) };
+  },
+  *decodeSteps(j, path) {
+    const o = rt.decodeObject(j, path, "a ListOut (an object)");
+    return { getOpt: yield* rt.decodeFieldStep(o, path, "getOpt", rt.optionCodec(rt.natCodec)), getD: rt.decodeField(o, path, "getD", rt.natCodec), set: yield* rt.decodeFieldStep(o, path, "set", rt.listCodec(rt.natCodec)), take: yield* rt.decodeFieldStep(o, path, "take", rt.listCodec(rt.natCodec)), drop: yield* rt.decodeFieldStep(o, path, "drop", rt.listCodec(rt.natCodec)), extract: yield* rt.decodeFieldStep(o, path, "extract", rt.listCodec(rt.natCodec)), eraseIdx: yield* rt.decodeFieldStep(o, path, "eraseIdx", rt.listCodec(rt.natCodec)), insertIdx: yield* rt.decodeFieldStep(o, path, "insertIdx", rt.listCodec(rt.natCodec)), rev: yield* rt.decodeFieldStep(o, path, "rev", rt.listCodec(rt.natCodec)), twice: yield* rt.decodeFieldStep(o, path, "twice", rt.listCodec(rt.natCodec)), zip: yield* rt.decodeFieldStep(o, path, "zip", rt.listCodec(rt.prodCodec(rt.natCodec, rt.intCodec))), headOpt: yield* rt.decodeFieldStep(o, path, "headOpt", rt.optionCodec(rt.natCodec)), lastOpt: yield* rt.decodeFieldStep(o, path, "lastOpt", rt.optionCodec(rt.natCodec)), evens: yield* rt.decodeFieldStep(o, path, "evens", rt.listCodec(rt.natCodec)), sum: rt.decodeField(o, path, "sum", rt.natCodec), replicate: yield* rt.decodeFieldStep(o, path, "replicate", rt.listCodec(rt.natCodec)), range: yield* rt.decodeFieldStep(o, path, "range", rt.listCodec(rt.natCodec)), contains: rt.decodeField(o, path, "contains", rt.boolCodec), idx: yield* rt.decodeFieldStep(o, path, "idx", rt.optionCodec(rt.natCodec)), erase: yield* rt.decodeFieldStep(o, path, "erase", rt.listCodec(rt.natCodec)), sorted: yield* rt.decodeFieldStep(o, path, "sorted", rt.listCodec(rt.natCodec)), rotate: yield* rt.decodeFieldStep(o, path, "rotate", rt.listCodec(rt.natCodec)), aGetOpt: yield* rt.decodeFieldStep(o, path, "aGetOpt", rt.optionCodec(rt.intCodec)), aPush: yield* rt.decodeFieldStep(o, path, "aPush", rt.listCodec(rt.intCodec)), aPop: yield* rt.decodeFieldStep(o, path, "aPop", rt.listCodec(rt.intCodec)), aSet: yield* rt.decodeFieldStep(o, path, "aSet", rt.listCodec(rt.intCodec)), aModify: yield* rt.decodeFieldStep(o, path, "aModify", rt.listCodec(rt.intCodec)), aBackOpt: yield* rt.decodeFieldStep(o, path, "aBackOpt", rt.optionCodec(rt.intCodec)), aExtract: yield* rt.decodeFieldStep(o, path, "aExtract", rt.listCodec(rt.intCodec)), aErase: yield* rt.decodeFieldStep(o, path, "aErase", rt.listCodec(rt.intCodec)), aRev: yield* rt.decodeFieldStep(o, path, "aRev", rt.listCodec(rt.intCodec)), aAppend: yield* rt.decodeFieldStep(o, path, "aAppend", rt.listCodec(rt.intCodec)), aSum: rt.decodeField(o, path, "aSum", rt.intCodec), aFilter: yield* rt.decodeFieldStep(o, path, "aFilter", rt.listCodec(rt.intCodec)), aSize: rt.decodeField(o, path, "aSize", rt.natCodec) };
   },
 };
 
@@ -420,6 +468,7 @@ export function decodeKey(j: unknown): Key {
 /** JSON codec of `MapOp` (Lean `Fixtures.Fuzz.MapOp`, docs/design.md §3.5). */
 export const MapOpCodec: rt.Codec<MapOp> = {
   encode: (v): rt.Json => {
+    if (!rt.inCodec) return rt.encodeOutermost(MapOpCodec, v);
     switch (v.tag) {
       case "insert": return { tag: "insert", k: KeyCodec.encode(v.k), v: rt.natCodec.encode(v.v) };
       case "erase": return { tag: "erase", k: KeyCodec.encode(v.k) };
@@ -430,6 +479,7 @@ export const MapOpCodec: rt.Codec<MapOp> = {
     }
   },
   decode: (j, path = "$") => {
+    if (!rt.inCodec) return rt.decodeOutermost(MapOpCodec, j, path);
     const o = rt.decodeObject(j, path, "a MapOp (an object with a \"tag\")");
     switch (rt.decodeTag(o, path, "MapOp", ["insert", "erase", "get", "alter", "insertIfNew", "pair"])) {
       case "insert": return { tag: "insert", k: rt.decodeField(o, path, "k", KeyCodec), v: rt.decodeField(o, path, "v", rt.natCodec) };
@@ -437,6 +487,27 @@ export const MapOpCodec: rt.Codec<MapOp> = {
       case "get": return { tag: "get", k: rt.decodeField(o, path, "k", KeyCodec) };
       case "alter": return { tag: "alter", k: rt.decodeField(o, path, "k", KeyCodec), d: rt.decodeField(o, path, "d", rt.natCodec) };
       case "insertIfNew": return { tag: "insertIfNew", k: rt.decodeField(o, path, "k", KeyCodec), v: rt.decodeField(o, path, "v", rt.natCodec) };
+      case "pair": return { tag: "pair", s: rt.decodeField(o, path, "s", rt.stringCodec), n: rt.decodeField(o, path, "n", rt.natCodec) };
+    }
+  },
+  *encodeSteps(v): rt.Steps<rt.Json> {
+    switch (v.tag) {
+      case "insert": return { tag: "insert", k: yield* rt.encodeStep(KeyCodec, v.k), v: rt.natCodec.encode(v.v) };
+      case "erase": return { tag: "erase", k: yield* rt.encodeStep(KeyCodec, v.k) };
+      case "get": return { tag: "get", k: yield* rt.encodeStep(KeyCodec, v.k) };
+      case "alter": return { tag: "alter", k: yield* rt.encodeStep(KeyCodec, v.k), d: rt.natCodec.encode(v.d) };
+      case "insertIfNew": return { tag: "insertIfNew", k: yield* rt.encodeStep(KeyCodec, v.k), v: rt.natCodec.encode(v.v) };
+      case "pair": return { tag: "pair", s: v.s, n: rt.natCodec.encode(v.n) };
+    }
+  },
+  *decodeSteps(j, path) {
+    const o = rt.decodeObject(j, path, "a MapOp (an object with a \"tag\")");
+    switch (rt.decodeTag(o, path, "MapOp", ["insert", "erase", "get", "alter", "insertIfNew", "pair"])) {
+      case "insert": return { tag: "insert", k: yield* rt.decodeFieldStep(o, path, "k", KeyCodec), v: rt.decodeField(o, path, "v", rt.natCodec) };
+      case "erase": return { tag: "erase", k: yield* rt.decodeFieldStep(o, path, "k", KeyCodec) };
+      case "get": return { tag: "get", k: yield* rt.decodeFieldStep(o, path, "k", KeyCodec) };
+      case "alter": return { tag: "alter", k: yield* rt.decodeFieldStep(o, path, "k", KeyCodec), d: rt.decodeField(o, path, "d", rt.natCodec) };
+      case "insertIfNew": return { tag: "insertIfNew", k: yield* rt.decodeFieldStep(o, path, "k", KeyCodec), v: rt.decodeField(o, path, "v", rt.natCodec) };
       case "pair": return { tag: "pair", s: rt.decodeField(o, path, "s", rt.stringCodec), n: rt.decodeField(o, path, "n", rt.natCodec) };
     }
   },
@@ -453,10 +524,18 @@ export function decodeMapOp(j: unknown): MapOp {
 
 /** JSON codec of `MapIn` (Lean `Fixtures.Fuzz.MapIn`, docs/design.md §3.5). */
 export const MapInCodec: rt.Codec<MapIn> = {
-  encode: (v): rt.Json => ({ ops: rt.listCodec(MapOpCodec).encode(v.ops) }),
+  encode: (v): rt.Json => rt.inCodec ? ({ ops: rt.listCodec(MapOpCodec).encode(v.ops) }) : rt.encodeOutermost(MapInCodec, v),
   decode: (j, path = "$") => {
+    if (!rt.inCodec) return rt.decodeOutermost(MapInCodec, j, path);
     const o = rt.decodeObject(j, path, "a MapIn (an object)");
     return { ops: rt.decodeField(o, path, "ops", rt.listCodec(MapOpCodec)) };
+  },
+  *encodeSteps(v): rt.Steps<rt.Json> {
+    return { ops: yield* rt.encodeStep(rt.listCodec(MapOpCodec), v.ops) };
+  },
+  *decodeSteps(j, path) {
+    const o = rt.decodeObject(j, path, "a MapIn (an object)");
+    return { ops: yield* rt.decodeFieldStep(o, path, "ops", rt.listCodec(MapOpCodec)) };
   },
 };
 
@@ -471,10 +550,18 @@ export function decodeMapIn(j: unknown): MapIn {
 
 /** JSON codec of `MapOut` (Lean `Fixtures.Fuzz.MapOut`, docs/design.md §3.5). */
 export const MapOutCodec: rt.Codec<MapOut> = {
-  encode: (v): rt.Json => ({ m: rt.mapCodec(KeyCodec, rt.natCodec).encode(v.m), pairs: rt.mapCodec(rt.prodCodec(rt.stringCodec, rt.natCodec), rt.natCodec).encode(v.pairs), keys: rt.setCodec(KeyCodec).encode(v.keys), strs: rt.setCodec(rt.stringCodec).encode(v.strs), gets: rt.listCodec(rt.optionCodec(rt.natCodec)).encode(v.gets), size: rt.natCodec.encode(v.size), snapshot: rt.mapCodec(KeyCodec, rt.natCodec).encode(v.snapshot) }),
+  encode: (v): rt.Json => rt.inCodec ? ({ m: rt.mapCodec(KeyCodec, rt.natCodec).encode(v.m), pairs: rt.mapCodec(rt.prodCodec(rt.stringCodec, rt.natCodec), rt.natCodec).encode(v.pairs), keys: rt.setCodec(KeyCodec).encode(v.keys), strs: rt.setCodec(rt.stringCodec).encode(v.strs), gets: rt.listCodec(rt.optionCodec(rt.natCodec)).encode(v.gets), size: rt.natCodec.encode(v.size), snapshot: rt.mapCodec(KeyCodec, rt.natCodec).encode(v.snapshot) }) : rt.encodeOutermost(MapOutCodec, v),
   decode: (j, path = "$") => {
+    if (!rt.inCodec) return rt.decodeOutermost(MapOutCodec, j, path);
     const o = rt.decodeObject(j, path, "a MapOut (an object)");
     return { m: rt.decodeField(o, path, "m", rt.mapCodec(KeyCodec, rt.natCodec)), pairs: rt.decodeField(o, path, "pairs", rt.mapCodec(rt.prodCodec(rt.stringCodec, rt.natCodec), rt.natCodec)), keys: rt.decodeField(o, path, "keys", rt.setCodec(KeyCodec)), strs: rt.decodeField(o, path, "strs", rt.setCodec(rt.stringCodec)), gets: rt.decodeField(o, path, "gets", rt.listCodec(rt.optionCodec(rt.natCodec))), size: rt.decodeField(o, path, "size", rt.natCodec), snapshot: rt.decodeField(o, path, "snapshot", rt.mapCodec(KeyCodec, rt.natCodec)) };
+  },
+  *encodeSteps(v): rt.Steps<rt.Json> {
+    return { m: yield* rt.encodeStep(rt.mapCodec(KeyCodec, rt.natCodec), v.m), pairs: yield* rt.encodeStep(rt.mapCodec(rt.prodCodec(rt.stringCodec, rt.natCodec), rt.natCodec), v.pairs), keys: yield* rt.encodeStep(rt.setCodec(KeyCodec), v.keys), strs: yield* rt.encodeStep(rt.setCodec(rt.stringCodec), v.strs), gets: yield* rt.encodeStep(rt.listCodec(rt.optionCodec(rt.natCodec)), v.gets), size: rt.natCodec.encode(v.size), snapshot: yield* rt.encodeStep(rt.mapCodec(KeyCodec, rt.natCodec), v.snapshot) };
+  },
+  *decodeSteps(j, path) {
+    const o = rt.decodeObject(j, path, "a MapOut (an object)");
+    return { m: yield* rt.decodeFieldStep(o, path, "m", rt.mapCodec(KeyCodec, rt.natCodec)), pairs: yield* rt.decodeFieldStep(o, path, "pairs", rt.mapCodec(rt.prodCodec(rt.stringCodec, rt.natCodec), rt.natCodec)), keys: yield* rt.decodeFieldStep(o, path, "keys", rt.setCodec(KeyCodec)), strs: yield* rt.decodeFieldStep(o, path, "strs", rt.setCodec(rt.stringCodec)), gets: yield* rt.decodeFieldStep(o, path, "gets", rt.listCodec(rt.optionCodec(rt.natCodec))), size: rt.decodeField(o, path, "size", rt.natCodec), snapshot: yield* rt.decodeFieldStep(o, path, "snapshot", rt.mapCodec(KeyCodec, rt.natCodec)) };
   },
 };
 
@@ -489,10 +576,18 @@ export function decodeMapOut(j: unknown): MapOut {
 
 /** JSON codec of `Mach` (Lean `Fixtures.Fuzz.Mach`, docs/design.md §3.5). */
 export const MachCodec: rt.Codec<Mach> = {
-  encode: (v): rt.Json => ({ cur: rt.listCodec(rt.natCodec).encode(v.cur), kept: rt.listCodec(rt.listCodec(rt.natCodec)).encode(v.kept), xs: rt.listCodec(rt.natCodec).encode(v.xs), s: v.s, strs: rt.listCodec(rt.stringCodec).encode(v.strs), m: rt.mapCodec(rt.natCodec, rt.natCodec).encode(v.m), maps: rt.listCodec(rt.mapCodec(rt.natCodec, rt.natCodec)).encode(v.maps), log: rt.listCodec(rt.natCodec).encode(v.log) }),
+  encode: (v): rt.Json => rt.inCodec ? ({ cur: rt.listCodec(rt.natCodec).encode(v.cur), kept: rt.listCodec(rt.listCodec(rt.natCodec)).encode(v.kept), xs: rt.listCodec(rt.natCodec).encode(v.xs), s: v.s, strs: rt.listCodec(rt.stringCodec).encode(v.strs), m: rt.mapCodec(rt.natCodec, rt.natCodec).encode(v.m), maps: rt.listCodec(rt.mapCodec(rt.natCodec, rt.natCodec)).encode(v.maps), log: rt.listCodec(rt.natCodec).encode(v.log) }) : rt.encodeOutermost(MachCodec, v),
   decode: (j, path = "$") => {
+    if (!rt.inCodec) return rt.decodeOutermost(MachCodec, j, path);
     const o = rt.decodeObject(j, path, "a Mach (an object)");
     return { cur: rt.decodeField(o, path, "cur", rt.listCodec(rt.natCodec)), kept: rt.decodeField(o, path, "kept", rt.listCodec(rt.listCodec(rt.natCodec))), xs: rt.decodeField(o, path, "xs", rt.listCodec(rt.natCodec)), s: rt.decodeField(o, path, "s", rt.stringCodec), strs: rt.decodeField(o, path, "strs", rt.listCodec(rt.stringCodec)), m: rt.decodeField(o, path, "m", rt.mapCodec(rt.natCodec, rt.natCodec)), maps: rt.decodeField(o, path, "maps", rt.listCodec(rt.mapCodec(rt.natCodec, rt.natCodec))), log: rt.decodeField(o, path, "log", rt.listCodec(rt.natCodec)) };
+  },
+  *encodeSteps(v): rt.Steps<rt.Json> {
+    return { cur: yield* rt.encodeStep(rt.listCodec(rt.natCodec), v.cur), kept: yield* rt.encodeStep(rt.listCodec(rt.listCodec(rt.natCodec)), v.kept), xs: yield* rt.encodeStep(rt.listCodec(rt.natCodec), v.xs), s: v.s, strs: yield* rt.encodeStep(rt.listCodec(rt.stringCodec), v.strs), m: yield* rt.encodeStep(rt.mapCodec(rt.natCodec, rt.natCodec), v.m), maps: yield* rt.encodeStep(rt.listCodec(rt.mapCodec(rt.natCodec, rt.natCodec)), v.maps), log: yield* rt.encodeStep(rt.listCodec(rt.natCodec), v.log) };
+  },
+  *decodeSteps(j, path) {
+    const o = rt.decodeObject(j, path, "a Mach (an object)");
+    return { cur: yield* rt.decodeFieldStep(o, path, "cur", rt.listCodec(rt.natCodec)), kept: yield* rt.decodeFieldStep(o, path, "kept", rt.listCodec(rt.listCodec(rt.natCodec))), xs: yield* rt.decodeFieldStep(o, path, "xs", rt.listCodec(rt.natCodec)), s: rt.decodeField(o, path, "s", rt.stringCodec), strs: yield* rt.decodeFieldStep(o, path, "strs", rt.listCodec(rt.stringCodec)), m: yield* rt.decodeFieldStep(o, path, "m", rt.mapCodec(rt.natCodec, rt.natCodec)), maps: yield* rt.decodeFieldStep(o, path, "maps", rt.listCodec(rt.mapCodec(rt.natCodec, rt.natCodec))), log: yield* rt.decodeFieldStep(o, path, "log", rt.listCodec(rt.natCodec)) };
   },
 };
 
@@ -507,10 +602,18 @@ export function decodeMach(j: unknown): Mach {
 
 /** JSON codec of `AliasIn` (Lean `Fixtures.Fuzz.AliasIn`, docs/design.md §3.5). */
 export const AliasInCodec: rt.Codec<AliasIn> = {
-  encode: (v): rt.Json => ({ start: rt.listCodec(rt.natCodec).encode(v.start), s: v.s, script: rt.listCodec(rt.natCodec).encode(v.script) }),
+  encode: (v): rt.Json => rt.inCodec ? ({ start: rt.listCodec(rt.natCodec).encode(v.start), s: v.s, script: rt.listCodec(rt.natCodec).encode(v.script) }) : rt.encodeOutermost(AliasInCodec, v),
   decode: (j, path = "$") => {
+    if (!rt.inCodec) return rt.decodeOutermost(AliasInCodec, j, path);
     const o = rt.decodeObject(j, path, "a AliasIn (an object)");
     return { start: rt.decodeField(o, path, "start", rt.listCodec(rt.natCodec)), s: rt.decodeField(o, path, "s", rt.stringCodec), script: rt.decodeField(o, path, "script", rt.listCodec(rt.natCodec)) };
+  },
+  *encodeSteps(v): rt.Steps<rt.Json> {
+    return { start: yield* rt.encodeStep(rt.listCodec(rt.natCodec), v.start), s: v.s, script: yield* rt.encodeStep(rt.listCodec(rt.natCodec), v.script) };
+  },
+  *decodeSteps(j, path) {
+    const o = rt.decodeObject(j, path, "a AliasIn (an object)");
+    return { start: yield* rt.decodeFieldStep(o, path, "start", rt.listCodec(rt.natCodec)), s: rt.decodeField(o, path, "s", rt.stringCodec), script: yield* rt.decodeFieldStep(o, path, "script", rt.listCodec(rt.natCodec)) };
   },
 };
 
@@ -526,6 +629,7 @@ export function decodeAliasIn(j: unknown): AliasIn {
 /** JSON codec of `Shape` (Lean `Fixtures.Fuzz.Shape`, docs/design.md §3.5). */
 export const ShapeCodec: rt.Codec<Shape> = {
   encode: (v): rt.Json => {
+    if (!rt.inCodec) return rt.encodeOutermost(ShapeCodec, v);
     switch (v.tag) {
       case "circle": return { tag: "circle", r: rt.natCodec.encode(v.r) };
       case "rect": return { tag: "rect", w: rt.natCodec.encode(v.w), h: rt.intCodec.encode(v.h) };
@@ -534,11 +638,29 @@ export const ShapeCodec: rt.Codec<Shape> = {
     }
   },
   decode: (j, path = "$") => {
+    if (!rt.inCodec) return rt.decodeOutermost(ShapeCodec, j, path);
     const o = rt.decodeObject(j, path, "a Shape (an object with a \"tag\")");
     switch (rt.decodeTag(o, path, "Shape", ["circle", "rect", "named", "dot"])) {
       case "circle": return { tag: "circle", r: rt.decodeField(o, path, "r", rt.natCodec) };
       case "rect": return { tag: "rect", w: rt.decodeField(o, path, "w", rt.natCodec), h: rt.decodeField(o, path, "h", rt.intCodec) };
       case "named": return { tag: "named", tag_: rt.decodeField(o, path, "tag_", rt.stringCodec), inner: rt.decodeField(o, path, "inner", rt.optionCodec(ShapeCodec)) };
+      case "dot": return { tag: "dot" };
+    }
+  },
+  *encodeSteps(v): rt.Steps<rt.Json> {
+    switch (v.tag) {
+      case "circle": return { tag: "circle", r: rt.natCodec.encode(v.r) };
+      case "rect": return { tag: "rect", w: rt.natCodec.encode(v.w), h: rt.intCodec.encode(v.h) };
+      case "named": return { tag: "named", tag_: v.tag_, inner: yield* rt.encodeStep(rt.optionCodec(ShapeCodec), v.inner) };
+      case "dot": return { tag: "dot" };
+    }
+  },
+  *decodeSteps(j, path) {
+    const o = rt.decodeObject(j, path, "a Shape (an object with a \"tag\")");
+    switch (rt.decodeTag(o, path, "Shape", ["circle", "rect", "named", "dot"])) {
+      case "circle": return { tag: "circle", r: rt.decodeField(o, path, "r", rt.natCodec) };
+      case "rect": return { tag: "rect", w: rt.decodeField(o, path, "w", rt.natCodec), h: rt.decodeField(o, path, "h", rt.intCodec) };
+      case "named": return { tag: "named", tag_: rt.decodeField(o, path, "tag_", rt.stringCodec), inner: yield* rt.decodeFieldStep(o, path, "inner", rt.optionCodec(ShapeCodec)) };
       case "dot": return { tag: "dot" };
     }
   },
@@ -571,16 +693,31 @@ export function decodeColor(j: unknown): Color {
 /** JSON codec of `Tree` (Lean `Fixtures.Fuzz.Tree`, docs/design.md §3.5). */
 export const TreeCodec: rt.Codec<Tree> = {
   encode: (v): rt.Json => {
+    if (!rt.inCodec) return rt.encodeOutermost(TreeCodec, v);
     switch (v.tag) {
       case "leaf": return { tag: "leaf" };
       case "node": return { tag: "node", l: TreeCodec.encode(v.l), v: rt.intCodec.encode(v.v), r: TreeCodec.encode(v.r) };
     }
   },
   decode: (j, path = "$") => {
+    if (!rt.inCodec) return rt.decodeOutermost(TreeCodec, j, path);
     const o = rt.decodeObject(j, path, "a Tree (an object with a \"tag\")");
     switch (rt.decodeTag(o, path, "Tree", ["leaf", "node"])) {
       case "leaf": return { tag: "leaf" };
       case "node": return { tag: "node", l: rt.decodeField(o, path, "l", TreeCodec), v: rt.decodeField(o, path, "v", rt.intCodec), r: rt.decodeField(o, path, "r", TreeCodec) };
+    }
+  },
+  *encodeSteps(v): rt.Steps<rt.Json> {
+    switch (v.tag) {
+      case "leaf": return { tag: "leaf" };
+      case "node": return { tag: "node", l: yield* rt.encodeStep(TreeCodec, v.l), v: rt.intCodec.encode(v.v), r: yield* rt.encodeStep(TreeCodec, v.r) };
+    }
+  },
+  *decodeSteps(j, path) {
+    const o = rt.decodeObject(j, path, "a Tree (an object with a \"tag\")");
+    switch (rt.decodeTag(o, path, "Tree", ["leaf", "node"])) {
+      case "leaf": return { tag: "leaf" };
+      case "node": return { tag: "node", l: yield* rt.decodeFieldStep(o, path, "l", TreeCodec), v: rt.decodeField(o, path, "v", rt.intCodec), r: yield* rt.decodeFieldStep(o, path, "r", TreeCodec) };
     }
   },
 };
@@ -596,10 +733,18 @@ export function decodeTree(j: unknown): Tree {
 
 /** JSON codec of `Rec` (Lean `Fixtures.Fuzz.Rec`, docs/design.md §3.5). */
 export const RecCodec: rt.Codec<Rec> = {
-  encode: (v): rt.Json => ({ n: rt.natCodec.encode(v.n), i: rt.intCodec.encode(v.i), u8: rt.uintCodec(8).encode(v.u8), u16: rt.uintCodec(16).encode(v.u16), u32: rt.uintCodec(32).encode(v.u32), u64: rt.uintCodec(64).encode(v.u64), b: v.b, s: v.s, c: v.c, u: rt.unitCodec.encode(v.u), on: rt.optionCodec(rt.natCodec).encode(v.on), oon: rt.boxedOptionCodec(rt.optionCodec(rt.natCodec)).encode(v.oon), ou: rt.boxedOptionCodec(rt.unitCodec).encode(v.ou), e: rt.exceptCodec(rt.stringCodec, rt.natCodec).encode(v.e), l: rt.listCodec(rt.intCodec).encode(v.l), a: rt.listCodec(rt.stringCodec).encode(v.a), p: rt.prodCodec(rt.natCodec, rt.prodCodec(rt.stringCodec, rt.boolCodec)).encode(v.p), m: rt.mapCodec(rt.stringCodec, rt.natCodec).encode(v.m), hs: rt.setCodec(rt.natCodec).encode(v.hs), shape: ShapeCodec.encode(v.shape), color: ColorCodec.encode(v.color), tree: TreeCodec.encode(v.tree), tag_: v.tag_ }),
+  encode: (v): rt.Json => rt.inCodec ? ({ n: rt.natCodec.encode(v.n), i: rt.intCodec.encode(v.i), u8: rt.uint8Codec.encode(v.u8), u16: rt.uint16Codec.encode(v.u16), u32: rt.uint32Codec.encode(v.u32), u64: rt.uint64Codec.encode(v.u64), b: v.b, s: v.s, c: v.c, u: rt.unitCodec.encode(v.u), on: rt.optionCodec(rt.natCodec).encode(v.on), oon: rt.boxedOptionCodec(rt.optionCodec(rt.natCodec)).encode(v.oon), ou: rt.boxedOptionCodec(rt.unitCodec).encode(v.ou), e: rt.exceptCodec(rt.stringCodec, rt.natCodec).encode(v.e), l: rt.listCodec(rt.intCodec).encode(v.l), a: rt.listCodec(rt.stringCodec).encode(v.a), p: rt.prodCodec(rt.natCodec, rt.prodCodec(rt.stringCodec, rt.boolCodec)).encode(v.p), m: rt.mapCodec(rt.stringCodec, rt.natCodec).encode(v.m), hs: rt.setCodec(rt.natCodec).encode(v.hs), shape: ShapeCodec.encode(v.shape), color: ColorCodec.encode(v.color), tree: TreeCodec.encode(v.tree), tag_: v.tag_ }) : rt.encodeOutermost(RecCodec, v),
   decode: (j, path = "$") => {
+    if (!rt.inCodec) return rt.decodeOutermost(RecCodec, j, path);
     const o = rt.decodeObject(j, path, "a Rec (an object)");
-    return { n: rt.decodeField(o, path, "n", rt.natCodec), i: rt.decodeField(o, path, "i", rt.intCodec), u8: rt.decodeField(o, path, "u8", rt.uintCodec(8)), u16: rt.decodeField(o, path, "u16", rt.uintCodec(16)), u32: rt.decodeField(o, path, "u32", rt.uintCodec(32)), u64: rt.decodeField(o, path, "u64", rt.uintCodec(64)), b: rt.decodeField(o, path, "b", rt.boolCodec), s: rt.decodeField(o, path, "s", rt.stringCodec), c: rt.decodeField(o, path, "c", rt.charCodec), u: rt.decodeField(o, path, "u", rt.unitCodec), on: rt.decodeField(o, path, "on", rt.optionCodec(rt.natCodec)), oon: rt.decodeField(o, path, "oon", rt.boxedOptionCodec(rt.optionCodec(rt.natCodec))), ou: rt.decodeField(o, path, "ou", rt.boxedOptionCodec(rt.unitCodec)), e: rt.decodeField(o, path, "e", rt.exceptCodec(rt.stringCodec, rt.natCodec)), l: rt.decodeField(o, path, "l", rt.listCodec(rt.intCodec)), a: rt.decodeField(o, path, "a", rt.listCodec(rt.stringCodec)), p: rt.decodeField(o, path, "p", rt.prodCodec(rt.natCodec, rt.prodCodec(rt.stringCodec, rt.boolCodec))), m: rt.decodeField(o, path, "m", rt.mapCodec(rt.stringCodec, rt.natCodec)), hs: rt.decodeField(o, path, "hs", rt.setCodec(rt.natCodec)), shape: rt.decodeField(o, path, "shape", ShapeCodec), color: rt.decodeField(o, path, "color", ColorCodec), tree: rt.decodeField(o, path, "tree", TreeCodec), tag_: rt.decodeField(o, path, "tag_", rt.stringCodec) };
+    return { n: rt.decodeField(o, path, "n", rt.natCodec), i: rt.decodeField(o, path, "i", rt.intCodec), u8: rt.decodeField(o, path, "u8", rt.uint8Codec), u16: rt.decodeField(o, path, "u16", rt.uint16Codec), u32: rt.decodeField(o, path, "u32", rt.uint32Codec), u64: rt.decodeField(o, path, "u64", rt.uint64Codec), b: rt.decodeField(o, path, "b", rt.boolCodec), s: rt.decodeField(o, path, "s", rt.stringCodec), c: rt.decodeField(o, path, "c", rt.charCodec), u: rt.decodeField(o, path, "u", rt.unitCodec), on: rt.decodeField(o, path, "on", rt.optionCodec(rt.natCodec)), oon: rt.decodeField(o, path, "oon", rt.boxedOptionCodec(rt.optionCodec(rt.natCodec))), ou: rt.decodeField(o, path, "ou", rt.boxedOptionCodec(rt.unitCodec)), e: rt.decodeField(o, path, "e", rt.exceptCodec(rt.stringCodec, rt.natCodec)), l: rt.decodeField(o, path, "l", rt.listCodec(rt.intCodec)), a: rt.decodeField(o, path, "a", rt.listCodec(rt.stringCodec)), p: rt.decodeField(o, path, "p", rt.prodCodec(rt.natCodec, rt.prodCodec(rt.stringCodec, rt.boolCodec))), m: rt.decodeField(o, path, "m", rt.mapCodec(rt.stringCodec, rt.natCodec)), hs: rt.decodeField(o, path, "hs", rt.setCodec(rt.natCodec)), shape: rt.decodeField(o, path, "shape", ShapeCodec), color: rt.decodeField(o, path, "color", ColorCodec), tree: rt.decodeField(o, path, "tree", TreeCodec), tag_: rt.decodeField(o, path, "tag_", rt.stringCodec) };
+  },
+  *encodeSteps(v): rt.Steps<rt.Json> {
+    return { n: rt.natCodec.encode(v.n), i: rt.intCodec.encode(v.i), u8: rt.uint8Codec.encode(v.u8), u16: rt.uint16Codec.encode(v.u16), u32: rt.uint32Codec.encode(v.u32), u64: rt.uint64Codec.encode(v.u64), b: v.b, s: v.s, c: v.c, u: rt.unitCodec.encode(v.u), on: yield* rt.encodeStep(rt.optionCodec(rt.natCodec), v.on), oon: yield* rt.encodeStep(rt.boxedOptionCodec(rt.optionCodec(rt.natCodec)), v.oon), ou: yield* rt.encodeStep(rt.boxedOptionCodec(rt.unitCodec), v.ou), e: yield* rt.encodeStep(rt.exceptCodec(rt.stringCodec, rt.natCodec), v.e), l: yield* rt.encodeStep(rt.listCodec(rt.intCodec), v.l), a: yield* rt.encodeStep(rt.listCodec(rt.stringCodec), v.a), p: yield* rt.encodeStep(rt.prodCodec(rt.natCodec, rt.prodCodec(rt.stringCodec, rt.boolCodec)), v.p), m: yield* rt.encodeStep(rt.mapCodec(rt.stringCodec, rt.natCodec), v.m), hs: yield* rt.encodeStep(rt.setCodec(rt.natCodec), v.hs), shape: yield* rt.encodeStep(ShapeCodec, v.shape), color: yield* rt.encodeStep(ColorCodec, v.color), tree: yield* rt.encodeStep(TreeCodec, v.tree), tag_: v.tag_ };
+  },
+  *decodeSteps(j, path) {
+    const o = rt.decodeObject(j, path, "a Rec (an object)");
+    return { n: rt.decodeField(o, path, "n", rt.natCodec), i: rt.decodeField(o, path, "i", rt.intCodec), u8: rt.decodeField(o, path, "u8", rt.uint8Codec), u16: rt.decodeField(o, path, "u16", rt.uint16Codec), u32: rt.decodeField(o, path, "u32", rt.uint32Codec), u64: rt.decodeField(o, path, "u64", rt.uint64Codec), b: rt.decodeField(o, path, "b", rt.boolCodec), s: rt.decodeField(o, path, "s", rt.stringCodec), c: rt.decodeField(o, path, "c", rt.charCodec), u: rt.decodeField(o, path, "u", rt.unitCodec), on: yield* rt.decodeFieldStep(o, path, "on", rt.optionCodec(rt.natCodec)), oon: yield* rt.decodeFieldStep(o, path, "oon", rt.boxedOptionCodec(rt.optionCodec(rt.natCodec))), ou: yield* rt.decodeFieldStep(o, path, "ou", rt.boxedOptionCodec(rt.unitCodec)), e: yield* rt.decodeFieldStep(o, path, "e", rt.exceptCodec(rt.stringCodec, rt.natCodec)), l: yield* rt.decodeFieldStep(o, path, "l", rt.listCodec(rt.intCodec)), a: yield* rt.decodeFieldStep(o, path, "a", rt.listCodec(rt.stringCodec)), p: yield* rt.decodeFieldStep(o, path, "p", rt.prodCodec(rt.natCodec, rt.prodCodec(rt.stringCodec, rt.boolCodec))), m: yield* rt.decodeFieldStep(o, path, "m", rt.mapCodec(rt.stringCodec, rt.natCodec)), hs: yield* rt.decodeFieldStep(o, path, "hs", rt.setCodec(rt.natCodec)), shape: yield* rt.decodeFieldStep(o, path, "shape", ShapeCodec), color: yield* rt.decodeFieldStep(o, path, "color", ColorCodec), tree: yield* rt.decodeFieldStep(o, path, "tree", TreeCodec), tag_: rt.decodeField(o, path, "tag_", rt.stringCodec) };
   },
 };
 
@@ -614,10 +759,18 @@ export function decodeRec(j: unknown): Rec {
 
 /** JSON codec of `TreeIn` (Lean `Fixtures.Fuzz.TreeIn`, docs/design.md §3.5). */
 export const TreeInCodec: rt.Codec<TreeIn> = {
-  encode: (v): rt.Json => ({ t: TreeCodec.encode(v.t) }),
+  encode: (v): rt.Json => rt.inCodec ? ({ t: TreeCodec.encode(v.t) }) : rt.encodeOutermost(TreeInCodec, v),
   decode: (j, path = "$") => {
+    if (!rt.inCodec) return rt.decodeOutermost(TreeInCodec, j, path);
     const o = rt.decodeObject(j, path, "a TreeIn (an object)");
     return { t: rt.decodeField(o, path, "t", TreeCodec) };
+  },
+  *encodeSteps(v): rt.Steps<rt.Json> {
+    return { t: yield* rt.encodeStep(TreeCodec, v.t) };
+  },
+  *decodeSteps(j, path) {
+    const o = rt.decodeObject(j, path, "a TreeIn (an object)");
+    return { t: yield* rt.decodeFieldStep(o, path, "t", TreeCodec) };
   },
 };
 

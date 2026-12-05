@@ -1,0 +1,13 @@
+{
+  "compilerOptions": {
+    "target": "es2022", "module": "nodenext", "moduleResolution": "nodenext",
+    "allowImportingTsExtensions": true, "noEmit": true, "types": [],
+    "strict": true, "exactOptionalPropertyTypes": true, "noUncheckedIndexedAccess": true,
+    "noPropertyAccessFromIndexSignature": true, "verbatimModuleSyntax": true, "isolatedModules": true,
+    "noImplicitOverride": true, "noImplicitReturns": true, "noFallthroughCasesInSwitch": true,
+    "noUnusedLocals": true, "noUnusedParameters": true, "allowUnreachableCode": false, "allowUnusedLabels": false,
+    "useUnknownInCatchVariables": true, "erasableSyntaxOnly": true, "noUncheckedSideEffectImports": true,
+    "forceConsistentCasingInFileNames": true, "skipLibCheck": false, "lib": ["es2022"]
+  },
+  "include": ["probe/cur/ts/**/*.ts"]
+}

@@ -684,7 +684,7 @@ pub fn order_free(xs: List<Int>, ps: List<(String, Nat)>) -> (Nat, (bool, (bool,
     let m = Map::new().insert_many(ps);
     let x18 = s.key_list();
     let doubled_ = Map::new().set_insert_many(x18.clone().map(|x| x * 2));
-    let big = Map::new().set_insert_many(m.to_list().filter(|x7| 1 < x7.1).map(|x5| x5.0));
+    let big_ = Map::new().set_insert_many(m.to_list().filter(|x7| 1 < x7.1).map(|x5| x5.0));
     let x44 = m.key_list();
     (
         x18.length(),
@@ -695,7 +695,7 @@ pub fn order_free(xs: List<Int>, ps: List<(String, Nat)>) -> (Nat, (bool, (bool,
                 (
                     xs.append(List::cons(Int::from(0), List::cons(Int::from(2), List::cons(Int::from(4), List::cons(Int::from(8), List::new()))))).map(|a| doubled_.contains_key(&a)),
                     (
-                        big.size(),
+                        big_.size(),
                         (
                             Map::new().set_insert_many(x44.clone()).size(),
                             x44.contains(&String::from("b")),

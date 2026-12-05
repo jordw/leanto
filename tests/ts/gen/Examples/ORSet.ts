@@ -7,8 +7,8 @@ export interface Tag {
 }
 
 export interface State {
-  readonly adds: ReadonlyMap<readonly [string, Tag], undefined>;
-  readonly removed: ReadonlyMap<readonly [string, Tag], undefined>;
+  readonly adds: rt.HashMap<readonly [string, Tag], undefined>;
+  readonly removed: rt.HashMap<readonly [string, Tag], undefined>;
 }
 
 export interface Replica {
@@ -35,17 +35,17 @@ export function State_merge(a: State, b: State): State {
 
 /** Lean: `Examples.ORSet.State.contains` (Examples/ORSet.lean:59) */
 export function State_contains(s: State, e: string): boolean {
-  return rt.mapAny(s.adds, (x: readonly [string, Tag]): boolean => x[0] === e && !s.removed.has(x));
+  return rt.mapAny(s.adds, (x: readonly [string, Tag]): boolean => x[0] === e && !rt.mapHas(s.removed, x));
 }
 
 /** Lean: `Examples.ORSet.State.elements` (Examples/ORSet.lean:63) */
-export function State_elements(s: State): ReadonlyMap<string, undefined> {
+export function State_elements(s: State): rt.HashMap<string, undefined> {
   return rt.setOfList([...rt.mapDiff(s.adds, s.removed).keys()].map((x: readonly [string, Tag]): string => x[0]));
 }
 
 /** Lean: `Examples.ORSet.Replica.init` (Examples/ORSet.lean:66) */
 export function Replica_init(id: bigint): Replica {
-  const x4: ReadonlyMap<readonly [string, Tag], undefined> = rt.mapEmpty();
+  const x4: rt.HashMap<readonly [string, Tag], undefined> = rt.mapEmpty();
   return { id, clock: 0n, state: { adds: x4, removed: x4 } };
 }
 

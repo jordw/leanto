@@ -17,7 +17,7 @@ export function sumList(x: readonly bigint[]): bigint {
           depth = rt.natSub(depth, 1n);
           const head2 = rt.stackTop(headStack);
           headStack = rt.stackPop(headStack);
-          const r2 = result;
+          const r2: bigint = result;
           result = head2 + r2;
           continue;
         }
@@ -76,7 +76,7 @@ export function maxList(x: readonly bigint[]): bigint {
           depth = rt.natSub(depth, 1n);
           const head2 = rt.stackTop(headStack);
           headStack = rt.stackPop(headStack);
-          const r2 = result;
+          const r2: bigint = result;
           const m2 = r2;
           if (m2 < head2) {
             result = head2;
@@ -116,13 +116,13 @@ export function alternate(x: readonly bigint[], x2: boolean): bigint {
           if (site === 0n) {
             const head2 = rt.stackTop(headStack);
             headStack = rt.stackPop(headStack);
-            const r3 = result;
+            const r3: bigint = result;
             result = head2 + r3;
             continue;
           } else if (site === 1n) {
             const head3 = rt.stackTop(headStack);
             headStack = rt.stackPop(headStack);
-            const r22 = result;
+            const r22: bigint = result;
             result = 2n * head3 + r22;
             continue;
           } else {
@@ -299,7 +299,7 @@ export function triangle(x: bigint): bigint {
           depth = rt.natSub(depth, 1n);
           const n2 = rt.stackTop(nStack);
           nStack = rt.stackPop(nStack);
-          const r2 = result;
+          const r2: bigint = result;
           result = n2 + 1n + r2;
           continue;
         }
@@ -373,7 +373,7 @@ export function isort(x: readonly bigint[]): readonly bigint[] {
           depth = rt.natSub(depth, 1n);
           const head2 = rt.stackTop(headStack);
           headStack = rt.stackPop(headStack);
-          const r2 = result;
+          const r2: readonly bigint[] = result;
           result = insert(head2, r2);
           continue;
         }
@@ -405,7 +405,7 @@ export function joinWith(sep: string, x: readonly string[]): string {
           headStack = rt.stackPop(headStack);
           const sep2 = rt.stackTop(sepStack);
           sepStack = rt.stackPop(sepStack);
-          const r2 = result;
+          const r2: string = result;
           result = head2 + sep2 + r2;
           continue;
         }
@@ -424,7 +424,7 @@ export function joinWith(sep: string, x: readonly string[]): string {
             headStack = rt.stackPop(headStack);
             const sep3 = rt.stackTop(sepStack);
             sepStack = rt.stackPop(sepStack);
-            const r3 = result2;
+            const r3: string = result2;
             result2 = head3 + sep3 + r3;
             continue;
           }

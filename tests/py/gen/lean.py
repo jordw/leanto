@@ -357,6 +357,39 @@ def list_idx_of_[A](inst: BEq[A], a2: A, l: tuple[A, ...]) -> int | None:
     return list_find_idx__go(lambda x: inst.beq(x, a2), l, 0)
 
 
+def _list_erase_dups_by_loop[A](r: Callable[[A, A], bool], a2: tuple[A, ...], a3: tuple[A, ...]) -> tuple[A, ...]:
+    """Lean: `List.eraseDupsBy.loop` (Init/Data/List/Basic.lean:2271)."""
+    if len(a2) == 0:
+        return a3[::-1]
+    else:
+        head = a2[0]
+        tail = a2[1:]
+        if any(r(head, a4) for a4 in a3):
+            return _list_erase_dups_by_loop(r, tail, a3)
+        else:
+            return _list_erase_dups_by_loop(r, tail, rt.list_cons(head, a3))
+
+
+def _list_erase_dups_by_loop_owned[A](r: Callable[[A, A], bool], a2: tuple[A, ...], a3: tuple[A, ...]) -> tuple[A, ...]:
+    """Lean: `List.eraseDupsBy.loop.owned` (Init/Data/List/Basic.lean:2271)."""
+    if len(a2) == 0:
+        a3 = rt.freeze(a3)
+        return a3[::-1]
+    else:
+        head = a2[0]
+        tail = a2[1:]
+        if any(r(head, a4) for a4 in a3):
+            return _list_erase_dups_by_loop_owned(r, tail, a3)
+        else:
+            a3 = rt.freeze(a3)
+            return _list_erase_dups_by_loop(r, tail, rt.list_cons(head, a3))
+
+
+def list_erase_dups[A](inst: BEq[A], as2: tuple[A, ...]) -> tuple[A, ...]:
+    """Lean: `List.eraseDups` (Init/Data/List/Basic.lean:2279)."""
+    return _list_erase_dups_by_loop_owned(lambda x1, x2: inst.beq(x1, x2), as2, rt.own(()))
+
+
 def fin_add(n: int, x: int, x2: int) -> int:
     """Lean: `Fin.add` (Init/Data/Fin/Basic.lean:82)."""
     val = x

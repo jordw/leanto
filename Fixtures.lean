@@ -17,6 +17,7 @@ import Fixtures.Updates
 import Fixtures.UnusedParam
 import Fixtures.Visibility
 import Fixtures.UserInstances
+import Fixtures.JsonNames
 import Fixtures.Fuzz
 
 /-!

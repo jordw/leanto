@@ -43,7 +43,7 @@ export function vecMap(v: readonly bigint[]): readonly bigint[] {
 }
 
 /** Lean: `Fixtures.Finite.AssocMap.find?` (Fixtures/Finite.lean:33) */
-export function AssocMap_find_<K, V>(inst: BEq<K>, m: AssocMap<K, V>, k: K): V | null {
+export function AssocMap_find_<K extends {}, V extends {}>(inst: BEq<K>, m: AssocMap<K, V>, k: K): V | null {
   return rt.optionMap((x: readonly [K, V]): V => x[1], m.pairs.find((x3: readonly [K, V]): boolean => inst.beq(x3[0], k)) ?? null);
 }
 

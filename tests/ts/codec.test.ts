@@ -22,17 +22,19 @@ import { order } from "./gen/Fixtures/Classes.ts";
 import { MoneyCodec } from "./gen/Fixtures/Classes.codec.ts";
 import { split } from "./gen/Fixtures/Lib.ts";
 import { OrderCodec } from "./gen/Fixtures/Lib.codec.ts";
-import { bumpA, mkItem, narrow, oddSample, widths } from "./gen/Fixtures/Regress.ts";
-import { LabeledCodec, NarrowCodec, OddCodec, PtCodec as RPtCodec, WideCodec } from "./gen/Fixtures/Regress.codec.ts";
+import { bumpA, meters, mkItem, narrow, oddSample, widths } from "./gen/Fixtures/Regress.ts";
+import { LabeledCodec, MeterCodec, NarrowCodec, OddCodec, PtCodec as RPtCodec, WideCodec } from "./gen/Fixtures/Regress.codec.ts";
 import { ColorCodec, PtCodec as SPtCodec, SuitCodec } from "./gen/Fixtures/Semantics.codec.ts";
 import { PosNat_one, swap } from "./gen/Fixtures/Spike.ts";
 import { PairCodec, PosNatCodec, ShapeCodec } from "./gen/Fixtures/Spike.codec.ts";
-import { Expr_chain, Tree_full, Tree_path, Value_sample } from "./gen/Fixtures/Trees.ts";
-import { ExprCodec, TreeCodec, ValueCodec } from "./gen/Fixtures/Trees.codec.ts";
+import { Chain_down, Expr_chain, Tree_full, Tree_path, Value_sample } from "./gen/Fixtures/Trees.ts";
+import { ChainCodec, ExprCodec, TreeCodec, ValueCodec, decodeChain } from "./gen/Fixtures/Trees.codec.ts";
 import { mkSlots, parseNested } from "./gen/Fixtures/NestedOption.ts";
 import { SlotsCodec } from "./gen/Fixtures/NestedOption.codec.ts";
 import { holderOfOpts, mkHolder, parseOpts } from "./gen/Fixtures/GenericOption.ts";
 import { Holder_at_OptionTCodec } from "./gen/Fixtures/GenericOption.codec.ts";
+import { mkDir, mkRate, mkShapes } from "./gen/Fixtures/JsonNames.ts";
+import { DirCodec as NDirCodec, RateCodec as NRateCodec, ShapeCodec as NShapeCodec } from "./gen/Fixtures/JsonNames.codec.ts";
 import { OrderingCodec } from "./gen/Lean.codec.ts";
 
 interface Vector { kind: string; args: string[]; json: string }
@@ -105,6 +107,7 @@ const kinds: Record<string, (args: string[]) => Case> = {
   "regress.wide": () => c(rt.prodCodec(NarrowCodec, WideCodec), [narrow(bumpA(wide)), bumpA(wide)]),
   "regress.pt": () => c(rt.listCodec(RPtCodec), [{ x: 0n, y: -5n }, { x: 7n, y: 123456789012345678901234567890n }]),
   "regress.widths": () => c(rt.prodCodec(rt.uintCodec(8), rt.uintCodec(64)), widths(4294967295n)),
+  "regress.meters": ([n]) => c(rt.listCodec(MeterCodec), meters(BigInt(n!))),
   "semantics.pt": () => c(SPtCodec, { x: -1n, y: 1n }),
   "semantics.enums": () => c(rt.prodCodec(SuitCodec, rt.listCodec(ColorCodec)), ["spades", ["red", "blue"]]),
   "lib.split": () => c(rt.prodCodec(rt.listCodec(OrderCodec), rt.listCodec(OrderCodec)), split([
@@ -130,6 +133,10 @@ const kinds: Record<string, (args: string[]) => Case> = {
   "builtin.map": () => c(rt.mapCodec(rt.prodCodec(rt.stringCodec, rt.natCodec), rt.boolCodec),
     rt.mapOf<readonly [string, bigint], boolean>([[["b", 2n], true], [["a", 10n], false], [["a", 9n], true]])),
   "builtin.set": () => c(rt.setCodec(rt.stringCodec), rt.setOfList(["z", "é", "𝄞", "", "a"])),
+  // JSON keys and tags are Lean's names, not the generated identifiers (`δ`, not `d`)
+  "names.rate": ([n]) => c(NRateCodec, mkRate(BigInt(n!))),
+  "names.shapes": ([n]) => c(rt.listCodec(NShapeCodec), mkShapes(BigInt(n!))),
+  "names.dir": ([n]) => c(NDirCodec, mkDir(BigInt(n!))),
   "builtin.unit": () => c(rt.unitCodec, undefined),
 };
 
@@ -143,6 +150,10 @@ test(`codecs agree with Lean's encoding on ${vectors.length} values`, () => {
     const label = `${v.kind} ${v.args.join(" ")}`;
     assert.ok(same(codec.decode(JSON.parse(v.json)), value), `${label}: decode(Lean's JSON) differs`);
     assert.equal(JSON.stringify(codec.encode(value)), v.json, `${label}: encode differs`);
+    assert.equal(rt.stringifyJson(codec.encode(value)), v.json, `${label}: stringifyJson differs`);
+    // the same on the work stack (what encode/decode fall back to on deep values)
+    assert.ok(same(rt.decodeIterative(codec, JSON.parse(v.json)), value), `${label}: decodeIterative(Lean's JSON) differs`);
+    assert.equal(JSON.stringify(rt.encodeIterative(codec, value)), v.json, `${label}: encodeIterative differs`);
   }
   assert.deepEqual([...seen].sort(), Object.keys(kinds).sort(), "a TS case has no Lean vector");
 });
@@ -223,8 +234,14 @@ test("decoders reject malformed input with the JSON path", () => {
     [rt.natCodec as rt.Codec<unknown>, "007", `$: expected a Nat as a string of decimal digits, got the string "007"`],
     [rt.intCodec as rt.Codec<unknown>, "-0", `$: expected an Int as a string of decimal digits, got the string "-0"`],
     [rt.uintCodec(8) as rt.Codec<unknown>, "256", "$: 256 is out of range for UInt8"],
+    // more digits than the bound: rejected before parsing, and not echoed (TS audit #17)
+    [rt.uintCodec(8) as rt.Codec<unknown>, "1234", "$: 123… (4 digits) is out of range for UInt8"],
+    [rt.uintCodec(64) as rt.Codec<unknown>, "9".repeat(1_000_000), `$: ${"9".repeat(20)}… (1000000 digits) is out of range for UInt64`],
+    [rt.uintCodec(8) as rt.Codec<unknown>, "0256", `$: expected a UInt8 as a string of decimal digits, got the string "0256"`],
     [ShapeCodec as rt.Codec<unknown>, { tag: "square" }, `$.tag: expected a constructor of Shape ("circle", "rect", "empty"), got the string "square"`],
     [ShapeCodec as rt.Codec<unknown>, { tag: "rect", w: "1" }, `$: missing field "h"`],
+    // an inherited tag is not the value's own (TS audit #17)
+    [ShapeCodec as rt.Codec<unknown>, Object.create({ tag: "rect" }), `$.tag: expected a constructor of Shape ("circle", "rect", "empty"), got nothing`],
     [TierCodec as rt.Codec<unknown>, "platinum", `$: expected a constructor of Tier ("basic", "silver", "gold"), got the string "platinum"`],
     [rt.charCodec as rt.Codec<unknown>, "ab", `$: expected a Char (a string of one code point), got the string "ab"`],
     [rt.charCodec as rt.Codec<unknown>, "\uD800", `$: expected a Char (a string of one code point), got the string "\\ud800"`],
@@ -238,10 +255,99 @@ test("decoders reject malformed input with the JSON path", () => {
       `$.msg.b.node: expected a Nat as a string of decimal digits, got the string "x"`],
   ];
   for (const [codec, j, message] of bad) {
-    assert.throws(() => codec.decode(j), (e: unknown) => {
-      assert.ok(e instanceof rt.DecodeError);
-      assert.equal(e.message, message);
-      return true;
-    }, JSON.stringify(j));
+    for (const decode of [(x: unknown) => codec.decode(x), (x: unknown) => rt.decodeIterative(codec, x)]) {
+      assert.throws(() => decode(j), (e: unknown) => {
+        assert.ok(e instanceof rt.DecodeError);
+        assert.equal(e.message, message);
+        return true;
+      }, JSON.stringify(j));
+    }
+  }
+});
+
+// Nesting deeper than the call stack (TS audit #9): a decoder that runs out
+// of stack throws a DecodeError, an encoder a RangeError that says why,
+// never the host's "Maximum call stack size exceeded".
+test("nesting deeper than the call stack is a DecodeError, not a stack overflow", () => {
+  // a host codec built with rt.codec that recurses on the host's stack:
+  // `n` nested one-element arrays around null
+  const nest: rt.Codec<number> = rt.codec({
+    encode: (n) => n === 0 ? null : [nest.encode(n - 1)],
+    decode: (j, path) => j === null ? 0 :
+      Array.isArray(j) && j.length === 1 ? 1 + nest.decode(j[0], `${path}[0]`) : rt.unitCodec.decode(j, path) ?? 0,
+  });
+  const k = 100_000;
+  const hostile = JSON.parse("[".repeat(k) + "null" + "]".repeat(k)) as unknown;
+  const deep = (e: unknown) => e instanceof rt.DecodeError && e.path === "$" && e.message === "$: nested too deeply";
+  assert.throws(() => nest.decode(hostile), deep);
+  assert.throws(() => rt.listCodec(nest).decode([hostile]), (e) => e instanceof rt.DecodeError && /nested too deeply/.test(e.message));
+  assert.throws(() => nest.encode(k), (e) => e instanceof RangeError && /nested too deeply to encode/.test(e.message));
+  // the codec still works afterwards
+  assert.equal(nest.decode([[null]]), 2);
+  // a generated codec given a hostile chain 100,000 deep, malformed at the
+  // bottom: decoded on the work stack down to the bottom, reported there
+  const d = 100_000;
+  const chain = JSON.parse('{"tag":"link","n":"0","next":'.repeat(d) + '"x"' + "}".repeat(d)) as unknown;
+  const atBottom = (e: unknown) => e instanceof rt.DecodeError && e.path === "$" + ".next".repeat(d) &&
+    e.message.endsWith(`: expected a Chain (an object with a "tag"), got the string "x"`);
+  assert.throws(() => ChainCodec.decode(chain), atBottom);
+  assert.throws(() => decodeChain(chain), atBottom);
+  assert.throws(() => rt.listCodec(ChainCodec).decode([chain]), (e) => e instanceof rt.DecodeError && e.path.startsWith("$[0].next.next"));
+});
+
+// Deep values computed by Lean (tests/vectors/DeepCodecs.lean): a Tree
+// nested through List and a Chain through Option, 1,000 deep with Lean's
+// JSON, and 100,000 deep with its length and FNV-1a hash (TS audit #9).
+interface DeepVector { kind: string; args: string[]; json?: string; bytes?: number; fnv1a?: number }
+const deepVectors: DeepVector[] = JSON.parse(
+  readFileSync(new URL("../vectors/deepcodecs.json", import.meta.url), "utf8"));
+const deepKinds: Record<string, (n: bigint) => Case> = {
+  "trees.path": (n) => c(TreeCodec, Tree_path(n)),
+  "trees.chain": (n) => c(ChainCodec, Chain_down(n)),
+};
+
+/** `same` without recursion, for values deeper than the call stack (no maps). */
+function sameDeep(a: unknown, b: unknown): boolean {
+  const todo: [unknown, unknown][] = [[a, b]];
+  for (let p = todo.pop(); p !== undefined; p = todo.pop()) {
+    const [x, y] = p;
+    if (typeof x !== "object" || x === null || typeof y !== "object" || y === null) {
+      if (x !== y) return false;
+      continue;
+    }
+    if (Array.isArray(x) !== Array.isArray(y)) return false;
+    const kx = Object.keys(x).sort(); const ky = Object.keys(y).sort();
+    if (kx.join("\0") !== ky.join("\0")) return false;
+    for (const k of kx) todo.push([(x as Record<string, unknown>)[k], (y as Record<string, unknown>)[k]]);
+  }
+  return true;
+}
+
+/** 32-bit FNV-1a of the UTF-8 bytes of `s`, as DeepCodecs.lean computes it. */
+function fnv1a(s: string): number {
+  let h = 2166136261;
+  for (const b of new TextEncoder().encode(s)) h = Math.imul(h ^ b, 16777619) >>> 0;
+  return h;
+}
+
+test(`deep values: the codecs agree with Lean on ${deepVectors.length} values up to 100,000 deep`, () => {
+  assert.deepEqual([...new Set(deepVectors.map((v) => v.kind))].sort(), Object.keys(deepKinds).sort());
+  for (const v of deepVectors) {
+    const { codec, value } = deepKinds[v.kind]!(BigInt(v.args[0]!));
+    const label = `${v.kind} ${v.args.join(" ")}`;
+    // JSON.stringify runs out of stack at 100,000 deep (Node 24): rt.stringifyJson
+    const text = rt.stringifyJson(codec.encode(value));
+    if (v.json !== undefined) {
+      assert.equal(text, v.json, `${label}: encode differs`);
+      assert.equal(rt.stringifyJson(rt.encodeIterative(codec, value)), v.json, `${label}: encodeIterative differs`);
+      assert.ok(sameDeep(rt.decodeIterative(codec, JSON.parse(v.json)), value), `${label}: decodeIterative differs`);
+    } else {
+      assert.equal(new TextEncoder().encode(text).length, v.bytes, `${label}: encoded length differs`);
+      assert.equal(fnv1a(text), v.fnv1a, `${label}: encoded text differs (FNV-1a)`);
+    }
+    // `text` is Lean's (above): decode it, and encode the result back
+    const back = codec.decode(JSON.parse(text));
+    assert.ok(sameDeep(back, value), `${label}: decode(Lean's JSON) differs`);
+    assert.equal(rt.stringifyJson(codec.encode(back)), text, `${label}: encode ∘ decode differs`);
   }
 });

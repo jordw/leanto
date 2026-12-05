@@ -20,6 +20,13 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 
 ### Added
 
+- TypeScript: `rt.uint(bits, n)` and `rt.str(s)` for app input, beside
+  `rt.nat` and `rt.int`: an out-of-range `UInt8`…`UInt64` or a string with
+  a lone surrogate throws a `RangeError` at the boundary instead of flowing
+  into generated code, which trusts its arguments (TS audit #15, partly).
+- TypeScript: `rt.mapEquals`, `rt.valueEquals` and `rt.toMap`, to compare
+  maps from generated code in host tests: `assert.deepStrictEqual` says any
+  two such maps are equal (docs/typescript.md) (TS audit #6).
 - Tree recursion over a recursive type (`l.size + r.size`) and mutual
   recursion (`isEven`/`isOdd`, evaluators over `mutual` types) no longer
   use the host's stack below a depth of 200: deeper calls run as a loop
@@ -240,6 +247,16 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
   the `Lean` module goes from 126 functions to 61 (TypeScript 1131 lines to
   725, Ruby 1121 to 727, Python 1044 to 660, Rust 1020 to 656, Java 1156 to
   769, Go 1131 to 710), with a new conformance case covering the helpers.
+- TypeScript: a generated map or set type is `rt.HashMap<K, V>`, a
+  `ReadonlyMap` with a type-only brand that only generated code and
+  `rt.mapOf`/`rt.mapOfList`/`rt.setOfList` produce, so tsc rejects a host
+  `new Map(...)`: with structure or pair keys a host `Map` compares keys by
+  identity and lookups silently missed. Lookups with an object key on a
+  host `Map` passed past the brand throw a `TypeError` (TS audit #3).
+- TypeScript: exported generic functions bound their type parameters
+  `extends {}`, so tsc rejects `lastOf<bigint | null>` and
+  `lastOf<undefined>`, which changed what `Option` means inside (TS audit
+  #12).
 
 ### Fixed
 
@@ -291,6 +308,76 @@ From the Go backend audit (audit/go/REPORT.md):
   on `rt.Option`, `rt.Except` and `rt.HashMap` it returns an error (it
   wrote `{}` and read back zero values without one).
 - `rt.StackPop` clears the slot it pops (it kept the value alive).
+
+- TypeScript: `String.find`/`find?`/`Pos.find` with a string pattern is
+  linear on non-ASCII text (the host's `indexOf`); it compared the pattern
+  at every byte offset, 2.3 s at 80 KB (TS audit #4).
+- TypeScript: a map version the host keeps no longer keeps every later
+  update of the map (+36 MB per 100,000 updates of a 10-key map); it holds
+  O(n) (TS audit #5).
+- TypeScript: the UTF-8 copies of strings whose positions were read are
+  dropped once the host's synchronous code is done, instead of staying
+  held by the runtime module (~200 MB after four searches in 20 MB
+  strings); `TextEncoder`/`TextDecoder` are made on first use, not at
+  import (TS audit #13).
+- TypeScript: a bundler drops the runtime's map code (`PMap`, `ValueMap`)
+  from a program that uses no map: the `console.log` hook is installed on
+  the first map made instead of being a computed method name (TS audit #16).
+- TypeScript codecs: `UInt8`…`UInt64` reject a string with more digits than
+  the type's bound before parsing it (a 10^6-digit string took 350 ms and
+  was echoed in full in the error), and a union's `tag` must be the
+  object's own property, as fields already were (TS audit #17).
+- A function value applied to fewer arguments than it takes (`xs.filter
+  (f k)`, and Lean's own `List.eraseDups`, which crashed on every type) is
+  a lambda over the missing ones in every language; applied to more, a call
+  of the call (TS audit #1).
+- JSON keys and union tags are Lean's own names in every language's
+  codecs: a field `δ`, `x'`, `_hidden` or `__proto__` (generated as `d`,
+  `x_`, `hidden`, `proto__`) was written and read under the generated name,
+  so codecs rejected Lean's JSON (TS audit #2; the same fix as FZ-03 below,
+  found independently: one implementation is kept, `Field.jsonKey`; a
+  TypeScript `__proto__` key is written as a computed key, which a quoted
+  one would turn into the object's prototype).
+- TypeScript: declarations named like the JavaScript globals generated code
+  calls (`String`, `BigInt`, `Number`, `Math`, …) get a `_` instead of
+  shadowing them (TS audit #8).
+- Types whose identifiers collide (`P₁` and `P₂` are both `P_`) are
+  numbered (`P_`, `P_2`) in TypeScript, Ruby, Python and Java, as functions
+  were (Ruby silently replaced one class by the other); type parameters that
+  print alike (`{a A}`) or like a type they see (`t` beside a structure
+  `T`) are renamed in every language (TS audit #11).
+- TypeScript: no unreachable `break;` after a loop (TS7027 with
+  `allowUnreachableCode: false`); tests/ts now type-checks with the
+  audit's strictest settings (TS audit #14).
+- A parameter whose Lean name starts with a character that is not a letter
+  or digit (`η`) no longer collides with another once the backends prefix
+  unused ones with `_` (a duplicate parameter in TypeScript, the wrong
+  argument silently in Ruby).
+- TypeScript: a pair's unused half in `fun (k, _) => …` is not declared
+  (TS6133); a recursion through `Option.map` types its loop temporary
+  (TS7022); a `BEq` instance shared between `!=` and `HashMap.insert` no
+  longer reaches the insert as an argument (`rt.map_insert(inst, …)`); a
+  `const` of a list of enum values is annotated (TS2322).
+- TypeScript runtime: `HashMap.union` with a plain map of object keys keys
+  them by value; `all`/`any` and set equality stop at the first answer
+  without copying the map first.
+- TypeScript codecs: values nested deeper than the JavaScript call stack
+  round-trip. A `Chain`/`Tree` 100,000 deep, which Lean encodes, used to fail
+  with `RangeError: Maximum call stack size exceeded` (decode at ~4,000
+  levels, encode at ~9,000). The outermost `encode`/`decode` now falls back to
+  an explicit work stack (generated `encodeSteps`/`decodeSteps`), and
+  `rt.stringifyJson` writes JSON at any depth (Node 24's `JSON.stringify`
+  overflows at 100,000). A stack overflow that remains (a hand-written codec
+  that recurses) is `rt.DecodeError` (`"$: nested too deeply"`), not a
+  `RangeError`. Generated codecs use `rt.uint8Codec`…`rt.uint64Codec`
+  instead of calling `rt.uintCodec(b)` per value, and `rt.listCodec(c)` and
+  the other combinators return one codec per argument (TS audit #9, #17).
+- `USize` is a `UInt64` in every language, as in Lean on a 64-bit platform
+  (the only kind leanto supports): its arithmetic wraps at 2^64 (`(1 :
+  USize) + (2^64 - 1)` was `2^64`, now `0`), `USize.ofNat` wraps, the
+  conversions to and from `UInt8`…`UInt64` work, and a `USize` field's
+  codec is `UInt64`'s (below 2^64). The index of a `for` loop over an
+  array stays a `Nat`: loops generate the same code (TS audit #7).
 
 ### Changed (Go)
 
@@ -451,9 +538,6 @@ From the Go backend audit (audit/go/REPORT.md):
   state with more than 65536 events stops the search with an error instead
   of replaying a different run. The Raft model hashes its ghost elections
   as a set, as its `BEq` compares them.
-- `leanto check` and `leanto summary` accept paths: `Specs/`,
-  `./Specs/Money.lean` and `Specs/Money` used to fail ("import failed,
-  trying to import module with anonymous name").
 
 ## [0.2.0] - 2026-11-30
 

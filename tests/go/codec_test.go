@@ -21,6 +21,7 @@ import (
 	"leanto.gen/fixtures/bounded"
 	"leanto.gen/fixtures/classes"
 	"leanto.gen/fixtures/genericoption"
+	"leanto.gen/fixtures/jsonnames"
 	"leanto.gen/fixtures/lib"
 	"leanto.gen/fixtures/nestedoption"
 	"leanto.gen/fixtures/regress"
@@ -133,6 +134,8 @@ func kase(kind string, args []string) check {
 			{X: n(0), Y: z(-5)}, {X: n(7), Y: rt.IntFromString("123456789012345678901234567890")}})
 	case "regress.widths":
 		return c(rt.ProdCodec(rt.Uint8Codec(), rt.Uint64Codec()), regress.Widths(4294967295))
+	case "regress.meters":
+		return c(rt.ListCodec(regress.MeterCodec()), regress.Meters(natOf(args[0])))
 	case "semantics.pt":
 		return c(semantics.PtCodec(), semantics.Pt{X: z(-1), Y: n(1)})
 	case "semantics.enums":
@@ -182,6 +185,13 @@ func kase(kind string, args []string) check {
 		return c(genericoption.HolderAtOptionTCodec(rt.NatCodec()), genericoption.MkHolder(genericoption.ParseOpts(args[0])))
 	case "generic.holderOpts":
 		return c(genericoption.HolderAtOptionTCodec(rt.NatCodec()), genericoption.HolderOfOpts(genericoption.ParseOpts(args[0])))
+	// JSON keys and tags are Lean's names, not the generated identifiers
+	case "names.rate":
+		return c(jsonnames.RateCodec(), jsonnames.MkRate(natOf(args[0])))
+	case "names.shapes":
+		return c(rt.ListCodec(jsonnames.ShapeCodec()), jsonnames.MkShapes(natOf(args[0])))
+	case "names.dir":
+		return c(jsonnames.DirCodec(), jsonnames.MkDir(natOf(args[0])))
 	case "trees.full":
 		return c(trees.TreeCodec(), trees.TreeFull(natOf(args[0]), natOf(args[1]), "n"))
 	case "trees.path":
@@ -211,7 +221,7 @@ func TestCodecsAgreeWithLeansEncodingOnEveryVector(t *testing.T) {
 		chk(t, v.JSON, v.Kind+" "+strings.Join(v.Args, " "))
 	}
 	// the TypeScript test's kinds: every one has vectors
-	eq(t, len(seen), 43, "kinds seen")
+	eq(t, len(seen), 47, "kinds seen")
 }
 
 // random is a small seeded generator (the TypeScript and Rust tests').
