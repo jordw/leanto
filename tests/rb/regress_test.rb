@@ -55,12 +55,12 @@ class RegressTest < Minitest::Test
     assert_equal [[1, -2], [3], []], [0, 1, 2].map { R.row([[1, -2], [3]], _1) }
   end
 
-  # lean.rb (`module Lean`) loads even when a module `Lean::Data` exists
-  # first: it writes `::Data.define`
+  # lean_lib.rb (`module Fixtures::LeanLib`) loads even when a module
+  # `Fixtures::LeanLib::Data` exists first: it writes `::Data.define`
   def test_data_define_with_a_data_module_loaded_first
-    lean = File.expand_path("gen/lean.rb", __dir__)
-    script = "module Lean; module Data; end; end; require #{lean.dump}; " \
-             "print Lean::BEq.new(beq: 1).beq"
+    lean = File.expand_path("gen/fixtures/lean_lib.rb", __dir__)
+    script = "module Fixtures; module LeanLib; module Data; end; end; end; require #{lean.dump}; " \
+             "print Fixtures::LeanLib::BEq.new(beq: 1).beq"
     out, err, status = Open3.capture3(RbConfig.ruby, "-w", "-e", script)
     assert status.success?, err
     assert_equal "1", out
@@ -73,7 +73,7 @@ class RegressTest < Minitest::Test
     assert_equal R::Narrow.new(a: 1, b: 2), R.narrow(R::Wide.new(a: 1, b: 2, c: 3))
     assert_equal R::Wide.new(a: 2, b: 2, c: 3), R.bump_a(R::Wide.new(a: 1, b: 2, c: 3))
     assert_equal %w[x1 ?], [R.label_of(R.mk_item("x")), R.label_of(R::Labeled::Blank.new)]
-    assert_equal [4, 6, 406, 12], [R.foo_(3), R.foo_2(3), R.foo_both(3), R.doubles(1, 2)]
+    assert_equal [4, 6, 406, 12], [R.foo?(3), R.foo_(3), R.foo_both(3), R.doubles(1, 2)]
   end
 
   def test_utf8_bytes_and_uint_width_conversions

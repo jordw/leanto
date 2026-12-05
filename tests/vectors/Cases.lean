@@ -101,7 +101,7 @@ def main : IO Unit := do
   let perfs := ["consLoop", "consShared", "consRec", "matchRec", "tailHelper", "dropLoop", "parserRest", "loopRest", "prependLoop",
     "pushLoop", "pushShared", "setLoop", "pushCalls", "pushField", "setField", "fieldPush", "stepLoop", "nestedField",
     "fieldShared", "strPush", "strAppend", "strLength", "posWalk", "posFields", "posFresh", "mapInsert",
-    "mapShared", "mapTwoVersions"].flatMap fun w => [0, 1, 7].map fun k => (s!"perf.{w}", toString k)
+    "mapShared", "mapTwoVersions", "mapGetPresent"].flatMap fun w => [0, 1, 7].map fun k => (s!"perf.{w}", toString k)
   -- hash tables in locals keyed by value (`Fixtures.MapKeys`)
   let keys := ["struct", "nested", "enum", "decEq", "pair", "strings", "loop", "lists"].flatMap fun w =>
     ["", "a", "ab,ab", "abc,xyz,abc,de", "héllo,😀,hello,𝄞x,ab,abcdefg,abc", "x,y,x,yy,zzz,y"].map (s!"keys.{w}", ·)

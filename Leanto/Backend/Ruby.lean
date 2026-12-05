@@ -60,7 +60,14 @@ def moduleMethods : List String := dataMethods ++ [
   "protected", "private_constant", "attr", "attr_reader", "attr_writer", "attr_accessor",
   "module_eval", "class_eval", "refine", "using", "autoload", "new", "allocate",
   "require", "require_relative", "raise", "loop", "lambda", "proc", "puts", "print", "p",
-  "format", "sprintf", "binding", "catch", "throw", "block_given"]
+  "format", "sprintf", "binding", "catch", "throw", "block_given",
+  -- hooks Ruby itself calls on a module (`singleton_method_added` runs for
+  -- every later `def`), and module methods the generated file calls
+  "method_missing", "respond_to_missing", "const_missing", "const_added", "method_added",
+  "method_removed", "method_undefined", "singleton_method_added", "singleton_method_removed",
+  "singleton_method_undefined", "private_class_method", "public_class_method", "included",
+  "extended", "prepended", "inherited", "instance_methods", "ruby2_keywords", "module_function",
+  "remove_method", "undef_method", "alias_method", "private_instance_methods", "freeze"]
 
 /-- `unitCents` → `unit_cents`, `instBEqMoney` → `inst_b_eq_money`,
 `Cluster_init_forInLoop` → `cluster_init_for_in_loop`. -/
@@ -90,7 +97,11 @@ def member (n : String) : String :=
 /-- A module function. -/
 def methodName (n : String) : String :=
   let s := snake n
-  if keywords.contains s || moduleMethods.contains s then s ++ "_" else s
+  -- `nil?`, `respond_to_missing?`: the name without its `?` or `!` is the
+  -- one checked (`moduleMethods` lists them so), the `_` goes before it
+  let (base, suf) := if s.length > 1 && (s.endsWith "?" || s.endsWith "!") then
+      ((s.dropEnd 1).toString, (s.takeEnd 1).toString) else (s, "")
+  if keywords.contains base || moduleMethods.contains base then base ++ "_" ++ suf else s
 
 def constName (s : String) : String :=
   let s := TS.sanitize s
@@ -98,16 +109,34 @@ def constName (s : String) : String :=
   | c :: rest => if c.isAlpha then String.ofList (c.toUpper :: rest) else "C" ++ s
   | [] => "C"
 
+/-- Where the generated modules go. -/
+structure Layout where
+  /-- The Ruby module of the IR module `Lean` (what the code uses from Lean's
+  library): under the module generated (`leanto gen Billing`:
+  `Billing::LeanLib`), so that two generated trees loaded in one process
+  never share it. -/
+  lib : Name := `Lean
+  /-- Modules every generated module is nested in (`--rb-namespace`). -/
+  ns : List String := []
+
+/-- The Lean module whose Ruby module and file a module gets. -/
+def Layout.source (l : Layout) (m : Name) : Name := if m == `Lean then l.lib else m
+
+/-- The Ruby modules of a Lean module, outermost first
+(`Examples.Billing` → `Examples`, `Billing`). -/
+def Layout.consts (l : Layout) (m : Name) : List String :=
+  l.ns ++ (l.source m).components.map (constName ·.toString)
+
 /-- The Ruby module of a Lean module (`Examples.Billing` → `Examples::Billing`). -/
-def moduleConst (m : Name) : String :=
-  "::".intercalate (m.components.map (constName ·.toString))
+def Layout.moduleConst (l : Layout) (m : Name) : String := "::".intercalate (l.consts m)
 
 /-- The file of a Lean module, relative to the output root. -/
-def modulePath (m : Name) : String :=
-  "/".intercalate (m.components.map (snake ∘ TS.sanitize ∘ (·.toString))) ++ ".rb"
+def Layout.modulePath (l : Layout) (m : Name) : String :=
+  "/".intercalate ((l.source m).components.map (snake ∘ TS.sanitize ∘ (·.toString))) ++ ".rb"
 
-def relRequire (fromM : Name) (toPath : String) : String :=
-  let depth := fromM.components.length - 1
+/-- `toPath` (a file under the output root) relative to the file `fromPath`. -/
+def relRequire (fromPath : String) (toPath : String) : String :=
+  let depth := (fromPath.splitOn "/").length - 1
   let p := String.ofList (toPath.toList.take (toPath.length - 3))
   String.join (List.replicate depth "../") ++ p
 
@@ -126,6 +155,56 @@ def codableTypes (mods : Array Module) : Std.HashSet Name := Id.run do
         changed := true
   return ok
 
+/-- The name of a function before `methodName` and numbering: as TypeScript
+names it, except that a final `?` or `!` stays (Ruby has `valid?` and
+`get!`), and `'` is `_prime` (`get'` → `get_prime`), so that `get`,
+`get?`, `get!`, `get'` and `get_` are five different Ruby names. -/
+def fnIdent (mod n : Name) : String :=
+  let rec prime : Name → Name
+    | .str p s => .str (prime p) (s.replace "'" "_prime")
+    | .num p k => .num (prime p) k
+    | .anonymous => .anonymous
+  let mod := prime mod
+  match prime n with
+  | .str p s =>
+    if s.length > 1 && (s.endsWith "?" || s.endsWith "!") then
+      TS.declIdent mod (.str p (s.dropEnd 1).toString) ++ (s.takeEnd 1).toString
+    else TS.declIdent mod (.str p s)
+  | n => TS.declIdent mod n
+
+/-- Whether a function's Ruby name reads back as its Lean name: `countBelow`
+(`count_below`), `get_`, `valid?`; not `CountBelow`. -/
+def canonicalFn (mod n : Name) : Bool :=
+  let id := fnIdent mod n
+  id == methodName id || (id.front.isLower && !id.contains '_')
+
+/-- The order in which a module's functions get their Ruby names, a clash
+(`countBelow`, `CountBelow` and `count_below` are all `count_below`) being
+numbered in it: exported (`@[leanto]`) functions first, a canonical name
+(`canonicalFn`) before the others, then by Lean name. Not the declaration
+order, so that adding a function to a library never takes the name of an
+exported one, except a canonical one taking it from a non-canonical one
+(which `leanto gen` warns about: `fnClashes`). -/
+def fnOrder (m : Module) : List Name :=
+  let key (f : FnDecl) : Nat × String := (if canonicalFn m.name f.name then 0 else 1, f.name.toString)
+  let lt (a b : FnDecl) : Bool := let (x, y) := (key a, key b); x.1 < y.1 || (x.1 == y.1 && x.2 < y.2)
+  let ex := (m.fns.filter (·.exported)).toArray.qsort lt |>.toList
+  (ex ++ m.fns.filter (!·.exported)).map (·.name)
+
+/-- Exported functions of one module with the same Ruby name, numbered
+(`fnOrder`): a warning for each. -/
+def fnClashes (mods : Array Module) : List String := Id.run do
+  let mut out := []
+  for m in mods do
+    let mut seen : Std.HashMap String Name := {}
+    for n in fnOrder m do
+      unless m.fns.any (fun f => f.name == n && f.exported) do continue
+      let r := methodName (fnIdent m.name n)
+      if let some prev := seen[r]? then
+        out := out ++ [s!"warning: `{prev}` and `{n}` are both the Ruby method `{r}` of module `{m.name}`: `{prev}` keeps it, `{n}` is numbered; renaming one of them in Lean gives each its own name"]
+      else seen := seen.insert r n
+  return out
+
 /-! ## Printer state -/
 
 structure Symbol where
@@ -135,6 +214,7 @@ structure Symbol where
 
 structure Ctx where
   module : Name
+  layout : Layout := {}
   ind : Nat := 0
   symbols : Std.HashMap Name Symbol
   types : Std.HashMap Name TypeDecl
@@ -150,6 +230,9 @@ structure St where
   usesRt : Bool := false
   /-- Types of the locals of the function being printed (for record updates). -/
   locals : Std.HashMap String Ty := {}
+  /-- The compound field codecs of the codec being printed, each built once
+  into a local (`fc1`), by expression. -/
+  fieldCodecs : List (String × String) := []
 
 abbrev PM := ReaderT Ctx (StateM St)
 
@@ -159,17 +242,19 @@ def useSymbol (n : Name) : PM String := do
   | some s =>
     if s.module != ctx.module then
       modify fun st => { st with requires := st.requires.insert s.module }
-      return s!"{moduleConst s.module}{if s.isType then "::" else "."}{s.ident}"
+      -- absolute: a constant of the current module or of one around it
+      -- (a Lean type `Fixtures`, a module `X.Fixtures`) must not shadow it
+      return s!"::{ctx.layout.moduleConst s.module}{if s.isType then "::" else "."}{s.ident}"
     return s.ident
   | none => return methodName (TS.declIdent ctx.module n)
 
 def rt (f : String) : PM String := do
   modify fun st => { st with usesRt := true }
-  return s!"Leanto::Rt.{f}"
+  return s!"::Leanto::Rt.{f}"
 
 def rtConst (c : String) : PM String := do
   modify fun st => { st with usesRt := true }
-  return s!"Leanto::Rt::{c}"
+  return s!"::Leanto::Rt::{c}"
 
 def addLocal (n : String) (t : Ty) : PM Unit :=
   modify fun st => { st with locals := st.locals.insert n t }
@@ -230,6 +315,36 @@ def capturesLoopLocal (b : List Stmt) : Bool :=
   let bound := boundIn b
   let refs := lambdaRefsBlock false {} b
   refs.toList.any bound.contains
+
+/-- The elements of a chain of `list_cons`, and its tail unless it is `[]`. -/
+def consChain : IR.Expr → List IR.Expr × Option IR.Expr
+  | .prim "list_cons" [h, t] => let (hs, r) := consChain t; (h :: hs, r)
+  | .prim "list_nil" [] => ([], none)
+  | e => ([], some e)
+
+/-- The base of a chain of `array_push` unless it is empty, and the elements
+pushed, in order. -/
+def pushChain : IR.Expr → Option IR.Expr × List IR.Expr
+  | .prim "array_push" [a, x] => let (b, xs) := pushChain a; (b, xs ++ [x])
+  | .prim "array_empty" _ | .prim "list_nil" [] => (none, [])
+  | e => (some e, [])
+
+/-- `[a, b, c]`, broken into lines of about 100 columns when long (in a
+statement at indentation `ind`). -/
+def arrayLit (items : List String) (ind : Nat) : String := Id.run do
+  let one := "[" ++ ", ".intercalate items ++ "]"
+  if one.length ≤ 100 || items.length < 3 || items.any (·.contains '\n') then return one
+  let mut lines : Array String := #[]
+  let mut cur := ""
+  for it in items do
+    if cur.isEmpty then cur := it
+    else if 2 * ind + cur.length + it.length + 4 > 100 then
+      lines := lines.push (cur ++ ",")
+      cur := it
+    else cur := cur ++ ", " ++ it
+  lines := lines.push cur
+  let pad := String.join (List.replicate ind "  ")
+  return "[\n" ++ "\n".intercalate (lines.toList.map (pad ++ "  " ++ ·)) ++ "\n" ++ pad ++ "]"
 
 mutual
 partial def expr (e : IR.Expr) (prec : Nat := 0) : PM String := do
@@ -408,8 +523,21 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "list_length", [xs] | "array_size", [xs] => return (s!"{← expr xs 19}.length", 19)
   | "list_reverse", [xs] => return (s!"{← expr xs 19}.reverse", 19)
   | "list_nil", [] => return ("[]", 20)
-  | "list_cons", [h, t] => return (s!"[{← expr h 1}, *{← expr t 19}]", 20)
-  | "array_push", [a, x] => return (s!"[*{← expr a 19}, {← expr x 1}]", 20)
+  -- a chain of `::` or `push` is one literal: `[a, b, *t]`, `[*a, x, y]`
+  | "list_cons", [h, t] =>
+    let (xs, rest) := consChain t
+    let items ← (h :: xs).mapM (expr · 1)
+    let items ← match rest with
+      | some r => pure (items ++ ["*" ++ (← expr r 19)])
+      | none => pure items
+    return (arrayLit items (← read).ind, 20)
+  | "array_push", [a, x] =>
+    let (base, xs) := pushChain a
+    let items ← (xs ++ [x]).mapM (expr · 1)
+    let items ← match base with
+      | some b => pure (("*" ++ (← expr b 19)) :: items)
+      | none => pure items
+    return (arrayLit items (← read).ind, 20)
   | "n53_add", [x, y] => return (s!"{← rt "add_n53"}({← expr x 1}, {← expr y 1})", 20)
   | "n53_sub", [x, y] => return (s!"{← rt "sub_n53"}({← expr x 1}, {← expr y 1})", 20)
   | "n53_mul", [x, y] => return (s!"{← rt "mul_n53"}({← expr x 1}, {← expr y 1})", 20)
@@ -459,7 +587,7 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   -- a list built by `::` in reverse, a string built in place (Leanto/InPlace.lean)
   | "list_rev_own", [xs] | "list_unrev", [xs] => return (s!"{← expr xs 19}.reverse", 19)
   | "array_freeze", [xs] | "strbuf_str", [xs] => exprP xs
-  | "strbuf_of", [s] => return (s!"String.new({← expr s 1})", 19)
+  | "strbuf_of", [s] => return (s!"::String.new({← expr s 1})", 19)
   | "strbuf_push", [b, x] | "strbuf_append", [b, x] => return (s!"({← expr b 13} << {← expr x 14})", 20)
   | "list_sum", [xs] => return (s!"{← expr xs 19}.sum", 19)
   | "list_contains", [xs, x] => return (s!"{← expr xs 19}.include?({← expr x 1})", 19)
@@ -476,7 +604,7 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "list_take", [n, xs] => return (s!"{← rt "take"}({← args [n, xs]})", 19)
   | "list_dropn", [n, xs] => return (s!"{← rt "drop"}({← args [n, xs]})", 19)
   | "list_zip", [xs, ys] => return (s!"{← rt "zip"}({← args [xs, ys]})", 19)
-  | "list_replicate", [n, a] => return (s!"Array.new({← args [n, a]})", 19)
+  | "list_replicate", [n, a] => return (s!"::Array.new({← args [n, a]})", 19)
   -- `o&.then { … }`: nil stays nil
   | "option_map", [f@(.lambda _ _ [.return_ _]), o] => withFn (← expr o 19) "then" [] f "&."
   | "option_map", [f, o] => return (s!"{← rt "option_map"}({← args [f, o]})", 19)
@@ -616,8 +744,10 @@ partial def matchStmt (d : IR.Expr) (t : Ty) (arms : List Arm) (dflt : Option (L
       let pat := if isEnum then ":" ++ localId c else s!"{tyRef}::{ctorConst c}"
       let fty (f : String) : Ty := ((ctorFields c).find? (·.name == f)).map (·.ty) |>.getD .unit
       out := out ++ s!"{pad}when {pat}\n{← binds bs b (fun f => pure s!"{x}.{member f}") fty (ind + 1)}{← block b (ind + 1) tail}"
-    if let some b := dflt then
-      out := out ++ s!"{pad}else\n{← block b (ind + 1) tail}"
+    match dflt with
+    | some b => out := out ++ s!"{pad}else\n{← block b (ind + 1) tail}"
+    -- no Lean value gets here; a host value of another kind does
+    | none => out := out ++ s!"{pad}else\n{padOf (ind + 1)}{← rt "bad_ctor"}({x}, {strLit n.toString})\n"
     return out ++ s!"{pad}end\n"
   | _ => return s!"{pad}{← rt "unreachable"} # unsupported match\n"
 end
@@ -634,7 +764,10 @@ def typeDecl (d : TypeDecl) (ind : Nat) : PM String := do
   | .struct _ _ fs => return s!"{pad}{name} = {define fs}\n"
   | .enum _ cs _ => return s!"{pad}{name} = %i[{" ".intercalate (cs.map localId)}].freeze\n"
   | .union _ _ cs =>
-    let lines := cs.map fun c => s!"{pad}  {ctorConst c.name} = {define c.fields}\n"
+    -- each constructor's class includes the type's module, so that
+    -- `v.is_a?(Shape)` (and RBS's `Shape`) means any `Shape`
+    let self := "::" ++ "::".intercalate ((← read).layout.consts (← read).module ++ [name])
+    let lines := cs.map fun c => s!"{pad}  {ctorConst c.name} = {define c.fields} \{ include {self} }\n"
     return s!"{pad}module {name}\n{String.join lines}{pad}end\n"
 
 def fnDecl (f : FnDecl) (ind : Nat) : PM String := do
@@ -651,8 +784,41 @@ def fnDecl (f : FnDecl) (ind : Nat) : PM String := do
     | some l => s!" ({l.file}:{l.line})"
     | none => ""
   let sig := if ps.isEmpty then name else s!"{name}({", ".intercalate ps})"
+  let head := s!"{pad}# Lean: `{f.name}`{src}\n{pad}def {sig}\n"
+  -- a constant the host does not call: computed once, as Lean does, and
+  -- shared, frozen (Leanto/Own.lean then never updates it in place)
+  let atomic := match f.body with
+    | [.return_ (.lit _)] | [.return_ (.var _)] | [.return_ (.prim _ [])] => true
+    | _ => false
+  if ps.isEmpty && !f.exported && !atomic then
+    let base := ((name.splitOn ".").getLast!.replace "?" "_query").replace "!" "_bang"
+    let memo := "@" ++ String.ofList (base.toList.filter fun c => c.isAlphanum || c == '_')
+    let pad1 := padOf (ind + 1)
+    let value ← match f.body with
+      | [.return_ e] => withReader ({ · with ind := ind + 1 }) (expr e 1)
+      | b => pure s!"-> \{\n{← block b (ind + 2) true}{pad1}}.()"
+    let frozen ← rt "frozen"
+    return head ++ s!"{pad1}{← rt "memo"}(self, :{memo}) \{ {frozen}({value}) }\n{pad}end\n"
+  -- arguments from host code: numbers of the parameter's kind, strings in UTF-8
+  let checks ← if !f.exported then pure "" else do
+    let mut out := ""
+    for ((n, t), p) in f.params.zip ps do
+      if p.startsWith "_" then continue
+      let c? ← match t with
+        | .nat => pure (some s!"{← rt "nat!"}({p})")
+        | .int => pure (some s!"{← rt "int!"}({p})")
+        | .uint b => pure (some s!"{← rt "uint!"}({p}, {b})")
+        | .bounded false => pure (some s!"{← rt "n53!"}({p})")
+        | .bounded true => pure (some s!"{← rt "i53!"}({p})")
+        -- a string in another encoding (`File.binread`, a socket) as UTF-8
+        | .string => pure (some s!"{p} = {← rt "str!"}({p})")
+        | .char => pure (some s!"{p} = {← rt "char!"}({p})")
+        | _ => pure none
+      let _ := n
+      if let some c := c? then out := out ++ s!"{padOf (ind + 1)}{c}\n"
+    pure out
   let body ← block f.body (ind + 1) true
-  return s!"{pad}# Lean: `{f.name}`{src}\n{pad}def {sig}\n{body}{pad}end\n"
+  return head ++ s!"{checks}{body}{pad}end\n"
 
 /-! ## JSON codecs (docs/design.md §3.5)
 
@@ -713,16 +879,32 @@ partial def codecOfR (r : Refine) (t : Ty) : PM String := do
       return s!"{← useSymbol (codecSym n)}({", ".intercalate (← as.zipIdx.mapM fun (a, i) => sub i a)})"
     | t => codecOf t
 
+/-- The codec of a field: a compound one (`list_codec(item_codec)`) is built
+on first use and kept in a local of the codec's method (`(fc1 ||= …)`), not
+built again for every value. Lazily, since a recursive type's field codec
+needs the type's own. -/
+def fieldCodec (t : Ty) : PM String := do
+  let c ← codecOf t
+  if !c.contains '(' then return c
+  let known := (← get).fieldCodecs
+  let v ← match known.lookup c with
+    | some v => pure v
+    | none =>
+      let v := s!"fc{known.length + 1}"
+      modify fun st => { st with fieldCodecs := known ++ [(c, v)] }
+      pure v
+  return s!"({v} ||= {c})"
+
 /-- `"key" => <v.field, encoded>` -/
 def encField (f : Field) : PM String := do
   let v := s!"v.{member f.name}"
   let e ← match f.ty with
     | .string | .bool | .char => pure v
-    | t => pure s!"{← codecOf t}.encode_value({v})"
+    | t => pure s!"{← fieldCodec t}.encode_value({v})"
   return s!"{strLit f.jsonKey} => {e}"
 
 def decField (f : Field) : PM String := do
-  return s!"{member f.name}: {← rt "decode_field"}(o, path, {strLit f.jsonKey}, {← codecOfR f.refine f.ty})"
+  return s!"{member f.name}: {← rt "decode_field"}(o, path, {strLit f.jsonKey}, {← if f.refine.isPlain then fieldCodec f.ty else codecOfR f.refine f.ty})"
 
 /-- For each invariant of constructor `ctor` of type `n`, a line at `pad`
 that raises unless its check holds of the decoded value `v`. -/
@@ -786,15 +968,16 @@ def codecNew (d : TypeDecl) (tsName : String) (ind : Nat) : PM String := do
         let mut dec := dec0 ++ s!"{pad}    case {decTag}\n"
         for c in cs do
           let isLast := c.name == (cs.getLast?.map (·.name)).getD ""
-          let encW := if isLast then "else " else s!"when {tyRef}::{ctorConst c.name} then "
+          let encW := s!"when {tyRef}::{ctorConst c.name} then "
           let decW := if isLast then "else " else s!"when {strLit c.jsonTag} then "
           enc := enc ++ s!"{pad}    {encW}{← encArm c (ind + 2) encW.length}\n"
           let chk ← checkLines n c.name s!"{pad}      "
           if chk.isEmpty then
             dec := dec ++ s!"{pad}    {decW}{← decArm c (ind + 2) decW.length}\n"
           else
-            let decW := if isLast then "else" else s!"when {strLit c.name}"
+            let decW := if isLast then "else" else s!"when {strLit c.jsonTag}"
             dec := dec ++ s!"{pad}    {decW}\n{pad}      v = {← decArm c (ind + 3) 4}\n" ++ String.join chk ++ s!"{pad}      v\n"
+        enc := enc ++ s!"{pad}    else {← rt "bad_ctor"}(v, {strLit n.toString})\n"
         pure (enc ++ s!"{pad}    end\n", dec ++ s!"{pad}    end\n")
     | .enum .. => pure ("", "")
   return s!"{codec}.new(\n{pad}  lambda do |v|\n{enc}{pad}  end,\n{pad}  lambda do |j, path|\n{dec}{pad}  end\n{pad})"
@@ -807,17 +990,22 @@ def codecDecl (d : TypeDecl) (ind : Nat) : PM String := do
   match d, TSCodec.params d with
   | .enum _ cs ts, _ =>
     let table := ", ".intercalate (cs.map fun c => s!"{strLit (enumTag cs ts c)} => :{localId c}")
-    return doc ++ s!"{pad}def {name}\n{pad}  @{name} ||= {← rt "enum_codec"}({strLit tsName}, \{ {table} }.freeze)\n{pad}end\n"
+    return doc ++ s!"{pad}def {name}\n{pad}  {← rt "memo"}(self, :@{name}) \{ {← rt "enum_codec"}({strLit tsName}, \{ {table} }.freeze) }\n{pad}end\n"
   | _, [] =>
-    return doc ++ s!"{pad}def {name}\n{pad}  @{name} ||= {← codecNew d tsName (ind + 1)}\n{pad}end\n"
+    modify fun st => { st with fieldCodecs := [] }
+    let body ← codecNew d tsName (ind + 1)
+    let locals := String.join ((← get).fieldCodecs.map fun (_, v) => s!"{pad}  {v} = nil\n")
+    return doc ++ s!"{pad}def {name}\n{locals}{pad}  {← rt "memo"}(self, :@{name}) \{ {body} }\n{pad}end\n"
   | _, ps =>
     let vars := ps.map fun p => (p, codecVar p)
+    modify fun st => { st with fieldCodecs := [] }
     let body ← withReader ({ · with codecVars := vars }) (codecNew d tsName (ind + 1))
-    return doc ++ s!"{pad}def {name}({", ".intercalate (vars.map (·.2))})\n{pad}  {body}\n{pad}end\n"
+    let locals := String.join ((← get).fieldCodecs.map fun (_, v) => s!"{pad}  {v} = nil\n")
+    return doc ++ s!"{pad}def {name}({", ".intercalate (vars.map (·.2))})\n{locals}{pad}  {body}\n{pad}end\n"
 
 def printModule (m : Module) (symbols : Std.HashMap Name Symbol) (types : Std.HashMap Name TypeDecl)
-    (codable : Std.HashSet Name := {}) : String :=
-  let comps := m.name.components.map (constName ·.toString)
+    (codable : Std.HashSet Name := {}) (layout : Layout := {}) : String :=
+  let comps := layout.consts m.name
   let depth := comps.length
   let body : PM String := do
     let ts ← m.types.mapM (typeDecl · depth)
@@ -836,18 +1024,198 @@ def printModule (m : Module) (symbols : Std.HashMap Name Symbol) (types : Std.Ha
   -- always `::Data`: inside `module Init`, a generated `Init::Data` module
   -- (from `Init.Data.*`, loaded first or not) would shadow the class
   let dataConst := "::Data"
-  let ctx : Ctx := { module := m.name, symbols, types, dataConst, mod := m }
+  let ctx : Ctx := { module := m.name, layout, symbols, types, dataConst, mod := m }
   let (body, st) := (body.run ctx).run {}
-  let rtReq := if st.usesRt then [relRequire m.name "runtime.rb"] else []
-  let reqs := st.requires.toArray.qsort (fun a b => a.lt b) |>.toList.map fun mod => relRequire m.name (modulePath mod)
+  let here := layout.modulePath m.name
+  let rtReq := if st.usesRt then [relRequire here "runtime.rb"] else []
+  let reqs := st.requires.toArray.qsort (fun a b => a.lt b) |>.toList.map fun mod => relRequire here (layout.modulePath mod)
   let reqs := (rtReq ++ reqs).map fun r => s!"require_relative {strLit r}\n"
   let opens := String.join (comps.mapIdx fun i c => s!"{padOf i}module {c}\n")
   let closes := String.join ((List.range depth).reverse.map fun i => s!"{padOf i}end\n")
   let header := s!"# frozen_string_literal: true\n\n# @generated by leanto from `{m.name}`. Do not edit.\n"
   header ++ (if reqs.isEmpty then "" else "\n" ++ String.join reqs) ++ "\n" ++ opens ++ body ++ closes
 
-/-- All generated files: (root-relative path, contents). -/
-def generate (mods : Array Module) (codecs := true) : Array (String × String) := Id.run do
+/-! ## RBS signatures (`sig/`)
+
+`sig/<module path>.rbs` for each module: its types (structures as `Data`
+classes, an enum as a type alias of its symbols, a union as a module that
+its constructors' classes include) and its public module functions and
+codecs, with `sig/runtime.rbs` for the runtime's values (`Leanto::Rt::Ok`,
+`PMap`, `Codec`, …). `rbs validate` checks them (bin/test). -/
+
+def runtimeSig : String := include_str "../../runtime/rb/sig/leanto/runtime.rbs"
+
+/-- An RBS type variable: `α` → `T3b1` (RBS's must be ASCII and capitalised). -/
+def sigVar (v : String) : String :=
+  match v.toList with
+  | c :: rest => if c.isAlpha && rest.all (fun c => c.isAlphanum || c == '_') then v.capitalize
+    else "T" ++ String.join (v.toList.map fun c => String.ofList (Nat.toDigits 16 c.toNat))
+  | [] => "T"
+
+/-- The RBS type alias of an enum (lowercase): `Level` → `level`. -/
+def sigAlias (ident : String) : String := snake ident
+
+/-- `t?`, parenthesised unless atomic. -/
+def sigOpt (t : String) : String :=
+  if t.startsWith "(" || !t.any (fun c => c == ' ' || c == '|' || c == '^') then t ++ "?" else s!"({t})?"
+
+partial def sigTy (l : Layout) (symbols : Std.HashMap Name Symbol) (types : Std.HashMap Name TypeDecl) : Ty → String
+  | .nat | .int | .uint _ | .bounded _ | .index => "::Integer"
+  | .string | .char | .strBuf => "::String"
+  | .bool => "bool"
+  | .unit => "nil"
+  | .list t | .array t => s!"::Array[{sigTy l symbols types t}]"
+  | .option t =>
+    if t.nullable then s!"::Leanto::Rt::Some[{sigTy l symbols types t}]?" else sigOpt (sigTy l symbols types t)
+  | .except e a => s!"(::Leanto::Rt::Ok[{sigTy l symbols types a}] | ::Leanto::Rt::Err[{sigTy l symbols types e}])"
+  | .prod a b => s!"[{sigTy l symbols types a}, {sigTy l symbols types b}]"
+  | .map k v => s!"::Leanto::Rt::map[{sigTy l symbols types k}, {sigTy l symbols types v}]"
+  | .fn as r =>
+    let r := sigTy l symbols types r
+    s!"^({", ".intercalate (as.map (sigTy l symbols types))}) -> {r}"
+  | .var v => sigVar v
+  | .named n as =>
+    match symbols[n]? with
+    | none => "untyped"
+    | some sym =>
+      let path := "::" ++ l.moduleConst sym.module
+      match types[n]? with
+      | some (.enum ..) => s!"{path}::{sigAlias sym.ident}"
+      | _ =>
+        let args := if as.isEmpty then "" else s!"[{", ".intercalate (as.map (sigTy l symbols types))}]"
+        s!"{path}::{sym.ident}{args}"
+
+/-- Every type variable in `t`, in order. -/
+partial def tyVars : Ty → List String
+  | .list t | .array t | .option t => tyVars t
+  | .except a b | .prod a b | .map a b => tyVars a ++ tyVars b
+  | .fn as r => as.flatMap tyVars ++ tyVars r
+  | .named _ as => as.flatMap tyVars
+  | .var v => [v]
+  | _ => []
+
+/-- `[A, B] ` for the variables, or nothing. -/
+def sigQuant (vs : List String) : String :=
+  let vs := vs.eraseDups
+  if vs.isEmpty then "" else s!"[{", ".intercalate (vs.map sigVar)}] "
+
+def sigModule (m : Module) (symbols : Std.HashMap Name Symbol) (types : Std.HashMap Name TypeDecl)
+    (codable : Std.HashSet Name) (l : Layout) : String := Id.run do
+  let ty := sigTy l symbols types
+  let comps := l.consts m.name
+  let depth := comps.length
+  let pad := padOf depth
+  let ident (n : Name) : String := (symbols[n]?.map (·.ident)).getD "x"
+  let dataClass (name : String) (ps : List String) (fs : List Field) (incl : Option String) (ind : Nat) : String :=
+    let p := padOf ind
+    let gen := if ps.isEmpty then "" else s!"[{", ".intercalate (ps.map sigVar)}]"
+    let self := if ps.isEmpty then "instance" else s!"{name}{gen}"
+    let q := sigQuant ps
+    let pos := ", ".intercalate (fs.map fun f => ty f.ty)
+    let kw := ", ".intercalate (fs.map fun f => s!"{member f.name}: {ty f.ty}")
+    let incl := match incl with
+      | some i => s!"{p}  include {i}{gen}\n"
+      | none => ""
+    let attrs := String.join (fs.map fun f => s!"{p}  attr_reader {member f.name}: {ty f.ty}\n")
+    let news := if fs.isEmpty then s!"{p}  def self.new: {q}() -> {self}\n"
+      else s!"{p}  def self.new: {q}({pos}) -> {self}\n{p}              | {q}({kw}) -> {self}\n"
+    s!"{p}class {name}{gen} < ::Data\n{incl}{attrs}{news}{p}end\n"
+  let mut items : List String := []
+  for d in m.types do
+    if m.isLocal d.name then continue
+    let name := ident d.name
+    match d with
+    | .struct _ ps fs => items := items ++ [dataClass name ps fs none depth]
+    | .enum _ cs _ =>
+      items := items ++ [s!"{pad}{name}: ::Array[::Symbol]\n{pad}type {sigAlias name} = {" | ".intercalate (cs.map (":" ++ localId ·))}\n"]
+    | .union _ ps cs =>
+      let gen := if ps.isEmpty then "" else s!"[{", ".intercalate (ps.map sigVar)}]"
+      let selfPath := "::" ++ "::".intercalate (comps ++ [name])
+      let classes := cs.map fun c => dataClass (ctorConst c.name) ps c.fields (some selfPath) (depth + 1)
+      items := items ++ [s!"{pad}module {name}{gen}\n{"\n".intercalate classes}{pad}end\n"]
+  for f in m.fns do
+    if m.isLocal f.name then continue
+    let q := sigQuant (f.params.flatMap (tyVars ·.2) ++ tyVars f.ret)
+    let ps := ", ".intercalate (f.params.map (ty ·.2))
+    items := items ++ [s!"{pad}def self.{ident f.name}: {q}({ps}) -> {ty f.ret}\n"]
+  for d in m.types do
+    if !codable.contains d.name then continue
+    let some sym := symbols[codecSym d.name]? | continue
+    let ps := TSCodec.params d
+    let self := ty (.named d.name (ps.map .var))
+    let args := ", ".intercalate (ps.map fun p => s!"::Leanto::Rt::Codec[{sigVar p}]")
+    items := items ++ [s!"{pad}def self.{sym.ident}: {sigQuant ps}({args}) -> ::Leanto::Rt::Codec[{self}]\n"]
+  let opens := String.join (comps.mapIdx fun i c => s!"{padOf i}module {c}\n")
+  let closes := String.join ((List.range depth).reverse.map fun i => s!"{padOf i}end\n")
+  return s!"# @generated by leanto from `{m.name}`. Do not edit.\n\n{opens}{"\n".intercalate items}{closes}"
+
+/-- Top-level constants of Ruby (3.4, with `json` and `set` loaded) and of
+the standard libraries a host commonly loads. A generated module of one of
+these names would reopen it: `module Comparable` adds the library's
+functions to every Integer and String, `module Data` fails to load. -/
+def rubyCoreConsts : List String := [
+  "ARGF", "ARGV", "ArgumentError", "Array", "BasicObject", "Binding", "Class", "ClosedQueueError",
+  "Comparable", "Complex", "ConditionVariable", "Data", "DidYouMean", "Dir", "ENV", "EOFError",
+  "Encoding", "EncodingError", "Enumerable", "Enumerator", "Errno", "ErrorHighlight", "Exception",
+  "FalseClass", "Fiber", "FiberError", "File", "FileTest", "Float", "FloatDomainError",
+  "FrozenError", "GC", "Gem", "Hash", "IO", "IOError", "IndexError", "Integer", "Interrupt", "JSON",
+  "Kernel", "KeyError", "LoadError", "LocalJumpError", "Marshal", "MatchData", "Math", "Method",
+  "Module", "Monitor", "MonitorMixin", "Mutex", "NameError", "NilClass", "NoMatchingPatternError",
+  "NoMatchingPatternKeyError", "NoMemoryError", "NoMethodError", "NotImplementedError", "Numeric",
+  "Object", "ObjectSpace", "Proc", "Process", "Queue", "Ractor", "Random", "Range", "RangeError",
+  "Rational", "RbConfig", "Refinement", "Regexp", "RegexpError", "RubyVM", "RuntimeError",
+  "ScriptError", "SecurityError", "Set", "Signal", "SignalException", "SizedQueue", "SortedSet",
+  "StandardError", "StopIteration", "String", "Struct", "Symbol", "SyntaxError", "SyntaxSuggest",
+  "SystemCallError", "SystemExit", "SystemStackError", "Thread", "ThreadError", "ThreadGroup", "Time",
+  "TracePoint", "TrueClass", "TypeError", "UnboundMethod", "UncaughtThrowError", "UnicodeNormalize",
+  "Warning", "ZeroDivisionError",
+  -- standard libraries
+  "BigDecimal", "Benchmark", "CGI", "CSV", "Coverage", "Date", "DateTime", "Digest", "ERB", "Etc",
+  "FileUtils", "Find", "Forwardable", "IPAddr", "Logger", "Net", "Observable", "Open3", "OpenSSL",
+  "OpenStruct", "OptionParser", "PP", "Pathname", "Prism", "PStore", "Psych", "Ractor", "Readline",
+  "Ripper", "SecureRandom", "Shellwords", "Singleton", "Socket", "StringIO", "StringScanner",
+  "Tempfile", "Timeout", "TSort", "URI", "WeakRef", "YAML", "Zlib",
+  -- the runtime's own
+  "Leanto"]
+
+/-- `--rb-namespace A::B`: its modules, or an error. -/
+def parseNamespace (s : String) : Except String (List String) := do
+  let parts := s.splitOn "::"
+  for p in parts do
+    let ok := match p.toList with
+      | c :: rest => c.isUpper && rest.all fun c => c.isAlphanum || c == '_'
+      | [] => false
+    unless ok do throw s!"error: --rb-namespace {s}: `{p}` is not a Ruby module name (a capital letter, then letters, digits or _)"
+  if rubyCoreConsts.contains parts.head! then
+    throw s!"error: --rb-namespace {s}: `{parts.head!}` is Ruby's own; choose a module of your library"
+  return parts
+
+/-- Generated top-level modules that would reopen one of Ruby's
+(`rubyCoreConsts`), when there is no namespace: an error for each. -/
+def rootClashes (mods : Array Module) (ns : List String) : List String :=
+  if !ns.isEmpty then [] else
+  let roots := (mods.toList.filter (·.name != `Lean)).map fun m => constName m.name.getRoot.toString
+  roots.eraseDups.filterMap fun r =>
+    if rubyCoreConsts.contains r then
+      some s!"error: the Lean module `{r}` would be the Ruby module `{r}`, which is Ruby's own: generated code would reopen it. Pass --rb-namespace <Module> to nest the generated code in a module of yours, or rename the Lean module"
+    else none
+
+/-- The Ruby home of Lean's library helpers for `leanto gen <root>`:
+`<root>::LeanLib`, numbered if the library has a module of that name. -/
+def libModule (mods : Array Module) (root : Name) : Name := Id.run do
+  let mut n : Name := .str root "LeanLib"
+  let mut i := 2
+  while mods.any (·.name == n) do
+    n := .str root s!"LeanLib{i}"
+    i := i + 1
+  return n
+
+/-- All generated files: (root-relative path, contents). `root` is the module
+generated (`leanto gen <root>`: Lean's library helpers go under it), `ns`
+the modules of `--rb-namespace`. -/
+def generate (mods : Array Module) (codecs := true) (root : Name := `Lean) (ns : List String := []) :
+    Array (String × String) := Id.run do
+  let layout : Layout := { lib := if root == `Lean then `Lean else libModule mods root, ns }
   let codable := if codecs then codableTypes mods else {}
   let mut symbols : Std.HashMap Name Symbol := {}
   let mut types : Std.HashMap Name TypeDecl := {}
@@ -856,11 +1224,10 @@ def generate (mods : Array Module) (codecs := true) : Array (String × String) :
       symbols := symbols.insert t.name { module := m.name, ident := constName (TS.declIdent m.name t.name), isType := true }
       types := types.insert t.name t
     -- `CountBelow` and `countBelow` are both `count_below`: number one of
-    -- them, exported (`@[leanto]`) functions keeping their names first
-    let order := m.fns.filter (·.exported) ++ m.fns.filter (!·.exported)
-    let ids := IR.declIdents (TS.declIdent m.name) methodName (order.map (·.name))
+    -- them (`fnOrder`)
+    let ids := IR.declIdents (fnIdent m.name) methodName (fnOrder m)
     for f in m.fns do
-      let id := ids.getD f.name (TS.declIdent m.name f.name)
+      let id := ids.getD f.name (fnIdent m.name f.name)
       symbols := symbols.insert f.name { module := m.name, ident := methodName id, isType := false }
     -- codecs: `line_item_codec`, a `_` added while it names a function
     let mut taken : Std.HashSet String := Std.HashSet.ofList (m.fns.filterMap fun f => symbols[f.name]?.map (·.ident))
@@ -870,7 +1237,10 @@ def generate (mods : Array Module) (codecs := true) : Array (String × String) :
         while taken.contains id do id := id ++ "_"
         taken := taken.insert id
         symbols := symbols.insert (codecSym t.name) { module := m.name, ident := id, isType := false }
-  let files := mods.map fun m => (modulePath m.name, printModule m symbols types codable)
+  let files := mods.map fun m => (layout.modulePath m.name, printModule m symbols types codable layout)
+  let sigs := mods.map fun m =>
+    ("sig/" ++ String.ofList ((layout.modulePath m.name).toList.dropLast.dropLast.dropLast) ++ ".rbs", sigModule m symbols types codable layout)
+  let files := files ++ sigs |>.push ("sig/runtime.rbs", runtimeSig)
   return files.push ("runtime.rb", runtimeSource)
 
 end Leanto.Backend.Ruby

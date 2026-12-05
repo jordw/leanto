@@ -9,19 +9,14 @@ module Fixtures
     Pair = ::Data.define(:fst, :snd)
 
     module Shape
-      Circle = ::Data.define(:r)
-      Rect = ::Data.define(:w, :h)
-      Empty = ::Data.define
+      Circle = ::Data.define(:r) { include ::Fixtures::Spike::Shape }
+      Rect = ::Data.define(:w, :h) { include ::Fixtures::Spike::Shape }
+      Empty = ::Data.define { include ::Fixtures::Spike::Shape }
     end
 
     PosNat = ::Data.define(:val)
 
     module_function
-
-    # Lean: `Fixtures.Spike.PosNat.pos_ok`
-    def pos_nat_pos_ok(val)
-      0 < val
-    end
 
     # Lean: `Fixtures.Spike.firstOr` (Fixtures/Spike.lean:7)
     def first_or(xs, d)
@@ -40,7 +35,9 @@ module Fixtures
 
     # Lean: `Fixtures.Spike.stdOps` (Fixtures/Spike.lean:18)
     def std_ops(s, n, xs, a)
-      [s.length + Leanto::Rt.nat_sub(n, 3) + xs.length, [*a, n]]
+      s = ::Leanto::Rt.str!(s)
+      ::Leanto::Rt.nat!(n)
+      [s.length + ::Leanto::Rt.nat_sub(n, 3) + xs.length, [*a, n]]
     end
 
     # Lean: `Fixtures.Spike.area` (Fixtures/Spike.lean:27)
@@ -55,6 +52,8 @@ module Fixtures
         w * h
       when Shape::Empty
         0
+      else
+        ::Leanto::Rt.bad_ctor(x, "Fixtures.Spike.Shape")
       end
     end
 
@@ -65,6 +64,7 @@ module Fixtures
 
     # Lean: `Fixtures.Spike.sumAcc` (Fixtures/Spike.lean:34)
     def sum_acc(x, x2)
+      ::Leanto::Rt.nat!(x2)
       i = 0
       while true
         if i >= x.length
@@ -79,6 +79,8 @@ module Fixtures
 
     # Lean: `Fixtures.Spike.classify` (Fixtures/Spike.lean:39)
     def classify(n, s)
+      ::Leanto::Rt.nat!(n)
+      s = ::Leanto::Rt.str!(s)
       if 10 < n
         "big" + s
       else
@@ -93,13 +95,13 @@ module Fixtures
 
     # Lean: `Fixtures.Spike.PosNat.pred` (Fixtures/Spike.lean:51)
     def pos_nat_pred(p)
-      Leanto::Rt.nat_sub(p.val, 1)
+      ::Leanto::Rt.nat_sub(p.val, 1)
     end
 
     # Lean: `Fixtures.Spike.safeHead` (Fixtures/Spike.lean:53)
     def safe_head(xs)
       if xs.empty?
-        Leanto::Rt.unreachable
+        ::Leanto::Rt.unreachable
       else
         head = xs[0]
         head
@@ -108,6 +110,8 @@ module Fixtures
 
     # Lean: `Fixtures.Spike.joinPt` (Fixtures/Spike.lean:58)
     def join_pt(b, x, y)
+      ::Leanto::Rt.nat!(x)
+      ::Leanto::Rt.nat!(y)
       if b
         y2 = x + 1
       else
@@ -118,11 +122,13 @@ module Fixtures
 
     # Lean: `Fixtures.Spike.double` (Fixtures/Spike.lean:63)
     def double(n)
+      ::Leanto::Rt.nat!(n)
       n + n
     end
 
     # Lean: `Fixtures.Spike.quad` (Fixtures/Spike.lean:65)
     def quad(n)
+      ::Leanto::Rt.nat!(n)
       double(double(n))
     end
 
@@ -146,6 +152,7 @@ module Fixtures
 
     # Lean: `Fixtures.Spike.adders` (Fixtures/Spike.lean:73)
     def adders(x, x2, x3)
+      ::Leanto::Rt.nat!(x2)
       if x.empty?
         x3
       else
@@ -157,6 +164,7 @@ module Fixtures
 
     # Lean: `Fixtures.Spike.pairProducts` (Fixtures/Spike.lean:79)
     def pair_products(x, x2)
+      ::Leanto::Rt.nat!(x2)
       i = 0
       while true
         if i >= x.length
@@ -176,6 +184,7 @@ module Fixtures
 
     # Lean: `Fixtures.Spike.lastOr` (Fixtures/Spike.lean:84)
     def last_or(d, x)
+      ::Leanto::Rt.nat!(d)
       i = 0
       while true
         if i >= x.length
@@ -194,15 +203,15 @@ module Fixtures
 
     # JSON codec of `Pair` (Lean `Fixtures.Spike.Pair`, docs/design.md §3.5).
     def pair_codec(c_a)
-      Leanto::Rt::Codec.new(
+      ::Leanto::Rt::Codec.new(
         lambda do |v|
           { "fst" => c_a.encode_value(v.fst), "snd" => c_a.encode_value(v.snd) }
         end,
         lambda do |j, path|
-          o = Leanto::Rt.decode_object(j, path, "a Pair (an object)")
+          o = ::Leanto::Rt.decode_object(j, path, "a Pair (an object)")
           Pair.new(
-            fst: Leanto::Rt.decode_field(o, path, "fst", c_a),
-            snd: Leanto::Rt.decode_field(o, path, "snd", c_a),
+            fst: ::Leanto::Rt.decode_field(o, path, "fst", c_a),
+            snd: ::Leanto::Rt.decode_field(o, path, "snd", c_a),
           )
         end
       )
@@ -210,52 +219,49 @@ module Fixtures
 
     # JSON codec of `Shape` (Lean `Fixtures.Spike.Shape`, docs/design.md §3.5).
     def shape_codec
-      @shape_codec ||= Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@shape_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           case v
           when Shape::Circle then {
             "tag" => "circle",
-            "r" => Leanto::Rt.nat_codec.encode_value(v.r),
+            "r" => ::Leanto::Rt.nat_codec.encode_value(v.r),
           }
           when Shape::Rect then {
             "tag" => "rect",
-            "w" => Leanto::Rt.nat_codec.encode_value(v.w),
-            "h" => Leanto::Rt.nat_codec.encode_value(v.h),
+            "w" => ::Leanto::Rt.nat_codec.encode_value(v.w),
+            "h" => ::Leanto::Rt.nat_codec.encode_value(v.h),
           }
-          else { "tag" => "empty" }
+          when Shape::Empty then { "tag" => "empty" }
+          else ::Leanto::Rt.bad_ctor(v, "Fixtures.Spike.Shape")
           end
         end,
         lambda do |j, path|
-          o = Leanto::Rt.decode_object(j, path, "a Shape (an object with a \"tag\")")
-          case Leanto::Rt.decode_tag(o, path, "Shape", ["circle", "rect", "empty"])
+          o = ::Leanto::Rt.decode_object(j, path, "a Shape (an object with a \"tag\")")
+          case ::Leanto::Rt.decode_tag(o, path, "Shape", ["circle", "rect", "empty"])
           when "circle" then Shape::Circle.new(
-            r: Leanto::Rt.decode_field(o, path, "r", Leanto::Rt.nat_codec),
+            r: ::Leanto::Rt.decode_field(o, path, "r", ::Leanto::Rt.nat_codec),
           )
           when "rect" then Shape::Rect.new(
-            w: Leanto::Rt.decode_field(o, path, "w", Leanto::Rt.nat_codec),
-            h: Leanto::Rt.decode_field(o, path, "h", Leanto::Rt.nat_codec),
+            w: ::Leanto::Rt.decode_field(o, path, "w", ::Leanto::Rt.nat_codec),
+            h: ::Leanto::Rt.decode_field(o, path, "h", ::Leanto::Rt.nat_codec),
           )
           else Shape::Empty.new
           end
         end
-      )
+      ) }
     end
 
     # JSON codec of `PosNat` (Lean `Fixtures.Spike.PosNat`, docs/design.md §3.5).
     def pos_nat_codec
-      @pos_nat_codec ||= Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@pos_nat_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
-          { "val" => Leanto::Rt.nat_codec.encode_value(v.val) }
+          { "val" => ::Leanto::Rt.nat_codec.encode_value(v.val) }
         end,
         lambda do |j, path|
-          o = Leanto::Rt.decode_object(j, path, "a PosNat (an object)")
-          v = PosNat.new(val: Leanto::Rt.decode_field(o, path, "val", Leanto::Rt.nat_codec))
-          raise Leanto::Rt::DecodeError.new(path, "violates pos (val > 0)") unless pos_nat_pos_ok(v.val)
-          v
+          o = ::Leanto::Rt.decode_object(j, path, "a PosNat (an object)")
+          PosNat.new(val: ::Leanto::Rt.decode_field(o, path, "val", ::Leanto::Rt.nat_codec))
         end
-      )
+      ) }
     end
-
-    private_class_method :pos_nat_pos_ok
   end
 end

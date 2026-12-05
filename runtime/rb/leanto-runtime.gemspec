@@ -11,7 +11,8 @@ Gem::Specification.new do |s|
   s.license = "MIT"
   s.authors = ["leanto"]
   s.homepage = "https://github.com/jordw/leanto"
-  s.files = ["lib/leanto/runtime.rb"]
+  # sig/: RBS for the runtime's values (generated sig/ files refer to them)
+  s.files = ["lib/leanto/runtime.rb", "sig/leanto/runtime.rbs"]
   s.require_paths = ["lib"]
   s.required_ruby_version = ">= 3.2"
 end

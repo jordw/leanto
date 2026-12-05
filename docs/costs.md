@@ -109,7 +109,7 @@ running out of its stack ends the process.
 | `list_at_drop` (never produced: a name left in Go.lean's type inference) | — | — | — | — | — | — | — | — | |
 | `map_empty` | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | — | |
 | `map_insert`, `map_insert_if_new`, `map_erase`, `map_alter`, `map_alter_boxed`, `map_modify` | O(1) unique, O(n) shared | O(1) on the newest version (a `PMap`, design.md §3.4); an older one copies O(n) once | same | same | same | same | O(log n) unique (a `BTreeMap`), O(n) shared | Rust (log n) | `perf.mapInsert` |
-| `map_get`, `map_get_d`, `map_get_present`, `map_get_boxed`, `map_contains`, `map_size`, `map_is_empty` | O(1) | O(1); the first read of an older version rebuilds it, O(n) once | same | same | same | same | O(log n) | Rust (log n) | `perf.mapTwoVersions` |
+| `map_get`, `map_get_d`, `map_get_present`, `map_get_boxed`, `map_contains`, `map_size`, `map_is_empty` | O(1) | O(1); the first read of an older version rebuilds it, O(n) once | same | same | same | same | O(log n) | Rust (log n) | `perf.mapTwoVersions`, `perf.mapGetPresent` |
 | `map_union`, `map_insert_many`, `set_insert_many` | O(m) into a unique map | O(m) on the newest version | same | same | same | same | O(m log n) | Rust (log n) | |
 | `map_inter`, `map_diff`, `map_filter`, `set_filter`, `map_all`, `map_any`, `set_all`, `set_any`, `set_eq`, `map_of_list`, `set_of_list`, `map_keys`, `map_values`, `map_to_list` | O(n) | O(n) | O(n) | O(n) | O(n) | O(n) | O(n) (O(n log n) to build) | Rust (log n) | |
 
@@ -140,3 +140,9 @@ how a value is shared rather than on the operation.
 | A closure capturing a list, array or map | O(1) (one more reference) | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) (`Arc` clone) | — | |
 | A map key that is a structure, pair or enum | O(size of the key) to hash | O(size of the key) (`rt.ValueMap`) | O(size) | O(size) | O(size) | O(size) | O(size · log n) | — | |
 | A string's positions walked with `get` and `next` (`if h : p = s.endPos then … else … p.next h`) | O(1) per step | O(1) per step (one UTF-8 copy of the string) | O(1) | O(1) | O(1) | O(1) | O(1) | — | `perf.posWalk` |
+
+In Ruby, a constant (a definition without parameters, such as a lookup
+table `def tbl : Array Nat := #[…]`) is computed once, as in Lean, and kept
+frozen (`Leanto::Rt.memo`); a literal `[a, b, c]` or `x :: y :: xs` is one
+array (`[a, b, *xs]`), O(n) to build. A generated codec builds the codecs
+of its compound fields once.

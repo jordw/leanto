@@ -1,0 +1,22 @@
+# Ruby-specific end-to-end checks (tests/rb/host/run.sh): a host project
+# requiring leanto by path, like tests/host, with Lean names that collide
+# with Ruby's (a type `Leanto`, modules `Shelf.String` and `Shelf.Array`, a
+# root module `Comparable`) and a second library loaded in the same process.
+name = "rbhost"
+defaultTargets = ["Shelf", "Other", "Comparable"]
+
+[[require]]
+name = "leanto"
+path = "../../.."
+
+[[lean_lib]]
+name = "Shelf"
+
+# a second, independent library generated into its own tree: both are loaded
+# into one Ruby process
+[[lean_lib]]
+name = "Other"
+
+# a library whose root module is named like a Ruby core module
+[[lean_lib]]
+name = "Comparable"

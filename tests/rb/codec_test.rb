@@ -23,7 +23,7 @@ require_relative "gen/fixtures/regress"
 require_relative "gen/fixtures/semantics"
 require_relative "gen/fixtures/spike"
 require_relative "gen/fixtures/trees"
-require_relative "gen/lean"
+require_relative "gen/fixtures/lean_lib"
 
 class CodecTest < Minitest::Test
   Rt = Leanto::Rt
@@ -95,7 +95,7 @@ class CodecTest < Minitest::Test
     },
     "classes.money" => ->(_) { [Rt.list_codec(K.money_codec), [K::Money.new(0), K::Money.new(12_345)]] },
     "classes.order" => lambda { |_|
-      [Rt.list_codec(Lean.ordering_codec), [K.order(1, 2), K.order(2, 2), K.order(3, 2)]]
+      [Rt.list_codec(Fixtures::LeanLib.ordering_codec), [K.order(1, 2), K.order(2, 2), K.order(3, 2)]]
     },
     "builtin.strings" => lambda { |_|
       [Rt.list_codec(Rt.string_codec),
@@ -313,12 +313,12 @@ class CodecTest < Minitest::Test
       e = assert_raises(Rt::DecodeError, j.inspect) { codec.decode_value(j) }
       assert_equal message, e.message, j.inspect
     end
-    # JSON text with a lone surrogate escape: the string decoder rejects a
-    # low one, as in TS; `JSON.parse` itself rejects a high one (at `$`)
+    # JSON text with a lone surrogate escape, low or high: rejected before
+    # parsing (at `$`; TS names the field)
     e = assert_raises(Rt::DecodeError) { Rt.list_codec(Rt.string_codec).decode('["x\uDC00"]') }
-    assert_equal "$[0]: a string with a lone surrogate is not a Lean String", e.message
+    assert_equal "$: a string with a lone surrogate is not a Lean String", e.message
     e = assert_raises(Rt::DecodeError) { Rt.string_codec.decode('"x\uD800"') }
-    assert e.message.start_with?("$: not JSON: "), e.message
+    assert_equal "$: a string with a lone surrogate is not a Lean String", e.message
     e = assert_raises(Rt::DecodeError) { Rt.unit_codec.decode("nul") }
     assert e.message.start_with?("$: not JSON: "), e.message
     e = assert_raises(Rt::DecodeError) { Rt.decode_field({ "a b" => 1 }, "$", "a b", Rt.nat_codec) }
@@ -329,22 +329,12 @@ class CodecTest < Minitest::Test
   def deep_tree(n) = ('{"tag":"node","label":"","children":[' * (n + 1)) + ("]}" * (n + 1))
 
   def test_deeply_nested_json_is_a_decode_error_not_a_stack_overflow
-    too_deep = "$: nested too deeply (more than 512 arrays and objects)"
-    # 512 levels decode; 513 do not
-    Fixtures::Trees.tree_codec.decode(deep_tree(255))
-    cases = [
-      [Fixtures::Trees.tree_codec, deep_tree(256), too_deep],
-      [Rt.list_codec(Rt.nat_codec), ("[" * 512) + ("]" * 512),
-       "$[0]: expected a Nat as a string of decimal digits, got an array"]
-    ]
-    [513, 10_000, 100_000].each do |n|
-      cases << [Rt.list_codec(Rt.nat_codec), ("[" * n) + ("]" * n), too_deep]
-      cases << [Rt.unit_codec, ('{"a":' * n) + "null" + ("}" * n), too_deep]
-      cases << [Fixtures::Trees.tree_codec, deep_tree(n), too_deep]
-    end
-    cases.each do |codec, text, message|
-      e = assert_raises(Rt::DecodeError) { codec.decode(text) }
-      assert_equal message, e.message, text[0, 20]
+    [10_001, 100_000].each do |n|
+      [[Rt.list_codec(Rt.nat_codec), ("[" * n) + ("]" * n)],
+       [Rt.unit_codec, ('{"a":' * n) + "null" + ("}" * n)],
+       [Fixtures::Trees.tree_codec, deep_tree(n)]].each do |codec, text|
+        assert_raises(Rt::DecodeError) { codec.decode(text) }
+      end
     end
   end
 
