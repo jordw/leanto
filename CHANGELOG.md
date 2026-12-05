@@ -162,6 +162,11 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 
 ### Fixed
 
+- Rust: a crate that used string positions but never named `Nat` or `Int`
+  (`s.endPos.prev h`, `s.utf8ByteSize == t.utf8ByteSize`) was generated
+  with `Nat` behind the off-by-default `bigint` feature and did not build
+  (E0425 on `rt::str_utf8_size`). The position functions now count as uses
+  of `Nat` (Fixtures/PlainStrPos.lean, built by bin/test).
 - R6 (audit/rs): two Lean modules whose names differ only in case or
   underscores (`HTTPServer` and `HttpServer`) got one file in Ruby, Python,
   Rust and Go (and in TypeScript and Java on case-insensitive file systems),

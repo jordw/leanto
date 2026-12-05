@@ -2411,7 +2411,10 @@ def usesBigint (src : String) : Bool :=
     -- a `Nat`/`Int` that never appears by name: a gated function's result
     -- (a gated method's `Nat` argument always comes from one of these, or
     -- from a literal, parameter or field that names the type)
-    ["str_length(", "char_of_nat(", "n53_of_nat(", "i53_of_int(", "nat_codec(", "int_codec(", ".length()", ".size()", ".map_idx(",
+    -- (the string position functions all take or give a `Nat` offset,
+    -- which code on positions alone never names)
+    ["str_length(", "str_utf8_size(", "str_get(", "str_is_valid(", "str_prev(", "str_extract(",
+     "str_find(", "str_rev_find(", "str_find_str(", "char_of_nat(", "n53_of_nat(", "i53_of_int(", "nat_codec(", "int_codec(", ".length()", ".size()", ".map_idx(",
      ".zip_idx(", "_range(", "::range(", ".sum()"].any fun s => (src.splitOn s).length > 1
 
 /-- All generated files: (path relative to the crate root, contents). -/

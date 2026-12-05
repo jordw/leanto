@@ -7,6 +7,14 @@ written: before 2026-11-28 the test inputs (Spike, Lib, Classes, Numbers,
 Collections, Regress, Edge, EdgeClosures, Unsupported) lived in `Examples/`
 and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
 
+- **External review of the Rust backend (2026-12-05).** Eight claims from
+  a review (Gemini), each reproduced against Lean before any change.
+  (1) Confirmed, fixed: `usesBigint` missed the string position functions
+  (`str_utf8_size`, `str_get`, `str_is_valid`, `str_prev`, `str_extract`,
+  `str_find`, `str_rev_find`, `str_find_str`), gated with `Nat` in rt.rs;
+  their `Nat` offsets need never be named, so a crate on positions alone
+  kept `bigint` off and failed with E0425. They now turn `Nat` on
+  (Fixtures/PlainStrPos.lean, which bin/test builds with clippy).
 - **Cargo.toml: MSRV, license, additive features (2026-12-05, audit/rs
   R17).** rt.rs uses let-chains, stable in Rust 1.88 (edition 2024 alone
   says 1.85): checked with rustup toolchains 1.87.0 and 1.88.0 on the
