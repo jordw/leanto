@@ -12,9 +12,9 @@ module Billing
 
     # Lean: `Billing.isLeap` (Billing/Calendar.lean:25)
     def is_leap(y)
-      x4 = Leanto::Rt.nat_mod(y, 4) == 0
+      x4 = ::Leanto::Rt.nat_mod(y, 4) == 0
       if x4
-        Leanto::Rt.nat_mod(y, 100) != 0 || Leanto::Rt.nat_mod(y, 400) == 0
+        ::Leanto::Rt.nat_mod(y, 100) != 0 || ::Leanto::Rt.nat_mod(y, 400) == 0
       else
         x4
       end
@@ -69,35 +69,35 @@ module Billing
     def date_to_days(d)
       x = d.month
       if x <= 2
-        y = Leanto::Rt.nat_sub(d.year, 1)
+        y = ::Leanto::Rt.nat_sub(d.year, 1)
       else
         y = d.year
       end
-      era = Leanto::Rt.nat_div(y, 400)
-      yoe = Leanto::Rt.nat_sub(y, era * 400)
+      era = ::Leanto::Rt.nat_div(y, 400)
+      yoe = ::Leanto::Rt.nat_sub(y, era * 400)
       if 2 < x
-        y2 = Leanto::Rt.nat_sub(x, 3)
+        y2 = ::Leanto::Rt.nat_sub(x, 3)
       else
         y2 = x + 9
       end
-      doy = Leanto::Rt.nat_sub(Leanto::Rt.nat_div(153 * y2 + 2, 5) + d.day, 1)
-      doe = Leanto::Rt.nat_sub(yoe * 365 + (yoe >> 2), Leanto::Rt.nat_div(yoe, 100)) + doy
-      Leanto::Rt.nat_sub(era * 146097 + doe, 719468)
+      doy = ::Leanto::Rt.nat_sub(::Leanto::Rt.nat_div(153 * y2 + 2, 5) + d.day, 1)
+      doe = ::Leanto::Rt.nat_sub(yoe * 365 + (yoe >> 2), ::Leanto::Rt.nat_div(yoe, 100)) + doy
+      ::Leanto::Rt.nat_sub(era * 146097 + doe, 719468)
     end
 
     # Lean: `Billing.Date.ofDays` (Billing/Calendar.lean:46)
     def date_of_days(n)
       z = n + 719468
-      era = Leanto::Rt.nat_div(z, 146097)
-      doe = Leanto::Rt.nat_sub(z, era * 146097)
-      yoe = Leanto::Rt.nat_div(Leanto::Rt.nat_sub(Leanto::Rt.nat_sub(doe, Leanto::Rt.nat_div(doe, 1460)) + Leanto::Rt.nat_div(doe, 36524), Leanto::Rt.nat_div(doe, 146096)), 365)
-      doy = Leanto::Rt.nat_sub(doe, Leanto::Rt.nat_sub(365 * yoe + (yoe >> 2), Leanto::Rt.nat_div(yoe, 100)))
-      mp = Leanto::Rt.nat_div(5 * doy + 2, 153)
-      day = Leanto::Rt.nat_sub(doy, Leanto::Rt.nat_div(153 * mp + 2, 5)) + 1
+      era = ::Leanto::Rt.nat_div(z, 146097)
+      doe = ::Leanto::Rt.nat_sub(z, era * 146097)
+      yoe = ::Leanto::Rt.nat_div(::Leanto::Rt.nat_sub(::Leanto::Rt.nat_sub(doe, ::Leanto::Rt.nat_div(doe, 1460)) + ::Leanto::Rt.nat_div(doe, 36524), ::Leanto::Rt.nat_div(doe, 146096)), 365)
+      doy = ::Leanto::Rt.nat_sub(doe, ::Leanto::Rt.nat_sub(365 * yoe + (yoe >> 2), ::Leanto::Rt.nat_div(yoe, 100)))
+      mp = ::Leanto::Rt.nat_div(5 * doy + 2, 153)
+      day = ::Leanto::Rt.nat_sub(doy, ::Leanto::Rt.nat_div(153 * mp + 2, 5)) + 1
       if mp < 10
         y = mp + 3
       else
-        y = Leanto::Rt.nat_sub(mp, 9)
+        y = ::Leanto::Rt.nat_sub(mp, 9)
       end
       if y <= 2
         y2 = 1
@@ -110,9 +110,9 @@ module Billing
 
     # Lean: `Billing.Date.addMonths` (Billing/Calendar.lean:59)
     def date_add_months(d, k)
-      m0 = Leanto::Rt.nat_sub(d.month, 1) + k
-      year = d.year + Leanto::Rt.nat_div(m0, 12)
-      month = Leanto::Rt.nat_mod(m0, 12) + 1
+      m0 = ::Leanto::Rt.nat_sub(d.month, 1) + k
+      year = d.year + ::Leanto::Rt.nat_div(m0, 12)
+      month = ::Leanto::Rt.nat_mod(m0, 12) + 1
       x8 = d.day
       x9 = days_in_month(year, month)
       if x8 <= x9
@@ -148,13 +148,13 @@ module Billing
       if y
         nil
       else
-        cs.reduce(0) { |n, c| n * 10 + Leanto::Rt.nat_sub(c.ord, "0".ord) }
+        cs.reduce(0) { |n, c| n * 10 + ::Leanto::Rt.nat_sub(c.ord, "0".ord) }
       end
     end
 
     # Lean: `Billing.parseDate` (Billing/Calendar.lean:80)
     def parse_date(s)
-      x2 = Leanto::Rt.string_split_on(s, "-")
+      x2 = ::Leanto::Rt.string_split_on(s, "-")
       if x2.empty?
         nil
       else
@@ -226,20 +226,20 @@ module Billing
 
     # JSON codec of `Date` (Lean `Billing.Date`, docs/design.md §3.5).
     def date_codec
-      @date_codec ||= Leanto::Rt::Codec.new(
+      @date_codec ||= ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
-            "year" => Leanto::Rt.nat_codec.encode_value(v.year),
-            "month" => Leanto::Rt.nat_codec.encode_value(v.month),
-            "day" => Leanto::Rt.nat_codec.encode_value(v.day),
+            "year" => ::Leanto::Rt.nat_codec.encode_value(v.year),
+            "month" => ::Leanto::Rt.nat_codec.encode_value(v.month),
+            "day" => ::Leanto::Rt.nat_codec.encode_value(v.day),
           }
         end,
         lambda do |j, path|
-          o = Leanto::Rt.decode_object(j, path, "a Date (an object)")
+          o = ::Leanto::Rt.decode_object(j, path, "a Date (an object)")
           Date.new(
-            year: Leanto::Rt.decode_field(o, path, "year", Leanto::Rt.nat_codec),
-            month: Leanto::Rt.decode_field(o, path, "month", Leanto::Rt.nat_codec),
-            day: Leanto::Rt.decode_field(o, path, "day", Leanto::Rt.nat_codec),
+            year: ::Leanto::Rt.decode_field(o, path, "year", ::Leanto::Rt.nat_codec),
+            month: ::Leanto::Rt.decode_field(o, path, "month", ::Leanto::Rt.nat_codec),
+            day: ::Leanto::Rt.decode_field(o, path, "day", ::Leanto::Rt.nat_codec),
           )
         end
       )

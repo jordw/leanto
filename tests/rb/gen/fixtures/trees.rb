@@ -74,7 +74,7 @@ module Fixtures
 
     # Lean: `Fixtures.Trees.Tree.sizeList` (Fixtures/Trees.lean:62)
     def tree_size_list(x)
-      head_stack = Leanto::Rt.stack_new
+      head_stack = ::Leanto::Rt.stack_new
       depth = 0
       i = 0
       while true
@@ -84,9 +84,9 @@ module Fixtures
             if depth == 0
               return result
             else
-              depth = Leanto::Rt.nat_sub(depth, 1)
-              head2 = Leanto::Rt.stack_top(head_stack)
-              head_stack = Leanto::Rt.stack_pop(head_stack)
+              depth = ::Leanto::Rt.nat_sub(depth, 1)
+              head2 = ::Leanto::Rt.stack_top(head_stack)
+              head_stack = ::Leanto::Rt.stack_pop(head_stack)
               r2 = result
               result = tree_size(head2) + r2
               next
@@ -94,7 +94,7 @@ module Fixtures
           end
         else
           head = x[i]
-          head_stack = Leanto::Rt.stack_push(head_stack, head)
+          head_stack = ::Leanto::Rt.stack_push(head_stack, head)
           depth = depth + 1
           i = i + 1
           next
@@ -108,7 +108,7 @@ module Fixtures
       when Tree::Node
         label = x.label
         children = x.children
-        [label, *Lean.list_flat_map_tr(->(x2) { tree_labels(x2) }, children)]
+        [label, *::Lean.list_flat_map_tr(->(x2) { tree_labels(x2) }, children)]
       end
     end
 
@@ -156,14 +156,14 @@ module Fixtures
       if x == 0
         Tree::Node.new(label: x2, children: [])
       else
-        n = Leanto::Rt.nat_sub(x, 1)
+        n = ::Leanto::Rt.nat_sub(x, 1)
         Tree::Node.new(label: x2, children: (0...width).to_a.map { |i| tree_full(width, n, x2 + i.to_s) })
       end
     end
 
     # Lean: `Fixtures.Trees.Tree.path` (Fixtures/Trees.lean:89)
     def tree_path(x)
-      n_stack = Leanto::Rt.stack_new
+      n_stack = ::Leanto::Rt.stack_new
       depth = 0
       while true
         if x == 0
@@ -172,17 +172,17 @@ module Fixtures
             if depth == 0
               return result
             else
-              depth = Leanto::Rt.nat_sub(depth, 1)
-              n2 = Leanto::Rt.stack_top(n_stack)
-              n_stack = Leanto::Rt.stack_pop(n_stack)
+              depth = ::Leanto::Rt.nat_sub(depth, 1)
+              n2 = ::Leanto::Rt.stack_top(n_stack)
+              n_stack = ::Leanto::Rt.stack_pop(n_stack)
               r2 = result
               result = Tree::Node.new(label: n2.to_s, children: [r2, *[]])
               next
             end
           end
         else
-          n = Leanto::Rt.nat_sub(x, 1)
-          n_stack = Leanto::Rt.stack_push(n_stack, n)
+          n = ::Leanto::Rt.nat_sub(x, 1)
+          n_stack = ::Leanto::Rt.stack_push(n_stack, n)
           depth = depth + 1
           x = n
           next
@@ -219,8 +219,8 @@ module Fixtures
 
     # Lean: `Fixtures.Trees.Value.renderPairs` (Fixtures/Trees.lean:106)
     def value_render_pairs(x)
-      fst_stack = Leanto::Rt.stack_new
-      snd_stack = Leanto::Rt.stack_new
+      fst_stack = ::Leanto::Rt.stack_new
+      snd_stack = ::Leanto::Rt.stack_new
       depth = 0
       i = 0
       while true
@@ -230,12 +230,12 @@ module Fixtures
             if depth == 0
               return result.reverse
             else
-              depth = Leanto::Rt.nat_sub(depth, 1)
-              fst2 = Leanto::Rt.stack_top(fst_stack)
-              fst_stack = Leanto::Rt.stack_pop(fst_stack)
-              snd2 = Leanto::Rt.stack_top(snd_stack)
-              snd_stack = Leanto::Rt.stack_pop(snd_stack)
-              result = Leanto::Rt.push_owned(result, "\"" + fst2 + "\":" + value_render(snd2))
+              depth = ::Leanto::Rt.nat_sub(depth, 1)
+              fst2 = ::Leanto::Rt.stack_top(fst_stack)
+              fst_stack = ::Leanto::Rt.stack_pop(fst_stack)
+              snd2 = ::Leanto::Rt.stack_top(snd_stack)
+              snd_stack = ::Leanto::Rt.stack_pop(snd_stack)
+              result = ::Leanto::Rt.push_owned(result, "\"" + fst2 + "\":" + value_render(snd2))
               next
             end
           end
@@ -243,8 +243,8 @@ module Fixtures
           head = x[i]
           fst = head[0]
           snd = head[1]
-          fst_stack = Leanto::Rt.stack_push(fst_stack, fst)
-          snd_stack = Leanto::Rt.stack_push(snd_stack, snd)
+          fst_stack = ::Leanto::Rt.stack_push(fst_stack, fst)
+          snd_stack = ::Leanto::Rt.stack_push(snd_stack, snd)
           depth = depth + 1
           i = i + 1
           next
@@ -273,7 +273,7 @@ module Fixtures
 
     # Lean: `Fixtures.Trees.Value.sumPairs` (Fixtures/Trees.lean:122)
     def value_sum_pairs(x)
-      snd_stack = Leanto::Rt.stack_new
+      snd_stack = ::Leanto::Rt.stack_new
       depth = 0
       i = 0
       while true
@@ -283,9 +283,9 @@ module Fixtures
             if depth == 0
               return result
             else
-              depth = Leanto::Rt.nat_sub(depth, 1)
-              snd2 = Leanto::Rt.stack_top(snd_stack)
-              snd_stack = Leanto::Rt.stack_pop(snd_stack)
+              depth = ::Leanto::Rt.nat_sub(depth, 1)
+              snd2 = ::Leanto::Rt.stack_top(snd_stack)
+              snd_stack = ::Leanto::Rt.stack_pop(snd_stack)
               r2 = result
               result = value_sum(snd2) + r2
               next
@@ -294,7 +294,7 @@ module Fixtures
         else
           head = x[i]
           snd = head[1]
-          snd_stack = Leanto::Rt.stack_push(snd_stack, snd)
+          snd_stack = ::Leanto::Rt.stack_push(snd_stack, snd)
           depth = depth + 1
           i = i + 1
           next
@@ -304,7 +304,7 @@ module Fixtures
 
     # Lean: `Fixtures.Trees.Value.sample` (Fixtures/Trees.lean:127)
     def value_sample(x)
-      n_stack = Leanto::Rt.stack_new
+      n_stack = ::Leanto::Rt.stack_new
       depth = 0
       while true
         if x == 0
@@ -313,9 +313,9 @@ module Fixtures
             if depth == 0
               return result
             else
-              depth = Leanto::Rt.nat_sub(depth, 1)
-              n2 = Leanto::Rt.stack_top(n_stack)
-              n_stack = Leanto::Rt.stack_pop(n_stack)
+              depth = ::Leanto::Rt.nat_sub(depth, 1)
+              n2 = ::Leanto::Rt.stack_top(n_stack)
+              n_stack = ::Leanto::Rt.stack_pop(n_stack)
               r2 = result
               x282 = r2
               result = Value::Obj.new(kvs: [["n", Value::Num.new(n: n2)], *[["inner", x282], *[["list", Value::Arr.new(xs: [*[*[], x282], Value::Num.new(n: 10)])], *[]]]])
@@ -323,8 +323,8 @@ module Fixtures
             end
           end
         else
-          n = Leanto::Rt.nat_sub(x, 1)
-          n_stack = Leanto::Rt.stack_push(n_stack, n)
+          n = ::Leanto::Rt.nat_sub(x, 1)
+          n_stack = ::Leanto::Rt.stack_push(n_stack, n)
           depth = depth + 1
           x = n
           next
@@ -454,7 +454,7 @@ module Fixtures
 
     # Lean: `Fixtures.Trees.Stmt.renderList` (Fixtures/Trees.lean:172)
     def stmt_render_list(x)
-      head_stack = Leanto::Rt.stack_new
+      head_stack = ::Leanto::Rt.stack_new
       depth = 0
       i = 0
       while true
@@ -464,9 +464,9 @@ module Fixtures
             if depth == 0
               return result
             else
-              depth = Leanto::Rt.nat_sub(depth, 1)
-              head2 = Leanto::Rt.stack_top(head_stack)
-              head_stack = Leanto::Rt.stack_pop(head_stack)
+              depth = ::Leanto::Rt.nat_sub(depth, 1)
+              head2 = ::Leanto::Rt.stack_top(head_stack)
+              head_stack = ::Leanto::Rt.stack_pop(head_stack)
               r2 = result
               result = stmt_render(head2) + "; " + r2
               next
@@ -474,7 +474,7 @@ module Fixtures
           end
         else
           head = x[i]
-          head_stack = Leanto::Rt.stack_push(head_stack, head)
+          head_stack = ::Leanto::Rt.stack_push(head_stack, head)
           depth = depth + 1
           i = i + 1
           next
@@ -489,11 +489,11 @@ module Fixtures
         if i == 0
           Stmt::Assign.new(x: x3, e: Expr::Lit.new(n: 1))
         else
-          Stmt::Assign.new(x: x3, e: Expr::Add.new(a: Expr::Var.new(x: "x" + Leanto::Rt.nat_sub(i, 1).to_s), b: Expr::Lit.new(n: 1)))
+          Stmt::Assign.new(x: x3, e: Expr::Add.new(a: Expr::Var.new(x: "x" + ::Leanto::Rt.nat_sub(i, 1).to_s), b: Expr::Lit.new(n: 1)))
         end
       })
       x29 = []
-      Expr::Block.new(body: assigns + [Stmt::IfPos.new(cond: Expr::Var.new(x: "x0"), then_s: [Stmt::Assign.new(x: "y", e: Expr::Lit.new(n: 7)), *x29], else_s: [Stmt::Skip.new, *x29]), *x29], result: Expr::Mul.new(a: Expr::Var.new(x: "x" + Leanto::Rt.nat_sub(n, 1).to_s), b: Expr::Lit.new(n: 2)))
+      Expr::Block.new(body: assigns + [Stmt::IfPos.new(cond: Expr::Var.new(x: "x0"), then_s: [Stmt::Assign.new(x: "y", e: Expr::Lit.new(n: 7)), *x29], else_s: [Stmt::Skip.new, *x29]), *x29], result: Expr::Mul.new(a: Expr::Var.new(x: "x" + ::Leanto::Rt.nat_sub(n, 1).to_s), b: Expr::Lit.new(n: 2)))
     end
 
     # Lean: `Fixtures.Trees.Even.ofNat` (Fixtures/Trees.lean:186)
@@ -501,7 +501,7 @@ module Fixtures
       if x == 0
         Even::Zero.new
       else
-        n = Leanto::Rt.nat_sub(x, 1)
+        n = ::Leanto::Rt.nat_sub(x, 1)
         Even::Succ.new(o: odd_of_nat(n))
       end
     end
@@ -511,9 +511,9 @@ module Fixtures
       if x == 0
         Odd::Succ.new(e: Even::Zero.new, alt: nil)
       else
-        n = Leanto::Rt.nat_sub(x, 1)
+        n = ::Leanto::Rt.nat_sub(x, 1)
         x5 = even_of_nat(n)
-        if Leanto::Rt.nat_mod(n, 3) == 0
+        if ::Leanto::Rt.nat_mod(n, 3) == 0
           Odd::Succ.new(e: x5, alt: Even::Zero.new)
         else
           Odd::Succ.new(e: x5, alt: nil)
@@ -555,7 +555,7 @@ module Fixtures
 
     # Lean: `Fixtures.Trees.Chain.down` (Fixtures/Trees.lean:203)
     def chain_down(x)
-      n_stack = Leanto::Rt.stack_new
+      n_stack = ::Leanto::Rt.stack_new
       depth = 0
       while true
         if x == 0
@@ -564,17 +564,17 @@ module Fixtures
             if depth == 0
               return result
             else
-              depth = Leanto::Rt.nat_sub(depth, 1)
-              n2 = Leanto::Rt.stack_top(n_stack)
-              n_stack = Leanto::Rt.stack_pop(n_stack)
+              depth = ::Leanto::Rt.nat_sub(depth, 1)
+              n2 = ::Leanto::Rt.stack_top(n_stack)
+              n_stack = ::Leanto::Rt.stack_pop(n_stack)
               r2 = result
               result = Chain::Link.new(n: n2 + 1, next_: r2)
               next
             end
           end
         else
-          n = Leanto::Rt.nat_sub(x, 1)
-          n_stack = Leanto::Rt.stack_push(n_stack, n)
+          n = ::Leanto::Rt.nat_sub(x, 1)
+          n_stack = ::Leanto::Rt.stack_push(n_stack, n)
           depth = depth + 1
           x = n
           next
@@ -584,7 +584,7 @@ module Fixtures
 
     # Lean: `Fixtures.Trees.Chain.sum` (Fixtures/Trees.lean:208)
     def chain_sum(x)
-      n_stack = Leanto::Rt.stack_new
+      n_stack = ::Leanto::Rt.stack_new
       depth = 0
       while true
         case x
@@ -597,9 +597,9 @@ module Fixtures
               if depth == 0
                 return result
               else
-                depth = Leanto::Rt.nat_sub(depth, 1)
-                n2 = Leanto::Rt.stack_top(n_stack)
-                n_stack = Leanto::Rt.stack_pop(n_stack)
+                depth = ::Leanto::Rt.nat_sub(depth, 1)
+                n2 = ::Leanto::Rt.stack_top(n_stack)
+                n_stack = ::Leanto::Rt.stack_pop(n_stack)
                 r2 = result
                 result = n2 + r2
                 next
@@ -607,7 +607,7 @@ module Fixtures
             end
           else
             val = next2
-            n_stack = Leanto::Rt.stack_push(n_stack, n)
+            n_stack = ::Leanto::Rt.stack_push(n_stack, n)
             depth = depth + 1
             x = val
             next
@@ -618,20 +618,20 @@ module Fixtures
 
     # JSON codec of `Tree` (Lean `Fixtures.Trees.Tree`, docs/design.md §3.5).
     def tree_codec
-      @tree_codec ||= Leanto::Rt::Codec.new(
+      @tree_codec ||= ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
             "tag" => "node",
             "label" => v.label,
-            "children" => Leanto::Rt.list_codec(tree_codec).encode_value(v.children),
+            "children" => ::Leanto::Rt.list_codec(tree_codec).encode_value(v.children),
           }
         end,
         lambda do |j, path|
-          o = Leanto::Rt.decode_object(j, path, "a Tree (an object with a \"tag\")")
-          Leanto::Rt.decode_tag(o, path, "Tree", ["node"])
+          o = ::Leanto::Rt.decode_object(j, path, "a Tree (an object with a \"tag\")")
+          ::Leanto::Rt.decode_tag(o, path, "Tree", ["node"])
           Tree::Node.new(
-            label: Leanto::Rt.decode_field(o, path, "label", Leanto::Rt.string_codec),
-            children: Leanto::Rt.decode_field(o, path, "children", Leanto::Rt.list_codec(tree_codec)),
+            label: ::Leanto::Rt.decode_field(o, path, "label", ::Leanto::Rt.string_codec),
+            children: ::Leanto::Rt.decode_field(o, path, "children", ::Leanto::Rt.list_codec(tree_codec)),
           )
         end
       )
@@ -639,41 +639,41 @@ module Fixtures
 
     # JSON codec of `Value` (Lean `Fixtures.Trees.Value`, docs/design.md §3.5).
     def value_codec
-      @value_codec ||= Leanto::Rt::Codec.new(
+      @value_codec ||= ::Leanto::Rt::Codec.new(
         lambda do |v|
           case v
           when Value::Null then { "tag" => "null" }
           when Value::Bool then { "tag" => "bool", "b" => v.b }
-          when Value::Num then { "tag" => "num", "n" => Leanto::Rt.int_codec.encode_value(v.n) }
+          when Value::Num then { "tag" => "num", "n" => ::Leanto::Rt.int_codec.encode_value(v.n) }
           when Value::Str then { "tag" => "str", "s" => v.s }
           when Value::Arr then {
             "tag" => "arr",
-            "xs" => Leanto::Rt.list_codec(value_codec).encode_value(v.xs),
+            "xs" => ::Leanto::Rt.list_codec(value_codec).encode_value(v.xs),
           }
           else {
             "tag" => "obj",
-            "kvs" => Leanto::Rt.list_codec(Leanto::Rt.prod_codec(Leanto::Rt.string_codec, value_codec)).encode_value(v.kvs),
+            "kvs" => ::Leanto::Rt.list_codec(::Leanto::Rt.prod_codec(::Leanto::Rt.string_codec, value_codec)).encode_value(v.kvs),
           }
           end
         end,
         lambda do |j, path|
-          o = Leanto::Rt.decode_object(j, path, "a Value (an object with a \"tag\")")
-          case Leanto::Rt.decode_tag(o, path, "Value", ["null", "bool", "num", "str", "arr", "obj"])
+          o = ::Leanto::Rt.decode_object(j, path, "a Value (an object with a \"tag\")")
+          case ::Leanto::Rt.decode_tag(o, path, "Value", ["null", "bool", "num", "str", "arr", "obj"])
           when "null" then Value::Null.new
           when "bool" then Value::Bool.new(
-            b: Leanto::Rt.decode_field(o, path, "b", Leanto::Rt.bool_codec),
+            b: ::Leanto::Rt.decode_field(o, path, "b", ::Leanto::Rt.bool_codec),
           )
           when "num" then Value::Num.new(
-            n: Leanto::Rt.decode_field(o, path, "n", Leanto::Rt.int_codec),
+            n: ::Leanto::Rt.decode_field(o, path, "n", ::Leanto::Rt.int_codec),
           )
           when "str" then Value::Str.new(
-            s: Leanto::Rt.decode_field(o, path, "s", Leanto::Rt.string_codec),
+            s: ::Leanto::Rt.decode_field(o, path, "s", ::Leanto::Rt.string_codec),
           )
           when "arr" then Value::Arr.new(
-            xs: Leanto::Rt.decode_field(o, path, "xs", Leanto::Rt.list_codec(value_codec)),
+            xs: ::Leanto::Rt.decode_field(o, path, "xs", ::Leanto::Rt.list_codec(value_codec)),
           )
           else Value::Obj.new(
-            kvs: Leanto::Rt.decode_field(o, path, "kvs", Leanto::Rt.list_codec(Leanto::Rt.prod_codec(Leanto::Rt.string_codec, value_codec))),
+            kvs: ::Leanto::Rt.decode_field(o, path, "kvs", ::Leanto::Rt.list_codec(::Leanto::Rt.prod_codec(::Leanto::Rt.string_codec, value_codec))),
           )
           end
         end
@@ -682,10 +682,10 @@ module Fixtures
 
     # JSON codec of `Expr` (Lean `Fixtures.Trees.Expr`, docs/design.md §3.5).
     def expr_codec
-      @expr_codec ||= Leanto::Rt::Codec.new(
+      @expr_codec ||= ::Leanto::Rt::Codec.new(
         lambda do |v|
           case v
-          when Expr::Lit then { "tag" => "lit", "n" => Leanto::Rt.int_codec.encode_value(v.n) }
+          when Expr::Lit then { "tag" => "lit", "n" => ::Leanto::Rt.int_codec.encode_value(v.n) }
           when Expr::Var then { "tag" => "var", "x" => v.x }
           when Expr::Add then {
             "tag" => "add",
@@ -699,31 +699,31 @@ module Fixtures
           }
           else {
             "tag" => "block",
-            "body" => Leanto::Rt.list_codec(stmt_codec).encode_value(v.body),
+            "body" => ::Leanto::Rt.list_codec(stmt_codec).encode_value(v.body),
             "result" => expr_codec.encode_value(v.result),
           }
           end
         end,
         lambda do |j, path|
-          o = Leanto::Rt.decode_object(j, path, "a Expr (an object with a \"tag\")")
-          case Leanto::Rt.decode_tag(o, path, "Expr", ["lit", "var", "add", "mul", "block"])
+          o = ::Leanto::Rt.decode_object(j, path, "a Expr (an object with a \"tag\")")
+          case ::Leanto::Rt.decode_tag(o, path, "Expr", ["lit", "var", "add", "mul", "block"])
           when "lit" then Expr::Lit.new(
-            n: Leanto::Rt.decode_field(o, path, "n", Leanto::Rt.int_codec),
+            n: ::Leanto::Rt.decode_field(o, path, "n", ::Leanto::Rt.int_codec),
           )
           when "var" then Expr::Var.new(
-            x: Leanto::Rt.decode_field(o, path, "x", Leanto::Rt.string_codec),
+            x: ::Leanto::Rt.decode_field(o, path, "x", ::Leanto::Rt.string_codec),
           )
           when "add" then Expr::Add.new(
-            a: Leanto::Rt.decode_field(o, path, "a", expr_codec),
-            b: Leanto::Rt.decode_field(o, path, "b", expr_codec),
+            a: ::Leanto::Rt.decode_field(o, path, "a", expr_codec),
+            b: ::Leanto::Rt.decode_field(o, path, "b", expr_codec),
           )
           when "mul" then Expr::Mul.new(
-            a: Leanto::Rt.decode_field(o, path, "a", expr_codec),
-            b: Leanto::Rt.decode_field(o, path, "b", expr_codec),
+            a: ::Leanto::Rt.decode_field(o, path, "a", expr_codec),
+            b: ::Leanto::Rt.decode_field(o, path, "b", expr_codec),
           )
           else Expr::Block.new(
-            body: Leanto::Rt.decode_field(o, path, "body", Leanto::Rt.list_codec(stmt_codec)),
-            result: Leanto::Rt.decode_field(o, path, "result", expr_codec),
+            body: ::Leanto::Rt.decode_field(o, path, "body", ::Leanto::Rt.list_codec(stmt_codec)),
+            result: ::Leanto::Rt.decode_field(o, path, "result", expr_codec),
           )
           end
         end
@@ -732,7 +732,7 @@ module Fixtures
 
     # JSON codec of `Stmt` (Lean `Fixtures.Trees.Stmt`, docs/design.md §3.5).
     def stmt_codec
-      @stmt_codec ||= Leanto::Rt::Codec.new(
+      @stmt_codec ||= ::Leanto::Rt::Codec.new(
         lambda do |v|
           case v
           when Stmt::Assign then {
@@ -743,23 +743,23 @@ module Fixtures
           when Stmt::IfPos then {
             "tag" => "ifPos",
             "cond" => expr_codec.encode_value(v.cond),
-            "thenS" => Leanto::Rt.list_codec(stmt_codec).encode_value(v.then_s),
-            "elseS" => Leanto::Rt.list_codec(stmt_codec).encode_value(v.else_s),
+            "thenS" => ::Leanto::Rt.list_codec(stmt_codec).encode_value(v.then_s),
+            "elseS" => ::Leanto::Rt.list_codec(stmt_codec).encode_value(v.else_s),
           }
           else { "tag" => "skip" }
           end
         end,
         lambda do |j, path|
-          o = Leanto::Rt.decode_object(j, path, "a Stmt (an object with a \"tag\")")
-          case Leanto::Rt.decode_tag(o, path, "Stmt", ["assign", "ifPos", "skip"])
+          o = ::Leanto::Rt.decode_object(j, path, "a Stmt (an object with a \"tag\")")
+          case ::Leanto::Rt.decode_tag(o, path, "Stmt", ["assign", "ifPos", "skip"])
           when "assign" then Stmt::Assign.new(
-            x: Leanto::Rt.decode_field(o, path, "x", Leanto::Rt.string_codec),
-            e: Leanto::Rt.decode_field(o, path, "e", expr_codec),
+            x: ::Leanto::Rt.decode_field(o, path, "x", ::Leanto::Rt.string_codec),
+            e: ::Leanto::Rt.decode_field(o, path, "e", expr_codec),
           )
           when "ifPos" then Stmt::IfPos.new(
-            cond: Leanto::Rt.decode_field(o, path, "cond", expr_codec),
-            then_s: Leanto::Rt.decode_field(o, path, "thenS", Leanto::Rt.list_codec(stmt_codec)),
-            else_s: Leanto::Rt.decode_field(o, path, "elseS", Leanto::Rt.list_codec(stmt_codec)),
+            cond: ::Leanto::Rt.decode_field(o, path, "cond", expr_codec),
+            then_s: ::Leanto::Rt.decode_field(o, path, "thenS", ::Leanto::Rt.list_codec(stmt_codec)),
+            else_s: ::Leanto::Rt.decode_field(o, path, "elseS", ::Leanto::Rt.list_codec(stmt_codec)),
           )
           else Stmt::Skip.new
           end
@@ -769,7 +769,7 @@ module Fixtures
 
     # JSON codec of `Even` (Lean `Fixtures.Trees.Even`, docs/design.md §3.5).
     def even_codec
-      @even_codec ||= Leanto::Rt::Codec.new(
+      @even_codec ||= ::Leanto::Rt::Codec.new(
         lambda do |v|
           case v
           when Even::Zero then { "tag" => "zero" }
@@ -777,10 +777,10 @@ module Fixtures
           end
         end,
         lambda do |j, path|
-          o = Leanto::Rt.decode_object(j, path, "a Even (an object with a \"tag\")")
-          case Leanto::Rt.decode_tag(o, path, "Even", ["zero", "succ"])
+          o = ::Leanto::Rt.decode_object(j, path, "a Even (an object with a \"tag\")")
+          case ::Leanto::Rt.decode_tag(o, path, "Even", ["zero", "succ"])
           when "zero" then Even::Zero.new
-          else Even::Succ.new(o: Leanto::Rt.decode_field(o, path, "o", odd_codec))
+          else Even::Succ.new(o: ::Leanto::Rt.decode_field(o, path, "o", odd_codec))
           end
         end
       )
@@ -788,20 +788,20 @@ module Fixtures
 
     # JSON codec of `Odd` (Lean `Fixtures.Trees.Odd`, docs/design.md §3.5).
     def odd_codec
-      @odd_codec ||= Leanto::Rt::Codec.new(
+      @odd_codec ||= ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
             "tag" => "succ",
             "e" => even_codec.encode_value(v.e),
-            "alt" => Leanto::Rt.option_codec(even_codec).encode_value(v.alt),
+            "alt" => ::Leanto::Rt.option_codec(even_codec).encode_value(v.alt),
           }
         end,
         lambda do |j, path|
-          o = Leanto::Rt.decode_object(j, path, "a Odd (an object with a \"tag\")")
-          Leanto::Rt.decode_tag(o, path, "Odd", ["succ"])
+          o = ::Leanto::Rt.decode_object(j, path, "a Odd (an object with a \"tag\")")
+          ::Leanto::Rt.decode_tag(o, path, "Odd", ["succ"])
           Odd::Succ.new(
-            e: Leanto::Rt.decode_field(o, path, "e", even_codec),
-            alt: Leanto::Rt.decode_field(o, path, "alt", Leanto::Rt.option_codec(even_codec)),
+            e: ::Leanto::Rt.decode_field(o, path, "e", even_codec),
+            alt: ::Leanto::Rt.decode_field(o, path, "alt", ::Leanto::Rt.option_codec(even_codec)),
           )
         end
       )
@@ -809,20 +809,20 @@ module Fixtures
 
     # JSON codec of `Chain` (Lean `Fixtures.Trees.Chain`, docs/design.md §3.5).
     def chain_codec
-      @chain_codec ||= Leanto::Rt::Codec.new(
+      @chain_codec ||= ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
             "tag" => "link",
-            "n" => Leanto::Rt.nat_codec.encode_value(v.n),
-            "next" => Leanto::Rt.option_codec(chain_codec).encode_value(v.next_),
+            "n" => ::Leanto::Rt.nat_codec.encode_value(v.n),
+            "next" => ::Leanto::Rt.option_codec(chain_codec).encode_value(v.next_),
           }
         end,
         lambda do |j, path|
-          o = Leanto::Rt.decode_object(j, path, "a Chain (an object with a \"tag\")")
-          Leanto::Rt.decode_tag(o, path, "Chain", ["link"])
+          o = ::Leanto::Rt.decode_object(j, path, "a Chain (an object with a \"tag\")")
+          ::Leanto::Rt.decode_tag(o, path, "Chain", ["link"])
           Chain::Link.new(
-            n: Leanto::Rt.decode_field(o, path, "n", Leanto::Rt.nat_codec),
-            next_: Leanto::Rt.decode_field(o, path, "next", Leanto::Rt.option_codec(chain_codec)),
+            n: ::Leanto::Rt.decode_field(o, path, "n", ::Leanto::Rt.nat_codec),
+            next_: ::Leanto::Rt.decode_field(o, path, "next", ::Leanto::Rt.option_codec(chain_codec)),
           )
         end
       )

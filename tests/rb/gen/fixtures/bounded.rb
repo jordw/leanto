@@ -12,7 +12,7 @@ module Fixtures
 
     # Lean: `Fixtures.Bounded.Lease.endsAt` (Fixtures/Bounded.lean:17)
     def lease_ends_at(l)
-      Leanto::Rt.add_i53(l.lease_from, l.lease_ms)
+      ::Leanto::Rt.add_i53(l.lease_from, l.lease_ms)
     end
 
     # Lean: `Fixtures.Bounded.Lease.live` (Fixtures/Bounded.lean:19)
@@ -22,7 +22,7 @@ module Fixtures
 
     # Lean: `Fixtures.Bounded.totalMs` (Fixtures/Bounded.lean:21)
     def total_ms(leases, holders)
-      holders.reduce(0) { |acc, h| Leanto::Rt.add_n53(acc, Leanto::Rt.map_get_d(leases, h, 0)) }
+      holders.reduce(0) { |acc, h| ::Leanto::Rt.add_n53(acc, ::Leanto::Rt.map_get_d(leases, h, 0)) }
     end
 
     # Lean: `Fixtures.Bounded.n53Ops` (Fixtures/Bounded.lean:25)
@@ -48,7 +48,7 @@ module Fixtures
         y4 = "false"
       end
       x80 = 1
-      "add=" + Leanto::Rt.add_n53(a, b).to_s + " sub=" + Leanto::Rt.sub_n53(a, b).to_s + " mul=" + Leanto::Rt.mul_n53(a, b).to_s + " div=" + Leanto::Rt.div_n53(a, b).to_s + " mod=" + Leanto::Rt.mod_n53(a, b).to_s + " " + ("min=" + [a, b].min.to_s + " max=" + [a, b].max.to_s + " lt=" + y + " le=" + y2 + " eq=" + y3 + " ") + ("ne=" + y4 + " toInt53=" + a.to_s + " succ=" + Leanto::Rt.add_n53(a, x80).to_s + " pred=" + Leanto::Rt.sub_n53(a, x80).to_s)
+      "add=" + ::Leanto::Rt.add_n53(a, b).to_s + " sub=" + ::Leanto::Rt.sub_n53(a, b).to_s + " mul=" + ::Leanto::Rt.mul_n53(a, b).to_s + " div=" + ::Leanto::Rt.div_n53(a, b).to_s + " mod=" + ::Leanto::Rt.mod_n53(a, b).to_s + " " + ("min=" + [a, b].min.to_s + " max=" + [a, b].max.to_s + " lt=" + y + " le=" + y2 + " eq=" + y3 + " ") + ("ne=" + y4 + " toInt53=" + a.to_s + " succ=" + ::Leanto::Rt.add_n53(a, x80).to_s + " pred=" + ::Leanto::Rt.sub_n53(a, x80).to_s)
     end
 
     # Lean: `Fixtures.Bounded.i53Ops` (Fixtures/Bounded.lean:31)
@@ -69,23 +69,23 @@ module Fixtures
         y3 = "false"
       end
       x79 = 1
-      "add=" + Leanto::Rt.add_i53(a, b).to_s + " sub=" + Leanto::Rt.sub_i53(a, b).to_s + " mul=" + Leanto::Rt.mul_i53(a, b).to_s + " div=" + Leanto::Rt.div_i53(a, b).to_s + " mod=" + Leanto::Rt.mod_i53(a, b).to_s + " " + ("neg=" + (-a).to_s + " min=" + [a, b].min.to_s + " max=" + [a, b].max.to_s + " lt=" + y + " le=" + y2 + " ") + ("eq=" + y3 + " toNat53=" + [a, 0].max.to_s + " succ=" + Leanto::Rt.add_i53(a, x79).to_s + " pred=" + Leanto::Rt.sub_i53(a, x79).to_s)
+      "add=" + ::Leanto::Rt.add_i53(a, b).to_s + " sub=" + ::Leanto::Rt.sub_i53(a, b).to_s + " mul=" + ::Leanto::Rt.mul_i53(a, b).to_s + " div=" + ::Leanto::Rt.div_i53(a, b).to_s + " mod=" + ::Leanto::Rt.mod_i53(a, b).to_s + " " + ("neg=" + (-a).to_s + " min=" + [a, b].min.to_s + " max=" + [a, b].max.to_s + " lt=" + y + " le=" + y2 + " ") + ("eq=" + y3 + " toNat53=" + [a, 0].max.to_s + " succ=" + ::Leanto::Rt.add_i53(a, x79).to_s + " pred=" + ::Leanto::Rt.sub_i53(a, x79).to_s)
     end
 
     # JSON codec of `Lease` (Lean `Fixtures.Bounded.Lease`, docs/design.md §3.5).
     def lease_codec
-      @lease_codec ||= Leanto::Rt::Codec.new(
+      @lease_codec ||= ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
-            "leaseFrom" => Leanto::Rt.i53_codec.encode_value(v.lease_from),
-            "leaseMs" => Leanto::Rt.n53_codec.encode_value(v.lease_ms),
+            "leaseFrom" => ::Leanto::Rt.i53_codec.encode_value(v.lease_from),
+            "leaseMs" => ::Leanto::Rt.n53_codec.encode_value(v.lease_ms),
           }
         end,
         lambda do |j, path|
-          o = Leanto::Rt.decode_object(j, path, "a Lease (an object)")
+          o = ::Leanto::Rt.decode_object(j, path, "a Lease (an object)")
           Lease.new(
-            lease_from: Leanto::Rt.decode_field(o, path, "leaseFrom", Leanto::Rt.i53_codec),
-            lease_ms: Leanto::Rt.decode_field(o, path, "leaseMs", Leanto::Rt.n53_codec),
+            lease_from: ::Leanto::Rt.decode_field(o, path, "leaseFrom", ::Leanto::Rt.i53_codec),
+            lease_ms: ::Leanto::Rt.decode_field(o, path, "leaseMs", ::Leanto::Rt.n53_codec),
           )
         end
       )

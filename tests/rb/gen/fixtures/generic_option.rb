@@ -29,7 +29,7 @@ module Fixtures
           return acc
         else
           head = x[i]
-          acc, i = Leanto::Rt::Some.new(head), i + 1
+          acc, i = ::Leanto::Rt::Some.new(head), i + 1
           next
         end
       end
@@ -44,7 +44,7 @@ module Fixtures
         else
           head = x[i]
           if i + 1 >= x.length
-            return Leanto::Rt::Some.new(head)
+            return ::Leanto::Rt::Some.new(head)
           else
             i = i + 1
             next
@@ -62,7 +62,7 @@ module Fixtures
         else
           head = x[i]
           if i + 1 >= x.length
-            return Leanto::Rt::Some.new(head)
+            return ::Leanto::Rt::Some.new(head)
           else
             i = i + 1
             next
@@ -80,7 +80,7 @@ module Fixtures
         else
           head = x[i]
           if i + 1 >= x.length
-            return Leanto::Rt::Some.new(head)
+            return ::Leanto::Rt::Some.new(head)
           else
             i = i + 1
             next
@@ -91,7 +91,7 @@ module Fixtures
 
     # Lean: `Fixtures.GenericOption.lastTwo._boxed.OptionT` (Fixtures/GenericOption.lean:27)
     def last_two_at_option_t(xs)
-      [last_of_at_option_t(xs), last_of_at_option_t(Leanto::Rt.drop(1, xs).reverse)]
+      [last_of_at_option_t(xs), last_of_at_option_t(::Leanto::Rt.drop(1, xs).reverse)]
     end
 
     # Lean: `Fixtures.GenericOption.lookup._boxed.OptionT` (Fixtures/GenericOption.lean:22)
@@ -105,7 +105,7 @@ module Fixtures
           fst = head[0]
           snd = head[1]
           if inst.beq.(fst, k)
-            return Leanto::Rt::Some.new(snd)
+            return ::Leanto::Rt::Some.new(snd)
           else
             i = i + 1
             next
@@ -121,17 +121,17 @@ module Fixtures
 
     # Lean: `Fixtures.GenericOption.someLast._boxed.OptionT` (Fixtures/GenericOption.lean:75)
     def some_last_at_option_t(xs)
-      last_of_at_option_option_t(xs.map { |val| Leanto::Rt::Some.new(val) })
+      last_of_at_option_option_t(xs.map { |val| ::Leanto::Rt::Some.new(val) })
     end
 
     # Lean: `Fixtures.GenericOption.trailStep._boxed.OptionT` (Fixtures/GenericOption.lean:113)
     def trail_step_at_option_t(t2, x)
-      Trail_at_OptionT.new(log: [*t2.log, x], last: Leanto::Rt::Some.new(x))
+      Trail_at_OptionT.new(log: [*t2.log, x], last: ::Leanto::Rt::Some.new(x))
     end
 
     # Lean: `Fixtures.GenericOption.trailStep._boxed.OptionT.owned` (Fixtures/GenericOption.lean:113)
     def trail_step_at_option_t_owned(t2, x)
-      Trail_at_OptionT.new(log: Leanto::Rt.push_owned(t2.log, x), last: Leanto::Rt::Some.new(x))
+      Trail_at_OptionT.new(log: ::Leanto::Rt.push_owned(t2.log, x), last: ::Leanto::Rt::Some.new(x))
     end
 
     # Lean: `Fixtures.GenericOption.showOpt` (Fixtures/GenericOption.lean:31)
@@ -161,7 +161,7 @@ module Fixtures
 
     # Lean: `Fixtures.GenericOption.showHolder` (Fixtures/GenericOption.lean:50)
     def show_holder(h)
-      "v=" + show_nested(h.v) + " all=" + Lean.list_to_string(Lean.inst_to_string_string(), h.all.map { |a| show_opt(a) })
+      "v=" + show_nested(h.v) + " all=" + ::Lean.list_to_string(::Lean.inst_to_string_string(), h.all.map { |a| show_opt(a) })
     end
 
     # Lean: `Fixtures.GenericOption.lastOfOpts` (Fixtures/GenericOption.lean:60)
@@ -177,7 +177,7 @@ module Fixtures
       else
         val = x.value
         if val.nil?
-          last_acc_at_option_t(nil, Leanto::Rt.drop(1, xs))
+          last_acc_at_option_t(nil, ::Leanto::Rt.drop(1, xs))
         else
           x
         end
@@ -221,7 +221,7 @@ module Fixtures
 
     # Lean: `Fixtures.GenericOption.pickMapped` (Fixtures/GenericOption.lean:102)
     def pick_mapped(f, xs)
-      pick_at_option_t(->(ys) { last_acc_at_option_t(nil, ys) }, xs.map { |x3| Leanto::Rt.option_map(f, x3) })
+      pick_at_option_t(->(ys) { last_acc_at_option_t(nil, ys) }, xs.map { |x3| ::Leanto::Rt.option_map(f, x3) })
     end
 
     # Lean: `Fixtures.GenericOption.trailOpts` (Fixtures/GenericOption.lean:116)
@@ -246,7 +246,7 @@ module Fixtures
 
     # Lean: `Fixtures.GenericOption.showTrail` (Fixtures/GenericOption.lean:126)
     def show_trail(t)
-      Lean.list_to_string(Lean.inst_to_string_string(), t.log.map { |a| show_opt(a) }) + " " + show_nested(t.last)
+      ::Lean.list_to_string(::Lean.inst_to_string_string(), t.log.map { |a| show_opt(a) }) + " " + show_nested(t.last)
     end
 
     # Lean: `Fixtures.GenericOption.showNested3` (Fixtures/GenericOption.lean:129)
@@ -262,7 +262,7 @@ module Fixtures
     # Lean: `Fixtures.GenericOption.showBoxes` (Fixtures/GenericOption.lean:133)
     def show_boxes(b)
       x8 = b.inner
-      "count=" + b.count.to_s + " v=" + show_nested(x8.v) + " all=" + Lean.list_to_string(Lean.inst_to_string_string(), x8.all.map { |a| show_opt(a) })
+      "count=" + b.count.to_s + " v=" + show_nested(x8.v) + " all=" + ::Lean.list_to_string(::Lean.inst_to_string_string(), x8.all.map { |a| show_opt(a) })
     end
 
     # Lean: `Fixtures.GenericOption.parseOpt` (Fixtures/GenericOption.lean:136)
@@ -270,7 +270,7 @@ module Fixtures
       if s == "-"
         nil
       else
-        Lean.leanto_impl_string_to_nat_(s)
+        ::Lean.leanto_impl_string_to_nat_(s)
       end
     end
 
@@ -279,20 +279,20 @@ module Fixtures
       if arg == ""
         []
       else
-        Leanto::Rt.string_split_on(arg, ",").map { |s| parse_opt(s) }
+        ::Leanto::Rt.string_split_on(arg, ",").map { |s| parse_opt(s) }
       end
     end
 
     # Lean: `Fixtures.GenericOption.runGeneric` (Fixtures/GenericOption.lean:142)
     def run_generic(w, arg)
-      x18 = Lean::BEq.new(beq: ->(a, b) { a == b })
+      x18 = ::Lean::BEq.new(beq: ->(a, b) { a == b })
       xs = parse_opts(arg)
       if w == "last"
         show_nested(last_of_at_option_t(xs))
       elsif w == "acc"
         show_nested(last_acc_at_option_t(nil, xs))
       elsif w == "lookup"
-        show_nested(lookup_at_option_t(x18, "k1", Leanto::Rt.list_zip_idx(xs, 0).map(&->(x13) {
+        show_nested(lookup_at_option_t(x18, "k1", ::Leanto::Rt.list_zip_idx(xs, 0).map(&->(x13) {
           fst2 = x13[0]
           snd2 = x13[1]
           ["k" + snd2.to_s, fst2]
@@ -332,7 +332,7 @@ module Fixtures
       elsif w == "someLast3"
         show_nested3(some_last_at_option_t(xs))
       elsif w == "lookupOpt"
-        show_nested(lookup_opt(x18, "k1", Leanto::Rt.list_zip_idx(xs, 0).map(&->(x4) {
+        show_nested(lookup_opt(x18, "k1", ::Leanto::Rt.list_zip_idx(xs, 0).map(&->(x4) {
           fst = x4[0]
           snd = x4[1]
           ["k" + snd.to_s, fst]
@@ -362,18 +362,18 @@ module Fixtures
 
     # JSON codec of `Holder_at_OptionT` (Lean `Fixtures.GenericOption.Holder._boxed.OptionT`, docs/design.md §3.5).
     def holder_at_option_t_codec(c_t)
-      Leanto::Rt::Codec.new(
+      ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
-            "v" => Leanto::Rt.boxed_option_codec(Leanto::Rt.option_codec(c_t)).encode_value(v.v),
-            "all" => Leanto::Rt.list_codec(Leanto::Rt.option_codec(c_t)).encode_value(v.all),
+            "v" => ::Leanto::Rt.boxed_option_codec(::Leanto::Rt.option_codec(c_t)).encode_value(v.v),
+            "all" => ::Leanto::Rt.list_codec(::Leanto::Rt.option_codec(c_t)).encode_value(v.all),
           }
         end,
         lambda do |j, path|
-          o = Leanto::Rt.decode_object(j, path, "a Holder_at_OptionT (an object)")
+          o = ::Leanto::Rt.decode_object(j, path, "a Holder_at_OptionT (an object)")
           Holder_at_OptionT.new(
-            v: Leanto::Rt.decode_field(o, path, "v", Leanto::Rt.boxed_option_codec(Leanto::Rt.option_codec(c_t))),
-            all: Leanto::Rt.decode_field(o, path, "all", Leanto::Rt.list_codec(Leanto::Rt.option_codec(c_t))),
+            v: ::Leanto::Rt.decode_field(o, path, "v", ::Leanto::Rt.boxed_option_codec(::Leanto::Rt.option_codec(c_t))),
+            all: ::Leanto::Rt.decode_field(o, path, "all", ::Leanto::Rt.list_codec(::Leanto::Rt.option_codec(c_t))),
           )
         end
       )

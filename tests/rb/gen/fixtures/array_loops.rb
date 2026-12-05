@@ -18,13 +18,13 @@ module Fixtures
         if i < sz
           a = as2[i]
           if a == acc
-            return Leanto::Rt::Err.new("zero")
+            return ::Leanto::Rt::Err.new("zero")
           else
             i, b = i + 1, b + a
             next
           end
         else
-          return Leanto::Rt::Ok.new(b)
+          return ::Leanto::Rt::Ok.new(b)
         end
       end
     end
@@ -35,7 +35,7 @@ module Fixtures
         if i < sz
           a = as2[i]
           if k < a
-            return [Leanto::Rt::Some.new(a), nil]
+            return [::Leanto::Rt::Some.new(a), nil]
           else
             i, b = i + 1, [nil, nil]
             next
@@ -52,7 +52,7 @@ module Fixtures
         if i < sz
           a2 = as2[i]
           if a < a2
-            a3 = Leanto::Rt.push_owned(b, [a, a2])
+            a3 = ::Leanto::Rt.push_owned(b, [a, a2])
           else
             a3 = b
           end
@@ -119,7 +119,7 @@ module Fixtures
           a = as2[i]
           if a == acc
             return b
-          elsif Leanto::Rt.nat_mod(a, 2) == acc
+          elsif ::Leanto::Rt.nat_mod(a, 2) == acc
             a2 = b
           else
             a2 = b + a
@@ -161,7 +161,7 @@ module Fixtures
     # Lean: `Fixtures.ArrayLoops.sumRange` (Fixtures/ArrayLoops.lean:30)
     def sum_range(xs, a, b)
       acc = 0
-      x = Leanto::Rt.array_extract(xs, a, b)
+      x = ::Leanto::Rt.array_extract(xs, a, b)
       sz = x.length
       sum_arr_for_in_unsafe_loop(x, sz, 0, acc)
     end
@@ -195,8 +195,8 @@ module Fixtures
       if arg == ""
         []
       else
-        Leanto::Rt.string_split_on(arg, ",").map(&->(x) {
-          x2 = Lean.leanto_impl_string_to_nat_(x)
+        ::Leanto::Rt.string_split_on(arg, ",").map(&->(x) {
+          x2 = ::Lean.leanto_impl_string_to_nat_(x)
           if x2.nil?
             0
           else
@@ -209,7 +209,7 @@ module Fixtures
 
     # Lean: `Fixtures.ArrayLoops.runArrays` (Fixtures/ArrayLoops.lean:71)
     def run_arrays(w, arg)
-      x = Lean.inst_to_string_nat()
+      x = ::Lean.inst_to_string_nat()
       xs = nums(arg)
       if w == "sum"
         return sum_arr(xs).to_s
@@ -225,11 +225,11 @@ module Fixtures
         return sum_until(xs).to_s
       elsif w == "sumRange"
         n = xs.length
-        x29 = Leanto::Rt.nat_sub(n, 2)
-        return sum_range(Leanto::Rt.array_extract(xs, 0, x29), Leanto::Rt.array_get_d(xs, x29, 0), Leanto::Rt.array_get_d(xs, Leanto::Rt.nat_sub(n, 1), 0)).to_s
+        x29 = ::Leanto::Rt.nat_sub(n, 2)
+        return sum_range(::Leanto::Rt.array_extract(xs, 0, x29), ::Leanto::Rt.array_get_d(xs, x29, 0), ::Leanto::Rt.array_get_d(xs, ::Leanto::Rt.nat_sub(n, 1), 0)).to_s
       elsif w == "check"
         x40 = check_arr(xs)
-        if x40.is_a?(Leanto::Rt::Ok)
+        if x40.is_a?(::Leanto::Rt::Ok)
           a2 = x40.value
           return "ok " + a2.to_s
         else
@@ -237,36 +237,36 @@ module Fixtures
           return "error " + a
         end
       elsif w == "pairs"
-        return Lean.list_to_string(Lean.inst_to_string_prod(x, x), pairs(xs))
+        return ::Lean.list_to_string(::Lean.inst_to_string_prod(x, x), pairs(xs))
       elsif w == "stats"
         if arg == ""
           y = []
         else
-          y = Leanto::Rt.string_split_on(arg, ",")
+          y = ::Leanto::Rt.string_split_on(arg, ",")
         end
       else
         return "unknown"
       end
       s = stats(y)
-      s.count.to_s + " " + s.max.to_s + " " + Lean.list_to_string(Lean.inst_to_string_string(), s.names)
+      s.count.to_s + " " + s.max.to_s + " " + ::Lean.list_to_string(::Lean.inst_to_string_string(), s.names)
     end
 
     # JSON codec of `Stats` (Lean `Fixtures.ArrayLoops.Stats`, docs/design.md §3.5).
     def stats_codec
-      @stats_codec ||= Leanto::Rt::Codec.new(
+      @stats_codec ||= ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
-            "count" => Leanto::Rt.nat_codec.encode_value(v.count),
-            "max" => Leanto::Rt.nat_codec.encode_value(v.max),
-            "names" => Leanto::Rt.list_codec(Leanto::Rt.string_codec).encode_value(v.names),
+            "count" => ::Leanto::Rt.nat_codec.encode_value(v.count),
+            "max" => ::Leanto::Rt.nat_codec.encode_value(v.max),
+            "names" => ::Leanto::Rt.list_codec(::Leanto::Rt.string_codec).encode_value(v.names),
           }
         end,
         lambda do |j, path|
-          o = Leanto::Rt.decode_object(j, path, "a Stats (an object)")
+          o = ::Leanto::Rt.decode_object(j, path, "a Stats (an object)")
           Stats.new(
-            count: Leanto::Rt.decode_field(o, path, "count", Leanto::Rt.nat_codec),
-            max: Leanto::Rt.decode_field(o, path, "max", Leanto::Rt.nat_codec),
-            names: Leanto::Rt.decode_field(o, path, "names", Leanto::Rt.list_codec(Leanto::Rt.string_codec)),
+            count: ::Leanto::Rt.decode_field(o, path, "count", ::Leanto::Rt.nat_codec),
+            max: ::Leanto::Rt.decode_field(o, path, "max", ::Leanto::Rt.nat_codec),
+            names: ::Leanto::Rt.decode_field(o, path, "names", ::Leanto::Rt.list_codec(::Leanto::Rt.string_codec)),
           )
         end
       )

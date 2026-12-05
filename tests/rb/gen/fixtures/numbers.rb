@@ -10,7 +10,7 @@ module Fixtures
 
     # Lean: `Fixtures.Numbers.divMod` (Fixtures/Numbers.lean:7)
     def div_mod(a, b)
-      [Leanto::Rt.int_div(a, b), Leanto::Rt.int_mod(a, b)]
+      [::Leanto::Rt.int_div(a, b), ::Leanto::Rt.int_mod(a, b)]
     end
 
     # Lean: `Fixtures.Numbers.intOps` (Fixtures/Numbers.lean:10)
@@ -20,7 +20,7 @@ module Fixtures
 
     # Lean: `Fixtures.Numbers.clampToNat` (Fixtures/Numbers.lean:12)
     def clamp_to_nat(a)
-      Leanto::Rt.int_to_nat(a)
+      ::Leanto::Rt.int_to_nat(a)
     end
 
     # Lean: `Fixtures.Numbers.absDiff` (Fixtures/Numbers.lean:14)
@@ -36,7 +36,7 @@ module Fixtures
     # Lean: `Fixtures.Numbers.sign` (Fixtures/Numbers.lean:18)
     def sign(x)
       if 0 <= x
-        a = Leanto::Rt.int_to_nat(x)
+        a = ::Leanto::Rt.int_to_nat(x)
         if a == 0
           0
         else
@@ -74,7 +74,7 @@ module Fixtures
 
     # Lean: `Fixtures.Numbers.udiv` (Fixtures/Numbers.lean:34)
     def udiv(a, b)
-      [Leanto::Rt.nat_div(a, b), Leanto::Rt.nat_mod(a, b)]
+      [::Leanto::Rt.nat_div(a, b), ::Leanto::Rt.nat_mod(a, b)]
     end
   end
 end

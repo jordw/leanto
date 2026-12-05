@@ -157,17 +157,19 @@ def useSymbol (n : Name) : PM String := do
   | some s =>
     if s.module != ctx.module then
       modify fun st => { st with requires := st.requires.insert s.module }
-      return s!"{moduleConst s.module}{if s.isType then "::" else "."}{s.ident}"
+      -- absolute: a constant of the current module or of one around it
+      -- (a Lean type `Fixtures`, a module `X.Fixtures`) must not shadow it
+      return s!"::{moduleConst s.module}{if s.isType then "::" else "."}{s.ident}"
     return s.ident
   | none => return methodName (TS.declIdent ctx.module n)
 
 def rt (f : String) : PM String := do
   modify fun st => { st with usesRt := true }
-  return s!"Leanto::Rt.{f}"
+  return s!"::Leanto::Rt.{f}"
 
 def rtConst (c : String) : PM String := do
   modify fun st => { st with usesRt := true }
-  return s!"Leanto::Rt::{c}"
+  return s!"::Leanto::Rt::{c}"
 
 def addLocal (n : String) (t : Ty) : PM Unit :=
   modify fun st => { st with locals := st.locals.insert n t }
@@ -457,7 +459,7 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   -- a list built by `::` in reverse, a string built in place (Leanto/InPlace.lean)
   | "list_rev_own", [xs] | "list_unrev", [xs] => return (s!"{← expr xs 19}.reverse", 19)
   | "array_freeze", [xs] | "strbuf_str", [xs] => exprP xs
-  | "strbuf_of", [s] => return (s!"String.new({← expr s 1})", 19)
+  | "strbuf_of", [s] => return (s!"::String.new({← expr s 1})", 19)
   | "strbuf_push", [b, x] | "strbuf_append", [b, x] => return (s!"({← expr b 13} << {← expr x 14})", 20)
   | "list_sum", [xs] => return (s!"{← expr xs 19}.sum", 19)
   | "list_contains", [xs, x] => return (s!"{← expr xs 19}.include?({← expr x 1})", 19)
@@ -474,7 +476,7 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "list_take", [n, xs] => return (s!"{← rt "take"}({← args [n, xs]})", 19)
   | "list_dropn", [n, xs] => return (s!"{← rt "drop"}({← args [n, xs]})", 19)
   | "list_zip", [xs, ys] => return (s!"{← rt "zip"}({← args [xs, ys]})", 19)
-  | "list_replicate", [n, a] => return (s!"Array.new({← args [n, a]})", 19)
+  | "list_replicate", [n, a] => return (s!"::Array.new({← args [n, a]})", 19)
   -- `o&.then { … }`: nil stays nil
   | "option_map", [f@(.lambda _ _ [.return_ _]), o] => withFn (← expr o 19) "then" [] f "&."
   | "option_map", [f, o] => return (s!"{← rt "option_map"}({← args [f, o]})", 19)

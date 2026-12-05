@@ -29,7 +29,7 @@ module Billing
 
     # Lean: `Billing.instInhabitedPlan` (Billing/Plan.lean:30)
     def inst_inhabited_plan
-      Lean::Inhabited.new(default: inst_inhabited_plan_default())
+      ::Lean::Inhabited.new(default: inst_inhabited_plan_default())
     end
 
     # Lean: `Billing.instBEqPlan.beq` (Billing/Plan.lean:30)
@@ -85,33 +85,33 @@ module Billing
 
     # Lean: `Billing.Plan.price` (Billing/Plan.lean:32)
     def price(p, seats)
-      p.base_price + p.seat_price * Leanto::Rt.nat_sub(seats, p.included_seats)
+      p.base_price + p.seat_price * ::Leanto::Rt.nat_sub(seats, p.included_seats)
     end
 
     # Lean: `Billing.Period.length` (Billing/Plan.lean:42)
     def period_length(p)
-      Leanto::Rt.nat_sub(p.stop, p.start)
+      ::Leanto::Rt.nat_sub(p.stop, p.start)
     end
 
     # Lean: `Billing.periodFrom` (Billing/Plan.lean:44)
     def period_from(interval, anchor, start)
-      d = Billing::Calendar.date_of_days(start)
+      d = ::Billing::Calendar.date_of_days(start)
       case interval
       when :month
         y = 1
       when :year
         y = 12
       end
-      next2 = Billing::Calendar.date_add_months(d, y)
+      next2 = ::Billing::Calendar.date_add_months(d, y)
       x3 = next2.year
       x4 = next2.month
-      x5 = Billing::Calendar.days_in_month(x3, x4)
+      x5 = ::Billing::Calendar.days_in_month(x3, x4)
       if anchor <= x5
         y2 = anchor
       else
         y2 = x5
       end
-      Period.new(start:, stop: Billing::Calendar.date_to_days(Billing::Calendar::Date.new(year: x3, month: x4, day: y2)))
+      Period.new(start:, stop: ::Billing::Calendar.date_to_days(::Billing::Calendar::Date.new(year: x3, month: x4, day: y2)))
     end
 
     # Lean: `Billing.Period.remaining` (Billing/Plan.lean:57)
@@ -119,48 +119,48 @@ module Billing
       x = p.stop
       x2 = p.start
       if day <= x2
-        Leanto::Rt.nat_sub(x, x2)
+        ::Leanto::Rt.nat_sub(x, x2)
       else
-        Leanto::Rt.nat_sub(x, day)
+        ::Leanto::Rt.nat_sub(x, day)
       end
     end
 
     # Lean: `Billing.prorate` (Billing/Plan.lean:69)
     def prorate(amount, p, day)
-      Billing::Money.div_round(amount * period_remaining(p, day), period_length(p))
+      ::Billing::Money.div_round(amount * period_remaining(p, day), period_length(p))
     end
 
     # JSON codec of `Interval` (Lean `Billing.Interval`, docs/design.md §3.5).
     def interval_codec
-      @interval_codec ||= Leanto::Rt.enum_codec("Interval", { "month" => :month, "year" => :year }.freeze)
+      @interval_codec ||= ::Leanto::Rt.enum_codec("Interval", { "month" => :month, "year" => :year }.freeze)
     end
 
     # JSON codec of `Plan` (Lean `Billing.Plan`, docs/design.md §3.5).
     def plan_codec
-      @plan_codec ||= Leanto::Rt::Codec.new(
+      @plan_codec ||= ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
             "id" => v.id,
             "name" => v.name,
-            "currency" => Billing::Money.currency_codec.encode_value(v.currency),
+            "currency" => ::Billing::Money.currency_codec.encode_value(v.currency),
             "interval" => interval_codec.encode_value(v.interval),
-            "basePrice" => Leanto::Rt.nat_codec.encode_value(v.base_price),
-            "seatPrice" => Leanto::Rt.nat_codec.encode_value(v.seat_price),
-            "includedSeats" => Leanto::Rt.nat_codec.encode_value(v.included_seats),
-            "trialDays" => Leanto::Rt.nat_codec.encode_value(v.trial_days),
+            "basePrice" => ::Leanto::Rt.nat_codec.encode_value(v.base_price),
+            "seatPrice" => ::Leanto::Rt.nat_codec.encode_value(v.seat_price),
+            "includedSeats" => ::Leanto::Rt.nat_codec.encode_value(v.included_seats),
+            "trialDays" => ::Leanto::Rt.nat_codec.encode_value(v.trial_days),
           }
         end,
         lambda do |j, path|
-          o = Leanto::Rt.decode_object(j, path, "a Plan (an object)")
+          o = ::Leanto::Rt.decode_object(j, path, "a Plan (an object)")
           Plan.new(
-            id: Leanto::Rt.decode_field(o, path, "id", Leanto::Rt.string_codec),
-            name: Leanto::Rt.decode_field(o, path, "name", Leanto::Rt.string_codec),
-            currency: Leanto::Rt.decode_field(o, path, "currency", Billing::Money.currency_codec),
-            interval: Leanto::Rt.decode_field(o, path, "interval", interval_codec),
-            base_price: Leanto::Rt.decode_field(o, path, "basePrice", Leanto::Rt.nat_codec),
-            seat_price: Leanto::Rt.decode_field(o, path, "seatPrice", Leanto::Rt.nat_codec),
-            included_seats: Leanto::Rt.decode_field(o, path, "includedSeats", Leanto::Rt.nat_codec),
-            trial_days: Leanto::Rt.decode_field(o, path, "trialDays", Leanto::Rt.nat_codec),
+            id: ::Leanto::Rt.decode_field(o, path, "id", ::Leanto::Rt.string_codec),
+            name: ::Leanto::Rt.decode_field(o, path, "name", ::Leanto::Rt.string_codec),
+            currency: ::Leanto::Rt.decode_field(o, path, "currency", ::Billing::Money.currency_codec),
+            interval: ::Leanto::Rt.decode_field(o, path, "interval", interval_codec),
+            base_price: ::Leanto::Rt.decode_field(o, path, "basePrice", ::Leanto::Rt.nat_codec),
+            seat_price: ::Leanto::Rt.decode_field(o, path, "seatPrice", ::Leanto::Rt.nat_codec),
+            included_seats: ::Leanto::Rt.decode_field(o, path, "includedSeats", ::Leanto::Rt.nat_codec),
+            trial_days: ::Leanto::Rt.decode_field(o, path, "trialDays", ::Leanto::Rt.nat_codec),
           )
         end
       )
@@ -168,18 +168,18 @@ module Billing
 
     # JSON codec of `Period` (Lean `Billing.Period`, docs/design.md §3.5).
     def period_codec
-      @period_codec ||= Leanto::Rt::Codec.new(
+      @period_codec ||= ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
-            "start" => Leanto::Rt.nat_codec.encode_value(v.start),
-            "stop" => Leanto::Rt.nat_codec.encode_value(v.stop),
+            "start" => ::Leanto::Rt.nat_codec.encode_value(v.start),
+            "stop" => ::Leanto::Rt.nat_codec.encode_value(v.stop),
           }
         end,
         lambda do |j, path|
-          o = Leanto::Rt.decode_object(j, path, "a Period (an object)")
+          o = ::Leanto::Rt.decode_object(j, path, "a Period (an object)")
           Period.new(
-            start: Leanto::Rt.decode_field(o, path, "start", Leanto::Rt.nat_codec),
-            stop: Leanto::Rt.decode_field(o, path, "stop", Leanto::Rt.nat_codec),
+            start: ::Leanto::Rt.decode_field(o, path, "start", ::Leanto::Rt.nat_codec),
+            stop: ::Leanto::Rt.decode_field(o, path, "stop", ::Leanto::Rt.nat_codec),
           )
         end
       )

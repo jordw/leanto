@@ -35,7 +35,7 @@ module Fixtures
 
     # Lean: `Fixtures.Spike.stdOps` (Fixtures/Spike.lean:18)
     def std_ops(s, n, xs, a)
-      [s.length + Leanto::Rt.nat_sub(n, 3) + xs.length, [*a, n]]
+      [s.length + ::Leanto::Rt.nat_sub(n, 3) + xs.length, [*a, n]]
     end
 
     # Lean: `Fixtures.Spike.area` (Fixtures/Spike.lean:27)
@@ -88,13 +88,13 @@ module Fixtures
 
     # Lean: `Fixtures.Spike.PosNat.pred` (Fixtures/Spike.lean:51)
     def pos_nat_pred(p)
-      Leanto::Rt.nat_sub(p.val, 1)
+      ::Leanto::Rt.nat_sub(p.val, 1)
     end
 
     # Lean: `Fixtures.Spike.safeHead` (Fixtures/Spike.lean:53)
     def safe_head(xs)
       if xs.empty?
-        Leanto::Rt.unreachable
+        ::Leanto::Rt.unreachable
       else
         head = xs[0]
         head
@@ -189,15 +189,15 @@ module Fixtures
 
     # JSON codec of `Pair` (Lean `Fixtures.Spike.Pair`, docs/design.md §3.5).
     def pair_codec(c_a)
-      Leanto::Rt::Codec.new(
+      ::Leanto::Rt::Codec.new(
         lambda do |v|
           { "fst" => c_a.encode_value(v.fst), "snd" => c_a.encode_value(v.snd) }
         end,
         lambda do |j, path|
-          o = Leanto::Rt.decode_object(j, path, "a Pair (an object)")
+          o = ::Leanto::Rt.decode_object(j, path, "a Pair (an object)")
           Pair.new(
-            fst: Leanto::Rt.decode_field(o, path, "fst", c_a),
-            snd: Leanto::Rt.decode_field(o, path, "snd", c_a),
+            fst: ::Leanto::Rt.decode_field(o, path, "fst", c_a),
+            snd: ::Leanto::Rt.decode_field(o, path, "snd", c_a),
           )
         end
       )
@@ -205,30 +205,30 @@ module Fixtures
 
     # JSON codec of `Shape` (Lean `Fixtures.Spike.Shape`, docs/design.md §3.5).
     def shape_codec
-      @shape_codec ||= Leanto::Rt::Codec.new(
+      @shape_codec ||= ::Leanto::Rt::Codec.new(
         lambda do |v|
           case v
           when Shape::Circle then {
             "tag" => "circle",
-            "r" => Leanto::Rt.nat_codec.encode_value(v.r),
+            "r" => ::Leanto::Rt.nat_codec.encode_value(v.r),
           }
           when Shape::Rect then {
             "tag" => "rect",
-            "w" => Leanto::Rt.nat_codec.encode_value(v.w),
-            "h" => Leanto::Rt.nat_codec.encode_value(v.h),
+            "w" => ::Leanto::Rt.nat_codec.encode_value(v.w),
+            "h" => ::Leanto::Rt.nat_codec.encode_value(v.h),
           }
           else { "tag" => "empty" }
           end
         end,
         lambda do |j, path|
-          o = Leanto::Rt.decode_object(j, path, "a Shape (an object with a \"tag\")")
-          case Leanto::Rt.decode_tag(o, path, "Shape", ["circle", "rect", "empty"])
+          o = ::Leanto::Rt.decode_object(j, path, "a Shape (an object with a \"tag\")")
+          case ::Leanto::Rt.decode_tag(o, path, "Shape", ["circle", "rect", "empty"])
           when "circle" then Shape::Circle.new(
-            r: Leanto::Rt.decode_field(o, path, "r", Leanto::Rt.nat_codec),
+            r: ::Leanto::Rt.decode_field(o, path, "r", ::Leanto::Rt.nat_codec),
           )
           when "rect" then Shape::Rect.new(
-            w: Leanto::Rt.decode_field(o, path, "w", Leanto::Rt.nat_codec),
-            h: Leanto::Rt.decode_field(o, path, "h", Leanto::Rt.nat_codec),
+            w: ::Leanto::Rt.decode_field(o, path, "w", ::Leanto::Rt.nat_codec),
+            h: ::Leanto::Rt.decode_field(o, path, "h", ::Leanto::Rt.nat_codec),
           )
           else Shape::Empty.new
           end
@@ -238,13 +238,13 @@ module Fixtures
 
     # JSON codec of `PosNat` (Lean `Fixtures.Spike.PosNat`, docs/design.md §3.5).
     def pos_nat_codec
-      @pos_nat_codec ||= Leanto::Rt::Codec.new(
+      @pos_nat_codec ||= ::Leanto::Rt::Codec.new(
         lambda do |v|
-          { "val" => Leanto::Rt.nat_codec.encode_value(v.val) }
+          { "val" => ::Leanto::Rt.nat_codec.encode_value(v.val) }
         end,
         lambda do |j, path|
-          o = Leanto::Rt.decode_object(j, path, "a PosNat (an object)")
-          PosNat.new(val: Leanto::Rt.decode_field(o, path, "val", Leanto::Rt.nat_codec))
+          o = ::Leanto::Rt.decode_object(j, path, "a PosNat (an object)")
+          PosNat.new(val: ::Leanto::Rt.decode_field(o, path, "val", ::Leanto::Rt.nat_codec))
         end
       )
     end

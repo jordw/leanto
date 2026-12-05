@@ -75,14 +75,14 @@ module Fixtures
         y2 = y3
       end
       jp = ->(y4) {
-        due = Leanto::Rt.nat_sub(Leanto::Rt.int_to_nat(y2), y4)
-        credit_ = Leanto::Rt.nat_sub(credit, y4) + Leanto::Rt.int_to_nat(-y2)
+        due = ::Leanto::Rt.nat_sub(::Leanto::Rt.int_to_nat(y2), y4)
+        credit_ = ::Leanto::Rt.nat_sub(credit, y4) + ::Leanto::Rt.int_to_nat(-y2)
         [Result.new(d: y, total: y2, due:, paid: due == 0), credit_]
       }
       x20 = 0
       jp2 = ->(y5) {
         if x20 < y5
-          x22 = Leanto::Rt.int_to_nat(y2)
+          x22 = ::Leanto::Rt.int_to_nat(y2)
           if credit <= x22
             jp.(credit)
           else
@@ -123,8 +123,8 @@ module Fixtures
 
     # Lean: `Fixtures.Cases.trees` (Fixtures/Cases.lean:83)
     def trees(w, arg)
-      ns = Leanto::Rt.string_split_on(arg, ",").map(&->(x4) {
-        x5 = Lean.leanto_impl_string_to_nat_(x4)
+      ns = ::Leanto::Rt.string_split_on(arg, ",").map(&->(x4) {
+        x5 = ::Lean.leanto_impl_string_to_nat_(x4)
         if x5.nil?
           0
         else
@@ -132,51 +132,51 @@ module Fixtures
           val
         end
       })
-      a = Leanto::Rt.head_d(ns, 0)
-      b = Leanto::Rt.head_d(Leanto::Rt.drop(1, ns), 0)
+      a = ::Leanto::Rt.head_d(ns, 0)
+      b = ::Leanto::Rt.head_d(::Leanto::Rt.drop(1, ns), 0)
       if w == "full"
-        t = Fixtures::Trees.tree_full(a, b, "n")
-        ls = Fixtures::Trees.tree_labels(t)
-        t2 = Fixtures::Trees.tree_map_labels(->(x) { x + "!" }, t)
-        x18 = Fixtures::Trees.tree_size(t)
+        t = ::Fixtures::Trees.tree_full(a, b, "n")
+        ls = ::Fixtures::Trees.tree_labels(t)
+        t2 = ::Fixtures::Trees.tree_map_labels(->(x) { x + "!" }, t)
+        x18 = ::Fixtures::Trees.tree_size(t)
         if x18 <= 40
-          y = Fixtures::Trees.tree_render(t2)
+          y = ::Fixtures::Trees.tree_render(t2)
         else
           y = "…"
         end
-        "size=" + x18.to_s + " depth=" + Fixtures::Trees.tree_depth(t).to_s + " labels=" + ls.length.to_s + " first=" + Leanto::Rt.head_d(ls, "") + " last=" + Lean.list_get_last_d(ls, "") + " " + ("render=" + y)
+        "size=" + x18.to_s + " depth=" + ::Fixtures::Trees.tree_depth(t).to_s + " labels=" + ls.length.to_s + " first=" + ::Leanto::Rt.head_d(ls, "") + " last=" + ::Lean.list_get_last_d(ls, "") + " " + ("render=" + y)
       elsif w == "path"
-        t3 = Fixtures::Trees.tree_path(a)
-        "size=" + Fixtures::Trees.tree_size(t3).to_s + " depth=" + Fixtures::Trees.tree_depth(t3).to_s + " labels=" + Fixtures::Trees.tree_labels(t3).length.to_s
+        t3 = ::Fixtures::Trees.tree_path(a)
+        "size=" + ::Fixtures::Trees.tree_size(t3).to_s + " depth=" + ::Fixtures::Trees.tree_depth(t3).to_s + " labels=" + ::Fixtures::Trees.tree_labels(t3).length.to_s
       elsif w == "value"
-        v = Fixtures::Trees.value_sample(a)
-        x79 = Fixtures::Trees.value_get_(v, "n")&.then { |a2| Fixtures::Trees.value_render(a2) }
+        v = ::Fixtures::Trees.value_sample(a)
+        x79 = ::Fixtures::Trees.value_get_(v, "n")&.then { |a2| ::Fixtures::Trees.value_render(a2) }
         if x79.nil?
           y2 = "-"
         else
           val2 = x79
           y2 = val2
         end
-        x84 = Fixtures::Trees.value_render(v)
+        x84 = ::Fixtures::Trees.value_render(v)
         if a <= 2
           y3 = x84
         else
           y3 = "…"
         end
-        "sum=" + Fixtures::Trees.value_sum(v).to_s + " n=" + y2 + " len=" + x84.length.to_s + " " + ("render=" + y3)
+        "sum=" + ::Fixtures::Trees.value_sum(v).to_s + " n=" + y2 + " len=" + x84.length.to_s + " " + ("render=" + y3)
       elsif w == "expr"
-        e = Fixtures::Trees.expr_chain(a + 1)
-        x107 = Fixtures::Trees.expr_render(e)
-        x112 = "eval=" + Fixtures::Trees.expr_eval([], e).to_s + " len=" + x107.length.to_s + " render="
+        e = ::Fixtures::Trees.expr_chain(a + 1)
+        x107 = ::Fixtures::Trees.expr_render(e)
+        x112 = "eval=" + ::Fixtures::Trees.expr_eval([], e).to_s + " len=" + x107.length.to_s + " render="
         if a <= 2
           x112 + x107
         else
           x112 + "…"
         end
       elsif w == "chain"
-        "sum=" + Fixtures::Trees.chain_sum(Fixtures::Trees.chain_down(a)).to_s
+        "sum=" + ::Fixtures::Trees.chain_sum(::Fixtures::Trees.chain_down(a)).to_s
       elsif w == "even"
-        x132 = Fixtures::Trees.even_count(Fixtures::Trees.even_of_nat(2 * a))
+        x132 = ::Fixtures::Trees.even_count(::Fixtures::Trees.even_of_nat(2 * a))
         fst = x132[0]
         snd = x132[1]
         "path=" + fst.to_s + " alts=" + snd.to_s
@@ -188,26 +188,26 @@ module Fixtures
     # Lean: `Fixtures.Cases.deep` (Fixtures/Cases.lean:111)
     def deep(which, n)
       x6 = (0...n).to_a
-      xs = x6.map { |i| Leanto::Rt.nat_mod(i * 7919, 1000) }
+      xs = x6.map { |i| ::Leanto::Rt.nat_mod(i * 7919, 1000) }
       if which == "sumList"
-        Fixtures::Deep.sum_list(xs).to_s
+        ::Fixtures::Deep.sum_list(xs).to_s
       elsif which == "doubleAll"
-        Fixtures::Deep.describe(Fixtures::Deep.double_all(xs))
+        ::Fixtures::Deep.describe(::Fixtures::Deep.double_all(xs))
       elsif which == "maxList"
-        Fixtures::Deep.max_list(xs).to_s
+        ::Fixtures::Deep.max_list(xs).to_s
       elsif which == "alternate"
-        Fixtures::Deep.alternate(xs, true).to_s
+        ::Fixtures::Deep.alternate(xs, true).to_s
       elsif which == "evens"
-        Fixtures::Deep.describe(Fixtures::Deep.evens(xs))
+        ::Fixtures::Deep.describe(::Fixtures::Deep.evens(xs))
       elsif which == "addDigits"
-        Fixtures::Deep.describe(Fixtures::Deep.add_digits(Array.new(n, 9), [1, *[]], 0))
+        ::Fixtures::Deep.describe(::Fixtures::Deep.add_digits(::Array.new(n, 9), [1, *[]], 0))
       elsif which == "triangle"
-        Fixtures::Deep.triangle(n).to_s
+        ::Fixtures::Deep.triangle(n).to_s
       elsif which == "isort"
-        Fixtures::Deep.describe(Fixtures::Deep.isort(x6))
+        ::Fixtures::Deep.describe(::Fixtures::Deep.isort(x6))
       elsif which == "joinWith"
-        s = Fixtures::Deep.join_with(",", x6.map { |n2| n2.to_s })
-        "len=" + s.length.to_s + " start=" + Leanto::Rt.take(12, s.chars).join
+        s = ::Fixtures::Deep.join_with(",", x6.map { |n2| n2.to_s })
+        "len=" + s.length.to_s + " start=" + ::Leanto::Rt.take(12, s.chars).join
       else
         "unknown"
       end
@@ -217,7 +217,7 @@ module Fixtures
     def run(which, arg)
       f = ->(_x) { 0 }
       f2 = ->(n) { n.to_s }
-      x5 = Lean.inst_to_string_nat()
+      x5 = ::Lean.inst_to_string_nat()
       f3 = ->(_x6) {
         x8 = which == "startsWith"
         if x8
@@ -226,7 +226,7 @@ module Fixtures
           y = which == "endsWith"
         end
         if y
-          x14 = Leanto::Rt.string_split_on(arg, "|")
+          x14 = ::Leanto::Rt.string_split_on(arg, "|")
           if x14.empty?
             "bad arg"
           else
@@ -238,17 +238,17 @@ module Fixtures
               head2 = tail[0]
               tail2 = tail.drop(1)
               if tail2.empty?
-                c = Leanto::Rt.head_d(head2.chars, " ")
+                c = ::Leanto::Rt.head_d(head2.chars, " ")
                 x20 = x8
                 if x20
-                  y2 = Lean.list_is_prefix_of(Lean.inst_b_eq_of_decidable_eq(->(a_1, b_1) { a_1 == b_1 }), head2.chars, head.chars)
+                  y2 = ::Lean.list_is_prefix_of(::Lean.inst_b_eq_of_decidable_eq(->(a_1, b_1) { a_1 == b_1 }), head2.chars, head.chars)
                 else
-                  y2 = Lean.list_is_prefix_of(Lean.inst_b_eq_of_decidable_eq(->(a_2, b_2) { a_2 == b_2 }), head2.chars.reverse, head.chars.reverse)
+                  y2 = ::Lean.list_is_prefix_of(::Lean.inst_b_eq_of_decidable_eq(->(a_2, b_2) { a_2 == b_2 }), head2.chars.reverse, head.chars.reverse)
                 end
                 if x20
-                  y3 = Lean.inst_b_eq_option_beq(Lean.inst_b_eq_of_decidable_eq(->(a_3, b_3) { a_3 == b_3 }), head.chars.first, c)
+                  y3 = ::Lean.inst_b_eq_option_beq(::Lean.inst_b_eq_of_decidable_eq(->(a_3, b_3) { a_3 == b_3 }), head.chars.first, c)
                 else
-                  y3 = Lean.inst_b_eq_option_beq(Lean.inst_b_eq_of_decidable_eq(->(a_4, b_4) { a_4 == b_4 }), head.chars.last, c)
+                  y3 = ::Lean.inst_b_eq_option_beq(::Lean.inst_b_eq_of_decidable_eq(->(a_4, b_4) { a_4 == b_4 }), head.chars.last, c)
                 end
                 if y2
                   y4 = "true"
@@ -267,17 +267,17 @@ module Fixtures
             end
           end
         elsif which == "toNat?"
-          show_opt(Leanto::Rt.option_map(f2, Lean.leanto_impl_string_to_nat_(arg)))
+          show_opt(::Leanto::Rt.option_map(f2, ::Lean.leanto_impl_string_to_nat_(arg)))
         elsif which == "toInt?"
-          show_opt(Lean.leanto_impl_string_to_int_(arg)&.then { |a| a.to_s })
+          show_opt(::Lean.leanto_impl_string_to_int_(arg)&.then { |a| a.to_s })
         elsif which == "isNat"
-          if Lean.leanto_impl_string_is_nat_go(arg.chars, false)
+          if ::Lean.leanto_impl_string_is_nat_go(arg.chars, false)
             "true"
           else
             "false"
           end
         elsif which == "isInt"
-          if Lean.leanto_impl_string_is_int(arg)
+          if ::Lean.leanto_impl_string_is_int(arg)
             "true"
           else
             "false"
@@ -295,7 +295,7 @@ module Fixtures
             y5 = which == "lease"
           end
           if y5
-            x67 = Leanto::Rt.string_split_on(arg, ",")
+            x67 = ::Leanto::Rt.string_split_on(arg, ",")
             if x67.empty?
               "bad arg"
             else
@@ -307,28 +307,28 @@ module Fixtures
                 head4 = tail3[0]
                 tail4 = tail3.drop(1)
                 jp = ->(y7) {
-                  x71 = Lean.leanto_impl_string_to_nat_(head4)
+                  x71 = ::Lean.leanto_impl_string_to_nat_(head4)
                   if x71.nil?
                     y8 = 0
                   else
                     val = x71
                     y8 = val
                   end
-                  Fixtures::Bounded.n53_ops(Leanto::Rt.n53(y7), Leanto::Rt.n53(y8))
+                  ::Fixtures::Bounded.n53_ops(::Leanto::Rt.n53(y7), ::Leanto::Rt.n53(y8))
                 }
                 jp2 = ->(y9) {
-                  x76 = Lean.leanto_impl_string_to_int_(head4)
+                  x76 = ::Lean.leanto_impl_string_to_int_(head4)
                   if x76.nil?
                     y10 = f.(nil)
                   else
                     val2 = x76
                     y10 = val2
                   end
-                  Fixtures::Bounded.i53_ops(Leanto::Rt.i53(y9), Leanto::Rt.i53(y10))
+                  ::Fixtures::Bounded.i53_ops(::Leanto::Rt.i53(y9), ::Leanto::Rt.i53(y10))
                 }
                 if tail4.empty?
                   if x60
-                    x82 = Lean.leanto_impl_string_to_nat_(head3)
+                    x82 = ::Lean.leanto_impl_string_to_nat_(head3)
                     if x82.nil?
                       return jp.(0)
                     else
@@ -336,7 +336,7 @@ module Fixtures
                       return jp.(val3)
                     end
                   elsif which == "i53"
-                    x87 = Lean.leanto_impl_string_to_int_(head3)
+                    x87 = ::Lean.leanto_impl_string_to_int_(head3)
                     if x87.nil?
                       return jp2.(f.(nil))
                     else
@@ -344,7 +344,7 @@ module Fixtures
                       return jp2.(val4)
                     end
                   else
-                    x90 = Lean.leanto_impl_string_to_int_(head3)
+                    x90 = ::Lean.leanto_impl_string_to_int_(head3)
                     if x90.nil?
                       y11 = 0
                     else
@@ -355,33 +355,33 @@ module Fixtures
                 else
                   return "bad arg"
                 end
-                x94 = Leanto::Rt.i53(y11)
-                x95 = Lean.leanto_impl_string_to_nat_(head4)
+                x94 = ::Leanto::Rt.i53(y11)
+                x95 = ::Lean.leanto_impl_string_to_nat_(head4)
                 if x95.nil?
                   y12 = 0
                 else
                   val6 = x95
                   y12 = val6
                 end
-                x97 = Leanto::Rt.n53(y12)
-                l = Fixtures::Bounded::Lease.new(lease_from: x94, lease_ms: x97)
-                x99 = Fixtures::Bounded.lease_ends_at(l)
-                if Fixtures::Bounded.lease_live(l, x94)
+                x97 = ::Leanto::Rt.n53(y12)
+                l = ::Fixtures::Bounded::Lease.new(lease_from: x94, lease_ms: x97)
+                x99 = ::Fixtures::Bounded.lease_ends_at(l)
+                if ::Fixtures::Bounded.lease_live(l, x94)
                   y13 = "true"
                 else
                   y13 = "false"
                 end
-                if Fixtures::Bounded.lease_live(l, x99)
+                if ::Fixtures::Bounded.lease_live(l, x99)
                   y14 = "true"
                 else
                   y14 = "false"
                 end
-                x119 = Leanto::Rt.map_empty()
-                "endsAt=" + x99.to_s + " liveAtStart=" + y13 + " liveAtEnd=" + y14 + " total=" + Fixtures::Bounded.total_ms(Leanto::Rt.map_insert(Leanto::Rt.map_insert(x119, "a", x97), "b", 3), ["a", *["b", *["c", *["a", *tail4]]]]).to_s
+                x119 = ::Leanto::Rt.map_empty()
+                "endsAt=" + x99.to_s + " liveAtStart=" + y13 + " liveAtEnd=" + y14 + " total=" + ::Fixtures::Bounded.total_ms(::Leanto::Rt.map_insert(::Leanto::Rt.map_insert(x119, "a", x97), "b", 3), ["a", *["b", *["c", *["a", *tail4]]]]).to_s
               end
             end
           elsif which == "fin"
-            x139 = Leanto::Rt.string_split_on(arg, ",")
+            x139 = ::Leanto::Rt.string_split_on(arg, ",")
             if x139.empty?
               "bad arg"
             else
@@ -393,7 +393,7 @@ module Fixtures
                 head6 = tail5[0]
                 tail6 = tail5.drop(1)
                 if tail6.empty?
-                  x142 = Lean.leanto_impl_string_to_nat_(head5)
+                  x142 = ::Lean.leanto_impl_string_to_nat_(head5)
                   if x142.nil?
                     y15 = 0
                   else
@@ -403,18 +403,18 @@ module Fixtures
                 else
                   return "bad arg"
                 end
-                x145 = Lean.leanto_impl_string_to_nat_(head6)
+                x145 = ::Lean.leanto_impl_string_to_nat_(head6)
                 if x145.nil?
                   y16 = 0
                 else
                   val8 = x145
                   y16 = val8
                 end
-                a7 = Leanto::Rt.nat_mod(y15, 7)
-                b7 = Leanto::Rt.nat_mod(y16, 7)
-                a5 = Leanto::Rt.nat_mod(y15, 5)
-                b5 = Leanto::Rt.nat_mod(y16, 5)
-                x153 = Fixtures::Finite.fin_ops(a5, b5)
+                a7 = ::Leanto::Rt.nat_mod(y15, 7)
+                b7 = ::Leanto::Rt.nat_mod(y16, 7)
+                a5 = ::Leanto::Rt.nat_mod(y15, 5)
+                b5 = ::Leanto::Rt.nat_mod(y16, 5)
+                x153 = ::Fixtures::Finite.fin_ops(a5, b5)
                 fst = x153[0]
                 snd = x153[1]
                 fst2 = snd[0]
@@ -426,36 +426,36 @@ module Fixtures
                 else
                   y17 = "false"
                 end
-                "add=" + Fixtures::Finite.fin_add(a7, b7).to_s + " mul=" + fst.to_s + " sub=" + fst2.to_s + " last=" + fst3.to_s + " lt=" + y17 + " sumFin=" + Fixtures::Finite.sum_fin(y15).to_s
+                "add=" + ::Fixtures::Finite.fin_add(a7, b7).to_s + " mul=" + fst.to_s + " sub=" + fst2.to_s + " last=" + fst3.to_s + " lt=" + y17 + " sumFin=" + ::Fixtures::Finite.sum_fin(y15).to_s
               end
             end
           elsif which == "finIdx"
             xs = [*[*[*[*[], "zero"], "one"], "two"], "three"]
-            x193 = Lean.leanto_impl_string_to_nat_(arg)
+            x193 = ::Lean.leanto_impl_string_to_nat_(arg)
             if x193.nil?
               y18 = 0
             else
               val9 = x193
               y18 = val9
             end
-            i = Leanto::Rt.nat_mod(y18, xs.length)
-            Fixtures::Finite.at_(xs, i)
+            i = ::Leanto::Rt.nat_mod(y18, xs.length)
+            ::Fixtures::Finite.at_(xs, i)
           elsif which == "vec"
-            x202 = Lean.leanto_impl_string_to_nat_(arg)
+            x202 = ::Lean.leanto_impl_string_to_nat_(arg)
             if x202.nil?
               y19 = 0
             else
               val10 = x202
               y19 = val10
             end
-            i2 = Leanto::Rt.nat_mod(y19, 3)
-            x206 = Fixtures::Finite.vec_ops(Fixtures::Finite.vec(), i2)
+            i2 = ::Leanto::Rt.nat_mod(y19, 3)
+            x206 = ::Fixtures::Finite.vec_ops(::Fixtures::Finite.vec(), i2)
             fst4 = x206[0]
             snd4 = x206[1]
-            x216 = Fixtures::Finite.vec()
-            "total=" + fst4.to_s + " at=" + snd4.to_s + " map=" + Lean.list_to_string(x5, Fixtures::Finite.vec_map(x216)) + " size=" + 3.to_s
+            x216 = ::Fixtures::Finite.vec()
+            "total=" + fst4.to_s + " at=" + snd4.to_s + " map=" + ::Lean.list_to_string(x5, ::Fixtures::Finite.vec_map(x216)) + " size=" + 3.to_s
           elsif which == "assoc"
-            x230 = Fixtures::Finite.assoc_test(arg)
+            x230 = ::Fixtures::Finite.assoc_test(arg)
             if x230.nil?
               "none"
             else
@@ -463,7 +463,7 @@ module Fixtures
               "some " + val11.to_s
             end
           elsif which == "enumEq"
-            x239 = Leanto::Rt.string_split_on(arg, ",")
+            x239 = ::Leanto::Rt.string_split_on(arg, ",")
             if x239.empty?
               "bad arg"
             else
@@ -522,7 +522,7 @@ module Fixtures
               end
             end
           elsif which == "joinPoints"
-            x272 = Leanto::Rt.string_split_on(arg, ",")
+            x272 = ::Leanto::Rt.string_split_on(arg, ",")
             if x272.empty?
               "bad arg"
             else
@@ -549,21 +549,21 @@ module Fixtures
                       else
                         y22 = :b
                       end
-                      x283 = Lean.leanto_impl_string_to_int_(head13)
+                      x283 = ::Lean.leanto_impl_string_to_int_(head13)
                       if x283.nil?
                         y23 = 0
                       else
                         val14 = x283
                         y23 = val14
                       end
-                      x286 = Lean.leanto_impl_string_to_nat_(head14)
+                      x286 = ::Lean.leanto_impl_string_to_nat_(head14)
                       if x286.nil?
                         y24 = 0
                       else
                         val15 = x286
                         y24 = val15
                       end
-                      x288 = join_points(Lean.leanto_impl_string_to_nat_(head11), y22, y23, y24)
+                      x288 = join_points(::Lean.leanto_impl_string_to_nat_(head11), y22, y23, y24)
                       fst5 = x288[0]
                       snd5 = x288[1]
                       if fst5.paid
@@ -584,7 +584,7 @@ module Fixtures
           end
         end
       }
-      x316 = Leanto::Rt.string_split_on(which, ".")
+      x316 = ::Leanto::Rt.string_split_on(which, ".")
       if x316.empty?
         f3.(x316)
       else
@@ -597,7 +597,7 @@ module Fixtures
             head16 = tail15[0]
             tail16 = tail15.drop(1)
             if tail16.empty?
-              x321 = Lean.leanto_impl_string_to_nat_(arg)
+              x321 = ::Lean.leanto_impl_string_to_nat_(arg)
               if x321.nil?
                 return deep(head16, 0)
               else
@@ -629,7 +629,7 @@ module Fixtures
                 head18 = tail15[0]
                 tail18 = tail15.drop(1)
                 if tail18.empty?
-                  return Fixtures::NestedOption.run_nested(head18, arg)
+                  return ::Fixtures::NestedOption.run_nested(head18, arg)
                 else
                   y28 = ["nested", *tail15]
                 end
@@ -642,7 +642,7 @@ module Fixtures
                   head19 = tail15[0]
                   tail19 = tail15.drop(1)
                   if tail19.empty?
-                    return Fixtures::Strs.run_strs(head19, arg)
+                    return ::Fixtures::Strs.run_strs(head19, arg)
                   else
                     y29 = ["strs", *tail15]
                   end
@@ -655,7 +655,7 @@ module Fixtures
                     head20 = tail15[0]
                     tail20 = tail15.drop(1)
                     if tail20.empty?
-                      return Fixtures::StrPos.run_pos(head20, arg)
+                      return ::Fixtures::StrPos.run_pos(head20, arg)
                     else
                       y30 = ["pos", *tail15]
                     end
@@ -668,7 +668,7 @@ module Fixtures
                       head21 = tail15[0]
                       tail21 = tail15.drop(1)
                       if tail21.empty?
-                        return Fixtures::ArrayLoops.run_arrays(head21, arg)
+                        return ::Fixtures::ArrayLoops.run_arrays(head21, arg)
                       else
                         y31 = ["arrays", *tail15]
                       end
@@ -681,7 +681,7 @@ module Fixtures
                         head22 = tail15[0]
                         tail22 = tail15.drop(1)
                         if tail22.empty?
-                          return Fixtures::GenericOption.run_generic(head22, arg)
+                          return ::Fixtures::GenericOption.run_generic(head22, arg)
                         else
                           y32 = ["generic", *tail15]
                         end
@@ -694,12 +694,12 @@ module Fixtures
                           head23 = tail15[0]
                           tail23 = tail15.drop(1)
                           if tail23.empty?
-                            x367 = Lean.leanto_impl_string_to_nat_(arg)
+                            x367 = ::Lean.leanto_impl_string_to_nat_(arg)
                             if x367.nil?
-                              return Fixtures::Aliasing.run_alias(head23, 0)
+                              return ::Fixtures::Aliasing.run_alias(head23, 0)
                             else
                               val17 = x367
-                              return Fixtures::Aliasing.run_alias(head23, val17)
+                              return ::Fixtures::Aliasing.run_alias(head23, val17)
                             end
                           else
                             y33 = ["alias", *tail15]
@@ -713,12 +713,12 @@ module Fixtures
                             head24 = tail15[0]
                             tail24 = tail15.drop(1)
                             if tail24.empty?
-                              x377 = Lean.leanto_impl_string_to_nat_(arg)
+                              x377 = ::Lean.leanto_impl_string_to_nat_(arg)
                               if x377.nil?
-                                return Fixtures::Perf.run_perf(head24, 0)
+                                return ::Fixtures::Perf.run_perf(head24, 0)
                               else
                                 val18 = x377
-                                return Fixtures::Perf.run_perf(head24, val18)
+                                return ::Fixtures::Perf.run_perf(head24, val18)
                               end
                             else
                               y34 = ["perf", *tail15]
@@ -749,32 +749,32 @@ module Fixtures
 
     # JSON codec of `Mode` (Lean `Fixtures.Cases.Mode`, docs/design.md §3.5).
     def mode_codec
-      @mode_codec ||= Leanto::Rt.enum_codec("Mode", { "a" => :a, "b" => :b }.freeze)
+      @mode_codec ||= ::Leanto::Rt.enum_codec("Mode", { "a" => :a, "b" => :b }.freeze)
     end
 
     # JSON codec of `Action` (Lean `Fixtures.Cases.Action`, docs/design.md §3.5).
     def action_codec
-      @action_codec ||= Leanto::Rt.enum_codec("Action", { "stop" => :stop, "wake" => :wake, "move" => :move, "close" => :close, "pause" => :pause }.freeze)
+      @action_codec ||= ::Leanto::Rt.enum_codec("Action", { "stop" => :stop, "wake" => :wake, "move" => :move, "close" => :close, "pause" => :pause }.freeze)
     end
 
     # JSON codec of `Result` (Lean `Fixtures.Cases.Result`, docs/design.md §3.5).
     def result_codec
-      @result_codec ||= Leanto::Rt::Codec.new(
+      @result_codec ||= ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
-            "d" => Leanto::Rt.int_codec.encode_value(v.d),
-            "total" => Leanto::Rt.int_codec.encode_value(v.total),
-            "due" => Leanto::Rt.nat_codec.encode_value(v.due),
+            "d" => ::Leanto::Rt.int_codec.encode_value(v.d),
+            "total" => ::Leanto::Rt.int_codec.encode_value(v.total),
+            "due" => ::Leanto::Rt.nat_codec.encode_value(v.due),
             "paid" => v.paid,
           }
         end,
         lambda do |j, path|
-          o = Leanto::Rt.decode_object(j, path, "a Result (an object)")
+          o = ::Leanto::Rt.decode_object(j, path, "a Result (an object)")
           Result.new(
-            d: Leanto::Rt.decode_field(o, path, "d", Leanto::Rt.int_codec),
-            total: Leanto::Rt.decode_field(o, path, "total", Leanto::Rt.int_codec),
-            due: Leanto::Rt.decode_field(o, path, "due", Leanto::Rt.nat_codec),
-            paid: Leanto::Rt.decode_field(o, path, "paid", Leanto::Rt.bool_codec),
+            d: ::Leanto::Rt.decode_field(o, path, "d", ::Leanto::Rt.int_codec),
+            total: ::Leanto::Rt.decode_field(o, path, "total", ::Leanto::Rt.int_codec),
+            due: ::Leanto::Rt.decode_field(o, path, "due", ::Leanto::Rt.nat_codec),
+            paid: ::Leanto::Rt.decode_field(o, path, "paid", ::Leanto::Rt.bool_codec),
           )
         end
       )

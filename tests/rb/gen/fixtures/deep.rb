@@ -11,7 +11,7 @@ module Fixtures
 
     # Lean: `Fixtures.Deep.sumList` (Fixtures/Deep.lean:10)
     def sum_list(x)
-      head_stack = Leanto::Rt.stack_new
+      head_stack = ::Leanto::Rt.stack_new
       depth = 0
       i = 0
       while true
@@ -21,9 +21,9 @@ module Fixtures
             if depth == 0
               return result
             else
-              depth = Leanto::Rt.nat_sub(depth, 1)
-              head2 = Leanto::Rt.stack_top(head_stack)
-              head_stack = Leanto::Rt.stack_pop(head_stack)
+              depth = ::Leanto::Rt.nat_sub(depth, 1)
+              head2 = ::Leanto::Rt.stack_top(head_stack)
+              head_stack = ::Leanto::Rt.stack_pop(head_stack)
               r2 = result
               result = head2 + r2
               next
@@ -31,7 +31,7 @@ module Fixtures
           end
         else
           head = x[i]
-          head_stack = Leanto::Rt.stack_push(head_stack, head)
+          head_stack = ::Leanto::Rt.stack_push(head_stack, head)
           depth = depth + 1
           i = i + 1
           next
@@ -41,7 +41,7 @@ module Fixtures
 
     # Lean: `Fixtures.Deep.doubleAll` (Fixtures/Deep.lean:15)
     def double_all(x)
-      head_stack = Leanto::Rt.stack_new
+      head_stack = ::Leanto::Rt.stack_new
       depth = 0
       i = 0
       while true
@@ -51,16 +51,16 @@ module Fixtures
             if depth == 0
               return result.reverse
             else
-              depth = Leanto::Rt.nat_sub(depth, 1)
-              head2 = Leanto::Rt.stack_top(head_stack)
-              head_stack = Leanto::Rt.stack_pop(head_stack)
-              result = Leanto::Rt.push_owned(result, 2 * head2)
+              depth = ::Leanto::Rt.nat_sub(depth, 1)
+              head2 = ::Leanto::Rt.stack_top(head_stack)
+              head_stack = ::Leanto::Rt.stack_pop(head_stack)
+              result = ::Leanto::Rt.push_owned(result, 2 * head2)
               next
             end
           end
         else
           head = x[i]
-          head_stack = Leanto::Rt.stack_push(head_stack, head)
+          head_stack = ::Leanto::Rt.stack_push(head_stack, head)
           depth = depth + 1
           i = i + 1
           next
@@ -70,7 +70,7 @@ module Fixtures
 
     # Lean: `Fixtures.Deep.maxList` (Fixtures/Deep.lean:20)
     def max_list(x)
-      head_stack = Leanto::Rt.stack_new
+      head_stack = ::Leanto::Rt.stack_new
       depth = 0
       i = 0
       while true
@@ -80,9 +80,9 @@ module Fixtures
             if depth == 0
               return result
             else
-              depth = Leanto::Rt.nat_sub(depth, 1)
-              head2 = Leanto::Rt.stack_top(head_stack)
-              head_stack = Leanto::Rt.stack_pop(head_stack)
+              depth = ::Leanto::Rt.nat_sub(depth, 1)
+              head2 = ::Leanto::Rt.stack_top(head_stack)
+              head_stack = ::Leanto::Rt.stack_pop(head_stack)
               r2 = result
               m2 = r2
               if m2 < head2
@@ -96,7 +96,7 @@ module Fixtures
           end
         else
           head = x[i]
-          head_stack = Leanto::Rt.stack_push(head_stack, head)
+          head_stack = ::Leanto::Rt.stack_push(head_stack, head)
           depth = depth + 1
           i = i + 1
           next
@@ -106,8 +106,8 @@ module Fixtures
 
     # Lean: `Fixtures.Deep.alternate` (Fixtures/Deep.lean:27)
     def alternate(x, x2)
-      head_stack = Leanto::Rt.stack_new
-      site_stack = Leanto::Rt.stack_new
+      head_stack = ::Leanto::Rt.stack_new
+      site_stack = ::Leanto::Rt.stack_new
       depth = 0
       i = 0
       while true
@@ -117,37 +117,37 @@ module Fixtures
             if depth == 0
               return result
             else
-              depth = Leanto::Rt.nat_sub(depth, 1)
-              site = Leanto::Rt.stack_top(site_stack)
-              site_stack = Leanto::Rt.stack_pop(site_stack)
+              depth = ::Leanto::Rt.nat_sub(depth, 1)
+              site = ::Leanto::Rt.stack_top(site_stack)
+              site_stack = ::Leanto::Rt.stack_pop(site_stack)
               if site == 0
-                head2 = Leanto::Rt.stack_top(head_stack)
-                head_stack = Leanto::Rt.stack_pop(head_stack)
+                head2 = ::Leanto::Rt.stack_top(head_stack)
+                head_stack = ::Leanto::Rt.stack_pop(head_stack)
                 r3 = result
                 result = head2 + r3
                 next
               elsif site == 1
-                head3 = Leanto::Rt.stack_top(head_stack)
-                head_stack = Leanto::Rt.stack_pop(head_stack)
+                head3 = ::Leanto::Rt.stack_top(head_stack)
+                head_stack = ::Leanto::Rt.stack_pop(head_stack)
                 r22 = result
                 result = 2 * head3 + r22
                 next
               else
-                Leanto::Rt.unreachable
+                ::Leanto::Rt.unreachable
               end
             end
           end
         else
           head = x[i]
           if x2
-            head_stack = Leanto::Rt.stack_push(head_stack, head)
-            site_stack = Leanto::Rt.stack_push(site_stack, 0)
+            head_stack = ::Leanto::Rt.stack_push(head_stack, head)
+            site_stack = ::Leanto::Rt.stack_push(site_stack, 0)
             depth = depth + 1
             i, x2 = i + 1, false
             next
           else
-            head_stack = Leanto::Rt.stack_push(head_stack, head)
-            site_stack = Leanto::Rt.stack_push(site_stack, 1)
+            head_stack = ::Leanto::Rt.stack_push(head_stack, head)
+            site_stack = ::Leanto::Rt.stack_push(site_stack, 1)
             depth = depth + 1
             i, x2 = i + 1, true
             next
@@ -158,7 +158,7 @@ module Fixtures
 
     # Lean: `Fixtures.Deep.evens` (Fixtures/Deep.lean:33)
     def evens(x)
-      head_stack = Leanto::Rt.stack_new
+      head_stack = ::Leanto::Rt.stack_new
       depth = 0
       i = 0
       while true
@@ -168,17 +168,17 @@ module Fixtures
             if depth == 0
               return result.reverse
             else
-              depth = Leanto::Rt.nat_sub(depth, 1)
-              head2 = Leanto::Rt.stack_top(head_stack)
-              head_stack = Leanto::Rt.stack_pop(head_stack)
-              result = Leanto::Rt.push_owned(result, head2)
+              depth = ::Leanto::Rt.nat_sub(depth, 1)
+              head2 = ::Leanto::Rt.stack_top(head_stack)
+              head_stack = ::Leanto::Rt.stack_pop(head_stack)
+              result = ::Leanto::Rt.push_owned(result, head2)
               next
             end
           end
         else
           head = x[i]
-          if Leanto::Rt.nat_mod(head, 2) == 0
-            head_stack = Leanto::Rt.stack_push(head_stack, head)
+          if ::Leanto::Rt.nat_mod(head, 2) == 0
+            head_stack = ::Leanto::Rt.stack_push(head_stack, head)
             depth = depth + 1
             i = i + 1
             next
@@ -192,10 +192,10 @@ module Fixtures
 
     # Lean: `Fixtures.Deep.addDigits` (Fixtures/Deep.lean:38)
     def add_digits(x, x2, x3)
-      x7_stack = Leanto::Rt.stack_new
-      x13_stack = Leanto::Rt.stack_new
-      x20_stack = Leanto::Rt.stack_new
-      site_stack = Leanto::Rt.stack_new
+      x7_stack = ::Leanto::Rt.stack_new
+      x13_stack = ::Leanto::Rt.stack_new
+      x20_stack = ::Leanto::Rt.stack_new
+      site_stack = ::Leanto::Rt.stack_new
       depth = 0
       i = 0
       i2 = 0
@@ -208,26 +208,26 @@ module Fixtures
                 if depth == 0
                   return result.reverse
                 else
-                  depth = Leanto::Rt.nat_sub(depth, 1)
-                  site = Leanto::Rt.stack_top(site_stack)
-                  site_stack = Leanto::Rt.stack_pop(site_stack)
+                  depth = ::Leanto::Rt.nat_sub(depth, 1)
+                  site = ::Leanto::Rt.stack_top(site_stack)
+                  site_stack = ::Leanto::Rt.stack_pop(site_stack)
                   if site == 0
-                    x72 = Leanto::Rt.stack_top(x7_stack)
-                    x7_stack = Leanto::Rt.stack_pop(x7_stack)
-                    result = Leanto::Rt.push_owned(result, Leanto::Rt.nat_mod(x72, 10))
+                    x72 = ::Leanto::Rt.stack_top(x7_stack)
+                    x7_stack = ::Leanto::Rt.stack_pop(x7_stack)
+                    result = ::Leanto::Rt.push_owned(result, ::Leanto::Rt.nat_mod(x72, 10))
                     next
                   elsif site == 1
-                    x132 = Leanto::Rt.stack_top(x13_stack)
-                    x13_stack = Leanto::Rt.stack_pop(x13_stack)
-                    result = Leanto::Rt.push_owned(result, Leanto::Rt.nat_mod(x132, 10))
+                    x132 = ::Leanto::Rt.stack_top(x13_stack)
+                    x13_stack = ::Leanto::Rt.stack_pop(x13_stack)
+                    result = ::Leanto::Rt.push_owned(result, ::Leanto::Rt.nat_mod(x132, 10))
                     next
                   elsif site == 2
-                    x202 = Leanto::Rt.stack_top(x20_stack)
-                    x20_stack = Leanto::Rt.stack_pop(x20_stack)
-                    result = Leanto::Rt.push_owned(result, Leanto::Rt.nat_mod(x202, 10))
+                    x202 = ::Leanto::Rt.stack_top(x20_stack)
+                    x20_stack = ::Leanto::Rt.stack_pop(x20_stack)
+                    result = ::Leanto::Rt.push_owned(result, ::Leanto::Rt.nat_mod(x202, 10))
                     next
                   else
-                    Leanto::Rt.unreachable
+                    ::Leanto::Rt.unreachable
                   end
                 end
               end
@@ -237,26 +237,26 @@ module Fixtures
                 if depth == 0
                   return result2.reverse
                 else
-                  depth = Leanto::Rt.nat_sub(depth, 1)
-                  site2 = Leanto::Rt.stack_top(site_stack)
-                  site_stack = Leanto::Rt.stack_pop(site_stack)
+                  depth = ::Leanto::Rt.nat_sub(depth, 1)
+                  site2 = ::Leanto::Rt.stack_top(site_stack)
+                  site_stack = ::Leanto::Rt.stack_pop(site_stack)
                   if site2 == 0
-                    x73 = Leanto::Rt.stack_top(x7_stack)
-                    x7_stack = Leanto::Rt.stack_pop(x7_stack)
-                    result2 = Leanto::Rt.push_owned(result2, Leanto::Rt.nat_mod(x73, 10))
+                    x73 = ::Leanto::Rt.stack_top(x7_stack)
+                    x7_stack = ::Leanto::Rt.stack_pop(x7_stack)
+                    result2 = ::Leanto::Rt.push_owned(result2, ::Leanto::Rt.nat_mod(x73, 10))
                     next
                   elsif site2 == 1
-                    x133 = Leanto::Rt.stack_top(x13_stack)
-                    x13_stack = Leanto::Rt.stack_pop(x13_stack)
-                    result2 = Leanto::Rt.push_owned(result2, Leanto::Rt.nat_mod(x133, 10))
+                    x133 = ::Leanto::Rt.stack_top(x13_stack)
+                    x13_stack = ::Leanto::Rt.stack_pop(x13_stack)
+                    result2 = ::Leanto::Rt.push_owned(result2, ::Leanto::Rt.nat_mod(x133, 10))
                     next
                   elsif site2 == 2
-                    x203 = Leanto::Rt.stack_top(x20_stack)
-                    x20_stack = Leanto::Rt.stack_pop(x20_stack)
-                    result2 = Leanto::Rt.push_owned(result2, Leanto::Rt.nat_mod(x203, 10))
+                    x203 = ::Leanto::Rt.stack_top(x20_stack)
+                    x20_stack = ::Leanto::Rt.stack_pop(x20_stack)
+                    result2 = ::Leanto::Rt.push_owned(result2, ::Leanto::Rt.nat_mod(x203, 10))
                     next
                   else
-                    Leanto::Rt.unreachable
+                    ::Leanto::Rt.unreachable
                   end
                 end
               end
@@ -264,28 +264,28 @@ module Fixtures
           else
             head = x2[i2]
             x7 = head + x3
-            x7_stack = Leanto::Rt.stack_push(x7_stack, x7)
-            site_stack = Leanto::Rt.stack_push(site_stack, 0)
+            x7_stack = ::Leanto::Rt.stack_push(x7_stack, x7)
+            site_stack = ::Leanto::Rt.stack_push(site_stack, 0)
             depth = depth + 1
-            i2, x3 = i2 + 1, Leanto::Rt.nat_div(x7, 10)
+            i2, x3 = i2 + 1, ::Leanto::Rt.nat_div(x7, 10)
             next
           end
         else
           head2 = x[i]
           if i2 >= x2.length
             x13 = head2 + x3
-            x13_stack = Leanto::Rt.stack_push(x13_stack, x13)
-            site_stack = Leanto::Rt.stack_push(site_stack, 1)
+            x13_stack = ::Leanto::Rt.stack_push(x13_stack, x13)
+            site_stack = ::Leanto::Rt.stack_push(site_stack, 1)
             depth = depth + 1
-            i, x3 = i + 1, Leanto::Rt.nat_div(x13, 10)
+            i, x3 = i + 1, ::Leanto::Rt.nat_div(x13, 10)
             next
           else
             head3 = x2[i2]
             x20 = head2 + head3 + x3
-            x20_stack = Leanto::Rt.stack_push(x20_stack, x20)
-            site_stack = Leanto::Rt.stack_push(site_stack, 2)
+            x20_stack = ::Leanto::Rt.stack_push(x20_stack, x20)
+            site_stack = ::Leanto::Rt.stack_push(site_stack, 2)
             depth = depth + 1
-            i, i2, x3 = i + 1, i2 + 1, Leanto::Rt.nat_div(x20, 10)
+            i, i2, x3 = i + 1, i2 + 1, ::Leanto::Rt.nat_div(x20, 10)
             next
           end
         end
@@ -294,7 +294,7 @@ module Fixtures
 
     # Lean: `Fixtures.Deep.triangle` (Fixtures/Deep.lean:47)
     def triangle(x)
-      n_stack = Leanto::Rt.stack_new
+      n_stack = ::Leanto::Rt.stack_new
       depth = 0
       while true
         if x == 0
@@ -303,17 +303,17 @@ module Fixtures
             if depth == 0
               return result
             else
-              depth = Leanto::Rt.nat_sub(depth, 1)
-              n2 = Leanto::Rt.stack_top(n_stack)
-              n_stack = Leanto::Rt.stack_pop(n_stack)
+              depth = ::Leanto::Rt.nat_sub(depth, 1)
+              n2 = ::Leanto::Rt.stack_top(n_stack)
+              n_stack = ::Leanto::Rt.stack_pop(n_stack)
               r2 = result
               result = n2 + 1 + r2
               next
             end
           end
         else
-          n = Leanto::Rt.nat_sub(x, 1)
-          n_stack = Leanto::Rt.stack_push(n_stack, n)
+          n = ::Leanto::Rt.nat_sub(x, 1)
+          n_stack = ::Leanto::Rt.stack_push(n_stack, n)
           depth = depth + 1
           x = n
           next
@@ -323,7 +323,7 @@ module Fixtures
 
     # Lean: `Fixtures.Deep.insert` (Fixtures/Deep.lean:52)
     def insert(x, x2)
-      head_stack = Leanto::Rt.stack_new
+      head_stack = ::Leanto::Rt.stack_new
       depth = 0
       i = 0
       while true
@@ -333,10 +333,10 @@ module Fixtures
             if depth == 0
               return result.reverse
             else
-              depth = Leanto::Rt.nat_sub(depth, 1)
-              head2 = Leanto::Rt.stack_top(head_stack)
-              head_stack = Leanto::Rt.stack_pop(head_stack)
-              result = Leanto::Rt.push_owned(result, head2)
+              depth = ::Leanto::Rt.nat_sub(depth, 1)
+              head2 = ::Leanto::Rt.stack_top(head_stack)
+              head_stack = ::Leanto::Rt.stack_pop(head_stack)
+              result = ::Leanto::Rt.push_owned(result, head2)
               next
             end
           end
@@ -348,15 +348,15 @@ module Fixtures
               if depth == 0
                 return result2.reverse
               else
-                depth = Leanto::Rt.nat_sub(depth, 1)
-                head3 = Leanto::Rt.stack_top(head_stack)
-                head_stack = Leanto::Rt.stack_pop(head_stack)
-                result2 = Leanto::Rt.push_owned(result2, head3)
+                depth = ::Leanto::Rt.nat_sub(depth, 1)
+                head3 = ::Leanto::Rt.stack_top(head_stack)
+                head_stack = ::Leanto::Rt.stack_pop(head_stack)
+                result2 = ::Leanto::Rt.push_owned(result2, head3)
                 next
               end
             end
           else
-            head_stack = Leanto::Rt.stack_push(head_stack, head)
+            head_stack = ::Leanto::Rt.stack_push(head_stack, head)
             depth = depth + 1
             i = i + 1
             next
@@ -367,7 +367,7 @@ module Fixtures
 
     # Lean: `Fixtures.Deep.isort` (Fixtures/Deep.lean:57)
     def isort(x)
-      head_stack = Leanto::Rt.stack_new
+      head_stack = ::Leanto::Rt.stack_new
       depth = 0
       i = 0
       while true
@@ -377,9 +377,9 @@ module Fixtures
             if depth == 0
               return result
             else
-              depth = Leanto::Rt.nat_sub(depth, 1)
-              head2 = Leanto::Rt.stack_top(head_stack)
-              head_stack = Leanto::Rt.stack_pop(head_stack)
+              depth = ::Leanto::Rt.nat_sub(depth, 1)
+              head2 = ::Leanto::Rt.stack_top(head_stack)
+              head_stack = ::Leanto::Rt.stack_pop(head_stack)
               r2 = result
               result = insert(head2, r2)
               next
@@ -387,7 +387,7 @@ module Fixtures
           end
         else
           head = x[i]
-          head_stack = Leanto::Rt.stack_push(head_stack, head)
+          head_stack = ::Leanto::Rt.stack_push(head_stack, head)
           depth = depth + 1
           i = i + 1
           next
@@ -397,8 +397,8 @@ module Fixtures
 
     # Lean: `Fixtures.Deep.joinWith` (Fixtures/Deep.lean:61)
     def join_with(sep, x)
-      head_stack = Leanto::Rt.stack_new
-      sep_stack = Leanto::Rt.stack_new
+      head_stack = ::Leanto::Rt.stack_new
+      sep_stack = ::Leanto::Rt.stack_new
       depth = 0
       while true
         if x.empty?
@@ -407,11 +407,11 @@ module Fixtures
             if depth == 0
               return result
             else
-              depth = Leanto::Rt.nat_sub(depth, 1)
-              head2 = Leanto::Rt.stack_top(head_stack)
-              head_stack = Leanto::Rt.stack_pop(head_stack)
-              sep2 = Leanto::Rt.stack_top(sep_stack)
-              sep_stack = Leanto::Rt.stack_pop(sep_stack)
+              depth = ::Leanto::Rt.nat_sub(depth, 1)
+              head2 = ::Leanto::Rt.stack_top(head_stack)
+              head_stack = ::Leanto::Rt.stack_pop(head_stack)
+              sep2 = ::Leanto::Rt.stack_top(sep_stack)
+              sep_stack = ::Leanto::Rt.stack_pop(sep_stack)
               r2 = result
               result = head2 + sep2 + r2
               next
@@ -426,19 +426,19 @@ module Fixtures
               if depth == 0
                 return result2
               else
-                depth = Leanto::Rt.nat_sub(depth, 1)
-                head3 = Leanto::Rt.stack_top(head_stack)
-                head_stack = Leanto::Rt.stack_pop(head_stack)
-                sep3 = Leanto::Rt.stack_top(sep_stack)
-                sep_stack = Leanto::Rt.stack_pop(sep_stack)
+                depth = ::Leanto::Rt.nat_sub(depth, 1)
+                head3 = ::Leanto::Rt.stack_top(head_stack)
+                head_stack = ::Leanto::Rt.stack_pop(head_stack)
+                sep3 = ::Leanto::Rt.stack_top(sep_stack)
+                sep_stack = ::Leanto::Rt.stack_pop(sep_stack)
                 r3 = result2
                 result2 = head3 + sep3 + r3
                 next
               end
             end
           else
-            head_stack = Leanto::Rt.stack_push(head_stack, head)
-            sep_stack = Leanto::Rt.stack_push(sep_stack, sep)
+            head_stack = ::Leanto::Rt.stack_push(head_stack, head)
+            sep_stack = ::Leanto::Rt.stack_push(sep_stack, sep)
             depth = depth + 1
             x = tail
             next
@@ -449,7 +449,7 @@ module Fixtures
 
     # Lean: `Fixtures.Deep.describe` (Fixtures/Deep.lean:67)
     def describe(xs)
-      "len=" + xs.length.to_s + " sum=" + xs.reduce(0) { |x1, x2| x1 + x2 }.to_s + " first=" + Leanto::Rt.head_d(xs, 0).to_s + " last=" + Lean.list_get_last_d(xs, 0).to_s
+      "len=" + xs.length.to_s + " sum=" + xs.reduce(0) { |x1, x2| x1 + x2 }.to_s + " first=" + ::Leanto::Rt.head_d(xs, 0).to_s + " last=" + ::Lean.list_get_last_d(xs, 0).to_s
     end
   end
 end

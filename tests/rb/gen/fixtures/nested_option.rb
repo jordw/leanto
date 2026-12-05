@@ -16,7 +16,7 @@ module Fixtures
       if s == "-"
         nil
       else
-        Lean.leanto_impl_string_to_nat_(s)
+        ::Lean.leanto_impl_string_to_nat_(s)
       end
     end
 
@@ -25,7 +25,7 @@ module Fixtures
       if s == "x"
         nil
       else
-        Leanto::Rt::Some.new(parse_opt(s))
+        ::Leanto::Rt::Some.new(parse_opt(s))
       end
     end
 
@@ -68,8 +68,8 @@ module Fixtures
         val2 = o.value
         y = val2
       end
-      inc = Leanto::Rt.option_map_boxed_both(->(x10) { Leanto::Rt.option_map(f5, x10) }, o)
-      len = Leanto::Rt.option_map_boxed_in(->(i2) {
+      inc = ::Leanto::Rt.option_map_boxed_both(->(x10) { ::Leanto::Rt.option_map(f5, x10) }, o)
+      len = ::Leanto::Rt.option_map_boxed_in(->(i2) {
         if i2.nil?
           0
         else
@@ -83,9 +83,9 @@ module Fixtures
         val3 = o.value
         y2 = val3
       end
-      wrap = Leanto::Rt.option_map_boxed_out(->(n) { n }, y2)
-      b = Lean.option_bind_at_option_t(o, ->(i) { Leanto::Rt.option_map(f, i) })
-      j = Lean.option_join(o)
+      wrap = ::Leanto::Rt.option_map_boxed_out(->(n) { n }, y2)
+      b = ::Lean.option_bind_at_option_t(o, ->(i) { ::Leanto::Rt.option_map(f, i) })
+      j = ::Lean.option_join(o)
       if !o.nil?
         y3 = "true"
       else
@@ -140,13 +140,13 @@ module Fixtures
     # Lean: `Fixtures.NestedOption.unitOps` (Fixtures/NestedOption.lean:51)
     def unit_ops(b, xs)
       if b
-        y = Leanto::Rt::Some.new(nil)
+        y = ::Leanto::Rt::Some.new(nil)
       else
         y = nil
       end
       unless y.nil?
       end
-      x31 = "guard=" + show_unit(y) + " head=" + show_unit(Leanto::Rt.list_head_boxed(xs)) + " last=" + show_unit(Leanto::Rt.list_last_boxed(xs)) + " find=" + show_unit(Leanto::Rt.list_find_boxed(->(_x2) { true }, xs)) + " getD=" + "true" + " isSome="
+      x31 = "guard=" + show_unit(y) + " head=" + show_unit(::Leanto::Rt.list_head_boxed(xs)) + " last=" + show_unit(::Leanto::Rt.list_last_boxed(xs)) + " find=" + show_unit(::Leanto::Rt.list_find_boxed(->(_x2) { true }, xs)) + " getD=" + "true" + " isSome="
       if !y.nil?
         x31 + "true"
       else
@@ -157,8 +157,8 @@ module Fixtures
     # Lean: `Fixtures.NestedOption.listOps` (Fixtures/NestedOption.lean:56)
     def list_ops(xs)
       f3 = ->(x6) { x6 + 1 }
-      first_none = Leanto::Rt.list_find_boxed(->(x) { x.nil? }, xs)
-      first_big = Leanto::Rt.list_find_boxed(->(o) {
+      first_none = ::Leanto::Rt.list_find_boxed(->(x) { x.nil? }, xs)
+      first_big = ::Leanto::Rt.list_find_boxed(->(o) {
         if o.nil?
           y = 0
         else
@@ -167,52 +167,52 @@ module Fixtures
         end
         5 < y
       }, xs)
-      fm = Leanto::Rt.list_filter_map_boxed(->(o2) {
-        if Lean.inst_b_eq_option_beq(Lean.inst_b_eq_of_decidable_eq(->(a, b) { a == b }), o2, 0)
+      fm = ::Leanto::Rt.list_filter_map_boxed(->(o2) {
+        if ::Lean.inst_b_eq_option_beq(::Lean.inst_b_eq_of_decidable_eq(->(a, b) { a == b }), o2, 0)
           nil
         else
-          Leanto::Rt::Some.new(Leanto::Rt.option_map(f3, o2))
+          ::Leanto::Rt::Some.new(::Leanto::Rt.option_map(f3, o2))
         end
       }, xs)
-      "head=" + show_nested(Leanto::Rt.list_head_boxed(xs)) + " last=" + show_nested(Leanto::Rt.list_last_boxed(xs)) + " findNone=" + show_nested(first_none) + " findBig=" + show_nested(first_big) + " filterMap=" + Lean.list_to_string(Lean.inst_to_string_string(), fm.map { |a2| show_opt(a2) }) + " arrayBack=" + show_nested(Leanto::Rt.list_last_boxed(xs))
+      "head=" + show_nested(::Leanto::Rt.list_head_boxed(xs)) + " last=" + show_nested(::Leanto::Rt.list_last_boxed(xs)) + " findNone=" + show_nested(first_none) + " findBig=" + show_nested(first_big) + " filterMap=" + ::Lean.list_to_string(::Lean.inst_to_string_string(), fm.map { |a2| show_opt(a2) }) + " arrayBack=" + show_nested(::Leanto::Rt.list_last_boxed(xs))
     end
 
     # Lean: `Fixtures.NestedOption.mapOps` (Fixtures/NestedOption.lean:64)
     def map_ops(entries, k)
-      m = Leanto::Rt.map_of_list(entries)
-      bumped = Leanto::Rt.map_alter_boxed(m, k, ->(x) {
+      m = ::Leanto::Rt.map_of_list(entries)
+      bumped = ::Leanto::Rt.map_alter_boxed(m, k, ->(x) {
         if x.nil?
-          Leanto::Rt::Some.new(nil)
+          ::Leanto::Rt::Some.new(nil)
         else
           val = x.value
           if val.nil?
-            Leanto::Rt::Some.new(0)
+            ::Leanto::Rt::Some.new(0)
           else
             val2 = val
             if val2 == 0
               nil
             else
-              Leanto::Rt::Some.new(val2 + 1)
+              ::Leanto::Rt::Some.new(val2 + 1)
             end
           end
         end
       })
-      if Leanto::Rt.map_contains(m, k)
+      if ::Leanto::Rt.map_contains(m, k)
         y = "true"
       else
         y = "false"
       end
-      "get=" + show_nested(Leanto::Rt.map_get_boxed(m, k)) + " get?=" + show_nested(Leanto::Rt.map_get_boxed(m, k)) + " getD=" + show_opt(Leanto::Rt.map_get_d(m, k, 7)) + " contains=" + y + " alter=" + show_nested(Leanto::Rt.map_get_boxed(bumped, k)) + " size=" + Leanto::Rt.map_size(bumped).to_s
+      "get=" + show_nested(::Leanto::Rt.map_get_boxed(m, k)) + " get?=" + show_nested(::Leanto::Rt.map_get_boxed(m, k)) + " getD=" + show_opt(::Leanto::Rt.map_get_d(m, k, 7)) + " contains=" + y + " alter=" + show_nested(::Leanto::Rt.map_get_boxed(bumped, k)) + " size=" + ::Leanto::Rt.map_size(bumped).to_s
     end
 
     # Lean: `Fixtures.NestedOption.mkSlots` (Fixtures/NestedOption.lean:80)
     def mk_slots(o, b)
       if b
-        y = Leanto::Rt::Some.new(nil)
+        y = ::Leanto::Rt::Some.new(nil)
       else
         y = nil
       end
-      Slots.new(nested: o, unit: y, values: [nil, *[Leanto::Rt::Some.new(nil), *[Leanto::Rt::Some.new("s"), *[]]]])
+      Slots.new(nested: o, unit: y, values: [nil, *[::Leanto::Rt::Some.new(nil), *[::Leanto::Rt::Some.new("s"), *[]]]])
     end
 
     # Lean: `Fixtures.NestedOption.describeSlots` (Fixtures/NestedOption.lean:83)
@@ -222,7 +222,7 @@ module Fixtures
 
     # Lean: `Fixtures.NestedOption.runNested` (Fixtures/NestedOption.lean:86)
     def run_nested(w, arg)
-      items = Leanto::Rt.string_split_on(arg, ",")
+      items = ::Leanto::Rt.string_split_on(arg, ",")
       if w == "ops"
         nested_ops(parse_nested(arg))
       elsif w == "eq"
@@ -257,14 +257,14 @@ module Fixtures
             "bad arg"
           else
             head4 = tail3[0]
-            x32 = Lean.leanto_impl_string_to_nat_(head4)
+            x32 = ::Lean.leanto_impl_string_to_nat_(head4)
             if x32.nil?
               y = 0
             else
               val = x32
               y = val
             end
-            unit_ops(head3 == "t", Array.new(y, nil))
+            unit_ops(head3 == "t", ::Array.new(y, nil))
           end
         end
       elsif w == "list"
@@ -274,8 +274,8 @@ module Fixtures
           list_ops(items.map { |s| parse_opt(s) })
         end
       elsif w == "map"
-        vs = Leanto::Rt.take(Leanto::Rt.nat_sub(items.length, 1), items)
-        x55 = Leanto::Rt.list_zip_idx(vs, 0).map(&->(x) {
+        vs = ::Leanto::Rt.take(::Leanto::Rt.nat_sub(items.length, 1), items)
+        x55 = ::Leanto::Rt.list_zip_idx(vs, 0).map(&->(x) {
           fst = x[0]
           snd = x[1]
           ["k" + snd.to_s, parse_opt(fst)]
@@ -312,20 +312,20 @@ module Fixtures
 
     # JSON codec of `Slots` (Lean `Fixtures.NestedOption.Slots`, docs/design.md §3.5).
     def slots_codec
-      @slots_codec ||= Leanto::Rt::Codec.new(
+      @slots_codec ||= ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
-            "nested" => Leanto::Rt.boxed_option_codec(Leanto::Rt.option_codec(Leanto::Rt.nat_codec)).encode_value(v.nested),
-            "unit" => Leanto::Rt.boxed_option_codec(Leanto::Rt.unit_codec).encode_value(v.unit),
-            "values" => Leanto::Rt.list_codec(Leanto::Rt.boxed_option_codec(Leanto::Rt.option_codec(Leanto::Rt.string_codec))).encode_value(v.values),
+            "nested" => ::Leanto::Rt.boxed_option_codec(::Leanto::Rt.option_codec(::Leanto::Rt.nat_codec)).encode_value(v.nested),
+            "unit" => ::Leanto::Rt.boxed_option_codec(::Leanto::Rt.unit_codec).encode_value(v.unit),
+            "values" => ::Leanto::Rt.list_codec(::Leanto::Rt.boxed_option_codec(::Leanto::Rt.option_codec(::Leanto::Rt.string_codec))).encode_value(v.values),
           }
         end,
         lambda do |j, path|
-          o = Leanto::Rt.decode_object(j, path, "a Slots (an object)")
+          o = ::Leanto::Rt.decode_object(j, path, "a Slots (an object)")
           Slots.new(
-            nested: Leanto::Rt.decode_field(o, path, "nested", Leanto::Rt.boxed_option_codec(Leanto::Rt.option_codec(Leanto::Rt.nat_codec))),
-            unit: Leanto::Rt.decode_field(o, path, "unit", Leanto::Rt.boxed_option_codec(Leanto::Rt.unit_codec)),
-            values: Leanto::Rt.decode_field(o, path, "values", Leanto::Rt.list_codec(Leanto::Rt.boxed_option_codec(Leanto::Rt.option_codec(Leanto::Rt.string_codec)))),
+            nested: ::Leanto::Rt.decode_field(o, path, "nested", ::Leanto::Rt.boxed_option_codec(::Leanto::Rt.option_codec(::Leanto::Rt.nat_codec))),
+            unit: ::Leanto::Rt.decode_field(o, path, "unit", ::Leanto::Rt.boxed_option_codec(::Leanto::Rt.unit_codec)),
+            values: ::Leanto::Rt.decode_field(o, path, "values", ::Leanto::Rt.list_codec(::Leanto::Rt.boxed_option_codec(::Leanto::Rt.option_codec(::Leanto::Rt.string_codec)))),
           )
         end
       )

@@ -45,7 +45,7 @@ module Fixtures
 
     # Lean: `Fixtures.Lib.lastCents` (Fixtures/Lib.lean:28)
     def last_cents(os)
-      Lean.option_bind(os.last, ->(o) {
+      ::Lean.option_bind(os.last, ->(o) {
         if o.paid
           o.cents
         else
@@ -56,7 +56,7 @@ module Fixtures
 
     # Lean: `Fixtures.Lib.pairSums` (Fixtures/Lib.lean:33)
     def pair_sums(xs, ys)
-      Leanto::Rt.zip_with(->(x1, x2) { x1 + x2 }, xs, ys)
+      ::Leanto::Rt.zip_with(->(x1, x2) { x1 + x2 }, xs, ys)
     end
 
     # Lean: `Fixtures.Lib.split` (Fixtures/Lib.lean:35)
@@ -96,16 +96,20 @@ module Fixtures
 
     # JSON codec of `Order` (Lean `Fixtures.Lib.Order`, docs/design.md §3.5).
     def order_codec
-      @order_codec ||= Leanto::Rt::Codec.new(
+      @order_codec ||= ::Leanto::Rt::Codec.new(
         lambda do |v|
-          { "id" => v.id, "cents" => Leanto::Rt.nat_codec.encode_value(v.cents), "paid" => v.paid }
+          {
+            "id" => v.id,
+            "cents" => ::Leanto::Rt.nat_codec.encode_value(v.cents),
+            "paid" => v.paid,
+          }
         end,
         lambda do |j, path|
-          o = Leanto::Rt.decode_object(j, path, "a Order (an object)")
+          o = ::Leanto::Rt.decode_object(j, path, "a Order (an object)")
           Order.new(
-            id: Leanto::Rt.decode_field(o, path, "id", Leanto::Rt.string_codec),
-            cents: Leanto::Rt.decode_field(o, path, "cents", Leanto::Rt.nat_codec),
-            paid: Leanto::Rt.decode_field(o, path, "paid", Leanto::Rt.bool_codec),
+            id: ::Leanto::Rt.decode_field(o, path, "id", ::Leanto::Rt.string_codec),
+            cents: ::Leanto::Rt.decode_field(o, path, "cents", ::Leanto::Rt.nat_codec),
+            paid: ::Leanto::Rt.decode_field(o, path, "paid", ::Leanto::Rt.bool_codec),
           )
         end
       )

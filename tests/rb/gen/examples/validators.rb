@@ -11,19 +11,19 @@ module Examples
 
     # Lean: `Examples.Validators.digitVal` (Examples/Validators.lean:19)
     def digit_val(c)
-      Leanto::Rt.nat_sub(c.ord, "0".ord)
+      ::Leanto::Rt.nat_sub(c.ord, "0".ord)
     end
 
     # Lean: `Examples.Validators.digitChar` (Examples/Validators.lean:22)
     def digit_char(d)
-      Leanto::Rt.char_of_nat("0".ord + d)
+      ::Leanto::Rt.char_of_nat("0".ord + d)
     end
 
     # Lean: `Examples.Validators.luhnDouble` (Examples/Validators.lean:27)
     def luhn_double(d)
       x3 = 2 * d
       if 9 < x3
-        Leanto::Rt.nat_sub(x3, 9)
+        ::Leanto::Rt.nat_sub(x3, 9)
       else
         x3
       end
@@ -31,7 +31,7 @@ module Examples
 
     # Lean: `Examples.Validators.luhnSum` (Examples/Validators.lean:31)
     def luhn_sum(x, x2)
-      y_stack = Leanto::Rt.stack_new
+      y_stack = ::Leanto::Rt.stack_new
       depth = 0
       i = 0
       while true
@@ -41,9 +41,9 @@ module Examples
             if depth == 0
               return result
             else
-              depth = Leanto::Rt.nat_sub(depth, 1)
-              y2 = Leanto::Rt.stack_top(y_stack)
-              y_stack = Leanto::Rt.stack_pop(y_stack)
+              depth = ::Leanto::Rt.nat_sub(depth, 1)
+              y2 = ::Leanto::Rt.stack_top(y_stack)
+              y_stack = ::Leanto::Rt.stack_pop(y_stack)
               r2 = result
               result = y2 + r2
               next
@@ -56,7 +56,7 @@ module Examples
           else
             y = head
           end
-          y_stack = Leanto::Rt.stack_push(y_stack, y)
+          y_stack = ::Leanto::Rt.stack_push(y_stack, y)
           depth = depth + 1
           i, x2 = i + 1, !x2
           next
@@ -69,7 +69,7 @@ module Examples
       cs = s.chars
       x2 = !cs.empty?
       if x2
-        cs.all? { |c| "0" <= c && c <= "9" } && Leanto::Rt.nat_mod(luhn_sum(cs.reverse.map { |c2| digit_val(c2) }, false), 10) == 0
+        cs.all? { |c| "0" <= c && c <= "9" } && ::Leanto::Rt.nat_mod(luhn_sum(cs.reverse.map { |c2| digit_val(c2) }, false), 10) == 0
       else
         x2
       end
@@ -77,7 +77,7 @@ module Examples
 
     # Lean: `Examples.Validators.luhnCheckDigit` (Examples/Validators.lean:42)
     def luhn_check_digit(s)
-      digit_char(Leanto::Rt.nat_mod(Leanto::Rt.nat_sub(10, Leanto::Rt.nat_mod(luhn_sum(s.chars.reverse.map { |c| digit_val(c) }, true), 10)), 10))
+      digit_char(::Leanto::Rt.nat_mod(::Leanto::Rt.nat_sub(10, ::Leanto::Rt.nat_mod(luhn_sum(s.chars.reverse.map { |c| digit_val(c) }, true), 10)), 10))
     end
 
     # Lean: `Examples.Validators.ibanValue` (Examples/Validators.lean:48)
@@ -85,7 +85,7 @@ module Examples
       if "0" <= c && c <= "9"
         digit_val(c)
       else
-        Leanto::Rt.nat_sub(c.ord, "A".ord) + 10
+        ::Leanto::Rt.nat_sub(c.ord, "A".ord) + 10
       end
     end
 
@@ -93,16 +93,16 @@ module Examples
     def mod97(cs)
       cs.reduce(0, &->(r, c) {
         if "0" <= c && c <= "9"
-          Leanto::Rt.nat_mod(r * 10 + digit_val(c), 97)
+          ::Leanto::Rt.nat_mod(r * 10 + digit_val(c), 97)
         else
-          Leanto::Rt.nat_mod(r * 100 + iban_value(c), 97)
+          ::Leanto::Rt.nat_mod(r * 100 + iban_value(c), 97)
         end
       })
     end
 
     # Lean: `Examples.Validators.normalize` (Examples/Validators.lean:57)
     def normalize(s)
-      s.chars.select { |x| x != " " }.map { |c| Lean.char_to_upper(c) }
+      s.chars.select { |x| x != " " }.map { |c| ::Lean.char_to_upper(c) }
     end
 
     # Lean: `Examples.Validators.ibanValid` (Examples/Validators.lean:61)
@@ -169,8 +169,8 @@ module Examples
     def iban_check_digits(country, bban)
       x6 = []
       r = mod97(bban.chars + country.chars + ["0", *["0", *x6]])
-      d = Leanto::Rt.nat_sub(98, r)
-      [digit_char(Leanto::Rt.nat_div(d, 10)), *[digit_char(Leanto::Rt.nat_mod(d, 10)), *x6]].join
+      d = ::Leanto::Rt.nat_sub(98, r)
+      [digit_char(::Leanto::Rt.nat_div(d, 10)), *[digit_char(::Leanto::Rt.nat_mod(d, 10)), *x6]].join
     end
   end
 end

@@ -16,19 +16,19 @@ module Fixtures
     # Lean: `Fixtures.Updates.claim` (Fixtures/Updates.lean:17)
     def claim(t, k)
       x = t.claims
-      if Leanto::Rt.map_contains(x, k)
+      if ::Leanto::Rt.map_contains(x, k)
         t
       else
         x5 = t.n
-        Table.new(claims: Leanto::Rt.map_insert(x, k, x5), owners: [k, *t.owners], n: x5 + 1)
+        Table.new(claims: ::Leanto::Rt.map_insert(x, k, x5), owners: [k, *t.owners], n: x5 + 1)
       end
     end
 
     # Lean: `Fixtures.Updates.claimAll` (Fixtures/Updates.lean:22)
     def claim_all(n)
-      x10 = Leanto::Rt.map_empty()
-      t2 = (0...n).to_a.reduce(Table.new(claims: x10, owners: [], n: 0)) { |t, i| claim(t, Leanto::Rt.nat_mod(i, (n >> 1) + 1).to_s) }
-      Leanto::Rt.map_size(t2.claims) + t2.owners.length
+      x10 = ::Leanto::Rt.map_empty()
+      t2 = (0...n).to_a.reduce(Table.new(claims: x10, owners: [], n: 0)) { |t, i| claim(t, ::Leanto::Rt.nat_mod(i, (n >> 1) + 1).to_s) }
+      ::Leanto::Rt.map_size(t2.claims) + t2.owners.length
     end
 
     # Lean: `Fixtures.Updates.record` (Fixtures/Updates.lean:32)
@@ -36,43 +36,43 @@ module Fixtures
       x = o.last
       if x.nil?
         x2 = o.inner
-        Outer.new(inner: x2.with(claims: Leanto::Rt.map_insert(x2.claims, k, i)), last: k, log: Leanto::Rt.push_owned(o.log, i))
+        Outer.new(inner: x2.with(claims: ::Leanto::Rt.map_insert(x2.claims, k, i)), last: k, log: ::Leanto::Rt.push_owned(o.log, i))
       else
         val = x
         if val == k
           o
         else
           x15 = o.inner
-          Outer.new(inner: x15.with(claims: Leanto::Rt.map_insert(x15.claims, k, i)), last: k, log: Leanto::Rt.push_owned(o.log, i))
+          Outer.new(inner: x15.with(claims: ::Leanto::Rt.map_insert(x15.claims, k, i)), last: k, log: ::Leanto::Rt.push_owned(o.log, i))
         end
       end
     end
 
     # Lean: `Fixtures.Updates.recordAll` (Fixtures/Updates.lean:43)
     def record_all(n)
-      x5 = Leanto::Rt.map_empty()
+      x5 = ::Leanto::Rt.map_empty()
       o2 = (0...n).to_a.reduce(Outer.new(inner: Table.new(claims: x5, owners: [], n: 0), last: nil, log: [])) { |o, i| record(o, i.to_s, i) }
-      Leanto::Rt.map_size(o2.inner.claims) + o2.log.length
+      ::Leanto::Rt.map_size(o2.inner.claims) + o2.log.length
     end
 
     # Lean: `Fixtures.Updates.appendAll` (Fixtures/Updates.lean:48)
     def append_all(n)
-      (0...n).to_a.reduce([]) { |acc, i| Leanto::Rt.push_owned(acc, i) }.length
+      (0...n).to_a.reduce([]) { |acc, i| ::Leanto::Rt.push_owned(acc, i) }.length
     end
 
     # Lean: `Fixtures.Updates.takeBelow` (Fixtures/Updates.lean:52)
     def take_below(limit, xs)
-      Lean.list_take_while_tr(->(x) { x < limit }, xs)
+      ::Lean.list_take_while_tr(->(x) { x < limit }, xs)
     end
 
     # Lean: `Fixtures.Updates.insertAll` (Fixtures/Updates.lean:57)
     def insert_all(n)
-      x10 = Leanto::Rt.map_empty()
+      x10 = ::Leanto::Rt.map_empty()
       x11 = (0...n).to_a
-      m2 = x11.reduce(x10) { |m, i| Leanto::Rt.map_insert(m, i, i * 7) }
-      x14 = Leanto::Rt.map_empty()
-      s2 = x11.reduce(x14) { |s, i2| Leanto::Rt.map_insert(s, i2.to_s, nil) }
-      Leanto::Rt.map_size(m2) + Leanto::Rt.map_size(s2)
+      m2 = x11.reduce(x10) { |m, i| ::Leanto::Rt.map_insert(m, i, i * 7) }
+      x14 = ::Leanto::Rt.map_empty()
+      s2 = x11.reduce(x14) { |s, i2| ::Leanto::Rt.map_insert(s, i2.to_s, nil) }
+      ::Leanto::Rt.map_size(m2) + ::Leanto::Rt.map_size(s2)
     end
 
     # Lean: `Fixtures.Updates.consLoop` (Fixtures/Updates.lean:63)
@@ -82,8 +82,8 @@ module Fixtures
         if x == 0
           return acc.reverse
         else
-          n = Leanto::Rt.nat_sub(x, 1)
-          acc, x = Leanto::Rt.push_owned(acc, n), n
+          n = ::Leanto::Rt.nat_sub(x, 1)
+          acc, x = ::Leanto::Rt.push_owned(acc, n), n
           next
         end
       end
@@ -96,12 +96,12 @@ module Fixtures
 
     # Lean: `Fixtures.Updates.consFold` (Fixtures/Updates.lean:71)
     def cons_fold(n)
-      (0...n).to_a.reduce([]) { |acc, i| Leanto::Rt.push_owned(acc, i) }.length
+      (0...n).to_a.reduce([]) { |acc, i| ::Leanto::Rt.push_owned(acc, i) }.length
     end
 
     # Lean: `Fixtures.Updates.double` (Fixtures/Updates.lean:75)
     def double(x)
-      head_stack = Leanto::Rt.stack_new
+      head_stack = ::Leanto::Rt.stack_new
       depth = 0
       i = 0
       while true
@@ -111,16 +111,16 @@ module Fixtures
             if depth == 0
               return result.reverse
             else
-              depth = Leanto::Rt.nat_sub(depth, 1)
-              head2 = Leanto::Rt.stack_top(head_stack)
-              head_stack = Leanto::Rt.stack_pop(head_stack)
-              result = Leanto::Rt.push_owned(result, 2 * head2)
+              depth = ::Leanto::Rt.nat_sub(depth, 1)
+              head2 = ::Leanto::Rt.stack_top(head_stack)
+              head_stack = ::Leanto::Rt.stack_pop(head_stack)
+              result = ::Leanto::Rt.push_owned(result, 2 * head2)
               next
             end
           end
         else
           head = x[i]
-          head_stack = Leanto::Rt.stack_push(head_stack, head)
+          head_stack = ::Leanto::Rt.stack_push(head_stack, head)
           depth = depth + 1
           i = i + 1
           next
@@ -135,13 +135,13 @@ module Fixtures
 
     # Lean: `Fixtures.Updates.pushLoop` (Fixtures/Updates.lean:84)
     def push_loop(s, x)
-      s_buf = String.new(s)
+      s_buf = ::String.new(s)
       while true
         if x == 0
           return s_buf
         else
-          n = Leanto::Rt.nat_sub(x, 1)
-          s_buf, x = (s_buf << Leanto::Rt.char_of_nat(97 + Leanto::Rt.nat_mod(n, 26))), n
+          n = ::Leanto::Rt.nat_sub(x, 1)
+          s_buf, x = (s_buf << ::Leanto::Rt.char_of_nat(97 + ::Leanto::Rt.nat_mod(n, 26))), n
           next
         end
       end
@@ -154,7 +154,7 @@ module Fixtures
 
     # Lean: `Fixtures.Updates.appendStrs` (Fixtures/Updates.lean:92)
     def append_strs(n)
-      (0...n).to_a.reduce(String.new("")) { |s, i| (s << Leanto::Rt.nat_mod(i, 10).to_s) }.length
+      (0...n).to_a.reduce(::String.new("")) { |s, i| (s << ::Leanto::Rt.nat_mod(i, 10).to_s) }.length
     end
 
     private_constant :Table, :Outer

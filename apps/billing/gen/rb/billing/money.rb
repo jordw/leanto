@@ -13,7 +13,7 @@ module Billing
 
     # Lean: `Billing.instBEqCurrency` (Billing/Money.lean:20)
     def inst_b_eq_currency
-      Lean::BEq.new(beq: ->(x, y) { x == y })
+      ::Lean::BEq.new(beq: ->(x, y) { x == y })
     end
 
     # Lean: `Billing.Currency.code` (Billing/Money.lean:22)
@@ -34,14 +34,14 @@ module Billing
         0
       else
         x5 = d
-        q = Leanto::Rt.int_div(n, x5)
-        r = Leanto::Rt.int_to_nat(Leanto::Rt.int_mod(n, x5))
+        q = ::Leanto::Rt.int_div(n, x5)
+        r = ::Leanto::Rt.int_to_nat(::Leanto::Rt.int_mod(n, x5))
         x8 = 2 * r
         if x8 < d
           q
         elsif d < x8
           q + 1
-        elsif Leanto::Rt.int_mod(q, 2) == 0
+        elsif ::Leanto::Rt.int_mod(q, 2) == 0
           q
         else
           q + 1
@@ -63,19 +63,19 @@ module Billing
     def group_digits(s)
       cs = s.chars
       n = cs.length
-      Leanto::Rt.list_zip_idx(cs, 0).reduce([], &->(acc, x) {
+      ::Leanto::Rt.list_zip_idx(cs, 0).reduce([], &->(acc, x) {
         fst = x[0]
         snd = x[1]
         x3 = 0 < snd
         if x3
-          y = Leanto::Rt.nat_mod(Leanto::Rt.nat_sub(n, snd), 3) == 0
+          y = ::Leanto::Rt.nat_mod(::Leanto::Rt.nat_sub(n, snd), 3) == 0
         else
           y = x3
         end
         if y
-          Leanto::Rt.append_owned(acc, [",", *[fst, *[]]])
+          ::Leanto::Rt.append_owned(acc, [",", *[fst, *[]]])
         else
-          Leanto::Rt.push_owned(acc, fst)
+          ::Leanto::Rt.push_owned(acc, fst)
         end
       }).join
     end
@@ -91,7 +91,7 @@ module Billing
       when :gbp
         y = "£"
       end
-      frac = Leanto::Rt.nat_mod(n, 100)
+      frac = ::Leanto::Rt.nat_mod(n, 100)
       if frac < 10
         y2 = "0" + frac.to_s
       else
@@ -102,12 +102,12 @@ module Billing
       else
         y3 = ""
       end
-      y3 + y + group_digits(Leanto::Rt.nat_div(n, 100).to_s) + "." + y2
+      y3 + y + group_digits(::Leanto::Rt.nat_div(n, 100).to_s) + "." + y2
     end
 
     # JSON codec of `Currency` (Lean `Billing.Currency`, docs/design.md §3.5).
     def currency_codec
-      @currency_codec ||= Leanto::Rt.enum_codec("Currency", { "usd" => :usd, "eur" => :eur, "gbp" => :gbp }.freeze)
+      @currency_codec ||= ::Leanto::Rt.enum_codec("Currency", { "usd" => :usd, "eur" => :eur, "gbp" => :gbp }.freeze)
     end
 
     private_class_method :group_digits

@@ -13,12 +13,12 @@ module Fixtures
 
     # Lean: `Fixtures.Finite.finAdd` (Fixtures/Finite.lean:11)
     def fin_add(a, b)
-      Lean.fin_add(7, a, b)
+      ::Lean.fin_add(7, a, b)
     end
 
     # Lean: `Fixtures.Finite.finOps` (Fixtures/Finite.lean:14)
     def fin_ops(a, b)
-      [Lean.fin_mul(5, a, b), [Lean.fin_sub(5, a, b), [4, a < b]]]
+      [::Lean.fin_mul(5, a, b), [::Lean.fin_sub(5, a, b), [4, a < b]]]
     end
 
     # Lean: `Fixtures.Finite.at?` (Fixtures/Finite.lean:17)
@@ -28,7 +28,7 @@ module Fixtures
 
     # Lean: `Fixtures.Finite.sumFin` (Fixtures/Finite.lean:20)
     def sum_fin(n)
-      Lean.list_of_fn(n, ->(i_1) { i_1 }).reduce(0) { |acc, i| acc + i }
+      ::Lean.list_of_fn(n, ->(i_1) { i_1 }).reduce(0) { |acc, i| acc + i }
     end
 
     # Lean: `Fixtures.Finite.vec` (Fixtures/Finite.lean:22)
@@ -38,8 +38,8 @@ module Fixtures
 
     # Lean: `Fixtures.Finite.vecOps` (Fixtures/Finite.lean:24)
     def vec_ops(v, i)
-      x8 = Leanto::Rt.array_set(v, i, 10)
-      [Leanto::Rt.array_foldl(->(x1, x2) { x1 + x2 }, 0, x8, 0, x8.length), v[i]]
+      x8 = ::Leanto::Rt.array_set(v, i, 10)
+      [::Leanto::Rt.array_foldl(->(x1, x2) { x1 + x2 }, 0, x8, 0, x8.length), v[i]]
     end
 
     # Lean: `Fixtures.Finite.vecMap` (Fixtures/Finite.lean:27)
@@ -54,21 +54,21 @@ module Fixtures
 
     # Lean: `Fixtures.Finite.assocTest` (Fixtures/Finite.lean:36)
     def assoc_test(k)
-      assoc_map_find_(Lean::BEq.new(beq: ->(a, b) { a == b }), AssocMap.new(pairs: [["a", 1], *[["b", 2], *[]]]), k)
+      assoc_map_find_(::Lean::BEq.new(beq: ->(a, b) { a == b }), AssocMap.new(pairs: [["a", 1], *[["b", 2], *[]]]), k)
     end
 
     # JSON codec of `AssocMap` (Lean `Fixtures.Finite.AssocMap`, docs/design.md §3.5).
     def assoc_map_codec(c_k, c_v)
-      Leanto::Rt::Codec.new(
+      ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
-            "pairs" => Leanto::Rt.list_codec(Leanto::Rt.prod_codec(c_k, c_v)).encode_value(v.pairs),
+            "pairs" => ::Leanto::Rt.list_codec(::Leanto::Rt.prod_codec(c_k, c_v)).encode_value(v.pairs),
           }
         end,
         lambda do |j, path|
-          o = Leanto::Rt.decode_object(j, path, "a AssocMap (an object)")
+          o = ::Leanto::Rt.decode_object(j, path, "a AssocMap (an object)")
           AssocMap.new(
-            pairs: Leanto::Rt.decode_field(o, path, "pairs", Leanto::Rt.list_codec(Leanto::Rt.prod_codec(c_k, c_v))),
+            pairs: ::Leanto::Rt.decode_field(o, path, "pairs", ::Leanto::Rt.list_codec(::Leanto::Rt.prod_codec(c_k, c_v))),
           )
         end
       )

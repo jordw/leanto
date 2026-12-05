@@ -30,7 +30,7 @@ module Examples
         else
           head = a[i]
           if head != ""
-            i, a2 = i + 1, Leanto::Rt.push_owned(a2, head)
+            i, a2 = i + 1, ::Leanto::Rt.push_owned(a2, head)
             next
           else
             i = i + 1
@@ -54,7 +54,7 @@ module Examples
             return nil
           else
             val = x5
-            i, x2 = i + 1, Leanto::Rt.push_owned(x2, val)
+            i, x2 = i + 1, ::Leanto::Rt.push_owned(x2, val)
             next
           end
         end
@@ -69,7 +69,7 @@ module Examples
           return a2
         else
           head = a[i]
-          i, a2 = i + 1, Lean.array_append_list_foldl(a2, head)
+          i, a2 = i + 1, ::Lean.array_append_list_foldl(a2, head)
           next
         end
       end
@@ -89,7 +89,7 @@ module Examples
             return nil
           else
             val = x5
-            i, x2 = i + 1, Leanto::Rt.push_owned(x2, val)
+            i, x2 = i + 1, ::Leanto::Rt.push_owned(x2, val)
             next
           end
         end
@@ -110,7 +110,7 @@ module Examples
             return nil
           else
             val = x5
-            i, x2 = i + 1, Leanto::Rt.push_owned(x2, val)
+            i, x2 = i + 1, ::Leanto::Rt.push_owned(x2, val)
             next
           end
         end
@@ -131,7 +131,7 @@ module Examples
             return nil
           else
             val = x5
-            i, x2 = i + 1, Leanto::Rt.push_owned(x2, val)
+            i, x2 = i + 1, ::Leanto::Rt.push_owned(x2, val)
             next
           end
         end
@@ -145,7 +145,7 @@ module Examples
 
     # Lean: `Examples.Semver.parseNum` (Examples/Semver.lean:51)
     def parse_num(s)
-      f = ->(n, c) { n * 10 + Leanto::Rt.nat_sub(c.ord, "0".ord) }
+      f = ->(n, c) { n * 10 + ::Leanto::Rt.nat_sub(c.ord, "0".ord) }
       cs = s.chars
       f2 = ->(_x9) {
         if cs.all? { |c2| "0" <= c2 && c2 <= "9" }
@@ -206,7 +206,7 @@ module Examples
 
     # Lean: `Examples.Semver.Version.parse` (Examples/Semver.lean:68)
     def version_parse(s)
-      x7 = Leanto::Rt.string_split_on(s, "+")
+      x7 = ::Leanto::Rt.string_split_on(s, "+")
       if x7.empty?
         return nil
       else
@@ -218,7 +218,7 @@ module Examples
           head2 = tail[0]
           tail2 = tail.drop(1)
           if tail2.empty?
-            y = Leanto::Rt.string_split_on(head2, ".")
+            y = ::Leanto::Rt.string_split_on(head2, ".")
             x12 = version_parse_map_m_loop2(y, tail2)
             if x12.nil?
               return nil
@@ -232,7 +232,7 @@ module Examples
         end
       end
       jp = ->(fst2, snd2) {
-        x21 = Leanto::Rt.string_split_on(fst2, ".")
+        x21 = ::Leanto::Rt.string_split_on(fst2, ".")
         if x21.empty?
           nil
         else
@@ -275,7 +275,7 @@ module Examples
           end
         end
       }
-      x39 = Leanto::Rt.string_split_on(fst, "-")
+      x39 = ::Leanto::Rt.string_split_on(fst, "-")
       if x39.empty?
         return nil
       else
@@ -284,7 +284,7 @@ module Examples
         if tail6.empty?
           head6 = head7
         else
-          y2 = Leanto::Rt.string_split_on(tail6.join("-"), ".")
+          y2 = ::Leanto::Rt.string_split_on(tail6.join("-"), ".")
           x47 = version_parse_map_m_loop(y2, [])
           if x47.nil?
             return nil
@@ -351,7 +351,7 @@ module Examples
           :gt
         when Ident::Alnum
           s3 = x2.s
-          Lean.leanto_impl_string_compare(s2, s3)
+          ::Lean.leanto_impl_string_compare(s2, s3)
         end
       end
     end
@@ -456,7 +456,7 @@ module Examples
     # Lean: `Examples.Semver.parseComparator` (Examples/Semver.lean:152)
     def parse_comparator(s)
       f3 = ->(v3) { [Comparator.new(op: :eq, version: v3), *[]] }
-      jp = -> { Leanto::Rt.option_map(f3, version_parse(s)) }
+      jp = -> { ::Leanto::Rt.option_map(f3, version_parse(s)) }
       x48 = s.chars
       if x48.empty?
         jp.()
@@ -491,7 +491,7 @@ module Examples
           elsif head == "="
             return version_parse(tail.join)&.then { |v6| [Comparator.new(op: :eq, version: v6), *[]] }
           elsif head == "^"
-            return Leanto::Rt.option_map(->(v5) {
+            return ::Leanto::Rt.option_map(->(v5) {
               x22 = v5.major
               if 0 < x22
                 between(v5, x22 + 1, 0, 0)
@@ -517,7 +517,7 @@ module Examples
 
     # Lean: `Examples.Semver.parseSet` (Examples/Semver.lean:166)
     def parse_set(set)
-      y = Leanto::Rt.string_split_on(set, " ")
+      y = ::Leanto::Rt.string_split_on(set, " ")
       words = parse_set_filter_tr_loop(y, [])
       if words.empty?
         nil
@@ -534,7 +534,7 @@ module Examples
 
     # Lean: `Examples.Semver.Range.parse` (Examples/Semver.lean:172)
     def range_parse(s)
-      y = Leanto::Rt.string_split_on(s, "||")
+      y = ::Leanto::Rt.string_split_on(s, "||")
       range_parse_map_m_loop(y, [])
     end
 
@@ -557,20 +557,22 @@ module Examples
 
     # JSON codec of `Ident` (Lean `Examples.Semver.Ident`, docs/design.md §3.5).
     def ident_codec
-      @ident_codec ||= Leanto::Rt::Codec.new(
+      @ident_codec ||= ::Leanto::Rt::Codec.new(
         lambda do |v|
           case v
-          when Ident::Num then { "tag" => "num", "n" => Leanto::Rt.nat_codec.encode_value(v.n) }
+          when Ident::Num then { "tag" => "num", "n" => ::Leanto::Rt.nat_codec.encode_value(v.n) }
           else { "tag" => "alnum", "s" => v.s }
           end
         end,
         lambda do |j, path|
-          o = Leanto::Rt.decode_object(j, path, "a Ident (an object with a \"tag\")")
-          case Leanto::Rt.decode_tag(o, path, "Ident", ["num", "alnum"])
+          o = ::Leanto::Rt.decode_object(j, path, "a Ident (an object with a \"tag\")")
+          case ::Leanto::Rt.decode_tag(o, path, "Ident", ["num", "alnum"])
           when "num" then Ident::Num.new(
-            n: Leanto::Rt.decode_field(o, path, "n", Leanto::Rt.nat_codec),
+            n: ::Leanto::Rt.decode_field(o, path, "n", ::Leanto::Rt.nat_codec),
           )
-          else Ident::Alnum.new(s: Leanto::Rt.decode_field(o, path, "s", Leanto::Rt.string_codec))
+          else Ident::Alnum.new(
+            s: ::Leanto::Rt.decode_field(o, path, "s", ::Leanto::Rt.string_codec),
+          )
           end
         end
       )
@@ -578,24 +580,24 @@ module Examples
 
     # JSON codec of `Version` (Lean `Examples.Semver.Version`, docs/design.md §3.5).
     def version_codec
-      @version_codec ||= Leanto::Rt::Codec.new(
+      @version_codec ||= ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
-            "major" => Leanto::Rt.nat_codec.encode_value(v.major),
-            "minor" => Leanto::Rt.nat_codec.encode_value(v.minor),
-            "patch" => Leanto::Rt.nat_codec.encode_value(v.patch),
-            "pre" => Leanto::Rt.list_codec(ident_codec).encode_value(v.pre),
-            "build" => Leanto::Rt.list_codec(Leanto::Rt.string_codec).encode_value(v.build),
+            "major" => ::Leanto::Rt.nat_codec.encode_value(v.major),
+            "minor" => ::Leanto::Rt.nat_codec.encode_value(v.minor),
+            "patch" => ::Leanto::Rt.nat_codec.encode_value(v.patch),
+            "pre" => ::Leanto::Rt.list_codec(ident_codec).encode_value(v.pre),
+            "build" => ::Leanto::Rt.list_codec(::Leanto::Rt.string_codec).encode_value(v.build),
           }
         end,
         lambda do |j, path|
-          o = Leanto::Rt.decode_object(j, path, "a Version (an object)")
+          o = ::Leanto::Rt.decode_object(j, path, "a Version (an object)")
           Version.new(
-            major: Leanto::Rt.decode_field(o, path, "major", Leanto::Rt.nat_codec),
-            minor: Leanto::Rt.decode_field(o, path, "minor", Leanto::Rt.nat_codec),
-            patch: Leanto::Rt.decode_field(o, path, "patch", Leanto::Rt.nat_codec),
-            pre: Leanto::Rt.decode_field(o, path, "pre", Leanto::Rt.list_codec(ident_codec)),
-            build: Leanto::Rt.decode_field(o, path, "build", Leanto::Rt.list_codec(Leanto::Rt.string_codec)),
+            major: ::Leanto::Rt.decode_field(o, path, "major", ::Leanto::Rt.nat_codec),
+            minor: ::Leanto::Rt.decode_field(o, path, "minor", ::Leanto::Rt.nat_codec),
+            patch: ::Leanto::Rt.decode_field(o, path, "patch", ::Leanto::Rt.nat_codec),
+            pre: ::Leanto::Rt.decode_field(o, path, "pre", ::Leanto::Rt.list_codec(ident_codec)),
+            build: ::Leanto::Rt.decode_field(o, path, "build", ::Leanto::Rt.list_codec(::Leanto::Rt.string_codec)),
           )
         end
       )
@@ -603,12 +605,12 @@ module Examples
 
     # JSON codec of `Op` (Lean `Examples.Semver.Op`, docs/design.md §3.5).
     def op_codec
-      @op_codec ||= Leanto::Rt.enum_codec("Op", { "lt" => :lt, "le" => :le, "gt" => :gt, "ge" => :ge, "eq" => :eq }.freeze)
+      @op_codec ||= ::Leanto::Rt.enum_codec("Op", { "lt" => :lt, "le" => :le, "gt" => :gt, "ge" => :ge, "eq" => :eq }.freeze)
     end
 
     # JSON codec of `Comparator` (Lean `Examples.Semver.Comparator`, docs/design.md §3.5).
     def comparator_codec
-      @comparator_codec ||= Leanto::Rt::Codec.new(
+      @comparator_codec ||= ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
             "op" => op_codec.encode_value(v.op),
@@ -616,10 +618,10 @@ module Examples
           }
         end,
         lambda do |j, path|
-          o = Leanto::Rt.decode_object(j, path, "a Comparator (an object)")
+          o = ::Leanto::Rt.decode_object(j, path, "a Comparator (an object)")
           Comparator.new(
-            op: Leanto::Rt.decode_field(o, path, "op", op_codec),
-            version: Leanto::Rt.decode_field(o, path, "version", version_codec),
+            op: ::Leanto::Rt.decode_field(o, path, "op", op_codec),
+            version: ::Leanto::Rt.decode_field(o, path, "version", version_codec),
           )
         end
       )

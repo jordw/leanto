@@ -87,7 +87,7 @@ module Billing
 
     # Lean: `Billing.instInhabitedCoupon` (Billing/Invoice.lean:39)
     def inst_inhabited_coupon
-      Lean::Inhabited.new(default: inst_inhabited_coupon_default())
+      ::Lean::Inhabited.new(default: inst_inhabited_coupon_default())
     end
 
     # Lean: `Billing.discountOf` (Billing/Invoice.lean:41)
@@ -114,7 +114,7 @@ module Billing
           end
         end
       end
-      x9 = Billing::Money.percent_of(subtotal, y)
+      x9 = ::Billing::Money.percent_of(subtotal, y)
       if subtotal <= x9
         subtotal
       else
@@ -124,7 +124,7 @@ module Billing
 
     # Lean: `Billing.instInhabitedTaxRate` (Billing/Invoice.lean:58)
     def inst_inhabited_tax_rate
-      Lean::Inhabited.new(default: inst_inhabited_tax_rate_default())
+      ::Lean::Inhabited.new(default: inst_inhabited_tax_rate_default())
     end
 
     # Lean: `Billing.taxOf` (Billing/Invoice.lean:60)
@@ -132,15 +132,15 @@ module Billing
       x = r.mode
       case x
       when :exclusive
-        Billing::Money.percent_of(taxable, r.bps)
+        ::Billing::Money.percent_of(taxable, r.bps)
       when :inclusive
-        taxable - Billing::Money.div_round(taxable * 10000, 10000 + r.bps)
+        taxable - ::Billing::Money.div_round(taxable * 10000, 10000 + r.bps)
       end
     end
 
     # Lean: `Billing.instBEqInvoiceStatus` (Billing/Invoice.lean:84)
     def inst_b_eq_invoice_status
-      Lean::BEq.new(beq: ->(x, y) { x == y })
+      ::Lean::BEq.new(beq: ->(x, y) { x == y })
     end
 
     # Lean: `Billing.InvoiceStatus.name` (Billing/Invoice.lean:86)
@@ -169,7 +169,7 @@ module Billing
 
     # Lean: `Billing.instInhabitedInvoice` (Billing/Invoice.lean:111)
     def inst_inhabited_invoice
-      Lean::Inhabited.new(default: inst_inhabited_invoice_default())
+      ::Lean::Inhabited.new(default: inst_inhabited_invoice_default())
     end
 
     # Lean: `Billing.couponDiscount` (Billing/Invoice.lean:113)
@@ -194,14 +194,14 @@ module Billing
 
     # Lean: `Billing.buildInvoice` (Billing/Invoice.lean:125)
     def build_invoice(number2, day, currency, lines, coupon, tax, credit)
-      subtotal = Billing::Money.sum_amounts(lines.map { |x| x.amount })
+      subtotal = ::Billing::Money.sum_amounts(lines.map { |x| x.amount })
       discount = coupon_discount(coupon, subtotal)
       taxable = subtotal - discount
       t = tax_of(tax, taxable)
       x4 = tax.mode
       total = with_tax(x4, taxable, t)
       if 0 < total
-        x8 = Leanto::Rt.int_to_nat(total)
+        x8 = ::Leanto::Rt.int_to_nat(total)
         if credit <= x8
           y = credit
         else
@@ -210,8 +210,8 @@ module Billing
       else
         y = 0
       end
-      amount_due = Leanto::Rt.nat_sub(Leanto::Rt.int_to_nat(total), y)
-      credit_ = Leanto::Rt.nat_sub(credit, y) + Leanto::Rt.int_to_nat(-total)
+      amount_due = ::Leanto::Rt.nat_sub(::Leanto::Rt.int_to_nat(total), y)
+      credit_ = ::Leanto::Rt.nat_sub(credit, y) + ::Leanto::Rt.int_to_nat(-total)
       if amount_due == 0
         y2 = :paid
       else
@@ -225,42 +225,42 @@ module Billing
     def refund(inv, amount)
       x3 = inv.status
       if !inst_b_eq_invoice_status().beq.(x3, :paid)
-        Leanto::Rt::Err.new("invoice " + inv.number.to_s + " is not paid")
+        ::Leanto::Rt::Err.new("invoice " + inv.number.to_s + " is not paid")
       elsif amount == 0
-        Leanto::Rt::Err.new("a refund must be at least one cent")
+        ::Leanto::Rt::Err.new("a refund must be at least one cent")
       else
         x19 = inv.amount_paid
         x20 = inv.refunded
         x21 = x20 + amount
         if x19 < x21
           x29 = inv.currency
-          Leanto::Rt::Err.new("invoice " + inv.number.to_s + ": refunding " + Billing::Money.format_money(x29, amount) + " would exceed the " + Billing::Money.format_money(x29, Leanto::Rt.nat_sub(x19, x20)) + " left to refund")
+          ::Leanto::Rt::Err.new("invoice " + inv.number.to_s + ": refunding " + ::Billing::Money.format_money(x29, amount) + " would exceed the " + ::Billing::Money.format_money(x29, ::Leanto::Rt.nat_sub(x19, x20)) + " left to refund")
         else
-          Leanto::Rt::Ok.new(inv.with(status: x3, amount_paid: x19, refunded: x21))
+          ::Leanto::Rt::Ok.new(inv.with(status: x3, amount_paid: x19, refunded: x21))
         end
       end
     end
 
     # JSON codec of `DiscountKind` (Lean `Billing.DiscountKind`, docs/design.md §3.5).
     def discount_kind_codec
-      @discount_kind_codec ||= Leanto::Rt::Codec.new(
+      @discount_kind_codec ||= ::Leanto::Rt::Codec.new(
         lambda do |v|
           case v
           when DiscountKind::Percent then {
             "tag" => "percent",
-            "bps" => Leanto::Rt.nat_codec.encode_value(v.bps),
+            "bps" => ::Leanto::Rt.nat_codec.encode_value(v.bps),
           }
-          else { "tag" => "amount", "cents" => Leanto::Rt.nat_codec.encode_value(v.cents) }
+          else { "tag" => "amount", "cents" => ::Leanto::Rt.nat_codec.encode_value(v.cents) }
           end
         end,
         lambda do |j, path|
-          o = Leanto::Rt.decode_object(j, path, "a DiscountKind (an object with a \"tag\")")
-          case Leanto::Rt.decode_tag(o, path, "DiscountKind", ["percent", "amount"])
+          o = ::Leanto::Rt.decode_object(j, path, "a DiscountKind (an object with a \"tag\")")
+          case ::Leanto::Rt.decode_tag(o, path, "DiscountKind", ["percent", "amount"])
           when "percent" then DiscountKind::Percent.new(
-            bps: Leanto::Rt.decode_field(o, path, "bps", Leanto::Rt.nat_codec),
+            bps: ::Leanto::Rt.decode_field(o, path, "bps", ::Leanto::Rt.nat_codec),
           )
           else DiscountKind::Amount.new(
-            cents: Leanto::Rt.decode_field(o, path, "cents", Leanto::Rt.nat_codec),
+            cents: ::Leanto::Rt.decode_field(o, path, "cents", ::Leanto::Rt.nat_codec),
           )
           end
         end
@@ -269,23 +269,23 @@ module Billing
 
     # JSON codec of `CouponDuration` (Lean `Billing.CouponDuration`, docs/design.md §3.5).
     def coupon_duration_codec
-      @coupon_duration_codec ||= Leanto::Rt::Codec.new(
+      @coupon_duration_codec ||= ::Leanto::Rt::Codec.new(
         lambda do |v|
           case v
           when CouponDuration::Once then { "tag" => "once" }
           when CouponDuration::Repeating then {
             "tag" => "repeating",
-            "cycles" => Leanto::Rt.nat_codec.encode_value(v.cycles),
+            "cycles" => ::Leanto::Rt.nat_codec.encode_value(v.cycles),
           }
           else { "tag" => "forever" }
           end
         end,
         lambda do |j, path|
-          o = Leanto::Rt.decode_object(j, path, "a CouponDuration (an object with a \"tag\")")
-          case Leanto::Rt.decode_tag(o, path, "CouponDuration", ["once", "repeating", "forever"])
+          o = ::Leanto::Rt.decode_object(j, path, "a CouponDuration (an object with a \"tag\")")
+          case ::Leanto::Rt.decode_tag(o, path, "CouponDuration", ["once", "repeating", "forever"])
           when "once" then CouponDuration::Once.new
           when "repeating" then CouponDuration::Repeating.new(
-            cycles: Leanto::Rt.decode_field(o, path, "cycles", Leanto::Rt.nat_codec),
+            cycles: ::Leanto::Rt.decode_field(o, path, "cycles", ::Leanto::Rt.nat_codec),
           )
           else CouponDuration::Forever.new
           end
@@ -295,7 +295,7 @@ module Billing
 
     # JSON codec of `Coupon` (Lean `Billing.Coupon`, docs/design.md §3.5).
     def coupon_codec
-      @coupon_codec ||= Leanto::Rt::Codec.new(
+      @coupon_codec ||= ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
             "code" => v.code,
@@ -304,11 +304,11 @@ module Billing
           }
         end,
         lambda do |j, path|
-          o = Leanto::Rt.decode_object(j, path, "a Coupon (an object)")
+          o = ::Leanto::Rt.decode_object(j, path, "a Coupon (an object)")
           Coupon.new(
-            code: Leanto::Rt.decode_field(o, path, "code", Leanto::Rt.string_codec),
-            kind: Leanto::Rt.decode_field(o, path, "kind", discount_kind_codec),
-            duration: Leanto::Rt.decode_field(o, path, "duration", coupon_duration_codec),
+            code: ::Leanto::Rt.decode_field(o, path, "code", ::Leanto::Rt.string_codec),
+            kind: ::Leanto::Rt.decode_field(o, path, "kind", discount_kind_codec),
+            duration: ::Leanto::Rt.decode_field(o, path, "duration", coupon_duration_codec),
           )
         end
       )
@@ -316,25 +316,25 @@ module Billing
 
     # JSON codec of `TaxMode` (Lean `Billing.TaxMode`, docs/design.md §3.5).
     def tax_mode_codec
-      @tax_mode_codec ||= Leanto::Rt.enum_codec("TaxMode", { "exclusive" => :exclusive, "inclusive" => :inclusive }.freeze)
+      @tax_mode_codec ||= ::Leanto::Rt.enum_codec("TaxMode", { "exclusive" => :exclusive, "inclusive" => :inclusive }.freeze)
     end
 
     # JSON codec of `TaxRate` (Lean `Billing.TaxRate`, docs/design.md §3.5).
     def tax_rate_codec
-      @tax_rate_codec ||= Leanto::Rt::Codec.new(
+      @tax_rate_codec ||= ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
             "region" => v.region,
-            "bps" => Leanto::Rt.nat_codec.encode_value(v.bps),
+            "bps" => ::Leanto::Rt.nat_codec.encode_value(v.bps),
             "mode" => tax_mode_codec.encode_value(v.mode),
           }
         end,
         lambda do |j, path|
-          o = Leanto::Rt.decode_object(j, path, "a TaxRate (an object)")
+          o = ::Leanto::Rt.decode_object(j, path, "a TaxRate (an object)")
           TaxRate.new(
-            region: Leanto::Rt.decode_field(o, path, "region", Leanto::Rt.string_codec),
-            bps: Leanto::Rt.decode_field(o, path, "bps", Leanto::Rt.nat_codec),
-            mode: Leanto::Rt.decode_field(o, path, "mode", tax_mode_codec),
+            region: ::Leanto::Rt.decode_field(o, path, "region", ::Leanto::Rt.string_codec),
+            bps: ::Leanto::Rt.decode_field(o, path, "bps", ::Leanto::Rt.nat_codec),
+            mode: ::Leanto::Rt.decode_field(o, path, "mode", tax_mode_codec),
           )
         end
       )
@@ -342,25 +342,25 @@ module Billing
 
     # JSON codec of `LineKind` (Lean `Billing.LineKind`, docs/design.md §3.5).
     def line_kind_codec
-      @line_kind_codec ||= Leanto::Rt.enum_codec("LineKind", { "period" => :period, "prorationCharge" => :proration_charge, "prorationCredit" => :proration_credit }.freeze)
+      @line_kind_codec ||= ::Leanto::Rt.enum_codec("LineKind", { "period" => :period, "prorationCharge" => :proration_charge, "prorationCredit" => :proration_credit }.freeze)
     end
 
     # JSON codec of `Line` (Lean `Billing.Line`, docs/design.md §3.5).
     def line_codec
-      @line_codec ||= Leanto::Rt::Codec.new(
+      @line_codec ||= ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
             "kind" => line_kind_codec.encode_value(v.kind),
             "description" => v.description,
-            "amount" => Leanto::Rt.int_codec.encode_value(v.amount),
+            "amount" => ::Leanto::Rt.int_codec.encode_value(v.amount),
           }
         end,
         lambda do |j, path|
-          o = Leanto::Rt.decode_object(j, path, "a Line (an object)")
+          o = ::Leanto::Rt.decode_object(j, path, "a Line (an object)")
           Line.new(
-            kind: Leanto::Rt.decode_field(o, path, "kind", line_kind_codec),
-            description: Leanto::Rt.decode_field(o, path, "description", Leanto::Rt.string_codec),
-            amount: Leanto::Rt.decode_field(o, path, "amount", Leanto::Rt.int_codec),
+            kind: ::Leanto::Rt.decode_field(o, path, "kind", line_kind_codec),
+            description: ::Leanto::Rt.decode_field(o, path, "description", ::Leanto::Rt.string_codec),
+            amount: ::Leanto::Rt.decode_field(o, path, "amount", ::Leanto::Rt.int_codec),
           )
         end
       )
@@ -368,47 +368,47 @@ module Billing
 
     # JSON codec of `InvoiceStatus` (Lean `Billing.InvoiceStatus`, docs/design.md §3.5).
     def invoice_status_codec
-      @invoice_status_codec ||= Leanto::Rt.enum_codec("InvoiceStatus", { "open" => :open, "paid" => :paid, "void" => :void }.freeze)
+      @invoice_status_codec ||= ::Leanto::Rt.enum_codec("InvoiceStatus", { "open" => :open, "paid" => :paid, "void" => :void }.freeze)
     end
 
     # JSON codec of `Invoice` (Lean `Billing.Invoice`, docs/design.md §3.5).
     def invoice_codec
-      @invoice_codec ||= Leanto::Rt::Codec.new(
+      @invoice_codec ||= ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
-            "number" => Leanto::Rt.nat_codec.encode_value(v.number),
-            "day" => Leanto::Rt.nat_codec.encode_value(v.day),
-            "currency" => Billing::Money.currency_codec.encode_value(v.currency),
-            "lines" => Leanto::Rt.list_codec(line_codec).encode_value(v.lines),
-            "subtotal" => Leanto::Rt.int_codec.encode_value(v.subtotal),
-            "discount" => Leanto::Rt.int_codec.encode_value(v.discount),
-            "tax" => Leanto::Rt.int_codec.encode_value(v.tax),
+            "number" => ::Leanto::Rt.nat_codec.encode_value(v.number),
+            "day" => ::Leanto::Rt.nat_codec.encode_value(v.day),
+            "currency" => ::Billing::Money.currency_codec.encode_value(v.currency),
+            "lines" => ::Leanto::Rt.list_codec(line_codec).encode_value(v.lines),
+            "subtotal" => ::Leanto::Rt.int_codec.encode_value(v.subtotal),
+            "discount" => ::Leanto::Rt.int_codec.encode_value(v.discount),
+            "tax" => ::Leanto::Rt.int_codec.encode_value(v.tax),
             "taxMode" => tax_mode_codec.encode_value(v.tax_mode),
-            "total" => Leanto::Rt.int_codec.encode_value(v.total),
-            "creditApplied" => Leanto::Rt.nat_codec.encode_value(v.credit_applied),
-            "amountDue" => Leanto::Rt.nat_codec.encode_value(v.amount_due),
+            "total" => ::Leanto::Rt.int_codec.encode_value(v.total),
+            "creditApplied" => ::Leanto::Rt.nat_codec.encode_value(v.credit_applied),
+            "amountDue" => ::Leanto::Rt.nat_codec.encode_value(v.amount_due),
             "status" => invoice_status_codec.encode_value(v.status),
-            "amountPaid" => Leanto::Rt.nat_codec.encode_value(v.amount_paid),
-            "refunded" => Leanto::Rt.nat_codec.encode_value(v.refunded),
+            "amountPaid" => ::Leanto::Rt.nat_codec.encode_value(v.amount_paid),
+            "refunded" => ::Leanto::Rt.nat_codec.encode_value(v.refunded),
           }
         end,
         lambda do |j, path|
-          o = Leanto::Rt.decode_object(j, path, "a Invoice (an object)")
+          o = ::Leanto::Rt.decode_object(j, path, "a Invoice (an object)")
           Invoice.new(
-            number: Leanto::Rt.decode_field(o, path, "number", Leanto::Rt.nat_codec),
-            day: Leanto::Rt.decode_field(o, path, "day", Leanto::Rt.nat_codec),
-            currency: Leanto::Rt.decode_field(o, path, "currency", Billing::Money.currency_codec),
-            lines: Leanto::Rt.decode_field(o, path, "lines", Leanto::Rt.list_codec(line_codec)),
-            subtotal: Leanto::Rt.decode_field(o, path, "subtotal", Leanto::Rt.int_codec),
-            discount: Leanto::Rt.decode_field(o, path, "discount", Leanto::Rt.int_codec),
-            tax: Leanto::Rt.decode_field(o, path, "tax", Leanto::Rt.int_codec),
-            tax_mode: Leanto::Rt.decode_field(o, path, "taxMode", tax_mode_codec),
-            total: Leanto::Rt.decode_field(o, path, "total", Leanto::Rt.int_codec),
-            credit_applied: Leanto::Rt.decode_field(o, path, "creditApplied", Leanto::Rt.nat_codec),
-            amount_due: Leanto::Rt.decode_field(o, path, "amountDue", Leanto::Rt.nat_codec),
-            status: Leanto::Rt.decode_field(o, path, "status", invoice_status_codec),
-            amount_paid: Leanto::Rt.decode_field(o, path, "amountPaid", Leanto::Rt.nat_codec),
-            refunded: Leanto::Rt.decode_field(o, path, "refunded", Leanto::Rt.nat_codec),
+            number: ::Leanto::Rt.decode_field(o, path, "number", ::Leanto::Rt.nat_codec),
+            day: ::Leanto::Rt.decode_field(o, path, "day", ::Leanto::Rt.nat_codec),
+            currency: ::Leanto::Rt.decode_field(o, path, "currency", ::Billing::Money.currency_codec),
+            lines: ::Leanto::Rt.decode_field(o, path, "lines", ::Leanto::Rt.list_codec(line_codec)),
+            subtotal: ::Leanto::Rt.decode_field(o, path, "subtotal", ::Leanto::Rt.int_codec),
+            discount: ::Leanto::Rt.decode_field(o, path, "discount", ::Leanto::Rt.int_codec),
+            tax: ::Leanto::Rt.decode_field(o, path, "tax", ::Leanto::Rt.int_codec),
+            tax_mode: ::Leanto::Rt.decode_field(o, path, "taxMode", tax_mode_codec),
+            total: ::Leanto::Rt.decode_field(o, path, "total", ::Leanto::Rt.int_codec),
+            credit_applied: ::Leanto::Rt.decode_field(o, path, "creditApplied", ::Leanto::Rt.nat_codec),
+            amount_due: ::Leanto::Rt.decode_field(o, path, "amountDue", ::Leanto::Rt.nat_codec),
+            status: ::Leanto::Rt.decode_field(o, path, "status", invoice_status_codec),
+            amount_paid: ::Leanto::Rt.decode_field(o, path, "amountPaid", ::Leanto::Rt.nat_codec),
+            refunded: ::Leanto::Rt.decode_field(o, path, "refunded", ::Leanto::Rt.nat_codec),
           )
         end
       )

@@ -38,12 +38,12 @@ module Billing
 
     # Lean: `Billing.instInhabitedAccount.default`
     def inst_inhabited_account_default
-      Account.new(id: "", currency: :usd, tax: Billing::Invoice.inst_inhabited_tax_rate_default(), credit: 0, sub: inst_inhabited_subscription_default(), invoices: [], next_number: 0, today: 0)
+      Account.new(id: "", currency: :usd, tax: ::Billing::Invoice.inst_inhabited_tax_rate_default(), credit: 0, sub: inst_inhabited_subscription_default(), invoices: [], next_number: 0, today: 0)
     end
 
     # Lean: `Billing.instInhabitedSubscription.default`
     def inst_inhabited_subscription_default
-      Subscription.new(plan: Billing::Plan.inst_inhabited_plan_default(), seats: 0, period: Billing::Plan.inst_inhabited_period_default(), anchor_day: 0, status: :trialing, cancel_at_period_end: false, coupon: nil, coupon_cycles: 0, failed_attempts: 0, retry_on: nil)
+      Subscription.new(plan: ::Billing::Plan.inst_inhabited_plan_default(), seats: 0, period: ::Billing::Plan.inst_inhabited_period_default(), anchor_day: 0, status: :trialing, cancel_at_period_end: false, coupon: nil, coupon_cycles: 0, failed_attempts: 0, retry_on: nil)
     end
 
     # Lean: `Billing.Status.name` (Billing/Account.lean:63)
@@ -72,7 +72,7 @@ module Billing
 
     # Lean: `Billing.Period.describe` (Billing/Account.lean:94)
     def period_describe(p)
-      Billing::Calendar.date_to_string(Billing::Calendar.date_of_days(p.start)) + " – " + Billing::Calendar.date_to_string(Billing::Calendar.date_of_days(Leanto::Rt.nat_sub(p.stop, 1)))
+      ::Billing::Calendar.date_to_string(::Billing::Calendar.date_of_days(p.start)) + " – " + ::Billing::Calendar.date_to_string(::Billing::Calendar.date_of_days(::Leanto::Rt.nat_sub(p.stop, 1)))
     end
 
     # Lean: `Billing.seatsText` (Billing/Account.lean:98)
@@ -91,7 +91,7 @@ module Billing
       else
         y = nil
       end
-      x11 = Billing::Invoice.build_invoice(a.next_number, a.today, a.currency, lines, y, a.tax, a.credit)
+      x11 = ::Billing::Invoice.build_invoice(a.next_number, a.today, a.currency, lines, y, a.tax, a.credit)
       fst = x11[0]
       snd = x11[1]
       if y.nil?
@@ -100,7 +100,7 @@ module Billing
         val = y
         x13 = val.duration
         case x13
-        when Billing::Invoice::CouponDuration::Forever
+        when ::Billing::Invoice::CouponDuration::Forever
           y2 = a.sub
         else
           x15 = a.sub
@@ -108,7 +108,7 @@ module Billing
           if x16 <= 1
             y2 = x15.with(coupon: nil, coupon_cycles: 0)
           else
-            y2 = x15.with(coupon_cycles: Leanto::Rt.nat_sub(x16, 1))
+            y2 = x15.with(coupon_cycles: ::Leanto::Rt.nat_sub(x16, 1))
           end
         end
       end
@@ -128,7 +128,7 @@ module Billing
       else
         y = nil
       end
-      x11 = Billing::Invoice.build_invoice(a.next_number, a.today, a.currency, lines, y, a.tax, a.credit)
+      x11 = ::Billing::Invoice.build_invoice(a.next_number, a.today, a.currency, lines, y, a.tax, a.credit)
       fst = x11[0]
       snd = x11[1]
       if y.nil?
@@ -137,7 +137,7 @@ module Billing
         val = y
         x13 = val.duration
         case x13
-        when Billing::Invoice::CouponDuration::Forever
+        when ::Billing::Invoice::CouponDuration::Forever
           y2 = a.sub
         else
           x15 = a.sub
@@ -145,11 +145,11 @@ module Billing
           if x16 <= 1
             y2 = x15.with(coupon: nil, coupon_cycles: 0)
           else
-            y2 = x15.with(coupon_cycles: Leanto::Rt.nat_sub(x16, 1))
+            y2 = x15.with(coupon_cycles: ::Leanto::Rt.nat_sub(x16, 1))
           end
         end
       end
-      a2 = a.with(credit: snd, sub: y2, invoices: Leanto::Rt.push_owned(a.invoices, fst), next_number: a.next_number + 1)
+      a2 = a.with(credit: snd, sub: y2, invoices: ::Leanto::Rt.push_owned(a.invoices, fst), next_number: a.next_number + 1)
       x53 = fst.amount_due
       if 0 < x53
         [a2, [Action::Charge.new(invoice: fst.number, amount: x53), *[]]]
@@ -161,20 +161,20 @@ module Billing
     # Lean: `Billing.openAccount` (Billing/Account.lean:119)
     def open_account(id, currency, tax, plan, seats, day)
       x3 = plan.currency
-      if !Billing::Money.inst_b_eq_currency().beq.(x3, currency)
-        Leanto::Rt::Err.new("plan " + plan.id + " is priced in " + Billing::Money.currency_code(x3) + ", the account in " + Billing::Money.currency_code(currency))
+      if !::Billing::Money.inst_b_eq_currency().beq.(x3, currency)
+        ::Leanto::Rt::Err.new("plan " + plan.id + " is priced in " + ::Billing::Money.currency_code(x3) + ", the account in " + ::Billing::Money.currency_code(currency))
       else
         x20 = seats == 0
         if x20
-          Leanto::Rt::Err.new("a subscription needs at least one seat")
+          ::Leanto::Rt::Err.new("a subscription needs at least one seat")
         else
-          anchor_day = Billing::Calendar.date_of_days(day).day
+          anchor_day = ::Billing::Calendar.date_of_days(day).day
           x24 = plan.trial_days
           x25 = 0 < x24
           if x25
-            y = Billing::Plan::Period.new(start: day, stop: day + x24)
+            y = ::Billing::Plan::Period.new(start: day, stop: day + x24)
           else
-            y = Billing::Plan.period_from(plan.interval, anchor_day, day)
+            y = ::Billing::Plan.period_from(plan.interval, anchor_day, day)
           end
           if x25
             y2 = :trialing
@@ -183,9 +183,9 @@ module Billing
           end
           a = Account.new(id:, currency:, tax:, credit: 0, sub: Subscription.new(plan:, seats:, period: y, anchor_day:, status: y2, cancel_at_period_end: x20, coupon: nil, coupon_cycles: 0, failed_attempts: 0, retry_on: nil), invoices: [], next_number: 1, today: day)
           if x25
-            Leanto::Rt::Ok.new([a, [Action::Notify.new(message: "Your " + x24.to_s + "-day trial of " + plan.name + " has started."), *[]]])
+            ::Leanto::Rt::Ok.new([a, [Action::Notify.new(message: "Your " + x24.to_s + "-day trial of " + plan.name + " has started."), *[]]])
           else
-            Leanto::Rt::Ok.new(issue_owned(a, [Billing::Invoice::Line.new(kind: :period, description: seats_text(plan, seats) + ", " + period_describe(y), amount: Billing::Plan.price(plan, seats)), *[]], true))
+            ::Leanto::Rt::Ok.new(issue_owned(a, [::Billing::Invoice::Line.new(kind: :period, description: seats_text(plan, seats) + ", " + period_describe(y), amount: ::Billing::Plan.price(plan, seats)), *[]], true))
           end
         end
       end
@@ -198,7 +198,7 @@ module Billing
         if x == 0
           return [a, acts]
         else
-          n = Leanto::Rt.nat_sub(x, 1)
+          n = ::Leanto::Rt.nat_sub(x, 1)
           s = a.sub
           x4 = s.status
           x5 = :canceled
@@ -214,16 +214,16 @@ module Billing
             x14 = s.cancel_at_period_end
             if x14
               x20 = s.plan
-              return [a.with(sub: s.with(plan: x20, status: x5, cancel_at_period_end: x14)), Leanto::Rt.push_owned(acts, Action::Notify.new(message: "Your " + x20.name + " subscription has ended."))]
+              return [a.with(sub: s.with(plan: x20, status: x5, cancel_at_period_end: x14)), ::Leanto::Rt.push_owned(acts, Action::Notify.new(message: "Your " + x20.name + " subscription has ended."))]
             else
               x45 = x4 == :trialing
               if x45
-                y2 = Billing::Calendar.date_of_days(s.period.stop).day
+                y2 = ::Billing::Calendar.date_of_days(s.period.stop).day
               else
                 y2 = s.anchor_day
               end
               x51 = s.plan
-              period = Billing::Plan.period_from(x51.interval, y2, s.period.stop)
+              period = ::Billing::Plan.period_from(x51.interval, y2, s.period.stop)
               if x45
                 y3 = :active
               else
@@ -231,10 +231,10 @@ module Billing
               end
               x60 = s.seats
               a2 = a.with(sub: Subscription.new(plan: x51, seats: x60, period:, anchor_day: y2, status: y3, cancel_at_period_end: x14, coupon: s.coupon, coupon_cycles: s.coupon_cycles, failed_attempts: s.failed_attempts, retry_on: s.retry_on))
-              x80 = issue(a2, [Billing::Invoice::Line.new(kind: :period, description: seats_text(x51, x60) + ", " + period_describe(period), amount: Billing::Plan.price(x51, x60)), *[]], true)
+              x80 = issue(a2, [::Billing::Invoice::Line.new(kind: :period, description: seats_text(x51, x60) + ", " + period_describe(period), amount: ::Billing::Plan.price(x51, x60)), *[]], true)
               fst = x80[0]
               snd = x80[1]
-              a, acts, x = fst, Leanto::Rt.append_owned(acts, snd), n
+              a, acts, x = fst, ::Leanto::Rt.append_owned(acts, snd), n
               next
             end
           end
@@ -248,7 +248,7 @@ module Billing
         if x == 0
           return [a, acts]
         else
-          n = Leanto::Rt.nat_sub(x, 1)
+          n = ::Leanto::Rt.nat_sub(x, 1)
           s = a.sub
           x4 = s.status
           x5 = :canceled
@@ -264,16 +264,16 @@ module Billing
             x14 = s.cancel_at_period_end
             if x14
               x20 = s.plan
-              return [a.with(sub: s.with(plan: x20, status: x5, cancel_at_period_end: x14)), Leanto::Rt.push_owned(acts, Action::Notify.new(message: "Your " + x20.name + " subscription has ended."))]
+              return [a.with(sub: s.with(plan: x20, status: x5, cancel_at_period_end: x14)), ::Leanto::Rt.push_owned(acts, Action::Notify.new(message: "Your " + x20.name + " subscription has ended."))]
             else
               x45 = x4 == :trialing
               if x45
-                y2 = Billing::Calendar.date_of_days(s.period.stop).day
+                y2 = ::Billing::Calendar.date_of_days(s.period.stop).day
               else
                 y2 = s.anchor_day
               end
               x51 = s.plan
-              period = Billing::Plan.period_from(x51.interval, y2, s.period.stop)
+              period = ::Billing::Plan.period_from(x51.interval, y2, s.period.stop)
               if x45
                 y3 = :active
               else
@@ -281,10 +281,10 @@ module Billing
               end
               x60 = s.seats
               a2 = a.with(sub: Subscription.new(plan: x51, seats: x60, period:, anchor_day: y2, status: y3, cancel_at_period_end: x14, coupon: s.coupon, coupon_cycles: s.coupon_cycles, failed_attempts: s.failed_attempts, retry_on: s.retry_on))
-              x80 = issue(a2, [Billing::Invoice::Line.new(kind: :period, description: seats_text(x51, x60) + ", " + period_describe(period), amount: Billing::Plan.price(x51, x60)), *[]], true)
+              x80 = issue(a2, [::Billing::Invoice::Line.new(kind: :period, description: seats_text(x51, x60) + ", " + period_describe(period), amount: ::Billing::Plan.price(x51, x60)), *[]], true)
               fst = x80[0]
               snd = x80[1]
-              a, acts, x = fst, Leanto::Rt.append_owned(acts, snd), n
+              a, acts, x = fst, ::Leanto::Rt.append_owned(acts, snd), n
               next
             end
           end
@@ -327,45 +327,45 @@ module Billing
       s = a.sub
       x3 = s.status
       if x3 == :canceled
-        Leanto::Rt::Err.new("the subscription is canceled")
+        ::Leanto::Rt::Err.new("the subscription is canceled")
       else
         x10 = plan.currency
         x11 = a.currency
-        if !Billing::Money.inst_b_eq_currency().beq.(x10, x11)
-          Leanto::Rt::Err.new("plan " + plan.id + " is priced in " + Billing::Money.currency_code(x10) + ", the account in " + Billing::Money.currency_code(x11))
+        if !::Billing::Money.inst_b_eq_currency().beq.(x10, x11)
+          ::Leanto::Rt::Err.new("plan " + plan.id + " is priced in " + ::Billing::Money.currency_code(x10) + ", the account in " + ::Billing::Money.currency_code(x11))
         else
           x27 = seats == 0
           if x27
-            Leanto::Rt::Err.new("a subscription needs at least one seat")
+            ::Leanto::Rt::Err.new("a subscription needs at least one seat")
           else
             x30 = s.plan
-            if Billing::Plan.inst_b_eq_plan_beq(plan, x30)
+            if ::Billing::Plan.inst_b_eq_plan_beq(plan, x30)
               y = seats == s.seats
             else
               y = x27
             end
             if y
-              Leanto::Rt::Ok.new([a, []])
+              ::Leanto::Rt::Ok.new([a, []])
             else
               x40 = x3 == :trialing
               if x40
-                Leanto::Rt::Ok.new([a.with(currency: x11, sub: s.with(plan:, seats:, status: x3)), []])
+                ::Leanto::Rt::Ok.new([a.with(currency: x11, sub: s.with(plan:, seats:, status: x3)), []])
               else
                 x59 = s.seats
-                old = Billing::Plan.price(x30, x59)
+                old = ::Billing::Plan.price(x30, x59)
                 x64 = s.period
                 x65 = a.today
-                credit = Billing::Invoice::Line.new(kind: :proration_credit, description: "Unused time on " + seats_text(x30, x59), amount: -Billing::Plan.prorate(old, x64, x65))
+                credit = ::Billing::Invoice::Line.new(kind: :proration_credit, description: "Unused time on " + seats_text(x30, x59), amount: -::Billing::Plan.prorate(old, x64, x65))
                 x68 = plan.interval
                 x71 = x68 == x30.interval
                 if x71
-                  charge = Billing::Invoice::Line.new(kind: :proration_charge, description: "Remaining time on " + seats_text(plan, seats), amount: Billing::Plan.prorate(Billing::Plan.price(plan, seats), x64, x65))
-                  Leanto::Rt::Ok.new(issue(a.with(currency: x11, sub: s.with(plan:, seats:, period: x64, status: x3), today: x65), [credit, *[charge, *[]]], x40))
+                  charge = ::Billing::Invoice::Line.new(kind: :proration_charge, description: "Remaining time on " + seats_text(plan, seats), amount: ::Billing::Plan.prorate(::Billing::Plan.price(plan, seats), x64, x65))
+                  ::Leanto::Rt::Ok.new(issue(a.with(currency: x11, sub: s.with(plan:, seats:, period: x64, status: x3), today: x65), [credit, *[charge, *[]]], x40))
                 else
-                  anchor_day = Billing::Calendar.date_of_days(x65).day
-                  period = Billing::Plan.period_from(x68, anchor_day, x65)
-                  charge2 = Billing::Invoice::Line.new(kind: :period, description: seats_text(plan, seats) + ", " + period_describe(period), amount: Billing::Plan.price(plan, seats))
-                  Leanto::Rt::Ok.new(issue(a.with(currency: x11, sub: s.with(plan:, seats:, period:, anchor_day:, status: x3), today: x65), [credit, *[charge2, *[]]], x71))
+                  anchor_day = ::Billing::Calendar.date_of_days(x65).day
+                  period = ::Billing::Plan.period_from(x68, anchor_day, x65)
+                  charge2 = ::Billing::Invoice::Line.new(kind: :period, description: seats_text(plan, seats) + ", " + period_describe(period), amount: ::Billing::Plan.price(plan, seats))
+                  ::Leanto::Rt::Ok.new(issue(a.with(currency: x11, sub: s.with(plan:, seats:, period:, anchor_day:, status: x3), today: x65), [credit, *[charge2, *[]]], x71))
                 end
               end
             end
@@ -389,10 +389,10 @@ module Billing
     def find_invoice(a, n)
       x5 = a.invoices.find { |x| x.number == n }
       if x5.nil?
-        Leanto::Rt::Err.new("no invoice " + n.to_s)
+        ::Leanto::Rt::Err.new("no invoice " + n.to_s)
       else
         val = x5
-        Leanto::Rt::Ok.new(val)
+        ::Leanto::Rt::Ok.new(val)
       end
     end
 
@@ -402,17 +402,17 @@ module Billing
       when Event::Advance
         day = e.day
         if day < a.today
-          Leanto::Rt::Err.new("time does not go backwards")
+          ::Leanto::Rt::Err.new("time does not go backwards")
         else
           x44 = a.sub
           a2 = a.with(sub: x44, today: day)
-          x53 = renew_owned(a2, [], Leanto::Rt.nat_sub(day, x44.period.start) + 1)
+          x53 = renew_owned(a2, [], ::Leanto::Rt.nat_sub(day, x44.period.start) + 1)
           fst = x53[0]
           snd = x53[1]
           x54 = retry_(fst)
           fst2 = x54[0]
           snd2 = x54[1]
-          Leanto::Rt::Ok.new([fst2, snd + snd2])
+          ::Leanto::Rt::Ok.new([fst2, snd + snd2])
         end
       when Event::ChangePlan
         plan = e.plan
@@ -429,24 +429,24 @@ module Billing
         x65 = a.sub
         x66 = x65.status
         if x66 == :canceled
-          Leanto::Rt::Err.new("the subscription is canceled")
+          ::Leanto::Rt::Err.new("the subscription is canceled")
         else
           x71 = coupon.duration
           case x71
-          when Billing::Invoice::CouponDuration::Once
+          when ::Billing::Invoice::CouponDuration::Once
             y = 1
-          when Billing::Invoice::CouponDuration::Repeating
+          when ::Billing::Invoice::CouponDuration::Repeating
             cycles = x71.cycles
             y = cycles
-          when Billing::Invoice::CouponDuration::Forever
+          when ::Billing::Invoice::CouponDuration::Forever
             y = 0
           end
           if y == 0
-            unless Billing::Invoice.inst_b_eq_coupon_duration_beq(x71, Billing::Invoice::CouponDuration::Forever.new)
-              return Leanto::Rt::Err.new("coupon " + coupon.code + " applies to no invoices")
+            unless ::Billing::Invoice.inst_b_eq_coupon_duration_beq(x71, ::Billing::Invoice::CouponDuration::Forever.new)
+              return ::Leanto::Rt::Err.new("coupon " + coupon.code + " applies to no invoices")
             end
           end
-          Leanto::Rt::Ok.new([a.with(sub: x65.with(status: x66, coupon:, coupon_cycles: y)), []])
+          ::Leanto::Rt::Ok.new([a.with(sub: x65.with(status: x66, coupon:, coupon_cycles: y)), []])
         end
       when Event::Cancel
         at_period_end = e.at_period_end
@@ -454,26 +454,26 @@ module Billing
         x105 = x104.status
         x106 = :canceled
         if x105 == x106
-          Leanto::Rt::Err.new("the subscription is already canceled")
+          ::Leanto::Rt::Err.new("the subscription is already canceled")
         elsif at_period_end
           x116 = x104.period
-          Leanto::Rt::Ok.new([a.with(sub: x104.with(period: x116, status: x105, cancel_at_period_end: at_period_end)), [Action::Notify.new(message: "Your subscription will end on " + Billing::Calendar.date_to_string(Billing::Calendar.date_of_days(x116.stop)) + "."), *[]]])
+          ::Leanto::Rt::Ok.new([a.with(sub: x104.with(period: x116, status: x105, cancel_at_period_end: at_period_end)), [Action::Notify.new(message: "Your subscription will end on " + ::Billing::Calendar.date_to_string(::Billing::Calendar.date_of_days(x116.stop)) + "."), *[]]])
         else
-          Leanto::Rt::Ok.new([a.with(sub: x104.with(status: x106, retry_on: nil)), [Action::Notify.new(message: "Your subscription has been canceled."), *[]]])
+          ::Leanto::Rt::Ok.new([a.with(sub: x104.with(status: x106, retry_on: nil)), [Action::Notify.new(message: "Your subscription has been canceled."), *[]]])
         end
       when Event::Resume
         x163 = a.sub
         x164 = x163.status
         x166 = x164 == :canceled
         if x166
-          Leanto::Rt::Err.new("the subscription is canceled")
+          ::Leanto::Rt::Err.new("the subscription is canceled")
         else
-          Leanto::Rt::Ok.new([a.with(sub: x163.with(status: x164, cancel_at_period_end: x166)), []])
+          ::Leanto::Rt::Ok.new([a.with(sub: x163.with(status: x164, cancel_at_period_end: x166)), []])
         end
       when Event::PaymentSucceeded
         invoice = e.invoice
         x189 = find_invoice(a, invoice)
-        if x189.is_a?(Leanto::Rt::Ok)
+        if x189.is_a?(::Leanto::Rt::Ok)
           a4 = x189.value
           if a4.status == :open
             x194 = set_invoice(a, invoice, ->(i2) {
@@ -491,18 +491,18 @@ module Billing
             else
               y2 = x196
             end
-            Leanto::Rt::Ok.new([x194.with(sub: x195.with(status: y2, failed_attempts: 0, retry_on: nil)), []])
+            ::Leanto::Rt::Ok.new([x194.with(sub: x195.with(status: y2, failed_attempts: 0, retry_on: nil)), []])
           else
-            Leanto::Rt::Err.new("invoice " + invoice.to_s + " is not open")
+            ::Leanto::Rt::Err.new("invoice " + invoice.to_s + " is not open")
           end
         else
           a3 = x189.error
-          Leanto::Rt::Err.new(a3)
+          ::Leanto::Rt::Err.new(a3)
         end
       when Event::PaymentFailed
         invoice2 = e.invoice
         x227 = find_invoice(a, invoice2)
-        if x227.is_a?(Leanto::Rt::Ok)
+        if x227.is_a?(::Leanto::Rt::Ok)
           a6 = x227.value
           if a6.status == :open
             x232 = a.sub
@@ -516,7 +516,7 @@ module Billing
                 end
               })
               x243 = x238.sub
-              Leanto::Rt::Ok.new([x238.with(sub: x243.with(status: :canceled, failed_attempts: x235, retry_on: nil)), [Action::Notify.new(message: "We could not collect invoice " + invoice2.to_s + " after " + x235.to_s + " attempts; your subscription has been canceled."), *[]]])
+              ::Leanto::Rt::Ok.new([x238.with(sub: x243.with(status: :canceled, failed_attempts: x235, retry_on: nil)), [Action::Notify.new(message: "We could not collect invoice " + invoice2.to_s + " after " + x235.to_s + " attempts; your subscription has been canceled."), *[]]])
             else
               x277 = :canceled
               if x232.status == x277
@@ -525,72 +525,72 @@ module Billing
                 y3 = :past_due
               end
               x291 = a.today
-              x292 = x291 + Leanto::Rt.array_get_d(retry_delays(), Leanto::Rt.nat_sub(x235, 1), 7)
-              Leanto::Rt::Ok.new([a.with(sub: x232.with(status: y3, failed_attempts: x235, retry_on: x292), today: x291), [Action::Notify.new(message: "Payment for invoice " + invoice2.to_s + " failed; we will retry on " + Billing::Calendar.date_to_string(Billing::Calendar.date_of_days(x292)) + "."), *[]]])
+              x292 = x291 + ::Leanto::Rt.array_get_d(retry_delays(), ::Leanto::Rt.nat_sub(x235, 1), 7)
+              ::Leanto::Rt::Ok.new([a.with(sub: x232.with(status: y3, failed_attempts: x235, retry_on: x292), today: x291), [Action::Notify.new(message: "Payment for invoice " + invoice2.to_s + " failed; we will retry on " + ::Billing::Calendar.date_to_string(::Billing::Calendar.date_of_days(x292)) + "."), *[]]])
             end
           else
-            Leanto::Rt::Err.new("invoice " + invoice2.to_s + " is not open")
+            ::Leanto::Rt::Err.new("invoice " + invoice2.to_s + " is not open")
           end
         else
           a5 = x227.error
-          Leanto::Rt::Err.new(a5)
+          ::Leanto::Rt::Err.new(a5)
         end
       when Event::Refund
         invoice3 = e.invoice
         amount = e.amount
         x319 = find_invoice(a, invoice3)
-        if x319.is_a?(Leanto::Rt::Ok)
+        if x319.is_a?(::Leanto::Rt::Ok)
           a8 = x319.value
-          x321 = Billing::Invoice.refund(a8, amount)
-          if x321.is_a?(Leanto::Rt::Ok)
+          x321 = ::Billing::Invoice.refund(a8, amount)
+          if x321.is_a?(::Leanto::Rt::Ok)
             a10 = x321.value
-            Leanto::Rt::Ok.new([set_invoice(a, invoice3, ->(_x323) { a10 }), []])
+            ::Leanto::Rt::Ok.new([set_invoice(a, invoice3, ->(_x323) { a10 }), []])
           else
             a9 = x321.error
-            Leanto::Rt::Err.new(a9)
+            ::Leanto::Rt::Err.new(a9)
           end
         else
           a7 = x319.error
-          Leanto::Rt::Err.new(a7)
+          ::Leanto::Rt::Err.new(a7)
         end
       end
     end
 
     # JSON codec of `Status` (Lean `Billing.Status`, docs/design.md §3.5).
     def status_codec
-      @status_codec ||= Leanto::Rt.enum_codec("Status", { "trialing" => :trialing, "active" => :active, "pastDue" => :past_due, "canceled" => :canceled }.freeze)
+      @status_codec ||= ::Leanto::Rt.enum_codec("Status", { "trialing" => :trialing, "active" => :active, "pastDue" => :past_due, "canceled" => :canceled }.freeze)
     end
 
     # JSON codec of `Subscription` (Lean `Billing.Subscription`, docs/design.md §3.5).
     def subscription_codec
-      @subscription_codec ||= Leanto::Rt::Codec.new(
+      @subscription_codec ||= ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
-            "plan" => Billing::Plan.plan_codec.encode_value(v.plan),
-            "seats" => Leanto::Rt.nat_codec.encode_value(v.seats),
-            "period" => Billing::Plan.period_codec.encode_value(v.period),
-            "anchorDay" => Leanto::Rt.nat_codec.encode_value(v.anchor_day),
+            "plan" => ::Billing::Plan.plan_codec.encode_value(v.plan),
+            "seats" => ::Leanto::Rt.nat_codec.encode_value(v.seats),
+            "period" => ::Billing::Plan.period_codec.encode_value(v.period),
+            "anchorDay" => ::Leanto::Rt.nat_codec.encode_value(v.anchor_day),
             "status" => status_codec.encode_value(v.status),
             "cancelAtPeriodEnd" => v.cancel_at_period_end,
-            "coupon" => Leanto::Rt.option_codec(Billing::Invoice.coupon_codec).encode_value(v.coupon),
-            "couponCycles" => Leanto::Rt.nat_codec.encode_value(v.coupon_cycles),
-            "failedAttempts" => Leanto::Rt.nat_codec.encode_value(v.failed_attempts),
-            "retryOn" => Leanto::Rt.option_codec(Leanto::Rt.nat_codec).encode_value(v.retry_on),
+            "coupon" => ::Leanto::Rt.option_codec(::Billing::Invoice.coupon_codec).encode_value(v.coupon),
+            "couponCycles" => ::Leanto::Rt.nat_codec.encode_value(v.coupon_cycles),
+            "failedAttempts" => ::Leanto::Rt.nat_codec.encode_value(v.failed_attempts),
+            "retryOn" => ::Leanto::Rt.option_codec(::Leanto::Rt.nat_codec).encode_value(v.retry_on),
           }
         end,
         lambda do |j, path|
-          o = Leanto::Rt.decode_object(j, path, "a Subscription (an object)")
+          o = ::Leanto::Rt.decode_object(j, path, "a Subscription (an object)")
           Subscription.new(
-            plan: Leanto::Rt.decode_field(o, path, "plan", Billing::Plan.plan_codec),
-            seats: Leanto::Rt.decode_field(o, path, "seats", Leanto::Rt.nat_codec),
-            period: Leanto::Rt.decode_field(o, path, "period", Billing::Plan.period_codec),
-            anchor_day: Leanto::Rt.decode_field(o, path, "anchorDay", Leanto::Rt.nat_codec),
-            status: Leanto::Rt.decode_field(o, path, "status", status_codec),
-            cancel_at_period_end: Leanto::Rt.decode_field(o, path, "cancelAtPeriodEnd", Leanto::Rt.bool_codec),
-            coupon: Leanto::Rt.decode_field(o, path, "coupon", Leanto::Rt.option_codec(Billing::Invoice.coupon_codec)),
-            coupon_cycles: Leanto::Rt.decode_field(o, path, "couponCycles", Leanto::Rt.nat_codec),
-            failed_attempts: Leanto::Rt.decode_field(o, path, "failedAttempts", Leanto::Rt.nat_codec),
-            retry_on: Leanto::Rt.decode_field(o, path, "retryOn", Leanto::Rt.option_codec(Leanto::Rt.nat_codec)),
+            plan: ::Leanto::Rt.decode_field(o, path, "plan", ::Billing::Plan.plan_codec),
+            seats: ::Leanto::Rt.decode_field(o, path, "seats", ::Leanto::Rt.nat_codec),
+            period: ::Leanto::Rt.decode_field(o, path, "period", ::Billing::Plan.period_codec),
+            anchor_day: ::Leanto::Rt.decode_field(o, path, "anchorDay", ::Leanto::Rt.nat_codec),
+            status: ::Leanto::Rt.decode_field(o, path, "status", status_codec),
+            cancel_at_period_end: ::Leanto::Rt.decode_field(o, path, "cancelAtPeriodEnd", ::Leanto::Rt.bool_codec),
+            coupon: ::Leanto::Rt.decode_field(o, path, "coupon", ::Leanto::Rt.option_codec(::Billing::Invoice.coupon_codec)),
+            coupon_cycles: ::Leanto::Rt.decode_field(o, path, "couponCycles", ::Leanto::Rt.nat_codec),
+            failed_attempts: ::Leanto::Rt.decode_field(o, path, "failedAttempts", ::Leanto::Rt.nat_codec),
+            retry_on: ::Leanto::Rt.decode_field(o, path, "retryOn", ::Leanto::Rt.option_codec(::Leanto::Rt.nat_codec)),
           )
         end
       )
@@ -598,30 +598,30 @@ module Billing
 
     # JSON codec of `Account` (Lean `Billing.Account`, docs/design.md §3.5).
     def account_codec
-      @account_codec ||= Leanto::Rt::Codec.new(
+      @account_codec ||= ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
             "id" => v.id,
-            "currency" => Billing::Money.currency_codec.encode_value(v.currency),
-            "tax" => Billing::Invoice.tax_rate_codec.encode_value(v.tax),
-            "credit" => Leanto::Rt.nat_codec.encode_value(v.credit),
+            "currency" => ::Billing::Money.currency_codec.encode_value(v.currency),
+            "tax" => ::Billing::Invoice.tax_rate_codec.encode_value(v.tax),
+            "credit" => ::Leanto::Rt.nat_codec.encode_value(v.credit),
             "sub" => subscription_codec.encode_value(v.sub),
-            "invoices" => Leanto::Rt.list_codec(Billing::Invoice.invoice_codec).encode_value(v.invoices),
-            "nextNumber" => Leanto::Rt.nat_codec.encode_value(v.next_number),
-            "today" => Leanto::Rt.nat_codec.encode_value(v.today),
+            "invoices" => ::Leanto::Rt.list_codec(::Billing::Invoice.invoice_codec).encode_value(v.invoices),
+            "nextNumber" => ::Leanto::Rt.nat_codec.encode_value(v.next_number),
+            "today" => ::Leanto::Rt.nat_codec.encode_value(v.today),
           }
         end,
         lambda do |j, path|
-          o = Leanto::Rt.decode_object(j, path, "a Account (an object)")
+          o = ::Leanto::Rt.decode_object(j, path, "a Account (an object)")
           Account.new(
-            id: Leanto::Rt.decode_field(o, path, "id", Leanto::Rt.string_codec),
-            currency: Leanto::Rt.decode_field(o, path, "currency", Billing::Money.currency_codec),
-            tax: Leanto::Rt.decode_field(o, path, "tax", Billing::Invoice.tax_rate_codec),
-            credit: Leanto::Rt.decode_field(o, path, "credit", Leanto::Rt.nat_codec),
-            sub: Leanto::Rt.decode_field(o, path, "sub", subscription_codec),
-            invoices: Leanto::Rt.decode_field(o, path, "invoices", Leanto::Rt.list_codec(Billing::Invoice.invoice_codec)),
-            next_number: Leanto::Rt.decode_field(o, path, "nextNumber", Leanto::Rt.nat_codec),
-            today: Leanto::Rt.decode_field(o, path, "today", Leanto::Rt.nat_codec),
+            id: ::Leanto::Rt.decode_field(o, path, "id", ::Leanto::Rt.string_codec),
+            currency: ::Leanto::Rt.decode_field(o, path, "currency", ::Billing::Money.currency_codec),
+            tax: ::Leanto::Rt.decode_field(o, path, "tax", ::Billing::Invoice.tax_rate_codec),
+            credit: ::Leanto::Rt.decode_field(o, path, "credit", ::Leanto::Rt.nat_codec),
+            sub: ::Leanto::Rt.decode_field(o, path, "sub", subscription_codec),
+            invoices: ::Leanto::Rt.decode_field(o, path, "invoices", ::Leanto::Rt.list_codec(::Billing::Invoice.invoice_codec)),
+            next_number: ::Leanto::Rt.decode_field(o, path, "nextNumber", ::Leanto::Rt.nat_codec),
+            today: ::Leanto::Rt.decode_field(o, path, "today", ::Leanto::Rt.nat_codec),
           )
         end
       )
@@ -629,26 +629,26 @@ module Billing
 
     # JSON codec of `Action` (Lean `Billing.Action`, docs/design.md §3.5).
     def action_codec
-      @action_codec ||= Leanto::Rt::Codec.new(
+      @action_codec ||= ::Leanto::Rt::Codec.new(
         lambda do |v|
           case v
           when Action::Charge then {
             "tag" => "charge",
-            "invoice" => Leanto::Rt.nat_codec.encode_value(v.invoice),
-            "amount" => Leanto::Rt.nat_codec.encode_value(v.amount),
+            "invoice" => ::Leanto::Rt.nat_codec.encode_value(v.invoice),
+            "amount" => ::Leanto::Rt.nat_codec.encode_value(v.amount),
           }
           else { "tag" => "notify", "message" => v.message }
           end
         end,
         lambda do |j, path|
-          o = Leanto::Rt.decode_object(j, path, "a Action (an object with a \"tag\")")
-          case Leanto::Rt.decode_tag(o, path, "Action", ["charge", "notify"])
+          o = ::Leanto::Rt.decode_object(j, path, "a Action (an object with a \"tag\")")
+          case ::Leanto::Rt.decode_tag(o, path, "Action", ["charge", "notify"])
           when "charge" then Action::Charge.new(
-            invoice: Leanto::Rt.decode_field(o, path, "invoice", Leanto::Rt.nat_codec),
-            amount: Leanto::Rt.decode_field(o, path, "amount", Leanto::Rt.nat_codec),
+            invoice: ::Leanto::Rt.decode_field(o, path, "invoice", ::Leanto::Rt.nat_codec),
+            amount: ::Leanto::Rt.decode_field(o, path, "amount", ::Leanto::Rt.nat_codec),
           )
           else Action::Notify.new(
-            message: Leanto::Rt.decode_field(o, path, "message", Leanto::Rt.string_codec),
+            message: ::Leanto::Rt.decode_field(o, path, "message", ::Leanto::Rt.string_codec),
           )
           end
         end
@@ -657,79 +657,79 @@ module Billing
 
     # JSON codec of `Event` (Lean `Billing.Event`, docs/design.md §3.5).
     def event_codec
-      @event_codec ||= Leanto::Rt::Codec.new(
+      @event_codec ||= ::Leanto::Rt::Codec.new(
         lambda do |v|
           case v
           when Event::Advance then {
             "tag" => "advance",
-            "day" => Leanto::Rt.nat_codec.encode_value(v.day),
+            "day" => ::Leanto::Rt.nat_codec.encode_value(v.day),
           }
           when Event::ChangePlan then {
             "tag" => "changePlan",
-            "plan" => Billing::Plan.plan_codec.encode_value(v.plan),
+            "plan" => ::Billing::Plan.plan_codec.encode_value(v.plan),
           }
           when Event::ChangeSeats then {
             "tag" => "changeSeats",
-            "seats" => Leanto::Rt.nat_codec.encode_value(v.seats),
+            "seats" => ::Leanto::Rt.nat_codec.encode_value(v.seats),
           }
           when Event::Change then {
             "tag" => "change",
-            "plan" => Billing::Plan.plan_codec.encode_value(v.plan),
-            "seats" => Leanto::Rt.nat_codec.encode_value(v.seats),
+            "plan" => ::Billing::Plan.plan_codec.encode_value(v.plan),
+            "seats" => ::Leanto::Rt.nat_codec.encode_value(v.seats),
           }
           when Event::ApplyCoupon then {
             "tag" => "applyCoupon",
-            "coupon" => Billing::Invoice.coupon_codec.encode_value(v.coupon),
+            "coupon" => ::Billing::Invoice.coupon_codec.encode_value(v.coupon),
           }
           when Event::Cancel then { "tag" => "cancel", "atPeriodEnd" => v.at_period_end }
           when Event::Resume then { "tag" => "resume" }
           when Event::PaymentSucceeded then {
             "tag" => "paymentSucceeded",
-            "invoice" => Leanto::Rt.nat_codec.encode_value(v.invoice),
+            "invoice" => ::Leanto::Rt.nat_codec.encode_value(v.invoice),
           }
           when Event::PaymentFailed then {
             "tag" => "paymentFailed",
-            "invoice" => Leanto::Rt.nat_codec.encode_value(v.invoice),
+            "invoice" => ::Leanto::Rt.nat_codec.encode_value(v.invoice),
           }
           else {
             "tag" => "refund",
-            "invoice" => Leanto::Rt.nat_codec.encode_value(v.invoice),
-            "amount" => Leanto::Rt.nat_codec.encode_value(v.amount),
+            "invoice" => ::Leanto::Rt.nat_codec.encode_value(v.invoice),
+            "amount" => ::Leanto::Rt.nat_codec.encode_value(v.amount),
           }
           end
         end,
         lambda do |j, path|
-          o = Leanto::Rt.decode_object(j, path, "a Event (an object with a \"tag\")")
-          case Leanto::Rt.decode_tag(o, path, "Event", ["advance", "changePlan", "changeSeats", "change", "applyCoupon", "cancel", "resume", "paymentSucceeded", "paymentFailed", "refund"])
+          o = ::Leanto::Rt.decode_object(j, path, "a Event (an object with a \"tag\")")
+          case ::Leanto::Rt.decode_tag(o, path, "Event", ["advance", "changePlan", "changeSeats", "change", "applyCoupon", "cancel", "resume", "paymentSucceeded", "paymentFailed", "refund"])
           when "advance" then Event::Advance.new(
-            day: Leanto::Rt.decode_field(o, path, "day", Leanto::Rt.nat_codec),
+            day: ::Leanto::Rt.decode_field(o, path, "day", ::Leanto::Rt.nat_codec),
           )
           when "changePlan" then Event::ChangePlan.new(
-            plan: Leanto::Rt.decode_field(o, path, "plan", Billing::Plan.plan_codec),
+            plan: ::Leanto::Rt.decode_field(o, path, "plan", ::Billing::Plan.plan_codec),
           )
           when "changeSeats" then Event::ChangeSeats.new(
-            seats: Leanto::Rt.decode_field(o, path, "seats", Leanto::Rt.nat_codec),
+            seats: ::Leanto::Rt.decode_field(o, path, "seats", ::Leanto::Rt.nat_codec),
           )
           when "change" then Event::Change.new(
-            plan: Leanto::Rt.decode_field(o, path, "plan", Billing::Plan.plan_codec),
-            seats: Leanto::Rt.decode_field(o, path, "seats", Leanto::Rt.nat_codec),
+            plan: ::Leanto::Rt.decode_field(o, path, "plan", ::Billing::Plan.plan_codec),
+            seats: ::Leanto::Rt.decode_field(o, path, "seats", ::Leanto::Rt.nat_codec),
           )
           when "applyCoupon" then Event::ApplyCoupon.new(
-            coupon: Leanto::Rt.decode_field(o, path, "coupon", Billing::Invoice.coupon_codec),
+            coupon: ::Leanto::Rt.decode_field(o, path, "coupon", ::Billing::Invoice.coupon_codec),
           )
           when "cancel" then Event::Cancel.new(
-            at_period_end: Leanto::Rt.decode_field(o, path, "atPeriodEnd", Leanto::Rt.bool_codec),
+            at_period_end: ::Leanto::Rt.decode_field(o, path, "atPeriodEnd", ::Leanto::Rt.bool_codec),
           )
           when "resume" then Event::Resume.new
           when "paymentSucceeded" then Event::PaymentSucceeded.new(
-            invoice: Leanto::Rt.decode_field(o, path, "invoice", Leanto::Rt.nat_codec),
+            invoice: ::Leanto::Rt.decode_field(o, path, "invoice", ::Leanto::Rt.nat_codec),
           )
           when "paymentFailed" then Event::PaymentFailed.new(
-            invoice: Leanto::Rt.decode_field(o, path, "invoice", Leanto::Rt.nat_codec),
+            invoice: ::Leanto::Rt.decode_field(o, path, "invoice", ::Leanto::Rt.nat_codec),
           )
           else Event::Refund.new(
-            invoice: Leanto::Rt.decode_field(o, path, "invoice", Leanto::Rt.nat_codec),
-            amount: Leanto::Rt.decode_field(o, path, "amount", Leanto::Rt.nat_codec),
+            invoice: ::Leanto::Rt.decode_field(o, path, "invoice", ::Leanto::Rt.nat_codec),
+            amount: ::Leanto::Rt.decode_field(o, path, "amount", ::Leanto::Rt.nat_codec),
           )
           end
         end

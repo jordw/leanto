@@ -11,27 +11,27 @@ module Examples
 
     # Lean: `Examples.Money.digits` (Examples/Money.lean:21)
     def digits(n)
-      n_stack = Leanto::Rt.stack_new
+      n_stack = ::Leanto::Rt.stack_new
       depth = 0
       while true
         if n < 10
-          result = [Leanto::Rt.char_of_nat(48 + n), *[]]
+          result = [::Leanto::Rt.char_of_nat(48 + n), *[]]
           while true
             if depth == 0
               return result
             else
-              depth = Leanto::Rt.nat_sub(depth, 1)
-              n2 = Leanto::Rt.stack_top(n_stack)
-              n_stack = Leanto::Rt.stack_pop(n_stack)
+              depth = ::Leanto::Rt.nat_sub(depth, 1)
+              n2 = ::Leanto::Rt.stack_top(n_stack)
+              n_stack = ::Leanto::Rt.stack_pop(n_stack)
               r2 = result
-              result = Leanto::Rt.push_owned(r2, Leanto::Rt.char_of_nat(48 + Leanto::Rt.nat_mod(n2, 10)))
+              result = ::Leanto::Rt.push_owned(r2, ::Leanto::Rt.char_of_nat(48 + ::Leanto::Rt.nat_mod(n2, 10)))
               next
             end
           end
         else
-          n_stack = Leanto::Rt.stack_push(n_stack, n)
+          n_stack = ::Leanto::Rt.stack_push(n_stack, n)
           depth = depth + 1
-          n = Leanto::Rt.nat_div(n, 10)
+          n = ::Leanto::Rt.nat_div(n, 10)
           next
         end
       end
@@ -39,8 +39,8 @@ module Examples
 
     # Lean: `Examples.Money.groupThousands` (Examples/Money.lean:26)
     def group_thousands(ds)
-      ds_stack = Leanto::Rt.stack_new
-      x4_stack = Leanto::Rt.stack_new
+      ds_stack = ::Leanto::Rt.stack_new
+      x4_stack = ::Leanto::Rt.stack_new
       depth = 0
       while true
         x = ds.length
@@ -50,22 +50,22 @@ module Examples
             if depth == 0
               return result
             else
-              depth = Leanto::Rt.nat_sub(depth, 1)
-              ds2 = Leanto::Rt.stack_top(ds_stack)
-              ds_stack = Leanto::Rt.stack_pop(ds_stack)
-              x42 = Leanto::Rt.stack_top(x4_stack)
-              x4_stack = Leanto::Rt.stack_pop(x4_stack)
+              depth = ::Leanto::Rt.nat_sub(depth, 1)
+              ds2 = ::Leanto::Rt.stack_top(ds_stack)
+              ds_stack = ::Leanto::Rt.stack_pop(ds_stack)
+              x42 = ::Leanto::Rt.stack_top(x4_stack)
+              x4_stack = ::Leanto::Rt.stack_pop(x4_stack)
               r2 = result
-              result = Leanto::Rt.append_owned(r2, [",", *Leanto::Rt.drop(x42, ds2)])
+              result = ::Leanto::Rt.append_owned(r2, [",", *::Leanto::Rt.drop(x42, ds2)])
               next
             end
           end
         else
-          x4 = Leanto::Rt.nat_sub(x, 3)
-          ds_stack = Leanto::Rt.stack_push(ds_stack, ds)
-          x4_stack = Leanto::Rt.stack_push(x4_stack, x4)
+          x4 = ::Leanto::Rt.nat_sub(x, 3)
+          ds_stack = ::Leanto::Rt.stack_push(ds_stack, ds)
+          x4_stack = ::Leanto::Rt.stack_push(x4_stack, x4)
           depth = depth + 1
-          ds = Leanto::Rt.take(x4, ds)
+          ds = ::Leanto::Rt.take(x4, ds)
           next
         end
       end
@@ -79,18 +79,18 @@ module Examples
       else
         y = ""
       end
-      x7 = Leanto::Rt.nat_mod(n, 100)
+      x7 = ::Leanto::Rt.nat_mod(n, 100)
       if x7 < 10
         y2 = ["0", *digits(x7)]
       else
         y2 = digits(x7)
       end
-      y + "$" + (group_thousands(digits(Leanto::Rt.nat_div(n, 100))) + [".", *y2]).join
+      y + "$" + (group_thousands(digits(::Leanto::Rt.nat_div(n, 100))) + [".", *y2]).join
     end
 
     # Lean: `Examples.Money.digitsValue` (Examples/Money.lean:39)
     def digits_value(ds)
-      ds.reduce(0) { |acc, c| acc * 10 + Leanto::Rt.nat_sub(c.ord, 48) }
+      ds.reduce(0) { |acc, c| acc * 10 + ::Leanto::Rt.nat_sub(c.ord, 48) }
     end
 
     # Lean: `Examples.Money.canonical` (Examples/Money.lean:43)
@@ -117,8 +117,8 @@ module Examples
     # Lean: `Examples.Money.parseUnsigned` (Examples/Money.lean:50)
     def parse_unsigned(cs)
       f2 = ->(x7) { x7 != "." }
-      whole = Lean.list_take_while_tr(f2, cs)
-      x13 = Lean.list_drop_while(f2, cs)
+      whole = ::Lean.list_take_while_tr(f2, cs)
+      x13 = ::Lean.list_drop_while(f2, cs)
       if x13.empty?
         nil
       else
@@ -146,11 +146,11 @@ module Examples
                   y2 = y3
                 end
                 if y2
-                  x27 = Lean.list_beq(Lean.inst_b_eq_of_decidable_eq(->(a3, b3) { a3 == b3 }), whole, ds)
+                  x27 = ::Lean.list_beq(::Lean.inst_b_eq_of_decidable_eq(->(a3, b3) { a3 == b3 }), whole, ds)
                   if x27
                     y = x27
                   else
-                    y = Lean.list_beq(Lean.inst_b_eq_of_decidable_eq(->(a4, b4) { a4 == b4 }), whole, group_thousands(ds))
+                    y = ::Lean.list_beq(::Lean.inst_b_eq_of_decidable_eq(->(a4, b4) { a4 == b4 }), whole, group_thousands(ds))
                   end
                 else
                   y = y2

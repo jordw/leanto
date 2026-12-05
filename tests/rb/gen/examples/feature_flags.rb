@@ -10,12 +10,12 @@ module Examples
 
     # Lean: `Examples.FeatureFlags.fnv1a` (Examples/FeatureFlags.lean:15)
     def fnv1a(bytes)
-      Leanto::Rt.array_foldl(->(h, b) { ((h ^ (b & 0xFFFF_FFFF)) * 16777619) & 0xFFFF_FFFF }, 2166136261, bytes, 0, bytes.length)
+      ::Leanto::Rt.array_foldl(->(h, b) { ((h ^ (b & 0xFFFF_FFFF)) * 16777619) & 0xFFFF_FFFF }, 2166136261, bytes, 0, bytes.length)
     end
 
     # Lean: `Examples.FeatureFlags.bucket` (Examples/FeatureFlags.lean:19)
     def bucket(flag, user_id)
-      Leanto::Rt.nat_mod(fnv1a((flag + ":" + user_id).bytes), 100)
+      ::Leanto::Rt.nat_mod(fnv1a((flag + ":" + user_id).bytes), 100)
     end
 
     # Lean: `Examples.FeatureFlags.inRollout` (Examples/FeatureFlags.lean:23)

@@ -11,7 +11,7 @@ module Fixtures
 
       # Lean: `Fixtures.Regress.Child.viaParent` (Fixtures/Regress/Child.lean:10)
       def via_parent(n)
-        Fixtures::Regress.label_of(Fixtures::Regress::Labeled::Item.new(tag: "p", n: Fixtures::Regress.foo_both(n)))
+        ::Fixtures::Regress.label_of(::Fixtures::Regress::Labeled::Item.new(tag: "p", n: ::Fixtures::Regress.foo_both(n)))
       end
     end
   end

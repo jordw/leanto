@@ -13,7 +13,7 @@ module Fixtures
 
     # Lean: `Fixtures.Classes.instBEqMoney` (Fixtures/Classes.lean:10)
     def inst_b_eq_money
-      Lean::BEq.new(beq: ->(x, x2) { inst_b_eq_money_beq(x, x2) })
+      ::Lean::BEq.new(beq: ->(x, x2) { inst_b_eq_money_beq(x, x2) })
     end
 
     # Lean: `Fixtures.Classes.instBEqMoney.beq` (Fixtures/Classes.lean:10)
@@ -46,7 +46,7 @@ module Fixtures
 
     # Lean: `Fixtures.Classes.countNat` (Fixtures/Classes.lean:21)
     def count_nat(n, ns)
-      count_eq(Lean.inst_b_eq_of_decidable_eq(->(a, b) { a == b }), n, ns)
+      count_eq(::Lean.inst_b_eq_of_decidable_eq(->(a, b) { a == b }), n, ns)
     end
 
     # Lean: `Fixtures.Classes.total` (Fixtures/Classes.lean:23)
@@ -92,13 +92,13 @@ module Fixtures
 
     # JSON codec of `Money` (Lean `Fixtures.Classes.Money`, docs/design.md §3.5).
     def money_codec
-      @money_codec ||= Leanto::Rt::Codec.new(
+      @money_codec ||= ::Leanto::Rt::Codec.new(
         lambda do |v|
-          { "cents" => Leanto::Rt.nat_codec.encode_value(v.cents) }
+          { "cents" => ::Leanto::Rt.nat_codec.encode_value(v.cents) }
         end,
         lambda do |j, path|
-          o = Leanto::Rt.decode_object(j, path, "a Money (an object)")
-          Money.new(cents: Leanto::Rt.decode_field(o, path, "cents", Leanto::Rt.nat_codec))
+          o = ::Leanto::Rt.decode_object(j, path, "a Money (an object)")
+          Money.new(cents: ::Leanto::Rt.decode_field(o, path, "cents", ::Leanto::Rt.nat_codec))
         end
       )
     end
