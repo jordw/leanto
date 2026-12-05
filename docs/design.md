@@ -390,7 +390,10 @@ them, and conformance vectors must include cases that exercise them: they are
   read a UTF-8 copy of a non-ASCII string, made on first use and kept for
   the 4 strings used last (an ASCII string needs none: a byte offset is
   its index; Python's `isascii` is O(1), TypeScript and Java check once
-  per string). Each cache entry is keyed by the string object last passed,
+  per string). TypeScript empties its cache once the host's synchronous
+  code is done (a microtask), so the copies do not outlive the call (TS
+  audit #13: a module-level cache held ~200 MB after four searches in
+  20 MB strings). Each cache entry is keyed by the string object last passed,
   behind an O(1) test of the last string: an equal string held by another
   object would otherwise be compared character by character on every
   lookup (bin/test --perf found this: a parser was quadratic in all

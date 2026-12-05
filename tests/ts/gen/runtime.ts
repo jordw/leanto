@@ -100,17 +100,25 @@ export function strContains(s: string, p: string): boolean {
 
 /* String positions (`String.Pos`): UTF-8 byte offsets, as in Lean. A JS
 string is UTF-16, so the functions below read a UTF-8 copy of it, made once
-and kept for the last 4 strings used (`utf8Of`); an ASCII string, where a
-byte offset is a UTF-16 index, needs none. Lean's meaning on any offset:
-mid-character and past the end too (docs/design.md §3.4). */
+and kept for the last 4 strings used (`utf8Of`) until the host's code
+yields (a microtask), so that nothing stays held after the call; an ASCII
+string, where a byte offset is a UTF-16 index, needs none. Lean's meaning
+on any offset: mid-character and past the end too (docs/design.md §3.4). */
 
-// through globalThis, as `utf8` below: no DOM or Node types needed
+// through globalThis, as `utf8` below: no DOM or Node types needed; made on
+// first use, so a program that never reads a position does not make them
 const utf8Codecs = globalThis as unknown as {
   TextEncoder: new () => { encode(s: string): Uint8Array };
   TextDecoder: new () => { decode(u: Uint8Array): string };
 };
-const utf8Encoder = new utf8Codecs.TextEncoder();
-const utf8Decoder = new utf8Codecs.TextDecoder();
+let utf8Encoder: { encode(s: string): Uint8Array } | undefined;
+let utf8Decoder: { decode(u: Uint8Array): string } | undefined;
+function utf8Encode(s: string): Uint8Array {
+  return (utf8Encoder ??= new utf8Codecs.TextEncoder()).encode(s);
+}
+function utf8Decode(u: Uint8Array): string {
+  return (utf8Decoder ??= new utf8Codecs.TextDecoder()).decode(u);
+}
 /** The UTF-8 bytes of the strings used last, least recent first; `null`
 for an ASCII one. Each is keyed by the string object last passed: an equal
 string held elsewhere would be compared character by character on every
@@ -118,6 +126,15 @@ lookup. */
 const utf8Cache = new Map<string, Uint8Array | null>();
 let lastStr: string | undefined;
 let lastUtf8: Uint8Array | null = null;
+let forgetQueued = false;
+
+/** Empties the cache: run once the host's synchronous code is done. */
+function forgetUtf8(): void {
+  utf8Cache.clear();
+  lastStr = undefined;
+  lastUtf8 = null;
+  forgetQueued = false;
+}
 
 function utf8Of(s: string): Uint8Array | null {
   // the same object (or, once, an equal one, which then takes its place)
@@ -127,8 +144,12 @@ function utf8Of(s: string): Uint8Array | null {
   }
   let u = utf8Cache.get(s);
   if (u === undefined) {
-    u = /^[\x00-\x7f]*$/.test(s) ? null : utf8Encoder.encode(s);
+    u = /^[\x00-\x7f]*$/.test(s) ? null : utf8Encode(s);
     if (utf8Cache.size >= 4) utf8Cache.delete(utf8Cache.keys().next().value as string);
+    if (!forgetQueued) {
+      forgetQueued = true;
+      void Promise.resolve().then(forgetUtf8);
+    }
   } else {
     utf8Cache.delete(s);
   }
@@ -166,7 +187,7 @@ export function strGet(s: string, p: bigint): string {
   const b = u[i]!;
   if ((b & 0xC0) === 0x80) return "A";
   const w = b < 0x80 ? 1 : b < 0xE0 ? 2 : b < 0xF0 ? 3 : 4;
-  return utf8Decoder.decode(u.subarray(i, i + w));
+  return utf8Decode(u.subarray(i, i + w));
 }
 
 /** `String.Pos.Raw.prev`: the start of the character before `p` (of the
@@ -188,14 +209,14 @@ export function strExtract(s: string, b: bigint, e: bigint): string {
   const n = u === null ? s.length : u.length;
   if (b >= e || b >= BigInt(n) || !charStart(u, Number(b))) return "";
   const end = e < BigInt(n) && charStart(u, Number(e)) ? Number(e) : n;
-  return u === null ? s.slice(Number(b), end) : utf8Decoder.decode(u.subarray(Number(b), end));
+  return u === null ? s.slice(Number(b), end) : utf8Decode(u.subarray(Number(b), end));
 }
 
 /** The character at byte `i` (a character start below the size). */
 function charAt(s: string, u: Uint8Array | null, i: number): string {
   if (u === null) return s[i]!;
   const b = u[i]!;
-  return utf8Decoder.decode(u.subarray(i, i + (b < 0x80 ? 1 : b < 0xE0 ? 2 : b < 0xF0 ? 3 : 4)));
+  return utf8Decode(u.subarray(i, i + (b < 0x80 ? 1 : b < 0xE0 ? 2 : b < 0xF0 ? 3 : 4)));
 }
 
 /** `find?` and `Pos.find` with a `Char` or a predicate: the first position
@@ -266,8 +287,7 @@ export function strReplace(s: string, p: string, r: string): string {
 /** `String.toUTF8`: the string's UTF-8 bytes. TextEncoder through globalThis: a host project may
 compile with no DOM or Node types ("types": []); every runtime leanto targets has it. */
 export function utf8(s: string): bigint[] {
-  const E = (globalThis as unknown as { TextEncoder: new () => { encode(s: string): Uint8Array } }).TextEncoder;
-  return Array.from(new E().encode(s), BigInt);
+  return Array.from(utf8Encode(s), BigInt);
 }
 
 /** `panic!`, `get!`, `xs[i]!` out of range: like Lean, print the message and

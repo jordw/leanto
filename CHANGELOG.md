@@ -111,6 +111,11 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 - TypeScript: a map version the host keeps no longer keeps every later
   update of the map (+36 MB per 100,000 updates of a 10-key map); it holds
   O(n) (TS audit #5).
+- TypeScript: the UTF-8 copies of strings whose positions were read are
+  dropped once the host's synchronous code is done, instead of staying
+  held by the runtime module (~200 MB after four searches in 20 MB
+  strings); `TextEncoder`/`TextDecoder` are made on first use, not at
+  import (TS audit #13).
 
 ## [0.2.0] - 2026-11-30
 

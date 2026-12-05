@@ -110,7 +110,8 @@ language. Where the generated code still grows faster than the Lean
   and Python;
 - `String.length` in a loop, everywhere but Python (Lean stores it);
 - string positions in TypeScript, Python and Java on a string other than
-  the 4 used last (its UTF-8 copy is made again: O(n)), and in Rust the
+  the 4 used last (its UTF-8 copy is made again: O(n); in TypeScript also
+  on the first read in each synchronous run of host code), and in Rust the
   `Option` and panicking position functions (`p.get?`, `p.next?`,
   `s.pos? off`, …), which clone the string: in a loop, test
   `if h : p = s.endPos` and use `p.get h`, `p.next h`;
