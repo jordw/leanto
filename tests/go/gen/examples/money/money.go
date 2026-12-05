@@ -6,7 +6,7 @@ package money
 import (
 	"slices"
 
-	"leanto.gen/lean"
+	"leanto.gen/internal/leanfn"
 	"leanto.gen/rt"
 )
 
@@ -117,8 +117,8 @@ func ParseUnsigned(cs []rune) rt.Option[rt.Nat] {
 	f2 := func(x7 rune) bool {
 		return !(x7 == '.')
 	}
-	whole := lean.ListTakeWhileTR(f2, cs)
-	x13 := lean.ListDropWhile(f2, cs)
+	whole := leanfn.ListTakeWhileTR(f2, cs)
+	x13 := leanfn.ListDropWhile(f2, cs)
 	if len(x13) == 0 {
 		return rt.None[rt.Nat]()
 	}
@@ -151,13 +151,13 @@ func ParseUnsigned(cs []rune) rt.Option[rt.Nat] {
 						y2 = y3
 					}
 					if y2 {
-						x27 := lean.ListBeq(lean.InstBEqOfDecidableEq(func(a3 rune, b3 rune) bool {
+						x27 := leanfn.ListBeq(leanfn.InstBEqOfDecidableEq(func(a3 rune, b3 rune) bool {
 							return a3 == b3
 						}), whole, ds)
 						if x27 {
 							y = x27
 						} else {
-							y = lean.ListBeq(lean.InstBEqOfDecidableEq(func(a4 rune, b4 rune) bool {
+							y = leanfn.ListBeq(leanfn.InstBEqOfDecidableEq(func(a4 rune, b4 rune) bool {
 								return a4 == b4
 							}), whole, GroupThousands(ds))
 						}

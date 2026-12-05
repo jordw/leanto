@@ -4,7 +4,7 @@
 package updates
 
 import (
-	"leanto.gen/lean"
+	"leanto.gen/internal/leanfn"
 	"leanto.gen/rt"
 )
 
@@ -78,7 +78,7 @@ func AppendAll(n rt.Nat) rt.Nat {
 
 // TakeBelow is Lean's `Fixtures.Updates.takeBelow` (Fixtures/Updates.lean:52).
 func TakeBelow(limit rt.Nat, xs []rt.Nat) []rt.Nat {
-	return lean.ListTakeWhileTR(func(x rt.Nat) bool {
+	return leanfn.ListTakeWhileTR(func(x rt.Nat) bool {
 		return x.Lt(limit)
 	}, xs)
 }
