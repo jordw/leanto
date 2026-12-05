@@ -57,7 +57,25 @@ hit the first two items below.
   not Lean's, and go on with the same value.
 - **Deep recursion:** recursion with one recursive call per step becomes a
   loop, at any depth. Two recursive calls on one path (tree recursion) and
-  mutual recursion still use the host's call stack.
+  mutual recursion still use the host's call stack. So do, in Java, the
+  JSON codecs (one or two frames per level), a recursion through a lambda
+  (`Rose.depth` folding over children: three frames per level, the
+  function, `Rt.foldl` and the lambda), and the methods the JVM generates
+  for records (`equals`, `hashCode`, `toString`, which host code also calls,
+  for instance by putting values in a `HashSet`); derived `==` on a
+  recursive type is a loop. Measured on a value nested n levels deep
+  (audit/java, `StackOverflowError` from the first n listed):
+
+  | Java, n levels deep | default thread stack | `-Xss512k` (common for thread pools) |
+  |---|---|---|
+  | tree or mutual recursion | 100,000 | 3,000 (tree), 30,000 (mutual) |
+  | through `foldl` and a lambda | 10,000 | 1,000 |
+  | `toJson`, `fromJson` | 10,000 (decoding is now refused past 512 levels) | 3,000 (`toJson`), 1,000 (`fromJson`) |
+  | record `hashCode`, `toString` | 10,000 | 1,000 |
+  | record `equals` | 3,000 | 1,000 |
+
+  Lean runs all of these at 100,000. For deeper values run the work on a
+  thread with a bigger stack (`new Thread(null, task, "deep", 512 << 20)`).
 - **JSON nesting:** decoders reject JSON nested more than 512 arrays and
   objects deep (`$: nested too deeply (more than 512 arrays and objects)`),
   the same in every language, so that a hostile document cannot overflow
