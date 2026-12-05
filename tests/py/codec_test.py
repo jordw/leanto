@@ -383,3 +383,17 @@ def test_encoding_a_lone_surrogate_is_an_error() -> None:
     with pytest.raises(ValueError, match="lone surrogate"):
         rt.char_codec.encode("\ud800")
     assert rt.string_codec.encode("café 😀") == '"café 😀"'
+
+
+def test_eq_hash_repr_of_deep_values() -> None:
+    # audit/py F2 (the part in the Python printer): the dataclass ==, hash
+    # and repr recurse through C and stopped near 1000 levels; recursive
+    # types get iterative ones (rt.deep_eq/deep_hash/deep_repr)
+    a, b = T.chain_down(20_000), T.chain_down(20_000)
+    assert a == b and hash(a) == hash(b)
+    assert a != T.chain_down(19_999)
+    assert len({a, b}) == 1
+    assert repr(T.chain_down(2)) == repr(T.chain_codec.decode(T.chain_codec.encode(T.chain_down(2))))
+    assert repr(a).startswith("Link(n=20000, next=Link(n=19999, next=")
+    t = T.tree_path(3)
+    assert t == T.tree_path(3) and t != T.tree_path(4) and hash(t) == hash(T.tree_path(3))

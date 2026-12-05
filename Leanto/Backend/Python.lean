@@ -68,7 +68,7 @@ def builtins : List String := [
 
 /-- Names every generated module may import at its top. -/
 def moduleLevel : List String := [
-  "rt", "functools", "dataclass", "replace", "Literal", "cast", "Callable", "Mapping", "annotations"]
+  "rt", "functools", "dataclass", "replace", "Literal", "cast", "override", "Callable", "Mapping", "annotations"]
 
 def escape (s : String) : String :=
   if keywords.contains s || builtins.contains s || moduleLevel.contains s then s ++ "_" else s
@@ -912,7 +912,35 @@ end
 
 /-! ## Declarations -/
 
-def dataclass (name : String) (ps : List String) (fs : List Field) : PM String := do
+/-- Whether type `n` can hold a value of itself (a tree, mutually recursive
+expressions and statements). -/
+def recursiveType (types : Std.HashMap Name TypeDecl) (n : Name) : Bool := Id.run do
+  let fieldTys (d : TypeDecl) : List Ty := match d with
+    | .struct _ _ fs => fs.map (·.ty)
+    | .union _ _ cs => cs.flatMap fun c => c.fields.map (·.ty)
+    | _ => []
+  let rec named : Ty → List Name
+    | .named m as => m :: as.flatMap named
+    | .list t | .array t | .option t => named t
+    | .except a b | .prod a b | .map a b => named a ++ named b
+    | .fn as r => as.flatMap named ++ named r
+    | _ => []
+  let start := (types[n]?.map fieldTys).getD [] |>.flatMap named
+  let mut todo := start
+  let mut seen : Std.HashSet Name := {}
+  for _ in [0:types.size + 1] do
+    match todo with
+    | [] => return false
+    | m :: rest =>
+      todo := rest
+      if m == n then return true
+      if seen.contains m then continue
+      seen := seen.insert m
+      todo := todo ++ ((types[m]?.map fieldTys).getD [] |>.flatMap named)
+  -- (the loop above visits each type once; more steps than types: give up)
+  return todo.contains n
+
+def dataclass (name : String) (ps : List String) (fs : List Field) (deep : Bool := false) : PM String := do
   let dc ← useStd "dataclass"
   let lines ← fs.mapM fun f => return s!"    {member f.name}: {← ty f.ty}\n"
   let body := if lines.isEmpty then "    pass\n" else String.join lines
@@ -923,19 +951,27 @@ def dataclass (name : String) (ps : List String) (fs : List Field) : PM String :
     let fz ← rt "freeze_map_field"
     let ls := maps.map fun f => s!"        {fz}(self, {strLit (member f.name)}, self.{member f.name})\n"
     pure s!"\n    def __post_init__(self) -> None:\n{String.join ls}"
-  return s!"@{dc}(frozen=True, slots=True)\nclass {name}{← typeParams ps}:\n{body}{post}"
+  -- a recursive type: `==`, `hash` and `repr` without recursion through C
+  -- (the dataclass ones stop near 1000 levels: audit/py F2)
+  let deepMethods ← if !deep then pure "" else do
+    let ov ← useStd "override"
+    pure (s!"\n    @{ov}\n    def __eq__(self, other: object) -> bool:\n        return {← rt "deep_eq"}(self, other)\n" ++
+      s!"\n    @{ov}\n    def __hash__(self) -> int:\n        return {← rt "deep_hash"}(self)\n" ++
+      s!"\n    @{ov}\n    def __repr__(self) -> str:\n        return {← rt "deep_repr"}(self)\n")
+  let opts := if deep then "frozen=True, slots=True, eq=False" else "frozen=True, slots=True"
+  return s!"@{dc}({opts})\nclass {name}{← typeParams ps}:\n{body}{post}{deepMethods}"
 
 def typeDecl (d : TypeDecl) : PM (List String) := do
   let name ← useSymbol d.name
   match d with
-  | .struct _ ps fs => return [← dataclass name ps fs]
+  | .struct _ ps fs => return [← dataclass name ps fs (recursiveType (← read).types d.name)]
   | .enum _ cs =>
     return [s!"type {name} = {← useStd "Literal"}[{", ".intercalate (cs.map strLit)}]\n"]
   | .union n ps cs =>
     let classes ← cs.mapM fun c => do
       let used := c.fields.flatMap (tyVars ·.ty)
       let cps := ps.filter used.contains
-      dataclass (← useSymbol (n ++ Name.mkSimple c.name)) cps c.fields
+      dataclass (← useSymbol (n ++ Name.mkSimple c.name)) cps c.fields (recursiveType (← read).types n)
     let alts ← cs.mapM fun c => do
       let used := c.fields.flatMap (tyVars ·.ty)
       let cps := ps.filter used.contains
@@ -1153,7 +1189,7 @@ def printModule (m : Module) (symbols : Std.HashMap Name Symbol) (types : Std.Ha
   if !abcs.isEmpty then stdLines := stdLines.push s!"from collections.abc import {", ".intercalate abcs}"
   let dcs := ["dataclass", "replace"].filter st.std.contains
   if !dcs.isEmpty then stdLines := stdLines.push s!"from dataclasses import {", ".intercalate dcs}"
-  let typing := ["Literal", "cast"].filter st.std.contains
+  let typing := ["Literal", "cast", "override"].filter st.std.contains
   if !typing.isEmpty then stdLines := stdLines.push s!"from typing import {", ".intercalate typing}"
   let dots := String.ofList (List.replicate ((path.toList.filter (· == '/')).length + 1) '.')
   let mut localLines : Array String := #[]

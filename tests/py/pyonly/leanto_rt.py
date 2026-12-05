@@ -889,6 +889,111 @@ def merge_sort[A](xs: tuple[A, ...], le: Callable[[A, A], bool]) -> tuple[A, ...
     return (*out, *left[i:], *right[j:])
 
 
+# `==`, `hash` and `repr` of the dataclasses of recursive types (a tree, an
+# expression): the dataclass versions recurse through C (tuple comparison,
+# `hash` of a tuple), which stops near 1000 levels whatever the recursion
+# limit (audit/py F2). These walk the value with a stack of their own.
+
+
+def _fields(x: object) -> tuple[str, ...] | None:
+    """The field names of a generated dataclass (`slots=True`), else `None`."""
+    t = type(x)
+    if "__slots__" in t.__dict__ and hasattr(t, "__dataclass_fields__"):
+        return cast(tuple[str, ...], t.__dict__["__slots__"])
+    return None
+
+
+def deep_eq(a: object, b: object) -> bool:
+    """`a == b` for values of recursive types, without recursion."""
+    todo: list[tuple[object, object]] = [(a, b)]
+    while todo:
+        x, y = todo.pop()
+        if x is y:
+            continue
+        if type(x) is not type(y):
+            return False
+        fs = _fields(x)
+        if fs is not None:
+            todo.extend((getattr(x, f), getattr(y, f)) for f in fs)
+        elif isinstance(x, tuple):
+            xs, ys = cast(tuple[object, ...], x), cast(tuple[object, ...], y)
+            if len(xs) != len(ys):
+                return False
+            todo.extend(zip(xs, ys))
+        elif isinstance(x, Mapping):
+            xm, ym = cast(Mapping[object, object], x), cast(Mapping[object, object], y)
+            if len(xm) != len(ym):
+                return False
+            for k, v in _entries(xm):
+                if k not in ym:
+                    return False
+                todo.append((v, ym[k]))
+        elif x != y:
+            return False
+    return True
+
+
+def deep_hash(a: object) -> int:
+    """`hash(a)` for values of recursive types, consistent with `deep_eq`,
+    without recursion."""
+    h = 0
+    todo: list[object] = [a]
+    while todo:
+        x = todo.pop()
+        fs = _fields(x)
+        if fs is not None:
+            h = hash((h, type(x).__qualname__))
+            todo.extend(getattr(x, f) for f in reversed(fs))
+        elif isinstance(x, tuple):
+            xs = cast(tuple[object, ...], x)
+            h = hash((h, "tuple", len(xs)))
+            todo.extend(reversed(xs))
+        elif isinstance(x, Mapping):
+            # entries in any order: combined independently of it
+            es = _entries(cast(Mapping[object, object], x))
+            h = hash((h, "map", sum(hash((k, deep_hash(v))) for k, v in es) & 0xFFFFFFFFFFFFFFFF))
+        else:
+            h = hash((h, x))
+    return h
+
+
+class _Text:
+    __slots__ = ("text",)
+
+    def __init__(self, text: str) -> None:
+        self.text = text
+
+
+def deep_repr(a: object) -> str:
+    """`repr(a)` as a dataclass writes it, for values of recursive types,
+    without recursion."""
+    out: list[str] = []
+    todo: list[object] = [a]
+    while todo:
+        x = todo.pop()
+        if isinstance(x, _Text):
+            out.append(x.text)
+            continue
+        fs = _fields(x)
+        if fs is not None:
+            out.append(type(x).__qualname__ + "(")
+            todo.append(_Text(")"))
+            for i in range(len(fs) - 1, -1, -1):
+                todo.append(getattr(x, fs[i]))
+                todo.append(_Text((", " if i else "") + fs[i] + "="))
+        elif isinstance(x, tuple):
+            xs = cast(tuple[object, ...], x)
+            out.append("(")
+            todo.append(_Text(",)" if len(xs) == 1 else ")"))
+            for i in range(len(xs) - 1, -1, -1):
+                todo.append(xs[i])
+                if i:
+                    todo.append(_Text(", "))
+        else:
+            out.append(repr(x))
+    return "".join(out)
+
+
 def not_a_value(x: object, type_: str) -> NoReturn:
     """A `match` on a value of a Lean type that is none of its constructors:
     host code made it (`"blue"` for an enum, an instance of another class)."""
