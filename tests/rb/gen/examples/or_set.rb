@@ -13,50 +13,55 @@ module Examples
     Replica = ::Data.define(:id, :clock, :state)
 
     module Op
-      Add = ::Data.define(:replica, :elem)
-      Remove = ::Data.define(:replica, :elem)
-      Merge = ::Data.define(:dst, :src)
+      Add = ::Data.define(:replica, :elem) { include ::Examples::ORSet::Op }
+      Remove = ::Data.define(:replica, :elem) { include ::Examples::ORSet::Op }
+      Merge = ::Data.define(:dst, :src) { include ::Examples::ORSet::Op }
     end
 
     module_function
 
     # Lean: `Examples.ORSet.State.remove` (Examples/ORSet.lean:52)
     def state_remove(s, e)
+      e = ::Leanto::Rt.str!(e)
       x4 = s.adds
-      State.new(adds: x4, removed: Leanto::Rt.map_union(s.removed, Leanto::Rt.set_filter(->(x) { x[0] == e }, x4)))
+      State.new(adds: x4, removed: ::Leanto::Rt.map_union(s.removed, ::Leanto::Rt.set_filter(->(x) { x[0] == e }, x4)))
     end
 
     # Lean: `Examples.ORSet.State.merge` (Examples/ORSet.lean:56)
     def state_merge(a, b)
-      State.new(adds: Leanto::Rt.map_union(a.adds, b.adds), removed: Leanto::Rt.map_union(a.removed, b.removed))
+      State.new(adds: ::Leanto::Rt.map_union(a.adds, b.adds), removed: ::Leanto::Rt.map_union(a.removed, b.removed))
     end
 
     # Lean: `Examples.ORSet.State.contains` (Examples/ORSet.lean:59)
     def state_contains(s, e)
-      Leanto::Rt.set_any(s.adds, ->(x) { x[0] == e && !Leanto::Rt.map_contains(s.removed, x) })
+      e = ::Leanto::Rt.str!(e)
+      ::Leanto::Rt.set_any(s.adds, ->(x) { x[0] == e && !::Leanto::Rt.map_contains(s.removed, x) })
     end
 
     # Lean: `Examples.ORSet.State.elements` (Examples/ORSet.lean:63)
     def state_elements(s)
-      Leanto::Rt.set_of_list(Leanto::Rt.map_keys(Leanto::Rt.map_diff(s.adds, s.removed)).map { |x| x[0] })
+      ::Leanto::Rt.set_of_list(::Leanto::Rt.map_keys(::Leanto::Rt.map_diff(s.adds, s.removed)).map { |x| x[0] })
     end
 
     # Lean: `Examples.ORSet.Replica.init` (Examples/ORSet.lean:66)
     def replica_init(id)
-      x4 = Leanto::Rt.map_empty()
+      ::Leanto::Rt.nat!(id)
+      x4 = ::Leanto::Rt.map_empty()
       Replica.new(id:, clock: 0, state: State.new(adds: x4, removed: x4))
     end
 
     # Lean: `Examples.ORSet.Replica.add` (Examples/ORSet.lean:68)
     def replica_add(r, e)
+      e = ::Leanto::Rt.str!(e)
       x = r.id
       x2 = r.clock
       x5 = r.state
-      Replica.new(id: x, clock: x2 + 1, state: State.new(adds: Leanto::Rt.map_insert(x5.adds, [e, Tag.new(replica: x, counter: x2)], nil), removed: x5.removed))
+      Replica.new(id: x, clock: x2 + 1, state: State.new(adds: ::Leanto::Rt.map_insert(x5.adds, [e, Tag.new(replica: x, counter: x2)], nil), removed: x5.removed))
     end
 
     # Lean: `Examples.ORSet.Replica.remove` (Examples/ORSet.lean:72)
     def replica_remove(r, e)
+      e = ::Leanto::Rt.str!(e)
       r.with(state: state_remove(r.state, e))
     end
 
@@ -71,127 +76,132 @@ module Examples
       when Op::Add
         replica = x.replica
         elem = x.elem
-        Leanto::Rt.array_modify(rs, replica, ->(x2) { replica_add(x2, elem) })
+        ::Leanto::Rt.array_modify(rs, replica, ->(x2) { replica_add(x2, elem) })
       when Op::Remove
         replica2 = x.replica
         elem2 = x.elem
-        Leanto::Rt.array_modify(rs, replica2, ->(x5) { replica_remove(x5, elem2) })
+        ::Leanto::Rt.array_modify(rs, replica2, ->(x5) { replica_remove(x5, elem2) })
       when Op::Merge
         dst = x.dst
         src = x.src
         if src < rs.length
           x10 = rs[src]
-          Leanto::Rt.array_modify(rs, dst, ->(x11) { replica_merge(x11, x10.state) })
+          ::Leanto::Rt.array_modify(rs, dst, ->(x11) { replica_merge(x11, x10.state) })
         else
           rs
         end
+      else
+        ::Leanto::Rt.bad_ctor(x, "Examples.ORSet.Op")
       end
     end
 
     # Lean: `Examples.ORSet.run` (Examples/ORSet.lean:95)
     def run(n, ops)
+      ::Leanto::Rt.nat!(n)
       ops.reduce((0...n).to_a.map { |id| replica_init(id) }) { |rs, a| step(rs, a) }
     end
 
     # JSON codec of `Tag` (Lean `Examples.ORSet.Tag`, docs/design.md §3.5).
     def tag_codec
-      @tag_codec ||= Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@tag_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
-            "replica" => Leanto::Rt.nat_codec.encode_value(v.replica),
-            "counter" => Leanto::Rt.nat_codec.encode_value(v.counter),
+            "replica" => ::Leanto::Rt.nat_codec.encode_value(v.replica),
+            "counter" => ::Leanto::Rt.nat_codec.encode_value(v.counter),
           }
         end,
         lambda do |j, path|
-          o = Leanto::Rt.decode_object(j, path, "a Tag (an object)")
+          o = ::Leanto::Rt.decode_object(j, path, "a Tag (an object)")
           Tag.new(
-            replica: Leanto::Rt.decode_field(o, path, "replica", Leanto::Rt.nat_codec),
-            counter: Leanto::Rt.decode_field(o, path, "counter", Leanto::Rt.nat_codec),
+            replica: ::Leanto::Rt.decode_field(o, path, "replica", ::Leanto::Rt.nat_codec),
+            counter: ::Leanto::Rt.decode_field(o, path, "counter", ::Leanto::Rt.nat_codec),
           )
         end
-      )
+      ) }
     end
 
     # JSON codec of `State` (Lean `Examples.ORSet.State`, docs/design.md §3.5).
     def state_codec
-      @state_codec ||= Leanto::Rt::Codec.new(
+      fc1 = nil
+      ::Leanto::Rt.memo(self, :@state_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
-            "adds" => Leanto::Rt.set_codec(Leanto::Rt.prod_codec(Leanto::Rt.string_codec, tag_codec)).encode_value(v.adds),
-            "removed" => Leanto::Rt.set_codec(Leanto::Rt.prod_codec(Leanto::Rt.string_codec, tag_codec)).encode_value(v.removed),
+            "adds" => (fc1 ||= ::Leanto::Rt.set_codec(::Leanto::Rt.prod_codec(::Leanto::Rt.string_codec, tag_codec))).encode_value(v.adds),
+            "removed" => (fc1 ||= ::Leanto::Rt.set_codec(::Leanto::Rt.prod_codec(::Leanto::Rt.string_codec, tag_codec))).encode_value(v.removed),
           }
         end,
         lambda do |j, path|
-          o = Leanto::Rt.decode_object(j, path, "a State (an object)")
+          o = ::Leanto::Rt.decode_object(j, path, "a State (an object)")
           State.new(
-            adds: Leanto::Rt.decode_field(o, path, "adds", Leanto::Rt.set_codec(Leanto::Rt.prod_codec(Leanto::Rt.string_codec, tag_codec))),
-            removed: Leanto::Rt.decode_field(o, path, "removed", Leanto::Rt.set_codec(Leanto::Rt.prod_codec(Leanto::Rt.string_codec, tag_codec))),
+            adds: ::Leanto::Rt.decode_field(o, path, "adds", (fc1 ||= ::Leanto::Rt.set_codec(::Leanto::Rt.prod_codec(::Leanto::Rt.string_codec, tag_codec)))),
+            removed: ::Leanto::Rt.decode_field(o, path, "removed", (fc1 ||= ::Leanto::Rt.set_codec(::Leanto::Rt.prod_codec(::Leanto::Rt.string_codec, tag_codec)))),
           )
         end
-      )
+      ) }
     end
 
     # JSON codec of `Replica` (Lean `Examples.ORSet.Replica`, docs/design.md §3.5).
     def replica_codec
-      @replica_codec ||= Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@replica_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
-            "id" => Leanto::Rt.nat_codec.encode_value(v.id),
-            "clock" => Leanto::Rt.nat_codec.encode_value(v.clock),
+            "id" => ::Leanto::Rt.nat_codec.encode_value(v.id),
+            "clock" => ::Leanto::Rt.nat_codec.encode_value(v.clock),
             "state" => state_codec.encode_value(v.state),
           }
         end,
         lambda do |j, path|
-          o = Leanto::Rt.decode_object(j, path, "a Replica (an object)")
+          o = ::Leanto::Rt.decode_object(j, path, "a Replica (an object)")
           Replica.new(
-            id: Leanto::Rt.decode_field(o, path, "id", Leanto::Rt.nat_codec),
-            clock: Leanto::Rt.decode_field(o, path, "clock", Leanto::Rt.nat_codec),
-            state: Leanto::Rt.decode_field(o, path, "state", state_codec),
+            id: ::Leanto::Rt.decode_field(o, path, "id", ::Leanto::Rt.nat_codec),
+            clock: ::Leanto::Rt.decode_field(o, path, "clock", ::Leanto::Rt.nat_codec),
+            state: ::Leanto::Rt.decode_field(o, path, "state", state_codec),
           )
         end
-      )
+      ) }
     end
 
     # JSON codec of `Op` (Lean `Examples.ORSet.Op`, docs/design.md §3.5).
     def op_codec
-      @op_codec ||= Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@op_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           case v
           when Op::Add then {
             "tag" => "add",
-            "replica" => Leanto::Rt.nat_codec.encode_value(v.replica),
+            "replica" => ::Leanto::Rt.nat_codec.encode_value(v.replica),
             "elem" => v.elem,
           }
           when Op::Remove then {
             "tag" => "remove",
-            "replica" => Leanto::Rt.nat_codec.encode_value(v.replica),
+            "replica" => ::Leanto::Rt.nat_codec.encode_value(v.replica),
             "elem" => v.elem,
           }
-          else {
+          when Op::Merge then {
             "tag" => "merge",
-            "dst" => Leanto::Rt.nat_codec.encode_value(v.dst),
-            "src" => Leanto::Rt.nat_codec.encode_value(v.src),
+            "dst" => ::Leanto::Rt.nat_codec.encode_value(v.dst),
+            "src" => ::Leanto::Rt.nat_codec.encode_value(v.src),
           }
+          else ::Leanto::Rt.bad_ctor(v, "Examples.ORSet.Op")
           end
         end,
         lambda do |j, path|
-          o = Leanto::Rt.decode_object(j, path, "a Op (an object with a \"tag\")")
-          case Leanto::Rt.decode_tag(o, path, "Op", ["add", "remove", "merge"])
+          o = ::Leanto::Rt.decode_object(j, path, "a Op (an object with a \"tag\")")
+          case ::Leanto::Rt.decode_tag(o, path, "Op", ["add", "remove", "merge"])
           when "add" then Op::Add.new(
-            replica: Leanto::Rt.decode_field(o, path, "replica", Leanto::Rt.nat_codec),
-            elem: Leanto::Rt.decode_field(o, path, "elem", Leanto::Rt.string_codec),
+            replica: ::Leanto::Rt.decode_field(o, path, "replica", ::Leanto::Rt.nat_codec),
+            elem: ::Leanto::Rt.decode_field(o, path, "elem", ::Leanto::Rt.string_codec),
           )
           when "remove" then Op::Remove.new(
-            replica: Leanto::Rt.decode_field(o, path, "replica", Leanto::Rt.nat_codec),
-            elem: Leanto::Rt.decode_field(o, path, "elem", Leanto::Rt.string_codec),
+            replica: ::Leanto::Rt.decode_field(o, path, "replica", ::Leanto::Rt.nat_codec),
+            elem: ::Leanto::Rt.decode_field(o, path, "elem", ::Leanto::Rt.string_codec),
           )
           else Op::Merge.new(
-            dst: Leanto::Rt.decode_field(o, path, "dst", Leanto::Rt.nat_codec),
-            src: Leanto::Rt.decode_field(o, path, "src", Leanto::Rt.nat_codec),
+            dst: ::Leanto::Rt.decode_field(o, path, "dst", ::Leanto::Rt.nat_codec),
+            src: ::Leanto::Rt.decode_field(o, path, "src", ::Leanto::Rt.nat_codec),
           )
           end
         end
-      )
+      ) }
     end
   end
 end

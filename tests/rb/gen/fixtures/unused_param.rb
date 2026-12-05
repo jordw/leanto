@@ -9,8 +9,8 @@ module Fixtures
     Tagged = ::Data.define(:n)
 
     module Either
-      Left = ::Data.define(:a)
-      None = ::Data.define
+      Left = ::Data.define(:a) { include ::Fixtures::UnusedParam::Either }
+      None = ::Data.define { include ::Fixtures::UnusedParam::Either }
     end
 
     module_function
@@ -22,12 +22,15 @@ module Fixtures
 
     # Lean: `Fixtures.UnusedParam.leftOr` (Fixtures/UnusedParam.lean:15)
     def left_or(e, d)
+      ::Leanto::Rt.nat!(d)
       case e
       when Either::Left
         a = e.a
         a
       when Either::None
         d
+      else
+        ::Leanto::Rt.bad_ctor(e, "Fixtures.UnusedParam.Either")
       end
     end
 
@@ -38,30 +41,31 @@ module Fixtures
 
     # JSON codec of `Tagged` (Lean `Fixtures.UnusedParam.Tagged`, docs/design.md §3.5).
     def tagged_codec
-      @tagged_codec ||= Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@tagged_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
-          { "n" => Leanto::Rt.nat_codec.encode_value(v.n) }
+          { "n" => ::Leanto::Rt.nat_codec.encode_value(v.n) }
         end,
         lambda do |j, path|
-          o = Leanto::Rt.decode_object(j, path, "a Tagged (an object)")
-          Tagged.new(n: Leanto::Rt.decode_field(o, path, "n", Leanto::Rt.nat_codec))
+          o = ::Leanto::Rt.decode_object(j, path, "a Tagged (an object)")
+          Tagged.new(n: ::Leanto::Rt.decode_field(o, path, "n", ::Leanto::Rt.nat_codec))
         end
-      )
+      ) }
     end
 
     # JSON codec of `Either` (Lean `Fixtures.UnusedParam.Either`, docs/design.md §3.5).
     def either_codec(c_a)
-      Leanto::Rt::Codec.new(
+      ::Leanto::Rt::Codec.new(
         lambda do |v|
           case v
           when Either::Left then { "tag" => "left", "a" => c_a.encode_value(v.a) }
-          else { "tag" => "none" }
+          when Either::None then { "tag" => "none" }
+          else ::Leanto::Rt.bad_ctor(v, "Fixtures.UnusedParam.Either")
           end
         end,
         lambda do |j, path|
-          o = Leanto::Rt.decode_object(j, path, "a Either (an object with a \"tag\")")
-          case Leanto::Rt.decode_tag(o, path, "Either", ["left", "none"])
-          when "left" then Either::Left.new(a: Leanto::Rt.decode_field(o, path, "a", c_a))
+          o = ::Leanto::Rt.decode_object(j, path, "a Either (an object with a \"tag\")")
+          case ::Leanto::Rt.decode_tag(o, path, "Either", ["left", "none"])
+          when "left" then Either::Left.new(a: ::Leanto::Rt.decode_field(o, path, "a", c_a))
           else Either::None.new
           end
         end

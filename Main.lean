@@ -25,6 +25,9 @@ def usage : String :=
                                                   the generated module's path (default leanto.gen);
                                                   --no-go-mod writes no go.mod: the packages are
                                                   part of the host's module (--module <its path>/<dir>)
+       leanto gen <Module> --to rb ... [--rb-namespace <A::B>]
+                                                  nest every generated module in A::B (needed
+                                                  when a root module is named like Ruby's own)
        leanto check <Module|Dir>...               every Spec.* has a proof without sorry or extra axioms
        leanto summary <Module|Dir>...             Markdown summary of the specs, for a PR description"
 
@@ -146,8 +149,12 @@ def writeOut (out : System.FilePath) (files : Array (String × String)) : IO Uni
 
 def gen (mod : Name) (lang : String) (out : System.FilePath) (goModule := "leanto.gen")
     (tsImports : Leanto.Backend.TSImports.ImportStyle := .ts)
-    (runtime : Leanto.Backend.Runtime.RuntimeMode := .file) (tsCodecs := true) (noGoMod := false) :
-    IO UInt32 := do
+    (runtime : Leanto.Backend.Runtime.RuntimeMode := .file) (tsCodecs := true) (noGoMod := false)
+    (rbNamespace : Option String := none) : IO UInt32 := do
+  let rbNs ← match rbNamespace.map Leanto.Backend.Ruby.parseNamespace with
+    | some (.error e) => IO.eprintln e; return 2
+    | some (.ok ns) => pure ns
+    | none => pure []
   let some mods ← lowerModule mod | return 1
   -- a type parameter no field uses is an error in Rust and in strict
   -- TypeScript; it carries nothing at run time, so no language gets it
@@ -160,14 +167,19 @@ def gen (mod : Name) (lang : String) (out : System.FilePath) (goModule := "leant
   -- strings too (Leanto/InPlace.lean). Rust counts references itself,
   -- JavaScript's strings are ropes. Python's owned arrays are lists, frozen
   -- to tuples where ownership ends (Leanto/Own.lean, "Python")
-  let mods := if ["ts", "rb", "java", "go"].contains lang then Leanto.IR.Own.run mods
+  let mods := if ["ts", "rb", "java", "go"].contains lang then Leanto.IR.Own.run mods (sharedConsts := lang == "rb")
     else if lang == "py" then Leanto.IR.Own.run mods (freeze := true) else mods
   let mods := if lang == "rs" then mods else Leanto.IR.InPlace.inPlace
     { arrays := false, conses := true, strings := lang != "ts" } mods
   let pkg (f : Array (String × String) → Array (String × String)) (files : Array (String × String)) :=
     if runtime == .package then f files else files
+  if lang == "rb" then
+    let errs := Leanto.Backend.Ruby.rootClashes mods rbNs
+    for e in errs do IO.eprintln e
+    if !errs.isEmpty then return 1
+    for c in Leanto.Backend.Ruby.fnClashes mods do IO.eprintln c
   let files := match lang with
-    | "rb" => pkg Leanto.Backend.Runtime.ruby (Leanto.Backend.Ruby.generate mods tsCodecs)
+    | "rb" => pkg Leanto.Backend.Runtime.ruby (Leanto.Backend.Ruby.generate mods tsCodecs mod rbNs)
     | "rs" => pkg Leanto.Backend.Runtime.rust (Leanto.Backend.Rust.generate mod mods tsCodecs)
     | "py" => pkg Leanto.Backend.Runtime.python (Leanto.Backend.Python.generate mods tsCodecs)
     -- `--no-go-mod`: the packages belong to the host's own Go module, whose
@@ -249,13 +261,14 @@ structure GenOptions where
   runtime : Option Leanto.Backend.Runtime.RuntimeMode := none
   tsImports : Option Leanto.Backend.TSImports.ImportStyle := none
   goModule : Option String := none
+  rbNamespace : Option String := none
   noGoMod : Bool := false
   noCodecs : Bool := false
 
 /-- Parse the options after `gen <Module> --to <lang> --out <dir>`:
 `--runtime file|package` and `--no-codecs` for every language,
 `--ts-imports ts|js|bare` and `--ts-runtime` (another name for `--runtime`)
-for ts, `--module <path>` and `--no-go-mod` for go. -/
+for ts, `--module <path>` and `--no-go-mod` for go, `--rb-namespace <A::B>` for rb. -/
 def genOptions (lang : String) : List String → GenOptions → Option GenOptions
   | [], o => some o
   | "--runtime" :: v :: rest, o => do
@@ -270,6 +283,9 @@ def genOptions (lang : String) : List String → GenOptions → Option GenOption
   | "--module" :: path :: rest, o => do
     if lang != "go" || o.goModule.isSome then none
     genOptions lang rest { o with goModule := some path }
+  | "--rb-namespace" :: ns :: rest, o => do
+    if lang != "rb" || o.rbNamespace.isSome then none
+    genOptions lang rest { o with rbNamespace := some ns }
   | "--no-go-mod" :: rest, o =>
     if lang != "go" || o.noGoMod then none else genOptions lang rest { o with noGoMod := true }
   | "--no-codecs" :: rest, o => if o.noCodecs then none else genOptions lang rest { o with noCodecs := true }
@@ -287,7 +303,7 @@ def run : List String → IO UInt32
     match ["ts", "rb", "py", "go", "java", "rs"].contains lang, genOptions lang opts {} with
     | true, some o =>
       gen mod.toName lang out (o.goModule.getD "leanto.gen") (o.tsImports.getD .ts)
-        (o.runtime.getD .file) (!o.noCodecs) o.noGoMod
+        (o.runtime.getD .file) (!o.noCodecs) o.noGoMod o.rbNamespace
     | _, _ => do IO.eprintln usage; return 2
   | "check" :: rest => checkSpecs rest
   | "summary" :: rest => summary rest

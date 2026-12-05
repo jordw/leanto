@@ -574,6 +574,11 @@ pub fn run_perf(w: String, n: Nat) -> String {
                     let m1 = build(n.clone());
                     let m2 = m1.clone().insert(n.clone(), n.clone());
                     List::range(&n).fold(Nat::from(0), |acc, i7| acc + m1.get_d(&i7, Nat::from(0)) + m2.get_d(&(&i7 + 1), Nat::from(0))).to_string()
+                } else if w == "mapGetPresent" {
+                    let m = build(n.clone());
+                    List::range(&(n + 1)).fold(Nat::from(0), |acc2, k| {
+                        if m.contains_key(&k) { acc2 + m.at(&k) } else { acc2 }
+                    }).to_string()
                 } else { String::from("0") }
             }
         }

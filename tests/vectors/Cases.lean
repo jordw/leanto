@@ -111,7 +111,7 @@ def main : IO Unit := do
   let perfs := ["consLoop", "consShared", "consRec", "matchRec", "tailHelper", "dropLoop", "parserRest", "loopRest", "prependLoop",
     "pushLoop", "pushShared", "setLoop", "pushCalls", "pushField", "setField", "fieldPush", "stepLoop", "nestedField",
     "fieldShared", "strPush", "strAppend", "strLength", "posWalk", "posFields", "posFresh", "mapInsert",
-    "mapShared", "mapTwoVersions"].flatMap fun w => [0, 1, 7].map fun k => (s!"perf.{w}", toString k)
+    "mapShared", "mapTwoVersions", "mapGetPresent"].flatMap fun w => [0, 1, 7].map fun k => (s!"perf.{w}", toString k)
   let perfs := perfs ++ ["treeDeep", "treeSmall", "treeBalanced", "mutualDeep", "evalDeep", "evalSmall"].flatMap
     fun w => [0, 1, 7, 30].map fun k => (s!"perf.{w}", toString k)
   let cases := (deep ++ recs ++ parse ++ affixes ++ jps ++ enums ++ n53s ++ i53s ++ leases ++ fins ++ trees ++ nested ++ strs ++ pos ++ arrays ++ generic ++ aliases ++ perfs).map fun (w, a) =>

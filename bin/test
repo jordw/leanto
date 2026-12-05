@@ -37,6 +37,7 @@
 #      -D warnings over it and the tests, cargo test (tests/rs)
 #  11. host: tests/host, a host Lean project requiring leanto by path,
 #      builds, regenerates TS and Ruby (snapshot tests/host/gen) and runs them;
+#      tests/rb/host does the same for Ruby-specific cases (tests/rb/host/gen);
 #      then tests/hardening: the standalone binary refuses a lean-toolchain
 #      naming another toolchain, and never writes or removes outside --out
 #  12. docs/costs.md lists every primitive (tests/perf/check_costs.py)
@@ -210,6 +211,10 @@ done; exit $status' sh "$rel/rbgen"
 
 echo "== minitest"
 dev ruby -w -e 'ARGV.each { |f| require File.expand_path(f) }' tests/rb/*_test.rb
+echo "== rbs validate (sig/), and minitest again with RBS's runtime type checks"
+dev rbs -I "$rel/rbgen/sig" validate > /dev/null
+dev env RBS_TEST_TARGET='Fixtures::*,Examples::*' RBS_TEST_OPT="-I $rel/rbgen/sig" RBS_TEST_LOGLEVEL=error \
+  ruby -rrbs/test/setup -e 'ARGV.each { |f| require File.expand_path(f) }' tests/rb/*_test.rb
 # --- rust ---
 # The generated crate (tests/rs/gen, a snapshot like tests/ts/gen) must build
 # with no warnings and pass `cargo clippy -D warnings`; the tests crate
@@ -292,6 +297,10 @@ dev bash tests/visibility.sh
 echo "== host project (leanto as a Lake dependency: tests/host/run.sh)"
 if $update; then dev sh tests/host/run.sh --update; else dev sh tests/host/run.sh; fi
 # --- end host ---
+# --- rb host ---
+echo "== ruby host project (Lean names that collide with Ruby's, two libraries: tests/rb/host/run.sh)"
+if $update; then dev sh tests/rb/host/run.sh --update; else dev sh tests/rb/host/run.sh; fi
+# --- end rb host ---
 echo "== hardening (lean-toolchain, --out, module arguments: tests/hardening/run.sh)"
 dev sh tests/hardening/run.sh
 # --- apps ---

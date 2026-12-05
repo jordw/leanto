@@ -136,7 +136,8 @@ def python (files : Array (String × String)) : Array (String × String) :=
 /-- Ruby: `require_relative "<…>runtime"` becomes `require "leanto/runtime"`,
 followed (after the requires) by the version check. -/
 def ruby (files : Array (String × String)) : Array (String × String) :=
-  (files.filter (·.1 != "runtime.rb")).map fun (p, src) =>
+  -- the gem has the runtime and its RBS (sig/leanto/runtime.rbs)
+  (files.filter fun (p, _) => p != "runtime.rb" && p != "sig/runtime.rbs").map fun (p, src) =>
     if !p.endsWith ".rb" then (p, src) else
     (p, rewriteImport src
       (fun l => l.startsWith "require_relative \"" && (l.endsWith "/runtime\"" || l == "require_relative \"runtime\""))

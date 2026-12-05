@@ -17,28 +17,30 @@ module Shop
 
     # Lean: `Shop.Cart.discounted` (Shop/Cart.lean:13)
     def discounted(cents, pct)
-      Leanto::Rt.nat_sub(cents, Leanto::Rt.nat_div(cents * pct, 100))
+      ::Leanto::Rt.nat!(cents)
+      ::Leanto::Rt.nat!(pct)
+      ::Leanto::Rt.nat_sub(cents, ::Leanto::Rt.nat_div(cents * pct, 100))
     end
 
     # JSON codec of `LineItem` (Lean `Shop.Cart.LineItem`, docs/design.md §3.5).
     def line_item_codec
-      @line_item_codec ||= Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@line_item_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
             "sku" => v.sku,
-            "unitCents" => Leanto::Rt.nat_codec.encode_value(v.unit_cents),
-            "qty" => Leanto::Rt.nat_codec.encode_value(v.qty),
+            "unitCents" => ::Leanto::Rt.nat_codec.encode_value(v.unit_cents),
+            "qty" => ::Leanto::Rt.nat_codec.encode_value(v.qty),
           }
         end,
         lambda do |j, path|
-          o = Leanto::Rt.decode_object(j, path, "a LineItem (an object)")
+          o = ::Leanto::Rt.decode_object(j, path, "a LineItem (an object)")
           LineItem.new(
-            sku: Leanto::Rt.decode_field(o, path, "sku", Leanto::Rt.string_codec),
-            unit_cents: Leanto::Rt.decode_field(o, path, "unitCents", Leanto::Rt.nat_codec),
-            qty: Leanto::Rt.decode_field(o, path, "qty", Leanto::Rt.nat_codec),
+            sku: ::Leanto::Rt.decode_field(o, path, "sku", ::Leanto::Rt.string_codec),
+            unit_cents: ::Leanto::Rt.decode_field(o, path, "unitCents", ::Leanto::Rt.nat_codec),
+            qty: ::Leanto::Rt.decode_field(o, path, "qty", ::Leanto::Rt.nat_codec),
           )
         end
-      )
+      ) }
     end
   end
 end
