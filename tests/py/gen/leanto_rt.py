@@ -16,7 +16,7 @@ import threading
 
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass
-from typing import Final, Literal, Never, NoReturn, Protocol, cast, override
+from typing import Final, Literal, Never, NoReturn, Protocol, cast, overload, override
 
 VERSION: Final = "0.2.0"
 """The leanto version this runtime belongs to."""
@@ -582,6 +582,11 @@ def list_filter_map_boxed[A, B](f: Callable[[A], Some[B] | None], xs: tuple[A, .
 # are not mapped (Lean's order is its hash order).
 
 
+_gil = getattr(sys, "_is_gil_enabled", None)
+_FAST_READS: Final = bool(_gil()) if callable(_gil) else True
+"""Whether a GIL orders reads and updates (PMap reads skip the lock)."""
+
+
 class PMap[K, V](Mapping[K, V]):
     """One version of a map (docs/design.md §3.4, "Map updates"). The newest
     version of a line of updates holds the entries in a `dict`; an update
@@ -628,29 +633,77 @@ class PMap[K, V](Mapping[K, V]):
         deleted, made in place: this version keeps a note to undo it."""
         with self._lock:
             d = self._own()
+            # detach first: a read without the lock that saw `d` checks that
+            # it is still this version's afterwards (`_read`)
+            self._data = None
             undo: list[tuple[K, bool, V | None]] = []
-            for k in dels:
-                if k in d:
-                    undo.append((k, True, d.pop(k)))
-            for k, v in sets:
-                undo.append((k, True, d[k]) if k in d else (k, False, None))
-                d[k] = v
+            try:
+                for k in dels:
+                    if k in d:
+                        undo.append((k, True, d.pop(k)))
+                for k, v in sets:
+                    undo.append((k, True, d[k]) if k in d else (k, False, None))
+                    d[k] = v
+            except BaseException:
+                for k, had, x in reversed(undo):
+                    if had:
+                        d[k] = cast(V, x)
+                    else:
+                        del d[k]
+                self._data = d
+                raise
             out = PMap(d, self._lock)
-            self._data, self._next, self._undo = None, out, undo
+            self._next, self._undo = out, undo
             return out
+
+    # Reads of the newest version skip the lock (audit/py F13): read the
+    # dict, then check it is still this version's. An update detaches it
+    # (`_data = None`) before changing it, so if the check passes, the read
+    # finished before any change began. Not on a free-threaded build, where
+    # the order of the two is not guaranteed: there every read locks.
 
     @override
     def __getitem__(self, k: K) -> V:
+        d = self._data
+        if d is not None and _FAST_READS:
+            r = d[k]
+            if self._data is d:
+                return r
         with self._lock:
             return self._own()[k]
 
     @override
     def __contains__(self, k: object) -> bool:
+        d = self._data
+        if d is not None and _FAST_READS:
+            r = k in d
+            if self._data is d:
+                return r
         with self._lock:
             return k in self._own()
 
+    @overload
+    def get(self, key: K, /) -> V | None: ...
+    @overload
+    def get[D](self, key: K, default: V | D, /) -> V | D: ...
+    @override
+    def get[D](self, key: K, default: V | D | None = None, /) -> V | D | None:
+        # (`Mapping.get` would raise and catch the KeyError of `__getitem__`)
+        d = self._data
+        if d is not None and _FAST_READS:
+            r = d.get(key, default)
+            if self._data is d:
+                return r
+        with self._lock:
+            return self._own().get(key, default)
+
     @override
     def __len__(self) -> int:
+        d = self._data
+        if d is not None and _FAST_READS:
+            r = len(d)
+            if self._data is d:
+                return r
         with self._lock:
             return len(self._own())
 
@@ -1101,6 +1154,17 @@ class Codec[T]:
         except RecursionError:
             raise DecodeError("$", f"nested too deeply (over {_DEEP} levels)") from None
 
+    @property
+    def encoder(self) -> Callable[[T], Json]:
+        """Internal (nested codecs): the encoding function."""
+        return self._enc
+
+    @property
+    def decoder(self) -> Callable[[object, str], T]:
+        """Internal (nested codecs): the decoding function (path `""`; see
+        `decode_in`)."""
+        return self._dec
+
     def decode_in(self, j: object, path: str, step: str) -> T:
         """Internal (nested codecs): the value at `step` (`.key`, `[2]`, or
         `""`) below `path`. Nested decoders get the path `""` and errors add
@@ -1350,13 +1414,24 @@ def list_codec[A](a: Codec[A]) -> Codec[tuple[A, ...]]:
     """`List α` / `Array α`: a JSON array."""
 
     def enc(v: tuple[A, ...]) -> Json:
-        return [a.encode_value(x) for x in v]
+        f = a.encoder
+        return [f(x) for x in v]
 
     def dec(j: object, path: str) -> tuple[A, ...]:
         if not isinstance(j, list):
             _fail(path, "an array", j)
         xs = cast(list[object], j)
-        return tuple([a.decode_in(x, path, f"[{i}]") for i, x in enumerate(xs)])
+        f = a.decoder
+        out: list[A] = []
+        add = out.append
+        i = 0
+        try:
+            for i, x in enumerate(xs):
+                add(f(x, ""))
+        except DecodeError as e:
+            e.within(path, f"[{i}]")
+            raise
+        return tuple(out)
 
     return Codec(enc, dec)
 
