@@ -105,9 +105,11 @@ def localId (n : String) : String := escape (TS.sanitize n)
 def methodId (s : String) : String :=
   if keywords.contains s || objectMethods.contains s then s ++ "_" else s
 
+/-- A record component (and its accessor): not a keyword, not an `Object`
+method, and not `CODEC`, the static codec field of a codable record. -/
 def member (n : String) : String :=
   let s := TS.sanitize n
-  if keywords.contains s || objectMethods.contains s then s ++ "_" else s
+  if keywords.contains s || objectMethods.contains s || s == "CODEC" then s ++ "_" else s
 
 def pascal (s : String) : String :=
   let s := TS.sanitize s

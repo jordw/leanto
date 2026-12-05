@@ -420,6 +420,35 @@ public final class Ctors {
     }
   }
 
+  /** Lean: `Fixtures.JavaNames.Ctors.Coded` */
+  public record Coded(BigInteger CODEC_, java.lang.String name) {
+    /** JSON codec of `Coded` (Lean `Fixtures.JavaNames.Ctors.Coded`, docs/design.md §3.5). */
+    public static final Codec<Ctors.Coded> CODEC = Codec.of(
+        (v, out) -> {
+          out.append('{');
+          Codecs.key(out, "CODEC");
+          Codecs.NAT.encodeInto(v.CODEC_(), out);
+          out.append(',');
+          Codecs.key(out, "name");
+          Codecs.STRING.encodeInto(v.name(), out);
+          out.append('}');
+        },
+        (j, path) -> {
+          var o = Codecs.decodeObject(j, path, "a Coded (an object)");
+          return new Ctors.Coded(Codecs.decodeField(o, path, "CODEC", Codecs.NAT), Codecs.decodeField(o, path, "name", Codecs.STRING));
+        });
+
+    /** This value as JSON text (docs/design.md §3.5). */
+    public java.lang.String toJson() {
+      return CODEC.encode(this);
+    }
+
+    /** A value from JSON text; throws `DecodeError` naming the JSON path of the first malformed value. */
+    public static Ctors.Coded fromJson(java.lang.String text) {
+      return CODEC.decode(text);
+    }
+  }
+
   /** Lean: `Fixtures.JavaNames.Ctors.A` */
   public record A(BigInteger x) {
     /** JSON codec of `A` (Lean `Fixtures.JavaNames.Ctors.A`, docs/design.md §3.5). */
@@ -668,17 +697,22 @@ public final class Ctors {
     return Rt.stringLength(f.String()).add(BigInteger.valueOf(f.List().size())).add(f.Codecs()).add(f.Codec()).add(f.Rt()).add(f.BigInteger()).add(f.Ctors()).add(Rt.stringLength(f.Types().s())).add(kindRank(f.Kind()));
   }
 
-  /** Lean: `Fixtures.JavaNames.Ctors.pick` (Fixtures/JavaNames/Ctors.lean:123) */
+  /** Lean: `Fixtures.JavaNames.Ctors.codedSum` (Fixtures/JavaNames/Ctors.lean:117) */
+  public static BigInteger codedSum(Coded c) {
+    return c.CODEC_().add(Rt.stringLength(c.name()));
+  }
+
+  /** Lean: `Fixtures.JavaNames.Ctors.pick` (Fixtures/JavaNames/Ctors.lean:130) */
   public static <A_> Pair<A_, BigInteger> pick(A a2, A_ y) {
     return new Pair<>(y, a2.x());
   }
 
-  /** Lean: `Fixtures.JavaNames.Ctors.boxedSum` (Fixtures/JavaNames/Ctors.lean:130) */
+  /** Lean: `Fixtures.JavaNames.Ctors.boxedSum` (Fixtures/JavaNames/Ctors.lean:137) */
   public static <B_> BigInteger boxedSum(Boxed<BigInteger, B_> b2, B bb) {
     return b2.first().add(b2.a().x()).add(bb.y());
   }
 
-  /** Lean: `Fixtures.JavaNames.Ctors.taggedN` (Fixtures/JavaNames/Ctors.lean:137) */
+  /** Lean: `Fixtures.JavaNames.Ctors.taggedN` (Fixtures/JavaNames/Ctors.lean:144) */
   public static BigInteger taggedN(Tagged<java.lang.String> x) {
     switch (x) {
       case Tagged.A(var v) -> {

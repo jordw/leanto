@@ -49,6 +49,8 @@ module Fixtures
 
       Fields = ::Data.define(:string, :list, :codecs, :codec, :rt, :big_integer, :ctors, :types, :kind)
 
+      Coded = ::Data.define(:codec, :name)
+
       A = ::Data.define(:x)
 
       B = ::Data.define(:y)
@@ -198,17 +200,22 @@ module Fixtures
         f.string.length + f.list.length + f.codecs + f.codec + f.rt + f.big_integer + f.ctors + f.types.s.length + kind_rank(f.kind)
       end
 
-      # Lean: `Fixtures.JavaNames.Ctors.pick` (Fixtures/JavaNames/Ctors.lean:123)
+      # Lean: `Fixtures.JavaNames.Ctors.codedSum` (Fixtures/JavaNames/Ctors.lean:117)
+      def coded_sum(c)
+        c.codec + c.name.length
+      end
+
+      # Lean: `Fixtures.JavaNames.Ctors.pick` (Fixtures/JavaNames/Ctors.lean:130)
       def pick(a2, y)
         [y, a2.x]
       end
 
-      # Lean: `Fixtures.JavaNames.Ctors.boxedSum` (Fixtures/JavaNames/Ctors.lean:130)
+      # Lean: `Fixtures.JavaNames.Ctors.boxedSum` (Fixtures/JavaNames/Ctors.lean:137)
       def boxed_sum(b2, bb)
         b2.first + b2.a.x + bb.y
       end
 
-      # Lean: `Fixtures.JavaNames.Ctors.taggedN` (Fixtures/JavaNames/Ctors.lean:137)
+      # Lean: `Fixtures.JavaNames.Ctors.taggedN` (Fixtures/JavaNames/Ctors.lean:144)
       def tagged_n(x)
         case x
         when Tagged::A
@@ -419,6 +426,22 @@ module Fixtures
               ctors: Leanto::Rt.decode_field(o, path, "Ctors", Leanto::Rt.nat_codec),
               types: Leanto::Rt.decode_field(o, path, "Types", Fixtures::JavaNames::Types.string_codec),
               kind: Leanto::Rt.decode_field(o, path, "Kind", kind_codec),
+            )
+          end
+        )
+      end
+
+      # JSON codec of `Coded` (Lean `Fixtures.JavaNames.Ctors.Coded`, docs/design.md §3.5).
+      def coded_codec
+        @coded_codec ||= Leanto::Rt::Codec.new(
+          lambda do |v|
+            { "CODEC" => Leanto::Rt.nat_codec.encode_value(v.codec), "name" => v.name }
+          end,
+          lambda do |j, path|
+            o = Leanto::Rt.decode_object(j, path, "a Coded (an object)")
+            Coded.new(
+              codec: Leanto::Rt.decode_field(o, path, "CODEC", Leanto::Rt.nat_codec),
+              name: Leanto::Rt.decode_field(o, path, "name", Leanto::Rt.string_codec),
             )
           end
         )

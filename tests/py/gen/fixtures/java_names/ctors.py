@@ -9,7 +9,7 @@ from ... import leanto_rt as rt
 from ...fixtures.java_names.types import string_codec
 from ...fixtures.java_names import types as fixtures_java_names_types
 
-__all__: list[str] = ["A", "B", "BiFunction", "BigInteger", "Boolean", "Boxed", "Character", "Codec", "Codecs", "Fields", "Fn3", "Fns", "Function", "Integer", "JVal", "JValPayment", "Kind", "List", "Long", "Map", "Math", "Object", "Optional", "Pair", "Payment", "Refused", "Response", "ResponsePayment", "Result", "Rt", "String", "StringBuilder", "Supplier", "Tagged", "TaggedA", "TaggedB", "Types", "Unit", "a_codec", "b_codec", "boxed_codec", "boxed_sum", "describe", "fields_codec", "fields_sum", "j_val_codec", "jsize", "kind_codec", "kind_rank", "mk_string", "payment_codec", "pick", "response_codec", "run_fn", "tagged_codec", "tagged_n"]
+__all__: list[str] = ["A", "B", "BiFunction", "BigInteger", "Boolean", "Boxed", "Character", "Codec", "Codecs", "Coded", "Fields", "Fn3", "Fns", "Function", "Integer", "JVal", "JValPayment", "Kind", "List", "Long", "Map", "Math", "Object", "Optional", "Pair", "Payment", "Refused", "Response", "ResponsePayment", "Result", "Rt", "String", "StringBuilder", "Supplier", "Tagged", "TaggedA", "TaggedB", "Types", "Unit", "a_codec", "b_codec", "boxed_codec", "boxed_sum", "coded_codec", "coded_sum", "describe", "fields_codec", "fields_sum", "j_val_codec", "jsize", "kind_codec", "kind_rank", "mk_string", "payment_codec", "pick", "response_codec", "run_fn", "tagged_codec", "tagged_n"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -173,6 +173,12 @@ class Fields:
 
 
 @dataclass(frozen=True, slots=True)
+class Coded:
+    codec: int
+    name: str
+
+
+@dataclass(frozen=True, slots=True)
 class A:
     x: int
 
@@ -308,18 +314,23 @@ def fields_sum(f: Fields) -> int:
     return len(f.string) + len(f.list) + f.codecs + f.codec + f.rt + f.big_integer + f.ctors + len(f.types.s) + kind_rank(f.kind)
 
 
+def coded_sum(c: Coded) -> int:
+    """Lean: `Fixtures.JavaNames.Ctors.codedSum` (Fixtures/JavaNames/Ctors.lean:117)."""
+    return c.codec + len(c.name)
+
+
 def pick[A](a2: A, y: A) -> tuple[A, int]:
-    """Lean: `Fixtures.JavaNames.Ctors.pick` (Fixtures/JavaNames/Ctors.lean:123)."""
+    """Lean: `Fixtures.JavaNames.Ctors.pick` (Fixtures/JavaNames/Ctors.lean:130)."""
     return (y, a2.x)
 
 
 def boxed_sum[B](b2: Boxed[int, B], bb: B) -> int:
-    """Lean: `Fixtures.JavaNames.Ctors.boxedSum` (Fixtures/JavaNames/Ctors.lean:130)."""
+    """Lean: `Fixtures.JavaNames.Ctors.boxedSum` (Fixtures/JavaNames/Ctors.lean:137)."""
     return b2.first + b2.a.x + bb.y
 
 
 def tagged_n(x: Tagged[str]) -> int:
-    """Lean: `Fixtures.JavaNames.Ctors.taggedN` (Fixtures/JavaNames/Ctors.lean:137)."""
+    """Lean: `Fixtures.JavaNames.Ctors.taggedN` (Fixtures/JavaNames/Ctors.lean:144)."""
     match x:
         case TaggedA(v=v):
             return len(v)
@@ -602,6 +613,27 @@ def _fields_codec() -> rt.Codec[Fields]:
 
 fields_codec: rt.Codec[Fields] = _fields_codec()
 """JSON codec of `Fields` (Lean `Fixtures.JavaNames.Ctors.Fields`, docs/design.md §3.5)."""
+
+
+def _coded_codec() -> rt.Codec[Coded]:
+    def encode(v: Coded) -> rt.Json:
+        return {
+            "CODEC": rt.nat_codec.encode_value(v.codec),
+            "name": v.name,
+        }
+
+    def decode(j: object, path: str) -> Coded:
+        o = rt.decode_object(j, path, "a Coded (an object)")
+        return Coded(
+            codec=rt.decode_field(o, path, "CODEC", rt.nat_codec),
+            name=rt.decode_field(o, path, "name", rt.string_codec),
+        )
+
+    return rt.Codec(encode, decode)
+
+
+coded_codec: rt.Codec[Coded] = _coded_codec()
+"""JSON codec of `Coded` (Lean `Fixtures.JavaNames.Ctors.Coded`, docs/design.md §3.5)."""
 
 
 def _a_codec() -> rt.Codec[A]:

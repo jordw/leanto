@@ -73,6 +73,12 @@ pub struct Fields {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Coded {
+    pub codec: Nat,
+    pub name: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct A {
     pub x: Nat,
 }
@@ -525,6 +531,41 @@ impl Fields {
     }
 }
 
+/// JSON codec of `Coded` (Lean `Fixtures.JavaNames.Ctors.Coded`, docs/design.md §3.5).
+pub fn coded_codec() -> crate::rt::Codec<Coded> {
+    crate::rt::Codec::new(
+        |v: &Coded, out: &mut String| {
+            out.push('{');
+            crate::rt::json_key(out, "CODEC");
+            crate::rt::nat_codec().encode_into(&v.codec, out);
+            out.push(',');
+            crate::rt::json_key(out, "name");
+            crate::rt::string_codec().encode_into(&v.name, out);
+            out.push('}');
+        },
+        |j: &crate::rt::JsonValue, path: &str| -> Result<Coded, crate::rt::DecodeError> {
+            let o = crate::rt::decode_object(j, path, "a Coded (an object)")?;
+            Ok(Coded {
+                codec: crate::rt::decode_field(o, path, "CODEC", &crate::rt::nat_codec())?,
+                name: crate::rt::decode_field(o, path, "name", &crate::rt::string_codec())?,
+            })
+        },
+    )
+}
+
+impl Coded {
+    /// This value as JSON text (docs/design.md §3.5).
+    pub fn to_json(&self) -> String {
+        coded_codec().encode(self)
+    }
+
+    /// A value from JSON text; the error names the JSON path of the first
+    /// malformed value.
+    pub fn from_json(text: &str) -> Result<Coded, crate::rt::DecodeError> {
+        coded_codec().decode(text)
+    }
+}
+
 /// JSON codec of `A` (Lean `Fixtures.JavaNames.Ctors.A`, docs/design.md §3.5).
 pub fn a_codec() -> crate::rt::Codec<A> {
     crate::rt::Codec::new(
@@ -728,17 +769,22 @@ pub fn fields_sum(f: Fields) -> Nat {
     rt::str_length(&f.string) + f.list.length() + f.codecs + f.codec + f.rt_ + f.big_integer + f.ctors + rt::str_length(&f.types.s) + kind_rank(f.kind)
 }
 
-/// Lean: `Fixtures.JavaNames.Ctors.pick` (Fixtures/JavaNames/Ctors.lean:123)
+/// Lean: `Fixtures.JavaNames.Ctors.codedSum` (Fixtures/JavaNames/Ctors.lean:117)
+pub fn coded_sum(c: Coded) -> Nat {
+    c.codec + rt::str_length(&c.name)
+}
+
+/// Lean: `Fixtures.JavaNames.Ctors.pick` (Fixtures/JavaNames/Ctors.lean:130)
 pub fn pick<A: Clone>(a2: A, y: A) -> (A, Nat) {
     (y, a2.x)
 }
 
-/// Lean: `Fixtures.JavaNames.Ctors.boxedSum` (Fixtures/JavaNames/Ctors.lean:130)
+/// Lean: `Fixtures.JavaNames.Ctors.boxedSum` (Fixtures/JavaNames/Ctors.lean:137)
 pub fn boxed_sum<B: Clone>(b2: Boxed<Nat, B>, bb: B) -> Nat {
     b2.first + b2.a.x + bb.y
 }
 
-/// Lean: `Fixtures.JavaNames.Ctors.taggedN` (Fixtures/JavaNames/Ctors.lean:137)
+/// Lean: `Fixtures.JavaNames.Ctors.taggedN` (Fixtures/JavaNames/Ctors.lean:144)
 pub fn tagged_n(x: Tagged<String>) -> Nat {
     match x {
         Tagged::A { v } => rt::str_length(&v),

@@ -509,6 +509,31 @@ func FieldsCodec() rt.Codec[Fields] {
 	}
 }
 
+// Coded is Lean's `Fixtures.JavaNames.Ctors.Coded`.
+type Coded struct {
+	CODEC rt.Nat
+	Name  string
+}
+
+// CodedCodec is the JSON codec of Coded (Lean `Fixtures.JavaNames.Ctors.Coded`, docs/design.md §3.5).
+func CodedCodec() rt.Codec[Coded] {
+	return rt.Codec[Coded]{
+		Enc: func(v Coded, out *[]byte) {
+			*out = append(*out, '{')
+			rt.JSONKey(out, "CODEC")
+			rt.NatCodec().Enc(v.CODEC, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "name")
+			rt.StringCodec().Enc(v.Name, out)
+			*out = append(*out, '}')
+		},
+		Dec: func(j rt.JSON, path string) Coded {
+			o := rt.DecodeObject(j, path, "a Coded (an object)")
+			return Coded{CODEC: rt.DecodeField(o, path, "CODEC", rt.NatCodec()), Name: rt.DecodeField(o, path, "name", rt.StringCodec())}
+		},
+	}
+}
+
 // A is Lean's `Fixtures.JavaNames.Ctors.A`.
 type A struct {
 	X rt.Nat
@@ -773,17 +798,22 @@ func FieldsSum(f Fields) rt.Nat {
 	return rt.StrLength(f.String).Add(rt.Len(f.List)).Add(f.Codecs).Add(f.Codec).Add(f.Rt).Add(f.BigInteger).Add(f.Ctors).Add(rt.StrLength(f.Types.S)).Add(KindRank(f.Kind))
 }
 
-// Pick is Lean's `Fixtures.JavaNames.Ctors.pick` (Fixtures/JavaNames/Ctors.lean:123).
+// CodedSum is Lean's `Fixtures.JavaNames.Ctors.codedSum` (Fixtures/JavaNames/Ctors.lean:117).
+func CodedSum(c Coded) rt.Nat {
+	return c.CODEC.Add(rt.StrLength(c.Name))
+}
+
+// Pick is Lean's `Fixtures.JavaNames.Ctors.pick` (Fixtures/JavaNames/Ctors.lean:130).
 func Pick[A any](a2 A, y A) rt.Pair[A, rt.Nat] {
 	return rt.PairOf(y, a2.X)
 }
 
-// BoxedSum is Lean's `Fixtures.JavaNames.Ctors.boxedSum` (Fixtures/JavaNames/Ctors.lean:130).
+// BoxedSum is Lean's `Fixtures.JavaNames.Ctors.boxedSum` (Fixtures/JavaNames/Ctors.lean:137).
 func BoxedSum[B any](b2 Boxed[rt.Nat, B], bb B) rt.Nat {
 	return b2.First.Add(b2.A.X).Add(bb.Y)
 }
 
-// TaggedN is Lean's `Fixtures.JavaNames.Ctors.taggedN` (Fixtures/JavaNames/Ctors.lean:137).
+// TaggedN is Lean's `Fixtures.JavaNames.Ctors.taggedN` (Fixtures/JavaNames/Ctors.lean:144).
 func TaggedN(x Tagged[string]) rt.Nat {
 	switch x := x.(type) {
 	case TaggedA[string]:

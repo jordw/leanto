@@ -109,6 +109,13 @@ classes (`Ctors`, `Types`). -/
   f.String.length + f.List.length + f.Codecs + f.Codec + f.Rt + f.BigInteger + f.Ctors +
     f.Types.s.length + kindRank f.Kind
 
+/-- A field named like the record's static codec field. -/
+@[leanto] structure Coded where
+  CODEC : Nat
+  name : String
+
+@[leanto] def codedSum (c : Coded) : Nat := c.CODEC + c.name.length
+
 end Fixtures.JavaNames.Ctors
 
 namespace Fixtures.JavaNames.Ctors

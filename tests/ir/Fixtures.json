@@ -61679,6 +61679,11 @@
      {"ty": {"name": "Fixtures.JavaNames.Ctors.Kind", "k": "named", "args": []},
       "name": "Kind"}]},
    {"params": [],
+    "name": "Fixtures.JavaNames.Ctors.Coded",
+    "k": "struct",
+    "fields":
+    [{"ty": "nat", "name": "CODEC"}, {"ty": "string", "name": "name"}]},
+   {"params": [],
     "name": "Fixtures.JavaNames.Ctors.A",
     "k": "struct",
     "fields": [{"ty": "nat", "name": "x"}]},
@@ -62081,8 +62086,28 @@
          "args":
          [{"of": {"name": "f", "k": "var"}, "k": "field", "field": "Kind"}]}]},
       "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 117, "file": "Fixtures/JavaNames/Ctors.lean", "col": 1},
+    "ret": "nat",
+    "params":
+    [{"ty":
+      {"name": "Fixtures.JavaNames.Ctors.Coded", "k": "named", "args": []},
+      "name": "c"}],
+    "name": "Fixtures.JavaNames.Ctors.codedSum",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "nat_add",
+       "k": "prim",
+       "args":
+       [{"of": {"name": "c", "k": "var"}, "k": "field", "field": "CODEC"},
+        {"op": "string_length",
+         "k": "prim",
+         "args":
+         [{"of": {"name": "c", "k": "var"}, "k": "field", "field": "name"}]}]},
+      "k": "return"}]},
    {"typeParams": ["a"],
-    "source": {"line": 123, "file": "Fixtures/JavaNames/Ctors.lean", "col": 1},
+    "source": {"line": 130, "file": "Fixtures/JavaNames/Ctors.lean", "col": 1},
     "ret": {"snd": "nat", "k": "prod", "fst": {"name": "a", "k": "var"}},
     "params":
     [{"ty": {"name": "Fixtures.JavaNames.Ctors.A", "k": "named", "args": []},
@@ -62099,7 +62124,7 @@
         {"of": {"name": "a2", "k": "var"}, "k": "field", "field": "x"}]},
       "k": "return"}]},
    {"typeParams": ["b"],
-    "source": {"line": 130, "file": "Fixtures/JavaNames/Ctors.lean", "col": 1},
+    "source": {"line": 137, "file": "Fixtures/JavaNames/Ctors.lean", "col": 1},
     "ret": "nat",
     "params":
     [{"ty":
@@ -62126,7 +62151,7 @@
         {"of": {"name": "bb", "k": "var"}, "k": "field", "field": "y"}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 137, "file": "Fixtures/JavaNames/Ctors.lean", "col": 1},
+    "source": {"line": 144, "file": "Fixtures/JavaNames/Ctors.lean", "col": 1},
     "ret": "nat",
     "params":
     [{"ty":

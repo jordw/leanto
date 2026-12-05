@@ -52,6 +52,11 @@ export interface Fields {
   readonly Kind: Kind;
 }
 
+export interface Coded {
+  readonly CODEC: bigint;
+  readonly name: string;
+}
+
 export interface A {
   readonly x: bigint;
 }
@@ -240,17 +245,22 @@ export function fieldsSum(f: Fields): bigint {
   return rt.strLength(f.String) + BigInt(f.List.length) + f.Codecs + f.Codec + f.Rt + f.BigInteger + f.Ctors + rt.strLength(f.Types.s) + kindRank(f.Kind);
 }
 
-/** Lean: `Fixtures.JavaNames.Ctors.pick` (Fixtures/JavaNames/Ctors.lean:123) */
+/** Lean: `Fixtures.JavaNames.Ctors.codedSum` (Fixtures/JavaNames/Ctors.lean:117) */
+export function codedSum(c: Coded): bigint {
+  return c.CODEC + rt.strLength(c.name);
+}
+
+/** Lean: `Fixtures.JavaNames.Ctors.pick` (Fixtures/JavaNames/Ctors.lean:130) */
 export function pick<A>(a2: A, y: A): readonly [A, bigint] {
   return [y, a2.x] as const;
 }
 
-/** Lean: `Fixtures.JavaNames.Ctors.boxedSum` (Fixtures/JavaNames/Ctors.lean:130) */
+/** Lean: `Fixtures.JavaNames.Ctors.boxedSum` (Fixtures/JavaNames/Ctors.lean:137) */
 export function boxedSum<B>(b2: Boxed<bigint, B>, bb: B): bigint {
   return b2.first + b2.a.x + bb.y;
 }
 
-/** Lean: `Fixtures.JavaNames.Ctors.taggedN` (Fixtures/JavaNames/Ctors.lean:137) */
+/** Lean: `Fixtures.JavaNames.Ctors.taggedN` (Fixtures/JavaNames/Ctors.lean:144) */
 export function taggedN(x: Tagged<string>): bigint {
   switch (x.tag) {
     case "a": {

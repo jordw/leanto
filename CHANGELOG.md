@@ -132,6 +132,9 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 - Java: a function named like one of `Object`'s methods (`hashCode`,
   `toString`, `wait`, `equals`…) compiles: it is exported as `hashCode_()`,
   as fields of those names already were.
+- Java: a structure field named `CODEC` no longer clashes with the record's
+  static codec field: the component is `CODEC_()` (its JSON key stays
+  `"CODEC"`).
 
 ## [0.2.0] - 2026-11-30
 
