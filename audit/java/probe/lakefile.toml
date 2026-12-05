@@ -9,3 +9,11 @@ path = "../../.."
 
 [[lean_lib]]
 name = "Probe"
+
+[[lean_exe]]
+name = "bench"
+root = "Probe.BenchMain"
+
+[[lean_exe]]
+name = "fuzz"
+root = "Probe.FuzzMain"
