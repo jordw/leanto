@@ -41,10 +41,11 @@ than `math/big` with about 1,000 times the allocation on 4,000-digit
 numbers (audit/go G15). Code doing heavy big-number arithmetic should
 expect that.
 
-The JSON codecs (outside this table: they are runtime code, not
-primitives) decode in time linear in the input in every language,
-whatever the nesting: a value's JSON path is built only when decoding
-fails. Go rejects nesting deeper than `rt.MaxJSONDepth` (100,000), since
+The JSON codecs are runtime code, not primitives, so they are outside
+this table. Go's decode in time linear in the input whatever the nesting:
+a value's JSON path is built only when decoding fails. (Ruby, Python,
+Java and Rust still build each level's path eagerly: O(depth²) on deeply
+nested values, audit/fuzz FZ-08 to FZ-12.) Go rejects nesting deeper than `rt.MaxJSONDepth` (100,000), since
 running out of its stack ends the process.
 
 ## Primitives

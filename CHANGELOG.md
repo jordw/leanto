@@ -178,9 +178,9 @@ From the Go backend audit (audit/go/REPORT.md):
   which failed the same way). New conformance case `generic.tree`.
 - JSON nested deeper than `rt.MaxJSONDepth` (100,000) is a `DecodeError`
   in Go; 1.5 MB of `[` used to end the process (a fatal stack overflow).
-- Decoding deeply nested JSON is linear: decoders build a value's JSON
-  path only when decoding fails (it was O(depth²) in time and memory: 440
-  KB took 2.9 GB in Go).
+- Decoding deeply nested JSON is linear in Go: decoders build a value's
+  JSON path only when decoding fails (it was O(depth²) in time and memory:
+  440 KB took 2.9 GB).
 - Go encoders reject what is no Lean value (a `nil` union, an enum
   conversion naming no constructor, a rune that is no scalar value,
   invalid UTF-8) with an `*rt.InvalidValueError` instead of writing text

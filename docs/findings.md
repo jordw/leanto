@@ -25,9 +25,10 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
     stack for the parser and the decoders' own recursion).
   - *Eager JSON paths are quadratic.* Every decoder level built
     `path + "[i]"` before knowing whether it would fail: O(depth²) time and
-    live memory. Paths are now a parent link rendered on failure; the same
-    pattern was in the Ruby, Python, Java and Rust runtimes (TypeScript's
-    rope strings made it linear already).
+    live memory. Go's paths are now a parent link rendered on failure. The
+    same pattern is in the Ruby, Python, Java and Rust runtimes (fuzz
+    findings FZ-08 to FZ-12; TypeScript's rope strings keep it linear),
+    not fixed here.
   - *Go makes invalid values easy.* Zero values (`""` for an enum, `nil`
     for a union field) and conversions (`Color("purple")`) type-check.
     Turning enums into opaque structs would change every host's code;

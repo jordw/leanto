@@ -13,7 +13,7 @@ hand).
 |---|---|---|
 | G1 | **fixed** | marker method takes the type parameters (`isTree(A)`); a parameter seen only through `none`/empty collections is instantiated at `rt.Unit` (Rust had the same bug: `f::<()>(None)`); fixture case `generic.tree` in all six languages |
 | G2 | **fixed** | `rt.MaxJSONDepth` (100,000): a `DecodeError`, not a fatal stack overflow (`TestDeepNesting`) |
-| G3 | **fixed** | `*rt.Path`, a parent link rendered only on failure; linear (`TestDeepDecodeQuadratic`: 20,000 deep in ms). Ruby, Python, Java, Rust runtimes: see findings.md |
+| G3 | **fixed** | `*rt.Path`, a parent link rendered only on failure; linear (`TestDeepDecodeQuadratic`: 20,000 deep in ms). the same eager paths in the Ruby, Python, Java and Rust runtimes are not fixed here (audit/fuzz FZ-08–FZ-12) |
 | G4 | **fixed** | encoders panic with `*rt.InvalidValueError`; `Codec.TryEncode` returns it (`TestEncodersRejectInvalidValues`) |
 | G5 | **fixed** | `init`/`main` helpers get `_` (fixture `Fixtures.Regress.usesInit`) |
 | G6 | **fixed** | import aliases avoid the file's package-level names (`probeutil`) |
