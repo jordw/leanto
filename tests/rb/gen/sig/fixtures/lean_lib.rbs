@@ -76,6 +76,8 @@ module Fixtures
 
     def self.list_get_last_d: [A] (::Array[A], A) -> A
 
+    def self.list_elem: [A] (::Fixtures::LeanLib::BEq[A], A, ::Array[A]) -> bool
+
     def self.list_drop_while: [A] (^(A) -> bool, ::Array[A]) -> ::Array[A]
 
     def self.list_is_prefix_of: [A] (::Fixtures::LeanLib::BEq[A], ::Array[A], ::Array[A]) -> bool
@@ -116,6 +118,8 @@ module Fixtures
 
     def self.array_is_eqv_aux: [A] (::Array[A], ::Array[A], ^(A, A) -> bool, ::Integer) -> bool
 
+    def self.array_inst_b_eq: [A] (::Fixtures::LeanLib::BEq[A]) -> ::Fixtures::LeanLib::BEq[::Array[A]]
+
     def self.list_get_last!: [A] (::Fixtures::LeanLib::Inhabited[A], ::Array[A]) -> A
 
     def self.list_head!: [A] (::Fixtures::LeanLib::Inhabited[A], ::Array[A]) -> A
@@ -131,6 +135,8 @@ module Fixtures
     def self.list_take_while_tr: [A] (^(A) -> bool, ::Array[A]) -> ::Array[A]
 
     def self.list_to_string: [A] (::Fixtures::LeanLib::ToString[A], ::Array[A]) -> ::String
+
+    def self.inst_to_string_array: [A] (::Fixtures::LeanLib::ToString[A]) -> ::Fixtures::LeanLib::ToString[::Array[A]]
 
     def self.string_pos_raw_offset_of_pos_aux: (::String, ::Integer, ::Integer, ::Integer) -> ::Integer
 
