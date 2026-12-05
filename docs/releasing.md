@@ -51,6 +51,7 @@ git diff --stat
 | `runtime/rb/lib/leanto/runtime.rb`, `runtime/rb/leanto-runtime.gemspec` | `VERSION`; `s.version` and its install comment |
 | `runtime/java/leanto/rt/Rt.java`, `runtime/java/pom.xml` | `VERSION`, `VERSION_X_Y_Z`; `<version>` and the JitPack coordinates in its comment |
 | `README.md`, `docs/guide.md`, `docs/typescript.md`, `runtime/ts/README.md` | the latest-release link, the `rev = "v…"` pins, `leanto --version` output, the install snippets for every language |
+| `init.sh` | `ref=v…` (the release the script belongs to; `tests/init/run.sh` checks it) and the tag in its usage comment |
 | `tests/runtimes/rb/Gemfile` | the tag of the gem (`tests/runtimes/run.sh` points it at a local copy) |
 | generated snapshots: `tests/*/gen`, `tests/py/pyonly`, `tests/rb/host/gen`, `tests/host/gen`, `apps/billing/gen` | the runtime copied next to generated code |
 

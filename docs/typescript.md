@@ -34,7 +34,7 @@ package `@leanto/runtime` instead, and no `runtime.ts` is written:
 ```sh
 # exactly leanto's version: the tarball attached to its GitHub release
 # (the package is not on npm yet)
-npm install --save-exact https://github.com/jordw/leanto/releases/download/v0.2.0/leanto-runtime-0.2.0.tgz
+npm install --save-exact https://github.com/jordw/leanto/releases/download/v0.3.0/leanto-runtime-0.3.0.tgz
 leanto gen MyApp.Billing --to ts --out src/gen/billing --runtime package
 leanto gen MyApp.Rollout --to ts --out src/gen/rollout --runtime package
 ```
@@ -47,7 +47,7 @@ import { decodeInvoice } from "./gen/billing/MyApp/Billing.codec.ts";
 The package's version is always the leanto version that generated the
 code (the runtime's helpers change between versions), so pin it exactly
 (`--save-exact`, no `^`). Every generated file that uses the runtime
-starts with `rt.requireVersion("0.2.0");` after its imports: with another
+starts with `rt.requireVersion("0.3.0");` after its imports: with another
 version installed, `tsc` rejects that call (the parameter's type is the
 installed runtime's version) and, in code that is not type-checked, it
 throws when the module is loaded, naming both versions. Upgrading leanto
@@ -59,10 +59,11 @@ type-checks with `"types": []`. It works with every `--ts-imports` style
 (bundlers, `tsc` with `nodenext`, Node). [`tests/npm/`](../tests/npm/) is a
 host app that installs the packed tarball, uses two separately generated
 trees, type-checks under the strictest settings with `"types": []` and runs
-under Node. **It is not on npm yet**: install the tarball attached to the
-GitHub release, `npm install --save-exact
+under Node. **It is not on npm yet** (the release workflow publishes it there only
+once the repository has an `NPM_TOKEN` secret): install the tarball attached
+to the GitHub release, `npm install --save-exact
 https://github.com/jordw/leanto/releases/download/v<version>/leanto-runtime-<version>.tgz`
-(from the first release after 0.2.0; [guide.md](guide.md#install-the-runtime)
+(from 0.3.0 on; [guide.md](guide.md#install-the-runtime)
 has every language), or build it with `bin/release`
 (`dist/leanto-runtime-<version>.tgz`) or `bin/dev sh runtime/ts/pack.sh <dir>`
 and install that file.

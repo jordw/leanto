@@ -18,6 +18,8 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-05
+
 ### Breaking changes since 0.2
 
 Regenerate your code and review the diff (see Versioning); these change
@@ -79,7 +81,7 @@ what host code sees:
   binary, or `lake exe leanto init` in a project requiring leanto).
   Templates are in `templates/`, embedded in the binary. `bin/test` runs it
   in fresh TypeScript, Ruby and Python projects (tests/init/run.sh).
-- K1: `leanto gen --to java --package <prefix>` puts every generated
+- `leanto gen --to java --package <prefix>` puts every generated
   package under a prefix (`com.acme.billing`), the Lean library helpers
   (`<prefix>.lean.Lean`) and, with `--runtime file`, the runtime
   (`<prefix>.leanto.rt`) included. Two libraries generated separately used
@@ -223,9 +225,9 @@ what host code sees:
   Python, a `LoadError` in Ruby. Every runtime's version is checked against
   leanto's when leanto builds. `tests/runtimes` installs each one with its
   own tool from a local copy of the repository at GitHub's layout and tags,
-  with no network, and runs two generated trees on it. Works from the first
-  release after 0.2.0 (the tag `v0.2.0` predates the layout); docs/guide.md,
-  "Install the runtime".
+  with no network, and runs two generated trees on it. From this release on
+  (the tag `v0.2.0` predates the layout); docs/guide.md, "Install the
+  runtime".
 - The release workflow pushes the Go runtime module's tag
   `runtime/go/v<version>` and publishes `@leanto/runtime` to npm with
   provenance (`--provenance`, `id-token: write`).
@@ -427,10 +429,6 @@ what host code sees:
 - Java: a structure field named `CODEC` no longer clashes with the record's
   static codec field: the component is `CODEC_()` (its JSON key stays
   `"CODEC"`).
-- `leanto gen` stops with an error when two modules would be written to the
-  same file (Java: `X.Util` and `X.util` are both `x/Util.java`; Rust:
-  both `util.rs`; any language: paths equal but for case) instead of
-  silently keeping only the last one.
 - Java: a string literal containing `leanto.rt.Fn` no longer makes
   `leanto gen` print a `PANIC … Nat expected` backtrace, or write an unused
   `leanto/rt/Fn9.java` for `"leanto.rt.Fn9"`.
@@ -443,8 +441,7 @@ what host code sees:
   naming the operation and the instance, whatever form the instance takes
   (a constant, a local `let`, a derived instance on a structure with such a
   field), as they already were in a signature or through `ofList`.
-- JSON decoders accepted values Lean's types exclude, in all six languages
-  (audit finding H5): a `Fin 3` of `7`, a `Vector Nat 3` of one element, a
+- JSON decoders accepted values Lean's types exclude, in all six languages: a `Fin 3` of `7`, a `Vector Nat 3` of one element, a
   structure whose proof field is false (`pos : n > 0` with `n = 0`). Code
   proved safe for every such value then crashed (Java:
   `IndexOutOfBoundsException` in `t.cells[t.cursor]`) or returned results
@@ -457,7 +454,7 @@ what host code sees:
   runtimes' `finCodec`/`vectorCodec` (each language's spelling) and, for
   types with proof fields, the `_ok` functions (docs/limitations.md, "JSON
   codecs"). `Leanto.EncodeJson` encodes `Fin`, `Vector` and subtypes.
-- H1, H2, H3, P2 (Java): values crossing the boundary with host code.
+- Java: values crossing the boundary with host code.
   A `@[leanto]` function's result could be a view of the host's list
   (`xs.take 3`, `xs.extract`; a later host change threw
   `ConcurrentModificationException`), a function or record kept the host's
@@ -470,7 +467,7 @@ what host code sees:
   pairs and `Except`; every list leanto builds is read-only to host code
   (`Rt.Frozen`, `Rt.Owned`; their mutators throw), and decoded maps are
   leanto maps. A list leanto built crosses back in without a copy.
-- J3: decoding a long `Nat` or `Int` was quadratic in Java (24 s for a
+- Decoding a long `Nat` or `Int` was quadratic in Java (24 s for a
   million digits), Rust (25 s: its JSON string scan re-checked the rest of
   the input for every character, which made any long string quadratic) and
   Go (1.3 s), and failed in Python past 4,300 digits with `ValueError`
@@ -480,15 +477,15 @@ what host code sees:
   which `Nat.repr` now prints as), and Rust scans a string's characters in
   runs. A million digits decode in 0.2 to 0.9 s everywhere. A `UIntN` of
   more than 20 digits is out of range without being converted.
-- J2: Java decoded a lone surrogate written raw in the JSON text (not as
+- Java decoded a lone surrogate written raw in the JSON text (not as
   a `\u` escape) as `?`, since `getBytes(UTF_8)` replaces it; it is now kept,
   so the `String` and `Char` decoders reject it as they do an escaped one
   (`$[1]: a string with a lone surrogate is not a Lean String`). Go likewise
   turned bytes that are not UTF-8 into U+FFFD: a surrogate in UTF-8's form
   is now rejected the same way, other bytes are `not JSON: invalid UTF-8`.
-- J1: JSON nested more than 512 arrays and objects deep is a `DecodeError`
+- JSON nested more than 512 arrays and objects deep is a `DecodeError`
   (`$: nested too deeply (more than 512 arrays and objects)`) in Java and
-  Rust, where it overflowed the stack (Java `StackOverflowError`, Rust
+  Rust (`rt::MAX_JSON_DEPTH`), where it overflowed the stack (Java `StackOverflowError`, Rust
   abort) somewhere between 2,000 and 10,000 levels; both count in their
   parser. (TypeScript, Go, Python and Ruby, fixed by their own audits,
   accept deeper values: any depth, 100,000, about 35,000 and 10,000
@@ -496,9 +493,7 @@ what host code sees:
 - `leanto check` and `leanto summary` accept paths: `Specs/`,
   `./Specs/Money.lean` and `Specs/Money` used to fail ("import failed,
   trying to import module with anonymous name").
-- Python (audit/py/REPORT.md): `toString` and the JSON codecs of a
-  `Nat`/`Int` past 4300 digits (CPython's int ↔ str limit) no longer
-  raise; a module that is also a package is imported correctly under an
+- Python (audit/py/REPORT.md): a module that is also a package is imported correctly under an
   alias (was `from pkg import __init__`); a type parameter named like a
   class is renamed (`A_`); deep JSON decodes (iterative fallback past
   `json`'s C recursion), and hostile nesting is a `DecodeError`, never a
@@ -511,33 +506,31 @@ what host code sees:
   deep recursive values; the runtime's UTF-8 cache under threads; tree
   and mutual recursion past 1000 levels (audit/fuzz FZ-09: the runtime
   raises the recursion limit when imported).
-- Go audit (audit/go/REPORT.md): Generic functions over a generic inductive compile (`Tree.toList`: Go
+- Go, Rust: generic functions over a generic inductive compile (`Tree.toList`: Go
   said `cannot infer A`): a union's marker method takes its type
   parameters (`isTree(A)`), and a type parameter seen only through `none`
   or an empty collection is instantiated at `rt.Unit` (Go) or `()` (Rust,
   which failed the same way). New conformance case `generic.tree`.
-- Go audit (audit/go/REPORT.md): JSON nested deeper than `rt.MaxJSONDepth` (100,000) is a `DecodeError`
-  in Go; 1.5 MB of `[` used to end the process (a fatal stack overflow).
-- Go audit (audit/go/REPORT.md): Decoding deeply nested JSON is linear in Go: decoders build a value's
+- Go: JSON nested deeper than `rt.MaxJSONDepth` (100,000) is a `DecodeError`;
+  1.5 MB of `[` used to end the process (a fatal stack overflow).
+- Go: decoding deeply nested JSON is linear: decoders build a value's
   JSON path only when decoding fails (it was O(depth²) in time and memory:
   440 KB took 2.9 GB).
-- Go audit (audit/go/REPORT.md): Go encoders reject what is no Lean value (a `nil` union, an enum
+- Go encoders reject what is no Lean value (a `nil` union, an enum
   conversion naming no constructor, a rune that is no scalar value,
   invalid UTF-8) with an `*rt.InvalidValueError` instead of writing text
   that is not JSON; `Codec.TryEncode` returns it. A match meeting such a
   value panics with it, naming the Lean type and the value, instead of
   `rt.ErrUnreachable`, and a match with a wildcard no longer sends it to
   the wildcard's arm.
-- Go audit (audit/go/REPORT.md): Go names: a private helper named `init` or `main` (`init_`), a helper
+- Go names: a private helper named `init` or `main` (`init_`), a helper
   named like an imported package, a module ending in `.Main` (was `package
   main`), a top-level module `Rt` (was written into the runtime's `rt/`)
-  all compile now. Two modules whose files differ only in letter case are
-  rejected by `leanto gen` (in every language) instead of one overwriting
-  the other.
-- Go audit (audit/go/REPORT.md): `encoding/json` on `rt.Nat` and `rt.Int` writes what the codecs write;
+  all compile now.
+- Go: `encoding/json` on `rt.Nat` and `rt.Int` writes what the codecs write;
   on `rt.Option`, `rt.Except` and `rt.HashMap` it returns an error (it
   wrote `{}` and read back zero values without one).
-- Go audit (audit/go/REPORT.md): `rt.StackPop` clears the slot it pops (it kept the value alive).
+- Go: `rt.StackPop` clears the slot it pops (it kept the value alive).
 - TypeScript: `String.find`/`find?`/`Pos.find` with a string pattern is
   linear on non-ASCII text (the host's `indexOf`); it compared the pattern
   at every byte offset, 2.3 s at 80 KB (TS audit #4).
@@ -560,13 +553,6 @@ what host code sees:
   (f k)`, and Lean's own `List.eraseDups`, which crashed on every type) is
   a lambda over the missing ones in every language; applied to more, a call
   of the call (TS audit #1).
-- JSON keys and union tags are Lean's own names in every language's
-  codecs: a field `δ`, `x'`, `_hidden` or `__proto__` (generated as `d`,
-  `x_`, `hidden`, `proto__`) was written and read under the generated name,
-  so codecs rejected Lean's JSON (TS audit #2; the same fix as FZ-03 below,
-  found independently: one implementation is kept, `Field.jsonKey`; a
-  TypeScript `__proto__` key is written as a computed key, which a quoted
-  one would turn into the object's prototype).
 - TypeScript: declarations named like the JavaScript globals generated code
   calls (`String`, `BigInt`, `Number`, `Math`, …) get a `_` instead of
   shadowing them (TS audit #8).
@@ -607,24 +593,24 @@ what host code sees:
   conversions to and from `UInt8`…`UInt64` work, and a `USize` field's
   codec is `UInt64`'s (below 2^64). The index of a `for` loop over an
   array stays a `Nat`: loops generate the same code (TS audit #7).
-- Rust (audit/rs R1): `arr.set! i x` (and `eraseIdx!`, a field's `set!`)
+- Rust: `arr.set! i x` (and `eraseIdx!`, a field's `set!`)
   in a loop no longer copies the whole array: a bounds check or size read
   before the update no longer keeps it from moving.
-- Rust (R3): values of recursive types are held in `Arc`s instead of
+- Rust: values of recursive types are held in `Arc`s instead of
   `Box`es, so using a subtree twice no longer copies it.
-- Rust, Go, Java (R4): `UIntN` literals in lists, arrays, maps, generic
+- Rust, Go, Java: `UIntN` literals in lists, arrays, maps, generic
   calls and mapped lists compile (they printed as `Nat`).
-- Rust (R5): a loop whose body builds a closure over the loop's variables
+- Rust: a loop whose body builds a closure over the loop's variables
   runs as a loop (it was a recursion that overflowed the stack at 100,000
   iterations).
-- All languages (R7): `Array.modify` inside a loop no longer stores `()`
+- All languages: `Array.modify` inside a loop no longer stores `()`
   in the array (a compile error in Rust).
-- Rust (R12): `o.getD []` prints `unwrap_or_default()`, as clippy asks.
-- Rust (audit/fuzz FZ-14): three ordinary `Option`/`Except` shapes no longer
+- Rust: `o.getD []` prints `unwrap_or_default()`, as clippy asks.
+- Rust: three ordinary `Option`/`Except` shapes no longer
   fail `cargo clippy -D warnings`.
 - Rust: a type parameter no longer shadows a type of the crate with the same
   name (`α` next to `structure A`).
-- Rust (R13, R15): doc comments carry the Lean docstring and the erased
+- Rust: doc comments carry the Lean docstring and the erased
   preconditions of each `@[leanto]` function.
 - Rust: `Array.modify` cloned the element before calling `f` while the
   array still held it, so updating an array element of an array of arrays
@@ -652,14 +638,14 @@ what host code sees:
   with `Nat` behind the off-by-default `bigint` feature and did not build
   (E0425 on `rt::str_utf8_size`). The position functions now count as uses
   of `Nat` (Fixtures/PlainStrPos.lean, built by bin/test).
-- R6 (audit/rs): two Lean modules whose names differ only in case or
+- Two Lean modules whose names differ only in case or
   underscores (`HTTPServer` and `HttpServer`) got one file in Ruby, Python,
   Rust and Go (and in TypeScript and Java on case-insensitive file systems),
   and the second silently overwrote the first. `leanto gen` now rejects them
   before writing anything, naming both modules; so are Java's `A` and `A.A`
-  (both `a/A.java`) and a module that would overwrite a runtime file (Ruby's
-  top-level `Runtime`).
-- R17 (audit/rs): the generated `Cargo.toml` says `rust-version = "1.88"`
+  (both `a/A.java`; Rust: both `util.rs` for `X.Util` and `X.util`) and a
+  module that would overwrite a runtime file (Ruby's top-level `Runtime`).
+- Rust: the generated `Cargo.toml` says `rust-version = "1.88"`
   (the runtime uses let-chains: older toolchains now get cargo's version
   message instead of syntax errors) and `license = "MIT"` (runtime/rs said
   Apache-2.0, unlike LICENSE). A crate whose code uses `Nat` or `Int` no
@@ -667,14 +653,9 @@ what host code sees:
   plain dependencies, so `--no-default-features` (a dependent's
   `default-features = false`) builds it. A crate without them keeps the
   optional feature, off by default, which only adds `Nat`/`Int` to its `rt`.
-- Rust: JSON nested more than 512 deep is a `DecodeError`
-  (`rt::MAX_JSON_DEPTH`) instead of a stack overflow that aborted the
-  process.
-- Rust: decoding a long `Nat`/`Int` from JSON is no longer quadratic
-  (400,000 digits: 0.06 s, was 4 s), nor is parsing a long JSON string.
 - Rust: a constructor field named `out` (the encoder's buffer) made the
   generated JSON codec fail to compile.
-- R8 (audit/rs): Rust types derived `PartialEq`, `Ord` and `Hash` field by
+- Rust types derived `PartialEq`, `Ord` and `Hash` field by
   field even when the Lean type has its own `BEq`, `Ord` or `Hashable`, so
   a host's `==`, `<`, `sort`, `BTreeMap` or `HashSet` disagreed with Lean.
   Now a hand-written instance is called: `PartialEq` by `BEq`, `Ord` by
@@ -701,7 +682,10 @@ what host code sees:
   with a repeated key, and an `Except` object with both `ok` and `error`,
   are rejected by every decoder, as by Lean; TypeScript has
   `rt.parseJson(text)` for JSON text, since `JSON.parse` keeps the last of
-  a repeated key.
+  a repeated key. Fields such as `δ`, `x'`, `_hidden` and `__proto__` are
+  likewise written under their Lean names (TypeScript writes `__proto__` as
+  a computed key, which a quoted one would make the object's prototype)
+  (TS audit #2, FZ-03).
 - `sorry` in exported code or its dependencies, proofs included
   (`Nat53.mk (max53 + 1) (by sorry)`), is a located error, as
   docs/design.md §3.6 always said; it used to lower.

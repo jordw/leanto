@@ -5,7 +5,7 @@
 # "Install the runtime"), which Cargo finds by this package's name.
 [package]
 name = "leanto-rt"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 # let-chains (`if let … && let …`)
 rust-version = "1.88"

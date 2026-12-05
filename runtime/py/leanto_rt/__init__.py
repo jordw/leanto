@@ -18,11 +18,11 @@ from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any, Final, Literal, Never, NoReturn, Protocol, cast, overload, override
 
-VERSION: Final = "0.2.0"
+VERSION: Final = "0.3.0"
 """The leanto version this runtime belongs to."""
 
 
-def require_version(generated_by: Literal["0.2.0"]) -> None:
+def require_version(generated_by: Literal["0.3.0"]) -> None:
     """Generated code that imports the runtime as the installed package
     `leanto_rt` calls this when it is loaded, with the leanto version that
     generated it. Both must be the same: the runtime's internals change between

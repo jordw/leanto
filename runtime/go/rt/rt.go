@@ -27,14 +27,14 @@ import (
 )
 
 // Version is the leanto version this runtime belongs to.
-const Version = "0.2.0"
+const Version = "0.3.0"
 
-// Version_0_2_0 exists only in this version of the runtime. Generated code
+// Version_0_3_0 exists only in this version of the runtime. Generated code
 // that imports the runtime as the module github.com/jordw/leanto/runtime/go
 // refers to the constant of the leanto version that generated it, so a
 // runtime of another version fails to compile (the runtime's internals
 // change between leanto versions).
-const Version_0_2_0 = Version
+const Version_0_3_0 = Version
 
 // Unit is Lean's Unit.
 type Unit struct{}

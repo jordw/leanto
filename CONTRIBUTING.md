@@ -134,37 +134,15 @@ version.
 ## Releases
 
 Versions are `0.MINOR.PATCH` (see [CHANGELOG.md](CHANGELOG.md#versioning)).
-To release:
-
-1. Set the version in `lakefile.toml`, `version` in `Leanto/Host.lean`, and
-   every runtime's: `VERSION` in `runtime/ts/runtime.ts` and `"version"` in
-   `runtime/ts/package.json`; `Version`/`Version_<v>` in
-   `runtime/go/rt/rt.go`; `VERSION`/`VERSION_<v>` in `runtime/rs/rt.rs` and
-   `runtime/java/leanto/rt/Rt.java`; `VERSION` and `require_version`'s
-   `Literal` in `runtime/py/leanto_rt/__init__.py`; `VERSION` in
-   `runtime/rb/lib/leanto/runtime.rb`; the version in `runtime/rs/Cargo.toml`,
-   `runtime/py/pyproject.toml`, `runtime/rb/leanto-runtime.gemspec` and
-   `runtime/java/pom.xml`. leanto does not build until they agree
-   (`Leanto/Backend/TSPackage.lean`, `Leanto/Backend/Runtime.lean`, naming
-   each line). Run `bin/test --update`: the version is in the generated
-   runtimes, and `tests/runtimes` installs them at the new tag.
-   Also `ref=` in `init.sh` (`tests/init/run.sh` checks it is `v<version>`),
-   and point the README's quick start at `<tag>/init.sh` (no `--ref`).
-2. Move the "Unreleased" entries in `CHANGELOG.md` under `## [<version>]`.
-3. Merge, then push the tag `v<version>`. The
-   [release workflow](.github/workflows/release.yml) builds the standalone
-   binary for linux-x64, linux-arm64 and darwin-arm64 (each smoke-tested
-   against `tests/host`) and publishes the release with the changelog section,
-   then publishes `dist/leanto-runtime-<version>.tgz` to npm as
-   `@leanto/runtime` if the repository has the secret `NPM_TOKEN` (an npm
-   automation token that may publish to the `@leanto` scope; without it the
-   job leaves a notice and publishes nothing). An npm version can be
-   published only once: a failed npm step after a good GitHub release is
-   redone with `npm publish dist/leanto-runtime-<version>.tgz --access
-   public --provenance` from the release's attached tarball, not by
-   retagging. The publish job also pushes the tag `runtime/go/v<version>`
-   (the Go runtime module's); Cargo, pip, Bundler and JitPack use
-   `v<version>` itself.
+[docs/releasing.md](docs/releasing.md) is the procedure, step by step with
+the commands: from a green `main`, through the version bump, the changelog,
+the tags and the release workflow, to installing every runtime from the real
+tag. [`bin/bump-version`](bin/bump-version) `<version>` sets the version in
+every place that names it (leanto, each runtime and its manifest, `init.sh`,
+the docs' install snippets, the generated snapshots), and `bin/bump-version
+--check <version>` lists what it would change and fails when a place is
+missed. leanto does not build while the versions disagree
+(`Leanto/Backend/TSPackage.lean`, `Leanto/Backend/Runtime.lean`).
 
 ## Pull requests
 
