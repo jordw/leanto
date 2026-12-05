@@ -110,5 +110,22 @@ cd ../..
 
 # The JSON form (time zeroed).
 echo "\$ leanto-explore paxos --nodes 2 --json witness someDecided"
-"$leanto" paxos --nodes 2 --json witness someDecided | sed 's/"ms":[0-9]*/"ms":0/'
+# (not a pipe: sh has no pipefail, so it would hide the explorer failing)
+out="$("$leanto" paxos --nodes 2 --json witness someDecided)"
+echo "$out" | sed 's/"ms":[0-9]*/"ms":0/'
+# --max-states counts the states kept: at exactly the reachable count the
+# search is complete and drops nothing; at 0 it keeps nothing (not even an
+# initial state), and says states were dropped.
+lim() { # lim <max-states> <expected "complete":…,"truncated":…>
+  echo "\$ leanto-explore paxos --nodes 2 --max-states $1 --json violates agreement"
+  out="$("$leanto" paxos --nodes 2 --max-states "$1" --json violates agreement)"
+  echo "$out" | sed 's/"ms":[0-9]*/"ms":0/'
+  case "$out" in
+    *"$2"*) ;;
+    *) echo "leanto-explore --max-states $1: expected $2" >&2; status=1 ;;
+  esac
+}
+lim 49696 '"complete":true,"depth":24,"ms":'
+lim 49695 '"truncated":true'
+lim 0 '"states":0,"transitions":0,"truncated":true'
 exit $status

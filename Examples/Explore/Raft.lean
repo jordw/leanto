@@ -67,9 +67,13 @@ structure State where
 
 def nodeHash (i : Nat) (n : Node) : UInt64 := mixHash (hash i) (hash n)
 
+/-- `BEq State` compares `sent` and `elections` as sets, so the hash must not
+depend on their order: `sentHash` is a sum, and so is this. -/
+def electionsHash (es : List (Term × NodeId)) : UInt64 := es.foldl (fun h e => h + hash e) 0
+
 instance : Hashable State where
   hash s := mixHash (mixHash s.nodesHash s.sentHash)
-    (hash (s.timeouts, s.heartbeats, s.requests, s.restarts, s.elections.length, s.elections))
+    (hash (s.timeouts, s.heartbeats, s.requests, s.restarts, s.elections.length, electionsHash s.elections))
 
 instance : BEq State where
   beq s t := s.nodesHash == t.nodesHash && s.sentHash == t.sentHash && s.timeouts == t.timeouts &&

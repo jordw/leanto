@@ -1,8 +1,6 @@
 # Known divergences (tests/fuzz/README.md): language<TAB>category prefix<TAB>audit id[<TAB>text the input contains, \uXXXX escapes]
 # A matching failure is reported as expected and does not fail bin/fuzz or bin/test. The ids are
 # the findings of audit/fuzz/REPORT.md; delete a line when its bug is fixed.
-*	bad:duplicate key:accepted what Lean rejects	FZ-01
-*	bad:e := {"ok":"1","error":"x"}:accepted what Lean rejects	FZ-02
 ts	str:strProbe:	FZ-04	\ufeff
 ts	pos:posProbe:	FZ-04	\ufeff
 ts	deep:	FZ-05

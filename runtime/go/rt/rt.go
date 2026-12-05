@@ -819,7 +819,7 @@ func StrBufAppend(b StrBuf, t string) StrBuf {
 // PushOwned is Array.push on a slice nothing else holds.
 func PushOwned[T any](xs []T, x T) []T { return append(xs, x) }
 
-// AppendOwned is xs ++ ys on a slice xs nothing else holds.
+// AppendOwned is xs ++ ys on a slice xs nothing else holds; ys may be xs.
 func AppendOwned[T any](xs, ys []T) []T { return append(xs, ys...) }
 
 // SetOwned is Array.set on a slice nothing else holds.

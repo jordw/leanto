@@ -85,6 +85,27 @@ pub struct Cross {
     pub k: Nat,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Mode {
+    On,
+    Off,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Move {
+    Go { steps: Nat },
+    Stay,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Odd {
+    pub get_: Option<Nat>,
+    pub head_: String,
+    pub tag: String,
+    pub mode: Mode,
+    pub move_: Move,
+}
+
 /// JSON codec of `Pt` (Lean `Fixtures.Regress.Pt`, docs/design.md §3.5).
 pub fn pt_codec() -> crate::rt::Codec<Pt> {
     crate::rt::Codec::new(
@@ -593,6 +614,129 @@ impl Cross {
     }
 }
 
+/// JSON codec of `Mode` (Lean `Fixtures.Regress.Mode`, docs/design.md §3.5).
+pub fn mode_codec() -> crate::rt::Codec<Mode> {
+    crate::rt::Codec::new(
+        |v: &Mode, out: &mut String| {
+            crate::rt::json_str(out, match v {
+                Mode::On => "on'",
+                Mode::Off => "off",
+            });
+        },
+        |j: &crate::rt::JsonValue, path: &str| -> Result<Mode, crate::rt::DecodeError> {
+            Ok(match crate::rt::decode_enum(j, path, "Mode", &["on'", "off"])? {
+                0 => Mode::On,
+                _ => Mode::Off,
+            })
+        },
+    )
+}
+
+impl Mode {
+    /// This value as JSON text (docs/design.md §3.5).
+    pub fn to_json(self) -> String {
+        mode_codec().encode(&self)
+    }
+
+    /// A value from JSON text; the error names the JSON path of the first
+    /// malformed value.
+    pub fn from_json(text: &str) -> Result<Mode, crate::rt::DecodeError> {
+        mode_codec().decode(text)
+    }
+}
+
+/// JSON codec of `Move` (Lean `Fixtures.Regress.Move`, docs/design.md §3.5).
+pub fn move_codec() -> crate::rt::Codec<Move> {
+    crate::rt::Codec::new(
+        |v: &Move, out: &mut String| {
+            match v {
+                Move::Go { steps } => {
+                    out.push_str("{\"tag\":");
+                    crate::rt::json_str(out, "go'");
+                    out.push(',');
+                    crate::rt::json_key(out, "steps");
+                    crate::rt::nat_codec().encode_into(steps, out);
+                    out.push('}');
+                }
+                Move::Stay => {
+                    out.push_str("{\"tag\":");
+                    crate::rt::json_str(out, "stay");
+                    out.push('}');
+                }
+            }
+        },
+        |j: &crate::rt::JsonValue, path: &str| -> Result<Move, crate::rt::DecodeError> {
+            let o = crate::rt::decode_object(j, path, "a Move (an object with a \"tag\")")?;
+            Ok(match crate::rt::decode_tag(o, path, "Move", &["go'", "stay"])? {
+                0 => Move::Go {
+                    steps: crate::rt::decode_field(o, path, "steps", &crate::rt::nat_codec())?,
+                },
+                _ => Move::Stay,
+            })
+        },
+    )
+}
+
+impl Move {
+    /// This value as JSON text (docs/design.md §3.5).
+    pub fn to_json(&self) -> String {
+        move_codec().encode(self)
+    }
+
+    /// A value from JSON text; the error names the JSON path of the first
+    /// malformed value.
+    pub fn from_json(text: &str) -> Result<Move, crate::rt::DecodeError> {
+        move_codec().decode(text)
+    }
+}
+
+/// JSON codec of `Odd` (Lean `Fixtures.Regress.Odd`, docs/design.md §3.5).
+pub fn odd_codec() -> crate::rt::Codec<Odd> {
+    crate::rt::Codec::new(
+        |v: &Odd, out: &mut String| {
+            out.push('{');
+            crate::rt::json_key(out, "get?");
+            crate::rt::option_codec(crate::rt::nat_codec()).encode_into(&v.get_, out);
+            out.push(',');
+            crate::rt::json_key(out, "head!");
+            crate::rt::string_codec().encode_into(&v.head_, out);
+            out.push(',');
+            crate::rt::json_key(out, "tag_");
+            crate::rt::string_codec().encode_into(&v.tag, out);
+            out.push(',');
+            crate::rt::json_key(out, "mode");
+            mode_codec().encode_into(&v.mode, out);
+            out.push(',');
+            crate::rt::json_key(out, "move");
+            move_codec().encode_into(&v.move_, out);
+            out.push('}');
+        },
+        |j: &crate::rt::JsonValue, path: &str| -> Result<Odd, crate::rt::DecodeError> {
+            let o = crate::rt::decode_object(j, path, "a Odd (an object)")?;
+            Ok(Odd {
+                get_: crate::rt::decode_field(o, path, "get?", &crate::rt::option_codec(crate::rt::nat_codec()))?,
+                head_: crate::rt::decode_field(o, path, "head!", &crate::rt::string_codec())?,
+                tag: crate::rt::decode_field(o, path, "tag_", &crate::rt::string_codec())?,
+                mode: crate::rt::decode_field(o, path, "mode", &mode_codec())?,
+                move_: crate::rt::decode_field(o, path, "move", &move_codec())?,
+            })
+        },
+    )
+}
+
+impl Odd {
+    /// This value as JSON text (docs/design.md §3.5).
+    pub fn to_json(&self) -> String {
+        odd_codec().encode(self)
+    }
+
+    /// A value from JSON text; the error names the JSON path of the first
+    /// malformed value.
+    pub fn from_json(text: &str) -> Result<Odd, crate::rt::DecodeError> {
+        odd_codec().decode(text)
+    }
+}
+
 /// Lean: `List.forIn'.loop._at_.Fixtures.Regress.appendLoop.spec_0` (Fixtures/Regress.lean:419)
 pub(crate) fn append_loop_for_in_loop(_as2: List<List<Nat>>, as_: List<List<Nat>>, mut b: List<Nat>) -> List<Nat> {
     let mut i = 0;
@@ -1088,17 +1232,34 @@ pub fn append_loop(xss: List<List<Nat>>) -> List<Nat> {
     append_loop_for_in_loop(xss.clone(), xss, out)
 }
 
-/// Lean: `Fixtures.Regress.init` (Fixtures/Regress.lean:427)
+/// Lean: `Fixtures.Regress.oddSample` (Fixtures/Regress.lean:450)
+pub fn odd_sample() -> List<Odd> {
+    List::cons(Odd {
+        get_: Some(Nat::from(3)),
+        head_: String::from("h"),
+        tag: String::from("t"),
+        mode: Mode::On,
+        move_: Move::Go { steps: Nat::from(2) },
+    }, List::cons(Odd {
+        get_: None,
+        head_: String::from(""),
+        tag: String::from(""),
+        mode: Mode::Off,
+        move_: Move::Stay,
+    }, List::new()))
+}
+
+/// Lean: `Fixtures.Regress.init` (Fixtures/Regress.lean:456)
 pub(crate) fn init(n: Nat) -> Nat {
     n + 100
 }
 
-/// Lean: `Fixtures.Regress.main` (Fixtures/Regress.lean:431)
+/// Lean: `Fixtures.Regress.main` (Fixtures/Regress.lean:460)
 pub(crate) fn main(n: Nat) -> Nat {
     n * 2
 }
 
-/// Lean: `Fixtures.Regress.usesInit` (Fixtures/Regress.lean:433)
+/// Lean: `Fixtures.Regress.usesInit` (Fixtures/Regress.lean:462)
 pub fn uses_init(n: Nat) -> Nat {
     main(init(n))
 }
