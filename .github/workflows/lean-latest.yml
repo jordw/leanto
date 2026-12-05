@@ -19,7 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Newest stable Lean release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -40,11 +40,10 @@ jobs:
           # Leanto/Host.lean refuses any Lean but the pinned one, by design
           sed -i "s/^def leanVersion : String := \".*\"/def leanVersion : String := \"${TAG#v}\"/" Leanto/Host.lean
           grep -n '^def leanVersion' Leanto/Host.lean
-      - name: Install elan
+      - name: Install elan (pinned and checksummed)
         if: env.SAME != 'true'
         run: |
-          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
-            | sh -s -- -y --default-toolchain none
+          docker/install-elan.sh
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
       - name: Build leanto and generate the Cart example
         if: env.SAME != 'true'

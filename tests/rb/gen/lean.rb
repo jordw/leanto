@@ -170,18 +170,6 @@ module Lean
     Inhabited.new(default: 0)
   end
 
-  # Lean: `Int.pow` (Init/Data/Int/Basic.lean:394)
-  def int_pow(x, x2)
-    if 0 <= x
-      a = Leanto::Rt.int_to_nat(x)
-      a ** x2
-    elsif Leanto::Rt.nat_mod(x2, 2) == 0
-      x.abs ** x2
-    else
-      -x.abs ** x2
-    end
-  end
-
   # Lean: `List.getLast` (Init/Data/List/Basic.lean:296)
   def list_get_last(x)
     i = 0
@@ -206,6 +194,25 @@ module Lean
       x2
     else
       list_get_last(x)
+    end
+  end
+
+  # Lean: `List.elem` (Init/Data/List/Basic.lean:774)
+  def list_elem(inst, a2, x)
+    i = 0
+    while true
+      if i >= x.length
+        return false
+      else
+        head = x[i]
+        x4 = inst.beq.(a2, head)
+        if x4
+          return x4
+        else
+          i = i + 1
+          next
+        end
+      end
     end
   end
 
@@ -281,19 +288,6 @@ module Lean
     list_is_prefix_of_(inst, l_.reverse, l_2.reverse)&.then { |as2| as2.reverse }
   end
 
-  # Lean: `List.rotateLeft` (Init/Data/List/Basic.lean:1294)
-  def list_rotate_left(xs, i)
-    len = xs.length
-    if len <= 1
-      xs
-    else
-      i2 = Leanto::Rt.nat_mod(i, len)
-      ys = Leanto::Rt.take(i2, xs)
-      zs = Leanto::Rt.drop(i2, xs)
-      zs + ys
-    end
-  end
-
   # Lean: `List.findIdx?.go` (Init/Data/List/Basic.lean:1730)
   def list_find_idx__go(p, a2, a3)
     i = 0
@@ -310,11 +304,6 @@ module Lean
         end
       end
     end
-  end
-
-  # Lean: `List.idxOf?` (Init/Data/List/Basic.lean:1736)
-  def list_idx_of_(inst, a2, l)
-    list_find_idx__go(->(x) { inst.beq.(x, a2) }, l, 0)
   end
 
   # Lean: `Fin.add` (Init/Data/Fin/Basic.lean:82)
@@ -415,25 +404,6 @@ module Lean
     })
   end
 
-  # Lean: `List.get?Internal` (Init/GetElem.lean:320)
-  def list_get_internal(x, x2)
-    i = 0
-    while true
-      if i >= x.length
-        return nil
-      else
-        head = x[i]
-        if x2 == 0
-          return head
-        else
-          n = Leanto::Rt.nat_sub(x2, 1)
-          i, x2 = i + 1, n
-          next
-        end
-      end
-    end
-  end
-
   # Lean: `List.foldl._at_.Array.appendList.spec_0` (Init/Data/Array/Basic.lean:1524)
   def array_append_list_foldl(x, x2)
     i = 0
@@ -471,20 +441,20 @@ module Lean
     end
   end
 
+  # Lean: `Array.isEqv` (Init/Data/Array/Basic.lean:325)
+  def array_is_eqv(xs, ys, p)
+    x = xs.length
+    x == ys.length && array_is_eqv_aux(xs, ys, p, x)
+  end
+
+  # Lean: `Array.instBEq` (Init/Data/Array/Basic.lean:341)
+  def array_inst_b_eq(inst)
+    BEq.new(beq: ->(xs, ys) { array_is_eqv(xs, ys, inst.beq) })
+  end
+
   # Lean: `Array.appendList` (Init/Data/Array/Basic.lean:1524)
   def array_append_list(as2, bs)
     bs.reduce(as2) { |xs, v| Leanto::Rt.push_owned(xs, v) }
-  end
-
-  # Lean: `Int.bmod` (Init/Data/Int/DivMod/Basic.lean:297)
-  def int_bmod(x, m)
-    x3 = m
-    r = Leanto::Rt.int_mod(x, x3)
-    if r < Leanto::Rt.int_div(x3 + 1, 2)
-      r
-    else
-      r - x3
-    end
   end
 
   # Lean: `List.getLast!` (Init/Data/List/BasicAux.lean:50)
@@ -600,53 +570,6 @@ module Lean
     end
   end
 
-  # Lean: `List.insertIdxTR` (Init/Data/List/Impl.lean:390)
-  def list_insert_idx_tr(l, n, a2)
-    _private_init_data_list_impl_0_list_insert_idx_tr_go(a2, n, l, [])
-  end
-
-  # Lean: `_private.Init.Data.List.Impl.0.List.insertIdxTR.go` (Init/Data/List/Impl.lean:407)
-  def _private_init_data_list_impl_0_list_insert_idx_tr_go(a2, a3, a4, a5)
-    i = 0
-    while true
-      if a3 == 0
-        return Leanto::Rt.append_owned(a5, [a2, *a4.drop(i)])
-      else
-        n = Leanto::Rt.nat_sub(a3, 1)
-        if i >= a4.length
-          return a5
-        else
-          head = a4[i]
-          a3, i, a5 = n, i + 1, Leanto::Rt.push_owned(a5, head)
-          next
-        end
-      end
-    end
-  end
-
-  # Lean: `List.eraseTR` (Init/Data/List/Impl.lean:421)
-  def list_erase_tr(inst, l, a2)
-    _private_init_data_list_impl_0_list_erase_tr_go(inst, l, a2, l, [])
-  end
-
-  # Lean: `_private.Init.Data.List.Impl.0.List.eraseTR.go` (Init/Data/List/Impl.lean:436)
-  def _private_init_data_list_impl_0_list_erase_tr_go(inst, l, a2, a3, a4)
-    i = 0
-    while true
-      if i >= a3.length
-        return l
-      else
-        head = a3[i]
-        if inst.beq.(head, a2)
-          return Leanto::Rt.append_owned(a4, a3.drop(i + 1))
-        else
-          i, a4 = i + 1, Leanto::Rt.push_owned(a4, head)
-          next
-        end
-      end
-    end
-  end
-
   # Lean: `List.toString` (Init/Data/ToString/Extra.lean:14)
   def list_to_string(inst, x)
     if x.empty?
@@ -660,6 +583,11 @@ module Lean
         tail.reduce("[" + inst.to_string.(head)) { |l, r| l + ", " + inst.to_string.(r) } + "]"
       end
     end
+  end
+
+  # Lean: `instToStringArray` (Init/Data/ToString/Extra.lean:36)
+  def inst_to_string_array(inst)
+    ToString.new(to_string: ->(xs) { "\#" + list_to_string(inst, xs) })
   end
 
   # Lean: `String.Pos.Raw.offsetOfPosAux` (Init/Data/String/Basic.lean:2949)
@@ -722,28 +650,6 @@ module Lean
       else
         return true
       end
-    end
-  end
-
-  # Lean: `String.Slice.front` (Init/Data/String/Slice.lean:1054)
-  def string_slice_front(s)
-    x = leanto_impl_pos_get_(s, 0)
-    if x.nil?
-      "A"
-    else
-      val = x
-      val
-    end
-  end
-
-  # Lean: `String.Slice.back` (Init/Data/String/Slice.lean:1157)
-  def string_slice_back(s)
-    x = option_bind(leanto_impl_pos_prev_(s, Leanto::Rt.string_utf8_size(s)), ->(x_1) { leanto_impl_pos_get_(s, x_1) })
-    if x.nil?
-      "A"
-    else
-      val = x
-      val
     end
   end
 
@@ -1345,5 +1251,5 @@ module Lean
     @ordering_codec ||= Leanto::Rt.enum_codec("Ordering", { "lt" => :lt, "eq" => :eq, "gt" => :gt }.freeze)
   end
 
-  private_class_method :list_get_last, :array_append_list, :fin_foldr_loop, :_private_init_data_list_impl_0_list_set_tr_go, :_private_init_data_list_impl_0_list_flat_map_tr_go, :_private_init_data_list_impl_0_list_take_while_tr_go, :_private_init_data_list_impl_0_list_insert_idx_tr_go, :_private_init_data_list_impl_0_list_erase_tr_go, :_private_init_data_string_basic_0_string_pos_raw_substr_eq_loop, :substring_raw_to_slice_, :substring_raw_next, :substring_raw_nextn, :substring_raw_take_while_aux, :leanto_impl_drop_copies
+  private_class_method :list_get_last, :array_is_eqv, :array_append_list, :fin_foldr_loop, :_private_init_data_list_impl_0_list_set_tr_go, :_private_init_data_list_impl_0_list_flat_map_tr_go, :_private_init_data_list_impl_0_list_take_while_tr_go, :_private_init_data_string_basic_0_string_pos_raw_substr_eq_loop, :substring_raw_to_slice_, :substring_raw_next, :substring_raw_nextn, :substring_raw_take_while_aux, :leanto_impl_drop_copies
 end
