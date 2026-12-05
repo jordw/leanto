@@ -107,8 +107,23 @@ func ParseJSON(text string) JSON {
 }
 
 type jsonParser struct {
-	s string
-	i int
+	s     string
+	i     int
+	depth int
+}
+
+// MaxJSONDepth bounds the nesting of arrays and objects ParseJSON accepts.
+// The parser and the decoders recurse once per level, and running out of
+// Go's stack is a fatal error, not a panic a decoder could turn into a
+// *DecodeError: without a bound, one request of a few megabytes of "["
+// would end the process.
+const MaxJSONDepth = 100_000
+
+func (p *jsonParser) enter() {
+	p.depth++
+	if p.depth > MaxJSONDepth {
+		p.fail(fmt.Sprintf("nesting deeper than %d", MaxJSONDepth))
+	}
 }
 
 func (p *jsonParser) fail(what string) {
@@ -149,6 +164,8 @@ func (p *jsonParser) value() JSON {
 	case '"':
 		return p.str()
 	case '[':
+		p.enter()
+		defer func() { p.depth-- }()
 		p.i++
 		xs := JSONArray{}
 		p.ws()
@@ -171,6 +188,8 @@ func (p *jsonParser) value() JSON {
 			}
 		}
 	case '{':
+		p.enter()
+		defer func() { p.depth-- }()
 		p.i++
 		kvs := JSONObject{}
 		p.ws()
