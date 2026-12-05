@@ -33,6 +33,20 @@ cost O(digits) per operation everywhere; "O(1)" below means on numbers that
 fit a machine word. A `(log n)` entry is worse by a logarithmic factor only,
 which the benchmarks cannot resolve.
 
+Constant factors are not in the tables. One worth knowing: Go's `rt.Nat`
+and `rt.Int` keep a value of 2^64 or more as its bytes in a string (so that
+`==` and map keys work) and convert both operands to `big.Int` and the
+result back on every operation: still O(digits), but about 37 times slower
+than `math/big` with about 1,000 times the allocation on 4,000-digit
+numbers (audit/go G15). Code doing heavy big-number arithmetic should
+expect that.
+
+The JSON codecs (outside this table: they are runtime code, not
+primitives) decode in time linear in the input in every language,
+whatever the nesting: a value's JSON path is built only when decoding
+fails. Go rejects nesting deeper than `rt.MaxJSONDepth` (100,000), since
+running out of its stack ends the process.
+
 ## Primitives
 
 | Primitives | Lean | TS | Ruby | Python | Java | Go | Rust | Worse than Lean | Benchmarks |

@@ -6,5 +6,5 @@ import (
 	"leanto.gen/probe/generic"
 )
 
-// Needs audit/go/patch_generic.sh first: without it the package does not compile.
+// (Needed audit/go/patch_generic.sh before G1 was fixed.)
 func TestGeneric(t *testing.T) { replay(t, "generic.txt", generic.Line) }

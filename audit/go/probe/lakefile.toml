@@ -1,7 +1,7 @@
 # Probe programs for the Go backend audit (audit/go/REPORT.md): a host
 # project requiring leanto by path, as tests/host does.
 name = "probe"
-defaultTargets = ["Probe", "Rt"]
+defaultTargets = ["Probe", "Rt", "CaseClash"]
 
 [[require]]
 name = "leanto"
@@ -18,3 +18,7 @@ name = "Rt"
 [[lean_exe]]
 name = "deepmain"
 root = "DeepMain"
+
+# two modules differing only in case (G9): leanto gen must refuse them
+[[lean_lib]]
+name = "CaseClash"

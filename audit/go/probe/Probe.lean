@@ -11,7 +11,6 @@ import Probe.GenTree
 import Probe.Host
 import Probe.Alias
 import Probe.CaseA
-import Probe.Casea
 import Probe.Misc
 import Probe.Bang
 import Probe.Generic

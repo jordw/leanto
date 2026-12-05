@@ -242,15 +242,12 @@ func TestMapEquality(t *testing.T) {
 	}
 }
 
-// G14: package lean holds Lean's library functions, exported because other
-// generated packages use them; some update their argument in place (owned
-// variants), so a host call writes into the host's slice.
+// REPORT.md G13 (fixed): Lean's library functions, owned variants among
+// them, are now in leanto.gen/internal/leanfn, which this module (outside
+// the generated one) cannot import: `go vet` rejects
+// `import "leanto.gen/internal/leanfn"` here ("use of internal package
+// not allowed"). Package lean keeps only the library's types.
 func TestLeanPackageInPlace(t *testing.T) {
-	back := []rt.Nat{rt.NatOf(1), rt.NatOf(1000), rt.NatOf(1000)}
-	xs := back[:1]
-	ys := lean.ArrayAppendListFoldl(xs, []rt.Nat{rt.NatOf(2), rt.NatOf(3)})
-	t.Logf("ys = %v, host's backing array now %v", ys, back)
-	if back[1] != rt.NatOf(1000) {
-		t.Errorf("an exported function of package lean wrote past the host slice's length")
-	}
+	var o lean.Ordering = lean.OrderingLt
+	t.Logf("package lean: types only (%v)", o)
 }

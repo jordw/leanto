@@ -7,10 +7,43 @@ reproduction in this directory, and **Lean computes every expected value**
 (the probes' `#eval`s write `probe/expected/*.txt`; no value is written by
 hand).
 
+## Status after the fixes (2026-12-05)
+
+| # | Status | How |
+|---|---|---|
+| G1 | **fixed** | marker method takes the type parameters (`isTree(A)`); a parameter seen only through `none`/empty collections is instantiated at `rt.Unit` (Rust had the same bug: `f::<()>(None)`); fixture case `generic.tree` in all six languages |
+| G2 | **fixed** | `rt.MaxJSONDepth` (100,000): a `DecodeError`, not a fatal stack overflow (`TestDeepNesting`) |
+| G3 | **fixed** | `*rt.Path`, a parent link rendered only on failure; linear (`TestDeepDecodeQuadratic`: 20,000 deep in ms). Ruby, Python, Java, Rust runtimes: see findings.md |
+| G4 | **fixed** | encoders panic with `*rt.InvalidValueError`; `Codec.TryEncode` returns it (`TestEncodersRejectInvalidValues`) |
+| G5 | **fixed** | `init`/`main` helpers get `_` (fixture `Fixtures.Regress.usesInit`) |
+| G6 | **fixed** | import aliases avoid the file's package-level names (`probeutil`) |
+| G7 | **fixed** | `X.Main` is `package main_` |
+| G8 | **fixed** | a top-level `Rt` goes to `rt_/` (and a top-level `lean` other than Lean's to `lean_/`) |
+| G9 | **fixed** (rejected) | `leanto gen` exits 1 naming both modules, in every language (`CaseClash`) |
+| G10 | **partly** | enums stay `string` types; a match meeting a non-constructor value or a `nil` union panics with `rt.InvalidValue("Probe.Host.Shape", x)`, wildcard arms list their constructors so invalid values never take them; zero values documented (guide.md, "Go: values the host makes") |
+| G11 | **not fixed** (documented) | limitations.md, guide.md: Go's stack limit ends the process around 10^6–10^7 levels |
+| G12 | **fixed** | `MarshalJSON`/`UnmarshalJSON`: `Nat`, `Int` as the codecs; `Option`, `Except`, `HashMap` return an error naming the codec (unions: documented) |
+| G13 | **fixed** | Lean's functions in `internal/leanfn`; package `lean` keeps the types |
+| G14 | **partly** | encoders reject invalid UTF-8 and non-scalar runes (G4); function arguments are not checked (an O(n) check per call), the precondition is documented |
+| G15 | **not fixed** (documented) | costs.md |
+| G16 | **fixed** | `--no-go-mod` (`nested_module.sh` prints 42) |
+| G17 | **fixed** | `HashMap.Equal`, `rt.MapEqual`; `==` documented |
+| G18 | **documented** | guide.md |
+| G19 | **documented** | guide.md (rejecting collisions at elaboration time is left open) |
+| G20 | **not fixed** | style only |
+
+The tests in `driver/` that failed on purpose now pass for G4 and G10
+(`TestZeroValueEncode`, `TestInvalidEnumEncode`, `TestInvalidChar`,
+`TestNilUnionPanics`) and G2 (`TestDeepParseCrash`); `TestInvalidUTF8`
+(G14, arguments), `TestDeepRecursion` (G11), `TestHostMutatesSlice`
+(G18), `TestEncodingJSON` (G12: unions, and `Option` now an error) and
+`TestMapEquality` (G17: `==` still compares versions) still fail, by
+design. `patch_generic.sh` is gone: G1 needs no hand patch.
+
 ## How to run
 
 ```sh
-bin/dev sh audit/go/run.sh --test       # build probes, generate Go, vet, patch G1, go test -v
+bin/dev sh audit/go/run.sh --test       # build probes, generate Go, vet, go test -v
 bin/dev sh -c 'cd audit/go/driver && go test -race -run MapRace .'
 bin/dev sh audit/go/nested_module.sh    # G16
 bin/dev sh -c 'cd audit/go/probe && lake build deepmain && .lake/build/bin/deepmain parity 10000000'   # Lean's side of G11
