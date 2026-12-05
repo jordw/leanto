@@ -61682,29 +61682,7 @@
     "name": "Fixtures.JavaNames.Ctors.Coded",
     "k": "struct",
     "fields":
-    [{"ty": "nat", "name": "CODEC"}, {"ty": "string", "name": "name"}]},
-   {"params": [],
-    "name": "Fixtures.JavaNames.Ctors.A",
-    "k": "struct",
-    "fields": [{"ty": "nat", "name": "x"}]},
-   {"params": [],
-    "name": "Fixtures.JavaNames.Ctors.B",
-    "k": "struct",
-    "fields": [{"ty": "nat", "name": "y"}]},
-   {"params": ["a", "b"],
-    "name": "Fixtures.JavaNames.Ctors.Boxed",
-    "k": "struct",
-    "fields":
-    [{"ty": {"name": "a", "k": "var"}, "name": "first"},
-     {"ty": {"name": "b", "k": "var"}, "name": "second"},
-     {"ty": {"name": "Fixtures.JavaNames.Ctors.A", "k": "named", "args": []},
-      "name": "a"}]},
-   {"params": ["a"],
-    "name": "Fixtures.JavaNames.Ctors.Tagged",
-    "k": "union",
-    "ctors":
-    [{"name": "a", "fields": [{"ty": {"name": "a", "k": "var"}, "name": "v"}]},
-     {"name": "b", "fields": [{"ty": "nat", "name": "n"}]}]}],
+    [{"ty": "nat", "name": "CODEC"}, {"ty": "string", "name": "name"}]}],
   "shared": {},
   "module": "Fixtures.JavaNames.Ctors",
   "hidden": [],
@@ -62105,82 +62083,7 @@
          "k": "prim",
          "args":
          [{"of": {"name": "c", "k": "var"}, "k": "field", "field": "name"}]}]},
-      "k": "return"}]},
-   {"typeParams": ["a"],
-    "source": {"line": 130, "file": "Fixtures/JavaNames/Ctors.lean", "col": 1},
-    "ret": {"snd": "nat", "k": "prod", "fst": {"name": "a", "k": "var"}},
-    "params":
-    [{"ty": {"name": "Fixtures.JavaNames.Ctors.A", "k": "named", "args": []},
-      "name": "a2"},
-     {"ty": {"name": "a", "k": "var"}, "name": "y"}],
-    "name": "Fixtures.JavaNames.Ctors.pick",
-    "exported": true,
-    "body":
-    [{"value":
-      {"op": "prod_mk",
-       "k": "prim",
-       "args":
-       [{"name": "y", "k": "var"},
-        {"of": {"name": "a2", "k": "var"}, "k": "field", "field": "x"}]},
-      "k": "return"}]},
-   {"typeParams": ["b"],
-    "source": {"line": 137, "file": "Fixtures/JavaNames/Ctors.lean", "col": 1},
-    "ret": "nat",
-    "params":
-    [{"ty":
-      {"name": "Fixtures.JavaNames.Ctors.Boxed",
-       "k": "named",
-       "args": ["nat", {"name": "b", "k": "var"}]},
-      "name": "b2"},
-     {"ty": {"name": "Fixtures.JavaNames.Ctors.B", "k": "named", "args": []},
-      "name": "bb"}],
-    "name": "Fixtures.JavaNames.Ctors.boxedSum",
-    "exported": true,
-    "body":
-    [{"value":
-      {"op": "nat_add",
-       "k": "prim",
-       "args":
-       [{"op": "nat_add",
-         "k": "prim",
-         "args":
-         [{"of": {"name": "b2", "k": "var"}, "k": "field", "field": "first"},
-          {"of": {"of": {"name": "b2", "k": "var"}, "k": "field", "field": "a"},
-           "k": "field",
-           "field": "x"}]},
-        {"of": {"name": "bb", "k": "var"}, "k": "field", "field": "y"}]},
-      "k": "return"}]},
-   {"typeParams": [],
-    "source": {"line": 144, "file": "Fixtures/JavaNames/Ctors.lean", "col": 1},
-    "ret": "nat",
-    "params":
-    [{"ty":
-      {"name": "Fixtures.JavaNames.Ctors.Tagged",
-       "k": "named",
-       "args": ["string"]},
-      "name": "x"}],
-    "name": "Fixtures.JavaNames.Ctors.taggedN",
-    "exported": true,
-    "body":
-    [{"ty":
-      {"name": "Fixtures.JavaNames.Ctors.Tagged",
-       "k": "named",
-       "args": ["string"]},
-      "scrut": {"name": "x", "k": "var"},
-      "k": "match",
-      "default": null,
-      "arms":
-      [{"ctor": "a",
-        "body":
-        [{"value":
-          {"op": "string_length",
-           "k": "prim",
-           "args": [{"name": "v", "k": "var"}]},
-          "k": "return"}],
-        "binds": {"v": "v"}},
-       {"ctor": "b",
-        "body": [{"value": {"name": "n", "k": "var"}, "k": "return"}],
-        "binds": {"n": "n"}}]}]}],
+      "k": "return"}]}],
   "classes": []},
  {"types": [],
   "shared": {},

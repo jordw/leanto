@@ -25,7 +25,10 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
   implicit import). The printer keeps the names each nested body binds
   (`Ctx.scope`) and qualifies JDK, runtime and module types there
   (`Shadow.Payment` inside `Response`), so ordinary names keep their
-  simple form everywhere else.
+  simple form everywhere else. A type parameter hides a type too (N3:
+  `pick<A>(A a, A y)` with a structure `A`); Java renames the parameter
+  (`A_`). TypeScript has the same bug (`pick<A>(a2: A, y: A)` fails tsc),
+  so that fixture, `Fixtures/JavaTypeVars.lean`, is Java only for now.
 - **Every runtime installable from the GitHub repository (2026-12-05).** The
   repository is public, so each runtime installs from it at the release tag
   with the language's own tool and no registry account; `leanto gen

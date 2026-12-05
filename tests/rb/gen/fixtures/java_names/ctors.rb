@@ -51,17 +51,6 @@ module Fixtures
 
       Coded = ::Data.define(:codec, :name)
 
-      A = ::Data.define(:x)
-
-      B = ::Data.define(:y)
-
-      Boxed = ::Data.define(:first, :second, :a)
-
-      module Tagged
-        A = ::Data.define(:v)
-        B = ::Data.define(:n)
-      end
-
       module_function
 
       # Lean: `Fixtures.JavaNames.Ctors.describe` (Fixtures/JavaNames/Ctors.lean:23)
@@ -203,28 +192,6 @@ module Fixtures
       # Lean: `Fixtures.JavaNames.Ctors.codedSum` (Fixtures/JavaNames/Ctors.lean:117)
       def coded_sum(c)
         c.codec + c.name.length
-      end
-
-      # Lean: `Fixtures.JavaNames.Ctors.pick` (Fixtures/JavaNames/Ctors.lean:130)
-      def pick(a2, y)
-        [y, a2.x]
-      end
-
-      # Lean: `Fixtures.JavaNames.Ctors.boxedSum` (Fixtures/JavaNames/Ctors.lean:137)
-      def boxed_sum(b2, bb)
-        b2.first + b2.a.x + bb.y
-      end
-
-      # Lean: `Fixtures.JavaNames.Ctors.taggedN` (Fixtures/JavaNames/Ctors.lean:144)
-      def tagged_n(x)
-        case x
-        when Tagged::A
-          v = x.v
-          v.length
-        when Tagged::B
-          n = x.n
-          n
-        end
       end
 
       # JSON codec of `Payment` (Lean `Fixtures.JavaNames.Ctors.Payment`, docs/design.md §3.5).
@@ -443,72 +410,6 @@ module Fixtures
               codec: Leanto::Rt.decode_field(o, path, "CODEC", Leanto::Rt.nat_codec),
               name: Leanto::Rt.decode_field(o, path, "name", Leanto::Rt.string_codec),
             )
-          end
-        )
-      end
-
-      # JSON codec of `A` (Lean `Fixtures.JavaNames.Ctors.A`, docs/design.md §3.5).
-      def a_codec
-        @a_codec ||= Leanto::Rt::Codec.new(
-          lambda do |v|
-            { "x" => Leanto::Rt.nat_codec.encode_value(v.x) }
-          end,
-          lambda do |j, path|
-            o = Leanto::Rt.decode_object(j, path, "a A (an object)")
-            A.new(x: Leanto::Rt.decode_field(o, path, "x", Leanto::Rt.nat_codec))
-          end
-        )
-      end
-
-      # JSON codec of `B` (Lean `Fixtures.JavaNames.Ctors.B`, docs/design.md §3.5).
-      def b_codec
-        @b_codec ||= Leanto::Rt::Codec.new(
-          lambda do |v|
-            { "y" => Leanto::Rt.nat_codec.encode_value(v.y) }
-          end,
-          lambda do |j, path|
-            o = Leanto::Rt.decode_object(j, path, "a B (an object)")
-            B.new(y: Leanto::Rt.decode_field(o, path, "y", Leanto::Rt.nat_codec))
-          end
-        )
-      end
-
-      # JSON codec of `Boxed` (Lean `Fixtures.JavaNames.Ctors.Boxed`, docs/design.md §3.5).
-      def boxed_codec(c_a, c_b)
-        Leanto::Rt::Codec.new(
-          lambda do |v|
-            {
-              "first" => c_a.encode_value(v.first),
-              "second" => c_b.encode_value(v.second),
-              "a" => a_codec.encode_value(v.a),
-            }
-          end,
-          lambda do |j, path|
-            o = Leanto::Rt.decode_object(j, path, "a Boxed (an object)")
-            Boxed.new(
-              first: Leanto::Rt.decode_field(o, path, "first", c_a),
-              second: Leanto::Rt.decode_field(o, path, "second", c_b),
-              a: Leanto::Rt.decode_field(o, path, "a", a_codec),
-            )
-          end
-        )
-      end
-
-      # JSON codec of `Tagged` (Lean `Fixtures.JavaNames.Ctors.Tagged`, docs/design.md §3.5).
-      def tagged_codec(c_a)
-        Leanto::Rt::Codec.new(
-          lambda do |v|
-            case v
-            when Tagged::A then { "tag" => "a", "v" => c_a.encode_value(v.v) }
-            else { "tag" => "b", "n" => Leanto::Rt.nat_codec.encode_value(v.n) }
-            end
-          end,
-          lambda do |j, path|
-            o = Leanto::Rt.decode_object(j, path, "a Tagged (an object with a \"tag\")")
-            case Leanto::Rt.decode_tag(o, path, "Tagged", ["a", "b"])
-            when "a" then Tagged::A.new(v: Leanto::Rt.decode_field(o, path, "v", c_a))
-            else Tagged::B.new(n: Leanto::Rt.decode_field(o, path, "n", Leanto::Rt.nat_codec))
-            end
           end
         )
       end

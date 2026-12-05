@@ -4,7 +4,6 @@ package fixtures.javanames;
 import java.math.BigInteger;
 import leanto.rt.Codec;
 import leanto.rt.Codecs;
-import leanto.rt.Pair;
 import leanto.rt.Result;
 import leanto.rt.Rt;
 
@@ -449,122 +448,6 @@ public final class Ctors {
     }
   }
 
-  /** Lean: `Fixtures.JavaNames.Ctors.A` */
-  public record A(BigInteger x) {
-    /** JSON codec of `A` (Lean `Fixtures.JavaNames.Ctors.A`, docs/design.md §3.5). */
-    public static final Codec<Ctors.A> CODEC = Codec.of(
-        (v, out) -> {
-          out.append('{');
-          Codecs.key(out, "x");
-          Codecs.NAT.encodeInto(v.x(), out);
-          out.append('}');
-        },
-        (j, path) -> {
-          var o = Codecs.decodeObject(j, path, "a A (an object)");
-          return new Ctors.A(Codecs.decodeField(o, path, "x", Codecs.NAT));
-        });
-
-    /** This value as JSON text (docs/design.md §3.5). */
-    public java.lang.String toJson() {
-      return CODEC.encode(this);
-    }
-
-    /** A value from JSON text; throws `DecodeError` naming the JSON path of the first malformed value. */
-    public static Ctors.A fromJson(java.lang.String text) {
-      return CODEC.decode(text);
-    }
-  }
-
-  /** Lean: `Fixtures.JavaNames.Ctors.B` */
-  public record B(BigInteger y) {
-    /** JSON codec of `B` (Lean `Fixtures.JavaNames.Ctors.B`, docs/design.md §3.5). */
-    public static final Codec<Ctors.B> CODEC = Codec.of(
-        (v, out) -> {
-          out.append('{');
-          Codecs.key(out, "y");
-          Codecs.NAT.encodeInto(v.y(), out);
-          out.append('}');
-        },
-        (j, path) -> {
-          var o = Codecs.decodeObject(j, path, "a B (an object)");
-          return new Ctors.B(Codecs.decodeField(o, path, "y", Codecs.NAT));
-        });
-
-    /** This value as JSON text (docs/design.md §3.5). */
-    public java.lang.String toJson() {
-      return CODEC.encode(this);
-    }
-
-    /** A value from JSON text; throws `DecodeError` naming the JSON path of the first malformed value. */
-    public static Ctors.B fromJson(java.lang.String text) {
-      return CODEC.decode(text);
-    }
-  }
-
-  /** Lean: `Fixtures.JavaNames.Ctors.Boxed` */
-  public record Boxed<A_, B_>(A_ first, B_ second, A a) {
-    /** JSON codec of `Boxed` (Lean `Fixtures.JavaNames.Ctors.Boxed`, docs/design.md §3.5). */
-    public static <A_, B_> Codec<Ctors.Boxed<A_, B_>> codec(Codec<A_> cA_, Codec<B_> cB_) {
-      return Codec.of(
-        (v, out) -> {
-          out.append('{');
-          Codecs.key(out, "first");
-          cA_.encodeInto(v.first(), out);
-          out.append(',');
-          Codecs.key(out, "second");
-          cB_.encodeInto(v.second(), out);
-          out.append(',');
-          Codecs.key(out, "a");
-          Ctors.A.CODEC.encodeInto(v.a(), out);
-          out.append('}');
-        },
-        (j, path) -> {
-          var o = Codecs.decodeObject(j, path, "a Boxed (an object)");
-          return new Ctors.Boxed<A_, B_>(Codecs.decodeField(o, path, "first", cA_), Codecs.decodeField(o, path, "second", cB_), Codecs.decodeField(o, path, "a", Ctors.A.CODEC));
-        });
-    }
-  }
-
-  /** Lean: `Fixtures.JavaNames.Ctors.Tagged` */
-  public sealed interface Tagged<A_> {
-    record A<A_>(A_ v) implements Tagged<A_> {}
-    record B<A_>(BigInteger n) implements Tagged<A_> {}
-
-    /** JSON codec of `Tagged` (Lean `Fixtures.JavaNames.Ctors.Tagged`, docs/design.md §3.5). */
-    public static <A_> Codec<Ctors.Tagged<A_>> codec(Codec<A_> cA_) {
-      return Codec.of(
-        (v, out) -> {
-          switch (v) {
-            case Ctors.Tagged.A<A_> c -> {
-              out.append('{');
-              Codecs.key(out, "tag");
-              Codecs.str(out, "a");
-              out.append(',');
-              Codecs.key(out, "v");
-              cA_.encodeInto(c.v(), out);
-              out.append('}');
-            }
-            case Ctors.Tagged.B<A_> c -> {
-              out.append('{');
-              Codecs.key(out, "tag");
-              Codecs.str(out, "b");
-              out.append(',');
-              Codecs.key(out, "n");
-              Codecs.NAT.encodeInto(c.n(), out);
-              out.append('}');
-            }
-          }
-        },
-        (j, path) -> {
-          var o = Codecs.decodeObject(j, path, "a Tagged (an object with a \"tag\")");
-          return switch (Codecs.decodeTag(o, path, "Tagged", "a", "b")) {
-            case 0 -> new Ctors.Tagged.A<A_>(Codecs.decodeField(o, path, "v", cA_));
-            default -> new Ctors.Tagged.B<A_>(Codecs.decodeField(o, path, "n", Codecs.NAT));
-          };
-        });
-    }
-  }
-
   /** Lean: `Fixtures.JavaNames.Ctors.describe` (Fixtures/JavaNames/Ctors.lean:23) */
   public static java.lang.String describe(Response x) {
     switch (x) {
@@ -700,27 +583,5 @@ public final class Ctors {
   /** Lean: `Fixtures.JavaNames.Ctors.codedSum` (Fixtures/JavaNames/Ctors.lean:117) */
   public static BigInteger codedSum(Coded c) {
     return c.CODEC_().add(Rt.stringLength(c.name()));
-  }
-
-  /** Lean: `Fixtures.JavaNames.Ctors.pick` (Fixtures/JavaNames/Ctors.lean:130) */
-  public static <A_> Pair<A_, BigInteger> pick(A a2, A_ y) {
-    return new Pair<>(y, a2.x());
-  }
-
-  /** Lean: `Fixtures.JavaNames.Ctors.boxedSum` (Fixtures/JavaNames/Ctors.lean:137) */
-  public static <B_> BigInteger boxedSum(Boxed<BigInteger, B_> b2, B bb) {
-    return b2.first().add(b2.a().x()).add(bb.y());
-  }
-
-  /** Lean: `Fixtures.JavaNames.Ctors.taggedN` (Fixtures/JavaNames/Ctors.lean:144) */
-  public static BigInteger taggedN(Tagged<java.lang.String> x) {
-    switch (x) {
-      case Tagged.A(var v) -> {
-        return Rt.stringLength(v);
-      }
-      case Tagged.B(var n) -> {
-        return n;
-      }
-    }
   }
 }

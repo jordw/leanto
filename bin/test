@@ -22,7 +22,8 @@
 #   7. Go: generated code (tests/go/gen) is gofmt-clean
 #      and passes go vet, staticcheck -checks all and go build; then the Go
 #      behaviour tests (go test in tests/go)
-#   8. Java: snapshot (tests/java/gen), javac
+#   8. Java: snapshot (tests/java/gen), javac (also over Fixtures.JavaTypeVars,
+#      generated on its own: Java only)
 #      -Xlint:all -Werror, the JUnit 5 tests
 #   2b. explore: tests/explore/run.sh (Paxos and its mutants, bounded
 #      exhaustive exploration) must give the expected verdicts, and its
@@ -228,6 +229,9 @@ dev sh -c 'set -e
 echo "== java snapshot"
 devpkg lake exe leanto gen Fixtures --to java --out "/work/$rel/javagen" > /dev/null
 check "$tmp/javagen" tests/java/gen
+# Java only: types named like type parameters (Fixtures/JavaTypeVars.lean),
+# compiled on its own below
+devpkg lake exe leanto gen Fixtures.JavaTypeVars --to java --out "/work/$rel/javatv" > /dev/null
 # --- python ---
 echo "== python: snapshot"
 devpkg lake exe leanto gen Fixtures --to py --out "/work/$rel/pygen" > /dev/null
@@ -251,6 +255,7 @@ echo "== javac -Xlint:all -Werror"
 dev sh -c 'set -e
   jc() { javac --release 21 -Xlint:all -Werror -encoding UTF-8 "$@"; }
   jc -d "$1/jout" $(find "$1/javagen" -name "*.java" | sort)
+  jc -d "$1/jtvout" $(find "$1/javatv" -name "*.java" | sort)
   jc -cp "$1/jout:$JUNIT_JAR" -d "$1/jout" tests/java/*.java' sh "$rel"
 echo "== junit"
 dev java -jar /opt/junit/junit-platform-console-standalone.jar execute --class-path "$rel/jout" \
