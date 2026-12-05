@@ -9,14 +9,14 @@ require_relative "../billing/money"
 module Billing
   module Invoice
     module DiscountKind
-      Percent = ::Data.define(:bps)
-      Amount = ::Data.define(:cents)
+      Percent = ::Data.define(:bps) { include ::Billing::Invoice::DiscountKind }
+      Amount = ::Data.define(:cents) { include ::Billing::Invoice::DiscountKind }
     end
 
     module CouponDuration
-      Once = ::Data.define
-      Repeating = ::Data.define(:cycles)
-      Forever = ::Data.define
+      Once = ::Data.define { include ::Billing::Invoice::CouponDuration }
+      Repeating = ::Data.define(:cycles) { include ::Billing::Invoice::CouponDuration }
+      Forever = ::Data.define { include ::Billing::Invoice::CouponDuration }
     end
 
     Coupon = ::Data.define(:code, :kind, :duration)
@@ -92,6 +92,8 @@ module Billing
         else
           false
         end
+      else
+        ::Leanto::Rt.bad_ctor(x, "Billing.CouponDuration")
       end
     end
 
@@ -104,6 +106,7 @@ module Billing
 
     # Lean: `Billing.discountOf` (Billing/Invoice.lean:41)
     def discount_of(k, subtotal)
+      ::Leanto::Rt.int!(subtotal)
       x3 = 0
       if subtotal <= x3
         return x3
@@ -124,6 +127,8 @@ module Billing
           else
             return x7
           end
+        else
+          ::Leanto::Rt.bad_ctor(k, "Billing.DiscountKind")
         end
       end
       x9 = ::Billing::Money.percent_of(subtotal, y)
@@ -143,12 +148,15 @@ module Billing
 
     # Lean: `Billing.taxOf` (Billing/Invoice.lean:60)
     def tax_of(r, taxable)
+      ::Leanto::Rt.int!(taxable)
       x = r.mode
       case x
       when :exclusive
         ::Billing::Money.percent_of(taxable, r.bps)
       when :inclusive
         taxable - ::Billing::Money.div_round(taxable * 10000, 10000 + r.bps)
+      else
+        ::Leanto::Rt.bad_ctor(x, "Billing.TaxMode")
       end
     end
 
@@ -168,6 +176,8 @@ module Billing
         "paid"
       when :void
         "void"
+      else
+        ::Leanto::Rt.bad_ctor(x, "Billing.InvoiceStatus")
       end
     end
 
@@ -180,6 +190,8 @@ module Billing
         "prorationCharge"
       when :proration_credit
         "prorationCredit"
+      else
+        ::Leanto::Rt.bad_ctor(x, "Billing.LineKind")
       end
     end
 
@@ -192,6 +204,7 @@ module Billing
 
     # Lean: `Billing.couponDiscount` (Billing/Invoice.lean:113)
     def coupon_discount(coupon, subtotal)
+      ::Leanto::Rt.int!(subtotal)
       if coupon.nil?
         0
       else
@@ -202,16 +215,23 @@ module Billing
 
     # Lean: `Billing.withTax` (Billing/Invoice.lean:119)
     def with_tax(mode, taxable, t)
+      ::Leanto::Rt.int!(taxable)
+      ::Leanto::Rt.int!(t)
       case mode
       when :exclusive
         taxable + t
       when :inclusive
         taxable
+      else
+        ::Leanto::Rt.bad_ctor(mode, "Billing.TaxMode")
       end
     end
 
     # Lean: `Billing.buildInvoice` (Billing/Invoice.lean:125)
     def build_invoice(number2, day, currency, lines, coupon, tax, credit)
+      ::Leanto::Rt.nat!(number2)
+      ::Leanto::Rt.nat!(day)
+      ::Leanto::Rt.nat!(credit)
       subtotal = ::Billing::Money.sum_amounts(lines.map { |x| x.amount })
       discount = coupon_discount(coupon, subtotal)
       taxable = subtotal - discount
@@ -241,6 +261,7 @@ module Billing
 
     # Lean: `Billing.refund` (Billing/Invoice.lean:143)
     def refund(inv, amount)
+      ::Leanto::Rt.nat!(amount)
       x3 = inv.status
       if !inst_b_eq_invoice_status().beq.(x3, :paid)
         ::Leanto::Rt::Err.new("invoice " + inv.number.to_s + " is not paid")
@@ -268,7 +289,11 @@ module Billing
             "tag" => "percent",
             "bps" => ::Leanto::Rt.nat_codec.encode_value(v.bps),
           }
-          else { "tag" => "amount", "cents" => ::Leanto::Rt.nat_codec.encode_value(v.cents) }
+          when DiscountKind::Amount then {
+            "tag" => "amount",
+            "cents" => ::Leanto::Rt.nat_codec.encode_value(v.cents),
+          }
+          else ::Leanto::Rt.bad_ctor(v, "Billing.DiscountKind")
           end
         end,
         lambda do |j, path|
@@ -295,7 +320,8 @@ module Billing
             "tag" => "repeating",
             "cycles" => ::Leanto::Rt.nat_codec.encode_value(v.cycles),
           }
-          else { "tag" => "forever" }
+          when CouponDuration::Forever then { "tag" => "forever" }
+          else ::Leanto::Rt.bad_ctor(v, "Billing.CouponDuration")
           end
         end,
         lambda do |j, path|

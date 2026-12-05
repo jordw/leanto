@@ -13,21 +13,27 @@ module Fixtures
 
     # Lean: `Fixtures.Finite.finAdd` (Fixtures/Finite.lean:11)
     def fin_add(a, b)
+      ::Leanto::Rt.nat!(a)
+      ::Leanto::Rt.nat!(b)
       ::Fixtures::LeanLib.fin_add(7, a, b)
     end
 
     # Lean: `Fixtures.Finite.finOps` (Fixtures/Finite.lean:14)
     def fin_ops(a, b)
+      ::Leanto::Rt.nat!(a)
+      ::Leanto::Rt.nat!(b)
       [::Fixtures::LeanLib.fin_mul(5, a, b), [::Fixtures::LeanLib.fin_sub(5, a, b), [4, a < b]]]
     end
 
     # Lean: `Fixtures.Finite.at?` (Fixtures/Finite.lean:17)
     def at_(xs, i)
+      ::Leanto::Rt.nat!(i)
       xs[i]
     end
 
     # Lean: `Fixtures.Finite.sumFin` (Fixtures/Finite.lean:20)
     def sum_fin(n)
+      ::Leanto::Rt.nat!(n)
       ::Fixtures::LeanLib.list_of_fn(n, ->(i_1) { i_1 }).reduce(0) { |acc, i| acc + i }
     end
 
@@ -38,6 +44,7 @@ module Fixtures
 
     # Lean: `Fixtures.Finite.vecOps` (Fixtures/Finite.lean:24)
     def vec_ops(v, i)
+      ::Leanto::Rt.nat!(i)
       x8 = ::Leanto::Rt.array_set(v, i, 10)
       [::Leanto::Rt.array_foldl(->(x1, x2) { x1 + x2 }, 0, x8, 0, x8.length), v[i]]
     end

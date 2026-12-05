@@ -78,17 +78,20 @@ module Shelf
 
     # Lean: `Shelf.Table.lookup` (Shelf/Table.lean:18)
     def lookup(i)
+      ::Leanto::Rt.nat!(i)
       x2 = tbl()
       ::Leanto::Rt.panic_unless(i < x2.length, "Error: index out of bounds", ::Leanto::Rt.get_bang(::Shelf::LeanLib.inst_inhabited_nat(), x2, i))
     end
 
     # Lean: `Shelf.Table.lstSum` (Shelf/Table.lean:20)
     def lst_sum(k)
+      ::Leanto::Rt.nat!(k)
       ::Leanto::Rt.take(k, lst()).reduce(0) { |x1, x2| x1 + x2 }
     end
 
     # Lean: `Shelf.Table.orNothing` (Shelf/Table.lean:22)
     def or_nothing(n)
+      ::Leanto::Rt.nat!(n)
       x = nothing()
       if x.nil?
         n
@@ -100,6 +103,7 @@ module Shelf
 
     # Lean: `Shelf.Table.grow` (Shelf/Table.lean:25)
     def grow(n)
+      ::Leanto::Rt.nat!(n)
       a = tbl()
       x4 = grow_legacy_range_for_in_loop(::Shelf::LeanLib::Std_Legacy_Range.new(start: 0, stop: n, step: 1), a, 0)
       ::Leanto::Rt.array_extract(x4, 295, x4.length)
@@ -107,6 +111,7 @@ module Shelf
 
     # Lean: `Shelf.Table.logPush` (Shelf/Table.lean:30)
     def log_push(k)
+      ::Leanto::Rt.nat!(k)
       l = start_log()
       Log.new(items: [*l.items, k], n: l.n + 1)
     end

@@ -8,8 +8,8 @@ require_relative "../fixtures/lean_lib"
 module Examples
   module Semver
     module Ident
-      Num = ::Data.define(:n)
-      Alnum = ::Data.define(:s)
+      Num = ::Data.define(:n) { include ::Examples::Semver::Ident }
+      Alnum = ::Data.define(:s) { include ::Examples::Semver::Ident }
     end
 
     Version = ::Data.define(:major, :minor, :patch, :pre, :build)
@@ -306,6 +306,8 @@ module Examples
       when Ident::Alnum
         s = x.s
         s
+      else
+        ::Leanto::Rt.bad_ctor(x, "Examples.Semver.Ident")
       end
     end
 
@@ -343,6 +345,8 @@ module Examples
           end
         when Ident::Alnum
           :lt
+        else
+          ::Leanto::Rt.bad_ctor(x2, "Examples.Semver.Ident")
         end
       when Ident::Alnum
         s2 = x.s
@@ -352,7 +356,11 @@ module Examples
         when Ident::Alnum
           s3 = x2.s
           ::Fixtures::LeanLib.leanto_impl_string_compare(s2, s3)
+        else
+          ::Leanto::Rt.bad_ctor(x2, "Examples.Semver.Ident")
         end
+      else
+        ::Leanto::Rt.bad_ctor(x, "Examples.Semver.Ident")
       end
     end
 
@@ -445,6 +453,8 @@ module Examples
         o != :lt
       when :eq
         o == :eq
+      else
+        ::Leanto::Rt.bad_ctor(x2, "Examples.Semver.Op")
       end
     end
 
@@ -561,7 +571,8 @@ module Examples
         lambda do |v|
           case v
           when Ident::Num then { "tag" => "num", "n" => ::Leanto::Rt.nat_codec.encode_value(v.n) }
-          else { "tag" => "alnum", "s" => v.s }
+          when Ident::Alnum then { "tag" => "alnum", "s" => v.s }
+          else ::Leanto::Rt.bad_ctor(v, "Examples.Semver.Ident")
           end
         end,
         lambda do |j, path|

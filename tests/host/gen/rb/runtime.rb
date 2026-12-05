@@ -559,6 +559,28 @@ module Leanto
       v
     end
 
+    # Checks of values from host code, where generated code takes them (the
+    # arguments of `@[leanto]` functions) and where codecs encode them: a
+    # value of the wrong kind raises ArgumentError, as Lean would not accept
+    # it. Each returns the value.
+    def bad_value(v, what) = raise(ArgumentError, "leanto: expected #{what}, got #{v.inspect[0, 100]}")
+
+    # Not a value of the (enum-like or union) type `type`: no constructor
+    # matched, which no Lean value does.
+    def bad_ctor(v, type) = bad_value(v, "a #{type}")
+
+    def nat!(v) = v.is_a?(Integer) && v >= 0 ? v : bad_value(v, "a Nat (an Integer, at least 0)")
+
+    def int!(v) = v.is_a?(Integer) ? v : bad_value(v, "an Int (an Integer)")
+
+    def uint!(v, bits)
+      v.is_a?(Integer) && v >= 0 && (v >> bits).zero? ? v : bad_value(v, "a UInt#{bits} (an Integer from 0 to 2^#{bits} - 1)")
+    end
+
+    def n53!(v) = v.is_a?(Integer) && v >= 0 && v <= MAX53 ? v : bad_value(v, "a Nat53 (an Integer from 0 to 2^53 - 1)")
+
+    def i53!(v) = v.is_a?(Integer) && v.abs <= MAX53 ? v : bad_value(v, "an Int53 (an Integer of magnitude below 2^53)")
+
     # Code that Lean proved unreachable.
     def unreachable = raise("leanto: unreachable code was reached")
 
@@ -725,17 +747,16 @@ module Leanto
       j.to_i
     end
 
-    ENC_BIG = ->(v) { v.to_s }
     ID = ->(v) { v }
 
     # `Nat`: a string of decimal digits, `"0"` or without leading zeros.
-    NAT_CODEC = Codec.new(ENC_BIG, ->(j, path) { decode_big(j, path, "a Nat", false) })
+    NAT_CODEC = Codec.new(->(v) { nat!(v).to_s }, ->(j, path) { decode_big(j, path, "a Nat", false) })
     # `Int`: a string of decimal digits with an optional `-` (never `"-0"`).
-    INT_CODEC = Codec.new(ENC_BIG, ->(j, path) { decode_big(j, path, "an Int", true) })
+    INT_CODEC = Codec.new(->(v) { int!(v).to_s }, ->(j, path) { decode_big(j, path, "an Int", true) })
     # `Nat53`: a JSON number.
-    N53_CODEC = Codec.new(ID, ->(j, path) { decode_53(j, path, "a Nat53 (a whole number from 0 to 2^53 - 1)", false) })
+    N53_CODEC = Codec.new(->(v) { n53!(v) }, ->(j, path) { decode_53(j, path, "a Nat53 (a whole number from 0 to 2^53 - 1)", false) })
     # `Int53`: a JSON number.
-    I53_CODEC = Codec.new(ID, lambda { |j, path|
+    I53_CODEC = Codec.new(->(v) { i53!(v) }, lambda { |j, path|
       decode_53(j, path, "an Int53 (a whole number of magnitude below 2^53)", true)
     })
     BOOL_CODEC = Codec.new(ID, ->(j, path) { [true, false].include?(j) ? j : fail_decode(path, "a boolean", j) })
@@ -767,7 +788,7 @@ module Leanto
     def unit_codec = UNIT_CODEC
 
     UINT_CODECS = [8, 16, 32, 64].to_h do |bits|
-      [bits, Codec.new(ENC_BIG, lambda { |j, path|
+      [bits, Codec.new(->(v) { uint!(v, bits).to_s }, lambda { |j, path|
         n = decode_big(j, path, "a UInt#{bits}", false)
         raise DecodeError.new(path, "#{n} is out of range for UInt#{bits}") if n >> bits != 0
 
@@ -888,7 +909,7 @@ module Leanto
     def enum_codec(type, table)
       syms = table.invert.freeze
       Codec.new(
-        ->(v) { syms.fetch(v) },
+        ->(v) { syms.fetch(v) { bad_ctor(v, type) } },
         lambda { |j, path|
           table.fetch(j) { fail_decode(path, constructors(type, table.keys), j) }
         }

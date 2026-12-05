@@ -19,11 +19,13 @@ module Fixtures
 
     # Lean: `Fixtures.Visibility.roundUp` (Fixtures/Visibility.lean:22)
     def round_up(n)
+      ::Leanto::Rt.nat!(n)
       ::Leanto::Rt.nat_div(n + 9, 10) * 10
     end
 
     # Lean: `_private.Fixtures.Visibility.0.Fixtures.Visibility.label` (Fixtures/Visibility.lean:28)
     def _private_fixtures_visibility_0_fixtures_visibility_label(n)
+      ::Leanto::Rt.nat!(n)
       n.to_s + " cents"
     end
 

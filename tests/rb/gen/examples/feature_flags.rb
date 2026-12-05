@@ -20,6 +20,7 @@ module Examples
 
     # Lean: `Examples.FeatureFlags.inRollout` (Examples/FeatureFlags.lean:23)
     def in_rollout(flag, user_id, percent)
+      ::Leanto::Rt.nat!(percent)
       bucket(flag, user_id) < percent
     end
   end

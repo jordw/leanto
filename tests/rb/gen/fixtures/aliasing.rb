@@ -292,17 +292,20 @@ module Fixtures
 
     # Lean: `Fixtures.Aliasing.holdRun` (Fixtures/Aliasing.lean:141)
     def hold_run(h, k)
+      ::Leanto::Rt.nat!(k)
       hold_go(h, k)
     end
 
     # Lean: `Fixtures.Aliasing.holdStep` (Fixtures/Aliasing.lean:144)
     def hold_step(h, i)
+      ::Leanto::Rt.nat!(i)
       x2 = [*h.log, i]
       Hold.new(log: ::Leanto::Rt.panic_unless(0 < x2.length, "Error: index out of bounds", ::Leanto::Rt.array_set(x2, 0, i)), tags: h.tags, n: h.n + 1)
     end
 
     # Lean: `Fixtures.Aliasing.runAlias` (Fixtures/Aliasing.lean:148)
     def run_alias(w, n)
+      ::Leanto::Rt.nat!(n)
       x27 = ::Fixtures::LeanLib.inst_to_string_string()
       x28 = ::Fixtures::LeanLib.inst_to_string_nat()
       if w == "after"

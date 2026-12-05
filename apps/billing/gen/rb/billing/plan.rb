@@ -91,6 +91,7 @@ module Billing
 
     # Lean: `Billing.Plan.price` (Billing/Plan.lean:32)
     def price(p, seats)
+      ::Leanto::Rt.nat!(seats)
       p.base_price + p.seat_price * ::Leanto::Rt.nat_sub(seats, p.included_seats)
     end
 
@@ -101,12 +102,16 @@ module Billing
 
     # Lean: `Billing.periodFrom` (Billing/Plan.lean:44)
     def period_from(interval, anchor, start)
+      ::Leanto::Rt.nat!(anchor)
+      ::Leanto::Rt.nat!(start)
       d = ::Billing::Calendar.date_of_days(start)
       case interval
       when :month
         y = 1
       when :year
         y = 12
+      else
+        ::Leanto::Rt.bad_ctor(interval, "Billing.Interval")
       end
       next2 = ::Billing::Calendar.date_add_months(d, y)
       x3 = next2.year
@@ -122,6 +127,7 @@ module Billing
 
     # Lean: `Billing.Period.remaining` (Billing/Plan.lean:57)
     def period_remaining(p, day)
+      ::Leanto::Rt.nat!(day)
       x = p.stop
       x2 = p.start
       if day <= x2
@@ -133,6 +139,8 @@ module Billing
 
     # Lean: `Billing.prorate` (Billing/Plan.lean:69)
     def prorate(amount, p, day)
+      ::Leanto::Rt.nat!(amount)
+      ::Leanto::Rt.nat!(day)
       ::Billing::Money.div_round(amount * period_remaining(p, day), period_length(p))
     end
 

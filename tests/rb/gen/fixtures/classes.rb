@@ -48,6 +48,7 @@ module Fixtures
 
     # Lean: `Fixtures.Classes.countNat` (Fixtures/Classes.lean:21)
     def count_nat(n, ns)
+      ::Leanto::Rt.nat!(n)
       count_eq(::Fixtures::LeanLib.inst_b_eq_of_decidable_eq(->(a, b) { a == b }), n, ns)
     end
 
@@ -58,6 +59,8 @@ module Fixtures
 
     # Lean: `Fixtures.Classes.larger` (Fixtures/Classes.lean:26)
     def larger(a, b)
+      ::Leanto::Rt.nat!(a)
+      ::Leanto::Rt.nat!(b)
       if a <= b
         b
       else
@@ -67,6 +70,8 @@ module Fixtures
 
     # Lean: `Fixtures.Classes.order` (Fixtures/Classes.lean:28)
     def order(a, b)
+      ::Leanto::Rt.nat!(a)
+      ::Leanto::Rt.nat!(b)
       if a < b
         :lt
       elsif a == b
@@ -83,6 +88,7 @@ module Fixtures
 
     # Lean: `Fixtures.Classes.double` (Fixtures/Classes.lean:32)
     def double(n)
+      ::Leanto::Rt.nat!(n)
       n + n
     end
 

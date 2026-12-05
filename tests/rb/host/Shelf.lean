@@ -4,3 +4,4 @@ import Shelf.Array
 import Shelf.Rb
 import Shelf.Table
 import Shelf.Deep
+import Shelf.Host

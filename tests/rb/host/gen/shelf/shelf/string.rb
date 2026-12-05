@@ -24,12 +24,14 @@ module Shelf
 
     # Lean: `Shelf.String.build` (Shelf/String.lean:5)
     def build(n)
+      ::Leanto::Rt.nat!(n)
       s = ""
       build_legacy_range_for_in_loop(::Shelf::LeanLib::Std_Legacy_Range.new(start: 0, stop: n, step: 1), s, 0)
     end
 
     # Lean: `Shelf.String.reps` (Shelf/String.lean:10)
     def reps(n)
+      ::Leanto::Rt.nat!(n)
       ::Array.new(n, 7)
     end
 

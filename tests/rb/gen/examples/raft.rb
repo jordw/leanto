@@ -10,10 +10,10 @@ module Examples
     Entry = ::Data.define(:term, :cmd)
 
     module Msg
-      RequestVote = ::Data.define(:term, :last_index, :last_term)
-      Vote = ::Data.define(:term, :granted)
-      AppendEntries = ::Data.define(:term, :prev_index, :prev_term, :entries, :commit)
-      AppendReply = ::Data.define(:term, :success, :index)
+      RequestVote = ::Data.define(:term, :last_index, :last_term) { include ::Examples::Raft::Msg }
+      Vote = ::Data.define(:term, :granted) { include ::Examples::Raft::Msg }
+      AppendEntries = ::Data.define(:term, :prev_index, :prev_term, :entries, :commit) { include ::Examples::Raft::Msg }
+      AppendReply = ::Data.define(:term, :success, :index) { include ::Examples::Raft::Msg }
     end
 
     Packet = ::Data.define(:src, :dst, :msg)
@@ -23,10 +23,10 @@ module Examples
     Node = ::Data.define(:id, :peers, :current_term, :voted_for, :log, :role, :commit_index, :leader, :heard, :votes, :next_index, :match_index)
 
     module Event
-      ElectionTimeout = ::Data.define
-      Heartbeat = ::Data.define
-      ClientRequest = ::Data.define(:cmd)
-      Recv = ::Data.define(:p)
+      ElectionTimeout = ::Data.define { include ::Examples::Raft::Event }
+      Heartbeat = ::Data.define { include ::Examples::Raft::Event }
+      ClientRequest = ::Data.define(:cmd) { include ::Examples::Raft::Event }
+      Recv = ::Data.define(:p) { include ::Examples::Raft::Event }
     end
 
     Config = ::Data.define(:size, :timeout_pct, :heartbeat_pct, :client_pct, :crash_pct, :partition_pct, :drop_pct, :dup_pct)
@@ -121,6 +121,8 @@ module Examples
       when Msg::AppendReply
         term4 = x.term
         term4
+      else
+        ::Leanto::Rt.bad_ctor(x, "Examples.Raft.Msg")
       end
     end
 
@@ -147,6 +149,7 @@ module Examples
 
     # Lean: `Examples.Raft.Node.init` (Examples/Raft.lean:94)
     def node_init(id, peers)
+      ::Leanto::Rt.nat!(id)
       x2 = nil
       x11 = ::Leanto::Rt.map_empty()
       Node.new(id:, peers:, current_term: 0, voted_for: x2, log: [], role: :follower, commit_index: 0, leader: x2, heard: false, votes: [], next_index: x11, match_index: x11)
@@ -493,12 +496,17 @@ module Examples
           success = msg.success
           index = msg.index
           on_append_reply(n3, src, term4, success, index)
+        else
+          ::Leanto::Rt.bad_ctor(msg, "Examples.Raft.Msg")
         end
+      else
+        ::Leanto::Rt.bad_ctor(x, "Examples.Raft.Event")
       end
     end
 
     # Lean: `Examples.Raft.nextSeed` (Examples/Raft.lean:227)
     def next_seed(s)
+      ::Leanto::Rt.uint!(s, 64)
       (((s * 6364136223846793005) & 0xFFFF_FFFF_FFFF_FFFF) + 1442695040888963407) & 0xFFFF_FFFF_FFFF_FFFF
     end
 
@@ -555,6 +563,7 @@ module Examples
 
     # Lean: `Examples.Raft.Cluster.apply` (Examples/Raft.lean:282)
     def cluster_apply(c, i, e)
+      ::Leanto::Rt.nat!(i)
       x = c.nodes
       if i < x.length
         x4 = x[i]
@@ -571,12 +580,14 @@ module Examples
 
     # Lean: `Examples.Raft.Cluster.init` (Examples/Raft.lean:289)
     def cluster_init(cfg, seed)
+      ::Leanto::Rt.uint!(seed, 64)
       ids = (0...cfg.size).to_a
       Cluster.new(nodes: ids.map { |i| node_init(i, ids.select { |x4| x4 != i }) }, inflight: [], seed:, side: ids.map { |_x| false }, heal_at: 0, steps: 0, delivered: 0, dropped: 0, duplicated: 0, crashes: 0, partitions: 0, requests: 0, elections: [], committed: [], safe: true, complete: true)
     end
 
     # Lean: `Examples.Raft.Cluster.request` (Examples/Raft.lean:294)
     def cluster_request(c, start)
+      ::Leanto::Rt.nat!(start)
       x = inst_inhabited_node()
       x2 = c.nodes
       n = x2.length
@@ -686,6 +697,7 @@ module Examples
 
     # Lean: `Examples.Raft.Cluster.run` (Examples/Raft.lean:348)
     def cluster_run(cfg, c, x)
+      ::Leanto::Rt.nat!(x)
       while true
         if x == 0
           return c
@@ -699,6 +711,8 @@ module Examples
 
     # Lean: `Examples.Raft.simulate` (Examples/Raft.lean:352)
     def simulate(cfg, seed, steps)
+      ::Leanto::Rt.uint!(seed, 64)
+      ::Leanto::Rt.nat!(steps)
       cluster_run(cfg, cluster_init(cfg, seed), steps)
     end
 
@@ -804,12 +818,13 @@ module Examples
             "entries" => ::Leanto::Rt.list_codec(entry_codec).encode_value(v.entries),
             "commit" => ::Leanto::Rt.nat_codec.encode_value(v.commit),
           }
-          else {
+          when Msg::AppendReply then {
             "tag" => "appendReply",
             "term" => ::Leanto::Rt.nat_codec.encode_value(v.term),
             "success" => v.success,
             "index" => ::Leanto::Rt.nat_codec.encode_value(v.index),
           }
+          else ::Leanto::Rt.bad_ctor(v, "Examples.Raft.Msg")
           end
         end,
         lambda do |j, path|
@@ -914,7 +929,8 @@ module Examples
           when Event::ElectionTimeout then { "tag" => "electionTimeout" }
           when Event::Heartbeat then { "tag" => "heartbeat" }
           when Event::ClientRequest then { "tag" => "clientRequest", "cmd" => v.cmd }
-          else { "tag" => "recv", "p" => packet_codec.encode_value(v.p) }
+          when Event::Recv then { "tag" => "recv", "p" => packet_codec.encode_value(v.p) }
+          else ::Leanto::Rt.bad_ctor(v, "Examples.Raft.Event")
           end
         end,
         lambda do |j, path|

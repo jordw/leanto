@@ -17,6 +17,8 @@ module Shop
 
     # Lean: `Shop.Cart.discounted` (Shop/Cart.lean:13)
     def discounted(cents, pct)
+      ::Leanto::Rt.nat!(cents)
+      ::Leanto::Rt.nat!(pct)
       ::Leanto::Rt.nat_sub(cents, ::Leanto::Rt.nat_div(cents * pct, 100))
     end
 

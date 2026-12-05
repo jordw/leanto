@@ -192,6 +192,7 @@ module Fixtures
 
     # Lean: `Fixtures.Deep.addDigits` (Fixtures/Deep.lean:38)
     def add_digits(x, x2, x3)
+      ::Leanto::Rt.nat!(x3)
       x7_stack = ::Leanto::Rt.stack_new
       x13_stack = ::Leanto::Rt.stack_new
       x20_stack = ::Leanto::Rt.stack_new
@@ -294,6 +295,7 @@ module Fixtures
 
     # Lean: `Fixtures.Deep.triangle` (Fixtures/Deep.lean:47)
     def triangle(x)
+      ::Leanto::Rt.nat!(x)
       n_stack = ::Leanto::Rt.stack_new
       depth = 0
       while true
@@ -323,6 +325,7 @@ module Fixtures
 
     # Lean: `Fixtures.Deep.insert` (Fixtures/Deep.lean:52)
     def insert(x, x2)
+      ::Leanto::Rt.nat!(x)
       head_stack = ::Leanto::Rt.stack_new
       depth = 0
       i = 0

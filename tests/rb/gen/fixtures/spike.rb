@@ -9,9 +9,9 @@ module Fixtures
     Pair = ::Data.define(:fst, :snd)
 
     module Shape
-      Circle = ::Data.define(:r)
-      Rect = ::Data.define(:w, :h)
-      Empty = ::Data.define
+      Circle = ::Data.define(:r) { include ::Fixtures::Spike::Shape }
+      Rect = ::Data.define(:w, :h) { include ::Fixtures::Spike::Shape }
+      Empty = ::Data.define { include ::Fixtures::Spike::Shape }
     end
 
     PosNat = ::Data.define(:val)
@@ -35,6 +35,7 @@ module Fixtures
 
     # Lean: `Fixtures.Spike.stdOps` (Fixtures/Spike.lean:18)
     def std_ops(s, n, xs, a)
+      ::Leanto::Rt.nat!(n)
       [s.length + ::Leanto::Rt.nat_sub(n, 3) + xs.length, [*a, n]]
     end
 
@@ -50,6 +51,8 @@ module Fixtures
         w * h
       when Shape::Empty
         0
+      else
+        ::Leanto::Rt.bad_ctor(x, "Fixtures.Spike.Shape")
       end
     end
 
@@ -60,6 +63,7 @@ module Fixtures
 
     # Lean: `Fixtures.Spike.sumAcc` (Fixtures/Spike.lean:34)
     def sum_acc(x, x2)
+      ::Leanto::Rt.nat!(x2)
       i = 0
       while true
         if i >= x.length
@@ -74,6 +78,7 @@ module Fixtures
 
     # Lean: `Fixtures.Spike.classify` (Fixtures/Spike.lean:39)
     def classify(n, s)
+      ::Leanto::Rt.nat!(n)
       if 10 < n
         "big" + s
       else
@@ -103,6 +108,8 @@ module Fixtures
 
     # Lean: `Fixtures.Spike.joinPt` (Fixtures/Spike.lean:58)
     def join_pt(b, x, y)
+      ::Leanto::Rt.nat!(x)
+      ::Leanto::Rt.nat!(y)
       if b
         y2 = x + 1
       else
@@ -113,11 +120,13 @@ module Fixtures
 
     # Lean: `Fixtures.Spike.double` (Fixtures/Spike.lean:63)
     def double(n)
+      ::Leanto::Rt.nat!(n)
       n + n
     end
 
     # Lean: `Fixtures.Spike.quad` (Fixtures/Spike.lean:65)
     def quad(n)
+      ::Leanto::Rt.nat!(n)
       double(double(n))
     end
 
@@ -141,6 +150,7 @@ module Fixtures
 
     # Lean: `Fixtures.Spike.adders` (Fixtures/Spike.lean:73)
     def adders(x, x2, x3)
+      ::Leanto::Rt.nat!(x2)
       if x.empty?
         x3
       else
@@ -152,6 +162,7 @@ module Fixtures
 
     # Lean: `Fixtures.Spike.pairProducts` (Fixtures/Spike.lean:79)
     def pair_products(x, x2)
+      ::Leanto::Rt.nat!(x2)
       i = 0
       while true
         if i >= x.length
@@ -171,6 +182,7 @@ module Fixtures
 
     # Lean: `Fixtures.Spike.lastOr` (Fixtures/Spike.lean:84)
     def last_or(d, x)
+      ::Leanto::Rt.nat!(d)
       i = 0
       while true
         if i >= x.length
@@ -217,7 +229,8 @@ module Fixtures
             "w" => ::Leanto::Rt.nat_codec.encode_value(v.w),
             "h" => ::Leanto::Rt.nat_codec.encode_value(v.h),
           }
-          else { "tag" => "empty" }
+          when Shape::Empty then { "tag" => "empty" }
+          else ::Leanto::Rt.bad_ctor(v, "Fixtures.Spike.Shape")
           end
         end,
         lambda do |j, path|

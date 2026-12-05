@@ -10,31 +10,40 @@ module Fixtures
 
     # Lean: `Fixtures.Numbers.divMod` (Fixtures/Numbers.lean:7)
     def div_mod(a, b)
+      ::Leanto::Rt.int!(a)
+      ::Leanto::Rt.int!(b)
       [::Leanto::Rt.int_div(a, b), ::Leanto::Rt.int_mod(a, b)]
     end
 
     # Lean: `Fixtures.Numbers.intOps` (Fixtures/Numbers.lean:10)
     def int_ops(a, b)
+      ::Leanto::Rt.int!(a)
+      ::Leanto::Rt.int!(b)
       -a + b * 2 - (a - b)
     end
 
     # Lean: `Fixtures.Numbers.clampToNat` (Fixtures/Numbers.lean:12)
     def clamp_to_nat(a)
+      ::Leanto::Rt.int!(a)
       ::Leanto::Rt.int_to_nat(a)
     end
 
     # Lean: `Fixtures.Numbers.absDiff` (Fixtures/Numbers.lean:14)
     def abs_diff(a, b)
+      ::Leanto::Rt.nat!(a)
+      ::Leanto::Rt.nat!(b)
       (a - b).abs
     end
 
     # Lean: `Fixtures.Numbers.isNeg` (Fixtures/Numbers.lean:16)
     def is_neg(a)
+      ::Leanto::Rt.int!(a)
       a < 0
     end
 
     # Lean: `Fixtures.Numbers.sign` (Fixtures/Numbers.lean:18)
     def sign(x)
+      ::Leanto::Rt.int!(x)
       if 0 <= x
         a = ::Leanto::Rt.int_to_nat(x)
         if a == 0
@@ -49,31 +58,40 @@ module Fixtures
 
     # Lean: `Fixtures.Numbers.wrap64` (Fixtures/Numbers.lean:23)
     def wrap64(a, b)
+      ::Leanto::Rt.uint!(a, 64)
+      ::Leanto::Rt.uint!(b, 64)
       (((a * b) & 0xFFFF_FFFF_FFFF_FFFF) + 1) & 0xFFFF_FFFF_FFFF_FFFF
     end
 
     # Lean: `Fixtures.Numbers.wrap8` (Fixtures/Numbers.lean:26)
     def wrap8(a, b)
+      ::Leanto::Rt.uint!(a, 8)
+      ::Leanto::Rt.uint!(b, 8)
       (a - b) & 0xFF
     end
 
     # Lean: `Fixtures.Numbers.mix` (Fixtures/Numbers.lean:28)
     def mix(a)
+      ::Leanto::Rt.uint!(a, 32)
       ((a << 5) & 0xFFFF_FFFF) ^ ((a >> 3) & 65535)
     end
 
     # Lean: `Fixtures.Numbers.u8ToNat` (Fixtures/Numbers.lean:30)
     def u8_to_nat(a)
+      ::Leanto::Rt.uint!(a, 8)
       a + 1
     end
 
     # Lean: `Fixtures.Numbers.natToU16` (Fixtures/Numbers.lean:32)
     def nat_to_u16(n)
+      ::Leanto::Rt.nat!(n)
       n & 0xFFFF
     end
 
     # Lean: `Fixtures.Numbers.udiv` (Fixtures/Numbers.lean:34)
     def udiv(a, b)
+      ::Leanto::Rt.uint!(a, 32)
+      ::Leanto::Rt.uint!(b, 32)
       [::Leanto::Rt.nat_div(a, b), ::Leanto::Rt.nat_mod(a, b)]
     end
   end

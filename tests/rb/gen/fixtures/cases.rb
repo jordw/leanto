@@ -60,6 +60,8 @@ module Fixtures
 
     # Lean: `Fixtures.Cases.joinPoints` (Fixtures/Cases.lean:63)
     def join_points(o, m, x, credit)
+      ::Leanto::Rt.int!(x)
+      ::Leanto::Rt.nat!(credit)
       f = ->(_x2) { 0 }
       if o.nil?
         y = f.(nil)
@@ -73,6 +75,8 @@ module Fixtures
         y2 = y3 + 1
       when :b
         y2 = y3
+      else
+        ::Leanto::Rt.bad_ctor(m, "Fixtures.Cases.Mode")
       end
       jp = ->(y4) {
         due = ::Leanto::Rt.nat_sub(::Leanto::Rt.int_to_nat(y2), y4)
@@ -107,6 +111,8 @@ module Fixtures
           val3 = o
           return jp2.(x - val3)
         end
+      else
+        ::Leanto::Rt.bad_ctor(m, "Fixtures.Cases.Mode")
       end
       jp2.(x - y6 + 1)
     end
@@ -187,6 +193,7 @@ module Fixtures
 
     # Lean: `Fixtures.Cases.deep` (Fixtures/Cases.lean:111)
     def deep(which, n)
+      ::Leanto::Rt.nat!(n)
       x6 = (0...n).to_a
       xs = x6.map { |i| ::Leanto::Rt.nat_mod(i * 7919, 1000) }
       if which == "sumList"

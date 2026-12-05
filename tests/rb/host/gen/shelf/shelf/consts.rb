@@ -34,12 +34,14 @@ module Shelf
 
     # Lean: `Shelf.Consts.strBuild` (Shelf/Consts.lean:16)
     def str_build(n)
+      ::Leanto::Rt.nat!(n)
       s = ""
       str_build_legacy_range_for_in_loop(::Shelf::LeanLib::Std_Legacy_Range.new(start: 0, stop: n, step: 1), s, 0)
     end
 
     # Lean: `Shelf.Consts.maybe` (Shelf/Consts.lean:21)
     def maybe(n)
+      ::Leanto::Rt.nat!(n)
       if n == 0
         ::Leanto::Rt::Err.new("zero")
       else
@@ -49,6 +51,7 @@ module Shelf
 
     # Lean: `Shelf.Consts.letters` (Shelf/Consts.lean:25)
     def letters(n)
+      ::Leanto::Rt.nat!(n)
       ::Shelf::String.build(n)
     end
 

@@ -9,8 +9,8 @@ module Fixtures
     Tagged = ::Data.define(:n)
 
     module Either
-      Left = ::Data.define(:a)
-      None = ::Data.define
+      Left = ::Data.define(:a) { include ::Fixtures::UnusedParam::Either }
+      None = ::Data.define { include ::Fixtures::UnusedParam::Either }
     end
 
     module_function
@@ -22,12 +22,15 @@ module Fixtures
 
     # Lean: `Fixtures.UnusedParam.leftOr` (Fixtures/UnusedParam.lean:15)
     def left_or(e, d)
+      ::Leanto::Rt.nat!(d)
       case e
       when Either::Left
         a = e.a
         a
       when Either::None
         d
+      else
+        ::Leanto::Rt.bad_ctor(e, "Fixtures.UnusedParam.Either")
       end
     end
 
@@ -55,7 +58,8 @@ module Fixtures
         lambda do |v|
           case v
           when Either::Left then { "tag" => "left", "a" => c_a.encode_value(v.a) }
-          else { "tag" => "none" }
+          when Either::None then { "tag" => "none" }
+          else ::Leanto::Rt.bad_ctor(v, "Fixtures.UnusedParam.Either")
           end
         end,
         lambda do |j, path|

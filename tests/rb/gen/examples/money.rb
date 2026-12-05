@@ -11,6 +11,7 @@ module Examples
 
     # Lean: `Examples.Money.digits` (Examples/Money.lean:21)
     def digits(n)
+      ::Leanto::Rt.nat!(n)
       n_stack = ::Leanto::Rt.stack_new
       depth = 0
       while true
@@ -73,6 +74,7 @@ module Examples
 
     # Lean: `Examples.Money.format` (Examples/Money.lean:32)
     def format_(cents)
+      ::Leanto::Rt.int!(cents)
       n = cents.abs
       if cents < 0
         y = "-"

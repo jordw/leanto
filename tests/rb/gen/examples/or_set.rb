@@ -13,9 +13,9 @@ module Examples
     Replica = ::Data.define(:id, :clock, :state)
 
     module Op
-      Add = ::Data.define(:replica, :elem)
-      Remove = ::Data.define(:replica, :elem)
-      Merge = ::Data.define(:dst, :src)
+      Add = ::Data.define(:replica, :elem) { include ::Examples::ORSet::Op }
+      Remove = ::Data.define(:replica, :elem) { include ::Examples::ORSet::Op }
+      Merge = ::Data.define(:dst, :src) { include ::Examples::ORSet::Op }
     end
 
     module_function
@@ -43,6 +43,7 @@ module Examples
 
     # Lean: `Examples.ORSet.Replica.init` (Examples/ORSet.lean:66)
     def replica_init(id)
+      ::Leanto::Rt.nat!(id)
       x4 = ::Leanto::Rt.map_empty()
       Replica.new(id:, clock: 0, state: State.new(adds: x4, removed: x4))
     end
@@ -85,11 +86,14 @@ module Examples
         else
           rs
         end
+      else
+        ::Leanto::Rt.bad_ctor(x, "Examples.ORSet.Op")
       end
     end
 
     # Lean: `Examples.ORSet.run` (Examples/ORSet.lean:95)
     def run(n, ops)
+      ::Leanto::Rt.nat!(n)
       ops.reduce((0...n).to_a.map { |id| replica_init(id) }) { |rs, a| step(rs, a) }
     end
 
@@ -167,11 +171,12 @@ module Examples
             "replica" => ::Leanto::Rt.nat_codec.encode_value(v.replica),
             "elem" => v.elem,
           }
-          else {
+          when Op::Merge then {
             "tag" => "merge",
             "dst" => ::Leanto::Rt.nat_codec.encode_value(v.dst),
             "src" => ::Leanto::Rt.nat_codec.encode_value(v.src),
           }
+          else ::Leanto::Rt.bad_ctor(v, "Examples.ORSet.Op")
           end
         end,
         lambda do |j, path|

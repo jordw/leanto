@@ -8,43 +8,43 @@ require_relative "../fixtures/lean_lib"
 module Fixtures
   module Trees
     module Tree
-      Node = ::Data.define(:label, :children)
+      Node = ::Data.define(:label, :children) { include ::Fixtures::Trees::Tree }
     end
 
     module Value
-      Null = ::Data.define
-      Bool = ::Data.define(:b)
-      Num = ::Data.define(:n)
-      Str = ::Data.define(:s)
-      Arr = ::Data.define(:xs)
-      Obj = ::Data.define(:kvs)
+      Null = ::Data.define { include ::Fixtures::Trees::Value }
+      Bool = ::Data.define(:b) { include ::Fixtures::Trees::Value }
+      Num = ::Data.define(:n) { include ::Fixtures::Trees::Value }
+      Str = ::Data.define(:s) { include ::Fixtures::Trees::Value }
+      Arr = ::Data.define(:xs) { include ::Fixtures::Trees::Value }
+      Obj = ::Data.define(:kvs) { include ::Fixtures::Trees::Value }
     end
 
     module Expr
-      Lit = ::Data.define(:n)
-      Var = ::Data.define(:x)
-      Add = ::Data.define(:a, :b)
-      Mul = ::Data.define(:a, :b)
-      Block = ::Data.define(:body, :result)
+      Lit = ::Data.define(:n) { include ::Fixtures::Trees::Expr }
+      Var = ::Data.define(:x) { include ::Fixtures::Trees::Expr }
+      Add = ::Data.define(:a, :b) { include ::Fixtures::Trees::Expr }
+      Mul = ::Data.define(:a, :b) { include ::Fixtures::Trees::Expr }
+      Block = ::Data.define(:body, :result) { include ::Fixtures::Trees::Expr }
     end
 
     module Stmt
-      Assign = ::Data.define(:x, :e)
-      IfPos = ::Data.define(:cond, :then_s, :else_s)
-      Skip = ::Data.define
+      Assign = ::Data.define(:x, :e) { include ::Fixtures::Trees::Stmt }
+      IfPos = ::Data.define(:cond, :then_s, :else_s) { include ::Fixtures::Trees::Stmt }
+      Skip = ::Data.define { include ::Fixtures::Trees::Stmt }
     end
 
     module Even
-      Zero = ::Data.define
-      Succ = ::Data.define(:o)
+      Zero = ::Data.define { include ::Fixtures::Trees::Even }
+      Succ = ::Data.define(:o) { include ::Fixtures::Trees::Even }
     end
 
     module Odd
-      Succ = ::Data.define(:e, :alt)
+      Succ = ::Data.define(:e, :alt) { include ::Fixtures::Trees::Odd }
     end
 
     module Chain
-      Link = ::Data.define(:n, :next_)
+      Link = ::Data.define(:n, :next_) { include ::Fixtures::Trees::Chain }
     end
 
     module_function
@@ -69,6 +69,8 @@ module Fixtures
       when Tree::Node
         children = x.children
         1 + tree_size_list(children)
+      else
+        ::Leanto::Rt.bad_ctor(x, "Fixtures.Trees.Tree")
       end
     end
 
@@ -109,6 +111,8 @@ module Fixtures
         label = x.label
         children = x.children
         [label, *::Fixtures::LeanLib.list_flat_map_tr(->(x2) { tree_labels(x2) }, children)]
+      else
+        ::Leanto::Rt.bad_ctor(x, "Fixtures.Trees.Tree")
       end
     end
 
@@ -124,6 +128,8 @@ module Fixtures
             x2
           end
         })
+      else
+        ::Leanto::Rt.bad_ctor(x, "Fixtures.Trees.Tree")
       end
     end
 
@@ -134,6 +140,8 @@ module Fixtures
         label = x.label
         children = x.children
         Tree::Node.new(label: f.(label), children: children.map { |x2| tree_map_labels(f, x2) })
+      else
+        ::Leanto::Rt.bad_ctor(x, "Fixtures.Trees.Tree")
       end
     end
 
@@ -148,11 +156,15 @@ module Fixtures
         else
           label + "(" + children.map { |x2| tree_render(x2) }.join(",") + ")"
         end
+      else
+        ::Leanto::Rt.bad_ctor(x, "Fixtures.Trees.Tree")
       end
     end
 
     # Lean: `Fixtures.Trees.Tree.full` (Fixtures/Trees.lean:84)
     def tree_full(width, x, x2)
+      ::Leanto::Rt.nat!(width)
+      ::Leanto::Rt.nat!(x)
       if x == 0
         Tree::Node.new(label: x2, children: [])
       else
@@ -163,6 +175,7 @@ module Fixtures
 
     # Lean: `Fixtures.Trees.Tree.path` (Fixtures/Trees.lean:89)
     def tree_path(x)
+      ::Leanto::Rt.nat!(x)
       n_stack = ::Leanto::Rt.stack_new
       depth = 0
       while true
@@ -214,6 +227,8 @@ module Fixtures
       when Value::Obj
         kvs = x.kvs
         "{" + value_render_pairs(kvs).join(",") + "}"
+      else
+        ::Leanto::Rt.bad_ctor(x, "Fixtures.Trees.Value")
       end
     end
 
@@ -304,6 +319,7 @@ module Fixtures
 
     # Lean: `Fixtures.Trees.Value.sample` (Fixtures/Trees.lean:127)
     def value_sample(x)
+      ::Leanto::Rt.nat!(x)
       n_stack = ::Leanto::Rt.stack_new
       depth = 0
       while true
@@ -378,6 +394,8 @@ module Fixtures
           result = x.result
           env, x = stmt_exec_list(env, body), result
           next
+        else
+          ::Leanto::Rt.bad_ctor(x, "Fixtures.Trees.Expr")
         end
       end
     end
@@ -400,6 +418,8 @@ module Fixtures
         end
       when Stmt::Skip
         env
+      else
+        ::Leanto::Rt.bad_ctor(x, "Fixtures.Trees.Stmt")
       end
     end
 
@@ -438,6 +458,8 @@ module Fixtures
         body = x.body
         result = x.result
         "{ " + stmt_render_list(body) + expr_render(result) + " }"
+      else
+        ::Leanto::Rt.bad_ctor(x, "Fixtures.Trees.Expr")
       end
     end
 
@@ -455,6 +477,8 @@ module Fixtures
         "if " + expr_render(cond) + " { " + stmt_render_list(then_s) + "} else { " + stmt_render_list(else_s) + "}"
       when Stmt::Skip
         "skip"
+      else
+        ::Leanto::Rt.bad_ctor(x, "Fixtures.Trees.Stmt")
       end
     end
 
@@ -490,6 +514,7 @@ module Fixtures
 
     # Lean: `Fixtures.Trees.Expr.chain` (Fixtures/Trees.lean:177)
     def expr_chain(n)
+      ::Leanto::Rt.nat!(n)
       assigns = (0...n).to_a.map(&->(i) {
         x3 = "x" + i.to_s
         if i == 0
@@ -504,6 +529,7 @@ module Fixtures
 
     # Lean: `Fixtures.Trees.Even.ofNat` (Fixtures/Trees.lean:186)
     def even_of_nat(x)
+      ::Leanto::Rt.nat!(x)
       if x == 0
         Even::Zero.new
       else
@@ -514,6 +540,7 @@ module Fixtures
 
     # Lean: `Fixtures.Trees.Odd.ofNat` (Fixtures/Trees.lean:189)
     def odd_of_nat(x)
+      ::Leanto::Rt.nat!(x)
       if x == 0
         Odd::Succ.new(e: Even::Zero.new, alt: nil)
       else
@@ -538,6 +565,8 @@ module Fixtures
         fst = x5[0]
         snd = x5[1]
         [fst + 1, snd]
+      else
+        ::Leanto::Rt.bad_ctor(x, "Fixtures.Trees.Even")
       end
     end
 
@@ -556,11 +585,14 @@ module Fixtures
           y = 0
         end
         [fst + 1, snd + y]
+      else
+        ::Leanto::Rt.bad_ctor(x, "Fixtures.Trees.Odd")
       end
     end
 
     # Lean: `Fixtures.Trees.Chain.down` (Fixtures/Trees.lean:203)
     def chain_down(x)
+      ::Leanto::Rt.nat!(x)
       n_stack = ::Leanto::Rt.stack_new
       depth = 0
       while true
@@ -618,6 +650,8 @@ module Fixtures
             x = val
             next
           end
+        else
+          ::Leanto::Rt.bad_ctor(x, "Fixtures.Trees.Chain")
         end
       end
     end
@@ -656,10 +690,11 @@ module Fixtures
             "tag" => "arr",
             "xs" => ::Leanto::Rt.list_codec(value_codec).encode_value(v.xs),
           }
-          else {
+          when Value::Obj then {
             "tag" => "obj",
             "kvs" => ::Leanto::Rt.list_codec(::Leanto::Rt.prod_codec(::Leanto::Rt.string_codec, value_codec)).encode_value(v.kvs),
           }
+          else ::Leanto::Rt.bad_ctor(v, "Fixtures.Trees.Value")
           end
         end,
         lambda do |j, path|
@@ -703,11 +738,12 @@ module Fixtures
             "a" => expr_codec.encode_value(v.a),
             "b" => expr_codec.encode_value(v.b),
           }
-          else {
+          when Expr::Block then {
             "tag" => "block",
             "body" => ::Leanto::Rt.list_codec(stmt_codec).encode_value(v.body),
             "result" => expr_codec.encode_value(v.result),
           }
+          else ::Leanto::Rt.bad_ctor(v, "Fixtures.Trees.Expr")
           end
         end,
         lambda do |j, path|
@@ -752,7 +788,8 @@ module Fixtures
             "thenS" => ::Leanto::Rt.list_codec(stmt_codec).encode_value(v.then_s),
             "elseS" => ::Leanto::Rt.list_codec(stmt_codec).encode_value(v.else_s),
           }
-          else { "tag" => "skip" }
+          when Stmt::Skip then { "tag" => "skip" }
+          else ::Leanto::Rt.bad_ctor(v, "Fixtures.Trees.Stmt")
           end
         end,
         lambda do |j, path|
@@ -779,7 +816,8 @@ module Fixtures
         lambda do |v|
           case v
           when Even::Zero then { "tag" => "zero" }
-          else { "tag" => "succ", "o" => odd_codec.encode_value(v.o) }
+          when Even::Succ then { "tag" => "succ", "o" => odd_codec.encode_value(v.o) }
+          else ::Leanto::Rt.bad_ctor(v, "Fixtures.Trees.Even")
           end
         end,
         lambda do |j, path|

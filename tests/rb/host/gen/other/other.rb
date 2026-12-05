@@ -35,6 +35,7 @@ module Other
 
   # Lean: `Other.deep` (Other.lean:15)
   def deep(n)
+    ::Leanto::Rt.nat!(n)
     if n == 0
       ::Leanto::Rt::Some.new(nil)
     else

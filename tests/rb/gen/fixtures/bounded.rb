@@ -17,6 +17,7 @@ module Fixtures
 
     # Lean: `Fixtures.Bounded.Lease.live` (Fixtures/Bounded.lean:19)
     def lease_live(l, now)
+      ::Leanto::Rt.i53!(now)
       l.lease_from <= now && now < lease_ends_at(l)
     end
 
@@ -27,6 +28,8 @@ module Fixtures
 
     # Lean: `Fixtures.Bounded.n53Ops` (Fixtures/Bounded.lean:25)
     def n53_ops(a, b)
+      ::Leanto::Rt.n53!(a)
+      ::Leanto::Rt.n53!(b)
       if a < b
         y = "true"
       else
@@ -53,6 +56,8 @@ module Fixtures
 
     # Lean: `Fixtures.Bounded.i53Ops` (Fixtures/Bounded.lean:31)
     def i53_ops(a, b)
+      ::Leanto::Rt.i53!(a)
+      ::Leanto::Rt.i53!(b)
       if a < b
         y = "true"
       else

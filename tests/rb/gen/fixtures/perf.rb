@@ -467,6 +467,7 @@ module Fixtures
 
     # Lean: `Fixtures.Perf.runPerf` (Fixtures/Perf.lean:211)
     def run_perf(w, n)
+      ::Leanto::Rt.nat!(n)
       t = ->(i) { ["é", *::Array.new(n, ::Leanto::Rt.char_of_nat(97 + i))].join }
       if w == "consLoop"
         cons_go([], n).length.to_s

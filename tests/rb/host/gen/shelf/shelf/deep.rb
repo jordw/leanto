@@ -7,8 +7,8 @@ require_relative "../runtime"
 module Shelf
   module Deep
     module Ev
-      Leaf = ::Data.define(:n)
-      Batch = ::Data.define(:evs)
+      Leaf = ::Data.define(:n) { include ::Shelf::Deep::Ev }
+      Batch = ::Data.define(:evs) { include ::Shelf::Deep::Ev }
     end
 
     module_function
@@ -40,6 +40,7 @@ module Shelf
 
     # Lean: `Shelf.Deep.mk` (Shelf/Deep.lean:15)
     def mk(k)
+      ::Leanto::Rt.nat!(k)
       nest(k)
     end
 
@@ -49,7 +50,11 @@ module Shelf
         lambda do |v|
           case v
           when Ev::Leaf then { "tag" => "leaf", "n" => ::Leanto::Rt.nat_codec.encode_value(v.n) }
-          else { "tag" => "batch", "evs" => ::Leanto::Rt.list_codec(ev_codec).encode_value(v.evs) }
+          when Ev::Batch then {
+            "tag" => "batch",
+            "evs" => ::Leanto::Rt.list_codec(ev_codec).encode_value(v.evs),
+          }
+          else ::Leanto::Rt.bad_ctor(v, "Shelf.Deep.Ev")
           end
         end,
         lambda do |j, path|

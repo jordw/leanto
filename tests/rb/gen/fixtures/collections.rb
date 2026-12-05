@@ -31,11 +31,13 @@ module Fixtures
 
     # Lean: `Fixtures.Collections.lookup` (Fixtures/Collections.lean:25)
     def lookup(m, k)
+      ::Leanto::Rt.nat!(k)
       ::Leanto::Rt.map_get(m, k)
     end
 
     # Lean: `Fixtures.Collections.lookupOr` (Fixtures/Collections.lean:27)
     def lookup_or(m, k)
+      ::Leanto::Rt.nat!(k)
       if ::Leanto::Rt.map_contains(m, k)
         ::Leanto::Rt.map_get_present(m, k)
       else
@@ -64,6 +66,8 @@ module Fixtures
 
     # Lean: `Fixtures.Collections.sumRange` (Fixtures/Collections.lean:36)
     def sum_range(xs, i, j)
+      ::Leanto::Rt.nat!(i)
+      ::Leanto::Rt.nat!(j)
       ::Leanto::Rt.array_foldl(->(x1, x2) { x1 + x2 }, 0, xs, i, j)
     end
 
@@ -74,31 +78,41 @@ module Fixtures
 
     # Lean: `Fixtures.Collections.allPos` (Fixtures/Collections.lean:38)
     def all_pos(xs, i, j)
+      ::Leanto::Rt.nat!(i)
+      ::Leanto::Rt.nat!(j)
       ::Leanto::Rt.array_all(xs, ->(x) { 0 < x }, i, j)
     end
 
     # Lean: `Fixtures.Collections.anyBig` (Fixtures/Collections.lean:39)
     def any_big(xs, i, j)
+      ::Leanto::Rt.nat!(i)
+      ::Leanto::Rt.nat!(j)
       ::Leanto::Rt.array_any(xs, ->(x) { 9 < x }, i, j)
     end
 
     # Lean: `Fixtures.Collections.evens` (Fixtures/Collections.lean:40)
     def evens(xs, i, j)
+      ::Leanto::Rt.nat!(i)
+      ::Leanto::Rt.nat!(j)
       ::Leanto::Rt.array_filter(->(x) { ::Leanto::Rt.nat_mod(x, 2) == 0 }, xs, i, j)
     end
 
     # Lean: `Fixtures.Collections.slice` (Fixtures/Collections.lean:41)
     def slice(xs, i, j)
+      ::Leanto::Rt.nat!(i)
+      ::Leanto::Rt.nat!(j)
       ::Leanto::Rt.array_extract(xs, i, j)
     end
 
     # Lean: `Fixtures.Collections.bump` (Fixtures/Collections.lean:42)
     def bump(xs, i)
+      ::Leanto::Rt.nat!(i)
       ::Leanto::Rt.array_modify(xs, i, ->(x) { x + 1 })
     end
 
     # Lean: `Fixtures.Collections.dropAt` (Fixtures/Collections.lean:43)
     def drop_at(xs, i)
+      ::Leanto::Rt.nat!(i)
       ::Leanto::Rt.panic_unless(i < xs.length, "PANIC at Array.eraseIdx! Init.Data.Array.Basic:1874:47: invalid index", ::Leanto::Rt.array_erase_idx_bang(xs, i))
     end
 
@@ -109,6 +123,7 @@ module Fixtures
 
     # Lean: `Fixtures.Collections.getOr` (Fixtures/Collections.lean:45)
     def get_or(xs, i)
+      ::Leanto::Rt.nat!(i)
       ::Leanto::Rt.array_get_d(xs, i, 99)
     end
 

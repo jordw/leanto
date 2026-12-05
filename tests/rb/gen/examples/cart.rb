@@ -26,6 +26,8 @@ module Examples
         5
       when :gold
         15
+      else
+        ::Leanto::Rt.bad_ctor(x, "Examples.Cart.Tier")
       end
     end
 

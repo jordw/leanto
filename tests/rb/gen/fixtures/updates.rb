@@ -26,6 +26,7 @@ module Fixtures
 
     # Lean: `Fixtures.Updates.claimAll` (Fixtures/Updates.lean:22)
     def claim_all(n)
+      ::Leanto::Rt.nat!(n)
       x10 = ::Leanto::Rt.map_empty()
       t2 = (0...n).to_a.reduce(Table.new(claims: x10, owners: [], n: 0)) { |t, i| claim(t, ::Leanto::Rt.nat_mod(i, (n >> 1) + 1).to_s) }
       ::Leanto::Rt.map_size(t2.claims) + t2.owners.length
@@ -50,6 +51,7 @@ module Fixtures
 
     # Lean: `Fixtures.Updates.recordAll` (Fixtures/Updates.lean:43)
     def record_all(n)
+      ::Leanto::Rt.nat!(n)
       x5 = ::Leanto::Rt.map_empty()
       o2 = (0...n).to_a.reduce(Outer.new(inner: Table.new(claims: x5, owners: [], n: 0), last: nil, log: [])) { |o, i| record(o, i.to_s, i) }
       ::Leanto::Rt.map_size(o2.inner.claims) + o2.log.length
@@ -57,16 +59,19 @@ module Fixtures
 
     # Lean: `Fixtures.Updates.appendAll` (Fixtures/Updates.lean:48)
     def append_all(n)
+      ::Leanto::Rt.nat!(n)
       (0...n).to_a.reduce([]) { |acc, i| ::Leanto::Rt.push_owned(acc, i) }.length
     end
 
     # Lean: `Fixtures.Updates.takeBelow` (Fixtures/Updates.lean:52)
     def take_below(limit, xs)
+      ::Leanto::Rt.nat!(limit)
       ::Fixtures::LeanLib.list_take_while_tr(->(x) { x < limit }, xs)
     end
 
     # Lean: `Fixtures.Updates.insertAll` (Fixtures/Updates.lean:57)
     def insert_all(n)
+      ::Leanto::Rt.nat!(n)
       x10 = ::Leanto::Rt.map_empty()
       x11 = (0...n).to_a
       m2 = x11.reduce(x10) { |m, i| ::Leanto::Rt.map_insert(m, i, i * 7) }
@@ -91,11 +96,13 @@ module Fixtures
 
     # Lean: `Fixtures.Updates.consAll` (Fixtures/Updates.lean:68)
     def cons_all(n)
+      ::Leanto::Rt.nat!(n)
       cons_loop([], n).reverse.length
     end
 
     # Lean: `Fixtures.Updates.consFold` (Fixtures/Updates.lean:71)
     def cons_fold(n)
+      ::Leanto::Rt.nat!(n)
       (0...n).to_a.reduce([]) { |acc, i| ::Leanto::Rt.push_owned(acc, i) }.length
     end
 
@@ -130,6 +137,7 @@ module Fixtures
 
     # Lean: `Fixtures.Updates.doubleAll` (Fixtures/Updates.lean:81)
     def double_all(n)
+      ::Leanto::Rt.nat!(n)
       double((0...n).to_a).length
     end
 
@@ -149,11 +157,13 @@ module Fixtures
 
     # Lean: `Fixtures.Updates.pushAll` (Fixtures/Updates.lean:89)
     def push_all(n)
+      ::Leanto::Rt.nat!(n)
       push_loop("", n).length
     end
 
     # Lean: `Fixtures.Updates.appendStrs` (Fixtures/Updates.lean:92)
     def append_strs(n)
+      ::Leanto::Rt.nat!(n)
       (0...n).to_a.reduce(::String.new("")) { |s, i| (s << ::Leanto::Rt.nat_mod(i, 10).to_s) }.length
     end
 

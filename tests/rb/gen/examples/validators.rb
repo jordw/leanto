@@ -16,11 +16,13 @@ module Examples
 
     # Lean: `Examples.Validators.digitChar` (Examples/Validators.lean:22)
     def digit_char(d)
+      ::Leanto::Rt.nat!(d)
       ::Leanto::Rt.char_of_nat("0".ord + d)
     end
 
     # Lean: `Examples.Validators.luhnDouble` (Examples/Validators.lean:27)
     def luhn_double(d)
+      ::Leanto::Rt.nat!(d)
       x3 = 2 * d
       if 9 < x3
         ::Leanto::Rt.nat_sub(x3, 9)

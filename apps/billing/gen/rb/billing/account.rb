@@ -17,21 +17,21 @@ module Billing
     Account = ::Data.define(:id, :currency, :tax, :credit, :sub, :invoices, :next_number, :today)
 
     module Action
-      Charge = ::Data.define(:invoice, :amount)
-      Notify = ::Data.define(:message)
+      Charge = ::Data.define(:invoice, :amount) { include ::Billing::Account::Action }
+      Notify = ::Data.define(:message) { include ::Billing::Account::Action }
     end
 
     module Event
-      Advance = ::Data.define(:day)
-      ChangePlan = ::Data.define(:plan)
-      ChangeSeats = ::Data.define(:seats)
-      Change = ::Data.define(:plan, :seats)
-      ApplyCoupon = ::Data.define(:coupon)
-      Cancel = ::Data.define(:at_period_end)
-      Resume = ::Data.define
-      PaymentSucceeded = ::Data.define(:invoice)
-      PaymentFailed = ::Data.define(:invoice)
-      Refund = ::Data.define(:invoice, :amount)
+      Advance = ::Data.define(:day) { include ::Billing::Account::Event }
+      ChangePlan = ::Data.define(:plan) { include ::Billing::Account::Event }
+      ChangeSeats = ::Data.define(:seats) { include ::Billing::Account::Event }
+      Change = ::Data.define(:plan, :seats) { include ::Billing::Account::Event }
+      ApplyCoupon = ::Data.define(:coupon) { include ::Billing::Account::Event }
+      Cancel = ::Data.define(:at_period_end) { include ::Billing::Account::Event }
+      Resume = ::Data.define { include ::Billing::Account::Event }
+      PaymentSucceeded = ::Data.define(:invoice) { include ::Billing::Account::Event }
+      PaymentFailed = ::Data.define(:invoice) { include ::Billing::Account::Event }
+      Refund = ::Data.define(:invoice, :amount) { include ::Billing::Account::Event }
     end
 
     module_function
@@ -61,6 +61,8 @@ module Billing
         "pastDue"
       when :canceled
         "canceled"
+      else
+        ::Leanto::Rt.bad_ctor(x, "Billing.Status")
       end
     end
 
@@ -81,6 +83,7 @@ module Billing
 
     # Lean: `Billing.seatsText` (Billing/Account.lean:98)
     def seats_text(plan, seats)
+      ::Leanto::Rt.nat!(seats)
       if seats == 1
         plan.name + ", 1 seat"
       else
@@ -164,6 +167,8 @@ module Billing
 
     # Lean: `Billing.openAccount` (Billing/Account.lean:119)
     def open_account(id, currency, tax, plan, seats, day)
+      ::Leanto::Rt.nat!(seats)
+      ::Leanto::Rt.nat!(day)
       x3 = plan.currency
       if !::Billing::Money.inst_b_eq_currency().beq.(x3, currency)
         ::Leanto::Rt::Err.new("plan " + plan.id + " is priced in " + ::Billing::Money.currency_code(x3) + ", the account in " + ::Billing::Money.currency_code(currency))
@@ -197,6 +202,7 @@ module Billing
 
     # Lean: `Billing.Account.renew` (Billing/Account.lean:138)
     def renew(a, acts, x)
+      ::Leanto::Rt.nat!(x)
       acts = acts.dup
       while true
         if x == 0
@@ -328,6 +334,7 @@ module Billing
 
     # Lean: `Billing.Account.change` (Billing/Account.lean:168)
     def change(a, plan, seats)
+      ::Leanto::Rt.nat!(seats)
       s = a.sub
       x3 = s.status
       if x3 == :canceled
@@ -380,6 +387,7 @@ module Billing
 
     # Lean: `Billing.Account.setInvoice` (Billing/Account.lean:195)
     def set_invoice(a, n, f)
+      ::Leanto::Rt.nat!(n)
       a.with(invoices: a.invoices.map(&->(i) {
         if i.number == n
           f.(i)
@@ -391,6 +399,7 @@ module Billing
 
     # Lean: `Billing.Account.findInvoice` (Billing/Account.lean:199)
     def find_invoice(a, n)
+      ::Leanto::Rt.nat!(n)
       x5 = a.invoices.find { |x| x.number == n }
       if x5.nil?
         ::Leanto::Rt::Err.new("no invoice " + n.to_s)
@@ -444,6 +453,8 @@ module Billing
             y = cycles
           when ::Billing::Invoice::CouponDuration::Forever
             y = 0
+          else
+            ::Leanto::Rt.bad_ctor(x71, "Billing.CouponDuration")
           end
           if y == 0
             unless ::Billing::Invoice.inst_b_eq_coupon_duration_beq(x71, ::Billing::Invoice::CouponDuration::Forever.new)
@@ -557,6 +568,8 @@ module Billing
           a7 = x319.error
           ::Leanto::Rt::Err.new(a7)
         end
+      else
+        ::Leanto::Rt.bad_ctor(e, "Billing.Event")
       end
     end
 
@@ -641,7 +654,8 @@ module Billing
             "invoice" => ::Leanto::Rt.nat_codec.encode_value(v.invoice),
             "amount" => ::Leanto::Rt.nat_codec.encode_value(v.amount),
           }
-          else { "tag" => "notify", "message" => v.message }
+          when Action::Notify then { "tag" => "notify", "message" => v.message }
+          else ::Leanto::Rt.bad_ctor(v, "Billing.Action")
           end
         end,
         lambda do |j, path|
@@ -695,11 +709,12 @@ module Billing
             "tag" => "paymentFailed",
             "invoice" => ::Leanto::Rt.nat_codec.encode_value(v.invoice),
           }
-          else {
+          when Event::Refund then {
             "tag" => "refund",
             "invoice" => ::Leanto::Rt.nat_codec.encode_value(v.invoice),
             "amount" => ::Leanto::Rt.nat_codec.encode_value(v.amount),
           }
+          else ::Leanto::Rt.bad_ctor(v, "Billing.Event")
           end
         end,
         lambda do |j, path|

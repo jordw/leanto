@@ -17,6 +17,7 @@ module Billing
 
     # Lean: `Billing.nextSeed` (Billing/Sim.lean:15)
     def next_seed(s)
+      ::Leanto::Rt.uint!(s, 64)
       (((s * 6364136223846793005) & 0xFFFF_FFFF_FFFF_FFFF) + 1442695040888963407) & 0xFFFF_FFFF_FFFF_FFFF
     end
 
@@ -69,6 +70,8 @@ module Billing
             invoice
           when ::Billing::Account::Action::Notify
             nil
+          else
+            ::Leanto::Rt.bad_ctor(x, "Billing.Action")
           end
         }, snd)
         Run.new(account: fst, seed: r.seed, pending: r.pending + charged, events: r.events + 1, errors: r.errors, actions: r.actions + snd.length)
@@ -80,12 +83,14 @@ module Billing
 
     # Lean: `Billing.pick` (Billing/Sim.lean:62)
     def pick(xs, inst, r)
+      ::Leanto::Rt.nat!(r)
       x2 = ::Leanto::Rt.nat_mod(r, xs.length)
       ::Leanto::Rt.panic_unless(x2 < xs.length, "PANIC at List.get!Internal Init.GetElem:333:18: invalid index", ::Leanto::Rt.get_bang(inst, xs, x2))
     end
 
     # Lean: `Billing.Run.tick` (Billing/Sim.lean:64)
     def run_tick(fail_pct, r)
+      ::Leanto::Rt.nat!(fail_pct)
       x7 = ::Billing::Plan.inst_inhabited_plan()
       s1 = next_seed(r.seed)
       s2 = next_seed(s1)
@@ -136,6 +141,8 @@ module Billing
 
     # Lean: `Billing.Run.run` (Billing/Sim.lean:92)
     def run_run(fail_pct, r, x)
+      ::Leanto::Rt.nat!(fail_pct)
+      ::Leanto::Rt.nat!(x)
       while true
         if x == 0
           return r
@@ -149,6 +156,9 @@ module Billing
 
     # Lean: `Billing.simulate` (Billing/Sim.lean:96)
     def simulate(seed, fail_pct, steps)
+      ::Leanto::Rt.uint!(seed, 64)
+      ::Leanto::Rt.nat!(fail_pct)
+      ::Leanto::Rt.nat!(steps)
       x7 = seed
       plan = pick(catalog(), ::Billing::Plan.inst_inhabited_plan(), x7)
       tax = pick(tax_rates(), ::Billing::Invoice.inst_inhabited_tax_rate(), ::Leanto::Rt.nat_div(x7, 7))
@@ -165,6 +175,8 @@ module Billing
             invoice
           when ::Billing::Account::Action::Notify
             nil
+          else
+            ::Leanto::Rt.bad_ctor(x, "Billing.Action")
           end
         }, snd)
         run_run(fail_pct, Run.new(account: fst, seed:, pending: charged, events: 0, errors: x14, actions: 0), steps)

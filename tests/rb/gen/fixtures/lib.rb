@@ -66,11 +66,13 @@ module Fixtures
 
     # Lean: `Fixtures.Lib.label` (Fixtures/Lib.lean:37)
     def label(n)
+      ::Leanto::Rt.nat!(n)
       "\#" + n.to_s
     end
 
     # Lean: `Fixtures.Lib.twice` (Fixtures/Lib.lean:39)
     def twice(n)
+      ::Leanto::Rt.nat!(n)
       2 * n
     end
 
@@ -81,6 +83,8 @@ module Fixtures
 
     # Lean: `Fixtures.Lib.adder` (Fixtures/Lib.lean:44)
     def adder(k, x)
+      ::Leanto::Rt.nat!(k)
+      ::Leanto::Rt.nat!(x)
       x + k
     end
 

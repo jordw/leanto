@@ -10,29 +10,29 @@ module Examples
     Ballot = ::Data.define(:round, :node)
 
     module Msg
-      Prepare = ::Data.define(:b)
-      Promise = ::Data.define(:b, :accepted)
-      Nack = ::Data.define(:b, :promised)
-      Accept = ::Data.define(:b, :v)
-      Accepted = ::Data.define(:b)
-      Decided = ::Data.define(:v)
+      Prepare = ::Data.define(:b) { include ::Examples::Paxos::Msg }
+      Promise = ::Data.define(:b, :accepted) { include ::Examples::Paxos::Msg }
+      Nack = ::Data.define(:b, :promised) { include ::Examples::Paxos::Msg }
+      Accept = ::Data.define(:b, :v) { include ::Examples::Paxos::Msg }
+      Accepted = ::Data.define(:b) { include ::Examples::Paxos::Msg }
+      Decided = ::Data.define(:v) { include ::Examples::Paxos::Msg }
     end
 
     Packet = ::Data.define(:src, :dst, :msg)
 
     module Phase
-      Idle = ::Data.define
-      Preparing = ::Data.define
-      Accepting = ::Data.define(:v)
-      Done = ::Data.define
+      Idle = ::Data.define { include ::Examples::Paxos::Phase }
+      Preparing = ::Data.define { include ::Examples::Paxos::Phase }
+      Accepting = ::Data.define(:v) { include ::Examples::Paxos::Phase }
+      Done = ::Data.define { include ::Examples::Paxos::Phase }
     end
 
     Node = ::Data.define(:id, :peers, :promised, :accepted, :ballot, :proposal, :phase, :promises, :acks, :max_round, :chosen)
 
     module Event
-      Propose = ::Data.define(:v)
-      Timeout = ::Data.define
-      Recv = ::Data.define(:p)
+      Propose = ::Data.define(:v) { include ::Examples::Paxos::Event }
+      Timeout = ::Data.define { include ::Examples::Paxos::Event }
+      Recv = ::Data.define(:p) { include ::Examples::Paxos::Event }
     end
 
     Cluster = ::Data.define(:nodes, :inflight, :seed, :steps, :delivered, :dropped)
@@ -162,11 +162,14 @@ module Examples
         else
           false
         end
+      else
+        ::Leanto::Rt.bad_ctor(x, "Examples.Paxos.Phase")
       end
     end
 
     # Lean: `Examples.Paxos.Node.init` (Examples/Paxos.lean:83)
     def node_init(id, peers)
+      ::Leanto::Rt.nat!(id)
       x5 = nil
       Node.new(id:, peers:, promised: nil, accepted: nil, ballot: Ballot.new(round: 0, node: id), proposal: x5, phase: Phase::Idle.new, promises: [], acks: [], max_round: 0, chosen: x5)
     end
@@ -405,17 +408,23 @@ module Examples
         when Msg::Decided
           v4 = msg.v
           [n.with(phase: Phase::Done.new, chosen: v4), []]
+        else
+          ::Leanto::Rt.bad_ctor(msg, "Examples.Paxos.Msg")
         end
+      else
+        ::Leanto::Rt.bad_ctor(x, "Examples.Paxos.Event")
       end
     end
 
     # Lean: `Examples.Paxos.nextSeed` (Examples/Paxos.lean:173)
     def next_seed(s)
+      ::Leanto::Rt.uint!(s, 64)
       (((s * 6364136223846793005) & 0xFFFF_FFFF_FFFF_FFFF) + 1442695040888963407) & 0xFFFF_FFFF_FFFF_FFFF
     end
 
     # Lean: `Examples.Paxos.Cluster.apply` (Examples/Paxos.lean:193)
     def cluster_apply(c, i, e)
+      ::Leanto::Rt.nat!(i)
       x = c.nodes
       if i < x.length
         x5 = step(x[i], e)
@@ -444,6 +453,7 @@ module Examples
 
     # Lean: `Examples.Paxos.Cluster.init` (Examples/Paxos.lean:200)
     def cluster_init(cfg, seed)
+      ::Leanto::Rt.uint!(seed, 64)
       ids = (0...cfg.size).to_a
       c = Cluster.new(nodes: cluster_init_map_tr_loop(ids, ids, []), inflight: [], seed:, steps: 0, delivered: 0, dropped: 0)
       cluster_init_for_in_loop(ids, ids, c)
@@ -485,6 +495,7 @@ module Examples
 
     # Lean: `Examples.Paxos.Cluster.run` (Examples/Paxos.lean:224)
     def cluster_run(cfg, c, x)
+      ::Leanto::Rt.nat!(x)
       while true
         if x == 0
           return c
@@ -509,6 +520,8 @@ module Examples
 
     # Lean: `Examples.Paxos.simulate` (Examples/Paxos.lean:236)
     def simulate(cfg, seed, steps)
+      ::Leanto::Rt.uint!(seed, 64)
+      ::Leanto::Rt.nat!(steps)
       cluster_run(cfg, cluster_init(cfg, seed), steps)
     end
 
@@ -553,7 +566,8 @@ module Examples
             "v" => v.v,
           }
           when Msg::Accepted then { "tag" => "accepted", "b" => ballot_codec.encode_value(v.b) }
-          else { "tag" => "decided", "v" => v.v }
+          when Msg::Decided then { "tag" => "decided", "v" => v.v }
+          else ::Leanto::Rt.bad_ctor(v, "Examples.Paxos.Msg")
           end
         end,
         lambda do |j, path|
@@ -614,7 +628,8 @@ module Examples
           when Phase::Idle then { "tag" => "idle" }
           when Phase::Preparing then { "tag" => "preparing" }
           when Phase::Accepting then { "tag" => "accepting", "v" => v.v }
-          else { "tag" => "done" }
+          when Phase::Done then { "tag" => "done" }
+          else ::Leanto::Rt.bad_ctor(v, "Examples.Paxos.Phase")
           end
         end,
         lambda do |j, path|
@@ -675,7 +690,8 @@ module Examples
           case v
           when Event::Propose then { "tag" => "propose", "v" => v.v }
           when Event::Timeout then { "tag" => "timeout" }
-          else { "tag" => "recv", "p" => packet_codec.encode_value(v.p) }
+          when Event::Recv then { "tag" => "recv", "p" => packet_codec.encode_value(v.p) }
+          else ::Leanto::Rt.bad_ctor(v, "Examples.Paxos.Event")
           end
         end,
         lambda do |j, path|

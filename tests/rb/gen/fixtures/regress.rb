@@ -14,8 +14,8 @@ module Fixtures
     Narrow = ::Data.define(:a, :b)
 
     module Labeled
-      Item = ::Data.define(:tag, :n)
-      Blank = ::Data.define
+      Item = ::Data.define(:tag, :n) { include ::Fixtures::Regress::Labeled }
+      Blank = ::Data.define { include ::Fixtures::Regress::Labeled }
     end
 
     Shade = %i[light dark].freeze
@@ -25,13 +25,13 @@ module Fixtures
     DecKey = ::Data.define(:n, :s)
 
     module Shape
-      Circle = ::Data.define(:r)
-      Dot = ::Data.define
+      Circle = ::Data.define(:r) { include ::Fixtures::Regress::Shape }
+      Dot = ::Data.define { include ::Fixtures::Regress::Shape }
     end
 
     module Mark
-      Dot = ::Data.define
-      Cross = ::Data.define(:n)
+      Dot = ::Data.define { include ::Fixtures::Regress::Mark }
+      Cross = ::Data.define(:n) { include ::Fixtures::Regress::Mark }
     end
 
     Circle = ::Data.define(:r)
@@ -62,11 +62,14 @@ module Fixtures
 
     # Lean: `Fixtures.Regress.isOdd` (Fixtures/Regress.lean:40)
     def is_odd(n)
+      ::Leanto::Rt.int!(n)
       ::Leanto::Rt.int_mod(n, 2) != 0
     end
 
     # Lean: `Fixtures.Regress.notBelow` (Fixtures/Regress.lean:42)
     def not_below(a, b)
+      ::Leanto::Rt.nat!(a)
+      ::Leanto::Rt.nat!(b)
       !(a < b)
     end
 
@@ -77,6 +80,7 @@ module Fixtures
 
     # Lean: `Fixtures.Regress.isPow2` (Fixtures/Regress.lean:46)
     def is_pow2(n)
+      ::Leanto::Rt.int!(n)
       if n <= 0
         false
       else
@@ -174,6 +178,7 @@ module Fixtures
 
     # Lean: `Fixtures.Regress.countBelow` (Fixtures/Regress.lean:87)
     def count_below(xs, t)
+      ::Leanto::Rt.int!(t)
       ::Leanto::Rt.array_foldl(->(acc, x) {
         if x < t
           acc + 1
@@ -185,11 +190,13 @@ module Fixtures
 
     # Lean: `Fixtures.Regress.CountBelow` (Fixtures/Regress.lean:90)
     def count_below2(xs, t)
+      ::Leanto::Rt.int!(t)
       count_below(xs, t)
     end
 
     # Lean: `Fixtures.Regress.SquareRoot` (Fixtures/Regress.lean:92)
     def square_root(n)
+      ::Leanto::Rt.nat!(n)
       square_root_loop(n, n + 1, 0)
     end
 
@@ -213,11 +220,16 @@ module Fixtures
 
     # Lean: `Fixtures.Regress.caseParams` (Fixtures/Regress.lean:99)
     def case_params(a_b, a_b2)
+      ::Leanto::Rt.nat!(a_b)
+      ::Leanto::Rt.nat!(a_b2)
       a_b * 10 + a_b2
     end
 
     # Lean: `Fixtures.Regress.setCell` (Fixtures/Regress.lean:104)
     def set_cell(a, i, j, v)
+      ::Leanto::Rt.nat!(i)
+      ::Leanto::Rt.nat!(j)
+      ::Leanto::Rt.nat!(v)
       x = ::Fixtures::LeanLib.array_inst_inhabited()
       x2 = ::Leanto::Rt.panic_unless(i < a.length, "Error: index out of bounds", ::Leanto::Rt.get_bang(x, a, i))
       x3 = ::Leanto::Rt.panic_unless(j < x2.length, "Error: index out of bounds", ::Leanto::Rt.array_set(x2, j, v))
@@ -226,6 +238,8 @@ module Fixtures
 
     # Lean: `Fixtures.Regress.cell` (Fixtures/Regress.lean:107)
     def cell(a, i, j)
+      ::Leanto::Rt.nat!(i)
+      ::Leanto::Rt.nat!(j)
       x2 = ::Fixtures::LeanLib.array_inst_inhabited()
       x3 = ::Leanto::Rt.panic_unless(i < a.length, "Error: index out of bounds", ::Leanto::Rt.get_bang(x2, a, i))
       ::Leanto::Rt.panic_unless(j < x3.length, "Error: index out of bounds", ::Leanto::Rt.get_bang(::Fixtures::LeanLib.inst_inhabited_nat(), x3, j))
@@ -233,22 +247,26 @@ module Fixtures
 
     # Lean: `Fixtures.Regress.row` (Fixtures/Regress.lean:109)
     def row(a, i)
+      ::Leanto::Rt.nat!(i)
       x = ::Fixtures::LeanLib.inst_inhabited_list()
       ::Leanto::Rt.panic_unless(i < a.length, "PANIC at List.get!Internal Init.GetElem:333:18: invalid index", ::Leanto::Rt.get_bang(x, a, i))
     end
 
     # Lean: `Fixtures.Regress.negNeg` (Fixtures/Regress.lean:113)
     def neg_neg(a)
+      ::Leanto::Rt.int!(a)
       -(-a)
     end
 
     # Lean: `Fixtures.Regress.negNegLit` (Fixtures/Regress.lean:115)
     def neg_neg_lit(a)
+      ::Leanto::Rt.int!(a)
       a * -(-3)
     end
 
     # Lean: `Fixtures.Regress.payload` (Fixtures/Regress.lean:121)
     def payload(x)
+      ::Leanto::Rt.int!(x)
       if 0 <= x
         a = ::Leanto::Rt.int_to_nat(x)
         a + 1
@@ -282,26 +300,33 @@ module Fixtures
         tag + n.to_s
       when Labeled::Blank
         "?"
+      else
+        ::Leanto::Rt.bad_ctor(x, "Fixtures.Regress.Labeled")
       end
     end
 
     # Lean: `Fixtures.Regress.foo?` (Fixtures/Regress.lean:160)
     def foo_(n)
+      ::Leanto::Rt.nat!(n)
       n + 1
     end
 
     # Lean: `Fixtures.Regress.foo_` (Fixtures/Regress.lean:162)
     def foo_2(n)
+      ::Leanto::Rt.nat!(n)
       n * 2
     end
 
     # Lean: `Fixtures.Regress.fooBoth` (Fixtures/Regress.lean:164)
     def foo_both(n)
+      ::Leanto::Rt.nat!(n)
       foo_(n) * 100 + foo_2(n)
     end
 
     # Lean: `Fixtures.Regress.doubles` (Fixtures/Regress.lean:166)
     def doubles(double, double_)
+      ::Leanto::Rt.nat!(double)
+      ::Leanto::Rt.nat!(double_)
       double * 10 + double_
     end
 
@@ -318,6 +343,7 @@ module Fixtures
 
     # Lean: `Fixtures.Regress.widths` (Fixtures/Regress.lean:180)
     def widths(x)
+      ::Leanto::Rt.uint!(x, 32)
       [x & 0xFF, ((x & 0xFFFF_FFFF_FFFF_FFFF) * 3) & 0xFFFF_FFFF_FFFF_FFFF]
     end
 
@@ -351,111 +377,136 @@ module Fixtures
 
     # Lean: `Fixtures.Regress.doubledHas` (Fixtures/Regress.lean:229)
     def doubled_has(xs, n)
+      ::Leanto::Rt.nat!(n)
       ::Leanto::Rt.map_keys(::Leanto::Rt.set_of_list(xs)).map { |x| x * 2 }.include?(n)
     end
 
     # Lean: `Fixtures.Regress.bigElem` (Fixtures/Regress.lean:232)
     def big_elem(xs, n)
+      ::Leanto::Rt.nat!(n)
       ::Leanto::Rt.map_keys(::Leanto::Rt.set_of_list(xs)).select { |x| 2 < x }.include?(n)
     end
 
     # Lean: `Fixtures.Regress.powE` (Fixtures/Regress.lean:263)
     def pow_e(a, b)
+      ::Leanto::Rt.nat!(a)
+      ::Leanto::Rt.nat!(b)
       a ** b
     end
 
     # Lean: `Fixtures.Regress.shlE` (Fixtures/Regress.lean:264)
     def shl_e(a, b)
+      ::Leanto::Rt.nat!(a)
+      ::Leanto::Rt.nat!(b)
       a << b
     end
 
     # Lean: `Fixtures.Regress.shrE` (Fixtures/Regress.lean:265)
     def shr_e(a, b)
+      ::Leanto::Rt.nat!(a)
+      ::Leanto::Rt.nat!(b)
       a >> b
     end
 
     # Lean: `Fixtures.Regress.litPow` (Fixtures/Regress.lean:266)
     def lit_pow(a)
+      ::Leanto::Rt.nat!(a)
       a ** 4294967296
     end
 
     # Lean: `Fixtures.Regress.litShl` (Fixtures/Regress.lean:267)
     def lit_shl(a)
+      ::Leanto::Rt.nat!(a)
       a << 4294967296
     end
 
     # Lean: `Fixtures.Regress.litShr` (Fixtures/Regress.lean:268)
     def lit_shr(a)
+      ::Leanto::Rt.nat!(a)
       a >> 4294967296
     end
 
     # Lean: `Fixtures.Regress.charE` (Fixtures/Regress.lean:269)
     def char_e(n)
+      ::Leanto::Rt.nat!(n)
       ::Leanto::Rt.char_of_nat(n).ord
     end
 
     # Lean: `Fixtures.Regress.listGetD` (Fixtures/Regress.lean:270)
     def list_get_d(xs, i)
+      ::Leanto::Rt.nat!(i)
       ::Leanto::Rt.array_get_d(xs, i, 7)
     end
 
     # Lean: `Fixtures.Regress.listSet` (Fixtures/Regress.lean:271)
     def list_set(xs, i)
+      ::Leanto::Rt.nat!(i)
       ::Fixtures::LeanLib.list_set_tr(xs, i, 9)
     end
 
     # Lean: `Fixtures.Regress.listErase` (Fixtures/Regress.lean:272)
     def list_erase(xs, i)
+      ::Leanto::Rt.nat!(i)
       ::Leanto::Rt.erase_idx(xs, i)
     end
 
     # Lean: `Fixtures.Regress.listTake` (Fixtures/Regress.lean:273)
     def list_take(xs, i)
+      ::Leanto::Rt.nat!(i)
       ::Leanto::Rt.take(i, xs)
     end
 
     # Lean: `Fixtures.Regress.listDrop` (Fixtures/Regress.lean:274)
     def list_drop(xs, i)
+      ::Leanto::Rt.nat!(i)
       ::Leanto::Rt.drop(i, xs)
     end
 
     # Lean: `Fixtures.Regress.arrGetD` (Fixtures/Regress.lean:275)
     def arr_get_d(xs, i)
+      ::Leanto::Rt.nat!(i)
       ::Leanto::Rt.array_get_d(xs, i, 7)
     end
 
     # Lean: `Fixtures.Regress.arrSet` (Fixtures/Regress.lean:276)
     def arr_set(xs, i)
+      ::Leanto::Rt.nat!(i)
       ::Leanto::Rt.array_set(xs, i, 9)
     end
 
     # Lean: `Fixtures.Regress.arrTake` (Fixtures/Regress.lean:277)
     def arr_take(xs, i)
+      ::Leanto::Rt.nat!(i)
       ::Leanto::Rt.array_extract(xs, 0, i)
     end
 
     # Lean: `Fixtures.Regress.arrModify` (Fixtures/Regress.lean:278)
     def arr_modify(xs, i)
+      ::Leanto::Rt.nat!(i)
       ::Leanto::Rt.array_modify(xs, i, ->(x) { x + 1 })
     end
 
     # Lean: `Fixtures.Regress.u8E` (Fixtures/Regress.lean:279)
     def u8_e(n)
+      ::Leanto::Rt.nat!(n)
       n & 0xFF
     end
 
     # Lean: `Fixtures.Regress.u16E` (Fixtures/Regress.lean:280)
     def u16_e(n)
+      ::Leanto::Rt.nat!(n)
       n & 0xFFFF
     end
 
     # Lean: `Fixtures.Regress.u32E` (Fixtures/Regress.lean:281)
     def u32_e(n)
+      ::Leanto::Rt.nat!(n)
       n & 0xFFFF_FFFF
     end
 
     # Lean: `Fixtures.Regress.u64E` (Fixtures/Regress.lean:282)
     def u64_e(n)
+      ::Leanto::Rt.nat!(n)
       n & 0xFFFF_FFFF_FFFF_FFFF
     end
 
@@ -466,6 +517,7 @@ module Fixtures
 
     # Lean: `Fixtures.Regress.sum7` (Fixtures/Regress.lean:303)
     def sum7(n)
+      ::Leanto::Rt.nat!(n)
       apply7(->(a, b, c, d, e, f, g) { n * (a + b + c + d + e + f) + g })
     end
 
@@ -496,21 +548,25 @@ module Fixtures
 
     # Lean: `Fixtures.Regress.bangList` (Fixtures/Regress.lean:331)
     def bang_list(xs, i)
+      ::Leanto::Rt.nat!(i)
       ::Leanto::Rt.panic_unless(i < xs.length, "PANIC at List.get!Internal Init.GetElem:333:18: invalid index", ::Leanto::Rt.get_bang(::Fixtures::LeanLib.inst_inhabited_nat(), xs, i))
     end
 
     # Lean: `Fixtures.Regress.bangArr` (Fixtures/Regress.lean:332)
     def bang_arr(xs, i)
+      ::Leanto::Rt.nat!(i)
       ::Leanto::Rt.panic_unless(i < xs.length, "Error: index out of bounds", ::Leanto::Rt.get_bang(::Fixtures::LeanLib.inst_inhabited_nat(), xs, i))
     end
 
     # Lean: `Fixtures.Regress.eraseBang` (Fixtures/Regress.lean:333)
     def erase_bang(xs, i)
+      ::Leanto::Rt.nat!(i)
       ::Leanto::Rt.panic_unless(i < xs.length, "PANIC at Array.eraseIdx! Init.Data.Array.Basic:1874:47: invalid index", ::Leanto::Rt.array_erase_idx_bang(xs, i))
     end
 
     # Lean: `Fixtures.Regress.setBang` (Fixtures/Regress.lean:334)
     def set_bang(xs, i)
+      ::Leanto::Rt.nat!(i)
       ::Leanto::Rt.panic_unless(i < xs.length, "Error: index out of bounds", ::Leanto::Rt.array_set(xs, i, 9))
     end
 
@@ -522,6 +578,8 @@ module Fixtures
         r
       when Shape::Dot
         0
+      else
+        ::Leanto::Rt.bad_ctor(x, "Fixtures.Regress.Shape")
       end
     end
 
@@ -533,6 +591,8 @@ module Fixtures
       when Mark::Cross
         n = x.n
         n + 2
+      else
+        ::Leanto::Rt.bad_ctor(x, "Fixtures.Regress.Mark")
       end
     end
 
@@ -548,11 +608,13 @@ module Fixtures
 
     # Lean: `Fixtures.Regress.lowPt` (Fixtures/Regress.lean:397)
     def low_pt(n)
+      ::Leanto::Rt.nat!(n)
       Low_pt.new(v: n + 1)
     end
 
     # Lean: `Fixtures.Regress.collideAll` (Fixtures/Regress.lean:402)
     def collide_all(n)
+      ::Leanto::Rt.nat!(n)
       shape_key(Shape::Circle.new(r: n)) + shape_key(Shape::Dot.new) + mark_key(Mark::Dot.new) + mark_key(Mark::Cross.new(n:)) + circle_r(Circle.new(r: n)) + pts(Point_2d.new(x: n), Point2d.new(y: n)) + low_pt(n).v + n
     end
 
@@ -637,7 +699,8 @@ module Fixtures
             "tag_" => v.tag,
             "n" => ::Leanto::Rt.nat_codec.encode_value(v.n),
           }
-          else { "tag" => "blank" }
+          when Labeled::Blank then { "tag" => "blank" }
+          else ::Leanto::Rt.bad_ctor(v, "Fixtures.Regress.Labeled")
           end
         end,
         lambda do |j, path|
@@ -704,7 +767,8 @@ module Fixtures
             "tag" => "circle",
             "r" => ::Leanto::Rt.nat_codec.encode_value(v.r),
           }
-          else { "tag" => "dot" }
+          when Shape::Dot then { "tag" => "dot" }
+          else ::Leanto::Rt.bad_ctor(v, "Fixtures.Regress.Shape")
           end
         end,
         lambda do |j, path|
@@ -725,7 +789,11 @@ module Fixtures
         lambda do |v|
           case v
           when Mark::Dot then { "tag" => "dot" }
-          else { "tag" => "cross", "n" => ::Leanto::Rt.nat_codec.encode_value(v.n) }
+          when Mark::Cross then {
+            "tag" => "cross",
+            "n" => ::Leanto::Rt.nat_codec.encode_value(v.n),
+          }
+          else ::Leanto::Rt.bad_ctor(v, "Fixtures.Regress.Mark")
           end
         end,
         lambda do |j, path|

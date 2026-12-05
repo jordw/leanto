@@ -12,6 +12,7 @@ module Billing
 
     # Lean: `Billing.isLeap` (Billing/Calendar.lean:25)
     def is_leap(y)
+      ::Leanto::Rt.nat!(y)
       x4 = ::Leanto::Rt.nat_mod(y, 4) == 0
       if x4
         ::Leanto::Rt.nat_mod(y, 100) != 0 || ::Leanto::Rt.nat_mod(y, 400) == 0
@@ -22,6 +23,8 @@ module Billing
 
     # Lean: `Billing.daysInMonth` (Billing/Calendar.lean:27)
     def days_in_month(y, m)
+      ::Leanto::Rt.nat!(y)
+      ::Leanto::Rt.nat!(m)
       if m == 2
         if is_leap(y)
           return 29
@@ -87,6 +90,7 @@ module Billing
 
     # Lean: `Billing.Date.ofDays` (Billing/Calendar.lean:46)
     def date_of_days(n)
+      ::Leanto::Rt.nat!(n)
       z = n + 719468
       era = ::Leanto::Rt.nat_div(z, 146097)
       doe = ::Leanto::Rt.nat_sub(z, era * 146097)
@@ -110,6 +114,7 @@ module Billing
 
     # Lean: `Billing.Date.addMonths` (Billing/Calendar.lean:59)
     def date_add_months(d, k)
+      ::Leanto::Rt.nat!(k)
       m0 = ::Leanto::Rt.nat_sub(d.month, 1) + k
       year = d.year + ::Leanto::Rt.nat_div(m0, 12)
       month = ::Leanto::Rt.nat_mod(m0, 12) + 1

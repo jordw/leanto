@@ -677,8 +677,10 @@ partial def matchStmt (d : IR.Expr) (t : Ty) (arms : List Arm) (dflt : Option (L
       let pat := if isEnum then ":" ++ localId c else s!"{tyRef}::{ctorConst c}"
       let fty (f : String) : Ty := ((ctorFields c).find? (·.name == f)).map (·.ty) |>.getD .unit
       out := out ++ s!"{pad}when {pat}\n{← binds bs b (fun f => pure s!"{x}.{member f}") fty (ind + 1)}{← block b (ind + 1) tail}"
-    if let some b := dflt then
-      out := out ++ s!"{pad}else\n{← block b (ind + 1) tail}"
+    match dflt with
+    | some b => out := out ++ s!"{pad}else\n{← block b (ind + 1) tail}"
+    -- no Lean value gets here; a host value of another kind does
+    | none => out := out ++ s!"{pad}else\n{padOf (ind + 1)}{← rt "bad_ctor"}({x}, {strLit n.toString})\n"
     return out ++ s!"{pad}end\n"
   | _ => return s!"{pad}{← rt "unreachable"} # unsupported match\n"
 end
@@ -695,7 +697,10 @@ def typeDecl (d : TypeDecl) (ind : Nat) : PM String := do
   | .struct _ _ fs => return s!"{pad}{name} = {define fs}\n"
   | .enum _ cs => return s!"{pad}{name} = %i[{" ".intercalate (cs.map localId)}].freeze\n"
   | .union _ _ cs =>
-    let lines := cs.map fun c => s!"{pad}  {ctorConst c.name} = {define c.fields}\n"
+    -- each constructor's class includes the type's module, so that
+    -- `v.is_a?(Shape)` (and RBS's `Shape`) means any `Shape`
+    let self := "::" ++ "::".intercalate ((← read).layout.consts (← read).module ++ [name])
+    let lines := cs.map fun c => s!"{pad}  {ctorConst c.name} = {define c.fields} \{ include {self} }\n"
     return s!"{pad}module {name}\n{String.join lines}{pad}end\n"
 
 def fnDecl (f : FnDecl) (ind : Nat) : PM String := do
@@ -726,8 +731,23 @@ def fnDecl (f : FnDecl) (ind : Nat) : PM String := do
       | b => pure s!"-> \{\n{← block b (ind + 2) true}{pad1}}.()"
     let frozen ← rt "frozen"
     return head ++ s!"{pad1}return {memo} if defined?({memo})\n\n{pad1}{memo} = {frozen}({value})\n{pad}end\n"
+  -- arguments from host code: numbers of the parameter's kind
+  let checks ← if !f.exported then pure "" else do
+    let mut out := ""
+    for ((n, t), p) in f.params.zip ps do
+      if p.startsWith "_" then continue
+      let c? ← match t with
+        | .nat => pure (some s!"{← rt "nat!"}({p})")
+        | .int => pure (some s!"{← rt "int!"}({p})")
+        | .uint b => pure (some s!"{← rt "uint!"}({p}, {b})")
+        | .bounded false => pure (some s!"{← rt "n53!"}({p})")
+        | .bounded true => pure (some s!"{← rt "i53!"}({p})")
+        | _ => pure none
+      let _ := n
+      if let some c := c? then out := out ++ s!"{padOf (ind + 1)}{c}\n"
+    pure out
   let body ← block f.body (ind + 1) true
-  return head ++ s!"{body}{pad}end\n"
+  return head ++ s!"{checks}{body}{pad}end\n"
 
 /-! ## JSON codecs (docs/design.md §3.5)
 
@@ -821,10 +841,11 @@ def codecNew (d : TypeDecl) (tsName : String) (ind : Nat) : PM String := do
         let mut dec := dec0 ++ s!"{pad}    case {decTag}\n"
         for c in cs do
           let isLast := c.name == (cs.getLast?.map (·.name)).getD ""
-          let encW := if isLast then "else " else s!"when {tyRef}::{ctorConst c.name} then "
+          let encW := s!"when {tyRef}::{ctorConst c.name} then "
           let decW := if isLast then "else " else s!"when {strLit c.name} then "
           enc := enc ++ s!"{pad}    {encW}{← encArm c (ind + 2) encW.length}\n"
           dec := dec ++ s!"{pad}    {decW}{← decArm c (ind + 2) decW.length}\n"
+        enc := enc ++ s!"{pad}    else {← rt "bad_ctor"}(v, {strLit n.toString})\n"
         pure (enc ++ s!"{pad}    end\n", dec ++ s!"{pad}    end\n")
     | .enum .. => pure ("", "")
   return s!"{codec}.new(\n{pad}  lambda do |v|\n{enc}{pad}  end,\n{pad}  lambda do |j, path|\n{dec}{pad}  end\n{pad})"

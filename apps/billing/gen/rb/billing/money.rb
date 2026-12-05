@@ -27,11 +27,15 @@ module Billing
         "EUR"
       when :gbp
         "GBP"
+      else
+        ::Leanto::Rt.bad_ctor(x, "Billing.Currency")
       end
     end
 
     # Lean: `Billing.divRound` (Billing/Money.lean:27)
     def div_round(n, d)
+      ::Leanto::Rt.int!(n)
+      ::Leanto::Rt.nat!(d)
       if d == 0
         0
       else
@@ -53,6 +57,8 @@ module Billing
 
     # Lean: `Billing.percentOf` (Billing/Money.lean:37)
     def percent_of(amount, bps)
+      ::Leanto::Rt.int!(amount)
+      ::Leanto::Rt.nat!(bps)
       div_round(amount * bps, 10000)
     end
 
@@ -84,6 +90,7 @@ module Billing
 
     # Lean: `Billing.formatMoney` (Billing/Money.lean:51)
     def format_money(c, cents)
+      ::Leanto::Rt.int!(cents)
       n = cents.abs
       case c
       when :usd
@@ -92,6 +99,8 @@ module Billing
         y = "€"
       when :gbp
         y = "£"
+      else
+        ::Leanto::Rt.bad_ctor(c, "Billing.Currency")
       end
       frac = ::Leanto::Rt.nat_mod(n, 100)
       if frac < 10

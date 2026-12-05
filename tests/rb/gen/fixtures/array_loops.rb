@@ -141,6 +141,7 @@ module Fixtures
 
     # Lean: `Fixtures.ArrayLoops.firstBig` (Fixtures/ArrayLoops.lean:17)
     def first_big(xs, k)
+      ::Leanto::Rt.nat!(k)
       sz = xs.length
       x6 = first_big_for_in_unsafe_loop(k, xs, sz, 0, [nil, nil])[0]
       if x6.nil?
@@ -160,6 +161,8 @@ module Fixtures
 
     # Lean: `Fixtures.ArrayLoops.sumRange` (Fixtures/ArrayLoops.lean:30)
     def sum_range(xs, a, b)
+      ::Leanto::Rt.nat!(a)
+      ::Leanto::Rt.nat!(b)
       acc = 0
       x = ::Leanto::Rt.array_extract(xs, a, b)
       sz = x.length
