@@ -17,13 +17,24 @@ public final class Aliasing {
   private Aliasing() {}
 
   /** Lean: `Fixtures.Aliasing.St` */
-  private record St(List<BigInteger> log, List<BigInteger> votes, List<BigInteger> items, BigInteger n) {}
+  private record St(List<BigInteger> log, List<BigInteger> votes, List<BigInteger> items, BigInteger n) {
+    private St {
+      log = Rt.inList(log);
+      votes = Rt.inList(votes);
+      items = Rt.inList(items);
+    }
+  }
 
   /** Lean: `Fixtures.Aliasing.Box` */
   private record Box(St st, String tag) {}
 
   /** Lean: `Fixtures.Aliasing.Hold` */
   public record Hold(List<BigInteger> log, List<String> tags, BigInteger n) {
+    public Hold {
+      log = Rt.inList(log);
+      tags = Rt.inList(tags);
+    }
+
     /** JSON codec of `Hold` (Lean `Fixtures.Aliasing.Hold`, docs/design.md §3.5). */
     public static final Codec<Aliasing.Hold> CODEC = Codec.of(
         (v, out) -> {

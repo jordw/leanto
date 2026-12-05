@@ -7,6 +7,18 @@ written: before 2026-11-28 the test inputs (Spike, Lib, Classes, Numbers,
 Collections, Regress, Edge, EdgeClosures, Unsupported) lived in `Examples/`
 and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
 
+- **Java: copying at the boundary needs to know which lists are leanto's
+  (2026-12-05).** Audit H1–H3: host lists passed in were stored and
+  returned as is. `List.copyOf` at every entry is free only for the JDK's
+  own immutable lists, not for the `Collections.unmodifiableList` wrappers
+  the runtime returned (a host can wrap its own `ArrayList` the same way),
+  and record constructors run on every internal `new`, where a copy per
+  construction would make the in-place field updates (Leanto/Own.lean)
+  O(n) per step. So the runtime now marks what it builds: `Rt.Frozen` (a
+  view of a list nothing else changes) and `Rt.Owned` (the `ArrayList`
+  updated in place, whose public mutators throw). The check at entry and in
+  compact constructors is then `instanceof` (O(1)); only host lists are
+  copied. `bin/test --perf` is unchanged.
 - **Big numbers in JSON, per language (2026-12-05).** Audit J3: decoding a
   `Nat` of 10⁶ digits took 24 s in Java (`new BigInteger(String)` is
   quadratic). Measured in every language before the fix (decode / encode

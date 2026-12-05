@@ -48,7 +48,11 @@ public final class Raft {
   public sealed interface Msg {
     record RequestVote(BigInteger term, BigInteger lastIndex, BigInteger lastTerm) implements Msg {}
     record Vote(BigInteger term, boolean granted) implements Msg {}
-    record AppendEntries(BigInteger term, BigInteger prevIndex, BigInteger prevTerm, List<Entry> entries, BigInteger commit) implements Msg {}
+    record AppendEntries(BigInteger term, BigInteger prevIndex, BigInteger prevTerm, List<Entry> entries, BigInteger commit) implements Msg {
+      public AppendEntries {
+        entries = Rt.inList(entries);
+      }
+    }
     record AppendReply(BigInteger term, boolean success, BigInteger index) implements Msg {}
 
     /** JSON codec of `Msg` (Lean `Examples.Raft.Msg`, docs/design.md §3.5). */
@@ -203,6 +207,14 @@ public final class Raft {
 
   /** Lean: `Examples.Raft.Node` */
   public record Node(BigInteger id, List<BigInteger> peers, BigInteger currentTerm, Optional<BigInteger> votedFor, List<Entry> log, Role role, BigInteger commitIndex, Optional<BigInteger> leader, boolean heard, List<BigInteger> votes, Map<BigInteger, BigInteger> nextIndex, Map<BigInteger, BigInteger> matchIndex) {
+    public Node {
+      peers = Rt.inList(peers);
+      log = Rt.inList(log);
+      votes = Rt.inList(votes);
+      nextIndex = Rt.inMap(nextIndex);
+      matchIndex = Rt.inMap(matchIndex);
+    }
+
     /** JSON codec of `Node` (Lean `Examples.Raft.Node`, docs/design.md §3.5). */
     public static final Codec<Raft.Node> CODEC = Codec.of(
         (v, out) -> {
@@ -373,6 +385,14 @@ public final class Raft {
 
   /** Lean: `Examples.Raft.Cluster` */
   public record Cluster(List<Node> nodes, List<Packet> inflight, long seed, List<Boolean> side, BigInteger healAt, BigInteger steps, BigInteger delivered, BigInteger dropped, BigInteger duplicated, BigInteger crashes, BigInteger partitions, BigInteger requests, List<Pair<BigInteger, BigInteger>> elections, List<Entry> committed, boolean safe, boolean complete) {
+    public Cluster {
+      nodes = Rt.inList(nodes);
+      inflight = Rt.inList(inflight);
+      side = Rt.inList(side);
+      elections = Rt.inList(elections);
+      committed = Rt.inList(committed);
+    }
+
     /** JSON codec of `Cluster` (Lean `Examples.Raft.Cluster`, docs/design.md §3.5). */
     public static final Codec<Raft.Cluster> CODEC = Codec.of(
         (v, out) -> {
@@ -543,6 +563,7 @@ public final class Raft {
 
   /** Lean: `Examples.Raft.Node.init` (Examples/Raft.lean:94) */
   public static Node Node_init(BigInteger id, List<BigInteger> peers) {
+    peers = Rt.inList(peers);
     Optional<BigInteger> x2 = Optional.empty();
     Map<BigInteger, BigInteger> x11 = Rt.mapEmpty();
     return new Node(id, peers, BigInteger.ZERO, x2, List.of(), Role.follower, BigInteger.ZERO, x2, false, List.of(), x11, x11);

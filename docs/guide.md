@@ -275,6 +275,20 @@ Everything leanto generates from Lean's own library goes into one file:
 `Lean.ts`, `lean.rb`, `lean.py`, `lean/Lean.java`, package `lean` in Go,
 module `lean` in Rust.
 
+### Lists and maps your code passes in (Java)
+
+Lean values never change, but a Java `List` or `Map` can. A `@[leanto]`
+function keeps the lists and maps your code passes it, and a generated
+record its components, only if your code cannot change them afterwards: a
+list leanto built, or an immutable JDK list or map (`List.of`, `List.copyOf`,
+`Map.of`). Anything else (an `ArrayList`, a `HashMap`, a `LinkedList`) is
+copied on the way in, at any depth of lists, maps, `Optional`s and pairs: an
+O(n) copy where `List.copyOf` costs nothing. So pass immutable lists where
+you can. The lists leanto returns are read-only: their mutators throw
+`UnsupportedOperationException`, and none is a view of yours. Not followed:
+a list inside a value of a generic type parameter, and the lists a function
+value of yours returns to leanto; keep those unchanged.
+
 ## Errors in your editor
 
 `@[leanto]` also checks the declaration while Lean elaborates it, so an

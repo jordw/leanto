@@ -85,6 +85,14 @@ hit the first two items below.
   returns `null` where Lean returns `some none`. Call it at a non-`Option`
   type, or export a function at the concrete `Option` type, which leanto
   then copies.
+- **Java lists and maps from host code** are copied when a `@[leanto]`
+  function or a record constructor receives a mutable one (`ArrayList`,
+  `HashMap`, `LinkedList`; O(n)), so later host changes cannot reach a Lean
+  value; immutable JDK collections and lists leanto built are kept as they
+  are (guide.md, "Lists and maps your code passes in"). Not covered: lists
+  inside a value of a generic type parameter (`Pair<A, B>` at `A :=
+  List Nat` passed where the function is generic) and lists returned by a
+  host function value: the host must not change those afterwards.
 - **`panic!`** and the `!` accessors print Lean's message to stderr and
   return the type's `default`, as Lean does.
 

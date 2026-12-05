@@ -8,7 +8,6 @@ package leanto.rt;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -304,7 +303,7 @@ public final class Codecs {
           if (!(j instanceof JsonValue.Arr(List<JsonValue> xs))) throw expected(path, "an array", j);
           List<A> out = new ArrayList<>(xs.size());
           for (int i = 0; i < xs.size(); i++) out.add(a.decodeValue(xs.get(i), path + "[" + i + "]"));
-          return Collections.unmodifiableList(out);
+          return Rt.frozen(out);
         });
   }
 
@@ -414,7 +413,7 @@ public final class Codecs {
         },
         (j, path) -> {
           if (!(j instanceof JsonValue.Arr(List<JsonValue> es))) throw expected(path, "an array of [key, value] pairs", j);
-          Map<K, V> m = new HashMap<>();
+          HashMap<K, V> m = new HashMap<>();
           for (int i = 0; i < es.size(); i++) {
             String p = path + "[" + i + "]";
             if (!(es.get(i) instanceof JsonValue.Arr(List<JsonValue> kv) && kv.size() == 2)) {
@@ -424,7 +423,7 @@ public final class Codecs {
             m.put(x, v.decodeValue(kv.get(1), p + "[1]"));
           }
           if (m.size() != es.size()) throw new DecodeError(path, "duplicate key in a map");
-          return Collections.unmodifiableMap(m);
+          return PMap.of(m);
         });
   }
 
@@ -442,10 +441,10 @@ public final class Codecs {
         },
         (j, path) -> {
           if (!(j instanceof JsonValue.Arr(List<JsonValue> es))) throw expected(path, "an array (a set)", j);
-          Map<K, Unit> m = new HashMap<>();
+          HashMap<K, Unit> m = new HashMap<>();
           for (int i = 0; i < es.size(); i++) m.put(k.decodeValue(es.get(i), path + "[" + i + "]"), Unit.UNIT);
           if (m.size() != es.size()) throw new DecodeError(path, "duplicate element in a set");
-          return Collections.unmodifiableMap(m);
+          return PMap.of(m);
         });
   }
 

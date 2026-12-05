@@ -14,10 +14,19 @@ public final class Updates {
   private Updates() {}
 
   /** Lean: `Fixtures.Updates.Table` */
-  private record Table(Map<String, BigInteger> claims, List<String> owners, BigInteger n) {}
+  private record Table(Map<String, BigInteger> claims, List<String> owners, BigInteger n) {
+    private Table {
+      claims = Rt.inMap(claims);
+      owners = Rt.inList(owners);
+    }
+  }
 
   /** Lean: `Fixtures.Updates.Outer` */
-  private record Outer(Table inner, Optional<String> last, List<BigInteger> log) {}
+  private record Outer(Table inner, Optional<String> last, List<BigInteger> log) {
+    private Outer {
+      log = Rt.inList(log);
+    }
+  }
 
   /** Lean: `Fixtures.Updates.claim` (Fixtures/Updates.lean:17) */
   private static Table claim(Table t, String k) {
@@ -68,6 +77,7 @@ public final class Updates {
 
   /** Lean: `Fixtures.Updates.takeBelow` (Fixtures/Updates.lean:52) */
   public static List<BigInteger> takeBelow(BigInteger limit, List<BigInteger> xs) {
+    xs = Rt.inList(xs);
     return Lean.List_takeWhileTR((BigInteger x) -> x.compareTo(limit) < 0, xs);
   }
 

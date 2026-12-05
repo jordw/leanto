@@ -48,16 +48,19 @@ public final class Lib {
 
   /** Lean: `Fixtures.Lib.unpaidTotal` (Fixtures/Lib.lean:13) */
   public static BigInteger unpaidTotal(List<Order> os) {
+    os = Rt.inList(os);
     return Rt.foldl(Rt.filter(os, (Order o2) -> !o2.paid()), BigInteger.ZERO, (BigInteger acc, Order o) -> acc.add(o.cents()));
   }
 
   /** Lean: `Fixtures.Lib.allPaid` (Fixtures/Lib.lean:17) */
   public static boolean allPaid(List<Order> os) {
+    os = Rt.inList(os);
     return !os.isEmpty() && Rt.all(os, (Order x) -> x.paid());
   }
 
   /** Lean: `Fixtures.Lib.centsOf` (Fixtures/Lib.lean:19) */
   public static BigInteger centsOf(List<Order> os, String id) {
+    os = Rt.inList(os);
     Optional<Order> x3 = Rt.find(os, (Order o) -> o.id().equals(id));
     if (x3.isEmpty()) {
       return BigInteger.ZERO;
@@ -69,6 +72,7 @@ public final class Lib {
 
   /** Lean: `Fixtures.Lib.firstId` (Fixtures/Lib.lean:25) */
   public static String firstId(List<Order> os) {
+    os = Rt.inList(os);
     Optional<String> x4 = Rt.head(os).map((Order x) -> x.id());
     if (x4.isEmpty()) {
       return "none";
@@ -80,6 +84,7 @@ public final class Lib {
 
   /** Lean: `Fixtures.Lib.lastCents` (Fixtures/Lib.lean:28) */
   public static Optional<BigInteger> lastCents(List<Order> os) {
+    os = Rt.inList(os);
     return Lean.Option_bind(Rt.last(os), (Order o) -> {
       if (o.paid()) {
         return Optional.of(o.cents());
@@ -91,11 +96,14 @@ public final class Lib {
 
   /** Lean: `Fixtures.Lib.pairSums` (Fixtures/Lib.lean:33) */
   public static List<BigInteger> pairSums(List<BigInteger> xs, List<BigInteger> ys) {
+    xs = Rt.inList(xs);
+    ys = Rt.inList(ys);
     return Rt.zipWith(xs, ys, (BigInteger x1, BigInteger x2) -> x1.add(x2));
   }
 
   /** Lean: `Fixtures.Lib.split` (Fixtures/Lib.lean:35) */
   public static Pair<List<Order>, List<Order>> split(List<Order> os) {
+    os = Rt.inList(os);
     return Rt.partition(os, (Order x) -> x.paid());
   }
 
@@ -111,6 +119,7 @@ public final class Lib {
 
   /** Lean: `Fixtures.Lib.doubled` (Fixtures/Lib.lean:41) */
   public static List<BigInteger> doubled(List<BigInteger> xs) {
+    xs = Rt.inList(xs);
     return Rt.map(xs, (BigInteger n) -> twice(n));
   }
 
@@ -121,6 +130,7 @@ public final class Lib {
 
   /** Lean: `Fixtures.Lib.addOneTo` (Fixtures/Lib.lean:46) */
   public static List<BigInteger> addOneTo(List<BigInteger> xs) {
+    xs = Rt.inList(xs);
     return Rt.map(xs, (BigInteger a) -> adder(BigInteger.ONE, a));
   }
 

@@ -1138,6 +1138,55 @@ def codecMembers (d : TypeDecl) (pad : String) : PM String := do
 def typeParams (ps : List String) : String :=
   if ps.isEmpty then "" else s!"<{", ".intercalate (ps.map typeVar)}>"
 
+/-- How a value of type `t` that host code passes in is kept or copied
+(`Rt.inList`, `Rt.inMap`…), so that the host changing its own list or map
+afterwards cannot change a Lean value (a `@[leanto]` function's parameters,
+a record's components); `none` when the type holds no list or map outside
+a record (records copy their own components). A list leanto built is kept as
+is: the check is O(1). Type variables and function values are not
+followed (docs/guide.md). -/
+partial def hostIn (t : Ty) (depth : Nat := 0) : PM (Option (String → String)) := do
+  let x := s!"in${depth}"
+  let lam (t : Ty) : PM String := do
+    match ← hostIn t (depth + 1) with
+    | some f => pure s!"{x} -> {f x}"
+    | none => pure s!"{x} -> {x}"
+  let rtc ← rt ""
+  match t with
+  | .list a | .array a =>
+    if (← hostIn a (depth + 1)).isNone then return some fun e => s!"{rtc}inList({e})"
+    let l ← lam a
+    return some fun e => s!"{rtc}inList({e}, {l})"
+  | .map k v =>
+    if (← hostIn k (depth + 1)).isNone && (← hostIn v (depth + 1)).isNone then
+      return some fun e => s!"{rtc}inMap({e})"
+    let (lk, lv) := (← lam k, ← lam v)
+    return some fun e => s!"{rtc}inMap({e}, {lk}, {lv})"
+  | .option a =>
+    if (← hostIn a (depth + 1)).isNone then return none
+    let l ← lam a
+    return some fun e => s!"{rtc}inOption({e}, {l})"
+  | .prod a b =>
+    if (← hostIn a (depth + 1)).isNone && (← hostIn b (depth + 1)).isNone then return none
+    let (la, lb) := (← lam a, ← lam b)
+    return some fun e => s!"{rtc}inPair({e}, {la}, {lb})"
+  | .except e a =>
+    if (← hostIn e (depth + 1)).isNone && (← hostIn a (depth + 1)).isNone then return none
+    let (le, la) := (← lam e, ← lam a)
+    return some fun v => s!"{rtc}inResult({v}, {le}, {la})"
+  | _ => return none
+
+/-- The compact constructor of a record whose components need `hostIn`
+(empty if none do). -/
+def compactCtor (name acc : String) (fs : List Field) (pad : String) : PM String := do
+  let mut lines := ""
+  for f in fs do
+    if let some g ← hostIn f.ty then
+      let m := member f.name
+      lines := lines ++ s!"{pad}  {m} = {g m};\n"
+  if lines.isEmpty then return ""
+  return s!"{pad}{acc}{name} \{\n{lines}{pad}}\n"
+
 def typeDecl (d : TypeDecl) (ind : Nat) : PM String := do
   let pad := padOf ind
   let name ← useSymbol d.name
@@ -1147,7 +1196,9 @@ def typeDecl (d : TypeDecl) (ind : Nat) : PM String := do
   let codec ← if (← read).codable.contains d.name then codecMembers d (pad ++ "  ") else pure ""
   match d with
   | .struct _ ps fs =>
-    let body := if codec.isEmpty then "{}" else s!"\{\n{codec}{pad}}"
+    let ctor ← compactCtor name (access (← read).mod d.name) fs (pad ++ "  ")
+    let inner := if ctor.isEmpty || codec.isEmpty then ctor ++ codec else ctor ++ "\n" ++ codec
+    let body := if inner.isEmpty then "{}" else s!"\{\n{inner}{pad}}"
     return s!"{doc}{pad}{access (← read).mod d.name}record {name}{typeParams ps}({← comps fs}) {body}\n"
   | .enum _ cs =>
     let consts := ", ".intercalate (cs.map (escape ∘ TS.sanitize))
@@ -1156,7 +1207,10 @@ def typeDecl (d : TypeDecl) (ind : Nat) : PM String := do
   | .union n ps cs =>
     let tp := typeParams ps
     let lines ← cs.mapM fun c => do
-      pure s!"{pad}  record {← ctorName n c.name}{tp}({← comps c.fields}) implements {name}{tp} \{}\n"
+      let rn ← ctorName n c.name
+      let ctor ← compactCtor rn "public " c.fields (pad ++ "    ")
+      let body := if ctor.isEmpty then "{}" else s!"\{\n{ctor}{pad}  }"
+      pure s!"{pad}  record {rn}{tp}({← comps c.fields}) implements {name}{tp} {body}\n"
     let codec := if codec.isEmpty then "" else "\n" ++ codec
     return s!"{doc}{pad}{access (← read).mod d.name}sealed interface {name}{tp} \{\n{String.join lines}{codec}{pad}}\n"
 
@@ -1174,7 +1228,18 @@ def fnDecl (f : FnDecl) (ind : Nat) : PM String := do
     | some l => s!" ({l.file}:{l.line})"
     | none => ""
   let tp := if f.typeParams.isEmpty then "" else typeParams f.typeParams ++ " "
-  let body ← withReader ({ · with ret := f.ret, mutable := mutableVars f.body }) (block f.body (ind + 1))
+  -- an exported function keeps or copies the lists and maps host code passes
+  -- (`hostIn`): the host may change its own afterwards
+  let mut entry := ""
+  let mut copied : List String := []
+  if f.exported then
+    for (n, t) in f.params do
+      if let some g ← hostIn t then
+        entry := entry ++ s!"{pad}  {localId n} = {g (localId n)};\n"
+        copied := n :: copied
+  let mutable := (mutableVars f.body).insertMany copied
+  let body ← withReader ({ · with ret := f.ret, mutable }) (block f.body (ind + 1))
+  let body := entry ++ body
   return s!"{pad}/** Lean: `{f.name}`{src} */\n{pad}{access (← read).mod f.name}static {tp}{← jty f.ret} {name}({", ".intercalate ps}) \{\n{body}{pad}}\n"
 
 def printModule (m : Module) (ctx0 : Ctx) : String :=

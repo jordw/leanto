@@ -151,6 +151,19 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 
 ### Fixed
 
+- H1, H2, H3, P2 (Java): values crossing the boundary with host code.
+  A `@[leanto]` function's result could be a view of the host's list
+  (`xs.take 3`, `xs.extract`; a later host change threw
+  `ConcurrentModificationException`), a function or record kept the host's
+  own `ArrayList`/`HashMap` (a later host change broke an invariant a smart
+  constructor had checked), an array built in place was returned as a
+  mutable `ArrayList`, and a host `LinkedList` made index loops quadratic.
+  Exported functions and generated records now keep a list or map only if
+  leanto built it or it is an immutable JDK one, and copy anything else
+  (into a random-access list) at any depth of lists, maps, `Option`s,
+  pairs and `Except`; every list leanto builds is read-only to host code
+  (`Rt.Frozen`, `Rt.Owned`; their mutators throw), and decoded maps are
+  leanto maps. A list leanto built crosses back in without a copy.
 - J3: decoding a long `Nat` or `Int` was quadratic in Java (24 s for a
   million digits), Rust (25 s: its JSON string scan re-checked the rest of
   the input for every character, which made any long string quadratic) and
