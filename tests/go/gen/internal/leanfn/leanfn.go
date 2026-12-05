@@ -310,6 +310,28 @@ func ListRotateLeft[A any](xs []A, i rt.Nat) []A {
 	return slices.Concat(zs, ys)
 }
 
+// listFindIdxGo is Lean's `List.findIdx.go` (Init/Data/List/Basic.lean:1693).
+func listFindIdxGo[A any](p func(A) bool, a2 []A, a3 rt.Nat) rt.Nat {
+	i := 0
+	for {
+		if i >= len(a2) {
+			return a3
+		}
+		head := a2[i]
+		if p(head) {
+			return a3
+		}
+		i, a3 = i+1, a3.Add(rt.NatOf(1))
+	}
+}
+
+// ListIdxOf is Lean's `List.idxOf` (Init/Data/List/Basic.lean:1701).
+func ListIdxOf[A any](inst lean.BEq[A], a2 A, l []A) rt.Nat {
+	return listFindIdxGo(func(x A) bool {
+		return inst.Beq(x, a2)
+	}, l, rt.NatOf(0))
+}
+
 // ListFindIdxGo is Lean's `List.findIdx?.go` (Init/Data/List/Basic.lean:1730).
 func ListFindIdxGo[A any](p func(A) bool, a2 []A, a3 rt.Nat) rt.Option[rt.Nat] {
 	i := 0
@@ -325,11 +347,28 @@ func ListFindIdxGo[A any](p func(A) bool, a2 []A, a3 rt.Nat) rt.Option[rt.Nat] {
 	}
 }
 
-// ListIdxOf is Lean's `List.idxOf?` (Init/Data/List/Basic.lean:1736).
-func ListIdxOf[A any](inst lean.BEq[A], a2 A, l []A) rt.Option[rt.Nat] {
+// ListIdxOf2 is Lean's `List.idxOf?` (Init/Data/List/Basic.lean:1736).
+func ListIdxOf2[A any](inst lean.BEq[A], a2 A, l []A) rt.Option[rt.Nat] {
 	return ListFindIdxGo(func(x A) bool {
 		return inst.Beq(x, a2)
 	}, l, rt.NatOf(0))
+}
+
+// ListLookup is Lean's `List.lookup` (Init/Data/List/Basic.lean:1816).
+func ListLookup[A, B any](inst lean.BEq[A], x A, x2 []rt.Pair[A, B]) rt.Option[B] {
+	i := 0
+	for {
+		if i >= len(x2) {
+			return rt.None[B]()
+		}
+		head := x2[i]
+		fst := head.Fst
+		snd := head.Snd
+		if inst.Beq(x, fst) {
+			return rt.Some(snd)
+		}
+		i = i + 1
+	}
 }
 
 // listEraseDupsByLoop is Lean's `List.eraseDupsBy.loop` (Init/Data/List/Basic.lean:2271).
@@ -446,6 +485,16 @@ func StringInstInhabited() lean.Inhabited[string] {
 func InstToStringString() lean.ToString[string] {
 	return lean.ToString[string]{ToString: func(s string) string {
 		return s
+	}}
+}
+
+// InstToStringBool is Lean's `instToStringBool` (Init/Data/ToString/Basic.lean:46).
+func InstToStringBool() lean.ToString[bool] {
+	return lean.ToString[bool]{ToString: func(b bool) string {
+		if b {
+			return "true"
+		}
+		return "false"
 	}}
 }
 
@@ -1363,4 +1412,29 @@ func LeantoImplStringSplitInclusiveS(s string, p string) []string {
 		return slices.Concat(x17, []string{})
 	}
 	return slices.Concat(x17, []string{y})
+}
+
+// LeantoIROwnKeyStrToStringToStringToString is Lean's `List.toString._at_.List.toString._at_.List.toString._at_.Leanto.IR.Own.keyStr.spec_0.spec_0.spec_1` (Leanto/Own.lean:254).
+func LeantoIROwnKeyStrToStringToStringToString(x []string) string {
+	if len(x) == 0 {
+		return "[]"
+	}
+	head := x[0]
+	tail := x[1:]
+	if len(tail) == 0 {
+		return "[" + head + "]"
+	}
+	return leantoIROwnKeyStrToStringToStringToStringFoldl("["+head, tail) + string(']')
+}
+
+// leantoIROwnKeyStrToStringToStringToStringFoldl is Lean's `List.foldl._at_.List.toString._at_.List.toString._at_.List.toString._at_.Leanto.IR.Own.keyStr.spec_0.spec_0.spec_1.spec_2` (Leanto/Own.lean:254).
+func leantoIROwnKeyStrToStringToStringToStringFoldl(x string, x2 []string) string {
+	i := 0
+	for {
+		if i >= len(x2) {
+			return x
+		}
+		head := x2[i]
+		x, i = x+", "+head, i+1
+	}
 }

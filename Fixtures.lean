@@ -16,6 +16,11 @@ import Fixtures.NestedOption
 import Fixtures.Updates
 import Fixtures.UnusedParam
 import Fixtures.Visibility
+import Fixtures.JavaNames.Types
+import Fixtures.JavaNames.String
+import Fixtures.JavaNames.Ctors
+import Fixtures.JavaNames.ObjectMethods
+import Fixtures.Refined
 import Fixtures.UserInstances
 import Fixtures.JsonNames
 import Fixtures.Fuzz

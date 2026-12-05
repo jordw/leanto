@@ -35,12 +35,16 @@ structure Ctx where
   types : Std.HashMap Name (Name × String)
   /-- Codec expressions of the type variables in scope. -/
   vars : List (String × String) := []
+  /-- The module: the invariants its decoders check. -/
+  mod : Module := default
 
 structure St where
   /-- Types imported from each TS module. -/
   typeImports : Std.HashMap Name (Array String) := {}
   /-- Codecs imported from each codec module. -/
   codecImports : Std.HashMap Name (Array String) := {}
+  /-- Functions imported from each module (invariants' checks). -/
+  fnImports : Std.HashMap Name (Array String) := {}
 
 abbrev CM := ReaderT Ctx (StateM St)
 
@@ -58,13 +62,16 @@ def codecRef (n : Name) : CM String := do
     modify fun st => { st with codecImports := st.codecImports.insert m (ids.push c) }
   return c
 
+/-- A check function of the module (an invariant's), imported from its TS module. -/
+def importFn (n : Name) : CM String := do
+  let m := (← read).module
+  let id := declIdent m n
+  let ids := (← get).fnImports.getD m #[]
+  modify fun st => { st with fnImports := st.fnImports.insert m (ids.push id) }
+  return id
+
 /-- Whether values of `t` have a JSON encoding (given the codable types). -/
-partial def codable (ok : Name → Bool) : Ty → Bool
-  | .fn .. | .index => false
-  | .list t | .array t | .option t => codable ok t
-  | .except a b | .prod a b | .map a b => codable ok a && codable ok b
-  | .named n as => ok n && as.all (codable ok)
-  | _ => true
+def codable (ok : Name → Bool) : Ty → Bool := Ty.codable ok
 
 /-- The TS expression of the codec of `t`. -/
 partial def codecOf : Ty → CM String
@@ -91,6 +98,31 @@ partial def codecOf : Ty → CM String
   | .var v => return ((← read).vars.lookup v).getD "undefined"
   | .fn .. | .index | .strBuf => return "undefined"
 
+/-- The TS expression of the codec of `t`, checking what `r` refines
+(`Fin`'s bound, `Vector`'s size) when it decodes. -/
+partial def codecOfR (r : Refine) (t : Ty) : CM String := do
+  match r, t with
+  | .plain, t => codecOfT t
+  | .fin n, _ => return s!"rt.finCodec({n}n)"
+  | .vector n e, .array t => return s!"rt.vectorCodec({← codecOfR e t}, {n})"
+  | r, t => codecOfT t (match r with | .args rs => rs | _ => [])
+where
+  /-- `t`'s codec, its type arguments refined by `rs`. -/
+  codecOfT (t : Ty) (rs : List Refine := []) : CM String := do
+    let sub (i : Nat) (t : Ty) : CM String := codecOfR (rs.getD i .plain) t
+    match t with
+    | .list t | .array t => return s!"rt.listCodec({← sub 0 t})"
+    | .option t =>
+      if t.nullable then return s!"rt.boxedOptionCodec({← sub 0 t})"
+      return s!"rt.optionCodec({← sub 0 t})"
+    | .except e a => return s!"rt.exceptCodec({← sub 0 e}, {← sub 1 a})"
+    | .prod a b => return s!"rt.prodCodec({← sub 0 a}, {← sub 1 b})"
+    | .map k .unit => return s!"rt.setCodec({← sub 0 k})"
+    | .map k v => return s!"rt.mapCodec({← sub 0 k}, {← sub 1 v})"
+    | .named n as@(_ :: _) =>
+      return s!"{← codecRef n}({", ".intercalate (← as.zipIdx.mapM fun (a, i) => sub i a)})"
+    | t => codecOf t
+
 /-- A JSON key as a property name of an object literal: quoted unless it is
 the property's own identifier; `__proto__` computed (a literal `"__proto__":`
 would set the object's prototype). -/
@@ -108,7 +140,15 @@ def encField (f : Field) : CM String := do
 
 def decField (f : Field) : CM String := do
   let k := fieldId f.name
-  return s!"{k}: rt.decodeField(o, path, {jsonString f.jsonKey}, {← codecOf f.ty})"
+  return s!"{k}: rt.decodeField(o, path, {jsonString f.jsonKey}, {← codecOfR f.refine f.ty})"
+
+/-- For each invariant of constructor `ctor` of type `n`, a line at `ind`
+that throws unless its check holds of the decoded value `v`. -/
+def checkLines (n : Name) (ctor : String) (ind : String) : CM (List String) := do
+  ((← read).mod.checksOf n ctor).mapM fun (i, f, as) => do
+    let fn ← importFn f
+    let args := ", ".intercalate (as.map fun a => s!"v.{fieldId a}")
+    return s!"{ind}if (!{fn}({args})) throw new rt.DecodeError(path, {jsonString i.message});\n"
 
 /-- Whether a field of type `t` holds no value that can nest: its codec is
 called directly in the `Steps` forms (TS audit #9). -/
@@ -124,7 +164,7 @@ def encFieldStep (f : Field) : CM String := do
 /-- `decField` in `decodeSteps`. -/
 def decFieldStep (f : Field) : CM String := do
   if leaf f.ty then return ← decField f
-  return s!"{fieldId f.name}: yield* rt.decodeFieldStep(o, path, {jsonString f.jsonKey}, {← codecOf f.ty})"
+  return s!"{fieldId f.name}: yield* rt.decodeFieldStep(o, path, {jsonString f.jsonKey}, {← codecOfR f.refine f.ty})"
 
 def obj (fs : List String) : String :=
   if fs.isEmpty then "{}" else s!"\{ {", ".intercalate fs} }"
@@ -150,14 +190,18 @@ def members (d : TypeDecl) (name : String) (ind : String) (self : String) : CM S
     let dec ← fs.mapM decField
     let decObj := s!"const o = rt.decodeObject(j, path, {jsonString s!"a {name} (an object)"});"
     let encBody := if nests d then s!"rt.inCodec ? ({obj enc}) : rt.encodeOutermost({self}, v)" else s!"({obj enc})"
+    -- the invariants (`Fin`/`Vector` bounds are in the field codecs) on the built value
+    let chk ← checkLines d.name "" (ind ++ "  ")
+    let ret (dec : List String) : String := if chk.isEmpty then s!"{ind}  return {obj dec};\n" else
+      s!"{ind}  const v = {obj dec};\n" ++ String.join chk ++ s!"{ind}  return v;\n"
     let plain := s!"{ind}encode: (v): rt.Json => {encBody},\n" ++
       s!"{ind}decode: (j, path = \"$\") => \{\n{guardDec}{ind}  {decObj}\n" ++
-      s!"{ind}  return {obj dec};\n{ind}},\n"
+      ret dec ++ s!"{ind}},\n"
     if !nests d then return plain
     let encS ← fs.mapM encFieldStep
     let decS ← fs.mapM decFieldStep
     return plain ++ s!"{ind}*encodeSteps(v): rt.Steps<rt.Json> \{\n{ind}  return {obj encS};\n{ind}},\n" ++
-      s!"{ind}*decodeSteps(j, path) \{\n{ind}  {decObj}\n{ind}  return {obj decS};\n{ind}},\n"
+      s!"{ind}*decodeSteps(j, path) \{\n{ind}  {decObj}\n" ++ ret decS ++ s!"{ind}},\n"
   | .enum _ cs ts =>
     -- the values are Lean's constructor names (`TS.ctorStr`), as in JSON
     return s!"{ind}encode: (v) => v,\n" ++
@@ -170,7 +214,12 @@ def members (d : TypeDecl) (name : String) (ind : String) (self : String) : CM S
       return s!"\{\n{guard}{ind}  switch (v.tag) \{\n{String.join encs}{ind}  }\n{ind}},\n"
     let decSwitch (guard : String) (fld : Field → CM String) : CM String := do
       let decs ← cs.mapM fun c => do
-        return s!"{ind}    case {jsonString c.jsonTag}: return {obj (s!"tag: {jsonString c.jsonTag}" :: (← c.fields.mapM fld))};\n"
+        let chk ← checkLines d.name c.name (ind ++ "      ")
+        if chk.isEmpty then
+          return s!"{ind}    case {jsonString c.jsonTag}: return {obj (s!"tag: {jsonString c.jsonTag}" :: (← c.fields.mapM fld))};\n"
+        return s!"{ind}    case {jsonString c.jsonTag}: \{\n" ++
+          s!"{ind}      const v = {obj (s!"tag: {jsonString c.jsonTag} as const" :: (← c.fields.mapM fld))};\n" ++
+          String.join chk ++ s!"{ind}      return v;\n{ind}    }\n"
       return s!"\{\n{guard}{ind}  const o = rt.decodeObject(j, path, {jsonString s!"a {name} (an object with a \"tag\")"});\n" ++
         s!"{ind}  switch (rt.decodeTag(o, path, {jsonString name}, [{tags}])) \{\n{String.join decs}{ind}  }\n{ind}},\n"
     let guardEnc := if nests d then s!"{ind}  if (!rt.inCodec) return rt.encodeOutermost({self}, v);\n" else ""
@@ -251,15 +300,18 @@ def printCodecModule (m : Module) (decls : List TypeDecl) (types : Std.HashMap N
   let (body, st) := ((do
       let cs ← decls.mapM codecDecl
       let rs ← wfs.mapM fun (f, fid, args) => recorderDecl f fid args
-      return cs ++ rs).run { module := m.name, types }).run {}
+      return cs ++ rs).run { module := m.name, types, mod := m }).run {}
+  -- the workflows' functions (recorders) and the invariants' check functions, one import per module
+  let fnImports := if wfs.isEmpty then st.fnImports else
+    st.fnImports.insert m.name ((st.fnImports.getD m.name #[]) ++ (wfs.map (·.2.1)).toArray)
   let sortIds (ids : Array String) := ids.toList.eraseDups.toArray.qsort (· < ·) |>.toList
   let sorted (h : Std.HashMap Name (Array String)) := h.toList.toArray.qsort (fun a b => a.1.lt b.1) |>.toList
   let typeImps := (sorted st.typeImports).map fun (mod, ids) =>
     s!"import type \{ {", ".intercalate (sortIds ids)} } from \"{relImport m.name (modulePath mod)}\";"
-  let fnImps := if wfs.isEmpty then [] else
-    [s!"import \{ {", ".intercalate (sortIds (wfs.map (·.2.1)).toArray)} } from \"{relImport m.name (modulePath m.name)}\";"]
   let codecImps := (sorted st.codecImports).map fun (mod, ids) =>
     s!"import \{ {", ".intercalate (sortIds ids)} } from \"{relImport m.name (codecPath mod)}\";"
+  let fnImps := (sorted fnImports).map fun (mod, ids) =>
+    s!"import \{ {", ".intercalate (sortIds ids)} } from \"{relImport m.name (modulePath mod)}\";"
   let imps := typeImps ++ fnImps ++ codecImps
   s!"// @generated by leanto from `{m.name}`: JSON codecs (docs/design.md §3.5). Do not edit.\n" ++
   s!"import * as rt from \"{relImport m.name "runtime.ts"}\";\n" ++

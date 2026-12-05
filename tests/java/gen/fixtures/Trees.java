@@ -17,7 +17,11 @@ public final class Trees {
 
   /** Lean: `Fixtures.Trees.Tree` */
   public sealed interface Tree {
-    record Node(String label, List<Tree> children) implements Tree {}
+    record Node(String label, List<Tree> children) implements Tree {
+      public Node {
+        children = Rt.inList(children);
+      }
+    }
 
     /** JSON codec of `Tree` (Lean `Fixtures.Trees.Tree`, docs/design.md §3.5). */
     public static final Codec<Trees.Tree> CODEC = Codec.of(
@@ -60,8 +64,16 @@ public final class Trees {
     record Bool(boolean b) implements Value {}
     record Num(BigInteger n) implements Value {}
     record Str(String s) implements Value {}
-    record Arr(List<Value> xs) implements Value {}
-    record Obj(List<Pair<String, Value>> kvs) implements Value {}
+    record Arr(List<Value> xs) implements Value {
+      public Arr {
+        xs = Rt.inList(xs);
+      }
+    }
+    record Obj(List<Pair<String, Value>> kvs) implements Value {
+      public Obj {
+        kvs = Rt.inList(kvs);
+      }
+    }
 
     /** JSON codec of `Value` (Lean `Fixtures.Trees.Value`, docs/design.md §3.5). */
     public static final Codec<Trees.Value> CODEC = Codec.of(
@@ -149,7 +161,11 @@ public final class Trees {
     record Var(String x) implements Expr {}
     record Add(Expr a, Expr b) implements Expr {}
     record Mul(Expr a, Expr b) implements Expr {}
-    record Block(List<Stmt> body, Expr result) implements Expr {}
+    record Block(List<Stmt> body, Expr result) implements Expr {
+      public Block {
+        body = Rt.inList(body);
+      }
+    }
 
     /** JSON codec of `Expr` (Lean `Fixtures.Trees.Expr`, docs/design.md §3.5). */
     public static final Codec<Trees.Expr> CODEC = Codec.of(
@@ -236,7 +252,12 @@ public final class Trees {
   /** Lean: `Fixtures.Trees.Stmt` */
   public sealed interface Stmt {
     record Assign(String x, Expr e) implements Stmt {}
-    record IfPos(Expr cond, List<Stmt> thenS, List<Stmt> elseS) implements Stmt {}
+    record IfPos(Expr cond, List<Stmt> thenS, List<Stmt> elseS) implements Stmt {
+      public IfPos {
+        thenS = Rt.inList(thenS);
+        elseS = Rt.inList(elseS);
+      }
+    }
     record Skip() implements Stmt {}
 
     /** JSON codec of `Stmt` (Lean `Fixtures.Trees.Stmt`, docs/design.md §3.5). */
@@ -685,7 +706,7 @@ public final class Trees {
         Tree x2 = Rt.stackTop(treeStack);
         treeStack = Rt.stackPop(treeStack);
         switch (x2) {
-          case Tree.Node(_, var children2) -> {
+          case Tree.Node(var unused, var children2) -> {
             frames = Rt.stackPush(frames, 2L);
             treeListStack = Rt.stackPush(treeListStack, children2);
             pc = 1L;
@@ -754,7 +775,7 @@ public final class Trees {
   /** Lean: `Fixtures.Trees.Tree.size.rec` (Fixtures/Trees.lean:73) */
   private static BigInteger Tree_size_rec(Tree x, int depth) {
     switch (x) {
-      case Tree.Node(_, var children) -> {
+      case Tree.Node(var unused, var children) -> {
         BigInteger sizeList;
         if (depth < 200) {
           sizeList = Tree_sizeList_rec(children, depth + 1);
@@ -768,6 +789,7 @@ public final class Trees {
 
   /** Lean: `Fixtures.Trees.Tree.sizeList` (Fixtures/Trees.lean:76) */
   public static BigInteger Tree_sizeList(List<Tree> x) {
+    x = Rt.inList(x);
     return Tree_sizeList_rec(x, 0);
   }
 
@@ -784,7 +806,7 @@ public final class Trees {
         Tree x2 = Rt.stackTop(treeStack);
         treeStack = Rt.stackPop(treeStack);
         switch (x2) {
-          case Tree.Node(_, var children2) -> {
+          case Tree.Node(var unused, var children2) -> {
             frames = Rt.stackPush(frames, 2L);
             treeListStack = Rt.stackPush(treeListStack, children2);
             pc = 1L;
@@ -885,7 +907,7 @@ public final class Trees {
   /** Lean: `Fixtures.Trees.Tree.depth` (Fixtures/Trees.lean:85) */
   public static BigInteger Tree_depth(Tree x) {
     switch (x) {
-      case Tree.Node(_, var children) -> {
+      case Tree.Node(var unused, var children) -> {
         return BigInteger.ONE.add(Rt.foldl(Rt.map(children, (Tree x4) -> Tree_depth(x4)), BigInteger.ZERO, (BigInteger x2, BigInteger y) -> {
           if (x2.compareTo(y) <= 0) {
             return y;
@@ -988,6 +1010,7 @@ public final class Trees {
 
   /** Lean: `Fixtures.Trees.Value.renderPairs` (Fixtures/Trees.lean:120) */
   public static List<String> Value_renderPairs(List<Pair<String, Value>> x) {
+    x = Rt.inList(x);
     List<String> fstStack = Rt.stackNew();
     List<Value> sndStack = Rt.stackNew();
     BigInteger depth = BigInteger.ZERO;
@@ -1195,6 +1218,7 @@ public final class Trees {
 
   /** Lean: `Fixtures.Trees.Value.sumPairs` (Fixtures/Trees.lean:136) */
   public static BigInteger Value_sumPairs(List<Pair<String, Value>> x) {
+    x = Rt.inList(x);
     return Value_sumPairs_rec(x, 0);
   }
 
@@ -1405,6 +1429,7 @@ public final class Trees {
 
   /** Lean: `Fixtures.Trees.Expr.eval` (Fixtures/Trees.lean:156) */
   public static BigInteger Expr_eval(List<Pair<String, BigInteger>> env, Expr x) {
+    env = Rt.inList(env);
     return Expr_eval_rec(env, x, 0);
   }
 
@@ -1707,6 +1732,7 @@ public final class Trees {
 
   /** Lean: `Fixtures.Trees.Stmt.exec` (Fixtures/Trees.lean:163) */
   public static List<Pair<String, BigInteger>> Stmt_exec(List<Pair<String, BigInteger>> env, Stmt x) {
+    env = Rt.inList(env);
     return Stmt_exec_rec(env, x, 0);
   }
 
@@ -1977,6 +2003,8 @@ public final class Trees {
 
   /** Lean: `Fixtures.Trees.Stmt.execList` (Fixtures/Trees.lean:168) */
   public static List<Pair<String, BigInteger>> Stmt_execList(List<Pair<String, BigInteger>> env, List<Stmt> x) {
+    env = Rt.inList(env);
+    x = Rt.inList(x);
     return Stmt_execList_rec(env, x, 0);
   }
 
@@ -2851,6 +2879,7 @@ public final class Trees {
 
   /** Lean: `Fixtures.Trees.Stmt.renderList` (Fixtures/Trees.lean:186) */
   public static String Stmt_renderList(List<Stmt> x) {
+    x = Rt.inList(x);
     return Stmt_renderList_rec(x, 0);
   }
 

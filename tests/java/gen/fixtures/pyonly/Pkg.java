@@ -4,6 +4,7 @@ package fixtures.pyonly;
 import java.math.BigInteger;
 import leanto.rt.Codec;
 import leanto.rt.Codecs;
+import leanto.rt.Rt;
 
 /** Lean module `Fixtures.PyOnly.Pkg`. */
 public final class Pkg {

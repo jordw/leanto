@@ -667,7 +667,7 @@ public final class Perf {
             }
           }
         }
-        case Spine.Step(_, var rest) -> {
+        case Spine.Step(var unused, var rest) -> {
           BigInteger y;
           if (spineIsStop(rest)) {
             y = BigInteger.ZERO;

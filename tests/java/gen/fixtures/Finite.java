@@ -16,6 +16,10 @@ public final class Finite {
 
   /** Lean: `Fixtures.Finite.AssocMap` */
   public record AssocMap<K, V>(List<Pair<K, V>> pairs) {
+    public AssocMap {
+      pairs = Rt.inList(pairs);
+    }
+
     /** JSON codec of `AssocMap` (Lean `Fixtures.Finite.AssocMap`, docs/design.md §3.5). */
     public static <K, V> Codec<Finite.AssocMap<K, V>> codec(Codec<K> cK, Codec<V> cV) {
       return Codec.of(
@@ -44,6 +48,7 @@ public final class Finite {
 
   /** Lean: `Fixtures.Finite.at?` (Fixtures/Finite.lean:17) */
   public static String at_(List<String> xs, BigInteger i) {
+    xs = Rt.inList(xs);
     return xs.get(i.intValueExact());
   }
 
@@ -59,12 +64,14 @@ public final class Finite {
 
   /** Lean: `Fixtures.Finite.vecOps` (Fixtures/Finite.lean:24) */
   public static Pair<BigInteger, BigInteger> vecOps(List<BigInteger> v, BigInteger i) {
+    v = Rt.inList(v);
     List<BigInteger> x8 = Rt.set(v, i, BigInteger.TEN);
     return new Pair<>(Rt.foldl(x8, BigInteger.ZERO, (BigInteger x1, BigInteger x2) -> x1.add(x2)), v.get(i.intValueExact()));
   }
 
   /** Lean: `Fixtures.Finite.vecMap` (Fixtures/Finite.lean:27) */
   public static List<BigInteger> vecMap(List<BigInteger> v) {
+    v = Rt.inList(v);
     return Rt.map(v, (BigInteger x) -> x.multiply(BigInteger.TWO));
   }
 

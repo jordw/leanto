@@ -119,6 +119,8 @@ structure Ctx where
   loopBound : Std.HashSet String := {}
   /-- Codec expressions of the type parameters of the codec being printed. -/
   codecVars : List (String × String) := []
+  /-- The module: the invariants its decoders check. -/
+  mod : Module := default
 
 structure St where
   /-- Symbols of other modules used. -/
@@ -1076,6 +1078,29 @@ partial def codecOf : Ty → PM String
   | .var v => return ((← read).codecVars.lookup v).getD "None"
   | .fn .. | .index | .strBuf => return "None"
 
+/-- The codec of `t`, checking what `r` refines (`Fin`'s bound, `Vector`'s
+size) when it decodes. -/
+partial def codecOfR (r : Refine) (t : Ty) : PM String := do
+  match r, t with
+  | .plain, t => codecOf t
+  | .fin n, _ => return s!"{← rt "fin_codec"}({n})"
+  | .vector n e, .array t => return s!"{← rt "vector_codec"}({← codecOfR e t}, {n})"
+  | r, t =>
+    let rs := match r with | .args rs => rs | _ => []
+    let sub (i : Nat) (t : Ty) : PM String := codecOfR (rs.getD i .plain) t
+    match t with
+    | .list t | .array t => return s!"{← rt "list_codec"}({← sub 0 t})"
+    | .option t =>
+      let f := if t.nullable then "boxed_option_codec" else "option_codec"
+      return s!"{← rt f}({← sub 0 t})"
+    | .except e a => return s!"{← rt "except_codec"}({← sub 0 e}, {← sub 1 a})"
+    | .prod a b => return s!"{← rt "prod_codec"}({← sub 0 a}, {← sub 1 b})"
+    | .map k .unit => return s!"{← rt "set_codec"}({← sub 0 k})"
+    | .map k v => return s!"{← rt "map_codec"}({← sub 0 k}, {← sub 1 v})"
+    | .named n as@(_ :: _) =>
+      return s!"{← useSymbol (codecSym n)}({", ".intercalate (← as.zipIdx.mapM fun (a, i) => sub i a)})"
+    | t => codecOf t
+
 /-- `"key": <v.field, encoded>` -/
 def encField (f : Field) : PM String := do
   let v := s!"v.{member f.name}"
@@ -1085,7 +1110,17 @@ def encField (f : Field) : PM String := do
   return s!"{strLit f.jsonKey}: {e}"
 
 def decField (f : Field) : PM String := do
-  return s!"{member f.name}={← rt "decode_field"}(o, path, {strLit f.jsonKey}, {← codecOf f.ty})"
+  return s!"{member f.name}={← rt "decode_field"}(o, path, {strLit f.jsonKey}, {← codecOfR f.refine f.ty})"
+
+/-- `return <e>` at indentation `ind` (its first line unindented), or, when
+constructor `ctor` of type `n` has invariants, `v = <e>`, a check of each
+on `v` that raises, and `return v`. -/
+def checkedReturn (n : Name) (ctor : String) (e : String) (ind : Nat) : PM String := do
+  let chk ← ((← read).mod.checksOf n ctor).mapM fun (i, f, as) => do
+    let args := ", ".intercalate (as.map fun a => s!"v.{member a}")
+    return s!"{padOf ind}if not {← useSymbol f}({args}):\n{padOf (ind + 1)}raise {← rt "DecodeError"}(path, {strLit i.message})\n"
+  if chk.isEmpty then return s!"return {e}\n"
+  return s!"v = {e}\n" ++ String.join chk ++ s!"{padOf ind}return v\n"
 
 /-- `opn`, the items one per line at indentation `ind + 1`, `cls`. -/
 def itemLines (opn cls : String) (items : List String) (ind : Nat) : String :=
@@ -1106,15 +1141,15 @@ def codecBody (d : TypeDecl) (tsName : String) (t : String) : PM String := do
       let cls ← useSymbol d.name
       let what := strLit s!"a {tsName} (an object)"
       let decs ← fs.mapM decField
-      let dec := if fs.isEmpty then s!"        {obj}(j, path, {what})\n        return {cls}()\n"
-        else s!"        o = {obj}(j, path, {what})\n        return {itemLines s!"{cls}(" ")" decs 2}\n"
+      let dec ← if fs.isEmpty then pure s!"        {obj}(j, path, {what})\n        {← checkedReturn d.name "" s!"{cls}()" 2}"
+        else pure s!"        o = {obj}(j, path, {what})\n        {← checkedReturn d.name "" (itemLines s!"{cls}(" ")" decs 2) 2}"
       pure (s!"        return {itemLines "{" "}" (← fs.mapM encField) 2}\n", dec)
     | .union n _ cs =>
       let arms ← cs.mapM fun c => do return (c, ← useSymbol (n ++ Name.mkSimple c.name))
       let encArm (c : Ctor) (ind : Nat) : PM String := do
         return s!"return {itemLines "{" "}" (s!"\"tag\": {strLit c.jsonTag}" :: (← c.fields.mapM encField)) ind}\n"
       let decArm (c : Ctor) (cls : String) (ind : Nat) : PM String := do
-        return s!"return {itemLines s!"{cls}(" ")" (← c.fields.mapM decField) ind}\n"
+        checkedReturn n c.name (itemLines s!"{cls}(" ")" (← c.fields.mapM decField) ind) ind
       let what := strLit s!"a {tsName} (an object with a \"tag\")"
       let decTag := s!"{← rt "decode_tag"}(o, path, {strLit tsName}, {tagTuple (cs.map (·.jsonTag))})"
       let mut enc := ""
@@ -1179,7 +1214,7 @@ def printModule (m : Module) (symbols : Std.HashMap Name Symbol) (types : Std.Ha
   -- pass 1: which symbols of other modules are used
   let own : Std.HashSet String := symbols.fold (init := {}) fun s _ sym =>
     if sym.module == m.name then s.insert sym.ident else s
-  let ctx0 : Ctx := { module := m.name, symbols, types, globals := own.insertMany moduleLevel }
+  let ctx0 : Ctx := { module := m.name, symbols, types, globals := own.insertMany moduleLevel, mod := m }
   let (_, st0) := (body.run ctx0).run {}
   let ext := st0.external.toArray.qsort (fun a b => a.lt b) |>.toList
   let extSyms := ext.filterMap fun n => symbols[n]?.map (n, ·)
@@ -1197,7 +1232,7 @@ def printModule (m : Module) (symbols : Std.HashMap Name Symbol) (types : Std.Ha
   let globals := ((own.insertMany moduleLevel).insertMany (direct.map (·.2.ident))).insertMany
     (aliased.map alias)
   -- pass 2
-  let ctx : Ctx := { module := m.name, symbols, types, refs, globals }
+  let ctx : Ctx := { module := m.name, symbols, types, refs, globals, mod := m }
   let (body, st) := (body.run ctx).run {}
   -- imports
   let mut stdLines : Array String := #[]

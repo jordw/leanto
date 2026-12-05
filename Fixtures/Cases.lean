@@ -16,6 +16,7 @@ import Fixtures.Collide
 import Fixtures.PyOnly.Pkg.Child
 import Fixtures.Aliasing
 import Fixtures.Perf
+import Fixtures.MapKeys
 import Fixtures.Literals
 import Fixtures.LoopClosures
 import Fixtures.Modify
@@ -50,6 +51,7 @@ small harness per language covers them all.
 * `collide.*`: names that collide once printed (`Fixtures.Collide`);
 * `nest.*`: a module and its child module declaring the same name (`Fixtures.PyOnly.Pkg.Child`);
 * `alias.*`: old maps and arrays read after an update (`Fixtures.Aliasing`);
+* `keys.*`: hash tables in locals keyed by value (`Fixtures.MapKeys`);
 * `perf.*`: the scaling benchmarks (`Fixtures.Perf`, tests/perf/). -/
 
 namespace Fixtures.Cases
@@ -162,6 +164,7 @@ structure Result where
   | ["collide", w] => Fixtures.Collide.runCollide w arg
   | ["nest", "both"] => Fixtures.PyOnly.Pkg.Child.bothLabels (arg.toNat?.getD 0)
   | ["alias", w] => Fixtures.Aliasing.runAlias w (arg.toNat?.getD 0)
+  | ["keys", w] => Fixtures.MapKeys.runKeys w arg
   | ["perf", w] => Fixtures.Perf.runPerf w (arg.toNat?.getD 0)
   | ["lits", w] => Fixtures.Literals.runLits w (arg.toNat?.getD 0)
   | ["loopfn", w] => Fixtures.LoopClosures.runLoopFns w (arg.toNat?.getD 0)

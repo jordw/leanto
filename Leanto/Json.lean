@@ -26,6 +26,9 @@ deriving instance Leanto.EncodeJson for LineItem   -- or `deriving Leanto.Encode
   encoding can be `null` (`Unit`, `Option`).
 - `Except ε α` is `{"ok": v}` / `{"error": e}`; `α × β` a 2-element array;
   `List`/`Array` arrays.
+- `Fin n`, `Vector α n` and `{x // p x}` are their values: a `Nat`, an
+  array, `x`. (Decoders reject what no such value encodes to: a `Fin n` not
+  below `n`, a `Vector` of another size, a broken proof field.)
 - `Std.HashMap` is an array of `[key, value]` pairs and `Std.HashSet` an
   array of elements, sorted by the JSON text of the key (code point order),
   so equal maps give equal text. (Generated code represents `HashSet α` and
@@ -80,6 +83,11 @@ instance : EncodeJson Unit := ⟨fun _ => "null", true⟩
 
 instance [EncodeJson α] : EncodeJson (List α) := ⟨fun xs => arr (xs.map encodeJson), false⟩
 instance [EncodeJson α] : EncodeJson (Array α) := ⟨fun xs => arr (xs.toList.map encodeJson), false⟩
+/-- `Fin n`, `Vector α n` and `{x // p x}` are encoded as their values
+(their bounds are proofs); decoders check the bounds. -/
+instance : EncodeJson (Fin n) := ⟨fun i => str (toString i.val), false⟩
+instance [EncodeJson α] : EncodeJson (Vector α n) := ⟨fun xs => arr (xs.toList.map encodeJson), false⟩
+instance {p : α → Prop} [inst : EncodeJson α] : EncodeJson (Subtype p) := ⟨fun x => encodeJson x.val, inst.nullable⟩
 
 instance [inst : EncodeJson α] : EncodeJson (Option α) where
   encodeJson

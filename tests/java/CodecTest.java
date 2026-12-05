@@ -40,6 +40,7 @@ import java.util.function.Supplier;
 import leanto.rt.Codec;
 import leanto.rt.Codecs;
 import leanto.rt.DecodeError;
+import leanto.rt.JsonValue;
 import leanto.rt.Pair;
 import leanto.rt.Result;
 import leanto.rt.Rt;
@@ -159,6 +160,10 @@ class CodecTest {
           Codecs.prod(Codecs.uint(8), Codecs.prod(Codecs.uint(16), Codecs.prod(Codecs.uint(32), Codecs.uint(64)))),
           new Pair<>(255L, new Pair<>(65535L, new Pair<>(4294967295L, -1L))));
       case "builtin.ints" -> c(Codecs.list(Codecs.INT), List.of(n(0), n(-1), n(1), big("-18446744073709551617")));
+      case "builtin.bigNats" -> c(Codecs.list(Codecs.NAT), List.of(
+          n(7).pow(Integer.parseInt(args.get(0))), BigInteger.TEN.pow(Integer.parseInt(args.get(0))).add(n(1))));
+      case "builtin.bigInts" -> c(Codecs.list(Codecs.INT), List.of(
+          n(7).pow(Integer.parseInt(args.get(0))).negate(), BigInteger.TEN.pow(Integer.parseInt(args.get(0))).add(n(1)).negate()));
       case "builtin.map" -> c(Codecs.map(Codecs.prod(Codecs.STRING, Codecs.NAT), Codecs.BOOL), mapOf(List.of(
           new Pair<>(new Pair<>("b", n(2)), true), new Pair<>(new Pair<>("a", n(10)), false),
           new Pair<>(new Pair<>("a", n(9)), true))));
@@ -199,7 +204,7 @@ class CodecTest {
       kase(kind, args).accept((String) v.get("json"), kind + " " + String.join(" ", args));
     }
     // the TypeScript test's kinds: every one has vectors
-    assertEquals(47, seen.size(), "kinds seen: " + seen);
+    assertEquals(49, seen.size(), "kinds seen: " + seen);
   }
 
   // Random values: a small seeded generator (the TypeScript and Rust tests').
@@ -377,6 +382,11 @@ class CodecTest {
       {err(Codecs.map(Codecs.STRING, Codecs.NAT), "[[\"a\",true]]"), "$[0][1]: expected a Nat as a string of decimal digits, got the boolean true"},
       {err(Codecs.list(Classes.Money.CODEC), "[{\"cents\":\"1\"},{\"cents\":null}]"), "$[1].cents: expected a Nat as a string of decimal digits, got null"},
       {err(Spike.Shape.CODEC, "{}"), "$.tag: expected a constructor of Shape (\"circle\", \"rect\", \"empty\"), got nothing"},
+      // a lone surrogate in the text itself (not escaped): rejected as an escaped one is
+      {err(Codecs.STRING, "\"a\uD800b\""), "$: a string with a lone surrogate is not a Lean String"},
+      {err(Codecs.list(Codecs.STRING), "[\"é😀\",\"\uDC00\"]"), "$[1]: a string with a lone surrogate is not a Lean String"},
+      {err(Codecs.CHAR, "\"\uDC00\""), "$: expected a Char (a string of one code point), got the string \"\\udc00\""},
+      {err(Codecs.UNIT, "\uD800"), "$: not JSON: unexpected character at byte 0"},
       {err(Codecs.UNIT, "nul"), "$: not JSON: unexpected character at byte 0"},
       {err(Codecs.list(Codecs.STRING), "[\"é\",]"), "$: not JSON: unexpected character at byte 6"},
       {err(Codecs.UNIT, "null x"), "$: not JSON: trailing input at byte 5"},
@@ -387,6 +397,53 @@ class CodecTest {
         err(Codecs.NAT, "\"" + "x".repeat(50) + "\""));
     // a key that is not an identifier is bracketed in the path
     assertEquals("$[\"a b\"]", Codecs.keyPath("$", "a b"));
+  }
+
+  /** A {@code Tree} chain of {@code n + 1} nodes: {@code 2n + 2} nested arrays and objects. */
+  private static String deepTree(int n) {
+    String node = "{\"tag\":\"node\",\"label\":\"\",\"children\":[";
+    return node.repeat(n) + node + "]}" + "]}".repeat(n);
+  }
+
+  @Test
+  void deeplyNestedJsonIsADecodeErrorNotAStackOverflow() {
+    String tooDeep = "$: nested too deeply (more than 512 arrays and objects)";
+    // 512 levels decode; 513 do not
+    assertEquals(255, depth(Trees.Tree.CODEC.decode(deepTree(255))));
+    assertEquals(tooDeep, err(Trees.Tree.CODEC, deepTree(256)));
+    assertEquals("$[0]: expected a Nat as a string of decimal digits, got an array",
+        err(Codecs.list(Codecs.NAT), "[".repeat(512) + "]".repeat(512)));
+    for (int n : new int[] {513, 10_000, 100_000}) {
+      assertEquals(tooDeep, err(Codecs.list(Codecs.NAT), "[".repeat(n) + "]".repeat(n)));
+      assertEquals(tooDeep, err(Codecs.UNIT, "{\"a\":".repeat(n) + "null" + "}".repeat(n)));
+      assertEquals(tooDeep, err(Trees.Tree.CODEC, deepTree(n)));
+    }
+  }
+
+  private static int depth(Trees.Tree t) {
+    int d = 0;
+    while (!((Trees.Tree.Node) t).children().isEmpty()) {
+      t = ((Trees.Tree.Node) t).children().getFirst();
+      d++;
+    }
+    return d;
+  }
+
+  @Test
+  void longNumbersDecodeInSubquadraticTime() {
+    // 200,000 digits: 1 s with new BigInteger(String), which is quadratic
+    String nines = "9".repeat(200_000);
+    assertEquals(BigInteger.TEN.pow(200_000).subtract(BigInteger.ONE), Codecs.NAT.decode("\"" + nines + "\""));
+    assertEquals(BigInteger.TEN.pow(200_000).negate(), Codecs.INT.decode("\"-1" + "0".repeat(200_000) + "\""));
+    assertEquals("$: " + nines + " is out of range for UInt64", err(Codecs.uint(64), "\"" + nines + "\""));
+  }
+
+  @Test
+  void textWithALoneSurrogateKeepsItsOtherCharacters() {
+    // the strings around a lone surrogate decode as they would without it
+    assertEquals(
+        new JsonValue.Arr(List.of(new JsonValue.Str("é😀\u20ac"), new JsonValue.Str("x\uD800"), new JsonValue.Str("\uDC00\uD800"))),
+        JsonValue.parse("[\"é😀\u20ac\",\"x\uD800\",\"\uDC00\uD800\"]"));
   }
 
   @Test

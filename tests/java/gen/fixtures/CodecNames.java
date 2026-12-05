@@ -15,7 +15,11 @@ public final class CodecNames {
   /** Lean: `Fixtures.CodecNames.Sink` */
   public sealed interface Sink {
     record Buf(String out, BigInteger v) implements Sink {}
-    record Read(BigInteger j, String o, List<BigInteger> path) implements Sink {}
+    record Read(BigInteger j, String o, List<BigInteger> path) implements Sink {
+      public Read {
+        path = Rt.inList(path);
+      }
+    }
     record Swap(BigInteger f1, String f0) implements Sink {}
     record Empty() implements Sink {}
 
@@ -93,6 +97,10 @@ public final class CodecNames {
 
   /** Lean: `Fixtures.CodecNames.Frame` */
   public record Frame(BigInteger out, String v, boolean j, List<Sink> o) {
+    public Frame {
+      o = Rt.inList(o);
+    }
+
     /** JSON codec of `Frame` (Lean `Fixtures.CodecNames.Frame`, docs/design.md §3.5). */
     public static final Codec<CodecNames.Frame> CODEC = Codec.of(
         (v, out) -> {
@@ -128,7 +136,11 @@ public final class CodecNames {
 
   /** Lean: `Fixtures.CodecNames.Wrap` */
   public sealed interface Wrap<A> {
-    record One<A>(A e_a, List<A> out) implements Wrap<A> {}
+    record One<A>(A e_a, List<A> out) implements Wrap<A> {
+      public One {
+        out = Rt.inList(out);
+      }
+    }
     record None<A>() implements Wrap<A> {}
 
     /** JSON codec of `Wrap` (Lean `Fixtures.CodecNames.Wrap`, docs/design.md §3.5). */

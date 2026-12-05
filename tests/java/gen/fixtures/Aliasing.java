@@ -25,6 +25,11 @@ public final class Aliasing {
 
   /** Lean: `Fixtures.Aliasing.Hold` */
   public record Hold(List<BigInteger> log, List<String> tags, BigInteger n) {
+    public Hold {
+      log = Rt.inList(log);
+      tags = Rt.inList(tags);
+    }
+
     /** JSON codec of `Hold` (Lean `Fixtures.Aliasing.Hold`, docs/design.md §3.5). */
     public static final Codec<Aliasing.Hold> CODEC = Codec.of(
         (v, out) -> {

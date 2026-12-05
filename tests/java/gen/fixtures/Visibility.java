@@ -65,6 +65,7 @@ public final class Visibility {
 
   /** Lean: `Fixtures.Visibility.price` (Fixtures/Visibility.lean:33) */
   public static Quote price(List<BigInteger> xs) {
+    xs = Rt.inList(xs);
     BigInteger c = roundUp(addTax(total(xs)));
     return new Quote(c, _private_Fixtures_Visibility_0_Fixtures_Visibility_label(c));
   }

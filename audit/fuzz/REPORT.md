@@ -43,11 +43,11 @@ and its probe stays in place; delete the line with the fix.
 | FZ-05 | TS | early-rabbit | decoding ≥ ~4000-deep value: `RangeError` (crash), not `DecodeError` | medium; **fixed** 2026-12-05 (TS audit #9; the fuzz driver's own `JSON.stringify` was the last overflow) |
 | FZ-06 | Ruby | kind-horse | invalid escapes (`\x41`, `\U0041`, stray `\`) accepted | medium, **fixed 2026-12-05** |
 | FZ-07 | Ruby | kind-horse | lone low surrogate: `ArgumentError` crash; high surrogate + non-low accepted | medium, **fixed 2026-12-05** |
-| FZ-08 | Ruby | kind-horse | decoding ≥ ~3000-deep value: `SystemStackError` (crash) | medium, **fixed 2026-12-05** |
+| FZ-08 | Ruby | kind-horse | decoding ≥ ~3000-deep value: `SystemStackError` (crash) | medium, **fixed 2026-12-05** (the Ruby audit: deep JSON is a `DecodeError`, up to 10,000 levels) |
 | FZ-09 | Python | bold-sparrow | non-tail recursion over a ≥1000-deep tree: `RecursionError` (Lean: fine) | high (Lean program fails); **fixed** 2026-12-05 |
 | FZ-10 | Python | bold-sparrow | JSON ≥ ~10,000 deep: `RecursionError` from `json.loads` (crash) | medium; **fixed** 2026-12-05 |
-| FZ-11 | Java | coral-yak | decoding ≥ ~8000-deep value: `StackOverflowError` (crash) | medium |
-| FZ-12 | Rust | rapid-wren | decoding deep values is quadratic (10k: 6 s, 20k: 26 s) then aborts on stack overflow — **fixed** (audit/rs R2: 512-deep limit) | high (process abort, DoS) |
+| FZ-11 | Java | coral-yak | decoding ≥ ~8000-deep value: `StackOverflowError` (crash) | medium; **fixed 2026-12-05** by the Java audit's J1: decoding stops at 512 levels with a `DecodeError` |
+| FZ-12 | Rust | rapid-wren | decoding deep values is quadratic (10k: 6 s, 20k: 26 s) then aborts on stack overflow — **fixed** (audit/rs R2: 512-deep limit; also the Java audit's J1) | high (process abort, DoS) |
 | FZ-13 | Go | plain-toad | decoding deep values is quadratic (100k-deep: 11 s) — **fixed** (audit/go G3) | low (perf) |
 | FZ-14 | Rust | rapid-wren | generated code not clippy-clean (`question_mark`, `manual_ok`, `map_identity`) — **fixed** | low (bin/test would fail) |
 

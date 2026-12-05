@@ -3,6 +3,7 @@ package fixtures.regress;
 
 import fixtures.Regress;
 import java.math.BigInteger;
+import leanto.rt.Rt;
 
 /** Lean module `Fixtures.Regress.Child`. */
 public final class Child {

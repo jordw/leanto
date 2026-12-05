@@ -33,6 +33,11 @@ def usage : String :=
                                                   explore a model tagged @[leanto_explore] (Leanto.Explore):
                                                   check (default) | violates P | witness P | differ P Q
                                                   | scenario ACTION... | explore | list
+       leanto gen <Module> --to java ... [--package <prefix>]
+                                                  put every generated package under <prefix>
+                                                  (com.acme.billing), the Lean library helpers and,
+                                                  with --runtime file, the runtime included, so
+                                                  that several generated libraries share a classpath
        leanto check <Module|Dir>...               every Spec.* has a proof without sorry or extra axioms
        leanto summary <Module|Dir>...             Markdown summary of the specs, for a PR description
        leanto replay <trace.json>... [--workflow <Name>] [--module <Module>]
@@ -159,7 +164,7 @@ def writeOut (out : System.FilePath) (files : Array (String × String)) : IO Uni
 def gen (mod : Name) (lang : String) (out : System.FilePath) (goModule := "leanto.gen")
     (tsImports : Leanto.Backend.TSImports.ImportStyle := .ts)
     (runtime : Leanto.Backend.Runtime.RuntimeMode := .file) (tsCodecs := true) (noGoMod := false)
-    (rbNamespace : Option String := none) : IO UInt32 := do
+    (rbNamespace : Option String := none) (javaPackage : String := "") : IO UInt32 := do
   let rbNs ← match rbNamespace.map Leanto.Backend.Ruby.parseNamespace with
     | some (.error e) => IO.eprintln e; return 2
     | some (.ok ns) => pure ns
@@ -174,6 +179,13 @@ def gen (mod : Name) (lang : String) (out : System.FilePath) (goModule := "leant
   if let some e := Leanto.Backend.Paths.moduleClash lang (mods.map (·.name)) then
     IO.eprintln s!"error: {e}"; return 1
   let mods := Leanto.IR.dropUnusedTypeParams mods
+  -- a codec that could not check what Lean's types promise is not written
+  -- (docs/limitations.md, "JSON codecs")
+  if tsCodecs then
+    let errs := Leanto.IR.codecErrors mods
+    unless errs.isEmpty do
+      for e in errs do IO.eprintln e.render
+      return 1
   -- type parameters that print like each other or like a type they see
   -- (`{a A}`; `t` beside a structure `T`) are renamed for every language
   let mods := Leanto.Backend.TS.renameTyVars mods
@@ -192,6 +204,10 @@ def gen (mod : Name) (lang : String) (out : System.FilePath) (goModule := "leant
     else if lang == "py" then Leanto.IR.Own.run mods (freeze := true) else mods
   let mods := if lang == "rs" then mods else Leanto.IR.InPlace.inPlace
     { arrays := false, conses := true, strings := lang != "ts" } mods
+  if lang == "java" then
+    if let some err := Leanto.Backend.Java.pathClash? mods then
+      IO.eprintln s!"error: {err}"
+      return 1
   let pkg (f : Array (String × String) → Array (String × String)) (files : Array (String × String)) :=
     if runtime == .package then f files else files
   if lang == "rb" then
@@ -207,7 +223,8 @@ def gen (mod : Name) (lang : String) (out : System.FilePath) (goModule := "leant
     -- path `--module` extends (no nested module)
     | "go" => (Leanto.Backend.Go.generate mods goModule tsCodecs runtime).filter
         fun (p, _) => !(noGoMod && p == "go.mod")
-    | "java" => pkg Leanto.Backend.Runtime.java (Leanto.Backend.Java.generate mods tsCodecs)
+    | "java" => pkg Leanto.Backend.Runtime.java
+        (Leanto.Backend.Java.generate mods tsCodecs javaPackage (runtime == Leanto.Backend.Runtime.RuntimeMode.file))
     | _ => Leanto.Backend.TSPackage.apply runtime (Leanto.Backend.TSCodec.generate mods tsImports tsCodecs)
   if let some e := Leanto.Backend.Paths.fileClash lang (mods.map (·.name)) (files.map (·.1)) then
     IO.eprintln s!"error: {e}"; return 1
@@ -279,19 +296,29 @@ def summary (args : List String) : IO UInt32 := do
   IO.print (← runCore env (Leanto.Summary.render r).run')
   return 0
 
+/-- A Java package name: dot-separated identifiers (`com.acme.billing`). -/
+def javaPackageName (p : String) : Bool :=
+  (p.splitOn ".").all fun c =>
+    match c.toList with
+    | h :: t => (h.isAlpha || h == '_') && t.all (fun ch => ch.isAlphanum || ch == '_') &&
+        !Leanto.Backend.Java.keywords.contains c
+    | [] => false
+
 /-- `leanto gen` options, in any order, each at most once. -/
 structure GenOptions where
   runtime : Option Leanto.Backend.Runtime.RuntimeMode := none
   tsImports : Option Leanto.Backend.TSImports.ImportStyle := none
   goModule : Option String := none
   rbNamespace : Option String := none
+  javaPackage : Option String := none
   noGoMod : Bool := false
   noCodecs : Bool := false
 
 /-- Parse the options after `gen <Module> --to <lang> --out <dir>`:
 `--runtime file|package` and `--no-codecs` for every language,
 `--ts-imports ts|js|bare` and `--ts-runtime` (another name for `--runtime`)
-for ts, `--module <path>` and `--no-go-mod` for go, `--rb-namespace <A::B>` for rb. -/
+for ts, `--module <path>` and `--no-go-mod` for go, `--rb-namespace <A::B>` for rb, `--package <prefix>`
+for java. -/
 def genOptions (lang : String) : List String → GenOptions → Option GenOptions
   | [], o => some o
   | "--runtime" :: v :: rest, o => do
@@ -309,6 +336,9 @@ def genOptions (lang : String) : List String → GenOptions → Option GenOption
   | "--rb-namespace" :: ns :: rest, o => do
     if lang != "rb" || o.rbNamespace.isSome then none
     genOptions lang rest { o with rbNamespace := some ns }
+  | "--package" :: p :: rest, o => do
+    if lang != "java" || o.javaPackage.isSome || !javaPackageName p then none
+    genOptions lang rest { o with javaPackage := some p }
   | "--no-go-mod" :: rest, o =>
     if lang != "go" || o.noGoMod then none else genOptions lang rest { o with noGoMod := true }
   | "--no-codecs" :: rest, o => if o.noCodecs then none else genOptions lang rest { o with noCodecs := true }
@@ -453,7 +483,7 @@ unsafe def run : List String → IO UInt32
     match ["ts", "rb", "py", "go", "java", "rs"].contains lang, genOptions lang opts {} with
     | true, some o =>
       gen mod.toName lang out (o.goModule.getD "leanto.gen") (o.tsImports.getD .ts)
-        (o.runtime.getD .file) (!o.noCodecs) o.noGoMod o.rbNamespace
+        (o.runtime.getD .file) (!o.noCodecs) o.noGoMod o.rbNamespace (o.javaPackage.getD "")
     | _, _ => do IO.eprintln usage; return 2
   | "check" :: rest => checkSpecs rest
   | "summary" :: rest => summary rest

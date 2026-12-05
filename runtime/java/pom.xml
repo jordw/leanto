@@ -24,8 +24,8 @@
     </license>
   </licenses>
   <properties>
-    <!-- generated code needs Java 25; the runtime itself builds for 21, so
-         JitPack's JDK 21 can build it -->
+    <!-- the runtime and the code generated against it target Java 21 (the
+         oldest LTS with record patterns), which JitPack's JDK 21 builds -->
     <maven.compiler.release>21</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
   </properties>

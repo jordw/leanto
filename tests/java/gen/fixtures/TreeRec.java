@@ -303,7 +303,7 @@ public final class TreeRec {
               continue;
             }
           }
-          case BTree.Node(var l2, _, var r2) -> {
+          case BTree.Node(var l2, var unused, var r2) -> {
             bTreeStack = Rt.stackPush(bTreeStack, r2);
             frames = Rt.stackPush(frames, 1L);
             bTreeStack = Rt.stackPush(bTreeStack, l2);
@@ -344,7 +344,7 @@ public final class TreeRec {
       case BTree.Leaf() -> {
         return BigInteger.ZERO;
       }
-      case BTree.Node(var l, _, var r) -> {
+      case BTree.Node(var l, var unused, var r) -> {
         BigInteger size;
         if (depth < 200) {
           size = BTree_size_rec(l, depth + 1);
@@ -481,7 +481,7 @@ public final class TreeRec {
               continue;
             }
           }
-          case BTree.Node(var l2, _, var r2) -> {
+          case BTree.Node(var l2, var unused, var r2) -> {
             bTreeStack = Rt.stackPush(bTreeStack, r2);
             frames = Rt.stackPush(frames, 1L);
             bTreeStack = Rt.stackPush(bTreeStack, l2);
@@ -529,7 +529,7 @@ public final class TreeRec {
       case BTree.Leaf() -> {
         return BigInteger.ZERO;
       }
-      case BTree.Node(var l, _, var r) -> {
+      case BTree.Node(var l, var unused, var r) -> {
         BigInteger x3;
         if (depth < 200) {
           x3 = BTree_depth_rec(l, depth + 1);
@@ -1419,6 +1419,7 @@ public final class TreeRec {
 
   /** Lean: `Fixtures.TreeRec.Term.eval` (Fixtures/TreeRec.lean:135) */
   public static BigInteger Term_eval(List<Pair<String, BigInteger>> env, Term x) {
+    env = Rt.inList(env);
     return Term_eval_rec(env, x, 0);
   }
 
@@ -1750,6 +1751,7 @@ public final class TreeRec {
 
   /** Lean: `Fixtures.TreeRec.Cmd.exec` (Fixtures/TreeRec.lean:142) */
   public static List<Pair<String, BigInteger>> Cmd_exec(List<Pair<String, BigInteger>> env, Cmd x) {
+    env = Rt.inList(env);
     return Cmd_exec_rec(env, x, 0);
   }
 
@@ -2072,7 +2074,7 @@ public final class TreeRec {
         Cmd x3 = Rt.stackTop(cmdStack);
         cmdStack = Rt.stackPop(cmdStack);
         switch (x3) {
-          case Cmd.Set(_, var t3) -> {
+          case Cmd.Set(var unused, var t3) -> {
             frames = Rt.stackPush(frames, 2L);
             termStack = Rt.stackPush(termStack, t3);
             pc = 1L;
@@ -2341,7 +2343,7 @@ public final class TreeRec {
         Cmd x3 = Rt.stackTop(cmdStack);
         cmdStack = Rt.stackPop(cmdStack);
         switch (x3) {
-          case Cmd.Set(_, var t3) -> {
+          case Cmd.Set(var unused, var t3) -> {
             frames = Rt.stackPush(frames, 2L);
             termStack = Rt.stackPush(termStack, t3);
             pc = 1L;
@@ -2547,7 +2549,7 @@ public final class TreeRec {
   /** Lean: `Fixtures.TreeRec.Cmd.size.rec` (Fixtures/TreeRec.lean:158) */
   private static BigInteger Cmd_size_rec(Cmd x, int depth) {
     switch (x) {
-      case Cmd.Set(_, var t) -> {
+      case Cmd.Set(var unused, var t) -> {
         BigInteger size;
         if (depth < 200) {
           size = Term_size_rec(t, depth + 1);

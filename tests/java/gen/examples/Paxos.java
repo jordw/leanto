@@ -240,6 +240,12 @@ public final class Paxos {
 
   /** Lean: `Examples.Paxos.Node` */
   public record Node(BigInteger id, List<BigInteger> peers, Optional<Ballot> promised, Optional<Pair<Ballot, String>> accepted, Ballot ballot, Optional<String> proposal, Phase phase, List<Pair<BigInteger, Optional<Pair<Ballot, String>>>> promises, List<BigInteger> acks, BigInteger maxRound, Optional<String> chosen) {
+    public Node {
+      peers = Rt.inList(peers);
+      promises = Rt.inList(promises);
+      acks = Rt.inList(acks);
+    }
+
     /** JSON codec of `Node` (Lean `Examples.Paxos.Node`, docs/design.md §3.5). */
     public static final Codec<Paxos.Node> CODEC = Codec.of(
         (v, out) -> {
@@ -352,6 +358,11 @@ public final class Paxos {
 
   /** Lean: `Examples.Paxos.Cluster` */
   public record Cluster(List<Node> nodes, List<Packet> inflight, long seed, BigInteger steps, BigInteger delivered, BigInteger dropped) {
+    public Cluster {
+      nodes = Rt.inList(nodes);
+      inflight = Rt.inList(inflight);
+    }
+
     /** JSON codec of `Cluster` (Lean `Examples.Paxos.Cluster`, docs/design.md §3.5). */
     public static final Codec<Paxos.Cluster> CODEC = Codec.of(
         (v, out) -> {
@@ -551,6 +562,7 @@ public final class Paxos {
 
   /** Lean: `Examples.Paxos.Node.init` (Examples/Paxos.lean:83) */
   public static Node Node_init(BigInteger id, List<BigInteger> peers) {
+    peers = Rt.inList(peers);
     Optional<String> x5 = Optional.empty();
     return new Node(id, peers, Optional.empty(), Optional.empty(), new Ballot(BigInteger.ZERO, id), x5, new Phase.Idle(), List.of(), List.of(), BigInteger.ZERO, x5);
   }
@@ -767,7 +779,7 @@ public final class Paxos {
           case Phase.Preparing() -> {
             return startRound(n);
           }
-          case Phase.Accepting(_) -> {
+          case Phase.Accepting(var unused) -> {
             return startRound(n);
           }
           default -> {

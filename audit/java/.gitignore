@@ -1,0 +1,3 @@
+out/
+probe/.lake/
+probe/Probe/Cases/util.lean

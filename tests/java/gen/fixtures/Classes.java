@@ -58,6 +58,7 @@ public final class Classes {
 
   /** Lean: `Fixtures.Classes.countEq` (Fixtures/Classes.lean:15) */
   public static <A> BigInteger countEq(Lean.BEq<A> inst, A x, List<A> xs) {
+    xs = Rt.inList(xs);
     return Rt.foldl(xs, BigInteger.ZERO, (BigInteger n, A y) -> {
       if (inst.beq().apply(x, y)) {
         return n.add(BigInteger.ONE);
@@ -69,16 +70,19 @@ public final class Classes {
 
   /** Lean: `Fixtures.Classes.countMoney` (Fixtures/Classes.lean:19) */
   public static BigInteger countMoney(Money m, List<Money> ms) {
+    ms = Rt.inList(ms);
     return countEq(instBEqMoney(), m, ms);
   }
 
   /** Lean: `Fixtures.Classes.countNat` (Fixtures/Classes.lean:21) */
   public static BigInteger countNat(BigInteger n, List<BigInteger> ns) {
+    ns = Rt.inList(ns);
     return countEq(Lean.instBEqOfDecidableEq((BigInteger a, BigInteger b) -> a.equals(b)), n, ns);
   }
 
   /** Lean: `Fixtures.Classes.total` (Fixtures/Classes.lean:23) */
   public static BigInteger total(List<BigInteger> xs) {
+    xs = Rt.inList(xs);
     return Rt.sum(xs);
   }
 
@@ -104,6 +108,7 @@ public final class Classes {
 
   /** Lean: `Fixtures.Classes.hasSku` (Fixtures/Classes.lean:30) */
   public static boolean hasSku(List<String> skus, String s) {
+    skus = Rt.inList(skus);
     return skus.contains(s);
   }
 
@@ -114,6 +119,7 @@ public final class Classes {
 
   /** Lean: `Fixtures.Classes.totals` (Fixtures/Classes.lean:34) */
   public static Pair<BigInteger, List<BigInteger>> totals(List<BigInteger> items) {
+    items = Rt.inList(items);
     List<BigInteger> ys = Rt.map(items, (BigInteger n) -> double_(n));
     return new Pair<>(Rt.sum(ys), Rt.cons(BigInteger.ZERO, ys));
   }

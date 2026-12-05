@@ -2522,6 +2522,26 @@ partial def codecOf (vars : List (String × String)) (direct : Bool) : Ty → PM
     | none => return "crate::rt::unit_codec()"
   | .fn .. | .index | .strBuf => return "crate::rt::unit_codec()"
 
+/-- The codec of `t`, checking what `r` refines (`Fin`'s bound, `Vector`'s
+size) when it decodes. -/
+partial def codecOfR (vars : List (String × String)) (direct : Bool) (r : Refine) (t : Ty) : PM String := do
+  match r, t with
+  | .plain, t => codecOf vars direct t
+  | .fin n, _ => return s!"crate::rt::fin_codec({strLit (toString n)})"
+  | .vector n e, .array t => return s!"crate::rt::vector_codec({← codecOfR vars false e t}, {min n 9223372036854775807})"
+  | r, t =>
+    let rs := match r with | .args rs => rs | _ => []
+    let sub (i : Nat) (t : Ty) : PM String := codecOfR vars false (rs.getD i .plain) t
+    match t with
+    | .list t | .array t => return s!"crate::rt::list_codec({← sub 0 t})"
+    | .option t => return s!"crate::rt::option_codec({← sub 0 t})"
+    | .except e a => return s!"crate::rt::except_codec({← sub 0 e}, {← sub 1 a})"
+    | .prod a b => return s!"crate::rt::prod_codec({← sub 0 a}, {← sub 1 b})"
+    | .map k .unit => return s!"crate::rt::set_codec({← sub 0 k})"
+    | .map k v => return s!"crate::rt::map_codec({← sub 0 k}, {← sub 1 v})"
+    | .named n as@(_ :: _) =>
+      return s!"{← codecRef n}({", ".intercalate (← as.zipIdx.mapM fun (a, i) => sub i a)})"
+    | t => codecOf vars direct t
 
 /-- Whether type variable `v` occurs in `t` (`key`: as, or in, a map key). -/
 partial def mentionsVar (v : String) (key : Bool) : Ty → Bool
@@ -2551,14 +2571,35 @@ def codecDecl (d : TypeDecl) : PM String := do
   let pv (p : String) : String := (typeVar p tys).toLower
   let encVars := used.map fun p => (p, s!"e_{pv p}")
   let decVars := used.map fun p => (p, s!"d_{pv p}")
-  let fieldCodec (vars : List (String × String)) (c : String) (f : Field) : PM String := do
-    if ← isBoxed d.name c f.name then return s!"crate::rt::arc_codec({← codecOf vars false f.ty})"
-    codecOf vars true f.ty
+  let fieldCodec (vars : List (String × String)) (c : String) (f : Field) (r : Refine := .plain) : PM String := do
+    if ← isBoxed d.name c f.name then return s!"crate::rt::arc_codec({← codecOfR vars false r f.ty})"
+    codecOfR vars true r f.ty
   let encField (c : String) (f : Field) (val : String) : PM String := do
     return s!"crate::rt::json_key(out, {strLit f.jsonKey});\n" ++
       s!"{← fieldCodec encVars c f}.encode_into({val}, out);\n"
+  let decExpr (c : String) (f : Field) : PM String := do
+    return s!"crate::rt::decode_field(o, path, {strLit f.jsonKey}, &{← fieldCodec decVars c f f.refine})?"
   let decField (c : String) (f : Field) : PM String := do
-    return s!"{member f.name}: crate::rt::decode_field(o, path, {strLit f.jsonKey}, &{← fieldCodec decVars c f})?"
+    return s!"{member f.name}: {← decExpr c f}"
+  -- with invariants (constructor `c`, `""` for a structure's), the fields
+  -- are decoded into locals `f_<field>`, checked (returning the error),
+  -- then the value built, last (`build` from `<field>: f_<field>` items):
+  -- `none` without invariants
+  let checkedDec (c : String) (fs : List Field) (build : List String → String) : PM (Option String) := do
+    let chks := ctx.mod.checksOf d.name c
+    if chks.isEmpty then return none
+    let loc (f : String) := s!"f_{member f}"
+    let lets ← fs.mapM fun f => do return s!"let {loc f.name} = {← decExpr c f};\n"
+    let tests ← chks.mapM fun (i, fn, as) => do
+      let args ← as.mapM fun a => do
+        let some f := fs.find? (·.name == a) | return loc a
+        if ← isBoxed d.name c f.name then return s!"(*{loc a}).clone()"
+        if ← isCopy f.ty then return loc a
+        return s!"{loc a}.clone()"
+      let msg := s!"{strLit i.message}.to_string()"
+      return s!"if !{← useSymbol fn}({", ".intercalate args}) \{\n" ++
+        s!"    return Err(crate::rt::DecodeError \{ path: path.to_string(), message: {msg} });\n}\n"
+    return some (String.join lets ++ String.join tests ++ build (fs.map fun f => s!"{member f.name}: {loc f.name}"))
   -- `s` with every line indented `n` levels
   let ind (n : Nat) (s : String) : String :=
     "\n".intercalate ((s.splitOn "\n").map fun l => if l.isEmpty then l else padOf n ++ l)
@@ -2572,7 +2613,15 @@ def codecDecl (d : TypeDecl) : PM String := do
         pure s!"out.push('\{');\n{String.join parts}out.push('}');"
       let fields ← fs.mapM (decField "")
       let what := strLit s!"a {tsName} (an object)"
-      let dec := if fs.isEmpty then
+      let checked ← checkedDec "" fs fun items =>
+        if items.isEmpty then s!"{rustName} \{}" else s!"{rustName} \{ {", ".intercalate items} }"
+      let dec := match checked with
+        | some body =>
+          let obj := if fs.isEmpty then s!"crate::rt::decode_object(j, path, {what})?;\n"
+            else s!"let o = crate::rt::decode_object(j, path, {what})?;\n"
+          obj ++ s!"Ok(\{\n{ind 1 body}\n})"
+        | none =>
+        if fs.isEmpty then
           s!"crate::rt::decode_object(j, path, {what})?;\nOk({rustName} \{})"
         else
           s!"let o = crate::rt::decode_object(j, path, {what})?;\nOk({rustName} \{\n{ind 1 (",\n".intercalate fields)},\n})"
@@ -2606,6 +2655,10 @@ def codecDecl (d : TypeDecl) : PM String := do
       let tags := ", ".intercalate (cs.map (strLit ·.jsonTag))
       let what := strLit s!"a {tsName} (an object with a \"tag\")"
       let build (c : Ctor) : PM String := do
+        let checked ← checkedDec c.name c.fields fun items =>
+          if items.isEmpty then s!"{rustName}::{ctorName c.name}"
+          else s!"{rustName}::{ctorName c.name} \{ {", ".intercalate items} }"
+        if let some body := checked then return block 0 body
         if c.fields.isEmpty then return s!"{rustName}::{ctorName c.name}"
         let fields ← c.fields.mapM (decField c.name)
         return s!"{rustName}::{ctorName c.name} \{\n{ind 1 (",\n".intercalate fields)},\n}"
@@ -2886,7 +2939,7 @@ def usesBigint (src : String) : Bool :=
     -- (the string position functions all take or give a `Nat` offset,
     -- which code on positions alone never names)
     ["str_length(", "str_utf8_size(", "str_get(", "str_is_valid(", "str_prev(", "str_extract(",
-     "str_find(", "str_rev_find(", "str_find_str(", "char_of_nat(", "n53_of_nat(", "i53_of_int(", "nat_codec(", "int_codec(", ".length()", ".size()", ".map_idx(",
+     "str_find(", "str_rev_find(", "str_find_str(", "char_of_nat(", "n53_of_nat(", "i53_of_int(", "nat_codec(", "int_codec(", "fin_codec(", ".length()", ".size()", ".map_idx(",
      ".zip_idx(", "_range(", "::range(", ".sum()"].any fun s => (src.splitOn s).length > 1
 
 /-- All generated files: (path relative to the crate root, contents). -/

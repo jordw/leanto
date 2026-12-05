@@ -32,6 +32,7 @@ public final class Validators {
 
   /** Lean: `Examples.Validators.luhnSum` (Examples/Validators.lean:31) */
   public static BigInteger luhnSum(List<BigInteger> x, boolean x2) {
+    x = Rt.inList(x);
     List<BigInteger> yStack = Rt.stackNew();
     BigInteger depth = BigInteger.ZERO;
     int i = 0;
@@ -94,6 +95,7 @@ public final class Validators {
 
   /** Lean: `Examples.Validators.mod97` (Examples/Validators.lean:52) */
   public static BigInteger mod97(List<Integer> cs) {
+    cs = Rt.inList(cs);
     return Rt.foldl(cs, BigInteger.ZERO, (BigInteger r, Integer c) -> {
       if ('0' <= c && c <= '9') {
         return Rt.natMod(r.multiply(BigInteger.TEN).add(digitVal(c)), BigInteger.valueOf(97));

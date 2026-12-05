@@ -44,6 +44,7 @@ public final class Money {
 
   /** Lean: `Examples.Money.groupThousands` (Examples/Money.lean:26) */
   public static List<Integer> groupThousands(List<Integer> ds) {
+    ds = Rt.inList(ds);
     List<List<Integer>> dsStack = Rt.stackNew();
     List<BigInteger> x4Stack = Rt.stackNew();
     BigInteger depth = BigInteger.ZERO;
@@ -97,12 +98,15 @@ public final class Money {
 
   /** Lean: `Examples.Money.digitsValue` (Examples/Money.lean:39) */
   public static BigInteger digitsValue(List<Integer> ds) {
+    ds = Rt.inList(ds);
     return Rt.foldl(ds, BigInteger.ZERO, (BigInteger acc, Integer c) -> acc.multiply(BigInteger.TEN).add(Rt.natSub(BigInteger.valueOf(c), BigInteger.valueOf(48))));
   }
 
   /** Lean: `Examples.Money.canonical` (Examples/Money.lean:43) */
   public static boolean canonical(List<Integer> ds) {
-    BiFunction<Integer, List<Integer>, Boolean> f = (Integer d, List<Integer> tail) -> !((int) d == '0') && Rt.all(ds, (Integer c) -> '0' <= c && c <= '9');
+    ds = Rt.inList(ds);
+    List<Integer> dsNow = ds;
+    BiFunction<Integer, List<Integer>, Boolean> f = (Integer d, List<Integer> tail) -> !((int) d == '0') && Rt.all(dsNow, (Integer c) -> '0' <= c && c <= '9');
     if (ds.isEmpty()) {
       return false;
     } else {
@@ -123,6 +127,7 @@ public final class Money {
 
   /** Lean: `Examples.Money.parseUnsigned` (Examples/Money.lean:50) */
   public static Optional<BigInteger> parseUnsigned(List<Integer> cs) {
+    cs = Rt.inList(cs);
     Function<Integer, Boolean> f2 = (Integer x7) -> !((int) x7 == '.');
     List<Integer> whole = Lean.List_takeWhileTR(f2, cs);
     List<Integer> x13 = Lean.List_dropWhile(f2, cs);

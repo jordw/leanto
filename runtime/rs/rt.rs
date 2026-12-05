@@ -2191,6 +2191,23 @@ pub fn nat_codec() -> Codec<Nat> {
     CODEC.clone()
 }
 
+/// `Fin n`: a `Nat` below `n` (given as decimal digits).
+#[cfg(feature = "bigint")]
+pub fn fin_codec(bound: &'static str) -> Codec<Nat> {
+    let n: Nat = bound.parse().unwrap_or_default();
+    Codec::new(
+        |v: &Nat, out: &mut String| json_str(out, &v.to_string()),
+        move |j: &JsonValue, path: &str| {
+            let s = decode_digits(j, path, "a Nat", false)?;
+            let v: Nat = s.parse().unwrap_or_default();
+            if v >= n {
+                return decode_error(path, format!("{s} is out of range for Fin {bound}"));
+            }
+            Ok(v)
+        },
+    )
+}
+
 /// `Int`: a string of decimal digits with an optional `-` (never `"-0"`).
 #[cfg(feature = "bigint")]
 pub fn int_codec() -> Codec<Int> {
@@ -2367,6 +2384,21 @@ pub fn list_codec<A: 'static>(a: Codec<A>) -> Codec<List<A>> {
                 .map(|(i, x)| d.decode_value(x, &format!("{path}[{i}]")))
                 .collect(),
             _ => expected(path, "an array", Some(j)),
+        },
+    )
+}
+
+/// `Vector α n`: a JSON array of exactly `n` elements.
+pub fn vector_codec<A: 'static>(a: Codec<A>, n: usize) -> Codec<List<A>> {
+    let list = list_codec(a);
+    let e = list.clone();
+    Codec::new(
+        move |v: &List<A>, out: &mut String| e.encode_into(v, out),
+        move |j: &JsonValue, path: &str| match j {
+            JsonValue::Array(xs) if xs.len() != n => {
+                decode_error(path, format!("expected a Vector of {n} elements, got an array of {}", xs.len()))
+            }
+            _ => list.decode_value(j, path),
         },
     )
 }

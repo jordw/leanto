@@ -486,6 +486,44 @@ are no Lean value. Generated code assumes it never gets one:
   10^6–10^7 levels, and exceeding it ends the process (not a panic);
   compiled Lean goes about ten times deeper.
 
+### Several Java libraries in one application
+
+Java packages are global to a classpath. By default the generated packages
+are named after your Lean modules (`billing`, `examples`), the Lean library
+helpers a library uses go into class `lean.Lean`, and the runtime into
+`leanto.rt`: fine for one generated library, but a second one, generated
+separately, has its own `lean.Lean` (with other helpers) and the two break
+each other (`NoSuchMethodError`). Give each library its own prefix:
+
+```sh
+leanto gen Billing --to java --out gen --package com.acme.billing
+```
+
+Every generated package then lives under the prefix
+(`com.acme.billing.billing.Invoice`, `com.acme.billing.lean.Lean`), and so
+does the runtime when it is written next to the code (`--runtime file`, the
+default): `com.acme.billing.leanto.rt`. Two prefixed libraries share
+nothing, whichever leanto version generated each. With `--runtime package`
+both use the one runtime jar (`leanto.rt`, exactly one leanto version on the
+classpath, checked when compiling: [Install the runtime](#install-the-runtime))
+and keep their own helpers under their prefixes. JPMS modules work the same
+way: each library's packages are its own. `--package` exists for Java only
+(Go's `--module` plays this part there).
+
+### Lists and maps your code passes in (Java)
+
+Lean values never change, but a Java `List` or `Map` can. A `@[leanto]`
+function keeps the lists and maps your code passes it, and a generated
+record its components, only if your code cannot change them afterwards: a
+list leanto built, or an immutable JDK list or map (`List.of`, `List.copyOf`,
+`Map.of`). Anything else (an `ArrayList`, a `HashMap`, a `LinkedList`) is
+copied on the way in, at any depth of lists, maps, `Optional`s and pairs: an
+O(n) copy where `List.copyOf` costs nothing. So pass immutable lists where
+you can. The lists leanto returns are read-only: their mutators throw
+`UnsupportedOperationException`, and none is a view of yours. Not followed:
+a list inside a value of a generic type parameter, and the lists a function
+value of yours returns to leanto; keep those unchanged.
+
 ## Errors in your editor
 
 `@[leanto]` also checks the declaration while Lean elaborates it, so an

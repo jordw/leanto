@@ -73,6 +73,7 @@ public final class Cart {
 
   /** Lean: `Examples.Cart.subtotal` (Examples/Cart.lean:13) */
   public static BigInteger subtotal(List<LineItem> items) {
+    items = Rt.inList(items);
     return Rt.foldl(items, BigInteger.ZERO, (BigInteger acc, LineItem i) -> acc.add(i.unitCents().multiply(i.qty())));
   }
 
