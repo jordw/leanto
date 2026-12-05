@@ -33,6 +33,7 @@ src/fixtures/semantics.rs
 src/fixtures/spike.rs
 src/fixtures/str_pos.rs
 src/fixtures/strs.rs
+src/fixtures/tree_rec.rs
 src/fixtures/trees.rs
 src/fixtures/unused_param.rs
 src/fixtures/updates.rs

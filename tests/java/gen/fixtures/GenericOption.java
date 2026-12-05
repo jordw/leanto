@@ -400,12 +400,93 @@ public final class GenericOption {
 
   /** Lean: `Fixtures.GenericOption.Tree.toList` (Fixtures/GenericOption.lean:149) */
   private static <A> List<A> Tree_toList(Tree<A> x) {
+    return Tree_toList_rec(x, 0);
+  }
+
+  /** Lean: `Fixtures.GenericOption.Tree.toList.loop` (Fixtures/GenericOption.lean:149) */
+  private static <A> List<A> Tree_toList_loop(Tree<A> x) {
+    List<Long> frames = Rt.stackNew();
+    List<Tree<A>> treeStack = Rt.stackNew();
+    List<List<A>> valListStack = Rt.stackNew();
+    List<A> valStack = Rt.stackNew();
+    treeStack = Rt.stackPush(treeStack, x);
+    long pc = 0L;
+    while (true) {
+      if (pc == 0L) {
+        Tree<A> x2 = Rt.stackTop(treeStack);
+        treeStack = Rt.stackPop(treeStack);
+        switch (x2) {
+          case Tree.Leaf() -> {
+            if (frames.isEmpty()) {
+              return List.of();
+            } else {
+              valListStack = Rt.stackPush(valListStack, List.of());
+              pc = Rt.stackTop(frames);
+              frames = Rt.stackPop(frames);
+              continue;
+            }
+          }
+          case Tree.Node(var l2, var v2, var r2) -> {
+            valStack = Rt.stackPush(valStack, v2);
+            treeStack = Rt.stackPush(treeStack, r2);
+            frames = Rt.stackPush(frames, 1L);
+            treeStack = Rt.stackPush(treeStack, l2);
+            pc = 0L;
+            continue;
+          }
+        }
+      } else if (pc == 1L) {
+        List<A> toList5 = Rt.stackTop(valListStack);
+        valListStack = Rt.stackPop(valListStack);
+        Tree<A> r3 = Rt.stackTop(treeStack);
+        treeStack = Rt.stackPop(treeStack);
+        A v3 = Rt.stackTop(valStack);
+        valStack = Rt.stackPop(valStack);
+        valListStack = Rt.stackPush(valListStack, toList5);
+        valStack = Rt.stackPush(valStack, v3);
+        frames = Rt.stackPush(frames, 2L);
+        treeStack = Rt.stackPush(treeStack, r3);
+        pc = 0L;
+        continue;
+      } else {
+        List<A> toList7 = Rt.stackTop(valListStack);
+        valListStack = Rt.stackPop(valListStack);
+        A v4 = Rt.stackTop(valStack);
+        valStack = Rt.stackPop(valStack);
+        List<A> toList8 = Rt.stackTop(valListStack);
+        valListStack = Rt.stackPop(valListStack);
+        if (frames.isEmpty()) {
+          return Rt.append(Rt.append(toList8, Rt.cons(v4, List.of())), toList7);
+        } else {
+          valListStack = Rt.stackPush(valListStack, Rt.append(Rt.append(toList8, Rt.cons(v4, List.of())), toList7));
+          pc = Rt.stackTop(frames);
+          frames = Rt.stackPop(frames);
+          continue;
+        }
+      }
+    }
+  }
+
+  /** Lean: `Fixtures.GenericOption.Tree.toList.rec` (Fixtures/GenericOption.lean:149) */
+  private static <A> List<A> Tree_toList_rec(Tree<A> x, int depth) {
     switch (x) {
       case Tree.Leaf() -> {
         return List.of();
       }
       case Tree.Node(var l, var v, var r) -> {
-        return Rt.append(Rt.append(Tree_toList(l), Rt.cons(v, List.of())), Tree_toList(r));
+        List<A> toList;
+        if (depth < 200) {
+          toList = Tree_toList_rec(l, depth + 1);
+        } else {
+          toList = Tree_toList_loop(l);
+        }
+        List<A> toList2;
+        if (depth < 200) {
+          toList2 = Tree_toList_rec(r, depth + 1);
+        } else {
+          toList2 = Tree_toList_loop(r);
+        }
+        return Rt.append(Rt.append(toList, Rt.cons(v, List.of())), toList2);
       }
     }
   }
@@ -424,12 +505,105 @@ public final class GenericOption {
 
   /** Lean: `Fixtures.GenericOption.Tree.map` (Fixtures/GenericOption.lean:159) */
   private static <A, B> Tree<B> Tree_map(Function<A, B> f, Tree<A> x) {
+    return Tree_map_rec(f, x, 0);
+  }
+
+  /** Lean: `Fixtures.GenericOption.Tree.map.loop` (Fixtures/GenericOption.lean:159) */
+  private static <A, B> Tree<B> Tree_map_loop(Function<A, B> f, Tree<A> x) {
+    List<Long> frames = Rt.stackNew();
+    List<Tree<A>> treeStack = Rt.stackNew();
+    List<Function<A, B>> fnStack = Rt.stackNew();
+    List<Tree<B>> treeStack2 = Rt.stackNew();
+    List<A> valStack = Rt.stackNew();
+    fnStack = Rt.stackPush(fnStack, f);
+    treeStack = Rt.stackPush(treeStack, x);
+    long pc = 0L;
+    while (true) {
+      if (pc == 0L) {
+        Tree<A> x2 = Rt.stackTop(treeStack);
+        treeStack = Rt.stackPop(treeStack);
+        Function<A, B> f2 = Rt.stackTop(fnStack);
+        fnStack = Rt.stackPop(fnStack);
+        switch (x2) {
+          case Tree.Leaf() -> {
+            if (frames.isEmpty()) {
+              return new Tree.Leaf<>();
+            } else {
+              treeStack2 = Rt.stackPush(treeStack2, new Tree.Leaf<>());
+              pc = Rt.stackTop(frames);
+              frames = Rt.stackPop(frames);
+              continue;
+            }
+          }
+          case Tree.Node(var l2, var v2, var r2) -> {
+            fnStack = Rt.stackPush(fnStack, f2);
+            valStack = Rt.stackPush(valStack, v2);
+            treeStack = Rt.stackPush(treeStack, r2);
+            frames = Rt.stackPush(frames, 1L);
+            fnStack = Rt.stackPush(fnStack, f2);
+            treeStack = Rt.stackPush(treeStack, l2);
+            pc = 0L;
+            continue;
+          }
+        }
+      } else if (pc == 1L) {
+        Tree<B> map5 = Rt.stackTop(treeStack2);
+        treeStack2 = Rt.stackPop(treeStack2);
+        Tree<A> r3 = Rt.stackTop(treeStack);
+        treeStack = Rt.stackPop(treeStack);
+        A v3 = Rt.stackTop(valStack);
+        valStack = Rt.stackPop(valStack);
+        Function<A, B> f3 = Rt.stackTop(fnStack);
+        fnStack = Rt.stackPop(fnStack);
+        treeStack2 = Rt.stackPush(treeStack2, map5);
+        fnStack = Rt.stackPush(fnStack, f3);
+        valStack = Rt.stackPush(valStack, v3);
+        frames = Rt.stackPush(frames, 2L);
+        fnStack = Rt.stackPush(fnStack, f3);
+        treeStack = Rt.stackPush(treeStack, r3);
+        pc = 0L;
+        continue;
+      } else {
+        Tree<B> map7 = Rt.stackTop(treeStack2);
+        treeStack2 = Rt.stackPop(treeStack2);
+        A v4 = Rt.stackTop(valStack);
+        valStack = Rt.stackPop(valStack);
+        Function<A, B> f4 = Rt.stackTop(fnStack);
+        fnStack = Rt.stackPop(fnStack);
+        Tree<B> map8 = Rt.stackTop(treeStack2);
+        treeStack2 = Rt.stackPop(treeStack2);
+        if (frames.isEmpty()) {
+          return new Tree.Node<>(map8, f4.apply(v4), map7);
+        } else {
+          treeStack2 = Rt.stackPush(treeStack2, new Tree.Node<>(map8, f4.apply(v4), map7));
+          pc = Rt.stackTop(frames);
+          frames = Rt.stackPop(frames);
+          continue;
+        }
+      }
+    }
+  }
+
+  /** Lean: `Fixtures.GenericOption.Tree.map.rec` (Fixtures/GenericOption.lean:159) */
+  private static <A, B> Tree<B> Tree_map_rec(Function<A, B> f, Tree<A> x, int depth) {
     switch (x) {
       case Tree.Leaf() -> {
         return new Tree.Leaf<>();
       }
       case Tree.Node(var l, var v, var r) -> {
-        return new Tree.Node<>(Tree_map(f, l), f.apply(v), Tree_map(f, r));
+        Tree<B> map;
+        if (depth < 200) {
+          map = Tree_map_rec(f, l, depth + 1);
+        } else {
+          map = Tree_map_loop(f, l);
+        }
+        Tree<B> map2;
+        if (depth < 200) {
+          map2 = Tree_map_rec(f, r, depth + 1);
+        } else {
+          map2 = Tree_map_loop(f, r);
+        }
+        return new Tree.Node<>(map, f.apply(v), map2);
       }
     }
   }

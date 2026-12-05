@@ -1,4 +1,5 @@
 import Fixtures.Deep
+import Fixtures.TreeRec
 import Fixtures.Bounded
 import Fixtures.Finite
 import Fixtures.Trees
@@ -16,6 +17,7 @@ compared with Lean's own (tests/vectors/Cases.lean → cases.json), so one
 small harness per language covers them all.
 
 * `deep.*`: the non-tail recursions of `Fixtures.Deep` on inputs `arg` deep;
+* `rec.*`: tree and mutual recursion (`Fixtures.TreeRec`), as deep;
 * `toNat?`, `toInt?`, `isNat`, `isInt`, `startsWith`, `endsWith`: Lean's
   string functions that go through `String.Slice`, translated through
   `Leanto.Impl`;
@@ -131,6 +133,7 @@ structure Result where
 @[leanto] def run (which arg : String) : String :=
   match which.splitOn "." with
   | ["deep", w] => deep w (arg.toNat?.getD 0)
+  | ["rec", w] => Fixtures.TreeRec.runRec w (arg.toNat?.getD 0)
   | ["trees", w] => trees w arg
   | ["nested", w] => Fixtures.NestedOption.runNested w arg
   | ["strs", w] => Fixtures.Strs.runStrs w arg

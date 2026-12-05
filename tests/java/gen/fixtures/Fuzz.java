@@ -672,10 +672,6 @@ public final class Fuzz {
 
   /** Lean: `Fixtures.Fuzz.UOut` */
   public record UOut(U8Out w8, U16Out w16, U32Out w32, U64Out w64, List<BigInteger> conv) {
-    public UOut {
-      conv = Rt.inList(conv);
-    }
-
     /** JSON codec of `UOut` (Lean `Fixtures.Fuzz.UOut`, docs/design.md §3.5). */
     public static final Codec<Fuzz.UOut> CODEC = Codec.of(
         (v, out) -> {
@@ -714,10 +710,6 @@ public final class Fuzz {
 
   /** Lean: `Fixtures.Fuzz.OptIn` */
   public record OptIn(List<Optional<Optional<BigInteger>>> xs, Result<String, Optional<BigInteger>> e, Optional<Optional<Optional<BigInteger>>> o, Optional<Unit> u, BigInteger d) {
-    public OptIn {
-      xs = Rt.inList(xs);
-    }
-
     /** JSON codec of `OptIn` (Lean `Fixtures.Fuzz.OptIn`, docs/design.md §3.5). */
     public static final Codec<Fuzz.OptIn> CODEC = Codec.of(
         (v, out) -> {
@@ -756,11 +748,6 @@ public final class Fuzz {
 
   /** Lean: `Fixtures.Fuzz.OptOut` */
   public record OptOut(List<Optional<Optional<BigInteger>>> xs, List<Optional<BigInteger>> flat, BigInteger somes, Optional<Optional<Optional<BigInteger>>> firstSome, BigInteger sum, Result<String, Optional<BigInteger>> e, Result<String, BigInteger> eMapped, Result<String, Optional<BigInteger>> eBound, Optional<Optional<BigInteger>> eOpt, Optional<Optional<Optional<BigInteger>>> o, Optional<BigInteger> oJoin, BigInteger oDepth, Optional<Unit> u, boolean uSome) {
-    public OptOut {
-      xs = Rt.inList(xs);
-      flat = Rt.inList(flat);
-    }
-
     /** JSON codec of `OptOut` (Lean `Fixtures.Fuzz.OptOut`, docs/design.md §3.5). */
     public static final Codec<Fuzz.OptOut> CODEC = Codec.of(
         (v, out) -> {
@@ -973,11 +960,6 @@ public final class Fuzz {
 
   /** Lean: `Fixtures.Fuzz.StrOut` */
   public record StrOut(BigInteger length, BigInteger bytes, String push, String append, List<Integer> chars, String rev, List<String> splitOn, String replace, boolean startsWith, boolean endsWith, boolean contains, boolean containsStr, boolean isPrefixOf, String take, String drop, String takeEnd, String dropEnd, String join, boolean lt, boolean le, boolean eq, Lean.Ordering cmp, Optional<BigInteger> toNatOpt, Optional<BigInteger> toIntOpt, String trim, int front, int back, int get, Optional<BigInteger> findC) {
-    public StrOut {
-      chars = Rt.inList(chars);
-      splitOn = Rt.inList(splitOn);
-    }
-
     /** JSON codec of `StrOut` (Lean `Fixtures.Fuzz.StrOut`, docs/design.md §3.5). */
     public static final Codec<Fuzz.StrOut> CODEC = Codec.of(
         (v, out) -> {
@@ -1152,11 +1134,6 @@ public final class Fuzz {
 
   /** Lean: `Fixtures.Fuzz.ListIn` */
   public record ListIn(List<BigInteger> xs, List<BigInteger> ys, BigInteger i, BigInteger j, BigInteger v) {
-    public ListIn {
-      xs = Rt.inList(xs);
-      ys = Rt.inList(ys);
-    }
-
     /** JSON codec of `ListIn` (Lean `Fixtures.Fuzz.ListIn`, docs/design.md §3.5). */
     public static final Codec<Fuzz.ListIn> CODEC = Codec.of(
         (v, out) -> {
@@ -1195,33 +1172,6 @@ public final class Fuzz {
 
   /** Lean: `Fixtures.Fuzz.ListOut` */
   public record ListOut(Optional<BigInteger> getOpt, BigInteger getD, List<BigInteger> set, List<BigInteger> take, List<BigInteger> drop, List<BigInteger> extract, List<BigInteger> eraseIdx, List<BigInteger> insertIdx, List<BigInteger> rev, List<BigInteger> twice, List<Pair<BigInteger, BigInteger>> zip, Optional<BigInteger> headOpt, Optional<BigInteger> lastOpt, List<BigInteger> evens, BigInteger sum, List<BigInteger> replicate, List<BigInteger> range, boolean contains, Optional<BigInteger> idx, List<BigInteger> erase, List<BigInteger> sorted, List<BigInteger> rotate, Optional<BigInteger> aGetOpt, List<BigInteger> aPush, List<BigInteger> aPop, List<BigInteger> aSet, List<BigInteger> aModify, Optional<BigInteger> aBackOpt, List<BigInteger> aExtract, List<BigInteger> aErase, List<BigInteger> aRev, List<BigInteger> aAppend, BigInteger aSum, List<BigInteger> aFilter, BigInteger aSize) {
-    public ListOut {
-      set = Rt.inList(set);
-      take = Rt.inList(take);
-      drop = Rt.inList(drop);
-      extract = Rt.inList(extract);
-      eraseIdx = Rt.inList(eraseIdx);
-      insertIdx = Rt.inList(insertIdx);
-      rev = Rt.inList(rev);
-      twice = Rt.inList(twice);
-      zip = Rt.inList(zip);
-      evens = Rt.inList(evens);
-      replicate = Rt.inList(replicate);
-      range = Rt.inList(range);
-      erase = Rt.inList(erase);
-      sorted = Rt.inList(sorted);
-      rotate = Rt.inList(rotate);
-      aPush = Rt.inList(aPush);
-      aPop = Rt.inList(aPop);
-      aSet = Rt.inList(aSet);
-      aModify = Rt.inList(aModify);
-      aExtract = Rt.inList(aExtract);
-      aErase = Rt.inList(aErase);
-      aRev = Rt.inList(aRev);
-      aAppend = Rt.inList(aAppend);
-      aFilter = Rt.inList(aFilter);
-    }
-
     /** JSON codec of `ListOut` (Lean `Fixtures.Fuzz.ListOut`, docs/design.md §3.5). */
     public static final Codec<Fuzz.ListOut> CODEC = Codec.of(
         (v, out) -> {
@@ -1483,10 +1433,6 @@ public final class Fuzz {
 
   /** Lean: `Fixtures.Fuzz.MapIn` */
   public record MapIn(List<MapOp> ops) {
-    public MapIn {
-      ops = Rt.inList(ops);
-    }
-
     /** JSON codec of `MapIn` (Lean `Fixtures.Fuzz.MapIn`, docs/design.md §3.5). */
     public static final Codec<Fuzz.MapIn> CODEC = Codec.of(
         (v, out) -> {
@@ -1513,15 +1459,6 @@ public final class Fuzz {
 
   /** Lean: `Fixtures.Fuzz.MapOut` */
   public record MapOut(Map<Key, BigInteger> m, Map<Pair<String, BigInteger>, BigInteger> pairs, Map<Key, Unit> keys, Map<String, Unit> strs, List<Optional<BigInteger>> gets, BigInteger size, Map<Key, BigInteger> snapshot) {
-    public MapOut {
-      m = Rt.inMap(m);
-      pairs = Rt.inMap(pairs);
-      keys = Rt.inMap(keys);
-      strs = Rt.inMap(strs);
-      gets = Rt.inList(gets);
-      snapshot = Rt.inMap(snapshot);
-    }
-
     /** JSON codec of `MapOut` (Lean `Fixtures.Fuzz.MapOut`, docs/design.md §3.5). */
     public static final Codec<Fuzz.MapOut> CODEC = Codec.of(
         (v, out) -> {
@@ -1569,16 +1506,6 @@ public final class Fuzz {
 
   /** Lean: `Fixtures.Fuzz.Mach` */
   public record Mach(List<BigInteger> cur, List<List<BigInteger>> kept, List<BigInteger> xs, String s, List<String> strs, Map<BigInteger, BigInteger> m, List<Map<BigInteger, BigInteger>> maps, List<BigInteger> log) {
-    public Mach {
-      cur = Rt.inList(cur);
-      kept = Rt.inList(kept, in$0 -> Rt.inList(in$0));
-      xs = Rt.inList(xs);
-      strs = Rt.inList(strs);
-      m = Rt.inMap(m);
-      maps = Rt.inList(maps, in$0 -> Rt.inMap(in$0));
-      log = Rt.inList(log);
-    }
-
     /** JSON codec of `Mach` (Lean `Fixtures.Fuzz.Mach`, docs/design.md §3.5). */
     public static final Codec<Fuzz.Mach> CODEC = Codec.of(
         (v, out) -> {
@@ -1626,11 +1553,6 @@ public final class Fuzz {
 
   /** Lean: `Fixtures.Fuzz.AliasIn` */
   public record AliasIn(List<BigInteger> start, String s, List<BigInteger> script) {
-    public AliasIn {
-      start = Rt.inList(start);
-      script = Rt.inList(script);
-    }
-
     /** JSON codec of `AliasIn` (Lean `Fixtures.Fuzz.AliasIn`, docs/design.md §3.5). */
     public static final Codec<Fuzz.AliasIn> CODEC = Codec.of(
         (v, out) -> {
@@ -1815,13 +1737,6 @@ public final class Fuzz {
 
   /** Lean: `Fixtures.Fuzz.Rec` */
   public record Rec(BigInteger n, BigInteger i, long u8, long u16, long u32, long u64, boolean b, String s, int c, Unit u, Optional<BigInteger> on, Optional<Optional<BigInteger>> oon, Optional<Unit> ou, Result<String, BigInteger> e, List<BigInteger> l, List<String> a, Pair<BigInteger, Pair<String, Boolean>> p, Map<String, BigInteger> m, Map<BigInteger, Unit> hs, Shape shape, Color color, Tree tree, String tag) {
-    public Rec {
-      l = Rt.inList(l);
-      a = Rt.inList(a);
-      m = Rt.inMap(m);
-      hs = Rt.inMap(hs);
-    }
-
     /** JSON codec of `Rec` (Lean `Fixtures.Fuzz.Rec`, docs/design.md §3.5). */
     public static final Codec<Fuzz.Rec> CODEC = Codec.of(
         (v, out) -> {
@@ -2122,7 +2037,7 @@ public final class Fuzz {
     Function<Result<String, BigInteger>, OptOut> jp2 = (Result<String, BigInteger> y) -> {
       Result<String, Optional<BigInteger>> y2;
       switch (x4) {
-        case Result.Err(var unused) -> {
+        case Result.Err(_) -> {
           y2 = x4;
         }
         case Result.Ok(var a2) -> {
@@ -2396,24 +2311,178 @@ public final class Fuzz {
 
   /** Lean: `Fixtures.Fuzz.Tree.size` (Fixtures/Fuzz.lean:611) */
   private static BigInteger Tree_size(Tree x) {
+    return Tree_size_rec(x, 0);
+  }
+
+  /** Lean: `Fixtures.Fuzz.Tree.size.loop` (Fixtures/Fuzz.lean:611) */
+  private static BigInteger Tree_size_loop(Tree x) {
+    List<Long> frames = Rt.stackNew();
+    List<Tree> treeStack = Rt.stackNew();
+    List<BigInteger> natStack = Rt.stackNew();
+    treeStack = Rt.stackPush(treeStack, x);
+    long pc = 0L;
+    while (true) {
+      if (pc == 0L) {
+        Tree x2 = Rt.stackTop(treeStack);
+        treeStack = Rt.stackPop(treeStack);
+        switch (x2) {
+          case Tree.Leaf() -> {
+            if (frames.isEmpty()) {
+              return BigInteger.ZERO;
+            } else {
+              natStack = Rt.stackPush(natStack, BigInteger.ZERO);
+              pc = Rt.stackTop(frames);
+              frames = Rt.stackPop(frames);
+              continue;
+            }
+          }
+          case Tree.Node(var l2, _, var r2) -> {
+            treeStack = Rt.stackPush(treeStack, r2);
+            frames = Rt.stackPush(frames, 1L);
+            treeStack = Rt.stackPush(treeStack, l2);
+            pc = 0L;
+            continue;
+          }
+        }
+      } else if (pc == 1L) {
+        BigInteger size5 = Rt.stackTop(natStack);
+        natStack = Rt.stackPop(natStack);
+        Tree r3 = Rt.stackTop(treeStack);
+        treeStack = Rt.stackPop(treeStack);
+        natStack = Rt.stackPush(natStack, size5);
+        frames = Rt.stackPush(frames, 2L);
+        treeStack = Rt.stackPush(treeStack, r3);
+        pc = 0L;
+        continue;
+      } else {
+        BigInteger size7 = Rt.stackTop(natStack);
+        natStack = Rt.stackPop(natStack);
+        BigInteger size8 = Rt.stackTop(natStack);
+        natStack = Rt.stackPop(natStack);
+        if (frames.isEmpty()) {
+          return size8.add(BigInteger.ONE).add(size7);
+        } else {
+          natStack = Rt.stackPush(natStack, size8.add(BigInteger.ONE).add(size7));
+          pc = Rt.stackTop(frames);
+          frames = Rt.stackPop(frames);
+          continue;
+        }
+      }
+    }
+  }
+
+  /** Lean: `Fixtures.Fuzz.Tree.size.rec` (Fixtures/Fuzz.lean:611) */
+  private static BigInteger Tree_size_rec(Tree x, int depth) {
     switch (x) {
       case Tree.Leaf() -> {
         return BigInteger.ZERO;
       }
-      case Tree.Node(var l, var unused, var r) -> {
-        return Tree_size(l).add(BigInteger.ONE).add(Tree_size(r));
+      case Tree.Node(var l, _, var r) -> {
+        BigInteger size;
+        if (depth < 200) {
+          size = Tree_size_rec(l, depth + 1);
+        } else {
+          size = Tree_size_loop(l);
+        }
+        BigInteger size2;
+        if (depth < 200) {
+          size2 = Tree_size_rec(r, depth + 1);
+        } else {
+          size2 = Tree_size_loop(r);
+        }
+        return size.add(BigInteger.ONE).add(size2);
       }
     }
   }
 
   /** Lean: `Fixtures.Fuzz.Tree.sum` (Fixtures/Fuzz.lean:615) */
   private static BigInteger Tree_sum(Tree x) {
+    return Tree_sum_rec(x, 0);
+  }
+
+  /** Lean: `Fixtures.Fuzz.Tree.sum.loop` (Fixtures/Fuzz.lean:615) */
+  private static BigInteger Tree_sum_loop(Tree x) {
+    List<Long> frames = Rt.stackNew();
+    List<Tree> treeStack = Rt.stackNew();
+    List<BigInteger> intStack = Rt.stackNew();
+    treeStack = Rt.stackPush(treeStack, x);
+    long pc = 0L;
+    while (true) {
+      if (pc == 0L) {
+        Tree x2 = Rt.stackTop(treeStack);
+        treeStack = Rt.stackPop(treeStack);
+        switch (x2) {
+          case Tree.Leaf() -> {
+            if (frames.isEmpty()) {
+              return BigInteger.ZERO;
+            } else {
+              intStack = Rt.stackPush(intStack, BigInteger.ZERO);
+              pc = Rt.stackTop(frames);
+              frames = Rt.stackPop(frames);
+              continue;
+            }
+          }
+          case Tree.Node(var l2, var v2, var r2) -> {
+            intStack = Rt.stackPush(intStack, v2);
+            treeStack = Rt.stackPush(treeStack, r2);
+            frames = Rt.stackPush(frames, 1L);
+            treeStack = Rt.stackPush(treeStack, l2);
+            pc = 0L;
+            continue;
+          }
+        }
+      } else if (pc == 1L) {
+        BigInteger sum5 = Rt.stackTop(intStack);
+        intStack = Rt.stackPop(intStack);
+        Tree r3 = Rt.stackTop(treeStack);
+        treeStack = Rt.stackPop(treeStack);
+        BigInteger v3 = Rt.stackTop(intStack);
+        intStack = Rt.stackPop(intStack);
+        intStack = Rt.stackPush(intStack, sum5);
+        intStack = Rt.stackPush(intStack, v3);
+        frames = Rt.stackPush(frames, 2L);
+        treeStack = Rt.stackPush(treeStack, r3);
+        pc = 0L;
+        continue;
+      } else {
+        BigInteger sum7 = Rt.stackTop(intStack);
+        intStack = Rt.stackPop(intStack);
+        BigInteger v4 = Rt.stackTop(intStack);
+        intStack = Rt.stackPop(intStack);
+        BigInteger sum8 = Rt.stackTop(intStack);
+        intStack = Rt.stackPop(intStack);
+        if (frames.isEmpty()) {
+          return sum8.add(v4).add(sum7);
+        } else {
+          intStack = Rt.stackPush(intStack, sum8.add(v4).add(sum7));
+          pc = Rt.stackTop(frames);
+          frames = Rt.stackPop(frames);
+          continue;
+        }
+      }
+    }
+  }
+
+  /** Lean: `Fixtures.Fuzz.Tree.sum.rec` (Fixtures/Fuzz.lean:615) */
+  private static BigInteger Tree_sum_rec(Tree x, int depth) {
     switch (x) {
       case Tree.Leaf() -> {
         return BigInteger.ZERO;
       }
       case Tree.Node(var l, var v, var r) -> {
-        return Tree_sum(l).add(v).add(Tree_sum(r));
+        BigInteger sum;
+        if (depth < 200) {
+          sum = Tree_sum_rec(l, depth + 1);
+        } else {
+          sum = Tree_sum_loop(l);
+        }
+        BigInteger sum2;
+        if (depth < 200) {
+          sum2 = Tree_sum_rec(r, depth + 1);
+        } else {
+          sum2 = Tree_sum_loop(r);
+        }
+        return sum.add(v).add(sum2);
       }
     }
   }

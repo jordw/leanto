@@ -729,120 +729,126 @@ public final class Cases {
         }
       } else {
         List<String> y27;
-        if (head15.equals("trees")) {
+        if (head15.equals("rec")) {
           if (tail15.isEmpty()) {
-            y27 = Rt.cons("trees", tail15);
+            y27 = Rt.cons("rec", tail15);
           } else {
             String head17 = tail15.getFirst();
             List<String> tail17 = tail15.subList(1, tail15.size());
             if (tail17.isEmpty()) {
-              return trees(head17, arg);
+              Optional<BigInteger> x331 = Lean.Leanto_Impl_stringToNat_(arg);
+              if (x331.isEmpty()) {
+                return TreeRec.runRec(head17, BigInteger.ZERO);
+              } else {
+                BigInteger val17 = x331.get();
+                return TreeRec.runRec(head17, val17);
+              }
             } else {
-              y27 = Rt.cons("trees", tail15);
+              y27 = Rt.cons("rec", tail15);
             }
           }
         } else {
           List<String> y28;
-          if (head15.equals("nested")) {
+          if (head15.equals("trees")) {
             if (tail15.isEmpty()) {
-              y28 = Rt.cons("nested", tail15);
+              y28 = Rt.cons("trees", tail15);
             } else {
               String head18 = tail15.getFirst();
               List<String> tail18 = tail15.subList(1, tail15.size());
               if (tail18.isEmpty()) {
-                return NestedOption.runNested(head18, arg);
+                return trees(head18, arg);
               } else {
-                y28 = Rt.cons("nested", tail15);
+                y28 = Rt.cons("trees", tail15);
               }
             }
           } else {
             List<String> y29;
-            if (head15.equals("strs")) {
+            if (head15.equals("nested")) {
               if (tail15.isEmpty()) {
-                y29 = Rt.cons("strs", tail15);
+                y29 = Rt.cons("nested", tail15);
               } else {
                 String head19 = tail15.getFirst();
                 List<String> tail19 = tail15.subList(1, tail15.size());
                 if (tail19.isEmpty()) {
-                  return Strs.runStrs(head19, arg);
+                  return NestedOption.runNested(head19, arg);
                 } else {
-                  y29 = Rt.cons("strs", tail15);
+                  y29 = Rt.cons("nested", tail15);
                 }
               }
             } else {
               List<String> y30;
-              if (head15.equals("pos")) {
+              if (head15.equals("strs")) {
                 if (tail15.isEmpty()) {
-                  y30 = Rt.cons("pos", tail15);
+                  y30 = Rt.cons("strs", tail15);
                 } else {
                   String head20 = tail15.getFirst();
                   List<String> tail20 = tail15.subList(1, tail15.size());
                   if (tail20.isEmpty()) {
-                    return StrPos.runPos(head20, arg);
+                    return Strs.runStrs(head20, arg);
                   } else {
-                    y30 = Rt.cons("pos", tail15);
+                    y30 = Rt.cons("strs", tail15);
                   }
                 }
               } else {
                 List<String> y31;
-                if (head15.equals("arrays")) {
+                if (head15.equals("pos")) {
                   if (tail15.isEmpty()) {
-                    y31 = Rt.cons("arrays", tail15);
+                    y31 = Rt.cons("pos", tail15);
                   } else {
                     String head21 = tail15.getFirst();
                     List<String> tail21 = tail15.subList(1, tail15.size());
                     if (tail21.isEmpty()) {
-                      return ArrayLoops.runArrays(head21, arg);
+                      return StrPos.runPos(head21, arg);
                     } else {
-                      y31 = Rt.cons("arrays", tail15);
+                      y31 = Rt.cons("pos", tail15);
                     }
                   }
                 } else {
                   List<String> y32;
-                  if (head15.equals("generic")) {
+                  if (head15.equals("arrays")) {
                     if (tail15.isEmpty()) {
-                      y32 = Rt.cons("generic", tail15);
+                      y32 = Rt.cons("arrays", tail15);
                     } else {
                       String head22 = tail15.getFirst();
                       List<String> tail22 = tail15.subList(1, tail15.size());
                       if (tail22.isEmpty()) {
-                        return GenericOption.runGeneric(head22, arg);
+                        return ArrayLoops.runArrays(head22, arg);
                       } else {
-                        y32 = Rt.cons("generic", tail15);
+                        y32 = Rt.cons("arrays", tail15);
                       }
                     }
                   } else {
                     List<String> y33;
-                    if (head15.equals("alias")) {
+                    if (head15.equals("generic")) {
                       if (tail15.isEmpty()) {
-                        y33 = Rt.cons("alias", tail15);
+                        y33 = Rt.cons("generic", tail15);
                       } else {
                         String head23 = tail15.getFirst();
                         List<String> tail23 = tail15.subList(1, tail15.size());
                         if (tail23.isEmpty()) {
-                          Optional<BigInteger> x367 = Lean.Leanto_Impl_stringToNat_(arg);
-                          if (x367.isEmpty()) {
-                            return Aliasing.runAlias(head23, BigInteger.ZERO);
-                          } else {
-                            BigInteger val17 = x367.get();
-                            return Aliasing.runAlias(head23, val17);
-                          }
+                          return GenericOption.runGeneric(head23, arg);
                         } else {
-                          y33 = Rt.cons("alias", tail15);
+                          y33 = Rt.cons("generic", tail15);
                         }
                       }
                     } else {
                       List<String> y34;
-                      if (head15.equals("keys")) {
+                      if (head15.equals("alias")) {
                         if (tail15.isEmpty()) {
-                          y34 = Rt.cons("keys", tail15);
+                          y34 = Rt.cons("alias", tail15);
                         } else {
                           String head24 = tail15.getFirst();
                           List<String> tail24 = tail15.subList(1, tail15.size());
                           if (tail24.isEmpty()) {
-                            return MapKeys.runKeys(head24, arg);
+                            Optional<BigInteger> x377 = Lean.Leanto_Impl_stringToNat_(arg);
+                            if (x377.isEmpty()) {
+                              return Aliasing.runAlias(head24, BigInteger.ZERO);
+                            } else {
+                              BigInteger val18 = x377.get();
+                              return Aliasing.runAlias(head24, val18);
+                            }
                           } else {
-                            y34 = Rt.cons("keys", tail15);
+                            y34 = Rt.cons("alias", tail15);
                           }
                         }
                       } else {
@@ -854,12 +860,12 @@ public final class Cases {
                             String head25 = tail15.getFirst();
                             List<String> tail25 = tail15.subList(1, tail15.size());
                             if (tail25.isEmpty()) {
-                              Optional<BigInteger> x383 = Lean.Leanto_Impl_stringToNat_(arg);
-                              if (x383.isEmpty()) {
+                              Optional<BigInteger> x387 = Lean.Leanto_Impl_stringToNat_(arg);
+                              if (x387.isEmpty()) {
                                 return Perf.runPerf(head25, BigInteger.ZERO);
                               } else {
-                                BigInteger val18 = x383.get();
-                                return Perf.runPerf(head25, val18);
+                                BigInteger val19 = x387.get();
+                                return Perf.runPerf(head25, val19);
                               }
                             } else {
                               y35 = Rt.cons("perf", tail15);

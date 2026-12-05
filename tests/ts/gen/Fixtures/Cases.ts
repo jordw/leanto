@@ -7,11 +7,11 @@ import { type Lease, Lease_endsAt, Lease_live, i53Ops, n53Ops, totalMs } from ".
 import { addDigits, alternate, describe, doubleAll, evens, isort, joinWith, maxList, sumList, triangle } from "../Fixtures/Deep.ts";
 import { assocTest, at_, finAdd, finOps, sumFin, vec, vecMap, vecOps } from "../Fixtures/Finite.ts";
 import { runGeneric } from "../Fixtures/GenericOption.ts";
-import { runKeys } from "../Fixtures/MapKeys.ts";
 import { runNested } from "../Fixtures/NestedOption.ts";
 import { runPerf } from "../Fixtures/Perf.ts";
 import { runPos } from "../Fixtures/StrPos.ts";
 import { runStrs } from "../Fixtures/Strs.ts";
+import { runRec } from "../Fixtures/TreeRec.ts";
 import { Chain_down, Chain_sum, Even_count, Even_ofNat, Expr_chain, Expr_eval, Expr_render, Tree_depth, Tree_full, Tree_labels, Tree_mapLabels, Tree_path, Tree_render, Tree_size, type Value, Value_get_, Value_render, Value_sample, Value_sum } from "../Fixtures/Trees.ts";
 
 export type Mode = "a" | "b";
@@ -646,120 +646,126 @@ export function run(which: string, arg: string): string {
       }
     } else {
       let y27: readonly string[];
-      if (head15 === "trees") {
+      if (head15 === "rec") {
         if (tail15.length === 0) {
-          y27 = ["trees", ...tail15];
+          y27 = ["rec", ...tail15];
         } else {
           const head17 = tail15[0] as string;
           const tail17 = tail15.slice(1);
           if (tail17.length === 0) {
-            return trees(head17, arg);
+            const x331 = Leanto_Impl_stringToNat_(arg);
+            if (x331 === null) {
+              return runRec(head17, 0n);
+            } else {
+              const val17 = x331;
+              return runRec(head17, val17);
+            }
           } else {
-            y27 = ["trees", ...tail15];
+            y27 = ["rec", ...tail15];
           }
         }
       } else {
         let y28: readonly string[];
-        if (head15 === "nested") {
+        if (head15 === "trees") {
           if (tail15.length === 0) {
-            y28 = ["nested", ...tail15];
+            y28 = ["trees", ...tail15];
           } else {
             const head18 = tail15[0] as string;
             const tail18 = tail15.slice(1);
             if (tail18.length === 0) {
-              return runNested(head18, arg);
+              return trees(head18, arg);
             } else {
-              y28 = ["nested", ...tail15];
+              y28 = ["trees", ...tail15];
             }
           }
         } else {
           let y29: readonly string[];
-          if (head15 === "strs") {
+          if (head15 === "nested") {
             if (tail15.length === 0) {
-              y29 = ["strs", ...tail15];
+              y29 = ["nested", ...tail15];
             } else {
               const head19 = tail15[0] as string;
               const tail19 = tail15.slice(1);
               if (tail19.length === 0) {
-                return runStrs(head19, arg);
+                return runNested(head19, arg);
               } else {
-                y29 = ["strs", ...tail15];
+                y29 = ["nested", ...tail15];
               }
             }
           } else {
             let y30: readonly string[];
-            if (head15 === "pos") {
+            if (head15 === "strs") {
               if (tail15.length === 0) {
-                y30 = ["pos", ...tail15];
+                y30 = ["strs", ...tail15];
               } else {
                 const head20 = tail15[0] as string;
                 const tail20 = tail15.slice(1);
                 if (tail20.length === 0) {
-                  return runPos(head20, arg);
+                  return runStrs(head20, arg);
                 } else {
-                  y30 = ["pos", ...tail15];
+                  y30 = ["strs", ...tail15];
                 }
               }
             } else {
               let y31: readonly string[];
-              if (head15 === "arrays") {
+              if (head15 === "pos") {
                 if (tail15.length === 0) {
-                  y31 = ["arrays", ...tail15];
+                  y31 = ["pos", ...tail15];
                 } else {
                   const head21 = tail15[0] as string;
                   const tail21 = tail15.slice(1);
                   if (tail21.length === 0) {
-                    return runArrays(head21, arg);
+                    return runPos(head21, arg);
                   } else {
-                    y31 = ["arrays", ...tail15];
+                    y31 = ["pos", ...tail15];
                   }
                 }
               } else {
                 let y32: readonly string[];
-                if (head15 === "generic") {
+                if (head15 === "arrays") {
                   if (tail15.length === 0) {
-                    y32 = ["generic", ...tail15];
+                    y32 = ["arrays", ...tail15];
                   } else {
                     const head22 = tail15[0] as string;
                     const tail22 = tail15.slice(1);
                     if (tail22.length === 0) {
-                      return runGeneric(head22, arg);
+                      return runArrays(head22, arg);
                     } else {
-                      y32 = ["generic", ...tail15];
+                      y32 = ["arrays", ...tail15];
                     }
                   }
                 } else {
                   let y33: readonly string[];
-                  if (head15 === "alias") {
+                  if (head15 === "generic") {
                     if (tail15.length === 0) {
-                      y33 = ["alias", ...tail15];
+                      y33 = ["generic", ...tail15];
                     } else {
                       const head23 = tail15[0] as string;
                       const tail23 = tail15.slice(1);
                       if (tail23.length === 0) {
-                        const x367 = Leanto_Impl_stringToNat_(arg);
-                        if (x367 === null) {
-                          return runAlias(head23, 0n);
-                        } else {
-                          const val17 = x367;
-                          return runAlias(head23, val17);
-                        }
+                        return runGeneric(head23, arg);
                       } else {
-                        y33 = ["alias", ...tail15];
+                        y33 = ["generic", ...tail15];
                       }
                     }
                   } else {
                     let y34: readonly string[];
-                    if (head15 === "keys") {
+                    if (head15 === "alias") {
                       if (tail15.length === 0) {
-                        y34 = ["keys", ...tail15];
+                        y34 = ["alias", ...tail15];
                       } else {
                         const head24 = tail15[0] as string;
                         const tail24 = tail15.slice(1);
                         if (tail24.length === 0) {
-                          return runKeys(head24, arg);
+                          const x377 = Leanto_Impl_stringToNat_(arg);
+                          if (x377 === null) {
+                            return runAlias(head24, 0n);
+                          } else {
+                            const val18 = x377;
+                            return runAlias(head24, val18);
+                          }
                         } else {
-                          y34 = ["keys", ...tail15];
+                          y34 = ["alias", ...tail15];
                         }
                       }
                     } else {
@@ -771,12 +777,12 @@ export function run(which: string, arg: string): string {
                           const head25 = tail15[0] as string;
                           const tail25 = tail15.slice(1);
                           if (tail25.length === 0) {
-                            const x383 = Leanto_Impl_stringToNat_(arg);
-                            if (x383 === null) {
+                            const x387 = Leanto_Impl_stringToNat_(arg);
+                            if (x387 === null) {
                               return runPerf(head25, 0n);
                             } else {
-                              const val18 = x383;
-                              return runPerf(head25, val18);
+                              const val19 = x387;
+                              return runPerf(head25, val19);
                             }
                           } else {
                             y35 = ["perf", ...tail15];

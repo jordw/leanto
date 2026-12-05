@@ -562,6 +562,7 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "stack_pop", [st] => return (s!"{← rt "stack_pop"}({← expr st 1})", 20)
   | "index_zero", [] => return ("0", 20)
   | "index_add", [i, k] => return (s!"{← expr i 14} + {← expr k 15}", 14)
+  | "index_lt", [i, k] => return (s!"{← expr i 11} < {← expr k 11}", 10)
   | "list_done", [xs, i] => return (s!"{← expr i 11} >= {← expr xs 19}.length", 10)
   | "list_at", [xs, i] => return (s!"{← expr xs 19}[{← expr i 0}]", 19)
   | "list_drop", [xs, i] => return (s!"{← expr xs 19}.drop({← expr i 1})", 19)

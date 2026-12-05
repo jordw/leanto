@@ -10,11 +10,11 @@ import (
 	"leanto.gen/fixtures/deep"
 	"leanto.gen/fixtures/finite"
 	"leanto.gen/fixtures/genericoption"
-	"leanto.gen/fixtures/mapkeys"
 	"leanto.gen/fixtures/nestedoption"
 	"leanto.gen/fixtures/perf"
 	"leanto.gen/fixtures/strpos"
 	"leanto.gen/fixtures/strs"
+	"leanto.gen/fixtures/treerec"
 	"leanto.gen/fixtures/trees"
 	"leanto.gen/internal/leanfn"
 	"leanto.gen/rt"
@@ -727,112 +727,117 @@ func Run(which string, arg string) string {
 		}
 	} else {
 		var y27 []string
-		if head15 == "trees" {
+		if head15 == "rec" {
 			if len(tail15) == 0 {
-				y27 = rt.Cons("trees", tail15)
+				y27 = rt.Cons("rec", tail15)
 			} else {
 				head17 := tail15[0]
 				tail17 := tail15[1:]
 				if len(tail17) == 0 {
-					return Trees(head17, arg)
+					x331 := leanfn.LeantoImplStringToNat(arg)
+					if x331.IsNone() {
+						return treerec.RunRec(head17, rt.NatOf(0))
+					}
+					val17 := x331.Value()
+					return treerec.RunRec(head17, val17)
 				}
-				y27 = rt.Cons("trees", tail15)
+				y27 = rt.Cons("rec", tail15)
 			}
 		} else {
 			var y28 []string
-			if head15 == "nested" {
+			if head15 == "trees" {
 				if len(tail15) == 0 {
-					y28 = rt.Cons("nested", tail15)
+					y28 = rt.Cons("trees", tail15)
 				} else {
 					head18 := tail15[0]
 					tail18 := tail15[1:]
 					if len(tail18) == 0 {
-						return nestedoption.RunNested(head18, arg)
+						return Trees(head18, arg)
 					}
-					y28 = rt.Cons("nested", tail15)
+					y28 = rt.Cons("trees", tail15)
 				}
 			} else {
 				var y29 []string
-				if head15 == "strs" {
+				if head15 == "nested" {
 					if len(tail15) == 0 {
-						y29 = rt.Cons("strs", tail15)
+						y29 = rt.Cons("nested", tail15)
 					} else {
 						head19 := tail15[0]
 						tail19 := tail15[1:]
 						if len(tail19) == 0 {
-							return strs.RunStrs(head19, arg)
+							return nestedoption.RunNested(head19, arg)
 						}
-						y29 = rt.Cons("strs", tail15)
+						y29 = rt.Cons("nested", tail15)
 					}
 				} else {
 					var y30 []string
-					if head15 == "pos" {
+					if head15 == "strs" {
 						if len(tail15) == 0 {
-							y30 = rt.Cons("pos", tail15)
+							y30 = rt.Cons("strs", tail15)
 						} else {
 							head20 := tail15[0]
 							tail20 := tail15[1:]
 							if len(tail20) == 0 {
-								return strpos.RunPos(head20, arg)
+								return strs.RunStrs(head20, arg)
 							}
-							y30 = rt.Cons("pos", tail15)
+							y30 = rt.Cons("strs", tail15)
 						}
 					} else {
 						var y31 []string
-						if head15 == "arrays" {
+						if head15 == "pos" {
 							if len(tail15) == 0 {
-								y31 = rt.Cons("arrays", tail15)
+								y31 = rt.Cons("pos", tail15)
 							} else {
 								head21 := tail15[0]
 								tail21 := tail15[1:]
 								if len(tail21) == 0 {
-									return arrayloops.RunArrays(head21, arg)
+									return strpos.RunPos(head21, arg)
 								}
-								y31 = rt.Cons("arrays", tail15)
+								y31 = rt.Cons("pos", tail15)
 							}
 						} else {
 							var y32 []string
-							if head15 == "generic" {
+							if head15 == "arrays" {
 								if len(tail15) == 0 {
-									y32 = rt.Cons("generic", tail15)
+									y32 = rt.Cons("arrays", tail15)
 								} else {
 									head22 := tail15[0]
 									tail22 := tail15[1:]
 									if len(tail22) == 0 {
-										return genericoption.RunGeneric(head22, arg)
+										return arrayloops.RunArrays(head22, arg)
 									}
-									y32 = rt.Cons("generic", tail15)
+									y32 = rt.Cons("arrays", tail15)
 								}
 							} else {
 								var y33 []string
-								if head15 == "alias" {
+								if head15 == "generic" {
 									if len(tail15) == 0 {
-										y33 = rt.Cons("alias", tail15)
+										y33 = rt.Cons("generic", tail15)
 									} else {
 										head23 := tail15[0]
 										tail23 := tail15[1:]
 										if len(tail23) == 0 {
-											x367 := leanfn.LeantoImplStringToNat(arg)
-											if x367.IsNone() {
-												return aliasing.RunAlias(head23, rt.NatOf(0))
-											}
-											val17 := x367.Value()
-											return aliasing.RunAlias(head23, val17)
+											return genericoption.RunGeneric(head23, arg)
 										}
-										y33 = rt.Cons("alias", tail15)
+										y33 = rt.Cons("generic", tail15)
 									}
 								} else {
 									var y34 []string
-									if head15 == "keys" {
+									if head15 == "alias" {
 										if len(tail15) == 0 {
-											y34 = rt.Cons("keys", tail15)
+											y34 = rt.Cons("alias", tail15)
 										} else {
 											head24 := tail15[0]
 											tail24 := tail15[1:]
 											if len(tail24) == 0 {
-												return mapkeys.RunKeys(head24, arg)
+												x377 := leanfn.LeantoImplStringToNat(arg)
+												if x377.IsNone() {
+													return aliasing.RunAlias(head24, rt.NatOf(0))
+												}
+												val18 := x377.Value()
+												return aliasing.RunAlias(head24, val18)
 											}
-											y34 = rt.Cons("keys", tail15)
+											y34 = rt.Cons("alias", tail15)
 										}
 									} else {
 										var y35 []string
@@ -843,12 +848,12 @@ func Run(which string, arg string) string {
 												head25 := tail15[0]
 												tail25 := tail15[1:]
 												if len(tail25) == 0 {
-													x383 := leanfn.LeantoImplStringToNat(arg)
-													if x383.IsNone() {
+													x387 := leanfn.LeantoImplStringToNat(arg)
+													if x387.IsNone() {
 														return perf.RunPerf(head25, rt.NatOf(0))
 													}
-													val18 := x383.Value()
-													return perf.RunPerf(head25, val18)
+													val19 := x387.Value()
+													return perf.RunPerf(head25, val19)
 												}
 												y35 = rt.Cons("perf", tail15)
 											}

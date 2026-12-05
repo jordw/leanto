@@ -36,6 +36,7 @@ fixtures/semantics.py
 fixtures/spike.py
 fixtures/str_pos.py
 fixtures/strs.py
+fixtures/tree_rec.py
 fixtures/trees.py
 fixtures/unused_param.py
 fixtures/updates.py

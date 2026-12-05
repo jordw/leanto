@@ -291,27 +291,22 @@ pub(crate) fn tree_insert(mut x: Tree<Nat>, x2: Nat) -> Tree<Nat> {
     loop {
         match x.clone() {
             Tree::Leaf => {
-                let mut result = Tree::Node { l: Box::new(x.clone()), v: x2, r: Box::new(x.clone()) };
+                let mut result = Tree::Node { l: Box::new(Tree::Leaf), v: x2, r: Box::new(Tree::Leaf) };
                 loop {
                     if depth == 0 {
                         return result;
                     } else {
                         depth = depth - 1;
-                        let site = site_stack.last().unwrap();
-                        site_stack = site_stack.pop();
+                        let site = site_stack.take_last();
                         if site == 0 {
-                            let r4 = r_stack.last().unwrap();
-                            r_stack = r_stack.pop();
-                            let v2 = v_stack.last().unwrap();
-                            v_stack = v_stack.pop();
+                            let r4 = r_stack.take_last();
+                            let v2 = v_stack.take_last();
                             let r22 = result;
                             result = Tree::Node { l: Box::new(r22), v: v2, r: Box::new(r4) };
                             continue;
                         } else if site == 1 {
-                            let l2 = l_stack.last().unwrap();
-                            l_stack = l_stack.pop();
-                            let v3 = v_stack.last().unwrap();
-                            v_stack = v_stack.pop();
+                            let l2 = l_stack.take_last();
+                            let v3 = v_stack.take_last();
                             let r32 = result;
                             result = Tree::Node { l: Box::new(l2), v: v3, r: Box::new(r32) };
                             continue;
@@ -345,21 +340,16 @@ pub(crate) fn tree_insert(mut x: Tree<Nat>, x2: Nat) -> Tree<Nat> {
                             return result2;
                         } else {
                             depth = depth - 1;
-                            let site2 = site_stack.last().unwrap();
-                            site_stack = site_stack.pop();
+                            let site2 = site_stack.take_last();
                             if site2 == 0 {
-                                let r5 = r_stack.last().unwrap();
-                                r_stack = r_stack.pop();
-                                let v4 = v_stack.last().unwrap();
-                                v_stack = v_stack.pop();
+                                let r5 = r_stack.take_last();
+                                let v4 = v_stack.take_last();
                                 let r23 = result2;
                                 result2 = Tree::Node { l: Box::new(r23), v: v4, r: Box::new(r5) };
                                 continue;
                             } else if site2 == 1 {
-                                let l3 = l_stack.last().unwrap();
-                                l_stack = l_stack.pop();
-                                let v5 = v_stack.last().unwrap();
-                                v_stack = v_stack.pop();
+                                let l3 = l_stack.take_last();
+                                let v5 = v_stack.take_last();
                                 let r33 = result2;
                                 result2 = Tree::Node { l: Box::new(l3), v: v5, r: Box::new(r33) };
                                 continue;
@@ -376,12 +366,78 @@ pub(crate) fn tree_insert(mut x: Tree<Nat>, x2: Nat) -> Tree<Nat> {
 
 /// Lean: `Fixtures.GenericOption.Tree.toList` (Fixtures/GenericOption.lean:149)
 pub(crate) fn tree_to_list<A: Clone>(x: Tree<A>) -> List<A> {
+    tree_to_list_rec(x, 0)
+}
+
+/// Lean: `Fixtures.GenericOption.Tree.toList.loop` (Fixtures/GenericOption.lean:149)
+pub(crate) fn tree_to_list_loop<A: Clone>(x: Tree<A>) -> List<A> {
+    let mut frames: List<u64> = List::new();
+    let mut tree_stack: List<Tree<A>> = List::new();
+    let mut val_list_stack: List<List<A>> = List::new();
+    let mut val_stack: List<A> = List::new();
+    tree_stack = tree_stack.push(x);
+    let mut pc = 0u64;
+    loop {
+        if pc == 0u64 {
+            let x2 = tree_stack.take_last();
+            match x2 {
+                Tree::Leaf => {
+                    if frames.is_empty() {
+                        return List::new();
+                    } else {
+                        val_list_stack = val_list_stack.push(List::new());
+                        pc = frames.last().unwrap();
+                        frames = frames.pop();
+                        continue;
+                    }
+                }
+                Tree::Node { l: l2, v: v2, r: r2 } => {
+                    let l2 = *l2;
+                    let r2 = *r2;
+                    val_stack = val_stack.push(v2);
+                    tree_stack = tree_stack.push(r2);
+                    frames = frames.push(1u64);
+                    tree_stack = tree_stack.push(l2);
+                    pc = 0u64;
+                    continue;
+                }
+            }
+        } else if pc == 1u64 {
+            let to_list5 = val_list_stack.take_last();
+            let r3 = tree_stack.take_last();
+            let v3 = val_stack.take_last();
+            val_list_stack = val_list_stack.push(to_list5);
+            val_stack = val_stack.push(v3);
+            frames = frames.push(2u64);
+            tree_stack = tree_stack.push(r3);
+            pc = 0u64;
+            continue;
+        } else {
+            let to_list7 = val_list_stack.take_last();
+            let v4 = val_stack.take_last();
+            let to_list8 = val_list_stack.take_last();
+            if frames.is_empty() {
+                return to_list8.append(List::cons(v4, List::new())).append(to_list7);
+            } else {
+                val_list_stack = val_list_stack.push(to_list8.append(List::cons(v4, List::new())).append(to_list7));
+                pc = frames.last().unwrap();
+                frames = frames.pop();
+                continue;
+            }
+        }
+    }
+}
+
+/// Lean: `Fixtures.GenericOption.Tree.toList.rec` (Fixtures/GenericOption.lean:149)
+pub(crate) fn tree_to_list_rec<A: Clone>(x: Tree<A>, depth: usize) -> List<A> {
     match x {
         Tree::Leaf => List::new(),
         Tree::Node { l, v, r } => {
             let l = *l;
             let r = *r;
-            tree_to_list(l).append(List::cons(v, List::new())).append(tree_to_list(r))
+            let to_list = if depth < 200 { tree_to_list_rec(l, depth + 1) } else { tree_to_list_loop(l) };
+            let to_list2 = if depth < 200 { tree_to_list_rec(r, depth + 1) } else { tree_to_list_loop(r) };
+            to_list.append(List::cons(v, List::new())).append(to_list2)
         }
     }
 }
@@ -393,16 +449,87 @@ pub(crate) fn tree_is_leaf<A: Clone>(x: Tree<A>) -> bool {
 
 /// Lean: `Fixtures.GenericOption.Tree.map` (Fixtures/GenericOption.lean:159)
 pub(crate) fn tree_map<A: Clone + 'static, B: Clone + 'static>(f: Arc<dyn Fn(A) -> B>, x: Tree<A>) -> Tree<B> {
+    tree_map_rec(f, x, 0)
+}
+
+/// Lean: `Fixtures.GenericOption.Tree.map.loop` (Fixtures/GenericOption.lean:159)
+pub(crate) fn tree_map_loop<A: Clone + 'static, B: Clone + 'static>(f: Arc<dyn Fn(A) -> B>, x: Tree<A>) -> Tree<B> {
+    let mut frames: List<u64> = List::new();
+    let mut tree_stack: List<Tree<A>> = List::new();
+    let mut fn_stack: List<Arc<dyn Fn(A) -> B>> = List::new();
+    let mut tree_stack2: List<Tree<B>> = List::new();
+    let mut val_stack: List<A> = List::new();
+    fn_stack = fn_stack.push(f);
+    tree_stack = tree_stack.push(x);
+    let mut pc = 0u64;
+    loop {
+        if pc == 0u64 {
+            let x2 = tree_stack.take_last();
+            let f2 = fn_stack.take_last();
+            match x2 {
+                Tree::Leaf => {
+                    if frames.is_empty() {
+                        return Tree::Leaf;
+                    } else {
+                        tree_stack2 = tree_stack2.push(Tree::Leaf);
+                        pc = frames.last().unwrap();
+                        frames = frames.pop();
+                        continue;
+                    }
+                }
+                Tree::Node { l: l2, v: v2, r: r2 } => {
+                    let l2 = *l2;
+                    let r2 = *r2;
+                    fn_stack = fn_stack.push(f2.clone());
+                    val_stack = val_stack.push(v2);
+                    tree_stack = tree_stack.push(r2);
+                    frames = frames.push(1u64);
+                    fn_stack = fn_stack.push(f2);
+                    tree_stack = tree_stack.push(l2);
+                    pc = 0u64;
+                    continue;
+                }
+            }
+        } else if pc == 1u64 {
+            let map5 = tree_stack2.take_last();
+            let r3 = tree_stack.take_last();
+            let v3 = val_stack.take_last();
+            let f3 = fn_stack.take_last();
+            tree_stack2 = tree_stack2.push(map5);
+            fn_stack = fn_stack.push(f3.clone());
+            val_stack = val_stack.push(v3);
+            frames = frames.push(2u64);
+            fn_stack = fn_stack.push(f3);
+            tree_stack = tree_stack.push(r3);
+            pc = 0u64;
+            continue;
+        } else {
+            let map7 = tree_stack2.take_last();
+            let v4 = val_stack.take_last();
+            let f4 = fn_stack.take_last();
+            let map8 = tree_stack2.take_last();
+            if frames.is_empty() {
+                return Tree::Node { l: Box::new(map8), v: f4(v4), r: Box::new(map7) };
+            } else {
+                tree_stack2 = tree_stack2.push(Tree::Node { l: Box::new(map8), v: f4(v4), r: Box::new(map7) });
+                pc = frames.last().unwrap();
+                frames = frames.pop();
+                continue;
+            }
+        }
+    }
+}
+
+/// Lean: `Fixtures.GenericOption.Tree.map.rec` (Fixtures/GenericOption.lean:159)
+pub(crate) fn tree_map_rec<A: Clone + 'static, B: Clone + 'static>(f: Arc<dyn Fn(A) -> B>, x: Tree<A>, depth: usize) -> Tree<B> {
     match x {
         Tree::Leaf => Tree::Leaf,
         Tree::Node { l, v, r } => {
             let l = *l;
             let r = *r;
-            Tree::Node {
-                l: Box::new(tree_map(f.clone(), l)),
-                v: f(v),
-                r: Box::new(tree_map(f.clone(), r)),
-            }
+            let map = if depth < 200 { tree_map_rec(f.clone(), l, depth + 1) } else { tree_map_loop(f.clone(), l) };
+            let map2 = if depth < 200 { tree_map_rec(f.clone(), r, depth + 1) } else { tree_map_loop(f.clone(), r) };
+            Tree::Node { l: Box::new(map), v: f(v), r: Box::new(map2) }
         }
     }
 }

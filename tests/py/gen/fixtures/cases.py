@@ -12,11 +12,11 @@ from ..fixtures.bounded import Lease, i53_ops, lease_ends_at, lease_live, n53_op
 from ..fixtures.deep import add_digits, alternate, describe, double_all, evens, isort, join_with, max_list, sum_list, triangle
 from ..fixtures.finite import assoc_test, at_, fin_add, fin_ops, sum_fin, vec, vec_map, vec_ops
 from ..fixtures.generic_option import run_generic
-from ..fixtures.map_keys import run_keys
 from ..fixtures.nested_option import run_nested
 from ..fixtures.perf import run_perf
 from ..fixtures.str_pos import run_pos
 from ..fixtures.strs import run_strs
+from ..fixtures.tree_rec import run_rec
 from ..fixtures.trees import chain_down, chain_sum, even_count, even_of_nat, expr_chain, expr_eval, expr_render, tree_depth, tree_full, tree_labels, tree_map_labels, tree_path, tree_render, tree_size, value_get_, value_render, value_sample, value_sum
 from ..lean import ToString, inst_b_eq_of_decidable_eq, inst_b_eq_option_beq, inst_to_string_nat, leanto_impl_string_is_int, leanto_impl_string_is_nat_go, leanto_impl_string_to_int_, leanto_impl_string_to_nat_, list_get_last_d, list_is_prefix_of, list_to_string
 
@@ -579,105 +579,110 @@ def run(which: str, arg: str) -> str:
                     y26 = rt.list_cons("deep", tail15)
         else:
             y27: tuple[str, ...]
-            if head15 == "trees":
+            if head15 == "rec":
                 if len(tail15) == 0:
-                    y27 = rt.list_cons("trees", tail15)
+                    y27 = rt.list_cons("rec", tail15)
                 else:
                     head17 = tail15[0]
                     tail17 = tail15[1:]
                     if len(tail17) == 0:
-                        return trees(head17, arg)
+                        x331 = leanto_impl_string_to_nat_(arg)
+                        if x331 is None:
+                            return run_rec(head17, 0)
+                        else:
+                            val17 = x331
+                            return run_rec(head17, val17)
                     else:
-                        y27 = rt.list_cons("trees", tail15)
+                        y27 = rt.list_cons("rec", tail15)
             else:
                 y28: tuple[str, ...]
-                if head15 == "nested":
+                if head15 == "trees":
                     if len(tail15) == 0:
-                        y28 = rt.list_cons("nested", tail15)
+                        y28 = rt.list_cons("trees", tail15)
                     else:
                         head18 = tail15[0]
                         tail18 = tail15[1:]
                         if len(tail18) == 0:
-                            return run_nested(head18, arg)
+                            return trees(head18, arg)
                         else:
-                            y28 = rt.list_cons("nested", tail15)
+                            y28 = rt.list_cons("trees", tail15)
                 else:
                     y29: tuple[str, ...]
-                    if head15 == "strs":
+                    if head15 == "nested":
                         if len(tail15) == 0:
-                            y29 = rt.list_cons("strs", tail15)
+                            y29 = rt.list_cons("nested", tail15)
                         else:
                             head19 = tail15[0]
                             tail19 = tail15[1:]
                             if len(tail19) == 0:
-                                return run_strs(head19, arg)
+                                return run_nested(head19, arg)
                             else:
-                                y29 = rt.list_cons("strs", tail15)
+                                y29 = rt.list_cons("nested", tail15)
                     else:
                         y30: tuple[str, ...]
-                        if head15 == "pos":
+                        if head15 == "strs":
                             if len(tail15) == 0:
-                                y30 = rt.list_cons("pos", tail15)
+                                y30 = rt.list_cons("strs", tail15)
                             else:
                                 head20 = tail15[0]
                                 tail20 = tail15[1:]
                                 if len(tail20) == 0:
-                                    return run_pos(head20, arg)
+                                    return run_strs(head20, arg)
                                 else:
-                                    y30 = rt.list_cons("pos", tail15)
+                                    y30 = rt.list_cons("strs", tail15)
                         else:
                             y31: tuple[str, ...]
-                            if head15 == "arrays":
+                            if head15 == "pos":
                                 if len(tail15) == 0:
-                                    y31 = rt.list_cons("arrays", tail15)
+                                    y31 = rt.list_cons("pos", tail15)
                                 else:
                                     head21 = tail15[0]
                                     tail21 = tail15[1:]
                                     if len(tail21) == 0:
-                                        return run_arrays(head21, arg)
+                                        return run_pos(head21, arg)
                                     else:
-                                        y31 = rt.list_cons("arrays", tail15)
+                                        y31 = rt.list_cons("pos", tail15)
                             else:
                                 y32: tuple[str, ...]
-                                if head15 == "generic":
+                                if head15 == "arrays":
                                     if len(tail15) == 0:
-                                        y32 = rt.list_cons("generic", tail15)
+                                        y32 = rt.list_cons("arrays", tail15)
                                     else:
                                         head22 = tail15[0]
                                         tail22 = tail15[1:]
                                         if len(tail22) == 0:
-                                            return run_generic(head22, arg)
+                                            return run_arrays(head22, arg)
                                         else:
-                                            y32 = rt.list_cons("generic", tail15)
+                                            y32 = rt.list_cons("arrays", tail15)
                                 else:
                                     y33: tuple[str, ...]
-                                    if head15 == "alias":
+                                    if head15 == "generic":
                                         if len(tail15) == 0:
-                                            y33 = rt.list_cons("alias", tail15)
+                                            y33 = rt.list_cons("generic", tail15)
                                         else:
                                             head23 = tail15[0]
                                             tail23 = tail15[1:]
                                             if len(tail23) == 0:
-                                                x367 = leanto_impl_string_to_nat_(arg)
-                                                if x367 is None:
-                                                    return run_alias(head23, 0)
-                                                else:
-                                                    val17 = x367
-                                                    return run_alias(head23, val17)
+                                                return run_generic(head23, arg)
                                             else:
-                                                y33 = rt.list_cons("alias", tail15)
+                                                y33 = rt.list_cons("generic", tail15)
                                     else:
                                         y34: tuple[str, ...]
-                                        if head15 == "keys":
+                                        if head15 == "alias":
                                             if len(tail15) == 0:
-                                                y34 = rt.list_cons("keys", tail15)
+                                                y34 = rt.list_cons("alias", tail15)
                                             else:
                                                 head24 = tail15[0]
                                                 tail24 = tail15[1:]
                                                 if len(tail24) == 0:
-                                                    return run_keys(head24, arg)
+                                                    x377 = leanto_impl_string_to_nat_(arg)
+                                                    if x377 is None:
+                                                        return run_alias(head24, 0)
+                                                    else:
+                                                        val18 = x377
+                                                        return run_alias(head24, val18)
                                                 else:
-                                                    y34 = rt.list_cons("keys", tail15)
+                                                    y34 = rt.list_cons("alias", tail15)
                                         else:
                                             y35: tuple[str, ...]
                                             if head15 == "perf":
@@ -687,12 +692,12 @@ def run(which: str, arg: str) -> str:
                                                     head25 = tail15[0]
                                                     tail25 = tail15[1:]
                                                     if len(tail25) == 0:
-                                                        x383 = leanto_impl_string_to_nat_(arg)
-                                                        if x383 is None:
+                                                        x387 = leanto_impl_string_to_nat_(arg)
+                                                        if x387 is None:
                                                             return run_perf(head25, 0)
                                                         else:
-                                                            val18 = x383
-                                                            return run_perf(head25, val18)
+                                                            val19 = x387
+                                                            return run_perf(head25, val19)
                                                     else:
                                                         y35 = rt.list_cons("perf", tail15)
                                             else:

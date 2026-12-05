@@ -112,6 +112,86 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
   default (Ruby's is 100, Rust's serde_json 128, Go's encoding/json 10,000).
   Python's check walks the parsed value again (about 4× `json.loads` on
   bracket-heavy text, skipped when the text has at most 512 brackets).
+- **Tree and mutual recursion off the host's stack (2026-12-05).** Only
+  recursion with one self call per step was a loop (Unrecurse); tree
+  recursion (`l.size + 1 + r.size`) and mutual recursion (`isEven`/`isOdd`,
+  an evaluator over `mutual` term and statement types) used the host's call
+  stack, so a degenerate tree 100,000 deep crashed TypeScript, Python, Ruby
+  and Java where Lean runs it. Leanto/Machine.lean handles each *group* (a
+  strongly connected component of the call graph, found after every
+  function is lowered: `Lower.machinePass`).
+  - *Design.* Each function of the group becomes a loop over all the
+    group's bodies, with a state number (`pc`) and one stack per type (a
+    frame's saved locals, a callee's arguments and its result nest
+    strictly, so typed stacks need no tuples or casts and every local is
+    initialised where it is declared). Calls nested in expressions are first
+    bound to locals in evaluation order; code after an `if` or `match` whose
+    branch calls is copied into each branch, so every continuation ends in
+    a `return` or a jump. A call in tail position only pushes its arguments
+    and jumps: mutual tail calls are a loop with a state switch and no
+    frames. Considered and not taken: CPS with closures (an allocation per
+    call, and closures that capture loop variables in Python and Ruby);
+    trampolines (only tail calls); one shared machine per group (members
+    return different types, and the IR has no sum type to return).
+  - *Shallow calls.* The machine alone made ordinary code slower. Measured
+    with `bin/test --perf` at n = 16,000, ms, old recursive code → machine:
+    `treeSmall` (n/7 trees of 7 nodes) TS 1.0 → 1.5, Ruby 21 → 70, Python
+    22 → 113, Java 2.1 → 3.0, Go 1.2 → 2.1, Rust 1.2 → 5.8; `treeBalanced`
+    and `evalSmall` 1.2 to 4.5 times. So a group with calls that are not
+    tail calls keeps its own recursive code with a depth counter (`f` calls
+    `f.rec x 0`; each call is `if depth < 200 then g.rec a (depth + 1) else
+    g.loop a`), and only a subtree below depth 200 runs in the loop
+    (`g.loop`). After, the same benchmarks: `treeSmall` TS 0.97, Ruby 22,
+    Python 24, Java 0.89, Go 1.8, Rust 1.2; `treeBalanced` 0.41 / 10 / 13 /
+    0.52 / 0.62 / 0.74; `evalSmall` 1.3 / 29 / 35 / 1.7 / 1.4 / 2.5: the
+    old code's times, within noise. 200 leaves Python (1,000 frames) room
+    for its caller.
+  - *Which functions.* Every mutual group; tree recursion only when a
+    member takes a value of a recursive type (a tree, a list of trees):
+    tree recursion over numbers (`fib`) is exponential, never deep, and
+    stays as it was. A call inside a lambda (`cs.attach.map fun c =>
+    c.depth`) leaves the group as it was.
+  - *Growth* (`bin/test --perf`, exponents of n, Lean / TS / Ruby / Python
+    / Java / Go / Rust): `treeDeep` (a path n deep) 1.01 / 1.07 / 1.02 /
+    1.03 / 1.02 / 1.18 / 1.03; `mutualDeep` 0.98 / 1.07 / 1.03 / 1.03 /
+    0.64 / 1.50 / 1.03 (Go unjudged, between classes; linear in the
+    previous run, 1.09); `evalDeep` 1.01 / 1.06 / 1.03 / 1.05 / 1.02 / 1.42
+    / 1.03; the shallow ones 0.95–1.19. Before, the deep ones were not
+    measurable: 16,000 deep is past Python's 1,000 frames and JavaScript's
+    about 10,000 (not re-run on the old code).
+  - *Rust.* The loop first cloned every tree it matched (`match x.clone()`):
+    the ownership analysis is not path-sensitive on `pc`, so a parameter
+    carried across iterations is live at every `match`. Every member now
+    takes its arguments from the stacks into fresh locals, `let v :=
+    stack_top s; s := stack_pop s` prints as one `s.take_last()` (no clone;
+    existing Unrecurse loops benefit too), and in the arm of a constructor
+    without fields the scrutinee is rebuilt (`BTree::Leaf`) rather than
+    kept (`.leaf => .leaf` returned `x`, which kept it live: `mirror` was
+    cubic). Rust's derived `Clone` and `Drop` of a `Box`ed tree recurse by
+    themselves: tests/rs runs the cases on a 512 MiB thread, and a separate
+    test runs the loops on the default 2 MiB test thread
+    (`deep_recursion_needs_no_stack`).
+  - *Code size.* Each member of a group holds a loop over every member's
+    body, and keeps its recursive form: Fixtures/Trees.lean's TypeScript
+    went from 642 to 3,298 lines (groups of two and three exported
+    functions).
+  - *Fixtures* (Fixtures/TreeRec.lean, `rec.*` in all six languages):
+    size, sum, depth, mirror, a capped sum (a call in one branch) and a
+    pair built after both calls, on left and right paths and a zigzag
+    100,000 deep and complete trees; Fibonacci on `Nat` and on a `Peano`
+    type; `isEven`/`isOdd` at 1,000,000; mutual functions of different
+    result types; a mutual evaluator and size over mutual `Term`/`Cmd`
+    types, nested 100,000 deep to the right, to the left and through
+    statements. `trees.even` and `trees.chain` now run 50,000 and 100,000
+    deep. Lean's interpreter computes them all (at 1,000,000 its own stack
+    overflows on `Cmd.size`, so the nested cases stop at 100,000).
+  - Also: `index_lt` (the depth test), `stack_take` (Rust), `Nat.log2` has
+    no primitive (Fixtures/Perf.lean has its own), clippy's
+    `needless_late_init` allowed in the generated crate (a join point next
+    to a branch that jumps, which Unrecurse also produces), Java's
+    redundant `(long)` cast on an `n53` literal.
+  - Corpus rerun: 164 of 170 lowered, 161 correct in all six languages, as
+    before.
 - **The Ruby audit's findings, fixed (2026-12-05).** audit/rb/REPORT.md
   (14,306 checks against Lean) found 21 issues; #2-#6, #8, #9, #11-#17 and
   #20 are fixed, each with checks in tests/rb/host (a host project like

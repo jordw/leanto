@@ -70,11 +70,22 @@ hit the first two items below.
   character) print the message from leanto's definition (`Leanto.Impl`),
   not Lean's, and go on with the same value.
 - **Deep recursion:** recursion with one recursive call per step becomes a
-  loop, at any depth. Two recursive calls on one path (tree recursion) and
-  mutual recursion still use the host's call stack. So do, in Java, the
-  JSON codecs (one or two frames per level), a recursion through a lambda
-  (`Rose.depth` folding over children: three frames per level, the
-  function, `Rt.foldl` and the lambda), and the methods the JVM generates
+  loop, at any depth. Tree recursion over a recursive type (`l.size +
+  r.size`) and mutual recursion (`isEven`/`isOdd`, an evaluator over
+  `mutual` expression and statement types) run as ordinary calls up to 200
+  deep, then as a loop with explicit stacks; mutual tail calls are a loop.
+  Still on the host's stack: a recursive call inside a lambda
+  (`cs.attach.map fun c => c.depth`, the usual shape for a tree whose
+  children are a `List`: write the list recursion as a function of its own,
+  `Tree.sizeList`), and tree recursion over numbers only (`fib n`, which is
+  exponential, so never deep). In Rust, cloning or dropping a deep tree is
+  itself recursive (`Box`'s derived `Clone` and `Drop`): a function that
+  consumes a 100,000-deep tree needs no stack, but `t.clone()` or the end of
+  a variable holding one may need a larger thread stack.
+  In Java, the JSON codecs also use the host's stack (one or two frames
+  per level), as do a recursion through a lambda (`Rose.depth` folding over
+  children: three frames per level, the function, `Rt.foldl` and the
+  lambda) and the methods the JVM generates
   for records (`equals`, `hashCode`, `toString`, which host code also calls,
   for instance by putting values in a `HashSet`); derived `==` on a
   recursive type is a loop. Measured on a value nested n levels deep
@@ -82,7 +93,6 @@ hit the first two items below.
 
   | Java, n levels deep | default thread stack | `-Xss512k` (common for thread pools) |
   |---|---|---|
-  | tree or mutual recursion | 100,000 | 3,000 (tree), 30,000 (mutual) |
   | through `foldl` and a lambda | 10,000 | 1,000 |
   | `toJson`, `fromJson` | 10,000 (decoding is now refused past 512 levels) | 3,000 (`toJson`), 1,000 (`fromJson`) |
   | record `hashCode`, `toString` | 10,000 | 1,000 |
@@ -105,8 +115,8 @@ hit the first two items below.
 - **Nested and mutual inductive types** (a tree whose nodes hold a `List` of
   children, a JSON-like value nested through `Array` and pairs, `mutual`
   expression and statement types) work, with structural or mutual recursion,
-  `attach` and `for` loops over them; their recursion uses the host's stack,
-  as above.
+  `attach` and `for` loops over them; recursion through `attach.map` and
+  other lambdas uses the host's stack, as above.
 - **Generic code at an `Option` type** (`lastOf` on a `List (Option Nat)`,
   `lastOf (α := Option β)` inside generic code over `β`, a structure with a
   field `Option α` at `α := Option _`) works: in TypeScript, Ruby and
