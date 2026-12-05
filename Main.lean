@@ -21,8 +21,10 @@ def usage : String :=
                                                   import specifiers ending in .ts (default), .js
                                                   (tsc emit, node16/nodenext) or bare (bundlers);
                                                   --ts-runtime is another name for --runtime
-       leanto gen <Module> --to go ... [--module <path>]
-                                                  the generated module's path (default leanto.gen)
+       leanto gen <Module> --to go ... [--module <path>] [--no-go-mod]
+                                                  the generated module's path (default leanto.gen);
+                                                  --no-go-mod writes no go.mod: the packages are
+                                                  part of the host's module (--module <its path>/<dir>)
        leanto explore <Module> [<model>] [--<bound> N]... [--depth D] [--max-states M] [--timeout S]
                       [--exact] [--no-symmetry] [--json] [query]
                                                   explore a model tagged @[leanto_explore] (Leanto.Explore):
@@ -153,7 +155,8 @@ def writeOut (out : System.FilePath) (files : Array (String × String)) : IO Uni
 
 def gen (mod : Name) (lang : String) (out : System.FilePath) (goModule := "leanto.gen")
     (tsImports : Leanto.Backend.TSImports.ImportStyle := .ts)
-    (runtime : Leanto.Backend.Runtime.RuntimeMode := .file) (tsCodecs := true) : IO UInt32 := do
+    (runtime : Leanto.Backend.Runtime.RuntimeMode := .file) (tsCodecs := true) (noGoMod := false) :
+    IO UInt32 := do
   let some mods ← lowerModule mod | return 1
   -- a type parameter no field uses is an error in Rust and in strict
   -- TypeScript; it carries nothing at run time, so no language gets it
@@ -176,9 +179,24 @@ def gen (mod : Name) (lang : String) (out : System.FilePath) (goModule := "leant
     | "rb" => pkg Leanto.Backend.Runtime.ruby (Leanto.Backend.Ruby.generate mods tsCodecs)
     | "rs" => pkg Leanto.Backend.Runtime.rust (Leanto.Backend.Rust.generate mod mods tsCodecs)
     | "py" => pkg Leanto.Backend.Runtime.python (Leanto.Backend.Python.generate mods tsCodecs)
-    | "go" => Leanto.Backend.Go.generate mods goModule tsCodecs runtime
+    -- `--no-go-mod`: the packages belong to the host's own Go module, whose
+    -- path `--module` extends (no nested module)
+    | "go" => (Leanto.Backend.Go.generate mods goModule tsCodecs runtime).filter
+        fun (p, _) => !(noGoMod && p == "go.mod")
     | "java" => pkg Leanto.Backend.Runtime.java (Leanto.Backend.Java.generate mods tsCodecs)
     | _ => Leanto.Backend.TSPackage.apply runtime (Leanto.Backend.TSCodec.generate mods tsImports tsCodecs)
+  -- Two modules written to one file lose one of them: Go lowercases package
+  -- directories (`Probe.CaseA`, `Probe.Casea`), and on macOS and Windows any
+  -- two paths that differ only in case are one file.
+  let mut seen : Std.HashMap String String := {}
+  for (p, _) in files do
+    if let some q := seen[p.toLower]? then
+      let key (n : Name) : String := (String.ofList (n.toString.toList.filter Char.isAlphanum)).toLower
+      let clash := mods.toList.filter fun m => mods.any fun m' => m'.name != m.name && key m'.name == key m.name
+      let which := if clash.isEmpty then "two modules" else " and ".intercalate (clash.map (s!"`{·.name}`"))
+      IO.eprintln s!"leanto: {which} would be written to one file ({if q == p then p else s!"{q}, {p}"}: paths equal up to letter case); rename one"
+      return 1
+    seen := seen.insert p.toLower p
   writeOut out files
   return 0
 
@@ -240,12 +258,13 @@ structure GenOptions where
   runtime : Option Leanto.Backend.Runtime.RuntimeMode := none
   tsImports : Option Leanto.Backend.TSImports.ImportStyle := none
   goModule : Option String := none
+  noGoMod : Bool := false
   noCodecs : Bool := false
 
 /-- Parse the options after `gen <Module> --to <lang> --out <dir>`:
 `--runtime file|package` and `--no-codecs` for every language,
 `--ts-imports ts|js|bare` and `--ts-runtime` (another name for `--runtime`)
-for ts, `--module <path>` for go. -/
+for ts, `--module <path>` and `--no-go-mod` for go. -/
 def genOptions (lang : String) : List String → GenOptions → Option GenOptions
   | [], o => some o
   | "--runtime" :: v :: rest, o => do
@@ -260,6 +279,8 @@ def genOptions (lang : String) : List String → GenOptions → Option GenOption
   | "--module" :: path :: rest, o => do
     if lang != "go" || o.goModule.isSome then none
     genOptions lang rest { o with goModule := some path }
+  | "--no-go-mod" :: rest, o =>
+    if lang != "go" || o.noGoMod then none else genOptions lang rest { o with noGoMod := true }
   | "--no-codecs" :: rest, o => if o.noCodecs then none else genOptions lang rest { o with noCodecs := true }
   | _, _ => none
 
@@ -402,7 +423,7 @@ unsafe def run : List String → IO UInt32
     match ["ts", "rb", "py", "go", "java", "rs"].contains lang, genOptions lang opts {} with
     | true, some o =>
       gen mod.toName lang out (o.goModule.getD "leanto.gen") (o.tsImports.getD .ts)
-        (o.runtime.getD .file) (!o.noCodecs)
+        (o.runtime.getD .file) (!o.noCodecs) o.noGoMod
     | _, _ => do IO.eprintln usage; return 2
   | "check" :: rest => checkSpecs rest
   | "summary" :: rest => summary rest

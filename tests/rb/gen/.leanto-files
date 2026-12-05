@@ -15,6 +15,7 @@ fixtures/classes.rb
 fixtures/collections.rb
 fixtures/deep.rb
 fixtures/finite.rb
+fixtures/fuzz.rb
 fixtures/generic_option.rb
 fixtures/lib.rb
 fixtures/nested_option.rb

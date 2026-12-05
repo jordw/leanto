@@ -133,6 +133,39 @@ def showNested3 : Option (Option (Option Nat)) → String
 def showBoxes (b : Boxes Nat) : String :=
   s!"count={b.count} v={showNested b.inner.v} all={b.inner.all.map showOpt}"
 
+/-! A generic inductive and generic functions over it. In Go it is a sealed
+interface: a type argument is inferred through it only from its method set,
+so its marker method takes the type parameters (audit/go G1). -/
+
+inductive Tree (α : Type) where
+  | leaf
+  | node (l : Tree α) (v : α) (r : Tree α)
+
+def Tree.insert : Tree Nat → Nat → Tree Nat
+  | .leaf, x => .node .leaf x .leaf
+  | .node l v r, x =>
+    if x < v then .node (l.insert x) v r else if v < x then .node l v (r.insert x) else .node l v r
+
+/-- Recursive, generic over `Tree α`. -/
+def Tree.toList : Tree α → List α
+  | .leaf => []
+  | .node l v r => l.toList ++ [v] ++ r.toList
+
+/-- Not recursive. -/
+def Tree.isLeaf : Tree α → Bool
+  | .leaf => true
+  | .node .. => false
+
+/-- Two type parameters. -/
+def Tree.map (f : α → β) : Tree α → Tree β
+  | .leaf => .leaf
+  | .node l v r => .node (l.map f) (f v) (r.map f)
+
+/-- Called with `none`: the type argument is seen nowhere else. -/
+def treeOpt : Option (Tree α) → String
+  | none => "none"
+  | some t => if t.isLeaf then "leaf" else "node"
+
 def parseOpt (s : String) : Option Nat := if s == "-" then none else s.toNat?
 
 /-- Comma-separated numbers, `-` for `none`. -/
@@ -176,6 +209,9 @@ def parseOpt (s : String) : Option Nat := if s == "-" then none else s.toNat?
     let t := trailOpts xs
     let u := trailLoop t (xs ++ [none])
     s!"{showTrail u} | {showTrail t}"
+  else if w == "tree" then
+    let t := (xs.map (·.getD 0)).foldl Tree.insert .leaf
+    s!"{t.toList} {(t.map toString).toList} {t.isLeaf} {treeOpt (if xs.isEmpty then none else some t)} {treeOpt (none : Option (Tree String))}"
   else "unknown"
 
 end Fixtures.GenericOption

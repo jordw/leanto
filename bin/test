@@ -46,6 +46,9 @@
 #  13. apps/billing and apps/refund (apps/*/run.sh): host-style projects,
 #      their proofs, generated code, vectors, hosts; refund also replays its
 #      hosts' recorded traces with `leanto replay`
+#  14. differential fuzzing, a fixed seed (tests/fuzz/, bin/fuzz): inputs
+#      Lean generates and evaluates, run through every language's generated
+#      code; known open bugs are listed in tests/fuzz/expected.tsv
 # `bin/test --update` rewrites the snapshots instead of comparing them.
 # `bin/test --perf` runs the scaling benchmarks instead (tests/perf/: a few
 # minutes): how each one's time grows in every language against Lean's, as
@@ -282,6 +285,10 @@ dev sh -c 'cd tests/py && find gen -name "*.py" ! -name "__init__.py" | sed "s/\
 echo "== pytest"
 dev sh -c 'cd tests/py && python -W error -m pytest -q -p no:cacheprovider .'
 # --- end python ---
+# --- fuzz ---
+echo "== differential fuzzing, fixed seed (tests/fuzz/README.md; bin/fuzz for more)"
+dev python tests/fuzz/fuzz.py --seed 1 --count 480 --java-classes "$rel/jout" --out "$rel/fuzz"
+# --- end fuzz ---
 echo "== visibility (@[leanto] is the API: tests/visibility.sh)"
 dev bash tests/visibility.sh
 # --- host ---

@@ -16,6 +16,7 @@ src/fixtures/classes.rs
 src/fixtures/collections.rs
 src/fixtures/deep.rs
 src/fixtures/finite.rs
+src/fixtures/fuzz.rs
 src/fixtures/generic_option.rs
 src/fixtures/lib.rs
 src/fixtures/nested_option.rs

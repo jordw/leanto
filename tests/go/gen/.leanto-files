@@ -15,6 +15,7 @@ fixtures/classes/classes.go
 fixtures/collections/collections.go
 fixtures/deep/deep.go
 fixtures/finite/finite.go
+fixtures/fuzz/fuzz.go
 fixtures/genericoption/genericoption.go
 fixtures/lib/lib.go
 fixtures/nestedoption/nestedoption.go
@@ -31,6 +32,7 @@ fixtures/unusedparam/unusedparam.go
 fixtures/updates/updates.go
 fixtures/visibility/visibility.go
 go.mod
+internal/leanfn/leanfn.go
 lean/lean.go
 rt/json.go
 rt/rt.go
