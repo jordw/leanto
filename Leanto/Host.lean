@@ -30,6 +30,17 @@ when leanto is compiled (Leanto/Backend/TSPackage.lean), and by generated
 code when it is type-checked and loaded (`rt.requireVersion`). -/
 def tsRuntimePackage : String := "@leanto/runtime"
 
+/-- leanto's repository, where every runtime is installed from (docs/guide.md,
+"Install the runtime"; Leanto/Backend/Runtime.lean). -/
+def repository : String := "github.com/jordw/leanto"
+
+/-- The Go module of the runtime (runtime/go/go.mod), tagged
+`runtime/go/v<version>` by the release workflow. -/
+def goRuntimeModule : String := s!"{repository}/runtime/go"
+
+/-- The Rust runtime crate (runtime/rs/Cargo.toml). -/
+def rsRuntimeCrate : String := "leanto-rt"
+
 /-- The Lean release leanto is written against (as in lean-toolchain). -/
 def leanVersion : String := "4.36.0"
 

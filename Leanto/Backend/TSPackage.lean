@@ -1,13 +1,14 @@
 import Lean
 import Leanto.Host
 import Leanto.Backend.TS
+import Leanto.Backend.Runtime
 
 /-!
 # The TypeScript runtime as a file or as an npm package
 
 `TS.generate` writes `runtime.ts` at the output root and imports it with a
 relative path (`import * as rt from "../runtime.ts";`). `leanto gen --to ts
---ts-runtime package` instead imports the npm package `Host.tsRuntimePackage`
+--runtime package` (or `--ts-runtime package`) instead imports the npm package `Host.tsRuntimePackage`
 (`@leanto/runtime`, built from runtime/ts by runtime/ts/pack.sh), and writes
 no `runtime.ts`: two generated trees (two `leanto gen` roots, or two
 projects) then share one runtime, so its values and classes (`rt.DecodeError`,
@@ -27,19 +28,7 @@ namespace Leanto.Backend.TSPackage
 
 open Lean
 
-/-- Where generated TypeScript gets its runtime. -/
-inductive RuntimeMode where
-  /-- `runtime.ts` written at the output root, imported by relative path
-  (the default: generated code needs nothing installed). -/
-  | file
-  /-- The npm package `Host.tsRuntimePackage`, at exactly `Host.version`. -/
-  | package
-  deriving BEq, Inhabited
-
-def RuntimeMode.ofString? : String → Option RuntimeMode
-  | "file" => some .file
-  | "package" => some .package
-  | _ => none
+open _root_.Leanto.Backend.Runtime (RuntimeMode)
 
 def packageJson : String := include_str "../../runtime/ts/package.json"
 
