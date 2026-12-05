@@ -11,6 +11,7 @@ fixtures/arrayloops/arrayloops.go
 fixtures/bounded/bounded.go
 fixtures/cases/cases.go
 fixtures/classes/classes.go
+fixtures/codecnames/codecnames.go
 fixtures/collections/collections.go
 fixtures/deep/deep.go
 fixtures/finite/finite.go

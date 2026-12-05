@@ -50,12 +50,12 @@ pub fn either_codec<A: 'static>(c_a: crate::rt::Codec<A>) -> crate::rt::Codec<Ei
     crate::rt::Codec::new(
         move |v: &Either<A>, out: &mut String| {
             match v {
-                Either::Left { a } => {
+                Either::Left { a: f0 } => {
                     out.push_str("{\"tag\":");
                     crate::rt::json_str(out, "left");
                     out.push(',');
                     crate::rt::json_key(out, "a");
-                    e_a.encode_into(a, out);
+                    e_a.encode_into(f0, out);
                     out.push('}');
                 }
                 Either::None_ => {

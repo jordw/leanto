@@ -2110,8 +2110,11 @@ def codecDecl (d : TypeDecl) : PM String := do
         let open_ := s!"out.push_str({strLit "{\"tag\":"});\ncrate::rt::json_str(out, {strLit c.name});\n"
         if c.fields.isEmpty then
           return s!"{rustName}::{ctorName c.name} => " ++ block 0 (open_ ++ "out.push('}');")
-        let binds := ", ".intercalate (c.fields.map (member ·.name))
-        let parts ← c.fields.mapM fun f => do return "out.push(',');\n" ++ (← encField c.name f (member f.name))
+        -- fields bound to `f0`, `f1`, …: a field's own name (`out`, `v`)
+        -- would shadow the encoder's parameters
+        let binds := ", ".intercalate (c.fields.zipIdx.map fun (f, i) => s!"{member f.name}: f{i}")
+        let parts ← c.fields.zipIdx.mapM fun (f, i) => do
+          return "out.push(',');\n" ++ (← encField c.name f s!"f{i}")
         return s!"{rustName}::{ctorName c.name} \{ {binds} } => " ++
           block 0 (open_ ++ String.join parts ++ "out.push('}');")
       let enc := s!"match v \{\n{ind 1 ("\n".intercalate arms)}\n}"

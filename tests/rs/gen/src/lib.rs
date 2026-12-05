@@ -32,6 +32,7 @@ pub mod fixtures {
     pub mod bounded;
     pub mod cases;
     pub mod classes;
+    pub mod codec_names;
     pub mod collections;
     pub mod deep;
     pub mod finite;

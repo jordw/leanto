@@ -9,6 +9,7 @@ import Fixtures.Regress.Child
 import Fixtures.Semantics
 import Fixtures.Deep
 import Fixtures.Bounded
+import Fixtures.CodecNames
 import Fixtures.Trees
 import Fixtures.Cases
 import Fixtures.NestedOption

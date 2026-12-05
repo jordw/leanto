@@ -11,6 +11,7 @@ fixtures/ArrayLoops.java
 fixtures/Bounded.java
 fixtures/Cases.java
 fixtures/Classes.java
+fixtures/CodecNames.java
 fixtures/Collections.java
 fixtures/Deep.java
 fixtures/Finite.java

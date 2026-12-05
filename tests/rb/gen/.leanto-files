@@ -11,6 +11,7 @@ fixtures/array_loops.rb
 fixtures/bounded.rb
 fixtures/cases.rb
 fixtures/classes.rb
+fixtures/codec_names.rb
 fixtures/collections.rb
 fixtures/deep.rb
 fixtures/finite.rb
