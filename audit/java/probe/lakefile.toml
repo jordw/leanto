@@ -1,0 +1,11 @@
+# Probe programs of the Java audit (audit/java/REPORT.md): a host project
+# requiring leanto by path, like tests/host.
+name = "probe"
+defaultTargets = ["Probe"]
+
+[[require]]
+name = "leanto"
+path = "../../.."
+
+[[lean_lib]]
+name = "Probe"
