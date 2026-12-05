@@ -1519,11 +1519,11 @@ partial def primP (op : String) (as : List Expr) (exp : Option Ty) : PM (String 
   | "i53_of_nat", [x] => return (s!"{← useRt "i53_of_int"}(&{← useRt "Int"}::from({← v x Ty.nat 0}))", 19)
   | "n53_to_nat", [x] => return (s!"{← useRt "Nat"}::from({← v x (Ty.bounded false) 0})", 19)
   | "i53_to_int", [x] => return (s!"{← useRt "Int"}::from({← v x (Ty.bounded true) 0})", 19)
-  | "n53_to_i53", [x] => return (s!"{← v x (Ty.bounded false) 13} as i64", 13)
-  | "i53_to_n53", [x] => return (s!"{← v x (Ty.bounded true) 19}.max(0) as u64", 13)
+  | "n53_to_i53", [x] => return (s!"{← useRt "n53_to_i53"}({← v x (Ty.bounded false) 0})", 19)
+  | "i53_to_n53", [x] => return (s!"{← useRt "i53_to_n53"}({← v x (Ty.bounded true) 0})", 19)
   | "n53_min", [x, y] | "i53_min", [x, y] => return (s!"{← v x (Ty.bounded false) 19}.min({← v y (Ty.bounded false) 0})", 19)
   | "n53_max", [x, y] | "i53_max", [x, y] => return (s!"{← v x (Ty.bounded false) 19}.max({← v y (Ty.bounded false) 0})", 19)
-  | "i53_neg", [x] => return (s!"-{← v x (Ty.bounded true) 17}", 17)
+  | "i53_neg", [x] => return (s!"{← useRt "neg_i53"}({← v x (Ty.bounded true) 0})", 19)
   | "n53_eq", [x, y] | "i53_eq", [x, y] => cmpOp "==" none x y
   | "n53_lt", [x, y] | "i53_lt", [x, y] => cmpOp "<" none x y
   | "n53_le", [x, y] | "i53_le", [x, y] => cmpOp "<=" none x y

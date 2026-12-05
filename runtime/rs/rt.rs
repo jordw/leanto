@@ -1551,13 +1551,25 @@ impl<K: Ord + Clone> Map<K, ()> {
 
 // `Leanto.Nat53` and `Leanto.Int53` (Leanto/Bounded.lean): integers of
 // magnitude at most 2^53 - 1, as u64/i64, saturating at the bound as in Lean.
+// A host can pass any u64/i64, past the bound too (Lean's proof that a value
+// is in range has no Rust counterpart): each operation then computes Lean's
+// definition on the values as given, exactly (in 128 bits: never an
+// overflow), and saturates the result as `Nat53.ofNat`/`Int53.ofInt` do, so
+// every result is in range (docs/limitations.md).
 
 /// The bound of `Nat53` and `Int53`: 2^53 - 1.
 pub const MAX53: u64 = 9007199254740991;
+#[cfg(feature = "bigint")]
 const MAX53_I: i64 = MAX53 as i64;
 
-fn sat53(x: i64) -> i64 {
-    x.clamp(-MAX53_I, MAX53_I)
+/// `Int53.ofInt` on an exact result.
+fn sat53(x: i128) -> i64 {
+    x.clamp(-(MAX53 as i128), MAX53 as i128) as i64
+}
+
+/// `Nat53.ofNat` on an exact result.
+fn satn53(x: u128) -> u64 {
+    x.min(MAX53 as u128) as u64
 }
 
 /// `Nat53.ofNat`: `n`, or the bound.
@@ -1570,59 +1582,69 @@ pub fn n53_of_nat(n: &Nat) -> u64 {
 #[cfg(feature = "bigint")]
 pub fn i53_of_int(n: &Int) -> i64 {
     match n.to_i64() {
-        Some(v) => sat53(v),
+        Some(v) => sat53(v as i128),
         None if *n > 0i64 => MAX53_I,
         None => -MAX53_I,
     }
 }
 
 pub fn add_n53(a: u64, b: u64) -> u64 {
-    (a + b).min(MAX53)
+    satn53(a as u128 + b as u128)
 }
 
 /// Truncated at zero, as on `Nat`.
 pub fn sub_n53(a: u64, b: u64) -> u64 {
-    a.saturating_sub(b)
+    a.saturating_sub(b).min(MAX53)
 }
 
 pub fn mul_n53(a: u64, b: u64) -> u64 {
-    a.checked_mul(b).map_or(MAX53, |p| p.min(MAX53))
+    satn53(a as u128 * b as u128)
 }
 
 /// By zero gives zero.
 pub fn div_n53(a: u64, b: u64) -> u64 {
-    a.checked_div(b).unwrap_or(0)
+    a.checked_div(b).unwrap_or(0).min(MAX53)
 }
 
 /// By zero gives `a`.
 pub fn mod_n53(a: u64, b: u64) -> u64 {
-    a.checked_rem(b).unwrap_or(a)
+    a.checked_rem(b).unwrap_or(a).min(MAX53)
 }
 
 pub fn add_i53(a: i64, b: i64) -> i64 {
-    sat53(a + b)
+    sat53(a as i128 + b as i128)
 }
 
 pub fn sub_i53(a: i64, b: i64) -> i64 {
-    sat53(a - b)
+    sat53(a as i128 - b as i128)
 }
 
 pub fn mul_i53(a: i64, b: i64) -> i64 {
-    match a.checked_mul(b) {
-        Some(p) => sat53(p),
-        None if (a < 0) == (b < 0) => MAX53_I,
-        None => -MAX53_I,
-    }
+    sat53(a as i128 * b as i128)
+}
+
+pub fn neg_i53(a: i64) -> i64 {
+    sat53(-(a as i128))
 }
 
 /// Euclidean, as `Int`'s `/`; by zero gives zero.
 pub fn div_i53(a: i64, b: i64) -> i64 {
-    if b == 0 { 0 } else { sat53(a.div_euclid(b)) }
+    if b == 0 { 0 } else { sat53((a as i128).div_euclid(b as i128)) }
 }
 
 /// Euclidean (never negative), as `Int`'s `%`; by zero gives `a`.
 pub fn mod_i53(a: i64, b: i64) -> i64 {
-    if b == 0 { a } else { a.rem_euclid(b) }
+    if b == 0 { sat53(a as i128) } else { sat53((a as i128).rem_euclid(b as i128)) }
+}
+
+/// `Nat53.toInt53`.
+pub fn n53_to_i53(a: u64) -> i64 {
+    a.min(MAX53) as i64
+}
+
+/// `Int53.toNat53`: negatives are zero.
+pub fn i53_to_n53(a: i64) -> u64 {
+    (a.max(0) as u64).min(MAX53)
 }
 
 // ---------------------------------------------------------------------------
