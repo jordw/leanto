@@ -118,11 +118,21 @@ def pathComp (c : String) : String :=
   if ["internal", "vendor", "testdata"].contains s then s ++ "_" else s
 
 /-- The package directory of a Lean module, relative to the module root. -/
-def pkgDir (m : Name) : String := "/".intercalate (m.components.map (pathComp ·.toString))
+def pkgDir (m : Name) : String :=
+  -- `rt/` and `lean/` at the top are the runtime's and Lean's library's
+  -- (the module `Lean`)
+  let comps := m.components.map (pathComp ·.toString)
+  let top := m.components.head?.map (·.toString)
+  let comps := match comps with
+    | c :: rest => (if c == "rt" || (c == "lean" && top != some "Lean") then c ++ "_" else c) :: rest
+    | [] => []
+  "/".intercalate comps
 
+/-- A package's name: its directory's last component (`main` would be a
+program, not a package). -/
 def pkgName (m : Name) : String :=
   let s := pathComp (m.components.getLast?.map (·.toString) |>.getD "x")
-  if keywords.contains s || predeclared.contains s then s ++ "_" else s
+  if keywords.contains s || predeclared.contains s || s == "main" then s ++ "_" else s
 
 /-- A Go string literal. -/
 def strLit (s : String) : String := Id.run do
