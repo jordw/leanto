@@ -1,5 +1,6 @@
 import Lean
 import Leanto
+import Leanto.Scaffold
 
 open Lean
 
@@ -43,7 +44,9 @@ def usage : String :=
        leanto replay <trace.json>... [--workflow <Name>] [--module <Module>]
                                                   run a trace a host recorded through the Lean
                                                   workflow; report the first step that differs
-                                                  (exit 1), or that it agrees (exit 0)"
+                                                  (exit 1), or that it agrees (exit 0)
+       leanto init [options]                      set up a Lean project for leanto in a host
+                                                  repository (leanto init --help)"
 
 initialize rootRef : IO.Ref (Option System.FilePath) ← IO.mkRef none
 
@@ -485,6 +488,7 @@ unsafe def run : List String → IO UInt32
       gen mod.toName lang out (o.goModule.getD "leanto.gen") (o.tsImports.getD .ts)
         (o.runtime.getD .file) (!o.noCodecs) o.noGoMod o.rbNamespace (o.javaPackage.getD "")
     | _, _ => do IO.eprintln usage; return 2
+  | "init" :: rest => Leanto.Scaffold.main rest
   | "check" :: rest => checkSpecs rest
   | "summary" :: rest => summary rest
   | "explore" :: rest => explore rest

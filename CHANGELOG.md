@@ -20,6 +20,24 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 
 ### Added
 
+- `leanto init` and `init.sh`: one command sets up leanto in an existing
+  project, for people who have never used Lean.
+  `curl -sSfL https://raw.githubusercontent.com/jordw/leanto/<tag>/init.sh | sh`
+  installs elan if you agree (no sudo; `--yes`), writes
+  `logic/lean-toolchain` and a `lakefile.toml` requiring leanto at the
+  script's tag (`--ref`, `--leanto-path`), then runs `lake exe leanto init`,
+  which detects the host's language (`package.json`, `Gemfile`,
+  `pyproject.toml`, `go.mod`, `Cargo.toml`, `pom.xml`/`build.gradle`;
+  `--lang`), writes an example module, a spec and its proof, adds
+  `logic:gen`/`logic:check` to `package.json` (or `bin/logic`), marks the
+  output `linguist-generated`, adds a CI workflow and a block for coding
+  agents in `AGENTS.md` and `CLAUDE.md`, then builds, generates and runs
+  `leanto check`. The TypeScript import style follows `tsconfig.json`.
+  Idempotent: rerunning adds only what is missing and keeps files that
+  differ unless `--force`. `leanto init` also works on its own (the release
+  binary, or `lake exe leanto init` in a project requiring leanto).
+  Templates are in `templates/`, embedded in the binary. `bin/test` runs it
+  in fresh TypeScript, Ruby and Python projects (tests/init/run.sh).
 - K1: `leanto gen --to java --package <prefix>` puts every generated
   package under a prefix (`com.acme.billing`), the Lean library helpers
   (`<prefix>.lean.Lean`) and, with `--runtime file`, the runtime
