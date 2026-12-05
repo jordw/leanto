@@ -2147,7 +2147,7 @@ public final class Fuzz {
       BigInteger x19 = optProbe_foldl(BigInteger.ZERO, flat);
       Optional<Optional<BigInteger>> y3;
       switch (x4) {
-        case Result.Err(_) -> {
+        case Result.Err(var unused2) -> {
           y3 = Optional.empty();
         }
         case Result.Ok(var a4) -> {

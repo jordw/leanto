@@ -58,24 +58,27 @@ pub struct Boxes {
 
 /// JSON codec of `Table` (Lean `Fixtures.Refined.Table`, docs/design.md §3.5).
 pub fn table_codec() -> crate::rt::Codec<Table> {
-    crate::rt::Codec::new(
-        |v: &Table, out: &mut String| {
-            out.push('{');
-            crate::rt::json_key(out, "cells");
-            crate::rt::list_codec(crate::rt::nat_codec()).encode_into(&v.cells, out);
-            out.push(',');
-            crate::rt::json_key(out, "cursor");
-            crate::rt::nat_codec().encode_into(&v.cursor, out);
-            out.push('}');
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Table, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a Table (an object)")?;
-            Ok(Table {
-                cells: crate::rt::decode_field(o, path, "cells", &crate::rt::vector_codec(crate::rt::nat_codec(), 3))?,
-                cursor: crate::rt::decode_field(o, path, "cursor", &crate::rt::fin_codec("3"))?,
-            })
-        },
-    )
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Table>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Table, out: &mut String| {
+                out.push('{');
+                crate::rt::json_key(out, "cells");
+                crate::rt::list_codec(crate::rt::nat_codec()).encode_into(&v.cells, out);
+                out.push(',');
+                crate::rt::json_key(out, "cursor");
+                crate::rt::nat_codec().encode_into(&v.cursor, out);
+                out.push('}');
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Table, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a Table (an object)")?;
+                Ok(Table {
+                    cells: crate::rt::decode_field(o, path, "cells", &crate::rt::vector_codec(crate::rt::nat_codec(), 3))?,
+                    cursor: crate::rt::decode_field(o, path, "cursor", &crate::rt::fin_codec("3"))?,
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Table {
@@ -93,24 +96,27 @@ impl Table {
 
 /// JSON codec of `Pos` (Lean `Fixtures.Refined.Pos`, docs/design.md §3.5).
 pub fn pos_codec() -> crate::rt::Codec<Pos> {
-    crate::rt::Codec::new(
-        |v: &Pos, out: &mut String| {
-            out.push('{');
-            crate::rt::json_key(out, "n");
-            crate::rt::nat_codec().encode_into(&v.n, out);
-            out.push('}');
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Pos, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a Pos (an object)")?;
-            Ok({
-                let f_n = crate::rt::decode_field(o, path, "n", &crate::rt::nat_codec())?;
-                if !pos_pos_ok(f_n.clone()) {
-                    return Err(crate::rt::DecodeError { path: path.to_string(), message: "violates pos (n > 0)".to_string() });
-                }
-                Pos { n: f_n }
-            })
-        },
-    )
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Pos>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Pos, out: &mut String| {
+                out.push('{');
+                crate::rt::json_key(out, "n");
+                crate::rt::nat_codec().encode_into(&v.n, out);
+                out.push('}');
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Pos, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a Pos (an object)")?;
+                Ok({
+                    let f_n = crate::rt::decode_field(o, path, "n", &crate::rt::nat_codec())?;
+                    if !pos_pos_ok(f_n.clone()) {
+                        return Err(crate::rt::DecodeError { path: path.to_string(), message: "violates pos (n > 0)".to_string() });
+                    }
+                    Pos { n: f_n }
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Pos {
@@ -128,32 +134,35 @@ impl Pos {
 
 /// JSON codec of `Grid` (Lean `Fixtures.Refined.Grid`, docs/design.md §3.5).
 pub fn grid_codec() -> crate::rt::Codec<Grid> {
-    crate::rt::Codec::new(
-        |v: &Grid, out: &mut String| {
-            out.push('{');
-            crate::rt::json_key(out, "picks");
-            crate::rt::list_codec(crate::rt::nat_codec()).encode_into(&v.picks, out);
-            out.push(',');
-            crate::rt::json_key(out, "pair");
-            crate::rt::option_codec(crate::rt::list_codec(crate::rt::nat_codec())).encode_into(&v.pair, out);
-            out.push(',');
-            crate::rt::json_key(out, "rows");
-            crate::rt::list_codec(crate::rt::list_codec(crate::rt::nat_codec())).encode_into(&v.rows, out);
-            out.push(',');
-            crate::rt::json_key(out, "tagged");
-            crate::rt::prod_codec(crate::rt::nat_codec(), crate::rt::string_codec()).encode_into(&v.tagged, out);
-            out.push('}');
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Grid, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a Grid (an object)")?;
-            Ok(Grid {
-                picks: crate::rt::decode_field(o, path, "picks", &crate::rt::list_codec(crate::rt::fin_codec("4")))?,
-                pair: crate::rt::decode_field(o, path, "pair", &crate::rt::option_codec(crate::rt::vector_codec(crate::rt::fin_codec("2"), 2)))?,
-                rows: crate::rt::decode_field(o, path, "rows", &crate::rt::list_codec(crate::rt::vector_codec(crate::rt::nat_codec(), 2)))?,
-                tagged: crate::rt::decode_field(o, path, "tagged", &crate::rt::prod_codec(crate::rt::fin_codec("3"), crate::rt::string_codec()))?,
-            })
-        },
-    )
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Grid>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Grid, out: &mut String| {
+                out.push('{');
+                crate::rt::json_key(out, "picks");
+                crate::rt::list_codec(crate::rt::nat_codec()).encode_into(&v.picks, out);
+                out.push(',');
+                crate::rt::json_key(out, "pair");
+                crate::rt::option_codec(crate::rt::list_codec(crate::rt::nat_codec())).encode_into(&v.pair, out);
+                out.push(',');
+                crate::rt::json_key(out, "rows");
+                crate::rt::list_codec(crate::rt::list_codec(crate::rt::nat_codec())).encode_into(&v.rows, out);
+                out.push(',');
+                crate::rt::json_key(out, "tagged");
+                crate::rt::prod_codec(crate::rt::nat_codec(), crate::rt::string_codec()).encode_into(&v.tagged, out);
+                out.push('}');
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Grid, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a Grid (an object)")?;
+                Ok(Grid {
+                    picks: crate::rt::decode_field(o, path, "picks", &crate::rt::list_codec(crate::rt::fin_codec("4")))?,
+                    pair: crate::rt::decode_field(o, path, "pair", &crate::rt::option_codec(crate::rt::vector_codec(crate::rt::fin_codec("2"), 2)))?,
+                    rows: crate::rt::decode_field(o, path, "rows", &crate::rt::list_codec(crate::rt::vector_codec(crate::rt::nat_codec(), 2)))?,
+                    tagged: crate::rt::decode_field(o, path, "tagged", &crate::rt::prod_codec(crate::rt::fin_codec("3"), crate::rt::string_codec()))?,
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Grid {
@@ -171,28 +180,31 @@ impl Grid {
 
 /// JSON codec of `Range` (Lean `Fixtures.Refined.Range`, docs/design.md §3.5).
 pub fn range_codec() -> crate::rt::Codec<Range> {
-    crate::rt::Codec::new(
-        |v: &Range, out: &mut String| {
-            out.push('{');
-            crate::rt::json_key(out, "lo");
-            crate::rt::nat_codec().encode_into(&v.lo, out);
-            out.push(',');
-            crate::rt::json_key(out, "hi");
-            crate::rt::nat_codec().encode_into(&v.hi, out);
-            out.push('}');
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Range, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a Range (an object)")?;
-            Ok({
-                let f_lo = crate::rt::decode_field(o, path, "lo", &crate::rt::nat_codec())?;
-                let f_hi = crate::rt::decode_field(o, path, "hi", &crate::rt::nat_codec())?;
-                if !range_ok_ok(f_lo.clone(), f_hi.clone()) {
-                    return Err(crate::rt::DecodeError { path: path.to_string(), message: "violates ok (lo ≤ hi)".to_string() });
-                }
-                Range { lo: f_lo, hi: f_hi }
-            })
-        },
-    )
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Range>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Range, out: &mut String| {
+                out.push('{');
+                crate::rt::json_key(out, "lo");
+                crate::rt::nat_codec().encode_into(&v.lo, out);
+                out.push(',');
+                crate::rt::json_key(out, "hi");
+                crate::rt::nat_codec().encode_into(&v.hi, out);
+                out.push('}');
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Range, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a Range (an object)")?;
+                Ok({
+                    let f_lo = crate::rt::decode_field(o, path, "lo", &crate::rt::nat_codec())?;
+                    let f_hi = crate::rt::decode_field(o, path, "hi", &crate::rt::nat_codec())?;
+                    if !range_ok_ok(f_lo.clone(), f_hi.clone()) {
+                        return Err(crate::rt::DecodeError { path: path.to_string(), message: "violates ok (lo ≤ hi)".to_string() });
+                    }
+                    Range { lo: f_lo, hi: f_hi }
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Range {
@@ -210,28 +222,31 @@ impl Range {
 
 /// JSON codec of `Cursor` (Lean `Fixtures.Refined.Cursor`, docs/design.md §3.5).
 pub fn cursor_codec() -> crate::rt::Codec<Cursor> {
-    crate::rt::Codec::new(
-        |v: &Cursor, out: &mut String| {
-            out.push('{');
-            crate::rt::json_key(out, "len");
-            crate::rt::nat_codec().encode_into(&v.len, out);
-            out.push(',');
-            crate::rt::json_key(out, "pos");
-            crate::rt::nat_codec().encode_into(&v.pos, out);
-            out.push('}');
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Cursor, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a Cursor (an object)")?;
-            Ok({
-                let f_len = crate::rt::decode_field(o, path, "len", &crate::rt::nat_codec())?;
-                let f_pos = crate::rt::decode_field(o, path, "pos", &crate::rt::nat_codec())?;
-                if !cursor_pos_ok(f_len.clone(), f_pos.clone()) {
-                    return Err(crate::rt::DecodeError { path: path.to_string(), message: "violates pos (↑pos < len)".to_string() });
-                }
-                Cursor { len: f_len, pos: f_pos }
-            })
-        },
-    )
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Cursor>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Cursor, out: &mut String| {
+                out.push('{');
+                crate::rt::json_key(out, "len");
+                crate::rt::nat_codec().encode_into(&v.len, out);
+                out.push(',');
+                crate::rt::json_key(out, "pos");
+                crate::rt::nat_codec().encode_into(&v.pos, out);
+                out.push('}');
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Cursor, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a Cursor (an object)")?;
+                Ok({
+                    let f_len = crate::rt::decode_field(o, path, "len", &crate::rt::nat_codec())?;
+                    let f_pos = crate::rt::decode_field(o, path, "pos", &crate::rt::nat_codec())?;
+                    if !cursor_pos_ok(f_len.clone(), f_pos.clone()) {
+                        return Err(crate::rt::DecodeError { path: path.to_string(), message: "violates pos (↑pos < len)".to_string() });
+                    }
+                    Cursor { len: f_len, pos: f_pos }
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Cursor {
@@ -249,24 +264,27 @@ impl Cursor {
 
 /// JSON codec of `Evens` (Lean `Fixtures.Refined.Evens`, docs/design.md §3.5).
 pub fn evens_codec() -> crate::rt::Codec<Evens> {
-    crate::rt::Codec::new(
-        |v: &Evens, out: &mut String| {
-            out.push('{');
-            crate::rt::json_key(out, "e");
-            crate::rt::nat_codec().encode_into(&v.e, out);
-            out.push('}');
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Evens, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a Evens (an object)")?;
-            Ok({
-                let f_e = crate::rt::decode_field(o, path, "e", &crate::rt::nat_codec())?;
-                if !evens_e_ok(f_e.clone()) {
-                    return Err(crate::rt::DecodeError { path: path.to_string(), message: "violates e (e.val % 2 = 0)".to_string() });
-                }
-                Evens { e: f_e }
-            })
-        },
-    )
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Evens>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Evens, out: &mut String| {
+                out.push('{');
+                crate::rt::json_key(out, "e");
+                crate::rt::nat_codec().encode_into(&v.e, out);
+                out.push('}');
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Evens, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a Evens (an object)")?;
+                Ok({
+                    let f_e = crate::rt::decode_field(o, path, "e", &crate::rt::nat_codec())?;
+                    if !evens_e_ok(f_e.clone()) {
+                        return Err(crate::rt::DecodeError { path: path.to_string(), message: "violates e (e.val % 2 = 0)".to_string() });
+                    }
+                    Evens { e: f_e }
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Evens {
@@ -284,57 +302,60 @@ impl Evens {
 
 /// JSON codec of `Shape` (Lean `Fixtures.Refined.Shape`, docs/design.md §3.5).
 pub fn shape_codec() -> crate::rt::Codec<Shape> {
-    crate::rt::Codec::new(
-        |v: &Shape, out: &mut String| {
-            match v {
-                Shape::Circle { r } => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "circle");
-                    out.push(',');
-                    crate::rt::json_key(out, "r");
-                    crate::rt::nat_codec().encode_into(r, out);
-                    out.push('}');
-                }
-                Shape::Rect { w, h } => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "rect");
-                    out.push(',');
-                    crate::rt::json_key(out, "w");
-                    crate::rt::nat_codec().encode_into(w, out);
-                    out.push(',');
-                    crate::rt::json_key(out, "h");
-                    crate::rt::nat_codec().encode_into(h, out);
-                    out.push('}');
-                }
-                Shape::Dot => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "dot");
-                    out.push('}');
-                }
-            }
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Shape, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a Shape (an object with a \"tag\")")?;
-            Ok(match crate::rt::decode_tag(o, path, "Shape", &["circle", "rect", "dot"])? {
-                0 => {
-                    let f_r = crate::rt::decode_field(o, path, "r", &crate::rt::nat_codec())?;
-                    if !shape_circle_pos_ok(f_r.clone()) {
-                        return Err(crate::rt::DecodeError { path: path.to_string(), message: "violates pos (r > 0)".to_string() });
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Shape>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Shape, out: &mut String| {
+                match v {
+                    Shape::Circle { r: f0 } => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "circle");
+                        out.push(',');
+                        crate::rt::json_key(out, "r");
+                        crate::rt::nat_codec().encode_into(f0, out);
+                        out.push('}');
                     }
-                    Shape::Circle { r: f_r }
-                },
-                1 => {
-                    let f_w = crate::rt::decode_field(o, path, "w", &crate::rt::nat_codec())?;
-                    let f_h = crate::rt::decode_field(o, path, "h", &crate::rt::nat_codec())?;
-                    if !shape_rect_wide_ok(f_w.clone(), f_h.clone()) {
-                        return Err(crate::rt::DecodeError { path: path.to_string(), message: "violates wide (w > h)".to_string() });
+                    Shape::Rect { w: f0, h: f1 } => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "rect");
+                        out.push(',');
+                        crate::rt::json_key(out, "w");
+                        crate::rt::nat_codec().encode_into(f0, out);
+                        out.push(',');
+                        crate::rt::json_key(out, "h");
+                        crate::rt::nat_codec().encode_into(f1, out);
+                        out.push('}');
                     }
-                    Shape::Rect { w: f_w, h: f_h }
-                },
-                _ => Shape::Dot,
-            })
-        },
-    )
+                    Shape::Dot => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "dot");
+                        out.push('}');
+                    }
+                }
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Shape, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a Shape (an object with a \"tag\")")?;
+                Ok(match crate::rt::decode_tag(o, path, "Shape", &["circle", "rect", "dot"])? {
+                    0 => {
+                        let f_r = crate::rt::decode_field(o, path, "r", &crate::rt::nat_codec())?;
+                        if !shape_circle_pos_ok(f_r.clone()) {
+                            return Err(crate::rt::DecodeError { path: path.to_string(), message: "violates pos (r > 0)".to_string() });
+                        }
+                        Shape::Circle { r: f_r }
+                    },
+                    1 => {
+                        let f_w = crate::rt::decode_field(o, path, "w", &crate::rt::nat_codec())?;
+                        let f_h = crate::rt::decode_field(o, path, "h", &crate::rt::nat_codec())?;
+                        if !shape_rect_wide_ok(f_w.clone(), f_h.clone()) {
+                            return Err(crate::rt::DecodeError { path: path.to_string(), message: "violates wide (w > h)".to_string() });
+                        }
+                        Shape::Rect { w: f_w, h: f_h }
+                    },
+                    _ => Shape::Dot,
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Shape {
@@ -371,24 +392,27 @@ pub fn box_codec<A: 'static>(c_a: crate::rt::Codec<A>) -> crate::rt::Codec<Box_<
 
 /// JSON codec of `Boxes` (Lean `Fixtures.Refined.Boxes`, docs/design.md §3.5).
 pub fn boxes_codec() -> crate::rt::Codec<Boxes> {
-    crate::rt::Codec::new(
-        |v: &Boxes, out: &mut String| {
-            out.push('{');
-            crate::rt::json_key(out, "b");
-            box_codec(crate::rt::nat_codec()).encode_into(&v.b, out);
-            out.push(',');
-            crate::rt::json_key(out, "bs");
-            crate::rt::list_codec(box_codec(crate::rt::list_codec(crate::rt::string_codec()))).encode_into(&v.bs, out);
-            out.push('}');
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Boxes, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a Boxes (an object)")?;
-            Ok(Boxes {
-                b: crate::rt::decode_field(o, path, "b", &box_codec(crate::rt::fin_codec("5")))?,
-                bs: crate::rt::decode_field(o, path, "bs", &crate::rt::list_codec(box_codec(crate::rt::vector_codec(crate::rt::string_codec(), 1))))?,
-            })
-        },
-    )
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Boxes>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Boxes, out: &mut String| {
+                out.push('{');
+                crate::rt::json_key(out, "b");
+                box_codec(crate::rt::nat_codec()).encode_into(&v.b, out);
+                out.push(',');
+                crate::rt::json_key(out, "bs");
+                crate::rt::list_codec(box_codec(crate::rt::list_codec(crate::rt::string_codec()))).encode_into(&v.bs, out);
+                out.push('}');
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Boxes, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a Boxes (an object)")?;
+                Ok(Boxes {
+                    b: crate::rt::decode_field(o, path, "b", &box_codec(crate::rt::fin_codec("5")))?,
+                    bs: crate::rt::decode_field(o, path, "bs", &crate::rt::list_codec(box_codec(crate::rt::vector_codec(crate::rt::string_codec(), 1))))?,
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Boxes {
@@ -439,6 +463,9 @@ pub fn at_cursor(t: Table) -> Nat {
     t.cells.at(&t.cursor)
 }
 
+/// Requires (proved in Lean, erased here and not checked: a call outside it may panic or give a wrong result):
+/// - `i : Fin 3`
+///
 /// Lean: `Fixtures.Refined.Table.mk3` (Fixtures/Refined.lean:18)
 pub fn table_mk3(a: Nat, b: Nat, c: Nat, i: Nat) -> Table {
     Table { cells: List::new().push(a).push(b).push(c), cursor: i }
@@ -484,7 +511,7 @@ pub fn cursor_at(xs: List<Nat>, c: Cursor) -> Nat {
 
 /// Lean: `Fixtures.Refined.Cursor.last` (Fixtures/Refined.lean:57)
 pub fn cursor_last(n: Nat) -> Cursor {
-    Cursor { len: &n + 1, pos: n.clone() }
+    Cursor { len: &n + 1, pos: n }
 }
 
 /// Lean: `Fixtures.Refined.Evens.of` (Fixtures/Refined.lean:63)

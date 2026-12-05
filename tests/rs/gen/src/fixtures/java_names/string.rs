@@ -10,24 +10,27 @@ pub struct Greeting {
 
 /// JSON codec of `Greeting` (Lean `Fixtures.JavaNames.String.Greeting`, docs/design.md §3.5).
 pub fn greeting_codec() -> crate::rt::Codec<Greeting> {
-    crate::rt::Codec::new(
-        |v: &Greeting, out: &mut String| {
-            out.push('{');
-            crate::rt::json_key(out, "text");
-            crate::rt::string_codec().encode_into(&v.text, out);
-            out.push(',');
-            crate::rt::json_key(out, "names");
-            crate::rt::list_codec(crate::rt::string_codec()).encode_into(&v.names, out);
-            out.push('}');
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Greeting, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a Greeting (an object)")?;
-            Ok(Greeting {
-                text: crate::rt::decode_field(o, path, "text", &crate::rt::string_codec())?,
-                names: crate::rt::decode_field(o, path, "names", &crate::rt::list_codec(crate::rt::string_codec()))?,
-            })
-        },
-    )
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Greeting>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Greeting, out: &mut String| {
+                out.push('{');
+                crate::rt::json_key(out, "text");
+                crate::rt::string_codec().encode_into(&v.text, out);
+                out.push(',');
+                crate::rt::json_key(out, "names");
+                crate::rt::list_codec(crate::rt::string_codec()).encode_into(&v.names, out);
+                out.push('}');
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Greeting, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a Greeting (an object)")?;
+                Ok(Greeting {
+                    text: crate::rt::decode_field(o, path, "text", &crate::rt::string_codec())?,
+                    names: crate::rt::decode_field(o, path, "names", &crate::rt::list_codec(crate::rt::string_codec()))?,
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Greeting {
@@ -53,6 +56,8 @@ pub fn bang(s: String) -> String {
     rt::str_push(s, '!')
 }
 
+/// Functions named like JDK and runtime types.
+///
 /// Lean: `Fixtures.JavaNames.String.Rt` (Fixtures/JavaNames/String.lean:16)
 pub fn rt_(n: Nat) -> Nat {
     n + 1

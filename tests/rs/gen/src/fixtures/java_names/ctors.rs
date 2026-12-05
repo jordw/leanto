@@ -41,9 +41,9 @@ pub enum JVal {
 
 #[derive(Clone)]
 pub enum Fns {
-    Function { f: Arc<dyn Fn(Nat) -> Nat> },
-    BiFunction { f: Arc<dyn Fn(Nat, Nat) -> Nat> },
-    Fn3 { f: Arc<dyn Fn(Nat, Nat, Nat) -> Nat> },
+    Function { f: Arc<dyn Fn(Nat) -> Nat + Send + Sync> },
+    BiFunction { f: Arc<dyn Fn(Nat, Nat) -> Nat + Send + Sync> },
+    Fn3 { f: Arc<dyn Fn(Nat, Nat, Nat) -> Nat + Send + Sync> },
     Supplier { n: Nat },
 }
 
@@ -80,20 +80,23 @@ pub struct Coded {
 
 /// JSON codec of `Payment` (Lean `Fixtures.JavaNames.Ctors.Payment`, docs/design.md §3.5).
 pub fn payment_codec() -> crate::rt::Codec<Payment> {
-    crate::rt::Codec::new(
-        |v: &Payment, out: &mut String| {
-            out.push('{');
-            crate::rt::json_key(out, "cents");
-            crate::rt::nat_codec().encode_into(&v.cents, out);
-            out.push('}');
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Payment, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a Payment (an object)")?;
-            Ok(Payment {
-                cents: crate::rt::decode_field(o, path, "cents", &crate::rt::nat_codec())?,
-            })
-        },
-    )
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Payment>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Payment, out: &mut String| {
+                out.push('{');
+                crate::rt::json_key(out, "cents");
+                crate::rt::nat_codec().encode_into(&v.cents, out);
+                out.push('}');
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Payment, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a Payment (an object)")?;
+                Ok(Payment {
+                    cents: crate::rt::decode_field(o, path, "cents", &crate::rt::nat_codec())?,
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Payment {
@@ -111,39 +114,42 @@ impl Payment {
 
 /// JSON codec of `Response` (Lean `Fixtures.JavaNames.Ctors.Response`, docs/design.md §3.5).
 pub fn response_codec() -> crate::rt::Codec<Response> {
-    crate::rt::Codec::new(
-        |v: &Response, out: &mut String| {
-            match v {
-                Response::Payment { p } => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "payment");
-                    out.push(',');
-                    crate::rt::json_key(out, "p");
-                    payment_codec().encode_into(p, out);
-                    out.push('}');
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Response>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Response, out: &mut String| {
+                match v {
+                    Response::Payment { p: f0 } => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "payment");
+                        out.push(',');
+                        crate::rt::json_key(out, "p");
+                        payment_codec().encode_into(f0, out);
+                        out.push('}');
+                    }
+                    Response::Refused { reason: f0 } => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "refused");
+                        out.push(',');
+                        crate::rt::json_key(out, "reason");
+                        crate::rt::string_codec().encode_into(f0, out);
+                        out.push('}');
+                    }
                 }
-                Response::Refused { reason } => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "refused");
-                    out.push(',');
-                    crate::rt::json_key(out, "reason");
-                    crate::rt::string_codec().encode_into(reason, out);
-                    out.push('}');
-                }
-            }
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Response, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a Response (an object with a \"tag\")")?;
-            Ok(match crate::rt::decode_tag(o, path, "Response", &["payment", "refused"])? {
-                0 => Response::Payment {
-                    p: crate::rt::decode_field(o, path, "p", &payment_codec())?,
-                },
-                _ => Response::Refused {
-                    reason: crate::rt::decode_field(o, path, "reason", &crate::rt::string_codec())?,
-                },
-            })
-        },
-    )
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Response, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a Response (an object with a \"tag\")")?;
+                Ok(match crate::rt::decode_tag(o, path, "Response", &["payment", "refused"])? {
+                    0 => Response::Payment {
+                        p: crate::rt::decode_field(o, path, "p", &payment_codec())?,
+                    },
+                    _ => Response::Refused {
+                        reason: crate::rt::decode_field(o, path, "reason", &crate::rt::string_codec())?,
+                    },
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Response {
@@ -161,232 +167,235 @@ impl Response {
 
 /// JSON codec of `JVal` (Lean `Fixtures.JavaNames.Ctors.JVal`, docs/design.md §3.5).
 pub fn j_val_codec() -> crate::rt::Codec<JVal> {
-    crate::rt::Codec::new(
-        |v: &JVal, out: &mut String| {
-            match v {
-                JVal::BigInteger { n } => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "bigInteger");
-                    out.push(',');
-                    crate::rt::json_key(out, "n");
-                    crate::rt::nat_codec().encode_into(n, out);
-                    out.push('}');
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<JVal>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &JVal, out: &mut String| {
+                match v {
+                    JVal::BigInteger { n: f0 } => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "bigInteger");
+                        out.push(',');
+                        crate::rt::json_key(out, "n");
+                        crate::rt::nat_codec().encode_into(f0, out);
+                        out.push('}');
+                    }
+                    JVal::List_ { xs: f0 } => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "list");
+                        out.push(',');
+                        crate::rt::json_key(out, "xs");
+                        crate::rt::list_codec(j_val_codec()).encode_into(f0, out);
+                        out.push('}');
+                    }
+                    JVal::Optional { o: f0 } => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "optional");
+                        out.push(',');
+                        crate::rt::json_key(out, "o");
+                        crate::rt::option_codec(crate::rt::nat_codec()).encode_into(f0, out);
+                        out.push('}');
+                    }
+                    JVal::Map_ { m: f0 } => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "map");
+                        out.push(',');
+                        crate::rt::json_key(out, "m");
+                        crate::rt::map_codec(crate::rt::string_codec(), crate::rt::nat_codec()).encode_into(f0, out);
+                        out.push('}');
+                    }
+                    JVal::String_ { s: f0 } => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "string");
+                        out.push(',');
+                        crate::rt::json_key(out, "s");
+                        crate::rt::string_codec().encode_into(f0, out);
+                        out.push('}');
+                    }
+                    JVal::StringBuilder { s: f0 } => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "stringBuilder");
+                        out.push(',');
+                        crate::rt::json_key(out, "s");
+                        crate::rt::string_codec().encode_into(f0, out);
+                        out.push('}');
+                    }
+                    JVal::Long { xs: f0 } => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "long");
+                        out.push(',');
+                        crate::rt::json_key(out, "xs");
+                        crate::rt::list_codec(crate::rt::uint64_codec()).encode_into(f0, out);
+                        out.push('}');
+                    }
+                    JVal::Boolean { xs: f0 } => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "boolean");
+                        out.push(',');
+                        crate::rt::json_key(out, "xs");
+                        crate::rt::list_codec(crate::rt::bool_codec()).encode_into(f0, out);
+                        out.push('}');
+                    }
+                    JVal::Integer { cs: f0 } => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "integer");
+                        out.push(',');
+                        crate::rt::json_key(out, "cs");
+                        crate::rt::list_codec(crate::rt::char_codec()).encode_into(f0, out);
+                        out.push('}');
+                    }
+                    JVal::Character { c: f0 } => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "character");
+                        out.push(',');
+                        crate::rt::json_key(out, "c");
+                        crate::rt::char_codec().encode_into(f0, out);
+                        out.push('}');
+                    }
+                    JVal::Math { n: f0 } => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "math");
+                        out.push(',');
+                        crate::rt::json_key(out, "n");
+                        crate::rt::n53_codec().encode_into(f0, out);
+                        out.push('}');
+                    }
+                    JVal::Object => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "object");
+                        out.push('}');
+                    }
+                    JVal::Rt { n: f0 } => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "rt");
+                        out.push(',');
+                        crate::rt::json_key(out, "n");
+                        crate::rt::nat_codec().encode_into(f0, out);
+                        out.push('}');
+                    }
+                    JVal::Unit { u: f0 } => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "unit");
+                        out.push(',');
+                        crate::rt::json_key(out, "u");
+                        crate::rt::unit_codec().encode_into(f0, out);
+                        out.push('}');
+                    }
+                    JVal::Result_ { r: f0 } => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "result");
+                        out.push(',');
+                        crate::rt::json_key(out, "r");
+                        crate::rt::except_codec(crate::rt::string_codec(), crate::rt::nat_codec()).encode_into(f0, out);
+                        out.push('}');
+                    }
+                    JVal::Pair { p: f0 } => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "pair");
+                        out.push(',');
+                        crate::rt::json_key(out, "p");
+                        crate::rt::prod_codec(crate::rt::nat_codec(), crate::rt::string_codec()).encode_into(f0, out);
+                        out.push('}');
+                    }
+                    JVal::Codec { n: f0 } => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "codec");
+                        out.push(',');
+                        crate::rt::json_key(out, "n");
+                        crate::rt::nat_codec().encode_into(f0, out);
+                        out.push('}');
+                    }
+                    JVal::Codecs { n: f0 } => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "codecs");
+                        out.push(',');
+                        crate::rt::json_key(out, "n");
+                        crate::rt::nat_codec().encode_into(f0, out);
+                        out.push('}');
+                    }
+                    JVal::Types { s: f0 } => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "types");
+                        out.push(',');
+                        crate::rt::json_key(out, "s");
+                        crate::fixtures::java_names::types::string_codec().encode_into(f0, out);
+                        out.push('}');
+                    }
+                    JVal::Payment { p: f0 } => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "payment");
+                        out.push(',');
+                        crate::rt::json_key(out, "p");
+                        payment_codec().encode_into(f0, out);
+                        out.push('}');
+                    }
                 }
-                JVal::List_ { xs } => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "list");
-                    out.push(',');
-                    crate::rt::json_key(out, "xs");
-                    crate::rt::list_codec(j_val_codec()).encode_into(xs, out);
-                    out.push('}');
-                }
-                JVal::Optional { o } => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "optional");
-                    out.push(',');
-                    crate::rt::json_key(out, "o");
-                    crate::rt::option_codec(crate::rt::nat_codec()).encode_into(o, out);
-                    out.push('}');
-                }
-                JVal::Map_ { m } => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "map");
-                    out.push(',');
-                    crate::rt::json_key(out, "m");
-                    crate::rt::map_codec(crate::rt::string_codec(), crate::rt::nat_codec()).encode_into(m, out);
-                    out.push('}');
-                }
-                JVal::String_ { s } => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "string");
-                    out.push(',');
-                    crate::rt::json_key(out, "s");
-                    crate::rt::string_codec().encode_into(s, out);
-                    out.push('}');
-                }
-                JVal::StringBuilder { s } => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "stringBuilder");
-                    out.push(',');
-                    crate::rt::json_key(out, "s");
-                    crate::rt::string_codec().encode_into(s, out);
-                    out.push('}');
-                }
-                JVal::Long { xs } => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "long");
-                    out.push(',');
-                    crate::rt::json_key(out, "xs");
-                    crate::rt::list_codec(crate::rt::uint64_codec()).encode_into(xs, out);
-                    out.push('}');
-                }
-                JVal::Boolean { xs } => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "boolean");
-                    out.push(',');
-                    crate::rt::json_key(out, "xs");
-                    crate::rt::list_codec(crate::rt::bool_codec()).encode_into(xs, out);
-                    out.push('}');
-                }
-                JVal::Integer { cs } => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "integer");
-                    out.push(',');
-                    crate::rt::json_key(out, "cs");
-                    crate::rt::list_codec(crate::rt::char_codec()).encode_into(cs, out);
-                    out.push('}');
-                }
-                JVal::Character { c } => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "character");
-                    out.push(',');
-                    crate::rt::json_key(out, "c");
-                    crate::rt::char_codec().encode_into(c, out);
-                    out.push('}');
-                }
-                JVal::Math { n } => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "math");
-                    out.push(',');
-                    crate::rt::json_key(out, "n");
-                    crate::rt::n53_codec().encode_into(n, out);
-                    out.push('}');
-                }
-                JVal::Object => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "object");
-                    out.push('}');
-                }
-                JVal::Rt { n } => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "rt");
-                    out.push(',');
-                    crate::rt::json_key(out, "n");
-                    crate::rt::nat_codec().encode_into(n, out);
-                    out.push('}');
-                }
-                JVal::Unit { u } => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "unit");
-                    out.push(',');
-                    crate::rt::json_key(out, "u");
-                    crate::rt::unit_codec().encode_into(u, out);
-                    out.push('}');
-                }
-                JVal::Result_ { r } => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "result");
-                    out.push(',');
-                    crate::rt::json_key(out, "r");
-                    crate::rt::except_codec(crate::rt::string_codec(), crate::rt::nat_codec()).encode_into(r, out);
-                    out.push('}');
-                }
-                JVal::Pair { p } => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "pair");
-                    out.push(',');
-                    crate::rt::json_key(out, "p");
-                    crate::rt::prod_codec(crate::rt::nat_codec(), crate::rt::string_codec()).encode_into(p, out);
-                    out.push('}');
-                }
-                JVal::Codec { n } => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "codec");
-                    out.push(',');
-                    crate::rt::json_key(out, "n");
-                    crate::rt::nat_codec().encode_into(n, out);
-                    out.push('}');
-                }
-                JVal::Codecs { n } => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "codecs");
-                    out.push(',');
-                    crate::rt::json_key(out, "n");
-                    crate::rt::nat_codec().encode_into(n, out);
-                    out.push('}');
-                }
-                JVal::Types { s } => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "types");
-                    out.push(',');
-                    crate::rt::json_key(out, "s");
-                    crate::fixtures::java_names::types::string_codec().encode_into(s, out);
-                    out.push('}');
-                }
-                JVal::Payment { p } => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "payment");
-                    out.push(',');
-                    crate::rt::json_key(out, "p");
-                    payment_codec().encode_into(p, out);
-                    out.push('}');
-                }
-            }
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<JVal, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a JVal (an object with a \"tag\")")?;
-            Ok(match crate::rt::decode_tag(o, path, "JVal", &["bigInteger", "list", "optional", "map", "string", "stringBuilder", "long", "boolean", "integer", "character", "math", "object", "rt", "unit", "result", "pair", "codec", "codecs", "types", "payment"])? {
-                0 => JVal::BigInteger {
-                    n: crate::rt::decode_field(o, path, "n", &crate::rt::nat_codec())?,
-                },
-                1 => JVal::List_ {
-                    xs: crate::rt::decode_field(o, path, "xs", &crate::rt::list_codec(j_val_codec()))?,
-                },
-                2 => JVal::Optional {
-                    o: crate::rt::decode_field(o, path, "o", &crate::rt::option_codec(crate::rt::nat_codec()))?,
-                },
-                3 => JVal::Map_ {
-                    m: crate::rt::decode_field(o, path, "m", &crate::rt::map_codec(crate::rt::string_codec(), crate::rt::nat_codec()))?,
-                },
-                4 => JVal::String_ {
-                    s: crate::rt::decode_field(o, path, "s", &crate::rt::string_codec())?,
-                },
-                5 => JVal::StringBuilder {
-                    s: crate::rt::decode_field(o, path, "s", &crate::rt::string_codec())?,
-                },
-                6 => JVal::Long {
-                    xs: crate::rt::decode_field(o, path, "xs", &crate::rt::list_codec(crate::rt::uint64_codec()))?,
-                },
-                7 => JVal::Boolean {
-                    xs: crate::rt::decode_field(o, path, "xs", &crate::rt::list_codec(crate::rt::bool_codec()))?,
-                },
-                8 => JVal::Integer {
-                    cs: crate::rt::decode_field(o, path, "cs", &crate::rt::list_codec(crate::rt::char_codec()))?,
-                },
-                9 => JVal::Character {
-                    c: crate::rt::decode_field(o, path, "c", &crate::rt::char_codec())?,
-                },
-                10 => JVal::Math {
-                    n: crate::rt::decode_field(o, path, "n", &crate::rt::n53_codec())?,
-                },
-                11 => JVal::Object,
-                12 => JVal::Rt {
-                    n: crate::rt::decode_field(o, path, "n", &crate::rt::nat_codec())?,
-                },
-                13 => JVal::Unit {
-                    u: crate::rt::decode_field(o, path, "u", &crate::rt::unit_codec())?,
-                },
-                14 => JVal::Result_ {
-                    r: crate::rt::decode_field(o, path, "r", &crate::rt::except_codec(crate::rt::string_codec(), crate::rt::nat_codec()))?,
-                },
-                15 => JVal::Pair {
-                    p: crate::rt::decode_field(o, path, "p", &crate::rt::prod_codec(crate::rt::nat_codec(), crate::rt::string_codec()))?,
-                },
-                16 => JVal::Codec {
-                    n: crate::rt::decode_field(o, path, "n", &crate::rt::nat_codec())?,
-                },
-                17 => JVal::Codecs {
-                    n: crate::rt::decode_field(o, path, "n", &crate::rt::nat_codec())?,
-                },
-                18 => JVal::Types {
-                    s: crate::rt::decode_field(o, path, "s", &crate::fixtures::java_names::types::string_codec())?,
-                },
-                _ => JVal::Payment {
-                    p: crate::rt::decode_field(o, path, "p", &payment_codec())?,
-                },
-            })
-        },
-    )
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<JVal, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a JVal (an object with a \"tag\")")?;
+                Ok(match crate::rt::decode_tag(o, path, "JVal", &["bigInteger", "list", "optional", "map", "string", "stringBuilder", "long", "boolean", "integer", "character", "math", "object", "rt", "unit", "result", "pair", "codec", "codecs", "types", "payment"])? {
+                    0 => JVal::BigInteger {
+                        n: crate::rt::decode_field(o, path, "n", &crate::rt::nat_codec())?,
+                    },
+                    1 => JVal::List_ {
+                        xs: crate::rt::decode_field(o, path, "xs", &crate::rt::list_codec(j_val_codec()))?,
+                    },
+                    2 => JVal::Optional {
+                        o: crate::rt::decode_field(o, path, "o", &crate::rt::option_codec(crate::rt::nat_codec()))?,
+                    },
+                    3 => JVal::Map_ {
+                        m: crate::rt::decode_field(o, path, "m", &crate::rt::map_codec(crate::rt::string_codec(), crate::rt::nat_codec()))?,
+                    },
+                    4 => JVal::String_ {
+                        s: crate::rt::decode_field(o, path, "s", &crate::rt::string_codec())?,
+                    },
+                    5 => JVal::StringBuilder {
+                        s: crate::rt::decode_field(o, path, "s", &crate::rt::string_codec())?,
+                    },
+                    6 => JVal::Long {
+                        xs: crate::rt::decode_field(o, path, "xs", &crate::rt::list_codec(crate::rt::uint64_codec()))?,
+                    },
+                    7 => JVal::Boolean {
+                        xs: crate::rt::decode_field(o, path, "xs", &crate::rt::list_codec(crate::rt::bool_codec()))?,
+                    },
+                    8 => JVal::Integer {
+                        cs: crate::rt::decode_field(o, path, "cs", &crate::rt::list_codec(crate::rt::char_codec()))?,
+                    },
+                    9 => JVal::Character {
+                        c: crate::rt::decode_field(o, path, "c", &crate::rt::char_codec())?,
+                    },
+                    10 => JVal::Math {
+                        n: crate::rt::decode_field(o, path, "n", &crate::rt::n53_codec())?,
+                    },
+                    11 => JVal::Object,
+                    12 => JVal::Rt {
+                        n: crate::rt::decode_field(o, path, "n", &crate::rt::nat_codec())?,
+                    },
+                    13 => JVal::Unit {
+                        u: crate::rt::decode_field(o, path, "u", &crate::rt::unit_codec())?,
+                    },
+                    14 => JVal::Result_ {
+                        r: crate::rt::decode_field(o, path, "r", &crate::rt::except_codec(crate::rt::string_codec(), crate::rt::nat_codec()))?,
+                    },
+                    15 => JVal::Pair {
+                        p: crate::rt::decode_field(o, path, "p", &crate::rt::prod_codec(crate::rt::nat_codec(), crate::rt::string_codec()))?,
+                    },
+                    16 => JVal::Codec {
+                        n: crate::rt::decode_field(o, path, "n", &crate::rt::nat_codec())?,
+                    },
+                    17 => JVal::Codecs {
+                        n: crate::rt::decode_field(o, path, "n", &crate::rt::nat_codec())?,
+                    },
+                    18 => JVal::Types {
+                        s: crate::rt::decode_field(o, path, "s", &crate::fixtures::java_names::types::string_codec())?,
+                    },
+                    _ => JVal::Payment {
+                        p: crate::rt::decode_field(o, path, "p", &payment_codec())?,
+                    },
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl JVal {
@@ -404,32 +413,35 @@ impl JVal {
 
 /// JSON codec of `Kind` (Lean `Fixtures.JavaNames.Ctors.Kind`, docs/design.md §3.5).
 pub fn kind_codec() -> crate::rt::Codec<Kind> {
-    crate::rt::Codec::new(
-        |v: &Kind, out: &mut String| {
-            crate::rt::json_str(out, match v {
-                Kind::Codecs => "Codecs",
-                Kind::Codec => "Codec",
-                Kind::String_ => "String",
-                Kind::Rt => "Rt",
-                Kind::BigInteger => "BigInteger",
-                Kind::List_ => "List",
-                Kind::Ctors => "Ctors",
-                Kind::Types => "Types",
-            });
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Kind, crate::rt::DecodeError> {
-            Ok(match crate::rt::decode_enum(j, path, "Kind", &["Codecs", "Codec", "String", "Rt", "BigInteger", "List", "Ctors", "Types"])? {
-                0 => Kind::Codecs,
-                1 => Kind::Codec,
-                2 => Kind::String_,
-                3 => Kind::Rt,
-                4 => Kind::BigInteger,
-                5 => Kind::List_,
-                6 => Kind::Ctors,
-                _ => Kind::Types,
-            })
-        },
-    )
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Kind>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Kind, out: &mut String| {
+                crate::rt::json_str(out, match v {
+                    Kind::Codecs => "Codecs",
+                    Kind::Codec => "Codec",
+                    Kind::String_ => "String",
+                    Kind::Rt => "Rt",
+                    Kind::BigInteger => "BigInteger",
+                    Kind::List_ => "List",
+                    Kind::Ctors => "Ctors",
+                    Kind::Types => "Types",
+                });
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Kind, crate::rt::DecodeError> {
+                Ok(match crate::rt::decode_enum(j, path, "Kind", &["Codecs", "Codec", "String", "Rt", "BigInteger", "List", "Ctors", "Types"])? {
+                    0 => Kind::Codecs,
+                    1 => Kind::Codec,
+                    2 => Kind::String_,
+                    3 => Kind::Rt,
+                    4 => Kind::BigInteger,
+                    5 => Kind::List_,
+                    6 => Kind::Ctors,
+                    _ => Kind::Types,
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Kind {
@@ -447,52 +459,55 @@ impl Kind {
 
 /// JSON codec of `Fields` (Lean `Fixtures.JavaNames.Ctors.Fields`, docs/design.md §3.5).
 pub fn fields_codec() -> crate::rt::Codec<Fields> {
-    crate::rt::Codec::new(
-        |v: &Fields, out: &mut String| {
-            out.push('{');
-            crate::rt::json_key(out, "String");
-            crate::rt::string_codec().encode_into(&v.string, out);
-            out.push(',');
-            crate::rt::json_key(out, "List");
-            crate::rt::list_codec(crate::rt::nat_codec()).encode_into(&v.list, out);
-            out.push(',');
-            crate::rt::json_key(out, "Codecs");
-            crate::rt::nat_codec().encode_into(&v.codecs, out);
-            out.push(',');
-            crate::rt::json_key(out, "Codec");
-            crate::rt::nat_codec().encode_into(&v.codec, out);
-            out.push(',');
-            crate::rt::json_key(out, "Rt");
-            crate::rt::nat_codec().encode_into(&v.rt_, out);
-            out.push(',');
-            crate::rt::json_key(out, "BigInteger");
-            crate::rt::nat_codec().encode_into(&v.big_integer, out);
-            out.push(',');
-            crate::rt::json_key(out, "Ctors");
-            crate::rt::nat_codec().encode_into(&v.ctors, out);
-            out.push(',');
-            crate::rt::json_key(out, "Types");
-            crate::fixtures::java_names::types::string_codec().encode_into(&v.types, out);
-            out.push(',');
-            crate::rt::json_key(out, "Kind");
-            kind_codec().encode_into(&v.kind, out);
-            out.push('}');
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Fields, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a Fields (an object)")?;
-            Ok(Fields {
-                string: crate::rt::decode_field(o, path, "String", &crate::rt::string_codec())?,
-                list: crate::rt::decode_field(o, path, "List", &crate::rt::list_codec(crate::rt::nat_codec()))?,
-                codecs: crate::rt::decode_field(o, path, "Codecs", &crate::rt::nat_codec())?,
-                codec: crate::rt::decode_field(o, path, "Codec", &crate::rt::nat_codec())?,
-                rt_: crate::rt::decode_field(o, path, "Rt", &crate::rt::nat_codec())?,
-                big_integer: crate::rt::decode_field(o, path, "BigInteger", &crate::rt::nat_codec())?,
-                ctors: crate::rt::decode_field(o, path, "Ctors", &crate::rt::nat_codec())?,
-                types: crate::rt::decode_field(o, path, "Types", &crate::fixtures::java_names::types::string_codec())?,
-                kind: crate::rt::decode_field(o, path, "Kind", &kind_codec())?,
-            })
-        },
-    )
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Fields>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Fields, out: &mut String| {
+                out.push('{');
+                crate::rt::json_key(out, "String");
+                crate::rt::string_codec().encode_into(&v.string, out);
+                out.push(',');
+                crate::rt::json_key(out, "List");
+                crate::rt::list_codec(crate::rt::nat_codec()).encode_into(&v.list, out);
+                out.push(',');
+                crate::rt::json_key(out, "Codecs");
+                crate::rt::nat_codec().encode_into(&v.codecs, out);
+                out.push(',');
+                crate::rt::json_key(out, "Codec");
+                crate::rt::nat_codec().encode_into(&v.codec, out);
+                out.push(',');
+                crate::rt::json_key(out, "Rt");
+                crate::rt::nat_codec().encode_into(&v.rt_, out);
+                out.push(',');
+                crate::rt::json_key(out, "BigInteger");
+                crate::rt::nat_codec().encode_into(&v.big_integer, out);
+                out.push(',');
+                crate::rt::json_key(out, "Ctors");
+                crate::rt::nat_codec().encode_into(&v.ctors, out);
+                out.push(',');
+                crate::rt::json_key(out, "Types");
+                crate::fixtures::java_names::types::string_codec().encode_into(&v.types, out);
+                out.push(',');
+                crate::rt::json_key(out, "Kind");
+                kind_codec().encode_into(&v.kind, out);
+                out.push('}');
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Fields, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a Fields (an object)")?;
+                Ok(Fields {
+                    string: crate::rt::decode_field(o, path, "String", &crate::rt::string_codec())?,
+                    list: crate::rt::decode_field(o, path, "List", &crate::rt::list_codec(crate::rt::nat_codec()))?,
+                    codecs: crate::rt::decode_field(o, path, "Codecs", &crate::rt::nat_codec())?,
+                    codec: crate::rt::decode_field(o, path, "Codec", &crate::rt::nat_codec())?,
+                    rt_: crate::rt::decode_field(o, path, "Rt", &crate::rt::nat_codec())?,
+                    big_integer: crate::rt::decode_field(o, path, "BigInteger", &crate::rt::nat_codec())?,
+                    ctors: crate::rt::decode_field(o, path, "Ctors", &crate::rt::nat_codec())?,
+                    types: crate::rt::decode_field(o, path, "Types", &crate::fixtures::java_names::types::string_codec())?,
+                    kind: crate::rt::decode_field(o, path, "Kind", &kind_codec())?,
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Fields {
@@ -510,24 +525,27 @@ impl Fields {
 
 /// JSON codec of `Coded` (Lean `Fixtures.JavaNames.Ctors.Coded`, docs/design.md §3.5).
 pub fn coded_codec() -> crate::rt::Codec<Coded> {
-    crate::rt::Codec::new(
-        |v: &Coded, out: &mut String| {
-            out.push('{');
-            crate::rt::json_key(out, "CODEC");
-            crate::rt::nat_codec().encode_into(&v.codec, out);
-            out.push(',');
-            crate::rt::json_key(out, "name");
-            crate::rt::string_codec().encode_into(&v.name, out);
-            out.push('}');
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Coded, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a Coded (an object)")?;
-            Ok(Coded {
-                codec: crate::rt::decode_field(o, path, "CODEC", &crate::rt::nat_codec())?,
-                name: crate::rt::decode_field(o, path, "name", &crate::rt::string_codec())?,
-            })
-        },
-    )
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Coded>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Coded, out: &mut String| {
+                out.push('{');
+                crate::rt::json_key(out, "CODEC");
+                crate::rt::nat_codec().encode_into(&v.codec, out);
+                out.push(',');
+                crate::rt::json_key(out, "name");
+                crate::rt::string_codec().encode_into(&v.name, out);
+                out.push('}');
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Coded, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a Coded (an object)")?;
+                Ok(Coded {
+                    codec: crate::rt::decode_field(o, path, "CODEC", &crate::rt::nat_codec())?,
+                    name: crate::rt::decode_field(o, path, "name", &crate::rt::string_codec())?,
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Coded {

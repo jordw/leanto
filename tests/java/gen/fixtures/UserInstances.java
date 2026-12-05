@@ -382,6 +382,7 @@ public final class UserInstances {
 
   /** Lean: `Fixtures.UserInstances.cfgAt` (Fixtures/UserInstances.lean:102) */
   public static Cfg cfgAt(List<Cfg> cs, BigInteger i) {
+    cs = Rt.inList(cs);
     return Rt.panicUnless(i.compareTo(BigInteger.valueOf(cs.size())) < 0, "Error: index out of bounds", Rt.getBang(cs, i, instInhabitedCfg().default_()));
   }
 

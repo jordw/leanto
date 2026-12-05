@@ -34,21 +34,29 @@ pub(crate) struct Id2 {
     pub b: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Debug)]
 #[allow(dead_code)]
 pub(crate) struct ByLen {
     pub s: String,
 }
+
+impl std::cmp::PartialEq for ByLen {
+    fn eq(&self, other: &Self) -> bool {
+        (inst_b_eq_by_len().beq)(self.clone(), other.clone())
+    }
+}
+
+impl std::cmp::Eq for ByLen {}
 
 /// Lean: `List.foldl._at_.Fixtures.MapKeys.nested.spec_1` (Fixtures/MapKeys.lean:59)
 pub(crate) fn nested_foldl(x: Map<Tag, Nat>, x2: List<(String, Nat)>) -> Map<Tag, Nat> {
     if x2.is_empty() { x } else {
         let head = x2[0].clone();
         let tail = x2.skip(1);
-        let x3 = pt_of(head.0.clone());
+        let x3 = pt_of(&head.0);
         let y = if &head.1 % 2 == 0 {
-            Tag { pt: x3, label: head.0.clone(), kind: kind_of(head.0.clone()) }
-        } else { Tag { pt: x3, label: head.0.clone(), kind: Kind::Long } };
+            Tag { pt: x3, label: head.0.clone(), kind: kind_of(&head.0) }
+        } else { Tag { pt: x3, label: head.0, kind: Kind::Long } };
         nested_foldl_foldl(x.insert(y, head.1), tail)
     }
 }
@@ -96,10 +104,7 @@ pub(crate) fn loop_for_in_loop(_as2: List<String>, as_: List<String>, mut b: (Ma
             return b;
         } else {
             let head = as_[i].clone();
-            (i, b) = (i + 1, (
-                b.0.insert(pt_of(head.clone()), head.clone()),
-                b.1.insert_if_new(kind_of(head.clone()), ()),
-            ));
+            (i, b) = (i + 1, (b.0.insert(pt_of(&head), head.clone()), b.1.insert_if_new(kind_of(&head), ())));
             continue;
         }
     }
@@ -110,9 +115,9 @@ pub(crate) fn nested_map_tr_loop(m: Map<Tag, Nat>, a: List<(String, Nat)>, a2: L
     if a.is_empty() { a2.reverse() } else {
         let head = a[0].clone();
         let tail = a.skip(1);
-        let x2 = pt_of(head.0.clone());
-        let y = if &head.1 % 2 == 0 {
-            Tag { pt: x2, label: head.0.clone(), kind: kind_of(head.0.clone()) }
+        let x2 = pt_of(&head.0);
+        let y = if head.1 % 2 == 0 {
+            Tag { pt: x2, label: head.0.clone(), kind: kind_of(&head.0) }
         } else { Tag { pt: x2, label: head.0, kind: Kind::Long } };
         nested_map_tr_loop_map_tr_loop(m.clone(), tail, List::cons(show_opt(m.get_opt(&y)), a2))
     }
@@ -123,9 +128,9 @@ pub(crate) fn nested_map_tr_loop2(m: Map<Tag, Nat>, a: List<(String, Nat)>, a2: 
     if a.is_empty() { a2.reverse() } else {
         let head = a[0].clone();
         let tail = a.skip(1);
-        let x4 = pt_of(head.0.clone());
-        let y = if (&head.1 + 1) % 2 == 0 {
-            Tag { pt: x4, label: head.0.clone(), kind: kind_of(head.0.clone()) }
+        let x4 = pt_of(&head.0);
+        let y = if (head.1 + 1) % 2 == 0 {
+            Tag { pt: x4, label: head.0.clone(), kind: kind_of(&head.0) }
         } else { Tag { pt: x4, label: head.0, kind: Kind::Long } };
         nested_map_tr_loop_map_tr_loop2(m.clone(), tail, List::cons(m.contains_key(&y), a2))
     }
@@ -149,10 +154,10 @@ pub(crate) fn nested_foldl_foldl(mut x: Map<Tag, Nat>, x2: List<(String, Nat)>) 
             return x;
         } else {
             let head = x2[i].clone();
-            let x3 = pt_of(head.0.clone());
+            let x3 = pt_of(&head.0);
             let y = if &head.1 % 2 == 0 {
-                Tag { pt: x3, label: head.0.clone(), kind: kind_of(head.0.clone()) }
-            } else { Tag { pt: x3, label: head.0.clone(), kind: Kind::Long } };
+                Tag { pt: x3, label: head.0.clone(), kind: kind_of(&head.0) }
+            } else { Tag { pt: x3, label: head.0, kind: Kind::Long } };
             (x, i) = (x.insert(y, head.1), i + 1);
             continue;
         }
@@ -215,9 +220,9 @@ pub(crate) fn nested_map_tr_loop_map_tr_loop(m: Map<Tag, Nat>, a: List<(String, 
             return a2.reverse();
         } else {
             let head = a[i].clone();
-            let x2 = pt_of(head.0.clone());
-            let y = if &head.1 % 2 == 0 {
-                Tag { pt: x2, label: head.0.clone(), kind: kind_of(head.0.clone()) }
+            let x2 = pt_of(&head.0);
+            let y = if head.1 % 2 == 0 {
+                Tag { pt: x2, label: head.0.clone(), kind: kind_of(&head.0) }
             } else { Tag { pt: x2, label: head.0, kind: Kind::Long } };
             (i, a2) = (i + 1, List::cons(show_opt(m.get_opt(&y)), a2));
             continue;
@@ -233,9 +238,9 @@ pub(crate) fn nested_map_tr_loop_map_tr_loop2(m: Map<Tag, Nat>, a: List<(String,
             return a2.reverse();
         } else {
             let head = a[i].clone();
-            let x4 = pt_of(head.0.clone());
-            let y = if (&head.1 + 1) % 2 == 0 {
-                Tag { pt: x4, label: head.0.clone(), kind: kind_of(head.0.clone()) }
+            let x4 = pt_of(&head.0);
+            let y = if (head.1 + 1) % 2 == 0 {
+                Tag { pt: x4, label: head.0.clone(), kind: kind_of(&head.0) }
             } else { Tag { pt: x4, label: head.0, kind: Kind::Long } };
             (i, a2) = (i + 1, List::cons(m.contains_key(&y), a2));
             continue;
@@ -264,16 +269,16 @@ pub(crate) fn inst_b_eq_by_len() -> BEq<ByLen> {
 }
 
 /// Lean: `Fixtures.MapKeys.kindOf` (Fixtures/MapKeys.lean:44)
-pub(crate) fn kind_of(w: String) -> Kind {
-    let x = rt::str_length(&w);
+pub(crate) fn kind_of(w: &str) -> Kind {
+    let x = rt::str_length(w);
     if x < 3 { Kind::Short } else if x < 6 { Kind::Medium } else { Kind::Long }
 }
 
 /// Lean: `Fixtures.MapKeys.ptOf` (Fixtures/MapKeys.lean:47)
-pub(crate) fn pt_of(w: String) -> Pt {
+pub(crate) fn pt_of(w: &str) -> Pt {
     Pt {
-        x: Int::from(rt::str_length(&w)),
-        y: Int::from(Nat::from(u64::from(rt::str_chars(&w).head_d('a')))) - 100,
+        x: Int::from(rt::str_length(w)),
+        y: Int::from(Nat::from(u64::from(rt::str_chars(w).head_d('a')))) - 100,
     }
 }
 
@@ -289,16 +294,16 @@ pub(crate) fn show_opt(x: Option<Nat>) -> String {
 pub(crate) fn struct_(ws: List<String>) -> String {
     let x14: Map<Pt, Nat> = Map::new();
     let m3 = ws.clone().fold(x14, |m, w| {
-        let x = pt_of(w);
+        let x = pt_of(&w);
         m.clone().insert(x.clone(), m.get_d(&x, Nat::from(0)) + 1)
     });
     let probes = ws.clone().map(|w3| m3.get_d(&Pt {
         x: Int::from(rt::str_length(&w3)),
         y: Int::from(Nat::from(u64::from(rt::str_chars(&w3).head_d('a')))) - 100,
     }, Nat::from(0)));
-    let gone = ws.clone().take(&Nat::from(1)).fold(m3.clone(), |m2, w2| m2.erase(&pt_of(w2)));
+    let gone = ws.clone().take(&Nat::from(1)).fold(m3.clone(), |m2, w2| m2.erase(&pt_of(&w2)));
     let x42 = |a: Pt| gone.contains_key(&a);
-    let x43 = |w4: String| pt_of(w4);
+    let x43 = |w4: String| pt_of(&w4);
     let x48 = m3.size().to_string() + " " + &list_to_string(inst_to_string_nat(), probes) + " " + &gone.size().to_string() + " " + &list_to_string(inst_to_string_bool(), ws.map(|a2| x42(x43(a2)))) + " ";
     if m3.get_opt(&Pt { x: Int::from(0), y: Int::from(-3) }).is_some() { x48 + "true" } else { x48 + "false" }
 }
@@ -317,7 +322,7 @@ pub(crate) fn nested(ws: List<String>) -> String {
 pub(crate) fn enum_(ws: List<String>) -> String {
     let x9: Map<Kind, Nat> = Map::new();
     let m2 = ws.fold(x9, |m, w| {
-        let x = kind_of(w.clone());
+        let x = kind_of(&w);
         m.clone().insert(x, m.get_d(&x, Nat::from(0)) + rt::str_length(&w))
     });
     let x25 = Kind::Long;

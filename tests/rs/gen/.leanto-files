@@ -21,10 +21,15 @@ src/fixtures/finite.rs
 src/fixtures/fuzz.rs
 src/fixtures/generic_option.rs
 src/fixtures/globals.rs
+src/fixtures/java_names/ctors.rs
+src/fixtures/java_names/object_methods.rs
+src/fixtures/java_names/string.rs
+src/fixtures/java_names/types.rs
 src/fixtures/json_names.rs
 src/fixtures/lib.rs
 src/fixtures/literals.rs
 src/fixtures/loop_closures.rs
+src/fixtures/map_keys.rs
 src/fixtures/modify.rs
 src/fixtures/nested_option.rs
 src/fixtures/numbers.rs
@@ -33,6 +38,7 @@ src/fixtures/perf.rs
 src/fixtures/printing.rs
 src/fixtures/py_only/pkg.rs
 src/fixtures/py_only/pkg/child.rs
+src/fixtures/refined.rs
 src/fixtures/regress.rs
 src/fixtures/regress/child.rs
 src/fixtures/semantics.rs

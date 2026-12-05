@@ -41,10 +41,17 @@ pub mod fixtures {
     pub mod fuzz;
     pub mod generic_option;
     pub mod globals;
+    pub mod java_names {
+        pub mod ctors;
+        pub mod object_methods;
+        pub mod string;
+        pub mod types;
+    }
     pub mod json_names;
     pub mod lib;
     pub mod literals;
     pub mod loop_closures;
+    pub mod map_keys;
     pub mod modify;
     pub mod nested_option;
     pub mod numbers;
@@ -54,6 +61,7 @@ pub mod fixtures {
     pub mod py_only {
         pub mod pkg;
     }
+    pub mod refined;
     pub mod regress;
     pub mod semantics;
     pub mod spike;

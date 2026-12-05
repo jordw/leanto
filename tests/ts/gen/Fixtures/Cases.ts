@@ -12,6 +12,7 @@ import { runGeneric } from "../Fixtures/GenericOption.ts";
 import { runGlobals } from "../Fixtures/Globals.ts";
 import { runLits } from "../Fixtures/Literals.ts";
 import { runLoopFns } from "../Fixtures/LoopClosures.ts";
+import { runKeys } from "../Fixtures/MapKeys.ts";
 import { runModify } from "../Fixtures/Modify.ts";
 import { runNested } from "../Fixtures/NestedOption.ts";
 import { runPartial } from "../Fixtures/Partial.ts";
@@ -35,22 +36,22 @@ export interface Result {
   readonly paid: boolean;
 }
 
-/** Lean: `Fixtures.Cases.isClose` (Fixtures/Cases.lean:66) */
+/** Lean: `Fixtures.Cases.isClose` (Fixtures/Cases.lean:68) */
 export function isClose(a: Action): boolean {
   return a === "close";
 }
 
-/** Lean: `Fixtures.Cases.differ` (Fixtures/Cases.lean:67) */
+/** Lean: `Fixtures.Cases.differ` (Fixtures/Cases.lean:69) */
 export function differ(a: Action, b: Action): boolean {
   return a !== b;
 }
 
-/** Lean: `Fixtures.Cases.same` (Fixtures/Cases.lean:68) */
+/** Lean: `Fixtures.Cases.same` (Fixtures/Cases.lean:70) */
 export function same(a: Action, b: Action): boolean {
   return a === b;
 }
 
-/** Lean: `Fixtures.Cases.action?` (Fixtures/Cases.lean:70) */
+/** Lean: `Fixtures.Cases.action?` (Fixtures/Cases.lean:72) */
 export function action_(s: string): Action | null {
   if (s === "stop") {
     return "stop";
@@ -67,7 +68,7 @@ export function action_(s: string): Action | null {
   }
 }
 
-/** Lean: `Fixtures.Cases.joinPoints` (Fixtures/Cases.lean:81) */
+/** Lean: `Fixtures.Cases.joinPoints` (Fixtures/Cases.lean:83) */
 export function joinPoints(o: bigint | null, m: Mode, x: bigint, credit: bigint): readonly [Result, bigint] {
   const f = (_x2: undefined): bigint => 0n;
   let y: bigint;
@@ -130,7 +131,7 @@ export function joinPoints(o: bigint | null, m: Mode, x: bigint, credit: bigint)
   return jp2(x - y6 + 1n);
 }
 
-/** Lean: `Fixtures.Cases.showOpt` (Fixtures/Cases.lean:96) */
+/** Lean: `Fixtures.Cases.showOpt` (Fixtures/Cases.lean:98) */
 export function showOpt(o: string | null): string {
   if (o === null) {
     return "none";
@@ -140,7 +141,7 @@ export function showOpt(o: string | null): string {
   }
 }
 
-/** Lean: `Fixtures.Cases.trees` (Fixtures/Cases.lean:101) */
+/** Lean: `Fixtures.Cases.trees` (Fixtures/Cases.lean:103) */
 export function trees(w: string, arg: string): string {
   const ns = rt.splitOn(arg, ",").map((x4: string): bigint => {
     const x5 = Leanto_Impl_stringToNat_(x4);
@@ -209,7 +210,7 @@ export function trees(w: string, arg: string): string {
   }
 }
 
-/** Lean: `Fixtures.Cases.deep` (Fixtures/Cases.lean:130) */
+/** Lean: `Fixtures.Cases.deep` (Fixtures/Cases.lean:132) */
 export function deep(which: string, n: bigint): string {
   const x6 = rt.range(n);
   const xs = x6.map((i: bigint): bigint => rt.natMod(i * 7919n, 1000n));
@@ -237,10 +238,10 @@ export function deep(which: string, n: bigint): string {
   }
 }
 
-/** Lean: `Fixtures.Cases.run` (Fixtures/Cases.lean:148) */
+/** Lean: `Fixtures.Cases.run` (Fixtures/Cases.lean:150) */
 export function run(which: string, arg: string): string {
-  const f = (_x: undefined): bigint => 0n;
-  const f2 = (n: bigint): string => String(n);
+  const f = (n: bigint): string => String(n);
+  const f2 = (_x2: undefined): bigint => 0n;
   const x5: ToString<bigint> = instToStringNat();
   const f3 = (_x6: readonly string[]): string => {
     const x8 = which === "startsWith";
@@ -295,7 +296,7 @@ export function run(which: string, arg: string): string {
         }
       }
     } else if (which === "toNat?") {
-      return showOpt(rt.optionMap(f2, Leanto_Impl_stringToNat_(arg)));
+      return showOpt(rt.optionMap(f, Leanto_Impl_stringToNat_(arg)));
     } else if (which === "toInt?") {
       return showOpt(rt.optionMap((a: bigint): string => String(a), Leanto_Impl_stringToInt_(arg)));
     } else if (which === "isNat") {
@@ -351,7 +352,7 @@ export function run(which: string, arg: string): string {
               let y10: bigint;
               const x76 = Leanto_Impl_stringToInt_(head4);
               if (x76 === null) {
-                y10 = f(undefined);
+                y10 = f2(undefined);
               } else {
                 const val2 = x76;
                 y10 = val2;
@@ -371,7 +372,7 @@ export function run(which: string, arg: string): string {
               } else if (which === "i53") {
                 const x87 = Leanto_Impl_stringToInt_(head3);
                 if (x87 === null) {
-                  return jp2(f(undefined));
+                  return jp2(f2(undefined));
                 } else {
                   const val4 = x87;
                   return jp2(val4);
@@ -878,106 +879,122 @@ export function run(which: string, arg: string): string {
                                   }
                                 } else {
                                   let y42: readonly string[];
-                                  if (head15 === "perf") {
+                                  if (head15 === "keys") {
                                     if (tail15.length === 0) {
-                                      y42 = ["perf", ...tail15];
+                                      y42 = ["keys", ...tail15];
                                     } else {
                                       const head31 = tail15[0] as string;
                                       const tail31 = tail15.slice(1);
                                       if (tail31.length === 0) {
-                                        const x434 = Leanto_Impl_stringToNat_(arg);
-                                        if (x434 === null) {
-                                          return runPerf(head31, 0n);
-                                        } else {
-                                          const val20 = x434;
-                                          return runPerf(head31, val20);
-                                        }
+                                        return runKeys(head31, arg);
                                       } else {
-                                        y42 = ["perf", ...tail15];
+                                        y42 = ["keys", ...tail15];
                                       }
                                     }
                                   } else {
                                     let y43: readonly string[];
-                                    if (head15 === "lits") {
+                                    if (head15 === "perf") {
                                       if (tail15.length === 0) {
-                                        y43 = ["lits", ...tail15];
+                                        y43 = ["perf", ...tail15];
                                       } else {
                                         const head32 = tail15[0] as string;
                                         const tail32 = tail15.slice(1);
                                         if (tail32.length === 0) {
-                                          const x444 = Leanto_Impl_stringToNat_(arg);
-                                          if (x444 === null) {
-                                            return runLits(head32, 0n);
+                                          const x440 = Leanto_Impl_stringToNat_(arg);
+                                          if (x440 === null) {
+                                            return runPerf(head32, 0n);
                                           } else {
-                                            const val21 = x444;
-                                            return runLits(head32, val21);
+                                            const val20 = x440;
+                                            return runPerf(head32, val20);
                                           }
                                         } else {
-                                          y43 = ["lits", ...tail15];
+                                          y43 = ["perf", ...tail15];
                                         }
                                       }
                                     } else {
                                       let y44: readonly string[];
-                                      if (head15 === "loopfn") {
+                                      if (head15 === "lits") {
                                         if (tail15.length === 0) {
-                                          y44 = ["loopfn", ...tail15];
+                                          y44 = ["lits", ...tail15];
                                         } else {
                                           const head33 = tail15[0] as string;
                                           const tail33 = tail15.slice(1);
                                           if (tail33.length === 0) {
-                                            const x454 = Leanto_Impl_stringToNat_(arg);
-                                            if (x454 === null) {
-                                              return runLoopFns(head33, 0n);
+                                            const x450 = Leanto_Impl_stringToNat_(arg);
+                                            if (x450 === null) {
+                                              return runLits(head33, 0n);
                                             } else {
-                                              const val22 = x454;
-                                              return runLoopFns(head33, val22);
+                                              const val21 = x450;
+                                              return runLits(head33, val21);
                                             }
                                           } else {
-                                            y44 = ["loopfn", ...tail15];
+                                            y44 = ["lits", ...tail15];
                                           }
                                         }
                                       } else {
                                         let y45: readonly string[];
-                                        if (head15 === "modify") {
+                                        if (head15 === "loopfn") {
                                           if (tail15.length === 0) {
-                                            y45 = ["modify", ...tail15];
+                                            y45 = ["loopfn", ...tail15];
                                           } else {
                                             const head34 = tail15[0] as string;
                                             const tail34 = tail15.slice(1);
                                             if (tail34.length === 0) {
-                                              const x464 = Leanto_Impl_stringToNat_(arg);
-                                              if (x464 === null) {
-                                                return runModify(head34, 0n);
+                                              const x460 = Leanto_Impl_stringToNat_(arg);
+                                              if (x460 === null) {
+                                                return runLoopFns(head34, 0n);
                                               } else {
-                                                const val23 = x464;
-                                                return runModify(head34, val23);
+                                                const val22 = x460;
+                                                return runLoopFns(head34, val22);
                                               }
                                             } else {
-                                              y45 = ["modify", ...tail15];
+                                              y45 = ["loopfn", ...tail15];
                                             }
                                           }
                                         } else {
                                           let y46: readonly string[];
-                                          if (head15 === "defaults") {
+                                          if (head15 === "modify") {
                                             if (tail15.length === 0) {
-                                              y46 = ["defaults", ...tail15];
+                                              y46 = ["modify", ...tail15];
                                             } else {
                                               const head35 = tail15[0] as string;
                                               const tail35 = tail15.slice(1);
                                               if (tail35.length === 0) {
-                                                const x474 = Leanto_Impl_stringToNat_(arg);
-                                                if (x474 === null) {
-                                                  return runDefaults(head35, 0n);
+                                                const x470 = Leanto_Impl_stringToNat_(arg);
+                                                if (x470 === null) {
+                                                  return runModify(head35, 0n);
                                                 } else {
-                                                  const val24 = x474;
-                                                  return runDefaults(head35, val24);
+                                                  const val23 = x470;
+                                                  return runModify(head35, val23);
                                                 }
                                               } else {
-                                                y46 = ["defaults", ...tail15];
+                                                y46 = ["modify", ...tail15];
                                               }
                                             }
                                           } else {
-                                            return f3(x316);
+                                            let y47: readonly string[];
+                                            if (head15 === "defaults") {
+                                              if (tail15.length === 0) {
+                                                y47 = ["defaults", ...tail15];
+                                              } else {
+                                                const head36 = tail15[0] as string;
+                                                const tail36 = tail15.slice(1);
+                                                if (tail36.length === 0) {
+                                                  const x480 = Leanto_Impl_stringToNat_(arg);
+                                                  if (x480 === null) {
+                                                    return runDefaults(head36, 0n);
+                                                  } else {
+                                                    const val24 = x480;
+                                                    return runDefaults(head36, val24);
+                                                  }
+                                                } else {
+                                                  y47 = ["defaults", ...tail15];
+                                                }
+                                              }
+                                            } else {
+                                              return f3(x316);
+                                            }
+                                            return f3(y47);
                                           }
                                           return f3(y46);
                                         }

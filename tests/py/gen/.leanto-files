@@ -23,10 +23,16 @@ fixtures/finite.py
 fixtures/fuzz.py
 fixtures/generic_option.py
 fixtures/globals.py
+fixtures/java_names/__init__.py
+fixtures/java_names/ctors.py
+fixtures/java_names/object_methods.py
+fixtures/java_names/string.py
+fixtures/java_names/types.py
 fixtures/json_names.py
 fixtures/lib.py
 fixtures/literals.py
 fixtures/loop_closures.py
+fixtures/map_keys.py
 fixtures/modify.py
 fixtures/nested_option.py
 fixtures/numbers.py
@@ -36,6 +42,7 @@ fixtures/printing.py
 fixtures/py_only/__init__.py
 fixtures/py_only/pkg/__init__.py
 fixtures/py_only/pkg/child.py
+fixtures/refined.py
 fixtures/regress/__init__.py
 fixtures/regress/child.py
 fixtures/semantics.py
